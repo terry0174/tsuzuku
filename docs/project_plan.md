@@ -116,7 +116,12 @@ v2.2 以前規劃以 libvips 解碼與縮放。建立建置設定時才發現，
 
 雙頁的配對方式見「雙頁顯示規則」。
 
+**頁碼與跳頁**：
+- 狀態列顯示「第 x / y 頁」、檔名與縮放比例；雙頁時顯示兩頁的頁碼（例如「第 4–5 / 180 頁」）
+- 以頁面滑桿或「跳到第 N 頁」快速跳頁
+
 **內插演算法**：
+- 自動（預設）：縮小時用面積平均，放大時用雙三次
 - Nearest-Neighbor（最近鄰）
 - Bilinear（雙線性）
 - Bicubic（雙三次）
@@ -152,8 +157,11 @@ v2.2 以前規劃以 libvips 解碼與縮放。建立建置設定時才發現，
 - **封面**：依自然排序的第一張圖片；最上層沒有圖片時，往第一個子資料夾找（最多兩層）
 - **不支援的格式**：顯示系統預設圖示 + 檔名
 - **讀取失敗的圖片**：顯示錯誤圖示 + 檔名，滑鼠停留時顯示失敗原因
+- **閱讀進度**：資料夾與壓縮檔的縮圖上，標示未讀、讀到第幾頁（例如 45 / 180）或已讀完
 
-**排序**：資料夾與壓縮檔在前，其他檔案在後，各自依名稱自然排序（1.jpg、2.jpg、…、10.jpg）
+**排序**：資料夾與壓縮檔在前，其他檔案在後。可依名稱（預設，自然排序：1.jpg、2.jpg、…、10.jpg）、修改日期或檔案大小排序，也可以反向。排序方式同時套用到預覽與閱讀模式的頁面順序，以及前往下一個資料夾或壓縮檔時的順序。
+
+**檔案操作**：見「檔案操作」。
 
 **動畫格式（GIF、WebP）**：
 - 只以第一個影格作為縮圖
@@ -171,14 +179,14 @@ v2.2 以前規劃以 libvips 解碼與縮放。建立建置設定時才發現，
 - 只顯示支援的圖片格式
 - 適合連續閱讀漫畫、條漫（長條圖）等
 
-**顯示方式**：
-- 單頁（符合視窗寬度）
-- 雙頁（由左至右）
-- 雙頁（由右至左）
+**顯示方式**：單欄連續顯示，頁面符合視窗寬度。連續捲動主要用於條漫，條漫本來就是單欄；一般漫畫要雙頁閱讀時，使用預覽模式。
+
+**頁碼與跳頁**：同預覽模式，狀態列顯示目前頁碼，並可跳到指定頁。
 
 **最大寬度**：「符合視窗寬度」在寬螢幕上會把頁面放得很大、捲動距離很長，因此可以設定頁面的最大寬度（像素或視窗寬度的百分比），超出時頁面置中顯示。
 
 **內插演算法**：
+- 自動（預設）：縮小時用面積平均，放大時用雙三次
 - Nearest-Neighbor（最近鄰）
 - Bilinear（雙線性）
 - Bicubic（雙三次）
@@ -198,12 +206,13 @@ v2.2 以前規劃以 libvips 解碼與縮放。建立建置設定時才發現，
 
 ### 4. 雙頁顯示規則
 
-預覽模式與閱讀模式的雙頁顯示共用以下規則：
+預覽模式的雙頁顯示依以下規則：
 
 - **跨頁圖**：橫向圖片（寬大於高）視為跨頁，單獨佔一個雙頁位置
 - **封面單頁**：第一頁單獨顯示（可在設定中關閉）
 - **位移一頁**：以快速鍵讓目前這一頁單獨顯示，後面的配對整體往後移一頁；再按一次取消。用來修正插頁或缺頁造成的錯位
 - **閱讀方向**：由右至左時，每組的第一頁顯示在右側
+- **依每本書記住**：閱讀方向、單頁或雙頁，以及位移一頁的標記，依資料夾或壓縮檔分別記住，再次開啟時沿用；沒有記錄時使用設定中的預設值。同時看日漫（由右至左）與美漫、條漫（由左至右）時，不必一直切換
 
 ### 5. 開啟方式
 
@@ -213,6 +222,7 @@ v2.2 以前規劃以 libvips 解碼與縮放。建立建置設定時才發現，
   - 資料夾：以縮圖模式開啟
 - **拖放**：把檔案或資料夾拖到視窗上開啟，規則同上
 - **Windows 檔案關聯**：由安裝程式設定。使用者可以勾選要關聯的副檔名；`.zip` 預設不勾，避免搶走壓縮軟體的關聯
+- **只開一個視窗**：程式已經在執行時，再次開啟檔案（例如在檔案總管中雙擊）會交給既有的視窗，不另開新視窗；這也避免多個執行個體同時寫入設定與閱讀進度而互相覆蓋。可攜版與安裝版的資料位置不同，可以同時執行
 
 ### 6. 滑鼠操作
 
@@ -227,16 +237,41 @@ v2.2 以前規劃以 libvips 解碼與縮放。建立建置設定時才發現，
 |------|------|----------|
 | 書架 | 收藏的漫畫清單，可分類、加標籤 | 手動加入或掃描資料夾 |
 | 書籤 | 某本漫畫中特定頁面的標記 | 手動新增 |
-| 閱讀進度 | 每個資料夾或壓縮檔最後閱讀的頁面 | 自動記錄 |
+| 閱讀進度 | 每個資料夾或壓縮檔最後閱讀的頁面，以及該書的閱讀方向與雙頁設定 | 自動記錄 |
 
 - 再次開啟同一個資料夾或壓縮檔時，自動回到上次閱讀的頁面（可在設定中關閉）
 - 閱讀進度不需要先把漫畫加入書架
+- 書架排在第一版發布之後（第七階段）；要怎麼簡化（例如只保留釘選資料夾與最近開啟），之後再討論
 
 ### 8. 可攜模式
 
 - 執行檔旁有 `portable.ini` 時啟用：設定、書架、書籤、閱讀進度、縮圖快取與記錄檔，都存放在執行檔旁的 `data/` 資料夾，方便放在隨身碟使用
 - 沒有 `portable.ini` 時，使用系統的標準位置
 - 執行檔所在的資料夾無法寫入時（例如安裝在 Program Files），改用標準位置，並在記錄檔與「關於」中說明
+
+### 9. 檔案操作
+
+預覽模式（目前的圖片）、閱讀模式（目前的頁面）與縮圖模式（選取的項目）都可以使用：
+- 在檔案總管中顯示（macOS 為 Finder）
+- 複製圖片到剪貼簿
+- 以外部程式開啟（預設為系統關聯的程式，可在設定中指定）
+- 移到資源回收筒（預設會先確認，可在設定中關閉）
+
+壓縮檔內的圖片只能複製到剪貼簿，或在檔案總管中顯示壓縮檔本身。
+
+### 10. 日後可擴充的功能
+
+以下功能其他看圖軟體有提供，但暫時不列入開發階段，記錄下來供日後評估：
+
+| 功能 | 說明 | 參考 |
+|------|------|------|
+| 自動拆開跨頁圖 | 單頁顯示時，把橫向的跨頁圖拆成左右兩頁，順序依閱讀方向決定 | — |
+| 自動裁切白邊 | 裁掉頁面四周的空白，放大實際內容 | YACReader |
+| 放大鏡 | 在游標附近放大顯示局部 | NeeView（Loupe 模式） |
+| PDF | 許多掃描書以 PDF 發布；需要另外加入 PDF 函式庫 | NeeView |
+| 壓縮檔中的壓縮檔 | 目前列為不支援。VFS 可以延伸成多層的壓縮檔內路徑，但壓縮檔的讀取會變複雜 | NeeView |
+| 影像調整 | 調整亮度、對比、伽瑪，改善偏黃或對比不足的舊掃描檔 | — |
+| 投影片放映 | 依設定的間隔自動翻頁 | NeeView |
 
 ## 支援格式
 
@@ -270,7 +305,7 @@ v2.2 以前規劃以 libvips 解碼與縮放。建立建置設定時才發現，
 | TAR | `.tar`、`.cbt` | libarchive | 第五階段 | |
 
 - 壓縮檔也以檔頭判斷實際格式：副檔名錯誤（例如 `.cbz` 實際上是 RAR，這種情形很常見）時仍能開啟，並在診斷資訊中標示。
-- 不支援巢狀壓縮檔（壓縮檔中的壓縮檔），列為不支援的檔案。
+- 目前不支援巢狀壓縮檔（壓縮檔中的壓縮檔），列為不支援的檔案；日後可擴充，見「日後可擴充的功能」。
 
 ## 技術選型
 
@@ -336,10 +371,11 @@ v2.2 以前規劃以 libvips 解碼與縮放。建立建置設定時才發現，
 
 #### 縮放
 
-對應預覽與閱讀模式的 4 種內插演算法：
+對應預覽與閱讀模式的內插演算法，預設為「自動」：
 
 | 演算法 | 實作 |
 |--------|------|
+| 自動（預設） | 縮小時使用 Qt 的平滑縮放（面積平均），放大時使用雙三次；大小相同時不縮放 |
 | 最近鄰 | Qt（`Qt::FastTransformation`） |
 | 雙線性 | Qt 的平滑縮放（`Qt::SmoothTransformation`）：放大時為雙線性，縮小時為面積平均，Qt 已針對 SSE4、NEON 最佳化。縮圖也使用這個方式 |
 | 雙三次 | stb_image_resize2 的三次濾鏡（Catmull-Rom、Mitchell 等） |
@@ -412,8 +448,9 @@ tsuzuku/
 │   │   ├── Application.h/cpp             # 應用程式主類別
 │   │   ├── AppPaths.h/cpp                # 設定、資料、快取、記錄檔的位置（標準位置或可攜模式）
 │   │   ├── CommandLine.h/cpp             # 命令列參數（QCommandLineParser）
+│   │   ├── SingleInstance.h/cpp          # 只開一個視窗（QLocalServer／QLocalSocket）
 │   │   ├── Settings.h/cpp                # 設定管理（QJsonDocument）
-│   │   ├── PagePairing.h/cpp             # 雙頁配對規則（預覽、閱讀模式共用）
+│   │   ├── PagePairing.h/cpp             # 雙頁配對規則（預覽模式）
 │   │   ├── KeyboardShortcutManager.h/cpp # 快速鍵管理（QAction／QKeySequence）
 │   │   └── KeyAction.h                   # 快速鍵動作與情境列舉
 │   ├── diagnostics/                      # 錯誤處理與診斷
@@ -472,7 +509,7 @@ tsuzuku/
 │   │   ├── ErrorListPanel.h/cpp          # 錯誤清單面板
 │   │   └── DebugOverlay.h/cpp            # 除錯覆蓋層
 │   └── utils/                            # 工具類別
-│       ├── FileUtils.h/cpp               # 檔案操作
+│       ├── FileUtils.h/cpp               # 檔案操作（在檔案總管中顯示、移到資源回收筒、以外部程式開啟）
 │       ├── PathUtils.h/cpp               # 路徑處理與自然排序（QCollator）
 │       └── TaskScheduler.h/cpp           # 背景工作排程（包裝 QThreadPool：優先順序、取消）
 ├── resources/                            # 資源檔
@@ -515,7 +552,7 @@ tsuzuku/
 **設計概念**：
 - 位置以「實體路徑 + 壓縮檔內路徑」表示。例如 `D:/漫畫/作品A/第01卷.zip` 裡的 `第1話/001.jpg`：實體路徑是壓縮檔本身，壓縮檔內路徑是 `第1話/001.jpg`。
 - 壓縮檔在導覽上等同資料夾：可以進入、列出內容、回到上一層；壓縮檔根目錄的上一層，就是它所在的資料夾。
-- 同層切換以「上一層的內容」計算：取上一層中所有資料夾與壓縮檔，依自然排序找出目前位置的下一個或上一個。因此無論目前在資料夾還是壓縮檔內，「下一卷」都能正確運作。
+- 同層切換以「上一層的內容」計算：取上一層中所有資料夾與壓縮檔，依目前的排序方式（預設為名稱的自然排序）找出目前位置的下一個或上一個。因此無論目前在資料夾還是壓縮檔內，「下一卷」都能正確運作。
 - 原規劃的 `IContentProvider` 精簡為無狀態的 `IVfsBackend`，只負責列出與讀取；導覽狀態集中在 `ContentNavigator`。
 
 **導覽範例**：
@@ -559,6 +596,14 @@ struct VfsNode {
     qint64 size = 0;
     QDateTime modified;
 };
+
+// 排序方式（設定 viewer.sort）；資料夾與壓縮檔一律排在其他檔案之前
+enum class SortKey { Name, Modified, Size };  // Name 為自然排序
+
+struct SortOptions {
+    SortKey key = SortKey::Name;
+    bool descending = false;
+};
 ```
 
 - 程式內部一律使用結構化的 `VfsPath`；書籤與閱讀進度也分開儲存 `host` 與 `inner` 兩個欄位，避免解析字串時的歧義
@@ -581,8 +626,8 @@ public:
 // 對外介面：依路徑分派給對應的後端，並提供導覽計算
 class Vfs {
 public:
-    // 列出容器內的項目：資料夾與壓縮檔在前，其他在後，各自依自然排序
-    QList<VfsNode> List(const VfsPath& container);
+    // 列出容器內的項目：資料夾與壓縮檔在前，其他在後，各自依 sort 排序
+    QList<VfsNode> List(const VfsPath& container, const SortOptions& sort = {});
 
     // 讀取檔案內容（可能耗時，請在背景執行緒呼叫）
     std::optional<QByteArray> Read(const VfsPath& file, LoadError* error);
@@ -592,8 +637,9 @@ public:
 
     // 導覽計算（不改變狀態）
     std::optional<VfsPath> Parent(const VfsPath& location);       // 壓縮檔根目錄的上一層是它所在的資料夾
-    std::optional<VfsPath> NextSibling(const VfsPath& location);  // 同層的下一個資料夾或壓縮檔
-    std::optional<VfsPath> PreviousSibling(const VfsPath& location);
+    // 同層的下一個、上一個資料夾或壓縮檔，順序與 List() 相同
+    std::optional<VfsPath> NextSibling(const VfsPath& location, const SortOptions& sort = {});
+    std::optional<VfsPath> PreviousSibling(const VfsPath& location, const SortOptions& sort = {});
     std::optional<VfsPath> FindCover(const VfsPath& container);   // 封面：依自然排序的第一張圖片
 
 private:
@@ -884,10 +930,11 @@ public:
   - 符合視窗（最佳縮放）
   - 雙頁（由左至右）
   - 雙頁（由右至左）
-- 4 種內插演算法
+- 4 種內插演算法，預設為「自動」
 - 鍵盤翻頁
 - 滑鼠：滾輪翻頁或縮放、點擊左右側翻頁（依設定）
 - 拖曳平移
+- 狀態列顯示頁碼，可用頁面滑桿或「跳到第 N 頁」跳頁
 
 **實作要點**：
 - 繼承 `QAbstractScrollArea`，在 viewport 的 `paintEvent` 中繪製；放大後以捲軸與拖曳平移
@@ -895,7 +942,7 @@ public:
 - 快取預載目前頁 ±3 頁
 - 雙頁模式由 `PagePairing`（見 5.4）決定哪些頁面並排，再並排繪製兩張圖片
 - 點擊與拖曳以移動距離區分（`QApplication::startDragDistance()`），平移時不會誤觸翻頁
-- 翻頁動畫（選用）：`QVariantAnimation`
+- 頁面滑桿：拖曳時只更新顯示的目標頁碼，放開後才載入該頁，避免拖曳途中解碼大量圖片
 
 #### 5.2 縮圖模式（ThumbnailPanel）
 
@@ -905,6 +952,9 @@ public:
 - 資料夾與壓縮檔顯示封面
 - 雙擊開啟檔案、進入資料夾或壓縮檔
 - 檔案選取與拖放
+- 依閱讀進度標示未讀、讀到第幾頁或已讀完
+- 排序：名稱、修改日期、大小，可反向
+- 檔案操作（見「檔案操作」）
 - 虛擬捲動
 
 **實作要點**：
@@ -916,19 +966,17 @@ public:
 - 封面：由 `Vfs::FindCover()` 找出資料夾或壓縮檔的第一張圖片，再交給 `ThumbnailService`；壓縮檔只需讀取一個項目
 - 縮圖快取：記憶體 + 選用的磁碟快取（存放於快取位置，以 `VfsPath` 加上檔案或所在壓縮檔的修改時間與大小為鍵）
 - 讀取失敗的項目顯示錯誤圖示，滑鼠停留時以 tooltip 顯示 `LoadError` 的內容
+- 閱讀進度：`ThumbnailDelegate` 依 `ProgressStore` 的 `page_index` 與 `total_pages` 畫出進度條，或「已讀完」的標示
 - 不支援的格式以 `QFileIconProvider` 取得系統圖示
 - 資料夾掃描在背景執行緒進行
 
 #### 5.3 閱讀模式（ReadingPanel）
 
 **核心功能**：
-- 垂直捲動，連續顯示所有圖片
-- 3 種顯示方式：
-  - 單頁（符合視窗寬度）
-  - 雙頁（由左至右）
-  - 雙頁（由右至左）
+- 垂直捲動，單欄連續顯示所有圖片（頁面符合視窗寬度）
 - 頁面最大寬度可設定
-- 4 種內插演算法
+- 狀態列顯示目前頁碼，可跳到指定頁
+- 4 種內插演算法，預設為「自動」
 - 平滑捲動
 - 虛擬捲動（只繪製可見的圖片）
 
@@ -939,11 +987,10 @@ public:
 - 頁面尺寸先從檔頭讀取（不需完整解碼）；還沒取得時先用估計值，取得後修正，並保持目前的閱讀位置不跳動
 - 平滑捲動：以 `QVariantAnimation` 驅動捲軸數值；觸控板與觸控可使用 `QScroller`
 - 以 `Resampler` 縮放
-- 雙頁配對沿用 `PagePairing`
 
 #### 5.4 雙頁配對（PagePairing）
 
-預覽與閱讀模式共用的純邏輯元件，不依賴 UI，可以直接做單元測試。
+預覽模式使用的純邏輯元件，不依賴 UI，可以直接做單元測試。
 
 **規則**（對應「雙頁顯示規則」）：
 1. 依閱讀順序逐頁處理
@@ -954,6 +1001,8 @@ public:
 6. 由右至左閱讀時，同一組的第一頁顯示在右側
 
 **頁面尺寸**：配對需要知道每一頁是否為橫向，而前面的跨頁圖會影響後面所有頁的配對，因此在背景讀取所有頁面的檔頭。尚未取得時先暫定為直向，取得後重新配對，並保持目前顯示的頁面不變。
+
+**依每本書記住**：閱讀方向、單頁或雙頁，以及位移一頁的標記，存放在 `ProgressStore` 中該書的項目，再次開啟時沿用（見「閱讀進度（ProgressStore）」）。位移一頁的標記以頁面檔名記錄，資料夾中的檔案增減時仍能對應。
 
 ```cpp
 struct PairingOptions {
@@ -1002,7 +1051,9 @@ const auto spreads = PagePairing::Pair(page_sizes,
 
 - 以位置（資料夾或壓縮檔）為鍵，記錄最後閱讀的頁面
 - 頁面以檔名記錄，同時保存索引作為備援：資料夾中的檔案增減時，仍能找回正確的頁面
-- 翻頁後延遲數秒寫入；切換位置與結束程式時立即寫入
+- 一併記錄該書的閱讀方向、單頁或雙頁，以及位移一頁的標記；沒有記錄時使用設定中的預設值
+- `total_pages` 也用於縮圖模式的閱讀進度標示
+- 翻頁後延遲數秒寫入；切換位置與結束程式時立即寫入。因為只開一個視窗，不會有兩個執行個體同時寫入（見「開啟方式」）
 - 最多保留 `reading_progress.max_entries` 筆，超過時刪除最舊的
 
 ```json
@@ -1014,6 +1065,9 @@ const auto spreads = PagePairing::Pair(page_sizes,
       "page_name": "045.jpg",
       "page_index": 44,
       "total_pages": 180,
+      "reading_direction": "right_to_left",
+      "double_page": true,
+      "shifted_pages": ["046.jpg"],
       "updated": "2026-11-12T10:30:00Z"
     }
   ]
@@ -1040,6 +1094,8 @@ const auto spreads = PagePairing::Pair(page_sizes,
 ```
 
 #### 6.3 書架（Library）
+
+第七階段（第一版發布之後）實作；以下是原規劃，簡化方式之後再討論。
 
 ```json
 {
@@ -1104,15 +1160,18 @@ const auto spreads = PagePairing::Pair(page_sizes,
   },
   "viewer": {
     "default_view_mode": "preview",    // "preview", "thumbnail", "reading"
-    "reading_direction": "right_to_left",
-    "double_page": {                   // 預覽與閱讀模式共用
+    "reading_direction": "right_to_left",  // 預設值；每本書的閱讀方向與雙頁設定記在閱讀進度中
+    "double_page": {                   // 雙頁配對規則（預覽模式）
       "first_page_single": true,       // 封面單頁
       "wide_page_single": true         // 橫向圖片（跨頁圖）單獨顯示
     },
+    "sort": {                          // 排序方式，套用到所有清單
+      "key": "name",                   // "name"（自然排序）, "modified", "size"
+      "descending": false
+    },
     "preview_mode": {
       "display_mode": "fit_window",    // "original_size", "fit_width", "fit_height", "fit_window", "double_page_ltr", "double_page_rtl"
-      "interpolation": "lanczos",      // "nearest", "bilinear", "bicubic", "lanczos"
-      "page_turn_animation": true,
+      "interpolation": "auto",         // "auto"（預設）, "nearest", "bilinear", "bicubic", "lanczos"
       "animation_autoplay": true,      // GIF／WebP 動畫自動播放
       "animation_loop": true           // GIF／WebP 動畫循環播放
     },
@@ -1123,8 +1182,7 @@ const auto spreads = PagePairing::Pair(page_sizes,
       "show_filenames": true
     },
     "reading_mode": {
-      "display_mode": "fit_width",     // "fit_width", "double_page_ltr", "double_page_rtl"
-      "interpolation": "lanczos",      // "nearest", "bilinear", "bicubic", "lanczos"
+      "interpolation": "auto",         // "auto"（預設）, "nearest", "bilinear", "bicubic", "lanczos"
       "max_width_percent": 100,        // 頁面最大寬度：視窗寬度的百分比（100 = 不限制）
       "max_width_px": 0,               // 頁面最大寬度：像素（0 = 不限制）
       "smooth_scrolling": true,
@@ -1134,6 +1192,10 @@ const auto spreads = PagePairing::Pair(page_sizes,
   "mouse": {
     "preview_wheel": "turn_page",      // "turn_page"（翻頁）, "zoom"（縮放）；按住 Ctrl 時為另一種
     "preview_click_to_turn": true      // 點擊畫面左右側翻頁
+  },
+  "file_operations": {
+    "confirm_move_to_trash": true,     // 移到資源回收筒前先確認
+    "external_program": ""             // 以外部程式開啟時使用的程式；空字串 = 系統關聯的程式
   },
   "archive": {
     "fallback_filename_encoding": "cp932"  // 檔名不是 UTF-8 時使用："cp932"（Shift-JIS）, "cp950"（Big5）, "cp936"（GBK）
@@ -1173,13 +1235,18 @@ const auto spreads = PagePairing::Pair(page_sizes,
       "refresh": "F5",
       "show_image_info": "Ctrl+I",
       "show_error_list": "Ctrl+E",
-      "toggle_debug_overlay": "F12"
+      "toggle_debug_overlay": "F12",
+      "copy_image": "Ctrl+C",
+      "show_in_explorer": "Ctrl+Shift+E",
+      "open_externally": "",           // 預設不指定
+      "move_to_trash": "Delete"
     },
     "preview_mode": {
       "next_image": "Right",
       "previous_image": "Left",
       "first_image": "Home",
       "last_image": "End",
+      "go_to_page": "Ctrl+G",
       "next_folder": "Ctrl+Right",
       "previous_folder": "Ctrl+Left",
       "rotate_clockwise": "R",
@@ -1210,11 +1277,9 @@ const auto spreads = PagePairing::Pair(page_sizes,
       "page_up": "Shift+Space",
       "scroll_to_top": "Home",
       "scroll_to_bottom": "End",
+      "go_to_page": "Ctrl+G",
       "next_folder": "Ctrl+Right",
       "previous_folder": "Ctrl+Left",
-      "toggle_double_page": "D",
-      "shift_page_pairing": "Shift+D",
-      "switch_display_mode": "M",
       "switch_interpolation": "I"
     }
   }
@@ -1247,7 +1312,7 @@ const auto spreads = PagePairing::Pair(page_sizes,
 - 衝突規則：
   - 同一情境內不可重複
   - 模式情境不可與全域情境重複：兩者同時有效時，Qt 會判定為 ambiguous，兩個都不會觸發
-  - 不同模式之間可以重複（例如預覽與閱讀模式都以 D 切換雙頁）
+  - 不同模式之間可以重複（例如預覽與閱讀模式都以 Ctrl+G 跳到指定頁）
 - 快速鍵錄製使用 `QKeySequenceEdit`
 
 **核心介面設計**：
@@ -1270,12 +1335,17 @@ enum class KeyAction {
     ShowImageInfo,          // 圖片資訊
     ShowErrorList,          // 錯誤清單
     ToggleDebugOverlay,     // 除錯覆蓋層
+    CopyImage,              // 複製圖片到剪貼簿
+    ShowInExplorer,         // 在檔案總管中顯示
+    OpenExternally,         // 以外部程式開啟
+    MoveToTrash,            // 移到資源回收筒
 
     // 預覽模式（部分動作也用於閱讀模式）
     NextImage,
     PreviousImage,
     FirstImage,
     LastImage,
+    GoToPage,               // 跳到指定頁（也用於閱讀模式）
     NextFolder,
     PreviousFolder,
     RotateClockwise,
@@ -1746,7 +1816,7 @@ endif()
 **1.2 虛擬檔案系統（VFS）**：
 1. 實作 VfsPath 與 VfsNode
 2. 實作 IVfsBackend 與 FileSystemBackend
-3. 實作 Vfs（列出、讀取、上一層與同層計算、自然排序、封面）
+3. 實作 Vfs（列出、讀取、上一層與同層計算、排序、封面）
 4. 實作 ContentNavigator（目前位置、瀏覽記錄、在背景列出內容）
 5. 撰寫單元測試（以記憶體中的假後端測試導覽情境）
 
@@ -1764,6 +1834,7 @@ endif()
 **1.4 開啟方式**：
 1. 命令列參數（QCommandLineParser）：開啟圖片、資料夾或壓縮檔，以及 `--verbose`
 2. 拖放檔案或資料夾到視窗開啟
+3. 只開一個視窗：以 `QLocalServer`／`QLocalSocket` 把開啟要求轉給已在執行的視窗；以資料位置區分，可攜版與安裝版可以同時執行
 
 **1.5 縮圖模式**：
 1. 實作 FormatSniffer 與 ImageDecoder 介面
@@ -1777,15 +1848,15 @@ endif()
 9. 實作資料夾的封面顯示（壓縮檔先以系統圖示顯示，第二階段改為封面）
 10. 讀取失敗的錯誤圖示與原因提示
 11. 大量項目（10,000 個以上）的效能驗證
-12. 實作檔案選取與互動
+12. 實作檔案選取與互動、排序切換，以及檔案操作（在檔案總管中顯示、複製到剪貼簿、以外部程式開啟、移到資源回收筒）
 13. 將快速鍵系統整合到縮圖模式
 
 **交付項目**：
 - Windows 版可正常執行；macOS、Linux 在 CI 上可編譯並通過單元測試
 - 可瀏覽檔案系統，導覽邏輯有單元測試
 - 必要格式的靜態圖片都能正確解碼，並通過測試圖片集的比對
-- 縮圖模式完整實作，可瀏覽資料夾中的圖片
-- 可從命令列或拖放開啟
+- 縮圖模式完整實作，可瀏覽資料夾中的圖片，可排序並進行基本的檔案操作
+- 可從命令列或拖放開啟；重複開啟時交給既有的視窗
 - 讀取失敗的檔案會顯示原因，並寫入記錄檔
 - 可攜模式、基本設定系統、快速鍵系統可運作
 - 延遲載入與大量項目的效能驗證完成
@@ -1806,6 +1877,7 @@ endif()
 5. 與 ContentNavigator 整合：看完最後一張時前往下一個資料夾或壓縮檔
 6. 將快速鍵系統整合到預覽模式
 7. 讀取失敗時的錯誤佔位畫面
+8. 狀態列（頁碼、檔名、縮放比例）與跳頁（頁面滑桿、跳到第 N 頁）
 
 **2.2 快取**：
 1. 實作 ImageCache（LRU 快取）
@@ -1825,6 +1897,7 @@ endif()
 1. 實作 ProgressStore
 2. 開啟資料夾或壓縮檔時回到上次閱讀的頁面
 3. 翻頁後延遲寫入，切換位置與結束程式時立即寫入
+4. 縮圖模式顯示閱讀進度（未讀、讀到第幾頁、已讀完）
 
 **2.5 診斷工具**：
 1. 圖片資訊對話框
@@ -1833,12 +1906,12 @@ endif()
 4. Windows 當機傾印（minidump）
 
 **交付項目**：
-- 預覽模式可翻頁看圖，支援 4 種單頁顯示方式
+- 預覽模式可翻頁看圖，支援 4 種單頁顯示方式；狀態列顯示頁碼，可用滑桿或輸入頁碼跳頁
 - 滑鼠滾輪與點擊翻頁依設定運作
 - 可開啟 ZIP/CBZ，日文（Shift-JIS）與中文（Big5）檔名正確顯示
 - 縮圖模式顯示壓縮檔封面
 - 可以從一個壓縮檔直接翻到同資料夾的下一個壓縮檔
-- 再次開啟時回到上次閱讀的頁面
+- 再次開啟時回到上次閱讀的頁面；縮圖上顯示每本的閱讀進度
 - 快取運作正常、翻頁流暢，記憶體用量在合理範圍內
 - 圖片資訊、錯誤清單、效能計時與當機傾印可用
 
@@ -1852,7 +1925,8 @@ endif()
 
 **3.1 內插功能**：
 1. 實作 Resampler；把 stb_image_resize2 放進 `third_party/`，並記錄來源版本
-2. 實作 4 種內插演算法（見「技術選型」的「縮放」）：
+2. 實作 4 種內插演算法，以及預設的「自動」（見「技術選型」的「縮放」）：
+   - 自動：縮小用 Qt 的平滑縮放，放大用雙三次
    - Nearest-Neighbor（最近鄰）：Qt
    - Bilinear（雙線性）：Qt 的平滑縮放
    - Bicubic（雙三次）：stb_image_resize2
@@ -1876,12 +1950,13 @@ endif()
 3. 實作雙頁（由左至右）
 4. 實作雙頁（由右至左）
 5. 最佳化雙頁顯示效果
+6. 依每本書記住閱讀方向、單頁或雙頁，以及位移一頁的標記（存放在 ProgressStore）
 
 **交付項目**：
-- 4 種內插演算法全部可用
+- 4 種內插演算法與「自動」都可用
 - GIF／WebP 動畫可正常播放
 - 支援 6 種顯示方式（含雙頁）
-- 雙頁配對能正確處理跨頁圖與封面，並可手動位移一頁
+- 雙頁配對能正確處理跨頁圖與封面，並可手動位移一頁；這些設定依每本書記住
 - 預覽模式功能完整
 
 ---
@@ -1894,18 +1969,14 @@ endif()
 
 **4.1 閱讀模式**：
 1. 實作 ReadingPanel 垂直捲動版面（QAbstractScrollArea）
-2. 實作 3 種顯示方式：
-   - 單頁（符合視窗寬度）
-   - 雙頁（由左至右）
-   - 雙頁（由右至左）
-3. 實作頁面最大寬度設定
-4. 實作虛擬捲動（只繪製可見的圖片）
-5. 實作平滑捲動
-6. 實作圖片預載策略
-7. 雙頁配對沿用 PagePairing
-8. 整合內插演算法
-9. 將快速鍵系統整合到閱讀模式
-10. GIF／WebP 在閱讀模式只顯示第一個影格
+2. 實作單欄顯示（頁面符合視窗寬度）與頁面最大寬度設定
+3. 實作虛擬捲動（只繪製可見的圖片）
+4. 實作平滑捲動
+5. 實作圖片預載策略
+6. 整合內插演算法
+7. 狀態列顯示頁碼，並可跳到指定頁
+8. 將快速鍵系統整合到閱讀模式
+9. GIF／WebP 在閱讀模式只顯示第一個影格
 
 **4.2 模式切換與設定介面**：
 1. 三種模式無縫切換
@@ -1929,9 +2000,9 @@ endif()
 
 ---
 
-### 第五階段：進階壓縮檔支援與書架、書籤
+### 第五階段：進階壓縮檔支援與書籤
 
-**目標**：支援密碼保護的 ZIP 與 RAR、7z，並完成書架與書籤管理。
+**目標**：支援密碼保護的 ZIP 與 RAR、7z，並完成書籤功能。
 
 **工作項目**：
 
@@ -1943,19 +2014,12 @@ endif()
 5. 測試各種壓縮檔（含 RAR5、solid 7z、副檔名錯誤與損毀的檔案）
 6. 撰寫單元測試
 
-**5.2 書架與書籤**：
-1. 設計資料模型（JSON Schema）
-2. 實作 Library、Manga 類別
-3. 實作 LibraryPanel 介面
-4. 實作資料夾掃描
-5. 實作搜尋與篩選
-6. 實作 BookmarkStore：新增／刪除書籤、快速跳到書籤
-7. 在書架中顯示閱讀進度（查詢 ProgressStore）
+**5.2 書籤**：
+1. 實作 BookmarkStore：新增／刪除書籤、快速跳到書籤
 
 **交付項目**：
 - 密碼保護的 ZIP 可正常開啟
 - 可開啟 RAR、7z、TAR（不含加密的 RAR）
-- 完整的書架管理系統
 - 書籤功能完整
 
 ---
@@ -1999,6 +2063,23 @@ endif()
 - 完整文件
 - 開源儲存庫
 - 穩定的 1.0 版
+
+---
+
+### 第七階段：書架
+
+**目標**：第一版發布之後加入書架。要怎麼簡化（例如只保留釘選資料夾與最近開啟，或保留完整的分類與標籤）之後再討論，工作項目依討論結果調整。
+
+**工作項目**（原規劃）：
+1. 設計資料模型（JSON Schema）
+2. 實作 Library、Manga 類別
+3. 實作 LibraryPanel 介面
+4. 實作資料夾掃描
+5. 實作搜尋與篩選
+6. 在書架中顯示閱讀進度（查詢 ProgressStore）
+
+**交付項目**：
+- 書架功能（範圍依討論結果）
 
 ## 開源授權建議
 
@@ -2115,13 +2196,20 @@ endif()
 
 ---
 
-**文件版本**：2.4
+**文件版本**：2.5
 **最後更新**：2026-11-12
 **狀態**：計畫重啟，調整已全部確認，建置設定已建立
 
 **更新說明**：
 
-**v2.4（本次更新）**：
+**v2.5（本次更新）**：
+- 新增功能：頁碼與跳頁、縮圖顯示閱讀進度、依每本書記住閱讀方向與雙頁設定、只開一個視窗、基本檔案操作與排序選項
+- 內插演算法新增「自動」並設為預設：縮小用面積平均，放大用雙三次
+- 新增「日後可擴充的功能」：自動拆開跨頁圖、自動裁切白邊、放大鏡、PDF、壓縮檔中的壓縮檔、影像調整、投影片放映（暫不實作）
+- 書架移到第一版發布之後（第七階段），簡化方式待討論
+- 移除閱讀模式的雙頁顯示，以及預覽模式的翻頁動畫
+
+**v2.4**：
 - Windows 可以只安裝 Build Tools for Visual Studio，以 VS Code 開發與除錯
 
 **v2.3**：
