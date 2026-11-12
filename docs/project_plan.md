@@ -1631,7 +1631,9 @@ endif()
 
 主要的開發與測試平台。
 
-**編譯器**：MSVC（Visual Studio 2022 以上）。`CMakePresets.json` 只提供 MSVC 的設定：要產生 PDB，才能用 Visual Studio 或 WinDbg 分析 minidump（見「錯誤處理與診斷」）；Qt 提供的 MinGW 是 GCC，除錯資訊為 DWARF 格式，無法這樣分析。
+**編譯器**：MSVC，可以安裝 Visual Studio 2022 以上，或只有編譯工具的 Build Tools for Visual Studio。`CMakePresets.json` 只提供 MSVC 的設定：要產生 PDB，才能用 Visual Studio 或 WinDbg 分析 minidump（見「錯誤處理與診斷」）；Qt 提供的 MinGW 是 GCC，除錯資訊為 DWARF 格式，無法這樣分析。
+
+**開發環境**：VS Code（CMake Tools 與 C/C++ 擴充套件）或 Visual Studio 都可以，兩者都直接使用 `CMakePresets.json`。在 VS Code 中以 C/C++ 擴充套件提供的 MSVC 偵錯器（`cppvsdbg`）除錯；只安裝 Build Tools 時，minidump 以 WinDbg 分析。
 
 **相依套件**：
 - Qt：官方線上安裝程式或 aqtinstall（MSVC 版）
@@ -1709,7 +1711,8 @@ endif()
 ### 各平台
 
 **Windows**：
-- Visual Studio 2022 以上，安裝「使用 C++ 的桌面開發」（內含 CMake 與 Ninja）
+- Visual Studio 2022 以上，或 Build Tools for Visual Studio（搭配 VS Code）；安裝「使用 C++ 的桌面開發」（內含 CMake 與 Ninja）
+- 使用 VS Code 時：CMake Tools 與 C/C++ 擴充套件
 - Qt 線上安裝程式或 aqtinstall（MSVC 版）
 
 **macOS**：
@@ -2107,18 +2110,21 @@ endif()
 4. ✅ 確認 v2 的調整（A1–C1 全部採納）
 5. ✅ 建置設定：C++20、`vcpkg.json`、`CMakePresets.json`
 6. ✅ 影像解碼改為直接使用各格式的函式庫（v2.3）
-7. ⏳ 建置開發環境（Visual Studio、Qt 6.12、vcpkg）並完成第一次建置
+7. ⏳ 建置開發環境（Build Tools 或 Visual Studio、Qt 6.12、vcpkg）並完成第一次建置
 8. ⏳ 開始第一階段開發
 
 ---
 
-**文件版本**：2.3
+**文件版本**：2.4
 **最後更新**：2026-11-12
 **狀態**：計畫重啟，調整已全部確認，建置設定已建立
 
 **更新說明**：
 
-**v2.3（本次更新）**：
+**v2.4（本次更新）**：
+- Windows 可以只安裝 Build Tools for Visual Studio，以 VS Code 開發與除錯
+
+**v2.3**：
 - 影像解碼不再使用 libvips，改為直接使用各格式的解碼函式庫（libjpeg-turbo、libpng、libwebp、libavif + dav1d、libjxl），GIF、BMP、TIFF 交給 Qt；原因見「影像解碼不使用 libvips（v2.3）」
 - 縮放改用 Qt 的平滑縮放與 stb_image_resize2，色彩管理改用 Qt 的 `QColorSpace`
 - 新增解碼器介面、防範損毀與惡意檔案的設計，以及測試圖片集與模糊測試；開發階段與風險評估隨之調整

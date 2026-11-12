@@ -9,7 +9,7 @@
 需要：
 
 - CMake 3.21 以上與 Ninja
-- 支援 C++20 的編譯器：Windows 為 Visual Studio 2022 以上（MSVC），macOS 為 Xcode 15 以上，Linux 為 GCC 11 或 Clang 14 以上
+- 支援 C++20 的編譯器：Windows 為 MSVC（Visual Studio 2022 以上，或 Build Tools for Visual Studio），macOS 為 Xcode 15 以上，Linux 為 GCC 11 或 Clang 14 以上
 - Qt 6.8 以上（建議 6.12 LTS），以官方線上安裝程式或 aqtinstall 安裝
 - [vcpkg](https://github.com/microsoft/vcpkg)：以 git clone 取得，並把環境變數 `VCPKG_ROOT` 設為它的路徑
 
@@ -17,7 +17,11 @@
 
 ### Windows
 
-1. 安裝 Visual Studio 2022 以上，勾選「使用 C++ 的桌面開發」（內含 CMake 與 Ninja）。
+1. 安裝 MSVC 編譯器，以下兩者擇一：
+   - **Build Tools for Visual Studio**（2022 以上）：只有編譯工具，沒有 Visual Studio 的編輯介面，搭配 VS Code 開發
+   - **Visual Studio 2022 以上**：完整的開發環境
+
+   安裝時勾選「使用 C++ 的桌面開發」，並確認包含「適用於 Windows 的 C++ CMake 工具」（內含 CMake 與 Ninja）。
 2. 安裝 Qt 的 MSVC 版本，並勾選 Qt Image Formats 模組。
 3. 取得 vcpkg 並設定 `VCPKG_ROOT`（設定後要重新開啟 VS Code 或終端機）：
 
@@ -44,14 +48,17 @@
    }
    ```
 
-5. 在 VS Code 安裝 CMake Tools 擴充套件，選擇 `dev` 設定後建置；或在「Developer PowerShell for VS」中執行：
+5. 建置，以下方式擇一：
+   - **VS Code**：安裝 CMake Tools 與 C/C++ 擴充套件，選擇 `dev` 設定後建置。CMake Tools 會自動找到 Build Tools 或 Visual Studio，並設定好編譯環境
+   - **Visual Studio**：開啟專案資料夾，選擇 `dev` 設定後建置
+   - **命令列**：在「Developer PowerShell for VS」中執行：
 
-   ```powershell
-   cmake --preset dev
-   cmake --build build/dev
-   ```
+     ```powershell
+     cmake --preset dev
+     cmake --build build/dev
+     ```
 
-第一次設定時，vcpkg 會從原始碼編譯所有相依套件，需要一段時間；之後會直接使用快取。建置完成後執行 `build/dev/tsuzuku.exe`。
+第一次設定時，vcpkg 會從原始碼編譯所有相依套件，需要一段時間；之後會直接使用快取。建置完成後執行 `build/dev/tsuzuku.exe`。在 VS Code 中可以直接除錯：CMake Tools 的偵錯指令會使用 C/C++ 擴充套件提供的 MSVC 偵錯器。
 
 ### macOS、Linux
 
