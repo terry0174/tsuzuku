@@ -534,6 +534,8 @@ tsuzuku/
 ├── CMakeLists.txt                        # 主要 CMake 設定
 ├── CMakePresets.json                     # 建置設定（產生器、建置資料夾、vcpkg toolchain）
 ├── vcpkg.json                            # 相依套件清單（vcpkg manifest）
+├── vcpkg-ports/                          # vcpkg overlay port
+│   └── dav1d/                            # 暫時套用上游修正（MSVC 19.52），vcpkg 更新後移除
 ├── README.md                             # 專案說明
 ├── .gitignore
 └── LICENSE
@@ -1627,7 +1629,7 @@ class TaskScheduler {
 | libzip | 預設（bzip2、AES）＋ liblzma、zstd | 支援 ZIP 的 bzip2、xz、zstd 壓縮方式；AES 用於第五階段的密碼保護 ZIP |
 | libarchive | bzip2、lzma、zstd（關閉預設 features） | 7z、TAR 常見的壓縮方式；RAR 的解壓縮是 libarchive 內建的。用不到的 crypto（OpenSSL）、xar、lz4 不編譯 |
 
-所有 port 都是 vcpkg 官方的版本，不需要維護 overlay port；更新 `builtin-baseline` 後，以測試圖片集確認解碼結果沒有改變（見「品質保證」）。
+除了 dav1d，所有 port 都是 vcpkg 官方的版本。dav1d 1.5.4 無法以 MSVC 19.52（Build Tools 2026）編譯，上游已經修正（commit `a34e0685`）但還沒發布新版，因此暫時以 overlay port（`vcpkg-ports/dav1d/`，由 `vcpkg.json` 的 `vcpkg-configuration` 指定）套用這個修正；vcpkg 的 dav1d port 收錄修正後就移除。更新 `builtin-baseline` 後，以測試圖片集確認解碼結果沒有改變（見「品質保證」）。
 
 ### 共通 CMake 設定
 
@@ -1713,6 +1715,7 @@ endif()
 - Qt 6 只支援 Windows 10（1809 以上）與 Windows 11
 - Qt 6.12 是最後支援 Windows 10 的 Qt 版本
 - 部署時以 `windeployqt` 收集 Qt 的 DLL，以及 Qt 本身需要的 plugins（例如 `platforms/qwindows.dll`）。開發時每次建置後也會自動執行 `windeployqt`，讓建置資料夾中的執行檔可以直接執行；vcpkg 的 DLL 則由 vcpkg 的 toolchain 自動複製
+- vcpkg 有些 port 以 git 透過 HTTPS 下載原始碼（例如 libavif 需要的 libyuv）。如果 Git 出現憑證錯誤（常見於防毒軟體或代理伺服器攔截 HTTPS 的環境），改用 Windows 的憑證存放區：`git config --global http.sslBackend schannel`
 
 ### macOS
 
@@ -2143,6 +2146,7 @@ endif()
 | 解碼結果不正確（方向、色彩、透明度等細節） | 中 | 測試圖片集與參考圖比對；這類錯誤不會報錯，只能靠比對發現 |
 | 惡意或損毀的檔案（解壓縮炸彈、尺寸溢位） | 中 | 像素上限、溢位檢查、模糊測試；解碼函式庫隨 vcpkg 更新 |
 | 解碼函式庫的 API 變動（libjxl 仍是 0.x 版） | 低 | 以 vcpkg baseline 固定版本；更新後以測試圖片集驗證 |
+| 上游套件與最新版 MSVC 不相容（例如 dav1d 1.5.4 與 MSVC 19.52） | 中 | 以 overlay port 暫時套用上游的修正；更新 baseline 時確認能否移除 |
 | libwebp、libjxl 的錯誤資訊較少 | 低 | 至少記錄失敗的步驟與狀態碼 |
 | dav1d、libjxl 的內部執行緒與 QThreadPool 疊加，造成執行緒過量 | 低 | 大量產生縮圖時設為單執行緒，平行化放在工作層級 |
 | 記憶體用量過高（超大圖片、長條漫） | 中 | 像素上限、快取上限；JPEG、WebP 在解碼時縮小；必要時改為分段解碼 |
@@ -2191,18 +2195,23 @@ endif()
 4. ✅ 確認 v2 的調整（A1–C1 全部採納）
 5. ✅ 建置設定：C++20、`vcpkg.json`、`CMakePresets.json`
 6. ✅ 影像解碼改為直接使用各格式的函式庫（v2.3）
-7. ⏳ 建置開發環境（Build Tools 或 Visual Studio、Qt 6.12、vcpkg）並完成第一次建置
+7. ✅ 建置開發環境（Build Tools 2026、Qt 6.12、vcpkg），在 Windows 完成第一次建置
 8. ⏳ 開始第一階段開發
 
 ---
 
-**文件版本**：2.5
+**文件版本**：2.6
 **最後更新**：2026-11-12
 **狀態**：計畫重啟，調整已全部確認，建置設定已建立
 
 **更新說明**：
 
-**v2.5（本次更新）**：
+**v2.6（本次更新）**：
+- 在 Windows 完成第一次建置（Build Tools 2026、Qt 6.12、vcpkg）
+- dav1d 1.5.4 無法以 MSVC 19.52 編譯，暫時以 overlay port 套用上游的修正
+- 補充 Git 以 HTTPS 下載原始碼時的憑證問題與解法
+
+**v2.5**：
 - 新增功能：頁碼與跳頁、縮圖顯示閱讀進度、依每本書記住閱讀方向與雙頁設定、只開一個視窗、基本檔案操作與排序選項
 - 內插演算法新增「自動」並設為預設：縮小用面積平均，放大用雙三次
 - 新增「日後可擴充的功能」：自動拆開跨頁圖、自動裁切白邊、放大鏡、PDF、壓縮檔中的壓縮檔、影像調整、投影片放映（暫不實作）
