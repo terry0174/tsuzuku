@@ -1,0 +1,39 @@
+{
+  "$schema": "https://raw.githubusercontent.com/microsoft/vcpkg-tool/main/docs/vcpkg.schema.json",
+  "$comment": "pkgconf is needed because libjxl ships pkg-config files but no CMake config. Feature choices: docs/project_plan.md, 相依套件管理.",
+  "name": "tsuzuku",
+  "version": "0.1.0",
+  "builtin-baseline": "177e8175121536d414f405ed8b3099b325a42638",
+  "dependencies": [
+    {
+      "name": "libarchive",
+      "default-features": false,
+      "features": [
+        "bzip2",
+        "lzma",
+        "zstd"
+      ]
+    },
+    {
+      "name": "libavif",
+      "features": [
+        "dav1d"
+      ]
+    },
+    "libjpeg-turbo",
+    "libjxl",
+    "libpng",
+    "libwebp",
+    {
+      "name": "libzip",
+      "features": [
+        "liblzma",
+        "zstd"
+      ]
+    },
+    {
+      "name": "pkgconf",
+      "host": true
+    }
+  ]
+}

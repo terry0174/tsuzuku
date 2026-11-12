@@ -1,0 +1,2172 @@
+# Tsuzuku 專案規劃
+
+以 C++ 與 Qt 重製 MangaMeeyaCE 的跨平台漫畫閱讀器。
+
+## 專案概述
+
+以 C++ 重新實作 MangaMeeyaCE 漫畫閱讀器，重視效能、跨平台支援與現代化的記憶體管理。
+
+## 專案目標
+
+開發這個工具，是為了解決目前使用的看圖軟體遇到的問題：
+
+| 問題 | 出現在 | Tsuzuku 的做法 |
+|------|--------|----------------|
+| 不支援新的圖片格式 | MangaMeeyaCE | 直接使用各格式的解碼函式庫，支援 AVIF、JPEG XL、WebP（含動畫）等格式（見「支援格式」） |
+| 遇到錯誤時無法偵錯 | MangaMeeyaCE、Honeyview | 讀取失敗時顯示是哪個檔案、什麼原因，並寫入記錄檔（見「錯誤處理與診斷」） |
+| 讀取速度太慢 | Honeyview | 效能列為最高優先：背景解碼、預載與快取，並以實測數據和現有工具比較 |
+| 沒有類似縮圖模式的功能 | Honeyview | 縮圖模式列為第一階段的目標 |
+
+## 核心需求
+
+1. **效能優先**：快速載入圖片、流暢切換、智慧記憶體快取
+2. **新圖片格式**：除了常見格式（JPG、PNG、GIF、WebP），也支援 AVIF、JPEG XL 等新格式；壓縮檔支援 ZIP（CBZ）、RAR（CBR）、7z（CB7）
+3. **可偵錯性**：讀取失敗時，使用者看得到是哪個檔案、在哪個階段、什麼原因，並留下可追查的記錄
+4. **跨平台支援**：Windows 10/11、macOS（Apple Silicon）、Linux；以 Windows 優先開發
+5. **記憶體管理**：智慧快取機制，快取大小可設定
+6. **開源友善**：採用開源授權，程式碼結構清晰
+7. **使用者體驗**：完整的快速鍵支援（全域與各模式可分別自訂）、滑鼠操作可自訂、自動記住閱讀進度
+
+## 重啟調整
+
+本版（v2）是計畫暫停一段時間後重新啟動的修訂。以下記錄相對於 v1.9 的決定與理由，細節都已寫入本文各節。
+
+### 確定的方向
+
+1. **移除 DLL 外掛擴充系統**：刪除外掛管理器與外掛介面、`plugins/` 目錄、設定檔的 `plugins` 區塊、原第五階段（外掛功能），以及外掛相關的風險與文件。新格式改為在原始碼中加入對應的解碼器（見「技術選型」）。HTTP、資料庫等資料來源不再列入規劃，日後如有需要，直接在原始碼中新增後端。
+2. **不支援 Windows 7**：最低需求改為 Windows 10（1809 以上，x64）。Qt 6 本身也不支援 Windows 7/8，與第 3 項一致。
+3. **GUI 改用 Qt**：wxWidgets 改為 Qt 6（Qt Widgets），相關設計全部改寫，見下一小節。
+4. **依專案目標新增需求**：「新圖片格式」與「可偵錯性」列為核心需求；新增「支援格式」與「錯誤處理與診斷」；成功指標加入以 MangaMeeyaCE、Honeyview 為對照的效能基準。
+
+### 隨 Qt 一併調整的實作
+
+- **版本**：最低 Qt 6.8；開發與發布使用 Qt 6.12 LTS（2026 年 9 月發布）。Qt 6.12 是最後一個支援 Windows 10 的 Qt 版本。
+- **使用 Qt Widgets，不使用 Qt Quick（QML）**：主視窗、選單、設定與快速鍵對話框是 Widgets 的強項，而且全部用 C++ 開發，不必引入 QML。三種檢視模式本來就要自訂繪製；如果之後 CPU 繪製不夠快，可在 Widgets 中改用 `QRhiWidget`（Qt 6.7 起）以 GPU 繪製。
+- **非 UI 模組也使用 QtCore**：字串與路徑一律使用 `QString`，背景工作使用 `QThreadPool`，結果以 signal 傳回 UI 執行緒。Windows 上的 `std::string` 路徑預設走系統字碼頁，遇到日文、中文檔名容易出錯，改用 Qt 型別可以避開，也省去型別轉換。只有 `ui/` 依賴 QtWidgets。
+- **以 Qt 內建功能取代自製或第三方元件**：
+
+| 用途 | 原規劃 | 改為 |
+|------|--------|------|
+| 快速鍵 | 自製 `KeyboardShortcut` 類別與跨平台按鍵對應 | `QKeySequence`、`QAction`、`QKeySequenceEdit` |
+| 執行緒池 | 自製 `ThreadPool` | `QThreadPool`，外包一層 `TaskScheduler` 處理優先順序與取消 |
+| 日誌 | 自製 `Logger` | `QLoggingCategory` 與自訂訊息處理器 |
+| JSON | nlohmann/json | `QJsonDocument` |
+| 單元測試 | Google Test | Qt Test |
+| 次要的圖片格式 | stb_image | `QImageReader`（GIF、BMP、TIFF） |
+| 自然排序 | 只提到壓縮檔內 | `QCollator`（numeric mode），檔案系統與壓縮檔共用 |
+| 多語系 | 未指定 | Qt Linguist（`tr()`、`.ts`／`.qm`） |
+| 部署 | 未指定 | windeployqt、macdeployqt、linuxdeploy |
+
+### 採納的建議（v2.1）
+
+v2.0 提出的建議已全部採納並寫入本文：
+
+**架構與實作**
+
+- **A1 統一的虛擬路徑（VFS）**：位置以「實體路徑 + 壓縮檔內路徑」表示。資料夾與壓縮檔之間的導覽（例如從一卷直接翻到下一卷）不再受限於「一次只持有一個 Provider」。原 `IContentProvider` 精簡為只負責列出與讀取的 `IVfsBackend`。見「虛擬檔案系統（VFS）與導覽」。
+- **A2 相依套件管理**：以 vcpkg manifest 固定各解碼函式庫與 libzip、libarchive 的版本，並加入 `CMakePresets.json`。見「跨平台編譯設定」。
+- **A3 Windows 優先**：第一到第五階段以 Windows 開發與測試；macOS、Linux 由 CI 確保可編譯並通過單元測試，實機測試與打包在第六階段。macOS 只出 Apple Silicon（arm64）版。
+- **A4 C++20**：見「技術選型」。
+
+**功能**
+
+- **B1 雙頁配對規則**：橫向圖片單獨顯示、封面單頁、位移一頁。見「雙頁顯示規則」與「雙頁配對（PagePairing）」。
+- **B2 壓縮檔檔名編碼**：非 UTF-8 的檔名以可設定的備援編碼（預設 CP932）解碼。見「壓縮檔讀取器」。
+- **B3 閱讀進度自動記憶**：與書架分開，提前到第二階段，並釐清書架、書籤、閱讀進度三個名詞。見「書架、書籤與閱讀進度」。
+- **B4 開啟方式**：命令列參數、拖放、Windows 檔案關聯。見「開啟方式」。
+- **B5 壓縮檔封面**：縮圖模式中，壓縮檔比照資料夾顯示封面。
+- **B6 閱讀模式寬度上限**：可設定頁面的最大寬度。
+- **B7 RAR、7z**：以 libarchive 支援，排在第五階段。見「支援格式」。
+- **B8 可攜模式**：見「可攜模式」與「設定系統與資料位置」。
+- **B9 滑鼠操作可自訂**：見「滑鼠操作」。
+
+**開發順序**
+
+- **C1**：ZIP/CBZ 讀取與閱讀進度提前到第二階段。見「開發階段規劃」。
+
+### 影像解碼不使用 libvips（v2.3）
+
+v2.2 以前規劃以 libvips 解碼與縮放。建立建置設定時才發現，在「Windows 優先、以 MSVC 編譯、以 PDB 分析當機」的條件下，取得 libvips 的每一種方式都有明顯的缺點：
+
+| 取得方式 | 缺點 |
+|----------|------|
+| vcpkg（以 MSVC 編譯） | 官方 port 沒有 AVIF、JPEG XL 的 feature，連 GIF 載入器也被關閉，需要自行維護 overlay port；libvips 上游的 Windows 版以 MinGW 編譯，MSVC 版只有 vcpkg 在維護 |
+| 官方預先編譯的 Windows 版 | 以 llvm-mingw 編譯，不附 PDB；JPEG XL 只在 all 版，而 all 版另含 ImageMagick、poppler、FFTW 等用不到的套件；C++ API 與 MSVC 的 ABI 不相容 |
+| MSYS2 | 整個專案都要改用 MinGW，無法產生 PDB |
+
+因此改為直接使用各格式的解碼函式庫（見「技術選型」）：全部是 vcpkg 官方 port，以 MSVC 編譯並有 PDB，錯誤也能對應到確切的階段與函式庫。代價是解碼層、縮放與色彩處理要自己實作，也要自行負責測試與防範惡意檔案，因應方式見「圖片載入器」與「品質保證」。
+
+## 功能需求
+
+### 1. 預覽模式（Preview Mode）
+
+**功能說明**：
+- 依序顯示目前資料夾或壓縮檔中的圖片
+- 只顯示支援的圖片格式
+- 適合快速瀏覽單張圖片
+- 看到最後一張時繼續翻頁，會直接前往同一層的下一個資料夾或壓縮檔（例如下一卷）
+
+**顯示方式**：
+- 單頁（原始大小）
+- 單頁（符合視窗寬度）
+- 單頁（符合視窗高度）
+- 單頁（符合視窗）
+- 雙頁（由左至右）
+- 雙頁（由右至左）
+
+雙頁的配對方式見「雙頁顯示規則」。
+
+**內插演算法**：
+- Nearest-Neighbor（最近鄰）
+- Bilinear（雙線性）
+- Bicubic（雙三次）
+- Lanczos（Lanczos 重新取樣）
+
+**動畫格式（GIF、WebP）**：
+- 可播放動畫
+- 可選擇自動播放或手動播放
+- 可選擇是否循環播放
+- 顯示目前影格／總影格數
+
+**讀取失敗**：
+- 在畫面上顯示錯誤原因（檔案路徑、偵測到的格式、錯誤訊息），不略過、不中斷瀏覽
+
+**效能最佳化**：
+- 以快取預載前後頁
+- 非同步載入，避免阻塞 UI
+
+### 2. 縮圖模式（Thumbnail Mode）
+
+**功能說明**：
+- 快速預覽目前資料夾中的所有檔案
+- 類似 macOS Finder 或 Windows 檔案總管的檔案管理方式
+- 以「圖片 + 名稱」為單位顯示
+- 由左至右、由上至下排列
+
+**顯示規則**：
+- **圖片檔**：直接顯示縮圖 + 檔名
+  - 採用讀取快速、記憶體用量低的方式
+  - 延遲載入（Lazy Loading）：縮圖進入可視區域時才載入
+- **資料夾**：顯示「封面 + 資料夾底圖／圖示 + 資料夾名稱」
+- **壓縮檔**：顯示「封面 + 壓縮檔標示 + 檔名」，雙擊即進入壓縮檔
+- **封面**：依自然排序的第一張圖片；最上層沒有圖片時，往第一個子資料夾找（最多兩層）
+- **不支援的格式**：顯示系統預設圖示 + 檔名
+- **讀取失敗的圖片**：顯示錯誤圖示 + 檔名，滑鼠停留時顯示失敗原因
+
+**排序**：資料夾與壓縮檔在前，其他檔案在後，各自依名稱自然排序（1.jpg、2.jpg、…、10.jpg）
+
+**動畫格式（GIF、WebP）**：
+- 只以第一個影格作為縮圖
+- 不播放動畫，降低效能負擔
+
+**效能最佳化**：
+- 虛擬捲動（Virtual Scrolling），檔案數量很多時也維持流暢
+- 縮圖快取
+- 可視區域外的縮圖延後載入
+
+### 3. 閱讀模式（Reading Mode）
+
+**功能說明**：
+- 由上而下依序顯示目前資料夾或壓縮檔中的所有圖片
+- 只顯示支援的圖片格式
+- 適合連續閱讀漫畫、條漫（長條圖）等
+
+**顯示方式**：
+- 單頁（符合視窗寬度）
+- 雙頁（由左至右）
+- 雙頁（由右至左）
+
+**最大寬度**：「符合視窗寬度」在寬螢幕上會把頁面放得很大、捲動距離很長，因此可以設定頁面的最大寬度（像素或視窗寬度的百分比），超出時頁面置中顯示。
+
+**內插演算法**：
+- Nearest-Neighbor（最近鄰）
+- Bilinear（雙線性）
+- Bicubic（雙三次）
+- Lanczos（Lanczos 重新取樣）
+
+**動畫格式（GIF、WebP）**：
+- 只顯示第一個影格
+- 不播放動畫，維持閱讀流暢
+
+**讀取失敗**：
+- 以錯誤佔位區塊顯示原因，不影響其他頁面
+
+**效能最佳化**：
+- 以快取預載接下來的圖片
+- 虛擬捲動，只繪製可見區域的圖片
+- 非同步載入，避免長時間阻塞 UI
+
+### 4. 雙頁顯示規則
+
+預覽模式與閱讀模式的雙頁顯示共用以下規則：
+
+- **跨頁圖**：橫向圖片（寬大於高）視為跨頁，單獨佔一個雙頁位置
+- **封面單頁**：第一頁單獨顯示（可在設定中關閉）
+- **位移一頁**：以快速鍵讓目前這一頁單獨顯示，後面的配對整體往後移一頁；再按一次取消。用來修正插頁或缺頁造成的錯位
+- **閱讀方向**：由右至左時，每組的第一頁顯示在右側
+
+### 5. 開啟方式
+
+- **命令列參數**：`tsuzuku <路徑>`。檔案總管的「開啟檔案」、把檔案拖到捷徑上，都是透過命令列參數傳入
+  - 圖片：開啟所在的資料夾，以預覽模式顯示該圖片
+  - 壓縮檔：以預設檢視模式開啟，並回到上次閱讀的頁面
+  - 資料夾：以縮圖模式開啟
+- **拖放**：把檔案或資料夾拖到視窗上開啟，規則同上
+- **Windows 檔案關聯**：由安裝程式設定。使用者可以勾選要關聯的副檔名；`.zip` 預設不勾，避免搶走壓縮軟體的關聯
+
+### 6. 滑鼠操作
+
+- **滾輪**（預覽模式）：翻頁或縮放，可在設定中選擇；按住 Ctrl 時為另一種
+- **點擊**（預覽模式）：點擊畫面左右側翻頁（可關閉）。方向依閱讀方向決定：由右至左時，點擊左側為下一頁
+- **拖曳**：放大時平移畫面；拖曳不會觸發點擊翻頁
+- **閱讀模式**：滾輪捲動
+
+### 7. 書架、書籤與閱讀進度
+
+| 名詞 | 意思 | 產生方式 |
+|------|------|----------|
+| 書架 | 收藏的漫畫清單，可分類、加標籤 | 手動加入或掃描資料夾 |
+| 書籤 | 某本漫畫中特定頁面的標記 | 手動新增 |
+| 閱讀進度 | 每個資料夾或壓縮檔最後閱讀的頁面 | 自動記錄 |
+
+- 再次開啟同一個資料夾或壓縮檔時，自動回到上次閱讀的頁面（可在設定中關閉）
+- 閱讀進度不需要先把漫畫加入書架
+
+### 8. 可攜模式
+
+- 執行檔旁有 `portable.ini` 時啟用：設定、書架、書籤、閱讀進度、縮圖快取與記錄檔，都存放在執行檔旁的 `data/` 資料夾，方便放在隨身碟使用
+- 沒有 `portable.ini` 時，使用系統的標準位置
+- 執行檔所在的資料夾無法寫入時（例如安裝在 Program Files），改用標準位置，並在記錄檔與「關於」中說明
+
+## 支援格式
+
+### 圖片格式
+
+主要格式直接以各自的解碼函式庫解碼；GIF、BMP、TIFF 交給 Qt 的 `QImageReader`。Qt 能讀哪些格式取決於安裝的 Qt 模組（TIFF 需要 Qt Image Formats 模組），打包時要確認。
+
+| 格式 | 優先度 | 解碼 | 備註 |
+|------|--------|------|------|
+| JPEG | 必要 | libjpeg-turbo | 含漸進式 JPEG；縮圖可在解碼時縮小 |
+| PNG | 必要 | libpng | 含透明度 |
+| GIF | 必要 | Qt（`QImageReader`） | 含動畫 |
+| WebP | 必要 | libwebp | 含動畫；縮圖可在解碼時縮小 |
+| AVIF | 必要 | libavif + dav1d | 新格式 |
+| JPEG XL | 必要 | libjxl | 新格式 |
+| HEIF／HEIC | 選用 | 暫不支援 | 需要 libheif 與 HEVC 解碼器（libde265），HEVC 有專利問題 |
+| TIFF | 選用 | Qt（Qt Image Formats 模組） | 含多頁 TIFF |
+| BMP | 選用 | Qt（`QImageReader`） | |
+
+- 「關於」與診斷資訊列出各解碼函式庫的版本，以及 Qt 實際可用的圖片外掛（`QImageReader::supportedImageFormats()`）。遇到不支援的格式時，錯誤訊息要說明原因（例如「此版本不支援 HEIC」），而不是籠統的「無法開啟」。
+- 開啟檔案時以檔頭（magic bytes）判斷實際格式，副檔名只作參考：副檔名錯誤（例如 `.jpg` 實際是 WebP）時仍能正確開啟，並在診斷資訊中標示。列出資料夾時為了速度，先依副檔名分類。
+
+### 壓縮檔格式
+
+| 格式 | 副檔名 | 函式庫 | 階段 | 備註 |
+|------|--------|--------|------|------|
+| ZIP | `.zip`、`.cbz` | libzip | 第二階段 | 非 UTF-8 檔名的處理見「壓縮檔讀取器」 |
+| ZIP（密碼保護） | `.zip`、`.cbz` | libzip | 第五階段 | |
+| RAR | `.rar`、`.cbr` | libarchive | 第五階段 | 含 RAR5；不支援加密的 RAR |
+| 7z | `.7z`、`.cb7` | libarchive | 第五階段 | solid 壓縮以循序解壓縮並快取 |
+| TAR | `.tar`、`.cbt` | libarchive | 第五階段 | |
+
+- 壓縮檔也以檔頭判斷實際格式：副檔名錯誤（例如 `.cbz` 實際上是 RAR，這種情形很常見）時仍能開啟，並在診斷資訊中標示。
+- 不支援巢狀壓縮檔（壓縮檔中的壓縮檔），列為不支援的檔案。
+
+## 技術選型
+
+### 程式語言：C++20
+
+**選擇理由**：
+- concepts、指定初始化（designated initializers）、預設的比較運算子（`= default`）、`std::span` 等功能，讓介面更清楚、更安全
+- Qt 6 支援 C++20
+- 專案尚未開始實作，現在升級沒有遷移成本
+
+**使用原則**：
+- 語言功能可以自由使用
+- 標準函式庫功能以三個平台都支援為準：Apple Clang 的標準函式庫對部分 C++20 功能支援較晚（例如 `std::jthread`、`std::format`），使用前要先確認；CI 會在三個平台編譯，可以及早發現
+- 字串格式化使用 `QString::arg()`，不依賴 `std::format`
+
+### GUI 框架：Qt 6（Qt Widgets）
+
+**版本**：最低 Qt 6.8；開發與發布使用 Qt 6.12 LTS。
+
+**選擇理由**：
+- 完整跨平台（Windows、macOS、Linux），各平台的 API 一致
+- model/view 架構（`QListView`、`QAbstractItemModel`）內建虛擬化，適合大量縮圖
+- 內建快速鍵（`QKeySequence`、`QAction`、`QKeySequenceEdit`）、多語系（Qt Linguist）、High DPI 與深色模式支援
+- QtCore 提供執行緒池、跨執行緒的 signals/slots、JSON 與 Unicode 路徑處理，可以減少第三方相依套件
+- 成熟穩定，文件與社群資源豐富
+- 開源授權為 LGPLv3：以動態連結使用，可搭配 GPL 或 MIT 等授權
+
+**為什麼用 Qt Widgets 而不是 Qt Quick（QML）**：
+- 主視窗、選單、設定與快速鍵對話框屬於傳統桌面介面，正是 Widgets 的強項
+- 全部以 C++ 開發，不必引入 QML 與 JavaScript
+- Qt Quick 的優勢在 GPU 繪製與動畫；本專案的檢視區以自訂繪製為主，之後若需要 GPU 繪製，可在 Widgets 中改用 `QRhiWidget`
+
+### 影像解碼與縮放
+
+#### 解碼：直接使用各格式的函式庫
+
+| 格式 | 函式庫 |
+|------|--------|
+| JPEG | libjpeg-turbo（TurboJPEG API） |
+| PNG | libpng |
+| WebP | libwebp |
+| AVIF | libavif + dav1d |
+| JPEG XL | libjxl |
+
+**選擇理由**：
+- **可偵錯**：讀檔頭、解碼、套用方向與色彩、縮放等步驟都在自己的程式碼中，錯誤可以對應到確切的階段與函式庫。以 vcpkg 用 MSVC 編譯，所有函式庫都有 PDB，可以逐步追進解碼器
+- **建置單純**：全部是 vcpkg 官方 port，需要的功能都有，以 MSVC 編譯是常態
+- **速度**：libjpeg-turbo、libwebp 都有 SIMD 最佳化。JPEG 可在解碼時直接縮小（DCT 縮放，例如 1/2、1/4、1/8），WebP 可直接解碼成指定尺寸，產生縮圖很快
+- **與 Qt 整合**：直接解碼到 `QImage` 的記憶體；執行緒全由 `QThreadPool` 管理，dav1d、libjxl 的內部執行緒數由我們設定
+
+**取捨**：
+- 解碼層要自己寫，包括動畫、ICC 色彩描述檔、EXIF 方向、透明度等細節，並自行負責測試與防範惡意檔案（見「圖片載入器」與「品質保證」）
+- 各函式庫改版時的 API 變動要自己跟進（libjxl 仍是 0.x 版）
+- 錯誤訊息的詳細程度取決於各函式庫：libjpeg-turbo、libpng、libavif 會說明原因，libwebp 只有狀態碼，libjxl 只回報失敗
+
+為什麼不使用 libvips，見「影像解碼不使用 libvips（v2.3）」。
+
+#### 次要格式：Qt `QImageReader`
+
+- GIF、BMP、TIFF 交給 Qt 解碼，GIF 動畫也由 Qt 處理
+- 取代原規劃的 stb_image：Qt 已經內建，不需要額外的函式庫
+- 主要格式不交給 Qt 的原因：Qt 官方版內建的 libjpeg-turbo 沒有啟用 SIMD，JPEG 解碼明顯較慢；`QImageReader` 的錯誤只有籠統的分類；AVIF、JPEG XL 也需要另外安裝外掛
+
+#### 縮放
+
+對應預覽與閱讀模式的 4 種內插演算法：
+
+| 演算法 | 實作 |
+|--------|------|
+| 最近鄰 | Qt（`Qt::FastTransformation`） |
+| 雙線性 | Qt 的平滑縮放（`Qt::SmoothTransformation`）：放大時為雙線性，縮小時為面積平均，Qt 已針對 SSE4、NEON 最佳化。縮圖也使用這個方式 |
+| 雙三次 | stb_image_resize2 的三次濾鏡（Catmull-Rom、Mitchell 等） |
+| Lanczos | stb_image_resize2 的自訂濾鏡 |
+
+stb_image_resize2 是單一標頭檔，授權為 public domain 或 MIT，可以把一次縮放分給多個執行緒處理。它在 2026 年 10 月從 stb 搬到獨立的 repo，vcpkg 沒有對應的 port，第三階段時直接放進 `third_party/`，並記錄來源版本。
+
+#### 色彩管理
+
+- 以 Qt 的 `QColorSpace` 讀取 ICC 色彩描述檔，並轉換為 sRGB
+- Qt 不支援的描述檔記錄在診斷資訊中；必要時再加入 lcms2
+
+### 壓縮檔支援
+
+#### ZIP：libzip
+
+**選擇理由**：
+- 專注於 ZIP 格式，效能佳
+- 開啟時讀取中央目錄，可以隨機存取任一項目，適合跳頁
+- 跨平台，API 簡潔
+- CMake 支援良好
+- 可從記憶體或自訂資料來源讀取（`zip_source`）
+
+#### RAR、7z、TAR：libarchive
+
+**選擇理由**：
+- 一個函式庫支援 RAR（含 RAR5）、7z、TAR 等多種格式
+- RAR 讀取為獨立實作，不需要 unrar 的授權
+- BSD 授權
+
+**限制**：循序讀取的 API，隨機跳頁較慢（solid 壓縮尤其明顯）；不支援加密的 RAR。處理方式見「壓縮檔讀取器」。
+
+### 資料儲存：JSON
+
+#### 函式庫：Qt JSON（`QJsonDocument`）
+
+**選擇理由**：
+- Qt 內建，不需額外的相依套件
+- 與 `QString`、`QVariant` 整合良好
+
+#### 用途
+
+- 應用程式設定檔
+- 書架資料
+- 書籤
+- 閱讀進度記錄
+
+### 建置系統：CMake
+
+**選擇理由**：
+- 業界標準，跨平台
+- Qt 6 官方的建置系統（`qt_add_executable`、`qt_add_resources`、`qt_add_translations`）
+- 搭配 vcpkg manifest 與 `CMakePresets.json`，各平台、各 IDE 使用相同的相依套件與建置設定
+- 支援多種編譯器（MSVC、GCC、Clang）
+
+### 版本控制：Git
+
+## 專案架構設計
+
+### 模組劃分
+
+```
+tsuzuku/
+├── .github/
+│   └── workflows/
+│       └── ci.yml                        # CI：三平台編譯與單元測試
+├── src/
+│   ├── main.cpp                          # 程式進入點
+│   ├── core/                             # 核心模組
+│   │   ├── Application.h/cpp             # 應用程式主類別
+│   │   ├── AppPaths.h/cpp                # 設定、資料、快取、記錄檔的位置（標準位置或可攜模式）
+│   │   ├── CommandLine.h/cpp             # 命令列參數（QCommandLineParser）
+│   │   ├── Settings.h/cpp                # 設定管理（QJsonDocument）
+│   │   ├── PagePairing.h/cpp             # 雙頁配對規則（預覽、閱讀模式共用）
+│   │   ├── KeyboardShortcutManager.h/cpp # 快速鍵管理（QAction／QKeySequence）
+│   │   └── KeyAction.h                   # 快速鍵動作與情境列舉
+│   ├── diagnostics/                      # 錯誤處理與診斷
+│   │   ├── Logger.h/cpp                  # 日誌（QLoggingCategory、記錄檔輪替）
+│   │   ├── LoadError.h                   # 讀取失敗的錯誤資訊
+│   │   ├── ErrorCenter.h/cpp             # 收集錯誤，提供給錯誤清單
+│   │   ├── PerfTimer.h/cpp               # 讀取、解碼、縮放的耗時統計
+│   │   └── CrashHandler.h/cpp            # 當機傾印（Windows minidump）
+│   ├── vfs/                              # 虛擬檔案系統（統一的路徑與導覽）
+│   │   ├── VfsPath.h/cpp                 # 虛擬路徑（實體路徑 + 壓縮檔內路徑）
+│   │   ├── VfsNode.h                     # 項目資訊（名稱、類型、大小、修改時間）
+│   │   ├── IVfsBackend.h                 # 後端介面（列出、讀取）
+│   │   ├── FileSystemBackend.h/cpp       # 檔案系統後端
+│   │   ├── ArchiveBackend.h/cpp          # 壓縮檔後端（管理已開啟的壓縮檔與索引）
+│   │   ├── Vfs.h/cpp                     # 對外介面：列出、讀取、上一層與同層計算、封面
+│   │   └── ContentNavigator.h/cpp        # 目前位置、瀏覽記錄、導覽操作
+│   ├── archive/                          # 壓縮檔模組
+│   │   ├── ArchiveReader.h               # 壓縮檔讀取介面
+│   │   ├── ZipReader.h/cpp               # ZIP（libzip）
+│   │   ├── LibarchiveReader.h/cpp        # RAR、7z、TAR（libarchive）
+│   │   ├── FilenameDecoder.h/cpp         # 壓縮檔內檔名的編碼判斷與轉換
+│   │   └── ArchiveFactory.h/cpp          # 依檔頭建立對應的讀取器
+│   ├── image/                            # 影像模組
+│   │   ├── ImageLoader.h/cpp             # 圖片載入器（格式判斷、選擇解碼器、錯誤回報）
+│   │   ├── FormatSniffer.h/cpp           # 以檔頭判斷實際格式
+│   │   ├── ImageDecoder.h                # 解碼器介面與解碼結果
+│   │   ├── decoders/                     # 各格式的解碼器
+│   │   │   ├── JpegDecoder.h/cpp         # libjpeg-turbo（TurboJPEG）
+│   │   │   ├── PngDecoder.h/cpp          # libpng
+│   │   │   ├── WebpDecoder.h/cpp         # libwebp（含動畫）
+│   │   │   ├── AvifDecoder.h/cpp         # libavif + dav1d
+│   │   │   ├── JpegXlDecoder.h/cpp       # libjxl
+│   │   │   └── QtImageDecoder.h/cpp      # QImageReader（GIF、BMP、TIFF）
+│   │   ├── Orientation.h/cpp             # EXIF 方向的解析與套用
+│   │   ├── ColorManagement.h/cpp         # ICC 色彩描述檔轉 sRGB（QColorSpace）
+│   │   ├── Resampler.h/cpp               # 縮放（Qt 平滑縮放、stb_image_resize2）
+│   │   ├── ImageCache.h/cpp              # 圖片快取
+│   │   └── ThumbnailService.h/cpp        # 縮圖產生與快取
+│   ├── library/                          # 書架、書籤與閱讀進度
+│   │   ├── Library.h/cpp                 # 書架（收藏清單）
+│   │   ├── Manga.h/cpp                   # 書架中的漫畫項目
+│   │   ├── BookmarkStore.h/cpp           # 書籤（手動標記的頁面）
+│   │   ├── ProgressStore.h/cpp           # 閱讀進度（自動記錄）
+│   │   └── LibraryScanner.h/cpp          # 資料夾掃描
+│   ├── ui/                               # 使用者介面（Qt Widgets）
+│   │   ├── MainWindow.h/cpp              # 主視窗（QMainWindow + QStackedWidget，處理拖放）
+│   │   ├── PreviewPanel.h/cpp            # 預覽模式面板
+│   │   ├── ThumbnailPanel.h/cpp          # 縮圖模式面板（QListView）
+│   │   ├── ThumbnailModel.h/cpp          # 縮圖資料模型（QAbstractListModel）
+│   │   ├── ThumbnailDelegate.h/cpp       # 縮圖格子繪製（QStyledItemDelegate）
+│   │   ├── ReadingPanel.h/cpp            # 閱讀模式面板
+│   │   ├── LibraryPanel.h/cpp            # 書架面板
+│   │   ├── SettingsDialog.h/cpp          # 設定對話框（含滑鼠設定）
+│   │   ├── ShortcutConfigDialog.h/cpp    # 快速鍵設定對話框
+│   │   ├── ImageInfoDialog.h/cpp         # 圖片資訊對話框
+│   │   ├── ErrorListPanel.h/cpp          # 錯誤清單面板
+│   │   └── DebugOverlay.h/cpp            # 除錯覆蓋層
+│   └── utils/                            # 工具類別
+│       ├── FileUtils.h/cpp               # 檔案操作
+│       ├── PathUtils.h/cpp               # 路徑處理與自然排序（QCollator）
+│       └── TaskScheduler.h/cpp           # 背景工作排程（包裝 QThreadPool：優先順序、取消）
+├── resources/                            # 資源檔
+│   ├── icons/                            # 圖示
+│   ├── translations/                     # 翻譯檔（Qt Linguist .ts）
+│   └── fonts/                            # 字型
+├── tests/                                # 單元測試（Qt Test）
+│   ├── test_VfsNavigation.cpp            # 跨資料夾與壓縮檔的導覽
+│   ├── test_PagePairing.cpp              # 雙頁配對規則
+│   ├── test_FilenameDecoder.cpp          # 壓縮檔檔名編碼
+│   ├── test_ImageDecoders.cpp            # 各格式的解碼結果與參考圖比對
+│   ├── test_ImageCache.cpp
+│   ├── test_ArchiveReader.cpp
+│   ├── test_Library.cpp
+│   └── images/                           # 測試圖片集（特殊情況與損毀檔案）
+├── fuzz/                                 # 模糊測試（解碼器、EXIF 解析、壓縮檔讀取）
+├── third_party/                          # 直接放進專案的函式庫（stb_image_resize2）
+├── docs/                                 # 文件
+│   ├── project_plan.md                   # 本文件
+│   ├── BUILD.md                          # 建置說明
+│   └── ARCHITECTURE.md                   # 架構文件
+├── CMakeLists.txt                        # 主要 CMake 設定
+├── CMakePresets.json                     # 建置設定（產生器、建置資料夾、vcpkg toolchain）
+├── vcpkg.json                            # 相依套件清單（vcpkg manifest）
+├── README.md                             # 專案說明
+├── .gitignore
+└── LICENSE
+```
+
+## 核心功能模組設計
+
+### 1. 虛擬檔案系統（VFS）與導覽
+
+**設計目標**：
+- 以統一的虛擬路徑表示位置，資料夾與壓縮檔一視同仁
+- 導覽（進入、上一層、同層切換）可以跨越資料夾與壓縮檔的邊界，例如從一個壓縮檔直接翻到同資料夾的下一個壓縮檔（下一卷）
+- 列出與讀取都可在背景執行緒進行
+- 後端可以替換，方便以假後端進行單元測試
+
+**設計概念**：
+- 位置以「實體路徑 + 壓縮檔內路徑」表示。例如 `D:/漫畫/作品A/第01卷.zip` 裡的 `第1話/001.jpg`：實體路徑是壓縮檔本身，壓縮檔內路徑是 `第1話/001.jpg`。
+- 壓縮檔在導覽上等同資料夾：可以進入、列出內容、回到上一層；壓縮檔根目錄的上一層，就是它所在的資料夾。
+- 同層切換以「上一層的內容」計算：取上一層中所有資料夾與壓縮檔，依自然排序找出目前位置的下一個或上一個。因此無論目前在資料夾還是壓縮檔內，「下一卷」都能正確運作。
+- 原規劃的 `IContentProvider` 精簡為無狀態的 `IVfsBackend`，只負責列出與讀取；導覽狀態集中在 `ContentNavigator`。
+
+**導覽範例**：
+
+```
+D:/漫畫/作品A/
+├── 第01卷.zip
+│   ├── 001.jpg
+│   ├── …
+│   └── 180.jpg
+├── 第02卷.zip
+└── 第03卷/
+```
+
+| 目前位置 | 操作 | 結果 |
+|----------|------|------|
+| `第01卷.zip` 的最後一頁 | 下一頁 | `第02卷.zip` 的第一頁 |
+| `第02卷.zip` 的第一頁 | 上一頁 | `第01卷.zip` 的最後一頁 |
+| `第01卷.zip` | 上一層 | `D:/漫畫/作品A/`，並選取 `第01卷.zip` |
+| `第02卷.zip` | 下一個資料夾 | `第03卷/` |
+
+#### 1.1 核心型別
+
+```cpp
+// 虛擬路徑：實體路徑 + 壓縮檔內路徑
+struct VfsPath {
+    QString host;   // 檔案系統上的實體路徑（資料夾、檔案或壓縮檔）
+    QString inner;  // 壓縮檔內的路徑；不在壓縮檔內時為空字串
+
+    QString ToDisplayString() const;  // 例如 D:/漫畫/作品A/第01卷.zip/第1話/001.jpg
+    friend bool operator==(const VfsPath&, const VfsPath&) = default;
+};
+
+enum class NodeKind { Folder, Archive, Image, Other };
+
+// 項目資訊（值型別，可在執行緒間自由複製）
+struct VfsNode {
+    VfsPath path;
+    QString name;        // 顯示名稱（壓縮檔內的檔名已解碼，見「壓縮檔讀取器」）
+    NodeKind kind;
+    qint64 size = 0;
+    QDateTime modified;
+};
+```
+
+- 程式內部一律使用結構化的 `VfsPath`；書籤與閱讀進度也分開儲存 `host` 與 `inner` 兩個欄位，避免解析字串時的歧義
+- 從字串（命令列參數、拖放）取得路徑時，由 `Vfs::Parse()` 從左到右探測檔案系統，找出壓縮檔的邊界
+- 列出資料夾時依副檔名判斷 `NodeKind`（快速）；實際開啟時再以檔頭確認格式
+
+#### 1.2 後端與 Vfs
+
+```cpp
+// 後端：負責某一類容器（檔案系統的資料夾、壓縮檔）的列出與讀取
+class IVfsBackend {
+public:
+    virtual ~IVfsBackend() = default;
+
+    virtual QList<VfsNode> List(const VfsPath& container) = 0;   // 列出容器內的項目
+    virtual std::optional<QByteArray> Read(const VfsPath& file,
+                                           LoadError* error) = 0; // 讀取檔案內容
+};
+
+// 對外介面：依路徑分派給對應的後端，並提供導覽計算
+class Vfs {
+public:
+    // 列出容器內的項目：資料夾與壓縮檔在前，其他在後，各自依自然排序
+    QList<VfsNode> List(const VfsPath& container);
+
+    // 讀取檔案內容（可能耗時，請在背景執行緒呼叫）
+    std::optional<QByteArray> Read(const VfsPath& file, LoadError* error);
+
+    // 由字串解析（命令列參數、拖放），必要時探測檔案系統找出壓縮檔的邊界
+    std::optional<VfsPath> Parse(const QString& text);
+
+    // 導覽計算（不改變狀態）
+    std::optional<VfsPath> Parent(const VfsPath& location);       // 壓縮檔根目錄的上一層是它所在的資料夾
+    std::optional<VfsPath> NextSibling(const VfsPath& location);  // 同層的下一個資料夾或壓縮檔
+    std::optional<VfsPath> PreviousSibling(const VfsPath& location);
+    std::optional<VfsPath> FindCover(const VfsPath& container);   // 封面：依自然排序的第一張圖片
+
+private:
+    IVfsBackend& BackendFor(const VfsPath& path);  // host 是壓縮檔時交給 ArchiveBackend
+};
+```
+
+- **FileSystemBackend**：以 `QDirIterator` 列出、`QFile` 讀取
+- **ArchiveBackend**：透過 `ArchiveReader`（見「壓縮檔讀取器」）存取壓縮檔，把壓縮檔內的路徑整理成資料夾結構，讓壓縮檔內的子資料夾也能導覽
+- **快取**：`Vfs` 快取最近列出的資料夾清單（同層計算會重複用到上一層的清單）；`ArchiveBackend` 保留最近使用的數個已開啟壓縮檔與其索引（LRU），在縮圖模式捲動大量壓縮檔時避免重複開啟
+- **執行緒安全**：`Vfs` 可從背景執行緒呼叫，內部快取以互斥鎖保護
+
+#### 1.3 ContentNavigator（導覽控制器）
+
+```cpp
+// 目前位置、瀏覽記錄與導覽操作；列出內容在背景執行緒進行
+class ContentNavigator : public QObject {
+    Q_OBJECT
+public:
+    explicit ContentNavigator(Vfs& vfs, QObject* parent = nullptr);
+
+    void Navigate(const VfsPath& location);  // 前往資料夾或壓縮檔
+    VfsPath GetLocation() const;
+    QList<VfsNode> GetItems() const;         // 目前位置的所有項目
+    QList<VfsNode> GetImages() const;        // 只取圖片
+
+    bool GoUp();                             // 上一層
+    bool GoToNextSibling();                  // 下一個資料夾或壓縮檔（例如下一卷）
+    bool GoToPreviousSibling();
+    void Refresh();
+
+    // 瀏覽記錄
+    bool CanGoBack() const;
+    bool CanGoForward() const;
+    bool GoBack();
+    bool GoForward();
+
+    // 起始位置
+    void SetHome(const VfsPath& location);
+    bool GoHome();
+
+signals:
+    void LocationChanged(const VfsPath& location);  // 位置改變（內容可能還在列出中）
+    void ItemsReady();                              // 內容列出完成
+};
+```
+
+書籤不由 `ContentNavigator` 管理，見「書架、書籤與閱讀進度的實作」。
+
+#### 1.4 UI 整合
+
+三種顯示模式（預覽、縮圖、閱讀）都透過 `ContentNavigator` 存取內容：
+
+```cpp
+// PreviewPanel 範例：看完最後一張時，直接前往下一個資料夾或壓縮檔
+class PreviewPanel : public QAbstractScrollArea {
+    Q_OBJECT
+public:
+    PreviewPanel(ContentNavigator* navigator, ImageLoader* loader, QWidget* parent = nullptr)
+        : QAbstractScrollArea(parent), navigator_(navigator), image_loader_(loader) {
+        connect(navigator_, &ContentNavigator::ItemsReady, this, &PreviewPanel::OnItemsReady);
+    }
+
+    void NextImage() {
+        if (current_index_ + 1 < images_.size()) {
+            ShowImage(current_index_ + 1);
+        } else if (navigator_->GoToNextSibling()) {  // 例如從第01卷.zip 到第02卷.zip
+            open_at_ = OpenAt::First;                // 內容列出後顯示第一張
+        }
+    }
+
+    void PreviousImage() {
+        if (current_index_ > 0) {
+            ShowImage(current_index_ - 1);
+        } else if (navigator_->GoToPreviousSibling()) {
+            open_at_ = OpenAt::Last;                 // 內容列出後顯示最後一張
+        }
+    }
+
+private:
+    enum class OpenAt { First, Last };
+
+    void OnItemsReady() {
+        images_ = navigator_->GetImages();
+        if (images_.isEmpty()) {
+            return;
+        }
+        // 一般開啟時，起始頁改由 ProgressStore 決定（見「書架、書籤與閱讀進度的實作」）
+        ShowImage(open_at_ == OpenAt::Last ? images_.size() - 1 : 0);
+        open_at_ = OpenAt::First;
+    }
+
+    void ShowImage(qsizetype index) {
+        current_index_ = index;
+        // 由 ImageLoader 在背景執行緒載入，完成後以 signal 通知面板重繪
+        image_loader_->Request(images_[index].path, LoadPriority::Current);
+    }
+
+    ContentNavigator* navigator_;  // 由 MainWindow 持有
+    ImageLoader* image_loader_;
+    QList<VfsNode> images_;
+    qsizetype current_index_ = 0;
+    OpenAt open_at_ = OpenAt::First;
+};
+```
+
+#### 1.5 優勢
+
+- **導覽一致**：資料夾與壓縮檔使用相同的操作，跨越邊界也不需要特別處理
+- **解耦**：UI 只認得 `VfsPath` 與 `VfsNode`，不需要知道資料從哪裡來
+- **可測試**：以記憶體中的假後端（FakeBackend）測試各種導覽情境，不需要準備真的檔案
+- **可擴充**：新增壓縮格式只需新增一個 `ArchiveReader` 實作
+
+### 2. 圖片快取（ImageCache）
+
+**設計目標**：
+- 預載前後頁，達到即時翻頁
+- LRU（最近最少使用）快取策略
+- 快取大小可設定（預設 500MB）
+- 支援記憶體與磁碟兩層快取（磁碟快取主要用於縮圖）
+
+**主要特性**：
+```cpp
+class ImageCache {
+    // 以 VfsPath 為鍵；預載策略：目前頁 ±3 頁
+    // 快取兩種資料：
+    //   - 解碼後的原始解析度影像：視窗大小或縮放倍率改變時，從這裡重新縮放
+    //   - 依目前顯示尺寸縮放後的 QImage：可直接繪製
+    // 以 QImage::sizeInBytes() 計算實際用量，超出上限時清除最久未使用的項目
+    // 執行緒安全：以 QMutex 保護
+};
+```
+
+**效能最佳化**：
+- `QImage` 採隱式共享（implicit sharing），在執行緒間傳遞不需要複製像素資料
+- 非同步載入，避免阻塞 UI
+- JPEG、WebP 在解碼時直接縮小，降低縮圖與縮小顯示的記憶體用量
+- 支援大圖漸進式載入
+
+### 3. 圖片載入器（ImageLoader）
+
+**功能**：
+- 透過 `Vfs` 讀取：檔案系統與壓縮檔內的圖片走相同的流程
+- 多執行緒非同步載入，完成後以 signal 通知 UI 執行緒
+- 進度回報
+- 錯誤處理與重試；失敗時產生 `LoadError`（見「錯誤處理與診斷」）
+
+**解碼流程**：
+1. 以 `Vfs::Read()` 把檔案內容讀進記憶體
+2. 以檔頭判斷實際格式（`FormatSniffer`；副檔名只作參考，兩者不一致時記錄警告）
+3. 依格式選擇解碼器，先讀取檔頭資訊（尺寸、影格數），並檢查像素上限
+4. 解碼成 `QImage`；需要縮小時，JPEG、WebP 直接在解碼時縮小
+5. 套用方向（EXIF 方向、AVIF 的旋轉與鏡像）與色彩管理（ICC 色彩描述檔轉 sRGB）
+6. 縮放到目標尺寸（`Resampler`），交給 UI
+
+一律從記憶體解碼，解碼器不需要處理檔案路徑，也就沒有非 ASCII 路徑的問題。任何一步失敗時，`LoadError` 都會記錄對應的階段、解碼器與函式庫的錯誤訊息。
+
+**解碼器介面**：
+```cpp
+// 只讀檔頭就能取得的資訊（頁面尺寸與雙頁配對使用）
+struct ImageInfo {
+    QSize size;            // 套用方向後的尺寸
+    int frame_count = 1;   // 動畫的影格數
+};
+
+// 解碼結果：單張圖片，或動畫的所有影格
+struct DecodedImage {
+    QList<QImage> frames;        // 已套用方向與色彩管理
+    QList<int> frame_delays_ms;  // 動畫每一格的顯示時間；靜態圖片為空
+    QString decoder;             // 例如 "libjpeg-turbo 3.2.1"
+    QStringList warnings;        // 例如被截斷的檔案只解出部分內容
+};
+
+class ImageDecoder {
+public:
+    virtual ~ImageDecoder() = default;
+
+    virtual std::optional<ImageInfo> ReadInfo(const QByteArray& data, LoadError* error) = 0;
+
+    // target_size 有值時，允許解碼器直接縮小（JPEG、WebP），其他格式忽略
+    virtual std::optional<DecodedImage> Decode(const QByteArray& data,
+                                               std::optional<QSize> target_size,
+                                               LoadError* error) = 0;
+};
+```
+
+**防範損毀與惡意檔案**：漫畫壓縮檔常從網路取得，一律視為不受信任的輸入。
+- 解碼前先讀檔頭，尺寸超過像素上限（可設定）時直接回報錯誤，避免「解壓縮炸彈」（檔案很小，解出來卻有數十 GB）耗盡記憶體
+- 寬 × 高 × 每像素位元組數等計算一律檢查溢位
+- 動畫的影格數與總記憶體用量也設上限
+- 被截斷的檔案：解碼器能解出部分內容時（例如 libjpeg-turbo 對被截斷的 JPEG 只回報警告），盡量顯示，並在 `warnings` 中標示
+- 各解碼器的串接程式與 EXIF 解析都納入模糊測試（見「品質保證」）
+
+**執行緒**：解碼在 `TaskScheduler` 的工作中同步執行。dav1d 與 libjxl 本身也能多執行緒解碼：同時產生大量縮圖時設為單執行緒，解碼目前頁的大圖時才使用多執行緒，避免執行緒數量暴增。
+
+**支援格式**：見「支援格式」。
+
+### 4. 壓縮檔讀取器（ArchiveReader）
+
+**設計模式**：工廠模式 + 策略模式。`ArchiveFactory` 依檔頭選擇讀取器：
+
+| 讀取器 | 格式 | 函式庫 |
+|--------|------|--------|
+| `ZipReader` | ZIP、CBZ | libzip |
+| `LibarchiveReader` | RAR、CBR、7z、CB7、TAR、CBT | libarchive |
+
+**介面**：
+```cpp
+// 壓縮檔讀取介面（ZIP、RAR、7z 共用）
+class ArchiveReader {
+public:
+    struct Entry {
+        QString name;              // 解碼後的檔名（含壓縮檔內路徑）
+        QByteArray raw_name;       // 原始位元組；檔名無法解碼時供診斷使用
+        bool name_decoded = true;  // 檔名是否成功解碼
+        qint64 size = 0;
+        QDateTime modified;
+        bool encrypted = false;
+    };
+
+    virtual ~ArchiveReader() = default;
+
+    virtual bool Open(const QString& archive_path, QString* error) = 0;
+    virtual QList<Entry> GetEntries() const = 0;                           // 開啟時建立的索引
+    virtual std::optional<QByteArray> Read(int index, QString* error) = 0; // 讀取並解壓縮指定項目
+    virtual void SetPassword(const QString& password) = 0;                 // 密碼保護的壓縮檔
+};
+```
+
+#### 4.1 ZipReader（libzip）
+
+- 開啟時讀取中央目錄建立索引，可以隨機存取任一項目
+- 名稱以自然排序（`QCollator`）
+- 密碼保護：以 `zip_set_default_password()` 設定密碼；密碼錯誤時回報明確的原因
+- Windows 上的非 ASCII 路徑：以 `zip_source_win32w_create()` 傳入寬字元路徑
+- libzip 的 `zip_t` 不保證執行緒安全：同一個壓縮檔的讀取以互斥鎖序列化
+
+#### 4.2 LibarchiveReader（libarchive）
+
+- libarchive 是循序讀取的 API：開啟時掃描一次所有項目的標頭，建立索引
+- 非 solid 壓縮：讀取指定項目時重新開啟，跳過前面項目的資料
+- solid 壓縮（7z、RAR 常見）：要取得後面的項目，必須先解壓縮前面的資料。因此依閱讀順序循序解壓縮，並把解出的頁面放進快取（記憶體不足時寫到暫存資料夾）
+- 不支援加密的 RAR，遇到時明確回報「不支援加密的 RAR」
+
+#### 4.3 檔名編碼（FilenameDecoder）
+
+許多日文 ZIP 沒有設定 UTF-8 旗標，檔名是 Shift-JIS（CP932）；中文 ZIP 則可能是 Big5 或 GBK。libzip 預設只在 UTF-8 與 CP437 之間判斷，其他編碼會變成亂碼，排序也會跟著出錯。RAR5 與 7z 規定使用 Unicode 檔名，這個問題主要出現在 ZIP。
+
+**處理方式**：
+1. 以 `ZIP_FL_ENC_RAW` 取得檔名的原始位元組
+2. 若是合法的 UTF-8（包括設定了 UTF-8 旗標的檔名），直接採用
+3. 否則以備援編碼解碼（設定 `archive.fallback_filename_encoding`，預設 `cp932`）
+4. 解碼失敗時保留原始位元組，在錯誤清單中以十六進位顯示，方便追查
+5. 可以針對單一壓縮檔改用其他編碼重新開啟
+
+**轉換**：Windows 使用 `MultiByteToWideChar()`，macOS、Linux 使用 iconv。
+
+```cpp
+// 壓縮檔內檔名的編碼判斷與轉換
+class FilenameDecoder {
+public:
+    explicit FilenameDecoder(QByteArray fallback_encoding = "cp932");
+
+    // 合法 UTF-8 直接採用，否則以備援編碼解碼；失敗時回傳 std::nullopt
+    std::optional<QString> Decode(const QByteArray& raw) const;
+};
+```
+
+#### 4.4 效能與錯誤
+
+**效能考量**：
+- 第一次開啟時建立檔案索引
+- 快取壓縮檔的目錄結構（`ArchiveBackend` 保留最近使用的壓縮檔）
+- 延遲解壓縮（需要時才解壓縮）
+
+**錯誤**：壓縮檔損毀、不支援的壓縮方式、加密項目、密碼錯誤、檔名無法解碼，分別產生具體的 `LoadError`，不使用籠統的「無法開啟」。
+
+### 5. 三種檢視模式的實作（UI 模組）
+
+#### 5.1 預覽模式（PreviewPanel）
+
+**核心功能**：
+- 單張圖片翻頁瀏覽，看完最後一張時前往下一個資料夾或壓縮檔
+- 6 種顯示方式：
+  - 原始大小（1:1）
+  - 符合視窗寬度
+  - 符合視窗高度
+  - 符合視窗（最佳縮放）
+  - 雙頁（由左至右）
+  - 雙頁（由右至左）
+- 4 種內插演算法
+- 鍵盤翻頁
+- 滑鼠：滾輪翻頁或縮放、點擊左右側翻頁（依設定）
+- 拖曳平移
+
+**實作要點**：
+- 繼承 `QAbstractScrollArea`，在 viewport 的 `paintEvent` 中繪製；放大後以捲軸與拖曳平移
+- 背景執行緒以 `Resampler` 縮放到目標尺寸，主執行緒只做 1:1 繪製，不在 `paintEvent` 中縮放
+- 快取預載目前頁 ±3 頁
+- 雙頁模式由 `PagePairing`（見 5.4）決定哪些頁面並排，再並排繪製兩張圖片
+- 點擊與拖曳以移動距離區分（`QApplication::startDragDistance()`），平移時不會誤觸翻頁
+- 翻頁動畫（選用）：`QVariantAnimation`
+
+#### 5.2 縮圖模式（ThumbnailPanel）
+
+**核心功能**：
+- 格狀版面顯示所有檔案
+- 延遲載入（只載入可見區域）
+- 資料夾與壓縮檔顯示封面
+- 雙擊開啟檔案、進入資料夾或壓縮檔
+- 檔案選取與拖放
+- 虛擬捲動
+
+**實作要點**：
+- `QListView`（`IconMode`）+ `ThumbnailModel`（`QAbstractListModel`）+ `ThumbnailDelegate`（`QStyledItemDelegate`）
+- 設定 `setUniformItemSizes(true)`：所有格子同尺寸，版面計算不必逐項查詢；model/view 架構只繪製可見項目，等於內建虛擬捲動。項目極多時可再搭配 `setLayoutMode(QListView::Batched)`
+- 延遲載入：model 的 `data()` 被查詢時，若縮圖還沒好，先回傳預留圖並向 `ThumbnailService` 送出請求；完成後發出 `dataChanged()` 更新該格
+- 捲動時取消已離開可見區域的請求，並讓新請求優先，避免快速捲動時佇列塞滿過時的工作
+- 產生縮圖：JPEG、WebP 在解碼時直接縮小，速度快、記憶體用量低；其他格式完整解碼後，以 Qt 的平滑縮放縮小
+- 封面：由 `Vfs::FindCover()` 找出資料夾或壓縮檔的第一張圖片，再交給 `ThumbnailService`；壓縮檔只需讀取一個項目
+- 縮圖快取：記憶體 + 選用的磁碟快取（存放於快取位置，以 `VfsPath` 加上檔案或所在壓縮檔的修改時間與大小為鍵）
+- 讀取失敗的項目顯示錯誤圖示，滑鼠停留時以 tooltip 顯示 `LoadError` 的內容
+- 不支援的格式以 `QFileIconProvider` 取得系統圖示
+- 資料夾掃描在背景執行緒進行
+
+#### 5.3 閱讀模式（ReadingPanel）
+
+**核心功能**：
+- 垂直捲動，連續顯示所有圖片
+- 3 種顯示方式：
+  - 單頁（符合視窗寬度）
+  - 雙頁（由左至右）
+  - 雙頁（由右至左）
+- 頁面最大寬度可設定
+- 4 種內插演算法
+- 平滑捲動
+- 虛擬捲動（只繪製可見的圖片）
+
+**實作要點**：
+- 繼承 `QAbstractScrollArea`，依各頁尺寸計算總高度與每頁位置
+- 頁面寬度 = min（視窗寬度, 視窗寬度 × `max_width_percent`, `max_width_px`），頁面置中
+- 只繪製與可視區域相交的頁面，並預載下方即將出現的頁面
+- 頁面尺寸先從檔頭讀取（不需完整解碼）；還沒取得時先用估計值，取得後修正，並保持目前的閱讀位置不跳動
+- 平滑捲動：以 `QVariantAnimation` 驅動捲軸數值；觸控板與觸控可使用 `QScroller`
+- 以 `Resampler` 縮放
+- 雙頁配對沿用 `PagePairing`
+
+#### 5.4 雙頁配對（PagePairing）
+
+預覽與閱讀模式共用的純邏輯元件，不依賴 UI，可以直接做單元測試。
+
+**規則**（對應「雙頁顯示規則」）：
+1. 依閱讀順序逐頁處理
+2. 橫向圖片（寬大於高）單獨成一組
+3. 開啟「封面單頁」時，第一頁單獨成一組
+4. 被「位移一頁」標記的頁面單獨成一組
+5. 其餘頁面與下一頁成一組；下一頁若屬於第 2 或第 4 項，本頁單獨成一組
+6. 由右至左閱讀時，同一組的第一頁顯示在右側
+
+**頁面尺寸**：配對需要知道每一頁是否為橫向，而前面的跨頁圖會影響後面所有頁的配對，因此在背景讀取所有頁面的檔頭。尚未取得時先暫定為直向，取得後重新配對，並保持目前顯示的頁面不變。
+
+```cpp
+struct PairingOptions {
+    bool first_page_single = true;   // 封面單頁
+    bool wide_page_single = true;    // 橫向圖片（跨頁圖）單獨顯示
+};
+
+// 一個顯示單位：一頁或兩頁
+struct Spread {
+    int first_page;
+    int page_count;  // 1 或 2
+};
+
+class PagePairing {
+public:
+    // page_sizes：各頁尺寸（從檔頭取得）；shifted_pages：被「位移一頁」標記的頁面
+    static QList<Spread> Pair(const QList<QSize>& page_sizes,
+                              const PairingOptions& options,
+                              const QSet<int>& shifted_pages);
+};
+
+// 使用範例（C++20 指定初始化）
+const auto spreads = PagePairing::Pair(page_sizes,
+                                       {.first_page_single = true, .wide_page_single = true},
+                                       shifted_pages);
+```
+
+**通用的繪製最佳化**：
+- 背景執行緒只產生 `QImage`（`QPixmap` 只能在 GUI 執行緒使用）
+- 高品質縮放（雙三次、Lanczos）由 `Resampler` 在背景執行緒完成
+- 只繪製可見區域
+- High DPI：以實體像素（邏輯尺寸 × `devicePixelRatio`）計算縮放目標，並設定 `QImage::setDevicePixelRatio()`，避免在高解析度螢幕上模糊
+- 預設以 `QPainter`（CPU）繪製；若成為瓶頸，再評估 `QRhiWidget` 或 `QOpenGLWidget`
+
+### 6. 書架、書籤與閱讀進度的實作
+
+三者的定義見功能需求「書架、書籤與閱讀進度」。各自獨立儲存，位置一律以 `VfsPath` 的 `host` 與 `inner` 兩個欄位記錄；檔案存放在資料位置（見「設定系統與資料位置」）。
+
+| 資料 | 負責類別 | 檔案 |
+|------|----------|------|
+| 閱讀進度 | `ProgressStore` | `progress.json` |
+| 書籤 | `BookmarkStore` | `bookmarks.json` |
+| 書架 | `Library` | `library.json` |
+
+#### 6.1 閱讀進度（ProgressStore）
+
+- 以位置（資料夾或壓縮檔）為鍵，記錄最後閱讀的頁面
+- 頁面以檔名記錄，同時保存索引作為備援：資料夾中的檔案增減時，仍能找回正確的頁面
+- 翻頁後延遲數秒寫入；切換位置與結束程式時立即寫入
+- 最多保留 `reading_progress.max_entries` 筆，超過時刪除最舊的
+
+```json
+{
+  "version": "1.0",
+  "entries": [
+    {
+      "location": { "host": "D:/漫畫/作品A/第01卷.zip", "inner": "" },
+      "page_name": "045.jpg",
+      "page_index": 44,
+      "total_pages": 180,
+      "updated": "2026-11-12T10:30:00Z"
+    }
+  ]
+}
+```
+
+#### 6.2 書籤（BookmarkStore）
+
+- 新增、刪除書籤，以及快速跳到書籤所在的頁面
+- 頁面同樣以檔名記錄
+
+```json
+{
+  "version": "1.0",
+  "bookmarks": [
+    {
+      "location": { "host": "D:/漫畫/作品A/第01卷.zip", "inner": "" },
+      "page_name": "120.jpg",
+      "note": "第 5 話開頭",
+      "created": "2026-11-12T10:35:00Z"
+    }
+  ]
+}
+```
+
+#### 6.3 書架（Library）
+
+```json
+{
+  "library": {
+    "version": "1.0",
+    "shelves": [
+      {
+        "id": "shelf-001",
+        "name": "我的收藏",
+        "manga_list": [
+          {
+            "id": "manga-001",
+            "title": "漫畫標題",
+            "location": { "host": "D:/漫畫/作品A/第01卷.zip", "inner": "" },
+            "cover_image": "001.jpg",
+            "total_pages": 180,
+            "tags": ["動作", "冒險"],
+            "rating": 5
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+閱讀進度不寫在書架資料中，顯示時再向 `ProgressStore` 查詢。
+
+**功能**：
+- 自動掃描資料夾
+- 擷取中繼資料
+- 顯示閱讀進度（查詢 `ProgressStore`）
+- 標籤與分類
+- 搜尋與篩選
+
+### 7. 設定系統與資料位置
+
+#### 7.1 資料位置（AppPaths）
+
+所有檔案位置都由 `AppPaths` 決定，其他模組不直接呼叫 `QStandardPaths`：
+
+| 資料 | 標準位置 | 可攜模式 |
+|------|----------|----------|
+| 設定（`settings.json`） | `QStandardPaths::AppConfigLocation` | `data/` |
+| 書架、書籤、閱讀進度 | `QStandardPaths::AppDataLocation` | `data/` |
+| 縮圖快取 | `QStandardPaths::CacheLocation` | `data/cache/` |
+| 記錄檔 | `QStandardPaths::AppLocalDataLocation` 下的 `logs/` | `data/logs/` |
+
+- 執行檔旁有 `portable.ini` 時啟用可攜模式，`data/` 位於執行檔所在的資料夾
+- 該資料夾無法寫入時（例如安裝在 Program Files），改用標準位置，並寫入記錄檔
+- 目前使用的模式與各個資料位置，顯示在「關於」與診斷資訊中
+
+#### 7.2 設定項目
+
+```jsonc
+{
+  "ui": {
+    "language": "zh-TW",
+    "theme": "system",                 // "system", "light", "dark"
+    "window_geometry": "...",
+    "toolbar_visible": true
+  },
+  "viewer": {
+    "default_view_mode": "preview",    // "preview", "thumbnail", "reading"
+    "reading_direction": "right_to_left",
+    "double_page": {                   // 預覽與閱讀模式共用
+      "first_page_single": true,       // 封面單頁
+      "wide_page_single": true         // 橫向圖片（跨頁圖）單獨顯示
+    },
+    "preview_mode": {
+      "display_mode": "fit_window",    // "original_size", "fit_width", "fit_height", "fit_window", "double_page_ltr", "double_page_rtl"
+      "interpolation": "lanczos",      // "nearest", "bilinear", "bicubic", "lanczos"
+      "page_turn_animation": true,
+      "animation_autoplay": true,      // GIF／WebP 動畫自動播放
+      "animation_loop": true           // GIF／WebP 動畫循環播放
+    },
+    "thumbnail_mode": {
+      "thumbnail_size": 200,
+      "columns": "auto",
+      "lazy_load": true,
+      "show_filenames": true
+    },
+    "reading_mode": {
+      "display_mode": "fit_width",     // "fit_width", "double_page_ltr", "double_page_rtl"
+      "interpolation": "lanczos",      // "nearest", "bilinear", "bicubic", "lanczos"
+      "max_width_percent": 100,        // 頁面最大寬度：視窗寬度的百分比（100 = 不限制）
+      "max_width_px": 0,               // 頁面最大寬度：像素（0 = 不限制）
+      "smooth_scrolling": true,
+      "virtual_scroll": true
+    }
+  },
+  "mouse": {
+    "preview_wheel": "turn_page",      // "turn_page"（翻頁）, "zoom"（縮放）；按住 Ctrl 時為另一種
+    "preview_click_to_turn": true      // 點擊畫面左右側翻頁
+  },
+  "archive": {
+    "fallback_filename_encoding": "cp932"  // 檔名不是 UTF-8 時使用："cp932"（Shift-JIS）, "cp950"（Big5）, "cp936"（GBK）
+  },
+  "reading_progress": {
+    "enabled": true,                   // 再次開啟時回到上次閱讀的頁面
+    "max_entries": 5000                // 最多保留的筆數，超過時刪除最舊的
+  },
+  "cache": {
+    "memory_limit_mb": 500,
+    "preload_pages": 3,
+    "enable_disk_cache": false
+  },
+  "performance": {
+    "thread_count": 0,                 // 0 = 依 CPU 核心數自動決定
+    "image_quality": "high"
+  },
+  "diagnostics": {
+    "log_level": "info",               // "debug", "info", "warning"
+    "max_log_files": 10,               // 保留的記錄檔數量
+    "show_debug_overlay": false,       // 顯示每頁的讀取、解碼、縮放耗時
+    "write_crash_dump": true           // 當機時寫出 minidump（Windows）
+  },
+  "keyboard_shortcuts": {
+    "global": {
+      "quit": "Ctrl+Q",
+      "toggle_fullscreen": "F11",
+      "open_file": "Ctrl+O",
+      "open_folder": "Ctrl+Shift+O",
+      "settings": "Ctrl+,",
+      "toggle_preview_mode": "1",
+      "toggle_thumbnail_mode": "2",
+      "toggle_reading_mode": "3",
+      "go_back": "Alt+Left",
+      "go_forward": "Alt+Right",
+      "go_up": "Backspace",
+      "refresh": "F5",
+      "show_image_info": "Ctrl+I",
+      "show_error_list": "Ctrl+E",
+      "toggle_debug_overlay": "F12"
+    },
+    "preview_mode": {
+      "next_image": "Right",
+      "previous_image": "Left",
+      "first_image": "Home",
+      "last_image": "End",
+      "next_folder": "Ctrl+Right",
+      "previous_folder": "Ctrl+Left",
+      "rotate_clockwise": "R",
+      "rotate_counterclockwise": "Shift+R",
+      "zoom_in": "Ctrl+=",
+      "zoom_out": "Ctrl+-",
+      "zoom_fit": "Ctrl+0",
+      "zoom_original": "Ctrl+1",
+      "toggle_double_page": "D",
+      "shift_page_pairing": "Shift+D",
+      "switch_display_mode": "M",
+      "switch_interpolation": "I"
+    },
+    "thumbnail_mode": {
+      "select_next": "Right",
+      "select_previous": "Left",
+      "select_up": "Up",
+      "select_down": "Down",
+      "open_selected": "Return",       // Qt 中主鍵盤的 Enter 鍵是 Return，"Enter" 指數字鍵盤的 Enter
+      "select_all": "Ctrl+A",
+      "increase_size": "Ctrl+=",
+      "decrease_size": "Ctrl+-"
+    },
+    "reading_mode": {
+      "scroll_down": "Down",
+      "scroll_up": "Up",
+      "page_down": "Space",
+      "page_up": "Shift+Space",
+      "scroll_to_top": "Home",
+      "scroll_to_bottom": "End",
+      "next_folder": "Ctrl+Right",
+      "previous_folder": "Ctrl+Left",
+      "toggle_double_page": "D",
+      "shift_page_pairing": "Shift+D",
+      "switch_display_mode": "M",
+      "switch_interpolation": "I"
+    }
+  }
+}
+```
+
+**快速鍵說明**：
+- **global**：全域快速鍵，任何模式下都有效
+- **preview_mode**：預覽模式專用
+- **thumbnail_mode**：縮圖模式專用
+- **reading_mode**：閱讀模式專用
+- 每個快速鍵都可以由使用者自訂
+- 模式快速鍵不可與全域快速鍵重複；不同模式之間可以重複（見「快速鍵管理系統」）
+- 支援組合鍵：Ctrl、Shift、Alt、Meta；macOS 上 Qt 會把 Ctrl 對應到 Command 鍵、Meta 對應到 Control 鍵
+- 支援特殊鍵：F1–F12、Home、End、PageUp、PageDown、Space 等
+- 設定檔以 `QKeySequence::PortableText` 格式儲存
+
+### 8. 快速鍵管理系統（KeyboardShortcutManager）
+
+**設計目標**：
+- 全域與各模式分別設定快速鍵
+- 快速鍵衝突偵測
+- 動態綁定與解除綁定
+- 視覺化的快速鍵設定介面
+
+**以 Qt 實作**：
+- 按鍵組合以 `QKeySequence` 表示：設定檔用 `toString(QKeySequence::PortableText)`／`fromString()` 轉換，介面上顯示用 `NativeText`；macOS 上 Qt 會自動把 Ctrl 對應到 Command 鍵，不需要自行處理
+- 每個（情境, 動作）對應一個 `QAction`：全域動作加到主視窗（`Qt::WindowShortcut`）；模式動作加到該模式的面板（`Qt::WidgetWithChildrenShortcut`），只在該面板取得焦點時有效
+- 原設計的 `HandleKeyEvent()` 與 `RegisterActionHandler()` 由 `QAction::triggered` signal 取代
+- 衝突規則：
+  - 同一情境內不可重複
+  - 模式情境不可與全域情境重複：兩者同時有效時，Qt 會判定為 ambiguous，兩個都不會觸發
+  - 不同模式之間可以重複（例如預覽與閱讀模式都以 D 切換雙頁）
+- 快速鍵錄製使用 `QKeySequenceEdit`
+
+**核心介面設計**：
+```cpp
+// KeyAction.h
+enum class KeyAction {
+    // 全域
+    Quit,
+    ToggleFullscreen,
+    OpenFile,
+    OpenFolder,
+    Settings,
+    TogglePreviewMode,
+    ToggleThumbnailMode,
+    ToggleReadingMode,
+    GoBack,
+    GoForward,
+    GoUp,
+    Refresh,
+    ShowImageInfo,          // 圖片資訊
+    ShowErrorList,          // 錯誤清單
+    ToggleDebugOverlay,     // 除錯覆蓋層
+
+    // 預覽模式（部分動作也用於閱讀模式）
+    NextImage,
+    PreviousImage,
+    FirstImage,
+    LastImage,
+    NextFolder,
+    PreviousFolder,
+    RotateClockwise,
+    RotateCounterclockwise,
+    ZoomIn,
+    ZoomOut,
+    ZoomFit,
+    ZoomOriginal,
+    ToggleDoublePage,
+    ShiftPagePairing,       // 位移一頁（修正雙頁配對錯位）
+    SwitchDisplayMode,
+    SwitchInterpolation,
+
+    // 縮圖模式
+    SelectNext,
+    SelectPrevious,
+    SelectUp,
+    SelectDown,
+    OpenSelected,
+    SelectAll,
+    IncreaseSize,
+    DecreaseSize,
+
+    // 閱讀模式
+    ScrollDown,
+    ScrollUp,
+    PageDown,
+    PageUp,
+    ScrollToTop,
+    ScrollToBottom
+};
+
+enum class KeyContext {
+    Global,
+    PreviewMode,
+    ThumbnailMode,
+    ReadingMode
+};
+
+struct ShortcutConflict {
+    KeyContext context;
+    KeyAction action;
+};
+
+// KeyboardShortcutManager.h
+class KeyboardShortcutManager : public QObject {
+    Q_OBJECT
+public:
+    static KeyboardShortcutManager& Instance();
+
+    // 載入與儲存設定
+    void LoadFromSettings(const Settings& settings);
+    void SaveToSettings(Settings& settings) const;
+
+    // 建立 QAction 並加到 owner：全域動作的 owner 是主視窗，模式動作的 owner 是該模式的面板
+    QAction* CreateAction(KeyContext context, KeyAction action, QWidget* owner);
+
+    // 綁定與解除綁定
+    bool BindShortcut(KeyContext context, KeyAction action, const QKeySequence& sequence);
+    void UnbindShortcut(KeyContext context, KeyAction action);
+
+    // 查詢
+    QKeySequence GetShortcut(KeyContext context, KeyAction action) const;
+    std::optional<KeyAction> GetAction(KeyContext context, const QKeySequence& sequence) const;
+
+    // 衝突偵測：模式情境會一併檢查全域情境；全域情境會檢查所有模式
+    QList<ShortcutConflict> GetConflicts(KeyContext context, const QKeySequence& sequence,
+                                         std::optional<KeyAction> exclude = std::nullopt) const;
+
+    // 重設為預設值
+    void ResetToDefaults();
+    void ResetContext(KeyContext context);
+
+    // 取得某個情境的所有快速鍵
+    std::map<KeyAction, QKeySequence> GetAllShortcuts(KeyContext context) const;
+
+signals:
+    void ShortcutChanged(KeyContext context, KeyAction action);
+
+private:
+    KeyboardShortcutManager() = default;
+
+    struct Binding {
+        QKeySequence sequence;
+        QAction* action = nullptr;  // 由 owner 擁有
+    };
+    std::map<KeyContext, std::map<KeyAction, Binding>> bindings_;
+};
+```
+
+**使用範例**：
+```cpp
+// 初始化
+auto& shortcuts = KeyboardShortcutManager::Instance();
+shortcuts.LoadFromSettings(app_settings);
+
+// 全域動作：加到主視窗
+QAction* quit = shortcuts.CreateAction(KeyContext::Global, KeyAction::Quit, main_window);
+QObject::connect(quit, &QAction::triggered, qApp, &QCoreApplication::quit);
+
+QAction* fullscreen = shortcuts.CreateAction(KeyContext::Global, KeyAction::ToggleFullscreen, main_window);
+QObject::connect(fullscreen, &QAction::triggered, main_window, &MainWindow::ToggleFullscreen);
+
+// 模式動作：加到預覽面板，只在預覽面板取得焦點時有效
+QAction* next = shortcuts.CreateAction(KeyContext::PreviewMode, KeyAction::NextImage, preview_panel);
+QObject::connect(next, &QAction::triggered, preview_panel, &PreviewPanel::NextImage);
+
+// 自訂快速鍵
+const QKeySequence sequence = QKeySequence::fromString(QStringLiteral("Ctrl+N"));
+if (shortcuts.GetConflicts(KeyContext::PreviewMode, sequence).isEmpty()) {
+    shortcuts.BindShortcut(KeyContext::PreviewMode, KeyAction::NextImage, sequence);
+}
+```
+
+**快速鍵設定介面**：
+```cpp
+class ShortcutConfigDialog : public QDialog {
+    Q_OBJECT
+public:
+    explicit ShortcutConfigDialog(KeyboardShortcutManager& manager, QWidget* parent = nullptr);
+
+private:
+    QTabWidget* tabs_;                 // 全域、預覽、縮圖、閱讀四個分頁，各是一個 QTableView
+    QLineEdit* search_box_;            // 搜尋動作名稱或按鍵（QSortFilterProxyModel）
+    QKeySequenceEdit* sequence_edit_;  // 錄製快速鍵
+
+    void OnSequenceEdited(const QKeySequence& sequence);  // 即時檢查衝突
+    void OnResetToDefaults();
+    void OnApply();
+    void ShowConflictWarning(const QList<ShortcutConflict>& conflicts);
+};
+```
+
+**快速鍵設定介面特性**：
+- 分類顯示：全域、預覽模式、縮圖模式、閱讀模式四個分頁
+- 即時衝突偵測：輸入快速鍵時立即檢查，並醒目標示衝突
+- 快速鍵錄製：點選輸入框後按下組合鍵，即自動填入（`QKeySequenceEdit`）
+- 重設：可重設單一快速鍵或整個分類
+- 匯入／匯出：快速鍵設定可匯入與匯出（JSON 格式）
+- 搜尋：快速找到特定動作的快速鍵
+
+**跨平台**：
+- Windows／Linux：以 Ctrl 為主要修飾鍵
+- macOS：Qt 自動把 Ctrl 對應到 Command 鍵
+- 各平台的鍵盤配置差異由 Qt 處理
+
+### 9. 錯誤處理與診斷（Diagnostics）
+
+MangaMeeyaCE 與 Honeyview 遇到錯誤時都無法偵錯，這是本專案要解決的主要問題之一。
+
+**設計目標**：
+- 任何讀取失敗都看得到：哪個檔案、在哪個階段、什麼原因
+- 錯誤只影響單一檔案，不中斷瀏覽，也不讓程式當掉
+- 留下足夠的記錄，事後可以追查（包括當機）
+- 速度問題也能追查：每頁的讀取、解碼、縮放耗時
+
+**錯誤資訊**：
+```cpp
+// 一次讀取失敗的完整資訊
+struct LoadError {
+    enum class Stage {
+        Read,     // 讀取檔案或壓縮檔項目
+        Decode,   // 解碼
+        Scale     // 縮放
+    };
+
+    VfsPath path;             // 例如 D:/漫畫/第01卷.zip 裡的 003.jpg
+    Stage stage;              // 失敗的階段
+    QString detected_format;  // 依檔頭判斷的實際格式（可能與副檔名不同）
+    QString decoder;          // 使用的解碼器與版本，例如 libjpeg-turbo 3.2.1、QImageReader
+    QString message;          // 底層函式庫的錯誤訊息，例如 tj3GetErrorStr() 的內容
+    QDateTime time;           // 發生時間
+};
+
+// 收集目前位置的讀取錯誤，提供給縮圖提示、錯誤佔位畫面與錯誤清單
+class ErrorCenter : public QObject {
+    Q_OBJECT
+public:
+    void Report(const LoadError& error);  // 可從背景執行緒呼叫
+    QList<LoadError> GetErrors() const;   // 目前位置的所有錯誤
+    void Clear();                         // 切換位置時清除
+
+signals:
+    void ErrorReported(const LoadError& error);  // 通知 UI 更新
+};
+```
+
+**錯誤呈現**：
+- 縮圖模式：錯誤圖示 + 檔名，滑鼠停留時顯示原因
+- 預覽、閱讀模式：錯誤佔位畫面，顯示檔案路徑、格式與原因，可一鍵複製
+- 錯誤清單面板：列出目前資料夾或壓縮檔中所有讀取失敗的檔案，可複製全部內容，方便回報或比對
+- 壓縮檔內無法解碼的檔名：在錯誤清單中顯示原始位元組（十六進位）與嘗試過的編碼
+- 損毀或被截斷的檔案：解碼器能解出部分內容時，盡量顯示，並標示警告（見「圖片載入器」）
+
+**圖片資訊**：
+- 顯示檔案路徑、大小、實際格式（以及是否與副檔名一致）、尺寸、色彩空間、位元深度、ICC 設定檔、EXIF 方向、使用的解碼器與解碼耗時
+
+**環境資訊**（「關於」與診斷資訊）：
+- Qt 與各解碼函式庫的版本，以及 Qt 可用的圖片外掛
+- 目前是否為可攜模式，以及各個資料位置
+
+**日誌**：
+- 以 `QLoggingCategory` 分類，例如 `tsuzuku.image`、`tsuzuku.archive`、`tsuzuku.vfs`、`tsuzuku.cache`、`tsuzuku.ui`
+- 寫入記錄檔並輪替（保留最近 N 份），選單提供「開啟記錄檔資料夾」
+- 可在設定中，或以命令列參數 `--verbose` 開啟除錯等級；也支援 Qt 的 `QT_LOGGING_RULES` 環境變數
+- 解碼器回報的警告（例如 libjpeg-turbo 對損毀資料的警告）也寫進同一份日誌
+
+**效能診斷**：
+- 每頁記錄讀取、解碼、縮放的耗時與快取是否命中，寫入除錯等級的日誌
+- 可開啟除錯覆蓋層，在畫面角落即時顯示這些數據
+- 用於和 MangaMeeyaCE、Honeyview 的效能比較（見「成功指標」）
+
+**當機處理**：
+- Windows：攔截未處理的例外（`SetUnhandledExceptionFilter`），寫出 minidump 並寫完日誌
+- 發布版產生除錯符號（例如以 RelWithDebInfo 建置），並保存每個版本的 PDB，才能分析 minidump
+- macOS、Linux：先依賴系統的當機報告；跨平台方案（如 Crashpad）視需要再評估
+
+## 效能最佳化策略
+
+### 1. 記憶體管理
+
+**智慧快取**：
+- 以 LRU 演算法自動清理
+- 監控系統記憶體壓力
+- 快取上限可設定
+- 以 `QImage::sizeInBytes()` 計算實際用量
+
+**大圖片**：
+- 解碼前檢查像素上限（見「圖片載入器」）
+- JPEG、WebP 需要縮小顯示時，在解碼時直接縮小，不必先解出完整尺寸
+- 其他格式必須完整解碼。很長的條漫（例如 800×80,000 像素，約 250 MB）會讓記憶體用量暴增；若成為問題，再改為分段解碼與顯示
+
+### 2. 多執行緒載入
+
+```cpp
+// 背景工作：
+// - 列出資料夾、建立壓縮檔索引
+// - 壓縮檔解壓縮
+// - 圖片解碼
+// - 縮圖產生
+// - 預載、讀取頁面尺寸
+
+class TaskScheduler {
+    // 以 QThreadPool 執行，依優先順序排程：目前頁 > 預載 > 縮圖
+    // 執行緒數預設為 QThread::idealThreadCount()
+    // 每個工作帶一個取消權杖（共享的 std::atomic<bool>）：翻頁或捲動後，過時的工作直接放棄
+    // 還沒開始的工作可用 QThreadPool::tryTake() 移出佇列
+    // 結果以 signal 傳回 UI 執行緒
+};
+```
+
+### 3. 繪製最佳化
+
+- 背景執行緒完成解碼與縮放，GUI 執行緒只做 1:1 繪製
+- 只繪製可見區域
+- 縮小顯示時，JPEG、WebP 在解碼時直接縮小，降低解碼成本
+- 解碼器直接寫入 `QImage` 的記憶體，不另外複製像素
+
+### 4. 導覽與壓縮檔
+
+- `Vfs` 快取最近列出的資料夾清單，同層切換不必重新掃描上一層
+- `ArchiveBackend` 保留最近使用的已開啟壓縮檔，縮圖模式顯示大量壓縮檔封面時不必重複開啟
+
+## 跨平台編譯設定
+
+### 相依套件管理
+
+- **解碼函式庫、libzip、libarchive**：以 vcpkg manifest（`vcpkg.json`）管理，`builtin-baseline` 固定版本，三個平台與 CI 使用相同的版本。vcpkg 要以 git clone 取得（`builtin-baseline` 必須在 vcpkg 的 git 歷史中找得到），並以環境變數 `VCPKG_ROOT` 指定位置
+- **Qt**：使用官方線上安裝程式或 aqtinstall（用 vcpkg 編譯 Qt 非常耗時）
+- **`CMakePresets.json`**：定義各平台的設定（產生器、建置資料夾、vcpkg toolchain、triplet），VS Code、Visual Studio、CLion 共用。Qt 的安裝路徑等個人設定放在 `CMakeUserPresets.json`（不進版控，`.gitignore` 已排除）：繼承 `windows-debug` 等設定，再加上 `CMAKE_PREFIX_PATH`。CI 則由安裝 Qt 的 action 設定環境變數
+- **pkg-config**：libjxl 只提供 pkg-config 檔，沒有 CMake 設定檔；Windows 又沒有內建 pkg-config，所以由 vcpkg 編譯 pkgconf，作為建置時使用的工具（host 相依套件）
+
+各 port 啟用的 features：
+
+| port | features | 說明 |
+|------|----------|------|
+| libavif | dav1d | libavif 本身不含 AV1 解碼器，以 dav1d 解碼 |
+| libjpeg-turbo、libpng、libwebp、libjxl | 預設 | libwebp 的動畫解碼（demux）包含在基本功能中 |
+| libzip | 預設（bzip2、AES）＋ liblzma、zstd | 支援 ZIP 的 bzip2、xz、zstd 壓縮方式；AES 用於第五階段的密碼保護 ZIP |
+| libarchive | bzip2、lzma、zstd（關閉預設 features） | 7z、TAR 常見的壓縮方式；RAR 的解壓縮是 libarchive 內建的。用不到的 crypto（OpenSSL）、xar、lz4 不編譯 |
+
+所有 port 都是 vcpkg 官方的版本，不需要維護 overlay port；更新 `builtin-baseline` 後，以測試圖片集確認解碼結果沒有改變（見「品質保證」）。
+
+### 共通 CMake 設定
+
+`CMakeLists.txt` 的主要內容（最低 CMake 3.21，因為 `CMakePresets.json` 使用第 3 版格式）：
+
+```cmake
+cmake_minimum_required(VERSION 3.21)
+
+# 須在 project() 之前設定；其他平台會忽略這兩個變數
+set(CMAKE_OSX_DEPLOYMENT_TARGET "13.0" CACHE STRING "Minimum macOS version")
+set(CMAKE_OSX_ARCHITECTURES "arm64" CACHE STRING "Target architectures (Apple Silicon only)")
+
+project(Tsuzuku VERSION 0.1.0 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+if(MSVC)
+    add_compile_options(/utf-8)   # 原始碼為 UTF-8
+endif()
+
+find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Widgets)
+qt_standard_project_setup(REQUIRES 6.8)   # 啟用 AUTOMOC 等 Qt 預設值
+
+# 圖片解碼函式庫
+find_package(libjpeg-turbo CONFIG REQUIRED)
+find_package(PNG REQUIRED)
+find_package(WebP CONFIG REQUIRED)
+find_package(libavif CONFIG REQUIRED)
+
+# libjxl 只提供 pkg-config 檔；CMake 3.21 的 FindPkgConfig 不會尋找 pkgconf 這個名稱
+find_program(PKG_CONFIG_EXECUTABLE NAMES pkgconf pkg-config)
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(JXL REQUIRED IMPORTED_TARGET libjxl libjxl_threads)
+
+# 壓縮檔
+find_package(libzip CONFIG REQUIRED)
+find_package(LibArchive 3.6 REQUIRED)
+
+qt_add_executable(tsuzuku src/main.cpp)
+set_target_properties(tsuzuku PROPERTIES
+    WIN32_EXECUTABLE ON
+    MACOSX_BUNDLE ON
+)
+target_link_libraries(tsuzuku PRIVATE
+    Qt6::Widgets
+    # 靜態連結的 triplet（macOS、Linux）只有 -static 版的 target
+    $<IF:$<TARGET_EXISTS:libjpeg-turbo::turbojpeg>,libjpeg-turbo::turbojpeg,libjpeg-turbo::turbojpeg-static>
+    PNG::PNG
+    WebP::webp
+    WebP::webpdemux
+    avif
+    PkgConfig::JXL
+    libzip::zip
+    LibArchive::LibArchive
+)
+
+# Windows：建置後執行 windeployqt，建置資料夾中的執行檔才能直接執行
+# （vcpkg 會自行複製它的 DLL）
+if(WIN32)
+    add_custom_command(TARGET tsuzuku POST_BUILD
+        COMMAND Qt6::windeployqt --no-translations --no-compiler-runtime
+                "$<TARGET_FILE:tsuzuku>"
+        VERBATIM
+    )
+endif()
+```
+
+### Windows（10／11）
+
+主要的開發與測試平台。
+
+**編譯器**：MSVC（Visual Studio 2022 以上）。`CMakePresets.json` 只提供 MSVC 的設定：要產生 PDB，才能用 Visual Studio 或 WinDbg 分析 minidump（見「錯誤處理與診斷」）；Qt 提供的 MinGW 是 GCC，除錯資訊為 DWARF 格式，無法這樣分析。
+
+**相依套件**：
+- Qt：官方線上安裝程式或 aqtinstall（MSVC 版）
+- 解碼函式庫、libzip、libarchive：vcpkg（manifest 模式，triplet 為 `x64-windows`，以 DLL 連結）
+
+**注意**：
+- Qt 6 只支援 Windows 10（1809 以上）與 Windows 11
+- Qt 6.12 是最後支援 Windows 10 的 Qt 版本
+- 部署時以 `windeployqt` 收集 Qt 的 DLL，以及 Qt 本身需要的 plugins（例如 `platforms/qwindows.dll`）。開發時每次建置後也會自動執行 `windeployqt`，讓建置資料夾中的執行檔可以直接執行；vcpkg 的 DLL 則由 vcpkg 的 toolchain 自動複製
+
+### macOS
+
+**目標**：只出 Apple Silicon（arm64）版。Homebrew 的相依套件只有單一架構，做 Universal Binary 必須自行編譯兩份相依套件；Apple 也已宣布 macOS 26 是最後支援 Intel Mac 的版本。
+
+**最低版本**：macOS 13（Qt 6.11 的需求；採用 Qt 6.12 時以官方文件為準）
+
+**部署**：以 `macdeployqt` 產生 .app 與 DMG
+
+**相依套件的最低版本**：vcpkg 的 `arm64-osx` triplet 沒有指定最低 macOS 版本，相依套件會以建置環境的 macOS 版本為準。發布前（第六階段）要改用自訂 triplet，將 `VCPKG_OSX_DEPLOYMENT_TARGET` 設為 13.0，否則在較舊的 macOS 上可能無法執行。
+
+### Linux
+
+**支援的發行版**：
+- Ubuntu 22.04 以上
+- Fedora
+- Arch Linux
+- Debian 12 以上
+
+**相依套件**：
+- 發行版套件庫中的 Qt 可能太舊（例如 Ubuntu 24.04 為 Qt 6.4），開發時使用 Qt 官方安裝程式或 aqtinstall
+- 解碼函式庫、libzip、libarchive 使用 vcpkg，與其他平台相同的版本
+- 以 AppImage（linuxdeploy 與 linuxdeploy-plugin-qt）或 Flatpak（KDE Runtime）發布，內含 Qt，不依賴系統的 Qt 版本
+
+### CI（GitHub Actions）
+
+- 每次推送都在 Windows、macOS、Linux 上編譯並執行單元測試；第一到第五階段只在 Windows 實機測試，其他平台靠 CI 及早發現問題
+- Qt 以 install-qt-action 之類的 action 安裝；vcpkg 啟用二進位快取（binary caching），縮短建置時間
+
+## 相依套件清單
+
+### 必要
+
+| 函式庫 | 版本 | 用途 | 授權 |
+|--------|------|------|------|
+| Qt（Core、Gui、Widgets） | 6.8+（使用 6.12 LTS） | GUI 與核心基礎設施；GIF、BMP、TIFF 解碼 | LGPLv3 |
+| libjpeg-turbo | 3.2.1 | JPEG 解碼 | IJG、BSD-3-Clause、zlib |
+| libpng | 1.6.59 | PNG 解碼 | libpng License |
+| libwebp | 1.6.0 | WebP 解碼（含動畫） | BSD-3-Clause |
+| libavif、dav1d | 1.4.2、1.5.4 | AVIF 解碼 | BSD-2-Clause |
+| libjxl | 0.12.0 | JPEG XL 解碼 | BSD-3-Clause |
+| stb_image_resize2 | 第三階段加入 | 雙三次與 Lanczos 縮放 | public domain 或 MIT |
+| libzip | 1.11.4 | ZIP 壓縮檔 | BSD-3-Clause |
+| libarchive | 3.8.9 | RAR、7z、TAR 壓縮檔 | BSD-2-Clause |
+
+除了 Qt 與 stb_image_resize2，版本都由 vcpkg 的 `builtin-baseline` 固定，表中是目前的版本。TIFF 需要 Qt Image Formats 模組。
+
+### 開發用
+
+- vcpkg：相依套件管理（manifest 模式）
+- pkgconf：由 vcpkg 編譯，CMake 透過它找到 libjxl
+- libFuzzer 與 AddressSanitizer：模糊測試（CI 在 Linux 上以 Clang 執行）
+- Qt Test：單元測試（Qt 模組）
+- Qt Linguist：多語系翻譯工具
+- clang-format、clang-tidy：程式碼格式與靜態分析
+
+## 建置工具需求
+
+### 共通
+
+- CMake 3.21 以上與 Ninja
+- Git
+- vcpkg（以 git clone 取得，並設定環境變數 `VCPKG_ROOT`）
+- 支援 C++20 的編譯器
+
+### 各平台
+
+**Windows**：
+- Visual Studio 2022 以上，安裝「使用 C++ 的桌面開發」（內含 CMake 與 Ninja）
+- Qt 線上安裝程式或 aqtinstall（MSVC 版）
+
+**macOS**：
+- Xcode 15 以上（Apple Silicon）
+- Ninja（例如 `brew install ninja`）
+- Qt 線上安裝程式或 aqtinstall
+
+**Linux**：
+- GCC 11 以上或 Clang 14 以上
+- Ninja，以及 vcpkg 編譯相依套件所需的系統工具（見 vcpkg 文件）
+- Qt 線上安裝程式或 aqtinstall
+
+## 開發階段規劃
+
+第一到第五階段以 Windows 開發與實機測試，macOS、Linux 由 CI 確保可以編譯並通過單元測試；兩者的實機測試與打包在第六階段。
+
+### 第一階段：完成縮圖模式
+
+**目標**：實作縮圖模式，讓使用者可以瀏覽資料夾中的圖片，並可從命令列或拖放開啟。縮圖模式是 Honeyview 缺少的功能，因此列為第一個階段。
+
+**工作項目**：
+
+**1.1 基礎架構**：
+1. 設定 CMake 建置系統（C++20）、`vcpkg.json` 與 `CMakePresets.json`
+2. 設定 CI（GitHub Actions）：Windows、macOS、Linux 編譯並執行單元測試
+3. 建立基本的 Qt Widgets 介面架構（QMainWindow + QStackedWidget）
+4. 建立測試圖片集（各格式的特殊情況與損毀檔案，見「品質保證」）
+5. 建立單元測試架構（Qt Test）
+6. 撰寫建置說明 BUILD.md
+
+**1.2 虛擬檔案系統（VFS）**：
+1. 實作 VfsPath 與 VfsNode
+2. 實作 IVfsBackend 與 FileSystemBackend
+3. 實作 Vfs（列出、讀取、上一層與同層計算、自然排序、封面）
+4. 實作 ContentNavigator（目前位置、瀏覽記錄、在背景列出內容）
+5. 撰寫單元測試（以記憶體中的假後端測試導覽情境）
+
+**1.3 設定、日誌與診斷**：
+1. 實作 AppPaths（標準位置與可攜模式）
+2. 實作設定系統（JSON 讀寫）
+3. 實作日誌系統（QLoggingCategory、記錄檔輪替）
+4. 實作 LoadError 與 ErrorCenter
+5. 實作基本設定介面
+6. 實作快速鍵管理系統：
+   - 定義 KeyAction 與 KeyContext
+   - 實作 KeyboardShortcutManager（以 QAction 承載）
+   - 載入預設快速鍵
+
+**1.4 開啟方式**：
+1. 命令列參數（QCommandLineParser）：開啟圖片、資料夾或壓縮檔，以及 `--verbose`
+2. 拖放檔案或資料夾到視窗開啟
+
+**1.5 縮圖模式**：
+1. 實作 FormatSniffer 與 ImageDecoder 介面
+2. 實作各格式的解碼器：JPEG、PNG、WebP、AVIF、JPEG XL，以及交給 Qt 的 GIF、BMP、TIFF（先處理靜態圖片，動畫在第三階段）
+3. 實作 ImageLoader：方向（EXIF 方向、AVIF 的旋轉與鏡像）、色彩管理、像素上限與錯誤回報
+4. 以測試圖片集撰寫解碼器的單元測試；CI 加入解碼器與 EXIF 解析的模糊測試
+5. 實作 TaskScheduler（QThreadPool：優先順序與取消）
+6. 實作 ThumbnailModel 與 ThumbnailPanel（QListView IconMode）
+7. 實作延遲載入（只為可見項目送出請求，捲離時取消）
+8. 產生縮圖：JPEG、WebP 在解碼時直接縮小，其他格式以 Qt 的平滑縮放縮小
+9. 實作資料夾的封面顯示（壓縮檔先以系統圖示顯示，第二階段改為封面）
+10. 讀取失敗的錯誤圖示與原因提示
+11. 大量項目（10,000 個以上）的效能驗證
+12. 實作檔案選取與互動
+13. 將快速鍵系統整合到縮圖模式
+
+**交付項目**：
+- Windows 版可正常執行；macOS、Linux 在 CI 上可編譯並通過單元測試
+- 可瀏覽檔案系統，導覽邏輯有單元測試
+- 必要格式的靜態圖片都能正確解碼，並通過測試圖片集的比對
+- 縮圖模式完整實作，可瀏覽資料夾中的圖片
+- 可從命令列或拖放開啟
+- 讀取失敗的檔案會顯示原因，並寫入記錄檔
+- 可攜模式、基本設定系統、快速鍵系統可運作
+- 延遲載入與大量項目的效能驗證完成
+
+---
+
+### 第二階段：初步完成預覽模式與 ZIP 支援
+
+**目標**：可以翻頁看圖、開啟 ZIP/CBZ，並自動記住閱讀進度。完成這個階段後，日常閱讀漫畫的基本需求就能滿足。
+
+**工作項目**：
+
+**2.1 預覽模式基礎**：
+1. 實作 PreviewPanel 基本架構（QAbstractScrollArea）
+2. 實作單頁顯示（原始大小、符合視窗寬度／高度／視窗）
+3. 實作翻頁：鍵盤，以及滑鼠滾輪與點擊左右側（依設定）
+4. 實作拖曳平移與縮放（Ctrl＋滾輪，或依設定）
+5. 與 ContentNavigator 整合：看完最後一張時前往下一個資料夾或壓縮檔
+6. 將快速鍵系統整合到預覽模式
+7. 讀取失敗時的錯誤佔位畫面
+
+**2.2 快取**：
+1. 實作 ImageCache（LRU 快取）
+2. 實作預載策略（目前頁 ±3 頁）
+3. 最佳化記憶體管理（含像素上限，以及 dav1d、libjxl 的執行緒數設定）
+4. 效能測試與最佳化
+
+**2.3 ZIP/CBZ 讀取**：
+1. 實作 ArchiveReader 介面、ArchiveFactory 與 ZipReader（libzip）
+2. 實作 FilenameDecoder（檔名編碼判斷與轉換）
+3. 實作 ArchiveBackend，並整合到 Vfs
+4. 縮圖模式顯示壓縮檔封面
+5. 錯誤處理：壓縮檔損毀、不支援的壓縮方式、加密項目、檔名無法解碼，分別回報
+6. 撰寫單元測試（含 Shift-JIS、Big5 檔名的測試檔）
+
+**2.4 閱讀進度**：
+1. 實作 ProgressStore
+2. 開啟資料夾或壓縮檔時回到上次閱讀的頁面
+3. 翻頁後延遲寫入，切換位置與結束程式時立即寫入
+
+**2.5 診斷工具**：
+1. 圖片資訊對話框
+2. 錯誤清單面板
+3. 效能計時（讀取、解碼、縮放）與除錯覆蓋層
+4. Windows 當機傾印（minidump）
+
+**交付項目**：
+- 預覽模式可翻頁看圖，支援 4 種單頁顯示方式
+- 滑鼠滾輪與點擊翻頁依設定運作
+- 可開啟 ZIP/CBZ，日文（Shift-JIS）與中文（Big5）檔名正確顯示
+- 縮圖模式顯示壓縮檔封面
+- 可以從一個壓縮檔直接翻到同資料夾的下一個壓縮檔
+- 再次開啟時回到上次閱讀的頁面
+- 快取運作正常、翻頁流暢，記憶體用量在合理範圍內
+- 圖片資訊、錯誤清單、效能計時與當機傾印可用
+
+---
+
+### 第三階段：完成預覽模式
+
+**目標**：完成預覽模式的進階功能。
+
+**工作項目**：
+
+**3.1 內插功能**：
+1. 實作 Resampler；把 stb_image_resize2 放進 `third_party/`，並記錄來源版本
+2. 實作 4 種內插演算法（見「技術選型」的「縮放」）：
+   - Nearest-Neighbor（最近鄰）：Qt
+   - Bilinear（雙線性）：Qt 的平滑縮放
+   - Bicubic（雙三次）：stb_image_resize2
+   - Lanczos（Lanczos 重新取樣）：stb_image_resize2 的自訂濾鏡
+3. 實作內插演算法的切換介面
+4. 最佳化各演算法的效能（大圖分給多個執行緒縮放）
+
+**3.2 動畫功能**：
+1. 實作 GIF 動畫：
+   - 解析多個影格（由 `QImageReader` 解碼，含各影格的顯示時間）
+   - 動畫播放器
+   - 自動播放／手動播放切換
+   - 循環播放選項
+   - 顯示影格數
+2. 實作 WebP 動畫
+3. 最佳化動畫播放效能
+
+**3.3 雙頁模式**：
+1. 實作 PagePairing（跨頁圖單獨顯示、封面單頁、位移一頁）與單元測試
+2. 在背景讀取所有頁面的尺寸；取得前暫定為直向，取得後重新配對
+3. 實作雙頁（由左至右）
+4. 實作雙頁（由右至左）
+5. 最佳化雙頁顯示效果
+
+**交付項目**：
+- 4 種內插演算法全部可用
+- GIF／WebP 動畫可正常播放
+- 支援 6 種顯示方式（含雙頁）
+- 雙頁配對能正確處理跨頁圖與封面，並可手動位移一頁
+- 預覽模式功能完整
+
+---
+
+### 第四階段：完成閱讀模式
+
+**目標**：實作閱讀模式，支援連續捲動閱讀。
+
+**工作項目**：
+
+**4.1 閱讀模式**：
+1. 實作 ReadingPanel 垂直捲動版面（QAbstractScrollArea）
+2. 實作 3 種顯示方式：
+   - 單頁（符合視窗寬度）
+   - 雙頁（由左至右）
+   - 雙頁（由右至左）
+3. 實作頁面最大寬度設定
+4. 實作虛擬捲動（只繪製可見的圖片）
+5. 實作平滑捲動
+6. 實作圖片預載策略
+7. 雙頁配對沿用 PagePairing
+8. 整合內插演算法
+9. 將快速鍵系統整合到閱讀模式
+10. GIF／WebP 在閱讀模式只顯示第一個影格
+
+**4.2 模式切換與設定介面**：
+1. 三種模式無縫切換
+2. 最佳化模式切換效能
+3. 全域快速鍵處理
+4. 實作快速鍵設定介面（ShortcutConfigDialog）：
+   - 四個分頁（全域、預覽、縮圖、閱讀）
+   - 以 QKeySequenceEdit 編輯與錄製快速鍵
+   - 即時衝突偵測
+   - 重設與匯入／匯出
+5. 設定介面加入滑鼠操作與雙頁規則的選項
+6. 實作全螢幕模式
+7. Qt 樣式與深色模式
+
+**交付項目**：
+- 閱讀模式完整實作，可設定頁面最大寬度
+- 虛擬捲動效能最佳化完成
+- 三種模式切換流暢
+- 快速鍵、滑鼠與雙頁規則都可在設定介面中調整
+- 所有預設快速鍵運作正常
+
+---
+
+### 第五階段：進階壓縮檔支援與書架、書籤
+
+**目標**：支援密碼保護的 ZIP 與 RAR、7z，並完成書架與書籤管理。
+
+**工作項目**：
+
+**5.1 進階壓縮檔支援**：
+1. 密碼保護的 ZIP（輸入密碼的對話框；密碼錯誤時明確回報）
+2. 實作 LibarchiveReader：RAR（CBR）、7z（CB7）、TAR（CBT）
+3. solid 壓縮檔的循序解壓縮與快取策略
+4. 最佳化大型壓縮檔的效能
+5. 測試各種壓縮檔（含 RAR5、solid 7z、副檔名錯誤與損毀的檔案）
+6. 撰寫單元測試
+
+**5.2 書架與書籤**：
+1. 設計資料模型（JSON Schema）
+2. 實作 Library、Manga 類別
+3. 實作 LibraryPanel 介面
+4. 實作資料夾掃描
+5. 實作搜尋與篩選
+6. 實作 BookmarkStore：新增／刪除書籤、快速跳到書籤
+7. 在書架中顯示閱讀進度（查詢 ProgressStore）
+
+**交付項目**：
+- 密碼保護的 ZIP 可正常開啟
+- 可開啟 RAR、7z、TAR（不含加密的 RAR）
+- 完整的書架管理系統
+- 書籤功能完整
+
+---
+
+### 第六階段：測試與發布
+
+**目標**：跨平台實機測試、最佳化與打包發布。
+
+**工作項目**：
+
+**6.1 測試與最佳化**：
+1. 提高單元測試覆蓋率
+2. macOS、Linux 實機測試（第一到第五階段只在 CI 上編譯並執行單元測試）
+3. 記憶體洩漏檢測
+4. 效能瓶頸分析與最佳化（與 MangaMeeyaCE、Honeyview 對照）
+5. 使用者測試與回饋
+6. 修正錯誤
+
+**6.2 打包發布**：
+1. 撰寫使用者文件
+2. 製作安裝檔與可攜版：
+   - Windows：windeployqt + NSIS／WiX 安裝程式（可勾選要關聯的副檔名，`.zip` 預設不勾）；另提供可攜版 ZIP（內含 `portable.ini`）
+   - macOS（arm64）：macdeployqt + DMG
+   - Linux：AppImage／Flatpak
+3. 準備 GitHub Release
+4. 撰寫 README 與貢獻指南
+5. 設定自動打包與發布（GitHub Actions）
+6. 保存每個發布版本的除錯符號（PDB／dSYM）
+
+**6.3 其他**：
+1. 完善多語系支援
+2. 最佳化使用者介面
+3. 持續的效能最佳化
+4. 完善文件
+5. 經營社群
+
+**交付項目**：
+- 測試覆蓋率 >80%
+- 效能達標
+- 各平台的安裝檔，以及 Windows 可攜版
+- 完整文件
+- 開源儲存庫
+- 穩定的 1.0 版
+
+## 開源授權建議
+
+**推薦**：GPLv3 或 MIT
+
+**GPLv3**：
+- ✅ 強制開源，防止閉源分支
+- ❌ 較嚴格，可能限制商業使用
+
+**MIT**：
+- ✅ 最大的自由度
+- ✅ 容易整合到其他專案
+- ❌ 允許閉源分支
+
+**建議**：採用 **GPLv3**，維持開源精神，與原版 MangaMeeyaCE 一致
+
+**相依套件授權**：Qt（LGPLv3）以動態連結使用。解碼函式庫（libjpeg-turbo、libpng、libwebp、libavif、dav1d、libjxl）、libzip、libarchive 以及它們的相依套件都是 BSD 類的寬鬆授權，stb_image_resize2 為 public domain 或 MIT，所以 macOS、Linux 上的靜態連結也沒有限制，GPLv3 與 MIT 都可以選擇。
+
+## 品質保證
+
+### 程式碼規範
+
+- 遵循 C++ Core Guidelines
+- C++20：語言功能可以自由使用，標準函式庫功能以三個平台都支援為準（見「技術選型」）
+- 使用 clang-format 統一格式
+- 使用 clang-tidy 靜態分析
+
+### 測試策略
+
+- 單元測試（Qt Test），重點：
+  - 導覽：跨資料夾與壓縮檔的上一層、同層切換（以假後端測試）
+  - 雙頁配對：跨頁圖、封面單頁、位移一頁
+  - 檔名編碼：Shift-JIS、Big5、GBK 與合法 UTF-8 的測試檔
+  - 解碼器：以測試圖片集比對解碼結果
+- **測試圖片集**（`tests/images/`）：每種格式都涵蓋常見的特殊情況，例如 EXIF 方向（8 種）、AVIF 的旋轉與鏡像、CMYK JPEG、漸進式 JPEG、ICC 色彩描述檔、透明度、16 位元 PNG、10 位元 AVIF、動畫，以及損毀與被截斷的檔案。每張圖附參考圖，解碼結果與參考圖比對（容許些微誤差）。方向、色彩這類錯誤不會讓程式報錯，只會讓畫面不對，只能靠比對發現。圖片只使用可以自由散布的來源
+- **模糊測試**（`fuzz/`）：以 libFuzzer 測試各解碼器的串接程式、EXIF 解析與壓縮檔讀取，CI 在 Linux 上以 Clang 與 AddressSanitizer 執行
+- 整合測試
+- 效能測試：固定的測試資料集，與 MangaMeeyaCE、Honeyview 對照
+- 異常檔案測試：損毀、被截斷、副檔名錯誤、尺寸超大的圖片與壓縮檔
+- 記憶體洩漏檢測（Valgrind／ASan）
+
+### 持續整合
+
+- GitHub Actions：每次推送在三個平台上編譯並執行單元測試
+- 第六階段加入自動打包與發布
+
+## 文件計畫
+
+1. **README.md**：專案介紹、功能、截圖
+2. **BUILD.md**：各平台的詳細建置說明（Qt、vcpkg、CMake presets）
+3. **ARCHITECTURE.md**：架構設計文件
+4. **CONTRIBUTING.md**：貢獻指南
+5. **API.md**：核心模組 API 文件
+6. **USER_GUIDE.md**：使用手冊（含可攜模式、如何查看記錄檔、回報錯誤）
+
+## 風險評估
+
+| 風險 | 影響 | 因應措施 |
+|------|------|----------|
+| Qt 學習曲線（model/view、signals/slots） | 低 | 參考官方文件與範例 |
+| 解碼結果不正確（方向、色彩、透明度等細節） | 中 | 測試圖片集與參考圖比對；這類錯誤不會報錯，只能靠比對發現 |
+| 惡意或損毀的檔案（解壓縮炸彈、尺寸溢位） | 中 | 像素上限、溢位檢查、模糊測試；解碼函式庫隨 vcpkg 更新 |
+| 解碼函式庫的 API 變動（libjxl 仍是 0.x 版） | 低 | 以 vcpkg baseline 固定版本；更新後以測試圖片集驗證 |
+| libwebp、libjxl 的錯誤資訊較少 | 低 | 至少記錄失敗的步驟與狀態碼 |
+| dav1d、libjxl 的內部執行緒與 QThreadPool 疊加，造成執行緒過量 | 低 | 大量產生縮圖時設為單執行緒，平行化放在工作層級 |
+| 記憶體用量過高（超大圖片、長條漫） | 中 | 像素上限、快取上限；JPEG、WebP 在解碼時縮小；必要時改為分段解碼 |
+| 非 ASCII 檔名（路徑與壓縮檔內檔名） | 中 | 路徑一律使用 QString，圖片一律從記憶體解碼；壓縮檔檔名以 FilenameDecoder 處理 |
+| VFS 跨壓縮檔導覽的邊界情況 | 低 | 以假後端撰寫導覽情境的單元測試 |
+| solid 壓縮的 RAR／7z 隨機存取慢 | 中 | 依閱讀順序循序解壓縮並快取 |
+| libarchive 不支援加密的 RAR | 低 | 明確顯示「不支援加密的 RAR」 |
+| macOS、Linux 的問題較晚發現（Windows 優先） | 中 | CI 在三個平台編譯並執行單元測試；Qt 各平台行為一致；第六階段實機測試 |
+| Apple Clang 對部分 C++20 標準函式庫功能支援較晚 | 低 | 標準函式庫功能以三個平台都支援為準，CI 會及早發現 |
+| 跨平台繪製差異 | 低 | Qt 自行繪製元件，各平台行為一致 |
+| 大型壓縮檔效能 | 低 | 建立索引、延遲解壓縮 |
+| Windows 10 支援期限 | 中 | Qt 6.12 是最後支援 Windows 10 的版本。以 Qt 6.12 LTS 為基準，日後升級 Qt 時再決定是否停止支援 Windows 10（Windows 10 已於 2025 年 10 月結束支援） |
+| Qt 部署體積較大 | 低 | windeployqt 排除不需要的模組與翻譯檔 |
+| Linux 發行版內建的 Qt 版本太舊 | 低 | 以 AppImage／Flatpak 發布，內含 Qt |
+| 相依函式庫相容性 | 低 | 以 vcpkg 固定版本 |
+
+## 成功指標
+
+1. **效能**：
+   - 圖片切換延遲 <100ms
+   - 記憶體用量 <500MB（一般使用）
+   - 支援 >10,000 頁的壓縮檔
+   - 開啟含 1,000 張圖片的資料夾時，可視範圍內的縮圖在 1 秒內出現（目標值，需以實測校正）
+   - 以 MangaMeeyaCE、Honeyview 為對照建立效能基準，相同測試資料下各項不慢於兩者
+
+2. **相容性**：
+   - 通過所有目標平台的測試
+   - 支援 95% 常見的 ZIP／CBZ、RAR／CBR、7z／CB7 檔案
+   - 日文（Shift-JIS）與中文（Big5、GBK）檔名的 ZIP 能正確顯示檔名
+   - 「支援格式」中標為必要的圖片格式全部可正常開啟
+
+3. **可偵錯性**：
+   - 每次讀取失敗都會顯示檔案與原因，並寫入記錄檔
+   - Windows 上當機時會留下 minidump 與日誌
+
+4. **品質**：
+   - 測試覆蓋率 >80%
+   - 零嚴重錯誤
+   - 使用者滿意度 >4.5/5
+
+## 下一步
+
+1. ✅ 確認技術方案（v1.9）
+2. ✅ 初始化 Git 儲存庫
+3. ✅ 建立 CMake 專案骨架
+4. ✅ 確認 v2 的調整（A1–C1 全部採納）
+5. ✅ 建置設定：C++20、`vcpkg.json`、`CMakePresets.json`
+6. ✅ 影像解碼改為直接使用各格式的函式庫（v2.3）
+7. ⏳ 建置開發環境（Visual Studio、Qt 6.12、vcpkg）並完成第一次建置
+8. ⏳ 開始第一階段開發
+
+---
+
+**文件版本**：2.3
+**最後更新**：2026-11-12
+**狀態**：計畫重啟，調整已全部確認，建置設定已建立
+
+**更新說明**：
+
+**v2.3（本次更新）**：
+- 影像解碼不再使用 libvips，改為直接使用各格式的解碼函式庫（libjpeg-turbo、libpng、libwebp、libavif + dav1d、libjxl），GIF、BMP、TIFF 交給 Qt；原因見「影像解碼不使用 libvips（v2.3）」
+- 縮放改用 Qt 的平滑縮放與 stb_image_resize2，色彩管理改用 Qt 的 `QColorSpace`
+- 新增解碼器介面、防範損毀與惡意檔案的設計，以及測試圖片集與模糊測試；開發階段與風險評估隨之調整
+- 移除 libvips 的 overlay port；不再需要 GLib，因此取消 `QT_NO_KEYWORDS`
+- HEIF／HEIC 暫不支援
+
+**v2.2**：
+- 建立建置設定（`vcpkg.json`、`CMakePresets.json`、`CMakeLists.txt`），並依實際內容修正本文：
+  - vcpkg 官方的 libvips port 缺少 AVIF、JPEG XL、GIF 與 highway，改用 overlay port；列出各 port 啟用的 features
+  - libheif 關閉預設 features，排除 GPL 授權的 x265 與有專利問題的 libde265；libarchive 不編譯 crypto、xar、lz4
+  - CMake 最低版本改為 3.21（`CMakePresets.json` 第 3 版）；Windows 只支援 MSVC
+  - 定義 `QT_NO_KEYWORDS`，程式碼改用 `Q_SIGNALS` 等巨集，避免與 GLib／GIO 的標頭衝突
+  - 補充 macOS 相依套件的最低版本設定，以及靜態連結的授權說明
+
+**v2.1**：
+- 採納 v2.0 提出的全部建議（A1–A4、B1–B9、C1），並寫入本文：
+  - 以虛擬檔案系統（VFS）取代切換 Provider 的設計，導覽可跨越資料夾與壓縮檔
+  - 以 vcpkg manifest 與 `CMakePresets.json` 管理相依套件與建置設定；改用 C++20
+  - Windows 優先開發，CI 確保三個平台可編譯；macOS 只出 arm64 版
+  - 新增雙頁配對規則、壓縮檔檔名編碼處理、閱讀進度自動記憶、命令列與拖放開啟、壓縮檔封面、閱讀模式寬度上限、RAR／7z 支援、可攜模式、滑鼠操作設定
+  - 開發階段調整：ZIP/CBZ 讀取與閱讀進度提前到第二階段；CI 提前到第一階段
+- 書籤改由 BookmarkStore 管理，ContentNavigator 不再處理書籤；閱讀進度不再寫在書架資料中
+- 圖片一律讀進記憶體後再由 libvips 解碼，不再傳檔案路徑給 libvips
+
+**v2.0**：
+- 文件改為繁體中文（台灣用語）
+- 新增「專案目標」：補足 MangaMeeyaCE 與 Honeyview 的不足
+- 新增「重啟調整」章節，列出已確定的調整與待確認的建議
+- 移除 DLL 外掛擴充系統（原第 8 節、原第五階段與相關內容）
+- 不再支援 Windows 7，最低需求為 Windows 10
+- GUI 由 wxWidgets 改為 Qt 6（Qt Widgets），並以 Qt 內建功能取代自製的快速鍵類別、執行緒池與日誌，以及 nlohmann/json、Google Test、stb_image
+- 新增「支援格式」與「錯誤處理與診斷」；第一、二階段加入診斷相關工作
+- 修正：
+  - 章節編號重複（兩個「2.」、外掛小節編號為 7.x）
+  - macOS 最低版本前後不一致（文字寫 10.15、CMake 設 11.0），依 Qt 的需求改為 macOS 13
+  - Universal Binary 與 Homebrew 單一架構的相依套件衝突
+  - libvips 沒有內建 BMP 載入器，BMP 改由 QImageReader 解碼
+  - 縮圖模式的非同步載入需要執行緒池，TaskScheduler 由第二階段移到第一階段
+  - 預設快速鍵 Backspace 同時用於全域 `go_up` 與縮圖模式 `go_to_parent`（兩者功能相同），刪除後者
+  - 縮圖模式的 `open_selected` 由 `Enter` 改為 `Return`（Qt 中 `Enter` 指數字鍵盤的 Enter）
+  - 設定範例的 `fit_to_window` 與註解中的 `fit_window` 不一致，統一為 `fit_window`；含註解的設定範例改標為 `jsonc`
+  - 專案目錄名稱改為 `tsuzuku/`，目錄樹依實際檔案位置調整
+- 精簡 v1.9 以前的更新說明
+
+**先前版本**：
+- **v1.9**（2026-01-07）：依功能優先度重新劃分七個開發階段，刪除時間估算
+- **v1.8**：新增 GIF／WebP 動畫在三種模式下的處理規格
+- **v1.7**：新增快速鍵管理系統與快速鍵設定介面
+- **v1.6**：外掛系統分為圖片格式與內容提供者兩類（v2.0 已移除）
+- **v1.5**：新增內容提供者抽象層（v2.1 改為虛擬檔案系統）
+- **v1.4**：新增三種顯示模式的功能需求與設計
