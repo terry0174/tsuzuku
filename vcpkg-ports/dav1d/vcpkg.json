@@ -1,0 +1,15 @@
+{
+  "$comment": "Overlay of microsoft/vcpkg ports/dav1d at commit 177e8175121536d414f405ed8b3099b325a42638 (MIT License, see LICENSE-vcpkg.txt). portfile.cmake adds one patch: upstream dav1d commit a34e0685, needed to build with MSVC 19.52 (Visual Studio 2026). Remove once the vcpkg port includes it.",
+  "name": "dav1d",
+  "version": "1.5.4",
+  "description": "dav1d is a new open-source AV1 decoder developed by the VideoLAN and FFmpeg communities and sponsored by the Alliance for Open Media.",
+  "homepage": "https://code.videolan.org/videolan/dav1d",
+  "license": "BSD-2-Clause AND ISC",
+  "supports": "!(windows & x86 & !static)",
+  "dependencies": [
+    {
+      "name": "vcpkg-tool-meson",
+      "host": true
+    }
+  ]
+}

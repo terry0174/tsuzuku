@@ -1,6 +1,6 @@
 {
   "$schema": "https://raw.githubusercontent.com/microsoft/vcpkg-tool/main/docs/vcpkg.schema.json",
-  "$comment": "pkgconf is needed because libjxl ships pkg-config files but no CMake config. Feature choices: docs/project_plan.md, 相依套件管理.",
+  "$comment": "pkgconf is needed because libjxl ships pkg-config files but no CMake config. vcpkg-ports/dav1d is a temporary overlay that adds an upstream fix for MSVC 19.52. Feature choices: docs/project_plan.md, 相依套件管理.",
   "name": "tsuzuku",
   "version": "0.1.0",
   "builtin-baseline": "177e8175121536d414f405ed8b3099b325a42638",
@@ -35,5 +35,10 @@
       "name": "pkgconf",
       "host": true
     }
-  ]
+  ],
+  "vcpkg-configuration": {
+    "overlay-ports": [
+      "./vcpkg-ports"
+    ]
+  }
 }
