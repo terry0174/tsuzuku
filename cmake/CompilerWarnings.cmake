@@ -1,6 +1,7 @@
-# Strict warnings for the project's own targets. Headers included with angle
-# brackets (Qt and the vcpkg libraries) count as external and are not checked,
-# so every warning that remains comes from our code and fails the build.
+# Strict warnings for the project's own targets: any warning fails the build,
+# on every platform. Third-party headers are not checked: with MSVC, headers
+# included with angle brackets (Qt, the vcpkg libraries) count as external;
+# GCC and Clang get the include folders of imported targets as system folders.
 function(tsuzuku_enable_warnings target)
     if(MSVC)
         target_compile_options(${target} PRIVATE
@@ -8,7 +9,6 @@ function(tsuzuku_enable_warnings target)
             /external:anglebrackets /external:W0
         )
     else()
-        # GCC and Clang settings are decided together with CI (M2).
-        target_compile_options(${target} PRIVATE -Wall -Wextra)
+        target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic -Werror)
     endif()
 endfunction()
