@@ -299,7 +299,15 @@
 
 ## 實作時的決定
 
-（實作時填寫）
+1. **自然排序放在 `src/utils/NaturalSort`**：是通用的工具（project_plan 的目錄樹原本叫 `PathUtils`）；測試分成 `tests/utils/test_NaturalSort.cpp` 與 `tests/vfs/test_Sorting.cpp`
+2. **工作項目 1 的測試檔叫 `test_VfsTypes.cpp`**：同時測 `VfsPath`、`NodeKind` 與 `VfsError`
+3. **Windows 上比較位置時不分大小寫**（`IsSameLocation`）：使用者輸入的路徑與列出的大小寫可能不同，回到上一層時仍然要選得到原本的資料夾
+4. **`Vfs::Parse()` 也接受 `file://` URL**
+5. **`ContentNavigator` 用自己的執行緒池（4 個執行緒）**：網路磁碟機很慢時，不會擋住下一個資料夾；解構時等背景工作結束，避免把結果送給已經刪除的物件。`GoToNextSibling()` 在呼叫的執行緒列出上一層，M7 加上清單快取時再檢討
+6. **縮圖大小的設定值**：64–512 之間的整數都接受；十個級距只用在快速鍵、Ctrl+滾輪 與設定介面（M6）
+7. **快速鍵的改寫先全部套用再檢查衝突**：兩個快速鍵互換也能成立；有衝突的改寫改回預設值，並寫入記錄檔。`SaveToSettings()` 等快速鍵設定介面（M15）再做
+8. **系統的錯誤訊息**：MSVC 的 `std::error_code::message()` 是英文（例如「Access is denied.」），寫入記錄檔；畫面上的原因用自己的翻譯文字
+9. **測試用的假後端**放在 `tests/vfs/FakeBackend.h`，VFS 與介面的測試共用；可以暫停某個資料夾的列出，用來測試連續切換
 
 ## 驗收說明
 
@@ -312,6 +320,13 @@
 - 完成：建立分支 `m3-file-browsing`，撰寫節點計畫與線框圖
 - 負責人確認計畫與線框圖；啟動時開啟上次的位置；補上字體大小與縮圖大小，並定下尺寸的方案（格子為正方形）
 - 下一步：從工作項目 1 開始實作
+- 完成：工作項目 1–8（VFS 的基本型別、自然排序與項目排序、`FileSystemBackend`、`Vfs`、`ContentNavigator`、設定、快速鍵系統、`ThumbnailModel`），每一項都有測試並各自 commit；目前 18 個測試執行檔全部通過，建置沒有警告
+- 停在：工作項目 9（`ThumbnailPanel`）。測試 `tests/ui/test_ThumbnailPanel.cpp` 已經寫好，但還沒有實作，也還沒加入 CMake，所以先留在工作目錄、沒有 commit（不影響建置）
+- 下一步（下週一）：
+  1. 實作 `ThumbnailDelegate`（圖 2：正方形的圖示區、名稱最多兩行並以「…」省略、選取時整格反白；格子大小由縮圖大小與字體計算，`ComputeLayout()`）與 `ThumbnailPanel`（格狀區與訊息頁、列出超過 0.3 秒才顯示「正在讀取…」、回來時選取並捲動、滑鼠側鍵、字體或縮圖大小改變時重新計算格子）
+  2. 加入 CMake，執行 `update_translations` 並補上新文字的翻譯，建置並通過全部測試後 commit
+  3. 接著是工作項目 10–13：主視窗、開啟方式、測試資料腳本與效能確認、文件
+- 遇到的問題：都已解決，寫在「實作時的決定」
 
 ## 驗收紀錄
 
