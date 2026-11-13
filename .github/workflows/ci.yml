@@ -175,10 +175,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # The same major version as the clang-format bundled with Visual Studio
-      # Build Tools, which formats the code locally.
-      - name: Install clang-format 22
-        run: pipx install 'clang-format==22.*'
+      # The same version as the clang-format bundled with Visual Studio Build
+      # Tools, which formats the code locally: even patch releases can format
+      # differently. Update both together.
+      - name: Install clang-format
+        run: pipx install 'clang-format==22.1.3'
 
       - name: Check the format
         run: |
