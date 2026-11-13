@@ -105,5 +105,26 @@
       "displayName": "Linux Release (RelWithDebInfo)",
       "inherits": ["linux", "release"]
     }
+  ],
+  "buildPresets": [
+    { "name": "windows-debug", "configurePreset": "windows-debug" },
+    { "name": "windows-release", "configurePreset": "windows-release" },
+    { "name": "macos-debug", "configurePreset": "macos-debug" },
+    { "name": "macos-release", "configurePreset": "macos-release" },
+    { "name": "linux-debug", "configurePreset": "linux-debug" },
+    { "name": "linux-release", "configurePreset": "linux-release" }
+  ],
+  "testPresets": [
+    {
+      "name": "test-defaults",
+      "hidden": true,
+      "output": { "outputOnFailure": true }
+    },
+    { "name": "windows-debug", "inherits": "test-defaults", "configurePreset": "windows-debug" },
+    { "name": "windows-release", "inherits": "test-defaults", "configurePreset": "windows-release" },
+    { "name": "macos-debug", "inherits": "test-defaults", "configurePreset": "macos-debug" },
+    { "name": "macos-release", "inherits": "test-defaults", "configurePreset": "macos-release" },
+    { "name": "linux-debug", "inherits": "test-defaults", "configurePreset": "linux-debug" },
+    { "name": "linux-release", "inherits": "test-defaults", "configurePreset": "linux-release" }
   ]
 }

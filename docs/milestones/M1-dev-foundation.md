@@ -184,7 +184,7 @@ MSVC 使用 `/W4 /WX`：警告一律視為錯誤，AI 無法忽略警告。Qt �
 
 ## 工作項目
 
-- [ ] 1. **建置架構與測試架構**：CMake 3.22、兩個函式庫與執行檔、編譯器警告、`tests/` 與建立測試用的 CMake 函式、build 與 test preset；把 main.cpp 的版本資訊移到 `EnvironmentInfo`
+- [x] 1. **建置架構與測試架構**：CMake 3.22、兩個函式庫與執行檔、編譯器警告、`tests/` 與建立測試用的 CMake 函式、build 與 test preset；把 main.cpp 的版本資訊移到 `EnvironmentInfo`
   - 測試：各函式庫都有版本、AV1 解碼器是 dav1d、Qt 能讀取 GIF、BMP、TIFF
 - [ ] 2. **AI 開發設定**：`.clang-format`、`scripts\build.cmd`、`CLAUDE.md`
   - 驗證：以腳本完成建置與測試；格式檢查沒有差異
@@ -233,7 +233,8 @@ MSVC 使用 `/W4 /WX`：警告一律視為錯誤，AI 無法忽略警告。Qt �
 
 ## 實作時的決定
 
-（實作時填寫）
+- **測試執行檔的位置**（工作項目 1）：Windows 上 `qt_standard_project_setup()` 會把所有執行檔放在建置資料夾的最上層，和 tsuzuku.exe 混在一起，測試因此載入 windeployqt 複製的 Qt（缺少 offscreen 外掛）而失敗。改為由 `tsuzuku_add_test()` 指定輸出到 `build/<preset>/tests/`
+- **`tsuzuku_ui` 的建立時機**（工作項目 1）：沒有原始檔的函式庫無法建立，等工作項目 8 加入主視窗時再建立；在那之前，執行檔直接連結 QtWidgets
 
 ## 驗收說明
 

@@ -1,0 +1,28 @@
+find_package(Qt6 REQUIRED COMPONENTS Test)
+
+# Adds a Qt Test executable and registers it with CTest:
+#   tsuzuku_add_test(<name> SOURCES <files...> LIBRARIES <targets...>)
+# The test executables go to build/<preset>/tests/, away from tsuzuku.exe:
+# qt_standard_project_setup() puts all executables of a Windows build in one
+# folder, but the Qt DLLs and plugins windeployqt copied there would be loaded
+# instead of the Qt installation (and they lack the offscreen plugin). Each test
+# runs with the Qt bin folder prepended to PATH. The offscreen platform keeps
+# widget tests from opening windows on the desktop.
+function(tsuzuku_add_test name)
+    cmake_parse_arguments(PARSE_ARGV 1 arg "" "" "SOURCES;LIBRARIES")
+    qt_add_executable(${name} ${arg_SOURCES})
+    set_target_properties(${name} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+    target_link_libraries(${name} PRIVATE Qt6::Test ${arg_LIBRARIES})
+    target_compile_definitions(${name} PRIVATE TSUZUKU_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+    tsuzuku_enable_warnings(${name})
+    add_test(NAME ${name} COMMAND ${name})
+    set_tests_properties(${name} PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>"
+    )
+endfunction()
+
+tsuzuku_add_test(test_EnvironmentInfo
+    SOURCES diagnostics/test_EnvironmentInfo.cpp
+    LIBRARIES tsuzuku_core
+)

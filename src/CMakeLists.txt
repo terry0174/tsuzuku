@@ -1,0 +1,43 @@
+# tsuzuku_core: everything except the UI (core/, diagnostics/, and later vfs/,
+# image/, ...). It does not link QtWidgets, so code in these modules cannot use
+# widgets by accident; only ui/ depends on QtWidgets (docs/project_plan.md).
+qt_add_library(tsuzuku_core STATIC
+    diagnostics/EnvironmentInfo.cpp
+    diagnostics/EnvironmentInfo.h
+)
+target_include_directories(tsuzuku_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+target_compile_definitions(tsuzuku_core PUBLIC TSUZUKU_VERSION="${PROJECT_VERSION}")
+target_link_libraries(tsuzuku_core
+    PUBLIC
+        Qt6::Core
+        Qt6::Gui
+    PRIVATE
+        # Static triplets (macOS, Linux) only provide the -static target.
+        $<IF:$<TARGET_EXISTS:libjpeg-turbo::turbojpeg>,libjpeg-turbo::turbojpeg,libjpeg-turbo::turbojpeg-static>
+        PNG::PNG
+        WebP::webp
+        WebP::webpdemux
+        avif
+        PkgConfig::JXL
+        libzip::zip
+        LibArchive::LibArchive
+)
+tsuzuku_enable_warnings(tsuzuku_core)
+
+qt_add_executable(tsuzuku main.cpp)
+set_target_properties(tsuzuku PROPERTIES
+    WIN32_EXECUTABLE ON
+    MACOSX_BUNDLE ON
+)
+target_link_libraries(tsuzuku PRIVATE tsuzuku_core Qt6::Widgets)
+tsuzuku_enable_warnings(tsuzuku)
+
+# Make the build tree runnable on Windows: copy the Qt DLLs and plugins next to
+# the executable. vcpkg already copies its own DLLs.
+if(WIN32)
+    add_custom_command(TARGET tsuzuku POST_BUILD
+        COMMAND Qt6::windeployqt --no-translations --no-compiler-runtime
+                "$<TARGET_FILE:tsuzuku>"
+        VERBATIM
+    )
+endif()
