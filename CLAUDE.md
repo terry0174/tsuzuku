@@ -35,6 +35,13 @@ Tsuzuku：以 C++20 與 Qt 6（Widgets）重製 MangaMeeyaCE 的漫畫閱讀器�
 - **截圖檢查畫面**：`build/dev/tsuzuku.exe --screenshot <檔案.png>`，再用 Read 看圖。視窗只在記憶體中繪製，不會出現在桌面；程式照常寫入設定與記錄檔（標準位置）。不要用 `QT_QPA_PLATFORM=offscreen`，那樣找不到字型，文字會變成方框
 - 第一次 configure 時，vcpkg 會編譯相依套件（約 15 分鐘），之後使用快取
 
+## CI
+
+- GitHub Actions（`.github/workflows/ci.yml`）在 Windows、macOS、Linux 建置並執行全部測試，另外檢查格式；只能手動執行
+- 階段驗收時執行一次；其他時候執行要先問負責人（會消耗免費額度，macOS 以 10 倍計算）
+- 以 GitHub CLI 操作：`gh workflow run ci.yml` 觸發（預設在 main 執行，其他分支加 `--ref <分支>`）、`gh run watch <執行編號>` 等待結果、`gh run view <執行編號> --log-failed` 看失敗的記錄
+- 在本機重現 Windows 的 CI：見 [docs/BUILD.md](docs/BUILD.md) 的「CI」
+
 ## 程式碼慣例
 
 - **命名**：型別與函式為 PascalCase（`VfsPath`、`GetLocation()`）；變數、參數與結構欄位為 snake_case；類別的私有成員以底線結尾（`images_`）；介面以 I 開頭（`IVfsBackend`）；signal 為 PascalCase，slot 以 On 開頭；覆寫 Qt 的虛擬函式時沿用 Qt 的名稱
@@ -57,7 +64,7 @@ Tsuzuku：以 C++20 與 Qt 6（Widgets）重製 MangaMeeyaCE 的漫畫閱讀器�
 ## Git
 
 - 每個節點一個分支（例如 `m1-dev-foundation`）；可以自行 commit 與 push 節點分支
-- commit 標題為 `類別(模組): 標題`：類別有 doc、feat、fix、build、refactor、test、chore；模組如 core、vfs、image、ui、diagnostics、cmake、vcpkg、scripts、plan、process、roadmap
+- commit 標題為 `類別(模組): 標題`：類別有 doc、feat、fix、build、refactor、test、chore；模組如 core、vfs、image、ui、diagnostics、cmake、vcpkg、ci、scripts、plan、process、roadmap、build（建置說明）、readme
 - 一個 commit 只做一件事
 - 負責人判定節點「通過」後，才以 fast-forward 合併到 main 並 push；改寫已 push 的歷史、新增或更新相依套件，要先問
 
