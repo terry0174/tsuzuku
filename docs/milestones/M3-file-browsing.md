@@ -249,7 +249,7 @@
   - 測試：`tests/core/test_Settings.cpp` 加上預設值、超出範圍與不合法的值、存檔
 - [x] 7. **快速鍵系統**：`KeyAction`、`KeyContext`、`KeyboardShortcutManager`、預設快速鍵、從設定改寫、衝突偵測、建立 `QAction`
   - 測試：`tests/core/test_KeyboardShortcutManager.cpp`，含衝突規則（同一情境、模式與全域、不同模式之間可以重複）、不合法的設定、改寫後 `QAction` 的快速鍵跟著更新
-- [ ] 8. **`ThumbnailModel`**：項目的名稱、圖示、完整名稱的提示；位置改變與排序改變時更新
+- [x] 8. **`ThumbnailModel`**：項目的名稱、圖示、完整名稱的提示；位置改變與排序改變時更新
   - 測試：`tests/ui/test_ThumbnailModel.cpp`
 - [ ] 9. **`ThumbnailPanel`**：格狀區（圖 2）、訊息畫面（圖 3）、雙擊或 Enter 開啟、回來時選取並捲動；格子大小依字體與縮圖大小計算
   - 測試：`tests/ui/test_ThumbnailPanel.cpp`，以 Qt Test 模擬雙擊與按鍵；改變字體大小與縮圖大小後，格子大小跟著改變
