@@ -1,0 +1,81 @@
+#pragma once
+
+#include <QHash>
+#include <QMutex>
+#include <QTimeZone>
+
+#include "vfs/IVfsBackend.h"
+
+namespace tsuzuku {
+
+// An in-memory file system for tests: folders with their items, and folders
+// that fail with a given error. Paths need not exist on disk. Thread-safe, like
+// the real backends.
+class FakeBackend : public IVfsBackend {
+public:
+    struct Entry {
+        QString name;
+        NodeKind kind = NodeKind::Image;
+        qint64 size = 0;
+        int day = 1;  // modified on that day of January 2026
+    };
+
+    // Adds folder (absolute, '/' separators) with its entries.
+    void AddFolder(const QString& folder, const QList<Entry>& entries)
+    {
+        QList<VfsNode> nodes;
+        for (const Entry& entry : entries) {
+            VfsNode node;
+            node.path = VfsPath{JoinPath(folder, entry.name), QString()};
+            node.name = entry.name;
+            node.kind = entry.kind;
+            node.size = entry.size;
+            node.modified = QDateTime(QDate(2026, 1, entry.day), QTime(12, 0), QTimeZone::UTC);
+            nodes.append(node);
+        }
+        const QMutexLocker lock(&mutex_);
+        folders_.insert(folder, nodes);
+        errors_.remove(folder);
+    }
+
+    // Listing folder fails with kind from now on.
+    void SetError(const QString& folder, VfsError::Kind kind)
+    {
+        const QMutexLocker lock(&mutex_);
+        errors_.insert(folder, kind);
+    }
+
+    void Remove(const QString& folder)
+    {
+        const QMutexLocker lock(&mutex_);
+        folders_.remove(folder);
+    }
+
+    VfsListing List(const VfsPath& container) override
+    {
+        const QMutexLocker lock(&mutex_);
+        ++list_count_;
+        if (errors_.contains(container.host)) {
+            return VfsListing{
+                {}, VfsError{errors_.value(container.host), container, QStringLiteral("fake")}};
+        }
+        if (!folders_.contains(container.host)) {
+            return VfsListing{{}, VfsError{VfsError::Kind::NotFound, container, QString()}};
+        }
+        return VfsListing{folders_.value(container.host), std::nullopt};
+    }
+
+    int GetListCount() const
+    {
+        const QMutexLocker lock(&mutex_);
+        return list_count_;
+    }
+
+private:
+    mutable QMutex mutex_;
+    QHash<QString, QList<VfsNode>> folders_;
+    QHash<QString, VfsError::Kind> errors_;
+    int list_count_ = 0;
+};
+
+}  // namespace tsuzuku

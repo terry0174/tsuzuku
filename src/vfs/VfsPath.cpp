@@ -57,6 +57,16 @@ QString JoinPath(const QString& base, const QString& name)
     return base + u'/' + name;
 }
 
+bool IsSameLocation(const VfsPath& a, const VfsPath& b)
+{
+#ifdef Q_OS_WIN
+    constexpr Qt::CaseSensitivity kHostCase = Qt::CaseInsensitive;
+#else
+    constexpr Qt::CaseSensitivity kHostCase = Qt::CaseSensitive;
+#endif
+    return a.inner == b.inner && a.host.compare(b.host, kHostCase) == 0;
+}
+
 bool IsRootPath(const QString& path)
 {
     if (path == u"/") {

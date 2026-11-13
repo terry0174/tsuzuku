@@ -22,6 +22,8 @@ qt_add_library(tsuzuku_core STATIC
     vfs/FileSystemBackend.cpp
     vfs/FileSystemBackend.h
     vfs/IVfsBackend.h
+    vfs/Vfs.cpp
+    vfs/Vfs.h
     vfs/VfsError.cpp
     vfs/VfsError.h
     vfs/VfsNode.cpp

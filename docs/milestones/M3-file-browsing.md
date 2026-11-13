@@ -241,7 +241,7 @@
   - 測試：`tests/utils/test_NaturalSort.cpp`、`tests/vfs/test_Sorting.cpp`，含數字、開頭的 0、全形數字、大小寫、日文、中文、emoji，資料夾在前、各種排序方式與反向，相同時順序固定
 - [x] 3. **`FileSystemBackend`**：以 `QDirListing` 列出，空的結果以 `std::filesystem` 確認原因
   - 測試：`tests/vfs/test_FileSystemBackend.cpp`，在 `QTemporaryDir` 中建立檔案：類型、大小、修改時間、Unicode 檔名、隱藏檔、空的資料夾、找不到、不是資料夾、拒絕存取（Windows 以 ACL 設定、macOS 與 Linux 以檔案權限設定）
-- [ ] 4. **`Vfs`**：列出（交給後端，再排序）、`Parse()`、`Parent()`、`NextSibling()`、`PreviousSibling()`
+- [x] 4. **`Vfs`**：列出（交給後端，再排序）、`Parse()`、`Parent()`、`NextSibling()`、`PreviousSibling()`；Windows 上比較位置時不分大小寫（`IsSameLocation`）
   - 測試：`tests/vfs/test_Vfs.cpp`，以假後端測試 project_plan 的導覽範例（資料夾與壓縮檔混合的同層、最前與最後、排序方式不同時）
 - [ ] 5. **`ContentNavigator`**：背景列出、目前位置、瀏覽記錄、上一層、同層切換、重新整理、錯誤、回來時要選取的項目
   - 測試：`tests/vfs/test_ContentNavigator.cpp`，以假後端測試 signal 的順序、上一頁與下一頁、新的位置清除「下一頁」、連續切換時只採用最後的結果、列出失敗

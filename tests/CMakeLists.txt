@@ -62,6 +62,10 @@ tsuzuku_add_test(test_Sorting
     SOURCES vfs/test_Sorting.cpp
     LIBRARIES tsuzuku_core
 )
+tsuzuku_add_test(test_Vfs
+    SOURCES vfs/test_Vfs.cpp vfs/FakeBackend.h
+    LIBRARIES tsuzuku_core
+)
 tsuzuku_add_test(test_VfsTypes
     SOURCES vfs/test_VfsTypes.cpp
     LIBRARIES tsuzuku_core

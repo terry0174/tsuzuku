@@ -1,0 +1,45 @@
+#pragma once
+
+#include <QString>
+
+#include <optional>
+
+#include "vfs/IVfsBackend.h"
+
+namespace tsuzuku {
+
+// The way into the virtual file system (docs/project_plan.md, 後端與 Vfs): lists
+// folders in display order and works out where navigation leads. It keeps no
+// state, so it can be used from any thread, as the backends can.
+class Vfs {
+public:
+    // file_system: the backend for folders; it must outlive this object.
+    // Archives get their own backend in M9.
+    explicit Vfs(IVfsBackend& file_system);
+
+    // The items of container: folders and archives first, then the other files,
+    // each group in sort order. It can take long on slow drives: call it from a
+    // background thread.
+    VfsListing List(const VfsPath& container, const SortOptions& sort = {});
+
+    // A location from a path given by the user (command line, drag and drop,
+    // a file:// URL), made absolute and clean; nothing for a blank text. Only
+    // paths on the file system for now: paths inside archives come in M9.
+    std::optional<VfsPath> Parse(const QString& text) const;
+
+    // One level up: see VfsPath::GetParent().
+    std::optional<VfsPath> Parent(const VfsPath& location) const;
+
+    // The next or previous folder or archive beside location (for example the
+    // next volume), in the order of List(). Nothing at either end, or when the
+    // parent cannot be listed.
+    std::optional<VfsPath> NextSibling(const VfsPath& location, const SortOptions& sort = {});
+    std::optional<VfsPath> PreviousSibling(const VfsPath& location, const SortOptions& sort = {});
+
+private:
+    std::optional<VfsPath> Sibling(const VfsPath& location, const SortOptions& sort, int step);
+
+    IVfsBackend& file_system_;
+};
+
+}  // namespace tsuzuku

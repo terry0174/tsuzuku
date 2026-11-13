@@ -38,4 +38,9 @@ QString JoinPath(const QString& base, const QString& name);
 // such as "//server/share".
 bool IsRootPath(const QString& path);
 
+// Whether a and b are the same location. On Windows, where file names ignore
+// case, the hosts are compared ignoring case: a path typed by the user may
+// differ in case from the one listed. Paths inside archives keep their case.
+bool IsSameLocation(const VfsPath& a, const VfsPath& b);
+
 }  // namespace tsuzuku
