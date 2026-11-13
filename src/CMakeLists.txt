@@ -4,6 +4,8 @@
 qt_add_library(tsuzuku_core STATIC
     core/AppPaths.cpp
     core/AppPaths.h
+    core/Application.cpp
+    core/Application.h
     core/CommandLine.cpp
     core/CommandLine.h
     core/Settings.cpp

@@ -29,6 +29,10 @@ tsuzuku_add_test(test_AppPaths
     SOURCES core/test_AppPaths.cpp
     LIBRARIES tsuzuku_core
 )
+tsuzuku_add_test(test_Application
+    SOURCES core/test_Application.cpp
+    LIBRARIES tsuzuku_core
+)
 tsuzuku_add_test(test_CommandLine
     SOURCES core/test_CommandLine.cpp
     LIBRARIES tsuzuku_core

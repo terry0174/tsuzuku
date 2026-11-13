@@ -1,0 +1,48 @@
+#pragma once
+
+#include <QString>
+#include <QStringList>
+
+#include "core/AppPaths.h"
+#include "core/CommandLine.h"
+#include "core/Settings.h"
+
+namespace tsuzuku {
+
+// The startup sequence, shared by the program and the tests:
+// command line -> data locations -> settings -> logging.
+// It does not use QtWidgets; main.cpp creates the QApplication and the window.
+class Application {
+public:
+    // arguments: the command line, arguments[0] being the program.
+    // app_dir: the folder that contains the executable.
+    Application(QStringList arguments, const QString& app_dir);
+    ~Application();  // stops logging
+
+    Application(const Application&) = delete;
+    Application& operator=(const Application&) = delete;
+
+    // Runs the startup steps. Problems are logged and kept for the UI; the
+    // program always goes on with what works (for example without a log file).
+    void Start();
+
+    const CommandLineResult& GetCommandLine() const { return command_line_; }
+    const AppPaths& GetPaths() const { return paths_; }
+    Settings& GetSettings() { return settings_; }
+
+    // Where an unreadable settings file was moved; empty if none.
+    QString GetSettingsBackupFile() const { return settings_backup_file_; }
+
+    // The log file of this run; empty when it could not be created.
+    QString GetLogFile() const { return log_file_; }
+
+private:
+    QStringList arguments_;
+    CommandLineResult command_line_;
+    AppPaths paths_;
+    Settings settings_;
+    QString settings_backup_file_;
+    QString log_file_;
+};
+
+}  // namespace tsuzuku

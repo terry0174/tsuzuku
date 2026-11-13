@@ -1,0 +1,149 @@
+#include <memory>
+
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonDocument>
+#include <QStandardPaths>
+#include <QTemporaryDir>
+#include <QTest>
+
+#include "core/Application.h"
+#include "diagnostics/Logger.h"
+
+namespace tsuzuku {
+
+class TestApplication : public QObject {
+    Q_OBJECT
+
+private slots:
+    void initTestCase();
+    void init();
+    void start_portable_writesSettingsAndLogInDataFolder();
+    void start_logStartsWithEnvironment();
+    void start_corruptSettings_logsBackupAndWritesDefaults();
+    void start_verbose_writesDebugMessages();
+    void start_withoutVerbose_skipsDebugMessages();
+    void start_unknownOption_isLoggedAndKept();
+    void destructor_stopsLogging();
+
+private:
+    // A portable installation in a temporary folder, so that nothing is written
+    // to the user's folders.
+    QString AppDir() const { return dir_->path(); }
+    QString DataFile(const QString& name) const
+    {
+        return dir_->filePath(QStringLiteral("data/") + name);
+    }
+    static QString ReadFile(const QString& path);
+
+    std::unique_ptr<QTemporaryDir> dir_;
+};
+
+void TestApplication::initTestCase()
+{
+    QStandardPaths::setTestModeEnabled(true);
+}
+
+void TestApplication::init()
+{
+    dir_ = std::make_unique<QTemporaryDir>();
+    QVERIFY(dir_->isValid());
+    QFile marker(dir_->filePath(QStringLiteral("portable.ini")));
+    QVERIFY(marker.open(QIODevice::WriteOnly));
+}
+
+QString TestApplication::ReadFile(const QString& path)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) {
+        return {};
+    }
+    return QString::fromUtf8(file.readAll());
+}
+
+void TestApplication::start_portable_writesSettingsAndLogInDataFolder()
+{
+    Application app({QStringLiteral("tsuzuku")}, AppDir());
+    app.Start();
+
+    QCOMPARE(app.GetPaths().GetMode(), AppPaths::Mode::Portable);
+    QVERIFY(QFile::exists(DataFile(QStringLiteral("settings.json"))));
+    QVERIFY(QJsonDocument::fromJson(ReadFile(DataFile(QStringLiteral("settings.json"))).toUtf8())
+                .isObject());
+    QVERIFY(!app.GetLogFile().isEmpty());
+    QCOMPARE(QFileInfo(app.GetLogFile()).absolutePath(),
+             QFileInfo(DataFile(QStringLiteral("logs"))).absoluteFilePath());
+    QVERIFY(app.GetSettingsBackupFile().isEmpty());
+}
+
+void TestApplication::start_logStartsWithEnvironment()
+{
+    Application app({QStringLiteral("tsuzuku")}, AppDir());
+    app.Start();
+
+    const QString log = ReadFile(app.GetLogFile());
+    QVERIFY2(log.contains(QStringLiteral("Tsuzuku " TSUZUKU_VERSION)), qPrintable(log));
+    QVERIFY2(log.contains(QStringLiteral("libjpeg-turbo")), qPrintable(log));
+    QVERIFY2(log.contains(QStringLiteral("Mode: portable")), qPrintable(log));
+    QVERIFY2(log.contains(QDir::toNativeSeparators(DataFile(QStringLiteral("logs")))),
+             qPrintable(log));
+}
+
+void TestApplication::start_corruptSettings_logsBackupAndWritesDefaults()
+{
+    QVERIFY(QDir().mkpath(dir_->filePath(QStringLiteral("data"))));
+    {
+        QFile settings(DataFile(QStringLiteral("settings.json")));
+        QVERIFY(settings.open(QIODevice::WriteOnly));
+        settings.write("{");
+    }
+    Application app({QStringLiteral("tsuzuku")}, AppDir());
+    app.Start();
+
+    const QString backup = app.GetSettingsBackupFile();
+    QVERIFY(!backup.isEmpty());
+    QCOMPARE(ReadFile(backup), QStringLiteral("{"));
+    QVERIFY(QJsonDocument::fromJson(ReadFile(DataFile(QStringLiteral("settings.json"))).toUtf8())
+                .isObject());
+    const QString log = ReadFile(app.GetLogFile());
+    QVERIFY2(log.contains(QStringLiteral("[warning]")), qPrintable(log));
+    QVERIFY2(log.contains(QDir::toNativeSeparators(backup)), qPrintable(log));
+}
+
+void TestApplication::start_verbose_writesDebugMessages()
+{
+    Application app({QStringLiteral("tsuzuku"), QStringLiteral("--verbose")}, AppDir());
+    app.Start();
+    QVERIFY(ReadFile(app.GetLogFile()).contains(QStringLiteral("[debug]")));
+}
+
+void TestApplication::start_withoutVerbose_skipsDebugMessages()
+{
+    Application app({QStringLiteral("tsuzuku")}, AppDir());
+    app.Start();
+    QVERIFY(!ReadFile(app.GetLogFile()).contains(QStringLiteral("[debug]")));
+}
+
+void TestApplication::start_unknownOption_isLoggedAndKept()
+{
+    Application app({QStringLiteral("tsuzuku"), QStringLiteral("--bogus")}, AppDir());
+    app.Start();
+    QVERIFY(!app.GetCommandLine().error.isEmpty());
+    QVERIFY(ReadFile(app.GetLogFile()).contains(QStringLiteral("bogus")));
+}
+
+void TestApplication::destructor_stopsLogging()
+{
+    {
+        Application app({QStringLiteral("tsuzuku")}, AppDir());
+        app.Start();
+        QVERIFY(!Logger::GetCurrentFile().isEmpty());
+    }
+    QVERIFY(Logger::GetCurrentFile().isEmpty());
+}
+
+}  // namespace tsuzuku
+
+QTEST_MAIN(tsuzuku::TestApplication)
+#include "test_Application.moc"
