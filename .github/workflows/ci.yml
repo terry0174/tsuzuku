@@ -99,14 +99,15 @@ jobs:
           fi
 
       # vcpkg's own GitHub Actions cache was removed in 2025, so its file cache
-      # is kept with actions/cache. The runner image is part of the key: a new
-      # compiler changes the package hashes.
+      # is kept with actions/cache. The key covers what changes the package
+      # hashes: the runner image (a new compiler), the vcpkg commit, and the
+      # files that choose the packages and the triplets.
       - name: Restore the vcpkg binary cache
         id: vcpkg-cache
         uses: actions/cache/restore@v6
         with:
           path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
-          key: vcpkg-${{ matrix.preset }}-${{ env.RUNNER_IMAGE }}-${{ hashFiles('vcpkg.json', 'vcpkg-ports/**', 'vcpkg-triplets/**') }}
+          key: vcpkg-${{ matrix.preset }}-${{ env.RUNNER_IMAGE }}-${{ hashFiles('vcpkg.json', 'vcpkg-ports/**', 'vcpkg-triplets/**', 'CMakePresets.json') }}-${{ env.VCPKG_COMMIT }}
           restore-keys: |
             vcpkg-${{ matrix.preset }}-${{ env.RUNNER_IMAGE }}-
             vcpkg-${{ matrix.preset }}-
