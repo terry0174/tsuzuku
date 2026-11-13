@@ -17,6 +17,12 @@ qt_add_library(tsuzuku_core STATIC
     diagnostics/Logger.cpp
     diagnostics/Logger.h
     diagnostics/LogLevel.h
+    vfs/VfsError.cpp
+    vfs/VfsError.h
+    vfs/VfsNode.cpp
+    vfs/VfsNode.h
+    vfs/VfsPath.cpp
+    vfs/VfsPath.h
 )
 target_include_directories(tsuzuku_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_definitions(tsuzuku_core PUBLIC TSUZUKU_VERSION="${PROJECT_VERSION}")

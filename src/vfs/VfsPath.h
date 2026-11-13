@@ -1,0 +1,41 @@
+#pragma once
+
+#include <QString>
+
+#include <optional>
+
+namespace tsuzuku {
+
+// A location in the virtual file system (docs/project_plan.md, 虛擬檔案系統):
+// a path on the file system (a folder, a file or an archive) plus a path inside
+// the archive. Both use '/' as the separator, as Qt does. The host is absolute
+// and clean: no "." or "..", and no trailing '/' except in a root such as "D:/"
+// or "/". Archives count as folders when navigating: {archive, ""} is both the
+// archive and its root folder.
+struct VfsPath {
+    QString host;   // the folder, file or archive on the file system
+    QString inner;  // the path inside the archive at host; empty outside archives
+
+    // The path for the user, in the platform's notation, for example
+    // D:\漫畫\作品A\第01卷.zip\第1話\001.jpg on Windows.
+    QString ToDisplayString() const;
+
+    // The last part of the path (a file or folder name); a root as it is.
+    QString GetName() const;
+
+    // One level up: the parent folder inside an archive; for an archive (or its
+    // root folder), the folder it is in; nothing for a root.
+    std::optional<VfsPath> GetParent() const;
+
+    friend bool operator==(const VfsPath&, const VfsPath&) = default;
+};
+
+// Joins a folder path and a name with a single '/'. base may be a root ("D:/",
+// "/") or empty, which stands for the root inside an archive.
+QString JoinPath(const QString& base, const QString& name);
+
+// Whether path is the root of a file system: "/", "D:/", or a network share
+// such as "//server/share".
+bool IsRootPath(const QString& path);
+
+}  // namespace tsuzuku

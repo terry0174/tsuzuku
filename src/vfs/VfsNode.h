@@ -1,0 +1,44 @@
+#pragma once
+
+#include <QDateTime>
+#include <QString>
+#include <QStringView>
+
+#include "vfs/VfsPath.h"
+
+namespace tsuzuku {
+
+enum class NodeKind { Folder, Archive, Image, Other };
+
+// The kind of a file from its extension, ignoring case: fast enough to list
+// large folders. The real format is checked from the file header when the file
+// is opened. Never returns Folder.
+NodeKind KindFromFileName(QStringView name);
+
+// An item in a folder or archive. A value type: it can be copied between threads.
+struct VfsNode {
+    VfsPath path;
+    QString name;  // shown to the user
+    NodeKind kind = NodeKind::Other;
+    qint64 size = 0;     // in bytes; 0 for folders
+    QDateTime modified;  // in UTC
+
+    // Folders and archives: they can be entered.
+    bool IsContainer() const { return kind == NodeKind::Folder || kind == NodeKind::Archive; }
+};
+
+// The sort order (viewer.sort). Folders and archives always come first.
+enum class SortKey {
+    Name,  // natural order: 1, 2, 10
+    Modified,
+    Size,
+};
+
+struct SortOptions {
+    SortKey key = SortKey::Name;
+    bool descending = false;
+
+    friend bool operator==(const SortOptions&, const SortOptions&) = default;
+};
+
+}  // namespace tsuzuku

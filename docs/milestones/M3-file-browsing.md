@@ -235,8 +235,8 @@
 
 每一項都先寫測試再實作。
 
-- [ ] 1. **VFS 的基本型別**：`VfsPath`（顯示用字串、比較、取得上一層）、`VfsNode`、`NodeKind`（依副檔名判斷）、`VfsError`、`SortOptions`
-  - 測試：`tests/vfs/test_VfsPath.cpp`，含磁碟機根目錄、網路路徑與大小寫不同的副檔名
+- [x] 1. **VFS 的基本型別**：`VfsPath`（顯示用字串、比較、取得上一層）、`VfsNode`、`NodeKind`（依副檔名判斷）、`VfsError`、`SortOptions`
+  - 測試：`tests/vfs/test_VfsTypes.cpp`，含磁碟機根目錄、網路路徑與大小寫不同的副檔名
 - [ ] 2. **自然排序與項目排序**：排序規則見「設計重點」
   - 測試：`tests/vfs/test_Sorting.cpp`，含數字、開頭的 0、全形數字、大小寫、日文、中文、emoji，資料夾在前、各種排序方式與反向，相同時順序固定
 - [ ] 3. **`FileSystemBackend`**：以 `QDirListing` 列出，空的結果以 `std::filesystem` 確認原因

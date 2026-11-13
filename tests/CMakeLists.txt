@@ -50,6 +50,10 @@ tsuzuku_add_test(test_Logger
     SOURCES diagnostics/test_Logger.cpp
     LIBRARIES tsuzuku_core
 )
+tsuzuku_add_test(test_VfsTypes
+    SOURCES vfs/test_VfsTypes.cpp
+    LIBRARIES tsuzuku_core
+)
 tsuzuku_add_test(test_Translations
     SOURCES resources/test_Translations.cpp
 )
