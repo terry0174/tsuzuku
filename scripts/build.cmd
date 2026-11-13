@@ -44,8 +44,12 @@ if not defined VCPKG_ROOT goto no_vcpkg
 rem VsDevCmd runs vswhere.exe from the current folder, which fails when
 rem NoDefaultCurrentDirectoryInExePath is set; put the Installer folder on PATH.
 set "PATH=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer;%PATH%"
+rem VsDevCmd also points VCPKG_ROOT at the vcpkg bundled with Visual Studio
+rem (vcpkg-init.cmd); keep ours, which the vcpkg.json baseline expects.
+set "TSUZUKU_VCPKG_ROOT=%VCPKG_ROOT%"
 call "%VSINSTALL%\Common7\Tools\VsDevCmd.bat" -arch=x64 -host_arch=x64 -no_logo >nul
 if errorlevel 1 goto no_devcmd
+set "VCPKG_ROOT=%TSUZUKU_VCPKG_ROOT%"
 
 if /i "%ACTION%"=="configure" goto configure
 if /i "%ACTION%"=="build" goto build
