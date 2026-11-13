@@ -54,8 +54,8 @@ QString LibarchiveVersion()
 {
     const QString version =
         UnpackDecimalVersion(static_cast<unsigned long>(archive_version_number()));
-    QStringList parts = QString::fromLatin1(archive_version_details())
-                            .split(QLatin1Char(' '), Qt::SkipEmptyParts);
+    QStringList parts =
+        QString::fromLatin1(archive_version_details()).split(QLatin1Char(' '), Qt::SkipEmptyParts);
     if (parts.size() <= 2) {
         return version;
     }
@@ -119,8 +119,8 @@ QString EnvironmentInfo::ToText() const
     lines << QStringLiteral("TurboJPEG: %1")
                  .arg(turbojpeg_ready ? QStringLiteral("ready")
                                       : QStringLiteral("initialization failed"));
-    lines << QStringLiteral("Qt image formats: %1")
-                 .arg(qt_image_formats.join(QStringLiteral(", ")));
+    lines
+        << QStringLiteral("Qt image formats: %1").arg(qt_image_formats.join(QStringLiteral(", ")));
     return lines.join(QLatin1Char('\n'));
 }
 

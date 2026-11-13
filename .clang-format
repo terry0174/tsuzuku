@@ -1,0 +1,22 @@
+# Code format for Tsuzuku: Google style with 4-space indentation, function
+# bodies opening on their own line, and a 100-column limit (the style used in
+# docs/project_plan.md). Apply it with the clang-format bundled with Visual
+# Studio Build Tools: scripts\build.cmd format
+---
+Language: Cpp
+BasedOnStyle: Google
+Standard: c++20
+ColumnLimit: 100
+IndentWidth: 4
+ContinuationIndentWidth: 4
+AccessModifierOffset: -4
+BreakBeforeBraces: WebKit
+PointerAlignment: Left
+DerivePointerAlignment: false
+AllowShortFunctionsOnASingleLine: Inline
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLoopsOnASingleLine: false
+AllowShortBlocksOnASingleLine: Never
+AllowShortLambdasOnASingleLine: Inline
+InsertBraces: true
+IncludeBlocks: Preserve

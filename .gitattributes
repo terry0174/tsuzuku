@@ -1,2 +1,6 @@
 # 讓 Git 自動判斷文字檔：repo 內一律存成 LF，checkout 時再依各平台設定轉換換行
 * text=auto
+
+# 批次檔一律以 CRLF checkout：cmd.exe 在 LF 換行的批次檔中可能找不到標籤
+*.cmd text eol=crlf
+*.bat text eol=crlf
