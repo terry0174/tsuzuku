@@ -2,6 +2,7 @@
 #include <thread>
 #include <vector>
 
+#include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -22,6 +23,8 @@ private slots:
     void cleanup();
     void start_createsLogFileAndWritesMessages();
     void start_keepsNewestFiles();
+    void start_ageComesFromModificationTime();
+    void start_existingFileOfSameSecond_isNotOverwritten();
     void start_twiceInOneSecond_usesSeparateFiles();
     void start_unwritableFolder_fails();
     void level_info_skipsDebugMessages();
@@ -99,14 +102,30 @@ void TestLogger::start_createsLogFileAndWritesMessages()
     QCOMPARE(warning.captured(2), QStringLiteral("tsuzuku.vfs"));
 }
 
+namespace {
+
+// An old log file, last written at the given time.
+bool CreateOldLog(const QString& path, const QDateTime& modified)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::WriteOnly) || file.write("old run\n") < 0 || !file.flush()) {
+        return false;
+    }
+    return file.setFileTime(modified, QFileDevice::FileModificationTime);
+}
+
+}  // namespace
+
 void TestLogger::start_keepsNewestFiles()
 {
     const QString log_dir = dir_->filePath(QStringLiteral("logs"));
     QVERIFY(QDir().mkpath(log_dir));
+    const QDateTime an_hour_ago = QDateTime::currentDateTime().addSecs(-3600);
     for (int i = 0; i < 12; ++i) {
-        QFile old(log_dir +
-                  QStringLiteral("/tsuzuku-20260101-0000%1.log").arg(i, 2, 10, QLatin1Char('0')));
-        QVERIFY(old.open(QIODevice::WriteOnly));
+        QVERIFY(CreateOldLog(
+            log_dir +
+                QStringLiteral("/tsuzuku-20260101-0000%1.log").arg(i, 2, 10, QLatin1Char('0')),
+            an_hour_ago.addSecs(i)));
     }
     QFile unrelated(log_dir + QStringLiteral("/notes.txt"));
     QVERIFY(unrelated.open(QIODevice::WriteOnly));
@@ -127,6 +146,41 @@ void TestLogger::start_keepsNewestFiles()
     };
     QCOMPARE(logs, expected);
     QVERIFY(QFile::exists(log_dir + QStringLiteral("/notes.txt")));
+}
+
+void TestLogger::start_ageComesFromModificationTime()
+{
+    // "-2.log" sorts before ".log" by name, although it was written later.
+    const QString log_dir = dir_->filePath(QStringLiteral("logs"));
+    QVERIFY(QDir().mkpath(log_dir));
+    const QDateTime an_hour_ago = QDateTime::currentDateTime().addSecs(-3600);
+    const QString first = log_dir + QStringLiteral("/tsuzuku-20260101-000000.log");
+    const QString second = log_dir + QStringLiteral("/tsuzuku-20260101-000000-2.log");
+    QVERIFY(CreateOldLog(first, an_hour_ago));
+    QVERIFY(CreateOldLog(second, an_hour_ago.addSecs(1)));
+
+    LoggerOptions options = Options();
+    options.max_files = 2;
+    QVERIFY(Logger::Start(options));
+    QVERIFY(!QFile::exists(first));
+    QVERIFY(QFile::exists(second));
+}
+
+void TestLogger::start_existingFileOfSameSecond_isNotOverwritten()
+{
+    // Another program started in the same second already uses this name.
+    const QString log_dir = dir_->filePath(QStringLiteral("logs"));
+    QVERIFY(QDir().mkpath(log_dir));
+    const QString taken = log_dir + QStringLiteral("/tsuzuku-") +
+                          QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss")) +
+                          QStringLiteral(".log");
+    QVERIFY(CreateOldLog(taken, QDateTime::currentDateTime()));
+
+    QVERIFY(Logger::Start(Options()));
+    QVERIFY(Logger::GetCurrentFile() != taken);
+    QFile file(taken);
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    QCOMPARE(file.readAll(), QByteArray("old run\n"));
 }
 
 void TestLogger::start_twiceInOneSecond_usesSeparateFiles()

@@ -1,5 +1,7 @@
 #include "diagnostics/Logger.h"
 
+#include <atomic>
+
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
@@ -7,7 +9,6 @@
 #include <QLoggingCategory>
 #include <QMutex>
 #include <QMutexLocker>
-#include <QStringList>
 #include <QThread>
 
 namespace tsuzuku {
@@ -17,9 +18,10 @@ namespace {
 struct LoggerState {
     QMutex mutex;
     QFile file;  // guarded by mutex
-    QtMessageHandler previous = nullptr;
-    bool echo = true;
-    bool running = false;
+    // Read by the message handler on any thread while Stop() may change them.
+    std::atomic<QtMessageHandler> previous{nullptr};
+    std::atomic<bool> echo{true};
+    bool running = false;  // only used by Start() and Stop()
 };
 
 LoggerState& State()
@@ -70,35 +72,53 @@ void HandleMessage(QtMsgType type, const QMessageLogContext& context, const QStr
         }
         handling = false;
     }
-    if (state.echo && state.previous != nullptr) {
-        state.previous(type, context, message);
+    // Load once: Stop() may clear it at any moment.
+    const QtMessageHandler previous = state.previous.load();
+    if (state.echo.load() && previous != nullptr) {
+        previous(type, context, message);
     }
 }
 
-// A new file name in log_dir: tsuzuku-<date>-<time>.log, with a number added
-// when a file of the same second already exists.
-QString NewLogFile(const QString& log_dir)
+// Creates a new log file in log_dir, tsuzuku-<date>-<time>.log, with a number
+// added when a file of the same second exists. NewOnly never opens an existing
+// file, so two programs started in the same second do not share a file.
+bool OpenNewLogFile(QFile& file, const QString& log_dir, QString* error)
 {
     const QString base = QStringLiteral("tsuzuku-") +
                          QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss"));
     const QDir dir(log_dir);
-    QString path = dir.filePath(base + QStringLiteral(".log"));
-    for (int n = 2; QFileInfo::exists(path); ++n) {
-        path = dir.filePath(base + QStringLiteral("-%1.log").arg(n));
+    for (int n = 1; n <= 100; ++n) {
+        const QString name =
+            n == 1 ? base + QStringLiteral(".log") : base + QStringLiteral("-%1.log").arg(n);
+        file.setFileName(dir.filePath(name));
+        if (file.open(QIODevice::WriteOnly | QIODevice::NewOnly)) {
+            return true;
+        }
+        if (!QFileInfo::exists(file.fileName())) {
+            *error = QStringLiteral("cannot create the log file %1: %2")
+                         .arg(QDir::toNativeSeparators(file.fileName()), file.errorString());
+            return false;
+        }
     }
-    return path;
+    *error = QStringLiteral("too many log files named %1-*.log").arg(base);
+    return false;
 }
 
 // Deletes the oldest log files so that max_files remain, keeping current_file.
-// The names start with the date and time, so the name order is the age order.
+// The age comes from the modification time: the names use the local time,
+// which repeats when daylight saving time ends, and "-2" names sort before
+// the file of the same second without a number.
 void RemoveOldFiles(const QString& log_dir, int max_files, const QString& current_file)
 {
     const QDir dir(log_dir);
-    QStringList files =
-        dir.entryList({QStringLiteral("tsuzuku-*.log")}, QDir::Files, QDir::Name | QDir::Reversed);
-    files.removeAll(QFileInfo(current_file).fileName());
+    // QDir::Time puts the newest first.
+    QFileInfoList files =
+        dir.entryInfoList({QStringLiteral("tsuzuku-*.log")}, QDir::Files, QDir::Time);
+    files.removeIf([&](const QFileInfo& file) {
+        return file.absoluteFilePath() == QFileInfo(current_file).absoluteFilePath();
+    });
     for (qsizetype i = qMax(max_files - 1, 0); i < files.size(); ++i) {
-        QFile::remove(dir.filePath(files[i]));
+        QFile::remove(files[i].absoluteFilePath());
     }
 }
 
@@ -118,16 +138,16 @@ bool Logger::Start(const LoggerOptions& options, QString* error)
         return fail(QStringLiteral("cannot create the log folder %1")
                         .arg(QDir::toNativeSeparators(options.log_dir)));
     }
-    const QString path = NewLogFile(options.log_dir);
 
     LoggerState& state = State();
+    QString path;
     {
         QMutexLocker lock(&state.mutex);
-        state.file.setFileName(path);
-        if (!state.file.open(QIODevice::WriteOnly)) {
-            return fail(QStringLiteral("cannot create the log file %1: %2")
-                            .arg(QDir::toNativeSeparators(path), state.file.errorString()));
+        QString open_error;
+        if (!OpenNewLogFile(state.file, options.log_dir, &open_error)) {
+            return fail(open_error);
         }
+        path = state.file.fileName();
     }
     RemoveOldFiles(options.log_dir, options.max_files, path);
 
@@ -144,7 +164,8 @@ void Logger::Stop()
     if (!state.running) {
         return;
     }
-    qInstallMessageHandler(state.previous);
+    // Restore the previous handler first, so that no new message reaches ours.
+    qInstallMessageHandler(state.previous.load());
     state.previous = nullptr;
     state.running = false;
     QLoggingCategory::setFilterRules(QString());

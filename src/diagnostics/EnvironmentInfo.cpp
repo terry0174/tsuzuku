@@ -84,6 +84,9 @@ EnvironmentInfo EnvironmentInfo::Collect()
                   .arg(QSysInfo::prettyProductName(), QSysInfo::kernelVersion(),
                        QSysInfo::currentCpuArchitecture());
 
+    // Versions reported by the libraries at run time, except libjpeg-turbo:
+    // TurboJPEG has no function for it, so this is the version of the headers
+    // built against (the DLL comes from the same vcpkg build).
     info.libraries = {
         {QStringLiteral("libjpeg-turbo"), UnpackDecimalVersion(LIBJPEG_TURBO_VERSION_NUMBER)},
         {QStringLiteral("libpng"), QString::fromLatin1(png_get_libpng_ver(nullptr))},

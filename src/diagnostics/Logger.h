@@ -26,8 +26,10 @@ public:
     // Restores the previous message handler and closes the file.
     static void Stop();
 
-    // Changes which levels are written (QLoggingCategory filter rules). The
-    // QT_LOGGING_RULES environment variable still takes precedence.
+    // Changes which levels are written. The logger owns the QLoggingCategory
+    // filter rules (setFilterRules replaces all of them), so other code should
+    // not set rules; the QT_LOGGING_RULES environment variable still takes
+    // precedence.
     static void SetLevel(LogLevel level);
 
     // The log file of this run; empty when none is open.
