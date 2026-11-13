@@ -1,0 +1,167 @@
+# 建置說明
+
+Tsuzuku 以 CMake 建置，相依套件由 vcpkg 編譯，Qt 另外安裝。本文說明 Windows、macOS、Linux 的建置步驟；CI（[.github/workflows/ci.yml](../.github/workflows/ci.yml)）也是依照這些步驟建置與測試。
+
+## 支援的平台與需要的工具
+
+| 平台 | 處理器 | 編譯器 |
+|------|--------|--------|
+| Windows 10（1809 以上）、Windows 11 | x64 | MSVC：Visual Studio 2022 以上，或 Build Tools for Visual Studio |
+| macOS 13 以上 | Apple Silicon（arm64） | Xcode 15 以上 |
+| Linux（Ubuntu 22.04 以上；CI 使用 24.04） | x64 | GCC 11 以上，或 Clang 14 以上 |
+
+三個平台都需要：
+
+- CMake 3.22 以上與 Ninja
+- Qt 6.8 以上（建議 6.12），含 Qt Image Formats 模組（TIFF 要用到）
+- [vcpkg](https://github.com/microsoft/vcpkg)：以 git clone 取得，並把環境變數 `VCPKG_ROOT` 設為它的路徑
+
+圖片解碼函式庫（libjpeg-turbo、libpng、libwebp、libavif、libjxl）與壓縮檔函式庫（libzip、libarchive）由 vcpkg 依 [vcpkg.json](../vcpkg.json) 自動編譯，版本由其中的 `builtin-baseline` 固定。第一次設定時要從原始碼編譯所有相依套件，視電腦效能需要 5–20 分鐘；之後使用 vcpkg 的快取。
+
+Qt 以 [Qt 的線上安裝程式](https://www.qt.io/download-qt-installer)安裝（需要 Qt 帳號），選擇對應平台的 Qt 6.12，並勾選「Qt Image Formats」。CI 改用 [aqtinstall](https://github.com/miurahr/aqtinstall) 安裝，不需要帳號；Windows 版的 Qt 6.11 以後要用 3.3.0 之後的版本，見 ci.yml 中的說明。
+
+## Windows
+
+1. **安裝 MSVC**，以下兩者擇一：
+   - **Build Tools for Visual Studio**（2022 以上）：只有編譯工具，沒有 Visual Studio 的編輯介面，搭配 VS Code 開發
+   - **Visual Studio 2022 以上**：完整的開發環境
+
+   安裝時勾選「使用 C++ 的桌面開發」，並確認包含「適用於 Windows 的 C++ CMake 工具」（內含 CMake 與 Ninja）。要以 clang-format 整理程式碼時，另外勾選「適用於 Windows 的 C++ Clang 編譯器」（C++ Clang Compiler for Windows）。
+2. **安裝 Qt**：選擇「MSVC 2022 64-bit」，預設安裝在 `C:\Qt\6.12.0\msvc2022_64`。
+3. **取得 vcpkg** 並設定 `VCPKG_ROOT`（設定後要重新開啟 VS Code 或終端機）：
+
+   ```powershell
+   git clone https://github.com/microsoft/vcpkg C:\dev\vcpkg
+   C:\dev\vcpkg\bootstrap-vcpkg.bat -disableMetrics
+   [Environment]::SetEnvironmentVariable('VCPKG_ROOT', 'C:\dev\vcpkg', 'User')
+   ```
+
+4. **建立 `CMakeUserPresets.json`**：見[個人的 preset](#個人的-preset)。
+5. **建置與測試**，以下方式擇一：
+   - **VS Code**：安裝 CMake Tools 與 C/C++ 擴充套件，選擇 `dev` 設定後建置；單元測試在「測試」面板執行。CMake Tools 會自動找到 Build Tools 或 Visual Studio，並設定好編譯環境。除錯時，CMake Tools 的偵錯指令會使用 C/C++ 擴充套件提供的 MSVC 偵錯器
+   - **Visual Studio**：開啟專案資料夾，選擇 `dev` 設定後建置
+   - **命令列**：`scripts\build.cmd` 會自動載入 Visual Studio 的建置環境，在 PowerShell、cmd、Git Bash 中都能使用。要在專案的根目錄執行：
+
+     ```powershell
+     scripts\build.cmd build          # 建置
+     scripts\build.cmd test           # 建置並執行單元測試
+     scripts\build.cmd format         # 以 clang-format 整理程式碼
+     scripts\build.cmd format-check   # 只檢查格式，不修改
+     ```
+
+     第二個參數可以指定 preset，例如 `scripts\build.cmd test dev-release`；之後的參數會交給 `ctest`（`test`）或 `cmake --build`（`build`），例如 `scripts\build.cmd test dev -R Settings` 只執行名稱含有 Settings 的測試。從 Git Bash 執行時寫成 `cmd //c "scripts\build.cmd test"`。在「Developer PowerShell for VS」中，也可以直接使用 `cmake --preset dev`、`cmake --build --preset dev` 與 `ctest --preset dev`。
+
+程式在 `build\dev\tsuzuku.exe`。
+
+## macOS
+
+1. **安裝 Xcode**（App Store），或只安裝命令列工具：`xcode-select --install`
+2. **安裝 CMake 與 Ninja**，例如以 [Homebrew](https://brew.sh)：`brew install cmake ninja`
+3. **安裝 Qt**：選擇「macOS」，預設安裝在 `~/Qt/6.12.0/macos`。
+4. **取得 vcpkg** 並設定 `VCPKG_ROOT`：
+
+   ```sh
+   git clone https://github.com/microsoft/vcpkg ~/dev/vcpkg
+   ~/dev/vcpkg/bootstrap-vcpkg.sh -disableMetrics
+   echo 'export VCPKG_ROOT="$HOME/dev/vcpkg"' >> ~/.zshrc   # 之後重新開啟終端機
+   ```
+
+5. **建立 `CMakeUserPresets.json`**：見[個人的 preset](#個人的-preset)。
+6. **建置與測試**：
+
+   ```sh
+   cmake --preset dev            # 設定（第一次會編譯相依套件）
+   cmake --build --preset dev    # 建置
+   ctest --preset dev            # 執行單元測試
+   ```
+
+程式在 `build/dev/tsuzuku.app`，以 `open build/dev/tsuzuku.app` 執行。
+
+## Linux
+
+以 Ubuntu 24.04 為例：
+
+1. **安裝編譯器與工具**：
+
+   ```sh
+   sudo apt install build-essential cmake ninja-build git curl zip unzip pkg-config nasm python3 \
+     libgl1-mesa-dev libegl1-mesa-dev libxkbcommon-dev libfontconfig1-dev libxcb-cursor0
+   ```
+
+   第一行是編譯工具：curl、zip、unzip 給 vcpkg 用，nasm 用來編譯 libjpeg-turbo 與 dav1d 的組合語言最佳化，python3 用來執行 dav1d 的建置工具 Meson。第二行是 Qt 需要的系統函式庫，其中 `libxcb-cursor0` 只有在 X11 下執行程式時才需要。
+2. **安裝 Qt**：選擇「Desktop」（gcc_64），預設安裝在 `~/Qt/6.12.0/gcc_64`。
+3. **取得 vcpkg** 並設定 `VCPKG_ROOT`：
+
+   ```sh
+   git clone https://github.com/microsoft/vcpkg ~/dev/vcpkg
+   ~/dev/vcpkg/bootstrap-vcpkg.sh -disableMetrics
+   echo 'export VCPKG_ROOT="$HOME/dev/vcpkg"' >> ~/.bashrc   # 之後重新開啟終端機
+   ```
+
+4. **建立 `CMakeUserPresets.json`**：見[個人的 preset](#個人的-preset)。
+5. **建置與測試**：與 macOS 相同（`cmake --preset dev`、`cmake --build --preset dev`、`ctest --preset dev`）。
+
+程式在 `build/dev/tsuzuku`。
+
+## 個人的 preset
+
+各平台的建置設定（產生器、建置資料夾、vcpkg、triplet）定義在 [CMakePresets.json](../CMakePresets.json)。Qt 的安裝路徑因人而異，放在專案根目錄的 `CMakeUserPresets.json`；這個檔案只放個人設定，不進版控。
+
+`dev` 為 Debug 建置，平時開發用；`dev-release`（RelWithDebInfo）用於測量效能。以 Windows 為例：
+
+```json
+{
+  "version": 3,
+  "configurePresets": [
+    {
+      "name": "dev",
+      "inherits": "windows-debug",
+      "cacheVariables": { "CMAKE_PREFIX_PATH": "C:/Qt/6.12.0/msvc2022_64" }
+    },
+    {
+      "name": "dev-release",
+      "inherits": "windows-release",
+      "cacheVariables": { "CMAKE_PREFIX_PATH": "C:/Qt/6.12.0/msvc2022_64" }
+    }
+  ],
+  "buildPresets": [
+    { "name": "dev", "configurePreset": "dev" },
+    { "name": "dev-release", "configurePreset": "dev-release" }
+  ],
+  "testPresets": [
+    { "name": "dev", "inherits": "test-defaults", "configurePreset": "dev" },
+    { "name": "dev-release", "inherits": "test-defaults", "configurePreset": "dev-release" }
+  ]
+}
+```
+
+其他平台改 `inherits` 與 `CMAKE_PREFIX_PATH`：
+
+| 平台 | `inherits` | `CMAKE_PREFIX_PATH`（Qt 的預設安裝路徑） |
+|------|-----------|------------------------------------------|
+| Windows | `windows-debug`、`windows-release` | `C:/Qt/6.12.0/msvc2022_64` |
+| macOS | `macos-debug`、`macos-release` | `$env{HOME}/Qt/6.12.0/macos` |
+| Linux | `linux-debug`、`linux-release` | `$env{HOME}/Qt/6.12.0/gcc_64` |
+
+`test-defaults` 讓失敗的測試印出完整的輸出。測試以 Qt 的 offscreen 模式執行，不會開出視窗（設定在 [tests/CMakeLists.txt](../tests/CMakeLists.txt)）。
+
+## 程式碼格式
+
+格式由 [.clang-format](../.clang-format) 決定，以 clang-format 22 整理（與 Visual Studio 2026 Build Tools 內附的版本相同，CI 也以 22 版檢查）：
+
+- Windows：`scripts\build.cmd format`
+- macOS、Linux：安裝 clang-format 22（例如 `pipx install 'clang-format==22.*'`）後，在專案的根目錄執行：
+
+  ```sh
+  find src tests \( -name '*.cpp' -o -name '*.h' \) -exec clang-format -i {} +
+  ```
+
+## CI
+
+CI 在 Windows、macOS、Linux 上建置並執行全部單元測試，另外檢查程式碼格式。
+
+- **只能手動執行**：repo 是私有的，GitHub Actions 的免費額度有限（macOS 以 10 倍計算），因此只在階段驗收時執行（見 [development_process.md](development_process.md)）。在 GitHub 的「Actions」頁面選「CI」→「Run workflow」，或執行 `gh workflow run ci.yml`
+- **設定**：使用 `ci-windows`、`ci-macos`、`ci-linux` 三個 preset，以 RelWithDebInfo 建置；相依套件以 [vcpkg-triplets/](../vcpkg-triplets) 中自訂的 triplet 只編譯 Release 版，從頭編譯的時間大約減半。Qt 的位置由環境變數 `QT_ROOT_DIR` 提供
+- **快取**：Qt 的下載與 vcpkg 編譯好的套件存在 GitHub 的快取中。GitHub 會刪除 7 天沒用到的快取，所以隔一段時間才執行時，要從頭編譯相依套件
+- **失敗時**：在該次執行的頁面查看失敗的步驟；測試的記錄會上傳成 artifact，保留 7 天
+- **在本機重現 Windows 的 CI**：在 PowerShell 中執行 `$env:QT_ROOT_DIR = 'C:\Qt\6.12.0\msvc2022_64'`，再執行 `scripts\build.cmd test ci-windows`；第一次要另外編譯一份只有 Release 版的相依套件
