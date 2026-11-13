@@ -1658,9 +1658,9 @@ class TaskScheduler {
 | `src/CMakeLists.txt` | 靜態函式庫 `tsuzuku_core`（不連結 QtWidgets）與 `tsuzuku_ui`；介面文字的翻譯（`qt_add_translations`，.qm 內嵌在 `tsuzuku_core`）；執行檔 `tsuzuku`，Windows 上建置後執行 windeployqt |
 | `tests/CMakeLists.txt` | `tsuzuku_add_test()`：每個測試一個執行檔，輸出到 `build/<preset>/tests/`，執行時把 Qt 的 bin 加進 PATH |
 | `cmake/CompilerWarnings.cmake` | `tsuzuku_enable_warnings()`：專案自己的程式碼，MSVC 以 `/W4 /WX`、GCC 與 Clang 以 `-Wall -Wextra -Wpedantic -Werror` 編譯，警告一律視為錯誤；Qt 與 vcpkg 的標頭檔不檢查 |
-| `cmake/RuntimeDlls.cmake` | `tsuzuku_copy_runtime_dlls()`：連結後把 vcpkg 的 DLL 複製到執行檔旁；只有 Release 版 DLL 的 triplet（CI）在各種建置類型都複製 Release 版 |
+| `cmake/RuntimeDlls.cmake` | `tsuzuku_copy_runtime_dlls()`：連結後把 vcpkg 的 DLL 複製到執行檔旁；只編 Release 版的 triplet（CI）在 Debug 建置也複製 Release 版 |
 
-- libjxl 只提供 pkg-config 檔，以 vcpkg 建置的 pkgconf 尋找（`PkgConfig::JXL`）；舊版 CMake 的 FindPkgConfig 不會尋找 pkgconf 這個名稱，因此先以 `find_program` 指定。pkgconf 屬於 host triplet 的工具，目標 triplet 與 host 不同時（CI 的 preset），要明確設定 `VCPKG_HOST_TRIPLET`，vcpkg 才會把 host 的工具加入搜尋路徑
+- libjxl 只提供 pkg-config 檔，以 vcpkg 建置的 pkgconf 尋找（`PkgConfig::JXL`）；舊版 CMake 的 FindPkgConfig 不會尋找 pkgconf 這個名稱，因此先以 `find_program` 指定。pkgconf 屬於 host triplet 的工具：目標 triplet 與 host 不同時（例如 CI 的 preset），vcpkg 只有在 `VCPKG_HOST_TRIPLET` 有設定時才會把 host 的工具加入搜尋路徑，因此各平台的 preset 都明確設定（值與 vcpkg 的預設相同）
 - 靜態連結的 triplet（macOS、Linux）中，libjpeg-turbo 只有 `-static` 版的 target
 - vcpkg 預設在每個執行檔連結後執行 `vcpkg z-applocal` 複製 DLL。Ninja 同時執行多個時，主控台的字碼頁會停在 UTF-8，MSVC 之後輸出的 `/showIncludes` 與 Ninja 預期的系統字碼頁不符，標頭檔相依因此遺失（修改標頭檔後不會重新編譯）。所以關閉這個步驟（`VCPKG_APPLOCAL_DEPS`），改由 `tsuzuku_copy_runtime_dlls()` 以 `cmake -E copy_if_different` 複製
 
