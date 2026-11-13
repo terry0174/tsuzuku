@@ -1,0 +1,327 @@
+#include "core/KeyboardShortcutManager.h"
+
+#include <QAction>
+#include <QJsonValue>
+
+namespace tsuzuku {
+
+namespace {
+
+struct DefaultShortcut {
+    KeyContext context;
+    KeyAction action;
+    const char* sequence;  // QKeySequence::PortableText; empty for none
+};
+
+// docs/project_plan.md, 設定項目 (keyboard_shortcuts). Every action listed in a
+// context can be bound there, including those without a default.
+constexpr DefaultShortcut kDefaults[] = {
+    {KeyContext::Global, KeyAction::Quit, "Ctrl+Q"},
+    {KeyContext::Global, KeyAction::ToggleFullscreen, "F11"},
+    {KeyContext::Global, KeyAction::OpenFile, "Ctrl+O"},
+    {KeyContext::Global, KeyAction::OpenFolder, "Ctrl+Shift+O"},
+    {KeyContext::Global, KeyAction::Settings, "Ctrl+,"},
+    {KeyContext::Global, KeyAction::TogglePreviewMode, "1"},
+    {KeyContext::Global, KeyAction::ToggleThumbnailMode, "2"},
+    {KeyContext::Global, KeyAction::ToggleReadingMode, "3"},
+    {KeyContext::Global, KeyAction::GoBack, "Alt+Left"},
+    {KeyContext::Global, KeyAction::GoForward, "Alt+Right"},
+    {KeyContext::Global, KeyAction::GoUp, "Backspace"},
+    {KeyContext::Global, KeyAction::Refresh, "F5"},
+    {KeyContext::Global, KeyAction::ShowImageInfo, "Ctrl+I"},
+    {KeyContext::Global, KeyAction::ShowErrorList, "Ctrl+E"},
+    {KeyContext::Global, KeyAction::ToggleDebugOverlay, "F12"},
+    {KeyContext::Global, KeyAction::CopyImage, "Ctrl+C"},
+    {KeyContext::Global, KeyAction::ShowInExplorer, "Ctrl+Shift+E"},
+    {KeyContext::Global, KeyAction::OpenExternally, ""},
+    {KeyContext::Global, KeyAction::MoveToTrash, "Delete"},
+
+    {KeyContext::PreviewMode, KeyAction::NextImage, "Right"},
+    {KeyContext::PreviewMode, KeyAction::PreviousImage, "Left"},
+    {KeyContext::PreviewMode, KeyAction::FirstImage, "Home"},
+    {KeyContext::PreviewMode, KeyAction::LastImage, "End"},
+    {KeyContext::PreviewMode, KeyAction::GoToPage, "Ctrl+G"},
+    {KeyContext::PreviewMode, KeyAction::NextFolder, "Ctrl+Right"},
+    {KeyContext::PreviewMode, KeyAction::PreviousFolder, "Ctrl+Left"},
+    {KeyContext::PreviewMode, KeyAction::RotateClockwise, "R"},
+    {KeyContext::PreviewMode, KeyAction::RotateCounterclockwise, "Shift+R"},
+    {KeyContext::PreviewMode, KeyAction::ZoomIn, "Ctrl+="},
+    {KeyContext::PreviewMode, KeyAction::ZoomOut, "Ctrl+-"},
+    {KeyContext::PreviewMode, KeyAction::ZoomFit, "Ctrl+0"},
+    {KeyContext::PreviewMode, KeyAction::ZoomOriginal, "Ctrl+1"},
+    {KeyContext::PreviewMode, KeyAction::ToggleDoublePage, "D"},
+    {KeyContext::PreviewMode, KeyAction::ShiftPagePairing, "Shift+D"},
+    {KeyContext::PreviewMode, KeyAction::SwitchDisplayMode, "M"},
+    {KeyContext::PreviewMode, KeyAction::SwitchInterpolation, "I"},
+
+    {KeyContext::ThumbnailMode, KeyAction::SelectNext, "Right"},
+    {KeyContext::ThumbnailMode, KeyAction::SelectPrevious, "Left"},
+    {KeyContext::ThumbnailMode, KeyAction::SelectUp, "Up"},
+    {KeyContext::ThumbnailMode, KeyAction::SelectDown, "Down"},
+    // Return is the main Enter key; Qt's Enter is the one on the keypad.
+    {KeyContext::ThumbnailMode, KeyAction::OpenSelected, "Return"},
+    {KeyContext::ThumbnailMode, KeyAction::SelectAll, "Ctrl+A"},
+    {KeyContext::ThumbnailMode, KeyAction::IncreaseSize, "Ctrl+="},
+    {KeyContext::ThumbnailMode, KeyAction::DecreaseSize, "Ctrl+-"},
+
+    {KeyContext::ReadingMode, KeyAction::ScrollDown, "Down"},
+    {KeyContext::ReadingMode, KeyAction::ScrollUp, "Up"},
+    {KeyContext::ReadingMode, KeyAction::PageDown, "Space"},
+    {KeyContext::ReadingMode, KeyAction::PageUp, "Shift+Space"},
+    {KeyContext::ReadingMode, KeyAction::ScrollToTop, "Home"},
+    {KeyContext::ReadingMode, KeyAction::ScrollToBottom, "End"},
+    {KeyContext::ReadingMode, KeyAction::GoToPage, "Ctrl+G"},
+    {KeyContext::ReadingMode, KeyAction::NextFolder, "Ctrl+Right"},
+    {KeyContext::ReadingMode, KeyAction::PreviousFolder, "Ctrl+Left"},
+    {KeyContext::ReadingMode, KeyAction::SwitchInterpolation, "I"},
+};
+
+QKeySequence FromText(const QString& text)
+{
+    return QKeySequence::fromString(text, QKeySequence::PortableText);
+}
+
+QString ToText(const QKeySequence& sequence)
+{
+    return sequence.toString(QKeySequence::PortableText);
+}
+
+// Whether every key of a parsed sequence is known: unknown key names become
+// Qt::Key_unknown.
+bool IsValid(const QKeySequence& sequence)
+{
+    if (sequence.isEmpty()) {
+        return false;
+    }
+    for (int i = 0; i < sequence.count(); ++i) {
+        if (sequence[i].key() == Qt::Key_unknown) {
+            return false;
+        }
+    }
+    return true;
+}
+
+QString SettingPath(KeyContext context, KeyAction action)
+{
+    return QStringLiteral("keyboard_shortcuts.%1.%2")
+        .arg(KeyContextName(context), KeyActionName(action));
+}
+
+std::map<KeyContext, std::map<KeyAction, QKeySequence>> DefaultBindings()
+{
+    std::map<KeyContext, std::map<KeyAction, QKeySequence>> bindings;
+    for (const DefaultShortcut& shortcut : kDefaults) {
+        bindings[shortcut.context][shortcut.action] =
+            FromText(QString::fromLatin1(shortcut.sequence));
+    }
+    return bindings;
+}
+
+}  // namespace
+
+KeyboardShortcutManager::KeyboardShortcutManager(QObject* parent) : QObject(parent)
+{
+    bindings_ = DefaultBindings();
+}
+
+QStringList KeyboardShortcutManager::LoadFromSettings(const QJsonObject& shortcuts)
+{
+    QStringList warnings;
+    const Bindings defaults = DefaultBindings();
+    Bindings result = defaults;
+    QList<std::pair<KeyContext, KeyAction>> changed;  // by the user, in file order
+
+    for (auto context_it = shortcuts.begin(); context_it != shortcuts.end(); ++context_it) {
+        const QString context_path = QStringLiteral("keyboard_shortcuts.") + context_it.key();
+        const std::optional<KeyContext> context = KeyContextFromName(context_it.key());
+        if (!context) {
+            warnings << QStringLiteral("%1: unknown context; ignored").arg(context_path);
+            continue;
+        }
+        if (!context_it.value().isObject()) {
+            warnings << QStringLiteral("%1 is not an object; ignored").arg(context_path);
+            continue;
+        }
+        const QJsonObject actions = context_it.value().toObject();
+        for (auto action_it = actions.begin(); action_it != actions.end(); ++action_it) {
+            const QString path = context_path + u'.' + action_it.key();
+            const std::optional<KeyAction> action = KeyActionFromName(action_it.key());
+            if (!action || !result[*context].contains(*action)) {
+                warnings << QStringLiteral("%1: no such action in this context; ignored").arg(path);
+                continue;
+            }
+            if (!action_it.value().isString()) {
+                warnings << QStringLiteral("%1 is not a string; using the default").arg(path);
+                continue;
+            }
+            const QString text = action_it.value().toString();
+            const QKeySequence sequence = FromText(text);
+            if (!text.isEmpty() && !IsValid(sequence)) {
+                warnings << QStringLiteral("%1: \"%2\" is not a key sequence; using the default")
+                                .arg(path, text);
+                continue;
+            }
+            result[*context][*action] = sequence;
+            changed.append({*context, *action});
+        }
+    }
+
+    // Changes that conflict go back to their defaults, until none conflict:
+    // checked together, so that swapping two shortcuts works.
+    for (bool reverted = true; reverted;) {
+        reverted = false;
+        for (qsizetype i = 0; i < changed.size(); ++i) {
+            const auto [context, action] = changed[i];
+            const QKeySequence sequence = result[context][action];
+            const QList<ShortcutConflict> conflicts =
+                FindConflicts(result, context, sequence, action);
+            if (conflicts.isEmpty()) {
+                continue;
+            }
+            warnings << QStringLiteral("%1: \"%2\" is already used by %3; using the default")
+                            .arg(SettingPath(context, action), ToText(sequence),
+                                 SettingPath(conflicts[0].context, conflicts[0].action));
+            result[context][action] = defaults.at(context).at(action);
+            changed.removeAt(i);
+            reverted = true;
+            break;
+        }
+    }
+    Apply(result);
+    return warnings;
+}
+
+QAction* KeyboardShortcutManager::CreateAction(KeyContext context, KeyAction action,
+                                               QObject* parent)
+{
+    auto* qaction = new QAction(parent);
+    qaction->setObjectName(
+        QStringLiteral("action_%1_%2").arg(KeyContextName(context), KeyActionName(action)));
+    qaction->setShortcut(GetShortcut(context, action));
+    qaction->setShortcutContext(context == KeyContext::Global ? Qt::WindowShortcut
+                                                              : Qt::WidgetWithChildrenShortcut);
+    actions_[{context, action}].append(qaction);
+    return qaction;
+}
+
+bool KeyboardShortcutManager::BindShortcut(KeyContext context, KeyAction action,
+                                           const QKeySequence& sequence)
+{
+    const auto context_it = bindings_.find(context);
+    if (context_it == bindings_.end() || !context_it->second.contains(action)) {
+        return false;
+    }
+    if (!FindConflicts(bindings_, context, sequence, action).isEmpty()) {
+        return false;
+    }
+    Bindings bindings = bindings_;
+    bindings[context][action] = sequence;
+    Apply(bindings);
+    return true;
+}
+
+void KeyboardShortcutManager::UnbindShortcut(KeyContext context, KeyAction action)
+{
+    BindShortcut(context, action, QKeySequence());
+}
+
+QKeySequence KeyboardShortcutManager::GetShortcut(KeyContext context, KeyAction action) const
+{
+    const auto context_it = bindings_.find(context);
+    if (context_it == bindings_.end()) {
+        return {};
+    }
+    const auto action_it = context_it->second.find(action);
+    return action_it == context_it->second.end() ? QKeySequence() : action_it->second;
+}
+
+std::optional<KeyAction> KeyboardShortcutManager::GetAction(KeyContext context,
+                                                            const QKeySequence& sequence) const
+{
+    const auto context_it = bindings_.find(context);
+    if (context_it == bindings_.end() || sequence.isEmpty()) {
+        return std::nullopt;
+    }
+    for (const auto& [action, bound] : context_it->second) {
+        if (bound == sequence) {
+            return action;
+        }
+    }
+    return std::nullopt;
+}
+
+QList<ShortcutConflict> KeyboardShortcutManager::GetConflicts(
+    KeyContext context, const QKeySequence& sequence, std::optional<KeyAction> exclude) const
+{
+    return FindConflicts(bindings_, context, sequence, exclude);
+}
+
+void KeyboardShortcutManager::ResetToDefaults()
+{
+    Apply(DefaultBindings());
+}
+
+void KeyboardShortcutManager::ResetContext(KeyContext context)
+{
+    Bindings bindings = bindings_;
+    bindings[context] = DefaultBindings().at(context);
+    Apply(bindings);
+}
+
+std::map<KeyAction, QKeySequence> KeyboardShortcutManager::GetAllShortcuts(KeyContext context) const
+{
+    const auto context_it = bindings_.find(context);
+    return context_it == bindings_.end() ? std::map<KeyAction, QKeySequence>() : context_it->second;
+}
+
+QList<ShortcutConflict> KeyboardShortcutManager::FindConflicts(const Bindings& bindings,
+                                                               KeyContext context,
+                                                               const QKeySequence& sequence,
+                                                               std::optional<KeyAction> exclude)
+{
+    QList<ShortcutConflict> conflicts;
+    if (sequence.isEmpty()) {
+        return conflicts;
+    }
+    for (const auto& [other_context, actions] : bindings) {
+        // A global shortcut works together with every mode; modes never work together.
+        const bool together = other_context == context || other_context == KeyContext::Global ||
+                              context == KeyContext::Global;
+        if (!together) {
+            continue;
+        }
+        for (const auto& [action, other_sequence] : actions) {
+            if (other_context == context && exclude && action == *exclude) {
+                continue;
+            }
+            if (other_sequence == sequence) {
+                conflicts.append(ShortcutConflict{other_context, action});
+            }
+        }
+    }
+    return conflicts;
+}
+
+void KeyboardShortcutManager::Apply(const Bindings& bindings)
+{
+    const Bindings old = std::exchange(bindings_, bindings);
+    for (const auto& [context, actions] : bindings_) {
+        for (const auto& [action, sequence] : actions) {
+            const auto old_context = old.find(context);
+            if (old_context != old.end()) {
+                const auto old_action = old_context->second.find(action);
+                if (old_action != old_context->second.end() && old_action->second == sequence) {
+                    continue;
+                }
+            }
+            auto& live = actions_[{context, action}];
+            live.removeAll(nullptr);
+            for (const QPointer<QAction>& qaction : live) {
+                qaction->setShortcut(sequence);
+            }
+            emit ShortcutChanged(context, action);
+        }
+    }
+}
+
+}  // namespace tsuzuku

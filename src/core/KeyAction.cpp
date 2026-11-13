@@ -1,0 +1,115 @@
+#include "core/KeyAction.h"
+
+#include <array>
+#include <utility>
+
+namespace tsuzuku {
+
+namespace {
+
+constexpr std::array<std::pair<KeyAction, const char*>, 50> kActionNames{{
+    {KeyAction::Quit, "quit"},
+    {KeyAction::ToggleFullscreen, "toggle_fullscreen"},
+    {KeyAction::OpenFile, "open_file"},
+    {KeyAction::OpenFolder, "open_folder"},
+    {KeyAction::Settings, "settings"},
+    {KeyAction::TogglePreviewMode, "toggle_preview_mode"},
+    {KeyAction::ToggleThumbnailMode, "toggle_thumbnail_mode"},
+    {KeyAction::ToggleReadingMode, "toggle_reading_mode"},
+    {KeyAction::GoBack, "go_back"},
+    {KeyAction::GoForward, "go_forward"},
+    {KeyAction::GoUp, "go_up"},
+    {KeyAction::Refresh, "refresh"},
+    {KeyAction::ShowImageInfo, "show_image_info"},
+    {KeyAction::ShowErrorList, "show_error_list"},
+    {KeyAction::ToggleDebugOverlay, "toggle_debug_overlay"},
+    {KeyAction::CopyImage, "copy_image"},
+    {KeyAction::ShowInExplorer, "show_in_explorer"},
+    {KeyAction::OpenExternally, "open_externally"},
+    {KeyAction::MoveToTrash, "move_to_trash"},
+    {KeyAction::NextImage, "next_image"},
+    {KeyAction::PreviousImage, "previous_image"},
+    {KeyAction::FirstImage, "first_image"},
+    {KeyAction::LastImage, "last_image"},
+    {KeyAction::GoToPage, "go_to_page"},
+    {KeyAction::NextFolder, "next_folder"},
+    {KeyAction::PreviousFolder, "previous_folder"},
+    {KeyAction::RotateClockwise, "rotate_clockwise"},
+    {KeyAction::RotateCounterclockwise, "rotate_counterclockwise"},
+    {KeyAction::ZoomIn, "zoom_in"},
+    {KeyAction::ZoomOut, "zoom_out"},
+    {KeyAction::ZoomFit, "zoom_fit"},
+    {KeyAction::ZoomOriginal, "zoom_original"},
+    {KeyAction::ToggleDoublePage, "toggle_double_page"},
+    {KeyAction::ShiftPagePairing, "shift_page_pairing"},
+    {KeyAction::SwitchDisplayMode, "switch_display_mode"},
+    {KeyAction::SwitchInterpolation, "switch_interpolation"},
+    {KeyAction::SelectNext, "select_next"},
+    {KeyAction::SelectPrevious, "select_previous"},
+    {KeyAction::SelectUp, "select_up"},
+    {KeyAction::SelectDown, "select_down"},
+    {KeyAction::OpenSelected, "open_selected"},
+    {KeyAction::SelectAll, "select_all"},
+    {KeyAction::IncreaseSize, "increase_size"},
+    {KeyAction::DecreaseSize, "decrease_size"},
+    {KeyAction::ScrollDown, "scroll_down"},
+    {KeyAction::ScrollUp, "scroll_up"},
+    {KeyAction::PageDown, "page_down"},
+    {KeyAction::PageUp, "page_up"},
+    {KeyAction::ScrollToTop, "scroll_to_top"},
+    {KeyAction::ScrollToBottom, "scroll_to_bottom"},
+}};
+
+constexpr std::array<std::pair<KeyContext, const char*>, 4> kContextNames{{
+    {KeyContext::Global, "global"},
+    {KeyContext::PreviewMode, "preview_mode"},
+    {KeyContext::ThumbnailMode, "thumbnail_mode"},
+    {KeyContext::ReadingMode, "reading_mode"},
+}};
+
+template <typename Value, std::size_t size>
+QString NameOf(const std::array<std::pair<Value, const char*>, size>& names, Value value)
+{
+    for (const auto& [candidate, name] : names) {
+        if (candidate == value) {
+            return QString::fromLatin1(name);
+        }
+    }
+    return {};
+}
+
+template <typename Value, std::size_t size>
+std::optional<Value> ValueOf(const std::array<std::pair<Value, const char*>, size>& names,
+                             const QString& name)
+{
+    for (const auto& [value, candidate] : names) {
+        if (name == QLatin1String(candidate)) {
+            return value;
+        }
+    }
+    return std::nullopt;
+}
+
+}  // namespace
+
+QString KeyActionName(KeyAction action)
+{
+    return NameOf(kActionNames, action);
+}
+
+QString KeyContextName(KeyContext context)
+{
+    return NameOf(kContextNames, context);
+}
+
+std::optional<KeyAction> KeyActionFromName(const QString& name)
+{
+    return ValueOf(kActionNames, name);
+}
+
+std::optional<KeyContext> KeyContextFromName(const QString& name)
+{
+    return ValueOf(kContextNames, name);
+}
+
+}  // namespace tsuzuku

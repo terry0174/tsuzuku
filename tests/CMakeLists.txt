@@ -38,6 +38,10 @@ tsuzuku_add_test(test_CommandLine
     SOURCES core/test_CommandLine.cpp
     LIBRARIES tsuzuku_core
 )
+tsuzuku_add_test(test_KeyboardShortcutManager
+    SOURCES core/test_KeyboardShortcutManager.cpp
+    LIBRARIES tsuzuku_core
+)
 tsuzuku_add_test(test_Settings
     SOURCES core/test_Settings.cpp
     LIBRARIES tsuzuku_core

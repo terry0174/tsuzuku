@@ -1,0 +1,301 @@
+#include <QAction>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QSignalSpy>
+#include <QTest>
+
+#include "core/KeyboardShortcutManager.h"
+
+namespace tsuzuku {
+
+class TestKeyboardShortcutManager : public QObject {
+    Q_OBJECT
+
+private slots:
+    void defaults_followProjectPlan();
+    void defaults_haveNoConflicts();
+    void names_roundTrip();
+    void getConflicts_sameContext_isReported();
+    void getConflicts_modeAgainstGlobal_isReported();
+    void getConflicts_betweenModes_isAllowed();
+    void getConflicts_emptySequence_hasNone();
+    void bindShortcut_conflict_isRefused();
+    void bindShortcut_actionNotInContext_isRefused();
+    void bindShortcut_updatesActionsAndSignals();
+    void unbindShortcut_removesShortcut();
+    void createAction_setsShortcutContextAndName();
+    void getAction_findsBoundAction();
+    void loadFromSettings_override_isApplied();
+    void loadFromSettings_emptyString_removesShortcut();
+    void loadFromSettings_invalidSequence_keepsDefault();
+    void loadFromSettings_unknownNames_areReported();
+    void loadFromSettings_wrongTypes_areReported();
+    void loadFromSettings_conflict_keepsDefault();
+    void loadFromSettings_swap_isApplied();
+    void resetContext_andResetToDefaults_restoreDefaults();
+};
+
+namespace {
+
+QKeySequence Keys(const char* text)
+{
+    return QKeySequence::fromString(QString::fromLatin1(text), QKeySequence::PortableText);
+}
+
+QJsonObject Json(const char* text)
+{
+    return QJsonDocument::fromJson(QByteArray(text)).object();
+}
+
+}  // namespace
+
+void TestKeyboardShortcutManager::defaults_followProjectPlan()
+{
+    const KeyboardShortcutManager manager;
+    QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::Quit), Keys("Ctrl+Q"));
+    QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::OpenFolder), Keys("Ctrl+Shift+O"));
+    QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::GoUp), Keys("Backspace"));
+    QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::GoBack), Keys("Alt+Left"));
+    QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::Refresh), Keys("F5"));
+    QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::Settings), Keys("Ctrl+,"));
+    QVERIFY(manager.GetShortcut(KeyContext::Global, KeyAction::OpenExternally).isEmpty());
+    QCOMPARE(manager.GetShortcut(KeyContext::PreviewMode, KeyAction::NextImage), Keys("Right"));
+    QCOMPARE(manager.GetShortcut(KeyContext::PreviewMode, KeyAction::ZoomIn), Keys("Ctrl+="));
+    QCOMPARE(manager.GetShortcut(KeyContext::ThumbnailMode, KeyAction::OpenSelected),
+             Keys("Return"));
+    QCOMPARE(manager.GetShortcut(KeyContext::ThumbnailMode, KeyAction::DecreaseSize),
+             Keys("Ctrl+-"));
+    QCOMPARE(manager.GetShortcut(KeyContext::ReadingMode, KeyAction::PageUp), Keys("Shift+Space"));
+    QCOMPARE(manager.GetShortcut(KeyContext::ReadingMode, KeyAction::GoToPage), Keys("Ctrl+G"));
+    QCOMPARE(manager.GetAllShortcuts(KeyContext::Global).size(), std::size_t{19});
+    QCOMPARE(manager.GetAllShortcuts(KeyContext::PreviewMode).size(), std::size_t{17});
+    QCOMPARE(manager.GetAllShortcuts(KeyContext::ThumbnailMode).size(), std::size_t{8});
+    QCOMPARE(manager.GetAllShortcuts(KeyContext::ReadingMode).size(), std::size_t{10});
+}
+
+void TestKeyboardShortcutManager::defaults_haveNoConflicts()
+{
+    const KeyboardShortcutManager manager;
+    for (const KeyContext context : {KeyContext::Global, KeyContext::PreviewMode,
+                                     KeyContext::ThumbnailMode, KeyContext::ReadingMode}) {
+        for (const auto& [action, sequence] : manager.GetAllShortcuts(context)) {
+            QVERIFY2(manager.GetConflicts(context, sequence, action).isEmpty(),
+                     qPrintable(KeyActionName(action)));
+        }
+    }
+}
+
+void TestKeyboardShortcutManager::names_roundTrip()
+{
+    QCOMPARE(KeyContextName(KeyContext::ThumbnailMode), QStringLiteral("thumbnail_mode"));
+    QCOMPARE(KeyContextFromName(QStringLiteral("reading_mode")), KeyContext::ReadingMode);
+    QCOMPARE(KeyActionName(KeyAction::ToggleFullscreen), QStringLiteral("toggle_fullscreen"));
+    QCOMPARE(KeyActionFromName(QStringLiteral("go_up")), KeyAction::GoUp);
+    QCOMPARE(KeyActionFromName(QStringLiteral("no_such_action")), std::nullopt);
+    QCOMPARE(KeyContextFromName(QStringLiteral("Global")), std::nullopt);
+}
+
+void TestKeyboardShortcutManager::getConflicts_sameContext_isReported()
+{
+    const KeyboardShortcutManager manager;
+    const QList<ShortcutConflict> conflicts =
+        manager.GetConflicts(KeyContext::Global, Keys("Backspace"), KeyAction::Refresh);
+    QCOMPARE(conflicts.size(), 1);
+    QCOMPARE(conflicts[0].context, KeyContext::Global);
+    QCOMPARE(conflicts[0].action, KeyAction::GoUp);
+}
+
+void TestKeyboardShortcutManager::getConflicts_modeAgainstGlobal_isReported()
+{
+    // Both shortcuts would work at once and Qt would trigger neither.
+    const KeyboardShortcutManager manager;
+    const QList<ShortcutConflict> mode_conflicts =
+        manager.GetConflicts(KeyContext::PreviewMode, Keys("F5"), KeyAction::NextImage);
+    QCOMPARE(mode_conflicts.size(), 1);
+    QCOMPARE(mode_conflicts[0].context, KeyContext::Global);
+    QCOMPARE(mode_conflicts[0].action, KeyAction::Refresh);
+
+    const QList<ShortcutConflict> global_conflicts =
+        manager.GetConflicts(KeyContext::Global, Keys("Space"), KeyAction::Refresh);
+    QCOMPARE(global_conflicts.size(), 1);
+    QCOMPARE(global_conflicts[0].context, KeyContext::ReadingMode);
+    QCOMPARE(global_conflicts[0].action, KeyAction::PageDown);
+}
+
+void TestKeyboardShortcutManager::getConflicts_betweenModes_isAllowed()
+{
+    // Preview and reading both use Ctrl+G to go to a page.
+    const KeyboardShortcutManager manager;
+    QVERIFY(manager.GetConflicts(KeyContext::PreviewMode, Keys("Ctrl+G"), KeyAction::GoToPage)
+                .isEmpty());
+    QVERIFY(manager.GetConflicts(KeyContext::ThumbnailMode, Keys("Home"), KeyAction::SelectAll)
+                .isEmpty());
+}
+
+void TestKeyboardShortcutManager::getConflicts_emptySequence_hasNone()
+{
+    const KeyboardShortcutManager manager;
+    QVERIFY(manager.GetConflicts(KeyContext::Global, QKeySequence()).isEmpty());
+}
+
+void TestKeyboardShortcutManager::bindShortcut_conflict_isRefused()
+{
+    KeyboardShortcutManager manager;
+    QVERIFY(!manager.BindShortcut(KeyContext::Global, KeyAction::Refresh, Keys("Backspace")));
+    QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::Refresh), Keys("F5"));
+}
+
+void TestKeyboardShortcutManager::bindShortcut_actionNotInContext_isRefused()
+{
+    KeyboardShortcutManager manager;
+    QVERIFY(!manager.BindShortcut(KeyContext::ThumbnailMode, KeyAction::ZoomIn, Keys("Ctrl+P")));
+    QVERIFY(manager.GetShortcut(KeyContext::ThumbnailMode, KeyAction::ZoomIn).isEmpty());
+}
+
+void TestKeyboardShortcutManager::bindShortcut_updatesActionsAndSignals()
+{
+    KeyboardShortcutManager manager;
+    QObject owner;
+    QAction* action = manager.CreateAction(KeyContext::Global, KeyAction::GoUp, &owner);
+    QSignalSpy changed(&manager, &KeyboardShortcutManager::ShortcutChanged);
+
+    QVERIFY(manager.BindShortcut(KeyContext::Global, KeyAction::GoUp, Keys("Alt+Up")));
+
+    QCOMPARE(action->shortcut(), Keys("Alt+Up"));
+    QCOMPARE(changed.count(), 1);
+    QCOMPARE(changed[0][0].value<KeyContext>(), KeyContext::Global);
+    QCOMPARE(changed[0][1].value<KeyAction>(), KeyAction::GoUp);
+}
+
+void TestKeyboardShortcutManager::unbindShortcut_removesShortcut()
+{
+    KeyboardShortcutManager manager;
+    QObject owner;
+    QAction* action = manager.CreateAction(KeyContext::Global, KeyAction::Refresh, &owner);
+    manager.UnbindShortcut(KeyContext::Global, KeyAction::Refresh);
+    QVERIFY(manager.GetShortcut(KeyContext::Global, KeyAction::Refresh).isEmpty());
+    QVERIFY(action->shortcut().isEmpty());
+    // F5 is free again.
+    QVERIFY(manager.GetConflicts(KeyContext::PreviewMode, Keys("F5")).isEmpty());
+}
+
+void TestKeyboardShortcutManager::createAction_setsShortcutContextAndName()
+{
+    KeyboardShortcutManager manager;
+    QObject owner;
+    QAction* global = manager.CreateAction(KeyContext::Global, KeyAction::Quit, &owner);
+    QCOMPARE(global->parent(), &owner);
+    QCOMPARE(global->shortcut(), Keys("Ctrl+Q"));
+    QCOMPARE(global->shortcutContext(), Qt::WindowShortcut);
+    QCOMPARE(global->objectName(), QStringLiteral("action_global_quit"));
+
+    QAction* mode = manager.CreateAction(KeyContext::ThumbnailMode, KeyAction::SelectAll, &owner);
+    QCOMPARE(mode->shortcutContext(), Qt::WidgetWithChildrenShortcut);
+    QCOMPARE(mode->objectName(), QStringLiteral("action_thumbnail_mode_select_all"));
+
+    // An action deleted with its owner is no longer updated.
+    delete global;
+    QVERIFY(manager.BindShortcut(KeyContext::Global, KeyAction::Quit, Keys("Ctrl+W")));
+}
+
+void TestKeyboardShortcutManager::getAction_findsBoundAction()
+{
+    const KeyboardShortcutManager manager;
+    QCOMPARE(manager.GetAction(KeyContext::Global, Keys("F5")), std::optional(KeyAction::Refresh));
+    QCOMPARE(manager.GetAction(KeyContext::Global, Keys("Ctrl+F12")), std::nullopt);
+}
+
+void TestKeyboardShortcutManager::loadFromSettings_override_isApplied()
+{
+    KeyboardShortcutManager manager;
+    const QStringList warnings =
+        manager.LoadFromSettings(Json(R"({"global": {"go_up": "Alt+Up"}})"));
+    QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join(u'\n')));
+    QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::GoUp), Keys("Alt+Up"));
+    QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::Refresh), Keys("F5"));
+}
+
+void TestKeyboardShortcutManager::loadFromSettings_emptyString_removesShortcut()
+{
+    KeyboardShortcutManager manager;
+    const QStringList warnings =
+        manager.LoadFromSettings(Json(R"({"global": {"move_to_trash": ""}})"));
+    QVERIFY(warnings.isEmpty());
+    QVERIFY(manager.GetShortcut(KeyContext::Global, KeyAction::MoveToTrash).isEmpty());
+}
+
+void TestKeyboardShortcutManager::loadFromSettings_invalidSequence_keepsDefault()
+{
+    KeyboardShortcutManager manager;
+    const QStringList warnings =
+        manager.LoadFromSettings(Json(R"({"global": {"go_up": "Ctrl+Nope"}})"));
+    QCOMPARE(warnings.size(), 1);
+    QVERIFY2(warnings[0].contains(QStringLiteral("keyboard_shortcuts.global.go_up")),
+             qPrintable(warnings[0]));
+    QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::GoUp), Keys("Backspace"));
+}
+
+void TestKeyboardShortcutManager::loadFromSettings_unknownNames_areReported()
+{
+    KeyboardShortcutManager manager;
+    const QStringList warnings = manager.LoadFromSettings(Json(
+        R"({"globl": {"go_up": "Alt+Up"}, "thumbnail_mode": {"zoom_in": "Ctrl+P", "fly": "F"}})"));
+    QCOMPARE(warnings.size(), 3);
+    const QString text = warnings.join(u'\n');
+    QVERIFY2(text.contains(QStringLiteral("keyboard_shortcuts.globl")), qPrintable(text));
+    QVERIFY2(text.contains(QStringLiteral("keyboard_shortcuts.thumbnail_mode.zoom_in")),
+             qPrintable(text));
+    QVERIFY2(text.contains(QStringLiteral("keyboard_shortcuts.thumbnail_mode.fly")),
+             qPrintable(text));
+    QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::GoUp), Keys("Backspace"));
+}
+
+void TestKeyboardShortcutManager::loadFromSettings_wrongTypes_areReported()
+{
+    KeyboardShortcutManager manager;
+    const QStringList warnings =
+        manager.LoadFromSettings(Json(R"({"global": {"go_up": 5}, "preview_mode": "Right"})"));
+    QCOMPARE(warnings.size(), 2);
+    QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::GoUp), Keys("Backspace"));
+}
+
+void TestKeyboardShortcutManager::loadFromSettings_conflict_keepsDefault()
+{
+    // F5 would work as both "refresh" (global) and "next image" (preview).
+    KeyboardShortcutManager manager;
+    const QStringList warnings =
+        manager.LoadFromSettings(Json(R"({"preview_mode": {"next_image": "F5"}})"));
+    QCOMPARE(warnings.size(), 1);
+    QVERIFY2(warnings[0].contains(QStringLiteral("keyboard_shortcuts.preview_mode.next_image")),
+             qPrintable(warnings[0]));
+    QCOMPARE(manager.GetShortcut(KeyContext::PreviewMode, KeyAction::NextImage), Keys("Right"));
+    QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::Refresh), Keys("F5"));
+}
+
+void TestKeyboardShortcutManager::loadFromSettings_swap_isApplied()
+{
+    // Each one alone would conflict with the other's default; together they do not.
+    KeyboardShortcutManager manager;
+    const QStringList warnings =
+        manager.LoadFromSettings(Json(R"({"global": {"go_up": "F5", "refresh": "Backspace"}})"));
+    QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join(u'\n')));
+    QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::GoUp), Keys("F5"));
+    QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::Refresh), Keys("Backspace"));
+}
+
+void TestKeyboardShortcutManager::resetContext_andResetToDefaults_restoreDefaults()
+{
+    KeyboardShortcutManager manager;
+    manager.LoadFromSettings(
+        Json(R"({"global": {"go_up": "Alt+Up"}, "reading_mode": {"page_down": "N"}})"));
+    manager.ResetContext(KeyContext::ReadingMode);
+    QCOMPARE(manager.GetShortcut(KeyContext::ReadingMode, KeyAction::PageDown), Keys("Space"));
+    QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::GoUp), Keys("Alt+Up"));
+    manager.ResetToDefaults();
+    QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::GoUp), Keys("Backspace"));
+}
+
+}  // namespace tsuzuku
+
+QTEST_MAIN(tsuzuku::TestKeyboardShortcutManager)
+#include "test_KeyboardShortcutManager.moc"

@@ -247,7 +247,7 @@
   - 測試：`tests/vfs/test_ContentNavigator.cpp`，以假後端測試 signal 的順序、上一頁與下一頁、新的位置清除「下一頁」、連續切換時只採用最後的結果、列出失敗
 - [x] 6. **設定**：`viewer.sort`、`viewer.last_location`、`ui.font_size`、`viewer.thumbnail_mode.thumbnail_size`、`keyboard_shortcuts`
   - 測試：`tests/core/test_Settings.cpp` 加上預設值、超出範圍與不合法的值、存檔
-- [ ] 7. **快速鍵系統**：`KeyAction`、`KeyContext`、`KeyboardShortcutManager`、預設快速鍵、從設定改寫、衝突偵測、建立 `QAction`
+- [x] 7. **快速鍵系統**：`KeyAction`、`KeyContext`、`KeyboardShortcutManager`、預設快速鍵、從設定改寫、衝突偵測、建立 `QAction`
   - 測試：`tests/core/test_KeyboardShortcutManager.cpp`，含衝突規則（同一情境、模式與全域、不同模式之間可以重複）、不合法的設定、改寫後 `QAction` 的快速鍵跟著更新
 - [ ] 8. **`ThumbnailModel`**：項目的名稱、圖示、完整名稱的提示；位置改變與排序改變時更新
   - 測試：`tests/ui/test_ThumbnailModel.cpp`

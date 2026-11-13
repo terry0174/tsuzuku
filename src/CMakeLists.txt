@@ -8,6 +8,10 @@ qt_add_library(tsuzuku_core STATIC
     core/Application.h
     core/CommandLine.cpp
     core/CommandLine.h
+    core/KeyAction.cpp
+    core/KeyAction.h
+    core/KeyboardShortcutManager.cpp
+    core/KeyboardShortcutManager.h
     core/Settings.cpp
     core/Settings.h
     diagnostics/EnvironmentInfo.cpp
