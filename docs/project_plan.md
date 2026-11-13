@@ -441,7 +441,7 @@ stb_image_resize2 是單一標頭檔，授權為 public domain 或 MIT，可以�
 tsuzuku/
 ├── .github/
 │   └── workflows/
-│       └── ci.yml                        # CI：三平台編譯與單元測試
+│       └── ci.yml                        # CI：三平台編譯與單元測試、格式檢查（手動執行）
 ├── src/
 │   ├── main.cpp                          # 程式進入點
 │   ├── core/                             # 核心模組
@@ -541,17 +541,18 @@ tsuzuku/
 │   ├── BUILD.md                          # 建置說明
 │   └── ARCHITECTURE.md                   # 架構文件
 ├── cmake/                                # CMake 函式
-│   ├── CompilerWarnings.cmake            # 編譯器警告（MSVC /W4 /WX）
+│   ├── CompilerWarnings.cmake            # 編譯器警告，一律視為錯誤
 │   └── RuntimeDlls.cmake                 # 連結後複製 vcpkg 的 DLL
 ├── scripts/                              # 開發用的腳本
 │   └── build.cmd                         # 在任何命令列建置、測試、格式化（Windows）
 ├── .clang-format                         # 程式碼格式
 ├── CLAUDE.md                             # AI 每次對話自動讀取的開發規則與指令
 ├── CMakeLists.txt                        # 主要 CMake 設定
-├── CMakePresets.json                     # 建置設定（產生器、建置資料夾、vcpkg toolchain）
+├── CMakePresets.json                     # 建置設定（產生器、建置資料夾、vcpkg toolchain、CI 用的設定）
 ├── vcpkg.json                            # 相依套件清單（vcpkg manifest）
 ├── vcpkg-ports/                          # vcpkg overlay port
 │   └── dav1d/                            # 暫時套用上游修正（MSVC 19.52），vcpkg 更新後移除
+├── vcpkg-triplets/                       # CI 用的 vcpkg triplet：相依套件只編譯 Release 版
 ├── README.md                             # 專案說明
 ├── .gitignore
 └── LICENSE
@@ -1656,10 +1657,10 @@ class TaskScheduler {
 | `CMakeLists.txt` | C++20、MSVC 的 `/utf-8`；尋找 Qt（Core、Gui、Widgets、LinguistTools）與各函式庫；在 `project()` 之前關閉 vcpkg 複製 DLL 的步驟 |
 | `src/CMakeLists.txt` | 靜態函式庫 `tsuzuku_core`（不連結 QtWidgets）與 `tsuzuku_ui`；介面文字的翻譯（`qt_add_translations`，.qm 內嵌在 `tsuzuku_core`）；執行檔 `tsuzuku`，Windows 上建置後執行 windeployqt |
 | `tests/CMakeLists.txt` | `tsuzuku_add_test()`：每個測試一個執行檔，輸出到 `build/<preset>/tests/`，執行時把 Qt 的 bin 加進 PATH |
-| `cmake/CompilerWarnings.cmake` | `tsuzuku_enable_warnings()`：MSVC 以 `/W4 /WX` 編譯專案自己的程式碼，Qt 與 vcpkg 的標頭檔不檢查 |
-| `cmake/RuntimeDlls.cmake` | `tsuzuku_copy_runtime_dlls()`：連結後把 vcpkg 的 DLL 複製到執行檔旁 |
+| `cmake/CompilerWarnings.cmake` | `tsuzuku_enable_warnings()`：專案自己的程式碼，MSVC 以 `/W4 /WX`、GCC 與 Clang 以 `-Wall -Wextra -Wpedantic -Werror` 編譯，警告一律視為錯誤；Qt 與 vcpkg 的標頭檔不檢查 |
+| `cmake/RuntimeDlls.cmake` | `tsuzuku_copy_runtime_dlls()`：連結後把 vcpkg 的 DLL 複製到執行檔旁；只有 Release 版 DLL 的 triplet（CI）在各種建置類型都複製 Release 版 |
 
-- libjxl 只提供 pkg-config 檔，以 vcpkg 建置的 pkgconf 尋找（`PkgConfig::JXL`）；舊版 CMake 的 FindPkgConfig 不會尋找 pkgconf 這個名稱，因此先以 `find_program` 指定
+- libjxl 只提供 pkg-config 檔，以 vcpkg 建置的 pkgconf 尋找（`PkgConfig::JXL`）；舊版 CMake 的 FindPkgConfig 不會尋找 pkgconf 這個名稱，因此先以 `find_program` 指定。pkgconf 屬於 host triplet 的工具，目標 triplet 與 host 不同時（CI 的 preset），要明確設定 `VCPKG_HOST_TRIPLET`，vcpkg 才會把 host 的工具加入搜尋路徑
 - 靜態連結的 triplet（macOS、Linux）中，libjpeg-turbo 只有 `-static` 版的 target
 - vcpkg 預設在每個執行檔連結後執行 `vcpkg z-applocal` 複製 DLL。Ninja 同時執行多個時，主控台的字碼頁會停在 UTF-8，MSVC 之後輸出的 `/showIncludes` 與 Ninja 預期的系統字碼頁不符，標頭檔相依因此遺失（修改標頭檔後不會重新編譯）。所以關閉這個步驟（`VCPKG_APPLOCAL_DEPS`），改由 `tsuzuku_copy_runtime_dlls()` 以 `cmake -E copy_if_different` 複製
 
@@ -1706,8 +1707,11 @@ class TaskScheduler {
 
 ### CI（GitHub Actions）
 
-- 每次推送都在 Windows、macOS、Linux 上編譯並執行單元測試；第一到第五階段只在 Windows 實機測試，其他平台靠 CI 及早發現問題
-- Qt 以 install-qt-action 之類的 action 安裝；vcpkg 啟用二進位快取（binary caching），縮短建置時間
+- 在 Windows、macOS、Linux 上編譯並執行單元測試，另外檢查程式碼格式；第一到第五階段只在 Windows 實機測試，其他平台靠 CI 及早發現問題
+- repo 為私有時只能手動執行，在每個階段驗收時執行一次：私有 repo 的免費額度有限，macOS 又以 10 倍計算。repo 公開後再評估是否改為每次推送都執行
+- 以 RelWithDebInfo 建置，相依套件以自訂的 triplet（`vcpkg-triplets/`）只編譯 Release 版，從頭編譯的時間大約減半
+- Qt 以 install-qt-action 安裝；vcpkg 的二進位快取以 actions/cache 保存，縮短建置時間
+- 執行方式與設定見 [BUILD.md](BUILD.md) 的「CI」
 
 ## 相依套件清單
 
@@ -2100,7 +2104,7 @@ class TaskScheduler {
 
 ### 持續整合
 
-- GitHub Actions：每次推送在三個平台上編譯並執行單元測試
+- GitHub Actions：在三個平台上編譯並執行單元測試；repo 私有期間只在階段驗收時手動執行
 - 第六階段加入自動打包與發布
 
 ## 文件計畫
@@ -2179,13 +2183,17 @@ class TaskScheduler {
 
 ---
 
-**文件版本**：2.9
+**文件版本**：2.10
 **最後更新**：2026-11-13
 **狀態**：第一階段開發中，進度見 [roadmap.md](roadmap.md)
 
 **更新說明**：
 
-**v2.9（本次更新）**：
+**v2.10（本次更新）**：
+- 依 M2（CI）的實作更新：repo 私有期間 CI 只能手動執行，在階段驗收時執行一次；CI 的相依套件只編譯 Release 版（`vcpkg-triplets/`）；GCC、Clang 的警告也一律視為錯誤
+- 目錄樹加入 `vcpkg-triplets/`
+
+**v2.9**：
 - 基本的全螢幕（F11 切換、隱藏選單列與狀態列、Esc 離開）由第四階段提前到第二階段（2.1-9）：完成第二階段後就開始日常試用，看圖時需要全螢幕。第四階段保留細部調整（4.2-6）
 
 **v2.8**：
