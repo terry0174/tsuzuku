@@ -8,11 +8,6 @@ name: CI
 # phase acceptance (docs/development_process.md).
 on:
   workflow_dispatch:
-  # Only while CI is set up in M2 (docs/milestones/M2-ci.md); removed when M2
-  # is accepted.
-  push:
-    branches: ['m2-ci', 'm2-ci-*']
-    paths-ignore: ['docs/**', '**/*.md']
 
 concurrency:
   group: ci-${{ github.ref }}
