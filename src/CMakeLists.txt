@@ -10,6 +10,10 @@ qt_add_library(tsuzuku_core STATIC
     core/Settings.h
     diagnostics/EnvironmentInfo.cpp
     diagnostics/EnvironmentInfo.h
+    diagnostics/LogCategories.cpp
+    diagnostics/LogCategories.h
+    diagnostics/Logger.cpp
+    diagnostics/Logger.h
     diagnostics/LogLevel.h
 )
 target_include_directories(tsuzuku_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")

@@ -41,3 +41,7 @@ tsuzuku_add_test(test_EnvironmentInfo
     SOURCES diagnostics/test_EnvironmentInfo.cpp
     LIBRARIES tsuzuku_core
 )
+tsuzuku_add_test(test_Logger
+    SOURCES diagnostics/test_Logger.cpp
+    LIBRARIES tsuzuku_core
+)
