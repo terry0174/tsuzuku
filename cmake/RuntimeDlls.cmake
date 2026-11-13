@@ -15,8 +15,16 @@ function(tsuzuku_copy_runtime_dlls target)
     set(triplet_dir "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}")
     file(GLOB release_dlls "${triplet_dir}/bin/*.dll")
     file(GLOB debug_dlls "${triplet_dir}/debug/bin/*.dll")
-    if(NOT release_dlls OR NOT debug_dlls)
+    if(NOT release_dlls AND NOT debug_dlls)
         return()  # static triplets have no DLLs to copy
+    endif()
+    # Release-only triplets (CI, vcpkg-triplets/) have no debug DLLs; their
+    # builds use a release configuration anyway.
+    if(NOT debug_dlls)
+        set(debug_dlls ${release_dlls})
+    endif()
+    if(NOT release_dlls)
+        set(release_dlls ${debug_dlls})
     endif()
     add_custom_command(TARGET ${target} POST_BUILD
         COMMAND "${CMAKE_COMMAND}" -E copy_if_different

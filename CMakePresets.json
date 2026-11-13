@@ -104,6 +104,32 @@
       "name": "linux-release",
       "displayName": "Linux Release (RelWithDebInfo)",
       "inherits": ["linux", "release"]
+    },
+    {
+      "name": "ci",
+      "hidden": true,
+      "description": "CI (.github/workflows/ci.yml): release-only vcpkg triplets from vcpkg-triplets/; install-qt-action sets QT_ROOT_DIR",
+      "cacheVariables": {
+        "CMAKE_PREFIX_PATH": "$env{QT_ROOT_DIR}"
+      }
+    },
+    {
+      "name": "ci-windows",
+      "displayName": "CI Windows",
+      "inherits": ["ci", "windows-release"],
+      "cacheVariables": { "VCPKG_TARGET_TRIPLET": "x64-windows-release" }
+    },
+    {
+      "name": "ci-macos",
+      "displayName": "CI macOS",
+      "inherits": ["ci", "macos-release"],
+      "cacheVariables": { "VCPKG_TARGET_TRIPLET": "arm64-osx-release" }
+    },
+    {
+      "name": "ci-linux",
+      "displayName": "CI Linux",
+      "inherits": ["ci", "linux-release"],
+      "cacheVariables": { "VCPKG_TARGET_TRIPLET": "x64-linux-release" }
     }
   ],
   "buildPresets": [
@@ -112,7 +138,10 @@
     { "name": "macos-debug", "configurePreset": "macos-debug" },
     { "name": "macos-release", "configurePreset": "macos-release" },
     { "name": "linux-debug", "configurePreset": "linux-debug" },
-    { "name": "linux-release", "configurePreset": "linux-release" }
+    { "name": "linux-release", "configurePreset": "linux-release" },
+    { "name": "ci-windows", "configurePreset": "ci-windows" },
+    { "name": "ci-macos", "configurePreset": "ci-macos" },
+    { "name": "ci-linux", "configurePreset": "ci-linux" }
   ],
   "testPresets": [
     {
@@ -125,6 +154,9 @@
     { "name": "macos-debug", "inherits": "test-defaults", "configurePreset": "macos-debug" },
     { "name": "macos-release", "inherits": "test-defaults", "configurePreset": "macos-release" },
     { "name": "linux-debug", "inherits": "test-defaults", "configurePreset": "linux-debug" },
-    { "name": "linux-release", "inherits": "test-defaults", "configurePreset": "linux-release" }
+    { "name": "linux-release", "inherits": "test-defaults", "configurePreset": "linux-release" },
+    { "name": "ci-windows", "inherits": "test-defaults", "configurePreset": "ci-windows" },
+    { "name": "ci-macos", "inherits": "test-defaults", "configurePreset": "ci-macos" },
+    { "name": "ci-linux", "inherits": "test-defaults", "configurePreset": "ci-linux" }
   ]
 }
