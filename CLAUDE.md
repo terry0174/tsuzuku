@@ -1,0 +1,66 @@
+# CLAUDE.md
+
+Claude Code 每次對話都會自動讀取本檔。這裡只放摘要，完整的流程見 [docs/development_process.md](docs/development_process.md)。
+
+## 專案
+
+Tsuzuku：以 C++20 與 Qt 6（Widgets）重製 MangaMeeyaCE 的漫畫閱讀器，Windows 優先。需求與設計見 [docs/project_plan.md](docs/project_plan.md)。程式由 AI 撰寫，負責人決策與驗收。
+
+## 每次工作
+
+- **開始**：讀 [docs/roadmap.md](docs/roadmap.md) → 進行中節點的 `docs/milestones/M*.md`（工作項目與最近的工作紀錄）→ `git status`、`git log --oneline -10` → 建置並執行全部測試，確認起點正常
+- **工作項目**：一次只做一項。先寫測試 → 實作 → 建置（不能有警告）→ 全部測試通過 → 格式化 → 勾選節點文件 → 與程式一起 commit
+- **結束或暫停**：在節點文件寫工作紀錄（完成了什麼、停在哪裡、下一步、遇到的問題），跟著 commit
+- **遇到問題**：
+  - 規格沒寫到的小細節：自行決定，記在節點文件的「實作時的決定」
+  - 會影響需求、畫面結構或架構：停下來問負責人
+  - 同一個問題試了三種做法仍然失敗：停下來整理現況與選項，交給負責人決定
+  - 需要擴大範圍：記下來並建議放到哪個節點，不直接擴大
+
+## 建置與測試（Windows）
+
+一般的命令列沒有 Visual Studio 的建置環境，一律透過腳本（它會自動載入）：
+
+| 用途 | Git Bash | PowerShell、cmd |
+|------|----------|-----------------|
+| 建置 | `cmd //c "scripts\build.cmd build"` | `scripts\build.cmd build` |
+| 建置並執行全部測試 | `cmd //c "scripts\build.cmd test"` | `scripts\build.cmd test` |
+| 只執行部分測試 | `cmd //c "scripts\build.cmd test dev -R Settings"` | `scripts\build.cmd test dev -R Settings` |
+| 格式化 | `cmd //c "scripts\build.cmd format"` | `scripts\build.cmd format` |
+| 檢查格式 | `cmd //c "scripts\build.cmd format-check"` | `scripts\build.cmd format-check` |
+
+- preset 預設為 `dev`（Debug），效能相關的檢查用 `dev-release`；兩者定義在本機的 `CMakeUserPresets.json`（不進版控）
+- 建置輸出很長，導向到暫存資料夾的記錄檔，再看錯誤與結尾
+- 程式在 `build/dev/tsuzuku.exe`；測試執行檔在 `build/dev/tests/`
+- 第一次 configure 時，vcpkg 會編譯相依套件（約 15 分鐘），之後使用快取
+
+## 程式碼慣例
+
+- **命名**：型別與函式為 PascalCase（`VfsPath`、`GetLocation()`）；變數、參數與結構欄位為 snake_case；類別的私有成員以底線結尾（`images_`）；介面以 I 開頭（`IVfsBackend`）；signal 為 PascalCase，slot 以 On 開頭；覆寫 Qt 的虛擬函式時沿用 Qt 的名稱
+- **namespace**：全部放在 `tsuzuku`
+- **格式**：由 `.clang-format` 決定，commit 前執行 format
+- **模組**：`core/`、`diagnostics/` 等屬於 `tsuzuku_core`，不可使用 QtWidgets；介面放在 `ui/`
+- **Qt**：字串與路徑用 `QString`，檔案、執行緒、JSON 用 Qt 的類別，字串格式化用 `QString::arg()`
+- **函式庫 API**：以 `build/dev/vcpkg_installed/x64-windows/include` 的標頭檔與 Qt 文件為準，不憑記憶
+- **語言**：註解用英文；文件與 commit 訊息用正體中文（台灣用語）
+
+## 測試
+
+- Qt Test，每個測試一個執行檔，放在 `tests/` 底下與 `src/` 相同的子資料夾，以 `tsuzuku_add_test()` 加入
+- 測試函式名稱為「被測的函式_情境_預期結果」，例如 `load_missingFile_usesDefaults`
+- 新增或修改行為時，同一個 commit 要有對應的測試；修正錯誤時，先寫能重現錯誤的測試
+- 測試必須穩定：不連網路、不依賴本機的檔案、不用固定時間等待（用 `QSignalSpy::wait`、`QTRY_*`），檔案寫在 `QTemporaryDir`
+- 不得刪除、略過（`QSKIP`）或放寬測試來讓它通過；認為測試寫錯時，在交付驗收時說明理由
+
+## Git
+
+- 每個節點一個分支（例如 `m1-dev-foundation`）；可以自行 commit 與 push 節點分支
+- commit 標題為 `類別(模組): 標題`：類別有 doc、feat、fix、build、refactor、test、chore；模組如 core、vfs、image、ui、diagnostics、cmake、vcpkg、scripts、plan、process、roadmap
+- 一個 commit 只做一件事
+- 負責人判定節點「通過」後，才以 fast-forward 合併到 main 並 push；改寫已 push 的歷史、新增或更新相依套件，要先問
+
+## 不要做的事
+
+- 不移動、刪除或修改負責人的檔案（例如漫畫收藏）；測試與手動測試只用測試資料或暫存資料夾
+- 不做節點範圍以外的修改；看到其他問題記下來
+- 不以停用功能、略過測試、降低警告層級的方式讓建置或測試通過
