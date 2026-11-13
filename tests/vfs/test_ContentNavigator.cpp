@@ -1,0 +1,347 @@
+#include <QSignalSpy>
+#include <QTest>
+
+#include <memory>
+
+#include "FakeBackend.h"
+#include "vfs/ContentNavigator.h"
+#include "vfs/Vfs.h"
+
+namespace tsuzuku {
+
+char* toString(const VfsPath& path)
+{
+    return QTest::toString(QStringLiteral("{%1 | %2}").arg(path.host, path.inner));
+}
+
+char* toString(const std::optional<VfsPath>& path)
+{
+    return path ? toString(*path) : qstrdup("nullopt");
+}
+
+class TestContentNavigator : public QObject {
+    Q_OBJECT
+
+private slots:
+    void init();
+    void cleanup();
+
+    void initialState_hasNoLocation();
+    void navigate_folder_emitsLocationChangedThenItemsReady();
+    void navigate_select_isReportedWhenReady();
+    void navigate_child_thenGoBack_selectsChild();
+    void goUp_selectsFolderLeft();
+    void goUp_atRoot_returnsFalse();
+    void goBack_andGoForward_followHistory();
+    void navigate_afterGoBack_dropsForwardHistory();
+    void navigate_sameLocation_refreshesWithoutNewHistory();
+    void refresh_listsAgainWithoutLocationChange();
+    void listing_fails_reportsErrorWhenReady();
+    void navigate_quickly_onlyLastResultIsUsed();
+    void setSortOptions_resortsWithoutListingAgain();
+    void getImages_returnsOnlyImages();
+    void goToNextSibling_movesToNextVolume();
+    void goToPreviousSibling_atFirst_returnsFalse();
+
+private:
+    // Lists location and waits until it is ready.
+    void NavigateAndWait(const VfsPath& location,
+                         const std::optional<VfsPath>& select = std::nullopt);
+
+    const QString root_ = QStringLiteral("D:/");
+    const QString manga_ = QStringLiteral("D:/漫畫");
+    const QString work_ = QStringLiteral("D:/漫畫/作品A");
+    const QString volume1_ = QStringLiteral("D:/漫畫/作品A/第01卷.zip");
+    const QString volume2_ = QStringLiteral("D:/漫畫/作品A/第02卷.zip");
+    const QString volume3_ = QStringLiteral("D:/漫畫/作品A/第03卷");
+    std::unique_ptr<FakeBackend> backend_;
+    std::unique_ptr<Vfs> vfs_;
+    std::unique_ptr<ContentNavigator> navigator_;
+};
+
+namespace {
+
+VfsPath Host(const QString& host)
+{
+    return VfsPath{host, QString()};
+}
+
+QStringList Names(const QList<VfsNode>& nodes)
+{
+    QStringList names;
+    for (const VfsNode& node : nodes) {
+        names << node.name;
+    }
+    return names;
+}
+
+}  // namespace
+
+void TestContentNavigator::init()
+{
+    backend_ = std::make_unique<FakeBackend>();
+    backend_->AddFolder(root_, {{QStringLiteral("漫畫"), NodeKind::Folder}});
+    backend_->AddFolder(manga_, {{QStringLiteral("作品A"), NodeKind::Folder}});
+    backend_->AddFolder(work_, {
+                                   {QStringLiteral("cover.jpg"), NodeKind::Image, 10, 5},
+                                   {QStringLiteral("第03卷"), NodeKind::Folder, 0, 1},
+                                   {QStringLiteral("第02卷.zip"), NodeKind::Archive, 300, 3},
+                                   {QStringLiteral("第01卷.zip"), NodeKind::Archive, 200, 2},
+                                   {QStringLiteral("notes.txt"), NodeKind::Other, 5, 4},
+                               });
+    backend_->AddFolder(volume1_, {{QStringLiteral("001.jpg")}});
+    backend_->AddFolder(volume2_, {{QStringLiteral("001.jpg")}});
+    backend_->AddFolder(volume3_, {{QStringLiteral("001.jpg")}, {QStringLiteral("002.jpg")}});
+    vfs_ = std::make_unique<Vfs>(*backend_);
+    navigator_ = std::make_unique<ContentNavigator>(*vfs_);
+}
+
+void TestContentNavigator::cleanup()
+{
+    navigator_.reset();  // waits for listings still running
+    vfs_.reset();
+    backend_.reset();
+}
+
+void TestContentNavigator::NavigateAndWait(const VfsPath& location,
+                                           const std::optional<VfsPath>& select)
+{
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    navigator_->Navigate(location, select);
+    QVERIFY(ready.wait());
+}
+
+void TestContentNavigator::initialState_hasNoLocation()
+{
+    QVERIFY(navigator_->GetLocation().host.isEmpty());
+    QVERIFY(navigator_->GetItems().isEmpty());
+    QVERIFY(!navigator_->IsListing());
+    QVERIFY(!navigator_->CanGoUp());
+    QVERIFY(!navigator_->CanGoBack());
+    QVERIFY(!navigator_->CanGoForward());
+    QVERIFY(!navigator_->GoUp());
+    QVERIFY(!navigator_->GoBack());
+}
+
+void TestContentNavigator::navigate_folder_emitsLocationChangedThenItemsReady()
+{
+    QSignalSpy location_changed(navigator_.get(), &ContentNavigator::LocationChanged);
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+
+    navigator_->Navigate(Host(work_));
+
+    // The location changes at once; the items come later from a background thread.
+    QCOMPARE(location_changed.count(), 1);
+    QCOMPARE(location_changed[0][0].value<VfsPath>(), Host(work_));
+    QCOMPARE(navigator_->GetLocation(), Host(work_));
+    QVERIFY(navigator_->IsListing());
+    QVERIFY(ready.wait());
+    QVERIFY(!navigator_->IsListing());
+    QVERIFY(!navigator_->GetError().has_value());
+    QCOMPARE(Names(navigator_->GetItems()),
+             (QStringList{QStringLiteral("第01卷.zip"), QStringLiteral("第02卷.zip"),
+                          QStringLiteral("第03卷"), QStringLiteral("cover.jpg"),
+                          QStringLiteral("notes.txt")}));
+    QCOMPARE(navigator_->GetSelection(), std::nullopt);
+}
+
+void TestContentNavigator::navigate_select_isReportedWhenReady()
+{
+    // For example an image opened from the command line: its folder opens with it selected.
+    NavigateAndWait(Host(work_), Host(work_ + QStringLiteral("/cover.jpg")));
+    QCOMPARE(navigator_->GetSelection(), std::optional(Host(work_ + QStringLiteral("/cover.jpg"))));
+}
+
+void TestContentNavigator::navigate_child_thenGoBack_selectsChild()
+{
+    NavigateAndWait(Host(manga_));
+    NavigateAndWait(Host(work_));
+
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    QVERIFY(navigator_->GoBack());
+    QVERIFY(ready.wait());
+    QCOMPARE(navigator_->GetLocation(), Host(manga_));
+    QCOMPARE(navigator_->GetSelection(), std::optional(Host(work_)));
+}
+
+void TestContentNavigator::goUp_selectsFolderLeft()
+{
+    NavigateAndWait(Host(volume3_));
+
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    QVERIFY(navigator_->CanGoUp());
+    QVERIFY(navigator_->GoUp());
+    QVERIFY(ready.wait());
+    QCOMPARE(navigator_->GetLocation(), Host(work_));
+    QCOMPARE(navigator_->GetSelection(), std::optional(Host(volume3_)));
+    // Going up is a step in the history: back returns to the volume.
+    QVERIFY(navigator_->CanGoBack());
+}
+
+void TestContentNavigator::goUp_atRoot_returnsFalse()
+{
+    NavigateAndWait(Host(root_));
+    QSignalSpy location_changed(navigator_.get(), &ContentNavigator::LocationChanged);
+    QVERIFY(!navigator_->CanGoUp());
+    QVERIFY(!navigator_->GoUp());
+    QCOMPARE(location_changed.count(), 0);
+}
+
+void TestContentNavigator::goBack_andGoForward_followHistory()
+{
+    NavigateAndWait(Host(root_));
+    NavigateAndWait(Host(manga_));
+    NavigateAndWait(Host(work_));
+    QVERIFY(navigator_->CanGoBack());
+    QVERIFY(!navigator_->CanGoForward());
+
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    QVERIFY(navigator_->GoBack());
+    QVERIFY(ready.wait());
+    QCOMPARE(navigator_->GetLocation(), Host(manga_));
+    QVERIFY(navigator_->GoBack());
+    QVERIFY(ready.wait());
+    QCOMPARE(navigator_->GetLocation(), Host(root_));
+    QVERIFY(!navigator_->CanGoBack());
+    QVERIFY(!navigator_->GoBack());
+
+    QVERIFY(navigator_->CanGoForward());
+    QVERIFY(navigator_->GoForward());
+    QVERIFY(ready.wait());
+    QCOMPARE(navigator_->GetLocation(), Host(manga_));
+    QVERIFY(navigator_->GoForward());
+    QVERIFY(ready.wait());
+    QCOMPARE(navigator_->GetLocation(), Host(work_));
+    QVERIFY(!navigator_->CanGoForward());
+}
+
+void TestContentNavigator::navigate_afterGoBack_dropsForwardHistory()
+{
+    NavigateAndWait(Host(manga_));
+    NavigateAndWait(Host(work_));
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    QVERIFY(navigator_->GoBack());
+    QVERIFY(ready.wait());
+
+    NavigateAndWait(Host(root_));
+    QVERIFY(!navigator_->CanGoForward());
+    QVERIFY(navigator_->CanGoBack());
+}
+
+void TestContentNavigator::navigate_sameLocation_refreshesWithoutNewHistory()
+{
+    NavigateAndWait(Host(work_));
+    QSignalSpy location_changed(navigator_.get(), &ContentNavigator::LocationChanged);
+    const int listed = backend_->GetListCount();
+
+    NavigateAndWait(Host(work_), Host(work_ + QStringLiteral("/cover.jpg")));
+
+    QCOMPARE(location_changed.count(), 0);
+    QCOMPARE(backend_->GetListCount(), listed + 1);
+    QVERIFY(!navigator_->CanGoBack());
+    QCOMPARE(navigator_->GetSelection(), std::optional(Host(work_ + QStringLiteral("/cover.jpg"))));
+}
+
+void TestContentNavigator::refresh_listsAgainWithoutLocationChange()
+{
+    NavigateAndWait(Host(volume3_));
+    backend_->AddFolder(volume3_, {{QStringLiteral("001.jpg")}, {QStringLiteral("new.jpg")}});
+    QSignalSpy location_changed(navigator_.get(), &ContentNavigator::LocationChanged);
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+
+    navigator_->Refresh(Host(volume3_ + QStringLiteral("/new.jpg")));
+
+    // The old items stay until the new ones are ready, so the view does not flicker.
+    QCOMPARE(Names(navigator_->GetItems()),
+             (QStringList{QStringLiteral("001.jpg"), QStringLiteral("002.jpg")}));
+    QVERIFY(ready.wait());
+    QCOMPARE(location_changed.count(), 0);
+    QCOMPARE(Names(navigator_->GetItems()),
+             (QStringList{QStringLiteral("001.jpg"), QStringLiteral("new.jpg")}));
+    QCOMPARE(navigator_->GetSelection(),
+             std::optional(Host(volume3_ + QStringLiteral("/new.jpg"))));
+}
+
+void TestContentNavigator::listing_fails_reportsErrorWhenReady()
+{
+    backend_->SetError(work_, VfsError::Kind::AccessDenied);
+    NavigateAndWait(Host(work_));
+    QVERIFY(navigator_->GetItems().isEmpty());
+    QVERIFY(navigator_->GetError().has_value());
+    QCOMPARE(navigator_->GetError()->kind, VfsError::Kind::AccessDenied);
+    QCOMPARE(navigator_->GetLocation(), Host(work_));
+    // Going up still works, so the user can leave.
+    QVERIFY(navigator_->CanGoUp());
+}
+
+void TestContentNavigator::navigate_quickly_onlyLastResultIsUsed()
+{
+    backend_->Block(manga_);
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    navigator_->Navigate(Host(manga_));  // stays in the backend until unblocked
+    navigator_->Navigate(Host(volume3_));
+    QVERIFY(ready.wait());
+    QCOMPARE(ready.count(), 1);
+    QCOMPARE(navigator_->GetLocation(), Host(volume3_));
+
+    // The older listing finishes last: its result is dropped.
+    backend_->Unblock(manga_);
+    navigator_->WaitForBackgroundListing();
+    QCoreApplication::processEvents();
+    QCOMPARE(ready.count(), 1);
+    QCOMPARE(navigator_->GetLocation(), Host(volume3_));
+    QCOMPARE(Names(navigator_->GetItems()),
+             (QStringList{QStringLiteral("001.jpg"), QStringLiteral("002.jpg")}));
+}
+
+void TestContentNavigator::setSortOptions_resortsWithoutListingAgain()
+{
+    NavigateAndWait(Host(work_));
+    const int listed = backend_->GetListCount();
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+
+    navigator_->SetSortOptions(SortOptions{SortKey::Size, true}, Host(volume3_));
+
+    QCOMPARE(ready.count(), 1);  // at once: the items are sorted in memory
+    QCOMPARE(backend_->GetListCount(), listed);
+    QCOMPARE(navigator_->GetSortOptions(), (SortOptions{SortKey::Size, true}));
+    QCOMPARE(Names(navigator_->GetItems()),
+             (QStringList{QStringLiteral("第02卷.zip"), QStringLiteral("第01卷.zip"),
+                          QStringLiteral("第03卷"), QStringLiteral("cover.jpg"),
+                          QStringLiteral("notes.txt")}));
+    QCOMPARE(navigator_->GetSelection(), std::optional(Host(volume3_)));
+}
+
+void TestContentNavigator::getImages_returnsOnlyImages()
+{
+    NavigateAndWait(Host(work_));
+    QCOMPARE(Names(navigator_->GetImages()), QStringList{QStringLiteral("cover.jpg")});
+}
+
+void TestContentNavigator::goToNextSibling_movesToNextVolume()
+{
+    NavigateAndWait(Host(volume1_));
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    QVERIFY(navigator_->GoToNextSibling());
+    QVERIFY(ready.wait());
+    QCOMPARE(navigator_->GetLocation(), Host(volume2_));
+    QVERIFY(navigator_->GoToNextSibling());
+    QVERIFY(ready.wait());
+    QCOMPARE(navigator_->GetLocation(), Host(volume3_));
+    QVERIFY(!navigator_->GoToNextSibling());  // the last volume
+}
+
+void TestContentNavigator::goToPreviousSibling_atFirst_returnsFalse()
+{
+    NavigateAndWait(Host(volume2_));
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    QVERIFY(navigator_->GoToPreviousSibling());
+    QVERIFY(ready.wait());
+    QCOMPARE(navigator_->GetLocation(), Host(volume1_));
+    QVERIFY(!navigator_->GoToPreviousSibling());
+}
+
+}  // namespace tsuzuku
+
+QTEST_GUILESS_MAIN(tsuzuku::TestContentNavigator)
+#include "test_ContentNavigator.moc"

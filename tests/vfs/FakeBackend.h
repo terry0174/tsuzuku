@@ -2,7 +2,9 @@
 
 #include <QHash>
 #include <QMutex>
+#include <QSet>
 #include <QTimeZone>
+#include <QWaitCondition>
 
 #include "vfs/IVfsBackend.h"
 
@@ -51,9 +53,26 @@ public:
         folders_.remove(folder);
     }
 
-    VfsListing List(const VfsPath& container) override
+    // Listing folder waits until Unblock(folder), to test listings that take long.
+    void Block(const QString& folder)
     {
         const QMutexLocker lock(&mutex_);
+        blocked_.insert(folder);
+    }
+
+    void Unblock(const QString& folder)
+    {
+        const QMutexLocker lock(&mutex_);
+        blocked_.remove(folder);
+        unblocked_.wakeAll();
+    }
+
+    VfsListing List(const VfsPath& container) override
+    {
+        QMutexLocker lock(&mutex_);
+        while (blocked_.contains(container.host)) {
+            unblocked_.wait(&mutex_);
+        }
         ++list_count_;
         if (errors_.contains(container.host)) {
             return VfsListing{
@@ -75,6 +94,8 @@ private:
     mutable QMutex mutex_;
     QHash<QString, QList<VfsNode>> folders_;
     QHash<QString, VfsError::Kind> errors_;
+    QSet<QString> blocked_;
+    QWaitCondition unblocked_;
     int list_count_ = 0;
 };
 

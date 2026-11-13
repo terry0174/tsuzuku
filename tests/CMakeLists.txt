@@ -54,6 +54,10 @@ tsuzuku_add_test(test_NaturalSort
     SOURCES utils/test_NaturalSort.cpp
     LIBRARIES tsuzuku_core
 )
+tsuzuku_add_test(test_ContentNavigator
+    SOURCES vfs/test_ContentNavigator.cpp vfs/FakeBackend.h
+    LIBRARIES tsuzuku_core
+)
 tsuzuku_add_test(test_FileSystemBackend
     SOURCES vfs/test_FileSystemBackend.cpp
     LIBRARIES tsuzuku_core

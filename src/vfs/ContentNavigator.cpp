@@ -1,0 +1,205 @@
+#include "vfs/ContentNavigator.h"
+
+namespace tsuzuku {
+
+namespace {
+
+// Listings mostly wait for disks; a few threads keep a slow network drive from
+// holding up the next folder.
+constexpr int kListingThreads = 4;
+
+bool IsChildOf(const VfsPath& location, const VfsPath& folder)
+{
+    const std::optional<VfsPath> parent = location.GetParent();
+    return parent && IsSameLocation(*parent, folder);
+}
+
+}  // namespace
+
+ContentNavigator::ContentNavigator(Vfs& vfs, QObject* parent) : QObject(parent), vfs_(vfs)
+{
+    pool_.setMaxThreadCount(kListingThreads);
+}
+
+ContentNavigator::~ContentNavigator()
+{
+    // The tasks post their results to this object: let them finish first.
+    pool_.clear();
+    pool_.waitForDone();
+}
+
+void ContentNavigator::Navigate(const VfsPath& location, const std::optional<VfsPath>& select)
+{
+    if (history_index_ >= 0) {
+        HistoryEntry& current = history_[history_index_];
+        if (IsSameLocation(location, current.location)) {
+            Refresh(select);
+            return;
+        }
+        // Coming back here from the child selects it.
+        if (IsChildOf(location, current.location)) {
+            current.selection = location;
+        }
+        history_.resize(history_index_ + 1);  // a new step drops the forward history
+    }
+    history_.append(HistoryEntry{location, select});
+    EnterHistoryEntry(history_.size() - 1);
+}
+
+VfsPath ContentNavigator::GetLocation() const
+{
+    return history_index_ >= 0 ? history_[history_index_].location : VfsPath{};
+}
+
+QList<VfsNode> ContentNavigator::GetImages() const
+{
+    QList<VfsNode> images;
+    for (const VfsNode& node : items_) {
+        if (node.kind == NodeKind::Image) {
+            images.append(node);
+        }
+    }
+    return images;
+}
+
+void ContentNavigator::SetSortOptions(const SortOptions& sort, const std::optional<VfsPath>& select)
+{
+    sort_ = sort;
+    if (listing_) {
+        return;  // the result is sorted with the new order when it arrives
+    }
+    SortNodes(items_, sort_);
+    selection_ = select;
+    emit ItemsReady();
+}
+
+void ContentNavigator::Refresh(const std::optional<VfsPath>& select)
+{
+    if (history_index_ < 0) {
+        return;
+    }
+    StartListing(select);
+}
+
+bool ContentNavigator::CanGoUp() const
+{
+    return history_index_ >= 0 && GetLocation().GetParent().has_value();
+}
+
+bool ContentNavigator::GoUp()
+{
+    if (!CanGoUp()) {
+        return false;
+    }
+    const VfsPath left = GetLocation();
+    Navigate(*left.GetParent(), left);
+    return true;
+}
+
+bool ContentNavigator::GoToNextSibling()
+{
+    return GoToSibling(1);
+}
+
+bool ContentNavigator::GoToPreviousSibling()
+{
+    return GoToSibling(-1);
+}
+
+bool ContentNavigator::CanGoBack() const
+{
+    return history_index_ > 0;
+}
+
+bool ContentNavigator::CanGoForward() const
+{
+    return history_index_ >= 0 && history_index_ + 1 < history_.size();
+}
+
+bool ContentNavigator::GoBack()
+{
+    if (!CanGoBack()) {
+        return false;
+    }
+    EnterHistoryEntry(history_index_ - 1);
+    return true;
+}
+
+bool ContentNavigator::GoForward()
+{
+    if (!CanGoForward()) {
+        return false;
+    }
+    EnterHistoryEntry(history_index_ + 1);
+    return true;
+}
+
+void ContentNavigator::WaitForBackgroundListing()
+{
+    pool_.waitForDone();
+}
+
+void ContentNavigator::EnterHistoryEntry(qsizetype index)
+{
+    const VfsPath left = GetLocation();
+    history_index_ = index;
+    HistoryEntry& entry = history_[index];
+    // Back from a child to its folder: select the child.
+    if (!left.host.isEmpty() && IsChildOf(left, entry.location)) {
+        entry.selection = left;
+    }
+    items_.clear();
+    error_.reset();
+    StartListing(entry.selection);
+    emit LocationChanged(entry.location);
+}
+
+void ContentNavigator::StartListing(const std::optional<VfsPath>& select)
+{
+    const quint64 request = ++request_;
+    const VfsPath location = GetLocation();
+    const SortOptions sort = sort_;
+    listing_ = true;
+    selection_ = select;
+    Vfs* vfs = &vfs_;
+    pool_.start([this, vfs, location, sort, request] {
+        VfsListing listing = vfs->List(location, sort);
+        QMetaObject::invokeMethod(
+            this,
+            [this, request, sort, listing = std::move(listing)]() mutable {
+                OnListed(request, sort, std::move(listing));
+            },
+            Qt::QueuedConnection);
+    });
+}
+
+void ContentNavigator::OnListed(quint64 request, const SortOptions& sort, VfsListing listing)
+{
+    if (request != request_) {
+        return;  // a newer listing is on its way
+    }
+    listing_ = false;
+    items_ = std::move(listing.nodes);
+    error_ = std::move(listing.error);
+    if (!(sort == sort_)) {
+        SortNodes(items_, sort_);  // the order changed while listing
+    }
+    emit ItemsReady();
+}
+
+bool ContentNavigator::GoToSibling(int step)
+{
+    if (history_index_ < 0) {
+        return false;
+    }
+    const VfsPath location = GetLocation();
+    const std::optional<VfsPath> sibling =
+        step > 0 ? vfs_.NextSibling(location, sort_) : vfs_.PreviousSibling(location, sort_);
+    if (!sibling) {
+        return false;
+    }
+    Navigate(*sibling);
+    return true;
+}
+
+}  // namespace tsuzuku
