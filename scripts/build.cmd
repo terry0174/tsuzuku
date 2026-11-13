@@ -66,8 +66,9 @@ exit /b %errorlevel%
 
 :test
 call :ensure_configured || exit /b 1
-cmake --build --preset %PRESET%
-if errorlevel 1 exit /b 1
+rem "||" also catches negative exit codes, which "if errorlevel 1" misses:
+rem Ninja passes on the exit code of a failed command, for example -1.
+cmake --build --preset %PRESET% || exit /b 1
 ctest --preset %PRESET%%EXTRA%
 exit /b %errorlevel%
 
