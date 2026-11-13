@@ -529,8 +529,12 @@ tsuzuku/
 ├── third_party/                          # 直接放進專案的函式庫（stb_image_resize2）
 ├── docs/                                 # 文件
 │   ├── project_plan.md                   # 本文件
+│   ├── development_process.md            # 開發流程（AI 撰寫、負責人驗收）
+│   ├── roadmap.md                        # 驗收節點與進度
+│   ├── milestones/                       # 各驗收節點的計畫、工作紀錄與驗收紀錄
 │   ├── BUILD.md                          # 建置說明
 │   └── ARCHITECTURE.md                   # 架構文件
+├── CLAUDE.md                             # AI 每次對話自動讀取的開發規則與指令
 ├── CMakeLists.txt                        # 主要 CMake 設定
 ├── CMakePresets.json                     # 建置設定（產生器、建置資料夾、vcpkg toolchain）
 ├── vcpkg.json                            # 相依套件清單（vcpkg manifest）
@@ -1802,6 +1806,8 @@ endif()
 
 第一到第五階段以 Windows 開發與實機測試，macOS、Linux 由 CI 確保可以編譯並通過單元測試；兩者的實機測試與打包在第六階段。
 
+每個階段再分成數個驗收節點（M1、M2…），由 AI 撰寫程式、負責人驗收：各節點的範圍與目前進度見 [roadmap.md](roadmap.md)，開發與驗收的流程見 [development_process.md](development_process.md)。
+
 ### 第一階段：完成縮圖模式
 
 **目標**：實作縮圖模式，讓使用者可以瀏覽資料夾中的圖片，並可從命令列或拖放開啟。縮圖模式是 Honeyview 缺少的功能，因此列為第一個階段。
@@ -1809,12 +1815,14 @@ endif()
 **工作項目**：
 
 **1.1 基礎架構**：
-1. 設定 CMake 建置系統（C++20）、`vcpkg.json` 與 `CMakePresets.json`
+1. 設定 CMake 建置系統（C++20）、`vcpkg.json` 與 `CMakePresets.json`（已完成）
 2. 設定 CI（GitHub Actions）：Windows、macOS、Linux 編譯並執行單元測試
 3. 建立基本的 Qt Widgets 介面架構（QMainWindow + QStackedWidget）
 4. 建立測試圖片集（各格式的特殊情況與損毀檔案，見「品質保證」）
 5. 建立單元測試架構（Qt Test）
 6. 撰寫建置說明 BUILD.md
+7. 程式碼分成函式庫與執行檔，單元測試直接連結函式庫
+8. AI 開發設定（見 [development_process.md](development_process.md)）：`CLAUDE.md`、在一般的命令列也能建置與測試的腳本、clang-format 設定與編譯器的警告層級、讓 AI 截圖檢查畫面的方式
 
 **1.2 虛擬檔案系統（VFS）**：
 1. 實作 VfsPath 與 VfsNode
@@ -1853,6 +1861,7 @@ endif()
 11. 大量項目（10,000 個以上）的效能驗證
 12. 實作檔案選取與互動、排序切換，以及檔案操作（在檔案總管中顯示、複製到剪貼簿、以外部程式開啟、移到資源回收筒）
 13. 將快速鍵系統整合到縮圖模式
+14. 解碼檢查工具（命令列）：解碼一個資料夾內的所有圖片，列出格式、解碼器、尺寸、耗時與錯誤，並可把解碼結果存成 PNG。用來檢查實際收藏的相容性，以及更新 vcpkg baseline 後比對解碼結果
 
 **交付項目**：
 - Windows 版可正常執行；macOS、Linux 在 CI 上可編譯並通過單元測試
@@ -1863,6 +1872,7 @@ endif()
 - 讀取失敗的檔案會顯示原因，並寫入記錄檔
 - 可攜模式、基本設定系統、快速鍵系統可運作
 - 延遲載入與大量項目的效能驗證完成
+- 可以用解碼檢查工具檢查實際收藏的解碼結果
 
 ---
 
@@ -2112,6 +2122,8 @@ endif()
 
 ### 測試策略
 
+測試的分類、規則與完成的定義，見 [development_process.md](development_process.md) 的「單元測試與品質」。
+
 - 單元測試（Qt Test），重點：
   - 導覽：跨資料夾與壓縮檔的上一層、同層切換（以假後端測試）
   - 雙頁配對：跨頁圖、封面單頁、位移一頁
@@ -2137,12 +2149,16 @@ endif()
 4. **CONTRIBUTING.md**：貢獻指南
 5. **API.md**：核心模組 API 文件
 6. **USER_GUIDE.md**：使用手冊（含可攜模式、如何查看記錄檔、回報錯誤）
+7. **development_process.md**：開發流程（已建立）
+8. **roadmap.md**：驗收節點與進度（已建立）
+9. **CLAUDE.md**：AI 的開發規則，以及建置與測試的指令（M1 建立）
 
 ## 風險評估
 
 | 風險 | 影響 | 因應措施 |
 |------|------|----------|
 | Qt 學習曲線（model/view、signals/slots） | 低 | 參考官方文件與範例 |
+| AI 撰寫的程式碼有錯誤或偏離需求 | 中 | 先寫測試再實作、交付前以 `/code-review` 審查、每個驗收節點由負責人驗收（見 [development_process.md](development_process.md)） |
 | 解碼結果不正確（方向、色彩、透明度等細節） | 中 | 測試圖片集與參考圖比對；這類錯誤不會報錯，只能靠比對發現 |
 | 惡意或損毀的檔案（解壓縮炸彈、尺寸溢位） | 中 | 像素上限、溢位檢查、模糊測試；解碼函式庫隨 vcpkg 更新 |
 | 解碼函式庫的 API 變動（libjxl 仍是 0.x 版） | 低 | 以 vcpkg baseline 固定版本；更新後以測試圖片集驗證 |
@@ -2196,17 +2212,23 @@ endif()
 5. ✅ 建置設定：C++20、`vcpkg.json`、`CMakePresets.json`
 6. ✅ 影像解碼改為直接使用各格式的函式庫（v2.3）
 7. ✅ 建置開發環境（Build Tools 2026、Qt 6.12、vcpkg），在 Windows 完成第一次建置
-8. ⏳ 開始第一階段開發
+8. ✅ 確定開發流程與驗收節點（[development_process.md](development_process.md)、[roadmap.md](roadmap.md)）
+9. ⏳ 第一階段開發：從 M1 開始，進度見 [roadmap.md](roadmap.md)
 
 ---
 
-**文件版本**：2.6
-**最後更新**：2026-11-12
-**狀態**：計畫重啟，調整已全部確認，建置設定已建立
+**文件版本**：2.7
+**最後更新**：2026-11-13
+**狀態**：開發流程與驗收節點已確定，準備開始第一個驗收節點（M1）
 
 **更新說明**：
 
-**v2.6（本次更新）**：
+**v2.7（本次更新）**：
+- 新增開發流程（`development_process.md`）與驗收節點（`roadmap.md`）：程式由 AI 撰寫，負責人驗收；第一到第六階段分成 20 個驗收節點
+- 第一階段新增：程式碼分成函式庫與執行檔、AI 開發設定（`CLAUDE.md`、建置與測試腳本、clang-format、截圖檢查）、解碼檢查工具
+- 風險評估新增「AI 撰寫的程式碼有錯誤或偏離需求」；目錄樹加入新的文件
+
+**v2.6**：
 - 在 Windows 完成第一次建置（Build Tools 2026、Qt 6.12、vcpkg）
 - dav1d 1.5.4 無法以 MSVC 19.52 編譯，暫時以 overlay port 套用上游的修正
 - 補充 Git 以 HTTPS 下載原始碼時的憑證問題與解法
