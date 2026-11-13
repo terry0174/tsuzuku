@@ -28,6 +28,7 @@ private slots:
     void load_corruptFile_backsUpAndUsesDefaults();
     void load_topLevelNotObject_isTreatedAsCorrupt();
     void load_unreadableFile_refusesToSave();
+    void save_withoutLoad_isRefused();
     void save_keepsUnknownKeys();
     void save_createsMissingFolder();
     void save_unwritableLocation_fails();
@@ -217,6 +218,22 @@ void TestSettings::load_unreadableFile_refusesToSave()
     QVERIFY(!settings.Save(&error));
     QVERIFY(!error.isEmpty());
     QVERIFY(QFileInfo(SettingsPath()).isDir());
+}
+
+void TestSettings::save_withoutLoad_isRefused()
+{
+    // Saving before loading would replace the user's settings with defaults.
+    const QByteArray content(R"({ "ui": { "language": "en" } })");
+    WriteSettingsFile(content);
+    Settings settings(SettingsPath());
+    settings.SetWindowGeometry(QByteArray("abc"));
+    QString error;
+    QVERIFY(!settings.Save(&error));
+    QVERIFY(!error.isEmpty());
+
+    QFile file(SettingsPath());
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    QCOMPARE(file.readAll(), content);
 }
 
 void TestSettings::save_keepsUnknownKeys()

@@ -32,8 +32,8 @@ public:
     LoadResult Load();
 
     // Writes every known key and the unknown ones atomically (QSaveFile), creating
-    // the folder if needed. Refused after a file could not be read or moved aside,
-    // so that it is not replaced.
+    // the folder if needed. Refused before Load(), and after a file could not be
+    // read or moved aside, so that the file is not replaced.
     bool Save(QString* error = nullptr);
 
     QString GetFilePath() const { return file_path_; }
@@ -56,6 +56,7 @@ private:
     QString file_path_;
     QJsonObject root_;
     bool save_refused_ = false;
+    bool loaded_ = false;  // Save() before Load() would replace the file with defaults
 };
 
 }  // namespace tsuzuku

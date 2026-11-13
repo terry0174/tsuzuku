@@ -160,6 +160,7 @@ Settings::LoadResult Settings::Load()
     LoadResult result;
     root_ = {};
     save_refused_ = false;
+    loaded_ = true;
 
     const QFileInfo info(file_path_);
     if (!info.exists()) {
@@ -233,6 +234,9 @@ bool Settings::Save(QString* error)
         return false;
     };
 
+    if (!loaded_) {
+        return fail(QStringLiteral("the settings were not loaded, so the file is not replaced"));
+    }
     if (save_refused_) {
         return fail(QStringLiteral("the settings file could not be read, so it is not replaced"));
     }
