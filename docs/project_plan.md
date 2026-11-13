@@ -445,7 +445,7 @@ tsuzuku/
 ├── src/
 │   ├── main.cpp                          # 程式進入點
 │   ├── core/                             # 核心模組
-│   │   ├── Application.h/cpp             # 應用程式主類別
+│   │   ├── Application.h/cpp             # 啟動流程：命令列、資料位置、設定、日誌、翻譯
 │   │   ├── AppPaths.h/cpp                # 設定、資料、快取、記錄檔的位置（標準位置或可攜模式）
 │   │   ├── CommandLine.h/cpp             # 命令列參數（QCommandLineParser）
 │   │   ├── SingleInstance.h/cpp          # 只開一個視窗（QLocalServer／QLocalSocket）
@@ -454,6 +454,9 @@ tsuzuku/
 │   │   ├── KeyboardShortcutManager.h/cpp # 快速鍵管理（QAction／QKeySequence）
 │   │   └── KeyAction.h                   # 快速鍵動作與情境列舉
 │   ├── diagnostics/                      # 錯誤處理與診斷
+│   │   ├── EnvironmentInfo.h/cpp         # Qt 與各函式庫的版本、可讀取的格式
+│   │   ├── LogCategories.h/cpp           # 日誌分類（tsuzuku.app、tsuzuku.vfs 等）
+│   │   ├── LogLevel.h                    # 日誌等級
 │   │   ├── Logger.h/cpp                  # 日誌（QLoggingCategory、記錄檔輪替）
 │   │   ├── LoadError.h                   # 讀取失敗的錯誤資訊
 │   │   ├── ErrorCenter.h/cpp             # 收集錯誤，提供給錯誤清單
@@ -497,6 +500,8 @@ tsuzuku/
 │   │   └── LibraryScanner.h/cpp          # 資料夾掃描
 │   ├── ui/                               # 使用者介面（Qt Widgets）
 │   │   ├── MainWindow.h/cpp              # 主視窗（QMainWindow + QStackedWidget，處理拖放）
+│   │   ├── AboutDialog.h/cpp             # 「關於」對話框（版本、環境資訊、資料位置）
+│   │   ├── Screenshot.h/cpp              # 把視窗存成 PNG（--screenshot，供 AI 檢查畫面）
 │   │   ├── PreviewPanel.h/cpp            # 預覽模式面板
 │   │   ├── ThumbnailPanel.h/cpp          # 縮圖模式面板（QListView）
 │   │   ├── ThumbnailModel.h/cpp          # 縮圖資料模型（QAbstractListModel）
@@ -514,16 +519,17 @@ tsuzuku/
 │       └── TaskScheduler.h/cpp           # 背景工作排程（包裝 QThreadPool：優先順序、取消）
 ├── resources/                            # 資源檔
 │   ├── icons/                            # 圖示
-│   ├── translations/                     # 翻譯檔（Qt Linguist .ts）
+│   ├── translations/                     # 翻譯檔（Qt Linguist .ts，例如 tsuzuku_zh_TW.ts）
 │   └── fonts/                            # 字型
-├── tests/                                # 單元測試（Qt Test）
-│   ├── test_VfsNavigation.cpp            # 跨資料夾與壓縮檔的導覽
-│   ├── test_PagePairing.cpp              # 雙頁配對規則
-│   ├── test_FilenameDecoder.cpp          # 壓縮檔檔名編碼
-│   ├── test_ImageDecoders.cpp            # 各格式的解碼結果與參考圖比對
-│   ├── test_ImageCache.cpp
-│   ├── test_ArchiveReader.cpp
-│   ├── test_Library.cpp
+├── tests/                                # 單元測試（Qt Test），子資料夾與 src/ 相同
+│   ├── CMakeLists.txt                    # tsuzuku_add_test()：每個測試一個執行檔
+│   ├── core/                             # 例如 test_Settings.cpp、test_PagePairing.cpp
+│   ├── diagnostics/                      # 例如 test_Logger.cpp
+│   ├── vfs/                              # 例如 test_VfsNavigation.cpp
+│   ├── image/                            # 例如 test_ImageDecoders.cpp、test_ImageCache.cpp
+│   ├── archive/                          # 例如 test_ArchiveReader.cpp、test_FilenameDecoder.cpp
+│   ├── ui/                               # 例如 test_MainWindow.cpp
+│   ├── resources/                        # test_Translations.cpp：翻譯檔沒有漏翻
 │   └── images/                           # 測試圖片集（特殊情況與損毀檔案）
 ├── fuzz/                                 # 模糊測試（解碼器、EXIF 解析、壓縮檔讀取）
 ├── third_party/                          # 直接放進專案的函式庫（stb_image_resize2）
@@ -534,6 +540,12 @@ tsuzuku/
 │   ├── milestones/                       # 各驗收節點的計畫、工作紀錄與驗收紀錄
 │   ├── BUILD.md                          # 建置說明
 │   └── ARCHITECTURE.md                   # 架構文件
+├── cmake/                                # CMake 函式
+│   ├── CompilerWarnings.cmake            # 編譯器警告（MSVC /W4 /WX）
+│   └── RuntimeDlls.cmake                 # 連結後複製 vcpkg 的 DLL
+├── scripts/                              # 開發用的腳本
+│   └── build.cmd                         # 在任何命令列建置、測試、格式化（Windows）
+├── .clang-format                         # 程式碼格式
 ├── CLAUDE.md                             # AI 每次對話自動讀取的開發規則與指令
 ├── CMakeLists.txt                        # 主要 CMake 設定
 ├── CMakePresets.json                     # 建置設定（產生器、建置資料夾、vcpkg toolchain）
@@ -1637,71 +1649,19 @@ class TaskScheduler {
 
 ### 共通 CMake 設定
 
-`CMakeLists.txt` 的主要內容（最低 CMake 3.21，因為 `CMakePresets.json` 使用第 3 版格式）：
+最低 CMake 3.22：`CMakePresets.json` 使用第 3 版格式（需要 3.21），測試的環境設定使用 `ENVIRONMENT_MODIFICATION`（需要 3.22）。各個 CMake 檔案的內容：
 
-```cmake
-cmake_minimum_required(VERSION 3.21)
+| 檔案 | 內容 |
+|------|------|
+| `CMakeLists.txt` | C++20、MSVC 的 `/utf-8`；尋找 Qt（Core、Gui、Widgets、LinguistTools）與各函式庫；在 `project()` 之前關閉 vcpkg 複製 DLL 的步驟 |
+| `src/CMakeLists.txt` | 靜態函式庫 `tsuzuku_core`（不連結 QtWidgets）與 `tsuzuku_ui`；介面文字的翻譯（`qt_add_translations`，.qm 內嵌在 `tsuzuku_core`）；執行檔 `tsuzuku`，Windows 上建置後執行 windeployqt |
+| `tests/CMakeLists.txt` | `tsuzuku_add_test()`：每個測試一個執行檔，輸出到 `build/<preset>/tests/`，執行時把 Qt 的 bin 加進 PATH |
+| `cmake/CompilerWarnings.cmake` | `tsuzuku_enable_warnings()`：MSVC 以 `/W4 /WX` 編譯專案自己的程式碼，Qt 與 vcpkg 的標頭檔不檢查 |
+| `cmake/RuntimeDlls.cmake` | `tsuzuku_copy_runtime_dlls()`：連結後把 vcpkg 的 DLL 複製到執行檔旁 |
 
-# 須在 project() 之前設定；其他平台會忽略這兩個變數
-set(CMAKE_OSX_DEPLOYMENT_TARGET "13.0" CACHE STRING "Minimum macOS version")
-set(CMAKE_OSX_ARCHITECTURES "arm64" CACHE STRING "Target architectures (Apple Silicon only)")
-
-project(Tsuzuku VERSION 0.1.0 LANGUAGES CXX)
-
-set(CMAKE_CXX_STANDARD 20)
-set(CMAKE_CXX_STANDARD_REQUIRED ON)
-set(CMAKE_CXX_EXTENSIONS OFF)
-
-if(MSVC)
-    add_compile_options(/utf-8)   # 原始碼為 UTF-8
-endif()
-
-find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Widgets)
-qt_standard_project_setup(REQUIRES 6.8)   # 啟用 AUTOMOC 等 Qt 預設值
-
-# 圖片解碼函式庫
-find_package(libjpeg-turbo CONFIG REQUIRED)
-find_package(PNG REQUIRED)
-find_package(WebP CONFIG REQUIRED)
-find_package(libavif CONFIG REQUIRED)
-
-# libjxl 只提供 pkg-config 檔；CMake 3.21 的 FindPkgConfig 不會尋找 pkgconf 這個名稱
-find_program(PKG_CONFIG_EXECUTABLE NAMES pkgconf pkg-config)
-find_package(PkgConfig REQUIRED)
-pkg_check_modules(JXL REQUIRED IMPORTED_TARGET libjxl libjxl_threads)
-
-# 壓縮檔
-find_package(libzip CONFIG REQUIRED)
-find_package(LibArchive 3.6 REQUIRED)
-
-qt_add_executable(tsuzuku src/main.cpp)
-set_target_properties(tsuzuku PROPERTIES
-    WIN32_EXECUTABLE ON
-    MACOSX_BUNDLE ON
-)
-target_link_libraries(tsuzuku PRIVATE
-    Qt6::Widgets
-    # 靜態連結的 triplet（macOS、Linux）只有 -static 版的 target
-    $<IF:$<TARGET_EXISTS:libjpeg-turbo::turbojpeg>,libjpeg-turbo::turbojpeg,libjpeg-turbo::turbojpeg-static>
-    PNG::PNG
-    WebP::webp
-    WebP::webpdemux
-    avif
-    PkgConfig::JXL
-    libzip::zip
-    LibArchive::LibArchive
-)
-
-# Windows：建置後執行 windeployqt，建置資料夾中的執行檔才能直接執行
-# （vcpkg 會自行複製它的 DLL）
-if(WIN32)
-    add_custom_command(TARGET tsuzuku POST_BUILD
-        COMMAND Qt6::windeployqt --no-translations --no-compiler-runtime
-                "$<TARGET_FILE:tsuzuku>"
-        VERBATIM
-    )
-endif()
-```
+- libjxl 只提供 pkg-config 檔，以 vcpkg 建置的 pkgconf 尋找（`PkgConfig::JXL`）；舊版 CMake 的 FindPkgConfig 不會尋找 pkgconf 這個名稱，因此先以 `find_program` 指定
+- 靜態連結的 triplet（macOS、Linux）中，libjpeg-turbo 只有 `-static` 版的 target
+- vcpkg 預設在每個執行檔連結後執行 `vcpkg z-applocal` 複製 DLL。Ninja 同時執行多個時，主控台的字碼頁會停在 UTF-8，MSVC 之後輸出的 `/showIncludes` 與 Ninja 預期的系統字碼頁不符，標頭檔相依因此遺失（修改標頭檔後不會重新編譯）。所以關閉這個步驟（`VCPKG_APPLOCAL_DEPS`），改由 `tsuzuku_copy_runtime_dlls()` 以 `cmake -E copy_if_different` 複製
 
 ### Windows（10／11）
 
@@ -1780,7 +1740,7 @@ endif()
 
 ### 共通
 
-- CMake 3.21 以上與 Ninja
+- CMake 3.22 以上與 Ninja
 - Git
 - vcpkg（以 git clone 取得，並設定環境變數 `VCPKG_ROOT`）
 - 支援 C++20 的編譯器
@@ -2217,13 +2177,18 @@ endif()
 
 ---
 
-**文件版本**：2.7
+**文件版本**：2.8
 **最後更新**：2026-11-13
-**狀態**：開發流程與驗收節點已確定，準備開始第一個驗收節點（M1）
+**狀態**：第一階段開發中，進度見 [roadmap.md](roadmap.md)
 
 **更新說明**：
 
-**v2.7（本次更新）**：
+**v2.8（本次更新）**：
+- 依 M1（開發基礎）的實作更新：CMake 最低版本改為 3.22；程式碼分成 `tsuzuku_core`、`tsuzuku_ui` 兩個靜態函式庫；測試依模組分子資料夾；目錄樹加入 `cmake/`、`scripts/`、`.clang-format` 與新增的檔案
+- vcpkg 的 DLL 改由 CMake 複製，原因見「共通 CMake 設定」
+- 「共通 CMake 設定」改為說明各個 CMake 檔案的內容，不再複製整份 `CMakeLists.txt`
+
+**v2.7**：
 - 新增開發流程（`development_process.md`）與驗收節點（`roadmap.md`）：程式由 AI 撰寫，負責人驗收；第一到第六階段分成 20 個驗收節點
 - 第一階段新增：程式碼分成函式庫與執行檔、AI 開發設定（`CLAUDE.md`、建置與測試腳本、clang-format、截圖檢查）、解碼檢查工具
 - 風險評估新增「AI 撰寫的程式碼有錯誤或偏離需求」；目錄樹加入新的文件
