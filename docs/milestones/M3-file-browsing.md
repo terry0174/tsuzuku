@@ -17,6 +17,8 @@
 - 開啟方式：命令列參數、拖放、「開啟檔案」與「開啟資料夾」對話框
 - 快速鍵系統：`KeyAction`、`KeyContext`、`KeyboardShortcutManager` 與四個情境的預設快速鍵；可以在 settings.json 中改寫
 - 主視窗：工具列（上一頁、下一頁、上一層、重新整理、目前的位置）、選單、狀態列
+- 啟動時沒有指定位置時，開啟上次關閉時的位置（`viewer.last_location`）
+- 版面依「字體大小」與「縮圖大小」兩個設定計算，不寫死像素：兩者在 M3 先從 settings.json 讀取，設定介面在 M6
 - 驗收用的測試資料腳本（含一萬個檔案的資料夾與無法存取的資料夾）
 
 **不包含**：
@@ -24,7 +26,8 @@
 - 讀取檔案內容（`Vfs::Read`）、`LoadError`：M4，與 `ImageLoader` 一起
 - 進入壓縮檔（`ArchiveBackend`）、壓縮檔內的路徑：M9（ZIP）、M17（RAR、7z）。M3 中壓縮檔只是清單中的一個項目
 - 開啟圖片（預覽模式）、切換到下一個資料夾或壓縮檔的操作、`Vfs` 的清單快取：M7。同層的計算（下一卷是哪一個）M3 先完成並測試
-- 多選、右鍵選單、檔案操作、縮圖大小的調整、縮圖模式的快速鍵（自訂方向鍵、Enter 等）、只開一個視窗：M6
+- 多選、右鍵選單、檔案操作、縮圖模式的快速鍵（自訂方向鍵、Enter 等）、只開一個視窗：M6
+- 調整字體大小與縮圖大小的介面（設定對話框；縮圖大小另有 Ctrl+=、Ctrl+-）：M6
 - 快速鍵設定介面：M15
 - 閱讀進度的標示：M10
 - 可以輸入的路徑列：M3 只顯示，需要時再加
@@ -104,8 +107,21 @@
 | 設定 | M3 的用途 |
 |------|-----------|
 | `viewer.sort.key`、`viewer.sort.descending` | 以選單切換，關閉程式時存檔 |
-| `viewer.thumbnail_mode.thumbnail_size` | 格子的大小（預設 200 像素）；M3 只讀取，調整大小在 M6 |
+| `viewer.last_location` | 關閉程式時記下目前的位置（`host` 與 `inner` 分開存）；啟動時沒有指定位置就開啟它 |
+| `ui.font_size` | 整個介面的字體大小（點），0 表示依系統（預設），範圍 8–32；啟動時套用。M3 只讀取，設定介面在 M6 |
+| `viewer.thumbnail_mode.thumbnail_size` | 圖 1 中 [7] 的大小（像素），預設 200，範圍 64–512。M3 只讀取，調整在 M6 |
 | `keyboard_shortcuts` | 只讀取；快速鍵設定介面在 M15 |
+
+### 版面隨字體大小與縮圖大小調整
+
+- 格子的寬度由縮圖大小決定；名稱區的高度是目前字體的兩行高，字體變大時名稱不會被切掉
+- 選單、工具列、狀態列與訊息畫面都使用程式的字體，不另外指定像素大小
+- 執行中字體或縮圖大小改變時（M6 的設定介面），格狀區重新計算格子大小；M3 以測試確認
+
+### 啟動時的位置
+
+- 有指定位置（命令列）時開啟指定的位置；沒有時開啟 `viewer.last_location`
+- 上次的位置在背景確認：找不到或無法存取時（例如外接硬碟沒有接上），改為顯示提示畫面（圖 3），不顯示錯誤；網路磁碟機沒有回應時，畫面也不會停住
 
 ### 效能
 
@@ -175,7 +191,7 @@
 ```
 
 1. 圖示：正方形，邊長為「縮圖大小」設定（預設 200 像素）。M3 的系統圖示以原本的大小置中，不放大到填滿
-2. 名稱：置中，最多兩行
+2. 名稱：置中，最多兩行；高度依字體大小計算
 
 選取的項目以系統的選取色標示整格。
 
@@ -198,7 +214,7 @@
 
 1. 選單列與工具列，同圖 1
 2. 訊息：
-   - 啟動時沒有指定位置：「把資料夾或圖片拖放到這裡，或從「檔案」選單開啟」（見待確認問題 2）
+   - 啟動時沒有指定位置，上次的位置也找不到：「把資料夾或圖片拖放到這裡，或從「檔案」選單開啟」
    - 列出超過 0.3 秒：「正在讀取…」
    - 空的資料夾：「這個資料夾是空的」
    - 失敗：「無法開啟這個資料夾」
@@ -228,18 +244,18 @@
   - 測試：`tests/vfs/test_Vfs.cpp`，以假後端測試 project_plan 的導覽範例（資料夾與壓縮檔混合的同層、最前與最後、排序方式不同時）
 - [ ] 5. **`ContentNavigator`**：背景列出、目前位置、瀏覽記錄、上一層、同層切換、重新整理、錯誤、回來時要選取的項目
   - 測試：`tests/vfs/test_ContentNavigator.cpp`，以假後端測試 signal 的順序、上一頁與下一頁、新的位置清除「下一頁」、連續切換時只採用最後的結果、列出失敗
-- [ ] 6. **設定**：`viewer.sort`、`viewer.thumbnail_mode.thumbnail_size`、`keyboard_shortcuts`
-  - 測試：`tests/core/test_Settings.cpp` 加上預設值、不合法的值與存檔
+- [ ] 6. **設定**：`viewer.sort`、`viewer.last_location`、`ui.font_size`、`viewer.thumbnail_mode.thumbnail_size`、`keyboard_shortcuts`
+  - 測試：`tests/core/test_Settings.cpp` 加上預設值、超出範圍與不合法的值、存檔
 - [ ] 7. **快速鍵系統**：`KeyAction`、`KeyContext`、`KeyboardShortcutManager`、預設快速鍵、從設定改寫、衝突偵測、建立 `QAction`
   - 測試：`tests/core/test_KeyboardShortcutManager.cpp`，含衝突規則（同一情境、模式與全域、不同模式之間可以重複）、不合法的設定、改寫後 `QAction` 的快速鍵跟著更新
 - [ ] 8. **`ThumbnailModel`**：項目的名稱、圖示、完整名稱的提示；位置改變與排序改變時更新
   - 測試：`tests/ui/test_ThumbnailModel.cpp`
-- [ ] 9. **`ThumbnailPanel`**：格狀區（圖 2）、訊息畫面（圖 3）、雙擊或 Enter 開啟、回來時選取並捲動
-  - 測試：`tests/ui/test_ThumbnailPanel.cpp`，以 Qt Test 模擬雙擊與按鍵
-- [ ] 10. **主視窗**：工具列、選單、狀態列、視窗標題、滑鼠側鍵、快速鍵；`--screenshot` 等列出完成後再截圖
+- [ ] 9. **`ThumbnailPanel`**：格狀區（圖 2）、訊息畫面（圖 3）、雙擊或 Enter 開啟、回來時選取並捲動；格子大小依字體與縮圖大小計算
+  - 測試：`tests/ui/test_ThumbnailPanel.cpp`，以 Qt Test 模擬雙擊與按鍵；改變字體大小與縮圖大小後，格子大小跟著改變
+- [ ] 10. **主視窗**：工具列、選單、狀態列、視窗標題、滑鼠側鍵、快速鍵、啟動時套用字體大小；`--screenshot` 等列出完成後再截圖
   - 測試：`tests/ui/test_MainWindow.cpp` 加上導覽按鈕的狀態、排序選單、狀態列的文字
-- [ ] 11. **開啟方式**：命令列參數、拖放、「開啟檔案」與「開啟資料夾」對話框，依「開啟路徑的規則」
-  - 測試：`tests/ui/test_MainWindow.cpp` 加上模擬拖放（單一、多個、圖片、不存在的路徑）
+- [ ] 11. **開啟方式**：命令列參數、拖放、「開啟檔案」與「開啟資料夾」對話框，依「開啟路徑的規則」；沒有指定位置時開啟上次的位置
+  - 測試：`tests/ui/test_MainWindow.cpp` 加上模擬拖放（單一、多個、圖片、不存在的路徑）、上次的位置（存在、已刪除）
 - [ ] 12. **驗收用的測試資料與效能確認**：`scripts/make-test-folders.ps1` 在暫存資料夾建立驗收用的資料夾（見「驗收清單」），`-Remove` 刪除；以 Release 建置確認一萬個檔案的速度，結果寫在工作紀錄
 - [ ] 13. **文件與翻譯**：project_plan（VFS 介面的調整、列出的方式、目錄樹）；新的介面文字的正體中文翻譯
 
@@ -265,17 +281,18 @@
 | 12 | 「檔案 → 開啟資料夾…」（Ctrl+Shift+O）與「檔案 → 開啟檔案…」（Ctrl+O） | 依選擇的資料夾或檔案開啟，規則同拖放 | |
 | 13 | 執行 Release 版：`build\dev-release\tsuzuku.exe --verbose "%TEMP%\tsuzuku-test\10000-files"`，並上下快速捲動 | 1 秒內顯示；捲動流暢；記錄檔中列出 10,000 個項目的耗時在 0.5 秒內 | |
 | 14 | 關閉程式，在 `%LOCALAPPDATA%\Tsuzuku\settings.json` 加上 `"keyboard_shortcuts": {"global": {"go_up": "Alt+Up"}}`，再開啟 | Alt+↑ 回到上一層，Backspace 不再有作用；改成不合法的值（例如 `"Ctrl+Nope"`）時恢復 Backspace，記錄檔有警告 | |
-| 15 | 驗收結束後刪除測試資料：`powershell -ExecutionPolicy Bypass -File scripts\make-test-folders.ps1 -Remove` | `%TEMP%\tsuzuku-test` 被刪除（含無法存取的資料夾） | |
+| 15 | 不指定位置執行 `build\dev\tsuzuku.exe`；關閉後把那個資料夾改名，再執行一次 | 開啟上次關閉時的位置；改名後顯示提示畫面，不顯示錯誤 | |
+| 16 | 關閉程式，在 settings.json 的 `ui` 中加上 `"font_size": 16`，在 `viewer` 中加上 `"thumbnail_mode": {"thumbnail_size": 120}`，再開啟 | 選單、工具列、狀態列與名稱的字變大，名稱沒有被切掉；格子變小。改回後恢復 | |
+| 17 | 驗收結束後刪除測試資料：`powershell -ExecutionPolicy Bypass -File scripts\make-test-folders.ps1 -Remove` | `%TEMP%\tsuzuku-test` 被刪除（含無法存取的資料夾） | |
 
 ## 待確認問題
 
-1. **線框圖與選單**：圖 1 到圖 3 與「選單」是否 OK？MangaMeeyaCE 中有沒有你習慣、想沿用的瀏覽操作？
-2. **啟動時沒有指定位置**（直接執行 `tsuzuku.exe`）要顯示什麼？
-   - (a) 提示畫面（圖 3：「把資料夾或圖片拖放到這裡…」）
-   - (b) 上次關閉時的位置；找不到時顯示提示畫面
-   - (c) 系統的「圖片」資料夾
+已確認（2026-11-13）：
 
-   建議 (b)：每天接著看同一套漫畫時，不必每次重新找資料夾。這需要在設定中多記一個位置（`viewer.last_location`），project_plan 的設定項目會一併補上
+1. **線框圖與選單**：圖 1 到圖 3 與「選單」照計畫
+2. **啟動時沒有指定位置**：開啟上次關閉時的位置，找不到時顯示提示畫面（`viewer.last_location`）
+
+負責人另外提出：字體大小（整個介面）與縮圖大小（圖 1 的 [7]）之後可以設定，會影響版面。project_plan 原本沒有寫字體大小；縮圖大小只有設定值與快速鍵。兩者補進 project_plan，設定介面放在 M6 的基本設定介面；M3 的版面依兩者計算，先從 settings.json 讀取（驗收清單第 16 項）
 
 ## 實作時的決定
 
