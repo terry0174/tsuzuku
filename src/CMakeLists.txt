@@ -17,6 +17,8 @@ qt_add_library(tsuzuku_core STATIC
     diagnostics/Logger.cpp
     diagnostics/Logger.h
     diagnostics/LogLevel.h
+    utils/NaturalSort.cpp
+    utils/NaturalSort.h
     vfs/VfsError.cpp
     vfs/VfsError.h
     vfs/VfsNode.cpp

@@ -50,6 +50,14 @@ tsuzuku_add_test(test_Logger
     SOURCES diagnostics/test_Logger.cpp
     LIBRARIES tsuzuku_core
 )
+tsuzuku_add_test(test_NaturalSort
+    SOURCES utils/test_NaturalSort.cpp
+    LIBRARIES tsuzuku_core
+)
+tsuzuku_add_test(test_Sorting
+    SOURCES vfs/test_Sorting.cpp
+    LIBRARIES tsuzuku_core
+)
 tsuzuku_add_test(test_VfsTypes
     SOURCES vfs/test_VfsTypes.cpp
     LIBRARIES tsuzuku_core

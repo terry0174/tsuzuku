@@ -1,10 +1,22 @@
 #include "vfs/VfsNode.h"
 
+#include <algorithm>
 #include <array>
+
+#include "utils/NaturalSort.h"
 
 namespace tsuzuku {
 
 namespace {
+
+template <typename T>
+int Compare(const T& a, const T& b)
+{
+    if (a < b) {
+        return -1;
+    }
+    return b < a ? 1 : 0;
+}
 
 // The formats in docs/project_plan.md, 支援格式.
 constexpr std::array kImageExtensions{
@@ -43,6 +55,31 @@ NodeKind KindFromFileName(QStringView name)
         return NodeKind::Archive;
     }
     return NodeKind::Other;
+}
+
+void SortNodes(QList<VfsNode>& nodes, const SortOptions& options)
+{
+    const NaturalCollator collator;
+    std::sort(nodes.begin(), nodes.end(), [&](const VfsNode& a, const VfsNode& b) {
+        if (a.IsContainer() != b.IsContainer()) {
+            return a.IsContainer();
+        }
+        int result = 0;
+        switch (options.key) {
+            case SortKey::Modified:
+                result = Compare(a.modified, b.modified);
+                break;
+            case SortKey::Size:
+                result = Compare(a.size, b.size);
+                break;
+            case SortKey::Name:
+                break;
+        }
+        if (result == 0) {
+            result = collator.Compare(a.name, b.name);
+        }
+        return options.descending ? result > 0 : result < 0;
+    });
 }
 
 }  // namespace tsuzuku
