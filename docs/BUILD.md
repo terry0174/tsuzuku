@@ -147,10 +147,10 @@ Qt 以 [Qt 的線上安裝程式](https://www.qt.io/download-qt-installer)安裝
 
 ## 程式碼格式
 
-格式由 [.clang-format](../.clang-format) 決定，以 clang-format 22 整理（與 Visual Studio 2026 Build Tools 內附的版本相同，CI 也以 22 版檢查）：
+格式由 [.clang-format](../.clang-format) 決定，以 clang-format 22.1.3 整理（Visual Studio 2026 Build Tools 內附的版本，CI 也使用同一版；修正版之間的排版也可能不同）：
 
 - Windows：`scripts\build.cmd format`
-- macOS、Linux：安裝 clang-format 22（例如 `pipx install 'clang-format==22.*'`）後，在專案的根目錄執行：
+- macOS、Linux：安裝同一版的 clang-format（例如 `pipx install 'clang-format==22.1.3'`）後，在專案的根目錄執行：
 
   ```sh
   find src tests \( -name '*.cpp' -o -name '*.h' \) -exec clang-format -i {} +
