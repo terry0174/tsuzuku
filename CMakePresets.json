@@ -108,7 +108,7 @@
     {
       "name": "ci",
       "hidden": true,
-      "description": "CI (.github/workflows/ci.yml): release-only vcpkg triplets from vcpkg-triplets/; install-qt-action sets QT_ROOT_DIR",
+      "description": "CI (.github/workflows/ci.yml): release-only vcpkg triplets from vcpkg-triplets/; install-qt-action sets QT_ROOT_DIR. The host triplet is vcpkg's default, but set explicitly: only then does vcpkg put the host tools (pkgconf) on CMAKE_PROGRAM_PATH when the target triplet differs.",
       "cacheVariables": {
         "CMAKE_PREFIX_PATH": "$env{QT_ROOT_DIR}"
       }
@@ -117,19 +117,28 @@
       "name": "ci-windows",
       "displayName": "CI Windows",
       "inherits": ["ci", "windows-release"],
-      "cacheVariables": { "VCPKG_TARGET_TRIPLET": "x64-windows-release" }
+      "cacheVariables": {
+        "VCPKG_TARGET_TRIPLET": "x64-windows-release",
+        "VCPKG_HOST_TRIPLET": "x64-windows"
+      }
     },
     {
       "name": "ci-macos",
       "displayName": "CI macOS",
       "inherits": ["ci", "macos-release"],
-      "cacheVariables": { "VCPKG_TARGET_TRIPLET": "arm64-osx-release" }
+      "cacheVariables": {
+        "VCPKG_TARGET_TRIPLET": "arm64-osx-release",
+        "VCPKG_HOST_TRIPLET": "arm64-osx"
+      }
     },
     {
       "name": "ci-linux",
       "displayName": "CI Linux",
       "inherits": ["ci", "linux-release"],
-      "cacheVariables": { "VCPKG_TARGET_TRIPLET": "x64-linux-release" }
+      "cacheVariables": {
+        "VCPKG_TARGET_TRIPLET": "x64-linux-release",
+        "VCPKG_HOST_TRIPLET": "x64-linux"
+      }
     }
   ],
   "buildPresets": [
