@@ -1,0 +1,275 @@
+#include <QDir>
+#include <QFile>
+#include <QTemporaryDir>
+#include <QTest>
+#include <QTimeZone>
+
+#include <algorithm>
+
+#include "vfs/FileSystemBackend.h"
+
+#ifdef Q_OS_WIN
+#define NOMINMAX
+#include <windows.h>
+
+#include <aclapi.h>
+#endif
+
+namespace tsuzuku {
+
+class TestFileSystemBackend : public QObject {
+    Q_OBJECT
+
+private slots:
+    void list_folder_returnsFilesAndFolders();
+    void list_unicodeNames_keepsNames();
+    void list_hiddenFiles_areSkipped();
+    void list_emptyFolder_returnsNoItemsAndNoError();
+    void list_missingFolder_returnsNotFound();
+    void list_file_returnsNotAFolder();
+    void list_folderWithoutPermission_returnsAccessDenied();
+};
+
+namespace {
+
+const QDateTime kModified(QDate(2025, 6, 1), QTime(8, 30), QTimeZone::UTC);
+
+// Creates a file with size bytes, modified at kModified.
+void CreateFile(const QString& path, qint64 size)
+{
+    QFile file(path);
+    QVERIFY2(file.open(QIODevice::WriteOnly), qPrintable(path));
+    QCOMPARE(file.write(QByteArray(size, 'x')), size);
+    QVERIFY(file.setFileTime(kModified, QFileDevice::FileModificationTime));
+}
+
+const VfsNode* Find(const QList<VfsNode>& nodes, const QString& name)
+{
+    const auto it = std::find_if(nodes.begin(), nodes.end(),
+                                 [&](const VfsNode& node) { return node.name == name; });
+    return it == nodes.end() ? nullptr : &*it;
+}
+
+QStringList SortedNames(const QList<VfsNode>& nodes)
+{
+    QStringList names;
+    for (const VfsNode& node : nodes) {
+        names << node.name;
+    }
+    names.sort();
+    return names;
+}
+
+// Takes away the permission to list a folder until destroyed: a deny entry in
+// the ACL on Windows, the permission bits elsewhere.
+class ListingDenied {
+public:
+    explicit ListingDenied(const QString& folder) : folder_(folder)
+    {
+#ifdef Q_OS_WIN
+        const std::wstring path = QDir::toNativeSeparators(folder).toStdWString();
+        PACL old_acl = nullptr;
+        if (GetNamedSecurityInfoW(path.c_str(), SE_FILE_OBJECT, DACL_SECURITY_INFORMATION, nullptr,
+                                  nullptr, &old_acl, nullptr, &descriptor_) != ERROR_SUCCESS) {
+            return;
+        }
+        EXPLICIT_ACCESS_W deny{};
+        deny.grfAccessPermissions = FILE_LIST_DIRECTORY;
+        deny.grfAccessMode = DENY_ACCESS;
+        deny.grfInheritance = NO_INHERITANCE;
+        BuildTrusteeWithNameW(&deny.Trustee, const_cast<LPWSTR>(L"CURRENT_USER"));
+        PACL new_acl = nullptr;
+        if (SetEntriesInAclW(1, &deny, old_acl, &new_acl) == ERROR_SUCCESS) {
+            applied_ = SetNamedSecurityInfoW(const_cast<LPWSTR>(path.c_str()), SE_FILE_OBJECT,
+                                             DACL_SECURITY_INFORMATION, nullptr, nullptr, new_acl,
+                                             nullptr) == ERROR_SUCCESS;
+            LocalFree(new_acl);
+        }
+        old_acl_ = old_acl;
+#else
+        applied_ = QFile::setPermissions(folder, QFileDevice::Permissions());
+#endif
+    }
+
+    ~ListingDenied()
+    {
+#ifdef Q_OS_WIN
+        if (applied_) {
+            const std::wstring path = QDir::toNativeSeparators(folder_).toStdWString();
+            SetNamedSecurityInfoW(const_cast<LPWSTR>(path.c_str()), SE_FILE_OBJECT,
+                                  DACL_SECURITY_INFORMATION, nullptr, nullptr, old_acl_, nullptr);
+        }
+        if (descriptor_ != nullptr) {
+            LocalFree(descriptor_);
+        }
+#else
+        QFile::setPermissions(
+            folder_, QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner);
+#endif
+    }
+
+    ListingDenied(const ListingDenied&) = delete;
+    ListingDenied& operator=(const ListingDenied&) = delete;
+
+    bool IsApplied() const { return applied_; }
+
+private:
+    QString folder_;
+    bool applied_ = false;
+#ifdef Q_OS_WIN
+    PSECURITY_DESCRIPTOR descriptor_ = nullptr;  // owns old_acl_
+    PACL old_acl_ = nullptr;
+#endif
+};
+
+}  // namespace
+
+void TestFileSystemBackend::list_folder_returnsFilesAndFolders()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    CreateFile(dir.filePath(QStringLiteral("001.jpg")), 100);
+    CreateFile(dir.filePath(QStringLiteral("第01卷.zip")), 50);
+    CreateFile(dir.filePath(QStringLiteral("readme.txt")), 10);
+    QVERIFY(QDir(dir.path()).mkdir(QStringLiteral("第1話")));
+
+    FileSystemBackend backend;
+    const VfsListing listing = backend.List(VfsPath{dir.path(), QString()});
+
+    QVERIFY(!listing.error.has_value());
+    QCOMPARE(SortedNames(listing.nodes),
+             (QStringList{QStringLiteral("001.jpg"), QStringLiteral("readme.txt"),
+                          QStringLiteral("第01卷.zip"), QStringLiteral("第1話")}));
+    const VfsNode* image = Find(listing.nodes, QStringLiteral("001.jpg"));
+    QVERIFY(image != nullptr);
+    QCOMPARE(image->kind, NodeKind::Image);
+    QCOMPARE(image->size, qint64(100));
+    QCOMPARE(image->modified, kModified);
+    QCOMPARE(image->path, (VfsPath{dir.path() + QStringLiteral("/001.jpg"), QString()}));
+
+    const VfsNode* archive = Find(listing.nodes, QStringLiteral("第01卷.zip"));
+    QVERIFY(archive != nullptr);
+    QCOMPARE(archive->kind, NodeKind::Archive);
+    QCOMPARE(archive->size, qint64(50));
+
+    const VfsNode* other = Find(listing.nodes, QStringLiteral("readme.txt"));
+    QVERIFY(other != nullptr);
+    QCOMPARE(other->kind, NodeKind::Other);
+
+    const VfsNode* folder = Find(listing.nodes, QStringLiteral("第1話"));
+    QVERIFY(folder != nullptr);
+    QCOMPARE(folder->kind, NodeKind::Folder);
+    QCOMPARE(folder->size, qint64(0));
+    QCOMPARE(folder->path, (VfsPath{dir.path() + QStringLiteral("/第1話"), QString()}));
+}
+
+void TestFileSystemBackend::list_unicodeNames_keepsNames()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QStringList names{QStringLiteral("日本語のファイル.jpg"), QStringLiteral("中文檔名.png"),
+                            QStringLiteral("한국어.gif"), QStringLiteral("😀 emoji.webp"),
+                            QStringLiteral("Ünïcödé.bmp")};
+    for (const QString& name : names) {
+        CreateFile(dir.filePath(name), 1);
+    }
+
+    FileSystemBackend backend;
+    const VfsListing listing = backend.List(VfsPath{dir.path(), QString()});
+
+    QVERIFY(!listing.error.has_value());
+    QStringList expected = names;
+    expected.sort();
+    QCOMPARE(SortedNames(listing.nodes), expected);
+    for (const VfsNode& node : listing.nodes) {
+        QCOMPARE(node.kind, NodeKind::Image);
+    }
+}
+
+void TestFileSystemBackend::list_hiddenFiles_areSkipped()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    CreateFile(dir.filePath(QStringLiteral("visible.jpg")), 1);
+#ifdef Q_OS_WIN
+    const QString hidden = dir.filePath(QStringLiteral("Thumbs.db"));
+    CreateFile(hidden, 1);
+    QVERIFY(SetFileAttributesW(QDir::toNativeSeparators(hidden).toStdWString().c_str(),
+                               FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM));
+#else
+    CreateFile(dir.filePath(QStringLiteral(".DS_Store")), 1);
+#endif
+
+    FileSystemBackend backend;
+    const VfsListing listing = backend.List(VfsPath{dir.path(), QString()});
+
+    QVERIFY(!listing.error.has_value());
+    QCOMPARE(SortedNames(listing.nodes), QStringList{QStringLiteral("visible.jpg")});
+}
+
+void TestFileSystemBackend::list_emptyFolder_returnsNoItemsAndNoError()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+
+    FileSystemBackend backend;
+    const VfsListing listing = backend.List(VfsPath{dir.path(), QString()});
+
+    QVERIFY(listing.nodes.isEmpty());
+    QVERIFY(!listing.error.has_value());
+}
+
+void TestFileSystemBackend::list_missingFolder_returnsNotFound()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const VfsPath missing{dir.path() + QStringLiteral("/不存在"), QString()};
+
+    FileSystemBackend backend;
+    const VfsListing listing = backend.List(missing);
+
+    QVERIFY(listing.nodes.isEmpty());
+    QVERIFY(listing.error.has_value());
+    QCOMPARE(listing.error->kind, VfsError::Kind::NotFound);
+    QCOMPARE(listing.error->path, missing);
+}
+
+void TestFileSystemBackend::list_file_returnsNotAFolder()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString file = dir.filePath(QStringLiteral("001.jpg"));
+    CreateFile(file, 1);
+
+    FileSystemBackend backend;
+    const VfsListing listing = backend.List(VfsPath{file, QString()});
+
+    QVERIFY(listing.nodes.isEmpty());
+    QVERIFY(listing.error.has_value());
+    QCOMPARE(listing.error->kind, VfsError::Kind::NotAFolder);
+}
+
+void TestFileSystemBackend::list_folderWithoutPermission_returnsAccessDenied()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString folder = dir.filePath(QStringLiteral("no-access"));
+    QVERIFY(QDir(dir.path()).mkdir(QStringLiteral("no-access")));
+    CreateFile(folder + QStringLiteral("/001.jpg"), 1);
+
+    const ListingDenied denied(folder);
+    QVERIFY(denied.IsApplied());
+
+    FileSystemBackend backend;
+    const VfsListing listing = backend.List(VfsPath{folder, QString()});
+
+    QVERIFY(listing.nodes.isEmpty());
+    QVERIFY(listing.error.has_value());
+    QCOMPARE(listing.error->kind, VfsError::Kind::AccessDenied);
+    QVERIFY(!listing.error->detail.isEmpty());
+}
+
+}  // namespace tsuzuku
+
+QTEST_GUILESS_MAIN(tsuzuku::TestFileSystemBackend)
+#include "test_FileSystemBackend.moc"

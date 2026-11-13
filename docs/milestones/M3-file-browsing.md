@@ -239,7 +239,7 @@
   - 測試：`tests/vfs/test_VfsTypes.cpp`，含磁碟機根目錄、網路路徑與大小寫不同的副檔名
 - [x] 2. **自然排序與項目排序**：排序規則見「設計重點」；自然排序是通用的工具，放在 `src/utils/NaturalSort`
   - 測試：`tests/utils/test_NaturalSort.cpp`、`tests/vfs/test_Sorting.cpp`，含數字、開頭的 0、全形數字、大小寫、日文、中文、emoji，資料夾在前、各種排序方式與反向，相同時順序固定
-- [ ] 3. **`FileSystemBackend`**：以 `QDirListing` 列出，空的結果以 `std::filesystem` 確認原因
+- [x] 3. **`FileSystemBackend`**：以 `QDirListing` 列出，空的結果以 `std::filesystem` 確認原因
   - 測試：`tests/vfs/test_FileSystemBackend.cpp`，在 `QTemporaryDir` 中建立檔案：類型、大小、修改時間、Unicode 檔名、隱藏檔、空的資料夾、找不到、不是資料夾、拒絕存取（Windows 以 ACL 設定、macOS 與 Linux 以檔案權限設定）
 - [ ] 4. **`Vfs`**：列出（交給後端，再排序）、`Parse()`、`Parent()`、`NextSibling()`、`PreviousSibling()`
   - 測試：`tests/vfs/test_Vfs.cpp`，以假後端測試 project_plan 的導覽範例（資料夾與壓縮檔混合的同層、最前與最後、排序方式不同時）

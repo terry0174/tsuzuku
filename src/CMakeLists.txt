@@ -19,6 +19,9 @@ qt_add_library(tsuzuku_core STATIC
     diagnostics/LogLevel.h
     utils/NaturalSort.cpp
     utils/NaturalSort.h
+    vfs/FileSystemBackend.cpp
+    vfs/FileSystemBackend.h
+    vfs/IVfsBackend.h
     vfs/VfsError.cpp
     vfs/VfsError.h
     vfs/VfsNode.cpp
