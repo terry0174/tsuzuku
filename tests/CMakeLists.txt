@@ -18,6 +18,7 @@ function(tsuzuku_add_test name)
     target_link_libraries(${name} PRIVATE Qt6::Test ${arg_LIBRARIES})
     target_compile_definitions(${name} PRIVATE TSUZUKU_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
     tsuzuku_enable_warnings(${name})
+    tsuzuku_copy_runtime_dlls(${name})
     add_test(NAME ${name} COMMAND ${name})
     set_tests_properties(${name} PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_FORCE_STDERR_LOGGING=1"

@@ -4,6 +4,11 @@ cmake_minimum_required(VERSION 3.22)
 set(CMAKE_OSX_DEPLOYMENT_TARGET "13.0" CACHE STRING "Minimum macOS version")
 set(CMAKE_OSX_ARCHITECTURES "arm64" CACHE STRING "Target architectures (Apple Silicon only)")
 
+# The vcpkg DLLs are copied by tsuzuku_copy_runtime_dlls() instead of vcpkg's
+# z-applocal step; see cmake/RuntimeDlls.cmake. Must be set before project(),
+# which loads the vcpkg toolchain.
+set(VCPKG_APPLOCAL_DEPS OFF)
+
 project(Tsuzuku
     VERSION 0.1.0
     DESCRIPTION "Cross-platform manga viewer"
@@ -44,6 +49,7 @@ find_package(libzip CONFIG REQUIRED)
 find_package(LibArchive 3.6 REQUIRED)
 
 include(cmake/CompilerWarnings.cmake)
+include(cmake/RuntimeDlls.cmake)
 
 add_subdirectory(src)
 

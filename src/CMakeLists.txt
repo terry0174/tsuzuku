@@ -44,9 +44,10 @@ set_target_properties(tsuzuku PROPERTIES
 )
 target_link_libraries(tsuzuku PRIVATE tsuzuku_core Qt6::Widgets)
 tsuzuku_enable_warnings(tsuzuku)
+tsuzuku_copy_runtime_dlls(tsuzuku)
 
 # Make the build tree runnable on Windows: copy the Qt DLLs and plugins next to
-# the executable. vcpkg already copies its own DLLs.
+# the executable.
 if(WIN32)
     add_custom_command(TARGET tsuzuku POST_BUILD
         COMMAND Qt6::windeployqt --no-translations --no-compiler-runtime
