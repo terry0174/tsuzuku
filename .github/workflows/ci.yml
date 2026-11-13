@@ -80,6 +80,12 @@ jobs:
           arch: ${{ matrix.qt-arch }}
           modules: qtimageformats
           cache: true
+          # Since Qt 6.11, the Windows packages are in one repository folder per
+          # architecture. aqtinstall supports that since commit 7e5a5c3
+          # (2026-03), which is not in a release yet (the latest, 3.3.0, is
+          # from 2025-06), so install a fixed commit. Go back to a release
+          # (the aqtversion input) once one includes it.
+          aqtsource: git+https://github.com/miurahr/aqtinstall.git@5a49f2b391ae8ee1d3c0dd87f8b33c1d49a4deb7
 
       - name: Set up vcpkg
         shell: bash
