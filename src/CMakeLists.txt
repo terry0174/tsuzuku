@@ -6,8 +6,11 @@ qt_add_library(tsuzuku_core STATIC
     core/AppPaths.h
     core/CommandLine.cpp
     core/CommandLine.h
+    core/Settings.cpp
+    core/Settings.h
     diagnostics/EnvironmentInfo.cpp
     diagnostics/EnvironmentInfo.h
+    diagnostics/LogLevel.h
 )
 target_include_directories(tsuzuku_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_definitions(tsuzuku_core PUBLIC TSUZUKU_VERSION="${PROJECT_VERSION}")

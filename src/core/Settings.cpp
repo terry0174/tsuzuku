@@ -1,0 +1,296 @@
+#include "core/Settings.h"
+
+#include <cmath>
+#include <initializer_list>
+#include <utility>
+
+#include <QDateTime>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonDocument>
+#include <QJsonParseError>
+#include <QJsonValue>
+#include <QList>
+#include <QSaveFile>
+
+namespace tsuzuku {
+
+namespace {
+
+const QString kLanguage = QStringLiteral("ui.language");
+const QString kWindowGeometry = QStringLiteral("ui.window_geometry");
+const QString kLogLevel = QStringLiteral("diagnostics.log_level");
+const QString kMaxLogFiles = QStringLiteral("diagnostics.max_log_files");
+
+constexpr int kDefaultMaxLogFiles = 10;
+constexpr int kLargestMaxLogFiles = 100;
+
+bool IsOneOf(const QJsonValue& value, std::initializer_list<const char*> allowed)
+{
+    if (!value.isString()) {
+        return false;
+    }
+    const QString text = value.toString();
+    for (const char* item : allowed) {
+        if (text == QLatin1String(item)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool IsLanguage(const QJsonValue& value)
+{
+    return IsOneOf(value, {"zh-TW", "en"});
+}
+
+bool IsBase64(const QJsonValue& value)
+{
+    return value.isString() &&
+           QByteArray::fromBase64Encoding(value.toString().toLatin1(),
+                                          QByteArray::AbortOnBase64DecodingErrors)
+                   .decodingStatus == QByteArray::Base64DecodingStatus::Ok;
+}
+
+bool IsLogLevel(const QJsonValue& value)
+{
+    return IsOneOf(value, {"debug", "info", "warning"});
+}
+
+bool IsMaxLogFiles(const QJsonValue& value)
+{
+    if (!value.isDouble()) {
+        return false;
+    }
+    const double number = value.toDouble();
+    return number == std::floor(number) && number >= 1 && number <= kLargestMaxLogFiles;
+}
+
+// A setting this version knows: where it is, its default and how to check it.
+struct KnownKey {
+    QString path;
+    QJsonValue default_value;
+    bool (*is_valid)(const QJsonValue&);
+};
+
+const QList<KnownKey>& KnownKeys()
+{
+    static const QList<KnownKey> keys{
+        {kLanguage, QStringLiteral("zh-TW"), IsLanguage},
+        {kWindowGeometry, QString(), IsBase64},
+        {kLogLevel, QStringLiteral("info"), IsLogLevel},
+        {kMaxLogFiles, kDefaultMaxLogFiles, IsMaxLogFiles},
+    };
+    return keys;
+}
+
+// Value at a dotted path such as "ui.language"; undefined when missing.
+QJsonValue ValueAt(const QJsonObject& root, const QString& path)
+{
+    QJsonValue value = root;
+    for (const QString& key : path.split(QLatin1Char('.'))) {
+        if (!value.isObject()) {
+            return QJsonValue(QJsonValue::Undefined);
+        }
+        value = value.toObject().value(key);
+    }
+    return value;
+}
+
+// Sets the value at a dotted path, creating the objects on the way. An
+// undefined value removes the key.
+void SetValueAt(QJsonObject& root, QStringView path, const QJsonValue& value)
+{
+    const qsizetype dot = path.indexOf(QLatin1Char('.'));
+    if (dot < 0) {
+        if (value.isUndefined()) {
+            root.remove(path.toString());
+        } else {
+            root.insert(path.toString(), value);
+        }
+        return;
+    }
+    const QString key = path.left(dot).toString();
+    QJsonObject child = root.value(key).toObject();
+    SetValueAt(child, path.mid(dot + 1), value);
+    root.insert(key, child);
+}
+
+// The stored value when it is valid, otherwise the default.
+QJsonValue ValidValue(const QJsonObject& root, const QString& path)
+{
+    for (const KnownKey& key : KnownKeys()) {
+        if (key.path == path) {
+            const QJsonValue value = ValueAt(root, path);
+            return key.is_valid(value) ? value : key.default_value;
+        }
+    }
+    return {};
+}
+
+// A JSON value in short form for messages.
+QString Describe(const QJsonValue& value)
+{
+    switch (value.type()) {
+        case QJsonValue::String:
+            return QLatin1Char('"') + value.toString() + QLatin1Char('"');
+        case QJsonValue::Double:
+            return QString::number(value.toDouble());
+        case QJsonValue::Bool:
+            return value.toBool() ? QStringLiteral("true") : QStringLiteral("false");
+        case QJsonValue::Null:
+            return QStringLiteral("null");
+        case QJsonValue::Array:
+            return QStringLiteral("[...]");
+        case QJsonValue::Object:
+            return QStringLiteral("{...}");
+        case QJsonValue::Undefined:
+            break;
+    }
+    return QStringLiteral("undefined");
+}
+
+}  // namespace
+
+Settings::Settings(QString file_path) : file_path_(std::move(file_path)) {}
+
+Settings::LoadResult Settings::Load()
+{
+    LoadResult result;
+    root_ = {};
+    save_refused_ = false;
+
+    const QFileInfo info(file_path_);
+    if (!info.exists()) {
+        return result;
+    }
+    result.file_existed = true;
+    const QString native_path = QDir::toNativeSeparators(file_path_);
+
+    QFile file(file_path_);
+    if (info.isDir() || !file.open(QIODevice::ReadOnly)) {
+        result.warnings << QStringLiteral(
+                               "cannot read the settings file %1 (%2); using the defaults and "
+                               "not saving, so that the file is not replaced")
+                               .arg(native_path, info.isDir() ? QStringLiteral("it is a folder")
+                                                              : file.errorString());
+        save_refused_ = true;
+        return result;
+    }
+
+    QJsonParseError parse_error;
+    const QJsonDocument document = QJsonDocument::fromJson(file.readAll(), &parse_error);
+    file.close();
+    if (parse_error.error != QJsonParseError::NoError || !document.isObject()) {
+        const QString reason = parse_error.error != QJsonParseError::NoError
+                                   ? QStringLiteral("%1 at offset %2")
+                                         .arg(parse_error.errorString())
+                                         .arg(parse_error.offset)
+                                   : QStringLiteral("the top level is not a JSON object");
+        const QString stamp =
+            QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss"));
+        QString backup = file_path_ + QStringLiteral(".bad-") + stamp;
+        for (int n = 2; QFileInfo::exists(backup); ++n) {
+            backup = file_path_ + QStringLiteral(".bad-") + stamp + QStringLiteral("-%1").arg(n);
+        }
+        if (QFile::rename(file_path_, backup)) {
+            result.backup_file = backup;
+            result.warnings << QStringLiteral(
+                                   "the settings file %1 is not valid (%2); it was renamed to %3 "
+                                   "and the defaults are used")
+                                   .arg(native_path, reason, QDir::toNativeSeparators(backup));
+        } else {
+            result.warnings << QStringLiteral(
+                                   "the settings file %1 is not valid (%2) and cannot be renamed; "
+                                   "using the defaults and not saving, so that the file is not "
+                                   "replaced")
+                                   .arg(native_path, reason);
+            save_refused_ = true;
+        }
+        return result;
+    }
+
+    root_ = document.object();
+    for (const KnownKey& key : KnownKeys()) {
+        const QJsonValue value = ValueAt(root_, key.path);
+        if (!value.isUndefined() && !key.is_valid(value)) {
+            result.warnings << QStringLiteral(
+                                   "setting %1 has an invalid value %2; using the default")
+                                   .arg(key.path, Describe(value));
+            SetValueAt(root_, key.path, QJsonValue(QJsonValue::Undefined));
+        }
+    }
+    return result;
+}
+
+bool Settings::Save(QString* error)
+{
+    const auto fail = [error](const QString& message) {
+        if (error != nullptr) {
+            *error = message;
+        }
+        return false;
+    };
+
+    if (save_refused_) {
+        return fail(QStringLiteral("the settings file could not be read, so it is not replaced"));
+    }
+    // Write every known key, so that the file shows all the settings.
+    for (const KnownKey& key : KnownKeys()) {
+        SetValueAt(root_, key.path, ValidValue(root_, key.path));
+    }
+    const QString folder = QFileInfo(file_path_).absolutePath();
+    if (!QDir().mkpath(folder)) {
+        return fail(
+            QStringLiteral("cannot create the folder %1").arg(QDir::toNativeSeparators(folder)));
+    }
+    QSaveFile file(file_path_);
+    if (!file.open(QIODevice::WriteOnly)) {
+        return fail(file.errorString());
+    }
+    file.write(QJsonDocument(root_).toJson(QJsonDocument::Indented));
+    if (!file.commit()) {
+        return fail(file.errorString());
+    }
+    return true;
+}
+
+QString Settings::GetLanguage() const
+{
+    return ValidValue(root_, kLanguage).toString();
+}
+
+void Settings::SetLanguage(const QString& language)
+{
+    SetValueAt(root_, kLanguage, language);
+}
+
+QByteArray Settings::GetWindowGeometry() const
+{
+    return QByteArray::fromBase64(ValidValue(root_, kWindowGeometry).toString().toLatin1());
+}
+
+void Settings::SetWindowGeometry(const QByteArray& geometry)
+{
+    SetValueAt(root_, kWindowGeometry, QString::fromLatin1(geometry.toBase64()));
+}
+
+LogLevel Settings::GetLogLevel() const
+{
+    const QString level = ValidValue(root_, kLogLevel).toString();
+    if (level == QLatin1String("debug")) {
+        return LogLevel::Debug;
+    }
+    if (level == QLatin1String("warning")) {
+        return LogLevel::Warning;
+    }
+    return LogLevel::Info;
+}
+
+int Settings::GetMaxLogFiles() const
+{
+    return ValidValue(root_, kMaxLogFiles).toInt();
+}
+
+}  // namespace tsuzuku
