@@ -37,8 +37,8 @@ find_package(WebP CONFIG REQUIRED)
 find_package(libavif CONFIG REQUIRED)
 
 # libjxl only ships pkg-config files. vcpkg builds pkgconf as a host tool
-# (Windows has no pkg-config) and puts it on CMAKE_PROGRAM_PATH; the CI presets
-# set VCPKG_HOST_TRIPLET for that (see CMakePresets.json). FindPkgConfig in
+# (Windows has no pkg-config) and puts it on CMAKE_PROGRAM_PATH; the presets set
+# VCPKG_HOST_TRIPLET for that (see CMakePresets.json). FindPkgConfig in
 # older CMake versions only searches for "pkg-config", so look for "pkgconf"
 # first.
 find_program(PKG_CONFIG_EXECUTABLE NAMES pkgconf pkg-config)

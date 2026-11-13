@@ -9,6 +9,7 @@
     {
       "name": "base",
       "hidden": true,
+      "description": "Ninja and the vcpkg toolchain. The platform presets set VCPKG_HOST_TRIPLET to vcpkg's default anyway: only then does vcpkg put the host tools (pkgconf) on CMAKE_PROGRAM_PATH when the target triplet differs, as in CI.",
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/build/${presetName}",
       "toolchainFile": "$env{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake",
@@ -49,7 +50,8 @@
       },
       "cacheVariables": {
         "CMAKE_CXX_COMPILER": "cl",
-        "VCPKG_TARGET_TRIPLET": "x64-windows"
+        "VCPKG_TARGET_TRIPLET": "x64-windows",
+        "VCPKG_HOST_TRIPLET": "x64-windows"
       }
     },
     {
@@ -62,7 +64,8 @@
         "rhs": "Darwin"
       },
       "cacheVariables": {
-        "VCPKG_TARGET_TRIPLET": "arm64-osx"
+        "VCPKG_TARGET_TRIPLET": "arm64-osx",
+        "VCPKG_HOST_TRIPLET": "arm64-osx"
       }
     },
     {
@@ -73,6 +76,9 @@
         "type": "equals",
         "lhs": "${hostSystemName}",
         "rhs": "Linux"
+      },
+      "cacheVariables": {
+        "VCPKG_HOST_TRIPLET": "x64-linux"
       }
     },
     {
@@ -108,7 +114,7 @@
     {
       "name": "ci",
       "hidden": true,
-      "description": "CI (.github/workflows/ci.yml): release-only vcpkg triplets from vcpkg-triplets/; install-qt-action sets QT_ROOT_DIR. The host triplet is vcpkg's default, but set explicitly: only then does vcpkg put the host tools (pkgconf) on CMAKE_PROGRAM_PATH when the target triplet differs.",
+      "description": "CI (.github/workflows/ci.yml): release-only vcpkg triplets from vcpkg-triplets/; install-qt-action sets QT_ROOT_DIR",
       "cacheVariables": {
         "CMAKE_PREFIX_PATH": "$env{QT_ROOT_DIR}"
       }
@@ -117,28 +123,19 @@
       "name": "ci-windows",
       "displayName": "CI Windows",
       "inherits": ["ci", "windows-release"],
-      "cacheVariables": {
-        "VCPKG_TARGET_TRIPLET": "x64-windows-release",
-        "VCPKG_HOST_TRIPLET": "x64-windows"
-      }
+      "cacheVariables": { "VCPKG_TARGET_TRIPLET": "x64-windows-release" }
     },
     {
       "name": "ci-macos",
       "displayName": "CI macOS",
       "inherits": ["ci", "macos-release"],
-      "cacheVariables": {
-        "VCPKG_TARGET_TRIPLET": "arm64-osx-release",
-        "VCPKG_HOST_TRIPLET": "arm64-osx"
-      }
+      "cacheVariables": { "VCPKG_TARGET_TRIPLET": "arm64-osx-release" }
     },
     {
       "name": "ci-linux",
       "displayName": "CI Linux",
       "inherits": ["ci", "linux-release"],
-      "cacheVariables": {
-        "VCPKG_TARGET_TRIPLET": "x64-linux-release",
-        "VCPKG_HOST_TRIPLET": "x64-linux"
-      }
+      "cacheVariables": { "VCPKG_TARGET_TRIPLET": "x64-linux-release" }
     }
   ],
   "buildPresets": [
