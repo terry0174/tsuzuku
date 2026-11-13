@@ -68,15 +68,15 @@ Windows 的作業直接以 `scripts\build.cmd` 建置與測試，順便確認這
 
 ## 工作項目
 
-- [ ] 1. **GitHub CLI**：安裝；由負責人登入
-- [ ] 2. **CI 用的 preset 與 triplet**：`CMakePresets.json` 新增 `ci-windows`、`ci-macos`、`ci-linux`（設定、建置、測試），`vcpkg-triplets/` 新增三個平台只編 Release 版的 triplet；Qt 的位置由環境變數提供
+- [x] 1. **GitHub CLI**：安裝；由負責人登入
+- [x] 2. **CI 用的 preset 與 triplet**：`CMakePresets.json` 新增 `ci-windows`、`ci-macos`、`ci-linux`（設定、建置、測試），`vcpkg-triplets/` 新增三個平台只編 Release 版的 triplet；Qt 的位置由環境變數提供
   - 驗證：在本機以 `ci-windows` 建置並通過測試
-- [ ] 3. **GCC、Clang 的警告設定**
+- [x] 3. **GCC、Clang 的警告設定**
 - [ ] 4. **CI 工作流程**：三個平台的建置與測試、快取、格式檢查；M2 期間 push 到 `m2-ci` 時執行
   - 驗證：三個平台都通過；第二次執行時快取生效
 - [ ] 5. **修正其他平台的問題**：在 macOS、Linux 才出現的編譯錯誤、警告或測試失敗。實際會遇到哪些問題，要等 CI 第一次執行後才知道
 - [ ] 6. **確認失敗會被發現**：在暫時的分支故意讓一個測試失敗，確認 CI 顯示失敗與原因，之後刪除該分支
-- [ ] 7. **文件**：`docs/BUILD.md`、README、`CLAUDE.md`（觸發與查看 CI 的方式）、project_plan.md（CI 一節與目錄樹）
+- [x] 7. **文件**：`docs/BUILD.md`、README、`CLAUDE.md`（觸發與查看 CI 的方式）、project_plan.md（CI 一節與目錄樹）
 - [ ] 8. **改為只能手動執行**：結案時移除 `m2-ci` 的自動觸發；合併到 main 後手動執行一次，確認可用
 
 ## 驗收清單
@@ -101,7 +101,13 @@ Windows 的作業直接以 `scripts\build.cmd` 建置與測試，順便確認這
 
 ## 實作時的決定
 
-（實作時填寫）
+1. **CI 用的 triplet 自訂在 `vcpkg-triplets/`**：vcpkg 內建同名的 triplet（Windows 的是官方 triplet，macOS、Linux 的是沒有經過官方測試的社群 triplet），但 macOS 的最低版本要與 `CMAKE_OSX_DEPLOYMENT_TARGET`（13.0）一致，內建的沒有設定，因此自訂。三個平台放在同一處，設定一目了然，也不受 vcpkg 修改內建 triplet 的影響。Windows 動態連結（與本機相同），macOS、Linux 靜態連結（與 vcpkg 的預設相同）
+2. **只有 Release 版 DLL 時也能複製**：`tsuzuku_copy_runtime_dlls()` 在沒有 Debug 版 DLL 時改用 Release 版，反之亦然
+3. **CI 的 preset 明確設定 `VCPKG_HOST_TRIPLET`**：值與 vcpkg 的預設相同，套件不必重新編譯。vcpkg 只有在這個變數有設定時，才會把 host triplet 的工具（pkgconf）加入 `CMAKE_PROGRAM_PATH`；CI 的目標 triplet 與 host 不同，不設定就找不到 pkgconf。macOS、Linux 的 runner 本來就有系統的 pkg-config，所以只有 Windows 會失敗
+4. **`scripts\build.cmd` 保留原本的 `VCPKG_ROOT`**：Visual Studio 2026 的 VsDevCmd 會執行 `vcpkg-init.cmd`，把 `VCPKG_ROOT` 改成 Visual Studio 內附的 vcpkg，它的版本與 `builtin-baseline` 不同
+5. **Qt 以 aqtinstall 的固定 commit 安裝**：Qt 6.11 起，線上 repository 中 Windows 的套件改為每個架構一個資料夾。aqtinstall 最新的正式版 3.3.0（2025-06）不支援，支援的修改（2026-03）還沒有發行，因此以 install-qt-action 的 `aqtsource` 安裝 master 的固定 commit；三個平台使用同一版。aqtinstall 發行新版後改回正式版
+6. **vcpkg 快取的 key 與儲存條件**：key 包含 preset、runner 映像的版本（編譯器更新會改變套件的 hash），以及 `vcpkg.json`、overlay port、triplet 的 hash；找不到完全相同的 key 時，以前綴還原較舊的快取。設定成功才以完整的 key 儲存：完全命中的快取不會再儲存，若存成不完整的快取，之後每次都要重新編譯。設定失敗時，已編譯的套件另存為 `<key>-partial-<執行編號>`，下次以前綴還原，只編譯剩下的
+7. **格式檢查以 pipx 安裝 clang-format 22**：與本機 Visual Studio 2026 Build Tools 內附的版本（22.1.3）主版本相同，避免版本不同造成排版差異
 
 ## 驗收說明
 
