@@ -18,13 +18,11 @@ function(tsuzuku_copy_runtime_dlls target)
     if(NOT release_dlls AND NOT debug_dlls)
         return()  # static triplets have no DLLs to copy
     endif()
-    # Release-only triplets (CI, vcpkg-triplets/) have no debug DLLs; their
-    # builds use a release configuration anyway.
-    if(NOT debug_dlls)
+    # Release-only triplets (CI, vcpkg-triplets/) have no debug folder: a Debug
+    # build then uses the release DLLs. With any other triplet, missing debug
+    # DLLs mean a broken installation, and the copy fails instead.
+    if(NOT EXISTS "${triplet_dir}/debug")
         set(debug_dlls ${release_dlls})
-    endif()
-    if(NOT release_dlls)
-        set(release_dlls ${debug_dlls})
     endif()
     add_custom_command(TARGET ${target} POST_BUILD
         COMMAND "${CMAKE_COMMAND}" -E copy_if_different
