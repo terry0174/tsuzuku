@@ -43,6 +43,8 @@ qt_add_library(tsuzuku_ui STATIC
     ui/AboutDialog.h
     ui/MainWindow.cpp
     ui/MainWindow.h
+    ui/Screenshot.cpp
+    ui/Screenshot.h
 )
 target_link_libraries(tsuzuku_ui PUBLIC tsuzuku_core Qt6::Widgets)
 tsuzuku_enable_warnings(tsuzuku_ui)

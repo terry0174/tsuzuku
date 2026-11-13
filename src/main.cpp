@@ -2,13 +2,21 @@
 // (tsuzuku::Application) and shows the main window.
 
 #include <QApplication>
+#include <QDir>
+#include <QFileInfo>
 #include <QMessageBox>
+#include <QTimer>
 
 #include "core/Application.h"
 #include "core/CommandLine.h"
+#include "diagnostics/LogCategories.h"
 #include "ui/MainWindow.h"
+#include "ui/Screenshot.h"
 
 namespace {
+
+// How long --screenshot waits for the window to lay out and paint.
+constexpr int kScreenshotDelayMs = 500;
 
 // Help text in a message box: GUI programs on Windows have no console.
 void ShowHelp(const QString& prefix)
@@ -54,6 +62,26 @@ int main(int argc, char* argv[])
     if (!application.GetSettingsBackupFile().isEmpty()) {
         window.ShowSettingsResetNotice(application.GetSettingsBackupFile());
     }
+    if (!command_line.options.screenshot_path.isEmpty()) {
+        // Lay out and paint the window with the real style and fonts, but do
+        // not show it on the desktop.
+        window.setAttribute(Qt::WA_DontShowOnScreen);
+    }
     window.show();
+
+    if (!command_line.options.screenshot_path.isEmpty()) {
+        const QString path = QFileInfo(command_line.options.screenshot_path).absoluteFilePath();
+        QTimer::singleShot(kScreenshotDelayMs, &window, [&window, path] {
+            QString error;
+            const bool saved = tsuzuku::SaveScreenshot(window, path, &error);
+            if (saved) {
+                qCInfo(tsuzuku::lcUi).noquote()
+                    << "Screenshot saved:" << QDir::toNativeSeparators(path);
+            } else {
+                qCWarning(tsuzuku::lcUi).noquote() << "Screenshot failed:" << error;
+            }
+            QCoreApplication::exit(saved ? 0 : 1);
+        });
+    }
     return app.exec();
 }

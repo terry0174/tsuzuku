@@ -32,6 +32,7 @@ Tsuzuku：以 C++20 與 Qt 6（Widgets）重製 MangaMeeyaCE 的漫畫閱讀器�
 - preset 預設為 `dev`（Debug），效能相關的檢查用 `dev-release`；兩者定義在本機的 `CMakeUserPresets.json`（不進版控）
 - 建置輸出很長，導向到暫存資料夾的記錄檔，再看錯誤與結尾
 - 程式在 `build/dev/tsuzuku.exe`；測試執行檔在 `build/dev/tests/`
+- **截圖檢查畫面**：`build/dev/tsuzuku.exe --screenshot <檔案.png>`，再用 Read 看圖。視窗只在記憶體中繪製，不會出現在桌面；程式照常寫入設定與記錄檔（標準位置）。不要用 `QT_QPA_PLATFORM=offscreen`，那樣找不到字型，文字會變成方框
 - 第一次 configure 時，vcpkg 會編譯相依套件（約 15 分鐘），之後使用快取
 
 ## 程式碼慣例

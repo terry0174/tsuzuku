@@ -200,7 +200,7 @@ MSVC 使用 `/W4 /WX`：警告一律視為錯誤，AI 無法忽略警告。Qt �
   - 測試：可攜模式下設定與記錄檔都寫在 `data\`、設定檔損毀的原因會寫進記錄檔
 - [x] 8. **主視窗骨架、「關於」對話框與翻譯**，並記住視窗大小與位置
   - 測試：主視窗有選單列、內容區與狀態列；視窗位置會寫進設定並還原；載入翻譯後選單顯示中文；翻譯檔沒有漏翻
-- [ ] 9. **截圖** `--screenshot`
+- [x] 9. **截圖** `--screenshot`
   - 驗證：AI 產生主視窗的截圖並檢查
 - [ ] 10. **更新文件**：README 的建置與測試說明，project_plan.md 的目錄樹與 CMake 最低版本
 
@@ -236,6 +236,7 @@ MSVC 使用 `/W4 /WX`：警告一律視為錯誤，AI 無法忽略警告。Qt �
 - **測試執行檔的位置**（工作項目 1）：Windows 上 `qt_standard_project_setup()` 會把所有執行檔放在建置資料夾的最上層，和 tsuzuku.exe 混在一起，測試因此載入 windeployqt 複製的 Qt（缺少 offscreen 外掛）而失敗。改為由 `tsuzuku_add_test()` 指定輸出到 `build/<preset>/tests/`
 - **`tsuzuku_ui` 的建立時機**（工作項目 1）：沒有原始檔的函式庫無法建立，等工作項目 8 加入主視窗時再建立；在那之前，執行檔直接連結 QtWidgets
 - **測試輸出**（工作項目 3）：Windows 上沒有主控台時（VS Code 的測試面板、CI、AI 的工具），Qt Test 會把結果送到偵錯器而不是標準輸出，測試失敗時 CTest 什麼都顯示不出來。測試執行時加上環境變數 `QT_FORCE_STDERR_LOGGING=1`，強制輸出到標準輸出
+- **截圖的方式**（工作項目 9）：原本計畫搭配 `QT_QPA_PLATFORM=offscreen` 截圖，但 offscreen 平台找不到系統字型，文字都變成方框。改為以一般的 Windows 平台繪製，並設定 `Qt::WA_DontShowOnScreen`：視窗只在記憶體中繪製，不會出現在桌面，截圖的樣式與字型也和實際使用時相同
 - **vcpkg 的 DLL 改由 CMake 複製**（工作項目 8）：vcpkg 預設在每個執行檔連結後執行 z-applocal 複製 DLL。Ninja 同時執行多個時，主控台的字碼頁會停在 UTF-8，之後編譯的檔案標頭檔相依遺失（修改標頭檔後不會重新編譯，建置記錄也多出上千行「注意: 包含檔案」）。改為關閉 vcpkg 的這個步驟，由 `tsuzuku_copy_runtime_dlls()` 以 `cmake -E copy_if_different` 複製
 - **Qt 自己的翻譯**（工作項目 8）：windeployqt 改為部署 Qt 的正體中文翻譯（原本為 `--no-translations`），參數說明、標準按鈕等 Qt 內建的文字也顯示中文
 - **環境資訊的語言**（工作項目 8）：「關於」中的標籤（模式、設定檔等）翻成中文，函式庫名稱與版本維持原文；記錄檔中的環境資訊一律英文，方便搜尋與回報

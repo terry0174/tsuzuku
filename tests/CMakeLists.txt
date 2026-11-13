@@ -61,3 +61,7 @@ tsuzuku_add_test(test_MainWindow
     SOURCES ui/test_MainWindow.cpp
     LIBRARIES tsuzuku_ui
 )
+tsuzuku_add_test(test_Screenshot
+    SOURCES ui/test_Screenshot.cpp
+    LIBRARIES tsuzuku_ui
+)
