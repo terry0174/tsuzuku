@@ -113,22 +113,38 @@ jobs:
 
       # Configuring installs the vcpkg packages.
       - name: Configure (Windows)
+        id: configure-windows
         if: runner.os == 'Windows'
         shell: cmd
         run: scripts\build.cmd configure ${{ matrix.preset }}
 
       - name: Configure
+        id: configure
         if: runner.os != 'Windows'
         run: cmake --preset ${{ matrix.preset }}
 
-      # Saved right after configuring: later failures do not throw away the
-      # packages that took the longest to build.
+      # Saved right after configuring, so that a failing build or test does not
+      # throw away the packages, which take the longest to build. Only a
+      # successful configure saves under the exact key: a cache restored from
+      # the exact key is not saved again, so an incomplete one would stay
+      # incomplete.
       - name: Save the vcpkg binary cache
-        if: always() && steps.vcpkg-cache.outputs.cache-hit != 'true'
+        if: steps.vcpkg-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
           path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
-          key: vcpkg-${{ matrix.preset }}-${{ env.RUNNER_IMAGE }}-${{ hashFiles('vcpkg.json', 'vcpkg-ports/**', 'vcpkg-triplets/**') }}
+          key: ${{ steps.vcpkg-cache.outputs.cache-primary-key }}
+
+      # When configuring fails, keep the packages built so far under a key of
+      # their own; the next run restores them by prefix and builds the rest.
+      - name: Save the vcpkg packages built so far
+        if: >-
+          failure() && steps.vcpkg-cache.outputs.cache-hit != 'true' &&
+          (steps.configure.outcome == 'failure' || steps.configure-windows.outcome == 'failure')
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
+          key: ${{ steps.vcpkg-cache.outputs.cache-primary-key }}-partial-${{ github.run_id }}
 
       - name: Build and test (Windows)
         if: runner.os == 'Windows'
