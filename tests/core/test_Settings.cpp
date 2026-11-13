@@ -32,6 +32,14 @@ private slots:
     void save_keepsUnknownKeys();
     void save_createsMissingFolder();
     void save_unwritableLocation_fails();
+    void load_viewerAndUiInvalidValues_useDefaults();
+    void load_fontSize_checksRange_data();
+    void load_fontSize_checksRange();
+    void load_thumbnailSize_checksRange_data();
+    void load_thumbnailSize_checksRange();
+    void load_sortKey_readsEveryKey_data();
+    void load_sortKey_readsEveryKey();
+    void load_keyboardShortcuts_returnsObject();
 
 private:
     QString SettingsPath() const { return dir_->filePath(QStringLiteral("settings.json")); }
@@ -74,6 +82,11 @@ void TestSettings::load_missingFile_usesDefaults()
     QVERIFY(settings.GetWindowGeometry().isEmpty());
     QCOMPARE(settings.GetLogLevel(), LogLevel::Info);
     QCOMPARE(settings.GetMaxLogFiles(), 10);
+    QCOMPARE(settings.GetFontSize(), 0);
+    QCOMPARE(settings.GetThumbnailSize(), 200);
+    QCOMPARE(settings.GetSortOptions(), SortOptions{});
+    QVERIFY(settings.GetLastLocation().host.isEmpty());
+    QVERIFY(settings.GetKeyboardShortcuts().isEmpty());
 }
 
 void TestSettings::save_thenLoad_keepsValues()
@@ -84,6 +97,8 @@ void TestSettings::save_thenLoad_keepsValues()
         settings.Load();
         settings.SetLanguage(QStringLiteral("en"));
         settings.SetWindowGeometry(geometry);
+        settings.SetSortOptions(SortOptions{SortKey::Modified, true});
+        settings.SetLastLocation(VfsPath{QStringLiteral("D:/漫畫/作品A"), QString()});
         QString error;
         QVERIFY2(settings.Save(&error), qPrintable(error));
     }
@@ -93,6 +108,8 @@ void TestSettings::save_thenLoad_keepsValues()
     QVERIFY2(result.warnings.isEmpty(), qPrintable(result.warnings.join(QLatin1Char('\n'))));
     QCOMPARE(settings.GetLanguage(), QStringLiteral("en"));
     QCOMPARE(settings.GetWindowGeometry(), geometry);
+    QCOMPARE(settings.GetSortOptions(), (SortOptions{SortKey::Modified, true}));
+    QCOMPARE(settings.GetLastLocation(), (VfsPath{QStringLiteral("D:/漫畫/作品A"), QString()}));
 }
 
 void TestSettings::save_writesEveryKnownKey()
@@ -108,6 +125,17 @@ void TestSettings::save_writesEveryKnownKey()
     QVERIFY(ui.contains(QStringLiteral("window_geometry")));
     QCOMPARE(diagnostics.value(QStringLiteral("log_level")).toString(), QStringLiteral("info"));
     QCOMPARE(diagnostics.value(QStringLiteral("max_log_files")).toInt(), 10);
+    QCOMPARE(ui.value(QStringLiteral("font_size")).toInt(-1), 0);
+    const QJsonObject viewer = root.value(QStringLiteral("viewer")).toObject();
+    const QJsonObject sort = viewer.value(QStringLiteral("sort")).toObject();
+    QCOMPARE(sort.value(QStringLiteral("key")).toString(), QStringLiteral("name"));
+    QCOMPARE(sort.value(QStringLiteral("descending")), QJsonValue(false));
+    const QJsonObject last = viewer.value(QStringLiteral("last_location")).toObject();
+    QCOMPARE(last.value(QStringLiteral("host")), QJsonValue(QString()));
+    QCOMPARE(last.value(QStringLiteral("inner")), QJsonValue(QString()));
+    const QJsonObject thumbnails = viewer.value(QStringLiteral("thumbnail_mode")).toObject();
+    QCOMPARE(thumbnails.value(QStringLiteral("thumbnail_size")).toInt(), 200);
+    QVERIFY(root.value(QStringLiteral("keyboard_shortcuts")).isObject());
 }
 
 void TestSettings::load_invalidValues_useDefaults()
@@ -277,6 +305,113 @@ void TestSettings::save_unwritableLocation_fails()
     QString error;
     QVERIFY(!settings.Save(&error));
     QVERIFY(!error.isEmpty());
+}
+
+void TestSettings::load_viewerAndUiInvalidValues_useDefaults()
+{
+    WriteSettingsFile(R"({
+        "ui": { "font_size": "big" },
+        "viewer": {
+            "sort": { "key": "colour", "descending": "yes" },
+            "last_location": { "host": 5, "inner": [] },
+            "thumbnail_mode": { "thumbnail_size": 1000 }
+        },
+        "keyboard_shortcuts": "Ctrl+Q"
+    })");
+    Settings settings(SettingsPath());
+    const Settings::LoadResult result = settings.Load();
+
+    QCOMPARE(settings.GetFontSize(), 0);
+    QCOMPARE(settings.GetSortOptions(), SortOptions{});
+    QVERIFY(settings.GetLastLocation().host.isEmpty());
+    QCOMPARE(settings.GetThumbnailSize(), 200);
+    QVERIFY(settings.GetKeyboardShortcuts().isEmpty());
+
+    const QString warnings = result.warnings.join(QLatin1Char('\n'));
+    QCOMPARE(result.warnings.size(), 7);
+    for (const char* key : {"ui.font_size", "viewer.sort.key", "viewer.sort.descending",
+                            "viewer.last_location.host", "viewer.last_location.inner",
+                            "viewer.thumbnail_mode.thumbnail_size", "keyboard_shortcuts"}) {
+        QVERIFY2(warnings.contains(QLatin1String(key)), qPrintable(warnings));
+    }
+}
+
+void TestSettings::load_fontSize_checksRange_data()
+{
+    QTest::addColumn<QByteArray>("value");
+    QTest::addColumn<int>("expected");
+    QTest::newRow("system") << QByteArray("0") << 0;
+    QTest::newRow("smallest") << QByteArray("8") << 8;
+    QTest::newRow("middle") << QByteArray("12") << 12;
+    QTest::newRow("largest") << QByteArray("32") << 32;
+    QTest::newRow("too small") << QByteArray("7") << 0;
+    QTest::newRow("too large") << QByteArray("33") << 0;
+    QTest::newRow("fraction") << QByteArray("12.5") << 0;
+    QTest::newRow("negative") << QByteArray("-9") << 0;
+}
+
+void TestSettings::load_fontSize_checksRange()
+{
+    QFETCH(QByteArray, value);
+    QFETCH(int, expected);
+    WriteSettingsFile(R"({ "ui": { "font_size": )" + value + "} }");
+    Settings settings(SettingsPath());
+    settings.Load();
+    QCOMPARE(settings.GetFontSize(), expected);
+}
+
+void TestSettings::load_thumbnailSize_checksRange_data()
+{
+    QTest::addColumn<QByteArray>("value");
+    QTest::addColumn<int>("expected");
+    QTest::newRow("smallest") << QByteArray("64") << 64;
+    QTest::newRow("a step") << QByteArray("128") << 128;
+    QTest::newRow("between steps") << QByteArray("150") << 150;
+    QTest::newRow("largest") << QByteArray("512") << 512;
+    QTest::newRow("too small") << QByteArray("63") << 200;
+    QTest::newRow("too large") << QByteArray("513") << 200;
+    QTest::newRow("fraction") << QByteArray("100.5") << 200;
+}
+
+void TestSettings::load_thumbnailSize_checksRange()
+{
+    QFETCH(QByteArray, value);
+    QFETCH(int, expected);
+    WriteSettingsFile(R"({ "viewer": { "thumbnail_mode": { "thumbnail_size": )" + value + "} } }");
+    Settings settings(SettingsPath());
+    settings.Load();
+    QCOMPARE(settings.GetThumbnailSize(), expected);
+}
+
+void TestSettings::load_sortKey_readsEveryKey_data()
+{
+    QTest::addColumn<QByteArray>("key");
+    QTest::addColumn<SortKey>("expected");
+    QTest::newRow("name") << QByteArray("name") << SortKey::Name;
+    QTest::newRow("modified") << QByteArray("modified") << SortKey::Modified;
+    QTest::newRow("size") << QByteArray("size") << SortKey::Size;
+}
+
+void TestSettings::load_sortKey_readsEveryKey()
+{
+    QFETCH(QByteArray, key);
+    QFETCH(SortKey, expected);
+    WriteSettingsFile(R"({ "viewer": { "sort": { "key": ")" + key +
+                      R"(", "descending": true } } })");
+    Settings settings(SettingsPath());
+    settings.Load();
+    QCOMPARE(settings.GetSortOptions(), (SortOptions{expected, true}));
+}
+
+void TestSettings::load_keyboardShortcuts_returnsObject()
+{
+    WriteSettingsFile(R"({ "keyboard_shortcuts": { "global": { "go_up": "Alt+Up" } } })");
+    Settings settings(SettingsPath());
+    const Settings::LoadResult result = settings.Load();
+    QVERIFY(result.warnings.isEmpty());
+    const QJsonObject global =
+        settings.GetKeyboardShortcuts().value(QStringLiteral("global")).toObject();
+    QCOMPARE(global.value(QStringLiteral("go_up")).toString(), QStringLiteral("Alt+Up"));
 }
 
 }  // namespace tsuzuku

@@ -22,9 +22,21 @@ const QString kLanguage = QStringLiteral("ui.language");
 const QString kWindowGeometry = QStringLiteral("ui.window_geometry");
 const QString kLogLevel = QStringLiteral("diagnostics.log_level");
 const QString kMaxLogFiles = QStringLiteral("diagnostics.max_log_files");
+const QString kFontSize = QStringLiteral("ui.font_size");
+const QString kSortKey = QStringLiteral("viewer.sort.key");
+const QString kSortDescending = QStringLiteral("viewer.sort.descending");
+const QString kLastLocationHost = QStringLiteral("viewer.last_location.host");
+const QString kLastLocationInner = QStringLiteral("viewer.last_location.inner");
+const QString kThumbnailSize = QStringLiteral("viewer.thumbnail_mode.thumbnail_size");
+const QString kKeyboardShortcuts = QStringLiteral("keyboard_shortcuts");
 
 constexpr int kDefaultMaxLogFiles = 10;
 constexpr int kLargestMaxLogFiles = 100;
+constexpr int kSmallestFontSize = 8;
+constexpr int kLargestFontSize = 32;
+constexpr int kDefaultThumbnailSize = 200;
+constexpr int kSmallestThumbnailSize = 64;
+constexpr int kLargestThumbnailSize = 512;
 
 bool IsOneOf(const QJsonValue& value, std::initializer_list<const char*> allowed)
 {
@@ -58,13 +70,49 @@ bool IsLogLevel(const QJsonValue& value)
     return IsOneOf(value, {"debug", "info", "warning"});
 }
 
-bool IsMaxLogFiles(const QJsonValue& value)
+// A whole number from low to high.
+bool IsWholeNumber(const QJsonValue& value, int low, int high)
 {
     if (!value.isDouble()) {
         return false;
     }
     const double number = value.toDouble();
-    return number == std::floor(number) && number >= 1 && number <= kLargestMaxLogFiles;
+    return number == std::floor(number) && number >= low && number <= high;
+}
+
+bool IsMaxLogFiles(const QJsonValue& value)
+{
+    return IsWholeNumber(value, 1, kLargestMaxLogFiles);
+}
+
+bool IsFontSize(const QJsonValue& value)
+{
+    return IsWholeNumber(value, 0, 0) || IsWholeNumber(value, kSmallestFontSize, kLargestFontSize);
+}
+
+bool IsThumbnailSize(const QJsonValue& value)
+{
+    return IsWholeNumber(value, kSmallestThumbnailSize, kLargestThumbnailSize);
+}
+
+bool IsSortKey(const QJsonValue& value)
+{
+    return IsOneOf(value, {"name", "modified", "size"});
+}
+
+bool IsBool(const QJsonValue& value)
+{
+    return value.isBool();
+}
+
+bool IsString(const QJsonValue& value)
+{
+    return value.isString();
+}
+
+bool IsObject(const QJsonValue& value)
+{
+    return value.isObject();
 }
 
 // A setting this version knows: where it is, its default and how to check it.
@@ -81,6 +129,13 @@ const QList<KnownKey>& KnownKeys()
         {kWindowGeometry, QString(), IsBase64},
         {kLogLevel, QStringLiteral("info"), IsLogLevel},
         {kMaxLogFiles, kDefaultMaxLogFiles, IsMaxLogFiles},
+        {kFontSize, 0, IsFontSize},
+        {kSortKey, QStringLiteral("name"), IsSortKey},
+        {kSortDescending, false, IsBool},
+        {kLastLocationHost, QString(), IsString},
+        {kLastLocationInner, QString(), IsString},
+        {kThumbnailSize, kDefaultThumbnailSize, IsThumbnailSize},
+        {kKeyboardShortcuts, QJsonObject(), IsObject},
     };
     return keys;
 }
@@ -295,6 +350,58 @@ LogLevel Settings::GetLogLevel() const
 int Settings::GetMaxLogFiles() const
 {
     return ValidValue(root_, kMaxLogFiles).toInt();
+}
+
+int Settings::GetFontSize() const
+{
+    return ValidValue(root_, kFontSize).toInt();
+}
+
+SortOptions Settings::GetSortOptions() const
+{
+    SortOptions sort;
+    const QString key = ValidValue(root_, kSortKey).toString();
+    if (key == QLatin1String("modified")) {
+        sort.key = SortKey::Modified;
+    } else if (key == QLatin1String("size")) {
+        sort.key = SortKey::Size;
+    }
+    sort.descending = ValidValue(root_, kSortDescending).toBool();
+    return sort;
+}
+
+void Settings::SetSortOptions(const SortOptions& sort)
+{
+    QString key = QStringLiteral("name");
+    if (sort.key == SortKey::Modified) {
+        key = QStringLiteral("modified");
+    } else if (sort.key == SortKey::Size) {
+        key = QStringLiteral("size");
+    }
+    SetValueAt(root_, kSortKey, key);
+    SetValueAt(root_, kSortDescending, sort.descending);
+}
+
+VfsPath Settings::GetLastLocation() const
+{
+    return VfsPath{ValidValue(root_, kLastLocationHost).toString(),
+                   ValidValue(root_, kLastLocationInner).toString()};
+}
+
+void Settings::SetLastLocation(const VfsPath& location)
+{
+    SetValueAt(root_, kLastLocationHost, location.host);
+    SetValueAt(root_, kLastLocationInner, location.inner);
+}
+
+int Settings::GetThumbnailSize() const
+{
+    return ValidValue(root_, kThumbnailSize).toInt();
+}
+
+QJsonObject Settings::GetKeyboardShortcuts() const
+{
+    return ValidValue(root_, kKeyboardShortcuts).toObject();
 }
 
 }  // namespace tsuzuku

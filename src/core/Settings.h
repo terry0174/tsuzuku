@@ -6,6 +6,8 @@
 #include <QStringList>
 
 #include "diagnostics/LogLevel.h"
+#include "vfs/VfsNode.h"
+#include "vfs/VfsPath.h"
 
 namespace tsuzuku {
 
@@ -51,6 +53,26 @@ public:
 
     // diagnostics.max_log_files: 1-100, default 10
     int GetMaxLogFiles() const;
+
+    // ui.font_size: the size of the whole UI in points, 8-32; 0 (the
+    // default) keeps the system's size
+    int GetFontSize() const;
+
+    // viewer.sort: key "name" (default), "modified" or "size"; descending
+    SortOptions GetSortOptions() const;
+    void SetSortOptions(const SortOptions& sort);
+
+    // viewer.last_location: where the program was when it closed (host and
+    // inner apart); an empty host when there is none
+    VfsPath GetLastLocation() const;
+    void SetLastLocation(const VfsPath& location);
+
+    // viewer.thumbnail_mode.thumbnail_size: 64-512 logical pixels, default 200
+    int GetThumbnailSize() const;
+
+    // keyboard_shortcuts: the shortcuts the user changed, by context and
+    // action; KeyboardShortcutManager checks the entries
+    QJsonObject GetKeyboardShortcuts() const;
 
 private:
     QString file_path_;
