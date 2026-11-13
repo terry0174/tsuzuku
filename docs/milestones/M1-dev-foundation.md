@@ -188,7 +188,7 @@ MSVC 使用 `/W4 /WX`：警告一律視為錯誤，AI 無法忽略警告。Qt �
   - 測試：各函式庫都有版本、AV1 解碼器是 dav1d、Qt 能讀取 GIF、BMP、TIFF
 - [x] 2. **AI 開發設定**：`.clang-format`、`scripts\build.cmd`、`CLAUDE.md`
   - 驗證：以腳本完成建置與測試；格式檢查沒有差異
-- [ ] 3. **命令列參數** `CommandLine`：`--verbose`、`--help`、`--version`、路徑（M3 才使用）、`--screenshot`
+- [x] 3. **命令列參數** `CommandLine`：`--verbose`、`--help`、`--version`、路徑（M3 才使用）、`--screenshot`
   - 測試：各種參數組合的解析結果、未知參數的錯誤訊息
 - [ ] 4. **資料位置** `AppPaths`
   - 測試：標準模式、可攜模式、`data\` 無法建立時改用標準位置、執行檔路徑含中文
@@ -235,6 +235,7 @@ MSVC 使用 `/W4 /WX`：警告一律視為錯誤，AI 無法忽略警告。Qt �
 
 - **測試執行檔的位置**（工作項目 1）：Windows 上 `qt_standard_project_setup()` 會把所有執行檔放在建置資料夾的最上層，和 tsuzuku.exe 混在一起，測試因此載入 windeployqt 複製的 Qt（缺少 offscreen 外掛）而失敗。改為由 `tsuzuku_add_test()` 指定輸出到 `build/<preset>/tests/`
 - **`tsuzuku_ui` 的建立時機**（工作項目 1）：沒有原始檔的函式庫無法建立，等工作項目 8 加入主視窗時再建立；在那之前，執行檔直接連結 QtWidgets
+- **測試輸出**（工作項目 3）：Windows 上沒有主控台時（VS Code 的測試面板、CI、AI 的工具），Qt Test 會把結果送到偵錯器而不是標準輸出，測試失敗時 CTest 什麼都顯示不出來。測試執行時加上環境變數 `QT_FORCE_STDERR_LOGGING=1`，強制輸出到標準輸出
 - **批次檔的換行**（工作項目 2）：`.gitattributes` 加上 `*.cmd`、`*.bat` 一律以 CRLF checkout。cmd.exe 在 LF 換行的批次檔中可能找不到標籤，在其他電腦 clone 時（例如沒有開啟 `core.autocrlf`）也能正常執行
 
 ## 驗收說明

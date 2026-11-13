@@ -1,0 +1,116 @@
+#include <QTest>
+
+#include "core/CommandLine.h"
+
+namespace tsuzuku {
+
+class TestCommandLine : public QObject {
+    Q_OBJECT
+
+private slots:
+    void parse_noArguments_usesDefaults();
+    void parse_verbose_setsVerbose();
+    void parse_paths_keepsOrderAndUnicode();
+    void parse_screenshot_readsFile();
+    void parse_screenshotWithoutFile_fails();
+    void parse_helpAndVersion_areReported_data();
+    void parse_helpAndVersion_areReported();
+    void parse_unknownOption_fails();
+    void helpText_listsVisibleOptionsOnly();
+};
+
+namespace {
+
+QStringList Arguments(const QStringList& rest)
+{
+    return QStringList{QStringLiteral("tsuzuku")} + rest;
+}
+
+}  // namespace
+
+void TestCommandLine::parse_noArguments_usesDefaults()
+{
+    const CommandLineResult result = ParseCommandLine(Arguments({}));
+    QVERIFY(result.error.isEmpty());
+    QVERIFY(!result.options.verbose);
+    QVERIFY(!result.options.show_help);
+    QVERIFY(!result.options.show_version);
+    QVERIFY(result.options.screenshot_path.isEmpty());
+    QVERIFY(result.options.paths.isEmpty());
+}
+
+void TestCommandLine::parse_verbose_setsVerbose()
+{
+    const CommandLineResult result = ParseCommandLine(Arguments({QStringLiteral("--verbose")}));
+    QVERIFY(result.error.isEmpty());
+    QVERIFY(result.options.verbose);
+}
+
+void TestCommandLine::parse_paths_keepsOrderAndUnicode()
+{
+    const QStringList paths{QStringLiteral("D:/漫畫/第01卷.zip"), QStringLiteral("C:/images"),
+                            QStringLiteral("001.jpg")};
+    const CommandLineResult result =
+        ParseCommandLine(Arguments(QStringList{QStringLiteral("--verbose")} + paths));
+    QVERIFY(result.error.isEmpty());
+    QCOMPARE(result.options.paths, paths);
+}
+
+void TestCommandLine::parse_screenshot_readsFile()
+{
+    const CommandLineResult result = ParseCommandLine(
+        Arguments({QStringLiteral("--screenshot"), QStringLiteral("C:/temp/shot.png")}));
+    QVERIFY(result.error.isEmpty());
+    QCOMPARE(result.options.screenshot_path, QStringLiteral("C:/temp/shot.png"));
+    QVERIFY(result.options.paths.isEmpty());
+}
+
+void TestCommandLine::parse_screenshotWithoutFile_fails()
+{
+    const CommandLineResult result = ParseCommandLine(Arguments({QStringLiteral("--screenshot")}));
+    QVERIFY(!result.error.isEmpty());
+}
+
+void TestCommandLine::parse_helpAndVersion_areReported_data()
+{
+    QTest::addColumn<QString>("argument");
+    QTest::addColumn<bool>("help");
+    QTest::addColumn<bool>("version");
+
+    QTest::newRow("-h") << QStringLiteral("-h") << true << false;
+    QTest::newRow("--help") << QStringLiteral("--help") << true << false;
+    QTest::newRow("-v") << QStringLiteral("-v") << false << true;
+    QTest::newRow("--version") << QStringLiteral("--version") << false << true;
+}
+
+void TestCommandLine::parse_helpAndVersion_areReported()
+{
+    QFETCH(QString, argument);
+    QFETCH(bool, help);
+    QFETCH(bool, version);
+
+    const CommandLineResult result = ParseCommandLine(Arguments({argument}));
+    QVERIFY(result.error.isEmpty());
+    QCOMPARE(result.options.show_help, help);
+    QCOMPARE(result.options.show_version, version);
+}
+
+void TestCommandLine::parse_unknownOption_fails()
+{
+    const CommandLineResult result = ParseCommandLine(Arguments({QStringLiteral("--no-such")}));
+    QVERIFY(!result.error.isEmpty());
+    QVERIFY2(result.error.contains(QStringLiteral("no-such")), qPrintable(result.error));
+}
+
+void TestCommandLine::helpText_listsVisibleOptionsOnly()
+{
+    const QString help = CommandLineHelpText();
+    QVERIFY2(help.contains(QStringLiteral("--verbose")), qPrintable(help));
+    QVERIFY2(help.contains(QStringLiteral("--help")), qPrintable(help));
+    QVERIFY2(!help.contains(QStringLiteral("--screenshot")), qPrintable(help));
+}
+
+}  // namespace tsuzuku
+
+QTEST_GUILESS_MAIN(tsuzuku::TestCommandLine)
+#include "test_CommandLine.moc"

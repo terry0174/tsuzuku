@@ -2,6 +2,8 @@
 # image/, ...). It does not link QtWidgets, so code in these modules cannot use
 # widgets by accident; only ui/ depends on QtWidgets (docs/project_plan.md).
 qt_add_library(tsuzuku_core STATIC
+    core/CommandLine.cpp
+    core/CommandLine.h
     diagnostics/EnvironmentInfo.cpp
     diagnostics/EnvironmentInfo.h
 )

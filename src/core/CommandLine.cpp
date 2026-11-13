@@ -1,0 +1,66 @@
+#include "core/CommandLine.h"
+
+#include <QCommandLineOption>
+#include <QCommandLineParser>
+#include <QCoreApplication>
+
+namespace tsuzuku {
+
+namespace {
+
+// The parser and its options. Built on each call so that the descriptions use
+// the translations installed at that time.
+struct Parser {
+    QCommandLineParser parser;
+    QCommandLineOption help;
+    QCommandLineOption version;
+    QCommandLineOption verbose;
+    QCommandLineOption screenshot;
+
+    Parser()
+        : help(parser.addHelpOption()),
+          version(parser.addVersionOption()),
+          verbose(QStringLiteral("verbose"),
+                  QCoreApplication::translate("CommandLine",
+                                              "Also write debug messages to the log file.")),
+          // Hidden: lets AI tools check the layout without a person looking at the screen.
+          screenshot(QStringLiteral("screenshot"),
+                     QStringLiteral("Save the main window as a PNG file and exit."),
+                     QStringLiteral("file"))
+    {
+        screenshot.setFlags(QCommandLineOption::HiddenFromHelp);
+        parser.setApplicationDescription(
+            QCoreApplication::translate("CommandLine", "Tsuzuku manga viewer"));
+        parser.addOption(verbose);
+        parser.addOption(screenshot);
+        parser.addPositionalArgument(
+            QStringLiteral("path"),
+            QCoreApplication::translate("CommandLine", "Image, folder or archive to open."),
+            QStringLiteral("[path...]"));
+    }
+};
+
+}  // namespace
+
+CommandLineResult ParseCommandLine(const QStringList& arguments)
+{
+    Parser p;
+    CommandLineResult result;
+    if (!p.parser.parse(arguments)) {
+        result.error = p.parser.errorText();
+        return result;
+    }
+    result.options.show_help = p.parser.isSet(p.help);
+    result.options.show_version = p.parser.isSet(p.version);
+    result.options.verbose = p.parser.isSet(p.verbose);
+    result.options.screenshot_path = p.parser.value(p.screenshot);
+    result.options.paths = p.parser.positionalArguments();
+    return result;
+}
+
+QString CommandLineHelpText()
+{
+    return Parser().parser.helpText();
+}
+
+}  // namespace tsuzuku

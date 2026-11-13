@@ -7,7 +7,10 @@ find_package(Qt6 REQUIRED COMPONENTS Test)
 # folder, but the Qt DLLs and plugins windeployqt copied there would be loaded
 # instead of the Qt installation (and they lack the offscreen plugin). Each test
 # runs with the Qt bin folder prepended to PATH. The offscreen platform keeps
-# widget tests from opening windows on the desktop.
+# widget tests from opening windows on the desktop. QT_FORCE_STDERR_LOGGING
+# makes Qt Test print to stdout even without a console (VS Code, CI, AI tools);
+# otherwise Windows builds send the output to OutputDebugString and CTest
+# shows nothing when a test fails.
 function(tsuzuku_add_test name)
     cmake_parse_arguments(PARSE_ARGV 1 arg "" "" "SOURCES;LIBRARIES")
     qt_add_executable(${name} ${arg_SOURCES})
@@ -17,11 +20,15 @@ function(tsuzuku_add_test name)
     tsuzuku_enable_warnings(${name})
     add_test(NAME ${name} COMMAND ${name})
     set_tests_properties(${name} PROPERTIES
-        ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_FORCE_STDERR_LOGGING=1"
         ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>"
     )
 endfunction()
 
+tsuzuku_add_test(test_CommandLine
+    SOURCES core/test_CommandLine.cpp
+    LIBRARIES tsuzuku_core
+)
 tsuzuku_add_test(test_EnvironmentInfo
     SOURCES diagnostics/test_EnvironmentInfo.cpp
     LIBRARIES tsuzuku_core
