@@ -25,6 +25,8 @@ private slots:
     void start_verbose_writesDebugMessages();
     void start_withoutVerbose_skipsDebugMessages();
     void start_unknownOption_isLoggedAndKept();
+    void start_defaultLanguage_installsChineseTranslation();
+    void start_englishLanguage_keepsEnglishTexts();
     void destructor_stopsLogging();
 
 private:
@@ -131,6 +133,28 @@ void TestApplication::start_unknownOption_isLoggedAndKept()
     app.Start();
     QVERIFY(!app.GetCommandLine().error.isEmpty());
     QVERIFY(ReadFile(app.GetLogFile()).contains(QStringLiteral("bogus")));
+}
+
+void TestApplication::start_defaultLanguage_installsChineseTranslation()
+{
+    Application app({QStringLiteral("tsuzuku")}, AppDir());
+    app.Start();
+    QCOMPARE(QCoreApplication::translate("CommandLine", "Image, folder or archive to open."),
+             QStringLiteral("要開啟的圖片、資料夾或壓縮檔。"));
+}
+
+void TestApplication::start_englishLanguage_keepsEnglishTexts()
+{
+    QVERIFY(QDir().mkpath(dir_->filePath(QStringLiteral("data"))));
+    {
+        QFile settings(DataFile(QStringLiteral("settings.json")));
+        QVERIFY(settings.open(QIODevice::WriteOnly));
+        settings.write(R"({ "ui": { "language": "en" } })");
+    }
+    Application app({QStringLiteral("tsuzuku")}, AppDir());
+    app.Start();
+    QCOMPARE(QCoreApplication::translate("CommandLine", "Image, folder or archive to open."),
+             QStringLiteral("Image, folder or archive to open."));
 }
 
 void TestApplication::destructor_stopsLogging()

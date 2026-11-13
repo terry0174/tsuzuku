@@ -41,6 +41,7 @@ Tsuzuku：以 C++20 與 Qt 6（Widgets）重製 MangaMeeyaCE 的漫畫閱讀器�
 - **格式**：由 `.clang-format` 決定，commit 前執行 format
 - **模組**：`core/`、`diagnostics/` 等屬於 `tsuzuku_core`，不可使用 QtWidgets；介面放在 `ui/`
 - **Qt**：字串與路徑用 `QString`，檔案、執行緒、JSON 用 Qt 的類別，字串格式化用 `QString::arg()`
+- **介面文字**：以英文撰寫並用 `tr()` 標記。修改後執行 `cmd //c "scripts\build.cmd build dev --target update_translations"` 更新 `resources/translations/tsuzuku_zh_TW.ts`，再補上正體中文翻譯；`test_Translations` 會檢查沒有漏翻。記錄檔的訊息一律英文
 - **函式庫 API**：以 `build/dev/vcpkg_installed/x64-windows/include` 的標頭檔與 Qt 文件為準，不憑記憶
 - **語言**：註解用英文；文件與 commit 訊息用正體中文（台灣用語）
 

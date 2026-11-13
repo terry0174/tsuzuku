@@ -50,3 +50,14 @@ tsuzuku_add_test(test_Logger
     SOURCES diagnostics/test_Logger.cpp
     LIBRARIES tsuzuku_core
 )
+tsuzuku_add_test(test_Translations
+    SOURCES resources/test_Translations.cpp
+)
+tsuzuku_add_test(test_AboutDialog
+    SOURCES ui/test_AboutDialog.cpp
+    LIBRARIES tsuzuku_ui
+)
+tsuzuku_add_test(test_MainWindow
+    SOURCES ui/test_MainWindow.cpp
+    LIBRARIES tsuzuku_ui
+)

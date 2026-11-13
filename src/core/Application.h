@@ -1,5 +1,7 @@
 #pragma once
 
+#include <memory>
+
 #include <QString>
 #include <QStringList>
 
@@ -7,10 +9,12 @@
 #include "core/CommandLine.h"
 #include "core/Settings.h"
 
+class QTranslator;
+
 namespace tsuzuku {
 
 // The startup sequence, shared by the program and the tests:
-// command line -> data locations -> settings -> logging.
+// command line -> data locations -> settings -> logging -> translations.
 // It does not use QtWidgets; main.cpp creates the QApplication and the window.
 class Application {
 public:
@@ -37,12 +41,18 @@ public:
     QString GetLogFile() const { return log_file_; }
 
 private:
+    // Loads the translation for ui.language: ours, embedded under :/i18n, and
+    // Qt's own (standard buttons, command line help) when it can be found.
+    void InstallTranslators();
+
     QStringList arguments_;
     CommandLineResult command_line_;
     AppPaths paths_;
     Settings settings_;
     QString settings_backup_file_;
     QString log_file_;
+    std::unique_ptr<QTranslator> app_translator_;
+    std::unique_ptr<QTranslator> qt_translator_;
 };
 
 }  // namespace tsuzuku

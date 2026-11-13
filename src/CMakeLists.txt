@@ -37,20 +37,41 @@ target_link_libraries(tsuzuku_core
 )
 tsuzuku_enable_warnings(tsuzuku_core)
 
+# tsuzuku_ui: the widgets.
+qt_add_library(tsuzuku_ui STATIC
+    ui/AboutDialog.cpp
+    ui/AboutDialog.h
+    ui/MainWindow.cpp
+    ui/MainWindow.h
+)
+target_link_libraries(tsuzuku_ui PUBLIC tsuzuku_core Qt6::Widgets)
+tsuzuku_enable_warnings(tsuzuku_ui)
+
+# UI texts are written in English and translated in resources/translations.
+# Build the update_translations target to refresh the .ts file from the
+# sources of both libraries; the compiled .qm files are embedded in
+# tsuzuku_core under :/i18n.
+qt_add_translations(tsuzuku_core
+    SOURCE_TARGETS tsuzuku_core tsuzuku_ui
+    TS_FILES "${PROJECT_SOURCE_DIR}/resources/translations/tsuzuku_zh_TW.ts"
+    RESOURCE_PREFIX "/i18n"
+    LUPDATE_OPTIONS -no-obsolete
+)
+
 qt_add_executable(tsuzuku main.cpp)
 set_target_properties(tsuzuku PROPERTIES
     WIN32_EXECUTABLE ON
     MACOSX_BUNDLE ON
 )
-target_link_libraries(tsuzuku PRIVATE tsuzuku_core Qt6::Widgets)
+target_link_libraries(tsuzuku PRIVATE tsuzuku_ui)
 tsuzuku_enable_warnings(tsuzuku)
 tsuzuku_copy_runtime_dlls(tsuzuku)
 
-# Make the build tree runnable on Windows: copy the Qt DLLs and plugins next to
-# the executable.
+# Make the build tree runnable on Windows: copy the Qt DLLs, plugins and Qt's
+# own zh-TW translation next to the executable.
 if(WIN32)
     add_custom_command(TARGET tsuzuku POST_BUILD
-        COMMAND Qt6::windeployqt --no-translations --no-compiler-runtime
+        COMMAND Qt6::windeployqt --translations zh_TW --no-compiler-runtime
                 "$<TARGET_FILE:tsuzuku>"
         VERBATIM
     )
