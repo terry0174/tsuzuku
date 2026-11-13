@@ -1,0 +1,164 @@
+name: CI
+
+# Builds and tests Tsuzuku on Windows, macOS and Linux, and checks the format.
+#
+# The repository is private, so CI runs on demand only: the free minutes are
+# limited and macOS minutes count ten times. Run it from the Actions page
+# (CI -> Run workflow) or with `gh workflow run ci.yml`; it is run at every
+# phase acceptance (docs/development_process.md).
+on:
+  workflow_dispatch:
+  # Only while CI is set up in M2 (docs/milestones/M2-ci.md); removed when M2
+  # is accepted.
+  push:
+    branches: ['m2-ci', 'm2-ci-*']
+    paths-ignore: ['docs/**', '**/*.md']
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  QT_VERSION: '6.12.0'
+  # The same commit as builtin-baseline in vcpkg.json.
+  VCPKG_COMMIT: 177e8175121536d414f405ed8b3099b325a42638
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows
+            os: windows-2025
+            preset: ci-windows
+            qt-arch: win64_msvc2022_64
+          - name: macOS
+            os: macos-15
+            preset: ci-macos
+            qt-arch: clang_64
+          - name: Linux
+            os: ubuntu-24.04
+            preset: ci-linux
+            qt-arch: linux_gcc_64
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set paths
+        shell: bash
+        run: |
+          temp="${RUNNER_TEMP//\\//}"
+          mkdir -p "$temp/vcpkg-cache"
+          {
+            echo "VCPKG_ROOT=$temp/vcpkg"
+            echo "VCPKG_DEFAULT_BINARY_CACHE=$temp/vcpkg-cache"
+            echo "RUNNER_IMAGE=${ImageOS}-${ImageVersion}"
+          } >> "$GITHUB_ENV"
+
+      - name: Install Linux packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build nasm \
+            libgl1-mesa-dev libegl1-mesa-dev libxkbcommon-dev libfontconfig1-dev
+
+      - name: Install macOS packages
+        if: runner.os == 'macOS'
+        run: brew install ninja
+
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.QT_VERSION }}
+          arch: ${{ matrix.qt-arch }}
+          modules: qtimageformats
+          cache: true
+
+      - name: Set up vcpkg
+        shell: bash
+        run: |
+          git clone --quiet https://github.com/microsoft/vcpkg "$VCPKG_ROOT"
+          git -C "$VCPKG_ROOT" checkout --quiet "$VCPKG_COMMIT"
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            cmd //c "$(cygpath -w "$VCPKG_ROOT")\\bootstrap-vcpkg.bat -disableMetrics"
+          else
+            "$VCPKG_ROOT/bootstrap-vcpkg.sh" -disableMetrics
+          fi
+
+      # vcpkg's own GitHub Actions cache was removed in 2025, so its file cache
+      # is kept with actions/cache. The runner image is part of the key: a new
+      # compiler changes the package hashes.
+      - name: Restore the vcpkg binary cache
+        id: vcpkg-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
+          key: vcpkg-${{ matrix.preset }}-${{ env.RUNNER_IMAGE }}-${{ hashFiles('vcpkg.json', 'vcpkg-ports/**', 'vcpkg-triplets/**') }}
+          restore-keys: |
+            vcpkg-${{ matrix.preset }}-${{ env.RUNNER_IMAGE }}-
+            vcpkg-${{ matrix.preset }}-
+
+      # Configuring installs the vcpkg packages.
+      - name: Configure (Windows)
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: scripts\build.cmd configure ${{ matrix.preset }}
+
+      - name: Configure
+        if: runner.os != 'Windows'
+        run: cmake --preset ${{ matrix.preset }}
+
+      # Saved right after configuring: later failures do not throw away the
+      # packages that took the longest to build.
+      - name: Save the vcpkg binary cache
+        if: always() && steps.vcpkg-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
+          key: vcpkg-${{ matrix.preset }}-${{ env.RUNNER_IMAGE }}-${{ hashFiles('vcpkg.json', 'vcpkg-ports/**', 'vcpkg-triplets/**') }}
+
+      - name: Build and test (Windows)
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: scripts\build.cmd test ${{ matrix.preset }}
+
+      - name: Build
+        if: runner.os != 'Windows'
+        run: cmake --build --preset ${{ matrix.preset }}
+
+      - name: Test
+        if: runner.os != 'Windows'
+        run: ctest --preset ${{ matrix.preset }}
+
+      - name: Upload the test logs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-logs-${{ matrix.name }}
+          path: build/${{ matrix.preset }}/Testing/Temporary/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  format:
+    name: Format
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      # The same major version as the clang-format bundled with Visual Studio
+      # Build Tools, which formats the code locally.
+      - name: Install clang-format 22
+        run: pipx install 'clang-format==22.*'
+
+      - name: Check the format
+        run: |
+          clang-format --version
+          find src tests \( -name '*.cpp' -o -name '*.h' \) -print0 \
+            | xargs -0 clang-format --dry-run --Werror
