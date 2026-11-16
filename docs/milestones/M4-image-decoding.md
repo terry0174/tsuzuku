@@ -297,7 +297,9 @@ ERROR    HEIC    -          -       -                        -  004.heic  decode
   - 模糊測試的建置：加上 libFuzzer 涵蓋率的程式碼要連結 libFuzzer 的執行期，程式本身因此不能一起建置；MSVC 的 AddressSanitizer 不能用 Debug（「實作時的決定」11）
   - libwebp 的編碼器與 muxer 都會把只有一格的動畫寫成靜態圖片：測試檔依容器規格直接寫出
   - 偶發的建置問題：有一次連結時 `tsuzuku_core.lib` 回報符號表損毀，重試即正常（推測是防毒軟體在檢查剛寫出的檔案）；有一次產生器覆寫參考圖時被拒絕存取，是 Avast 的勒索軟體防護擋下的（專案在受保護的「桌面」底下，剛編譯、未簽章的程式連續改寫圖片，負責人看到 Avast 的提示），重試即正常，測試圖片沒有受到影響
-- 停在：交付驗收；CI 的修正在 macOS、Linux 上還沒有確認，再執行一次 CI 需要負責人同意
+- CI 的第二次執行（負責人同意，run 43839712257）：Windows、格式檢查、模糊測試（九個目標，沒有發現問題）通過；macOS、Linux 這次編譯到 M3.5 的 `test_Theme`、`test_ThumbnailDelegate` 時失敗：以值取用 `QByteArray` 的 range-for，Clang 與 GCC 以 `-Wrange-loop-construct` 警告（M3.5 沒有在 macOS、Linux 上建置過，第一次 CI 在更早的錯誤就停下）。改為以參考取用：這是 M4 範圍外的檔案，但不改 CI 無法通過
+  - 這次 GCC 已編譯過全部原始檔，只剩 `test_Icons.cpp`、`test_DecodeCheck.cpp` 沒有排到；以 clang-cl 檢查全部 96 個原始檔，修正後沒有錯誤（clang-cl 能發現這類警告，但發現不了第一次的兩種問題）
+- 停在：交付驗收；macOS、Linux 的建置還要再執行一次 CI 確認，需要負責人同意
 - 下一步：負責人驗收
 
 ## 驗收紀錄
