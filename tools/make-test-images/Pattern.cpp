@@ -39,7 +39,9 @@ QImage MakePattern(PatternKind kind)
         }
     }
     if (kind == PatternKind::Gray) {
-        image = image.convertToFormat(QImage::Format_Grayscale8);
+        // Without a colour space: Qt would write the RGB sRGB profile into
+        // the grey reference PNG, which a grey PNG may not have (libpng warns).
+        return image.convertToFormat(QImage::Format_Grayscale8);
     }
     image.setColorSpace(QColorSpace::SRgb);
     return image;

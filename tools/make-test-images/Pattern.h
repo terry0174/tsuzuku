@@ -26,8 +26,8 @@ constexpr int kPatternHeight = 48;
 // The quadrant colours: top left, top right, bottom left, bottom right.
 std::array<QColor, 4> QuadrantColors(PatternKind kind);
 
-// The pattern as an sRGB image: Format_RGB32, Format_ARGB32 (Rgba, Cutout) or
-// Format_Grayscale8.
+// The pattern as an sRGB image: Format_RGB32 or Format_ARGB32 (Rgba, Cutout),
+// tagged as sRGB; or Format_Grayscale8, without a colour space.
 QImage MakePattern(PatternKind kind);
 
 }  // namespace tsuzuku::test_images
