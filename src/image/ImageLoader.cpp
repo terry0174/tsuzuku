@@ -44,11 +44,16 @@ ImageLoader::ImageLoader(Vfs& vfs) : vfs_(vfs)
 
 void ImageLoader::SetMaxPixels(qint64 max_pixels)
 {
-    max_pixels_ = std::max<qint64>(max_pixels, 1);
+    const qint64 pixels = std::clamp<qint64>(max_pixels, 1, kLargestMaxPixels);
+    max_pixels_ = pixels;
     // Qt compares the bytes of the image it allocates: up to 8 per pixel
-    // (16-bit TIFF), in megabytes.
-    const qint64 megabytes = (max_pixels_ * 8 + (1 << 20) - 1) >> 20;
-    QImageReader::setAllocationLimit(static_cast<int>(std::min<qint64>(megabytes, INT_MAX)));
+    // (16-bit TIFF), in megabytes. 0 means no limit, which is kept.
+    const qint64 megabytes = (pixels * 8 + (1 << 20) - 1) >> 20;
+    const int needed = static_cast<int>(std::min<qint64>(megabytes, INT_MAX));
+    const int current = QImageReader::allocationLimit();
+    if (current != 0 && needed > current) {
+        QImageReader::setAllocationLimit(needed);
+    }
 }
 
 std::optional<LoadedImage> ImageLoader::Load(const VfsPath& path, LoadError* error) const

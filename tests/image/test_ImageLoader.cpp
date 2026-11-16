@@ -4,6 +4,7 @@
 #include <QTest>
 #include <QThread>
 
+#include <limits>
 #include <memory>
 #include <vector>
 
@@ -40,7 +41,9 @@ private slots:
     void load_folder_failsInTheReadStage();
     void load_failure_isLogged();
     void setMaxPixels_belowTheImage_refusesItBeforeDecoding();
-    void setMaxPixels_setsQtsAllocationLimit();
+    void setMaxPixels_largeLimit_raisesQtsAllocationLimit();
+    void setMaxPixels_anotherLoader_doesNotLowerQtsLimit();
+    void setMaxPixels_huge_isLimitedWithoutOverflow();
     void load_severalThreadsAtOnce_giveTheSameImages();
 
 private:
@@ -208,13 +211,36 @@ void TestImageLoader::setMaxPixels_belowTheImage_refusesItBeforeDecoding()
     QVERIFY(loader.Load(TestImageVfsPath(QStringLiteral("png/rgb.png")), &error));
 }
 
-void TestImageLoader::setMaxPixels_setsQtsAllocationLimit()
+void TestImageLoader::setMaxPixels_largeLimit_raisesQtsAllocationLimit()
 {
     ImageLoader loader(*vfs_);
     loader.SetMaxPixels(1'000'000'000);
-    QCOMPARE(QImageReader::allocationLimit(), 7630);  // 8 bytes per pixel, in MiB, rounded up
-    loader.SetMaxPixels(ImageLoader::kDefaultMaxPixels);
-    QCOMPARE(QImageReader::allocationLimit(), 763);
+    // 8 bytes per pixel (16-bit TIFF), in MiB, rounded up.
+    QVERIFY2(QImageReader::allocationLimit() >= 7630,
+             qPrintable(QString::number(QImageReader::allocationLimit())));
+}
+
+void TestImageLoader::setMaxPixels_anotherLoader_doesNotLowerQtsLimit()
+{
+    // Qt's limit is global: a loader made later, with a smaller pixel limit,
+    // must not take away what another loader needs.
+    ImageLoader large(*vfs_);
+    large.SetMaxPixels(2'000'000'000);
+    const int limit = QImageReader::allocationLimit();
+    QVERIFY(limit >= 15259);
+    ImageLoader small(*vfs_);
+    small.SetMaxPixels(10'000'000);
+    QCOMPARE(QImageReader::allocationLimit(), limit);
+}
+
+void TestImageLoader::setMaxPixels_huge_isLimitedWithoutOverflow()
+{
+    ImageLoader loader(*vfs_);
+    loader.SetMaxPixels(std::numeric_limits<qint64>::max());
+    QCOMPARE(loader.GetMaxPixels(), ImageLoader::kLargestMaxPixels);
+    QVERIFY(QImageReader::allocationLimit() > 0);
+    loader.SetMaxPixels(-5);
+    QCOMPARE(loader.GetMaxPixels(), qint64(1));
 }
 
 void TestImageLoader::load_severalThreadsAtOnce_giveTheSameImages()

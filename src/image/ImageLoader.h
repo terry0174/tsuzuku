@@ -44,14 +44,17 @@ struct LoadedImage {
 class ImageLoader {
 public:
     static constexpr qint64 kDefaultMaxPixels = 100'000'000;  // performance.max_image_megapixels
-    static constexpr qint64 kMaxFileSize = qint64(1) << 30;   // 1 GB: larger files are not read
+    static constexpr qint64 kLargestMaxPixels = 100'000'000'000;  // larger limits are lowered
+    static constexpr qint64 kMaxFileSize = qint64(1) << 30;       // 1 GB: larger files are not read
 
     // vfs must outlive the loader.
     explicit ImageLoader(Vfs& vfs);
 
-    // Images with more pixels than this are refused before they are decoded.
-    // Qt's allocation limit (GIF, BMP, TIFF) follows it; it is global to the
-    // program, so set this before loading starts.
+    // Images with more pixels than this (1 to kLargestMaxPixels) are refused
+    // before they are decoded. Qt's allocation limit (GIF, BMP, TIFF) is raised
+    // to fit; it is global to the program and never lowered here, so that a
+    // loader does not take away what another one needs. Set it before loading
+    // starts.
     void SetMaxPixels(qint64 max_pixels);
     qint64 GetMaxPixels() const { return max_pixels_; }
 
