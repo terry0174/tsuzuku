@@ -81,7 +81,7 @@ bool IsSrgb(const JxlColorEncoding& encoding)
 // ICC profile libjxl gives (made from the header when the file has none).
 void ReadColors(JxlDecoder* decoder, const JxlBasicInfo& basic, DecodedImage* decoded)
 {
-    JxlColorEncoding encoding;
+    JxlColorEncoding encoding{};
     if (JxlDecoderGetColorAsEncodedProfile(decoder, JXL_COLOR_PROFILE_TARGET_ORIGINAL, &encoding) ==
             JXL_DEC_SUCCESS &&
         (encoding.transfer_function == JXL_TRANSFER_FUNCTION_PQ ||
@@ -168,7 +168,7 @@ std::optional<ImageInfo> JpegXlDecoder::ReadInfo(QByteArrayView data, DecodeErro
                        QStringLiteral("cannot create the decoder"));
         return std::nullopt;
     }
-    JxlBasicInfo basic;
+    JxlBasicInfo basic{};
     if (!ReadBasicInfo(decoder.get(), &basic, error)) {
         return std::nullopt;
     }
@@ -190,7 +190,7 @@ std::optional<DecodedImage> JpegXlDecoder::Decode(QByteArrayView data, const Dec
                        QStringLiteral("cannot create the decoder"));
         return std::nullopt;
     }
-    JxlBasicInfo basic;
+    JxlBasicInfo basic{};
     if (!ReadBasicInfo(decoder.get(), &basic, error)) {
         return std::nullopt;
     }

@@ -4,6 +4,8 @@
 #include <QTemporaryDir>
 #include <QTest>
 
+#include <algorithm>
+
 #include "../image/ImageCompare.h"
 #include "../image/TestImages.h"
 #include "DecodeCheck.h"
