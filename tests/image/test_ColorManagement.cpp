@@ -40,6 +40,7 @@ private slots:
     void convertToSrgb_transparentImage_keepsAlpha();
     void convertToSrgb_profileQtCannotRead_keepsThePixelsWithAWarning();
     void convertToSrgb_cmykWithoutProfile_usesTheSimpleFormula();
+    void convertToSrgb_imageGivenAway_isNotCopied();
 };
 
 void TestColorManagement::convertToSrgb_noProfile_keepsThePixels()
@@ -129,6 +130,20 @@ void TestColorManagement::convertToSrgb_cmykWithoutProfile_usesTheSimpleFormula(
     QCOMPARE(QColor(result.image.pixel(1, 0)), QColor(255, 0, 255));
     QCOMPARE(QColor(result.image.pixel(2, 0)), QColor(255, 255, 0));
     QCOMPARE(QColor(result.image.pixel(3, 0)), QColor(0, 0, 0));
+}
+
+void TestColorManagement::convertToSrgb_imageGivenAway_isNotCopied()
+{
+    // The usual case, an image without a profile, as decoders give it (no
+    // colour space): ImageLoader gives it away, and tagging it as sRGB must
+    // not copy all its pixels.
+    QImage image(64, 48, QImage::Format_RGB32);
+    image.fill(Qt::red);
+    QVERIFY(!image.colorSpace().isValid());
+    const uchar* pixels = image.constBits();
+    const ColorConversion result = ConvertToSrgb(std::move(image), QByteArray(), QColorSpace());
+    QCOMPARE(result.image.colorSpace(), QColorSpace(QColorSpace::SRgb));
+    QCOMPARE(result.image.constBits(), pixels);
 }
 
 }  // namespace tsuzuku

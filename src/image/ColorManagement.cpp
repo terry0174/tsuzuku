@@ -1,5 +1,7 @@
 #include "image/ColorManagement.h"
 
+#include <utility>
+
 namespace tsuzuku {
 
 namespace {
@@ -27,8 +29,9 @@ QString Describe(const QColorSpace& space)
     return QStringLiteral("ICC profile");
 }
 
-// The 8-bit format the rest of the program uses.
-QImage ToDisplayFormat(const QImage& image)
+// The 8-bit format the rest of the program uses. The images are passed on
+// (moved), so that tagging them later does not copy their pixels.
+QImage ToDisplayFormat(QImage image)
 {
     if (image.format() == QImage::Format_RGB32 ||
         image.format() == QImage::Format_ARGB32_Premultiplied) {
@@ -38,16 +41,16 @@ QImage ToDisplayFormat(const QImage& image)
                                                          : QImage::Format_RGB32);
 }
 
-ColorConversion Unconverted(const QImage& image, const QString& description, const QString& warning)
+ColorConversion Unconverted(QImage image, const QString& description, const QString& warning)
 {
-    ColorConversion result{ToDisplayFormat(image), description, false, warning};
+    ColorConversion result{ToDisplayFormat(std::move(image)), description, false, warning};
     result.image.setColorSpace(QColorSpace::SRgb);
     return result;
 }
 
 }  // namespace
 
-ColorConversion ConvertToSrgb(const QImage& image, const QByteArray& icc_profile,
+ColorConversion ConvertToSrgb(QImage image, const QByteArray& icc_profile,
                               const QColorSpace& declared)
 {
     QColorSpace source;
@@ -65,23 +68,24 @@ ColorConversion ConvertToSrgb(const QImage& image, const QByteArray& icc_profile
     const bool cmyk = image.format() == QImage::Format_CMYK8888;
     if (!source.isValid()) {
         // CMYK without a profile: Qt's conversion uses the simple formula.
-        return Unconverted(image,
+        return Unconverted(std::move(image),
                            icc_profile.isEmpty() ? QStringLiteral("sRGB")
                                                  : QStringLiteral("unsupported ICC profile"),
                            warning);
     }
     const QString description = Describe(source);
     if (source == QColorSpace(QColorSpace::SRgb) && !cmyk) {
-        return Unconverted(image, QStringLiteral("sRGB"), warning);
+        return Unconverted(std::move(image), QStringLiteral("sRGB"), warning);
     }
 
+    // The image is tagged with its colour space in place; if the conversion
+    // fails, Unconverted() tags it as sRGB again.
     QImage converted;
     switch (source.colorModel()) {
         case QColorSpace::ColorModel::Cmyk:
             if (cmyk) {
-                QImage tagged = image;
-                tagged.setColorSpace(source);
-                converted = tagged.convertedToColorSpace(QColorSpace::SRgb, QImage::Format_RGB32);
+                image.setColorSpace(source);
+                converted = image.convertedToColorSpace(QColorSpace::SRgb, QImage::Format_RGB32);
             }
             break;
         case QColorSpace::ColorModel::Gray: {
@@ -93,21 +97,21 @@ ColorConversion ConvertToSrgb(const QImage& image, const QByteArray& icc_profile
         }
         case QColorSpace::ColorModel::Rgb:
             if (!cmyk) {
-                QImage tagged = ToDisplayFormat(image);
-                tagged.setColorSpace(source);
-                converted = tagged.convertedToColorSpace(QColorSpace::SRgb);
+                image = ToDisplayFormat(std::move(image));
+                image.setColorSpace(source);
+                converted = image.convertedToColorSpace(QColorSpace::SRgb);
             }
             break;
         case QColorSpace::ColorModel::Undefined:
             break;
     }
     if (converted.isNull()) {
-        return Unconverted(image, description,
+        return Unconverted(std::move(image), description,
                            QStringLiteral("the colour space %1 does not fit the image; colours "
                                           "not converted")
                                .arg(description));
     }
-    return ColorConversion{ToDisplayFormat(converted), description, true, warning};
+    return ColorConversion{ToDisplayFormat(std::move(converted)), description, true, warning};
 }
 
 }  // namespace tsuzuku

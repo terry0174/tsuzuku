@@ -19,8 +19,10 @@ struct ColorConversion {
 // or else the colour space its format declares (AVIF's CICP codes; invalid if
 // none). Without either, the image is taken as sRGB. A Format_CMYK8888 image
 // is converted with a CMYK profile, or else with the simple formula. A profile
-// Qt cannot use leaves the pixels as they are, with a warning.
-ColorConversion ConvertToSrgb(const QImage& image, const QByteArray& icc_profile,
+// Qt cannot use leaves the pixels as they are, with a warning. Give the image
+// away (std::move) when it is no longer needed: an image that needs no
+// conversion is then returned without copying its pixels.
+ColorConversion ConvertToSrgb(QImage image, const QByteArray& icc_profile,
                               const QColorSpace& declared);
 
 }  // namespace tsuzuku
