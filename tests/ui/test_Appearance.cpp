@@ -1,9 +1,18 @@
+#include <initializer_list>
+
 #include <QApplication>
+#include <QLabel>
+#include <QLineEdit>
+#include <QMenu>
+#include <QMenuBar>
 #include <QPalette>
 #include <QScopeGuard>
+#include <QStatusBar>
 #include <QStyle>
 #include <QStyleHints>
 #include <QTest>
+#include <QToolBar>
+#include <QToolButton>
 #include <QWidget>
 
 #include "ui/Appearance.h"
@@ -25,10 +34,28 @@ QString BaseStyleName()
 }
 
 // What the operating system does when the user switches between dark and
-// light: the offscreen platform of the tests has no system setting.
+// light: the offscreen platform of the tests has no system setting. (Calling
+// the signal emits it, as the platform would.)
 void SimulateSystemColorScheme(Qt::ColorScheme scheme)
 {
-    emit QGuiApplication::styleHints() -> colorSchemeChanged(scheme);
+    QGuiApplication::styleHints()->colorSchemeChanged(scheme);
+}
+
+// The colour of one pixel of the widget as the style draws it.
+QColor PixelAt(QWidget& widget, QPoint point)
+{
+    widget.ensurePolished();
+    return widget.grab().toImage().pixelColor(point);
+}
+
+const ThemeColors& ThemeByName(const QByteArray& name)
+{
+    return name == "dark" ? DarkTheme() : LightTheme();
+}
+
+ThemePreference PreferenceByName(const QByteArray& name)
+{
+    return name == "dark" ? ThemePreference::Dark : ThemePreference::Light;
 }
 
 }  // namespace
@@ -49,6 +76,12 @@ private slots:
     void applyTheme_palette_letsWindowsDrawMatchingTitleBars();
     void requestedColorScheme_preference_asksThePlatform_data();
     void requestedColorScheme_preference_asksThePlatform();
+    void applyTheme_styleSheet_paintsTheBarsAndFields_data();
+    void applyTheme_styleSheet_paintsTheBarsAndFields();
+    void applyTheme_styleSheet_paintsMenus_data();
+    void applyTheme_styleSheet_paintsMenus();
+    void applyTheme_styleSheet_keepsTheFontSize();
+    void applyTheme_menus_showNoIcons();
 };
 
 void TestAppearance::applyFontSize_zeroWithoutChange_keepsTheFontsOfClasses()
@@ -185,6 +218,89 @@ void TestAppearance::requestedColorScheme_preference_asksThePlatform()
     QFETCH(ThemePreference, preference);
     QFETCH(Qt::ColorScheme, scheme);
     QCOMPARE(RequestedColorScheme(preference), scheme);
+}
+
+void TestAppearance::applyTheme_styleSheet_paintsTheBarsAndFields_data()
+{
+    QTest::addColumn<QByteArray>("theme");
+    QTest::newRow("dark") << QByteArray("dark");
+    QTest::newRow("light") << QByteArray("light");
+}
+
+void TestAppearance::applyTheme_styleSheet_paintsTheBarsAndFields()
+{
+    QFETCH(QByteArray, theme);
+    ApplyTheme(PreferenceByName(theme));
+    const ThemeColors& colors = ThemeByName(theme);
+
+    // The toolbar: the chrome colour, with a line below.
+    QToolBar toolbar;
+    toolbar.setMovable(false);
+    toolbar.resize(200, 40);
+    QCOMPARE(PixelAt(toolbar, QPoint(196, 20)), colors.chrome);
+    QCOMPARE(PixelAt(toolbar, QPoint(196, 39)), colors.border);
+
+    // The status bar: the chrome colour, with a line above.
+    QStatusBar status_bar;
+    status_bar.setSizeGripEnabled(false);
+    status_bar.resize(200, 24);
+    QCOMPARE(PixelAt(status_bar, QPoint(100, 12)), colors.chrome);
+    QCOMPARE(PixelAt(status_bar, QPoint(100, 0)), colors.border);
+
+    // A text field: the input colours.
+    QLineEdit field;
+    field.resize(120, 26);
+    QCOMPARE(PixelAt(field, QPoint(60, 13)), colors.input_background);
+    QCOMPARE(PixelAt(field, QPoint(60, 0)), colors.input_border);
+}
+
+void TestAppearance::applyTheme_styleSheet_paintsMenus_data()
+{
+    applyTheme_styleSheet_paintsTheBarsAndFields_data();
+}
+
+void TestAppearance::applyTheme_styleSheet_paintsMenus()
+{
+    QFETCH(QByteArray, theme);
+    ApplyTheme(PreferenceByName(theme));
+    const ThemeColors& colors = ThemeByName(theme);
+
+    QMenu menu;
+    menu.addAction(QStringLiteral("Item"));
+    menu.ensurePolished();
+    menu.resize(menu.sizeHint());
+    const int middle = menu.width() / 2;
+    QCOMPARE(PixelAt(menu, QPoint(middle, 0)), colors.menu_border);
+    // The space below the last item.
+    QCOMPARE(PixelAt(menu, QPoint(middle, menu.height() - 3)), colors.menu_background);
+}
+
+void TestAppearance::applyTheme_styleSheet_keepsTheFontSize()
+{
+    ApplyTheme(ThemePreference::Dark);
+    ApplyFontSize(20);
+    const auto restore = qScopeGuard([] { ApplyFontSize(0); });
+
+    // The style sheet sets colours and spacing only, so ui.font_size still
+    // applies to every kind of widget it styles.
+    QMenuBar menu_bar;
+    QMenu menu;
+    QToolButton button;
+    QLineEdit field;
+    QStatusBar status_bar;
+    QLabel label;
+    for (QWidget* widget :
+         std::initializer_list<QWidget*>{&menu_bar, &menu, &button, &field, &status_bar, &label}) {
+        widget->ensurePolished();
+        QVERIFY2(widget->font().pointSize() == 20, widget->metaObject()->className());
+    }
+}
+
+void TestAppearance::applyTheme_menus_showNoIcons()
+{
+    ApplyTheme(ThemePreference::Dark);
+    // As in VS Code; the Go menu would otherwise repeat the toolbar's icons.
+    QVERIFY(QCoreApplication::testAttribute(Qt::AA_DontShowIconsInMenus));
 }
 
 }  // namespace tsuzuku

@@ -33,6 +33,7 @@ void UseColors(const ThemeColors& colors)
     State().colors = &colors;
     // Also tells the Windows window frames to check their colours again.
     QApplication::setPalette(MakePalette(colors));
+    qApp->setStyleSheet(MakeStyleSheet(colors));
 }
 
 // The operating system switched between dark and light (or the colour scheme
@@ -78,6 +79,8 @@ void ApplyTheme(ThemePreference preference)
         state.fusion = QStyleFactory::create(QStringLiteral("Fusion"));
         QApplication::setStyle(state.fusion);
     }
+    // Menus without icons, as in VS Code.
+    QCoreApplication::setAttribute(Qt::AA_DontShowIconsInMenus);
 
     QStyleHints* hints = QGuiApplication::styleHints();
     if (!state.following_system) {

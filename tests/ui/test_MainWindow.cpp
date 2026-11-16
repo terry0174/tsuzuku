@@ -33,6 +33,7 @@ class TestMainWindow : public QObject {
 private slots:
     void init();
     void construct_default_hasMenusToolBarViewsAndStatusBar();
+    void statusBar_default_hasNoSizeGrip();
     void close_savesWindowGeometry();
     void construct_restoresSavedGeometry();
     void settingsResetNotice_showsBackupFileName();
@@ -153,6 +154,13 @@ void TestMainWindow::construct_default_hasMenusToolBarViewsAndStatusBar()
     QVERIFY(qobject_cast<QStackedWidget*>(window.centralWidget()) != nullptr);
     QVERIFY(window.findChild<ThumbnailPanel*>() != nullptr);
     QVERIFY(window.statusBar() != nullptr);
+}
+
+void TestMainWindow::statusBar_default_hasNoSizeGrip()
+{
+    // As in VS Code; the window is resized from its edges.
+    MainWindow window(*settings_, paths_);
+    QVERIFY(!window.statusBar()->isSizeGripEnabled());
 }
 
 void TestMainWindow::close_savesWindowGeometry()

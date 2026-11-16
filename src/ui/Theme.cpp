@@ -1,6 +1,7 @@
 #include "ui/Theme.h"
 
 #include <cmath>
+#include <utility>
 
 namespace tsuzuku {
 
@@ -166,6 +167,218 @@ QPalette MakePalette(const ThemeColors& colors)
         palette.setColor(QPalette::Disabled, role, disabled);
     }
     return palette;
+}
+
+QString MakeStyleSheet(const ThemeColors& colors)
+{
+    // Colours and spacing only: no fonts (ui.font_size applies) and no fixed
+    // heights (the bars grow with the font). The radii are VS Code's.
+    QString sheet = QStringLiteral(R"(
+QMenuBar {
+    background: {chrome};
+    color: {text};
+    padding: 2px 4px;
+}
+QMenuBar::item {
+    background: transparent;
+    padding: 3px 8px;
+    border-radius: 4px;
+}
+QMenuBar::item:selected {
+    background: {hover};
+}
+QMenuBar::item:pressed {
+    background: {pressed};
+}
+
+QMenu {
+    background: {menu_background};
+    color: {text};
+    border: 1px solid {menu_border};
+    padding: 4px 0px;
+}
+QMenu::item {
+    background: transparent;
+    padding: 4px 20px 4px 28px;
+}
+QMenu::item:selected {
+    background: {menu_selection};
+    color: {menu_selection_text};
+}
+QMenu::item:disabled {
+    color: {menu_disabled};
+}
+QMenu::separator {
+    height: 1px;
+    background: {menu_separator};
+    margin: 4px 0px;
+}
+
+QToolBar {
+    background: {chrome};
+    border: none;
+    border-bottom: 1px solid {border};
+    padding: 3px 6px;
+    spacing: 2px;
+}
+QToolBar::separator {
+    background: {border};
+    width: 1px;
+    margin: 6px 6px;
+}
+QToolButton {
+    background: transparent;
+    border: none;
+    border-radius: 5px;
+    padding: 4px;
+}
+QToolButton:hover {
+    background: {hover};
+}
+QToolButton:pressed {
+    background: {pressed};
+}
+QToolButton:disabled {
+    background: transparent;
+}
+
+QLineEdit, QPlainTextEdit, QTextEdit {
+    background: {input_background};
+    color: {text};
+    border: 1px solid {input_border};
+    border-radius: 2px;
+    selection-background-color: {text_selection};
+    selection-color: {text};
+}
+QLineEdit {
+    padding: 3px 6px;
+}
+QLineEdit:focus, QPlainTextEdit:focus, QTextEdit:focus {
+    border-color: {accent};
+}
+
+QStatusBar {
+    background: {chrome};
+    color: {text};
+    border-top: 1px solid {border};
+}
+QStatusBar::item {
+    border: none;
+}
+QStatusBar QLabel {
+    padding: 0px 4px;
+}
+
+QScrollBar:vertical {
+    background: transparent;
+    width: 10px;
+    margin: 0px;
+}
+QScrollBar:horizontal {
+    background: transparent;
+    height: 10px;
+    margin: 0px;
+}
+QScrollBar::handle {
+    background: {scrollbar};
+}
+QScrollBar::handle:vertical {
+    min-height: 24px;
+}
+QScrollBar::handle:horizontal {
+    min-width: 24px;
+}
+QScrollBar::handle:hover {
+    background: {scrollbar_hover};
+}
+QScrollBar::handle:pressed {
+    background: {scrollbar_pressed};
+}
+QScrollBar::add-line, QScrollBar::sub-line {
+    width: 0px;
+    height: 0px;
+    border: none;
+    background: none;
+}
+QScrollBar::add-page, QScrollBar::sub-page {
+    background: none;
+}
+QAbstractScrollArea::corner {
+    background: transparent;
+}
+
+QToolTip {
+    background: {tooltip_background};
+    color: {text};
+    border: 1px solid {tooltip_border};
+    padding: 3px 6px;
+}
+
+QPushButton {
+    background: {button_secondary};
+    color: {button_secondary_text};
+    border: 1px solid {button_border};
+    border-radius: 2px;
+    padding: 4px 14px;
+}
+QPushButton:hover {
+    background: {button_secondary_hover};
+}
+QPushButton:default {
+    background: {button};
+    color: {button_text};
+}
+QPushButton:default:hover {
+    background: {button_hover};
+}
+QPushButton:focus {
+    border-color: {accent};
+}
+QPushButton:disabled {
+    color: {disabled};
+}
+
+QLabel#detailLabel {
+    color: {text_secondary};
+}
+)");
+    const std::pair<const char*, QColor> values[] = {
+        {"chrome", colors.chrome},
+        {"border", colors.border},
+        {"text", colors.text},
+        {"text_secondary", colors.text_secondary},
+        {"disabled", BlendOver(colors.text_disabled, colors.content)},
+        {"menu_disabled", BlendOver(colors.text_disabled, colors.menu_background)},
+        {"accent", colors.accent},
+        {"hover", colors.hover},
+        {"pressed", colors.pressed},
+        {"input_background", colors.input_background},
+        {"input_border", colors.input_border},
+        {"text_selection", colors.text_selection},
+        {"menu_background", colors.menu_background},
+        {"menu_border", colors.menu_border},
+        {"menu_separator", colors.menu_separator},
+        {"menu_selection", colors.menu_selection},
+        {"menu_selection_text", colors.menu_selection_text},
+        {"scrollbar", colors.scrollbar},
+        {"scrollbar_hover", colors.scrollbar_hover},
+        {"scrollbar_pressed", colors.scrollbar_pressed},
+        {"tooltip_background", colors.tooltip_background},
+        {"tooltip_border", colors.tooltip_border},
+        {"button", colors.button},
+        {"button_hover", colors.button_hover},
+        {"button_text", colors.button_text},
+        {"button_border", colors.button_border},
+        {"button_secondary", colors.button_secondary},
+        {"button_secondary_hover", colors.button_secondary_hover},
+        {"button_secondary_text", colors.button_secondary_text},
+    };
+    for (const auto& [name, color] : values) {
+        // #RRGGBB, or #AARRGGBB for the translucent ones.
+        const QString value = color.name(color.alpha() == 255 ? QColor::HexRgb : QColor::HexArgb);
+        sheet.replace(QStringLiteral("{%1}").arg(QLatin1String(name)), value);
+    }
+    return sheet;
 }
 
 }  // namespace tsuzuku

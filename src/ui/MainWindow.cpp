@@ -313,6 +313,8 @@ void MainWindow::CreateToolBar()
 
 void MainWindow::CreateStatusBar()
 {
+    // No resize grip, as in VS Code: the window is resized from its edges.
+    statusBar()->setSizeGripEnabled(false);
     item_counts_ = new QLabel(this);
     item_counts_->setObjectName(QStringLiteral("itemCountLabel"));
     statusBar()->addWidget(item_counts_, 1);

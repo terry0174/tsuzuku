@@ -2,6 +2,7 @@
 
 #include <QColor>
 #include <QPalette>
+#include <QString>
 
 #include "core/ThemePreference.h"
 
@@ -73,5 +74,10 @@ QColor BlendOver(const QColor& color, const QColor& background);
 // text selection, focus frames. The highlight is the accent colour; the
 // thumbnail cells use the list colours themselves.
 QPalette MakePalette(const ThemeColors& colors);
+
+// The application style sheet: the VS Code look of the menus, toolbar,
+// fields, status bar, scroll bars, tooltips and buttons. Colours and spacing
+// only, so that ui.font_size still applies.
+QString MakeStyleSheet(const ThemeColors& colors);
 
 }  // namespace tsuzuku
