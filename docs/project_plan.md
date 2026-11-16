@@ -271,7 +271,8 @@ v2.2 以前規劃以 libvips 解碼與縮放。建立建置設定時才發現，
 - **字體大小**：整個介面（選單、工具列、狀態列、縮圖的名稱、對話框）的字體大小可以設定，預設依系統。版面依字體大小計算，不寫死像素，字體變大時文字不會被切掉
 - **縮圖大小**：見「縮圖模式」
 - **尺寸的單位**：設定中的像素一律是邏輯像素，會跟著系統的顯示縮放比例放大，在縮放比例 100% 與 150% 的螢幕上看起來一樣大；圖片依實體像素產生（見「繪製最佳化」的 High DPI），在高解析度螢幕上也清楚。字體大小以點為單位
-- **深色模式**：依系統，或固定為淺色、深色（第四階段）
+- **配色與質感**：參考 VS Code（Dark Modern 與 Light Modern 的配色）。只改配色與質感，版面不變；預設深色，也可以選淺色或跟著系統（`ui.theme`）
+- **圖示**：使用 Qt 內建的圖示或自行繪製（SVG），不引入需要另外授權的圖示集；真的需要時再討論
 
 ### 11. 日後可擴充的功能
 
@@ -516,7 +517,7 @@ tsuzuku/
 │   ├── ui/                               # 使用者介面（Qt Widgets）
 │   │   ├── MainWindow.h/cpp              # 主視窗（QMainWindow + QStackedWidget，處理拖放）
 │   │   ├── AboutDialog.h/cpp             # 「關於」對話框（版本、環境資訊、資料位置）
-│   │   ├── Appearance.h/cpp              # 字體大小（之後加上深色模式）
+│   │   ├── Appearance.h/cpp              # 字體大小與配色（深色、淺色）
 │   │   ├── Screenshot.h/cpp              # 把視窗存成 PNG（--screenshot，供 AI 檢查畫面）
 │   │   ├── PreviewPanel.h/cpp            # 預覽模式面板
 │   │   ├── ThumbnailPanel.h/cpp          # 縮圖模式面板（QListView）
@@ -1221,7 +1222,7 @@ const auto spreads = PagePairing::Pair(page_sizes,
   "ui": {
     "language": "zh-TW",
     "font_size": 0,                    // 整個介面的字體大小（點，8–32）；0 = 依系統
-    "theme": "system",                 // "system", "light", "dark"
+    "theme": "dark",                   // "dark"（預設）, "light", "system"（跟著系統）
     "window_geometry": "...",
     "toolbar_visible": true
   },
@@ -1858,6 +1859,7 @@ class TaskScheduler {
    - 定義 KeyAction 與 KeyContext
    - 實作 KeyboardShortcutManager（以 QAction 承載）
    - 載入預設快速鍵
+7. 實作外觀：參考 VS Code 的配色與質感（預設深色，可以選淺色或跟著系統），以及介面的圖示
 
 **1.4 開啟方式**：
 1. 命令列參數（QCommandLineParser）：開啟圖片、資料夾或壓縮檔，以及 `--verbose`
@@ -2021,7 +2023,7 @@ class TaskScheduler {
    - 重設與匯入／匯出
 5. 設定介面加入滑鼠操作與雙頁規則的選項
 6. 全螢幕的細部調整，例如滑鼠游標自動隱藏、各模式在全螢幕時的行為（基本的全螢幕在第二階段完成）
-7. Qt 樣式與深色模式
+7. 外觀的細部調整（配色與深色模式在第一階段完成，見 1.3-7）
 
 **交付項目**：
 - 閱讀模式完整實作，可設定頁面最大寬度
@@ -2236,13 +2238,17 @@ class TaskScheduler {
 
 ---
 
-**文件版本**：2.12
+**文件版本**：2.13
 **最後更新**：2026-11-13
 **狀態**：第一階段開發中，進度見 [roadmap.md](roadmap.md)
 
 **更新說明**：
 
-**v2.12（本次更新）**：
+**v2.13（本次更新）**：
+- 外觀提前到第一階段（1.3-7）：負責人在 M3 驗收時提出（M3-02），介面的配色與質感參考 VS Code，只改配色與質感、版面不變；預設深色（`ui.theme` 的預設值改為 `dark`），也可以選淺色或跟著系統；圖示使用 Qt 內建的或自行繪製，不引入需要另外授權的圖示集
+- 第四階段的 4.2-7 改為外觀的細部調整
+
+**v2.12**：
 - 依 M3（檔案瀏覽）的實作更新虛擬檔案系統：列出時回報錯誤（`VfsError`、`VfsListing`）；讀取移到圖片解碼（M4）、封面移到縮圖顯示（M5）；`FileSystemBackend` 以 `QDirListing` 列出；`ContentNavigator` 加上要選取的項目、`Clear()`，不做起始位置
 - 自然排序的規則與位置（`utils/NaturalSort`）；快速鍵管理不用 singleton，設定的載入回傳警告
 - 目錄樹加入新的檔案與驗收用的測試資料腳本
