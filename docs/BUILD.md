@@ -145,6 +145,64 @@ Qt 以 [Qt 的線上安裝程式](https://www.qt.io/download-qt-installer)安裝
 
 `test-defaults` 讓失敗的測試印出完整的輸出。測試以 Qt 的 offscreen 模式執行，不會開出視窗（設定在 [tests/CMakeLists.txt](../tests/CMakeLists.txt)）。
 
+## 工具
+
+工具與程式一起建置（CMake 選項 `TSUZUKU_BUILD_TOOLS`，預設開啟），放在與程式相同的資料夾。
+
+### 解碼檢查工具
+
+以與程式相同的方式解碼一個資料夾中的所有圖片，列出結果，用來檢查自己的收藏或比對其他看圖軟體。只讀取，不會改動任何檔案。
+
+```powershell
+build\dev\tsuzuku-decode-check.exe D:\漫畫 --recursive
+build\dev\tsuzuku-decode-check.exe D:\漫畫 -r --png "$env:TEMP\decoded" --csv "$env:TEMP\report.csv"
+```
+
+| 選項 | 作用 |
+|------|------|
+| `--recursive`、`-r` | 包含子資料夾 |
+| `--png <資料夾>` | 把轉正、轉成 sRGB 的結果存成 PNG，保留原本的資料夾結構；檔名是原檔名加上 `.png` |
+| `--csv <檔案>` | 完整的報表（UTF-8，Excel 可以直接開啟） |
+| `--max-megapixels <數值>` | 像素上限，單位是百萬像素（預設 100） |
+| `--threads <數值>` | 同時解碼的數量（預設每個處理器一個） |
+
+每個檔案一列：結果（OK、WARNING、ERROR）、依檔頭判斷的格式、尺寸、方向、色彩、解碼耗時、檔名，以及警告或錯誤的原因；最後列出統計。結束代碼：全部解碼成功為 0，有檔案失敗為 1，輸入或輸出無法使用為 2。只檢查副檔名屬於支援格式的檔案。
+
+### 測試圖片集的產生工具
+
+`tsuzuku-make-test-images` 重新產生 [tests/images](../tests/images)，用法見那裡的 README.md。
+
+## 模糊測試
+
+以 libFuzzer 與 AddressSanitizer 測試圖片的格式判斷、EXIF 與檔案結構的解析，以及各格式的解碼器（[fuzz/](../fuzz)），以測試圖片集作為起始的語料。CMake 選項 `TSUZUKU_BUILD_FUZZERS` 會以 AddressSanitizer 與 libFuzzer 的涵蓋率編譯整個程式（第三方函式庫除外），因此另外使用一個建置資料夾：
+
+| 平台 | preset | 編譯器 |
+|------|--------|--------|
+| Windows | `windows-fuzz` | MSVC（`/fsanitize=fuzzer`）；RelWithDebInfo，AddressSanitizer 不能與 Debug 的執行期檢查並用 |
+| Linux | `linux-fuzz` | Clang（Ubuntu 另外安裝 `clang` 與 `libclang-rt-18-dev`） |
+
+Windows 在 `CMakeUserPresets.json` 加上：
+
+```json
+{
+  "name": "dev-fuzz",
+  "inherits": "windows-fuzz",
+  "cacheVariables": { "CMAKE_PREFIX_PATH": "C:/Qt/6.12.0/msvc2022_64" }
+}
+```
+
+（`buildPresets` 也加上 `{ "name": "dev-fuzz", "configurePreset": "dev-fuzz" }`），再建置並執行，例如：
+
+```powershell
+scripts\build.cmd build dev-fuzz
+New-Item -ItemType Directory -Force "$env:TEMP\fuzz\jpeg"
+build\dev-fuzz\fuzz_jpeg.exe -max_total_time=300 -timeout=10 "$env:TEMP\fuzz\jpeg" tests\images\jpeg tests\images\broken
+```
+
+第一個資料夾存放 libFuzzer 找到的新輸入，之後的資料夾是起始的語料。目標有 `fuzz_parsers`（格式判斷、EXIF、GIF／BMP／TIFF 的結構）與各解碼器的 `fuzz_jpeg`、`fuzz_png`、`fuzz_webp`、`fuzz_avif`、`fuzz_jpegxl`、`fuzz_gif`、`fuzz_bmp`、`fuzz_tiff`。發現當機或記憶體錯誤時，libFuzzer 停下並把該輸入存成 `crash-…` 檔案；以 `fuzz_jpeg.exe crash-…` 可以重現。發現的問題先寫成能重現的單元測試再修正。
+
+CI 的模糊測試工作在 Linux 上以 Clang 建置，每個目標執行 `fuzz_seconds` 秒（執行 CI 時可以指定，預設 120）。
+
 ## 程式碼格式
 
 格式由 [.clang-format](../.clang-format) 決定，以 clang-format 22.1.3 整理（Visual Studio 2026 Build Tools 內附的版本，CI 也使用同一版；修正版之間的排版也可能不同）：
@@ -153,12 +211,12 @@ Qt 以 [Qt 的線上安裝程式](https://www.qt.io/download-qt-installer)安裝
 - macOS、Linux：安裝同一版的 clang-format（例如 `pipx install 'clang-format==22.1.3'`）後，在專案的根目錄執行：
 
   ```sh
-  find src tests \( -name '*.cpp' -o -name '*.h' \) -exec clang-format -i {} +
+  find src tests tools fuzz \( -name '*.cpp' -o -name '*.h' \) -exec clang-format -i {} +
   ```
 
 ## CI
 
-CI 在 Windows、macOS、Linux 上建置並執行全部單元測試，另外檢查程式碼格式。
+CI 在 Windows、macOS、Linux 上建置並執行全部單元測試，另外檢查程式碼格式，並在 Linux 上執行模糊測試（見[模糊測試](#模糊測試)）。
 
 - **只能手動執行**：repo 是私有的，GitHub Actions 的免費額度有限（macOS 以 10 倍計算），因此只在階段驗收時執行（見 [development_process.md](development_process.md)）。在 GitHub 的「Actions」頁面選「CI」→「Run workflow」，或執行 `gh workflow run ci.yml`
 - **設定**：使用 `ci-windows`、`ci-macos`、`ci-linux` 三個 preset，以 RelWithDebInfo 建置；相依套件以 [vcpkg-triplets/](../vcpkg-triplets) 中自訂的 triplet 只編譯 Release 版，從頭編譯的時間大約減半。Qt 的位置由環境變數 `QT_ROOT_DIR` 提供

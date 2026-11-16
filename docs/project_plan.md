@@ -457,7 +457,7 @@ stb_image_resize2 是單一標頭檔，授權為 public domain 或 MIT，可以�
 tsuzuku/
 ├── .github/
 │   └── workflows/
-│       └── ci.yml                        # CI：三平台編譯與單元測試、格式檢查（手動執行）
+│       └── ci.yml                        # CI：三平台編譯與單元測試、模糊測試、格式檢查（手動執行）
 ├── src/
 │   ├── main.cpp                          # 程式進入點
 │   ├── core/                             # 核心模組
@@ -475,14 +475,15 @@ tsuzuku/
 │   │   ├── LogCategories.h/cpp           # 日誌分類（tsuzuku.app、tsuzuku.vfs 等）
 │   │   ├── LogLevel.h                    # 日誌等級
 │   │   ├── Logger.h/cpp                  # 日誌（QLoggingCategory、記錄檔輪替）
-│   │   ├── LoadError.h                   # 讀取失敗的錯誤資訊
+│   │   ├── LoadError.h/cpp               # 讀取失敗的錯誤資訊（階段、原因的分類、函式庫的訊息）
 │   │   ├── ErrorCenter.h/cpp             # 收集錯誤，提供給錯誤清單
+│   │   ├── LibraryVersions.h/cpp         # 各圖片與壓縮檔函式庫的版本
 │   │   ├── PerfTimer.h/cpp               # 讀取、解碼、縮放的耗時統計
 │   │   └── CrashHandler.h/cpp            # 當機傾印（Windows minidump）
 │   ├── vfs/                              # 虛擬檔案系統（統一的路徑與導覽）
 │   │   ├── VfsPath.h/cpp                 # 虛擬路徑（實體路徑 + 壓縮檔內路徑）
 │   │   ├── VfsNode.h/cpp                 # 項目資訊（名稱、類型、大小、修改時間）、排序
-│   │   ├── VfsError.h/cpp                # 列出失敗的原因
+│   │   ├── VfsError.h/cpp                # 列出或讀取失敗的原因
 │   │   ├── IVfsBackend.h                 # 後端介面（列出、讀取）
 │   │   ├── FileSystemBackend.h/cpp       # 檔案系統後端
 │   │   ├── ArchiveBackend.h/cpp          # 壓縮檔後端（管理已開啟的壓縮檔與索引）
@@ -495,16 +496,18 @@ tsuzuku/
 │   │   ├── FilenameDecoder.h/cpp         # 壓縮檔內檔名的編碼判斷與轉換
 │   │   └── ArchiveFactory.h/cpp          # 依檔頭建立對應的讀取器
 │   ├── image/                            # 影像模組
-│   │   ├── ImageLoader.h/cpp             # 圖片載入器（格式判斷、選擇解碼器、錯誤回報）
+│   │   ├── ImageLoader.h/cpp             # 圖片載入器：讀取、判斷格式、像素上限、解碼、轉 sRGB、轉正、錯誤回報
 │   │   ├── FormatSniffer.h/cpp           # 以檔頭判斷實際格式
 │   │   ├── ImageDecoder.h                # 解碼器介面與解碼結果
+│   │   ├── Decoders.h/cpp                # 依格式找解碼器；HEIC 回報不支援
 │   │   ├── decoders/                     # 各格式的解碼器
 │   │   │   ├── JpegDecoder.h/cpp         # libjpeg-turbo（TurboJPEG）
 │   │   │   ├── PngDecoder.h/cpp          # libpng
 │   │   │   ├── WebpDecoder.h/cpp         # libwebp（含動畫）
 │   │   │   ├── AvifDecoder.h/cpp         # libavif + dav1d
 │   │   │   ├── JpegXlDecoder.h/cpp       # libjxl
-│   │   │   └── QtImageDecoder.h/cpp      # QImageReader（GIF、BMP、TIFF）
+│   │   │   ├── QtDecoder.h/cpp           # QImageReader（GIF、BMP、TIFF）
+│   │   │   └── FileStructure.h/cpp       # Qt 不回報的事：GIF、BMP 是否被截斷，TIFF 的頁數
 │   │   ├── Orientation.h/cpp             # EXIF 方向的解析與套用
 │   │   ├── ColorManagement.h/cpp         # ICC 色彩描述檔轉 sRGB（QColorSpace）
 │   │   ├── Resampler.h/cpp               # 縮放（Qt 平滑縮放、stb_image_resize2）
@@ -548,12 +551,16 @@ tsuzuku/
 │   ├── diagnostics/                      # 例如 test_Logger.cpp
 │   ├── vfs/                              # 例如 test_ContentNavigator.cpp；FakeBackend.h 為記憶體中的假後端
 │   ├── utils/                            # 例如 test_NaturalSort.cpp
-│   ├── image/                            # 例如 test_ImageDecoders.cpp、test_ImageCache.cpp
+│   ├── image/                            # 例如 test_JpegDecoder.cpp、test_ImageLoader.cpp；DecoderTestSupport.h 比對測試圖片集
 │   ├── archive/                          # 例如 test_ArchiveReader.cpp、test_FilenameDecoder.cpp
 │   ├── ui/                               # 例如 test_MainWindow.cpp
 │   ├── resources/                        # test_Translations.cpp：翻譯檔沒有漏翻
-│   └── images/                           # 測試圖片集（特殊情況與損毀檔案）
-├── fuzz/                                 # 模糊測試（解碼器、EXIF 解析、壓縮檔讀取）
+│   ├── tools/                            # test_DecodeCheck.cpp
+│   └── images/                           # 測試圖片集（各格式、特殊情況與損毀檔案，含參考圖與 manifest.json）
+├── tools/                                # 工具（CMake 選項 TSUZUKU_BUILD_TOOLS）
+│   ├── decode-check/                     # 解碼檢查工具 tsuzuku-decode-check
+│   └── make-test-images/                 # 產生測試圖片集（開發用）
+├── fuzz/                                 # 模糊測試（libFuzzer：格式判斷、EXIF 與檔案結構、各解碼器；之後加上壓縮檔讀取）
 ├── third_party/                          # 直接放進專案的函式庫（stb_image_resize2）
 ├── docs/                                 # 文件
 │   ├── project_plan.md                   # 本文件
@@ -564,7 +571,7 @@ tsuzuku/
 │   └── ARCHITECTURE.md                   # 架構文件
 ├── cmake/                                # CMake 函式
 │   ├── CompilerWarnings.cmake            # 編譯器警告，一律視為錯誤
-│   └── RuntimeDlls.cmake                 # 連結後複製 vcpkg 的 DLL
+│   └── RuntimeDlls.cmake                 # 把 vcpkg 的 DLL 複製到執行檔的資料夾（每個資料夾一次）
 ├── scripts/                              # 開發用的腳本
 │   ├── build.cmd                         # 在任何命令列建置、測試、格式化（Windows）
 │   └── make-test-folders.ps1             # 產生驗收用的測試資料夾（M3）
@@ -859,43 +866,53 @@ class ImageCache {
 - 錯誤處理與重試；失敗時產生 `LoadError`（見「錯誤處理與診斷」）
 
 **解碼流程**：
-1. 以 `Vfs::Read()` 把檔案內容讀進記憶體
-2. 以檔頭判斷實際格式（`FormatSniffer`；副檔名只作參考，兩者不一致時記錄警告）
-3. 依格式選擇解碼器，先讀取檔頭資訊（尺寸、影格數），並檢查像素上限
-4. 解碼成 `QImage`；需要縮小時，JPEG、WebP 直接在解碼時縮小
-5. 套用方向（EXIF 方向、AVIF 的旋轉與鏡像）與色彩管理（ICC 色彩描述檔轉 sRGB）
+1. 以 `Vfs::Read()` 把檔案內容讀進記憶體（超過 1 GB 的檔案不讀，回報「檔案太大」）
+2. 以檔頭判斷實際格式（`FormatSniffer`；副檔名只作參考，兩者不一致時加上警告）；空檔案回報「損毀」，HEIC 回報「此版本不支援」
+3. 依格式選擇解碼器（`FindDecoder()`），先讀取檔頭資訊（尺寸、方向、影格數），並檢查像素上限（`performance.max_image_megapixels`）
+4. 解碼成 `QImage`；需要縮小時，JPEG、WebP 直接在解碼時縮小（M5）
+5. 色彩管理（ICC 色彩描述檔或 AVIF 的 CICP 轉 sRGB）與套用方向（EXIF 方向、AVIF 的旋轉與鏡像），由 `ImageLoader` 統一處理；libjxl 與 Qt（TIFF）自己轉正，有損的 JPEG XL 由 libjxl 直接輸出 sRGB
 6. 縮放到目標尺寸（`Resampler`），交給 UI
 
-一律從記憶體解碼，解碼器不需要處理檔案路徑，也就沒有非 ASCII 路徑的問題。任何一步失敗時，`LoadError` 都會記錄對應的階段、解碼器與函式庫的錯誤訊息。
+一律從記憶體解碼，解碼器不需要處理檔案路徑，也就沒有非 ASCII 路徑的問題。任何一步失敗時，`LoadError` 都會記錄對應的階段、原因的分類、依檔頭判斷的格式、解碼器與函式庫的錯誤訊息，並寫入記錄檔。`ImageLoader::Load()` 是同步的，不保留狀態，可以在多個執行緒同時呼叫；非同步、優先順序與取消由 `TaskScheduler`（M5）處理。
 
-**解碼器介面**：
+**解碼器介面**（M4 實作；動畫的所有影格在 M12 加入）：
 ```cpp
-// 只讀檔頭就能取得的資訊（頁面尺寸與雙頁配對使用）
+// 只讀檔頭就能取得的資訊（像素上限、頁面尺寸與雙頁配對使用）
 struct ImageInfo {
-    QSize size;            // 套用方向後的尺寸
-    int frame_count = 1;   // 動畫的影格數
+    QSize size;                                     // 檔案中的尺寸，套用方向前
+    Orientation orientation = Orientation::Normal;  // 檔案中的方向
+    int frame_count = 1;                            // 動畫的影格數
 };
 
-// 解碼結果：單張圖片，或動畫的所有影格
+struct DecodeOptions {
+    qint64 max_pixels = 0;            // 寬 × 高超過時拒絕，在配置記憶體之前
+    std::optional<QSize> target_size; // 有值時，允許解碼器直接縮小（JPEG、WebP；M5）
+};
+
+// 解碼器的結果：還沒轉正、還沒轉換色彩，交給 ImageLoader 統一處理
 struct DecodedImage {
-    QList<QImage> frames;        // 已套用方向與色彩管理
-    QList<int> frame_delays_ms;  // 動畫每一格的顯示時間；靜態圖片為空
-    QString decoder;             // 例如 "libjpeg-turbo 3.2.1"
-    QStringList warnings;        // 例如被截斷的檔案只解出部分內容
+    QImage image;                    // 每個色版 8 位元：RGB32、ARGB32 預乘；CMYK 的 JPEG 為 CMYK8888
+    Orientation orientation;         // 還要套用的方向
+    QByteArray icc_profile;          // 還要套用的 ICC 色彩描述檔
+    QColorSpace declared_color_space;// 格式宣告的色彩空間（AVIF 的 CICP、Qt 讀到的 TIFF 描述檔）
+    bool srgb = false;               // 解碼器已輸出 sRGB（libjxl），不再轉換
+    int bit_depth = 8;               // 檔案中每個色版的位元數
+    int frame_count = 1;             // 動畫在 M12 之前只解第一格
+    QStringList warnings;            // 例如被截斷的檔案只解出部分內容
 };
 
+// 解碼器不保留狀態，同一個解碼器可以在多個執行緒同時使用
 class ImageDecoder {
 public:
     virtual ~ImageDecoder() = default;
-
-    virtual std::optional<ImageInfo> ReadInfo(const QByteArray& data, LoadError* error) = 0;
-
-    // target_size 有值時，允許解碼器直接縮小（JPEG、WebP），其他格式忽略
-    virtual std::optional<DecodedImage> Decode(const QByteArray& data,
-                                               std::optional<QSize> target_size,
-                                               LoadError* error) = 0;
+    virtual QString GetName() const = 0;  // 例如 "libjpeg-turbo 3.2.1"
+    virtual std::optional<ImageInfo> ReadInfo(QByteArrayView data, DecodeError* error) const = 0;
+    virtual std::optional<DecodedImage> Decode(QByteArrayView data, const DecodeOptions& options,
+                                               DecodeError* error) const = 0;
 };
 ```
+
+`DecodeError` 是原因的分類（與 `LoadError` 相同）加上函式庫的英文訊息；`ImageLoader` 再補上路徑、階段、格式與解碼器，成為 `LoadError`。各格式的處理細節見 [M4-image-decoding.md](milestones/M4-image-decoding.md)。
 
 **防範損毀與惡意檔案**：漫畫壓縮檔常從網路取得，一律視為不受信任的輸入。
 - 解碼前先讀檔頭，尺寸超過像素上限（可設定）時直接回報錯誤，避免「解壓縮炸彈」（檔案很小，解出來卻有數十 GB）耗盡記憶體
@@ -1286,7 +1303,8 @@ const auto spreads = PagePairing::Pair(page_sizes,
   },
   "performance": {
     "thread_count": 0,                 // 0 = 依 CPU 核心數自動決定
-    "image_quality": "high"
+    "image_quality": "high",
+    "max_image_megapixels": 100        // 像素上限（百萬像素，10–1000）：超過的圖片不解碼，回報「超過像素上限」
   },
   "diagnostics": {
     "log_level": "info",               // "debug", "info", "warning"
@@ -1589,11 +1607,24 @@ struct LoadError {
         Scale     // 縮放
     };
 
+    // 原因的分類：介面依此顯示翻譯過的原因，解碼檢查工具依此統計（M4）
+    enum class Reason {
+        ReadFailed,         // 讀不到檔案：見 read_error
+        UnknownFormat,      // 檔頭不屬於任何圖片格式
+        UnsupportedFormat,  // 認得但此版本不解碼（HEIC）
+        TooLarge,           // 超過像素上限，或檔案太大
+        Corrupt,            // 解碼器拒絕這份資料
+        OutOfMemory,
+        Other,
+    };
+
     VfsPath path;             // 例如 D:/漫畫/第01卷.zip 裡的 003.jpg
     Stage stage;              // 失敗的階段
+    Reason reason;            // 原因的分類
     QString detected_format;  // 依檔頭判斷的實際格式（可能與副檔名不同）
-    QString decoder;          // 使用的解碼器與版本，例如 libjpeg-turbo 3.2.1、QImageReader
-    QString message;          // 底層函式庫的錯誤訊息，例如 tj3GetErrorStr() 的內容
+    QString decoder;          // 使用的解碼器與版本，例如 libjpeg-turbo 3.2.1、Qt 6.12.0
+    QString message;          // 底層函式庫的錯誤訊息（英文），例如 tj3GetErrorStr() 的內容
+    std::optional<VfsError> read_error;  // 讀取階段：VFS 回報的原因
     QDateTime time;           // 發生時間
 };
 
@@ -2242,13 +2273,18 @@ class TaskScheduler {
 
 ---
 
-**文件版本**：2.14
+**文件版本**：2.15
 **最後更新**：2026-11-16
 **狀態**：第一階段開發中，進度見 [roadmap.md](roadmap.md)
 
 **更新說明**：
 
-**v2.14（本次更新）**：
+**v2.15（本次更新）**：
+- 依 M4（圖片解碼）的實作更新圖片載入器：解碼器只解碼，方向與色彩由 `ImageLoader` 統一套用；解碼器介面（`ImageInfo` 帶檔案中的尺寸與方向、`DecodeOptions`、`DecodedImage`、`DecodeError`、不保留狀態）；`LoadError` 加上原因的分類與讀取階段的 `VfsError`
+- 新增設定 `performance.max_image_megapixels`（像素上限，預設 100，範圍 10–1000）
+- 目錄樹加上 `Decoders`、`QtDecoder`、`FileStructure`、`LibraryVersions`、解碼檢查工具與測試圖片集的產生工具（`tools/`）、模糊測試（`fuzz/`）
+
+**v2.14**：
 - 依 M3.5（外觀）的實作更新：外觀的做法（Fusion 樣式、由色票產生調色盤與樣式表、依配色著色的 SVG 圖示）；目錄樹加上 `ThemePreference.h`、`Icons.h/cpp`、`Theme.h/cpp`；使用 Qt SVG 模組繪製圖示
 
 **v2.13**：

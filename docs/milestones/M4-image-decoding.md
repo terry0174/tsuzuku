@@ -182,7 +182,7 @@ ERROR    HEIC    -          -       -                        -  004.heic  decode
 - [x] 13. **解碼檢查工具**：參數、輸出、統計、PNG 與 CSV、多執行緒
   - 測試：`tests/tools/test_DecodeCheck.cpp`：以測試圖片集執行，檢查輸出的結果與統計、存出的 PNG
 - [x] 14. **模糊測試**：`fuzz/` 的目標、CMake 選項、CI 的工作；本機以 MSVC 各執行一段時間，發現的問題補上單元測試並修正
-- [ ] 15. **文件**：project_plan（介面的調整、設定項目、目錄樹）、BUILD.md（解碼檢查工具、模糊測試的建置與執行）
+- [x] 15. **文件**：project_plan（介面的調整、設定項目、目錄樹）、BUILD.md（解碼檢查工具、模糊測試的建置與執行）
 
 ## 驗收清單
 
