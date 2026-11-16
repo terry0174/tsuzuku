@@ -61,6 +61,10 @@ int main(int argc, char* argv[])
     tsuzuku::Application application(QCoreApplication::arguments(),
                                      QCoreApplication::applicationDirPath());
     application.Start();
+    // Before any window, the message boxes for --help and the like included.
+    // The theme first: setting the style resets the fonts of some classes.
+    tsuzuku::ApplyTheme(application.GetSettings().GetTheme());
+    tsuzuku::ApplyFontSize(application.GetSettings().GetFontSize());
 
     const tsuzuku::CommandLineResult& command_line = application.GetCommandLine();
     if (!command_line.error.isEmpty()) {
@@ -79,9 +83,6 @@ int main(int argc, char* argv[])
         return 0;
     }
 
-    // The theme first: setting the style resets the fonts of some classes.
-    tsuzuku::ApplyTheme(application.GetSettings().GetTheme());
-    tsuzuku::ApplyFontSize(application.GetSettings().GetFontSize());
     tsuzuku::MainWindow window(application.GetSettings(), application.GetPaths());
     if (!application.GetSettingsBackupFile().isEmpty()) {
         window.ShowSettingsResetNotice(application.GetSettingsBackupFile());
