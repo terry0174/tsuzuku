@@ -65,6 +65,9 @@ QList<VfsNode> ContentNavigator::GetImages() const
 void ContentNavigator::SetSortOptions(const SortOptions& sort, const std::optional<VfsPath>& select)
 {
     sort_ = sort;
+    if (history_index_ < 0) {
+        return;  // no location: nothing to sort, and no folder to show
+    }
     if (listing_) {
         return;  // the result is sorted with the new order when it arrives
     }

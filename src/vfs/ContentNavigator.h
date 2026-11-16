@@ -51,6 +51,7 @@ public:
     SortOptions GetSortOptions() const { return sort_; }
 
     // Sorts the current items again, in memory, and emits ItemsReady() at once.
+    // Without a location, only the order is kept for the next one.
     void SetSortOptions(const SortOptions& sort,
                         const std::optional<VfsPath>& select = std::nullopt);
 

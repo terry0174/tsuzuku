@@ -41,6 +41,7 @@ private slots:
     void setSortOptions_resortsWithoutListingAgain();
     void getImages_returnsOnlyImages();
     void clear_forgetsLocationAndHistory();
+    void setSortOptions_noLocation_onlyStoresTheOrder();
     void goToNextSibling_movesToNextVolume();
     void goToPreviousSibling_atFirst_returnsFalse();
 
@@ -364,6 +365,20 @@ void TestContentNavigator::clear_forgetsLocationAndHistory()
     navigator_->WaitForBackgroundListing();
     QCoreApplication::processEvents();
     QCOMPARE(ready.count(), 0);
+}
+
+void TestContentNavigator::setSortOptions_noLocation_onlyStoresTheOrder()
+{
+    // With the prompt on screen, there is no folder to show as empty.
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    navigator_->SetSortOptions(SortOptions{SortKey::Size, true});
+    QCOMPARE(ready.count(), 0);
+    QCOMPARE(navigator_->GetSortOptions(), (SortOptions{SortKey::Size, true}));
+
+    NavigateAndWait(Host(manga_));
+    navigator_->Clear();
+    navigator_->SetSortOptions(SortOptions{});
+    QCOMPARE(ready.count(), 1);  // only the listing of manga_
 }
 
 }  // namespace tsuzuku
