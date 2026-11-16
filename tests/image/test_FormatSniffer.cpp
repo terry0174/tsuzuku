@@ -70,6 +70,29 @@ void TestFormatSniffer::sniffFormat_header_findsTheFormat_data()
     QTest::newRow("bmp v5") << Bmp(124) << ImageFormat::Bmp;
     QTest::newRow("heic") << Ftyp("heic", {"mif1", "heic"}) << ImageFormat::Heif;
     QTest::newRow("heif") << Ftyp("mif1", {"heic"}) << ImageFormat::Heif;
+    // Box size 0: the box runs to the end of the file; 1: a 64-bit size follows.
+    QTest::newRow("avif, ftyp to the end of the file") << QByteArray(
+                                                              "\x00\x00\x00\x00"
+                                                              "ftypmif1\x00\x00\x00\x00"
+                                                              "mif1avif",
+                                                              24)
+                                                       << ImageFormat::Avif;
+    QTest::newRow("avif, ftyp with a 64-bit size") << QByteArray(
+                                                          "\x00\x00\x00\x01"
+                                                          "ftyp\x00\x00\x00\x00\x00\x00\x00\x20"
+                                                          "mif1\x00\x00\x00\x00"
+                                                          "mif1avif",
+                                                          32) +
+                                                          QByteArray(32, '\x11')
+                                                   << ImageFormat::Avif;
+    QTest::newRow("heic, ftyp to the end of the file")
+        << QByteArray(
+               "\x00\x00\x00\x00"
+               "ftypmif1\x00\x00\x00\x00"
+               "mif1heic",
+               24) +
+               QByteArray(1 << 20, '\x11')  // a long file: only the first brands are read
+        << ImageFormat::Heif;
 
     // Not images, or not enough of one.
     QTest::newRow("empty") << QByteArray() << ImageFormat::Unknown;

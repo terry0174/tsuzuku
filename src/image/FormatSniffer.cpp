@@ -2,6 +2,7 @@
 
 #include <QList>
 
+#include <algorithm>
 #include <array>
 #include <initializer_list>
 #include <span>
@@ -42,14 +43,35 @@ quint32 ReadLittleEndian32(QByteArrayView data, qsizetype offset)
 // and the compatible brands.
 ImageFormat SniffFtyp(QByteArrayView data)
 {
-    if (!HasAt(data, 4, "ftyp") || data.size() < 16) {
+    if (!HasAt(data, 4, "ftyp")) {
         return ImageFormat::Unknown;
     }
-    // The brands that fit in both the box and the data.
-    const quint32 box_size = ReadBigEndian32(data, 0);
-    const qsizetype end = qMin<qsizetype>(data.size(), box_size < 16 ? 16 : box_size);
-    QList<QByteArrayView> brands{data.sliced(8, 4)};
-    for (qsizetype offset = 16; offset + 4 <= end; offset += 4) {
+    // The box size, then the type; size 1: a 64-bit size follows the type,
+    // size 0: the box runs to the end of the file.
+    const quint32 size = ReadBigEndian32(data, 0);
+    qsizetype header = 8;
+    qint64 box_end = size;
+    if (size == 1) {
+        header = 16;
+        if (data.size() < header) {
+            return ImageFormat::Unknown;
+        }
+        const quint64 large = (quint64(ReadBigEndian32(data, 8)) << 32) | ReadBigEndian32(data, 12);
+        box_end = large > quint64(data.size()) ? data.size() : static_cast<qint64>(large);
+    } else if (size == 0) {
+        box_end = data.size();
+    }
+    // The major brand and the minor version, then the compatible brands that
+    // fit in both the box and the data; files have a few, so 64 are enough.
+    const qsizetype brands_start = header + 8;
+    if (data.size() < brands_start) {
+        return ImageFormat::Unknown;
+    }
+    constexpr qsizetype kMaxBrands = 64;
+    const qsizetype end = std::min<qint64>(
+        {data.size(), std::max<qint64>(box_end, brands_start), brands_start + 4 * kMaxBrands});
+    QList<QByteArrayView> brands{data.sliced(header, 4)};
+    for (qsizetype offset = brands_start; offset + 4 <= end; offset += 4) {
         brands.append(data.sliced(offset, 4));
     }
     const auto has_any = [&brands](std::initializer_list<const char*> names) {
