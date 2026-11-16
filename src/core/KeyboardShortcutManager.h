@@ -58,7 +58,8 @@ public:
     std::optional<KeyAction> GetAction(KeyContext context, const QKeySequence& sequence) const;
 
     // The actions that already use sequence where it would also work in
-    // context; exclude is the action being changed.
+    // context, or a sequence that starts the same way; exclude is the action
+    // being changed.
     QList<ShortcutConflict> GetConflicts(KeyContext context, const QKeySequence& sequence,
                                          std::optional<KeyAction> exclude = std::nullopt) const;
 

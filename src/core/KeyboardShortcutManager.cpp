@@ -101,6 +101,16 @@ bool IsValid(const QKeySequence& sequence)
     return true;
 }
 
+// Whether Qt could not tell the two sequences apart: equal, or one is the
+// beginning of the other ("Ctrl+O" and "Ctrl+O, Ctrl+E").
+bool Overlaps(const QKeySequence& a, const QKeySequence& b)
+{
+    if (a.isEmpty() || b.isEmpty()) {
+        return false;
+    }
+    return a.matches(b) != QKeySequence::NoMatch || b.matches(a) != QKeySequence::NoMatch;
+}
+
 QString SettingPath(KeyContext context, KeyAction action)
 {
     return QStringLiteral("keyboard_shortcuts.%1.%2")
@@ -294,7 +304,7 @@ QList<ShortcutConflict> KeyboardShortcutManager::FindConflicts(const Bindings& b
             if (other_context == context && exclude && action == *exclude) {
                 continue;
             }
-            if (other_sequence == sequence) {
+            if (Overlaps(other_sequence, sequence)) {
                 conflicts.append(ShortcutConflict{other_context, action});
             }
         }

@@ -19,6 +19,7 @@ private slots:
     void getConflicts_modeAgainstGlobal_isReported();
     void getConflicts_betweenModes_isAllowed();
     void getConflicts_emptySequence_hasNone();
+    void getConflicts_chordStartingWithAnother_isReported();
     void bindShortcut_conflict_isRefused();
     void bindShortcut_actionNotInContext_isRefused();
     void bindShortcut_updatesActionsAndSignals();
@@ -136,6 +137,25 @@ void TestKeyboardShortcutManager::getConflicts_emptySequence_hasNone()
 {
     const KeyboardShortcutManager manager;
     QVERIFY(manager.GetConflicts(KeyContext::Global, QKeySequence()).isEmpty());
+}
+
+void TestKeyboardShortcutManager::getConflicts_chordStartingWithAnother_isReported()
+{
+    // Qt cannot tell Ctrl+O from the start of "Ctrl+O, Ctrl+E": neither works reliably.
+    const KeyboardShortcutManager manager;
+    const QList<ShortcutConflict> longer =
+        manager.GetConflicts(KeyContext::Global, Keys("Ctrl+O, Ctrl+E"), KeyAction::OpenExternally);
+    QCOMPARE(longer.size(), 1);
+    QCOMPARE(longer[0].action, KeyAction::OpenFile);
+
+    KeyboardShortcutManager changed;
+    QVERIFY(changed.BindShortcut(KeyContext::Global, KeyAction::OpenExternally,
+                                 Keys("Ctrl+K, Ctrl+E")));
+    const QList<ShortcutConflict> shorter =
+        changed.GetConflicts(KeyContext::Global, Keys("Ctrl+K"), KeyAction::ShowImageInfo);
+    QCOMPARE(shorter.size(), 1);
+    QCOMPARE(shorter[0].action, KeyAction::OpenExternally);
+    QVERIFY(changed.GetConflicts(KeyContext::Global, Keys("Ctrl+K, Ctrl+F")).isEmpty());
 }
 
 void TestKeyboardShortcutManager::bindShortcut_conflict_isRefused()
