@@ -1,5 +1,106 @@
 {
     "images": [
+        {
+            "compare": "lossy",
+            "description": "baseline, 4:2:0",
+            "file": "jpeg/baseline.jpg",
+            "reference": "reference/pattern-rgb.png"
+        },
+        {
+            "compare": "lossy",
+            "description": "baseline, 4:4:4",
+            "file": "jpeg/baseline-444.jpg",
+            "reference": "reference/pattern-rgb.png"
+        },
+        {
+            "compare": "lossy",
+            "description": "progressive",
+            "file": "jpeg/progressive.jpg",
+            "reference": "reference/pattern-rgb.png"
+        },
+        {
+            "compare": "lossy",
+            "description": "greyscale",
+            "file": "jpeg/gray.jpg",
+            "reference": "reference/pattern-gray.png"
+        },
+        {
+            "compare": "lossy",
+            "description": "inverted CMYK (Adobe), no profile",
+            "file": "jpeg/cmyk-adobe.jpg",
+            "reference": "reference/pattern-rgb.png"
+        },
+        {
+            "compare": "lossy",
+            "description": "Display P3 colours with its profile",
+            "file": "jpeg/icc-display-p3.jpg",
+            "reference": "reference/pattern-rgb.png"
+        },
+        {
+            "compare": "partial",
+            "description": "cut in the image data: decodes in part, with a warning",
+            "file": "broken/jpeg-truncated.jpg",
+            "reference": "reference/pattern-rgb.png",
+            "warning": "Premature"
+        },
+        {
+            "description": "a start of image marker, then noise",
+            "error": "corrupt",
+            "file": "broken/jpeg-corrupt.jpg"
+        },
+        {
+            "description": "the header says 50000 x 50000",
+            "error": "too_large",
+            "file": "broken/jpeg-huge.jpg"
+        },
+        {
+            "compare": "lossy",
+            "description": "stored turned, with EXIF orientation 1",
+            "file": "jpeg/orientation-1.jpg",
+            "reference": "reference/pattern-rgb.png"
+        },
+        {
+            "compare": "lossy",
+            "description": "stored turned, with EXIF orientation 2",
+            "file": "jpeg/orientation-2.jpg",
+            "reference": "reference/pattern-rgb.png"
+        },
+        {
+            "compare": "lossy",
+            "description": "stored turned, with EXIF orientation 3",
+            "file": "jpeg/orientation-3.jpg",
+            "reference": "reference/pattern-rgb.png"
+        },
+        {
+            "compare": "lossy",
+            "description": "stored turned, with EXIF orientation 4",
+            "file": "jpeg/orientation-4.jpg",
+            "reference": "reference/pattern-rgb.png"
+        },
+        {
+            "compare": "lossy",
+            "description": "stored turned, with EXIF orientation 5",
+            "file": "jpeg/orientation-5.jpg",
+            "reference": "reference/pattern-rgb.png"
+        },
+        {
+            "compare": "lossy",
+            "description": "stored turned, with EXIF orientation 6",
+            "file": "jpeg/orientation-6.jpg",
+            "reference": "reference/pattern-rgb.png"
+        },
+        {
+            "compare": "lossy",
+            "description": "stored turned, with EXIF orientation 7",
+            "file": "jpeg/orientation-7.jpg",
+            "reference": "reference/pattern-rgb.png"
+        },
+        {
+            "compare": "lossy",
+            "description": "stored turned, with EXIF orientation 8",
+            "file": "jpeg/orientation-8.jpg",
+            "reference": "reference/pattern-rgb.png"
+        }
     ],
     "version": 1
 }

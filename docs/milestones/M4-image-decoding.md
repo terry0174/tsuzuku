@@ -170,7 +170,7 @@ ERROR    HEIC    -          -       -                        -  004.heic  decode
   - 測試：`tests/image/test_FormatSniffer.cpp`
 - [x] 5. **解碼器介面、`Orientation`、`ColorManagement`**：EXIF 解析與八種方向的套用、ICC 與 CICP 轉成 sRGB
   - 測試：`tests/image/test_Orientation.cpp`（含損毀的 EXIF）、`tests/image/test_ColorManagement.cpp`
-- [ ] 6. **JPEG 解碼器**（libjpeg-turbo）
+- [x] 6. **JPEG 解碼器**（libjpeg-turbo）
 - [ ] 7. **PNG 解碼器**（libpng）
 - [ ] 8. **WebP 解碼器**（libwebp）
 - [ ] 9. **AVIF 解碼器**（libavif + dav1d）

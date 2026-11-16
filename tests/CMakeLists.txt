@@ -66,6 +66,10 @@ tsuzuku_add_test(test_FormatSniffer
     SOURCES image/test_FormatSniffer.cpp
     LIBRARIES tsuzuku_core
 )
+tsuzuku_add_test(test_JpegDecoder
+    SOURCES image/test_JpegDecoder.cpp image/DecoderTestSupport.h image/ImageCompare.h image/TestImages.h
+    LIBRARIES tsuzuku_core
+)
 tsuzuku_add_test(test_Orientation
     SOURCES image/test_Orientation.cpp
     LIBRARIES tsuzuku_core

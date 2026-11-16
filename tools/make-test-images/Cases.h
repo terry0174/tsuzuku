@@ -1,0 +1,10 @@
+#pragma once
+
+namespace tsuzuku::test_images {
+
+class Generator;
+
+// Each writes the images of one format into the set; false on failure.
+bool AddJpegCases(Generator& generator);
+
+}  // namespace tsuzuku::test_images

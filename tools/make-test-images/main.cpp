@@ -10,6 +10,7 @@
 #include <QStringList>
 #include <QTextStream>
 
+#include "Cases.h"
 #include "Generator.h"
 
 int main(int argc, char* argv[])
@@ -23,7 +24,8 @@ int main(int argc, char* argv[])
     }
 
     tsuzuku::test_images::Generator generator(QDir(arguments.first()).absolutePath());
-    if (!generator.WriteReferences() || !generator.WriteManifest()) {
+    if (!generator.WriteReferences() || !tsuzuku::test_images::AddJpegCases(generator) ||
+        !generator.WriteManifest()) {
         err << "Failed: " << generator.GetError() << '\n';
         return 1;
     }

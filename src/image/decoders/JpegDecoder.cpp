@@ -1,0 +1,211 @@
+#include "image/decoders/JpegDecoder.h"
+
+#include <QSysInfo>
+
+#include <climits>
+#include <memory>
+
+#include <turbojpeg.h>
+
+#include "diagnostics/LibraryVersions.h"
+
+namespace tsuzuku {
+
+namespace {
+
+// More progressive scans than this is a denial-of-service file
+// (libjpeg-turbo's own suggestion for untrusted input).
+constexpr int kScanLimit = 500;
+
+struct HandleDeleter {
+    void operator()(void* handle) const { tj3Destroy(handle); }
+};
+using Handle = std::unique_ptr<void, HandleDeleter>;
+
+const unsigned char* Bytes(QByteArrayView data)
+{
+    return reinterpret_cast<const unsigned char*>(data.data());
+}
+
+QString ErrorText(tjhandle handle)
+{
+    return QString::fromUtf8(tj3GetErrorStr(handle));
+}
+
+void Fail(DecodeError* error, LoadError::Reason reason, const QString& message)
+{
+    if (error != nullptr) {
+        *error = DecodeError{reason, message};
+    }
+}
+
+struct Header {
+    int width = 0;
+    int height = 0;
+    int colorspace = TJCS_RGB;
+    int precision = 8;
+};
+
+std::optional<Header> ReadHeader(tjhandle handle, QByteArrayView data, DecodeError* error)
+{
+    if (tj3DecompressHeader(handle, Bytes(data), static_cast<size_t>(data.size())) != 0) {
+        Fail(error, LoadError::Reason::Corrupt, ErrorText(handle));
+        return std::nullopt;
+    }
+    Header header{tj3Get(handle, TJPARAM_JPEGWIDTH), tj3Get(handle, TJPARAM_JPEGHEIGHT),
+                  tj3Get(handle, TJPARAM_COLORSPACE), tj3Get(handle, TJPARAM_PRECISION)};
+    if (header.width <= 0 || header.height <= 0) {
+        Fail(error, LoadError::Reason::Corrupt, QStringLiteral("invalid image size"));
+        return std::nullopt;
+    }
+    return header;
+}
+
+Handle MakeDecompressor(DecodeError* error)
+{
+    Handle handle(tj3Init(TJINIT_DECOMPRESS));
+    if (!handle) {
+        Fail(error, LoadError::Reason::Other, QStringLiteral("cannot initialize TurboJPEG"));
+    }
+    return handle;
+}
+
+}  // namespace
+
+QString JpegDecoder::GetName() const
+{
+    return QStringLiteral("libjpeg-turbo ") + LibjpegTurboVersion();
+}
+
+std::optional<ImageInfo> JpegDecoder::ReadInfo(QByteArrayView data, DecodeError* error) const
+{
+    const Handle handle = MakeDecompressor(error);
+    if (!handle) {
+        return std::nullopt;
+    }
+    const std::optional<Header> header = ReadHeader(handle.get(), data, error);
+    if (!header) {
+        return std::nullopt;
+    }
+    ImageInfo info;
+    info.size = QSize(header->width, header->height);
+    info.orientation =
+        ReadExifOrientation(ScanJpegMetadata(data).exif).value_or(Orientation::Normal);
+    return info;
+}
+
+std::optional<DecodedImage> JpegDecoder::Decode(QByteArrayView data, const DecodeOptions& options,
+                                                DecodeError* error) const
+{
+    const Handle handle = MakeDecompressor(error);
+    if (!handle) {
+        return std::nullopt;
+    }
+    tj3Set(handle.get(), TJPARAM_SAVEMARKERS, 2);  // extract the ICC profile
+    tj3Set(handle.get(), TJPARAM_SCANLIMIT, kScanLimit);
+    if (options.max_pixels > 0) {
+        tj3Set(handle.get(), TJPARAM_MAXPIXELS,
+               static_cast<int>(qMin<qint64>(options.max_pixels, INT_MAX)));
+    }
+    const std::optional<Header> header = ReadHeader(handle.get(), data, error);
+    if (!header) {
+        return std::nullopt;
+    }
+    if (header->precision != 8) {
+        Fail(error, LoadError::Reason::UnsupportedFormat,
+             QStringLiteral("%1-bit JPEG is not supported").arg(header->precision));
+        return std::nullopt;
+    }
+    if (options.max_pixels > 0 && qint64(header->width) * header->height > options.max_pixels) {
+        Fail(error, LoadError::Reason::TooLarge,
+             QStringLiteral("%1 x %2 pixels").arg(header->width).arg(header->height));
+        return std::nullopt;
+    }
+
+    const bool cmyk = header->colorspace == TJCS_CMYK || header->colorspace == TJCS_YCCK;
+    QImage image(header->width, header->height,
+                 cmyk ? QImage::Format_CMYK8888 : QImage::Format_RGB32);
+    if (image.isNull()) {
+        Fail(error, LoadError::Reason::OutOfMemory,
+             QStringLiteral("cannot allocate %1 x %2 pixels")
+                 .arg(header->width)
+                 .arg(header->height));
+        return std::nullopt;
+    }
+    // Format_RGB32 is 0xffRRGGBB in native byte order: BGRA bytes on little-endian
+    // machines. TurboJPEG fills the alpha byte with 255.
+    const int pixel_format =
+        cmyk ? TJPF_CMYK : (QSysInfo::ByteOrder == QSysInfo::LittleEndian ? TJPF_BGRA : TJPF_ARGB);
+    DecodedImage decoded;
+    if (tj3Decompress8(handle.get(), Bytes(data), static_cast<size_t>(data.size()), image.bits(),
+                       static_cast<int>(image.bytesPerLine()), pixel_format) != 0) {
+        if (tj3GetErrorCode(handle.get()) != TJERR_WARNING) {
+            Fail(error, LoadError::Reason::Corrupt, ErrorText(handle.get()));
+            return std::nullopt;
+        }
+        // For example "Premature end of JPEG file": what could be decoded is kept.
+        decoded.warnings << ErrorText(handle.get());
+    }
+
+    const JpegMetadata metadata = ScanJpegMetadata(data);
+    if (cmyk && metadata.adobe) {
+        // Photoshop stores CMYK inverted (0 is full ink) and marks it with this segment.
+        for (int y = 0; y < image.height(); ++y) {
+            uchar* row = image.scanLine(y);
+            for (qsizetype i = 0; i < 4 * qsizetype(image.width()); ++i) {
+                row[i] = static_cast<uchar>(255 - row[i]);
+            }
+        }
+    }
+    unsigned char* icc = nullptr;
+    size_t icc_size = 0;
+    if (tj3GetICCProfile(handle.get(), &icc, &icc_size) == 0 && icc != nullptr) {
+        decoded.icc_profile =
+            QByteArray(reinterpret_cast<const char*>(icc), static_cast<qsizetype>(icc_size));
+    }
+    tj3Free(icc);
+
+    decoded.image = image;
+    decoded.orientation = ReadExifOrientation(metadata.exif).value_or(Orientation::Normal);
+    return decoded;
+}
+
+JpegMetadata ScanJpegMetadata(QByteArrayView jpeg)
+{
+    JpegMetadata metadata;
+    const auto byte = [jpeg](qsizetype i) {
+        return static_cast<unsigned char>(jpeg[i]);
+    };
+    if (jpeg.size() < 4 || byte(0) != 0xFF || byte(1) != 0xD8) {
+        return metadata;
+    }
+    qsizetype position = 2;
+    while (position + 4 <= jpeg.size()) {
+        if (byte(position) != 0xFF) {
+            break;  // not a marker: malformed
+        }
+        const unsigned char marker = byte(position + 1);
+        if (marker == 0xFF) {
+            ++position;  // fill byte before a marker
+            continue;
+        }
+        if (marker == 0xDA || marker == 0xD9) {
+            break;  // start of scan, or end of image: no more metadata
+        }
+        const qsizetype length = (qsizetype(byte(position + 2)) << 8) | byte(position + 3);
+        if (length < 2 || position + 2 + length > jpeg.size()) {
+            break;
+        }
+        const QByteArrayView payload = jpeg.sliced(position + 4, length - 2);
+        if (marker == 0xE1 && metadata.exif.isEmpty() &&
+            payload.startsWith(QByteArrayView("Exif\0\0", 6))) {
+            metadata.exif = payload.sliced(6);
+        } else if (marker == 0xEE && payload.startsWith("Adobe")) {
+            metadata.adobe = true;
+        }
+        position += 2 + length;
+    }
+    return metadata;
+}
+
+}  // namespace tsuzuku
