@@ -111,9 +111,14 @@ void TestDecodeCheck::parseArguments_noPath_isAnError()
 void TestDecodeCheck::parseArguments_badNumber_isAnError()
 {
     QString error;
-    QVERIFY(!ParseArguments(
-        {QStringLiteral("a"), QStringLiteral("--max-megapixels"), QStringLiteral("-5")}, &error));
-    QVERIFY(error.contains(QLatin1String("--max-megapixels")));
+    for (const char* value : {"-5", "0", "1e13", "inf", "nan", "many"}) {
+        error.clear();
+        QVERIFY2(!ParseArguments({QStringLiteral("a"), QStringLiteral("--max-megapixels"),
+                                  QLatin1String(value)},
+                                 &error),
+                 value);
+        QVERIFY2(error.contains(QLatin1String("--max-megapixels")), qPrintable(error));
+    }
     QVERIFY(!ParseArguments({QStringLiteral("a"), QStringLiteral("--threads"), QStringLiteral("x")},
                             &error));
     QVERIFY(error.contains(QLatin1String("--threads")));

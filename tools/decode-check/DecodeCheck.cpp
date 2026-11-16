@@ -319,8 +319,11 @@ std::optional<Options> ParseArguments(const QStringList& arguments, QString* err
     if (parser.isSet(megapixels)) {
         bool ok = false;
         options.max_megapixels = parser.value(megapixels).toDouble(&ok);
-        if (!ok || !(options.max_megapixels > 0.0)) {
-            *error = QStringLiteral("--max-megapixels needs a number above 0.");
+        // The loader's largest limit, so that the conversion below cannot overflow.
+        constexpr double kLargest = static_cast<double>(ImageLoader::kLargestMaxPixels) / 1e6;
+        if (!ok || !(options.max_megapixels > 0.0) || !(options.max_megapixels <= kLargest)) {
+            *error = QStringLiteral("--max-megapixels needs a number above 0, at most %1.")
+                         .arg(kLargest, 0, 'f', 0);
             return std::nullopt;
         }
     }
