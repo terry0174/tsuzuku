@@ -82,6 +82,9 @@ private slots:
     void run_nonAsciiName_isShownAsIs();
     void run_maxMegapixels_refusesLargerImages();
     void run_missingInput_exitsWithTwo();
+    void parseArguments_thumbnail_isRead();
+    void parseArguments_badThumbnailSize_isAnError();
+    void run_thumbnailOption_decodesThumbnails();
 };
 
 void TestDecodeCheck::parseArguments_everyOption_isRead()
@@ -297,6 +300,72 @@ void TestDecodeCheck::run_missingInput_exitsWithTwo()
     const Output output = RunTool(options);
     QCOMPARE(output.exit_code, 2);
     QVERIFY(output.lines.first().startsWith(QLatin1String("Not found: ")));
+}
+
+void TestDecodeCheck::parseArguments_thumbnail_isRead()
+{
+    QString error;
+    const std::optional<Options> options = ParseArguments(
+        {QStringLiteral("D:/漫畫"), QStringLiteral("--thumbnail"), QStringLiteral("200")}, &error);
+    QVERIFY2(options.has_value(), qPrintable(error));
+    QCOMPARE(options->thumbnail, 200);
+    const std::optional<Options> plain = ParseArguments({QStringLiteral("D:/漫畫")}, &error);
+    QVERIFY(plain.has_value());
+    QCOMPARE(plain->thumbnail, 0);  // full size
+}
+
+void TestDecodeCheck::parseArguments_badThumbnailSize_isAnError()
+{
+    QString error;
+    for (const char* value : {"0", "-1", "10001", "2.5", "big"}) {
+        error.clear();
+        QVERIFY2(
+            !ParseArguments(
+                {QStringLiteral("a"), QStringLiteral("--thumbnail"), QLatin1String(value)}, &error),
+            value);
+        QVERIFY2(error.contains(QLatin1String("--thumbnail")), qPrintable(error));
+    }
+}
+
+void TestDecodeCheck::run_thumbnailOption_decodesThumbnails()
+{
+    // As the thumbnail view does: the size column keeps the image's size, the
+    // PNG files are the thumbnails, and the summary says so.
+    QTemporaryDir out;
+    QVERIFY(out.isValid());
+    Options options = TestImagesOptions();
+    options.thumbnail = 32;
+    options.png_folder = out.filePath(QStringLiteral("thumbnails"));
+    options.csv_file = out.filePath(QStringLiteral("report.csv"));
+    const Output output = RunTool(options);
+    QCOMPARE(output.exit_code, 1);  // the broken files
+
+    const QString line = LineOf(output, QStringLiteral("jpeg/orientation-6.jpg"));
+    QVERIFY2(line.startsWith(QLatin1String("OK ")), qPrintable(line));
+    QVERIFY2(line.contains(QLatin1String(" 64x48 ")), qPrintable(line));
+    const QImage thumbnail(
+        QDir(options.png_folder).filePath(QStringLiteral("jpeg/orientation-6.jpg.png")));
+    QCOMPARE(thumbnail.size(), QSize(32, 24));
+    QVERIFY(QuadrantsMatch(thumbnail,
+                           LoadReference(QStringLiteral("reference/pattern-rgb.png"))
+                               .scaled(32, 24, Qt::IgnoreAspectRatio, Qt::SmoothTransformation),
+                           12));
+    QVERIFY2(std::any_of(output.lines.begin(), output.lines.end(),
+                         [](const QString& text) {
+                             return text.contains(QLatin1String("thumbnails of 32 pixels"));
+                         }),
+             qPrintable(output.lines.join(u'\n')));
+
+    QFile file(options.csv_file);
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    const QStringList lines =
+        QString::fromUtf8(file.readAll().mid(3)).split(QStringLiteral("\r\n"));
+    QVERIFY2(lines.first().endsWith(QLatin1String(",scale_ms,thumbnail_width,thumbnail_height")),
+             qPrintable(lines.first()));
+    const QString row = *std::find_if(lines.begin(), lines.end(), [](const QString& text) {
+        return text.contains(QDir::toNativeSeparators(QStringLiteral("jpeg/orientation-6.jpg")));
+    });
+    QVERIFY2(row.endsWith(QLatin1String(",32,24")), qPrintable(row));
 }
 
 }  // namespace tsuzuku::decode_check

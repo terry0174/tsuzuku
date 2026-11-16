@@ -21,6 +21,7 @@
 
 #include "image/FormatSniffer.h"
 #include "image/ImageLoader.h"
+#include "image/Orientation.h"
 #include "utils/NaturalSort.h"
 #include "vfs/FileSystemBackend.h"
 #include "vfs/Vfs.h"
@@ -39,8 +40,9 @@ struct Row {
     QString file;  // relative to the input folder, with native separators
     bool decoded = false;
     QString format;  // from the header; empty when unknown
-    QSize size;      // upright
+    QSize size;      // upright, the image's own size (also for thumbnails)
     QSize stored_size;
+    QSize thumbnail;      // with --thumbnail: the thumbnail's size; invalid otherwise
     int orientation = 0;  // the EXIF value; 0 when not decoded
     QString colour;       // e.g. "sRGB" or "Display P3 > sRGB"
     int bit_depth = 0;
@@ -48,11 +50,15 @@ struct Row {
     QString decoder;
     double read_ms = 0.0;
     double decode_ms = 0.0;
+    double scale_ms = 0.0;  // with --thumbnail
     QStringList warnings;
     QString stage;   // "read" or "decode" when not decoded
     QString reason;  // e.g. "corrupt"
     QString message;
     QString output_error;  // when the PNG could not be written
+
+    // Decoding, and scaling a thumbnail down.
+    double TotalMs() const { return decode_ms + scale_ms; }
 
     QString Result() const
     {
@@ -103,7 +109,7 @@ QString TableLine(const Row& row)
             .arg(Size(row.size), -11)
             .arg(row.decoded ? QString::number(row.orientation) : QStringLiteral("-"), -6)
             .arg(row.decoded ? row.colour : QStringLiteral("-"), -20)
-            .arg(row.decoded ? QString::number(row.decode_ms, 'f', 1) : QStringLiteral("-"), 9)
+            .arg(row.decoded ? QString::number(row.TotalMs(), 'f', 1) : QStringLiteral("-"), 9)
             .arg(row.file);
     const QString detail = row.Detail();
     if (!detail.isEmpty()) {
@@ -129,11 +135,13 @@ bool WriteCsv(const QString& path, const std::vector<Row>& rows)
 {
     QStringList lines{QStringLiteral(
         "result,format,width,height,stored_width,stored_height,orientation,colour,bit_depth,"
-        "frames,decoder,read_ms,decode_ms,file,stage,reason,detail")};
+        "frames,decoder,read_ms,decode_ms,file,stage,reason,detail,scale_ms,thumbnail_width,"
+        "thumbnail_height")};
     for (const Row& row : rows) {
         const auto number = [&row](int value) {
             return row.decoded ? QString::number(value) : QString();
         };
+        const bool thumbnail = row.decoded && row.thumbnail.isValid();
         QStringList fields{row.Result(),
                            row.format,
                            number(row.size.width()),
@@ -150,7 +158,10 @@ bool WriteCsv(const QString& path, const std::vector<Row>& rows)
                            row.file,
                            row.stage,
                            row.reason,
-                           row.Detail()};
+                           row.Detail(),
+                           thumbnail ? QString::number(row.scale_ms, 'f', 1) : QString(),
+                           thumbnail ? QString::number(row.thumbnail.width()) : QString(),
+                           thumbnail ? QString::number(row.thumbnail.height()) : QString()};
         for (QString& field : fields) {
             field = CsvField(field);
         }
@@ -192,14 +203,18 @@ bool MakePngFolders(const QString& png_folder, const QDir& root, const QStringLi
     return true;
 }
 
-// Decodes one file, and saves it as PNG if asked.
-Row Check(const ImageLoader& loader, const QDir& root, const QString& path,
-          const QString& png_folder)
+// Decodes one file, as a thumbnail when asked, and saves it as PNG if asked.
+Row Check(const ImageLoader& loader, const QDir& root, const QString& path, const Options& options)
 {
     Row row;
     row.file = QDir::toNativeSeparators(root.relativeFilePath(path));
+    LoadOptions load_options;
+    if (options.thumbnail > 0) {
+        load_options.fit_within = QSize(options.thumbnail, options.thumbnail);
+    }
     LoadError error;
-    const std::optional<LoadedImage> loaded = loader.Load(VfsPath{path, QString()}, &error);
+    const std::optional<LoadedImage> loaded =
+        loader.Load(VfsPath{path, QString()}, load_options, &error);
     if (!loaded) {
         row.format = error.detected_format;
         row.decoder = error.decoder;
@@ -215,8 +230,12 @@ Row Check(const ImageLoader& loader, const QDir& root, const QString& path,
     }
     row.decoded = true;
     row.format = FormatName(loaded->format);
-    row.size = loaded->image.size();
+    row.size = OrientedSize(loaded->stored_size, loaded->orientation);
     row.stored_size = loaded->stored_size;
+    if (options.thumbnail > 0) {
+        row.thumbnail = loaded->image.size();
+        row.scale_ms = loaded->scale_ms;
+    }
     row.orientation = static_cast<int>(loaded->orientation);
     row.colour = loaded->color_converted ? loaded->color_space + QStringLiteral(" > sRGB")
                                          : loaded->color_space;
@@ -226,9 +245,9 @@ Row Check(const ImageLoader& loader, const QDir& root, const QString& path,
     row.read_ms = loaded->read_ms;
     row.decode_ms = loaded->decode_ms;
     row.warnings = loaded->warnings;
-    if (!png_folder.isEmpty()) {
+    if (!options.png_folder.isEmpty()) {
         // Its folder exists: Run() makes the folders first.
-        const QString output = PngPath(png_folder, root, path);
+        const QString output = PngPath(options.png_folder, root, path);
         QImageWriter writer(output, "png");
         if (!writer.write(loaded->image)) {
             row.output_error = QStringLiteral("cannot write %1: %2")
@@ -238,7 +257,7 @@ Row Check(const ImageLoader& loader, const QDir& root, const QString& path,
     return row;
 }
 
-QStringList Summary(const std::vector<Row>& rows, double seconds, int threads)
+QStringList Summary(const std::vector<Row>& rows, double seconds, int threads, int thumbnail)
 {
     int ok = 0;
     int warnings = 0;
@@ -281,18 +300,22 @@ QStringList Summary(const std::vector<Row>& rows, double seconds, int threads)
         }
     }
     std::sort(decoded.begin(), decoded.end(),
-              [](const Row* a, const Row* b) { return a->decode_ms > b->decode_ms; });
+              [](const Row* a, const Row* b) { return a->TotalMs() > b->TotalMs(); });
     QStringList slowest;
     for (size_t i = 0; i < std::min<size_t>(decoded.size(), 5); ++i) {
         slowest << QStringLiteral("%1 ms %2")
-                       .arg(QString::number(decoded[i]->decode_ms, 'f', 1), decoded[i]->file);
+                       .arg(QString::number(decoded[i]->TotalMs(), 'f', 1), decoded[i]->file);
     }
     if (!slowest.isEmpty()) {
         lines << QStringLiteral("Slowest: %1.").arg(slowest.join(QStringLiteral(", ")));
     }
-    lines << QStringLiteral("Time: %1 s with %2 threads.")
-                 .arg(QString::number(seconds, 'f', 2))
-                 .arg(threads);
+    QString time = QStringLiteral("Time: %1 s with %2 threads")
+                       .arg(QString::number(seconds, 'f', 2))
+                       .arg(threads);
+    if (thumbnail > 0) {
+        time += QStringLiteral(", thumbnails of %1 pixels").arg(thumbnail);
+    }
+    lines << time + QLatin1Char('.');
     return lines;
 }
 
@@ -312,6 +335,9 @@ QString Usage()
         "  --max-megapixels <n>     The pixel limit, in millions of pixels (default 100).\n"
         "  --threads <n>            How many images to decode at once (default: one per\n"
         "                           processor).\n"
+        "  --thumbnail <pixels>     Decode thumbnails that fit in a square of this size, as\n"
+        "                           the thumbnail view does (JPEG and WebP decode smaller);\n"
+        "                           the times include scaling them down.\n"
         "  --help, -h               Show this text.\n");
 }
 
@@ -323,8 +349,9 @@ std::optional<Options> ParseArguments(const QStringList& arguments, QString* err
     const QCommandLineOption csv(QStringLiteral("csv"), {}, QStringLiteral("file"));
     const QCommandLineOption megapixels(QStringLiteral("max-megapixels"), {}, QStringLiteral("n"));
     const QCommandLineOption threads(QStringLiteral("threads"), {}, QStringLiteral("n"));
+    const QCommandLineOption thumbnail(QStringLiteral("thumbnail"), {}, QStringLiteral("pixels"));
     const QCommandLineOption help({QStringLiteral("help"), QStringLiteral("h")}, {});
-    parser.addOptions({recursive, png, csv, megapixels, threads, help});
+    parser.addOptions({recursive, png, csv, megapixels, threads, thumbnail, help});
     parser.addPositionalArgument(QStringLiteral("path"), {});
     if (!parser.parse(QStringList{QStringLiteral("tsuzuku-decode-check")} + arguments)) {
         *error = parser.errorText();
@@ -361,6 +388,16 @@ std::optional<Options> ParseArguments(const QStringList& arguments, QString* err
         options.threads = parser.value(threads).toInt(&ok);
         if (!ok || options.threads < 1) {
             *error = QStringLiteral("--threads needs a whole number above 0.");
+            return std::nullopt;
+        }
+    }
+    if (parser.isSet(thumbnail)) {
+        constexpr int kLargestThumbnail = 10000;
+        bool ok = false;
+        options.thumbnail = parser.value(thumbnail).toInt(&ok);
+        if (!ok || options.thumbnail < 1 || options.thumbnail > kLargestThumbnail) {
+            *error = QStringLiteral("--thumbnail needs a whole number from 1 to %1.")
+                         .arg(kLargestThumbnail);
             return std::nullopt;
         }
     }
@@ -435,7 +472,7 @@ int Run(const Options& options, const std::function<void(const QString&)>& write
     pool.setMaxThreadCount(threads);
     for (qsizetype i = 0; i < files.size(); ++i) {
         pool.start([&, i] {
-            Row row = Check(loader, root, files[i], options.png_folder);
+            Row row = Check(loader, root, files[i], options);
             const QMutexLocker lock(&mutex);
             done[static_cast<size_t>(i)] = std::move(row);
             while (rows.size() < done.size() && done[rows.size()]) {
@@ -448,7 +485,7 @@ int Run(const Options& options, const std::function<void(const QString&)>& write
 
     write_line(QString());
     for (const QString& line :
-         Summary(rows, static_cast<double>(timer.elapsed()) / 1000.0, threads)) {
+         Summary(rows, static_cast<double>(timer.elapsed()) / 1000.0, threads, options.thumbnail)) {
         write_line(line);
     }
     int exit_code =

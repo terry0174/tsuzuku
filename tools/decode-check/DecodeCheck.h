@@ -18,7 +18,8 @@ struct Options {
     QString png_folder;  // where to save the decoded images as PNG; empty for none
     QString csv_file;    // where to write the full report; empty for none
     double max_megapixels = 100.0;
-    int threads = 0;  // 0: one per processor
+    int threads = 0;    // 0: one per processor
+    int thumbnail = 0;  // decode thumbnails that fit in a square of this many pixels; 0: full size
     bool help = false;
 };
 

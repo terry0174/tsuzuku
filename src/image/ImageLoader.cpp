@@ -58,9 +58,29 @@ void ImageLoader::SetMaxPixels(qint64 max_pixels)
 
 std::optional<LoadedImage> ImageLoader::Load(const VfsPath& path, LoadError* error) const
 {
+    return Load(path, LoadOptions{}, error);
+}
+
+std::optional<LoadedImage> ImageLoader::Load(const VfsPath& path, const LoadOptions& options,
+                                             LoadError* error) const
+{
     QElapsedTimer timer;
     timer.start();
-    const VfsData data = vfs_.Read(path, kMaxFileSize);
+    const std::optional<QByteArray> data = Read(path, error);
+    if (!data) {
+        return std::nullopt;
+    }
+    const double read_ms = Milliseconds(timer);
+    std::optional<LoadedImage> loaded = Decode(path, *data, options, error);
+    if (loaded) {
+        loaded->read_ms = read_ms;
+    }
+    return loaded;
+}
+
+std::optional<QByteArray> ImageLoader::Read(const VfsPath& path, LoadError* error) const
+{
+    VfsData data = vfs_.Read(path, kMaxFileSize);
     if (data.error) {
         LoadError failure;
         failure.path = path;
@@ -71,16 +91,17 @@ std::optional<LoadedImage> ImageLoader::Load(const VfsPath& path, LoadError* err
         failure.read_error = data.error;
         return Fail(failure, error);
     }
-    const double read_ms = Milliseconds(timer);
-    std::optional<LoadedImage> loaded = Decode(path, data.bytes, error);
-    if (loaded) {
-        loaded->read_ms = read_ms;
-    }
-    return loaded;
+    return std::move(data.bytes);
 }
 
 std::optional<LoadedImage> ImageLoader::Decode(const VfsPath& path, QByteArrayView data,
                                                LoadError* error) const
+{
+    return Decode(path, data, LoadOptions{}, error);
+}
+
+std::optional<LoadedImage> ImageLoader::Decode(const VfsPath& path, QByteArrayView data,
+                                               const LoadOptions& options, LoadError* error) const
 {
     QElapsedTimer timer;
     timer.start();
@@ -116,8 +137,14 @@ std::optional<LoadedImage> ImageLoader::Decode(const VfsPath& path, QByteArrayVi
                         .arg(info->size.height())
                         .arg(static_cast<double>(max_pixels) / 1e6));
     }
+    // For a thumbnail, the decoders that decode smaller get the box in the
+    // orientation the image is stored in.
+    std::optional<QSize> stored_box;
+    if (options.fit_within) {
+        stored_box = OrientedSize(*options.fit_within, info->orientation);
+    }
     std::optional<DecodedImage> decoded =
-        decoder->Decode(data, DecodeOptions{max_pixels, std::nullopt}, &decode_error);
+        decoder->Decode(data, DecodeOptions{max_pixels, stored_box}, &decode_error);
     if (!decoded) {
         return fail(decode_error.reason, decode_error.message);
     }
@@ -156,13 +183,40 @@ std::optional<LoadedImage> ImageLoader::Decode(const VfsPath& path, QByteArrayVi
                                                         .arg(info->size.width())
                                                         .arg(info->size.height()));
     }
+    loaded.decoded_size = loaded.image.size();
+    loaded.decode_ms = Milliseconds(timer);
+
+    if (options.fit_within) {
+        // The thumbnail's size comes from the image's own size, the same for
+        // every format whatever size its decoder produced.
+        const QSize upright = OrientedSize(info->size, info->orientation);
+        QSize size = FitWithin(upright, *options.fit_within);
+        if (loaded.image.width() < size.width() || loaded.image.height() < size.height()) {
+            size = FitWithin(loaded.image.size(), *options.fit_within);  // never enlarged
+        }
+        if (loaded.image.size() != size) {
+            QElapsedTimer scale_timer;
+            scale_timer.start();
+            QImage scaled =
+                loaded.image.scaled(size, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+            if (scaled.isNull()) {
+                failure.stage = LoadError::Stage::Scale;
+                return fail(LoadError::Reason::OutOfMemory,
+                            QStringLiteral("cannot scale to %1 x %2 pixels")
+                                .arg(size.width())
+                                .arg(size.height()));
+            }
+            scaled.setColorSpace(loaded.image.colorSpace());
+            loaded.image = std::move(scaled);
+            loaded.scale_ms = Milliseconds(scale_timer);
+        }
+    }
 
     const QString extension = QFileInfo(path.GetName()).suffix();
     if (!extension.isEmpty() && !MatchesExtension(format, extension)) {
         loaded.warnings
             << QStringLiteral("extension .%1, actually %2").arg(extension, FormatName(format));
     }
-    loaded.decode_ms = Milliseconds(timer);
     if (!loaded.warnings.isEmpty()) {
         qCWarning(lcImage).noquote()
             << QStringLiteral("Decoded with warnings: %1 [%2, %3] %4")

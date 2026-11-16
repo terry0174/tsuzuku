@@ -31,8 +31,21 @@ struct LoadedImage {
     QString color_space;  // the colours of the file, e.g. "sRGB" or "Display P3"
     bool color_converted = false;  // converted from color_space to sRGB
     QStringList warnings;          // e.g. a truncated file, or an extension of another format
-    double read_ms = 0.0;          // reading the file (Load() only)
-    double decode_ms = 0.0;        // identifying, decoding, converting the colours, turning upright
+    // What the decoder produced, upright: smaller than the image when JPEG
+    // and WebP decode a thumbnail smaller.
+    QSize decoded_size;
+    double read_ms = 0.0;    // reading the file (Load() only)
+    double decode_ms = 0.0;  // identifying, decoding, converting the colours, turning upright
+    double scale_ms = 0.0;   // scaling a thumbnail down to its box; 0 when it fitted already
+};
+
+// How to load an image.
+struct LoadOptions {
+    // For a thumbnail: the box, in pixels and upright, that the image is
+    // scaled down to fit in (FitWithin), with Qt's smooth scaling; never
+    // enlarged. JPEG and WebP decode smaller to begin with. Unset: the full
+    // size.
+    std::optional<QSize> fit_within;
 };
 
 // Turns image files into images to show (docs/project_plan.md, 圖片載入器):
@@ -58,13 +71,23 @@ public:
     void SetMaxPixels(qint64 max_pixels);
     qint64 GetMaxPixels() const { return max_pixels_; }
 
-    // Loads the image at path. Nothing on failure, with error filled.
+    // Loads the image at path: Read(), then Decode(). Nothing on failure,
+    // with error filled.
     std::optional<LoadedImage> Load(const VfsPath& path, LoadError* error) const;
+    std::optional<LoadedImage> Load(const VfsPath& path, const LoadOptions& options,
+                                    LoadError* error) const;
 
-    // The same for the content of a file already read. path names it in
-    // errors and the log, and its extension is checked against the format.
+    // Reads the file at path (at most kMaxFileSize bytes), for callers that
+    // read and decode on different threads. Nothing on failure, with error
+    // filled (the read stage) and logged.
+    std::optional<QByteArray> Read(const VfsPath& path, LoadError* error) const;
+
+    // Loads the content of a file already read. path names it in errors and
+    // the log, and its extension is checked against the format.
     std::optional<LoadedImage> Decode(const VfsPath& path, QByteArrayView data,
                                       LoadError* error) const;
+    std::optional<LoadedImage> Decode(const VfsPath& path, QByteArrayView data,
+                                      const LoadOptions& options, LoadError* error) const;
 
 private:
     Vfs& vfs_;

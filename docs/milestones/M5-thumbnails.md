@@ -139,7 +139,7 @@
   - 測試：`tests/utils/test_TaskScheduler.cpp`：依優先順序與送出的順序執行、讀取與解碼兩組執行緒、取消還沒開始的工作、執行中的工作看得到取消、結果回到介面執行緒、解構時取消並等待、執行緒數；`tests/core/test_Settings.cpp` 加上 `performance.thread_count`
 - [x] 2. **縮小解碼**：`DecodeOptions::target_size`、JPEG 的 DCT 縮放、WebP 的縮小輸出；模糊測試的目標也以縮小解碼執行一次
   - 測試：`test_JpegDecoder`、`test_WebpDecoder` 加上：選擇的比例、與縮小的參考圖比對、CMYK、被截斷的檔案、像素上限、動畫的第一格
-- [ ] 3. **`ImageLoader` 產生縮圖**：要放進的大小、方向 5–8 時寬高對調、縮到剛好放進、不放大、縮放的耗時、`Scale` 階段的錯誤；解碼檢查工具的 `--thumbnail`
+- [x] 3. **`ImageLoader` 產生縮圖**：要放進的大小、方向 5–8 時寬高對調、縮到剛好放進、不放大、縮放的耗時、`Scale` 階段的錯誤；解碼檢查工具的 `--thumbnail`
   - 測試：`test_ImageLoader` 以測試圖片集全部產生一次縮圖：尺寸、四角的顏色（方向）、與縮小的參考圖比對、小圖片不放大；`test_DecodeCheck` 加上 `--thumbnail`
 - [ ] 4. **`Vfs::FindCover()`**
   - 測試：`test_Vfs` 以假後端：自然排序的第一張（不受排序方式影響）、往下一層與兩層、第三層不找、只找第一個子資料夾、沒有圖片、列出失敗
@@ -200,6 +200,12 @@
    - JPEG：從 libjpeg-turbo 提供的比例（n/8）中，選最小、但結果仍然涵蓋上面尺寸的一個。它算出的尺寸無條件進位，所以寬或高有一邊夠大就涵蓋。無損 JPEG（SOF3）不能縮小，libjpeg-turbo 會忽略比例、輸出完整尺寸，所以這種檔案一律照完整尺寸配置記憶體（測試以 libjpeg-turbo 在記憶體中做出無損 JPEG 確認）
    - WebP：一般與縮小的解碼改走同一條路徑（`WebPIDecode()` 加上輸出的設定），縮小時直接輸出上面的尺寸；被截斷的檔案照樣保留解出的列，警告中的列數是縮小後的
    - 模糊測試的解碼器目標在原本的解碼之後，再以縮小解碼執行一次；格子的大小隨輸入改變（1–256），每一種比例都會用到
+3. **`ImageLoader` 產生縮圖**：
+   - `LoadOptions::fit_within` 是縮圖要放進的大小（實體像素、轉正後的方向）；交給解碼器時依檔案中的方向轉成儲存時的方向（方向 5–8 寬高對調）
+   - 縮放在轉成 sRGB、轉正之後，以 Qt 的平滑縮放進行。縮圖的尺寸由圖片本身的尺寸決定；解碼器給的圖比它小時（不該發生）就以解碼器給的為準，絕不放大
+   - `LoadedImage` 加上解碼器給的尺寸（`decoded_size`）與縮放的耗時（`scale_ms`）；解碼的耗時不含縮放
+   - 新增 `Read()`，只讀取檔案，給讀取與解碼在不同執行緒進行的 `ThumbnailService` 使用；`Load()` 就是 `Read()` 加上 `Decode()`
+   - 解碼檢查工具的 `--thumbnail <像素>`（1–10000）：表格的尺寸仍是圖片本身的尺寸，時間是解碼加上縮放；`--png` 存出的是縮圖；CSV 在最後加上 `scale_ms`、`thumbnail_width`、`thumbnail_height`；統計的最後註明縮圖的大小
 
 ## 驗收說明
 

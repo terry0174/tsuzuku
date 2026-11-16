@@ -22,6 +22,14 @@ VfsPath TestImageVfsPath(const QString& file)
     return VfsPath{TestImagePath(file), QString()};
 }
 
+// Loading a thumbnail that fits in box.
+LoadOptions Thumbnail(QSize box)
+{
+    LoadOptions options;
+    options.fit_within = box;
+    return options;
+}
+
 }  // namespace
 
 class TestImageLoader : public QObject {
@@ -45,6 +53,14 @@ private slots:
     void setMaxPixels_anotherLoader_doesNotLowerQtsLimit();
     void setMaxPixels_huge_isLimitedWithoutOverflow();
     void load_severalThreadsAtOnce_giveTheSameImages();
+    void load_thumbnailOfEachTestImage_fitsTheBoxAndMatches_data();
+    void load_thumbnailOfEachTestImage_fitsTheBoxAndMatches();
+    void load_thumbnailOfTurnedJpeg_decodesSmallerInTheStoredOrientation();
+    void load_thumbnailOfSmallImage_isNotEnlarged();
+    void load_thumbnailOverThePixelLimit_isRefused();
+    void read_file_givesItsContent();
+    void read_missingFile_failsInTheReadStage();
+    void decode_thumbnailOfReadData_isTheSameAsLoad();
 
 private:
     FileSystemBackend backend_;
@@ -283,6 +299,132 @@ void TestImageLoader::load_severalThreadsAtOnce_giveTheSameImages()
             QCOMPARE(images[i], expected[i % files.size()]);
         }
     }
+}
+
+void TestImageLoader::load_thumbnailOfEachTestImage_fitsTheBoxAndMatches_data()
+{
+    QTest::addColumn<TestImage>("test");
+    for (const TestImage& image : LoadTestImages()) {
+        QTest::newRow(qPrintable(image.file)) << image;
+    }
+}
+
+void TestImageLoader::load_thumbnailOfEachTestImage_fitsTheBoxAndMatches()
+{
+    // Every format as a thumbnail: upright, in sRGB and scaled down to fit.
+    QFETCH(TestImage, test);
+    const QSize box(32, 32);
+    const ImageLoader loader(*vfs_);
+    LoadError error;
+    const std::optional<LoadedImage> loaded =
+        loader.Load(TestImageVfsPath(test.file), Thumbnail(box), &error);
+    QString message;
+    if (!loaded) {
+        QVERIFY2(FailureMatches(test, error.reason, error.message, &message), qPrintable(message));
+        return;
+    }
+    QVERIFY2(test.error.isEmpty(), qPrintable(QStringLiteral("expected ") + test.error));
+    const QImage reference = LoadReference(test.reference);
+    const QSize expected = FitWithin(reference.size(), box);
+    QCOMPARE(loaded->image.size(), expected);
+    QCOMPARE(loaded->image.format(), loaded->image.hasAlphaChannel()
+                                         ? QImage::Format_ARGB32_Premultiplied
+                                         : QImage::Format_RGB32);
+    QCOMPARE(OrientedSize(loaded->stored_size, loaded->orientation), reference.size());
+    if (!test.warning.isEmpty()) {
+        QVERIFY2(loaded->warnings.join(u' ').contains(test.warning, Qt::CaseInsensitive),
+                 qPrintable(loaded->warnings.join(u' ')));
+    }
+    if (test.compare != QLatin1String("partial")) {
+        const QImage scaled =
+            reference.scaled(expected, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+        QVERIFY2(QuadrantsMatch(loaded->image, scaled, kLossyQuadrantTolerance, &message),
+                 qPrintable(message));
+    }
+}
+
+void TestImageLoader::load_thumbnailOfTurnedJpeg_decodesSmallerInTheStoredOrientation()
+{
+    // Upright 64 x 48 in a 64 x 16 box is 21 x 16. The decoder gets the box
+    // turned (16 x 64 for the stored 48 x 64): 3/8 gives 18 x 24, which turned
+    // covers 21 x 16. Without turning the box it would pick 1/4 (12 x 16,
+    // 16 x 12 upright) and the thumbnail would be enlarged from that.
+    const ImageLoader loader(*vfs_);
+    LoadError error;
+    const std::optional<LoadedImage> loaded =
+        loader.Load(TestImageVfsPath(QStringLiteral("jpeg/orientation-6.jpg")),
+                    Thumbnail(QSize(64, 16)), &error);
+    QVERIFY2(loaded.has_value(), qPrintable(error.message));
+    QCOMPARE(loaded->decoded_size, QSize(24, 18));
+    QCOMPARE(loaded->image.size(), QSize(21, 16));
+    QCOMPARE(loaded->stored_size, QSize(48, 64));
+    QCOMPARE(loaded->orientation, Orientation::Rotate90);
+    QVERIFY(loaded->scale_ms >= 0.0);
+}
+
+void TestImageLoader::load_thumbnailOfSmallImage_isNotEnlarged()
+{
+    const ImageLoader loader(*vfs_);
+    LoadError error;
+    const VfsPath path = TestImageVfsPath(QStringLiteral("png/rgb.png"));
+    const std::optional<LoadedImage> thumbnail =
+        loader.Load(path, Thumbnail(QSize(200, 200)), &error);
+    const std::optional<LoadedImage> full = loader.Load(path, &error);
+    QVERIFY2(thumbnail.has_value() && full.has_value(), qPrintable(error.message));
+    QCOMPARE(thumbnail->image.size(), QSize(64, 48));
+    QCOMPARE(thumbnail->decoded_size, QSize(64, 48));
+    QCOMPARE(thumbnail->scale_ms, 0.0);
+    QCOMPARE(thumbnail->image, full->image);
+}
+
+void TestImageLoader::load_thumbnailOverThePixelLimit_isRefused()
+{
+    // Decoding smaller does not get around the limit: it is on the stored size.
+    ImageLoader loader(*vfs_);
+    loader.SetMaxPixels(64 * 48 - 1);
+    LoadError error;
+    QVERIFY(!loader.Load(TestImageVfsPath(QStringLiteral("jpeg/baseline.jpg")),
+                         Thumbnail(QSize(8, 8)), &error));
+    QCOMPARE(error.reason, LoadError::Reason::TooLarge);
+}
+
+void TestImageLoader::read_file_givesItsContent()
+{
+    // For callers that read and decode on different threads.
+    const ImageLoader loader(*vfs_);
+    LoadError error;
+    const std::optional<QByteArray> data =
+        loader.Read(TestImageVfsPath(QStringLiteral("png/rgb.png")), &error);
+    QVERIFY(data.has_value());
+    QCOMPARE(*data, ReadTestImage(QStringLiteral("png/rgb.png")));
+}
+
+void TestImageLoader::read_missingFile_failsInTheReadStage()
+{
+    const ImageLoader loader(*vfs_);
+    LoadError error;
+    const VfsPath path = TestImageVfsPath(QStringLiteral("no such file.jpg"));
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("Read failed")));
+    QVERIFY(!loader.Read(path, &error).has_value());
+    QCOMPARE(error.stage, LoadError::Stage::Read);
+    QCOMPARE(error.reason, LoadError::Reason::ReadFailed);
+    QCOMPARE(error.path, path);
+    QVERIFY(error.read_error.has_value());
+}
+
+void TestImageLoader::decode_thumbnailOfReadData_isTheSameAsLoad()
+{
+    const ImageLoader loader(*vfs_);
+    LoadError error;
+    const VfsPath path = TestImageVfsPath(QStringLiteral("webp/lossy-alpha.webp"));
+    const std::optional<QByteArray> data = loader.Read(path, &error);
+    QVERIFY(data.has_value());
+    const std::optional<LoadedImage> decoded =
+        loader.Decode(path, *data, Thumbnail(QSize(32, 32)), &error);
+    const std::optional<LoadedImage> loaded = loader.Load(path, Thumbnail(QSize(32, 32)), &error);
+    QVERIFY2(decoded.has_value() && loaded.has_value(), qPrintable(error.message));
+    QCOMPARE(decoded->image.size(), QSize(32, 24));
+    QCOMPARE(decoded->image, loaded->image);
 }
 
 }  // namespace tsuzuku
