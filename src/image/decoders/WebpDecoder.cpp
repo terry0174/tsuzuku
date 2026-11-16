@@ -1,5 +1,6 @@
 #include "image/decoders/WebpDecoder.h"
 
+#include <QColor>
 #include <QSysInfo>
 
 #include <cstring>
@@ -202,8 +203,9 @@ std::optional<DecodedImage> WebpDecoder::Decode(QByteArrayView data, const Decod
                  .arg(features.height));
         return std::nullopt;
     }
-    // Rows a file cut short does not reach stay transparent.
-    image.fill(Qt::transparent);
+    // Rows a file cut short does not reach: transparent, or opaque grey (as
+    // PNG) without alpha, so that the Format_RGB32 image below stays opaque.
+    image.fill(features.has_alpha ? QColor(Qt::transparent) : QColor(128, 128, 128));
     // Decoded incrementally, straight into the image: a file cut short still
     // gives the rows before the cut.
     WebPIDecoder* decoder =
@@ -227,8 +229,7 @@ std::optional<DecodedImage> WebpDecoder::Decode(QByteArrayView data, const Decod
         Fail(error, ReasonFor(update), StatusText(update));
         return std::nullopt;
     }
-    // Without alpha every pixel is opaque: the same bytes as Format_RGB32
-    // (rows missing from a cut file become black).
+    // Without alpha every pixel is opaque: the same bytes as Format_RGB32.
     if (!features.has_alpha && !image.reinterpretAsFormat(QImage::Format_RGB32)) {
         image = image.convertToFormat(QImage::Format_RGB32);
     }

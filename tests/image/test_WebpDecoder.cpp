@@ -27,6 +27,7 @@ private slots:
     void readInfo_animation_reportsTheFrameCount();
     void readInfo_notWebp_failsAsCorrupt();
     void decode_moreThanThePixelLimit_isRefused();
+    void decode_truncatedOpaqueFile_fillsTheRestOpaque();
 };
 
 void TestWebpDecoder::decode_testImages_matchTheManifest_data()
@@ -99,6 +100,20 @@ void TestWebpDecoder::decode_moreThanThePixelLimit_isRefused()
                  .Decode(ReadTestImage(QStringLiteral("webp/lossless.webp")), options, &error)
                  .has_value());
     QCOMPARE(error.reason, LoadError::Reason::TooLarge);
+}
+
+void TestWebpDecoder::decode_truncatedOpaqueFile_fillsTheRestOpaque()
+{
+    // The rows a cut file does not reach: opaque grey, as PNG fills them. In
+    // a Format_RGB32 image every pixel must have 0xff in its alpha byte.
+    DecodeError error;
+    const std::optional<DecodedImage> decoded = WebpDecoder().Decode(
+        ReadTestImage(QStringLiteral("broken/webp-truncated.webp")), Options(), &error);
+    QVERIFY2(decoded.has_value(), qPrintable(error.message));
+    const QImage& image = decoded->image;
+    QCOMPARE(image.format(), QImage::Format_RGB32);
+    const auto* last_row = reinterpret_cast<const QRgb*>(image.constScanLine(image.height() - 1));
+    QCOMPARE(last_row[0], qRgb(128, 128, 128));
 }
 
 }  // namespace tsuzuku
