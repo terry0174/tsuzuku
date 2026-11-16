@@ -273,6 +273,7 @@ v2.2 以前規劃以 libvips 解碼與縮放。建立建置設定時才發現，
 - **尺寸的單位**：設定中的像素一律是邏輯像素，會跟著系統的顯示縮放比例放大，在縮放比例 100% 與 150% 的螢幕上看起來一樣大；圖片依實體像素產生（見「繪製最佳化」的 High DPI），在高解析度螢幕上也清楚。字體大小以點為單位
 - **配色與質感**：參考 VS Code（Dark Modern 與 Light Modern 的配色）。只改配色與質感，版面不變；預設深色，也可以選淺色或跟著系統（`ui.theme`）
 - **圖示**：使用 Qt 內建的圖示或自行繪製（SVG），不引入需要另外授權的圖示集；真的需要時再討論
+- **做法**：所有平台使用 Qt 的 Fusion 樣式，由色票產生調色盤與樣式表；縮圖格子由 delegate 自己畫；圖示依調色盤的文字色繪製，換配色時跟著變。深淺色以 `QStyleHints::setColorScheme()` 告訴系統，Windows 的標題列跟著變。設計見 [M3.5-appearance.md](milestones/M3.5-appearance.md)
 
 ### 11. 日後可擴充的功能
 
@@ -465,6 +466,7 @@ tsuzuku/
 │   │   ├── CommandLine.h/cpp             # 命令列參數（QCommandLineParser）
 │   │   ├── SingleInstance.h/cpp          # 只開一個視窗（QLocalServer／QLocalSocket）
 │   │   ├── Settings.h/cpp                # 設定管理（QJsonDocument）
+│   │   ├── ThemePreference.h             # 配色的選擇（深色、淺色、跟著系統）
 │   │   ├── PagePairing.h/cpp             # 雙頁配對規則（預覽模式）
 │   │   ├── KeyboardShortcutManager.h/cpp # 快速鍵管理（QAction／QKeySequence）
 │   │   └── KeyAction.h/cpp               # 快速鍵動作與情境列舉，以及在設定檔中的名稱
@@ -517,8 +519,10 @@ tsuzuku/
 │   ├── ui/                               # 使用者介面（Qt Widgets）
 │   │   ├── MainWindow.h/cpp              # 主視窗（QMainWindow + QStackedWidget，處理拖放）
 │   │   ├── AboutDialog.h/cpp             # 「關於」對話框（版本、環境資訊、資料位置）
-│   │   ├── Appearance.h/cpp              # 字體大小與配色（深色、淺色）
+│   │   ├── Appearance.h/cpp              # 套用字體大小與外觀（Fusion 樣式、調色盤、樣式表、深淺色）
+│   │   ├── Icons.h/cpp                   # 介面的圖示：依配色著色的 SVG（QIconEngine）
 │   │   ├── Screenshot.h/cpp              # 把視窗存成 PNG（--screenshot，供 AI 檢查畫面）
+│   │   ├── Theme.h/cpp                   # 色票（VS Code 的 Dark Modern、Light Modern）、調色盤與樣式表
 │   │   ├── PreviewPanel.h/cpp            # 預覽模式面板
 │   │   ├── ThumbnailPanel.h/cpp          # 縮圖模式面板（QListView）
 │   │   ├── ThumbnailModel.h/cpp          # 縮圖資料模型（QAbstractListModel）
@@ -535,7 +539,7 @@ tsuzuku/
 │       ├── NaturalSort.h/cpp             # 自然排序（數字依數值，其他文字以 QCollator）
 │       └── TaskScheduler.h/cpp           # 背景工作排程（包裝 QThreadPool：優先順序、取消）
 ├── resources/                            # 資源檔
-│   ├── icons/                            # 圖示
+│   ├── icons/                            # 介面的圖示（自行繪製的 SVG）
 │   ├── translations/                     # 翻譯檔（Qt Linguist .ts，例如 tsuzuku_zh_TW.ts）
 │   └── fonts/                            # 字型
 ├── tests/                                # 單元測試（Qt Test），子資料夾與 src/ 相同
@@ -1708,8 +1712,8 @@ class TaskScheduler {
 
 | 檔案 | 內容 |
 |------|------|
-| `CMakeLists.txt` | C++20、MSVC 的 `/utf-8`；尋找 Qt（Core、Gui、Widgets、LinguistTools）與各函式庫；在 `project()` 之前關閉 vcpkg 複製 DLL 的步驟 |
-| `src/CMakeLists.txt` | 靜態函式庫 `tsuzuku_core`（不連結 QtWidgets）與 `tsuzuku_ui`；介面文字的翻譯（`qt_add_translations`，.qm 內嵌在 `tsuzuku_core`）；執行檔 `tsuzuku`，Windows 上建置後執行 windeployqt |
+| `CMakeLists.txt` | C++20、MSVC 的 `/utf-8`；尋找 Qt（Core、Gui、Widgets、Svg、LinguistTools）與各函式庫；在 `project()` 之前關閉 vcpkg 複製 DLL 的步驟 |
+| `src/CMakeLists.txt` | 靜態函式庫 `tsuzuku_core`（不連結 QtWidgets）與 `tsuzuku_ui`；介面文字的翻譯（`qt_add_translations`，.qm 內嵌在 `tsuzuku_core`）；介面的圖示（`qt_add_resources`，內嵌在 `tsuzuku_ui` 的 `:/icons`）；執行檔 `tsuzuku`，Windows 上建置後執行 windeployqt |
 | `tests/CMakeLists.txt` | `tsuzuku_add_test()`：每個測試一個執行檔，輸出到 `build/<preset>/tests/`，執行時把 Qt 的 bin 加進 PATH |
 | `cmake/CompilerWarnings.cmake` | `tsuzuku_enable_warnings()`：專案自己的程式碼，MSVC 以 `/W4 /WX`、GCC 與 Clang 以 `-Wall -Wextra -Wpedantic -Werror` 編譯，警告一律視為錯誤；Qt 與 vcpkg 的標頭檔不檢查 |
 | `cmake/RuntimeDlls.cmake` | `tsuzuku_copy_runtime_dlls()`：連結後把 vcpkg 的 DLL 複製到執行檔旁；只編 Release 版的 triplet（CI）在 Debug 建置也複製 Release 版 |
@@ -1773,7 +1777,7 @@ class TaskScheduler {
 
 | 函式庫 | 版本 | 用途 | 授權 |
 |--------|------|------|------|
-| Qt（Core、Gui、Widgets） | 6.8+（使用 6.12 LTS） | GUI 與核心基礎設施；GIF、BMP、TIFF 解碼 | LGPLv3 |
+| Qt（Core、Gui、Widgets、Svg） | 6.8+（使用 6.12 LTS） | GUI 與核心基礎設施；GIF、BMP、TIFF 解碼；介面圖示（SVG） | LGPLv3 |
 | libjpeg-turbo | 3.2.1 | JPEG 解碼 | IJG、BSD-3-Clause、zlib |
 | libpng | 1.6.59 | PNG 解碼 | libpng License |
 | libwebp | 1.6.0 | WebP 解碼（含動畫） | BSD-3-Clause |
@@ -2238,13 +2242,16 @@ class TaskScheduler {
 
 ---
 
-**文件版本**：2.13
-**最後更新**：2026-11-13
+**文件版本**：2.14
+**最後更新**：2026-11-16
 **狀態**：第一階段開發中，進度見 [roadmap.md](roadmap.md)
 
 **更新說明**：
 
-**v2.13（本次更新）**：
+**v2.14（本次更新）**：
+- 依 M3.5（外觀）的實作更新：外觀的做法（Fusion 樣式、由色票產生調色盤與樣式表、依配色著色的 SVG 圖示）；目錄樹加上 `ThemePreference.h`、`Icons.h/cpp`、`Theme.h/cpp`；使用 Qt SVG 模組繪製圖示
+
+**v2.13**：
 - 外觀提前到第一階段（1.3-7）：負責人在 M3 驗收時提出（M3-02），介面的配色與質感參考 VS Code，只改配色與質感、版面不變；預設深色（`ui.theme` 的預設值改為 `dark`），也可以選淺色或跟著系統；圖示使用 Qt 內建的或自行繪製，不引入需要另外授權的圖示集
 - 第四階段的 4.2-7 改為外觀的細部調整
 
