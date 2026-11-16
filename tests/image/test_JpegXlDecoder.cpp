@@ -153,7 +153,5 @@ void TestJpegXlDecoder::decode_moreThanThePixelLimit_isRefused()
 
 }  // namespace tsuzuku
 
-Q_DECLARE_METATYPE(tsuzuku::TestImage)
-
 QTEST_MAIN(tsuzuku::TestJpegXlDecoder)
 #include "test_JpegXlDecoder.moc"

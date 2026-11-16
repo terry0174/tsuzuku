@@ -115,7 +115,5 @@ void TestPngDecoder::decode_moreThanThePixelLimit_isRefused()
 
 }  // namespace tsuzuku
 
-Q_DECLARE_METATYPE(tsuzuku::TestImage)
-
 QTEST_MAIN(tsuzuku::TestPngDecoder)
 #include "test_PngDecoder.moc"

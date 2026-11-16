@@ -156,7 +156,5 @@ void TestJpegDecoder::scanJpegMetadata_malformedSegments_findsNothing()
 
 }  // namespace tsuzuku
 
-Q_DECLARE_METATYPE(tsuzuku::TestImage)
-
 QTEST_MAIN(tsuzuku::TestJpegDecoder)
 #include "test_JpegDecoder.moc"

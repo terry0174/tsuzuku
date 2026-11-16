@@ -287,7 +287,5 @@ void TestImageLoader::load_severalThreadsAtOnce_giveTheSameImages()
 
 }  // namespace tsuzuku
 
-Q_DECLARE_METATYPE(tsuzuku::TestImage)
-
 QTEST_MAIN(tsuzuku::TestImageLoader)
 #include "test_ImageLoader.moc"

@@ -7,6 +7,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QList>
+#include <QMetaType>
 #include <QString>
 
 namespace tsuzuku {
@@ -68,3 +69,7 @@ inline QList<TestImage> LoadTestImages(const QString& prefix = QString())
 }
 
 }  // namespace tsuzuku
+
+// For data-driven tests (QTest::addColumn<TestImage>). Declared here, before
+// any use: GCC and Clang refuse a declaration after the type was used.
+Q_DECLARE_METATYPE(tsuzuku::TestImage)

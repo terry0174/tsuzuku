@@ -150,7 +150,5 @@ void TestQtDecoder::decode_moreThanThePixelLimit_isRefused()
 
 }  // namespace tsuzuku
 
-Q_DECLARE_METATYPE(tsuzuku::TestImage)
-
 QTEST_MAIN(tsuzuku::TestQtDecoder)
 #include "test_QtDecoder.moc"

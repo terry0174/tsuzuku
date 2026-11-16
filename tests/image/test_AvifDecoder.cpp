@@ -112,7 +112,5 @@ void TestAvifDecoder::decode_moreThanThePixelLimit_isRefused()
 
 }  // namespace tsuzuku
 
-Q_DECLARE_METATYPE(tsuzuku::TestImage)
-
 QTEST_MAIN(tsuzuku::TestAvifDecoder)
 #include "test_AvifDecoder.moc"

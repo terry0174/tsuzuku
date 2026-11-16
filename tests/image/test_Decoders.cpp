@@ -2,6 +2,9 @@
 
 #include "image/Decoders.h"
 
+// Before its first use (QTest::addColumn): GCC and Clang refuse it later.
+Q_DECLARE_METATYPE(tsuzuku::ImageFormat)
+
 namespace tsuzuku {
 
 class TestDecoders : public QObject {
@@ -61,8 +64,6 @@ void TestDecoders::findDecoder_unknown_isUnknownFormat()
 }
 
 }  // namespace tsuzuku
-
-Q_DECLARE_METATYPE(tsuzuku::ImageFormat)
 
 QTEST_MAIN(tsuzuku::TestDecoders)
 #include "test_Decoders.moc"

@@ -146,7 +146,5 @@ void TestWebpDecoder::decode_truncatedFileWithProfile_keepsTheProfile()
 
 }  // namespace tsuzuku
 
-Q_DECLARE_METATYPE(tsuzuku::TestImage)
-
 QTEST_MAIN(tsuzuku::TestWebpDecoder)
 #include "test_WebpDecoder.moc"
