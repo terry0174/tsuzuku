@@ -9,6 +9,7 @@
 #include <QMap>
 #include <QMutex>
 #include <QSaveFile>
+#include <QSet>
 #include <QThread>
 #include <QThreadPool>
 
@@ -163,6 +164,33 @@ bool WriteCsv(const QString& path, const std::vector<Row>& rows)
     return file.commit();
 }
 
+// Where the PNG of an image goes: the same place under png_folder as the
+// image under root, named name.jpg.png, so that an image and a PNG of the
+// same name stay apart.
+QString PngPath(const QString& png_folder, const QDir& root, const QString& path)
+{
+    return QDir(png_folder).filePath(root.relativeFilePath(path) + QStringLiteral(".png"));
+}
+
+// The folders of the PNG files, made before decoding starts: QDir::mkpath()
+// from several threads at once fails now and then when they need the same
+// new folder.
+bool MakePngFolders(const QString& png_folder, const QDir& root, const QStringList& files,
+                    QString* failed)
+{
+    QSet<QString> folders;
+    for (const QString& file : files) {
+        folders.insert(QFileInfo(PngPath(png_folder, root, file)).absolutePath());
+    }
+    for (const QString& folder : folders) {
+        if (!QDir().mkpath(folder)) {
+            *failed = folder;
+            return false;
+        }
+    }
+    return true;
+}
+
 // Decodes one file, and saves it as PNG if asked.
 Row Check(const ImageLoader& loader, const QDir& root, const QString& path,
           const QString& png_folder)
@@ -198,10 +226,10 @@ Row Check(const ImageLoader& loader, const QDir& root, const QString& path,
     row.decode_ms = loaded->decode_ms;
     row.warnings = loaded->warnings;
     if (!png_folder.isEmpty()) {
-        // name.jpg.png: an image and a PNG of the same name stay apart.
-        const QString output = QDir(png_folder).filePath(root.relativeFilePath(path) + ".png");
+        // Its folder exists: Run() makes the folders first.
+        const QString output = PngPath(png_folder, root, path);
         QImageWriter writer(output, "png");
-        if (!QDir().mkpath(QFileInfo(output).absolutePath()) || !writer.write(loaded->image)) {
+        if (!writer.write(loaded->image)) {
             row.output_error = QStringLiteral("cannot write %1: %2")
                                    .arg(QDir::toNativeSeparators(output), writer.errorString());
         }
@@ -383,6 +411,12 @@ int Run(const Options& options, const std::function<void(const QString&)>& write
     timer.start();
     const QStringList files = FindImages(options);
     const QDir root = input.isDir() ? QDir(input.absoluteFilePath()) : input.absoluteDir();
+    QString failed;
+    if (!options.png_folder.isEmpty() &&
+        !MakePngFolders(options.png_folder, root, files, &failed)) {
+        write_line(QStringLiteral("Cannot create %1").arg(QDir::toNativeSeparators(failed)));
+        return 2;
+    }
 
     FileSystemBackend backend;
     Vfs vfs(backend);

@@ -212,15 +212,31 @@ void TestDecodeCheck::run_pngOption_savesUprightImages()
 {
     QTemporaryDir out;
     QVERIFY(out.isValid());
+    // A folder that does not exist yet, two levels deep: the first images,
+    // decoded at once, all need it and a subfolder created.
+    const QDir png_folder(out.filePath(QStringLiteral("decoded/png")));
     Options options = TestImagesOptions();
-    options.png_folder = out.path();
-    QCOMPARE(RunTool(options).exit_code, 1);
+    options.png_folder = png_folder.path();
+    options.threads = 16;
+    const Output output = RunTool(options);
+    QVERIFY2(output.exit_code == 1, qPrintable(output.lines.join(u'\n')));  // 2: a PNG not written
 
-    const QImage turned(out.filePath(QStringLiteral("jpeg/orientation-6.jpg.png")));
+    // Every image decoded has its PNG.
+    int decoded = 0;
+    for (const TestImage& test : AllTestImages()) {
+        if (test.error.isEmpty()) {
+            ++decoded;
+            const QString png = png_folder.filePath(test.file + QStringLiteral(".png"));
+            QVERIFY2(QFile::exists(png), qPrintable(png));
+        }
+    }
+    QVERIFY(decoded > 60);
+
+    const QImage turned(png_folder.filePath(QStringLiteral("jpeg/orientation-6.jpg.png")));
     QVERIFY(QuadrantsMatch(turned, LoadReference(QStringLiteral("reference/pattern-rgb.png")), 12));
-    const QImage p3(out.filePath(QStringLiteral("png/icc-display-p3.png.png")));
+    const QImage p3(png_folder.filePath(QStringLiteral("png/icc-display-p3.png.png")));
     QVERIFY(QuadrantsMatch(p3, LoadReference(QStringLiteral("reference/pattern-rgb.png")), 2));
-    QVERIFY(!QFile::exists(out.filePath(QStringLiteral("broken/jpeg-corrupt.jpg.png"))));
+    QVERIFY(!QFile::exists(png_folder.filePath(QStringLiteral("broken/jpeg-corrupt.jpg.png"))));
 }
 
 void TestDecodeCheck::run_csvOption_writesEveryFileInUtf8()
