@@ -8,7 +8,7 @@
 
 ## 目前進度
 
-- **進行中**：M4 圖片解碼（實作中，見 [M4-image-decoding.md](milestones/M4-image-decoding.md)）
+- **進行中**：M4 圖片解碼（驗收中，見 [M4-image-decoding.md](milestones/M4-image-decoding.md)）
 - **下一個**：M5 縮圖顯示
 - **最近完成**：M3.5 外觀（2026-11-16，見 [M3.5-appearance.md](milestones/M3.5-appearance.md)）
 
@@ -20,7 +20,7 @@
 | M2 | 一 | CI | 完成 | 2026-11-13 |
 | M3 | 一 | 檔案瀏覽 | 完成 | 2026-11-16 |
 | M3.5 | 一 | 外觀 | 完成 | 2026-11-16 |
-| M4 | 一 | 圖片解碼 | 實作中 | |
+| M4 | 一 | 圖片解碼 | 驗收中 | |
 | M5 | 一 | 縮圖顯示 | 未開始 | |
 | M6 | 一 | 縮圖模式完成 | 未開始 | |
 | M7 | 二 | 預覽模式 | 未開始 | |
