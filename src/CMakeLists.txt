@@ -67,6 +67,8 @@ qt_add_library(tsuzuku_ui STATIC
     ui/MainWindow.h
     ui/Screenshot.cpp
     ui/Screenshot.h
+    ui/Theme.cpp
+    ui/Theme.h
     ui/ThumbnailDelegate.cpp
     ui/ThumbnailDelegate.h
     ui/ThumbnailModel.cpp

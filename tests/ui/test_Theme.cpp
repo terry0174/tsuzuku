@@ -1,0 +1,205 @@
+#include <cmath>
+
+#include <QColor>
+#include <QPalette>
+#include <QTest>
+
+#include "ui/Theme.h"
+
+namespace tsuzuku {
+
+namespace {
+
+// Relative luminance of an opaque sRGB colour (WCAG 2.x).
+double Luminance(const QColor& color)
+{
+    const auto linear = [](double channel) {
+        return channel <= 0.04045 ? channel / 12.92 : std::pow((channel + 0.055) / 1.055, 2.4);
+    };
+    return 0.2126 * linear(color.redF()) + 0.7152 * linear(color.greenF()) +
+           0.0722 * linear(color.blueF());
+}
+
+// WCAG contrast ratio between two opaque colours: 1 (none) to 21.
+double ContrastRatio(const QColor& a, const QColor& b)
+{
+    const double la = Luminance(a);
+    const double lb = Luminance(b);
+    return (std::max(la, lb) + 0.05) / (std::min(la, lb) + 0.05);
+}
+
+const ThemeColors& ThemeByName(const QByteArray& name)
+{
+    return name == "dark" ? DarkTheme() : LightTheme();
+}
+
+}  // namespace
+
+class TestTheme : public QObject {
+    Q_OBJECT
+
+private slots:
+    void themes_darkAndLight_followVsCodeModern();
+    void isDarkTheme_preferenceAndSystem_decidesDarkness_data();
+    void isDarkTheme_preferenceAndSystem_decidesDarkness();
+    void blendOver_translucentColor_mixesWithBackground();
+    void makePalette_theme_setsTheRoles_data();
+    void makePalette_theme_setsTheRoles();
+    void makePalette_disabled_isFainterThanText_data();
+    void makePalette_disabled_isFainterThanText();
+    void textColors_onTheirBackgrounds_haveEnoughContrast_data();
+    void textColors_onTheirBackgrounds_haveEnoughContrast();
+};
+
+void TestTheme::themes_darkAndLight_followVsCodeModern()
+{
+    // A few anchors from Dark Modern and Light Modern; the full table is in
+    // docs/milestones/M3.5-appearance.md.
+    const ThemeColors& dark = DarkTheme();
+    QVERIFY(dark.dark);
+    QCOMPARE(dark.chrome, QColor(0x18, 0x18, 0x18));
+    QCOMPARE(dark.content, QColor(0x1F, 0x1F, 0x1F));
+    QCOMPARE(dark.text, QColor(0xCC, 0xCC, 0xCC));
+    QCOMPARE(dark.accent, QColor(0x00, 0x78, 0xD4));
+    QCOMPARE(dark.list_selection, QColor(0x04, 0x39, 0x5E));
+
+    const ThemeColors& light = LightTheme();
+    QVERIFY(!light.dark);
+    QCOMPARE(light.chrome, QColor(0xF8, 0xF8, 0xF8));
+    QCOMPARE(light.content, QColor(0xFF, 0xFF, 0xFF));
+    QCOMPARE(light.text, QColor(0x3B, 0x3B, 0x3B));
+    QCOMPARE(light.accent, QColor(0x00, 0x5F, 0xB8));
+    QCOMPARE(light.list_selection, QColor(0xE8, 0xE8, 0xE8));
+}
+
+void TestTheme::isDarkTheme_preferenceAndSystem_decidesDarkness_data()
+{
+    QTest::addColumn<ThemePreference>("preference");
+    QTest::addColumn<Qt::ColorScheme>("system");
+    QTest::addColumn<bool>("dark");
+    QTest::newRow("dark, system light") << ThemePreference::Dark << Qt::ColorScheme::Light << true;
+    QTest::newRow("light, system dark") << ThemePreference::Light << Qt::ColorScheme::Dark << false;
+    QTest::newRow("system dark") << ThemePreference::System << Qt::ColorScheme::Dark << true;
+    QTest::newRow("system light") << ThemePreference::System << Qt::ColorScheme::Light << false;
+    // Some Linux desktops do not tell: the default, dark.
+    QTest::newRow("system unknown") << ThemePreference::System << Qt::ColorScheme::Unknown << true;
+}
+
+void TestTheme::isDarkTheme_preferenceAndSystem_decidesDarkness()
+{
+    QFETCH(ThemePreference, preference);
+    QFETCH(Qt::ColorScheme, system);
+    QFETCH(bool, dark);
+    QCOMPARE(IsDarkTheme(preference, system), dark);
+}
+
+void TestTheme::blendOver_translucentColor_mixesWithBackground()
+{
+    QCOMPARE(BlendOver(QColor(255, 255, 255, 0), QColor(10, 20, 30)), QColor(10, 20, 30));
+    QCOMPARE(BlendOver(QColor(200, 100, 0), QColor(10, 20, 30)), QColor(200, 100, 0));
+    // Half white over black.
+    const QColor half = BlendOver(QColor(255, 255, 255, 128), QColor(0, 0, 0));
+    QVERIFY2(std::abs(half.red() - 128) <= 1, qPrintable(half.name()));
+    QCOMPARE(half.alpha(), 255);
+}
+
+void TestTheme::makePalette_theme_setsTheRoles_data()
+{
+    QTest::addColumn<QByteArray>("theme");
+    QTest::newRow("dark") << QByteArray("dark");
+    QTest::newRow("light") << QByteArray("light");
+}
+
+void TestTheme::makePalette_theme_setsTheRoles()
+{
+    QFETCH(QByteArray, theme);
+    const ThemeColors& colors = ThemeByName(theme);
+    const QPalette palette = MakePalette(colors);
+
+    for (const QPalette::ColorGroup group : {QPalette::Active, QPalette::Inactive}) {
+        QCOMPARE(palette.color(group, QPalette::Window), colors.content);
+        QCOMPARE(palette.color(group, QPalette::WindowText), colors.text);
+        QCOMPARE(palette.color(group, QPalette::Base), colors.content);
+        QCOMPARE(palette.color(group, QPalette::Text), colors.text);
+        QCOMPARE(palette.color(group, QPalette::ButtonText), colors.text);
+        QCOMPARE(palette.color(group, QPalette::Highlight), colors.accent);
+        QCOMPARE(palette.color(group, QPalette::HighlightedText), colors.menu_selection_text);
+        QCOMPARE(palette.color(group, QPalette::ToolTipBase), colors.tooltip_background);
+        QCOMPARE(palette.color(group, QPalette::ToolTipText), colors.text);
+        QCOMPARE(palette.color(group, QPalette::Link), colors.link);
+        QCOMPARE(palette.color(group, QPalette::Accent), colors.accent);
+    }
+}
+
+void TestTheme::makePalette_disabled_isFainterThanText_data()
+{
+    makePalette_theme_setsTheRoles_data();
+}
+
+void TestTheme::makePalette_disabled_isFainterThanText()
+{
+    QFETCH(QByteArray, theme);
+    const ThemeColors& colors = ThemeByName(theme);
+    const QPalette palette = MakePalette(colors);
+
+    const QColor disabled = palette.color(QPalette::Disabled, QPalette::Text);
+    QCOMPARE(disabled, BlendOver(colors.text_disabled, colors.content));
+    QCOMPARE(palette.color(QPalette::Disabled, QPalette::WindowText), disabled);
+    QCOMPARE(palette.color(QPalette::Disabled, QPalette::ButtonText), disabled);
+    // Readable, but clearly weaker than the normal text.
+    const double normal = ContrastRatio(colors.text, colors.content);
+    const double weaker = ContrastRatio(disabled, colors.content);
+    QVERIFY2(weaker < normal * 0.6, qPrintable(QString::number(weaker)));
+    QVERIFY2(weaker > 1.5, qPrintable(QString::number(weaker)));
+}
+
+void TestTheme::textColors_onTheirBackgrounds_haveEnoughContrast_data()
+{
+    QTest::addColumn<QColor>("text");
+    QTest::addColumn<QColor>("background");
+
+    for (const QByteArray name : {QByteArray("dark"), QByteArray("light")}) {
+        const ThemeColors& c = ThemeByName(name);
+        const auto row = [&name](const char* what) -> QTestData& {
+            return QTest::newRow(qPrintable(
+                QStringLiteral("%1: %2").arg(QString::fromLatin1(name), QLatin1String(what))));
+        };
+        row("text on content") << c.text << c.content;
+        row("text on chrome") << c.text << c.chrome;
+        row("secondary text on content") << c.text_secondary << c.content;
+        row("text on hovered button") << c.text << BlendOver(c.hover, c.chrome);
+        row("text on pressed button") << c.text << BlendOver(c.pressed, c.chrome);
+        row("text in field") << c.text << c.input_background;
+        row("selected text in field") << c.text << c.text_selection;
+        row("cell name, hovered") << c.text << c.list_hover;
+        row("cell name, selected") << c.list_selection_text << c.list_selection;
+        row("cell name, selected elsewhere")
+            << c.list_inactive_selection_text << c.list_inactive_selection;
+        row("menu item") << c.text << c.menu_background;
+        row("selected menu item") << c.menu_selection_text << c.menu_selection;
+        row("tooltip") << c.text << c.tooltip_background;
+        row("button") << c.button_text << c.button;
+        row("hovered button") << c.button_text << c.button_hover;
+        row("secondary button") << c.button_secondary_text
+                                << BlendOver(c.button_secondary, c.content);
+        row("hovered secondary button")
+            << c.button_secondary_text << BlendOver(c.button_secondary_hover, c.content);
+        row("link") << c.link << c.content;
+    }
+}
+
+void TestTheme::textColors_onTheirBackgrounds_haveEnoughContrast()
+{
+    QFETCH(QColor, text);
+    QFETCH(QColor, background);
+    // WCAG AA for normal text.
+    const double ratio = ContrastRatio(text, background);
+    QVERIFY2(ratio >= 4.5, qPrintable(QStringLiteral("%1 on %2: %3")
+                                          .arg(text.name(), background.name())
+                                          .arg(ratio, 0, 'f', 2)));
+}
+
+}  // namespace tsuzuku
+
+QTEST_MAIN(tsuzuku::TestTheme)
+#include "test_Theme.moc"

@@ -1,0 +1,77 @@
+#pragma once
+
+#include <QColor>
+#include <QPalette>
+
+#include "core/ThemePreference.h"
+
+namespace tsuzuku {
+
+// The colours of one theme. Each is named after the VS Code colour it comes
+// from (the Dark Modern and Light Modern themes and the defaults they inherit;
+// docs/milestones/M3.5-appearance.md, 色票). Translucent colours keep their
+// alpha, as in VS Code: they are drawn over the background.
+struct ThemeColors {
+    bool dark = true;
+
+    QColor chrome;          // titleBar.activeBackground: menu bar, toolbar, status bar
+    QColor border;          // titleBar.border: lines between the areas
+    QColor content;         // editor.background: thumbnails, messages, dialogs
+    QColor text;            // foreground, icon.foreground
+    QColor text_secondary;  // descriptionForeground
+    QColor text_disabled;   // disabledForeground (translucent)
+    QColor accent;          // focusBorder
+    QColor link;            // textLink.foreground
+
+    QColor hover;    // toolbar.hoverBackground (translucent): toolbar buttons, menu bar
+    QColor pressed;  // toolbar.activeBackground (translucent)
+
+    QColor input_background;  // input.background
+    QColor input_border;      // input.border
+    QColor text_selection;    // editor.selectionBackground: selected text in fields
+
+    QColor list_hover;                    // list.hoverBackground
+    QColor list_selection;                // list.activeSelectionBackground
+    QColor list_selection_text;           // list.activeSelectionForeground
+    QColor list_inactive_selection;       // list.inactiveSelectionBackground
+    QColor list_inactive_selection_text;  // (the foreground)
+
+    QColor menu_background;      // menu.background
+    QColor menu_border;          // menu.border
+    QColor menu_separator;       // menu.separatorBackground
+    QColor menu_selection;       // menu.selectionBackground
+    QColor menu_selection_text;  // menu.selectionForeground
+
+    QColor scrollbar;          // scrollbarSlider.background (translucent)
+    QColor scrollbar_hover;    // scrollbarSlider.hoverBackground (translucent)
+    QColor scrollbar_pressed;  // scrollbarSlider.activeBackground (translucent)
+
+    QColor tooltip_background;  // editorHoverWidget.background
+    QColor tooltip_border;      // editorHoverWidget.border
+
+    QColor button;                  // button.background
+    QColor button_hover;            // button.hoverBackground
+    QColor button_text;             // button.foreground
+    QColor button_border;           // button.border (translucent)
+    QColor button_secondary;        // button.secondaryBackground (may be transparent)
+    QColor button_secondary_hover;  // button.secondaryHoverBackground
+    QColor button_secondary_text;   // button.secondaryForeground
+};
+
+// Dark Modern and Light Modern.
+const ThemeColors& DarkTheme();
+const ThemeColors& LightTheme();
+
+// Whether the interface is dark: System follows the operating system, and is
+// dark when the system does not say (some Linux desktops).
+bool IsDarkTheme(ThemePreference preference, Qt::ColorScheme system_scheme);
+
+// The opaque colour a translucent colour gives when drawn over background.
+QColor BlendOver(const QColor& color, const QColor& background);
+
+// The palette for what the style draws from the palette: dialogs, messages,
+// text selection, focus frames. The highlight is the accent colour; the
+// thumbnail cells use the list colours themselves.
+QPalette MakePalette(const ThemeColors& colors);
+
+}  // namespace tsuzuku
