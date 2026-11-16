@@ -13,6 +13,13 @@ Vfs::Vfs(IVfsBackend& file_system) : file_system_(file_system) {}
 
 VfsListing Vfs::List(const VfsPath& container, const SortOptions& sort)
 {
+    if (!container.inner.isEmpty()) {
+        // Paths inside archives come with the archive backend (M9).
+        VfsListing listing;
+        listing.error = VfsError{VfsError::Kind::Unsupported, container, QString()};
+        qCInfo(lcVfs).noquote() << "Cannot list:" << listing.error->ToLogString();
+        return listing;
+    }
     QElapsedTimer timer;
     timer.start();
     VfsListing listing = file_system_.List(container);

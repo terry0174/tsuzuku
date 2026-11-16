@@ -30,6 +30,7 @@ private slots:
     void list_sortOptions_areApplied();
     void list_error_isPassedOn();
     void list_archiveFile_isUnsupported();
+    void list_insideArchive_isUnsupported();
     void parent_folder_returnsParent();
     void nextSibling_archivesAndFolders_followListOrder();
     void nextSibling_last_returnsNothing();
@@ -124,6 +125,20 @@ void TestVfs::list_archiveFile_isUnsupported()
     const VfsListing listing = vfs.List(Host(archive));
     QVERIFY(listing.error.has_value());
     QCOMPARE(listing.error->kind, VfsError::Kind::Unsupported);
+}
+
+void TestVfs::list_insideArchive_isUnsupported()
+{
+    // Paths inside archives come in M9; the file system backend would list
+    // the archive itself and report the wrong path.
+    const VfsPath inside{work_ + QStringLiteral("/第01卷.zip"), QStringLiteral("第1話")};
+    Vfs vfs(*backend_);
+    const int listed = backend_->GetListCount();
+    const VfsListing listing = vfs.List(inside);
+    QVERIFY(listing.error.has_value());
+    QCOMPARE(listing.error->kind, VfsError::Kind::Unsupported);
+    QCOMPARE(listing.error->path, inside);
+    QCOMPARE(backend_->GetListCount(), listed);
 }
 
 void TestVfs::parent_folder_returnsParent()
