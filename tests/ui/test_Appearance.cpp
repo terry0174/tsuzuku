@@ -11,9 +11,25 @@ class TestAppearance : public QObject {
     Q_OBJECT
 
 private slots:
+    // First: the system's font is kept from the first call.
+    void applyFontSize_zeroWithoutChange_keepsTheFontsOfClasses();
     void applyFontSize_size_changesTheWholeProgram();
     void applyFontSize_zero_restoresTheSystemSize();
 };
+
+void TestAppearance::applyFontSize_zeroWithoutChange_keepsTheFontsOfClasses()
+{
+    // The platform may give some classes their own fonts (menus, message
+    // boxes); the default size 0 must not reset them.
+    QFont menu_font = QApplication::font();
+    menu_font.setPointSize(31);
+    QApplication::setFont(menu_font, "QMenu");
+    const auto restore = qScopeGuard([] { QApplication::setFont(QApplication::font()); });
+
+    ApplyFontSize(0);
+
+    QCOMPARE(QApplication::font("QMenu").pointSize(), 31);
+}
 
 void TestAppearance::applyFontSize_size_changesTheWholeProgram()
 {
