@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="270" viewBox="0 0 720 270" font-family="'Microsoft JhengHei UI', 'Segoe UI', 'Microsoft JhengHei', sans-serif">
+<rect x="0" y="0" width="720" height="270" fill="#5A5A5A" />
+<text x="20" y="28" fill="#FFFFFF" font-size="14" text-anchor="start" font-weight="bold">工具列圖示（自行繪製的 SVG，16 × 16 格線，顏色跟著配色）</text>
+<rect x="20" y="44" width="680" height="90" fill="#181818" stroke="#2B2B2B" stroke-width="1" />
+<text x="32" y="64" fill="#9D9D9D" font-size="12" text-anchor="start" font-weight="normal">深色</text>
+<path d="M13.5 8H2.5M7 3.5L2.5 8 7 12.5" transform="translate(100 58) scale(1.0)" fill="none" stroke="#CCCCCC" stroke-opacity="1.0" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M13.5 8H2.5M7 3.5L2.5 8 7 12.5" transform="translate(124 58) scale(1.0)" fill="none" stroke="#CCCCCC" stroke-opacity="0.4" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M13.5 8H2.5M7 3.5L2.5 8 7 12.5" transform="translate(156 52) scale(3.0)" fill="none" stroke="#CCCCCC" stroke-opacity="1.0" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="100" y="124" fill="#CCCCCC" font-size="12" text-anchor="start" font-weight="normal">上一頁</text>
+<path d="M2.5 8h11M9 3.5l4.5 4.5L9 12.5" transform="translate(250 58) scale(1.0)" fill="none" stroke="#CCCCCC" stroke-opacity="1.0" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M2.5 8h11M9 3.5l4.5 4.5L9 12.5" transform="translate(274 58) scale(1.0)" fill="none" stroke="#CCCCCC" stroke-opacity="0.4" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M2.5 8h11M9 3.5l4.5 4.5L9 12.5" transform="translate(306 52) scale(3.0)" fill="none" stroke="#CCCCCC" stroke-opacity="1.0" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="250" y="124" fill="#CCCCCC" font-size="12" text-anchor="start" font-weight="normal">下一頁</text>
+<path d="M8 13.5v-11M3.5 7L8 2.5 12.5 7" transform="translate(400 58) scale(1.0)" fill="none" stroke="#CCCCCC" stroke-opacity="1.0" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M8 13.5v-11M3.5 7L8 2.5 12.5 7" transform="translate(424 58) scale(1.0)" fill="none" stroke="#CCCCCC" stroke-opacity="0.4" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M8 13.5v-11M3.5 7L8 2.5 12.5 7" transform="translate(456 52) scale(3.0)" fill="none" stroke="#CCCCCC" stroke-opacity="1.0" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="400" y="124" fill="#CCCCCC" font-size="12" text-anchor="start" font-weight="normal">上一層</text>
+<path d="M13 8a5 5 0 1 1-1.5-3.5M11.5 1.5v3h-3" transform="translate(550 58) scale(1.0)" fill="none" stroke="#CCCCCC" stroke-opacity="1.0" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M13 8a5 5 0 1 1-1.5-3.5M11.5 1.5v3h-3" transform="translate(574 58) scale(1.0)" fill="none" stroke="#CCCCCC" stroke-opacity="0.4" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M13 8a5 5 0 1 1-1.5-3.5M11.5 1.5v3h-3" transform="translate(606 52) scale(3.0)" fill="none" stroke="#CCCCCC" stroke-opacity="1.0" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="550" y="124" fill="#CCCCCC" font-size="12" text-anchor="start" font-weight="normal">重新整理</text>
+<rect x="20" y="144" width="680" height="90" fill="#F8F8F8" stroke="#E5E5E5" stroke-width="1" />
+<text x="32" y="164" fill="#616161" font-size="12" text-anchor="start" font-weight="normal">淺色</text>
+<path d="M13.5 8H2.5M7 3.5L2.5 8 7 12.5" transform="translate(100 158) scale(1.0)" fill="none" stroke="#3B3B3B" stroke-opacity="1.0" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M13.5 8H2.5M7 3.5L2.5 8 7 12.5" transform="translate(124 158) scale(1.0)" fill="none" stroke="#3B3B3B" stroke-opacity="0.4" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M13.5 8H2.5M7 3.5L2.5 8 7 12.5" transform="translate(156 152) scale(3.0)" fill="none" stroke="#3B3B3B" stroke-opacity="1.0" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="100" y="224" fill="#3B3B3B" font-size="12" text-anchor="start" font-weight="normal">上一頁</text>
+<path d="M2.5 8h11M9 3.5l4.5 4.5L9 12.5" transform="translate(250 158) scale(1.0)" fill="none" stroke="#3B3B3B" stroke-opacity="1.0" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M2.5 8h11M9 3.5l4.5 4.5L9 12.5" transform="translate(274 158) scale(1.0)" fill="none" stroke="#3B3B3B" stroke-opacity="0.4" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M2.5 8h11M9 3.5l4.5 4.5L9 12.5" transform="translate(306 152) scale(3.0)" fill="none" stroke="#3B3B3B" stroke-opacity="1.0" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="250" y="224" fill="#3B3B3B" font-size="12" text-anchor="start" font-weight="normal">下一頁</text>
+<path d="M8 13.5v-11M3.5 7L8 2.5 12.5 7" transform="translate(400 158) scale(1.0)" fill="none" stroke="#3B3B3B" stroke-opacity="1.0" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M8 13.5v-11M3.5 7L8 2.5 12.5 7" transform="translate(424 158) scale(1.0)" fill="none" stroke="#3B3B3B" stroke-opacity="0.4" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M8 13.5v-11M3.5 7L8 2.5 12.5 7" transform="translate(456 152) scale(3.0)" fill="none" stroke="#3B3B3B" stroke-opacity="1.0" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="400" y="224" fill="#3B3B3B" font-size="12" text-anchor="start" font-weight="normal">上一層</text>
+<path d="M13 8a5 5 0 1 1-1.5-3.5M11.5 1.5v3h-3" transform="translate(550 158) scale(1.0)" fill="none" stroke="#3B3B3B" stroke-opacity="1.0" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M13 8a5 5 0 1 1-1.5-3.5M11.5 1.5v3h-3" transform="translate(574 158) scale(1.0)" fill="none" stroke="#3B3B3B" stroke-opacity="0.4" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M13 8a5 5 0 1 1-1.5-3.5M11.5 1.5v3h-3" transform="translate(606 152) scale(3.0)" fill="none" stroke="#3B3B3B" stroke-opacity="1.0" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="550" y="224" fill="#3B3B3B" font-size="12" text-anchor="start" font-weight="normal">重新整理</text>
+<text x="20" y="256" fill="#FFFFFF" font-size="12" text-anchor="start" font-weight="normal">每組依序為：實際大小、停用時（較淡）、放大三倍</text>
+</svg>

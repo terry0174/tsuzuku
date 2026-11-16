@@ -1,0 +1,140 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="900" viewBox="0 0 1000 900" font-family="'Microsoft JhengHei UI', 'Segoe UI', 'Microsoft JhengHei', sans-serif">
+<defs><filter id="shadow" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="2" stdDeviation="4" flood-color="#000" flood-opacity="0.45999999999999996"/></filter></defs>
+<rect x="0" y="0" width="1000" height="900" fill="#5A5A5A" />
+<text x="20" y="30" fill="#FFFFFF" font-size="14" text-anchor="start" font-weight="bold">M3.5 外觀示意圖：深色（預設）　（配色取自 VS Code Dark Modern；版面與 M3 相同）</text>
+<g transform="translate(20 48)">
+<rect x="0" y="0" width="960" height="600" fill="#1F1F1F" filter="url(#shadow)"/>
+<rect x="0" y="0" width="960" height="30" fill="#202020" />
+<text x="12" y="20" fill="#FFFFFF" font-size="12" text-anchor="start" font-weight="normal">範例作品 - Tsuzuku</text>
+<line x1="840" y1="15.5" x2="850" y2="15.5" stroke="#FFFFFF" stroke-width="1"/>
+<rect x="886.5" y="10.5" width="9" height="9" fill="none" stroke="#FFFFFF" stroke-width="1" />
+<path d="M932 10l10 10M942 10l-10 10" stroke="#FFFFFF" stroke-width="1"/>
+<rect x="0" y="30" width="960" height="26" fill="#181818" />
+<text x="14" y="47" fill="#CCCCCC" font-size="12" text-anchor="start" font-weight="normal">檔案(F)</text>
+<text x="74" y="47" fill="#CCCCCC" font-size="12" text-anchor="start" font-weight="normal">檢視(V)</text>
+<text x="134" y="47" fill="#CCCCCC" font-size="12" text-anchor="start" font-weight="normal">前往(G)</text>
+<text x="194" y="47" fill="#CCCCCC" font-size="12" text-anchor="start" font-weight="normal">說明(H)</text>
+<rect x="0" y="56" width="960" height="40" fill="#181818" />
+<path d="M13.5 8H2.5M7 3.5L2.5 8 7 12.5" transform="translate(14 68) scale(1.0)" fill="none" stroke="#CCCCCC" stroke-opacity="1.0" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M2.5 8h11M9 3.5l4.5 4.5L9 12.5" transform="translate(44 68) scale(1.0)" fill="none" stroke="#CCCCCC" stroke-opacity="0.4" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="68" y="62" width="28" height="28" fill="#5A5D5E" rx="5" fill-opacity="0.31" />
+<path d="M8 13.5v-11M3.5 7L8 2.5 12.5 7" transform="translate(74 68) scale(1.0)" fill="none" stroke="#CCCCCC" stroke-opacity="1.0" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M13 8a5 5 0 1 1-1.5-3.5M11.5 1.5v3h-3" transform="translate(104 68) scale(1.0)" fill="none" stroke="#CCCCCC" stroke-opacity="1.0" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/>
+<line x1="132.5" y1="66" x2="132.5" y2="86" stroke="#2B2B2B" stroke-width="1"/>
+<rect x="138.5" y="63.5" width="813" height="25" fill="#313131" rx="2" stroke="#3C3C3C" stroke-width="1" />
+<text x="146" y="81" fill="#CCCCCC" font-size="12" text-anchor="start" font-weight="normal">D:\漫畫\範例作品</text>
+<line x1="0" y1="95.5" x2="960" y2="95.5" stroke="#2B2B2B" stroke-width="1"/>
+<clipPath id="content-dark"><rect x="0" y="96" width="960" height="480"/></clipPath>
+<g clip-path="url(#content-dark)">
+<path d="M60.0 172.0a4 4 0 0 1 4-4h24l8 8h48a4 4 0 0 1 4 4v52a4 4 0 0 1-4 4H64.0a4 4 0 0 1-4-4z" fill="#E0A82E"/>
+<path d="M60.0 184.0a4 4 0 0 1 4-4h84a4 4 0 0 1 4 4v50a4 4 0 0 1-4 4H64.0a4 4 0 0 1-4-4z" fill="#F8D775"/>
+<text x="106.0" y="320" fill="#CCCCCC" font-size="12" text-anchor="middle" font-weight="normal">第 01 卷</text>
+<rect x="214" y="98" width="208" height="246" fill="#2A2D2E" rx="4" />
+<path d="M272.0 172.0a4 4 0 0 1 4-4h24l8 8h48a4 4 0 0 1 4 4v52a4 4 0 0 1-4 4H276.0a4 4 0 0 1-4-4z" fill="#E0A82E"/>
+<path d="M272.0 184.0a4 4 0 0 1 4-4h84a4 4 0 0 1 4 4v50a4 4 0 0 1-4 4H276.0a4 4 0 0 1-4-4z" fill="#F8D775"/>
+<text x="318.0" y="320" fill="#CCCCCC" font-size="12" text-anchor="middle" font-weight="normal">第 02 卷</text>
+<rect x="426.5" y="98.5" width="207" height="245" fill="#04395E" rx="4" stroke="#0078D4" stroke-width="1" />
+<path d="M484.0 172.0a4 4 0 0 1 4-4h24l8 8h48a4 4 0 0 1 4 4v52a4 4 0 0 1-4 4H488.0a4 4 0 0 1-4-4z" fill="#E0A82E"/>
+<path d="M484.0 184.0a4 4 0 0 1 4-4h84a4 4 0 0 1 4 4v50a4 4 0 0 1-4 4H488.0a4 4 0 0 1-4-4z" fill="#F8D775"/>
+<text x="530.0" y="320" fill="#FFFFFF" font-size="12" text-anchor="middle" font-weight="normal">第 03 卷</text>
+<path d="M696.0 172.0a4 4 0 0 1 4-4h24l8 8h48a4 4 0 0 1 4 4v52a4 4 0 0 1-4 4H700.0a4 4 0 0 1-4-4z" fill="#E0A82E"/>
+<path d="M696.0 184.0a4 4 0 0 1 4-4h84a4 4 0 0 1 4 4v50a4 4 0 0 1-4 4H700.0a4 4 0 0 1-4-4z" fill="#F8D775"/>
+<rect x="738.0" y="180.0" width="4" height="6" fill="#5F5F5F" />
+<rect x="742.0" y="186.0" width="4" height="6" fill="#9A9A9A" />
+<rect x="738.0" y="192.0" width="4" height="6" fill="#5F5F5F" />
+<rect x="742.0" y="198.0" width="4" height="6" fill="#9A9A9A" />
+<rect x="738.0" y="204.0" width="4" height="6" fill="#5F5F5F" />
+<rect x="742.0" y="210.0" width="4" height="6" fill="#9A9A9A" />
+<rect x="738.0" y="216.0" width="4" height="6" fill="#5F5F5F" />
+<rect x="742.0" y="222.0" width="4" height="6" fill="#9A9A9A" />
+<rect x="736.0" y="228.0" width="12" height="10" fill="#7A7A7A" rx="2" />
+<text x="742.0" y="320" fill="#CCCCCC" font-size="12" text-anchor="middle" font-weight="normal">第 04 卷.zip</text>
+<path d="M60.0 422.0a4 4 0 0 1 4-4h24l8 8h48a4 4 0 0 1 4 4v52a4 4 0 0 1-4 4H64.0a4 4 0 0 1-4-4z" fill="#E0A82E"/>
+<path d="M60.0 434.0a4 4 0 0 1 4-4h84a4 4 0 0 1 4 4v50a4 4 0 0 1-4 4H64.0a4 4 0 0 1-4-4z" fill="#F8D775"/>
+<rect x="102.0" y="430.0" width="4" height="6" fill="#5F5F5F" />
+<rect x="106.0" y="436.0" width="4" height="6" fill="#9A9A9A" />
+<rect x="102.0" y="442.0" width="4" height="6" fill="#5F5F5F" />
+<rect x="106.0" y="448.0" width="4" height="6" fill="#9A9A9A" />
+<rect x="102.0" y="454.0" width="4" height="6" fill="#5F5F5F" />
+<rect x="106.0" y="460.0" width="4" height="6" fill="#9A9A9A" />
+<rect x="102.0" y="466.0" width="4" height="6" fill="#5F5F5F" />
+<rect x="106.0" y="472.0" width="4" height="6" fill="#9A9A9A" />
+<rect x="100.0" y="478.0" width="12" height="10" fill="#7A7A7A" rx="2" />
+<text x="106.0" y="570" fill="#CCCCCC" font-size="12" text-anchor="middle" font-weight="normal">第 05 卷.zip</text>
+<path d="M284.0 408.0h48l20 20v68H284.0z" fill="#FFFFFF" stroke="#A8A8A8"/>
+<path d="M332.0 408.0v20h20" fill="#E6E6E6" stroke="#A8A8A8"/>
+<text x="318.0" y="570" fill="#CCCCCC" font-size="12" text-anchor="middle" font-weight="normal">第 06 卷.cbz</text>
+<path d="M496.0 408.0h48l20 20v68H496.0z" fill="#FFFFFF" stroke="#A8A8A8"/>
+<path d="M544.0 408.0v20h20" fill="#E6E6E6" stroke="#A8A8A8"/>
+<rect x="506.0" y="438.0" width="48" height="40" fill="#8EC5F0" />
+<path d="M506.0 478.0l16-18 10 10 8-6 14 14z" fill="#4CAF50"/>
+<circle cx="542.0" cy="448.0" r="5" fill="#FFD54F"/>
+<text x="530.0" y="570" fill="#CCCCCC" font-size="12" text-anchor="middle" font-weight="normal">封面.jpg</text>
+<path d="M708.0 408.0h48l20 20v68H708.0z" fill="#FFFFFF" stroke="#A8A8A8"/>
+<path d="M756.0 408.0v20h20" fill="#E6E6E6" stroke="#A8A8A8"/>
+<rect x="720.0" y="438.0" width="44" height="3" fill="#9E9E9E" />
+<rect x="720.0" y="447.0" width="44" height="3" fill="#9E9E9E" />
+<rect x="720.0" y="456.0" width="44" height="3" fill="#9E9E9E" />
+<rect x="720.0" y="465.0" width="44" height="3" fill="#9E9E9E" />
+<rect x="720.0" y="474.0" width="28" height="3" fill="#9E9E9E" />
+<text x="742.0" y="570" fill="#CCCCCC" font-size="12" text-anchor="middle" font-weight="normal">簡介.txt</text>
+</g>
+<rect x="950" y="98" width="10" height="300" fill="#797979" fill-opacity="0.4" />
+<rect x="0" y="576" width="960" height="24" fill="#181818" />
+<line x1="0" y1="576.5" x2="960" y2="576.5" stroke="#2B2B2B" stroke-width="1"/>
+<text x="10" y="593" fill="#CCCCCC" font-size="12" text-anchor="start" font-weight="normal">3 個資料夾、3 個壓縮檔、1 張圖片、1 個其他檔案</text>
+<text x="950" y="593" fill="#CCCCCC" font-size="12" text-anchor="end" font-weight="normal">2026/11/16 下午 3:20</text>
+<rect x="0.5" y="0.5" width="959" height="599" fill="none" stroke="#3C3C3C" stroke-width="1" />
+</g>
+<text x="20" y="672" fill="#FFFFFF" font-size="14" text-anchor="start" font-weight="bold">元件樣本</text>
+<g transform="translate(20 684)">
+<rect x="0" y="0" width="960" height="210" fill="#1F1F1F" stroke="#2B2B2B" stroke-width="1" />
+<text x="16" y="24" fill="#9D9D9D" font-size="12" text-anchor="start" font-weight="normal">選單與子選單</text>
+<rect x="16" y="36" width="190" height="69" fill="#1F1F1F" stroke="#454545" stroke-width="1" filter="url(#shadow)"/>
+<rect x="17" y="40" width="188" height="26" fill="#0078D4" />
+<text x="46" y="57" fill="#FFFFFF" font-size="12" text-anchor="start" font-weight="normal">排序方式(S)</text>
+<path d="M190 49l4 4-4 4" fill="none" stroke="#FFFFFF" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/>
+<line x1="17" y1="70.5" x2="205" y2="70.5" stroke="#454545" stroke-width="1"/>
+<text x="46" y="92" fill="#CCCCCC" font-size="12" text-anchor="start" font-weight="normal">重新整理(R)</text>
+<text x="194" y="92" fill="#CCCCCC" font-size="12" text-anchor="end" font-weight="normal">F5</text>
+<rect x="205" y="40" width="170" height="121" fill="#1F1F1F" stroke="#454545" stroke-width="1" filter="url(#shadow)"/>
+<path d="M215 57l3.5 3.5 7-7" fill="none" stroke="#CCCCCC" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="235" y="61" fill="#CCCCCC" font-size="12" text-anchor="start" font-weight="normal">名稱(N)</text>
+<text x="235" y="87" fill="#CCCCCC" font-size="12" text-anchor="start" font-weight="normal">修改日期(M)</text>
+<text x="235" y="113" fill="#CCCCCC" font-size="12" text-anchor="start" font-weight="normal">檔案大小(S)</text>
+<line x1="206" y1="126.5" x2="374" y2="126.5" stroke="#454545" stroke-width="1"/>
+<text x="235" y="148" fill="#CCCCCC" font-size="12" text-anchor="start" font-weight="normal">反向排序(R)</text>
+<text x="410" y="24" fill="#9D9D9D" font-size="12" text-anchor="start" font-weight="normal">縮圖格子：滑鼠停留、選取、選取（焦點在別處）</text>
+<rect x="410" y="36" width="92" height="110" fill="#2A2D2E" rx="4" />
+<g transform="translate(456 82) scale(0.6) translate(-456 -82)">
+<path d="M410 52a4 4 0 0 1 4-4h24l8 8h48a4 4 0 0 1 4 4v52a4 4 0 0 1-4 4H414a4 4 0 0 1-4-4z" fill="#E0A82E"/>
+<path d="M410 64a4 4 0 0 1 4-4h84a4 4 0 0 1 4 4v50a4 4 0 0 1-4 4H414a4 4 0 0 1-4-4z" fill="#F8D775"/>
+</g>
+<text x="456" y="136" fill="#CCCCCC" font-size="12" text-anchor="middle" font-weight="normal">第 03 卷</text>
+<rect x="510.5" y="36.5" width="91" height="109" fill="#04395E" rx="4" stroke="#0078D4" stroke-width="1" />
+<g transform="translate(556 82) scale(0.6) translate(-556 -82)">
+<path d="M510 52a4 4 0 0 1 4-4h24l8 8h48a4 4 0 0 1 4 4v52a4 4 0 0 1-4 4H514a4 4 0 0 1-4-4z" fill="#E0A82E"/>
+<path d="M510 64a4 4 0 0 1 4-4h84a4 4 0 0 1 4 4v50a4 4 0 0 1-4 4H514a4 4 0 0 1-4-4z" fill="#F8D775"/>
+</g>
+<text x="556" y="136" fill="#FFFFFF" font-size="12" text-anchor="middle" font-weight="normal">第 03 卷</text>
+<rect x="610" y="36" width="92" height="110" fill="#37373D" rx="4" />
+<g transform="translate(656 82) scale(0.6) translate(-656 -82)">
+<path d="M610 52a4 4 0 0 1 4-4h24l8 8h48a4 4 0 0 1 4 4v52a4 4 0 0 1-4 4H614a4 4 0 0 1-4-4z" fill="#E0A82E"/>
+<path d="M610 64a4 4 0 0 1 4-4h84a4 4 0 0 1 4 4v50a4 4 0 0 1-4 4H614a4 4 0 0 1-4-4z" fill="#F8D775"/>
+</g>
+<text x="656" y="136" fill="#CCCCCC" font-size="12" text-anchor="middle" font-weight="normal">第 03 卷</text>
+<text x="730" y="24" fill="#9D9D9D" font-size="12" text-anchor="start" font-weight="normal">工具提示</text>
+<rect x="730.5" y="36.5" width="60" height="24" fill="#202020" rx="3" stroke="#454545" stroke-width="1" />
+<text x="742" y="53" fill="#CCCCCC" font-size="12" text-anchor="start" font-weight="normal">上一層</text>
+<text x="730" y="84" fill="#9D9D9D" font-size="12" text-anchor="start" font-weight="normal">路徑欄：一般、取得焦點</text>
+<rect x="730.5" y="94.5" width="100" height="25" fill="#313131" rx="2" stroke="#3C3C3C" stroke-width="1" />
+<text x="738" y="112" fill="#CCCCCC" font-size="12" text-anchor="start" font-weight="normal">D:\漫畫</text>
+<rect x="840.5" y="94.5" width="100" height="25" fill="#313131" rx="2" stroke="#0078D4" stroke-width="1" />
+<text x="848" y="112" fill="#CCCCCC" font-size="12" text-anchor="start" font-weight="normal">D:\漫畫</text>
+<text x="730" y="144" fill="#9D9D9D" font-size="12" text-anchor="start" font-weight="normal">按鈕（對話框）</text>
+<rect x="730.5" y="154.5" width="80" height="27" fill="none" rx="2" stroke="#FFFFFF" stroke-width="1" stroke-opacity="0.1" />
+<text x="770" y="173" fill="#CCCCCC" font-size="12" text-anchor="middle" font-weight="normal">複製(C)</text>
+<rect x="820.5" y="154.5" width="80" height="27" fill="#0078D4" rx="2" />
+<text x="860" y="173" fill="#FFFFFF" font-size="12" text-anchor="middle" font-weight="normal">關閉</text>
+</g>
+</svg>
