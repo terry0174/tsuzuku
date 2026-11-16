@@ -28,6 +28,7 @@ private slots:
     void readInfo_notWebp_failsAsCorrupt();
     void decode_moreThanThePixelLimit_isRefused();
     void decode_truncatedOpaqueFile_fillsTheRestOpaque();
+    void decode_animationOfOneFrame_hasNoWarning();
 };
 
 void TestWebpDecoder::decode_testImages_matchTheManifest_data()
@@ -114,6 +115,18 @@ void TestWebpDecoder::decode_truncatedOpaqueFile_fillsTheRestOpaque()
     QCOMPARE(image.format(), QImage::Format_RGB32);
     const auto* last_row = reinterpret_cast<const QRgb*>(image.constScanLine(image.height() - 1));
     QCOMPARE(last_row[0], qRgb(128, 128, 128));
+}
+
+void TestWebpDecoder::decode_animationOfOneFrame_hasNoWarning()
+{
+    const QByteArray data = ReadTestImage(QStringLiteral("webp/animated-one-frame.webp"));
+    QVERIFY(data.size() > 20 && data.mid(12, 4) == "VP8X");
+    QVERIFY((static_cast<uchar>(data[20]) & 0x02) != 0);  // the animation flag
+    DecodeError error;
+    const std::optional<DecodedImage> decoded = WebpDecoder().Decode(data, Options(), &error);
+    QVERIFY2(decoded.has_value(), qPrintable(error.message));
+    QCOMPARE(decoded->frame_count, 1);
+    QVERIFY2(decoded->warnings.isEmpty(), qPrintable(decoded->warnings.join(u'\n')));
 }
 
 }  // namespace tsuzuku

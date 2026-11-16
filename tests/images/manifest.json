@@ -217,6 +217,12 @@
             "warning": "first frame"
         },
         {
+            "compare": "exact",
+            "description": "an animation of one frame: shown without a warning",
+            "file": "webp/animated-one-frame.webp",
+            "reference": "reference/pattern-rgb.png"
+        },
+        {
             "compare": "partial",
             "description": "cut near the end: the rows decoded are kept, with a warning",
             "file": "broken/webp-truncated.webp",

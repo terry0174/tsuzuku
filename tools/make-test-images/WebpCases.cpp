@@ -114,6 +114,54 @@ QByteArray Animated(const QList<QImage>& frames)
     return result;
 }
 
+void AppendLe(QByteArray& bytes, quint32 value, int length)
+{
+    for (int i = 0; i < length; ++i) {
+        bytes.append(static_cast<char>((value >> (8 * i)) & 0xFF));
+    }
+}
+
+QByteArray Chunk(const char* fourcc, const QByteArray& payload)
+{
+    QByteArray chunk(fourcc, 4);
+    AppendLe(chunk, static_cast<quint32>(payload.size()), 4);
+    chunk.append(payload);
+    if (payload.size() % 2 != 0) {
+        chunk.append('\0');  // chunks are padded to an even size
+    }
+    return chunk;
+}
+
+// An animation of one frame covering the canvas (VP8X with the animation flag,
+// ANIM, one ANMF), as some tools write. libwebp's encoder and muxer write a
+// still image instead, so the chunks are written here (WebP container
+// specification). still: a still WebP file, whose image chunk the frame takes.
+QByteArray AnimationOfOneFrame(const QByteArray& still, QSize size)
+{
+    const auto width = static_cast<quint32>(size.width());
+    const auto height = static_cast<quint32>(size.height());
+    QByteArray vp8x;
+    vp8x.append('\x02');  // the animation flag
+    vp8x.append(QByteArray(3, '\0'));
+    AppendLe(vp8x, width - 1, 3);
+    AppendLe(vp8x, height - 1, 3);
+    QByteArray anim(4, '\0');  // background colour
+    AppendLe(anim, 0, 2);      // loop forever
+    QByteArray anmf;
+    AppendLe(anmf, 0, 3);  // x / 2
+    AppendLe(anmf, 0, 3);  // y / 2
+    AppendLe(anmf, width - 1, 3);
+    AppendLe(anmf, height - 1, 3);
+    AppendLe(anmf, 500, 3);      // duration in milliseconds
+    anmf.append('\x02');         // do not blend, do not dispose
+    anmf.append(still.mid(12));  // after "RIFF", the size and "WEBP"
+    const QByteArray body =
+        QByteArray("WEBP") + Chunk("VP8X", vp8x) + Chunk("ANIM", anim) + Chunk("ANMF", anmf);
+    QByteArray riff("RIFF");
+    AppendLe(riff, static_cast<quint32>(body.size()), 4);
+    return riff + body;
+}
+
 }  // namespace
 
 bool AddWebpCases(Generator& generator)
@@ -150,6 +198,13 @@ bool AddWebpCases(Generator& generator)
           {},
           "two frames: the first is shown until animations come (M12)"},
          Animated({rgb, rgb.transformed(QTransform().rotate(180))})},
+        {{"webp/animated-one-frame.webp",
+          rgb_reference,
+          "exact",
+          {},
+          {},
+          "an animation of one frame: shown without a warning"},
+         AnimationOfOneFrame(Lossless(rgb), rgb.size())},
         {{"broken/webp-truncated.webp",
           rgb_reference,
           "partial",

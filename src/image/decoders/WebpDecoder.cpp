@@ -3,6 +3,7 @@
 #include <QColor>
 #include <QSysInfo>
 
+#include <algorithm>
 #include <cstring>
 
 #include <webp/decode.h>
@@ -141,9 +142,12 @@ std::optional<DecodedImage> DecodeFirstFrame(QByteArrayView data, const DecodeOp
             }
             DecodedImage decoded;
             decoded.image = image;
-            decoded.frame_count = static_cast<int>(info.frame_count);
-            decoded.warnings << QStringLiteral("animation of %1 frames: showing the first frame")
-                                    .arg(info.frame_count);
+            decoded.frame_count = std::max(static_cast<int>(info.frame_count), 1);
+            if (decoded.frame_count > 1) {  // some tools write animations of one frame
+                decoded.warnings << QStringLiteral(
+                                        "animation of %1 frames: showing the first frame")
+                                        .arg(decoded.frame_count);
+            }
             result = decoded;
         }
     }
