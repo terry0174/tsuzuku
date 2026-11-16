@@ -1,0 +1,282 @@
+#include <QDir>
+#include <QFile>
+#include <QImage>
+#include <QTemporaryDir>
+#include <QTest>
+
+#include "../image/ImageCompare.h"
+#include "../image/TestImages.h"
+#include "DecodeCheck.h"
+
+namespace tsuzuku::decode_check {
+
+namespace {
+
+struct Output {
+    int exit_code = -1;
+    QStringList lines;
+};
+
+Output RunTool(const Options& options)
+{
+    Output output;
+    output.exit_code = Run(options, [&output](const QString& line) { output.lines << line; });
+    return output;
+}
+
+Options TestImagesOptions()
+{
+    Options options;
+    options.input = TestImagesDir();
+    options.recursive = true;
+    options.threads = 4;
+    return options;
+}
+
+// The images in tests/images: those of the manifest, and the reference images
+// (which decode without warnings).
+QList<TestImage> AllTestImages()
+{
+    QList<TestImage> images = LoadTestImages();
+    const QStringList references =
+        QDir(TestImagePath(QStringLiteral("reference"))).entryList({QStringLiteral("*.png")});
+    for (const QString& name : references) {
+        images << TestImage{QStringLiteral("reference/") + name, {}, {}, {}, {}};
+    }
+    return images;
+}
+
+// The table line of a file (the file column, then two spaces or the end).
+QString LineOf(const Output& output, const QString& file)
+{
+    const QString name = QDir::toNativeSeparators(file);
+    for (const QString& line : output.lines) {
+        const qsizetype at = line.indexOf(QStringLiteral("  ") + name);
+        if (at >= 0 && (line.size() == at + 2 + name.size() ||
+                        line.mid(at + 2 + name.size(), 2) == QLatin1String("  "))) {
+            return line;
+        }
+    }
+    return {};
+}
+
+}  // namespace
+
+class TestDecodeCheck : public QObject {
+    Q_OBJECT
+
+private slots:
+    void parseArguments_everyOption_isRead();
+    void parseArguments_noPath_isAnError();
+    void parseArguments_badNumber_isAnError();
+    void parseArguments_unknownOption_isAnError();
+    void findImages_testImages_skipsOtherFiles();
+    void findImages_withoutRecursive_staysInTheFolder();
+    void run_testImages_reportEachAsTheManifestExpects();
+    void run_testImages_summaryCountsTheResults();
+    void run_severalThreads_keepTheOrderOfTheFiles();
+    void run_pngOption_savesUprightImages();
+    void run_csvOption_writesEveryFileInUtf8();
+    void run_nonAsciiName_isShownAsIs();
+    void run_maxMegapixels_refusesLargerImages();
+    void run_missingInput_exitsWithTwo();
+};
+
+void TestDecodeCheck::parseArguments_everyOption_isRead()
+{
+    QString error;
+    const std::optional<Options> options =
+        ParseArguments({QStringLiteral("D:/漫畫"), QStringLiteral("--recursive"),
+                        QStringLiteral("--png"), QStringLiteral("out"), QStringLiteral("--csv"),
+                        QStringLiteral("report.csv"), QStringLiteral("--max-megapixels"),
+                        QStringLiteral("1"), QStringLiteral("--threads"), QStringLiteral("2")},
+                       &error);
+    QVERIFY2(options.has_value(), qPrintable(error));
+    QCOMPARE(options->input, QStringLiteral("D:/漫畫"));
+    QVERIFY(options->recursive);
+    QCOMPARE(options->png_folder, QStringLiteral("out"));
+    QCOMPARE(options->csv_file, QStringLiteral("report.csv"));
+    QCOMPARE(options->max_megapixels, 1.0);
+    QCOMPARE(options->threads, 2);
+    QVERIFY(!options->help);
+}
+
+void TestDecodeCheck::parseArguments_noPath_isAnError()
+{
+    QString error;
+    QVERIFY(!ParseArguments({QStringLiteral("--recursive")}, &error));
+    QVERIFY(!error.isEmpty());
+}
+
+void TestDecodeCheck::parseArguments_badNumber_isAnError()
+{
+    QString error;
+    QVERIFY(!ParseArguments(
+        {QStringLiteral("a"), QStringLiteral("--max-megapixels"), QStringLiteral("-5")}, &error));
+    QVERIFY(error.contains(QLatin1String("--max-megapixels")));
+    QVERIFY(!ParseArguments({QStringLiteral("a"), QStringLiteral("--threads"), QStringLiteral("x")},
+                            &error));
+    QVERIFY(error.contains(QLatin1String("--threads")));
+}
+
+void TestDecodeCheck::parseArguments_unknownOption_isAnError()
+{
+    QString error;
+    QVERIFY(!ParseArguments({QStringLiteral("a"), QStringLiteral("--colour")}, &error));
+    QVERIFY(!error.isEmpty());
+}
+
+void TestDecodeCheck::findImages_testImages_skipsOtherFiles()
+{
+    const QStringList files = FindImages(TestImagesOptions());
+    QCOMPARE(files.size(), AllTestImages().size());  // not README.md, manifest.json
+    for (const QString& file : files) {
+        QVERIFY2(QFileInfo(file).isAbsolute(), qPrintable(file));
+    }
+}
+
+void TestDecodeCheck::findImages_withoutRecursive_staysInTheFolder()
+{
+    Options options = TestImagesOptions();
+    options.input = TestImagePath(QStringLiteral("qt"));
+    options.recursive = false;
+    QCOMPARE(FindImages(options).size(), LoadTestImages(QStringLiteral("qt/")).size());
+    options.input = TestImagesDir();
+    QVERIFY(FindImages(options).isEmpty());  // only folders, README.md and manifest.json
+}
+
+void TestDecodeCheck::run_testImages_reportEachAsTheManifestExpects()
+{
+    const Output output = RunTool(TestImagesOptions());
+    QCOMPARE(output.exit_code, 1);  // some test images are broken on purpose
+    for (const TestImage& test : AllTestImages()) {
+        const QString line = LineOf(output, test.file);
+        QVERIFY2(!line.isEmpty(), qPrintable(test.file));
+        const QString expected = !test.error.isEmpty()     ? QStringLiteral("ERROR")
+                                 : !test.warning.isEmpty() ? QStringLiteral("WARNING")
+                                                           : QStringLiteral("OK");
+        QVERIFY2(line.startsWith(expected + QLatin1Char(' ')), qPrintable(line));
+        if (!test.warning.isEmpty()) {
+            QVERIFY2(line.contains(test.warning, Qt::CaseInsensitive), qPrintable(line));
+        }
+    }
+    QVERIFY(LineOf(output, QStringLiteral("other/heic-header.heic"))
+                .contains(QLatin1String("decode: HEIC is not supported in this version")));
+}
+
+void TestDecodeCheck::run_testImages_summaryCountsTheResults()
+{
+    int ok = 0;
+    int warnings = 0;
+    int errors = 0;
+    const QList<TestImage> tests = AllTestImages();
+    for (const TestImage& test : tests) {
+        ok += test.error.isEmpty() && test.warning.isEmpty() ? 1 : 0;
+        warnings += test.error.isEmpty() && !test.warning.isEmpty() ? 1 : 0;
+        errors += test.error.isEmpty() ? 0 : 1;
+    }
+    const Output output = RunTool(TestImagesOptions());
+    const QString summary = QStringLiteral("%1 files: %2 OK, %3 warnings, %4 errors.")
+                                .arg(tests.size())
+                                .arg(ok)
+                                .arg(warnings)
+                                .arg(errors);
+    QVERIFY2(output.lines.contains(summary), qPrintable(output.lines.join(u'\n')));
+    const QString all = output.lines.join(u'\n');
+    QVERIFY(all.contains(QLatin1String("Formats: AVIF ")));
+    QVERIFY(all.contains(QLatin1String("Errors: corrupt ")));
+    QVERIFY(all.contains(QLatin1String("Slowest: ")));
+    QVERIFY(all.contains(QLatin1String("Time: ")));
+}
+
+void TestDecodeCheck::run_severalThreads_keepTheOrderOfTheFiles()
+{
+    Options options = TestImagesOptions();
+    options.threads = 8;
+    const Output output = RunTool(options);
+    const QStringList files = FindImages(options);
+    QCOMPARE(output.lines.first().left(6), QStringLiteral("Result"));
+    for (qsizetype i = 0; i < files.size(); ++i) {
+        const QString name =
+            QDir::toNativeSeparators(QDir(TestImagesDir()).relativeFilePath(files[i]));
+        QVERIFY2(output.lines[i + 1].contains(QStringLiteral("  ") + name), qPrintable(name));
+    }
+}
+
+void TestDecodeCheck::run_pngOption_savesUprightImages()
+{
+    QTemporaryDir out;
+    QVERIFY(out.isValid());
+    Options options = TestImagesOptions();
+    options.png_folder = out.path();
+    QCOMPARE(RunTool(options).exit_code, 1);
+
+    const QImage turned(out.filePath(QStringLiteral("jpeg/orientation-6.jpg.png")));
+    QVERIFY(QuadrantsMatch(turned, LoadReference(QStringLiteral("reference/pattern-rgb.png")), 12));
+    const QImage p3(out.filePath(QStringLiteral("png/icc-display-p3.png.png")));
+    QVERIFY(QuadrantsMatch(p3, LoadReference(QStringLiteral("reference/pattern-rgb.png")), 2));
+    QVERIFY(!QFile::exists(out.filePath(QStringLiteral("broken/jpeg-corrupt.jpg.png"))));
+}
+
+void TestDecodeCheck::run_csvOption_writesEveryFileInUtf8()
+{
+    QTemporaryDir out;
+    QVERIFY(out.isValid());
+    Options options = TestImagesOptions();
+    options.csv_file = out.filePath(QStringLiteral("report.csv"));
+    RunTool(options);
+
+    QFile file(options.csv_file);
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    const QByteArray bytes = file.readAll();
+    QVERIFY(bytes.startsWith("\xEF\xBB\xBF"));
+    const QStringList lines =
+        QString::fromUtf8(bytes.mid(3)).split(QStringLiteral("\r\n"), Qt::SkipEmptyParts);
+    QCOMPARE(lines.size(), AllTestImages().size() + 1);
+    QVERIFY(lines.first().startsWith(QLatin1String("result,format,width,height,")));
+    const QString row = *std::find_if(lines.begin(), lines.end(), [](const QString& line) {
+        return line.contains(QDir::toNativeSeparators(QStringLiteral("jpeg/orientation-6.jpg")));
+    });
+    QVERIFY2(row.startsWith(QLatin1String("OK,JPEG,64,48,48,64,6,sRGB,8,1,libjpeg-turbo ")),
+             qPrintable(row));
+}
+
+void TestDecodeCheck::run_nonAsciiName_isShownAsIs()
+{
+    QTemporaryDir folder;
+    QVERIFY(folder.isValid());
+    const QString name = QStringLiteral("第１話 ページ.png");
+    QVERIFY(QFile::copy(TestImagePath(QStringLiteral("png/rgb.png")), folder.filePath(name)));
+    Options options;
+    options.input = folder.path();
+    const Output output = RunTool(options);
+    QCOMPARE(output.exit_code, 0);
+    QVERIFY2(LineOf(output, name).startsWith(QLatin1String("OK ")),
+             qPrintable(output.lines.join(u'\n')));
+}
+
+void TestDecodeCheck::run_maxMegapixels_refusesLargerImages()
+{
+    Options options;
+    options.input = TestImagePath(QStringLiteral("png/rgb.png"));  // one file: 64 x 48
+    options.max_megapixels = 0.003;                                // 3000 pixels
+    const Output output = RunTool(options);
+    QCOMPARE(output.exit_code, 1);
+    const QString line = LineOf(output, QStringLiteral("rgb.png"));
+    QVERIFY2(line.startsWith(QLatin1String("ERROR ")), qPrintable(line));
+    QVERIFY2(line.contains(QLatin1String("more than the limit")), qPrintable(line));
+}
+
+void TestDecodeCheck::run_missingInput_exitsWithTwo()
+{
+    Options options;
+    options.input = TestImagePath(QStringLiteral("no such folder"));
+    const Output output = RunTool(options);
+    QCOMPARE(output.exit_code, 2);
+    QVERIFY(output.lines.first().startsWith(QLatin1String("Not found: ")));
+}
+
+}  // namespace tsuzuku::decode_check
+
+QTEST_GUILESS_MAIN(tsuzuku::decode_check::TestDecodeCheck)
+#include "test_DecodeCheck.moc"

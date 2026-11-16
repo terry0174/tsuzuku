@@ -1,0 +1,430 @@
+#include "DecodeCheck.h"
+
+#include <QCommandLineParser>
+#include <QDir>
+#include <QDirIterator>
+#include <QElapsedTimer>
+#include <QFileInfo>
+#include <QImageWriter>
+#include <QMap>
+#include <QMutex>
+#include <QSaveFile>
+#include <QThread>
+#include <QThreadPool>
+
+#include <algorithm>
+#include <atomic>
+#include <optional>
+#include <vector>
+
+#include "image/FormatSniffer.h"
+#include "image/ImageLoader.h"
+#include "utils/NaturalSort.h"
+#include "vfs/FileSystemBackend.h"
+#include "vfs/Vfs.h"
+
+namespace tsuzuku::decode_check {
+
+namespace {
+
+constexpr ImageFormat kFormats[] = {
+    ImageFormat::Jpeg,   ImageFormat::Png,  ImageFormat::Gif, ImageFormat::WebP, ImageFormat::Avif,
+    ImageFormat::JpegXl, ImageFormat::Tiff, ImageFormat::Bmp, ImageFormat::Heif,
+};
+
+// What happened to one file, for the table, the CSV report and the summary.
+struct Row {
+    QString file;  // relative to the input folder, with native separators
+    bool decoded = false;
+    QString format;  // from the header; empty when unknown
+    QSize size;      // upright
+    QSize stored_size;
+    int orientation = 0;  // the EXIF value; 0 when not decoded
+    QString colour;       // e.g. "sRGB" or "Display P3 > sRGB"
+    int bit_depth = 0;
+    int frames = 0;
+    QString decoder;
+    double read_ms = 0.0;
+    double decode_ms = 0.0;
+    QStringList warnings;
+    QString stage;   // "read" or "decode" when not decoded
+    QString reason;  // e.g. "corrupt"
+    QString message;
+    QString output_error;  // when the PNG could not be written
+
+    QString Result() const
+    {
+        if (!decoded) {
+            return QStringLiteral("ERROR");
+        }
+        return warnings.isEmpty() ? QStringLiteral("OK") : QStringLiteral("WARNING");
+    }
+
+    // The warnings, or why the file failed.
+    QString Detail() const
+    {
+        QStringList parts = warnings;
+        if (!decoded) {
+            parts << QStringLiteral("%1: %2").arg(stage, message.isEmpty() ? reason : message);
+        }
+        if (!output_error.isEmpty()) {
+            parts << output_error;
+        }
+        return parts.join(QStringLiteral("; "));
+    }
+};
+
+QString Size(const QSize& size)
+{
+    return size.isValid() ? QStringLiteral("%1x%2").arg(size.width()).arg(size.height())
+                          : QStringLiteral("-");
+}
+
+QString TableHeader()
+{
+    return QStringLiteral("%1 %2 %3 %4 %5 %6  %7")
+        .arg(QStringLiteral("Result"), -8)
+        .arg(QStringLiteral("Format"), -8)
+        .arg(QStringLiteral("Size"), -11)
+        .arg(QStringLiteral("Orient"), -6)
+        .arg(QStringLiteral("Colour"), -20)
+        .arg(QStringLiteral("Decode ms"), 9)
+        .arg(QStringLiteral("File"));
+}
+
+QString TableLine(const Row& row)
+{
+    QString line =
+        QStringLiteral("%1 %2 %3 %4 %5 %6  %7")
+            .arg(row.Result(), -8)
+            .arg(row.format.isEmpty() ? QStringLiteral("-") : row.format, -8)
+            .arg(Size(row.size), -11)
+            .arg(row.decoded ? QString::number(row.orientation) : QStringLiteral("-"), -6)
+            .arg(row.decoded ? row.colour : QStringLiteral("-"), -20)
+            .arg(row.decoded ? QString::number(row.decode_ms, 'f', 1) : QStringLiteral("-"), 9)
+            .arg(row.file);
+    const QString detail = row.Detail();
+    if (!detail.isEmpty()) {
+        line += QStringLiteral("  ") + detail;
+    }
+    return line;
+}
+
+// A CSV field: quoted when it has a comma, a quote or a line break.
+QString CsvField(const QString& text)
+{
+    if (!text.contains(QLatin1Char(',')) && !text.contains(QLatin1Char('"')) &&
+        !text.contains(QLatin1Char('\n')) && !text.contains(QLatin1Char('\r'))) {
+        return text;
+    }
+    QString quoted = text;
+    quoted.replace(QLatin1Char('"'), QStringLiteral("\"\""));
+    return QLatin1Char('"') + quoted + QLatin1Char('"');
+}
+
+// UTF-8 with a byte order mark and CRLF line ends, so that Excel reads it.
+bool WriteCsv(const QString& path, const std::vector<Row>& rows)
+{
+    QStringList lines{QStringLiteral(
+        "result,format,width,height,stored_width,stored_height,orientation,colour,bit_depth,"
+        "frames,decoder,read_ms,decode_ms,file,stage,reason,detail")};
+    for (const Row& row : rows) {
+        const auto number = [&row](int value) {
+            return row.decoded ? QString::number(value) : QString();
+        };
+        QStringList fields{row.Result(),
+                           row.format,
+                           number(row.size.width()),
+                           number(row.size.height()),
+                           number(row.stored_size.width()),
+                           number(row.stored_size.height()),
+                           number(row.orientation),
+                           row.colour,
+                           number(row.bit_depth),
+                           number(row.frames),
+                           row.decoder,
+                           QString::number(row.read_ms, 'f', 1),
+                           QString::number(row.decode_ms, 'f', 1),
+                           row.file,
+                           row.stage,
+                           row.reason,
+                           row.Detail()};
+        for (QString& field : fields) {
+            field = CsvField(field);
+        }
+        lines << fields.join(QLatin1Char(','));
+    }
+    QSaveFile file(path);
+    if (!file.open(QIODevice::WriteOnly)) {
+        return false;
+    }
+    file.write("\xEF\xBB\xBF");
+    file.write(lines.join(QStringLiteral("\r\n")).append(QStringLiteral("\r\n")).toUtf8());
+    return file.commit();
+}
+
+// Decodes one file, and saves it as PNG if asked.
+Row Check(const ImageLoader& loader, const QDir& root, const QString& path,
+          const QString& png_folder)
+{
+    Row row;
+    row.file = QDir::toNativeSeparators(root.relativeFilePath(path));
+    LoadError error;
+    const std::optional<LoadedImage> loaded = loader.Load(VfsPath{path, QString()}, &error);
+    if (!loaded) {
+        row.format = error.detected_format;
+        row.decoder = error.decoder;
+        row.stage = LoadError::StageName(error.stage).toLower();
+        row.reason = LoadError::ReasonName(error.reason);
+        row.message = error.message;
+        if (error.read_error) {
+            row.message = error.read_error->detail.isEmpty()
+                              ? row.reason
+                              : QStringLiteral("%1 (%2)").arg(row.reason, error.read_error->detail);
+        }
+        return row;
+    }
+    row.decoded = true;
+    row.format = FormatName(loaded->format);
+    row.size = loaded->image.size();
+    row.stored_size = loaded->stored_size;
+    row.orientation = static_cast<int>(loaded->orientation);
+    row.colour = loaded->color_converted ? loaded->color_space + QStringLiteral(" > sRGB")
+                                         : loaded->color_space;
+    row.bit_depth = loaded->bit_depth;
+    row.frames = loaded->frame_count;
+    row.decoder = loaded->decoder;
+    row.read_ms = loaded->read_ms;
+    row.decode_ms = loaded->decode_ms;
+    row.warnings = loaded->warnings;
+    if (!png_folder.isEmpty()) {
+        // name.jpg.png: an image and a PNG of the same name stay apart.
+        const QString output = QDir(png_folder).filePath(root.relativeFilePath(path) + ".png");
+        QImageWriter writer(output, "png");
+        if (!QDir().mkpath(QFileInfo(output).absolutePath()) || !writer.write(loaded->image)) {
+            row.output_error = QStringLiteral("cannot write %1: %2")
+                                   .arg(QDir::toNativeSeparators(output), writer.errorString());
+        }
+    }
+    return row;
+}
+
+QStringList Summary(const std::vector<Row>& rows, double seconds, int threads)
+{
+    int ok = 0;
+    int warnings = 0;
+    int errors = 0;
+    QMap<QString, int> formats;
+    QMap<QString, int> reasons;
+    for (const Row& row : rows) {
+        const QString result = row.Result();
+        ok += result == QLatin1String("OK") ? 1 : 0;
+        warnings += result == QLatin1String("WARNING") ? 1 : 0;
+        errors += result == QLatin1String("ERROR") ? 1 : 0;
+        ++formats[row.format.isEmpty() ? QStringLiteral("unknown") : row.format];
+        if (!row.decoded) {
+            ++reasons[row.reason];
+        }
+    }
+    const auto counts = [](const QMap<QString, int>& map) {
+        QStringList parts;
+        for (auto it = map.cbegin(); it != map.cend(); ++it) {
+            parts << QStringLiteral("%1 %2").arg(it.key()).arg(it.value());
+        }
+        return parts.join(QStringLiteral(", "));
+    };
+    QStringList lines;
+    lines << QStringLiteral("%1 files: %2 OK, %3 warnings, %4 errors.")
+                 .arg(rows.size())
+                 .arg(ok)
+                 .arg(warnings)
+                 .arg(errors);
+    if (!formats.isEmpty()) {
+        lines << QStringLiteral("Formats: %1.").arg(counts(formats));
+    }
+    if (!reasons.isEmpty()) {
+        lines << QStringLiteral("Errors: %1.").arg(counts(reasons));
+    }
+    std::vector<const Row*> decoded;
+    for (const Row& row : rows) {
+        if (row.decoded) {
+            decoded.push_back(&row);
+        }
+    }
+    std::sort(decoded.begin(), decoded.end(),
+              [](const Row* a, const Row* b) { return a->decode_ms > b->decode_ms; });
+    QStringList slowest;
+    for (size_t i = 0; i < std::min<size_t>(decoded.size(), 5); ++i) {
+        slowest << QStringLiteral("%1 ms %2")
+                       .arg(QString::number(decoded[i]->decode_ms, 'f', 1), decoded[i]->file);
+    }
+    if (!slowest.isEmpty()) {
+        lines << QStringLiteral("Slowest: %1.").arg(slowest.join(QStringLiteral(", ")));
+    }
+    lines << QStringLiteral("Time: %1 s with %2 threads.")
+                 .arg(QString::number(seconds, 'f', 2))
+                 .arg(threads);
+    return lines;
+}
+
+}  // namespace
+
+QString Usage()
+{
+    return QStringLiteral(
+        "Usage: tsuzuku-decode-check <folder or file> [options]\n"
+        "Decodes every image as Tsuzuku does and lists the results. It only reads.\n"
+        "\n"
+        "Options:\n"
+        "  --recursive, -r          Include the subfolders.\n"
+        "  --png <folder>           Save the decoded images (upright, sRGB) as PNG files\n"
+        "                           there, in the same folder structure.\n"
+        "  --csv <file>             Write the full report as CSV (UTF-8).\n"
+        "  --max-megapixels <n>     The pixel limit, in millions of pixels (default 100).\n"
+        "  --threads <n>            How many images to decode at once (default: one per\n"
+        "                           processor).\n"
+        "  --help, -h               Show this text.\n");
+}
+
+std::optional<Options> ParseArguments(const QStringList& arguments, QString* error)
+{
+    QCommandLineParser parser;
+    const QCommandLineOption recursive({QStringLiteral("recursive"), QStringLiteral("r")}, {});
+    const QCommandLineOption png(QStringLiteral("png"), {}, QStringLiteral("folder"));
+    const QCommandLineOption csv(QStringLiteral("csv"), {}, QStringLiteral("file"));
+    const QCommandLineOption megapixels(QStringLiteral("max-megapixels"), {}, QStringLiteral("n"));
+    const QCommandLineOption threads(QStringLiteral("threads"), {}, QStringLiteral("n"));
+    const QCommandLineOption help({QStringLiteral("help"), QStringLiteral("h")}, {});
+    parser.addOptions({recursive, png, csv, megapixels, threads, help});
+    parser.addPositionalArgument(QStringLiteral("path"), {});
+    if (!parser.parse(QStringList{QStringLiteral("tsuzuku-decode-check")} + arguments)) {
+        *error = parser.errorText();
+        return std::nullopt;
+    }
+    Options options;
+    if (parser.isSet(help)) {
+        options.help = true;
+        return options;
+    }
+    if (parser.positionalArguments().size() != 1) {
+        *error = parser.positionalArguments().isEmpty()
+                     ? QStringLiteral("Give a folder or a file to check.")
+                     : QStringLiteral("Give only one folder or file.");
+        return std::nullopt;
+    }
+    options.input = parser.positionalArguments().first();
+    options.recursive = parser.isSet(recursive);
+    options.png_folder = parser.value(png);
+    options.csv_file = parser.value(csv);
+    if (parser.isSet(megapixels)) {
+        bool ok = false;
+        options.max_megapixels = parser.value(megapixels).toDouble(&ok);
+        if (!ok || !(options.max_megapixels > 0.0)) {
+            *error = QStringLiteral("--max-megapixels needs a number above 0.");
+            return std::nullopt;
+        }
+    }
+    if (parser.isSet(threads)) {
+        bool ok = false;
+        options.threads = parser.value(threads).toInt(&ok);
+        if (!ok || options.threads < 1) {
+            *error = QStringLiteral("--threads needs a whole number above 0.");
+            return std::nullopt;
+        }
+    }
+    return options;
+}
+
+bool IsImageExtension(QStringView extension)
+{
+    return std::any_of(std::begin(kFormats), std::end(kFormats), [extension](ImageFormat format) {
+        return MatchesExtension(format, extension);
+    });
+}
+
+QStringList FindImages(const Options& options)
+{
+    const QFileInfo input(options.input);
+    if (input.isFile()) {
+        return {input.absoluteFilePath()};
+    }
+    if (!input.isDir()) {
+        return {};
+    }
+    const QDir root(input.absoluteFilePath());
+    QStringList files;
+    QDirIterator it(
+        root.path(), QDir::Files,
+        options.recursive ? QDirIterator::Subdirectories : QDirIterator::NoIteratorFlags);
+    while (it.hasNext()) {
+        const QFileInfo file = it.nextFileInfo();
+        if (IsImageExtension(file.suffix())) {
+            files << file.absoluteFilePath();
+        }
+    }
+    const NaturalCollator collator;
+    std::sort(files.begin(), files.end(), [&collator, &root](const QString& a, const QString& b) {
+        return collator.Compare(root.relativeFilePath(a), root.relativeFilePath(b)) < 0;
+    });
+    return files;
+}
+
+int Run(const Options& options, const std::function<void(const QString&)>& write_line)
+{
+    const QFileInfo input(options.input);
+    if (!input.exists()) {
+        write_line(QStringLiteral("Not found: %1").arg(QDir::toNativeSeparators(options.input)));
+        return 2;
+    }
+    QElapsedTimer timer;
+    timer.start();
+    const QStringList files = FindImages(options);
+    const QDir root = input.isDir() ? QDir(input.absoluteFilePath()) : input.absoluteDir();
+
+    FileSystemBackend backend;
+    Vfs vfs(backend);
+    ImageLoader loader(vfs);
+    loader.SetMaxPixels(static_cast<qint64>(options.max_megapixels * 1e6));
+
+    // Each file is decoded in the pool; its line is written as soon as the
+    // lines before it are, so the table keeps the order of the files.
+    write_line(TableHeader());
+    std::vector<std::optional<Row>> done(static_cast<size_t>(files.size()));
+    std::vector<Row> rows;
+    QMutex mutex;
+    QThreadPool pool;
+    const int threads = options.threads > 0 ? options.threads : QThread::idealThreadCount();
+    pool.setMaxThreadCount(threads);
+    for (qsizetype i = 0; i < files.size(); ++i) {
+        pool.start([&, i] {
+            Row row = Check(loader, root, files[i], options.png_folder);
+            const QMutexLocker lock(&mutex);
+            done[static_cast<size_t>(i)] = std::move(row);
+            while (rows.size() < done.size() && done[rows.size()]) {
+                rows.push_back(std::move(*done[rows.size()]));
+                write_line(TableLine(rows.back()));
+            }
+        });
+    }
+    pool.waitForDone();
+
+    write_line(QString());
+    for (const QString& line :
+         Summary(rows, static_cast<double>(timer.elapsed()) / 1000.0, threads)) {
+        write_line(line);
+    }
+    int exit_code =
+        std::any_of(rows.begin(), rows.end(), [](const Row& row) { return !row.decoded; }) ? 1 : 0;
+    if (std::any_of(rows.begin(), rows.end(),
+                    [](const Row& row) { return !row.output_error.isEmpty(); })) {
+        exit_code = 2;
+    }
+    if (!options.csv_file.isEmpty() && !WriteCsv(options.csv_file, rows)) {
+        write_line(
+            QStringLiteral("Cannot write %1").arg(QDir::toNativeSeparators(options.csv_file)));
+        exit_code = 2;
+    }
+    return exit_code;
+}
+
+}  // namespace tsuzuku::decode_check

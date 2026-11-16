@@ -4,9 +4,7 @@
 
 namespace tsuzuku {
 
-namespace {
-
-QString StageName(LoadError::Stage stage)
+QString LoadError::StageName(Stage stage)
 {
     switch (stage) {
         case LoadError::Stage::Read:
@@ -19,7 +17,7 @@ QString StageName(LoadError::Stage stage)
     return QStringLiteral("Load");
 }
 
-QString ReasonName(LoadError::Reason reason)
+QString LoadError::ReasonName(Reason reason)
 {
     switch (reason) {
         case LoadError::Reason::ReadFailed:
@@ -39,8 +37,6 @@ QString ReasonName(LoadError::Reason reason)
     }
     return QStringLiteral("other");
 }
-
-}  // namespace
 
 QString LoadError::ToLogString() const
 {

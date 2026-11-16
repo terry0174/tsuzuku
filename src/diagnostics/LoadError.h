@@ -42,6 +42,11 @@ struct LoadError {
     // One line in English for the log, for example "Decode failed (corrupt):
     // D:\漫畫\001.jpg [JPEG, libjpeg-turbo 3.2.1] Premature end of JPEG file".
     QString ToLogString() const;
+
+    // The names in that line, e.g. "Decode" and "corrupt" (also used by the
+    // decode check tool).
+    static QString StageName(Stage stage);
+    static QString ReasonName(Reason reason);
 };
 
 }  // namespace tsuzuku
