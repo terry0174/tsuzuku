@@ -178,6 +178,55 @@
             "file": "other/png-named.jpg",
             "reference": "reference/pattern-rgb.png",
             "warning": "extension"
+        },
+        {
+            "compare": "lossy",
+            "description": "lossy (VP8)",
+            "file": "webp/lossy.webp",
+            "reference": "reference/pattern-rgb.png"
+        },
+        {
+            "compare": "exact",
+            "description": "lossless (VP8L)",
+            "file": "webp/lossless.webp",
+            "reference": "reference/pattern-rgb.png"
+        },
+        {
+            "compare": "lossy",
+            "description": "lossy with alpha",
+            "file": "webp/lossy-alpha.webp",
+            "reference": "reference/pattern-rgba.png"
+        },
+        {
+            "compare": "exact",
+            "description": "lossless with alpha",
+            "file": "webp/lossless-alpha.webp",
+            "reference": "reference/pattern-rgba.png"
+        },
+        {
+            "compare": "exact",
+            "description": "Display P3 colours with its profile (ICCP chunk)",
+            "file": "webp/icc-display-p3.webp",
+            "reference": "reference/pattern-rgb.png"
+        },
+        {
+            "compare": "exact",
+            "description": "two frames: the first is shown until animations come (M12)",
+            "file": "webp/animated.webp",
+            "reference": "reference/pattern-rgb.png",
+            "warning": "first frame"
+        },
+        {
+            "compare": "partial",
+            "description": "cut near the end: the rows decoded are kept, with a warning",
+            "file": "broken/webp-truncated.webp",
+            "reference": "reference/pattern-rgb.png",
+            "warning": "truncated"
+        },
+        {
+            "description": "a WebP header, then noise",
+            "error": "corrupt",
+            "file": "broken/webp-corrupt.webp"
         }
     ],
     "version": 1

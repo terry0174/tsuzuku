@@ -10,6 +10,7 @@ qt_add_executable(tsuzuku-make-test-images
     PngCases.cpp
     Transforms.cpp
     Transforms.h
+    WebpCases.cpp
     main.cpp
 )
 target_link_libraries(tsuzuku-make-test-images
@@ -19,6 +20,8 @@ target_link_libraries(tsuzuku-make-test-images
         # Static triplets (macOS, Linux) only provide the -static target.
         $<IF:$<TARGET_EXISTS:libjpeg-turbo::turbojpeg>,libjpeg-turbo::turbojpeg,libjpeg-turbo::turbojpeg-static>
         PNG::PNG
+        WebP::webp
+        WebP::libwebpmux
         ZLIB::ZLIB
 )
 tsuzuku_enable_warnings(tsuzuku-make-test-images)

@@ -23,9 +23,20 @@ int main(int argc, char* argv[])
         return 2;
     }
 
-    tsuzuku::test_images::Generator generator(QDir(arguments.first()).absolutePath());
-    if (!generator.WriteReferences() || !tsuzuku::test_images::AddJpegCases(generator) ||
-        !tsuzuku::test_images::AddPngCases(generator) || !generator.WriteManifest()) {
+    using tsuzuku::test_images::Generator;
+    Generator generator(QDir(arguments.first()).absolutePath());
+    // One function per format, in the order of manifest.json.
+    using AddCases = bool (*)(Generator&);
+    const AddCases formats[] = {
+        tsuzuku::test_images::AddJpegCases,
+        tsuzuku::test_images::AddPngCases,
+        tsuzuku::test_images::AddWebpCases,
+    };
+    bool ok = generator.WriteReferences();
+    for (const AddCases add : formats) {
+        ok = ok && add(generator);
+    }
+    if (!ok || !generator.WriteManifest()) {
         err << "Failed: " << generator.GetError() << '\n';
         return 1;
     }

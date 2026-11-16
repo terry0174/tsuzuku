@@ -74,6 +74,10 @@ tsuzuku_add_test(test_PngDecoder
     SOURCES image/test_PngDecoder.cpp image/DecoderTestSupport.h image/ImageCompare.h image/TestImages.h
     LIBRARIES tsuzuku_core
 )
+tsuzuku_add_test(test_WebpDecoder
+    SOURCES image/test_WebpDecoder.cpp image/DecoderTestSupport.h image/ImageCompare.h image/TestImages.h
+    LIBRARIES tsuzuku_core
+)
 tsuzuku_add_test(test_Orientation
     SOURCES image/test_Orientation.cpp
     LIBRARIES tsuzuku_core

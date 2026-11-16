@@ -172,7 +172,7 @@ ERROR    HEIC    -          -       -                        -  004.heic  decode
   - 測試：`tests/image/test_Orientation.cpp`（含損毀的 EXIF）、`tests/image/test_ColorManagement.cpp`
 - [x] 6. **JPEG 解碼器**（libjpeg-turbo）
 - [x] 7. **PNG 解碼器**（libpng）
-- [ ] 8. **WebP 解碼器**（libwebp）
+- [x] 8. **WebP 解碼器**（libwebp）
 - [ ] 9. **AVIF 解碼器**（libavif + dav1d）
 - [ ] 10. **JPEG XL 解碼器**（libjxl）
 - [ ] 11. **Qt 解碼器（GIF、BMP、TIFF）與 HEIC 的訊息**

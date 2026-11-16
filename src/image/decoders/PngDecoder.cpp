@@ -3,6 +3,7 @@
 #include <QSysInfo>
 
 #include <QByteArray>
+#include <QColor>
 
 #include <csetjmp>
 #include <cstring>
@@ -198,6 +199,8 @@ std::optional<DecodedImage> PngDecoder::Decode(QByteArrayView data, const Decode
              QStringLiteral("cannot allocate %1 x %2 pixels").arg(reader.width).arg(reader.height));
         return std::nullopt;
     }
+    // Rows a file cut short does not reach stay neutral grey, or transparent.
+    image.fill(reader.has_alpha ? QColor(Qt::transparent) : QColor(128, 128, 128));
     if (!ReadRows(&reader, image.bits(), image.bytesPerLine())) {
         if (reader.rows_read == 0) {
             Fail(error, LoadError::Reason::Corrupt, QString::fromUtf8(reader.error));
