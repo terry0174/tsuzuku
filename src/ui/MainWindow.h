@@ -39,8 +39,21 @@ public:
 
     ContentNavigator& GetNavigator() { return navigator_; }
 
+    // Opens what the user gave (command line, drag and drop, the Open dialogs)
+    // by the rules in docs/milestones/M3-file-browsing.md (開啟路徑的規則): a
+    // folder is shown; for a file, its folder is shown with the file
+    // selected. Only the first path is opened; the others are logged.
+    void OpenPaths(const QStringList& paths);
+
+    // At startup without a path: the location of the last session. When it
+    // is gone or cannot be read (an external drive that is not connected),
+    // the prompt to open something is shown instead of an error.
+    void OpenLastLocation();
+
 protected:
     void closeEvent(QCloseEvent* event) override;
+    void dragEnterEvent(QDragEnterEvent* event) override;
+    void dropEvent(QDropEvent* event) override;
     void mousePressEvent(QMouseEvent* event) override;
 
 private:
@@ -56,6 +69,10 @@ private:
     void UpdateItemCounts();
     void UpdateNavigationActions();
     std::optional<VfsPath> GetSelectedPath() const;
+    void OnOpenFile();
+    void OnOpenFolder();
+    // Where the Open dialogs start: the current folder, or the home folder.
+    QString GetDialogFolder() const;
     void OnOpenLogFolder();
     void OnAbout();
 
@@ -72,6 +89,10 @@ private:
     QLabel* item_counts_ = nullptr;
     QLabel* selection_ = nullptr;
 
+    bool opening_last_location_ = false;
+
+    QAction* open_file_ = nullptr;
+    QAction* open_folder_ = nullptr;
     QAction* quit_ = nullptr;
     QAction* go_back_ = nullptr;
     QAction* go_forward_ = nullptr;

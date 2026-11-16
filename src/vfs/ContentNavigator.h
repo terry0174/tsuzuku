@@ -73,6 +73,11 @@ public:
     bool GoBack();
     bool GoForward();
 
+    // Forgets the location, the items and the history: back to the state
+    // before the first Navigate(). A listing still running is dropped.
+    // Emits LocationChanged() with an empty location.
+    void Clear();
+
     // For tests: waits until the listings running in the background have
     // finished. Their results arrive with the next pass of the event loop.
     void WaitForBackgroundListing();

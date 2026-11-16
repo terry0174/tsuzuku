@@ -1,13 +1,16 @@
 #include <memory>
 
 #include <QAction>
+#include <QApplication>
 #include <QDir>
+#include <QDropEvent>
 #include <QFile>
 #include <QJsonDocument>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListView>
 #include <QMenu>
+#include <QMimeData>
 #include <QSignalSpy>
 #include <QStackedWidget>
 #include <QStatusBar>
@@ -15,6 +18,7 @@
 #include <QTest>
 #include <QToolBar>
 #include <QTranslator>
+#include <QUrl>
 
 #include "core/AppPaths.h"
 #include "core/Settings.h"
@@ -43,6 +47,18 @@ private slots:
     void sortMenu_followsSettingsAndChangesOrder();
     void shortcuts_comeFromSettings();
     void mouseSideButtons_moveBackAndForward();
+    void openPaths_folder_showsIt();
+    void openPaths_image_showsFolderWithImageSelected();
+    void openPaths_archive_selectsItAndSaysNotSupportedYet();
+    void openPaths_missingPath_showsError();
+    void openPaths_several_opensFirst();
+    void openActions_haveShortcuts();
+    void drop_localFiles_opensFirst();
+    void drop_webAddress_isRefused();
+    void openLastLocation_existing_opensIt();
+    void openLastLocation_gone_showsPrompt();
+    void openLastLocation_none_showsPrompt();
+    void close_savesLastLocation();
 
 private:
     // Lists folder (in the test data) and waits until it is shown.
@@ -52,6 +68,18 @@ private:
     {
         return window.findChild<QAction*>(QLatin1String(name));
     }
+    // Opens paths in window and waits until the items are shown.
+    static void OpenAndWait(MainWindow& window, const QStringList& paths)
+    {
+        QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
+        window.OpenPaths(paths);
+        QVERIFY(ready.wait());
+    }
+    static QString MessageText(MainWindow& window)
+    {
+        return window.findChild<QLabel*>(QStringLiteral("messageLabel"))->text();
+    }
+    static bool IsShowingList(MainWindow& window) { return List(window)->isVisible(); }
     static QListView* List(MainWindow& window)
     {
         return window.findChild<QListView*>(QStringLiteral("thumbnailList"));
@@ -326,6 +354,143 @@ void TestMainWindow::mouseSideButtons_moveBackAndForward()
     QTest::mouseClick(window.statusBar(), Qt::XButton2);
     QVERIFY(ready.wait());
     QCOMPARE(window.GetNavigator().GetLocation().host, Data(QStringLiteral("作品A/第1話")));
+}
+
+void TestMainWindow::openPaths_folder_showsIt()
+{
+    MainWindow window(*settings_, paths_);
+    window.show();
+    OpenAndWait(window, {QDir::toNativeSeparators(Data(QStringLiteral("作品A")))});
+    QCOMPARE(window.GetNavigator().GetLocation().host, Data(QStringLiteral("作品A")));
+    QVERIFY(IsShowingList(window));
+}
+
+void TestMainWindow::openPaths_image_showsFolderWithImageSelected()
+{
+    MainWindow window(*settings_, paths_);
+    OpenAndWait(window, {Data(QStringLiteral("作品A/002.jpg"))});
+    QCOMPARE(window.GetNavigator().GetLocation().host, Data(QStringLiteral("作品A")));
+    QCOMPARE(window.findChild<ThumbnailPanel*>()->GetSelectedNode()->name,
+             QStringLiteral("002.jpg"));
+}
+
+void TestMainWindow::openPaths_archive_selectsItAndSaysNotSupportedYet()
+{
+    MainWindow window(*settings_, paths_);
+    OpenAndWait(window, {Data(QStringLiteral("作品A/第2卷.zip"))});
+    QCOMPARE(window.GetNavigator().GetLocation().host, Data(QStringLiteral("作品A")));
+    QCOMPARE(window.findChild<ThumbnailPanel*>()->GetSelectedNode()->name,
+             QStringLiteral("第2卷.zip"));
+    QCOMPARE(window.statusBar()->currentMessage(),
+             QStringLiteral("Opening archives is not supported yet"));
+}
+
+void TestMainWindow::openPaths_missingPath_showsError()
+{
+    MainWindow window(*settings_, paths_);
+    window.show();
+    OpenAndWait(window, {Data(QStringLiteral("不存在"))});
+    QCOMPARE(window.GetNavigator().GetLocation().host, Data(QStringLiteral("不存在")));
+    QVERIFY(!IsShowingList(window));
+    QCOMPARE(MessageText(window), QStringLiteral("Cannot open this folder"));
+}
+
+void TestMainWindow::openPaths_several_opensFirst()
+{
+    MainWindow window(*settings_, paths_);
+    OpenAndWait(window, {Data(QStringLiteral("作品A/第1話")), Data(QStringLiteral("作品A"))});
+    QCOMPARE(window.GetNavigator().GetLocation().host, Data(QStringLiteral("作品A/第1話")));
+}
+
+void TestMainWindow::openActions_haveShortcuts()
+{
+    MainWindow window(*settings_, paths_);
+    QCOMPARE(Action(window, "action_global_open_file")->shortcut(),
+             QKeySequence::fromString(QStringLiteral("Ctrl+O"), QKeySequence::PortableText));
+    QCOMPARE(Action(window, "action_global_open_folder")->shortcut(),
+             QKeySequence::fromString(QStringLiteral("Ctrl+Shift+O"), QKeySequence::PortableText));
+}
+
+void TestMainWindow::drop_localFiles_opensFirst()
+{
+    MainWindow window(*settings_, paths_);
+    window.show();
+    QMimeData data;
+    data.setUrls({QUrl::fromLocalFile(Data(QStringLiteral("作品A/001.jpg"))),
+                  QUrl::fromLocalFile(Data(QStringLiteral("作品A/第1話")))});
+    QDragEnterEvent enter(QPointF(10, 10), Qt::CopyAction, &data, Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(&window, &enter);
+    QVERIFY(enter.isAccepted());
+
+    QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
+    QDropEvent drop(QPointF(10, 10), Qt::CopyAction, &data, Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(&window, &drop);
+    QVERIFY(ready.wait());
+    QCOMPARE(window.GetNavigator().GetLocation().host, Data(QStringLiteral("作品A")));
+    QCOMPARE(window.findChild<ThumbnailPanel*>()->GetSelectedNode()->name,
+             QStringLiteral("001.jpg"));
+}
+
+void TestMainWindow::drop_webAddress_isRefused()
+{
+    MainWindow window(*settings_, paths_);
+    QMimeData data;
+    data.setUrls({QUrl(QStringLiteral("https://example.com/001.jpg"))});
+    QDragEnterEvent enter(QPointF(10, 10), Qt::CopyAction, &data, Qt::LeftButton, Qt::NoModifier);
+    enter.setAccepted(false);
+    QApplication::sendEvent(&window, &enter);
+    QVERIFY(!enter.isAccepted());
+}
+
+void TestMainWindow::openLastLocation_existing_opensIt()
+{
+    settings_->SetLastLocation(VfsPath{Data(QStringLiteral("作品A/第1話")), QString()});
+    MainWindow window(*settings_, paths_);
+    QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
+    window.OpenLastLocation();
+    QVERIFY(ready.wait());
+    QCOMPARE(window.GetNavigator().GetLocation().host, Data(QStringLiteral("作品A/第1話")));
+}
+
+void TestMainWindow::openLastLocation_gone_showsPrompt()
+{
+    // For example an external drive that is not connected: no error, just the prompt.
+    settings_->SetLastLocation(VfsPath{Data(QStringLiteral("已刪除")), QString()});
+    MainWindow window(*settings_, paths_);
+    window.show();
+    QSignalSpy location_changed(&window.GetNavigator(), &ContentNavigator::LocationChanged);
+    window.OpenLastLocation();
+    QTRY_COMPARE(location_changed.count(), 2);  // the last location, then none
+    QVERIFY(window.GetNavigator().GetLocation().host.isEmpty());
+    QCOMPARE(window.windowTitle(), QStringLiteral("Tsuzuku"));
+    QCOMPARE(MessageText(window),
+             QStringLiteral("Drop a folder or image here, or open one from the File menu"));
+    // The location stays saved for next time, when the drive may be back.
+    window.close();
+    QCOMPARE(settings_->GetLastLocation().host, Data(QStringLiteral("已刪除")));
+}
+
+void TestMainWindow::openLastLocation_none_showsPrompt()
+{
+    MainWindow window(*settings_, paths_);
+    window.show();
+    window.OpenLastLocation();
+    QVERIFY(!IsShowingList(window));
+    QCOMPARE(MessageText(window),
+             QStringLiteral("Drop a folder or image here, or open one from the File menu"));
+}
+
+void TestMainWindow::close_savesLastLocation()
+{
+    {
+        MainWindow window(*settings_, paths_);
+        window.show();
+        OpenAndWait(window, {Data(QStringLiteral("作品A"))});
+        window.close();
+    }
+    Settings reloaded(paths_.GetSettingsFile());
+    reloaded.Load();
+    QCOMPARE(reloaded.GetLastLocation(), (VfsPath{Data(QStringLiteral("作品A")), QString()}));
 }
 
 }  // namespace tsuzuku

@@ -5,12 +5,16 @@
 #include <QCloseEvent>
 #include <QDesktopServices>
 #include <QDir>
+#include <QDragEnterEvent>
+#include <QDropEvent>
+#include <QFileDialog>
 #include <QFileInfo>
 #include <QLabel>
 #include <QLineEdit>
 #include <QLocale>
 #include <QMenu>
 #include <QMenuBar>
+#include <QMimeData>
 #include <QMouseEvent>
 #include <QStackedWidget>
 #include <QStatusBar>
@@ -35,12 +39,28 @@ constexpr QSize kDefaultSize(1200, 800);
 // How long a message stays in the status bar.
 constexpr int kStatusMessageMs = 5000;
 
+// The local files in dropped data; web addresses and the like are left out.
+QStringList LocalPaths(const QMimeData* data)
+{
+    QStringList paths;
+    if (data == nullptr || !data->hasUrls()) {
+        return paths;
+    }
+    for (const QUrl& url : data->urls()) {
+        if (url.isLocalFile()) {
+            paths << url.toLocalFile();
+        }
+    }
+    return paths;
+}
+
 }  // namespace
 
 MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* parent)
     : QMainWindow(parent), settings_(settings), paths_(paths)
 {
     setWindowTitle(QStringLiteral("Tsuzuku"));
+    setAcceptDrops(true);
 
     for (const QString& warning : shortcuts_.LoadFromSettings(settings_.GetKeyboardShortcuts())) {
         qCWarning(lcUi).noquote() << "Keyboard shortcut:" << warning;
@@ -84,14 +104,72 @@ void MainWindow::ShowSettingsResetNotice(const QString& backup_file)
                                  .arg(QFileInfo(backup_file).fileName()));
 }
 
+void MainWindow::OpenPaths(const QStringList& paths)
+{
+    if (paths.isEmpty()) {
+        return;
+    }
+    if (paths.size() > 1) {
+        qCInfo(lcUi).noquote()
+            << QStringLiteral("Opening only the first of %1 paths; not opened:").arg(paths.size())
+            << paths.mid(1).join(QStringLiteral(", "));
+    }
+    const std::optional<VfsPath> location = vfs_.Parse(paths.first());
+    if (!location) {
+        return;
+    }
+    const QFileInfo info(location->host);
+    if (info.isFile()) {
+        // A file: its folder, with the file selected.
+        navigator_.Navigate(*location->GetParent(), *location);
+        if (KindFromFileName(info.fileName()) == NodeKind::Archive) {
+            statusBar()->showMessage(tr("Opening archives is not supported yet"), kStatusMessageMs);
+        }
+        return;
+    }
+    // A folder, or a path that does not exist: listing it shows the error.
+    navigator_.Navigate(*location);
+}
+
+void MainWindow::OpenLastLocation()
+{
+    const VfsPath last = settings_.GetLastLocation();
+    if (last.host.isEmpty()) {
+        thumbnails_->ShowWelcome();
+        return;
+    }
+    navigator_.Navigate(last);
+    opening_last_location_ = true;  // after Navigate(): OnLocationChanged() resets it
+}
+
 void MainWindow::closeEvent(QCloseEvent* event)
 {
     settings_.SetWindowGeometry(saveGeometry());
+    if (!navigator_.GetLocation().host.isEmpty()) {
+        settings_.SetLastLocation(navigator_.GetLocation());
+    }
     QString error;
     if (!settings_.Save(&error)) {
         qCWarning(lcUi).noquote() << "Cannot save the settings:" << error;
     }
     QMainWindow::closeEvent(event);
+}
+
+void MainWindow::dragEnterEvent(QDragEnterEvent* event)
+{
+    if (!LocalPaths(event->mimeData()).isEmpty()) {
+        event->acceptProposedAction();
+    }
+}
+
+void MainWindow::dropEvent(QDropEvent* event)
+{
+    const QStringList paths = LocalPaths(event->mimeData());
+    if (paths.isEmpty()) {
+        return;
+    }
+    event->acceptProposedAction();
+    OpenPaths(paths);
 }
 
 void MainWindow::mousePressEvent(QMouseEvent* event)
@@ -118,6 +196,10 @@ void MainWindow::CreateActions()
         addAction(qaction);  // works even while the menu bar is hidden
         return qaction;
     };
+    open_file_ = make(KeyAction::OpenFile, tr("Open &File…"));
+    connect(open_file_, &QAction::triggered, this, &MainWindow::OnOpenFile);
+    open_folder_ = make(KeyAction::OpenFolder, tr("Open F&older…"));
+    connect(open_folder_, &QAction::triggered, this, &MainWindow::OnOpenFolder);
     quit_ = make(KeyAction::Quit, tr("E&xit"));
     connect(quit_, &QAction::triggered, this, &QWidget::close);
 
@@ -169,6 +251,9 @@ void MainWindow::CreateMenus()
 {
     QMenu* file_menu = menuBar()->addMenu(tr("&File"));
     file_menu->setObjectName(QStringLiteral("menuFile"));
+    file_menu->addAction(open_file_);
+    file_menu->addAction(open_folder_);
+    file_menu->addSeparator();
     file_menu->addAction(quit_);
 
     QMenu* view_menu = menuBar()->addMenu(tr("&View"));
@@ -226,8 +311,11 @@ void MainWindow::CreateStatusBar()
 
 void MainWindow::OnLocationChanged()
 {
+    opening_last_location_ = false;
     const VfsPath location = navigator_.GetLocation();
-    setWindowTitle(QStringLiteral("%1 - Tsuzuku").arg(location.GetName()));
+    setWindowTitle(location.host.isEmpty()
+                       ? QStringLiteral("Tsuzuku")
+                       : QStringLiteral("%1 - Tsuzuku").arg(location.GetName()));
     location_->setText(location.ToDisplayString());
     location_->setCursorPosition(0);
     item_counts_->clear();
@@ -236,6 +324,14 @@ void MainWindow::OnLocationChanged()
 
 void MainWindow::OnItemsReady()
 {
+    if (opening_last_location_) {
+        opening_last_location_ = false;
+        if (const std::optional<VfsError> error = navigator_.GetError()) {
+            qCInfo(lcUi).noquote() << "The last location cannot be opened:" << error->ToLogString();
+            navigator_.Clear();  // the views show the prompt
+            return;
+        }
+    }
     UpdateItemCounts();
 }
 
@@ -338,6 +434,38 @@ std::optional<VfsPath> MainWindow::GetSelectedPath() const
 {
     const VfsNode* node = thumbnails_->GetSelectedNode();
     return node != nullptr ? std::optional(node->path) : std::nullopt;
+}
+
+void MainWindow::OnOpenFile()
+{
+    QString patterns;
+    for (const char* extension :
+         {"jpg",  "jpeg", "jpe", "jfif", "png", "gif", "webp", "avif", "jxl", "tif",
+          "tiff", "bmp",  "zip", "cbz",  "rar", "cbr", "7z",   "cb7",  "tar", "cbt"}) {
+        patterns += QStringLiteral("*.%1 ").arg(QLatin1String(extension));
+    }
+    const QString filters = tr("Images and archives (%1)").arg(patterns.trimmed()) +
+                            QStringLiteral(";;") + tr("All files (*)");
+    const QString file =
+        QFileDialog::getOpenFileName(this, tr("Open File"), GetDialogFolder(), filters);
+    if (!file.isEmpty()) {
+        OpenPaths({file});
+    }
+}
+
+void MainWindow::OnOpenFolder()
+{
+    const QString folder =
+        QFileDialog::getExistingDirectory(this, tr("Open Folder"), GetDialogFolder());
+    if (!folder.isEmpty()) {
+        OpenPaths({folder});
+    }
+}
+
+QString MainWindow::GetDialogFolder() const
+{
+    const QString current = navigator_.GetLocation().host;
+    return current.isEmpty() ? QDir::homePath() : current;
 }
 
 void MainWindow::OnOpenLogFolder()

@@ -89,6 +89,11 @@ int main(int argc, char* argv[])
         // not show it on the desktop.
         window.setAttribute(Qt::WA_DontShowOnScreen);
     }
+    if (!command_line.options.paths.isEmpty()) {
+        window.OpenPaths(command_line.options.paths);
+    } else {
+        window.OpenLastLocation();
+    }
     window.show();
 
     if (!command_line.options.screenshot_path.isEmpty()) {

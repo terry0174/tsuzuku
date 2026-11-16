@@ -134,6 +134,18 @@ bool ContentNavigator::GoForward()
     return true;
 }
 
+void ContentNavigator::Clear()
+{
+    history_.clear();
+    history_index_ = -1;
+    items_.clear();
+    error_.reset();
+    selection_.reset();
+    listing_ = false;
+    ++request_;  // drops the result of a listing still running
+    emit LocationChanged(VfsPath{});
+}
+
 void ContentNavigator::WaitForBackgroundListing()
 {
     pool_.waitForDone();

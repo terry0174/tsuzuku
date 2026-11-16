@@ -143,6 +143,10 @@ bool ThumbnailPanel::eventFilter(QObject* watched, QEvent* event)
 
 void ThumbnailPanel::OnLocationChanged()
 {
+    if (navigator_.GetLocation().host.isEmpty()) {
+        ShowWelcome();  // the navigator was cleared
+        return;
+    }
     model_->SetNodes({});
     ShowList();
     loading_delay_.start();

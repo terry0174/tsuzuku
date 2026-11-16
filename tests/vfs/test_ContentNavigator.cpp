@@ -40,6 +40,7 @@ private slots:
     void navigate_quickly_onlyLastResultIsUsed();
     void setSortOptions_resortsWithoutListingAgain();
     void getImages_returnsOnlyImages();
+    void clear_forgetsLocationAndHistory();
     void goToNextSibling_movesToNextVolume();
     void goToPreviousSibling_atFirst_returnsFalse();
 
@@ -339,6 +340,30 @@ void TestContentNavigator::goToPreviousSibling_atFirst_returnsFalse()
     QVERIFY(ready.wait());
     QCOMPARE(navigator_->GetLocation(), Host(volume1_));
     QVERIFY(!navigator_->GoToPreviousSibling());
+}
+
+void TestContentNavigator::clear_forgetsLocationAndHistory()
+{
+    NavigateAndWait(Host(manga_));
+    backend_->Block(work_);
+    navigator_->Navigate(Host(work_));  // still listing
+    QSignalSpy location_changed(navigator_.get(), &ContentNavigator::LocationChanged);
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+
+    navigator_->Clear();
+
+    QCOMPARE(location_changed.count(), 1);
+    QVERIFY(location_changed[0][0].value<VfsPath>().host.isEmpty());
+    QVERIFY(navigator_->GetLocation().host.isEmpty());
+    QVERIFY(navigator_->GetItems().isEmpty());
+    QVERIFY(!navigator_->IsListing());
+    QVERIFY(!navigator_->CanGoBack());
+    QVERIFY(!navigator_->CanGoUp());
+    // The listing that was still running is dropped.
+    backend_->Unblock(work_);
+    navigator_->WaitForBackgroundListing();
+    QCoreApplication::processEvents();
+    QCOMPARE(ready.count(), 0);
 }
 
 }  // namespace tsuzuku
