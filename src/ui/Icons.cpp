@@ -1,0 +1,120 @@
+#include "ui/Icons.h"
+
+#include <algorithm>
+#include <utility>
+
+#include <QFile>
+#include <QGuiApplication>
+#include <QHash>
+#include <QIconEngine>
+#include <QImage>
+#include <QPaintDevice>
+#include <QPainter>
+#include <QPalette>
+#include <QPixmap>
+#include <QSvgRenderer>
+
+#include "diagnostics/LogCategories.h"
+
+namespace tsuzuku {
+
+namespace {
+
+// Draws an SVG in the colour the palette has for the mode: the SVG writes its
+// colour as currentColor. The palette is read each time, so the icon follows
+// the theme; pixmaps are kept per size and colour.
+class ThemedIconEngine : public QIconEngine {
+public:
+    ThemedIconEngine(QString name, QByteArray svg) : name_(std::move(name)), svg_(std::move(svg)) {}
+
+    void paint(QPainter* painter, const QRect& rect, QIcon::Mode mode, QIcon::State state) override
+    {
+        const qreal scale =
+            painter->device() != nullptr ? painter->device()->devicePixelRatio() : 1.0;
+        painter->drawPixmap(rect, scaledPixmap(rect.size(), mode, state, scale));
+    }
+
+    QPixmap pixmap(const QSize& size, QIcon::Mode mode, QIcon::State state) override
+    {
+        return scaledPixmap(size, mode, state, 1.0);
+    }
+
+    // size is in logical pixels; the pixmap has size * scale physical pixels.
+    QPixmap scaledPixmap(const QSize& size, QIcon::Mode mode, QIcon::State /*state*/,
+                         qreal scale) override
+    {
+        const QColor color = ColorFor(mode);
+        const QSize pixels(qRound(size.width() * scale), qRound(size.height() * scale));
+        if (pixels.isEmpty()) {
+            return {};
+        }
+        const QString key = QStringLiteral("%1x%2 %3")
+                                .arg(pixels.width())
+                                .arg(pixels.height())
+                                .arg(color.rgba(), 8, 16, QLatin1Char('0'));
+        if (const auto cached = pixmaps_.constFind(key); cached != pixmaps_.cend()) {
+            return *cached;
+        }
+
+        QByteArray svg = svg_;
+        svg.replace("currentColor", color.name(QColor::HexRgb).toLatin1());
+        QSvgRenderer renderer(svg);
+        QImage image(pixels, QImage::Format_ARGB32_Premultiplied);
+        image.fill(Qt::transparent);
+        QPainter painter(&image);
+        // The icons are square: centred when the space is not.
+        const int side = std::min(pixels.width(), pixels.height());
+        renderer.render(&painter, QRectF((pixels.width() - side) / 2.0,
+                                         (pixels.height() - side) / 2.0, side, side));
+        painter.end();
+
+        QPixmap pixmap = QPixmap::fromImage(std::move(image));
+        pixmap.setDevicePixelRatio(scale);
+        pixmaps_.insert(key, pixmap);
+        return pixmap;
+    }
+
+    QSize actualSize(const QSize& size, QIcon::Mode /*mode*/, QIcon::State /*state*/) override
+    {
+        return size;
+    }
+
+    QString iconName() override { return name_; }
+    QString key() const override { return QStringLiteral("tsuzuku.themed"); }
+    QIconEngine* clone() const override { return new ThemedIconEngine(name_, svg_); }
+    bool isNull() override { return svg_.isEmpty(); }
+
+private:
+    static QColor ColorFor(QIcon::Mode mode)
+    {
+        const QPalette palette = QGuiApplication::palette();
+        switch (mode) {
+            case QIcon::Disabled:
+                return palette.color(QPalette::Disabled, QPalette::WindowText);
+            case QIcon::Selected:
+                return palette.color(QPalette::Active, QPalette::HighlightedText);
+            case QIcon::Normal:
+            case QIcon::Active:
+                break;
+        }
+        return palette.color(QPalette::Active, QPalette::WindowText);
+    }
+
+    QString name_;
+    QByteArray svg_;
+    QHash<QString, QPixmap> pixmaps_;
+};
+
+}  // namespace
+
+QIcon ThemedIcon(const QString& name)
+{
+    QFile file(QStringLiteral(":/icons/%1.svg").arg(name));
+    if (!file.open(QIODevice::ReadOnly)) {
+        qCWarning(lcUi).noquote() << "No icon named" << name;
+        return {};
+    }
+    return QIcon(new ThemedIconEngine(name, file.readAll()));
+}
+
+}  // namespace tsuzuku

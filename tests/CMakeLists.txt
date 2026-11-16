@@ -113,3 +113,7 @@ tsuzuku_add_test(test_ThumbnailDelegate
     SOURCES ui/test_ThumbnailDelegate.cpp
     LIBRARIES tsuzuku_ui
 )
+tsuzuku_add_test(test_Icons
+    SOURCES ui/test_Icons.cpp
+    LIBRARIES tsuzuku_ui
+)

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <!-- Tsuzuku toolbar icon, drawn for this project. currentColor is replaced
+       with the text colour of the theme when the icon is drawn. -->
+  <g fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M13.5 8.5a5 5 0 1 1-1-4M12.5 1.5v3h-3"/>
+  </g>
+</svg>

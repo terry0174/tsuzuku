@@ -1,5 +1,7 @@
 #include "ui/MainWindow.h"
 
+#include <algorithm>
+
 #include <QAction>
 #include <QActionGroup>
 #include <QApplication>
@@ -19,7 +21,6 @@
 #include <QMouseEvent>
 #include <QStackedWidget>
 #include <QStatusBar>
-#include <QStyle>
 #include <QToolBar>
 #include <QUrl>
 
@@ -28,6 +29,7 @@
 #include "diagnostics/EnvironmentInfo.h"
 #include "diagnostics/LogCategories.h"
 #include "ui/AboutDialog.h"
+#include "ui/Icons.h"
 #include "ui/ThumbnailPanel.h"
 
 namespace tsuzuku {
@@ -39,6 +41,9 @@ constexpr QSize kDefaultSize(1200, 800);
 
 // How long a message stays in the status bar.
 constexpr int kStatusMessageMs = 5000;
+
+// The toolbar icons are never smaller than this, in logical pixels.
+constexpr int kSmallestToolBarIcon = 16;
 
 // The local files in dropped data; web addresses and the like are left out.
 QStringList LocalPaths(const QMimeData* data)
@@ -147,6 +152,14 @@ void MainWindow::OpenLastLocation()
     opening_last_location_ = true;  // after Navigate(): OnLocationChanged() resets it
 }
 
+void MainWindow::changeEvent(QEvent* event)
+{
+    if (event->type() == QEvent::FontChange && toolbar_ != nullptr) {
+        UpdateToolBarIconSize();
+    }
+    QMainWindow::changeEvent(event);
+}
+
 void MainWindow::closeEvent(QCloseEvent* event)
 {
     settings_.SetWindowGeometry(saveGeometry());
@@ -216,16 +229,16 @@ void MainWindow::CreateActions()
     connect(quit_, &QAction::triggered, this, &QWidget::close);
 
     go_back_ = make(KeyAction::GoBack, tr("&Back"));
-    go_back_->setIcon(style()->standardIcon(QStyle::SP_ArrowBack));
+    go_back_->setIcon(ThemedIcon(QStringLiteral("back")));
     connect(go_back_, &QAction::triggered, &navigator_, &ContentNavigator::GoBack);
     go_forward_ = make(KeyAction::GoForward, tr("&Forward"));
-    go_forward_->setIcon(style()->standardIcon(QStyle::SP_ArrowForward));
+    go_forward_->setIcon(ThemedIcon(QStringLiteral("forward")));
     connect(go_forward_, &QAction::triggered, &navigator_, &ContentNavigator::GoForward);
     go_up_ = make(KeyAction::GoUp, tr("&Up"));
-    go_up_->setIcon(style()->standardIcon(QStyle::SP_ArrowUp));
+    go_up_->setIcon(ThemedIcon(QStringLiteral("up")));
     connect(go_up_, &QAction::triggered, &navigator_, &ContentNavigator::GoUp);
     refresh_ = make(KeyAction::Refresh, tr("&Refresh"));
-    refresh_->setIcon(style()->standardIcon(QStyle::SP_BrowserReload));
+    refresh_->setIcon(ThemedIcon(QStringLiteral("refresh")));
     connect(refresh_, &QAction::triggered, this, [this] { navigator_.Refresh(GetSelectedPath()); });
 
     sort_keys_ = new QActionGroup(this);
@@ -295,20 +308,28 @@ void MainWindow::CreateMenus()
 
 void MainWindow::CreateToolBar()
 {
-    QToolBar* toolbar = addToolBar(tr("Navigation"));
-    toolbar->setObjectName(QStringLiteral("navigationToolBar"));
-    toolbar->setMovable(false);
-    toolbar->addAction(go_back_);
-    toolbar->addAction(go_forward_);
-    toolbar->addAction(go_up_);
-    toolbar->addAction(refresh_);
-    toolbar->addSeparator();
+    toolbar_ = addToolBar(tr("Navigation"));
+    toolbar_->setObjectName(QStringLiteral("navigationToolBar"));
+    toolbar_->setMovable(false);
+    toolbar_->addAction(go_back_);
+    toolbar_->addAction(go_forward_);
+    toolbar_->addAction(go_up_);
+    toolbar_->addAction(refresh_);
+    toolbar_->addSeparator();
     // The location: shown, and can be selected and copied, but not typed.
-    location_ = new QLineEdit(toolbar);
+    location_ = new QLineEdit(toolbar_);
     location_->setObjectName(QStringLiteral("locationEdit"));
     location_->setReadOnly(true);
     location_->setFocusPolicy(Qt::ClickFocus);
-    toolbar->addWidget(location_);
+    toolbar_->addWidget(location_);
+    UpdateToolBarIconSize();
+}
+
+void MainWindow::UpdateToolBarIconSize()
+{
+    // VS Code's 16 pixels with the usual fonts; larger with a larger font.
+    const int size = std::max(kSmallestToolBarIcon, fontMetrics().height());
+    toolbar_->setIconSize(QSize(size, size));
 }
 
 void MainWindow::CreateStatusBar()

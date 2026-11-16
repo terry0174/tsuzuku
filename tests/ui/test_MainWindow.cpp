@@ -5,6 +5,7 @@
 #include <QDir>
 #include <QDropEvent>
 #include <QFile>
+#include <QFontMetrics>
 #include <QJsonDocument>
 #include <QLabel>
 #include <QLineEdit>
@@ -34,6 +35,8 @@ private slots:
     void init();
     void construct_default_hasMenusToolBarViewsAndStatusBar();
     void statusBar_default_hasNoSizeGrip();
+    void toolBar_navigationActions_useTheThemedIcons();
+    void toolBar_largerFont_growsTheIcons();
     void close_savesWindowGeometry();
     void construct_restoresSavedGeometry();
     void settingsResetNotice_showsBackupFileName();
@@ -161,6 +164,34 @@ void TestMainWindow::statusBar_default_hasNoSizeGrip()
     // As in VS Code; the window is resized from its edges.
     MainWindow window(*settings_, paths_);
     QVERIFY(!window.statusBar()->isSizeGripEnabled());
+}
+
+void TestMainWindow::toolBar_navigationActions_useTheThemedIcons()
+{
+    MainWindow window(*settings_, paths_);
+    QCOMPARE(Action(window, "action_global_go_back")->icon().name(), QStringLiteral("back"));
+    QCOMPARE(Action(window, "action_global_go_forward")->icon().name(), QStringLiteral("forward"));
+    QCOMPARE(Action(window, "action_global_go_up")->icon().name(), QStringLiteral("up"));
+    QCOMPARE(Action(window, "action_global_refresh")->icon().name(), QStringLiteral("refresh"));
+}
+
+void TestMainWindow::toolBar_largerFont_growsTheIcons()
+{
+    MainWindow window(*settings_, paths_);
+    auto* toolbar = window.findChild<QToolBar*>(QStringLiteral("navigationToolBar"));
+    // VS Code's size with the usual fonts; never smaller.
+    const int before = toolbar->iconSize().height();
+    QVERIFY2(before >= 16, qPrintable(QString::number(before)));
+    QCOMPARE(toolbar->iconSize().width(), before);
+
+    QFont font = window.font();
+    font.setPointSize(font.pointSize() * 2);
+    window.setFont(font);
+
+    // As tall as a line of the font.
+    QTRY_COMPARE(toolbar->iconSize().height(), QFontMetrics(font).height());
+    QVERIFY(toolbar->iconSize().height() > before);
+    QCOMPARE(toolbar->iconSize().width(), toolbar->iconSize().height());
 }
 
 void TestMainWindow::close_savesWindowGeometry()

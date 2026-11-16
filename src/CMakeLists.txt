@@ -63,6 +63,8 @@ qt_add_library(tsuzuku_ui STATIC
     ui/AboutDialog.h
     ui/Appearance.cpp
     ui/Appearance.h
+    ui/Icons.cpp
+    ui/Icons.h
     ui/MainWindow.cpp
     ui/MainWindow.h
     ui/Screenshot.cpp
@@ -76,8 +78,19 @@ qt_add_library(tsuzuku_ui STATIC
     ui/ThumbnailPanel.cpp
     ui/ThumbnailPanel.h
 )
-target_link_libraries(tsuzuku_ui PUBLIC tsuzuku_core Qt6::Widgets)
+target_link_libraries(tsuzuku_ui PUBLIC tsuzuku_core Qt6::Widgets PRIVATE Qt6::Svg)
 tsuzuku_enable_warnings(tsuzuku_ui)
+
+# The interface icons (docs/milestones/M3.5-appearance.md, 圖示), under :/icons.
+qt_add_resources(tsuzuku_ui "icons"
+    PREFIX "/icons"
+    BASE "${PROJECT_SOURCE_DIR}/resources/icons"
+    FILES
+        "${PROJECT_SOURCE_DIR}/resources/icons/back.svg"
+        "${PROJECT_SOURCE_DIR}/resources/icons/forward.svg"
+        "${PROJECT_SOURCE_DIR}/resources/icons/refresh.svg"
+        "${PROJECT_SOURCE_DIR}/resources/icons/up.svg"
+)
 
 # UI texts are written in English and translated in resources/translations.
 # Build the update_translations target to refresh the .ts file from the

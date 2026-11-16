@@ -14,6 +14,7 @@ class QActionGroup;
 class QLabel;
 class QLineEdit;
 class QStackedWidget;
+class QToolBar;
 
 namespace tsuzuku {
 
@@ -51,6 +52,7 @@ public:
     void OpenLastLocation();
 
 protected:
+    void changeEvent(QEvent* event) override;
     void closeEvent(QCloseEvent* event) override;
     void dragEnterEvent(QDragEnterEvent* event) override;
     void dropEvent(QDropEvent* event) override;
@@ -60,6 +62,8 @@ private:
     void CreateActions();
     void CreateMenus();
     void CreateToolBar();
+    // The toolbar icons are as tall as a line of the font, at least 16 pixels.
+    void UpdateToolBarIconSize();
     void CreateStatusBar();
     void OnLocationChanged();
     void OnItemsReady();
@@ -85,6 +89,7 @@ private:
 
     QStackedWidget* views_ = nullptr;
     ThumbnailPanel* thumbnails_ = nullptr;
+    QToolBar* toolbar_ = nullptr;
     QLineEdit* location_ = nullptr;
     QLabel* item_counts_ = nullptr;
     QLabel* selection_ = nullptr;
