@@ -31,7 +31,6 @@ private slots:
     void doubleClick_emitsItemActivated();
     void returnKey_emitsItemActivated();
     void selectionChange_isReported();
-    void mouseBackAndForwardButtons_navigate();
     void cellSize_followsThumbnailSize();
     void cellSize_followsFont();
     void computeLayout_squareThumbnailAndTwoLines();
@@ -198,19 +197,6 @@ void TestThumbnailPanel::selectionChange_isReported()
     List()->setCurrentIndex(List()->model()->index(2, 0));
     QVERIFY(changed.count() >= 1);
     QCOMPARE(panel_->GetSelectedNode()->name, QStringLiteral("001.jpg"));
-}
-
-void TestThumbnailPanel::mouseBackAndForwardButtons_navigate()
-{
-    NavigateAndWait(root_);
-    NavigateAndWait(work_);
-    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
-    QTest::mouseClick(List()->viewport(), Qt::XButton1);
-    QVERIFY(ready.wait());
-    QCOMPARE(navigator_->GetLocation(), (VfsPath{root_, QString()}));
-    QTest::mouseClick(List()->viewport(), Qt::XButton2);
-    QVERIFY(ready.wait());
-    QCOMPARE(navigator_->GetLocation(), (VfsPath{work_, QString()}));
 }
 
 void TestThumbnailPanel::cellSize_followsThumbnailSize()

@@ -47,6 +47,7 @@ private slots:
     void sortMenu_followsSettingsAndChangesOrder();
     void shortcuts_comeFromSettings();
     void mouseSideButtons_moveBackAndForward();
+    void mouseSideButtons_overListAndLocation_moveBackAndForward();
     void openPaths_folder_showsIt();
     void openPaths_image_showsFolderWithImageSelected();
     void openPaths_archive_selectsItAndSaysNotSupportedYet();
@@ -353,6 +354,24 @@ void TestMainWindow::mouseSideButtons_moveBackAndForward()
     QVERIFY(ready.wait());
     QCOMPARE(window.GetNavigator().GetLocation().host, Data(QStringLiteral("作品A")));
     QTest::mouseClick(window.statusBar(), Qt::XButton2);
+    QVERIFY(ready.wait());
+    QCOMPARE(window.GetNavigator().GetLocation().host, Data(QStringLiteral("作品A/第1話")));
+}
+
+void TestMainWindow::mouseSideButtons_overListAndLocation_moveBackAndForward()
+{
+    // These widgets take the press themselves.
+    MainWindow window(*settings_, paths_);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    NavigateAndWait(window, Data(QStringLiteral("作品A/第1話")));
+
+    QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
+    QTest::mouseClick(List(window)->viewport(), Qt::XButton1);
+    QVERIFY(ready.wait());
+    QCOMPARE(window.GetNavigator().GetLocation().host, Data(QStringLiteral("作品A")));
+    QTest::mouseClick(window.findChild<QLineEdit*>(QStringLiteral("locationEdit")), Qt::XButton2);
     QVERIFY(ready.wait());
     QCOMPARE(window.GetNavigator().GetLocation().host, Data(QStringLiteral("作品A/第1話")));
 }

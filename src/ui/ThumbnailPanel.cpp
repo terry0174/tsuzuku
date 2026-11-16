@@ -5,7 +5,6 @@
 #include <QKeyEvent>
 #include <QLabel>
 #include <QListView>
-#include <QMouseEvent>
 #include <QStackedLayout>
 #include <QVBoxLayout>
 
@@ -45,7 +44,6 @@ ThumbnailPanel::ThumbnailPanel(ContentNavigator& navigator, int thumbnail_size, 
     list_->setItemDelegate(delegate_);
     list_->setModel(model_);
     list_->installEventFilter(this);
-    list_->viewport()->installEventFilter(this);
 
     message_page_ = new QWidget(this);
     message_ = new QLabel(message_page_);
@@ -116,18 +114,6 @@ void ThumbnailPanel::changeEvent(QEvent* event)
 
 bool ThumbnailPanel::eventFilter(QObject* watched, QEvent* event)
 {
-    if (watched == list_->viewport() && event->type() == QEvent::MouseButtonPress) {
-        // The side buttons of the mouse move back and forward, as in a browser.
-        const auto* mouse = static_cast<QMouseEvent*>(event);
-        if (mouse->button() == Qt::XButton1) {
-            navigator_.GoBack();
-            return true;
-        }
-        if (mouse->button() == Qt::XButton2) {
-            navigator_.GoForward();
-            return true;
-        }
-    }
     if (watched == list_ && event->type() == QEvent::KeyPress) {
         // Handled here rather than by QListView, which on macOS starts editing
         // on Return instead of activating the item.

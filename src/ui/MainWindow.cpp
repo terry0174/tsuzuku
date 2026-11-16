@@ -2,6 +2,7 @@
 
 #include <QAction>
 #include <QActionGroup>
+#include <QApplication>
 #include <QCloseEvent>
 #include <QDesktopServices>
 #include <QDir>
@@ -84,6 +85,7 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
             &MainWindow::OnSelectedNodeChanged);
     connect(thumbnails_, &ThumbnailPanel::ItemActivated, this, &MainWindow::OnItemActivated);
     UpdateNavigationActions();
+    qApp->installEventFilter(this);  // the side buttons of the mouse
 
     if (!restoreGeometry(settings_.GetWindowGeometry())) {
         resize(kDefaultSize);
@@ -175,18 +177,25 @@ void MainWindow::dropEvent(QDropEvent* event)
     OpenPaths(paths);
 }
 
-void MainWindow::mousePressEvent(QMouseEvent* event)
+bool MainWindow::eventFilter(QObject* watched, QEvent* event)
 {
-    // The side buttons of the mouse move back and forward, as in a browser.
-    if (event->button() == Qt::XButton1) {
-        navigator_.GoBack();
-        return;
+    // The side buttons of the mouse move back and forward, as in a browser,
+    // anywhere in the window: filtered for the whole application, because
+    // widgets such as the location field and scroll bars take the press.
+    if (event->type() == QEvent::MouseButtonPress) {
+        const auto* mouse = static_cast<QMouseEvent*>(event);
+        const auto* widget = qobject_cast<QWidget*>(watched);
+        const bool side_button = mouse->button() == Qt::XButton1 || mouse->button() == Qt::XButton2;
+        if (side_button && widget != nullptr && widget->window() == this) {
+            if (mouse->button() == Qt::XButton1) {
+                navigator_.GoBack();
+            } else {
+                navigator_.GoForward();
+            }
+            return true;
+        }
     }
-    if (event->button() == Qt::XButton2) {
-        navigator_.GoForward();
-        return;
-    }
-    QMainWindow::mousePressEvent(event);
+    return QMainWindow::eventFilter(watched, event);
 }
 
 void MainWindow::CreateActions()
