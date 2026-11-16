@@ -164,7 +164,7 @@ ERROR    HEIC    -          -       -                        -  004.heic  decode
   - 測試：`tests/diagnostics/test_ErrorCenter.cpp`：回報、從背景執行緒回報、清除、signal
 - [x] 2. **`Vfs::Read()`**：檔案系統的讀取、檔案大小的上限，壓縮檔內的位置回報「尚未支援」
   - 測試：`tests/vfs/test_FileSystemBackend.cpp`、`tests/vfs/test_Vfs.cpp` 加上讀取、找不到、拒絕存取、資料夾、超過大小上限
-- [ ] 3. **測試圖片集的工具與比對**：`tools/make-test-images`（測試圖案與參考圖、各格式的寫出）、`tests/images/README.md`（每張圖的用途與重新產生的方法）、測試用的比對函式（完全相同、平均誤差、四角顏色）
+- [x] 3. **測試圖片集的工具與比對**：`tools/make-test-images`（測試圖案與參考圖、各格式的寫出）、`tests/images/README.md`（每張圖的用途與重新產生的方法）、測試用的比對函式（完全相同、平均誤差、四角顏色）
   - 測試：比對函式本身的測試；圖案在八種方向下都不同
 - [ ] 4. **`FormatSniffer`**：各格式的檔頭、HEIC、未知、太短的檔案
   - 測試：`tests/image/test_FormatSniffer.cpp`

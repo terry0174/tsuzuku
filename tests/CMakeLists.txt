@@ -58,6 +58,10 @@ tsuzuku_add_test(test_Logger
     SOURCES diagnostics/test_Logger.cpp
     LIBRARIES tsuzuku_core
 )
+tsuzuku_add_test(test_ImageCompare
+    SOURCES image/test_ImageCompare.cpp image/ImageCompare.h image/TestImages.h
+    LIBRARIES Qt6::Gui
+)
 tsuzuku_add_test(test_NaturalSort
     SOURCES utils/test_NaturalSort.cpp
     LIBRARIES tsuzuku_core

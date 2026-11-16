@@ -16,6 +16,7 @@ project(Tsuzuku
 )
 
 option(TSUZUKU_BUILD_TESTS "Build the unit tests" ON)
+option(TSUZUKU_BUILD_TOOLS "Build the developer tools (decode check, test image generator)" ON)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -53,6 +54,10 @@ include(cmake/CompilerWarnings.cmake)
 include(cmake/RuntimeDlls.cmake)
 
 add_subdirectory(src)
+
+if(TSUZUKU_BUILD_TOOLS)
+    add_subdirectory(tools)
+endif()
 
 if(TSUZUKU_BUILD_TESTS)
     enable_testing()
