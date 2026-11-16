@@ -1,6 +1,12 @@
 #pragma once
 
+#include <Qt>
+
+#include "core/ThemePreference.h"
+
 namespace tsuzuku {
+
+struct ThemeColors;
 
 // Sets the font size of the whole program (ui.font_size; docs/project_plan.md,
 // 外觀): point_size in points, or 0 for the system's size. 0 changes nothing
@@ -8,5 +14,21 @@ namespace tsuzuku {
 // through the event loop; layouts that depend on the font (the thumbnail grid)
 // adjust themselves.
 void ApplyFontSize(int point_size);
+
+// Applies the theme (ui.theme; docs/milestones/M3.5-appearance.md): the
+// Fusion style, the palette of the theme's colours, and the colour scheme
+// the platform draws window frames with (the title bar on Windows). With
+// System the theme follows the operating system while the program runs.
+// Call it before ApplyFontSize(): setting the style resets the fonts the
+// platform gives some classes.
+void ApplyTheme(ThemePreference preference);
+
+// The colours in use, for widgets that draw with them directly (the thumbnail
+// cells). The dark theme until ApplyTheme() is called.
+const ThemeColors& CurrentTheme();
+
+// The colour scheme ApplyTheme() asks the platform for: Unknown, for System,
+// means the system's own.
+Qt::ColorScheme RequestedColorScheme(ThemePreference preference);
 
 }  // namespace tsuzuku

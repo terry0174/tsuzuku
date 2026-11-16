@@ -79,6 +79,8 @@ int main(int argc, char* argv[])
         return 0;
     }
 
+    // The theme first: setting the style resets the fonts of some classes.
+    tsuzuku::ApplyTheme(application.GetSettings().GetTheme());
     tsuzuku::ApplyFontSize(application.GetSettings().GetFontSize());
     tsuzuku::MainWindow window(application.GetSettings(), application.GetPaths());
     if (!application.GetSettingsBackupFile().isEmpty()) {

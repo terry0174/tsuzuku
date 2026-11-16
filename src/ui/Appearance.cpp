@@ -2,8 +2,49 @@
 
 #include <QApplication>
 #include <QFont>
+#include <QPointer>
+#include <QStyle>
+#include <QStyleFactory>
+#include <QStyleHints>
+
+#include "ui/Theme.h"
 
 namespace tsuzuku {
+
+namespace {
+
+struct ThemeState {
+    ThemePreference preference = ThemePreference::Dark;
+    const ThemeColors* colors = &DarkTheme();
+    // The Fusion style set by ApplyTheme(); null until then, or after something
+    // else replaced (and so deleted) it.
+    QPointer<QStyle> fusion;
+    bool following_system = false;  // connected to the system's changes
+};
+
+ThemeState& State()
+{
+    static ThemeState state;
+    return state;
+}
+
+void UseColors(const ThemeColors& colors)
+{
+    State().colors = &colors;
+    // Also tells the Windows window frames to check their colours again.
+    QApplication::setPalette(MakePalette(colors));
+}
+
+// The operating system switched between dark and light (or the colour scheme
+// was requested by ApplyTheme()).
+void OnColorSchemeChanged(Qt::ColorScheme scheme)
+{
+    if (State().preference == ThemePreference::System) {
+        UseColors(IsDarkTheme(ThemePreference::System, scheme) ? DarkTheme() : LightTheme());
+    }
+}
+
+}  // namespace
 
 void ApplyFontSize(int point_size)
 {
@@ -24,6 +65,48 @@ void ApplyFontSize(int point_size)
     font.setPointSize(point_size);
     QApplication::setFont(font);
     changed = true;
+}
+
+void ApplyTheme(ThemePreference preference)
+{
+    ThemeState& state = State();
+    state.preference = preference;
+
+    // Fusion draws everything from the palette and looks the same on every
+    // platform; the native Windows styles ignore a dark palette for many parts.
+    if (!state.fusion) {
+        state.fusion = QStyleFactory::create(QStringLiteral("Fusion"));
+        QApplication::setStyle(state.fusion);
+    }
+
+    QStyleHints* hints = QGuiApplication::styleHints();
+    if (!state.following_system) {
+        QObject::connect(hints, &QStyleHints::colorSchemeChanged, qApp, &OnColorSchemeChanged);
+        state.following_system = true;
+    }
+    // Asking for Unknown returns to the system's scheme, which is then read
+    // back. The window frames take the scheme from here and the darkness from
+    // the palette.
+    hints->setColorScheme(RequestedColorScheme(preference));
+    UseColors(IsDarkTheme(preference, hints->colorScheme()) ? DarkTheme() : LightTheme());
+}
+
+const ThemeColors& CurrentTheme()
+{
+    return *State().colors;
+}
+
+Qt::ColorScheme RequestedColorScheme(ThemePreference preference)
+{
+    switch (preference) {
+        case ThemePreference::Dark:
+            return Qt::ColorScheme::Dark;
+        case ThemePreference::Light:
+            return Qt::ColorScheme::Light;
+        case ThemePreference::System:
+            break;
+    }
+    return Qt::ColorScheme::Unknown;
 }
 
 }  // namespace tsuzuku
