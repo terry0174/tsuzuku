@@ -466,7 +466,7 @@ tsuzuku/
 │   │   ├── Settings.h/cpp                # 設定管理（QJsonDocument）
 │   │   ├── PagePairing.h/cpp             # 雙頁配對規則（預覽模式）
 │   │   ├── KeyboardShortcutManager.h/cpp # 快速鍵管理（QAction／QKeySequence）
-│   │   └── KeyAction.h                   # 快速鍵動作與情境列舉
+│   │   └── KeyAction.h/cpp               # 快速鍵動作與情境列舉，以及在設定檔中的名稱
 │   ├── diagnostics/                      # 錯誤處理與診斷
 │   │   ├── EnvironmentInfo.h/cpp         # Qt 與各函式庫的版本、可讀取的格式
 │   │   ├── LogCategories.h/cpp           # 日誌分類（tsuzuku.app、tsuzuku.vfs 等）
@@ -478,7 +478,8 @@ tsuzuku/
 │   │   └── CrashHandler.h/cpp            # 當機傾印（Windows minidump）
 │   ├── vfs/                              # 虛擬檔案系統（統一的路徑與導覽）
 │   │   ├── VfsPath.h/cpp                 # 虛擬路徑（實體路徑 + 壓縮檔內路徑）
-│   │   ├── VfsNode.h                     # 項目資訊（名稱、類型、大小、修改時間）
+│   │   ├── VfsNode.h/cpp                 # 項目資訊（名稱、類型、大小、修改時間）、排序
+│   │   ├── VfsError.h/cpp                # 列出失敗的原因
 │   │   ├── IVfsBackend.h                 # 後端介面（列出、讀取）
 │   │   ├── FileSystemBackend.h/cpp       # 檔案系統後端
 │   │   ├── ArchiveBackend.h/cpp          # 壓縮檔後端（管理已開啟的壓縮檔與索引）
@@ -515,6 +516,7 @@ tsuzuku/
 │   ├── ui/                               # 使用者介面（Qt Widgets）
 │   │   ├── MainWindow.h/cpp              # 主視窗（QMainWindow + QStackedWidget，處理拖放）
 │   │   ├── AboutDialog.h/cpp             # 「關於」對話框（版本、環境資訊、資料位置）
+│   │   ├── Appearance.h/cpp              # 字體大小（之後加上深色模式）
 │   │   ├── Screenshot.h/cpp              # 把視窗存成 PNG（--screenshot，供 AI 檢查畫面）
 │   │   ├── PreviewPanel.h/cpp            # 預覽模式面板
 │   │   ├── ThumbnailPanel.h/cpp          # 縮圖模式面板（QListView）
@@ -529,7 +531,7 @@ tsuzuku/
 │   │   └── DebugOverlay.h/cpp            # 除錯覆蓋層
 │   └── utils/                            # 工具類別
 │       ├── FileUtils.h/cpp               # 檔案操作（在檔案總管中顯示、移到資源回收筒、以外部程式開啟）
-│       ├── PathUtils.h/cpp               # 路徑處理與自然排序（QCollator）
+│       ├── NaturalSort.h/cpp             # 自然排序（數字依數值，其他文字以 QCollator）
 │       └── TaskScheduler.h/cpp           # 背景工作排程（包裝 QThreadPool：優先順序、取消）
 ├── resources/                            # 資源檔
 │   ├── icons/                            # 圖示
@@ -539,7 +541,8 @@ tsuzuku/
 │   ├── CMakeLists.txt                    # tsuzuku_add_test()：每個測試一個執行檔
 │   ├── core/                             # 例如 test_Settings.cpp、test_PagePairing.cpp
 │   ├── diagnostics/                      # 例如 test_Logger.cpp
-│   ├── vfs/                              # 例如 test_VfsNavigation.cpp
+│   ├── vfs/                              # 例如 test_ContentNavigator.cpp；FakeBackend.h 為記憶體中的假後端
+│   ├── utils/                            # 例如 test_NaturalSort.cpp
 │   ├── image/                            # 例如 test_ImageDecoders.cpp、test_ImageCache.cpp
 │   ├── archive/                          # 例如 test_ArchiveReader.cpp、test_FilenameDecoder.cpp
 │   ├── ui/                               # 例如 test_MainWindow.cpp
@@ -558,7 +561,8 @@ tsuzuku/
 │   ├── CompilerWarnings.cmake            # 編譯器警告，一律視為錯誤
 │   └── RuntimeDlls.cmake                 # 連結後複製 vcpkg 的 DLL
 ├── scripts/                              # 開發用的腳本
-│   └── build.cmd                         # 在任何命令列建置、測試、格式化（Windows）
+│   ├── build.cmd                         # 在任何命令列建置、測試、格式化（Windows）
+│   └── make-test-folders.ps1             # 產生驗收用的測試資料夾（M3）
 ├── .clang-format                         # 程式碼格式
 ├── CLAUDE.md                             # AI 每次對話自動讀取的開發規則與指令
 ├── CMakeLists.txt                        # 主要 CMake 設定
@@ -610,16 +614,22 @@ D:/漫畫/作品A/
 #### 1.1 核心型別
 
 ```cpp
-// 虛擬路徑：實體路徑 + 壓縮檔內路徑
+// 虛擬路徑：實體路徑 + 壓縮檔內路徑，都以 '/' 分隔；host 是乾淨的絕對路徑
 struct VfsPath {
     QString host;   // 檔案系統上的實體路徑（資料夾、檔案或壓縮檔）
     QString inner;  // 壓縮檔內的路徑；不在壓縮檔內時為空字串
 
-    QString ToDisplayString() const;  // 例如 D:/漫畫/作品A/第01卷.zip/第1話/001.jpg
+    QString ToDisplayString() const;           // 依平台的寫法，例如 D:\漫畫\作品A\第01卷.zip\第1話\001.jpg
+    QString GetName() const;                   // 最後一段：檔名或資料夾名稱
+    std::optional<VfsPath> GetParent() const;  // 上一層；壓縮檔（根目錄）的上一層是它所在的資料夾
     friend bool operator==(const VfsPath&, const VfsPath&) = default;
 };
 
+// 是否為同一個位置：Windows 上 host 不分大小寫（使用者輸入的路徑可能與列出的大小寫不同）
+bool IsSameLocation(const VfsPath& a, const VfsPath& b);
+
 enum class NodeKind { Folder, Archive, Image, Other };
+NodeKind KindFromFileName(QStringView name);  // 依副檔名判斷，列出時使用（快速）
 
 // 項目資訊（值型別，可在執行緒間自由複製）
 struct VfsNode {
@@ -627,7 +637,15 @@ struct VfsNode {
     QString name;        // 顯示名稱（壓縮檔內的檔名已解碼，見「壓縮檔讀取器」）
     NodeKind kind;
     qint64 size = 0;
-    QDateTime modified;
+    QDateTime modified;  // UTC
+};
+
+// 列出失敗的原因；畫面上依 kind 顯示翻譯過的文字，detail（系統的訊息）寫入記錄檔
+struct VfsError {
+    enum class Kind { NotFound, AccessDenied, NotAFolder, Unsupported, Other };
+    Kind kind;
+    VfsPath path;
+    QString detail;
 };
 
 // 排序方式（設定 viewer.sort）；資料夾與壓縮檔一律排在其他檔案之前
@@ -637,53 +655,60 @@ struct SortOptions {
     SortKey key = SortKey::Name;
     bool descending = false;
 };
+
+// 資料夾與壓縮檔一組在前，其他檔案在後，各組依 key 排序，相同時依名稱；反向只反轉組內的順序
+void SortNodes(QList<VfsNode>& nodes, const SortOptions& options);
 ```
 
 - 程式內部一律使用結構化的 `VfsPath`；書籤與閱讀進度也分開儲存 `host` 與 `inner` 兩個欄位，避免解析字串時的歧義
-- 從字串（命令列參數、拖放）取得路徑時，由 `Vfs::Parse()` 從左到右探測檔案系統，找出壓縮檔的邊界
+- 從字串（命令列參數、拖放）取得路徑時，由 `Vfs::Parse()` 轉成乾淨的絕對路徑；第二階段加入壓縮檔後，再從左到右探測檔案系統，找出壓縮檔的邊界
 - 列出資料夾時依副檔名判斷 `NodeKind`（快速）；實際開啟時再以檔頭確認格式
+- 自然排序（`utils/NaturalSort`）：名稱中的數字依數值比較（含全形數字，開頭的 0 不影響），其他文字依系統語言、不分大小寫；仍然相同時以字碼決定，排序結果固定。數字部分自己比較，不用 `QCollator` 的數字模式，各平台的結果才會一致
 
 #### 1.2 後端與 Vfs
 
 ```cpp
-// 後端：負責某一類容器（檔案系統的資料夾、壓縮檔）的列出與讀取
+// 列出的結果：項目（未排序），或失敗的原因
+struct VfsListing {
+    QList<VfsNode> nodes;
+    std::optional<VfsError> error;  // 失敗時 nodes 是空的
+};
+
+// 後端：負責某一類容器（檔案系統的資料夾、壓縮檔）的列出與讀取；沒有導覽狀態
 class IVfsBackend {
 public:
     virtual ~IVfsBackend() = default;
 
-    virtual QList<VfsNode> List(const VfsPath& container) = 0;   // 列出容器內的項目
-    virtual std::optional<QByteArray> Read(const VfsPath& file,
-                                           LoadError* error) = 0; // 讀取檔案內容
+    virtual VfsListing List(const VfsPath& container) = 0;  // 可能耗時，在背景執行緒呼叫
+    // 讀取檔案內容：第一階段的圖片解碼（M4）與 ImageLoader 一起加入，
+    // LoadError 在讀取階段帶著 VfsError
 };
 
-// 對外介面：依路徑分派給對應的後端，並提供導覽計算
+// 對外介面：依路徑分派給對應的後端，並提供導覽計算；沒有狀態，可從任何執行緒呼叫
 class Vfs {
 public:
+    explicit Vfs(IVfsBackend& file_system);  // 壓縮檔的後端在第二階段加入
+
     // 列出容器內的項目：資料夾與壓縮檔在前，其他在後，各自依 sort 排序
-    QList<VfsNode> List(const VfsPath& container, const SortOptions& sort = {});
+    VfsListing List(const VfsPath& container, const SortOptions& sort = {});
 
-    // 讀取檔案內容（可能耗時，請在背景執行緒呼叫）
-    std::optional<QByteArray> Read(const VfsPath& file, LoadError* error);
-
-    // 由字串解析（命令列參數、拖放），必要時探測檔案系統找出壓縮檔的邊界
-    std::optional<VfsPath> Parse(const QString& text);
+    // 由字串解析（命令列參數、拖放、file:// URL）
+    std::optional<VfsPath> Parse(const QString& text) const;
 
     // 導覽計算（不改變狀態）
-    std::optional<VfsPath> Parent(const VfsPath& location);       // 壓縮檔根目錄的上一層是它所在的資料夾
+    std::optional<VfsPath> Parent(const VfsPath& location) const;  // 見 VfsPath::GetParent()
     // 同層的下一個、上一個資料夾或壓縮檔，順序與 List() 相同
     std::optional<VfsPath> NextSibling(const VfsPath& location, const SortOptions& sort = {});
     std::optional<VfsPath> PreviousSibling(const VfsPath& location, const SortOptions& sort = {});
-    std::optional<VfsPath> FindCover(const VfsPath& container);   // 封面：依自然排序的第一張圖片
-
-private:
-    IVfsBackend& BackendFor(const VfsPath& path);  // host 是壓縮檔時交給 ArchiveBackend
+    // 封面（依自然排序的第一張圖片）：與封面的顯示一起加入（M5）
 };
 ```
 
-- **FileSystemBackend**：以 `QDirIterator` 列出、`QFile` 讀取
+- **FileSystemBackend**：以 Qt 6.8 起提供的 `QDirListing` 列出，比 `QDirIterator` 快；Windows 上大小、修改時間與隱藏屬性直接來自系統的列舉結果。`QDirListing` 與 `QDirIterator` 都不回報錯誤，無法存取的資料夾看起來和空的一樣，所以結果是空的時，再以 `std::filesystem` 確認是真的空，還是找不到、不是資料夾或拒絕存取。不顯示隱藏檔與系統檔（`Thumbs.db`、`desktop.ini`、`.DS_Store`）。讀取以 `QFile`
 - **ArchiveBackend**：透過 `ArchiveReader`（見「壓縮檔讀取器」）存取壓縮檔，把壓縮檔內的路徑整理成資料夾結構，讓壓縮檔內的子資料夾也能導覽
 - **快取**：`Vfs` 快取最近列出的資料夾清單（同層計算會重複用到上一層的清單）；`ArchiveBackend` 保留最近使用的數個已開啟壓縮檔與其索引（LRU），在縮圖模式捲動大量壓縮檔時避免重複開啟
-- **執行緒安全**：`Vfs` 可從背景執行緒呼叫，內部快取以互斥鎖保護
+- **執行緒安全**：`Vfs` 可從背景執行緒呼叫；加入快取後，內部快取以互斥鎖保護
+- **測試**：以記憶體中的假後端（`tests/vfs/FakeBackend.h`）測試導覽，可以讓某個資料夾的列出暫停，測試連續切換
 
 #### 1.3 ContentNavigator（導覽控制器）
 
@@ -694,15 +719,24 @@ class ContentNavigator : public QObject {
 public:
     explicit ContentNavigator(Vfs& vfs, QObject* parent = nullptr);
 
-    void Navigate(const VfsPath& location);  // 前往資料夾或壓縮檔
+    // 前往資料夾或壓縮檔；select：列出後要選取的項目（例如命令列指定的圖片）
+    void Navigate(const VfsPath& location, const std::optional<VfsPath>& select = std::nullopt);
     VfsPath GetLocation() const;
-    QList<VfsNode> GetItems() const;         // 目前位置的所有項目
-    QList<VfsNode> GetImages() const;        // 只取圖片
+    QList<VfsNode> GetItems() const;           // 目前位置的所有項目（已排序）
+    QList<VfsNode> GetImages() const;          // 只取圖片
+    std::optional<VfsError> GetError() const;  // 列出失敗的原因
+    bool IsListing() const;
+    // ItemsReady 時要選取的項目：回到上一層或上一頁時，是剛才所在的資料夾
+    std::optional<VfsPath> GetSelection() const;
 
-    bool GoUp();                             // 上一層
-    bool GoToNextSibling();                  // 下一個資料夾或壓縮檔（例如下一卷）
+    void SetSortOptions(const SortOptions& sort, const std::optional<VfsPath>& select = std::nullopt);
+    void Refresh(const std::optional<VfsPath>& select = std::nullopt);  // 舊的項目保留到新的送達
+    void Clear();                                // 回到沒有位置的狀態
+
+    bool CanGoUp() const;
+    bool GoUp();                                 // 上一層，選取剛才所在的資料夾
+    bool GoToNextSibling();                      // 下一個資料夾或壓縮檔（例如下一卷）
     bool GoToPreviousSibling();
-    void Refresh();
 
     // 瀏覽記錄
     bool CanGoBack() const;
@@ -710,15 +744,14 @@ public:
     bool GoBack();
     bool GoForward();
 
-    // 起始位置
-    void SetHome(const VfsPath& location);
-    bool GoHome();
-
 signals:
     void LocationChanged(const VfsPath& location);  // 位置改變（內容可能還在列出中）
-    void ItemsReady();                              // 內容列出完成
+    void ItemsReady();                              // 列出完成或重新排序；失敗時見 GetError()
 };
 ```
+
+- 列出在自己的執行緒池中進行，網路磁碟機很慢時也不會擋住下一個資料夾；連續切換位置時，只採用最後一次的結果；解構時等背景工作結束
+- 起始位置（`SetHome`、`GoHome`）目前沒有用到，需要時再加
 
 書籤不由 `ContentNavigator` 管理，見「書架、書籤與閱讀進度的實作」。
 
@@ -1431,14 +1464,17 @@ struct ShortcutConflict {
 class KeyboardShortcutManager : public QObject {
     Q_OBJECT
 public:
-    static KeyboardShortcutManager& Instance();
+    // 不用 singleton：由主視窗建立並持有，測試各自建立
+    explicit KeyboardShortcutManager(QObject* parent = nullptr);
 
-    // 載入與儲存設定
-    void LoadFromSettings(const Settings& settings);
-    void SaveToSettings(Settings& settings) const;
+    // 套用 settings.json 中改寫的快速鍵（keyboard_shortcuts）；不合法或衝突的改回預設值，
+    // 回傳的警告寫入記錄檔。先全部套用再檢查衝突，兩個快速鍵互換也能成立
+    QStringList LoadFromSettings(const QJsonObject& shortcuts);
+    // 儲存：快速鍵設定介面（第四階段）時加入
 
-    // 建立 QAction 並加到 owner：全域動作的 owner 是主視窗，模式動作的 owner 是該模式的面板
-    QAction* CreateAction(KeyContext context, KeyAction action, QWidget* owner);
+    // 建立帶有快速鍵的 QAction（快速鍵改變時跟著更新）；全域動作加到主視窗、
+    // 模式動作加到該模式的面板（QWidget::addAction()）
+    QAction* CreateAction(KeyContext context, KeyAction action, QObject* parent);
 
     // 綁定與解除綁定
     bool BindShortcut(KeyContext context, KeyAction action, const QKeySequence& sequence);
@@ -1463,8 +1499,6 @@ signals:
     void ShortcutChanged(KeyContext context, KeyAction action);
 
 private:
-    KeyboardShortcutManager() = default;
-
     struct Binding {
         QKeySequence sequence;
         QAction* action = nullptr;  // 由 owner 擁有
@@ -1475,12 +1509,13 @@ private:
 
 **使用範例**：
 ```cpp
-// 初始化
-auto& shortcuts = KeyboardShortcutManager::Instance();
-shortcuts.LoadFromSettings(app_settings);
+// 初始化（主視窗的成員）
+KeyboardShortcutManager shortcuts;
+shortcuts.LoadFromSettings(settings.GetKeyboardShortcuts());
 
 // 全域動作：加到主視窗
 QAction* quit = shortcuts.CreateAction(KeyContext::Global, KeyAction::Quit, main_window);
+main_window->addAction(quit);
 QObject::connect(quit, &QAction::triggered, qApp, &QCoreApplication::quit);
 
 QAction* fullscreen = shortcuts.CreateAction(KeyContext::Global, KeyAction::ToggleFullscreen, main_window);
@@ -2201,13 +2236,18 @@ class TaskScheduler {
 
 ---
 
-**文件版本**：2.11
+**文件版本**：2.12
 **最後更新**：2026-11-13
 **狀態**：第一階段開發中，進度見 [roadmap.md](roadmap.md)
 
 **更新說明**：
 
-**v2.11（本次更新）**：
+**v2.12（本次更新）**：
+- 依 M3（檔案瀏覽）的實作更新虛擬檔案系統：列出時回報錯誤（`VfsError`、`VfsListing`）；讀取移到圖片解碼（M4）、封面移到縮圖顯示（M5）；`FileSystemBackend` 以 `QDirListing` 列出；`ContentNavigator` 加上要選取的項目、`Clear()`，不做起始位置
+- 自然排序的規則與位置（`utils/NaturalSort`）；快速鍵管理不用 singleton，設定的載入回傳警告
+- 目錄樹加入新的檔案與驗收用的測試資料腳本
+
+**v2.11**：
 - 新增「外觀」：整個介面的字體大小可以設定（`ui.font_size`），版面依字體大小計算；縮圖模式補上「縮圖大小」可以調整（`viewer.thumbnail_mode.thumbnail_size`，64–512 像素）。兩者的設定介面在第一階段的基本設定介面（1.3-5）
 - 開啟方式：沒有指定路徑時，開啟上次關閉時的位置（`viewer.last_location`）
 - 定下尺寸的方案：設定中的像素一律是邏輯像素；縮圖大小分十級，以 Ctrl+=、Ctrl+-、Ctrl+滾輪 調整；格子是正方形，欄數自動計算（移除 `columns` 設定）；名稱最多兩行；預覽模式的「原始大小」為實體像素 1:1
