@@ -26,8 +26,13 @@ qt_add_library(tsuzuku_core STATIC
     diagnostics/Logger.cpp
     diagnostics/Logger.h
     diagnostics/LogLevel.h
+    image/ColorManagement.cpp
+    image/ColorManagement.h
     image/FormatSniffer.cpp
     image/FormatSniffer.h
+    image/ImageDecoder.h
+    image/Orientation.cpp
+    image/Orientation.h
     utils/NaturalSort.cpp
     utils/NaturalSort.h
     vfs/ContentNavigator.cpp

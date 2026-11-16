@@ -58,8 +58,16 @@ tsuzuku_add_test(test_Logger
     SOURCES diagnostics/test_Logger.cpp
     LIBRARIES tsuzuku_core
 )
+tsuzuku_add_test(test_ColorManagement
+    SOURCES image/test_ColorManagement.cpp image/ImageCompare.h image/TestImages.h
+    LIBRARIES tsuzuku_core
+)
 tsuzuku_add_test(test_FormatSniffer
     SOURCES image/test_FormatSniffer.cpp
+    LIBRARIES tsuzuku_core
+)
+tsuzuku_add_test(test_Orientation
+    SOURCES image/test_Orientation.cpp
     LIBRARIES tsuzuku_core
 )
 tsuzuku_add_test(test_ImageCompare

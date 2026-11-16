@@ -1,0 +1,72 @@
+#pragma once
+
+#include <QByteArray>
+#include <QByteArrayView>
+#include <QColorSpace>
+#include <QImage>
+#include <QSize>
+#include <QString>
+#include <QStringList>
+
+#include <optional>
+
+#include "diagnostics/LoadError.h"
+#include "image/Orientation.h"
+
+namespace tsuzuku {
+
+// What the header of an image tells before decoding (docs/project_plan.md,
+// 圖片載入器): enough to check the pixel limit and lay out pages.
+struct ImageInfo {
+    QSize size;  // as stored, before the orientation is applied
+    Orientation orientation = Orientation::Normal;
+    int frame_count = 1;  // more than 1 for animations
+};
+
+struct DecodeOptions {
+    qint64 max_pixels = 0;  // width x height above this is refused; 0 for no limit
+    // Reserved for M5: decoders that can (JPEG, WebP) may decode smaller.
+    std::optional<QSize> target_size;
+};
+
+// Why a decoder failed: the reason and the library's message, in English.
+struct DecodeError {
+    LoadError::Reason reason = LoadError::Reason::Corrupt;
+    QString message;
+};
+
+// An image as decoded, before ImageLoader turns it upright and converts its
+// colours (docs/milestones/M4-image-decoding.md, 介面與 project_plan 的差異).
+struct DecodedImage {
+    // 8 bits per channel: Format_RGB32 or Format_ARGB32_Premultiplied, or
+    // Format_CMYK8888 for CMYK JPEG files.
+    QImage image;
+    Orientation orientation = Orientation::Normal;  // still to apply
+    QByteArray icc_profile;                         // still to apply; empty if none
+    QColorSpace declared_color_space;  // still to apply: from CICP codes (AVIF); invalid if none
+    bool srgb = false;     // the decoder already produced sRGB (libjxl): skip the conversion
+    int bit_depth = 8;     // of each channel in the file
+    int frame_count = 1;   // an animation shows its first frame until M12
+    QStringList warnings;  // for example a truncated file decoded in part
+};
+
+// Decodes one format from memory (docs/project_plan.md, 圖片載入器). Decoders
+// keep no state between calls, so one decoder can be used from several threads.
+class ImageDecoder {
+public:
+    virtual ~ImageDecoder() = default;
+
+    // The library and its version, e.g. "libjpeg-turbo 3.2.1".
+    virtual QString GetName() const = 0;
+
+    // Reads only the header. Nothing, with error filled, when the data cannot
+    // be read as this format.
+    virtual std::optional<ImageInfo> ReadInfo(QByteArrayView data, DecodeError* error) const = 0;
+
+    // Decodes the image (the first frame of an animation). Images with more
+    // pixels than options.max_pixels are refused before memory is allocated.
+    virtual std::optional<DecodedImage> Decode(QByteArrayView data, const DecodeOptions& options,
+                                               DecodeError* error) const = 0;
+};
+
+}  // namespace tsuzuku

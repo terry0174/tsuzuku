@@ -1,0 +1,113 @@
+#include "image/ColorManagement.h"
+
+namespace tsuzuku {
+
+namespace {
+
+// A name for the user: the profile's own description, or the primaries.
+QString Describe(const QColorSpace& space)
+{
+    if (!space.description().isEmpty()) {
+        return space.description();
+    }
+    switch (space.primaries()) {
+        case QColorSpace::Primaries::SRgb:
+            return QStringLiteral("sRGB primaries");
+        case QColorSpace::Primaries::AdobeRgb:
+            return QStringLiteral("Adobe RGB");
+        case QColorSpace::Primaries::DciP3D65:
+            return QStringLiteral("Display P3");
+        case QColorSpace::Primaries::ProPhotoRgb:
+            return QStringLiteral("ProPhoto RGB");
+        case QColorSpace::Primaries::Bt2020:
+            return QStringLiteral("BT.2020");
+        case QColorSpace::Primaries::Custom:
+            break;
+    }
+    return QStringLiteral("ICC profile");
+}
+
+// The 8-bit format the rest of the program uses.
+QImage ToDisplayFormat(const QImage& image)
+{
+    if (image.format() == QImage::Format_RGB32 ||
+        image.format() == QImage::Format_ARGB32_Premultiplied) {
+        return image;
+    }
+    return image.convertToFormat(image.hasAlphaChannel() ? QImage::Format_ARGB32_Premultiplied
+                                                         : QImage::Format_RGB32);
+}
+
+ColorConversion Unconverted(const QImage& image, const QString& description, const QString& warning)
+{
+    ColorConversion result{ToDisplayFormat(image), description, false, warning};
+    result.image.setColorSpace(QColorSpace::SRgb);
+    return result;
+}
+
+}  // namespace
+
+ColorConversion ConvertToSrgb(const QImage& image, const QByteArray& icc_profile,
+                              const QColorSpace& declared)
+{
+    QColorSpace source;
+    QString warning;
+    if (!icc_profile.isEmpty()) {
+        source = QColorSpace::fromIccProfile(icc_profile);
+        if (!source.isValid()) {
+            warning = QStringLiteral("the ICC profile cannot be used; colours not converted");
+        }
+    }
+    if (!source.isValid() && declared.isValid()) {
+        source = declared;
+    }
+
+    const bool cmyk = image.format() == QImage::Format_CMYK8888;
+    if (!source.isValid()) {
+        // CMYK without a profile: Qt's conversion uses the simple formula.
+        return Unconverted(image,
+                           icc_profile.isEmpty() ? QStringLiteral("sRGB")
+                                                 : QStringLiteral("unsupported ICC profile"),
+                           warning);
+    }
+    const QString description = Describe(source);
+    if (source == QColorSpace(QColorSpace::SRgb) && !cmyk) {
+        return Unconverted(image, QStringLiteral("sRGB"), warning);
+    }
+
+    QImage converted;
+    switch (source.colorModel()) {
+        case QColorSpace::ColorModel::Cmyk:
+            if (cmyk) {
+                QImage tagged = image;
+                tagged.setColorSpace(source);
+                converted = tagged.convertedToColorSpace(QColorSpace::SRgb, QImage::Format_RGB32);
+            }
+            break;
+        case QColorSpace::ColorModel::Gray: {
+            // Decoders give grey images as RGB; a grey profile needs grey pixels.
+            QImage gray = image.convertToFormat(QImage::Format_Grayscale8);
+            gray.setColorSpace(source);
+            converted = gray.convertedToColorSpace(QColorSpace::SRgb, QImage::Format_RGB32);
+            break;
+        }
+        case QColorSpace::ColorModel::Rgb:
+            if (!cmyk) {
+                QImage tagged = ToDisplayFormat(image);
+                tagged.setColorSpace(source);
+                converted = tagged.convertedToColorSpace(QColorSpace::SRgb);
+            }
+            break;
+        case QColorSpace::ColorModel::Undefined:
+            break;
+    }
+    if (converted.isNull()) {
+        return Unconverted(image, description,
+                           QStringLiteral("the colour space %1 does not fit the image; colours "
+                                          "not converted")
+                               .arg(description));
+    }
+    return ColorConversion{ToDisplayFormat(converted), description, true, warning};
+}
+
+}  // namespace tsuzuku
