@@ -49,6 +49,14 @@ private slots:
     void read_file_returnsTheBackendsBytes();
     void read_error_isPassedOn();
     void read_insideArchive_isUnsupported();
+    void findCover_folderWithImages_isTheFirstImageInNaturalOrder();
+    void findCover_noImagesHere_searchesTheFirstSubfolderTwoLevelsDown();
+    void findCover_imagesThreeLevelsDown_isNotFound();
+    void findCover_firstSubfolderHasNone_doesNotTryTheNext();
+    void findCover_noImages_isNotFound();
+    void findCover_archivesOnly_isNotFound();
+    void findCover_listingFails_isNotFound();
+    void findCover_insideArchive_isNotFound();
 
 private:
     // The example in docs/project_plan.md (虛擬檔案系統, 導覽範例).
@@ -295,6 +303,100 @@ void TestVfs::read_insideArchive_isUnsupported()
     QVERIFY(data.error.has_value());
     QCOMPARE(data.error->kind, VfsError::Kind::Unsupported);
     QCOMPARE(data.error->path, path);
+}
+
+void TestVfs::findCover_folderWithImages_isTheFirstImageInNaturalOrder()
+{
+    // 2.jpg before 10.jpg; neither the dates nor the sizes matter.
+    backend_->AddFolder(QStringLiteral("D:/c/images"),
+                        {{QStringLiteral("10.jpg"), NodeKind::Image, 100, 1},
+                         {QStringLiteral("2.jpg"), NodeKind::Image, 900, 9},
+                         {QStringLiteral("1.txt"), NodeKind::Other},
+                         {QStringLiteral("0 extras"), NodeKind::Folder}});
+    Vfs vfs(*backend_);
+    QCOMPARE(vfs.FindCover(Host(QStringLiteral("D:/c/images"))),
+             std::optional(Host(QStringLiteral("D:/c/images/2.jpg"))));
+    QCOMPARE(backend_->GetListCount(), 1);  // the subfolder is not looked into
+}
+
+void TestVfs::findCover_noImagesHere_searchesTheFirstSubfolderTwoLevelsDown()
+{
+    backend_->AddFolder(QStringLiteral("D:/c/series"),
+                        {{QStringLiteral("Vol 10"), NodeKind::Folder},
+                         {QStringLiteral("Vol 2"), NodeKind::Folder},
+                         {QStringLiteral("notes.txt"), NodeKind::Other}});
+    backend_->AddFolder(QStringLiteral("D:/c/series/Vol 2"),
+                        {{QStringLiteral("Chapter 1"), NodeKind::Folder}});
+    backend_->AddFolder(QStringLiteral("D:/c/series/Vol 2/Chapter 1"),
+                        {{QStringLiteral("002.png"), NodeKind::Image},
+                         {QStringLiteral("001.png"), NodeKind::Image}});
+    backend_->AddFolder(QStringLiteral("D:/c/series/Vol 10"),
+                        {{QStringLiteral("001.jpg"), NodeKind::Image}});
+    Vfs vfs(*backend_);
+    QCOMPARE(vfs.FindCover(Host(QStringLiteral("D:/c/series"))),
+             std::optional(Host(QStringLiteral("D:/c/series/Vol 2/Chapter 1/001.png"))));
+}
+
+void TestVfs::findCover_imagesThreeLevelsDown_isNotFound()
+{
+    backend_->AddFolder(QStringLiteral("D:/c/far"), {{QStringLiteral("1"), NodeKind::Folder}});
+    backend_->AddFolder(QStringLiteral("D:/c/far/1"), {{QStringLiteral("2"), NodeKind::Folder}});
+    backend_->AddFolder(QStringLiteral("D:/c/far/1/2"), {{QStringLiteral("3"), NodeKind::Folder}});
+    backend_->AddFolder(QStringLiteral("D:/c/far/1/2/3"),
+                        {{QStringLiteral("001.jpg"), NodeKind::Image}});
+    Vfs vfs(*backend_);
+    QCOMPARE(vfs.FindCover(Host(QStringLiteral("D:/c/far"))), std::optional<VfsPath>());
+    QCOMPARE(backend_->GetListCount(), 3);  // the folder and two levels below it
+}
+
+void TestVfs::findCover_firstSubfolderHasNone_doesNotTryTheNext()
+{
+    backend_->AddFolder(QStringLiteral("D:/c/first"), {{QStringLiteral("a"), NodeKind::Folder},
+                                                       {QStringLiteral("b"), NodeKind::Folder}});
+    backend_->AddFolder(QStringLiteral("D:/c/first/a"), {});
+    backend_->AddFolder(QStringLiteral("D:/c/first/b"),
+                        {{QStringLiteral("001.jpg"), NodeKind::Image}});
+    Vfs vfs(*backend_);
+    QCOMPARE(vfs.FindCover(Host(QStringLiteral("D:/c/first"))), std::optional<VfsPath>());
+}
+
+void TestVfs::findCover_noImages_isNotFound()
+{
+    backend_->AddFolder(QStringLiteral("D:/c/text"),
+                        {{QStringLiteral("notes.txt"), NodeKind::Other}});
+    backend_->AddFolder(QStringLiteral("D:/c/empty"), {});
+    Vfs vfs(*backend_);
+    QCOMPARE(vfs.FindCover(Host(QStringLiteral("D:/c/text"))), std::optional<VfsPath>());
+    QCOMPARE(vfs.FindCover(Host(QStringLiteral("D:/c/empty"))), std::optional<VfsPath>());
+}
+
+void TestVfs::findCover_archivesOnly_isNotFound()
+{
+    // Covers from archives come with reading archives (M9).
+    backend_->AddFolder(QStringLiteral("D:/c/volumes"),
+                        {{QStringLiteral("v1.zip"), NodeKind::Archive},
+                         {QStringLiteral("v2.cbz"), NodeKind::Archive}});
+    Vfs vfs(*backend_);
+    QCOMPARE(vfs.FindCover(Host(QStringLiteral("D:/c/volumes"))), std::optional<VfsPath>());
+    QCOMPARE(backend_->GetListCount(), 1);
+}
+
+void TestVfs::findCover_listingFails_isNotFound()
+{
+    backend_->AddFolder(QStringLiteral("D:/c/locked"),
+                        {{QStringLiteral("inside"), NodeKind::Folder}});
+    backend_->SetError(QStringLiteral("D:/c/locked/inside"), VfsError::Kind::AccessDenied);
+    Vfs vfs(*backend_);
+    QCOMPARE(vfs.FindCover(Host(QStringLiteral("D:/c/locked"))), std::optional<VfsPath>());
+    QCOMPARE(vfs.FindCover(Host(QStringLiteral("D:/c/missing"))), std::optional<VfsPath>());
+}
+
+void TestVfs::findCover_insideArchive_isNotFound()
+{
+    Vfs vfs(*backend_);
+    QCOMPARE(vfs.FindCover(VfsPath{QStringLiteral("D:/c/a.zip"), QStringLiteral("chapter 1")}),
+             std::optional<VfsPath>());
+    QCOMPARE(backend_->GetListCount(), 0);
 }
 
 }  // namespace tsuzuku

@@ -6,6 +6,7 @@
 #include <QUrl>
 
 #include "diagnostics/LogCategories.h"
+#include "utils/NaturalSort.h"
 
 namespace tsuzuku {
 
@@ -81,6 +82,40 @@ std::optional<VfsPath> Vfs::NextSibling(const VfsPath& location, const SortOptio
 std::optional<VfsPath> Vfs::PreviousSibling(const VfsPath& location, const SortOptions& sort)
 {
     return Sibling(location, sort, -1);
+}
+
+std::optional<VfsPath> Vfs::FindCover(const VfsPath& folder)
+{
+    // The first image and subfolder by name, found in one pass over the
+    // unsorted listing: a large folder is not sorted just for its cover.
+    const NaturalCollator collator;
+    VfsPath current = folder;
+    for (int depth = 0; depth <= kCoverDepth && current.inner.isEmpty(); ++depth) {
+        const VfsListing listing = file_system_.List(current);
+        if (listing.error) {
+            qCDebug(lcVfs).noquote() << "No cover:" << listing.error->ToLogString();
+            return std::nullopt;
+        }
+        const VfsNode* image = nullptr;
+        const VfsNode* subfolder = nullptr;
+        for (const VfsNode& node : listing.nodes) {
+            const VfsNode** first = node.kind == NodeKind::Image    ? &image
+                                    : node.kind == NodeKind::Folder ? &subfolder
+                                                                    : nullptr;
+            if (first != nullptr &&
+                (*first == nullptr || collator.Compare(node.name, (*first)->name) < 0)) {
+                *first = &node;
+            }
+        }
+        if (image != nullptr) {
+            return image->path;
+        }
+        if (subfolder == nullptr) {
+            return std::nullopt;
+        }
+        current = subfolder->path;
+    }
+    return std::nullopt;
 }
 
 std::optional<VfsPath> Vfs::Sibling(const VfsPath& location, const SortOptions& sort, int step)

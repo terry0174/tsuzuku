@@ -41,6 +41,15 @@ public:
     std::optional<VfsPath> NextSibling(const VfsPath& location, const SortOptions& sort = {});
     std::optional<VfsPath> PreviousSibling(const VfsPath& location, const SortOptions& sort = {});
 
+    // The cover of a folder (docs/project_plan.md, 縮圖模式): its first image
+    // in natural order of the names, whatever the sort order; when it has no
+    // images, the cover of its first subfolder, at most kCoverDepth levels
+    // down. Nothing when there is none, or a folder on the way cannot be
+    // listed. Only images by their extension; archives are not looked into
+    // yet (M9). Call it from a background thread.
+    static constexpr int kCoverDepth = 2;
+    std::optional<VfsPath> FindCover(const VfsPath& folder);
+
 private:
     std::optional<VfsPath> Sibling(const VfsPath& location, const SortOptions& sort, int step);
 
