@@ -3,6 +3,7 @@
 #include <QDateTime>
 #include <QList>
 #include <QString>
+#include <QStringList>
 #include <QStringView>
 
 #include "vfs/VfsPath.h"
@@ -15,6 +16,10 @@ enum class NodeKind { Folder, Archive, Image, Other };
 // large folders. The real format is checked from the file header when the file
 // is opened. Never returns Folder.
 NodeKind KindFromFileName(QStringView name);
+
+// The extensions of the supported images and archives: lowercase, without the dot.
+QStringList ImageExtensions();
+QStringList ArchiveExtensions();
 
 // An item in a folder or archive. A value type: it can be copied between threads.
 struct VfsNode {

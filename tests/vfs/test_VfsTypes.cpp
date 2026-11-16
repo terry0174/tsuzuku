@@ -48,6 +48,7 @@ private slots:
     void equality_differentInner_isNotEqual();
     void kindFromFileName_extension_returnsKind_data();
     void kindFromFileName_extension_returnsKind();
+    void extensions_everyListedOne_isRecognized();
     void toLogString_accessDenied_mentionsKindPathAndDetail();
     void toLogString_withoutDetail_hasNoParentheses();
 };
@@ -210,6 +211,20 @@ void TestVfsTypes::kindFromFileName_extension_returnsKind()
     QFETCH(QString, name);
     QFETCH(NodeKind, kind);
     QCOMPARE(KindFromFileName(name), kind);
+}
+
+void TestVfsTypes::extensions_everyListedOne_isRecognized()
+{
+    // The Open dialog builds its filter from these lists.
+    QVERIFY(ImageExtensions().contains(QStringLiteral("jxl")));
+    QVERIFY(ArchiveExtensions().contains(QStringLiteral("cbz")));
+    for (const QString& extension : ImageExtensions()) {
+        QCOMPARE(KindFromFileName(QStringLiteral("a.") + extension), NodeKind::Image);
+        QCOMPARE(extension, extension.toLower());
+    }
+    for (const QString& extension : ArchiveExtensions()) {
+        QCOMPARE(KindFromFileName(QStringLiteral("a.") + extension), NodeKind::Archive);
+    }
 }
 
 void TestVfsTypes::toLogString_accessDenied_mentionsKindPathAndDetail()

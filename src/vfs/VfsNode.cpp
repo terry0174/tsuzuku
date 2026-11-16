@@ -38,7 +38,27 @@ bool IsOneOf(QStringView extension, const Extensions& extensions)
     return false;
 }
 
+template <typename Extensions>
+QStringList ToStringList(const Extensions& extensions)
+{
+    QStringList list;
+    for (const char16_t* extension : extensions) {
+        list << QString::fromUtf16(extension);
+    }
+    return list;
+}
+
 }  // namespace
+
+QStringList ImageExtensions()
+{
+    return ToStringList(kImageExtensions);
+}
+
+QStringList ArchiveExtensions()
+{
+    return ToStringList(kArchiveExtensions);
+}
 
 NodeKind KindFromFileName(QStringView name)
 {

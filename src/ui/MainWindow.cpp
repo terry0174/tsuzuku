@@ -451,10 +451,8 @@ std::optional<VfsPath> MainWindow::GetSelectedPath() const
 void MainWindow::OnOpenFile()
 {
     QString patterns;
-    for (const char* extension :
-         {"jpg",  "jpeg", "jpe", "jfif", "png", "gif", "webp", "avif", "jxl", "tif",
-          "tiff", "bmp",  "zip", "cbz",  "rar", "cbr", "7z",   "cb7",  "tar", "cbt"}) {
-        patterns += QStringLiteral("*.%1 ").arg(QLatin1String(extension));
+    for (const QString& extension : ImageExtensions() + ArchiveExtensions()) {
+        patterns += QStringLiteral("*.%1 ").arg(extension);
     }
     const QString filters = tr("Images and archives (%1)").arg(patterns.trimmed()) +
                             QStringLiteral(";;") + tr("All files (*)");
