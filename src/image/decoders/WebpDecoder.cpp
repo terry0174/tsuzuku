@@ -186,17 +186,19 @@ std::optional<DecodedImage> WebpDecoder::Decode(QByteArrayView data, const Decod
         SetDecodeError(error, ReasonFor(status), StatusText(status));
         return std::nullopt;
     }
+    // For an animation, the size is the canvas of the VP8X chunk, which
+    // libwebp's animation decoder allocates as a whole at once: check first.
+    if (options.max_pixels > 0 && qint64(features.width) * features.height > options.max_pixels) {
+        SetDecodeError(error, LoadError::Reason::TooLarge,
+                       QStringLiteral("%1 x %2 pixels").arg(features.width).arg(features.height));
+        return std::nullopt;
+    }
     if (features.has_animation) {
         std::optional<DecodedImage> decoded = DecodeFirstFrame(data, options, error);
         if (decoded) {
             decoded->icc_profile = Demuxer(data).IccProfile();
         }
         return decoded;
-    }
-    if (options.max_pixels > 0 && qint64(features.width) * features.height > options.max_pixels) {
-        SetDecodeError(error, LoadError::Reason::TooLarge,
-                       QStringLiteral("%1 x %2 pixels").arg(features.width).arg(features.height));
-        return std::nullopt;
     }
     QImage image(features.width, features.height, QImage::Format_ARGB32_Premultiplied);
     if (image.isNull()) {

@@ -30,6 +30,8 @@ private slots:
     void decode_truncatedOpaqueFile_fillsTheRestOpaque();
     void decode_animationOfOneFrame_hasNoWarning();
     void decode_truncatedFileWithProfile_keepsTheProfile();
+    void decode_animationOverThePixelLimit_isRefused();
+    void decode_animationOfFourGigabytes_isRefused();
 };
 
 void TestWebpDecoder::decode_testImages_matchTheManifest_data()
@@ -142,6 +144,34 @@ void TestWebpDecoder::decode_truncatedFileWithProfile_keepsTheProfile()
     const QColorSpace space = QColorSpace::fromIccProfile(decoded->icc_profile);
     QVERIFY(space.isValid());
     QCOMPARE(space.primaries(), QColorSpace::Primaries::DciP3D65);
+}
+
+void TestWebpDecoder::decode_animationOverThePixelLimit_isRefused()
+{
+    // An animation declares its canvas in the VP8X chunk, and libwebp's
+    // animation decoder allocates all of it at once: the limit comes first.
+    QByteArray data = ReadTestImage(QStringLiteral("webp/animated-one-frame.webp"));
+    QCOMPARE(data.mid(12, 4), QByteArray("VP8X"));
+    // The canvas height minus 1, 24 bits at offset 27: 99999, so 64 x 100000.
+    data[27] = '\x9F';
+    data[28] = '\x86';
+    data[29] = '\x01';
+    DecodeError error;
+    QVERIFY(!WebpDecoder().Decode(data, DecodeOptions{1'000'000, std::nullopt}, &error));
+    QCOMPARE(error.reason, LoadError::Reason::TooLarge);
+}
+
+void TestWebpDecoder::decode_animationOfFourGigabytes_isRefused()
+{
+    // Found by fuzz_webp in CI (2026-11-16): a canvas of 64 x 16711728 pixels,
+    // which libwebp tried to allocate (4 GB) before the limit was checked.
+    const QByteArray data = QByteArray::fromBase64(
+        "UklGRtgAAABXRUJQVlA4WAoAAAACAAAAPwAALwD/QU5JTQYAAAD/////AABBTk1GUgAAAAAAAAAAAD8AAC8AAPQB"
+        "AAJWUDhMOgAAAC8/wAsAHyAQIHZ0SNMpTE3bBgy38IfSe14CAUKJLM2y5j++FWA5IBIg8aQnPWmiEyP6PwHFo2/D"
+        "QU5voE1GUgAAAAAAAAAAAD8AAC8AAPQAAAAA");
+    DecodeError error;
+    QVERIFY(!WebpDecoder().Decode(data, DecodeOptions{4'000'000, std::nullopt}, &error));
+    QCOMPARE(error.reason, LoadError::Reason::TooLarge);
 }
 
 }  // namespace tsuzuku
