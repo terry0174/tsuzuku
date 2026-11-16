@@ -4,3 +4,9 @@
 # 批次檔一律以 CRLF checkout：cmd.exe 在 LF 換行的批次檔中可能找不到標籤
 *.cmd text eol=crlf
 *.bat text eol=crlf
+
+# 測試圖片集照原樣保存、不轉換換行：有些損毀或未知格式的檔案看起來像文字，
+# 轉換後內容就變了（說明與 manifest 除外）
+tests/images/** binary
+tests/images/README.md text
+tests/images/manifest.json text
