@@ -171,7 +171,7 @@ ERROR    HEIC    -          -       -                        -  004.heic  decode
 - [x] 5. **解碼器介面、`Orientation`、`ColorManagement`**：EXIF 解析與八種方向的套用、ICC 與 CICP 轉成 sRGB
   - 測試：`tests/image/test_Orientation.cpp`（含損毀的 EXIF）、`tests/image/test_ColorManagement.cpp`
 - [x] 6. **JPEG 解碼器**（libjpeg-turbo）
-- [ ] 7. **PNG 解碼器**（libpng）
+- [x] 7. **PNG 解碼器**（libpng）
 - [ ] 8. **WebP 解碼器**（libwebp）
 - [ ] 9. **AVIF 解碼器**（libavif + dav1d）
 - [ ] 10. **JPEG XL 解碼器**（libjxl）
@@ -210,6 +210,10 @@ ERROR    HEIC    -          -       -                        -  004.heic  decode
 3. **CI**：可以，實作完成、交付驗收前執行一次
 
 ## 實作時的決定
+
+1. **測試圖片的第二意見**：產生的圖片除了與參考圖比對，也以 Qt 自己的讀取器（JPEG、PNG）讀一次，確認產生器寫出的就是 manifest 所說的樣子（方向、顏色），避免產生器與解碼器犯同樣的錯而互相掩蓋
+2. **libpng 的錯誤處理**：libpng 以 `setjmp`／`longjmp` 回報錯誤（C++ 中也是它文件上的用法）。呼叫 `setjmp` 的兩個函式不放任何有解構子的物件，跳回時不會略過解構；MSVC 對 C++ 中的 `setjmp` 一律警告（C4611），只在這兩個函式關閉這個警告並註明理由。另外兩種做法都不合適：libpng 的簡化介面拿不到 ICC 描述檔，也無法保留被截斷檔案已讀到的列；從 C 的程式碼中丟出 C++ 例外則不具可攜性
+3. **被截斷的 PNG 保留已讀到的列**，並在警告中說明讀到第幾列，與瀏覽器相同。PNG 的 gAMA、cHRM 不套用（只用 ICC），與多數看圖軟體相同
 
 ## 驗收說明
 

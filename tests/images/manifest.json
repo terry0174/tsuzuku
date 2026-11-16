@@ -100,6 +100,84 @@
             "description": "stored turned, with EXIF orientation 8",
             "file": "jpeg/orientation-8.jpg",
             "reference": "reference/pattern-rgb.png"
+        },
+        {
+            "compare": "exact",
+            "description": "8-bit RGB",
+            "file": "png/rgb.png",
+            "reference": "reference/pattern-rgb.png"
+        },
+        {
+            "compare": "exact",
+            "description": "8-bit RGB with alpha",
+            "file": "png/rgba.png",
+            "reference": "reference/pattern-rgba.png"
+        },
+        {
+            "compare": "exact",
+            "description": "8-bit grey",
+            "file": "png/gray.png",
+            "reference": "reference/pattern-gray.png"
+        },
+        {
+            "compare": "exact",
+            "description": "4-colour palette",
+            "file": "png/palette.png",
+            "reference": "reference/pattern-rgb.png"
+        },
+        {
+            "compare": "exact",
+            "description": "palette with alpha (tRNS)",
+            "file": "png/palette-transparent.png",
+            "reference": "reference/pattern-rgba.png"
+        },
+        {
+            "compare": "exact",
+            "description": "16-bit RGB",
+            "file": "png/16bit.png",
+            "reference": "reference/pattern-rgb.png"
+        },
+        {
+            "compare": "exact",
+            "description": "16-bit RGB with alpha",
+            "file": "png/16bit-rgba.png",
+            "reference": "reference/pattern-rgba.png"
+        },
+        {
+            "compare": "exact",
+            "description": "Adam7 interlaced",
+            "file": "png/interlaced.png",
+            "reference": "reference/pattern-rgb.png"
+        },
+        {
+            "compare": "exact",
+            "description": "Display P3 colours with its profile",
+            "file": "png/icc-display-p3.png",
+            "reference": "reference/pattern-rgb.png"
+        },
+        {
+            "compare": "partial",
+            "description": "cut in the image data: the rows read are kept, with a warning",
+            "file": "broken/png-truncated.png",
+            "reference": "reference/pattern-rgb.png",
+            "warning": "truncated"
+        },
+        {
+            "description": "a byte of the image data changed: CRC error",
+            "error": "corrupt",
+            "file": "broken/png-crc.png"
+        },
+        {
+            "description": "the header says 100000 x 100000",
+            "error": "too_large",
+            "file": "broken/png-huge.png"
+        },
+        {
+            "compare": "exact",
+            "description": "a PNG file named .jpg",
+            "file": "other/png-named.jpg",
+            "reference": "reference/pattern-rgb.png",
+            "warning": "extension"
         }
     ],
     "version": 1

@@ -25,7 +25,7 @@ int main(int argc, char* argv[])
 
     tsuzuku::test_images::Generator generator(QDir(arguments.first()).absolutePath());
     if (!generator.WriteReferences() || !tsuzuku::test_images::AddJpegCases(generator) ||
-        !generator.WriteManifest()) {
+        !tsuzuku::test_images::AddPngCases(generator) || !generator.WriteManifest()) {
         err << "Failed: " << generator.GetError() << '\n';
         return 1;
     }

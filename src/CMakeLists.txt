@@ -35,6 +35,8 @@ qt_add_library(tsuzuku_core STATIC
     image/ImageDecoder.h
     image/decoders/JpegDecoder.cpp
     image/decoders/JpegDecoder.h
+    image/decoders/PngDecoder.cpp
+    image/decoders/PngDecoder.h
     image/Orientation.cpp
     image/Orientation.h
     utils/NaturalSort.cpp
