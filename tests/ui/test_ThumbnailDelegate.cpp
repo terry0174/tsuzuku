@@ -71,16 +71,17 @@ void TestThumbnailDelegate::colorsFor_state_followsVsCodeLists_data()
     QTest::addColumn<QColor>("outline");
     QTest::addColumn<QColor>("text");
 
-    const int selected = QStyle::State_Selected;
-    const int focus = QStyle::State_HasFocus;
-    const int hover = QStyle::State_MouseOver;
+    const int enabled = QStyle::State_Enabled;
+    const int selected = enabled | QStyle::State_Selected;
+    const int focus = enabled | QStyle::State_HasFocus;
+    const int hover = enabled | QStyle::State_MouseOver;
     for (const QByteArray name : {QByteArray("dark"), QByteArray("light")}) {
         const ThemeColors& c = ThemeByName(name);
         const auto row = [&name](const char* what) -> QTestData& {
             return QTest::newRow(qPrintable(
                 QStringLiteral("%1: %2").arg(QString::fromLatin1(name), QLatin1String(what))));
         };
-        row("normal") << name << 0 << QColor() << QColor() << c.text;
+        row("normal") << name << enabled << QColor() << QColor() << c.text;
         row("hovered") << name << hover << c.list_hover << QColor() << c.text;
         // The list has the focus: the selection colour and the accent outline.
         row("selected") << name << (selected | focus) << c.list_selection << c.accent
@@ -92,6 +93,9 @@ void TestThumbnailDelegate::colorsFor_state_followsVsCodeLists_data()
                                   << c.list_inactive_selection_text;
         // The current item without a selection still shows where the focus is.
         row("current, not selected") << name << focus << QColor() << c.accent << c.text;
+        // A disabled list dims the names, as the style did.
+        row("disabled") << name << 0 << QColor() << QColor()
+                        << BlendOver(c.text_disabled, c.content);
     }
 }
 

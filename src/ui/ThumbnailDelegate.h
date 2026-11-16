@@ -29,7 +29,8 @@ public:
 
     // The colours for the state of an item: selected, hovered, and whether
     // the list has the focus (QStyle::State_HasFocus, given to the current
-    // item while the list has the focus in the active window).
+    // item while the list has the focus in the active window). Without
+    // QStyle::State_Enabled, the name is dimmed.
     static CellColors ColorsFor(QStyle::State state, const ThemeColors& colors);
 
     // The geometry of a cell, in logical pixels.

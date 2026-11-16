@@ -88,6 +88,9 @@ ThumbnailDelegate::CellColors ThumbnailDelegate::ColorsFor(QStyle::State state,
     if (focus) {
         cell.outline = colors.accent;
     }
+    if (!state.testFlag(QStyle::State_Enabled)) {
+        cell.text = BlendOver(colors.text_disabled, colors.content);
+    }
     return cell;
 }
 
