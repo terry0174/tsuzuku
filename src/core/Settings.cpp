@@ -23,6 +23,7 @@ const QString kWindowGeometry = QStringLiteral("ui.window_geometry");
 const QString kLogLevel = QStringLiteral("diagnostics.log_level");
 const QString kMaxLogFiles = QStringLiteral("diagnostics.max_log_files");
 const QString kFontSize = QStringLiteral("ui.font_size");
+const QString kTheme = QStringLiteral("ui.theme");
 const QString kSortKey = QStringLiteral("viewer.sort.key");
 const QString kSortDescending = QStringLiteral("viewer.sort.descending");
 const QString kLastLocationHost = QStringLiteral("viewer.last_location.host");
@@ -90,6 +91,11 @@ bool IsFontSize(const QJsonValue& value)
     return IsWholeNumber(value, 0, 0) || IsWholeNumber(value, kSmallestFontSize, kLargestFontSize);
 }
 
+bool IsTheme(const QJsonValue& value)
+{
+    return IsOneOf(value, {"dark", "light", "system"});
+}
+
 bool IsThumbnailSize(const QJsonValue& value)
 {
     return IsWholeNumber(value, kSmallestThumbnailSize, kLargestThumbnailSize);
@@ -130,6 +136,7 @@ const QList<KnownKey>& KnownKeys()
         {kLogLevel, QStringLiteral("info"), IsLogLevel},
         {kMaxLogFiles, kDefaultMaxLogFiles, IsMaxLogFiles},
         {kFontSize, 0, IsFontSize},
+        {kTheme, QStringLiteral("dark"), IsTheme},
         {kSortKey, QStringLiteral("name"), IsSortKey},
         {kSortDescending, false, IsBool},
         {kLastLocationHost, QString(), IsString},
@@ -355,6 +362,18 @@ int Settings::GetMaxLogFiles() const
 int Settings::GetFontSize() const
 {
     return ValidValue(root_, kFontSize).toInt();
+}
+
+ThemePreference Settings::GetTheme() const
+{
+    const QString theme = ValidValue(root_, kTheme).toString();
+    if (theme == QLatin1String("light")) {
+        return ThemePreference::Light;
+    }
+    if (theme == QLatin1String("system")) {
+        return ThemePreference::System;
+    }
+    return ThemePreference::Dark;
 }
 
 SortOptions Settings::GetSortOptions() const

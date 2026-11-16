@@ -5,6 +5,7 @@
 #include <QString>
 #include <QStringList>
 
+#include "core/ThemePreference.h"
 #include "diagnostics/LogLevel.h"
 #include "vfs/VfsNode.h"
 #include "vfs/VfsPath.h"
@@ -57,6 +58,10 @@ public:
     // ui.font_size: the size of the whole UI in points, 8-32; 0 (the
     // default) keeps the system's size
     int GetFontSize() const;
+
+    // ui.theme: "dark" (default), "light" or "system" (follows the operating
+    // system)
+    ThemePreference GetTheme() const;
 
     // viewer.sort: key "name" (default), "modified" or "size"; descending
     SortOptions GetSortOptions() const;

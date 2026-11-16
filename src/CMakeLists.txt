@@ -14,6 +14,7 @@ qt_add_library(tsuzuku_core STATIC
     core/KeyboardShortcutManager.h
     core/Settings.cpp
     core/Settings.h
+    core/ThemePreference.h
     diagnostics/EnvironmentInfo.cpp
     diagnostics/EnvironmentInfo.h
     diagnostics/LogCategories.cpp

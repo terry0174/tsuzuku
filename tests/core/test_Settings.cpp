@@ -40,6 +40,8 @@ private slots:
     void load_sortKey_readsEveryKey_data();
     void load_sortKey_readsEveryKey();
     void load_keyboardShortcuts_returnsObject();
+    void load_theme_readsEveryTheme_data();
+    void load_theme_readsEveryTheme();
 
 private:
     QString SettingsPath() const { return dir_->filePath(QStringLiteral("settings.json")); }
@@ -83,6 +85,7 @@ void TestSettings::load_missingFile_usesDefaults()
     QCOMPARE(settings.GetLogLevel(), LogLevel::Info);
     QCOMPARE(settings.GetMaxLogFiles(), 10);
     QCOMPARE(settings.GetFontSize(), 0);
+    QCOMPARE(settings.GetTheme(), ThemePreference::Dark);
     QCOMPARE(settings.GetThumbnailSize(), 200);
     QCOMPARE(settings.GetSortOptions(), SortOptions{});
     QVERIFY(settings.GetLastLocation().host.isEmpty());
@@ -126,6 +129,7 @@ void TestSettings::save_writesEveryKnownKey()
     QCOMPARE(diagnostics.value(QStringLiteral("log_level")).toString(), QStringLiteral("info"));
     QCOMPARE(diagnostics.value(QStringLiteral("max_log_files")).toInt(), 10);
     QCOMPARE(ui.value(QStringLiteral("font_size")).toInt(-1), 0);
+    QCOMPARE(ui.value(QStringLiteral("theme")).toString(), QStringLiteral("dark"));
     const QJsonObject viewer = root.value(QStringLiteral("viewer")).toObject();
     const QJsonObject sort = viewer.value(QStringLiteral("sort")).toObject();
     QCOMPARE(sort.value(QStringLiteral("key")).toString(), QStringLiteral("name"));
@@ -310,7 +314,7 @@ void TestSettings::save_unwritableLocation_fails()
 void TestSettings::load_viewerAndUiInvalidValues_useDefaults()
 {
     WriteSettingsFile(R"({
-        "ui": { "font_size": "big" },
+        "ui": { "font_size": "big", "theme": "blue" },
         "viewer": {
             "sort": { "key": "colour", "descending": "yes" },
             "last_location": { "host": 5, "inner": [] },
@@ -322,14 +326,15 @@ void TestSettings::load_viewerAndUiInvalidValues_useDefaults()
     const Settings::LoadResult result = settings.Load();
 
     QCOMPARE(settings.GetFontSize(), 0);
+    QCOMPARE(settings.GetTheme(), ThemePreference::Dark);
     QCOMPARE(settings.GetSortOptions(), SortOptions{});
     QVERIFY(settings.GetLastLocation().host.isEmpty());
     QCOMPARE(settings.GetThumbnailSize(), 200);
     QVERIFY(settings.GetKeyboardShortcuts().isEmpty());
 
     const QString warnings = result.warnings.join(QLatin1Char('\n'));
-    QCOMPARE(result.warnings.size(), 7);
-    for (const char* key : {"ui.font_size", "viewer.sort.key", "viewer.sort.descending",
+    QCOMPARE(result.warnings.size(), 8);
+    for (const char* key : {"ui.font_size", "ui.theme", "viewer.sort.key", "viewer.sort.descending",
                             "viewer.last_location.host", "viewer.last_location.inner",
                             "viewer.thumbnail_mode.thumbnail_size", "keyboard_shortcuts"}) {
         QVERIFY2(warnings.contains(QLatin1String(key)), qPrintable(warnings));
@@ -412,6 +417,30 @@ void TestSettings::load_keyboardShortcuts_returnsObject()
     const QJsonObject global =
         settings.GetKeyboardShortcuts().value(QStringLiteral("global")).toObject();
     QCOMPARE(global.value(QStringLiteral("go_up")).toString(), QStringLiteral("Alt+Up"));
+}
+
+void TestSettings::load_theme_readsEveryTheme_data()
+{
+    QTest::addColumn<QByteArray>("value");
+    QTest::addColumn<ThemePreference>("expected");
+    QTest::addColumn<bool>("valid");
+    QTest::newRow("dark") << QByteArray("dark") << ThemePreference::Dark << true;
+    QTest::newRow("light") << QByteArray("light") << ThemePreference::Light << true;
+    QTest::newRow("system") << QByteArray("system") << ThemePreference::System << true;
+    // The values are lowercase, like the other settings.
+    QTest::newRow("wrong case") << QByteArray("Light") << ThemePreference::Dark << false;
+}
+
+void TestSettings::load_theme_readsEveryTheme()
+{
+    QFETCH(QByteArray, value);
+    QFETCH(ThemePreference, expected);
+    QFETCH(bool, valid);
+    WriteSettingsFile(R"({ "ui": { "theme": ")" + value + R"(" } })");
+    Settings settings(SettingsPath());
+    const Settings::LoadResult result = settings.Load();
+    QCOMPARE(settings.GetTheme(), expected);
+    QCOMPARE(result.warnings.isEmpty(), valid);
 }
 
 }  // namespace tsuzuku
