@@ -112,6 +112,28 @@
       "inherits": ["linux", "release"]
     },
     {
+      "name": "fuzz",
+      "hidden": true,
+      "description": "The fuzz targets (fuzz/, docs/BUILD.md), instrumented with AddressSanitizer: a release build, as MSVC's sanitizer does not work with Debug's run-time checks",
+      "inherits": "release",
+      "cacheVariables": {
+        "TSUZUKU_BUILD_FUZZERS": "ON",
+        "TSUZUKU_BUILD_TESTS": "OFF",
+        "TSUZUKU_BUILD_TOOLS": "OFF"
+      }
+    },
+    {
+      "name": "windows-fuzz",
+      "displayName": "Windows fuzz targets (MSVC)",
+      "inherits": ["windows", "fuzz"]
+    },
+    {
+      "name": "linux-fuzz",
+      "displayName": "Linux fuzz targets (Clang)",
+      "inherits": ["linux", "fuzz"],
+      "cacheVariables": { "CMAKE_CXX_COMPILER": "clang++" }
+    },
+    {
       "name": "ci",
       "hidden": true,
       "description": "CI (.github/workflows/ci.yml): release-only vcpkg triplets from vcpkg-triplets/; install-qt-action sets QT_ROOT_DIR",
@@ -136,6 +158,12 @@
       "displayName": "CI Linux",
       "inherits": ["ci", "linux-release"],
       "cacheVariables": { "VCPKG_TARGET_TRIPLET": "x64-linux-release" }
+    },
+    {
+      "name": "ci-linux-fuzz",
+      "displayName": "CI Linux fuzz targets",
+      "inherits": ["ci", "linux-fuzz"],
+      "cacheVariables": { "VCPKG_TARGET_TRIPLET": "x64-linux-release" }
     }
   ],
   "buildPresets": [
@@ -145,9 +173,12 @@
     { "name": "macos-release", "configurePreset": "macos-release" },
     { "name": "linux-debug", "configurePreset": "linux-debug" },
     { "name": "linux-release", "configurePreset": "linux-release" },
+    { "name": "windows-fuzz", "configurePreset": "windows-fuzz" },
+    { "name": "linux-fuzz", "configurePreset": "linux-fuzz" },
     { "name": "ci-windows", "configurePreset": "ci-windows" },
     { "name": "ci-macos", "configurePreset": "ci-macos" },
-    { "name": "ci-linux", "configurePreset": "ci-linux" }
+    { "name": "ci-linux", "configurePreset": "ci-linux" },
+    { "name": "ci-linux-fuzz", "configurePreset": "ci-linux-fuzz", "targets": ["fuzzers"] }
   ],
   "testPresets": [
     {

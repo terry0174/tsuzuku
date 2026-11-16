@@ -17,6 +17,7 @@ project(Tsuzuku
 
 option(TSUZUKU_BUILD_TESTS "Build the unit tests" ON)
 option(TSUZUKU_BUILD_TOOLS "Build the developer tools (decode check, test image generator)" ON)
+option(TSUZUKU_BUILD_FUZZERS "Build the fuzz targets (libFuzzer and AddressSanitizer; Clang or MSVC)" OFF)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -53,6 +54,35 @@ find_package(LibArchive 3.6 REQUIRED)
 include(cmake/CompilerWarnings.cmake)
 include(cmake/RuntimeDlls.cmake)
 
+# The fuzz targets (fuzz/, docs/BUILD.md): everything built here is then
+# instrumented with AddressSanitizer and with libFuzzer's coverage, so that
+# the fuzzer finds its way into the program's code. Third-party libraries are
+# not instrumented.
+if(TSUZUKU_BUILD_FUZZERS)
+    # Only the fuzz targets link libFuzzer's runtime, which instrumented code
+    # needs: the program, the tests and the tools are not built.
+    if(TSUZUKU_BUILD_TESTS OR TSUZUKU_BUILD_TOOLS)
+        message(FATAL_ERROR "TSUZUKU_BUILD_FUZZERS builds only the fuzz targets: turn "
+                            "TSUZUKU_BUILD_TESTS and TSUZUKU_BUILD_TOOLS off (the fuzz presets do)")
+    endif()
+    if(MSVC)
+        # AddressSanitizer does not work with the run-time checks (/RTC) of
+        # Debug builds.
+        if(CMAKE_BUILD_TYPE STREQUAL "Debug")
+            message(FATAL_ERROR "Fuzz with a RelWithDebInfo build: see docs/BUILD.md")
+        endif()
+        add_compile_options(/fsanitize=address /fsanitize-coverage=inline-8bit-counters
+                            /fsanitize-coverage=edge /fsanitize-coverage=trace-cmp
+                            /fsanitize-coverage=trace-div)
+        add_link_options(/INCREMENTAL:NO)
+    elseif(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+        add_compile_options(-fsanitize=address,fuzzer-no-link -fno-omit-frame-pointer)
+        add_link_options(-fsanitize=address)
+    else()
+        message(FATAL_ERROR "TSUZUKU_BUILD_FUZZERS needs Clang or MSVC")
+    endif()
+endif()
+
 add_subdirectory(src)
 
 if(TSUZUKU_BUILD_TOOLS)
@@ -62,4 +92,8 @@ endif()
 if(TSUZUKU_BUILD_TESTS)
     enable_testing()
     add_subdirectory(tests)
+endif()
+
+if(TSUZUKU_BUILD_FUZZERS)
+    add_subdirectory(fuzz)
 endif()

@@ -181,7 +181,7 @@ ERROR    HEIC    -          -       -                        -  004.heic  decode
   - 測試：`tests/image/test_ImageLoader.cpp`：以測試圖片集跑完整流程；`tests/core/test_Settings.cpp` 加上 `performance.max_image_megapixels`
 - [x] 13. **解碼檢查工具**：參數、輸出、統計、PNG 與 CSV、多執行緒
   - 測試：`tests/tools/test_DecodeCheck.cpp`：以測試圖片集執行，檢查輸出的結果與統計、存出的 PNG
-- [ ] 14. **模糊測試**：`fuzz/` 的目標、CMake 選項、CI 的工作；本機以 MSVC 各執行一段時間，發現的問題補上單元測試並修正
+- [x] 14. **模糊測試**：`fuzz/` 的目標、CMake 選項、CI 的工作；本機以 MSVC 各執行一段時間，發現的問題補上單元測試並修正
 - [ ] 15. **文件**：project_plan（介面的調整、設定項目、目錄樹）、BUILD.md（解碼檢查工具、模糊測試的建置與執行）
 
 ## 驗收清單
@@ -237,6 +237,14 @@ ERROR    HEIC    -          -       -                        -  004.heic  decode
     - 結束代碼：全部解碼成功為 0，有檔案失敗為 1，輸入或輸出無法使用為 2
     - 工具關閉 `tsuzuku.*` 的記錄輸出：表格已經包含同樣的資訊
     - 對整個測試圖片集執行時發現灰階參考圖帶著 RGB 的 ICC（libpng 會警告），已修正產生器
+11. **模糊測試的做法**：
+    - 九個目標：`fuzz_parsers`（格式判斷、EXIF、GIF／BMP／TIFF 的結構），以及每個解碼器一個（解碼後也做色彩轉換與轉正）。像素上限設為 400 萬，讓每次輸入都很快
+    - 模糊測試的建置只有 `tsuzuku_core` 與這些目標：加上 libFuzzer 涵蓋率的程式碼要連結 libFuzzer 的執行期，程式本身、單元測試與工具在這個設定下不建置（CMake 會拒絕）。Windows 由 windeployqt 把 Qt 放到目標旁邊，AddressSanitizer 的 DLL 從編譯器的資料夾複製
+    - MSVC 的 AddressSanitizer 不能與 Debug 的執行期檢查並用，所以用 RelWithDebInfo；preset 為 `windows-fuzz`、`linux-fuzz`、`ci-linux-fuzz`（本機另加 `dev-fuzz`）
+    - CI 的工作以 Clang 18 建置，每個目標執行 `fuzz_seconds` 秒（預設 120）；vcpkg 的套件與 Linux 的建置相同，沿用它的快取
+    - 第三方函式庫沒有加上 AddressSanitizer：它們內部的記憶體錯誤只有在當機時才會發現（它們本身由 OSS-Fuzz 持續測試）
+    - 建置九個目標時發現 vcpkg DLL 的複製在同時連結時會互相覆蓋，已改為每個資料夾複製一次
+    - 本機以 MSVC 執行：九個目標同時各執行 10 分鐘，共約 1,000 萬次輸入（JPEG XL 最慢，約 4.8 萬次），沒有發現當機或記憶體錯誤
 
 ## 驗收說明
 

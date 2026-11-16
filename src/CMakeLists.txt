@@ -88,6 +88,12 @@ target_link_libraries(tsuzuku_core
 )
 tsuzuku_enable_warnings(tsuzuku_core)
 
+# The fuzz build has only tsuzuku_core: its code is then instrumented for
+# libFuzzer, and only the fuzz targets link libFuzzer's runtime.
+if(TSUZUKU_BUILD_FUZZERS)
+    return()
+endif()
+
 # tsuzuku_ui: the widgets.
 qt_add_library(tsuzuku_ui STATIC
     ui/AboutDialog.cpp

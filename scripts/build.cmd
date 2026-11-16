@@ -81,7 +81,8 @@ call :find_clang_format || exit /b 1
 for /r src %%f in (*.cpp *.h) do "%CLANG_FORMAT%" -i "%%f"
 for /r tests %%f in (*.cpp *.h) do "%CLANG_FORMAT%" -i "%%f"
 for /r tools %%f in (*.cpp *.h) do "%CLANG_FORMAT%" -i "%%f"
-echo Formatted src, tests and tools.
+for /r fuzz %%f in (*.cpp *.h) do "%CLANG_FORMAT%" -i "%%f"
+echo Formatted src, tests, tools and fuzz.
 exit /b 0
 
 :format_check
@@ -90,6 +91,7 @@ set "UNFORMATTED="
 for /r src %%f in (*.cpp *.h) do "%CLANG_FORMAT%" --dry-run --Werror "%%f" || set "UNFORMATTED=1"
 for /r tests %%f in (*.cpp *.h) do "%CLANG_FORMAT%" --dry-run --Werror "%%f" || set "UNFORMATTED=1"
 for /r tools %%f in (*.cpp *.h) do "%CLANG_FORMAT%" --dry-run --Werror "%%f" || set "UNFORMATTED=1"
+for /r fuzz %%f in (*.cpp *.h) do "%CLANG_FORMAT%" --dry-run --Werror "%%f" || set "UNFORMATTED=1"
 if defined UNFORMATTED goto unformatted
 echo All files are formatted.
 exit /b 0
