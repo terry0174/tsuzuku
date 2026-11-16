@@ -134,11 +134,14 @@ void MainWindow::OpenPaths(const QStringList& paths)
 void MainWindow::OpenLastLocation()
 {
     const VfsPath last = settings_.GetLastLocation();
-    if (last.host.isEmpty()) {
+    // Cleaned like a path from the user: settings.json may have been edited.
+    std::optional<VfsPath> location = vfs_.Parse(last.host);
+    if (!location) {
         thumbnails_->ShowWelcome();
         return;
     }
-    navigator_.Navigate(last);
+    location->inner = last.inner;
+    navigator_.Navigate(*location);
     opening_last_location_ = true;  // after Navigate(): OnLocationChanged() resets it
 }
 

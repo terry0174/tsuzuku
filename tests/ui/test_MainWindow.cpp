@@ -56,6 +56,7 @@ private slots:
     void drop_localFiles_opensFirst();
     void drop_webAddress_isRefused();
     void openLastLocation_existing_opensIt();
+    void openLastLocation_uncleanPath_isCleaned();
     void openLastLocation_gone_showsPrompt();
     void openLastLocation_none_showsPrompt();
     void close_savesLastLocation();
@@ -450,6 +451,19 @@ void TestMainWindow::openLastLocation_existing_opensIt()
     window.OpenLastLocation();
     QVERIFY(ready.wait());
     QCOMPARE(window.GetNavigator().GetLocation().host, Data(QStringLiteral("作品A/第1話")));
+}
+
+void TestMainWindow::openLastLocation_uncleanPath_isCleaned()
+{
+    // settings.json may have been edited by hand.
+    settings_->SetLastLocation(
+        VfsPath{QDir::toNativeSeparators(Data(QStringLiteral("作品A/./第1話/"))), QString()});
+    MainWindow window(*settings_, paths_);
+    QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
+    window.OpenLastLocation();
+    QVERIFY(ready.wait());
+    QCOMPARE(window.GetNavigator().GetLocation().host, Data(QStringLiteral("作品A/第1話")));
+    QVERIFY(window.GetNavigator().CanGoUp());
 }
 
 void TestMainWindow::openLastLocation_gone_showsPrompt()
