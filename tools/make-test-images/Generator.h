@@ -35,6 +35,17 @@ public:
     // Writes bytes to the relative path (folders are created) and lists the case.
     bool Add(const Case& test_case, const QByteArray& bytes);
 
+    // Lists a case whose file is already in the set (written before, by a
+    // tool not available now); fails if it is missing.
+    bool AddExisting(const Case& test_case);
+
+    // libavif's avifenc, to encode the AVIF images; empty to keep those in the set.
+    void SetAvifenc(const QString& path) { avifenc_ = path; }
+    QString GetAvifenc() const { return avifenc_; }
+
+    // The root of the set, e.g. for temporary files next to it.
+    QString GetRoot() const { return root_.path(); }
+
     // manifest.json: every case added, in order.
     bool WriteManifest() const;
 
@@ -44,10 +55,12 @@ public:
     QString GetError() const { return error_; }
 
 private:
+    bool Add(const Case& test_case, const QByteArray& bytes, bool write);
     bool Write(const QString& relative, const QByteArray& bytes);
 
     QDir root_;
     QJsonArray cases_;
+    QString avifenc_;
     QString error_;
 };
 

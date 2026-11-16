@@ -58,6 +58,10 @@ tsuzuku_add_test(test_Logger
     SOURCES diagnostics/test_Logger.cpp
     LIBRARIES tsuzuku_core
 )
+tsuzuku_add_test(test_AvifDecoder
+    SOURCES image/test_AvifDecoder.cpp image/DecoderTestSupport.h image/ImageCompare.h image/TestImages.h
+    LIBRARIES tsuzuku_core
+)
 tsuzuku_add_test(test_ColorManagement
     SOURCES image/test_ColorManagement.cpp image/ImageCompare.h image/TestImages.h
     LIBRARIES tsuzuku_core

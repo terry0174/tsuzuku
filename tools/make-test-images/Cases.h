@@ -8,5 +8,6 @@ class Generator;
 bool AddJpegCases(Generator& generator);
 bool AddPngCases(Generator& generator);
 bool AddWebpCases(Generator& generator);
+bool AddAvifCases(Generator& generator);
 
 }  // namespace tsuzuku::test_images

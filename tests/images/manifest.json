@@ -227,6 +227,107 @@
             "description": "a WebP header, then noise",
             "error": "corrupt",
             "file": "broken/webp-corrupt.webp"
+        },
+        {
+            "compare": "lossy",
+            "description": "8-bit, 4:4:4",
+            "file": "avif/8bit.avif",
+            "reference": "reference/pattern-rgb.png"
+        },
+        {
+            "compare": "lossy",
+            "description": "8-bit, 4:2:0",
+            "file": "avif/8bit-420.avif",
+            "reference": "reference/pattern-rgb.png"
+        },
+        {
+            "compare": "lossy",
+            "description": "10-bit, 4:4:4",
+            "file": "avif/10bit.avif",
+            "reference": "reference/pattern-rgb.png"
+        },
+        {
+            "compare": "exact",
+            "description": "lossless",
+            "file": "avif/lossless.avif",
+            "reference": "reference/pattern-rgb.png"
+        },
+        {
+            "compare": "lossy",
+            "description": "with alpha (lossless alpha)",
+            "file": "avif/alpha.avif",
+            "reference": "reference/pattern-rgba.png"
+        },
+        {
+            "compare": "lossy",
+            "description": "Display P3 colours with its profile",
+            "file": "avif/icc-display-p3.avif",
+            "reference": "reference/pattern-rgb.png"
+        },
+        {
+            "compare": "lossy",
+            "description": "Display P3 colours declared by CICP 12/13/6",
+            "file": "avif/cicp-display-p3.avif",
+            "reference": "reference/pattern-rgb.png"
+        },
+        {
+            "compare": "lossy",
+            "description": "two frames: the first is shown until animations come (M12)",
+            "file": "avif/sequence.avif",
+            "reference": "reference/pattern-rgb.png",
+            "warning": "first frame"
+        },
+        {
+            "compare": "lossy",
+            "description": "stored turned, with --irot 1",
+            "file": "avif/irot-1.avif",
+            "reference": "reference/pattern-rgb.png"
+        },
+        {
+            "compare": "lossy",
+            "description": "stored turned, with --irot 2",
+            "file": "avif/irot-2.avif",
+            "reference": "reference/pattern-rgb.png"
+        },
+        {
+            "compare": "lossy",
+            "description": "stored turned, with --irot 3",
+            "file": "avif/irot-3.avif",
+            "reference": "reference/pattern-rgb.png"
+        },
+        {
+            "compare": "lossy",
+            "description": "stored turned, with --imir 0",
+            "file": "avif/imir-0.avif",
+            "reference": "reference/pattern-rgb.png"
+        },
+        {
+            "compare": "lossy",
+            "description": "stored turned, with --imir 1",
+            "file": "avif/imir-1.avif",
+            "reference": "reference/pattern-rgb.png"
+        },
+        {
+            "compare": "lossy",
+            "description": "stored turned, with --irot 1 --imir 1",
+            "file": "avif/irot-1-imir-1.avif",
+            "reference": "reference/pattern-rgb.png"
+        },
+        {
+            "compare": "lossy",
+            "description": "stored turned, with --irot 3 --imir 1",
+            "file": "avif/irot-3-imir-1.avif",
+            "reference": "reference/pattern-rgb.png"
+        },
+        {
+            "description": "cut halfway: libavif cannot decode part of an image",
+            "error": "corrupt",
+            "file": "broken/avif-truncated.avif"
+        },
+        {
+            "description": "an AVIF file type box, then noise",
+            "error": "corrupt",
+            "file": "broken/avif-corrupt.avif"
         }
     ],
     "version": 1

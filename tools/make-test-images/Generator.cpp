@@ -41,9 +41,23 @@ bool Generator::WriteReferences()
     return true;
 }
 
+bool Generator::AddExisting(const Case& test_case)
+{
+    if (!QFileInfo::exists(root_.filePath(test_case.file))) {
+        error_ = QStringLiteral("%1 is missing: generate it with --avifenc").arg(test_case.file);
+        return false;
+    }
+    return Add(test_case, QByteArray(), false);
+}
+
 bool Generator::Add(const Case& test_case, const QByteArray& bytes)
 {
-    if (!Write(test_case.file, bytes)) {
+    return Add(test_case, bytes, true);
+}
+
+bool Generator::Add(const Case& test_case, const QByteArray& bytes, bool write)
+{
+    if (write && !Write(test_case.file, bytes)) {
         return false;
     }
     QJsonObject object{{QStringLiteral("file"), test_case.file}};

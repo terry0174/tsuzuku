@@ -33,6 +33,8 @@ qt_add_library(tsuzuku_core STATIC
     image/FormatSniffer.cpp
     image/FormatSniffer.h
     image/ImageDecoder.h
+    image/decoders/AvifDecoder.cpp
+    image/decoders/AvifDecoder.h
     image/decoders/JpegDecoder.cpp
     image/decoders/JpegDecoder.h
     image/decoders/PngDecoder.cpp

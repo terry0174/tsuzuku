@@ -173,7 +173,7 @@ ERROR    HEIC    -          -       -                        -  004.heic  decode
 - [x] 6. **JPEG 解碼器**（libjpeg-turbo）
 - [x] 7. **PNG 解碼器**（libpng）
 - [x] 8. **WebP 解碼器**（libwebp）
-- [ ] 9. **AVIF 解碼器**（libavif + dav1d）
+- [x] 9. **AVIF 解碼器**（libavif + dav1d）
 - [ ] 10. **JPEG XL 解碼器**（libjxl）
 - [ ] 11. **Qt 解碼器（GIF、BMP、TIFF）與 HEIC 的訊息**
   - 6–11 各自把對應的圖片加入測試圖片集；測試 `tests/image/test_<格式>Decoder.cpp`：與參考圖比對、檔頭資訊、像素上限、被截斷與損毀的檔案
@@ -214,6 +214,9 @@ ERROR    HEIC    -          -       -                        -  004.heic  decode
 1. **測試圖片的第二意見**：產生的圖片除了與參考圖比對，也以 Qt 自己的讀取器（JPEG、PNG）讀一次，確認產生器寫出的就是 manifest 所說的樣子（方向、顏色），避免產生器與解碼器犯同樣的錯而互相掩蓋
 2. **libpng 的錯誤處理**：libpng 以 `setjmp`／`longjmp` 回報錯誤（C++ 中也是它文件上的用法）。呼叫 `setjmp` 的兩個函式不放任何有解構子的物件，跳回時不會略過解構；MSVC 對 C++ 中的 `setjmp` 一律警告（C4611），只在這兩個函式關閉這個警告並註明理由。另外兩種做法都不合適：libpng 的簡化介面拿不到 ICC 描述檔，也無法保留被截斷檔案已讀到的列；從 C 的程式碼中丟出 C++ 例外則不具可攜性
 3. **被截斷的 PNG 保留已讀到的列**，並在警告中說明讀到第幾列，與瀏覽器相同。PNG 的 gAMA、cHRM 不套用（只用 ICC），與多數看圖軟體相同
+
+4. **AVIF 的測試圖片**：以 libavif 1.4.2 官方發行的 `avifenc`（GitHub 的 windows-artifacts.zip，與專案的 libavif 同一版）從同樣的測試圖案產生，只在開發時使用；產生工具加上 `--avifenc` 選項，沒有給時保留資料夾中已有的 AVIF 檔案，其他格式照常重新產生。影像序列的檔頭含有建立時間，產生後歸零，輸出才會每次相同。Qt 沒有 AVIF 的讀取器，改以 Edge（Chromium 自己的解碼器）開啟產生的檔案，確認旋轉、鏡像與 Display P3 都正確
+5. **AVIF 採寬鬆的檢查**（`AVIF_STRICT_DISABLED`）：接受缺少規格要求、但解碼用不到的 box（例如 pixi）的檔案，與瀏覽器相同；dav1d 先以單執行緒解碼（M8 調整）。HDR（PQ、HLG）不做色調對應，加上警告
 
 ## 驗收說明
 

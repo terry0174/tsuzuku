@@ -1,0 +1,118 @@
+#include <QColorSpace>
+#include <QImageReader>
+#include <QTest>
+
+#include "DecoderTestSupport.h"
+#include "image/decoders/AvifDecoder.h"
+
+namespace tsuzuku {
+
+namespace {
+
+DecodeOptions Options()
+{
+    return DecodeOptions{100'000'000, std::nullopt};
+}
+
+}  // namespace
+
+class TestAvifDecoder : public QObject {
+    Q_OBJECT
+
+private slots:
+    void decode_testImages_matchTheManifest_data();
+    void decode_testImages_matchTheManifest();
+    void readInfo_animation_reportsTheFrameCount();
+    void readInfo_turnedImage_reportsStoredSizeAndOrientation();
+    void decode_10bitFile_reportsTheBitDepth();
+    void decode_cicpDisplayP3_declaresTheColorSpace();
+    void readInfo_notAvif_failsAsCorrupt();
+    void decode_moreThanThePixelLimit_isRefused();
+};
+
+void TestAvifDecoder::decode_testImages_matchTheManifest_data()
+{
+    QTest::addColumn<TestImage>("test");
+    const QList<TestImage> images =
+        LoadTestImages(QStringLiteral("avif/")) + LoadTestImages(QStringLiteral("broken/avif-"));
+    QVERIFY(images.size() >= 17);
+    for (const TestImage& image : images) {
+        QTest::newRow(qPrintable(image.file)) << image;
+    }
+}
+
+void TestAvifDecoder::decode_testImages_matchTheManifest()
+{
+    QFETCH(TestImage, test);
+    DecodeError error;
+    const std::optional<DecodedImage> decoded =
+        AvifDecoder().Decode(ReadTestImage(test.file), Options(), &error);
+    QString message;
+    QVERIFY2(MatchesManifest(test, decoded, error, &message), qPrintable(message));
+}
+
+void TestAvifDecoder::readInfo_turnedImage_reportsStoredSizeAndOrientation()
+{
+    DecodeError error;
+    const std::optional<ImageInfo> info =
+        AvifDecoder().ReadInfo(ReadTestImage(QStringLiteral("avif/irot-1.avif")), &error);
+    QVERIFY2(info.has_value(), qPrintable(error.message));
+    QCOMPARE(info->size, QSize(48, 64));  // stored turned
+    QCOMPARE(info->orientation, Orientation::Rotate270);
+}
+
+void TestAvifDecoder::decode_10bitFile_reportsTheBitDepth()
+{
+    DecodeError error;
+    const std::optional<DecodedImage> decoded =
+        AvifDecoder().Decode(ReadTestImage(QStringLiteral("avif/10bit.avif")),
+                             DecodeOptions{100'000'000, std::nullopt}, &error);
+    QVERIFY2(decoded.has_value(), qPrintable(error.message));
+    QCOMPARE(decoded->bit_depth, 10);
+    QCOMPARE(decoded->image.format(), QImage::Format_RGB32);
+}
+
+void TestAvifDecoder::decode_cicpDisplayP3_declaresTheColorSpace()
+{
+    DecodeError error;
+    const std::optional<DecodedImage> decoded =
+        AvifDecoder().Decode(ReadTestImage(QStringLiteral("avif/cicp-display-p3.avif")),
+                             DecodeOptions{100'000'000, std::nullopt}, &error);
+    QVERIFY2(decoded.has_value(), qPrintable(error.message));
+    QVERIFY(decoded->icc_profile.isEmpty());
+    QCOMPARE(decoded->declared_color_space, QColorSpace(QColorSpace::DisplayP3));
+}
+
+void TestAvifDecoder::readInfo_animation_reportsTheFrameCount()
+{
+    DecodeError error;
+    const std::optional<ImageInfo> info =
+        AvifDecoder().ReadInfo(ReadTestImage(QStringLiteral("avif/sequence.avif")), &error);
+    QVERIFY2(info.has_value(), qPrintable(error.message));
+    QCOMPARE(info->size, QSize(64, 48));
+    QCOMPARE(info->frame_count, 2);
+}
+
+void TestAvifDecoder::readInfo_notAvif_failsAsCorrupt()
+{
+    DecodeError error;
+    QVERIFY(!AvifDecoder().ReadInfo(QByteArrayView("not an avif file"), &error).has_value());
+    QCOMPARE(error.reason, LoadError::Reason::Corrupt);
+}
+
+void TestAvifDecoder::decode_moreThanThePixelLimit_isRefused()
+{
+    DecodeError error;
+    const DecodeOptions options{64 * 48 - 1, std::nullopt};
+    QVERIFY(!AvifDecoder()
+                 .Decode(ReadTestImage(QStringLiteral("avif/lossless.avif")), options, &error)
+                 .has_value());
+    QCOMPARE(error.reason, LoadError::Reason::TooLarge);
+}
+
+}  // namespace tsuzuku
+
+Q_DECLARE_METATYPE(tsuzuku::TestImage)
+
+QTEST_MAIN(tsuzuku::TestAvifDecoder)
+#include "test_AvifDecoder.moc"

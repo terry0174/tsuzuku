@@ -1,6 +1,7 @@
 # Generates tests/images (docs/milestones/M4-image-decoding.md, 測試圖片集). A
 # developer tool: run it after changing it, and commit the images it writes.
 qt_add_executable(tsuzuku-make-test-images
+    AvifCases.cpp
     Cases.h
     Generator.cpp
     Generator.h
