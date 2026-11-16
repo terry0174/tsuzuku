@@ -2,7 +2,7 @@
 
 以 C++ 重製 MangaMeeyaCE 的跨平台漫畫閱讀器。名稱取自日文「つづく」，也就是漫畫每話結尾的「未完待續」。
 
-> 目前完成程式的骨架（主視窗、設定、記錄檔），還不能看圖。規劃見 [docs/project_plan.md](docs/project_plan.md)，進度見 [docs/roadmap.md](docs/roadmap.md)。
+> 目前可以開啟並瀏覽資料夾：縮圖模式先以系統圖示顯示，還不能看圖。規劃見 [docs/project_plan.md](docs/project_plan.md)，進度見 [docs/roadmap.md](docs/roadmap.md)。
 
 ## 建置
 
