@@ -158,7 +158,7 @@ void TestTheme::textColors_onTheirBackgrounds_haveEnoughContrast_data()
     QTest::addColumn<QColor>("text");
     QTest::addColumn<QColor>("background");
 
-    for (const QByteArray name : {QByteArray("dark"), QByteArray("light")}) {
+    for (const QByteArray& name : {QByteArray("dark"), QByteArray("light")}) {
         const ThemeColors& c = ThemeByName(name);
         const auto row = [&name](const char* what) -> QTestData& {
             return QTest::newRow(qPrintable(

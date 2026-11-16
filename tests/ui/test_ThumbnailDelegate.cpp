@@ -75,7 +75,7 @@ void TestThumbnailDelegate::colorsFor_state_followsVsCodeLists_data()
     const int selected = enabled | QStyle::State_Selected;
     const int focus = enabled | QStyle::State_HasFocus;
     const int hover = enabled | QStyle::State_MouseOver;
-    for (const QByteArray name : {QByteArray("dark"), QByteArray("light")}) {
+    for (const QByteArray& name : {QByteArray("dark"), QByteArray("light")}) {
         const ThemeColors& c = ThemeByName(name);
         const auto row = [&name](const char* what) -> QTestData& {
             return QTest::newRow(qPrintable(
