@@ -99,9 +99,11 @@ void ThumbnailDelegate::paint(QPainter* painter, const QStyleOptionViewItem& opt
     const QRect square(cell.left() + (cell.width() - layout.thumbnail) / 2,
                        cell.top() + layout.padding, layout.thumbnail, layout.thumbnail);
     const bool selected = item.state.testFlag(QStyle::State_Selected);
+    // Always the normal icon: the selected mode tints it with the highlight
+    // colour, and the cell background already shows the selection.
     item.icon.paint(painter,
                     QStyle::alignedRect(Qt::LeftToRight, Qt::AlignCenter, layout.icon, square),
-                    Qt::AlignCenter, selected ? QIcon::Selected : QIcon::Normal);
+                    Qt::AlignCenter, QIcon::Normal);
 
     QPalette::ColorGroup group = QPalette::Disabled;
     if (item.state.testFlag(QStyle::State_Enabled)) {
