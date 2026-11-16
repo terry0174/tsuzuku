@@ -1,19 +1,37 @@
 #pragma once
 
+#include <QColor>
 #include <QSize>
+#include <QStyle>
 #include <QStyledItemDelegate>
 
 class QFontMetrics;
 
 namespace tsuzuku {
 
+struct ThemeColors;
+
 // Draws an item of the thumbnail grid (docs/milestones/M3-file-browsing.md,
 // figure 2): the icon centred in a square, the name below in at most two lines
-// (cut with "…" when longer), and the whole cell highlighted when selected.
+// (cut with "…" when longer). Hover, selection and focus are drawn as in the
+// lists of VS Code (docs/milestones/M3.5-appearance.md, 質感): a rounded box
+// a little inside the cell, with an outline where the focus is.
 class ThumbnailDelegate : public QStyledItemDelegate {
     Q_OBJECT
 
 public:
+    // The colours of a cell; an invalid colour is not drawn.
+    struct CellColors {
+        QColor background;
+        QColor outline;
+        QColor text;
+    };
+
+    // The colours for the state of an item: selected, hovered, and whether
+    // the list has the focus (QStyle::State_HasFocus, given to the current
+    // item while the list has the focus in the active window).
+    static CellColors ColorsFor(QStyle::State state, const ThemeColors& colors);
+
     // The geometry of a cell, in logical pixels.
     struct Layout {
         int padding = 0;      // around the content of the cell

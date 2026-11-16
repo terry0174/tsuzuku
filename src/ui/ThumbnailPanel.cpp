@@ -41,6 +41,9 @@ ThumbnailPanel::ThumbnailPanel(ContentNavigator& navigator, int thumbnail_size, 
     list_->setSelectionMode(QAbstractItemView::SingleSelection);
     list_->setEditTriggers(QAbstractItemView::NoEditTriggers);
     list_->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
+    list_->setFrameShape(QFrame::NoFrame);
+    // Hover events for the box under the mouse: Fusion does not ask for them.
+    list_->viewport()->setAttribute(Qt::WA_Hover);
     list_->setItemDelegate(delegate_);
     list_->setModel(model_);
     list_->installEventFilter(this);

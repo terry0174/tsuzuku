@@ -7,6 +7,8 @@
 #include <memory>
 
 #include "../vfs/FakeBackend.h"
+#include "ui/Appearance.h"
+#include "ui/Theme.h"
 #include "ui/ThumbnailDelegate.h"
 #include "ui/ThumbnailPanel.h"
 #include "vfs/ContentNavigator.h"
@@ -34,6 +36,8 @@ private slots:
     void setThumbnailSize_smaller_shrinksCells();
     void setFont_larger_makesCellsTaller();
     void computeLayout_size200_squareThumbnailAndTwoLines();
+    void construct_default_listHasNoFrame();
+    void mouseMove_overItem_drawsHoverBox();
 
 private:
     void NavigateAndWait(const QString& folder,
@@ -231,6 +235,26 @@ void TestThumbnailPanel::computeLayout_size200_squareThumbnailAndTwoLines()
     QCOMPARE(layout.cell.width(), 200 + 2 * layout.padding);
     QVERIFY(layout.icon.width() <= 200);
     QCOMPARE(layout.icon.width(), layout.icon.height());
+}
+
+void TestThumbnailPanel::construct_default_listHasNoFrame()
+{
+    // As in VS Code: the grid fills its area without a border.
+    QCOMPARE(List()->frameShape(), QFrame::NoFrame);
+}
+
+void TestThumbnailPanel::mouseMove_overItem_drawsHoverBox()
+{
+    ApplyTheme(ThemePreference::Dark);
+    NavigateAndWait(work_);
+    QListView* list = List();
+    const QRect second = list->visualRect(list->model()->index(1, 0));
+
+    QTest::mouseMove(list->viewport(), second.center());
+
+    // Inside the box, above the icon.
+    const QPoint probe(second.center().x(), second.top() + 4);
+    QTRY_COMPARE(list->viewport()->grab().toImage().pixelColor(probe), DarkTheme().list_hover);
 }
 
 }  // namespace tsuzuku

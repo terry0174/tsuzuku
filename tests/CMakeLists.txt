@@ -109,3 +109,7 @@ tsuzuku_add_test(test_Theme
     SOURCES ui/test_Theme.cpp
     LIBRARIES tsuzuku_ui
 )
+tsuzuku_add_test(test_ThumbnailDelegate
+    SOURCES ui/test_ThumbnailDelegate.cpp
+    LIBRARIES tsuzuku_ui
+)
