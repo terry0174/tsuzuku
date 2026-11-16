@@ -12,9 +12,9 @@ class TestKeyboardShortcutManager : public QObject {
     Q_OBJECT
 
 private slots:
-    void defaults_followProjectPlan();
-    void defaults_haveNoConflicts();
-    void names_roundTrip();
+    void defaults_noSettings_followProjectPlan();
+    void defaults_everyContext_haveNoConflicts();
+    void names_toAndFromText_roundTrip();
     void getConflicts_sameContext_isReported();
     void getConflicts_modeAgainstGlobal_isReported();
     void getConflicts_betweenModes_isAllowed();
@@ -22,10 +22,10 @@ private slots:
     void getConflicts_chordStartingWithAnother_isReported();
     void bindShortcut_conflict_isRefused();
     void bindShortcut_actionNotInContext_isRefused();
-    void bindShortcut_updatesActionsAndSignals();
-    void unbindShortcut_removesShortcut();
-    void createAction_setsShortcutContextAndName();
-    void getAction_findsBoundAction();
+    void bindShortcut_freeSequence_updatesActionsAndSignals();
+    void unbindShortcut_boundAction_removesShortcut();
+    void createAction_globalAndMode_setsShortcutContextAndName();
+    void getAction_boundSequence_findsAction();
     void loadFromSettings_override_isApplied();
     void loadFromSettings_emptyString_removesShortcut();
     void loadFromSettings_invalidSequence_keepsDefault();
@@ -50,7 +50,7 @@ QJsonObject Json(const char* text)
 
 }  // namespace
 
-void TestKeyboardShortcutManager::defaults_followProjectPlan()
+void TestKeyboardShortcutManager::defaults_noSettings_followProjectPlan()
 {
     const KeyboardShortcutManager manager;
     QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::Quit), Keys("Ctrl+Q"));
@@ -74,7 +74,7 @@ void TestKeyboardShortcutManager::defaults_followProjectPlan()
     QCOMPARE(manager.GetAllShortcuts(KeyContext::ReadingMode).size(), std::size_t{10});
 }
 
-void TestKeyboardShortcutManager::defaults_haveNoConflicts()
+void TestKeyboardShortcutManager::defaults_everyContext_haveNoConflicts()
 {
     const KeyboardShortcutManager manager;
     for (const KeyContext context : {KeyContext::Global, KeyContext::PreviewMode,
@@ -86,7 +86,7 @@ void TestKeyboardShortcutManager::defaults_haveNoConflicts()
     }
 }
 
-void TestKeyboardShortcutManager::names_roundTrip()
+void TestKeyboardShortcutManager::names_toAndFromText_roundTrip()
 {
     QCOMPARE(KeyContextName(KeyContext::ThumbnailMode), QStringLiteral("thumbnail_mode"));
     QCOMPARE(KeyContextFromName(QStringLiteral("reading_mode")), KeyContext::ReadingMode);
@@ -172,7 +172,7 @@ void TestKeyboardShortcutManager::bindShortcut_actionNotInContext_isRefused()
     QVERIFY(manager.GetShortcut(KeyContext::ThumbnailMode, KeyAction::ZoomIn).isEmpty());
 }
 
-void TestKeyboardShortcutManager::bindShortcut_updatesActionsAndSignals()
+void TestKeyboardShortcutManager::bindShortcut_freeSequence_updatesActionsAndSignals()
 {
     KeyboardShortcutManager manager;
     QObject owner;
@@ -187,7 +187,7 @@ void TestKeyboardShortcutManager::bindShortcut_updatesActionsAndSignals()
     QCOMPARE(changed[0][1].value<KeyAction>(), KeyAction::GoUp);
 }
 
-void TestKeyboardShortcutManager::unbindShortcut_removesShortcut()
+void TestKeyboardShortcutManager::unbindShortcut_boundAction_removesShortcut()
 {
     KeyboardShortcutManager manager;
     QObject owner;
@@ -199,7 +199,7 @@ void TestKeyboardShortcutManager::unbindShortcut_removesShortcut()
     QVERIFY(manager.GetConflicts(KeyContext::PreviewMode, Keys("F5")).isEmpty());
 }
 
-void TestKeyboardShortcutManager::createAction_setsShortcutContextAndName()
+void TestKeyboardShortcutManager::createAction_globalAndMode_setsShortcutContextAndName()
 {
     KeyboardShortcutManager manager;
     QObject owner;
@@ -218,7 +218,7 @@ void TestKeyboardShortcutManager::createAction_setsShortcutContextAndName()
     QVERIFY(manager.BindShortcut(KeyContext::Global, KeyAction::Quit, Keys("Ctrl+W")));
 }
 
-void TestKeyboardShortcutManager::getAction_findsBoundAction()
+void TestKeyboardShortcutManager::getAction_boundSequence_findsAction()
 {
     const KeyboardShortcutManager manager;
     QCOMPARE(manager.GetAction(KeyContext::Global, Keys("F5")), std::optional(KeyAction::Refresh));

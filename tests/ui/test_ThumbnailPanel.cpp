@@ -21,19 +21,19 @@ private slots:
     void init();
     void cleanup();
 
-    void itemsReady_showsItemsInGrid();
+    void itemsReady_folder_showsItemsInGrid();
     void itemsReady_withoutSelection_selectsFirstItem();
     void itemsReady_withSelection_selectsAndScrollsToIt();
-    void emptyFolder_showsEmptyMessage();
-    void listingFails_showsReasonAndPath();
-    void slowListing_showsLoadingMessage();
-    void showWelcome_showsPrompt();
-    void doubleClick_emitsItemActivated();
-    void returnKey_emitsItemActivated();
-    void selectionChange_isReported();
-    void cellSize_followsThumbnailSize();
-    void cellSize_followsFont();
-    void computeLayout_squareThumbnailAndTwoLines();
+    void itemsReady_emptyFolder_showsEmptyMessage();
+    void itemsReady_listingFailed_showsReasonAndPath();
+    void locationChanged_slowListing_showsLoadingMessage();
+    void showWelcome_noLocation_showsPrompt();
+    void doubleClick_onItem_emitsItemActivated();
+    void returnKey_onItem_emitsItemActivated();
+    void setCurrentIndex_otherItem_reportsSelectionChange();
+    void setThumbnailSize_smaller_shrinksCells();
+    void setFont_larger_makesCellsTaller();
+    void computeLayout_size200_squareThumbnailAndTwoLines();
 
 private:
     void NavigateAndWait(const QString& folder,
@@ -96,7 +96,7 @@ void TestThumbnailPanel::NavigateAndWait(const QString& folder,
     QVERIFY(ready.wait());
 }
 
-void TestThumbnailPanel::itemsReady_showsItemsInGrid()
+void TestThumbnailPanel::itemsReady_folder_showsItemsInGrid()
 {
     NavigateAndWait(work_);
     QVERIFY(IsShowingList());
@@ -123,7 +123,7 @@ void TestThumbnailPanel::itemsReady_withSelection_selectsAndScrollsToIt()
     QVERIFY(List()->viewport()->rect().intersects(List()->visualRect(current)));
 }
 
-void TestThumbnailPanel::emptyFolder_showsEmptyMessage()
+void TestThumbnailPanel::itemsReady_emptyFolder_showsEmptyMessage()
 {
     NavigateAndWait(empty_);
     QVERIFY(!IsShowingList());
@@ -131,7 +131,7 @@ void TestThumbnailPanel::emptyFolder_showsEmptyMessage()
     QVERIFY(panel_->GetSelectedNode() == nullptr);
 }
 
-void TestThumbnailPanel::listingFails_showsReasonAndPath()
+void TestThumbnailPanel::itemsReady_listingFailed_showsReasonAndPath()
 {
     backend_->SetError(work_, VfsError::Kind::AccessDenied);
     NavigateAndWait(work_);
@@ -145,7 +145,7 @@ void TestThumbnailPanel::listingFails_showsReasonAndPath()
     QVERIFY(Detail()->textInteractionFlags() & Qt::TextSelectableByMouse);
 }
 
-void TestThumbnailPanel::slowListing_showsLoadingMessage()
+void TestThumbnailPanel::locationChanged_slowListing_showsLoadingMessage()
 {
     backend_->Block(work_);
     navigator_->Navigate(VfsPath{work_, QString()});
@@ -158,7 +158,7 @@ void TestThumbnailPanel::slowListing_showsLoadingMessage()
     QVERIFY(IsShowingList());
 }
 
-void TestThumbnailPanel::showWelcome_showsPrompt()
+void TestThumbnailPanel::showWelcome_noLocation_showsPrompt()
 {
     panel_->ShowWelcome();
     QVERIFY(!IsShowingList());
@@ -166,7 +166,7 @@ void TestThumbnailPanel::showWelcome_showsPrompt()
              QStringLiteral("Drop a folder or image here, or open one from the File menu"));
 }
 
-void TestThumbnailPanel::doubleClick_emitsItemActivated()
+void TestThumbnailPanel::doubleClick_onItem_emitsItemActivated()
 {
     NavigateAndWait(work_);
     QSignalSpy activated(panel_.get(), &ThumbnailPanel::ItemActivated);
@@ -179,7 +179,7 @@ void TestThumbnailPanel::doubleClick_emitsItemActivated()
     QCOMPARE(activated[0][0].value<VfsNode>().name, QStringLiteral("第2卷.zip"));
 }
 
-void TestThumbnailPanel::returnKey_emitsItemActivated()
+void TestThumbnailPanel::returnKey_onItem_emitsItemActivated()
 {
     NavigateAndWait(work_);
     QSignalSpy activated(panel_.get(), &ThumbnailPanel::ItemActivated);
@@ -190,7 +190,7 @@ void TestThumbnailPanel::returnKey_emitsItemActivated()
     QCOMPARE(activated[0][0].value<VfsNode>().name, QStringLiteral("第2卷.zip"));
 }
 
-void TestThumbnailPanel::selectionChange_isReported()
+void TestThumbnailPanel::setCurrentIndex_otherItem_reportsSelectionChange()
 {
     NavigateAndWait(work_);
     QSignalSpy changed(panel_.get(), &ThumbnailPanel::SelectedNodeChanged);
@@ -199,7 +199,7 @@ void TestThumbnailPanel::selectionChange_isReported()
     QCOMPARE(panel_->GetSelectedNode()->name, QStringLiteral("001.jpg"));
 }
 
-void TestThumbnailPanel::cellSize_followsThumbnailSize()
+void TestThumbnailPanel::setThumbnailSize_smaller_shrinksCells()
 {
     const QSize at_200 = panel_->GetCellSize();
     panel_->SetThumbnailSize(128);
@@ -210,7 +210,7 @@ void TestThumbnailPanel::cellSize_followsThumbnailSize()
     QCOMPARE(List()->gridSize(), at_128);
 }
 
-void TestThumbnailPanel::cellSize_followsFont()
+void TestThumbnailPanel::setFont_larger_makesCellsTaller()
 {
     const QSize before = panel_->GetCellSize();
     QFont font = panel_->font();
@@ -222,7 +222,7 @@ void TestThumbnailPanel::cellSize_followsFont()
     QCOMPARE(List()->gridSize(), after);
 }
 
-void TestThumbnailPanel::computeLayout_squareThumbnailAndTwoLines()
+void TestThumbnailPanel::computeLayout_size200_squareThumbnailAndTwoLines()
 {
     const QFontMetrics metrics(panel_->font());
     const ThumbnailDelegate::Layout layout = ThumbnailDelegate::ComputeLayout(200, metrics);

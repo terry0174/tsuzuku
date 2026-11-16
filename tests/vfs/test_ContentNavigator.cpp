@@ -26,24 +26,24 @@ private slots:
     void init();
     void cleanup();
 
-    void initialState_hasNoLocation();
+    void construct_beforeNavigate_hasNoLocation();
     void navigate_folder_emitsLocationChangedThenItemsReady();
     void navigate_select_isReportedWhenReady();
     void navigate_child_thenGoBack_selectsChild();
-    void goUp_selectsFolderLeft();
+    void goUp_fromSubfolder_selectsFolderLeft();
     void goUp_atRoot_returnsFalse();
-    void goBack_andGoForward_followHistory();
+    void goBackAndForward_threeLocations_followHistory();
     void navigate_afterGoBack_dropsForwardHistory();
     void navigate_sameLocation_refreshesWithoutNewHistory();
-    void refresh_listsAgainWithoutLocationChange();
+    void refresh_sameLocation_listsAgainWithoutLocationChange();
     void listing_fails_reportsErrorWhenReady();
     void navigate_quickly_onlyLastResultIsUsed();
-    void setSortOptions_resortsWithoutListingAgain();
-    void getImages_returnsOnlyImages();
-    void clear_forgetsLocationAndHistory();
+    void setSortOptions_afterListing_resortsWithoutListingAgain();
+    void getImages_mixedItems_returnsOnlyImages();
+    void clear_whileListing_forgetsLocationAndHistory();
     void setSortOptions_noLocation_onlyStoresTheOrder();
     void refresh_whileListing_keepsTheSelectionToRestore();
-    void goToNextSibling_movesToNextVolume();
+    void goToNextSibling_insideVolume_movesToNextVolume();
     void goToPreviousSibling_atFirst_returnsFalse();
 
 private:
@@ -114,7 +114,7 @@ void TestContentNavigator::NavigateAndWait(const VfsPath& location,
     QVERIFY(ready.wait());
 }
 
-void TestContentNavigator::initialState_hasNoLocation()
+void TestContentNavigator::construct_beforeNavigate_hasNoLocation()
 {
     QVERIFY(navigator_->GetLocation().host.isEmpty());
     QVERIFY(navigator_->GetItems().isEmpty());
@@ -167,7 +167,7 @@ void TestContentNavigator::navigate_child_thenGoBack_selectsChild()
     QCOMPARE(navigator_->GetSelection(), std::optional(Host(work_)));
 }
 
-void TestContentNavigator::goUp_selectsFolderLeft()
+void TestContentNavigator::goUp_fromSubfolder_selectsFolderLeft()
 {
     NavigateAndWait(Host(volume3_));
 
@@ -190,7 +190,7 @@ void TestContentNavigator::goUp_atRoot_returnsFalse()
     QCOMPARE(location_changed.count(), 0);
 }
 
-void TestContentNavigator::goBack_andGoForward_followHistory()
+void TestContentNavigator::goBackAndForward_threeLocations_followHistory()
 {
     NavigateAndWait(Host(root_));
     NavigateAndWait(Host(manga_));
@@ -245,7 +245,7 @@ void TestContentNavigator::navigate_sameLocation_refreshesWithoutNewHistory()
     QCOMPARE(navigator_->GetSelection(), std::optional(Host(work_ + QStringLiteral("/cover.jpg"))));
 }
 
-void TestContentNavigator::refresh_listsAgainWithoutLocationChange()
+void TestContentNavigator::refresh_sameLocation_listsAgainWithoutLocationChange()
 {
     NavigateAndWait(Host(volume3_));
     backend_->AddFolder(volume3_, {{QStringLiteral("001.jpg")}, {QStringLiteral("new.jpg")}});
@@ -297,7 +297,7 @@ void TestContentNavigator::navigate_quickly_onlyLastResultIsUsed()
              (QStringList{QStringLiteral("001.jpg"), QStringLiteral("002.jpg")}));
 }
 
-void TestContentNavigator::setSortOptions_resortsWithoutListingAgain()
+void TestContentNavigator::setSortOptions_afterListing_resortsWithoutListingAgain()
 {
     NavigateAndWait(Host(work_));
     const int listed = backend_->GetListCount();
@@ -315,13 +315,13 @@ void TestContentNavigator::setSortOptions_resortsWithoutListingAgain()
     QCOMPARE(navigator_->GetSelection(), std::optional(Host(volume3_)));
 }
 
-void TestContentNavigator::getImages_returnsOnlyImages()
+void TestContentNavigator::getImages_mixedItems_returnsOnlyImages()
 {
     NavigateAndWait(Host(work_));
     QCOMPARE(Names(navigator_->GetImages()), QStringList{QStringLiteral("cover.jpg")});
 }
 
-void TestContentNavigator::goToNextSibling_movesToNextVolume()
+void TestContentNavigator::goToNextSibling_insideVolume_movesToNextVolume()
 {
     NavigateAndWait(Host(volume1_));
     QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
@@ -344,7 +344,7 @@ void TestContentNavigator::goToPreviousSibling_atFirst_returnsFalse()
     QVERIFY(!navigator_->GoToPreviousSibling());
 }
 
-void TestContentNavigator::clear_forgetsLocationAndHistory()
+void TestContentNavigator::clear_whileListing_forgetsLocationAndHistory()
 {
     NavigateAndWait(Host(manga_));
     backend_->Block(work_);

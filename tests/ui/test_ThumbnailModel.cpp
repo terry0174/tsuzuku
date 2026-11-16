@@ -14,14 +14,14 @@ class TestThumbnailModel : public QObject {
     Q_OBJECT
 
 private slots:
-    void initialState_isEmpty();
-    void setNodes_providesNamesAndPaths();
-    void setNodes_resetsTheModel();
-    void decoration_isSystemIconPerKindAndExtension();
+    void construct_noNodes_isEmpty();
+    void setNodes_sampleNodes_providesNamesAndPaths();
+    void setNodes_again_resetsTheModel();
+    void decoration_sameKindOrExtension_sharesSystemIcon();
     void decoration_programsAndShortcuts_lookedUpPerFile();
-    void toolTip_isFullName();
+    void toolTip_longName_isFullName();
     void getNode_outOfRange_returnsNull();
-    void findRow_findsPathOrReturnsMinusOne();
+    void findRow_presentOrAbsentPath_returnsRowOrMinusOne();
 };
 
 namespace {
@@ -74,14 +74,14 @@ QList<VfsNode> SampleNodes()
 
 }  // namespace
 
-void TestThumbnailModel::initialState_isEmpty()
+void TestThumbnailModel::construct_noNodes_isEmpty()
 {
     const ThumbnailModel model;
     QCOMPARE(model.rowCount(), 0);
     QVERIFY(model.GetNodes().isEmpty());
 }
 
-void TestThumbnailModel::setNodes_providesNamesAndPaths()
+void TestThumbnailModel::setNodes_sampleNodes_providesNamesAndPaths()
 {
     ThumbnailModel model;
     model.SetNodes(SampleNodes());
@@ -94,7 +94,7 @@ void TestThumbnailModel::setNodes_providesNamesAndPaths()
     QVERIFY(!model.data(QModelIndex(), Qt::DisplayRole).isValid());
 }
 
-void TestThumbnailModel::setNodes_resetsTheModel()
+void TestThumbnailModel::setNodes_again_resetsTheModel()
 {
     ThumbnailModel model;
     model.SetNodes(SampleNodes());
@@ -104,7 +104,7 @@ void TestThumbnailModel::setNodes_resetsTheModel()
     QCOMPARE(model.rowCount(), 1);
 }
 
-void TestThumbnailModel::decoration_isSystemIconPerKindAndExtension()
+void TestThumbnailModel::decoration_sameKindOrExtension_sharesSystemIcon()
 {
     ThumbnailModel model;
     model.SetNodes(SampleNodes());
@@ -144,7 +144,7 @@ void TestThumbnailModel::decoration_programsAndShortcuts_lookedUpPerFile()
                                            QStringLiteral("folder")}));
 }
 
-void TestThumbnailModel::toolTip_isFullName()
+void TestThumbnailModel::toolTip_longName_isFullName()
 {
     ThumbnailModel model;
     const QString long_name =
@@ -163,7 +163,7 @@ void TestThumbnailModel::getNode_outOfRange_returnsNull()
     QCOMPARE(model.GetNode(6), nullptr);
 }
 
-void TestThumbnailModel::findRow_findsPathOrReturnsMinusOne()
+void TestThumbnailModel::findRow_presentOrAbsentPath_returnsRowOrMinusOne()
 {
     ThumbnailModel model;
     model.SetNodes(SampleNodes());
