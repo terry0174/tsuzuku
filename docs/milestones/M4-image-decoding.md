@@ -1,0 +1,233 @@
+# M4 圖片解碼
+
+- 狀態：規劃中
+- 分支：`m4-image-decoding`
+- 對應的工作項目：project_plan.md 的 1.1-4（測試圖片集）、1.3-4（LoadError 與 ErrorCenter）、1.5-1（FormatSniffer 與 ImageDecoder 介面）、1.5-2（各格式的解碼器）、1.5-3（ImageLoader）、1.5-4（解碼器的單元測試與模糊測試）、1.5-14（解碼檢查工具）；以及 M3 留下的 `Vfs::Read()`
+
+## 目標
+
+必要格式的靜態圖片都能正確解碼，方向與顏色正確；失敗時說得出是哪個檔案、哪個階段、什麼原因，損毀或惡意的檔案不會讓程式當掉。這個節點沒有新的畫面：以解碼檢查工具（命令列）檢查測試圖片集與你自己的收藏，M5 起縮圖與預覽才用到這裡的解碼。
+
+## 範圍
+
+**包含**：
+- 讀取檔案內容：`Vfs::Read()`（檔案系統；壓縮檔內的項目在 M9）
+- 以檔頭判斷實際格式（`FormatSniffer`），副檔名只作參考
+- 各格式的解碼器：JPEG（libjpeg-turbo）、PNG（libpng）、WebP（libwebp）、AVIF（libavif + dav1d）、JPEG XL（libjxl），以及交給 Qt 的 GIF、BMP、TIFF。HEIC 明確回報「此版本不支援」
+- `ImageLoader`：讀取 → 判斷格式 → 檢查像素上限 → 解碼 → 套用方向 → 轉成 sRGB，失敗時產生 `LoadError`
+- `LoadError` 與 `ErrorCenter`（收集錯誤，M5 起給縮圖的錯誤提示與錯誤清單使用）
+- 像素上限的設定 `performance.max_image_megapixels`
+- 測試圖片集與參考圖（`tests/images/`），以及產生它們的工具
+- 解碼器的單元測試；模糊測試（`fuzz/`）與 CI 的模糊測試工作
+- 解碼檢查工具 `tsuzuku-decode-check`（命令列）
+
+**不包含**：
+- 縮圖、背景工作排程（`TaskScheduler`）、延遲載入、解碼時直接縮小（JPEG、WebP）：M5。解碼器介面先保留「目標尺寸」的參數
+- 在畫面上顯示圖片（預覽模式）：M7；圖片快取（`ImageCache`）：M8
+- 壓縮檔內的圖片：M9；解碼檢查工具也在 M9 起才能檢查壓縮檔（見待確認問題 1）
+- 動畫（GIF、WebP、AVIF、JPEG XL）：M12。M4 只解出第一格，並標示「動畫只顯示第一格」
+- 雙三次、Lanczos 等縮放演算法：M11
+- 錯誤清單面板、圖片資訊對話框：之後的節點（錯誤的資料在 M4 就準備好）
+- 高動態範圍（HDR）的色調對應：不在計畫中，遇到時標示警告
+
+## 設計重點
+
+### 模組
+
+| 位置 | 內容 | 函式庫 |
+|------|------|--------|
+| `src/image/` | `FormatSniffer`、`ImageDecoder`（介面）、`decoders/` 各格式的解碼器、`Orientation`（EXIF 方向的解析與套用）、`ColorManagement`（轉成 sRGB）、`ImageLoader` | `tsuzuku_core`（不使用 QtWidgets） |
+| `src/diagnostics/` | `LoadError`、`ErrorCenter`、日誌分類 `tsuzuku.image` | `tsuzuku_core` |
+| `src/vfs/` | `Vfs::Read()`、`IVfsBackend::Read()` | `tsuzuku_core` |
+| `tools/decode-check/` | 解碼檢查工具，程式在 `build\dev\tsuzuku-decode-check.exe` | 連結 `tsuzuku_core` |
+| `tools/make-test-images/` | 產生測試圖片集與參考圖（開發用，產生的圖片放進 repo） | 連結各格式的函式庫 |
+| `fuzz/` | 模糊測試的目標 | 連結 `tsuzuku_core` |
+
+### 解碼流程
+
+1. `Vfs::Read()` 把整個檔案讀進記憶體（一律從記憶體解碼，解碼器不處理路徑，也就沒有非 ASCII 路徑的問題）。檔案超過 1 GB 時直接回報「檔案太大」，避免把影片之類的大檔案整個讀進來
+2. `FormatSniffer` 以檔頭判斷格式；與副檔名不一致時照實際格式解碼，並加上警告
+3. 解碼器先只讀檔頭，取得寬、高與方向；寬 × 高超過像素上限時回報錯誤，不配置記憶體（防範「解壓縮炸彈」）
+4. 解碼成 `QImage`（每個色版 8 位元：不透明的為 `Format_RGB32`，有透明度的為 `Format_ARGB32_Premultiplied`）
+5. 套用方向，再依色彩描述檔轉成 sRGB
+6. 回傳圖片與資訊（格式、解碼器與版本、原始尺寸、方向、位元深度、色彩描述、警告、各步驟的耗時）
+
+### 介面與 project_plan 的差異
+
+依 project_plan「圖片載入器」與「錯誤處理與診斷」實作，以下幾點調整（實作時同步更新 project_plan）：
+
+1. **方向與色彩由 `ImageLoader` 統一套用**：解碼器只負責解碼，回傳原始的影像與中繼資料（ICC 色彩描述檔、EXIF 方向、AVIF 的旋轉與鏡像）。各格式共用同一套方向與色彩的程式碼，比較不會有格式之間行為不一致的問題
+2. **`LoadError` 加上原因的分類**（例如未知的格式、不支援的格式、超過像素上限、檔案損毀、讀取失敗）：解碼檢查工具依此統計，M5 的錯誤提示可以顯示翻譯過的原因，函式庫的英文訊息另外附上；讀取階段的錯誤帶著 `VfsError`
+3. **`ImageLoader` 先提供同步的 `Load()`**：可以在任何執行緒呼叫，彼此不共用狀態。非同步、優先順序與取消在 M5 的 `TaskScheduler`
+4. **新增設定 `performance.max_image_megapixels`**：像素上限，預設 100（百萬像素，約 10,000 × 10,000，解碼後約 400 MB），範圍 10–1000。project_plan 寫了「可設定」但沒有設定項目
+
+### 各格式
+
+| 格式 | 解碼 | M4 處理的特殊情況 |
+|------|------|-------------------|
+| JPEG | libjpeg-turbo（TurboJPEG） | 基線與漸進式、灰階、CMYK（Adobe 的反轉 CMYK）、ICC、EXIF 方向；被截斷的檔案解出可以解的部分並加上警告；限制漸進式的掃描次數，避免刻意做出的檔案耗盡 CPU |
+| PNG | libpng | 灰階、調色盤（含透明）、透明度、16 位元（轉成 8 位元）、交錯式、ICC（iCCP）；尺寸上限交給 libpng 一起檢查 |
+| WebP | libwebp | 有損、無損、透明度、ICC；動畫只解第一格 |
+| AVIF | libavif + dav1d | 8 與 10 位元、透明度、旋轉與鏡像（irot、imir）、ICC 與 CICP 的色彩空間（例如 Display P3）；dav1d 先以單執行緒解碼（多執行緒在 M8 調整） |
+| JPEG XL | libjxl | 無損與有損、透明度、方向（由 libjxl 套用）、ICC 或內建的色彩描述、16 位元；直接要求 libjxl 輸出 sRGB |
+| GIF、BMP、TIFF | Qt（`QImageReader`） | GIF 只解第一格；TIFF 的方向與 ICC 由 Qt 處理，多頁 TIFF 只解第一頁；Qt 的配置上限設成與像素上限相同 |
+| HEIC | 不支援 | 依檔頭認出，回報「此版本不支援 HEIC」，而不是籠統的「無法開啟」 |
+
+### 方向
+
+- JPEG：EXIF 的方向標記（自己寫的 EXIF 解析程式，所有位移與長度都檢查範圍，並納入模糊測試）
+- AVIF：irot（旋轉）與 imir（鏡像）
+- JPEG XL：由 libjxl 依檔頭套用
+- TIFF：由 Qt 依方向標記套用
+- PNG、WebP 中的 EXIF 方向：不套用，與 libpng、libwebp 及多數看圖軟體相同
+
+### 色彩管理
+
+- 以 Qt 的 `QColorSpace` 讀取 ICC 色彩描述檔，轉成 sRGB；CMYK 的 JPEG 若附 CMYK 描述檔，也由 Qt 轉換（Qt 6.8 起支援），沒有描述檔時以簡單的公式轉成 RGB
+- AVIF 的 CICP（例如 Display P3、BT.2020）轉成對應的 `QColorSpace` 再轉換；HDR（PQ、HLG）不做色調對應，標示警告
+- JPEG XL 交給 libjxl 自己的色彩轉換輸出 sRGB
+- Qt 無法處理的描述檔：照原本的數值顯示，在結果中標示「未轉換：<原因>」，並寫入記錄檔（必要時再評估加入 lcms2）
+
+### 像素上限與防範惡意檔案
+
+漫畫壓縮檔常從網路取得，一律視為不受信任的輸入：
+
+- 先讀檔頭、檢查寬 × 高，再配置記憶體；所有大小的計算都檢查溢位
+- 各函式庫本身的上限也一起設定：libjpeg-turbo 的像素上限與掃描次數上限、libpng 的寬高與區塊大小上限、libavif 的尺寸上限、Qt 的配置上限
+- 被截斷的檔案：函式庫能解出部分內容時（例如 libjpeg-turbo），盡量回傳並加上警告
+- 一個檔案失敗只影響那個檔案；任何輸入都不能讓程式當掉，由模糊測試確認
+
+### 錯誤資訊
+
+- `LoadError`：路徑、階段（讀取、解碼、縮放）、原因的分類、依檔頭判斷的格式、解碼器與版本、函式庫的錯誤訊息（英文）、時間；讀取階段另附 `VfsError`
+- `ErrorCenter`：收集目前位置的錯誤，可以從背景執行緒回報，以 signal 通知介面；切換位置時清除。M4 完成並測試，M5 起接到縮圖的錯誤提示
+- 解碼器的警告與錯誤寫入記錄檔（分類 `tsuzuku.image`）
+
+### 測試圖片集
+
+- 放在 `tests/images/`，每張圖附參考圖（PNG，已轉正、sRGB），單元測試把解碼結果與參考圖比對：無損的格式要完全相同（色彩轉換容許 ±2），有損的格式比對平均誤差，並檢查四個角的顏色（方向錯了一定會不一樣）
+- **圖片全部自己產生**：以 `tools/make-test-images` 畫出測試圖案（四個角顏色不同、一角有標記，八種方向轉出來都不一樣；含飽和色，色彩轉換錯了看得出來），再用各格式的函式庫編碼，沒有授權的問題。AVIF 需要編碼器，見待確認問題 2
+- 涵蓋的情況：
+
+| 格式 | 情況 |
+|------|------|
+| JPEG | 基線、漸進式、灰階、CMYK、ICC（Display P3）、EXIF 方向 1–8、被截斷、損毀 |
+| PNG | 全彩、透明、灰階、調色盤（含透明）、16 位元、交錯式、ICC、被截斷、CRC 錯誤、宣稱的尺寸超過上限 |
+| WebP | 有損、無損、透明、ICC、動畫（第一格）、損毀 |
+| AVIF | 8 位元、10 位元、透明、旋轉、鏡像、ICC、CICP（Display P3）、損毀 |
+| JPEG XL | 無損、有損、透明、方向、16 位元、ICC、損毀 |
+| GIF、BMP、TIFF | GIF 靜態與動畫（第一格）、透明；BMP 24 與 32 位元；TIFF 全彩、方向、ICC |
+| 其他 | 副檔名錯誤（例如 `.jpg` 實際是 PNG）、HEIC（只有檔頭，確認訊息）、未知的格式、空檔案 |
+
+### 解碼檢查工具
+
+`tsuzuku-decode-check`：解碼一個資料夾中的所有圖片，列出結果；可以把解碼結果存成 PNG，與其他看圖軟體比對。
+
+```
+tsuzuku-decode-check <資料夾或檔案> [--recursive] [--png <輸出資料夾>] [--csv <報表檔>] [--max-megapixels <數值>]
+```
+
+- 每個檔案一列：結果（OK、WARNING、ERROR）、實際格式（與副檔名不同時標示）、尺寸、方向、色彩、解碼耗時、檔名，以及警告或錯誤的原因
+- 最後列出統計：各結果、各格式的數量，以及最慢的幾個檔案
+- `--png`：把轉正、轉成 sRGB 的結果存成 PNG，保留原本的資料夾結構
+- `--csv`：完整的報表（UTF-8，可以用 Excel 開啟）
+- 以多個執行緒同時解碼，只讀取，不會改動任何檔案
+- 輸出為英文，與記錄檔相同（錯誤訊息多半來自函式庫，本來就是英文）
+
+輸出的樣子（示意）：
+
+```
+Result   Format  Size       Orient  Colour           Decode ms  File
+OK       JPEG    1600x2400  1       sRGB                  12.3  001.jpg
+OK       PNG     1600x2400  -       Display P3 > sRGB      8.1  002.png
+WARNING  WebP    1600x2400  -       sRGB                   9.4  003.jpg  extension .jpg, actually WebP
+ERROR    HEIC    -          -       -                        -  004.heic  decode: HEIC is not supported in this version
+
+120 files: 117 OK, 2 warnings, 1 error. JPEG 100, PNG 17, WebP 2, HEIC 1.
+```
+
+### 模糊測試
+
+- 以 libFuzzer 與 AddressSanitizer 測試：格式判斷、各解碼器的串接程式、EXIF 解析，以測試圖片集作為起始的語料
+- CMake 選項 `TSUZUKU_BUILD_FUZZERS`（預設關閉）。本機以 MSVC 的 `/fsanitize=fuzzer` 執行；CI 新增一個 Linux（Clang）的工作，每個目標執行數分鐘
+- 發現的問題先寫成能重現的單元測試再修正
+
+## 畫面
+
+沒有新的畫面；解碼檢查工具的輸出見上面的示意。
+
+## 工作項目
+
+每一項都先寫測試再實作。
+
+- [ ] 1. **`LoadError`、`ErrorCenter` 與日誌分類 `tsuzuku.image`**
+  - 測試：`tests/diagnostics/test_ErrorCenter.cpp`：回報、從背景執行緒回報、清除、signal
+- [ ] 2. **`Vfs::Read()`**：檔案系統的讀取、檔案大小的上限，壓縮檔內的位置回報「尚未支援」
+  - 測試：`tests/vfs/test_FileSystemBackend.cpp`、`tests/vfs/test_Vfs.cpp` 加上讀取、找不到、拒絕存取、資料夾、超過大小上限
+- [ ] 3. **測試圖片集的工具與比對**：`tools/make-test-images`（測試圖案與參考圖、各格式的寫出）、`tests/images/README.md`（每張圖的用途與重新產生的方法）、測試用的比對函式（完全相同、平均誤差、四角顏色）
+  - 測試：比對函式本身的測試；圖案在八種方向下都不同
+- [ ] 4. **`FormatSniffer`**：各格式的檔頭、HEIC、未知、太短的檔案
+  - 測試：`tests/image/test_FormatSniffer.cpp`
+- [ ] 5. **解碼器介面、`Orientation`、`ColorManagement`**：EXIF 解析與八種方向的套用、ICC 與 CICP 轉成 sRGB
+  - 測試：`tests/image/test_Orientation.cpp`（含損毀的 EXIF）、`tests/image/test_ColorManagement.cpp`
+- [ ] 6. **JPEG 解碼器**（libjpeg-turbo）
+- [ ] 7. **PNG 解碼器**（libpng）
+- [ ] 8. **WebP 解碼器**（libwebp）
+- [ ] 9. **AVIF 解碼器**（libavif + dav1d）
+- [ ] 10. **JPEG XL 解碼器**（libjxl）
+- [ ] 11. **Qt 解碼器（GIF、BMP、TIFF）與 HEIC 的訊息**
+  - 6–11 各自把對應的圖片加入測試圖片集；測試 `tests/image/test_<格式>Decoder.cpp`：與參考圖比對、檔頭資訊、像素上限、被截斷與損毀的檔案
+- [ ] 12. **`ImageLoader`**：整個流程、像素上限的設定、副檔名不一致的警告、各步驟的耗時、錯誤的階段與原因
+  - 測試：`tests/image/test_ImageLoader.cpp`：以測試圖片集跑完整流程；`tests/core/test_Settings.cpp` 加上 `performance.max_image_megapixels`
+- [ ] 13. **解碼檢查工具**：參數、輸出、統計、PNG 與 CSV、多執行緒
+  - 測試：`tests/tools/test_DecodeCheck.cpp`：以測試圖片集執行，檢查輸出的結果與統計、存出的 PNG
+- [ ] 14. **模糊測試**：`fuzz/` 的目標、CMake 選項、CI 的工作；本機以 MSVC 各執行一段時間，發現的問題補上單元測試並修正
+- [ ] 15. **文件**：project_plan（介面的調整、設定項目、目錄樹）、BUILD.md（解碼檢查工具、模糊測試的建置與執行）
+
+## 驗收清單
+
+命令以 PowerShell 的寫法。
+
+驗收前的準備：
+1. 建置：`scripts\build.cmd build`
+
+| # | 操作 | 預期結果 | 結果 |
+|---|------|----------|------|
+| 1 | 執行 `build\dev\tsuzuku-decode-check.exe tests\images --recursive` | 正常的圖片都是 OK；損毀、被截斷、HEIC、未知格式的檔案是 ERROR 或 WARNING，並說明原因；最後列出統計 | |
+| 2 | 執行 `build\dev\tsuzuku-decode-check.exe tests\images --recursive --png "$env:TEMP\tsuzuku-decoded"`，用 Windows 的「相片」或其他看圖軟體開啟輸出的 PNG | 全部是正的（八種方向、旋轉、鏡像都轉正）；顏色與 `tests\images\reference` 中的參考圖相同 | |
+| 3 | 對自己的收藏執行，例如 `build\dev\tsuzuku-decode-check.exe "D:\漫畫" --recursive --csv "$env:TEMP\decode-report.csv"` | 沒有預期外的失敗；失敗的都有清楚的原因；記下總共的時間 | |
+| 4 | 從收藏中挑幾張（手機拍的照片、有色彩描述檔的圖、特別大的圖），以 `--png` 存出，與 Honeyview 或 MangaMeeyaCE 比較 | 方向與顏色相同 | |
+| 5 | 對 `tests\images\broken` 執行 | 程式沒有當掉，每個檔案都有階段與原因 | |
+| 6 | 加上 `--max-megapixels 1` 對 `tests\images` 執行 | 大於 100 萬像素的圖片回報「超過像素上限」，不會解碼 | |
+| 7 | 模糊測試的 CI 結果（我執行並回報，見待確認問題 3） | 沒有發現當機或記憶體錯誤 | |
+
+## 待確認問題
+
+1. **你的收藏是資料夾中的圖片，還是壓縮檔（zip、cbz、rar）？** M4 的解碼檢查工具只能檢查資料夾中的圖片，壓縮檔要到 M9。若收藏多半是壓縮檔：
+   - (a) 驗收時，把一部分壓縮檔解壓到暫存資料夾再檢查（不改動範圍）
+   - (b) 工具先自己讀 ZIP 中的圖片（範圍擴大一些，M9 再改成走 VFS）
+
+   建議 (a)：M9 會正式支援壓縮檔，屆時工具自然就能檢查
+2. **AVIF 的測試圖片要用編碼器產生**：專案的 libavif 只有解碼器（dav1d），沒有 AVIF 編碼器。建議在開發時下載 libavif 官方的命令列工具 `avifenc`，只用來產生測試圖片一次：工具不放進專案、程式與 CI 都不需要它；產生的圖片是我們自己畫的圖案，沒有授權問題。替代做法是使用 libavif 原始碼中的測試圖（BSD 授權，要附授權聲明）
+3. **實作完成時執行一次 CI**：M4 新增模糊測試的 CI 工作（Linux），需要實際執行一次確認它能運作；Windows、macOS 也會一起建置與測試（macOS 以 10 倍計算額度）。可以在交付驗收前執行一次嗎？
+
+## 實作時的決定
+
+## 驗收說明
+
+## 工作紀錄
+
+### 2026-11-16
+
+- 完成：節點計畫的草稿
+- 下一步：負責人確認待確認問題後開始實作
+
+## 驗收紀錄
+
+| 編號 | 類型 | 程度 | 說明 | 處理 | 狀態 |
+|------|------|------|------|------|------|
+
+## 結果
+
+- 通過日期：
+- 延後的項目：
