@@ -37,7 +37,8 @@ int main(int argc, char* argv[])
     generator.SetAvifenc(avifenc);
     // One function per format, in the order of manifest.json.
     using AddCases = bool (*)(Generator&);
-    const AddCases formats[] = {AddJpegCases, AddPngCases, AddWebpCases, AddAvifCases, AddJxlCases};
+    const AddCases formats[] = {AddJpegCases, AddPngCases, AddWebpCases, AddAvifCases,
+                                AddJxlCases,  AddQtCases,  AddOtherCases};
     bool ok = generator.WriteReferences();
     for (const AddCases add : formats) {
         ok = ok && add(generator);

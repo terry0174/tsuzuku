@@ -29,7 +29,8 @@ class Generator {
 public:
     explicit Generator(const QString& root);
 
-    // The reference images: pattern-rgb.png, pattern-rgba.png, pattern-gray.png.
+    // The reference images: pattern-rgb.png, pattern-rgba.png, pattern-gray.png,
+    // pattern-cutout.png.
     bool WriteReferences();
 
     // Writes bytes to the relative path (folders are created) and lists the case.

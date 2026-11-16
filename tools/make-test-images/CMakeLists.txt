@@ -7,9 +7,11 @@ qt_add_executable(tsuzuku-make-test-images
     Generator.h
     JpegCases.cpp
     JxlCases.cpp
+    OtherCases.cpp
     Pattern.cpp
     Pattern.h
     PngCases.cpp
+    QtCases.cpp
     Transforms.cpp
     Transforms.h
     WebpCases.cpp

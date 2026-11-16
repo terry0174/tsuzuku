@@ -13,6 +13,9 @@ std::array<QColor, 4> QuadrantColors(PatternKind kind)
         case PatternKind::Rgba:
             return {QColor(230, 30, 30, 255), QColor(30, 200, 60, 192), QColor(40, 70, 230, 128),
                     QColor(250, 220, 30, 64)};
+        case PatternKind::Cutout:
+            return {QColor(230, 30, 30), QColor(30, 200, 60), QColor(40, 70, 230),
+                    QColor(250, 220, 30, 0)};
         case PatternKind::Gray:
             break;
     }
@@ -23,8 +26,9 @@ std::array<QColor, 4> QuadrantColors(PatternKind kind)
 QImage MakePattern(PatternKind kind)
 {
     const std::array<QColor, 4> colors = QuadrantColors(kind);
+    const bool alpha = kind == PatternKind::Rgba || kind == PatternKind::Cutout;
     QImage image(kPatternWidth, kPatternHeight,
-                 kind == PatternKind::Rgba ? QImage::Format_ARGB32 : QImage::Format_RGB32);
+                 alpha ? QImage::Format_ARGB32 : QImage::Format_RGB32);
     image.fill(Qt::transparent);
     const int half_width = kPatternWidth / 2;
     const int half_height = kPatternHeight / 2;

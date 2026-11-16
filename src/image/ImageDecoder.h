@@ -43,7 +43,8 @@ struct DecodedImage {
     QImage image;
     Orientation orientation = Orientation::Normal;  // still to apply
     QByteArray icc_profile;                         // still to apply; empty if none
-    QColorSpace declared_color_space;  // still to apply: from CICP codes (AVIF); invalid if none
+    // Still to apply: from CICP codes (AVIF) or read by Qt (TIFF); invalid if none.
+    QColorSpace declared_color_space;
     bool srgb = false;     // the decoder already produced sRGB (libjxl): skip the conversion
     int bit_depth = 8;     // of each channel in the file
     int frame_count = 1;   // an animation shows its first frame until M12

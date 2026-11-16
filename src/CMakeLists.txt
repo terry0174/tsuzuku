@@ -30,17 +30,23 @@ qt_add_library(tsuzuku_core STATIC
     diagnostics/LogLevel.h
     image/ColorManagement.cpp
     image/ColorManagement.h
+    image/Decoders.cpp
+    image/Decoders.h
     image/FormatSniffer.cpp
     image/FormatSniffer.h
     image/ImageDecoder.h
     image/decoders/AvifDecoder.cpp
     image/decoders/AvifDecoder.h
+    image/decoders/FileStructure.cpp
+    image/decoders/FileStructure.h
     image/decoders/JpegDecoder.cpp
     image/decoders/JpegDecoder.h
     image/decoders/JpegXlDecoder.cpp
     image/decoders/JpegXlDecoder.h
     image/decoders/PngDecoder.cpp
     image/decoders/PngDecoder.h
+    image/decoders/QtDecoder.cpp
+    image/decoders/QtDecoder.h
     image/decoders/WebpDecoder.cpp
     image/decoders/WebpDecoder.h
     image/Orientation.cpp

@@ -18,6 +18,8 @@ QString Generator::ReferenceFor(PatternKind kind)
             return QStringLiteral("reference/pattern-rgb.png");
         case PatternKind::Rgba:
             return QStringLiteral("reference/pattern-rgba.png");
+        case PatternKind::Cutout:
+            return QStringLiteral("reference/pattern-cutout.png");
         case PatternKind::Gray:
             break;
     }
@@ -26,7 +28,8 @@ QString Generator::ReferenceFor(PatternKind kind)
 
 bool Generator::WriteReferences()
 {
-    for (const PatternKind kind : {PatternKind::Rgb, PatternKind::Rgba, PatternKind::Gray}) {
+    for (const PatternKind kind :
+         {PatternKind::Rgb, PatternKind::Rgba, PatternKind::Gray, PatternKind::Cutout}) {
         QByteArray bytes;
         QBuffer buffer(&bytes);
         buffer.open(QIODevice::WriteOnly);

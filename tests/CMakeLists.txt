@@ -66,6 +66,14 @@ tsuzuku_add_test(test_ColorManagement
     SOURCES image/test_ColorManagement.cpp image/ImageCompare.h image/TestImages.h
     LIBRARIES tsuzuku_core
 )
+tsuzuku_add_test(test_Decoders
+    SOURCES image/test_Decoders.cpp
+    LIBRARIES tsuzuku_core
+)
+tsuzuku_add_test(test_FileStructure
+    SOURCES image/test_FileStructure.cpp image/TestImages.h
+    LIBRARIES tsuzuku_core
+)
 tsuzuku_add_test(test_FormatSniffer
     SOURCES image/test_FormatSniffer.cpp
     LIBRARIES tsuzuku_core
@@ -80,6 +88,10 @@ tsuzuku_add_test(test_JpegXlDecoder
 )
 tsuzuku_add_test(test_PngDecoder
     SOURCES image/test_PngDecoder.cpp image/DecoderTestSupport.h image/ImageCompare.h image/TestImages.h
+    LIBRARIES tsuzuku_core
+)
+tsuzuku_add_test(test_QtDecoder
+    SOURCES image/test_QtDecoder.cpp image/DecoderTestSupport.h image/ImageCompare.h image/TestImages.h
     LIBRARIES tsuzuku_core
 )
 tsuzuku_add_test(test_WebpDecoder
