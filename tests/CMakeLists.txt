@@ -82,6 +82,10 @@ tsuzuku_add_test(test_JpegDecoder
     SOURCES image/test_JpegDecoder.cpp image/DecoderTestSupport.h image/ImageCompare.h image/TestImages.h
     LIBRARIES tsuzuku_core
 )
+tsuzuku_add_test(test_ImageLoader
+    SOURCES image/test_ImageLoader.cpp image/DecoderTestSupport.h image/ImageCompare.h image/TestImages.h
+    LIBRARIES tsuzuku_core
+)
 tsuzuku_add_test(test_JpegXlDecoder
     SOURCES image/test_JpegXlDecoder.cpp image/DecoderTestSupport.h image/ImageCompare.h image/TestImages.h
     LIBRARIES tsuzuku_core

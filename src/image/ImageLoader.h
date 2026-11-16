@@ -1,0 +1,71 @@
+#pragma once
+
+#include <QByteArrayView>
+#include <QImage>
+#include <QSize>
+#include <QString>
+#include <QStringList>
+
+#include <atomic>
+#include <optional>
+
+#include "diagnostics/LoadError.h"
+#include "image/FormatSniffer.h"
+#include "image/Orientation.h"
+#include "vfs/VfsPath.h"
+
+namespace tsuzuku {
+
+class Vfs;
+
+// An image ready to show, upright and in sRGB, with what was learned on the way
+// (docs/milestones/M4-image-decoding.md, 解碼流程).
+struct LoadedImage {
+    QImage image;                                   // Format_RGB32 or Format_ARGB32_Premultiplied
+    ImageFormat format = ImageFormat::Unknown;      // from the header
+    QString decoder;                                // e.g. "libjpeg-turbo 3.2.1"
+    QSize stored_size;                              // as in the file, before the orientation
+    Orientation orientation = Orientation::Normal;  // the file's orientation, now applied
+    int bit_depth = 8;                              // of each channel in the file
+    int frame_count = 1;  // more than 1 for animations, which show their first frame until M12
+    QString color_space;  // the colours of the file, e.g. "sRGB" or "Display P3"
+    bool color_converted = false;  // converted from color_space to sRGB
+    QStringList warnings;          // e.g. a truncated file, or an extension of another format
+    double read_ms = 0.0;          // reading the file (Load() only)
+    double decode_ms = 0.0;        // identifying, decoding, converting the colours, turning upright
+};
+
+// Turns image files into images to show (docs/project_plan.md, 圖片載入器):
+// reads the file, identifies the format from its header, checks the pixel
+// limit, decodes, converts the colours to sRGB and turns the image upright.
+// Loading keeps no state between calls, so several threads can load at once
+// (M5 runs it in background tasks). Failures and warnings are logged
+// (tsuzuku.image).
+class ImageLoader {
+public:
+    static constexpr qint64 kDefaultMaxPixels = 100'000'000;  // performance.max_image_megapixels
+    static constexpr qint64 kMaxFileSize = qint64(1) << 30;   // 1 GB: larger files are not read
+
+    // vfs must outlive the loader.
+    explicit ImageLoader(Vfs& vfs);
+
+    // Images with more pixels than this are refused before they are decoded.
+    // Qt's allocation limit (GIF, BMP, TIFF) follows it; it is global to the
+    // program, so set this before loading starts.
+    void SetMaxPixels(qint64 max_pixels);
+    qint64 GetMaxPixels() const { return max_pixels_; }
+
+    // Loads the image at path. Nothing on failure, with error filled.
+    std::optional<LoadedImage> Load(const VfsPath& path, LoadError* error) const;
+
+    // The same for the content of a file already read. path names it in
+    // errors and the log, and its extension is checked against the format.
+    std::optional<LoadedImage> Decode(const VfsPath& path, QByteArrayView data,
+                                      LoadError* error) const;
+
+private:
+    Vfs& vfs_;
+    std::atomic<qint64> max_pixels_{kDefaultMaxPixels};
+};
+
+}  // namespace tsuzuku

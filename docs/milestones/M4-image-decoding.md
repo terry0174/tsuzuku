@@ -177,7 +177,7 @@ ERROR    HEIC    -          -       -                        -  004.heic  decode
 - [x] 10. **JPEG XL 解碼器**（libjxl）
 - [x] 11. **Qt 解碼器（GIF、BMP、TIFF）與 HEIC 的訊息**
   - 6–11 各自把對應的圖片加入測試圖片集；測試 `tests/image/test_<格式>Decoder.cpp`：與參考圖比對、檔頭資訊、像素上限、被截斷與損毀的檔案
-- [ ] 12. **`ImageLoader`**：整個流程、像素上限的設定、副檔名不一致的警告、各步驟的耗時、錯誤的階段與原因
+- [x] 12. **`ImageLoader`**：整個流程、像素上限的設定、副檔名不一致的警告、各步驟的耗時、錯誤的階段與原因
   - 測試：`tests/image/test_ImageLoader.cpp`：以測試圖片集跑完整流程；`tests/core/test_Settings.cpp` 加上 `performance.max_image_megapixels`
 - [ ] 13. **解碼檢查工具**：參數、輸出、統計、PNG 與 CSV、多執行緒
   - 測試：`tests/tools/test_DecodeCheck.cpp`：以測試圖片集執行，檢查輸出的結果與統計、存出的 PNG
@@ -219,6 +219,15 @@ ERROR    HEIC    -          -       -                        -  004.heic  decode
 6. **JPEG XL 的色彩只有一部分交給 libjxl**：有損的檔案（XYB）由 libjxl 直接輸出 sRGB；無損或由 JPEG 重新壓縮的檔案，色彩空間不是 sRGB 時，取 libjxl 給的 ICC 描述檔（檔案只有內建的色彩描述時由它產生），交給 `ColorManagement` 以 Qt 轉換。計畫原本寫全部由 libjxl 轉換，但這類檔案要另外接上 libjxl 的色彩管理模組，遇到它無法使用的描述檔時整張圖都解不出來；交給 Qt 則與其他格式相同，照原本的數值顯示並加上警告。方向照計畫由 libjxl 套用。被截斷的檔案以 `JxlDecoderFlushImage` 取出已解出的部分並加上警告。測試圖片比計畫多了灰階、有損的 Display P3，以及由 JPEG 無損重新壓縮的檔案（收藏中的 JPEG XL 多半是這樣來的）。Qt 與 Windows 10 的 Edge 都沒有 JPEG XL 的解碼器，這些圖片沒有第二意見；轉正由 libjxl 依規格處理，不經過專案的程式碼，結果與另外畫出的參考圖相符
 7. **交給 Qt 的格式另外檢查檔案結構**：`QImageReader` 只用 `FormatSniffer` 判斷的格式讀取（不再自行猜測）。Qt 遇到被截斷的 GIF、BMP 會解出讀得到的部分、其餘填黑，卻不回報錯誤，所以另外走一次檔案結構（`FileStructure`：GIF 的區塊、BMP 檔頭算出的像素結尾），被截斷時加上警告；Qt 的 TIFF 讀取器回報的頁數不可靠（同一個讀取器第一次問是 1），頁數改由 TIFF 的目錄鏈計算。多頁 TIFF 不算動畫：只顯示第一頁並加上警告。Qt 拒絕寬 × 高超過 16384 × 16384 的 BMP 檔頭，這種檔案回報「損毀」而不是「超過像素上限」，測試改用 20000 × 10000。Qt 的配置上限是全域設定，由擁有像素上限的 `ImageLoader` 設定（工作項目 12）。Qt 寫不出的 GIF、32 位元 BMP、多頁 TIFF 由產生器依規格寫出，並以 Edge（GIF、BMP）與 Windows 的 WIC（TIFF 的頁數、方向標記、ICC）確認；GIF 的透明另外加了一張右下角全透明的參考圖
 8. **找解碼器與不支援的格式**：`FindDecoder()` 依格式給出共用的解碼器，HEIC 回報「不支援」並說明此版本不支援 HEIC，未知的格式回報「未知的格式」。空檔案在測試圖片集中預期為「損毀」（檔案是壞的，而不是格式不明），由 `ImageLoader` 判斷
+9. **`ImageLoader` 的細節**：
+   - `Load()` 從 `Vfs` 讀取；另有 `Decode()` 接受已讀進記憶體的內容（模糊測試用）
+   - 先以解碼器的 `ReadInfo()` 讀檔頭，取得檔案中的尺寸與方向（包括由 libjxl、Qt 自己轉正的格式），檢查像素上限後才解碼；解碼器本身也再檢查一次
+   - 先轉色彩再轉正：結果相同，CMYK 先轉成 RGB 再轉正比較單純
+   - 副檔名與實際格式不同時加上警告（例如「extension .jpg, actually PNG」）；沒有副檔名的檔案不警告
+   - 結果附上檔案中的尺寸與方向、色彩空間與是否轉換、位元深度、影格數、警告，以及讀取與解碼（含色彩與轉正）的耗時
+   - 像素上限可以低於設定的範圍（解碼檢查工具的 `--max-megapixels 1`）：10–1000 的範圍只用來檢查設定檔
+   - Qt 的配置上限設為像素上限 × 8 位元組（16 位元的 TIFF），進位到 MB
+   - 失敗與有警告的圖片都以警告等級寫入記錄檔（分類 `tsuzuku.image`）
 
 ## 驗收說明
 

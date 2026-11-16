@@ -29,6 +29,7 @@ const QString kSortDescending = QStringLiteral("viewer.sort.descending");
 const QString kLastLocationHost = QStringLiteral("viewer.last_location.host");
 const QString kLastLocationInner = QStringLiteral("viewer.last_location.inner");
 const QString kThumbnailSize = QStringLiteral("viewer.thumbnail_mode.thumbnail_size");
+const QString kMaxImageMegapixels = QStringLiteral("performance.max_image_megapixels");
 const QString kKeyboardShortcuts = QStringLiteral("keyboard_shortcuts");
 
 constexpr int kDefaultMaxLogFiles = 10;
@@ -38,6 +39,9 @@ constexpr int kLargestFontSize = 32;
 constexpr int kDefaultThumbnailSize = 200;
 constexpr int kSmallestThumbnailSize = 64;
 constexpr int kLargestThumbnailSize = 512;
+constexpr int kDefaultMaxImageMegapixels = 100;
+constexpr int kSmallestMaxImageMegapixels = 10;
+constexpr int kLargestMaxImageMegapixels = 1000;
 
 bool IsOneOf(const QJsonValue& value, std::initializer_list<const char*> allowed)
 {
@@ -101,6 +105,11 @@ bool IsThumbnailSize(const QJsonValue& value)
     return IsWholeNumber(value, kSmallestThumbnailSize, kLargestThumbnailSize);
 }
 
+bool IsMaxImageMegapixels(const QJsonValue& value)
+{
+    return IsWholeNumber(value, kSmallestMaxImageMegapixels, kLargestMaxImageMegapixels);
+}
+
 bool IsSortKey(const QJsonValue& value)
 {
     return IsOneOf(value, {"name", "modified", "size"});
@@ -142,6 +151,7 @@ const QList<KnownKey>& KnownKeys()
         {kLastLocationHost, QString(), IsString},
         {kLastLocationInner, QString(), IsString},
         {kThumbnailSize, kDefaultThumbnailSize, IsThumbnailSize},
+        {kMaxImageMegapixels, kDefaultMaxImageMegapixels, IsMaxImageMegapixels},
         {kKeyboardShortcuts, QJsonObject(), IsObject},
     };
     return keys;
@@ -416,6 +426,11 @@ void Settings::SetLastLocation(const VfsPath& location)
 int Settings::GetThumbnailSize() const
 {
     return ValidValue(root_, kThumbnailSize).toInt();
+}
+
+int Settings::GetMaxImageMegapixels() const
+{
+    return ValidValue(root_, kMaxImageMegapixels).toInt();
 }
 
 QJsonObject Settings::GetKeyboardShortcuts() const

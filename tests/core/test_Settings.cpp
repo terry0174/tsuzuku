@@ -37,6 +37,8 @@ private slots:
     void load_fontSize_checksRange();
     void load_thumbnailSize_checksRange_data();
     void load_thumbnailSize_checksRange();
+    void load_maxImageMegapixels_checksRange_data();
+    void load_maxImageMegapixels_checksRange();
     void load_sortKey_readsEveryKey_data();
     void load_sortKey_readsEveryKey();
     void load_keyboardShortcuts_returnsObject();
@@ -87,6 +89,7 @@ void TestSettings::load_missingFile_usesDefaults()
     QCOMPARE(settings.GetFontSize(), 0);
     QCOMPARE(settings.GetTheme(), ThemePreference::Dark);
     QCOMPARE(settings.GetThumbnailSize(), 200);
+    QCOMPARE(settings.GetMaxImageMegapixels(), 100);
     QCOMPARE(settings.GetSortOptions(), SortOptions{});
     QVERIFY(settings.GetLastLocation().host.isEmpty());
     QVERIFY(settings.GetKeyboardShortcuts().isEmpty());
@@ -139,6 +142,8 @@ void TestSettings::save_writesEveryKnownKey()
     QCOMPARE(last.value(QStringLiteral("inner")), QJsonValue(QString()));
     const QJsonObject thumbnails = viewer.value(QStringLiteral("thumbnail_mode")).toObject();
     QCOMPARE(thumbnails.value(QStringLiteral("thumbnail_size")).toInt(), 200);
+    const QJsonObject performance = root.value(QStringLiteral("performance")).toObject();
+    QCOMPARE(performance.value(QStringLiteral("max_image_megapixels")).toInt(), 100);
     QVERIFY(root.value(QStringLiteral("keyboard_shortcuts")).isObject());
 }
 
@@ -386,6 +391,29 @@ void TestSettings::load_thumbnailSize_checksRange()
     Settings settings(SettingsPath());
     settings.Load();
     QCOMPARE(settings.GetThumbnailSize(), expected);
+}
+
+void TestSettings::load_maxImageMegapixels_checksRange_data()
+{
+    QTest::addColumn<QByteArray>("value");
+    QTest::addColumn<int>("expected");
+    QTest::newRow("smallest") << QByteArray("10") << 10;
+    QTest::newRow("middle") << QByteArray("250") << 250;
+    QTest::newRow("largest") << QByteArray("1000") << 1000;
+    QTest::newRow("too small") << QByteArray("9") << 100;
+    QTest::newRow("too large") << QByteArray("1001") << 100;
+    QTest::newRow("fraction") << QByteArray("50.5") << 100;
+    QTest::newRow("text") << QByteArray("\"100\"") << 100;
+}
+
+void TestSettings::load_maxImageMegapixels_checksRange()
+{
+    QFETCH(QByteArray, value);
+    QFETCH(int, expected);
+    WriteSettingsFile(R"({ "performance": { "max_image_megapixels": )" + value + "} }");
+    Settings settings(SettingsPath());
+    settings.Load();
+    QCOMPARE(settings.GetMaxImageMegapixels(), expected);
 }
 
 void TestSettings::load_sortKey_readsEveryKey_data()

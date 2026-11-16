@@ -2,6 +2,7 @@
 
 #include <QImage>
 #include <QString>
+#include <QStringList>
 
 #include <optional>
 
@@ -51,31 +52,35 @@ constexpr int kExactTolerance = 2;
 constexpr int kLossyQuadrantTolerance = 12;
 constexpr double kLossyMeanTolerance = 6.0;
 
-// Whether a decoder's result (or failure) is what the manifest expects.
-inline bool MatchesManifest(const TestImage& test, const std::optional<DecodedImage>& decoded,
-                            const DecodeError& error, QString* message)
+// Whether a failure is the one the manifest expects.
+inline bool FailureMatches(const TestImage& test, LoadError::Reason reason,
+                           const QString& error_message, QString* message)
 {
-    if (!test.error.isEmpty()) {
-        if (decoded) {
-            *message = QStringLiteral("decoded, but the manifest expects %1").arg(test.error);
-            return false;
-        }
-        if (ReasonFromName(test.error) != error.reason) {
-            *message = QStringLiteral("failed with the wrong reason: %1").arg(error.message);
-            return false;
-        }
-        return true;
-    }
-    if (!decoded) {
-        *message = QStringLiteral("failed: %1").arg(error.message);
+    if (test.error.isEmpty()) {
+        *message = QStringLiteral("failed: %1").arg(error_message);
         return false;
     }
-    const QString warnings = decoded->warnings.join(QLatin1Char(' '));
+    if (ReasonFromName(test.error) != reason) {
+        *message = QStringLiteral("failed with the wrong reason: %1").arg(error_message);
+        return false;
+    }
+    return true;
+}
+
+// Whether a final image (upright, sRGB) and its warnings are what the
+// manifest expects.
+inline bool ResultMatches(const TestImage& test, const QImage& result,
+                          const QStringList& warning_list, QString* message)
+{
+    if (!test.error.isEmpty()) {
+        *message = QStringLiteral("decoded, but the manifest expects %1").arg(test.error);
+        return false;
+    }
+    const QString warnings = warning_list.join(QLatin1Char(' '));
     if (!test.warning.isEmpty() && !warnings.contains(test.warning, Qt::CaseInsensitive)) {
         *message = QStringLiteral("no warning about \"%1\" in \"%2\"").arg(test.warning, warnings);
         return false;
     }
-    const QImage result = Finish(*decoded);
     const QImage reference = LoadReference(test.reference);
     const ImageDifference difference = CompareImages(result, reference);
     if (!difference.same_size) {
@@ -100,6 +105,14 @@ inline bool MatchesManifest(const TestImage& test, const std::optional<DecodedIm
         }
     }
     return true;
+}
+
+// Whether a decoder's result (or failure) is what the manifest expects.
+inline bool MatchesManifest(const TestImage& test, const std::optional<DecodedImage>& decoded,
+                            const DecodeError& error, QString* message)
+{
+    return decoded ? ResultMatches(test, Finish(*decoded), decoded->warnings, message)
+                   : FailureMatches(test, error.reason, error.message, message);
 }
 
 }  // namespace tsuzuku

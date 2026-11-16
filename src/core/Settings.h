@@ -75,6 +75,11 @@ public:
     // viewer.thumbnail_mode.thumbnail_size: 64-512 logical pixels, default 200
     int GetThumbnailSize() const;
 
+    // performance.max_image_megapixels: images with more pixels (in millions)
+    // are not decoded; 10-1000, default 100 (about 10,000 x 10,000, 400 MB
+    // decoded)
+    int GetMaxImageMegapixels() const;
+
     // keyboard_shortcuts: the shortcuts the user changed, by context and
     // action; KeyboardShortcutManager checks the entries
     QJsonObject GetKeyboardShortcuts() const;
