@@ -41,6 +41,7 @@ private slots:
     void convertToSrgb_profileQtCannotRead_keepsThePixelsWithAWarning();
     void convertToSrgb_cmykWithoutProfile_usesTheSimpleFormula();
     void convertToSrgb_imageGivenAway_isNotCopied();
+    void convertToSrgb_greyProfileWithAlpha_keepsTheAlpha();
 };
 
 void TestColorManagement::convertToSrgb_noProfile_keepsThePixels()
@@ -144,6 +145,29 @@ void TestColorManagement::convertToSrgb_imageGivenAway_isNotCopied()
     const ColorConversion result = ConvertToSrgb(std::move(image), QByteArray(), QColorSpace());
     QCOMPARE(result.image.colorSpace(), QColorSpace(QColorSpace::SRgb));
     QCOMPARE(result.image.constBits(), pixels);
+}
+
+void TestColorManagement::convertToSrgb_greyProfileWithAlpha_keepsTheAlpha()
+{
+    // A grey profile with a linear curve: grey 128 is about 188 in sRGB. A
+    // grey profile converts grey pixels, but the alpha must come through.
+    const QColorSpace linear_grey(QPointF(0.3127, 0.3290), QColorSpace::TransferFunction::Linear);
+    QCOMPARE(linear_grey.colorModel(), QColorSpace::ColorModel::Gray);
+    QImage image(2, 1, QImage::Format_ARGB32);
+    image.setPixel(0, 0, qRgba(128, 128, 128, 255));
+    image.setPixel(1, 0, qRgba(128, 128, 128, 64));
+    const ColorConversion result =
+        ConvertToSrgb(image.convertToFormat(QImage::Format_ARGB32_Premultiplied),
+                      linear_grey.iccProfile(), QColorSpace());
+    QVERIFY(result.converted);
+    QCOMPARE(result.image.format(), QImage::Format_ARGB32_Premultiplied);
+    const QColor opaque = result.image.pixelColor(0, 0);
+    const QColor translucent = result.image.pixelColor(1, 0);
+    QCOMPARE(opaque.alpha(), 255);
+    QCOMPARE(translucent.alpha(), 64);
+    QVERIFY2(std::abs(opaque.red() - 188) <= 2, qPrintable(QString::number(opaque.red())));
+    QVERIFY2(std::abs(translucent.red() - 188) <= 4,
+             qPrintable(QString::number(translucent.red())));
 }
 
 }  // namespace tsuzuku

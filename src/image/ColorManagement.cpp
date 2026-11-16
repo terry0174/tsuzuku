@@ -89,10 +89,16 @@ ColorConversion ConvertToSrgb(QImage image, const QByteArray& icc_profile,
             }
             break;
         case QColorSpace::ColorModel::Gray: {
-            // Decoders give grey images as RGB; a grey profile needs grey pixels.
-            QImage gray = image.convertToFormat(QImage::Format_Grayscale8);
+            // Decoders give grey images as RGB; a grey profile needs grey
+            // pixels, which have no alpha: it goes around the conversion.
+            const bool alpha = image.hasAlphaChannel();
+            const QImage straight = alpha ? image.convertToFormat(QImage::Format_ARGB32) : image;
+            QImage gray = straight.convertToFormat(QImage::Format_Grayscale8);
             gray.setColorSpace(source);
             converted = gray.convertedToColorSpace(QColorSpace::SRgb, QImage::Format_RGB32);
+            if (alpha && !converted.isNull()) {
+                converted.setAlphaChannel(straight.convertToFormat(QImage::Format_Alpha8));
+            }
             break;
         }
         case QColorSpace::ColorModel::Rgb:
