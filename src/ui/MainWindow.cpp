@@ -42,8 +42,10 @@ constexpr QSize kDefaultSize(1200, 800);
 // How long a message stays in the status bar.
 constexpr int kStatusMessageMs = 5000;
 
-// The toolbar icons are never smaller than this, in logical pixels.
+// The toolbar icons are never smaller than this, and grow in these steps, in
+// logical pixels.
 constexpr int kSmallestToolBarIcon = 16;
+constexpr int kToolBarIconStep = 8;
 
 // The local files in dropped data; web addresses and the like are left out.
 QStringList LocalPaths(const QMimeData* data)
@@ -327,8 +329,11 @@ void MainWindow::CreateToolBar()
 
 void MainWindow::UpdateToolBarIconSize()
 {
-    // VS Code's 16 pixels with the usual fonts; larger with a larger font.
-    const int size = std::max(kSmallestToolBarIcon, fontMetrics().height());
+    // VS Code's 16 pixels with the usual fonts. With a larger font, the largest
+    // step of 8 that fits in a line of it (24, 32...): the icons are drawn on a
+    // grid of 16 with 1-pixel lines, which become blurry at sizes such as 19.
+    const int line = fontMetrics().height();
+    const int size = std::max(kSmallestToolBarIcon, line / kToolBarIconStep * kToolBarIconStep);
     toolbar_->setIconSize(QSize(size, size));
 }
 

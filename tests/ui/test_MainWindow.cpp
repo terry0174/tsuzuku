@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <memory>
 
 #include <QAction>
@@ -36,7 +37,7 @@ private slots:
     void construct_default_hasMenusToolBarViewsAndStatusBar();
     void statusBar_default_hasNoSizeGrip();
     void toolBar_navigationActions_useTheThemedIcons();
-    void toolBar_largerFont_growsTheIcons();
+    void toolBar_fontSizes_growTheIconsInStepsOfEight();
     void close_savesWindowGeometry();
     void construct_restoresSavedGeometry();
     void settingsResetNotice_showsBackupFileName();
@@ -175,23 +176,30 @@ void TestMainWindow::toolBar_navigationActions_useTheThemedIcons()
     QCOMPARE(Action(window, "action_global_refresh")->icon().name(), QStringLiteral("refresh"));
 }
 
-void TestMainWindow::toolBar_largerFont_growsTheIcons()
+void TestMainWindow::toolBar_fontSizes_growTheIconsInStepsOfEight()
 {
     MainWindow window(*settings_, paths_);
     auto* toolbar = window.findChild<QToolBar*>(QStringLiteral("navigationToolBar"));
-    // VS Code's size with the usual fonts; never smaller.
-    const int before = toolbar->iconSize().height();
-    QVERIFY2(before >= 16, qPrintable(QString::number(before)));
-    QCOMPARE(toolbar->iconSize().width(), before);
-
     QFont font = window.font();
-    font.setPointSize(font.pointSize() * 2);
-    window.setFont(font);
-
-    // As tall as a line of the font.
-    QTRY_COMPARE(toolbar->iconSize().height(), QFontMetrics(font).height());
-    QVERIFY(toolbar->iconSize().height() > before);
-    QCOMPARE(toolbar->iconSize().width(), toolbar->iconSize().height());
+    int smallest = 0;
+    int largest = 0;
+    for (int points = 6; points <= 40; points += 2) {
+        font.setPointSize(points);
+        window.setFont(font);
+        const int line = QFontMetrics(font).height();
+        const int size = toolbar->iconSize().height();
+        const QString message =
+            QStringLiteral("%1 pt: icon %2, line %3").arg(points).arg(size).arg(line);
+        // Steps of 8 pixels, so that the 1-pixel lines of the icons keep their
+        // places on the pixel grid: VS Code's 16 with the usual fonts, never
+        // less, otherwise the largest step that fits in a line of the font.
+        QVERIFY2(size >= 16 && size % 8 == 0, qPrintable(message));
+        QVERIFY2(size == 16 || (size <= line && size > line - 8), qPrintable(message));
+        QCOMPARE(toolbar->iconSize().width(), size);
+        smallest = smallest == 0 ? size : std::min(smallest, size);
+        largest = std::max(largest, size);
+    }
+    QVERIFY(largest > smallest);
 }
 
 void TestMainWindow::close_savesWindowGeometry()

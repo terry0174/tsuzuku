@@ -62,7 +62,8 @@ private:
     void CreateActions();
     void CreateMenus();
     void CreateToolBar();
-    // The toolbar icons are as tall as a line of the font, at least 16 pixels.
+    // The toolbar icons follow the font: 16 pixels, or the largest step of 8
+    // that fits in a line of a larger font.
     void UpdateToolBarIconSize();
     void CreateStatusBar();
     void OnLocationChanged();
