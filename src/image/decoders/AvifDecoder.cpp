@@ -17,14 +17,8 @@ struct DecoderDeleter {
 };
 using Decoder = std::unique_ptr<avifDecoder, DecoderDeleter>;
 
-void Fail(DecodeError* error, LoadError::Reason reason, const QString& message)
-{
-    if (error != nullptr) {
-        *error = DecodeError{reason, message};
-    }
-}
-
-void Fail(DecodeError* error, avifResult result, const avifDecoder* decoder)
+// The error of a libavif result, with the decoder's diagnostic if any.
+void FailWith(DecodeError* error, avifResult result, const avifDecoder* decoder)
 {
     QString message = QString::fromUtf8(avifResultToString(result));
     if (decoder != nullptr && decoder->diag.error[0] != '\0') {
@@ -36,7 +30,7 @@ void Fail(DecodeError* error, avifResult result, const avifDecoder* decoder)
     } else if (result == AVIF_RESULT_NOT_IMPLEMENTED || result == AVIF_RESULT_NO_CODEC_AVAILABLE) {
         reason = LoadError::Reason::UnsupportedFormat;
     }
-    Fail(error, reason, message);
+    SetDecodeError(error, reason, message);
 }
 
 // Reads the boxes; no pixels are decoded yet, so the size can be checked first.
@@ -44,7 +38,8 @@ Decoder Parse(QByteArrayView data, DecodeError* error)
 {
     Decoder decoder(avifDecoderCreate());
     if (!decoder) {
-        Fail(error, LoadError::Reason::OutOfMemory, QStringLiteral("cannot create the decoder"));
+        SetDecodeError(error, LoadError::Reason::OutOfMemory,
+                       QStringLiteral("cannot create the decoder"));
         return nullptr;
     }
     decoder->maxThreads = 1;  // many thumbnails decode at once; tuned in M8
@@ -60,7 +55,7 @@ Decoder Parse(QByteArrayView data, DecodeError* error)
         result = avifDecoderParse(decoder.get());
     }
     if (result != AVIF_RESULT_OK) {
-        Fail(error, result, decoder.get());
+        FailWith(error, result, decoder.get());
         return nullptr;
     }
     return decoder;
@@ -166,13 +161,13 @@ std::optional<DecodedImage> AvifDecoder::Decode(QByteArrayView data, const Decod
     const avifImage* header = decoder->image;
     const qint64 pixels = qint64(header->width) * header->height;
     if (options.max_pixels > 0 && pixels > options.max_pixels) {
-        Fail(error, LoadError::Reason::TooLarge,
-             QStringLiteral("%1 x %2 pixels").arg(header->width).arg(header->height));
+        SetDecodeError(error, LoadError::Reason::TooLarge,
+                       QStringLiteral("%1 x %2 pixels").arg(header->width).arg(header->height));
         return std::nullopt;
     }
     avifResult result = avifDecoderNextImage(decoder.get());
     if (result != AVIF_RESULT_OK) {
-        Fail(error, result, decoder.get());
+        FailWith(error, result, decoder.get());
         return std::nullopt;
     }
     const avifImage* frame = decoder->image;
@@ -180,8 +175,9 @@ std::optional<DecodedImage> AvifDecoder::Decode(QByteArrayView data, const Decod
     QImage image(static_cast<int>(frame->width), static_cast<int>(frame->height),
                  alpha ? QImage::Format_ARGB32_Premultiplied : QImage::Format_RGB32);
     if (image.isNull()) {
-        Fail(error, LoadError::Reason::OutOfMemory,
-             QStringLiteral("cannot allocate %1 x %2 pixels").arg(frame->width).arg(frame->height));
+        SetDecodeError(
+            error, LoadError::Reason::OutOfMemory,
+            QStringLiteral("cannot allocate %1 x %2 pixels").arg(frame->width).arg(frame->height));
         return std::nullopt;
     }
     avifRGBImage rgb;
@@ -195,7 +191,7 @@ std::optional<DecodedImage> AvifDecoder::Decode(QByteArrayView data, const Decod
     rgb.rowBytes = static_cast<uint32_t>(image.bytesPerLine());
     result = avifImageYUVToRGB(frame, &rgb);
     if (result != AVIF_RESULT_OK) {
-        Fail(error, result, decoder.get());
+        FailWith(error, result, decoder.get());
         return std::nullopt;
     }
 

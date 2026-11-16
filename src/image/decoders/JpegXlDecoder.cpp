@@ -13,13 +13,6 @@ namespace tsuzuku {
 
 namespace {
 
-void Fail(DecodeError* error, LoadError::Reason reason, const QString& message)
-{
-    if (error != nullptr) {
-        *error = DecodeError{reason, message};
-    }
-}
-
 // A decoder with the whole file as its input. The input is not closed, so a
 // truncated file stops with JXL_DEC_NEED_MORE_INPUT, after which what was
 // decoded can still be flushed. No parallel runner: many thumbnails decode at
@@ -45,9 +38,10 @@ bool ReadBasicInfo(JxlDecoder* decoder, JxlBasicInfo* basic, DecodeError* error)
     if (status == JXL_DEC_BASIC_INFO && JxlDecoderGetBasicInfo(decoder, basic) == JXL_DEC_SUCCESS) {
         return true;
     }
-    Fail(error, LoadError::Reason::Corrupt,
-         status == JXL_DEC_NEED_MORE_INPUT ? QStringLiteral("the file ends in the header")
-                                           : QStringLiteral("not a valid JPEG XL header"));
+    SetDecodeError(error, LoadError::Reason::Corrupt,
+                   status == JXL_DEC_NEED_MORE_INPUT
+                       ? QStringLiteral("the file ends in the header")
+                       : QStringLiteral("not a valid JPEG XL header"));
     return false;
 }
 
@@ -136,8 +130,9 @@ bool SetOutputBuffer(JxlDecoder* decoder, const JxlBasicInfo& basic, QImage* ima
     *image = QImage(static_cast<int>(basic.xsize), static_cast<int>(basic.ysize),
                     alpha ? QImage::Format_RGBA8888 : QImage::Format_RGBX8888);
     if (image->isNull()) {
-        Fail(error, LoadError::Reason::OutOfMemory,
-             QStringLiteral("cannot allocate %1 x %2 pixels").arg(basic.xsize).arg(basic.ysize));
+        SetDecodeError(
+            error, LoadError::Reason::OutOfMemory,
+            QStringLiteral("cannot allocate %1 x %2 pixels").arg(basic.xsize).arg(basic.ysize));
         return false;
     }
     // What a truncated file does not reach stays like this.
@@ -148,10 +143,10 @@ bool SetOutputBuffer(JxlDecoder* decoder, const JxlBasicInfo& basic, QImage* ima
     if (JxlDecoderImageOutBufferSize(decoder, &format, &size) != JXL_DEC_SUCCESS ||
         size > static_cast<size_t>(image->sizeInBytes()) ||
         JxlDecoderSetImageOutBuffer(decoder, &format, image->bits(), size) != JXL_DEC_SUCCESS) {
-        Fail(error, LoadError::Reason::Corrupt,
-             QStringLiteral("the image does not fit its %1 x %2 buffer")
-                 .arg(basic.xsize)
-                 .arg(basic.ysize));
+        SetDecodeError(error, LoadError::Reason::Corrupt,
+                       QStringLiteral("the image does not fit its %1 x %2 buffer")
+                           .arg(basic.xsize)
+                           .arg(basic.ysize));
         return false;
     }
     return true;
@@ -169,7 +164,8 @@ std::optional<ImageInfo> JpegXlDecoder::ReadInfo(QByteArrayView data, DecodeErro
     // The orientation is kept, so that the size is the stored one.
     const JxlDecoderPtr decoder = MakeDecoder(data, JXL_DEC_BASIC_INFO, true);
     if (!decoder) {
-        Fail(error, LoadError::Reason::OutOfMemory, QStringLiteral("cannot create the decoder"));
+        SetDecodeError(error, LoadError::Reason::OutOfMemory,
+                       QStringLiteral("cannot create the decoder"));
         return std::nullopt;
     }
     JxlBasicInfo basic;
@@ -190,7 +186,8 @@ std::optional<DecodedImage> JpegXlDecoder::Decode(QByteArrayView data, const Dec
     const JxlDecoderPtr decoder =
         MakeDecoder(data, JXL_DEC_BASIC_INFO | JXL_DEC_COLOR_ENCODING | JXL_DEC_FULL_IMAGE, false);
     if (!decoder) {
-        Fail(error, LoadError::Reason::OutOfMemory, QStringLiteral("cannot create the decoder"));
+        SetDecodeError(error, LoadError::Reason::OutOfMemory,
+                       QStringLiteral("cannot create the decoder"));
         return std::nullopt;
     }
     JxlBasicInfo basic;
@@ -198,8 +195,8 @@ std::optional<DecodedImage> JpegXlDecoder::Decode(QByteArrayView data, const Dec
         return std::nullopt;
     }
     if (options.max_pixels > 0 && qint64(basic.xsize) * basic.ysize > options.max_pixels) {
-        Fail(error, LoadError::Reason::TooLarge,
-             QStringLiteral("%1 x %2 pixels").arg(basic.xsize).arg(basic.ysize));
+        SetDecodeError(error, LoadError::Reason::TooLarge,
+                       QStringLiteral("%1 x %2 pixels").arg(basic.xsize).arg(basic.ysize));
         return std::nullopt;
     }
 
@@ -221,24 +218,25 @@ std::optional<DecodedImage> JpegXlDecoder::Decode(QByteArrayView data, const Dec
                 break;
             case JXL_DEC_NEED_MORE_INPUT:
                 if (image.isNull() || JxlDecoderFlushImage(decoder.get()) != JXL_DEC_SUCCESS) {
-                    Fail(error, LoadError::Reason::Corrupt,
-                         QStringLiteral("the file is truncated before any pixels"));
+                    SetDecodeError(error, LoadError::Reason::Corrupt,
+                                   QStringLiteral("the file is truncated before any pixels"));
                     return std::nullopt;
                 }
                 decoded.warnings << QStringLiteral("truncated: shown as far as it was decoded");
                 done = true;
                 break;
             default:  // JXL_DEC_ERROR, or the end of the file without an image
-                Fail(error, LoadError::Reason::Corrupt,
-                     QStringLiteral("invalid or unsupported JPEG XL data"));
+                SetDecodeError(error, LoadError::Reason::Corrupt,
+                               QStringLiteral("invalid or unsupported JPEG XL data"));
                 return std::nullopt;
         }
     }
     decoded.image = image.convertToFormat(basic.alpha_bits > 0 ? QImage::Format_ARGB32_Premultiplied
                                                                : QImage::Format_RGB32);
     if (decoded.image.isNull()) {
-        Fail(error, LoadError::Reason::OutOfMemory,
-             QStringLiteral("cannot convert %1 x %2 pixels").arg(basic.xsize).arg(basic.ysize));
+        SetDecodeError(
+            error, LoadError::Reason::OutOfMemory,
+            QStringLiteral("cannot convert %1 x %2 pixels").arg(basic.xsize).arg(basic.ysize));
         return std::nullopt;
     }
     if (basic.have_animation != JXL_FALSE) {

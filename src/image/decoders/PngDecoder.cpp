@@ -140,13 +140,6 @@ bool Create(PngReader* reader)
     return reader->info != nullptr;
 }
 
-void Fail(DecodeError* error, LoadError::Reason reason, const QString& message)
-{
-    if (error != nullptr) {
-        *error = DecodeError{reason, message};
-    }
-}
-
 }  // namespace
 
 QString PngDecoder::GetName() const
@@ -159,11 +152,11 @@ std::optional<ImageInfo> PngDecoder::ReadInfo(QByteArrayView data, DecodeError* 
     PngReader reader;
     reader.data = data;
     if (!Create(&reader)) {
-        Fail(error, LoadError::Reason::Other, QStringLiteral("cannot initialize libpng"));
+        SetDecodeError(error, LoadError::Reason::Other, QStringLiteral("cannot initialize libpng"));
         return std::nullopt;
     }
     if (!ReadHeader(&reader, false)) {
-        Fail(error, LoadError::Reason::Corrupt, QString::fromUtf8(reader.error));
+        SetDecodeError(error, LoadError::Reason::Corrupt, QString::fromUtf8(reader.error));
         return std::nullopt;
     }
     ImageInfo info;
@@ -179,31 +172,32 @@ std::optional<DecodedImage> PngDecoder::Decode(QByteArrayView data, const Decode
     reader.data = data;
     reader.warnings = &decoded.warnings;
     if (!Create(&reader)) {
-        Fail(error, LoadError::Reason::Other, QStringLiteral("cannot initialize libpng"));
+        SetDecodeError(error, LoadError::Reason::Other, QStringLiteral("cannot initialize libpng"));
         return std::nullopt;
     }
     if (!ReadHeader(&reader, true)) {
-        Fail(error, LoadError::Reason::Corrupt, QString::fromUtf8(reader.error));
+        SetDecodeError(error, LoadError::Reason::Corrupt, QString::fromUtf8(reader.error));
         return std::nullopt;
     }
     const qint64 pixels = qint64(reader.width) * reader.height;
     if (options.max_pixels > 0 && pixels > options.max_pixels) {
-        Fail(error, LoadError::Reason::TooLarge,
-             QStringLiteral("%1 x %2 pixels").arg(reader.width).arg(reader.height));
+        SetDecodeError(error, LoadError::Reason::TooLarge,
+                       QStringLiteral("%1 x %2 pixels").arg(reader.width).arg(reader.height));
         return std::nullopt;
     }
     QImage image(static_cast<int>(reader.width), static_cast<int>(reader.height),
                  reader.has_alpha ? QImage::Format_ARGB32 : QImage::Format_RGB32);
     if (image.isNull()) {
-        Fail(error, LoadError::Reason::OutOfMemory,
-             QStringLiteral("cannot allocate %1 x %2 pixels").arg(reader.width).arg(reader.height));
+        SetDecodeError(
+            error, LoadError::Reason::OutOfMemory,
+            QStringLiteral("cannot allocate %1 x %2 pixels").arg(reader.width).arg(reader.height));
         return std::nullopt;
     }
     // Rows a file cut short does not reach stay neutral grey, or transparent.
     image.fill(reader.has_alpha ? QColor(Qt::transparent) : QColor(128, 128, 128));
     if (!ReadRows(&reader, image.bits(), image.bytesPerLine())) {
         if (reader.rows_read == 0) {
-            Fail(error, LoadError::Reason::Corrupt, QString::fromUtf8(reader.error));
+            SetDecodeError(error, LoadError::Reason::Corrupt, QString::fromUtf8(reader.error));
             return std::nullopt;
         }
         // Like a browser: show what was read, and say why the rest is missing.

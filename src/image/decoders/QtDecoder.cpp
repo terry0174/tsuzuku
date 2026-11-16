@@ -15,13 +15,6 @@ namespace tsuzuku {
 
 namespace {
 
-void Fail(DecodeError* error, LoadError::Reason reason, const QString& message)
-{
-    if (error != nullptr) {
-        *error = DecodeError{reason, message};
-    }
-}
-
 // A reader of data in memory, for this format only: FormatSniffer already
 // knows the format, so data the format's reader rejects is damaged.
 class MemoryReader {
@@ -111,7 +104,7 @@ std::optional<ImageInfo> QtDecoder::ReadInfo(QByteArrayView data, DecodeError* e
     QImageReader& reader = memory.Get();
     const QSize size = reader.size();
     if (!size.isValid()) {
-        Fail(error, LoadError::Reason::Corrupt, HeaderError(reader));
+        SetDecodeError(error, LoadError::Reason::Corrupt, HeaderError(reader));
         return std::nullopt;
     }
     ImageInfo info;
@@ -130,21 +123,21 @@ std::optional<DecodedImage> QtDecoder::Decode(QByteArrayView data, const DecodeO
     QImageReader& reader = memory.Get();
     const QSize size = reader.size();
     if (!size.isValid()) {
-        Fail(error, LoadError::Reason::Corrupt, HeaderError(reader));
+        SetDecodeError(error, LoadError::Reason::Corrupt, HeaderError(reader));
         return std::nullopt;
     }
     if (options.max_pixels > 0 && qint64(size.width()) * size.height() > options.max_pixels) {
-        Fail(error, LoadError::Reason::TooLarge,
-             QStringLiteral("%1 x %2 pixels").arg(size.width()).arg(size.height()));
+        SetDecodeError(error, LoadError::Reason::TooLarge,
+                       QStringLiteral("%1 x %2 pixels").arg(size.width()).arg(size.height()));
         return std::nullopt;
     }
     reader.setAutoTransform(true);
     const QImage image = reader.read();
     if (image.isNull()) {
-        Fail(error,
-             reader.error() == QImageReader::DeviceError ? LoadError::Reason::ReadFailed
-                                                         : LoadError::Reason::Corrupt,
-             reader.errorString());
+        SetDecodeError(error,
+                       reader.error() == QImageReader::DeviceError ? LoadError::Reason::ReadFailed
+                                                                   : LoadError::Reason::Corrupt,
+                       reader.errorString());
         return std::nullopt;
     }
 
@@ -157,7 +150,7 @@ std::optional<DecodedImage> QtDecoder::Decode(QByteArrayView data, const DecodeO
             image.hasAlphaChannel() ? QImage::Format_ARGB32_Premultiplied : QImage::Format_RGB32);
     }
     if (decoded.image.isNull()) {
-        Fail(
+        SetDecodeError(
             error, LoadError::Reason::OutOfMemory,
             QStringLiteral("cannot convert %1 x %2 pixels").arg(image.width()).arg(image.height()));
         return std::nullopt;

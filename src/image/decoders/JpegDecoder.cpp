@@ -32,13 +32,6 @@ QString ErrorText(tjhandle handle)
     return QString::fromUtf8(tj3GetErrorStr(handle));
 }
 
-void Fail(DecodeError* error, LoadError::Reason reason, const QString& message)
-{
-    if (error != nullptr) {
-        *error = DecodeError{reason, message};
-    }
-}
-
 struct Header {
     int width = 0;
     int height = 0;
@@ -49,13 +42,13 @@ struct Header {
 std::optional<Header> ReadHeader(tjhandle handle, QByteArrayView data, DecodeError* error)
 {
     if (tj3DecompressHeader(handle, Bytes(data), static_cast<size_t>(data.size())) != 0) {
-        Fail(error, LoadError::Reason::Corrupt, ErrorText(handle));
+        SetDecodeError(error, LoadError::Reason::Corrupt, ErrorText(handle));
         return std::nullopt;
     }
     Header header{tj3Get(handle, TJPARAM_JPEGWIDTH), tj3Get(handle, TJPARAM_JPEGHEIGHT),
                   tj3Get(handle, TJPARAM_COLORSPACE), tj3Get(handle, TJPARAM_PRECISION)};
     if (header.width <= 0 || header.height <= 0) {
-        Fail(error, LoadError::Reason::Corrupt, QStringLiteral("invalid image size"));
+        SetDecodeError(error, LoadError::Reason::Corrupt, QStringLiteral("invalid image size"));
         return std::nullopt;
     }
     return header;
@@ -65,7 +58,8 @@ Handle MakeDecompressor(DecodeError* error)
 {
     Handle handle(tj3Init(TJINIT_DECOMPRESS));
     if (!handle) {
-        Fail(error, LoadError::Reason::Other, QStringLiteral("cannot initialize TurboJPEG"));
+        SetDecodeError(error, LoadError::Reason::Other,
+                       QStringLiteral("cannot initialize TurboJPEG"));
     }
     return handle;
 }
@@ -112,13 +106,13 @@ std::optional<DecodedImage> JpegDecoder::Decode(QByteArrayView data, const Decod
         return std::nullopt;
     }
     if (header->precision != 8) {
-        Fail(error, LoadError::Reason::UnsupportedFormat,
-             QStringLiteral("%1-bit JPEG is not supported").arg(header->precision));
+        SetDecodeError(error, LoadError::Reason::UnsupportedFormat,
+                       QStringLiteral("%1-bit JPEG is not supported").arg(header->precision));
         return std::nullopt;
     }
     if (options.max_pixels > 0 && qint64(header->width) * header->height > options.max_pixels) {
-        Fail(error, LoadError::Reason::TooLarge,
-             QStringLiteral("%1 x %2 pixels").arg(header->width).arg(header->height));
+        SetDecodeError(error, LoadError::Reason::TooLarge,
+                       QStringLiteral("%1 x %2 pixels").arg(header->width).arg(header->height));
         return std::nullopt;
     }
 
@@ -126,10 +120,10 @@ std::optional<DecodedImage> JpegDecoder::Decode(QByteArrayView data, const Decod
     QImage image(header->width, header->height,
                  cmyk ? QImage::Format_CMYK8888 : QImage::Format_RGB32);
     if (image.isNull()) {
-        Fail(error, LoadError::Reason::OutOfMemory,
-             QStringLiteral("cannot allocate %1 x %2 pixels")
-                 .arg(header->width)
-                 .arg(header->height));
+        SetDecodeError(error, LoadError::Reason::OutOfMemory,
+                       QStringLiteral("cannot allocate %1 x %2 pixels")
+                           .arg(header->width)
+                           .arg(header->height));
         return std::nullopt;
     }
     // Format_RGB32 is 0xffRRGGBB in native byte order: BGRA bytes on little-endian
@@ -140,7 +134,7 @@ std::optional<DecodedImage> JpegDecoder::Decode(QByteArrayView data, const Decod
     if (tj3Decompress8(handle.get(), Bytes(data), static_cast<size_t>(data.size()), image.bits(),
                        static_cast<int>(image.bytesPerLine()), pixel_format) != 0) {
         if (tj3GetErrorCode(handle.get()) != TJERR_WARNING) {
-            Fail(error, LoadError::Reason::Corrupt, ErrorText(handle.get()));
+            SetDecodeError(error, LoadError::Reason::Corrupt, ErrorText(handle.get()));
             return std::nullopt;
         }
         // For example "Premature end of JPEG file": what could be decoded is kept.

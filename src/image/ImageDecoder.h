@@ -35,6 +35,15 @@ struct DecodeError {
     QString message;
 };
 
+// Fills error when the caller asked for it (it may be null): how the decoders
+// report a failure.
+inline void SetDecodeError(DecodeError* error, LoadError::Reason reason, const QString& message)
+{
+    if (error != nullptr) {
+        *error = DecodeError{reason, message};
+    }
+}
+
 // An image as decoded, before ImageLoader turns it upright and converts its
 // colours (docs/milestones/M4-image-decoding.md, 介面與 project_plan 的差異).
 struct DecodedImage {

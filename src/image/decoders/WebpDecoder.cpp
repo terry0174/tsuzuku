@@ -54,13 +54,6 @@ LoadError::Reason ReasonFor(VP8StatusCode status)
     return LoadError::Reason::Corrupt;
 }
 
-void Fail(DecodeError* error, LoadError::Reason reason, const QString& message)
-{
-    if (error != nullptr) {
-        *error = DecodeError{reason, message};
-    }
-}
-
 // Premultiplied BGRA is QImage's Format_ARGB32_Premultiplied on little-endian
 // machines; premultiplied ARGB on big-endian ones.
 WEBP_CSP_MODE PremultipliedMode()
@@ -109,14 +102,15 @@ std::optional<DecodedImage> DecodeFirstFrame(QByteArrayView data, const DecodeOp
     const WebPData webp{Bytes(data), static_cast<size_t>(data.size())};
     WebPAnimDecoderOptions decoder_options;
     if (!WebPAnimDecoderOptionsInit(&decoder_options)) {
-        Fail(error, LoadError::Reason::Other, QStringLiteral("cannot initialize libwebp"));
+        SetDecodeError(error, LoadError::Reason::Other,
+                       QStringLiteral("cannot initialize libwebp"));
         return std::nullopt;
     }
     decoder_options.color_mode = PremultipliedMode();
     decoder_options.use_threads = 0;
     WebPAnimDecoder* decoder = WebPAnimDecoderNew(&webp, &decoder_options);
     if (decoder == nullptr) {
-        Fail(error, LoadError::Reason::Corrupt, QStringLiteral("invalid animation"));
+        SetDecodeError(error, LoadError::Reason::Corrupt, QStringLiteral("invalid animation"));
         return std::nullopt;
     }
     std::optional<DecodedImage> result;
@@ -124,20 +118,22 @@ std::optional<DecodedImage> DecodeFirstFrame(QByteArrayView data, const DecodeOp
     uint8_t* canvas = nullptr;
     int timestamp = 0;
     if (!WebPAnimDecoderGetInfo(decoder, &info)) {
-        Fail(error, LoadError::Reason::Corrupt, QStringLiteral("invalid animation"));
+        SetDecodeError(error, LoadError::Reason::Corrupt, QStringLiteral("invalid animation"));
     } else if (options.max_pixels > 0 &&
                qint64(info.canvas_width) * info.canvas_height > options.max_pixels) {
-        Fail(error, LoadError::Reason::TooLarge,
-             QStringLiteral("%1 x %2 pixels").arg(info.canvas_width).arg(info.canvas_height));
+        SetDecodeError(
+            error, LoadError::Reason::TooLarge,
+            QStringLiteral("%1 x %2 pixels").arg(info.canvas_width).arg(info.canvas_height));
     } else if (!WebPAnimDecoderGetNext(decoder, &canvas, &timestamp)) {
-        Fail(error, LoadError::Reason::Corrupt, QStringLiteral("cannot decode the first frame"));
+        SetDecodeError(error, LoadError::Reason::Corrupt,
+                       QStringLiteral("cannot decode the first frame"));
     } else {
         const auto width = static_cast<int>(info.canvas_width);
         const auto height = static_cast<int>(info.canvas_height);
         QImage image(width, height, QImage::Format_ARGB32_Premultiplied);
         if (image.isNull()) {
-            Fail(error, LoadError::Reason::OutOfMemory,
-                 QStringLiteral("cannot allocate the canvas"));
+            SetDecodeError(error, LoadError::Reason::OutOfMemory,
+                           QStringLiteral("cannot allocate the canvas"));
         } else {
             for (int y = 0; y < height; ++y) {
                 std::memcpy(image.scanLine(y), canvas + qsizetype(y) * width * 4,
@@ -171,7 +167,7 @@ std::optional<ImageInfo> WebpDecoder::ReadInfo(QByteArrayView data, DecodeError*
     const VP8StatusCode status =
         WebPGetFeatures(Bytes(data), static_cast<size_t>(data.size()), &features);
     if (status != VP8_STATUS_OK) {
-        Fail(error, ReasonFor(status), StatusText(status));
+        SetDecodeError(error, ReasonFor(status), StatusText(status));
         return std::nullopt;
     }
     ImageInfo info;
@@ -187,7 +183,7 @@ std::optional<DecodedImage> WebpDecoder::Decode(QByteArrayView data, const Decod
     const VP8StatusCode status =
         WebPGetFeatures(Bytes(data), static_cast<size_t>(data.size()), &features);
     if (status != VP8_STATUS_OK) {
-        Fail(error, ReasonFor(status), StatusText(status));
+        SetDecodeError(error, ReasonFor(status), StatusText(status));
         return std::nullopt;
     }
     if (features.has_animation) {
@@ -198,16 +194,16 @@ std::optional<DecodedImage> WebpDecoder::Decode(QByteArrayView data, const Decod
         return decoded;
     }
     if (options.max_pixels > 0 && qint64(features.width) * features.height > options.max_pixels) {
-        Fail(error, LoadError::Reason::TooLarge,
-             QStringLiteral("%1 x %2 pixels").arg(features.width).arg(features.height));
+        SetDecodeError(error, LoadError::Reason::TooLarge,
+                       QStringLiteral("%1 x %2 pixels").arg(features.width).arg(features.height));
         return std::nullopt;
     }
     QImage image(features.width, features.height, QImage::Format_ARGB32_Premultiplied);
     if (image.isNull()) {
-        Fail(error, LoadError::Reason::OutOfMemory,
-             QStringLiteral("cannot allocate %1 x %2 pixels")
-                 .arg(features.width)
-                 .arg(features.height));
+        SetDecodeError(error, LoadError::Reason::OutOfMemory,
+                       QStringLiteral("cannot allocate %1 x %2 pixels")
+                           .arg(features.width)
+                           .arg(features.height));
         return std::nullopt;
     }
     // Rows a file cut short does not reach: transparent, or opaque grey (as
@@ -219,7 +215,8 @@ std::optional<DecodedImage> WebpDecoder::Decode(QByteArrayView data, const Decod
         WebPINewRGB(PremultipliedMode(), image.bits(), static_cast<size_t>(image.sizeInBytes()),
                     static_cast<int>(image.bytesPerLine()));
     if (decoder == nullptr) {
-        Fail(error, LoadError::Reason::OutOfMemory, QStringLiteral("cannot start the decoder"));
+        SetDecodeError(error, LoadError::Reason::OutOfMemory,
+                       QStringLiteral("cannot start the decoder"));
         return std::nullopt;
     }
     const VP8StatusCode update =
@@ -233,7 +230,7 @@ std::optional<DecodedImage> WebpDecoder::Decode(QByteArrayView data, const Decod
         decoded.warnings
             << QStringLiteral("truncated after %1 of %2 rows").arg(last_y).arg(features.height);
     } else if (update != VP8_STATUS_OK) {
-        Fail(error, ReasonFor(update), StatusText(update));
+        SetDecodeError(error, ReasonFor(update), StatusText(update));
         return std::nullopt;
     }
     // Without alpha every pixel is opaque: the same bytes as Format_RGB32.
