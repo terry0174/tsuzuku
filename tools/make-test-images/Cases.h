@@ -9,5 +9,6 @@ bool AddJpegCases(Generator& generator);
 bool AddPngCases(Generator& generator);
 bool AddWebpCases(Generator& generator);
 bool AddAvifCases(Generator& generator);
+bool AddJxlCases(Generator& generator);  // after AddJpegCases: recompresses one of its files
 
 }  // namespace tsuzuku::test_images

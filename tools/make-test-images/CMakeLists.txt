@@ -6,6 +6,7 @@ qt_add_executable(tsuzuku-make-test-images
     Generator.cpp
     Generator.h
     JpegCases.cpp
+    JxlCases.cpp
     Pattern.cpp
     Pattern.h
     PngCases.cpp
@@ -20,6 +21,7 @@ target_link_libraries(tsuzuku-make-test-images
         Qt6::Gui
         # Static triplets (macOS, Linux) only provide the -static target.
         $<IF:$<TARGET_EXISTS:libjpeg-turbo::turbojpeg>,libjpeg-turbo::turbojpeg,libjpeg-turbo::turbojpeg-static>
+        PkgConfig::JXL
         PNG::PNG
         WebP::webp
         WebP::libwebpmux

@@ -32,17 +32,12 @@ int main(int argc, char* argv[])
         return 2;
     }
 
-    using tsuzuku::test_images::Generator;
+    using namespace tsuzuku::test_images;
     Generator generator(QDir(arguments.first()).absolutePath());
     generator.SetAvifenc(avifenc);
     // One function per format, in the order of manifest.json.
     using AddCases = bool (*)(Generator&);
-    const AddCases formats[] = {
-        tsuzuku::test_images::AddJpegCases,
-        tsuzuku::test_images::AddPngCases,
-        tsuzuku::test_images::AddWebpCases,
-        tsuzuku::test_images::AddAvifCases,
-    };
+    const AddCases formats[] = {AddJpegCases, AddPngCases, AddWebpCases, AddAvifCases, AddJxlCases};
     bool ok = generator.WriteReferences();
     for (const AddCases add : formats) {
         ok = ok && add(generator);

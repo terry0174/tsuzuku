@@ -328,6 +328,85 @@
             "description": "an AVIF file type box, then noise",
             "error": "corrupt",
             "file": "broken/avif-corrupt.avif"
+        },
+        {
+            "compare": "exact",
+            "description": "lossless (modular)",
+            "file": "jxl/lossless.jxl",
+            "reference": "reference/pattern-rgb.png"
+        },
+        {
+            "compare": "lossy",
+            "description": "lossy (VarDCT in XYB, distance 1)",
+            "file": "jxl/lossy.jxl",
+            "reference": "reference/pattern-rgb.png"
+        },
+        {
+            "compare": "exact",
+            "description": "lossless, with alpha",
+            "file": "jxl/alpha.jxl",
+            "reference": "reference/pattern-rgba.png"
+        },
+        {
+            "compare": "exact",
+            "description": "greyscale, lossless",
+            "file": "jxl/gray.jxl",
+            "reference": "reference/pattern-gray.png"
+        },
+        {
+            "compare": "exact",
+            "description": "16-bit, lossless",
+            "file": "jxl/16bit.jxl",
+            "reference": "reference/pattern-rgb.png"
+        },
+        {
+            "compare": "exact",
+            "description": "stored turned, with orientation 6 in the header",
+            "file": "jxl/orientation-6.jxl",
+            "reference": "reference/pattern-rgb.png"
+        },
+        {
+            "compare": "exact",
+            "description": "stored transposed, with orientation 5 in the header",
+            "file": "jxl/orientation-5.jxl",
+            "reference": "reference/pattern-rgb.png"
+        },
+        {
+            "compare": "exact",
+            "description": "Display P3 colours with its profile, lossless: converted from the profile",
+            "file": "jxl/icc-display-p3.jxl",
+            "reference": "reference/pattern-rgb.png"
+        },
+        {
+            "compare": "lossy",
+            "description": "Display P3 colours with its profile, lossy: libjxl gives sRGB",
+            "file": "jxl/icc-display-p3-lossy.jxl",
+            "reference": "reference/pattern-rgb.png"
+        },
+        {
+            "compare": "lossy",
+            "description": "jpeg/baseline.jpg recompressed without loss",
+            "file": "jxl/from-jpeg.jxl",
+            "reference": "reference/pattern-rgb.png"
+        },
+        {
+            "compare": "exact",
+            "description": "two frames: the first is shown until animations come (M12)",
+            "file": "jxl/animated.jxl",
+            "reference": "reference/pattern-rgb.png",
+            "warning": "first frame"
+        },
+        {
+            "compare": "partial",
+            "description": "progressive, cut in the last passes: the passes read are shown, with a warning",
+            "file": "broken/jxl-truncated.jxl",
+            "reference": "reference/pattern-rgb.png",
+            "warning": "truncated"
+        },
+        {
+            "description": "the headers of jxl/lossless.jxl, then noise",
+            "error": "corrupt",
+            "file": "broken/jxl-corrupt.jxl"
         }
     ],
     "version": 1

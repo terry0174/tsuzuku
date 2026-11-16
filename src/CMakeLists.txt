@@ -37,6 +37,8 @@ qt_add_library(tsuzuku_core STATIC
     image/decoders/AvifDecoder.h
     image/decoders/JpegDecoder.cpp
     image/decoders/JpegDecoder.h
+    image/decoders/JpegXlDecoder.cpp
+    image/decoders/JpegXlDecoder.h
     image/decoders/PngDecoder.cpp
     image/decoders/PngDecoder.h
     image/decoders/WebpDecoder.cpp
