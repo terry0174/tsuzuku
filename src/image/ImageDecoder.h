@@ -23,9 +23,25 @@ struct ImageInfo {
     int frame_count = 1;  // more than 1 for animations
 };
 
+// The size of an image scaled down to fit in box, keeping its proportions
+// (fractions of a pixel dropped, at least 1 x 1); the image's own size when it
+// fits already, as images are never enlarged, or when the box is empty.
+inline QSize FitWithin(QSize image, QSize box)
+{
+    if (image.isEmpty() || box.isEmpty() ||
+        (image.width() <= box.width() && image.height() <= box.height())) {
+        return image;
+    }
+    return image.scaled(box, Qt::KeepAspectRatio).expandedTo(QSize(1, 1));
+}
+
 struct DecodeOptions {
     qint64 max_pixels = 0;  // width x height above this is refused; 0 for no limit
-    // Reserved for M5: decoders that can (JPEG, WebP) may decode smaller.
+    // The box the image is shown in, for a thumbnail, in the orientation the
+    // image is stored in. Decoders that can decode smaller (JPEG, WebP) may,
+    // but never below FitWithin(stored size, target_size), so that scaling
+    // the result down to that size keeps the quality. The pixel limit still
+    // applies to the stored size.
     std::optional<QSize> target_size;
 };
 

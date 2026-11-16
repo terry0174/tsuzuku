@@ -2,6 +2,8 @@
 #include <QImageReader>
 #include <QTest>
 
+#include <turbojpeg.h>
+
 #include "DecoderTestSupport.h"
 #include "image/decoders/JpegDecoder.h"
 
@@ -12,6 +14,37 @@ namespace {
 DecodeOptions Options()
 {
     return DecodeOptions{100'000'000, std::nullopt};
+}
+
+// Decoding for a thumbnail that fits in box.
+DecodeOptions Sized(QSize box)
+{
+    return DecodeOptions{100'000'000, box};
+}
+
+// The reference scaled to size, as the thumbnail is.
+QImage ScaledReference(const QString& relative, QSize size)
+{
+    return LoadReference(relative).scaled(size, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+}
+
+// image as a lossless JPEG (SOF3), which libjpeg-turbo cannot decode smaller.
+QByteArray LosslessJpeg(const QImage& image)
+{
+    const QImage rgb = image.convertToFormat(QImage::Format_RGB888);
+    tjhandle handle = tj3Init(TJINIT_COMPRESS);
+    tj3Set(handle, TJPARAM_LOSSLESS, 1);
+    tj3Set(handle, TJPARAM_SUBSAMP, TJSAMP_444);
+    unsigned char* jpeg = nullptr;
+    size_t size = 0;
+    QByteArray bytes;
+    if (tj3Compress8(handle, rgb.constBits(), rgb.width(), static_cast<int>(rgb.bytesPerLine()),
+                     rgb.height(), TJPF_RGB, &jpeg, &size) == 0) {
+        bytes = QByteArray(reinterpret_cast<const char*>(jpeg), static_cast<qsizetype>(size));
+    }
+    tj3Free(jpeg);
+    tj3Destroy(handle);
+    return bytes;
 }
 
 QList<TestImage> JpegTestImages()
@@ -33,6 +66,15 @@ private slots:
     void readInfo_notJpeg_failsAsCorrupt();
     void decode_moreThanThePixelLimit_isRefused();
     void decode_name_hasTheLibraryVersion();
+    void decode_targetSize_choosesTheSmallestScaleThatCovers_data();
+    void decode_targetSize_choosesTheSmallestScaleThatCovers();
+    void decode_targetSize_keepsTheColours_data();
+    void decode_targetSize_keepsTheColours();
+    void decode_targetSizeTurnedImage_scalesTheStoredImage();
+    void decode_targetSizeCmyk_scalesAndConverts();
+    void decode_targetSizeTruncatedFile_keepsTheWarning();
+    void decode_targetSizeOverThePixelLimit_isRefused();
+    void decode_targetSizeLosslessJpeg_decodesFullSize();
     void scanJpegMetadata_malformedSegments_findsNothing_data();
     void scanJpegMetadata_malformedSegments_findsNothing();
 };
@@ -120,6 +162,137 @@ void TestJpegDecoder::decode_moreThanThePixelLimit_isRefused()
 void TestJpegDecoder::decode_name_hasTheLibraryVersion()
 {
     QVERIFY(JpegDecoder().GetName().startsWith(QLatin1String("libjpeg-turbo 3.")));
+}
+
+void TestJpegDecoder::decode_targetSize_choosesTheSmallestScaleThatCovers_data()
+{
+    // libjpeg-turbo scales by n/8 while decoding; the result must still cover
+    // the image fitted in the box (64 x 48 in 33 x 33 is 33 x 24), so that
+    // scaling it down to that size keeps the quality.
+    QTest::addColumn<QSize>("box");
+    QTest::addColumn<QSize>("expected");
+    QTest::newRow("same size") << QSize(64, 48) << QSize(64, 48);
+    QTest::newRow("larger box") << QSize(100, 100) << QSize(64, 48);
+    QTest::newRow("just over a half: 5/8") << QSize(33, 33) << QSize(40, 30);
+    QTest::newRow("a half") << QSize(32, 32) << QSize(32, 24);
+    QTest::newRow("just under a half") << QSize(31, 31) << QSize(32, 24);
+    QTest::newRow("a quarter") << QSize(16, 16) << QSize(16, 12);
+    QTest::newRow("an eighth") << QSize(8, 8) << QSize(8, 6);
+    QTest::newRow("smaller than an eighth") << QSize(1, 1) << QSize(8, 6);
+    QTest::newRow("wide box: the height decides") << QSize(64, 8) << QSize(16, 12);
+}
+
+void TestJpegDecoder::decode_targetSize_choosesTheSmallestScaleThatCovers()
+{
+    QFETCH(QSize, box);
+    QFETCH(QSize, expected);
+    DecodeError error;
+    const std::optional<DecodedImage> decoded = JpegDecoder().Decode(
+        ReadTestImage(QStringLiteral("jpeg/baseline.jpg")), Sized(box), &error);
+    QVERIFY2(decoded.has_value(), qPrintable(error.message));
+    QCOMPARE(decoded->image.size(), expected);
+    QCOMPARE(decoded->image.format(), QImage::Format_RGB32);
+}
+
+void TestJpegDecoder::decode_targetSize_keepsTheColours_data()
+{
+    QTest::addColumn<QString>("file");
+    QTest::addColumn<QString>("reference");
+    const QString rgb = QStringLiteral("reference/pattern-rgb.png");
+    QTest::newRow("baseline") << QStringLiteral("jpeg/baseline.jpg") << rgb;
+    QTest::newRow("4:4:4") << QStringLiteral("jpeg/baseline-444.jpg") << rgb;
+    QTest::newRow("progressive") << QStringLiteral("jpeg/progressive.jpg") << rgb;
+    QTest::newRow("Display P3") << QStringLiteral("jpeg/icc-display-p3.jpg") << rgb;
+    QTest::newRow("grey") << QStringLiteral("jpeg/gray.jpg")
+                          << QStringLiteral("reference/pattern-gray.png");
+}
+
+void TestJpegDecoder::decode_targetSize_keepsTheColours()
+{
+    QFETCH(QString, file);
+    QFETCH(QString, reference);
+    DecodeError error;
+    const std::optional<DecodedImage> decoded =
+        JpegDecoder().Decode(ReadTestImage(file), Sized(QSize(32, 32)), &error);
+    QVERIFY2(decoded.has_value(), qPrintable(error.message));
+    const QImage result = Finish(*decoded);
+    QCOMPARE(result.size(), QSize(32, 24));
+    QString why;
+    QVERIFY2(QuadrantsMatch(result, ScaledReference(reference, result.size()),
+                            kLossyQuadrantTolerance, &why),
+             qPrintable(why));
+}
+
+void TestJpegDecoder::decode_targetSizeTurnedImage_scalesTheStoredImage()
+{
+    // The box is in the stored orientation (ImageLoader turns it); the
+    // orientation is still left to apply.
+    DecodeError error;
+    const std::optional<DecodedImage> decoded = JpegDecoder().Decode(
+        ReadTestImage(QStringLiteral("jpeg/orientation-6.jpg")), Sized(QSize(24, 32)), &error);
+    QVERIFY2(decoded.has_value(), qPrintable(error.message));
+    QCOMPARE(decoded->image.size(), QSize(24, 32));
+    QCOMPARE(decoded->orientation, Orientation::Rotate90);
+    QString why;
+    QVERIFY2(
+        QuadrantsMatch(Finish(*decoded),
+                       ScaledReference(QStringLiteral("reference/pattern-rgb.png"), QSize(32, 24)),
+                       kLossyQuadrantTolerance, &why),
+        qPrintable(why));
+}
+
+void TestJpegDecoder::decode_targetSizeCmyk_scalesAndConverts()
+{
+    DecodeError error;
+    const std::optional<DecodedImage> decoded = JpegDecoder().Decode(
+        ReadTestImage(QStringLiteral("jpeg/cmyk-adobe.jpg")), Sized(QSize(32, 32)), &error);
+    QVERIFY2(decoded.has_value(), qPrintable(error.message));
+    QCOMPARE(decoded->image.format(), QImage::Format_CMYK8888);
+    QCOMPARE(decoded->image.size(), QSize(32, 24));
+    QString why;
+    QVERIFY2(
+        QuadrantsMatch(Finish(*decoded),
+                       ScaledReference(QStringLiteral("reference/pattern-rgb.png"), QSize(32, 24)),
+                       kLossyQuadrantTolerance, &why),
+        qPrintable(why));
+}
+
+void TestJpegDecoder::decode_targetSizeTruncatedFile_keepsTheWarning()
+{
+    DecodeError error;
+    const std::optional<DecodedImage> decoded = JpegDecoder().Decode(
+        ReadTestImage(QStringLiteral("broken/jpeg-truncated.jpg")), Sized(QSize(32, 32)), &error);
+    QVERIFY2(decoded.has_value(), qPrintable(error.message));
+    QCOMPARE(decoded->image.size(), QSize(32, 24));
+    QVERIFY(decoded->warnings.join(u' ').contains(QLatin1String("Premature")));
+}
+
+void TestJpegDecoder::decode_targetSizeOverThePixelLimit_isRefused()
+{
+    // The limit is on the stored size: decoding smaller still reads it all.
+    DecodeError error;
+    QVERIFY(!JpegDecoder()
+                 .Decode(ReadTestImage(QStringLiteral("broken/jpeg-huge.jpg")),
+                         Sized(QSize(64, 64)), &error)
+                 .has_value());
+    QCOMPARE(error.reason, LoadError::Reason::TooLarge);
+}
+
+void TestJpegDecoder::decode_targetSizeLosslessJpeg_decodesFullSize()
+{
+    // libjpeg-turbo ignores the scaling factor for lossless JPEG and writes
+    // the full size: the image must be allocated for that.
+    const QImage reference = LoadReference(QStringLiteral("reference/pattern-rgb.png"));
+    const QByteArray jpeg = LosslessJpeg(reference);
+    QVERIFY(!jpeg.isEmpty());
+    DecodeError error;
+    const std::optional<DecodedImage> decoded =
+        JpegDecoder().Decode(jpeg, Sized(QSize(16, 16)), &error);
+    QVERIFY2(decoded.has_value(), qPrintable(error.message));
+    QCOMPARE(decoded->image.size(), reference.size());
+    const ImageDifference difference = CompareImages(Finish(*decoded), reference);
+    QVERIFY(difference.same_size);
+    QCOMPARE(difference.max, 0);
 }
 
 void TestJpegDecoder::scanJpegMetadata_malformedSegments_findsNothing_data()

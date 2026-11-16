@@ -78,9 +78,12 @@ tsuzuku_add_test(test_FormatSniffer
     SOURCES image/test_FormatSniffer.cpp
     LIBRARIES tsuzuku_core
 )
+# It also writes a lossless JPEG with libjpeg-turbo.
 tsuzuku_add_test(test_JpegDecoder
     SOURCES image/test_JpegDecoder.cpp image/DecoderTestSupport.h image/ImageCompare.h image/TestImages.h
-    LIBRARIES tsuzuku_core
+    LIBRARIES
+        tsuzuku_core
+        $<IF:$<TARGET_EXISTS:libjpeg-turbo::turbojpeg>,libjpeg-turbo::turbojpeg,libjpeg-turbo::turbojpeg-static>
 )
 tsuzuku_add_test(test_ImageLoader
     SOURCES image/test_ImageLoader.cpp image/DecoderTestSupport.h image/ImageCompare.h image/TestImages.h

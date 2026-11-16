@@ -200,22 +200,40 @@ std::optional<DecodedImage> WebpDecoder::Decode(QByteArrayView data, const Decod
         }
         return decoded;
     }
-    QImage image(features.width, features.height, QImage::Format_ARGB32_Premultiplied);
+    // For a thumbnail, libwebp scales while decoding, straight to the fitted
+    // size (the animation decoder above cannot).
+    const QSize stored(features.width, features.height);
+    const QSize size = options.target_size ? FitWithin(stored, *options.target_size) : stored;
+    QImage image(size, QImage::Format_ARGB32_Premultiplied);
     if (image.isNull()) {
-        SetDecodeError(error, LoadError::Reason::OutOfMemory,
-                       QStringLiteral("cannot allocate %1 x %2 pixels")
-                           .arg(features.width)
-                           .arg(features.height));
+        SetDecodeError(
+            error, LoadError::Reason::OutOfMemory,
+            QStringLiteral("cannot allocate %1 x %2 pixels").arg(size.width()).arg(size.height()));
         return std::nullopt;
     }
     // Rows a file cut short does not reach: transparent, or opaque grey (as
     // PNG) without alpha, so that the Format_RGB32 image below stays opaque.
     image.fill(features.has_alpha ? QColor(Qt::transparent) : QColor(128, 128, 128));
+    WebPDecoderConfig config;
+    if (!WebPInitDecoderConfig(&config)) {
+        SetDecodeError(error, LoadError::Reason::Other,
+                       QStringLiteral("libwebp does not match its headers"));
+        return std::nullopt;
+    }
+    config.output.colorspace = PremultipliedMode();
+    config.output.is_external_memory = 1;
+    config.output.u.RGBA.rgba = image.bits();
+    config.output.u.RGBA.stride = static_cast<int>(image.bytesPerLine());
+    config.output.u.RGBA.size = static_cast<size_t>(image.sizeInBytes());
+    if (size != stored) {
+        config.options.use_scaling = 1;
+        config.options.scaled_width = size.width();
+        config.options.scaled_height = size.height();
+    }
     // Decoded incrementally, straight into the image: a file cut short still
-    // gives the rows before the cut.
-    WebPIDecoder* decoder =
-        WebPINewRGB(PremultipliedMode(), image.bits(), static_cast<size_t>(image.sizeInBytes()),
-                    static_cast<int>(image.bytesPerLine()));
+    // gives the rows before the cut. config outlives the decoder, which keeps
+    // a reference to it.
+    WebPIDecoder* decoder = WebPIDecode(nullptr, 0, &config);
     if (decoder == nullptr) {
         SetDecodeError(error, LoadError::Reason::OutOfMemory,
                        QStringLiteral("cannot start the decoder"));
@@ -230,7 +248,7 @@ std::optional<DecodedImage> WebpDecoder::Decode(QByteArrayView data, const Decod
     DecodedImage decoded;
     if (update == VP8_STATUS_SUSPENDED && has_rows && last_y > 0) {
         decoded.warnings
-            << QStringLiteral("truncated after %1 of %2 rows").arg(last_y).arg(features.height);
+            << QStringLiteral("truncated after %1 of %2 rows").arg(last_y).arg(size.height());
     } else if (update != VP8_STATUS_OK) {
         SetDecodeError(error, ReasonFor(update), StatusText(update));
         return std::nullopt;

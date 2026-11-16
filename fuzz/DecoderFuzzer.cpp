@@ -1,5 +1,6 @@
 // A decoder, chosen by TSUZUKU_FUZZ_FORMAT (an ImageFormat value), with what
-// ImageLoader does after it: the colour conversion and the orientation.
+// ImageLoader does after it: the colour conversion and the orientation; then
+// the same input decoded for a thumbnail.
 
 #include <optional>
 #include <utility>
@@ -24,5 +25,9 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
             std::move(decoded->image), decoded->icc_profile, decoded->declared_color_space);
         ApplyOrientation(colors.image, decoded->orientation);
     }
+    // Decoders that can decode smaller (JPEG, WebP) do for a thumbnail. The
+    // box varies with the input, so that every scaling factor is reached.
+    const int side = 1 + (size > 0 ? data[size - 1] : 0);
+    decoder->Decode(input, DecodeOptions{4'000'000, QSize(side, side)}, &error);
     return 0;
 }

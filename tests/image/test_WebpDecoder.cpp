@@ -14,6 +14,18 @@ DecodeOptions Options()
     return DecodeOptions{100'000'000, std::nullopt};
 }
 
+// Decoding for a thumbnail that fits in box.
+DecodeOptions Sized(QSize box)
+{
+    return DecodeOptions{100'000'000, box};
+}
+
+// The reference scaled to size, as the thumbnail is.
+QImage ScaledReference(const QString& relative, QSize size)
+{
+    return LoadReference(relative).scaled(size, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+}
+
 }  // namespace
 
 class TestWebpDecoder : public QObject {
@@ -32,6 +44,13 @@ private slots:
     void decode_truncatedFileWithProfile_keepsTheProfile();
     void decode_animationOverThePixelLimit_isRefused();
     void decode_animationOfFourGigabytes_isRefused();
+    void decode_targetSize_decodesAtTheFittedSize_data();
+    void decode_targetSize_decodesAtTheFittedSize();
+    void decode_targetSize_keepsTheColours_data();
+    void decode_targetSize_keepsTheColours();
+    void decode_targetSizeAnimation_decodesTheWholeCanvas();
+    void decode_targetSizeTruncatedFile_keepsTheWarning();
+    void decode_targetSizeWithProfile_keepsTheProfile();
 };
 
 void TestWebpDecoder::decode_testImages_matchTheManifest_data()
@@ -172,6 +191,106 @@ void TestWebpDecoder::decode_animationOfFourGigabytes_isRefused()
     DecodeError error;
     QVERIFY(!WebpDecoder().Decode(data, DecodeOptions{4'000'000, std::nullopt}, &error));
     QCOMPARE(error.reason, LoadError::Reason::TooLarge);
+}
+
+void TestWebpDecoder::decode_targetSize_decodesAtTheFittedSize_data()
+{
+    // libwebp scales while decoding, straight to the size that fits the box.
+    QTest::addColumn<QSize>("box");
+    QTest::addColumn<QSize>("expected");
+    QTest::newRow("same size") << QSize(64, 48) << QSize(64, 48);
+    QTest::newRow("larger box") << QSize(100, 100) << QSize(64, 48);
+    QTest::newRow("a half") << QSize(32, 32) << QSize(32, 24);
+    QTest::newRow("odd size") << QSize(33, 33) << QSize(33, 24);
+    QTest::newRow("wide box") << QSize(64, 8) << QSize(10, 8);
+    QTest::newRow("one pixel") << QSize(1, 1) << QSize(1, 1);
+}
+
+void TestWebpDecoder::decode_targetSize_decodesAtTheFittedSize()
+{
+    QFETCH(QSize, box);
+    QFETCH(QSize, expected);
+    DecodeError error;
+    const std::optional<DecodedImage> decoded =
+        WebpDecoder().Decode(ReadTestImage(QStringLiteral("webp/lossy.webp")), Sized(box), &error);
+    QVERIFY2(decoded.has_value(), qPrintable(error.message));
+    QCOMPARE(decoded->image.size(), expected);
+    QCOMPARE(decoded->image.format(), QImage::Format_RGB32);
+    QVERIFY(decoded->warnings.isEmpty());
+}
+
+void TestWebpDecoder::decode_targetSize_keepsTheColours_data()
+{
+    QTest::addColumn<QString>("file");
+    QTest::addColumn<QString>("reference");
+    QTest::addColumn<int>("format");
+    const QString rgb = QStringLiteral("reference/pattern-rgb.png");
+    const QString rgba = QStringLiteral("reference/pattern-rgba.png");
+    const int opaque = QImage::Format_RGB32;
+    const int alpha = QImage::Format_ARGB32_Premultiplied;
+    QTest::newRow("lossy") << QStringLiteral("webp/lossy.webp") << rgb << opaque;
+    QTest::newRow("lossless") << QStringLiteral("webp/lossless.webp") << rgb << opaque;
+    QTest::newRow("lossy with alpha") << QStringLiteral("webp/lossy-alpha.webp") << rgba << alpha;
+    QTest::newRow("lossless with alpha")
+        << QStringLiteral("webp/lossless-alpha.webp") << rgba << alpha;
+}
+
+void TestWebpDecoder::decode_targetSize_keepsTheColours()
+{
+    QFETCH(QString, file);
+    QFETCH(QString, reference);
+    QFETCH(int, format);
+    DecodeError error;
+    const std::optional<DecodedImage> decoded =
+        WebpDecoder().Decode(ReadTestImage(file), Sized(QSize(32, 32)), &error);
+    QVERIFY2(decoded.has_value(), qPrintable(error.message));
+    QCOMPARE(int(decoded->image.format()), format);
+    const QImage result = Finish(*decoded);
+    QCOMPARE(result.size(), QSize(32, 24));
+    QString why;
+    QVERIFY2(QuadrantsMatch(result, ScaledReference(reference, result.size()),
+                            kLossyQuadrantTolerance, &why),
+             qPrintable(why));
+}
+
+void TestWebpDecoder::decode_targetSizeAnimation_decodesTheWholeCanvas()
+{
+    // libwebp's animation decoder cannot scale: the first frame comes whole.
+    DecodeError error;
+    const std::optional<DecodedImage> decoded = WebpDecoder().Decode(
+        ReadTestImage(QStringLiteral("webp/animated.webp")), Sized(QSize(32, 32)), &error);
+    QVERIFY2(decoded.has_value(), qPrintable(error.message));
+    QCOMPARE(decoded->image.size(), QSize(64, 48));
+    QCOMPARE(decoded->frame_count, 2);
+}
+
+void TestWebpDecoder::decode_targetSizeTruncatedFile_keepsTheWarning()
+{
+    DecodeError error;
+    const std::optional<DecodedImage> decoded = WebpDecoder().Decode(
+        ReadTestImage(QStringLiteral("broken/webp-truncated.webp")), Sized(QSize(32, 32)), &error);
+    QVERIFY2(decoded.has_value(), qPrintable(error.message));
+    QCOMPARE(decoded->image.size(), QSize(32, 24));
+    QVERIFY(decoded->warnings.join(u' ').contains(QLatin1String("truncated")));
+    // The rows not reached are opaque, as without scaling.
+    const QImage image = decoded->image.convertToFormat(QImage::Format_ARGB32);
+    QCOMPARE(qAlpha(image.pixel(31, 23)), 255);
+}
+
+void TestWebpDecoder::decode_targetSizeWithProfile_keepsTheProfile()
+{
+    DecodeError error;
+    const std::optional<DecodedImage> decoded = WebpDecoder().Decode(
+        ReadTestImage(QStringLiteral("webp/icc-display-p3.webp")), Sized(QSize(32, 32)), &error);
+    QVERIFY2(decoded.has_value(), qPrintable(error.message));
+    QCOMPARE(decoded->image.size(), QSize(32, 24));
+    QVERIFY(!decoded->icc_profile.isEmpty());
+    QString why;
+    QVERIFY2(
+        QuadrantsMatch(Finish(*decoded),
+                       ScaledReference(QStringLiteral("reference/pattern-rgb.png"), QSize(32, 24)),
+                       kLossyQuadrantTolerance, &why),
+        qPrintable(why));
 }
 
 }  // namespace tsuzuku

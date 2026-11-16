@@ -37,6 +37,7 @@ struct Header {
     int height = 0;
     int colorspace = TJCS_RGB;
     int precision = 8;
+    bool lossless = false;  // lossless JPEG (SOF3), which cannot be decoded smaller
 };
 
 std::optional<Header> ReadHeader(tjhandle handle, QByteArrayView data, DecodeError* error)
@@ -46,12 +47,40 @@ std::optional<Header> ReadHeader(tjhandle handle, QByteArrayView data, DecodeErr
         return std::nullopt;
     }
     Header header{tj3Get(handle, TJPARAM_JPEGWIDTH), tj3Get(handle, TJPARAM_JPEGHEIGHT),
-                  tj3Get(handle, TJPARAM_COLORSPACE), tj3Get(handle, TJPARAM_PRECISION)};
+                  tj3Get(handle, TJPARAM_COLORSPACE), tj3Get(handle, TJPARAM_PRECISION),
+                  tj3Get(handle, TJPARAM_LOSSLESS) == 1};
     if (header.width <= 0 || header.height <= 0) {
         SetDecodeError(error, LoadError::Reason::Corrupt, QStringLiteral("invalid image size"));
         return std::nullopt;
     }
     return header;
+}
+
+// The smallest scaling factor of libjpeg-turbo whose result still covers the
+// image fitted in box (FitWithin), so that scaling it down to that size keeps
+// the quality; no scaling when the image fits already. The result has the
+// size of TJSCALED(), which rounds up: a factor of at least box / image in
+// either dimension covers the fitted size in both.
+tjscalingfactor ScalingFor(const Header& header, QSize box)
+{
+    tjscalingfactor best = TJUNSCALED;
+    if (box.isEmpty() || header.lossless ||
+        (header.width <= box.width() && header.height <= box.height())) {
+        return best;
+    }
+    int count = 0;
+    const tjscalingfactor* factors = tj3GetScalingFactors(&count);
+    for (int i = 0; factors != nullptr && i < count; ++i) {
+        const tjscalingfactor factor = factors[i];
+        const bool covers =
+            qint64(factor.num) * header.width >= qint64(box.width()) * factor.denom ||
+            qint64(factor.num) * header.height >= qint64(box.height()) * factor.denom;
+        const bool smaller = qint64(factor.num) * best.denom < qint64(best.num) * factor.denom;
+        if (covers && smaller) {
+            best = factor;
+        }
+    }
+    return best;
 }
 
 Handle MakeDecompressor(DecodeError* error)
@@ -116,14 +145,23 @@ std::optional<DecodedImage> JpegDecoder::Decode(QByteArrayView data, const Decod
         return std::nullopt;
     }
 
+    // Decoding smaller for a thumbnail is done by the IDCT, which also saves
+    // most of its work. Lossless JPEG ignores the factor (ScalingFor() gives
+    // none): the image is always allocated for what libjpeg-turbo writes.
+    const tjscalingfactor scaling =
+        options.target_size ? ScalingFor(*header, *options.target_size) : TJUNSCALED;
+    if (tj3SetScalingFactor(handle.get(), scaling) != 0) {
+        SetDecodeError(error, LoadError::Reason::Other, ErrorText(handle.get()));
+        return std::nullopt;
+    }
+    const int width = TJSCALED(header->width, scaling);
+    const int height = TJSCALED(header->height, scaling);
+
     const bool cmyk = header->colorspace == TJCS_CMYK || header->colorspace == TJCS_YCCK;
-    QImage image(header->width, header->height,
-                 cmyk ? QImage::Format_CMYK8888 : QImage::Format_RGB32);
+    QImage image(width, height, cmyk ? QImage::Format_CMYK8888 : QImage::Format_RGB32);
     if (image.isNull()) {
         SetDecodeError(error, LoadError::Reason::OutOfMemory,
-                       QStringLiteral("cannot allocate %1 x %2 pixels")
-                           .arg(header->width)
-                           .arg(header->height));
+                       QStringLiteral("cannot allocate %1 x %2 pixels").arg(width).arg(height));
         return std::nullopt;
     }
     // Format_RGB32 is 0xffRRGGBB in native byte order: BGRA bytes on little-endian
