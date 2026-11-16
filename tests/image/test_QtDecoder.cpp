@@ -34,7 +34,7 @@ class TestQtDecoder : public QObject {
 private slots:
     void decode_testImages_matchTheManifest_data();
     void decode_testImages_matchTheManifest();
-    void getName_isQtWithItsVersion();
+    void getName_anyFormat_isQtWithItsVersion();
     void readInfo_turnedTiff_reportsStoredSizeAndOrientation();
     void decode_turnedTiff_isTurnedByQt();
     void readInfo_animatedGif_reportsTheFrameCount();
@@ -67,7 +67,7 @@ void TestQtDecoder::decode_testImages_matchTheManifest()
     QVERIFY2(MatchesManifest(test, decoded, error, &message), qPrintable(message));
 }
 
-void TestQtDecoder::getName_isQtWithItsVersion()
+void TestQtDecoder::getName_anyFormat_isQtWithItsVersion()
 {
     QCOMPARE(QtDecoder("gif").GetName(), QStringLiteral("Qt ") + QString::fromLatin1(qVersion()));
 }

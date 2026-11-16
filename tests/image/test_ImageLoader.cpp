@@ -35,7 +35,7 @@ private slots:
     void load_turnedJpegXl_reportsTheOrientationLibjxlApplied();
     void load_profile_reportsTheConversion();
     void load_withoutProfile_isSrgb();
-    void load_reportsHowLongItTook();
+    void load_anyImage_reportsHowLongItTook();
     void load_heic_saysThatItIsNotSupported();
     void load_missingFile_failsInTheReadStage();
     void load_folder_failsInTheReadStage();
@@ -142,7 +142,7 @@ void TestImageLoader::load_withoutProfile_isSrgb()
     QVERIFY(loaded->warnings.isEmpty());
 }
 
-void TestImageLoader::load_reportsHowLongItTook()
+void TestImageLoader::load_anyImage_reportsHowLongItTook()
 {
     const ImageLoader loader(*vfs_);
     LoadError error;
