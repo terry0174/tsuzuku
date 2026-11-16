@@ -81,6 +81,10 @@ tsuzuku_add_test(test_VfsTypes
 tsuzuku_add_test(test_Translations
     SOURCES resources/test_Translations.cpp
 )
+tsuzuku_add_test(test_Appearance
+    SOURCES ui/test_Appearance.cpp
+    LIBRARIES tsuzuku_ui
+)
 tsuzuku_add_test(test_AboutDialog
     SOURCES ui/test_AboutDialog.cpp
     LIBRARIES tsuzuku_ui

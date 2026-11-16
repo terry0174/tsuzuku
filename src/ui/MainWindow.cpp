@@ -1,14 +1,21 @@
 #include "ui/MainWindow.h"
 
 #include <QAction>
+#include <QActionGroup>
 #include <QCloseEvent>
 #include <QDesktopServices>
 #include <QDir>
 #include <QFileInfo>
+#include <QLabel>
+#include <QLineEdit>
+#include <QLocale>
 #include <QMenu>
 #include <QMenuBar>
+#include <QMouseEvent>
 #include <QStackedWidget>
 #include <QStatusBar>
+#include <QStyle>
+#include <QToolBar>
 #include <QUrl>
 
 #include "core/AppPaths.h"
@@ -16,6 +23,7 @@
 #include "diagnostics/EnvironmentInfo.h"
 #include "diagnostics/LogCategories.h"
 #include "ui/AboutDialog.h"
+#include "ui/ThumbnailPanel.h"
 
 namespace tsuzuku {
 
@@ -24,6 +32,9 @@ namespace {
 // Size of a new window, before the user has resized it.
 constexpr QSize kDefaultSize(1200, 800);
 
+// How long a message stays in the status bar.
+constexpr int kStatusMessageMs = 5000;
+
 }  // namespace
 
 MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* parent)
@@ -31,17 +42,39 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
 {
     setWindowTitle(QStringLiteral("Tsuzuku"));
 
+    for (const QString& warning : shortcuts_.LoadFromSettings(settings_.GetKeyboardShortcuts())) {
+        qCWarning(lcUi).noquote() << "Keyboard shortcut:" << warning;
+    }
+    navigator_.SetSortOptions(settings_.GetSortOptions());
+
     views_ = new QStackedWidget(this);
     views_->setObjectName(QStringLiteral("views"));
-    views_->addWidget(new QWidget(views_));  // empty until the views exist
+    thumbnails_ = new ThumbnailPanel(navigator_, settings_.GetThumbnailSize(), views_);
+    views_->addWidget(thumbnails_);
     setCentralWidget(views_);
 
+    CreateActions();
     CreateMenus();
-    statusBar();  // creates the status bar
+    CreateToolBar();
+    CreateStatusBar();
+
+    connect(&navigator_, &ContentNavigator::LocationChanged, this, &MainWindow::OnLocationChanged);
+    connect(&navigator_, &ContentNavigator::ItemsReady, this, &MainWindow::OnItemsReady);
+    connect(thumbnails_, &ThumbnailPanel::SelectedNodeChanged, this,
+            &MainWindow::OnSelectedNodeChanged);
+    connect(thumbnails_, &ThumbnailPanel::ItemActivated, this, &MainWindow::OnItemActivated);
+    UpdateNavigationActions();
 
     if (!restoreGeometry(settings_.GetWindowGeometry())) {
         resize(kDefaultSize);
     }
+}
+
+MainWindow::~MainWindow()
+{
+    // The views follow the navigator and send signals to this window: delete
+    // them while both are still whole.
+    delete views_;
 }
 
 void MainWindow::ShowSettingsResetNotice(const QString& backup_file)
@@ -61,12 +94,98 @@ void MainWindow::closeEvent(QCloseEvent* event)
     QMainWindow::closeEvent(event);
 }
 
+void MainWindow::mousePressEvent(QMouseEvent* event)
+{
+    // The side buttons of the mouse move back and forward, as in a browser.
+    if (event->button() == Qt::XButton1) {
+        navigator_.GoBack();
+        return;
+    }
+    if (event->button() == Qt::XButton2) {
+        navigator_.GoForward();
+        return;
+    }
+    QMainWindow::mousePressEvent(event);
+}
+
+void MainWindow::CreateActions()
+{
+    // Actions with keyboard shortcuts come from the shortcut manager, so that
+    // the shortcuts the user set in settings.json apply.
+    const auto make = [this](KeyAction action, const QString& text) {
+        QAction* qaction = shortcuts_.CreateAction(KeyContext::Global, action, this);
+        qaction->setText(text);
+        addAction(qaction);  // works even while the menu bar is hidden
+        return qaction;
+    };
+    quit_ = make(KeyAction::Quit, tr("E&xit"));
+    connect(quit_, &QAction::triggered, this, &QWidget::close);
+
+    go_back_ = make(KeyAction::GoBack, tr("&Back"));
+    go_back_->setIcon(style()->standardIcon(QStyle::SP_ArrowBack));
+    connect(go_back_, &QAction::triggered, &navigator_, &ContentNavigator::GoBack);
+    go_forward_ = make(KeyAction::GoForward, tr("&Forward"));
+    go_forward_->setIcon(style()->standardIcon(QStyle::SP_ArrowForward));
+    connect(go_forward_, &QAction::triggered, &navigator_, &ContentNavigator::GoForward);
+    go_up_ = make(KeyAction::GoUp, tr("&Up"));
+    go_up_->setIcon(style()->standardIcon(QStyle::SP_ArrowUp));
+    connect(go_up_, &QAction::triggered, &navigator_, &ContentNavigator::GoUp);
+    refresh_ = make(KeyAction::Refresh, tr("&Refresh"));
+    refresh_->setIcon(style()->standardIcon(QStyle::SP_BrowserReload));
+    connect(refresh_, &QAction::triggered, this, [this] { navigator_.Refresh(GetSelectedPath()); });
+
+    sort_keys_ = new QActionGroup(this);
+    const auto make_sort = [this](const char* name, const QString& text) {
+        auto* action = new QAction(text, sort_keys_);
+        action->setObjectName(QLatin1String(name));
+        action->setCheckable(true);
+        connect(action, &QAction::triggered, this, &MainWindow::OnSortChanged);
+        return action;
+    };
+    sort_by_name_ = make_sort("actionSortByName", tr("&Name"));
+    sort_by_modified_ = make_sort("actionSortByModified", tr("Date &Modified"));
+    sort_by_size_ = make_sort("actionSortBySize", tr("&Size"));
+    sort_descending_ = new QAction(tr("&Reverse Order"), this);
+    sort_descending_->setObjectName(QStringLiteral("actionSortDescending"));
+    sort_descending_->setCheckable(true);
+    connect(sort_descending_, &QAction::triggered, this, &MainWindow::OnSortChanged);
+
+    const SortOptions sort = navigator_.GetSortOptions();
+    switch (sort.key) {
+        case SortKey::Name:
+            sort_by_name_->setChecked(true);
+            break;
+        case SortKey::Modified:
+            sort_by_modified_->setChecked(true);
+            break;
+        case SortKey::Size:
+            sort_by_size_->setChecked(true);
+            break;
+    }
+    sort_descending_->setChecked(sort.descending);
+}
+
 void MainWindow::CreateMenus()
 {
     QMenu* file_menu = menuBar()->addMenu(tr("&File"));
     file_menu->setObjectName(QStringLiteral("menuFile"));
-    file_menu->addAction(tr("E&xit"), this, &QWidget::close)
-        ->setObjectName(QStringLiteral("actionExit"));
+    file_menu->addAction(quit_);
+
+    QMenu* view_menu = menuBar()->addMenu(tr("&View"));
+    view_menu->setObjectName(QStringLiteral("menuView"));
+    QMenu* sort_menu = view_menu->addMenu(tr("&Sort By"));
+    sort_menu->setObjectName(QStringLiteral("menuSort"));
+    sort_menu->addActions(sort_keys_->actions());
+    sort_menu->addSeparator();
+    sort_menu->addAction(sort_descending_);
+    view_menu->addSeparator();
+    view_menu->addAction(refresh_);
+
+    QMenu* go_menu = menuBar()->addMenu(tr("&Go"));
+    go_menu->setObjectName(QStringLiteral("menuGo"));
+    go_menu->addAction(go_back_);
+    go_menu->addAction(go_forward_);
+    go_menu->addAction(go_up_);
 
     QMenu* help_menu = menuBar()->addMenu(tr("&Help"));
     help_menu->setObjectName(QStringLiteral("menuHelp"));
@@ -75,6 +194,150 @@ void MainWindow::CreateMenus()
     help_menu->addSeparator();
     help_menu->addAction(tr("&About Tsuzuku"), this, &MainWindow::OnAbout)
         ->setObjectName(QStringLiteral("actionAbout"));
+}
+
+void MainWindow::CreateToolBar()
+{
+    QToolBar* toolbar = addToolBar(tr("Navigation"));
+    toolbar->setObjectName(QStringLiteral("navigationToolBar"));
+    toolbar->setMovable(false);
+    toolbar->addAction(go_back_);
+    toolbar->addAction(go_forward_);
+    toolbar->addAction(go_up_);
+    toolbar->addAction(refresh_);
+    toolbar->addSeparator();
+    // The location: shown, and can be selected and copied, but not typed.
+    location_ = new QLineEdit(toolbar);
+    location_->setObjectName(QStringLiteral("locationEdit"));
+    location_->setReadOnly(true);
+    location_->setFocusPolicy(Qt::ClickFocus);
+    toolbar->addWidget(location_);
+}
+
+void MainWindow::CreateStatusBar()
+{
+    item_counts_ = new QLabel(this);
+    item_counts_->setObjectName(QStringLiteral("itemCountLabel"));
+    statusBar()->addWidget(item_counts_, 1);
+    selection_ = new QLabel(this);
+    selection_->setObjectName(QStringLiteral("selectionLabel"));
+    statusBar()->addPermanentWidget(selection_);
+}
+
+void MainWindow::OnLocationChanged()
+{
+    const VfsPath location = navigator_.GetLocation();
+    setWindowTitle(QStringLiteral("%1 - Tsuzuku").arg(location.GetName()));
+    location_->setText(location.ToDisplayString());
+    location_->setCursorPosition(0);
+    item_counts_->clear();
+    UpdateNavigationActions();
+}
+
+void MainWindow::OnItemsReady()
+{
+    UpdateItemCounts();
+}
+
+void MainWindow::OnSelectedNodeChanged()
+{
+    const VfsNode* node = thumbnails_->GetSelectedNode();
+    if (node == nullptr) {
+        selection_->clear();
+        return;
+    }
+    const QLocale locale;
+    const QString modified = locale.toString(node->modified.toLocalTime(), QLocale::ShortFormat);
+    if (node->kind == NodeKind::Folder) {
+        selection_->setText(modified);
+    } else {
+        selection_->setText(
+            QStringLiteral("%1  ·  %2").arg(locale.formattedDataSize(node->size), modified));
+    }
+}
+
+void MainWindow::OnItemActivated(const VfsNode& node)
+{
+    switch (node.kind) {
+        case NodeKind::Folder:
+            navigator_.Navigate(node.path);
+            break;
+        case NodeKind::Archive:
+            statusBar()->showMessage(tr("Opening archives is not supported yet"), kStatusMessageMs);
+            break;
+        case NodeKind::Image:
+            statusBar()->showMessage(tr("The preview mode is not available yet"), kStatusMessageMs);
+            break;
+        case NodeKind::Other:
+            break;
+    }
+}
+
+void MainWindow::OnSortChanged()
+{
+    SortOptions sort;
+    if (sort_by_modified_->isChecked()) {
+        sort.key = SortKey::Modified;
+    } else if (sort_by_size_->isChecked()) {
+        sort.key = SortKey::Size;
+    }
+    sort.descending = sort_descending_->isChecked();
+    settings_.SetSortOptions(sort);
+    navigator_.SetSortOptions(sort, GetSelectedPath());
+}
+
+void MainWindow::UpdateItemCounts()
+{
+    int folders = 0;
+    int archives = 0;
+    int images = 0;
+    int others = 0;
+    for (const VfsNode& node : navigator_.GetItems()) {
+        switch (node.kind) {
+            case NodeKind::Folder:
+                ++folders;
+                break;
+            case NodeKind::Archive:
+                ++archives;
+                break;
+            case NodeKind::Image:
+                ++images;
+                break;
+            case NodeKind::Other:
+                ++others;
+                break;
+        }
+    }
+    // Only English and Chinese are translated: the singular and plural English
+    // texts are chosen here, and Chinese translates both the same way.
+    QStringList parts;
+    if (folders > 0) {
+        parts << (folders == 1 ? tr("%1 folder") : tr("%1 folders")).arg(folders);
+    }
+    if (archives > 0) {
+        parts << (archives == 1 ? tr("%1 archive") : tr("%1 archives")).arg(archives);
+    }
+    if (images > 0) {
+        parts << (images == 1 ? tr("%1 image") : tr("%1 images")).arg(images);
+    }
+    if (others > 0) {
+        parts << (others == 1 ? tr("%1 other file") : tr("%1 other files")).arg(others);
+    }
+    item_counts_->setText(parts.join(tr(", ", "between the item counts in the status bar")));
+}
+
+void MainWindow::UpdateNavigationActions()
+{
+    go_back_->setEnabled(navigator_.CanGoBack());
+    go_forward_->setEnabled(navigator_.CanGoForward());
+    go_up_->setEnabled(navigator_.CanGoUp());
+    refresh_->setEnabled(!navigator_.GetLocation().host.isEmpty());
+}
+
+std::optional<VfsPath> MainWindow::GetSelectedPath() const
+{
+    const VfsNode* node = thumbnails_->GetSelectedNode();
+    return node != nullptr ? std::optional(node->path) : std::nullopt;
 }
 
 void MainWindow::OnOpenLogFolder()

@@ -60,6 +60,8 @@ tsuzuku_enable_warnings(tsuzuku_core)
 qt_add_library(tsuzuku_ui STATIC
     ui/AboutDialog.cpp
     ui/AboutDialog.h
+    ui/Appearance.cpp
+    ui/Appearance.h
     ui/MainWindow.cpp
     ui/MainWindow.h
     ui/Screenshot.cpp

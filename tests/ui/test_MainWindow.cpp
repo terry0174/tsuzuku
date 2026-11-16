@@ -1,17 +1,25 @@
 #include <memory>
 
 #include <QAction>
+#include <QDir>
 #include <QFile>
+#include <QJsonDocument>
+#include <QLabel>
+#include <QLineEdit>
+#include <QListView>
 #include <QMenu>
+#include <QSignalSpy>
 #include <QStackedWidget>
 #include <QStatusBar>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QToolBar>
 #include <QTranslator>
 
 #include "core/AppPaths.h"
 #include "core/Settings.h"
 #include "ui/MainWindow.h"
+#include "ui/ThumbnailPanel.h"
 
 namespace tsuzuku {
 
@@ -20,17 +28,51 @@ class TestMainWindow : public QObject {
 
 private slots:
     void init();
-    void window_hasMenusViewsAndStatusBar();
+    void window_hasMenusToolBarViewsAndStatusBar();
     void close_savesWindowGeometry();
     void construct_restoresSavedGeometry();
     void settingsResetNotice_showsBackupFileName();
     void translation_showsChineseMenus();
+    void navigate_showsLocationInTitleAndToolBar();
+    void navigate_showsItemCountsInStatusBar();
+    void selection_showsSizeInStatusBar();
+    void navigationActions_followTheHistory();
+    void activateFolder_entersIt();
+    void activateArchive_saysNotSupportedYet();
+    void activateImage_saysPreviewNotAvailableYet();
+    void sortMenu_followsSettingsAndChangesOrder();
+    void shortcuts_comeFromSettings();
+    void mouseSideButtons_moveBackAndForward();
 
 private:
+    // Lists folder (in the test data) and waits until it is shown.
+    void NavigateAndWait(MainWindow& window, const QString& folder);
+    QString Data(const QString& relative) const { return data_->path() + u'/' + relative; }
+    static QAction* Action(MainWindow& window, const char* name)
+    {
+        return window.findChild<QAction*>(QLatin1String(name));
+    }
+    static QListView* List(MainWindow& window)
+    {
+        return window.findChild<QListView*>(QStringLiteral("thumbnailList"));
+    }
+
     std::unique_ptr<QTemporaryDir> dir_;
+    std::unique_ptr<QTemporaryDir> data_;
     AppPaths paths_;
     std::unique_ptr<Settings> settings_;
 };
+
+namespace {
+
+void CreateFile(const QString& path, qint64 size = 1)
+{
+    QFile file(path);
+    QVERIFY2(file.open(QIODevice::WriteOnly), qPrintable(path));
+    file.write(QByteArray(size, 'x'));
+}
+
+}  // namespace
 
 void TestMainWindow::init()
 {
@@ -43,18 +85,43 @@ void TestMainWindow::init()
     paths_ = AppPaths::Resolve(dir_->path());
     settings_ = std::make_unique<Settings>(paths_.GetSettingsFile());
     settings_->Load();
+
+    // Test data: a folder, an archive, two images and another file.
+    data_ = std::make_unique<QTemporaryDir>();
+    QVERIFY(data_->isValid());
+    QVERIFY(QDir(data_->path()).mkpath(QStringLiteral("作品A/第1話")));
+    CreateFile(Data(QStringLiteral("作品A/第2卷.zip")), 300);
+    CreateFile(Data(QStringLiteral("作品A/001.jpg")), 2048);
+    CreateFile(Data(QStringLiteral("作品A/002.jpg")), 100);
+    CreateFile(Data(QStringLiteral("作品A/notes.txt")), 10);
+    CreateFile(Data(QStringLiteral("作品A/第1話/001.jpg")));
 }
 
-void TestMainWindow::window_hasMenusViewsAndStatusBar()
+void TestMainWindow::NavigateAndWait(MainWindow& window, const QString& folder)
+{
+    QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
+    window.GetNavigator().Navigate(VfsPath{folder, QString()});
+    QVERIFY(ready.wait());
+}
+
+void TestMainWindow::window_hasMenusToolBarViewsAndStatusBar()
 {
     MainWindow window(*settings_, paths_);
     QCOMPARE(window.windowTitle(), QStringLiteral("Tsuzuku"));
-    QVERIFY(window.findChild<QMenu*>(QStringLiteral("menuFile")) != nullptr);
-    QVERIFY(window.findChild<QMenu*>(QStringLiteral("menuHelp")) != nullptr);
-    for (const char* name : {"actionExit", "actionOpenLogFolder", "actionAbout"}) {
-        QVERIFY2(window.findChild<QAction*>(QLatin1String(name)) != nullptr, name);
+    for (const char* name : {"menuFile", "menuView", "menuGo", "menuHelp"}) {
+        QVERIFY2(window.findChild<QMenu*>(QLatin1String(name)) != nullptr, name);
     }
+    for (const char* name :
+         {"action_global_quit", "action_global_go_back", "action_global_go_forward",
+          "action_global_go_up", "action_global_refresh", "actionSortByName",
+          "actionSortByModified", "actionSortBySize", "actionSortDescending", "actionOpenLogFolder",
+          "actionAbout"}) {
+        QVERIFY2(Action(window, name) != nullptr, name);
+    }
+    QVERIFY(window.findChild<QToolBar*>(QStringLiteral("navigationToolBar")) != nullptr);
+    QVERIFY(window.findChild<QLineEdit*>(QStringLiteral("locationEdit")) != nullptr);
     QVERIFY(qobject_cast<QStackedWidget*>(window.centralWidget()) != nullptr);
+    QVERIFY(window.findChild<ThumbnailPanel*>() != nullptr);
     QVERIFY(window.statusBar() != nullptr);
 }
 
@@ -104,8 +171,161 @@ void TestMainWindow::translation_showsChineseMenus()
 
     QCOMPARE(window.findChild<QMenu*>(QStringLiteral("menuFile"))->title(),
              QStringLiteral("檔案(&F)"));
+    QCOMPARE(window.findChild<QMenu*>(QStringLiteral("menuView"))->title(),
+             QStringLiteral("檢視(&V)"));
+    QCOMPARE(window.findChild<QMenu*>(QStringLiteral("menuGo"))->title(),
+             QStringLiteral("前往(&G)"));
     QCOMPARE(window.findChild<QMenu*>(QStringLiteral("menuHelp"))->title(),
              QStringLiteral("說明(&H)"));
+}
+
+void TestMainWindow::navigate_showsLocationInTitleAndToolBar()
+{
+    MainWindow window(*settings_, paths_);
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    QCOMPARE(window.windowTitle(), QStringLiteral("作品A - Tsuzuku"));
+    QCOMPARE(window.findChild<QLineEdit*>(QStringLiteral("locationEdit"))->text(),
+             QDir::toNativeSeparators(Data(QStringLiteral("作品A"))));
+}
+
+void TestMainWindow::navigate_showsItemCountsInStatusBar()
+{
+    MainWindow window(*settings_, paths_);
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    const QLabel* counts = window.findChild<QLabel*>(QStringLiteral("itemCountLabel"));
+    QVERIFY(counts != nullptr);
+    QCOMPARE(counts->text(), QStringLiteral("1 folder, 1 archive, 2 images, 1 other file"));
+
+    NavigateAndWait(window, Data(QStringLiteral("作品A/第1話")));
+    QCOMPARE(counts->text(), QStringLiteral("1 image"));
+}
+
+void TestMainWindow::selection_showsSizeInStatusBar()
+{
+    MainWindow window(*settings_, paths_);
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    QListView* list = List(window);
+    // Folders and archives come first: 第1話, 第2卷.zip, 001.jpg, 002.jpg, notes.txt
+    list->setCurrentIndex(list->model()->index(2, 0));
+    const QLabel* selection = window.findChild<QLabel*>(QStringLiteral("selectionLabel"));
+    QVERIFY(selection != nullptr);
+    QVERIFY2(selection->text().startsWith(QLocale().formattedDataSize(2048)),
+             qPrintable(selection->text()));
+}
+
+void TestMainWindow::navigationActions_followTheHistory()
+{
+    MainWindow window(*settings_, paths_);
+    QAction* back = Action(window, "action_global_go_back");
+    QAction* forward = Action(window, "action_global_go_forward");
+    QAction* up = Action(window, "action_global_go_up");
+    QAction* refresh = Action(window, "action_global_refresh");
+    QVERIFY(!back->isEnabled());
+    QVERIFY(!forward->isEnabled());
+    QVERIFY(!up->isEnabled());
+    QVERIFY(!refresh->isEnabled());
+
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    NavigateAndWait(window, Data(QStringLiteral("作品A/第1話")));
+    QVERIFY(back->isEnabled());
+    QVERIFY(!forward->isEnabled());
+    QVERIFY(up->isEnabled());
+    QVERIFY(refresh->isEnabled());
+
+    QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
+    back->trigger();
+    QVERIFY(ready.wait());
+    QCOMPARE(window.GetNavigator().GetLocation().host, Data(QStringLiteral("作品A")));
+    QVERIFY(forward->isEnabled());
+}
+
+void TestMainWindow::activateFolder_entersIt()
+{
+    MainWindow window(*settings_, paths_);
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    QListView* list = List(window);
+    list->setCurrentIndex(list->model()->index(0, 0));  // 第1話
+    QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
+    QTest::keyClick(list, Qt::Key_Return);
+    QVERIFY(ready.wait());
+    QCOMPARE(window.GetNavigator().GetLocation().host, Data(QStringLiteral("作品A/第1話")));
+}
+
+void TestMainWindow::activateArchive_saysNotSupportedYet()
+{
+    MainWindow window(*settings_, paths_);
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    QListView* list = List(window);
+    list->setCurrentIndex(list->model()->index(1, 0));  // 第2卷.zip
+    QTest::keyClick(list, Qt::Key_Return);
+    QCOMPARE(window.statusBar()->currentMessage(),
+             QStringLiteral("Opening archives is not supported yet"));
+    QCOMPARE(window.GetNavigator().GetLocation().host, Data(QStringLiteral("作品A")));
+}
+
+void TestMainWindow::activateImage_saysPreviewNotAvailableYet()
+{
+    MainWindow window(*settings_, paths_);
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    QListView* list = List(window);
+    list->setCurrentIndex(list->model()->index(2, 0));  // 001.jpg
+    QTest::keyClick(list, Qt::Key_Return);
+    QCOMPARE(window.statusBar()->currentMessage(),
+             QStringLiteral("The preview mode is not available yet"));
+}
+
+void TestMainWindow::sortMenu_followsSettingsAndChangesOrder()
+{
+    settings_->SetSortOptions(SortOptions{SortKey::Size, false});
+    MainWindow window(*settings_, paths_);
+    QVERIFY(Action(window, "actionSortBySize")->isChecked());
+    QVERIFY(!Action(window, "actionSortDescending")->isChecked());
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    QListView* list = List(window);
+    // By size: the folder, the archive, then 002.jpg (100), notes.txt (10)... smallest first
+    QCOMPARE(list->model()->index(2, 0).data().toString(), QStringLiteral("notes.txt"));
+
+    Action(window, "actionSortByName")->trigger();
+    QCOMPARE(settings_->GetSortOptions(), SortOptions{});
+    QCOMPARE(list->model()->index(2, 0).data().toString(), QStringLiteral("001.jpg"));
+
+    Action(window, "actionSortDescending")->trigger();
+    QCOMPARE(settings_->GetSortOptions(), (SortOptions{SortKey::Name, true}));
+    QCOMPARE(list->model()->index(2, 0).data().toString(), QStringLiteral("notes.txt"));
+    QCOMPARE(list->model()->index(4, 0).data().toString(), QStringLiteral("001.jpg"));
+}
+
+void TestMainWindow::shortcuts_comeFromSettings()
+{
+    QFile file(paths_.GetSettingsFile());
+    QVERIFY(QDir().mkpath(QFileInfo(file).absolutePath()));
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    file.write(R"({"keyboard_shortcuts": {"global": {"go_up": "Alt+Up"}}})");
+    file.close();
+    settings_->Load();
+
+    MainWindow window(*settings_, paths_);
+    QCOMPARE(Action(window, "action_global_go_up")->shortcut(),
+             QKeySequence::fromString(QStringLiteral("Alt+Up"), QKeySequence::PortableText));
+    QCOMPARE(Action(window, "action_global_refresh")->shortcut(),
+             QKeySequence::fromString(QStringLiteral("F5"), QKeySequence::PortableText));
+}
+
+void TestMainWindow::mouseSideButtons_moveBackAndForward()
+{
+    MainWindow window(*settings_, paths_);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    NavigateAndWait(window, Data(QStringLiteral("作品A/第1話")));
+
+    QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
+    QTest::mouseClick(window.statusBar(), Qt::XButton1);
+    QVERIFY(ready.wait());
+    QCOMPARE(window.GetNavigator().GetLocation().host, Data(QStringLiteral("作品A")));
+    QTest::mouseClick(window.statusBar(), Qt::XButton2);
+    QVERIFY(ready.wait());
+    QCOMPARE(window.GetNavigator().GetLocation().host, Data(QStringLiteral("作品A/第1話")));
 }
 
 }  // namespace tsuzuku

@@ -10,6 +10,7 @@
 #include "core/Application.h"
 #include "core/CommandLine.h"
 #include "diagnostics/LogCategories.h"
+#include "ui/Appearance.h"
 #include "ui/MainWindow.h"
 #include "ui/Screenshot.h"
 
@@ -17,6 +18,26 @@ namespace {
 
 // How long --screenshot waits for the window to lay out and paint.
 constexpr int kScreenshotDelayMs = 500;
+// How long --screenshot waits at most for the folder to be listed.
+constexpr int kScreenshotListingTimeoutMs = 10000;
+
+// Saves the window as a PNG file and ends the program.
+void SaveScreenshotAndExit(tsuzuku::MainWindow& window, const QString& path)
+{
+    static bool done = false;  // the listing and its timeout may both get here
+    if (done) {
+        return;
+    }
+    done = true;
+    QString error;
+    const bool saved = tsuzuku::SaveScreenshot(window, path, &error);
+    if (saved) {
+        qCInfo(tsuzuku::lcUi).noquote() << "Screenshot saved:" << QDir::toNativeSeparators(path);
+    } else {
+        qCWarning(tsuzuku::lcUi).noquote() << "Screenshot failed:" << error;
+    }
+    QCoreApplication::exit(saved ? 0 : 1);
+}
 
 // Help text in a message box: GUI programs on Windows have no console.
 void ShowHelp(const QString& prefix)
@@ -58,6 +79,7 @@ int main(int argc, char* argv[])
         return 0;
     }
 
+    tsuzuku::ApplyFontSize(application.GetSettings().GetFontSize());
     tsuzuku::MainWindow window(application.GetSettings(), application.GetPaths());
     if (!application.GetSettingsBackupFile().isEmpty()) {
         window.ShowSettingsResetNotice(application.GetSettingsBackupFile());
@@ -71,16 +93,23 @@ int main(int argc, char* argv[])
 
     if (!command_line.options.screenshot_path.isEmpty()) {
         const QString path = QFileInfo(command_line.options.screenshot_path).absoluteFilePath();
+        // Wait until the window has painted and, when a folder is being listed,
+        // until its items are shown.
         QTimer::singleShot(kScreenshotDelayMs, &window, [&window, path] {
-            QString error;
-            const bool saved = tsuzuku::SaveScreenshot(window, path, &error);
-            if (saved) {
-                qCInfo(tsuzuku::lcUi).noquote()
-                    << "Screenshot saved:" << QDir::toNativeSeparators(path);
-            } else {
-                qCWarning(tsuzuku::lcUi).noquote() << "Screenshot failed:" << error;
+            tsuzuku::ContentNavigator& navigator = window.GetNavigator();
+            if (!navigator.IsListing()) {
+                SaveScreenshotAndExit(window, path);
+                return;
             }
-            QCoreApplication::exit(saved ? 0 : 1);
+            QObject::connect(
+                &navigator, &tsuzuku::ContentNavigator::ItemsReady, &window,
+                [&window, path] {
+                    QTimer::singleShot(kScreenshotDelayMs, &window,
+                                       [&window, path] { SaveScreenshotAndExit(window, path); });
+                },
+                Qt::SingleShotConnection);
+            QTimer::singleShot(kScreenshotListingTimeoutMs, &window,
+                               [&window, path] { SaveScreenshotAndExit(window, path); });
         });
     }
     return app.exec();

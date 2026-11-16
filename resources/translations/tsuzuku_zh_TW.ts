@@ -95,34 +95,150 @@
 <context>
     <name>tsuzuku::MainWindow</name>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="49"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="82"/>
         <source>The settings file could not be read, so the defaults are used. The old file was renamed to %1.</source>
         <translation>無法讀取設定檔，已改用預設值；原本的檔案已改名為 %1。</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="66"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="170"/>
         <source>&amp;File</source>
         <translation>檔案(&amp;F)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="68"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="121"/>
         <source>E&amp;xit</source>
         <translation>結束(&amp;X)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="71"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="124"/>
+        <source>&amp;Back</source>
+        <translation>上一頁(&amp;B)</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/MainWindow.cpp" line="127"/>
+        <source>&amp;Forward</source>
+        <translation>下一頁(&amp;F)</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/MainWindow.cpp" line="130"/>
+        <source>&amp;Up</source>
+        <translation>上一層(&amp;U)</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/MainWindow.cpp" line="133"/>
+        <source>&amp;Refresh</source>
+        <translation>重新整理(&amp;R)</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/MainWindow.cpp" line="145"/>
+        <source>&amp;Name</source>
+        <translation>名稱(&amp;N)</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/MainWindow.cpp" line="146"/>
+        <source>Date &amp;Modified</source>
+        <translation>修改日期(&amp;M)</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/MainWindow.cpp" line="147"/>
+        <source>&amp;Size</source>
+        <translation>檔案大小(&amp;S)</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/MainWindow.cpp" line="148"/>
+        <source>&amp;Reverse Order</source>
+        <translation>反向排序(&amp;R)</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/MainWindow.cpp" line="174"/>
+        <source>&amp;View</source>
+        <translation>檢視(&amp;V)</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/MainWindow.cpp" line="176"/>
+        <source>&amp;Sort By</source>
+        <translation>排序方式(&amp;S)</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/MainWindow.cpp" line="184"/>
+        <source>&amp;Go</source>
+        <translation>前往(&amp;G)</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/MainWindow.cpp" line="190"/>
         <source>&amp;Help</source>
         <translation>說明(&amp;H)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="73"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="192"/>
         <source>Open &amp;Log Folder</source>
         <translation>開啟記錄檔資料夾(&amp;L)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="76"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="195"/>
         <source>&amp;About Tsuzuku</source>
         <translation>關於 Tsuzuku(&amp;A)</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/MainWindow.cpp" line="201"/>
+        <source>Navigation</source>
+        <translation>導覽</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/MainWindow.cpp" line="266"/>
+        <source>Opening archives is not supported yet</source>
+        <translation>尚未支援開啟壓縮檔</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/MainWindow.cpp" line="269"/>
+        <source>The preview mode is not available yet</source>
+        <translation>尚未提供預覽模式</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/MainWindow.cpp" line="315"/>
+        <source>%1 folder</source>
+        <translation>%1 個資料夾</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/MainWindow.cpp" line="315"/>
+        <source>%1 folders</source>
+        <translation>%1 個資料夾</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/MainWindow.cpp" line="318"/>
+        <source>%1 archive</source>
+        <translation>%1 個壓縮檔</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/MainWindow.cpp" line="318"/>
+        <source>%1 archives</source>
+        <translation>%1 個壓縮檔</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/MainWindow.cpp" line="321"/>
+        <source>%1 image</source>
+        <translation>%1 張圖片</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/MainWindow.cpp" line="321"/>
+        <source>%1 images</source>
+        <translation>%1 張圖片</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/MainWindow.cpp" line="324"/>
+        <source>%1 other file</source>
+        <translation>%1 個其他檔案</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/MainWindow.cpp" line="324"/>
+        <source>%1 other files</source>
+        <translation>%1 個其他檔案</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/MainWindow.cpp" line="326"/>
+        <source>, </source>
+        <comment>between the item counts in the status bar</comment>
+        <translation>、</translation>
     </message>
 </context>
 <context>
