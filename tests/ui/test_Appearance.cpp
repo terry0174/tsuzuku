@@ -48,6 +48,25 @@ QColor PixelAt(QWidget& widget, QPoint point)
     return widget.grab().toImage().pixelColor(point);
 }
 
+// Counts the events of one type a widget receives.
+class EventCounter : public QObject {
+public:
+    explicit EventCounter(QEvent::Type type) : type_(type) {}
+    int count = 0;
+
+protected:
+    bool eventFilter(QObject* watched, QEvent* event) override
+    {
+        if (event->type() == type_) {
+            ++count;
+        }
+        return QObject::eventFilter(watched, event);
+    }
+
+private:
+    QEvent::Type type_;
+};
+
 const ThemeColors& ThemeByName(const QByteArray& name)
 {
     return name == "dark" ? DarkTheme() : LightTheme();
@@ -82,6 +101,7 @@ private slots:
     void applyTheme_styleSheet_paintsMenus();
     void applyTheme_styleSheet_keepsTheFontSize();
     void applyTheme_menus_showNoIcons();
+    void applyTheme_sameThemeAgain_leavesTheWidgetsAlone();
 };
 
 void TestAppearance::applyFontSize_zeroWithoutChange_keepsTheFontsOfClasses()
@@ -301,6 +321,24 @@ void TestAppearance::applyTheme_menus_showNoIcons()
     ApplyTheme(ThemePreference::Dark);
     // As in VS Code; the Go menu would otherwise repeat the toolbar's icons.
     QVERIFY(QCoreApplication::testAttribute(Qt::AA_DontShowIconsInMenus));
+}
+
+void TestAppearance::applyTheme_sameThemeAgain_leavesTheWidgetsAlone()
+{
+    ApplyTheme(ThemePreference::Dark);
+    QLabel label;
+    label.ensurePolished();
+    EventCounter restyled(QEvent::StyleChange);
+    label.installEventFilter(&restyled);
+
+    // Setting the same style sheet again would restyle every widget, for
+    // example when the system reports the scheme that was just applied.
+    ApplyTheme(ThemePreference::Dark);
+    QCOMPARE(restyled.count, 0);
+
+    ApplyTheme(ThemePreference::Light);
+    QVERIFY(restyled.count > 0);
+    ApplyTheme(ThemePreference::Dark);
 }
 
 }  // namespace tsuzuku

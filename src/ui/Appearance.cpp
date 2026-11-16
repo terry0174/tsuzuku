@@ -16,6 +16,8 @@ namespace {
 struct ThemeState {
     ThemePreference preference = ThemePreference::Dark;
     const ThemeColors* colors = &DarkTheme();
+    // The colours set on the application; none before ApplyTheme().
+    const ThemeColors* applied = nullptr;
     // The Fusion style set by ApplyTheme(); null until then, or after something
     // else replaced (and so deleted) it.
     QPointer<QStyle> fusion;
@@ -30,7 +32,15 @@ ThemeState& State()
 
 void UseColors(const ThemeColors& colors)
 {
-    State().colors = &colors;
+    ThemeState& state = State();
+    state.colors = &colors;
+    // Setting the style sheet again restyles every widget: skip it when the
+    // colours are already in use (the system may report the scheme that
+    // ApplyTheme() just asked for).
+    if (state.applied == &colors) {
+        return;
+    }
+    state.applied = &colors;
     // Also tells the Windows window frames to check their colours again.
     QApplication::setPalette(MakePalette(colors));
     qApp->setStyleSheet(MakeStyleSheet(colors));
