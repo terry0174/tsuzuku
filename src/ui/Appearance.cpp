@@ -21,7 +21,6 @@ struct ThemeState {
     // The Fusion style set by ApplyTheme(); null until then, or after something
     // else replaced (and so deleted) it.
     QPointer<QStyle> fusion;
-    bool following_system = false;  // connected to the system's changes
 };
 
 ThemeState& State()
@@ -93,13 +92,14 @@ void ApplyTheme(ThemePreference preference)
     QCoreApplication::setAttribute(Qt::AA_DontShowIconsInMenus);
 
     QStyleHints* hints = QGuiApplication::styleHints();
-    if (!state.following_system) {
+    // Connected once, on the first call; the changes only matter for System.
+    static const QMetaObject::Connection system_changes =
         QObject::connect(hints, &QStyleHints::colorSchemeChanged, qApp, &OnColorSchemeChanged);
-        state.following_system = true;
-    }
+    Q_UNUSED(system_changes);
     // Asking for Unknown returns to the system's scheme, which is then read
-    // back. The window frames take the scheme from here and the darkness from
-    // the palette.
+    // back (on Windows at once; where the platform reports it later,
+    // OnColorSchemeChanged() corrects the colours). The window frames take the
+    // scheme from here and the darkness from the palette.
     hints->setColorScheme(RequestedColorScheme(preference));
     UseColors(IsDarkTheme(preference, hints->colorScheme()) ? DarkTheme() : LightTheme());
 }

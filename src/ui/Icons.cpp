@@ -74,11 +74,6 @@ public:
         return pixmap;
     }
 
-    QSize actualSize(const QSize& size, QIcon::Mode /*mode*/, QIcon::State /*state*/) override
-    {
-        return size;
-    }
-
     QString iconName() override { return name_; }
     QString key() const override { return QStringLiteral("tsuzuku.themed"); }
     QIconEngine* clone() const override { return new ThemedIconEngine(name_, svg_); }
