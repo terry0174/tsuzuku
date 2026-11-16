@@ -217,7 +217,15 @@
 - 完成：節點計畫的草稿與縮圖格子的示意圖
 - 起點確認：main（`b8047e6`）建置並執行全部測試，38 個通過；第一次建置在連結時出現偶發的 LNK1235（`tsuzuku_core.lib` 的符號表損毀，M4 也遇過），重試即正常
 - 負責人確認待確認問題：封面採用畫法 A；收藏在 HDD，讀取改為兩個執行緒依順序進行（計畫已修改）；速度改與 MangaMeeyaCE 的縮圖、檔案總管比較（roadmap 已修改）；交付前執行一次 CI，並做 clang-cl 的檢查腳本
-- 下一步：工作項目 1（`TaskScheduler`）
+- 完成：工作項目 1–4，各自 commit 並 push；每項完成時全部 39 個測試通過、沒有警告
+  - `TaskScheduler` 的測試連續執行 50 次都通過（多執行緒的測試要確認穩定）
+  - 模糊測試：本機以 MSVC 執行 `fuzz_jpeg`、`fuzz_webp` 各 5 分鐘（含新的縮小解碼），約 53 萬與 76 萬次輸入，沒有發現問題
+- 停在：工作項目 5（`ThumbnailService`）。測試（`tests/image/test_ThumbnailService.cpp`）、介面與實作（`src/image/ThumbnailService.h/.cpp`）已寫好，還沒建置與執行；這些修改留在工作目錄，沒有 commit。確認過測試會失敗（連結不到實作）
+- 下一步：把 `image/ThumbnailService.cpp` 加進 `src/CMakeLists.txt`（目前只加了 `.h`），建置並執行 `test_ThumbnailService`，修正到通過，再跑全部測試、格式化、勾選並 commit；接著工作項目 6（縮圖格子）
+- 遇到的問題：
+  - 第一次建置在連結時出現偶發的 LNK1235，重試即正常（M4 也遇過）
+  - `scripts\build.cmd test dev -R "A|B"` 的 `|` 會被 cmd 當成管線，只能一次給一個名稱（M4 也遇過）
+  - 開發用的電腦只有一顆 NVMe SSD，HDD 的速度只能在驗收時以負責人的收藏確認
 
 ## 驗收紀錄
 
