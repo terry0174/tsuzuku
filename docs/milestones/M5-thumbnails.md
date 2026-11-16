@@ -135,7 +135,7 @@
 
 每一項都先寫測試再實作。
 
-- [ ] 1. **`TaskScheduler` 與 `performance.thread_count`**
+- [x] 1. **`TaskScheduler` 與 `performance.thread_count`**
   - 測試：`tests/utils/test_TaskScheduler.cpp`：依優先順序與送出的順序執行、讀取與解碼兩組執行緒、取消還沒開始的工作、執行中的工作看得到取消、結果回到介面執行緒、解構時取消並等待、執行緒數；`tests/core/test_Settings.cpp` 加上 `performance.thread_count`
 - [ ] 2. **縮小解碼**：`DecodeOptions::target_size`、JPEG 的 DCT 縮放、WebP 的縮小輸出；模糊測試的目標也以縮小解碼執行一次
   - 測試：`test_JpegDecoder`、`test_WebpDecoder` 加上：選擇的比例、與縮小的參考圖比對、CMYK、被截斷的檔案、像素上限、動畫的第一格
@@ -188,6 +188,13 @@
 4. **CI**：交付驗收前執行一次（縮小解碼與多執行緒的程式碼要在 macOS、Linux 上確認，模糊測試也涵蓋新的解碼路徑）；M4 在本機用過的 clang-cl 檢查整理成 `scripts\` 中的腳本（工作項目 9），CI 之前先在本機執行
 
 ## 實作時的決定
+
+1. **`TaskScheduler` 的做法**：
+   - 工作在自己的佇列中依優先順序排隊，`QThreadPool` 只提供執行緒：每送出一個工作，就請執行緒池執行一次「取出下一個」，取出時略過已取消的工作。取消因此不必從執行緒池中移除東西，也不影響其他工作的順序
+   - 讀取與解碼是同一個工作（job）的兩個步驟時，共用同一個取消的標記，取消一次就兩個步驟都不做
+   - 工作丟出例外時（例如讀取時記憶體不足）寫入記錄檔，繼續執行其他工作，不讓整個程式結束
+   - 結束程式時，還沒開始的工作直接丟掉，執行中的通知取消並等它結束；這時再送出的工作（例如讀完的檔案要交給解碼）一律拒絕
+   - `WaitForIdle()` 給測試與量測使用
 
 ## 驗收說明
 

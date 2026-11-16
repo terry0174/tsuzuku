@@ -30,6 +30,7 @@ const QString kLastLocationHost = QStringLiteral("viewer.last_location.host");
 const QString kLastLocationInner = QStringLiteral("viewer.last_location.inner");
 const QString kThumbnailSize = QStringLiteral("viewer.thumbnail_mode.thumbnail_size");
 const QString kMaxImageMegapixels = QStringLiteral("performance.max_image_megapixels");
+const QString kThreadCount = QStringLiteral("performance.thread_count");
 const QString kKeyboardShortcuts = QStringLiteral("keyboard_shortcuts");
 
 constexpr int kDefaultMaxLogFiles = 10;
@@ -42,6 +43,7 @@ constexpr int kLargestThumbnailSize = 512;
 constexpr int kDefaultMaxImageMegapixels = 100;
 constexpr int kSmallestMaxImageMegapixels = 10;
 constexpr int kLargestMaxImageMegapixels = 1000;
+constexpr int kLargestThreadCount = 64;
 
 bool IsOneOf(const QJsonValue& value, std::initializer_list<const char*> allowed)
 {
@@ -110,6 +112,11 @@ bool IsMaxImageMegapixels(const QJsonValue& value)
     return IsWholeNumber(value, kSmallestMaxImageMegapixels, kLargestMaxImageMegapixels);
 }
 
+bool IsThreadCount(const QJsonValue& value)
+{
+    return IsWholeNumber(value, 0, kLargestThreadCount);
+}
+
 bool IsSortKey(const QJsonValue& value)
 {
     return IsOneOf(value, {"name", "modified", "size"});
@@ -152,6 +159,7 @@ const QList<KnownKey>& KnownKeys()
         {kLastLocationInner, QString(), IsString},
         {kThumbnailSize, kDefaultThumbnailSize, IsThumbnailSize},
         {kMaxImageMegapixels, kDefaultMaxImageMegapixels, IsMaxImageMegapixels},
+        {kThreadCount, 0, IsThreadCount},
         {kKeyboardShortcuts, QJsonObject(), IsObject},
     };
     return keys;
@@ -431,6 +439,11 @@ int Settings::GetThumbnailSize() const
 int Settings::GetMaxImageMegapixels() const
 {
     return ValidValue(root_, kMaxImageMegapixels).toInt();
+}
+
+int Settings::GetThreadCount() const
+{
+    return ValidValue(root_, kThreadCount).toInt();
 }
 
 QJsonObject Settings::GetKeyboardShortcuts() const

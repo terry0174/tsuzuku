@@ -39,6 +39,8 @@ private slots:
     void load_thumbnailSize_checksRange();
     void load_maxImageMegapixels_checksRange_data();
     void load_maxImageMegapixels_checksRange();
+    void load_threadCount_checksRange_data();
+    void load_threadCount_checksRange();
     void load_sortKey_readsEveryKey_data();
     void load_sortKey_readsEveryKey();
     void load_keyboardShortcuts_returnsObject();
@@ -90,6 +92,7 @@ void TestSettings::load_missingFile_usesDefaults()
     QCOMPARE(settings.GetTheme(), ThemePreference::Dark);
     QCOMPARE(settings.GetThumbnailSize(), 200);
     QCOMPARE(settings.GetMaxImageMegapixels(), 100);
+    QCOMPARE(settings.GetThreadCount(), 0);
     QCOMPARE(settings.GetSortOptions(), SortOptions{});
     QVERIFY(settings.GetLastLocation().host.isEmpty());
     QVERIFY(settings.GetKeyboardShortcuts().isEmpty());
@@ -144,6 +147,7 @@ void TestSettings::save_writesEveryKnownKey()
     QCOMPARE(thumbnails.value(QStringLiteral("thumbnail_size")).toInt(), 200);
     const QJsonObject performance = root.value(QStringLiteral("performance")).toObject();
     QCOMPARE(performance.value(QStringLiteral("max_image_megapixels")).toInt(), 100);
+    QCOMPARE(performance.value(QStringLiteral("thread_count")).toInt(-1), 0);
     QVERIFY(root.value(QStringLiteral("keyboard_shortcuts")).isObject());
 }
 
@@ -414,6 +418,29 @@ void TestSettings::load_maxImageMegapixels_checksRange()
     Settings settings(SettingsPath());
     settings.Load();
     QCOMPARE(settings.GetMaxImageMegapixels(), expected);
+}
+
+void TestSettings::load_threadCount_checksRange_data()
+{
+    QTest::addColumn<QByteArray>("value");
+    QTest::addColumn<int>("expected");
+    QTest::newRow("one per processor") << QByteArray("0") << 0;
+    QTest::newRow("one") << QByteArray("1") << 1;
+    QTest::newRow("largest") << QByteArray("64") << 64;
+    QTest::newRow("negative") << QByteArray("-1") << 0;
+    QTest::newRow("too large") << QByteArray("65") << 0;
+    QTest::newRow("fraction") << QByteArray("2.5") << 0;
+    QTest::newRow("text") << QByteArray("\"4\"") << 0;
+}
+
+void TestSettings::load_threadCount_checksRange()
+{
+    QFETCH(QByteArray, value);
+    QFETCH(int, expected);
+    WriteSettingsFile(R"({ "performance": { "thread_count": )" + value + "} }");
+    Settings settings(SettingsPath());
+    settings.Load();
+    QCOMPARE(settings.GetThreadCount(), expected);
 }
 
 void TestSettings::load_sortKey_readsEveryKey_data()

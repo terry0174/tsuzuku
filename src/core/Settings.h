@@ -80,6 +80,10 @@ public:
     // decoded)
     int GetMaxImageMegapixels() const;
 
+    // performance.thread_count: the threads that decode images, 1-64; 0 (the
+    // default) for one per processor
+    int GetThreadCount() const;
+
     // keyboard_shortcuts: the shortcuts the user changed, by context and
     // action; KeyboardShortcutManager checks the entries
     QJsonObject GetKeyboardShortcuts() const;

@@ -55,6 +55,8 @@ qt_add_library(tsuzuku_core STATIC
     image/Orientation.h
     utils/NaturalSort.cpp
     utils/NaturalSort.h
+    utils/TaskScheduler.cpp
+    utils/TaskScheduler.h
     vfs/ContentNavigator.cpp
     vfs/ContentNavigator.h
     vfs/FileSystemBackend.cpp

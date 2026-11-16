@@ -114,6 +114,10 @@ tsuzuku_add_test(test_NaturalSort
     SOURCES utils/test_NaturalSort.cpp
     LIBRARIES tsuzuku_core
 )
+tsuzuku_add_test(test_TaskScheduler
+    SOURCES utils/test_TaskScheduler.cpp
+    LIBRARIES tsuzuku_core
+)
 tsuzuku_add_test(test_ContentNavigator
     SOURCES vfs/test_ContentNavigator.cpp vfs/FakeBackend.h
     LIBRARIES tsuzuku_core
