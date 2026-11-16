@@ -108,6 +108,20 @@ bool AddJpegCases(Generator& generator)
     const QImage gray = MakePattern(PatternKind::Gray);
     const QString rgb_reference = Generator::ReferenceFor(PatternKind::Rgb);
     const QByteArray baseline = Compress(rgb, {});
+    // The options of each case, named: GCC warns about designated initializers
+    // that leave members out (-Wmissing-field-initializers).
+    JpegOptions subsampling_444;
+    subsampling_444.subsampling = TJSAMP_444;
+    JpegOptions progressive;
+    progressive.progressive = true;
+    JpegOptions grey;
+    grey.pixel_format = TJPF_GRAY;
+    grey.subsampling = TJSAMP_GRAY;
+    JpegOptions cmyk;
+    cmyk.pixel_format = TJPF_CMYK;
+    cmyk.subsampling = TJSAMP_444;
+    JpegOptions display_p3;
+    display_p3.icc_profile = QColorSpace(QColorSpace::DisplayP3).iccProfile();
 
     struct Item {
         Case test_case;
@@ -116,31 +130,30 @@ bool AddJpegCases(Generator& generator)
     QList<Item> items{
         {{"jpeg/baseline.jpg", rgb_reference, "lossy", {}, {}, "baseline, 4:2:0"}, baseline},
         {{"jpeg/baseline-444.jpg", rgb_reference, "lossy", {}, {}, "baseline, 4:4:4"},
-         Compress(rgb, {.subsampling = TJSAMP_444})},
+         Compress(rgb, subsampling_444)},
         {{"jpeg/progressive.jpg", rgb_reference, "lossy", {}, {}, "progressive"},
-         Compress(rgb, {.progressive = true})},
+         Compress(rgb, progressive)},
         {{"jpeg/gray.jpg",
           Generator::ReferenceFor(PatternKind::Gray),
           "lossy",
           {},
           {},
           "greyscale"},
-         Compress(gray, {.pixel_format = TJPF_GRAY, .subsampling = TJSAMP_GRAY})},
+         Compress(gray, grey)},
         {{"jpeg/cmyk-adobe.jpg",
           rgb_reference,
           "lossy",
           {},
           {},
           "inverted CMYK (Adobe), no profile"},
-         Compress(InvertedCmyk(rgb), {.pixel_format = TJPF_CMYK, .subsampling = TJSAMP_444})},
+         Compress(InvertedCmyk(rgb), cmyk)},
         {{"jpeg/icc-display-p3.jpg",
           rgb_reference,
           "lossy",
           {},
           {},
           "Display P3 colours with its profile"},
-         Compress(StoredInColorSpace(rgb, QColorSpace(QColorSpace::DisplayP3)),
-                  {.icc_profile = QColorSpace(QColorSpace::DisplayP3).iccProfile()})},
+         Compress(StoredInColorSpace(rgb, QColorSpace(QColorSpace::DisplayP3)), display_p3)},
         {{"broken/jpeg-truncated.jpg",
           rgb_reference,
           "partial",

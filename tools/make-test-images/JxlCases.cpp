@@ -203,8 +203,26 @@ bool AddJxlCases(Generator& generator)
     const QString rgb_reference = Generator::ReferenceFor(PatternKind::Rgb);
     const QColorSpace p3(QColorSpace::DisplayP3);
     const QImage p3_pixels = StoredInColorSpace(rgb, p3);
+    // The options of each case, named: GCC warns about designated initializers
+    // that leave members out (-Wmissing-field-initializers).
+    JxlOptions lossy;
+    lossy.lossless = false;
+    JxlOptions lossy_progressive = lossy;
+    lossy_progressive.progressive = true;
+    JxlOptions alpha;
+    alpha.alpha = true;
+    JxlOptions bits_16;
+    bits_16.bits = 16;
+    JxlOptions orientation_6;
+    orientation_6.orientation = 6;
+    JxlOptions orientation_5;
+    orientation_5.orientation = 5;
+    JxlOptions display_p3;
+    display_p3.icc_profile = p3.iccProfile();
+    JxlOptions display_p3_lossy = display_p3;
+    display_p3_lossy.lossless = false;
     const QByteArray lossless = Encode({rgb}, {});
-    const QByteArray progressive = Encode({rgb}, {.lossless = false, .progressive = true});
+    const QByteArray progressive = Encode({rgb}, lossy_progressive);
 
     // jpeg/baseline.jpg, written just before by AddJpegCases.
     QFile jpeg_file(QDir(generator.GetRoot()).filePath(QStringLiteral("jpeg/baseline.jpg")));
@@ -218,14 +236,14 @@ bool AddJxlCases(Generator& generator)
     const QList<Item> items{
         {{"jxl/lossless.jxl", rgb_reference, "exact", {}, {}, "lossless (modular)"}, lossless},
         {{"jxl/lossy.jxl", rgb_reference, "lossy", {}, {}, "lossy (VarDCT in XYB, distance 1)"},
-         Encode({rgb}, {.lossless = false})},
+         Encode({rgb}, lossy)},
         {{"jxl/alpha.jxl",
           Generator::ReferenceFor(PatternKind::Rgba),
           "exact",
           {},
           {},
           "lossless, with alpha"},
-         Encode({MakePattern(PatternKind::Rgba)}, {.alpha = true})},
+         Encode({MakePattern(PatternKind::Rgba)}, alpha)},
         {{"jxl/gray.jxl",
           Generator::ReferenceFor(PatternKind::Gray),
           "exact",
@@ -234,35 +252,35 @@ bool AddJxlCases(Generator& generator)
           "greyscale, lossless"},
          Encode({MakePattern(PatternKind::Gray)}, {})},
         {{"jxl/16bit.jxl", rgb_reference, "exact", {}, {}, "16-bit, lossless"},
-         Encode({rgb}, {.bits = 16})},
+         Encode({rgb}, bits_16)},
         {{"jxl/orientation-6.jxl",
           rgb_reference,
           "exact",
           {},
           {},
           "stored turned, with orientation 6 in the header"},
-         Encode({StoredForOrientation(rgb, 6)}, {.orientation = 6})},
+         Encode({StoredForOrientation(rgb, 6)}, orientation_6)},
         {{"jxl/orientation-5.jxl",
           rgb_reference,
           "exact",
           {},
           {},
           "stored transposed, with orientation 5 in the header"},
-         Encode({StoredForOrientation(rgb, 5)}, {.orientation = 5})},
+         Encode({StoredForOrientation(rgb, 5)}, orientation_5)},
         {{"jxl/icc-display-p3.jxl",
           rgb_reference,
           "exact",
           {},
           {},
           "Display P3 colours with its profile, lossless: converted from the profile"},
-         Encode({p3_pixels}, {.icc_profile = p3.iccProfile()})},
+         Encode({p3_pixels}, display_p3)},
         {{"jxl/icc-display-p3-lossy.jxl",
           rgb_reference,
           "lossy",
           {},
           {},
           "Display P3 colours with its profile, lossy: libjxl gives sRGB"},
-         Encode({p3_pixels}, {.lossless = false, .icc_profile = p3.iccProfile()})},
+         Encode({p3_pixels}, display_p3_lossy)},
         {{"jxl/from-jpeg.jxl",
           rgb_reference,
           "lossy",

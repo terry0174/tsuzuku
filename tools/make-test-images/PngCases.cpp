@@ -198,6 +198,24 @@ bool AddPngCases(Generator& generator)
 
     const QByteArray plain = Encode(w, h, Samples(rgb, PNG_COLOR_TYPE_RGB, 8), {});
     const QImage p3 = StoredInColorSpace(rgb, QColorSpace(QColorSpace::DisplayP3));
+    // The options of each case, named: GCC warns about designated initializers
+    // that leave members out (-Wmissing-field-initializers).
+    PngOptions rgba_8;
+    rgba_8.color_type = PNG_COLOR_TYPE_RGB_ALPHA;
+    PngOptions grey;
+    grey.color_type = PNG_COLOR_TYPE_GRAY;
+    PngOptions indexed;
+    indexed.color_type = PNG_COLOR_TYPE_PALETTE;
+    PngOptions rgb_16;
+    rgb_16.bit_depth = 16;
+    PngOptions rgba_16 = rgba_8;
+    rgba_16.bit_depth = 16;
+    PngOptions interlaced;
+    interlaced.interlaced = true;
+    PngOptions display_p3;
+    display_p3.icc_profile = QColorSpace(QColorSpace::DisplayP3).iccProfile();
+    PngOptions small_chunks;  // as large files are: a cut keeps the first rows whole
+    small_chunks.idat_size = 32;
 
     struct Item {
         Case test_case;
@@ -206,8 +224,7 @@ bool AddPngCases(Generator& generator)
     const QList<Item> items{
         {{"png/rgb.png", rgb_reference, "exact", {}, {}, "8-bit RGB"}, plain},
         {{"png/rgba.png", rgba_reference, "exact", {}, {}, "8-bit RGB with alpha"},
-         Encode(w, h, Samples(rgba, PNG_COLOR_TYPE_RGB_ALPHA, 8),
-                {.color_type = PNG_COLOR_TYPE_RGB_ALPHA})},
+         Encode(w, h, Samples(rgba, PNG_COLOR_TYPE_RGB_ALPHA, 8), rgba_8)},
         {{"png/gray.png",
           Generator::ReferenceFor(PatternKind::Gray),
           "exact",
@@ -215,40 +232,36 @@ bool AddPngCases(Generator& generator)
           {},
           "8-bit grey"},
          Encode(w, h, Samples(gray.convertToFormat(QImage::Format_RGB32), PNG_COLOR_TYPE_GRAY, 8),
-                {.color_type = PNG_COLOR_TYPE_GRAY})},
+                grey)},
         {{"png/palette.png", rgb_reference, "exact", {}, {}, "4-colour palette"},
-         Encode(w, h, Indexes(rgb), {.color_type = PNG_COLOR_TYPE_PALETTE}, palette)},
+         Encode(w, h, Indexes(rgb), indexed, palette)},
         {{"png/palette-transparent.png",
           rgba_reference,
           "exact",
           {},
           {},
           "palette with alpha (tRNS)"},
-         Encode(w, h, Indexes(rgb), {.color_type = PNG_COLOR_TYPE_PALETTE}, palette,
-                palette_alpha)},
+         Encode(w, h, Indexes(rgb), indexed, palette, palette_alpha)},
         {{"png/16bit.png", rgb_reference, "exact", {}, {}, "16-bit RGB"},
-         Encode(w, h, Samples(rgb, PNG_COLOR_TYPE_RGB, 16), {.bit_depth = 16})},
+         Encode(w, h, Samples(rgb, PNG_COLOR_TYPE_RGB, 16), rgb_16)},
         {{"png/16bit-rgba.png", rgba_reference, "exact", {}, {}, "16-bit RGB with alpha"},
-         Encode(w, h, Samples(rgba, PNG_COLOR_TYPE_RGB_ALPHA, 16),
-                {.color_type = PNG_COLOR_TYPE_RGB_ALPHA, .bit_depth = 16})},
+         Encode(w, h, Samples(rgba, PNG_COLOR_TYPE_RGB_ALPHA, 16), rgba_16)},
         {{"png/interlaced.png", rgb_reference, "exact", {}, {}, "Adam7 interlaced"},
-         Encode(w, h, Samples(rgb, PNG_COLOR_TYPE_RGB, 8), {.interlaced = true})},
+         Encode(w, h, Samples(rgb, PNG_COLOR_TYPE_RGB, 8), interlaced)},
         {{"png/icc-display-p3.png",
           rgb_reference,
           "exact",
           {},
           {},
           "Display P3 colours with its profile"},
-         Encode(w, h, Samples(p3, PNG_COLOR_TYPE_RGB, 8),
-                {.icc_profile = QColorSpace(QColorSpace::DisplayP3).iccProfile()})},
+         Encode(w, h, Samples(p3, PNG_COLOR_TYPE_RGB, 8), display_p3)},
         {{"broken/png-truncated.png",
           rgb_reference,
           "partial",
           "truncated",
           {},
           "cut in the image data: the rows read are kept, with a warning"},
-         // In small chunks, as large files are: a cut keeps the first rows whole.
-         CutInImageData(Encode(w, h, Samples(rgb, PNG_COLOR_TYPE_RGB, 8), {.idat_size = 32}))},
+         CutInImageData(Encode(w, h, Samples(rgb, PNG_COLOR_TYPE_RGB, 8), small_chunks))},
         {{"broken/png-crc.png",
           {},
           {},
