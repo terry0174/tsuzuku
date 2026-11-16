@@ -45,7 +45,8 @@ public:
 private:
     // The system's icon for the item, looked up once per kind and extension:
     // asking the system for every file would be slow in large folders.
-    // Programs and shortcuts, whose icons differ, are looked up per file.
+    // Programs and shortcuts, whose icons differ, are looked up per file;
+    // other files by type, without the file itself (no status marks).
     QIcon IconFor(const VfsNode& node) const;
 
     QList<VfsNode> nodes_;

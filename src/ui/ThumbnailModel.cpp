@@ -1,5 +1,6 @@
 #include "ui/ThumbnailModel.h"
 
+#include <QDir>
 #include <QFileInfo>
 
 namespace tsuzuku {
@@ -83,10 +84,20 @@ QIcon ThumbnailModel::IconFor(const VfsNode& node) const
 {
     const bool folder = node.kind == NodeKind::Folder;
     QString key = kFolderIconKey;
+    QString lookup;  // the file the system is asked about
     if (!folder) {
-        key = QFileInfo(node.name).suffix().toLower();
-        if (HasOwnIcon(key)) {
+        const QString extension = QFileInfo(node.name).suffix().toLower();
+        if (HasOwnIcon(extension)) {
             key = node.path.host;  // a path: never equal to an extension
+            lookup = node.path.host;
+        } else {
+            // By type, through a file name that does not exist: a real file
+            // may get the marks that version control or cloud storage tools
+            // add (TortoiseGit, OneDrive), drawn at the wrong size when the
+            // icon is enlarged.
+            key = extension;
+            lookup = QDir::temp().filePath(QStringLiteral("tsuzuku-file-type") +
+                                           (extension.isEmpty() ? QString() : u'.' + extension));
         }
     }
     const auto cached = icons_.constFind(key);
@@ -94,7 +105,7 @@ QIcon ThumbnailModel::IconFor(const VfsNode& node) const
         return *cached;
     }
     QIcon icon = folder ? icon_provider_->icon(QAbstractFileIconProvider::Folder)
-                        : icon_provider_->icon(QFileInfo(node.path.host));
+                        : icon_provider_->icon(QFileInfo(lookup));
     if (icon.isNull()) {
         icon = icon_provider_->icon(QAbstractFileIconProvider::File);
     }

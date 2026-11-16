@@ -19,6 +19,7 @@ private slots:
     void setNodes_again_resetsTheModel();
     void decoration_sameKindOrExtension_sharesSystemIcon();
     void decoration_programsAndShortcuts_lookedUpPerFile();
+    void decoration_ordinaryFile_lookedUpByTypeWithoutTheFile();
     void toolTip_longName_isFullName();
     void getNode_outOfRange_returnsNull();
     void findRow_presentOrAbsentPath_returnsRowOrMinusOne();
@@ -36,7 +37,7 @@ public:
     }
     QIcon icon(const QFileInfo& info) const override
     {
-        asked << info.fileName();
+        asked << info.filePath();
         return MakeIcon();
     }
 
@@ -139,9 +140,37 @@ void TestThumbnailModel::decoration_programsAndShortcuts_lookedUpPerFile()
             QVERIFY(!model.data(model.index(row), Qt::DecorationRole).value<QIcon>().isNull());
         }
     }
-    QCOMPARE(recorder->asked, (QStringList{QStringLiteral("setup.exe"), QStringLiteral("game.EXE"),
-                                           QStringLiteral("a.lnk"), QStringLiteral("001.jpg"),
-                                           QStringLiteral("folder")}));
+    QCOMPARE(recorder->asked.size(), 5);
+    QCOMPARE(recorder->asked.mid(0, 3),
+             (QStringList{QStringLiteral("D:/漫畫/setup.exe"), QStringLiteral("D:/漫畫/game.EXE"),
+                          QStringLiteral("D:/漫畫/a.lnk")}));
+    QCOMPARE(QFileInfo(recorder->asked[3]).suffix(), QStringLiteral("jpg"));  // by type, see below
+    QCOMPARE(recorder->asked[4], QStringLiteral("folder"));
+}
+
+void TestThumbnailModel::decoration_ordinaryFile_lookedUpByTypeWithoutTheFile()
+{
+    // A real file may get the marks that version control or cloud storage
+    // add to icons (TortoiseGit, OneDrive), which are drawn at the wrong
+    // size when the icon is enlarged; a file name that does not exist gets
+    // the plain icon of its type.
+    auto provider = std::make_unique<RecordingIconProvider>();
+    const RecordingIconProvider* recorder = provider.get();
+    ThumbnailModel model;
+    model.SetIconProvider(std::move(provider));
+    model.SetNodes({Node(QStringLiteral("001.png"), NodeKind::Image),
+                    Node(QStringLiteral("readme"), NodeKind::Other)});
+    model.data(model.index(0), Qt::DecorationRole);
+    model.data(model.index(1), Qt::DecorationRole);
+
+    QCOMPARE(recorder->asked.size(), 2);
+    const QFileInfo png(recorder->asked[0]);
+    QCOMPARE(png.suffix(), QStringLiteral("png"));
+    QVERIFY(png.filePath() != QStringLiteral("D:/漫畫/001.png"));
+    QVERIFY(!png.exists());
+    const QFileInfo no_extension(recorder->asked[1]);
+    QVERIFY(no_extension.suffix().isEmpty());
+    QVERIFY(!no_extension.exists());
 }
 
 void TestThumbnailModel::toolTip_longName_isFullName()
