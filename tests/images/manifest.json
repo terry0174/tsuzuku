@@ -230,6 +230,13 @@
             "warning": "truncated"
         },
         {
+            "compare": "partial",
+            "description": "Display P3 with its profile, cut in the image data: the profile is still applied",
+            "file": "broken/webp-icc-truncated.webp",
+            "reference": "reference/pattern-rgb.png",
+            "warning": "truncated"
+        },
+        {
             "description": "a WebP header, then noise",
             "error": "corrupt",
             "file": "broken/webp-corrupt.webp"

@@ -172,6 +172,8 @@ bool AddWebpCases(Generator& generator)
     const QString rgba_reference = Generator::ReferenceFor(PatternKind::Rgba);
     const QColorSpace p3(QColorSpace::DisplayP3);
     const QByteArray lossy = Lossy(rgb);
+    const QByteArray lossy_p3 = Lossy(StoredInColorSpace(rgb, p3));
+    const QByteArray lossy_p3_with_profile = WithIccProfile(lossy_p3, p3.iccProfile());
 
     struct Item {
         Case test_case;
@@ -214,6 +216,14 @@ bool AddWebpCases(Generator& generator)
          // VP8 needs its whole first partition (the modes of every macroblock)
          // before any row, and in a small image it is a large part of the file.
          lossy.left(lossy.size() * 85 / 100)},
+        {{"broken/webp-icc-truncated.webp",
+          rgb_reference,
+          "partial",
+          "truncated",
+          {},
+          "Display P3 with its profile, cut in the image data: the profile is still applied"},
+         // The profile comes before the image: the same part of the image is cut.
+         lossy_p3_with_profile.left(lossy_p3_with_profile.size() - lossy_p3.size() * 15 / 100)},
         {{"broken/webp-corrupt.webp", {}, {}, {}, "corrupt", "a WebP header, then noise"},
          QByteArray("RIFF\x40\x00\x00\x00WEBPVP8 ", 16) + QByteArray(56, '\x33')},
     };

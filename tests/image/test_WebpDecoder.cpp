@@ -29,6 +29,7 @@ private slots:
     void decode_moreThanThePixelLimit_isRefused();
     void decode_truncatedOpaqueFile_fillsTheRestOpaque();
     void decode_animationOfOneFrame_hasNoWarning();
+    void decode_truncatedFileWithProfile_keepsTheProfile();
 };
 
 void TestWebpDecoder::decode_testImages_matchTheManifest_data()
@@ -127,6 +128,20 @@ void TestWebpDecoder::decode_animationOfOneFrame_hasNoWarning()
     QVERIFY2(decoded.has_value(), qPrintable(error.message));
     QCOMPARE(decoded->frame_count, 1);
     QVERIFY2(decoded->warnings.isEmpty(), qPrintable(decoded->warnings.join(u'\n')));
+}
+
+void TestWebpDecoder::decode_truncatedFileWithProfile_keepsTheProfile()
+{
+    // The ICCP chunk comes before the image: a file cut in the image data
+    // still has it, and its colours are still converted.
+    DecodeError error;
+    const std::optional<DecodedImage> decoded = WebpDecoder().Decode(
+        ReadTestImage(QStringLiteral("broken/webp-icc-truncated.webp")), Options(), &error);
+    QVERIFY2(decoded.has_value(), qPrintable(error.message));
+    QVERIFY(decoded->warnings.join(u' ').contains(QLatin1String("truncated")));
+    const QColorSpace space = QColorSpace::fromIccProfile(decoded->icc_profile);
+    QVERIFY(space.isValid());
+    QCOMPARE(space.primaries(), QColorSpace::Primaries::DciP3D65);
 }
 
 }  // namespace tsuzuku

@@ -68,12 +68,15 @@ WEBP_CSP_MODE PremultipliedMode()
     return QSysInfo::ByteOrder == QSysInfo::LittleEndian ? MODE_bgrA : MODE_Argb;
 }
 
-// The demuxer for the chunks around the image: ICC profile, frame count.
+// The demuxer for the chunks around the image: ICC profile, frame count. It
+// also reads a file cut short (WebPDemuxPartial), whose profile, before the
+// image, is then still there.
 struct Demuxer {
     explicit Demuxer(QByteArrayView data)
     {
         const WebPData webp{Bytes(data), static_cast<size_t>(data.size())};
-        demuxer = WebPDemux(&webp);
+        WebPDemuxState state = WEBP_DEMUX_PARSE_ERROR;
+        demuxer = WebPDemuxPartial(&webp, &state);
     }
     ~Demuxer() { WebPDemuxDelete(demuxer); }
     Demuxer(const Demuxer&) = delete;
