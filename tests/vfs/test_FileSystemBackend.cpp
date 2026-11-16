@@ -46,6 +46,9 @@ void CreateFile(const QString& path, qint64 size)
     QFile file(path);
     QVERIFY2(file.open(QIODevice::WriteOnly), qPrintable(path));
     QCOMPARE(file.write(QByteArray(size, 'x')), size);
+    // The data first: QFile buffers it, and on macOS and Linux writing it when
+    // the file closes would set the time again (Windows keeps a time set).
+    QVERIFY(file.flush());
     QVERIFY(file.setFileTime(kModified, QFileDevice::FileModificationTime));
 }
 
