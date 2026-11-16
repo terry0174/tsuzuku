@@ -81,7 +81,9 @@ void ContentNavigator::Refresh(const std::optional<VfsPath>& select)
     if (history_index_ < 0) {
         return;
     }
-    StartListing(select);
+    // While listing, nothing is selected yet: keep what is to be selected
+    // (for example the folder left by going up).
+    StartListing(select || !listing_ ? select : selection_);
 }
 
 bool ContentNavigator::CanGoUp() const

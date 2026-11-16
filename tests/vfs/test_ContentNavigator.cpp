@@ -42,6 +42,7 @@ private slots:
     void getImages_returnsOnlyImages();
     void clear_forgetsLocationAndHistory();
     void setSortOptions_noLocation_onlyStoresTheOrder();
+    void refresh_whileListing_keepsTheSelectionToRestore();
     void goToNextSibling_movesToNextVolume();
     void goToPreviousSibling_atFirst_returnsFalse();
 
@@ -379,6 +380,18 @@ void TestContentNavigator::setSortOptions_noLocation_onlyStoresTheOrder()
     navigator_->Clear();
     navigator_->SetSortOptions(SortOptions{});
     QCOMPARE(ready.count(), 1);  // only the listing of manga_
+}
+
+void TestContentNavigator::refresh_whileListing_keepsTheSelectionToRestore()
+{
+    NavigateAndWait(Host(volume3_));
+    backend_->Block(work_);
+    QVERIFY(navigator_->GoUp());  // will select volume3_ once listed
+    navigator_->Refresh();        // nothing selected yet: keep volume3_
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    backend_->Unblock(work_);
+    QVERIFY(ready.wait());
+    QCOMPARE(navigator_->GetSelection(), std::optional(Host(volume3_)));
 }
 
 }  // namespace tsuzuku
