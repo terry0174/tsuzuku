@@ -19,6 +19,8 @@ qt_add_library(tsuzuku_core STATIC
     diagnostics/EnvironmentInfo.h
     diagnostics/ErrorCenter.cpp
     diagnostics/ErrorCenter.h
+    diagnostics/LibraryVersions.cpp
+    diagnostics/LibraryVersions.h
     diagnostics/LoadError.cpp
     diagnostics/LoadError.h
     diagnostics/LogCategories.cpp
