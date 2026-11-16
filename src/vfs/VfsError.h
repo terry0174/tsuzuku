@@ -6,13 +6,15 @@
 
 namespace tsuzuku {
 
-// Why a folder or archive could not be listed. The user sees a message chosen
-// from the kind (in the UI's language) plus the system's detail.
+// Why a folder or archive could not be listed, or a file read. The user sees a
+// message chosen from the kind (in the UI's language) plus the system's detail.
 struct VfsError {
     enum class Kind {
         NotFound,      // the path does not exist
         AccessDenied,  // no permission to read it
         NotAFolder,    // a file where a folder was expected
+        NotAFile,      // a folder where a file was expected
+        TooLarge,      // a file larger than the reader accepts
         Unsupported,   // for example an archive, before archives are supported
         Other,         // any other system error: see detail
     };

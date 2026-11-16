@@ -13,6 +13,10 @@ QString KindText(VfsError::Kind kind)
             return QStringLiteral("Access denied");
         case VfsError::Kind::NotAFolder:
             return QStringLiteral("Not a folder");
+        case VfsError::Kind::NotAFile:
+            return QStringLiteral("Not a file");
+        case VfsError::Kind::TooLarge:
+            return QStringLiteral("Too large");
         case VfsError::Kind::Unsupported:
             return QStringLiteral("Not supported");
         case VfsError::Kind::Other:

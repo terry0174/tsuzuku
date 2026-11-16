@@ -11,6 +11,15 @@ namespace tsuzuku {
 
 Vfs::Vfs(IVfsBackend& file_system) : file_system_(file_system) {}
 
+VfsData Vfs::Read(const VfsPath& path, qint64 max_size)
+{
+    if (!path.inner.isEmpty()) {
+        // Reading inside archives comes with the archive backend (M9).
+        return VfsData{{}, VfsError{VfsError::Kind::Unsupported, path, QString()}};
+    }
+    return file_system_.Read(path, max_size);
+}
+
 VfsListing Vfs::List(const VfsPath& container, const SortOptions& sort)
 {
     if (!container.inner.isEmpty()) {

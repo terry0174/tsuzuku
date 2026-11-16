@@ -46,6 +46,9 @@ private slots:
     void parse_fileUrl_isLocalPath();
     void parse_blank_returnsNothing();
     void isSameLocation_caseDiffers_dependsOnPlatform();
+    void read_file_returnsTheBackendsBytes();
+    void read_error_isPassedOn();
+    void read_insideArchive_isUnsupported();
 
 private:
     // The example in docs/project_plan.md (虛擬檔案系統, 導覽範例).
@@ -264,6 +267,34 @@ void TestVfs::isSameLocation_caseDiffers_dependsOnPlatform()
 #else
     QVERIFY(!IsSameLocation(listed, Host(QStringLiteral("d:/manga/vol1"))));
 #endif
+}
+
+void TestVfs::read_file_returnsTheBackendsBytes()
+{
+    backend_->AddFile(work_ + QStringLiteral("/cover.jpg"), QByteArray("\xFF\xD8\xFF", 3));
+    Vfs vfs(*backend_);
+    const VfsData data = vfs.Read(Host(work_ + QStringLiteral("/cover.jpg")), 100);
+    QVERIFY(!data.error.has_value());
+    QCOMPARE(data.bytes, QByteArray("\xFF\xD8\xFF", 3));
+}
+
+void TestVfs::read_error_isPassedOn()
+{
+    Vfs vfs(*backend_);
+    const VfsData data = vfs.Read(Host(work_ + QStringLiteral("/missing.jpg")), 100);
+    QVERIFY(data.error.has_value());
+    QCOMPARE(data.error->kind, VfsError::Kind::NotFound);
+}
+
+void TestVfs::read_insideArchive_isUnsupported()
+{
+    // Reading inside archives comes in M9.
+    Vfs vfs(*backend_);
+    const VfsPath path{work_ + QStringLiteral("/第01卷.zip"), QStringLiteral("001.jpg")};
+    const VfsData data = vfs.Read(path, 100);
+    QVERIFY(data.error.has_value());
+    QCOMPARE(data.error->kind, VfsError::Kind::Unsupported);
+    QCOMPARE(data.error->path, path);
 }
 
 }  // namespace tsuzuku

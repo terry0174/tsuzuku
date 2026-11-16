@@ -28,6 +28,12 @@ private slots:
     void list_missingFolder_returnsNotFound();
     void list_file_returnsNotAFolder();
     void list_folderWithoutPermission_returnsAccessDenied();
+    void read_file_returnsTheBytes();
+    void read_unicodeName_returnsTheBytes();
+    void read_missingFile_returnsNotFound();
+    void read_folder_returnsNotAFile();
+    void read_largerThanTheLimit_returnsTooLarge();
+    void read_fileWithoutPermission_returnsAccessDenied();
 };
 
 namespace {
@@ -60,11 +66,12 @@ QStringList SortedNames(const QList<VfsNode>& nodes)
     return names;
 }
 
-// Takes away the permission to list a folder until destroyed: a deny entry in
-// the ACL on Windows, the permission bits elsewhere.
-class ListingDenied {
+// Takes away the permission to list a folder or read a file until destroyed:
+// a deny entry in the ACL on Windows (FILE_LIST_DIRECTORY and FILE_READ_DATA
+// are the same right), the permission bits elsewhere.
+class ReadDenied {
 public:
-    explicit ListingDenied(const QString& folder) : folder_(folder)
+    explicit ReadDenied(const QString& folder) : folder_(folder)
     {
 #ifdef Q_OS_WIN
         const std::wstring path = QDir::toNativeSeparators(folder).toStdWString();
@@ -91,7 +98,7 @@ public:
 #endif
     }
 
-    ~ListingDenied()
+    ~ReadDenied()
     {
 #ifdef Q_OS_WIN
         if (applied_) {
@@ -108,8 +115,8 @@ public:
 #endif
     }
 
-    ListingDenied(const ListingDenied&) = delete;
-    ListingDenied& operator=(const ListingDenied&) = delete;
+    ReadDenied(const ReadDenied&) = delete;
+    ReadDenied& operator=(const ReadDenied&) = delete;
 
     bool IsApplied() const { return applied_; }
 
@@ -257,7 +264,7 @@ void TestFileSystemBackend::list_folderWithoutPermission_returnsAccessDenied()
     QVERIFY(QDir(dir.path()).mkdir(QStringLiteral("no-access")));
     CreateFile(folder + QStringLiteral("/001.jpg"), 1);
 
-    const ListingDenied denied(folder);
+    const ReadDenied denied(folder);
     QVERIFY(denied.IsApplied());
 
     FileSystemBackend backend;
@@ -267,6 +274,97 @@ void TestFileSystemBackend::list_folderWithoutPermission_returnsAccessDenied()
     QVERIFY(listing.error.has_value());
     QCOMPARE(listing.error->kind, VfsError::Kind::AccessDenied);
     QVERIFY(!listing.error->detail.isEmpty());
+}
+
+void TestFileSystemBackend::read_file_returnsTheBytes()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath(QStringLiteral("001.jpg"));
+    CreateFile(path, 1000);
+
+    FileSystemBackend backend;
+    const VfsData data = backend.Read(VfsPath{path, QString()}, 1000);
+
+    QVERIFY2(!data.error.has_value(),
+             qPrintable(data.error ? data.error->ToLogString() : QString()));
+    QCOMPARE(data.bytes, QByteArray(1000, 'x'));
+}
+
+void TestFileSystemBackend::read_unicodeName_returnsTheBytes()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath(QStringLiteral("第１巻 ページ😀.png"));
+    CreateFile(path, 3);
+
+    FileSystemBackend backend;
+    const VfsData data = backend.Read(VfsPath{path, QString()}, 100);
+
+    QVERIFY(!data.error.has_value());
+    QCOMPARE(data.bytes, QByteArray("xxx"));
+}
+
+void TestFileSystemBackend::read_missingFile_returnsNotFound()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const VfsPath path{dir.filePath(QStringLiteral("missing.jpg")), QString()};
+
+    FileSystemBackend backend;
+    const VfsData data = backend.Read(path, 100);
+
+    QVERIFY(data.bytes.isEmpty());
+    QVERIFY(data.error.has_value());
+    QCOMPARE(data.error->kind, VfsError::Kind::NotFound);
+    QCOMPARE(data.error->path, path);
+}
+
+void TestFileSystemBackend::read_folder_returnsNotAFile()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+
+    FileSystemBackend backend;
+    const VfsData data = backend.Read(VfsPath{dir.path(), QString()}, 100);
+
+    QVERIFY(data.error.has_value());
+    QCOMPARE(data.error->kind, VfsError::Kind::NotAFile);
+}
+
+void TestFileSystemBackend::read_largerThanTheLimit_returnsTooLarge()
+{
+    // A video named .jpg, for example, is not read into memory.
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath(QStringLiteral("big.jpg"));
+    CreateFile(path, 1001);
+
+    FileSystemBackend backend;
+    const VfsData data = backend.Read(VfsPath{path, QString()}, 1000);
+
+    QVERIFY(data.bytes.isEmpty());
+    QVERIFY(data.error.has_value());
+    QCOMPARE(data.error->kind, VfsError::Kind::TooLarge);
+}
+
+void TestFileSystemBackend::read_fileWithoutPermission_returnsAccessDenied()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath(QStringLiteral("private.jpg"));
+    CreateFile(path, 10);
+
+    const ReadDenied denied(path);
+    QVERIFY(denied.IsApplied());
+
+    FileSystemBackend backend;
+    const VfsData data = backend.Read(VfsPath{path, QString()}, 100);
+
+    QVERIFY(data.bytes.isEmpty());
+    QVERIFY(data.error.has_value());
+    QCOMPARE(data.error->kind, VfsError::Kind::AccessDenied);
+    QVERIFY(!data.error->detail.isEmpty());
 }
 
 }  // namespace tsuzuku

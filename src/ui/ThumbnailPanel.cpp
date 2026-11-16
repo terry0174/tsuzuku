@@ -161,6 +161,8 @@ void ThumbnailPanel::OnItemsReady()
             case VfsError::Kind::Unsupported:
                 reason = tr("Not supported yet");
                 break;
+            case VfsError::Kind::NotAFile:  // not from listing
+            case VfsError::Kind::TooLarge:
             case VfsError::Kind::Other:
                 reason = tr("Cannot read");
                 break;

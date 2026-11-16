@@ -10,6 +10,7 @@ namespace tsuzuku {
 class FileSystemBackend : public IVfsBackend {
 public:
     VfsListing List(const VfsPath& container) override;
+    VfsData Read(const VfsPath& path, qint64 max_size) override;
 };
 
 }  // namespace tsuzuku

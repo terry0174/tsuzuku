@@ -1,11 +1,24 @@
 #include "vfs/FileSystemBackend.h"
 
+#include <QDir>
 #include <QDirListing>
+#include <QFile>
 #include <QFileInfo>
 #include <QTimeZone>
 
 #include <filesystem>
 #include <system_error>
+#include <utility>
+
+#ifdef Q_OS_WIN
+#define NOMINMAX
+#include <windows.h>
+#else
+#include <fcntl.h>
+#include <unistd.h>
+
+#include <cerrno>
+#endif
 
 namespace tsuzuku {
 
@@ -53,7 +66,57 @@ std::optional<VfsError> DiagnoseEmptyListing(const VfsPath& container)
     return std::nullopt;
 }
 
+// Why an existing file could not be opened. QFile reports only a message, so
+// the file is opened once more with the system's API to get the error code.
+VfsError::Kind OpenFailureKind(const QString& path)
+{
+#ifdef Q_OS_WIN
+    const std::wstring native = QDir::toNativeSeparators(path).toStdWString();
+    const HANDLE handle = CreateFileW(native.c_str(), GENERIC_READ,
+                                      FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                                      nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (handle != INVALID_HANDLE_VALUE) {
+        CloseHandle(handle);
+        return VfsError::Kind::Other;
+    }
+    return KindFromErrorCode(
+        std::error_code(static_cast<int>(GetLastError()), std::system_category()));
+#else
+    const int descriptor = ::open(QFile::encodeName(path).constData(), O_RDONLY | O_CLOEXEC);
+    if (descriptor >= 0) {
+        ::close(descriptor);
+        return VfsError::Kind::Other;
+    }
+    return KindFromErrorCode(std::error_code(errno, std::generic_category()));
+#endif
+}
+
 }  // namespace
+
+VfsData FileSystemBackend::Read(const VfsPath& path, qint64 max_size)
+{
+    const QFileInfo info(path.host);
+    if (info.isDir()) {
+        return VfsData{{}, VfsError{VfsError::Kind::NotAFile, path, QString()}};
+    }
+    QFile file(path.host);
+    if (!file.open(QIODevice::ReadOnly)) {
+        const VfsError::Kind kind =
+            info.exists() ? OpenFailureKind(path.host) : VfsError::Kind::NotFound;
+        return VfsData{{}, VfsError{kind, path, file.errorString()}};
+    }
+    const qint64 size = file.size();
+    if (size > max_size) {
+        return VfsData{{},
+                       VfsError{VfsError::Kind::TooLarge, path,
+                                QStringLiteral("%1 bytes, more than %2").arg(size).arg(max_size)}};
+    }
+    QByteArray bytes = file.readAll();
+    if (file.error() != QFileDevice::NoError) {
+        return VfsData{{}, VfsError{VfsError::Kind::Other, path, file.errorString()}};
+    }
+    return VfsData{std::move(bytes), std::nullopt};
+}
 
 VfsListing FileSystemBackend::List(const VfsPath& container)
 {

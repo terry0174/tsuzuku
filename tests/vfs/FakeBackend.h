@@ -40,6 +40,14 @@ public:
         errors_.remove(folder);
     }
 
+    // A file that Read() returns; its folder is listed only if added with
+    // AddFolder().
+    void AddFile(const QString& path, const QByteArray& bytes)
+    {
+        const QMutexLocker lock(&mutex_);
+        files_.insert(path, bytes);
+    }
+
     // Listing folder fails with kind from now on.
     void SetError(const QString& folder, VfsError::Kind kind)
     {
@@ -84,6 +92,19 @@ public:
         return VfsListing{folders_.value(container.host), std::nullopt};
     }
 
+    VfsData Read(const VfsPath& path, qint64 max_size) override
+    {
+        const QMutexLocker lock(&mutex_);
+        if (!files_.contains(path.host)) {
+            return VfsData{{}, VfsError{VfsError::Kind::NotFound, path, QString()}};
+        }
+        const QByteArray bytes = files_.value(path.host);
+        if (bytes.size() > max_size) {
+            return VfsData{{}, VfsError{VfsError::Kind::TooLarge, path, QString()}};
+        }
+        return VfsData{bytes, std::nullopt};
+    }
+
     int GetListCount() const
     {
         const QMutexLocker lock(&mutex_);
@@ -94,6 +115,7 @@ private:
     mutable QMutex mutex_;
     QHash<QString, QList<VfsNode>> folders_;
     QHash<QString, VfsError::Kind> errors_;
+    QHash<QString, QByteArray> files_;
     QSet<QString> blocked_;
     QWaitCondition unblocked_;
     int list_count_ = 0;

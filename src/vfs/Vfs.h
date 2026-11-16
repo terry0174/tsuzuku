@@ -22,6 +22,11 @@ public:
     // background thread.
     VfsListing List(const VfsPath& container, const SortOptions& sort = {});
 
+    // The content of the file at path, unless it has more than max_size bytes.
+    // Only files on the file system for now: inside archives in M9. Call it
+    // from a background thread.
+    VfsData Read(const VfsPath& path, qint64 max_size);
+
     // A location from a path given by the user (command line, drag and drop,
     // a file:// URL), made absolute and clean; nothing for a blank text. Only
     // paths on the file system for now: paths inside archives come in M9.
