@@ -97,3 +97,7 @@ tsuzuku_add_test(test_ThumbnailModel
     SOURCES ui/test_ThumbnailModel.cpp
     LIBRARIES tsuzuku_ui
 )
+tsuzuku_add_test(test_ThumbnailPanel
+    SOURCES ui/test_ThumbnailPanel.cpp vfs/FakeBackend.h
+    LIBRARIES tsuzuku_ui
+)

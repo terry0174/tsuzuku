@@ -251,7 +251,7 @@
   - 測試：`tests/core/test_KeyboardShortcutManager.cpp`，含衝突規則（同一情境、模式與全域、不同模式之間可以重複）、不合法的設定、改寫後 `QAction` 的快速鍵跟著更新
 - [x] 8. **`ThumbnailModel`**：項目的名稱、圖示、完整名稱的提示；位置改變與排序改變時更新
   - 測試：`tests/ui/test_ThumbnailModel.cpp`
-- [ ] 9. **`ThumbnailPanel`**：格狀區（圖 2）、訊息畫面（圖 3）、雙擊或 Enter 開啟、回來時選取並捲動；格子大小依字體與縮圖大小計算
+- [x] 9. **`ThumbnailPanel`**：格狀區（圖 2，由 `ThumbnailDelegate` 繪製）、訊息畫面（圖 3）、雙擊或 Enter 開啟、回來時選取並捲動；格子大小依字體與縮圖大小計算
   - 測試：`tests/ui/test_ThumbnailPanel.cpp`，以 Qt Test 模擬雙擊與按鍵；改變字體大小與縮圖大小後，格子大小跟著改變
 - [ ] 10. **主視窗**：工具列、選單、狀態列、視窗標題、滑鼠側鍵、快速鍵、啟動時套用字體大小；`--screenshot` 等列出完成後再截圖
   - 測試：`tests/ui/test_MainWindow.cpp` 加上導覽按鈕的狀態、排序選單、狀態列的文字
