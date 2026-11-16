@@ -8,9 +8,25 @@ namespace {
 
 const QString kFolderIconKey = QStringLiteral("/");
 
+// Types whose icon differs from file to file (programs, shortcuts, icon
+// files): looked up for each file instead of once per extension.
+bool HasOwnIcon(const QString& extension)
+{
+    return extension == u"exe" || extension == u"lnk" || extension == u"ico" || extension == u"url";
+}
+
 }  // namespace
 
-ThumbnailModel::ThumbnailModel(QObject* parent) : QAbstractListModel(parent) {}
+ThumbnailModel::ThumbnailModel(QObject* parent)
+    : QAbstractListModel(parent), icon_provider_(std::make_unique<QFileIconProvider>())
+{
+}
+
+void ThumbnailModel::SetIconProvider(std::unique_ptr<QAbstractFileIconProvider> provider)
+{
+    icon_provider_ = std::move(provider);
+    icons_.clear();
+}
 
 void ThumbnailModel::SetNodes(QList<VfsNode> nodes)
 {
@@ -66,15 +82,21 @@ QVariant ThumbnailModel::data(const QModelIndex& index, int role) const
 QIcon ThumbnailModel::IconFor(const VfsNode& node) const
 {
     const bool folder = node.kind == NodeKind::Folder;
-    const QString key = folder ? kFolderIconKey : QFileInfo(node.name).suffix().toLower();
+    QString key = kFolderIconKey;
+    if (!folder) {
+        key = QFileInfo(node.name).suffix().toLower();
+        if (HasOwnIcon(key)) {
+            key = node.path.host;  // a path: never equal to an extension
+        }
+    }
     const auto cached = icons_.constFind(key);
     if (cached != icons_.cend()) {
         return *cached;
     }
-    QIcon icon = folder ? icon_provider_.icon(QAbstractFileIconProvider::Folder)
-                        : icon_provider_.icon(QFileInfo(node.path.host));
+    QIcon icon = folder ? icon_provider_->icon(QAbstractFileIconProvider::Folder)
+                        : icon_provider_->icon(QFileInfo(node.path.host));
     if (icon.isNull()) {
-        icon = icon_provider_.icon(QAbstractFileIconProvider::File);
+        icon = icon_provider_->icon(QAbstractFileIconProvider::File);
     }
     icons_.insert(key, icon);
     return icon;

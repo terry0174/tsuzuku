@@ -1,6 +1,10 @@
+#include <QFileInfo>
 #include <QIcon>
+#include <QPixmap>
 #include <QSignalSpy>
 #include <QTest>
+
+#include <memory>
 
 #include "ui/ThumbnailModel.h"
 
@@ -14,12 +18,38 @@ private slots:
     void setNodes_providesNamesAndPaths();
     void setNodes_resetsTheModel();
     void decoration_isSystemIconPerKindAndExtension();
+    void decoration_programsAndShortcuts_lookedUpPerFile();
     void toolTip_isFullName();
     void getNode_outOfRange_returnsNull();
     void findRow_findsPathOrReturnsMinusOne();
 };
 
 namespace {
+
+// Records what the model asks for, and makes a new icon each time.
+class RecordingIconProvider : public QAbstractFileIconProvider {
+public:
+    QIcon icon(IconType type) const override
+    {
+        asked << (type == Folder ? QStringLiteral("folder") : QStringLiteral("other"));
+        return MakeIcon();
+    }
+    QIcon icon(const QFileInfo& info) const override
+    {
+        asked << info.fileName();
+        return MakeIcon();
+    }
+
+    mutable QStringList asked;
+
+private:
+    static QIcon MakeIcon()
+    {
+        QPixmap pixmap(16, 16);
+        pixmap.fill(Qt::red);
+        return QIcon(pixmap);
+    }
+};
 
 VfsNode Node(const QString& name, NodeKind kind)
 {
@@ -87,6 +117,31 @@ void TestThumbnailModel::decoration_isSystemIconPerKindAndExtension()
     // Looked up once per kind and extension (ignoring case).
     QCOMPARE(icon(0).cacheKey(), icon(1).cacheKey());
     QCOMPARE(icon(3).cacheKey(), icon(4).cacheKey());
+}
+
+void TestThumbnailModel::decoration_programsAndShortcuts_lookedUpPerFile()
+{
+    // Each program or shortcut has an icon of its own; other files share the
+    // icon of their extension.
+    auto provider = std::make_unique<RecordingIconProvider>();
+    const RecordingIconProvider* recorder = provider.get();
+    ThumbnailModel model;
+    model.SetIconProvider(std::move(provider));
+    model.SetNodes({Node(QStringLiteral("setup.exe"), NodeKind::Other),
+                    Node(QStringLiteral("game.EXE"), NodeKind::Other),
+                    Node(QStringLiteral("a.lnk"), NodeKind::Other),
+                    Node(QStringLiteral("001.jpg"), NodeKind::Image),
+                    Node(QStringLiteral("002.JPG"), NodeKind::Image),
+                    Node(QStringLiteral("第1卷"), NodeKind::Folder),
+                    Node(QStringLiteral("第2卷"), NodeKind::Folder)});
+    for (int pass = 0; pass < 2; ++pass) {  // the second pass comes from the cache
+        for (int row = 0; row < model.rowCount(); ++row) {
+            QVERIFY(!model.data(model.index(row), Qt::DecorationRole).value<QIcon>().isNull());
+        }
+    }
+    QCOMPARE(recorder->asked, (QStringList{QStringLiteral("setup.exe"), QStringLiteral("game.EXE"),
+                                           QStringLiteral("a.lnk"), QStringLiteral("001.jpg"),
+                                           QStringLiteral("folder")}));
 }
 
 void TestThumbnailModel::toolTip_isFullName()
