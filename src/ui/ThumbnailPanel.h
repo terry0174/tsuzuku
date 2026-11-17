@@ -95,6 +95,17 @@ public:
     // The selected items, in the order of the view; several can be selected
     // with Ctrl, Shift, a rubber band or select all.
     QList<VfsNode> GetSelectedNodes() const;
+    // What is selected, without listing the items: for what follows every
+    // change of the selection (the status bar, the actions), which a rubber
+    // band changes at every move of the mouse.
+    struct SelectionSummary {
+        qsizetype count = 0;
+        qint64 file_bytes = 0;  // of the files: a folder has no size of its own
+        bool has_files = false;
+        const VfsNode* single = nullptr;  // the item when only one is selected
+    };
+    SelectionSummary GetSelectionSummary() const;
+    bool HasSelection() const;
     // Whether the current item is selected too (Ctrl+click can take it out).
     bool IsCurrentNodeSelected() const;
 

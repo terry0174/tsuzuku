@@ -496,29 +496,22 @@ void MainWindow::OnItemsReady()
 
 void MainWindow::OnSelectionChanged()
 {
-    const QList<VfsNode> selected = thumbnails_->GetSelectedNodes();
-    if (selected.isEmpty()) {
+    const ThumbnailPanel::SelectionSummary selected = thumbnails_->GetSelectionSummary();
+    if (selected.count == 0) {
         selection_->clear();
         return;
     }
     const QLocale locale;
-    if (selected.size() > 1) {
+    if (selected.single == nullptr) {
         // How many, and how large the files are (a folder's size is unknown).
-        qint64 bytes = 0;
-        bool files = false;
-        for (const VfsNode& node : selected) {
-            if (node.kind != NodeKind::Folder) {
-                bytes += node.size;
-                files = true;
-            }
-        }
-        const qsizetype count = selected.size();
-        selection_->setText(
-            files ? tr("%1 items selected, %2").arg(count).arg(locale.formattedDataSize(bytes))
-                  : tr("%1 items selected").arg(count));
+        selection_->setText(selected.has_files
+                                ? tr("%1 items selected, %2")
+                                      .arg(selected.count)
+                                      .arg(locale.formattedDataSize(selected.file_bytes))
+                                : tr("%1 items selected").arg(selected.count));
         return;
     }
-    const VfsNode& node = selected.first();
+    const VfsNode& node = *selected.single;
     const QString modified = locale.toString(node.modified.toLocalTime(), QLocale::ShortFormat);
     if (node.kind == NodeKind::Folder) {
         selection_->setText(modified);

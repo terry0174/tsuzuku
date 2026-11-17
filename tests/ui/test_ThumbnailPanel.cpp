@@ -47,6 +47,9 @@ private slots:
     void returnKey_onItem_emitsItemActivated();
     void setCurrentIndex_otherItem_reportsSelectionChange();
     void click_withShiftAndCtrl_selectsSeveralItems();
+    void getSelectionSummary_severalItems_countsThemAndAddsUpTheFiles();
+    void getSelectionSummary_oneItem_isThatItem();
+    void hasSelection_followsTheSelection();
     void selectAll_shortcut_selectsEveryItem();
     void selectAll_remapped_newKeySelectsAllAndCtrlADoesNot();
     void selectNext_remapped_movesWithTheNewKey();
@@ -148,10 +151,11 @@ void TestThumbnailPanel::init()
     backend_->AddFolder(root_, {{QStringLiteral("作品A"), NodeKind::Folder},
                                 {QStringLiteral("many"), NodeKind::Folder},
                                 {QStringLiteral("empty"), NodeKind::Folder}});
-    backend_->AddFolder(work_, {{QStringLiteral("第1卷"), NodeKind::Folder},
-                                {QStringLiteral("第2卷.zip"), NodeKind::Archive},
-                                {QStringLiteral("001.jpg")},
-                                {QStringLiteral("002.jpg")}});
+    // A folder's size is not its content's: it is not added up.
+    backend_->AddFolder(work_, {{QStringLiteral("第1卷"), NodeKind::Folder, 4096},
+                                {QStringLiteral("第2卷.zip"), NodeKind::Archive, 5000},
+                                {QStringLiteral("001.jpg"), NodeKind::Image, 1000},
+                                {QStringLiteral("002.jpg"), NodeKind::Image, 200}});
     QList<FakeBackend::Entry> pages;
     for (int i = 1; i <= 300; ++i) {
         pages.append({QStringLiteral("%1.jpg").arg(i, 3, 10, QLatin1Char('0'))});
@@ -365,6 +369,43 @@ void TestThumbnailPanel::click_withShiftAndCtrl_selectsSeveralItems()
     QCOMPARE(Names(panel_->GetSelectedNodes()),
              (QStringList{QStringLiteral("第2卷.zip"), QStringLiteral("002.jpg")}));
     QCOMPARE(panel_->GetCurrentNode()->name, QStringLiteral("001.jpg"));
+}
+
+void TestThumbnailPanel::getSelectionSummary_severalItems_countsThemAndAddsUpTheFiles()
+{
+    NavigateAndWait(work_);  // 第1卷, 第2卷.zip, 001.jpg, 002.jpg
+    panel_->SelectAll();
+    ThumbnailPanel::SelectionSummary summary = panel_->GetSelectionSummary();
+    QCOMPARE(summary.count, 4);
+    QCOMPARE(summary.file_bytes, 6200);
+    QVERIFY(summary.has_files);
+    QVERIFY(summary.single == nullptr);
+    // Only the folder: no files.
+    List()->selectionModel()->select(Model()->index(0), QItemSelectionModel::ClearAndSelect);
+    summary = panel_->GetSelectionSummary();
+    QCOMPARE(summary.count, 1);
+    QCOMPARE(summary.file_bytes, 0);
+    QVERIFY(!summary.has_files);
+}
+
+void TestThumbnailPanel::getSelectionSummary_oneItem_isThatItem()
+{
+    NavigateAndWait(work_);
+    List()->selectionModel()->select(Model()->index(2), QItemSelectionModel::ClearAndSelect);
+    const ThumbnailPanel::SelectionSummary summary = panel_->GetSelectionSummary();
+    QCOMPARE(summary.count, 1);
+    QVERIFY(summary.single != nullptr);
+    QCOMPARE(summary.single->name, QStringLiteral("001.jpg"));
+    QCOMPARE(summary.file_bytes, 1000);
+}
+
+void TestThumbnailPanel::hasSelection_followsTheSelection()
+{
+    NavigateAndWait(work_);
+    QVERIFY(panel_->HasSelection());  // the first item, after listing
+    List()->selectionModel()->clearSelection();
+    QVERIFY(!panel_->HasSelection());
+    QCOMPARE(panel_->GetSelectionSummary().count, 0);
 }
 
 void TestThumbnailPanel::selectAll_shortcut_selectsEveryItem()

@@ -317,6 +317,32 @@ QList<VfsNode> ThumbnailPanel::GetSelectedNodes() const
     return nodes;
 }
 
+ThumbnailPanel::SelectionSummary ThumbnailPanel::GetSelectionSummary() const
+{
+    SelectionSummary summary;
+    // Ranges that do not overlap (QItemSelectionModel::selection()).
+    for (const QItemSelectionRange& range : list_->selectionModel()->selection()) {
+        for (int row = range.top(); row <= range.bottom(); ++row) {
+            const VfsNode* node = model_->GetNode(row);
+            if (node == nullptr) {
+                continue;
+            }
+            ++summary.count;
+            summary.single = summary.count == 1 ? node : nullptr;
+            if (node->kind != NodeKind::Folder) {
+                summary.file_bytes += node->size;
+                summary.has_files = true;
+            }
+        }
+    }
+    return summary;
+}
+
+bool ThumbnailPanel::HasSelection() const
+{
+    return list_->selectionModel()->hasSelection();
+}
+
 bool ThumbnailPanel::IsCurrentNodeSelected() const
 {
     const QModelIndex current = list_->currentIndex();

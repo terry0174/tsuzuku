@@ -210,14 +210,14 @@ void FileActions::OnSettingsChanged()
 
 void FileActions::UpdateActions()
 {
-    const QList<VfsNode> selected = panel_.GetSelectedNodes();
+    const bool selected = panel_.HasSelection();
     const VfsNode* current = panel_.GetCurrentNode();
     const bool listed = !navigator_.GetLocation().host.isEmpty() && !navigator_.GetError();
-    actions_[KeyAction::OpenExternally]->setEnabled(!selected.isEmpty());
+    actions_[KeyAction::OpenExternally]->setEnabled(selected);
     actions_[KeyAction::ShowInExplorer]->setEnabled(listed);
     actions_[KeyAction::CopyImage]->setEnabled(
         current != nullptr && current->kind == NodeKind::Image && panel_.IsCurrentNodeSelected());
-    actions_[KeyAction::MoveToTrash]->setEnabled(!selected.isEmpty());
+    actions_[KeyAction::MoveToTrash]->setEnabled(selected);
 }
 
 void FileActions::OpenExternally()
