@@ -124,7 +124,7 @@ void TestFileJob::cancel_stopsTheWork()
     FileJob job([&saw_cancel, &started](IJobControl& control) {
         started.release();
         while (!control.IsCanceled()) {
-            QThread::msleep(1);
+            QThread::yieldCurrentThread();
         }
         saw_cancel = true;
     });
@@ -141,20 +141,34 @@ void TestFileJob::cancel_stopsTheWork()
 
 void TestFileJob::destroy_whileRunning_cancelsAndWaits()
 {
+    // Destroying a running job cancels it (or the work would never stop
+    // here), and the work's last step, let through by another thread once
+    // the work saw the cancel, is done when the destructor returns.
     std::atomic<bool> returned{false};
+    std::atomic<bool> may_return{false};
     QSemaphore started;
-    auto job = std::make_unique<FileJob>([&returned, &started](IJobControl& control) {
+    QSemaphore saw_cancel;
+    auto job = std::make_unique<FileJob>([&](IJobControl& control) {
         started.release();
         while (!control.IsCanceled()) {
-            QThread::msleep(1);
+            QThread::yieldCurrentThread();
         }
-        QThread::msleep(50);  // still busy after the cancel: the destructor waits for it
+        saw_cancel.release();
+        while (!may_return) {
+            QThread::yieldCurrentThread();
+        }
         returned = true;
     });
     job->Start();
     QVERIFY(WaitFor(started));
+    const std::unique_ptr<QThread> releaser(QThread::create([&] {
+        WaitFor(saw_cancel);
+        may_return = true;
+    }));
+    releaser->start();
     job.reset();
     QVERIFY(returned);
+    releaser->wait();
 }
 
 }  // namespace tsuzuku

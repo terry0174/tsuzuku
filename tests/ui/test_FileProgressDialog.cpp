@@ -133,7 +133,7 @@ void TestFileProgressDialog::cancel_cancelsTheJobAndCloses()
     std::atomic<bool> saw_cancel{false};
     FileJob job([&saw_cancel](IJobControl& control) {
         while (!control.IsCanceled()) {
-            QThread::msleep(1);
+            QThread::yieldCurrentThread();
         }
         saw_cancel = true;
     });
@@ -155,7 +155,7 @@ void TestFileProgressDialog::escape_cancelsTheJob()
     QWidget window;
     FileJob job([](IJobControl& control) {
         while (!control.IsCanceled()) {
-            QThread::msleep(1);
+            QThread::yieldCurrentThread();
         }
     });
     QSignalSpy finished(&job, &FileJob::Finished);
