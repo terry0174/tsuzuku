@@ -111,6 +111,10 @@ public:
     bool HasSelection() const;
     // Whether the current item is selected too (Ctrl+click can take it out).
     bool IsCurrentNodeSelected() const;
+    // Edits the name of the selected item in its cell, when only one is
+    // (rename, M6-05); RenameRequested() follows when a new name is
+    // confirmed. False when nothing could be edited.
+    bool EditSelectedName();
 
     // What the shortcuts do; public for the menus.
     void SelectAll();
@@ -123,6 +127,9 @@ public:
 signals:
     // Double-click or Enter on an item.
     void ItemActivated(const tsuzuku::VfsNode& node);
+    // The name of node was edited to name in its cell and confirmed; the
+    // name differs, spaces at the ends aside.
+    void RenameRequested(const tsuzuku::VfsNode& node, const QString& name);
     // The selection or the current item changed.
     void SelectionChanged();
     // The thumbnail size changed, by the shortcuts, Ctrl+wheel or

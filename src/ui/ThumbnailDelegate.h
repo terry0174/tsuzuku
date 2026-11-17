@@ -78,6 +78,17 @@ public:
                const QModelIndex& index) const override;
     QSize sizeHint(const QStyleOptionViewItem& option, const QModelIndex& index) const override;
 
+    // Renaming in the cell (M6-05): a line over the name (over the bottom of
+    // the square when the names are hidden), in the font of the names, that
+    // takes every key while it has the focus, so that Enter confirms instead
+    // of opening the item and no shortcut acts on the selection meanwhile.
+    // The name without its extension is selected, the whole name of a folder.
+    QWidget* createEditor(QWidget* parent, const QStyleOptionViewItem& option,
+                          const QModelIndex& index) const override;
+    void setEditorData(QWidget* editor, const QModelIndex& index) const override;
+    void updateEditorGeometry(QWidget* editor, const QStyleOptionViewItem& option,
+                              const QModelIndex& index) const override;
+
 private:
     // Windows gives the large image of an icon that has none as its small
     // image in the top-left corner of an otherwise transparent image (M5-01):

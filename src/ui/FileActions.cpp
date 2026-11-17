@@ -166,6 +166,14 @@ void DialogFileActionsUi::SetClipboardImage(const QImage& image)
     QGuiApplication::clipboard()->setImage(image);
 }
 
+void DialogFileActionsUi::ShowRenameFailure(const QString& name, const QString& reason)
+{
+    QMessageBox box(QMessageBox::Warning, FileActions::tr("Rename"),
+                    FileActions::tr("\"%1\" keeps its name.").arg(name), QMessageBox::Ok, parent_);
+    box.setInformativeText(reason);
+    box.exec();
+}
+
 FileActions::FileActions(ThumbnailPanel& panel, ContentNavigator& navigator, Settings& settings,
                          IFileSystemShell& shell, IFileActionsUi& ui, const ImageLoader& loader,
                          TaskScheduler& scheduler, KeyboardShortcutManager& shortcuts,
@@ -191,7 +199,18 @@ FileActions::FileActions(ThumbnailPanel& panel, ContentNavigator& navigator, Set
         ->setText(ShowInFileManagerText());
     make(KeyAction::CopyImage, &FileActions::CopyImage)->setText(tr("&Copy Image"));
     make(KeyAction::MoveToTrash, &FileActions::DeleteSelected);
+    make(KeyAction::Rename, &FileActions::RenameSelected)->setText(tr("Re&name"));
     OnSettingsChanged();
+    // After the editor has closed: the view is closing it when the name comes.
+    connect(&panel_, &ThumbnailPanel::RenameRequested, this,
+            [this](const VfsNode& node, const QString& name) {
+                QMetaObject::invokeMethod(
+                    this,
+                    [this, path = node.path, old_name = node.name, name] {
+                        Rename(path, old_name, name);
+                    },
+                    Qt::QueuedConnection);
+            });
 
     connect(&panel_, &ThumbnailPanel::SelectionChanged, this, &FileActions::UpdateActions);
     connect(&navigator_, &ContentNavigator::LocationChanged, this, &FileActions::UpdateActions);
@@ -221,6 +240,7 @@ void FileActions::UpdateActions()
     actions_[KeyAction::CopyImage]->setEnabled(
         current != nullptr && current->kind == NodeKind::Image && panel_.IsCurrentNodeSelected());
     actions_[KeyAction::MoveToTrash]->setEnabled(selected);
+    actions_[KeyAction::Rename]->setEnabled(selected && panel_.GetSelectionSummary().count == 1);
 }
 
 void FileActions::OpenExternally()
@@ -311,6 +331,42 @@ void FileActions::OnCopyDone(int generation, const QString& name,
     }
     ui_.SetClipboardImage(*image);
     emit StatusMessage(tr("Copied \"%1\"").arg(name));
+}
+
+void FileActions::RenameSelected()
+{
+    panel_.EditSelectedName();
+}
+
+void FileActions::Rename(const VfsPath& path, const QString& old_name, const QString& name)
+{
+    const RenameResult result = operations_.Rename(path.host, name);
+    switch (result.problem) {
+        case RenameProblem::None:
+            if (result.new_path != path.host) {
+                navigator_.Refresh(VfsPath{result.new_path, QString()});  // selected
+            }
+            return;
+        case RenameProblem::EmptyName:
+            ui_.ShowRenameFailure(old_name, tr("A name cannot be empty."));
+            return;
+        case RenameProblem::InvalidName:
+#ifdef Q_OS_WIN
+            ui_.ShowRenameFailure(
+                old_name, tr("A name cannot contain \\ / : * ? \" < > |, end with a dot, "
+                             "or be a name Windows keeps for devices, such as CON or NUL."));
+#else
+            ui_.ShowRenameFailure(old_name, tr("A name cannot contain /, or be . or .."));
+#endif
+            return;
+        case RenameProblem::NameTaken:
+            ui_.ShowRenameFailure(
+                old_name, tr("There is already an item named \"%1\" here.").arg(name.trimmed()));
+            return;
+        case RenameProblem::Failed:
+            ui_.ShowRenameFailure(old_name, result.reason);
+            return;
+    }
 }
 
 void FileActions::DeleteSelected()

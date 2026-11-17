@@ -66,6 +66,15 @@ public:
 
     int rowCount(const QModelIndex& parent = QModelIndex()) const override;
     QVariant data(const QModelIndex& index, int role = Qt::DisplayRole) const override;
+    // The names can be edited in the view (rename, M6-05). Editing does not
+    // change the item here: NameEdited() asks for the rename, and the folder
+    // is listed again once it is done.
+    Qt::ItemFlags flags(const QModelIndex& index) const override;
+    bool setData(const QModelIndex& index, const QVariant& value, int role = Qt::EditRole) override;
+
+signals:
+    // The name of the item at row was edited to name (confirmed in the view).
+    void NameEdited(int row, const QString& name);
 
 private:
     // The system's icon for the item, looked up once per kind and extension:

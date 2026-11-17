@@ -253,12 +253,14 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event)
 {
     // The location field takes Delete, as it takes Ctrl+C: pressing it there
     // never deletes the selected items. Nor does the delete shortcut when the
-    // user moved it to another key.
+    // user moved it to another key, nor the rename shortcut (M6-05).
     if (watched == location_ && event->type() == QEvent::ShortcutOverride) {
         const auto* key = static_cast<QKeyEvent*>(event);
         const bool delete_key = key->key() == Qt::Key_Delete && key->modifiers() == Qt::NoModifier;
-        if (delete_key || QKeySequence(key->keyCombination()) ==
-                              shortcuts_.GetShortcut(KeyContext::Global, KeyAction::MoveToTrash)) {
+        const QKeySequence pressed(key->keyCombination());
+        if (delete_key ||
+            pressed == shortcuts_.GetShortcut(KeyContext::Global, KeyAction::MoveToTrash) ||
+            pressed == shortcuts_.GetShortcut(KeyContext::Global, KeyAction::Rename)) {
             event->accept();
             return true;
         }
@@ -384,6 +386,7 @@ void MainWindow::CreateMenus()
     file_menu->addAction(file_actions_->GetAction(KeyAction::ShowInExplorer));
     file_menu->addSeparator();
     file_menu->addAction(file_actions_->GetAction(KeyAction::MoveToTrash));
+    file_menu->addAction(file_actions_->GetAction(KeyAction::Rename));
     file_menu->addSeparator();
     file_menu->addAction(settings_action_);
     file_menu->addSeparator();
@@ -564,6 +567,7 @@ QMenu* MainWindow::CreateContextMenu(bool on_item)
         menu->addAction(file_actions_->GetAction(KeyAction::CopyImage));
         menu->addSeparator();
         menu->addAction(file_actions_->GetAction(KeyAction::MoveToTrash));
+        menu->addAction(file_actions_->GetAction(KeyAction::Rename));
         return menu;
     }
     QMenu* sizes = menu->addMenu(tr("&Thumbnail Size"));

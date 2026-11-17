@@ -114,6 +114,7 @@ QVariant ThumbnailModel::data(const QModelIndex& index, int role) const
     }
     switch (role) {
         case Qt::DisplayRole:
+        case Qt::EditRole:
             return node->name;
         case Qt::ToolTipRole:  // the view shortens long names; and why a thumbnail failed
             return ToolTipOf(*node, ThumbnailOf(*node));
@@ -132,6 +133,20 @@ QVariant ThumbnailModel::data(const QModelIndex& index, int role) const
         default:
             return {};
     }
+}
+
+Qt::ItemFlags ThumbnailModel::flags(const QModelIndex& index) const
+{
+    const Qt::ItemFlags flags = QAbstractListModel::flags(index);
+    return index.isValid() ? flags | Qt::ItemIsEditable : flags;
+}
+
+bool ThumbnailModel::setData(const QModelIndex& index, const QVariant& value, int role)
+{
+    if (role == Qt::EditRole && GetNode(index.row()) != nullptr) {
+        emit NameEdited(index.row(), value.toString());
+    }
+    return false;  // unchanged until the folder is listed again
 }
 
 QIcon ThumbnailModel::IconFor(const VfsNode& node) const

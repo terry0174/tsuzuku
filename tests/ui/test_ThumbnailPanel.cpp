@@ -1,6 +1,7 @@
 #include <QApplication>
 #include <QContextMenuEvent>
 #include <QLabel>
+#include <QLineEdit>
 #include <QListView>
 #include <QRegularExpression>
 #include <QScrollBar>
@@ -50,6 +51,12 @@ private slots:
     void getSelectionSummary_severalItems_countsThemAndAddsUpTheFiles();
     void getSelectionSummary_oneItem_isThatItem();
     void hasSelection_followsTheSelection();
+    void editSelectedName_file_hasTheNameWithoutTheExtensionSelected();
+    void editSelectedName_folder_hasTheWholeNameSelected();
+    void editSelectedName_enter_asksForTheRename();
+    void editSelectedName_escape_asksForNothing();
+    void editSelectedName_keys_stayInTheEditor();
+    void editSelectedName_severalSelected_doesNothing();
     void selectAll_shortcut_selectsEveryItem();
     void selectAll_remapped_newKeySelectsAllAndCtrlADoesNot();
     void selectNext_remapped_movesWithTheNewKey();
@@ -110,6 +117,11 @@ private:
     bool IsInView(const QModelIndex& index) const
     {
         return List()->viewport()->rect().intersects(List()->visualRect(index));
+    }
+    // The name being edited in a cell; nullptr when none is.
+    QLineEdit* NameEditor() const
+    {
+        return List()->findChild<QLineEdit*>(QStringLiteral("nameEdit"));
     }
     static QStringList Names(const QList<VfsNode>& nodes)
     {
@@ -407,6 +419,104 @@ void TestThumbnailPanel::hasSelection_followsTheSelection()
     List()->selectionModel()->clearSelection();
     QVERIFY(!panel_->HasSelection());
     QCOMPARE(panel_->GetSelectionSummary().count, 0);
+}
+
+void TestThumbnailPanel::editSelectedName_file_hasTheNameWithoutTheExtensionSelected()
+{
+    NavigateAndWait(work_);  // 第1卷, 第2卷.zip, 001.jpg, 002.jpg
+    QVERIFY(QTest::qWaitForWindowActive(panel_.get()));
+    List()->selectionModel()->setCurrentIndex(Model()->index(2),
+                                              QItemSelectionModel::ClearAndSelect);
+    QVERIFY(panel_->EditSelectedName());
+    QLineEdit* editor = NameEditor();
+    QVERIFY(editor != nullptr);
+    QCOMPARE(editor->text(), QStringLiteral("001.jpg"));
+    QTRY_VERIFY(editor->hasFocus());
+    QCOMPARE(editor->selectedText(), QStringLiteral("001"));
+    // Where the name is: in the cell, under the thumbnail.
+    const QRect cell = List()->visualRect(Model()->index(2));
+    QVERIFY(cell.contains(editor->geometry().center()));
+    QVERIFY(editor->geometry().top() > cell.top() + panel_->GetThumbnailSize() / 2);
+}
+
+void TestThumbnailPanel::editSelectedName_folder_hasTheWholeNameSelected()
+{
+    NavigateAndWait(work_);
+    QVERIFY(QTest::qWaitForWindowActive(panel_.get()));
+    List()->selectionModel()->setCurrentIndex(Model()->index(0),
+                                              QItemSelectionModel::ClearAndSelect);
+    QVERIFY(panel_->EditSelectedName());
+    QLineEdit* editor = NameEditor();
+    QVERIFY(editor != nullptr);
+    QTRY_VERIFY(editor->hasFocus());
+    QCOMPARE(editor->selectedText(), QStringLiteral("第1卷"));
+}
+
+void TestThumbnailPanel::editSelectedName_enter_asksForTheRename()
+{
+    NavigateAndWait(work_);
+    QVERIFY(QTest::qWaitForWindowActive(panel_.get()));
+    List()->selectionModel()->setCurrentIndex(Model()->index(2),
+                                              QItemSelectionModel::ClearAndSelect);
+    QSignalSpy requested(panel_.get(), &ThumbnailPanel::RenameRequested);
+    QSignalSpy activated(panel_.get(), &ThumbnailPanel::ItemActivated);
+    QVERIFY(panel_->EditSelectedName());
+    QLineEdit* editor = NameEditor();
+    QVERIFY(editor != nullptr);
+    QTRY_VERIFY(editor->hasFocus());
+    QTest::keyClicks(editor, QStringLiteral("cover"));  // in place of the selected "001"
+    QTest::keyClick(editor, Qt::Key_Return);
+    // Qt commits after the editor has had the key, through the event loop.
+    QTRY_COMPARE(requested.count(), 1);
+    QCOMPARE(requested[0][0].value<VfsNode>().name, QStringLiteral("001.jpg"));
+    QCOMPARE(requested[0][1].toString(), QStringLiteral("cover.jpg"));
+    QCOMPARE(activated.count(), 0);  // Enter confirmed the name, it did not open the item
+    QTRY_VERIFY(NameEditor() == nullptr);
+}
+
+void TestThumbnailPanel::editSelectedName_escape_asksForNothing()
+{
+    NavigateAndWait(work_);
+    QVERIFY(QTest::qWaitForWindowActive(panel_.get()));
+    List()->selectionModel()->setCurrentIndex(Model()->index(2),
+                                              QItemSelectionModel::ClearAndSelect);
+    QSignalSpy requested(panel_.get(), &ThumbnailPanel::RenameRequested);
+    QVERIFY(panel_->EditSelectedName());
+    QLineEdit* editor = NameEditor();
+    QVERIFY(editor != nullptr);
+    QTRY_VERIFY(editor->hasFocus());
+    QTest::keyClicks(editor, QStringLiteral("cover"));
+    QTest::keyClick(editor, Qt::Key_Escape);
+    QTRY_VERIFY(NameEditor() == nullptr);
+    QCOMPARE(requested.count(), 0);
+}
+
+void TestThumbnailPanel::editSelectedName_keys_stayInTheEditor()
+{
+    // Down and Ctrl+A act on the name, not on the selection of the items.
+    NavigateAndWait(work_);
+    QVERIFY(QTest::qWaitForWindowActive(panel_.get()));
+    List()->selectionModel()->setCurrentIndex(Model()->index(2),
+                                              QItemSelectionModel::ClearAndSelect);
+    QVERIFY(panel_->EditSelectedName());
+    QLineEdit* editor = NameEditor();
+    QVERIFY(editor != nullptr);
+    QTRY_VERIFY(editor->hasFocus());
+    QTest::keyClick(editor, Qt::Key_Down);
+    QTest::keyClick(editor, Qt::Key_A, Qt::ControlModifier);
+    QCOMPARE(editor->selectedText(), QStringLiteral("001.jpg"));
+    QCOMPARE(panel_->GetCurrentNode()->name, QStringLiteral("001.jpg"));
+    QCOMPARE(panel_->GetSelectedNodes().size(), 1);
+}
+
+void TestThumbnailPanel::editSelectedName_severalSelected_doesNothing()
+{
+    NavigateAndWait(work_);
+    QItemSelectionModel* selection = List()->selectionModel();
+    selection->setCurrentIndex(Model()->index(2), QItemSelectionModel::ClearAndSelect);
+    selection->select(Model()->index(3), QItemSelectionModel::Select);
+    QVERIFY(!panel_->EditSelectedName());
+    QVERIFY(NameEditor() == nullptr);
 }
 
 void TestThumbnailPanel::selectAll_shortcut_selectsEveryItem()

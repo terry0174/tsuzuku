@@ -412,7 +412,7 @@ void TestMainWindow::menus_fileAndEdit_haveTheFileOperations()
     const QMenu* edit = window.findChild<QMenu*>(QStringLiteral("menuEdit"));
     QVERIFY(file != nullptr && edit != nullptr);
     for (const char* name : {"action_global_open_externally", "action_global_show_in_explorer",
-                             "action_global_move_to_trash"}) {
+                             "action_global_move_to_trash", "action_global_rename"}) {
         QVERIFY2(file->actions().contains(Action(window, name)), name);
     }
     QVERIFY(edit->actions().contains(Action(window, "action_global_copy_image")));
@@ -425,7 +425,7 @@ void TestMainWindow::contextMenu_forItems_hasTheItemActions()
     const std::unique_ptr<QMenu> menu(window.CreateContextMenu(true));
     for (const char* name : {"action_thumbnail_mode_open_selected", "action_global_open_externally",
                              "action_global_show_in_explorer", "action_global_copy_image",
-                             "action_global_move_to_trash"}) {
+                             "action_global_move_to_trash", "action_global_rename"}) {
         QVERIFY2(menu->actions().contains(Action(window, name)), name);
     }
 }
@@ -486,6 +486,11 @@ void TestMainWindow::locationField_changedDeleteShortcut_isNotTheDeleteShortcut(
     delete_key.ignore();
     QApplication::sendEvent(location, &delete_key);
     QVERIFY(delete_key.isAccepted());
+    // Nor does F2 rename the selected item while typing there (M6-05).
+    QKeyEvent rename(QEvent::ShortcutOverride, Qt::Key_F2, Qt::NoModifier);
+    rename.ignore();
+    QApplication::sendEvent(location, &rename);
+    QVERIFY(rename.isAccepted());
 }
 
 void TestMainWindow::settingsAction_isInTheFileMenuWithCtrlComma()

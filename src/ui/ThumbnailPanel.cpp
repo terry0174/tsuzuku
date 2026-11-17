@@ -40,6 +40,9 @@ public:
         QListView::keyPressEvent(&press);
     }
 
+    // Opens the editor of the name of index; false when none opened.
+    bool EditName(const QModelIndex& index) { return edit(index, AllEditTriggers, nullptr); }
+
 protected:
     void keyPressEvent(QKeyEvent* event) override
     {
@@ -63,6 +66,12 @@ ThumbnailPanel::ThumbnailPanel(ContentNavigator& navigator, int thumbnail_size, 
     : QWidget(parent), navigator_(navigator), thumbnail_size_(thumbnail_size)
 {
     model_ = new ThumbnailModel(this);
+    connect(model_, &ThumbnailModel::NameEdited, this, [this](int row, const QString& name) {
+        const VfsNode* node = model_->GetNode(row);
+        if (node != nullptr && name.trimmed() != node->name) {
+            emit RenameRequested(*node, name);
+        }
+    });
     delegate_ = new ThumbnailDelegate(this);
 
     list_ = new ThumbnailListView(this);
@@ -307,6 +316,21 @@ void ThumbnailPanel::ShowWelcome()
     if (first_screen_pending_) {
         FinishFirstScreen();  // no location: nothing to show
     }
+}
+
+bool ThumbnailPanel::EditSelectedName()
+{
+    if (pages_->currentWidget() != list_) {
+        return false;
+    }
+    const QModelIndexList selected = list_->selectionModel()->selectedIndexes();
+    if (selected.size() != 1) {
+        return false;  // one at a time
+    }
+    const QModelIndex index = selected.first();
+    list_->selectionModel()->setCurrentIndex(index, QItemSelectionModel::NoUpdate);
+    list_->scrollTo(index);
+    return list_->EditName(index);
 }
 
 const VfsNode* ThumbnailPanel::GetCurrentNode() const

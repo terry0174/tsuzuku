@@ -26,9 +26,9 @@ const QList<std::pair<KeyContext, QList<KeyAction>>>& ListedActions()
     static const QList<std::pair<KeyContext, QList<KeyAction>>> listed{
         {KeyContext::Global,
          {KeyAction::OpenFile, KeyAction::OpenFolder, KeyAction::OpenExternally,
-          KeyAction::ShowInExplorer, KeyAction::MoveToTrash, KeyAction::Settings, KeyAction::Quit,
-          KeyAction::CopyImage, KeyAction::Refresh, KeyAction::GoBack, KeyAction::GoForward,
-          KeyAction::GoUp}},
+          KeyAction::ShowInExplorer, KeyAction::MoveToTrash, KeyAction::Rename, KeyAction::Settings,
+          KeyAction::Quit, KeyAction::CopyImage, KeyAction::Refresh, KeyAction::GoBack,
+          KeyAction::GoForward, KeyAction::GoUp}},
         {KeyContext::ThumbnailMode,
          {KeyAction::OpenSelected, KeyAction::SelectAll, KeyAction::SelectNext,
           KeyAction::SelectPrevious, KeyAction::SelectUp, KeyAction::SelectDown,

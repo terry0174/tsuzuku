@@ -4,6 +4,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QGuiApplication>
+#include <QLineEdit>
 #include <QListView>
 #include <QSignalSpy>
 #include <QTemporaryDir>
@@ -47,6 +48,10 @@ public:
         return answer;
     }
     void SetClipboardImage(const QImage& image) override { clipboard = image; }
+    void ShowRenameFailure(const QString& name, const QString& reason) override
+    {
+        rename_failures.append({name, reason});
+    }
 
     bool answer = true;
     bool tick_dont_ask_again = false;
@@ -54,6 +59,7 @@ public:
     QList<FileOperationFailure> shown_failures;
     int open_many_asked = 0;
     QImage clipboard;
+    QList<std::pair<QString, QString>> rename_failures;  // name, reason
 };
 
 }  // namespace
@@ -78,6 +84,9 @@ private slots:
     void copyImage_currentNotSelected_isDisabled();
     void openExternally_moreThanTen_asksFirst();
     void showInFileManager_givesTheFolderAndTheSelectedItems();
+    void rename_enabled_onlyForOneSelectedItem();
+    void rename_confirmed_renamesTheFileAndSelectsIt();
+    void rename_nameTaken_saysWhyAndKeepsTheName();
 
 private:
     QString Data(const QString& name) const { return data_->filePath(name); }
@@ -112,6 +121,57 @@ private:
     // their results to the actions.
     std::unique_ptr<TaskScheduler> scheduler_;
 };
+
+void TestFileActions::rename_enabled_onlyForOneSelectedItem()
+{
+    QAction* rename = Action("action_global_rename");
+    QVERIFY(rename != nullptr);
+    NavigateAndWait();
+    Select({2});
+    QVERIFY(rename->isEnabled());
+    Select({1, 2});
+    QVERIFY(!rename->isEnabled());  // one at a time
+    Select({});
+    QVERIFY(!rename->isEnabled());
+}
+
+void TestFileActions::rename_confirmed_renamesTheFileAndSelectsIt()
+{
+    NavigateAndWait();
+    window_->show();
+    QVERIFY(QTest::qWaitForWindowActive(window_.get()));
+    Select({2});  // 02.png
+    Action("action_global_rename")->trigger();
+    QLineEdit* editor = panel_->findChild<QLineEdit*>(QStringLiteral("nameEdit"));
+    QVERIFY(editor != nullptr);
+    QTRY_VERIFY(editor->hasFocus());
+    QTest::keyClicks(editor, QStringLiteral("cover"));
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    QTest::keyClick(editor, Qt::Key_Return);
+    QVERIFY(ready.wait());
+    QVERIFY(QFileInfo::exists(Data(QStringLiteral("cover.png"))));
+    QVERIFY(!QFileInfo::exists(Data(QStringLiteral("02.png"))));
+    QCOMPARE(panel_->GetCurrentNode()->name, QStringLiteral("cover.png"));
+    QVERIFY(ui_.rename_failures.isEmpty());
+}
+
+void TestFileActions::rename_nameTaken_saysWhyAndKeepsTheName()
+{
+    NavigateAndWait();
+    window_->show();
+    QVERIFY(QTest::qWaitForWindowActive(window_.get()));
+    Select({2});  // 02.png
+    Action("action_global_rename")->trigger();
+    QLineEdit* editor = panel_->findChild<QLineEdit*>(QStringLiteral("nameEdit"));
+    QVERIFY(editor != nullptr);
+    QTRY_VERIFY(editor->hasFocus());
+    QTest::keyClicks(editor, QStringLiteral("03"));
+    QTest::keyClick(editor, Qt::Key_Return);
+    QTRY_COMPARE(ui_.rename_failures.size(), 1);
+    QCOMPARE(ui_.rename_failures[0].first, QStringLiteral("02.png"));
+    QVERIFY(ui_.rename_failures[0].second.contains(QLatin1String("03.png")));
+    QVERIFY(QFileInfo::exists(Data(QStringLiteral("02.png"))));
+}
 
 void TestFileActions::init()
 {

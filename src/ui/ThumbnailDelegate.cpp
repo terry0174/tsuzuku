@@ -1,7 +1,10 @@
 #include "ui/ThumbnailDelegate.h"
 
+#include <QEvent>
+#include <QFocusEvent>
 #include <QFontMetrics>
 #include <QImage>
+#include <QLineEdit>
 #include <QPainter>
 #include <QTextLayout>
 #include <QTransform>
@@ -17,6 +20,39 @@
 namespace tsuzuku {
 
 namespace {
+
+// The line in which a name is edited: see ThumbnailDelegate::createEditor().
+class NameEdit : public QLineEdit {
+public:
+    using QLineEdit::QLineEdit;
+
+    // How much of the name is selected when it gets the focus first.
+    void SetSelectedLength(int length) { selected_length_ = length; }
+
+protected:
+    bool event(QEvent* event) override
+    {
+        if (event->type() == QEvent::ShortcutOverride) {
+            event->accept();  // the key comes here, not to a shortcut
+            return true;
+        }
+        return QLineEdit::event(event);
+    }
+
+    void focusInEvent(QFocusEvent* event) override
+    {
+        QLineEdit::focusInEvent(event);
+        // After the view selected the whole text, as it does for a line edit.
+        if (!selected_) {
+            selected_ = true;
+            setSelection(0, selected_length_);
+        }
+    }
+
+private:
+    int selected_length_ = 0;
+    bool selected_ = false;
+};
 
 constexpr int kPadding = 6;
 constexpr int kGap = 4;
@@ -330,6 +366,39 @@ QPixmap ThumbnailDelegate::SmallImageInCorner(const QIcon& icon, QSize size, qre
     }
     corner_images_.insert(key, small_image);
     return small_image;
+}
+
+QWidget* ThumbnailDelegate::createEditor(QWidget* parent, const QStyleOptionViewItem& option,
+                                         const QModelIndex& /*index*/) const
+{
+    auto* editor = new NameEdit(parent);
+    editor->setObjectName(QStringLiteral("nameEdit"));
+    editor->setFont(NameFont(option.font));
+    editor->setAlignment(Qt::AlignHCenter);  // as the names are drawn
+    return editor;
+}
+
+void ThumbnailDelegate::setEditorData(QWidget* editor, const QModelIndex& index) const
+{
+    QStyledItemDelegate::setEditorData(editor, index);  // the name
+    auto* name_edit = static_cast<NameEdit*>(editor);
+    const QString name = name_edit->text();
+    const int dot = name.lastIndexOf(u'.');
+    const bool folder = NodeKind(index.data(ThumbnailModel::KindRole).toInt()) == NodeKind::Folder;
+    name_edit->SetSelectedLength(!folder && dot > 0 ? dot : int(name.size()));
+}
+
+void ThumbnailDelegate::updateEditorGeometry(QWidget* editor, const QStyleOptionViewItem& option,
+                                             const QModelIndex& /*index*/) const
+{
+    const Layout layout =
+        ComputeLayout(thumbnail_size_, QFontMetrics(NameFont(option.font)), show_names_);
+    const QRect& cell = option.rect;
+    const int height = editor->sizeHint().height();
+    const int below_square = cell.top() + layout.padding + layout.thumbnail;
+    const int top = show_names_ ? below_square + layout.gap : below_square - height;
+    editor->setGeometry(cell.left() + layout.padding, top, cell.width() - 2 * layout.padding,
+                        height);
 }
 
 QSize ThumbnailDelegate::sizeHint(const QStyleOptionViewItem& option,

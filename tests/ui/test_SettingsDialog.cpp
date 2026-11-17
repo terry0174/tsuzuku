@@ -142,6 +142,8 @@ void TestSettingsDialog::shortcuts_list_hasTheActionsThatWorkNow()
     }
     QCOMPARE(contexts, (QStringList{QStringLiteral("Global"), QStringLiteral("Thumbnail Mode")}));
     QVERIFY(ShortcutItem(dialog, QStringLiteral("Select All")) != nullptr);
+    QCOMPARE(ShortcutItem(dialog, QStringLiteral("Rename"))->text(1),
+             Native(QKeySequence(Qt::Key_F2)));
     QCOMPARE(ShortcutItem(dialog, QStringLiteral("Select All"))->text(1),
              Native(QKeySequence(Qt::CTRL | Qt::Key_A)));
     QCOMPARE(ShortcutItem(dialog, QStringLiteral("Refresh"))->text(1),

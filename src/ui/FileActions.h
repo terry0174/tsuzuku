@@ -45,6 +45,8 @@ public:
     // Before opening many items with other programs at once.
     virtual bool ConfirmOpenMany(int count) = 0;
     virtual void SetClipboardImage(const QImage& image) = 0;
+    // Why the item called name keeps its name (rename).
+    virtual void ShowRenameFailure(const QString& name, const QString& reason) = 0;
 };
 
 // The message boxes, over parent, and the system clipboard.
@@ -56,6 +58,7 @@ public:
     void ShowDeleteFailures(const QList<FileOperationFailure>& failures, bool for_good) override;
     bool ConfirmOpenMany(int count) override;
     void SetClipboardImage(const QImage& image) override;
+    void ShowRenameFailure(const QString& name, const QString& reason) override;
 
 private:
     QWidget* parent_;
@@ -63,10 +66,12 @@ private:
 
 // The file operations of the thumbnail view as actions for the menus and the
 // shortcuts (docs/milestones/M6-thumbnail-mode.md, 檔案操作): open with an
-// external program, show in the file manager, copy the image, delete. They
-// work on the view's selection (copying, on its current image when it is
-// selected), and are enabled as it allows. Deleting asks first as the
-// settings say, then lists the folder again with the next item selected.
+// external program, show in the file manager, copy the image, delete,
+// rename. They work on the view's selection (copying, on its current image
+// when it is selected; renaming, on the only selected item), and are enabled
+// as it allows. Deleting asks first as the settings say, then lists the
+// folder again with the next item selected; renaming edits the name in its
+// cell, then lists the folder again with the item selected.
 class FileActions : public QObject {
     Q_OBJECT
 
@@ -81,8 +86,8 @@ public:
                 IFileSystemShell& shell, IFileActionsUi& ui, const ImageLoader& loader,
                 TaskScheduler& scheduler, KeyboardShortcutManager& shortcuts, QWidget* window);
 
-    // The action of KeyAction::OpenExternally, ShowInExplorer, CopyImage or
-    // MoveToTrash, for the menus.
+    // The action of KeyAction::OpenExternally, ShowInExplorer, CopyImage,
+    // MoveToTrash or Rename, for the menus.
     QAction* GetAction(KeyAction action) const;
 
     // Takes in the changed settings: the name of deleting follows
@@ -95,6 +100,8 @@ public:
     // Decodes the image in the background, then puts it on the clipboard.
     void CopyImage();
     void DeleteSelected();
+    // Edits the name of the only selected item in its cell.
+    void RenameSelected();
 
 signals:
     // For the status bar.
@@ -104,6 +111,8 @@ signals:
 
 private:
     void UpdateActions();
+    // Renames the item at path, called old_name, to name; or says why not.
+    void Rename(const VfsPath& path, const QString& old_name, const QString& name);
     // The item to select once deleted are gone: the first after them, else
     // the last before them.
     std::optional<VfsPath> ItemAfter(const QStringList& deleted) const;
