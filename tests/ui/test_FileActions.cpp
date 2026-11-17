@@ -73,6 +73,9 @@ public:
     {
         progress_titles << title;
         progress_doing << doing;
+        // As the dialog: gone when the job finishes.
+        progress_shown = true;
+        QObject::connect(&job, &FileJob::Finished, [this] { progress_shown = false; });
         if (on_progress) {
             on_progress(job);
         }
@@ -87,6 +90,7 @@ public:
     {
         paste_failures = failures;
         paste_failures_moved = move;
+        progress_shown_with_failures = progress_shown;
     }
 
     bool answer = true;
@@ -100,6 +104,8 @@ public:
     bool answer_for_all = false;
     QList<std::pair<QString, int>> conflicts;  // name, how many after it
     QStringList progress_titles;
+    bool progress_shown = false;
+    bool progress_shown_with_failures = false;
     QStringList progress_doing;  // with %1 for the item
     std::function<void(FileJob&)> on_progress;
     QStringList cannot_paste;
@@ -654,6 +660,8 @@ void TestFileActions::paste_someFail_showsTheFailures()
     QCOMPARE(ui_.paste_failures.size(), 1);
     QCOMPARE(ui_.paste_failures[0].path, Other(QStringLiteral("missing.png")));
     QVERIFY(ui_.paste_failures_moved);
+    // Not over the progress: it is gone first.
+    QVERIFY(!ui_.progress_shown_with_failures);
     QVERIFY(QFileInfo::exists(Data(QStringLiteral("a.png"))));
     QCOMPARE(SelectedNames(), QStringList{QStringLiteral("a.png")});
 }

@@ -557,15 +557,18 @@ void FileActions::StartJob(FileJob::Work work, const QString& title, const QStri
                            std::function<void()> finished)
 {
     job_ = new FileJob(std::move(work), this);
+    job_->Start();
+    UpdateActions();  // the other file operations wait
+    // The progress first: when the job is done, it goes before the results
+    // are shown (Finished() reaches the connections in the order they were
+    // made; the job ends through the event loop, after this).
+    ui_.ShowProgress(*job_, title, doing);
     connect(job_, &FileJob::Finished, this, [this, finished = std::move(finished)] {
         job_->deleteLater();  // once its signal has returned
         job_ = nullptr;
         finished();
         UpdateActions();
     });
-    job_->Start();
-    UpdateActions();  // the other file operations wait
-    ui_.ShowProgress(*job_, title, doing);
 }
 
 void FileActions::OnPasteFinished(const TransferResult& result,
