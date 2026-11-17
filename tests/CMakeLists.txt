@@ -196,6 +196,10 @@ tsuzuku_add_test(test_FileActions
     SOURCES ui/test_FileActions.cpp core/FakeShell.h image/TestImages.h
     LIBRARIES tsuzuku_ui
 )
+tsuzuku_add_test(test_FileClipboard
+    SOURCES ui/test_FileClipboard.cpp
+    LIBRARIES tsuzuku_ui
+)
 tsuzuku_add_test(test_SettingsDialog
     SOURCES ui/test_SettingsDialog.cpp
     LIBRARIES tsuzuku_ui

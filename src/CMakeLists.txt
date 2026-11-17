@@ -125,6 +125,8 @@ qt_add_library(tsuzuku_ui STATIC
     ui/ErrorText.h
     ui/FileActions.cpp
     ui/FileActions.h
+    ui/FileClipboard.cpp
+    ui/FileClipboard.h
     ui/Icons.cpp
     ui/Icons.h
     ui/MainWindow.cpp
