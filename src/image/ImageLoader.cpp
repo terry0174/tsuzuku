@@ -35,6 +35,32 @@ std::nullopt_t Fail(LoadError failure, LoadError* error)
     return std::nullopt;
 }
 
+// Scales image down to fit in box with Qt's smooth scaling. The size comes
+// from original, the image's own size, of which image may be a smaller
+// decoding: every format gives a thumbnail of the same size. Never enlarges.
+// Sets size to the size wanted and adds the time scaling took to ms; false
+// when memory runs out.
+bool ScaleToFit(QImage& image, QSize original, QSize box, QSize* size, double* ms)
+{
+    *size = FitWithin(original, box);
+    if (image.width() < size->width() || image.height() < size->height()) {
+        *size = FitWithin(image.size(), box);  // the decoder gave less than expected
+    }
+    if (image.size() == *size) {
+        return true;
+    }
+    QElapsedTimer timer;
+    timer.start();
+    QImage scaled = image.scaled(*size, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+    if (scaled.isNull()) {
+        return false;
+    }
+    scaled.setColorSpace(image.colorSpace());
+    image = std::move(scaled);
+    *ms += Milliseconds(timer);
+    return true;
+}
+
 }  // namespace
 
 ImageLoader::ImageLoader(Vfs& vfs) : vfs_(vfs)
@@ -157,6 +183,29 @@ std::optional<LoadedImage> ImageLoader::Decode(const VfsPath& path, QByteArrayVi
     loaded.bit_depth = decoded->bit_depth;
     loaded.frame_count = decoded->frame_count;
     loaded.warnings = decoded->warnings;
+    loaded.decoded_size = OrientedSize(decoded->image.size(), decoded->orientation);
+    const auto fail_to_scale = [&failure, &fail](QSize size) {
+        failure.stage = LoadError::Stage::Scale;
+        return fail(
+            LoadError::Reason::OutOfMemory,
+            QStringLiteral("cannot scale to %1 x %2 pixels").arg(size.width()).arg(size.height()));
+    };
+    // A thumbnail is scaled down before its colours are converted and it is
+    // turned upright: on the small image both cost little. Not CMYK, which Qt
+    // would turn into RGB the simple way, without its profile, to scale it.
+    // The decoded image is in the orientation still to apply; FitWithin()
+    // gives the same size turned, so it ends as large as if fitted upright.
+    double scale_ms = 0.0;
+    if (options.fit_within && decoded->image.format() != QImage::Format_CMYK8888) {
+        const QSize original =
+            OrientedSize(OrientedSize(info->size, info->orientation), decoded->orientation);
+        QSize size;
+        if (!ScaleToFit(decoded->image, original,
+                        OrientedSize(*options.fit_within, decoded->orientation), &size,
+                        &scale_ms)) {
+            return fail_to_scale(size);
+        }
+    }
     // The decoded image is moved on, so that changing it does not copy it.
     QImage image;
     if (decoded->srgb) {
@@ -183,34 +232,16 @@ std::optional<LoadedImage> ImageLoader::Decode(const VfsPath& path, QByteArrayVi
                                                         .arg(info->size.width())
                                                         .arg(info->size.height()));
     }
-    loaded.decoded_size = loaded.image.size();
-    loaded.decode_ms = Milliseconds(timer);
-
     if (options.fit_within) {
-        // The thumbnail's size comes from the image's own size, the same for
-        // every format whatever size its decoder produced.
-        const QSize upright = OrientedSize(info->size, info->orientation);
-        QSize size = FitWithin(upright, *options.fit_within);
-        if (loaded.image.width() < size.width() || loaded.image.height() < size.height()) {
-            size = FitWithin(loaded.image.size(), *options.fit_within);  // never enlarged
-        }
-        if (loaded.image.size() != size) {
-            QElapsedTimer scale_timer;
-            scale_timer.start();
-            QImage scaled =
-                loaded.image.scaled(size, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
-            if (scaled.isNull()) {
-                failure.stage = LoadError::Stage::Scale;
-                return fail(LoadError::Reason::OutOfMemory,
-                            QStringLiteral("cannot scale to %1 x %2 pixels")
-                                .arg(size.width())
-                                .arg(size.height()));
-            }
-            scaled.setColorSpace(loaded.image.colorSpace());
-            loaded.image = std::move(scaled);
-            loaded.scale_ms = Milliseconds(scale_timer);
+        // CMYK images, scaled only now; for the others nothing is left to do.
+        QSize size;
+        if (!ScaleToFit(loaded.image, OrientedSize(info->size, info->orientation),
+                        *options.fit_within, &size, &scale_ms)) {
+            return fail_to_scale(size);
         }
     }
+    loaded.scale_ms = scale_ms;
+    loaded.decode_ms = Milliseconds(timer) - scale_ms;
 
     const QString extension = QFileInfo(path.GetName()).suffix();
     if (!extension.isEmpty() && !MatchesExtension(format, extension)) {
