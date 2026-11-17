@@ -35,6 +35,7 @@ constexpr DefaultShortcut kDefaults[] = {
     {KeyContext::Global, KeyAction::ShowInExplorer, "Ctrl+Shift+E"},
     {KeyContext::Global, KeyAction::OpenExternally, ""},
     {KeyContext::Global, KeyAction::MoveToTrash, "Delete"},
+    {KeyContext::Global, KeyAction::Rename, "F2"},
 
     {KeyContext::PreviewMode, KeyAction::NextImage, "Right"},
     {KeyContext::PreviewMode, KeyAction::PreviousImage, "Left"},

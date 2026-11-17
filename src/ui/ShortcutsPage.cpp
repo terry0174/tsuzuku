@@ -186,6 +186,8 @@ QString ShortcutsPage::ActionText(KeyAction action)
             return tr("Open with External Program");
         case KeyAction::MoveToTrash:
             return tr("Delete");
+        case KeyAction::Rename:
+            return tr("Rename");
         case KeyAction::NextImage:
             return tr("Next Image");
         case KeyAction::PreviousImage:

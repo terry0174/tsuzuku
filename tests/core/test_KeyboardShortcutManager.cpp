@@ -65,6 +65,7 @@ void TestKeyboardShortcutManager::defaults_noSettings_followProjectPlan()
     QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::Refresh), Keys("F5"));
     QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::Settings), Keys("Ctrl+,"));
     QVERIFY(manager.GetShortcut(KeyContext::Global, KeyAction::OpenExternally).isEmpty());
+    QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::Rename), Keys("F2"));
     QCOMPARE(manager.GetShortcut(KeyContext::PreviewMode, KeyAction::NextImage), Keys("Right"));
     QCOMPARE(manager.GetShortcut(KeyContext::PreviewMode, KeyAction::ZoomIn), Keys("Ctrl+="));
     QCOMPARE(manager.GetShortcut(KeyContext::ThumbnailMode, KeyAction::OpenSelected),
@@ -73,7 +74,7 @@ void TestKeyboardShortcutManager::defaults_noSettings_followProjectPlan()
              Keys("Ctrl+-"));
     QCOMPARE(manager.GetShortcut(KeyContext::ReadingMode, KeyAction::PageUp), Keys("Shift+Space"));
     QCOMPARE(manager.GetShortcut(KeyContext::ReadingMode, KeyAction::GoToPage), Keys("Ctrl+G"));
-    QCOMPARE(manager.GetAllShortcuts(KeyContext::Global).size(), std::size_t{19});
+    QCOMPARE(manager.GetAllShortcuts(KeyContext::Global).size(), std::size_t{20});
     QCOMPARE(manager.GetAllShortcuts(KeyContext::PreviewMode).size(), std::size_t{17});
     QCOMPARE(manager.GetAllShortcuts(KeyContext::ThumbnailMode).size(), std::size_t{8});
     QCOMPARE(manager.GetAllShortcuts(KeyContext::ReadingMode).size(), std::size_t{10});

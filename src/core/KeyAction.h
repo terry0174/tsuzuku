@@ -30,6 +30,7 @@ enum class KeyAction {
     ShowInExplorer,
     OpenExternally,
     MoveToTrash,
+    Rename,
 
     // Preview mode (some also in reading mode)
     NextImage,

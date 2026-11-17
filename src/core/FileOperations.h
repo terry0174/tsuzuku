@@ -52,6 +52,21 @@ struct DeleteResult {
     QList<FileOperationFailure> failed;
 };
 
+// Why a new name was refused (FileOperations::Rename()).
+enum class RenameProblem {
+    None,
+    EmptyName,    // nothing but spaces
+    InvalidName,  // what the file system does not take in a name
+    NameTaken,    // another item in the folder has the name
+    Failed,       // the system refused; RenameResult::reason says why
+};
+
+struct RenameResult {
+    RenameProblem problem = RenameProblem::None;
+    QString new_path;  // when renamed, or when the name is the same
+    QString reason;    // the system's message, when Failed
+};
+
 // The file operations of the views (docs/milestones/M6-thumbnail-mode.md,
 // 檔案操作) on paths of the file system, writing to the log what happened to
 // each item. Asking the user first is up to the caller.
@@ -73,6 +88,13 @@ public:
     // argument, or with the associated program when program is empty.
     // Returns the paths that could not be opened.
     QStringList OpenExternally(const QStringList& paths, const QString& program);
+    // Renames the file or folder at path to new_name, a name in the same
+    // folder; spaces at both ends are dropped, and the same name does
+    // nothing. Refused: no name, a name the file system does not take (on
+    // Windows also \ : * ? " < > |, device names such as CON or NUL, and a
+    // dot at the end), or the name of another item there. Changing only the
+    // case is a new name.
+    RenameResult Rename(const QString& path, const QString& new_name);
 
 private:
     IFileSystemShell& shell_;

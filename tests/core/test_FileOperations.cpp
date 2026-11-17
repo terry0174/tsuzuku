@@ -52,6 +52,16 @@ private slots:
     void openExternally_folder_opensItWithTheFileManager();
     void openExternally_failure_isReported();
     void showInFileManager_givesTheFolderAndTheFiles();
+    void rename_file_renamesItAndLogsIt();
+    void rename_folder_renamesIt();
+    void rename_onlyTheCase_renamesIt();
+    void rename_sameName_doesNothing();
+    void rename_spacesAround_areDropped();
+    void rename_nameTaken_isRefused();
+    void rename_emptyName_isRefused();
+    void rename_invalidName_isRefused_data();
+    void rename_invalidName_isRefused();
+    void rename_missingItem_failsWithAReason();
     void systemShell_moveMissingFileToTrash_failsWithAReason();
     void systemShell_deleteFile_removesIt();
     void systemShell_deleteReadOnlyFile_removesIt();
@@ -174,6 +184,130 @@ void TestFileOperations::showInFileManager_givesTheFolderAndTheFiles()
     QCOMPARE(shell.shown.size(), 1);
     QCOMPARE(shell.shown[0].first, QStringLiteral("D:/作品A"));
     QCOMPARE(shell.shown[0].second, files);
+}
+
+void TestFileOperations::rename_file_renamesItAndLogsIt()
+{
+    CreateFile(Path(QStringLiteral("001.jpg")));
+    FakeShell shell;
+    FileOperations operations(shell);
+    QTest::ignoreMessage(QtInfoMsg,
+                         QRegularExpression(QStringLiteral("Renamed.*001\\.jpg.*封面\\.jpg")));
+    const RenameResult result =
+        operations.Rename(Path(QStringLiteral("001.jpg")), QStringLiteral("封面.jpg"));
+    QCOMPARE(result.problem, RenameProblem::None);
+    QCOMPARE(result.new_path, Path(QStringLiteral("封面.jpg")));
+    QVERIFY(QFileInfo::exists(Path(QStringLiteral("封面.jpg"))));
+    QVERIFY(!QFileInfo::exists(Path(QStringLiteral("001.jpg"))));
+}
+
+void TestFileOperations::rename_folder_renamesIt()
+{
+    QVERIFY(QDir().mkpath(Path(QStringLiteral("作品A"))));
+    CreateFile(Path(QStringLiteral("作品A/001.jpg")));
+    FakeShell shell;
+    FileOperations operations(shell);
+    QTest::ignoreMessage(QtInfoMsg, QRegularExpression(QStringLiteral("Renamed")));
+    const RenameResult result =
+        operations.Rename(Path(QStringLiteral("作品A")), QStringLiteral("作品B"));
+    QCOMPARE(result.problem, RenameProblem::None);
+    QVERIFY(QFileInfo::exists(Path(QStringLiteral("作品B/001.jpg"))));
+}
+
+void TestFileOperations::rename_onlyTheCase_renamesIt()
+{
+    // On Windows the same name for the file system: still a new name.
+    CreateFile(Path(QStringLiteral("cover.jpg")));
+    FakeShell shell;
+    FileOperations operations(shell);
+    QTest::ignoreMessage(QtInfoMsg, QRegularExpression(QStringLiteral("Renamed")));
+    const RenameResult result =
+        operations.Rename(Path(QStringLiteral("cover.jpg")), QStringLiteral("Cover.jpg"));
+    QCOMPARE(result.problem, RenameProblem::None);
+    QCOMPARE(QDir(dir_->path()).entryList(QDir::Files), QStringList{QStringLiteral("Cover.jpg")});
+}
+
+void TestFileOperations::rename_sameName_doesNothing()
+{
+    CreateFile(Path(QStringLiteral("001.jpg")));
+    FakeShell shell;
+    FileOperations operations(shell);
+    const RenameResult result =
+        operations.Rename(Path(QStringLiteral("001.jpg")), QStringLiteral("001.jpg"));
+    QCOMPARE(result.problem, RenameProblem::None);
+    QCOMPARE(result.new_path, Path(QStringLiteral("001.jpg")));
+}
+
+void TestFileOperations::rename_spacesAround_areDropped()
+{
+    CreateFile(Path(QStringLiteral("001.jpg")));
+    FakeShell shell;
+    FileOperations operations(shell);
+    QTest::ignoreMessage(QtInfoMsg, QRegularExpression(QStringLiteral("Renamed")));
+    const RenameResult result =
+        operations.Rename(Path(QStringLiteral("001.jpg")), QStringLiteral("  002.jpg  "));
+    QCOMPARE(result.problem, RenameProblem::None);
+    QCOMPARE(result.new_path, Path(QStringLiteral("002.jpg")));
+}
+
+void TestFileOperations::rename_nameTaken_isRefused()
+{
+    CreateFile(Path(QStringLiteral("001.jpg")));
+    QVERIFY(QDir().mkpath(Path(QStringLiteral("002.jpg"))));  // a folder: taken all the same
+    FakeShell shell;
+    FileOperations operations(shell);
+    const RenameResult result =
+        operations.Rename(Path(QStringLiteral("001.jpg")), QStringLiteral("002.jpg"));
+    QCOMPARE(result.problem, RenameProblem::NameTaken);
+    QVERIFY(QFileInfo(Path(QStringLiteral("001.jpg"))).isFile());
+}
+
+void TestFileOperations::rename_emptyName_isRefused()
+{
+    CreateFile(Path(QStringLiteral("001.jpg")));
+    FakeShell shell;
+    FileOperations operations(shell);
+    QCOMPARE(operations.Rename(Path(QStringLiteral("001.jpg")), QStringLiteral("   ")).problem,
+             RenameProblem::EmptyName);
+    QVERIFY(QFileInfo::exists(Path(QStringLiteral("001.jpg"))));
+}
+
+void TestFileOperations::rename_invalidName_isRefused_data()
+{
+    QTest::addColumn<QString>("name");
+    QTest::newRow("path") << QStringLiteral("a/b.jpg");
+    QTest::newRow("this folder") << QStringLiteral(".");
+    QTest::newRow("the parent") << QStringLiteral("..");
+#ifdef Q_OS_WIN
+    // What Windows does not take in a name.
+    for (const char* name :
+         {"a\\b.jpg", "a:b.jpg", "a*b.jpg", "a?b.jpg", "a\"b.jpg", "a<b.jpg", "a>b.jpg", "a|b.jpg",
+          "CON", "nul.txt", "Com1.jpg", "LPT9", "name.", "tab\tname"}) {
+        QTest::newRow(name) << QString::fromUtf8(name);
+    }
+#endif
+}
+
+void TestFileOperations::rename_invalidName_isRefused()
+{
+    QFETCH(QString, name);
+    CreateFile(Path(QStringLiteral("001.jpg")));
+    FakeShell shell;
+    FileOperations operations(shell);
+    QCOMPARE(operations.Rename(Path(QStringLiteral("001.jpg")), name).problem,
+             RenameProblem::InvalidName);
+    QCOMPARE(QDir(dir_->path()).entryList(QDir::Files), QStringList{QStringLiteral("001.jpg")});
+}
+
+void TestFileOperations::rename_missingItem_failsWithAReason()
+{
+    FakeShell shell;
+    FileOperations operations(shell);
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("Cannot rename")));
+    const RenameResult result =
+        operations.Rename(Path(QStringLiteral("missing.jpg")), QStringLiteral("found.jpg"));
+    QCOMPARE(result.problem, RenameProblem::Failed);
+    QVERIFY(!result.reason.isEmpty());
 }
 
 void TestFileOperations::systemShell_moveMissingFileToTrash_failsWithAReason()

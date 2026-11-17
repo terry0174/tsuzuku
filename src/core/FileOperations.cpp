@@ -38,6 +38,41 @@ QStringList NativePaths(const QStringList& paths)
     return native;
 }
 
+// Whether the file system takes name as the name of an item (not empty).
+bool IsValidName(const QString& name)
+{
+    if (name == QLatin1String(".") || name == QLatin1String("..") || name.contains(u'/')) {
+        return false;
+    }
+#ifdef Q_OS_WIN
+    for (const QChar c : name) {
+        if (c.unicode() < 0x20 || QStringLiteral("\\:*?\"<>|").contains(c)) {
+            return false;
+        }
+    }
+    // Windows drops a dot at the end, and keeps the names of devices, also
+    // with an extension (nul.txt).
+    if (name.endsWith(u'.')) {
+        return false;
+    }
+    const QString base = name.section(u'.', 0, 0).toUpper();
+    if (base == QLatin1String("CON") || base == QLatin1String("PRN") ||
+        base == QLatin1String("AUX") || base == QLatin1String("NUL")) {
+        return false;
+    }
+    if (base.size() == 4 &&
+        (base.startsWith(QLatin1String("COM")) || base.startsWith(QLatin1String("LPT"))) &&
+        base.back().isDigit()) {
+        return false;
+    }
+#else
+    if (name.contains(QChar(0))) {
+        return false;
+    }
+#endif
+    return true;
+}
+
 #ifdef Q_OS_WIN
 // Windows refuses to delete a read-only file or folder; the user asked for
 // it. False when it was not read-only, or stays so. The attribute itself:
@@ -254,6 +289,43 @@ QStringList FileOperations::OpenExternally(const QStringList& paths, const QStri
         }
     }
     return failed;
+}
+
+RenameResult FileOperations::Rename(const QString& path, const QString& new_name)
+{
+    RenameResult result;
+    const QString name = new_name.trimmed();
+    if (name.isEmpty()) {
+        result.problem = RenameProblem::EmptyName;
+        return result;
+    }
+    if (!IsValidName(name)) {
+        result.problem = RenameProblem::InvalidName;
+        return result;
+    }
+    const QFileInfo info(path);
+    if (name == info.fileName()) {
+        result.new_path = path;
+        return result;
+    }
+    const QString target = info.dir().filePath(name);
+    const QFileInfo target_info(target);
+    // The same item when only the case changes where the case does not count.
+    if ((target_info.exists() || target_info.isSymLink()) && target_info != info) {
+        result.problem = RenameProblem::NameTaken;
+        return result;
+    }
+    QFile file(path);
+    if (!file.rename(target)) {
+        result.problem = RenameProblem::Failed;
+        result.reason = file.errorString();
+        qCWarning(lcVfs).noquote() << "Cannot rename" << QDir::toNativeSeparators(path) << "to"
+                                   << name << ":" << result.reason;
+        return result;
+    }
+    qCInfo(lcVfs).noquote() << "Renamed:" << QDir::toNativeSeparators(path) << "->" << name;
+    result.new_path = target;
+    return result;
 }
 
 }  // namespace tsuzuku
