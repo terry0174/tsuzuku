@@ -259,7 +259,10 @@ void ThumbnailDelegate::paint(QPainter* painter, const QStyleOptionViewItem& opt
     } else if (const QPixmap corner = SmallImageInCorner(item.icon, layout.icon,
                                                          painter->device()->devicePixelRatioF());
                !corner.isNull()) {
-        // At its own size (M3: system icons are not enlarged), in the middle.
+        // In the middle, at the size of its image in logical pixels, as the
+        // icon is drawn at 100 % (M3: system icons are not enlarged to the
+        // square). On a high-DPI screen it is scaled with the screen, as is
+        // any icon without a larger image.
         const QSize size = corner.size().boundedTo(layout.icon);
         painter->save();
         painter->setRenderHint(QPainter::SmoothPixmapTransform);

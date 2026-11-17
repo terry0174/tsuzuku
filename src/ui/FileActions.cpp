@@ -57,6 +57,9 @@ QString ShowInFileManagerText()
 #endif
 }
 
+// The files of the items. There are no items inside archives (path.inner)
+// yet: M9, which opens archives, keeps them from being deleted or opened by
+// themselves (docs/roadmap.md, pending list).
 QStringList HostsOf(const QList<VfsNode>& items)
 {
     QStringList paths;
