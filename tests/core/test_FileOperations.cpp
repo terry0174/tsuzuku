@@ -55,6 +55,7 @@ private slots:
     void systemShell_moveMissingFileToTrash_failsWithAReason();
     void systemShell_deleteFile_removesIt();
     void systemShell_deleteReadOnlyFile_removesIt();
+    void systemShell_deleteReadOnlyFolder_removesIt();
     void systemShell_deleteFolder_removesItWithItsContent();
     void systemShell_deleteFolderWithLink_keepsWhatTheLinkPointsTo();
     void systemShell_deleteLink_keepsWhatItPointsTo();
@@ -203,6 +204,28 @@ void TestFileOperations::systemShell_deleteReadOnlyFile_removesIt()
     QString error;
     QVERIFY2(shell.DeletePermanently(path, &error), qPrintable(error));
     QVERIFY(!QFileInfo::exists(path));
+}
+
+void TestFileOperations::systemShell_deleteReadOnlyFolder_removesIt()
+{
+    // Folders copied from a disc are often read-only, which Windows refuses
+    // to remove. Empty ones: elsewhere a folder without write permission
+    // keeps what it holds, which is not what this is about.
+    const QFileDevice::Permissions read_only = QFileDevice::ReadOwner | QFileDevice::ExeOwner |
+                                               QFileDevice::ReadUser | QFileDevice::ExeUser;
+    const QString folder = Path(QStringLiteral("read-only"));
+    QVERIFY(QDir().mkpath(folder));
+    QVERIFY(QFile::setPermissions(folder, read_only));
+    const QString parent = Path(QStringLiteral("作品A"));
+    QVERIFY(QDir().mkpath(parent + QStringLiteral("/第1話")));
+    CreateFile(parent + QStringLiteral("/001.jpg"));
+    QVERIFY(QFile::setPermissions(parent + QStringLiteral("/第1話"), read_only));
+    SystemShell shell;
+    QString error;
+    QVERIFY2(shell.DeletePermanently(folder, &error), qPrintable(error));
+    QVERIFY(!QFileInfo::exists(folder));
+    QVERIFY2(shell.DeletePermanently(parent, &error), qPrintable(error));
+    QVERIFY(!QFileInfo::exists(parent));
 }
 
 void TestFileOperations::systemShell_deleteFolder_removesItWithItsContent()

@@ -38,6 +38,20 @@ QStringList NativePaths(const QStringList& paths)
     return native;
 }
 
+#ifdef Q_OS_WIN
+// Windows refuses to delete a read-only file or folder; the user asked for
+// it. False when it was not read-only, or stays so. The attribute itself:
+// Qt does not report it for folders.
+bool MakeWritable(const QString& path)
+{
+    const QString native = QDir::toNativeSeparators(path);
+    const auto* name = reinterpret_cast<const wchar_t*>(native.utf16());
+    const DWORD attributes = GetFileAttributesW(name);
+    return attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_READONLY) != 0 &&
+           SetFileAttributesW(name, attributes & ~DWORD(FILE_ATTRIBUTE_READONLY)) != 0;
+}
+#endif
+
 // Deletes path for good: a folder with all it holds, a link by itself. Goes on
 // after a failure, so that as much as possible is deleted; error keeps the
 // first failure, with the path of the item inside top that failed.
@@ -63,7 +77,16 @@ bool DeleteTree(const QString& path, const QString& top, QString* error)
         if (!deleted) {
             return false;
         }
-        return QDir().rmdir(path) || fail(qt_error_string());
+        if (QDir().rmdir(path)) {
+            return true;
+        }
+        const QString reason = qt_error_string();
+#ifdef Q_OS_WIN
+        if (MakeWritable(path) && QDir().rmdir(path)) {
+            return true;
+        }
+#endif
+        return fail(reason);
     }
     QFile file(path);
     if (file.remove()) {
@@ -75,11 +98,7 @@ bool DeleteTree(const QString& path, const QString& top, QString* error)
     if (link && QDir().rmdir(path)) {
         return true;
     }
-    // Windows refuses to delete a read-only file; the user asked for it.
-    if (!link && !file.permissions().testFlag(QFileDevice::WriteUser) &&
-        file.setPermissions(file.permissions() | QFileDevice::WriteUser |
-                            QFileDevice::WriteOwner) &&
-        file.remove()) {
+    if (!link && MakeWritable(path) && file.remove()) {
         return true;
     }
 #endif
