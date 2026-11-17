@@ -12,6 +12,8 @@ qt_add_library(tsuzuku_core STATIC
     core/KeyAction.h
     core/KeyboardShortcutManager.cpp
     core/KeyboardShortcutManager.h
+    core/SettingSteps.cpp
+    core/SettingSteps.h
     core/Settings.cpp
     core/Settings.h
     core/ThemePreference.h

@@ -330,7 +330,7 @@ M6 通過後，接著進行第一階段的階段驗收（development_process「�
 
 每一項都先寫測試再實作。
 
-- [ ] 1. **設定與縮圖大小的級距**：新的鍵 `viewer.thumbnail_mode.show_filenames`、`file_operations.confirm_move_to_trash`、`file_operations.external_program`、`file_operations.use_trash`、`performance.read_thread_count`、`cache.thumbnail_memory_limit_mb`；各項設定的寫入；縮圖大小的十級與上一級、下一級
+- [x] 1. **設定與縮圖大小的級距**：新的鍵 `viewer.thumbnail_mode.show_filenames`、`file_operations.confirm_move_to_trash`、`file_operations.external_program`、`file_operations.use_trash`、`performance.read_thread_count`、`cache.thumbnail_memory_limit_mb`；各項設定的寫入；縮圖大小的十級與上一級、下一級
   - 測試：`test_Settings`（新的鍵的預設值、範圍外與型別不對的值、寫入後重新讀取）；縮圖大小的級距（級距上與不在級距上的值、兩端）
 - [ ] 2. **選取與縮圖模式的快速鍵**：多選；縮圖模式的動作由快速鍵系統建立（選取上下左右、開啟、全選）；狀態列的選取資訊
   - 測試：`test_ThumbnailPanel`（多選、全選、改寫快速鍵後新的按鍵有效、Enter 開啟目前的項目）；`test_MainWindow`（狀態列：選取一個、多個）
@@ -404,6 +404,11 @@ M6 通過後，接著進行第一階段的階段驗收（development_process「�
 9. **補充需求**：數字的設定除了字體大小，都以級距加滑桿選擇，不直接輸入（見「設定介面」）
 
 ## 實作時的決定
+
+1. **設定的寫入與級距**：
+   - 寫入設定時把數字限制在有效的範圍內（例如字體大小 5 變成 8、0 以下是「依系統」），之後讀出的一定是寫入的值
+   - 所有數字設定的級距放在 `core/SettingSteps.h`，縮圖面板（Ctrl+滾輪）與設定對話框（滑桿）共用；另以測試確認每一組都是遞增、包含預設值，而且每一級都是設定檔接受的值
+   - 上一級、下一級：不在級距上的值跳到最接近的上一級或下一級，到兩端停住；滑桿顯示不在級距上的值時，停在最接近的一級（剛好在中間時取較小的）
 
 ## 驗收說明
 

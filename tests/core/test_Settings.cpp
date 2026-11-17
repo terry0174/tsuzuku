@@ -46,6 +46,13 @@ private slots:
     void load_keyboardShortcuts_returnsObject();
     void load_theme_readsEveryTheme_data();
     void load_theme_readsEveryTheme();
+    void load_readThreadCount_checksRange_data();
+    void load_readThreadCount_checksRange();
+    void load_thumbnailMemoryLimit_checksRange_data();
+    void load_thumbnailMemoryLimit_checksRange();
+    void load_fileOperationsAndNamesInvalidValues_useDefaults();
+    void setters_thenSaveAndLoad_keepTheValues();
+    void setters_valuesOutOfRange_areClamped();
 
 private:
     QString SettingsPath() const { return dir_->filePath(QStringLiteral("settings.json")); }
@@ -91,8 +98,14 @@ void TestSettings::load_missingFile_usesDefaults()
     QCOMPARE(settings.GetFontSize(), 0);
     QCOMPARE(settings.GetTheme(), ThemePreference::Dark);
     QCOMPARE(settings.GetThumbnailSize(), 200);
+    QVERIFY(settings.GetShowFilenames());
     QCOMPARE(settings.GetMaxImageMegapixels(), 100);
     QCOMPARE(settings.GetThreadCount(), 0);
+    QCOMPARE(settings.GetReadThreadCount(), 2);
+    QCOMPARE(settings.GetThumbnailMemoryLimitMb(), 256);
+    QVERIFY(settings.GetConfirmMoveToTrash());
+    QVERIFY(settings.GetUseTrash());
+    QVERIFY(settings.GetExternalProgram().isEmpty());
     QCOMPARE(settings.GetSortOptions(), SortOptions{});
     QVERIFY(settings.GetLastLocation().host.isEmpty());
     QVERIFY(settings.GetKeyboardShortcuts().isEmpty());
@@ -145,9 +158,17 @@ void TestSettings::save_writesEveryKnownKey()
     QCOMPARE(last.value(QStringLiteral("inner")), QJsonValue(QString()));
     const QJsonObject thumbnails = viewer.value(QStringLiteral("thumbnail_mode")).toObject();
     QCOMPARE(thumbnails.value(QStringLiteral("thumbnail_size")).toInt(), 200);
+    QCOMPARE(thumbnails.value(QStringLiteral("show_filenames")), QJsonValue(true));
     const QJsonObject performance = root.value(QStringLiteral("performance")).toObject();
     QCOMPARE(performance.value(QStringLiteral("max_image_megapixels")).toInt(), 100);
     QCOMPARE(performance.value(QStringLiteral("thread_count")).toInt(-1), 0);
+    QCOMPARE(performance.value(QStringLiteral("read_thread_count")).toInt(), 2);
+    const QJsonObject cache = root.value(QStringLiteral("cache")).toObject();
+    QCOMPARE(cache.value(QStringLiteral("thumbnail_memory_limit_mb")).toInt(), 256);
+    const QJsonObject files = root.value(QStringLiteral("file_operations")).toObject();
+    QCOMPARE(files.value(QStringLiteral("confirm_move_to_trash")), QJsonValue(true));
+    QCOMPARE(files.value(QStringLiteral("use_trash")), QJsonValue(true));
+    QCOMPARE(files.value(QStringLiteral("external_program")), QJsonValue(QString()));
     QVERIFY(root.value(QStringLiteral("keyboard_shortcuts")).isObject());
 }
 
@@ -496,6 +517,147 @@ void TestSettings::load_theme_readsEveryTheme()
     const Settings::LoadResult result = settings.Load();
     QCOMPARE(settings.GetTheme(), expected);
     QCOMPARE(result.warnings.isEmpty(), valid);
+}
+
+void TestSettings::load_readThreadCount_checksRange_data()
+{
+    QTest::addColumn<QByteArray>("value");
+    QTest::addColumn<int>("expected");
+    QTest::newRow("one") << QByteArray("1") << 1;
+    QTest::newRow("largest") << QByteArray("8") << 8;
+    QTest::newRow("zero") << QByteArray("0") << 2;
+    QTest::newRow("too large") << QByteArray("9") << 2;
+    QTest::newRow("fraction") << QByteArray("1.5") << 2;
+    QTest::newRow("text") << QByteArray("\"4\"") << 2;
+}
+
+void TestSettings::load_readThreadCount_checksRange()
+{
+    QFETCH(QByteArray, value);
+    QFETCH(int, expected);
+    WriteSettingsFile(R"({ "performance": { "read_thread_count": )" + value + "} }");
+    Settings settings(SettingsPath());
+    settings.Load();
+    QCOMPARE(settings.GetReadThreadCount(), expected);
+}
+
+void TestSettings::load_thumbnailMemoryLimit_checksRange_data()
+{
+    QTest::addColumn<QByteArray>("value");
+    QTest::addColumn<int>("expected");
+    QTest::newRow("smallest") << QByteArray("64") << 64;
+    QTest::newRow("between steps") << QByteArray("300") << 300;
+    QTest::newRow("largest") << QByteArray("4096") << 4096;
+    QTest::newRow("too small") << QByteArray("63") << 256;
+    QTest::newRow("too large") << QByteArray("4097") << 256;
+    QTest::newRow("fraction") << QByteArray("100.5") << 256;
+}
+
+void TestSettings::load_thumbnailMemoryLimit_checksRange()
+{
+    QFETCH(QByteArray, value);
+    QFETCH(int, expected);
+    WriteSettingsFile(R"({ "cache": { "thumbnail_memory_limit_mb": )" + value + "} }");
+    Settings settings(SettingsPath());
+    settings.Load();
+    QCOMPARE(settings.GetThumbnailMemoryLimitMb(), expected);
+}
+
+void TestSettings::load_fileOperationsAndNamesInvalidValues_useDefaults()
+{
+    WriteSettingsFile(R"({
+        "file_operations": { "confirm_move_to_trash": "no", "use_trash": 0, "external_program": 5 },
+        "viewer": { "thumbnail_mode": { "show_filenames": "false" } }
+    })");
+    Settings settings(SettingsPath());
+    const Settings::LoadResult result = settings.Load();
+    QCOMPARE(result.warnings.size(), 4);
+    QVERIFY(settings.GetConfirmMoveToTrash());
+    QVERIFY(settings.GetUseTrash());
+    QVERIFY(settings.GetExternalProgram().isEmpty());
+    QVERIFY(settings.GetShowFilenames());
+}
+
+void TestSettings::setters_thenSaveAndLoad_keepTheValues()
+{
+    const QJsonObject shortcuts{
+        {QStringLiteral("thumbnail_mode"),
+         QJsonObject{{QStringLiteral("select_all"), QStringLiteral("Ctrl+Shift+A")}}},
+    };
+    const QString program = QStringLiteral("C:/Program Files/看圖/viewer.exe");
+    {
+        Settings settings(SettingsPath());
+        settings.Load();
+        settings.SetFontSize(16);
+        settings.SetTheme(ThemePreference::Light);
+        settings.SetThumbnailSize(320);
+        settings.SetShowFilenames(false);
+        settings.SetConfirmMoveToTrash(false);
+        settings.SetUseTrash(false);
+        settings.SetExternalProgram(program);
+        settings.SetReadThreadCount(1);
+        settings.SetThreadCount(6);
+        settings.SetThumbnailMemoryLimitMb(1024);
+        settings.SetMaxImageMegapixels(200);
+        settings.SetLogLevel(LogLevel::Debug);
+        settings.SetMaxLogFiles(20);
+        settings.SetKeyboardShortcuts(shortcuts);
+        QString error;
+        QVERIFY2(settings.Save(&error), qPrintable(error));
+    }
+    Settings settings(SettingsPath());
+    const Settings::LoadResult result = settings.Load();
+    QVERIFY2(result.warnings.isEmpty(), qPrintable(result.warnings.join(QLatin1Char('\n'))));
+    QCOMPARE(settings.GetFontSize(), 16);
+    QCOMPARE(settings.GetTheme(), ThemePreference::Light);
+    QCOMPARE(settings.GetThumbnailSize(), 320);
+    QVERIFY(!settings.GetShowFilenames());
+    QVERIFY(!settings.GetConfirmMoveToTrash());
+    QVERIFY(!settings.GetUseTrash());
+    QCOMPARE(settings.GetExternalProgram(), program);
+    QCOMPARE(settings.GetReadThreadCount(), 1);
+    QCOMPARE(settings.GetThreadCount(), 6);
+    QCOMPARE(settings.GetThumbnailMemoryLimitMb(), 1024);
+    QCOMPARE(settings.GetMaxImageMegapixels(), 200);
+    QCOMPARE(settings.GetLogLevel(), LogLevel::Debug);
+    QCOMPARE(settings.GetMaxLogFiles(), 20);
+    QCOMPARE(settings.GetKeyboardShortcuts(), shortcuts);
+}
+
+void TestSettings::setters_valuesOutOfRange_areClamped()
+{
+    Settings settings(SettingsPath());
+    settings.Load();
+    settings.SetFontSize(5);
+    QCOMPARE(settings.GetFontSize(), 8);
+    settings.SetFontSize(40);
+    QCOMPARE(settings.GetFontSize(), 32);
+    settings.SetFontSize(-3);
+    QCOMPARE(settings.GetFontSize(), 0);  // the system's size
+    settings.SetThumbnailSize(10);
+    QCOMPARE(settings.GetThumbnailSize(), 64);
+    settings.SetThumbnailSize(1000);
+    QCOMPARE(settings.GetThumbnailSize(), 512);
+    settings.SetReadThreadCount(0);
+    QCOMPARE(settings.GetReadThreadCount(), 1);
+    settings.SetReadThreadCount(99);
+    QCOMPARE(settings.GetReadThreadCount(), 8);
+    settings.SetThreadCount(-1);
+    QCOMPARE(settings.GetThreadCount(), 0);
+    settings.SetThreadCount(100);
+    QCOMPARE(settings.GetThreadCount(), 64);
+    settings.SetThumbnailMemoryLimitMb(1);
+    QCOMPARE(settings.GetThumbnailMemoryLimitMb(), 64);
+    settings.SetThumbnailMemoryLimitMb(100000);
+    QCOMPARE(settings.GetThumbnailMemoryLimitMb(), 4096);
+    settings.SetMaxImageMegapixels(1);
+    QCOMPARE(settings.GetMaxImageMegapixels(), 10);
+    settings.SetMaxImageMegapixels(5000);
+    QCOMPARE(settings.GetMaxImageMegapixels(), 1000);
+    settings.SetMaxLogFiles(0);
+    QCOMPARE(settings.GetMaxLogFiles(), 1);
+    settings.SetMaxLogFiles(500);
+    QCOMPARE(settings.GetMaxLogFiles(), 100);
 }
 
 }  // namespace tsuzuku

@@ -16,7 +16,8 @@ namespace tsuzuku {
 //
 // The whole JSON document is kept, so keys this version does not know, written
 // by an older or newer version, survive a save. Each known key is checked when
-// loading; a missing or invalid value falls back to its default. Only the keys
+// loading; a missing or invalid value falls back to its default. The setters
+// keep the values valid: numbers out of range are clamped to it. Only the keys
 // in use have accessors so far; later milestones add the rest.
 class Settings {
 public:
@@ -51,17 +52,21 @@ public:
 
     // diagnostics.log_level: "debug", "info" (default) or "warning"
     LogLevel GetLogLevel() const;
+    void SetLogLevel(LogLevel level);
 
     // diagnostics.max_log_files: 1-100, default 10
     int GetMaxLogFiles() const;
+    void SetMaxLogFiles(int count);
 
     // ui.font_size: the size of the whole UI in points, 8-32; 0 (the
-    // default) keeps the system's size
+    // default) keeps the system's size. Setting 0 or less returns to it.
     int GetFontSize() const;
+    void SetFontSize(int point_size);
 
     // ui.theme: "dark" (default), "light" or "system" (follows the operating
     // system)
     ThemePreference GetTheme() const;
+    void SetTheme(ThemePreference theme);
 
     // viewer.sort: key "name" (default), "modified" or "size"; descending
     SortOptions GetSortOptions() const;
@@ -73,20 +78,56 @@ public:
     void SetLastLocation(const VfsPath& location);
 
     // viewer.thumbnail_mode.thumbnail_size: 64-512 logical pixels, default 200
+    // (the steps are in SettingSteps.h; values between them are valid too)
     int GetThumbnailSize() const;
+    void SetThumbnailSize(int size);
+
+    // viewer.thumbnail_mode.show_filenames: the names under the thumbnails,
+    // default true
+    bool GetShowFilenames() const;
+    void SetShowFilenames(bool show);
 
     // performance.max_image_megapixels: images with more pixels (in millions)
     // are not decoded; 10-1000, default 100 (about 10,000 x 10,000, 400 MB
     // decoded)
     int GetMaxImageMegapixels() const;
+    void SetMaxImageMegapixels(int megapixels);
 
     // performance.thread_count: the threads that decode images, 1-64; 0 (the
     // default) for one per processor
     int GetThreadCount() const;
+    void SetThreadCount(int count);
+
+    // performance.read_thread_count: the threads that read the files, in
+    // order, 1-8, default 2 (fewer is faster on a hard disk)
+    int GetReadThreadCount() const;
+    void SetReadThreadCount(int count);
+
+    // cache.thumbnail_memory_limit_mb: how much memory the thumbnails kept in
+    // memory may take, 64-4096 MB, default 256
+    int GetThumbnailMemoryLimitMb() const;
+    void SetThumbnailMemoryLimitMb(int megabytes);
+
+    // file_operations.confirm_move_to_trash: ask before moving items to the
+    // trash, default true (deleting for good always asks)
+    bool GetConfirmMoveToTrash() const;
+    void SetConfirmMoveToTrash(bool confirm);
+
+    // file_operations.use_trash: deleting moves the items to the trash
+    // (default); false deletes them for good
+    bool GetUseTrash() const;
+    void SetUseTrash(bool use);
+
+    // file_operations.external_program: the program that "Open with External
+    // Program" starts; empty (the default) for the one the system associates
+    // with the file
+    QString GetExternalProgram() const;
+    void SetExternalProgram(const QString& program);
 
     // keyboard_shortcuts: the shortcuts the user changed, by context and
     // action; KeyboardShortcutManager checks the entries
     QJsonObject GetKeyboardShortcuts() const;
+    void SetKeyboardShortcuts(const QJsonObject& shortcuts);
 
 private:
     QString file_path_;

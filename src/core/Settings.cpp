@@ -1,5 +1,6 @@
 #include "core/Settings.h"
 
+#include <algorithm>
 #include <cmath>
 #include <initializer_list>
 #include <utility>
@@ -29,8 +30,14 @@ const QString kSortDescending = QStringLiteral("viewer.sort.descending");
 const QString kLastLocationHost = QStringLiteral("viewer.last_location.host");
 const QString kLastLocationInner = QStringLiteral("viewer.last_location.inner");
 const QString kThumbnailSize = QStringLiteral("viewer.thumbnail_mode.thumbnail_size");
+const QString kShowFilenames = QStringLiteral("viewer.thumbnail_mode.show_filenames");
 const QString kMaxImageMegapixels = QStringLiteral("performance.max_image_megapixels");
 const QString kThreadCount = QStringLiteral("performance.thread_count");
+const QString kReadThreadCount = QStringLiteral("performance.read_thread_count");
+const QString kThumbnailMemoryLimit = QStringLiteral("cache.thumbnail_memory_limit_mb");
+const QString kConfirmMoveToTrash = QStringLiteral("file_operations.confirm_move_to_trash");
+const QString kUseTrash = QStringLiteral("file_operations.use_trash");
+const QString kExternalProgram = QStringLiteral("file_operations.external_program");
 const QString kKeyboardShortcuts = QStringLiteral("keyboard_shortcuts");
 
 constexpr int kDefaultMaxLogFiles = 10;
@@ -44,6 +51,11 @@ constexpr int kDefaultMaxImageMegapixels = 100;
 constexpr int kSmallestMaxImageMegapixels = 10;
 constexpr int kLargestMaxImageMegapixels = 1000;
 constexpr int kLargestThreadCount = 64;
+constexpr int kDefaultReadThreadCount = 2;
+constexpr int kLargestReadThreadCount = 8;
+constexpr int kDefaultThumbnailMemoryLimit = 256;
+constexpr int kSmallestThumbnailMemoryLimit = 64;
+constexpr int kLargestThumbnailMemoryLimit = 4096;
 
 bool IsOneOf(const QJsonValue& value, std::initializer_list<const char*> allowed)
 {
@@ -117,6 +129,16 @@ bool IsThreadCount(const QJsonValue& value)
     return IsWholeNumber(value, 0, kLargestThreadCount);
 }
 
+bool IsReadThreadCount(const QJsonValue& value)
+{
+    return IsWholeNumber(value, 1, kLargestReadThreadCount);
+}
+
+bool IsThumbnailMemoryLimit(const QJsonValue& value)
+{
+    return IsWholeNumber(value, kSmallestThumbnailMemoryLimit, kLargestThumbnailMemoryLimit);
+}
+
 bool IsSortKey(const QJsonValue& value)
 {
     return IsOneOf(value, {"name", "modified", "size"});
@@ -158,8 +180,14 @@ const QList<KnownKey>& KnownKeys()
         {kLastLocationHost, QString(), IsString},
         {kLastLocationInner, QString(), IsString},
         {kThumbnailSize, kDefaultThumbnailSize, IsThumbnailSize},
+        {kShowFilenames, true, IsBool},
         {kMaxImageMegapixels, kDefaultMaxImageMegapixels, IsMaxImageMegapixels},
         {kThreadCount, 0, IsThreadCount},
+        {kReadThreadCount, kDefaultReadThreadCount, IsReadThreadCount},
+        {kThumbnailMemoryLimit, kDefaultThumbnailMemoryLimit, IsThumbnailMemoryLimit},
+        {kConfirmMoveToTrash, true, IsBool},
+        {kUseTrash, true, IsBool},
+        {kExternalProgram, QString(), IsString},
         {kKeyboardShortcuts, QJsonObject(), IsObject},
     };
     return keys;
@@ -372,14 +400,36 @@ LogLevel Settings::GetLogLevel() const
     return LogLevel::Info;
 }
 
+void Settings::SetLogLevel(LogLevel level)
+{
+    QString name = QStringLiteral("info");
+    if (level == LogLevel::Debug) {
+        name = QStringLiteral("debug");
+    } else if (level == LogLevel::Warning) {
+        name = QStringLiteral("warning");
+    }
+    SetValueAt(root_, kLogLevel, name);
+}
+
 int Settings::GetMaxLogFiles() const
 {
     return ValidValue(root_, kMaxLogFiles).toInt();
 }
 
+void Settings::SetMaxLogFiles(int count)
+{
+    SetValueAt(root_, kMaxLogFiles, std::clamp(count, 1, kLargestMaxLogFiles));
+}
+
 int Settings::GetFontSize() const
 {
     return ValidValue(root_, kFontSize).toInt();
+}
+
+void Settings::SetFontSize(int point_size)
+{
+    SetValueAt(root_, kFontSize,
+               point_size <= 0 ? 0 : std::clamp(point_size, kSmallestFontSize, kLargestFontSize));
 }
 
 ThemePreference Settings::GetTheme() const
@@ -392,6 +442,17 @@ ThemePreference Settings::GetTheme() const
         return ThemePreference::System;
     }
     return ThemePreference::Dark;
+}
+
+void Settings::SetTheme(ThemePreference theme)
+{
+    QString name = QStringLiteral("dark");
+    if (theme == ThemePreference::Light) {
+        name = QStringLiteral("light");
+    } else if (theme == ThemePreference::System) {
+        name = QStringLiteral("system");
+    }
+    SetValueAt(root_, kTheme, name);
 }
 
 SortOptions Settings::GetSortOptions() const
@@ -436,9 +497,31 @@ int Settings::GetThumbnailSize() const
     return ValidValue(root_, kThumbnailSize).toInt();
 }
 
+void Settings::SetThumbnailSize(int size)
+{
+    SetValueAt(root_, kThumbnailSize,
+               std::clamp(size, kSmallestThumbnailSize, kLargestThumbnailSize));
+}
+
+bool Settings::GetShowFilenames() const
+{
+    return ValidValue(root_, kShowFilenames).toBool();
+}
+
+void Settings::SetShowFilenames(bool show)
+{
+    SetValueAt(root_, kShowFilenames, show);
+}
+
 int Settings::GetMaxImageMegapixels() const
 {
     return ValidValue(root_, kMaxImageMegapixels).toInt();
+}
+
+void Settings::SetMaxImageMegapixels(int megapixels)
+{
+    SetValueAt(root_, kMaxImageMegapixels,
+               std::clamp(megapixels, kSmallestMaxImageMegapixels, kLargestMaxImageMegapixels));
 }
 
 int Settings::GetThreadCount() const
@@ -446,9 +529,70 @@ int Settings::GetThreadCount() const
     return ValidValue(root_, kThreadCount).toInt();
 }
 
+void Settings::SetThreadCount(int count)
+{
+    SetValueAt(root_, kThreadCount, std::clamp(count, 0, kLargestThreadCount));
+}
+
+int Settings::GetReadThreadCount() const
+{
+    return ValidValue(root_, kReadThreadCount).toInt();
+}
+
+void Settings::SetReadThreadCount(int count)
+{
+    SetValueAt(root_, kReadThreadCount, std::clamp(count, 1, kLargestReadThreadCount));
+}
+
+int Settings::GetThumbnailMemoryLimitMb() const
+{
+    return ValidValue(root_, kThumbnailMemoryLimit).toInt();
+}
+
+void Settings::SetThumbnailMemoryLimitMb(int megabytes)
+{
+    SetValueAt(root_, kThumbnailMemoryLimit,
+               std::clamp(megabytes, kSmallestThumbnailMemoryLimit, kLargestThumbnailMemoryLimit));
+}
+
+bool Settings::GetConfirmMoveToTrash() const
+{
+    return ValidValue(root_, kConfirmMoveToTrash).toBool();
+}
+
+void Settings::SetConfirmMoveToTrash(bool confirm)
+{
+    SetValueAt(root_, kConfirmMoveToTrash, confirm);
+}
+
+bool Settings::GetUseTrash() const
+{
+    return ValidValue(root_, kUseTrash).toBool();
+}
+
+void Settings::SetUseTrash(bool use)
+{
+    SetValueAt(root_, kUseTrash, use);
+}
+
+QString Settings::GetExternalProgram() const
+{
+    return ValidValue(root_, kExternalProgram).toString();
+}
+
+void Settings::SetExternalProgram(const QString& program)
+{
+    SetValueAt(root_, kExternalProgram, program);
+}
+
 QJsonObject Settings::GetKeyboardShortcuts() const
 {
     return ValidValue(root_, kKeyboardShortcuts).toObject();
+}
+
+void Settings::SetKeyboardShortcuts(const QJsonObject& shortcuts)
+{
+    SetValueAt(root_, kKeyboardShortcuts, shortcuts);
 }
 
 }  // namespace tsuzuku
