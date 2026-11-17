@@ -151,7 +151,7 @@
   - 測試：`test_ThumbnailPanel`（捲動後要求的項目、取消、縮圖畫進格子）、`test_MainWindow`（錯誤交給 `ErrorCenter`、切換位置時清除）
 - [x] 8. **效能驗證**：測試資料（`make-test-folders.ps1`）、以 Release 建置量測並寫進工作紀錄、決定「檔頭解析兩次」的處理
 - [x] 9. **clang-cl 檢查腳本**（待確認問題 4）：`scripts\` 中以 clang-cl 對全部原始碼做語法檢查，CI 之前先在本機執行
-- [ ] 10. **文件**：project_plan（TaskScheduler、ThumbnailService、縮小解碼、封面、設定、目錄樹）、BUILD.md（解碼檢查工具的 `--thumbnail`、測試資料、clang-cl 檢查）
+- [x] 10. **文件**：project_plan（TaskScheduler、ThumbnailService、縮小解碼、封面、設定、目錄樹）、BUILD.md（解碼檢查工具的 `--thumbnail`、測試資料、clang-cl 檢查）
 
 ## 驗收清單
 

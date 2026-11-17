@@ -512,7 +512,7 @@ tsuzuku/
 │   │   ├── ColorManagement.h/cpp         # ICC 色彩描述檔轉 sRGB（QColorSpace）
 │   │   ├── Resampler.h/cpp               # 縮放（Qt 平滑縮放、stb_image_resize2）
 │   │   ├── ImageCache.h/cpp              # 圖片快取
-│   │   └── ThumbnailService.h/cpp        # 縮圖產生與快取
+│   │   └── ThumbnailService.h/cpp        # 縮圖：排程、記憶體中的快取、資料夾封面
 │   ├── library/                          # 書架、書籤與閱讀進度
 │   │   ├── Library.h/cpp                 # 書架（收藏清單）
 │   │   ├── Manga.h/cpp                   # 書架中的漫畫項目
@@ -526,6 +526,7 @@ tsuzuku/
 │   │   ├── Icons.h/cpp                   # 介面的圖示：依配色著色的 SVG（QIconEngine）
 │   │   ├── Screenshot.h/cpp              # 把視窗存成 PNG（--screenshot，供 AI 檢查畫面）
 │   │   ├── Theme.h/cpp                   # 色票（VS Code 的 Dark Modern、Light Modern）、調色盤與樣式表
+│   │   ├── ErrorText.h/cpp               # 讀取失敗的原因（翻譯過的文字）：縮圖的提示、錯誤佔位畫面與錯誤清單共用
 │   │   ├── PreviewPanel.h/cpp            # 預覽模式面板
 │   │   ├── ThumbnailPanel.h/cpp          # 縮圖模式面板（QListView）
 │   │   ├── ThumbnailModel.h/cpp          # 縮圖資料模型（QAbstractListModel）
@@ -540,7 +541,7 @@ tsuzuku/
 │   └── utils/                            # 工具類別
 │       ├── FileUtils.h/cpp               # 檔案操作（在檔案總管中顯示、移到資源回收筒、以外部程式開啟）
 │       ├── NaturalSort.h/cpp             # 自然排序（數字依數值，其他文字以 QCollator）
-│       └── TaskScheduler.h/cpp           # 背景工作排程（包裝 QThreadPool：優先順序、取消）
+│       └── TaskScheduler.h/cpp           # 背景工作排程（讀取與解碼兩組 QThreadPool：優先順序、取消）
 ├── resources/                            # 資源檔
 │   ├── icons/                            # 介面的圖示（自行繪製的 SVG）
 │   ├── translations/                     # 翻譯檔（Qt Linguist .ts，例如 tsuzuku_zh_TW.ts）
@@ -573,8 +574,9 @@ tsuzuku/
 │   ├── CompilerWarnings.cmake            # 編譯器警告，一律視為錯誤
 │   └── RuntimeDlls.cmake                 # 把 vcpkg 的 DLL 複製到執行檔的資料夾（每個資料夾一次）
 ├── scripts/                              # 開發用的腳本
-│   ├── build.cmd                         # 在任何命令列建置、測試、格式化（Windows）
-│   └── make-test-folders.ps1             # 產生驗收用的測試資料夾（M3）
+│   ├── build.cmd                         # 在任何命令列建置、測試、格式化、clang-cl 檢查（Windows）
+│   ├── clang-check.ps1                   # CI 之前以 clang-cl 檢查全部原始碼（build.cmd clang-check）
+│   └── make-test-folders.ps1             # 產生驗收用的測試資料夾（M3、M5）
 ├── .clang-format                         # 程式碼格式
 ├── CLAUDE.md                             # AI 每次對話自動讀取的開發規則與指令
 ├── CMakeLists.txt                        # 主要 CMake 設定
@@ -712,7 +714,9 @@ public:
     // 同層的下一個、上一個資料夾或壓縮檔，順序與 List() 相同
     std::optional<VfsPath> NextSibling(const VfsPath& location, const SortOptions& sort = {});
     std::optional<VfsPath> PreviousSibling(const VfsPath& location, const SortOptions& sort = {});
-    // 封面（依自然排序的第一張圖片）：與封面的顯示一起加入（M5）
+    // 封面：依名稱的自然排序取第一張圖片（不受排序方式影響）；資料夾中沒有圖片時，
+    // 往第一個子資料夾找，最多兩層。壓縮檔的封面在 M9 加入
+    std::optional<VfsPath> FindCover(const VfsPath& folder);
 };
 ```
 
@@ -869,11 +873,11 @@ class ImageCache {
 1. 以 `Vfs::Read()` 把檔案內容讀進記憶體（超過 1 GB 的檔案不讀，回報「檔案太大」）
 2. 以檔頭判斷實際格式（`FormatSniffer`；副檔名只作參考，兩者不一致時加上警告）；空檔案回報「損毀」，HEIC 回報「此版本不支援」
 3. 依格式選擇解碼器（`FindDecoder()`），先讀取檔頭資訊（尺寸、方向、影格數），並檢查像素上限（`performance.max_image_megapixels`）
-4. 解碼成 `QImage`；需要縮小時，JPEG、WebP 直接在解碼時縮小（M5）
+4. 解碼成 `QImage`。產生縮圖（`LoadOptions::fit_within`）時，JPEG、WebP 直接在解碼時縮小：JPEG 從 libjpeg-turbo 的 n/8 比例中選最小、但仍涵蓋縮圖尺寸的（無損 JPEG 不能縮小），WebP 直接輸出縮圖的尺寸；縮圖的大小依檔案中的方向轉成儲存時的方向再交給解碼器
 5. 色彩管理（ICC 色彩描述檔或 AVIF 的 CICP 轉 sRGB）與套用方向（EXIF 方向、AVIF 的旋轉與鏡像），由 `ImageLoader` 統一處理；libjxl 與 Qt（TIFF）自己轉正，有損的 JPEG XL 由 libjxl 直接輸出 sRGB
-6. 縮放到目標尺寸（`Resampler`），交給 UI
+6. 縮放：縮圖以 Qt 的平滑縮放縮到剛好放進格子（`FitWithin()`：保持比例、不放大），尺寸只由原圖決定，各格式一致；預覽與閱讀模式的縮放（`Resampler`）在 M7、M11 加入
 
-一律從記憶體解碼，解碼器不需要處理檔案路徑，也就沒有非 ASCII 路徑的問題。任何一步失敗時，`LoadError` 都會記錄對應的階段、原因的分類、依檔頭判斷的格式、解碼器與函式庫的錯誤訊息，並寫入記錄檔。`ImageLoader::Load()` 是同步的，不保留狀態，可以在多個執行緒同時呼叫；非同步、優先順序與取消由 `TaskScheduler`（M5）處理。
+一律從記憶體解碼，解碼器不需要處理檔案路徑，也就沒有非 ASCII 路徑的問題。任何一步失敗時，`LoadError` 都會記錄對應的階段、原因的分類、依檔頭判斷的格式、解碼器與函式庫的錯誤訊息，並寫入記錄檔。`ImageLoader::Load()` 是同步的，不保留狀態，可以在多個執行緒同時呼叫；也可以分成 `Read()` 與 `Decode()`，讓讀取與解碼在不同的執行緒進行（縮圖如此）。非同步、優先順序與取消由 `TaskScheduler` 處理（見「多執行緒載入」）。
 
 **解碼器介面**（M4 實作；動畫的所有影格在 M12 加入）：
 ```cpp
@@ -886,7 +890,8 @@ struct ImageInfo {
 
 struct DecodeOptions {
     qint64 max_pixels = 0;            // 寬 × 高超過時拒絕，在配置記憶體之前
-    std::optional<QSize> target_size; // 有值時，允許解碼器直接縮小（JPEG、WebP；M5）
+    std::optional<QSize> target_size; // 縮圖要放進的大小（儲存時的方向）：JPEG、WebP 可以解成
+                                      // 較小的圖，但不小於 FitWithin() 的尺寸；像素上限仍依原圖
 };
 
 // 解碼器的結果：還沒轉正、還沒轉換色彩，交給 ImageLoader 統一處理
@@ -1048,12 +1053,13 @@ public:
 **實作要點**：
 - `QListView`（`IconMode`）+ `ThumbnailModel`（`QAbstractListModel`）+ `ThumbnailDelegate`（`QStyledItemDelegate`）
 - 設定 `setUniformItemSizes(true)`：所有格子同尺寸，版面計算不必逐項查詢；model/view 架構只繪製可見項目，等於內建虛擬捲動。項目極多時可再搭配 `setLayoutMode(QListView::Batched)`
-- 延遲載入：model 的 `data()` 被查詢時，若縮圖還沒好，先回傳預留圖並向 `ThumbnailService` 送出請求；完成後發出 `dataChanged()` 更新該格
-- 捲動時取消已離開可見區域的請求，並讓新請求優先，避免快速捲動時佇列塞滿過時的工作
-- 產生縮圖：JPEG、WebP 在解碼時直接縮小，速度快、記憶體用量低；其他格式完整解碼後，以 Qt 的平滑縮放縮小
-- 封面：由 `Vfs::FindCover()` 找出資料夾或壓縮檔的第一張圖片，再交給 `ThumbnailService`；壓縮檔只需讀取一個項目
-- 縮圖快取：記憶體 + 選用的磁碟快取（存放於快取位置，以 `VfsPath` 加上檔案或所在壓縮檔的修改時間與大小為鍵）
-- 讀取失敗的項目顯示錯誤圖示，滑鼠停留時以 tooltip 顯示 `LoadError` 的內容
+- 延遲載入：`ThumbnailPanel` 依捲動位置算出看得到的項目，依序向 `ThumbnailService` 要求縮圖（看得到的由左上到右下，再來是下一頁與上一頁）；`ThumbnailModel` 只讀取結果，縮圖完成時更新那一格。捲動、改變大小、縮圖大小與縮放比例改變，在同一輪事件迴圈中只要求一次
+- 每次新的要求都丟掉還沒開始讀取的工作（捲離的項目），已經開始的做完並存起來，捲回來時用得到；切換位置時也丟掉
+- 產生縮圖：在讀取的執行緒依順序讀檔，再交給解碼的執行緒；JPEG、WebP 在解碼時直接縮小，其他格式完整解碼後以 Qt 的平滑縮放縮小。縮圖依螢幕的實體像素產生（縮圖大小 × 縮放比例），在高解析度螢幕上也清楚
+- 封面：由 `Vfs::FindCover()` 找出資料夾的第一張圖片，再產生縮圖；畫成封面加上左下角的資料夾圖示。壓縮檔的封面在 M9（只需讀取一個項目）
+- 縮圖快取：記憶體中，以路徑、檔案大小、修改時間與縮圖尺寸為鍵（檔案改變後自動重新產生），上限 256 MB，超過時丟掉最久沒用到的；失敗與沒有封面的結果也記下來。重新整理（F5）時重新產生。磁碟快取（存放於快取位置）在 M8 與 `ImageCache` 一起決定
+- 讀取中顯示淡色的圖片圖示；讀取失敗顯示錯誤圖示，滑鼠停留時 tooltip 依序是名稱、翻譯過的原因、格式與解碼器、函式庫的訊息（原因的文字在 `ui/ErrorText`）；失敗也交給 `ErrorCenter`
+- 開啟資料夾後，第一個畫面的縮圖全部出現所花的時間寫入除錯等級的記錄，用來和其他看圖軟體比較
 - 閱讀進度：`ThumbnailDelegate` 依 `ProgressStore` 的 `page_index` 與 `total_pages` 畫出進度條，或「已讀完」的標示
 - 不支援的格式以 `QFileIconProvider` 取得系統圖示
 - 資料夾掃描在背景執行緒進行
@@ -1270,7 +1276,7 @@ const auto spreads = PagePairing::Pair(page_sizes,
     },
     "thumbnail_mode": {
       "thumbnail_size": 200,           // 縮圖的大小（邏輯像素）：64, 80, 96, 128, 160, 200, 256, 320, 400, 512
-      "lazy_load": true,
+      "lazy_load": true,               // M8 與磁碟快取一起決定（關閉時預先產生整個資料夾的縮圖）
       "show_filenames": true           // 在縮圖下方顯示名稱（最多兩行）
     },
     "reading_mode": {
@@ -1299,10 +1305,10 @@ const auto spreads = PagePairing::Pair(page_sizes,
   "cache": {
     "memory_limit_mb": 500,
     "preload_pages": 3,
-    "enable_disk_cache": false
+    "enable_disk_cache": false         // 縮圖的磁碟快取（M8）
   },
   "performance": {
-    "thread_count": 0,                 // 0 = 依 CPU 核心數自動決定
+    "thread_count": 0,                 // 解碼的執行緒數（0–64）；0 = 依 CPU 核心數自動決定。讀取另用 2 個
     "image_quality": "high",
     "max_image_megapixels": 100        // 像素上限（百萬像素，10–1000）：超過的圖片不解碼，回報「超過像素上限」
   },
@@ -1697,11 +1703,13 @@ signals:
 // - 預載、讀取頁面尺寸
 
 class TaskScheduler {
-    // 以 QThreadPool 執行，依優先順序排程：目前頁 > 預載 > 縮圖
-    // 執行緒數預設為 QThread::idealThreadCount()
-    // 每個工作帶一個取消權杖（共享的 std::atomic<bool>）：翻頁或捲動後，過時的工作直接放棄
-    // 還沒開始的工作可用 QThreadPool::tryTake() 移出佇列
-    // 結果以 signal 傳回 UI 執行緒
+    // 兩組執行緒（各一個 QThreadPool），優先權較低，捲動與繪製不受影響：
+    //   讀取檔案：2 個，依順序讀（HDD 不必在很多檔案之間來回移動讀寫頭）
+    //   解碼：performance.thread_count 個（0 = QThread::idealThreadCount()）
+    // 依優先順序排程：目前頁 > 預載 > 縮圖；同一優先順序依送出的順序
+    // 每個工作屬於一個 job，帶一個取消的標記（TaskToken）：讀完交給解碼的接續工作共用它，
+    // 翻頁或捲動後取消一次，兩者都不做；還沒開始的在取出時略過，已經開始的在步驟之間檢查
+    // 結果由工作自己排進 UI 執行緒（QMetaObject::invokeMethod）
 };
 ```
 
@@ -2273,13 +2281,18 @@ class TaskScheduler {
 
 ---
 
-**文件版本**：2.15
-**最後更新**：2026-11-16
+**文件版本**：2.16
+**最後更新**：2026-11-17
 **狀態**：第一階段開發中，進度見 [roadmap.md](roadmap.md)
 
 **更新說明**：
 
-**v2.15（本次更新）**：
+**v2.16（本次更新）**：
+- 依 M5（縮圖顯示）的實作更新：`TaskScheduler` 分成讀取（2 個執行緒，依順序）與解碼兩組執行緒（收藏放在 HDD）；縮圖由 `ThumbnailPanel` 依捲動位置要求，`ThumbnailService` 排程、快取與找封面；`DecodeOptions::target_size`、`LoadOptions::fit_within` 與 `ImageLoader::Read()`；`Vfs::FindCover()`
+- 設定 `performance.thread_count` 開始使用；`viewer.thumbnail_mode.lazy_load` 與 `cache.enable_disk_cache` 移到 M8
+- 目錄樹加上 `ErrorText`、`clang-check.ps1`
+
+**v2.15**：
 - 依 M4（圖片解碼）的實作更新圖片載入器：解碼器只解碼，方向與色彩由 `ImageLoader` 統一套用；解碼器介面（`ImageInfo` 帶檔案中的尺寸與方向、`DecodeOptions`、`DecodedImage`、`DecodeError`、不保留狀態）；`LoadError` 加上原因的分類與讀取階段的 `VfsError`
 - 新增設定 `performance.max_image_megapixels`（像素上限，預設 100，範圍 10–1000）
 - 目錄樹加上 `Decoders`、`QtDecoder`、`FileStructure`、`LibraryVersions`、解碼檢查工具與測試圖片集的產生工具（`tools/`）、模糊測試（`fuzz/`）
