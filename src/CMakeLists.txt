@@ -8,8 +8,12 @@ qt_add_library(tsuzuku_core STATIC
     core/Application.h
     core/CommandLine.cpp
     core/CommandLine.h
+    core/FileJob.cpp
+    core/FileJob.h
     core/FileOperations.cpp
     core/FileOperations.h
+    core/FileTransfer.cpp
+    core/FileTransfer.h
     core/KeyAction.cpp
     core/KeyAction.h
     core/KeyboardShortcutManager.cpp

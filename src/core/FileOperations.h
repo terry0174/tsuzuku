@@ -41,6 +41,13 @@ public:
     bool StartProgram(const QString& program, const QStringList& arguments) override;
 };
 
+// Deletes path for good: a folder with all it holds, a link by itself (never
+// what it points to), read-only items too. Goes on after a failure, so that
+// as much as possible is deleted; false when anything is left, with the first
+// reason in error (starting with the path of the item inside path that
+// failed).
+bool DeleteForGood(const QString& path, QString* error);
+
 // An item a file operation could not handle, and why (the system's message).
 struct FileOperationFailure {
     QString path;

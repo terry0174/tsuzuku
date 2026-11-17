@@ -176,6 +176,12 @@ bool ShowInExplorer(const QString& folder, const QStringList& files)
 
 }  // namespace
 
+bool DeleteForGood(const QString& path, QString* error)
+{
+    error->clear();
+    return DeleteTree(path, path, error);
+}
+
 bool SystemShell::MoveToTrash(const QString& path, QString* error)
 {
     // Qt does not delete for good what the system cannot put in the trash
@@ -190,8 +196,7 @@ bool SystemShell::MoveToTrash(const QString& path, QString* error)
 
 bool SystemShell::DeletePermanently(const QString& path, QString* error)
 {
-    error->clear();
-    return DeleteTree(path, path, error);
+    return DeleteForGood(path, error);
 }
 
 bool SystemShell::ShowInFileManager(const QString& folder, const QStringList& files)

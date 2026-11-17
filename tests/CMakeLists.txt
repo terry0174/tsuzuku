@@ -38,8 +38,16 @@ tsuzuku_add_test(test_CommandLine
     SOURCES core/test_CommandLine.cpp
     LIBRARIES tsuzuku_core
 )
+tsuzuku_add_test(test_FileJob
+    SOURCES core/test_FileJob.cpp
+    LIBRARIES tsuzuku_core
+)
 tsuzuku_add_test(test_FileOperations
     SOURCES core/test_FileOperations.cpp core/FakeShell.h
+    LIBRARIES tsuzuku_core
+)
+tsuzuku_add_test(test_FileTransfer
+    SOURCES core/test_FileTransfer.cpp core/FakeShell.h
     LIBRARIES tsuzuku_core
 )
 tsuzuku_add_test(test_KeyboardShortcutManager

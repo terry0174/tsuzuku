@@ -1,0 +1,739 @@
+#include <QDateTime>
+#include <QDir>
+#include <QDirIterator>
+#include <QFile>
+#include <QFileInfo>
+#include <QProcess>
+#include <QRegularExpression>
+#include <QScopeGuard>
+#include <QTemporaryDir>
+#include <QTest>
+#include <QTimeZone>
+
+#include <algorithm>
+#include <functional>
+#include <memory>
+#include <optional>
+#include <utility>
+
+#include "FakeShell.h"
+#include "core/FileJob.h"
+#include "core/FileTransfer.h"
+
+namespace tsuzuku {
+
+namespace {
+
+// Writes a file of size bytes of fill, so that a wrong copy shows.
+void CreateFile(const QString& path, qint64 size = 3, char fill = 'x')
+{
+    QFile file(path);
+    QVERIFY2(file.open(QIODevice::WriteOnly), qPrintable(path));
+    QCOMPARE(file.write(QByteArray(size, fill)), size);
+}
+
+QByteArray Content(const QString& path)
+{
+    QFile file(path);
+    return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+}
+
+// What folder holds, at any depth: the paths inside it, a folder ending with
+// "/" and a file with its size, so that two trees can be compared.
+QStringList Tree(const QString& folder)
+{
+    QStringList entries;
+    QDirIterator it(folder, QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System,
+                    QDirIterator::Subdirectories);
+    const QDir base(folder);
+    while (it.hasNext()) {
+        const QFileInfo info = it.nextFileInfo();
+        const QString path = base.relativeFilePath(info.filePath());
+        entries << (info.isDir() ? path + QLatin1Char('/')
+                                 : QStringLiteral("%1 %2").arg(path).arg(info.size()));
+    }
+    entries.sort();
+    return entries;
+}
+
+bool Exists(const QString& path)
+{
+    return QFileInfo::exists(path);
+}
+
+// A link to the folder target: a junction on Windows (no rights needed), a
+// symbolic link elsewhere.
+bool MakeFolderLink(const QString& target, const QString& link)
+{
+#ifdef Q_OS_WIN
+    return QProcess::execute(QStringLiteral("cmd.exe"),
+                             {QStringLiteral("/c"), QStringLiteral("mklink"), QStringLiteral("/J"),
+                              QDir::toNativeSeparators(link), QDir::toNativeSeparators(target)}) ==
+           0;
+#else
+    return QFile::link(target, link);
+#endif
+}
+
+// Removes the link itself, never what it points to.
+void RemoveFolderLink(const QString& link)
+{
+#ifdef Q_OS_WIN
+    QDir().rmdir(link);
+#else
+    QFile::remove(link);
+#endif
+}
+
+// Records the reports, and cancels once cancel_when() says so.
+class FakeControl : public IJobControl {
+public:
+    bool IsCanceled() const override { return canceled; }
+    void Report(const FileProgress& progress) override
+    {
+        reports << progress;
+        if (cancel_when && cancel_when(progress)) {
+            canceled = true;
+        }
+    }
+
+    bool canceled = false;
+    std::function<bool(const FileProgress&)> cancel_when;
+    QList<FileProgress> reports;
+};
+
+// Answers every conflict with choice.
+FileTransfer::ConflictDecider Always(ConflictChoice choice)
+{
+    return [choice](const TransferItem&, int) {
+        return std::optional<ConflictChoice>(choice);
+    };
+}
+
+FileTransfer::SameVolumeCheck SameVolume(bool same)
+{
+    return [same](const QString&, const QString&) {
+        return same;
+    };
+}
+
+}  // namespace
+
+class TestFileTransfer : public QObject {
+    Q_OBJECT
+
+private slots:
+    void init();
+    void plan_copyToAnotherFolder_keepsTheNames();
+    void plan_copyNextToItself_addsCopyToTheName();
+    void plan_moveIntoItsOwnFolder_leavesItOut();
+    void plan_nameTaken_isAConflict();
+    void plan_sameNameTwice_givesTheSecondAFreeName();
+    void plan_folderIntoItself_isRefused_data();
+    void plan_folderIntoItself_isRefused();
+    void resolveConflicts_eachChoice_isApplied();
+    void resolveConflicts_keepBoth_takesAFreeName();
+    void resolveConflicts_cancel_leavesThePlan();
+    void run_copyFile_copiesItWithItsTime();
+    void run_copyFolder_copiesAllItHolds();
+    void run_copyNextToItself_makesACopy();
+    void run_move_movesTheItems();
+    void run_moveToAnotherVolume_copiesThenDeletesTheSources();
+    void run_replace_movesTheItemThereToTheTrashFirst();
+    void run_replaceFails_leavesBothItems();
+    void run_replaceItemHoldingTheSource_isRefused();
+    void run_nameTakenSincePlanned_isNotWrittenOver();
+    void run_missingSource_failsWithAReason();
+    void run_progress_countsItemsAndBytes();
+    void run_cancelBetweenItems_keepsTheItemsDone();
+    void run_cancelDuringAFile_deletesThePartCopied();
+    void run_cancelDuringAFolder_keepsTheFilesCopied();
+    void run_cancelDuringAMoveToAnotherVolume_leavesTheItem();
+    void run_folderLink_isNotFollowed();
+    void onSameVolume_twoFoldersOfOneVolume_isTrue();
+
+private:
+    QString Path(const QString& name) const { return dir_->filePath(name); }
+
+    std::unique_ptr<QTemporaryDir> dir_;
+};
+
+void TestFileTransfer::init()
+{
+    dir_ = std::make_unique<QTemporaryDir>();
+    QVERIFY(dir_->isValid());
+    QVERIFY(QDir().mkpath(Path(QStringLiteral("a"))));
+    QVERIFY(QDir().mkpath(Path(QStringLiteral("b"))));
+}
+
+void TestFileTransfer::plan_copyToAnotherFolder_keepsTheNames()
+{
+    CreateFile(Path(QStringLiteral("a/001.jpg")));
+    QVERIFY(QDir().mkpath(Path(QStringLiteral("a/第1卷"))));
+    const TransferPlan plan =
+        FileTransfer::Plan({Path(QStringLiteral("a/001.jpg")), Path(QStringLiteral("a/第1卷"))},
+                           Path(QStringLiteral("b")), TransferMode::Copy);
+    QCOMPARE(plan.problem, TransferProblem::None);
+    QCOMPARE(plan.mode, TransferMode::Copy);
+    QCOMPARE(plan.folder, Path(QStringLiteral("b")));
+    QCOMPARE(plan.items.size(), 2);
+    QCOMPARE(plan.items[0].source, Path(QStringLiteral("a/001.jpg")));
+    QCOMPARE(plan.items[0].target, Path(QStringLiteral("b/001.jpg")));
+    QCOMPARE(plan.items[1].source, Path(QStringLiteral("a/第1卷")));
+    QCOMPARE(plan.items[1].target, Path(QStringLiteral("b/第1卷")));
+    for (const TransferItem& item : plan.items) {
+        QVERIFY(!item.conflict);
+        QVERIFY(!item.replace);
+    }
+}
+
+void TestFileTransfer::plan_copyNextToItself_addsCopyToTheName()
+{
+    // As Explorer names them; a folder's name has no extension.
+    CreateFile(Path(QStringLiteral("a/001.jpg")));
+    CreateFile(Path(QStringLiteral("a/002.jpg")));
+    CreateFile(Path(QStringLiteral("a/002 - Copy.jpg")));
+    QVERIFY(QDir().mkpath(Path(QStringLiteral("a/第1卷.v2"))));
+    const TransferPlan plan =
+        FileTransfer::Plan({Path(QStringLiteral("a/001.jpg")), Path(QStringLiteral("a/002.jpg")),
+                            Path(QStringLiteral("a/第1卷.v2"))},
+                           Path(QStringLiteral("a")), TransferMode::Copy);
+    QCOMPARE(plan.items.size(), 3);
+    QCOMPARE(plan.items[0].target, Path(QStringLiteral("a/001 - Copy.jpg")));
+    QCOMPARE(plan.items[1].target, Path(QStringLiteral("a/002 - Copy (2).jpg")));
+    QCOMPARE(plan.items[2].target, Path(QStringLiteral("a/第1卷.v2 - Copy")));
+    for (const TransferItem& item : plan.items) {
+        QVERIFY(!item.conflict);
+    }
+}
+
+void TestFileTransfer::plan_moveIntoItsOwnFolder_leavesItOut()
+{
+    CreateFile(Path(QStringLiteral("a/001.jpg")));
+    CreateFile(Path(QStringLiteral("b/002.jpg")));
+    const TransferPlan plan =
+        FileTransfer::Plan({Path(QStringLiteral("a/001.jpg")), Path(QStringLiteral("b/002.jpg"))},
+                           Path(QStringLiteral("a")), TransferMode::Move);
+    QCOMPARE(plan.problem, TransferProblem::None);
+    QCOMPARE(plan.items.size(), 1);
+    QCOMPARE(plan.items[0].source, Path(QStringLiteral("b/002.jpg")));
+    QCOMPARE(plan.items[0].target, Path(QStringLiteral("a/002.jpg")));
+}
+
+void TestFileTransfer::plan_nameTaken_isAConflict()
+{
+    CreateFile(Path(QStringLiteral("a/001.jpg")));
+    CreateFile(Path(QStringLiteral("a/002.jpg")));
+    CreateFile(Path(QStringLiteral("b/001.jpg")));
+    const TransferPlan plan =
+        FileTransfer::Plan({Path(QStringLiteral("a/001.jpg")), Path(QStringLiteral("a/002.jpg"))},
+                           Path(QStringLiteral("b")), TransferMode::Copy);
+    QCOMPARE(plan.items.size(), 2);
+    QCOMPARE(plan.items[0].target, Path(QStringLiteral("b/001.jpg")));
+    QVERIFY(plan.items[0].conflict);
+    QVERIFY(!plan.items[0].replace);
+    QVERIFY(!plan.items[1].conflict);
+}
+
+void TestFileTransfer::plan_sameNameTwice_givesTheSecondAFreeName()
+{
+    // Explorer can copy items of several folders at once (search results).
+    QVERIFY(QDir().mkpath(Path(QStringLiteral("c"))));
+    CreateFile(Path(QStringLiteral("a/001.jpg")));
+    CreateFile(Path(QStringLiteral("c/001.jpg")));
+    const TransferPlan plan =
+        FileTransfer::Plan({Path(QStringLiteral("a/001.jpg")), Path(QStringLiteral("c/001.jpg"))},
+                           Path(QStringLiteral("b")), TransferMode::Copy);
+    QCOMPARE(plan.items.size(), 2);
+    QCOMPARE(plan.items[0].target, Path(QStringLiteral("b/001.jpg")));
+    QCOMPARE(plan.items[1].target, Path(QStringLiteral("b/001 (2).jpg")));
+    QVERIFY(!plan.items[1].conflict);
+}
+
+void TestFileTransfer::plan_folderIntoItself_isRefused_data()
+{
+    QTest::addColumn<bool>("move");
+    QTest::addColumn<QString>("folder");
+    QTest::newRow("copy into itself") << false << QStringLiteral("a/第1卷");
+    QTest::newRow("copy into a folder it holds") << false << QStringLiteral("a/第1卷/sub");
+    QTest::newRow("move into a folder it holds") << true << QStringLiteral("a/第1卷/sub");
+}
+
+void TestFileTransfer::plan_folderIntoItself_isRefused()
+{
+    QFETCH(bool, move);
+    QFETCH(QString, folder);
+    const TransferMode mode = move ? TransferMode::Move : TransferMode::Copy;
+    QVERIFY(QDir().mkpath(Path(QStringLiteral("a/第1卷/sub"))));
+    CreateFile(Path(QStringLiteral("a/001.jpg")));
+    const TransferPlan plan = FileTransfer::Plan(
+        {Path(QStringLiteral("a/001.jpg")), Path(QStringLiteral("a/第1卷"))}, Path(folder), mode);
+    QCOMPARE(plan.problem, TransferProblem::IntoItself);
+    QCOMPARE(plan.problem_path, Path(QStringLiteral("a/第1卷")));
+    QVERIFY(plan.items.isEmpty());
+}
+
+void TestFileTransfer::resolveConflicts_eachChoice_isApplied()
+{
+    for (const QString& name : {QStringLiteral("001.jpg"), QStringLiteral("002.jpg"),
+                                QStringLiteral("003.jpg"), QStringLiteral("004.jpg")}) {
+        CreateFile(Path(QStringLiteral("a/") + name));
+    }
+    for (const QString& name :
+         {QStringLiteral("001.jpg"), QStringLiteral("002.jpg"), QStringLiteral("003.jpg")}) {
+        CreateFile(Path(QStringLiteral("b/") + name));
+    }
+    TransferPlan plan =
+        FileTransfer::Plan({Path(QStringLiteral("a/001.jpg")), Path(QStringLiteral("a/002.jpg")),
+                            Path(QStringLiteral("a/003.jpg")), Path(QStringLiteral("a/004.jpg"))},
+                           Path(QStringLiteral("b")), TransferMode::Copy);
+    QList<ConflictChoice> answers{ConflictChoice::Replace, ConflictChoice::Skip,
+                                  ConflictChoice::KeepBoth};
+    QList<std::pair<QString, int>> asked;
+    QVERIFY(FileTransfer::ResolveConflicts(
+        plan, [&answers, &asked](const TransferItem& item, int others) {
+            asked.append({item.source, others});
+            return std::optional<ConflictChoice>(answers.takeFirst());
+        }));
+    const QList<std::pair<QString, int>> expected_asked{{Path(QStringLiteral("a/001.jpg")), 2},
+                                                        {Path(QStringLiteral("a/002.jpg")), 1},
+                                                        {Path(QStringLiteral("a/003.jpg")), 0}};
+    QCOMPARE(asked, expected_asked);
+    QCOMPARE(plan.items.size(), 3);
+    QCOMPARE(plan.items[0].source, Path(QStringLiteral("a/001.jpg")));
+    QCOMPARE(plan.items[0].target, Path(QStringLiteral("b/001.jpg")));
+    QVERIFY(plan.items[0].replace);
+    QCOMPARE(plan.items[1].source, Path(QStringLiteral("a/003.jpg")));
+    QCOMPARE(plan.items[1].target, Path(QStringLiteral("b/003 (2).jpg")));
+    QVERIFY(!plan.items[1].replace);
+    QCOMPARE(plan.items[2].source, Path(QStringLiteral("a/004.jpg")));
+    QCOMPARE(plan.items[2].target, Path(QStringLiteral("b/004.jpg")));
+    for (const TransferItem& item : plan.items) {
+        QVERIFY(!item.conflict);
+    }
+}
+
+void TestFileTransfer::resolveConflicts_keepBoth_takesAFreeName()
+{
+    // Free in the folder, and of the names the other items take.
+    CreateFile(Path(QStringLiteral("a/001.jpg")));
+    CreateFile(Path(QStringLiteral("a/001 (3).jpg")));
+    CreateFile(Path(QStringLiteral("b/001.jpg")));
+    CreateFile(Path(QStringLiteral("b/001 (2).jpg")));
+    TransferPlan plan = FileTransfer::Plan(
+        {Path(QStringLiteral("a/001.jpg")), Path(QStringLiteral("a/001 (3).jpg"))},
+        Path(QStringLiteral("b")), TransferMode::Copy);
+    QVERIFY(FileTransfer::ResolveConflicts(plan, Always(ConflictChoice::KeepBoth)));
+    QCOMPARE(plan.items.size(), 2);
+    QCOMPARE(plan.items[0].target, Path(QStringLiteral("b/001 (4).jpg")));
+    QCOMPARE(plan.items[1].target, Path(QStringLiteral("b/001 (3).jpg")));
+}
+
+void TestFileTransfer::resolveConflicts_cancel_leavesThePlan()
+{
+    CreateFile(Path(QStringLiteral("a/001.jpg")));
+    CreateFile(Path(QStringLiteral("a/002.jpg")));
+    CreateFile(Path(QStringLiteral("b/001.jpg")));
+    CreateFile(Path(QStringLiteral("b/002.jpg")));
+    TransferPlan plan =
+        FileTransfer::Plan({Path(QStringLiteral("a/001.jpg")), Path(QStringLiteral("a/002.jpg"))},
+                           Path(QStringLiteral("b")), TransferMode::Copy);
+    int asked = 0;
+    QVERIFY(!FileTransfer::ResolveConflicts(
+        plan, [&asked](const TransferItem&, int) -> std::optional<ConflictChoice> {
+            if (++asked == 1) {
+                return ConflictChoice::Skip;
+            }
+            return std::nullopt;
+        }));
+    QCOMPARE(asked, 2);
+    QCOMPARE(plan.items.size(), 2);
+    QVERIFY(plan.items[0].conflict);
+    QVERIFY(plan.items[1].conflict);
+}
+
+void TestFileTransfer::run_copyFile_copiesItWithItsTime()
+{
+    const QString source = Path(QStringLiteral("a/001.jpg"));
+    CreateFile(source, 5000);
+    const QDateTime modified(QDate(2020, 1, 2), QTime(3, 4, 5), QTimeZone::UTC);
+    {
+        QFile file(source);
+        QVERIFY(file.open(QIODevice::ReadWrite));
+        QVERIFY(file.setFileTime(modified, QFileDevice::FileModificationTime));
+    }
+    const TransferPlan plan =
+        FileTransfer::Plan({source}, Path(QStringLiteral("b")), TransferMode::Copy);
+    FakeShell shell;
+    FileTransfer transfer(shell);
+    FakeControl control;
+    QTest::ignoreMessage(QtInfoMsg,
+                         QRegularExpression(QStringLiteral("Copied.*001\\.jpg.*->.*001\\.jpg")));
+    const TransferResult result = transfer.Run(plan, control);
+    QCOMPARE(result.mode, TransferMode::Copy);
+    QVERIFY(!result.canceled);
+    QVERIFY(result.failed.isEmpty());
+    QCOMPARE(result.done.size(), 1);
+    QCOMPARE(result.done[0].source, source);
+    QCOMPARE(result.done[0].target, Path(QStringLiteral("b/001.jpg")));
+    QCOMPARE(Content(Path(QStringLiteral("b/001.jpg"))), Content(source));
+    QCOMPARE(QFileInfo(Path(QStringLiteral("b/001.jpg"))).lastModified(), modified);
+    QVERIFY(Exists(source));
+}
+
+void TestFileTransfer::run_copyFolder_copiesAllItHolds()
+{
+    QVERIFY(QDir().mkpath(Path(QStringLiteral("a/作品/第1卷"))));
+    QVERIFY(QDir().mkpath(Path(QStringLiteral("a/作品/空的"))));
+    CreateFile(Path(QStringLiteral("a/作品/封面.jpg")), 10);
+    CreateFile(Path(QStringLiteral("a/作品/第1卷/001.jpg")), 20);
+    const TransferPlan plan = FileTransfer::Plan({Path(QStringLiteral("a/作品"))},
+                                                 Path(QStringLiteral("b")), TransferMode::Copy);
+    FakeShell shell;
+    FileTransfer transfer(shell);
+    FakeControl control;
+    const TransferResult result = transfer.Run(plan, control);
+    QVERIFY(result.failed.isEmpty());
+    QCOMPARE(result.done.size(), 1);
+    QCOMPARE(result.done[0].target, Path(QStringLiteral("b/作品")));
+    QCOMPARE(Tree(Path(QStringLiteral("b/作品"))), Tree(Path(QStringLiteral("a/作品"))));
+    QCOMPARE(Tree(Path(QStringLiteral("b/作品"))).size(), 4);
+}
+
+void TestFileTransfer::run_copyNextToItself_makesACopy()
+{
+    CreateFile(Path(QStringLiteral("a/001.jpg")), 7);
+    const TransferPlan plan = FileTransfer::Plan({Path(QStringLiteral("a/001.jpg"))},
+                                                 Path(QStringLiteral("a")), TransferMode::Copy);
+    FakeShell shell;
+    FileTransfer transfer(shell);
+    FakeControl control;
+    const TransferResult result = transfer.Run(plan, control);
+    QCOMPARE(result.done.size(), 1);
+    QCOMPARE(result.done[0].target, Path(QStringLiteral("a/001 - Copy.jpg")));
+    QCOMPARE(Content(Path(QStringLiteral("a/001 - Copy.jpg"))), QByteArray(7, 'x'));
+    QVERIFY(Exists(Path(QStringLiteral("a/001.jpg"))));
+}
+
+void TestFileTransfer::run_move_movesTheItems()
+{
+    CreateFile(Path(QStringLiteral("a/001.jpg")), 7);
+    QVERIFY(QDir().mkpath(Path(QStringLiteral("a/第1卷"))));
+    CreateFile(Path(QStringLiteral("a/第1卷/001.jpg")), 9);
+    const TransferPlan plan =
+        FileTransfer::Plan({Path(QStringLiteral("a/001.jpg")), Path(QStringLiteral("a/第1卷"))},
+                           Path(QStringLiteral("b")), TransferMode::Move);
+    FakeShell shell;
+    FileTransfer transfer(shell, SameVolume(true));
+    FakeControl control;
+    QTest::ignoreMessage(QtInfoMsg,
+                         QRegularExpression(QStringLiteral("Moved.*001\\.jpg.*->.*001\\.jpg")));
+    QTest::ignoreMessage(QtInfoMsg, QRegularExpression(QStringLiteral("Moved.*第1卷.*->.*第1卷")));
+    const TransferResult result = transfer.Run(plan, control);
+    QCOMPARE(result.mode, TransferMode::Move);
+    QVERIFY(result.failed.isEmpty());
+    QCOMPARE(result.done.size(), 2);
+    QCOMPARE(result.done[1].source, Path(QStringLiteral("a/第1卷")));
+    QCOMPARE(result.done[1].target, Path(QStringLiteral("b/第1卷")));
+    QVERIFY(!Exists(Path(QStringLiteral("a/001.jpg"))));
+    QVERIFY(!Exists(Path(QStringLiteral("a/第1卷"))));
+    QCOMPARE(Content(Path(QStringLiteral("b/001.jpg"))), QByteArray(7, 'x'));
+    QCOMPARE(Content(Path(QStringLiteral("b/第1卷/001.jpg"))), QByteArray(9, 'x'));
+    // A change of path: nothing to copy.
+    QVERIFY(!control.reports.isEmpty());
+    QCOMPARE(control.reports.last().total_bytes, 0);
+}
+
+void TestFileTransfer::run_moveToAnotherVolume_copiesThenDeletesTheSources()
+{
+    CreateFile(Path(QStringLiteral("a/001.jpg")), 7);
+    QVERIFY(QDir().mkpath(Path(QStringLiteral("a/第1卷"))));
+    const QString read_only = Path(QStringLiteral("a/第1卷/001.jpg"));
+    CreateFile(read_only, 9);
+    QVERIFY(QFile::setPermissions(read_only, QFile::ReadOwner | QFile::ReadUser));
+    const QStringList folder_tree = Tree(Path(QStringLiteral("a/第1卷")));
+    const TransferPlan plan =
+        FileTransfer::Plan({Path(QStringLiteral("a/001.jpg")), Path(QStringLiteral("a/第1卷"))},
+                           Path(QStringLiteral("b")), TransferMode::Move);
+    FakeShell shell;
+    FileTransfer transfer(shell, SameVolume(false));
+    FakeControl control;
+    const TransferResult result = transfer.Run(plan, control);
+    QVERIFY2(result.failed.isEmpty(), qPrintable(result.failed.value(0).reason));
+    QCOMPARE(result.done.size(), 2);
+    QVERIFY(!Exists(Path(QStringLiteral("a/001.jpg"))));
+    QVERIFY(!Exists(Path(QStringLiteral("a/第1卷"))));
+    QCOMPARE(Content(Path(QStringLiteral("b/001.jpg"))), QByteArray(7, 'x'));
+    QCOMPARE(Tree(Path(QStringLiteral("b/第1卷"))), folder_tree);
+    // Copied: the bytes counted.
+    QCOMPARE(control.reports.last().total_bytes, 16);
+    QCOMPARE(control.reports.last().done_bytes, 16);
+    QVERIFY(shell.deleted.isEmpty());  // not the user's deleting: nothing to the trash either
+    QVERIFY(shell.trashed.isEmpty());
+}
+
+void TestFileTransfer::run_replace_movesTheItemThereToTheTrashFirst()
+{
+    CreateFile(Path(QStringLiteral("a/001.jpg")), 5, 'n');
+    CreateFile(Path(QStringLiteral("b/001.jpg")), 3, 'o');
+    TransferPlan plan = FileTransfer::Plan({Path(QStringLiteral("a/001.jpg"))},
+                                           Path(QStringLiteral("b")), TransferMode::Copy);
+    QVERIFY(FileTransfer::ResolveConflicts(plan, Always(ConflictChoice::Replace)));
+    FakeShell shell;
+    shell.remove_files = true;
+    FileTransfer transfer(shell);
+    FakeControl control;
+    QTest::ignoreMessage(QtInfoMsg,
+                         QRegularExpression(QStringLiteral("[Rr]eplaced.*trash.*001\\.jpg")));
+    const TransferResult result = transfer.Run(plan, control);
+    QVERIFY(result.failed.isEmpty());
+    QCOMPARE(shell.trashed, QStringList{Path(QStringLiteral("b/001.jpg"))});
+    QCOMPARE(result.replaced, QStringList{Path(QStringLiteral("b/001.jpg"))});
+    QCOMPARE(result.done.size(), 1);
+    QCOMPARE(Content(Path(QStringLiteral("b/001.jpg"))), QByteArray(5, 'n'));
+}
+
+void TestFileTransfer::run_replaceFails_leavesBothItems()
+{
+    CreateFile(Path(QStringLiteral("a/001.jpg")), 5, 'n');
+    CreateFile(Path(QStringLiteral("b/001.jpg")), 3, 'o');
+    TransferPlan plan = FileTransfer::Plan({Path(QStringLiteral("a/001.jpg"))},
+                                           Path(QStringLiteral("b")), TransferMode::Move);
+    QVERIFY(FileTransfer::ResolveConflicts(plan, Always(ConflictChoice::Replace)));
+    FakeShell shell;
+    shell.remove_files = true;
+    shell.failing.insert(Path(QStringLiteral("b/001.jpg")));
+    FileTransfer transfer(shell, SameVolume(true));
+    FakeControl control;
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("001\\.jpg.*in use")));
+    const TransferResult result = transfer.Run(plan, control);
+    QVERIFY(result.done.isEmpty());
+    QVERIFY(result.replaced.isEmpty());
+    QCOMPARE(result.failed.size(), 1);
+    QCOMPARE(result.failed[0].path, Path(QStringLiteral("a/001.jpg")));
+    QVERIFY(result.failed[0].reason.contains(QStringLiteral("in use")));
+    QCOMPARE(Content(Path(QStringLiteral("a/001.jpg"))), QByteArray(5, 'n'));
+    QCOMPARE(Content(Path(QStringLiteral("b/001.jpg"))), QByteArray(3, 'o'));
+}
+
+void TestFileTransfer::run_replaceItemHoldingTheSource_isRefused()
+{
+    // b/作品 holds the item to paste: in the trash, it could not be pasted.
+    QVERIFY(QDir().mkpath(Path(QStringLiteral("b/作品/第1卷/作品"))));
+    CreateFile(Path(QStringLiteral("b/作品/第1卷/作品/001.jpg")));
+    TransferPlan plan = FileTransfer::Plan({Path(QStringLiteral("b/作品/第1卷/作品"))},
+                                           Path(QStringLiteral("b")), TransferMode::Copy);
+    QCOMPARE(plan.problem, TransferProblem::None);
+    QVERIFY(FileTransfer::ResolveConflicts(plan, Always(ConflictChoice::Replace)));
+    FakeShell shell;
+    shell.remove_files = true;
+    FileTransfer transfer(shell);
+    FakeControl control;
+    const TransferResult result = transfer.Run(plan, control);
+    QVERIFY(result.done.isEmpty());
+    QCOMPARE(result.failed.size(), 1);
+    QVERIFY(!result.failed[0].reason.isEmpty());
+    QVERIFY(shell.trashed.isEmpty());
+    QVERIFY(Exists(Path(QStringLiteral("b/作品/第1卷/作品/001.jpg"))));
+}
+
+void TestFileTransfer::run_nameTakenSincePlanned_isNotWrittenOver()
+{
+    CreateFile(Path(QStringLiteral("a/001.jpg")), 5, 'n');
+    QVERIFY(QDir().mkpath(Path(QStringLiteral("a/第1卷"))));
+    CreateFile(Path(QStringLiteral("a/第1卷/002.jpg")));
+    const TransferPlan plan =
+        FileTransfer::Plan({Path(QStringLiteral("a/001.jpg")), Path(QStringLiteral("a/第1卷"))},
+                           Path(QStringLiteral("b")), TransferMode::Copy);
+    QVERIFY(!plan.items[0].conflict && !plan.items[1].conflict);
+    CreateFile(Path(QStringLiteral("b/001.jpg")), 3, 'o');
+    QVERIFY(QDir().mkpath(Path(QStringLiteral("b/第1卷"))));
+    CreateFile(Path(QStringLiteral("b/第1卷/keep.jpg")));
+    FakeShell shell;
+    FileTransfer transfer(shell);
+    FakeControl control;
+    const TransferResult result = transfer.Run(plan, control);
+    QVERIFY(result.done.isEmpty());
+    QCOMPARE(result.failed.size(), 2);
+    QCOMPARE(Content(Path(QStringLiteral("b/001.jpg"))), QByteArray(3, 'o'));
+    QCOMPARE(Tree(Path(QStringLiteral("b/第1卷"))), QStringList{QStringLiteral("keep.jpg 3")});
+}
+
+void TestFileTransfer::run_missingSource_failsWithAReason()
+{
+    CreateFile(Path(QStringLiteral("a/001.jpg")));
+    const TransferPlan plan =
+        FileTransfer::Plan({Path(QStringLiteral("a/001.jpg")), Path(QStringLiteral("a/002.jpg"))},
+                           Path(QStringLiteral("b")), TransferMode::Copy);
+    FakeShell shell;
+    FileTransfer transfer(shell);
+    FakeControl control;
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("002\\.jpg")));
+    const TransferResult result = transfer.Run(plan, control);
+    QCOMPARE(result.done.size(), 1);
+    QCOMPARE(result.failed.size(), 1);
+    QCOMPARE(result.failed[0].path, Path(QStringLiteral("a/002.jpg")));
+    QVERIFY(!result.failed[0].reason.isEmpty());
+    QVERIFY(!Exists(Path(QStringLiteral("b/002.jpg"))));
+}
+
+void TestFileTransfer::run_progress_countsItemsAndBytes()
+{
+    QVERIFY(QDir().mkpath(Path(QStringLiteral("a/第1卷"))));
+    CreateFile(Path(QStringLiteral("a/第1卷/001.jpg")), 10);
+    CreateFile(Path(QStringLiteral("a/第1卷/002.jpg")), 20);
+    CreateFile(Path(QStringLiteral("a/封面.jpg")), 5);
+    const TransferPlan plan =
+        FileTransfer::Plan({Path(QStringLiteral("a/第1卷")), Path(QStringLiteral("a/封面.jpg"))},
+                           Path(QStringLiteral("b")), TransferMode::Copy);
+    FakeShell shell;
+    FileTransfer transfer(shell);
+    FakeControl control;
+    transfer.Run(plan, control);
+    QVERIFY(!control.reports.isEmpty());
+    // The folders count as items too.
+    const FileProgress last = control.reports.last();
+    QCOMPARE(last.total_items, 4);
+    QCOMPARE(last.done_items, 4);
+    QCOMPARE(last.total_bytes, 35);
+    QCOMPARE(last.done_bytes, 35);
+    // Counted first (no totals yet), then never past the totals.
+    QCOMPARE(control.reports.first().total_items, 0);
+    QVERIFY(std::all_of(control.reports.cbegin(), control.reports.cend(),
+                        [](const FileProgress& progress) {
+                            return progress.done_items <= progress.total_items &&
+                                   progress.done_bytes <= progress.total_bytes;
+                        }));
+    QVERIFY(std::any_of(control.reports.cbegin(), control.reports.cend(),
+                        [this](const FileProgress& progress) {
+                            return progress.current == Path(QStringLiteral("a/第1卷/002.jpg"));
+                        }));
+}
+
+void TestFileTransfer::run_cancelBetweenItems_keepsTheItemsDone()
+{
+    CreateFile(Path(QStringLiteral("a/001.jpg")));
+    CreateFile(Path(QStringLiteral("a/002.jpg")));
+    const TransferPlan plan =
+        FileTransfer::Plan({Path(QStringLiteral("a/001.jpg")), Path(QStringLiteral("a/002.jpg"))},
+                           Path(QStringLiteral("b")), TransferMode::Copy);
+    FakeShell shell;
+    FileTransfer transfer(shell);
+    FakeControl control;
+    control.cancel_when = [this](const FileProgress& progress) {
+        return progress.total_items > 0 && progress.current == Path(QStringLiteral("a/002.jpg"));
+    };
+    const TransferResult result = transfer.Run(plan, control);
+    QVERIFY(result.canceled);
+    QCOMPARE(result.done.size(), 1);
+    QCOMPARE(result.done[0].target, Path(QStringLiteral("b/001.jpg")));
+    QVERIFY(Exists(Path(QStringLiteral("b/001.jpg"))));
+    QVERIFY(!Exists(Path(QStringLiteral("b/002.jpg"))));
+}
+
+void TestFileTransfer::run_cancelDuringAFile_deletesThePartCopied()
+{
+    const QString source = Path(QStringLiteral("a/第1卷.zip"));
+    constexpr qint64 kSize = 5 * 1024 * 1024;
+    CreateFile(source, kSize);
+    const TransferPlan plan =
+        FileTransfer::Plan({source}, Path(QStringLiteral("b")), TransferMode::Copy);
+    FakeShell shell;
+    FileTransfer transfer(shell);
+    FakeControl control;
+    control.cancel_when = [](const FileProgress& progress) {
+        return progress.done_bytes > 0;
+    };
+    const TransferResult result = transfer.Run(plan, control);
+    QVERIFY(result.canceled);
+    QVERIFY(result.done.isEmpty());
+    QVERIFY(result.failed.isEmpty());
+    // The file was being copied: reported within it.
+    QVERIFY(control.reports.last().done_bytes < kSize);
+    QVERIFY(!Exists(Path(QStringLiteral("b/第1卷.zip"))));
+    QCOMPARE(QFileInfo(source).size(), kSize);
+}
+
+void TestFileTransfer::run_cancelDuringAFolder_keepsTheFilesCopied()
+{
+    QVERIFY(QDir().mkpath(Path(QStringLiteral("a/第1卷"))));
+    CreateFile(Path(QStringLiteral("a/第1卷/001.jpg")), 5);
+    CreateFile(Path(QStringLiteral("a/第1卷/002.jpg")), 5);
+    CreateFile(Path(QStringLiteral("a/第1卷/003.jpg")), 5);
+    const TransferPlan plan = FileTransfer::Plan({Path(QStringLiteral("a/第1卷"))},
+                                                 Path(QStringLiteral("b")), TransferMode::Copy);
+    FakeShell shell;
+    FileTransfer transfer(shell);
+    FakeControl control;
+    control.cancel_when = [this](const FileProgress& progress) {
+        return progress.current == Path(QStringLiteral("a/第1卷/002.jpg"));
+    };
+    const TransferResult result = transfer.Run(plan, control);
+    QVERIFY(result.canceled);
+    QCOMPARE(result.done.size(), 1);
+    QCOMPARE(result.done[0].target, Path(QStringLiteral("b/第1卷")));
+    QCOMPARE(Tree(Path(QStringLiteral("b/第1卷"))), QStringList{QStringLiteral("001.jpg 5")});
+}
+
+void TestFileTransfer::run_cancelDuringAMoveToAnotherVolume_leavesTheItem()
+{
+    CreateFile(Path(QStringLiteral("a/001.jpg")), 5);
+    QVERIFY(QDir().mkpath(Path(QStringLiteral("a/第1卷"))));
+    CreateFile(Path(QStringLiteral("a/第1卷/001.jpg")), 5);
+    CreateFile(Path(QStringLiteral("a/第1卷/002.jpg")), 5);
+    const QStringList folder_tree = Tree(Path(QStringLiteral("a/第1卷")));
+    const TransferPlan plan =
+        FileTransfer::Plan({Path(QStringLiteral("a/001.jpg")), Path(QStringLiteral("a/第1卷"))},
+                           Path(QStringLiteral("b")), TransferMode::Move);
+    FakeShell shell;
+    FileTransfer transfer(shell, SameVolume(false));
+    FakeControl control;
+    control.cancel_when = [this](const FileProgress& progress) {
+        return progress.current == Path(QStringLiteral("a/第1卷/002.jpg"));
+    };
+    const TransferResult result = transfer.Run(plan, control);
+    QVERIFY(result.canceled);
+    QCOMPARE(result.done.size(), 1);
+    QCOMPARE(result.done[0].source, Path(QStringLiteral("a/001.jpg")));
+    QVERIFY(!Exists(Path(QStringLiteral("a/001.jpg"))));
+    QVERIFY(Exists(Path(QStringLiteral("b/001.jpg"))));
+    // All of it where it was, none of it at the target.
+    QCOMPARE(Tree(Path(QStringLiteral("a/第1卷"))), folder_tree);
+    QVERIFY(!Exists(Path(QStringLiteral("b/第1卷"))));
+}
+
+void TestFileTransfer::run_folderLink_isNotFollowed()
+{
+    // A link could lead anywhere, even to a folder holding it: not copied.
+    QVERIFY(QDir().mkpath(Path(QStringLiteral("a/作品"))));
+    QVERIFY(QDir().mkpath(Path(QStringLiteral("c/外部"))));
+    CreateFile(Path(QStringLiteral("a/作品/001.jpg")));
+    CreateFile(Path(QStringLiteral("c/外部/外部.jpg")));
+    const QString link = Path(QStringLiteral("a/作品/連結"));
+    QVERIFY(MakeFolderLink(Path(QStringLiteral("c/外部")), link));
+    const auto remove_link = qScopeGuard([&link] { RemoveFolderLink(link); });
+    const TransferPlan plan = FileTransfer::Plan({Path(QStringLiteral("a/作品"))},
+                                                 Path(QStringLiteral("b")), TransferMode::Copy);
+    FakeShell shell;
+    FileTransfer transfer(shell);
+    FakeControl control;
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("連結")));
+    const TransferResult result = transfer.Run(plan, control);
+    QCOMPARE(result.done.size(), 1);
+    QCOMPARE(result.failed.size(), 1);
+    QCOMPARE(result.failed[0].path, Path(QStringLiteral("a/作品")));
+    QVERIFY(result.failed[0].reason.contains(QStringLiteral("連結")));
+    QCOMPARE(Tree(Path(QStringLiteral("b/作品"))), QStringList{QStringLiteral("001.jpg 3")});
+}
+
+void TestFileTransfer::onSameVolume_twoFoldersOfOneVolume_isTrue()
+{
+    CreateFile(Path(QStringLiteral("a/001.jpg")));
+    QVERIFY(
+        FileTransfer::OnSameVolume(Path(QStringLiteral("a/001.jpg")), Path(QStringLiteral("b"))));
+}
+
+}  // namespace tsuzuku
+
+QTEST_GUILESS_MAIN(tsuzuku::TestFileTransfer)
+#include "test_FileTransfer.moc"

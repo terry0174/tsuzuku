@@ -1,0 +1,569 @@
+#include "core/FileTransfer.h"
+
+#include <QByteArray>
+#include <QCoreApplication>
+#include <QDateTime>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QSet>
+#include <QStorageInfo>
+
+#include <algorithm>
+#include <utility>
+
+#include "core/FileJob.h"
+#include "diagnostics/LogCategories.h"
+
+namespace tsuzuku {
+
+namespace {
+
+// How much of a file is copied at a time: the progress moves, and canceling
+// works, within a large file (an archive).
+constexpr qint64 kCopyBlockBytes = 1024 * 1024;
+
+#ifdef Q_OS_WIN
+constexpr Qt::CaseSensitivity kPathCase = Qt::CaseInsensitive;
+#else
+constexpr Qt::CaseSensitivity kPathCase = Qt::CaseSensitive;
+#endif
+
+QString Native(const QString& path)
+{
+    return QDir::toNativeSeparators(path);
+}
+
+// Whether there is an item at path, a link that leads nowhere included.
+bool Exists(const QString& path)
+{
+    const QFileInfo info(path);
+    return info.exists() || info.isSymLink() || info.isJunction();
+}
+
+// A link to a folder is not followed when copying: it could lead anywhere,
+// even to a folder that holds it. A shortcut of Windows is a file.
+bool IsFolderLink(const QFileInfo& info)
+{
+    return info.isDir() && (info.isSymbolicLink() || info.isJunction());
+}
+
+bool IsFolder(const QFileInfo& info)
+{
+    return info.isDir() && !info.isShortcut();
+}
+
+// The path with its links resolved, to compare paths; as given when it is
+// not there.
+QString CanonicalPath(const QString& path)
+{
+    const QFileInfo info(path);
+    const QString canonical = info.canonicalFilePath();
+    return canonical.isEmpty() ? info.absoluteFilePath() : canonical;
+}
+
+// Whether path is folder, or inside it.
+bool IsInside(const QString& path, const QString& folder)
+{
+    const QString child = CanonicalPath(path);
+    QString parent = CanonicalPath(folder);
+    if (child.compare(parent, kPathCase) == 0) {
+        return true;
+    }
+    if (!parent.endsWith(u'/')) {
+        parent += u'/';
+    }
+    return child.startsWith(parent, kPathCase);
+}
+
+bool IsSameFolder(const QString& a, const QString& b)
+{
+    return CanonicalPath(a).compare(CanonicalPath(b), kPathCase) == 0;
+}
+
+// A name split where a number goes: a file's before its extension ("001"
+// and ".jpg"), unless the name starts with the dot; a folder's at the end.
+std::pair<QString, QString> SplitName(const QString& name, bool is_folder)
+{
+    const qsizetype dot = is_folder ? -1 : name.lastIndexOf(u'.');
+    if (dot <= 0) {
+        return {name, QString()};
+    }
+    return {name.left(dot), name.mid(dot)};
+}
+
+// Whether name is free in folder and not among taken (folded names of the
+// items being pasted). Names that differ in case only count as the same:
+// they are on Windows and, mostly, on macOS.
+bool IsFree(const QString& folder, const QString& name, const QSet<QString>& taken)
+{
+    return !taken.contains(name.toCaseFolded()) && !Exists(QDir(folder).filePath(name));
+}
+
+// "001 - Copy.jpg", then "001 - Copy (2).jpg", as Explorer names a copy in the
+// folder of the original.
+QString FreeCopyName(const QString& folder, const QString& name, bool is_folder,
+                     const QSet<QString>& taken)
+{
+    const auto [base, extension] = SplitName(name, is_folder);
+    for (int number = 1;; ++number) {
+        const QString candidate =
+            (number == 1 ? QCoreApplication::translate("FileTransfer", "%1 - Copy").arg(base)
+                         : QCoreApplication::translate("FileTransfer", "%1 - Copy (%2)")
+                               .arg(base, QString::number(number))) +
+            extension;
+        if (IsFree(folder, candidate, taken)) {
+            return candidate;
+        }
+    }
+}
+
+// "001 (2).jpg", "001 (3).jpg", ...: the item is kept next to one of the same
+// name.
+QString FreeNumberedName(const QString& folder, const QString& name, bool is_folder,
+                         const QSet<QString>& taken)
+{
+    const auto [base, extension] = SplitName(name, is_folder);
+    for (int number = 2;; ++number) {
+        const QString candidate =
+            QStringLiteral("%1 (%2)").arg(base, QString::number(number)) + extension;
+        if (IsFree(folder, candidate, taken)) {
+            return candidate;
+        }
+    }
+}
+
+// A file or folder of an item to copy.
+struct Entry {
+    QString path;  // inside the item, with '/'; empty for the item itself
+    qint64 size = 0;
+    bool is_folder = false;
+    bool is_folder_link = false;
+};
+
+// Lists the item at root (relative empty) and all it holds, each folder
+// before what it holds.
+void Scan(const QString& root, const QString& relative, QList<Entry>& entries)
+{
+    const QFileInfo info(relative.isEmpty() ? root : root + u'/' + relative);
+    Entry entry;
+    entry.path = relative;
+    if (IsFolderLink(info)) {
+        entry.is_folder_link = true;
+        entries << entry;
+        return;
+    }
+    if (!IsFolder(info)) {
+        entry.size = info.size();
+        entries << entry;
+        return;
+    }
+    entry.is_folder = true;
+    entries << entry;
+    const QStringList names =
+        QDir(info.filePath())
+            .entryList(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System,
+                       QDir::Name);
+    for (const QString& name : names) {
+        Scan(root, relative.isEmpty() ? name : relative + u'/' + name, entries);
+    }
+}
+
+// What an item takes: a change of its path, or copying it entry by entry.
+struct ItemWork {
+    const TransferItem* item = nullptr;
+    bool rename = false;
+    QList<Entry> entries;
+    qint64 items = 0;
+    qint64 bytes = 0;
+};
+
+// Pastes the items of one plan.
+class Runner {
+public:
+    Runner(IFileSystemShell& shell, IJobControl& control, TransferResult& result)
+        : shell_(shell),
+          control_(control),
+          result_(result),
+          move_(result.mode == TransferMode::Move)
+    {
+    }
+
+    // Counts what the items hold, then pastes them.
+    void Run(const QList<TransferItem>& items, const FileTransfer::SameVolumeCheck& same_volume,
+             const QString& folder);
+
+private:
+    enum class Outcome { Done, Failed, Canceled };
+
+    Outcome RunItem(const ItemWork& work);
+    // Copies the entries of item. Failures are logged and the first is kept
+    // in error; false when canceled.
+    bool CopyEntries(const TransferItem& item, const QList<Entry>& entries, QString* error);
+    Outcome CopyFile(const QString& from, const QString& to, QString* reason);
+    void Done(const TransferItem& item, bool in_part = false);
+    Outcome Fail(const TransferItem& item, const QString& reason);
+
+    IFileSystemShell& shell_;
+    IJobControl& control_;
+    TransferResult& result_;
+    const bool move_;
+    FileProgress progress_;
+    QByteArray buffer_;
+};
+
+void Runner::Run(const QList<TransferItem>& items, const FileTransfer::SameVolumeCheck& same_volume,
+                 const QString& folder)
+{
+    qCInfo(lcVfs).noquote() << (move_ ? "Moving" : "Copying") << items.size() << "items to"
+                            << Native(folder);
+    QList<ItemWork> works;
+    works.reserve(items.size());
+    qint64 total_items = 0;  // not reported until all is counted
+    qint64 total_bytes = 0;
+    for (const TransferItem& item : items) {
+        if (control_.IsCanceled()) {
+            break;
+        }
+        progress_.current = item.source;
+        control_.Report(progress_);
+        ItemWork work;
+        work.item = &item;
+        work.rename = move_ && same_volume(item.source, folder);
+        if (work.rename) {
+            work.items = 1;
+        } else {
+            Scan(item.source, QString(), work.entries);
+            work.items = work.entries.size();
+            for (const Entry& entry : std::as_const(work.entries)) {
+                work.bytes += entry.size;
+            }
+        }
+        total_items += work.items;
+        total_bytes += work.bytes;
+        works << work;
+    }
+    if (control_.IsCanceled()) {
+        result_.canceled = true;
+        qCInfo(lcVfs) << (move_ ? "Moving" : "Copying") << "canceled before it started";
+        return;
+    }
+    progress_.total_items = total_items;
+    progress_.total_bytes = total_bytes;
+    for (const ItemWork& work : std::as_const(works)) {
+        const qint64 items_before = progress_.done_items;
+        const qint64 bytes_before = progress_.done_bytes;
+        if (control_.IsCanceled() || RunItem(work) == Outcome::Canceled) {
+            result_.canceled = true;
+            break;
+        }
+        // Through with the item, done or not: all of it counts.
+        progress_.done_items = items_before + work.items;
+        progress_.done_bytes = bytes_before + work.bytes;
+        control_.Report(progress_);
+    }
+    if (result_.canceled) {
+        qCInfo(lcVfs).noquote() << (move_ ? "Moving" : "Copying")
+                                << "canceled:" << result_.done.size() << "of" << items.size()
+                                << "items done";
+    }
+}
+
+Runner::Outcome Runner::RunItem(const ItemWork& work)
+{
+    const TransferItem& item = *work.item;
+    progress_.current = item.source;
+    control_.Report(progress_);
+    // The item of the same name: to the trash when it is replaced, else it
+    // is never written over (it took the name since the plan).
+    if (Exists(item.target)) {
+        if (!item.replace) {
+            return Fail(item, QCoreApplication::translate(
+                                  "FileTransfer", "An item with the same name is there already."));
+        }
+        if (IsInside(item.source, item.target)) {
+            return Fail(item, QCoreApplication::translate(
+                                  "FileTransfer", "It is inside the item it would replace."));
+        }
+        QString error;
+        if (!shell_.MoveToTrash(item.target, &error)) {
+            return Fail(item, QCoreApplication::translate(
+                                  "FileTransfer", "Cannot replace the item of the same name: %1")
+                                  .arg(error));
+        }
+        result_.replaced << item.target;
+        qCInfo(lcVfs).noquote() << "Replaced, moved to the trash:" << Native(item.target);
+    }
+    if (work.rename) {
+        QFile file(item.source);
+        if (!file.rename(item.target)) {
+            return Fail(item, file.errorString());
+        }
+        Done(item);
+        return Outcome::Done;
+    }
+
+    QString error;
+    const bool finished = CopyEntries(item, work.entries, &error);
+    if (move_ && (!finished || !error.isEmpty())) {
+        // Not all of it moved: none of it does. The source is as it was.
+        QString cleanup_error;
+        if (Exists(item.target) && !DeleteForGood(item.target, &cleanup_error)) {
+            qCWarning(lcVfs).noquote()
+                << "Cannot delete the part copied:" << Native(item.target) << "-" << cleanup_error;
+        }
+        return finished ? Fail(item, error) : Outcome::Canceled;
+    }
+    if (!finished) {
+        // What a canceled folder copy made stays; a file half copied is gone.
+        if (Exists(item.target)) {
+            Done(item, true);
+        }
+        return Outcome::Canceled;
+    }
+    if (!error.isEmpty()) {
+        if (Exists(item.target)) {
+            Done(item, true);  // the rest of the folder
+        }
+        return Fail(item, error);
+    }
+    if (move_) {
+        // All of it is at the target: the source goes, not to the trash.
+        QString delete_error;
+        if (!DeleteForGood(item.source, &delete_error)) {
+            Done(item, true);
+            return Fail(item, QCoreApplication::translate(
+                                  "FileTransfer", "Copied, but the original cannot be deleted: %1")
+                                  .arg(delete_error));
+        }
+    }
+    Done(item);
+    return Outcome::Done;
+}
+
+bool Runner::CopyEntries(const TransferItem& item, const QList<Entry>& entries, QString* error)
+{
+    QStringList failed_folders;  // inside the item, ending with '/': what they hold is left out
+    for (const Entry& entry : entries) {
+        if (control_.IsCanceled()) {
+            return false;
+        }
+        const QString from = entry.path.isEmpty() ? item.source : item.source + u'/' + entry.path;
+        const QString to = entry.path.isEmpty() ? item.target : item.target + u'/' + entry.path;
+        progress_.current = from;
+        control_.Report(progress_);
+        const bool left_out =
+            std::any_of(failed_folders.cbegin(), failed_folders.cend(),
+                        [&entry](const QString& folder) { return entry.path.startsWith(folder); });
+        QString reason;
+        if (left_out) {
+            // Its folder failed, and says why.
+        } else if (entry.is_folder_link) {
+            reason =
+                QCoreApplication::translate("FileTransfer", "Links to folders are not copied.");
+        } else if (entry.is_folder) {
+            if (!QDir().mkdir(to)) {
+                reason = qt_error_string();
+                if (entry.path.isEmpty()) {
+                    *error = reason;  // the item itself: nothing to copy into
+                    return true;
+                }
+                failed_folders << entry.path + u'/';
+            }
+        } else if (CopyFile(from, to, &reason) == Outcome::Canceled) {
+            return false;
+        }
+        if (!reason.isEmpty()) {
+            if (!entry.path.isEmpty()) {
+                qCWarning(lcVfs).noquote() << "Cannot copy" << Native(from) << ":" << reason;
+            }
+            if (error->isEmpty()) {
+                *error = entry.path.isEmpty() ? reason
+                                              : QStringLiteral("%1: %2").arg(Native(from), reason);
+            }
+        }
+        ++progress_.done_items;
+        progress_.done_bytes += left_out ? entry.size : 0;
+    }
+    return true;
+}
+
+Runner::Outcome Runner::CopyFile(const QString& from, const QString& to, QString* reason)
+{
+    QFile in(from);
+    if (!in.open(QIODevice::ReadOnly)) {
+        *reason = in.errorString();
+        return Outcome::Failed;
+    }
+    QFile out(to);
+    // Never over an item there.
+    if (!out.open(QIODevice::WriteOnly | QIODevice::NewOnly)) {
+        *reason = out.errorString();
+        return Outcome::Failed;
+    }
+    if (buffer_.isEmpty()) {
+        buffer_.resize(kCopyBlockBytes);
+    }
+    for (;;) {
+        if (control_.IsCanceled()) {
+            out.remove();
+            return Outcome::Canceled;
+        }
+        const qint64 read = in.read(buffer_.data(), buffer_.size());
+        if (read == 0) {
+            break;
+        }
+        if (read < 0 || out.write(buffer_.constData(), read) != read) {
+            *reason = read < 0 ? in.errorString() : out.errorString();
+            out.remove();
+            return Outcome::Failed;
+        }
+        progress_.done_bytes += read;
+        control_.Report(progress_);
+    }
+    // All written before the time is set, or writing would change it.
+    if (!out.flush()) {
+        *reason = out.errorString();
+        out.remove();
+        return Outcome::Failed;
+    }
+    const QDateTime modified = in.fileTime(QFileDevice::FileModificationTime);
+    if (modified.isValid() && !out.setFileTime(modified, QFileDevice::FileModificationTime)) {
+        qCDebug(lcVfs).noquote() << "Cannot keep the time of" << Native(to);
+    }
+    out.close();
+    if (out.error() != QFileDevice::NoError) {
+        *reason = out.errorString();
+        out.remove();
+        return Outcome::Failed;
+    }
+    // A read-only original gives a read-only copy, as in Explorer.
+    QFile::setPermissions(to, in.permissions());
+    return Outcome::Done;
+}
+
+void Runner::Done(const TransferItem& item, bool in_part)
+{
+    result_.done.append({item.source, item.target});
+    if (in_part) {
+        qCInfo(lcVfs).noquote() << "Copied in part:" << Native(item.source) << "->"
+                                << Native(item.target);
+        return;
+    }
+    qCInfo(lcVfs).noquote() << (move_ ? "Moved:" : "Copied:") << Native(item.source) << "->"
+                            << Native(item.target);
+}
+
+Runner::Outcome Runner::Fail(const TransferItem& item, const QString& reason)
+{
+    result_.failed.append({item.source, reason});
+    qCWarning(lcVfs).noquote() << (move_ ? "Cannot move" : "Cannot copy") << Native(item.source)
+                               << "to" << Native(item.target) << ":" << reason;
+    return Outcome::Failed;
+}
+
+}  // namespace
+
+FileTransfer::FileTransfer(IFileSystemShell& shell, SameVolumeCheck same_volume)
+    : shell_(shell), same_volume_(std::move(same_volume))
+{
+}
+
+TransferPlan FileTransfer::Plan(const QStringList& sources, const QString& folder,
+                                TransferMode mode)
+{
+    TransferPlan plan;
+    plan.mode = mode;
+    plan.folder = folder;
+    for (const QString& source : sources) {
+        if (QFileInfo(source).isDir() && IsInside(folder, source)) {
+            plan.problem = TransferProblem::IntoItself;
+            plan.problem_path = source;
+            return plan;
+        }
+    }
+    QSet<QString> taken;  // the names given to the items, folded
+    for (const QString& source : sources) {
+        const QFileInfo info(source);
+        const bool next_to_itself = IsSameFolder(info.absolutePath(), folder);
+        if (next_to_itself && mode == TransferMode::Move) {
+            continue;  // where it is already
+        }
+        TransferItem item;
+        item.source = source;
+        QString name = info.fileName();
+        if (next_to_itself) {
+            name = FreeCopyName(folder, name, info.isDir(), taken);
+        } else if (taken.contains(name.toCaseFolded())) {
+            // Two items of the same name from different folders.
+            name = FreeNumberedName(folder, name, info.isDir(), taken);
+        } else {
+            item.conflict = Exists(QDir(folder).filePath(name));
+        }
+        item.target = QDir(folder).filePath(name);
+        taken.insert(name.toCaseFolded());
+        plan.items << item;
+    }
+    return plan;
+}
+
+bool FileTransfer::ResolveConflicts(TransferPlan& plan, const ConflictDecider& decide)
+{
+    int others =
+        static_cast<int>(std::count_if(plan.items.cbegin(), plan.items.cend(),
+                                       [](const TransferItem& item) { return item.conflict; }));
+    QSet<QString> taken;  // the names of all the items: a new one must differ
+    for (const TransferItem& item : std::as_const(plan.items)) {
+        taken.insert(QFileInfo(item.target).fileName().toCaseFolded());
+    }
+    QList<TransferItem> items;
+    items.reserve(plan.items.size());
+    for (TransferItem item : std::as_const(plan.items)) {
+        if (!item.conflict) {
+            items << item;
+            continue;
+        }
+        --others;
+        const std::optional<ConflictChoice> choice = decide(item, others);
+        if (!choice) {
+            return false;
+        }
+        if (*choice == ConflictChoice::Skip) {
+            continue;
+        }
+        item.conflict = false;
+        if (*choice == ConflictChoice::Replace) {
+            item.replace = true;
+        } else {
+            const QString name = FreeNumberedName(plan.folder, QFileInfo(item.target).fileName(),
+                                                  QFileInfo(item.source).isDir(), taken);
+            taken.insert(name.toCaseFolded());
+            item.target = QDir(plan.folder).filePath(name);
+        }
+        items << item;
+    }
+    plan.items = items;
+    return true;
+}
+
+TransferResult FileTransfer::Run(const TransferPlan& plan, IJobControl& control)
+{
+    TransferResult result;
+    result.mode = plan.mode;
+    if (plan.problem != TransferProblem::None || plan.items.isEmpty()) {
+        return result;
+    }
+    Runner(shell_, control, result).Run(plan.items, same_volume_, plan.folder);
+    return result;
+}
+
+bool FileTransfer::OnSameVolume(const QString& source, const QString& folder)
+{
+    // The volume of the folder that holds source: a link moves by itself.
+    const QStorageInfo from(QFileInfo(source).absolutePath());
+    const QStorageInfo to(folder);
+    return from.isValid() && to.isValid() && from.device() == to.device() &&
+           from.rootPath().compare(to.rootPath(), kPathCase) == 0;
+}
+
+}  // namespace tsuzuku

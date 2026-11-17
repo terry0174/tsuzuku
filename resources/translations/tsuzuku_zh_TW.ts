@@ -84,6 +84,44 @@
     </message>
 </context>
 <context>
+    <name>FileTransfer</name>
+    <message>
+        <location filename="../../src/core/FileTransfer.cpp" line="111"/>
+        <source>%1 - Copy</source>
+        <translation>%1 - 複製</translation>
+    </message>
+    <message>
+        <location filename="../../src/core/FileTransfer.cpp" line="112"/>
+        <source>%1 - Copy (%2)</source>
+        <translation>%1 - 複製 (%2)</translation>
+    </message>
+    <message>
+        <location filename="../../src/core/FileTransfer.cpp" line="277"/>
+        <source>An item with the same name is there already.</source>
+        <translation>已經有同名的項目。</translation>
+    </message>
+    <message>
+        <location filename="../../src/core/FileTransfer.cpp" line="281"/>
+        <source>It is inside the item it would replace.</source>
+        <translation>它在要取代的項目裡面。</translation>
+    </message>
+    <message>
+        <location filename="../../src/core/FileTransfer.cpp" line="286"/>
+        <source>Cannot replace the item of the same name: %1</source>
+        <translation>無法取代同名的項目：%1</translation>
+    </message>
+    <message>
+        <location filename="../../src/core/FileTransfer.cpp" line="331"/>
+        <source>Copied, but the original cannot be deleted: %1</source>
+        <translation>已複製，但無法刪除原本的項目：%1</translation>
+    </message>
+    <message>
+        <location filename="../../src/core/FileTransfer.cpp" line="358"/>
+        <source>Links to folders are not copied.</source>
+        <translation>指向資料夾的連結不會複製。</translation>
+    </message>
+</context>
+<context>
     <name>tsuzuku::AboutDialog</name>
     <message>
         <location filename="../../src/ui/AboutDialog.cpp" line="21"/>
