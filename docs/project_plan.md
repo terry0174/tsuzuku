@@ -262,7 +262,7 @@ v2.2 以前規劃以 libvips 解碼與縮放。建立建置設定時才發現，
 - 在檔案總管中顯示（macOS 為 Finder）
 - 複製圖片到剪貼簿
 - 以外部程式開啟（預設為系統關聯的程式，可在設定中指定）
-- 移到資源回收筒（預設會先確認，可在設定中關閉）
+- 刪除：預設移到資源回收筒（預設會先確認，可在設定中關閉）；可在進階設定中改為永久刪除，永久刪除一律確認（不能關閉，預設按鈕是「取消」）。無法移到資源回收筒時（例如網路磁碟機）只說明原因，不會改成永久刪除
 
 壓縮檔內的圖片只能複製到剪貼簿，或在檔案總管中顯示壓縮檔本身。
 
@@ -533,13 +533,13 @@ tsuzuku/
 │   │   ├── ThumbnailDelegate.h/cpp       # 縮圖格子繪製（QStyledItemDelegate）
 │   │   ├── ReadingPanel.h/cpp            # 閱讀模式面板
 │   │   ├── LibraryPanel.h/cpp            # 書架面板
-│   │   ├── SettingsDialog.h/cpp          # 設定對話框（含滑鼠設定）
-│   │   ├── ShortcutConfigDialog.h/cpp    # 快速鍵設定對話框
+│   │   ├── SettingsDialog.h/cpp          # 設定對話框（頁簽：外觀、縮圖、檔案操作、快速鍵、進階；之後加上滑鼠等）
+│   │   ├── ShortcutsPage.h/cpp           # 設定對話框的快速鍵頁簽
 │   │   ├── ImageInfoDialog.h/cpp         # 圖片資訊對話框
 │   │   ├── ErrorListPanel.h/cpp          # 錯誤清單面板
 │   │   └── DebugOverlay.h/cpp            # 除錯覆蓋層
 │   └── utils/                            # 工具類別
-│       ├── FileUtils.h/cpp               # 檔案操作（在檔案總管中顯示、移到資源回收筒、以外部程式開啟）
+│       ├── FileUtils.h/cpp               # 檔案操作（在檔案總管中顯示、刪除、以外部程式開啟；M6 實作時確定位置與名稱）
 │       ├── NaturalSort.h/cpp             # 自然排序（數字依數值，其他文字以 QCollator）
 │       └── TaskScheduler.h/cpp           # 背景工作排程（讀取與解碼兩組 QThreadPool：優先順序、取消）
 ├── resources/                            # 資源檔
@@ -1057,7 +1057,7 @@ public:
 - 每次新的要求都丟掉還沒開始讀取的工作（捲離的項目），已經開始的做完並存起來，捲回來時用得到；切換位置時也丟掉
 - 產生縮圖：在讀取的執行緒依順序讀檔，再交給解碼的執行緒；JPEG、WebP 在解碼時直接縮小，其他格式完整解碼後以 Qt 的平滑縮放縮小。縮圖依螢幕的實體像素產生（縮圖大小 × 縮放比例），在高解析度螢幕上也清楚
 - 封面：由 `Vfs::FindCover()` 找出資料夾的第一張圖片，再產生縮圖；畫成封面加上左下角的資料夾圖示。壓縮檔的封面在 M9（只需讀取一個項目）
-- 縮圖快取：記憶體中，以路徑、檔案大小、修改時間與縮圖尺寸為鍵（檔案改變後自動重新產生），上限 256 MB，超過時丟掉最久沒用到的；失敗與沒有封面的結果也記下來。重新整理（F5）時重新產生。磁碟快取（存放於快取位置）在 M8 與 `ImageCache` 一起決定
+- 縮圖快取：記憶體中，以路徑、檔案大小、修改時間與縮圖尺寸為鍵（檔案改變後自動重新產生），上限依 `cache.thumbnail_memory_limit_mb`（預設 256 MB），超過時丟掉最久沒用到的；失敗與沒有封面的結果也記下來。重新整理（F5）時重新產生。磁碟快取（存放於快取位置）在 M8 與 `ImageCache` 一起決定
 - 讀取中顯示淡色的圖片圖示；讀取失敗顯示錯誤圖示，滑鼠停留時 tooltip 依序是名稱、翻譯過的原因、格式與解碼器、函式庫的訊息（原因的文字在 `ui/ErrorText`）；失敗也交給 `ErrorCenter`
 - 開啟資料夾後，第一個畫面的縮圖全部出現所花的時間寫入除錯等級的記錄，用來和其他看圖軟體比較
 - 閱讀進度：`ThumbnailDelegate` 依 `ProgressStore` 的 `page_index` 與 `total_pages` 畫出進度條，或「已讀完」的標示
@@ -1293,6 +1293,7 @@ const auto spreads = PagePairing::Pair(page_sizes,
   },
   "file_operations": {
     "confirm_move_to_trash": true,     // 移到資源回收筒前先確認
+    "use_trash": true,                 // 刪除時移到資源回收筒；false = 永久刪除（一律確認）
     "external_program": ""             // 以外部程式開啟時使用的程式；空字串 = 系統關聯的程式
   },
   "archive": {
@@ -1304,11 +1305,13 @@ const auto spreads = PagePairing::Pair(page_sizes,
   },
   "cache": {
     "memory_limit_mb": 500,
+    "thumbnail_memory_limit_mb": 256,  // 縮圖快取的記憶體上限（MB）：64, 128, 256, 512, 1024, 2048, 4096
     "preload_pages": 3,
     "enable_disk_cache": false         // 縮圖的磁碟快取（M8）
   },
   "performance": {
-    "thread_count": 0,                 // 解碼的執行緒數（0–64）；0 = 依 CPU 核心數自動決定。讀取另用 2 個
+    "thread_count": 0,                 // 解碼的執行緒數（0–64）；0 = 依 CPU 核心數自動決定
+    "read_thread_count": 2,            // 讀取檔案的執行緒數（1–8），依順序讀；收藏在 HDD 時 1–2 較快
     "image_quality": "high",
     "max_image_megapixels": 100        // 像素上限（百萬像素，10–1000）：超過的圖片不解碼，回報「超過像素上限」
   },
@@ -1499,7 +1502,8 @@ public:
     // 套用 settings.json 中改寫的快速鍵（keyboard_shortcuts）；不合法或衝突的改回預設值，
     // 回傳的警告寫入記錄檔。先全部套用再檢查衝突，兩個快速鍵互換也能成立
     QStringList LoadFromSettings(const QJsonObject& shortcuts);
-    // 儲存：快速鍵設定介面（第四階段）時加入
+    // 存回 settings.json：只含與預設不同的快速鍵（清除的存為空字串）；設定的快速鍵頁簽使用（M6）
+    QJsonObject SaveToSettings() const;
 
     // 建立帶有快速鍵的 QAction（快速鍵改變時跟著更新）；全域動作加到主視窗、
     // 模式動作加到該模式的面板（QWidget::addAction()）
@@ -1561,32 +1565,32 @@ if (shortcuts.GetConflicts(KeyContext::PreviewMode, sequence).isEmpty()) {
 }
 ```
 
-**快速鍵設定介面**：
+**快速鍵設定介面**（設定對話框的「快速鍵」頁簽：編輯、錄製、衝突偵測與重設在第一階段的 M6，匯入與匯出、搜尋在第四階段）：
 ```cpp
-class ShortcutConfigDialog : public QDialog {
+class ShortcutsPage : public QWidget {
     Q_OBJECT
 public:
-    explicit ShortcutConfigDialog(KeyboardShortcutManager& manager, QWidget* parent = nullptr);
+    explicit ShortcutsPage(KeyboardShortcutManager& manager, QWidget* parent = nullptr);
 
 private:
-    QTabWidget* tabs_;                 // 全域、預覽、縮圖、閱讀四個分頁，各是一個 QTableView
-    QLineEdit* search_box_;            // 搜尋動作名稱或按鍵（QSortFilterProxyModel）
+    QTreeView* actions_;               // 依情境分組的動作與目前的快速鍵（只列出已經有作用的動作）
     QKeySequenceEdit* sequence_edit_;  // 錄製快速鍵
+    QLabel* conflict_;                 // 衝突的說明，旁邊是「取代」按鈕
 
     void OnSequenceEdited(const QKeySequence& sequence);  // 即時檢查衝突
-    void OnResetToDefaults();
-    void OnApply();
-    void ShowConflictWarning(const QList<ShortcutConflict>& conflicts);
+    void OnClear();
+    void OnReset();
+    void OnResetAll();
 };
 ```
 
 **快速鍵設定介面特性**：
-- 分類顯示：全域、預覽模式、縮圖模式、閱讀模式四個分頁
-- 即時衝突偵測：輸入快速鍵時立即檢查，並醒目標示衝突
+- 分類顯示：依情境分組（全域、縮圖模式；預覽、閱讀模式在實作那些模式時加入）
+- 即時衝突偵測：輸入快速鍵時立即檢查，說明與哪個動作衝突，可以選擇「取代」（另一個動作改為沒有快速鍵）；檢查也包括還沒列出的情境的預設快速鍵
 - 快速鍵錄製：點選輸入框後按下組合鍵，即自動填入（`QKeySequenceEdit`）
-- 重設：可重設單一快速鍵或整個分類
-- 匯入／匯出：快速鍵設定可匯入與匯出（JSON 格式）
-- 搜尋：快速找到特定動作的快速鍵
+- 清除、重設單一快速鍵，或全部重設
+- 改了立即生效，存回 settings.json（只存與預設不同的）
+- 匯入／匯出（JSON 格式）與搜尋：第四階段
 
 **跨平台**：
 - Windows／Linux：以 Ctrl 為主要修飾鍵
@@ -1704,7 +1708,7 @@ signals:
 
 class TaskScheduler {
     // 兩組執行緒（各一個 QThreadPool），優先權較低，捲動與繪製不受影響：
-    //   讀取檔案：2 個，依順序讀（HDD 不必在很多檔案之間來回移動讀寫頭）
+    //   讀取檔案：performance.read_thread_count 個（預設 2），依順序讀（HDD 不必在很多檔案之間來回移動讀寫頭）
     //   解碼：performance.thread_count 個（0 = QThread::idealThreadCount()）
     // 依優先順序排程：目前頁 > 預載 > 縮圖；同一優先順序依送出的順序
     // 每個工作屬於一個 job，帶一個取消的標記（TaskToken）：讀完交給解碼的接續工作共用它，
@@ -1897,7 +1901,7 @@ class TaskScheduler {
 2. 實作設定系統（JSON 讀寫）
 3. 實作日誌系統（QLoggingCategory、記錄檔輪替）
 4. 實作 LoadError 與 ErrorCenter
-5. 實作基本設定介面（含字體大小與縮圖大小）
+5. 實作設定介面：以頁簽分類（外觀、縮圖、檔案操作、快速鍵、進階），改了立即套用；數字的設定（字體大小除外）以級距加滑桿選擇，不直接輸入；快速鍵頁簽可以編輯與錄製（由第四階段提前，匯入與匯出仍在第四階段）；進階頁簽有讀取與解碼的執行緒數、縮圖快取的上限、刪除時是否使用資源回收筒、像素上限與記錄的設定
 6. 實作快速鍵管理系統：
    - 定義 KeyAction 與 KeyContext
    - 實作 KeyboardShortcutManager（以 QAction 承載）
@@ -1921,7 +1925,7 @@ class TaskScheduler {
 9. 實作資料夾的封面顯示（壓縮檔先以系統圖示顯示，第二階段改為封面）
 10. 讀取失敗的錯誤圖示與原因提示
 11. 大量項目（10,000 個以上）的效能驗證
-12. 實作檔案選取與互動、排序切換，以及檔案操作（在檔案總管中顯示、複製到剪貼簿、以外部程式開啟、移到資源回收筒）
+12. 實作檔案選取與互動、排序切換，以及檔案操作（在檔案總管中顯示、複製圖片到剪貼簿、以外部程式開啟、刪除：預設移到資源回收筒）
 13. 將快速鍵系統整合到縮圖模式
 14. 解碼檢查工具（命令列）：解碼一個資料夾內的所有圖片，列出格式、解碼器、尺寸、耗時與錯誤，並可把解碼結果存成 PNG。用來檢查實際收藏的相容性，以及更新 vcpkg baseline 後比對解碼結果
 
@@ -2059,11 +2063,7 @@ class TaskScheduler {
 1. 三種模式無縫切換
 2. 最佳化模式切換效能
 3. 全域快速鍵處理
-4. 實作快速鍵設定介面（ShortcutConfigDialog）：
-   - 四個分頁（全域、預覽、縮圖、閱讀）
-   - 以 QKeySequenceEdit 編輯與錄製快速鍵
-   - 即時衝突偵測
-   - 重設與匯入／匯出
+4. 快速鍵設定介面的匯入與匯出、搜尋（編輯、錄製、衝突偵測與重設在第一階段完成，見 1.3-5）
 5. 設定介面加入滑鼠操作與雙頁規則的選項
 6. 全螢幕的細部調整，例如滑鼠游標自動隱藏、各模式在全螢幕時的行為（基本的全螢幕在第二階段完成）
 7. 外觀的細部調整（配色與深色模式在第一階段完成，見 1.3-7）
@@ -2281,13 +2281,19 @@ class TaskScheduler {
 
 ---
 
-**文件版本**：2.16
+**文件版本**：2.17
 **最後更新**：2026-11-17
 **狀態**：第一階段開發中，進度見 [roadmap.md](roadmap.md)
 
 **更新說明**：
 
-**v2.16（本次更新）**：
+**v2.17（本次更新）**：
+- 依 M6（縮圖模式完成）的計畫更新（負責人確認）：設定介面以頁簽分類（外觀、縮圖、檔案操作、快速鍵、進階），改了立即套用；數字的設定（字體大小除外）以級距加滑桿選擇，不直接輸入
+- 快速鍵的編輯、錄製、衝突偵測與重設由第四階段提前到第一階段（M6），以設定對話框的頁簽取代 `ShortcutConfigDialog`；匯入與匯出、搜尋仍在第四階段。`KeyboardShortcutManager` 加上 `SaveToSettings()`
+- 刪除可以在進階設定中改為永久刪除（新設定 `file_operations.use_trash`），永久刪除一律確認；無法移到資源回收筒時不改成永久刪除
+- 新設定：`performance.read_thread_count`（讀取的執行緒數，原本固定 2）、`cache.thumbnail_memory_limit_mb`（縮圖快取的上限，原本固定 256 MB）
+
+**v2.16**：
 - 依 M5（縮圖顯示）的實作更新：`TaskScheduler` 分成讀取（2 個執行緒，依順序）與解碼兩組執行緒（收藏放在 HDD）；縮圖由 `ThumbnailPanel` 依捲動位置要求，`ThumbnailService` 排程、快取與找封面；`DecodeOptions::target_size`、`LoadOptions::fit_within` 與 `ImageLoader::Read()`；縮圖先縮小再做色彩管理與轉正；`Vfs::FindCover()`
 - 設定 `performance.thread_count` 開始使用；`viewer.thumbnail_mode.lazy_load` 與 `cache.enable_disk_cache` 移到 M8
 - 目錄樹加上 `ErrorText`、`clang-check.ps1`
