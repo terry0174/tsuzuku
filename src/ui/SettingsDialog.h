@@ -3,6 +3,8 @@
 #include <QDialog>
 #include <QString>
 
+#include <functional>
+
 class QCheckBox;
 class QLabel;
 class QLineEdit;
@@ -34,6 +36,9 @@ signals:
     // A setting changed; it is in the settings already.
     void SettingsChanged();
 
+protected:
+    void changeEvent(QEvent* event) override;
+
 private:
     QWidget* CreateAppearancePage();
     QWidget* CreateThumbnailsPage();
@@ -49,6 +54,8 @@ private:
     QLabel* language_note_ = nullptr;
     QCheckBox* confirm_trash_ = nullptr;
     QLineEdit* external_program_ = nullptr;
+    // Gives the values of the sliders of the advanced page the same width.
+    std::function<void()> align_values_;
 };
 
 }  // namespace tsuzuku

@@ -1,10 +1,12 @@
 #include <QCheckBox>
 #include <QComboBox>
+#include <QFont>
 #include <QJsonObject>
 #include <QKeySequenceEdit>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
+#include <QSet>
 #include <QSignalSpy>
 #include <QSlider>
 #include <QSpinBox>
@@ -37,6 +39,9 @@ private slots:
     void slider_dragging_appliesOnlyOnRelease();
     void slider_keyboard_appliesAtOnce();
     void slider_valueBetweenSteps_isShownUntilMoved();
+    void advancedSliders_lineUpAlsoAfterTheFontChanges();
+    void labels_withAMnemonic_haveABuddy();
+    void enterKey_inTheProgramBox_appliesItAndPressesNoButton();
     void useTrash_off_disablesTheConfirmation();
     void language_other_showsTheRestartNote();
     void fontSize_lowest_isTheSystemSize();
@@ -377,6 +382,85 @@ void TestSettingsDialog::slider_valueBetweenSteps_isShownUntilMoved()
     QCOMPARE(settings_->GetThumbnailSize(), 150);
     QTest::keyClick(slider, Qt::Key_Right);
     QCOMPARE(settings_->GetThumbnailSize(), 200);
+}
+
+void TestSettingsDialog::advancedSliders_lineUpAlsoAfterTheFontChanges()
+{
+    // The values of the page are as wide as the widest of them, so that the
+    // sliders end at the same place; the font changes it.
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+    QTabWidget* tabs = Find<QTabWidget>(dialog, "settingsTabs");
+    for (int i = 0; i < tabs->count(); ++i) {
+        if (tabs->tabText(i) == QLatin1String("A&dvanced")) {
+            tabs->setCurrentIndex(i);
+        }
+    }
+    dialog.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&dialog));
+    const QList<const char*> names{"readThreads", "decodeThreads", "thumbnailMemory",
+                                   "maxMegapixels", "maxLogFiles"};
+    const auto ends = [&dialog, &names] {
+        QSet<int> ends;
+        for (const char* name : names) {
+            const QSlider* slider =
+                Find<QSlider>(dialog, (QByteArray(name) + "Slider").constData());
+            ends << slider->mapTo(&dialog, QPoint(slider->width(), 0)).x();
+        }
+        return ends;
+    };
+    QCOMPARE(ends().size(), 1);
+
+    const QLabel* value = Find<QLabel>(dialog, "maxMegapixelsValue");
+    const int width = value->width();
+    QFont larger = dialog.font();
+    larger.setPointSize(larger.pointSize() * 2);
+    dialog.setFont(larger);
+    QTRY_VERIFY(value->width() > width);
+    QCOMPARE(ends().size(), 1);
+    for (const char* name : names) {
+        const QLabel* label = Find<QLabel>(dialog, (QByteArray(name) + "Value").constData());
+        QVERIFY(label->width() >= label->fontMetrics().horizontalAdvance(label->text()));
+    }
+}
+
+void TestSettingsDialog::labels_withAMnemonic_haveABuddy()
+{
+    // Alt and the underlined letter go to the control. A label without one
+    // (QFormLayout gives none to a row of several controls) shows the "&".
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+    for (const QLabel* label : dialog.findChildren<QLabel*>()) {
+        if (label->text().contains(QLatin1Char('&'))) {
+            QVERIFY2(label->buddy() != nullptr, qPrintable(label->text()));
+        }
+    }
+}
+
+void TestSettingsDialog::enterKey_inTheProgramBox_appliesItAndPressesNoButton()
+{
+    // Enter applies what was typed. In a dialog it also presses the default
+    // button, which would be "Browse…" here (the first button): there is none.
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+    QTabWidget* tabs = Find<QTabWidget>(dialog, "settingsTabs");
+    for (int i = 0; i < tabs->count(); ++i) {
+        if (tabs->tabText(i) == QLatin1String("&File Operations")) {
+            tabs->setCurrentIndex(i);
+        }
+    }
+    dialog.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&dialog));
+    QPushButton* browse = Find<QPushButton>(dialog, "externalProgramBrowse");
+    disconnect(browse, &QPushButton::clicked, &dialog, nullptr);  // no file dialog in a test
+    QSignalSpy browsed(browse, &QPushButton::clicked);
+    QLineEdit* program = Find<QLineEdit>(dialog, "externalProgramEdit");
+    program->setFocus();
+    QTest::keyClicks(program, QStringLiteral("C:/Tools/viewer.exe"));
+    QTest::keyClick(program, Qt::Key_Return);
+    QCOMPARE(settings_->GetExternalProgram(), QStringLiteral("C:/Tools/viewer.exe"));
+    QCOMPARE(browsed.count(), 0);
+    QVERIFY(dialog.isVisible());
+    for (const QPushButton* button : dialog.findChildren<QPushButton*>()) {
+        QVERIFY2(!button->isDefault() && !button->autoDefault(), qPrintable(button->text()));
+    }
 }
 
 void TestSettingsDialog::useTrash_off_disablesTheConfirmation()

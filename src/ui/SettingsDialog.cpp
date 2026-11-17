@@ -3,8 +3,10 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDialogButtonBox>
+#include <QEvent>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QFontMetrics>
 #include <QFormLayout>
 #include <QHBoxLayout>
 #include <QJsonDocument>
@@ -56,11 +58,7 @@ public:
         label_ = new QLabel(text_(value), this);
         label_->setObjectName(name + QStringLiteral("Value"));
         // As wide as the widest value, so that the slider does not jump.
-        int widest = label_->fontMetrics().horizontalAdvance(text_(value));
-        for (const int step : steps) {
-            widest = std::max(widest, label_->fontMetrics().horizontalAdvance(text_(step)));
-        }
-        label_->setMinimumWidth(widest);
+        SetValueWidth(ValueWidth());
         auto* layout = new QHBoxLayout(this);
         layout->setContentsMargins(0, 0, 0, 0);
         layout->addWidget(slider_, 1);
@@ -72,6 +70,28 @@ public:
             label_->setText(text_(steps_[index]));
             changed_(steps_[index]);
         });
+    }
+
+    // The width the value takes at most, in the current font: the widest
+    // step, or the value shown when it is between the steps.
+    int ValueWidth() const
+    {
+        const QFontMetrics metrics = label_->fontMetrics();
+        int widest = metrics.horizontalAdvance(label_->text());
+        for (const int step : steps_) {
+            widest = std::max(widest, metrics.horizontalAdvance(text_(step)));
+        }
+        return widest;
+    }
+    void SetValueWidth(int width) { label_->setMinimumWidth(width); }
+
+protected:
+    void changeEvent(QEvent* event) override
+    {
+        QWidget::changeEvent(event);
+        if (event->type() == QEvent::FontChange) {
+            SetValueWidth(ValueWidth());
+        }
     }
 
 private:
@@ -131,6 +151,14 @@ SettingsDialog::SettingsDialog(Settings& settings, const QString& running_langua
     layout->addWidget(tabs_, 1);
     layout->addWidget(buttons);
     resize(sizeHint().expandedTo(QSize(fontMetrics().averageCharWidth() * 70, 0)));
+
+    // Enter applies what was typed (the font size, the program). In a dialog
+    // it also presses the default button, which would be the first one
+    // ("Browse…"): none is. Esc and the button close it.
+    for (QPushButton* button : findChildren<QPushButton*>()) {
+        button->setAutoDefault(false);
+        button->setDefault(false);
+    }
 }
 
 QWidget* SettingsDialog::CreateAppearancePage()
@@ -250,7 +278,10 @@ QWidget* SettingsDialog::CreateFileOperationsPage()
     auto* program_row = new QHBoxLayout;
     program_row->addWidget(external_program_, 1);
     program_row->addWidget(browse);
-    form->addRow(tr("&External program:"), program_row);
+    // QFormLayout gives no buddy to the label of a row of several controls.
+    auto* program_label = new QLabel(tr("&External program:"), page);
+    program_label->setBuddy(external_program_);
+    form->addRow(program_label, program_row);
     form->addRow(QString(),
                  Note(tr("Leave it empty to open files with the program the system associates "
                          "with them."),
@@ -265,8 +296,13 @@ QWidget* SettingsDialog::CreateAdvancedPage()
     const auto number = [](int value) {
         return QString::number(value);
     };
+    QList<StepSlider*> sliders;
+    const auto keep = [&sliders](StepSlider* slider) {
+        sliders << slider;
+        return slider;
+    };
 
-    form->addRow(tr("&Reading threads:"), new StepSlider(
+    form->addRow(tr("&Reading threads:"), keep(new StepSlider(
                                               QStringLiteral("readThreads"), kReadThreadCountSteps,
                                               settings_.GetReadThreadCount(), number,
                                               [this](int count) {
@@ -274,12 +310,12 @@ QWidget* SettingsDialog::CreateAdvancedPage()
                                                   Changed("performance.read_thread_count",
                                                           QString::number(count));
                                               },
-                                              page));
+                                              page)));
     form->addRow(QString(),
                  Note(tr("Files are read in order; on a hard disk, 1 or 2 is faster."), page));
     form->addRow(
         tr("&Decoding threads:"),
-        new StepSlider(
+        keep(new StepSlider(
             QStringLiteral("decodeThreads"), kThreadCountSteps, settings_.GetThreadCount(),
             [](int count) {
                 return count > 0
@@ -290,9 +326,9 @@ QWidget* SettingsDialog::CreateAdvancedPage()
                 settings_.SetThreadCount(count);
                 Changed("performance.thread_count", QString::number(count));
             },
-            page));
+            page)));
     form->addRow(tr("Thumbnail &memory:"),
-                 new StepSlider(
+                 keep(new StepSlider(
                      QStringLiteral("thumbnailMemory"), kThumbnailMemoryLimitMbSteps,
                      settings_.GetThumbnailMemoryLimitMb(),
                      [](int megabytes) { return tr("%1 MB").arg(megabytes); },
@@ -300,7 +336,7 @@ QWidget* SettingsDialog::CreateAdvancedPage()
                          settings_.SetThumbnailMemoryLimitMb(megabytes);
                          Changed("cache.thumbnail_memory_limit_mb", QString::number(megabytes));
                      },
-                     page));
+                     page)));
 
 #ifdef Q_OS_WIN
     auto* use_trash = new QCheckBox(tr("Move deleted items to the Recycle &Bin"), page);
@@ -322,7 +358,7 @@ QWidget* SettingsDialog::CreateAdvancedPage()
                       page));
 
     form->addRow(tr("&Pixel limit:"),
-                 new StepSlider(
+                 keep(new StepSlider(
                      QStringLiteral("maxMegapixels"), kMaxImageMegapixelsSteps,
                      settings_.GetMaxImageMegapixels(),
                      [](int megapixels) { return tr("%1 megapixels").arg(megapixels); },
@@ -330,7 +366,7 @@ QWidget* SettingsDialog::CreateAdvancedPage()
                          settings_.SetMaxImageMegapixels(megapixels);
                          Changed("performance.max_image_megapixels", QString::number(megapixels));
                      },
-                     page));
+                     page)));
 
     auto* level = new QComboBox(page);
     level->setObjectName(QStringLiteral("logLevelCombo"));
@@ -345,15 +381,37 @@ QWidget* SettingsDialog::CreateAdvancedPage()
     form->addRow(tr("Log &level:"), level);
     form->addRow(
         tr("Log &files kept:"),
-        new StepSlider(
+        keep(new StepSlider(
             QStringLiteral("maxLogFiles"), kMaxLogFilesSteps, settings_.GetMaxLogFiles(), number,
             [this](int count) {
                 settings_.SetMaxLogFiles(count);
                 Changed("diagnostics.max_log_files", QString::number(count));
             },
-            page));
+            page)));
     form->addRow(QString(), Note(tr("Takes effect the next time Tsuzuku starts."), page));
+
+    // The values as wide as the widest of the page, so that the sliders line
+    // up; again when the font changes (changeEvent()).
+    align_values_ = [sliders] {
+        int widest = 0;
+        for (const StepSlider* slider : sliders) {
+            widest = std::max(widest, slider->ValueWidth());
+        }
+        for (StepSlider* slider : sliders) {
+            slider->SetValueWidth(widest);
+        }
+    };
+    align_values_();
     return page;
+}
+
+void SettingsDialog::changeEvent(QEvent* event)
+{
+    QDialog::changeEvent(event);
+    // After the controls: Qt changes the font of the children first.
+    if (event->type() == QEvent::FontChange && align_values_) {
+        align_values_();
+    }
 }
 
 void SettingsDialog::Changed(const char* key, const QString& value)
