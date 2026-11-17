@@ -201,20 +201,26 @@ QStringList KeyboardShortcutManager::LoadFromSettings(const QJsonObject& shortcu
     return warnings;
 }
 
-QJsonObject KeyboardShortcutManager::SaveToSettings() const
+QJsonObject KeyboardShortcutManager::SaveToSettings(const QJsonObject& previous) const
 {
     const Bindings defaults = DefaultBindings();
-    QJsonObject shortcuts;
+    QJsonObject shortcuts = previous;
     for (const auto& [context, actions] : bindings_) {
-        QJsonObject changed;
+        const QString context_name = KeyContextName(context);
+        // Not an object: nothing in it could be read.
+        QJsonObject changed = shortcuts.value(context_name).toObject();
         for (const auto& [action, sequence] : actions) {
             if (sequence != defaults.at(context).at(action)) {
                 changed.insert(KeyActionName(action),
                                sequence.toString(QKeySequence::PortableText));
+            } else {
+                changed.remove(KeyActionName(action));
             }
         }
-        if (!changed.isEmpty()) {
-            shortcuts.insert(KeyContextName(context), changed);
+        if (changed.isEmpty()) {
+            shortcuts.remove(context_name);
+        } else {
+            shortcuts.insert(context_name, changed);
         }
     }
     return shortcuts;

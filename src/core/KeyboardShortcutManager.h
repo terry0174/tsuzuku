@@ -45,7 +45,9 @@ public:
     // The shortcuts that differ from the defaults, for settings.json
     // (keyboard_shortcuts): by context and action names, as PortableText; a
     // removed shortcut is an empty string. LoadFromSettings() reads it back.
-    QJsonObject SaveToSettings() const;
+    // The entries of previous that this version does not know (from a newer
+    // one) are kept; the ones it knows follow the manager.
+    QJsonObject SaveToSettings(const QJsonObject& previous = {}) const;
 
     // The shortcut of action in context before any change; empty for none.
     static QKeySequence GetDefaultShortcut(KeyContext context, KeyAction action);

@@ -37,6 +37,7 @@ private slots:
     void saveToSettings_defaults_isEmpty();
     void saveToSettings_changedAndRemoved_keepsOnlyThoseRemovedAsEmpty();
     void saveToSettings_loadedAgain_givesTheSameShortcuts();
+    void saveToSettings_previous_keepsWhatThisVersionDoesNotKnow();
     void getDefaultShortcut_afterAChange_isStillTheDefault();
 };
 
@@ -351,6 +352,29 @@ void TestKeyboardShortcutManager::saveToSettings_loadedAgain_givesTheSameShortcu
                                      KeyContext::ThumbnailMode, KeyContext::ReadingMode}) {
         QCOMPARE(loaded.GetAllShortcuts(context), manager.GetAllShortcuts(context));
     }
+}
+
+void TestKeyboardShortcutManager::saveToSettings_previous_keepsWhatThisVersionDoesNotKnow()
+{
+    // Written by a newer version: an action and a context this one does
+    // not have. They stay; what this version knows follows the manager.
+    const QJsonObject previous = Json(R"({
+        "global": {"go_up": "Alt+Up", "future_action": "Ctrl+F9"},
+        "thumbnail_mode": {"select_all": "Ctrl+Shift+A"},
+        "future_mode": {"anything": "X"}
+    })");
+    KeyboardShortcutManager manager;
+    manager.LoadFromSettings(previous);  // warns about the unknown names
+    manager.ResetContext(KeyContext::ThumbnailMode);
+    QVERIFY(manager.BindShortcut(
+        KeyContext::Global, KeyAction::GoUp,
+        KeyboardShortcutManager::GetDefaultShortcut(KeyContext::Global, KeyAction::GoUp)));
+    QVERIFY(manager.BindShortcut(KeyContext::Global, KeyAction::Refresh, Keys("F6")));
+    const QJsonObject expected = Json(R"({
+        "global": {"future_action": "Ctrl+F9", "refresh": "F6"},
+        "future_mode": {"anything": "X"}
+    })");
+    QCOMPARE(manager.SaveToSettings(previous), expected);
 }
 
 void TestKeyboardShortcutManager::getDefaultShortcut_afterAChange_isStillTheDefault()

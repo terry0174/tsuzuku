@@ -1,5 +1,6 @@
 #include <QCheckBox>
 #include <QComboBox>
+#include <QJsonObject>
 #include <QKeySequenceEdit>
 #include <QLabel>
 #include <QLineEdit>
@@ -42,6 +43,7 @@ private slots:
     void construct_withShortcuts_hasTheShortcutsTabBeforeAdvanced();
     void shortcuts_list_hasTheActionsThatWorkNow();
     void shortcuts_recorded_isAppliedSavedAndSignalled();
+    void shortcuts_recorded_keepsEntriesThisVersionDoesNotKnow();
     void shortcuts_conflict_isNotAppliedUntilReplaced();
     void shortcuts_conflictWithALaterMode_namesIt();
     void shortcuts_clearAndReset_removeAndRestore();
@@ -148,6 +150,24 @@ void TestSettingsDialog::shortcuts_recorded_isAppliedSavedAndSignalled()
     QTreeWidgetItem* item = ShortcutItem(dialog, QStringLiteral("Select All"));
     QCOMPARE(item->text(1), Native(sequence));
     QVERIFY(item->font(1).bold());  // not the default
+}
+
+void TestSettingsDialog::shortcuts_recorded_keepsEntriesThisVersionDoesNotKnow()
+{
+    // From a newer version: stays in settings.json when a shortcut changes.
+    const QJsonObject future{{QStringLiteral("future_action"), QStringLiteral("Ctrl+F9")}};
+    settings_->SetKeyboardShortcuts(QJsonObject{{QStringLiteral("global"), future}});
+    shortcuts_->LoadFromSettings(settings_->GetKeyboardShortcuts());
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+    SelectShortcut(dialog, QStringLiteral("Select All"));
+    Record(dialog, QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_A));
+    const QJsonObject saved = settings_->GetKeyboardShortcuts();
+    QCOMPARE(saved.value(QStringLiteral("global")).toObject(), future);
+    QCOMPARE(saved.value(QStringLiteral("thumbnail_mode"))
+                 .toObject()
+                 .value(QStringLiteral("select_all"))
+                 .toString(),
+             QStringLiteral("Ctrl+Shift+A"));
 }
 
 void TestSettingsDialog::shortcuts_conflict_isNotAppliedUntilReplaced()

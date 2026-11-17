@@ -114,7 +114,8 @@ SettingsDialog::SettingsDialog(Settings& settings, const QString& running_langua
     if (shortcuts != nullptr) {
         auto* page = new ShortcutsPage(*shortcuts, tabs_);
         connect(page, &ShortcutsPage::ShortcutsChanged, this, [this, shortcuts] {
-            settings_.SetKeyboardShortcuts(shortcuts->SaveToSettings());
+            settings_.SetKeyboardShortcuts(
+                shortcuts->SaveToSettings(settings_.GetKeyboardShortcuts()));
             Changed("keyboard_shortcuts",
                     QString::fromUtf8(QJsonDocument(settings_.GetKeyboardShortcuts())
                                           .toJson(QJsonDocument::Compact)));
