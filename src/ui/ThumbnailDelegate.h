@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QColor>
+#include <QFont>
 #include <QHash>
 #include <QIcon>
 #include <QPixmap>
@@ -67,6 +68,11 @@ public:
 
     void SetThumbnailSize(int size) { thumbnail_size_ = size; }
     void SetShowNames(bool show) { show_names_ = show; }
+    // The size of the names in points (viewer.thumbnail_mode.filename_font_size);
+    // 0: the view's font, which is the interface's.
+    void SetNameFontSize(int point_size) { name_font_size_ = point_size; }
+    // The font of the names, from the view's.
+    QFont NameFont(const QFont& view_font) const;
 
     void paint(QPainter* painter, const QStyleOptionViewItem& option,
                const QModelIndex& index) const override;
@@ -81,6 +87,7 @@ private:
 
     int thumbnail_size_ = 200;
     bool show_names_ = true;
+    int name_font_size_ = 0;
     mutable QHash<QString, QPixmap> corner_images_;
     QIcon loading_icon_;
     QIcon error_icon_;

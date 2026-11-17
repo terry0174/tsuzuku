@@ -163,6 +163,18 @@ void ThumbnailPanel::SetShowFilenames(bool show)
     ScheduleRequests();  // more or fewer rows in view
 }
 
+void ThumbnailPanel::SetFilenameFontSize(int point_size)
+{
+    if (point_size == filename_font_size_) {
+        return;  // every change of the settings comes here
+    }
+    filename_font_size_ = point_size;
+    delegate_->SetNameFontSize(point_size);
+    UpdateCellSize();
+    list_->viewport()->update();  // the names, also when the cells keep their size
+    ScheduleRequests();           // more or fewer rows in view
+}
+
 void ThumbnailPanel::StepThumbnailSize(int steps, std::optional<QPoint> mouse)
 {
     int size = thumbnail_size_;
@@ -561,8 +573,8 @@ void ThumbnailPanel::ShowMessage(const QString& message, const QString& detail)
 
 void ThumbnailPanel::UpdateCellSize()
 {
-    const ThumbnailDelegate::Layout layout =
-        ThumbnailDelegate::ComputeLayout(thumbnail_size_, fontMetrics(), show_filenames_);
+    const ThumbnailDelegate::Layout layout = ThumbnailDelegate::ComputeLayout(
+        thumbnail_size_, QFontMetrics(delegate_->NameFont(font())), show_filenames_);
     delegate_->SetThumbnailSize(thumbnail_size_);
     list_->setIconSize(layout.icon);
     list_->setGridSize(layout.cell);

@@ -69,6 +69,7 @@ private slots:
     void contextMenu_fromKeyboard_isForTheSelection();
     void setThumbnailSize_smaller_shrinksCells();
     void setFont_larger_makesCellsTaller();
+    void setFilenameFontSize_larger_makesCellsTallerAtOnce();
     void computeLayout_size200_squareThumbnailAndTwoLines();
     void construct_default_listHasNoFrame();
     void mouseMove_overItem_drawsHoverBox();
@@ -621,6 +622,17 @@ void TestThumbnailPanel::setThumbnailSize_smaller_shrinksCells()
     QCOMPARE(at_200.width() - at_128.width(), 72);
     QCOMPARE(at_200.height() - at_128.height(), 72);
     QCOMPARE(List()->gridSize(), at_128);
+}
+
+void TestThumbnailPanel::setFilenameFontSize_larger_makesCellsTallerAtOnce()
+{
+    const QSize cell = panel_->GetCellSize();
+    panel_->SetFilenameFontSize(panel_->font().pointSize() * 3);
+    QVERIFY(panel_->GetCellSize().height() > cell.height());
+    QCOMPARE(panel_->GetCellSize().width(), cell.width());
+    QCOMPARE(List()->gridSize(), panel_->GetCellSize());
+    panel_->SetFilenameFontSize(0);  // the interface's again
+    QCOMPARE(panel_->GetCellSize(), cell);
 }
 
 void TestThumbnailPanel::setFont_larger_makesCellsTaller()

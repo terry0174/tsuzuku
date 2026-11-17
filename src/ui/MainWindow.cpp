@@ -104,6 +104,7 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     thumbnails_->SetThumbnailService(thumbnail_service_.get());
     thumbnails_->SetShortcuts(shortcuts_);
     thumbnails_->SetShowFilenames(settings_.GetShowFilenames());
+    thumbnails_->SetFilenameFontSize(settings_.GetFilenameFontSize());
     views_->addWidget(thumbnails_);
     setCentralWidget(views_);
 
@@ -740,8 +741,9 @@ void MainWindow::ApplySettings()
         applied_font_size_ = settings_.GetFontSize();
         ApplyFontSize(applied_font_size_);
     }
-    thumbnails_->SetThumbnailSize(settings_.GetThumbnailSize());  // nothing when the same
-    show_filenames_->setChecked(settings_.GetShowFilenames());    // toggled only when not
+    thumbnails_->SetThumbnailSize(settings_.GetThumbnailSize());        // nothing when the same
+    show_filenames_->setChecked(settings_.GetShowFilenames());          // toggled only when not
+    thumbnails_->SetFilenameFontSize(settings_.GetFilenameFontSize());  // at once (M6-02)
     file_actions_->OnSettingsChanged();
     scheduler_->SetThreadCount(TaskScheduler::Lane::Read, settings_.GetReadThreadCount());
     scheduler_->SetThreadCount(TaskScheduler::Lane::Decode, settings_.GetThreadCount());

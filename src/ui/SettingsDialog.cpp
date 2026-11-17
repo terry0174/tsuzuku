@@ -241,6 +241,22 @@ QWidget* SettingsDialog::CreateThumbnailsPage()
                 show ? QStringLiteral("true") : QStringLiteral("false"));
     });
     form->addRow(QString(), names);
+
+    // Typed as the size of the interface, but applied at once (M6-02).
+    auto* name_font = new QSpinBox(page);
+    name_font->setObjectName(QStringLiteral("filenameFontSizeSpin"));
+    name_font->setRange(kSystemFontSize, kLargestFontSize);
+    name_font->setSpecialValueText(tr("Same as the Interface"));
+    name_font->setSuffix(tr(" pt"));
+    name_font->setKeyboardTracking(false);
+    name_font->setValue(settings_.GetFilenameFontSize() > 0 ? settings_.GetFilenameFontSize()
+                                                            : kSystemFontSize);
+    connect(name_font, &QSpinBox::valueChanged, this, [this](int value) {
+        settings_.SetFilenameFontSize(value > kSystemFontSize ? value : 0);
+        Changed("viewer.thumbnail_mode.filename_font_size",
+                QString::number(settings_.GetFilenameFontSize()));
+    });
+    form->addRow(tr("Name font si&ze:"), name_font);
     return page;
 }
 

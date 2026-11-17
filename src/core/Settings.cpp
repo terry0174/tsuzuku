@@ -31,6 +31,7 @@ const QString kLastLocationHost = QStringLiteral("viewer.last_location.host");
 const QString kLastLocationInner = QStringLiteral("viewer.last_location.inner");
 const QString kThumbnailSize = QStringLiteral("viewer.thumbnail_mode.thumbnail_size");
 const QString kShowFilenames = QStringLiteral("viewer.thumbnail_mode.show_filenames");
+const QString kFilenameFontSize = QStringLiteral("viewer.thumbnail_mode.filename_font_size");
 const QString kMaxImageMegapixels = QStringLiteral("performance.max_image_megapixels");
 const QString kThreadCount = QStringLiteral("performance.thread_count");
 const QString kReadThreadCount = QStringLiteral("performance.read_thread_count");
@@ -181,6 +182,7 @@ const QList<KnownKey>& KnownKeys()
         {kLastLocationInner, QString(), IsString},
         {kThumbnailSize, kDefaultThumbnailSize, IsThumbnailSize},
         {kShowFilenames, true, IsBool},
+        {kFilenameFontSize, 0, IsFontSize},
         {kMaxImageMegapixels, kDefaultMaxImageMegapixels, IsMaxImageMegapixels},
         {kThreadCount, 0, IsThreadCount},
         {kReadThreadCount, kDefaultReadThreadCount, IsReadThreadCount},
@@ -511,6 +513,17 @@ bool Settings::GetShowFilenames() const
 void Settings::SetShowFilenames(bool show)
 {
     SetValueAt(root_, kShowFilenames, show);
+}
+
+int Settings::GetFilenameFontSize() const
+{
+    return ValidValue(root_, kFilenameFontSize).toInt();
+}
+
+void Settings::SetFilenameFontSize(int point_size)
+{
+    SetValueAt(root_, kFilenameFontSize,
+               point_size <= 0 ? 0 : std::clamp(point_size, kSmallestFontSize, kLargestFontSize));
 }
 
 int Settings::GetMaxImageMegapixels() const

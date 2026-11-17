@@ -67,6 +67,9 @@ public:
     // Shows or hides the names under the thumbnails
     // (viewer.thumbnail_mode.show_filenames); hidden, they are in the tooltip.
     void SetShowFilenames(bool show);
+    // The size of the names in points; 0: the interface's. The cells
+    // follow at once.
+    void SetFilenameFontSize(int point_size);
     QSize GetCellSize() const;
 
     // The box of the thumbnails in pixels: the thumbnail size times the scale
@@ -166,7 +169,8 @@ private:
     ContentNavigator& navigator_;
     int thumbnail_size_;
     bool show_filenames_ = true;
-    int wheel_delta_ = 0;  // Ctrl+wheel turned by less than a step so far
+    int filename_font_size_ = 0;  // 0: the interface's
+    int wheel_delta_ = 0;         // Ctrl+wheel turned by less than a step so far
     ThumbnailModel* model_ = nullptr;
     ThumbnailDelegate* delegate_ = nullptr;
     ThumbnailListView* list_ = nullptr;

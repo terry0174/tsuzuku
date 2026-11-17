@@ -89,6 +89,7 @@ private slots:
     void paint_archive_drawsTheSystemIcon();
     void paint_largeIconWithOnlyASmallImageInTheCorner_drawsTheSmallImageCentred();
     void paint_largeIconFilled_isScaledToTheIconArea();
+    void sizeHint_nameFontSize_setsTheHeightOfTheNames();
 
 private:
     // One cell drawn over the content colour.
@@ -97,6 +98,25 @@ private:
     QImage PaintItem(const QMap<int, QVariant>& roles, qreal scale = 1.0,
                      int thumbnail_size = kThumbnailSize) const;
 };
+
+void TestThumbnailDelegate::sizeHint_nameFontSize_setsTheHeightOfTheNames()
+{
+    ThumbnailDelegate delegate;
+    delegate.SetThumbnailSize(kThumbnailSize);
+    QStyleOptionViewItem option;
+    option.font = QApplication::font();
+    option.fontMetrics = QFontMetrics(option.font);
+    const QSize interface_size = delegate.sizeHint(option, {});
+    QCOMPARE(interface_size,
+             ThumbnailDelegate::ComputeLayout(kThumbnailSize, option.fontMetrics).cell);
+    // Larger names: taller cells; the width follows the thumbnail size only.
+    delegate.SetNameFontSize(option.font.pointSize() * 3);
+    const QSize larger = delegate.sizeHint(option, {});
+    QVERIFY(larger.height() > interface_size.height());
+    QCOMPARE(larger.width(), interface_size.width());
+    delegate.SetNameFontSize(0);  // the interface's again
+    QCOMPARE(delegate.sizeHint(option, {}), interface_size);
+}
 
 QImage TestThumbnailDelegate::PaintCell(QStyle::State state) const
 {

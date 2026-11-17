@@ -87,6 +87,12 @@ public:
     bool GetShowFilenames() const;
     void SetShowFilenames(bool show);
 
+    // viewer.thumbnail_mode.filename_font_size: the size of the names under
+    // the thumbnails in points, 8-32; 0 (the default): the interface's
+    // (ui.font_size). The setter clamps like SetFontSize().
+    int GetFilenameFontSize() const;
+    void SetFilenameFontSize(int point_size);
+
     // performance.max_image_megapixels: images with more pixels (in millions)
     // are not decoded; 10-1000, default 100 (about 10,000 x 10,000, 400 MB
     // decoded)

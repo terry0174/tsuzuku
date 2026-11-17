@@ -45,6 +45,7 @@ private slots:
     void useTrash_off_disablesTheConfirmation();
     void language_other_showsTheRestartNote();
     void fontSize_lowest_isTheSystemSize();
+    void filenameFontSize_changes_areWrittenAtOnce();
     void fontSize_note_saysItAppliesWhenClosed();
     void construct_withShortcuts_hasTheShortcutsTabBeforeAdvanced();
     void shortcuts_list_hasTheActionsThatWorkNow();
@@ -493,6 +494,23 @@ void TestSettingsDialog::fontSize_note_saysItAppliesWhenClosed()
     QVERIFY(note != nullptr);
     QVERIFY(note->text().contains(QLatin1String("closed")));
     QVERIFY(!note->isHidden());
+}
+
+void TestSettingsDialog::filenameFontSize_changes_areWrittenAtOnce()
+{
+    settings_->SetFilenameFontSize(14);
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+    QSignalSpy changed(&dialog, &SettingsDialog::SettingsChanged);
+    QSpinBox* spin = Find<QSpinBox>(dialog, "filenameFontSizeSpin");
+    QVERIFY(spin != nullptr);
+    QCOMPARE(spin->value(), 14);
+    spin->setValue(20);
+    QCOMPARE(settings_->GetFilenameFontSize(), 20);
+    // The lowest value: the size of the interface.
+    spin->setValue(spin->minimum());
+    QCOMPARE(settings_->GetFilenameFontSize(), 0);
+    QCOMPARE(spin->text(), QStringLiteral("Same as the Interface"));
+    QCOMPARE(changed.count(), 2);
 }
 
 void TestSettingsDialog::fontSize_lowest_isTheSystemSize()

@@ -239,7 +239,8 @@ void ThumbnailDelegate::paint(QPainter* painter, const QStyleOptionViewItem& opt
     }
     painter->restore();
 
-    const Layout layout = ComputeLayout(thumbnail_size_, item.fontMetrics, show_names_);
+    const QFont name_font = NameFont(item.font);
+    const Layout layout = ComputeLayout(thumbnail_size_, QFontMetrics(name_font), show_names_);
     const QRect square(cell.left() + (cell.width() - layout.thumbnail) / 2,
                        cell.top() + layout.padding, layout.thumbnail, layout.thumbnail);
     using State = ThumbnailModel::ThumbnailState;
@@ -283,10 +284,19 @@ void ThumbnailDelegate::paint(QPainter* painter, const QStyleOptionViewItem& opt
     const QRect name_rect(cell.left() + layout.padding, square.bottom() + 1 + layout.gap,
                           cell.width() - 2 * layout.padding, layout.name_height);
     painter->save();
-    painter->setFont(item.font);
+    painter->setFont(name_font);
     painter->setPen(colors.text);
-    DrawName(painter, name_rect, item.text, item.font);
+    DrawName(painter, name_rect, item.text, name_font);
     painter->restore();
+}
+
+QFont ThumbnailDelegate::NameFont(const QFont& view_font) const
+{
+    QFont font = view_font;
+    if (name_font_size_ > 0) {
+        font.setPointSize(name_font_size_);
+    }
+    return font;
 }
 
 QPixmap ThumbnailDelegate::SmallImageInCorner(const QIcon& icon, QSize size, qreal scale) const
@@ -325,7 +335,7 @@ QPixmap ThumbnailDelegate::SmallImageInCorner(const QIcon& icon, QSize size, qre
 QSize ThumbnailDelegate::sizeHint(const QStyleOptionViewItem& option,
                                   const QModelIndex& /*index*/) const
 {
-    return ComputeLayout(thumbnail_size_, option.fontMetrics, show_names_).cell;
+    return ComputeLayout(thumbnail_size_, QFontMetrics(NameFont(option.font)), show_names_).cell;
 }
 
 }  // namespace tsuzuku

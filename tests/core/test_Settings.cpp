@@ -35,6 +35,8 @@ private slots:
     void load_viewerAndUiInvalidValues_useDefaults();
     void load_fontSize_checksRange_data();
     void load_fontSize_checksRange();
+    void load_filenameFontSize_checksRange_data();
+    void load_filenameFontSize_checksRange();
     void load_thumbnailSize_checksRange_data();
     void load_thumbnailSize_checksRange();
     void load_maxImageMegapixels_checksRange_data();
@@ -99,6 +101,7 @@ void TestSettings::load_missingFile_usesDefaults()
     QCOMPARE(settings.GetTheme(), ThemePreference::Dark);
     QCOMPARE(settings.GetThumbnailSize(), 200);
     QVERIFY(settings.GetShowFilenames());
+    QCOMPARE(settings.GetFilenameFontSize(), 0);  // the interface's
     QCOMPARE(settings.GetMaxImageMegapixels(), 100);
     QCOMPARE(settings.GetThreadCount(), 0);
     QCOMPARE(settings.GetReadThreadCount(), 2);
@@ -158,6 +161,7 @@ void TestSettings::save_writesEveryKnownKey()
     QCOMPARE(last.value(QStringLiteral("inner")), QJsonValue(QString()));
     const QJsonObject thumbnails = viewer.value(QStringLiteral("thumbnail_mode")).toObject();
     QCOMPARE(thumbnails.value(QStringLiteral("thumbnail_size")).toInt(), 200);
+    QCOMPARE(thumbnails.value(QStringLiteral("filename_font_size")).toInt(-1), 0);
     QCOMPARE(thumbnails.value(QStringLiteral("show_filenames")), QJsonValue(true));
     const QJsonObject performance = root.value(QStringLiteral("performance")).toObject();
     QCOMPARE(performance.value(QStringLiteral("max_image_megapixels")).toInt(), 100);
@@ -395,6 +399,30 @@ void TestSettings::load_fontSize_checksRange()
     QCOMPARE(settings.GetFontSize(), expected);
 }
 
+void TestSettings::load_filenameFontSize_checksRange_data()
+{
+    QTest::addColumn<QByteArray>("value");
+    QTest::addColumn<int>("expected");
+    QTest::newRow("the interface's") << QByteArray("0") << 0;
+    QTest::newRow("smallest") << QByteArray("8") << 8;
+    QTest::newRow("largest") << QByteArray("32") << 32;
+    QTest::newRow("too small") << QByteArray("7") << 0;
+    QTest::newRow("too large") << QByteArray("33") << 0;
+    QTest::newRow("fraction") << QByteArray("12.5") << 0;
+    QTest::newRow("text") << QByteArray("\"big\"") << 0;
+}
+
+void TestSettings::load_filenameFontSize_checksRange()
+{
+    QFETCH(QByteArray, value);
+    QFETCH(int, expected);
+    WriteSettingsFile(R"({ "viewer": { "thumbnail_mode": { "filename_font_size": )" + value +
+                      "} } }");
+    Settings settings(SettingsPath());
+    settings.Load();
+    QCOMPARE(settings.GetFilenameFontSize(), expected);
+}
+
 void TestSettings::load_thumbnailSize_checksRange_data()
 {
     QTest::addColumn<QByteArray>("value");
@@ -592,6 +620,7 @@ void TestSettings::setters_thenSaveAndLoad_keepTheValues()
         settings.SetTheme(ThemePreference::Light);
         settings.SetThumbnailSize(320);
         settings.SetShowFilenames(false);
+        settings.SetFilenameFontSize(14);
         settings.SetConfirmMoveToTrash(false);
         settings.SetUseTrash(false);
         settings.SetExternalProgram(program);
@@ -612,6 +641,7 @@ void TestSettings::setters_thenSaveAndLoad_keepTheValues()
     QCOMPARE(settings.GetTheme(), ThemePreference::Light);
     QCOMPARE(settings.GetThumbnailSize(), 320);
     QVERIFY(!settings.GetShowFilenames());
+    QCOMPARE(settings.GetFilenameFontSize(), 14);
     QVERIFY(!settings.GetConfirmMoveToTrash());
     QVERIFY(!settings.GetUseTrash());
     QCOMPARE(settings.GetExternalProgram(), program);
@@ -634,6 +664,12 @@ void TestSettings::setters_valuesOutOfRange_areClamped()
     QCOMPARE(settings.GetFontSize(), 32);
     settings.SetFontSize(-3);
     QCOMPARE(settings.GetFontSize(), 0);  // the system's size
+    settings.SetFilenameFontSize(5);
+    QCOMPARE(settings.GetFilenameFontSize(), 8);
+    settings.SetFilenameFontSize(40);
+    QCOMPARE(settings.GetFilenameFontSize(), 32);
+    settings.SetFilenameFontSize(-1);
+    QCOMPARE(settings.GetFilenameFontSize(), 0);  // the interface's size
     settings.SetThumbnailSize(10);
     QCOMPARE(settings.GetThumbnailSize(), 64);
     settings.SetThumbnailSize(1000);

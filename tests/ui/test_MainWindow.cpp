@@ -73,6 +73,7 @@ private slots:
     void applySettings_advanced_reachTheSchedulerServiceAndLoader();
     void applySettings_useTrashOff_renamesDelete();
     void applySettings_thumbnailSizeAndNames_followTheSettings();
+    void applySettings_filenameFontSize_appliesAtOnce();
     void bringToFront_minimized_isRestoredAndActive();
     void navigationActions_afterNavigating_followTheHistory();
     void activate_folder_entersIt();
@@ -586,6 +587,19 @@ void TestMainWindow::applySettings_thumbnailSizeAndNames_followTheSettings()
     QVERIFY(Action(window, "actionThumbnailSize128")->isChecked());
     QVERIFY(!Action(window, "actionShowFilenames")->isChecked());
     QCOMPARE(panel->GetCellSize().height(), panel->GetCellSize().width());
+}
+
+void TestMainWindow::applySettings_filenameFontSize_appliesAtOnce()
+{
+    MainWindow window(*settings_, paths_);
+    const ThumbnailPanel* panel = window.findChild<ThumbnailPanel*>();
+    const int height = panel->GetCellSize().height();
+    settings_->SetFilenameFontSize(window.font().pointSize() * 3);
+    window.ApplySettings();
+    QVERIFY(panel->GetCellSize().height() > height);
+    settings_->SetFilenameFontSize(0);
+    window.ApplySettings();
+    QCOMPARE(panel->GetCellSize().height(), height);
 }
 
 void TestMainWindow::bringToFront_minimized_isRestoredAndActive()
