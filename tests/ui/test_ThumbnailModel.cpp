@@ -1,12 +1,19 @@
 #include <QFileInfo>
 #include <QIcon>
 #include <QPixmap>
+#include <QRegularExpression>
 #include <QSignalSpy>
 #include <QTest>
 
 #include <memory>
 
+#include "../image/TestImages.h"
+#include "../vfs/FakeBackend.h"
+#include "image/ImageLoader.h"
+#include "image/ThumbnailService.h"
 #include "ui/ThumbnailModel.h"
+#include "utils/TaskScheduler.h"
+#include "vfs/Vfs.h"
 
 namespace tsuzuku {
 
@@ -23,6 +30,16 @@ private slots:
     void toolTip_longName_isFullName();
     void getNode_outOfRange_returnsNull();
     void findRow_presentOrAbsentPath_returnsRowOrMinusOne();
+    void thumbnailState_withoutService_isNone();
+    void thumbnailState_beforeItIsMade_isLoading();
+    void thumbnail_made_isReadyAndTheRowChanges();
+    void thumbnail_folder_isItsCover();
+    void thumbnailState_folderWithoutImages_isNoCover();
+    void thumbnailState_otherKinds_isNone();
+    void toolTip_brokenImage_saysWhyAndWhatFormat();
+    void toolTip_folderWithBrokenCover_namesTheCover();
+    void toolTip_warnings_areListed();
+    void setThumbnailBox_otherBox_isLoadingAgainInEveryRow();
 };
 
 namespace {
@@ -59,6 +76,62 @@ VfsNode Node(const QString& name, NodeKind kind)
     node.name = name;
     node.kind = kind;
     return node;
+}
+
+// What the thumbnails come from: test images in an in-memory file system.
+class Thumbnails {
+public:
+    static constexpr int kTimeoutMs = 10000;
+
+    Thumbnails()
+    {
+        const auto add = [this](const QString& name, const QString& test_image) {
+            backend_.AddFile(QStringLiteral("D:/漫畫/") + name, ReadTestImage(test_image));
+        };
+        add(QStringLiteral("001.jpg"), QStringLiteral("jpeg/baseline.jpg"));
+        add(QStringLiteral("broken.jpg"), QStringLiteral("broken/jpeg-corrupt.jpg"));
+        add(QStringLiteral("cut.webp"), QStringLiteral("broken/webp-truncated.webp"));
+        add(QStringLiteral("第1卷/001.png"), QStringLiteral("png/rgb.png"));
+        add(QStringLiteral("壞的/001.jpg"), QStringLiteral("broken/jpeg-corrupt.jpg"));
+        backend_.AddFolder(QStringLiteral("D:/漫畫/第1卷"), {{QStringLiteral("001.png")}});
+        backend_.AddFolder(QStringLiteral("D:/漫畫/壞的"), {{QStringLiteral("001.jpg")}});
+        backend_.AddFolder(QStringLiteral("D:/漫畫/空的"), {});
+    }
+
+    ~Thumbnails()
+    {
+        service_.reset();
+        scheduler_.reset();  // waits for the tasks, which use the loader
+    }
+
+    ThumbnailService& GetService() { return *service_; }
+
+    // Makes the thumbnails of the model's nodes and waits until they are done.
+    bool Make(ThumbnailModel& model, QSize box)
+    {
+        service_->Request(model.GetNodes(), box);
+        return QTest::qWaitFor([this] { return service_->GetJobCount() == 0; }, kTimeoutMs);
+    }
+
+private:
+    FakeBackend backend_;
+    Vfs vfs_{backend_};
+    ImageLoader loader_{vfs_};
+    std::unique_ptr<TaskScheduler> scheduler_ = std::make_unique<TaskScheduler>(2);
+    std::unique_ptr<ThumbnailService> service_ =
+        std::make_unique<ThumbnailService>(vfs_, loader_, *scheduler_);
+};
+
+const QSize kBox(32, 32);
+
+int StateOf(const ThumbnailModel& model, int row)
+{
+    return model.data(model.index(row), ThumbnailModel::ThumbnailStateRole).toInt();
+}
+
+QStringList ToolTipLines(const ThumbnailModel& model, int row)
+{
+    return model.data(model.index(row), Qt::ToolTipRole).toString().split(u'\n');
 }
 
 QList<VfsNode> SampleNodes()
@@ -198,6 +271,163 @@ void TestThumbnailModel::findRow_presentOrAbsentPath_returnsRowOrMinusOne()
     model.SetNodes(SampleNodes());
     QCOMPARE(model.FindRow(VfsPath{QStringLiteral("D:/漫畫/001.jpg"), QString()}), 3);
     QCOMPARE(model.FindRow(VfsPath{QStringLiteral("D:/漫畫/999.jpg"), QString()}), -1);
+}
+
+void TestThumbnailModel::thumbnailState_withoutService_isNone()
+{
+    // As in M3: the system's icons only.
+    ThumbnailModel model;
+    model.SetNodes(SampleNodes());
+    for (int row = 0; row < model.rowCount(); ++row) {
+        QCOMPARE(StateOf(model, row), int(ThumbnailModel::ThumbnailState::None));
+        QVERIFY(
+            model.data(model.index(row), ThumbnailModel::ThumbnailRole).value<QImage>().isNull());
+    }
+}
+
+void TestThumbnailModel::thumbnailState_beforeItIsMade_isLoading()
+{
+    Thumbnails thumbnails;
+    ThumbnailModel model;
+    model.SetThumbnailService(&thumbnails.GetService());
+    model.SetThumbnailBox(kBox);
+    model.SetNodes({Node(QStringLiteral("001.jpg"), NodeKind::Image),
+                    Node(QStringLiteral("第1卷"), NodeKind::Folder)});
+    QCOMPARE(StateOf(model, 0), int(ThumbnailModel::ThumbnailState::Loading));
+    QCOMPARE(StateOf(model, 1), int(ThumbnailModel::ThumbnailState::Loading));
+}
+
+void TestThumbnailModel::thumbnail_made_isReadyAndTheRowChanges()
+{
+    Thumbnails thumbnails;
+    ThumbnailModel model;
+    model.SetThumbnailService(&thumbnails.GetService());
+    model.SetThumbnailBox(kBox);
+    model.SetNodes({Node(QStringLiteral("readme.txt"), NodeKind::Other),
+                    Node(QStringLiteral("001.jpg"), NodeKind::Image)});
+    QSignalSpy changed(&model, &QAbstractItemModel::dataChanged);
+    QVERIFY(thumbnails.Make(model, kBox));
+    QCOMPARE(changed.count(), 1);
+    QCOMPARE(changed.first().at(0).toModelIndex(), model.index(1));
+    QCOMPARE(changed.first().at(1).toModelIndex(), model.index(1));
+    QCOMPARE(StateOf(model, 1), int(ThumbnailModel::ThumbnailState::Ready));
+    const QImage image = model.data(model.index(1), ThumbnailModel::ThumbnailRole).value<QImage>();
+    QCOMPARE(image.size(), QSize(32, 24));
+    QCOMPARE(model.data(model.index(1), Qt::ToolTipRole).toString(), QStringLiteral("001.jpg"));
+}
+
+void TestThumbnailModel::thumbnail_folder_isItsCover()
+{
+    Thumbnails thumbnails;
+    ThumbnailModel model;
+    model.SetThumbnailService(&thumbnails.GetService());
+    model.SetThumbnailBox(kBox);
+    model.SetNodes({Node(QStringLiteral("第1卷"), NodeKind::Folder)});
+    QVERIFY(thumbnails.Make(model, kBox));
+    QCOMPARE(StateOf(model, 0), int(ThumbnailModel::ThumbnailState::Ready));
+    QCOMPARE(model.data(model.index(0), ThumbnailModel::ThumbnailRole).value<QImage>().size(),
+             QSize(32, 24));
+    // The folder's own icon still comes with it, for the corner of the cover.
+    QVERIFY(!model.data(model.index(0), Qt::DecorationRole).value<QIcon>().isNull());
+}
+
+void TestThumbnailModel::thumbnailState_folderWithoutImages_isNoCover()
+{
+    Thumbnails thumbnails;
+    ThumbnailModel model;
+    model.SetThumbnailService(&thumbnails.GetService());
+    model.SetThumbnailBox(kBox);
+    model.SetNodes({Node(QStringLiteral("空的"), NodeKind::Folder)});
+    QVERIFY(thumbnails.Make(model, kBox));
+    QCOMPARE(StateOf(model, 0), int(ThumbnailModel::ThumbnailState::NoCover));
+    QCOMPARE(model.data(model.index(0), Qt::ToolTipRole).toString(), QStringLiteral("空的"));
+}
+
+void TestThumbnailModel::thumbnailState_otherKinds_isNone()
+{
+    // Archives keep their system icon until M9.
+    Thumbnails thumbnails;
+    ThumbnailModel model;
+    model.SetThumbnailService(&thumbnails.GetService());
+    model.SetThumbnailBox(kBox);
+    model.SetNodes({Node(QStringLiteral("第3卷.zip"), NodeKind::Archive),
+                    Node(QStringLiteral("readme.txt"), NodeKind::Other)});
+    QCOMPARE(StateOf(model, 0), int(ThumbnailModel::ThumbnailState::None));
+    QCOMPARE(StateOf(model, 1), int(ThumbnailModel::ThumbnailState::None));
+}
+
+void TestThumbnailModel::toolTip_brokenImage_saysWhyAndWhatFormat()
+{
+    Thumbnails thumbnails;
+    ThumbnailModel model;
+    model.SetThumbnailService(&thumbnails.GetService());
+    model.SetThumbnailBox(kBox);
+    model.SetNodes({Node(QStringLiteral("broken.jpg"), NodeKind::Image)});
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("Decode failed")));
+    QVERIFY(thumbnails.Make(model, kBox));
+    QCOMPARE(StateOf(model, 0), int(ThumbnailModel::ThumbnailState::Failed));
+    const QStringList lines = ToolTipLines(model, 0);
+    QCOMPARE(lines.size(), 4);
+    QCOMPARE(lines[0], QStringLiteral("broken.jpg"));
+    QCOMPARE(lines[1], QStringLiteral("Cannot read: Corrupt file"));
+    QVERIFY2(lines[2].startsWith(QStringLiteral("JPEG · libjpeg-turbo ")), qPrintable(lines[2]));
+    QVERIFY(!lines[3].isEmpty());  // libjpeg-turbo's message
+}
+
+void TestThumbnailModel::toolTip_folderWithBrokenCover_namesTheCover()
+{
+    Thumbnails thumbnails;
+    ThumbnailModel model;
+    model.SetThumbnailService(&thumbnails.GetService());
+    model.SetThumbnailBox(kBox);
+    model.SetNodes({Node(QStringLiteral("壞的"), NodeKind::Folder)});
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("Decode failed")));
+    QVERIFY(thumbnails.Make(model, kBox));
+    // The folder itself is fine: its icon, with the reason in the tooltip.
+    QCOMPARE(StateOf(model, 0), int(ThumbnailModel::ThumbnailState::Failed));
+    const QStringList lines = ToolTipLines(model, 0);
+    QCOMPARE(lines.size(), 4);
+    QCOMPARE(lines[0], QStringLiteral("壞的"));
+    QCOMPARE(lines[1], QStringLiteral("Cannot read the cover 001.jpg: Corrupt file"));
+}
+
+void TestThumbnailModel::toolTip_warnings_areListed()
+{
+    Thumbnails thumbnails;
+    ThumbnailModel model;
+    model.SetThumbnailService(&thumbnails.GetService());
+    model.SetThumbnailBox(kBox);
+    model.SetNodes({Node(QStringLiteral("cut.webp"), NodeKind::Image)});
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("Decoded with warnings")));
+    QVERIFY(thumbnails.Make(model, kBox));
+    QCOMPARE(StateOf(model, 0), int(ThumbnailModel::ThumbnailState::Ready));
+    const QStringList lines = ToolTipLines(model, 0);
+    QCOMPARE(lines.size(), 3);
+    QCOMPARE(lines[0], QStringLiteral("cut.webp"));
+    QCOMPARE(lines[1], QStringLiteral("Warnings:"));
+    QVERIFY2(lines[2].contains(QLatin1String("truncated")), qPrintable(lines[2]));
+}
+
+void TestThumbnailModel::setThumbnailBox_otherBox_isLoadingAgainInEveryRow()
+{
+    // Another thumbnail size or screen scale: every cell changes.
+    Thumbnails thumbnails;
+    ThumbnailModel model;
+    model.SetThumbnailService(&thumbnails.GetService());
+    model.SetThumbnailBox(kBox);
+    model.SetNodes({Node(QStringLiteral("001.jpg"), NodeKind::Image),
+                    Node(QStringLiteral("第1卷"), NodeKind::Folder),
+                    Node(QStringLiteral("readme.txt"), NodeKind::Other)});
+    QVERIFY(thumbnails.Make(model, kBox));
+    QSignalSpy changed(&model, &QAbstractItemModel::dataChanged);
+    model.SetThumbnailBox(QSize(16, 16));
+    QCOMPARE(model.GetThumbnailBox(), QSize(16, 16));
+    QCOMPARE(changed.count(), 1);
+    QCOMPARE(changed.first().at(0).toModelIndex(), model.index(0));
+    QCOMPARE(changed.first().at(1).toModelIndex(), model.index(2));
+    QCOMPARE(StateOf(model, 0), int(ThumbnailModel::ThumbnailState::Loading));
+    model.SetThumbnailBox(QSize(16, 16));  // the same: nothing changes
+    QCOMPARE(changed.count(), 1);
 }
 
 }  // namespace tsuzuku

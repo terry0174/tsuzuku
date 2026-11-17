@@ -1,0 +1,110 @@
+#include <QTest>
+
+#include "ui/ErrorText.h"
+
+namespace tsuzuku {
+
+namespace {
+
+LoadError Failure(LoadError::Reason reason)
+{
+    LoadError error;
+    error.stage = LoadError::Stage::Decode;
+    error.reason = reason;
+    return error;
+}
+
+LoadError ReadFailure(VfsError::Kind kind, const QString& detail = QString())
+{
+    LoadError error;
+    error.stage = LoadError::Stage::Read;
+    error.reason = kind == VfsError::Kind::TooLarge ? LoadError::Reason::TooLarge
+                                                    : LoadError::Reason::ReadFailed;
+    error.read_error =
+        VfsError{kind, VfsPath{QStringLiteral("D:/漫畫/001.jpg"), QString()}, detail};
+    return error;
+}
+
+}  // namespace
+
+class TestErrorText : public QObject {
+    Q_OBJECT
+
+private slots:
+    void reasonText_decodeFailure_namesTheReason_data();
+    void reasonText_decodeFailure_namesTheReason();
+    void reasonText_readFailure_namesWhyItWasNotRead_data();
+    void reasonText_readFailure_namesWhyItWasNotRead();
+    void formatAndDecoder_whatIsKnown_isJoined();
+    void detail_failure_isTheLibrarysOrTheSystemsMessage();
+};
+
+void TestErrorText::reasonText_decodeFailure_namesTheReason_data()
+{
+    QTest::addColumn<int>("reason");
+    QTest::addColumn<QString>("expected");
+    QTest::newRow("unknown") << int(LoadError::Reason::UnknownFormat)
+                             << QStringLiteral("Unknown format");
+    QTest::newRow("unsupported") << int(LoadError::Reason::UnsupportedFormat)
+                                 << QStringLiteral("Format not supported");
+    QTest::newRow("too large") << int(LoadError::Reason::TooLarge)
+                               << QStringLiteral("More pixels than the limit");
+    QTest::newRow("corrupt") << int(LoadError::Reason::Corrupt) << QStringLiteral("Corrupt file");
+    QTest::newRow("memory") << int(LoadError::Reason::OutOfMemory)
+                            << QStringLiteral("Out of memory");
+    QTest::newRow("other") << int(LoadError::Reason::Other) << QStringLiteral("Other error");
+}
+
+void TestErrorText::reasonText_decodeFailure_namesTheReason()
+{
+    QFETCH(int, reason);
+    QFETCH(QString, expected);
+    QCOMPARE(ReasonText(Failure(LoadError::Reason(reason))), expected);
+}
+
+void TestErrorText::reasonText_readFailure_namesWhyItWasNotRead_data()
+{
+    QTest::addColumn<int>("kind");
+    QTest::addColumn<QString>("expected");
+    QTest::newRow("not found") << int(VfsError::Kind::NotFound) << QStringLiteral("File not found");
+    QTest::newRow("access denied")
+        << int(VfsError::Kind::AccessDenied) << QStringLiteral("Access denied");
+    QTest::newRow("a folder") << int(VfsError::Kind::NotAFile) << QStringLiteral("Not a file");
+    QTest::newRow("too large") << int(VfsError::Kind::TooLarge)
+                               << QStringLiteral("The file is too large");
+    QTest::newRow("in an archive")
+        << int(VfsError::Kind::Unsupported) << QStringLiteral("Not supported yet");
+    QTest::newRow("other") << int(VfsError::Kind::Other) << QStringLiteral("Cannot read the file");
+}
+
+void TestErrorText::reasonText_readFailure_namesWhyItWasNotRead()
+{
+    QFETCH(int, kind);
+    QFETCH(QString, expected);
+    QCOMPARE(ReasonText(ReadFailure(VfsError::Kind(kind))), expected);
+}
+
+void TestErrorText::formatAndDecoder_whatIsKnown_isJoined()
+{
+    LoadError error = Failure(LoadError::Reason::Corrupt);
+    QCOMPARE(FormatAndDecoder(error), QString());
+    error.detected_format = QStringLiteral("JPEG");
+    QCOMPARE(FormatAndDecoder(error), QStringLiteral("JPEG"));
+    error.decoder = QStringLiteral("libjpeg-turbo 3.2.1");
+    QCOMPARE(FormatAndDecoder(error), QStringLiteral("JPEG · libjpeg-turbo 3.2.1"));
+}
+
+void TestErrorText::detail_failure_isTheLibrarysOrTheSystemsMessage()
+{
+    LoadError decoding = Failure(LoadError::Reason::Corrupt);
+    decoding.message = QStringLiteral("Bogus marker length");
+    QCOMPARE(Detail(decoding), QStringLiteral("Bogus marker length"));
+    QCOMPARE(Detail(ReadFailure(VfsError::Kind::AccessDenied, QStringLiteral("Access is denied."))),
+             QStringLiteral("Access is denied."));
+    QCOMPARE(Detail(ReadFailure(VfsError::Kind::NotFound)), QString());
+}
+
+}  // namespace tsuzuku
+
+QTEST_GUILESS_MAIN(tsuzuku::TestErrorText)
+#include "test_ErrorText.moc"

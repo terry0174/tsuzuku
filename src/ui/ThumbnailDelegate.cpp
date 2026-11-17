@@ -1,13 +1,18 @@
 #include "ui/ThumbnailDelegate.h"
 
 #include <QFontMetrics>
+#include <QImage>
 #include <QPainter>
 #include <QTextLayout>
+#include <QTransform>
 
 #include <algorithm>
+#include <cmath>
 
 #include "ui/Appearance.h"
+#include "ui/Icons.h"
 #include "ui/Theme.h"
+#include "ui/ThumbnailModel.h"
 
 namespace tsuzuku {
 
@@ -23,6 +28,72 @@ constexpr double kBoxRadius = 4.0;
 // A system icon takes half of the square, within these limits.
 constexpr int kSmallestIcon = 16;
 constexpr int kLargestIcon = 128;
+// The small icons take a quarter of the square, within these limits, in steps
+// of this many pixels (the toolbar's: their 1.5-pixel lines stay sharp).
+constexpr int kSmallestSmallIcon = 16;
+constexpr int kLargestSmallIcon = 64;
+constexpr int kSmallIconStep = 8;
+
+// Draws a thumbnail centred in square, pixel for pixel: the image's size is in
+// device pixels (made for the screen's scale) and its corner falls on a
+// device pixel. A frame of one device pixel goes around it. An image larger
+// than the square (made for another scale) is scaled down to fit. Returns
+// where the image went, in logical pixels.
+QRectF DrawThumbnail(QPainter* painter, const QRect& square, const QImage& image,
+                     const QColor& frame)
+{
+    const QTransform to_device = painter->deviceTransform();
+    const QTransform to_logical = to_device.inverted();
+    const QRectF square_device = to_device.mapRect(QRectF(square));
+    QSizeF size = image.size();
+    const bool too_large =
+        size.width() > square_device.width() || size.height() > square_device.height();
+    if (too_large) {
+        size.scale(square_device.size(), Qt::KeepAspectRatio);
+    }
+    const QRectF device(
+        std::floor(square_device.left() + (square_device.width() - size.width()) / 2.0),
+        std::floor(square_device.top() + (square_device.height() - size.height()) / 2.0),
+        size.width(), size.height());
+
+    painter->save();
+    painter->setRenderHint(QPainter::Antialiasing, false);
+    painter->setRenderHint(QPainter::SmoothPixmapTransform, too_large);
+    const QRectF bars[] = {
+        {device.left() - 1, device.top() - 1, device.width() + 2, 1},
+        {device.left() - 1, device.bottom(), device.width() + 2, 1},
+        {device.left() - 1, device.top(), 1, device.height()},
+        {device.right(), device.top(), 1, device.height()},
+    };
+    for (const QRectF& bar : bars) {
+        painter->fillRect(to_logical.mapRect(bar), frame);
+    }
+    const QRectF target = to_logical.mapRect(device);
+    painter->drawImage(target, image);
+    painter->restore();
+    return target;
+}
+
+// A small icon centred in square.
+void DrawSmallIcon(QPainter* painter, const QRect& square, int side, const QIcon& icon,
+                   QIcon::Mode mode)
+{
+    icon.paint(painter,
+               QStyle::alignedRect(Qt::LeftToRight, Qt::AlignCenter, QSize(side, side), square),
+               Qt::AlignCenter, mode);
+}
+
+// The folder's icon on the bottom left corner of its cover, standing out a
+// little, but inside the square.
+void DrawFolderOnCover(QPainter* painter, const QRect& square, const QRectF& cover, int side,
+                       const QIcon& icon)
+{
+    const double overhang = side / 8.0;
+    const double left = std::max<double>(square.left(), cover.left() - overhang);
+    const double bottom = std::min<double>(square.bottom() + 1, cover.bottom() + overhang);
+    icon.paint(painter, QRect(qRound(left), qRound(bottom) - side, side, side), Qt::AlignCenter,
+               QIcon::Normal);
+}
 
 // Draws name centred in rect in at most kNameLines lines, wrapping at word
 // boundaries (or anywhere, for long words and names without spaces) and
@@ -104,12 +175,19 @@ ThumbnailDelegate::Layout ThumbnailDelegate::ComputeLayout(int thumbnail_size,
     layout.name_height = kNameLines * metrics.lineSpacing();
     const int icon = std::clamp(thumbnail_size / 2, kSmallestIcon, kLargestIcon);
     layout.icon = QSize(icon, icon);
+    layout.small_icon = std::clamp(thumbnail_size / 4, kSmallestSmallIcon, kLargestSmallIcon) /
+                        kSmallIconStep * kSmallIconStep;
     layout.cell = QSize(thumbnail_size + 2 * kPadding,
                         kPadding + thumbnail_size + kGap + layout.name_height + kPadding);
     return layout;
 }
 
-ThumbnailDelegate::ThumbnailDelegate(QObject* parent) : QStyledItemDelegate(parent) {}
+ThumbnailDelegate::ThumbnailDelegate(QObject* parent)
+    : QStyledItemDelegate(parent),
+      loading_icon_(ThemedIcon(QStringLiteral("image"))),
+      error_icon_(ThemedIcon(QStringLiteral("image-error")))
+{
+}
 
 void ThumbnailDelegate::paint(QPainter* painter, const QStyleOptionViewItem& option,
                               const QModelIndex& index) const
@@ -140,11 +218,27 @@ void ThumbnailDelegate::paint(QPainter* painter, const QStyleOptionViewItem& opt
     const Layout layout = ComputeLayout(thumbnail_size_, item.fontMetrics);
     const QRect square(cell.left() + (cell.width() - layout.thumbnail) / 2,
                        cell.top() + layout.padding, layout.thumbnail, layout.thumbnail);
-    // Always the normal icon: the selected mode tints it with the highlight
-    // colour, and the box already shows the selection.
-    item.icon.paint(painter,
-                    QStyle::alignedRect(Qt::LeftToRight, Qt::AlignCenter, layout.icon, square),
-                    Qt::AlignCenter, QIcon::Normal);
+    using State = ThumbnailModel::ThumbnailState;
+    const auto kind = NodeKind(index.data(ThumbnailModel::KindRole).toInt());
+    const auto state = State(index.data(ThumbnailModel::ThumbnailStateRole).toInt());
+    const QImage thumbnail = index.data(ThumbnailModel::ThumbnailRole).value<QImage>();
+    if (state == State::Ready && !thumbnail.isNull()) {
+        const QRectF image =
+            DrawThumbnail(painter, square, thumbnail, CurrentTheme().thumbnail_border);
+        if (kind == NodeKind::Folder) {
+            DrawFolderOnCover(painter, square, image, layout.small_icon, item.icon);
+        }
+    } else if (kind == NodeKind::Image && state == State::Loading) {
+        DrawSmallIcon(painter, square, layout.small_icon, loading_icon_, QIcon::Disabled);
+    } else if (kind == NodeKind::Image && state == State::Failed) {
+        DrawSmallIcon(painter, square, layout.small_icon, error_icon_, QIcon::Normal);
+    } else {
+        // Always the normal icon: the selected mode tints it with the
+        // highlight colour, and the box already shows the selection.
+        item.icon.paint(painter,
+                        QStyle::alignedRect(Qt::LeftToRight, Qt::AlignCenter, layout.icon, square),
+                        Qt::AlignCenter, QIcon::Normal);
+    }
 
     const QRect name_rect(cell.left() + layout.padding, square.bottom() + 1 + layout.gap,
                           cell.width() - 2 * layout.padding, layout.name_height);

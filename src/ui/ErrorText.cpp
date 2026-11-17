@@ -1,0 +1,63 @@
+#include "ui/ErrorText.h"
+
+#include <QCoreApplication>
+#include <QStringList>
+
+namespace tsuzuku {
+
+QString ReasonText(const LoadError& error)
+{
+    if (error.read_error) {
+        switch (error.read_error->kind) {
+            case VfsError::Kind::NotFound:
+                return QCoreApplication::translate("ErrorText", "File not found");
+            case VfsError::Kind::AccessDenied:
+                return QCoreApplication::translate("ErrorText", "Access denied");
+            case VfsError::Kind::NotAFile:
+                return QCoreApplication::translate("ErrorText", "Not a file");
+            case VfsError::Kind::TooLarge:
+                return QCoreApplication::translate("ErrorText", "The file is too large");
+            case VfsError::Kind::Unsupported:
+                return QCoreApplication::translate("ErrorText", "Not supported yet");
+            case VfsError::Kind::NotAFolder:
+            case VfsError::Kind::Other:
+                break;
+        }
+        return QCoreApplication::translate("ErrorText", "Cannot read the file");
+    }
+    switch (error.reason) {
+        case LoadError::Reason::ReadFailed:
+            return QCoreApplication::translate("ErrorText", "Cannot read the file");
+        case LoadError::Reason::UnknownFormat:
+            return QCoreApplication::translate("ErrorText", "Unknown format");
+        case LoadError::Reason::UnsupportedFormat:
+            return QCoreApplication::translate("ErrorText", "Format not supported");
+        case LoadError::Reason::TooLarge:
+            return QCoreApplication::translate("ErrorText", "More pixels than the limit");
+        case LoadError::Reason::Corrupt:
+            return QCoreApplication::translate("ErrorText", "Corrupt file");
+        case LoadError::Reason::OutOfMemory:
+            return QCoreApplication::translate("ErrorText", "Out of memory");
+        case LoadError::Reason::Other:
+            break;
+    }
+    return QCoreApplication::translate("ErrorText", "Other error");
+}
+
+QString FormatAndDecoder(const LoadError& error)
+{
+    QStringList parts;
+    for (const QString& part : {error.detected_format, error.decoder}) {
+        if (!part.isEmpty()) {
+            parts << part;
+        }
+    }
+    return parts.join(QStringLiteral(" · "));
+}
+
+QString Detail(const LoadError& error)
+{
+    return error.read_error ? error.read_error->detail : error.message;
+}
+
+}  // namespace tsuzuku

@@ -2,6 +2,10 @@
 
 #include <QDir>
 #include <QFileInfo>
+#include <QImage>
+#include <QStringList>
+
+#include "ui/ErrorText.h"
 
 namespace tsuzuku {
 
@@ -16,6 +20,16 @@ bool HasOwnIcon(const QString& extension)
     return extension == u"exe" || extension == u"lnk" || extension == u"ico" || extension == u"url";
 }
 
+// A path as a hash key: the host and the path inside an archive apart.
+QString PathKey(const VfsPath& path)
+{
+    return path.host + QChar(0) + path.inner;
+}
+
+// What changes in a row when its thumbnail does.
+const QList<int> kThumbnailRoles{ThumbnailModel::ThumbnailRole, ThumbnailModel::ThumbnailStateRole,
+                                 Qt::ToolTipRole};
+
 }  // namespace
 
 ThumbnailModel::ThumbnailModel(QObject* parent)
@@ -29,10 +43,44 @@ void ThumbnailModel::SetIconProvider(std::unique_ptr<QAbstractFileIconProvider> 
     icons_.clear();
 }
 
+void ThumbnailModel::SetThumbnailService(ThumbnailService* service)
+{
+    if (service_ == service) {
+        return;
+    }
+    if (service_) {
+        disconnect(service_, nullptr, this, nullptr);
+    }
+    service_ = service;
+    if (service_) {
+        connect(service_, &ThumbnailService::ThumbnailChanged, this,
+                &ThumbnailModel::OnThumbnailChanged);
+    }
+    if (!nodes_.isEmpty()) {
+        emit dataChanged(index(0), index(int(nodes_.size()) - 1), kThumbnailRoles);
+    }
+}
+
+void ThumbnailModel::SetThumbnailBox(QSize box)
+{
+    if (box_ == box) {
+        return;
+    }
+    box_ = box;
+    if (!nodes_.isEmpty()) {
+        emit dataChanged(index(0), index(int(nodes_.size()) - 1), kThumbnailRoles);
+    }
+}
+
 void ThumbnailModel::SetNodes(QList<VfsNode> nodes)
 {
     beginResetModel();
     nodes_ = std::move(nodes);
+    rows_.clear();
+    rows_.reserve(nodes_.size());
+    for (qsizetype row = 0; row < nodes_.size(); ++row) {
+        rows_.insert(PathKey(nodes_[row].path), int(row));
+    }
     endResetModel();
 }
 
@@ -67,14 +115,21 @@ QVariant ThumbnailModel::data(const QModelIndex& index, int role) const
     }
     switch (role) {
         case Qt::DisplayRole:
-        case Qt::ToolTipRole:  // the view shortens long names
             return node->name;
+        case Qt::ToolTipRole:  // the view shortens long names; and why a thumbnail failed
+            return ToolTipOf(*node, ThumbnailOf(*node));
         case Qt::DecorationRole:
             return IconFor(*node);
         case PathRole:
             return QVariant::fromValue(node->path);
         case KindRole:
             return int(node->kind);
+        case ThumbnailRole: {
+            const std::optional<Thumbnail> thumbnail = ThumbnailOf(*node);
+            return thumbnail ? thumbnail->image : QImage();
+        }
+        case ThumbnailStateRole:
+            return int(StateOf(*node, ThumbnailOf(*node)));
         default:
             return {};
     }
@@ -111,6 +166,57 @@ QIcon ThumbnailModel::IconFor(const VfsNode& node) const
     }
     icons_.insert(key, icon);
     return icon;
+}
+
+std::optional<Thumbnail> ThumbnailModel::ThumbnailOf(const VfsNode& node) const
+{
+    if (!service_ || (node.kind != NodeKind::Image && node.kind != NodeKind::Folder)) {
+        return std::nullopt;
+    }
+    return service_->Find(node, box_);
+}
+
+ThumbnailModel::ThumbnailState ThumbnailModel::StateOf(
+    const VfsNode& node, const std::optional<Thumbnail>& thumbnail) const
+{
+    if (!service_ || (node.kind != NodeKind::Image && node.kind != NodeKind::Folder)) {
+        return ThumbnailState::None;
+    }
+    if (!thumbnail) {
+        return ThumbnailState::Loading;
+    }
+    if (!thumbnail->image.isNull()) {
+        return ThumbnailState::Ready;
+    }
+    return thumbnail->error ? ThumbnailState::Failed : ThumbnailState::NoCover;
+}
+
+QString ThumbnailModel::ToolTipOf(const VfsNode& node,
+                                  const std::optional<Thumbnail>& thumbnail) const
+{
+    QStringList lines{node.name};
+    if (thumbnail && thumbnail->error) {
+        const LoadError& error = *thumbnail->error;
+        lines << (node.kind == NodeKind::Folder ? tr("Cannot read the cover %1: %2")
+                                                      .arg(error.path.GetName(), ReasonText(error))
+                                                : tr("Cannot read: %1").arg(ReasonText(error)));
+        for (const QString& line : {FormatAndDecoder(error), Detail(error)}) {
+            if (!line.isEmpty()) {
+                lines << line;
+            }
+        }
+    } else if (thumbnail && !thumbnail->warnings.isEmpty()) {
+        lines << tr("Warnings:") << thumbnail->warnings;
+    }
+    return lines.join(u'\n');
+}
+
+void ThumbnailModel::OnThumbnailChanged(const VfsPath& path)
+{
+    const int row = rows_.value(PathKey(path), -1);
+    if (row >= 0) {
+        emit dataChanged(index(row), index(row), kThumbnailRoles);
+    }
 }
 
 }  // namespace tsuzuku

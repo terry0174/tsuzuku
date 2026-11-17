@@ -1,7 +1,10 @@
 #include <QApplication>
 #include <QFontMetrics>
+#include <QIcon>
 #include <QImage>
+#include <QMap>
 #include <QPainter>
+#include <QPixmap>
 #include <QStandardItemModel>
 #include <QStyle>
 #include <QStyleOptionViewItem>
@@ -10,6 +13,7 @@
 #include "ui/Appearance.h"
 #include "ui/Theme.h"
 #include "ui/ThumbnailDelegate.h"
+#include "ui/ThumbnailModel.h"
 
 namespace tsuzuku {
 
@@ -20,6 +24,47 @@ constexpr int kThumbnailSize = 64;
 const ThemeColors& ThemeByName(const QByteArray& name)
 {
     return name == "dark" ? DarkTheme() : LightTheme();
+}
+
+using State = ThumbnailModel::ThumbnailState;
+
+// The square for the image in a cell of kThumbnailSize: the padding is 6.
+const QRect kSquare(6, 6, kThumbnailSize, kThumbnailSize);
+
+QImage Filled(QSize size, QColor color)
+{
+    QImage image(size, QImage::Format_RGB32);
+    image.fill(color);
+    return image;
+}
+
+QIcon RedIcon()
+{
+    QPixmap pixmap(64, 64);
+    pixmap.fill(Qt::red);
+    return QIcon(pixmap);
+}
+
+// The roles of an item with a thumbnail state.
+QMap<int, QVariant> Roles(NodeKind kind, State state, const QImage& thumbnail = QImage())
+{
+    return {{ThumbnailModel::KindRole, int(kind)},
+            {ThumbnailModel::ThumbnailStateRole, int(state)},
+            {ThumbnailModel::ThumbnailRole, thumbnail},
+            {Qt::DecorationRole, RedIcon()}};
+}
+
+// Whether every pixel of image in rect has the colour.
+bool AllOf(const QImage& image, const QRect& rect, const QColor& color)
+{
+    for (int y = rect.top(); y <= rect.bottom(); ++y) {
+        for (int x = rect.left(); x <= rect.right(); ++x) {
+            if (image.pixelColor(x, y) != color) {
+                return false;
+            }
+        }
+    }
+    return true;
 }
 
 }  // namespace
@@ -34,10 +79,20 @@ private slots:
     void paint_selectedElsewhere_drawsBoxWithoutOutline();
     void paint_hovered_drawsHoverBox();
     void paint_normal_drawsNoBox();
+    void paint_readyImage_isCentredInAFrame();
+    void paint_readyImageOnHighDpiScreen_isDrawnPixelForPixel();
+    void paint_smallImage_isNotEnlarged();
+    void paint_loading_drawsAFaintPlaceholder();
+    void paint_failed_drawsTheErrorIcon();
+    void paint_folderWithCover_drawsTheCoverWithTheFolderIconInTheCorner();
+    void paint_folderWithoutCover_drawsTheSystemIcon();
+    void paint_archive_drawsTheSystemIcon();
 
 private:
     // One cell drawn over the content colour.
     QImage PaintCell(QStyle::State state) const;
+    // An item with roles, drawn on a screen of scale (device pixels per pixel).
+    QImage PaintItem(const QMap<int, QVariant>& roles, qreal scale = 1.0) const;
 };
 
 QImage TestThumbnailDelegate::PaintCell(QStyle::State state) const
@@ -56,6 +111,34 @@ QImage TestThumbnailDelegate::PaintCell(QStyle::State state) const
     option.rect = QRect(QPoint(0, 0), cell);
 
     QImage image(cell, QImage::Format_ARGB32_Premultiplied);
+    image.fill(CurrentTheme().content);
+    QPainter painter(&image);
+    delegate.paint(&painter, option, model.index(0, 0));
+    painter.end();
+    return image;
+}
+
+QImage TestThumbnailDelegate::PaintItem(const QMap<int, QVariant>& roles, qreal scale) const
+{
+    QStandardItemModel model;
+    auto* item = new QStandardItem(QStringLiteral("name"));
+    for (auto it = roles.cbegin(); it != roles.cend(); ++it) {
+        item->setData(it.value(), it.key());
+    }
+    model.appendRow(item);
+    ThumbnailDelegate delegate;
+    delegate.SetThumbnailSize(kThumbnailSize);
+
+    QStyleOptionViewItem option;
+    option.font = QApplication::font();
+    option.fontMetrics = QFontMetrics(option.font);
+    option.palette = QApplication::palette();
+    option.state = QStyle::State_Enabled | QStyle::State_Active;
+    const QSize cell = ThumbnailDelegate::ComputeLayout(kThumbnailSize, option.fontMetrics).cell;
+    option.rect = QRect(QPoint(0, 0), cell);
+
+    QImage image(cell * scale, QImage::Format_ARGB32_Premultiplied);
+    image.setDevicePixelRatio(scale);
     image.fill(CurrentTheme().content);
     QPainter painter(&image);
     delegate.paint(&painter, option, model.index(0, 0));
@@ -160,6 +243,117 @@ void TestThumbnailDelegate::paint_normal_drawsNoBox()
     ApplyTheme(ThemePreference::Dark);
     const QImage image = PaintCell(QStyle::State_None);
     QCOMPARE(image.pixelColor(image.width() / 2, 4), DarkTheme().content);
+}
+
+void TestThumbnailDelegate::paint_readyImage_isCentredInAFrame()
+{
+    // 64 x 48 in the 64 x 64 square: rows 14 to 61, with a 1-pixel frame
+    // around it so that white pages stand apart from a white background.
+    ApplyTheme(ThemePreference::Light);
+    const ThemeColors& colors = LightTheme();
+    const QImage image =
+        PaintItem(Roles(NodeKind::Image, State::Ready, Filled(QSize(64, 48), Qt::white)));
+    QVERIFY(AllOf(image, QRect(6, 14, 64, 48), Qt::white));
+    QVERIFY(AllOf(image, QRect(6, 13, 64, 1), colors.thumbnail_border));
+    QVERIFY(AllOf(image, QRect(6, 62, 64, 1), colors.thumbnail_border));
+    QVERIFY(AllOf(image, QRect(5, 14, 1, 48), colors.thumbnail_border));
+    QVERIFY(AllOf(image, QRect(70, 14, 1, 48), colors.thumbnail_border));
+    QVERIFY(AllOf(image, QRect(6, 6, 64, 7), colors.content));  // above the frame
+}
+
+void TestThumbnailDelegate::paint_readyImageOnHighDpiScreen_isDrawnPixelForPixel()
+{
+    // At a scale of 2 the thumbnail has twice the pixels and the same logical
+    // size: drawn without scaling, with a frame of one device pixel.
+    ApplyTheme(ThemePreference::Dark);
+    QImage thumbnail = Filled(QSize(128, 96), Qt::red);
+    for (int x = 0; x < thumbnail.width(); ++x) {
+        thumbnail.setPixelColor(x, 0, Qt::blue);  // its first row
+    }
+    const QImage image = PaintItem(Roles(NodeKind::Image, State::Ready, thumbnail), 2.0);
+    // The square is at 12, 12 in device pixels, 128 high: the image starts at 28.
+    QVERIFY(AllOf(image, QRect(12, 28, 128, 1), Qt::blue));
+    QVERIFY(AllOf(image, QRect(12, 29, 128, 95), Qt::red));
+    QVERIFY(AllOf(image, QRect(12, 27, 128, 1), DarkTheme().thumbnail_border));
+    QVERIFY(AllOf(image, QRect(12, 26, 128, 1), DarkTheme().content));
+}
+
+void TestThumbnailDelegate::paint_smallImage_isNotEnlarged()
+{
+    ApplyTheme(ThemePreference::Dark);
+    const QImage image =
+        PaintItem(Roles(NodeKind::Image, State::Ready, Filled(QSize(16, 12), Qt::green)));
+    QVERIFY(AllOf(image, QRect(30, 32, 16, 12), Qt::green));
+    QVERIFY(AllOf(image, QRect(28, 32, 1, 12), DarkTheme().content));
+}
+
+void TestThumbnailDelegate::paint_loading_drawsAFaintPlaceholder()
+{
+    // A small image icon in the faint text colour, in the middle of the square.
+    ApplyTheme(ThemePreference::Dark);
+    const ThemeColors& colors = DarkTheme();
+    const QImage image = PaintItem(Roles(NodeKind::Image, State::Loading));
+    const QRect icon(30, 30, 16, 16);
+    int drawn = 0;
+    for (int y = kSquare.top(); y <= kSquare.bottom(); ++y) {
+        for (int x = kSquare.left(); x <= kSquare.right(); ++x) {
+            if (image.pixelColor(x, y) != colors.content) {
+                QVERIFY2(icon.contains(x, y), qPrintable(QStringLiteral("%1, %2").arg(x).arg(y)));
+                ++drawn;
+            }
+        }
+    }
+    QVERIFY(drawn > 0);
+    // Not the system icon of the item.
+    QVERIFY(image.pixelColor(38, 38) != QColor(Qt::red));
+}
+
+void TestThumbnailDelegate::paint_failed_drawsTheErrorIcon()
+{
+    // A cracked picture in VS Code's error colour (#F85149).
+    ApplyTheme(ThemePreference::Dark);
+    const QImage image = PaintItem(Roles(NodeKind::Image, State::Failed));
+    bool error_colour = false;
+    for (int y = 30; y < 46; ++y) {
+        for (int x = 30; x < 46; ++x) {
+            const QColor color = image.pixelColor(x, y);
+            error_colour = error_colour || (color.red() > 200 && color.green() > 50 &&
+                                            color.green() < 110 && color.blue() < 110);
+        }
+    }
+    QVERIFY(error_colour);
+}
+
+void TestThumbnailDelegate::paint_folderWithCover_drawsTheCoverWithTheFolderIconInTheCorner()
+{
+    // A 48 x 64 cover fills the square's height (columns 14 to 61); the
+    // folder icon, a quarter of the square, covers its bottom left corner and
+    // stands out a little to the left.
+    ApplyTheme(ThemePreference::Dark);
+    const QImage image =
+        PaintItem(Roles(NodeKind::Folder, State::Ready, Filled(QSize(48, 64), Qt::green)));
+    QVERIFY(AllOf(image, QRect(14, 6, 48, 40), Qt::green));
+    QVERIFY(AllOf(image, QRect(12, 54, 16, 16), Qt::red));    // the folder icon
+    QVERIFY(AllOf(image, QRect(30, 54, 32, 16), Qt::green));  // the rest of the cover
+}
+
+void TestThumbnailDelegate::paint_folderWithoutCover_drawsTheSystemIcon()
+{
+    // Without a cover, or while it is looked for, or when it failed: the
+    // folder's icon at its usual size, half of the square.
+    ApplyTheme(ThemePreference::Dark);
+    for (const State state : {State::Loading, State::NoCover, State::Failed}) {
+        const QImage image = PaintItem(Roles(NodeKind::Folder, state));
+        QVERIFY(AllOf(image, QRect(22, 22, 32, 32), Qt::red));
+        QVERIFY(AllOf(image, QRect(6, 6, 64, 15), DarkTheme().content));
+    }
+}
+
+void TestThumbnailDelegate::paint_archive_drawsTheSystemIcon()
+{
+    ApplyTheme(ThemePreference::Dark);
+    const QImage image = PaintItem(Roles(NodeKind::Archive, State::None));
+    QVERIFY(AllOf(image, QRect(22, 22, 32, 32), Qt::red));
 }
 
 }  // namespace tsuzuku

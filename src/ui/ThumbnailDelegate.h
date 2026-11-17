@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QColor>
+#include <QIcon>
 #include <QSize>
 #include <QStyle>
 #include <QStyledItemDelegate>
@@ -12,10 +13,16 @@ namespace tsuzuku {
 struct ThemeColors;
 
 // Draws an item of the thumbnail grid (docs/milestones/M3-file-browsing.md,
-// figure 2): the icon centred in a square, the name below in at most two lines
-// (cut with "…" when longer). Hover, selection and focus are drawn as in the
-// lists of VS Code (docs/milestones/M3.5-appearance.md, 質感): a rounded box
-// a little inside the cell, with an outline where the focus is.
+// figure 2): the thumbnail or icon centred in a square, the name below in at
+// most two lines (cut with "…" when longer). Hover, selection and focus are
+// drawn as in the lists of VS Code (docs/milestones/M3.5-appearance.md, 質感):
+// a rounded box a little inside the cell, with an outline where the focus is.
+//
+// In the square (docs/milestones/M5-thumbnails.md, 畫面): an image's thumbnail
+// pixel for pixel in a 1-pixel frame, a faint image icon while it loads, an
+// error icon when it failed; a folder's cover with the folder's icon on its
+// bottom left corner, or the folder's icon alone; the system's icon for the
+// rest (ThumbnailModel's roles).
 class ThumbnailDelegate : public QStyledItemDelegate {
     Q_OBJECT
 
@@ -40,6 +47,9 @@ public:
         int gap = 0;          // between the square and the name
         int name_height = 0;  // two lines of the font
         QSize icon;           // a system icon: smaller than the square, not stretched
+        // The loading and error icons, and the folder's icon on a cover: a
+        // quarter of the square in steps of 8, so that their lines stay sharp.
+        int small_icon = 0;
         QSize cell;
     };
 
@@ -57,6 +67,8 @@ public:
 
 private:
     int thumbnail_size_ = 200;
+    QIcon loading_icon_;
+    QIcon error_icon_;
 };
 
 }  // namespace tsuzuku

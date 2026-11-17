@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <!-- Tsuzuku thumbnail icon, drawn for this project: an image that could not
+       be loaded, a picture cracked in two. In VS Code's error colour
+       (errorForeground) in both themes, not in the text colour. -->
+  <g fill="none" stroke="#F85149" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="1.75" y="2.75" width="12.5" height="10.5" rx="1.5"/>
+    <path d="M8.75 2.75l-1.5 3.5 2.25 2.25-1.5 4.75"/>
+  </g>
+</svg>

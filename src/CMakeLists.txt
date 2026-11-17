@@ -104,6 +104,8 @@ qt_add_library(tsuzuku_ui STATIC
     ui/AboutDialog.h
     ui/Appearance.cpp
     ui/Appearance.h
+    ui/ErrorText.cpp
+    ui/ErrorText.h
     ui/Icons.cpp
     ui/Icons.h
     ui/MainWindow.cpp
@@ -129,6 +131,8 @@ qt_add_resources(tsuzuku_ui "icons"
     FILES
         "${PROJECT_SOURCE_DIR}/resources/icons/back.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/forward.svg"
+        "${PROJECT_SOURCE_DIR}/resources/icons/image.svg"
+        "${PROJECT_SOURCE_DIR}/resources/icons/image-error.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/refresh.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/up.svg"
 )

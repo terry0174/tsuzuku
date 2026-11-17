@@ -165,7 +165,7 @@ tsuzuku_add_test(test_Screenshot
     LIBRARIES tsuzuku_ui
 )
 tsuzuku_add_test(test_ThumbnailModel
-    SOURCES ui/test_ThumbnailModel.cpp
+    SOURCES ui/test_ThumbnailModel.cpp image/TestImages.h vfs/FakeBackend.h
     LIBRARIES tsuzuku_ui
 )
 tsuzuku_add_test(test_ThumbnailPanel
@@ -182,6 +182,10 @@ tsuzuku_add_test(test_ThumbnailDelegate
 )
 tsuzuku_add_test(test_Icons
     SOURCES ui/test_Icons.cpp
+    LIBRARIES tsuzuku_ui
+)
+tsuzuku_add_test(test_ErrorText
+    SOURCES ui/test_ErrorText.cpp
     LIBRARIES tsuzuku_ui
 )
 

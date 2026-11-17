@@ -40,6 +40,7 @@ const ThemeColors& DarkTheme()
         c.list_selection_text = Hex(0xFFFFFF);
         c.list_inactive_selection = Hex(0x37373D);
         c.list_inactive_selection_text = c.text;
+        c.thumbnail_border = Hex(0x454545);  // as the menu and tooltip borders
         c.menu_background = Hex(0x1F1F1F);
         c.menu_border = Hex(0x454545);
         c.menu_separator = Hex(0x454545);
@@ -87,6 +88,7 @@ const ThemeColors& LightTheme()
         c.list_selection_text = Hex(0x000000);
         c.list_inactive_selection = Hex(0xE4E6F1);
         c.list_inactive_selection_text = c.text;
+        c.thumbnail_border = Hex(0xE5E5E5);  // as the borders between the areas
         c.menu_background = Hex(0xFFFFFF);
         c.menu_border = Hex(0xCECECE);
         c.menu_separator = Hex(0xD8D8D8);  // 20% of the text colour over white

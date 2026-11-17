@@ -36,6 +36,9 @@ struct ThemeColors {
     QColor list_selection_text;           // list.activeSelectionForeground
     QColor list_inactive_selection;       // list.inactiveSelectionBackground
     QColor list_inactive_selection_text;  // (the foreground)
+    // Not from VS Code: the 1-pixel frame around thumbnails, so that white
+    // pages stand apart from a white background.
+    QColor thumbnail_border;
 
     QColor menu_background;      // menu.background
     QColor menu_border;          // menu.border

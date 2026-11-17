@@ -5,16 +5,23 @@
 #include <QHash>
 #include <QIcon>
 #include <QList>
+#include <QPointer>
+#include <QSize>
 
 #include <memory>
+#include <optional>
 
+#include "image/ThumbnailService.h"
 #include "vfs/VfsNode.h"
 
 namespace tsuzuku {
 
-// The items of the current location for the thumbnail view: name, icon and
-// tooltip (docs/project_plan.md, 縮圖模式). M3 shows the system's icons; M5
-// adds the thumbnails and covers.
+// The items of the current location for the thumbnail view: name, icon,
+// thumbnail and tooltip (docs/project_plan.md, 縮圖模式). Images show their
+// thumbnails and folders their covers, from a ThumbnailService; without one,
+// and for archives and other files, the system's icons (as in M3). The model
+// only reads the thumbnails: asking for them is up to the view
+// (docs/milestones/M5-thumbnails.md, 延遲載入與取消).
 class ThumbnailModel : public QAbstractListModel {
     Q_OBJECT
 
@@ -22,12 +29,30 @@ public:
     enum Role {
         PathRole = Qt::UserRole + 1,  // VfsPath
         KindRole,                     // NodeKind, as an int
+        ThumbnailRole,                // QImage: the thumbnail or cover once made; null otherwise
+        ThumbnailStateRole,           // ThumbnailState, as an int
+    };
+
+    enum class ThumbnailState {
+        None,     // no thumbnail: archives, other files, or no service
+        Loading,  // not made yet; a folder's cover not found yet
+        Ready,    // ThumbnailRole has it
+        Failed,   // the image, or a folder's cover, could not be loaded: see the tooltip
+        NoCover,  // a folder without images
     };
 
     explicit ThumbnailModel(QObject* parent = nullptr);
 
     // Replaces the system's icon provider (for tests); forgets the icons.
     void SetIconProvider(std::unique_ptr<QAbstractFileIconProvider> provider);
+
+    // Where the thumbnails come from; null for the system's icons only.
+    void SetThumbnailService(ThumbnailService* service);
+
+    // The box, in pixels, of the thumbnails to show: the thumbnail size times
+    // the screen's scale. Every row changes when it does.
+    void SetThumbnailBox(QSize box);
+    QSize GetThumbnailBox() const { return box_; }
 
     // Replaces all the items: a new location, or a new order.
     void SetNodes(QList<VfsNode> nodes);
@@ -49,9 +74,20 @@ private:
     // other files by type, without the file itself (no status marks).
     QIcon IconFor(const VfsNode& node) const;
 
+    // The thumbnail of node, if made; nothing without a service or for kinds
+    // that have none.
+    std::optional<Thumbnail> ThumbnailOf(const VfsNode& node) const;
+    ThumbnailState StateOf(const VfsNode& node, const std::optional<Thumbnail>& thumbnail) const;
+    // The name, then why the thumbnail failed or what its warnings are.
+    QString ToolTipOf(const VfsNode& node, const std::optional<Thumbnail>& thumbnail) const;
+    void OnThumbnailChanged(const VfsPath& path);
+
     QList<VfsNode> nodes_;
+    QHash<QString, int> rows_;  // by path, for OnThumbnailChanged()
     std::unique_ptr<QAbstractFileIconProvider> icon_provider_;
     mutable QHash<QString, QIcon> icons_;  // by lowercase extension or path; "/" for folders
+    QPointer<ThumbnailService> service_;
+    QSize box_;
 };
 
 }  // namespace tsuzuku
