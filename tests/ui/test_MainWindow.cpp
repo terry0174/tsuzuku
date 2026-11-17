@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <initializer_list>
 #include <memory>
 
 #include <QAction>
@@ -14,6 +15,7 @@
 #include <QLineEdit>
 #include <QListView>
 #include <QMenu>
+#include <QMenuBar>
 #include <QMimeData>
 #include <QSignalSpy>
 #include <QStackedWidget>
@@ -29,6 +31,7 @@
 #include "diagnostics/ErrorCenter.h"
 #include "image/ImageLoader.h"
 #include "image/ThumbnailService.h"
+#include "ui/Appearance.h"
 #include "ui/MainWindow.h"
 #include "ui/ThumbnailPanel.h"
 #include "utils/TaskScheduler.h"
@@ -491,15 +494,23 @@ void TestMainWindow::settingsAction_isInTheFileMenuWithCtrlComma()
 
 void TestMainWindow::applySettings_fontSize_appliesToTheWholeInterface()
 {
+    // With the theme, a style sheet, as the program runs: the menus, the
+    // location field and the status bar kept their size under it (M6-01).
+    ApplyTheme(ThemePreference::Dark);
     MainWindow window(*settings_, paths_);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
     const ThumbnailPanel* panel = window.findChild<ThumbnailPanel*>();
     const int height = panel->GetCellSize().height();
     settings_->SetFontSize(24);
     window.ApplySettings();
-    QCOMPARE(QApplication::font().pointSize(), 24);
-    // Qt hands the new font to the widgets through the event loop.
     QTRY_VERIFY(panel->GetCellSize().height() > height);  // the names are taller
-    QCOMPARE(window.font().pointSize(), 24);
+    for (const QWidget* widget : std::initializer_list<const QWidget*>{
+             &window, window.menuBar(),
+             window.findChild<QLineEdit*>(QStringLiteral("locationEdit")),
+             window.findChild<QLabel*>(QStringLiteral("itemCountLabel")), window.statusBar()}) {
+        QTRY_COMPARE(widget->font().pointSize(), 24);
+    }
     settings_->SetFontSize(0);  // back to the system's, for the other tests
     window.ApplySettings();
     QTRY_COMPARE(panel->GetCellSize().height(), height);

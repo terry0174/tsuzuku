@@ -87,6 +87,7 @@ private slots:
     void applyFontSize_zeroWithoutChange_keepsTheFontsOfClasses();
     void applyFontSize_size_changesTheWholeProgram();
     void applyFontSize_zero_restoresTheSystemSize();
+    void applyFontSize_withTheTheme_reachesTheWidgetsOfOpenWindows();
     void applyTheme_dark_usesFusionAndTheDarkPalette();
     void applyTheme_light_usesTheLightPalette();
     void applyTheme_switching_replacesTheColors();
@@ -122,23 +123,48 @@ void TestAppearance::applyFontSize_size_changesTheWholeProgram()
 {
     const auto restore = qScopeGuard([] { ApplyFontSize(0); });
     QWidget existing;
+    auto* child = new QLabel(&existing);
+    existing.ensurePolished();
+    child->ensurePolished();
     ApplyFontSize(20);
-    QCOMPARE(QApplication::font().pointSize(), 20);
     QWidget created;
+    created.ensurePolished();
     QCOMPARE(created.font().pointSize(), 20);
-    // Widgets made before follow it once the event loop delivers the change.
+    // Widgets made before follow it too.
     QTRY_COMPARE(existing.font().pointSize(), 20);
+    QTRY_COMPARE(child->font().pointSize(), 20);
 }
 
 void TestAppearance::applyFontSize_zero_restoresTheSystemSize()
 {
     const QFont system_font = QApplication::font();
     const auto restore = qScopeGuard([] { ApplyFontSize(0); });
-    ApplyFontSize(14);
-    QCOMPARE(QApplication::font().pointSize(), 14);
-    QCOMPARE(QApplication::font().family(), system_font.family());
+    QLabel label;
+    label.ensurePolished();
+    ApplyFontSize(23);
+    QTRY_COMPARE(label.font().pointSize(), 23);
+    QCOMPARE(label.font().family(), system_font.family());
     ApplyFontSize(0);
-    QCOMPARE(QApplication::font(), system_font);
+    QTRY_COMPARE(label.font().pointSize(), system_font.pointSize());
+}
+
+void TestAppearance::applyFontSize_withTheTheme_reachesTheWidgetsOfOpenWindows()
+{
+    // The theme is a style sheet, and Qt does not hand a font set with
+    // QApplication::setFont() to the widgets under a style sheet: only the
+    // windows took the new size, not their menus, fields and labels (M6-01).
+    ApplyTheme(ThemePreference::Dark);
+    const auto restore = qScopeGuard([] { ApplyFontSize(0); });
+    QWidget window;
+    auto* field = new QLineEdit(&window);
+    auto* label = new QLabel(QStringLiteral("Tsuzuku"), &window);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    ApplyFontSize(21);
+    QTRY_COMPARE(field->font().pointSize(), 21);
+    QTRY_COMPARE(label->font().pointSize(), 21);
+    ApplyFontSize(0);
+    QTRY_COMPARE(field->font().pointSize(), QApplication::font().pointSize());
 }
 
 void TestAppearance::applyTheme_dark_usesFusionAndTheDarkPalette()

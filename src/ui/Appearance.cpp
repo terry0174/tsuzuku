@@ -1,11 +1,12 @@
 #include "ui/Appearance.h"
 
 #include <QApplication>
-#include <QFont>
 #include <QPointer>
 #include <QStyle>
 #include <QStyleFactory>
 #include <QStyleHints>
+
+#include <algorithm>
 
 #include "ui/Theme.h"
 
@@ -21,12 +22,37 @@ struct ThemeState {
     // The Fusion style set by ApplyTheme(); null until then, or after something
     // else replaced (and so deleted) it.
     QPointer<QStyle> fusion;
+    // ui.font_size, in the style sheet; 0: the system's.
+    int font_size = 0;
 };
 
 ThemeState& State()
 {
     static ThemeState state;
     return state;
+}
+
+// The font size of every widget, for the style sheet: Qt does not hand a
+// font set with QApplication::setFont() to the widgets under a style sheet
+// (its documentation: not to be used with style sheets), so only the windows
+// would take a new size (M6-01). The title of "About" stays half as large
+// again. None for 0: the platform's fonts.
+QString FontRules(int point_size)
+{
+    if (point_size <= 0) {
+        return {};
+    }
+    return QStringLiteral("QWidget { font-size: %1pt; } QLabel#title { font-size: %2pt; }")
+        .arg(point_size)
+        .arg(qRound(point_size * 1.5));
+}
+
+// The colours of the theme (once ApplyTheme() chose them) and the font size.
+void SetStyleSheet()
+{
+    const ThemeState& state = State();
+    qApp->setStyleSheet((state.applied != nullptr ? MakeStyleSheet(*state.applied) : QString()) +
+                        FontRules(state.font_size));
 }
 
 void UseColors(const ThemeColors& colors)
@@ -42,7 +68,7 @@ void UseColors(const ThemeColors& colors)
     state.applied = &colors;
     // Also tells the Windows window frames to check their colours again.
     QApplication::setPalette(MakePalette(colors));
-    qApp->setStyleSheet(MakeStyleSheet(colors));
+    SetStyleSheet();
 }
 
 // The operating system switched between dark and light (or the colour scheme
@@ -58,23 +84,14 @@ void OnColorSchemeChanged(Qt::ColorScheme scheme)
 
 void ApplyFontSize(int point_size)
 {
-    // The system's font, kept from the first call so that 0 can return to it.
-    static const QFont system_font = QApplication::font();
-    static bool changed = false;
-    if (point_size <= 0) {
-        // Setting the font also replaces the fonts the platform gives some
-        // classes (menus, message boxes): leave them alone unless a size was
-        // set before.
-        if (changed) {
-            QApplication::setFont(system_font);
-            changed = false;
-        }
+    ThemeState& state = State();
+    const int size = std::max(point_size, 0);
+    // Setting the style sheet again restyles every widget.
+    if (size == state.font_size) {
         return;
     }
-    QFont font = system_font;
-    font.setPointSize(point_size);
-    QApplication::setFont(font);
-    changed = true;
+    state.font_size = size;
+    SetStyleSheet();
 }
 
 void ApplyTheme(ThemePreference preference)
