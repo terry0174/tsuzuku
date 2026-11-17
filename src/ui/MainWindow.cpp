@@ -84,6 +84,7 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     views_->setObjectName(QStringLiteral("views"));
     thumbnails_ = new ThumbnailPanel(navigator_, settings_.GetThumbnailSize(), views_);
     thumbnails_->SetThumbnailService(thumbnail_service_.get());
+    thumbnails_->SetShortcuts(shortcuts_);
     views_->addWidget(thumbnails_);
     setCentralWidget(views_);
 
@@ -94,8 +95,7 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
 
     connect(&navigator_, &ContentNavigator::LocationChanged, this, &MainWindow::OnLocationChanged);
     connect(&navigator_, &ContentNavigator::ItemsReady, this, &MainWindow::OnItemsReady);
-    connect(thumbnails_, &ThumbnailPanel::SelectedNodeChanged, this,
-            &MainWindow::OnSelectedNodeChanged);
+    connect(thumbnails_, &ThumbnailPanel::SelectionChanged, this, &MainWindow::OnSelectionChanged);
     connect(thumbnails_, &ThumbnailPanel::ItemActivated, this, &MainWindow::OnItemActivated);
     connect(thumbnails_, &ThumbnailPanel::ThumbnailFailed, this,
             [this](const LoadError& error) { errors_.Report(error); });
@@ -259,7 +259,7 @@ void MainWindow::CreateActions()
         // Everything again: the items, their thumbnails and their errors.
         thumbnails_->RefreshThumbnails();
         errors_.Clear();
-        navigator_.Refresh(GetSelectedPath());
+        navigator_.Refresh(GetCurrentPath());
     });
 
     sort_keys_ = new QActionGroup(this);
@@ -395,20 +395,37 @@ void MainWindow::OnItemsReady()
     UpdateItemCounts();
 }
 
-void MainWindow::OnSelectedNodeChanged()
+void MainWindow::OnSelectionChanged()
 {
-    const VfsNode* node = thumbnails_->GetSelectedNode();
-    if (node == nullptr) {
+    const QList<VfsNode> selected = thumbnails_->GetSelectedNodes();
+    if (selected.isEmpty()) {
         selection_->clear();
         return;
     }
     const QLocale locale;
-    const QString modified = locale.toString(node->modified.toLocalTime(), QLocale::ShortFormat);
-    if (node->kind == NodeKind::Folder) {
+    if (selected.size() > 1) {
+        // How many, and how large the files are (a folder's size is unknown).
+        qint64 bytes = 0;
+        bool files = false;
+        for (const VfsNode& node : selected) {
+            if (node.kind != NodeKind::Folder) {
+                bytes += node.size;
+                files = true;
+            }
+        }
+        const qsizetype count = selected.size();
+        selection_->setText(
+            files ? tr("%1 items selected, %2").arg(count).arg(locale.formattedDataSize(bytes))
+                  : tr("%1 items selected").arg(count));
+        return;
+    }
+    const VfsNode& node = selected.first();
+    const QString modified = locale.toString(node.modified.toLocalTime(), QLocale::ShortFormat);
+    if (node.kind == NodeKind::Folder) {
         selection_->setText(modified);
     } else {
         selection_->setText(
-            QStringLiteral("%1  ·  %2").arg(locale.formattedDataSize(node->size), modified));
+            QStringLiteral("%1  ·  %2").arg(locale.formattedDataSize(node.size), modified));
     }
 }
 
@@ -439,7 +456,7 @@ void MainWindow::OnSortChanged()
     }
     sort.descending = sort_descending_->isChecked();
     settings_.SetSortOptions(sort);
-    navigator_.SetSortOptions(sort, GetSelectedPath());
+    navigator_.SetSortOptions(sort, GetCurrentPath());
 }
 
 void MainWindow::UpdateItemCounts()
@@ -490,9 +507,9 @@ void MainWindow::UpdateNavigationActions()
     refresh_->setEnabled(!navigator_.GetLocation().host.isEmpty());
 }
 
-std::optional<VfsPath> MainWindow::GetSelectedPath() const
+std::optional<VfsPath> MainWindow::GetCurrentPath() const
 {
-    const VfsNode* node = thumbnails_->GetSelectedNode();
+    const VfsNode* node = thumbnails_->GetCurrentNode();
     return node != nullptr ? std::optional(node->path) : std::nullopt;
 }
 

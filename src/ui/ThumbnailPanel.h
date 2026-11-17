@@ -8,18 +8,22 @@
 #include <QTimer>
 #include <QWidget>
 
+#include <map>
 #include <utility>
 
+#include "core/KeyAction.h"
 #include "diagnostics/LoadError.h"
 #include "vfs/ContentNavigator.h"
 
+class QAction;
 class QLabel;
-class QListView;
 class QStackedLayout;
 
 namespace tsuzuku {
 
+class KeyboardShortcutManager;
 class ThumbnailDelegate;
+class ThumbnailListView;
 class ThumbnailModel;
 class ThumbnailService;
 
@@ -42,6 +46,15 @@ public:
 
     // Where the thumbnails come from; null shows the system's icons only.
     void SetThumbnailService(ThumbnailService* service);
+
+    // Creates the actions of the thumbnail view's shortcuts (docs/project_plan.md,
+    // 快速鍵管理系統: select up, down, left and right, open, select all) on this
+    // panel: they work while it has the focus and follow the shortcuts the user
+    // changes. Called once, by the main window.
+    void SetShortcuts(KeyboardShortcutManager& shortcuts);
+    // The action of a thumbnail-mode KeyAction, for the menus; null before
+    // SetShortcuts() and for the actions of other contexts.
+    QAction* GetAction(KeyAction action) const;
 
     // Changes the size of the cells; the columns follow the width, and the
     // thumbnails are made again for the new size.
@@ -69,8 +82,17 @@ public:
     // The prompt to open something: there is no location yet.
     void ShowWelcome();
 
-    // The selected item; nullptr when none.
-    const VfsNode* GetSelectedNode() const;
+    // The item with the focus: what Enter opens, and what a refresh or a new
+    // sort order keeps in view; nullptr when none.
+    const VfsNode* GetCurrentNode() const;
+    // The selected items, in the order of the view; several can be selected
+    // with Ctrl, Shift, a rubber band or select all.
+    QList<VfsNode> GetSelectedNodes() const;
+
+    // What the shortcuts do; public for the menus.
+    void SelectAll();
+    // Emits ItemActivated() for the current item.
+    void ActivateCurrent();
 
     // From a new location until the thumbnails in view are made (or failed).
     bool IsFirstScreenPending() const { return first_screen_pending_; }
@@ -78,7 +100,8 @@ public:
 signals:
     // Double-click or Enter on an item.
     void ItemActivated(const tsuzuku::VfsNode& node);
-    void SelectedNodeChanged();
+    // The selection or the current item changed.
+    void SelectionChanged();
     // The thumbnails in view of a new location are made, or failed, or there
     // are none: once per location.
     void FirstScreenShown();
@@ -98,7 +121,6 @@ private:
     void ShowList();
     void ShowMessage(const QString& message, const QString& detail = QString());
     void UpdateCellSize();
-    void ActivateCurrent();
 
     // The first and last rows in view; first > last when none.
     std::pair<int, int> VisibleRows() const;
@@ -113,7 +135,8 @@ private:
     int thumbnail_size_;
     ThumbnailModel* model_ = nullptr;
     ThumbnailDelegate* delegate_ = nullptr;
-    QListView* list_ = nullptr;
+    ThumbnailListView* list_ = nullptr;
+    std::map<KeyAction, QAction*> actions_;  // the shortcuts' actions, children of this panel
     QWidget* message_page_ = nullptr;
     QLabel* message_ = nullptr;
     QLabel* detail_ = nullptr;

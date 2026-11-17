@@ -1,5 +1,6 @@
 #include "ui/ThumbnailPanel.h"
 
+#include <QAction>
 #include <QApplication>
 #include <QEvent>
 #include <QKeyEvent>
@@ -11,12 +12,40 @@
 
 #include <algorithm>
 
+#include "core/KeyboardShortcutManager.h"
 #include "diagnostics/LogCategories.h"
 #include "image/ThumbnailService.h"
 #include "ui/ThumbnailDelegate.h"
 #include "ui/ThumbnailModel.h"
 
 namespace tsuzuku {
+
+// The grid of the thumbnail view: a QListView whose moves with the arrow keys
+// the panel's shortcuts can make, and which leaves Ctrl+A alone, so that
+// selecting all follows its shortcut only.
+class ThumbnailListView : public QListView {
+public:
+    using QListView::QListView;
+
+    // Moves the current item as the arrow key does, selecting only it: the
+    // key is replayed into QListView, which also keeps the anchor that Shift
+    // with the arrows and clicks extend from.
+    void Move(Qt::Key arrow)
+    {
+        QKeyEvent press(QEvent::KeyPress, arrow, Qt::NoModifier);
+        QListView::keyPressEvent(&press);
+    }
+
+protected:
+    void keyPressEvent(QKeyEvent* event) override
+    {
+        if (event->matches(QKeySequence::SelectAll)) {
+            event->ignore();  // the select-all action has its own shortcut
+            return;
+        }
+        QListView::keyPressEvent(event);
+    }
+};
 
 namespace {
 
@@ -32,7 +61,7 @@ ThumbnailPanel::ThumbnailPanel(ContentNavigator& navigator, int thumbnail_size, 
     model_ = new ThumbnailModel(this);
     delegate_ = new ThumbnailDelegate(this);
 
-    list_ = new QListView(this);
+    list_ = new ThumbnailListView(this);
     list_->setObjectName(QStringLiteral("thumbnailList"));
     list_->setViewMode(QListView::IconMode);
     list_->setFlow(QListView::LeftToRight);
@@ -41,7 +70,9 @@ ThumbnailPanel::ThumbnailPanel(ContentNavigator& navigator, int thumbnail_size, 
     list_->setMovement(QListView::Static);
     list_->setUniformItemSizes(true);  // the layout does not ask every item for its size
     list_->setSpacing(0);
-    list_->setSelectionMode(QAbstractItemView::SingleSelection);
+    // Several items with Ctrl, Shift and a rubber band on the empty space.
+    list_->setSelectionMode(QAbstractItemView::ExtendedSelection);
+    list_->setSelectionRectVisible(true);
     list_->setEditTriggers(QAbstractItemView::NoEditTriggers);
     list_->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     list_->setFrameShape(QFrame::NoFrame);
@@ -84,7 +115,9 @@ ThumbnailPanel::ThumbnailPanel(ContentNavigator& navigator, int thumbnail_size, 
     connect(&navigator_, &ContentNavigator::ItemsReady, this, &ThumbnailPanel::OnItemsReady);
     connect(list_, &QAbstractItemView::doubleClicked, this, &ThumbnailPanel::ActivateCurrent);
     connect(list_->selectionModel(), &QItemSelectionModel::selectionChanged, this,
-            &ThumbnailPanel::SelectedNodeChanged);
+            &ThumbnailPanel::SelectionChanged);
+    connect(list_->selectionModel(), &QItemSelectionModel::currentChanged, this,
+            &ThumbnailPanel::SelectionChanged);
     connect(list_->verticalScrollBar(), &QScrollBar::valueChanged, this,
             &ThumbnailPanel::ScheduleRequests);
 
@@ -207,16 +240,60 @@ void ThumbnailPanel::ShowWelcome()
     loading_delay_.stop();
     model_->SetNodes({});
     ShowMessage(tr("Drop a folder or image here, or open one from the File menu"));
-    emit SelectedNodeChanged();
+    emit SelectionChanged();
     if (first_screen_pending_) {
         FinishFirstScreen();  // no location: nothing to show
     }
 }
 
-const VfsNode* ThumbnailPanel::GetSelectedNode() const
+const VfsNode* ThumbnailPanel::GetCurrentNode() const
 {
-    const QModelIndexList selected = list_->selectionModel()->selectedIndexes();
-    return selected.isEmpty() ? nullptr : model_->GetNode(selected.first().row());
+    return model_->GetNode(list_->currentIndex().row());
+}
+
+QList<VfsNode> ThumbnailPanel::GetSelectedNodes() const
+{
+    QModelIndexList selected = list_->selectionModel()->selectedIndexes();
+    std::sort(selected.begin(), selected.end(),
+              [](const QModelIndex& a, const QModelIndex& b) { return a.row() < b.row(); });
+    QList<VfsNode> nodes;
+    nodes.reserve(selected.size());
+    for (const QModelIndex& index : std::as_const(selected)) {
+        if (const VfsNode* node = model_->GetNode(index.row())) {
+            nodes.append(*node);
+        }
+    }
+    return nodes;
+}
+
+void ThumbnailPanel::SetShortcuts(KeyboardShortcutManager& shortcuts)
+{
+    const auto make = [this, &shortcuts](KeyAction action, auto handler) {
+        QAction* qaction = shortcuts.CreateAction(KeyContext::ThumbnailMode, action, this);
+        addAction(qaction);
+        connect(qaction, &QAction::triggered, this, handler);
+        actions_[action] = qaction;
+        return qaction;
+    };
+    make(KeyAction::SelectNext, [this] { list_->Move(Qt::Key_Right); });
+    make(KeyAction::SelectPrevious, [this] { list_->Move(Qt::Key_Left); });
+    make(KeyAction::SelectUp, [this] { list_->Move(Qt::Key_Up); });
+    make(KeyAction::SelectDown, [this] { list_->Move(Qt::Key_Down); });
+    make(KeyAction::OpenSelected, [this] { ActivateCurrent(); })->setText(tr("&Open"));
+    make(KeyAction::SelectAll, [this] { SelectAll(); })->setText(tr("Select &All"));
+}
+
+QAction* ThumbnailPanel::GetAction(KeyAction action) const
+{
+    const auto it = actions_.find(action);
+    return it != actions_.end() ? it->second : nullptr;
+}
+
+void ThumbnailPanel::SelectAll()
+{
+    if (pages_->currentWidget() == list_) {
+        list_->selectAll();
+    }
 }
 
 void ThumbnailPanel::changeEvent(QEvent* event)
@@ -240,11 +317,11 @@ bool ThumbnailPanel::event(QEvent* event)
 bool ThumbnailPanel::eventFilter(QObject* watched, QEvent* event)
 {
     if (watched == list_ && event->type() == QEvent::KeyPress) {
-        // Handled here rather than by QListView, which on macOS starts editing
-        // on Return instead of activating the item.
+        // Enter on the keypad opens as Return does (the shortcut of opening,
+        // which Qt keeps apart from it): a fixed second key.
         const auto* key = static_cast<QKeyEvent*>(event);
-        const bool enter = key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter;
-        if (enter && (key->modifiers() & ~Qt::KeypadModifier) == Qt::NoModifier) {
+        if (key->key() == Qt::Key_Enter &&
+            (key->modifiers() & ~Qt::KeypadModifier) == Qt::NoModifier) {
             ActivateCurrent();
             return true;
         }
@@ -273,7 +350,7 @@ void ThumbnailPanel::OnLocationChanged()
     model_->SetNodes({});
     ShowList();
     loading_delay_.start();
-    emit SelectedNodeChanged();
+    emit SelectionChanged();
 }
 
 void ThumbnailPanel::OnItemsReady()
@@ -306,7 +383,7 @@ void ThumbnailPanel::OnItemsReady()
             detail += u'\n' + error->detail;
         }
         ShowMessage(tr("Cannot open this folder"), detail);
-        emit SelectedNodeChanged();
+        emit SelectionChanged();
         if (first_screen_pending_) {
             FinishFirstScreen();
         }
@@ -317,7 +394,7 @@ void ThumbnailPanel::OnItemsReady()
     model_->SetNodes(items);
     if (items.isEmpty()) {
         ShowMessage(tr("This folder is empty"));
-        emit SelectedNodeChanged();
+        emit SelectionChanged();
         if (first_screen_pending_) {
             FinishFirstScreen();
         }

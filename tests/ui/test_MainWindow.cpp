@@ -46,6 +46,7 @@ private slots:
     void navigate_folder_showsLocationInTitleAndToolBar();
     void navigate_folder_showsItemCountsInStatusBar();
     void select_image_showsSizeInStatusBar();
+    void select_severalItems_showsCountAndSizeOfTheFilesInStatusBar();
     void navigationActions_afterNavigating_followTheHistory();
     void activate_folder_entersIt();
     void activate_archive_saysNotSupportedYet();
@@ -93,6 +94,14 @@ private:
     static QListView* List(MainWindow& window)
     {
         return window.findChild<QListView*>(QStringLiteral("thumbnailList"));
+    }
+    // Keyboard shortcuts need the window shown and active, with the focus in
+    // the view, as when the program runs.
+    static void ShowWithFocusInList(MainWindow& window)
+    {
+        window.show();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+        List(window)->setFocus();
     }
 
     std::unique_ptr<QTemporaryDir> dir_;
@@ -293,6 +302,25 @@ void TestMainWindow::select_image_showsSizeInStatusBar()
              qPrintable(selection->text()));
 }
 
+void TestMainWindow::select_severalItems_showsCountAndSizeOfTheFilesInStatusBar()
+{
+    MainWindow window(*settings_, paths_);
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    QListView* list = List(window);
+    const QLabel* selection = window.findChild<QLabel*>(QStringLiteral("selectionLabel"));
+    // 第1話 (a folder, not counted in the size), 001.jpg (2048) and 002.jpg (100).
+    for (const int row : {0, 2, 3}) {
+        list->selectionModel()->select(list->model()->index(row, 0), QItemSelectionModel::Select);
+    }
+    QCOMPARE(selection->text(),
+             QStringLiteral("3 items selected, %1").arg(QLocale().formattedDataSize(2148)));
+    // The folder and the archive: the archive counts as a file.
+    list->selectionModel()->select(list->model()->index(0, 0), QItemSelectionModel::ClearAndSelect);
+    list->selectionModel()->select(list->model()->index(1, 0), QItemSelectionModel::Select);
+    QCOMPARE(selection->text(),
+             QStringLiteral("2 items selected, %1").arg(QLocale().formattedDataSize(300)));
+}
+
 void TestMainWindow::navigationActions_afterNavigating_followTheHistory()
 {
     MainWindow window(*settings_, paths_);
@@ -326,6 +354,7 @@ void TestMainWindow::activate_folder_entersIt()
     QListView* list = List(window);
     list->setCurrentIndex(list->model()->index(0, 0));  // 第1話
     QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
+    ShowWithFocusInList(window);
     QTest::keyClick(list, Qt::Key_Return);
     QVERIFY(ready.wait());
     QCOMPARE(window.GetNavigator().GetLocation().host, Data(QStringLiteral("作品A/第1話")));
@@ -337,6 +366,7 @@ void TestMainWindow::activate_archive_saysNotSupportedYet()
     NavigateAndWait(window, Data(QStringLiteral("作品A")));
     QListView* list = List(window);
     list->setCurrentIndex(list->model()->index(1, 0));  // 第2卷.zip
+    ShowWithFocusInList(window);
     QTest::keyClick(list, Qt::Key_Return);
     QCOMPARE(window.statusBar()->currentMessage(),
              QStringLiteral("Opening archives is not supported yet"));
@@ -349,6 +379,7 @@ void TestMainWindow::activate_image_saysPreviewNotAvailableYet()
     NavigateAndWait(window, Data(QStringLiteral("作品A")));
     QListView* list = List(window);
     list->setCurrentIndex(list->model()->index(2, 0));  // 001.jpg
+    ShowWithFocusInList(window);
     QTest::keyClick(list, Qt::Key_Return);
     QCOMPARE(window.statusBar()->currentMessage(),
              QStringLiteral("The preview mode is not available yet"));
@@ -440,7 +471,7 @@ void TestMainWindow::openPaths_image_showsFolderWithImageSelected()
     MainWindow window(*settings_, paths_);
     OpenAndWait(window, {Data(QStringLiteral("作品A/002.jpg"))});
     QCOMPARE(window.GetNavigator().GetLocation().host, Data(QStringLiteral("作品A")));
-    QCOMPARE(window.findChild<ThumbnailPanel*>()->GetSelectedNode()->name,
+    QCOMPARE(window.findChild<ThumbnailPanel*>()->GetCurrentNode()->name,
              QStringLiteral("002.jpg"));
 }
 
@@ -449,7 +480,7 @@ void TestMainWindow::openPaths_archive_selectsItAndSaysNotSupportedYet()
     MainWindow window(*settings_, paths_);
     OpenAndWait(window, {Data(QStringLiteral("作品A/第2卷.zip"))});
     QCOMPARE(window.GetNavigator().GetLocation().host, Data(QStringLiteral("作品A")));
-    QCOMPARE(window.findChild<ThumbnailPanel*>()->GetSelectedNode()->name,
+    QCOMPARE(window.findChild<ThumbnailPanel*>()->GetCurrentNode()->name,
              QStringLiteral("第2卷.zip"));
     QCOMPARE(window.statusBar()->currentMessage(),
              QStringLiteral("Opening archives is not supported yet"));
@@ -497,7 +528,7 @@ void TestMainWindow::drop_localFiles_opensFirst()
     QApplication::sendEvent(&window, &drop);
     QVERIFY(ready.wait());
     QCOMPARE(window.GetNavigator().GetLocation().host, Data(QStringLiteral("作品A")));
-    QCOMPARE(window.findChild<ThumbnailPanel*>()->GetSelectedNode()->name,
+    QCOMPARE(window.findChild<ThumbnailPanel*>()->GetCurrentNode()->name,
              QStringLiteral("001.jpg"));
 }
 

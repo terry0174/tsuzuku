@@ -10,6 +10,7 @@
 
 #include "../image/TestImages.h"
 #include "../vfs/FakeBackend.h"
+#include "core/KeyboardShortcutManager.h"
 #include "image/ImageDecoder.h"
 #include "image/ImageLoader.h"
 #include "image/ThumbnailService.h"
@@ -41,6 +42,12 @@ private slots:
     void doubleClick_onItem_emitsItemActivated();
     void returnKey_onItem_emitsItemActivated();
     void setCurrentIndex_otherItem_reportsSelectionChange();
+    void click_withShiftAndCtrl_selectsSeveralItems();
+    void selectAll_shortcut_selectsEveryItem();
+    void selectAll_remapped_newKeySelectsAllAndCtrlADoesNot();
+    void selectNext_remapped_movesWithTheNewKey();
+    void returnKey_withSeveralSelected_activatesTheCurrentItem();
+    void enterKeyOfKeypad_onItem_emitsItemActivated();
     void setThumbnailSize_smaller_shrinksCells();
     void setFont_larger_makesCellsTaller();
     void computeLayout_size200_squareThumbnailAndTwoLines();
@@ -70,6 +77,14 @@ private:
         return Model()->index(row).data(ThumbnailModel::ThumbnailStateRole).toInt();
     }
     QList<int> VisibleRows() const;
+    static QStringList Names(const QList<VfsNode>& nodes)
+    {
+        QStringList names;
+        for (const VfsNode& node : nodes) {
+            names << node.name;
+        }
+        return names;
+    }
     void NavigateAndWait(const QString& folder,
                          const std::optional<VfsPath>& select = std::nullopt);
     QListView* List() const
@@ -93,6 +108,7 @@ private:
     std::unique_ptr<ImageLoader> loader_;
     std::unique_ptr<TaskScheduler> scheduler_;
     std::unique_ptr<ThumbnailService> service_;
+    std::unique_ptr<KeyboardShortcutManager> shortcuts_;
     std::unique_ptr<ThumbnailPanel> panel_;
 };
 
@@ -150,7 +166,9 @@ void TestThumbnailPanel::init()
     loader_ = std::make_unique<ImageLoader>(*vfs_);
     scheduler_ = std::make_unique<TaskScheduler>(2);
     service_ = std::make_unique<ThumbnailService>(*vfs_, *loader_, *scheduler_);
+    shortcuts_ = std::make_unique<KeyboardShortcutManager>();
     panel_ = std::make_unique<ThumbnailPanel>(*navigator_, 200);
+    panel_->SetShortcuts(*shortcuts_);  // as the main window does
     panel_->resize(640, 480);
     panel_->show();
     QVERIFY(QTest::qWaitForWindowExposed(panel_.get()));
@@ -163,6 +181,7 @@ void TestThumbnailPanel::cleanup()
         backend_->Unblock(slow_and_many_ + QStringLiteral("/Vol %1").arg(i));
     }
     panel_.reset();
+    shortcuts_.reset();
     service_.reset();
     scheduler_.reset();  // waits for the tasks, which use the loader
     loader_.reset();
@@ -208,8 +227,9 @@ void TestThumbnailPanel::itemsReady_withoutSelection_selectsFirstItem()
 {
     NavigateAndWait(work_);
     QCOMPARE(List()->currentIndex().row(), 0);
-    QVERIFY(panel_->GetSelectedNode() != nullptr);
-    QCOMPARE(panel_->GetSelectedNode()->name, QStringLiteral("第1卷"));
+    QVERIFY(panel_->GetCurrentNode() != nullptr);
+    QCOMPARE(panel_->GetCurrentNode()->name, QStringLiteral("第1卷"));
+    QCOMPARE(Names(panel_->GetSelectedNodes()), QStringList{QStringLiteral("第1卷")});
 }
 
 void TestThumbnailPanel::itemsReady_withSelection_selectsAndScrollsToIt()
@@ -227,7 +247,8 @@ void TestThumbnailPanel::itemsReady_emptyFolder_showsEmptyMessage()
     NavigateAndWait(empty_);
     QVERIFY(!IsShowingList());
     QCOMPARE(Message()->text(), QStringLiteral("This folder is empty"));
-    QVERIFY(panel_->GetSelectedNode() == nullptr);
+    QVERIFY(panel_->GetCurrentNode() == nullptr);
+    QVERIFY(panel_->GetSelectedNodes().isEmpty());
 }
 
 void TestThumbnailPanel::itemsReady_listingFailed_showsReasonAndPath()
@@ -292,10 +313,80 @@ void TestThumbnailPanel::returnKey_onItem_emitsItemActivated()
 void TestThumbnailPanel::setCurrentIndex_otherItem_reportsSelectionChange()
 {
     NavigateAndWait(work_);
-    QSignalSpy changed(panel_.get(), &ThumbnailPanel::SelectedNodeChanged);
+    QSignalSpy changed(panel_.get(), &ThumbnailPanel::SelectionChanged);
     List()->setCurrentIndex(List()->model()->index(2, 0));
     QVERIFY(changed.count() >= 1);
-    QCOMPARE(panel_->GetSelectedNode()->name, QStringLiteral("001.jpg"));
+    QCOMPARE(panel_->GetCurrentNode()->name, QStringLiteral("001.jpg"));
+}
+
+void TestThumbnailPanel::click_withShiftAndCtrl_selectsSeveralItems()
+{
+    NavigateAndWait(work_);  // 第1卷, 第2卷.zip, 001.jpg, 002.jpg
+    const auto center = [this](int row) {
+        return List()->visualRect(Model()->index(row)).center();
+    };
+    QTest::mouseClick(List()->viewport(), Qt::LeftButton, {}, center(1));
+    QTest::mouseClick(List()->viewport(), Qt::LeftButton, Qt::ShiftModifier, center(3));
+    QCOMPARE(Names(panel_->GetSelectedNodes()),
+             (QStringList{QStringLiteral("第2卷.zip"), QStringLiteral("001.jpg"),
+                          QStringLiteral("002.jpg")}));
+    // Ctrl takes one out again; it becomes the current item all the same.
+    QTest::mouseClick(List()->viewport(), Qt::LeftButton, Qt::ControlModifier, center(2));
+    QCOMPARE(Names(panel_->GetSelectedNodes()),
+             (QStringList{QStringLiteral("第2卷.zip"), QStringLiteral("002.jpg")}));
+    QCOMPARE(panel_->GetCurrentNode()->name, QStringLiteral("001.jpg"));
+}
+
+void TestThumbnailPanel::selectAll_shortcut_selectsEveryItem()
+{
+    NavigateAndWait(work_);
+    List()->setFocus();
+    QTest::keyClick(List(), Qt::Key_A, Qt::ControlModifier);
+    QCOMPARE(panel_->GetSelectedNodes().size(), 4);
+}
+
+void TestThumbnailPanel::selectAll_remapped_newKeySelectsAllAndCtrlADoesNot()
+{
+    QVERIFY(shortcuts_->BindShortcut(KeyContext::ThumbnailMode, KeyAction::SelectAll,
+                                     QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_A)));
+    NavigateAndWait(work_);
+    List()->setFocus();
+    QTest::keyClick(List(), Qt::Key_A, Qt::ControlModifier);
+    QCOMPARE(panel_->GetSelectedNodes().size(), 1);
+    QTest::keyClick(List(), Qt::Key_A, Qt::ControlModifier | Qt::ShiftModifier);
+    QCOMPARE(panel_->GetSelectedNodes().size(), 4);
+}
+
+void TestThumbnailPanel::selectNext_remapped_movesWithTheNewKey()
+{
+    QVERIFY(shortcuts_->BindShortcut(KeyContext::ThumbnailMode, KeyAction::SelectNext,
+                                     QKeySequence(Qt::Key_L)));
+    NavigateAndWait(work_);
+    List()->setFocus();
+    QTest::keyClick(List(), Qt::Key_L);
+    QCOMPARE(panel_->GetCurrentNode()->name, QStringLiteral("第2卷.zip"));
+    QCOMPARE(Names(panel_->GetSelectedNodes()), QStringList{QStringLiteral("第2卷.zip")});
+}
+
+void TestThumbnailPanel::returnKey_withSeveralSelected_activatesTheCurrentItem()
+{
+    NavigateAndWait(work_);
+    QSignalSpy activated(panel_.get(), &ThumbnailPanel::ItemActivated);
+    List()->setFocus();
+    QTest::keyClick(List(), Qt::Key_A, Qt::ControlModifier);  // the first stays current
+    QTest::keyClick(List(), Qt::Key_Return);
+    QCOMPARE(activated.count(), 1);
+    QCOMPARE(activated[0][0].value<VfsNode>().name, QStringLiteral("第1卷"));
+}
+
+void TestThumbnailPanel::enterKeyOfKeypad_onItem_emitsItemActivated()
+{
+    NavigateAndWait(work_);
+    QSignalSpy activated(panel_.get(), &ThumbnailPanel::ItemActivated);
+    List()->setFocus();
+    QTest::keyClick(List(), Qt::Key_Enter, Qt::KeypadModifier);
+    QCOMPARE(activated.count(), 1);
+    QCOMPARE(activated[0][0].value<VfsNode>().name, QStringLiteral("第1卷"));
 }
 
 void TestThumbnailPanel::setThumbnailSize_smaller_shrinksCells()

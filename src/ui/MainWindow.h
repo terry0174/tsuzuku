@@ -86,12 +86,12 @@ private:
     void CreateStatusBar();
     void OnLocationChanged();
     void OnItemsReady();
-    void OnSelectedNodeChanged();
+    void OnSelectionChanged();
     void OnItemActivated(const VfsNode& node);
     void OnSortChanged();
     void UpdateItemCounts();
     void UpdateNavigationActions();
-    std::optional<VfsPath> GetSelectedPath() const;
+    std::optional<VfsPath> GetCurrentPath() const;
     void OnOpenFile();
     void OnOpenFolder();
     // Where the Open dialogs start: the current folder, or the home folder.
