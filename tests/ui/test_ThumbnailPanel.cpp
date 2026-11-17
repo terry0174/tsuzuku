@@ -51,6 +51,8 @@ private slots:
     void getSelectionSummary_severalItems_countsThemAndAddsUpTheFiles();
     void getSelectionSummary_oneItem_isThatItem();
     void hasSelection_followsTheSelection();
+    void selectItems_selectsThemWithTheFirstCurrent();
+    void setCutPaths_marksThemFaint();
     void editSelectedName_file_hasTheNameWithoutTheExtensionSelected();
     void editSelectedName_folder_hasTheWholeNameSelected();
     void editSelectedName_enter_asksForTheRename();
@@ -419,6 +421,31 @@ void TestThumbnailPanel::hasSelection_followsTheSelection()
     List()->selectionModel()->clearSelection();
     QVERIFY(!panel_->HasSelection());
     QCOMPARE(panel_->GetSelectionSummary().count, 0);
+}
+
+void TestThumbnailPanel::selectItems_selectsThemWithTheFirstCurrent()
+{
+    // What was just pasted (docs/milestones/M6.5-file-management.md).
+    NavigateAndWait(work_);  // 第1卷, 第2卷.zip, 001.jpg, 002.jpg
+    QSignalSpy changed(panel_.get(), &ThumbnailPanel::SelectionChanged);
+    panel_->SelectItems({work_ + QStringLiteral("/002.jpg"), work_ + QStringLiteral("/第1卷"),
+                         work_ + QStringLiteral("/gone.jpg")});
+    QStringList names;
+    for (const VfsNode& node : panel_->GetSelectedNodes()) {
+        names << node.name;
+    }
+    names.sort();
+    QCOMPARE(names, (QStringList{QStringLiteral("002.jpg"), QStringLiteral("第1卷")}));
+    QCOMPARE(panel_->GetCurrentNode()->name, QStringLiteral("002.jpg"));
+    QVERIFY(!changed.isEmpty());
+}
+
+void TestThumbnailPanel::setCutPaths_marksThemFaint()
+{
+    NavigateAndWait(work_);
+    panel_->SetCutPaths({work_ + QStringLiteral("/001.jpg")});
+    QVERIFY(Model()->data(Model()->index(2), ThumbnailModel::CutRole).toBool());
+    QVERIFY(!Model()->data(Model()->index(3), ThumbnailModel::CutRole).toBool());
 }
 
 void TestThumbnailPanel::editSelectedName_file_hasTheNameWithoutTheExtensionSelected()

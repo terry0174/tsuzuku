@@ -109,10 +109,11 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     setCentralWidget(views_);
 
     shell_ = std::make_unique<SystemShell>();
+    file_clipboard_ = std::make_unique<SystemClipboard>();
     file_actions_ui_ = std::make_unique<DialogFileActionsUi>(this);
     file_actions_ = std::make_unique<FileActions>(*thumbnails_, navigator_, settings_, *shell_,
-                                                  *file_actions_ui_, image_loader_, *scheduler_,
-                                                  shortcuts_, this);
+                                                  *file_clipboard_, *file_actions_ui_,
+                                                  image_loader_, *scheduler_, shortcuts_, this);
     connect(file_actions_.get(), &FileActions::StatusMessage, this, [this](const QString& message) {
         statusBar()->showMessage(message, kStatusMessageMs);
     });
@@ -251,16 +252,22 @@ void MainWindow::dropEvent(QDropEvent* event)
 
 bool MainWindow::eventFilter(QObject* watched, QEvent* event)
 {
-    // The location field takes Delete, as it takes Ctrl+C: pressing it there
-    // never deletes the selected items. Nor does the delete shortcut when the
-    // user moved it to another key, nor the rename shortcut (M6-05).
+    // The location field takes Delete, as it takes Ctrl+X, C, V and Z:
+    // pressing them there edits the text and never works on the files. Nor
+    // do the file operations' shortcuts when the user moved them to other
+    // keys (M6-05, M6.5).
     if (watched == location_ && event->type() == QEvent::ShortcutOverride) {
         const auto* key = static_cast<QKeyEvent*>(event);
         const bool delete_key = key->key() == Qt::Key_Delete && key->modifiers() == Qt::NoModifier;
         const QKeySequence pressed(key->keyCombination());
-        if (delete_key ||
-            pressed == shortcuts_.GetShortcut(KeyContext::Global, KeyAction::MoveToTrash) ||
-            pressed == shortcuts_.GetShortcut(KeyContext::Global, KeyAction::Rename)) {
+        bool file_operation = false;
+        for (const KeyAction action :
+             {KeyAction::MoveToTrash, KeyAction::Rename, KeyAction::Cut, KeyAction::Copy,
+              KeyAction::Paste, KeyAction::Undo, KeyAction::CopyImage}) {
+            file_operation =
+                file_operation || pressed == shortcuts_.GetShortcut(KeyContext::Global, action);
+        }
+        if (delete_key || file_operation) {
             event->accept();
             return true;
         }
@@ -394,6 +401,10 @@ void MainWindow::CreateMenus()
 
     QMenu* edit_menu = menuBar()->addMenu(tr("&Edit"));
     edit_menu->setObjectName(QStringLiteral("menuEdit"));
+    edit_menu->addAction(file_actions_->GetAction(KeyAction::Cut));
+    edit_menu->addAction(file_actions_->GetAction(KeyAction::Copy));
+    edit_menu->addAction(file_actions_->GetAction(KeyAction::Paste));
+    edit_menu->addSeparator();
     edit_menu->addAction(file_actions_->GetAction(KeyAction::CopyImage));
     edit_menu->addAction(thumbnails_->GetAction(KeyAction::SelectAll));
 
@@ -564,12 +575,16 @@ QMenu* MainWindow::CreateContextMenu(bool on_item)
         menu->addAction(file_actions_->GetAction(KeyAction::OpenExternally));
         menu->addAction(show_in_file_manager);
         menu->addSeparator();
+        menu->addAction(file_actions_->GetAction(KeyAction::Cut));
+        menu->addAction(file_actions_->GetAction(KeyAction::Copy));
         menu->addAction(file_actions_->GetAction(KeyAction::CopyImage));
         menu->addSeparator();
         menu->addAction(file_actions_->GetAction(KeyAction::MoveToTrash));
         menu->addAction(file_actions_->GetAction(KeyAction::Rename));
         return menu;
     }
+    menu->addAction(file_actions_->GetAction(KeyAction::Paste));
+    menu->addSeparator();
     QMenu* sizes = menu->addMenu(tr("&Thumbnail Size"));
     sizes->addAction(thumbnails_->GetAction(KeyAction::IncreaseSize));
     sizes->addAction(thumbnails_->GetAction(KeyAction::DecreaseSize));

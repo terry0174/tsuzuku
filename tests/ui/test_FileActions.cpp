@@ -10,15 +10,21 @@
 #include <QTemporaryDir>
 #include <QTest>
 
+#include <functional>
 #include <memory>
+#include <optional>
 #include <utility>
 
 #include "../core/FakeShell.h"
 #include "../image/TestImages.h"
+#include "FakeClipboard.h"
+#include "core/FileJob.h"
+#include "core/FileTransfer.h"
 #include "core/KeyboardShortcutManager.h"
 #include "core/Settings.h"
 #include "image/ImageLoader.h"
 #include "ui/FileActions.h"
+#include "ui/ThumbnailModel.h"
 #include "ui/ThumbnailPanel.h"
 #include "utils/TaskScheduler.h"
 #include "vfs/ContentNavigator.h"
@@ -52,6 +58,29 @@ public:
     {
         rename_failures.append({name, reason});
     }
+    std::optional<ConflictChoice> AskConflict(const TransferItem& item, int others,
+                                              bool* for_all) override
+    {
+        conflicts.append({QFileInfo(item.target).fileName(), others});
+        *for_all = answer_for_all;
+        if (conflict_answers.isEmpty()) {
+            return std::nullopt;  // cancel
+        }
+        return conflict_answers.takeFirst();
+    }
+    void ShowProgress(FileJob& job, const QString& title) override
+    {
+        progress_titles << title;
+        if (on_progress) {
+            on_progress(job);
+        }
+    }
+    void ShowCannotPaste(const QString& reason) override { cannot_paste << reason; }
+    void ShowPasteFailures(const QList<FileOperationFailure>& failures, bool move) override
+    {
+        paste_failures = failures;
+        paste_failures_moved = move;
+    }
 
     bool answer = true;
     bool tick_dont_ask_again = false;
@@ -60,7 +89,28 @@ public:
     int open_many_asked = 0;
     QImage clipboard;
     QList<std::pair<QString, QString>> rename_failures;  // name, reason
+    QList<ConflictChoice> conflict_answers;              // in turn; when none is left, cancel
+    bool answer_for_all = false;
+    QList<std::pair<QString, int>> conflicts;  // name, how many after it
+    QStringList progress_titles;
+    std::function<void(FileJob&)> on_progress;
+    QStringList cannot_paste;
+    QList<FileOperationFailure> paste_failures;
+    bool paste_failures_moved = false;
 };
+
+void WriteFile(const QString& path, const QByteArray& data)
+{
+    QFile file(path);
+    QVERIFY2(file.open(QIODevice::WriteOnly), qPrintable(path));
+    file.write(data);
+}
+
+QByteArray Content(const QString& path)
+{
+    QFile file(path);
+    return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+}
 
 }  // namespace
 
@@ -88,9 +138,23 @@ private slots:
     void rename_enabled_onlyForOneSelectedItem();
     void rename_confirmed_renamesTheFileAndSelectsIt();
     void rename_nameTaken_saysWhyAndKeepsTheName();
+    void cutCopyPaste_enabled_followTheSelectionAndTheClipboard();
+    void copy_putsTheSelectedFilesOnTheClipboard();
+    void cut_putsThemOnTheClipboardCutAndFaint();
+    void paste_copied_copiesThemHereAndSelectsThem();
+    void paste_cut_movesThemHereAndEmptiesTheClipboard();
+    void paste_copiedIntoTheirOwnFolder_namesTheCopies();
+    void paste_folderIntoItself_saysWhyAndPastesNothing();
+    void paste_nameTaken_asksAndFollowsTheAnswers();
+    void paste_nameTakenAnsweredForAll_asksOnce();
+    void paste_questionCanceled_pastesNothing();
+    void paste_whileItRuns_theFileActionsWait();
+    void paste_someFail_showsTheFailures();
 
 private:
     QString Data(const QString& name) const { return data_->filePath(name); }
+    // Where the files to paste come from.
+    QString Other(const QString& name) const { return other_->filePath(name); }
     QAction* Action(const char* name) const
     {
         return window_->findChild<QAction*>(QLatin1String(name));
@@ -104,8 +168,26 @@ private:
     void Select(const QList<int>& rows);
     // Deletes the selection and waits for the folder to be listed again.
     void DeleteAndWait();
+    // Another program put files on the clipboard (the system tells of it).
+    void PutOnClipboard(const QStringList& paths, bool cut)
+    {
+        clipboard_.files = {paths, cut};
+        clipboard_.Changed();
+    }
+    // Pastes and waits for the folder to be listed again.
+    void PasteAndWait();
+    // The names of the selected items, sorted.
+    QStringList SelectedNames() const;
+    bool IsCut(int row) const
+    {
+        return List()
+            ->model()
+            ->data(List()->model()->index(row, 0), ThumbnailModel::CutRole)
+            .toBool();
+    }
 
     std::unique_ptr<QTemporaryDir> data_;
+    std::unique_ptr<QTemporaryDir> other_;
     std::unique_ptr<QTemporaryDir> config_;
     std::unique_ptr<Settings> settings_;
     FileSystemBackend backend_;
@@ -116,6 +198,7 @@ private:
     std::unique_ptr<QWidget> window_;
     ThumbnailPanel* panel_ = nullptr;  // in window_
     FakeShell shell_;
+    FakeClipboard clipboard_;
     FakeUi ui_;
     std::unique_ptr<FileActions> actions_;
     // Declared last, destroyed first: it waits for the tasks, which post
@@ -176,8 +259,199 @@ void TestFileActions::rename_nameTaken_saysWhyAndKeepsTheName()
 
 void TestFileActions::copyImage_text_isCopyToClipboard()
 {
-    // Not "Copy": the files are not copied (M6-06).
-    QCOMPARE(Action("action_global_copy_image")->text(), QStringLiteral("&Copy to Clipboard"));
+    // Not "Copy", which copies the files (M6-06, M6.5); its own access key,
+    // as both are in the same menus.
+    QCOMPARE(Action("action_global_copy_image")->text(), QStringLiteral("Copy to Clip&board"));
+}
+
+void TestFileActions::cutCopyPaste_enabled_followTheSelectionAndTheClipboard()
+{
+    QAction* cut = Action("action_global_cut");
+    QAction* copy = Action("action_global_copy");
+    QAction* paste = Action("action_global_paste");
+    QVERIFY(cut && copy && paste);
+    QVERIFY(!paste->isEnabled());  // no folder yet
+    NavigateAndWait();
+    Select({1});
+    QVERIFY(cut->isEnabled() && copy->isEnabled());
+    QVERIFY(!paste->isEnabled());  // no files on the clipboard
+    // Another program copied files.
+    PutOnClipboard({Other(QStringLiteral("a.png"))}, false);
+    QVERIFY(paste->isEnabled());
+    Select({});
+    QVERIFY(!cut->isEnabled() && !copy->isEnabled());
+    QVERIFY(paste->isEnabled());  // into the folder
+    // Now an image, or text.
+    clipboard_.files = {};
+    clipboard_.Changed();
+    QVERIFY(!paste->isEnabled());
+}
+
+void TestFileActions::copy_putsTheSelectedFilesOnTheClipboard()
+{
+    NavigateAndWait();
+    Select({1, 2});  // 01.png, 02.png
+    Action("action_global_copy")->trigger();
+    QCOMPARE(clipboard_.files.paths,
+             (QStringList{Data(QStringLiteral("01.png")), Data(QStringLiteral("02.png"))}));
+    QVERIFY(!clipboard_.files.cut);
+    QVERIFY(!IsCut(1));
+}
+
+void TestFileActions::cut_putsThemOnTheClipboardCutAndFaint()
+{
+    NavigateAndWait();
+    Select({1, 2});
+    Action("action_global_cut")->trigger();
+    QCOMPARE(clipboard_.files.paths,
+             (QStringList{Data(QStringLiteral("01.png")), Data(QStringLiteral("02.png"))}));
+    QVERIFY(clipboard_.files.cut);
+    QVERIFY(IsCut(1) && IsCut(2));
+    QVERIFY(!IsCut(3));
+    // Something else on the clipboard: they are not to be moved any more.
+    clipboard_.files = {};
+    clipboard_.Changed();
+    QVERIFY(!IsCut(1));
+}
+
+void TestFileActions::paste_copied_copiesThemHereAndSelectsThem()
+{
+    PutOnClipboard({Other(QStringLiteral("a.png")), Other(QStringLiteral("第1卷"))}, false);
+    NavigateAndWait();
+    PasteAndWait();
+    QVERIFY(QFileInfo::exists(Data(QStringLiteral("a.png"))));
+    QVERIFY(QFileInfo::exists(Data(QStringLiteral("第1卷/001.png"))));
+    QVERIFY(QFileInfo::exists(Other(QStringLiteral("a.png"))));  // copied, not moved
+    QCOMPARE(SelectedNames(), (QStringList{QStringLiteral("a.png"), QStringLiteral("第1卷")}));
+    QCOMPARE(ui_.progress_titles, QStringList{QStringLiteral("Copying")});
+    // Copied items can be pasted again.
+    QVERIFY(!clipboard_.files.paths.isEmpty());
+    QVERIFY(Action("action_global_paste")->isEnabled());
+}
+
+void TestFileActions::paste_cut_movesThemHereAndEmptiesTheClipboard()
+{
+    PutOnClipboard({Other(QStringLiteral("a.png"))}, true);
+    NavigateAndWait();
+    PasteAndWait();
+    QVERIFY(QFileInfo::exists(Data(QStringLiteral("a.png"))));
+    QVERIFY(!QFileInfo::exists(Other(QStringLiteral("a.png"))));
+    QCOMPARE(SelectedNames(), QStringList{QStringLiteral("a.png")});
+    QCOMPARE(ui_.progress_titles, QStringList{QStringLiteral("Moving")});
+    // As in Explorer: what was cut cannot be pasted a second time.
+    QVERIFY(clipboard_.files.paths.isEmpty());
+    QVERIFY(!Action("action_global_paste")->isEnabled());
+}
+
+void TestFileActions::paste_copiedIntoTheirOwnFolder_namesTheCopies()
+{
+    NavigateAndWait();
+    Select({1});  // 01.png
+    Action("action_global_copy")->trigger();
+    PasteAndWait();
+    QCOMPARE(Content(Data(QStringLiteral("01 - Copy.png"))),
+             Content(Data(QStringLiteral("01.png"))));
+    QCOMPARE(SelectedNames(), QStringList{QStringLiteral("01 - Copy.png")});
+}
+
+void TestFileActions::paste_folderIntoItself_saysWhyAndPastesNothing()
+{
+    PutOnClipboard({Data(QStringLiteral("Vol 1"))}, false);
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    navigator_->Navigate(VfsPath{Data(QStringLiteral("Vol 1")), QString()});
+    QVERIFY(ready.wait());
+    actions_->Paste();
+    QCOMPARE(ui_.cannot_paste.size(), 1);
+    QVERIFY(ui_.cannot_paste[0].contains(QLatin1String("Vol 1")));
+    QVERIFY(ui_.progress_titles.isEmpty());
+    QVERIFY(!QFileInfo::exists(Data(QStringLiteral("Vol 1/Vol 1"))));
+}
+
+void TestFileActions::paste_nameTaken_asksAndFollowsTheAnswers()
+{
+    for (const char* name : {"01.png", "02.png", "03.png"}) {
+        WriteFile(Other(QLatin1String(name)), "pasted");
+    }
+    const QByteArray original = Content(Data(QStringLiteral("02.png")));
+    PutOnClipboard({Other(QStringLiteral("01.png")), Other(QStringLiteral("02.png")),
+                    Other(QStringLiteral("03.png"))},
+                   false);
+    ui_.conflict_answers = {ConflictChoice::Replace, ConflictChoice::Skip,
+                            ConflictChoice::KeepBoth};
+    NavigateAndWait();
+    PasteAndWait();
+    const QList<std::pair<QString, int>> asked{{QStringLiteral("01.png"), 2},
+                                               {QStringLiteral("02.png"), 1},
+                                               {QStringLiteral("03.png"), 0}};
+    QCOMPARE(ui_.conflicts, asked);
+    // Replaced: the one there went to the trash first.
+    QCOMPARE(Content(Data(QStringLiteral("01.png"))), QByteArray("pasted"));
+    QCOMPARE(shell_.trashed, QStringList{Data(QStringLiteral("01.png"))});
+    QCOMPARE(Content(Data(QStringLiteral("02.png"))), original);  // skipped
+    QCOMPARE(Content(Data(QStringLiteral("03 (2).png"))), QByteArray("pasted"));
+    QCOMPARE(SelectedNames(),
+             (QStringList{QStringLiteral("01.png"), QStringLiteral("03 (2).png")}));
+}
+
+void TestFileActions::paste_nameTakenAnsweredForAll_asksOnce()
+{
+    for (const char* name : {"01.png", "02.png", "03.png"}) {
+        WriteFile(Other(QLatin1String(name)), "pasted");
+    }
+    PutOnClipboard({Other(QStringLiteral("01.png")), Other(QStringLiteral("02.png")),
+                    Other(QStringLiteral("03.png"))},
+                   false);
+    ui_.conflict_answers = {ConflictChoice::KeepBoth};
+    ui_.answer_for_all = true;
+    NavigateAndWait();
+    PasteAndWait();
+    QCOMPARE(ui_.conflicts.size(), 1);
+    for (const char* name : {"01 (2).png", "02 (2).png", "03 (2).png"}) {
+        QCOMPARE(Content(Data(QLatin1String(name))), QByteArray("pasted"));
+    }
+}
+
+void TestFileActions::paste_questionCanceled_pastesNothing()
+{
+    WriteFile(Other(QStringLiteral("01.png")), "pasted");
+    PutOnClipboard({Other(QStringLiteral("a.png")), Other(QStringLiteral("01.png"))}, false);
+    NavigateAndWait();
+    actions_->Paste();  // no answer: canceled
+    QCOMPARE(ui_.conflicts.size(), 1);
+    QVERIFY(ui_.progress_titles.isEmpty());
+    QVERIFY(!QFileInfo::exists(Data(QStringLiteral("a.png"))));
+    QVERIFY(Content(Data(QStringLiteral("01.png"))) != QByteArray("pasted"));
+}
+
+void TestFileActions::paste_whileItRuns_theFileActionsWait()
+{
+    // One file operation at a time (docs/milestones/M6.5-file-management.md).
+    PutOnClipboard({Other(QStringLiteral("a.png"))}, false);
+    NavigateAndWait();
+    Select({1});
+    QList<bool> enabled_while_running;
+    ui_.on_progress = [this, &enabled_while_running](FileJob& /*job*/) {
+        for (const char* name : {"action_global_cut", "action_global_copy", "action_global_paste",
+                                 "action_global_move_to_trash", "action_global_rename"}) {
+            enabled_while_running << Action(name)->isEnabled();
+        }
+    };
+    PasteAndWait();
+    QCOMPARE(enabled_while_running, (QList<bool>{false, false, false, false, false}));
+    QVERIFY(Action("action_global_paste")->isEnabled());  // done
+    QVERIFY(Action("action_global_move_to_trash")->isEnabled());
+}
+
+void TestFileActions::paste_someFail_showsTheFailures()
+{
+    PutOnClipboard({Other(QStringLiteral("missing.png")), Other(QStringLiteral("a.png"))}, true);
+    NavigateAndWait();
+    PasteAndWait();
+    QCOMPARE(ui_.paste_failures.size(), 1);
+    QCOMPARE(ui_.paste_failures[0].path, Other(QStringLiteral("missing.png")));
+    QVERIFY(ui_.paste_failures_moved);
+    QVERIFY(QFileInfo::exists(Data(QStringLiteral("a.png"))));
+    QCOMPARE(SelectedNames(), QStringList{QStringLiteral("a.png")});
 }
 
 void TestFileActions::init()
@@ -197,6 +471,12 @@ void TestFileActions::init()
     QVERIFY(broken.open(QIODevice::WriteOnly));
     broken.write(ReadTestImage(QStringLiteral("broken/jpeg-corrupt.jpg")));
     broken.close();
+    // What is pasted: a.png and 第1卷/001.png
+    other_ = std::make_unique<QTemporaryDir>();
+    QVERIFY(other_->isValid());
+    QVERIFY(QDir().mkpath(Other(QStringLiteral("第1卷"))));
+    WriteFile(Other(QStringLiteral("a.png")), png);
+    WriteFile(Other(QStringLiteral("第1卷/001.png")), png);
 
     config_ = std::make_unique<QTemporaryDir>();
     QVERIFY(config_->isValid());
@@ -206,6 +486,7 @@ void TestFileActions::init()
     shell_ = FakeShell();
     shell_.remove_files = true;
     ui_ = FakeUi();
+    clipboard_ = FakeClipboard();
     vfs_ = std::make_unique<Vfs>(backend_);
     navigator_ = std::make_unique<ContentNavigator>(*vfs_);
     loader_ = std::make_unique<ImageLoader>(*vfs_);
@@ -214,8 +495,9 @@ void TestFileActions::init()
     window_ = std::make_unique<QWidget>();
     panel_ = new ThumbnailPanel(*navigator_, 64, window_.get());
     panel_->SetShortcuts(*shortcuts_);
-    actions_ = std::make_unique<FileActions>(*panel_, *navigator_, *settings_, shell_, ui_,
-                                             *loader_, *scheduler_, *shortcuts_, window_.get());
+    actions_ =
+        std::make_unique<FileActions>(*panel_, *navigator_, *settings_, shell_, clipboard_, ui_,
+                                      *loader_, *scheduler_, *shortcuts_, window_.get());
 }
 
 void TestFileActions::cleanup()
@@ -256,6 +538,23 @@ void TestFileActions::DeleteAndWait()
     QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
     actions_->DeleteSelected();
     QVERIFY(ready.wait());
+}
+
+void TestFileActions::PasteAndWait()
+{
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    Action("action_global_paste")->trigger();
+    QVERIFY(ready.wait());
+}
+
+QStringList TestFileActions::SelectedNames() const
+{
+    QStringList names;
+    for (const VfsNode& node : panel_->GetSelectedNodes()) {
+        names << node.name;
+    }
+    names.sort();
+    return names;
 }
 
 void TestFileActions::actions_enabled_followTheSelection()

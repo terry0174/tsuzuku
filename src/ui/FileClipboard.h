@@ -39,7 +39,8 @@ public:
     // Empties the clipboard: what was cut is pasted, and cannot be pasted
     // again (as in Explorer).
     virtual void Clear() = 0;
-    // changed() runs whenever the clipboard changes, by any program.
+    // changed() runs whenever the clipboard changes, by any program; none:
+    // nothing runs any more.
     virtual void SetOnChanged(std::function<void()> changed) = 0;
 };
 

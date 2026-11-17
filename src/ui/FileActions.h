@@ -3,15 +3,20 @@
 #include <QImage>
 #include <QList>
 #include <QObject>
+#include <QPointer>
 #include <QString>
 #include <QStringList>
 
+#include <functional>
 #include <map>
 #include <optional>
 
+#include "core/FileJob.h"
 #include "core/FileOperations.h"
+#include "core/FileTransfer.h"
 #include "core/KeyAction.h"
 #include "diagnostics/LoadError.h"
+#include "ui/FileClipboard.h"
 #include "vfs/VfsNode.h"
 #include "vfs/VfsPath.h"
 
@@ -47,6 +52,20 @@ public:
     virtual void SetClipboardImage(const QImage& image) = 0;
     // Why the item called name keeps its name (rename).
     virtual void ShowRenameFailure(const QString& name, const QString& reason) = 0;
+    // An item to paste has the name of an item in the folder (docs/
+    // milestones/M6.5-file-management.md, 圖 5): what to do with it. others:
+    // how many such items come after it; for_all is set when the answer is
+    // for them too. Nothing: stop pasting.
+    virtual std::optional<ConflictChoice> AskConflict(const TransferItem& item, int others,
+                                                      bool* for_all) = 0;
+    // A long file operation, job, started (title: what it does): shows its
+    // progress after a moment (圖 4) until it finishes, and cancels it when
+    // the user asks.
+    virtual void ShowProgress(FileJob& job, const QString& title) = 0;
+    // Why nothing was pasted.
+    virtual void ShowCannotPaste(const QString& reason) = 0;
+    // The items that could not be pasted (moved, or copied), and why.
+    virtual void ShowPasteFailures(const QList<FileOperationFailure>& failures, bool move) = 0;
 };
 
 // The message boxes, over parent, and the system clipboard.
@@ -59,19 +78,27 @@ public:
     bool ConfirmOpenMany(int count) override;
     void SetClipboardImage(const QImage& image) override;
     void ShowRenameFailure(const QString& name, const QString& reason) override;
+    std::optional<ConflictChoice> AskConflict(const TransferItem& item, int others,
+                                              bool* for_all) override;
+    void ShowProgress(FileJob& job, const QString& title) override;
+    void ShowCannotPaste(const QString& reason) override;
+    void ShowPasteFailures(const QList<FileOperationFailure>& failures, bool move) override;
 
 private:
     QWidget* parent_;
 };
 
 // The file operations of the thumbnail view as actions for the menus and the
-// shortcuts (docs/milestones/M6-thumbnail-mode.md, 檔案操作): open with an
-// external program, show in the file manager, copy the image, delete,
-// rename. They work on the view's selection (copying, on its current image
-// when it is selected; renaming, on the only selected item), and are enabled
-// as it allows. Deleting asks first as the settings say, then lists the
-// folder again with the next item selected; renaming edits the name in its
-// cell, then lists the folder again with the item selected.
+// shortcuts (docs/milestones/M6-thumbnail-mode.md, 檔案操作; docs/milestones/
+// M6.5-file-management.md): open with an external program, show in the file
+// manager, copy the image, cut, copy and paste files, delete, rename. They
+// work on the view's selection (copying the image, on its current image when
+// it is selected; renaming, on the only selected item), and are enabled as it
+// allows. Deleting asks first as the settings say, then lists the folder
+// again with the next item selected; renaming edits the name in its cell,
+// then lists the folder again with the item selected. Pasting goes into the
+// folder shown, in the background; then the folder is listed again with the
+// items pasted selected. One file operation runs at a time: the others wait.
 class FileActions : public QObject {
     Q_OBJECT
 
@@ -83,11 +110,14 @@ public:
     // window, so that their shortcuts work all over it. The scheduler must be
     // destroyed first: its tasks post the copied images to this object.
     FileActions(ThumbnailPanel& panel, ContentNavigator& navigator, Settings& settings,
-                IFileSystemShell& shell, IFileActionsUi& ui, const ImageLoader& loader,
-                TaskScheduler& scheduler, KeyboardShortcutManager& shortcuts, QWidget* window);
+                IFileSystemShell& shell, IFileClipboard& clipboard, IFileActionsUi& ui,
+                const ImageLoader& loader, TaskScheduler& scheduler,
+                KeyboardShortcutManager& shortcuts, QWidget* window);
+    // Cancels the file operation that runs, and waits for it.
+    ~FileActions() override;
 
     // The action of KeyAction::OpenExternally, ShowInExplorer, CopyImage,
-    // MoveToTrash or Rename, for the menus.
+    // Cut, Copy, Paste, MoveToTrash or Rename, for the menus.
     QAction* GetAction(KeyAction action) const;
 
     // Takes in the changed settings: the name of deleting follows
@@ -102,6 +132,13 @@ public:
     void DeleteSelected();
     // Edits the name of the only selected item in its cell.
     void RenameSelected();
+    // Puts the selected items on the clipboard, to be moved or copied.
+    void CutSelected();
+    void CopySelected();
+    // Pastes the files on the clipboard into the folder shown.
+    void Paste();
+    // A file operation runs in the background.
+    bool IsBusy() const { return !job_.isNull(); }
 
 signals:
     // For the status bar.
@@ -111,6 +148,17 @@ signals:
 
 private:
     void UpdateActions();
+    void PutOnClipboard(bool cut);
+    // The clipboard changed, here or in another program.
+    void OnClipboardChanged();
+    // The folder shown is listed, in the file system.
+    bool CanPasteHere() const;
+    // Runs work in the background with its progress (title); finished() runs
+    // on this thread once it is done or canceled.
+    void StartJob(FileJob::Work work, const QString& title, std::function<void()> finished);
+    void OnPasteFinished(const TransferResult& result, bool from_cut, const QString& folder);
+    // Lists the folder again, then selects the items at paths.
+    void RefreshSelecting(const QStringList& paths);
     // Renames the item at path, called old_name, to name; or says why not.
     void Rename(const VfsPath& path, const QString& old_name, const QString& name);
     // The item to select once deleted are gone: the first after them, else
@@ -126,12 +174,16 @@ private:
     ThumbnailPanel& panel_;
     ContentNavigator& navigator_;
     Settings& settings_;
+    IFileSystemShell& shell_;
     FileOperations operations_;
+    IFileClipboard& clipboard_;
+    ClipboardFiles clipboard_files_;  // what the clipboard holds of files, kept up to date
     IFileActionsUi& ui_;
     const ImageLoader& loader_;
     TaskScheduler& scheduler_;
     std::map<KeyAction, QAction*> actions_;
     int copy_generation_ = 0;  // only the last copy started ends on the clipboard
+    QPointer<FileJob> job_;    // the file operation that runs; a child of this object
 };
 
 }  // namespace tsuzuku

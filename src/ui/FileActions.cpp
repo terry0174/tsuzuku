@@ -3,13 +3,16 @@
 #include <QAction>
 #include <QCheckBox>
 #include <QClipboard>
+#include <QDateTime>
 #include <QFileInfo>
 #include <QGuiApplication>
+#include <QLocale>
 #include <QMessageBox>
 #include <QPushButton>
 #include <QSet>
 #include <QWidget>
 
+#include <memory>
 #include <utility>
 
 #include "core/KeyboardShortcutManager.h"
@@ -55,6 +58,20 @@ QString ShowInFileManagerText()
 #else
     return FileActions::tr("Show in &File Manager");
 #endif
+}
+
+// The failed items for a message: the first kListedFailures, a line each.
+QString FailureLines(const QList<FileOperationFailure>& failures)
+{
+    QStringList lines;
+    for (qsizetype i = 0; i < failures.size() && i < kListedFailures; ++i) {
+        lines << FileActions::tr("%1: %2").arg(QFileInfo(failures[i].path).fileName(),
+                                               failures[i].reason);
+    }
+    if (failures.size() > kListedFailures) {
+        lines << FileActions::tr("… and %1 more").arg(failures.size() - kListedFailures);
+    }
+    return lines.join(u'\n');
 }
 
 // The files of the items. There are no items inside archives (path.inner)
@@ -126,14 +143,6 @@ bool DialogFileActionsUi::ConfirmDelete(const QList<VfsNode>& items, bool for_go
 void DialogFileActionsUi::ShowDeleteFailures(const QList<FileOperationFailure>& failures,
                                              bool for_good)
 {
-    QStringList lines;
-    for (qsizetype i = 0; i < failures.size() && i < kListedFailures; ++i) {
-        lines << FileActions::tr("%1: %2").arg(QFileInfo(failures[i].path).fileName(),
-                                               failures[i].reason);
-    }
-    if (failures.size() > kListedFailures) {
-        lines << FileActions::tr("… and %1 more").arg(failures.size() - kListedFailures);
-    }
     QString text;
     if (for_good) {
         text = failures.size() == 1
@@ -150,7 +159,7 @@ void DialogFileActionsUi::ShowDeleteFailures(const QList<FileOperationFailure>& 
                     for_good ? FileActions::tr("Cannot Delete")
                              : FileActions::tr("Cannot Move to %1").arg(TrashName()),
                     text, QMessageBox::Ok, parent_);
-    box.setInformativeText(lines.join(u'\n'));
+    box.setInformativeText(FailureLines(failures));
     box.exec();
 }
 
@@ -174,14 +183,88 @@ void DialogFileActionsUi::ShowRenameFailure(const QString& name, const QString& 
     box.exec();
 }
 
+std::optional<ConflictChoice> DialogFileActionsUi::AskConflict(const TransferItem& item, int others,
+                                                               bool* for_all)
+{
+    const QFileInfo there(item.target);
+    const QFileInfo pasted(item.source);
+    const QLocale locale;
+    const auto describe = [&locale](const QFileInfo& info) {
+        const QString size =
+            info.isDir() ? FileActions::tr("Folder") : locale.formattedDataSize(info.size());
+        return FileActions::tr("%1, modified %2")
+            .arg(size, locale.toString(info.lastModified(), QLocale::ShortFormat));
+    };
+    QMessageBox box(QMessageBox::Question, FileActions::tr("Same Name"),
+                    FileActions::tr("This folder already has \"%1\".").arg(there.fileName()),
+                    QMessageBox::NoButton, parent_);
+    box.setInformativeText(
+        FileActions::tr("In this folder: %1\nPasted: %2").arg(describe(there), describe(pasted)));
+    QPushButton* replace = box.addButton(FileActions::tr("&Replace"), QMessageBox::AcceptRole);
+    QPushButton* skip = box.addButton(FileActions::tr("&Skip"), QMessageBox::AcceptRole);
+    QPushButton* keep_both = box.addButton(FileActions::tr("&Keep Both"), QMessageBox::AcceptRole);
+    QPushButton* cancel = box.addButton(QMessageBox::Cancel);
+    // Enter keeps both: nothing is lost by mistake.
+    box.setDefaultButton(keep_both);
+    box.setEscapeButton(cancel);
+    QCheckBox* all = nullptr;
+    if (others > 0) {
+        all = new QCheckBox(FileActions::tr("Apply to all the other items of the same name"), &box);
+        box.setCheckBox(all);
+    }
+    box.exec();
+    const QAbstractButton* clicked = box.clickedButton();
+    if (clicked != replace && clicked != skip && clicked != keep_both) {
+        return std::nullopt;
+    }
+    *for_all = all != nullptr && all->isChecked();
+    if (clicked == replace) {
+        return ConflictChoice::Replace;
+    }
+    return clicked == skip ? ConflictChoice::Skip : ConflictChoice::KeepBoth;
+}
+
+void DialogFileActionsUi::ShowProgress(FileJob& /*job*/, const QString& /*title*/)
+{
+    // The progress dialog comes with work item 6 (docs/milestones/M6.5-file-management.md).
+}
+
+void DialogFileActionsUi::ShowCannotPaste(const QString& reason)
+{
+    QMessageBox box(QMessageBox::Warning, FileActions::tr("Cannot Paste"), reason, QMessageBox::Ok,
+                    parent_);
+    box.exec();
+}
+
+void DialogFileActionsUi::ShowPasteFailures(const QList<FileOperationFailure>& failures, bool move)
+{
+    QString text;
+    if (move) {
+        text = failures.size() == 1
+                   ? FileActions::tr("This item could not be moved:")
+                   : FileActions::tr("These %1 items could not be moved:").arg(failures.size());
+    } else {
+        text = failures.size() == 1
+                   ? FileActions::tr("This item could not be copied:")
+                   : FileActions::tr("These %1 items could not be copied:").arg(failures.size());
+    }
+    QMessageBox box(QMessageBox::Warning,
+                    move ? FileActions::tr("Cannot Move") : FileActions::tr("Cannot Copy"), text,
+                    QMessageBox::Ok, parent_);
+    box.setInformativeText(FailureLines(failures));
+    box.exec();
+}
+
 FileActions::FileActions(ThumbnailPanel& panel, ContentNavigator& navigator, Settings& settings,
-                         IFileSystemShell& shell, IFileActionsUi& ui, const ImageLoader& loader,
-                         TaskScheduler& scheduler, KeyboardShortcutManager& shortcuts,
-                         QWidget* window)
+                         IFileSystemShell& shell, IFileClipboard& clipboard, IFileActionsUi& ui,
+                         const ImageLoader& loader, TaskScheduler& scheduler,
+                         KeyboardShortcutManager& shortcuts, QWidget* window)
     : panel_(panel),
       navigator_(navigator),
       settings_(settings),
+      shell_(shell),
       operations_(shell),
+      clipboard_(clipboard),
       ui_(ui),
       loader_(loader),
       scheduler_(scheduler)
@@ -197,7 +280,10 @@ FileActions::FileActions(ThumbnailPanel& panel, ContentNavigator& navigator, Set
         ->setText(tr("Open with E&xternal Program"));
     make(KeyAction::ShowInExplorer, &FileActions::ShowInFileManager)
         ->setText(ShowInFileManagerText());
-    make(KeyAction::CopyImage, &FileActions::CopyImage)->setText(tr("&Copy to Clipboard"));
+    make(KeyAction::CopyImage, &FileActions::CopyImage)->setText(tr("Copy to Clip&board"));
+    make(KeyAction::Cut, &FileActions::CutSelected)->setText(tr("Cu&t"));
+    make(KeyAction::Copy, &FileActions::CopySelected)->setText(tr("&Copy"));
+    make(KeyAction::Paste, &FileActions::Paste)->setText(tr("&Paste"));
     make(KeyAction::MoveToTrash, &FileActions::DeleteSelected);
     make(KeyAction::Rename, &FileActions::RenameSelected)->setText(tr("Re&name"));
     OnSettingsChanged();
@@ -215,7 +301,14 @@ FileActions::FileActions(ThumbnailPanel& panel, ContentNavigator& navigator, Set
     connect(&panel_, &ThumbnailPanel::SelectionChanged, this, &FileActions::UpdateActions);
     connect(&navigator_, &ContentNavigator::LocationChanged, this, &FileActions::UpdateActions);
     connect(&navigator_, &ContentNavigator::ItemsReady, this, &FileActions::UpdateActions);
-    UpdateActions();
+    clipboard_.SetOnChanged([this] { OnClipboardChanged(); });
+    OnClipboardChanged();
+}
+
+FileActions::~FileActions()
+{
+    clipboard_.SetOnChanged({});
+    delete job_;  // cancels it and waits: it uses the shell
 }
 
 QAction* FileActions::GetAction(KeyAction action) const
@@ -235,12 +328,157 @@ void FileActions::UpdateActions()
     const bool selected = panel_.HasSelection();
     const VfsNode* current = panel_.GetCurrentNode();
     const bool listed = !navigator_.GetLocation().host.isEmpty() && !navigator_.GetError();
+    // One file operation at a time: the others wait until it is done.
+    const bool free = !IsBusy();
     actions_[KeyAction::OpenExternally]->setEnabled(selected);
     actions_[KeyAction::ShowInExplorer]->setEnabled(listed);
     actions_[KeyAction::CopyImage]->setEnabled(
         current != nullptr && current->kind == NodeKind::Image && panel_.IsCurrentNodeSelected());
-    actions_[KeyAction::MoveToTrash]->setEnabled(selected);
-    actions_[KeyAction::Rename]->setEnabled(selected && panel_.GetSelectionSummary().count == 1);
+    actions_[KeyAction::Cut]->setEnabled(selected && free);
+    actions_[KeyAction::Copy]->setEnabled(selected && free);
+    actions_[KeyAction::Paste]->setEnabled(free && CanPasteHere() &&
+                                           !clipboard_files_.paths.isEmpty());
+    actions_[KeyAction::MoveToTrash]->setEnabled(selected && free);
+    actions_[KeyAction::Rename]->setEnabled(selected && free &&
+                                            panel_.GetSelectionSummary().count == 1);
+}
+
+void FileActions::CutSelected()
+{
+    PutOnClipboard(true);
+}
+
+void FileActions::CopySelected()
+{
+    PutOnClipboard(false);
+}
+
+void FileActions::PutOnClipboard(bool cut)
+{
+    const QList<VfsNode> items = panel_.GetSelectedNodes();
+    if (items.isEmpty() || IsBusy()) {
+        return;
+    }
+    clipboard_.SetFiles(HostsOf(items), cut);
+    // The system tells of the change a moment later: shown now.
+    OnClipboardChanged();
+    if (cut) {
+        emit StatusMessage(items.size() == 1 ? tr("Cut \"%1\"").arg(items.first().name)
+                                             : tr("Cut %1 items").arg(items.size()));
+    } else {
+        emit StatusMessage(items.size() == 1 ? tr("Copied \"%1\"").arg(items.first().name)
+                                             : tr("Copied %1 items").arg(items.size()));
+    }
+}
+
+void FileActions::OnClipboardChanged()
+{
+    clipboard_files_ = clipboard_.GetFiles();
+    panel_.SetCutPaths(clipboard_files_.cut ? clipboard_files_.paths : QStringList());
+    UpdateActions();
+}
+
+bool FileActions::CanPasteHere() const
+{
+    // In the file system: not inside an archive (M9).
+    const VfsPath location = navigator_.GetLocation();
+    return !location.host.isEmpty() && location.inner.isEmpty() && !navigator_.GetError();
+}
+
+void FileActions::Paste()
+{
+    if (IsBusy() || !CanPasteHere()) {
+        return;
+    }
+    const ClipboardFiles files = clipboard_.GetFiles();
+    if (files.paths.isEmpty()) {
+        return;
+    }
+    const QString folder = navigator_.GetLocation().host;
+    TransferPlan plan = FileTransfer::Plan(files.paths, folder,
+                                           files.cut ? TransferMode::Move : TransferMode::Copy);
+    if (plan.problem == TransferProblem::IntoItself) {
+        ui_.ShowCannotPaste(tr("\"%1\" cannot be pasted into itself, or into a folder inside it.")
+                                .arg(QFileInfo(plan.problem_path).fileName()));
+        return;
+    }
+    std::optional<ConflictChoice> for_all;
+    const bool go_on = FileTransfer::ResolveConflicts(
+        plan, [this, &for_all](const TransferItem& item, int others) {
+            if (for_all) {
+                return for_all;
+            }
+            bool apply_to_all = false;
+            const std::optional<ConflictChoice> choice =
+                ui_.AskConflict(item, others, &apply_to_all);
+            if (choice && apply_to_all) {
+                for_all = choice;
+            }
+            return choice;
+        });
+    if (!go_on || plan.items.isEmpty()) {
+        return;  // canceled; or skipped all, or cut and pasted where they are
+    }
+    const bool from_cut = files.cut;
+    auto result = std::make_shared<TransferResult>();
+    IFileSystemShell& shell = shell_;
+    StartJob([plan, result,
+              &shell](IJobControl& control) { *result = FileTransfer(shell).Run(plan, control); },
+             from_cut ? tr("Moving") : tr("Copying"),
+             [this, result, from_cut, folder] { OnPasteFinished(*result, from_cut, folder); });
+}
+
+void FileActions::StartJob(FileJob::Work work, const QString& title, std::function<void()> finished)
+{
+    job_ = new FileJob(std::move(work), this);
+    connect(job_, &FileJob::Finished, this, [this, finished = std::move(finished)] {
+        job_->deleteLater();  // once its signal has returned
+        job_ = nullptr;
+        finished();
+        UpdateActions();
+    });
+    job_->Start();
+    UpdateActions();  // the other file operations wait
+    ui_.ShowProgress(*job_, title);
+}
+
+void FileActions::OnPasteFinished(const TransferResult& result, bool from_cut,
+                                  const QString& folder)
+{
+    if (from_cut && !result.done.isEmpty()) {
+        // As in Explorer: moved, they cannot be pasted a second time.
+        clipboard_.Clear();
+        OnClipboardChanged();
+    }
+    if (!result.failed.isEmpty()) {
+        ui_.ShowPasteFailures(result.failed, result.mode == TransferMode::Move);
+    }
+    if (result.canceled) {
+        emit StatusMessage(tr("Pasting was canceled"));
+    }
+    const VfsPath location = navigator_.GetLocation();
+    if (location.host != folder || !location.inner.isEmpty()) {
+        return;  // another folder is shown since
+    }
+    QStringList pasted;
+    for (const TransferredItem& item : result.done) {
+        pasted << item.target;
+    }
+    RefreshSelecting(pasted);
+}
+
+void FileActions::RefreshSelecting(const QStringList& paths)
+{
+    if (paths.isEmpty()) {
+        const VfsNode* current = panel_.GetCurrentNode();
+        navigator_.Refresh(current != nullptr ? std::optional(current->path) : std::nullopt);
+        return;
+    }
+    navigator_.Refresh(VfsPath{paths.first(), QString()});
+    // Once the view has the new items: all of them.
+    connect(
+        &navigator_, &ContentNavigator::ItemsReady, this,
+        [this, paths] { panel_.SelectItems(paths); }, Qt::SingleShotConnection);
 }
 
 void FileActions::OpenExternally()
@@ -335,7 +573,9 @@ void FileActions::OnCopyDone(int generation, const QString& name,
 
 void FileActions::RenameSelected()
 {
-    panel_.EditSelectedName();
+    if (!IsBusy()) {
+        panel_.EditSelectedName();
+    }
 }
 
 void FileActions::Rename(const VfsPath& path, const QString& old_name, const QString& name)
@@ -372,7 +612,7 @@ void FileActions::Rename(const VfsPath& path, const QString& old_name, const QSt
 void FileActions::DeleteSelected()
 {
     const QList<VfsNode> items = panel_.GetSelectedNodes();
-    if (items.isEmpty()) {
+    if (items.isEmpty() || IsBusy()) {
         return;
     }
     const bool use_trash = settings_.GetUseTrash();

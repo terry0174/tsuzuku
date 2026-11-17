@@ -116,6 +116,12 @@ public:
     // confirmed. False when nothing could be edited.
     bool EditSelectedName();
 
+    // Selects the items at paths (in the file system), the first one the
+    // current item: what was just pasted. Paths not listed are left out.
+    void SelectItems(const QStringList& paths);
+    // The items cut to be moved (from the clipboard): drawn faint.
+    void SetCutPaths(const QStringList& paths);
+
     // What the shortcuts do; public for the menus.
     void SelectAll();
     // Emits ItemActivated() for the current item.

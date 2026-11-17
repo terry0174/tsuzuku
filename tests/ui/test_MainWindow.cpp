@@ -67,6 +67,8 @@ private slots:
     void contextMenu_forEmptySpace_hasTheViewActions();
     void locationField_deleteKey_isNotTheDeleteShortcut();
     void locationField_changedDeleteShortcut_isNotTheDeleteShortcut();
+    void locationField_cutCopyPaste_editTheText();
+    void locationField_changedCutCopyPaste_doNotWorkOnFiles();
     void settingsAction_isInTheFileMenuWithCtrlComma();
     void applySettings_fontSize_appliesToTheWholeInterface();
     void settingsDialog_fontSize_appliesWhenItCloses();
@@ -417,17 +419,31 @@ void TestMainWindow::menus_fileAndEdit_haveTheFileOperations()
     }
     QVERIFY(edit->actions().contains(Action(window, "action_global_copy_image")));
     QVERIFY(edit->actions().contains(Action(window, "action_thumbnail_mode_select_all")));
+    // M6.5 (figure 1): cut, copy and paste, before copying the image.
+    QStringList names;
+    for (const QAction* action : edit->actions()) {
+        if (!action->isSeparator()) {
+            names << action->objectName();
+        }
+    }
+    QCOMPARE(names,
+             (QStringList{QStringLiteral("action_global_cut"), QStringLiteral("action_global_copy"),
+                          QStringLiteral("action_global_paste"),
+                          QStringLiteral("action_global_copy_image"),
+                          QStringLiteral("action_thumbnail_mode_select_all")}));
 }
 
 void TestMainWindow::contextMenu_forItems_hasTheItemActions()
 {
     MainWindow window(*settings_, paths_);
     const std::unique_ptr<QMenu> menu(window.CreateContextMenu(true));
-    for (const char* name : {"action_thumbnail_mode_open_selected", "action_global_open_externally",
-                             "action_global_show_in_explorer", "action_global_copy_image",
-                             "action_global_move_to_trash", "action_global_rename"}) {
+    for (const char* name :
+         {"action_thumbnail_mode_open_selected", "action_global_open_externally",
+          "action_global_show_in_explorer", "action_global_cut", "action_global_copy",
+          "action_global_copy_image", "action_global_move_to_trash", "action_global_rename"}) {
         QVERIFY2(menu->actions().contains(Action(window, name)), name);
     }
+    QVERIFY(!menu->actions().contains(Action(window, "action_global_paste")));
 }
 
 void TestMainWindow::contextMenu_forEmptySpace_hasTheViewActions()
@@ -439,6 +455,8 @@ void TestMainWindow::contextMenu_forEmptySpace_hasTheViewActions()
     QVERIFY(actions.contains(Action(window, "action_global_refresh")));
     QVERIFY(actions.contains(Action(window, "action_global_show_in_explorer")));
     QVERIFY(!actions.contains(Action(window, "action_global_move_to_trash")));
+    // Pasting into the folder shown (M6.5, figure 3), first.
+    QCOMPARE(actions.first(), Action(window, "action_global_paste"));
     // The thumbnail sizes and the sort order, as submenus.
     QStringList submenus;
     for (const QAction* action : actions) {
@@ -491,6 +509,47 @@ void TestMainWindow::locationField_changedDeleteShortcut_isNotTheDeleteShortcut(
     rename.ignore();
     QApplication::sendEvent(location, &rename);
     QVERIFY(rename.isAccepted());
+}
+
+void TestMainWindow::locationField_cutCopyPaste_editTheText()
+{
+    // Typing a path, Ctrl+X, C, V and Z are the text's (M6.5): they never
+    // cut, copy or paste files there.
+    MainWindow window(*settings_, paths_);
+    QLineEdit* location = window.findChild<QLineEdit*>(QStringLiteral("locationEdit"));
+    for (const Qt::Key key : {Qt::Key_X, Qt::Key_C, Qt::Key_V, Qt::Key_Z, Qt::Key_A}) {
+        QKeyEvent override(QEvent::ShortcutOverride, key, Qt::ControlModifier);
+        override.ignore();
+        QApplication::sendEvent(location, &override);
+        QVERIFY2(override.isAccepted(), qPrintable(QKeySequence(key).toString()));
+    }
+}
+
+void TestMainWindow::locationField_changedCutCopyPaste_doNotWorkOnFiles()
+{
+    // Moved to other keys, they do not work on files there either; nor does
+    // copying the image.
+    settings_->SetKeyboardShortcuts(
+        QJsonObject{{QStringLiteral("global"),
+                     QJsonObject{{QStringLiteral("cut"), QStringLiteral("Alt+X")},
+                                 {QStringLiteral("copy"), QStringLiteral("Alt+C")},
+                                 {QStringLiteral("paste"), QStringLiteral("Alt+V")},
+                                 {QStringLiteral("undo"), QStringLiteral("Alt+Z")}}}});
+    MainWindow window(*settings_, paths_);
+    QLineEdit* location = window.findChild<QLineEdit*>(QStringLiteral("locationEdit"));
+    const QList<std::pair<Qt::Key, Qt::KeyboardModifiers>> keys{
+        {Qt::Key_X, Qt::AltModifier},
+        {Qt::Key_C, Qt::AltModifier},
+        {Qt::Key_V, Qt::AltModifier},
+        {Qt::Key_Z, Qt::AltModifier},
+        {Qt::Key_C, Qt::ControlModifier | Qt::ShiftModifier}};
+    for (const auto& [key, modifiers] : keys) {
+        QKeyEvent override(QEvent::ShortcutOverride, key, modifiers);
+        override.ignore();
+        QApplication::sendEvent(location, &override);
+        QVERIFY2(override.isAccepted(),
+                 qPrintable(QKeySequence(QKeyCombination(modifiers, key)).toString()));
+    }
 }
 
 void TestMainWindow::settingsAction_isInTheFileMenuWithCtrlComma()

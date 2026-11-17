@@ -28,6 +28,7 @@ namespace tsuzuku {
 class AppPaths;
 class FileActions;
 class IFileActionsUi;
+class IFileClipboard;
 class IFileSystemShell;
 class Settings;
 class TaskScheduler;
@@ -144,6 +145,7 @@ private:
     // copied images go), so that it goes first.
     ImageLoader image_loader_{vfs_};
     std::unique_ptr<IFileSystemShell> shell_;
+    std::unique_ptr<IFileClipboard> file_clipboard_;
     std::unique_ptr<IFileActionsUi> file_actions_ui_;
     std::unique_ptr<FileActions> file_actions_;
     std::unique_ptr<TaskScheduler> scheduler_;

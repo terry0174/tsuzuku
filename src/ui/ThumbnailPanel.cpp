@@ -4,6 +4,7 @@
 #include <QApplication>
 #include <QContextMenuEvent>
 #include <QEvent>
+#include <QItemSelection>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QListView>
@@ -427,6 +428,34 @@ QAction* ThumbnailPanel::GetAction(KeyAction action) const
 {
     const auto it = actions_.find(action);
     return it != actions_.end() ? it->second : nullptr;
+}
+
+void ThumbnailPanel::SelectItems(const QStringList& paths)
+{
+    QItemSelection selection;
+    QModelIndex first;
+    for (const QString& path : paths) {
+        const int row = model_->FindRow(VfsPath{path, QString()});
+        if (row < 0) {
+            continue;
+        }
+        const QModelIndex index = model_->index(row);
+        selection.select(index, index);
+        if (!first.isValid()) {
+            first = index;
+        }
+    }
+    if (!first.isValid()) {
+        return;
+    }
+    list_->selectionModel()->setCurrentIndex(first, QItemSelectionModel::NoUpdate);
+    list_->selectionModel()->select(selection, QItemSelectionModel::ClearAndSelect);
+    list_->scrollTo(first);
+}
+
+void ThumbnailPanel::SetCutPaths(const QStringList& paths)
+{
+    model_->SetCutPaths(paths);
 }
 
 void ThumbnailPanel::SelectAll()

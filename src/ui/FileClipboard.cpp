@@ -118,8 +118,10 @@ void SystemClipboard::Clear()
 void SystemClipboard::SetOnChanged(std::function<void()> changed)
 {
     QObject::disconnect(connection_);
-    connection_ = QObject::connect(QGuiApplication::clipboard(), &QClipboard::dataChanged,
-                                   std::move(changed));
+    if (changed) {
+        connection_ = QObject::connect(QGuiApplication::clipboard(), &QClipboard::dataChanged,
+                                       std::move(changed));
+    }
 }
 
 }  // namespace tsuzuku
