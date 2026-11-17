@@ -528,8 +528,8 @@ void TestMainWindow::locationField_cutCopyPaste_editTheText()
 
 void TestMainWindow::locationField_changedCutCopyPaste_doNotWorkOnFiles()
 {
-    // Moved to other keys, they do not work on files there either; nor does
-    // copying the image.
+    // Moved to other keys, they do not work on files there either; nor do
+    // the other file operations (copying the image, showing in Explorer).
     settings_->SetKeyboardShortcuts(
         QJsonObject{{QStringLiteral("global"),
                      QJsonObject{{QStringLiteral("cut"), QStringLiteral("Alt+X")},
@@ -543,7 +543,8 @@ void TestMainWindow::locationField_changedCutCopyPaste_doNotWorkOnFiles()
         {Qt::Key_C, Qt::AltModifier},
         {Qt::Key_V, Qt::AltModifier},
         {Qt::Key_Z, Qt::AltModifier},
-        {Qt::Key_C, Qt::ControlModifier | Qt::ShiftModifier}};
+        {Qt::Key_C, Qt::ControlModifier | Qt::ShiftModifier},
+        {Qt::Key_E, Qt::ControlModifier | Qt::ShiftModifier}};
     for (const auto& [key, modifiers] : keys) {
         QKeyEvent override(QEvent::ShortcutOverride, key, modifiers);
         override.ignore();

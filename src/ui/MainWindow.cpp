@@ -253,17 +253,15 @@ void MainWindow::dropEvent(QDropEvent* event)
 bool MainWindow::eventFilter(QObject* watched, QEvent* event)
 {
     // The location field takes Delete, as it takes Ctrl+X, C, V and Z:
-    // pressing them there edits the text and never works on the files. Nor
-    // do the file operations' shortcuts when the user moved them to other
-    // keys (M6-05, M6.5).
+    // pressing them there edits the text and never works on the files. So
+    // do the shortcuts of all the file operations, whatever keys they have
+    // (M6-05, M6.5).
     if (watched == location_ && event->type() == QEvent::ShortcutOverride) {
         const auto* key = static_cast<QKeyEvent*>(event);
         const bool delete_key = key->key() == Qt::Key_Delete && key->modifiers() == Qt::NoModifier;
         const QKeySequence pressed(key->keyCombination());
         bool file_operation = false;
-        for (const KeyAction action :
-             {KeyAction::MoveToTrash, KeyAction::Rename, KeyAction::Cut, KeyAction::Copy,
-              KeyAction::Paste, KeyAction::Undo, KeyAction::CopyImage}) {
+        for (const KeyAction action : file_actions_->GetActionKinds()) {
             file_operation =
                 file_operation || pressed == shortcuts_.GetShortcut(KeyContext::Global, action);
         }

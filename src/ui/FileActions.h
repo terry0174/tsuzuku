@@ -126,6 +126,8 @@ public:
     // The action of KeyAction::OpenExternally, ShowInExplorer, CopyImage,
     // Cut, Copy, Paste, MoveToTrash or Rename, for the menus.
     QAction* GetAction(KeyAction action) const;
+    // All the actions here: they work on files.
+    QList<KeyAction> GetActionKinds() const;
 
     // Takes in the changed settings: the name of deleting follows
     // file_operations.use_trash.

@@ -394,6 +394,15 @@ QAction* FileActions::GetAction(KeyAction action) const
     return it != actions_.end() ? it->second : nullptr;
 }
 
+QList<KeyAction> FileActions::GetActionKinds() const
+{
+    QList<KeyAction> kinds;
+    for (const auto& [kind, action] : actions_) {
+        kinds << kind;
+    }
+    return kinds;
+}
+
 void FileActions::OnSettingsChanged()
 {
     actions_[KeyAction::MoveToTrash]->setText(settings_.GetUseTrash() ? MoveToTrashText()
