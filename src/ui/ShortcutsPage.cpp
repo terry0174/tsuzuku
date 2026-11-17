@@ -176,7 +176,7 @@ QString ShortcutsPage::ActionText(KeyAction action)
         case KeyAction::ToggleDebugOverlay:
             return tr("Debug Overlay");
         case KeyAction::CopyImage:
-            return tr("Copy Image");
+            return tr("Copy to Clipboard");
         case KeyAction::ShowInExplorer:
 #if defined(Q_OS_WIN)
             return tr("Show in Explorer");

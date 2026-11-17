@@ -197,7 +197,7 @@ FileActions::FileActions(ThumbnailPanel& panel, ContentNavigator& navigator, Set
         ->setText(tr("Open with E&xternal Program"));
     make(KeyAction::ShowInExplorer, &FileActions::ShowInFileManager)
         ->setText(ShowInFileManagerText());
-    make(KeyAction::CopyImage, &FileActions::CopyImage)->setText(tr("&Copy Image"));
+    make(KeyAction::CopyImage, &FileActions::CopyImage)->setText(tr("&Copy to Clipboard"));
     make(KeyAction::MoveToTrash, &FileActions::DeleteSelected);
     make(KeyAction::Rename, &FileActions::RenameSelected)->setText(tr("Re&name"));
     OnSettingsChanged();

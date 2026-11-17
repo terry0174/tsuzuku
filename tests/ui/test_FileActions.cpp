@@ -82,6 +82,7 @@ private slots:
     void copyImage_currentImage_putsTheDecodedImageOnTheClipboard();
     void copyImage_brokenImage_saysWhyInTheStatusBar();
     void copyImage_currentNotSelected_isDisabled();
+    void copyImage_text_isCopyToClipboard();
     void openExternally_moreThanTen_asksFirst();
     void showInFileManager_givesTheFolderAndTheSelectedItems();
     void rename_enabled_onlyForOneSelectedItem();
@@ -171,6 +172,12 @@ void TestFileActions::rename_nameTaken_saysWhyAndKeepsTheName()
     QCOMPARE(ui_.rename_failures[0].first, QStringLiteral("02.png"));
     QVERIFY(ui_.rename_failures[0].second.contains(QLatin1String("03.png")));
     QVERIFY(QFileInfo::exists(Data(QStringLiteral("02.png"))));
+}
+
+void TestFileActions::copyImage_text_isCopyToClipboard()
+{
+    // Not "Copy": the files are not copied (M6-06).
+    QCOMPARE(Action("action_global_copy_image")->text(), QStringLiteral("&Copy to Clipboard"));
 }
 
 void TestFileActions::init()
