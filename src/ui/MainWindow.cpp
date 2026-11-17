@@ -12,6 +12,7 @@
 #include <QDropEvent>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
 #include <QLocale>
@@ -25,12 +26,14 @@
 #include <QUrl>
 
 #include "core/AppPaths.h"
+#include "core/FileOperations.h"
 #include "core/SettingSteps.h"
 #include "core/Settings.h"
 #include "diagnostics/EnvironmentInfo.h"
 #include "diagnostics/LogCategories.h"
 #include "image/ThumbnailService.h"
 #include "ui/AboutDialog.h"
+#include "ui/FileActions.h"
 #include "ui/Icons.h"
 #include "ui/ThumbnailPanel.h"
 #include "utils/TaskScheduler.h"
@@ -94,6 +97,16 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     views_->addWidget(thumbnails_);
     setCentralWidget(views_);
 
+    shell_ = std::make_unique<SystemShell>();
+    file_actions_ui_ = std::make_unique<DialogFileActionsUi>(this);
+    file_actions_ = std::make_unique<FileActions>(*thumbnails_, navigator_, settings_, *shell_,
+                                                  *file_actions_ui_, image_loader_, *scheduler_,
+                                                  shortcuts_, this);
+    connect(file_actions_.get(), &FileActions::StatusMessage, this, [this](const QString& message) {
+        statusBar()->showMessage(message, kStatusMessageMs);
+    });
+    connect(file_actions_.get(), &FileActions::SettingsChanged, this, &MainWindow::ScheduleSave);
+
     CreateActions();
     CreateMenus();
     CreateToolBar();
@@ -111,6 +124,8 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     connect(thumbnails_, &ThumbnailPanel::ThumbnailFailed, this,
             [this](const LoadError& error) { errors_.Report(error); });
     connect(thumbnails_, &ThumbnailPanel::FirstScreenShown, this, &MainWindow::LoadingFinished);
+    connect(thumbnails_, &ThumbnailPanel::ContextMenuRequested, this,
+            &MainWindow::OnContextMenuRequested);
     UpdateNavigationActions();
     qApp->installEventFilter(this);  // the side buttons of the mouse
 
@@ -216,6 +231,15 @@ void MainWindow::dropEvent(QDropEvent* event)
 
 bool MainWindow::eventFilter(QObject* watched, QEvent* event)
 {
+    // The location field takes Delete, as it takes Ctrl+C: pressing it there
+    // never deletes the selected items.
+    if (watched == location_ && event->type() == QEvent::ShortcutOverride) {
+        const auto* key = static_cast<QKeyEvent*>(event);
+        if (key->key() == Qt::Key_Delete && key->modifiers() == Qt::NoModifier) {
+            event->accept();
+            return true;
+        }
+    }
     // The side buttons of the mouse move back and forward, as in a browser,
     // anywhere in the window: filtered for the whole application, because
     // widgets such as the location field and scroll bars take the press.
@@ -330,7 +354,17 @@ void MainWindow::CreateMenus()
     file_menu->addAction(open_file_);
     file_menu->addAction(open_folder_);
     file_menu->addSeparator();
+    file_menu->addAction(file_actions_->GetAction(KeyAction::OpenExternally));
+    file_menu->addAction(file_actions_->GetAction(KeyAction::ShowInExplorer));
+    file_menu->addSeparator();
+    file_menu->addAction(file_actions_->GetAction(KeyAction::MoveToTrash));
+    file_menu->addSeparator();
     file_menu->addAction(quit_);
+
+    QMenu* edit_menu = menuBar()->addMenu(tr("&Edit"));
+    edit_menu->setObjectName(QStringLiteral("menuEdit"));
+    edit_menu->addAction(file_actions_->GetAction(KeyAction::CopyImage));
+    edit_menu->addAction(thumbnails_->GetAction(KeyAction::SelectAll));
 
     QMenu* view_menu = menuBar()->addMenu(tr("&View"));
     view_menu->setObjectName(QStringLiteral("menuView"));
@@ -495,6 +529,42 @@ void MainWindow::OnSortChanged()
     sort.descending = sort_descending_->isChecked();
     settings_.SetSortOptions(sort);
     navigator_.SetSortOptions(sort, GetCurrentPath());
+}
+
+QMenu* MainWindow::CreateContextMenu(bool on_item)
+{
+    auto* menu = new QMenu(this);
+    QAction* show_in_file_manager = file_actions_->GetAction(KeyAction::ShowInExplorer);
+    if (on_item) {
+        menu->addAction(thumbnails_->GetAction(KeyAction::OpenSelected));
+        menu->addAction(file_actions_->GetAction(KeyAction::OpenExternally));
+        menu->addAction(show_in_file_manager);
+        menu->addSeparator();
+        menu->addAction(file_actions_->GetAction(KeyAction::CopyImage));
+        menu->addSeparator();
+        menu->addAction(file_actions_->GetAction(KeyAction::MoveToTrash));
+        return menu;
+    }
+    QMenu* sizes = menu->addMenu(tr("&Thumbnail Size"));
+    sizes->addAction(thumbnails_->GetAction(KeyAction::IncreaseSize));
+    sizes->addAction(thumbnails_->GetAction(KeyAction::DecreaseSize));
+    sizes->addSeparator();
+    sizes->addActions(thumbnail_sizes_->actions());
+    menu->addAction(show_filenames_);
+    QMenu* sort = menu->addMenu(tr("&Sort By"));
+    sort->addActions(sort_keys_->actions());
+    sort->addSeparator();
+    sort->addAction(sort_descending_);
+    menu->addSeparator();
+    menu->addAction(refresh_);
+    menu->addAction(show_in_file_manager);  // nothing selected: the folder itself
+    return menu;
+}
+
+void MainWindow::OnContextMenuRequested(const QPoint& global_pos, bool on_item)
+{
+    const std::unique_ptr<QMenu> menu(CreateContextMenu(on_item));
+    menu->exec(global_pos);
 }
 
 void MainWindow::OnThumbnailSizeChanged(int size)

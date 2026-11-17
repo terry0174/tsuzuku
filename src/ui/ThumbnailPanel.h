@@ -17,6 +17,7 @@
 #include "vfs/ContentNavigator.h"
 
 class QAction;
+class QContextMenuEvent;
 class QLabel;
 class QStackedLayout;
 
@@ -94,6 +95,8 @@ public:
     // The selected items, in the order of the view; several can be selected
     // with Ctrl, Shift, a rubber band or select all.
     QList<VfsNode> GetSelectedNodes() const;
+    // Whether the current item is selected too (Ctrl+click can take it out).
+    bool IsCurrentNodeSelected() const;
 
     // What the shortcuts do; public for the menus.
     void SelectAll();
@@ -111,6 +114,11 @@ signals:
     // The thumbnail size changed, by the shortcuts, Ctrl+wheel or
     // SetThumbnailSize().
     void ThumbnailSizeChanged(int size);
+    // A context menu at global_pos, for the selected items (on_item) or for
+    // the empty space: a right click on an item that is not selected selects
+    // it alone first, one on the empty space clears the selection; the menu
+    // key and Shift+F10 show it at the current item.
+    void ContextMenuRequested(const QPoint& global_pos, bool on_item);
     // The thumbnails in view of a new location are made, or failed, or there
     // are none: once per location.
     void FirstScreenShown();
@@ -130,6 +138,7 @@ private:
     void ShowList();
     void ShowMessage(const QString& message, const QString& detail = QString());
     void UpdateCellSize();
+    void OnContextMenu(const QContextMenuEvent& event);
     // Goes steps sizes up, or down when negative, keeping the item under
     // mouse (or else the current item) at the same height in the view.
     void StepThumbnailSize(int steps, std::optional<QPoint> mouse = std::nullopt);

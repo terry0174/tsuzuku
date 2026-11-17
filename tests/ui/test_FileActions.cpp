@@ -1,0 +1,368 @@
+#include <QAction>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QListView>
+#include <QSignalSpy>
+#include <QTemporaryDir>
+#include <QTest>
+
+#include <memory>
+#include <utility>
+
+#include "../core/FakeShell.h"
+#include "../image/TestImages.h"
+#include "core/KeyboardShortcutManager.h"
+#include "core/Settings.h"
+#include "image/ImageLoader.h"
+#include "ui/FileActions.h"
+#include "ui/ThumbnailPanel.h"
+#include "utils/TaskScheduler.h"
+#include "vfs/ContentNavigator.h"
+#include "vfs/FileSystemBackend.h"
+#include "vfs/Vfs.h"
+
+namespace tsuzuku {
+
+namespace {
+
+// Answers the questions as told and keeps what goes on the clipboard.
+class FakeUi : public IFileActionsUi {
+public:
+    bool ConfirmDelete(const QList<VfsNode>& items, bool for_good, bool* dont_ask_again) override
+    {
+        confirmations.append({static_cast<int>(items.size()), for_good});
+        *dont_ask_again = tick_dont_ask_again;
+        return answer;
+    }
+    void ShowDeleteFailures(const QList<FileOperationFailure>& failures, bool /*for_good*/) override
+    {
+        shown_failures = failures;
+    }
+    bool ConfirmOpenMany(int count) override
+    {
+        open_many_asked = count;
+        return answer;
+    }
+    void SetClipboardImage(const QImage& image) override { clipboard = image; }
+
+    bool answer = true;
+    bool tick_dont_ask_again = false;
+    QList<std::pair<int, bool>> confirmations;  // item count, for good
+    QList<FileOperationFailure> shown_failures;
+    int open_many_asked = 0;
+    QImage clipboard;
+};
+
+}  // namespace
+
+class TestFileActions : public QObject {
+    Q_OBJECT
+
+private slots:
+    void init();
+    void cleanup();
+    void actions_enabled_followTheSelection();
+    void delete_confirmed_movesToTrashAndSelectsTheNextItem();
+    void delete_cancelled_deletesNothing();
+    void delete_dontAskAgain_turnsTheConfirmationOff();
+    void delete_forGood_alwaysAsksAndHasNoDontAskAgain();
+    void delete_lastItem_selectsThePreviousOne();
+    void delete_someFail_showsTheFailuresAndKeepsThem();
+    void deleteText_followsTheTrashSetting();
+    void copyImage_currentImage_putsTheDecodedImageOnTheClipboard();
+    void copyImage_brokenImage_saysWhyInTheStatusBar();
+    void copyImage_currentNotSelected_isDisabled();
+    void openExternally_moreThanTen_asksFirst();
+    void showInFileManager_givesTheFolderAndTheSelectedItems();
+
+private:
+    QString Data(const QString& name) const { return data_->filePath(name); }
+    QAction* Action(const char* name) const
+    {
+        return window_->findChild<QAction*>(QLatin1String(name));
+    }
+    QListView* List() const
+    {
+        return panel_->findChild<QListView*>(QStringLiteral("thumbnailList"));
+    }
+    void NavigateAndWait();
+    // Selects these rows only; the first becomes the current item.
+    void Select(const QList<int>& rows);
+    // Deletes the selection and waits for the folder to be listed again.
+    void DeleteAndWait();
+
+    std::unique_ptr<QTemporaryDir> data_;
+    std::unique_ptr<QTemporaryDir> config_;
+    std::unique_ptr<Settings> settings_;
+    FileSystemBackend backend_;
+    std::unique_ptr<Vfs> vfs_;
+    std::unique_ptr<ContentNavigator> navigator_;
+    std::unique_ptr<ImageLoader> loader_;
+    std::unique_ptr<KeyboardShortcutManager> shortcuts_;
+    std::unique_ptr<QWidget> window_;
+    ThumbnailPanel* panel_ = nullptr;  // in window_
+    FakeShell shell_;
+    FakeUi ui_;
+    std::unique_ptr<FileActions> actions_;
+    // Declared last, destroyed first: it waits for the tasks, which post
+    // their results to the actions.
+    std::unique_ptr<TaskScheduler> scheduler_;
+};
+
+void TestFileActions::init()
+{
+    // A folder, twelve images and a broken one:
+    // Vol 1, 01.png ... 12.png, broken.jpg
+    data_ = std::make_unique<QTemporaryDir>();
+    QVERIFY(data_->isValid());
+    QVERIFY(QDir().mkpath(Data(QStringLiteral("Vol 1"))));
+    const QByteArray png = ReadTestImage(QStringLiteral("png/rgb.png"));
+    for (int i = 1; i <= 12; ++i) {
+        QFile file(Data(QStringLiteral("%1.png").arg(i, 2, 10, QLatin1Char('0'))));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write(png);
+    }
+    QFile broken(Data(QStringLiteral("broken.jpg")));
+    QVERIFY(broken.open(QIODevice::WriteOnly));
+    broken.write(ReadTestImage(QStringLiteral("broken/jpeg-corrupt.jpg")));
+    broken.close();
+
+    config_ = std::make_unique<QTemporaryDir>();
+    QVERIFY(config_->isValid());
+    settings_ = std::make_unique<Settings>(config_->filePath(QStringLiteral("settings.json")));
+    settings_->Load();
+
+    shell_ = FakeShell();
+    shell_.remove_files = true;
+    ui_ = FakeUi();
+    vfs_ = std::make_unique<Vfs>(backend_);
+    navigator_ = std::make_unique<ContentNavigator>(*vfs_);
+    loader_ = std::make_unique<ImageLoader>(*vfs_);
+    scheduler_ = std::make_unique<TaskScheduler>(2);
+    shortcuts_ = std::make_unique<KeyboardShortcutManager>();
+    window_ = std::make_unique<QWidget>();
+    panel_ = new ThumbnailPanel(*navigator_, 64, window_.get());
+    panel_->SetShortcuts(*shortcuts_);
+    actions_ = std::make_unique<FileActions>(*panel_, *navigator_, *settings_, shell_, ui_,
+                                             *loader_, *scheduler_, *shortcuts_, window_.get());
+}
+
+void TestFileActions::cleanup()
+{
+    scheduler_.reset();  // first: its tasks post to the actions
+    actions_.reset();
+    window_.reset();
+    shortcuts_.reset();
+    loader_.reset();
+    navigator_.reset();
+    vfs_.reset();
+    settings_.reset();
+}
+
+void TestFileActions::NavigateAndWait()
+{
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    navigator_->Navigate(VfsPath{data_->path(), QString()});
+    QVERIFY(ready.wait());
+}
+
+void TestFileActions::Select(const QList<int>& rows)
+{
+    QItemSelectionModel* selection = List()->selectionModel();
+    selection->clearSelection();
+    if (rows.isEmpty()) {
+        return;
+    }
+    selection->setCurrentIndex(List()->model()->index(rows.first(), 0),
+                               QItemSelectionModel::ClearAndSelect);
+    for (const int row : rows) {
+        selection->select(List()->model()->index(row, 0), QItemSelectionModel::Select);
+    }
+}
+
+void TestFileActions::DeleteAndWait()
+{
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    actions_->DeleteSelected();
+    QVERIFY(ready.wait());
+}
+
+void TestFileActions::actions_enabled_followTheSelection()
+{
+    QAction* open = Action("action_global_open_externally");
+    QAction* show = Action("action_global_show_in_explorer");
+    QAction* copy = Action("action_global_copy_image");
+    QAction* remove = Action("action_global_move_to_trash");
+    QVERIFY(open && show && copy && remove);
+    QVERIFY(!show->isEnabled());  // no location yet
+    NavigateAndWait();
+    Select({0});  // the folder
+    QVERIFY(open->isEnabled() && show->isEnabled() && remove->isEnabled());
+    QVERIFY(!copy->isEnabled());
+    Select({1, 2});  // two images, the first current
+    QVERIFY(copy->isEnabled() && remove->isEnabled());
+    Select({});
+    QVERIFY(!open->isEnabled() && !remove->isEnabled() && !copy->isEnabled());
+    QVERIFY(show->isEnabled());  // the folder itself
+}
+
+void TestFileActions::delete_confirmed_movesToTrashAndSelectsTheNextItem()
+{
+    NavigateAndWait();
+    Select({2});  // 02.png
+    DeleteAndWait();
+    QCOMPARE(ui_.confirmations, (QList<std::pair<int, bool>>{{1, false}}));
+    QCOMPARE(shell_.trashed, QStringList{Data(QStringLiteral("02.png"))});
+    QVERIFY(!QFileInfo::exists(Data(QStringLiteral("02.png"))));
+    QCOMPARE(panel_->GetCurrentNode()->name, QStringLiteral("03.png"));
+}
+
+void TestFileActions::delete_cancelled_deletesNothing()
+{
+    NavigateAndWait();
+    Select({1, 2});
+    ui_.answer = false;
+    actions_->DeleteSelected();
+    QCOMPARE(ui_.confirmations.size(), 1);
+    QVERIFY(shell_.trashed.isEmpty());
+    QVERIFY(QFileInfo::exists(Data(QStringLiteral("01.png"))));
+}
+
+void TestFileActions::delete_dontAskAgain_turnsTheConfirmationOff()
+{
+    NavigateAndWait();
+    QSignalSpy changed(actions_.get(), &FileActions::SettingsChanged);
+    ui_.tick_dont_ask_again = true;
+    Select({1});
+    DeleteAndWait();
+    QVERIFY(!settings_->GetConfirmMoveToTrash());
+    QCOMPARE(changed.count(), 1);
+    Select({1});  // 02.png now
+    DeleteAndWait();
+    QCOMPARE(ui_.confirmations.size(), 1);  // not asked again
+    QCOMPARE(shell_.trashed.size(), 2);
+}
+
+void TestFileActions::delete_forGood_alwaysAsksAndHasNoDontAskAgain()
+{
+    settings_->SetUseTrash(false);
+    settings_->SetConfirmMoveToTrash(false);  // only for the trash
+    NavigateAndWait();
+    ui_.tick_dont_ask_again = true;  // there is no such box: ignored
+    Select({1});
+    DeleteAndWait();
+    Select({1});
+    DeleteAndWait();
+    QCOMPARE(ui_.confirmations, (QList<std::pair<int, bool>>{{1, true}, {1, true}}));
+    QCOMPARE(shell_.deleted,
+             (QStringList{Data(QStringLiteral("01.png")), Data(QStringLiteral("02.png"))}));
+    QVERIFY(shell_.trashed.isEmpty());
+}
+
+void TestFileActions::delete_lastItem_selectsThePreviousOne()
+{
+    NavigateAndWait();
+    Select({13});  // broken.jpg, the last
+    DeleteAndWait();
+    QCOMPARE(panel_->GetCurrentNode()->name, QStringLiteral("12.png"));
+}
+
+void TestFileActions::delete_someFail_showsTheFailuresAndKeepsThem()
+{
+    shell_.failing.insert(Data(QStringLiteral("02.png")));
+    NavigateAndWait();
+    Select({1, 2});
+    DeleteAndWait();
+    QCOMPARE(ui_.shown_failures.size(), 1);
+    QCOMPARE(ui_.shown_failures[0].path, Data(QStringLiteral("02.png")));
+    QCOMPARE(ui_.shown_failures[0].reason, QStringLiteral("in use"));
+    QVERIFY(!QFileInfo::exists(Data(QStringLiteral("01.png"))));
+    QVERIFY(QFileInfo::exists(Data(QStringLiteral("02.png"))));
+    QCOMPARE(panel_->GetCurrentNode()->name, QStringLiteral("02.png"));
+}
+
+void TestFileActions::deleteText_followsTheTrashSetting()
+{
+    QAction* remove = Action("action_global_move_to_trash");
+    const QString to_trash = remove->text();
+    settings_->SetUseTrash(false);
+    actions_->OnSettingsChanged();
+    QCOMPARE(remove->text(), QStringLiteral("&Delete"));
+    settings_->SetUseTrash(true);
+    actions_->OnSettingsChanged();
+    QCOMPARE(remove->text(), to_trash);
+    QVERIFY(to_trash != QStringLiteral("&Delete"));
+}
+
+void TestFileActions::copyImage_currentImage_putsTheDecodedImageOnTheClipboard()
+{
+    NavigateAndWait();
+    Select({1});  // 01.png
+    QSignalSpy status(actions_.get(), &FileActions::StatusMessage);
+    actions_->CopyImage();
+    QTRY_VERIFY(!ui_.clipboard.isNull());
+    QCOMPARE(ui_.clipboard.size(), QSize(64, 48));
+    QVERIFY(!status.isEmpty());
+    QVERIFY2(status.last().first().toString().contains(QLatin1String("01.png")),
+             qPrintable(status.last().first().toString()));
+}
+
+void TestFileActions::copyImage_brokenImage_saysWhyInTheStatusBar()
+{
+    NavigateAndWait();
+    Select({13});  // broken.jpg
+    QSignalSpy status(actions_.get(), &FileActions::StatusMessage);
+    actions_->CopyImage();
+    QTRY_VERIFY(!status.isEmpty() &&
+                status.last().first().toString().startsWith(QLatin1String("Cannot copy")));
+    QVERIFY(ui_.clipboard.isNull());
+}
+
+void TestFileActions::copyImage_currentNotSelected_isDisabled()
+{
+    NavigateAndWait();
+    Select({1});
+    List()->selectionModel()->select(List()->model()->index(1, 0), QItemSelectionModel::Deselect);
+    QCOMPARE(panel_->GetCurrentNode()->name, QStringLiteral("01.png"));  // still current
+    QVERIFY(!Action("action_global_copy_image")->isEnabled());
+}
+
+void TestFileActions::openExternally_moreThanTen_asksFirst()
+{
+    NavigateAndWait();
+    Select({1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11});
+    ui_.answer = false;
+    actions_->OpenExternally();
+    QCOMPARE(ui_.open_many_asked, 11);
+    QVERIFY(shell_.opened.isEmpty());
+    ui_.answer = true;
+    actions_->OpenExternally();
+    QCOMPARE(shell_.opened.size(), 11);
+    // Ten or fewer: not asked.
+    ui_.open_many_asked = 0;
+    Select({1, 2});
+    actions_->OpenExternally();
+    QCOMPARE(ui_.open_many_asked, 0);
+    QCOMPARE(shell_.opened.size(), 13);
+}
+
+void TestFileActions::showInFileManager_givesTheFolderAndTheSelectedItems()
+{
+    NavigateAndWait();
+    Select({1, 3});
+    actions_->ShowInFileManager();
+    Select({});
+    actions_->ShowInFileManager();
+    QCOMPARE(shell_.shown.size(), 2);
+    QCOMPARE(shell_.shown[0].first, data_->path());
+    QCOMPARE(shell_.shown[0].second,
+             (QStringList{Data(QStringLiteral("01.png")), Data(QStringLiteral("03.png"))}));
+    QCOMPARE(shell_.shown[1].first, data_->path());
+    QVERIFY(shell_.shown[1].second.isEmpty());
+}
+
+}  // namespace tsuzuku
+
+QTEST_MAIN(tsuzuku::TestFileActions)
+#include "test_FileActions.moc"

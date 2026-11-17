@@ -3,70 +3,18 @@
 #include <QFileInfo>
 #include <QProcess>
 #include <QRegularExpression>
-#include <QSet>
 #include <QTemporaryDir>
 #include <QTest>
 
 #include <memory>
 #include <utility>
 
+#include "FakeShell.h"
 #include "core/FileOperations.h"
 
 namespace tsuzuku {
 
 namespace {
-
-// Records what the file operations ask of the system, and fails for the
-// paths (or programs) in failing, without touching the system.
-class FakeShell : public IFileSystemShell {
-public:
-    bool MoveToTrash(const QString& path, QString* error) override
-    {
-        if (failing.contains(path)) {
-            *error = QStringLiteral("in use");
-            return false;
-        }
-        trashed << path;
-        return true;
-    }
-    bool DeletePermanently(const QString& path, QString* error) override
-    {
-        if (failing.contains(path)) {
-            *error = QStringLiteral("in use");
-            return false;
-        }
-        deleted << path;
-        return true;
-    }
-    bool ShowInFileManager(const QString& folder, const QStringList& files) override
-    {
-        shown.append({folder, files});
-        return true;
-    }
-    bool OpenWithAssociatedProgram(const QString& path) override
-    {
-        if (failing.contains(path)) {
-            return false;
-        }
-        opened << path;
-        return true;
-    }
-    bool StartProgram(const QString& program, const QStringList& arguments) override
-    {
-        if (failing.contains(program)) {
-            return false;
-        }
-        started.append({program, arguments});
-        return true;
-    }
-
-    QSet<QString> failing;
-    QStringList trashed;
-    QStringList deleted;
-    QStringList opened;
-    QList<std::pair<QString, QStringList>> shown;
-    QList<std::pair<QString, QStringList>> started;
-};
 
 void CreateFile(const QString& path)
 {

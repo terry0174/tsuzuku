@@ -2,6 +2,7 @@
 
 #include <QAction>
 #include <QApplication>
+#include <QContextMenuEvent>
 #include <QEvent>
 #include <QKeyEvent>
 #include <QLabel>
@@ -316,6 +317,31 @@ QList<VfsNode> ThumbnailPanel::GetSelectedNodes() const
     return nodes;
 }
 
+bool ThumbnailPanel::IsCurrentNodeSelected() const
+{
+    const QModelIndex current = list_->currentIndex();
+    return current.isValid() && list_->selectionModel()->isSelected(current);
+}
+
+void ThumbnailPanel::OnContextMenu(const QContextMenuEvent& event)
+{
+    QItemSelectionModel* selection = list_->selectionModel();
+    QPoint pos;  // in the viewport
+    if (event.reason() == QContextMenuEvent::Keyboard) {
+        const QRect current = list_->visualRect(list_->currentIndex());
+        pos = list_->viewport()->rect().intersects(current) ? current.center() : QPoint();
+    } else {
+        pos = event.pos();
+        const QModelIndex index = list_->indexAt(pos);
+        if (!index.isValid()) {
+            selection->clearSelection();
+        } else if (!selection->isSelected(index)) {
+            selection->setCurrentIndex(index, QItemSelectionModel::ClearAndSelect);
+        }
+    }
+    emit ContextMenuRequested(list_->viewport()->mapToGlobal(pos), selection->hasSelection());
+}
+
 void ThumbnailPanel::SetShortcuts(KeyboardShortcutManager& shortcuts)
 {
     const auto make = [this, &shortcuts](KeyAction action, auto handler) {
@@ -380,6 +406,12 @@ bool ThumbnailPanel::eventFilter(QObject* watched, QEvent* event)
     }
     if (watched == list_->viewport() && event->type() == QEvent::Resize) {
         ScheduleRequests();  // more or fewer items in view
+    }
+    // From the mouse to the viewport, from the keyboard to the list.
+    if ((watched == list_ || watched == list_->viewport()) &&
+        event->type() == QEvent::ContextMenu) {
+        OnContextMenu(*static_cast<QContextMenuEvent*>(event));
+        return true;
     }
     if (watched == list_->viewport() && event->type() == QEvent::Wheel) {
         const auto* wheel = static_cast<QWheelEvent*>(event);

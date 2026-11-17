@@ -17,12 +17,16 @@ class QAction;
 class QActionGroup;
 class QLabel;
 class QLineEdit;
+class QMenu;
 class QStackedWidget;
 class QToolBar;
 
 namespace tsuzuku {
 
 class AppPaths;
+class FileActions;
+class IFileActionsUi;
+class IFileSystemShell;
 class Settings;
 class TaskScheduler;
 class ThumbnailPanel;
@@ -32,9 +36,10 @@ class ThumbnailService;
 // navigation tool bar with the current location, the stack of views (the
 // thumbnail view for now) and the status bar with the item counts. It owns the
 // virtual file system and the navigator that the views follow, what makes the
-// thumbnails (docs/milestones/M5-thumbnails.md), and the errors of the current
-// location. The window size and position, and the sort order, are saved in the
-// settings.
+// thumbnails (docs/milestones/M5-thumbnails.md), the file operations
+// (docs/milestones/M6-thumbnail-mode.md) and the errors of the current
+// location. The window size and position, the sort order and the view's
+// options are saved in the settings.
 class MainWindow : public QMainWindow {
     Q_OBJECT
 
@@ -67,6 +72,11 @@ public:
     // the prompt to open something is shown instead of an error.
     void OpenLastLocation();
 
+    // The context menu of the thumbnail view (docs/milestones/
+    // M6-thumbnail-mode.md, 圖 2 and 3): for the selected items, or for the
+    // empty space. The caller owns it.
+    QMenu* CreateContextMenu(bool on_item);
+
 signals:
     void LoadingFinished();
 
@@ -90,6 +100,7 @@ private:
     void OnSelectionChanged();
     void OnItemActivated(const VfsNode& node);
     void OnSortChanged();
+    void OnContextMenuRequested(const QPoint& global_pos, bool on_item);
     // The view's thumbnail size changed: saved, and checked in the menu.
     void OnThumbnailSizeChanged(int size);
     // Saves the settings shortly after they change; changes in a row are
@@ -112,8 +123,12 @@ private:
     Vfs vfs_{file_system_};
     ContentNavigator navigator_{vfs_};
     // The scheduler waits for its tasks when destroyed: declared after what
-    // they use (the loader and the file system), so that it goes first.
+    // they use (the loader and the file system, the file actions to which the
+    // copied images go), so that it goes first.
     ImageLoader image_loader_{vfs_};
+    std::unique_ptr<IFileSystemShell> shell_;
+    std::unique_ptr<IFileActionsUi> file_actions_ui_;
+    std::unique_ptr<FileActions> file_actions_;
     std::unique_ptr<TaskScheduler> scheduler_;
     std::unique_ptr<ThumbnailService> thumbnail_service_;
     ErrorCenter errors_;

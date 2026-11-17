@@ -1,4 +1,5 @@
 #include <QApplication>
+#include <QContextMenuEvent>
 #include <QLabel>
 #include <QListView>
 #include <QRegularExpression>
@@ -59,6 +60,10 @@ private slots:
     void wheel_withoutCtrl_keepsTheSize();
     void sizeShortcuts_currentItem_staysInView();
     void ctrlWheel_itemUnderTheMouse_staysUnderTheMouse();
+    void contextMenu_onUnselectedItem_selectsItAndAsksForTheItemMenu();
+    void contextMenu_onSelectedItem_keepsTheSelection();
+    void contextMenu_onEmptySpace_clearsTheSelectionAndAsksForTheViewMenu();
+    void contextMenu_fromKeyboard_isForTheSelection();
     void setThumbnailSize_smaller_shrinksCells();
     void setFont_larger_makesCellsTaller();
     void computeLayout_size200_squareThumbnailAndTwoLines();
@@ -499,6 +504,61 @@ void TestThumbnailPanel::ctrlWheel_itemUnderTheMouse_staysUnderTheMouse()
                             .arg(rect.top())
                             .arg(rect.bottom())
                             .arg(mouse.y())));
+}
+
+void TestThumbnailPanel::contextMenu_onUnselectedItem_selectsItAndAsksForTheItemMenu()
+{
+    NavigateAndWait(work_);  // 第1卷 selected
+    QSignalSpy requested(panel_.get(), &ThumbnailPanel::ContextMenuRequested);
+    const QPoint pos = List()->visualRect(Model()->index(2)).center();
+    QContextMenuEvent event(QContextMenuEvent::Mouse, pos, List()->viewport()->mapToGlobal(pos));
+    QApplication::sendEvent(List()->viewport(), &event);
+    QCOMPARE(requested.count(), 1);
+    QCOMPARE(requested[0][0].toPoint(), List()->viewport()->mapToGlobal(pos));
+    QCOMPARE(requested[0][1].toBool(), true);
+    QCOMPARE(Names(panel_->GetSelectedNodes()), QStringList{QStringLiteral("001.jpg")});
+    QCOMPARE(panel_->GetCurrentNode()->name, QStringLiteral("001.jpg"));
+}
+
+void TestThumbnailPanel::contextMenu_onSelectedItem_keepsTheSelection()
+{
+    NavigateAndWait(work_);
+    List()->selectionModel()->select(Model()->index(2), QItemSelectionModel::Select);
+    QSignalSpy requested(panel_.get(), &ThumbnailPanel::ContextMenuRequested);
+    const QPoint pos = List()->visualRect(Model()->index(2)).center();
+    QContextMenuEvent event(QContextMenuEvent::Mouse, pos, List()->viewport()->mapToGlobal(pos));
+    QApplication::sendEvent(List()->viewport(), &event);
+    QCOMPARE(requested.count(), 1);
+    QCOMPARE(requested[0][1].toBool(), true);
+    QCOMPARE(panel_->GetSelectedNodes().size(), 2);
+}
+
+void TestThumbnailPanel::contextMenu_onEmptySpace_clearsTheSelectionAndAsksForTheViewMenu()
+{
+    NavigateAndWait(work_);  // four items in the first row
+    QSignalSpy requested(panel_.get(), &ThumbnailPanel::ContextMenuRequested);
+    const QPoint pos = List()->viewport()->rect().bottomRight() - QPoint(5, 5);
+    QVERIFY(!List()->indexAt(pos).isValid());
+    QContextMenuEvent event(QContextMenuEvent::Mouse, pos, List()->viewport()->mapToGlobal(pos));
+    QApplication::sendEvent(List()->viewport(), &event);
+    QCOMPARE(requested.count(), 1);
+    QCOMPARE(requested[0][1].toBool(), false);
+    QVERIFY(panel_->GetSelectedNodes().isEmpty());
+}
+
+void TestThumbnailPanel::contextMenu_fromKeyboard_isForTheSelection()
+{
+    NavigateAndWait(work_);
+    QSignalSpy requested(panel_.get(), &ThumbnailPanel::ContextMenuRequested);
+    // The menu key: sent to the list with the focus, at no particular place.
+    QContextMenuEvent event(QContextMenuEvent::Keyboard, QPoint(), QPoint());
+    QApplication::sendEvent(List(), &event);
+    QCOMPARE(requested.count(), 1);
+    QCOMPARE(requested[0][1].toBool(), true);
+    // Shown at the current item.
+    const QRect item = List()->visualRect(Model()->index(0));
+    QVERIFY(QRect(List()->viewport()->mapToGlobal(item.topLeft()), item.size())
+                .contains(requested[0][0].toPoint()));
 }
 
 void TestThumbnailPanel::enterKeyOfKeypad_onItem_emitsItemActivated()

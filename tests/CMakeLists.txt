@@ -39,7 +39,7 @@ tsuzuku_add_test(test_CommandLine
     LIBRARIES tsuzuku_core
 )
 tsuzuku_add_test(test_FileOperations
-    SOURCES core/test_FileOperations.cpp
+    SOURCES core/test_FileOperations.cpp core/FakeShell.h
     LIBRARIES tsuzuku_core
 )
 tsuzuku_add_test(test_KeyboardShortcutManager
@@ -174,6 +174,10 @@ tsuzuku_add_test(test_Screenshot
 )
 tsuzuku_add_test(test_ThumbnailModel
     SOURCES ui/test_ThumbnailModel.cpp image/TestImages.h vfs/FakeBackend.h
+    LIBRARIES tsuzuku_ui
+)
+tsuzuku_add_test(test_FileActions
+    SOURCES ui/test_FileActions.cpp core/FakeShell.h image/TestImages.h
     LIBRARIES tsuzuku_ui
 )
 tsuzuku_add_test(test_ThumbnailPanel

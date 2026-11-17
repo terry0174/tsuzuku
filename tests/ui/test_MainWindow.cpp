@@ -8,6 +8,7 @@
 #include <QFile>
 #include <QFontMetrics>
 #include <QJsonDocument>
+#include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListView>
@@ -51,6 +52,10 @@ private slots:
     void viewMenu_thumbnailSizeStep_changesTheView();
     void viewMenu_showFilenames_togglesTheNamesAndIsSaved();
     void construct_namesHiddenInSettings_startsWithoutNames();
+    void menus_fileAndEdit_haveTheFileOperations();
+    void contextMenu_forItems_hasTheItemActions();
+    void contextMenu_forEmptySpace_hasTheViewActions();
+    void locationField_deleteKey_isNotTheDeleteShortcut();
     void navigationActions_afterNavigating_followTheHistory();
     void activate_folder_entersIt();
     void activate_archive_saysNotSupportedYet();
@@ -379,6 +384,69 @@ void TestMainWindow::construct_namesHiddenInSettings_startsWithoutNames()
     const ThumbnailPanel* panel = window.findChild<ThumbnailPanel*>();
     QVERIFY(!Action(window, "actionShowFilenames")->isChecked());
     QCOMPARE(panel->GetCellSize().height(), panel->GetCellSize().width());
+}
+
+void TestMainWindow::menus_fileAndEdit_haveTheFileOperations()
+{
+    MainWindow window(*settings_, paths_);
+    const QMenu* file = window.findChild<QMenu*>(QStringLiteral("menuFile"));
+    const QMenu* edit = window.findChild<QMenu*>(QStringLiteral("menuEdit"));
+    QVERIFY(file != nullptr && edit != nullptr);
+    for (const char* name : {"action_global_open_externally", "action_global_show_in_explorer",
+                             "action_global_move_to_trash"}) {
+        QVERIFY2(file->actions().contains(Action(window, name)), name);
+    }
+    QVERIFY(edit->actions().contains(Action(window, "action_global_copy_image")));
+    QVERIFY(edit->actions().contains(Action(window, "action_thumbnail_mode_select_all")));
+}
+
+void TestMainWindow::contextMenu_forItems_hasTheItemActions()
+{
+    MainWindow window(*settings_, paths_);
+    const std::unique_ptr<QMenu> menu(window.CreateContextMenu(true));
+    for (const char* name : {"action_thumbnail_mode_open_selected", "action_global_open_externally",
+                             "action_global_show_in_explorer", "action_global_copy_image",
+                             "action_global_move_to_trash"}) {
+        QVERIFY2(menu->actions().contains(Action(window, name)), name);
+    }
+}
+
+void TestMainWindow::contextMenu_forEmptySpace_hasTheViewActions()
+{
+    MainWindow window(*settings_, paths_);
+    const std::unique_ptr<QMenu> menu(window.CreateContextMenu(false));
+    const QList<QAction*> actions = menu->actions();
+    QVERIFY(actions.contains(Action(window, "actionShowFilenames")));
+    QVERIFY(actions.contains(Action(window, "action_global_refresh")));
+    QVERIFY(actions.contains(Action(window, "action_global_show_in_explorer")));
+    QVERIFY(!actions.contains(Action(window, "action_global_move_to_trash")));
+    // The thumbnail sizes and the sort order, as submenus.
+    QStringList submenus;
+    for (const QAction* action : actions) {
+        if (action->menu() != nullptr) {
+            for (const QAction* item : action->menu()->actions()) {
+                submenus << item->objectName();
+            }
+        }
+    }
+    QVERIFY(submenus.contains(QStringLiteral("actionThumbnailSize200")));
+    QVERIFY(submenus.contains(QStringLiteral("actionSortByName")));
+}
+
+void TestMainWindow::locationField_deleteKey_isNotTheDeleteShortcut()
+{
+    // The location field takes Delete (as it takes Ctrl+C), so that pressing
+    // it there never deletes the selected items.
+    MainWindow window(*settings_, paths_);
+    QLineEdit* location = window.findChild<QLineEdit*>(QStringLiteral("locationEdit"));
+    QKeyEvent override(QEvent::ShortcutOverride, Qt::Key_Delete, Qt::NoModifier);
+    override.ignore();
+    QApplication::sendEvent(location, &override);
+    QVERIFY(override.isAccepted());
+    QKeyEvent copy(QEvent::ShortcutOverride, Qt::Key_C, Qt::ControlModifier);
+    copy.ignore();
+    QApplication::sendEvent(location, &copy);
+    QVERIFY(copy.isAccepted());
 }
 
 void TestMainWindow::navigationActions_afterNavigating_followTheHistory()
