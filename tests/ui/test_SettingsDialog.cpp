@@ -1,6 +1,7 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QFont>
+#include <QHeaderView>
 #include <QJsonObject>
 #include <QKeySequenceEdit>
 #include <QLabel>
@@ -53,6 +54,7 @@ private slots:
     void fontSize_note_saysItAppliesWhenClosed();
     void construct_withShortcuts_hasTheShortcutsTabBeforeAdvanced();
     void shortcuts_list_hasTheActionsThatWorkNow();
+    void shortcuts_columns_canBeResizedByHand();
     void shortcuts_recorded_isAppliedSavedAndSignalled();
     void shortcuts_recorded_keepsEntriesThisVersionDoesNotKnow();
     void shortcuts_conflict_isNotAppliedUntilReplaced();
@@ -145,6 +147,31 @@ void TestSettingsDialog::shortcuts_list_hasTheActionsThatWorkNow()
              Native(QKeySequence(Qt::Key_F5)));
     // Full screen comes with the preview mode (M7).
     QVERIFY(ShortcutItem(dialog, QStringLiteral("Toggle Full Screen")) == nullptr);
+}
+
+void TestSettingsDialog::shortcuts_columns_canBeResizedByHand()
+{
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+    QTabWidget* tabs = Find<QTabWidget>(dialog, "settingsTabs");
+    for (int i = 0; i < tabs->count(); ++i) {
+        if (tabs->tabText(i) == QLatin1String("&Keyboard Shortcuts")) {
+            tabs->setCurrentIndex(i);
+        }
+    }
+    dialog.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&dialog));
+    const QTreeWidget* tree = Find<QTreeWidget>(dialog, "shortcutTree");
+    QHeaderView* header = tree->header();
+    // The line between the columns can be dragged (M6-03); the shortcuts
+    // take the rest of the width.
+    QCOMPARE(header->sectionResizeMode(0), QHeaderView::Interactive);
+    QVERIFY(header->stretchLastSection());
+    // At first wide enough for the names of the actions.
+    QVERIFY(header->sectionSize(0) >=
+            static_cast<const QAbstractItemView*>(tree)->sizeHintForColumn(0));
+    const int total = header->sectionSize(0) + header->sectionSize(1);
+    header->resizeSection(0, header->sectionSize(0) - 40);
+    QCOMPARE(header->sectionSize(0) + header->sectionSize(1), total);
 }
 
 void TestSettingsDialog::shortcuts_recorded_isAppliedSavedAndSignalled()

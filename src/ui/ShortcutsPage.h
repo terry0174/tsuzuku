@@ -36,6 +36,9 @@ signals:
     // A shortcut changed (in the manager).
     void ShortcutsChanged();
 
+protected:
+    void showEvent(QShowEvent* event) override;
+
 private:
     void OnCurrentItemChanged();
     // Binds sequence to the selected action, or shows the conflict.
@@ -61,6 +64,7 @@ private:
     QLabel* conflict_ = nullptr;
     QPushButton* replace_ = nullptr;
     QKeySequence pending_;  // waiting for Replace
+    bool columns_sized_ = false;
 };
 
 }  // namespace tsuzuku

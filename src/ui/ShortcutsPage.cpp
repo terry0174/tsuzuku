@@ -5,6 +5,7 @@
 #include <QKeySequenceEdit>
 #include <QLabel>
 #include <QPushButton>
+#include <QShowEvent>
 #include <QTreeWidget>
 #include <QVBoxLayout>
 
@@ -50,9 +51,11 @@ ShortcutsPage::ShortcutsPage(KeyboardShortcutManager& shortcuts, QWidget* parent
     tree_->setObjectName(QStringLiteral("shortcutTree"));
     tree_->setColumnCount(2);
     tree_->setHeaderLabels({tr("Action"), tr("Shortcut")});
-    tree_->header()->setSectionResizeMode(0, QHeaderView::Stretch);
-    tree_->header()->setStretchLastSection(false);
-    tree_->header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+    // The line between the columns can be dragged (M6-03); the shortcuts
+    // take the rest of the width. The names get their width when the page is
+    // shown first (showEvent()).
+    tree_->header()->setSectionResizeMode(0, QHeaderView::Interactive);
+    tree_->header()->setStretchLastSection(true);
     for (const auto& [context, actions] : ListedActions()) {
         auto* group = new QTreeWidgetItem(tree_, {ContextText(context)});
         group->setFlags(Qt::ItemIsEnabled);  // a heading, not chosen
@@ -108,6 +111,17 @@ ShortcutsPage::ShortcutsPage(KeyboardShortcutManager& shortcuts, QWidget* parent
     UpdateRows();
     HideConflict();
     OnCurrentItemChanged();
+}
+
+void ShortcutsPage::showEvent(QShowEvent* event)
+{
+    QWidget::showEvent(event);
+    // In the font the controls have once shown (the size of the interface
+    // comes with the style sheet then); afterwards the user's width stays.
+    if (!columns_sized_) {
+        columns_sized_ = true;
+        tree_->resizeColumnToContents(0);
+    }
 }
 
 QString ShortcutsPage::ContextText(KeyContext context)
