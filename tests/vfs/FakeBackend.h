@@ -48,6 +48,14 @@ public:
         files_.insert(path, bytes);
     }
 
+    // Reading path throws an exception that is not a std::exception, as a
+    // library might, from now on.
+    void ThrowOnRead(const QString& path)
+    {
+        const QMutexLocker lock(&mutex_);
+        throwing_.insert(path);
+    }
+
     // Listing folder fails with kind from now on.
     void SetError(const QString& folder, VfsError::Kind kind)
     {
@@ -95,6 +103,9 @@ public:
     VfsData Read(const VfsPath& path, qint64 max_size) override
     {
         const QMutexLocker lock(&mutex_);
+        if (throwing_.contains(path.host)) {
+            throw 42;
+        }
         if (!files_.contains(path.host)) {
             return VfsData{{}, VfsError{VfsError::Kind::NotFound, path, QString()}};
         }
@@ -116,6 +127,7 @@ private:
     QHash<QString, QList<VfsNode>> folders_;
     QHash<QString, VfsError::Kind> errors_;
     QHash<QString, QByteArray> files_;
+    QSet<QString> throwing_;
     QSet<QString> blocked_;
     QWaitCondition unblocked_;
     int list_count_ = 0;

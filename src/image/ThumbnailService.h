@@ -11,6 +11,7 @@
 #include <QSize>
 #include <QStringList>
 
+#include <exception>
 #include <memory>
 #include <optional>
 
@@ -125,7 +126,14 @@ private:
     // Hands a job's result to the service, if it still exists. Any thread.
     static void Post(const std::shared_ptr<Receiver>& receiver, const Key& key,
                      const std::shared_ptr<Job>& job, Result result);
+    // Hands over a failure from an exception in a task (null when it was not
+    // a std::exception), so that the job ends. Never throws.
+    static void PostFailure(const std::shared_ptr<Receiver>& receiver, const Key& key,
+                            const std::shared_ptr<Job>& job, const VfsPath& path,
+                            LoadError::Stage stage, const std::exception* exception) noexcept;
     void OnJobDone(const Key& key, const std::shared_ptr<Job>& job, Result result);
+    // Logs the statistics of the batch and starts a new one when no job is left.
+    void FinishBatchIfIdle();
 
     Vfs& vfs_;
     const ImageLoader& loader_;

@@ -85,6 +85,7 @@ private slots:
     void request_unreadableImage_failsInTheReadStage();
     void request_truncatedImage_keepsTheWarnings();
     void request_otherKinds_areIgnored();
+    void request_unexpectedException_failsInsteadOfStayingUnfinished();
     void request_done_isNotLoadedAgain();
     void request_signal_arrivesOnTheMainThread();
     void request_newRequest_dropsTheJobsNoLongerWanted();
@@ -256,6 +257,23 @@ void TestThumbnailService::request_otherKinds_areIgnored()
                      Node(QStringLiteral("notes.txt"), NodeKind::Other)},
                     kBox);
     QCOMPARE(service.GetJobCount(), 0);
+}
+
+void TestThumbnailService::request_unexpectedException_failsInsteadOfStayingUnfinished()
+{
+    // An exception that is not a std::exception ends the job as a failure:
+    // the cell does not show "loading" until the program ends.
+    ThumbnailService service(*vfs_, *loader_, *scheduler_);
+    backend_->ThrowOnRead(JoinPath(kFolder, QStringLiteral("001.jpg")));
+    const VfsNode node = Node(QStringLiteral("001.jpg"), NodeKind::Image);
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("unknown exception")));
+    service.Request({node}, kBox);
+    QVERIFY(WaitForJobs(service));
+    const std::optional<Thumbnail> thumbnail = service.Find(node, kBox);
+    QVERIFY(thumbnail.has_value() && thumbnail->error.has_value());
+    QCOMPARE(thumbnail->error->stage, LoadError::Stage::Read);
+    QCOMPARE(thumbnail->error->reason, LoadError::Reason::Other);
+    QCOMPARE(thumbnail->error->path, node.path);
 }
 
 void TestThumbnailService::request_done_isNotLoadedAgain()

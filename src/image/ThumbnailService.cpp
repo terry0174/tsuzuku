@@ -5,6 +5,7 @@
 
 #include <atomic>
 #include <exception>
+#include <new>
 #include <utility>
 
 #include "diagnostics/LogCategories.h"
@@ -24,15 +25,19 @@ double Milliseconds(const QElapsedTimer& timer)
     return static_cast<double>(timer.nsecsElapsed()) / 1e6;
 }
 
-// A failure the loader did not report: an exception, for example when
-// memory runs out while reading a large file.
-LoadError Unexpected(const VfsPath& path, LoadError::Stage stage, const std::exception& exception)
+// A failure the loader did not report: an exception, for example when memory
+// runs out while reading a large file. exception: null when it was not a
+// std::exception.
+LoadError Unexpected(const VfsPath& path, LoadError::Stage stage, const std::exception* exception)
 {
     LoadError error;
     error.path = path;
     error.stage = stage;
-    error.reason = LoadError::Reason::OutOfMemory;
-    error.message = QString::fromLocal8Bit(exception.what());
+    error.reason = dynamic_cast<const std::bad_alloc*>(exception) != nullptr
+                       ? LoadError::Reason::OutOfMemory
+                       : LoadError::Reason::Other;
+    error.message = exception != nullptr ? QString::fromLocal8Bit(exception->what())
+                                         : QStringLiteral("unknown exception");
     error.time = QDateTime::currentDateTime();
     qCWarning(lcImage).noquote() << error.ToLogString();
     return error;
@@ -109,6 +114,7 @@ void ThumbnailService::Request(const QList<VfsNode>& nodes, QSize box)
             Start(node, key);
         }
     }
+    FinishBatchIfIdle();
 }
 
 std::optional<Thumbnail> ThumbnailService::Find(const VfsNode& node, QSize box)
@@ -138,6 +144,7 @@ void ThumbnailService::Forget(const QList<VfsNode>& nodes)
             ++it;
         }
     }
+    FinishBatchIfIdle();
 }
 
 ThumbnailService::JobStage ThumbnailService::GetJobStage(const VfsNode& node, QSize box) const
@@ -153,12 +160,13 @@ ThumbnailService::Key ThumbnailService::KeyFor(const VfsNode& node, QSize box)
 
 void ThumbnailService::Start(const VfsNode& node, const Key& key)
 {
-    if (jobs_.isEmpty() && !statistics_.timer.isValid()) {
+    if (!statistics_.timer.isValid()) {
         statistics_.timer.start();
     }
     auto job = std::make_shared<Job>();
     jobs_.insert(key, job);
-    // The tasks hold what they use, not the service, which may go first.
+    // The tasks hold what they use, not the service, which may go first. Any
+    // exception ends the job as a failure, so that it does not stay unfinished.
     scheduler_.Submit(
         TaskScheduler::Lane::Read, TaskScheduler::Priority::Thumbnail,
         [&vfs = vfs_, &loader = loader_, &scheduler = scheduler_, receiver = receiver_, job, key,
@@ -167,12 +175,11 @@ void ThumbnailService::Start(const VfsNode& node, const Key& key)
             if (token.IsCancelled()) {
                 return;
             }
-            QElapsedTimer timer;
-            timer.start();
-            Result result;
             VfsPath image = node.path;
-            std::optional<QByteArray> data;
             try {
+                QElapsedTimer timer;
+                timer.start();
+                Result result;
                 if (node.kind == NodeKind::Folder) {
                     const std::optional<VfsPath> cover = vfs.FindCover(node.path);
                     if (!cover) {
@@ -184,53 +191,56 @@ void ThumbnailService::Start(const VfsNode& node, const Key& key)
                     result.thumbnail.cover = image;
                 }
                 LoadError error;
-                data = loader.Read(image, &error);
+                std::optional<QByteArray> data = loader.Read(image, &error);
+                result.read_ms = Milliseconds(timer);
                 if (!data) {
                     result.thumbnail.error = error;
-                }
-            } catch (const std::exception& exception) {
-                result.thumbnail.error = Unexpected(image, LoadError::Stage::Read, exception);
-            }
-            result.read_ms = Milliseconds(timer);
-            if (!data) {
-                Post(receiver, key, job, std::move(result));
-                return;
-            }
-            if (token.IsCancelled()) {
-                return;
-            }
-            // Decoding on the decoding threads: this thread reads the next file.
-            job->stage = JobStage::Read;
-            scheduler.Submit(
-                TaskScheduler::Lane::Decode, TaskScheduler::Priority::Thumbnail,
-                [&loader, receiver, job, key, image, data = std::move(*data),
-                 result = std::move(result)](const TaskToken& decoding) mutable {
-                    if (decoding.IsCancelled()) {
-                        return;
-                    }
-                    job->stage = JobStage::Decoding;
-                    try {
-                        LoadOptions options;
-                        options.fit_within = key.box;
-                        LoadError error;
-                        std::optional<LoadedImage> loaded =
-                            loader.Decode(image, data, options, &error);
-                        if (loaded) {
-                            result.thumbnail.image = std::move(loaded->image);
-                            result.thumbnail.warnings = loaded->warnings;
-                            result.decode_ms = loaded->decode_ms;
-                            result.scale_ms = loaded->scale_ms;
-                        } else {
-                            result.thumbnail.error = error;
-                        }
-                    } catch (const std::exception& exception) {
-                        result.thumbnail.error =
-                            Unexpected(image, LoadError::Stage::Decode, exception);
-                    }
-                    data.clear();
                     Post(receiver, key, job, std::move(result));
-                },
-                job->token);
+                    return;
+                }
+                if (token.IsCancelled()) {
+                    return;
+                }
+                // Decoding on the decoding threads: this thread reads the next file.
+                job->stage = JobStage::Read;
+                scheduler.Submit(
+                    TaskScheduler::Lane::Decode, TaskScheduler::Priority::Thumbnail,
+                    [&loader, receiver, job, key, image, data = std::move(*data),
+                     result = std::move(result)](const TaskToken& decoding) mutable {
+                        if (decoding.IsCancelled()) {
+                            return;
+                        }
+                        job->stage = JobStage::Decoding;
+                        try {
+                            LoadOptions options;
+                            options.fit_within = key.box;
+                            LoadError error;
+                            std::optional<LoadedImage> loaded =
+                                loader.Decode(image, data, options, &error);
+                            data.clear();
+                            if (loaded) {
+                                result.thumbnail.image = std::move(loaded->image);
+                                result.thumbnail.warnings = loaded->warnings;
+                                result.decode_ms = loaded->decode_ms;
+                                result.scale_ms = loaded->scale_ms;
+                            } else {
+                                result.thumbnail.error = error;
+                            }
+                            Post(receiver, key, job, std::move(result));
+                        } catch (const std::exception& exception) {
+                            PostFailure(receiver, key, job, image, LoadError::Stage::Decode,
+                                        &exception);
+                        } catch (...) {
+                            PostFailure(receiver, key, job, image, LoadError::Stage::Decode,
+                                        nullptr);
+                        }
+                    },
+                    job->token);
+            } catch (const std::exception& exception) {
+                PostFailure(receiver, key, job, image, LoadError::Stage::Read, &exception);
+            } catch (...) {
+                PostFailure(receiver, key, job, image, LoadError::Stage::Read, nullptr);
+            }
         },
         job->token);
 }
@@ -279,8 +289,29 @@ void ThumbnailService::OnJobDone(const Key& key, const std::shared_ptr<Job>& job
     cache_.insert(key, new Thumbnail(std::move(result.thumbnail)), cost);
     emit ThumbnailChanged(key.path);
 
-    if (jobs_.isEmpty()) {
-        const int count = statistics_.made + statistics_.failed + statistics_.without_cover;
+    FinishBatchIfIdle();
+}
+
+void ThumbnailService::PostFailure(const std::shared_ptr<Receiver>& receiver, const Key& key,
+                                   const std::shared_ptr<Job>& job, const VfsPath& path,
+                                   LoadError::Stage stage, const std::exception* exception) noexcept
+{
+    try {
+        Result result;
+        result.thumbnail.error = Unexpected(path, stage, exception);
+        Post(receiver, key, job, std::move(result));
+    } catch (...) {
+        // Nothing more can be done: the job stays unfinished.
+    }
+}
+
+void ThumbnailService::FinishBatchIfIdle()
+{
+    if (!jobs_.isEmpty() || !statistics_.timer.isValid()) {
+        return;
+    }
+    const int count = statistics_.made + statistics_.failed + statistics_.without_cover;
+    if (count > 0) {
         qCDebug(lcImage).noquote()
             << QStringLiteral(
                    "Thumbnails: %1 made, %2 failed, %3 without a cover in %4 ms; on "
@@ -292,8 +323,9 @@ void ThumbnailService::OnJobDone(const Key& key, const std::shared_ptr<Job>& job
                    .arg(statistics_.read_ms / count, 0, 'f', 1)
                    .arg(statistics_.decode_ms / count, 0, 'f', 1)
                    .arg(statistics_.scale_ms / count, 0, 'f', 1);
-        statistics_ = Statistics{};
     }
+    // A new batch starts with the next job, also after the jobs were dropped.
+    statistics_ = Statistics{};
 }
 
 }  // namespace tsuzuku
