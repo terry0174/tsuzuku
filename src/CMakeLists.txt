@@ -25,6 +25,8 @@ qt_add_library(tsuzuku_core STATIC
     core/SingleInstance.cpp
     core/SingleInstance.h
     core/ThemePreference.h
+    core/UndoHistory.cpp
+    core/UndoHistory.h
     diagnostics/EnvironmentInfo.cpp
     diagnostics/EnvironmentInfo.h
     diagnostics/ErrorCenter.cpp

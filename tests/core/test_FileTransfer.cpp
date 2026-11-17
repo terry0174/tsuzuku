@@ -16,6 +16,7 @@
 #include <optional>
 #include <utility>
 
+#include "FakeJobControl.h"
 #include "FakeShell.h"
 #include "core/FileJob.h"
 #include "core/FileTransfer.h"
@@ -84,23 +85,6 @@ void RemoveFolderLink(const QString& link)
     QFile::remove(link);
 #endif
 }
-
-// Records the reports, and cancels once cancel_when() says so.
-class FakeControl : public IJobControl {
-public:
-    bool IsCanceled() const override { return canceled; }
-    void Report(const FileProgress& progress) override
-    {
-        reports << progress;
-        if (cancel_when && cancel_when(progress)) {
-            canceled = true;
-        }
-    }
-
-    bool canceled = false;
-    std::function<bool(const FileProgress&)> cancel_when;
-    QList<FileProgress> reports;
-};
 
 // Answers every conflict with choice.
 FileTransfer::ConflictDecider Always(ConflictChoice choice)
@@ -366,7 +350,7 @@ void TestFileTransfer::run_copyFile_copiesItWithItsTime()
         FileTransfer::Plan({source}, Path(QStringLiteral("b")), TransferMode::Copy);
     FakeShell shell;
     FileTransfer transfer(shell);
-    FakeControl control;
+    FakeJobControl control;
     QTest::ignoreMessage(QtInfoMsg,
                          QRegularExpression(QStringLiteral("Copied.*001\\.jpg.*->.*001\\.jpg")));
     const TransferResult result = transfer.Run(plan, control);
@@ -391,7 +375,7 @@ void TestFileTransfer::run_copyFolder_copiesAllItHolds()
                                                  Path(QStringLiteral("b")), TransferMode::Copy);
     FakeShell shell;
     FileTransfer transfer(shell);
-    FakeControl control;
+    FakeJobControl control;
     const TransferResult result = transfer.Run(plan, control);
     QVERIFY(result.failed.isEmpty());
     QCOMPARE(result.done.size(), 1);
@@ -407,7 +391,7 @@ void TestFileTransfer::run_copyNextToItself_makesACopy()
                                                  Path(QStringLiteral("a")), TransferMode::Copy);
     FakeShell shell;
     FileTransfer transfer(shell);
-    FakeControl control;
+    FakeJobControl control;
     const TransferResult result = transfer.Run(plan, control);
     QCOMPARE(result.done.size(), 1);
     QCOMPARE(result.done[0].target, Path(QStringLiteral("a/001 - Copy.jpg")));
@@ -425,7 +409,7 @@ void TestFileTransfer::run_move_movesTheItems()
                            Path(QStringLiteral("b")), TransferMode::Move);
     FakeShell shell;
     FileTransfer transfer(shell, SameVolume(true));
-    FakeControl control;
+    FakeJobControl control;
     QTest::ignoreMessage(QtInfoMsg,
                          QRegularExpression(QStringLiteral("Moved.*001\\.jpg.*->.*001\\.jpg")));
     QTest::ignoreMessage(QtInfoMsg, QRegularExpression(QStringLiteral("Moved.*第1卷.*->.*第1卷")));
@@ -457,7 +441,7 @@ void TestFileTransfer::run_moveToAnotherVolume_copiesThenDeletesTheSources()
                            Path(QStringLiteral("b")), TransferMode::Move);
     FakeShell shell;
     FileTransfer transfer(shell, SameVolume(false));
-    FakeControl control;
+    FakeJobControl control;
     const TransferResult result = transfer.Run(plan, control);
     QVERIFY2(result.failed.isEmpty(), qPrintable(result.failed.value(0).reason));
     QCOMPARE(result.done.size(), 2);
@@ -482,7 +466,7 @@ void TestFileTransfer::run_replace_movesTheItemThereToTheTrashFirst()
     FakeShell shell;
     shell.trash_folder = Path(QStringLiteral("trash"));
     FileTransfer transfer(shell);
-    FakeControl control;
+    FakeJobControl control;
     QTest::ignoreMessage(QtInfoMsg,
                          QRegularExpression(QStringLiteral("[Rr]eplaced.*trash.*001\\.jpg")));
     const TransferResult result = transfer.Run(plan, control);
@@ -508,7 +492,7 @@ void TestFileTransfer::run_replaceFails_leavesBothItems()
     shell.remove_files = true;
     shell.failing.insert(Path(QStringLiteral("b/001.jpg")));
     FileTransfer transfer(shell, SameVolume(true));
-    FakeControl control;
+    FakeJobControl control;
     QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("001\\.jpg.*in use")));
     const TransferResult result = transfer.Run(plan, control);
     QVERIFY(result.done.isEmpty());
@@ -532,7 +516,7 @@ void TestFileTransfer::run_replaceItemHoldingTheSource_isRefused()
     FakeShell shell;
     shell.remove_files = true;
     FileTransfer transfer(shell);
-    FakeControl control;
+    FakeJobControl control;
     const TransferResult result = transfer.Run(plan, control);
     QVERIFY(result.done.isEmpty());
     QCOMPARE(result.failed.size(), 1);
@@ -555,7 +539,7 @@ void TestFileTransfer::run_nameTakenSincePlanned_isNotWrittenOver()
     CreateFile(Path(QStringLiteral("b/第1卷/keep.jpg")));
     FakeShell shell;
     FileTransfer transfer(shell);
-    FakeControl control;
+    FakeJobControl control;
     const TransferResult result = transfer.Run(plan, control);
     QVERIFY(result.done.isEmpty());
     QCOMPARE(result.failed.size(), 2);
@@ -571,7 +555,7 @@ void TestFileTransfer::run_missingSource_failsWithAReason()
                            Path(QStringLiteral("b")), TransferMode::Copy);
     FakeShell shell;
     FileTransfer transfer(shell);
-    FakeControl control;
+    FakeJobControl control;
     QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("002\\.jpg")));
     const TransferResult result = transfer.Run(plan, control);
     QCOMPARE(result.done.size(), 1);
@@ -592,7 +576,7 @@ void TestFileTransfer::run_progress_countsItemsAndBytes()
                            Path(QStringLiteral("b")), TransferMode::Copy);
     FakeShell shell;
     FileTransfer transfer(shell);
-    FakeControl control;
+    FakeJobControl control;
     transfer.Run(plan, control);
     QVERIFY(!control.reports.isEmpty());
     // The folders count as items too.
@@ -623,7 +607,7 @@ void TestFileTransfer::run_cancelBetweenItems_keepsTheItemsDone()
                            Path(QStringLiteral("b")), TransferMode::Copy);
     FakeShell shell;
     FileTransfer transfer(shell);
-    FakeControl control;
+    FakeJobControl control;
     control.cancel_when = [this](const FileProgress& progress) {
         return progress.total_items > 0 && progress.current == Path(QStringLiteral("a/002.jpg"));
     };
@@ -644,7 +628,7 @@ void TestFileTransfer::run_cancelDuringAFile_deletesThePartCopied()
         FileTransfer::Plan({source}, Path(QStringLiteral("b")), TransferMode::Copy);
     FakeShell shell;
     FileTransfer transfer(shell);
-    FakeControl control;
+    FakeJobControl control;
     control.cancel_when = [](const FileProgress& progress) {
         return progress.done_bytes > 0;
     };
@@ -668,7 +652,7 @@ void TestFileTransfer::run_cancelDuringAFolder_keepsTheFilesCopied()
                                                  Path(QStringLiteral("b")), TransferMode::Copy);
     FakeShell shell;
     FileTransfer transfer(shell);
-    FakeControl control;
+    FakeJobControl control;
     control.cancel_when = [this](const FileProgress& progress) {
         return progress.current == Path(QStringLiteral("a/第1卷/002.jpg"));
     };
@@ -691,7 +675,7 @@ void TestFileTransfer::run_cancelDuringAMoveToAnotherVolume_leavesTheItem()
                            Path(QStringLiteral("b")), TransferMode::Move);
     FakeShell shell;
     FileTransfer transfer(shell, SameVolume(false));
-    FakeControl control;
+    FakeJobControl control;
     control.cancel_when = [this](const FileProgress& progress) {
         return progress.current == Path(QStringLiteral("a/第1卷/002.jpg"));
     };
@@ -720,7 +704,7 @@ void TestFileTransfer::run_folderLink_isNotFollowed()
                                                  Path(QStringLiteral("b")), TransferMode::Copy);
     FakeShell shell;
     FileTransfer transfer(shell);
-    FakeControl control;
+    FakeJobControl control;
     QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("連結")));
     const TransferResult result = transfer.Run(plan, control);
     QCOMPARE(result.done.size(), 1);

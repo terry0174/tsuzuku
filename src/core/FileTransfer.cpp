@@ -229,7 +229,8 @@ void Runner::Run(const QList<TransferItem>& items, const FileTransfer::SameVolum
         control_.Report(progress_);
         ItemWork work;
         work.item = &item;
-        work.rename = move_ && same_volume(item.source, folder);
+        // Each to its own folder: moving back (undo) goes to several.
+        work.rename = move_ && same_volume(item.source, QFileInfo(item.target).absolutePath());
         if (work.rename) {
             work.items = 1;
         } else {

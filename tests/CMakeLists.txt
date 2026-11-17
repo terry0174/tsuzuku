@@ -47,7 +47,11 @@ tsuzuku_add_test(test_FileOperations
     LIBRARIES tsuzuku_core
 )
 tsuzuku_add_test(test_FileTransfer
-    SOURCES core/test_FileTransfer.cpp core/FakeShell.h
+    SOURCES core/test_FileTransfer.cpp core/FakeJobControl.h core/FakeShell.h
+    LIBRARIES tsuzuku_core
+)
+tsuzuku_add_test(test_UndoHistory
+    SOURCES core/test_UndoHistory.cpp core/FakeJobControl.h core/FakeShell.h
     LIBRARIES tsuzuku_core
 )
 tsuzuku_add_test(test_KeyboardShortcutManager

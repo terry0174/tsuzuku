@@ -114,29 +114,52 @@
         <translation>%1 - 複製 (%2)</translation>
     </message>
     <message>
-        <location filename="../../src/core/FileTransfer.cpp" line="281"/>
+        <location filename="../../src/core/FileTransfer.cpp" line="282"/>
         <source>An item with the same name is there already.</source>
         <translation>已經有同名的項目。</translation>
     </message>
     <message>
-        <location filename="../../src/core/FileTransfer.cpp" line="285"/>
+        <location filename="../../src/core/FileTransfer.cpp" line="286"/>
         <source>It is inside the item it would replace.</source>
         <translation>它在要取代的項目裡面。</translation>
     </message>
     <message>
-        <location filename="../../src/core/FileTransfer.cpp" line="291"/>
+        <location filename="../../src/core/FileTransfer.cpp" line="292"/>
         <source>Cannot replace the item of the same name: %1</source>
         <translation>無法取代同名的項目：%1</translation>
     </message>
     <message>
-        <location filename="../../src/core/FileTransfer.cpp" line="336"/>
+        <location filename="../../src/core/FileTransfer.cpp" line="337"/>
         <source>Copied, but the original cannot be deleted: %1</source>
         <translation>已複製，但無法刪除原本的項目：%1</translation>
     </message>
     <message>
-        <location filename="../../src/core/FileTransfer.cpp" line="364"/>
+        <location filename="../../src/core/FileTransfer.cpp" line="365"/>
         <source>Links to folders are not copied.</source>
         <translation>指向資料夾的連結不會複製。</translation>
+    </message>
+</context>
+<context>
+    <name>UndoHistory</name>
+    <message>
+        <location filename="../../src/core/UndoHistory.cpp" line="43"/>
+        <source>&quot;%1&quot; is not there any more.</source>
+        <translation>「%1」已經不在了。</translation>
+    </message>
+    <message>
+        <location filename="../../src/core/UndoHistory.cpp" line="49"/>
+        <source>Another item is at &quot;%1&quot; now.</source>
+        <translation>「%1」的位置已經有其他項目。</translation>
+    </message>
+    <message>
+        <location filename="../../src/core/UndoHistory.cpp" line="56"/>
+        <source>&quot;%1&quot; is not in the Recycle Bin any more.</source>
+        <translation>「%1」已經不在資源回收筒中。</translation>
+    </message>
+    <message>
+        <location filename="../../src/core/UndoHistory.cpp" line="59"/>
+        <source>&quot;%1&quot; is not in the Trash any more.</source>
+        <translation>「%1」已經不在垃圾桶中。</translation>
     </message>
 </context>
 <context>
