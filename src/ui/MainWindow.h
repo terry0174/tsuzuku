@@ -7,7 +7,9 @@
 #include <optional>
 
 #include "core/KeyboardShortcutManager.h"
+#include "core/ThemePreference.h"
 #include "diagnostics/ErrorCenter.h"
+#include "diagnostics/LogLevel.h"
 #include "image/ImageLoader.h"
 #include "vfs/ContentNavigator.h"
 #include "vfs/FileSystemBackend.h"
@@ -77,6 +79,16 @@ public:
     // empty space. The caller owns it.
     QMenu* CreateContextMenu(bool on_item);
 
+    // Applies the settings as they are now (the settings dialog changed
+    // them): what changed is applied at once, and they are saved shortly.
+    // The language and the number of log files apply after a restart.
+    void ApplySettings();
+
+    // What the settings reach (tests).
+    const TaskScheduler& GetScheduler() const;
+    const ThumbnailService& GetThumbnailService() const;
+    const ImageLoader& GetImageLoader() const { return image_loader_; }
+
 signals:
     void LoadingFinished();
 
@@ -116,6 +128,7 @@ private:
     QString GetDialogFolder() const;
     void OnOpenLogFolder();
     void OnAbout();
+    void OnSettings();
 
     Settings& settings_;
     const AppPaths& paths_;
@@ -142,8 +155,14 @@ private:
     QLabel* selection_ = nullptr;
 
     bool opening_last_location_ = false;
+    // What ApplySettings() compares with, to apply only what changed.
+    QString startup_language_;
+    ThemePreference applied_theme_ = ThemePreference::Dark;
+    int applied_font_size_ = 0;
+    LogLevel applied_log_level_ = LogLevel::Info;
 
     QAction* open_file_ = nullptr;
+    QAction* settings_action_ = nullptr;
     QAction* open_folder_ = nullptr;
     QAction* quit_ = nullptr;
     QAction* go_back_ = nullptr;

@@ -1,0 +1,369 @@
+#include "ui/SettingsDialog.h"
+
+#include <QCheckBox>
+#include <QComboBox>
+#include <QDialogButtonBox>
+#include <QFileDialog>
+#include <QFileInfo>
+#include <QFormLayout>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QLineEdit>
+#include <QPushButton>
+#include <QSlider>
+#include <QSpinBox>
+#include <QTabWidget>
+#include <QThread>
+#include <QVBoxLayout>
+
+#include <algorithm>
+#include <functional>
+#include <span>
+#include <utility>
+
+#include "core/SettingSteps.h"
+#include "core/Settings.h"
+#include "diagnostics/LogCategories.h"
+
+namespace tsuzuku {
+
+namespace {
+
+// The lowest value of the font size box, shown as "System": ui.font_size 0.
+constexpr int kSystemFontSize = 7;
+constexpr int kLargestFontSize = 32;
+
+// A number chosen among steps: a slider with the value next to it. Dragging
+// shows the value only; it is applied when the slider is released, or at
+// once with the keys. A value between the steps (from settings.json) is shown
+// as it is, the slider at the nearest step, until the slider moves.
+class StepSlider : public QWidget {
+public:
+    StepSlider(const QString& name, std::span<const int> steps, int value,
+               std::function<QString(int)> text, std::function<void(int)> changed, QWidget* parent)
+        : QWidget(parent), steps_(steps), text_(std::move(text)), changed_(std::move(changed))
+    {
+        slider_ = new QSlider(Qt::Horizontal, this);
+        slider_->setObjectName(name + QStringLiteral("Slider"));
+        slider_->setRange(0, static_cast<int>(steps.size()) - 1);
+        slider_->setPageStep(1);
+        slider_->setTickPosition(QSlider::TicksBelow);
+        slider_->setTickInterval(1);
+        slider_->setTracking(false);
+        slider_->setValue(NearestStepIndex(steps, value));
+        label_ = new QLabel(text_(value), this);
+        label_->setObjectName(name + QStringLiteral("Value"));
+        // As wide as the widest value, so that the slider does not jump.
+        int widest = label_->fontMetrics().horizontalAdvance(text_(value));
+        for (const int step : steps) {
+            widest = std::max(widest, label_->fontMetrics().horizontalAdvance(text_(step)));
+        }
+        label_->setMinimumWidth(widest);
+        auto* layout = new QHBoxLayout(this);
+        layout->setContentsMargins(0, 0, 0, 0);
+        layout->addWidget(slider_, 1);
+        layout->addWidget(label_);
+        setFocusProxy(slider_);
+        connect(slider_, &QSlider::sliderMoved, this,
+                [this](int index) { label_->setText(text_(steps_[index])); });
+        connect(slider_, &QSlider::valueChanged, this, [this](int index) {
+            label_->setText(text_(steps_[index]));
+            changed_(steps_[index]);
+        });
+    }
+
+private:
+    std::span<const int> steps_;
+    std::function<QString(int)> text_;
+    std::function<void(int)> changed_;
+    QSlider* slider_ = nullptr;
+    QLabel* label_ = nullptr;
+};
+
+// A note under a setting: smaller, dimmed text that wraps.
+QLabel* Note(const QString& text, QWidget* parent)
+{
+    auto* note = new QLabel(text, parent);
+    note->setWordWrap(true);
+    note->setEnabled(false);  // the dimmed text colour
+    return note;
+}
+
+QWidget* Page(QFormLayout** form, QWidget* parent)
+{
+    auto* page = new QWidget(parent);
+    *form = new QFormLayout(page);
+    (*form)->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+    return page;
+}
+
+}  // namespace
+
+SettingsDialog::SettingsDialog(Settings& settings, const QString& running_language, QWidget* parent)
+    : QDialog(parent), settings_(settings), running_language_(running_language)
+{
+    setWindowTitle(tr("Settings"));
+    tabs_ = new QTabWidget(this);
+    tabs_->setObjectName(QStringLiteral("settingsTabs"));
+    tabs_->addTab(CreateAppearancePage(), tr("&Appearance"));
+    tabs_->addTab(CreateThumbnailsPage(), tr("&Thumbnails"));
+    tabs_->addTab(CreateFileOperationsPage(), tr("&File Operations"));
+    tabs_->addTab(CreateAdvancedPage(), tr("A&dvanced"));
+
+    // Changes apply at once: Close only.
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, this);
+    connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
+    auto* layout = new QVBoxLayout(this);
+    layout->addWidget(tabs_, 1);
+    layout->addWidget(buttons);
+    resize(sizeHint().expandedTo(QSize(fontMetrics().averageCharWidth() * 70, 0)));
+}
+
+QWidget* SettingsDialog::CreateAppearancePage()
+{
+    QFormLayout* form = nullptr;
+    QWidget* page = Page(&form, this);
+
+    auto* language = new QComboBox(page);
+    language->setObjectName(QStringLiteral("languageCombo"));
+    // Each language in its own words.
+    language->addItem(QStringLiteral("繁體中文"), QStringLiteral("zh-TW"));
+    language->addItem(QStringLiteral("English"), QStringLiteral("en"));
+    language->setCurrentIndex(std::max(language->findData(settings_.GetLanguage()), 0));
+    language_note_ = Note(tr("Takes effect after Tsuzuku is restarted."), page);
+    language_note_->setObjectName(QStringLiteral("languageNote"));
+    language_note_->setVisible(settings_.GetLanguage() != running_language_);
+    connect(language, &QComboBox::currentIndexChanged, this, [this, language] {
+        const QString code = language->currentData().toString();
+        settings_.SetLanguage(code);
+        language_note_->setVisible(code != running_language_);
+        Changed("ui.language", code);
+    });
+    form->addRow(tr("&Language:"), language);
+    form->addRow(QString(), language_note_);
+
+    auto* theme = new QComboBox(page);
+    theme->setObjectName(QStringLiteral("themeCombo"));
+    theme->addItem(tr("Dark"), static_cast<int>(ThemePreference::Dark));
+    theme->addItem(tr("Light"), static_cast<int>(ThemePreference::Light));
+    theme->addItem(tr("Same as the System"), static_cast<int>(ThemePreference::System));
+    theme->setCurrentIndex(theme->findData(static_cast<int>(settings_.GetTheme())));
+    connect(theme, &QComboBox::currentIndexChanged, this, [this, theme] {
+        settings_.SetTheme(static_cast<ThemePreference>(theme->currentData().toInt()));
+        Changed("ui.theme", theme->currentText());
+    });
+    form->addRow(tr("&Theme:"), theme);
+
+    // The only number typed: point sizes have no natural steps.
+    auto* font = new QSpinBox(page);
+    font->setObjectName(QStringLiteral("fontSizeSpin"));
+    font->setRange(kSystemFontSize, kLargestFontSize);
+    font->setSpecialValueText(tr("System"));
+    font->setSuffix(tr(" pt"));
+    font->setKeyboardTracking(false);  // not while the digits are typed
+    font->setValue(settings_.GetFontSize() > 0 ? settings_.GetFontSize() : kSystemFontSize);
+    connect(font, &QSpinBox::valueChanged, this, [this](int value) {
+        settings_.SetFontSize(value > kSystemFontSize ? value : 0);
+        Changed("ui.font_size", QString::number(settings_.GetFontSize()));
+    });
+    form->addRow(tr("&Font size:"), font);
+    return page;
+}
+
+QWidget* SettingsDialog::CreateThumbnailsPage()
+{
+    QFormLayout* form = nullptr;
+    QWidget* page = Page(&form, this);
+
+    form->addRow(
+        tr("Thumbnail &size:"),
+        new StepSlider(
+            QStringLiteral("thumbnailSize"), kThumbnailSizeSteps, settings_.GetThumbnailSize(),
+            [](int size) { return tr("%1 pixels").arg(size); },
+            [this](int size) {
+                settings_.SetThumbnailSize(size);
+                Changed("viewer.thumbnail_mode.thumbnail_size", QString::number(size));
+            },
+            page));
+
+    auto* names = new QCheckBox(tr("Show the &names under the thumbnails"), page);
+    names->setObjectName(QStringLiteral("showFilenamesCheck"));
+    names->setChecked(settings_.GetShowFilenames());
+    connect(names, &QCheckBox::toggled, this, [this](bool show) {
+        settings_.SetShowFilenames(show);
+        Changed("viewer.thumbnail_mode.show_filenames",
+                show ? QStringLiteral("true") : QStringLiteral("false"));
+    });
+    form->addRow(QString(), names);
+    return page;
+}
+
+QWidget* SettingsDialog::CreateFileOperationsPage()
+{
+    QFormLayout* form = nullptr;
+    QWidget* page = Page(&form, this);
+
+#ifdef Q_OS_WIN
+    confirm_trash_ = new QCheckBox(tr("&Ask before moving items to the Recycle Bin"), page);
+#else
+    confirm_trash_ = new QCheckBox(tr("&Ask before moving items to the Trash"), page);
+#endif
+    confirm_trash_->setObjectName(QStringLiteral("confirmTrashCheck"));
+    confirm_trash_->setChecked(settings_.GetConfirmMoveToTrash());
+    confirm_trash_->setEnabled(settings_.GetUseTrash());
+    confirm_trash_->setToolTip(tr("Deleting for good (Advanced) always asks."));
+    connect(confirm_trash_, &QCheckBox::toggled, this, [this](bool confirm) {
+        settings_.SetConfirmMoveToTrash(confirm);
+        Changed("file_operations.confirm_move_to_trash",
+                confirm ? QStringLiteral("true") : QStringLiteral("false"));
+    });
+    form->addRow(QString(), confirm_trash_);
+
+    external_program_ = new QLineEdit(settings_.GetExternalProgram(), page);
+    external_program_->setObjectName(QStringLiteral("externalProgramEdit"));
+    external_program_->setClearButtonEnabled(true);
+    connect(external_program_, &QLineEdit::editingFinished, this, [this] {
+        const QString program = external_program_->text().trimmed();
+        if (program == settings_.GetExternalProgram()) {
+            return;
+        }
+        settings_.SetExternalProgram(program);
+        Changed("file_operations.external_program", program);
+    });
+    auto* browse = new QPushButton(tr("&Browse…"), page);
+    browse->setObjectName(QStringLiteral("externalProgramBrowse"));
+    connect(browse, &QPushButton::clicked, this, &SettingsDialog::OnBrowseProgram);
+    auto* program_row = new QHBoxLayout;
+    program_row->addWidget(external_program_, 1);
+    program_row->addWidget(browse);
+    form->addRow(tr("&External program:"), program_row);
+    form->addRow(QString(),
+                 Note(tr("Leave it empty to open files with the program the system associates "
+                         "with them."),
+                      page));
+    return page;
+}
+
+QWidget* SettingsDialog::CreateAdvancedPage()
+{
+    QFormLayout* form = nullptr;
+    QWidget* page = Page(&form, this);
+    const auto number = [](int value) {
+        return QString::number(value);
+    };
+
+    form->addRow(tr("&Reading threads:"), new StepSlider(
+                                              QStringLiteral("readThreads"), kReadThreadCountSteps,
+                                              settings_.GetReadThreadCount(), number,
+                                              [this](int count) {
+                                                  settings_.SetReadThreadCount(count);
+                                                  Changed("performance.read_thread_count",
+                                                          QString::number(count));
+                                              },
+                                              page));
+    form->addRow(QString(),
+                 Note(tr("Files are read in order; on a hard disk, 1 or 2 is faster."), page));
+    form->addRow(
+        tr("&Decoding threads:"),
+        new StepSlider(
+            QStringLiteral("decodeThreads"), kThreadCountSteps, settings_.GetThreadCount(),
+            [](int count) {
+                return count > 0
+                           ? QString::number(count)
+                           : tr("Automatic (%1)").arg(std::max(QThread::idealThreadCount(), 1));
+            },
+            [this](int count) {
+                settings_.SetThreadCount(count);
+                Changed("performance.thread_count", QString::number(count));
+            },
+            page));
+    form->addRow(tr("Thumbnail &memory:"),
+                 new StepSlider(
+                     QStringLiteral("thumbnailMemory"), kThumbnailMemoryLimitMbSteps,
+                     settings_.GetThumbnailMemoryLimitMb(),
+                     [](int megabytes) { return tr("%1 MB").arg(megabytes); },
+                     [this](int megabytes) {
+                         settings_.SetThumbnailMemoryLimitMb(megabytes);
+                         Changed("cache.thumbnail_memory_limit_mb", QString::number(megabytes));
+                     },
+                     page));
+
+#ifdef Q_OS_WIN
+    auto* use_trash = new QCheckBox(tr("Move deleted items to the Recycle &Bin"), page);
+#else
+    auto* use_trash = new QCheckBox(tr("Move deleted items to the T&rash"), page);
+#endif
+    use_trash->setObjectName(QStringLiteral("useTrashCheck"));
+    use_trash->setChecked(settings_.GetUseTrash());
+    connect(use_trash, &QCheckBox::toggled, this, [this](bool use) {
+        settings_.SetUseTrash(use);
+        confirm_trash_->setEnabled(use);  // deleting for good always asks
+        Changed("file_operations.use_trash",
+                use ? QStringLiteral("true") : QStringLiteral("false"));
+    });
+    form->addRow(QString(), use_trash);
+    form->addRow(QString(),
+                 Note(tr("When not ticked, deleted items are gone for good; Tsuzuku asks every "
+                         "time."),
+                      page));
+
+    form->addRow(tr("&Pixel limit:"),
+                 new StepSlider(
+                     QStringLiteral("maxMegapixels"), kMaxImageMegapixelsSteps,
+                     settings_.GetMaxImageMegapixels(),
+                     [](int megapixels) { return tr("%1 megapixels").arg(megapixels); },
+                     [this](int megapixels) {
+                         settings_.SetMaxImageMegapixels(megapixels);
+                         Changed("performance.max_image_megapixels", QString::number(megapixels));
+                     },
+                     page));
+
+    auto* level = new QComboBox(page);
+    level->setObjectName(QStringLiteral("logLevelCombo"));
+    level->addItem(tr("Debug"), static_cast<int>(LogLevel::Debug));
+    level->addItem(tr("Information"), static_cast<int>(LogLevel::Info));
+    level->addItem(tr("Warnings"), static_cast<int>(LogLevel::Warning));
+    level->setCurrentIndex(level->findData(static_cast<int>(settings_.GetLogLevel())));
+    connect(level, &QComboBox::currentIndexChanged, this, [this, level] {
+        settings_.SetLogLevel(static_cast<LogLevel>(level->currentData().toInt()));
+        Changed("diagnostics.log_level", level->currentText());
+    });
+    form->addRow(tr("Log &level:"), level);
+    form->addRow(
+        tr("Log &files kept:"),
+        new StepSlider(
+            QStringLiteral("maxLogFiles"), kMaxLogFilesSteps, settings_.GetMaxLogFiles(), number,
+            [this](int count) {
+                settings_.SetMaxLogFiles(count);
+                Changed("diagnostics.max_log_files", QString::number(count));
+            },
+            page));
+    form->addRow(QString(), Note(tr("Takes effect the next time Tsuzuku starts."), page));
+    return page;
+}
+
+void SettingsDialog::Changed(const char* key, const QString& value)
+{
+    qCInfo(lcUi).noquote() << "Setting changed:" << key << "=" << value;
+    emit SettingsChanged();
+}
+
+void SettingsDialog::OnBrowseProgram()
+{
+    const QString current = external_program_->text();
+#ifdef Q_OS_WIN
+    const QString filter = tr("Programs (*.exe)");
+#else
+    const QString filter;
+#endif
+    const QString program = QFileDialog::getOpenFileName(
+        this, tr("Choose a Program"),
+        current.isEmpty() ? QString() : QFileInfo(current).absolutePath(), filter);
+    if (program.isEmpty()) {
+        return;
+    }
+    external_program_->setText(program);
+    emit external_program_->editingFinished();
+}
+
+}  // namespace tsuzuku

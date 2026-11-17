@@ -26,8 +26,11 @@
 #include "core/AppPaths.h"
 #include "core/Settings.h"
 #include "diagnostics/ErrorCenter.h"
+#include "image/ImageLoader.h"
+#include "image/ThumbnailService.h"
 #include "ui/MainWindow.h"
 #include "ui/ThumbnailPanel.h"
+#include "utils/TaskScheduler.h"
 
 namespace tsuzuku {
 
@@ -56,6 +59,11 @@ private slots:
     void contextMenu_forItems_hasTheItemActions();
     void contextMenu_forEmptySpace_hasTheViewActions();
     void locationField_deleteKey_isNotTheDeleteShortcut();
+    void settingsAction_isInTheFileMenuWithCtrlComma();
+    void applySettings_fontSize_appliesToTheWholeInterface();
+    void applySettings_advanced_reachTheSchedulerServiceAndLoader();
+    void applySettings_useTrashOff_renamesDelete();
+    void applySettings_thumbnailSizeAndNames_followTheSettings();
     void navigationActions_afterNavigating_followTheHistory();
     void activate_folder_entersIt();
     void activate_archive_saysNotSupportedYet();
@@ -447,6 +455,66 @@ void TestMainWindow::locationField_deleteKey_isNotTheDeleteShortcut()
     copy.ignore();
     QApplication::sendEvent(location, &copy);
     QVERIFY(copy.isAccepted());
+}
+
+void TestMainWindow::settingsAction_isInTheFileMenuWithCtrlComma()
+{
+    MainWindow window(*settings_, paths_);
+    QAction* settings = Action(window, "action_global_settings");
+    QVERIFY(settings != nullptr);
+    QVERIFY(window.findChild<QMenu*>(QStringLiteral("menuFile"))->actions().contains(settings));
+    QCOMPARE(settings->shortcut(), QKeySequence(Qt::CTRL | Qt::Key_Comma));
+}
+
+void TestMainWindow::applySettings_fontSize_appliesToTheWholeInterface()
+{
+    MainWindow window(*settings_, paths_);
+    const ThumbnailPanel* panel = window.findChild<ThumbnailPanel*>();
+    const int height = panel->GetCellSize().height();
+    settings_->SetFontSize(24);
+    window.ApplySettings();
+    QCOMPARE(QApplication::font().pointSize(), 24);
+    // Qt hands the new font to the widgets through the event loop.
+    QTRY_VERIFY(panel->GetCellSize().height() > height);  // the names are taller
+    QCOMPARE(window.font().pointSize(), 24);
+    settings_->SetFontSize(0);  // back to the system's, for the other tests
+    window.ApplySettings();
+    QTRY_COMPARE(panel->GetCellSize().height(), height);
+}
+
+void TestMainWindow::applySettings_advanced_reachTheSchedulerServiceAndLoader()
+{
+    MainWindow window(*settings_, paths_);
+    settings_->SetReadThreadCount(1);
+    settings_->SetThreadCount(3);
+    settings_->SetThumbnailMemoryLimitMb(64);
+    settings_->SetMaxImageMegapixels(20);
+    window.ApplySettings();
+    QCOMPARE(window.GetScheduler().GetThreadCount(TaskScheduler::Lane::Read), 1);
+    QCOMPARE(window.GetScheduler().GetThreadCount(TaskScheduler::Lane::Decode), 3);
+    QCOMPARE(window.GetThumbnailService().GetMaxCacheBytes(), qint64(64) << 20);
+    QCOMPARE(window.GetImageLoader().GetMaxPixels(), qint64(20'000'000));
+}
+
+void TestMainWindow::applySettings_useTrashOff_renamesDelete()
+{
+    MainWindow window(*settings_, paths_);
+    settings_->SetUseTrash(false);
+    window.ApplySettings();
+    QCOMPARE(Action(window, "action_global_move_to_trash")->text(), QStringLiteral("&Delete"));
+}
+
+void TestMainWindow::applySettings_thumbnailSizeAndNames_followTheSettings()
+{
+    MainWindow window(*settings_, paths_);
+    settings_->SetThumbnailSize(128);
+    settings_->SetShowFilenames(false);
+    window.ApplySettings();
+    const ThumbnailPanel* panel = window.findChild<ThumbnailPanel*>();
+    QCOMPARE(panel->GetThumbnailSize(), 128);
+    QVERIFY(Action(window, "actionThumbnailSize128")->isChecked());
+    QVERIFY(!Action(window, "actionShowFilenames")->isChecked());
+    QCOMPARE(panel->GetCellSize().height(), panel->GetCellSize().width());
 }
 
 void TestMainWindow::navigationActions_afterNavigating_followTheHistory()

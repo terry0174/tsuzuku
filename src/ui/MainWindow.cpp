@@ -31,10 +31,13 @@
 #include "core/Settings.h"
 #include "diagnostics/EnvironmentInfo.h"
 #include "diagnostics/LogCategories.h"
+#include "diagnostics/Logger.h"
 #include "image/ThumbnailService.h"
 #include "ui/AboutDialog.h"
+#include "ui/Appearance.h"
 #include "ui/FileActions.h"
 #include "ui/Icons.h"
+#include "ui/SettingsDialog.h"
 #include "ui/ThumbnailPanel.h"
 #include "utils/TaskScheduler.h"
 
@@ -83,6 +86,11 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     for (const QString& warning : shortcuts_.LoadFromSettings(settings_.GetKeyboardShortcuts())) {
         qCWarning(lcUi).noquote() << "Keyboard shortcut:" << warning;
     }
+    // As main() applied them before the window.
+    startup_language_ = settings_.GetLanguage();
+    applied_theme_ = settings_.GetTheme();
+    applied_font_size_ = settings_.GetFontSize();
+    applied_log_level_ = settings_.GetLogLevel();
     navigator_.SetSortOptions(settings_.GetSortOptions());
     image_loader_.SetMaxPixels(qint64(settings_.GetMaxImageMegapixels()) * 1'000'000);
     scheduler_ =
@@ -277,6 +285,9 @@ void MainWindow::CreateActions()
     connect(open_folder_, &QAction::triggered, this, &MainWindow::OnOpenFolder);
     quit_ = make(KeyAction::Quit, tr("E&xit"));
     connect(quit_, &QAction::triggered, this, &QWidget::close);
+    settings_action_ = make(KeyAction::Settings, tr("&Settings…"));
+    settings_action_->setMenuRole(QAction::PreferencesRole);  // the application menu on macOS
+    connect(settings_action_, &QAction::triggered, this, &MainWindow::OnSettings);
 
     go_back_ = make(KeyAction::GoBack, tr("&Back"));
     go_back_->setIcon(ThemedIcon(QStringLiteral("back")));
@@ -360,6 +371,8 @@ void MainWindow::CreateMenus()
     file_menu->addAction(file_actions_->GetAction(KeyAction::ShowInExplorer));
     file_menu->addSeparator();
     file_menu->addAction(file_actions_->GetAction(KeyAction::MoveToTrash));
+    file_menu->addSeparator();
+    file_menu->addAction(settings_action_);
     file_menu->addSeparator();
     file_menu->addAction(quit_);
 
@@ -698,6 +711,50 @@ void MainWindow::OnAbout()
 {
     AboutDialog dialog(EnvironmentInfo::Collect(), paths_, this);
     dialog.exec();
+}
+
+void MainWindow::OnSettings()
+{
+    SettingsDialog dialog(settings_, startup_language_, this);
+    connect(&dialog, &SettingsDialog::SettingsChanged, this, &MainWindow::ApplySettings);
+    dialog.exec();
+}
+
+void MainWindow::ApplySettings()
+{
+    // The theme and the font restyle and lay out every widget: only when
+    // they changed.
+    if (settings_.GetTheme() != applied_theme_) {
+        applied_theme_ = settings_.GetTheme();
+        ApplyTheme(applied_theme_);
+    }
+    if (settings_.GetFontSize() != applied_font_size_) {
+        applied_font_size_ = settings_.GetFontSize();
+        ApplyFontSize(applied_font_size_);
+    }
+    thumbnails_->SetThumbnailSize(settings_.GetThumbnailSize());  // nothing when the same
+    show_filenames_->setChecked(settings_.GetShowFilenames());    // toggled only when not
+    file_actions_->OnSettingsChanged();
+    scheduler_->SetThreadCount(TaskScheduler::Lane::Read, settings_.GetReadThreadCount());
+    scheduler_->SetThreadCount(TaskScheduler::Lane::Decode, settings_.GetThreadCount());
+    thumbnail_service_->SetMaxCacheBytes(qint64(settings_.GetThumbnailMemoryLimitMb()) << 20);
+    image_loader_.SetMaxPixels(qint64(settings_.GetMaxImageMegapixels()) * 1'000'000);
+    // Only when the setting changed, so that --verbose stays until then.
+    if (settings_.GetLogLevel() != applied_log_level_) {
+        applied_log_level_ = settings_.GetLogLevel();
+        Logger::SetLevel(applied_log_level_);
+    }
+    ScheduleSave();
+}
+
+const TaskScheduler& MainWindow::GetScheduler() const
+{
+    return *scheduler_;
+}
+
+const ThumbnailService& MainWindow::GetThumbnailService() const
+{
+    return *thumbnail_service_;
 }
 
 }  // namespace tsuzuku
