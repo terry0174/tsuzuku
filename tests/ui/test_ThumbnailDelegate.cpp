@@ -89,6 +89,7 @@ private slots:
     void paint_archive_drawsTheSystemIcon();
     void paint_largeIconWithOnlyASmallImageInTheCorner_drawsTheSmallImageCentred();
     void paint_largeIconFilled_isScaledToTheIconArea();
+    void paint_cutItem_isFaint();
     void sizeHint_nameFontSize_setsTheHeightOfTheNames();
 
 private:
@@ -283,6 +284,24 @@ void TestThumbnailDelegate::paint_readyImage_isCentredInAFrame()
     QVERIFY(AllOf(image, QRect(5, 14, 1, 48), colors.thumbnail_border));
     QVERIFY(AllOf(image, QRect(70, 14, 1, 48), colors.thumbnail_border));
     QVERIFY(AllOf(image, QRect(6, 6, 64, 7), colors.content));  // above the frame
+}
+
+void TestThumbnailDelegate::paint_cutItem_isFaint()
+{
+    // Cut and not pasted yet: faint, as Explorer draws it.
+    ApplyTheme(ThemePreference::Light);
+    const QColor content = LightTheme().content;
+    QMap<int, QVariant> roles =
+        Roles(NodeKind::Image, State::Ready, Filled(QSize(64, 48), Qt::black));
+    QVERIFY(AllOf(PaintItem(roles), QRect(6, 14, 64, 48), Qt::black));
+    roles.insert(ThumbnailModel::CutRole, true);
+    const QImage cut = PaintItem(roles);
+    // Half way between the image and the background, all over the image.
+    const QColor faint = cut.pixelColor(38, 38);
+    QVERIFY2(qAbs(faint.red() - content.red() / 2) <= 2, qPrintable(faint.name()));
+    QVERIFY2(qAbs(faint.green() - content.green() / 2) <= 2, qPrintable(faint.name()));
+    QVERIFY2(qAbs(faint.blue() - content.blue() / 2) <= 2, qPrintable(faint.name()));
+    QVERIFY(AllOf(cut, QRect(6, 14, 64, 48), faint));
 }
 
 void TestThumbnailDelegate::paint_readyImageOnHighDpiScreen_isDrawnPixelForPixel()

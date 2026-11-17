@@ -6,7 +6,9 @@
 #include <QIcon>
 #include <QList>
 #include <QPointer>
+#include <QSet>
 #include <QSize>
+#include <QStringList>
 
 #include <memory>
 #include <optional>
@@ -31,6 +33,7 @@ public:
         KindRole,                     // NodeKind, as an int
         ThumbnailRole,                // QImage: the thumbnail or cover once made; null otherwise
         ThumbnailStateRole,           // ThumbnailState, as an int
+        CutRole,                      // bool: cut to be moved, and not pasted yet
     };
 
     enum class ThumbnailState {
@@ -63,6 +66,11 @@ public:
 
     // The row of the item at path (see IsSameLocation); -1 when absent.
     int FindRow(const VfsPath& path) const;
+
+    // The items cut to be moved (docs/milestones/M6.5-file-management.md),
+    // from the clipboard: their paths in the file system. They stay marked
+    // while other folders are listed.
+    void SetCutPaths(const QStringList& paths);
 
     int rowCount(const QModelIndex& parent = QModelIndex()) const override;
     QVariant data(const QModelIndex& index, int role = Qt::DisplayRole) const override;
@@ -97,6 +105,7 @@ private:
     mutable QHash<QString, QIcon> icons_;  // by lowercase extension or path; "/" for folders
     QPointer<ThumbnailService> service_;
     QSize box_;
+    QSet<QString> cut_;  // the cut items, by CutKey() of their paths
 };
 
 }  // namespace tsuzuku

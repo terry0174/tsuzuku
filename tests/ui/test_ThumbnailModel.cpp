@@ -40,6 +40,7 @@ private slots:
     void toolTip_folderWithBrokenCover_namesTheCover();
     void toolTip_warnings_areListed();
     void setThumbnailBox_otherBox_isLoadingAgainInEveryRow();
+    void setCutPaths_marksThoseItems();
 };
 
 namespace {
@@ -176,6 +177,31 @@ void TestThumbnailModel::setNodes_again_resetsTheModel()
     model.SetNodes({Node(QStringLiteral("only.png"), NodeKind::Image)});
     QCOMPARE(reset.count(), 1);
     QCOMPARE(model.rowCount(), 1);
+}
+
+void TestThumbnailModel::setCutPaths_marksThoseItems()
+{
+    // Cut to be moved and not pasted yet (docs/milestones/M6.5-file-management.md).
+    ThumbnailModel model;
+    model.SetNodes(SampleNodes());
+    QVERIFY(!model.data(model.index(3), ThumbnailModel::CutRole).toBool());
+    QSignalSpy changed(&model, &QAbstractItemModel::dataChanged);
+    model.SetCutPaths({QStringLiteral("D:/漫畫/001.jpg"), QStringLiteral("D:/漫畫/第1卷")});
+    QVERIFY(model.data(model.index(0), ThumbnailModel::CutRole).toBool());   // 第1卷
+    QVERIFY(model.data(model.index(3), ThumbnailModel::CutRole).toBool());   // 001.jpg
+    QVERIFY(!model.data(model.index(4), ThumbnailModel::CutRole).toBool());  // 002.JPG
+    QVERIFY(!changed.isEmpty());
+    QVERIFY(changed.last().at(2).value<QList<int>>().contains(ThumbnailModel::CutRole));
+    // Still cut when the folder is listed again.
+    model.SetNodes(SampleNodes());
+    QVERIFY(model.data(model.index(3), ThumbnailModel::CutRole).toBool());
+#ifdef Q_OS_WIN
+    // Where names differ in case only, they are the same item.
+    model.SetCutPaths({QStringLiteral("d:/漫畫/002.jpg")});
+    QVERIFY(model.data(model.index(4), ThumbnailModel::CutRole).toBool());
+#endif
+    model.SetCutPaths({});
+    QVERIFY(!model.data(model.index(3), ThumbnailModel::CutRole).toBool());
 }
 
 void TestThumbnailModel::decoration_sameKindOrExtension_sharesSystemIcon()

@@ -61,6 +61,9 @@ constexpr int kNameLines = 2;
 // not touch, with VS Code's corner radius.
 constexpr double kBoxInset = 2.0;
 constexpr double kBoxRadius = 4.0;
+// A cut item, until it is pasted: its image half seen through, as in
+// Explorer (docs/milestones/M6.5-file-management.md).
+constexpr qreal kCutOpacity = 0.5;
 // A system icon takes half of the square, within these limits.
 constexpr int kSmallestIcon = 16;
 constexpr int kLargestIcon = 128;
@@ -283,6 +286,10 @@ void ThumbnailDelegate::paint(QPainter* painter, const QStyleOptionViewItem& opt
     const auto kind = NodeKind(index.data(ThumbnailModel::KindRole).toInt());
     const auto state = State(index.data(ThumbnailModel::ThumbnailStateRole).toInt());
     const QImage thumbnail = index.data(ThumbnailModel::ThumbnailRole).value<QImage>();
+    painter->save();
+    if (index.data(ThumbnailModel::CutRole).toBool()) {
+        painter->setOpacity(kCutOpacity);
+    }
     if (state == State::Ready && !thumbnail.isNull()) {
         const QRectF image =
             DrawThumbnail(painter, square, thumbnail, CurrentTheme().thumbnail_border);
@@ -313,6 +320,7 @@ void ThumbnailDelegate::paint(QPainter* painter, const QStyleOptionViewItem& opt
                         QStyle::alignedRect(Qt::LeftToRight, Qt::AlignCenter, layout.icon, square),
                         Qt::AlignCenter, QIcon::Normal);
     }
+    painter->restore();
 
     if (!show_names_) {
         return;  // the name is in the tooltip

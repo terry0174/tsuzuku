@@ -20,6 +20,18 @@ bool HasOwnIcon(const QString& extension)
     return extension == u"exe" || extension == u"lnk" || extension == u"ico" || extension == u"url";
 }
 
+// How a cut item is looked up: on Windows, names that differ in case only
+// are the same item.
+QString CutKey(const QString& path)
+{
+    const QString clean = QDir::cleanPath(path);
+#ifdef Q_OS_WIN
+    return clean.toCaseFolded();
+#else
+    return clean;
+#endif
+}
+
 // What changes in a row when its thumbnail does.
 const QList<int> kThumbnailRoles{ThumbnailModel::ThumbnailRole, ThumbnailModel::ThumbnailStateRole,
                                  Qt::ToolTipRole};
@@ -106,6 +118,21 @@ int ThumbnailModel::rowCount(const QModelIndex& parent) const
     return parent.isValid() ? 0 : int(nodes_.size());
 }
 
+void ThumbnailModel::SetCutPaths(const QStringList& paths)
+{
+    QSet<QString> cut;
+    for (const QString& path : paths) {
+        cut.insert(CutKey(path));
+    }
+    if (cut == cut_) {
+        return;
+    }
+    cut_ = std::move(cut);
+    if (!nodes_.isEmpty()) {
+        emit dataChanged(index(0), index(static_cast<int>(nodes_.size()) - 1), {CutRole});
+    }
+}
+
 QVariant ThumbnailModel::data(const QModelIndex& index, int role) const
 {
     const VfsNode* node = index.isValid() ? GetNode(index.row()) : nullptr;
@@ -116,6 +143,9 @@ QVariant ThumbnailModel::data(const QModelIndex& index, int role) const
         case Qt::DisplayRole:
         case Qt::EditRole:
             return node->name;
+        case CutRole:  // items in the file system only (not inside archives)
+            return node->path.inner.isEmpty() && !cut_.isEmpty() &&
+                   cut_.contains(CutKey(node->path.host));
         case Qt::ToolTipRole:  // the view shortens long names; and why a thumbnail failed
             return ToolTipOf(*node, ThumbnailOf(*node));
         case Qt::DecorationRole:
