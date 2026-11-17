@@ -34,6 +34,29 @@ constexpr int kSmallestSmallIcon = 16;
 constexpr int kLargestSmallIcon = 64;
 constexpr int kSmallIconStep = 8;
 
+// The bounds of the pixels of image that are not fully transparent; empty
+// when there are none.
+QRect ContentBounds(const QImage& image)
+{
+    const QImage argb = image.convertToFormat(QImage::Format_ARGB32);
+    int left = argb.width();
+    int top = argb.height();
+    int right = -1;
+    int bottom = -1;
+    for (int y = 0; y < argb.height(); ++y) {
+        const auto* line = reinterpret_cast<const QRgb*>(argb.constScanLine(y));
+        for (int x = 0; x < argb.width(); ++x) {
+            if (qAlpha(line[x]) != 0) {
+                left = std::min(left, x);
+                right = std::max(right, x);
+                top = std::min(top, y);
+                bottom = std::max(bottom, y);
+            }
+        }
+    }
+    return right < 0 ? QRect() : QRect(QPoint(left, top), QPoint(right, bottom));
+}
+
 // Draws a thumbnail centred in square, pixel for pixel: the image's size is in
 // device pixels (made for the screen's scale) and its corner falls on a
 // device pixel. A frame of one device pixel goes around it. An image larger
@@ -233,6 +256,16 @@ void ThumbnailDelegate::paint(QPainter* painter, const QStyleOptionViewItem& opt
         DrawSmallIcon(painter, square, layout.small_icon, loading_icon_, QIcon::Disabled);
     } else if (kind == NodeKind::Image && state == State::Failed) {
         DrawSmallIcon(painter, square, layout.small_icon, error_icon_, QIcon::Normal);
+    } else if (const QPixmap corner = SmallImageInCorner(item.icon, layout.icon,
+                                                         painter->device()->devicePixelRatioF());
+               !corner.isNull()) {
+        // At its own size (M3: system icons are not enlarged), in the middle.
+        const QSize size = corner.size().boundedTo(layout.icon);
+        painter->save();
+        painter->setRenderHint(QPainter::SmoothPixmapTransform);
+        painter->drawPixmap(QStyle::alignedRect(Qt::LeftToRight, Qt::AlignCenter, size, square),
+                            corner);
+        painter->restore();
     } else {
         // Always the normal icon: the selected mode tints it with the
         // highlight colour, and the box already shows the selection.
@@ -251,6 +284,39 @@ void ThumbnailDelegate::paint(QPainter* painter, const QStyleOptionViewItem& opt
     painter->setPen(colors.text);
     DrawName(painter, name_rect, item.text, item.font);
     painter->restore();
+}
+
+QPixmap ThumbnailDelegate::SmallImageInCorner(const QIcon& icon, QSize size, qreal scale) const
+{
+    const QString key = QStringLiteral("%1/%2x%3/%4")
+                            .arg(icon.cacheKey())
+                            .arg(size.width())
+                            .arg(size.height())
+                            .arg(scale);
+    if (const auto it = corner_images_.constFind(key); it != corner_images_.cend()) {
+        return *it;
+    }
+    QPixmap small_image;
+    // All its pixels in the top-left quarter: a small image in the corner.
+    const QImage image = icon.pixmap(size, scale).toImage();
+    const QRect content = ContentBounds(image);
+    if (!content.isEmpty() && content.right() < image.width() / 2 &&
+        content.bottom() < image.height() / 2) {
+        // Cut from the largest image, so that it is not a scaled-down copy.
+        QSize largest = size;
+        for (const QSize& available : icon.availableSizes()) {
+            if (available.width() > largest.width()) {
+                largest = available;
+            }
+        }
+        const QImage large = icon.pixmap(largest, 1.0).toImage();
+        const QRect large_content = ContentBounds(large);
+        if (!large_content.isEmpty()) {
+            small_image = QPixmap::fromImage(large.copy(large_content));
+        }
+    }
+    corner_images_.insert(key, small_image);
+    return small_image;
 }
 
 QSize ThumbnailDelegate::sizeHint(const QStyleOptionViewItem& option,

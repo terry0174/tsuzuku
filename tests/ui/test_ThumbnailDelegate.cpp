@@ -87,12 +87,15 @@ private slots:
     void paint_folderWithCover_drawsTheCoverWithTheFolderIconInTheCorner();
     void paint_folderWithoutCover_drawsTheSystemIcon();
     void paint_archive_drawsTheSystemIcon();
+    void paint_largeIconWithOnlyASmallImageInTheCorner_drawsTheSmallImageCentred();
+    void paint_largeIconFilled_isScaledToTheIconArea();
 
 private:
     // One cell drawn over the content colour.
     QImage PaintCell(QStyle::State state) const;
     // An item with roles, drawn on a screen of scale (device pixels per pixel).
-    QImage PaintItem(const QMap<int, QVariant>& roles, qreal scale = 1.0) const;
+    QImage PaintItem(const QMap<int, QVariant>& roles, qreal scale = 1.0,
+                     int thumbnail_size = kThumbnailSize) const;
 };
 
 QImage TestThumbnailDelegate::PaintCell(QStyle::State state) const
@@ -118,7 +121,8 @@ QImage TestThumbnailDelegate::PaintCell(QStyle::State state) const
     return image;
 }
 
-QImage TestThumbnailDelegate::PaintItem(const QMap<int, QVariant>& roles, qreal scale) const
+QImage TestThumbnailDelegate::PaintItem(const QMap<int, QVariant>& roles, qreal scale,
+                                        int thumbnail_size) const
 {
     QStandardItemModel model;
     auto* item = new QStandardItem(QStringLiteral("name"));
@@ -127,14 +131,14 @@ QImage TestThumbnailDelegate::PaintItem(const QMap<int, QVariant>& roles, qreal 
     }
     model.appendRow(item);
     ThumbnailDelegate delegate;
-    delegate.SetThumbnailSize(kThumbnailSize);
+    delegate.SetThumbnailSize(thumbnail_size);
 
     QStyleOptionViewItem option;
     option.font = QApplication::font();
     option.fontMetrics = QFontMetrics(option.font);
     option.palette = QApplication::palette();
     option.state = QStyle::State_Enabled | QStyle::State_Active;
-    const QSize cell = ThumbnailDelegate::ComputeLayout(kThumbnailSize, option.fontMetrics).cell;
+    const QSize cell = ThumbnailDelegate::ComputeLayout(thumbnail_size, option.fontMetrics).cell;
     option.rect = QRect(QPoint(0, 0), cell);
 
     QImage image(cell * scale, QImage::Format_ARGB32_Premultiplied);
@@ -354,6 +358,49 @@ void TestThumbnailDelegate::paint_archive_drawsTheSystemIcon()
     ApplyTheme(ThemePreference::Dark);
     const QImage image = PaintItem(Roles(NodeKind::Archive, State::None));
     QVERIFY(AllOf(image, QRect(22, 22, 32, 32), Qt::red));
+}
+
+void TestThumbnailDelegate::
+    paint_largeIconWithOnlyASmallImageInTheCorner_drawsTheSmallImageCentred()
+{
+    // Windows' 256-pixel image of an icon that has no large one: its small
+    // image in the top-left corner, the rest transparent (M5-01, the .zip
+    // icon of 7-Zip). Scaled down to the icon area it was a speck in the
+    // corner; the small image is drawn instead, at its own size.
+    ApplyTheme(ThemePreference::Dark);
+    QPixmap small(32, 32);
+    small.fill(Qt::red);
+    QPixmap jumbo(256, 256);
+    jumbo.fill(Qt::transparent);
+    {
+        QPainter painter(&jumbo);
+        painter.drawPixmap(0, 0, small);
+    }
+    QIcon icon;
+    icon.addPixmap(small);
+    icon.addPixmap(jumbo);
+    QMap<int, QVariant> roles = Roles(NodeKind::Archive, State::None);
+    roles[Qt::DecorationRole] = icon;
+    const QImage image = PaintItem(roles, 1.0, 200);
+    // The square: 200 x 200 inside a padding of 6.
+    const QRect square(6, 6, 200, 200);
+    const QRect centre =
+        QStyle::alignedRect(Qt::LeftToRight, Qt::AlignCenter, QSize(32, 32), square);
+    QVERIFY(AllOf(image, centre, Qt::red));
+    QVERIFY(image.pixelColor(square.topLeft() + QPoint(55, 55)) != QColor(Qt::red));
+}
+
+void TestThumbnailDelegate::paint_largeIconFilled_isScaledToTheIconArea()
+{
+    // A real large icon (a folder's) keeps filling the icon area: half the
+    // square, here 100 x 100 in the middle.
+    ApplyTheme(ThemePreference::Dark);
+    QPixmap large(256, 256);
+    large.fill(Qt::red);
+    QMap<int, QVariant> roles = Roles(NodeKind::Archive, State::None);
+    roles[Qt::DecorationRole] = QIcon(large);
+    const QImage image = PaintItem(roles, 1.0, 200);
+    QVERIFY(AllOf(image, QRect(56, 56, 100, 100), Qt::red));
 }
 
 }  // namespace tsuzuku

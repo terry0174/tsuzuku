@@ -1,8 +1,11 @@
 #pragma once
 
 #include <QColor>
+#include <QHash>
 #include <QIcon>
+#include <QPixmap>
 #include <QSize>
+#include <QString>
 #include <QStyle>
 #include <QStyledItemDelegate>
 
@@ -70,8 +73,15 @@ public:
     QSize sizeHint(const QStyleOptionViewItem& option, const QModelIndex& index) const override;
 
 private:
+    // Windows gives the large image of an icon that has none as its small
+    // image in the top-left corner of an otherwise transparent image (M5-01):
+    // that small image, cut from the icon's largest image; null for the
+    // icons whose image at size fills it. Kept per icon and size.
+    QPixmap SmallImageInCorner(const QIcon& icon, QSize size, qreal scale) const;
+
     int thumbnail_size_ = 200;
     bool show_names_ = true;
+    mutable QHash<QString, QPixmap> corner_images_;
     QIcon loading_icon_;
     QIcon error_icon_;
 };
