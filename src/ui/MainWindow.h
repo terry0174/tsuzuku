@@ -164,6 +164,9 @@ private:
     ThemePreference applied_theme_ = ThemePreference::Dark;
     int applied_font_size_ = 0;
     LogLevel applied_log_level_ = LogLevel::Info;
+    // While the settings are open, the size of the interface font waits for
+    // them to close (M6-02): the dialog does not grow while it is chosen.
+    bool settings_open_ = false;
 
     QAction* open_file_ = nullptr;
     QAction* settings_action_ = nullptr;

@@ -45,6 +45,7 @@ private slots:
     void useTrash_off_disablesTheConfirmation();
     void language_other_showsTheRestartNote();
     void fontSize_lowest_isTheSystemSize();
+    void fontSize_note_saysItAppliesWhenClosed();
     void construct_withShortcuts_hasTheShortcutsTabBeforeAdvanced();
     void shortcuts_list_hasTheActionsThatWorkNow();
     void shortcuts_recorded_isAppliedSavedAndSignalled();
@@ -483,6 +484,15 @@ void TestSettingsDialog::language_other_showsTheRestartNote()
     QVERIFY(!note->isHidden());
     Choose(Find<QComboBox>(dialog, "languageCombo"), QStringLiteral("zh-TW"));
     QVERIFY(note->isHidden());
+}
+
+void TestSettingsDialog::fontSize_note_saysItAppliesWhenClosed()
+{
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+    const QLabel* note = Find<QLabel>(dialog, "fontSizeNote");
+    QVERIFY(note != nullptr);
+    QVERIFY(note->text().contains(QLatin1String("closed")));
+    QVERIFY(!note->isHidden());
 }
 
 void TestSettingsDialog::fontSize_lowest_isTheSystemSize()

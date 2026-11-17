@@ -209,6 +209,10 @@ QWidget* SettingsDialog::CreateAppearancePage()
         Changed("ui.font_size", QString::number(settings_.GetFontSize()));
     });
     form->addRow(tr("&Font size:"), font);
+    // The window applies it when the settings close (M6-02).
+    QLabel* font_note = Note(tr("Takes effect when the settings are closed."), page);
+    font_note->setObjectName(QStringLiteral("fontSizeNote"));
+    form->addRow(QString(), font_note);
     return page;
 }
 

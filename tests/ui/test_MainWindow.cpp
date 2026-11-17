@@ -17,11 +17,14 @@
 #include <QMenu>
 #include <QMenuBar>
 #include <QMimeData>
+#include <QPointer>
 #include <QSignalSpy>
+#include <QSpinBox>
 #include <QStackedWidget>
 #include <QStatusBar>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QTimer>
 #include <QToolBar>
 #include <QTranslator>
 #include <QUrl>
@@ -66,6 +69,7 @@ private slots:
     void locationField_changedDeleteShortcut_isNotTheDeleteShortcut();
     void settingsAction_isInTheFileMenuWithCtrlComma();
     void applySettings_fontSize_appliesToTheWholeInterface();
+    void settingsDialog_fontSize_appliesWhenItCloses();
     void applySettings_advanced_reachTheSchedulerServiceAndLoader();
     void applySettings_useTrashOff_renamesDelete();
     void applySettings_thumbnailSizeAndNames_followTheSettings();
@@ -514,6 +518,39 @@ void TestMainWindow::applySettings_fontSize_appliesToTheWholeInterface()
     settings_->SetFontSize(0);  // back to the system's, for the other tests
     window.ApplySettings();
     QTRY_COMPARE(panel->GetCellSize().height(), height);
+}
+
+void TestMainWindow::settingsDialog_fontSize_appliesWhenItCloses()
+{
+    // Chosen in the dialog, the size of the interface waits until it is
+    // closed: the dialog does not grow while the size is being chosen (M6-02).
+    ApplyTheme(ThemePreference::Dark);
+    MainWindow window(*settings_, paths_);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    const int size = window.menuBar()->font().pointSize();
+    int size_while_open = 0;
+    bool found = false;
+    QTimer::singleShot(0, &window, [&window, &size_while_open, &found] {
+        QPointer<QWidget> dialog = QApplication::activeModalWidget();
+        auto* spin =
+            dialog ? dialog->findChild<QSpinBox*>(QStringLiteral("fontSizeSpin")) : nullptr;
+        found = spin != nullptr;
+        if (found) {
+            spin->setValue(24);  // as if typed and confirmed
+            size_while_open = window.menuBar()->font().pointSize();
+        }
+        if (dialog) {
+            dialog->close();
+        }
+    });
+    Action(window, "action_global_settings")->trigger();  // returns when closed
+    QVERIFY(found);
+    QCOMPARE(settings_->GetFontSize(), 24);
+    QCOMPARE(size_while_open, size);
+    QTRY_COMPARE(window.menuBar()->font().pointSize(), 24);
+    settings_->SetFontSize(0);  // back to the system's, for the other tests
+    window.ApplySettings();
 }
 
 void TestMainWindow::applySettings_advanced_reachTheSchedulerServiceAndLoader()

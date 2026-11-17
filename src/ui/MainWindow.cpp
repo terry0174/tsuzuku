@@ -722,7 +722,10 @@ void MainWindow::OnSettings()
 {
     SettingsDialog dialog(settings_, startup_language_, &shortcuts_, this);
     connect(&dialog, &SettingsDialog::SettingsChanged, this, &MainWindow::ApplySettings);
+    settings_open_ = true;
     dialog.exec();
+    settings_open_ = false;
+    ApplySettings();  // the font size, if it changed
 }
 
 void MainWindow::ApplySettings()
@@ -733,7 +736,7 @@ void MainWindow::ApplySettings()
         applied_theme_ = settings_.GetTheme();
         ApplyTheme(applied_theme_);
     }
-    if (settings_.GetFontSize() != applied_font_size_) {
+    if (!settings_open_ && settings_.GetFontSize() != applied_font_size_) {
         applied_font_size_ = settings_.GetFontSize();
         ApplyFontSize(applied_font_size_);
     }
