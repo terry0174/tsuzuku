@@ -134,6 +134,8 @@ private slots:
     void run_cancelDuringAFolder_keepsTheFilesCopied();
     void run_cancelDuringAMoveToAnotherVolume_leavesTheItem();
     void run_folderLink_isNotFollowed();
+    void run_nameTakenWhileMoving_leavesTheOtherItem();
+    void run_folderTakenWhileCopying_isNotCountedAsCopied();
     void onSameVolume_twoFoldersOfOneVolume_isTrue();
 
 private:
@@ -712,6 +714,61 @@ void TestFileTransfer::run_folderLink_isNotFollowed()
     QCOMPARE(result.failed[0].path, Path(QStringLiteral("a/作品")));
     QVERIFY(result.failed[0].reason.contains(QStringLiteral("連結")));
     QCOMPARE(Tree(Path(QStringLiteral("b/作品"))), QStringList{QStringLiteral("001.jpg 3")});
+}
+
+void TestFileTransfer::run_nameTakenWhileMoving_leavesTheOtherItem()
+{
+    // Another program takes the name just before the item is copied there
+    // (another volume): its file is not this move's, and stays.
+    const QString source = Path(QStringLiteral("a/001.jpg"));
+    const QString target = Path(QStringLiteral("b/001.jpg"));
+    CreateFile(source, 5, 'n');
+    const TransferPlan plan =
+        FileTransfer::Plan({source}, Path(QStringLiteral("b")), TransferMode::Move);
+    FakeShell shell;
+    FileTransfer transfer(shell, SameVolume(false));
+    FakeJobControl control;
+    int reports_of_the_item = 0;
+    control.cancel_when = [&](const FileProgress& progress) {
+        // The second: the file itself, about to be made.
+        if (progress.total_items > 0 && progress.current == source && ++reports_of_the_item == 2) {
+            CreateFile(target, 3, 'o');
+        }
+        return false;
+    };
+    const TransferResult result = transfer.Run(plan, control);
+    QVERIFY(reports_of_the_item >= 2);
+    QVERIFY(result.done.isEmpty());
+    QCOMPARE(result.failed.size(), 1);
+    QCOMPARE(Content(target), QByteArray(3, 'o'));
+    QCOMPARE(Content(source), QByteArray(5, 'n'));
+}
+
+void TestFileTransfer::run_folderTakenWhileCopying_isNotCountedAsCopied()
+{
+    // Not this copy's folder: undoing the copy must not take it.
+    QVERIFY(QDir().mkpath(Path(QStringLiteral("a/第1卷"))));
+    CreateFile(Path(QStringLiteral("a/第1卷/001.jpg")));
+    const QString target = Path(QStringLiteral("b/第1卷"));
+    const TransferPlan plan = FileTransfer::Plan({Path(QStringLiteral("a/第1卷"))},
+                                                 Path(QStringLiteral("b")), TransferMode::Copy);
+    FakeShell shell;
+    FileTransfer transfer(shell);
+    FakeJobControl control;
+    int reports_of_the_item = 0;
+    control.cancel_when = [&](const FileProgress& progress) {
+        if (progress.total_items > 0 && progress.current == Path(QStringLiteral("a/第1卷")) &&
+            ++reports_of_the_item == 2) {
+            QDir().mkpath(target);
+            CreateFile(target + QStringLiteral("/keep.jpg"));
+        }
+        return false;
+    };
+    const TransferResult result = transfer.Run(plan, control);
+    QVERIFY(reports_of_the_item >= 2);
+    QVERIFY(result.done.isEmpty());
+    QCOMPARE(result.failed.size(), 1);
+    QCOMPARE(Tree(target), QStringList{QStringLiteral("keep.jpg 3")});
 }
 
 void TestFileTransfer::onSameVolume_twoFoldersOfOneVolume_isTrue()

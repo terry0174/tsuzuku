@@ -198,9 +198,12 @@ private:
 
     Outcome RunItem(const ItemWork& work);
     // Copies the entries of item. Failures are logged and the first is kept
-    // in error; false when canceled.
-    bool CopyEntries(const TransferItem& item, const QList<Entry>& entries, QString* error);
-    Outcome CopyFile(const QString& from, const QString& to, QString* reason);
+    // in error; false when canceled. made: whether the copy of the item
+    // itself was made by this run (and not by another program meanwhile).
+    bool CopyEntries(const TransferItem& item, const QList<Entry>& entries, QString* error,
+                     bool* made);
+    // made: set once the file at to is made, before anything is written.
+    Outcome CopyFile(const QString& from, const QString& to, QString* reason, bool* made);
     void Done(const TransferItem& item, bool in_part = false);
     Outcome Fail(const TransferItem& item, const QString& reason);
 
@@ -306,11 +309,15 @@ Runner::Outcome Runner::RunItem(const ItemWork& work)
     }
 
     QString error;
-    const bool finished = CopyEntries(item, work.entries, &error);
+    // What is at the target is this run's only when it made it: another
+    // program may take the name after the check above.
+    bool made = false;
+    const bool finished = CopyEntries(item, work.entries, &error, &made);
+    const bool part_there = made && Exists(item.target);
     if (move_ && (!finished || !error.isEmpty())) {
         // Not all of it moved: none of it does. The source is as it was.
         QString cleanup_error;
-        if (Exists(item.target) && !DeleteForGood(item.target, &cleanup_error)) {
+        if (part_there && !DeleteForGood(item.target, &cleanup_error)) {
             qCWarning(lcVfs).noquote()
                 << "Cannot delete the part copied:" << Native(item.target) << "-" << cleanup_error;
         }
@@ -318,13 +325,13 @@ Runner::Outcome Runner::RunItem(const ItemWork& work)
     }
     if (!finished) {
         // What a canceled folder copy made stays; a file half copied is gone.
-        if (Exists(item.target)) {
+        if (part_there) {
             Done(item, true);
         }
         return Outcome::Canceled;
     }
     if (!error.isEmpty()) {
-        if (Exists(item.target)) {
+        if (part_there) {
             Done(item, true);  // the rest of the folder
         }
         return Fail(item, error);
@@ -343,7 +350,8 @@ Runner::Outcome Runner::RunItem(const ItemWork& work)
     return Outcome::Done;
 }
 
-bool Runner::CopyEntries(const TransferItem& item, const QList<Entry>& entries, QString* error)
+bool Runner::CopyEntries(const TransferItem& item, const QList<Entry>& entries, QString* error,
+                         bool* made)
 {
     QStringList failed_folders;  // inside the item, ending with '/': what they hold is left out
     for (const Entry& entry : entries) {
@@ -364,7 +372,9 @@ bool Runner::CopyEntries(const TransferItem& item, const QList<Entry>& entries, 
             reason =
                 QCoreApplication::translate("FileTransfer", "Links to folders are not copied.");
         } else if (entry.is_folder) {
-            if (!QDir().mkdir(to)) {
+            if (QDir().mkdir(to)) {
+                *made = *made || entry.path.isEmpty();
+            } else {
                 reason = qt_error_string();
                 if (entry.path.isEmpty()) {
                     *error = reason;  // the item itself: nothing to copy into
@@ -372,8 +382,13 @@ bool Runner::CopyEntries(const TransferItem& item, const QList<Entry>& entries, 
                 }
                 failed_folders << entry.path + u'/';
             }
-        } else if (CopyFile(from, to, &reason) == Outcome::Canceled) {
-            return false;
+        } else {
+            bool file_made = false;
+            const Outcome copied = CopyFile(from, to, &reason, &file_made);
+            *made = *made || (entry.path.isEmpty() && file_made);
+            if (copied == Outcome::Canceled) {
+                return false;
+            }
         }
         if (!reason.isEmpty()) {
             if (!entry.path.isEmpty()) {
@@ -390,7 +405,8 @@ bool Runner::CopyEntries(const TransferItem& item, const QList<Entry>& entries, 
     return true;
 }
 
-Runner::Outcome Runner::CopyFile(const QString& from, const QString& to, QString* reason)
+Runner::Outcome Runner::CopyFile(const QString& from, const QString& to, QString* reason,
+                                 bool* made)
 {
     QFile in(from);
     if (!in.open(QIODevice::ReadOnly)) {
@@ -403,6 +419,7 @@ Runner::Outcome Runner::CopyFile(const QString& from, const QString& to, QString
         *reason = out.errorString();
         return Outcome::Failed;
     }
+    *made = true;
     if (buffer_.isEmpty()) {
         buffer_.resize(kCopyBlockBytes);
     }
