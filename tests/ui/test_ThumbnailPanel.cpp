@@ -55,6 +55,8 @@ private slots:
     void refreshThumbnails_forgetsThemAndTheyAreMadeAgain();
     void setThumbnailSize_otherSize_makesThumbnailsOfThatSize();
     void locationChanged_dropsTheJobsOfThePreviousLocation();
+    void firstScreen_scrolledAwayBeforeItIsMade_endsWithWhatIsLeft();
+    void locationCleared_dropsTheJobsOfThePreviousLocation();
 
 private:
     // Gives the panel thumbnails (the earlier tests show system icons only).
@@ -84,6 +86,7 @@ private:
     const QString empty_ = QStringLiteral("D:/empty");
     const QString pictures_ = QStringLiteral("D:/pictures");
     const QString slow_ = QStringLiteral("D:/slow");
+    const QString slow_and_many_ = QStringLiteral("D:/slow and many");
     std::unique_ptr<FakeBackend> backend_;
     std::unique_ptr<Vfs> vfs_;
     std::unique_ptr<ContentNavigator> navigator_;
@@ -129,6 +132,19 @@ void TestThumbnailPanel::init()
         backend_->Block(slow_ + u'/' + name);
     }
     backend_->AddFolder(slow_, slow);
+    // The same covers first, then many images (whose files are missing:
+    // their thumbnails fail at once).
+    QList<FakeBackend::Entry> slow_and_many;
+    for (int i = 1; i <= 4; ++i) {
+        const QString name = QStringLiteral("Vol %1").arg(i);
+        slow_and_many.append({name, NodeKind::Folder});
+        backend_->AddFolder(slow_and_many_ + u'/' + name, {});
+        backend_->Block(slow_and_many_ + u'/' + name);
+    }
+    for (int i = 1; i <= 100; ++i) {
+        slow_and_many.append({QStringLiteral("%1.jpg").arg(i, 3, 10, QLatin1Char('0'))});
+    }
+    backend_->AddFolder(slow_and_many_, slow_and_many);
     vfs_ = std::make_unique<Vfs>(*backend_);
     navigator_ = std::make_unique<ContentNavigator>(*vfs_);
     loader_ = std::make_unique<ImageLoader>(*vfs_);
@@ -144,6 +160,7 @@ void TestThumbnailPanel::cleanup()
 {
     for (int i = 1; i <= 4; ++i) {
         backend_->Unblock(slow_ + QStringLiteral("/Vol %1").arg(i));
+        backend_->Unblock(slow_and_many_ + QStringLiteral("/Vol %1").arg(i));
     }
     panel_.reset();
     service_.reset();
@@ -478,6 +495,31 @@ void TestThumbnailPanel::locationChanged_dropsTheJobsOfThePreviousLocation()
     QSignalSpy location_changed(navigator_.get(), &ContentNavigator::LocationChanged);
     navigator_->Navigate(VfsPath{empty_, QString()});
     QCOMPARE(location_changed.count(), 1);
+    QCOMPARE(service_->GetJobCount(), 0);
+}
+
+void TestThumbnailPanel::firstScreen_scrolledAwayBeforeItIsMade_endsWithWhatIsLeft()
+{
+    // Scrolled before the covers in view are found: their jobs are dropped,
+    // so the first screen ends without them instead of waiting for ever (and
+    // --screenshot with it).
+    UseThumbnails();
+    QSignalSpy first_screen(panel_.get(), &ThumbnailPanel::FirstScreenShown);
+    NavigateAndWait(slow_and_many_);
+    QTRY_VERIFY(service_->GetJobCount() > 0);
+    QVERIFY(panel_->IsFirstScreenPending());
+    List()->verticalScrollBar()->setValue(List()->verticalScrollBar()->maximum());
+    QTRY_COMPARE(first_screen.count(), 1);
+    QVERIFY(!panel_->IsFirstScreenPending());
+}
+
+void TestThumbnailPanel::locationCleared_dropsTheJobsOfThePreviousLocation()
+{
+    // Back to the prompt: nothing of the previous location keeps working.
+    UseThumbnails();
+    NavigateAndWait(slow_);
+    QTRY_COMPARE(service_->GetJobCount(), 4);
+    navigator_->Clear();
     QCOMPARE(service_->GetJobCount(), 0);
 }
 

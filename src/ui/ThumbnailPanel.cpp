@@ -191,6 +191,16 @@ void ThumbnailPanel::RequestThumbnails()
         }
         first_screen_known_ = true;
     }
+    if (first_screen_pending_ && first_screen_known_) {
+        // Scrolled away before they were made: their jobs were just dropped,
+        // so they are not waited for.
+        QSet<VfsPath> wanted_paths;
+        for (const VfsNode& node : wanted) {
+            wanted_paths.insert(node.path);
+        }
+        first_screen_.removeIf(
+            [&wanted_paths](const VfsNode& node) { return !wanted_paths.contains(node.path); });
+    }
     CheckFirstScreen();
 }
 
@@ -264,14 +274,14 @@ void ThumbnailPanel::OnLocationChanged()
     first_screen_.clear();
     first_screen_timer_.start();
     reported_.clear();
+    if (service_) {
+        service_->Request({}, GetThumbnailBox());  // drops the previous location's
+    }
     if (navigator_.GetLocation().host.isEmpty()) {
         ShowWelcome();  // the navigator was cleared
         return;
     }
     model_->SetNodes({});
-    if (service_) {
-        service_->Request({}, GetThumbnailBox());  // drops the previous location's
-    }
     ShowList();
     loading_delay_.start();
     emit SelectedNodeChanged();
