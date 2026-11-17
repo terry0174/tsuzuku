@@ -715,7 +715,7 @@ void MainWindow::OnAbout()
 
 void MainWindow::OnSettings()
 {
-    SettingsDialog dialog(settings_, startup_language_, this);
+    SettingsDialog dialog(settings_, startup_language_, &shortcuts_, this);
     connect(&dialog, &SettingsDialog::SettingsChanged, this, &MainWindow::ApplySettings);
     dialog.exec();
 }

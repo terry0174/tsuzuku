@@ -42,6 +42,13 @@ public:
     // conflicts are skipped, keeping the default; the warnings (in English,
     // for the log) say which entries were skipped.
     QStringList LoadFromSettings(const QJsonObject& shortcuts);
+    // The shortcuts that differ from the defaults, for settings.json
+    // (keyboard_shortcuts): by context and action names, as PortableText; a
+    // removed shortcut is an empty string. LoadFromSettings() reads it back.
+    QJsonObject SaveToSettings() const;
+
+    // The shortcut of action in context before any change; empty for none.
+    static QKeySequence GetDefaultShortcut(KeyContext context, KeyAction action);
 
     // A QAction for action in context, parented to parent, with its shortcut.
     // Global actions work in the whole window (Qt::WindowShortcut), mode

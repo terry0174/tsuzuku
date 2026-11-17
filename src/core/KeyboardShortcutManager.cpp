@@ -201,6 +201,35 @@ QStringList KeyboardShortcutManager::LoadFromSettings(const QJsonObject& shortcu
     return warnings;
 }
 
+QJsonObject KeyboardShortcutManager::SaveToSettings() const
+{
+    const Bindings defaults = DefaultBindings();
+    QJsonObject shortcuts;
+    for (const auto& [context, actions] : bindings_) {
+        QJsonObject changed;
+        for (const auto& [action, sequence] : actions) {
+            if (sequence != defaults.at(context).at(action)) {
+                changed.insert(KeyActionName(action),
+                               sequence.toString(QKeySequence::PortableText));
+            }
+        }
+        if (!changed.isEmpty()) {
+            shortcuts.insert(KeyContextName(context), changed);
+        }
+    }
+    return shortcuts;
+}
+
+QKeySequence KeyboardShortcutManager::GetDefaultShortcut(KeyContext context, KeyAction action)
+{
+    for (const DefaultShortcut& shortcut : kDefaults) {
+        if (shortcut.context == context && shortcut.action == action) {
+            return FromText(QString::fromLatin1(shortcut.sequence));
+        }
+    }
+    return {};
+}
+
 QAction* KeyboardShortcutManager::CreateAction(KeyContext context, KeyAction action,
                                                QObject* parent)
 {

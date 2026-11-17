@@ -1,0 +1,385 @@
+#include "ui/ShortcutsPage.h"
+
+#include <QHBoxLayout>
+#include <QHeaderView>
+#include <QKeySequenceEdit>
+#include <QLabel>
+#include <QPushButton>
+#include <QTreeWidget>
+#include <QVBoxLayout>
+
+#include <utility>
+
+namespace tsuzuku {
+
+namespace {
+
+// Where a row's context and action are kept; context rows have none.
+constexpr int kContextRole = Qt::UserRole;
+constexpr int kActionRole = Qt::UserRole + 1;
+
+// The actions that work in this version, by context: the others come with
+// their modes and views (full screen and the preview mode in M7...).
+const QList<std::pair<KeyContext, QList<KeyAction>>>& ListedActions()
+{
+    static const QList<std::pair<KeyContext, QList<KeyAction>>> listed{
+        {KeyContext::Global,
+         {KeyAction::OpenFile, KeyAction::OpenFolder, KeyAction::OpenExternally,
+          KeyAction::ShowInExplorer, KeyAction::MoveToTrash, KeyAction::Settings, KeyAction::Quit,
+          KeyAction::CopyImage, KeyAction::Refresh, KeyAction::GoBack, KeyAction::GoForward,
+          KeyAction::GoUp}},
+        {KeyContext::ThumbnailMode,
+         {KeyAction::OpenSelected, KeyAction::SelectAll, KeyAction::SelectNext,
+          KeyAction::SelectPrevious, KeyAction::SelectUp, KeyAction::SelectDown,
+          KeyAction::IncreaseSize, KeyAction::DecreaseSize}},
+    };
+    return listed;
+}
+
+QString Native(const QKeySequence& sequence)
+{
+    return sequence.toString(QKeySequence::NativeText);
+}
+
+}  // namespace
+
+ShortcutsPage::ShortcutsPage(KeyboardShortcutManager& shortcuts, QWidget* parent)
+    : QWidget(parent), shortcuts_(shortcuts)
+{
+    tree_ = new QTreeWidget(this);
+    tree_->setObjectName(QStringLiteral("shortcutTree"));
+    tree_->setColumnCount(2);
+    tree_->setHeaderLabels({tr("Action"), tr("Shortcut")});
+    tree_->header()->setSectionResizeMode(0, QHeaderView::Stretch);
+    tree_->header()->setStretchLastSection(false);
+    tree_->header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+    for (const auto& [context, actions] : ListedActions()) {
+        auto* group = new QTreeWidgetItem(tree_, {ContextText(context)});
+        group->setFlags(Qt::ItemIsEnabled);  // a heading, not chosen
+        for (const KeyAction action : actions) {
+            auto* row = new QTreeWidgetItem(group, {ActionText(action)});
+            row->setData(0, kContextRole, static_cast<int>(context));
+            row->setData(0, kActionRole, static_cast<int>(action));
+        }
+    }
+    tree_->expandAll();
+
+    selected_ = new QLabel(this);
+    edit_ = new QKeySequenceEdit(this);
+    edit_->setObjectName(QStringLiteral("shortcutEdit"));
+    edit_->setMaximumSequenceLength(1);  // one key combination, no chords
+    clear_ = new QPushButton(tr("&Clear"), this);
+    clear_->setObjectName(QStringLiteral("shortcutClear"));
+    reset_ = new QPushButton(tr("&Reset"), this);
+    reset_->setObjectName(QStringLiteral("shortcutReset"));
+    conflict_ = new QLabel(this);
+    conflict_->setObjectName(QStringLiteral("shortcutConflict"));
+    conflict_->setWordWrap(true);
+    replace_ = new QPushButton(tr("Re&place"), this);
+    replace_->setObjectName(QStringLiteral("shortcutReplace"));
+    auto* reset_all = new QPushButton(tr("Reset &All"), this);
+    reset_all->setObjectName(QStringLiteral("shortcutResetAll"));
+
+    auto* edit_row = new QHBoxLayout;
+    edit_row->addWidget(edit_, 1);
+    edit_row->addWidget(clear_);
+    edit_row->addWidget(reset_);
+    auto* conflict_row = new QHBoxLayout;
+    conflict_row->addWidget(conflict_, 1);
+    conflict_row->addWidget(replace_);
+    auto* bottom_row = new QHBoxLayout;
+    bottom_row->addStretch();
+    bottom_row->addWidget(reset_all);
+    auto* layout = new QVBoxLayout(this);
+    layout->addWidget(tree_, 1);
+    layout->addWidget(selected_);
+    layout->addLayout(edit_row);
+    layout->addLayout(conflict_row);
+    layout->addLayout(bottom_row);
+
+    connect(tree_, &QTreeWidget::currentItemChanged, this, &ShortcutsPage::OnCurrentItemChanged);
+    connect(edit_, &QKeySequenceEdit::editingFinished, this,
+            [this] { TryBind(edit_->keySequence()); });
+    connect(replace_, &QPushButton::clicked, this, &ShortcutsPage::OnReplace);
+    connect(clear_, &QPushButton::clicked, this, &ShortcutsPage::OnClear);
+    connect(reset_, &QPushButton::clicked, this, &ShortcutsPage::OnReset);
+    connect(reset_all, &QPushButton::clicked, this, &ShortcutsPage::OnResetAll);
+
+    UpdateRows();
+    HideConflict();
+    OnCurrentItemChanged();
+}
+
+QString ShortcutsPage::ContextText(KeyContext context)
+{
+    switch (context) {
+        case KeyContext::Global:
+            return tr("Global");
+        case KeyContext::PreviewMode:
+            return tr("Preview Mode");
+        case KeyContext::ThumbnailMode:
+            return tr("Thumbnail Mode");
+        case KeyContext::ReadingMode:
+            return tr("Reading Mode");
+    }
+    return {};
+}
+
+QString ShortcutsPage::ActionText(KeyAction action)
+{
+    switch (action) {
+        case KeyAction::Quit:
+            return tr("Exit");
+        case KeyAction::ToggleFullscreen:
+            return tr("Toggle Full Screen");
+        case KeyAction::OpenFile:
+            return tr("Open File");
+        case KeyAction::OpenFolder:
+            return tr("Open Folder");
+        case KeyAction::Settings:
+            return tr("Settings");
+        case KeyAction::TogglePreviewMode:
+            return tr("Preview Mode");
+        case KeyAction::ToggleThumbnailMode:
+            return tr("Thumbnail Mode");
+        case KeyAction::ToggleReadingMode:
+            return tr("Reading Mode");
+        case KeyAction::GoBack:
+            return tr("Back");
+        case KeyAction::GoForward:
+            return tr("Forward");
+        case KeyAction::GoUp:
+            return tr("Up");
+        case KeyAction::Refresh:
+            return tr("Refresh");
+        case KeyAction::ShowImageInfo:
+            return tr("Image Information");
+        case KeyAction::ShowErrorList:
+            return tr("Error List");
+        case KeyAction::ToggleDebugOverlay:
+            return tr("Debug Overlay");
+        case KeyAction::CopyImage:
+            return tr("Copy Image");
+        case KeyAction::ShowInExplorer:
+#if defined(Q_OS_WIN)
+            return tr("Show in Explorer");
+#elif defined(Q_OS_MACOS)
+            return tr("Show in Finder");
+#else
+            return tr("Show in File Manager");
+#endif
+        case KeyAction::OpenExternally:
+            return tr("Open with External Program");
+        case KeyAction::MoveToTrash:
+            return tr("Delete");
+        case KeyAction::NextImage:
+            return tr("Next Image");
+        case KeyAction::PreviousImage:
+            return tr("Previous Image");
+        case KeyAction::FirstImage:
+            return tr("First Image");
+        case KeyAction::LastImage:
+            return tr("Last Image");
+        case KeyAction::GoToPage:
+            return tr("Go to Page");
+        case KeyAction::NextFolder:
+            return tr("Next Folder");
+        case KeyAction::PreviousFolder:
+            return tr("Previous Folder");
+        case KeyAction::RotateClockwise:
+            return tr("Rotate Clockwise");
+        case KeyAction::RotateCounterclockwise:
+            return tr("Rotate Counterclockwise");
+        case KeyAction::ZoomIn:
+            return tr("Zoom In");
+        case KeyAction::ZoomOut:
+            return tr("Zoom Out");
+        case KeyAction::ZoomFit:
+            return tr("Fit in Window");
+        case KeyAction::ZoomOriginal:
+            return tr("Original Size");
+        case KeyAction::ToggleDoublePage:
+            return tr("Double Page");
+        case KeyAction::ShiftPagePairing:
+            return tr("Shift the Page Pairs");
+        case KeyAction::SwitchDisplayMode:
+            return tr("Switch the Display Mode");
+        case KeyAction::SwitchInterpolation:
+            return tr("Switch the Interpolation");
+        case KeyAction::SelectNext:
+            return tr("Select Next");
+        case KeyAction::SelectPrevious:
+            return tr("Select Previous");
+        case KeyAction::SelectUp:
+            return tr("Select Up");
+        case KeyAction::SelectDown:
+            return tr("Select Down");
+        case KeyAction::OpenSelected:
+            return tr("Open");
+        case KeyAction::SelectAll:
+            return tr("Select All");
+        case KeyAction::IncreaseSize:
+            return tr("Larger Thumbnails");
+        case KeyAction::DecreaseSize:
+            return tr("Smaller Thumbnails");
+        case KeyAction::ScrollDown:
+            return tr("Scroll Down");
+        case KeyAction::ScrollUp:
+            return tr("Scroll Up");
+        case KeyAction::PageDown:
+            return tr("Page Down");
+        case KeyAction::PageUp:
+            return tr("Page Up");
+        case KeyAction::ScrollToTop:
+            return tr("Scroll to the Top");
+        case KeyAction::ScrollToBottom:
+            return tr("Scroll to the Bottom");
+    }
+    return {};
+}
+
+bool ShortcutsPage::HasSelection() const
+{
+    const QTreeWidgetItem* item = tree_->currentItem();
+    return item != nullptr && item->data(0, kActionRole).isValid();
+}
+
+KeyContext ShortcutsPage::SelectedContext() const
+{
+    return static_cast<KeyContext>(tree_->currentItem()->data(0, kContextRole).toInt());
+}
+
+KeyAction ShortcutsPage::SelectedAction() const
+{
+    return static_cast<KeyAction>(tree_->currentItem()->data(0, kActionRole).toInt());
+}
+
+void ShortcutsPage::OnCurrentItemChanged()
+{
+    HideConflict();
+    const bool selected = HasSelection();
+    edit_->setEnabled(selected);
+    clear_->setEnabled(selected);
+    reset_->setEnabled(selected);
+    if (!selected) {
+        selected_->setText(tr("Choose an action, then press the new shortcut."));
+        edit_->clear();
+        return;
+    }
+    selected_->setText(
+        tr("%1: %2").arg(ContextText(SelectedContext()), ActionText(SelectedAction())));
+    edit_->setKeySequence(shortcuts_.GetShortcut(SelectedContext(), SelectedAction()));
+}
+
+void ShortcutsPage::TryBind(const QKeySequence& sequence)
+{
+    if (!HasSelection()) {
+        return;
+    }
+    const KeyContext context = SelectedContext();
+    const KeyAction action = SelectedAction();
+    if (sequence == shortcuts_.GetShortcut(context, action)) {
+        HideConflict();
+        return;
+    }
+    const QList<ShortcutConflict> conflicts = shortcuts_.GetConflicts(context, sequence, action);
+    if (!conflicts.isEmpty()) {
+        ShowConflict(conflicts, sequence);
+        return;
+    }
+    HideConflict();
+    shortcuts_.BindShortcut(context, action, sequence);
+    UpdateRows();
+    emit ShortcutsChanged();
+}
+
+void ShortcutsPage::OnReplace()
+{
+    if (!HasSelection()) {
+        return;
+    }
+    const KeyContext context = SelectedContext();
+    const KeyAction action = SelectedAction();
+    for (const ShortcutConflict& conflict : shortcuts_.GetConflicts(context, pending_, action)) {
+        shortcuts_.UnbindShortcut(conflict.context, conflict.action);
+    }
+    shortcuts_.BindShortcut(context, action, pending_);
+    HideConflict();
+    edit_->setKeySequence(shortcuts_.GetShortcut(context, action));
+    UpdateRows();
+    emit ShortcutsChanged();
+}
+
+void ShortcutsPage::OnClear()
+{
+    if (!HasSelection()) {
+        return;
+    }
+    HideConflict();
+    shortcuts_.UnbindShortcut(SelectedContext(), SelectedAction());
+    edit_->clear();
+    UpdateRows();
+    emit ShortcutsChanged();
+}
+
+void ShortcutsPage::OnReset()
+{
+    if (!HasSelection()) {
+        return;
+    }
+    const QKeySequence default_shortcut =
+        KeyboardShortcutManager::GetDefaultShortcut(SelectedContext(), SelectedAction());
+    edit_->setKeySequence(default_shortcut);
+    TryBind(default_shortcut);
+}
+
+void ShortcutsPage::OnResetAll()
+{
+    HideConflict();
+    shortcuts_.ResetToDefaults();
+    if (HasSelection()) {
+        edit_->setKeySequence(shortcuts_.GetShortcut(SelectedContext(), SelectedAction()));
+    }
+    UpdateRows();
+    emit ShortcutsChanged();
+}
+
+void ShortcutsPage::ShowConflict(const QList<ShortcutConflict>& conflicts,
+                                 const QKeySequence& sequence)
+{
+    QStringList users;
+    for (const ShortcutConflict& conflict : conflicts) {
+        users << tr("“%1: %2”").arg(ContextText(conflict.context), ActionText(conflict.action));
+    }
+    pending_ = sequence;
+    conflict_->setText(tr("%1 is already used for %2. Replace takes it from there.")
+                           .arg(Native(sequence), users.join(tr(", "))));
+    conflict_->show();
+    replace_->show();
+}
+
+void ShortcutsPage::HideConflict()
+{
+    pending_ = QKeySequence();
+    conflict_->hide();
+    replace_->hide();
+}
+
+void ShortcutsPage::UpdateRows()
+{
+    for (int i = 0; i < tree_->topLevelItemCount(); ++i) {
+        QTreeWidgetItem* group = tree_->topLevelItem(i);
+        for (int j = 0; j < group->childCount(); ++j) {
+            QTreeWidgetItem* row = group->child(j);
+            const auto context = static_cast<KeyContext>(row->data(0, kContextRole).toInt());
+            const auto action = static_cast<KeyAction>(row->data(0, kActionRole).toInt());
+            const QKeySequence sequence = shortcuts_.GetShortcut(context, action);
+            row->setText(1, Native(sequence));
+            QFont font = row->font(1);
+            font.setBold(sequence != KeyboardShortcutManager::GetDefaultShortcut(context, action));
+            row->setFont(1, font);
+        }
+    }
+}
+
+}  // namespace tsuzuku

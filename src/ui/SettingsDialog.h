@@ -10,6 +10,7 @@ class QTabWidget;
 
 namespace tsuzuku {
 
+class KeyboardShortcutManager;
 class Settings;
 
 // The settings (docs/milestones/M6-thumbnail-mode.md, 設定介面, 圖 4): tabs for
@@ -24,8 +25,10 @@ class SettingsDialog : public QDialog {
 public:
     // running_language: the language of the interface now (ui.language when
     // the program started); choosing another one says it applies after a
-    // restart.
-    SettingsDialog(Settings& settings, const QString& running_language, QWidget* parent = nullptr);
+    // restart. With shortcuts, the shortcuts tab edits them and writes the
+    // changed ones to the settings (keyboard_shortcuts).
+    SettingsDialog(Settings& settings, const QString& running_language,
+                   KeyboardShortcutManager* shortcuts = nullptr, QWidget* parent = nullptr);
 
 signals:
     // A setting changed; it is in the settings already.

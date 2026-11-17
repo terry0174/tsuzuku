@@ -1,7 +1,9 @@
 #include <QCheckBox>
 #include <QComboBox>
+#include <QKeySequenceEdit>
 #include <QLabel>
 #include <QLineEdit>
+#include <QPushButton>
 #include <QSignalSpy>
 #include <QSlider>
 #include <QSpinBox>
@@ -9,10 +11,12 @@
 #include <QTemporaryDir>
 #include <QTest>
 #include <QThread>
+#include <QTreeWidget>
 
 #include <algorithm>
 #include <memory>
 
+#include "core/KeyboardShortcutManager.h"
 #include "core/Settings.h"
 #include "ui/SettingsDialog.h"
 
@@ -35,8 +39,40 @@ private slots:
     void useTrash_off_disablesTheConfirmation();
     void language_other_showsTheRestartNote();
     void fontSize_lowest_isTheSystemSize();
+    void construct_withShortcuts_hasTheShortcutsTabBeforeAdvanced();
+    void shortcuts_list_hasTheActionsThatWorkNow();
+    void shortcuts_recorded_isAppliedSavedAndSignalled();
+    void shortcuts_conflict_isNotAppliedUntilReplaced();
+    void shortcuts_conflictWithALaterMode_namesIt();
+    void shortcuts_clearAndReset_removeAndRestore();
+    void shortcuts_resetAll_restoresTheDefaults();
 
 private:
+    // The row of an action on the shortcuts tab, by its name.
+    static QTreeWidgetItem* ShortcutItem(const SettingsDialog& dialog, const QString& name)
+    {
+        const QList<QTreeWidgetItem*> found =
+            Find<QTreeWidget>(dialog, "shortcutTree")
+                ->findItems(name, Qt::MatchExactly | Qt::MatchRecursive);
+        return found.isEmpty() ? nullptr : found.first();
+    }
+    static void SelectShortcut(const SettingsDialog& dialog, const QString& name)
+    {
+        Find<QTreeWidget>(dialog, "shortcutTree")->setCurrentItem(ShortcutItem(dialog, name));
+    }
+    // Records sequence for the selected action, as pressing the keys in the
+    // box does.
+    static void Record(const SettingsDialog& dialog, const QKeySequence& sequence)
+    {
+        QKeySequenceEdit* edit = Find<QKeySequenceEdit>(dialog, "shortcutEdit");
+        edit->setKeySequence(sequence);
+        emit edit->editingFinished();
+    }
+    static QString Native(const QKeySequence& sequence)
+    {
+        return sequence.toString(QKeySequence::NativeText);
+    }
+
     template <typename T>
     static T* Find(const SettingsDialog& dialog, const char* name)
     {
@@ -54,6 +90,7 @@ private:
 
     std::unique_ptr<QTemporaryDir> dir_;
     std::unique_ptr<Settings> settings_;
+    std::unique_ptr<KeyboardShortcutManager> shortcuts_;
 };
 
 void TestSettingsDialog::init()
@@ -62,6 +99,115 @@ void TestSettingsDialog::init()
     QVERIFY(dir_->isValid());
     settings_ = std::make_unique<Settings>(dir_->filePath(QStringLiteral("settings.json")));
     settings_->Load();
+    shortcuts_ = std::make_unique<KeyboardShortcutManager>();
+}
+
+void TestSettingsDialog::construct_withShortcuts_hasTheShortcutsTabBeforeAdvanced()
+{
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+    const QTabWidget* tabs = Find<QTabWidget>(dialog, "settingsTabs");
+    QStringList names;
+    for (int i = 0; i < tabs->count(); ++i) {
+        names << tabs->tabText(i);
+    }
+    QCOMPARE(names,
+             (QStringList{QStringLiteral("&Appearance"), QStringLiteral("&Thumbnails"),
+                          QStringLiteral("&File Operations"), QStringLiteral("&Keyboard Shortcuts"),
+                          QStringLiteral("A&dvanced")}));
+}
+
+void TestSettingsDialog::shortcuts_list_hasTheActionsThatWorkNow()
+{
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+    const QTreeWidget* tree = Find<QTreeWidget>(dialog, "shortcutTree");
+    QStringList contexts;
+    for (int i = 0; i < tree->topLevelItemCount(); ++i) {
+        contexts << tree->topLevelItem(i)->text(0);
+    }
+    QCOMPARE(contexts, (QStringList{QStringLiteral("Global"), QStringLiteral("Thumbnail Mode")}));
+    QVERIFY(ShortcutItem(dialog, QStringLiteral("Select All")) != nullptr);
+    QCOMPARE(ShortcutItem(dialog, QStringLiteral("Select All"))->text(1),
+             Native(QKeySequence(Qt::CTRL | Qt::Key_A)));
+    QCOMPARE(ShortcutItem(dialog, QStringLiteral("Refresh"))->text(1),
+             Native(QKeySequence(Qt::Key_F5)));
+    // Full screen comes with the preview mode (M7).
+    QVERIFY(ShortcutItem(dialog, QStringLiteral("Toggle Full Screen")) == nullptr);
+}
+
+void TestSettingsDialog::shortcuts_recorded_isAppliedSavedAndSignalled()
+{
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+    QSignalSpy changed(&dialog, &SettingsDialog::SettingsChanged);
+    SelectShortcut(dialog, QStringLiteral("Select All"));
+    const QKeySequence sequence(Qt::CTRL | Qt::SHIFT | Qt::Key_A);
+    Record(dialog, sequence);
+    QCOMPARE(shortcuts_->GetShortcut(KeyContext::ThumbnailMode, KeyAction::SelectAll), sequence);
+    QCOMPARE(settings_->GetKeyboardShortcuts(), shortcuts_->SaveToSettings());
+    QVERIFY(!settings_->GetKeyboardShortcuts().isEmpty());
+    QCOMPARE(changed.count(), 1);
+    QTreeWidgetItem* item = ShortcutItem(dialog, QStringLiteral("Select All"));
+    QCOMPARE(item->text(1), Native(sequence));
+    QVERIFY(item->font(1).bold());  // not the default
+}
+
+void TestSettingsDialog::shortcuts_conflict_isNotAppliedUntilReplaced()
+{
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+    SelectShortcut(dialog, QStringLiteral("Refresh"));
+    Record(dialog, QKeySequence(Qt::Key_Delete));
+    QCOMPARE(shortcuts_->GetShortcut(KeyContext::Global, KeyAction::Refresh),
+             QKeySequence(Qt::Key_F5));
+    const QLabel* conflict = Find<QLabel>(dialog, "shortcutConflict");
+    QPushButton* replace = Find<QPushButton>(dialog, "shortcutReplace");
+    QVERIFY(!conflict->isHidden() && !replace->isHidden());
+    QVERIFY2(conflict->text().contains(QLatin1String("Global: Delete")),
+             qPrintable(conflict->text()));
+    replace->click();
+    QCOMPARE(shortcuts_->GetShortcut(KeyContext::Global, KeyAction::Refresh),
+             QKeySequence(Qt::Key_Delete));
+    QVERIFY(shortcuts_->GetShortcut(KeyContext::Global, KeyAction::MoveToTrash).isEmpty());
+    QVERIFY(ShortcutItem(dialog, QStringLiteral("Delete"))->text(1).isEmpty());
+    QVERIFY(conflict->isHidden() && replace->isHidden());
+}
+
+void TestSettingsDialog::shortcuts_conflictWithALaterMode_namesIt()
+{
+    // R rotates in the preview mode: a global R would leave both dead there.
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+    SelectShortcut(dialog, QStringLiteral("Refresh"));
+    Record(dialog, QKeySequence(Qt::Key_R));
+    const QLabel* conflict = Find<QLabel>(dialog, "shortcutConflict");
+    QVERIFY2(conflict->text().contains(QLatin1String("Preview Mode: Rotate Clockwise")),
+             qPrintable(conflict->text()));
+    QCOMPARE(shortcuts_->GetShortcut(KeyContext::Global, KeyAction::Refresh),
+             QKeySequence(Qt::Key_F5));
+}
+
+void TestSettingsDialog::shortcuts_clearAndReset_removeAndRestore()
+{
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+    SelectShortcut(dialog, QStringLiteral("Refresh"));
+    Find<QPushButton>(dialog, "shortcutClear")->click();
+    QVERIFY(shortcuts_->GetShortcut(KeyContext::Global, KeyAction::Refresh).isEmpty());
+    QVERIFY(ShortcutItem(dialog, QStringLiteral("Refresh"))->text(1).isEmpty());
+    QCOMPARE(settings_->GetKeyboardShortcuts(), shortcuts_->SaveToSettings());
+    Find<QPushButton>(dialog, "shortcutReset")->click();
+    QCOMPARE(shortcuts_->GetShortcut(KeyContext::Global, KeyAction::Refresh),
+             QKeySequence(Qt::Key_F5));
+    QVERIFY(settings_->GetKeyboardShortcuts().isEmpty());
+}
+
+void TestSettingsDialog::shortcuts_resetAll_restoresTheDefaults()
+{
+    QVERIFY(shortcuts_->BindShortcut(KeyContext::ThumbnailMode, KeyAction::SelectAll,
+                                     QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_A)));
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+    Find<QPushButton>(dialog, "shortcutResetAll")->click();
+    QCOMPARE(shortcuts_->GetShortcut(KeyContext::ThumbnailMode, KeyAction::SelectAll),
+             QKeySequence(Qt::CTRL | Qt::Key_A));
+    QVERIFY(settings_->GetKeyboardShortcuts().isEmpty());
+    QCOMPARE(ShortcutItem(dialog, QStringLiteral("Select All"))->text(1),
+             Native(QKeySequence(Qt::CTRL | Qt::Key_A)));
 }
 
 void TestSettingsDialog::construct_tabs_areAppearanceThumbnailsFileOperationsAndAdvanced()

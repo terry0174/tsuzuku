@@ -34,6 +34,10 @@ private slots:
     void loadFromSettings_conflict_keepsDefault();
     void loadFromSettings_swap_isApplied();
     void resetContext_andResetToDefaults_restoreDefaults();
+    void saveToSettings_defaults_isEmpty();
+    void saveToSettings_changedAndRemoved_keepsOnlyThoseRemovedAsEmpty();
+    void saveToSettings_loadedAgain_givesTheSameShortcuts();
+    void getDefaultShortcut_afterAChange_isStillTheDefault();
 };
 
 namespace {
@@ -313,6 +317,52 @@ void TestKeyboardShortcutManager::resetContext_andResetToDefaults_restoreDefault
     QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::GoUp), Keys("Alt+Up"));
     manager.ResetToDefaults();
     QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::GoUp), Keys("Backspace"));
+}
+
+void TestKeyboardShortcutManager::saveToSettings_defaults_isEmpty()
+{
+    const KeyboardShortcutManager manager;
+    QVERIFY(manager.SaveToSettings().isEmpty());
+}
+
+void TestKeyboardShortcutManager::saveToSettings_changedAndRemoved_keepsOnlyThoseRemovedAsEmpty()
+{
+    KeyboardShortcutManager manager;
+    QVERIFY(manager.BindShortcut(KeyContext::ThumbnailMode, KeyAction::SelectAll,
+                                 QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_A)));
+    manager.UnbindShortcut(KeyContext::Global, KeyAction::Refresh);
+    const QJsonObject expected{
+        {QStringLiteral("thumbnail_mode"),
+         QJsonObject{{QStringLiteral("select_all"), QStringLiteral("Ctrl+Shift+A")}}},
+        {QStringLiteral("global"), QJsonObject{{QStringLiteral("refresh"), QString()}}},
+    };
+    QCOMPARE(manager.SaveToSettings(), expected);
+}
+
+void TestKeyboardShortcutManager::saveToSettings_loadedAgain_givesTheSameShortcuts()
+{
+    KeyboardShortcutManager manager;
+    QVERIFY(manager.BindShortcut(KeyContext::Global, KeyAction::MoveToTrash,
+                                 QKeySequence(Qt::CTRL | Qt::Key_D)));
+    manager.UnbindShortcut(KeyContext::ThumbnailMode, KeyAction::IncreaseSize);
+    KeyboardShortcutManager loaded;
+    QVERIFY(loaded.LoadFromSettings(manager.SaveToSettings()).isEmpty());
+    for (const KeyContext context : {KeyContext::Global, KeyContext::PreviewMode,
+                                     KeyContext::ThumbnailMode, KeyContext::ReadingMode}) {
+        QCOMPARE(loaded.GetAllShortcuts(context), manager.GetAllShortcuts(context));
+    }
+}
+
+void TestKeyboardShortcutManager::getDefaultShortcut_afterAChange_isStillTheDefault()
+{
+    KeyboardShortcutManager manager;
+    QVERIFY(manager.BindShortcut(KeyContext::Global, KeyAction::Refresh,
+                                 QKeySequence(Qt::CTRL | Qt::Key_R)));
+    QCOMPARE(KeyboardShortcutManager::GetDefaultShortcut(KeyContext::Global, KeyAction::Refresh),
+             QKeySequence(Qt::Key_F5));
+    QVERIFY(
+        KeyboardShortcutManager::GetDefaultShortcut(KeyContext::Global, KeyAction::OpenExternally)
+            .isEmpty());
 }
 
 }  // namespace tsuzuku

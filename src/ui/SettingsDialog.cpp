@@ -7,6 +7,7 @@
 #include <QFileInfo>
 #include <QFormLayout>
 #include <QHBoxLayout>
+#include <QJsonDocument>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
@@ -24,6 +25,7 @@
 #include "core/SettingSteps.h"
 #include "core/Settings.h"
 #include "diagnostics/LogCategories.h"
+#include "ui/ShortcutsPage.h"
 
 namespace tsuzuku {
 
@@ -99,7 +101,8 @@ QWidget* Page(QFormLayout** form, QWidget* parent)
 
 }  // namespace
 
-SettingsDialog::SettingsDialog(Settings& settings, const QString& running_language, QWidget* parent)
+SettingsDialog::SettingsDialog(Settings& settings, const QString& running_language,
+                               KeyboardShortcutManager* shortcuts, QWidget* parent)
     : QDialog(parent), settings_(settings), running_language_(running_language)
 {
     setWindowTitle(tr("Settings"));
@@ -108,6 +111,16 @@ SettingsDialog::SettingsDialog(Settings& settings, const QString& running_langua
     tabs_->addTab(CreateAppearancePage(), tr("&Appearance"));
     tabs_->addTab(CreateThumbnailsPage(), tr("&Thumbnails"));
     tabs_->addTab(CreateFileOperationsPage(), tr("&File Operations"));
+    if (shortcuts != nullptr) {
+        auto* page = new ShortcutsPage(*shortcuts, tabs_);
+        connect(page, &ShortcutsPage::ShortcutsChanged, this, [this, shortcuts] {
+            settings_.SetKeyboardShortcuts(shortcuts->SaveToSettings());
+            Changed("keyboard_shortcuts",
+                    QString::fromUtf8(QJsonDocument(settings_.GetKeyboardShortcuts())
+                                          .toJson(QJsonDocument::Compact)));
+        });
+        tabs_->addTab(page, tr("&Keyboard Shortcuts"));
+    }
     tabs_->addTab(CreateAdvancedPage(), tr("A&dvanced"));
 
     // Changes apply at once: Close only.
