@@ -121,6 +121,9 @@ void ShortcutsPage::showEvent(QShowEvent* event)
     if (!columns_sized_) {
         columns_sized_ = true;
         tree_->resizeColumnToContents(0);
+        // A little room before the shortcuts.
+        tree_->setColumnWidth(0,
+                              tree_->columnWidth(0) + 2 * tree_->fontMetrics().averageCharWidth());
     }
 }
 
