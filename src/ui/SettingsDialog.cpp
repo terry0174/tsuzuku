@@ -107,12 +107,23 @@ public:
         return widest;
     }
     void SetValueWidth(int width) { label_->setMinimumWidth(width); }
+    // What a new font does: by default, the value takes the width it needs;
+    // the sliders of a page that line up all take the widest.
+    void SetOnFontChange(std::function<void()> on_font_change)
+    {
+        on_font_change_ = std::move(on_font_change);
+    }
 
 protected:
     void changeEvent(QEvent* event) override
     {
         QWidget::changeEvent(event);
-        if (event->type() == QEvent::FontChange) {
+        if (event->type() != QEvent::FontChange) {
+            return;
+        }
+        if (on_font_change_) {
+            on_font_change_();
+        } else {
             SetValueWidth(ValueWidth());
         }
     }
@@ -121,6 +132,7 @@ private:
     std::span<const int> steps_;
     std::function<QString(int)> text_;
     std::function<void(int)> changed_;
+    std::function<void()> on_font_change_;
     QSlider* slider_ = nullptr;
     QLabel* label_ = nullptr;
     int value_;  // shown, and in the settings
@@ -469,7 +481,9 @@ QWidget* SettingsDialog::CreateAdvancedPage()
     form->addRow(QString(), Note(tr("Takes effect the next time Tsuzuku starts."), page));
 
     // The values as wide as the widest of the page, so that the sliders line
-    // up; again when the font changes (changeEvent()).
+    // up; again when the font changes. The size of the interface comes with
+    // the style sheet when the controls are shown, one after another: each
+    // aligns them all, the last with every new font.
     const QList<StepSlider*> sliders{read, decode, memory, pixels, logs};
     align_values_ = [sliders] {
         int widest = 0;
@@ -480,6 +494,9 @@ QWidget* SettingsDialog::CreateAdvancedPage()
             slider->SetValueWidth(widest);
         }
     };
+    for (StepSlider* slider : sliders) {
+        slider->SetOnFontChange(align_values_);
+    }
     align_values_();
 
     connect(AddRestoreButton(page, QStringLiteral("advancedDefaults")), &QPushButton::clicked, this,

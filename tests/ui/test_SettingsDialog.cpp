@@ -6,6 +6,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
+#include <QScopeGuard>
 #include <QSet>
 #include <QSignalSpy>
 #include <QSlider>
@@ -21,6 +22,7 @@
 
 #include "core/KeyboardShortcutManager.h"
 #include "core/Settings.h"
+#include "ui/Appearance.h"
 #include "ui/SettingsDialog.h"
 
 namespace tsuzuku {
@@ -40,6 +42,7 @@ private slots:
     void slider_keyboard_appliesAtOnce();
     void slider_valueBetweenSteps_isShownUntilMoved();
     void advancedSliders_lineUpAlsoAfterTheFontChanges();
+    void advancedSliders_lineUpWithTheFontSizeOfTheTheme();
     void labels_withAMnemonic_haveABuddy();
     void enterKey_inTheProgramBox_appliesItAndPressesNoButton();
     void restoreDefaults_eachTab_resetsOnlyItsSettings();
@@ -424,6 +427,33 @@ void TestSettingsDialog::advancedSliders_lineUpAlsoAfterTheFontChanges()
         const QLabel* label = Find<QLabel>(dialog, (QByteArray(name) + "Value").constData());
         QVERIFY(label->width() >= label->fontMetrics().horizontalAdvance(label->text()));
     }
+}
+
+void TestSettingsDialog::advancedSliders_lineUpWithTheFontSizeOfTheTheme()
+{
+    // As the program opens the dialog: the size of the interface is in the
+    // style sheet, which reaches the controls when they are shown, the
+    // dialog first and its children after.
+    ApplyTheme(ThemePreference::Dark);
+    ApplyFontSize(24);
+    const auto restore = qScopeGuard([] { ApplyFontSize(0); });
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+    QTabWidget* tabs = Find<QTabWidget>(dialog, "settingsTabs");
+    for (int i = 0; i < tabs->count(); ++i) {
+        if (tabs->tabText(i) == QLatin1String("A&dvanced")) {
+            tabs->setCurrentIndex(i);
+        }
+    }
+    dialog.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&dialog));
+    QSet<int> ends;
+    for (const char* name : {"readThreadsSlider", "decodeThreadsSlider", "thumbnailMemorySlider",
+                             "maxMegapixelsSlider", "maxLogFilesSlider"}) {
+        const QSlider* slider = Find<QSlider>(dialog, name);
+        QCOMPARE(slider->font().pointSize(), 24);
+        ends << slider->mapTo(&dialog, QPoint(slider->width(), 0)).x();
+    }
+    QCOMPARE(ends.size(), 1);
 }
 
 void TestSettingsDialog::labels_withAMnemonic_haveABuddy()
