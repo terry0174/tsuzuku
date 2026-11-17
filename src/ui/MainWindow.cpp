@@ -251,10 +251,13 @@ void MainWindow::dropEvent(QDropEvent* event)
 bool MainWindow::eventFilter(QObject* watched, QEvent* event)
 {
     // The location field takes Delete, as it takes Ctrl+C: pressing it there
-    // never deletes the selected items.
+    // never deletes the selected items. Nor does the delete shortcut when the
+    // user moved it to another key.
     if (watched == location_ && event->type() == QEvent::ShortcutOverride) {
         const auto* key = static_cast<QKeyEvent*>(event);
-        if (key->key() == Qt::Key_Delete && key->modifiers() == Qt::NoModifier) {
+        const bool delete_key = key->key() == Qt::Key_Delete && key->modifiers() == Qt::NoModifier;
+        if (delete_key || QKeySequence(key->keyCombination()) ==
+                              shortcuts_.GetShortcut(KeyContext::Global, KeyAction::MoveToTrash)) {
             event->accept();
             return true;
         }

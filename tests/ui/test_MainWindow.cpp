@@ -8,6 +8,7 @@
 #include <QFile>
 #include <QFontMetrics>
 #include <QJsonDocument>
+#include <QJsonObject>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
@@ -59,6 +60,7 @@ private slots:
     void contextMenu_forItems_hasTheItemActions();
     void contextMenu_forEmptySpace_hasTheViewActions();
     void locationField_deleteKey_isNotTheDeleteShortcut();
+    void locationField_changedDeleteShortcut_isNotTheDeleteShortcut();
     void settingsAction_isInTheFileMenuWithCtrlComma();
     void applySettings_fontSize_appliesToTheWholeInterface();
     void applySettings_advanced_reachTheSchedulerServiceAndLoader();
@@ -456,6 +458,26 @@ void TestMainWindow::locationField_deleteKey_isNotTheDeleteShortcut()
     copy.ignore();
     QApplication::sendEvent(location, &copy);
     QVERIFY(copy.isAccepted());
+}
+
+void TestMainWindow::locationField_changedDeleteShortcut_isNotTheDeleteShortcut()
+{
+    // Delete moved to another key (on the shortcuts tab): pressed in the
+    // location field, that key does not delete the selected items either.
+    settings_->SetKeyboardShortcuts(QJsonObject{
+        {QStringLiteral("global"),
+         QJsonObject{{QStringLiteral("move_to_trash"), QStringLiteral("Ctrl+Shift+D")}}}});
+    MainWindow window(*settings_, paths_);
+    QLineEdit* location = window.findChild<QLineEdit*>(QStringLiteral("locationEdit"));
+    QKeyEvent changed(QEvent::ShortcutOverride, Qt::Key_D, Qt::ControlModifier | Qt::ShiftModifier);
+    changed.ignore();
+    QApplication::sendEvent(location, &changed);
+    QVERIFY(changed.isAccepted());
+    // Delete still edits the text.
+    QKeyEvent delete_key(QEvent::ShortcutOverride, Qt::Key_Delete, Qt::NoModifier);
+    delete_key.ignore();
+    QApplication::sendEvent(location, &delete_key);
+    QVERIFY(delete_key.isAccepted());
 }
 
 void TestMainWindow::settingsAction_isInTheFileMenuWithCtrlComma()
