@@ -42,6 +42,7 @@ private slots:
     void advancedSliders_lineUpAlsoAfterTheFontChanges();
     void labels_withAMnemonic_haveABuddy();
     void enterKey_inTheProgramBox_appliesItAndPressesNoButton();
+    void restoreDefaults_eachTab_resetsOnlyItsSettings();
     void useTrash_off_disablesTheConfirmation();
     void language_other_showsTheRestartNote();
     void fontSize_lowest_isTheSystemSize();
@@ -463,6 +464,73 @@ void TestSettingsDialog::enterKey_inTheProgramBox_appliesItAndPressesNoButton()
     for (const QPushButton* button : dialog.findChildren<QPushButton*>()) {
         QVERIFY2(!button->isDefault() && !button->autoDefault(), qPrintable(button->text()));
     }
+}
+
+void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
+{
+    // Nothing at its default.
+    settings_->SetLanguage(QStringLiteral("en"));
+    settings_->SetTheme(ThemePreference::Light);
+    settings_->SetFontSize(20);
+    settings_->SetThumbnailSize(210);  // between the steps, next to the default
+    settings_->SetShowFilenames(false);
+    settings_->SetFilenameFontSize(14);
+    settings_->SetConfirmMoveToTrash(false);
+    settings_->SetExternalProgram(QStringLiteral("C:/Tools/viewer.exe"));
+    settings_->SetReadThreadCount(4);
+    settings_->SetThreadCount(8);
+    settings_->SetThumbnailMemoryLimitMb(1024);
+    settings_->SetUseTrash(false);
+    settings_->SetMaxImageMegapixels(500);
+    settings_->SetLogLevel(LogLevel::Debug);
+    settings_->SetMaxLogFiles(50);
+    QVERIFY(shortcuts_->BindShortcut(KeyContext::ThumbnailMode, KeyAction::SelectAll,
+                                     QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_A)));
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+    QSignalSpy changed(&dialog, &SettingsDialog::SettingsChanged);
+    const Settings defaults{QString()};  // never loaded: every value is the default
+
+    Find<QPushButton>(dialog, "appearanceDefaults")->click();
+    QCOMPARE(settings_->GetLanguage(), defaults.GetLanguage());
+    QCOMPARE(settings_->GetTheme(), defaults.GetTheme());
+    QCOMPARE(settings_->GetFontSize(), defaults.GetFontSize());
+    QCOMPARE(Find<QSpinBox>(dialog, "fontSizeSpin")->text(), QStringLiteral("System"));
+    QCOMPARE(settings_->GetThumbnailSize(), 210);  // the other tabs keep theirs
+
+    Find<QPushButton>(dialog, "thumbnailsDefaults")->click();
+    QCOMPARE(settings_->GetThumbnailSize(), defaults.GetThumbnailSize());
+    QCOMPARE(Find<QLabel>(dialog, "thumbnailSizeValue")->text(), QStringLiteral("200 pixels"));
+    QCOMPARE(settings_->GetShowFilenames(), defaults.GetShowFilenames());
+    QCOMPARE(settings_->GetFilenameFontSize(), defaults.GetFilenameFontSize());
+    QVERIFY(!settings_->GetConfirmMoveToTrash());
+
+    Find<QPushButton>(dialog, "fileOperationsDefaults")->click();
+    QCOMPARE(settings_->GetConfirmMoveToTrash(), defaults.GetConfirmMoveToTrash());
+    QCOMPARE(settings_->GetExternalProgram(), defaults.GetExternalProgram());
+    QVERIFY(Find<QLineEdit>(dialog, "externalProgramEdit")->text().isEmpty());
+    QCOMPARE(settings_->GetReadThreadCount(), 4);
+
+    Find<QPushButton>(dialog, "advancedDefaults")->click();
+    QCOMPARE(settings_->GetReadThreadCount(), defaults.GetReadThreadCount());
+    QCOMPARE(settings_->GetThreadCount(), defaults.GetThreadCount());
+    QCOMPARE(settings_->GetThumbnailMemoryLimitMb(), defaults.GetThumbnailMemoryLimitMb());
+    QCOMPARE(settings_->GetUseTrash(), defaults.GetUseTrash());
+    QVERIFY(Find<QCheckBox>(dialog, "confirmTrashCheck")->isEnabled());
+    QCOMPARE(settings_->GetMaxImageMegapixels(), defaults.GetMaxImageMegapixels());
+    QCOMPARE(settings_->GetLogLevel(), defaults.GetLogLevel());
+    QCOMPARE(settings_->GetMaxLogFiles(), defaults.GetMaxLogFiles());
+
+    // The shortcuts have "Reset All" on their own tab.
+    QCOMPARE(shortcuts_->GetShortcut(KeyContext::ThumbnailMode, KeyAction::SelectAll),
+             QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_A));
+    QVERIFY(changed.count() >= 15);
+    // At the defaults already: nothing changes.
+    changed.clear();
+    for (const char* name : {"appearanceDefaults", "thumbnailsDefaults", "fileOperationsDefaults",
+                             "advancedDefaults"}) {
+        Find<QPushButton>(dialog, name)->click();
+    }
+    QCOMPARE(changed.count(), 0);
 }
 
 void TestSettingsDialog::useTrash_off_disablesTheConfirmation()

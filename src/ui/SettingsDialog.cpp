@@ -45,7 +45,11 @@ class StepSlider : public QWidget {
 public:
     StepSlider(const QString& name, std::span<const int> steps, int value,
                std::function<QString(int)> text, std::function<void(int)> changed, QWidget* parent)
-        : QWidget(parent), steps_(steps), text_(std::move(text)), changed_(std::move(changed))
+        : QWidget(parent),
+          steps_(steps),
+          text_(std::move(text)),
+          changed_(std::move(changed)),
+          value_(value)
     {
         slider_ = new QSlider(Qt::Horizontal, this);
         slider_->setObjectName(name + QStringLiteral("Slider"));
@@ -67,9 +71,28 @@ public:
         connect(slider_, &QSlider::sliderMoved, this,
                 [this](int index) { label_->setText(text_(steps_[index])); });
         connect(slider_, &QSlider::valueChanged, this, [this](int index) {
-            label_->setText(text_(steps_[index]));
-            changed_(steps_[index]);
+            value_ = steps_[index];
+            label_->setText(text_(value_));
+            changed_(value_);
         });
+    }
+
+    // Shows value, a step, and applies it as moving the slider there does;
+    // nothing when it is shown already. Also from a value between the steps
+    // whose nearest step it is.
+    void SetValue(int value)
+    {
+        if (value == value_) {
+            return;
+        }
+        const int index = NearestStepIndex(steps_, value);
+        if (slider_->value() != index) {
+            slider_->setValue(index);  // valueChanged() applies it
+            return;
+        }
+        value_ = value;
+        label_->setText(text_(value_));
+        changed_(value_);
     }
 
     // The width the value takes at most, in the current font: the widest
@@ -100,6 +123,7 @@ private:
     std::function<void(int)> changed_;
     QSlider* slider_ = nullptr;
     QLabel* label_ = nullptr;
+    int value_;  // shown, and in the settings
 };
 
 // A note under a setting: smaller, dimmed text that wraps.
@@ -114,9 +138,24 @@ QLabel* Note(const QString& text, QWidget* parent)
 QWidget* Page(QFormLayout** form, QWidget* parent)
 {
     auto* page = new QWidget(parent);
-    *form = new QFormLayout(page);
+    auto* layout = new QVBoxLayout(page);
+    *form = new QFormLayout;
     (*form)->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+    layout->addLayout(*form);
+    layout->addStretch(1);
     return page;
+}
+
+// "Restore Defaults" at the bottom right of a page from Page() (M6-02).
+QPushButton* AddRestoreButton(QWidget* page, const QString& name)
+{
+    auto* button = new QPushButton(SettingsDialog::tr("Restore Defa&ults"), page);
+    button->setObjectName(name);
+    auto* row = new QHBoxLayout;
+    row->addStretch(1);
+    row->addWidget(button);
+    static_cast<QVBoxLayout*>(page->layout())->addLayout(row);
+    return button;
 }
 
 }  // namespace
@@ -213,6 +252,16 @@ QWidget* SettingsDialog::CreateAppearancePage()
     QLabel* font_note = Note(tr("Takes effect when the settings are closed."), page);
     font_note->setObjectName(QStringLiteral("fontSizeNote"));
     form->addRow(QString(), font_note);
+
+    // Through the controls, which apply and log each change.
+    connect(
+        AddRestoreButton(page, QStringLiteral("appearanceDefaults")), &QPushButton::clicked, this,
+        [language, theme, font] {
+            const Settings defaults{QString()};  // never loaded: every value is the default
+            language->setCurrentIndex(std::max(language->findData(defaults.GetLanguage()), 0));
+            theme->setCurrentIndex(theme->findData(static_cast<int>(defaults.GetTheme())));
+            font->setValue(defaults.GetFontSize() > 0 ? defaults.GetFontSize() : kSystemFontSize);
+        });
     return page;
 }
 
@@ -221,16 +270,15 @@ QWidget* SettingsDialog::CreateThumbnailsPage()
     QFormLayout* form = nullptr;
     QWidget* page = Page(&form, this);
 
-    form->addRow(
-        tr("Thumbnail &size:"),
-        new StepSlider(
-            QStringLiteral("thumbnailSize"), kThumbnailSizeSteps, settings_.GetThumbnailSize(),
-            [](int size) { return tr("%1 pixels").arg(size); },
-            [this](int size) {
-                settings_.SetThumbnailSize(size);
-                Changed("viewer.thumbnail_mode.thumbnail_size", QString::number(size));
-            },
-            page));
+    auto* size = new StepSlider(
+        QStringLiteral("thumbnailSize"), kThumbnailSizeSteps, settings_.GetThumbnailSize(),
+        [](int pixels) { return tr("%1 pixels").arg(pixels); },
+        [this](int pixels) {
+            settings_.SetThumbnailSize(pixels);
+            Changed("viewer.thumbnail_mode.thumbnail_size", QString::number(pixels));
+        },
+        page);
+    form->addRow(tr("Thumbnail &size:"), size);
 
     auto* names = new QCheckBox(tr("Show the &names under the thumbnails"), page);
     names->setObjectName(QStringLiteral("showFilenamesCheck"));
@@ -257,6 +305,16 @@ QWidget* SettingsDialog::CreateThumbnailsPage()
                 QString::number(settings_.GetFilenameFontSize()));
     });
     form->addRow(tr("Name font si&ze:"), name_font);
+
+    connect(AddRestoreButton(page, QStringLiteral("thumbnailsDefaults")), &QPushButton::clicked,
+            this, [size, names, name_font] {
+                const Settings defaults{QString()};  // never loaded: every value is the default
+                size->SetValue(defaults.GetThumbnailSize());
+                names->setChecked(defaults.GetShowFilenames());
+                name_font->setValue(defaults.GetFilenameFontSize() > 0
+                                        ? defaults.GetFilenameFontSize()
+                                        : kSystemFontSize);
+            });
     return page;
 }
 
@@ -306,6 +364,14 @@ QWidget* SettingsDialog::CreateFileOperationsPage()
                  Note(tr("Leave it empty to open files with the program the system associates "
                          "with them."),
                       page));
+
+    connect(AddRestoreButton(page, QStringLiteral("fileOperationsDefaults")), &QPushButton::clicked,
+            this, [this] {
+                const Settings defaults{QString()};  // never loaded: every value is the default
+                confirm_trash_->setChecked(defaults.GetConfirmMoveToTrash());
+                external_program_->setText(defaults.GetExternalProgram());
+                emit external_program_->editingFinished();  // applied as when typed
+            });
     return page;
 }
 
@@ -316,47 +382,40 @@ QWidget* SettingsDialog::CreateAdvancedPage()
     const auto number = [](int value) {
         return QString::number(value);
     };
-    QList<StepSlider*> sliders;
-    const auto keep = [&sliders](StepSlider* slider) {
-        sliders << slider;
-        return slider;
-    };
 
-    form->addRow(tr("&Reading threads:"), keep(new StepSlider(
-                                              QStringLiteral("readThreads"), kReadThreadCountSteps,
-                                              settings_.GetReadThreadCount(), number,
-                                              [this](int count) {
-                                                  settings_.SetReadThreadCount(count);
-                                                  Changed("performance.read_thread_count",
-                                                          QString::number(count));
-                                              },
-                                              page)));
+    auto* read = new StepSlider(
+        QStringLiteral("readThreads"), kReadThreadCountSteps, settings_.GetReadThreadCount(),
+        number,
+        [this](int count) {
+            settings_.SetReadThreadCount(count);
+            Changed("performance.read_thread_count", QString::number(count));
+        },
+        page);
+    form->addRow(tr("&Reading threads:"), read);
     form->addRow(QString(),
                  Note(tr("Files are read in order; on a hard disk, 1 or 2 is faster."), page));
-    form->addRow(
-        tr("&Decoding threads:"),
-        keep(new StepSlider(
-            QStringLiteral("decodeThreads"), kThreadCountSteps, settings_.GetThreadCount(),
-            [](int count) {
-                return count > 0
-                           ? QString::number(count)
-                           : tr("Automatic (%1)").arg(std::max(QThread::idealThreadCount(), 1));
-            },
-            [this](int count) {
-                settings_.SetThreadCount(count);
-                Changed("performance.thread_count", QString::number(count));
-            },
-            page)));
-    form->addRow(tr("Thumbnail &memory:"),
-                 keep(new StepSlider(
-                     QStringLiteral("thumbnailMemory"), kThumbnailMemoryLimitMbSteps,
-                     settings_.GetThumbnailMemoryLimitMb(),
-                     [](int megabytes) { return tr("%1 MB").arg(megabytes); },
-                     [this](int megabytes) {
-                         settings_.SetThumbnailMemoryLimitMb(megabytes);
-                         Changed("cache.thumbnail_memory_limit_mb", QString::number(megabytes));
-                     },
-                     page)));
+    auto* decode = new StepSlider(
+        QStringLiteral("decodeThreads"), kThreadCountSteps, settings_.GetThreadCount(),
+        [](int count) {
+            return count > 0 ? QString::number(count)
+                             : tr("Automatic (%1)").arg(std::max(QThread::idealThreadCount(), 1));
+        },
+        [this](int count) {
+            settings_.SetThreadCount(count);
+            Changed("performance.thread_count", QString::number(count));
+        },
+        page);
+    form->addRow(tr("&Decoding threads:"), decode);
+    auto* memory = new StepSlider(
+        QStringLiteral("thumbnailMemory"), kThumbnailMemoryLimitMbSteps,
+        settings_.GetThumbnailMemoryLimitMb(),
+        [](int megabytes) { return tr("%1 MB").arg(megabytes); },
+        [this](int megabytes) {
+            settings_.SetThumbnailMemoryLimitMb(megabytes);
+            Changed("cache.thumbnail_memory_limit_mb", QString::number(megabytes));
+        },
+        page);
+    form->addRow(tr("Thumbnail &memory:"), memory);
 
 #ifdef Q_OS_WIN
     auto* use_trash = new QCheckBox(tr("Move deleted items to the Recycle &Bin"), page);
@@ -377,16 +436,16 @@ QWidget* SettingsDialog::CreateAdvancedPage()
                          "time."),
                       page));
 
-    form->addRow(tr("&Pixel limit:"),
-                 keep(new StepSlider(
-                     QStringLiteral("maxMegapixels"), kMaxImageMegapixelsSteps,
-                     settings_.GetMaxImageMegapixels(),
-                     [](int megapixels) { return tr("%1 megapixels").arg(megapixels); },
-                     [this](int megapixels) {
-                         settings_.SetMaxImageMegapixels(megapixels);
-                         Changed("performance.max_image_megapixels", QString::number(megapixels));
-                     },
-                     page)));
+    auto* pixels = new StepSlider(
+        QStringLiteral("maxMegapixels"), kMaxImageMegapixelsSteps,
+        settings_.GetMaxImageMegapixels(),
+        [](int megapixels) { return tr("%1 megapixels").arg(megapixels); },
+        [this](int megapixels) {
+            settings_.SetMaxImageMegapixels(megapixels);
+            Changed("performance.max_image_megapixels", QString::number(megapixels));
+        },
+        page);
+    form->addRow(tr("&Pixel limit:"), pixels);
 
     auto* level = new QComboBox(page);
     level->setObjectName(QStringLiteral("logLevelCombo"));
@@ -399,19 +458,19 @@ QWidget* SettingsDialog::CreateAdvancedPage()
         Changed("diagnostics.log_level", level->currentText());
     });
     form->addRow(tr("Log &level:"), level);
-    form->addRow(
-        tr("Log &files kept:"),
-        keep(new StepSlider(
-            QStringLiteral("maxLogFiles"), kMaxLogFilesSteps, settings_.GetMaxLogFiles(), number,
-            [this](int count) {
-                settings_.SetMaxLogFiles(count);
-                Changed("diagnostics.max_log_files", QString::number(count));
-            },
-            page)));
+    auto* logs = new StepSlider(
+        QStringLiteral("maxLogFiles"), kMaxLogFilesSteps, settings_.GetMaxLogFiles(), number,
+        [this](int count) {
+            settings_.SetMaxLogFiles(count);
+            Changed("diagnostics.max_log_files", QString::number(count));
+        },
+        page);
+    form->addRow(tr("Log &files kept:"), logs);
     form->addRow(QString(), Note(tr("Takes effect the next time Tsuzuku starts."), page));
 
     // The values as wide as the widest of the page, so that the sliders line
     // up; again when the font changes (changeEvent()).
+    const QList<StepSlider*> sliders{read, decode, memory, pixels, logs};
     align_values_ = [sliders] {
         int widest = 0;
         for (const StepSlider* slider : sliders) {
@@ -422,6 +481,18 @@ QWidget* SettingsDialog::CreateAdvancedPage()
         }
     };
     align_values_();
+
+    connect(AddRestoreButton(page, QStringLiteral("advancedDefaults")), &QPushButton::clicked, this,
+            [read, decode, memory, use_trash, pixels, level, logs] {
+                const Settings defaults{QString()};  // never loaded: every value is the default
+                read->SetValue(defaults.GetReadThreadCount());
+                decode->SetValue(defaults.GetThreadCount());
+                memory->SetValue(defaults.GetThumbnailMemoryLimitMb());
+                use_trash->setChecked(defaults.GetUseTrash());
+                pixels->SetValue(defaults.GetMaxImageMegapixels());
+                level->setCurrentIndex(level->findData(static_cast<int>(defaults.GetLogLevel())));
+                logs->SetValue(defaults.GetMaxLogFiles());
+            });
     return page;
 }
 

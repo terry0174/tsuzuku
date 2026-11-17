@@ -570,233 +570,238 @@
 <context>
     <name>tsuzuku::SettingsDialog</name>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="128"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="167"/>
         <source>Settings</source>
         <translation>設定</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="131"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="170"/>
         <source>&amp;Appearance</source>
         <translation>外觀(&amp;A)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="132"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="171"/>
         <source>&amp;Thumbnails</source>
         <translation>縮圖(&amp;T)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="133"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="172"/>
         <source>&amp;File Operations</source>
         <translation>檔案操作(&amp;F)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="143"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="182"/>
         <source>&amp;Keyboard Shortcuts</source>
         <translation>快速鍵(&amp;K)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="145"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="184"/>
         <source>A&amp;dvanced</source>
         <translation>進階(&amp;D)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="175"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="214"/>
         <source>Takes effect after Tsuzuku is restarted.</source>
         <translation>重新啟動 Tsuzuku 後生效。</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="184"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="223"/>
         <source>&amp;Language:</source>
         <translation>語言(&amp;L)：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="189"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="228"/>
         <source>Dark</source>
         <translation>深色</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="190"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="229"/>
         <source>Light</source>
         <translation>淺色</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="191"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="230"/>
         <source>Same as the System</source>
         <translation>跟著系統</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="197"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="236"/>
         <source>&amp;Theme:</source>
         <translation>主題(&amp;T)：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="203"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="242"/>
         <source>System</source>
         <translation>依系統</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="204"/>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="250"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="243"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="298"/>
         <source> pt</source>
         <translation> 點</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="211"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="250"/>
         <source>&amp;Font size:</source>
         <translation>字體大小(&amp;F)：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="213"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="252"/>
         <source>Takes effect when the settings are closed.</source>
         <translation>關閉設定後生效。</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="225"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="281"/>
         <source>Thumbnail &amp;size:</source>
         <translation>縮圖大小(&amp;S)：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="228"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="275"/>
         <source>%1 pixels</source>
         <translation>%1 像素</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="235"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="152"/>
+        <source>Restore Defa&amp;ults</source>
+        <translation>還原預設值(&amp;U)</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="283"/>
         <source>Show the &amp;names under the thumbnails</source>
         <translation>在縮圖下方顯示名稱(&amp;N)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="249"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="297"/>
         <source>Same as the Interface</source>
         <translation>與介面相同</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="259"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="307"/>
         <source>Name font si&amp;ze:</source>
         <translation>名稱的字體大小(&amp;Z)：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="269"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="327"/>
         <source>&amp;Ask before moving items to the Recycle Bin</source>
         <translation>移到資源回收筒前先確認(&amp;A)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="271"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="329"/>
         <source>&amp;Ask before moving items to the Trash</source>
         <translation>移到垃圾桶前先確認(&amp;A)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="276"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="334"/>
         <source>Deleting for good (Advanced) always asks.</source>
         <translation>永久刪除（進階）一律會先確認。</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="295"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="353"/>
         <source>&amp;Browse…</source>
         <translation>瀏覽(&amp;B)…</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="302"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="360"/>
         <source>&amp;External program:</source>
         <translation>外部程式(&amp;E)：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="306"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="364"/>
         <source>Leave it empty to open files with the program the system associates with them.</source>
         <translation>空白時以系統關聯的程式開啟。</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="325"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="394"/>
         <source>&amp;Reading threads:</source>
         <translation>讀取的執行緒數(&amp;R)：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="335"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="396"/>
         <source>Files are read in order; on a hard disk, 1 or 2 is faster.</source>
         <translation>檔案依順序讀取；收藏在硬碟（HDD）時，1 或 2 較快。</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="337"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="408"/>
         <source>&amp;Decoding threads:</source>
         <translation>解碼的執行緒數(&amp;D)：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="343"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="401"/>
         <source>Automatic (%1)</source>
         <translation>自動（%1）</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="350"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="418"/>
         <source>Thumbnail &amp;memory:</source>
         <translation>縮圖快取的記憶體(&amp;M)：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="354"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="412"/>
         <source>%1 MB</source>
         <translation>%1 MB</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="362"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="421"/>
         <source>Move deleted items to the Recycle &amp;Bin</source>
         <translation>刪除時移到資源回收筒(&amp;B)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="364"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="423"/>
         <source>Move deleted items to the T&amp;rash</source>
         <translation>刪除時移到垃圾桶(&amp;R)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="376"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="435"/>
         <source>When not ticked, deleted items are gone for good; Tsuzuku asks every time.</source>
         <translation>未勾選時，刪除的項目會永久刪除，而且每次都會先確認。</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="380"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="448"/>
         <source>&amp;Pixel limit:</source>
         <translation>像素上限(&amp;P)：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="384"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="442"/>
         <source>%1 megapixels</source>
         <translation>%1 百萬像素</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="393"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="452"/>
         <source>Debug</source>
         <translation>除錯</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="394"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="453"/>
         <source>Information</source>
         <translation>資訊</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="395"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="454"/>
         <source>Warnings</source>
         <translation>警告</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="401"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="460"/>
         <source>Log &amp;level:</source>
         <translation>記錄等級(&amp;L)：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="403"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="468"/>
         <source>Log &amp;files kept:</source>
         <translation>保留的記錄檔數量(&amp;F)：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="411"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="469"/>
         <source>Takes effect the next time Tsuzuku starts.</source>
         <translation>下次啟動 Tsuzuku 時生效。</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="447"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="518"/>
         <source>Programs (*.exe)</source>
         <translation>程式 (*.exe)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="452"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="523"/>
         <source>Choose a Program</source>
         <translation>選擇程式</translation>
     </message>
