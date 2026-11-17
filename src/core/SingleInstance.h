@@ -4,8 +4,11 @@
 #include <QString>
 #include <QStringList>
 
+#include <memory>
+
 class QLocalServer;
 class QLocalSocket;
+class QLockFile;
 
 namespace tsuzuku {
 
@@ -77,10 +80,12 @@ private:
 
     QString name_;
     QLocalServer* server_ = nullptr;
-    // Windows: a named mutex that only one program can create, as a second
-    // QLocalServer of the same name would listen too. Released by Windows
-    // when the program ends, also in a crash.
+    // What holds the name, as a second QLocalServer of the same name would
+    // listen too. Windows: a named mutex that only one program can create,
+    // released by Windows when the program ends, also in a crash. Elsewhere:
+    // a lock file, free once the process that made it is gone.
     void* mutex_ = nullptr;
+    std::unique_ptr<QLockFile> lock_;
 };
 
 }  // namespace tsuzuku

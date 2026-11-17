@@ -9,6 +9,7 @@
 #include <QJsonObject>
 #include <QLocalServer>
 #include <QLocalSocket>
+#include <QLockFile>
 #include <QThread>
 
 #include <utility>
@@ -34,8 +35,12 @@ constexpr char kAnswer[] = "ok\n";
 constexpr int kAnswerWriteMs = 1000;
 
 #ifndef Q_OS_WIN
-// How long to try a socket file left behind before taking it over.
-constexpr int kStaleProbeMs = 200;
+// The lock file that holds the name, next to the socket file (Qt puts the
+// socket of a plain name in the temporary folder).
+QString LockFilePath(const QString& name)
+{
+    return QDir::temp().filePath(name + QStringLiteral(".lock"));
+}
 #endif
 
 // The paths of a request; none when it has none, or is not one.
@@ -60,11 +65,16 @@ SingleInstance::SingleInstance(QString name, QObject* parent)
 
 SingleInstance::~SingleInstance()
 {
+    // No longer listening before the name is free: on Unix, closing removes
+    // the socket file, which could be the next program's by then.
+    delete server_;
+    server_ = nullptr;
 #ifdef Q_OS_WIN
     if (mutex_ != nullptr) {
         CloseHandle(mutex_);
     }
 #endif
+    // lock_ (Unix) is released after this.
 }
 
 QString SingleInstance::NameFor(const QString& config_dir)
@@ -161,28 +171,32 @@ bool SingleInstance::Listen()
         }
         mutex_ = mutex;
     }
+#else
+    // Only one program gets the lock file. The socket file cannot tell: with
+    // UserAccessOption, Qt makes it elsewhere and renames it into place,
+    // over the one of a program that listens already. A program that ended,
+    // also in a crash, leaves the lock file, which is free once its process
+    // is gone (not by its age: the program may run for days).
+    if (lock_ == nullptr) {
+        auto lock = std::make_unique<QLockFile>(LockFilePath(name_));
+        lock->setStaleLockTime(0);
+        if (!lock->tryLock(0)) {
+            return false;
+        }
+        lock_ = std::move(lock);
+    }
 #endif
     if (server_ == nullptr) {
         server_ = new QLocalServer(this);
         server_->setSocketOptions(QLocalServer::UserAccessOption);
         connect(server_, &QLocalServer::newConnection, this, &SingleInstance::OnNewConnection);
     }
-    if (server_->listen(name_)) {
-        return true;
-    }
 #ifndef Q_OS_WIN
-    // A program that ended without closing leaves its socket file: when
-    // nothing answers it, it is free.
-    if (server_->serverError() == QAbstractSocket::AddressInUseError) {
-        QLocalSocket probe;
-        probe.connectToServer(name_);
-        if (!probe.waitForConnected(kStaleProbeMs)) {
-            QLocalServer::removeServer(name_);
-            return server_->listen(name_);
-        }
-    }
+    // With the name held, a socket file still there was left by a program
+    // that crashed.
+    QLocalServer::removeServer(name_);
 #endif
-    return false;
+    return server_->listen(name_);
 }
 
 void SingleInstance::OnNewConnection()

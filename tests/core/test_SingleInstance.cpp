@@ -1,3 +1,4 @@
+#include <QDir>
 #include <QFileInfo>
 #include <QLocalServer>
 #include <QLocalSocket>
@@ -7,6 +8,10 @@
 
 #include <functional>
 #include <future>
+
+#ifndef Q_OS_WIN
+#include <QLockFile>
+#endif
 
 #include "core/SingleInstance.h"
 
@@ -77,15 +82,54 @@ protected:
     }
 };
 
-#ifdef Q_OS_WIN
-// Holds the name as another program does while it starts or closes: the
-// mutex without a server.
-HANDLE HoldName(const QString& name)
-{
-    const QString mutex_name = QStringLiteral("Local\\") + name;
-    return CreateMutexW(nullptr, FALSE, reinterpret_cast<const wchar_t*>(mutex_name.utf16()));
-}
+// Holds the name as another program does while it starts or closes,
+// without a server: the mutex on Windows, the lock file elsewhere.
+class HeldName {
+public:
+    explicit HeldName(const QString& name)
+#ifndef Q_OS_WIN
+        : lock_(QDir::temp().filePath(name + QStringLiteral(".lock")))
 #endif
+    {
+#ifdef Q_OS_WIN
+        const QString mutex_name = QStringLiteral("Local\\") + name;
+        mutex_ = CreateMutexW(nullptr, FALSE, reinterpret_cast<const wchar_t*>(mutex_name.utf16()));
+#else
+        lock_.setStaleLockTime(0);
+        lock_.tryLock(0);
+#endif
+    }
+    ~HeldName() { Release(); }
+    HeldName(const HeldName&) = delete;
+    HeldName& operator=(const HeldName&) = delete;
+
+    bool IsHeld() const
+    {
+#ifdef Q_OS_WIN
+        return mutex_ != nullptr;
+#else
+        return lock_.isLocked();
+#endif
+    }
+    void Release()
+    {
+#ifdef Q_OS_WIN
+        if (mutex_ != nullptr) {
+            CloseHandle(mutex_);
+            mutex_ = nullptr;
+        }
+#else
+        lock_.unlock();
+#endif
+    }
+
+private:
+#ifdef Q_OS_WIN
+    HANDLE mutex_ = nullptr;
+#else
+    QLockFile lock_;
+#endif
+};
 
 }  // namespace
 
@@ -101,10 +145,8 @@ private slots:
     void start_noneRunning_isPrimaryAndTakesLaterStarts();
     void start_oneRunning_forwardsThePaths();
     void start_noAnswer_isAloneAndThePathsAreNotOpenedLater();
-#ifdef Q_OS_WIN
     void start_nameHeldForAMoment_triesAgainAndIsPrimary();
     void start_nameHeldThroughout_isAloneAfterTheAttempts();
-#endif
     void listen_whileAnotherListens_fails();
     void nameFor_dataFolders_sameFolderSameName();
 };
@@ -224,21 +266,17 @@ void TestSingleInstance::start_noAnswer_isAloneAndThePathsAreNotOpenedLater()
     QCOMPARE(requested[0][0].toStringList(), Absolute(paths));
 }
 
-#ifdef Q_OS_WIN
 void TestSingleInstance::start_nameHeldForAMoment_triesAgainAndIsPrimary()
 {
     // Another start of the same moment took the name but does not listen
     // yet, or a closing program still holds it: tried again, this start
     // takes the name once it is free.
     const QString name = TestName();
-    HANDLE held = HoldName(name);
-    QVERIFY(held != nullptr);
+    HeldName held(name);
+    QVERIFY(held.IsHeld());
     TestInstance start(name);
     start.on_retry = [&held] {
-        if (held != nullptr) {
-            CloseHandle(held);
-            held = nullptr;
-        }
+        held.Release();
     };
     QCOMPARE(start.Start({QStringLiteral("D:/a.jpg")}), Role::Primary);
     QCOMPARE(start.retries, 1);
@@ -247,14 +285,12 @@ void TestSingleInstance::start_nameHeldForAMoment_triesAgainAndIsPrimary()
 void TestSingleInstance::start_nameHeldThroughout_isAloneAfterTheAttempts()
 {
     const QString name = TestName();
-    HANDLE held = HoldName(name);
-    QVERIFY(held != nullptr);
+    HeldName held(name);
+    QVERIFY(held.IsHeld());
     TestInstance start(name);
     QCOMPARE(start.Start({QStringLiteral("D:/a.jpg")}), Role::Alone);
     QCOMPARE(start.retries, SingleInstance::kStartAttempts - 1);
-    CloseHandle(held);
 }
-#endif
 
 void TestSingleInstance::listen_whileAnotherListens_fails()
 {
