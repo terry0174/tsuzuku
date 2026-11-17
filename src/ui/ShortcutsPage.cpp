@@ -27,8 +27,8 @@ const QList<std::pair<KeyContext, QList<KeyAction>>>& ListedActions()
         {KeyContext::Global,
          {KeyAction::OpenFile, KeyAction::OpenFolder, KeyAction::OpenExternally,
           KeyAction::ShowInExplorer, KeyAction::MoveToTrash, KeyAction::Rename, KeyAction::Settings,
-          KeyAction::Quit, KeyAction::CopyImage, KeyAction::Refresh, KeyAction::GoBack,
-          KeyAction::GoForward, KeyAction::GoUp}},
+          KeyAction::Quit, KeyAction::Cut, KeyAction::Copy, KeyAction::Paste, KeyAction::CopyImage,
+          KeyAction::Refresh, KeyAction::GoBack, KeyAction::GoForward, KeyAction::GoUp}},
         {KeyContext::ThumbnailMode,
          {KeyAction::OpenSelected, KeyAction::SelectAll, KeyAction::SelectNext,
           KeyAction::SelectPrevious, KeyAction::SelectUp, KeyAction::SelectDown,
@@ -177,6 +177,14 @@ QString ShortcutsPage::ActionText(KeyAction action)
             return tr("Debug Overlay");
         case KeyAction::CopyImage:
             return tr("Copy to Clipboard");
+        case KeyAction::Cut:
+            return tr("Cut");
+        case KeyAction::Copy:
+            return tr("Copy");
+        case KeyAction::Paste:
+            return tr("Paste");
+        case KeyAction::Undo:
+            return tr("Undo");
         case KeyAction::ShowInExplorer:
 #if defined(Q_OS_WIN)
             return tr("Show in Explorer");

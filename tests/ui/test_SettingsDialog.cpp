@@ -149,6 +149,15 @@ void TestSettingsDialog::shortcuts_list_hasTheActionsThatWorkNow()
              Native(QKeySequence(Qt::CTRL | Qt::Key_A)));
     QCOMPARE(ShortcutItem(dialog, QStringLiteral("Refresh"))->text(1),
              Native(QKeySequence(Qt::Key_F5)));
+    // M6.5: the files' cut, copy and paste, as in Explorer.
+    QCOMPARE(ShortcutItem(dialog, QStringLiteral("Cut"))->text(1),
+             Native(QKeySequence(Qt::CTRL | Qt::Key_X)));
+    QCOMPARE(ShortcutItem(dialog, QStringLiteral("Copy"))->text(1),
+             Native(QKeySequence(Qt::CTRL | Qt::Key_C)));
+    QCOMPARE(ShortcutItem(dialog, QStringLiteral("Paste"))->text(1),
+             Native(QKeySequence(Qt::CTRL | Qt::Key_V)));
+    QCOMPARE(ShortcutItem(dialog, QStringLiteral("Copy to Clipboard"))->text(1),
+             Native(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_C)));
     // Full screen comes with the preview mode (M7).
     QVERIFY(ShortcutItem(dialog, QStringLiteral("Toggle Full Screen")) == nullptr);
 }

@@ -933,330 +933,350 @@
 <context>
     <name>tsuzuku::ShortcutsPage</name>
     <message>
-        <location filename="../../src/ui/ShortcutsPage.cpp" line="53"/>
+        <location filename="../../src/ui/ShortcutsPage.cpp" line="54"/>
         <source>Action</source>
         <translation>動作</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ShortcutsPage.cpp" line="53"/>
+        <location filename="../../src/ui/ShortcutsPage.cpp" line="54"/>
         <source>Shortcut</source>
         <translation>快速鍵</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ShortcutsPage.cpp" line="74"/>
+        <location filename="../../src/ui/ShortcutsPage.cpp" line="75"/>
         <source>&amp;Clear</source>
         <translation>清除(&amp;C)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ShortcutsPage.cpp" line="76"/>
+        <location filename="../../src/ui/ShortcutsPage.cpp" line="77"/>
         <source>&amp;Reset</source>
         <translation>重設(&amp;R)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ShortcutsPage.cpp" line="81"/>
+        <location filename="../../src/ui/ShortcutsPage.cpp" line="82"/>
         <source>Re&amp;place</source>
         <translation>取代(&amp;P)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ShortcutsPage.cpp" line="83"/>
+        <location filename="../../src/ui/ShortcutsPage.cpp" line="84"/>
         <source>Reset &amp;All</source>
         <translation>全部重設(&amp;A)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ShortcutsPage.cpp" line="134"/>
+        <location filename="../../src/ui/ShortcutsPage.cpp" line="135"/>
         <source>Global</source>
         <translation>全域</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ShortcutsPage.cpp" line="136"/>
-        <location filename="../../src/ui/ShortcutsPage.cpp" line="159"/>
+        <location filename="../../src/ui/ShortcutsPage.cpp" line="137"/>
+        <location filename="../../src/ui/ShortcutsPage.cpp" line="160"/>
         <source>Preview Mode</source>
         <translation>預覽模式</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ShortcutsPage.cpp" line="138"/>
-        <location filename="../../src/ui/ShortcutsPage.cpp" line="161"/>
+        <location filename="../../src/ui/ShortcutsPage.cpp" line="139"/>
+        <location filename="../../src/ui/ShortcutsPage.cpp" line="162"/>
         <source>Thumbnail Mode</source>
         <translation>縮圖模式</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ShortcutsPage.cpp" line="140"/>
-        <location filename="../../src/ui/ShortcutsPage.cpp" line="163"/>
+        <location filename="../../src/ui/ShortcutsPage.cpp" line="141"/>
+        <location filename="../../src/ui/ShortcutsPage.cpp" line="164"/>
         <source>Reading Mode</source>
         <translation>閱讀模式</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ShortcutsPage.cpp" line="149"/>
+        <location filename="../../src/ui/ShortcutsPage.cpp" line="150"/>
         <source>Exit</source>
         <translation>結束</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ShortcutsPage.cpp" line="151"/>
+        <location filename="../../src/ui/ShortcutsPage.cpp" line="152"/>
         <source>Toggle Full Screen</source>
         <translation>切換全螢幕</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ShortcutsPage.cpp" line="153"/>
+        <location filename="../../src/ui/ShortcutsPage.cpp" line="154"/>
         <source>Open File</source>
         <translation>開啟檔案</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ShortcutsPage.cpp" line="155"/>
+        <location filename="../../src/ui/ShortcutsPage.cpp" line="156"/>
         <source>Open Folder</source>
         <translation>開啟資料夾</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ShortcutsPage.cpp" line="157"/>
+        <location filename="../../src/ui/ShortcutsPage.cpp" line="158"/>
         <source>Settings</source>
         <translation>設定</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ShortcutsPage.cpp" line="165"/>
+        <location filename="../../src/ui/ShortcutsPage.cpp" line="166"/>
         <source>Back</source>
         <translation>上一頁</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ShortcutsPage.cpp" line="167"/>
+        <location filename="../../src/ui/ShortcutsPage.cpp" line="168"/>
         <source>Forward</source>
         <translation>下一頁</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ShortcutsPage.cpp" line="169"/>
+        <location filename="../../src/ui/ShortcutsPage.cpp" line="170"/>
         <source>Up</source>
         <translation>上一層</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ShortcutsPage.cpp" line="171"/>
+        <location filename="../../src/ui/ShortcutsPage.cpp" line="172"/>
         <source>Refresh</source>
         <translation>重新整理</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ShortcutsPage.cpp" line="173"/>
+        <location filename="../../src/ui/ShortcutsPage.cpp" line="174"/>
         <source>Image Information</source>
         <translation>圖片資訊</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ShortcutsPage.cpp" line="175"/>
+        <location filename="../../src/ui/ShortcutsPage.cpp" line="176"/>
         <source>Error List</source>
         <translation>錯誤清單</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ShortcutsPage.cpp" line="177"/>
+        <location filename="../../src/ui/ShortcutsPage.cpp" line="178"/>
         <source>Debug Overlay</source>
         <translation>除錯資訊</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ShortcutsPage.cpp" line="179"/>
+        <location filename="../../src/ui/ShortcutsPage.cpp" line="180"/>
         <source>Copy to Clipboard</source>
         <translation>複製到剪貼簿</translation>
     </message>
     <message>
         <location filename="../../src/ui/ShortcutsPage.cpp" line="182"/>
+        <source>Cut</source>
+        <translation>剪下</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/ShortcutsPage.cpp" line="184"/>
+        <source>Copy</source>
+        <translation>複製</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/ShortcutsPage.cpp" line="186"/>
+        <source>Paste</source>
+        <translation>貼上</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/ShortcutsPage.cpp" line="188"/>
+        <source>Undo</source>
+        <translation>復原</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/ShortcutsPage.cpp" line="191"/>
         <source>Show in Explorer</source>
         <translation>在檔案總管中顯示</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ShortcutsPage.cpp" line="184"/>
+        <location filename="../../src/ui/ShortcutsPage.cpp" line="193"/>
         <source>Show in Finder</source>
         <translation>在 Finder 中顯示</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ShortcutsPage.cpp" line="186"/>
+        <location filename="../../src/ui/ShortcutsPage.cpp" line="195"/>
         <source>Show in File Manager</source>
         <translation>在檔案管理程式中顯示</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ShortcutsPage.cpp" line="189"/>
+        <location filename="../../src/ui/ShortcutsPage.cpp" line="198"/>
         <source>Open with External Program</source>
         <translation>以外部程式開啟</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ShortcutsPage.cpp" line="191"/>
+        <location filename="../../src/ui/ShortcutsPage.cpp" line="200"/>
         <source>Delete</source>
         <translation>刪除</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ShortcutsPage.cpp" line="193"/>
+        <location filename="../../src/ui/ShortcutsPage.cpp" line="202"/>
         <source>Rename</source>
         <translation>重新命名</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ShortcutsPage.cpp" line="195"/>
+        <location filename="../../src/ui/ShortcutsPage.cpp" line="204"/>
         <source>Next Image</source>
         <translation>下一張</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ShortcutsPage.cpp" line="197"/>
+        <location filename="../../src/ui/ShortcutsPage.cpp" line="206"/>
         <source>Previous Image</source>
         <translation>上一張</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ShortcutsPage.cpp" line="199"/>
+        <location filename="../../src/ui/ShortcutsPage.cpp" line="208"/>
         <source>First Image</source>
         <translation>第一張</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ShortcutsPage.cpp" line="201"/>
+        <location filename="../../src/ui/ShortcutsPage.cpp" line="210"/>
         <source>Last Image</source>
         <translation>最後一張</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ShortcutsPage.cpp" line="203"/>
+        <location filename="../../src/ui/ShortcutsPage.cpp" line="212"/>
         <source>Go to Page</source>
         <translation>跳到指定頁</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ShortcutsPage.cpp" line="205"/>
+        <location filename="../../src/ui/ShortcutsPage.cpp" line="214"/>
         <source>Next Folder</source>
         <translation>下一個資料夾</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ShortcutsPage.cpp" line="207"/>
+        <location filename="../../src/ui/ShortcutsPage.cpp" line="216"/>
         <source>Previous Folder</source>
         <translation>上一個資料夾</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ShortcutsPage.cpp" line="209"/>
+        <location filename="../../src/ui/ShortcutsPage.cpp" line="218"/>
         <source>Rotate Clockwise</source>
         <translation>順時針旋轉</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ShortcutsPage.cpp" line="211"/>
+        <location filename="../../src/ui/ShortcutsPage.cpp" line="220"/>
         <source>Rotate Counterclockwise</source>
         <translation>逆時針旋轉</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ShortcutsPage.cpp" line="213"/>
+        <location filename="../../src/ui/ShortcutsPage.cpp" line="222"/>
         <source>Zoom In</source>
         <translation>放大</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ShortcutsPage.cpp" line="215"/>
+        <location filename="../../src/ui/ShortcutsPage.cpp" line="224"/>
         <source>Zoom Out</source>
         <translation>縮小</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ShortcutsPage.cpp" line="217"/>
+        <location filename="../../src/ui/ShortcutsPage.cpp" line="226"/>
         <source>Fit in Window</source>
         <translation>符合視窗</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ShortcutsPage.cpp" line="219"/>
+        <location filename="../../src/ui/ShortcutsPage.cpp" line="228"/>
         <source>Original Size</source>
         <translation>原始大小</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ShortcutsPage.cpp" line="221"/>
+        <location filename="../../src/ui/ShortcutsPage.cpp" line="230"/>
         <source>Double Page</source>
         <translation>雙頁</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ShortcutsPage.cpp" line="223"/>
+        <location filename="../../src/ui/ShortcutsPage.cpp" line="232"/>
         <source>Shift the Page Pairs</source>
         <translation>位移一頁</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ShortcutsPage.cpp" line="225"/>
+        <location filename="../../src/ui/ShortcutsPage.cpp" line="234"/>
         <source>Switch the Display Mode</source>
         <translation>切換顯示方式</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ShortcutsPage.cpp" line="227"/>
+        <location filename="../../src/ui/ShortcutsPage.cpp" line="236"/>
         <source>Switch the Interpolation</source>
         <translation>切換內插演算法</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ShortcutsPage.cpp" line="229"/>
+        <location filename="../../src/ui/ShortcutsPage.cpp" line="238"/>
         <source>Select Next</source>
         <translation>選取下一個</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ShortcutsPage.cpp" line="231"/>
+        <location filename="../../src/ui/ShortcutsPage.cpp" line="240"/>
         <source>Select Previous</source>
         <translation>選取上一個</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ShortcutsPage.cpp" line="233"/>
+        <location filename="../../src/ui/ShortcutsPage.cpp" line="242"/>
         <source>Select Up</source>
         <translation>選取上方的項目</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ShortcutsPage.cpp" line="235"/>
+        <location filename="../../src/ui/ShortcutsPage.cpp" line="244"/>
         <source>Select Down</source>
         <translation>選取下方的項目</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ShortcutsPage.cpp" line="237"/>
+        <location filename="../../src/ui/ShortcutsPage.cpp" line="246"/>
         <source>Open</source>
         <translation>開啟</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ShortcutsPage.cpp" line="239"/>
+        <location filename="../../src/ui/ShortcutsPage.cpp" line="248"/>
         <source>Select All</source>
         <translation>全選</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ShortcutsPage.cpp" line="241"/>
+        <location filename="../../src/ui/ShortcutsPage.cpp" line="250"/>
         <source>Larger Thumbnails</source>
         <translation>放大縮圖</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ShortcutsPage.cpp" line="243"/>
+        <location filename="../../src/ui/ShortcutsPage.cpp" line="252"/>
         <source>Smaller Thumbnails</source>
         <translation>縮小縮圖</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ShortcutsPage.cpp" line="245"/>
+        <location filename="../../src/ui/ShortcutsPage.cpp" line="254"/>
         <source>Scroll Down</source>
         <translation>向下捲動</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ShortcutsPage.cpp" line="247"/>
+        <location filename="../../src/ui/ShortcutsPage.cpp" line="256"/>
         <source>Scroll Up</source>
         <translation>向上捲動</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ShortcutsPage.cpp" line="249"/>
+        <location filename="../../src/ui/ShortcutsPage.cpp" line="258"/>
         <source>Page Down</source>
         <translation>向下捲動一頁</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ShortcutsPage.cpp" line="251"/>
+        <location filename="../../src/ui/ShortcutsPage.cpp" line="260"/>
         <source>Page Up</source>
         <translation>向上捲動一頁</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ShortcutsPage.cpp" line="253"/>
+        <location filename="../../src/ui/ShortcutsPage.cpp" line="262"/>
         <source>Scroll to the Top</source>
         <translation>捲到最上面</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ShortcutsPage.cpp" line="255"/>
+        <location filename="../../src/ui/ShortcutsPage.cpp" line="264"/>
         <source>Scroll to the Bottom</source>
         <translation>捲到最下面</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ShortcutsPage.cpp" line="284"/>
+        <location filename="../../src/ui/ShortcutsPage.cpp" line="293"/>
         <source>Choose an action, then press the new shortcut.</source>
         <translation>選擇一個動作，再按下新的快速鍵。</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ShortcutsPage.cpp" line="289"/>
+        <location filename="../../src/ui/ShortcutsPage.cpp" line="298"/>
         <source>%1: %2</source>
         <translation>%1：%2</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ShortcutsPage.cpp" line="371"/>
+        <location filename="../../src/ui/ShortcutsPage.cpp" line="380"/>
         <source>“%1: %2”</source>
         <translation>「%1：%2」</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ShortcutsPage.cpp" line="374"/>
+        <location filename="../../src/ui/ShortcutsPage.cpp" line="383"/>
         <source>%1 is already used for %2. Replace takes it from there.</source>
         <translation>%1 已用於%2。按「取代」改由這個動作使用。</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ShortcutsPage.cpp" line="375"/>
+        <location filename="../../src/ui/ShortcutsPage.cpp" line="384"/>
         <source>, </source>
         <translation>、</translation>
     </message>

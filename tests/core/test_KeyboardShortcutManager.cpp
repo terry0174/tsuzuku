@@ -13,6 +13,7 @@ class TestKeyboardShortcutManager : public QObject {
 
 private slots:
     void defaults_noSettings_followProjectPlan();
+    void defaults_fileManagement_followExplorer();
     void defaults_everyContext_haveNoConflicts();
     void names_toAndFromText_roundTrip();
     void getConflicts_sameContext_isReported();
@@ -74,7 +75,7 @@ void TestKeyboardShortcutManager::defaults_noSettings_followProjectPlan()
              Keys("Ctrl+-"));
     QCOMPARE(manager.GetShortcut(KeyContext::ReadingMode, KeyAction::PageUp), Keys("Shift+Space"));
     QCOMPARE(manager.GetShortcut(KeyContext::ReadingMode, KeyAction::GoToPage), Keys("Ctrl+G"));
-    QCOMPARE(manager.GetAllShortcuts(KeyContext::Global).size(), std::size_t{20});
+    QCOMPARE(manager.GetAllShortcuts(KeyContext::Global).size(), std::size_t{24});
     QCOMPARE(manager.GetAllShortcuts(KeyContext::PreviewMode).size(), std::size_t{17});
     QCOMPARE(manager.GetAllShortcuts(KeyContext::ThumbnailMode).size(), std::size_t{8});
     QCOMPARE(manager.GetAllShortcuts(KeyContext::ReadingMode).size(), std::size_t{10});
@@ -90,6 +91,23 @@ void TestKeyboardShortcutManager::defaults_everyContext_haveNoConflicts()
                      qPrintable(KeyActionName(action)));
         }
     }
+}
+
+void TestKeyboardShortcutManager::defaults_fileManagement_followExplorer()
+{
+    // M6.5: Ctrl+C copies files, as in Explorer; copying the image moves
+    // to Ctrl+Shift+C.
+    const KeyboardShortcutManager manager;
+    QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::Cut), Keys("Ctrl+X"));
+    QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::Copy), Keys("Ctrl+C"));
+    QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::Paste), Keys("Ctrl+V"));
+    QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::Undo), Keys("Ctrl+Z"));
+    QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::CopyImage), Keys("Ctrl+Shift+C"));
+    QCOMPARE(KeyActionName(KeyAction::Cut), QStringLiteral("cut"));
+    QCOMPARE(KeyActionName(KeyAction::Copy), QStringLiteral("copy"));
+    QCOMPARE(KeyActionName(KeyAction::Paste), QStringLiteral("paste"));
+    QCOMPARE(KeyActionName(KeyAction::Undo), QStringLiteral("undo"));
+    QCOMPARE(KeyActionFromName(QStringLiteral("paste")), KeyAction::Paste);
 }
 
 void TestKeyboardShortcutManager::names_toAndFromText_roundTrip()
