@@ -229,7 +229,7 @@ v2.2 以前規劃以 libvips 解碼與縮放。建立建置設定時才發現，
 - **拖放**：把檔案或資料夾拖到視窗上開啟，規則同上
 - **沒有指定路徑**（直接執行程式）：開啟上次關閉時的位置；找不到或無法存取時（例如外接硬碟沒有接上），顯示提示畫面
 - **Windows 檔案關聯**：由安裝程式設定。使用者可以勾選要關聯的副檔名；`.zip` 預設不勾，避免搶走壓縮軟體的關聯
-- **只開一個視窗**：程式已經在執行時，再次開啟檔案（例如在檔案總管中雙擊）會交給既有的視窗，不另開新視窗；這也避免多個執行個體同時寫入設定與閱讀進度而互相覆蓋。可攜版與安裝版的資料位置不同，可以同時執行
+- **只開一個視窗**：程式已經在執行時，再次開啟檔案（例如在檔案總管中雙擊）會交給既有的視窗，不另開新視窗；這也避免多個執行個體同時寫入設定與閱讀進度而互相覆蓋。可攜版與安裝版的資料位置不同，可以同時執行（實作見「只開一個視窗（SingleInstance）」）
 
 ### 6. 滑鼠操作
 
@@ -259,12 +259,12 @@ v2.2 以前規劃以 libvips 解碼與縮放。建立建置設定時才發現，
 ### 9. 檔案操作
 
 預覽模式（目前的圖片）、閱讀模式（目前的頁面）與縮圖模式（選取的項目）都可以使用：
-- 在檔案總管中顯示（macOS 為 Finder）
-- 複製圖片到剪貼簿
-- 以外部程式開啟（預設為系統關聯的程式，可在設定中指定）
+- 在檔案總管中顯示（macOS 為 Finder）：開啟所在的資料夾並選取這些項目；縮圖模式什麼都沒選時開啟目前的資料夾
+- 複製圖片到剪貼簿：剪貼簿一次只能放一張圖片，縮圖模式中只對目前的項目（有焦點框的那一個）
+- 以外部程式開啟（預設為系統關聯的程式，可在設定中指定）：選取多個時每個各開一次，超過 10 個時先確認
 - 刪除：預設移到資源回收筒（預設會先確認，可在設定中關閉）；可在進階設定中改為永久刪除，永久刪除一律確認（不能關閉，預設按鈕是「取消」）。無法移到資源回收筒時（例如網路磁碟機）只說明原因，不會改成永久刪除
 
-壓縮檔內的圖片只能複製到剪貼簿，或在檔案總管中顯示壓縮檔本身。
+壓縮檔內的圖片只能複製到剪貼簿，或在檔案總管中顯示壓縮檔本身。實作見「檔案操作（FileOperations、FileActions）」。
 
 ### 10. 外觀
 
@@ -464,8 +464,10 @@ tsuzuku/
 │   │   ├── Application.h/cpp             # 啟動流程：命令列、資料位置、設定、日誌、翻譯
 │   │   ├── AppPaths.h/cpp                # 設定、資料、快取、記錄檔的位置（標準位置或可攜模式）
 │   │   ├── CommandLine.h/cpp             # 命令列參數（QCommandLineParser）
-│   │   ├── SingleInstance.h/cpp          # 只開一個視窗（QLocalServer／QLocalSocket）
+│   │   ├── SingleInstance.h/cpp          # 只開一個視窗（QLocalServer／QLocalSocket；Windows 另以具名 mutex 確保只有一個）
 │   │   ├── Settings.h/cpp                # 設定管理（QJsonDocument）
+│   │   ├── SettingSteps.h/cpp            # 數字設定的級距（縮圖大小的十級、設定的滑桿）與上一級、下一級
+│   │   ├── FileOperations.h/cpp          # 檔案操作：刪除（資源回收筒或永久刪除）、在檔案總管中顯示、以外部程式開啟；系統的部分以 IFileSystemShell 隔開
 │   │   ├── ThemePreference.h             # 配色的選擇（深色、淺色、跟著系統）
 │   │   ├── PagePairing.h/cpp             # 雙頁配對規則（預覽模式）
 │   │   ├── KeyboardShortcutManager.h/cpp # 快速鍵管理（QAction／QKeySequence）
@@ -531,6 +533,7 @@ tsuzuku/
 │   │   ├── ThumbnailPanel.h/cpp          # 縮圖模式面板（QListView）
 │   │   ├── ThumbnailModel.h/cpp          # 縮圖資料模型（QAbstractListModel）
 │   │   ├── ThumbnailDelegate.h/cpp       # 縮圖格子繪製（QStyledItemDelegate）
+│   │   ├── FileActions.h/cpp             # 檔案操作的動作、確認與結果（選單、右鍵選單、快速鍵共用）；對話框與剪貼簿以 IFileActionsUi 隔開
 │   │   ├── ReadingPanel.h/cpp            # 閱讀模式面板
 │   │   ├── LibraryPanel.h/cpp            # 書架面板
 │   │   ├── SettingsDialog.h/cpp          # 設定對話框（頁簽：外觀、縮圖、檔案操作、快速鍵、進階；之後加上滑鼠等）
@@ -539,7 +542,6 @@ tsuzuku/
 │   │   ├── ErrorListPanel.h/cpp          # 錯誤清單面板
 │   │   └── DebugOverlay.h/cpp            # 除錯覆蓋層
 │   └── utils/                            # 工具類別
-│       ├── FileUtils.h/cpp               # 檔案操作（在檔案總管中顯示、刪除、以外部程式開啟；M6 實作時確定位置與名稱）
 │       ├── NaturalSort.h/cpp             # 自然排序（數字依數值，其他文字以 QCollator）
 │       └── TaskScheduler.h/cpp           # 背景工作排程（讀取與解碼兩組 QThreadPool：優先順序、取消）
 ├── resources/                            # 資源檔
@@ -548,7 +550,7 @@ tsuzuku/
 │   └── fonts/                            # 字型
 ├── tests/                                # 單元測試（Qt Test），子資料夾與 src/ 相同
 │   ├── CMakeLists.txt                    # tsuzuku_add_test()：每個測試一個執行檔
-│   ├── core/                             # 例如 test_Settings.cpp、test_PagePairing.cpp
+│   ├── core/                             # 例如 test_Settings.cpp、test_PagePairing.cpp；FakeShell.h 為假的系統操作（資源回收筒、檔案總管、啟動程式）
 │   ├── diagnostics/                      # 例如 test_Logger.cpp
 │   ├── vfs/                              # 例如 test_ContentNavigator.cpp；FakeBackend.h 為記憶體中的假後端
 │   ├── utils/                            # 例如 test_NaturalSort.cpp
@@ -1044,7 +1046,7 @@ public:
 - 延遲載入（只載入可見區域）
 - 資料夾與壓縮檔顯示封面
 - 雙擊開啟檔案、進入資料夾或壓縮檔
-- 檔案選取與拖放
+- 多選（點選、Ctrl、Shift、框選、全選）與右鍵選單；拖放開啟由主視窗處理（見「開啟方式」）
 - 依閱讀進度標示未讀、讀到第幾頁或已讀完
 - 排序：名稱、修改日期、大小，可反向
 - 檔案操作（見「檔案操作」）
@@ -1061,8 +1063,12 @@ public:
 - 讀取中顯示淡色的圖片圖示；讀取失敗顯示錯誤圖示，滑鼠停留時 tooltip 依序是名稱、翻譯過的原因、格式與解碼器、函式庫的訊息（原因的文字在 `ui/ErrorText`）；失敗也交給 `ErrorCenter`
 - 開啟資料夾後，第一個畫面的縮圖全部出現所花的時間寫入除錯等級的記錄，用來和其他看圖軟體比較
 - 閱讀進度：`ThumbnailDelegate` 依 `ProgressStore` 的 `page_index` 與 `total_pages` 畫出進度條，或「已讀完」的標示
-- 不支援的格式以 `QFileIconProvider` 取得系統圖示
+- 不支援的格式以 `QFileIconProvider` 取得系統圖示。Windows 的圖示沒有大尺寸時，256 像素的版本只在左上角畫上小圖示：這時切出那個小圖示，以原本的大小置中（不放大）
 - 資料夾掃描在背景執行緒進行
+- 選取：`ExtendedSelection`，在空白處拖曳框選。「目前的項目」（有焦點框的那一個）與「選取的項目」分開：開啟與複製圖片對目前的項目，其他檔案操作對選取的項目。右鍵在沒有選取的項目上時先改為只選取它，在空白處時取消選取（與檔案總管相同）
+- 縮圖模式的動作（選取上下左右、開啟、全選、放大與縮小縮圖）由 `KeyboardShortcutManager` 建立，加到面板（`Qt::WidgetWithChildrenShortcut`）。選取上下左右把方向鍵交給清單本身處理，Shift+方向鍵與 Shift+點選延伸的起點因此正確；數字鍵盤的 Enter 固定也能開啟
+- 縮圖大小的級距在 `core/SettingSteps`，與設定的滑桿共用。Ctrl+滾輪每一格一級，觸控板的小幅捲動累積到一格才算；改變大小後，滑鼠下的項目（以鍵盤或選單調整時是目前的項目）留在同樣的高度
+- 不顯示名稱（`viewer.thumbnail_mode.show_filenames`）時，格子只有縮圖，名稱在滑鼠停留的提示中
 
 #### 5.3 閱讀模式（ReadingPanel）
 
@@ -1130,6 +1136,21 @@ const auto spreads = PagePairing::Pair(page_sizes,
 - 只繪製可見區域
 - High DPI：以實體像素（邏輯尺寸 × `devicePixelRatio`）計算縮放目標，並設定 `QImage::setDevicePixelRatio()`，避免在高解析度螢幕上模糊
 - 預設以 `QPainter`（CPU）繪製；若成為瓶頸，再評估 `QRhiWidget` 或 `QOpenGLWidget`
+
+#### 5.5 檔案操作（FileOperations、FileActions）
+
+功能見功能需求「檔案操作」。分成兩層；會影響系統的部分（資源回收筒、檔案總管、啟動程式、對話框、剪貼簿）都以介面隔開，測試時換成假的，執行測試不會真的移動檔案、開啟視窗或蓋掉剪貼簿的內容：
+
+- `core/FileOperations`：刪除、在檔案總管中顯示、以外部程式開啟；系統的動作經過 `IFileSystemShell`（`SystemShell` 是真的實作）
+  - 移到資源回收筒只用 `QFile::moveToTrash()`：系統無法放進資源回收筒時，Qt 6.12 中止並回報失敗，不會改成永久刪除
+  - 永久刪除自行實作，各平台相同：逐層刪除，符號連結與 junction 只刪連結本身，不會刪到連結指向的內容；某個項目失敗時繼續刪其他的，回報第一個失敗的檔案與原因；Windows 上唯讀的檔案先去掉唯讀。不用 `QDir::removeRecursively()`：Qt 的文件說它不適合使用者看得到的資料夾，也不回報原因
+  - 在檔案總管中顯示：Windows 以 `SHOpenFolderAndSelectItems` 選取多個項目（連結 shell32、ole32）；macOS 以 `open -R`（只選取第一個）；Linux 以 `dbus-send` 呼叫 freedesktop 的 `org.freedesktop.FileManager1.ShowItems`，不支援時開啟資料夾
+  - 以外部程式開啟：預設 `QDesktopServices::openUrl()`（系統關聯的程式）；指定程式時以 `QProcess::startDetached()`，檔案的路徑當作參數；資料夾一律以檔案總管開啟
+  - 每次刪除都寫入記錄檔（`tsuzuku.vfs`）：移到資源回收筒或永久刪除的項目各一行，失敗的各一行警告與原因（系統的訊息），之後可以查「檔案去哪了」
+- `ui/FileActions`：以 `KeyboardShortcutManager` 建立檔案操作的全域動作，選單、右鍵選單與快速鍵共用，依選取決定能不能使用；確認、失敗的說明與剪貼簿經過 `IFileActionsUi`（`DialogFileActionsUi` 以 `QMessageBox` 實作）
+  - 刪除的確認：移到資源回收筒以問號圖示，可以勾「不要再詢問」；永久刪除以警告圖示，預設按鈕是「取消」，沒有「不要再詢問」。部分失敗時列出失敗的項目與原因，成功的照常刪除；完成後選取被刪除的最後一個項目的下一個（沒有的話是前一個）
+  - 複製圖片：在讀取的執行緒讀檔、解碼的執行緒以完整大小解碼（與縮圖相同的轉正與色彩管理，像素上限也相同），優先於縮圖；連續複製時只有最後一次的結果放進剪貼簿
+  - 名稱依系統：Windows 是「資源回收筒」「在檔案總管中顯示」，macOS 是「垃圾桶」「在 Finder 中顯示」，Linux 是「垃圾桶」「在檔案管理程式中顯示」；不使用資源回收筒時，「移到資源回收筒」改名為「刪除」
 
 ### 6. 書架、書籤與閱讀進度的實作
 
@@ -1399,6 +1420,27 @@ const auto spreads = PagePairing::Pair(page_sizes,
 - 支援特殊鍵：F1–F12、Home、End、PageUp、PageDown、Space 等
 - 設定檔以 `QKeySequence::PortableText` 格式儲存
 
+#### 7.3 設定介面（SettingsDialog）
+
+- 頁簽：外觀、縮圖、檔案操作、快速鍵（`ShortcutsPage`，見「快速鍵管理系統」）、進階；之後的節點在用到時加上滑鼠、雙頁等
+- 改了立即套用，只有「關閉」按鈕：寫入 `Settings` 並通知主視窗，主視窗只套用改變的部分（主題與字體會重新排版整個介面）；0.5 秒後存檔，連續改變只存一次，結束程式時立即存檔。每次改變寫入記錄檔（設定的名稱與新的值）
+- `Settings` 的寫入函式把值限制在有效的範圍內，之後讀出的一定是寫入的值
+- 數字的設定（字體大小除外）以滑桿在固定的級距間選擇，不直接輸入；級距集中在 `core/SettingSteps`，縮圖面板的 Ctrl+滾輪 也用同一組。拖動時只更新旁邊的值，放開或以方向鍵調整時才套用；settings.json 中不在級距上的值仍然有效，滑桿停在最接近的一級並顯示實際的值
+- 字體大小是數字方塊（8–32 點，最小值顯示「依系統」），按 Enter 或離開方塊時才套用
+- 執行中套用：主題、字體大小、縮圖大小與名稱、讀取與解碼的執行緒數（`TaskScheduler::SetThreadCount()`）、縮圖快取的上限（變小時立即丟掉最久沒用到的）、像素上限、記錄等級、檔案操作的設定。語言與保留的記錄檔數量在重新啟動後生效，旁邊註明
+
+#### 7.4 只開一個視窗（SingleInstance）
+
+功能見「開啟方式」。同一個資料位置只有一個程式執行，設定（之後也包括閱讀進度）只有一個程式寫入：
+
+- 名稱由資料位置（設定檔所在的資料夾）產生：`tsuzuku-` 加上路徑的 SHA-256 前 16 個字元（Windows 上不分大小寫與斜線的方向）。可攜版與安裝版的資料位置不同，可以同時執行
+- 啟動時，在建立記錄檔之前先以 `QLocalSocket` 連線：有程式在執行時交出路徑（一行 JSON：協定版本與完整路徑），對方回答「ok」後結束，不會多出記錄檔，也不會因為輪替刪掉舊的記錄檔。對方 3 秒沒有回應時自己開啟視窗，並寫入記錄檔
+- 沒有程式在執行時以 `QLocalServer` 等待連線，只接受同一個使用者（`UserAccessOption`）。Windows 的 `QLocalServer` 允許多個程式以同一個名稱等待（具名管道可以有多個執行個體），因此另以同名的 mutex（`Local\`，每個登入的工作階段各自一份）確保只有一個，程式結束（包括當機）時由 Windows 釋放；Linux、macOS 的 socket 檔案本來就只能有一個，當機留下的檔案在沒有回應時接手
+- 兩個同時啟動時，沒搶到的那個每 0.2 秒再交一次，最多 5 次
+- 收到時以命令列相同的規則開啟，視窗恢復並帶到最前面；Windows 不讓背景程式自己搶到前面，由新啟動的程式先呼叫 `AllowSetForegroundWindow()`
+- `--screenshot`、`--help`、`--version` 與命令列有錯誤時不使用：截圖檢查不會把路徑交給開著的程式，也不會佔住名稱
+- 使用 Qt Network 模組（`QLocalServer`、`QLocalSocket`）
+
 ### 8. 快速鍵管理系統（KeyboardShortcutManager）
 
 **設計目標**：
@@ -1516,6 +1558,8 @@ public:
     // 查詢
     QKeySequence GetShortcut(KeyContext context, KeyAction action) const;
     std::optional<KeyAction> GetAction(KeyContext context, const QKeySequence& sequence) const;
+    // 預設值：快速鍵頁簽以粗體標出改過的快速鍵、重設單一快速鍵時使用
+    static QKeySequence GetDefaultShortcut(KeyContext context, KeyAction action);
 
     // 衝突偵測：模式情境會一併檢查全域情境；全域情境會檢查所有模式
     QList<ShortcutConflict> GetConflicts(KeyContext context, const QKeySequence& sequence,
@@ -1570,14 +1614,23 @@ if (shortcuts.GetConflicts(KeyContext::PreviewMode, sequence).isEmpty()) {
 class ShortcutsPage : public QWidget {
     Q_OBJECT
 public:
-    explicit ShortcutsPage(KeyboardShortcutManager& manager, QWidget* parent = nullptr);
+    explicit ShortcutsPage(KeyboardShortcutManager& shortcuts, QWidget* parent = nullptr);
+
+    // 情境與動作的名稱（翻譯過的）；之後的節點加入動作時在這裡加上名稱
+    static QString ContextText(KeyContext context);
+    static QString ActionText(KeyAction action);
+
+signals:
+    void ShortcutsChanged();  // 設定對話框據此把改過的快速鍵寫回設定
 
 private:
-    QTreeView* actions_;               // 依情境分組的動作與目前的快速鍵（只列出已經有作用的動作）
-    QKeySequenceEdit* sequence_edit_;  // 錄製快速鍵
-    QLabel* conflict_;                 // 衝突的說明，旁邊是「取代」按鈕
+    QTreeWidget* tree_;         // 依情境分組的動作與目前的快速鍵（只列出已經有作用的動作）
+    QKeySequenceEdit* edit_;    // 錄製快速鍵（只接受一組按鍵）
+    QLabel* conflict_;          // 衝突的說明，旁邊是「取代」按鈕
+    QKeySequence pending_;      // 等待「取代」的快速鍵
 
-    void OnSequenceEdited(const QKeySequence& sequence);  // 即時檢查衝突
+    void TryBind(const QKeySequence& sequence);  // 沒有衝突時套用，有衝突時說明
+    void OnReplace();
     void OnClear();
     void OnReset();
     void OnResetAll();
@@ -1710,6 +1763,8 @@ class TaskScheduler {
     // 兩組執行緒（各一個 QThreadPool），優先權較低，捲動與繪製不受影響：
     //   讀取檔案：performance.read_thread_count 個（預設 2），依順序讀（HDD 不必在很多檔案之間來回移動讀寫頭）
     //   解碼：performance.thread_count 個（0 = QThread::idealThreadCount()）
+    // 執行中可以改變執行緒數（SetThreadCount()，設定介面使用）：等待中的工作在新的執行緒開始，
+    // 減少時執行中的工作照常做完
     // 依優先順序排程：目前頁 > 預載 > 縮圖；同一優先順序依送出的順序
     // 每個工作屬於一個 job，帶一個取消的標記（TaskToken）：讀完交給解碼的接續工作共用它，
     // 翻頁或捲動後取消一次，兩者都不做；還沒開始的在取出時略過，已經開始的在步驟之間檢查
@@ -1755,7 +1810,7 @@ class TaskScheduler {
 
 | 檔案 | 內容 |
 |------|------|
-| `CMakeLists.txt` | C++20、MSVC 的 `/utf-8`；尋找 Qt（Core、Gui、Widgets、Svg、LinguistTools）與各函式庫；在 `project()` 之前關閉 vcpkg 複製 DLL 的步驟 |
+| `CMakeLists.txt` | C++20、MSVC 的 `/utf-8`；尋找 Qt（Core、Gui、Widgets、Svg、Network、LinguistTools）與各函式庫；在 `project()` 之前關閉 vcpkg 複製 DLL 的步驟 |
 | `src/CMakeLists.txt` | 靜態函式庫 `tsuzuku_core`（不連結 QtWidgets）與 `tsuzuku_ui`；介面文字的翻譯（`qt_add_translations`，.qm 內嵌在 `tsuzuku_core`）；介面的圖示（`qt_add_resources`，內嵌在 `tsuzuku_ui` 的 `:/icons`）；執行檔 `tsuzuku`，Windows 上建置後執行 windeployqt |
 | `tests/CMakeLists.txt` | `tsuzuku_add_test()`：每個測試一個執行檔，輸出到 `build/<preset>/tests/`，執行時把 Qt 的 bin 加進 PATH |
 | `cmake/CompilerWarnings.cmake` | `tsuzuku_enable_warnings()`：專案自己的程式碼，MSVC 以 `/W4 /WX`、GCC 與 Clang 以 `-Wall -Wextra -Wpedantic -Werror` 編譯，警告一律視為錯誤；Qt 與 vcpkg 的標頭檔不檢查 |
@@ -1820,7 +1875,7 @@ class TaskScheduler {
 
 | 函式庫 | 版本 | 用途 | 授權 |
 |--------|------|------|------|
-| Qt（Core、Gui、Widgets、Svg） | 6.8+（使用 6.12 LTS） | GUI 與核心基礎設施；GIF、BMP、TIFF 解碼；介面圖示（SVG） | LGPLv3 |
+| Qt（Core、Gui、Widgets、Svg、Network） | 6.8+（使用 6.12 LTS） | GUI 與核心基礎設施；GIF、BMP、TIFF 解碼；介面圖示（SVG）；只開一個視窗（`QLocalServer`） | LGPLv3 |
 | libjpeg-turbo | 3.2.1 | JPEG 解碼 | IJG、BSD-3-Clause、zlib |
 | libpng | 1.6.59 | PNG 解碼 | libpng License |
 | libwebp | 1.6.0 | WebP 解碼（含動畫） | BSD-3-Clause |
@@ -2281,13 +2336,19 @@ class TaskScheduler {
 
 ---
 
-**文件版本**：2.17
+**文件版本**：2.18
 **最後更新**：2026-11-17
 **狀態**：第一階段開發中，進度見 [roadmap.md](roadmap.md)
 
 **更新說明**：
 
-**v2.17（本次更新）**：
+**v2.18（本次更新）**：
+- 依 M6（縮圖模式完成）的實作更新：檔案操作的做法（新增「檔案操作（FileOperations、FileActions）」：`core/FileOperations` 與 `ui/FileActions`，系統的部分以介面隔開；永久刪除不跟隨連結；Windows 以 `SHOpenFolderAndSelectItems` 選取多個項目）；新增「設定介面（SettingsDialog）」與「只開一個視窗（SingleInstance）」（Windows 另以具名 mutex 確保只有一個）
+- 檔案操作補上規格沒寫到的細節：縮圖模式的複製圖片只對目前的項目（剪貼簿一次只能放一張圖片）；以外部程式開啟超過 10 個項目時先確認；在檔案總管中顯示時，什麼都沒選就開啟目前的資料夾
+- 縮圖模式的實作要點加上多選、快速鍵、Ctrl+滾輪、不顯示名稱，以及沒有大尺寸的系統圖示（M5-01）；`TaskScheduler` 執行中可以改變執行緒數；`KeyboardShortcutManager::GetDefaultShortcut()` 與 `ShortcutsPage` 依實作修改
+- 相依套件加上 Qt Network（`QLocalServer`）；目錄樹加上 `SettingSteps`、`FileOperations`、`FileActions`、`tests/core/FakeShell.h`，移除 `utils/FileUtils`
+
+**v2.17**：
 - 依 M6（縮圖模式完成）的計畫更新（負責人確認）：設定介面以頁簽分類（外觀、縮圖、檔案操作、快速鍵、進階），改了立即套用；數字的設定（字體大小除外）以級距加滑桿選擇，不直接輸入
 - 快速鍵的編輯、錄製、衝突偵測與重設由第四階段提前到第一階段（M6），以設定對話框的頁簽取代 `ShortcutConfigDialog`；匯入與匯出、搜尋仍在第四階段。`KeyboardShortcutManager` 加上 `SaveToSettings()`
 - 刪除可以在進階設定中改為永久刪除（新設定 `file_operations.use_trash`），永久刪除一律確認；無法移到資源回收筒時不改成永久刪除
