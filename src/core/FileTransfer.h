@@ -61,7 +61,7 @@ struct TransferResult {
     // copied. An item moved is here once all of it is at the target.
     QList<TransferredItem> done;
     // The items replaced, now in the trash.
-    QStringList replaced;
+    QList<TrashedItem> replaced;
     // The items that failed, with the first reason; the reason starts with
     // the path of the item inside a folder that failed.
     QList<FileOperationFailure> failed;

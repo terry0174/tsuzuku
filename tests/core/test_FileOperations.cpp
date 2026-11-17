@@ -23,6 +23,44 @@ void CreateFile(const QString& path)
     file.write("x");
 }
 
+// An item in a trash of the system's kind, made inside folder (a temporary
+// folder, never the real trash): the item, and the record the trash keeps of
+// it (none on macOS).
+struct TrashEntry {
+    QString path;
+    QString record;
+};
+
+TrashEntry MakeTrashEntry(const QString& folder, const QString& name, bool is_folder)
+{
+#if defined(Q_OS_WIN)
+    // A Recycle Bin of a drive: $R... is the item, $I... what Explorer lists.
+    const QString bin = QDir(folder).filePath(QStringLiteral("$Recycle.Bin/S-1-5-21-1"));
+    const QString suffix = is_folder ? QString() : QStringLiteral(".") + QFileInfo(name).suffix();
+    const TrashEntry entry{bin + QStringLiteral("/$RABC123") + suffix,
+                           bin + QStringLiteral("/$IABC123") + suffix};
+#elif defined(Q_OS_MACOS)
+    const TrashEntry entry{QDir(folder).filePath(QStringLiteral(".Trash/") + name), QString()};
+#else
+    // freedesktop.org: files/ holds the items, info/ a .trashinfo for each.
+    const QString trash = QDir(folder).filePath(QStringLiteral("Trash"));
+    const TrashEntry entry{trash + QStringLiteral("/files/") + name,
+                           trash + QStringLiteral("/info/") + name + QStringLiteral(".trashinfo")};
+#endif
+    QDir().mkpath(QFileInfo(entry.path).absolutePath());
+    if (is_folder) {
+        QDir().mkpath(entry.path);
+        CreateFile(entry.path + QStringLiteral("/001.jpg"));
+    } else {
+        CreateFile(entry.path);
+    }
+    if (!entry.record.isEmpty()) {
+        QDir().mkpath(QFileInfo(entry.record).absolutePath());
+        CreateFile(entry.record);
+    }
+    return entry;
+}
+
 // A link to the folder target: a junction on Windows (no rights needed), a
 // symbolic link elsewhere.
 bool MakeFolderLink(const QString& target, const QString& link)
@@ -47,6 +85,9 @@ private slots:
     void delete_toTrash_movesEachItemToTheTrashAndLogsIt();
     void delete_forGood_deletesEachItemAndLogsIt();
     void delete_someFail_reportsThemAndDeletesTheRest();
+    void delete_toTrash_tellsWhereEachItemIs();
+    void restoreFromTrash_putsTheItemBackAndLogsIt();
+    void restoreFromTrash_failure_isLoggedWithTheReason();
     void openExternally_withoutProgram_usesTheAssociatedProgram();
     void openExternally_withProgram_startsItWithTheNativePath();
     void openExternally_folder_opensItWithTheFileManager();
@@ -63,6 +104,11 @@ private slots:
     void rename_invalidName_isRefused();
     void rename_missingItem_failsWithAReason();
     void systemShell_moveMissingFileToTrash_failsWithAReason();
+    void systemShell_restoreFromTrash_putsTheItemBack();
+    void systemShell_restoreFromTrash_folder_putsItBackWithAllItHolds();
+    void systemShell_restoreFromTrash_nameTaken_changesNothing();
+    void systemShell_restoreFromTrash_notInTheTrash_fails();
+    void systemShell_restoreFromTrash_folderGone_makesItAgain();
     void systemShell_deleteFile_removesIt();
     void systemShell_deleteReadOnlyFile_removesIt();
     void systemShell_deleteReadOnlyFolder_removesIt();
@@ -107,6 +153,7 @@ void TestFileOperations::delete_forGood_deletesEachItemAndLogsIt()
     QCOMPARE(shell.deleted, paths);
     QVERIFY(shell.trashed.isEmpty());
     QCOMPARE(result.deleted, paths);
+    QVERIFY(result.trashed.isEmpty());
 }
 
 void TestFileOperations::delete_someFail_reportsThemAndDeletesTheRest()
@@ -122,6 +169,57 @@ void TestFileOperations::delete_someFail_reportsThemAndDeletesTheRest()
     QCOMPARE(result.failed.size(), 1);
     QCOMPARE(result.failed[0].path, QStringLiteral("D:/b.jpg"));
     QCOMPARE(result.failed[0].reason, QStringLiteral("in use"));
+}
+
+void TestFileOperations::delete_toTrash_tellsWhereEachItemIs()
+{
+    CreateFile(Path(QStringLiteral("a.jpg")));
+    CreateFile(Path(QStringLiteral("b.jpg")));
+    FakeShell shell;
+    shell.trash_folder = Path(QStringLiteral("trash"));
+    FileOperations operations(shell);
+    QTest::ignoreMessage(QtInfoMsg, QRegularExpression(QStringLiteral("trash")));
+    const DeleteResult result =
+        operations.Delete({Path(QStringLiteral("a.jpg")), Path(QStringLiteral("b.jpg"))}, true);
+    QCOMPARE(result.trashed.size(), 2);
+    QCOMPARE(result.trashed[0].path, Path(QStringLiteral("a.jpg")));
+    QCOMPARE(result.trashed[0].trash_path, Path(QStringLiteral("trash/1-a.jpg")));
+    QCOMPARE(result.trashed[1].path, Path(QStringLiteral("b.jpg")));
+    QCOMPARE(result.trashed[1].trash_path, Path(QStringLiteral("trash/2-b.jpg")));
+}
+
+void TestFileOperations::restoreFromTrash_putsTheItemBackAndLogsIt()
+{
+    CreateFile(Path(QStringLiteral("a.jpg")));
+    FakeShell shell;
+    shell.trash_folder = Path(QStringLiteral("trash"));
+    FileOperations operations(shell);
+    QTest::ignoreMessage(QtInfoMsg, QRegularExpression(QStringLiteral("trash")));
+    const DeleteResult deleted = operations.Delete({Path(QStringLiteral("a.jpg"))}, true);
+    QCOMPARE(deleted.trashed.size(), 1);
+    QTest::ignoreMessage(QtInfoMsg,
+                         QRegularExpression(QStringLiteral("Restored from the trash.*a\\.jpg")));
+    QString error;
+    QVERIFY(operations.RestoreFromTrash(deleted.trashed[0], &error));
+    QVERIFY(QFileInfo(Path(QStringLiteral("a.jpg"))).isFile());
+    QCOMPARE(shell.restored.size(), 1);
+    QCOMPARE(shell.restored[0].first, Path(QStringLiteral("trash/1-a.jpg")));
+}
+
+void TestFileOperations::restoreFromTrash_failure_isLoggedWithTheReason()
+{
+    CreateFile(Path(QStringLiteral("a.jpg")));
+    FakeShell shell;
+    shell.trash_folder = Path(QStringLiteral("trash"));
+    FileOperations operations(shell);
+    QTest::ignoreMessage(QtInfoMsg, QRegularExpression(QStringLiteral("trash")));
+    const DeleteResult deleted = operations.Delete({Path(QStringLiteral("a.jpg"))}, true);
+    CreateFile(Path(QStringLiteral("a.jpg")));  // the name taken since
+    QTest::ignoreMessage(QtWarningMsg,
+                         QRegularExpression(QStringLiteral("[Cc]annot restore.*a\\.jpg.*taken")));
+    QString error;
+    QVERIFY(!operations.RestoreFromTrash(deleted.trashed[0], &error));
+    QCOMPARE(error, QStringLiteral("taken"));
 }
 
 void TestFileOperations::openExternally_withoutProgram_usesTheAssociatedProgram()
@@ -314,9 +412,84 @@ void TestFileOperations::systemShell_moveMissingFileToTrash_failsWithAReason()
 {
     // A missing file: Qt's own trashing runs, and there is nothing to move.
     SystemShell shell;
+    QString trash_path;
     QString error;
-    QVERIFY(!shell.MoveToTrash(Path(QStringLiteral("missing.jpg")), &error));
+    QVERIFY(!shell.MoveToTrash(Path(QStringLiteral("missing.jpg")), &trash_path, &error));
     QVERIFY(!error.isEmpty());
+    QVERIFY(trash_path.isEmpty());
+}
+
+void TestFileOperations::systemShell_restoreFromTrash_putsTheItemBack()
+{
+    const TrashEntry entry =
+        MakeTrashEntry(Path(QStringLiteral("drive")), QStringLiteral("001.jpg"), false);
+    QVERIFY(QFileInfo(entry.path).isFile());
+    QVERIFY(QDir().mkpath(Path(QStringLiteral("a"))));
+    SystemShell shell;
+    QString error;
+    QVERIFY2(shell.RestoreFromTrash(entry.path, Path(QStringLiteral("a/001.jpg")), &error),
+             qPrintable(error));
+    QVERIFY(QFileInfo(Path(QStringLiteral("a/001.jpg"))).isFile());
+    QVERIFY(!QFileInfo::exists(entry.path));
+    // Off the trash's list.
+    QVERIFY(entry.record.isEmpty() || !QFileInfo::exists(entry.record));
+}
+
+void TestFileOperations::systemShell_restoreFromTrash_folder_putsItBackWithAllItHolds()
+{
+    const TrashEntry entry =
+        MakeTrashEntry(Path(QStringLiteral("drive")), QStringLiteral("第1卷"), true);
+    QVERIFY(QDir().mkpath(Path(QStringLiteral("a"))));
+    SystemShell shell;
+    QString error;
+    QVERIFY2(shell.RestoreFromTrash(entry.path, Path(QStringLiteral("a/第1卷")), &error),
+             qPrintable(error));
+    QVERIFY(QFileInfo(Path(QStringLiteral("a/第1卷/001.jpg"))).isFile());
+    QVERIFY(!QFileInfo::exists(entry.path));
+    QVERIFY(entry.record.isEmpty() || !QFileInfo::exists(entry.record));
+}
+
+void TestFileOperations::systemShell_restoreFromTrash_nameTaken_changesNothing()
+{
+    const TrashEntry entry =
+        MakeTrashEntry(Path(QStringLiteral("drive")), QStringLiteral("001.jpg"), false);
+    QVERIFY(QDir().mkpath(Path(QStringLiteral("a"))));
+    CreateFile(Path(QStringLiteral("a/001.jpg")));
+    SystemShell shell;
+    QString error;
+    QVERIFY(!shell.RestoreFromTrash(entry.path, Path(QStringLiteral("a/001.jpg")), &error));
+    QVERIFY(!error.isEmpty());
+    QVERIFY(QFileInfo::exists(entry.path));
+    QVERIFY(entry.record.isEmpty() || QFileInfo::exists(entry.record));
+}
+
+void TestFileOperations::systemShell_restoreFromTrash_notInTheTrash_fails()
+{
+    // The trash was emptied, or the item restored from it already.
+    const TrashEntry entry =
+        MakeTrashEntry(Path(QStringLiteral("drive")), QStringLiteral("001.jpg"), false);
+    QVERIFY(QFile::remove(entry.path));
+    QVERIFY(QDir().mkpath(Path(QStringLiteral("a"))));
+    SystemShell shell;
+    QString error;
+    QVERIFY(!shell.RestoreFromTrash(entry.path, Path(QStringLiteral("a/001.jpg")), &error));
+    QVERIFY(!error.isEmpty());
+    error.clear();
+    QVERIFY(!shell.RestoreFromTrash(QString(), Path(QStringLiteral("a/001.jpg")), &error));
+    QVERIFY(!error.isEmpty());
+    QVERIFY(!QFileInfo::exists(Path(QStringLiteral("a/001.jpg"))));
+}
+
+void TestFileOperations::systemShell_restoreFromTrash_folderGone_makesItAgain()
+{
+    // As the system's own restoring does.
+    const TrashEntry entry =
+        MakeTrashEntry(Path(QStringLiteral("drive")), QStringLiteral("001.jpg"), false);
+    SystemShell shell;
+    QString error;
+    QVERIFY2(shell.RestoreFromTrash(entry.path, Path(QStringLiteral("a/第1卷/001.jpg")), &error),
+             qPrintable(error));
+    QVERIFY(QFileInfo(Path(QStringLiteral("a/第1卷/001.jpg"))).isFile());
 }
 
 void TestFileOperations::systemShell_deleteFile_removesIt()

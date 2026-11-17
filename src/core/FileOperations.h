@@ -6,6 +6,12 @@
 
 namespace tsuzuku {
 
+// An item moved to the trash, and where it is there.
+struct TrashedItem {
+    QString path;        // where it was
+    QString trash_path;  // where it is in the trash; empty when the system did not tell
+};
+
 // What the file operations ask of the operating system. The program uses
 // SystemShell; the tests use a fake, so that running them moves nothing to
 // the trash, starts no program and opens no window.
@@ -13,10 +19,18 @@ class IFileSystemShell {
 public:
     virtual ~IFileSystemShell() = default;
 
-    // Moves the file or folder at path to the trash. When the system cannot
-    // (a network drive, a removable drive without a trash), false with the
-    // reason in error: the item is never deleted for good instead.
-    virtual bool MoveToTrash(const QString& path, QString* error) = 0;
+    // Moves the file or folder at path to the trash, and tells where it is
+    // there in trash_path (empty when the system does not tell). When the
+    // system cannot (a network drive, a removable drive without a trash),
+    // false with the reason in error: the item is never deleted for good
+    // instead.
+    virtual bool MoveToTrash(const QString& path, QString* trash_path, QString* error) = 0;
+    // Puts the item that MoveToTrash() moved to trash_path back at path, where
+    // it was, and takes it off the trash's list; the folder of path is made
+    // again when it is gone. Fails when an item has the name already, or the
+    // item is not in the trash any more.
+    virtual bool RestoreFromTrash(const QString& trash_path, const QString& path,
+                                  QString* error) = 0;
     // Deletes the file or folder at path for good, a folder with all it
     // holds. Links (symbolic links, junctions) are deleted themselves, never
     // what they point to. False with the reason when anything is left.
@@ -34,7 +48,12 @@ public:
 // The operating system's trash, file manager and programs.
 class SystemShell : public IFileSystemShell {
 public:
-    bool MoveToTrash(const QString& path, QString* error) override;
+    bool MoveToTrash(const QString& path, QString* trash_path, QString* error) override;
+    // Windows: the item is $R... in the Recycle Bin of its drive, and $I...
+    // beside it is what lists it. Elsewhere, by the freedesktop.org
+    // specification: the item in files/, its .trashinfo in info/. macOS
+    // keeps no record.
+    bool RestoreFromTrash(const QString& trash_path, const QString& path, QString* error) override;
     bool DeletePermanently(const QString& path, QString* error) override;
     bool ShowInFileManager(const QString& folder, const QStringList& files) override;
     bool OpenWithAssociatedProgram(const QString& path) override;
@@ -55,7 +74,8 @@ struct FileOperationFailure {
 };
 
 struct DeleteResult {
-    QStringList deleted;  // in the order given
+    QStringList deleted;         // in the order given
+    QList<TrashedItem> trashed;  // the items of deleted moved to the trash, to restore them
     QList<FileOperationFailure> failed;
 };
 
@@ -102,6 +122,8 @@ public:
     // dot at the end), or the name of another item there. Changing only the
     // case is a new name.
     RenameResult Rename(const QString& path, const QString& new_name);
+    // Puts item back from the trash, where it was (undoing Delete()).
+    bool RestoreFromTrash(const TrashedItem& item, QString* error);
 
 private:
     IFileSystemShell& shell_;

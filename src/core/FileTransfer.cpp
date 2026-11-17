@@ -285,13 +285,14 @@ Runner::Outcome Runner::RunItem(const ItemWork& work)
             return Fail(item, QCoreApplication::translate(
                                   "FileTransfer", "It is inside the item it would replace."));
         }
+        QString trash_path;
         QString error;
-        if (!shell_.MoveToTrash(item.target, &error)) {
+        if (!shell_.MoveToTrash(item.target, &trash_path, &error)) {
             return Fail(item, QCoreApplication::translate(
                                   "FileTransfer", "Cannot replace the item of the same name: %1")
                                   .arg(error));
         }
-        result_.replaced << item.target;
+        result_.replaced.append({item.target, trash_path});
         qCInfo(lcVfs).noquote() << "Replaced, moved to the trash:" << Native(item.target);
     }
     if (work.rename) {

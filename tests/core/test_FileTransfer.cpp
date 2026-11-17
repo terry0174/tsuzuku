@@ -480,7 +480,7 @@ void TestFileTransfer::run_replace_movesTheItemThereToTheTrashFirst()
                                            Path(QStringLiteral("b")), TransferMode::Copy);
     QVERIFY(FileTransfer::ResolveConflicts(plan, Always(ConflictChoice::Replace)));
     FakeShell shell;
-    shell.remove_files = true;
+    shell.trash_folder = Path(QStringLiteral("trash"));
     FileTransfer transfer(shell);
     FakeControl control;
     QTest::ignoreMessage(QtInfoMsg,
@@ -488,7 +488,11 @@ void TestFileTransfer::run_replace_movesTheItemThereToTheTrashFirst()
     const TransferResult result = transfer.Run(plan, control);
     QVERIFY(result.failed.isEmpty());
     QCOMPARE(shell.trashed, QStringList{Path(QStringLiteral("b/001.jpg"))});
-    QCOMPARE(result.replaced, QStringList{Path(QStringLiteral("b/001.jpg"))});
+    // Where it is in the trash, to restore it.
+    QCOMPARE(result.replaced.size(), 1);
+    QCOMPARE(result.replaced[0].path, Path(QStringLiteral("b/001.jpg")));
+    QCOMPARE(result.replaced[0].trash_path, Path(QStringLiteral("trash/1-001.jpg")));
+    QCOMPARE(Content(Path(QStringLiteral("trash/1-001.jpg"))), QByteArray(3, 'o'));
     QCOMPARE(result.done.size(), 1);
     QCOMPARE(Content(Path(QStringLiteral("b/001.jpg"))), QByteArray(5, 'n'));
 }

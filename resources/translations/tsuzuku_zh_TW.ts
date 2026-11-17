@@ -84,6 +84,24 @@
     </message>
 </context>
 <context>
+    <name>FileOperations</name>
+    <message>
+        <location filename="../../src/core/FileOperations.cpp" line="241"/>
+        <source>It is not in the Recycle Bin any more.</source>
+        <translation>它已經不在資源回收筒中。</translation>
+    </message>
+    <message>
+        <location filename="../../src/core/FileOperations.cpp" line="243"/>
+        <source>It is not in the Trash any more.</source>
+        <translation>它已經不在垃圾桶中。</translation>
+    </message>
+    <message>
+        <location filename="../../src/core/FileOperations.cpp" line="248"/>
+        <source>An item with the same name is there already.</source>
+        <translation>已經有同名的項目。</translation>
+    </message>
+</context>
+<context>
     <name>FileTransfer</name>
     <message>
         <location filename="../../src/core/FileTransfer.cpp" line="111"/>
@@ -96,27 +114,27 @@
         <translation>%1 - 複製 (%2)</translation>
     </message>
     <message>
-        <location filename="../../src/core/FileTransfer.cpp" line="277"/>
+        <location filename="../../src/core/FileTransfer.cpp" line="281"/>
         <source>An item with the same name is there already.</source>
         <translation>已經有同名的項目。</translation>
     </message>
     <message>
-        <location filename="../../src/core/FileTransfer.cpp" line="281"/>
+        <location filename="../../src/core/FileTransfer.cpp" line="285"/>
         <source>It is inside the item it would replace.</source>
         <translation>它在要取代的項目裡面。</translation>
     </message>
     <message>
-        <location filename="../../src/core/FileTransfer.cpp" line="286"/>
+        <location filename="../../src/core/FileTransfer.cpp" line="291"/>
         <source>Cannot replace the item of the same name: %1</source>
         <translation>無法取代同名的項目：%1</translation>
     </message>
     <message>
-        <location filename="../../src/core/FileTransfer.cpp" line="331"/>
+        <location filename="../../src/core/FileTransfer.cpp" line="336"/>
         <source>Copied, but the original cannot be deleted: %1</source>
         <translation>已複製，但無法刪除原本的項目：%1</translation>
     </message>
     <message>
-        <location filename="../../src/core/FileTransfer.cpp" line="358"/>
+        <location filename="../../src/core/FileTransfer.cpp" line="364"/>
         <source>Links to folders are not copied.</source>
         <translation>指向資料夾的連結不會複製。</translation>
     </message>

@@ -1,5 +1,6 @@
 #include "core/FileOperations.h"
 
+#include <QCoreApplication>
 #include <QDesktopServices>
 #include <QDir>
 #include <QFile>
@@ -36,6 +37,38 @@ QStringList NativePaths(const QStringList& paths)
         native << QDir::toNativeSeparators(path);
     }
     return native;
+}
+
+// Whether there is an item at path, a link that leads nowhere included.
+bool ItemExists(const QString& path)
+{
+    const QFileInfo info(path);
+    return info.exists() || info.isSymLink() || info.isJunction();
+}
+
+// What the trash keeps of the item at trash_path so that it lists it, if
+// anything: it goes when the item leaves the trash.
+QString TrashRecordOf(const QString& trash_path)
+{
+#if defined(Q_OS_WIN)
+    // $R... is the item, $I... with the same name otherwise its record.
+    const QFileInfo info(trash_path);
+    if (!info.fileName().startsWith(QLatin1String("$R"))) {
+        return QString();
+    }
+    return info.dir().filePath(QStringLiteral("$I") + info.fileName().mid(2));
+#elif defined(Q_OS_MACOS)
+    Q_UNUSED(trash_path);
+    return QString();
+#else
+    // freedesktop.org: files/<name> is the item, info/<name>.trashinfo its record.
+    const QFileInfo info(trash_path);
+    QDir trash = info.dir();
+    if (trash.dirName() != QLatin1String("files") || !trash.cdUp()) {
+        return QString();
+    }
+    return trash.filePath(QStringLiteral("info/%1.trashinfo").arg(info.fileName()));
+#endif
 }
 
 // Whether the file system takes name as the name of an item (not empty).
@@ -182,16 +215,56 @@ bool DeleteForGood(const QString& path, QString* error)
     return DeleteTree(path, path, error);
 }
 
-bool SystemShell::MoveToTrash(const QString& path, QString* error)
+bool SystemShell::MoveToTrash(const QString& path, QString* trash_path, QString* error)
 {
     // Qt does not delete for good what the system cannot put in the trash
     // (docs/milestones/M6-thumbnail-mode.md, 檔案操作).
+    trash_path->clear();
     QFile file(path);
     if (file.moveToTrash()) {
+        // Now the item in the trash, when the system told where it went.
+        if (file.fileName() != path) {
+            *trash_path = file.fileName();
+        }
         return true;
     }
     *error = file.errorString();
     return false;
+}
+
+bool SystemShell::RestoreFromTrash(const QString& trash_path, const QString& path, QString* error)
+{
+    error->clear();
+    if (trash_path.isEmpty() || !ItemExists(trash_path)) {
+#ifdef Q_OS_WIN
+        *error =
+            QCoreApplication::translate("FileOperations", "It is not in the Recycle Bin any more.");
+#else
+        *error = QCoreApplication::translate("FileOperations", "It is not in the Trash any more.");
+#endif
+        return false;
+    }
+    if (ItemExists(path)) {
+        *error = QCoreApplication::translate("FileOperations",
+                                             "An item with the same name is there already.");
+        return false;
+    }
+    if (!QDir().mkpath(QFileInfo(path).absolutePath())) {
+        *error = qt_error_string();
+        return false;
+    }
+    // In the trash of its own volume: a change of path.
+    QFile item(trash_path);
+    if (!item.rename(path)) {
+        *error = item.errorString();
+        return false;
+    }
+    const QString record = TrashRecordOf(trash_path);
+    if (!record.isEmpty() && QFileInfo::exists(record) && !QFile::remove(record)) {
+        qCWarning(lcVfs).noquote()
+            << "Restored, but the trash still lists it:" << QDir::toNativeSeparators(record);
+    }
+    return true;
 }
 
 bool SystemShell::DeletePermanently(const QString& path, QString* error)
@@ -250,10 +323,14 @@ DeleteResult FileOperations::Delete(const QStringList& paths, bool use_trash)
     DeleteResult result;
     for (const QString& path : paths) {
         QString error;
-        const bool done =
-            use_trash ? shell_.MoveToTrash(path, &error) : shell_.DeletePermanently(path, &error);
+        QString trash_path;
+        const bool done = use_trash ? shell_.MoveToTrash(path, &trash_path, &error)
+                                    : shell_.DeletePermanently(path, &error);
         if (done) {
             result.deleted << path;
+            if (use_trash) {
+                result.trashed.append({path, trash_path});
+            }
             continue;
         }
         result.failed.append({path, error});
@@ -294,6 +371,17 @@ QStringList FileOperations::OpenExternally(const QStringList& paths, const QStri
         }
     }
     return failed;
+}
+
+bool FileOperations::RestoreFromTrash(const TrashedItem& item, QString* error)
+{
+    if (!shell_.RestoreFromTrash(item.trash_path, item.path, error)) {
+        qCWarning(lcVfs).noquote() << "Cannot restore" << QDir::toNativeSeparators(item.path)
+                                   << "from the trash:" << *error;
+        return false;
+    }
+    qCInfo(lcVfs).noquote() << "Restored from the trash:" << QDir::toNativeSeparators(item.path);
+    return true;
 }
 
 RenameResult FileOperations::Rename(const QString& path, const QString& new_name)
