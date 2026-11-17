@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QHashFunctions>
 #include <QString>
 
 #include <optional>
@@ -28,6 +29,13 @@ struct VfsPath {
     std::optional<VfsPath> GetParent() const;
 
     friend bool operator==(const VfsPath&, const VfsPath&) = default;
+
+    // For QHash and QSet: the same path exactly, as operator== (not
+    // IsSameLocation(), which ignores the case on Windows).
+    friend size_t qHash(const VfsPath& path, size_t seed = 0) noexcept
+    {
+        return qHashMulti(seed, path.host, path.inner);
+    }
 };
 
 // Joins a folder path and a name with a single '/'. base may be a root ("D:/",

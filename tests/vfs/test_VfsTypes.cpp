@@ -1,4 +1,6 @@
 #include <QDir>
+#include <QHash>
+#include <QSet>
 #include <QTest>
 
 #include "vfs/VfsError.h"
@@ -46,12 +48,27 @@ private slots:
     void joinPath_variousBases_addsOneSeparator();
     void isRootPath_variousPaths_detectsRoots();
     void equality_differentInner_isNotEqual();
+    void hash_samePath_isFoundInASet();
     void kindFromFileName_extension_returnsKind_data();
     void kindFromFileName_extension_returnsKind();
     void extensions_everyListedOne_isRecognized();
     void toLogString_accessDenied_mentionsKindPathAndDetail();
     void toLogString_withoutDetail_hasNoParentheses();
 };
+
+void TestVfsTypes::hash_samePath_isFoundInASet()
+{
+    // As a hash key, a path is the same one exactly: the host and the path
+    // inside the archive apart (no "a/b" + "" equal to "a" + "b").
+    QSet<VfsPath> paths{VfsPath{QStringLiteral("D:/漫畫/第01卷.zip"), QStringLiteral("001.jpg")},
+                        VfsPath{QStringLiteral("D:/漫畫"), QString()}};
+    QVERIFY(
+        paths.contains(VfsPath{QStringLiteral("D:/漫畫/第01卷.zip"), QStringLiteral("001.jpg")}));
+    QVERIFY(paths.contains(VfsPath{QStringLiteral("D:/漫畫"), QString()}));
+    QVERIFY(!paths.contains(VfsPath{QStringLiteral("D:/漫畫/第01卷.zip/001.jpg"), QString()}));
+    QHash<VfsPath, int> rows{{VfsPath{QStringLiteral("D:/a.jpg"), QString()}, 3}};
+    QCOMPARE(rows.value(VfsPath{QStringLiteral("D:/a.jpg"), QString()}, -1), 3);
+}
 
 void TestVfsTypes::getParent_folder_returnsParentFolder()
 {
