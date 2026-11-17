@@ -711,6 +711,12 @@ void FileActions::RenameSelected()
 
 void FileActions::Rename(const VfsPath& path, const QString& old_name, const QString& name)
 {
+    // The editor may have opened before another operation started.
+    if (IsBusy()) {
+        ui_.ShowRenameFailure(old_name,
+                              tr("Another file operation is running. Try again once it is done."));
+        return;
+    }
     const RenameResult result = operations_.Rename(path.host, name);
     switch (result.problem) {
         case RenameProblem::None:

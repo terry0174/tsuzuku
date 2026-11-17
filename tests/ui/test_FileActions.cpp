@@ -6,6 +6,7 @@
 #include <QGuiApplication>
 #include <QLineEdit>
 #include <QListView>
+#include <QSemaphore>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
@@ -147,6 +148,7 @@ private slots:
     void rename_enabled_onlyForOneSelectedItem();
     void rename_confirmed_renamesTheFileAndSelectsIt();
     void rename_nameTaken_saysWhyAndKeepsTheName();
+    void rename_whileAnotherRuns_isRefused();
     void cutCopyPaste_enabled_followTheSelectionAndTheClipboard();
     void copy_putsTheSelectedFilesOnTheClipboard();
     void cut_putsThemOnTheClipboardCutAndFaint();
@@ -281,6 +283,30 @@ void TestFileActions::rename_nameTaken_saysWhyAndKeepsTheName()
     QCOMPARE(ui_.rename_failures[0].first, QStringLiteral("02.png"));
     QVERIFY(ui_.rename_failures[0].second.contains(QLatin1String("03.png")));
     QVERIFY(QFileInfo::exists(Data(QStringLiteral("02.png"))));
+}
+
+void TestFileActions::rename_whileAnotherRuns_isRefused()
+{
+    // One file operation at a time: a name confirmed in an editor opened
+    // before a deletion started waits for nothing, and is refused.
+    NavigateAndWait();
+    Select({2});
+    const VfsNode node = *panel_->GetCurrentNode();  // 02.png
+    QSemaphore go;
+    shell_.on_trash = [&go] {
+        go.tryAcquire(1, 10000);
+    };  // the deletion takes a while
+    Select({1});
+    actions_->DeleteSelected();
+    QVERIFY(actions_->IsBusy());
+    emit panel_->RenameRequested(node, QStringLiteral("cover.png"));
+    QTRY_COMPARE(ui_.rename_failures.size(), 1);
+    QCOMPARE(ui_.rename_failures[0].first, QStringLiteral("02.png"));
+    QVERIFY(QFileInfo::exists(Data(QStringLiteral("02.png"))));
+    QVERIFY(!QFileInfo::exists(Data(QStringLiteral("cover.png"))));
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    go.release();
+    QVERIFY(ready.wait());
 }
 
 void TestFileActions::copyImage_text_isCopyToClipboard()
