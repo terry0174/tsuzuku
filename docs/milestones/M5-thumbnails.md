@@ -1,6 +1,6 @@
 # M5 縮圖顯示
 
-- 狀態：實作中
+- 狀態：驗收中
 - 分支：`m5-thumbnails`
 - 對應的工作項目：project_plan.md 的 1.5-5（TaskScheduler）、1.5-6（ThumbnailModel 與 ThumbnailPanel 顯示縮圖）、1.5-7（延遲載入）、1.5-8（產生縮圖）、1.5-9（資料夾的封面）、1.5-10（錯誤圖示與原因提示）、1.5-11（大量項目的效能驗證）；以及 M3 留下的 `Vfs::FindCover()`、M4 留下的「`ImageLoader` 的檔頭解析兩次」
 
@@ -249,6 +249,20 @@
 
 ## 驗收說明
 
+- **完成**：工作項目 1–10。全部 41 個測試執行檔通過、建置沒有警告，格式檢查與 clang-cl 檢查（98 個檔案）通過；程式碼審查找到的 9 個問題都已修正（「實作時的決定」10）；模糊測試在本機（MSVC）`fuzz_jpeg`、`fuzz_webp` 各執行 5 分鐘，修正審查的問題後再各執行 4 分鐘，沒有發現問題；CI：第一次執行就全部通過（Windows、macOS、Linux 的建置與 41 個測試、格式檢查、Linux 上以 Clang 執行九個模糊測試目標各 2 分鐘）
+- **建置**：見「驗收前的準備」1。速度一律以 `build\dev-release\` 的 Release 建置確認；第 5、6 項（測試圖片）用 `build\dev\` 的 Debug 建置即可。建置時如果出現 LNK1235（某個 `.lib` 的符號表損毀），重新建置一次即可；這個節點遇過幾次，推測是防毒軟體在檔案剛寫入時掃描，常出現的話可以把 `build` 資料夾加入防毒軟體的排除清單
+- **測試資料**：`make-test-folders.ps1` 只寫在 `$env:TEMP\tsuzuku-test`（約 1.2 GB），不會碰到收藏；第 13 項以 `-Remove` 刪除。腳本只刪除有它自己標記檔的資料夾，打錯路徑也不會刪到別的東西
+- **第 2 項（HDD）**：`powershell -ExecutionPolicy Bypass -File scripts\make-test-folders.ps1 -Path "E:\tsuzuku-test" -PagesOnly`（`E:` 換成 HDD 的磁碟機；只產生 `1000-images`，約 1.2 GB），再執行 `build\dev-release\tsuzuku.exe "E:\tsuzuku-test\1000-images" --verbose`。刪除：`powershell -ExecutionPolicy Bypass -File scripts\make-test-folders.ps1 -Path "E:\tsuzuku-test" -Remove`
+- **記錄檔**：加上 `--verbose` 時會寫除錯等級的記錄（「說明 → 開啟記錄檔資料夾」）。`First screen of …: N thumbnails in N ms` 是開啟資料夾到第一個畫面的縮圖全部出現的時間（含列出）；`Thumbnails: N made, … in N ms; on average read …, decode …, scale …` 是每一批縮圖的數量與每張的平均耗時
+- **設定**：第 8 項修改 `settings.json` 的 `theme` 與 `viewer.thumbnail_mode.thumbnail_size`。`performance.thread_count` 是解碼的執行緒數（預設 0，即處理器數）；讀取固定 2 個執行緒，一般不必改
+- **已知的限制**：
+  - 縮圖只存在記憶體中（256 MB，約一千張 200 像素、縮放 150% 的縮圖），重新開啟程式後重新產生；磁碟快取在 M8
+  - 壓縮檔仍是系統圖示（M9）；動畫的縮圖是第一格（M12）
+  - 縮圖大小或縮放比例改變的瞬間，新的縮圖完成前顯示讀取中的圖示（「實作時的決定」7）
+  - `.zip` 的系統圖示（這台電腦是 7-Zip 的）在縮圖大小 200 時畫得很小、偏在圖示區的左上角，64 時正常。系統圖示的繪製從 M3 起沒有改過，不是這個節點造成的；建議在 M6（縮圖大小可以隨時調整）處理
+  - 開發用的電腦只有 SSD，HDD 的速度沒有量過，以第 2、10 項確認
+- **請特別留意**：第 2、10 項（HDD 與你自己的收藏）是這個節點最重要的檢查。速度明顯不夠時，請附上 `--verbose` 的記錄檔，我會從中判斷是讀取還是解碼慢；如果是 HDD 的讀取，再討論是否把縮圖的磁碟快取（M8）提前
+
 ## 工作紀錄
 
 ### 2026-11-16
@@ -279,8 +293,11 @@
 - 發現的問題：`.zip` 的系統圖示（這台電腦是 7-Zip 的）在縮圖大小 200 時畫得很小、偏在圖示區的左上角；縮圖大小 64 時正常。繪製的程式從 M3 起沒有改過，推測是該圖示沒有大尺寸、Qt 沒有把小的置中；記在待辦，交付時說明
 - 完成：工作項目 9、10
 - 自我驗證：審查整個節點的修改，找到 9 個問題並修正（「實作時的決定」10），共 7 個 commit；修正時另外發現 `FitWithin()` 轉向前後不一致，一併修正。每一個都先寫能重現的測試，全部 41 個測試通過、沒有警告
-- 停在：自我驗證的其餘部分
-- 下一步：clang-cl 檢查、模糊測試、CI（交付前執行一次，已同意），接著寫驗收說明、交付驗收
+- clang-cl 檢查：98 個檔案沒有問題
+- 模糊測試（本機、MSVC）：`fuzz_webp`、`fuzz_jpeg` 各 4 分鐘，約 90 萬與 31 萬次輸入，沒有發現問題
+- CI（執行編號 44009626280）第一次執行就全部通過：Windows、macOS、Linux 的建置與 41 個測試、格式檢查、模糊測試（Linux、Clang，九個目標各 2 分鐘）
+- 停在：交付驗收
+- 下一步：負責人依驗收清單驗收；`.zip` 系統圖示的問題（見「驗收說明」的已知限制）請負責人決定在 M5 修或留到 M6
 
 ## 驗收紀錄
 
