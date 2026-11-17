@@ -57,22 +57,35 @@ public:
     // Cancels the jobs; the results of those still running are dropped.
     ~ThumbnailService() override;
 
+    // Where the job for a thumbnail is.
+    enum class JobStage {
+        None,      // no job: made already, or not asked for
+        Queued,    // waiting for a reading thread
+        Reading,   // listing a folder for its cover, or reading the file
+        Read,      // the file read, waiting for a decoding thread
+        Decoding,  // decoding and scaling down
+    };
+
     // Asks for the thumbnails of nodes, in this order, for a box of box
     // pixels; other kinds than images and folders are skipped. Replaces the
-    // previous request: the jobs that have not started are dropped, then
-    // queued again in the new order if still asked for; jobs that started
-    // finish. Items done already are skipped.
+    // previous request: the jobs no longer asked for are dropped unless they
+    // are decoding, so that what scrolled away does not keep files in memory
+    // ahead of what is in view; the jobs still asked for keep their place,
+    // except those still queued, which are queued again in the new order.
+    // Items done already are skipped.
     void Request(const QList<VfsNode>& nodes, QSize box);
 
     // The thumbnail of node for box once made, or failed; nothing until then.
     std::optional<Thumbnail> Find(const VfsNode& node, QSize box);
 
-    // Drops the thumbnails of nodes, for every box (refreshing makes them again).
+    // Drops the thumbnails of nodes for every box, and their jobs, which
+    // would keep what they make from the files as they were: refreshing
+    // makes them again.
     void Forget(const QList<VfsNode>& nodes);
 
-    // The jobs not finished, and whether the one for node has started (tests).
+    // The jobs not finished, and where the one for node is (tests).
     int GetJobCount() const { return static_cast<int>(jobs_.size()); }
-    bool IsStarted(const VfsNode& node, QSize box) const;
+    JobStage GetJobStage(const VfsNode& node, QSize box) const;
 
 signals:
     // The thumbnail of the item at path was made, or failed.

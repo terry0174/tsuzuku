@@ -54,7 +54,7 @@ private slots:
     void failedThumbnail_isReportedOncePerVisit();
     void refreshThumbnails_forgetsThemAndTheyAreMadeAgain();
     void setThumbnailSize_otherSize_makesThumbnailsOfThatSize();
-    void locationChanged_dropsTheJobsNotStarted();
+    void locationChanged_dropsTheJobsOfThePreviousLocation();
 
 private:
     // Gives the panel thumbnails (the earlier tests show system icons only).
@@ -465,18 +465,20 @@ void TestThumbnailPanel::setThumbnailSize_otherSize_makesThumbnailsOfThatSize()
     QCOMPARE(thumbnail.size(), FitWithin(QSize(64, 48), panel_->GetThumbnailBox()));
 }
 
-void TestThumbnailPanel::locationChanged_dropsTheJobsNotStarted()
+void TestThumbnailPanel::locationChanged_dropsTheJobsOfThePreviousLocation()
 {
-    // Both reading threads wait for covers; leaving the folder drops the rest.
+    // Both reading threads wait for covers; leaving the folder drops them all.
     UseThumbnails();
     NavigateAndWait(slow_);
     QTRY_COMPARE(service_->GetJobCount(), 4);
-    QTRY_VERIFY(service_->IsStarted(*Model()->GetNode(0), panel_->GetThumbnailBox()) &&
-                service_->IsStarted(*Model()->GetNode(1), panel_->GetThumbnailBox()));
+    using Stage = ThumbnailService::JobStage;
+    QTRY_VERIFY(
+        service_->GetJobStage(*Model()->GetNode(0), panel_->GetThumbnailBox()) == Stage::Reading &&
+        service_->GetJobStage(*Model()->GetNode(1), panel_->GetThumbnailBox()) == Stage::Reading);
     QSignalSpy location_changed(navigator_.get(), &ContentNavigator::LocationChanged);
     navigator_->Navigate(VfsPath{empty_, QString()});
     QCOMPARE(location_changed.count(), 1);
-    QCOMPARE(service_->GetJobCount(), 2);  // the two started finish
+    QCOMPARE(service_->GetJobCount(), 0);
 }
 
 }  // namespace tsuzuku

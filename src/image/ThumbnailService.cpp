@@ -38,23 +38,13 @@ LoadError Unexpected(const VfsPath& path, LoadError::Stage stage, const std::exc
     return error;
 }
 
-// The paths of nodes, to find their cache entries.
-QSet<QString> PathKeys(const QList<VfsNode>& nodes)
-{
-    QSet<QString> keys;
-    for (const VfsNode& node : nodes) {
-        keys.insert(node.path.host + QChar(0) + node.path.inner);
-    }
-    return keys;
-}
-
 }  // namespace
 
-// One thumbnail being made. started: its reading has begun, so a new request
-// does not drop it.
+// One thumbnail being made. Its tasks move it through the stages; a new
+// request reads the stage to decide whether to drop it.
 struct ThumbnailService::Job {
     TaskTokenPtr token = std::make_shared<TaskToken>();
-    std::atomic<bool> started{false};
+    std::atomic<JobStage> stage{JobStage::Queued};
 };
 
 struct ThumbnailService::Result {
@@ -95,8 +85,15 @@ ThumbnailService::~ThumbnailService()
 
 void ThumbnailService::Request(const QList<VfsNode>& nodes, QSize box)
 {
+    QSet<Key> wanted;
+    for (const VfsNode& node : nodes) {
+        wanted.insert(KeyFor(node, box));
+    }
     for (auto it = jobs_.begin(); it != jobs_.end();) {
-        if (it.value()->started) {
+        const JobStage stage = it.value()->stage;
+        const bool keep =
+            stage == JobStage::Decoding || (stage != JobStage::Queued && wanted.contains(it.key()));
+        if (keep) {
             ++it;
         } else {
             it.value()->token->Cancel();
@@ -124,18 +121,29 @@ std::optional<Thumbnail> ThumbnailService::Find(const VfsNode& node, QSize box)
 
 void ThumbnailService::Forget(const QList<VfsNode>& nodes)
 {
-    const QSet<QString> paths = PathKeys(nodes);
+    QSet<VfsPath> paths;
+    for (const VfsNode& node : nodes) {
+        paths.insert(node.path);
+    }
     for (const Key& key : cache_.keys()) {
-        if (paths.contains(key.path.host + QChar(0) + key.path.inner)) {
+        if (paths.contains(key.path)) {
             cache_.remove(key);
+        }
+    }
+    for (auto it = jobs_.begin(); it != jobs_.end();) {
+        if (paths.contains(it.key().path)) {
+            it.value()->token->Cancel();
+            it = jobs_.erase(it);
+        } else {
+            ++it;
         }
     }
 }
 
-bool ThumbnailService::IsStarted(const VfsNode& node, QSize box) const
+ThumbnailService::JobStage ThumbnailService::GetJobStage(const VfsNode& node, QSize box) const
 {
     const std::shared_ptr<Job> job = jobs_.value(KeyFor(node, box));
-    return job && job->started;
+    return job ? job->stage.load() : JobStage::None;
 }
 
 ThumbnailService::Key ThumbnailService::KeyFor(const VfsNode& node, QSize box)
@@ -155,7 +163,7 @@ void ThumbnailService::Start(const VfsNode& node, const Key& key)
         TaskScheduler::Lane::Read, TaskScheduler::Priority::Thumbnail,
         [&vfs = vfs_, &loader = loader_, &scheduler = scheduler_, receiver = receiver_, job, key,
          node](const TaskToken& token) {
-            job->started = true;
+            job->stage = JobStage::Reading;
             if (token.IsCancelled()) {
                 return;
             }
@@ -192,6 +200,7 @@ void ThumbnailService::Start(const VfsNode& node, const Key& key)
                 return;
             }
             // Decoding on the decoding threads: this thread reads the next file.
+            job->stage = JobStage::Read;
             scheduler.Submit(
                 TaskScheduler::Lane::Decode, TaskScheduler::Priority::Thumbnail,
                 [&loader, receiver, job, key, image, data = std::move(*data),
@@ -199,6 +208,7 @@ void ThumbnailService::Start(const VfsNode& node, const Key& key)
                     if (decoding.IsCancelled()) {
                         return;
                     }
+                    job->stage = JobStage::Decoding;
                     try {
                         LoadOptions options;
                         options.fit_within = key.box;
@@ -246,9 +256,12 @@ void ThumbnailService::Post(const std::shared_ptr<Receiver>& receiver, const Key
 void ThumbnailService::OnJobDone(const Key& key, const std::shared_ptr<Job>& job, Result result)
 {
     const auto it = jobs_.constFind(key);
-    if (it != jobs_.cend() && it.value() == job) {
-        jobs_.erase(it);
+    if (it == jobs_.cend() || it.value() != job) {
+        // Dropped after it had passed its last check (Forget(), or a request
+        // that no longer wanted it): what it made may be from before.
+        return;
     }
+    jobs_.erase(it);
 
     const Thumbnail& thumbnail = result.thumbnail;
     if (!thumbnail.image.isNull()) {

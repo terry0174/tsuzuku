@@ -1,4 +1,5 @@
 #include <QRegularExpression>
+#include <QSemaphore>
 #include <QSignalSpy>
 #include <QTest>
 #include <QThread>
@@ -20,6 +21,42 @@ namespace {
 constexpr int kTimeoutMs = 10000;
 const QSize kBox(32, 32);
 const QString kFolder = QStringLiteral("D:/manga");
+
+using Stage = ThumbnailService::JobStage;
+
+// Holds every decoding thread of a scheduler until released: jobs whose file
+// was read wait for decoding.
+class DecodeGate {
+public:
+    explicit DecodeGate(TaskScheduler& scheduler)
+        : count_(scheduler.GetThreadCount(TaskScheduler::Lane::Decode))
+    {
+        for (int i = 0; i < count_; ++i) {
+            scheduler.Submit(TaskScheduler::Lane::Decode, TaskScheduler::Priority::Current,
+                             [this](const TaskToken&) {
+                                 started_.release();
+                                 gate_.tryAcquire(1, kTimeoutMs);
+                             });
+        }
+        started_.tryAcquire(count_, kTimeoutMs);
+    }
+
+    ~DecodeGate() { Release(); }
+
+    void Release()
+    {
+        if (!released_) {
+            released_ = true;
+            gate_.release(count_);
+        }
+    }
+
+private:
+    const int count_;
+    QSemaphore started_;
+    QSemaphore gate_;
+    bool released_ = false;
+};
 
 VfsNode Node(const QString& name, NodeKind kind, int day = 1)
 {
@@ -50,8 +87,10 @@ private slots:
     void request_otherKinds_areIgnored();
     void request_done_isNotLoadedAgain();
     void request_signal_arrivesOnTheMainThread();
-    void request_newRequest_dropsTheJobsNotStarted();
-    void request_newRequest_keepsTheJobsStarted();
+    void request_newRequest_dropsTheJobsNoLongerWanted();
+    void request_newRequest_keepsReadJobsStillWanted();
+    void request_newRequest_dropsReadJobsNoLongerWanted();
+    void forget_jobInProgress_isDroppedAndMadeAgain();
     void find_changedFile_isNotTheOldThumbnail();
     void find_otherBox_isNotTheSameThumbnail();
     void cache_overTheLimit_dropsTheLeastRecentlyUsed();
@@ -240,10 +279,10 @@ void TestThumbnailService::request_signal_arrivesOnTheMainThread()
     QCOMPARE(thread, QThread::currentThread());
 }
 
-void TestThumbnailService::request_newRequest_dropsTheJobsNotStarted()
+void TestThumbnailService::request_newRequest_dropsTheJobsNoLongerWanted()
 {
-    // Scrolling on: what has not started for the items scrolled away is
-    // dropped. Both reading threads wait in folders being listed.
+    // Scrolling on: the jobs of the items scrolled away are dropped, those
+    // still reading too. Both reading threads wait in folders being listed.
     ThumbnailService service(*vfs_, *loader_, *scheduler_);
     const VfsNode slow_1 = Node(QStringLiteral("Slow 1"), NodeKind::Folder);
     const VfsNode slow_2 = Node(QStringLiteral("Slow 2"), NodeKind::Folder);
@@ -254,40 +293,85 @@ void TestThumbnailService::request_newRequest_dropsTheJobsNotStarted()
     const VfsNode scrolled_away = Node(QStringLiteral("001.jpg"), NodeKind::Image);
     const VfsNode visible = Node(QStringLiteral("002.png"), NodeKind::Image);
     service.Request({slow_1, slow_2, scrolled_away}, kBox);
-    QTRY_VERIFY_WITH_TIMEOUT(service.IsStarted(slow_1, kBox) && service.IsStarted(slow_2, kBox),
+    QTRY_VERIFY_WITH_TIMEOUT(service.GetJobStage(slow_1, kBox) == Stage::Reading &&
+                                 service.GetJobStage(slow_2, kBox) == Stage::Reading,
                              kTimeoutMs);
-    QVERIFY(!service.IsStarted(scrolled_away, kBox));
+    QCOMPARE(service.GetJobStage(scrolled_away, kBox), Stage::Queued);
     QCOMPARE(service.GetJobCount(), 3);
 
     service.Request({visible}, kBox);
-    QCOMPARE(service.GetJobCount(), 3);  // the two folders started; the image is new
+    QCOMPARE(service.GetJobCount(), 1);
+    QCOMPARE(service.GetJobStage(slow_1, kBox), Stage::None);
     backend_->Unblock(slow_1.path.host);
     backend_->Unblock(slow_2.path.host);
     QVERIFY(WaitForJobs(service));
+    QVERIFY(scheduler_->WaitForIdle(kTimeoutMs));
+    QCoreApplication::processEvents();  // a dropped job hands nothing over
     QVERIFY(service.Find(visible, kBox).has_value());
     QVERIFY(!service.Find(scrolled_away, kBox).has_value());
-    QVERIFY(service.Find(slow_1, kBox).has_value());
-    QVERIFY(service.Find(slow_2, kBox).has_value());
+    QVERIFY(!service.Find(slow_1, kBox).has_value());
+    QVERIFY(!service.Find(slow_2, kBox).has_value());
 }
 
-void TestThumbnailService::request_newRequest_keepsTheJobsStarted()
+void TestThumbnailService::request_newRequest_keepsReadJobsStillWanted()
 {
-    // A job that started reading is finished and kept: scrolling back shows it.
+    // A job whose file was read waits for a decoding thread: still asked
+    // for, it keeps its place and the file it read.
     ThumbnailService service(*vfs_, *loader_, *scheduler_);
-    const VfsNode slow = Node(QStringLiteral("Slow"), NodeKind::Folder);
-    backend_->AddFolder(slow.path.host, {{QStringLiteral("001.jpg"), NodeKind::Image}});
-    backend_->AddFile(JoinPath(slow.path.host, QStringLiteral("001.jpg")),
-                      ReadTestImage(QStringLiteral("jpeg/baseline.jpg")));
-    backend_->Block(slow.path.host);
-    service.Request({slow}, kBox);
-    QTRY_VERIFY_WITH_TIMEOUT(service.IsStarted(slow, kBox), kTimeoutMs);
-    service.Request({}, kBox);
-    QCOMPARE(service.GetJobCount(), 1);
-    backend_->Unblock(slow.path.host);
+    DecodeGate gate(*scheduler_);
+    const VfsNode first = Node(QStringLiteral("001.jpg"), NodeKind::Image);
+    const VfsNode second = Node(QStringLiteral("002.png"), NodeKind::Image);
+    service.Request({first}, kBox);
+    QTRY_COMPARE_WITH_TIMEOUT(service.GetJobStage(first, kBox), Stage::Read, kTimeoutMs);
+    service.Request({second, first}, kBox);
+    QCOMPARE(service.GetJobStage(first, kBox), Stage::Read);
+    QCOMPARE(service.GetJobCount(), 2);
+    gate.Release();
     QVERIFY(WaitForJobs(service));
-    const std::optional<Thumbnail> thumbnail = service.Find(slow, kBox);
-    QVERIFY(thumbnail.has_value());
-    QCOMPARE(thumbnail->image.size(), QSize(32, 24));
+    QVERIFY(service.Find(first, kBox).has_value());
+    QVERIFY(service.Find(second, kBox).has_value());
+}
+
+void TestThumbnailService::request_newRequest_dropsReadJobsNoLongerWanted()
+{
+    // Reading is faster than decoding on an SSD: without this, the files of
+    // the items scrolled away would pile up in memory waiting to be decoded,
+    // ahead of the items in view.
+    ThumbnailService service(*vfs_, *loader_, *scheduler_);
+    DecodeGate gate(*scheduler_);
+    const VfsNode scrolled_away = Node(QStringLiteral("001.jpg"), NodeKind::Image);
+    const VfsNode visible = Node(QStringLiteral("002.png"), NodeKind::Image);
+    service.Request({scrolled_away}, kBox);
+    QTRY_COMPARE_WITH_TIMEOUT(service.GetJobStage(scrolled_away, kBox), Stage::Read, kTimeoutMs);
+    service.Request({visible}, kBox);
+    QCOMPARE(service.GetJobStage(scrolled_away, kBox), Stage::None);
+    QCOMPARE(service.GetJobCount(), 1);
+    gate.Release();
+    QVERIFY(WaitForJobs(service));
+    QVERIFY(scheduler_->WaitForIdle(kTimeoutMs));
+    QCoreApplication::processEvents();
+    QVERIFY(!service.Find(scrolled_away, kBox).has_value());
+    QVERIFY(service.Find(visible, kBox).has_value());
+}
+
+void TestThumbnailService::forget_jobInProgress_isDroppedAndMadeAgain()
+{
+    // Refreshing while a thumbnail is being made: what it makes from the file
+    // as it was is not kept, and it is made again.
+    ThumbnailService service(*vfs_, *loader_, *scheduler_);
+    DecodeGate gate(*scheduler_);
+    const VfsNode node = Node(QStringLiteral("001.jpg"), NodeKind::Image);
+    service.Request({node}, kBox);
+    QTRY_COMPARE_WITH_TIMEOUT(service.GetJobStage(node, kBox), Stage::Read, kTimeoutMs);
+    service.Forget({node});
+    QCOMPARE(service.GetJobCount(), 0);
+    gate.Release();
+    QVERIFY(scheduler_->WaitForIdle(kTimeoutMs));
+    QCoreApplication::processEvents();
+    QVERIFY(!service.Find(node, kBox).has_value());
+    service.Request({node}, kBox);
+    QVERIFY(WaitForJobs(service));
+    QVERIFY(service.Find(node, kBox).has_value());
 }
 
 void TestThumbnailService::find_changedFile_isNotTheOldThumbnail()
@@ -365,7 +449,7 @@ void TestThumbnailService::destructor_jobsRunning_dropsTheirResults()
     backend_->AddFolder(slow.path.host, {});
     backend_->Block(slow.path.host);
     service->Request({slow, Node(QStringLiteral("001.jpg"), NodeKind::Image)}, kBox);
-    QTRY_VERIFY_WITH_TIMEOUT(service->IsStarted(slow, kBox), kTimeoutMs);
+    QTRY_COMPARE_WITH_TIMEOUT(service->GetJobStage(slow, kBox), Stage::Reading, kTimeoutMs);
     service.reset();  // the view closes while a job runs
     backend_->Unblock(slow.path.host);
     QVERIFY(scheduler_->WaitForIdle(kTimeoutMs));
