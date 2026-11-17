@@ -8,6 +8,7 @@
 #include <QString>
 #include <QStringList>
 
+#include <algorithm>
 #include <optional>
 
 #include "diagnostics/LoadError.h"
@@ -26,13 +27,21 @@ struct ImageInfo {
 // The size of an image scaled down to fit in box, keeping its proportions
 // (fractions of a pixel dropped, at least 1 x 1); the image's own size when it
 // fits already, as images are never enlarged, or when the box is empty.
+// Turning the image and the box gives the same size turned, so that a turned
+// image can be fitted in the orientation it is stored in. (QSize::scaled
+// does not: it may fill the box by stretching a side by a fraction.)
 inline QSize FitWithin(QSize image, QSize box)
 {
     if (image.isEmpty() || box.isEmpty() ||
         (image.width() <= box.width() && image.height() <= box.height())) {
         return image;
     }
-    return image.scaled(box, Qt::KeepAspectRatio).expandedTo(QSize(1, 1));
+    const qint64 width = image.width();
+    const qint64 height = image.height();
+    if (box.width() * height <= box.height() * width) {  // the width limits
+        return QSize(box.width(), int(std::max<qint64>(1, height * box.width() / width)));
+    }
+    return QSize(int(std::max<qint64>(1, width * box.height() / height)), box.height());
 }
 
 struct DecodeOptions {

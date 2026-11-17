@@ -18,6 +18,7 @@ private slots:
     void findDecoder_unknown_isUnknownFormat();
     void fitWithin_sizes_scaleDownKeepingTheProportions_data();
     void fitWithin_sizes_scaleDownKeepingTheProportions();
+    void fitWithin_turnedImageAndBox_givesTheSizeTurned();
 };
 
 void TestDecoders::findDecoder_decodedFormat_givesItsLibrary_data()
@@ -74,6 +75,9 @@ void TestDecoders::fitWithin_sizes_scaleDownKeepingTheProportions_data()
     QTest::newRow("portrait in a square") << QSize(48, 64) << QSize(32, 32) << QSize(24, 32);
     QTest::newRow("page") << QSize(1600, 2400) << QSize(300, 300) << QSize(200, 300);
     QTest::newRow("fractions are dropped") << QSize(64, 48) << QSize(33, 33) << QSize(33, 24);
+    // 32 x 31.7: the box is not filled by stretching the other side.
+    QTest::newRow("nearly square") << QSize(101, 100) << QSize(32, 32) << QSize(32, 31);
+    QTest::newRow("nearly square, turned") << QSize(100, 101) << QSize(32, 32) << QSize(31, 32);
     QTest::newRow("wide box") << QSize(64, 48) << QSize(64, 8) << QSize(10, 8);
     QTest::newRow("same size") << QSize(64, 48) << QSize(64, 48) << QSize(64, 48);
     QTest::newRow("never enlarged") << QSize(64, 48) << QSize(200, 200) << QSize(64, 48);
@@ -89,6 +93,35 @@ void TestDecoders::fitWithin_sizes_scaleDownKeepingTheProportions()
     QFETCH(QSize, box);
     QFETCH(QSize, expected);
     QCOMPARE(FitWithin(image, box), expected);
+}
+
+void TestDecoders::fitWithin_turnedImageAndBox_givesTheSizeTurned()
+{
+    // A turned image is fitted in the orientation it is stored in, with the
+    // box turned too (ImageLoader, the JPEG and WebP decoders): turning the
+    // result must give the size fitted upright, or the thumbnail is scaled
+    // twice or comes out a pixel short.
+    const auto turned = [](QSize size) {
+        return size.transposed();
+    };
+    for (int width = 1; width <= 50; ++width) {
+        for (int height = 1; height <= 50; ++height) {
+            for (int box_width = 1; box_width <= 20; ++box_width) {
+                for (int box_height = 1; box_height <= 20; ++box_height) {
+                    const QSize image(width, height);
+                    const QSize box(box_width, box_height);
+                    const QSize upright = FitWithin(image, box);
+                    if (turned(FitWithin(turned(image), turned(box))) != upright) {
+                        QFAIL(qPrintable(QStringLiteral("%1 x %2 in %3 x %4")
+                                             .arg(width)
+                                             .arg(height)
+                                             .arg(box_width)
+                                             .arg(box_height)));
+                    }
+                }
+            }
+        }
+    }
 }
 
 }  // namespace tsuzuku
