@@ -5,11 +5,14 @@
 #include <QKeyEvent>
 #include <QLabel>
 #include <QListView>
+#include <QScrollBar>
 #include <QStackedLayout>
 #include <QVBoxLayout>
 
 #include <algorithm>
 
+#include "diagnostics/LogCategories.h"
+#include "image/ThumbnailService.h"
 #include "ui/ThumbnailDelegate.h"
 #include "ui/ThumbnailModel.h"
 
@@ -20,6 +23,17 @@ namespace {
 // "Loading…" appears only for listings that take longer than this, so that
 // quick ones do not flash it.
 constexpr int kLoadingDelayMs = 300;
+
+// A path as a hash key: the host and the path inside an archive apart.
+QString PathKey(const VfsPath& path)
+{
+    return path.host + QChar(0) + path.inner;
+}
+
+bool HasThumbnail(const VfsNode& node)
+{
+    return node.kind == NodeKind::Image || node.kind == NodeKind::Folder;
+}
 
 }  // namespace
 
@@ -47,6 +61,7 @@ ThumbnailPanel::ThumbnailPanel(ContentNavigator& navigator, int thumbnail_size, 
     list_->setItemDelegate(delegate_);
     list_->setModel(model_);
     list_->installEventFilter(this);
+    list_->viewport()->installEventFilter(this);
 
     message_page_ = new QWidget(this);
     message_ = new QLabel(message_page_);
@@ -71,26 +86,121 @@ ThumbnailPanel::ThumbnailPanel(ContentNavigator& navigator, int thumbnail_size, 
 
     loading_delay_.setSingleShot(true);
     loading_delay_.setInterval(kLoadingDelayMs);
+    request_timer_.setSingleShot(true);
+    request_timer_.setInterval(0);
     connect(&loading_delay_, &QTimer::timeout, this, &ThumbnailPanel::OnLoadingDelayElapsed);
+    connect(&request_timer_, &QTimer::timeout, this, &ThumbnailPanel::RequestThumbnails);
     connect(&navigator_, &ContentNavigator::LocationChanged, this,
             &ThumbnailPanel::OnLocationChanged);
     connect(&navigator_, &ContentNavigator::ItemsReady, this, &ThumbnailPanel::OnItemsReady);
     connect(list_, &QAbstractItemView::doubleClicked, this, &ThumbnailPanel::ActivateCurrent);
     connect(list_->selectionModel(), &QItemSelectionModel::selectionChanged, this,
             &ThumbnailPanel::SelectedNodeChanged);
+    connect(list_->verticalScrollBar(), &QScrollBar::valueChanged, this,
+            &ThumbnailPanel::ScheduleRequests);
 
     UpdateCellSize();
+}
+
+void ThumbnailPanel::SetThumbnailService(ThumbnailService* service)
+{
+    if (service_) {
+        disconnect(service_, nullptr, this, nullptr);
+    }
+    service_ = service;
+    if (service_) {
+        connect(service_, &ThumbnailService::ThumbnailChanged, this,
+                &ThumbnailPanel::OnThumbnailChanged);
+    }
+    model_->SetThumbnailBox(GetThumbnailBox());
+    model_->SetThumbnailService(service);
+    ScheduleRequests();
 }
 
 void ThumbnailPanel::SetThumbnailSize(int size)
 {
     thumbnail_size_ = size;
     UpdateCellSize();
+    model_->SetThumbnailBox(GetThumbnailBox());
+    ScheduleRequests();
 }
 
 QSize ThumbnailPanel::GetCellSize() const
 {
     return list_->gridSize();
+}
+
+QSize ThumbnailPanel::BoxFor(int thumbnail_size, qreal scale)
+{
+    const int side = qRound(thumbnail_size * scale);
+    return QSize(side, side);
+}
+
+QSize ThumbnailPanel::GetThumbnailBox() const
+{
+    return BoxFor(thumbnail_size_, list_->viewport()->devicePixelRatioF());
+}
+
+QList<VfsNode> ThumbnailPanel::GetWantedNodes() const
+{
+    const auto [first, last] = VisibleRows();
+    if (first > last) {
+        return {};
+    }
+    const int count = model_->rowCount();
+    const int page = last - first + 1;
+    QList<VfsNode> nodes;
+    const auto add = [this, &nodes](int row) {
+        nodes.append(*model_->GetNode(row));
+    };
+    for (int row = first; row <= last; ++row) {
+        add(row);
+    }
+    for (int row = last + 1; row <= std::min(last + page, count - 1); ++row) {
+        add(row);  // scrolling on
+    }
+    for (int row = first - 1; row >= std::max(first - page, 0); --row) {
+        add(row);  // scrolling back, nearest first
+    }
+    return nodes;
+}
+
+void ThumbnailPanel::RequestThumbnails()
+{
+    request_timer_.stop();
+    if (!service_) {
+        if (first_screen_pending_ && !navigator_.IsListing()) {
+            FinishFirstScreen();  // nothing to wait for
+        }
+        return;
+    }
+    const QSize box = GetThumbnailBox();
+    model_->SetThumbnailBox(box);
+    const QList<VfsNode> wanted = GetWantedNodes();
+    service_->Request(wanted, box);
+    for (const VfsNode& node : wanted) {
+        ReportIfFailed(node);  // known from an earlier visit
+    }
+    if (first_screen_pending_ && !first_screen_known_ && !navigator_.IsListing()) {
+        // The first screen: what is in view once the location is listed.
+        const auto [first, last] = VisibleRows();
+        for (int row = first; row <= last; ++row) {
+            if (HasThumbnail(*model_->GetNode(row))) {
+                first_screen_.append(*model_->GetNode(row));
+            }
+        }
+        first_screen_known_ = true;
+    }
+    CheckFirstScreen();
+}
+
+void ThumbnailPanel::RefreshThumbnails()
+{
+    if (service_) {
+        service_->Forget(model_->GetNodes());
+    }
+    reported_.clear();
+    list_->viewport()->update();
 }
 
 void ThumbnailPanel::ShowWelcome()
@@ -99,6 +209,9 @@ void ThumbnailPanel::ShowWelcome()
     model_->SetNodes({});
     ShowMessage(tr("Drop a folder or image here, or open one from the File menu"));
     emit SelectedNodeChanged();
+    if (first_screen_pending_) {
+        FinishFirstScreen();  // no location: nothing to show
+    }
 }
 
 const VfsNode* ThumbnailPanel::GetSelectedNode() const
@@ -115,6 +228,16 @@ void ThumbnailPanel::changeEvent(QEvent* event)
     QWidget::changeEvent(event);
 }
 
+bool ThumbnailPanel::event(QEvent* event)
+{
+    if (event->type() == QEvent::DevicePixelRatioChange) {
+        // Moved to a screen of another scale: thumbnails for its pixels.
+        model_->SetThumbnailBox(GetThumbnailBox());
+        ScheduleRequests();
+    }
+    return QWidget::event(event);
+}
+
 bool ThumbnailPanel::eventFilter(QObject* watched, QEvent* event)
 {
     if (watched == list_ && event->type() == QEvent::KeyPress) {
@@ -127,16 +250,28 @@ bool ThumbnailPanel::eventFilter(QObject* watched, QEvent* event)
             return true;
         }
     }
+    if (watched == list_->viewport() && event->type() == QEvent::Resize) {
+        ScheduleRequests();  // more or fewer items in view
+    }
     return QWidget::eventFilter(watched, event);
 }
 
 void ThumbnailPanel::OnLocationChanged()
 {
+    // A new visit: the first screen is timed again, failures reported again.
+    first_screen_pending_ = true;
+    first_screen_known_ = false;
+    first_screen_.clear();
+    first_screen_timer_.start();
+    reported_.clear();
     if (navigator_.GetLocation().host.isEmpty()) {
         ShowWelcome();  // the navigator was cleared
         return;
     }
     model_->SetNodes({});
+    if (service_) {
+        service_->Request({}, GetThumbnailBox());  // drops the previous location's
+    }
     ShowList();
     loading_delay_.start();
     emit SelectedNodeChanged();
@@ -173,6 +308,9 @@ void ThumbnailPanel::OnItemsReady()
         }
         ShowMessage(tr("Cannot open this folder"), detail);
         emit SelectedNodeChanged();
+        if (first_screen_pending_) {
+            FinishFirstScreen();
+        }
         return;
     }
 
@@ -181,6 +319,9 @@ void ThumbnailPanel::OnItemsReady()
     if (items.isEmpty()) {
         ShowMessage(tr("This folder is empty"));
         emit SelectedNodeChanged();
+        if (first_screen_pending_) {
+            FinishFirstScreen();
+        }
         return;
     }
     ShowList();
@@ -191,6 +332,7 @@ void ThumbnailPanel::OnItemsReady()
     const QModelIndex index = model_->index(row);
     list_->setCurrentIndex(index);
     list_->scrollTo(index, QAbstractItemView::PositionAtCenter);
+    ScheduleRequests();
 }
 
 void ThumbnailPanel::OnLoadingDelayElapsed()
@@ -231,6 +373,100 @@ void ThumbnailPanel::ActivateCurrent()
     if (const VfsNode* node = model_->GetNode(list_->currentIndex().row())) {
         emit ItemActivated(*node);
     }
+}
+
+std::pair<int, int> ThumbnailPanel::VisibleRows() const
+{
+    const int count = model_->rowCount();
+    if (count == 0 || pages_->currentWidget() != list_ || !list_->isVisible()) {
+        return {0, -1};
+    }
+    // Laid out left to right and top to bottom: the cells' tops and bottoms
+    // grow with the row, so the rows in view are found by halving.
+    const int height = list_->viewport()->height();
+    const auto rect_of = [this](int row) {
+        return list_->visualRect(model_->index(row));
+    };
+    int low = 0;
+    int high = count;
+    while (low < high) {
+        const int middle = low + (high - low) / 2;
+        if (rect_of(middle).bottom() >= 0) {
+            high = middle;
+        } else {
+            low = middle + 1;
+        }
+    }
+    const int first = low;
+    high = count;
+    while (low < high) {
+        const int middle = low + (high - low) / 2;
+        if (rect_of(middle).top() < height) {
+            low = middle + 1;
+        } else {
+            high = middle;
+        }
+    }
+    return {first, low - 1};
+}
+
+void ThumbnailPanel::ScheduleRequests()
+{
+    request_timer_.start();
+}
+
+void ThumbnailPanel::OnThumbnailChanged(const VfsPath& path)
+{
+    const VfsNode* node = model_->GetNode(model_->FindRow(path));
+    if (node == nullptr || !(node->path == path)) {
+        return;  // another location's
+    }
+    ReportIfFailed(*node);
+    CheckFirstScreen();
+}
+
+void ThumbnailPanel::ReportIfFailed(const VfsNode& node)
+{
+    // Images only: a folder whose cover failed is fine itself.
+    if (!service_ || node.kind != NodeKind::Image) {
+        return;
+    }
+    const QString key = PathKey(node.path);
+    if (reported_.contains(key)) {
+        return;
+    }
+    const std::optional<Thumbnail> thumbnail = service_->Find(node, GetThumbnailBox());
+    if (thumbnail && thumbnail->error) {
+        reported_.insert(key);
+        emit ThumbnailFailed(*thumbnail->error);
+    }
+}
+
+void ThumbnailPanel::CheckFirstScreen()
+{
+    if (!first_screen_pending_ || !first_screen_known_ || !service_) {
+        return;
+    }
+    const QSize box = GetThumbnailBox();
+    for (const VfsNode& node : std::as_const(first_screen_)) {
+        if (!service_->Find(node, box)) {
+            return;
+        }
+    }
+    FinishFirstScreen();
+}
+
+void ThumbnailPanel::FinishFirstScreen()
+{
+    first_screen_pending_ = false;
+    qCDebug(lcUi).noquote() << QStringLiteral("First screen of %1: %2 thumbnails in %3 ms")
+                                   .arg(navigator_.GetLocation().ToDisplayString())
+                                   .arg(first_screen_.size())
+                                   .arg(first_screen_timer_.isValid()
+                                            ? first_screen_timer_.elapsed()
+                                            : qint64(0));
+    first_screen_.clear();
+    emit FirstScreenShown();
 }
 
 }  // namespace tsuzuku

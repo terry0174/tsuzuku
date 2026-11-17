@@ -169,7 +169,7 @@ tsuzuku_add_test(test_ThumbnailModel
     LIBRARIES tsuzuku_ui
 )
 tsuzuku_add_test(test_ThumbnailPanel
-    SOURCES ui/test_ThumbnailPanel.cpp vfs/FakeBackend.h
+    SOURCES ui/test_ThumbnailPanel.cpp image/TestImages.h vfs/FakeBackend.h
     LIBRARIES tsuzuku_ui
 )
 tsuzuku_add_test(test_Theme

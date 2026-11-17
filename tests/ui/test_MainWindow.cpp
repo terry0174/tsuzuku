@@ -24,6 +24,7 @@
 
 #include "core/AppPaths.h"
 #include "core/Settings.h"
+#include "diagnostics/ErrorCenter.h"
 #include "ui/MainWindow.h"
 #include "ui/ThumbnailPanel.h"
 
@@ -66,6 +67,8 @@ private slots:
     void openLastLocation_gone_showsPrompt();
     void openLastLocation_none_showsPrompt();
     void close_withLocation_savesLastLocation();
+    void thumbnails_failedImages_areReportedAndClearedOnNavigation();
+    void isLoading_untilTheFirstScreenIsShown();
 
 private:
     // Lists folder (in the test data) and waits until it is shown.
@@ -571,6 +574,33 @@ void TestMainWindow::close_withLocation_savesLastLocation()
     Settings reloaded(paths_.GetSettingsFile());
     reloaded.Load();
     QCOMPARE(reloaded.GetLastLocation(), (VfsPath{Data(QStringLiteral("作品A")), QString()}));
+}
+
+void TestMainWindow::thumbnails_failedImages_areReportedAndClearedOnNavigation()
+{
+    // The test images are not real images: their thumbnails fail.
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    window.show();
+    ErrorCenter& errors = window.GetErrorCenter();
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    QTRY_COMPARE(errors.GetErrors().size(), 2);  // 001.jpg and 002.jpg
+    NavigateAndWait(window, Data(QStringLiteral("作品A/第1話")));
+    QTRY_COMPARE(errors.GetErrors().size(), 1);
+    QCOMPARE(errors.GetErrors().first().path.host, Data(QStringLiteral("作品A/第1話/001.jpg")));
+}
+
+void TestMainWindow::isLoading_untilTheFirstScreenIsShown()
+{
+    // --screenshot waits for this.
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    window.show();
+    QSignalSpy finished(&window, &MainWindow::LoadingFinished);
+    window.OpenPaths({Data(QStringLiteral("作品A"))});
+    QVERIFY(window.IsLoading());
+    QVERIFY(finished.wait());
+    QVERIFY(!window.IsLoading());
 }
 
 }  // namespace tsuzuku

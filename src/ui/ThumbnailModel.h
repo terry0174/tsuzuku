@@ -83,7 +83,7 @@ private:
     void OnThumbnailChanged(const VfsPath& path);
 
     QList<VfsNode> nodes_;
-    QHash<QString, int> rows_;  // by path, for OnThumbnailChanged()
+    QHash<QString, int> rows_;  // by path, for FindRow() and OnThumbnailChanged()
     std::unique_ptr<QAbstractFileIconProvider> icon_provider_;
     mutable QHash<QString, QIcon> icons_;  // by lowercase extension or path; "/" for folders
     QPointer<ThumbnailService> service_;

@@ -270,8 +270,8 @@ void ThumbnailService::OnJobDone(const Key& key, const std::shared_ptr<Job>& job
         const int count = statistics_.made + statistics_.failed + statistics_.without_cover;
         qCDebug(lcImage).noquote()
             << QStringLiteral(
-                   "Thumbnails: %1 made, %2 failed, %3 folders without a cover in "
-                   "%4 ms; on average read %5 ms, decode %6 ms, scale %7 ms")
+                   "Thumbnails: %1 made, %2 failed, %3 without a cover in %4 ms; on "
+                   "average read %5 ms, decode %6 ms, scale %7 ms")
                    .arg(statistics_.made)
                    .arg(statistics_.failed)
                    .arg(statistics_.without_cover)

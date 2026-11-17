@@ -1,16 +1,24 @@
 #include <QLabel>
 #include <QListView>
+#include <QRegularExpression>
+#include <QScrollBar>
 #include <QSignalSpy>
 #include <QStackedLayout>
 #include <QTest>
 
 #include <memory>
 
+#include "../image/TestImages.h"
 #include "../vfs/FakeBackend.h"
+#include "image/ImageDecoder.h"
+#include "image/ImageLoader.h"
+#include "image/ThumbnailService.h"
 #include "ui/Appearance.h"
 #include "ui/Theme.h"
 #include "ui/ThumbnailDelegate.h"
+#include "ui/ThumbnailModel.h"
 #include "ui/ThumbnailPanel.h"
+#include "utils/TaskScheduler.h"
 #include "vfs/ContentNavigator.h"
 #include "vfs/Vfs.h"
 
@@ -38,8 +46,28 @@ private slots:
     void computeLayout_size200_squareThumbnailAndTwoLines();
     void construct_default_listHasNoFrame();
     void mouseMove_overItem_drawsHoverBox();
+    void boxFor_screenScale_isThePhysicalSize_data();
+    void boxFor_screenScale_isThePhysicalSize();
+    void wantedNodes_scrolled_areTheVisibleThenTheNextAndPreviousPages();
+    void thumbnails_firstScreen_areDrawnAndSignalled();
+    void firstScreen_withoutThumbnails_isSignalledAtOnce();
+    void failedThumbnail_isReportedOncePerVisit();
+    void refreshThumbnails_forgetsThemAndTheyAreMadeAgain();
+    void setThumbnailSize_otherSize_makesThumbnailsOfThatSize();
+    void locationChanged_dropsTheJobsNotStarted();
 
 private:
+    // Gives the panel thumbnails (the earlier tests show system icons only).
+    void UseThumbnails();
+    const ThumbnailModel* Model() const
+    {
+        return static_cast<const ThumbnailModel*>(List()->model());
+    }
+    int StateOf(int row) const
+    {
+        return Model()->index(row).data(ThumbnailModel::ThumbnailStateRole).toInt();
+    }
+    QList<int> VisibleRows() const;
     void NavigateAndWait(const QString& folder,
                          const std::optional<VfsPath>& select = std::nullopt);
     QListView* List() const
@@ -54,9 +82,14 @@ private:
     const QString work_ = QStringLiteral("D:/作品A");
     const QString many_ = QStringLiteral("D:/many");
     const QString empty_ = QStringLiteral("D:/empty");
+    const QString pictures_ = QStringLiteral("D:/pictures");
+    const QString slow_ = QStringLiteral("D:/slow");
     std::unique_ptr<FakeBackend> backend_;
     std::unique_ptr<Vfs> vfs_;
     std::unique_ptr<ContentNavigator> navigator_;
+    std::unique_ptr<ImageLoader> loader_;
+    std::unique_ptr<TaskScheduler> scheduler_;
+    std::unique_ptr<ThumbnailService> service_;
     std::unique_ptr<ThumbnailPanel> panel_;
 };
 
@@ -76,8 +109,31 @@ void TestThumbnailPanel::init()
     }
     backend_->AddFolder(many_, pages);
     backend_->AddFolder(empty_, {});
+    // Real images, and a broken one.
+    QList<FakeBackend::Entry> pictures;
+    for (int i = 1; i <= 6; ++i) {
+        const QString name = QStringLiteral("%1.png").arg(i, 2, 10, QLatin1Char('0'));
+        pictures.append({name});
+        backend_->AddFile(pictures_ + u'/' + name, ReadTestImage(QStringLiteral("png/rgb.png")));
+    }
+    pictures.append({QStringLiteral("broken.jpg")});
+    backend_->AddFile(pictures_ + QStringLiteral("/broken.jpg"),
+                      ReadTestImage(QStringLiteral("broken/jpeg-corrupt.jpg")));
+    backend_->AddFolder(pictures_, pictures);
+    // Folders whose covers take long to find.
+    QList<FakeBackend::Entry> slow;
+    for (int i = 1; i <= 4; ++i) {
+        const QString name = QStringLiteral("Vol %1").arg(i);
+        slow.append({name, NodeKind::Folder});
+        backend_->AddFolder(slow_ + u'/' + name, {});
+        backend_->Block(slow_ + u'/' + name);
+    }
+    backend_->AddFolder(slow_, slow);
     vfs_ = std::make_unique<Vfs>(*backend_);
     navigator_ = std::make_unique<ContentNavigator>(*vfs_);
+    loader_ = std::make_unique<ImageLoader>(*vfs_);
+    scheduler_ = std::make_unique<TaskScheduler>(2);
+    service_ = std::make_unique<ThumbnailService>(*vfs_, *loader_, *scheduler_);
     panel_ = std::make_unique<ThumbnailPanel>(*navigator_, 200);
     panel_->resize(640, 480);
     panel_->show();
@@ -86,7 +142,13 @@ void TestThumbnailPanel::init()
 
 void TestThumbnailPanel::cleanup()
 {
+    for (int i = 1; i <= 4; ++i) {
+        backend_->Unblock(slow_ + QStringLiteral("/Vol %1").arg(i));
+    }
     panel_.reset();
+    service_.reset();
+    scheduler_.reset();  // waits for the tasks, which use the loader
+    loader_.reset();
     navigator_.reset();
     vfs_.reset();
     backend_.reset();
@@ -98,6 +160,22 @@ void TestThumbnailPanel::NavigateAndWait(const QString& folder,
     QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
     navigator_->Navigate(VfsPath{folder, QString()}, select);
     QVERIFY(ready.wait());
+}
+
+void TestThumbnailPanel::UseThumbnails()
+{
+    panel_->SetThumbnailService(service_.get());
+}
+
+QList<int> TestThumbnailPanel::VisibleRows() const
+{
+    QList<int> rows;
+    for (int row = 0; row < Model()->rowCount(); ++row) {
+        if (List()->viewport()->rect().intersects(List()->visualRect(Model()->index(row)))) {
+            rows << row;
+        }
+    }
+    return rows;
 }
 
 void TestThumbnailPanel::itemsReady_folder_showsItemsInGrid()
@@ -255,6 +333,150 @@ void TestThumbnailPanel::mouseMove_overItem_drawsHoverBox()
     // Inside the box, above the icon.
     const QPoint probe(second.center().x(), second.top() + 4);
     QTRY_COMPARE(list->viewport()->grab().toImage().pixelColor(probe), DarkTheme().list_hover);
+}
+
+void TestThumbnailPanel::boxFor_screenScale_isThePhysicalSize_data()
+{
+    QTest::addColumn<int>("size");
+    QTest::addColumn<double>("scale");
+    QTest::addColumn<QSize>("expected");
+    QTest::newRow("100%") << 200 << 1.0 << QSize(200, 200);
+    QTest::newRow("125%") << 64 << 1.25 << QSize(80, 80);
+    QTest::newRow("150%") << 200 << 1.5 << QSize(300, 300);
+    QTest::newRow("175%") << 200 << 1.75 << QSize(350, 350);
+    QTest::newRow("200%") << 512 << 2.0 << QSize(1024, 1024);
+}
+
+void TestThumbnailPanel::boxFor_screenScale_isThePhysicalSize()
+{
+    QFETCH(int, size);
+    QFETCH(double, scale);
+    QFETCH(QSize, expected);
+    QCOMPARE(ThumbnailPanel::BoxFor(size, scale), expected);
+}
+
+void TestThumbnailPanel::wantedNodes_scrolled_areTheVisibleThenTheNextAndPreviousPages()
+{
+    UseThumbnails();
+    NavigateAndWait(many_);
+    List()->verticalScrollBar()->setValue(List()->verticalScrollBar()->maximum() / 2);
+    const QList<int> visible = VisibleRows();
+    QVERIFY(visible.size() >= 2);
+    const int first = visible.first();
+    const int last = visible.last();
+    const int page = last - first + 1;
+    QList<int> expected;
+    for (int row = first; row <= last; ++row) {
+        expected << row;  // left to right, top to bottom
+    }
+    for (int row = last + 1; row <= last + page; ++row) {
+        expected << row;  // scrolling on
+    }
+    for (int row = first - 1; row >= first - page; --row) {
+        expected << row;  // nearest first
+    }
+    QList<int> wanted;
+    for (const VfsNode& node : panel_->GetWantedNodes()) {
+        wanted << Model()->FindRow(node.path);
+    }
+    QCOMPARE(wanted, expected);
+}
+
+void TestThumbnailPanel::thumbnails_firstScreen_areDrawnAndSignalled()
+{
+    UseThumbnails();
+    QSignalSpy first_screen(panel_.get(), &ThumbnailPanel::FirstScreenShown);
+    NavigateAndWait(pictures_);
+    QVERIFY(first_screen.wait());
+    QCOMPARE(first_screen.count(), 1);
+    QVERIFY(!panel_->IsFirstScreenPending());
+    for (const int row : VisibleRows()) {
+        QVERIFY(StateOf(row) != int(ThumbnailModel::ThumbnailState::Loading));
+    }
+    QCOMPARE(StateOf(0), int(ThumbnailModel::ThumbnailState::Ready));
+    QCOMPARE(panel_->GetThumbnailBox(), ThumbnailPanel::BoxFor(200, List()->devicePixelRatioF()));
+
+    // Drawn in the first cell: the 64 x 48 test image, not enlarged, in the
+    // middle of the 200 x 200 square below the 6-pixel padding.
+    const QRect cell = List()->visualRect(Model()->index(0));
+    const QPoint image_corner(cell.left() + (cell.width() - 200) / 2 + 68, cell.top() + 6 + 76);
+    const QImage grab = List()->viewport()->grab().toImage();
+    const QImage reference = LoadReference(QStringLiteral("reference/pattern-rgb.png"));
+    for (const QPoint point : {QPoint(16, 12), QPoint(48, 12), QPoint(16, 36), QPoint(48, 36)}) {
+        QCOMPARE(grab.pixelColor(image_corner + point).rgb(), reference.pixelColor(point).rgb());
+    }
+}
+
+void TestThumbnailPanel::firstScreen_withoutThumbnails_isSignalledAtOnce()
+{
+    // An empty folder, or one with archives and other files only.
+    UseThumbnails();
+    QSignalSpy first_screen(panel_.get(), &ThumbnailPanel::FirstScreenShown);
+    NavigateAndWait(empty_);
+    QTRY_COMPARE(first_screen.count(), 1);
+    QVERIFY(!panel_->IsFirstScreenPending());
+}
+
+void TestThumbnailPanel::failedThumbnail_isReportedOncePerVisit()
+{
+    UseThumbnails();
+    QSignalSpy failed(panel_.get(), &ThumbnailPanel::ThumbnailFailed);
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("Decode failed")));
+    NavigateAndWait(pictures_);
+    QTRY_COMPARE(failed.count(), 1);
+    const LoadError error = failed.first().first().value<LoadError>();
+    QCOMPARE(error.path, (VfsPath{pictures_ + QStringLiteral("/broken.jpg"), QString()}));
+    QCOMPARE(error.reason, LoadError::Reason::Corrupt);
+
+    // Asked again, from the cache: not reported again in the same visit.
+    panel_->RequestThumbnails();
+    QCOMPARE(failed.count(), 1);
+
+    // Coming back: reported for the new visit, from the cache.
+    NavigateAndWait(work_);
+    NavigateAndWait(pictures_);
+    QTRY_COMPARE(failed.count(), 2);
+}
+
+void TestThumbnailPanel::refreshThumbnails_forgetsThemAndTheyAreMadeAgain()
+{
+    UseThumbnails();
+    QSignalSpy first_screen(panel_.get(), &ThumbnailPanel::FirstScreenShown);
+    NavigateAndWait(pictures_);
+    QVERIFY(first_screen.wait());
+    const VfsNode node = *Model()->GetNode(0);
+    panel_->RefreshThumbnails();
+    QVERIFY(!service_->Find(node, panel_->GetThumbnailBox()).has_value());
+    QCOMPARE(StateOf(0), int(ThumbnailModel::ThumbnailState::Loading));
+    navigator_->Refresh();
+    QTRY_COMPARE(StateOf(0), int(ThumbnailModel::ThumbnailState::Ready));
+}
+
+void TestThumbnailPanel::setThumbnailSize_otherSize_makesThumbnailsOfThatSize()
+{
+    UseThumbnails();
+    QSignalSpy first_screen(panel_.get(), &ThumbnailPanel::FirstScreenShown);
+    NavigateAndWait(pictures_);
+    QVERIFY(first_screen.wait());
+    panel_->SetThumbnailSize(32);
+    QCOMPARE(panel_->GetThumbnailBox(), ThumbnailPanel::BoxFor(32, List()->devicePixelRatioF()));
+    QTRY_COMPARE(StateOf(0), int(ThumbnailModel::ThumbnailState::Ready));
+    const QImage thumbnail = Model()->index(0).data(ThumbnailModel::ThumbnailRole).value<QImage>();
+    QCOMPARE(thumbnail.size(), FitWithin(QSize(64, 48), panel_->GetThumbnailBox()));
+}
+
+void TestThumbnailPanel::locationChanged_dropsTheJobsNotStarted()
+{
+    // Both reading threads wait for covers; leaving the folder drops the rest.
+    UseThumbnails();
+    NavigateAndWait(slow_);
+    QTRY_COMPARE(service_->GetJobCount(), 4);
+    QTRY_VERIFY(service_->IsStarted(*Model()->GetNode(0), panel_->GetThumbnailBox()) &&
+                service_->IsStarted(*Model()->GetNode(1), panel_->GetThumbnailBox()));
+    QSignalSpy location_changed(navigator_.get(), &ContentNavigator::LocationChanged);
+    navigator_->Navigate(VfsPath{empty_, QString()});
+    QCOMPARE(location_changed.count(), 1);
+    QCOMPARE(service_->GetJobCount(), 2);  // the two started finish
 }
 
 }  // namespace tsuzuku

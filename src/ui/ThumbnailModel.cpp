@@ -94,6 +94,11 @@ const VfsNode* ThumbnailModel::GetNode(int row) const
 
 int ThumbnailModel::FindRow(const VfsPath& path) const
 {
+    // The same path as listed is found at once; one typed by the user (another
+    // case on Windows) by going through the items.
+    if (const int row = rows_.value(PathKey(path), -1); row >= 0) {
+        return row;
+    }
     for (qsizetype row = 0; row < nodes_.size(); ++row) {
         if (IsSameLocation(nodes_[row].path, path)) {
             return int(row);

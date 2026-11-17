@@ -2,9 +2,12 @@
 
 #include <QMainWindow>
 
+#include <memory>
 #include <optional>
 
 #include "core/KeyboardShortcutManager.h"
+#include "diagnostics/ErrorCenter.h"
+#include "image/ImageLoader.h"
 #include "vfs/ContentNavigator.h"
 #include "vfs/FileSystemBackend.h"
 #include "vfs/Vfs.h"
@@ -20,13 +23,17 @@ namespace tsuzuku {
 
 class AppPaths;
 class Settings;
+class TaskScheduler;
 class ThumbnailPanel;
+class ThumbnailService;
 
 // The main window (docs/milestones/M3-file-browsing.md, figure 1): menus, the
 // navigation tool bar with the current location, the stack of views (the
 // thumbnail view for now) and the status bar with the item counts. It owns the
-// virtual file system and the navigator that the views follow. The window
-// size and position, and the sort order, are saved in the settings.
+// virtual file system and the navigator that the views follow, what makes the
+// thumbnails (docs/milestones/M5-thumbnails.md), and the errors of the current
+// location. The window size and position, and the sort order, are saved in the
+// settings.
 class MainWindow : public QMainWindow {
     Q_OBJECT
 
@@ -40,6 +47,14 @@ public:
 
     ContentNavigator& GetNavigator() { return navigator_; }
 
+    // The load errors of the current location: the images whose thumbnails
+    // failed. Cleared when the location changes or is refreshed.
+    ErrorCenter& GetErrorCenter() { return errors_; }
+
+    // From opening a location until it is listed and the thumbnails in view
+    // are made (--screenshot waits for this); LoadingFinished() ends it.
+    bool IsLoading() const;
+
     // Opens what the user gave (command line, drag and drop, the Open dialogs)
     // by the rules in docs/milestones/M3-file-browsing.md (開啟路徑的規則): a
     // folder is shown; for a file, its folder is shown with the file
@@ -50,6 +65,9 @@ public:
     // is gone or cannot be read (an external drive that is not connected),
     // the prompt to open something is shown instead of an error.
     void OpenLastLocation();
+
+signals:
+    void LoadingFinished();
 
 protected:
     void changeEvent(QEvent* event) override;
@@ -86,6 +104,12 @@ private:
     FileSystemBackend file_system_;
     Vfs vfs_{file_system_};
     ContentNavigator navigator_{vfs_};
+    // The scheduler waits for its tasks when destroyed: declared after what
+    // they use (the loader and the file system), so that it goes first.
+    ImageLoader image_loader_{vfs_};
+    std::unique_ptr<TaskScheduler> scheduler_;
+    std::unique_ptr<ThumbnailService> thumbnail_service_;
+    ErrorCenter errors_;
     KeyboardShortcutManager shortcuts_;
 
     QStackedWidget* views_ = nullptr;

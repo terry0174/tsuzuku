@@ -28,9 +28,11 @@
 #include "core/Settings.h"
 #include "diagnostics/EnvironmentInfo.h"
 #include "diagnostics/LogCategories.h"
+#include "image/ThumbnailService.h"
 #include "ui/AboutDialog.h"
 #include "ui/Icons.h"
 #include "ui/ThumbnailPanel.h"
+#include "utils/TaskScheduler.h"
 
 namespace tsuzuku {
 
@@ -74,10 +76,14 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
         qCWarning(lcUi).noquote() << "Keyboard shortcut:" << warning;
     }
     navigator_.SetSortOptions(settings_.GetSortOptions());
+    image_loader_.SetMaxPixels(qint64(settings_.GetMaxImageMegapixels()) * 1'000'000);
+    scheduler_ = std::make_unique<TaskScheduler>(settings_.GetThreadCount());
+    thumbnail_service_ = std::make_unique<ThumbnailService>(vfs_, image_loader_, *scheduler_);
 
     views_ = new QStackedWidget(this);
     views_->setObjectName(QStringLiteral("views"));
     thumbnails_ = new ThumbnailPanel(navigator_, settings_.GetThumbnailSize(), views_);
+    thumbnails_->SetThumbnailService(thumbnail_service_.get());
     views_->addWidget(thumbnails_);
     setCentralWidget(views_);
 
@@ -91,6 +97,9 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     connect(thumbnails_, &ThumbnailPanel::SelectedNodeChanged, this,
             &MainWindow::OnSelectedNodeChanged);
     connect(thumbnails_, &ThumbnailPanel::ItemActivated, this, &MainWindow::OnItemActivated);
+    connect(thumbnails_, &ThumbnailPanel::ThumbnailFailed, this,
+            [this](const LoadError& error) { errors_.Report(error); });
+    connect(thumbnails_, &ThumbnailPanel::FirstScreenShown, this, &MainWindow::LoadingFinished);
     UpdateNavigationActions();
     qApp->installEventFilter(this);  // the side buttons of the mouse
 
@@ -104,6 +113,11 @@ MainWindow::~MainWindow()
     // The views follow the navigator and send signals to this window: delete
     // them while both are still whole.
     delete views_;
+}
+
+bool MainWindow::IsLoading() const
+{
+    return navigator_.IsListing() || thumbnails_->IsFirstScreenPending();
 }
 
 void MainWindow::ShowSettingsResetNotice(const QString& backup_file)
@@ -241,7 +255,12 @@ void MainWindow::CreateActions()
     connect(go_up_, &QAction::triggered, &navigator_, &ContentNavigator::GoUp);
     refresh_ = make(KeyAction::Refresh, tr("&Refresh"));
     refresh_->setIcon(ThemedIcon(QStringLiteral("refresh")));
-    connect(refresh_, &QAction::triggered, this, [this] { navigator_.Refresh(GetSelectedPath()); });
+    connect(refresh_, &QAction::triggered, this, [this] {
+        // Everything again: the items, their thumbnails and their errors.
+        thumbnails_->RefreshThumbnails();
+        errors_.Clear();
+        navigator_.Refresh(GetSelectedPath());
+    });
 
     sort_keys_ = new QActionGroup(this);
     const auto make_sort = [this](const char* name, const QString& text) {
@@ -352,6 +371,7 @@ void MainWindow::CreateStatusBar()
 void MainWindow::OnLocationChanged()
 {
     opening_last_location_ = false;
+    errors_.Clear();  // the errors are of the location left
     const VfsPath location = navigator_.GetLocation();
     setWindowTitle(location.host.isEmpty()
                        ? QStringLiteral("Tsuzuku")

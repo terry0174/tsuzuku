@@ -18,8 +18,9 @@ namespace {
 
 // How long --screenshot waits for the window to lay out and paint.
 constexpr int kScreenshotDelayMs = 500;
-// How long --screenshot waits at most for the folder to be listed.
-constexpr int kScreenshotListingTimeoutMs = 10000;
+// How long --screenshot waits at most for the folder to be listed and the
+// thumbnails in view to be made.
+constexpr int kScreenshotLoadingTimeoutMs = 10000;
 
 // Saves the window as a PNG file and ends the program.
 void SaveScreenshotAndExit(tsuzuku::MainWindow& window, const QString& path)
@@ -101,22 +102,21 @@ int main(int argc, char* argv[])
 
     if (!command_line.options.screenshot_path.isEmpty()) {
         const QString path = QFileInfo(command_line.options.screenshot_path).absoluteFilePath();
-        // Wait until the window has painted and, when a folder is being listed,
-        // until its items are shown.
+        // Wait until the window has painted and, when a folder is being
+        // opened, until its items and the thumbnails in view are shown.
         QTimer::singleShot(kScreenshotDelayMs, &window, [&window, path] {
-            tsuzuku::ContentNavigator& navigator = window.GetNavigator();
-            if (!navigator.IsListing()) {
+            if (!window.IsLoading()) {
                 SaveScreenshotAndExit(window, path);
                 return;
             }
             QObject::connect(
-                &navigator, &tsuzuku::ContentNavigator::ItemsReady, &window,
+                &window, &tsuzuku::MainWindow::LoadingFinished, &window,
                 [&window, path] {
                     QTimer::singleShot(kScreenshotDelayMs, &window,
                                        [&window, path] { SaveScreenshotAndExit(window, path); });
                 },
                 Qt::SingleShotConnection);
-            QTimer::singleShot(kScreenshotListingTimeoutMs, &window,
+            QTimer::singleShot(kScreenshotLoadingTimeoutMs, &window,
                                [&window, path] { SaveScreenshotAndExit(window, path); });
         });
     }
