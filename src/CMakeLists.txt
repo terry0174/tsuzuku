@@ -53,6 +53,8 @@ qt_add_library(tsuzuku_core STATIC
     image/decoders/WebpDecoder.h
     image/Orientation.cpp
     image/Orientation.h
+    image/ThumbnailService.cpp
+    image/ThumbnailService.h
     utils/NaturalSort.cpp
     utils/NaturalSort.h
     utils/TaskScheduler.cpp

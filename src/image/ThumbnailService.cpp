@@ -1,0 +1,286 @@
+#include "image/ThumbnailService.h"
+
+#include <QMutex>
+#include <QSet>
+
+#include <atomic>
+#include <exception>
+#include <utility>
+
+#include "diagnostics/LogCategories.h"
+#include "image/ImageLoader.h"
+#include "utils/TaskScheduler.h"
+#include "vfs/Vfs.h"
+
+namespace tsuzuku {
+
+namespace {
+
+// What a cache entry costs besides its image: the key, warnings, an error.
+constexpr qint64 kEntryBytes = 256;
+
+double Milliseconds(const QElapsedTimer& timer)
+{
+    return static_cast<double>(timer.nsecsElapsed()) / 1e6;
+}
+
+// A failure the loader did not report: an exception, for example when
+// memory runs out while reading a large file.
+LoadError Unexpected(const VfsPath& path, LoadError::Stage stage, const std::exception& exception)
+{
+    LoadError error;
+    error.path = path;
+    error.stage = stage;
+    error.reason = LoadError::Reason::OutOfMemory;
+    error.message = QString::fromLocal8Bit(exception.what());
+    error.time = QDateTime::currentDateTime();
+    qCWarning(lcImage).noquote() << error.ToLogString();
+    return error;
+}
+
+// The paths of nodes, to find their cache entries.
+QSet<QString> PathKeys(const QList<VfsNode>& nodes)
+{
+    QSet<QString> keys;
+    for (const VfsNode& node : nodes) {
+        keys.insert(node.path.host + QChar(0) + node.path.inner);
+    }
+    return keys;
+}
+
+}  // namespace
+
+// One thumbnail being made. started: its reading has begun, so a new request
+// does not drop it.
+struct ThumbnailService::Job {
+    TaskTokenPtr token = std::make_shared<TaskToken>();
+    std::atomic<bool> started{false};
+};
+
+struct ThumbnailService::Result {
+    Thumbnail thumbnail;
+    double read_ms = 0.0;  // listing a folder for its cover, and reading the file
+    double decode_ms = 0.0;
+    double scale_ms = 0.0;
+};
+
+// Where the tasks hand their results: the service, until it is destroyed.
+struct ThumbnailService::Receiver {
+    QMutex mutex;
+    ThumbnailService* service = nullptr;
+};
+
+ThumbnailService::ThumbnailService(Vfs& vfs, const ImageLoader& loader, TaskScheduler& scheduler,
+                                   qint64 max_cache_bytes, QObject* parent)
+    : QObject(parent),
+      vfs_(vfs),
+      loader_(loader),
+      scheduler_(scheduler),
+      cache_(max_cache_bytes),
+      receiver_(std::make_shared<Receiver>())
+{
+    receiver_->service = this;
+}
+
+ThumbnailService::~ThumbnailService()
+{
+    {
+        const QMutexLocker lock(&receiver_->mutex);
+        receiver_->service = nullptr;
+    }
+    for (const std::shared_ptr<Job>& job : std::as_const(jobs_)) {
+        job->token->Cancel();
+    }
+}
+
+void ThumbnailService::Request(const QList<VfsNode>& nodes, QSize box)
+{
+    for (auto it = jobs_.begin(); it != jobs_.end();) {
+        if (it.value()->started) {
+            ++it;
+        } else {
+            it.value()->token->Cancel();
+            it = jobs_.erase(it);
+        }
+    }
+    for (const VfsNode& node : nodes) {
+        if (node.kind != NodeKind::Image && node.kind != NodeKind::Folder) {
+            continue;
+        }
+        const Key key = KeyFor(node, box);
+        if (!cache_.contains(key) && !jobs_.contains(key)) {
+            Start(node, key);
+        }
+    }
+}
+
+std::optional<Thumbnail> ThumbnailService::Find(const VfsNode& node, QSize box)
+{
+    if (const Thumbnail* thumbnail = cache_.object(KeyFor(node, box))) {
+        return *thumbnail;
+    }
+    return std::nullopt;
+}
+
+void ThumbnailService::Forget(const QList<VfsNode>& nodes)
+{
+    const QSet<QString> paths = PathKeys(nodes);
+    for (const Key& key : cache_.keys()) {
+        if (paths.contains(key.path.host + QChar(0) + key.path.inner)) {
+            cache_.remove(key);
+        }
+    }
+}
+
+bool ThumbnailService::IsStarted(const VfsNode& node, QSize box) const
+{
+    const std::shared_ptr<Job> job = jobs_.value(KeyFor(node, box));
+    return job && job->started;
+}
+
+ThumbnailService::Key ThumbnailService::KeyFor(const VfsNode& node, QSize box)
+{
+    return Key{node.path, node.size, node.modified, box};
+}
+
+void ThumbnailService::Start(const VfsNode& node, const Key& key)
+{
+    if (jobs_.isEmpty() && !statistics_.timer.isValid()) {
+        statistics_.timer.start();
+    }
+    auto job = std::make_shared<Job>();
+    jobs_.insert(key, job);
+    // The tasks hold what they use, not the service, which may go first.
+    scheduler_.Submit(
+        TaskScheduler::Lane::Read, TaskScheduler::Priority::Thumbnail,
+        [&vfs = vfs_, &loader = loader_, &scheduler = scheduler_, receiver = receiver_, job, key,
+         node](const TaskToken& token) {
+            job->started = true;
+            if (token.IsCancelled()) {
+                return;
+            }
+            QElapsedTimer timer;
+            timer.start();
+            Result result;
+            VfsPath image = node.path;
+            std::optional<QByteArray> data;
+            try {
+                if (node.kind == NodeKind::Folder) {
+                    const std::optional<VfsPath> cover = vfs.FindCover(node.path);
+                    if (!cover) {
+                        result.read_ms = Milliseconds(timer);
+                        Post(receiver, key, job, std::move(result));  // no cover
+                        return;
+                    }
+                    image = *cover;
+                    result.thumbnail.cover = image;
+                }
+                LoadError error;
+                data = loader.Read(image, &error);
+                if (!data) {
+                    result.thumbnail.error = error;
+                }
+            } catch (const std::exception& exception) {
+                result.thumbnail.error = Unexpected(image, LoadError::Stage::Read, exception);
+            }
+            result.read_ms = Milliseconds(timer);
+            if (!data) {
+                Post(receiver, key, job, std::move(result));
+                return;
+            }
+            if (token.IsCancelled()) {
+                return;
+            }
+            // Decoding on the decoding threads: this thread reads the next file.
+            scheduler.Submit(
+                TaskScheduler::Lane::Decode, TaskScheduler::Priority::Thumbnail,
+                [&loader, receiver, job, key, image, data = std::move(*data),
+                 result = std::move(result)](const TaskToken& decoding) mutable {
+                    if (decoding.IsCancelled()) {
+                        return;
+                    }
+                    try {
+                        LoadOptions options;
+                        options.fit_within = key.box;
+                        LoadError error;
+                        std::optional<LoadedImage> loaded =
+                            loader.Decode(image, data, options, &error);
+                        if (loaded) {
+                            result.thumbnail.image = std::move(loaded->image);
+                            result.thumbnail.warnings = loaded->warnings;
+                            result.decode_ms = loaded->decode_ms;
+                            result.scale_ms = loaded->scale_ms;
+                        } else {
+                            result.thumbnail.error = error;
+                        }
+                    } catch (const std::exception& exception) {
+                        result.thumbnail.error =
+                            Unexpected(image, LoadError::Stage::Decode, exception);
+                    }
+                    data.clear();
+                    Post(receiver, key, job, std::move(result));
+                },
+                job->token);
+        },
+        job->token);
+}
+
+void ThumbnailService::Post(const std::shared_ptr<Receiver>& receiver, const Key& key,
+                            const std::shared_ptr<Job>& job, Result result)
+{
+    // Locked while queuing: the service cannot be destroyed in between, and
+    // a call queued to it is dropped if it is destroyed before it runs.
+    const QMutexLocker lock(&receiver->mutex);
+    ThumbnailService* service = receiver->service;
+    if (service == nullptr) {
+        return;
+    }
+    QMetaObject::invokeMethod(
+        service,
+        [service, key, job, result = std::move(result)]() mutable {
+            service->OnJobDone(key, job, std::move(result));
+        },
+        Qt::QueuedConnection);
+}
+
+void ThumbnailService::OnJobDone(const Key& key, const std::shared_ptr<Job>& job, Result result)
+{
+    const auto it = jobs_.constFind(key);
+    if (it != jobs_.cend() && it.value() == job) {
+        jobs_.erase(it);
+    }
+
+    const Thumbnail& thumbnail = result.thumbnail;
+    if (!thumbnail.image.isNull()) {
+        ++statistics_.made;
+    } else if (thumbnail.error) {
+        ++statistics_.failed;
+    } else {
+        ++statistics_.without_cover;
+    }
+    statistics_.read_ms += result.read_ms;
+    statistics_.decode_ms += result.decode_ms;
+    statistics_.scale_ms += result.scale_ms;
+
+    const qint64 cost = thumbnail.image.sizeInBytes() + kEntryBytes;
+    cache_.insert(key, new Thumbnail(std::move(result.thumbnail)), cost);
+    emit ThumbnailChanged(key.path);
+
+    if (jobs_.isEmpty()) {
+        const int count = statistics_.made + statistics_.failed + statistics_.without_cover;
+        qCDebug(lcImage).noquote()
+            << QStringLiteral(
+                   "Thumbnails: %1 made, %2 failed, %3 folders without a cover in "
+                   "%4 ms; on average read %5 ms, decode %6 ms, scale %7 ms")
+                   .arg(statistics_.made)
+                   .arg(statistics_.failed)
+                   .arg(statistics_.without_cover)
+                   .arg(statistics_.timer.elapsed())
+                   .arg(statistics_.read_ms / count, 0, 'f', 1)
+                   .arg(statistics_.decode_ms / count, 0, 'f', 1)
+                   .arg(statistics_.scale_ms / count, 0, 'f', 1);
+        statistics_ = Statistics{};
+    }
+}
+
+}  // namespace tsuzuku

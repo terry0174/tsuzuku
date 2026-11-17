@@ -1,0 +1,378 @@
+#include <QRegularExpression>
+#include <QSignalSpy>
+#include <QTest>
+#include <QThread>
+#include <QTimeZone>
+
+#include <memory>
+
+#include "../vfs/FakeBackend.h"
+#include "TestImages.h"
+#include "image/ImageLoader.h"
+#include "image/ThumbnailService.h"
+#include "utils/TaskScheduler.h"
+#include "vfs/Vfs.h"
+
+namespace tsuzuku {
+
+namespace {
+
+constexpr int kTimeoutMs = 10000;
+const QSize kBox(32, 32);
+const QString kFolder = QStringLiteral("D:/manga");
+
+VfsNode Node(const QString& name, NodeKind kind, int day = 1)
+{
+    VfsNode node;
+    node.path = VfsPath{JoinPath(kFolder, name), QString()};
+    node.name = name;
+    node.kind = kind;
+    node.size = 1000;
+    node.modified = QDateTime(QDate(2026, 1, day), QTime(12, 0), QTimeZone::UTC);
+    return node;
+}
+
+}  // namespace
+
+class TestThumbnailService : public QObject {
+    Q_OBJECT
+
+private slots:
+    void init();
+    void cleanup();
+    void request_image_makesAThumbnailThatFitsTheBox();
+    void request_folder_usesItsCover();
+    void request_folderWithoutImages_hasNoCover();
+    void request_folderWithBrokenCover_keepsTheCoversError();
+    void request_brokenImage_keepsTheError();
+    void request_unreadableImage_failsInTheReadStage();
+    void request_truncatedImage_keepsTheWarnings();
+    void request_otherKinds_areIgnored();
+    void request_done_isNotLoadedAgain();
+    void request_signal_arrivesOnTheMainThread();
+    void request_newRequest_dropsTheJobsNotStarted();
+    void request_newRequest_keepsTheJobsStarted();
+    void find_changedFile_isNotTheOldThumbnail();
+    void find_otherBox_isNotTheSameThumbnail();
+    void cache_overTheLimit_dropsTheLeastRecentlyUsed();
+    void forget_nodes_dropsTheirThumbnails();
+    void destructor_jobsRunning_dropsTheirResults();
+
+private:
+    // Waits until the jobs finish and their results are handed over.
+    bool WaitForJobs(ThumbnailService& service);
+
+    std::unique_ptr<FakeBackend> backend_;
+    std::unique_ptr<Vfs> vfs_;
+    std::unique_ptr<ImageLoader> loader_;
+    std::unique_ptr<TaskScheduler> scheduler_;
+};
+
+void TestThumbnailService::init()
+{
+    backend_ = std::make_unique<FakeBackend>();
+    vfs_ = std::make_unique<Vfs>(*backend_);
+    loader_ = std::make_unique<ImageLoader>(*vfs_);
+    scheduler_ = std::make_unique<TaskScheduler>(2);
+    const auto add = [this](const QString& name, const QString& test_image) {
+        backend_->AddFile(JoinPath(kFolder, name), ReadTestImage(test_image));
+    };
+    add(QStringLiteral("001.jpg"), QStringLiteral("jpeg/baseline.jpg"));
+    add(QStringLiteral("002.png"), QStringLiteral("png/rgba.png"));
+    add(QStringLiteral("003.jpg"), QStringLiteral("broken/jpeg-corrupt.jpg"));
+    add(QStringLiteral("004.webp"), QStringLiteral("broken/webp-truncated.webp"));
+    backend_->AddFolder(JoinPath(kFolder, QStringLiteral("Vol 1")),
+                        {{QStringLiteral("002.webp"), NodeKind::Image},
+                         {QStringLiteral("001.webp"), NodeKind::Image}});
+    backend_->AddFile(JoinPath(kFolder, QStringLiteral("Vol 1/001.webp")),
+                      ReadTestImage(QStringLiteral("webp/lossy.webp")));
+    backend_->AddFolder(JoinPath(kFolder, QStringLiteral("Extras")),
+                        {{QStringLiteral("notes.txt"), NodeKind::Other}});
+    backend_->AddFolder(JoinPath(kFolder, QStringLiteral("Broken")),
+                        {{QStringLiteral("001.jpg"), NodeKind::Image}});
+    backend_->AddFile(JoinPath(kFolder, QStringLiteral("Broken/001.jpg")),
+                      ReadTestImage(QStringLiteral("broken/jpeg-corrupt.jpg")));
+}
+
+void TestThumbnailService::cleanup()
+{
+    // The tasks use the loader and the file system: they finish first.
+    scheduler_.reset();
+    loader_.reset();
+    vfs_.reset();
+    backend_.reset();
+}
+
+bool TestThumbnailService::WaitForJobs(ThumbnailService& service)
+{
+    return QTest::qWaitFor([&service] { return service.GetJobCount() == 0; }, kTimeoutMs);
+}
+
+void TestThumbnailService::request_image_makesAThumbnailThatFitsTheBox()
+{
+    ThumbnailService service(*vfs_, *loader_, *scheduler_);
+    const VfsNode node = Node(QStringLiteral("001.jpg"), NodeKind::Image);
+    QSignalSpy changed(&service, &ThumbnailService::ThumbnailChanged);
+    QVERIFY(!service.Find(node, kBox).has_value());
+    service.Request({node}, kBox);
+    QCOMPARE(service.GetJobCount(), 1);
+    QVERIFY(changed.wait(kTimeoutMs));
+    QCOMPARE(changed.first().first().value<VfsPath>(), node.path);
+    const std::optional<Thumbnail> thumbnail = service.Find(node, kBox);
+    QVERIFY(thumbnail.has_value());
+    QCOMPARE(thumbnail->image.size(), QSize(32, 24));
+    QVERIFY(!thumbnail->error.has_value());
+    QVERIFY(thumbnail->warnings.isEmpty());
+    QCOMPARE(service.GetJobCount(), 0);
+}
+
+void TestThumbnailService::request_folder_usesItsCover()
+{
+    ThumbnailService service(*vfs_, *loader_, *scheduler_);
+    const VfsNode folder = Node(QStringLiteral("Vol 1"), NodeKind::Folder);
+    service.Request({folder}, kBox);
+    QVERIFY(WaitForJobs(service));
+    const std::optional<Thumbnail> thumbnail = service.Find(folder, kBox);
+    QVERIFY(thumbnail.has_value());
+    QCOMPARE(thumbnail->image.size(), QSize(32, 24));
+    QCOMPARE(thumbnail->cover, (VfsPath{JoinPath(kFolder, QStringLiteral("Vol 1/001.webp")), {}}));
+}
+
+void TestThumbnailService::request_folderWithoutImages_hasNoCover()
+{
+    ThumbnailService service(*vfs_, *loader_, *scheduler_);
+    const VfsNode folder = Node(QStringLiteral("Extras"), NodeKind::Folder);
+    service.Request({folder}, kBox);
+    QVERIFY(WaitForJobs(service));
+    const std::optional<Thumbnail> thumbnail = service.Find(folder, kBox);
+    QVERIFY(thumbnail.has_value());  // known: no cover
+    QVERIFY(thumbnail->image.isNull());
+    QVERIFY(!thumbnail->error.has_value());
+    QVERIFY(thumbnail->cover.host.isEmpty());
+}
+
+void TestThumbnailService::request_folderWithBrokenCover_keepsTheCoversError()
+{
+    ThumbnailService service(*vfs_, *loader_, *scheduler_);
+    const VfsNode folder = Node(QStringLiteral("Broken"), NodeKind::Folder);
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("Decode failed")));
+    service.Request({folder}, kBox);
+    QVERIFY(WaitForJobs(service));
+    const std::optional<Thumbnail> thumbnail = service.Find(folder, kBox);
+    QVERIFY(thumbnail.has_value());
+    QVERIFY(thumbnail->image.isNull());
+    QVERIFY(thumbnail->error.has_value());
+    QCOMPARE(thumbnail->error->path,
+             (VfsPath{JoinPath(kFolder, QStringLiteral("Broken/001.jpg")), {}}));
+    QCOMPARE(thumbnail->cover, thumbnail->error->path);
+}
+
+void TestThumbnailService::request_brokenImage_keepsTheError()
+{
+    ThumbnailService service(*vfs_, *loader_, *scheduler_);
+    const VfsNode node = Node(QStringLiteral("003.jpg"), NodeKind::Image);
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("Decode failed")));
+    service.Request({node}, kBox);
+    QVERIFY(WaitForJobs(service));
+    const std::optional<Thumbnail> thumbnail = service.Find(node, kBox);
+    QVERIFY(thumbnail.has_value());
+    QVERIFY(thumbnail->image.isNull());
+    QVERIFY(thumbnail->error.has_value());
+    QCOMPARE(thumbnail->error->stage, LoadError::Stage::Decode);
+    QCOMPARE(thumbnail->error->reason, LoadError::Reason::Corrupt);
+    QCOMPARE(thumbnail->error->path, node.path);
+}
+
+void TestThumbnailService::request_unreadableImage_failsInTheReadStage()
+{
+    ThumbnailService service(*vfs_, *loader_, *scheduler_);
+    const VfsNode node = Node(QStringLiteral("gone.jpg"), NodeKind::Image);
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("Read failed")));
+    service.Request({node}, kBox);
+    QVERIFY(WaitForJobs(service));
+    const std::optional<Thumbnail> thumbnail = service.Find(node, kBox);
+    QVERIFY(thumbnail.has_value() && thumbnail->error.has_value());
+    QCOMPARE(thumbnail->error->stage, LoadError::Stage::Read);
+    QCOMPARE(thumbnail->error->reason, LoadError::Reason::ReadFailed);
+}
+
+void TestThumbnailService::request_truncatedImage_keepsTheWarnings()
+{
+    ThumbnailService service(*vfs_, *loader_, *scheduler_);
+    const VfsNode node = Node(QStringLiteral("004.webp"), NodeKind::Image);
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("Decoded with warnings")));
+    service.Request({node}, kBox);
+    QVERIFY(WaitForJobs(service));
+    const std::optional<Thumbnail> thumbnail = service.Find(node, kBox);
+    QVERIFY(thumbnail.has_value());
+    QVERIFY(!thumbnail->image.isNull());
+    QVERIFY(thumbnail->warnings.join(u' ').contains(QLatin1String("truncated")));
+}
+
+void TestThumbnailService::request_otherKinds_areIgnored()
+{
+    // Archives keep their system icon until M9; other files always do.
+    ThumbnailService service(*vfs_, *loader_, *scheduler_);
+    service.Request({Node(QStringLiteral("v1.zip"), NodeKind::Archive),
+                     Node(QStringLiteral("notes.txt"), NodeKind::Other)},
+                    kBox);
+    QCOMPARE(service.GetJobCount(), 0);
+}
+
+void TestThumbnailService::request_done_isNotLoadedAgain()
+{
+    ThumbnailService service(*vfs_, *loader_, *scheduler_);
+    const VfsNode node = Node(QStringLiteral("001.jpg"), NodeKind::Image);
+    service.Request({node}, kBox);
+    QVERIFY(WaitForJobs(service));
+    service.Request({node}, kBox);
+    QCOMPARE(service.GetJobCount(), 0);
+}
+
+void TestThumbnailService::request_signal_arrivesOnTheMainThread()
+{
+    ThumbnailService service(*vfs_, *loader_, *scheduler_);
+    QThread* thread = nullptr;
+    connect(&service, &ThumbnailService::ThumbnailChanged, this,
+            [&thread] { thread = QThread::currentThread(); });
+    service.Request({Node(QStringLiteral("001.jpg"), NodeKind::Image)}, kBox);
+    QTRY_VERIFY_WITH_TIMEOUT(thread != nullptr, kTimeoutMs);
+    QCOMPARE(thread, QThread::currentThread());
+}
+
+void TestThumbnailService::request_newRequest_dropsTheJobsNotStarted()
+{
+    // Scrolling on: what has not started for the items scrolled away is
+    // dropped. Both reading threads wait in folders being listed.
+    ThumbnailService service(*vfs_, *loader_, *scheduler_);
+    const VfsNode slow_1 = Node(QStringLiteral("Slow 1"), NodeKind::Folder);
+    const VfsNode slow_2 = Node(QStringLiteral("Slow 2"), NodeKind::Folder);
+    for (const VfsNode& folder : {slow_1, slow_2}) {
+        backend_->AddFolder(folder.path.host, {});
+        backend_->Block(folder.path.host);
+    }
+    const VfsNode scrolled_away = Node(QStringLiteral("001.jpg"), NodeKind::Image);
+    const VfsNode visible = Node(QStringLiteral("002.png"), NodeKind::Image);
+    service.Request({slow_1, slow_2, scrolled_away}, kBox);
+    QTRY_VERIFY_WITH_TIMEOUT(service.IsStarted(slow_1, kBox) && service.IsStarted(slow_2, kBox),
+                             kTimeoutMs);
+    QVERIFY(!service.IsStarted(scrolled_away, kBox));
+    QCOMPARE(service.GetJobCount(), 3);
+
+    service.Request({visible}, kBox);
+    QCOMPARE(service.GetJobCount(), 3);  // the two folders started; the image is new
+    backend_->Unblock(slow_1.path.host);
+    backend_->Unblock(slow_2.path.host);
+    QVERIFY(WaitForJobs(service));
+    QVERIFY(service.Find(visible, kBox).has_value());
+    QVERIFY(!service.Find(scrolled_away, kBox).has_value());
+    QVERIFY(service.Find(slow_1, kBox).has_value());
+    QVERIFY(service.Find(slow_2, kBox).has_value());
+}
+
+void TestThumbnailService::request_newRequest_keepsTheJobsStarted()
+{
+    // A job that started reading is finished and kept: scrolling back shows it.
+    ThumbnailService service(*vfs_, *loader_, *scheduler_);
+    const VfsNode slow = Node(QStringLiteral("Slow"), NodeKind::Folder);
+    backend_->AddFolder(slow.path.host, {{QStringLiteral("001.jpg"), NodeKind::Image}});
+    backend_->AddFile(JoinPath(slow.path.host, QStringLiteral("001.jpg")),
+                      ReadTestImage(QStringLiteral("jpeg/baseline.jpg")));
+    backend_->Block(slow.path.host);
+    service.Request({slow}, kBox);
+    QTRY_VERIFY_WITH_TIMEOUT(service.IsStarted(slow, kBox), kTimeoutMs);
+    service.Request({}, kBox);
+    QCOMPARE(service.GetJobCount(), 1);
+    backend_->Unblock(slow.path.host);
+    QVERIFY(WaitForJobs(service));
+    const std::optional<Thumbnail> thumbnail = service.Find(slow, kBox);
+    QVERIFY(thumbnail.has_value());
+    QCOMPARE(thumbnail->image.size(), QSize(32, 24));
+}
+
+void TestThumbnailService::find_changedFile_isNotTheOldThumbnail()
+{
+    ThumbnailService service(*vfs_, *loader_, *scheduler_);
+    const VfsNode node = Node(QStringLiteral("001.jpg"), NodeKind::Image, 1);
+    service.Request({node}, kBox);
+    QVERIFY(WaitForJobs(service));
+    QVERIFY(service.Find(node, kBox).has_value());
+    VfsNode changed = Node(QStringLiteral("001.jpg"), NodeKind::Image, 2);
+    QVERIFY(!service.Find(changed, kBox).has_value());
+    changed = node;
+    changed.size = node.size + 1;
+    QVERIFY(!service.Find(changed, kBox).has_value());
+}
+
+void TestThumbnailService::find_otherBox_isNotTheSameThumbnail()
+{
+    // Another thumbnail size or screen scale needs its own thumbnail.
+    ThumbnailService service(*vfs_, *loader_, *scheduler_);
+    const VfsNode node = Node(QStringLiteral("001.jpg"), NodeKind::Image);
+    service.Request({node}, kBox);
+    QVERIFY(WaitForJobs(service));
+    QVERIFY(!service.Find(node, QSize(48, 48)).has_value());
+    service.Request({node}, QSize(16, 16));
+    QVERIFY(WaitForJobs(service));
+    const std::optional<Thumbnail> small = service.Find(node, QSize(16, 16));
+    const std::optional<Thumbnail> large = service.Find(node, kBox);
+    QVERIFY(small.has_value() && large.has_value());
+    QCOMPARE(small->image.size(), QSize(16, 12));
+    QCOMPARE(large->image.size(), QSize(32, 24));
+}
+
+void TestThumbnailService::cache_overTheLimit_dropsTheLeastRecentlyUsed()
+{
+    // Room for two 32 x 24 thumbnails (3 KB each).
+    ThumbnailService service(*vfs_, *loader_, *scheduler_, 7 * 1024);
+    const VfsNode first = Node(QStringLiteral("001.jpg"), NodeKind::Image);
+    const VfsNode second = Node(QStringLiteral("002.png"), NodeKind::Image);
+    const VfsNode third = Node(QStringLiteral("Vol 1"), NodeKind::Folder);
+    service.Request({first}, kBox);
+    QVERIFY(WaitForJobs(service));
+    service.Request({second}, kBox);
+    QVERIFY(WaitForJobs(service));
+    QVERIFY(service.Find(first, kBox).has_value());  // used: the second is now the oldest
+    service.Request({third}, kBox);
+    QVERIFY(WaitForJobs(service));
+    QVERIFY(service.Find(first, kBox).has_value());
+    QVERIFY(!service.Find(second, kBox).has_value());
+    QVERIFY(service.Find(third, kBox).has_value());
+}
+
+void TestThumbnailService::forget_nodes_dropsTheirThumbnails()
+{
+    // Refreshing makes them again, whatever their sizes and dates.
+    ThumbnailService service(*vfs_, *loader_, *scheduler_);
+    const VfsNode image = Node(QStringLiteral("001.jpg"), NodeKind::Image);
+    const VfsNode folder = Node(QStringLiteral("Vol 1"), NodeKind::Folder);
+    const VfsNode other = Node(QStringLiteral("002.png"), NodeKind::Image);
+    service.Request({image, folder, other}, kBox);
+    QVERIFY(WaitForJobs(service));
+    service.Request({image}, QSize(16, 16));
+    QVERIFY(WaitForJobs(service));
+    service.Forget({image, folder});
+    QVERIFY(!service.Find(image, kBox).has_value());
+    QVERIFY(!service.Find(image, QSize(16, 16)).has_value());
+    QVERIFY(!service.Find(folder, kBox).has_value());
+    QVERIFY(service.Find(other, kBox).has_value());
+}
+
+void TestThumbnailService::destructor_jobsRunning_dropsTheirResults()
+{
+    auto service = std::make_unique<ThumbnailService>(*vfs_, *loader_, *scheduler_);
+    const VfsNode slow = Node(QStringLiteral("Slow"), NodeKind::Folder);
+    backend_->AddFolder(slow.path.host, {});
+    backend_->Block(slow.path.host);
+    service->Request({slow, Node(QStringLiteral("001.jpg"), NodeKind::Image)}, kBox);
+    QTRY_VERIFY_WITH_TIMEOUT(service->IsStarted(slow, kBox), kTimeoutMs);
+    service.reset();  // the view closes while a job runs
+    backend_->Unblock(slow.path.host);
+    QVERIFY(scheduler_->WaitForIdle(kTimeoutMs));
+    QCoreApplication::processEvents();  // nothing is delivered to the deleted service
+}
+
+}  // namespace tsuzuku
+
+QTEST_MAIN(tsuzuku::TestThumbnailService)
+#include "test_ThumbnailService.moc"
