@@ -19,6 +19,7 @@
 #include "core/Settings.h"
 #include "image/ImageLoader.h"
 #include "ui/ErrorText.h"
+#include "ui/FileProgressDialog.h"
 #include "ui/ThumbnailPanel.h"
 #include "utils/TaskScheduler.h"
 #include "vfs/ContentNavigator.h"
@@ -46,6 +47,16 @@ QString MoveToTrashText()
     return FileActions::tr("Move to &Recycle Bin");
 #else
     return FileActions::tr("Move to &Trash");
+#endif
+}
+
+// What is done to each item moved to the trash, for the progress.
+QString MovingToTrashText()
+{
+#ifdef Q_OS_WIN
+    return FileActions::tr("Moving %1 to the Recycle Bin");
+#else
+    return FileActions::tr("Moving %1 to the Trash");
 #endif
 }
 
@@ -189,17 +200,27 @@ std::optional<ConflictChoice> DialogFileActionsUi::AskConflict(const TransferIte
     const QFileInfo there(item.target);
     const QFileInfo pasted(item.source);
     const QLocale locale;
-    const auto describe = [&locale](const QFileInfo& info) {
+    // A row each, in columns that do not wrap: the size, then the time.
+    const auto row = [&locale](const QString& which, const QFileInfo& info) {
         const QString size =
             info.isDir() ? FileActions::tr("Folder") : locale.formattedDataSize(info.size());
-        return FileActions::tr("%1, modified %2")
-            .arg(size, locale.toString(info.lastModified(), QLocale::ShortFormat));
+        const QString modified =
+            FileActions::tr("modified %1")
+                .arg(locale.toString(info.lastModified(), QLocale::ShortFormat));
+        return QStringLiteral(
+                   "<tr><td style=\"padding-right: 12px\">%1</td>"
+                   "<td align=\"right\" style=\"padding-right: 12px\">%2</td>"
+                   "<td>%3</td></tr>")
+            .arg(which.toHtmlEscaped(), size.toHtmlEscaped(), modified.toHtmlEscaped());
     };
-    QMessageBox box(QMessageBox::Question, FileActions::tr("Same Name"),
-                    FileActions::tr("This folder already has \"%1\".").arg(there.fileName()),
+    QMessageBox box(QMessageBox::Question, FileActions::tr("Same Name"), QString(),
                     QMessageBox::NoButton, parent_);
-    box.setInformativeText(
-        FileActions::tr("In this folder: %1\nPasted: %2").arg(describe(there), describe(pasted)));
+    box.setTextFormat(Qt::RichText);
+    box.setText(
+        FileActions::tr("This folder already has \"%1\".").arg(there.fileName()).toHtmlEscaped());
+    box.setInformativeText(QStringLiteral("<table style=\"white-space: nowrap\">%1%2</table>")
+                               .arg(row(FileActions::tr("In this folder:"), there),
+                                    row(FileActions::tr("Pasted:"), pasted)));
     QPushButton* replace = box.addButton(FileActions::tr("&Replace"), QMessageBox::AcceptRole);
     QPushButton* skip = box.addButton(FileActions::tr("&Skip"), QMessageBox::AcceptRole);
     QPushButton* keep_both = box.addButton(FileActions::tr("&Keep Both"), QMessageBox::AcceptRole);
@@ -224,9 +245,10 @@ std::optional<ConflictChoice> DialogFileActionsUi::AskConflict(const TransferIte
     return clicked == skip ? ConflictChoice::Skip : ConflictChoice::KeepBoth;
 }
 
-void DialogFileActionsUi::ShowProgress(FileJob& /*job*/, const QString& /*title*/)
+void DialogFileActionsUi::ShowProgress(FileJob& job, const QString& title, const QString& doing)
 {
-    // The progress dialog comes with work item 6 (docs/milestones/M6.5-file-management.md).
+    // A child of the window, gone with the job.
+    new FileProgressDialog(job, title, doing, parent_);
 }
 
 void DialogFileActionsUi::ShowCannotPaste(const QString& reason)
@@ -424,11 +446,12 @@ void FileActions::Paste()
     IFileSystemShell& shell = shell_;
     StartJob([plan, result,
               &shell](IJobControl& control) { *result = FileTransfer(shell).Run(plan, control); },
-             from_cut ? tr("Moving") : tr("Copying"),
+             from_cut ? tr("Moving") : tr("Copying"), from_cut ? tr("Moving %1") : tr("Copying %1"),
              [this, result, from_cut, folder] { OnPasteFinished(*result, from_cut, folder); });
 }
 
-void FileActions::StartJob(FileJob::Work work, const QString& title, std::function<void()> finished)
+void FileActions::StartJob(FileJob::Work work, const QString& title, const QString& doing,
+                           std::function<void()> finished)
 {
     job_ = new FileJob(std::move(work), this);
     connect(job_, &FileJob::Finished, this, [this, finished = std::move(finished)] {
@@ -439,7 +462,7 @@ void FileActions::StartJob(FileJob::Work work, const QString& title, std::functi
     });
     job_->Start();
     UpdateActions();  // the other file operations wait
-    ui_.ShowProgress(*job_, title);
+    ui_.ShowProgress(*job_, title, doing);
 }
 
 void FileActions::OnPasteFinished(const TransferResult& result, bool from_cut,
@@ -627,13 +650,32 @@ void FileActions::DeleteSelected()
             emit SettingsChanged();
         }
     }
-    // On this thread: a large folder takes a while to delete for good, and
-    // the trash takes a while per item (roadmap, pending: in the background).
-    QGuiApplication::setOverrideCursor(Qt::WaitCursor);
-    const DeleteResult result = operations_.Delete(HostsOf(items), use_trash);
-    QGuiApplication::restoreOverrideCursor();
+    // In the background: a large folder takes a while to delete for good,
+    // and the trash takes a while per item (M6-R1).
+    const QStringList paths = HostsOf(items);
+    const QString folder = navigator_.GetLocation().host;
+    auto result = std::make_shared<DeleteResult>();
+    IFileSystemShell& shell = shell_;
+    StartJob(
+        [paths, use_trash, result, &shell](IJobControl& control) {
+            *result = FileOperations(shell).Delete(paths, use_trash, &control);
+        },
+        use_trash ? tr("Move to %1").arg(TrashName()) : tr("Delete"),
+        use_trash ? MovingToTrashText() : tr("Deleting %1"),
+        [this, result, use_trash, folder] { OnDeleteFinished(*result, use_trash, folder); });
+}
+
+void FileActions::OnDeleteFinished(const DeleteResult& result, bool use_trash,
+                                   const QString& folder)
+{
     if (!result.failed.isEmpty()) {
         ui_.ShowDeleteFailures(result.failed, !use_trash);
+    }
+    if (result.canceled) {
+        emit StatusMessage(tr("Deleting was canceled"));
+    }
+    if (navigator_.GetLocation().host != folder) {
+        return;  // another folder is shown since
     }
     std::optional<VfsPath> select = ItemAfter(result.deleted);
     if (result.deleted.isEmpty()) {

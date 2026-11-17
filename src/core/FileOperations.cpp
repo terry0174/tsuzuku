@@ -8,6 +8,7 @@
 #include <QProcess>
 #include <QUrl>
 
+#include "core/FileJob.h"
 #include "diagnostics/LogCategories.h"
 
 #ifdef Q_OS_WIN
@@ -318,10 +319,21 @@ bool SystemShell::StartProgram(const QString& program, const QStringList& argume
     return QProcess::startDetached(program, arguments);
 }
 
-DeleteResult FileOperations::Delete(const QStringList& paths, bool use_trash)
+DeleteResult FileOperations::Delete(const QStringList& paths, bool use_trash, IJobControl* control)
 {
     DeleteResult result;
+    FileProgress progress;
+    progress.total_items = paths.size();
     for (const QString& path : paths) {
+        if (control != nullptr) {
+            progress.current = path;
+            control->Report(progress);
+            if (control->IsCanceled()) {
+                result.canceled = true;
+                break;
+            }
+        }
+        ++progress.done_items;
         QString error;
         QString trash_path;
         const bool done = use_trash ? shell_.MoveToTrash(path, &trash_path, &error)
@@ -340,6 +352,10 @@ DeleteResult FileOperations::Delete(const QStringList& paths, bool use_trash)
     if (!result.deleted.isEmpty()) {
         qCInfo(lcVfs).noquote() << (use_trash ? "Moved to the trash:" : "Deleted for good:")
                                 << NativePaths(result.deleted).join(QStringLiteral("; "));
+    }
+    if (result.canceled) {
+        qCInfo(lcVfs).noquote() << "Deleting canceled:" << result.deleted.size() << "of"
+                                << paths.size() << "items deleted";
     }
     return result;
 }

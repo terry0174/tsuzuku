@@ -68,9 +68,10 @@ public:
         }
         return conflict_answers.takeFirst();
     }
-    void ShowProgress(FileJob& job, const QString& title) override
+    void ShowProgress(FileJob& job, const QString& title, const QString& doing) override
     {
         progress_titles << title;
+        progress_doing << doing;
         if (on_progress) {
             on_progress(job);
         }
@@ -93,6 +94,7 @@ public:
     bool answer_for_all = false;
     QList<std::pair<QString, int>> conflicts;  // name, how many after it
     QStringList progress_titles;
+    QStringList progress_doing;  // with %1 for the item
     std::function<void(FileJob&)> on_progress;
     QStringList cannot_paste;
     QList<FileOperationFailure> paste_failures;
@@ -122,7 +124,7 @@ private slots:
     void cleanup();
     void actions_enabled_followTheSelection();
     void delete_confirmed_movesToTrashAndSelectsTheNextItem();
-    void delete_whileItRuns_showsTheWaitCursor();
+    void delete_runsInTheBackground_andTheFileActionsWait();
     void delete_cancelled_deletesNothing();
     void delete_dontAskAgain_turnsTheConfirmationOff();
     void delete_forGood_alwaysAsksAndHasNoDontAskAgain();
@@ -587,21 +589,28 @@ void TestFileActions::delete_confirmed_movesToTrashAndSelectsTheNextItem()
     QCOMPARE(panel_->GetCurrentNode()->name, QStringLiteral("03.png"));
 }
 
-void TestFileActions::delete_whileItRuns_showsTheWaitCursor()
+void TestFileActions::delete_runsInTheBackground_andTheFileActionsWait()
 {
-    // Deleting runs on this thread, and a large folder takes a while to
-    // delete for good: the wait cursor shows it, and goes away afterwards.
+    // A large folder takes a while to delete: in the background, with its
+    // progress, while the other file operations wait (M6-R1).
     NavigateAndWait();
     Select({1, 2});
-    QList<bool> waiting;
-    shell_.on_remove = [&waiting] {
-        const QCursor* cursor = QGuiApplication::overrideCursor();
-        waiting << (cursor != nullptr && cursor->shape() == Qt::WaitCursor);
+    QList<bool> states;  // running; then deleting, pasting and renaming enabled
+    ui_.on_progress = [this, &states](FileJob& job) {
+        states << job.IsRunning();
+        for (const char* name :
+             {"action_global_move_to_trash", "action_global_paste", "action_global_rename"}) {
+            states << Action(name)->isEnabled();
+        }
     };
     DeleteAndWait();
-    shell_.on_remove = nullptr;
-    QCOMPARE(waiting, (QList<bool>{true, true}));
-    QVERIFY(QGuiApplication::overrideCursor() == nullptr);
+    QCOMPARE(states, (QList<bool>{true, false, false, false}));
+    QCOMPARE(ui_.progress_titles.size(), 1);
+    QVERIFY(ui_.progress_doing[0].contains(QLatin1String("%1")));
+    QCOMPARE(shell_.trashed,
+             (QStringList{Data(QStringLiteral("01.png")), Data(QStringLiteral("02.png"))}));
+    QVERIFY(QGuiApplication::overrideCursor() == nullptr);  // no wait cursor
+    QCOMPARE(panel_->GetCurrentNode()->name, QStringLiteral("03.png"));
 }
 
 void TestFileActions::delete_cancelled_deletesNothing()

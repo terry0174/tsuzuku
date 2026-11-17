@@ -9,6 +9,7 @@
 #include <memory>
 #include <utility>
 
+#include "FakeJobControl.h"
 #include "FakeShell.h"
 #include "core/FileOperations.h"
 
@@ -86,6 +87,7 @@ private slots:
     void delete_forGood_deletesEachItemAndLogsIt();
     void delete_someFail_reportsThemAndDeletesTheRest();
     void delete_toTrash_tellsWhereEachItemIs();
+    void delete_withControl_reportsEachItemAndStopsWhenCanceled();
     void restoreFromTrash_putsTheItemBackAndLogsIt();
     void restoreFromTrash_failure_isLoggedWithTheReason();
     void openExternally_withoutProgram_usesTheAssociatedProgram();
@@ -186,6 +188,29 @@ void TestFileOperations::delete_toTrash_tellsWhereEachItemIs()
     QCOMPARE(result.trashed[0].trash_path, Path(QStringLiteral("trash/1-a.jpg")));
     QCOMPARE(result.trashed[1].path, Path(QStringLiteral("b.jpg")));
     QCOMPARE(result.trashed[1].trash_path, Path(QStringLiteral("trash/2-b.jpg")));
+}
+
+void TestFileOperations::delete_withControl_reportsEachItemAndStopsWhenCanceled()
+{
+    // In the background (docs/milestones/M6.5-file-management.md, M6-R1).
+    FakeShell shell;
+    FileOperations operations(shell);
+    const QStringList paths{QStringLiteral("D:/a.jpg"), QStringLiteral("D:/b.jpg"),
+                            QStringLiteral("D:/c.jpg")};
+    FakeJobControl control;
+    control.cancel_when = [](const FileProgress& progress) {
+        return progress.current == QStringLiteral("D:/b.jpg");
+    };
+    QTest::ignoreMessage(QtInfoMsg, QRegularExpression(QStringLiteral("trash.*a\\.jpg")));
+    const DeleteResult result = operations.Delete(paths, true, &control);
+    QVERIFY(result.canceled);
+    QCOMPARE(result.deleted, QStringList{QStringLiteral("D:/a.jpg")});
+    QCOMPARE(shell.trashed, QStringList{QStringLiteral("D:/a.jpg")});
+    QVERIFY(!control.reports.isEmpty());
+    QCOMPARE(control.reports.first().current, QStringLiteral("D:/a.jpg"));
+    QCOMPARE(control.reports.first().total_items, 3);
+    QCOMPARE(control.reports.first().done_items, 0);
+    QCOMPARE(control.reports.last().done_items, 1);
 }
 
 void TestFileOperations::restoreFromTrash_putsTheItemBackAndLogsIt()

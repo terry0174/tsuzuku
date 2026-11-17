@@ -127,6 +127,8 @@ qt_add_library(tsuzuku_ui STATIC
     ui/FileActions.h
     ui/FileClipboard.cpp
     ui/FileClipboard.h
+    ui/FileProgressDialog.cpp
+    ui/FileProgressDialog.h
     ui/Icons.cpp
     ui/Icons.h
     ui/MainWindow.cpp

@@ -58,10 +58,10 @@ public:
     // for them too. Nothing: stop pasting.
     virtual std::optional<ConflictChoice> AskConflict(const TransferItem& item, int others,
                                                       bool* for_all) = 0;
-    // A long file operation, job, started (title: what it does): shows its
-    // progress after a moment (圖 4) until it finishes, and cancels it when
-    // the user asks.
-    virtual void ShowProgress(FileJob& job, const QString& title) = 0;
+    // A long file operation, job, started: shows its progress after a moment
+    // (圖 4) until it finishes, and cancels it when the user asks. title: what
+    // it does; doing: what is done to the item being handled, with %1 for it.
+    virtual void ShowProgress(FileJob& job, const QString& title, const QString& doing) = 0;
     // Why nothing was pasted.
     virtual void ShowCannotPaste(const QString& reason) = 0;
     // The items that could not be pasted (moved, or copied), and why.
@@ -80,7 +80,7 @@ public:
     void ShowRenameFailure(const QString& name, const QString& reason) override;
     std::optional<ConflictChoice> AskConflict(const TransferItem& item, int others,
                                               bool* for_all) override;
-    void ShowProgress(FileJob& job, const QString& title) override;
+    void ShowProgress(FileJob& job, const QString& title, const QString& doing) override;
     void ShowCannotPaste(const QString& reason) override;
     void ShowPasteFailures(const QList<FileOperationFailure>& failures, bool move) override;
 
@@ -153,9 +153,11 @@ private:
     void OnClipboardChanged();
     // The folder shown is listed, in the file system.
     bool CanPasteHere() const;
-    // Runs work in the background with its progress (title); finished() runs
-    // on this thread once it is done or canceled.
-    void StartJob(FileJob::Work work, const QString& title, std::function<void()> finished);
+    // Runs work in the background with its progress (title, doing: see
+    // IFileActionsUi::ShowProgress()); finished() runs on this thread once it
+    // is done or canceled.
+    void StartJob(FileJob::Work work, const QString& title, const QString& doing,
+                  std::function<void()> finished);
     void OnPasteFinished(const TransferResult& result, bool from_cut, const QString& folder);
     // Lists the folder again, then selects the items at paths.
     void RefreshSelecting(const QStringList& paths);
@@ -164,6 +166,7 @@ private:
     // The item to select once deleted are gone: the first after them, else
     // the last before them.
     std::optional<VfsPath> ItemAfter(const QStringList& deleted) const;
+    void OnDeleteFinished(const DeleteResult& result, bool use_trash, const QString& folder);
     // Hands a copied image (or why there is none) to the main thread. Called
     // from the scheduler's threads.
     void PostCopy(int generation, const QString& name, std::optional<QImage> image,

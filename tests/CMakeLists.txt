@@ -43,7 +43,7 @@ tsuzuku_add_test(test_FileJob
     LIBRARIES tsuzuku_core
 )
 tsuzuku_add_test(test_FileOperations
-    SOURCES core/test_FileOperations.cpp core/FakeShell.h
+    SOURCES core/test_FileOperations.cpp core/FakeJobControl.h core/FakeShell.h
     LIBRARIES tsuzuku_core
 )
 tsuzuku_add_test(test_FileTransfer
@@ -198,6 +198,10 @@ tsuzuku_add_test(test_FileActions
 )
 tsuzuku_add_test(test_FileClipboard
     SOURCES ui/test_FileClipboard.cpp
+    LIBRARIES tsuzuku_ui
+)
+tsuzuku_add_test(test_FileProgressDialog
+    SOURCES ui/test_FileProgressDialog.cpp
     LIBRARIES tsuzuku_ui
 )
 tsuzuku_add_test(test_SettingsDialog

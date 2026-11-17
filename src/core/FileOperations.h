@@ -6,6 +6,8 @@
 
 namespace tsuzuku {
 
+class IJobControl;
+
 // An item moved to the trash, and where it is there.
 struct TrashedItem {
     QString path;        // where it was
@@ -77,6 +79,7 @@ struct DeleteResult {
     QStringList deleted;         // in the order given
     QList<TrashedItem> trashed;  // the items of deleted moved to the trash, to restore them
     QList<FileOperationFailure> failed;
+    bool canceled = false;  // the items after it were left
 };
 
 // Why a new name was refused (FileOperations::Rename()).
@@ -103,8 +106,9 @@ public:
 
     // Deletes paths: moves them to the trash, or deletes them for good when
     // use_trash is false (file_operations.use_trash). When one fails, the
-    // others go on.
-    DeleteResult Delete(const QStringList& paths, bool use_trash);
+    // others go on. control (in the background, FileJob): told of each item,
+    // and stops it between items.
+    DeleteResult Delete(const QStringList& paths, bool use_trash, IJobControl* control = nullptr);
 
     // Shows files (in folder) in the file manager; folder alone when files is
     // empty.

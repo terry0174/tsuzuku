@@ -21,15 +21,12 @@ namespace tsuzuku {
 // there and tells where, and restoring moves it back; otherwise, with
 // remove_files, "moving to the trash" and deleting remove the files (tests
 // keep them in temporary folders), so that a new listing no longer has them.
-// on_remove runs for each item moved to the trash or deleted.
+// Moving to the trash and deleting may run on another thread (FileJob).
 class FakeShell : public IFileSystemShell {
 public:
     bool MoveToTrash(const QString& path, QString* trash_path, QString* error) override
     {
         trash_path->clear();
-        if (on_remove) {
-            on_remove();
-        }
         if (failing.contains(path)) {
             *error = QStringLiteral("in use");
             return false;
@@ -70,9 +67,6 @@ public:
     }
     bool DeletePermanently(const QString& path, QString* error) override
     {
-        if (on_remove) {
-            on_remove();
-        }
         if (failing.contains(path)) {
             *error = QStringLiteral("in use");
             return false;
@@ -107,7 +101,6 @@ public:
 
     bool remove_files = false;
     QString trash_folder;
-    std::function<void()> on_remove;
     QSet<QString> failing;
     QStringList trashed;
     QStringList deleted;
