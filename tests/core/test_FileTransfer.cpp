@@ -137,6 +137,7 @@ private slots:
     void run_nameTakenWhileMoving_leavesTheOtherItem();
     void run_folderTakenWhileCopying_isNotCountedAsCopied();
     void run_moveWhoseOriginalStays_isNotCountedAsMoved();
+    void run_moveManyFromOneFolder_asksForTheVolumeOnce();
     void onSameVolume_twoFoldersOfOneVolume_isTrue();
 
 private:
@@ -803,6 +804,29 @@ void TestFileTransfer::run_moveWhoseOriginalStays_isNotCountedAsMoved()
     QCOMPARE(result.failed.size(), 1);
     QCOMPARE(result.failed[0].path, Path(QStringLiteral("a/第1卷")));
     QVERIFY(Exists(Path(QStringLiteral("b/第1卷/001.jpg"))));  // the copy is kept
+}
+
+void TestFileTransfer::run_moveManyFromOneFolder_asksForTheVolumeOnce()
+{
+    // Asking the system for a volume takes a while; thousands of items from
+    // one folder have the same answer.
+    QStringList sources;
+    for (const char* name : {"001.jpg", "002.jpg", "003.jpg"}) {
+        CreateFile(Path(QStringLiteral("a/") + QLatin1String(name)));
+        sources << Path(QStringLiteral("a/") + QLatin1String(name));
+    }
+    const TransferPlan plan =
+        FileTransfer::Plan(sources, Path(QStringLiteral("b")), TransferMode::Move);
+    FakeShell shell;
+    int asked = 0;
+    FileTransfer transfer(shell, [&asked](const QString&, const QString&) {
+        ++asked;
+        return true;
+    });
+    FakeJobControl control;
+    const TransferResult result = transfer.Run(plan, control);
+    QCOMPARE(result.done.size(), 3);
+    QCOMPARE(asked, 1);
 }
 
 void TestFileTransfer::onSameVolume_twoFoldersOfOneVolume_isTrue()

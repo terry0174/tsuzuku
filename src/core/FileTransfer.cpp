@@ -6,6 +6,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QHash>
 #include <QSet>
 #include <QStorageInfo>
 
@@ -223,6 +224,9 @@ void Runner::Run(const QList<TransferItem>& items, const FileTransfer::SameVolum
     QList<ItemWork> works;
     works.reserve(items.size());
     qint64 total_items = 0;  // not reported until all is counted
+    // The volumes, by the folders an item goes from and to: asking the
+    // system takes a while, and the items mostly share their folders.
+    QHash<QString, bool> same_volumes;
     qint64 total_bytes = 0;
     for (const TransferItem& item : items) {
         if (control_.IsCanceled()) {
@@ -232,8 +236,16 @@ void Runner::Run(const QList<TransferItem>& items, const FileTransfer::SameVolum
         control_.Report(progress_);
         ItemWork work;
         work.item = &item;
-        // Each to its own folder: moving back (undo) goes to several.
-        work.rename = move_ && same_volume(item.source, QFileInfo(item.target).absolutePath());
+        if (move_) {
+            // Each to its own folder: moving back (undo) goes to several.
+            const QString to = QFileInfo(item.target).absolutePath();
+            const QString key = QFileInfo(item.source).absolutePath() + QChar(0) + to;
+            auto known = same_volumes.constFind(key);
+            if (known == same_volumes.cend()) {
+                known = same_volumes.insert(key, same_volume(item.source, to));
+            }
+            work.rename = known.value();
+        }
         if (work.rename) {
             work.items = 1;
         } else {
