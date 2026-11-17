@@ -9,8 +9,11 @@
 #include <QJsonObject>
 #include <QLocalServer>
 #include <QLocalSocket>
+#include <QThread>
 
 #include <utility>
+
+#include "diagnostics/LogCategories.h"
 
 #ifdef Q_OS_WIN
 #ifndef NOMINMAX
@@ -27,11 +30,26 @@ namespace {
 // "ok" and a newline, given before the paths are opened.
 constexpr int kProtocolVersion = 1;
 constexpr char kAnswer[] = "ok\n";
+// How long the answer may take to get to a start that waits for it.
+constexpr int kAnswerWriteMs = 1000;
 
 #ifndef Q_OS_WIN
 // How long to try a socket file left behind before taking it over.
 constexpr int kStaleProbeMs = 200;
 #endif
+
+// The paths of a request; none when it has none, or is not one.
+QStringList PathsOf(const QByteArray& line)
+{
+    const QJsonObject request = QJsonDocument::fromJson(line).object();
+    QStringList paths;
+    for (const QJsonValue& path : request.value(QStringLiteral("paths")).toArray()) {
+        if (path.isString()) {
+            paths << path.toString();
+        }
+    }
+    return paths;
+}
 
 }  // namespace
 
@@ -60,12 +78,38 @@ QString SingleInstance::NameFor(const QString& config_dir)
     return QStringLiteral("tsuzuku-") + QString::fromLatin1(hash.left(16));
 }
 
-bool SingleInstance::Forward(const QStringList& paths, int timeout_ms)
+SingleInstance::Role SingleInstance::Start(const QStringList& paths, int timeout_ms)
+{
+    for (int attempt = 0; attempt < kStartAttempts; ++attempt) {
+        if (attempt > 0) {
+            WaitBeforeRetry();
+        }
+        switch (Forward(paths, timeout_ms)) {
+            case ForwardResult::Answered:
+                return Role::Forwarded;
+            case ForwardResult::NoAnswer:
+                return Role::Alone;  // sent already: not again
+            case ForwardResult::NotListening:
+                break;
+        }
+        if (Listen()) {
+            return Role::Primary;
+        }
+    }
+    return Role::Alone;
+}
+
+void SingleInstance::WaitBeforeRetry()
+{
+    QThread::msleep(kRetryDelayMs);
+}
+
+SingleInstance::ForwardResult SingleInstance::Forward(const QStringList& paths, int timeout_ms)
 {
     QLocalSocket socket;
     socket.connectToServer(name_);
     if (!socket.waitForConnected(timeout_ms)) {
-        return false;
+        return ForwardResult::NotListening;
     }
 #ifdef Q_OS_WIN
     // Windows lets only the program in front bring a window to the front:
@@ -79,19 +123,24 @@ bool SingleInstance::Forward(const QStringList& paths, int timeout_ms)
     const QJsonObject request{{QStringLiteral("version"), kProtocolVersion},
                               {QStringLiteral("paths"), absolute}};
     socket.write(QJsonDocument(request).toJson(QJsonDocument::Compact) + '\n');
+    // Closed without an answer: a program that is closing.
+    const auto failed = [&socket] {
+        return socket.state() == QLocalSocket::ConnectedState ? ForwardResult::NoAnswer
+                                                              : ForwardResult::NotListening;
+    };
     const QDeadlineTimer deadline(timeout_ms);
     if (!socket.waitForBytesWritten(static_cast<int>(deadline.remainingTime()))) {
-        return false;
+        return failed();
     }
     QByteArray answer;
     while (!answer.contains('\n')) {
         if (deadline.hasExpired() ||
             !socket.waitForReadyRead(static_cast<int>(deadline.remainingTime()))) {
-            return false;
+            return failed();
         }
         answer += socket.readAll();
     }
-    return answer == kAnswer;
+    return answer == kAnswer ? ForwardResult::Answered : ForwardResult::NoAnswer;
 }
 
 bool SingleInstance::Listen()
@@ -150,16 +199,20 @@ void SingleInstance::OnReadyRead(QLocalSocket* socket)
     if (!socket->canReadLine()) {
         return;  // the rest is on its way
     }
-    const QJsonObject request = QJsonDocument::fromJson(socket->readLine()).object();
-    QStringList paths;
-    for (const QJsonValue& path : request.value(QStringLiteral("paths")).toArray()) {
-        if (path.isString()) {
-            paths << path.toString();
-        }
-    }
+    const QStringList paths = PathsOf(socket->readLine());
     // Answered first, so that the other start does not wait for the opening.
+    // A start that gave up waiting has closed its end and opens its own
+    // window: the answer does not get there, and the paths are not opened
+    // here. (On Windows such a request does not even arrive.)
     socket->write(kAnswer);
-    socket->flush();
+    if (!socket->waitForBytesWritten(kAnswerWriteMs)) {
+        qCInfo(lcApp).noquote() << "Another start gave up waiting and opened its own window; "
+                                   "not opened here:"
+                                << (paths.isEmpty() ? QStringLiteral("(no path)")
+                                                    : paths.join(QStringLiteral("; ")));
+        socket->abort();
+        return;
+    }
     socket->disconnectFromServer();
     emit OpenRequested(paths);
 }

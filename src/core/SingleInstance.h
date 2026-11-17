@@ -19,8 +19,27 @@ class SingleInstance : public QObject {
 
 public:
     // How long a new start waits for the running program to answer; past
-    // it (the program is stuck or closing), it opens its own window.
+    // it (the program is stuck), it opens its own window.
     static constexpr int kAnswerTimeoutMs = 3000;
+    // Another start of the same moment, or a program that is closing, can
+    // hold the name for a moment without listening: Start() tries this many
+    // times, kRetryDelayMs apart.
+    static constexpr int kStartAttempts = 6;
+    static constexpr int kRetryDelayMs = 200;
+
+    enum class ForwardResult {
+        Answered,      // the running program took the paths
+        NotListening,  // none listens, or it closed the connection without answering
+        NoAnswer,      // the paths were sent but not answered in time
+    };
+
+    // What a start does, after Start().
+    enum class Role {
+        Forwarded,  // the running program took the paths: this start ends
+        Primary,    // none runs: this one opens its window and takes later starts
+        Alone,      // one runs but does not answer: this one opens its own
+                    // window, and takes no requests
+    };
 
     // name: NameFor() of the data location (any name in tests).
     explicit SingleInstance(QString name, QObject* parent = nullptr);
@@ -30,19 +49,27 @@ public:
     // any way, gives the same name.
     static QString NameFor(const QString& config_dir);
 
-    // Hands paths (made absolute here) to the program that listens: true
-    // once it answered. Without paths it only comes to the front. False when
-    // none listens, or it did not answer within timeout_ms. Blocks; it uses
-    // no event loop.
-    bool Forward(const QStringList& paths, int timeout_ms = kAnswerTimeoutMs);
+    // Hands paths to the running program, or else takes the name. Paths
+    // that got no answer are not sent again, and the running program leaves
+    // them alone once this start gave up: they are not opened twice. Blocks;
+    // it uses no event loop.
+    Role Start(const QStringList& paths, int timeout_ms = kAnswerTimeoutMs);
 
+    // Hands paths (made absolute here) to the program that listens and waits
+    // for its answer, at most timeout_ms. Without paths it only comes to the
+    // front. Blocks; it uses no event loop.
+    ForwardResult Forward(const QStringList& paths, int timeout_ms = kAnswerTimeoutMs);
     // Takes the requests of later starts (OpenRequested()), from this user
-    // only; false when another program listens already.
+    // only; false when another program holds the name already.
     bool Listen();
 
 signals:
     // A later start asked to open paths (absolute); none: just come to the front.
     void OpenRequested(const QStringList& paths);
+
+protected:
+    // Between two attempts of Start().
+    virtual void WaitBeforeRetry();
 
 private:
     void OnNewConnection();

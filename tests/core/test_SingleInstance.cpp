@@ -5,13 +5,24 @@
 #include <QTest>
 #include <QUuid>
 
+#include <functional>
 #include <future>
 
 #include "core/SingleInstance.h"
 
+#ifdef Q_OS_WIN
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
+
 namespace tsuzuku {
 
 namespace {
+
+using ForwardResult = SingleInstance::ForwardResult;
+using Role = SingleInstance::Role;
 
 // A name no running Tsuzuku uses.
 QString TestName()
@@ -19,10 +30,19 @@ QString TestName()
     return QStringLiteral("tsuzuku-test-") + QUuid::createUuid().toString(QUuid::Id128);
 }
 
+QStringList Absolute(const QStringList& paths)
+{
+    QStringList absolute;
+    for (const QString& path : paths) {
+        absolute << QFileInfo(path).absoluteFilePath();
+    }
+    return absolute;
+}
+
 // Forward() waits for the answer, which the instance listening in this
 // (the main) thread gives from the event loop: it runs on another thread.
-std::future<bool> ForwardLater(const QString& name, const QStringList& paths,
-                               int timeout_ms = SingleInstance::kAnswerTimeoutMs)
+std::future<ForwardResult> ForwardLater(const QString& name, const QStringList& paths,
+                                        int timeout_ms = SingleInstance::kAnswerTimeoutMs)
 {
     return std::async(std::launch::async, [name, paths, timeout_ms] {
         SingleInstance client(name);
@@ -31,12 +51,41 @@ std::future<bool> ForwardLater(const QString& name, const QStringList& paths,
 }
 
 // Processes events until the future is ready.
-bool WaitFor(std::future<bool>& result)
+template <typename T>
+bool WaitFor(std::future<T>& result)
 {
     return QTest::qWaitFor(
         [&result] { return result.wait_for(std::chrono::seconds(0)) == std::future_status::ready; },
         10000);
 }
+
+// Does what the test says between the attempts of Start(), instead of waiting.
+class TestInstance : public SingleInstance {
+public:
+    using SingleInstance::SingleInstance;
+
+    std::function<void()> on_retry;
+    int retries = 0;
+
+protected:
+    void WaitBeforeRetry() override
+    {
+        ++retries;
+        if (on_retry) {
+            on_retry();
+        }
+    }
+};
+
+#ifdef Q_OS_WIN
+// Holds the name as another program does while it starts or closes: the
+// mutex without a server.
+HANDLE HoldName(const QString& name)
+{
+    const QString mutex_name = QStringLiteral("Local\\") + name;
+    return CreateMutexW(nullptr, FALSE, reinterpret_cast<const wchar_t*>(mutex_name.utf16()));
+}
+#endif
 
 }  // namespace
 
@@ -46,8 +95,16 @@ class TestSingleInstance : public QObject {
 private slots:
     void forward_toTheRunningOne_handsOverAbsolutePathsAndIsAnswered();
     void forward_withoutPaths_asksToComeToTheFront();
-    void forward_noneRunning_returnsFalse();
-    void forward_noAnswer_returnsFalseAfterTheTimeout();
+    void forward_noneRunning_isNotListening();
+    void forward_noAnswer_isNoAnswerAfterTheTimeout();
+    void forward_closedWithoutAnswer_isNotListening();
+    void start_noneRunning_isPrimaryAndTakesLaterStarts();
+    void start_oneRunning_forwardsThePaths();
+    void start_noAnswer_isAloneAndThePathsAreNotOpenedLater();
+#ifdef Q_OS_WIN
+    void start_nameHeldForAMoment_triesAgainAndIsPrimary();
+    void start_nameHeldThroughout_isAloneAfterTheAttempts();
+#endif
     void listen_whileAnotherListens_fails();
     void nameFor_dataFolders_sameFolderSameName();
 };
@@ -58,15 +115,12 @@ void TestSingleInstance::forward_toTheRunningOne_handsOverAbsolutePathsAndIsAnsw
     SingleInstance server(name);
     QVERIFY(server.Listen());
     QSignalSpy requested(&server, &SingleInstance::OpenRequested);
-    const QString absolute = QFileInfo(QStringLiteral("D:/漫畫/作品A")).absoluteFilePath();
-    std::future<bool> forwarded =
-        ForwardLater(name, {QStringLiteral("relative/001.jpg"), QStringLiteral("D:/漫畫/作品A")});
+    const QStringList paths{QStringLiteral("relative/001.jpg"), QStringLiteral("D:/漫畫/作品A")};
+    std::future<ForwardResult> forwarded = ForwardLater(name, paths);
     QVERIFY(WaitFor(forwarded));
-    QVERIFY(forwarded.get());
+    QCOMPARE(forwarded.get(), ForwardResult::Answered);
     QCOMPARE(requested.count(), 1);
-    QCOMPARE(
-        requested[0][0].toStringList(),
-        (QStringList{QFileInfo(QStringLiteral("relative/001.jpg")).absoluteFilePath(), absolute}));
+    QCOMPARE(requested[0][0].toStringList(), Absolute(paths));
 }
 
 void TestSingleInstance::forward_withoutPaths_asksToComeToTheFront()
@@ -75,30 +129,132 @@ void TestSingleInstance::forward_withoutPaths_asksToComeToTheFront()
     SingleInstance server(name);
     QVERIFY(server.Listen());
     QSignalSpy requested(&server, &SingleInstance::OpenRequested);
-    std::future<bool> forwarded = ForwardLater(name, {});
+    std::future<ForwardResult> forwarded = ForwardLater(name, {});
     QVERIFY(WaitFor(forwarded));
-    QVERIFY(forwarded.get());
+    QCOMPARE(forwarded.get(), ForwardResult::Answered);
     QCOMPARE(requested.count(), 1);
     QVERIFY(requested[0][0].toStringList().isEmpty());
 }
 
-void TestSingleInstance::forward_noneRunning_returnsFalse()
+void TestSingleInstance::forward_noneRunning_isNotListening()
 {
     SingleInstance client(TestName());
-    QVERIFY(!client.Forward({QStringLiteral("D:/a.jpg")}));
+    QCOMPARE(client.Forward({QStringLiteral("D:/a.jpg")}), ForwardResult::NotListening);
 }
 
-void TestSingleInstance::forward_noAnswer_returnsFalseAfterTheTimeout()
+void TestSingleInstance::forward_noAnswer_isNoAnswerAfterTheTimeout()
 {
-    // A program that takes the connection but never answers (stuck, or
-    // closing): the new start opens its own window instead.
+    // A program that takes the connection but never answers (stuck).
     const QString name = TestName();
     QLocalServer silent;
     QVERIFY(silent.listen(name));
-    std::future<bool> forwarded = ForwardLater(name, {QStringLiteral("D:/a.jpg")}, 200);
+    std::future<ForwardResult> forwarded = ForwardLater(name, {QStringLiteral("D:/a.jpg")}, 200);
     QVERIFY(WaitFor(forwarded));
-    QVERIFY(!forwarded.get());
+    QCOMPARE(forwarded.get(), ForwardResult::NoAnswer);
 }
+
+void TestSingleInstance::forward_closedWithoutAnswer_isNotListening()
+{
+    // A program that is closing: it drops the connection without answering.
+    const QString name = TestName();
+    QLocalServer closing;
+    QVERIFY(closing.listen(name));
+    connect(&closing, &QLocalServer::newConnection, &closing, [&closing] {
+        while (QLocalSocket* socket = closing.nextPendingConnection()) {
+            socket->abort();
+            socket->deleteLater();
+        }
+    });
+    std::future<ForwardResult> forwarded = ForwardLater(name, {QStringLiteral("D:/a.jpg")});
+    QVERIFY(WaitFor(forwarded));
+    QCOMPARE(forwarded.get(), ForwardResult::NotListening);
+}
+
+void TestSingleInstance::start_noneRunning_isPrimaryAndTakesLaterStarts()
+{
+    const QString name = TestName();
+    SingleInstance first(name);
+    QCOMPARE(first.Start({}), Role::Primary);
+    QSignalSpy requested(&first, &SingleInstance::OpenRequested);
+    std::future<ForwardResult> forwarded = ForwardLater(name, {QStringLiteral("D:/a.jpg")});
+    QVERIFY(WaitFor(forwarded));
+    QCOMPARE(forwarded.get(), ForwardResult::Answered);
+    QCOMPARE(requested.count(), 1);
+}
+
+void TestSingleInstance::start_oneRunning_forwardsThePaths()
+{
+    const QString name = TestName();
+    SingleInstance server(name);
+    QVERIFY(server.Listen());
+    QSignalSpy requested(&server, &SingleInstance::OpenRequested);
+    const QStringList paths{QStringLiteral("D:/漫畫/作品A")};
+    std::future<Role> started = std::async(std::launch::async, [name, paths] {
+        SingleInstance client(name);
+        return client.Start(paths);
+    });
+    QVERIFY(WaitFor(started));
+    QCOMPARE(started.get(), Role::Forwarded);
+    QCOMPARE(requested.count(), 1);
+    QCOMPARE(requested[0][0].toStringList(), Absolute(paths));
+}
+
+void TestSingleInstance::start_noAnswer_isAloneAndThePathsAreNotOpenedLater()
+{
+    // The running program is busy (its event loop does not run here) while
+    // a start waits: the start gives up, opens its own window, and does not
+    // send its paths again. When the running program gets to the request,
+    // it leaves it alone: the paths are not opened twice.
+    const QString name = TestName();
+    SingleInstance running(name);
+    QVERIFY(running.Listen());
+    QSignalSpy requested(&running, &SingleInstance::OpenRequested);
+    {
+        TestInstance late(name);
+        QCOMPARE(late.Start({QStringLiteral("D:/a.jpg")}, 200), Role::Alone);
+        QCOMPARE(late.retries, 0);
+    }
+    // The requests are taken in order: by the answer to a start that
+    // waits, the one of the start that gave up has been left alone.
+    const QStringList paths{QStringLiteral("D:/b.jpg")};
+    std::future<ForwardResult> forwarded = ForwardLater(name, paths);
+    QVERIFY(WaitFor(forwarded));
+    QCOMPARE(forwarded.get(), ForwardResult::Answered);
+    QCOMPARE(requested.count(), 1);
+    QCOMPARE(requested[0][0].toStringList(), Absolute(paths));
+}
+
+#ifdef Q_OS_WIN
+void TestSingleInstance::start_nameHeldForAMoment_triesAgainAndIsPrimary()
+{
+    // Another start of the same moment took the name but does not listen
+    // yet, or a closing program still holds it: tried again, this start
+    // takes the name once it is free.
+    const QString name = TestName();
+    HANDLE held = HoldName(name);
+    QVERIFY(held != nullptr);
+    TestInstance start(name);
+    start.on_retry = [&held] {
+        if (held != nullptr) {
+            CloseHandle(held);
+            held = nullptr;
+        }
+    };
+    QCOMPARE(start.Start({QStringLiteral("D:/a.jpg")}), Role::Primary);
+    QCOMPARE(start.retries, 1);
+}
+
+void TestSingleInstance::start_nameHeldThroughout_isAloneAfterTheAttempts()
+{
+    const QString name = TestName();
+    HANDLE held = HoldName(name);
+    QVERIFY(held != nullptr);
+    TestInstance start(name);
+    QCOMPARE(start.Start({QStringLiteral("D:/a.jpg")}), Role::Alone);
+    QCOMPARE(start.retries, SingleInstance::kStartAttempts - 1);
+    CloseHandle(held);
+}
+#endif
 
 void TestSingleInstance::listen_whileAnotherListens_fails()
 {

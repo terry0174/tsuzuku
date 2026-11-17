@@ -5,7 +5,6 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QMessageBox>
-#include <QThread>
 #include <QTimer>
 
 #include <memory>
@@ -22,11 +21,6 @@ namespace {
 
 // How long --screenshot waits for the window to lay out and paint.
 constexpr int kScreenshotDelayMs = 500;
-
-// When another start of the same moment took the requests of later starts
-// but does not answer yet, the paths are handed again this often.
-constexpr int kForwardRetries = 5;
-constexpr int kForwardRetryMs = 200;
 // How long --screenshot waits at most for the folder to be listed and the
 // thumbnails in view to be made.
 constexpr int kScreenshotLoadingTimeoutMs = 10000;
@@ -82,21 +76,17 @@ int main(int argc, char* argv[])
         !command_line.options.show_version && command_line.options.screenshot_path.isEmpty()) {
         instance = std::make_unique<tsuzuku::SingleInstance>(
             tsuzuku::SingleInstance::NameFor(application.GetPaths().GetConfigDir()));
-        if (instance->Forward(command_line.options.paths)) {
-            return 0;
-        }
-        if (!instance->Listen()) {
-            // Another start of the same moment listens: it answers shortly.
-            for (int i = 0; i < kForwardRetries; ++i) {
-                QThread::msleep(kForwardRetryMs);
-                if (instance->Forward(command_line.options.paths)) {
-                    return 0;
-                }
-            }
-            instance_warning = QStringLiteral(
-                "Another Tsuzuku with the same data folder runs but does not answer; this one "
-                "opens its own window and does not take the requests of later starts");
-            instance.reset();
+        switch (instance->Start(command_line.options.paths)) {
+            case tsuzuku::SingleInstance::Role::Forwarded:
+                return 0;
+            case tsuzuku::SingleInstance::Role::Primary:
+                break;
+            case tsuzuku::SingleInstance::Role::Alone:
+                instance_warning = QStringLiteral(
+                    "Another Tsuzuku with the same data folder runs but does not answer; this one "
+                    "opens its own window and does not take the requests of later starts");
+                instance.reset();
+                break;
         }
     }
 
@@ -174,5 +164,9 @@ int main(int argc, char* argv[])
                                [&window, path] { SaveScreenshotAndExit(window, path); });
         });
     }
-    return app.exec();
+    const int exit_code = app.exec();
+    // Closing: later starts no longer wait for this program, which cannot
+    // answer any more, but take its place (the settings are saved already).
+    instance.reset();
+    return exit_code;
 }
