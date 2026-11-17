@@ -168,7 +168,9 @@ private:
     // is done or canceled.
     void StartJob(FileJob::Work work, const QString& title, const QString& doing,
                   std::function<void()> finished);
-    void OnPasteFinished(const TransferResult& result, bool from_cut, const QString& folder);
+    // from_clipboard: what the clipboard had, the files pasted.
+    void OnPasteFinished(const TransferResult& result, const ClipboardFiles& from_clipboard,
+                         const QString& folder);
     // Lists the folder again, then selects the items at paths.
     void RefreshSelecting(const QStringList& paths);
     // Renames the item at path, called old_name, to name; or says why not.

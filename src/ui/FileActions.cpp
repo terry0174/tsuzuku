@@ -498,13 +498,13 @@ void FileActions::Paste()
     if (!go_on || plan.items.isEmpty()) {
         return;  // canceled; or skipped all, or cut and pasted where they are
     }
-    const bool from_cut = files.cut;
     auto result = std::make_shared<TransferResult>();
     IFileSystemShell& shell = shell_;
     StartJob([plan, result,
               &shell](IJobControl& control) { *result = FileTransfer(shell).Run(plan, control); },
-             from_cut ? tr("Moving") : tr("Copying"), from_cut ? tr("Moving %1") : tr("Copying %1"),
-             [this, result, from_cut, folder] { OnPasteFinished(*result, from_cut, folder); });
+             files.cut ? tr("Moving") : tr("Copying"),
+             files.cut ? tr("Moving %1") : tr("Copying %1"),
+             [this, result, files, folder] { OnPasteFinished(*result, files, folder); });
 }
 
 void FileActions::Undo()
@@ -568,14 +568,18 @@ void FileActions::StartJob(FileJob::Work work, const QString& title, const QStri
     ui_.ShowProgress(*job_, title, doing);
 }
 
-void FileActions::OnPasteFinished(const TransferResult& result, bool from_cut,
-                                  const QString& folder)
+void FileActions::OnPasteFinished(const TransferResult& result,
+                                  const ClipboardFiles& from_clipboard, const QString& folder)
 {
     undo_.AddTransfer(result);
-    if (from_cut && !result.done.isEmpty()) {
-        // As in Explorer: moved, they cannot be pasted a second time.
-        clipboard_.Clear();
-        OnClipboardChanged();
+    if (from_clipboard.cut && !result.done.isEmpty()) {
+        // As in Explorer: moved, they cannot be pasted a second time. Only
+        // they: what was copied while they moved stays.
+        const ClipboardFiles now = clipboard_.GetFiles();
+        if (now.cut && now.paths == from_clipboard.paths) {
+            clipboard_.Clear();
+            OnClipboardChanged();
+        }
     }
     if (!result.failed.isEmpty()) {
         ui_.ShowPasteFailures(result.failed, result.mode == TransferMode::Move);

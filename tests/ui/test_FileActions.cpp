@@ -168,6 +168,7 @@ private slots:
     void undo_oneAfterAnother_namesEachInTheMenu();
     void undo_itemGone_saysWhyAndDropsIt();
     void undo_someFail_canBeTriedAgain();
+    void paste_cutAndClipboardChangedMeanwhile_keepsTheNewContent();
 
 private:
     QString Data(const QString& name) const { return data_->filePath(name); }
@@ -581,6 +582,21 @@ void TestFileActions::undo_itemGone_saysWhyAndDropsIt()
     QVERIFY(ui_.progress_titles.isEmpty());
     QVERIFY(!Action("action_global_undo")->isEnabled());
     QVERIFY(!QFileInfo::exists(Data(QStringLiteral("02.png"))));
+}
+
+void TestFileActions::paste_cutAndClipboardChangedMeanwhile_keepsTheNewContent()
+{
+    // While a long move runs, the user copies something else: that stays on
+    // the clipboard.
+    PutOnClipboard({Other(QStringLiteral("a.png"))}, true);
+    NavigateAndWait();
+    ui_.on_progress = [this](FileJob& /*job*/) {
+        PutOnClipboard({Other(QStringLiteral("第1卷"))}, false);
+    };
+    PasteAndWait();
+    QVERIFY(QFileInfo::exists(Data(QStringLiteral("a.png"))));
+    QCOMPARE(clipboard_.files.paths, QStringList{Other(QStringLiteral("第1卷"))});
+    QVERIFY(!clipboard_.files.cut);
 }
 
 void TestFileActions::undo_someFail_canBeTriedAgain()
