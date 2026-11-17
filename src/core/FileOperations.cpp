@@ -10,6 +10,7 @@
 
 #include "core/FileJob.h"
 #include "diagnostics/LogCategories.h"
+#include "utils/Paths.h"
 
 #ifdef Q_OS_WIN
 #ifndef NOMINMAX
@@ -38,13 +39,6 @@ QStringList NativePaths(const QStringList& paths)
         native << QDir::toNativeSeparators(path);
     }
     return native;
-}
-
-// Whether there is an item at path, a link that leads nowhere included.
-bool ItemExists(const QString& path)
-{
-    const QFileInfo info(path);
-    return info.exists() || info.isSymLink() || info.isJunction();
 }
 
 // What the trash keeps of the item at trash_path so that it lists it, if

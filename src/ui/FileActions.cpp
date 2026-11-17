@@ -22,6 +22,7 @@
 #include "ui/ErrorText.h"
 #include "ui/FileProgressDialog.h"
 #include "ui/ThumbnailPanel.h"
+#include "utils/Paths.h"
 #include "utils/TaskScheduler.h"
 #include "vfs/ContentNavigator.h"
 
@@ -95,13 +96,8 @@ QString UndoText(const UndoEntry* entry)
 // Whether path is in folder (not in a folder inside it).
 bool IsIn(const QString& path, const QString& folder)
 {
-#ifdef Q_OS_WIN
-    constexpr Qt::CaseSensitivity kCase = Qt::CaseInsensitive;
-#else
-    constexpr Qt::CaseSensitivity kCase = Qt::CaseSensitive;
-#endif
     return QDir::cleanPath(QFileInfo(path).absolutePath())
-               .compare(QDir::cleanPath(folder), kCase) == 0;
+               .compare(QDir::cleanPath(folder), kPathCase) == 0;
 }
 
 // The failed items for a message: the first kListedFailures, a line each.

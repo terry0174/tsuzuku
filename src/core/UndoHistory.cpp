@@ -9,34 +9,22 @@
 
 #include "core/FileJob.h"
 #include "diagnostics/LogCategories.h"
+#include "utils/Paths.h"
 
 namespace tsuzuku {
 
 namespace {
-
-#ifdef Q_OS_WIN
-constexpr Qt::CaseSensitivity kPathCase = Qt::CaseInsensitive;
-#else
-constexpr Qt::CaseSensitivity kPathCase = Qt::CaseSensitive;
-#endif
 
 QString Native(const QString& path)
 {
     return QDir::toNativeSeparators(path);
 }
 
-// Whether there is an item at path, a link that leads nowhere included.
-bool Exists(const QString& path)
-{
-    const QFileInfo info(path);
-    return info.exists() || info.isSymLink() || info.isJunction();
-}
-
 // Whether an item other than the one at self is at path: where the case of
 // a name does not count, the old name of a change of case is the item itself.
 bool IsTakenByAnother(const QString& path, const QString& self)
 {
-    return Exists(path) && QFileInfo(path) != QFileInfo(self);
+    return ItemExists(path) && QFileInfo(path) != QFileInfo(self);
 }
 
 QString NotThere(const QString& path)
@@ -136,7 +124,7 @@ QString UndoHistory::Check(const UndoEntry& entry)
     // The places the items leave before the items replaced go back there.
     QStringList freed;
     for (const TransferredItem& item : entry.items) {
-        if (!Exists(item.target)) {
+        if (!ItemExists(item.target)) {
             return NotThere(item.target);
         }
         const bool goes_back =
@@ -147,13 +135,13 @@ QString UndoHistory::Check(const UndoEntry& entry)
         freed << item.target;
     }
     for (const TrashedItem& item : entry.trashed) {
-        if (item.trash_path.isEmpty() || !Exists(item.trash_path)) {
+        if (item.trash_path.isEmpty() || !ItemExists(item.trash_path)) {
             return NotInTrash(item.path);
         }
         const bool freed_first = std::any_of(
             freed.cbegin(), freed.cend(),
             [&item](const QString& path) { return path.compare(item.path, kPathCase) == 0; });
-        if (Exists(item.path) && !freed_first) {
+        if (ItemExists(item.path) && !freed_first) {
             return Taken(item.path);
         }
     }

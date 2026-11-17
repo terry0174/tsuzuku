@@ -15,6 +15,7 @@
 
 #include "core/FileJob.h"
 #include "diagnostics/LogCategories.h"
+#include "utils/Paths.h"
 
 namespace tsuzuku {
 
@@ -24,22 +25,9 @@ namespace {
 // works, within a large file (an archive).
 constexpr qint64 kCopyBlockBytes = 1024 * 1024;
 
-#ifdef Q_OS_WIN
-constexpr Qt::CaseSensitivity kPathCase = Qt::CaseInsensitive;
-#else
-constexpr Qt::CaseSensitivity kPathCase = Qt::CaseSensitive;
-#endif
-
 QString Native(const QString& path)
 {
     return QDir::toNativeSeparators(path);
-}
-
-// Whether there is an item at path, a link that leads nowhere included.
-bool Exists(const QString& path)
-{
-    const QFileInfo info(path);
-    return info.exists() || info.isSymLink() || info.isJunction();
 }
 
 // A link to a folder is not followed when copying: it could lead anywhere,
@@ -98,7 +86,7 @@ std::pair<QString, QString> SplitName(const QString& name, bool is_folder)
 // they are on Windows and, mostly, on macOS.
 bool IsFree(const QString& folder, const QString& name, const QSet<QString>& taken)
 {
-    return !taken.contains(name.toCaseFolded()) && !Exists(QDir(folder).filePath(name));
+    return !taken.contains(name.toCaseFolded()) && !ItemExists(QDir(folder).filePath(name));
 }
 
 // "001 - Copy.jpg", then "001 - Copy (2).jpg", as Explorer names a copy in the
@@ -292,7 +280,7 @@ Runner::Outcome Runner::RunItem(const ItemWork& work)
     control_.Report(progress_);
     // The item of the same name: to the trash when it is replaced, else it
     // is never written over (it took the name since the plan).
-    if (Exists(item.target)) {
+    if (ItemExists(item.target)) {
         if (!item.replace) {
             return Fail(item, QCoreApplication::translate(
                                   "FileTransfer", "An item with the same name is there already."));
@@ -325,7 +313,7 @@ Runner::Outcome Runner::RunItem(const ItemWork& work)
     // program may take the name after the check above.
     bool made = false;
     const bool finished = CopyEntries(item, work.entries, &error, &made);
-    const bool part_there = made && Exists(item.target);
+    const bool part_there = made && ItemExists(item.target);
     if (move_ && (!finished || !error.isEmpty())) {
         // Not all of it moved: none of it does. The source is as it was.
         QString cleanup_error;
@@ -530,7 +518,7 @@ TransferPlan FileTransfer::Plan(const QStringList& sources, const QString& folde
             // Two items of the same name from different folders.
             name = FreeNumberedName(folder, name, info.isDir(), taken);
         } else {
-            item.conflict = Exists(QDir(folder).filePath(name));
+            item.conflict = ItemExists(QDir(folder).filePath(name));
         }
         item.target = QDir(folder).filePath(name);
         taken.insert(name.toCaseFolded());

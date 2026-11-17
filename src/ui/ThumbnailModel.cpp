@@ -6,6 +6,7 @@
 #include <QStringList>
 
 #include "ui/ErrorText.h"
+#include "utils/Paths.h"
 
 namespace tsuzuku {
 
@@ -20,16 +21,11 @@ bool HasOwnIcon(const QString& extension)
     return extension == u"exe" || extension == u"lnk" || extension == u"ico" || extension == u"url";
 }
 
-// How a cut item is looked up: on Windows, names that differ in case only
-// are the same item.
+// How a cut item is looked up: as the file system compares paths.
 QString CutKey(const QString& path)
 {
     const QString clean = QDir::cleanPath(path);
-#ifdef Q_OS_WIN
-    return clean.toCaseFolded();
-#else
-    return clean;
-#endif
+    return kPathCase == Qt::CaseInsensitive ? clean.toCaseFolded() : clean;
 }
 
 // What changes in a row when its thumbnail does.

@@ -551,6 +551,7 @@ tsuzuku/
 │   │   └── DebugOverlay.h/cpp            # 除錯覆蓋層
 │   └── utils/                            # 工具類別
 │       ├── NaturalSort.h/cpp             # 自然排序（數字依數值，其他文字以 QCollator）
+│       ├── Paths.h                       # 路徑的比較（Windows 不分大小寫）、項目是否存在（含指向不存在的連結）
 │       └── TaskScheduler.h/cpp           # 背景工作排程（讀取與解碼兩組 QThreadPool：優先順序、取消）
 ├── resources/                            # 資源檔
 │   ├── icons/                            # 介面的圖示（自行繪製的 SVG）
