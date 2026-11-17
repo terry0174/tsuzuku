@@ -88,6 +88,7 @@ private slots:
     void applyFontSize_size_changesTheWholeProgram();
     void applyFontSize_zero_restoresTheSystemSize();
     void applyFontSize_withTheTheme_reachesTheWidgetsOfOpenWindows();
+    void applyFontSize_size_keepsTheAboutTitleLarger();
     void applyTheme_dark_usesFusionAndTheDarkPalette();
     void applyTheme_light_usesTheLightPalette();
     void applyTheme_switching_replacesTheColors();
@@ -165,6 +166,18 @@ void TestAppearance::applyFontSize_withTheTheme_reachesTheWidgetsOfOpenWindows()
     QTRY_COMPARE(label->font().pointSize(), 21);
     ApplyFontSize(0);
     QTRY_COMPARE(field->font().pointSize(), QApplication::font().pointSize());
+}
+
+void TestAppearance::applyFontSize_size_keepsTheAboutTitleLarger()
+{
+    // The style sheet sets the size of every widget; the title of "About"
+    // (QLabel "title") stays half as large again.
+    const auto restore = qScopeGuard([] { ApplyFontSize(0); });
+    ApplyFontSize(20);
+    QLabel title;
+    title.setObjectName(QStringLiteral("title"));
+    title.ensurePolished();
+    QCOMPARE(title.font().pointSize(), 30);
 }
 
 void TestAppearance::applyTheme_dark_usesFusionAndTheDarkPalette()
