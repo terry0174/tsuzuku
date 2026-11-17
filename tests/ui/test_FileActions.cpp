@@ -167,6 +167,7 @@ private slots:
     void undo_move_movesThemBack();
     void undo_oneAfterAnother_namesEachInTheMenu();
     void undo_itemGone_saysWhyAndDropsIt();
+    void undo_someFail_canBeTriedAgain();
 
 private:
     QString Data(const QString& name) const { return data_->filePath(name); }
@@ -580,6 +581,27 @@ void TestFileActions::undo_itemGone_saysWhyAndDropsIt()
     QVERIFY(ui_.progress_titles.isEmpty());
     QVERIFY(!Action("action_global_undo")->isEnabled());
     QVERIFY(!QFileInfo::exists(Data(QStringLiteral("02.png"))));
+}
+
+void TestFileActions::undo_someFail_canBeTriedAgain()
+{
+    // A file held open cannot go back yet; once it can, Ctrl+Z again.
+    shell_.trash_folder = Trash();
+    NavigateAndWait();
+    Select({1, 2});
+    DeleteAndWait();
+    shell_.failing.insert(Data(QStringLiteral("01.png")));
+    UndoAndWait();
+    QCOMPARE(ui_.undo_failures.size(), 1);
+    QCOMPARE(ui_.undo_failures[0].path, Data(QStringLiteral("01.png")));
+    QVERIFY(QFileInfo::exists(Data(QStringLiteral("02.png"))));
+    QAction* undo = Action("action_global_undo");
+    QVERIFY(undo->isEnabled());
+    QCOMPARE(undo->text(), QStringLiteral("&Undo Delete"));
+    shell_.failing.clear();
+    UndoAndWait();
+    QVERIFY(QFileInfo::exists(Data(QStringLiteral("01.png"))));
+    QVERIFY(!undo->isEnabled());
 }
 
 void TestFileActions::paste_someFail_showsTheFailures()

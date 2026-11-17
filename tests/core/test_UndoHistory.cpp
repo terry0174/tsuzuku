@@ -87,6 +87,7 @@ private slots:
     void undo_pasteThatReplaced_restoresTheItemsReplaced();
     void undo_oneAfterAnother_goesBackStepByStep();
     void undo_failure_isReportedAndTheRestUndone();
+    void undo_canceled_leavesTheRestToUndo();
     void check_itemNotThere_explains();
     void check_placeTaken_explains();
     void check_notInTheTrash_explains();
@@ -374,6 +375,41 @@ void TestUndoHistory::undo_failure_isReportedAndTheRestUndone()
     QCOMPARE(result.failed[0].path, Path(QStringLiteral("a/001.jpg")));
     QCOMPARE(result.failed[0].reason, QStringLiteral("in use"));
     QCOMPARE(result.restored, QStringList{Path(QStringLiteral("a/002.jpg"))});
+    QVERIFY(Exists(Path(QStringLiteral("a/002.jpg"))));
+    // Left to undo again, once it can be.
+    QCOMPARE(result.left.kind, UndoEntry::Kind::Trash);
+    QVERIFY(result.left.items.isEmpty());
+    QCOMPARE(result.left.trashed.size(), 1);
+    QCOMPARE(result.left.trashed[0].path, Path(QStringLiteral("a/001.jpg")));
+}
+
+void TestUndoHistory::undo_canceled_leavesTheRestToUndo()
+{
+    CreateFile(Path(QStringLiteral("a/001.jpg")));
+    CreateFile(Path(QStringLiteral("a/002.jpg")));
+    FakeShell shell;
+    shell.trash_folder = Path(QStringLiteral("trash"));
+    FileOperations operations(shell);
+    UndoHistory history(shell);
+    history.AddDeletion(operations.Delete(
+        {Path(QStringLiteral("a/001.jpg")), Path(QStringLiteral("a/002.jpg"))}, true));
+    FakeJobControl control;
+    control.cancel_when = [this](const FileProgress& progress) {
+        return progress.current == Path(QStringLiteral("a/002.jpg"));
+    };
+    const UndoResult result = history.Undo(history.TakeLast(), control);
+    QVERIFY(result.canceled);
+    QCOMPARE(result.restored, QStringList{Path(QStringLiteral("a/001.jpg"))});
+    QVERIFY(!Exists(Path(QStringLiteral("a/002.jpg"))));
+    QCOMPARE(result.left.trashed.size(), 1);
+    QCOMPARE(result.left.trashed[0].path, Path(QStringLiteral("a/002.jpg")));
+    // What was left can be undone after.
+    history.Add(result.left);
+    QVERIFY(history.CanUndo());
+    const UndoEntry rest = history.TakeLast();
+    QCOMPARE(UndoHistory::Check(rest), QString());
+    FakeJobControl again;
+    QCOMPARE(history.Undo(rest, again).restored, QStringList{Path(QStringLiteral("a/002.jpg"))});
     QVERIFY(Exists(Path(QStringLiteral("a/002.jpg"))));
 }
 

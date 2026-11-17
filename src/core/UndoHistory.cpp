@@ -3,6 +3,7 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
+#include <QSet>
 
 #include <algorithm>
 
@@ -164,17 +165,21 @@ UndoResult UndoHistory::Undo(const UndoEntry& entry, IJobControl& control) const
     qCInfo(lcVfs).noquote() << "Undoing a" << KindName(entry.kind) << "of"
                             << entry.items.size() + entry.trashed.size() << "items";
     UndoResult result;
+    result.left.kind = entry.kind;
     FileOperations operations(shell_);
     FileProgress progress;
     progress.total_items = entry.items.size() + entry.trashed.size();
-    const auto report = [&progress, &control](const QString& path) {
+    // Reports the item about to be undone; false once canceled, and then
+    // what comes after it is left as it is.
+    const auto next = [&progress, &control](const QString& path) {
         progress.current = path;
         control.Report(progress);
+        return !control.IsCanceled();
     };
     switch (entry.kind) {
         case UndoEntry::Kind::Rename:
             for (const TransferredItem& item : entry.items) {
-                report(item.target);
+                next(item.target);  // one name: not stopped halfway
                 const RenameResult renamed =
                     operations.Rename(item.target, QFileInfo(item.source).fileName());
                 if (renamed.problem == RenameProblem::None) {
@@ -183,6 +188,7 @@ UndoResult UndoHistory::Undo(const UndoEntry& entry, IJobControl& control) const
                     result.failed.append({item.target, renamed.problem == RenameProblem::NameTaken
                                                            ? Taken(item.source)
                                                            : renamed.reason});
+                    result.left.items << item;
                 }
                 ++progress.done_items;
             }
@@ -191,12 +197,14 @@ UndoResult UndoHistory::Undo(const UndoEntry& entry, IJobControl& control) const
             break;  // the items are restored below
         case UndoEntry::Kind::Copy:
             // To the trash, not deleted for good: they can be taken back.
-            for (const TransferredItem& item : entry.items) {
-                if (control.IsCanceled()) {
+            for (qsizetype i = 0; i < entry.items.size(); ++i) {
+                const TransferredItem& item = entry.items[i];
+                if (!next(item.target)) {
                     result.canceled = true;
+                    result.left.items << entry.items.mid(i);
+                    result.left.trashed = entry.trashed;
                     return result;
                 }
-                report(item.target);
                 QString trash_path;
                 QString error;
                 if (shell_.MoveToTrash(item.target, &trash_path, &error)) {
@@ -204,6 +212,7 @@ UndoResult UndoHistory::Undo(const UndoEntry& entry, IJobControl& control) const
                         << "Moved the copy to the trash:" << Native(item.target);
                 } else {
                     result.failed.append({item.target, error});
+                    result.left.items << item;
                     qCWarning(lcVfs).noquote()
                         << "Cannot move the copy to the trash:" << Native(item.target) << "-"
                         << error;
@@ -225,12 +234,20 @@ UndoResult UndoHistory::Undo(const UndoEntry& entry, IJobControl& control) const
                     plan.items << back;
                 }
                 const TransferResult moved = FileTransfer(shell_, same_volume_).Run(plan, control);
+                QSet<QString> back;  // where the items moved back were
                 for (const TransferredItem& item : moved.done) {
                     result.restored << item.target;
+                    back.insert(item.source);
                 }
                 result.failed << moved.failed;
+                for (const TransferredItem& item : entry.items) {
+                    if (!back.contains(item.target)) {
+                        result.left.items << item;
+                    }
+                }
                 if (moved.canceled) {
                     result.canceled = true;
+                    result.left.trashed = entry.trashed;
                     return result;
                 }
             }
@@ -238,17 +255,19 @@ UndoResult UndoHistory::Undo(const UndoEntry& entry, IJobControl& control) const
             break;
     }
     // The items replaced go back once the items pasted left their places.
-    for (const TrashedItem& item : entry.trashed) {
-        if (control.IsCanceled()) {
+    for (qsizetype i = 0; i < entry.trashed.size(); ++i) {
+        const TrashedItem& item = entry.trashed[i];
+        if (!next(item.path)) {
             result.canceled = true;
+            result.left.trashed << entry.trashed.mid(i);
             return result;
         }
-        report(item.path);
         QString error;
         if (operations.RestoreFromTrash(item, &error)) {
             result.restored << item.path;
         } else {
             result.failed.append({item.path, error});
+            result.left.trashed << item;
         }
         ++progress.done_items;
     }

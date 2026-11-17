@@ -32,6 +32,9 @@ struct UndoResult {
     QStringList restored;
     QList<FileOperationFailure> failed;
     bool canceled = false;
+    // The part not undone (failed, or canceled before it): it can be undone
+    // again (UndoHistory::Add()).
+    UndoEntry left;
 };
 
 // The operations of this session that can be undone, in order, and how to
@@ -44,6 +47,9 @@ public:
     explicit UndoHistory(IFileSystemShell& shell,
                          FileTransfer::SameVolumeCheck same_volume = FileTransfer::OnSameVolume);
 
+    // Records an operation, or the part of one left to undo (UndoResult::
+    // left); one that changed nothing is not kept.
+    void Add(const UndoEntry& entry);
     void AddRename(const QString& old_path, const QString& new_path);
     // The items moved to the trash; none when they were deleted for good.
     void AddDeletion(const DeleteResult& result);
@@ -69,8 +75,6 @@ public:
     UndoResult Undo(const UndoEntry& entry, IJobControl& control) const;
 
 private:
-    void Add(const UndoEntry& entry);
-
     IFileSystemShell& shell_;
     FileTransfer::SameVolumeCheck same_volume_;
     QList<UndoEntry> entries_;

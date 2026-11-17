@@ -531,6 +531,8 @@ void FileActions::Undo()
 
 void FileActions::OnUndoFinished(const UndoResult& result, const QString& folder)
 {
+    // What could not be undone yet stays next: Ctrl+Z again, once it can be.
+    undo_.Add(result.left);
     if (!result.failed.isEmpty()) {
         ui_.ShowUndoFailures(result.failed);
     }
