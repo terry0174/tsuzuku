@@ -77,6 +77,11 @@ public:
         }
     }
     void ShowCannotPaste(const QString& reason) override { cannot_paste << reason; }
+    void ShowCannotUndo(const QString& reason) override { cannot_undo << reason; }
+    void ShowUndoFailures(const QList<FileOperationFailure>& failures) override
+    {
+        undo_failures = failures;
+    }
     void ShowPasteFailures(const QList<FileOperationFailure>& failures, bool move) override
     {
         paste_failures = failures;
@@ -99,6 +104,8 @@ public:
     QStringList cannot_paste;
     QList<FileOperationFailure> paste_failures;
     bool paste_failures_moved = false;
+    QStringList cannot_undo;
+    QList<FileOperationFailure> undo_failures;
 };
 
 void WriteFile(const QString& path, const QByteArray& data)
@@ -152,11 +159,21 @@ private slots:
     void paste_questionCanceled_pastesNothing();
     void paste_whileItRuns_theFileActionsWait();
     void paste_someFail_showsTheFailures();
+    void undo_nothingDone_isDisabled();
+    void undo_rename_givesTheOldNameBackAndSelectsIt();
+    void undo_delete_restoresThemFromTheTrash();
+    void undo_deleteForGood_isNotPossible();
+    void undo_copy_movesTheCopiesToTheTrash();
+    void undo_move_movesThemBack();
+    void undo_oneAfterAnother_namesEachInTheMenu();
+    void undo_itemGone_saysWhyAndDropsIt();
 
 private:
     QString Data(const QString& name) const { return data_->filePath(name); }
     // Where the files to paste come from.
     QString Other(const QString& name) const { return other_->filePath(name); }
+    // The fake trash (FakeShell::trash_folder), for the undo.
+    QString Trash() const { return trash_->filePath(QStringLiteral("trash")); }
     QAction* Action(const char* name) const
     {
         return window_->findChild<QAction*>(QLatin1String(name));
@@ -178,6 +195,10 @@ private:
     }
     // Pastes and waits for the folder to be listed again.
     void PasteAndWait();
+    // Renames the item at row, as the name editor does, and waits.
+    void RenameAndWait(int row, const QString& name);
+    // Undoes and waits for the folder to be listed again.
+    void UndoAndWait();
     // The names of the selected items, sorted.
     QStringList SelectedNames() const;
     bool IsCut(int row) const
@@ -190,6 +211,7 @@ private:
 
     std::unique_ptr<QTemporaryDir> data_;
     std::unique_ptr<QTemporaryDir> other_;
+    std::unique_ptr<QTemporaryDir> trash_;
     std::unique_ptr<QTemporaryDir> config_;
     std::unique_ptr<Settings> settings_;
     FileSystemBackend backend_;
@@ -444,6 +466,122 @@ void TestFileActions::paste_whileItRuns_theFileActionsWait()
     QVERIFY(Action("action_global_move_to_trash")->isEnabled());
 }
 
+void TestFileActions::undo_nothingDone_isDisabled()
+{
+    QAction* undo = Action("action_global_undo");
+    QVERIFY(undo != nullptr);
+    NavigateAndWait();
+    QVERIFY(!undo->isEnabled());
+    QCOMPARE(undo->text(), QStringLiteral("&Undo"));
+}
+
+void TestFileActions::undo_rename_givesTheOldNameBackAndSelectsIt()
+{
+    NavigateAndWait();
+    RenameAndWait(2, QStringLiteral("cover.png"));  // 02.png
+    QAction* undo = Action("action_global_undo");
+    QVERIFY(undo->isEnabled());
+    QCOMPARE(undo->text(), QStringLiteral("&Undo Rename"));
+    UndoAndWait();
+    QVERIFY(QFileInfo::exists(Data(QStringLiteral("02.png"))));
+    QVERIFY(!QFileInfo::exists(Data(QStringLiteral("cover.png"))));
+    QCOMPARE(SelectedNames(), QStringList{QStringLiteral("02.png")});
+    QVERIFY(!undo->isEnabled());  // once only: no redo
+}
+
+void TestFileActions::undo_delete_restoresThemFromTheTrash()
+{
+    shell_.trash_folder = Trash();
+    NavigateAndWait();
+    Select({1, 2});
+    DeleteAndWait();
+    QVERIFY(!QFileInfo::exists(Data(QStringLiteral("01.png"))));
+    QCOMPARE(Action("action_global_undo")->text(), QStringLiteral("&Undo Delete"));
+    UndoAndWait();
+    QVERIFY(QFileInfo::exists(Data(QStringLiteral("01.png"))));
+    QVERIFY(QFileInfo::exists(Data(QStringLiteral("02.png"))));
+    QCOMPARE(shell_.restored.size(), 2);
+    QCOMPARE(SelectedNames(), (QStringList{QStringLiteral("01.png"), QStringLiteral("02.png")}));
+}
+
+void TestFileActions::undo_deleteForGood_isNotPossible()
+{
+    // The confirmation said so (docs/milestones/M6.5-file-management.md).
+    settings_->SetUseTrash(false);
+    NavigateAndWait();
+    Select({1});
+    DeleteAndWait();
+    QVERIFY(!Action("action_global_undo")->isEnabled());
+}
+
+void TestFileActions::undo_copy_movesTheCopiesToTheTrash()
+{
+    shell_.trash_folder = Trash();
+    PutOnClipboard({Other(QStringLiteral("a.png"))}, false);
+    NavigateAndWait();
+    PasteAndWait();
+    QCOMPARE(Action("action_global_undo")->text(), QStringLiteral("&Undo Copy"));
+    UndoAndWait();
+    QVERIFY(!QFileInfo::exists(Data(QStringLiteral("a.png"))));
+    QCOMPARE(shell_.trashed, QStringList{Data(QStringLiteral("a.png"))});
+    QVERIFY(QFileInfo::exists(Other(QStringLiteral("a.png"))));
+}
+
+void TestFileActions::undo_move_movesThemBack()
+{
+    PutOnClipboard({Other(QStringLiteral("a.png"))}, true);
+    NavigateAndWait();
+    PasteAndWait();
+    QCOMPARE(Action("action_global_undo")->text(), QStringLiteral("&Undo Move"));
+    UndoAndWait();
+    QVERIFY(QFileInfo::exists(Other(QStringLiteral("a.png"))));
+    QVERIFY(!QFileInfo::exists(Data(QStringLiteral("a.png"))));
+}
+
+void TestFileActions::undo_oneAfterAnother_namesEachInTheMenu()
+{
+    // As in the acceptance list: rename, delete, copy, move; then undo all.
+    shell_.trash_folder = Trash();
+    NavigateAndWait();
+    RenameAndWait(2, QStringLiteral("cover.png"));  // 02.png
+    Select({1});                                    // 01.png
+    DeleteAndWait();
+    PutOnClipboard({Other(QStringLiteral("a.png"))}, false);
+    PasteAndWait();
+    PutOnClipboard({Other(QStringLiteral("第1卷"))}, true);
+    PasteAndWait();
+    QAction* undo = Action("action_global_undo");
+    QStringList texts;
+    for (int i = 0; i < 10 && undo->isEnabled(); ++i) {
+        texts << undo->text();
+        UndoAndWait();
+    }
+    QCOMPARE(texts, (QStringList{QStringLiteral("&Undo Move"), QStringLiteral("&Undo Copy"),
+                                 QStringLiteral("&Undo Delete"), QStringLiteral("&Undo Rename")}));
+    // As it was.
+    QVERIFY(QFileInfo::exists(Data(QStringLiteral("01.png"))));
+    QVERIFY(QFileInfo::exists(Data(QStringLiteral("02.png"))));
+    QVERIFY(!QFileInfo::exists(Data(QStringLiteral("cover.png"))));
+    QVERIFY(!QFileInfo::exists(Data(QStringLiteral("a.png"))));
+    QVERIFY(!QFileInfo::exists(Data(QStringLiteral("第1卷"))));
+    QVERIFY(QFileInfo::exists(Other(QStringLiteral("第1卷/001.png"))));
+}
+
+void TestFileActions::undo_itemGone_saysWhyAndDropsIt()
+{
+    // Renamed, then deleted in Explorer: nothing else changes.
+    NavigateAndWait();
+    RenameAndWait(2, QStringLiteral("cover.png"));  // 02.png
+    QVERIFY(QFile::remove(Data(QStringLiteral("cover.png"))));
+    actions_->Undo();
+    QCOMPARE(ui_.cannot_undo.size(), 1);
+    QVERIFY2(ui_.cannot_undo[0].contains(QLatin1String("cover.png")),
+             qPrintable(ui_.cannot_undo[0]));
+    QVERIFY(ui_.progress_titles.isEmpty());
+    QVERIFY(!Action("action_global_undo")->isEnabled());
+    QVERIFY(!QFileInfo::exists(Data(QStringLiteral("02.png"))));
+}
+
 void TestFileActions::paste_someFail_showsTheFailures()
 {
     PutOnClipboard({Other(QStringLiteral("missing.png")), Other(QStringLiteral("a.png"))}, true);
@@ -479,6 +617,8 @@ void TestFileActions::init()
     QVERIFY(QDir().mkpath(Other(QStringLiteral("第1卷"))));
     WriteFile(Other(QStringLiteral("a.png")), png);
     WriteFile(Other(QStringLiteral("第1卷/001.png")), png);
+    trash_ = std::make_unique<QTemporaryDir>();
+    QVERIFY(trash_->isValid());
 
     config_ = std::make_unique<QTemporaryDir>();
     QVERIFY(config_->isValid());
@@ -546,6 +686,21 @@ void TestFileActions::PasteAndWait()
 {
     QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
     Action("action_global_paste")->trigger();
+    QVERIFY(ready.wait());
+}
+
+void TestFileActions::RenameAndWait(int row, const QString& name)
+{
+    Select({row});
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    emit panel_->RenameRequested(*panel_->GetCurrentNode(), name);
+    QVERIFY(ready.wait());
+}
+
+void TestFileActions::UndoAndWait()
+{
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    Action("action_global_undo")->trigger();
     QVERIFY(ready.wait());
 }
 

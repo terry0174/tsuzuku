@@ -426,11 +426,11 @@ void TestMainWindow::menus_fileAndEdit_haveTheFileOperations()
             names << action->objectName();
         }
     }
-    QCOMPARE(names,
-             (QStringList{QStringLiteral("action_global_cut"), QStringLiteral("action_global_copy"),
-                          QStringLiteral("action_global_paste"),
-                          QStringLiteral("action_global_copy_image"),
-                          QStringLiteral("action_thumbnail_mode_select_all")}));
+    QCOMPARE(names, (QStringList{
+                        QStringLiteral("action_global_undo"), QStringLiteral("action_global_cut"),
+                        QStringLiteral("action_global_copy"), QStringLiteral("action_global_paste"),
+                        QStringLiteral("action_global_copy_image"),
+                        QStringLiteral("action_thumbnail_mode_select_all")}));
 }
 
 void TestMainWindow::contextMenu_forItems_hasTheItemActions()
@@ -455,8 +455,9 @@ void TestMainWindow::contextMenu_forEmptySpace_hasTheViewActions()
     QVERIFY(actions.contains(Action(window, "action_global_refresh")));
     QVERIFY(actions.contains(Action(window, "action_global_show_in_explorer")));
     QVERIFY(!actions.contains(Action(window, "action_global_move_to_trash")));
-    // Pasting into the folder shown (M6.5, figure 3), first.
-    QCOMPARE(actions.first(), Action(window, "action_global_paste"));
+    // Pasting into the folder shown and undoing (M6.5, figure 3), first.
+    QCOMPARE(actions.at(0), Action(window, "action_global_paste"));
+    QCOMPARE(actions.at(1), Action(window, "action_global_undo"));
     // The thumbnail sizes and the sort order, as submenus.
     QStringList submenus;
     for (const QAction* action : actions) {

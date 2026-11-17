@@ -4,6 +4,7 @@
 #include <QCheckBox>
 #include <QClipboard>
 #include <QDateTime>
+#include <QDir>
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QLocale>
@@ -69,6 +70,38 @@ QString ShowInFileManagerText()
 #else
     return FileActions::tr("Show in &File Manager");
 #endif
+}
+
+// The undo action names what it undoes (docs/milestones/
+// M6.5-file-management.md, 圖 1).
+QString UndoText(const UndoEntry* entry)
+{
+    if (entry == nullptr) {
+        return FileActions::tr("&Undo");
+    }
+    switch (entry->kind) {
+        case UndoEntry::Kind::Rename:
+            return FileActions::tr("&Undo Rename");
+        case UndoEntry::Kind::Trash:
+            return FileActions::tr("&Undo Delete");
+        case UndoEntry::Kind::Copy:
+            return FileActions::tr("&Undo Copy");
+        case UndoEntry::Kind::Move:
+            return FileActions::tr("&Undo Move");
+    }
+    return FileActions::tr("&Undo");
+}
+
+// Whether path is in folder (not in a folder inside it).
+bool IsIn(const QString& path, const QString& folder)
+{
+#ifdef Q_OS_WIN
+    constexpr Qt::CaseSensitivity kCase = Qt::CaseInsensitive;
+#else
+    constexpr Qt::CaseSensitivity kCase = Qt::CaseSensitive;
+#endif
+    return QDir::cleanPath(QFileInfo(path).absolutePath())
+               .compare(QDir::cleanPath(folder), kCase) == 0;
 }
 
 // The failed items for a message: the first kListedFailures, a line each.
@@ -251,6 +284,26 @@ void DialogFileActionsUi::ShowProgress(FileJob& job, const QString& title, const
     new FileProgressDialog(job, title, doing, parent_);
 }
 
+void DialogFileActionsUi::ShowCannotUndo(const QString& reason)
+{
+    QMessageBox box(QMessageBox::Warning, FileActions::tr("Cannot Undo"), reason, QMessageBox::Ok,
+                    parent_);
+    box.setInformativeText(FileActions::tr("It is taken off the list of what can be undone."));
+    box.exec();
+}
+
+void DialogFileActionsUi::ShowUndoFailures(const QList<FileOperationFailure>& failures)
+{
+    const QString text =
+        failures.size() == 1
+            ? FileActions::tr("This item could not be put back:")
+            : FileActions::tr("These %1 items could not be put back:").arg(failures.size());
+    QMessageBox box(QMessageBox::Warning, FileActions::tr("Cannot Undo"), text, QMessageBox::Ok,
+                    parent_);
+    box.setInformativeText(FailureLines(failures));
+    box.exec();
+}
+
 void DialogFileActionsUi::ShowCannotPaste(const QString& reason)
 {
     QMessageBox box(QMessageBox::Warning, FileActions::tr("Cannot Paste"), reason, QMessageBox::Ok,
@@ -286,6 +339,7 @@ FileActions::FileActions(ThumbnailPanel& panel, ContentNavigator& navigator, Set
       settings_(settings),
       shell_(shell),
       operations_(shell),
+      undo_(shell),
       clipboard_(clipboard),
       ui_(ui),
       loader_(loader),
@@ -306,6 +360,7 @@ FileActions::FileActions(ThumbnailPanel& panel, ContentNavigator& navigator, Set
     make(KeyAction::Cut, &FileActions::CutSelected)->setText(tr("Cu&t"));
     make(KeyAction::Copy, &FileActions::CopySelected)->setText(tr("&Copy"));
     make(KeyAction::Paste, &FileActions::Paste)->setText(tr("&Paste"));
+    make(KeyAction::Undo, &FileActions::Undo);
     make(KeyAction::MoveToTrash, &FileActions::DeleteSelected);
     make(KeyAction::Rename, &FileActions::RenameSelected)->setText(tr("Re&name"));
     OnSettingsChanged();
@@ -363,6 +418,8 @@ void FileActions::UpdateActions()
     actions_[KeyAction::MoveToTrash]->setEnabled(selected && free);
     actions_[KeyAction::Rename]->setEnabled(selected && free &&
                                             panel_.GetSelectionSummary().count == 1);
+    actions_[KeyAction::Undo]->setEnabled(free && undo_.CanUndo());
+    actions_[KeyAction::Undo]->setText(UndoText(undo_.GetLast()));
 }
 
 void FileActions::CutSelected()
@@ -450,6 +507,50 @@ void FileActions::Paste()
              [this, result, from_cut, folder] { OnPasteFinished(*result, from_cut, folder); });
 }
 
+void FileActions::Undo()
+{
+    const UndoEntry* last = undo_.GetLast();
+    if (last == nullptr || IsBusy()) {
+        return;
+    }
+    // Checked first: an item gone, or a place taken, undoes nothing.
+    const QString problem = UndoHistory::Check(*last);
+    const UndoEntry entry = undo_.TakeLast();
+    if (!problem.isEmpty()) {
+        UpdateActions();  // the one before is next
+        ui_.ShowCannotUndo(problem);
+        return;
+    }
+    const QString folder = navigator_.GetLocation().host;
+    auto result = std::make_shared<UndoResult>();
+    const UndoHistory& history = undo_;
+    StartJob(
+        [entry, result, &history](IJobControl& control) { *result = history.Undo(entry, control); },
+        tr("Undo"), tr("Undoing %1"), [this, result, folder] { OnUndoFinished(*result, folder); });
+}
+
+void FileActions::OnUndoFinished(const UndoResult& result, const QString& folder)
+{
+    if (!result.failed.isEmpty()) {
+        ui_.ShowUndoFailures(result.failed);
+    }
+    if (result.canceled) {
+        emit StatusMessage(tr("Undoing was canceled"));
+    }
+    const VfsPath location = navigator_.GetLocation();
+    if (location.host != folder || !location.inner.isEmpty()) {
+        return;  // another folder is shown since
+    }
+    // The items back in this folder; the others went back elsewhere.
+    QStringList here;
+    for (const QString& path : result.restored) {
+        if (IsIn(path, folder)) {
+            here << path;
+        }
+    }
+    RefreshSelecting(here);
+}
+
 void FileActions::StartJob(FileJob::Work work, const QString& title, const QString& doing,
                            std::function<void()> finished)
 {
@@ -468,6 +569,7 @@ void FileActions::StartJob(FileJob::Work work, const QString& title, const QStri
 void FileActions::OnPasteFinished(const TransferResult& result, bool from_cut,
                                   const QString& folder)
 {
+    undo_.AddTransfer(result);
     if (from_cut && !result.done.isEmpty()) {
         // As in Explorer: moved, they cannot be pasted a second time.
         clipboard_.Clear();
@@ -607,6 +709,7 @@ void FileActions::Rename(const VfsPath& path, const QString& old_name, const QSt
     switch (result.problem) {
         case RenameProblem::None:
             if (result.new_path != path.host) {
+                undo_.AddRename(path.host, result.new_path);
                 navigator_.Refresh(VfsPath{result.new_path, QString()});  // selected
             }
             return;
@@ -668,6 +771,7 @@ void FileActions::DeleteSelected()
 void FileActions::OnDeleteFinished(const DeleteResult& result, bool use_trash,
                                    const QString& folder)
 {
+    undo_.AddDeletion(result);  // not when deleted for good
     if (!result.failed.isEmpty()) {
         ui_.ShowDeleteFailures(result.failed, !use_trash);
     }

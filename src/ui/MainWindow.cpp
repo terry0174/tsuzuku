@@ -401,6 +401,8 @@ void MainWindow::CreateMenus()
 
     QMenu* edit_menu = menuBar()->addMenu(tr("&Edit"));
     edit_menu->setObjectName(QStringLiteral("menuEdit"));
+    edit_menu->addAction(file_actions_->GetAction(KeyAction::Undo));
+    edit_menu->addSeparator();
     edit_menu->addAction(file_actions_->GetAction(KeyAction::Cut));
     edit_menu->addAction(file_actions_->GetAction(KeyAction::Copy));
     edit_menu->addAction(file_actions_->GetAction(KeyAction::Paste));
@@ -584,6 +586,7 @@ QMenu* MainWindow::CreateContextMenu(bool on_item)
         return menu;
     }
     menu->addAction(file_actions_->GetAction(KeyAction::Paste));
+    menu->addAction(file_actions_->GetAction(KeyAction::Undo));
     menu->addSeparator();
     QMenu* sizes = menu->addMenu(tr("&Thumbnail Size"));
     sizes->addAction(thumbnails_->GetAction(KeyAction::IncreaseSize));

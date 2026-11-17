@@ -15,6 +15,7 @@
 #include "core/FileOperations.h"
 #include "core/FileTransfer.h"
 #include "core/KeyAction.h"
+#include "core/UndoHistory.h"
 #include "diagnostics/LoadError.h"
 #include "ui/FileClipboard.h"
 #include "vfs/VfsNode.h"
@@ -66,6 +67,10 @@ public:
     virtual void ShowCannotPaste(const QString& reason) = 0;
     // The items that could not be pasted (moved, or copied), and why.
     virtual void ShowPasteFailures(const QList<FileOperationFailure>& failures, bool move) = 0;
+    // Why the last operation cannot be undone; it is taken off the list.
+    virtual void ShowCannotUndo(const QString& reason) = 0;
+    // The items that could not be put back, and why.
+    virtual void ShowUndoFailures(const QList<FileOperationFailure>& failures) = 0;
 };
 
 // The message boxes, over parent, and the system clipboard.
@@ -83,6 +88,8 @@ public:
     void ShowProgress(FileJob& job, const QString& title, const QString& doing) override;
     void ShowCannotPaste(const QString& reason) override;
     void ShowPasteFailures(const QList<FileOperationFailure>& failures, bool move) override;
+    void ShowCannotUndo(const QString& reason) override;
+    void ShowUndoFailures(const QList<FileOperationFailure>& failures) override;
 
 private:
     QWidget* parent_;
@@ -137,6 +144,9 @@ public:
     void CopySelected();
     // Pastes the files on the clipboard into the folder shown.
     void Paste();
+    // Undoes the last operation that can be (docs/milestones/
+    // M6.5-file-management.md, 復原).
+    void Undo();
     // A file operation runs in the background.
     bool IsBusy() const { return !job_.isNull(); }
 
@@ -167,6 +177,7 @@ private:
     // the last before them.
     std::optional<VfsPath> ItemAfter(const QStringList& deleted) const;
     void OnDeleteFinished(const DeleteResult& result, bool use_trash, const QString& folder);
+    void OnUndoFinished(const UndoResult& result, const QString& folder);
     // Hands a copied image (or why there is none) to the main thread. Called
     // from the scheduler's threads.
     void PostCopy(int generation, const QString& name, std::optional<QImage> image,
@@ -179,6 +190,9 @@ private:
     Settings& settings_;
     IFileSystemShell& shell_;
     FileOperations operations_;
+    // The operations of this session that can be undone. Undoing one reads
+    // only what it is given: it runs on the job's thread.
+    UndoHistory undo_;
     IFileClipboard& clipboard_;
     ClipboardFiles clipboard_files_;  // what the clipboard holds of files, kept up to date
     IFileActionsUi& ui_;

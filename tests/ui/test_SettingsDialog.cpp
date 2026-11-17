@@ -156,6 +156,8 @@ void TestSettingsDialog::shortcuts_list_hasTheActionsThatWorkNow()
              Native(QKeySequence(Qt::CTRL | Qt::Key_C)));
     QCOMPARE(ShortcutItem(dialog, QStringLiteral("Paste"))->text(1),
              Native(QKeySequence(Qt::CTRL | Qt::Key_V)));
+    QCOMPARE(ShortcutItem(dialog, QStringLiteral("Undo"))->text(1),
+             Native(QKeySequence(Qt::CTRL | Qt::Key_Z)));
     QCOMPARE(ShortcutItem(dialog, QStringLiteral("Copy to Clipboard"))->text(1),
              Native(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_C)));
     // Full screen comes with the preview mode (M7).
