@@ -153,13 +153,13 @@ void TestThumbnailService::request_image_makesAThumbnailThatFitsTheBox()
     ThumbnailService service(*vfs_, *loader_, *scheduler_);
     const VfsNode node = Node(QStringLiteral("001.jpg"), NodeKind::Image);
     QSignalSpy changed(&service, &ThumbnailService::ThumbnailChanged);
-    QVERIFY(!service.Find(node, kBox).has_value());
+    QVERIFY(service.Find(node, kBox) == nullptr);
     service.Request({node}, kBox);
     QCOMPARE(service.GetJobCount(), 1);
     QVERIFY(changed.wait(kTimeoutMs));
     QCOMPARE(changed.first().first().value<VfsPath>(), node.path);
-    const std::optional<Thumbnail> thumbnail = service.Find(node, kBox);
-    QVERIFY(thumbnail.has_value());
+    const Thumbnail* thumbnail = service.Find(node, kBox);
+    QVERIFY(thumbnail != nullptr);
     QCOMPARE(thumbnail->image.size(), QSize(32, 24));
     QVERIFY(!thumbnail->error.has_value());
     QVERIFY(thumbnail->warnings.isEmpty());
@@ -172,8 +172,8 @@ void TestThumbnailService::request_folder_usesItsCover()
     const VfsNode folder = Node(QStringLiteral("Vol 1"), NodeKind::Folder);
     service.Request({folder}, kBox);
     QVERIFY(WaitForJobs(service));
-    const std::optional<Thumbnail> thumbnail = service.Find(folder, kBox);
-    QVERIFY(thumbnail.has_value());
+    const Thumbnail* thumbnail = service.Find(folder, kBox);
+    QVERIFY(thumbnail != nullptr);
     QCOMPARE(thumbnail->image.size(), QSize(32, 24));
     QCOMPARE(thumbnail->cover, (VfsPath{JoinPath(kFolder, QStringLiteral("Vol 1/001.webp")), {}}));
 }
@@ -184,8 +184,8 @@ void TestThumbnailService::request_folderWithoutImages_hasNoCover()
     const VfsNode folder = Node(QStringLiteral("Extras"), NodeKind::Folder);
     service.Request({folder}, kBox);
     QVERIFY(WaitForJobs(service));
-    const std::optional<Thumbnail> thumbnail = service.Find(folder, kBox);
-    QVERIFY(thumbnail.has_value());  // known: no cover
+    const Thumbnail* thumbnail = service.Find(folder, kBox);
+    QVERIFY(thumbnail != nullptr);  // known: no cover
     QVERIFY(thumbnail->image.isNull());
     QVERIFY(!thumbnail->error.has_value());
     QVERIFY(thumbnail->cover.host.isEmpty());
@@ -198,8 +198,8 @@ void TestThumbnailService::request_folderWithBrokenCover_keepsTheCoversError()
     QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("Decode failed")));
     service.Request({folder}, kBox);
     QVERIFY(WaitForJobs(service));
-    const std::optional<Thumbnail> thumbnail = service.Find(folder, kBox);
-    QVERIFY(thumbnail.has_value());
+    const Thumbnail* thumbnail = service.Find(folder, kBox);
+    QVERIFY(thumbnail != nullptr);
     QVERIFY(thumbnail->image.isNull());
     QVERIFY(thumbnail->error.has_value());
     QCOMPARE(thumbnail->error->path,
@@ -214,8 +214,8 @@ void TestThumbnailService::request_brokenImage_keepsTheError()
     QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("Decode failed")));
     service.Request({node}, kBox);
     QVERIFY(WaitForJobs(service));
-    const std::optional<Thumbnail> thumbnail = service.Find(node, kBox);
-    QVERIFY(thumbnail.has_value());
+    const Thumbnail* thumbnail = service.Find(node, kBox);
+    QVERIFY(thumbnail != nullptr);
     QVERIFY(thumbnail->image.isNull());
     QVERIFY(thumbnail->error.has_value());
     QCOMPARE(thumbnail->error->stage, LoadError::Stage::Decode);
@@ -230,8 +230,8 @@ void TestThumbnailService::request_unreadableImage_failsInTheReadStage()
     QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("Read failed")));
     service.Request({node}, kBox);
     QVERIFY(WaitForJobs(service));
-    const std::optional<Thumbnail> thumbnail = service.Find(node, kBox);
-    QVERIFY(thumbnail.has_value() && thumbnail->error.has_value());
+    const Thumbnail* thumbnail = service.Find(node, kBox);
+    QVERIFY(thumbnail != nullptr && thumbnail->error.has_value());
     QCOMPARE(thumbnail->error->stage, LoadError::Stage::Read);
     QCOMPARE(thumbnail->error->reason, LoadError::Reason::ReadFailed);
 }
@@ -243,8 +243,8 @@ void TestThumbnailService::request_truncatedImage_keepsTheWarnings()
     QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("Decoded with warnings")));
     service.Request({node}, kBox);
     QVERIFY(WaitForJobs(service));
-    const std::optional<Thumbnail> thumbnail = service.Find(node, kBox);
-    QVERIFY(thumbnail.has_value());
+    const Thumbnail* thumbnail = service.Find(node, kBox);
+    QVERIFY(thumbnail != nullptr);
     QVERIFY(!thumbnail->image.isNull());
     QVERIFY(thumbnail->warnings.join(u' ').contains(QLatin1String("truncated")));
 }
@@ -269,8 +269,8 @@ void TestThumbnailService::request_unexpectedException_failsInsteadOfStayingUnfi
     QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("unknown exception")));
     service.Request({node}, kBox);
     QVERIFY(WaitForJobs(service));
-    const std::optional<Thumbnail> thumbnail = service.Find(node, kBox);
-    QVERIFY(thumbnail.has_value() && thumbnail->error.has_value());
+    const Thumbnail* thumbnail = service.Find(node, kBox);
+    QVERIFY(thumbnail != nullptr && thumbnail->error.has_value());
     QCOMPARE(thumbnail->error->stage, LoadError::Stage::Read);
     QCOMPARE(thumbnail->error->reason, LoadError::Reason::Other);
     QCOMPARE(thumbnail->error->path, node.path);
@@ -325,10 +325,10 @@ void TestThumbnailService::request_newRequest_dropsTheJobsNoLongerWanted()
     QVERIFY(WaitForJobs(service));
     QVERIFY(scheduler_->WaitForIdle(kTimeoutMs));
     QCoreApplication::processEvents();  // a dropped job hands nothing over
-    QVERIFY(service.Find(visible, kBox).has_value());
-    QVERIFY(!service.Find(scrolled_away, kBox).has_value());
-    QVERIFY(!service.Find(slow_1, kBox).has_value());
-    QVERIFY(!service.Find(slow_2, kBox).has_value());
+    QVERIFY(service.Find(visible, kBox) != nullptr);
+    QVERIFY(service.Find(scrolled_away, kBox) == nullptr);
+    QVERIFY(service.Find(slow_1, kBox) == nullptr);
+    QVERIFY(service.Find(slow_2, kBox) == nullptr);
 }
 
 void TestThumbnailService::request_newRequest_keepsReadJobsStillWanted()
@@ -346,8 +346,8 @@ void TestThumbnailService::request_newRequest_keepsReadJobsStillWanted()
     QCOMPARE(service.GetJobCount(), 2);
     gate.Release();
     QVERIFY(WaitForJobs(service));
-    QVERIFY(service.Find(first, kBox).has_value());
-    QVERIFY(service.Find(second, kBox).has_value());
+    QVERIFY(service.Find(first, kBox) != nullptr);
+    QVERIFY(service.Find(second, kBox) != nullptr);
 }
 
 void TestThumbnailService::request_newRequest_dropsReadJobsNoLongerWanted()
@@ -368,8 +368,8 @@ void TestThumbnailService::request_newRequest_dropsReadJobsNoLongerWanted()
     QVERIFY(WaitForJobs(service));
     QVERIFY(scheduler_->WaitForIdle(kTimeoutMs));
     QCoreApplication::processEvents();
-    QVERIFY(!service.Find(scrolled_away, kBox).has_value());
-    QVERIFY(service.Find(visible, kBox).has_value());
+    QVERIFY(service.Find(scrolled_away, kBox) == nullptr);
+    QVERIFY(service.Find(visible, kBox) != nullptr);
 }
 
 void TestThumbnailService::forget_jobInProgress_isDroppedAndMadeAgain()
@@ -386,10 +386,10 @@ void TestThumbnailService::forget_jobInProgress_isDroppedAndMadeAgain()
     gate.Release();
     QVERIFY(scheduler_->WaitForIdle(kTimeoutMs));
     QCoreApplication::processEvents();
-    QVERIFY(!service.Find(node, kBox).has_value());
+    QVERIFY(service.Find(node, kBox) == nullptr);
     service.Request({node}, kBox);
     QVERIFY(WaitForJobs(service));
-    QVERIFY(service.Find(node, kBox).has_value());
+    QVERIFY(service.Find(node, kBox) != nullptr);
 }
 
 void TestThumbnailService::find_changedFile_isNotTheOldThumbnail()
@@ -398,12 +398,12 @@ void TestThumbnailService::find_changedFile_isNotTheOldThumbnail()
     const VfsNode node = Node(QStringLiteral("001.jpg"), NodeKind::Image, 1);
     service.Request({node}, kBox);
     QVERIFY(WaitForJobs(service));
-    QVERIFY(service.Find(node, kBox).has_value());
+    QVERIFY(service.Find(node, kBox) != nullptr);
     VfsNode changed = Node(QStringLiteral("001.jpg"), NodeKind::Image, 2);
-    QVERIFY(!service.Find(changed, kBox).has_value());
+    QVERIFY(service.Find(changed, kBox) == nullptr);
     changed = node;
     changed.size = node.size + 1;
-    QVERIFY(!service.Find(changed, kBox).has_value());
+    QVERIFY(service.Find(changed, kBox) == nullptr);
 }
 
 void TestThumbnailService::find_otherBox_isNotTheSameThumbnail()
@@ -413,12 +413,12 @@ void TestThumbnailService::find_otherBox_isNotTheSameThumbnail()
     const VfsNode node = Node(QStringLiteral("001.jpg"), NodeKind::Image);
     service.Request({node}, kBox);
     QVERIFY(WaitForJobs(service));
-    QVERIFY(!service.Find(node, QSize(48, 48)).has_value());
+    QVERIFY(service.Find(node, QSize(48, 48)) == nullptr);
     service.Request({node}, QSize(16, 16));
     QVERIFY(WaitForJobs(service));
-    const std::optional<Thumbnail> small = service.Find(node, QSize(16, 16));
-    const std::optional<Thumbnail> large = service.Find(node, kBox);
-    QVERIFY(small.has_value() && large.has_value());
+    const Thumbnail* small = service.Find(node, QSize(16, 16));
+    const Thumbnail* large = service.Find(node, kBox);
+    QVERIFY(small != nullptr && large != nullptr);
     QCOMPARE(small->image.size(), QSize(16, 12));
     QCOMPARE(large->image.size(), QSize(32, 24));
 }
@@ -434,12 +434,12 @@ void TestThumbnailService::cache_overTheLimit_dropsTheLeastRecentlyUsed()
     QVERIFY(WaitForJobs(service));
     service.Request({second}, kBox);
     QVERIFY(WaitForJobs(service));
-    QVERIFY(service.Find(first, kBox).has_value());  // used: the second is now the oldest
+    QVERIFY(service.Find(first, kBox) != nullptr);  // used: the second is now the oldest
     service.Request({third}, kBox);
     QVERIFY(WaitForJobs(service));
-    QVERIFY(service.Find(first, kBox).has_value());
-    QVERIFY(!service.Find(second, kBox).has_value());
-    QVERIFY(service.Find(third, kBox).has_value());
+    QVERIFY(service.Find(first, kBox) != nullptr);
+    QVERIFY(service.Find(second, kBox) == nullptr);
+    QVERIFY(service.Find(third, kBox) != nullptr);
 }
 
 void TestThumbnailService::forget_nodes_dropsTheirThumbnails()
@@ -454,10 +454,10 @@ void TestThumbnailService::forget_nodes_dropsTheirThumbnails()
     service.Request({image}, QSize(16, 16));
     QVERIFY(WaitForJobs(service));
     service.Forget({image, folder});
-    QVERIFY(!service.Find(image, kBox).has_value());
-    QVERIFY(!service.Find(image, QSize(16, 16)).has_value());
-    QVERIFY(!service.Find(folder, kBox).has_value());
-    QVERIFY(service.Find(other, kBox).has_value());
+    QVERIFY(service.Find(image, kBox) == nullptr);
+    QVERIFY(service.Find(image, QSize(16, 16)) == nullptr);
+    QVERIFY(service.Find(folder, kBox) == nullptr);
+    QVERIFY(service.Find(other, kBox) != nullptr);
 }
 
 void TestThumbnailService::destructor_jobsRunning_dropsTheirResults()

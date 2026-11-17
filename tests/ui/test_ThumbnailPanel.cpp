@@ -463,7 +463,7 @@ void TestThumbnailPanel::refreshThumbnails_forgetsThemAndTheyAreMadeAgain()
     QVERIFY(first_screen.wait());
     const VfsNode node = *Model()->GetNode(0);
     panel_->RefreshThumbnails();
-    QVERIFY(!service_->Find(node, panel_->GetThumbnailBox()).has_value());
+    QVERIFY(service_->Find(node, panel_->GetThumbnailBox()) == nullptr);
     QCOMPARE(StateOf(0), int(ThumbnailModel::ThumbnailState::Loading));
     navigator_->Refresh();
     QTRY_COMPARE(StateOf(0), int(ThumbnailModel::ThumbnailState::Ready));

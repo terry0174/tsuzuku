@@ -122,7 +122,7 @@ private:
 
     QPointer<ThumbnailService> service_;
     QTimer request_timer_;    // gathers the changes of one pass of the event loop
-    QSet<QString> reported_;  // the failed images reported in this visit
+    QSet<VfsPath> reported_;  // the failed images reported in this visit
     bool first_screen_pending_ = false;
     bool first_screen_known_ = false;  // the items in view have been taken
     QList<VfsNode> first_screen_;

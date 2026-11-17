@@ -106,7 +106,7 @@ void ThumbnailService::Request(const QList<VfsNode>& nodes, QSize box)
         }
     }
     for (const VfsNode& node : nodes) {
-        if (node.kind != NodeKind::Image && node.kind != NodeKind::Folder) {
+        if (!HasThumbnail(node)) {
             continue;
         }
         const Key key = KeyFor(node, box);
@@ -117,12 +117,9 @@ void ThumbnailService::Request(const QList<VfsNode>& nodes, QSize box)
     FinishBatchIfIdle();
 }
 
-std::optional<Thumbnail> ThumbnailService::Find(const VfsNode& node, QSize box)
+const Thumbnail* ThumbnailService::Find(const VfsNode& node, QSize box)
 {
-    if (const Thumbnail* thumbnail = cache_.object(KeyFor(node, box))) {
-        return *thumbnail;
-    }
-    return std::nullopt;
+    return cache_.object(KeyFor(node, box));
 }
 
 void ThumbnailService::Forget(const QList<VfsNode>& nodes)

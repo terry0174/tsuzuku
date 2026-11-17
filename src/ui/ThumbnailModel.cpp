@@ -20,12 +20,6 @@ bool HasOwnIcon(const QString& extension)
     return extension == u"exe" || extension == u"lnk" || extension == u"ico" || extension == u"url";
 }
 
-// A path as a hash key: the host and the path inside an archive apart.
-QString PathKey(const VfsPath& path)
-{
-    return path.host + QChar(0) + path.inner;
-}
-
 // What changes in a row when its thumbnail does.
 const QList<int> kThumbnailRoles{ThumbnailModel::ThumbnailRole, ThumbnailModel::ThumbnailStateRole,
                                  Qt::ToolTipRole};
@@ -79,7 +73,7 @@ void ThumbnailModel::SetNodes(QList<VfsNode> nodes)
     rows_.clear();
     rows_.reserve(nodes_.size());
     for (qsizetype row = 0; row < nodes_.size(); ++row) {
-        rows_.insert(PathKey(nodes_[row].path), int(row));
+        rows_.insert(nodes_[row].path, int(row));
     }
     endResetModel();
 }
@@ -96,7 +90,7 @@ int ThumbnailModel::FindRow(const VfsPath& path) const
 {
     // The same path as listed is found at once; one typed by the user (another
     // case on Windows) by going through the items.
-    if (const int row = rows_.value(PathKey(path), -1); row >= 0) {
+    if (const int row = rows_.value(path, -1); row >= 0) {
         return row;
     }
     for (qsizetype row = 0; row < nodes_.size(); ++row) {
@@ -130,8 +124,8 @@ QVariant ThumbnailModel::data(const QModelIndex& index, int role) const
         case KindRole:
             return int(node->kind);
         case ThumbnailRole: {
-            const std::optional<Thumbnail> thumbnail = ThumbnailOf(*node);
-            return thumbnail ? thumbnail->image : QImage();
+            const Thumbnail* thumbnail = ThumbnailOf(*node);
+            return thumbnail != nullptr ? thumbnail->image : QImage();
         }
         case ThumbnailStateRole:
             return int(StateOf(*node, ThumbnailOf(*node)));
@@ -173,21 +167,21 @@ QIcon ThumbnailModel::IconFor(const VfsNode& node) const
     return icon;
 }
 
-std::optional<Thumbnail> ThumbnailModel::ThumbnailOf(const VfsNode& node) const
+const Thumbnail* ThumbnailModel::ThumbnailOf(const VfsNode& node) const
 {
-    if (!service_ || (node.kind != NodeKind::Image && node.kind != NodeKind::Folder)) {
-        return std::nullopt;
+    if (!service_ || !ThumbnailService::HasThumbnail(node)) {
+        return nullptr;
     }
     return service_->Find(node, box_);
 }
 
-ThumbnailModel::ThumbnailState ThumbnailModel::StateOf(
-    const VfsNode& node, const std::optional<Thumbnail>& thumbnail) const
+ThumbnailModel::ThumbnailState ThumbnailModel::StateOf(const VfsNode& node,
+                                                       const Thumbnail* thumbnail) const
 {
-    if (!service_ || (node.kind != NodeKind::Image && node.kind != NodeKind::Folder)) {
+    if (!service_ || !ThumbnailService::HasThumbnail(node)) {
         return ThumbnailState::None;
     }
-    if (!thumbnail) {
+    if (thumbnail == nullptr) {
         return ThumbnailState::Loading;
     }
     if (!thumbnail->image.isNull()) {
@@ -196,11 +190,10 @@ ThumbnailModel::ThumbnailState ThumbnailModel::StateOf(
     return thumbnail->error ? ThumbnailState::Failed : ThumbnailState::NoCover;
 }
 
-QString ThumbnailModel::ToolTipOf(const VfsNode& node,
-                                  const std::optional<Thumbnail>& thumbnail) const
+QString ThumbnailModel::ToolTipOf(const VfsNode& node, const Thumbnail* thumbnail) const
 {
     QStringList lines{node.name};
-    if (thumbnail && thumbnail->error) {
+    if (thumbnail != nullptr && thumbnail->error) {
         const LoadError& error = *thumbnail->error;
         lines << (node.kind == NodeKind::Folder ? tr("Cannot read the cover %1: %2")
                                                       .arg(error.path.GetName(), ReasonText(error))
@@ -210,7 +203,7 @@ QString ThumbnailModel::ToolTipOf(const VfsNode& node,
                 lines << line;
             }
         }
-    } else if (thumbnail && !thumbnail->warnings.isEmpty()) {
+    } else if (thumbnail != nullptr && !thumbnail->warnings.isEmpty()) {
         lines << tr("Warnings:") << thumbnail->warnings;
     }
     return lines.join(u'\n');
@@ -218,7 +211,7 @@ QString ThumbnailModel::ToolTipOf(const VfsNode& node,
 
 void ThumbnailModel::OnThumbnailChanged(const VfsPath& path)
 {
-    const int row = rows_.value(PathKey(path), -1);
+    const int row = rows_.value(path, -1);
     if (row >= 0) {
         emit dataChanged(index(row), index(row), kThumbnailRoles);
     }

@@ -76,8 +76,16 @@ public:
     // Items done already are skipped.
     void Request(const QList<VfsNode>& nodes, QSize box);
 
-    // The thumbnail of node for box once made, or failed; nothing until then.
-    std::optional<Thumbnail> Find(const VfsNode& node, QSize box);
+    // The thumbnail of node for box once made, or failed; null until then.
+    // The cache owns it: it stays valid until the service changes the cache
+    // (a result arrives, Request(), Forget()), so copy what has to be kept.
+    const Thumbnail* Find(const VfsNode& node, QSize box);
+
+    // Whether node can have a thumbnail: images, and folders by their cover.
+    static bool HasThumbnail(const VfsNode& node)
+    {
+        return node.kind == NodeKind::Image || node.kind == NodeKind::Folder;
+    }
 
     // Drops the thumbnails of nodes for every box, and their jobs, which
     // would keep what they make from the files as they were: refreshing
@@ -102,8 +110,8 @@ private:
         friend bool operator==(const Key&, const Key&) = default;
         friend size_t qHash(const Key& key, size_t seed = 0)
         {
-            return qHashMulti(seed, key.path.host, key.path.inner, key.size, key.modified,
-                              key.box.width(), key.box.height());
+            return qHashMulti(seed, key.path, key.size, key.modified, key.box.width(),
+                              key.box.height());
         }
     };
     struct Job;

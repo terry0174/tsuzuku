@@ -24,17 +24,6 @@ namespace {
 // quick ones do not flash it.
 constexpr int kLoadingDelayMs = 300;
 
-// A path as a hash key: the host and the path inside an archive apart.
-QString PathKey(const VfsPath& path)
-{
-    return path.host + QChar(0) + path.inner;
-}
-
-bool HasThumbnail(const VfsNode& node)
-{
-    return node.kind == NodeKind::Image || node.kind == NodeKind::Folder;
-}
-
 }  // namespace
 
 ThumbnailPanel::ThumbnailPanel(ContentNavigator& navigator, int thumbnail_size, QWidget* parent)
@@ -185,7 +174,7 @@ void ThumbnailPanel::RequestThumbnails()
         // The first screen: what is in view once the location is listed.
         const auto [first, last] = VisibleRows();
         for (int row = first; row <= last; ++row) {
-            if (HasThumbnail(*model_->GetNode(row))) {
+            if (ThumbnailService::HasThumbnail(*model_->GetNode(row))) {
                 first_screen_.append(*model_->GetNode(row));
             }
         }
@@ -441,14 +430,14 @@ void ThumbnailPanel::ReportIfFailed(const VfsNode& node)
     if (!service_ || node.kind != NodeKind::Image) {
         return;
     }
-    const QString key = PathKey(node.path);
-    if (reported_.contains(key)) {
+    if (reported_.contains(node.path)) {
         return;
     }
-    const std::optional<Thumbnail> thumbnail = service_->Find(node, GetThumbnailBox());
-    if (thumbnail && thumbnail->error) {
-        reported_.insert(key);
-        emit ThumbnailFailed(*thumbnail->error);
+    const Thumbnail* thumbnail = service_->Find(node, GetThumbnailBox());
+    if (thumbnail != nullptr && thumbnail->error) {
+        reported_.insert(node.path);
+        const LoadError error = *thumbnail->error;  // a copy: the slots may change the cache
+        emit ThumbnailFailed(error);
     }
 }
 
@@ -459,7 +448,7 @@ void ThumbnailPanel::CheckFirstScreen()
     }
     const QSize box = GetThumbnailBox();
     for (const VfsNode& node : std::as_const(first_screen_)) {
-        if (!service_->Find(node, box)) {
+        if (service_->Find(node, box) == nullptr) {
             return;
         }
     }

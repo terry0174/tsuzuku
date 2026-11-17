@@ -74,16 +74,16 @@ private:
     // other files by type, without the file itself (no status marks).
     QIcon IconFor(const VfsNode& node) const;
 
-    // The thumbnail of node, if made; nothing without a service or for kinds
-    // that have none.
-    std::optional<Thumbnail> ThumbnailOf(const VfsNode& node) const;
-    ThumbnailState StateOf(const VfsNode& node, const std::optional<Thumbnail>& thumbnail) const;
+    // The thumbnail of node, if made; null without a service or for kinds
+    // that have none. Valid until the service changes its cache.
+    const Thumbnail* ThumbnailOf(const VfsNode& node) const;
+    ThumbnailState StateOf(const VfsNode& node, const Thumbnail* thumbnail) const;
     // The name, then why the thumbnail failed or what its warnings are.
-    QString ToolTipOf(const VfsNode& node, const std::optional<Thumbnail>& thumbnail) const;
+    QString ToolTipOf(const VfsNode& node, const Thumbnail* thumbnail) const;
     void OnThumbnailChanged(const VfsPath& path);
 
     QList<VfsNode> nodes_;
-    QHash<QString, int> rows_;  // by path, for FindRow() and OnThumbnailChanged()
+    QHash<VfsPath, int> rows_;  // by path, for FindRow() and OnThumbnailChanged()
     std::unique_ptr<QAbstractFileIconProvider> icon_provider_;
     mutable QHash<QString, QIcon> icons_;  // by lowercase extension or path; "/" for folders
     QPointer<ThumbnailService> service_;
