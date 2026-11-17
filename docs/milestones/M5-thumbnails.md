@@ -150,7 +150,7 @@
 - [x] 7. **延遲載入**：`ThumbnailPanel` 依捲動位置送出與取消、切換資料夾、縮圖大小與縮放比例改變、重新整理；主視窗接上 `ErrorCenter`；`--screenshot` 等第一個畫面的縮圖出現後再截圖
   - 測試：`test_ThumbnailPanel`（捲動後要求的項目、取消、縮圖畫進格子）、`test_MainWindow`（錯誤交給 `ErrorCenter`、切換位置時清除）
 - [x] 8. **效能驗證**：測試資料（`make-test-folders.ps1`）、以 Release 建置量測並寫進工作紀錄、決定「檔頭解析兩次」的處理
-- [ ] 9. **clang-cl 檢查腳本**（待確認問題 4）：`scripts\` 中以 clang-cl 對全部原始碼做語法檢查，CI 之前先在本機執行
+- [x] 9. **clang-cl 檢查腳本**（待確認問題 4）：`scripts\` 中以 clang-cl 對全部原始碼做語法檢查，CI 之前先在本機執行
 - [ ] 10. **文件**：project_plan（TaskScheduler、ThumbnailService、縮小解碼、封面、設定、目錄樹）、BUILD.md（解碼檢查工具的 `--thumbnail`、測試資料、clang-cl 檢查）
 
 ## 驗收清單
@@ -233,6 +233,7 @@
    - 頁面以 System.Drawing（Windows PowerShell 內建）畫出頁碼、分格、網點與集中線，JPEG 品質 90。檔案大小主要來自網點本身（雜訊多寡幾乎不影響），每頁約 1.1 MB，與掃描的漫畫相近，解碼的工作量才有代表性；1,000 頁約 1.2 GB、產生約 3 分鐘。`10000-images` 以 NTFS 的硬連結指向這些頁面，不另佔空間；磁碟不是 NTFS 時略過 `no-access` 與 `10000-images`。`-PagesOnly` 只產生 `1000-images`，在 HDD 上量測用
    - 檔頭解析兩次（M4 留下）：暫時加上計時量測（量完還原），讀 JPEG 檔頭平均 0.03 毫秒，產生一張縮圖 12.4 毫秒，約占 0.25%；JPEG XL 的檔頭約 0.5 毫秒，相對於大圖的解碼也很小。維持先讀檔頭、檢查像素上限再解碼的做法，不合併
    - JPEG 的縮小解碼在這些頁面只快了約一倍，不是預期的數倍：網點多的頁面，霍夫曼解碼占大部分時間，縮小只省下 IDCT 與色彩轉換；線條為主的頁面省得較多
+9. **clang-cl 檢查**：做成 `scripts\build.cmd clang-check`。它先建置（Qt 產生的標頭才在），再由 `scripts/clang-check.ps1` 讀 `compile_commands.json`，對 src、tests、tools 的每一個原始檔（不含 Qt 產生的檔案）以 clang-cl 只做語法檢查，同時執行的數目是處理器數。故意加入以值取用的 range-for 時，會回報那個檔案並以 1 結束；目前 98 個檔案沒有問題，含建置約 2 分鐘。用法寫在 BUILD.md 的「CI」與 CLAUDE.md
 
 ## 驗收說明
 

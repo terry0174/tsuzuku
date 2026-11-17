@@ -4,7 +4,9 @@ rem Loads the Visual Studio x64 build environment first, so it also works in
 rem shells that were not started from "Developer PowerShell for VS".
 rem
 rem Usage: scripts\build.cmd [action] [preset] [extra arguments...]
-rem   action  configure | build (default) | test | format | format-check
+rem   action  configure | build (default) | test | format | format-check |
+rem           clang-check (builds, then checks the sources with clang-cl,
+rem           syntax only: some of what macOS and Linux CI would refuse)
 rem   preset  CMake preset (default: dev, defined in CMakeUserPresets.json)
 rem   extra   passed on to "cmake --build" (build) or "ctest" (test),
 rem           for example: scripts\build.cmd test dev -R Settings
@@ -56,7 +58,8 @@ if /i "%ACTION%"=="build" goto build
 if /i "%ACTION%"=="test" goto test
 if /i "%ACTION%"=="format" goto format
 if /i "%ACTION%"=="format-check" goto format_check
-echo error: unknown action "%ACTION%". Use configure, build, test, format or format-check.
+if /i "%ACTION%"=="clang-check" goto clang_check
+echo error: unknown action "%ACTION%". Use configure, build, test, format, format-check or clang-check.
 exit /b 1
 
 :configure
@@ -96,6 +99,15 @@ if defined UNFORMATTED goto unformatted
 echo All files are formatted.
 exit /b 0
 
+:clang_check
+call :ensure_configured || exit /b 1
+rem Built first: the checks need the headers Qt generates.
+cmake --build --preset %PRESET% || exit /b 1
+set "CLANG_CL=%VSINSTALL%\VC\Tools\Llvm\x64\bin\clang-cl.exe"
+if not exist "%CLANG_CL%" goto no_clang_cl
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\clang-check.ps1 -BuildDir "build\%PRESET%" -ClangCl "%CLANG_CL%"
+exit /b %errorlevel%
+
 rem Sets VSINSTALL to the newest Visual Studio or Build Tools with the C++ x64
 rem tools. Delayed expansion keeps the parentheses in "Program Files (x86)" from
 rem breaking the for statement; the outer quotes survive cmd /c quote stripping.
@@ -118,6 +130,10 @@ exit /b %errorlevel%
 set "CLANG_FORMAT=%VSINSTALL%\VC\Tools\Llvm\x64\bin\clang-format.exe"
 if exist "%CLANG_FORMAT%" exit /b 0
 echo error: clang-format.exe not found. Install the "C++ Clang Compiler for Windows" component with the Visual Studio Installer.
+exit /b 1
+
+:no_clang_cl
+echo error: clang-cl.exe not found. Install the "C++ Clang Compiler for Windows" component with the Visual Studio Installer.
 exit /b 1
 
 :unformatted
