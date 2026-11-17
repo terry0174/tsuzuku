@@ -1,0 +1,81 @@
+#pragma once
+
+#include <QList>
+#include <QString>
+#include <QStringList>
+
+namespace tsuzuku {
+
+// What the file operations ask of the operating system. The program uses
+// SystemShell; the tests use a fake, so that running them moves nothing to
+// the trash, starts no program and opens no window.
+class IFileSystemShell {
+public:
+    virtual ~IFileSystemShell() = default;
+
+    // Moves the file or folder at path to the trash. When the system cannot
+    // (a network drive, a removable drive without a trash), false with the
+    // reason in error: the item is never deleted for good instead.
+    virtual bool MoveToTrash(const QString& path, QString* error) = 0;
+    // Deletes the file or folder at path for good, a folder with all it
+    // holds. Links (symbolic links, junctions) are deleted themselves, never
+    // what they point to. False with the reason when anything is left.
+    virtual bool DeletePermanently(const QString& path, QString* error) = 0;
+    // Opens folder in the file manager with files (all in folder) selected;
+    // with none, just the folder.
+    virtual bool ShowInFileManager(const QString& folder, const QStringList& files) = 0;
+    // Opens path with the program the system associates with it; a folder
+    // with the file manager.
+    virtual bool OpenWithAssociatedProgram(const QString& path) = 0;
+    // Starts program with arguments, without waiting for it.
+    virtual bool StartProgram(const QString& program, const QStringList& arguments) = 0;
+};
+
+// The operating system's trash, file manager and programs.
+class SystemShell : public IFileSystemShell {
+public:
+    bool MoveToTrash(const QString& path, QString* error) override;
+    bool DeletePermanently(const QString& path, QString* error) override;
+    bool ShowInFileManager(const QString& folder, const QStringList& files) override;
+    bool OpenWithAssociatedProgram(const QString& path) override;
+    bool StartProgram(const QString& program, const QStringList& arguments) override;
+};
+
+// An item a file operation could not handle, and why (the system's message).
+struct FileOperationFailure {
+    QString path;
+    QString reason;
+};
+
+struct DeleteResult {
+    QStringList deleted;  // in the order given
+    QList<FileOperationFailure> failed;
+};
+
+// The file operations of the views (docs/milestones/M6-thumbnail-mode.md,
+// 檔案操作) on paths of the file system, writing to the log what happened to
+// each item. Asking the user first is up to the caller.
+class FileOperations {
+public:
+    explicit FileOperations(IFileSystemShell& shell) : shell_(shell) {}
+
+    // Deletes paths: moves them to the trash, or deletes them for good when
+    // use_trash is false (file_operations.use_trash). When one fails, the
+    // others go on.
+    DeleteResult Delete(const QStringList& paths, bool use_trash);
+
+    // Shows files (in folder) in the file manager; folder alone when files is
+    // empty.
+    bool ShowInFileManager(const QString& folder, const QStringList& files);
+
+    // Opens each of paths: a folder with the file manager; a file with
+    // program (file_operations.external_program) and its path as the
+    // argument, or with the associated program when program is empty.
+    // Returns the paths that could not be opened.
+    QStringList OpenExternally(const QStringList& paths, const QString& program);
+
+private:
+    IFileSystemShell& shell_;
+};
+
+}  // namespace tsuzuku

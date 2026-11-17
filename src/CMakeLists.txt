@@ -8,6 +8,8 @@ qt_add_library(tsuzuku_core STATIC
     core/Application.h
     core/CommandLine.cpp
     core/CommandLine.h
+    core/FileOperations.cpp
+    core/FileOperations.h
     core/KeyAction.cpp
     core/KeyAction.h
     core/KeyboardShortcutManager.cpp
@@ -92,6 +94,10 @@ target_link_libraries(tsuzuku_core
         libzip::zip
         LibArchive::LibArchive
 )
+if(WIN32)
+    # Showing items in Explorer (SHOpenFolderAndSelectItems): system libraries.
+    target_link_libraries(tsuzuku_core PRIVATE shell32 ole32)
+endif()
 tsuzuku_enable_warnings(tsuzuku_core)
 
 # The fuzz build has only tsuzuku_core: its code is then instrumented for
