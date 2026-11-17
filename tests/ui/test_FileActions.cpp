@@ -1,7 +1,9 @@
 #include <QAction>
+#include <QCursor>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QGuiApplication>
 #include <QListView>
 #include <QSignalSpy>
 #include <QTemporaryDir>
@@ -64,6 +66,7 @@ private slots:
     void cleanup();
     void actions_enabled_followTheSelection();
     void delete_confirmed_movesToTrashAndSelectsTheNextItem();
+    void delete_whileItRuns_showsTheWaitCursor();
     void delete_cancelled_deletesNothing();
     void delete_dontAskAgain_turnsTheConfirmationOff();
     void delete_forGood_alwaysAsksAndHasNoDontAskAgain();
@@ -216,6 +219,23 @@ void TestFileActions::delete_confirmed_movesToTrashAndSelectsTheNextItem()
     QCOMPARE(shell_.trashed, QStringList{Data(QStringLiteral("02.png"))});
     QVERIFY(!QFileInfo::exists(Data(QStringLiteral("02.png"))));
     QCOMPARE(panel_->GetCurrentNode()->name, QStringLiteral("03.png"));
+}
+
+void TestFileActions::delete_whileItRuns_showsTheWaitCursor()
+{
+    // Deleting runs on this thread, and a large folder takes a while to
+    // delete for good: the wait cursor shows it, and goes away afterwards.
+    NavigateAndWait();
+    Select({1, 2});
+    QList<bool> waiting;
+    shell_.on_remove = [&waiting] {
+        const QCursor* cursor = QGuiApplication::overrideCursor();
+        waiting << (cursor != nullptr && cursor->shape() == Qt::WaitCursor);
+    };
+    DeleteAndWait();
+    shell_.on_remove = nullptr;
+    QCOMPARE(waiting, (QList<bool>{true, true}));
+    QVERIFY(QGuiApplication::overrideCursor() == nullptr);
 }
 
 void TestFileActions::delete_cancelled_deletesNothing()

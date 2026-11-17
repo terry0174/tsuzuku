@@ -328,7 +328,11 @@ void FileActions::DeleteSelected()
             emit SettingsChanged();
         }
     }
+    // On this thread: a large folder takes a while to delete for good, and
+    // the trash takes a while per item (roadmap, pending: in the background).
+    QGuiApplication::setOverrideCursor(Qt::WaitCursor);
     const DeleteResult result = operations_.Delete(HostsOf(items), use_trash);
+    QGuiApplication::restoreOverrideCursor();
     if (!result.failed.isEmpty()) {
         ui_.ShowDeleteFailures(result.failed, !use_trash);
     }

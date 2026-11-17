@@ -8,6 +8,7 @@
 #include <QString>
 #include <QStringList>
 
+#include <functional>
 #include <utility>
 
 #include "core/FileOperations.h"
@@ -18,6 +19,7 @@ namespace tsuzuku {
 // paths (or programs) in failing, without touching the system. With
 // remove_files, "moving to the trash" and deleting remove the files (tests
 // keep them in temporary folders), so that a new listing no longer has them.
+// on_remove runs for each item moved to the trash or deleted.
 class FakeShell : public IFileSystemShell {
 public:
     bool MoveToTrash(const QString& path, QString* error) override
@@ -59,6 +61,7 @@ public:
     }
 
     bool remove_files = false;
+    std::function<void()> on_remove;
     QSet<QString> failing;
     QStringList trashed;
     QStringList deleted;
@@ -69,6 +72,9 @@ public:
 private:
     bool Remove(const QString& path, QString* error)
     {
+        if (on_remove) {
+            on_remove();
+        }
         if (failing.contains(path)) {
             *error = QStringLiteral("in use");
             return false;
