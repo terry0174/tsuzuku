@@ -136,6 +136,7 @@ private slots:
     void run_folderLink_isNotFollowed();
     void run_nameTakenWhileMoving_leavesTheOtherItem();
     void run_folderTakenWhileCopying_isNotCountedAsCopied();
+    void run_moveWhoseOriginalStays_isNotCountedAsMoved();
     void onSameVolume_twoFoldersOfOneVolume_isTrue();
 
 private:
@@ -769,6 +770,39 @@ void TestFileTransfer::run_folderTakenWhileCopying_isNotCountedAsCopied()
     QVERIFY(result.done.isEmpty());
     QCOMPARE(result.failed.size(), 1);
     QCOMPARE(Tree(target), QStringList{QStringLiteral("keep.jpg 3")});
+}
+
+void TestFileTransfer::run_moveWhoseOriginalStays_isNotCountedAsMoved()
+{
+    // Copied to the other volume, but the original cannot be deleted: not
+    // moved, so that undoing the paste does not trip over it.
+    QVERIFY(QDir().mkpath(Path(QStringLiteral("a/第1卷"))));
+    CreateFile(Path(QStringLiteral("a/第1卷/001.jpg")));
+    CreateFile(Path(QStringLiteral("a/002.jpg")));
+#ifdef Q_OS_WIN
+    // Another program has the file open.
+    QFile held(Path(QStringLiteral("a/第1卷/001.jpg")));
+    QVERIFY(held.open(QIODevice::ReadOnly));
+#else
+    // A folder whose files cannot be deleted.
+    const QString folder = Path(QStringLiteral("a/第1卷"));
+    const QFile::Permissions permissions = QFile::permissions(folder);
+    QVERIFY(QFile::setPermissions(
+        folder, QFile::ReadOwner | QFile::ExeOwner | QFile::ReadUser | QFile::ExeUser));
+    const auto restore = qScopeGuard([&] { QFile::setPermissions(folder, permissions); });
+#endif
+    const TransferPlan plan =
+        FileTransfer::Plan({Path(QStringLiteral("a/第1卷")), Path(QStringLiteral("a/002.jpg"))},
+                           Path(QStringLiteral("b")), TransferMode::Move);
+    FakeShell shell;
+    FileTransfer transfer(shell, SameVolume(false));
+    FakeJobControl control;
+    const TransferResult result = transfer.Run(plan, control);
+    QCOMPARE(result.done.size(), 1);
+    QCOMPARE(result.done[0].source, Path(QStringLiteral("a/002.jpg")));
+    QCOMPARE(result.failed.size(), 1);
+    QCOMPARE(result.failed[0].path, Path(QStringLiteral("a/第1卷")));
+    QVERIFY(Exists(Path(QStringLiteral("b/第1卷/001.jpg"))));  // the copy is kept
 }
 
 void TestFileTransfer::onSameVolume_twoFoldersOfOneVolume_isTrue()

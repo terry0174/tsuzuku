@@ -340,7 +340,8 @@ Runner::Outcome Runner::RunItem(const ItemWork& work)
         // All of it is at the target: the source goes, not to the trash.
         QString delete_error;
         if (!DeleteForGood(item.source, &delete_error)) {
-            Done(item, true);
+            // At both places now, the original perhaps in part: not moved,
+            // and left as it is (the copy may hold what the original lost).
             return Fail(item, QCoreApplication::translate(
                                   "FileTransfer", "Copied, but the original cannot be deleted: %1")
                                   .arg(delete_error));
