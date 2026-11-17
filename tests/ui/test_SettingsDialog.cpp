@@ -48,6 +48,7 @@ private slots:
     void enterKey_inTheProgramBox_appliesItAndPressesNoButton();
     void restoreDefaults_eachTab_resetsOnlyItsSettings();
     void useTrash_off_disablesTheConfirmation();
+    void deleteMethod_isALabelledRowAfterThePerformanceSettings();
     void language_other_showsTheRestartNote();
     void fontSize_lowest_isTheSystemSize();
     void filenameFontSize_changes_areWrittenAtOnce();
@@ -311,7 +312,7 @@ void TestSettingsDialog::controls_showTheSettings()
     QCOMPARE(Find<QLabel>(dialog, "readThreadsValue")->text(), QStringLiteral("1"));
     QCOMPARE(Find<QLabel>(dialog, "decodeThreadsValue")->text(), QStringLiteral("6"));
     QCOMPARE(Find<QLabel>(dialog, "thumbnailMemoryValue")->text(), QStringLiteral("1024 MB"));
-    QVERIFY(!Find<QCheckBox>(dialog, "useTrashCheck")->isChecked());
+    QCOMPARE(Find<QComboBox>(dialog, "deleteMethodCombo")->currentData(), QVariant(false));
     QCOMPARE(Find<QLabel>(dialog, "maxMegapixelsValue")->text(), QStringLiteral("500 megapixels"));
     QCOMPARE(Find<QComboBox>(dialog, "logLevelCombo")->currentData().toInt(),
              static_cast<int>(LogLevel::Debug));
@@ -370,7 +371,7 @@ void TestSettingsDialog::advanced_changes_areWrittenAndSignalled()
              QStringLiteral("Automatic (%1)").arg(std::max(QThread::idealThreadCount(), 1)));
     Find<QSlider>(dialog, "thumbnailMemorySlider")->setValue(6);  // 4096
     QCOMPARE(settings_->GetThumbnailMemoryLimitMb(), 4096);
-    Find<QCheckBox>(dialog, "useTrashCheck")->setChecked(false);
+    Choose(Find<QComboBox>(dialog, "deleteMethodCombo"), false);  // for good
     QVERIFY(!settings_->GetUseTrash());
     Find<QSlider>(dialog, "maxMegapixelsSlider")->setValue(0);  // 10
     QCOMPARE(settings_->GetMaxImageMegapixels(), 10);
@@ -595,10 +596,38 @@ void TestSettingsDialog::useTrash_off_disablesTheConfirmation()
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
     QCheckBox* confirm = Find<QCheckBox>(dialog, "confirmTrashCheck");
     QVERIFY(confirm->isEnabled());
-    Find<QCheckBox>(dialog, "useTrashCheck")->setChecked(false);
+    QComboBox* method = Find<QComboBox>(dialog, "deleteMethodCombo");
+    Choose(method, false);
     QVERIFY(!confirm->isEnabled());  // deleting for good always asks
-    Find<QCheckBox>(dialog, "useTrashCheck")->setChecked(true);
+    Choose(method, true);
     QVERIFY(confirm->isEnabled());
+}
+
+void TestSettingsDialog::deleteMethod_isALabelledRowAfterThePerformanceSettings()
+{
+    // A choice with a label as the other settings, not a box between the
+    // performance settings that is easy to miss (M6-04).
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+    QTabWidget* tabs = Find<QTabWidget>(dialog, "settingsTabs");
+    for (int i = 0; i < tabs->count(); ++i) {
+        if (tabs->tabText(i) == QLatin1String("A&dvanced")) {
+            tabs->setCurrentIndex(i);
+        }
+    }
+    dialog.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&dialog));
+    QComboBox* method = Find<QComboBox>(dialog, "deleteMethodCombo");
+    QCOMPARE(method->count(), 2);
+    QCOMPARE(method->currentData(), QVariant(true));  // to the trash, the default
+    const QList<QLabel*> labels = dialog.findChildren<QLabel*>();
+    QVERIFY(std::any_of(labels.cbegin(), labels.cend(),
+                        [method](const QLabel* label) { return label->buddy() == method; }));
+    const auto top = [&dialog](const QWidget* widget) {
+        return widget->mapTo(&dialog, QPoint()).y();
+    };
+    QVERIFY(top(method) > top(Find<QSlider>(dialog, "maxMegapixelsSlider")));
+    QVERIFY(top(method) < top(Find<QComboBox>(dialog, "logLevelCombo")));
+    QVERIFY(Find<QCheckBox>(dialog, "useTrashCheck") == nullptr);
 }
 
 void TestSettingsDialog::language_other_showsTheRestartNote()

@@ -429,25 +429,6 @@ QWidget* SettingsDialog::CreateAdvancedPage()
         page);
     form->addRow(tr("Thumbnail &memory:"), memory);
 
-#ifdef Q_OS_WIN
-    auto* use_trash = new QCheckBox(tr("Move deleted items to the Recycle &Bin"), page);
-#else
-    auto* use_trash = new QCheckBox(tr("Move deleted items to the T&rash"), page);
-#endif
-    use_trash->setObjectName(QStringLiteral("useTrashCheck"));
-    use_trash->setChecked(settings_.GetUseTrash());
-    connect(use_trash, &QCheckBox::toggled, this, [this](bool use) {
-        settings_.SetUseTrash(use);
-        confirm_trash_->setEnabled(use);  // deleting for good always asks
-        Changed("file_operations.use_trash",
-                use ? QStringLiteral("true") : QStringLiteral("false"));
-    });
-    form->addRow(QString(), use_trash);
-    form->addRow(QString(),
-                 Note(tr("When not ticked, deleted items are gone for good; Tsuzuku asks every "
-                         "time."),
-                      page));
-
     auto* pixels = new StepSlider(
         QStringLiteral("maxMegapixels"), kMaxImageMegapixelsSteps,
         settings_.GetMaxImageMegapixels(),
@@ -458,6 +439,28 @@ QWidget* SettingsDialog::CreateAdvancedPage()
         },
         page);
     form->addRow(tr("&Pixel limit:"), pixels);
+
+    // A choice with a label as the other settings, after the performance
+    // ones: a box without a label between them was easy to miss (M6-04).
+    auto* delete_method = new QComboBox(page);
+    delete_method->setObjectName(QStringLiteral("deleteMethodCombo"));
+#ifdef Q_OS_WIN
+    delete_method->addItem(tr("Move to the Recycle Bin"), true);
+#else
+    delete_method->addItem(tr("Move to the Trash"), true);
+#endif
+    delete_method->addItem(tr("Delete for Good"), false);
+    delete_method->setCurrentIndex(delete_method->findData(settings_.GetUseTrash()));
+    connect(delete_method, &QComboBox::currentIndexChanged, this, [this, delete_method] {
+        const bool use = delete_method->currentData().toBool();
+        settings_.SetUseTrash(use);
+        confirm_trash_->setEnabled(use);  // deleting for good always asks
+        Changed("file_operations.use_trash",
+                use ? QStringLiteral("true") : QStringLiteral("false"));
+    });
+    form->addRow(tr("Delete meth&od:"), delete_method);
+    form->addRow(QString(),
+                 Note(tr("Deleting for good cannot be undone; Tsuzuku asks every time."), page));
 
     auto* level = new QComboBox(page);
     level->setObjectName(QStringLiteral("logLevelCombo"));
@@ -500,13 +503,13 @@ QWidget* SettingsDialog::CreateAdvancedPage()
     align_values_();
 
     connect(AddRestoreButton(page, QStringLiteral("advancedDefaults")), &QPushButton::clicked, this,
-            [read, decode, memory, use_trash, pixels, level, logs] {
+            [read, decode, memory, pixels, delete_method, level, logs] {
                 const Settings defaults{QString()};  // never loaded: every value is the default
                 read->SetValue(defaults.GetReadThreadCount());
                 decode->SetValue(defaults.GetThreadCount());
                 memory->SetValue(defaults.GetThumbnailMemoryLimitMb());
-                use_trash->setChecked(defaults.GetUseTrash());
                 pixels->SetValue(defaults.GetMaxImageMegapixels());
+                delete_method->setCurrentIndex(delete_method->findData(defaults.GetUseTrash()));
                 level->setCurrentIndex(level->findData(static_cast<int>(defaults.GetLogLevel())));
                 logs->SetValue(defaults.GetMaxLogFiles());
             });
