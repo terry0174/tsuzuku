@@ -53,6 +53,17 @@ Qt 以 [Qt 的線上安裝程式](https://www.qt.io/download-qt-installer)安裝
 
 程式在 `build\dev\tsuzuku.exe`。
 
+`tsuzuku.exe` 開著時，Windows 不讓建置覆寫它，連結時會失敗（LNK1168）：先關閉程式再建置。不能關閉時，可以讓 Ninja 繼續建置其他目標，再執行已經建置好的測試（測試不使用 `tsuzuku.exe`）：
+
+```powershell
+scripts\build.cmd build dev -- -k 0   # -k 0：一個目標失敗時繼續建置其他的；結尾仍會回報 tsuzuku.exe 失敗
+ctest --preset dev
+```
+
+`ctest` 在「Developer PowerShell for VS」中可以直接使用；在其他命令列中，以完整路徑執行 Visual Studio 附的 ctest：`<Visual Studio 的安裝位置>\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\ctest.exe`。
+
+程式開著時再次執行 `tsuzuku.exe`，路徑會交給開著的程式，不會開新視窗（只開一個視窗；資料位置不同的程式，例如可攜版，各自一個）。`--screenshot`、`--help`、`--version` 不會交給開著的程式。
+
 ## macOS
 
 1. **安裝 Xcode**（App Store），或只安裝命令列工具：`xcode-select --install`
