@@ -470,7 +470,10 @@ tsuzuku/
 │   │   ├── SingleInstance.h/cpp          # 只開一個視窗（QLocalServer／QLocalSocket；Windows 另以具名 mutex 確保只有一個）
 │   │   ├── Settings.h/cpp                # 設定管理（QJsonDocument）
 │   │   ├── SettingSteps.h/cpp            # 數字設定的級距（縮圖大小的十級、設定的滑桿）與上一級、下一級
-│   │   ├── FileOperations.h/cpp          # 檔案操作：刪除（資源回收筒或永久刪除）、在檔案總管中顯示、以外部程式開啟；系統的部分以 IFileSystemShell 隔開
+│   │   ├── FileOperations.h/cpp          # 檔案操作：刪除（資源回收筒或永久刪除）、從資源回收筒還原、在檔案總管中顯示、以外部程式開啟；系統的部分以 IFileSystemShell 隔開
+│   │   ├── FileTransfer.h/cpp            # 複製與移動（貼上）：計畫每個項目的去處與同名的處理，再逐一複製或移動，回報進度、可以取消
+│   │   ├── FileJob.h/cpp                 # 在背景執行緒執行長時間的檔案操作（複製、移動、刪除、復原），進度送回視窗
+│   │   ├── UndoHistory.h/cpp             # 可以復原的檔案操作（重新命名、移到資源回收筒、複製、移動）與反向的操作
 │   │   ├── ThemePreference.h             # 配色的選擇（深色、淺色、跟著系統）
 │   │   ├── PagePairing.h/cpp             # 雙頁配對規則（預覽模式）
 │   │   ├── KeyboardShortcutManager.h/cpp # 快速鍵管理（QAction／QKeySequence）
@@ -537,6 +540,8 @@ tsuzuku/
 │   │   ├── ThumbnailModel.h/cpp          # 縮圖資料模型（QAbstractListModel）
 │   │   ├── ThumbnailDelegate.h/cpp       # 縮圖格子繪製（QStyledItemDelegate）
 │   │   ├── FileActions.h/cpp             # 檔案操作的動作、確認與結果（選單、右鍵選單、快速鍵共用）；對話框與剪貼簿以 IFileActionsUi 隔開
+│   │   ├── FileClipboard.h/cpp           # 剪貼簿中的檔案清單（與檔案總管互通的複製與剪下）；系統的剪貼簿以 IFileClipboard 隔開
+│   │   ├── FileProgressDialog.h/cpp      # 檔案操作的進度對話框（超過 0.5 秒才出現，可以取消）
 │   │   ├── ReadingPanel.h/cpp            # 閱讀模式面板
 │   │   ├── LibraryPanel.h/cpp            # 書架面板
 │   │   ├── SettingsDialog.h/cpp          # 設定對話框（頁簽：外觀、縮圖、檔案操作、快速鍵、進階；之後加上滑鼠等）
@@ -553,13 +558,13 @@ tsuzuku/
 │   └── fonts/                            # 字型
 ├── tests/                                # 單元測試（Qt Test），子資料夾與 src/ 相同
 │   ├── CMakeLists.txt                    # tsuzuku_add_test()：每個測試一個執行檔
-│   ├── core/                             # 例如 test_Settings.cpp、test_PagePairing.cpp；FakeShell.h 為假的系統操作（資源回收筒、檔案總管、啟動程式）
+│   ├── core/                             # 例如 test_Settings.cpp、test_PagePairing.cpp；FakeShell.h 為假的系統操作（資源回收筒、檔案總管、啟動程式）；FakeJobControl.h 記錄進度、可以取消
 │   ├── diagnostics/                      # 例如 test_Logger.cpp
 │   ├── vfs/                              # 例如 test_ContentNavigator.cpp；FakeBackend.h 為記憶體中的假後端
 │   ├── utils/                            # 例如 test_NaturalSort.cpp
 │   ├── image/                            # 例如 test_JpegDecoder.cpp、test_ImageLoader.cpp；DecoderTestSupport.h 比對測試圖片集
 │   ├── archive/                          # 例如 test_ArchiveReader.cpp、test_FilenameDecoder.cpp
-│   ├── ui/                               # 例如 test_MainWindow.cpp
+│   ├── ui/                               # 例如 test_MainWindow.cpp；FakeClipboard.h 為記憶體中的剪貼簿
 │   ├── resources/                        # test_Translations.cpp：翻譯檔沒有漏翻
 │   ├── tools/                            # test_DecodeCheck.cpp
 │   └── images/                           # 測試圖片集（各格式、特殊情況與損毀檔案，含參考圖與 manifest.json）
@@ -1145,16 +1150,21 @@ const auto spreads = PagePairing::Pair(page_sizes,
 功能見功能需求「檔案操作」。分成兩層；會影響系統的部分（資源回收筒、檔案總管、啟動程式、對話框、剪貼簿）都以介面隔開，測試時換成假的，執行測試不會真的移動檔案、開啟視窗或蓋掉剪貼簿的內容：
 
 - `core/FileOperations`：刪除、在檔案總管中顯示、以外部程式開啟；系統的動作經過 `IFileSystemShell`（`SystemShell` 是真的實作）
+  - 從資源回收筒還原（M6.5，復原刪除）：移到資源回收筒時記下 Qt 回報的位置；還原時把項目移回原處，並刪除資源回收筒列出它的紀錄（Windows 是同一個資料夾中的 `$I…`，freedesktop 是 `info/` 中的 `.trashinfo`；macOS 沒有紀錄），原本的資料夾不在時重新建立
   - 移到資源回收筒只用 `QFile::moveToTrash()`：系統無法放進資源回收筒時，Qt 6.12 中止並回報失敗，不會改成永久刪除
   - 永久刪除自行實作，各平台相同：逐層刪除，符號連結與 junction 只刪連結本身，不會刪到連結指向的內容；某個項目失敗時繼續刪其他的，回報第一個失敗的檔案與原因；Windows 上唯讀的檔案與資料夾先去掉唯讀（Qt 的 `QFile::permissions()` 不回報資料夾的唯讀屬性，以 Windows 的屬性 API）。不用 `QDir::removeRecursively()`：Qt 的文件說它不適合使用者看得到的資料夾，也不回報原因
   - 在檔案總管中顯示：Windows 以 `SHOpenFolderAndSelectItems` 選取多個項目（連結 shell32、ole32）；macOS 以 `open -R`（只選取第一個）；Linux 以 `dbus-send` 呼叫 freedesktop 的 `org.freedesktop.FileManager1.ShowItems`，不支援時開啟資料夾
   - 以外部程式開啟：預設 `QDesktopServices::openUrl()`（系統關聯的程式）；指定程式時以 `QProcess::startDetached()`，檔案的路徑當作參數；資料夾一律以檔案總管開啟
   - 每次刪除都寫入記錄檔（`tsuzuku.vfs`）：移到資源回收筒或永久刪除的項目各一行，失敗的各一行警告與原因（系統的訊息），之後可以查「檔案去哪了」
+- `core/FileTransfer`（M6.5）：貼上分兩步。先在主執行緒計畫每個項目的去處（在同一個資料夾貼上時加上「- 複製」、同名的衝突、拒絕把資料夾貼到它自己裡面），依回答處理同名（取代、略過、保留兩者的「(2)」）；再在背景複製或移動。檔案以 1 MB 為單位複製，可以中途取消，保留修改時間與唯讀屬性；同一個磁碟區直接改變路徑，其他磁碟區整個項目複製完才刪除來源；取代的項目先移到資源回收筒；不跟隨指向資料夾的連結；從不覆寫已有的項目。每個項目寫入記錄檔
+- `core/UndoHistory`（M6.5）：這次執行期間可以復原的操作，一次操作一筆；復原時改回名稱、從資源回收筒還原、把副本移到資源回收筒或把項目移回原處，再還原貼上時被取代的項目。永久刪除不記錄
 - `ui/FileActions`：以 `KeyboardShortcutManager` 建立檔案操作的全域動作，選單、右鍵選單與快速鍵共用，依選取決定能不能使用；確認、失敗的說明與剪貼簿經過 `IFileActionsUi`（`DialogFileActionsUi` 以 `QMessageBox` 實作）
   - 刪除的確認：移到資源回收筒以問號圖示，可以勾「不要再詢問」；永久刪除以警告圖示，預設按鈕是「取消」，沒有「不要再詢問」。部分失敗時列出失敗的項目與原因，成功的照常刪除；完成後選取被刪除的最後一個項目的下一個（沒有的話是前一個）
-  - 刪除在介面的執行緒進行，期間顯示等待的游標；永久刪除很大的資料夾、一次把很多項目移到資源回收筒時介面會停住一下，改到背景執行並顯示進度見 roadmap 的待處理清單（M6-R1）
+  - 刪除、貼上（複製、移動）與復原都在背景執行（`core/FileJob`：專用的執行緒，進度每 0.1 秒送回視窗；Windows 上該執行緒以單執行緒套間初始化 COM，資源回收筒需要），超過 0.5 秒才顯示進度對話框（`ui/FileProgressDialog`，可以取消）；進行中其他檔案操作變灰，一次只做一個（M6.5；原本刪除在介面的執行緒進行，待處理清單 M6-R1）
+  - 剪下、複製、貼上（M6.5）：選取的項目以 `ui/FileClipboard` 放入剪貼簿（網址清單，Windows 上是檔案總管的檔案清單；剪下以 Windows 的 Preferred DropEffect，或 GNOME、KDE 的標記表示；系統的剪貼簿以 `IFileClipboard` 隔開），剪下的項目在縮圖中以一半的不透明度繪製；貼上到目前的資料夾，同名時以對話框詢問（Enter 是保留兩者），完成後選取貼上的項目，剪下的項目貼上後清空剪貼簿
+  - 復原（M6.5）：重新命名、移到資源回收筒、貼上都記在 `core/UndoHistory`，「編輯 → 復原」顯示下一個要復原的操作；復原前檢查項目還在、原處沒有其他項目，否則說明原因並移除該筆
   - 壓縮檔內的項目（M9）不能刪除、也不能以外部程式開啟：目前只交出項目的 `path.host`，M9 開放壓縮檔內的項目時要停用這兩個動作（M6-R2）
-  - 複製圖片：在讀取的執行緒讀檔、解碼的執行緒以完整大小解碼（與縮圖相同的轉正與色彩管理，像素上限也相同），優先於縮圖；連續複製時只有最後一次的結果放進剪貼簿
+  - 複製到剪貼簿（圖片，Ctrl+Shift+C）：在讀取的執行緒讀檔、解碼的執行緒以完整大小解碼（與縮圖相同的轉正與色彩管理，像素上限也相同），優先於縮圖；連續複製時只有最後一次的結果放進剪貼簿
   - 名稱依系統：Windows 是「資源回收筒」「在檔案總管中顯示」，macOS 是「垃圾桶」「在 Finder 中顯示」，Linux 是「垃圾桶」「在檔案管理程式中顯示」；不使用資源回收筒時，「移到資源回收筒」改名為「刪除」
 
 ### 6. 書架、書籤與閱讀進度的實作
@@ -2352,13 +2362,17 @@ class TaskScheduler {
 
 ---
 
-**文件版本**：2.22
-**最後更新**：2026-11-17
+**文件版本**：2.23
+**最後更新**：2026-11-18
 **狀態**：第一階段開發中，進度見 [roadmap.md](roadmap.md)
 
 **更新說明**：
 
-**v2.22（本次更新）**：
+**v2.23（本次更新）**：
+- 依 M6.5（檔案管理）的實作更新「檔案操作」：複製與移動（`core/FileTransfer`）、背景執行與進度（`core/FileJob`、`ui/FileProgressDialog`）、復原（`core/UndoHistory`，從資源回收筒還原）、與檔案總管互通的剪貼簿（`ui/FileClipboard`）；刪除改在背景執行（原待處理清單 M6-R1）
+- 目錄樹加上 `FileTransfer`、`FileJob`、`UndoHistory`、`FileClipboard`、`FileProgressDialog`、`tests/core/FakeJobControl.h`、`tests/ui/FakeClipboard.h`
+
+**v2.22**：
 - M6.5 計畫確認（負責人確認）：剪下、複製、貼上、復原的做法與快速鍵（Ctrl+X、Ctrl+C、Ctrl+V、Ctrl+Z，設定檔中的名稱 `cut`、`copy`、`paste`、`undo`）；「複製到剪貼簿」的預設快速鍵改為 Ctrl+Shift+C
 
 **v2.21**：
