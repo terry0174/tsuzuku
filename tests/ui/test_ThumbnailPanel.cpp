@@ -1,3 +1,4 @@
+#include <QApplication>
 #include <QLabel>
 #include <QListView>
 #include <QRegularExpression>
@@ -5,8 +6,10 @@
 #include <QSignalSpy>
 #include <QStackedLayout>
 #include <QTest>
+#include <QWheelEvent>
 
 #include <memory>
+#include <optional>
 
 #include "../image/TestImages.h"
 #include "../vfs/FakeBackend.h"
@@ -48,6 +51,14 @@ private slots:
     void selectNext_remapped_movesWithTheNewKey();
     void returnKey_withSeveralSelected_activatesTheCurrentItem();
     void enterKeyOfKeypad_onItem_emitsItemActivated();
+    void computeLayout_withoutNames_isTheSquareAndPaddingOnly();
+    void setShowFilenames_false_makesCellsSquare();
+    void sizeShortcuts_ctrlPlusAndMinus_stepThroughTheSizes();
+    void ctrlWheel_steps_changeTheSizeAndStopAtTheEnds();
+    void ctrlWheel_smallDeltas_addUpToOneStep();
+    void wheel_withoutCtrl_keepsTheSize();
+    void sizeShortcuts_currentItem_staysInView();
+    void ctrlWheel_itemUnderTheMouse_staysUnderTheMouse();
     void setThumbnailSize_smaller_shrinksCells();
     void setFont_larger_makesCellsTaller();
     void computeLayout_size200_squareThumbnailAndTwoLines();
@@ -77,6 +88,20 @@ private:
         return Model()->index(row).data(ThumbnailModel::ThumbnailStateRole).toInt();
     }
     QList<int> VisibleRows() const;
+    // Turns the mouse wheel over the view at pos (by default its middle).
+    void Wheel(int delta, Qt::KeyboardModifiers modifiers = Qt::ControlModifier,
+               std::optional<QPoint> pos = std::nullopt) const
+    {
+        QWidget* viewport = List()->viewport();
+        const QPointF at = pos.value_or(viewport->rect().center());
+        QWheelEvent event(at, viewport->mapToGlobal(at), QPoint(), QPoint(0, delta), Qt::NoButton,
+                          modifiers, Qt::NoScrollPhase, false);
+        QApplication::sendEvent(viewport, &event);
+    }
+    bool IsInView(const QModelIndex& index) const
+    {
+        return List()->viewport()->rect().intersects(List()->visualRect(index));
+    }
     static QStringList Names(const QList<VfsNode>& nodes)
     {
         QStringList names;
@@ -377,6 +402,103 @@ void TestThumbnailPanel::returnKey_withSeveralSelected_activatesTheCurrentItem()
     QTest::keyClick(List(), Qt::Key_Return);
     QCOMPARE(activated.count(), 1);
     QCOMPARE(activated[0][0].value<VfsNode>().name, QStringLiteral("第1卷"));
+}
+
+void TestThumbnailPanel::computeLayout_withoutNames_isTheSquareAndPaddingOnly()
+{
+    const QFontMetrics metrics(panel_->font());
+    const ThumbnailDelegate::Layout layout = ThumbnailDelegate::ComputeLayout(200, metrics, false);
+    QCOMPARE(layout.name_height, 0);
+    QCOMPARE(layout.cell, QSize(200 + 2 * layout.padding, 200 + 2 * layout.padding));
+}
+
+void TestThumbnailPanel::setShowFilenames_false_makesCellsSquare()
+{
+    const QSize with_names = panel_->GetCellSize();
+    panel_->SetShowFilenames(false);
+    QCOMPARE(panel_->GetCellSize().width(), with_names.width());
+    QCOMPARE(panel_->GetCellSize().height(), with_names.width());
+    QCOMPARE(List()->gridSize(), panel_->GetCellSize());
+    panel_->SetShowFilenames(true);
+    QCOMPARE(panel_->GetCellSize(), with_names);
+}
+
+void TestThumbnailPanel::sizeShortcuts_ctrlPlusAndMinus_stepThroughTheSizes()
+{
+    NavigateAndWait(work_);
+    QSignalSpy changed(panel_.get(), &ThumbnailPanel::ThumbnailSizeChanged);
+    List()->setFocus();
+    QTest::keyClick(List(), Qt::Key_Equal, Qt::ControlModifier);
+    QCOMPARE(panel_->GetThumbnailSize(), 256);
+    QTest::keyClick(List(), Qt::Key_Minus, Qt::ControlModifier);
+    QTest::keyClick(List(), Qt::Key_Minus, Qt::ControlModifier);
+    QCOMPARE(panel_->GetThumbnailSize(), 160);
+    QCOMPARE(changed.count(), 3);
+    QCOMPARE(changed.last().first().toInt(), 160);
+}
+
+void TestThumbnailPanel::ctrlWheel_steps_changeTheSizeAndStopAtTheEnds()
+{
+    NavigateAndWait(work_);
+    Wheel(120);
+    QCOMPARE(panel_->GetThumbnailSize(), 256);
+    Wheel(240);  // two steps at once
+    QCOMPARE(panel_->GetThumbnailSize(), 400);
+    Wheel(1200);
+    QCOMPARE(panel_->GetThumbnailSize(), 512);
+    Wheel(-120);
+    QCOMPARE(panel_->GetThumbnailSize(), 400);
+    for (int i = 0; i < 12; ++i) {
+        Wheel(-120);
+    }
+    QCOMPARE(panel_->GetThumbnailSize(), 64);
+}
+
+void TestThumbnailPanel::ctrlWheel_smallDeltas_addUpToOneStep()
+{
+    NavigateAndWait(work_);
+    Wheel(60);  // a touchpad
+    QCOMPARE(panel_->GetThumbnailSize(), 200);
+    Wheel(60);
+    QCOMPARE(panel_->GetThumbnailSize(), 256);
+}
+
+void TestThumbnailPanel::wheel_withoutCtrl_keepsTheSize()
+{
+    NavigateAndWait(many_);
+    Wheel(-120, Qt::NoModifier);
+    QCOMPARE(panel_->GetThumbnailSize(), 200);
+}
+
+void TestThumbnailPanel::sizeShortcuts_currentItem_staysInView()
+{
+    NavigateAndWait(many_, VfsPath{many_ + QStringLiteral("/250.jpg"), QString()});
+    List()->setFocus();
+    const QModelIndex current = List()->currentIndex();
+    for (int i = 0; i < 3; ++i) {
+        QTest::keyClick(List(), Qt::Key_Minus, Qt::ControlModifier);
+        QVERIFY(IsInView(current));
+    }
+    for (int i = 0; i < 6; ++i) {
+        QTest::keyClick(List(), Qt::Key_Equal, Qt::ControlModifier);
+        QVERIFY(IsInView(current));
+    }
+}
+
+void TestThumbnailPanel::ctrlWheel_itemUnderTheMouse_staysUnderTheMouse()
+{
+    NavigateAndWait(many_, VfsPath{many_ + QStringLiteral("/150.jpg"), QString()});
+    const QPoint mouse = List()->viewport()->rect().center();
+    const QModelIndex under = List()->indexAt(mouse);
+    QVERIFY(under.isValid());
+    Wheel(-120, Qt::ControlModifier, mouse);
+    QCOMPARE(panel_->GetThumbnailSize(), 160);
+    const QRect rect = List()->visualRect(under);
+    QVERIFY2(rect.top() <= mouse.y() && mouse.y() <= rect.bottom(),
+             qPrintable(QStringLiteral("item at %1-%2, mouse at %3")
+                            .arg(rect.top())
+                            .arg(rect.bottom())
+                            .arg(mouse.y())));
 }
 
 void TestThumbnailPanel::enterKeyOfKeypad_onItem_emitsItemActivated()

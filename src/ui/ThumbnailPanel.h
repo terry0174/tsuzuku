@@ -9,6 +9,7 @@
 #include <QWidget>
 
 #include <map>
+#include <optional>
 #include <utility>
 
 #include "core/KeyAction.h"
@@ -57,9 +58,14 @@ public:
     QAction* GetAction(KeyAction action) const;
 
     // Changes the size of the cells; the columns follow the width, and the
-    // thumbnails are made again for the new size.
+    // thumbnails are made again for the new size. Ctrl+=, Ctrl+- and
+    // Ctrl+wheel go through the steps in SettingSteps.h.
     void SetThumbnailSize(int size);
     int GetThumbnailSize() const { return thumbnail_size_; }
+
+    // Shows or hides the names under the thumbnails
+    // (viewer.thumbnail_mode.show_filenames); hidden, they are in the tooltip.
+    void SetShowFilenames(bool show);
     QSize GetCellSize() const;
 
     // The box of the thumbnails in pixels: the thumbnail size times the scale
@@ -102,6 +108,9 @@ signals:
     void ItemActivated(const tsuzuku::VfsNode& node);
     // The selection or the current item changed.
     void SelectionChanged();
+    // The thumbnail size changed, by the shortcuts, Ctrl+wheel or
+    // SetThumbnailSize().
+    void ThumbnailSizeChanged(int size);
     // The thumbnails in view of a new location are made, or failed, or there
     // are none: once per location.
     void FirstScreenShown();
@@ -121,6 +130,9 @@ private:
     void ShowList();
     void ShowMessage(const QString& message, const QString& detail = QString());
     void UpdateCellSize();
+    // Goes steps sizes up, or down when negative, keeping the item under
+    // mouse (or else the current item) at the same height in the view.
+    void StepThumbnailSize(int steps, std::optional<QPoint> mouse = std::nullopt);
 
     // The first and last rows in view; first > last when none.
     std::pair<int, int> VisibleRows() const;
@@ -133,6 +145,8 @@ private:
 
     ContentNavigator& navigator_;
     int thumbnail_size_;
+    bool show_filenames_ = true;
+    int wheel_delta_ = 0;  // Ctrl+wheel turned by less than a step so far
     ThumbnailModel* model_ = nullptr;
     ThumbnailDelegate* delegate_ = nullptr;
     ThumbnailListView* list_ = nullptr;

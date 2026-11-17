@@ -25,6 +25,7 @@
 #include <QUrl>
 
 #include "core/AppPaths.h"
+#include "core/SettingSteps.h"
 #include "core/Settings.h"
 #include "diagnostics/EnvironmentInfo.h"
 #include "diagnostics/LogCategories.h"
@@ -43,6 +44,10 @@ constexpr QSize kDefaultSize(1200, 800);
 
 // How long a message stays in the status bar.
 constexpr int kStatusMessageMs = 5000;
+
+// How long after a change of the settings they are saved: changes in a row,
+// such as Ctrl+wheel, are saved once.
+constexpr int kSaveDelayMs = 500;
 
 // The toolbar icons are never smaller than this, and grow in these steps, in
 // logical pixels.
@@ -85,6 +90,7 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     thumbnails_ = new ThumbnailPanel(navigator_, settings_.GetThumbnailSize(), views_);
     thumbnails_->SetThumbnailService(thumbnail_service_.get());
     thumbnails_->SetShortcuts(shortcuts_);
+    thumbnails_->SetShowFilenames(settings_.GetShowFilenames());
     views_->addWidget(thumbnails_);
     setCentralWidget(views_);
 
@@ -96,6 +102,11 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     connect(&navigator_, &ContentNavigator::LocationChanged, this, &MainWindow::OnLocationChanged);
     connect(&navigator_, &ContentNavigator::ItemsReady, this, &MainWindow::OnItemsReady);
     connect(thumbnails_, &ThumbnailPanel::SelectionChanged, this, &MainWindow::OnSelectionChanged);
+    connect(thumbnails_, &ThumbnailPanel::ThumbnailSizeChanged, this,
+            &MainWindow::OnThumbnailSizeChanged);
+    save_timer_.setSingleShot(true);
+    save_timer_.setInterval(kSaveDelayMs);
+    connect(&save_timer_, &QTimer::timeout, this, &MainWindow::SaveSettings);
     connect(thumbnails_, &ThumbnailPanel::ItemActivated, this, &MainWindow::OnItemActivated);
     connect(thumbnails_, &ThumbnailPanel::ThumbnailFailed, this,
             [this](const LoadError& error) { errors_.Report(error); });
@@ -182,10 +193,7 @@ void MainWindow::closeEvent(QCloseEvent* event)
     if (!navigator_.GetLocation().host.isEmpty()) {
         settings_.SetLastLocation(navigator_.GetLocation());
     }
-    QString error;
-    if (!settings_.Save(&error)) {
-        qCWarning(lcUi).noquote() << "Cannot save the settings:" << error;
-    }
+    SaveSettings();
     QMainWindow::closeEvent(event);
 }
 
@@ -291,6 +299,28 @@ void MainWindow::CreateActions()
             break;
     }
     sort_descending_->setChecked(sort.descending);
+
+    // The steps of the thumbnail size; none is checked for a size between
+    // them (settings.json).
+    thumbnail_sizes_ = new QActionGroup(this);
+    for (const int size : kThumbnailSizeSteps) {
+        auto* action = new QAction(tr("%1 pixels").arg(size), thumbnail_sizes_);
+        action->setObjectName(QStringLiteral("actionThumbnailSize%1").arg(size));
+        action->setData(size);
+        action->setCheckable(true);
+        action->setChecked(size == thumbnails_->GetThumbnailSize());
+        connect(action, &QAction::triggered, this,
+                [this, size] { thumbnails_->SetThumbnailSize(size); });
+    }
+    show_filenames_ = new QAction(tr("Show &Names"), this);
+    show_filenames_->setObjectName(QStringLiteral("actionShowFilenames"));
+    show_filenames_->setCheckable(true);
+    show_filenames_->setChecked(settings_.GetShowFilenames());
+    connect(show_filenames_, &QAction::toggled, this, [this](bool show) {
+        thumbnails_->SetShowFilenames(show);
+        settings_.SetShowFilenames(show);
+        ScheduleSave();
+    });
 }
 
 void MainWindow::CreateMenus()
@@ -304,6 +334,14 @@ void MainWindow::CreateMenus()
 
     QMenu* view_menu = menuBar()->addMenu(tr("&View"));
     view_menu->setObjectName(QStringLiteral("menuView"));
+    QMenu* size_menu = view_menu->addMenu(tr("&Thumbnail Size"));
+    size_menu->setObjectName(QStringLiteral("menuThumbnailSize"));
+    size_menu->addAction(thumbnails_->GetAction(KeyAction::IncreaseSize));
+    size_menu->addAction(thumbnails_->GetAction(KeyAction::DecreaseSize));
+    size_menu->addSeparator();
+    size_menu->addActions(thumbnail_sizes_->actions());
+    view_menu->addAction(show_filenames_);
+    view_menu->addSeparator();
     QMenu* sort_menu = view_menu->addMenu(tr("&Sort By"));
     sort_menu->setObjectName(QStringLiteral("menuSort"));
     sort_menu->addActions(sort_keys_->actions());
@@ -457,6 +495,37 @@ void MainWindow::OnSortChanged()
     sort.descending = sort_descending_->isChecked();
     settings_.SetSortOptions(sort);
     navigator_.SetSortOptions(sort, GetCurrentPath());
+}
+
+void MainWindow::OnThumbnailSizeChanged(int size)
+{
+    settings_.SetThumbnailSize(size);
+    ScheduleSave();
+    QAction* step = nullptr;
+    for (QAction* action : thumbnail_sizes_->actions()) {
+        if (action->data().toInt() == size) {
+            step = action;
+        }
+    }
+    if (step != nullptr) {
+        step->setChecked(true);
+    } else if (QAction* checked = thumbnail_sizes_->checkedAction()) {
+        checked->setChecked(false);  // a size between the steps
+    }
+}
+
+void MainWindow::ScheduleSave()
+{
+    save_timer_.start();
+}
+
+void MainWindow::SaveSettings()
+{
+    save_timer_.stop();
+    QString error;
+    if (!settings_.Save(&error)) {
+        qCWarning(lcUi).noquote() << "Cannot save the settings:" << error;
+    }
 }
 
 void MainWindow::UpdateItemCounts()

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QMainWindow>
+#include <QTimer>
 
 #include <memory>
 #include <optional>
@@ -89,6 +90,12 @@ private:
     void OnSelectionChanged();
     void OnItemActivated(const VfsNode& node);
     void OnSortChanged();
+    // The view's thumbnail size changed: saved, and checked in the menu.
+    void OnThumbnailSizeChanged(int size);
+    // Saves the settings shortly after they change; changes in a row are
+    // saved once.
+    void ScheduleSave();
+    void SaveSettings();
     void UpdateItemCounts();
     void UpdateNavigationActions();
     std::optional<VfsPath> GetCurrentPath() const;
@@ -133,6 +140,9 @@ private:
     QAction* sort_by_modified_ = nullptr;
     QAction* sort_by_size_ = nullptr;
     QAction* sort_descending_ = nullptr;
+    QActionGroup* thumbnail_sizes_ = nullptr;  // the steps, with their size as data
+    QAction* show_filenames_ = nullptr;
+    QTimer save_timer_;
 };
 
 }  // namespace tsuzuku

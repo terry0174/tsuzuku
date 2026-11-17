@@ -54,12 +54,16 @@ public:
     };
 
     // The layout for a thumbnail size and a font: the width depends on the
-    // thumbnail size only, the height also on the font.
-    static Layout ComputeLayout(int thumbnail_size, const QFontMetrics& metrics);
+    // thumbnail size only, the height also on the font. Without the names
+    // (viewer.thumbnail_mode.show_filenames), a cell is the square and its
+    // padding only.
+    static Layout ComputeLayout(int thumbnail_size, const QFontMetrics& metrics,
+                                bool show_names = true);
 
     explicit ThumbnailDelegate(QObject* parent = nullptr);
 
     void SetThumbnailSize(int size) { thumbnail_size_ = size; }
+    void SetShowNames(bool show) { show_names_ = show; }
 
     void paint(QPainter* painter, const QStyleOptionViewItem& option,
                const QModelIndex& index) const override;
@@ -67,6 +71,7 @@ public:
 
 private:
     int thumbnail_size_ = 200;
+    bool show_names_ = true;
     QIcon loading_icon_;
     QIcon error_icon_;
 };

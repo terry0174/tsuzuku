@@ -47,6 +47,10 @@ private slots:
     void navigate_folder_showsItemCountsInStatusBar();
     void select_image_showsSizeInStatusBar();
     void select_severalItems_showsCountAndSizeOfTheFilesInStatusBar();
+    void thumbnailSize_changedInTheView_isCheckedInTheMenuAndSaved();
+    void viewMenu_thumbnailSizeStep_changesTheView();
+    void viewMenu_showFilenames_togglesTheNamesAndIsSaved();
+    void construct_namesHiddenInSettings_startsWithoutNames();
     void navigationActions_afterNavigating_followTheHistory();
     void activate_folder_entersIt();
     void activate_archive_saysNotSupportedYet();
@@ -78,6 +82,13 @@ private:
     static QAction* Action(MainWindow& window, const char* name)
     {
         return window.findChild<QAction*>(QLatin1String(name));
+    }
+    // The settings file as saved, read again.
+    std::unique_ptr<Settings> SavedSettings() const
+    {
+        auto saved = std::make_unique<Settings>(paths_.GetSettingsFile());
+        saved->Load();
+        return saved;
     }
     // Opens paths in window and waits until the items are shown.
     static void OpenAndWait(MainWindow& window, const QStringList& paths)
@@ -319,6 +330,55 @@ void TestMainWindow::select_severalItems_showsCountAndSizeOfTheFilesInStatusBar(
     list->selectionModel()->select(list->model()->index(1, 0), QItemSelectionModel::Select);
     QCOMPARE(selection->text(),
              QStringLiteral("2 items selected, %1").arg(QLocale().formattedDataSize(300)));
+}
+
+void TestMainWindow::thumbnailSize_changedInTheView_isCheckedInTheMenuAndSaved()
+{
+    MainWindow window(*settings_, paths_);
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    QVERIFY(Action(window, "actionThumbnailSize200")->isChecked());
+    ShowWithFocusInList(window);
+    QTest::keyClick(List(window), Qt::Key_Equal, Qt::ControlModifier);
+    QCOMPARE(settings_->GetThumbnailSize(), 256);
+    QVERIFY(Action(window, "actionThumbnailSize256")->isChecked());
+    QVERIFY(!Action(window, "actionThumbnailSize200")->isChecked());
+    // Saved without waiting for the window to close.
+    QTRY_COMPARE(SavedSettings()->GetThumbnailSize(), 256);
+}
+
+void TestMainWindow::viewMenu_thumbnailSizeStep_changesTheView()
+{
+    MainWindow window(*settings_, paths_);
+    const QMenu* sizes = window.findChild<QMenu*>(QStringLiteral("menuThumbnailSize"));
+    QVERIFY(sizes != nullptr);
+    QVERIFY(sizes->actions().contains(Action(window, "action_thumbnail_mode_increase_size")));
+    QVERIFY(sizes->actions().contains(Action(window, "action_thumbnail_mode_decrease_size")));
+    Action(window, "actionThumbnailSize320")->trigger();
+    QCOMPARE(window.findChild<ThumbnailPanel*>()->GetThumbnailSize(), 320);
+    QCOMPARE(settings_->GetThumbnailSize(), 320);
+}
+
+void TestMainWindow::viewMenu_showFilenames_togglesTheNamesAndIsSaved()
+{
+    MainWindow window(*settings_, paths_);
+    const ThumbnailPanel* panel = window.findChild<ThumbnailPanel*>();
+    QAction* names = Action(window, "actionShowFilenames");
+    QVERIFY(names->isChecked());
+    QVERIFY(panel->GetCellSize().height() > panel->GetCellSize().width());
+    names->trigger();
+    QVERIFY(!names->isChecked());
+    QCOMPARE(panel->GetCellSize().height(), panel->GetCellSize().width());
+    QVERIFY(!settings_->GetShowFilenames());
+    QTRY_VERIFY(!SavedSettings()->GetShowFilenames());
+}
+
+void TestMainWindow::construct_namesHiddenInSettings_startsWithoutNames()
+{
+    settings_->SetShowFilenames(false);
+    MainWindow window(*settings_, paths_);
+    const ThumbnailPanel* panel = window.findChild<ThumbnailPanel*>();
+    QVERIFY(!Action(window, "actionShowFilenames")->isChecked());
+    QCOMPARE(panel->GetCellSize().height(), panel->GetCellSize().width());
 }
 
 void TestMainWindow::navigationActions_afterNavigating_followTheHistory()

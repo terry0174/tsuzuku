@@ -9,10 +9,13 @@
 #include <QScrollBar>
 #include <QStackedLayout>
 #include <QVBoxLayout>
+#include <QWheelEvent>
 
 #include <algorithm>
+#include <cstdlib>
 
 #include "core/KeyboardShortcutManager.h"
+#include "core/SettingSteps.h"
 #include "diagnostics/LogCategories.h"
 #include "image/ThumbnailService.h"
 #include "ui/ThumbnailDelegate.h"
@@ -141,10 +144,57 @@ void ThumbnailPanel::SetThumbnailService(ThumbnailService* service)
 
 void ThumbnailPanel::SetThumbnailSize(int size)
 {
+    const bool changed = size != thumbnail_size_;
     thumbnail_size_ = size;
     UpdateCellSize();
     model_->SetThumbnailBox(GetThumbnailBox());
     ScheduleRequests();
+    if (changed) {
+        emit ThumbnailSizeChanged(size);
+    }
+}
+
+void ThumbnailPanel::SetShowFilenames(bool show)
+{
+    show_filenames_ = show;
+    delegate_->SetShowNames(show);
+    UpdateCellSize();
+    ScheduleRequests();  // more or fewer rows in view
+}
+
+void ThumbnailPanel::StepThumbnailSize(int steps, std::optional<QPoint> mouse)
+{
+    int size = thumbnail_size_;
+    for (int i = 0; i < std::abs(steps); ++i) {
+        size = steps > 0 ? NextStep(kThumbnailSizeSteps, size)
+                         : PreviousStep(kThumbnailSizeSteps, size);
+    }
+    if (size == thumbnail_size_) {
+        return;  // at the end already
+    }
+    // The item to keep in place: under the mouse, or else the current one.
+    QModelIndex anchor = mouse ? list_->indexAt(*mouse) : QModelIndex();
+    if (!anchor.isValid()) {
+        anchor = list_->currentIndex();
+    }
+    const QRect before = anchor.isValid() ? list_->visualRect(anchor) : QRect();
+    const bool in_view = !before.isEmpty() && list_->viewport()->rect().intersects(before);
+    // The point to keep at the same height: the mouse, or the item's middle,
+    // and where it is in the item.
+    const int y = mouse && before.contains(*mouse) ? mouse->y() : before.center().y();
+    const double fraction =
+        before.height() > 0 ? static_cast<double>(y - before.top()) / before.height() : 0.5;
+    SetThumbnailSize(size);
+    if (!anchor.isValid()) {
+        return;
+    }
+    if (!in_view) {
+        list_->scrollTo(anchor);
+        return;
+    }
+    const QRect after = list_->visualRect(anchor);  // laid out again for the new size
+    const int moved = after.top() + qRound(fraction * after.height()) - y;
+    list_->verticalScrollBar()->setValue(list_->verticalScrollBar()->value() + moved);
 }
 
 QSize ThumbnailPanel::GetCellSize() const
@@ -281,6 +331,8 @@ void ThumbnailPanel::SetShortcuts(KeyboardShortcutManager& shortcuts)
     make(KeyAction::SelectDown, [this] { list_->Move(Qt::Key_Down); });
     make(KeyAction::OpenSelected, [this] { ActivateCurrent(); })->setText(tr("&Open"));
     make(KeyAction::SelectAll, [this] { SelectAll(); })->setText(tr("Select &All"));
+    make(KeyAction::IncreaseSize, [this] { StepThumbnailSize(1); })->setText(tr("&Larger"));
+    make(KeyAction::DecreaseSize, [this] { StepThumbnailSize(-1); })->setText(tr("&Smaller"));
 }
 
 QAction* ThumbnailPanel::GetAction(KeyAction action) const
@@ -328,6 +380,20 @@ bool ThumbnailPanel::eventFilter(QObject* watched, QEvent* event)
     }
     if (watched == list_->viewport() && event->type() == QEvent::Resize) {
         ScheduleRequests();  // more or fewer items in view
+    }
+    if (watched == list_->viewport() && event->type() == QEvent::Wheel) {
+        const auto* wheel = static_cast<QWheelEvent*>(event);
+        if (wheel->modifiers().testFlag(Qt::ControlModifier)) {
+            // A step of the thumbnail size per notch; the small turns of a
+            // touchpad add up to one.
+            wheel_delta_ += wheel->angleDelta().y();
+            const int steps = wheel_delta_ / QWheelEvent::DefaultDeltasPerStep;
+            wheel_delta_ -= steps * QWheelEvent::DefaultDeltasPerStep;
+            if (steps != 0) {
+                StepThumbnailSize(steps, wheel->position().toPoint());
+            }
+            return true;  // not a scroll
+        }
     }
     return QWidget::eventFilter(watched, event);
 }
@@ -438,7 +504,7 @@ void ThumbnailPanel::ShowMessage(const QString& message, const QString& detail)
 void ThumbnailPanel::UpdateCellSize()
 {
     const ThumbnailDelegate::Layout layout =
-        ThumbnailDelegate::ComputeLayout(thumbnail_size_, fontMetrics());
+        ThumbnailDelegate::ComputeLayout(thumbnail_size_, fontMetrics(), show_filenames_);
     delegate_->SetThumbnailSize(thumbnail_size_);
     list_->setIconSize(layout.icon);
     list_->setGridSize(layout.cell);

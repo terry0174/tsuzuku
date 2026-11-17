@@ -166,19 +166,20 @@ ThumbnailDelegate::CellColors ThumbnailDelegate::ColorsFor(QStyle::State state,
 }
 
 ThumbnailDelegate::Layout ThumbnailDelegate::ComputeLayout(int thumbnail_size,
-                                                           const QFontMetrics& metrics)
+                                                           const QFontMetrics& metrics,
+                                                           bool show_names)
 {
     Layout layout;
     layout.padding = kPadding;
     layout.thumbnail = thumbnail_size;
-    layout.gap = kGap;
-    layout.name_height = kNameLines * metrics.lineSpacing();
+    layout.gap = show_names ? kGap : 0;
+    layout.name_height = show_names ? kNameLines * metrics.lineSpacing() : 0;
     const int icon = std::clamp(thumbnail_size / 2, kSmallestIcon, kLargestIcon);
     layout.icon = QSize(icon, icon);
     layout.small_icon = std::clamp(thumbnail_size / 4, kSmallestSmallIcon, kLargestSmallIcon) /
                         kSmallIconStep * kSmallIconStep;
     layout.cell = QSize(thumbnail_size + 2 * kPadding,
-                        kPadding + thumbnail_size + kGap + layout.name_height + kPadding);
+                        kPadding + thumbnail_size + layout.gap + layout.name_height + kPadding);
     return layout;
 }
 
@@ -215,7 +216,7 @@ void ThumbnailDelegate::paint(QPainter* painter, const QStyleOptionViewItem& opt
     }
     painter->restore();
 
-    const Layout layout = ComputeLayout(thumbnail_size_, item.fontMetrics);
+    const Layout layout = ComputeLayout(thumbnail_size_, item.fontMetrics, show_names_);
     const QRect square(cell.left() + (cell.width() - layout.thumbnail) / 2,
                        cell.top() + layout.padding, layout.thumbnail, layout.thumbnail);
     using State = ThumbnailModel::ThumbnailState;
@@ -240,6 +241,9 @@ void ThumbnailDelegate::paint(QPainter* painter, const QStyleOptionViewItem& opt
                         Qt::AlignCenter, QIcon::Normal);
     }
 
+    if (!show_names_) {
+        return;  // the name is in the tooltip
+    }
     const QRect name_rect(cell.left() + layout.padding, square.bottom() + 1 + layout.gap,
                           cell.width() - 2 * layout.padding, layout.name_height);
     painter->save();
@@ -252,7 +256,7 @@ void ThumbnailDelegate::paint(QPainter* painter, const QStyleOptionViewItem& opt
 QSize ThumbnailDelegate::sizeHint(const QStyleOptionViewItem& option,
                                   const QModelIndex& /*index*/) const
 {
-    return ComputeLayout(thumbnail_size_, option.fontMetrics).cell;
+    return ComputeLayout(thumbnail_size_, option.fontMetrics, show_names_).cell;
 }
 
 }  // namespace tsuzuku
