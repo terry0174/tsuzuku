@@ -13,16 +13,23 @@
 
 namespace tsuzuku {
 
-TaskScheduler::TaskScheduler(int decode_threads)
+TaskScheduler::TaskScheduler(int decode_threads, int read_threads)
 {
     read_.pool.setObjectName(QStringLiteral("tsuzuku.read"));
-    read_.pool.setMaxThreadCount(kReadThreads);
     decode_.pool.setObjectName(QStringLiteral("tsuzuku.decode"));
-    decode_.pool.setMaxThreadCount(decode_threads > 0 ? decode_threads
-                                                      : std::max(QThread::idealThreadCount(), 1));
+    SetThreadCount(Lane::Read, read_threads);
+    SetThreadCount(Lane::Decode, decode_threads);
     for (LaneState* state : {&read_, &decode_}) {
         state->pool.setThreadPriority(QThread::LowPriority);
     }
+}
+
+void TaskScheduler::SetThreadCount(Lane lane, int count)
+{
+    // QThreadPool starts threads for the waiting tasks when there may be more,
+    // and lets the extra ones end when there may be fewer.
+    StateOf(lane).pool.setMaxThreadCount(count > 0 ? count
+                                                   : std::max(QThread::idealThreadCount(), 1));
 }
 
 TaskScheduler::~TaskScheduler()

@@ -85,8 +85,10 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     }
     navigator_.SetSortOptions(settings_.GetSortOptions());
     image_loader_.SetMaxPixels(qint64(settings_.GetMaxImageMegapixels()) * 1'000'000);
-    scheduler_ = std::make_unique<TaskScheduler>(settings_.GetThreadCount());
-    thumbnail_service_ = std::make_unique<ThumbnailService>(vfs_, image_loader_, *scheduler_);
+    scheduler_ =
+        std::make_unique<TaskScheduler>(settings_.GetThreadCount(), settings_.GetReadThreadCount());
+    thumbnail_service_ = std::make_unique<ThumbnailService>(
+        vfs_, image_loader_, *scheduler_, qint64(settings_.GetThumbnailMemoryLimitMb()) << 20);
 
     views_ = new QStackedWidget(this);
     views_->setObjectName(QStringLiteral("views"));

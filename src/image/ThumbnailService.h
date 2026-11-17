@@ -92,6 +92,12 @@ public:
     // makes them again.
     void Forget(const QList<VfsNode>& nodes);
 
+    // How much memory the kept thumbnails may take
+    // (cache.thumbnail_memory_limit_mb); a smaller limit drops the least
+    // recently used at once.
+    void SetMaxCacheBytes(qint64 bytes) { cache_.setMaxCost(bytes); }
+    qint64 GetMaxCacheBytes() const { return cache_.maxCost(); }
+
     // The jobs not finished, and where the one for node is (tests).
     int GetJobCount() const { return static_cast<int>(jobs_.size()); }
     JobStage GetJobStage(const VfsNode& node, QSize box) const;

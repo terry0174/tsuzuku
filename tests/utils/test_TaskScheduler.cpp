@@ -100,6 +100,10 @@ private slots:
     void constructor_threadCount_limitsDecodeTasksAtOnce();
     void constructor_zeroThreads_usesOnePerProcessor();
     void submit_readLane_runsTwoAtOnce();
+    void constructor_readThreads_limitsReadTasksAtOnce();
+    void setThreadCount_more_runsMoreAtOnce();
+    void setThreadCount_fewer_runsFewerAtOnce();
+    void setThreadCount_zero_usesOnePerProcessor();
     void submit_readLaneBusy_decodeTasksStillRun();
     void cancel_beforeStart_taskNeverRuns();
     void cancel_whileRunning_taskSeesIt();
@@ -206,6 +210,68 @@ void TestTaskScheduler::constructor_threadCount_limitsDecodeTasksAtOnce()
     QCOMPARE(gate.GetMostAtOnce(), 3);
 }
 
+void TestTaskScheduler::constructor_readThreads_limitsReadTasksAtOnce()
+{
+    // performance.read_thread_count
+    TaskScheduler scheduler(8, 3);
+    QCOMPARE(scheduler.GetThreadCount(Lane::Read), 3);
+    Gate gate;
+    for (int i = 0; i < 6; ++i) {
+        scheduler.Submit(Lane::Read, Priority::Thumbnail, gate.Hold());
+    }
+    QVERIFY(gate.WaitForStarted(3));
+    gate.Release(6);
+    QVERIFY(scheduler.WaitForIdle(kTimeoutMs));
+    QCOMPARE(gate.GetMostAtOnce(), 3);
+}
+
+void TestTaskScheduler::setThreadCount_more_runsMoreAtOnce()
+{
+    // The settings changed while tasks wait: they start on the new threads.
+    TaskScheduler scheduler(1);
+    Gate gate;
+    for (int i = 0; i < 4; ++i) {
+        scheduler.Submit(Lane::Decode, Priority::Thumbnail, gate.Hold());
+    }
+    QVERIFY(gate.WaitForStarted(1));
+    scheduler.SetThreadCount(Lane::Decode, 3);
+    QCOMPARE(scheduler.GetThreadCount(Lane::Decode), 3);
+    QVERIFY(gate.WaitForStarted(2));
+    gate.Release(4);
+    QVERIFY(scheduler.WaitForIdle(kTimeoutMs));
+    QCOMPARE(gate.GetMostAtOnce(), 3);
+}
+
+void TestTaskScheduler::setThreadCount_fewer_runsFewerAtOnce()
+{
+    TaskScheduler scheduler(4, 3);
+    scheduler.SetThreadCount(Lane::Decode, 1);
+    scheduler.SetThreadCount(Lane::Read, 1);
+    QCOMPARE(scheduler.GetThreadCount(Lane::Read), 1);
+    Gate decode;
+    Gate read;
+    for (int i = 0; i < 3; ++i) {
+        scheduler.Submit(Lane::Decode, Priority::Thumbnail, decode.Hold());
+        scheduler.Submit(Lane::Read, Priority::Thumbnail, read.Hold());
+    }
+    for (int i = 0; i < 3; ++i) {
+        QVERIFY(decode.WaitForStarted(1));
+        QVERIFY(read.WaitForStarted(1));
+        decode.Release(1);
+        read.Release(1);
+    }
+    QVERIFY(scheduler.WaitForIdle(kTimeoutMs));
+    QCOMPARE(decode.GetMostAtOnce(), 1);
+    QCOMPARE(read.GetMostAtOnce(), 1);
+}
+
+void TestTaskScheduler::setThreadCount_zero_usesOnePerProcessor()
+{
+    TaskScheduler scheduler(2);
+    scheduler.SetThreadCount(Lane::Decode, 0);
+    QCOMPARE(scheduler.GetThreadCount(Lane::Decode), std::max(QThread::idealThreadCount(), 1));
+}
+
 void TestTaskScheduler::constructor_zeroThreads_usesOnePerProcessor()
 {
     TaskScheduler scheduler(0);
@@ -216,8 +282,8 @@ void TestTaskScheduler::submit_readLane_runsTwoAtOnce()
 {
     // A hard disk reads a few files at a time instead of seeking between many.
     TaskScheduler scheduler(8);
-    QCOMPARE(TaskScheduler::kReadThreads, 2);
-    QCOMPARE(scheduler.GetThreadCount(Lane::Read), TaskScheduler::kReadThreads);
+    QCOMPARE(TaskScheduler::kDefaultReadThreads, 2);
+    QCOMPARE(scheduler.GetThreadCount(Lane::Read), TaskScheduler::kDefaultReadThreads);
     Gate gate;
     for (int i = 0; i < 5; ++i) {
         scheduler.Submit(Lane::Read, Priority::Thumbnail, gate.Hold());

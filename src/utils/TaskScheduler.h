@@ -51,11 +51,14 @@ public:
 
     using Work = std::function<void(const TaskToken& token)>;
 
-    static constexpr int kReadThreads = 2;
+    // The threads that read files unless told otherwise
+    // (performance.read_thread_count): a hard disk reads a few files at a
+    // time instead of seeking between many.
+    static constexpr int kDefaultReadThreads = 2;
 
     // decode_threads: the threads that decode (performance.thread_count);
-    // 0 for one per processor.
-    explicit TaskScheduler(int decode_threads = 0);
+    // 0 for one per processor. read_threads: the threads that read files.
+    explicit TaskScheduler(int decode_threads = 0, int read_threads = kDefaultReadThreads);
 
     // Drops the tasks not started yet, cancels the running ones and waits for
     // them to return.
@@ -65,6 +68,10 @@ public:
     TaskScheduler& operator=(const TaskScheduler&) = delete;
 
     int GetThreadCount(Lane lane) const;
+    // Changes how many tasks of lane run at once, also while tasks wait or
+    // run (the settings changed): more start at once, or none starts until
+    // fewer run. 0 is one per processor.
+    void SetThreadCount(Lane lane, int count);
 
     // Queues work to run on a thread of lane. It runs unless its job is
     // cancelled before it starts; while it runs, it checks the token between

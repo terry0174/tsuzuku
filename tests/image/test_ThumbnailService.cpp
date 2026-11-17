@@ -95,6 +95,7 @@ private slots:
     void find_changedFile_isNotTheOldThumbnail();
     void find_otherBox_isNotTheSameThumbnail();
     void cache_overTheLimit_dropsTheLeastRecentlyUsed();
+    void setMaxCacheBytes_smaller_dropsTheLeastRecentlyUsed();
     void forget_nodes_dropsTheirThumbnails();
     void destructor_jobsRunning_dropsTheirResults();
 
@@ -438,6 +439,25 @@ void TestThumbnailService::cache_overTheLimit_dropsTheLeastRecentlyUsed()
     service.Request({third}, kBox);
     QVERIFY(WaitForJobs(service));
     QVERIFY(service.Find(first, kBox) != nullptr);
+    QVERIFY(service.Find(second, kBox) == nullptr);
+    QVERIFY(service.Find(third, kBox) != nullptr);
+}
+
+void TestThumbnailService::setMaxCacheBytes_smaller_dropsTheLeastRecentlyUsed()
+{
+    // The settings changed while running (cache.thumbnail_memory_limit_mb).
+    ThumbnailService service(*vfs_, *loader_, *scheduler_);
+    const VfsNode first = Node(QStringLiteral("001.jpg"), NodeKind::Image);
+    const VfsNode second = Node(QStringLiteral("002.png"), NodeKind::Image);
+    const VfsNode third = Node(QStringLiteral("Vol 1"), NodeKind::Folder);
+    for (const VfsNode& node : {first, second, third}) {
+        service.Request({node}, kBox);
+        QVERIFY(WaitForJobs(service));
+    }
+    QCOMPARE(service.GetMaxCacheBytes(), ThumbnailService::kDefaultCacheBytes);
+    service.SetMaxCacheBytes(4 * 1024);  // room for one 32 x 24 thumbnail (3 KB)
+    QCOMPARE(service.GetMaxCacheBytes(), qint64(4 * 1024));
+    QVERIFY(service.Find(first, kBox) == nullptr);
     QVERIFY(service.Find(second, kBox) == nullptr);
     QVERIFY(service.Find(third, kBox) != nullptr);
 }
