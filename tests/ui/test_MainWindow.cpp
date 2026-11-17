@@ -64,6 +64,7 @@ private slots:
     void applySettings_advanced_reachTheSchedulerServiceAndLoader();
     void applySettings_useTrashOff_renamesDelete();
     void applySettings_thumbnailSizeAndNames_followTheSettings();
+    void bringToFront_minimized_isRestoredAndActive();
     void navigationActions_afterNavigating_followTheHistory();
     void activate_folder_entersIt();
     void activate_archive_saysNotSupportedYet();
@@ -515,6 +516,17 @@ void TestMainWindow::applySettings_thumbnailSizeAndNames_followTheSettings()
     QVERIFY(Action(window, "actionThumbnailSize128")->isChecked());
     QVERIFY(!Action(window, "actionShowFilenames")->isChecked());
     QCOMPARE(panel->GetCellSize().height(), panel->GetCellSize().width());
+}
+
+void TestMainWindow::bringToFront_minimized_isRestoredAndActive()
+{
+    // Another start handed its paths over: the window comes back.
+    MainWindow window(*settings_, paths_);
+    window.showMinimized();
+    QTRY_VERIFY(window.isMinimized());
+    window.BringToFront();
+    QTRY_VERIFY(!window.isMinimized());
+    QTRY_VERIFY(window.isActiveWindow());
 }
 
 void TestMainWindow::navigationActions_afterNavigating_followTheHistory()

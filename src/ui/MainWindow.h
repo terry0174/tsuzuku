@@ -74,6 +74,10 @@ public:
     // the prompt to open something is shown instead of an error.
     void OpenLastLocation();
 
+    // Shows the window in front, restored if it was minimized: another start
+    // handed its paths over (SingleInstance).
+    void BringToFront();
+
     // The context menu of the thumbnail view (docs/milestones/
     // M6-thumbnail-mode.md, 圖 2 and 3): for the selected items, or for the
     // empty space. The caller owns it.

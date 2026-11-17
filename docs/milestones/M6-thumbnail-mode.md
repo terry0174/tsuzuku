@@ -346,7 +346,7 @@ M6 通過後，接著進行第一階段的階段驗收（development_process「�
   - 測試：`tests/ui/test_SettingsDialog.cpp`（控制項與設定一致、改變時立即套用並存檔、滑桿只停在級距上且拖動時不套用、不在級距上的值、重新啟動才生效的提示、不使用資源回收筒時確認的選項變灰）；`test_MainWindow`（字體變大後格子跟著變大；進階設定交給排程器與縮圖服務）；截圖檢查字體 8 與 32 點時的主視窗與對話框
 - [x] 8. **快速鍵頁簽**（圖 6，待確認問題 6）：列出動作與快速鍵、錄製、清除、重設、全部重設、衝突的提示與取代；`KeyboardShortcutManager` 把改過的快速鍵存回 settings.json
   - 測試：`test_KeyboardShortcutManager`（存回設定時只存與預設不同的、清除後存為空字串、存回後再讀取相同）；`test_SettingsDialog`（以模擬的按鍵錄製、衝突時不套用並說明、取代、重設；選單上的快速鍵跟著改變）
-- [ ] 9. **只開一個視窗**：`SingleInstance`；啟動時先交給已在執行的程式；視窗恢復並帶到最前面；`--screenshot` 等不使用；加入 Qt Network
+- [x] 9. **只開一個視窗**：`SingleInstance`；啟動時先交給已在執行的程式；視窗恢復並帶到最前面；`--screenshot` 等不使用；加入 Qt Network
   - 測試：`tests/core/test_SingleInstance.cpp`（交出路徑、沒有程式在執行、對方沒有回應時逾時、相對路徑轉成完整路徑、資料位置不同時名稱不同、只能有一個在等待連線）
 - [ ] 10. **大的縮圖中的系統圖示**（M5-01）：確認原因並修正
   - 測試：`test_ThumbnailDelegate`（只有左上角有內容的大圖示，改以有內容的尺寸置中畫出）
@@ -361,7 +361,7 @@ M6 通過後，接著進行第一階段的階段驗收（development_process「�
 1. 先關閉開著的 Tsuzuku（`build\dev\tsuzuku.exe` 開著時，建置無法覆寫它），再建置：`scripts\build.cmd build`
 2. 測試資料：`powershell -ExecutionPolicy Bypass -File scripts\make-test-folders.ps1`（M5 的還在可以直接用）。刪除會改變其中的項目，驗收完重新執行一次就恢復
 3. **刪除只在 `$env:TEMP\tsuzuku-test` 中操作**，不要在 `tests\images`（專案的測試圖片）或自己的收藏中試；永久刪除無法還原
-4. 第 17 項的可攜版（交付時確認命令可用）：
+4. 第 17 項的可攜版（約 170 MB；robocopy 的結束代碼 1 表示有複製檔案，不是錯誤）：
    ```powershell
    robocopy build\dev "$env:TEMP\tsuzuku-portable" tsuzuku.exe *.dll *.qm /S /XD tests src tools CMakeFiles Testing vcpkg_installed tsuzuku_autogen
    New-Item -ItemType File "$env:TEMP\tsuzuku-portable\portable.ini"
@@ -456,6 +456,14 @@ M6 通過後，接著進行第一階段的階段驗收（development_process「�
    - 衝突時不套用，說明與哪些動作衝突，可以「取代」；也檢查還沒列出的模式的預設快速鍵（例如全域的 R 與預覽模式的「順時針旋轉」衝突）
    - 與預設不同的快速鍵以粗體顯示；settings.json 只存與預設不同的，清除的存為空字串
    - 動作的名稱集中在 `ShortcutsPage::ActionText()`，之後的節點加入動作時沿用
+9. **只開一個視窗**（`core/SingleInstance`）：
+   - 名稱：資料位置（設定檔所在的資料夾）的 SHA-256 前 16 個字元；Windows 上不分大小寫與斜線的方向
+   - Windows 的 `QLocalServer` 允許兩個程式以同樣的名稱等待連線（具名管道可以有多個執行個體），所以另外以同名的 mutex（`Local\`，每個登入的工作階段各自一份）確保只有一個，程式結束（包括當機）時由 Windows 釋放。Linux、macOS 的 socket 檔案本來就只能有一個，當機留下的檔案在沒有回應時接手
+   - 交出路徑：一行 JSON（協定版本與完整路徑），對方回答「ok」才算交出；對方先回答再開啟，新啟動的程式不必等它列出資料夾
+   - 兩個同時啟動時，沒搶到的那個每 0.2 秒再交一次，最多 5 次；都失敗時自己開啟視窗並寫入記錄檔
+   - 收到時以命令列相同的規則開啟，視窗恢復並帶到最前面，記錄檔寫一行「Opened from another start」
+   - 實際確認（暫存資料夾中的可攜版，offscreen）：第二次啟動 0.3 秒內結束、沒有產生記錄檔，第一個程式切到指定的資料夾；沒有路徑時只帶到最前面；`--screenshot` 照常自己執行。部署的資料夾沒有 offscreen 外掛，這樣確認時要指定 Qt 安裝中的外掛（`QT_QPA_PLATFORM_PLUGIN_PATH`）
+   - 加入 Qt Network 模組（待確認問題 5）
 
 ## 驗收說明
 

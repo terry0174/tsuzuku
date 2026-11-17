@@ -18,6 +18,8 @@ qt_add_library(tsuzuku_core STATIC
     core/SettingSteps.h
     core/Settings.cpp
     core/Settings.h
+    core/SingleInstance.cpp
+    core/SingleInstance.h
     core/ThemePreference.h
     diagnostics/EnvironmentInfo.cpp
     diagnostics/EnvironmentInfo.h
@@ -94,6 +96,7 @@ target_link_libraries(tsuzuku_core
         libzip::zip
         LibArchive::LibArchive
 )
+target_link_libraries(tsuzuku_core PRIVATE Qt6::Network)  # SingleInstance
 if(WIN32)
     # Showing items in Explorer (SHOpenFolderAndSelectItems): system libraries.
     target_link_libraries(tsuzuku_core PRIVATE shell32 ole32)

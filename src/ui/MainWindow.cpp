@@ -204,6 +204,15 @@ void MainWindow::OpenLastLocation()
     opening_last_location_ = true;  // after Navigate(): OnLocationChanged() resets it
 }
 
+void MainWindow::BringToFront()
+{
+    // Back as it was before it was minimized, maximized or not.
+    setWindowState((windowState() & ~Qt::WindowMinimized) | Qt::WindowActive);
+    show();
+    raise();
+    activateWindow();
+}
+
 void MainWindow::changeEvent(QEvent* event)
 {
     if (event->type() == QEvent::FontChange && toolbar_ != nullptr) {

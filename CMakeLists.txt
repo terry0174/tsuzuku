@@ -29,7 +29,7 @@ if(MSVC)
     add_compile_options(/utf-8)
 endif()
 
-find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Widgets Svg LinguistTools)
+find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Widgets Svg Network LinguistTools)
 qt_standard_project_setup(REQUIRES 6.8)
 
 # Image decoders

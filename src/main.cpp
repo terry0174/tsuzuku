@@ -5,10 +5,14 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QMessageBox>
+#include <QThread>
 #include <QTimer>
+
+#include <memory>
 
 #include "core/Application.h"
 #include "core/CommandLine.h"
+#include "core/SingleInstance.h"
 #include "diagnostics/LogCategories.h"
 #include "ui/Appearance.h"
 #include "ui/MainWindow.h"
@@ -18,6 +22,11 @@ namespace {
 
 // How long --screenshot waits for the window to lay out and paint.
 constexpr int kScreenshotDelayMs = 500;
+
+// When another start of the same moment took the requests of later starts
+// but does not answer yet, the paths are handed again this often.
+constexpr int kForwardRetries = 5;
+constexpr int kForwardRetryMs = 200;
 // How long --screenshot waits at most for the folder to be listed and the
 // thumbnails in view to be made.
 constexpr int kScreenshotLoadingTimeoutMs = 10000;
@@ -61,13 +70,45 @@ int main(int argc, char* argv[])
 
     tsuzuku::Application application(QCoreApplication::arguments(),
                                      QCoreApplication::applicationDirPath());
+    const tsuzuku::CommandLineResult& command_line = application.GetCommandLine();
+
+    // One program per data location (docs/milestones/M6-thumbnail-mode.md,
+    // 只開一個視窗): a later start hands its paths to the running program and
+    // ends, before it has a log file of its own. Not for the help, the
+    // version, a wrong command line or a screenshot.
+    std::unique_ptr<tsuzuku::SingleInstance> instance;
+    QString instance_warning;  // logged once the log file is open
+    if (command_line.error.isEmpty() && !command_line.options.show_help &&
+        !command_line.options.show_version && command_line.options.screenshot_path.isEmpty()) {
+        instance = std::make_unique<tsuzuku::SingleInstance>(
+            tsuzuku::SingleInstance::NameFor(application.GetPaths().GetConfigDir()));
+        if (instance->Forward(command_line.options.paths)) {
+            return 0;
+        }
+        if (!instance->Listen()) {
+            // Another start of the same moment listens: it answers shortly.
+            for (int i = 0; i < kForwardRetries; ++i) {
+                QThread::msleep(kForwardRetryMs);
+                if (instance->Forward(command_line.options.paths)) {
+                    return 0;
+                }
+            }
+            instance_warning = QStringLiteral(
+                "Another Tsuzuku with the same data folder runs but does not answer; this one "
+                "opens its own window and does not take the requests of later starts");
+            instance.reset();
+        }
+    }
+
     application.Start();
+    if (!instance_warning.isEmpty()) {
+        qCWarning(tsuzuku::lcApp).noquote() << instance_warning;
+    }
     // Before any window, the message boxes for --help and the like included.
     // The theme first: setting the style resets the fonts of some classes.
     tsuzuku::ApplyTheme(application.GetSettings().GetTheme());
     tsuzuku::ApplyFontSize(application.GetSettings().GetFontSize());
 
-    const tsuzuku::CommandLineResult& command_line = application.GetCommandLine();
     if (!command_line.error.isEmpty()) {
         // Parse again now that the translations are loaded, for a translated message.
         const QString error = tsuzuku::ParseCommandLine(QCoreApplication::arguments()).error;
@@ -99,6 +140,19 @@ int main(int argc, char* argv[])
         window.OpenLastLocation();
     }
     window.show();
+    if (instance) {
+        // The requests that came while the window was being made wait in
+        // the event loop until now.
+        QObject::connect(instance.get(), &tsuzuku::SingleInstance::OpenRequested, &window,
+                         [&window](const QStringList& paths) {
+                             qCInfo(tsuzuku::lcApp).noquote()
+                                 << "Opened from another start:"
+                                 << (paths.isEmpty() ? QStringLiteral("(no path)")
+                                                     : paths.join(QStringLiteral("; ")));
+                             window.OpenPaths(paths);
+                             window.BringToFront();
+                         });
+    }
 
     if (!command_line.options.screenshot_path.isEmpty()) {
         const QString path = QFileInfo(command_line.options.screenshot_path).absoluteFilePath();
