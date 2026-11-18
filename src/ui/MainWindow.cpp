@@ -176,6 +176,8 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     connect(file_actions_.get(), &FileActions::StatusMessage, this,
             [this](const QString& message) { ShowStatusMessage(message); });
     connect(file_actions_.get(), &FileActions::SettingsChanged, this, &MainWindow::ScheduleSave);
+    // An image put back by undoing its deletion, in the preview mode: shown.
+    connect(file_actions_.get(), &FileActions::ImageRestored, preview_, &PreviewPanel::ShowPage);
 
     CreateActions();
     CreateMenus();
@@ -881,6 +883,10 @@ void MainWindow::UpdatePreviewStatus()
         ShowPageNumber(index);
     }
     page_name_->SetFullText(preview_->GetPagePath().GetName());
+    if (IsPreviewMode()) {
+        file_actions_->SetPreviewPage(index >= 0 ? std::optional(preview_->GetPages().at(index))
+                                                 : std::nullopt);
+    }
     for (const QAction* action : preview_->GetDisplayModeActions()) {
         if (action->isChecked()) {
             display_mode_button_->setText(WithoutMnemonic(action->text()));
@@ -1143,9 +1149,9 @@ void MainWindow::OnItemActivated(const VfsNode& node)
 
 void MainWindow::EnterPreview(const VfsPath& path)
 {
-    // The file operations would work on the thumbnails hidden under the page
-    // (until docs/milestones/M7-preview-mode.md, 工作項目 14).
-    file_actions_->SetActive(false);
+    // The file operations work on the page (docs/milestones/M7-preview-mode.md,
+    // 預覽模式的檔案操作), once it is known (UpdatePreviewStatus()).
+    file_actions_->SetPreviewMode(true);
     // First the view with its bars, laid out: the page is scaled for the
     // room left, not again once the page slider shows.
     views_->setCurrentWidget(preview_);
@@ -1186,7 +1192,7 @@ void MainWindow::LeavePreview()
     preview_->Clear();
     opening_preview_ = false;
     views_->setCurrentWidget(thumbnails_);
-    file_actions_->SetActive(true);
+    file_actions_->SetPreviewMode(false);
     if (!page.host.isEmpty()) {
         thumbnails_->SelectItems({page.host});
     }

@@ -405,29 +405,63 @@ void FileActions::OnSettingsChanged()
                                                                       : tr("&Delete"));
 }
 
-void FileActions::SetActive(bool active)
+void FileActions::SetPreviewMode(bool preview)
 {
-    active_ = active;
+    preview_ = preview;
+    preview_page_.reset();
     UpdateActions();
+}
+
+void FileActions::SetPreviewPage(const std::optional<VfsNode>& page)
+{
+    preview_page_ = page;
+    UpdateActions();
+}
+
+QList<VfsNode> FileActions::GetTargets() const
+{
+    if (preview_) {
+        return preview_page_ ? QList<VfsNode>{*preview_page_} : QList<VfsNode>();
+    }
+    return panel_.GetSelectedNodes();
+}
+
+const VfsNode* FileActions::GetImageTarget() const
+{
+    if (preview_) {
+        return preview_page_ && preview_page_->kind == NodeKind::Image ? &*preview_page_ : nullptr;
+    }
+    const VfsNode* current = panel_.GetCurrentNode();
+    const bool image = current != nullptr && current->kind == NodeKind::Image;
+    return image && panel_.IsCurrentNodeSelected() ? current : nullptr;
 }
 
 void FileActions::UpdateActions()
 {
-    if (!active_) {
-        for (const auto& [kind, action] : actions_) {
-            action->setEnabled(false);
+    // One file operation at a time: the others wait until it is done.
+    const bool free = !IsBusy();
+    const UndoEntry* last = undo_.GetLast();
+    actions_[KeyAction::Undo]->setText(UndoText(last));
+    if (preview_) {
+        // Four, on the page; undoing only a deletion (a rename, for example,
+        // is undone back in the thumbnail mode).
+        const bool page = preview_page_.has_value();
+        for (const KeyAction kind : {KeyAction::OpenExternally, KeyAction::Cut, KeyAction::Copy,
+                                     KeyAction::Paste, KeyAction::Rename}) {
+            actions_[kind]->setEnabled(false);
         }
+        actions_[KeyAction::ShowInExplorer]->setEnabled(page);
+        actions_[KeyAction::CopyImage]->setEnabled(GetImageTarget() != nullptr);
+        actions_[KeyAction::MoveToTrash]->setEnabled(page && free);
+        actions_[KeyAction::Undo]->setEnabled(free && last != nullptr &&
+                                              last->kind == UndoEntry::Kind::Trash);
         return;
     }
     const bool selected = panel_.HasSelection();
-    const VfsNode* current = panel_.GetCurrentNode();
     const bool listed = !navigator_.GetLocation().host.isEmpty() && !navigator_.GetError();
-    // One file operation at a time: the others wait until it is done.
-    const bool free = !IsBusy();
     actions_[KeyAction::OpenExternally]->setEnabled(selected);
     actions_[KeyAction::ShowInExplorer]->setEnabled(listed);
-    actions_[KeyAction::CopyImage]->setEnabled(
-        current != nullptr && current->kind == NodeKind::Image && panel_.IsCurrentNodeSelected());
+    actions_[KeyAction::CopyImage]->setEnabled(GetImageTarget() != nullptr);
     actions_[KeyAction::Cut]->setEnabled(selected && free);
     actions_[KeyAction::Copy]->setEnabled(selected && free);
     actions_[KeyAction::Paste]->setEnabled(free && CanPasteHere() &&
@@ -436,7 +470,6 @@ void FileActions::UpdateActions()
     actions_[KeyAction::Rename]->setEnabled(selected && free &&
                                             panel_.GetSelectionSummary().count == 1);
     actions_[KeyAction::Undo]->setEnabled(free && undo_.CanUndo());
-    actions_[KeyAction::Undo]->setText(UndoText(undo_.GetLast()));
 }
 
 void FileActions::CutSelected()
@@ -452,7 +485,7 @@ void FileActions::CopySelected()
 void FileActions::PutOnClipboard(bool cut)
 {
     const QList<VfsNode> items = panel_.GetSelectedNodes();
-    if (items.isEmpty() || IsBusy()) {
+    if (preview_ || items.isEmpty() || IsBusy()) {
         return;
     }
     clipboard_.SetFiles(HostsOf(items), cut);
@@ -483,7 +516,7 @@ bool FileActions::CanPasteHere() const
 
 void FileActions::Paste()
 {
-    if (IsBusy() || !CanPasteHere()) {
+    if (preview_ || IsBusy() || !CanPasteHere()) {
         return;
     }
     const ClipboardFiles files = clipboard_.GetFiles();
@@ -527,7 +560,7 @@ void FileActions::Paste()
 void FileActions::Undo()
 {
     const UndoEntry* last = undo_.GetLast();
-    if (last == nullptr || IsBusy()) {
+    if (last == nullptr || IsBusy() || (preview_ && last->kind != UndoEntry::Kind::Trash)) {
         return;
     }
     // Checked first: an item gone, or a place taken, undoes nothing.
@@ -568,6 +601,9 @@ void FileActions::OnUndoFinished(const UndoResult& result, const QString& folder
         }
     }
     RefreshSelecting(here);
+    if (preview_ && !here.isEmpty()) {
+        emit ImageRestored(VfsPath{here.first(), QString()});
+    }
 }
 
 void FileActions::StartJob(FileJob::Work work, const QString& title, const QString& doing,
@@ -635,7 +671,7 @@ void FileActions::RefreshSelecting(const QStringList& paths)
 void FileActions::OpenExternally()
 {
     const QList<VfsNode> items = panel_.GetSelectedNodes();
-    if (items.isEmpty()) {
+    if (preview_ || items.isEmpty()) {
         return;
     }
     if (items.size() > kOpenWithoutAsking && !ui_.ConfirmOpenMany(static_cast<int>(items.size()))) {
@@ -656,15 +692,18 @@ void FileActions::ShowInFileManager()
     if (folder.isEmpty()) {
         return;
     }
-    if (!operations_.ShowInFileManager(folder, HostsOf(panel_.GetSelectedNodes()))) {
+    if (preview_ && !preview_page_) {
+        return;  // its page is not known yet
+    }
+    if (!operations_.ShowInFileManager(folder, HostsOf(GetTargets()))) {
         emit StatusMessage(tr("Cannot show the folder in the file manager"));
     }
 }
 
 void FileActions::CopyImage()
 {
-    const VfsNode* node = panel_.GetCurrentNode();
-    if (node == nullptr || node->kind != NodeKind::Image || !panel_.IsCurrentNodeSelected()) {
+    const VfsNode* node = GetImageTarget();
+    if (node == nullptr) {
         return;
     }
     const VfsPath path = node->path;
@@ -724,7 +763,7 @@ void FileActions::OnCopyDone(int generation, const QString& name,
 
 void FileActions::RenameSelected()
 {
-    if (!IsBusy()) {
+    if (!preview_ && !IsBusy()) {
         panel_.EditSelectedName();
     }
 }
@@ -769,7 +808,7 @@ void FileActions::Rename(const VfsPath& path, const QString& old_name, const QSt
 
 void FileActions::DeleteSelected()
 {
-    const QList<VfsNode> items = panel_.GetSelectedNodes();
+    const QList<VfsNode> items = GetTargets();
     if (items.isEmpty() || IsBusy()) {
         return;
     }

@@ -133,11 +133,16 @@ public:
     // file_operations.use_trash.
     void OnSettingsChanged();
 
-    // Whether the actions can be used. Not in the preview mode, where they
-    // would work on the selection of the thumbnail view hidden under it,
-    // until they work on the page shown (docs/milestones/M7-preview-mode.md,
-    // 工作項目 14).
-    void SetActive(bool active);
+    // The preview mode (docs/milestones/M7-preview-mode.md, 預覽模式的檔案操作):
+    // the actions work on the page shown (SetPreviewPage()), not on the
+    // selection of the thumbnail view hidden under it, and four of them only:
+    // showing it in the file manager, copying it to the clipboard, deleting
+    // it (the preview then shows the page in its place, once the folder is
+    // listed again) and undoing a deletion (ImageRestored()). The others do
+    // nothing.
+    void SetPreviewMode(bool preview);
+    // The page shown; none until it is known (its folder is being listed).
+    void SetPreviewPage(const std::optional<VfsNode>& page);
 
     // What the actions do; public for the tests.
     void OpenExternally();
@@ -163,9 +168,18 @@ signals:
     void StatusMessage(const QString& message);
     // The actions changed a setting (asking before moving to the trash).
     void SettingsChanged();
+    // In the preview mode, an image put back in the folder shown by undoing
+    // its deletion: to be shown.
+    void ImageRestored(const tsuzuku::VfsPath& path);
 
 private:
     void UpdateActions();
+    // What the actions work on: the page in the preview mode, otherwise the
+    // selection.
+    QList<VfsNode> GetTargets() const;
+    // The image to copy: the page, or the current item when it is selected;
+    // null when it is no image.
+    const VfsNode* GetImageTarget() const;
     void PutOnClipboard(bool cut);
     // The clipboard changed, here or in another program.
     void OnClipboardChanged();
@@ -211,7 +225,8 @@ private:
     std::map<KeyAction, QAction*> actions_;
     int copy_generation_ = 0;  // only the last copy started ends on the clipboard
     QPointer<FileJob> job_;    // the file operation that runs; a child of this object
-    bool active_ = true;
+    bool preview_ = false;
+    std::optional<VfsNode> preview_page_;
 };
 
 }  // namespace tsuzuku

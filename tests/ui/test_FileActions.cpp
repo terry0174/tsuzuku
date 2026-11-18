@@ -137,7 +137,10 @@ private slots:
     void init();
     void cleanup();
     void actions_enabled_followTheSelection();
-    void setActive_off_disablesTheActionsUntilOn();
+    void previewMode_actions_workOnThePageShown();
+    void previewMode_delete_deletesThePageShown();
+    void previewMode_copyImage_copiesThePageShown();
+    void previewMode_undo_onlyADeletionAndShowsItsImage();
     void delete_confirmed_movesToTrashAndSelectsTheNextItem();
     void delete_runsInTheBackground_andTheFileActionsWait();
     void delete_cancelled_deletesNothing();
@@ -212,6 +215,16 @@ private:
     void UndoAndWait();
     // The names of the selected items, sorted.
     QStringList SelectedNames() const;
+    // The item of the folder shown called name: the page of the preview mode.
+    VfsNode NodeNamed(const QString& name) const
+    {
+        for (const VfsNode& node : navigator_->GetItems()) {
+            if (node.name == name) {
+                return node;
+            }
+        }
+        return {};
+    }
     bool IsCut(int row) const
     {
         return List()
@@ -806,22 +819,91 @@ void TestFileActions::actions_enabled_followTheSelection()
     QVERIFY(show->isEnabled());  // the folder itself
 }
 
-void TestFileActions::setActive_off_disablesTheActionsUntilOn()
+void TestFileActions::previewMode_actions_workOnThePageShown()
 {
-    // The preview mode: the selection of the thumbnails under the page is not
-    // what the actions would work on.
+    // docs/milestones/M7-preview-mode.md, 預覽模式的檔案操作: four actions,
+    // on the page shown, not on the selection of the thumbnails under it.
     NavigateAndWait();
-    Select({1});
-    QVERIFY(Action("action_global_move_to_trash")->isEnabled());
-    actions_->SetActive(false);
+    Select({1});                                              // 01.png
+    PutOnClipboard({Other(QStringLiteral("a.png"))}, false);  // something to paste
+    actions_->SetPreviewMode(true);
     for (const KeyAction kind : actions_->GetActionKinds()) {
         QAction* action = actions_->GetAction(kind);
-        QVERIFY2(!action->isEnabled(), qPrintable(action->objectName()));
+        QVERIFY2(!action->isEnabled(), qPrintable(action->objectName()));  // no page known yet
     }
-    Select({2});  // the selection changing under it
-    QVERIFY(!Action("action_global_move_to_trash")->isEnabled());
-    actions_->SetActive(true);
+    actions_->SetPreviewPage(NodeNamed(QStringLiteral("03.png")));
+    QVERIFY(Action("action_global_show_in_explorer")->isEnabled());
+    QVERIFY(Action("action_global_copy_image")->isEnabled());
     QVERIFY(Action("action_global_move_to_trash")->isEnabled());
+    for (const char* name :
+         {"action_global_open_externally", "action_global_rename", "action_global_cut",
+          "action_global_copy", "action_global_paste", "action_global_undo"}) {
+        QVERIFY2(!Action(name)->isEnabled(), name);
+    }
+    Select({2});  // the selection changing under it changes nothing
+    QVERIFY(!Action("action_global_rename")->isEnabled());
+    actions_->ShowInFileManager();
+    QCOMPARE(shell_.shown.size(), 1);
+    QCOMPARE(shell_.shown[0].first, data_->path());
+    QCOMPARE(shell_.shown[0].second, QStringList{Data(QStringLiteral("03.png"))});
+
+    // Back in the thumbnail mode: the selection again.
+    actions_->SetPreviewMode(false);
+    QVERIFY(Action("action_global_rename")->isEnabled());
+    QVERIFY(Action("action_global_paste")->isEnabled());
+}
+
+void TestFileActions::previewMode_delete_deletesThePageShown()
+{
+    // Asked first as the settings say; the next page is the preview's to show,
+    // once the folder is listed again.
+    NavigateAndWait();
+    Select({1});  // 01.png, under the page
+    actions_->SetPreviewMode(true);
+    actions_->SetPreviewPage(NodeNamed(QStringLiteral("02.png")));
+    DeleteAndWait();
+    QCOMPARE(ui_.confirmations.size(), 1);
+    QCOMPARE(ui_.confirmations[0].first, 1);
+    QVERIFY(!QFileInfo::exists(Data(QStringLiteral("02.png"))));
+    QVERIFY(QFileInfo::exists(Data(QStringLiteral("01.png"))));
+}
+
+void TestFileActions::previewMode_copyImage_copiesThePageShown()
+{
+    NavigateAndWait();
+    Select({13});  // broken.jpg, under the page
+    actions_->SetPreviewMode(true);
+    actions_->SetPreviewPage(NodeNamed(QStringLiteral("04.png")));
+    QSignalSpy status(actions_.get(), &FileActions::StatusMessage);
+    actions_->CopyImage();
+    QTRY_VERIFY(!ui_.clipboard.isNull());
+    QCOMPARE(ui_.clipboard.size(), QSize(64, 48));
+    QVERIFY2(status.first().first().toString().contains(QLatin1String("04.png")),
+             qPrintable(status.first().first().toString()));
+}
+
+void TestFileActions::previewMode_undo_onlyADeletionAndShowsItsImage()
+{
+    // A rename (in the thumbnail mode) is undone back there; a deletion here,
+    // and the image put back is shown.
+    shell_.trash_folder = Trash();
+    NavigateAndWait();
+    RenameAndWait(1, QStringLiteral("cover.png"));  // 01.png
+    actions_->SetPreviewMode(true);
+    actions_->SetPreviewPage(NodeNamed(QStringLiteral("05.png")));
+    QVERIFY(!Action("action_global_undo")->isEnabled());
+    QCOMPARE(Action("action_global_undo")->text(), QStringLiteral("&Undo Rename"));
+
+    DeleteAndWait();
+    QVERIFY(!QFileInfo::exists(Data(QStringLiteral("05.png"))));
+    QVERIFY(Action("action_global_undo")->isEnabled());
+    QCOMPARE(Action("action_global_undo")->text(), QStringLiteral("&Undo Delete"));
+    QSignalSpy restored(actions_.get(), &FileActions::ImageRestored);
+    UndoAndWait();
+    QVERIFY(QFileInfo::exists(Data(QStringLiteral("05.png"))));
+    QCOMPARE(restored.count(), 1);
+    QCOMPARE(restored.first().first().value<VfsPath>().host, Data(QStringLiteral("05.png")));
+    QVERIFY(!Action("action_global_undo")->isEnabled());  // the rename is next
 }
 
 void TestFileActions::delete_confirmed_movesToTrashAndSelectsTheNextItem()

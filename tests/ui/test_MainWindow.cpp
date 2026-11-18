@@ -131,7 +131,7 @@ private slots:
     void previewMode_mouseBackButton_returnsToTheThumbnails();
     void previewMode_key1_showsTheCurrentImageOrTheFirst();
     void previewMode_key1WithoutImages_saysSo();
-    void previewMode_fileActions_waitUntilBackInTheThumbnails();
+    void previewMode_fileActions_workOnThePageShown();
     void previewMode_navigationActions_backAndUpLeaveAndForwardIsOff();
     void previewMode_failedPage_isReportedToTheErrorCenter();
     void previewMode_statusBar_showsThePageItsNameAndTheZoom();
@@ -1175,18 +1175,22 @@ void TestMainWindow::previewMode_key1WithoutImages_saysSo()
              QStringLiteral("There are no images in this folder"));
 }
 
-void TestMainWindow::previewMode_fileActions_waitUntilBackInTheThumbnails()
+void TestMainWindow::previewMode_fileActions_workOnThePageShown()
 {
-    // They would work on the thumbnails under the page, until M7's work item
-    // 14 makes them work on the page.
+    // docs/milestones/M7-preview-mode.md, 預覽模式的檔案操作: on the image
+    // shown; the thumbnail mode's own ones are off.
     MainWindow window(*settings_, paths_);
-    EnterPreviewAt(window, 3);
-    for (const char* name : {"action_global_move_to_trash", "action_global_rename",
-                             "action_global_copy", "action_global_show_in_explorer"}) {
+    EnterPreviewAt(window, 3);  // 002.jpg
+    for (const char* name : {"action_global_move_to_trash", "action_global_show_in_explorer",
+                             "action_global_copy_image"}) {
+        QVERIFY2(Action(window, name)->isEnabled(), name);
+    }
+    for (const char* name : {"action_global_rename", "action_global_cut", "action_global_copy",
+                             "action_global_open_externally"}) {
         QVERIFY2(!Action(window, name)->isEnabled(), name);
     }
     QTest::keyClick(Preview(window), Qt::Key_Escape);
-    QVERIFY(Action(window, "action_global_move_to_trash")->isEnabled());  // 002.jpg selected
+    QVERIFY(Action(window, "action_global_rename")->isEnabled());  // 002.jpg selected
 }
 
 void TestMainWindow::previewMode_navigationActions_backAndUpLeaveAndForwardIsOff()

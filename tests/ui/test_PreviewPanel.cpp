@@ -142,6 +142,7 @@ private slots:
     void paint_pageScaledDown_drawsTheScaledImage1To1();
     void resize_smaller_scalesThePageAgain();
     void refresh_imageGone_showsThePageInItsPlace();
+    void refresh_lastPageGone_showsTheNewLastPage();
     void refresh_noImagesLeft_saysSo();
     void escape_asksToLeave();
     void contextMenu_mouseOrKey_isAskedForWhereItIs();
@@ -406,6 +407,24 @@ void TestPreviewPanel::refresh_imageGone_showsThePageInItsPlace()
     QCOMPARE(panel->GetPageIndex(), 1);
     QVERIFY(shown.wait(kTimeoutMs));
     QCOMPARE(panel->GetPage().path, PathOf(QStringLiteral("003.png")));
+}
+
+void TestPreviewPanel::refresh_lastPageGone_showsTheNewLastPage()
+{
+    // Deleted in the preview mode (docs/milestones/M7-preview-mode.md,
+    // 預覽模式的檔案操作) or elsewhere: the page before it is the last now.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(320, 240));
+    QVERIFY(panel);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("004.jpg")));
+    backend_->AddFolder(
+        kFolder,
+        {{QStringLiteral("001.jpg")}, {QStringLiteral("002.png")}, {QStringLiteral("003.png")}});
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    navigator_->Refresh();
+    QVERIFY(ready.wait(kTimeoutMs));
+    QCOMPARE(panel->GetPagePath(), PathOf(QStringLiteral("003.png")));
+    QCOMPARE(panel->GetPageIndex(), 2);
 }
 
 void TestPreviewPanel::refresh_noImagesLeft_saysSo()
