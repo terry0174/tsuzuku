@@ -484,6 +484,14 @@ void PreviewPanel::mouseDoubleClickEvent(QMouseEvent* event)
 
 void PreviewPanel::mouseMoveEvent(QMouseEvent* event)
 {
+    if (pressed_ && !event->buttons().testFlag(Qt::LeftButton)) {
+        // Let go where the page did not see it (a dialog came up while it
+        // was held): the mouse only moves over it now.
+        pressed_ = false;
+        moved_far_ = false;
+        dragging_ = false;
+        UpdateCursor();
+    }
     if (!pressed_) {
         QAbstractScrollArea::mouseMoveEvent(event);
         return;

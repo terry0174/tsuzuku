@@ -184,6 +184,7 @@ private slots:
     void ctrlWheel_zoomsAroundTheMouse();
     void drag_largePage_pansItWithAHand();
     void drag_panelMovesMeanwhile_pageFollowsOnlyTheMouse();
+    void drag_releaseLost_movingTheMouseDoesNotDrag();
     void scrollKeys_tallPage_scrollALittle();
     void space_tallPage_scrollsThenTurns();
     void space_widePage_goesInTheReadingDirection();
@@ -1010,6 +1011,32 @@ void TestPreviewPanel::drag_panelMovesMeanwhile_pageFollowsOnlyTheMouse()
     QTest::mouseMove(panel->viewport(), QPoint(20, -8));  // 3 up: the page goes down in it
     QCOMPARE(panel->GetGeometry().GetScroll(), QPointF(17, 3));
     QTest::mouseRelease(panel->viewport(), Qt::LeftButton, {}, QPoint(20, -8));
+}
+
+void TestPreviewPanel::drag_releaseLost_movingTheMouseDoesNotDrag()
+{
+    // The button was let go elsewhere (a dialog came up while it was held):
+    // moving the mouse over the page afterwards does not drag it, nor does a
+    // release turn the page.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(32, 24));
+    QVERIFY(panel);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
+    panel->SetDisplayMode(DisplayMode::OriginalSize);  // 64×48 in 32×24
+    const QPointF scroll = panel->GetGeometry().GetScroll();
+    QWidget* viewport = panel->viewport();
+    viewport->setMouseTracking(true);  // as in the main window, for the control bars
+    const auto send = [viewport](QEvent::Type type, QPointF at, Qt::MouseButton button,
+                                 Qt::MouseButtons buttons) {
+        QMouseEvent event(type, at, viewport->mapToGlobal(at), button, buttons, Qt::NoModifier);
+        QApplication::sendEvent(viewport, &event);
+    };
+    send(QEvent::MouseButtonPress, QPointF(5, 5), Qt::LeftButton, Qt::LeftButton);
+    send(QEvent::MouseMove, QPointF(25, 15), Qt::NoButton, Qt::NoButton);  // not pressed
+    QCOMPARE(panel->GetGeometry().GetScroll(), scroll);
+    QCOMPARE(viewport->cursor().shape(), Qt::OpenHandCursor);
+    send(QEvent::MouseButtonRelease, QPointF(25, 15), Qt::LeftButton, Qt::NoButton);
+    QCOMPARE(panel->GetPageIndex(), 1);
 }
 
 void TestPreviewPanel::scrollKeys_tallPage_scrollALittle()
