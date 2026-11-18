@@ -631,10 +631,12 @@ void MainWindow::CreateToolBar()
     toolbar_ = addToolBar(tr("Navigation"));
     toolbar_->setObjectName(QStringLiteral("navigationToolBar"));
     toolbar_->setMovable(false);
-    toolbar_->addAction(go_back_);
-    toolbar_->addAction(go_forward_);
-    toolbar_->addAction(go_up_);
-    toolbar_->addAction(refresh_);
+    // The buttons' tooltips are the menu items' names: without the mnemonic,
+    // which Qt leaves as "(B)" in a translation's "返回(&B)".
+    for (QAction* action : {go_back_, go_forward_, go_up_, refresh_}) {
+        action->setToolTip(WithoutMnemonic(action->text()));
+        toolbar_->addAction(action);
+    }
     toolbar_->addSeparator();
     // The location: shown, and can be selected and copied, but not typed.
     location_ = new QLineEdit(toolbar_);

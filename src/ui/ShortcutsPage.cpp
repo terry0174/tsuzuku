@@ -20,20 +20,44 @@ constexpr int kContextRole = Qt::UserRole;
 constexpr int kActionRole = Qt::UserRole + 1;
 
 // The actions that work in this version, by context: the others come with
-// their modes and views (full screen and the preview mode in M7...).
+// their modes and views (the reading mode, double pages...).
 const QList<std::pair<KeyContext, QList<KeyAction>>>& ListedActions()
 {
     static const QList<std::pair<KeyContext, QList<KeyAction>>> listed{
         {KeyContext::Global,
-         {KeyAction::OpenFile, KeyAction::OpenFolder, KeyAction::OpenExternally,
-          KeyAction::ShowInExplorer, KeyAction::MoveToTrash, KeyAction::Rename, KeyAction::Settings,
-          KeyAction::Quit, KeyAction::Undo, KeyAction::Cut, KeyAction::Copy, KeyAction::Paste,
-          KeyAction::CopyImage, KeyAction::Refresh, KeyAction::GoBack, KeyAction::GoForward,
-          KeyAction::GoUp, KeyAction::TogglePreviewMode, KeyAction::ToggleThumbnailMode}},
+         {KeyAction::OpenFile,
+          KeyAction::OpenFolder,
+          KeyAction::OpenExternally,
+          KeyAction::ShowInExplorer,
+          KeyAction::MoveToTrash,
+          KeyAction::Rename,
+          KeyAction::Settings,
+          KeyAction::Quit,
+          KeyAction::Undo,
+          KeyAction::Cut,
+          KeyAction::Copy,
+          KeyAction::Paste,
+          KeyAction::CopyImage,
+          KeyAction::Refresh,
+          KeyAction::GoBack,
+          KeyAction::GoForward,
+          KeyAction::GoUp,
+          KeyAction::TogglePreviewMode,
+          KeyAction::ToggleThumbnailMode,
+          KeyAction::ToggleFullscreen}},
         {KeyContext::ThumbnailMode,
          {KeyAction::OpenSelected, KeyAction::SelectAll, KeyAction::SelectNext,
           KeyAction::SelectPrevious, KeyAction::SelectUp, KeyAction::SelectDown,
           KeyAction::IncreaseSize, KeyAction::DecreaseSize}},
+        // docs/milestones/M7-preview-mode.md, 快速鍵: turning pages, then
+        // going to folders, scrolling, zooming and turning the page.
+        {KeyContext::PreviewMode,
+         {KeyAction::PageLeft, KeyAction::PageRight, KeyAction::PageDown, KeyAction::PageUp,
+          KeyAction::FirstImage, KeyAction::LastImage, KeyAction::GoToPage, KeyAction::FolderLeft,
+          KeyAction::FolderRight, KeyAction::ScrollDown, KeyAction::ScrollUp, KeyAction::ZoomIn,
+          KeyAction::ZoomOut, KeyAction::ZoomFit, KeyAction::ZoomOriginal,
+          KeyAction::SwitchDisplayMode, KeyAction::RotateClockwise,
+          KeyAction::RotateCounterclockwise}},
     };
     return listed;
 }
@@ -205,9 +229,9 @@ QString ShortcutsPage::ActionText(KeyAction action)
         case KeyAction::PageRight:
             return tr("Page Right");
         case KeyAction::FirstImage:
-            return tr("First Image");
+            return tr("First Page");
         case KeyAction::LastImage:
-            return tr("Last Image");
+            return tr("Last Page");
         case KeyAction::GoToPage:
             return tr("Go to Page");
         case KeyAction::FolderLeft:
@@ -219,9 +243,9 @@ QString ShortcutsPage::ActionText(KeyAction action)
         case KeyAction::PreviousFolder:
             return tr("Previous Folder");
         case KeyAction::RotateClockwise:
-            return tr("Rotate Clockwise");
+            return tr("Rotate Right");
         case KeyAction::RotateCounterclockwise:
-            return tr("Rotate Counterclockwise");
+            return tr("Rotate Left");
         case KeyAction::ZoomIn:
             return tr("Zoom In");
         case KeyAction::ZoomOut:

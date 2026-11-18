@@ -556,9 +556,16 @@ void TestMainWindow::translation_showsChineseMenus()
              QStringLiteral("前往(&G)"));
     QCOMPARE(window.findChild<QMenu*>(QStringLiteral("menuHelp"))->title(),
              QStringLiteral("說明(&H)"));
-    // The display mode's name on its button, without the menu's "(&N)".
+    // The display mode's name on its button, without the menu's "(&N)"; so
+    // the tooltips. Back and forward are 返回 and 前進 (M7, 圖 7): the next
+    // and previous page are the pages'.
     QCOMPARE(window.findChild<QToolButton*>(QStringLiteral("displayModeButton"))->text(),
              QStringLiteral("符合視窗"));
+    QCOMPARE(Action(window, "action_global_go_back")->toolTip(), QStringLiteral("返回"));
+    QCOMPARE(Action(window, "action_global_go_forward")->toolTip(), QStringLiteral("前進"));
+    QCOMPARE(Action(window, "actionZoomIn")->toolTip(), QStringLiteral("放大"));
+    QCOMPARE(Action(window, "action_global_toggle_fullscreen")->toolTip(),
+             QStringLiteral("全螢幕"));
 }
 
 void TestMainWindow::navigate_folder_showsLocationInTitleAndToolBar()

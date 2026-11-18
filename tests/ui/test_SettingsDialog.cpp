@@ -140,7 +140,8 @@ void TestSettingsDialog::shortcuts_list_hasTheActionsThatWorkNow()
     for (int i = 0; i < tree->topLevelItemCount(); ++i) {
         contexts << tree->topLevelItem(i)->text(0);
     }
-    QCOMPARE(contexts, (QStringList{QStringLiteral("Global"), QStringLiteral("Thumbnail Mode")}));
+    QCOMPARE(contexts, (QStringList{QStringLiteral("Global"), QStringLiteral("Thumbnail Mode"),
+                                    QStringLiteral("Preview Mode")}));
     QVERIFY(ShortcutItem(dialog, QStringLiteral("Select All")) != nullptr);
     QVERIFY(ShortcutItem(dialog, QStringLiteral("Copy to Clipboard")) != nullptr);
     QCOMPARE(ShortcutItem(dialog, QStringLiteral("Rename"))->text(1),
@@ -165,8 +166,29 @@ void TestSettingsDialog::shortcuts_list_hasTheActionsThatWorkNow()
              Native(QKeySequence(Qt::Key_1)));
     QCOMPARE(ShortcutItem(dialog, QStringLiteral("Thumbnail Mode"))->text(1),
              Native(QKeySequence(Qt::Key_2)));
-    // Full screen comes later in M7 (work item 11).
-    QVERIFY(ShortcutItem(dialog, QStringLiteral("Toggle Full Screen")) == nullptr);
+    QCOMPARE(ShortcutItem(dialog, QStringLiteral("Toggle Full Screen"))->text(1),
+             Native(QKeySequence(Qt::Key_F11)));
+    // The preview mode's (docs/milestones/M7-preview-mode.md, 快速鍵), named
+    // as in the menus where they are there too.
+    const QTreeWidgetItem* preview = tree->topLevelItem(2);
+    QStringList actions;
+    for (int i = 0; i < preview->childCount(); ++i) {
+        actions << preview->child(i)->text(0);
+    }
+    QCOMPARE(actions,
+             (QStringList{"Page Left", "Page Right", "Page Down", "Page Up", "First Page",
+                          "Last Page", "Go to Page", "Folder Left", "Folder Right", "Scroll Down",
+                          "Scroll Up", "Zoom In", "Zoom Out", "Fit in Window", "Original Size",
+                          "Switch the Display Mode", "Rotate Right", "Rotate Left"}));
+    QCOMPARE(ShortcutItem(dialog, QStringLiteral("Page Left"))->text(1),
+             Native(QKeySequence(Qt::Key_Left)));
+    QCOMPARE(ShortcutItem(dialog, QStringLiteral("First Page"))->text(1),
+             Native(QKeySequence(Qt::Key_Home)));
+    QCOMPARE(ShortcutItem(dialog, QStringLiteral("Rotate Right"))->text(1),
+             Native(QKeySequence(Qt::Key_R)));
+    // Those of later milestones are not listed yet.
+    QVERIFY(ShortcutItem(dialog, QStringLiteral("Double Page")) == nullptr);
+    QVERIFY(ShortcutItem(dialog, QStringLiteral("Switch the Interpolation")) == nullptr);
 }
 
 void TestSettingsDialog::shortcuts_columns_canBeResizedByHand()
@@ -255,7 +277,7 @@ void TestSettingsDialog::shortcuts_conflictWithALaterMode_namesIt()
     SelectShortcut(dialog, QStringLiteral("Refresh"));
     Record(dialog, QKeySequence(Qt::Key_R));
     const QLabel* conflict = Find<QLabel>(dialog, "shortcutConflict");
-    QVERIFY2(conflict->text().contains(QLatin1String("Preview Mode: Rotate Clockwise")),
+    QVERIFY2(conflict->text().contains(QLatin1String("Preview Mode: Rotate Right")),
              qPrintable(conflict->text()));
     QCOMPARE(shortcuts_->GetShortcut(KeyContext::Global, KeyAction::Refresh),
              QKeySequence(Qt::Key_F5));
