@@ -8,6 +8,7 @@ qt_add_library(tsuzuku_core STATIC
     core/Application.h
     core/CommandLine.cpp
     core/CommandLine.h
+    core/DisplayMode.h
     core/FileJob.cpp
     core/FileJob.h
     core/FileOperations.cpp
@@ -18,6 +19,9 @@ qt_add_library(tsuzuku_core STATIC
     core/KeyAction.h
     core/KeyboardShortcutManager.cpp
     core/KeyboardShortcutManager.h
+    core/PageGeometry.cpp
+    core/PageGeometry.h
+    core/ReadingDirection.h
     core/SettingSteps.cpp
     core/SettingSteps.h
     core/Settings.cpp
