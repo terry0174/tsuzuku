@@ -164,6 +164,8 @@ private slots:
     void controlBars_fullScreen_autoHideWhateverTheSettings();
     void controlBars_alt_showsTheTopOnesForTheMenus();
     void controlBars_statusBarHidden_messagesShowOnThePage();
+    void previewSettings_areAppliedToThePageAndAtOnce();
+    void previewSettings_displayModeAndDirectionChosenInThePreview_areSaved();
     void sortMenu_savedOrder_isCheckedAndChangesOrder();
     void shortcuts_changedInSettings_areApplied();
     void mouseSideButtons_overStatusBar_moveBackAndForward();
@@ -1927,6 +1929,55 @@ void TestMainWindow::controlBars_statusBarHidden_messagesShowOnThePage()
     QVERIFY2(
         Preview(window)->GetNotice().contains(QStringLiteral("settings.json.bad-20261118-101010")),
         qPrintable(Preview(window)->GetNotice()));
+}
+
+void TestMainWindow::previewSettings_areAppliedToThePageAndAtOnce()
+{
+    // docs/milestones/M7-preview-mode.md, 圖 8.
+    settings_->SetPreviewDisplayMode(DisplayMode::OriginalSize);
+    settings_->SetReadingDirection(ReadingDirection::LeftToRight);
+    settings_->SetPreviewWheelZooms(true);
+    settings_->SetPreviewClickToTurn(false);
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    MainWindow window(*settings_, paths_);
+    EnterPreviewIn(window, album, 0);
+    PreviewPanel* preview = Preview(window);
+    QCOMPARE(preview->GetDisplayMode(), DisplayMode::OriginalSize);
+    QCOMPARE(preview->GetReadingDirection(), ReadingDirection::LeftToRight);
+    QVERIFY(preview->GetWheelZooms());
+    QVERIFY(!preview->GetClickToTurn());
+
+    // Other settings changed: a zoom stays as it is.
+    preview->ZoomIn();
+    QVERIFY(preview->GetGeometry().IsZoomedManually());
+    window.ApplySettings();
+    QVERIFY(preview->GetGeometry().IsZoomedManually());
+
+    settings_->SetPreviewDisplayMode(DisplayMode::FitWidth);
+    settings_->SetReadingDirection(ReadingDirection::RightToLeft);
+    settings_->SetPreviewWheelZooms(false);
+    settings_->SetPreviewClickToTurn(true);
+    window.ApplySettings();
+    QCOMPARE(preview->GetDisplayMode(), DisplayMode::FitWidth);
+    QVERIFY(!preview->GetGeometry().IsZoomedManually());
+    QCOMPARE(preview->GetReadingDirection(), ReadingDirection::RightToLeft);
+    QVERIFY(!preview->GetWheelZooms());
+    QVERIFY(preview->GetClickToTurn());
+}
+
+void TestMainWindow::previewSettings_displayModeAndDirectionChosenInThePreview_areSaved()
+{
+    // The display mode follows what is chosen in the preview mode (圖 8); so
+    // does the reading direction, until books keep theirs (M13).
+    MainWindow window(*settings_, paths_);
+    EnterPreviewAt(window, 2);
+    QTest::keyClick(Preview(window), Qt::Key_M);  // fit in the window, then the original size
+    QCOMPARE(settings_->GetPreviewDisplayMode(), DisplayMode::OriginalSize);
+    Action(window, "actionLeftToRight")->trigger();
+    QCOMPARE(settings_->GetReadingDirection(), ReadingDirection::LeftToRight);
+    QTRY_COMPARE(SavedSettings()->GetPreviewDisplayMode(), DisplayMode::OriginalSize);
+    QCOMPARE(SavedSettings()->GetReadingDirection(), ReadingDirection::LeftToRight);
 }
 
 void TestMainWindow::sortMenu_savedOrder_isCheckedAndChangesOrder()

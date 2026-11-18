@@ -147,6 +147,18 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     preview_ = new PreviewPanel(navigator_, image_loader_, *scheduler_, views_);
     preview_->SetShortcuts(shortcuts_);
     views_->addWidget(preview_);
+    ApplyPreviewSettings();
+    // What is chosen in the preview mode is the setting from then on: the
+    // display mode (圖 8), and the reading direction until books keep their
+    // own (M13).
+    connect(preview_, &PreviewPanel::DisplayModeChanged, this, [this] {
+        settings_.SetPreviewDisplayMode(preview_->GetDisplayMode());
+        ScheduleSave();
+    });
+    connect(preview_, &PreviewPanel::ReadingDirectionChanged, this, [this] {
+        settings_.SetReadingDirection(preview_->GetReadingDirection());
+        ScheduleSave();
+    });
     // The views, over the preview mode's page slider (CreatePreviewBars()).
     auto* central = new QWidget(this);
     auto* central_layout = new QVBoxLayout(central);
@@ -936,6 +948,16 @@ void MainWindow::UpdateModeWidgets()
     UpdatePreviewStatus();  // and the page number
 }
 
+void MainWindow::ApplyPreviewSettings()
+{
+    if (preview_->GetDisplayMode() != settings_.GetPreviewDisplayMode()) {
+        preview_->SetDisplayMode(settings_.GetPreviewDisplayMode());
+    }
+    preview_->SetReadingDirection(settings_.GetReadingDirection());
+    preview_->SetWheelZooms(settings_.GetPreviewWheelZooms());
+    preview_->SetClickToTurn(settings_.GetPreviewClickToTurn());
+}
+
 bool MainWindow::IsAutoHidden(const ControlBar& bar) const
 {
     if (!IsPreviewMode()) {
@@ -1474,6 +1496,7 @@ void MainWindow::ApplySettings()
     scheduler_->SetThreadCount(TaskScheduler::Lane::Decode, settings_.GetThreadCount());
     thumbnail_service_->SetMaxCacheBytes(qint64(settings_.GetThumbnailMemoryLimitMb()) << 20);
     image_loader_.SetMaxPixels(qint64(settings_.GetMaxImageMegapixels()) * 1'000'000);
+    ApplyPreviewSettings();
     SetFloating(top_bar_, false);  // auto-hidden or not, as they are now
     SetFloating(bottom_bar_, false);
     UpdateControlBars();

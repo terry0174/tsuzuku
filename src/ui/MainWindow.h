@@ -206,6 +206,10 @@ private:
     void AskPageToGoTo();
     // Shows the bars and labels of the mode shown, hides the other mode's.
     void UpdateModeWidgets();
+    // The preview mode's settings (docs/milestones/M7-preview-mode.md, 圖 8)
+    // to the page; the display mode only when it is another, as setting it
+    // ends a zoom.
+    void ApplyPreviewSettings();
     void OnSortChanged();
     void OnContextMenuRequested(const QPoint& global_pos, bool on_item);
     // The view's thumbnail size changed: saved, and checked in the menu.

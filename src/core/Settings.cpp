@@ -35,6 +35,22 @@ const QString kFilenameFontSize = QStringLiteral("viewer.thumbnail_mode.filename
 const QString kSliderThumbnails = QStringLiteral("viewer.preview_mode.slider_thumbnails");
 const QString kAutoHideTopBar = QStringLiteral("viewer.preview_mode.auto_hide_top_bar");
 const QString kAutoHideBottomBar = QStringLiteral("viewer.preview_mode.auto_hide_bottom_bar");
+const QString kPreviewDisplayMode = QStringLiteral("viewer.preview_mode.display_mode");
+const QString kReadingDirection = QStringLiteral("viewer.reading_direction");
+const QString kPreviewWheel = QStringLiteral("mouse.preview_wheel");
+const QString kPreviewClickToTurn = QStringLiteral("mouse.preview_click_to_turn");
+
+// The names of the display modes and reading directions in settings.json.
+constexpr std::pair<DisplayMode, const char*> kDisplayModeNames[] = {
+    {DisplayMode::OriginalSize, "original_size"},
+    {DisplayMode::FitWidth, "fit_width"},
+    {DisplayMode::FitHeight, "fit_height"},
+    {DisplayMode::FitWindow, "fit_window"},
+};
+constexpr std::pair<ReadingDirection, const char*> kReadingDirectionNames[] = {
+    {ReadingDirection::RightToLeft, "right_to_left"},
+    {ReadingDirection::LeftToRight, "left_to_right"},
+};
 const QString kMaxImageMegapixels = QStringLiteral("performance.max_image_megapixels");
 const QString kThreadCount = QStringLiteral("performance.thread_count");
 const QString kReadThreadCount = QStringLiteral("performance.read_thread_count");
@@ -148,6 +164,21 @@ bool IsSortKey(const QJsonValue& value)
     return IsOneOf(value, {"name", "modified", "size"});
 }
 
+bool IsDisplayMode(const QJsonValue& value)
+{
+    return IsOneOf(value, {"original_size", "fit_width", "fit_height", "fit_window"});
+}
+
+bool IsReadingDirection(const QJsonValue& value)
+{
+    return IsOneOf(value, {"right_to_left", "left_to_right"});
+}
+
+bool IsPreviewWheel(const QJsonValue& value)
+{
+    return IsOneOf(value, {"turn_page", "zoom"});
+}
+
 bool IsBool(const QJsonValue& value)
 {
     return value.isBool();
@@ -189,6 +220,10 @@ const QList<KnownKey>& KnownKeys()
         {kSliderThumbnails, true, IsBool},
         {kAutoHideTopBar, false, IsBool},
         {kAutoHideBottomBar, false, IsBool},
+        {kPreviewDisplayMode, QStringLiteral("fit_window"), IsDisplayMode},
+        {kReadingDirection, QStringLiteral("right_to_left"), IsReadingDirection},
+        {kPreviewWheel, QStringLiteral("turn_page"), IsPreviewWheel},
+        {kPreviewClickToTurn, true, IsBool},
         {kMaxImageMegapixels, kDefaultMaxImageMegapixels, IsMaxImageMegapixels},
         {kThreadCount, 0, IsThreadCount},
         {kReadThreadCount, kDefaultReadThreadCount, IsReadThreadCount},
@@ -560,6 +595,66 @@ bool Settings::GetAutoHideBottomBar() const
 void Settings::SetAutoHideBottomBar(bool hide)
 {
     SetValueAt(root_, kAutoHideBottomBar, hide);
+}
+
+DisplayMode Settings::GetPreviewDisplayMode() const
+{
+    const QString name = ValidValue(root_, kPreviewDisplayMode).toString();
+    for (const auto& [mode, mode_name] : kDisplayModeNames) {
+        if (name == QLatin1String(mode_name)) {
+            return mode;
+        }
+    }
+    return DisplayMode::FitWindow;
+}
+
+void Settings::SetPreviewDisplayMode(DisplayMode mode)
+{
+    for (const auto& [each, name] : kDisplayModeNames) {
+        if (each == mode) {
+            SetValueAt(root_, kPreviewDisplayMode, QLatin1String(name));
+        }
+    }
+}
+
+ReadingDirection Settings::GetReadingDirection() const
+{
+    const QString name = ValidValue(root_, kReadingDirection).toString();
+    for (const auto& [direction, direction_name] : kReadingDirectionNames) {
+        if (name == QLatin1String(direction_name)) {
+            return direction;
+        }
+    }
+    return ReadingDirection::RightToLeft;
+}
+
+void Settings::SetReadingDirection(ReadingDirection direction)
+{
+    for (const auto& [each, name] : kReadingDirectionNames) {
+        if (each == direction) {
+            SetValueAt(root_, kReadingDirection, QLatin1String(name));
+        }
+    }
+}
+
+bool Settings::GetPreviewWheelZooms() const
+{
+    return ValidValue(root_, kPreviewWheel).toString() == QLatin1String("zoom");
+}
+
+void Settings::SetPreviewWheelZooms(bool zooms)
+{
+    SetValueAt(root_, kPreviewWheel, zooms ? QStringLiteral("zoom") : QStringLiteral("turn_page"));
+}
+
+bool Settings::GetPreviewClickToTurn() const
+{
+    return ValidValue(root_, kPreviewClickToTurn).toBool();
+}
+
+void Settings::SetPreviewClickToTurn(bool turn)
+{
+    SetValueAt(root_, kPreviewClickToTurn, turn);
 }
 
 int Settings::GetMaxImageMegapixels() const

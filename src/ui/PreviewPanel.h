@@ -157,7 +157,9 @@ public:
     // (mouse.preview_click_to_turn); then a double-click asks for the full
     // screen.
     void SetWheelZooms(bool zooms) { wheel_zooms_ = zooms; }
+    bool GetWheelZooms() const { return wheel_zooms_; }
     void SetClickToTurn(bool turn) { click_to_turn_ = turn; }
+    bool GetClickToTurn() const { return click_to_turn_; }
 
     // What is shown (tests): the notice on the page ("Loading…"), the page
     // loaded, the image drawn for it, and where.
@@ -191,6 +193,8 @@ signals:
     void ReadingDirectionChanged();
     // Tab: the control bars hidden over the page, shown or hidden again.
     void ControlBarsToggleRequested();
+    // Another display mode was chosen (M, the menus, the toolbar, the keys).
+    void DisplayModeChanged();
 
 protected:
     void contextMenuEvent(QContextMenuEvent* event) override;

@@ -5,6 +5,8 @@
 #include <QString>
 #include <QStringList>
 
+#include "core/DisplayMode.h"
+#include "core/ReadingDirection.h"
 #include "core/ThemePreference.h"
 #include "diagnostics/LogLevel.h"
 #include "vfs/VfsNode.h"
@@ -106,6 +108,27 @@ public:
     void SetAutoHideTopBar(bool hide);
     bool GetAutoHideBottomBar() const;
     void SetAutoHideBottomBar(bool hide);
+
+    // viewer.preview_mode.display_mode: how the preview mode shows a page,
+    // "original_size", "fit_width", "fit_height" or "fit_window" (the
+    // default)
+    DisplayMode GetPreviewDisplayMode() const;
+    void SetPreviewDisplayMode(DisplayMode mode);
+
+    // viewer.reading_direction: which way the pages go, "right_to_left" (the
+    // default) or "left_to_right"
+    ReadingDirection GetReadingDirection() const;
+    void SetReadingDirection(ReadingDirection direction);
+
+    // mouse.preview_wheel: what the wheel does in the preview mode,
+    // "turn_page" (the default) or "zoom"; Ctrl+wheel does the other
+    bool GetPreviewWheelZooms() const;
+    void SetPreviewWheelZooms(bool zooms);
+
+    // mouse.preview_click_to_turn: a click on the left or right half of the
+    // page turns it, default true
+    bool GetPreviewClickToTurn() const;
+    void SetPreviewClickToTurn(bool turn);
 
     // performance.max_image_megapixels: images with more pixels (in millions)
     // are not decoded; 10-1000, default 100 (about 10,000 x 10,000, 400 MB

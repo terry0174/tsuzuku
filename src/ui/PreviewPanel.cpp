@@ -288,9 +288,13 @@ void PreviewPanel::FolderRight()
 
 void PreviewPanel::SetDisplayMode(DisplayMode mode)
 {
+    const bool changed = mode != GetDisplayMode();
     geometry_.SetDisplayMode(mode);
     UpdateDisplayModeActions();
     OnGeometryChanged();
+    if (changed) {
+        emit DisplayModeChanged();
+    }
 }
 
 void PreviewPanel::CycleDisplayMode()

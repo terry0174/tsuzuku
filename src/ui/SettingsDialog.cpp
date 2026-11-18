@@ -179,8 +179,12 @@ SettingsDialog::SettingsDialog(Settings& settings, const QString& running_langua
     setWindowTitle(tr("Settings"));
     tabs_ = new QTabWidget(this);
     tabs_->setObjectName(QStringLiteral("settingsTabs"));
+    // Every tab in view, never behind arrows: the dialog is as wide as they
+    // need (six since M7).
+    tabs_->setUsesScrollButtons(false);
     tabs_->addTab(CreateAppearancePage(), tr("&Appearance"));
     tabs_->addTab(CreateThumbnailsPage(), tr("&Thumbnails"));
+    tabs_->addTab(CreatePreviewPage(), tr("&Preview"));
     tabs_->addTab(CreateFileOperationsPage(), tr("&File Operations"));
     if (shortcuts != nullptr) {
         auto* page = new ShortcutsPage(*shortcuts, tabs_);
@@ -326,6 +330,104 @@ QWidget* SettingsDialog::CreateThumbnailsPage()
                 name_font->setValue(defaults.GetFilenameFontSize() > 0
                                         ? defaults.GetFilenameFontSize()
                                         : kSystemFontSize);
+            });
+    return page;
+}
+
+QWidget* SettingsDialog::CreatePreviewPage()
+{
+    // docs/milestones/M7-preview-mode.md, 圖 8.
+    QFormLayout* form = nullptr;
+    QWidget* page = Page(&form, this);
+    const auto on_off = [](bool on) {
+        return on ? QStringLiteral("true") : QStringLiteral("false");
+    };
+
+    auto* display = new QComboBox(page);
+    display->setObjectName(QStringLiteral("displayModeCombo"));
+    display->addItem(tr("Original Size"), static_cast<int>(DisplayMode::OriginalSize));
+    display->addItem(tr("Fit Width"), static_cast<int>(DisplayMode::FitWidth));
+    display->addItem(tr("Fit Height"), static_cast<int>(DisplayMode::FitHeight));
+    display->addItem(tr("Fit Window"), static_cast<int>(DisplayMode::FitWindow));
+    display->setCurrentIndex(
+        display->findData(static_cast<int>(settings_.GetPreviewDisplayMode())));
+    connect(display, &QComboBox::currentIndexChanged, this, [this, display] {
+        settings_.SetPreviewDisplayMode(static_cast<DisplayMode>(display->currentData().toInt()));
+        Changed("viewer.preview_mode.display_mode", display->currentText());
+    });
+    form->addRow(tr("&Display mode:"), display);
+
+    auto* direction = new QComboBox(page);
+    direction->setObjectName(QStringLiteral("readingDirectionCombo"));
+    direction->addItem(tr("Right to Left"), static_cast<int>(ReadingDirection::RightToLeft));
+    direction->addItem(tr("Left to Right"), static_cast<int>(ReadingDirection::LeftToRight));
+    direction->setCurrentIndex(
+        direction->findData(static_cast<int>(settings_.GetReadingDirection())));
+    connect(direction, &QComboBox::currentIndexChanged, this, [this, direction] {
+        settings_.SetReadingDirection(
+            static_cast<ReadingDirection>(direction->currentData().toInt()));
+        Changed("viewer.reading_direction", direction->currentText());
+    });
+    form->addRow(tr("&Reading direction:"), direction);
+
+    auto* wheel = new QComboBox(page);
+    wheel->setObjectName(QStringLiteral("wheelCombo"));
+    wheel->addItem(tr("Turn the Page"), false);
+    wheel->addItem(tr("Zoom"), true);
+    wheel->setCurrentIndex(wheel->findData(settings_.GetPreviewWheelZooms()));
+    connect(wheel, &QComboBox::currentIndexChanged, this, [this, wheel] {
+        settings_.SetPreviewWheelZooms(wheel->currentData().toBool());
+        Changed("mouse.preview_wheel", wheel->currentText());
+    });
+    form->addRow(tr("Mouse &wheel:"), wheel);
+    form->addRow(QString(), Note(tr("With Ctrl held, the wheel does the other."), page));
+
+    const auto check = [this, page, form, on_off](const char* name, const QString& text, bool on,
+                                                  void (Settings::*set)(bool), const char* key) {
+        auto* box = new QCheckBox(text, page);
+        box->setObjectName(QLatin1String(name));
+        box->setChecked(on);
+        connect(box, &QCheckBox::toggled, this, [this, set, key, on_off](bool checked) {
+            (settings_.*set)(checked);
+            Changed(key, on_off(checked));
+        });
+        form->addRow(QString(), box);
+        return box;
+    };
+    QCheckBox* click =
+        check("clickToTurnCheck", tr("&Click the left or right half of the page to turn it"),
+              settings_.GetPreviewClickToTurn(), &Settings::SetPreviewClickToTurn,
+              "mouse.preview_click_to_turn");
+    QCheckBox* thumbnails =
+        check("sliderThumbnailsCheck", tr("Show &thumbnails while the page slider is dragged"),
+              settings_.GetSliderThumbnails(), &Settings::SetSliderThumbnails,
+              "viewer.preview_mode.slider_thumbnails");
+    QCheckBox* top = check("autoHideTopBarCheck", tr("Hide the t&op control bar automatically"),
+                           settings_.GetAutoHideTopBar(), &Settings::SetAutoHideTopBar,
+                           "viewer.preview_mode.auto_hide_top_bar");
+#ifdef Q_OS_MACOS
+    form->addRow(QString(), Note(tr("The toolbar"), page));  // the menu bar is the screen's
+#else
+    form->addRow(QString(), Note(tr("The menu bar and the toolbar"), page));
+#endif
+    QCheckBox* bottom =
+        check("autoHideBottomBarCheck", tr("Hide the &bottom control bar automatically"),
+              settings_.GetAutoHideBottomBar(), &Settings::SetAutoHideBottomBar,
+              "viewer.preview_mode.auto_hide_bottom_bar");
+    form->addRow(QString(), Note(tr("The page slider and the status bar"), page));
+
+    connect(AddRestoreButton(page, QStringLiteral("previewDefaults")), &QPushButton::clicked, this,
+            [display, direction, wheel, click, thumbnails, top, bottom] {
+                const Settings defaults{QString()};  // never loaded: every value is the default
+                display->setCurrentIndex(
+                    display->findData(static_cast<int>(defaults.GetPreviewDisplayMode())));
+                direction->setCurrentIndex(
+                    direction->findData(static_cast<int>(defaults.GetReadingDirection())));
+                wheel->setCurrentIndex(wheel->findData(defaults.GetPreviewWheelZooms()));
+                click->setChecked(defaults.GetPreviewClickToTurn());
+                thumbnails->setChecked(defaults.GetSliderThumbnails());
+                top->setChecked(defaults.GetAutoHideTopBar());
+                bottom->setChecked(defaults.GetAutoHideBottomBar());
             });
     return page;
 }

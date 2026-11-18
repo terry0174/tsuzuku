@@ -12,6 +12,7 @@
 #include <QSignalSpy>
 #include <QSlider>
 #include <QSpinBox>
+#include <QTabBar>
 #include <QTabWidget>
 #include <QTemporaryDir>
 #include <QTest>
@@ -37,6 +38,7 @@ private slots:
     void controls_showTheSettings();
     void appearance_changes_areWrittenAndSignalled();
     void thumbnails_changes_areWrittenAndSignalled();
+    void preview_changes_areWrittenAndSignalled();
     void fileOperations_changes_areWrittenAndSignalled();
     void advanced_changes_areWrittenAndSignalled();
     void slider_dragging_appliesOnlyOnRelease();
@@ -54,6 +56,7 @@ private slots:
     void filenameFontSize_changes_areWrittenAtOnce();
     void fontSize_note_saysItAppliesWhenClosed();
     void construct_withShortcuts_hasTheShortcutsTabBeforeAdvanced();
+    void construct_tabs_areAllInView();
     void shortcuts_list_hasTheActionsThatWorkNow();
     void shortcuts_columns_canBeResizedByHand();
     void shortcuts_recorded_isAppliedSavedAndSignalled();
@@ -128,8 +131,20 @@ void TestSettingsDialog::construct_withShortcuts_hasTheShortcutsTabBeforeAdvance
     }
     QCOMPARE(names,
              (QStringList{QStringLiteral("&Appearance"), QStringLiteral("&Thumbnails"),
-                          QStringLiteral("&File Operations"), QStringLiteral("&Keyboard Shortcuts"),
-                          QStringLiteral("A&dvanced")}));
+                          QStringLiteral("&Preview"), QStringLiteral("&File Operations"),
+                          QStringLiteral("&Keyboard Shortcuts"), QStringLiteral("A&dvanced")}));
+}
+
+void TestSettingsDialog::construct_tabs_areAllInView()
+{
+    // Six tabs since M7: none behind the tab bar's arrows.
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+    dialog.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&dialog));
+    const QTabBar* bar = Find<QTabWidget>(dialog, "settingsTabs")->tabBar();
+    for (int i = 0; i < bar->count(); ++i) {
+        QVERIFY2(bar->rect().contains(bar->tabRect(i)), qPrintable(bar->tabText(i)));
+    }
 }
 
 void TestSettingsDialog::shortcuts_list_hasTheActionsThatWorkNow()
@@ -321,7 +336,8 @@ void TestSettingsDialog::construct_tabs_areAppearanceThumbnailsFileOperationsAnd
         names << tabs->tabText(i);
     }
     QCOMPARE(names, (QStringList{QStringLiteral("&Appearance"), QStringLiteral("&Thumbnails"),
-                                 QStringLiteral("&File Operations"), QStringLiteral("A&dvanced")}));
+                                 QStringLiteral("&Preview"), QStringLiteral("&File Operations"),
+                                 QStringLiteral("A&dvanced")}));
 }
 
 void TestSettingsDialog::controls_showTheSettings()
@@ -331,6 +347,12 @@ void TestSettingsDialog::controls_showTheSettings()
     settings_->SetFontSize(14);
     settings_->SetThumbnailSize(320);
     settings_->SetShowFilenames(false);
+    settings_->SetPreviewDisplayMode(DisplayMode::FitWidth);
+    settings_->SetReadingDirection(ReadingDirection::LeftToRight);
+    settings_->SetPreviewWheelZooms(true);
+    settings_->SetPreviewClickToTurn(false);
+    settings_->SetSliderThumbnails(false);
+    settings_->SetAutoHideTopBar(true);
     settings_->SetConfirmMoveToTrash(false);
     settings_->SetExternalProgram(QStringLiteral("C:/viewer.exe"));
     settings_->SetReadThreadCount(1);
@@ -348,6 +370,15 @@ void TestSettingsDialog::controls_showTheSettings()
     QCOMPARE(Find<QSpinBox>(dialog, "fontSizeSpin")->value(), 14);
     QCOMPARE(Find<QLabel>(dialog, "thumbnailSizeValue")->text(), QStringLiteral("320 pixels"));
     QVERIFY(!Find<QCheckBox>(dialog, "showFilenamesCheck")->isChecked());
+    QCOMPARE(Find<QComboBox>(dialog, "displayModeCombo")->currentData().toInt(),
+             static_cast<int>(DisplayMode::FitWidth));
+    QCOMPARE(Find<QComboBox>(dialog, "readingDirectionCombo")->currentData().toInt(),
+             static_cast<int>(ReadingDirection::LeftToRight));
+    QCOMPARE(Find<QComboBox>(dialog, "wheelCombo")->currentData(), QVariant(true));
+    QVERIFY(!Find<QCheckBox>(dialog, "clickToTurnCheck")->isChecked());
+    QVERIFY(!Find<QCheckBox>(dialog, "sliderThumbnailsCheck")->isChecked());
+    QVERIFY(Find<QCheckBox>(dialog, "autoHideTopBarCheck")->isChecked());
+    QVERIFY(!Find<QCheckBox>(dialog, "autoHideBottomBarCheck")->isChecked());
     QVERIFY(!Find<QCheckBox>(dialog, "confirmTrashCheck")->isChecked());
     QCOMPARE(Find<QLineEdit>(dialog, "externalProgramEdit")->text(),
              QStringLiteral("C:/viewer.exe"));
@@ -383,6 +414,38 @@ void TestSettingsDialog::thumbnails_changes_areWrittenAndSignalled()
     Find<QCheckBox>(dialog, "showFilenamesCheck")->setChecked(false);
     QVERIFY(!settings_->GetShowFilenames());
     QCOMPARE(changed.count(), 2);
+}
+
+void TestSettingsDialog::preview_changes_areWrittenAndSignalled()
+{
+    // docs/milestones/M7-preview-mode.md, 圖 8: applied at once.
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+    QSignalSpy changed(&dialog, &SettingsDialog::SettingsChanged);
+    QComboBox* display = Find<QComboBox>(dialog, "displayModeCombo");
+    QStringList modes;
+    for (int i = 0; i < display->count(); ++i) {
+        modes << display->itemText(i);
+    }
+    QCOMPARE(modes, (QStringList{QStringLiteral("Original Size"), QStringLiteral("Fit Width"),
+                                 QStringLiteral("Fit Height"), QStringLiteral("Fit Window")}));
+    display->setCurrentIndex(display->findData(static_cast<int>(DisplayMode::OriginalSize)));
+    QCOMPARE(settings_->GetPreviewDisplayMode(), DisplayMode::OriginalSize);
+    QComboBox* direction = Find<QComboBox>(dialog, "readingDirectionCombo");
+    direction->setCurrentIndex(
+        direction->findData(static_cast<int>(ReadingDirection::LeftToRight)));
+    QCOMPARE(settings_->GetReadingDirection(), ReadingDirection::LeftToRight);
+    QComboBox* wheel = Find<QComboBox>(dialog, "wheelCombo");
+    wheel->setCurrentIndex(wheel->findData(true));
+    QVERIFY(settings_->GetPreviewWheelZooms());
+    Find<QCheckBox>(dialog, "clickToTurnCheck")->setChecked(false);
+    QVERIFY(!settings_->GetPreviewClickToTurn());
+    Find<QCheckBox>(dialog, "sliderThumbnailsCheck")->setChecked(false);
+    QVERIFY(!settings_->GetSliderThumbnails());
+    Find<QCheckBox>(dialog, "autoHideTopBarCheck")->setChecked(true);
+    QVERIFY(settings_->GetAutoHideTopBar());
+    Find<QCheckBox>(dialog, "autoHideBottomBarCheck")->setChecked(true);
+    QVERIFY(settings_->GetAutoHideBottomBar());
+    QCOMPARE(changed.count(), 7);
 }
 
 void TestSettingsDialog::fileOperations_changes_areWrittenAndSignalled()
@@ -575,6 +638,13 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     settings_->SetThumbnailSize(210);  // between the steps, next to the default
     settings_->SetShowFilenames(false);
     settings_->SetFilenameFontSize(14);
+    settings_->SetPreviewDisplayMode(DisplayMode::OriginalSize);
+    settings_->SetReadingDirection(ReadingDirection::LeftToRight);
+    settings_->SetPreviewWheelZooms(true);
+    settings_->SetPreviewClickToTurn(false);
+    settings_->SetSliderThumbnails(false);
+    settings_->SetAutoHideTopBar(true);
+    settings_->SetAutoHideBottomBar(true);
     settings_->SetConfirmMoveToTrash(false);
     settings_->SetExternalProgram(QStringLiteral("C:/Tools/viewer.exe"));
     settings_->SetReadThreadCount(4);
@@ -602,6 +672,16 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     QCOMPARE(Find<QLabel>(dialog, "thumbnailSizeValue")->text(), QStringLiteral("200 pixels"));
     QCOMPARE(settings_->GetShowFilenames(), defaults.GetShowFilenames());
     QCOMPARE(settings_->GetFilenameFontSize(), defaults.GetFilenameFontSize());
+    QCOMPARE(settings_->GetPreviewDisplayMode(), DisplayMode::OriginalSize);
+
+    Find<QPushButton>(dialog, "previewDefaults")->click();
+    QCOMPARE(settings_->GetPreviewDisplayMode(), defaults.GetPreviewDisplayMode());
+    QCOMPARE(settings_->GetReadingDirection(), defaults.GetReadingDirection());
+    QCOMPARE(settings_->GetPreviewWheelZooms(), defaults.GetPreviewWheelZooms());
+    QCOMPARE(settings_->GetPreviewClickToTurn(), defaults.GetPreviewClickToTurn());
+    QCOMPARE(settings_->GetSliderThumbnails(), defaults.GetSliderThumbnails());
+    QCOMPARE(settings_->GetAutoHideTopBar(), defaults.GetAutoHideTopBar());
+    QCOMPARE(settings_->GetAutoHideBottomBar(), defaults.GetAutoHideBottomBar());
     QVERIFY(!settings_->GetConfirmMoveToTrash());
 
     Find<QPushButton>(dialog, "fileOperationsDefaults")->click();
@@ -623,11 +703,11 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     // The shortcuts have "Reset All" on their own tab.
     QCOMPARE(shortcuts_->GetShortcut(KeyContext::ThumbnailMode, KeyAction::SelectAll),
              QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_A));
-    QVERIFY(changed.count() >= 15);
+    QVERIFY(changed.count() >= 22);
     // At the defaults already: nothing changes.
     changed.clear();
-    for (const char* name : {"appearanceDefaults", "thumbnailsDefaults", "fileOperationsDefaults",
-                             "advancedDefaults"}) {
+    for (const char* name : {"appearanceDefaults", "thumbnailsDefaults", "previewDefaults",
+                             "fileOperationsDefaults", "advancedDefaults"}) {
         Find<QPushButton>(dialog, name)->click();
     }
     QCOMPARE(changed.count(), 0);
