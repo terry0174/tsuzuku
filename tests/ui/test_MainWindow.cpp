@@ -149,6 +149,7 @@ private slots:
     void previewMode_leftWhileDraggingTheSlider_endsTheDrag();
     void previewMode_goToPageWhileDraggingTheSlider_endsTheDrag();
     void previewMode_otherWindowWhileDraggingTheSlider_endsTheDrag();
+    void previewMode_relistedWhileDraggingTheSlider_endsTheDrag();
     void menus_thumbnailMode_showItsItemsOnly();
     void menus_previewMode_showItsItemsOnly();
     void goMenu_readingDirection_putsTheNextPageAndFolderFirst();
@@ -1623,6 +1624,33 @@ void TestMainWindow::previewMode_otherWindowWhileDraggingTheSlider_endsTheDrag()
     QVERIFY(!SliderThumbnails(window)->isVisible());
     QCOMPARE(slider->value(), 1);
     QCOMPARE(PageNumber(window)->text(), QStringLiteral("Page 1 of 4"));
+    QCOMPARE(Preview(window)->GetPageIndex(), 0);
+}
+
+void TestMainWindow::previewMode_relistedWhileDraggingTheSlider_endsTheDrag()
+{
+    // The folder is listed again (refreshed, or a file operation finished):
+    // the pages dragged over are others now.
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png"),
+                         QStringLiteral("003.png"), QStringLiteral("004.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterPreviewIn(window, album, 0);
+    PressSliderAtTheEnd(window);
+    QSlider* slider = Slider(window);
+    QVERIFY(slider->isSliderDown());
+
+    CreateImages(album, {QStringLiteral("005.png")});
+    QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
+    window.GetNavigator().Refresh();
+    QVERIFY(ready.wait());
+    QVERIFY(!slider->isSliderDown());
+    QVERIFY(!SliderThumbnails(window)->isVisible());
+    QCOMPARE(slider->maximum(), 5);
+    QCOMPARE(slider->value(), 1);
+    QCOMPARE(PageNumber(window)->text(), QStringLiteral("Page 1 of 5"));
+    QTest::mouseRelease(slider, Qt::LeftButton);
     QCOMPARE(Preview(window)->GetPageIndex(), 0);
 }
 

@@ -1101,6 +1101,9 @@ void MainWindow::OnLocationChanged()
 
 void MainWindow::OnItemsReady()
 {
+    // Listed again (refreshed, a file operation finished): the pages being
+    // dragged over are others now.
+    page_slider_->CancelDrag();
     if (opening_last_location_) {
         opening_last_location_ = false;
         if (const std::optional<VfsError> error = navigator_.GetError()) {
