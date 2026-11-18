@@ -181,6 +181,7 @@ private slots:
     void keys_rightToLeft_leftIsTheNextPage();
     void keys_leftToRight_rightIsTheNextPage();
     void pageDownAndUp_turnWhateverTheDirection();
+    void pageDownAndUp_keypad_turnToo();
     void displayMode_keyM_cyclesThroughTheFourModes();
     void zoomKeys_stepAndBackToTheDisplayMode();
     void ctrlWheel_zoomsAroundTheMouse();
@@ -927,6 +928,19 @@ void TestPreviewPanel::pageDownAndUp_turnWhateverTheDirection()
         QTest::keyClick(panel.get(), Qt::Key_PageUp);
         QCOMPARE(panel->GetPageIndex(), 0);
     }
+}
+
+void TestPreviewPanel::pageDownAndUp_keypad_turnToo()
+{
+    // With Num Lock off, the keypad's 3 and 9 are PageDown and PageUp.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(320, 240));
+    QVERIFY(panel);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("001.jpg")));
+    QTest::keyClick(panel.get(), Qt::Key_PageDown, Qt::KeypadModifier);
+    QCOMPARE(panel->GetPageIndex(), 1);
+    QTest::keyClick(panel.get(), Qt::Key_PageUp, Qt::KeypadModifier);
+    QCOMPARE(panel->GetPageIndex(), 0);
 }
 
 void TestPreviewPanel::displayMode_keyM_cyclesThroughTheFourModes()

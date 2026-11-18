@@ -436,8 +436,8 @@ bool PreviewPanel::event(QEvent* event)
 void PreviewPanel::keyPressEvent(QKeyEvent* event)
 {
     // The fixed keys, not in the shortcuts (docs/milestones/M7-preview-mode.md,
-    // 快速鍵).
-    if (event->modifiers() == Qt::NoModifier) {
+    // 快速鍵); also on the keypad, with Num Lock off.
+    if ((event->modifiers() & ~Qt::KeypadModifier) == Qt::NoModifier) {
         switch (event->key()) {
             case Qt::Key_Escape:
                 emit LeaveRequested();
