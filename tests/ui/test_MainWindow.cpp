@@ -141,6 +141,7 @@ private slots:
     void previewMode_navigationActions_backAndUpLeaveAndForwardIsOff();
     void previewMode_failedPage_isReportedToTheErrorCenter();
     void previewMode_statusBar_showsThePageItsNameAndTheZoom();
+    void previewMode_longerName_isShownWholeAtOnce();
     void previewMode_failedPage_showsNoZoom();
     void previewMode_openedImage_showsItsNumberOnceItsFolderIsListed();
     void previewMode_longName_isShortenedInTheMiddle();
@@ -1342,6 +1343,22 @@ void TestMainWindow::previewMode_statusBar_showsThePageItsNameAndTheZoom()
     QVERIFY(!name->isVisible());
     QVERIFY(!zoom->isVisible());
     QVERIFY(counts->isVisible());
+}
+
+void TestMainWindow::previewMode_longerName_isShownWholeAtOnce()
+{
+    // The status bar is laid out as the page changes: a longer name gets its
+    // room at once, not only once the layout's request comes round (on macOS,
+    // where digits differ in width, even 003.png after 002.png).
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("1.png"), QStringLiteral("2 a longer name.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterPreviewIn(window, album, 0);
+    auto* name = window.findChild<QLabel*>(QStringLiteral("pageNameLabel"));
+    QCOMPARE(name->text(), QStringLiteral("1.png"));
+    QTest::keyClick(Preview(window), Qt::Key_PageDown);
+    QCOMPARE(name->text(), QStringLiteral("2 a longer name.png"));
 }
 
 void TestMainWindow::previewMode_failedPage_showsNoZoom()

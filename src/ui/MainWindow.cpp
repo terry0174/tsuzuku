@@ -922,6 +922,9 @@ void MainWindow::UpdatePreviewStatus()
     const PageGeometry& geometry = preview_->GetGeometry();
     zoom_->setText(geometry.HasPage() ? QStringLiteral("%1%").arg(qRound(geometry.GetScale() * 100))
                                       : QStringLiteral("\u2014"));
+    // Laid out at once: a longer name gets its room now, not shortened until
+    // the layout's request comes round.
+    statusBar()->layout()->activate();
 }
 
 void MainWindow::ShowPageNumber(int index)
