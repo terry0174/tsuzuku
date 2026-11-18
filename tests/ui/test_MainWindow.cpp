@@ -2105,6 +2105,7 @@ void TestMainWindow::previewSettings_areAppliedToThePageAndAtOnce()
     settings_->SetReadingDirection(ReadingDirection::LeftToRight);
     settings_->SetPreviewWheelZooms(true);
     settings_->SetPreviewClickToTurn(false);
+    settings_->SetAtLastPage(AtLastPage::Stay);
     const QString album = Data(QStringLiteral("畫冊"));
     CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
     MainWindow window(*settings_, paths_);
@@ -2114,6 +2115,7 @@ void TestMainWindow::previewSettings_areAppliedToThePageAndAtOnce()
     QCOMPARE(preview->GetReadingDirection(), ReadingDirection::LeftToRight);
     QVERIFY(preview->GetWheelZooms());
     QVERIFY(!preview->GetClickToTurn());
+    QCOMPARE(preview->GetAtLastPage(), AtLastPage::Stay);
 
     // Other settings changed: a zoom stays as it is.
     preview->ZoomIn();
@@ -2125,12 +2127,14 @@ void TestMainWindow::previewSettings_areAppliedToThePageAndAtOnce()
     settings_->SetReadingDirection(ReadingDirection::RightToLeft);
     settings_->SetPreviewWheelZooms(false);
     settings_->SetPreviewClickToTurn(true);
+    settings_->SetAtLastPage(AtLastPage::FirstPage);
     window.ApplySettings();
     QCOMPARE(preview->GetDisplayMode(), DisplayMode::FitWidth);
     QVERIFY(!preview->GetGeometry().IsZoomedManually());
     QCOMPARE(preview->GetReadingDirection(), ReadingDirection::RightToLeft);
     QVERIFY(!preview->GetWheelZooms());
     QVERIFY(preview->GetClickToTurn());
+    QCOMPARE(preview->GetAtLastPage(), AtLastPage::FirstPage);
 }
 
 void TestMainWindow::previewSettings_displayModeAndDirectionChosenInThePreview_areSaved()

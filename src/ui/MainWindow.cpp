@@ -971,6 +971,7 @@ void MainWindow::ApplyPreviewSettings()
         preview_->SetDisplayMode(settings_.GetPreviewDisplayMode());
     }
     preview_->SetReadingDirection(settings_.GetReadingDirection());
+    preview_->SetAtLastPage(settings_.GetAtLastPage());
     preview_->SetWheelZooms(settings_.GetPreviewWheelZooms());
     preview_->SetClickToTurn(settings_.GetPreviewClickToTurn());
 }

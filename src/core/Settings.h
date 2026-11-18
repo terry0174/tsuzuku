@@ -5,6 +5,7 @@
 #include <QString>
 #include <QStringList>
 
+#include "core/AtLastPage.h"
 #include "core/DisplayMode.h"
 #include "core/ReadingDirection.h"
 #include "core/ThemePreference.h"
@@ -114,6 +115,11 @@ public:
     // default)
     DisplayMode GetPreviewDisplayMode() const;
     void SetPreviewDisplayMode(DisplayMode mode);
+
+    // viewer.preview_mode.at_last_page: what turning on from the last page
+    // does, "next_folder" (the default), "first_page" or "stay"
+    AtLastPage GetAtLastPage() const;
+    void SetAtLastPage(AtLastPage at_last_page);
 
     // viewer.reading_direction: which way the pages go, "right_to_left" (the
     // default) or "left_to_right"; the order of the content, not of the keys

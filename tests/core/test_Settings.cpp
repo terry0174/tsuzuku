@@ -19,6 +19,8 @@ private slots:
     void init();
     void load_missingFile_usesDefaults();
     void save_thenLoad_keepsValues();
+    void setAtLastPage_eachValue_isSavedByItsName_data();
+    void setAtLastPage_eachValue_isSavedByItsName();
     void save_writesEveryKnownKey();
     void load_invalidValues_useDefaults();
     void load_maxLogFilesOutOfRange_usesDefault_data();
@@ -106,6 +108,7 @@ void TestSettings::load_missingFile_usesDefaults()
     QVERIFY(!settings.GetAutoHideTopBar());
     QVERIFY(!settings.GetAutoHideBottomBar());
     QCOMPARE(settings.GetPreviewDisplayMode(), DisplayMode::FitWindow);
+    QCOMPARE(settings.GetAtLastPage(), AtLastPage::NextFolder);
     QCOMPARE(settings.GetReadingDirection(), ReadingDirection::RightToLeft);
     QVERIFY(!settings.GetPreviewWheelZooms());  // it turns the pages
     QVERIFY(settings.GetPreviewClickToTurn());
@@ -142,6 +145,37 @@ void TestSettings::save_thenLoad_keepsValues()
     QCOMPARE(settings.GetWindowGeometry(), geometry);
     QCOMPARE(settings.GetSortOptions(), (SortOptions{SortKey::Modified, true}));
     QCOMPARE(settings.GetLastLocation(), (VfsPath{QStringLiteral("D:/漫畫/作品A"), QString()}));
+}
+
+void TestSettings::setAtLastPage_eachValue_isSavedByItsName_data()
+{
+    QTest::addColumn<int>("value");
+    QTest::addColumn<QString>("name");
+    QTest::newRow("next folder") << int(AtLastPage::NextFolder) << QStringLiteral("next_folder");
+    QTest::newRow("first page") << int(AtLastPage::FirstPage) << QStringLiteral("first_page");
+    QTest::newRow("stay") << int(AtLastPage::Stay) << QStringLiteral("stay");
+}
+
+void TestSettings::setAtLastPage_eachValue_isSavedByItsName()
+{
+    // viewer.preview_mode.at_last_page (M7-03), named as in project_plan.
+    QFETCH(int, value);
+    QFETCH(QString, name);
+    {
+        Settings settings(SettingsPath());
+        settings.Load();
+        settings.SetAtLastPage(static_cast<AtLastPage>(value));
+        QVERIFY(settings.Save());
+    }
+    const QJsonObject preview = ReadSettingsFile()
+                                    .value(QStringLiteral("viewer"))
+                                    .toObject()
+                                    .value(QStringLiteral("preview_mode"))
+                                    .toObject();
+    QCOMPARE(preview.value(QStringLiteral("at_last_page")).toString(), name);
+    Settings settings(SettingsPath());
+    settings.Load();
+    QCOMPARE(settings.GetAtLastPage(), static_cast<AtLastPage>(value));
 }
 
 void TestSettings::save_writesEveryKnownKey()
@@ -364,7 +398,8 @@ void TestSettings::load_viewerAndUiInvalidValues_useDefaults()
                 "slider_thumbnails": "on",
                 "auto_hide_top_bar": "yes",
                 "auto_hide_bottom_bar": 1,
-                "display_mode": "huge"
+                "display_mode": "huge",
+                "at_last_page": "loop"
             },
             "reading_direction": "top_to_bottom"
         },
@@ -383,20 +418,22 @@ void TestSettings::load_viewerAndUiInvalidValues_useDefaults()
     QVERIFY(!settings.GetAutoHideTopBar());
     QVERIFY(!settings.GetAutoHideBottomBar());
     QCOMPARE(settings.GetPreviewDisplayMode(), DisplayMode::FitWindow);
+    QCOMPARE(settings.GetAtLastPage(), AtLastPage::NextFolder);
     QCOMPARE(settings.GetReadingDirection(), ReadingDirection::RightToLeft);
     QVERIFY(!settings.GetPreviewWheelZooms());
     QVERIFY(settings.GetPreviewClickToTurn());
     QVERIFY(settings.GetKeyboardShortcuts().isEmpty());
 
     const QString warnings = result.warnings.join(QLatin1Char('\n'));
-    QCOMPARE(result.warnings.size(), 15);
+    QCOMPARE(result.warnings.size(), 16);
     for (const char* key :
          {"ui.font_size", "ui.theme", "viewer.sort.key", "viewer.sort.descending",
           "viewer.last_location.host", "viewer.last_location.inner",
           "viewer.thumbnail_mode.thumbnail_size", "viewer.preview_mode.slider_thumbnails",
           "viewer.preview_mode.auto_hide_top_bar", "viewer.preview_mode.auto_hide_bottom_bar",
-          "viewer.preview_mode.display_mode", "viewer.reading_direction", "mouse.preview_wheel",
-          "mouse.preview_click_to_turn", "keyboard_shortcuts"}) {
+          "viewer.preview_mode.display_mode", "viewer.preview_mode.at_last_page",
+          "viewer.reading_direction", "mouse.preview_wheel", "mouse.preview_click_to_turn",
+          "keyboard_shortcuts"}) {
         QVERIFY2(warnings.contains(QLatin1String(key)), qPrintable(warnings));
     }
 }
@@ -651,6 +688,7 @@ void TestSettings::setters_thenSaveAndLoad_keepTheValues()
         settings.SetAutoHideTopBar(true);
         settings.SetAutoHideBottomBar(true);
         settings.SetPreviewDisplayMode(DisplayMode::FitHeight);
+        settings.SetAtLastPage(AtLastPage::Stay);
         settings.SetReadingDirection(ReadingDirection::LeftToRight);
         settings.SetPreviewWheelZooms(true);
         settings.SetPreviewClickToTurn(false);
@@ -679,6 +717,7 @@ void TestSettings::setters_thenSaveAndLoad_keepTheValues()
     QVERIFY(settings.GetAutoHideTopBar());
     QVERIFY(settings.GetAutoHideBottomBar());
     QCOMPARE(settings.GetPreviewDisplayMode(), DisplayMode::FitHeight);
+    QCOMPARE(settings.GetAtLastPage(), AtLastPage::Stay);
     QCOMPARE(settings.GetReadingDirection(), ReadingDirection::LeftToRight);
     QVERIFY(settings.GetPreviewWheelZooms());
     QVERIFY(!settings.GetPreviewClickToTurn());

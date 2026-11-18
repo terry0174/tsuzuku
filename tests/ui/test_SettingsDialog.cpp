@@ -434,6 +434,16 @@ void TestSettingsDialog::preview_changes_areWrittenAndSignalled()
     direction->setCurrentIndex(
         direction->findData(static_cast<int>(ReadingDirection::LeftToRight)));
     QCOMPARE(settings_->GetReadingDirection(), ReadingDirection::LeftToRight);
+    QComboBox* at_last_page = Find<QComboBox>(dialog, "atLastPageCombo");
+    QStringList choices;
+    for (int i = 0; i < at_last_page->count(); ++i) {
+        choices << at_last_page->itemText(i);
+    }
+    QCOMPARE(choices, (QStringList{QStringLiteral("Go to the Next Folder"),
+                                   QStringLiteral("Back to the First Page"),
+                                   QStringLiteral("Stay on the Last Page")}));
+    at_last_page->setCurrentIndex(at_last_page->findData(static_cast<int>(AtLastPage::FirstPage)));
+    QCOMPARE(settings_->GetAtLastPage(), AtLastPage::FirstPage);
     QComboBox* wheel = Find<QComboBox>(dialog, "wheelCombo");
     wheel->setCurrentIndex(wheel->findData(true));
     QVERIFY(settings_->GetPreviewWheelZooms());
@@ -445,7 +455,7 @@ void TestSettingsDialog::preview_changes_areWrittenAndSignalled()
     QVERIFY(settings_->GetAutoHideTopBar());
     Find<QCheckBox>(dialog, "autoHideBottomBarCheck")->setChecked(true);
     QVERIFY(settings_->GetAutoHideBottomBar());
-    QCOMPARE(changed.count(), 7);
+    QCOMPARE(changed.count(), 8);
 }
 
 void TestSettingsDialog::fileOperations_changes_areWrittenAndSignalled()
@@ -639,6 +649,7 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     settings_->SetShowFilenames(false);
     settings_->SetFilenameFontSize(14);
     settings_->SetPreviewDisplayMode(DisplayMode::OriginalSize);
+    settings_->SetAtLastPage(AtLastPage::Stay);
     settings_->SetReadingDirection(ReadingDirection::LeftToRight);
     settings_->SetPreviewWheelZooms(true);
     settings_->SetPreviewClickToTurn(false);
@@ -676,6 +687,7 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
 
     Find<QPushButton>(dialog, "previewDefaults")->click();
     QCOMPARE(settings_->GetPreviewDisplayMode(), defaults.GetPreviewDisplayMode());
+    QCOMPARE(settings_->GetAtLastPage(), defaults.GetAtLastPage());
     QCOMPARE(settings_->GetReadingDirection(), defaults.GetReadingDirection());
     QCOMPARE(settings_->GetPreviewWheelZooms(), defaults.GetPreviewWheelZooms());
     QCOMPARE(settings_->GetPreviewClickToTurn(), defaults.GetPreviewClickToTurn());
@@ -703,7 +715,7 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     // The shortcuts have "Reset All" on their own tab.
     QCOMPARE(shortcuts_->GetShortcut(KeyContext::ThumbnailMode, KeyAction::SelectAll),
              QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_A));
-    QVERIFY(changed.count() >= 22);
+    QVERIFY(changed.count() >= 23);
     // At the defaults already: nothing changes.
     changed.clear();
     for (const char* name : {"appearanceDefaults", "thumbnailsDefaults", "previewDefaults",

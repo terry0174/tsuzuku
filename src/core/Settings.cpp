@@ -36,16 +36,23 @@ const QString kSliderThumbnails = QStringLiteral("viewer.preview_mode.slider_thu
 const QString kAutoHideTopBar = QStringLiteral("viewer.preview_mode.auto_hide_top_bar");
 const QString kAutoHideBottomBar = QStringLiteral("viewer.preview_mode.auto_hide_bottom_bar");
 const QString kPreviewDisplayMode = QStringLiteral("viewer.preview_mode.display_mode");
+const QString kAtLastPage = QStringLiteral("viewer.preview_mode.at_last_page");
 const QString kReadingDirection = QStringLiteral("viewer.reading_direction");
 const QString kPreviewWheel = QStringLiteral("mouse.preview_wheel");
 const QString kPreviewClickToTurn = QStringLiteral("mouse.preview_click_to_turn");
 
-// The names of the display modes and reading directions in settings.json.
+// The names of the display modes, what follows the last page and the reading
+// directions in settings.json.
 constexpr std::pair<DisplayMode, const char*> kDisplayModeNames[] = {
     {DisplayMode::OriginalSize, "original_size"},
     {DisplayMode::FitWidth, "fit_width"},
     {DisplayMode::FitHeight, "fit_height"},
     {DisplayMode::FitWindow, "fit_window"},
+};
+constexpr std::pair<AtLastPage, const char*> kAtLastPageNames[] = {
+    {AtLastPage::NextFolder, "next_folder"},
+    {AtLastPage::FirstPage, "first_page"},
+    {AtLastPage::Stay, "stay"},
 };
 constexpr std::pair<ReadingDirection, const char*> kReadingDirectionNames[] = {
     {ReadingDirection::RightToLeft, "right_to_left"},
@@ -169,6 +176,11 @@ bool IsDisplayMode(const QJsonValue& value)
     return IsOneOf(value, {"original_size", "fit_width", "fit_height", "fit_window"});
 }
 
+bool IsAtLastPage(const QJsonValue& value)
+{
+    return IsOneOf(value, {"next_folder", "first_page", "stay"});
+}
+
 bool IsReadingDirection(const QJsonValue& value)
 {
     return IsOneOf(value, {"right_to_left", "left_to_right"});
@@ -221,6 +233,7 @@ const QList<KnownKey>& KnownKeys()
         {kAutoHideTopBar, false, IsBool},
         {kAutoHideBottomBar, false, IsBool},
         {kPreviewDisplayMode, QStringLiteral("fit_window"), IsDisplayMode},
+        {kAtLastPage, QStringLiteral("next_folder"), IsAtLastPage},
         {kReadingDirection, QStringLiteral("right_to_left"), IsReadingDirection},
         {kPreviewWheel, QStringLiteral("turn_page"), IsPreviewWheel},
         {kPreviewClickToTurn, true, IsBool},
@@ -613,6 +626,26 @@ void Settings::SetPreviewDisplayMode(DisplayMode mode)
     for (const auto& [each, name] : kDisplayModeNames) {
         if (each == mode) {
             SetValueAt(root_, kPreviewDisplayMode, QLatin1String(name));
+        }
+    }
+}
+
+AtLastPage Settings::GetAtLastPage() const
+{
+    const QString name = ValidValue(root_, kAtLastPage).toString();
+    for (const auto& [at_last_page, at_last_page_name] : kAtLastPageNames) {
+        if (name == QLatin1String(at_last_page_name)) {
+            return at_last_page;
+        }
+    }
+    return AtLastPage::NextFolder;
+}
+
+void Settings::SetAtLastPage(AtLastPage at_last_page)
+{
+    for (const auto& [each, name] : kAtLastPageNames) {
+        if (each == at_last_page) {
+            SetValueAt(root_, kAtLastPage, QLatin1String(name));
         }
     }
 }

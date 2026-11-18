@@ -177,8 +177,19 @@ void PreviewPanel::NextPage()
     }
     if (index_ + 1 < GetPageCount()) {
         ShowPage(pages_.at(index_ + 1).path);
-    } else {
-        GoToFolder(1, OpenAt::FirstPage);
+        return;
+    }
+    switch (at_last_page_) {
+        case AtLastPage::NextFolder:
+            GoToFolder(1);
+            break;
+        case AtLastPage::FirstPage:
+            FirstPage();  // nothing more when it is the only page
+            ShowNotice(tr("Back to the first page"), false);
+            break;
+        case AtLastPage::Stay:
+            ShowNotice(tr("This is the last page"), false);
+            break;
     }
 }
 
@@ -189,8 +200,10 @@ void PreviewPanel::PreviousPage()
     }
     if (index_ > 0) {
         ShowPage(pages_.at(index_ - 1).path);
+    } else if (at_last_page_ == AtLastPage::NextFolder) {
+        GoToFolder(-1);  // at its first page too (M7-03)
     } else {
-        GoToFolder(-1, OpenAt::LastPage);
+        ShowNotice(tr("This is the first page"), false);
     }
 }
 
@@ -218,14 +231,14 @@ void PreviewPanel::GoToPage(int index)
 void PreviewPanel::NextFolder()
 {
     if (index_ >= 0) {
-        GoToFolder(1, OpenAt::FirstPage);
+        GoToFolder(1);
     }
 }
 
 void PreviewPanel::PreviousFolder()
 {
     if (index_ >= 0) {
-        GoToFolder(-1, OpenAt::FirstPage);
+        GoToFolder(-1);
     }
 }
 
@@ -308,9 +321,9 @@ void PreviewPanel::ScreenUp()
 
 void PreviewPanel::ShowPage(const VfsPath& path)
 {
-    // This page, not the first or last of a folder gone to by turning pages,
-    // once it is listed.
-    open_at_ = OpenAt::None;
+    // This page, not the first of a folder gone to by turning pages, once it
+    // is listed.
+    opening_folder_ = false;
     index_ = IndexOf(path);
     path_ = index_ >= 0 ? pages_.at(index_).path : path;  // named as listed
     Load();
@@ -330,7 +343,7 @@ void PreviewPanel::Clear()
     loader_.Cancel();
     loading_delay_.stop();
     ClearNotice();
-    open_at_ = OpenAt::None;
+    opening_folder_ = false;
     path_ = VfsPath();
     index_ = -1;
     page_ = LoadedPage();
@@ -549,17 +562,16 @@ void PreviewPanel::OnItemsReady()
 {
     const int before = index_;
     pages_ = navigator_.GetImages();
-    if (open_at_ != OpenAt::None) {
-        // A folder gone to by turning pages: its name, and its first or last
-        // page. The page before stays until that one is ready.
-        const OpenAt open_at = open_at_;
-        open_at_ = OpenAt::None;
+    if (opening_folder_) {
+        // A folder gone to by turning pages: its name, and its first page.
+        // The page before stays until that one is ready.
+        opening_folder_ = false;
         if (pages_.isEmpty()) {
             emit NoPages();  // its images went meanwhile
             return;
         }
         ShowNotice(navigator_.GetLocation().GetName(), false);
-        ShowPage(open_at == OpenAt::FirstPage ? pages_.first().path : pages_.last().path);
+        ShowPage(pages_.first().path);
         return;
     }
     if (path_.host.isEmpty()) {
@@ -644,9 +656,9 @@ void PreviewPanel::OnNoticeElapsed()
     }
 }
 
-void PreviewPanel::GoToFolder(int step, OpenAt open_at)
+void PreviewPanel::GoToFolder(int step)
 {
-    if (open_at_ != OpenAt::None) {
+    if (opening_folder_) {
         return;  // on the way to a folder already
     }
     const bool gone = step > 0 ? navigator_.GoToNextFolderWithImages()
@@ -656,7 +668,7 @@ void PreviewPanel::GoToFolder(int step, OpenAt open_at)
                    false);
         return;
     }
-    open_at_ = open_at;  // once listed: OnItemsReady()
+    opening_folder_ = true;  // shown once listed: OnItemsReady()
 }
 
 void PreviewPanel::ShowNotice(const QString& text, bool until_shown)

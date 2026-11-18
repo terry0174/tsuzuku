@@ -172,10 +172,12 @@ private slots:
     void nextPage_middle_turnsToTheNextAndBack();
     void firstAndLastPage_goToTheEnds();
     void nextPage_lastPage_opensTheNextFolderWithImagesAtItsFirstPage();
-    void previousPage_firstPage_opensThePreviousFolderAtItsLastPage();
+    void previousPage_firstPage_opensThePreviousFolderAtItsFirstPage();
     void nextPage_nextFolderSlowToLoad_itsNameStaysItsTime();
     void showPage_whileGoingToTheNextFolder_showsThatPage();
     void nextPage_lastFolder_staysAndSaysSo();
+    void nextPage_lastPageSetToFirstPage_goesBackToTheFirstPage();
+    void nextPage_lastPageSetToStay_staysAndSaysSo();
     void previousPage_firstFolder_staysAndSaysSo();
     void nextFolder_anyPage_opensTheNextOrPreviousAtItsFirstPage();
     void keys_eitherDirection_rightIsTheNextPage_data();
@@ -769,22 +771,21 @@ void TestPreviewPanel::nextPage_lastPage_opensTheNextFolderWithImagesAtItsFirstP
     QCOMPARE(panel->GetPage().path, PathIn(kVolume4, QStringLiteral("001.png")));
 }
 
-void TestPreviewPanel::previousPage_firstPage_opensThePreviousFolderAtItsLastPage()
+void TestPreviewPanel::previousPage_firstPage_opensThePreviousFolderAtItsFirstPage()
 {
-    // Past the folder without images, to the last page of Vol 1 (a broken
-    // one).
+    // Past the folder without images, to Vol 1: at its first page, as the
+    // owner chose (M7-03).
     QVERIFY(NavigateAndWait(kVolume2));
     const auto panel = MakePanel(QSize(320, 240));
     QVERIFY(panel);
     QVERIFY(ShowAndWait(*panel, PathIn(kVolume2, QStringLiteral("001.png"))));
     QSignalSpy shown(panel.get(), &PreviewPanel::PageShown);
     QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
-    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("Decode failed")));
     panel->PreviousPage();
     QVERIFY(ready.wait(kTimeoutMs));
     QCOMPARE(navigator_->GetLocation().host, kFolder);
-    QCOMPARE(panel->GetPagePath(), PathOf(QStringLiteral("004.jpg")));
-    QCOMPARE(panel->GetPageIndex(), 3);
+    QCOMPARE(panel->GetPagePath(), PathOf(QStringLiteral("001.jpg")));
+    QCOMPARE(panel->GetPageIndex(), 0);
     QCOMPARE(panel->GetNotice(), QStringLiteral("Vol 1"));
     QVERIFY(shown.count() > 0 || shown.wait(kTimeoutMs));
 }
@@ -844,6 +845,49 @@ void TestPreviewPanel::nextPage_lastFolder_staysAndSaysSo()
     QVERIFY(!navigator_->IsListing());
     QCOMPARE(panel->GetPageIndex(), 0);
     QTRY_VERIFY_WITH_TIMEOUT(panel->GetNotice().isEmpty(), kTimeoutMs);  // after a moment
+}
+
+void TestPreviewPanel::nextPage_lastPageSetToFirstPage_goesBackToTheFirstPage()
+{
+    // viewer.preview_mode.at_last_page (M7-03): the folder over again, said
+    // so; back from the first page, the page stays.
+    QVERIFY(NavigateAndWait(kVolume2));
+    const auto panel = MakePanel(QSize(320, 240));
+    QVERIFY(panel);
+    panel->SetAtLastPage(AtLastPage::FirstPage);
+    QVERIFY(ShowAndWait(*panel, PathIn(kVolume2, QStringLiteral("002.png"))));  // the last page
+    panel->NextPage();
+    QCOMPARE(panel->GetPageIndex(), 0);
+    QCOMPARE(panel->GetNotice(), QStringLiteral("Back to the first page"));
+    QCOMPARE(navigator_->GetLocation().host, kVolume2);
+    QVERIFY(!navigator_->IsListing());
+    panel->PreviousPage();
+    QCOMPARE(panel->GetPageIndex(), 0);
+    QCOMPARE(panel->GetNotice(), QStringLiteral("This is the first page"));
+    QVERIFY(!navigator_->IsListing());
+}
+
+void TestPreviewPanel::nextPage_lastPageSetToStay_staysAndSaysSo()
+{
+    // Nor back from the first page; the folder keys still go to the folders.
+    QVERIFY(NavigateAndWait(kVolume2));
+    const auto panel = MakePanel(QSize(320, 240));
+    QVERIFY(panel);
+    panel->SetAtLastPage(AtLastPage::Stay);
+    QVERIFY(ShowAndWait(*panel, PathIn(kVolume2, QStringLiteral("002.png"))));
+    panel->NextPage();
+    QCOMPARE(panel->GetPageIndex(), 1);
+    QCOMPARE(panel->GetNotice(), QStringLiteral("This is the last page"));
+    QVERIFY(!navigator_->IsListing());
+    panel->FirstPage();
+    panel->PreviousPage();
+    QCOMPARE(panel->GetPageIndex(), 0);
+    QCOMPARE(panel->GetNotice(), QStringLiteral("This is the first page"));
+    QVERIFY(!navigator_->IsListing());
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    panel->NextFolder();
+    QVERIFY(ready.wait(kTimeoutMs));
+    QCOMPARE(navigator_->GetLocation().host, kVolume4);
 }
 
 void TestPreviewPanel::previousPage_firstFolder_staysAndSaysSo()

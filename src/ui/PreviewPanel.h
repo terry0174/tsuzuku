@@ -11,6 +11,7 @@
 #include <map>
 #include <optional>
 
+#include "core/AtLastPage.h"
 #include "core/KeyAction.h"
 #include "core/PageGeometry.h"
 #include "core/ReadingDirection.h"
@@ -71,15 +72,20 @@ public:
     ReadingDirection GetReadingDirection() const { return geometry_.GetReadingDirection(); }
 
     // Turning pages (docs/milestones/M7-preview-mode.md, 翻頁與前往下一個資料夾).
-    // Past the last page, the next folder with images opens at its first
-    // page; before the first page, the previous one at its last page, and
-    // its name shows for a moment. Past the last folder (before the first),
-    // the page stays and a notice says so. Nothing while the location is
-    // being listed.
+    // Past the last page, as SetAtLastPage() says: the next folder with
+    // images opens at its first page, and its name shows for a moment; the
+    // first page comes again; or the page stays. Before the first page, the
+    // previous folder opens at its first page when the next one would;
+    // otherwise the page stays. A notice says when the page stays, or there
+    // is no other folder. Nothing while the location is being listed.
     void NextPage();
     void PreviousPage();
     void FirstPage();
     void LastPage();
+    // What turning on from the last page does (viewer.preview_mode.
+    // at_last_page): going to the next folder unless set.
+    void SetAtLastPage(AtLastPage at_last_page) { at_last_page_ = at_last_page; }
+    AtLastPage GetAtLastPage() const { return at_last_page_; }
     // The page of index, from 0 (the page slider, the go-to-page dialog);
     // nothing when it is the page asked for already, or out of range.
     void GoToPage(int index);
@@ -199,9 +205,6 @@ protected:
     void wheelEvent(QWheelEvent* event) override;
 
 private:
-    // Which page a folder gone to opens at, once it is listed.
-    enum class OpenAt { None, FirstPage, LastPage };
-
     void OnLocationChanged();
     void OnItemsReady();
     void OnPageLoaded(const LoadedPage& page);
@@ -211,8 +214,8 @@ private:
     // for has been loading longer than it waits for.
     void OnNoticeElapsed();
     // Goes to the next (step 1) or previous folder with images, to open at
-    // open_at; or says that there is none.
-    void GoToFolder(int step, OpenAt open_at);
+    // its first page; or says that there is none.
+    void GoToFolder(int step);
     // Shows text on the page for kNoticeMs, or until the page asked for is
     // shown ("Loading…").
     void ShowNotice(const QString& text, bool until_shown);
@@ -274,7 +277,8 @@ private:
     QString notice_;
     QTimer notice_timer_;
     bool notice_until_shown_ = false;  // "Loading…": gone when the page is shown
-    OpenAt open_at_ = OpenAt::None;    // a folder gone to, not listed yet
+    bool opening_folder_ = false;      // a folder gone to, not listed yet
+    AtLastPage at_last_page_ = AtLastPage::NextFolder;
     std::map<KeyAction, QAction*> actions_;
     QActionGroup* display_modes_ = nullptr;
     std::map<DisplayMode, QAction*> display_mode_actions_;

@@ -371,6 +371,19 @@ QWidget* SettingsDialog::CreatePreviewPage()
     form->addRow(tr("&Reading direction:"), direction);
     form->addRow(QString(), Note(tr("Where pages wider than the window start"), page));
 
+    auto* at_last_page = new QComboBox(page);
+    at_last_page->setObjectName(QStringLiteral("atLastPageCombo"));
+    at_last_page->addItem(tr("Go to the Next Folder"), static_cast<int>(AtLastPage::NextFolder));
+    at_last_page->addItem(tr("Back to the First Page"), static_cast<int>(AtLastPage::FirstPage));
+    at_last_page->addItem(tr("Stay on the Last Page"), static_cast<int>(AtLastPage::Stay));
+    at_last_page->setCurrentIndex(
+        at_last_page->findData(static_cast<int>(settings_.GetAtLastPage())));
+    connect(at_last_page, &QComboBox::currentIndexChanged, this, [this, at_last_page] {
+        settings_.SetAtLastPage(static_cast<AtLastPage>(at_last_page->currentData().toInt()));
+        Changed("viewer.preview_mode.at_last_page", at_last_page->currentText());
+    });
+    form->addRow(tr("&After the last page:"), at_last_page);
+
     auto* wheel = new QComboBox(page);
     wheel->setObjectName(QStringLiteral("wheelCombo"));
     wheel->addItem(tr("Turn the Page"), false);
@@ -418,12 +431,14 @@ QWidget* SettingsDialog::CreatePreviewPage()
     form->addRow(QString(), Note(tr("The page slider and the status bar"), page));
 
     connect(AddRestoreButton(page, QStringLiteral("previewDefaults")), &QPushButton::clicked, this,
-            [display, direction, wheel, click, thumbnails, top, bottom] {
+            [display, direction, at_last_page, wheel, click, thumbnails, top, bottom] {
                 const Settings defaults{QString()};  // never loaded: every value is the default
                 display->setCurrentIndex(
                     display->findData(static_cast<int>(defaults.GetPreviewDisplayMode())));
                 direction->setCurrentIndex(
                     direction->findData(static_cast<int>(defaults.GetReadingDirection())));
+                at_last_page->setCurrentIndex(
+                    at_last_page->findData(static_cast<int>(defaults.GetAtLastPage())));
                 wheel->setCurrentIndex(wheel->findData(defaults.GetPreviewWheelZooms()));
                 click->setChecked(defaults.GetPreviewClickToTurn());
                 thumbnails->setChecked(defaults.GetSliderThumbnails());
