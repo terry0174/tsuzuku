@@ -1,7 +1,7 @@
 ﻿<#
 .SYNOPSIS
-Creates the test folders for the acceptance of M3 (docs/milestones/M3-file-browsing.md)
-and M5 (docs/milestones/M5-thumbnails.md).
+Creates the test folders for the acceptance of M3 (docs/milestones/M3-file-browsing.md),
+M5 (docs/milestones/M5-thumbnails.md) and M7 (docs/milestones/M7-preview-mode.md).
 
 .DESCRIPTION
 Creates, under -Path (default: %TEMP%\tsuzuku-test):
@@ -18,6 +18,13 @@ Creates, under -Path (default: %TEMP%\tsuzuku-test):
                 decoding scanned pages), for the speed of the thumbnails
   10000-images  10,000 hard links to those pages (NTFS only), for scrolling
   covers        folder covers: each folder's name says what it should show
+  volumes       第01卷 (10 pages), 第02卷 (8) and 第03卷 (6), the pages labelled
+                volume-page (2-05); between the first two, a folder without
+                images and an archive, which turning pages passes over
+  sizes         tall.jpg, wide.jpg, small.jpg, huge.jpg (6000 x 9000) and
+                broken.jpg, for the display modes, zooming and the error
+                placeholder: squares of 400 pixels with their position
+  delete        001.jpg to 003.jpg, to delete and put back in the preview mode
 The files of the M3 folders are placeholders, not real images: their
 thumbnails fail, as empty files. -PagesOnly creates 1000-images only, for
 timing on another drive (for example a hard disk).
@@ -93,9 +100,13 @@ function New-Screentone {
     return New-Object System.Drawing.TextureBrush $tile
 }
 
-# A 1600 x 2400 page: its number in the top panel, screentones, speed lines
-# and strokes in the others, arranged differently on odd and even pages.
-function New-Page([string]$File, [int]$Number) {
+# A 1600 x 2400 page: its label (by default its number) in the top panel,
+# screentones, speed lines and strokes in the others, arranged differently on
+# odd and even pages.
+function New-Page([string]$File, [int]$Number, [string]$Label = '') {
+    if (-not $Label) {
+        $Label = '{0:D3}' -f $Number
+    }
     $random = New-Object System.Random $Number
     $bitmap = New-Object System.Drawing.Bitmap 1600, 2400
     $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
@@ -133,11 +144,63 @@ function New-Page([string]$File, [int]$Number) {
         $format = New-Object System.Drawing.StringFormat
         $format.Alignment = [System.Drawing.StringAlignment]::Center
         $format.LineAlignment = [System.Drawing.StringAlignment]::Center
-        $graphics.DrawString(('{0:D3}' -f $Number), $font, [System.Drawing.Brushes]::Black,
+        $graphics.DrawString($Label, $font, [System.Drawing.Brushes]::Black,
             [System.Drawing.RectangleF]($panels[0]), $format)
         $border = New-Object System.Drawing.Pen ([System.Drawing.Color]::Black), 10
         foreach ($panel in $panels) {
             $graphics.DrawRectangle($border, $panel)
+        }
+        $bitmap.Save($File, $jpegCodec, $jpegQuality)
+    } finally {
+        $graphics.Dispose()
+        $bitmap.Dispose()
+    }
+}
+
+# An image of $Width x $Height: squares of 400 pixels, each with its position,
+# the name and size in the middle and the corners named, so that what part of
+# it is shown can be seen.
+function New-Pattern([string]$File, [int]$Width, [int]$Height, [string]$Name) {
+    $bitmap = New-Object System.Drawing.Bitmap $Width, $Height,
+        ([System.Drawing.Imaging.PixelFormat]::Format24bppRgb)
+    $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+    try {
+        $graphics.Clear([System.Drawing.Color]::White)
+        $shade = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(214, 228, 245))
+        $small = New-Object System.Drawing.Font 'Arial', 40, ([System.Drawing.FontStyle]::Regular),
+            ([System.Drawing.GraphicsUnit]::Pixel)
+        $cell = 400
+        for ($y = 0; $y -lt $Height; $y += $cell) {
+            for ($x = 0; $x -lt $Width; $x += $cell) {
+                if ((($x / $cell) + ($y / $cell)) % 2) {
+                    $graphics.FillRectangle($shade, $x, $y, $cell, $cell)
+                }
+                $graphics.DrawString("$x, $y", $small, [System.Drawing.Brushes]::Black, ($x + 20), ($y + 20))
+            }
+        }
+        $format = New-Object System.Drawing.StringFormat
+        $format.Alignment = [System.Drawing.StringAlignment]::Center
+        $format.LineAlignment = [System.Drawing.StringAlignment]::Center
+        $size = [math]::Max(24, [math]::Min(240, [math]::Min($Width, $Height) / 6))
+        $big = New-Object System.Drawing.Font 'Arial', $size, ([System.Drawing.FontStyle]::Bold),
+            ([System.Drawing.GraphicsUnit]::Pixel)
+        $whole = New-Object System.Drawing.RectangleF 0, 0, $Width, $Height
+        $graphics.DrawString("$Name`n$Width x $Height", $big, [System.Drawing.Brushes]::Black, $whole, $format)
+        $corner = New-Object System.Drawing.Font 'Arial', ($size / 2), ([System.Drawing.FontStyle]::Bold),
+            ([System.Drawing.GraphicsUnit]::Pixel)
+        # The corners of a large image only: a small one is all in view.
+        $red = [System.Drawing.Brushes]::DarkRed
+        $corners = @(@('top left', 'Near', 'Near'), @('top right', 'Far', 'Near'),
+                     @('bottom left', 'Near', 'Far'), @('bottom right', 'Far', 'Far'))
+        if ([math]::Min($Width, $Height) -lt 800) {
+            $corners = @()
+        }
+        foreach ($place in $corners) {
+            $at = New-Object System.Drawing.StringFormat
+            $at.Alignment = [System.Drawing.StringAlignment]::($place[1])
+            $at.LineAlignment = [System.Drawing.StringAlignment]::($place[2])
+            $inside = New-Object System.Drawing.RectangleF 10, 70, ($Width - 20), ($Height - 80)
+            $graphics.DrawString($place[0], $corner, $red, $inside, $at)
         }
         $bitmap.Save($File, $jpegCodec, $jpegQuality)
     } finally {
@@ -274,6 +337,41 @@ Copy-Item -LiteralPath (Join-Path $Path 'archives\sample.zip') -Destination (Joi
 Copy-Page 10 '9 封面是 002（自然排序：2 在 10 之前）\10.jpg'
 Copy-Page 2 '9 封面是 002（自然排序：2 在 10 之前）\2.jpg'
 Copy-Item -LiteralPath (Join-Path $Path 'archives\sample.zip') -Destination (Join-Path $covers '第05卷.zip')
+
+# volumes: three volumes; between the first two (the names sort there, being
+# 第01卷 and more), a folder without images and an archive, which turning the
+# pages passes over (M7).
+Write-Host 'Drawing volumes and sizes'
+$volumes = New-Folder 'volumes'
+foreach ($volume in @(@(1, 10), @(2, 8), @(3, 6))) {
+    $folder = Join-Path $volumes ('第{0:D2}卷' -f $volume[0])
+    New-Item -ItemType Directory -Path $folder | Out-Null
+    for ($page = 1; $page -le $volume[1]; $page++) {
+        New-Page (Join-Path $folder ('{0:D3}.jpg' -f $page)) (100 * $volume[0] + $page) `
+            ('{0}-{1:D2}' -f $volume[0], $page)
+    }
+}
+$folder = Join-Path $volumes '第01卷 番外篇（沒有圖片）'
+New-Item -ItemType Directory -Path $folder | Out-Null
+New-TestFile (Join-Path $folder '說明.txt') 10
+Copy-Item -LiteralPath (Join-Path $Path 'archives\sample.zip') -Destination (Join-Path $volumes '第01卷 特典.zip')
+
+# sizes: the display modes, zooming a large image, and the error placeholder
+# (M7). broken.jpg is first by name: the pages after it still turn.
+$folder = New-Folder 'sizes'
+New-Pattern (Join-Path $folder 'tall.jpg') 1600 9600 'tall'
+New-Pattern (Join-Path $folder 'wide.jpg') 6400 1600 'wide'
+New-Pattern (Join-Path $folder 'small.jpg') 240 320 'small'
+New-Pattern (Join-Path $folder 'huge.jpg') 6000 9000 'huge'
+[System.IO.File]::WriteAllBytes((Join-Path $folder 'broken.jpg'),
+    [byte[]](@(0xFF, 0xD8, 0xFF, 0xE0) + @(0x33) * 200))
+
+# delete: three pages to delete and put back in the preview mode (M7).
+$folder = New-Folder 'delete'
+for ($i = 1; $i -le 3; $i++) {
+    Copy-Item -LiteralPath (Join-Path $pages ('{0:D4}.jpg' -f $i)) `
+        -Destination (Join-Path $folder ('{0:D3}.jpg' -f $i))
+}
 
 Write-Host "Created the test folders in $Path"
 Write-Host "Open them with: build\dev\tsuzuku.exe `"$Path`""
