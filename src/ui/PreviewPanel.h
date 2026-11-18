@@ -121,8 +121,9 @@ public:
     void ScreenUp();
 
     // Shows the image at path, of the current location; which page it is is
-    // known once the location is listed. The page shown stays until it is
-    // ready.
+    // known once the location is listed (IsSameLocation(): on Windows, in any
+    // case), and GetPagePath() is then as listed. The page shown stays until
+    // it is ready.
     void ShowPage(const VfsPath& path);
     // Loads the page shown again (refreshing).
     void Reload();

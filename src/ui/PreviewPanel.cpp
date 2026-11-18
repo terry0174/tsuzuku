@@ -365,8 +365,8 @@ void PreviewPanel::ScreenUp()
 
 void PreviewPanel::ShowPage(const VfsPath& path)
 {
-    path_ = path;
     index_ = IndexOf(path);
+    path_ = index_ >= 0 ? pages_.at(index_).path : path;  // named as listed
     Load();
     emit PageChanged();
 }
@@ -620,6 +620,7 @@ void PreviewPanel::OnItemsReady()
         ShowPage(pages_.at(place).path);
         return;
     }
+    path_ = pages_.at(index_).path;  // named as listed
     emit PageChanged();
 }
 
@@ -810,8 +811,10 @@ void PreviewPanel::ScaleIfNeeded()
 
 int PreviewPanel::IndexOf(const VfsPath& path) const
 {
+    // On Windows, a path typed by the user may differ in case from the one
+    // listed: the same file.
     for (int i = 0; i < GetPageCount(); ++i) {
-        if (pages_.at(i).path == path) {
+        if (IsSameLocation(pages_.at(i).path, path)) {
             return i;
         }
     }

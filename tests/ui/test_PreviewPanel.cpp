@@ -20,6 +20,7 @@
 #include "image/ImageLoader.h"
 #include "ui/ErrorText.h"
 #include "ui/PreviewPanel.h"
+#include "utils/Paths.h"
 #include "utils/TaskScheduler.h"
 #include "vfs/ContentNavigator.h"
 #include "vfs/Vfs.h"
@@ -148,6 +149,7 @@ private slots:
     void cleanup();
     void showPage_listedImage_isShownWithItsPageNumber();
     void showPage_beforeTheLocationIsListed_findsItsPageOnceListed();
+    void showPage_nameInAnotherCase_isThePageListedWhereCaseIsIgnored();
     void showPage_beforeThePanelIsShown_isScaledForTheSizeShown();
     void showPage_slowPage_saysLoadingAfterAMoment();
     void showPage_anotherPage_keepsThePageBeforeUntilReady();
@@ -318,6 +320,31 @@ void TestPreviewPanel::showPage_beforeTheLocationIsListed_findsItsPageOnceListed
     QVERIFY(ready.wait(kTimeoutMs));
     QCOMPARE(panel->GetPageIndex(), 2);
     QCOMPARE(panel->GetPageCount(), 4);
+}
+
+void TestPreviewPanel::showPage_nameInAnotherCase_isThePageListedWhereCaseIsIgnored()
+{
+    // An image opened from the command line, its name typed in another case:
+    // on Windows, where file names ignore case, it is the page listed, named
+    // as listed. Elsewhere it is another file, not listed: the page in its
+    // place is shown, as for an image gone.
+    const bool ignores_case = kPathCase == Qt::CaseInsensitive;
+    const VfsPath typed = PathOf(QStringLiteral("002.PNG"));
+    backend_->AddFile(typed.host, ReadTestImage(QStringLiteral("png/rgb.png")));
+    const auto panel = MakePanel(QSize(320, 240));
+    QVERIFY(panel);
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    navigator_->Navigate(VfsPath{kFolder, QString()});
+    panel->ShowPage(typed);
+    QVERIFY(ready.wait(kTimeoutMs));
+    QCOMPARE(panel->GetPageIndex(), ignores_case ? 1 : 0);
+    QCOMPARE(panel->GetPagePath(),
+             PathOf(ignores_case ? QStringLiteral("002.png") : QStringLiteral("001.jpg")));
+    // Asked for once listed.
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("003.png")));
+    panel->ShowPage(typed);
+    QCOMPARE(panel->GetPageIndex(), ignores_case ? 1 : -1);
+    QCOMPARE(panel->GetPagePath(), ignores_case ? PathOf(QStringLiteral("002.png")) : typed);
 }
 
 void TestPreviewPanel::showPage_beforeThePanelIsShown_isScaledForTheSizeShown()
