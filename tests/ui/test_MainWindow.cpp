@@ -147,6 +147,8 @@ private slots:
     void previewMode_escapeWhileDraggingTheSlider_cancelsWithoutLeaving();
     void previewMode_sliderThumbnailsOff_areNotShown();
     void previewMode_leftWhileDraggingTheSlider_endsTheDrag();
+    void previewMode_goToPageWhileDraggingTheSlider_endsTheDrag();
+    void previewMode_otherWindowWhileDraggingTheSlider_endsTheDrag();
     void menus_thumbnailMode_showItsItemsOnly();
     void menus_previewMode_showItsItemsOnly();
     void goMenu_readingDirection_putsTheNextPageAndFolderFirst();
@@ -1562,6 +1564,66 @@ void TestMainWindow::previewMode_leftWhileDraggingTheSlider_endsTheDrag()
     QVERIFY(!window.IsPreviewMode());
     QCOMPARE(window.findChild<ThumbnailPanel*>()->GetCurrentNode()->name,
              QStringLiteral("001.png"));  // the page seen, not the one dragged to
+}
+
+void TestMainWindow::previewMode_goToPageWhileDraggingTheSlider_endsTheDrag()
+{
+    // Ctrl+G while the slider is dragged: the dialog takes the mouse, and the
+    // slider would never see it let go. The drag ends as with Esc.
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png"),
+                         QStringLiteral("003.png"), QStringLiteral("004.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterPreviewIn(window, album, 0);
+    PressSliderAtTheEnd(window);
+    QSlider* slider = Slider(window);
+    QVERIFY(slider->isSliderDown());
+
+    DialogSeen seen;
+    AnswerGoToPage(window, seen, 2);
+    QTest::keyClick(Preview(window), Qt::Key_G, Qt::ControlModifier);  // returns when closed
+    QVERIFY(seen.opened);
+    QCOMPARE(seen.page, 1);  // the page shown, not the one dragged to
+    QVERIFY(!slider->isSliderDown());
+    QVERIFY(!SliderThumbnails(window)->isVisible());
+    QCOMPARE(Preview(window)->GetPageIndex(), 1);
+    QCOMPARE(slider->value(), 2);
+    QCOMPARE(PageNumber(window)->text(), QStringLiteral("Page 2 of 4"));
+    // The rest of the drag is not followed.
+    QTest::mouseMove(slider, QPoint(slider->width() / 20, slider->height() / 2));
+    QTest::mouseRelease(slider, Qt::LeftButton);
+    QCOMPARE(Preview(window)->GetPageIndex(), 1);
+}
+
+void TestMainWindow::previewMode_otherWindowWhileDraggingTheSlider_endsTheDrag()
+{
+    // Another window comes forward (a message box, Alt+Tab): the mouse is let
+    // go there. Esc in it is its own meanwhile.
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png"),
+                         QStringLiteral("003.png"), QStringLiteral("004.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterPreviewIn(window, album, 0);
+    PressSliderAtTheEnd(window);
+    QSlider* slider = Slider(window);
+    QVERIFY(slider->isSliderDown());
+
+    QDialog other;
+    QSignalSpy rejected(&other, &QDialog::rejected);
+    QTest::keyClick(&other, Qt::Key_Escape);
+    QCOMPARE(rejected.count(), 1);
+    QVERIFY(slider->isSliderDown());
+
+    other.show();
+    other.activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(&other));
+    QVERIFY(!slider->isSliderDown());
+    QVERIFY(!SliderThumbnails(window)->isVisible());
+    QCOMPARE(slider->value(), 1);
+    QCOMPARE(PageNumber(window)->text(), QStringLiteral("Page 1 of 4"));
+    QCOMPARE(Preview(window)->GetPageIndex(), 0);
 }
 
 void TestMainWindow::menus_thumbnailMode_showItsItemsOnly()

@@ -343,6 +343,11 @@ void MainWindow::changeEvent(QEvent* event)
         SetFloating(bottom_bar_, false);
         UpdateControlBars();
     }
+    if (event->type() == QEvent::ActivationChange && !isActiveWindow() && page_slider_ != nullptr) {
+        // Another window came forward (a dialog, Alt+Tab): the page slider
+        // dragged would never see the mouse let go.
+        page_slider_->CancelDrag();
+    }
     QMainWindow::changeEvent(event);
 }
 
@@ -413,13 +418,15 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event)
             return true;
         }
     }
-    // Esc while the page slider is dragged cancels the drag
+    // Esc in this window while the page slider is dragged cancels the drag
     // (docs/milestones/M7-preview-mode.md, 頁面滑桿的縮圖預覽) rather than
     // leaving the preview mode; no shortcut takes it either.
     if ((event->type() == QEvent::ShortcutOverride || event->type() == QEvent::KeyPress) &&
         page_slider_ != nullptr && page_slider_->isSliderDown()) {
+        const auto* widget = qobject_cast<QWidget*>(watched);
         const auto* key = static_cast<QKeyEvent*>(event);
-        if (key->key() == Qt::Key_Escape && key->modifiers() == Qt::NoModifier) {
+        if (widget != nullptr && widget->window() == this && key->key() == Qt::Key_Escape &&
+            key->modifiers() == Qt::NoModifier) {
             if (event->type() == QEvent::KeyPress) {
                 page_slider_->CancelDrag();
             }
@@ -925,6 +932,9 @@ void MainWindow::AskPageToGoTo()
     if (!IsPreviewMode() || count == 0) {
         return;
     }
+    // Asked for while the page slider is dragged (Ctrl+G): the dialog takes
+    // the mouse.
+    page_slider_->CancelDrag();
     GoToPageDialog dialog(std::max(0, preview_->GetPageIndex()) + 1, count, this);
     if (dialog.exec() == QDialog::Accepted) {
         preview_->GoToPage(dialog.GetPage() - 1);
