@@ -161,6 +161,7 @@ private slots:
     void fullScreen_escapeInTheThumbnailMode_leavesIt();
     void fullScreen_doubleClickWithoutClickToTurn_togglesIt();
     void fullScreen_closed_savesTheWindowAsItWasBefore();
+    void fullScreen_enteredByTheSystem_closedSavesTheWindowAsItWasBefore();
     void controlBars_autoHidden_leaveTheWindowToThePage();
     void controlBars_mouseAtTheirPlace_floatOverThePageWithoutMovingIt();
     void controlBars_tab_showsAndHidesThem();
@@ -1882,6 +1883,39 @@ void TestMainWindow::fullScreen_closed_savesTheWindowAsItWasBefore()
     QVERIFY(QTest::qWaitForWindowExposed(&window));
     QVERIFY(!window.isFullScreen());
     QCOMPARE(window.size(), QSize(640, 480));
+}
+
+void TestMainWindow::fullScreen_enteredByTheSystem_closedSavesTheWindowAsItWasBefore()
+{
+    // Not with the window's action: the system's (the green button on macOS,
+    // a window manager's key). The next start is not full screen either.
+    {
+        MainWindow window(*settings_, paths_);
+        window.resize(640, 480);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        window.setWindowState(window.windowState() | Qt::WindowFullScreen);
+        QTRY_VERIFY(window.isFullScreen());
+        window.close();
+    }
+    {
+        MainWindow window(*settings_, paths_);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QVERIFY(!window.isFullScreen());
+        QCOMPARE(window.size(), QSize(640, 480));
+        // Maximized before: maximized again.
+        window.showMaximized();
+        QTRY_VERIFY(window.isMaximized());
+        window.setWindowState(window.windowState() | Qt::WindowFullScreen);
+        QTRY_VERIFY(window.isFullScreen());
+        window.close();
+    }
+    MainWindow window(*settings_, paths_);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    QVERIFY(!window.isFullScreen());
+    QVERIFY(window.isMaximized());
 }
 
 void TestMainWindow::controlBars_autoHidden_leaveTheWindowToThePage()

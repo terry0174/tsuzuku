@@ -264,9 +264,6 @@ private:
     ElidedLabel* page_name_ = nullptr;
     QLabel* zoom_ = nullptr;
 
-    // The window before full screen: saved when closed while full screen,
-    // so that the next start is not.
-    QByteArray geometry_before_full_screen_;
     ControlBar top_bar_;
     ControlBar bottom_bar_;
     std::optional<QPoint> mouse_pos_;  // the last known, in the window; none when out of it

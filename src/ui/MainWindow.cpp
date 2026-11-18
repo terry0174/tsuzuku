@@ -240,6 +240,9 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     if (!restoreGeometry(settings_.GetWindowGeometry())) {
         resize(kDefaultSize);
     }
+    // Closed in full screen, however it was entered: started as the window
+    // was before it (maximized or not, at its size), which Qt saved too.
+    setWindowState(windowState() & ~Qt::WindowFullScreen);
 }
 
 MainWindow::~MainWindow()
@@ -353,7 +356,7 @@ void MainWindow::changeEvent(QEvent* event)
 
 void MainWindow::closeEvent(QCloseEvent* event)
 {
-    settings_.SetWindowGeometry(isFullScreen() ? geometry_before_full_screen_ : saveGeometry());
+    settings_.SetWindowGeometry(saveGeometry());
     if (!navigator_.GetLocation().host.isEmpty()) {
         settings_.SetLastLocation(navigator_.GetLocation());
     }
@@ -1217,9 +1220,6 @@ void MainWindow::LeavePreview()
 
 void MainWindow::ToggleFullScreen()
 {
-    if (!isFullScreen()) {
-        geometry_before_full_screen_ = saveGeometry();
-    }
     // Only the full screen state changes: a maximized window stays so under
     // it, and is maximized again after.
     setWindowState(windowState() ^ Qt::WindowFullScreen);
