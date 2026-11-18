@@ -167,6 +167,7 @@ private slots:
     void controlBars_tab_showsAndHidesThem();
     void controlBars_fullScreen_autoHideWhateverTheSettings();
     void controlBars_alt_showsTheTopOnesForTheMenus();
+    void controlBars_altThenMenusLeft_hideWithoutTheMouse();
     void controlBars_statusBarHidden_messagesShowOnThePage();
     void previewSettings_areAppliedToThePageAndAtOnce();
     void previewSettings_displayModeAndDirectionChosenInThePreview_areSaved();
@@ -2043,6 +2044,21 @@ void TestMainWindow::controlBars_alt_showsTheTopOnesForTheMenus()
     QVERIFY(!ToolBar(window)->isVisible());
     QTest::keyClick(Preview(window), Qt::Key_Alt);
     QVERIFY(IsTopBarShown(window));
+}
+
+void TestMainWindow::controlBars_altThenMenusLeft_hideWithoutTheMouse()
+{
+    // Shown by Alt, the bar goes again once the menus are left (the page has
+    // the keys again), though the mouse never came or went.
+    settings_->SetAutoHideTopBar(true);
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    MainWindow window(*settings_, paths_);
+    EnterPreviewIn(window, album, 0);
+    QTest::keyClick(Preview(window), Qt::Key_Alt);
+    QVERIFY(IsTopBarShown(window));
+    Preview(window)->setFocus();
+    QTRY_VERIFY(!IsTopBarShown(window));
 }
 
 void TestMainWindow::controlBars_statusBarHidden_messagesShowOnThePage()

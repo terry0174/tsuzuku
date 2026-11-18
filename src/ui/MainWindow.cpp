@@ -449,6 +449,11 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event)
                     mapFromGlobal(static_cast<QMouseEvent*>(event)->globalPosition().toPoint()));
             } else if (static_cast<QKeyEvent*>(event)->key() == Qt::Key_Alt) {
                 SetFloating(top_bar_, true);
+                // Hidden again once the menus are left, though the mouse
+                // may not move (OnHideTimeout() waits while they are used).
+                if (top_bar_.floating) {
+                    top_bar_.hide_timer.start();
+                }
             }
         }
     }
