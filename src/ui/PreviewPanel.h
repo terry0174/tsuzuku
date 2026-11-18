@@ -62,16 +62,11 @@ public:
     QList<QAction*> GetDisplayModeActions() const;
     // The reading directions, checked as it is.
     QList<QAction*> GetReadingDirectionActions() const;
-    // The next and previous page and folder: the actions of the arrows by
-    // the reading direction (right to left, the left arrow's is the next
-    // page), named for what they do; null before SetShortcuts().
-    QAction* GetNextPageAction() const;
-    QAction* GetPreviousPageAction() const;
-    QAction* GetNextFolderAction() const;
-    QAction* GetPreviousFolderAction() const;
 
-    // Which way the pages go: which arrow turns to the next page, and where a
-    // page that scrolls sideways starts. Right to left unless set.
+    // The order of the content: where a page wider than the view starts, and
+    // which way Space and the wheel go along it. The keys and the clicks turn
+    // the pages the same way whichever it is (docs/milestones/
+    // M7-preview-mode.md, 翻頁的方向). Right to left unless set.
     void SetReadingDirection(ReadingDirection direction);
     ReadingDirection GetReadingDirection() const { return geometry_.GetReadingDirection(); }
 
@@ -88,15 +83,9 @@ public:
     // The page of index, from 0 (the page slider, the go-to-page dialog);
     // nothing when it is the page asked for already, or out of range.
     void GoToPage(int index);
-    // The page to the left or to the right: by the reading direction.
-    void PageLeft();
-    void PageRight();
     // The first page of the next or previous folder with images.
     void NextFolder();
     void PreviousFolder();
-    // The folder to the left or to the right: by the reading direction.
-    void FolderLeft();
-    void FolderRight();
 
     // How the page is shown (docs/milestones/M7-preview-mode.md, 顯示方式與
     // 縮放): from its start again, ending a manual zoom.
@@ -154,10 +143,10 @@ public:
 
     // The mouse (docs/milestones/M7-preview-mode.md, 滑鼠). The wheel turns
     // the pages, scrolling a page larger than the view first, unless it zooms
-    // (mouse.preview_wheel); Ctrl+wheel does the other. Clicking the left or
-    // right half turns the page by the reading direction, unless that is off
-    // (mouse.preview_click_to_turn); then a double-click asks for the full
-    // screen.
+    // (mouse.preview_wheel); Ctrl+wheel does the other. Clicking the right
+    // half turns to the next page and the left half to the previous one,
+    // unless that is off (mouse.preview_click_to_turn); then a double-click
+    // asks for the full screen.
     void SetWheelZooms(bool zooms) { wheel_zooms_ = zooms; }
     bool GetWheelZooms() const { return wheel_zooms_; }
     void SetClickToTurn(bool turn) { click_to_turn_ = turn; }
@@ -190,8 +179,7 @@ signals:
     void GoToPageRequested();
     // The context menu (a right click, the menu key), to show at global_pos.
     void ContextMenuRequested(const QPoint& global_pos);
-    // The next page is on the other side now: GetNextPageAction() and the
-    // like are other actions.
+    // Another reading direction was chosen (the menus).
     void ReadingDirectionChanged();
     // Tab: the control bars hidden over the page, shown or hidden again.
     void ControlBarsToggleRequested();
@@ -263,8 +251,7 @@ private:
     // selected and copied.
     void CreateErrorView();
     void ShowError(const LoadError& error);
-    // The menus' actions: the display mode and reading direction checked,
-    // the next page and folder named.
+    // The menus' actions: the display mode and reading direction checked.
     void UpdateDisplayModeActions();
     void UpdateDirectionActions();
 

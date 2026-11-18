@@ -154,7 +154,7 @@ private slots:
     void previewMode_relistedWhileDraggingTheSlider_endsTheDrag();
     void menus_thumbnailMode_showItsItemsOnly();
     void menus_previewMode_showItsItemsOnly();
-    void goMenu_readingDirection_putsTheNextPageAndFolderFirst();
+    void goMenu_readingDirection_keepsTheItemsAndTheirKeys();
     void viewMenu_modeItems_checkTheModeShown();
     void displayModeMenu_followsAndSetsTheDisplayMode();
     void previewContextMenu_hasTheViewingItems();
@@ -1730,17 +1730,18 @@ void TestMainWindow::menus_previewMode_showItsItemsOnly()
                      "action_preview_mode_zoom_fit", "action_preview_mode_switch_display_mode"}));
     QCOMPARE(ShownItems(Menu(window, "menuReadingDirection")),
              (QStringList{"actionRightToLeft", "actionLeftToRight"}));
-    // Right to left: the page and the folder to the left are the next ones.
-    QCOMPARE(ShownItems(Menu(window, "menuGo")),
-             (QStringList{"action_global_go_back", "action_global_go_forward",
-                          "action_global_go_up", "action_preview_mode_page_left",
-                          "action_preview_mode_page_right", "action_preview_mode_first_image",
-                          "action_preview_mode_last_image", "action_preview_mode_go_to_page",
-                          "action_preview_mode_folder_left", "action_preview_mode_folder_right"}));
-    QCOMPARE(Action(window, "action_preview_mode_page_left")->text(), QStringLiteral("&Next Page"));
-    QCOMPARE(Action(window, "action_preview_mode_page_right")->text(),
+    QCOMPARE(
+        ShownItems(Menu(window, "menuGo")),
+        (QStringList{"action_global_go_back", "action_global_go_forward", "action_global_go_up",
+                     "action_preview_mode_next_image", "action_preview_mode_previous_image",
+                     "action_preview_mode_first_image", "action_preview_mode_last_image",
+                     "action_preview_mode_go_to_page", "action_preview_mode_next_folder",
+                     "action_preview_mode_previous_folder"}));
+    QCOMPARE(Action(window, "action_preview_mode_next_image")->text(),
+             QStringLiteral("&Next Page"));
+    QCOMPARE(Action(window, "action_preview_mode_previous_image")->text(),
              QStringLiteral("&Previous Page"));
-    QCOMPARE(Action(window, "action_preview_mode_folder_left")->text(),
+    QCOMPARE(Action(window, "action_preview_mode_next_folder")->text(),
              QStringLiteral("Next F&older"));
 
     // Back in the thumbnail mode, its own again.
@@ -1751,27 +1752,22 @@ void TestMainWindow::menus_previewMode_showItsItemsOnly()
     QCOMPARE(ShownItems(Menu(window, "menuGo")).size(), 3);
 }
 
-void TestMainWindow::goMenu_readingDirection_putsTheNextPageAndFolderFirst()
+void TestMainWindow::goMenu_readingDirection_keepsTheItemsAndTheirKeys()
 {
+    // The reading direction is the order of the content only: the next page
+    // and folder are the same items, with the same keys (M7-02).
     MainWindow window(*settings_, paths_);
     EnterPreviewAt(window, 2);
+    const QStringList items = ShownItems(Menu(window, "menuGo"));
     Action(window, "actionLeftToRight")->trigger();
     QCOMPARE(Preview(window)->GetReadingDirection(), ReadingDirection::LeftToRight);
     QVERIFY(Action(window, "actionLeftToRight")->isChecked());
     QVERIFY(!Action(window, "actionRightToLeft")->isChecked());
-    const QStringList items = ShownItems(Menu(window, "menuGo"));
-    QCOMPARE(items.mid(3),
-             (QStringList{"action_preview_mode_page_right", "action_preview_mode_page_left",
-                          "action_preview_mode_first_image", "action_preview_mode_last_image",
-                          "action_preview_mode_go_to_page", "action_preview_mode_folder_right",
-                          "action_preview_mode_folder_left"}));
-    // The next page is the one with the arrow to the right now.
-    QCOMPARE(Action(window, "action_preview_mode_page_right")->text(),
-             QStringLiteral("&Next Page"));
-    QCOMPARE(Action(window, "action_preview_mode_page_right")->shortcut(),
+    QCOMPARE(ShownItems(Menu(window, "menuGo")), items);
+    QCOMPARE(Action(window, "action_preview_mode_next_image")->shortcut(),
              QKeySequence(Qt::Key_Right));
-    QCOMPARE(Action(window, "action_preview_mode_folder_right")->text(),
-             QStringLiteral("Next F&older"));
+    QCOMPARE(Action(window, "action_preview_mode_next_folder")->shortcut(),
+             QKeySequence(Qt::CTRL | Qt::Key_Right));
 }
 
 void TestMainWindow::viewMenu_modeItems_checkTheModeShown()
@@ -1815,7 +1811,7 @@ void TestMainWindow::previewContextMenu_hasTheViewingItems()
     EnterPreviewAt(window, 2);
     const std::unique_ptr<QMenu> menu(window.CreatePreviewContextMenu());
     QCOMPARE(ShownItems(menu.get()),
-             (QStringList{"action_preview_mode_page_left", "action_preview_mode_page_right",
+             (QStringList{"action_preview_mode_next_image", "action_preview_mode_previous_image",
                           "menuDisplayMode", "action_global_toggle_fullscreen",
                           "actionBackToThumbnails", "action_global_show_in_explorer",
                           "action_global_copy_image", "action_global_move_to_trash"}));

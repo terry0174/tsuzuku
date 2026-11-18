@@ -41,13 +41,13 @@ constexpr DefaultShortcut kDefaults[] = {
     {KeyContext::Global, KeyAction::MoveToTrash, "Delete"},
     {KeyContext::Global, KeyAction::Rename, "F2"},
 
-    {KeyContext::PreviewMode, KeyAction::PageLeft, "Left"},
-    {KeyContext::PreviewMode, KeyAction::PageRight, "Right"},
+    {KeyContext::PreviewMode, KeyAction::NextImage, "Right"},
+    {KeyContext::PreviewMode, KeyAction::PreviousImage, "Left"},
     {KeyContext::PreviewMode, KeyAction::FirstImage, "Home"},
     {KeyContext::PreviewMode, KeyAction::LastImage, "End"},
     {KeyContext::PreviewMode, KeyAction::GoToPage, "Ctrl+G"},
-    {KeyContext::PreviewMode, KeyAction::FolderLeft, "Ctrl+Left"},
-    {KeyContext::PreviewMode, KeyAction::FolderRight, "Ctrl+Right"},
+    {KeyContext::PreviewMode, KeyAction::NextFolder, "Ctrl+Right"},
+    {KeyContext::PreviewMode, KeyAction::PreviousFolder, "Ctrl+Left"},
     // As in the reading mode: a screen on (back), or a little.
     {KeyContext::PreviewMode, KeyAction::PageDown, "Space"},
     {KeyContext::PreviewMode, KeyAction::PageUp, "Shift+Space"},

@@ -369,6 +369,7 @@ QWidget* SettingsDialog::CreatePreviewPage()
         Changed("viewer.reading_direction", direction->currentText());
     });
     form->addRow(tr("&Reading direction:"), direction);
+    form->addRow(QString(), Note(tr("Where pages wider than the window start"), page));
 
     auto* wheel = new QComboBox(page);
     wheel->setObjectName(QStringLiteral("wheelCombo"));

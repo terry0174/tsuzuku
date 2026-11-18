@@ -137,9 +137,6 @@ protected:
 private:
     void CreateActions();
     void CreateMenus();
-    // The Go menu: the next page and folder first, which are the arrows of
-    // the reading direction (docs/milestones/M7-preview-mode.md, 圖 7).
-    void FillGoMenu();
     void CreateToolBar();
     // The toolbar icons follow the font: 16 pixels, or the largest step of 8
     // that fits in a line of a larger font.
@@ -299,7 +296,6 @@ private:
     QAction* thumbnail_mode_ = nullptr;
     QAction* full_screen_ = nullptr;
     QAction* back_to_thumbnails_ = nullptr;  // the preview mode's context menu
-    QMenu* go_menu_ = nullptr;
     QMenu* display_mode_menu_ = nullptr;
     // The menu items of one mode, hidden in the other (and their keys off).
     QList<QAction*> preview_only_;

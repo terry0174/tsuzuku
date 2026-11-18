@@ -88,12 +88,12 @@ void PreviewPanel::SetShortcuts(KeyboardShortcutManager& shortcuts)
         connect(qaction, &QAction::triggered, this, handler);
         actions_[action] = qaction;
     };
-    make(KeyAction::PageLeft, &PreviewPanel::PageLeft);
-    make(KeyAction::PageRight, &PreviewPanel::PageRight);
+    make(KeyAction::NextImage, &PreviewPanel::NextPage);
+    make(KeyAction::PreviousImage, &PreviewPanel::PreviousPage);
     make(KeyAction::FirstImage, &PreviewPanel::FirstPage);
     make(KeyAction::LastImage, &PreviewPanel::LastPage);
-    make(KeyAction::FolderLeft, &PreviewPanel::FolderLeft);
-    make(KeyAction::FolderRight, &PreviewPanel::FolderRight);
+    make(KeyAction::NextFolder, &PreviewPanel::NextFolder);
+    make(KeyAction::PreviousFolder, &PreviewPanel::PreviousFolder);
     make(KeyAction::PageDown, &PreviewPanel::ScreenDown);
     make(KeyAction::PageUp, &PreviewPanel::ScreenUp);
     make(KeyAction::ScrollDown, &PreviewPanel::ScrollDown);
@@ -108,10 +108,14 @@ void PreviewPanel::SetShortcuts(KeyboardShortcutManager& shortcuts)
     make(KeyAction::GoToPage, &PreviewPanel::GoToPageRequested);
     make(KeyAction::ToggleControlBars, &PreviewPanel::ControlBarsToggleRequested);
 
-    // Named for the menus; the page and folder ones by the reading direction.
+    // Named for the menus.
+    GetAction(KeyAction::NextImage)->setText(tr("&Next Page"));
+    GetAction(KeyAction::PreviousImage)->setText(tr("&Previous Page"));
     GetAction(KeyAction::FirstImage)->setText(tr("Fi&rst Page"));
     GetAction(KeyAction::LastImage)->setText(tr("&Last Page"));
     GetAction(KeyAction::GoToPage)->setText(tr("&Go to Page…"));
+    GetAction(KeyAction::NextFolder)->setText(tr("Next F&older"));
+    GetAction(KeyAction::PreviousFolder)->setText(tr("Previous Fol&der"));
     GetAction(KeyAction::ZoomIn)->setText(tr("Zoom &In"));
     GetAction(KeyAction::ZoomOut)->setText(tr("Zoom &Out"));
     GetAction(KeyAction::RotateClockwise)->setText(tr("Rotate Ri&ght"));
@@ -138,7 +142,6 @@ void PreviewPanel::SetShortcuts(KeyboardShortcutManager& shortcuts)
          tr("Fit &Height"));
     mode(DisplayMode::FitWindow, GetAction(KeyAction::ZoomFit), tr("Fit Wi&ndow"));
     UpdateDisplayModeActions();
-    UpdateDirectionActions();
 }
 
 QAction* PreviewPanel::GetAction(KeyAction action) const
@@ -155,32 +158,6 @@ QList<QAction*> PreviewPanel::GetDisplayModeActions() const
 QList<QAction*> PreviewPanel::GetReadingDirectionActions() const
 {
     return directions_->actions();
-}
-
-QAction* PreviewPanel::GetNextPageAction() const
-{
-    return GetAction(GetReadingDirection() == ReadingDirection::RightToLeft ? KeyAction::PageLeft
-                                                                            : KeyAction::PageRight);
-}
-
-QAction* PreviewPanel::GetPreviousPageAction() const
-{
-    return GetAction(GetReadingDirection() == ReadingDirection::RightToLeft ? KeyAction::PageRight
-                                                                            : KeyAction::PageLeft);
-}
-
-QAction* PreviewPanel::GetNextFolderAction() const
-{
-    return GetAction(GetReadingDirection() == ReadingDirection::RightToLeft
-                         ? KeyAction::FolderLeft
-                         : KeyAction::FolderRight);
-}
-
-QAction* PreviewPanel::GetPreviousFolderAction() const
-{
-    return GetAction(GetReadingDirection() == ReadingDirection::RightToLeft
-                         ? KeyAction::FolderRight
-                         : KeyAction::FolderLeft);
 }
 
 void PreviewPanel::SetReadingDirection(ReadingDirection direction)
@@ -238,24 +215,6 @@ void PreviewPanel::GoToPage(int index)
     }
 }
 
-void PreviewPanel::PageLeft()
-{
-    if (GetReadingDirection() == ReadingDirection::RightToLeft) {
-        NextPage();
-    } else {
-        PreviousPage();
-    }
-}
-
-void PreviewPanel::PageRight()
-{
-    if (GetReadingDirection() == ReadingDirection::RightToLeft) {
-        PreviousPage();
-    } else {
-        NextPage();
-    }
-}
-
 void PreviewPanel::NextFolder()
 {
     if (index_ >= 0) {
@@ -267,24 +226,6 @@ void PreviewPanel::PreviousFolder()
 {
     if (index_ >= 0) {
         GoToFolder(-1, OpenAt::FirstPage);
-    }
-}
-
-void PreviewPanel::FolderLeft()
-{
-    if (GetReadingDirection() == ReadingDirection::RightToLeft) {
-        NextFolder();
-    } else {
-        PreviousFolder();
-    }
-}
-
-void PreviewPanel::FolderRight()
-{
-    if (GetReadingDirection() == ReadingDirection::RightToLeft) {
-        PreviousFolder();
-    } else {
-        NextFolder();
     }
 }
 
@@ -529,13 +470,13 @@ void PreviewPanel::mouseReleaseEvent(QMouseEvent* event)
     UpdateCursor();
     event->accept();
     if (click && click_to_turn_) {
-        // The left half turns to the page on the left: the next one when the
-        // pages go right to left.
+        // The right half turns to the next page, the left half to the one
+        // before, whatever the reading direction.
         const QRect view = GetViewRect();
         if (event->position().x() - view.left() < view.width() / 2.0) {
-            PageLeft();
+            PreviousPage();
         } else {
-            PageRight();
+            NextPage();
         }
     }
 }
@@ -995,13 +936,6 @@ void PreviewPanel::UpdateDirectionActions()
     const bool right_to_left = GetReadingDirection() == ReadingDirection::RightToLeft;
     right_to_left_->setChecked(right_to_left);
     left_to_right_->setChecked(!right_to_left);
-    if (actions_.empty()) {
-        return;  // before SetShortcuts()
-    }
-    GetNextPageAction()->setText(tr("&Next Page"));
-    GetPreviousPageAction()->setText(tr("&Previous Page"));
-    GetNextFolderAction()->setText(tr("Next F&older"));
-    GetPreviousFolderAction()->setText(tr("Previous Fol&der"));
 }
 
 }  // namespace tsuzuku

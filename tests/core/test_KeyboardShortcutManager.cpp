@@ -67,12 +67,12 @@ void TestKeyboardShortcutManager::defaults_noSettings_followProjectPlan()
     QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::Settings), Keys("Ctrl+,"));
     QVERIFY(manager.GetShortcut(KeyContext::Global, KeyAction::OpenExternally).isEmpty());
     QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::Rename), Keys("F2"));
-    QCOMPARE(manager.GetShortcut(KeyContext::PreviewMode, KeyAction::PageLeft), Keys("Left"));
-    QCOMPARE(manager.GetShortcut(KeyContext::PreviewMode, KeyAction::PageRight), Keys("Right"));
-    QCOMPARE(manager.GetShortcut(KeyContext::PreviewMode, KeyAction::FolderLeft),
-             Keys("Ctrl+Left"));
-    QCOMPARE(manager.GetShortcut(KeyContext::PreviewMode, KeyAction::FolderRight),
+    QCOMPARE(manager.GetShortcut(KeyContext::PreviewMode, KeyAction::NextImage), Keys("Right"));
+    QCOMPARE(manager.GetShortcut(KeyContext::PreviewMode, KeyAction::PreviousImage), Keys("Left"));
+    QCOMPARE(manager.GetShortcut(KeyContext::PreviewMode, KeyAction::NextFolder),
              Keys("Ctrl+Right"));
+    QCOMPARE(manager.GetShortcut(KeyContext::PreviewMode, KeyAction::PreviousFolder),
+             Keys("Ctrl+Left"));
     QCOMPARE(manager.GetShortcut(KeyContext::PreviewMode, KeyAction::PageDown), Keys("Space"));
     QCOMPARE(manager.GetShortcut(KeyContext::PreviewMode, KeyAction::PageUp), Keys("Shift+Space"));
     QCOMPARE(manager.GetShortcut(KeyContext::PreviewMode, KeyAction::ScrollDown), Keys("Down"));
@@ -149,7 +149,7 @@ void TestKeyboardShortcutManager::getConflicts_modeAgainstGlobal_isReported()
     // Both shortcuts would work at once and Qt would trigger neither.
     const KeyboardShortcutManager manager;
     const QList<ShortcutConflict> mode_conflicts =
-        manager.GetConflicts(KeyContext::PreviewMode, Keys("F5"), KeyAction::PageRight);
+        manager.GetConflicts(KeyContext::PreviewMode, Keys("F5"), KeyAction::NextImage);
     QCOMPARE(mode_conflicts.size(), 1);
     QCOMPARE(mode_conflicts[0].context, KeyContext::Global);
     QCOMPARE(mode_conflicts[0].action, KeyAction::Refresh);
@@ -322,14 +322,14 @@ void TestKeyboardShortcutManager::loadFromSettings_wrongTypes_areReported()
 
 void TestKeyboardShortcutManager::loadFromSettings_conflict_keepsDefault()
 {
-    // F5 would work as both "refresh" (global) and "page right" (preview).
+    // F5 would work as both "refresh" (global) and "next image" (preview).
     KeyboardShortcutManager manager;
     const QStringList warnings =
-        manager.LoadFromSettings(Json(R"({"preview_mode": {"page_right": "F5"}})"));
+        manager.LoadFromSettings(Json(R"({"preview_mode": {"next_image": "F5"}})"));
     QCOMPARE(warnings.size(), 1);
-    QVERIFY2(warnings[0].contains(QStringLiteral("keyboard_shortcuts.preview_mode.page_right")),
+    QVERIFY2(warnings[0].contains(QStringLiteral("keyboard_shortcuts.preview_mode.next_image")),
              qPrintable(warnings[0]));
-    QCOMPARE(manager.GetShortcut(KeyContext::PreviewMode, KeyAction::PageRight), Keys("Right"));
+    QCOMPARE(manager.GetShortcut(KeyContext::PreviewMode, KeyAction::NextImage), Keys("Right"));
     QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::Refresh), Keys("F5"));
 }
 

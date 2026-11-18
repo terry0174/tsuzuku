@@ -694,15 +694,25 @@ void MainWindow::CreateMenus()
     view_menu->addSeparator();
     view_menu->addAction(refresh_);
 
-    go_menu_ = menuBar()->addMenu(tr("&Go"));
-    go_menu_->setObjectName(QStringLiteral("menuGo"));
-    FillGoMenu();
-    for (const KeyAction action :
-         {KeyAction::PageLeft, KeyAction::PageRight, KeyAction::FirstImage, KeyAction::LastImage,
-          KeyAction::GoToPage, KeyAction::FolderLeft, KeyAction::FolderRight}) {
+    // docs/milestones/M7-preview-mode.md, 圖 7: the preview mode's below.
+    QMenu* go_menu = menuBar()->addMenu(tr("&Go"));
+    go_menu->setObjectName(QStringLiteral("menuGo"));
+    go_menu->addAction(go_back_);
+    go_menu->addAction(go_forward_);
+    go_menu->addAction(go_up_);
+    go_menu->addSeparator();
+    const auto add = [this, go_menu](KeyAction action) {
+        go_menu->addAction(preview_->GetAction(action));
         preview_only_ << preview_->GetAction(action);
-    }
-    connect(preview_, &PreviewPanel::ReadingDirectionChanged, this, &MainWindow::FillGoMenu);
+    };
+    add(KeyAction::NextImage);
+    add(KeyAction::PreviousImage);
+    add(KeyAction::FirstImage);
+    add(KeyAction::LastImage);
+    add(KeyAction::GoToPage);
+    go_menu->addSeparator();
+    add(KeyAction::NextFolder);
+    add(KeyAction::PreviousFolder);
 
     QMenu* help_menu = menuBar()->addMenu(tr("&Help"));
     help_menu->setObjectName(QStringLiteral("menuHelp"));
@@ -711,23 +721,6 @@ void MainWindow::CreateMenus()
     help_menu->addSeparator();
     help_menu->addAction(tr("&About Tsuzuku"), this, &MainWindow::OnAbout)
         ->setObjectName(QStringLiteral("actionAbout"));
-}
-
-void MainWindow::FillGoMenu()
-{
-    go_menu_->clear();
-    go_menu_->addAction(go_back_);
-    go_menu_->addAction(go_forward_);
-    go_menu_->addAction(go_up_);
-    go_menu_->addSeparator();
-    go_menu_->addAction(preview_->GetNextPageAction());
-    go_menu_->addAction(preview_->GetPreviousPageAction());
-    go_menu_->addAction(preview_->GetAction(KeyAction::FirstImage));
-    go_menu_->addAction(preview_->GetAction(KeyAction::LastImage));
-    go_menu_->addAction(preview_->GetAction(KeyAction::GoToPage));
-    go_menu_->addSeparator();
-    go_menu_->addAction(preview_->GetNextFolderAction());
-    go_menu_->addAction(preview_->GetPreviousFolderAction());
 }
 
 void MainWindow::CreateToolBar()
@@ -1307,8 +1300,8 @@ QMenu* MainWindow::CreateContextMenu(bool on_item)
 QMenu* MainWindow::CreatePreviewContextMenu()
 {
     auto* menu = new QMenu(this);
-    menu->addAction(preview_->GetNextPageAction());
-    menu->addAction(preview_->GetPreviousPageAction());
+    menu->addAction(preview_->GetAction(KeyAction::NextImage));
+    menu->addAction(preview_->GetAction(KeyAction::PreviousImage));
     menu->addSeparator();
     menu->addMenu(display_mode_menu_);
     menu->addAction(full_screen_);

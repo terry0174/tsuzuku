@@ -36,18 +36,16 @@ enum class KeyAction {
     MoveToTrash,
     Rename,
 
-    // Preview mode (some also in reading mode). The arrows go by the reading
-    // direction: right to left, the page and the folder to the left are the
-    // next ones (docs/milestones/M7-preview-mode.md, 翻頁的方向).
-    PageLeft,
-    PageRight,
+    // Preview mode (some also in reading mode). The next and previous page
+    // and folder, whatever the reading direction (docs/milestones/
+    // M7-preview-mode.md, 翻頁的方向).
+    NextImage,
+    PreviousImage,
     FirstImage,
     LastImage,
     GoToPage,
-    FolderLeft,
-    FolderRight,
-    NextFolder,      // reading mode
-    PreviousFolder,  // reading mode
+    NextFolder,
+    PreviousFolder,
     RotateClockwise,
     RotateCounterclockwise,
     ZoomIn,

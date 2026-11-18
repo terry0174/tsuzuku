@@ -52,9 +52,9 @@ const QList<std::pair<KeyContext, QList<KeyAction>>>& ListedActions()
         // docs/milestones/M7-preview-mode.md, 快速鍵: turning pages, then
         // going to folders, scrolling, zooming and turning the page.
         {KeyContext::PreviewMode,
-         {KeyAction::PageLeft, KeyAction::PageRight, KeyAction::PageDown, KeyAction::PageUp,
-          KeyAction::FirstImage, KeyAction::LastImage, KeyAction::GoToPage, KeyAction::FolderLeft,
-          KeyAction::FolderRight, KeyAction::ScrollDown, KeyAction::ScrollUp, KeyAction::ZoomIn,
+         {KeyAction::NextImage, KeyAction::PreviousImage, KeyAction::PageDown, KeyAction::PageUp,
+          KeyAction::FirstImage, KeyAction::LastImage, KeyAction::GoToPage, KeyAction::NextFolder,
+          KeyAction::PreviousFolder, KeyAction::ScrollDown, KeyAction::ScrollUp, KeyAction::ZoomIn,
           KeyAction::ZoomOut, KeyAction::ZoomFit, KeyAction::ZoomOriginal,
           KeyAction::SwitchDisplayMode, KeyAction::RotateClockwise,
           KeyAction::RotateCounterclockwise, KeyAction::ToggleControlBars}},
@@ -224,20 +224,16 @@ QString ShortcutsPage::ActionText(KeyAction action)
             return tr("Delete");
         case KeyAction::Rename:
             return tr("Rename");
-        case KeyAction::PageLeft:
-            return tr("Page Left");
-        case KeyAction::PageRight:
-            return tr("Page Right");
+        case KeyAction::NextImage:
+            return tr("Next Page");
+        case KeyAction::PreviousImage:
+            return tr("Previous Page");
         case KeyAction::FirstImage:
             return tr("First Page");
         case KeyAction::LastImage:
             return tr("Last Page");
         case KeyAction::GoToPage:
             return tr("Go to Page");
-        case KeyAction::FolderLeft:
-            return tr("Folder Left");
-        case KeyAction::FolderRight:
-            return tr("Folder Right");
         case KeyAction::NextFolder:
             return tr("Next Folder");
         case KeyAction::PreviousFolder:

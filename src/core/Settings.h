@@ -116,7 +116,7 @@ public:
     void SetPreviewDisplayMode(DisplayMode mode);
 
     // viewer.reading_direction: which way the pages go, "right_to_left" (the
-    // default) or "left_to_right"
+    // default) or "left_to_right"; the order of the content, not of the keys
     ReadingDirection GetReadingDirection() const;
     void SetReadingDirection(ReadingDirection direction);
 
@@ -125,8 +125,9 @@ public:
     bool GetPreviewWheelZooms() const;
     void SetPreviewWheelZooms(bool zooms);
 
-    // mouse.preview_click_to_turn: a click on the left or right half of the
-    // page turns it, default true
+    // mouse.preview_click_to_turn: a click on the right half of the page
+    // turns to the next page and on the left half to the one before, default
+    // true
     bool GetPreviewClickToTurn() const;
     void SetPreviewClickToTurn(bool turn);
 

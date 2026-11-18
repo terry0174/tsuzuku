@@ -191,13 +191,13 @@ void TestSettingsDialog::shortcuts_list_hasTheActionsThatWorkNow()
         actions << preview->child(i)->text(0);
     }
     QCOMPARE(actions,
-             (QStringList{"Page Left", "Page Right", "Page Down", "Page Up", "First Page",
-                          "Last Page", "Go to Page", "Folder Left", "Folder Right", "Scroll Down",
-                          "Scroll Up", "Zoom In", "Zoom Out", "Fit in Window", "Original Size",
-                          "Switch the Display Mode", "Rotate Right", "Rotate Left",
+             (QStringList{"Next Page", "Previous Page", "Page Down", "Page Up", "First Page",
+                          "Last Page", "Go to Page", "Next Folder", "Previous Folder",
+                          "Scroll Down", "Scroll Up", "Zoom In", "Zoom Out", "Fit in Window",
+                          "Original Size", "Switch the Display Mode", "Rotate Right", "Rotate Left",
                           "Show or Hide the Control Bars"}));
-    QCOMPARE(ShortcutItem(dialog, QStringLiteral("Page Left"))->text(1),
-             Native(QKeySequence(Qt::Key_Left)));
+    QCOMPARE(ShortcutItem(dialog, QStringLiteral("Next Page"))->text(1),
+             Native(QKeySequence(Qt::Key_Right)));
     QCOMPARE(ShortcutItem(dialog, QStringLiteral("First Page"))->text(1),
              Native(QKeySequence(Qt::Key_Home)));
     QCOMPARE(ShortcutItem(dialog, QStringLiteral("Rotate Right"))->text(1),

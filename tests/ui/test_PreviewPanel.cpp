@@ -166,7 +166,7 @@ private slots:
     void refresh_noImagesLeft_saysSo();
     void escape_asksToLeave();
     void contextMenu_mouseOrKey_isAskedForWhereItIs();
-    void readingDirection_actions_followAndSetIt();
+    void readingDirection_actions_followAndSetItButNotTheKeys();
     void keepPagePlace_viewportShrinks_pageStaysWhereItIs();
     void clear_pageLoading_nothingIsShown();
     void nextPage_middle_turnsToTheNextAndBack();
@@ -178,8 +178,8 @@ private slots:
     void nextPage_lastFolder_staysAndSaysSo();
     void previousPage_firstFolder_staysAndSaysSo();
     void nextFolder_anyPage_opensTheNextOrPreviousAtItsFirstPage();
-    void keys_rightToLeft_leftIsTheNextPage();
-    void keys_leftToRight_rightIsTheNextPage();
+    void keys_eitherDirection_rightIsTheNextPage_data();
+    void keys_eitherDirection_rightIsTheNextPage();
     void pageDownAndUp_turnWhateverTheDirection();
     void pageDownAndUp_keypad_turnToo();
     void displayMode_keyM_cyclesThroughTheFourModes();
@@ -198,8 +198,8 @@ private slots:
     void wheel_tallPage_scrollsThenTurns();
     void wheel_widePage_scrollsInTheReadingDirection();
     void wheel_zoomSetting_zoomsAndCtrlWheelTurns();
-    void click_halves_turnByTheReadingDirection_data();
-    void click_halves_turnByTheReadingDirection();
+    void click_halves_rightIsTheNextPage_data();
+    void click_halves_rightIsTheNextPage();
     void click_turningOff_doesNotTurnAndDoubleClickAsksForFullScreen();
     void doubleClick_clickToTurn_turnsTwoPages();
     void brokenPage_showsWhyItFailedInTextThatCanBeSelected();
@@ -620,10 +620,11 @@ void TestPreviewPanel::contextMenu_mouseOrKey_isAskedForWhereItIs()
              panel->viewport()->mapToGlobal(panel->viewport()->rect().center()));
 }
 
-void TestPreviewPanel::readingDirection_actions_followAndSetIt()
+void TestPreviewPanel::readingDirection_actions_followAndSetItButNotTheKeys()
 {
     // The menus' (docs/milestones/M7-preview-mode.md, 圖 7): the reading
-    // direction, and which arrow is the next page and folder.
+    // direction. The next page and folder are the same keys whichever it is
+    // (M7-02).
     const auto panel = MakePanel(QSize(320, 240));
     QVERIFY(panel);
     KeyboardShortcutManager shortcuts;
@@ -632,21 +633,25 @@ void TestPreviewPanel::readingDirection_actions_followAndSetIt()
     QCOMPARE(directions.size(), 2);
     QVERIFY(directions.at(0)->isChecked());  // right to left
     QVERIFY(!directions.at(1)->isChecked());
-    QCOMPARE(panel->GetNextPageAction(), panel->GetAction(KeyAction::PageLeft));
-    QCOMPARE(panel->GetPreviousPageAction(), panel->GetAction(KeyAction::PageRight));
-    QCOMPARE(panel->GetNextFolderAction(), panel->GetAction(KeyAction::FolderLeft));
-    QCOMPARE(panel->GetPreviousFolderAction(), panel->GetAction(KeyAction::FolderRight));
-    QCOMPARE(panel->GetNextPageAction()->text(), QStringLiteral("&Next Page"));
+    const auto check_keys = [&panel] {
+        QCOMPARE(panel->GetAction(KeyAction::NextImage)->text(), QStringLiteral("&Next Page"));
+        QCOMPARE(panel->GetAction(KeyAction::NextImage)->shortcut(), QKeySequence(Qt::Key_Right));
+        QCOMPARE(panel->GetAction(KeyAction::PreviousImage)->text(),
+                 QStringLiteral("&Previous Page"));
+        QCOMPARE(panel->GetAction(KeyAction::PreviousImage)->shortcut(),
+                 QKeySequence(Qt::Key_Left));
+        QCOMPARE(panel->GetAction(KeyAction::NextFolder)->text(), QStringLiteral("Next F&older"));
+        QCOMPARE(panel->GetAction(KeyAction::NextFolder)->shortcut(),
+                 QKeySequence(Qt::CTRL | Qt::Key_Right));
+    };
+    check_keys();
 
     QSignalSpy changed(panel.get(), &PreviewPanel::ReadingDirectionChanged);
     directions.at(1)->trigger();
     QCOMPARE(panel->GetReadingDirection(), ReadingDirection::LeftToRight);
     QCOMPARE(changed.count(), 1);
     QVERIFY(directions.at(1)->isChecked());
-    QCOMPARE(panel->GetNextPageAction(), panel->GetAction(KeyAction::PageRight));
-    QCOMPARE(panel->GetNextFolderAction(), panel->GetAction(KeyAction::FolderRight));
-    QCOMPARE(panel->GetAction(KeyAction::PageRight)->text(), QStringLiteral("&Next Page"));
-    QCOMPARE(panel->GetAction(KeyAction::PageLeft)->text(), QStringLiteral("&Previous Page"));
+    check_keys();
 
     panel->SetReadingDirection(ReadingDirection::RightToLeft);
     QVERIFY(directions.at(0)->isChecked());
@@ -870,48 +875,42 @@ void TestPreviewPanel::nextFolder_anyPage_opensTheNextOrPreviousAtItsFirstPage()
     QCOMPARE(panel->GetPageIndex(), 0);  // its first page, not its last
 }
 
-void TestPreviewPanel::keys_rightToLeft_leftIsTheNextPage()
+void TestPreviewPanel::keys_eitherDirection_rightIsTheNextPage_data()
 {
+    QTest::addColumn<bool>("right_to_left");
+    QTest::newRow("right to left") << true;
+    QTest::newRow("left to right") << false;
+}
+
+void TestPreviewPanel::keys_eitherDirection_rightIsTheNextPage()
+{
+    // → is the next page and Ctrl+→ the next folder, whatever the reading
+    // direction (M7-02).
+    QFETCH(bool, right_to_left);
     QVERIFY(NavigateAndWait());
     const auto panel = MakePanel(QSize(320, 240));
     QVERIFY(panel);
     KeyboardShortcutManager shortcuts;
     panel->SetShortcuts(shortcuts);
-    QCOMPARE(panel->GetReadingDirection(), ReadingDirection::RightToLeft);  // the default
+    panel->SetReadingDirection(right_to_left ? ReadingDirection::RightToLeft
+                                             : ReadingDirection::LeftToRight);
     QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
     QVERIFY(Focus(*panel));
-    QTest::keyClick(panel.get(), Qt::Key_Left);
-    QCOMPARE(panel->GetPageIndex(), 2);
     QTest::keyClick(panel.get(), Qt::Key_Right);
+    QCOMPARE(panel->GetPageIndex(), 2);
+    QTest::keyClick(panel.get(), Qt::Key_Left);
     QCOMPARE(panel->GetPageIndex(), 1);
     QTest::keyClick(panel.get(), Qt::Key_End);
     QCOMPARE(panel->GetPageIndex(), 3);
     QTest::keyClick(panel.get(), Qt::Key_Home);
     QCOMPARE(panel->GetPageIndex(), 0);
     QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
-    QTest::keyClick(panel.get(), Qt::Key_Left, Qt::ControlModifier);  // the next folder
-    QVERIFY(ready.wait(kTimeoutMs));
-    QCOMPARE(navigator_->GetLocation().host, kVolume2);
-}
-
-void TestPreviewPanel::keys_leftToRight_rightIsTheNextPage()
-{
-    QVERIFY(NavigateAndWait());
-    const auto panel = MakePanel(QSize(320, 240));
-    QVERIFY(panel);
-    KeyboardShortcutManager shortcuts;
-    panel->SetShortcuts(shortcuts);
-    panel->SetReadingDirection(ReadingDirection::LeftToRight);
-    QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
-    QVERIFY(Focus(*panel));
-    QTest::keyClick(panel.get(), Qt::Key_Right);
-    QCOMPARE(panel->GetPageIndex(), 2);
-    QTest::keyClick(panel.get(), Qt::Key_Left);
-    QCOMPARE(panel->GetPageIndex(), 1);
-    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
     QTest::keyClick(panel.get(), Qt::Key_Right, Qt::ControlModifier);  // the next folder
     QVERIFY(ready.wait(kTimeoutMs));
     QCOMPARE(navigator_->GetLocation().host, kVolume2);
+    QTest::keyClick(panel.get(), Qt::Key_Left, Qt::ControlModifier);  // and back
+    QVERIFY(ready.wait(kTimeoutMs));
+    QCOMPARE(navigator_->GetLocation().host, kFolder);
 }
 
 void TestPreviewPanel::pageDownAndUp_turnWhateverTheDirection()
@@ -1254,30 +1253,28 @@ void TestPreviewPanel::wheel_zoomSetting_zoomsAndCtrlWheelTurns()
     QCOMPARE(panel->GetPageIndex(), 1);
 }
 
-void TestPreviewPanel::click_halves_turnByTheReadingDirection_data()
+void TestPreviewPanel::click_halves_rightIsTheNextPage_data()
 {
     QTest::addColumn<bool>("right_to_left");
-    QTest::addColumn<int>("left_half");   // the page clicking the left half shows
-    QTest::addColumn<int>("right_half");  // and then the right half
-    QTest::newRow("right to left") << true << 2 << 1;
-    QTest::newRow("left to right") << false << 0 << 1;
+    QTest::newRow("right to left") << true;
+    QTest::newRow("left to right") << false;
 }
 
-void TestPreviewPanel::click_halves_turnByTheReadingDirection()
+void TestPreviewPanel::click_halves_rightIsTheNextPage()
 {
+    // The right half is the next page, the left half the one before,
+    // whatever the reading direction (M7-02).
     QFETCH(bool, right_to_left);
-    QFETCH(int, left_half);
-    QFETCH(int, right_half);
     QVERIFY(NavigateAndWait());
     const auto panel = MakePanel(QSize(320, 240));
     QVERIFY(panel);
     panel->SetReadingDirection(right_to_left ? ReadingDirection::RightToLeft
                                              : ReadingDirection::LeftToRight);
     QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
-    QTest::mouseClick(panel->viewport(), Qt::LeftButton, {}, QPoint(100, 120));
-    QCOMPARE(panel->GetPageIndex(), left_half);
     QTest::mouseClick(panel->viewport(), Qt::LeftButton, {}, QPoint(220, 120));
-    QCOMPARE(panel->GetPageIndex(), right_half);
+    QCOMPARE(panel->GetPageIndex(), 2);
+    QTest::mouseClick(panel->viewport(), Qt::LeftButton, {}, QPoint(100, 120));
+    QCOMPARE(panel->GetPageIndex(), 1);
 }
 
 void TestPreviewPanel::click_turningOff_doesNotTurnAndDoubleClickAsksForFullScreen()
@@ -1308,9 +1305,9 @@ void TestPreviewPanel::doubleClick_clickToTurn_turnsTwoPages()
     QVERIFY(panel);
     QVERIFY(ShowAndWait(*panel, QStringLiteral("001.jpg")));
     QSignalSpy full_screen(panel.get(), &PreviewPanel::FullScreenRequested);
-    QTest::mouseClick(panel->viewport(), Qt::LeftButton, {}, QPoint(100, 120));
-    QTest::mouseDClick(panel->viewport(), Qt::LeftButton, {}, QPoint(100, 120));
-    QTest::mouseRelease(panel->viewport(), Qt::LeftButton, {}, QPoint(100, 120));
+    QTest::mouseClick(panel->viewport(), Qt::LeftButton, {}, QPoint(220, 120));  // the right half
+    QTest::mouseDClick(panel->viewport(), Qt::LeftButton, {}, QPoint(220, 120));
+    QTest::mouseRelease(panel->viewport(), Qt::LeftButton, {}, QPoint(220, 120));
     QCOMPARE(panel->GetPageIndex(), 2);
     QCOMPARE(full_screen.count(), 0);
 }
@@ -1357,8 +1354,8 @@ void TestPreviewPanel::brokenPage_pagesStillTurn()
     QWidget* view = panel->findChild<QWidget*>(QStringLiteral("errorView"));
     QVERIFY(view->isVisible());
     QSignalSpy shown(panel.get(), &PreviewPanel::PageShown);
-    QTest::mouseClick(view, Qt::LeftButton, {}, QPoint(300, 10));  // on it, beside the text
-    QCOMPARE(panel->GetPageIndex(), 2);  // the right half: the page before
+    QTest::mouseClick(view, Qt::LeftButton, {}, QPoint(10, 10));  // on it, beside the text
+    QCOMPARE(panel->GetPageIndex(), 2);                           // the left half: the page before
     QVERIFY(shown.wait(kTimeoutMs));
     QVERIFY(!view->isVisible());
     QVERIFY(panel->GetPage().image.has_value());
