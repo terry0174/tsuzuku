@@ -132,6 +132,7 @@ private slots:
     void previewMode_mouseBackButton_returnsToTheThumbnails();
     void previewMode_key1_showsTheCurrentImageOrTheFirst();
     void previewMode_key1WithoutImages_saysSo();
+    void previewMode_key1WhileListing_saysNothingYet();
     void previewMode_fileActions_workOnThePageShown();
     void previewMode_navigationActions_backAndUpLeaveAndForwardIsOff();
     void previewMode_failedPage_isReportedToTheErrorCenter();
@@ -1190,6 +1191,20 @@ void TestMainWindow::previewMode_key1WithoutImages_saysSo()
     QVERIFY(!window.IsPreviewMode());
     QCOMPARE(window.statusBar()->currentMessage(),
              QStringLiteral("There are no images in this folder"));
+}
+
+void TestMainWindow::previewMode_key1WhileListing_saysNothingYet()
+{
+    // The folder is still being listed: it may well have images.
+    MainWindow window(*settings_, paths_);
+    NavigateAndWait(window, data_->path());
+    ShowWithFocusInList(window);
+    window.GetNavigator().Navigate(VfsPath{Data(QStringLiteral("作品A")), QString()});
+    QVERIFY(window.GetNavigator().IsListing());
+    QTest::keyClick(List(window), Qt::Key_1);
+    QVERIFY(!window.IsPreviewMode());
+    QVERIFY2(window.statusBar()->currentMessage().isEmpty(),
+             qPrintable(window.statusBar()->currentMessage()));
 }
 
 void TestMainWindow::previewMode_fileActions_workOnThePageShown()

@@ -1197,7 +1197,10 @@ void MainWindow::EnterPreviewFromThumbnails()
     }
     const QList<VfsNode> images = navigator_.GetImages();
     if (images.isEmpty()) {
-        ShowStatusMessage(tr("There are no images in this folder"));
+        // Not while the folder is being listed: it may have some.
+        if (!navigator_.IsListing()) {
+            ShowStatusMessage(tr("There are no images in this folder"));
+        }
         return;
     }
     EnterPreview(images.first().path);
