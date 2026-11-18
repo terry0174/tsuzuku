@@ -1,4 +1,5 @@
 #include <QApplication>
+#include <QContextMenuEvent>
 #include <QCoreApplication>
 #include <QImage>
 #include <QLabel>
@@ -142,6 +143,8 @@ private slots:
     void refresh_imageGone_showsThePageInItsPlace();
     void refresh_noImagesLeft_saysSo();
     void escape_asksToLeave();
+    void contextMenu_mouseOrKey_isAskedForWhereItIs();
+    void readingDirection_actions_followAndSetIt();
     void clear_pageLoading_nothingIsShown();
     void nextPage_middle_turnsToTheNextAndBack();
     void firstAndLastPage_goToTheEnds();
@@ -424,6 +427,60 @@ void TestPreviewPanel::escape_asksToLeave()
     QSignalSpy leave(panel.get(), &PreviewPanel::LeaveRequested);
     QTest::keyClick(panel.get(), Qt::Key_Escape);
     QCOMPARE(leave.count(), 1);
+}
+
+void TestPreviewPanel::contextMenu_mouseOrKey_isAskedForWhereItIs()
+{
+    const auto panel = MakePanel(QSize(320, 240));
+    QVERIFY(panel);
+    QSignalSpy asked(panel.get(), &PreviewPanel::ContextMenuRequested);
+    // A right click: where the mouse is.
+    const QPoint at(100, 80);
+    QContextMenuEvent mouse(QContextMenuEvent::Mouse, at, panel->viewport()->mapToGlobal(at));
+    QApplication::sendEvent(panel->viewport(), &mouse);
+    QCOMPARE(asked.count(), 1);
+    QCOMPARE(asked.at(0).at(0).toPoint(), panel->viewport()->mapToGlobal(at));
+    // The menu key: in the middle of the page.
+    QContextMenuEvent key(QContextMenuEvent::Keyboard, QPoint(), panel->mapToGlobal(QPoint()));
+    QApplication::sendEvent(panel.get(), &key);
+    QCOMPARE(asked.count(), 2);
+    QCOMPARE(asked.at(1).at(0).toPoint(),
+             panel->viewport()->mapToGlobal(panel->viewport()->rect().center()));
+}
+
+void TestPreviewPanel::readingDirection_actions_followAndSetIt()
+{
+    // The menus' (docs/milestones/M7-preview-mode.md, 圖 7): the reading
+    // direction, and which arrow is the next page and folder.
+    const auto panel = MakePanel(QSize(320, 240));
+    QVERIFY(panel);
+    KeyboardShortcutManager shortcuts;
+    panel->SetShortcuts(shortcuts);
+    const QList<QAction*> directions = panel->GetReadingDirectionActions();
+    QCOMPARE(directions.size(), 2);
+    QVERIFY(directions.at(0)->isChecked());  // right to left
+    QVERIFY(!directions.at(1)->isChecked());
+    QCOMPARE(panel->GetNextPageAction(), panel->GetAction(KeyAction::PageLeft));
+    QCOMPARE(panel->GetPreviousPageAction(), panel->GetAction(KeyAction::PageRight));
+    QCOMPARE(panel->GetNextFolderAction(), panel->GetAction(KeyAction::FolderLeft));
+    QCOMPARE(panel->GetPreviousFolderAction(), panel->GetAction(KeyAction::FolderRight));
+    QCOMPARE(panel->GetNextPageAction()->text(), QStringLiteral("&Next Page"));
+
+    QSignalSpy changed(panel.get(), &PreviewPanel::ReadingDirectionChanged);
+    directions.at(1)->trigger();
+    QCOMPARE(panel->GetReadingDirection(), ReadingDirection::LeftToRight);
+    QCOMPARE(changed.count(), 1);
+    QVERIFY(directions.at(1)->isChecked());
+    QCOMPARE(panel->GetNextPageAction(), panel->GetAction(KeyAction::PageRight));
+    QCOMPARE(panel->GetNextFolderAction(), panel->GetAction(KeyAction::FolderRight));
+    QCOMPARE(panel->GetAction(KeyAction::PageRight)->text(), QStringLiteral("&Next Page"));
+    QCOMPARE(panel->GetAction(KeyAction::PageLeft)->text(), QStringLiteral("&Previous Page"));
+
+    panel->SetReadingDirection(ReadingDirection::RightToLeft);
+    QVERIFY(directions.at(0)->isChecked());
+    QCOMPARE(changed.count(), 2);
+    panel->SetReadingDirection(ReadingDirection::RightToLeft);  // as it is: no change
+    QCOMPARE(changed.count(), 2);
 }
 
 void TestPreviewPanel::clear_pageLoading_nothingIsShown()

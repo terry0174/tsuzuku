@@ -18,6 +18,7 @@
 #include "vfs/VfsPath.h"
 
 class QAction;
+class QActionGroup;
 class QLabel;
 class QPainter;
 
@@ -53,6 +54,20 @@ public:
     void SetShortcuts(KeyboardShortcutManager& shortcuts);
     // The action of a key of the preview mode; null before SetShortcuts().
     QAction* GetAction(KeyAction action) const;
+    // For the menus (docs/milestones/M7-preview-mode.md, 圖 7), named for
+    // them. The display modes in the order of the menu (and of M), checked
+    // as the page is shown: original size and fit in the window are the
+    // keys' actions, the others have no key; none before SetShortcuts().
+    QList<QAction*> GetDisplayModeActions() const;
+    // The reading directions, checked as it is.
+    QList<QAction*> GetReadingDirectionActions() const;
+    // The next and previous page and folder: the actions of the arrows by
+    // the reading direction (right to left, the left arrow's is the next
+    // page), named for what they do; null before SetShortcuts().
+    QAction* GetNextPageAction() const;
+    QAction* GetPreviousPageAction() const;
+    QAction* GetNextFolderAction() const;
+    QAction* GetPreviousFolderAction() const;
 
     // Which way the pages go: which arrow turns to the next page, and where a
     // page that scrolls sideways starts. Right to left unless set.
@@ -158,8 +173,14 @@ signals:
     void ViewChanged();
     // Ctrl+G: the go-to-page dialog.
     void GoToPageRequested();
+    // The context menu (a right click, the menu key), to show at global_pos.
+    void ContextMenuRequested(const QPoint& global_pos);
+    // The next page is on the other side now: GetNextPageAction() and the
+    // like are other actions.
+    void ReadingDirectionChanged();
 
 protected:
+    void contextMenuEvent(QContextMenuEvent* event) override;
     bool event(QEvent* event) override;
     void keyPressEvent(QKeyEvent* event) override;
     void mouseDoubleClickEvent(QMouseEvent* event) override;
@@ -215,6 +236,10 @@ private:
     // selected and copied.
     void CreateErrorView();
     void ShowError(const LoadError& error);
+    // The menus' actions: the display mode and reading direction checked,
+    // the next page and folder named.
+    void UpdateDisplayModeActions();
+    void UpdateDirectionActions();
 
     ContentNavigator& navigator_;
     PageLoader loader_;
@@ -236,6 +261,11 @@ private:
     bool notice_until_shown_ = false;  // "Loading…": gone when the page is shown
     OpenAt open_at_ = OpenAt::None;    // a folder gone to, not listed yet
     std::map<KeyAction, QAction*> actions_;
+    QActionGroup* display_modes_ = nullptr;
+    std::map<DisplayMode, QAction*> display_mode_actions_;
+    QActionGroup* directions_ = nullptr;
+    QAction* right_to_left_ = nullptr;
+    QAction* left_to_right_ = nullptr;
     // The left button: where it was pressed and the scroll then; whether it
     // moved too far for a click, and drags the page.
     bool pressed_ = false;

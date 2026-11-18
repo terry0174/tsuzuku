@@ -1,8 +1,10 @@
 #include "ui/PreviewPanel.h"
 
 #include <QAction>
+#include <QActionGroup>
 #include <QApplication>
 #include <QColor>
+#include <QContextMenuEvent>
 #include <QEvent>
 #include <QFontMetrics>
 #include <QHBoxLayout>
@@ -58,6 +60,22 @@ PreviewPanel::PreviewPanel(ContentNavigator& navigator, const ImageLoader& loade
     connect(&navigator_, &ContentNavigator::ItemsReady, this, &PreviewPanel::OnItemsReady);
     pages_ = navigator_.GetImages();
     CreateErrorView();
+
+    directions_ = new QActionGroup(this);
+    const auto direction = [this](ReadingDirection reading_direction, const char* name,
+                                  const QString& text) {
+        auto* action = new QAction(text, directions_);
+        action->setObjectName(QLatin1String(name));
+        action->setCheckable(true);
+        connect(action, &QAction::triggered, this,
+                [this, reading_direction] { SetReadingDirection(reading_direction); });
+        return action;
+    };
+    right_to_left_ =
+        direction(ReadingDirection::RightToLeft, "actionRightToLeft", tr("&Right to Left"));
+    left_to_right_ =
+        direction(ReadingDirection::LeftToRight, "actionLeftToRight", tr("&Left to Right"));
+    UpdateDirectionActions();
 }
 
 void PreviewPanel::SetShortcuts(KeyboardShortcutManager& shortcuts)
@@ -86,6 +104,38 @@ void PreviewPanel::SetShortcuts(KeyboardShortcutManager& shortcuts)
     make(KeyAction::RotateClockwise, [this] { Rotate(1); });
     make(KeyAction::RotateCounterclockwise, [this] { Rotate(-1); });
     make(KeyAction::GoToPage, &PreviewPanel::GoToPageRequested);
+
+    // Named for the menus; the page and folder ones by the reading direction.
+    GetAction(KeyAction::FirstImage)->setText(tr("Fi&rst Page"));
+    GetAction(KeyAction::LastImage)->setText(tr("&Last Page"));
+    GetAction(KeyAction::GoToPage)->setText(tr("&Go to Page…"));
+    GetAction(KeyAction::ZoomIn)->setText(tr("Zoom &In"));
+    GetAction(KeyAction::ZoomOut)->setText(tr("Zoom &Out"));
+    GetAction(KeyAction::RotateClockwise)->setText(tr("Rotate Ri&ght"));
+    GetAction(KeyAction::RotateCounterclockwise)->setText(tr("Rotate L&eft"));
+    GetAction(KeyAction::SwitchDisplayMode)->setText(tr("&Switch Display Mode"));
+    display_modes_ = new QActionGroup(this);
+    const auto mode = [this](DisplayMode display_mode, QAction* action, const QString& text) {
+        action->setText(text);
+        action->setCheckable(true);
+        display_modes_->addAction(action);
+        display_mode_actions_[display_mode] = action;
+    };
+    const auto without_key = [this](DisplayMode display_mode, const char* name) {
+        auto* action = new QAction(this);
+        action->setObjectName(QLatin1String(name));
+        connect(action, &QAction::triggered, this,
+                [this, display_mode] { SetDisplayMode(display_mode); });
+        return action;
+    };
+    mode(DisplayMode::OriginalSize, GetAction(KeyAction::ZoomOriginal), tr("&Original Size"));
+    mode(DisplayMode::FitWidth, without_key(DisplayMode::FitWidth, "actionFitWidth"),
+         tr("Fit &Width"));
+    mode(DisplayMode::FitHeight, without_key(DisplayMode::FitHeight, "actionFitHeight"),
+         tr("Fit &Height"));
+    mode(DisplayMode::FitWindow, GetAction(KeyAction::ZoomFit), tr("Fit Wi&ndow"));
+    UpdateDisplayModeActions();
+    UpdateDirectionActions();
 }
 
 QAction* PreviewPanel::GetAction(KeyAction action) const
@@ -94,9 +144,50 @@ QAction* PreviewPanel::GetAction(KeyAction action) const
     return it != actions_.end() ? it->second : nullptr;
 }
 
+QList<QAction*> PreviewPanel::GetDisplayModeActions() const
+{
+    return display_modes_ != nullptr ? display_modes_->actions() : QList<QAction*>();
+}
+
+QList<QAction*> PreviewPanel::GetReadingDirectionActions() const
+{
+    return directions_->actions();
+}
+
+QAction* PreviewPanel::GetNextPageAction() const
+{
+    return GetAction(GetReadingDirection() == ReadingDirection::RightToLeft ? KeyAction::PageLeft
+                                                                            : KeyAction::PageRight);
+}
+
+QAction* PreviewPanel::GetPreviousPageAction() const
+{
+    return GetAction(GetReadingDirection() == ReadingDirection::RightToLeft ? KeyAction::PageRight
+                                                                            : KeyAction::PageLeft);
+}
+
+QAction* PreviewPanel::GetNextFolderAction() const
+{
+    return GetAction(GetReadingDirection() == ReadingDirection::RightToLeft
+                         ? KeyAction::FolderLeft
+                         : KeyAction::FolderRight);
+}
+
+QAction* PreviewPanel::GetPreviousFolderAction() const
+{
+    return GetAction(GetReadingDirection() == ReadingDirection::RightToLeft
+                         ? KeyAction::FolderRight
+                         : KeyAction::FolderLeft);
+}
+
 void PreviewPanel::SetReadingDirection(ReadingDirection direction)
 {
+    const bool changed = direction != GetReadingDirection();
     geometry_.SetReadingDirection(direction);
+    UpdateDirectionActions();
+    if (changed) {
+        emit ReadingDirectionChanged();
+    }
 }
 
 void PreviewPanel::NextPage()
@@ -197,6 +288,7 @@ void PreviewPanel::FolderRight()
 void PreviewPanel::SetDisplayMode(DisplayMode mode)
 {
     geometry_.SetDisplayMode(mode);
+    UpdateDisplayModeActions();
     OnGeometryChanged();
 }
 
@@ -295,6 +387,15 @@ void PreviewPanel::Clear()
     geometry_.SetPage(QSize());
     error_view_->hide();
     viewport()->update();
+}
+
+void PreviewPanel::contextMenuEvent(QContextMenuEvent* event)
+{
+    // From the keyboard (the menu key, Shift+F10): in the middle of the page.
+    emit ContextMenuRequested(event->reason() == QContextMenuEvent::Keyboard
+                                  ? viewport()->mapToGlobal(viewport()->rect().center())
+                                  : event->globalPos());
+    event->accept();
 }
 
 bool PreviewPanel::event(QEvent* event)
@@ -795,6 +896,28 @@ void PreviewPanel::ShowError(const LoadError& error)
         reported_.insert(error.path);
         emit PageFailed(error);
     }
+}
+
+void PreviewPanel::UpdateDisplayModeActions()
+{
+    const auto it = display_mode_actions_.find(GetDisplayMode());
+    if (it != display_mode_actions_.end()) {
+        it->second->setChecked(true);
+    }
+}
+
+void PreviewPanel::UpdateDirectionActions()
+{
+    const bool right_to_left = GetReadingDirection() == ReadingDirection::RightToLeft;
+    right_to_left_->setChecked(right_to_left);
+    left_to_right_->setChecked(!right_to_left);
+    if (actions_.empty()) {
+        return;  // before SetShortcuts()
+    }
+    GetNextPageAction()->setText(tr("&Next Page"));
+    GetPreviousPageAction()->setText(tr("&Previous Page"));
+    GetNextFolderAction()->setText(tr("Next F&older"));
+    GetPreviousFolderAction()->setText(tr("Previous Fol&der"));
 }
 
 }  // namespace tsuzuku

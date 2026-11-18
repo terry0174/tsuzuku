@@ -143,6 +143,12 @@ private slots:
     void previewMode_escapeWhileDraggingTheSlider_cancelsWithoutLeaving();
     void previewMode_sliderThumbnailsOff_areNotShown();
     void previewMode_leftWhileDraggingTheSlider_endsTheDrag();
+    void menus_thumbnailMode_showItsItemsOnly();
+    void menus_previewMode_showItsItemsOnly();
+    void goMenu_readingDirection_putsTheNextPageAndFolderFirst();
+    void viewMenu_modeItems_checkTheModeShown();
+    void displayModeMenu_followsAndSetsTheDisplayMode();
+    void previewContextMenu_hasTheViewingItems();
     void sortMenu_savedOrder_isCheckedAndChangesOrder();
     void shortcuts_changedInSettings_areApplied();
     void mouseSideButtons_overStatusBar_moveBackAndForward();
@@ -241,6 +247,23 @@ private:
     static QAction* Action(MainWindow& window, const char* name)
     {
         return window.findChild<QAction*>(QLatin1String(name));
+    }
+    static QMenu* Menu(MainWindow& window, const char* name)
+    {
+        return window.findChild<QMenu*>(QLatin1String(name));
+    }
+    // The items menu shows, by their object names; a submenu by its own.
+    static QStringList ShownItems(const QMenu* menu)
+    {
+        QStringList names;
+        for (const QAction* action : menu->actions()) {
+            if (action->isSeparator() || !action->isVisible()) {
+                continue;
+            }
+            names << (action->menu() != nullptr ? action->menu()->objectName()
+                                                : action->objectName());
+        }
+        return names;
     }
     // The settings file as saved, read again.
     std::unique_ptr<Settings> SavedSettings() const
@@ -1385,6 +1408,146 @@ void TestMainWindow::previewMode_leftWhileDraggingTheSlider_endsTheDrag()
     QVERIFY(!window.IsPreviewMode());
     QCOMPARE(window.findChild<ThumbnailPanel*>()->GetCurrentNode()->name,
              QStringLiteral("001.png"));  // the page seen, not the one dragged to
+}
+
+void TestMainWindow::menus_thumbnailMode_showItsItemsOnly()
+{
+    // docs/milestones/M7-preview-mode.md, 圖 7: the modes and the full screen
+    // are new; the preview mode's items are not shown.
+    MainWindow window(*settings_, paths_);
+    QCOMPARE(ShownItems(Menu(window, "menuFile")),
+             (QStringList{"action_global_open_file", "action_global_open_folder",
+                          "action_global_open_externally", "action_global_show_in_explorer",
+                          "action_global_move_to_trash", "action_global_rename",
+                          "action_global_settings", "action_global_quit"}));
+    QCOMPARE(ShownItems(Menu(window, "menuEdit")),
+             (QStringList{"action_global_undo", "action_global_cut", "action_global_copy",
+                          "action_global_paste", "action_global_copy_image",
+                          "action_thumbnail_mode_select_all"}));
+    QCOMPARE(
+        ShownItems(Menu(window, "menuView")),
+        (QStringList{"action_global_toggle_thumbnail_mode", "action_global_toggle_preview_mode",
+                     "menuThumbnailSize", "actionShowFilenames", "action_global_toggle_fullscreen",
+                     "menuSort", "action_global_refresh"}));
+    QCOMPARE(
+        ShownItems(Menu(window, "menuGo")),
+        (QStringList{"action_global_go_back", "action_global_go_forward", "action_global_go_up"}));
+}
+
+void TestMainWindow::menus_previewMode_showItsItemsOnly()
+{
+    MainWindow window(*settings_, paths_);
+    EnterPreviewAt(window, 2);
+    QCOMPARE(ShownItems(Menu(window, "menuFile")),
+             (QStringList{"action_global_open_file", "action_global_open_folder",
+                          "action_global_show_in_explorer", "action_global_move_to_trash",
+                          "action_global_settings", "action_global_quit"}));
+    QCOMPARE(ShownItems(Menu(window, "menuEdit")),
+             (QStringList{"action_global_undo", "action_global_copy_image"}));
+    QCOMPARE(
+        ShownItems(Menu(window, "menuView")),
+        (QStringList{"action_global_toggle_thumbnail_mode", "action_global_toggle_preview_mode",
+                     "menuDisplayMode", "action_preview_mode_zoom_in",
+                     "action_preview_mode_zoom_out", "action_preview_mode_rotate_clockwise",
+                     "action_preview_mode_rotate_counterclockwise", "menuReadingDirection",
+                     "action_global_toggle_fullscreen", "menuSort", "action_global_refresh"}));
+    QCOMPARE(
+        ShownItems(Menu(window, "menuDisplayMode")),
+        (QStringList{"action_preview_mode_zoom_original", "actionFitWidth", "actionFitHeight",
+                     "action_preview_mode_zoom_fit", "action_preview_mode_switch_display_mode"}));
+    QCOMPARE(ShownItems(Menu(window, "menuReadingDirection")),
+             (QStringList{"actionRightToLeft", "actionLeftToRight"}));
+    // Right to left: the page and the folder to the left are the next ones.
+    QCOMPARE(ShownItems(Menu(window, "menuGo")),
+             (QStringList{"action_global_go_back", "action_global_go_forward",
+                          "action_global_go_up", "action_preview_mode_page_left",
+                          "action_preview_mode_page_right", "action_preview_mode_first_image",
+                          "action_preview_mode_last_image", "action_preview_mode_go_to_page",
+                          "action_preview_mode_folder_left", "action_preview_mode_folder_right"}));
+    QCOMPARE(Action(window, "action_preview_mode_page_left")->text(), QStringLiteral("&Next Page"));
+    QCOMPARE(Action(window, "action_preview_mode_page_right")->text(),
+             QStringLiteral("&Previous Page"));
+    QCOMPARE(Action(window, "action_preview_mode_folder_left")->text(),
+             QStringLiteral("Next F&older"));
+
+    // Back in the thumbnail mode, its own again.
+    QTest::keyClick(Preview(window), Qt::Key_Escape);
+    QVERIFY(ShownItems(Menu(window, "menuEdit")).contains(QStringLiteral("action_global_cut")));
+    QVERIFY(ShownItems(Menu(window, "menuView")).contains(QStringLiteral("menuThumbnailSize")));
+    QVERIFY(!ShownItems(Menu(window, "menuView")).contains(QStringLiteral("menuDisplayMode")));
+    QCOMPARE(ShownItems(Menu(window, "menuGo")).size(), 3);
+}
+
+void TestMainWindow::goMenu_readingDirection_putsTheNextPageAndFolderFirst()
+{
+    MainWindow window(*settings_, paths_);
+    EnterPreviewAt(window, 2);
+    Action(window, "actionLeftToRight")->trigger();
+    QCOMPARE(Preview(window)->GetReadingDirection(), ReadingDirection::LeftToRight);
+    QVERIFY(Action(window, "actionLeftToRight")->isChecked());
+    QVERIFY(!Action(window, "actionRightToLeft")->isChecked());
+    const QStringList items = ShownItems(Menu(window, "menuGo"));
+    QCOMPARE(items.mid(3),
+             (QStringList{"action_preview_mode_page_right", "action_preview_mode_page_left",
+                          "action_preview_mode_first_image", "action_preview_mode_last_image",
+                          "action_preview_mode_go_to_page", "action_preview_mode_folder_right",
+                          "action_preview_mode_folder_left"}));
+    // The next page is the one with the arrow to the right now.
+    QCOMPARE(Action(window, "action_preview_mode_page_right")->text(),
+             QStringLiteral("&Next Page"));
+    QCOMPARE(Action(window, "action_preview_mode_page_right")->shortcut(),
+             QKeySequence(Qt::Key_Right));
+    QCOMPARE(Action(window, "action_preview_mode_folder_right")->text(),
+             QStringLiteral("Next F&older"));
+}
+
+void TestMainWindow::viewMenu_modeItems_checkTheModeShown()
+{
+    MainWindow window(*settings_, paths_);
+    QVERIFY(Action(window, "action_global_toggle_thumbnail_mode")->isChecked());
+    QVERIFY(!Action(window, "action_global_toggle_preview_mode")->isChecked());
+    EnterPreviewAt(window, 2);
+    QVERIFY(!Action(window, "action_global_toggle_thumbnail_mode")->isChecked());
+    QVERIFY(Action(window, "action_global_toggle_preview_mode")->isChecked());
+    QTest::keyClick(Preview(window), Qt::Key_Escape);
+    QVERIFY(Action(window, "action_global_toggle_thumbnail_mode")->isChecked());
+
+    // No images: the thumbnail mode stays, and stays checked.
+    NavigateAndWait(window, data_->path());
+    Action(window, "action_global_toggle_preview_mode")->trigger();
+    QVERIFY(!window.IsPreviewMode());
+    QVERIFY(Action(window, "action_global_toggle_thumbnail_mode")->isChecked());
+    QVERIFY(!Action(window, "action_global_toggle_preview_mode")->isChecked());
+}
+
+void TestMainWindow::displayModeMenu_followsAndSetsTheDisplayMode()
+{
+    MainWindow window(*settings_, paths_);
+    EnterPreviewAt(window, 2);
+    QVERIFY(Action(window, "action_preview_mode_zoom_fit")->isChecked());  // fit in the window
+    QTest::keyClick(Preview(window), Qt::Key_M);                           // the next mode
+    QCOMPARE(Preview(window)->GetDisplayMode(), DisplayMode::OriginalSize);
+    QVERIFY(Action(window, "action_preview_mode_zoom_original")->isChecked());
+    QVERIFY(!Action(window, "action_preview_mode_zoom_fit")->isChecked());
+    Action(window, "actionFitHeight")->trigger();
+    QCOMPARE(Preview(window)->GetDisplayMode(), DisplayMode::FitHeight);
+    QVERIFY(Action(window, "actionFitHeight")->isChecked());
+    QVERIFY(!Action(window, "action_preview_mode_zoom_original")->isChecked());
+}
+
+void TestMainWindow::previewContextMenu_hasTheViewingItems()
+{
+    // docs/milestones/M7-preview-mode.md, 圖 7.
+    MainWindow window(*settings_, paths_);
+    EnterPreviewAt(window, 2);
+    const std::unique_ptr<QMenu> menu(window.CreatePreviewContextMenu());
+    QCOMPARE(ShownItems(menu.get()),
+             (QStringList{"action_preview_mode_page_left", "action_preview_mode_page_right",
+                          "menuDisplayMode", "action_global_toggle_fullscreen",
+                          "actionBackToThumbnails", "action_global_show_in_explorer",
+                          "action_global_copy_image", "action_global_move_to_trash"}));
+    Action(window, "actionBackToThumbnails")->trigger();
+    QVERIFY(!window.IsPreviewMode());
 }
 
 void TestMainWindow::sortMenu_savedOrder_isCheckedAndChangesOrder()

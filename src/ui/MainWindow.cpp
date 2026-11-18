@@ -173,6 +173,10 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     connect(preview_, &PreviewPanel::PageShown, this, &MainWindow::FinishOpeningPreview);
     connect(preview_, &PreviewPanel::PageFailed, this,
             [this](const LoadError& error) { errors_.Report(error); });
+    connect(preview_, &PreviewPanel::ContextMenuRequested, this, [this](const QPoint& global_pos) {
+        const std::unique_ptr<QMenu> menu(CreatePreviewContextMenu());
+        menu->exec(global_pos);
+    });
     UpdateNavigationActions();
     UpdateModeWidgets();
     qApp->installEventFilter(this);  // the side buttons of the mouse
@@ -417,10 +421,27 @@ void MainWindow::CreateActions()
             navigator_.Refresh(GetCurrentPath());
         }
     });
+    // Checked for the mode shown: once more when the preview mode could not
+    // be entered (no images).
+    modes_ = new QActionGroup(this);
     preview_mode_ = make(KeyAction::TogglePreviewMode, tr("&Preview Mode"));
-    connect(preview_mode_, &QAction::triggered, this, &MainWindow::EnterPreviewFromThumbnails);
+    preview_mode_->setCheckable(true);
+    modes_->addAction(preview_mode_);
+    connect(preview_mode_, &QAction::triggered, this, [this] {
+        EnterPreviewFromThumbnails();
+        UpdateModeWidgets();
+    });
     thumbnail_mode_ = make(KeyAction::ToggleThumbnailMode, tr("&Thumbnail Mode"));
+    thumbnail_mode_->setCheckable(true);
+    modes_->addAction(thumbnail_mode_);
     connect(thumbnail_mode_, &QAction::triggered, this, &MainWindow::LeavePreview);
+    full_screen_ = make(KeyAction::ToggleFullscreen, tr("&Full Screen"));
+    back_to_thumbnails_ =
+        new QAction(tr("Back to &Thumbnails") + u'\t' +
+                        QKeySequence(Qt::Key_Escape).toString(QKeySequence::NativeText),
+                    this);
+    back_to_thumbnails_->setObjectName(QStringLiteral("actionBackToThumbnails"));
+    connect(back_to_thumbnails_, &QAction::triggered, this, &MainWindow::LeavePreview);
 
     sort_keys_ = new QActionGroup(this);
     const auto make_sort = [this](const char* name, const QString& text) {
@@ -487,6 +508,10 @@ void MainWindow::CreateMenus()
     file_menu->addSeparator();
     file_menu->addAction(file_actions_->GetAction(KeyAction::MoveToTrash));
     file_menu->addAction(file_actions_->GetAction(KeyAction::Rename));
+    // The preview mode works on the image shown: there is nothing to open
+    // with another program or rename (docs/milestones/M7-preview-mode.md, 圖 7).
+    thumbnail_only_ << file_actions_->GetAction(KeyAction::OpenExternally)
+                    << file_actions_->GetAction(KeyAction::Rename);
     file_menu->addSeparator();
     file_menu->addAction(settings_action_);
     file_menu->addSeparator();
@@ -502,16 +527,43 @@ void MainWindow::CreateMenus()
     edit_menu->addSeparator();
     edit_menu->addAction(file_actions_->GetAction(KeyAction::CopyImage));
     edit_menu->addAction(thumbnails_->GetAction(KeyAction::SelectAll));
+    thumbnail_only_ << file_actions_->GetAction(KeyAction::Cut)
+                    << file_actions_->GetAction(KeyAction::Copy)
+                    << file_actions_->GetAction(KeyAction::Paste)
+                    << thumbnails_->GetAction(KeyAction::SelectAll);
 
     QMenu* view_menu = menuBar()->addMenu(tr("&View"));
     view_menu->setObjectName(QStringLiteral("menuView"));
-    QMenu* size_menu = view_menu->addMenu(tr("&Thumbnail Size"));
+    view_menu->addAction(thumbnail_mode_);
+    view_menu->addAction(preview_mode_);
+    view_menu->addSeparator();
+    // The preview mode's.
+    display_mode_menu_ = view_menu->addMenu(tr("&Display Mode"));
+    display_mode_menu_->setObjectName(QStringLiteral("menuDisplayMode"));
+    display_mode_menu_->addActions(preview_->GetDisplayModeActions());
+    display_mode_menu_->addSeparator();
+    display_mode_menu_->addAction(preview_->GetAction(KeyAction::SwitchDisplayMode));
+    QMenu* direction_menu = view_menu->addMenu(tr("Reading Directio&n"));
+    direction_menu->setObjectName(QStringLiteral("menuReadingDirection"));
+    direction_menu->addActions(preview_->GetReadingDirectionActions());
+    const QList<QAction*> zoom_and_turn{preview_->GetAction(KeyAction::ZoomIn),
+                                        preview_->GetAction(KeyAction::ZoomOut),
+                                        preview_->GetAction(KeyAction::RotateClockwise),
+                                        preview_->GetAction(KeyAction::RotateCounterclockwise)};
+    view_menu->insertActions(direction_menu->menuAction(), zoom_and_turn);
+    preview_only_ << display_mode_menu_->menuAction() << zoom_and_turn
+                  << direction_menu->menuAction();
+    // The thumbnail mode's.
+    QMenu* size_menu = view_menu->addMenu(tr("Thumbnail Si&ze"));
     size_menu->setObjectName(QStringLiteral("menuThumbnailSize"));
     size_menu->addAction(thumbnails_->GetAction(KeyAction::IncreaseSize));
     size_menu->addAction(thumbnails_->GetAction(KeyAction::DecreaseSize));
     size_menu->addSeparator();
     size_menu->addActions(thumbnail_sizes_->actions());
     view_menu->addAction(show_filenames_);
+    thumbnail_only_ << size_menu->menuAction() << show_filenames_;
+    view_menu->addSeparator();
+    view_menu->addAction(full_screen_);
     view_menu->addSeparator();
     QMenu* sort_menu = view_menu->addMenu(tr("&Sort By"));
     sort_menu->setObjectName(QStringLiteral("menuSort"));
@@ -521,11 +573,15 @@ void MainWindow::CreateMenus()
     view_menu->addSeparator();
     view_menu->addAction(refresh_);
 
-    QMenu* go_menu = menuBar()->addMenu(tr("&Go"));
-    go_menu->setObjectName(QStringLiteral("menuGo"));
-    go_menu->addAction(go_back_);
-    go_menu->addAction(go_forward_);
-    go_menu->addAction(go_up_);
+    go_menu_ = menuBar()->addMenu(tr("&Go"));
+    go_menu_->setObjectName(QStringLiteral("menuGo"));
+    FillGoMenu();
+    for (const KeyAction action :
+         {KeyAction::PageLeft, KeyAction::PageRight, KeyAction::FirstImage, KeyAction::LastImage,
+          KeyAction::GoToPage, KeyAction::FolderLeft, KeyAction::FolderRight}) {
+        preview_only_ << preview_->GetAction(action);
+    }
+    connect(preview_, &PreviewPanel::ReadingDirectionChanged, this, &MainWindow::FillGoMenu);
 
     QMenu* help_menu = menuBar()->addMenu(tr("&Help"));
     help_menu->setObjectName(QStringLiteral("menuHelp"));
@@ -534,6 +590,23 @@ void MainWindow::CreateMenus()
     help_menu->addSeparator();
     help_menu->addAction(tr("&About Tsuzuku"), this, &MainWindow::OnAbout)
         ->setObjectName(QStringLiteral("actionAbout"));
+}
+
+void MainWindow::FillGoMenu()
+{
+    go_menu_->clear();
+    go_menu_->addAction(go_back_);
+    go_menu_->addAction(go_forward_);
+    go_menu_->addAction(go_up_);
+    go_menu_->addSeparator();
+    go_menu_->addAction(preview_->GetNextPageAction());
+    go_menu_->addAction(preview_->GetPreviousPageAction());
+    go_menu_->addAction(preview_->GetAction(KeyAction::FirstImage));
+    go_menu_->addAction(preview_->GetAction(KeyAction::LastImage));
+    go_menu_->addAction(preview_->GetAction(KeyAction::GoToPage));
+    go_menu_->addSeparator();
+    go_menu_->addAction(preview_->GetNextFolderAction());
+    go_menu_->addAction(preview_->GetPreviousFolderAction());
 }
 
 void MainWindow::CreateToolBar()
@@ -709,6 +782,14 @@ void MainWindow::AskPageToGoTo()
 void MainWindow::UpdateModeWidgets()
 {
     const bool preview = IsPreviewMode();
+    preview_mode_->setChecked(preview);
+    thumbnail_mode_->setChecked(!preview);
+    for (QAction* action : std::as_const(preview_only_)) {
+        action->setVisible(preview);
+    }
+    for (QAction* action : std::as_const(thumbnail_only_)) {
+        action->setVisible(!preview);
+    }
     item_counts_->setVisible(!preview);
     selection_->setVisible(!preview);
     page_slider_bar_->setVisible(preview);
@@ -907,6 +988,23 @@ QMenu* MainWindow::CreateContextMenu(bool on_item)
     menu->addSeparator();
     menu->addAction(refresh_);
     menu->addAction(show_in_file_manager);  // nothing selected: the folder itself
+    return menu;
+}
+
+QMenu* MainWindow::CreatePreviewContextMenu()
+{
+    auto* menu = new QMenu(this);
+    menu->addAction(preview_->GetNextPageAction());
+    menu->addAction(preview_->GetPreviousPageAction());
+    menu->addSeparator();
+    menu->addMenu(display_mode_menu_);
+    menu->addAction(full_screen_);
+    menu->addAction(back_to_thumbnails_);
+    menu->addSeparator();
+    menu->addAction(file_actions_->GetAction(KeyAction::ShowInExplorer));
+    menu->addAction(file_actions_->GetAction(KeyAction::CopyImage));
+    menu->addSeparator();
+    menu->addAction(file_actions_->GetAction(KeyAction::MoveToTrash));
     return menu;
 }
 
