@@ -9,6 +9,7 @@
 
 #include "../image/TestImages.h"
 #include "../vfs/FakeBackend.h"
+#include "core/KeyboardShortcutManager.h"
 #include "image/ImageLoader.h"
 #include "ui/PreviewPanel.h"
 #include "utils/TaskScheduler.h"
@@ -20,11 +21,33 @@ namespace tsuzuku {
 namespace {
 
 constexpr int kTimeoutMs = 10000;
+// The volumes of a series: Vol 1 (four pages, the last broken), Vol 1.5
+// without images, Vol 2 (two pages), Vol 3.zip (an archive) and Vol 4 (one).
+const QString kSeries = QStringLiteral("D:/manga");
 const QString kFolder = QStringLiteral("D:/manga/Vol 1");
+const QString kVolume2 = QStringLiteral("D:/manga/Vol 2");
+const QString kVolume4 = QStringLiteral("D:/manga/Vol 4");
+
+VfsPath PathIn(const QString& folder, const QString& name)
+{
+    return VfsPath{JoinPath(folder, name), QString()};
+}
 
 VfsPath PathOf(const QString& name)
 {
-    return VfsPath{JoinPath(kFolder, name), QString()};
+    return PathIn(kFolder, name);
+}
+
+// Gives the keys to panel as when the program runs: its window active, the
+// focus in it.
+bool Focus(QWidget& panel)
+{
+    panel.activateWindow();
+    if (!QTest::qWaitForWindowActive(&panel)) {
+        return false;
+    }
+    panel.setFocus();
+    return panel.hasFocus();
 }
 
 // Holds every decoding thread of a scheduler until released: the pages wait
@@ -105,14 +128,26 @@ private slots:
     void refresh_noImagesLeft_saysSo();
     void escape_asksToLeave();
     void clear_pageLoading_nothingIsShown();
+    void nextPage_middle_turnsToTheNextAndBack();
+    void firstAndLastPage_goToTheEnds();
+    void nextPage_lastPage_opensTheNextFolderWithImagesAtItsFirstPage();
+    void previousPage_firstPage_opensThePreviousFolderAtItsLastPage();
+    void nextPage_lastFolder_staysAndSaysSo();
+    void previousPage_firstFolder_staysAndSaysSo();
+    void nextFolder_anyPage_opensTheNextOrPreviousAtItsFirstPage();
+    void keys_rightToLeft_leftIsTheNextPage();
+    void keys_leftToRight_rightIsTheNextPage();
+    void pageDownAndUp_turnWhateverTheDirection();
 
 private:
-    // Lists kFolder and waits until it is.
-    bool NavigateAndWait();
+    // Lists folder and waits until it is.
+    bool NavigateAndWait(const QString& folder = kFolder);
     // A panel with a viewport of size, shown.
     std::unique_ptr<PreviewPanel> MakePanel(QSize size);
-    // Shows the page of name in panel and waits until it is shown.
+    // Shows the page of name (in kFolder), or at path, in panel and waits
+    // until it is shown.
     static bool ShowAndWait(PreviewPanel& panel, const QString& name);
+    static bool ShowAndWait(PreviewPanel& panel, const VfsPath& path);
 
     std::unique_ptr<FakeBackend> backend_;
     std::unique_ptr<Vfs> vfs_;
@@ -135,6 +170,20 @@ void TestPreviewPanel::init()
     add(QStringLiteral("002.png"), QStringLiteral("png/rgb.png"));
     add(QStringLiteral("003.png"), QStringLiteral("png/rgba.png"));
     add(QStringLiteral("004.jpg"), QStringLiteral("broken/jpeg-corrupt.jpg"));
+    backend_->AddFolder(kSeries, {{QStringLiteral("Vol 1"), NodeKind::Folder},
+                                  {QStringLiteral("Vol 1.5"), NodeKind::Folder},
+                                  {QStringLiteral("Vol 2"), NodeKind::Folder},
+                                  {QStringLiteral("Vol 3.zip"), NodeKind::Archive},
+                                  {QStringLiteral("Vol 4"), NodeKind::Folder}});
+    backend_->AddFolder(JoinPath(kSeries, QStringLiteral("Vol 1.5")),
+                        {{QStringLiteral("notes.txt"), NodeKind::Other}});
+    backend_->AddFolder(kVolume2, {{QStringLiteral("001.png")}, {QStringLiteral("002.png")}});
+    backend_->AddFolder(kVolume4, {{QStringLiteral("001.png")}});
+    for (const VfsPath& page :
+         {PathIn(kVolume2, QStringLiteral("001.png")), PathIn(kVolume2, QStringLiteral("002.png")),
+          PathIn(kVolume4, QStringLiteral("001.png"))}) {
+        backend_->AddFile(page.host, ReadTestImage(QStringLiteral("png/rgb.png")));
+    }
     vfs_ = std::make_unique<Vfs>(*backend_);
     navigator_ = std::make_unique<ContentNavigator>(*vfs_);
     loader_ = std::make_unique<ImageLoader>(*vfs_);
@@ -151,10 +200,10 @@ void TestPreviewPanel::cleanup()
     backend_.reset();
 }
 
-bool TestPreviewPanel::NavigateAndWait()
+bool TestPreviewPanel::NavigateAndWait(const QString& folder)
 {
     QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
-    navigator_->Navigate(VfsPath{kFolder, QString()});
+    navigator_->Navigate(VfsPath{folder, QString()});
     return ready.wait(kTimeoutMs);
 }
 
@@ -171,8 +220,13 @@ std::unique_ptr<PreviewPanel> TestPreviewPanel::MakePanel(QSize size)
 
 bool TestPreviewPanel::ShowAndWait(PreviewPanel& panel, const QString& name)
 {
+    return ShowAndWait(panel, PathOf(name));
+}
+
+bool TestPreviewPanel::ShowAndWait(PreviewPanel& panel, const VfsPath& path)
+{
     QSignalSpy shown(&panel, &PreviewPanel::PageShown);
-    panel.ShowPage(PathOf(name));
+    panel.ShowPage(path);
     return shown.wait(kTimeoutMs);
 }
 
@@ -351,6 +405,176 @@ void TestPreviewPanel::clear_pageLoading_nothingIsShown()
     QCoreApplication::sendPostedEvents();
     QCOMPARE(shown.count(), 0);
     QVERIFY(!panel->GetPage().image.has_value());
+}
+
+void TestPreviewPanel::nextPage_middle_turnsToTheNextAndBack()
+{
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(320, 240));
+    QVERIFY(panel);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("001.jpg")));
+    panel->NextPage();
+    QCOMPARE(panel->GetPageIndex(), 1);
+    QCOMPARE(panel->GetPagePath(), PathOf(QStringLiteral("002.png")));
+    panel->PreviousPage();
+    QCOMPARE(panel->GetPageIndex(), 0);
+    QCOMPARE(navigator_->GetLocation().host, kFolder);
+}
+
+void TestPreviewPanel::firstAndLastPage_goToTheEnds()
+{
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(320, 240));
+    QVERIFY(panel);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
+    panel->LastPage();
+    QCOMPARE(panel->GetPageIndex(), 3);
+    panel->FirstPage();
+    QCOMPARE(panel->GetPageIndex(), 0);
+}
+
+void TestPreviewPanel::nextPage_lastPage_opensTheNextFolderWithImagesAtItsFirstPage()
+{
+    // Past the archive: it is read from M9.
+    QVERIFY(NavigateAndWait(kVolume2));
+    const auto panel = MakePanel(QSize(320, 240));
+    QVERIFY(panel);
+    QVERIFY(ShowAndWait(*panel, PathIn(kVolume2, QStringLiteral("002.png"))));
+    QSignalSpy shown(panel.get(), &PreviewPanel::PageShown);
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    panel->NextPage();
+    QCOMPARE(panel->GetPageIndex(), -1);                                           // listing it
+    QCOMPARE(panel->GetPage().path, PathIn(kVolume2, QStringLiteral("002.png")));  // still shown
+    QVERIFY(ready.wait(kTimeoutMs));
+    QCOMPARE(navigator_->GetLocation().host, kVolume4);
+    QCOMPARE(panel->GetPagePath(), PathIn(kVolume4, QStringLiteral("001.png")));
+    QCOMPARE(panel->GetPageIndex(), 0);
+    QCOMPARE(panel->GetNotice(), QStringLiteral("Vol 4"));
+    QVERIFY(shown.count() > 0 || shown.wait(kTimeoutMs));
+    QCOMPARE(panel->GetPage().path, PathIn(kVolume4, QStringLiteral("001.png")));
+}
+
+void TestPreviewPanel::previousPage_firstPage_opensThePreviousFolderAtItsLastPage()
+{
+    // Past the folder without images, to the last page of Vol 1 (a broken
+    // one).
+    QVERIFY(NavigateAndWait(kVolume2));
+    const auto panel = MakePanel(QSize(320, 240));
+    QVERIFY(panel);
+    QVERIFY(ShowAndWait(*panel, PathIn(kVolume2, QStringLiteral("001.png"))));
+    QSignalSpy shown(panel.get(), &PreviewPanel::PageShown);
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("Decode failed")));
+    panel->PreviousPage();
+    QVERIFY(ready.wait(kTimeoutMs));
+    QCOMPARE(navigator_->GetLocation().host, kFolder);
+    QCOMPARE(panel->GetPagePath(), PathOf(QStringLiteral("004.jpg")));
+    QCOMPARE(panel->GetPageIndex(), 3);
+    QCOMPARE(panel->GetNotice(), QStringLiteral("Vol 1"));
+    QVERIFY(shown.count() > 0 || shown.wait(kTimeoutMs));
+}
+
+void TestPreviewPanel::nextPage_lastFolder_staysAndSaysSo()
+{
+    QVERIFY(NavigateAndWait(kVolume4));
+    const auto panel = MakePanel(QSize(320, 240));
+    QVERIFY(panel);
+    QVERIFY(ShowAndWait(*panel, PathIn(kVolume4, QStringLiteral("001.png"))));
+    panel->NextPage();
+    QCOMPARE(panel->GetNotice(), QStringLiteral("This is the last folder"));
+    QCOMPARE(navigator_->GetLocation().host, kVolume4);
+    QVERIFY(!navigator_->IsListing());
+    QCOMPARE(panel->GetPageIndex(), 0);
+    QTRY_VERIFY_WITH_TIMEOUT(panel->GetNotice().isEmpty(), kTimeoutMs);  // after a moment
+}
+
+void TestPreviewPanel::previousPage_firstFolder_staysAndSaysSo()
+{
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(320, 240));
+    QVERIFY(panel);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("001.jpg")));
+    panel->PreviousPage();
+    QCOMPARE(panel->GetNotice(), QStringLiteral("This is the first folder"));
+    QCOMPARE(navigator_->GetLocation().host, kFolder);
+    QCOMPARE(panel->GetPageIndex(), 0);
+}
+
+void TestPreviewPanel::nextFolder_anyPage_opensTheNextOrPreviousAtItsFirstPage()
+{
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(320, 240));
+    QVERIFY(panel);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    panel->NextFolder();
+    QVERIFY(ready.wait(kTimeoutMs));
+    QCOMPARE(navigator_->GetLocation().host, kVolume2);  // past Vol 1.5
+    QCOMPARE(panel->GetPageIndex(), 0);
+    panel->PreviousFolder();
+    QVERIFY(ready.wait(kTimeoutMs));
+    QCOMPARE(navigator_->GetLocation().host, kFolder);
+    QCOMPARE(panel->GetPageIndex(), 0);  // its first page, not its last
+}
+
+void TestPreviewPanel::keys_rightToLeft_leftIsTheNextPage()
+{
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(320, 240));
+    QVERIFY(panel);
+    KeyboardShortcutManager shortcuts;
+    panel->SetShortcuts(shortcuts);
+    QCOMPARE(panel->GetReadingDirection(), ReadingDirection::RightToLeft);  // the default
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
+    QVERIFY(Focus(*panel));
+    QTest::keyClick(panel.get(), Qt::Key_Left);
+    QCOMPARE(panel->GetPageIndex(), 2);
+    QTest::keyClick(panel.get(), Qt::Key_Right);
+    QCOMPARE(panel->GetPageIndex(), 1);
+    QTest::keyClick(panel.get(), Qt::Key_End);
+    QCOMPARE(panel->GetPageIndex(), 3);
+    QTest::keyClick(panel.get(), Qt::Key_Home);
+    QCOMPARE(panel->GetPageIndex(), 0);
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    QTest::keyClick(panel.get(), Qt::Key_Left, Qt::ControlModifier);  // the next folder
+    QVERIFY(ready.wait(kTimeoutMs));
+    QCOMPARE(navigator_->GetLocation().host, kVolume2);
+}
+
+void TestPreviewPanel::keys_leftToRight_rightIsTheNextPage()
+{
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(320, 240));
+    QVERIFY(panel);
+    KeyboardShortcutManager shortcuts;
+    panel->SetShortcuts(shortcuts);
+    panel->SetReadingDirection(ReadingDirection::LeftToRight);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
+    QVERIFY(Focus(*panel));
+    QTest::keyClick(panel.get(), Qt::Key_Right);
+    QCOMPARE(panel->GetPageIndex(), 2);
+    QTest::keyClick(panel.get(), Qt::Key_Left);
+    QCOMPARE(panel->GetPageIndex(), 1);
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    QTest::keyClick(panel.get(), Qt::Key_Right, Qt::ControlModifier);  // the next folder
+    QVERIFY(ready.wait(kTimeoutMs));
+    QCOMPARE(navigator_->GetLocation().host, kVolume2);
+}
+
+void TestPreviewPanel::pageDownAndUp_turnWhateverTheDirection()
+{
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(320, 240));
+    QVERIFY(panel);
+    for (const ReadingDirection direction :
+         {ReadingDirection::RightToLeft, ReadingDirection::LeftToRight}) {
+        panel->SetReadingDirection(direction);
+        QVERIFY(ShowAndWait(*panel, QStringLiteral("001.jpg")));
+        QTest::keyClick(panel.get(), Qt::Key_PageDown);
+        QCOMPARE(panel->GetPageIndex(), 1);
+        QTest::keyClick(panel.get(), Qt::Key_PageUp);
+        QCOMPARE(panel->GetPageIndex(), 0);
+    }
 }
 
 }  // namespace tsuzuku

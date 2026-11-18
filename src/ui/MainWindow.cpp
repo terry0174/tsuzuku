@@ -111,6 +111,7 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     thumbnails_->SetFilenameFontSize(settings_.GetFilenameFontSize());
     views_->addWidget(thumbnails_);
     preview_ = new PreviewPanel(navigator_, image_loader_, *scheduler_, views_);
+    preview_->SetShortcuts(shortcuts_);
     views_->addWidget(preview_);
     setCentralWidget(views_);
 

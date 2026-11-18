@@ -7,17 +7,23 @@
 #include <QString>
 #include <QTimer>
 
+#include <map>
+
+#include "core/KeyAction.h"
 #include "core/PageGeometry.h"
+#include "core/ReadingDirection.h"
 #include "image/PageLoader.h"
 #include "vfs/VfsNode.h"
 #include "vfs/VfsPath.h"
 
+class QAction;
 class QPainter;
 
 namespace tsuzuku {
 
 class ContentNavigator;
 class ImageLoader;
+class KeyboardShortcutManager;
 class TaskScheduler;
 
 // The view of the preview mode (docs/milestones/M7-preview-mode.md): one page
@@ -32,10 +38,44 @@ class PreviewPanel : public QAbstractScrollArea {
 public:
     // How long a page may take to load before "Loading…" shows.
     static constexpr int kLoadingNoticeDelayMs = 500;
+    // How long a notice stays: the folder gone to, or that there is none.
+    static constexpr int kNoticeMs = 1500;
 
     // The scheduler must outlive the panel: the loading uses it.
     PreviewPanel(ContentNavigator& navigator, const ImageLoader& loader, TaskScheduler& scheduler,
                  QWidget* parent = nullptr);
+
+    // The keys of the preview mode, from shortcuts (they follow its changes),
+    // added to the panel: they work while it has the focus. PageDown and
+    // PageUp always turn to the next and previous page, and Esc asks to leave.
+    void SetShortcuts(KeyboardShortcutManager& shortcuts);
+    // The action of a key of the preview mode; null before SetShortcuts().
+    QAction* GetAction(KeyAction action) const;
+
+    // Which way the pages go: which arrow turns to the next page, and where a
+    // page that scrolls sideways starts. Right to left unless set.
+    void SetReadingDirection(ReadingDirection direction);
+    ReadingDirection GetReadingDirection() const { return geometry_.GetReadingDirection(); }
+
+    // Turning pages (docs/milestones/M7-preview-mode.md, 翻頁與前往下一個資料夾).
+    // Past the last page, the next folder with images opens at its first
+    // page; before the first page, the previous one at its last page, and
+    // its name shows for a moment. Past the last folder (before the first),
+    // the page stays and a notice says so. Nothing while the location is
+    // being listed.
+    void NextPage();
+    void PreviousPage();
+    void FirstPage();
+    void LastPage();
+    // The page to the left or to the right: by the reading direction.
+    void PageLeft();
+    void PageRight();
+    // The first page of the next or previous folder with images.
+    void NextFolder();
+    void PreviousFolder();
+    // The folder to the left or to the right: by the reading direction.
+    void FolderLeft();
+    void FolderRight();
 
     // Shows the image at path, of the current location; which page it is is
     // known once the location is listed. The page shown stays until it is
@@ -80,11 +120,21 @@ protected:
     void resizeEvent(QResizeEvent* event) override;
 
 private:
+    // Which page a folder gone to opens at, once it is listed.
+    enum class OpenAt { None, FirstPage, LastPage };
+
     void OnLocationChanged();
     void OnItemsReady();
     void OnPageLoaded(const LoadedPage& page);
     void OnPageScaled(const QImage& image, int quarter_turns, QSize size);
     void OnLoadingDelayElapsed();
+    // Goes to the next (step 1) or previous folder with images, to open at
+    // open_at; or says that there is none.
+    void GoToFolder(int step, OpenAt open_at);
+    // Shows text on the page for kNoticeMs, or until the page asked for is
+    // shown ("Loading…").
+    void ShowNotice(const QString& text, bool until_shown);
+    void ClearNotice();
     // Loads path_ for the viewport as it is.
     void Load();
     // The viewport changed: the page is placed again, and scaled again when
@@ -113,6 +163,10 @@ private:
     int requested_turns_ = 0;
     QTimer loading_delay_;
     QString notice_;
+    QTimer notice_timer_;
+    bool notice_until_shown_ = false;  // "Loading…": gone when the page is shown
+    OpenAt open_at_ = OpenAt::None;    // a folder gone to, not listed yet
+    std::map<KeyAction, QAction*> actions_;
 };
 
 }  // namespace tsuzuku

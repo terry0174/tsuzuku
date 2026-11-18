@@ -200,16 +200,20 @@ QString ShortcutsPage::ActionText(KeyAction action)
             return tr("Delete");
         case KeyAction::Rename:
             return tr("Rename");
-        case KeyAction::NextImage:
-            return tr("Next Image");
-        case KeyAction::PreviousImage:
-            return tr("Previous Image");
+        case KeyAction::PageLeft:
+            return tr("Page Left");
+        case KeyAction::PageRight:
+            return tr("Page Right");
         case KeyAction::FirstImage:
             return tr("First Image");
         case KeyAction::LastImage:
             return tr("Last Image");
         case KeyAction::GoToPage:
             return tr("Go to Page");
+        case KeyAction::FolderLeft:
+            return tr("Folder Left");
+        case KeyAction::FolderRight:
+            return tr("Folder Right");
         case KeyAction::NextFolder:
             return tr("Next Folder");
         case KeyAction::PreviousFolder:

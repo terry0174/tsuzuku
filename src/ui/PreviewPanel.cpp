@@ -1,5 +1,6 @@
 #include "ui/PreviewPanel.h"
 
+#include <QAction>
 #include <QColor>
 #include <QEvent>
 #include <QFontMetrics>
@@ -9,6 +10,7 @@
 
 #include <algorithm>
 
+#include "core/KeyboardShortcutManager.h"
 #include "vfs/ContentNavigator.h"
 
 namespace tsuzuku {
@@ -26,12 +28,130 @@ PreviewPanel::PreviewPanel(ContentNavigator& navigator, const ImageLoader& loade
     loading_delay_.setSingleShot(true);
     loading_delay_.setInterval(kLoadingNoticeDelayMs);
     connect(&loading_delay_, &QTimer::timeout, this, &PreviewPanel::OnLoadingDelayElapsed);
+    notice_timer_.setSingleShot(true);
+    notice_timer_.setInterval(kNoticeMs);
+    connect(&notice_timer_, &QTimer::timeout, this, &PreviewPanel::ClearNotice);
     connect(&loader_, &PageLoader::PageLoaded, this, &PreviewPanel::OnPageLoaded);
     connect(&loader_, &PageLoader::PageScaled, this, &PreviewPanel::OnPageScaled);
     connect(&navigator_, &ContentNavigator::LocationChanged, this,
             &PreviewPanel::OnLocationChanged);
     connect(&navigator_, &ContentNavigator::ItemsReady, this, &PreviewPanel::OnItemsReady);
     pages_ = navigator_.GetImages();
+}
+
+void PreviewPanel::SetShortcuts(KeyboardShortcutManager& shortcuts)
+{
+    const auto make = [this, &shortcuts](KeyAction action, void (PreviewPanel::*turn)()) {
+        QAction* qaction = shortcuts.CreateAction(KeyContext::PreviewMode, action, this);
+        addAction(qaction);
+        connect(qaction, &QAction::triggered, this, turn);
+        actions_[action] = qaction;
+    };
+    make(KeyAction::PageLeft, &PreviewPanel::PageLeft);
+    make(KeyAction::PageRight, &PreviewPanel::PageRight);
+    make(KeyAction::FirstImage, &PreviewPanel::FirstPage);
+    make(KeyAction::LastImage, &PreviewPanel::LastPage);
+    make(KeyAction::FolderLeft, &PreviewPanel::FolderLeft);
+    make(KeyAction::FolderRight, &PreviewPanel::FolderRight);
+}
+
+QAction* PreviewPanel::GetAction(KeyAction action) const
+{
+    const auto it = actions_.find(action);
+    return it != actions_.end() ? it->second : nullptr;
+}
+
+void PreviewPanel::SetReadingDirection(ReadingDirection direction)
+{
+    geometry_.SetReadingDirection(direction);
+}
+
+void PreviewPanel::NextPage()
+{
+    if (index_ < 0) {
+        return;  // not listed yet
+    }
+    if (index_ + 1 < GetPageCount()) {
+        ShowPage(pages_.at(index_ + 1).path);
+    } else {
+        GoToFolder(1, OpenAt::FirstPage);
+    }
+}
+
+void PreviewPanel::PreviousPage()
+{
+    if (index_ < 0) {
+        return;
+    }
+    if (index_ > 0) {
+        ShowPage(pages_.at(index_ - 1).path);
+    } else {
+        GoToFolder(-1, OpenAt::LastPage);
+    }
+}
+
+void PreviewPanel::FirstPage()
+{
+    if (index_ > 0) {
+        ShowPage(pages_.first().path);
+    }
+}
+
+void PreviewPanel::LastPage()
+{
+    if (index_ >= 0 && index_ + 1 < GetPageCount()) {
+        ShowPage(pages_.last().path);
+    }
+}
+
+void PreviewPanel::PageLeft()
+{
+    if (GetReadingDirection() == ReadingDirection::RightToLeft) {
+        NextPage();
+    } else {
+        PreviousPage();
+    }
+}
+
+void PreviewPanel::PageRight()
+{
+    if (GetReadingDirection() == ReadingDirection::RightToLeft) {
+        PreviousPage();
+    } else {
+        NextPage();
+    }
+}
+
+void PreviewPanel::NextFolder()
+{
+    if (index_ >= 0) {
+        GoToFolder(1, OpenAt::FirstPage);
+    }
+}
+
+void PreviewPanel::PreviousFolder()
+{
+    if (index_ >= 0) {
+        GoToFolder(-1, OpenAt::FirstPage);
+    }
+}
+
+void PreviewPanel::FolderLeft()
+{
+    if (GetReadingDirection() == ReadingDirection::RightToLeft) {
+        NextFolder();
+    } else {
+        PreviousFolder();
+    }
+}
+
+void PreviewPanel::FolderRight()
+{
+    if (GetReadingDirection() == ReadingDirection::RightToLeft) {
+        PreviousFolder();
+    } else {
+        NextFolder();
+    }
 }
 
 void PreviewPanel::ShowPage(const VfsPath& path)
@@ -53,7 +173,8 @@ void PreviewPanel::Clear()
 {
     loader_.Cancel();
     loading_delay_.stop();
-    notice_.clear();
+    ClearNotice();
+    open_at_ = OpenAt::None;
     path_ = VfsPath();
     index_ = -1;
     page_ = LoadedPage();
@@ -73,10 +194,25 @@ bool PreviewPanel::event(QEvent* event)
 
 void PreviewPanel::keyPressEvent(QKeyEvent* event)
 {
-    if (event->key() == Qt::Key_Escape && event->modifiers() == Qt::NoModifier) {
-        emit LeaveRequested();
-        event->accept();
-        return;
+    // The fixed keys, not in the shortcuts (docs/milestones/M7-preview-mode.md,
+    // 快速鍵).
+    if (event->modifiers() == Qt::NoModifier) {
+        switch (event->key()) {
+            case Qt::Key_Escape:
+                emit LeaveRequested();
+                event->accept();
+                return;
+            case Qt::Key_PageDown:
+                NextPage();
+                event->accept();
+                return;
+            case Qt::Key_PageUp:
+                PreviousPage();
+                event->accept();
+                return;
+            default:
+                break;
+        }
     }
     QAbstractScrollArea::keyPressEvent(event);
 }
@@ -106,6 +242,19 @@ void PreviewPanel::OnItemsReady()
 {
     const int before = index_;
     pages_ = navigator_.GetImages();
+    if (open_at_ != OpenAt::None) {
+        // A folder gone to by turning pages: its name, and its first or last
+        // page. The page before stays until that one is ready.
+        const OpenAt open_at = open_at_;
+        open_at_ = OpenAt::None;
+        if (pages_.isEmpty()) {
+            emit NoPages();  // its images went meanwhile
+            return;
+        }
+        ShowNotice(navigator_.GetLocation().GetName(), false);
+        ShowPage(open_at == OpenAt::FirstPage ? pages_.first().path : pages_.last().path);
+        return;
+    }
     if (path_.host.isEmpty()) {
         return;
     }
@@ -127,7 +276,9 @@ void PreviewPanel::OnItemsReady()
 void PreviewPanel::OnPageLoaded(const LoadedPage& page)
 {
     loading_delay_.stop();
-    notice_.clear();
+    if (notice_until_shown_) {
+        ClearNotice();  // "Loading…"; a folder's name stays its time
+    }
     page_ = page;
     scaled_ = page_.scaled;
     page_.scaled = QImage();  // kept once, in scaled_
@@ -154,9 +305,43 @@ void PreviewPanel::OnPageScaled(const QImage& image, int quarter_turns, QSize si
 void PreviewPanel::OnLoadingDelayElapsed()
 {
     if (loader_.IsLoading()) {
-        notice_ = tr("Loading…");
-        viewport()->update();
+        ShowNotice(tr("Loading…"), true);
     }
+}
+
+void PreviewPanel::GoToFolder(int step, OpenAt open_at)
+{
+    if (open_at_ != OpenAt::None) {
+        return;  // on the way to a folder already
+    }
+    const bool gone = step > 0 ? navigator_.GoToNextFolderWithImages()
+                               : navigator_.GoToPreviousFolderWithImages();
+    if (!gone) {
+        ShowNotice(step > 0 ? tr("This is the last folder") : tr("This is the first folder"),
+                   false);
+        return;
+    }
+    open_at_ = open_at;  // once listed: OnItemsReady()
+}
+
+void PreviewPanel::ShowNotice(const QString& text, bool until_shown)
+{
+    notice_ = text;
+    notice_until_shown_ = until_shown;
+    if (until_shown) {
+        notice_timer_.stop();
+    } else {
+        notice_timer_.start();
+    }
+    viewport()->update();
+}
+
+void PreviewPanel::ClearNotice()
+{
+    notice_timer_.stop();
+    notice_.clear();
+    notice_until_shown_ = false;
+    viewport()->update();
 }
 
 void PreviewPanel::Load()
