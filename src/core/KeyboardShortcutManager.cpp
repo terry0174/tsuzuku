@@ -48,6 +48,11 @@ constexpr DefaultShortcut kDefaults[] = {
     {KeyContext::PreviewMode, KeyAction::GoToPage, "Ctrl+G"},
     {KeyContext::PreviewMode, KeyAction::FolderLeft, "Ctrl+Left"},
     {KeyContext::PreviewMode, KeyAction::FolderRight, "Ctrl+Right"},
+    // As in the reading mode: a screen on (back), or a little.
+    {KeyContext::PreviewMode, KeyAction::PageDown, "Space"},
+    {KeyContext::PreviewMode, KeyAction::PageUp, "Shift+Space"},
+    {KeyContext::PreviewMode, KeyAction::ScrollDown, "Down"},
+    {KeyContext::PreviewMode, KeyAction::ScrollUp, "Up"},
     {KeyContext::PreviewMode, KeyAction::RotateClockwise, "R"},
     {KeyContext::PreviewMode, KeyAction::RotateCounterclockwise, "Shift+R"},
     {KeyContext::PreviewMode, KeyAction::ZoomIn, "Ctrl+="},

@@ -1,19 +1,32 @@
 #include "ui/PreviewPanel.h"
 
 #include <QAction>
+#include <QApplication>
 #include <QColor>
 #include <QEvent>
 #include <QFontMetrics>
 #include <QKeyEvent>
+#include <QMouseEvent>
 #include <QPainter>
 #include <QResizeEvent>
+#include <QWheelEvent>
 
 #include <algorithm>
+#include <cmath>
 
 #include "core/KeyboardShortcutManager.h"
 #include "vfs/ContentNavigator.h"
 
 namespace tsuzuku {
+
+namespace {
+
+// ↓ and ↑ scroll a tenth of the view, at least this many logical pixels.
+constexpr double kMinScrollStep = 20.0;
+// Space scrolls a screen but this part of it, which stays in view.
+constexpr double kScreenOverlap = 0.1;
+
+}  // namespace
 
 PreviewPanel::PreviewPanel(ContentNavigator& navigator, const ImageLoader& loader,
                            TaskScheduler& scheduler, QWidget* parent)
@@ -41,10 +54,10 @@ PreviewPanel::PreviewPanel(ContentNavigator& navigator, const ImageLoader& loade
 
 void PreviewPanel::SetShortcuts(KeyboardShortcutManager& shortcuts)
 {
-    const auto make = [this, &shortcuts](KeyAction action, void (PreviewPanel::*turn)()) {
+    const auto make = [this, &shortcuts](KeyAction action, auto handler) {
         QAction* qaction = shortcuts.CreateAction(KeyContext::PreviewMode, action, this);
         addAction(qaction);
-        connect(qaction, &QAction::triggered, this, turn);
+        connect(qaction, &QAction::triggered, this, handler);
         actions_[action] = qaction;
     };
     make(KeyAction::PageLeft, &PreviewPanel::PageLeft);
@@ -53,6 +66,17 @@ void PreviewPanel::SetShortcuts(KeyboardShortcutManager& shortcuts)
     make(KeyAction::LastImage, &PreviewPanel::LastPage);
     make(KeyAction::FolderLeft, &PreviewPanel::FolderLeft);
     make(KeyAction::FolderRight, &PreviewPanel::FolderRight);
+    make(KeyAction::PageDown, &PreviewPanel::ScreenDown);
+    make(KeyAction::PageUp, &PreviewPanel::ScreenUp);
+    make(KeyAction::ScrollDown, &PreviewPanel::ScrollDown);
+    make(KeyAction::ScrollUp, &PreviewPanel::ScrollUp);
+    make(KeyAction::ZoomIn, &PreviewPanel::ZoomIn);
+    make(KeyAction::ZoomOut, &PreviewPanel::ZoomOut);
+    make(KeyAction::ZoomFit, [this] { SetDisplayMode(DisplayMode::FitWindow); });
+    make(KeyAction::ZoomOriginal, [this] { SetDisplayMode(DisplayMode::OriginalSize); });
+    make(KeyAction::SwitchDisplayMode, &PreviewPanel::CycleDisplayMode);
+    make(KeyAction::RotateClockwise, [this] { Rotate(1); });
+    make(KeyAction::RotateCounterclockwise, [this] { Rotate(-1); });
 }
 
 QAction* PreviewPanel::GetAction(KeyAction action) const
@@ -154,6 +178,74 @@ void PreviewPanel::FolderRight()
     }
 }
 
+void PreviewPanel::SetDisplayMode(DisplayMode mode)
+{
+    geometry_.SetDisplayMode(mode);
+    OnGeometryChanged();
+}
+
+void PreviewPanel::CycleDisplayMode()
+{
+    switch (GetDisplayMode()) {
+        case DisplayMode::OriginalSize:
+            SetDisplayMode(DisplayMode::FitWidth);
+            break;
+        case DisplayMode::FitWidth:
+            SetDisplayMode(DisplayMode::FitHeight);
+            break;
+        case DisplayMode::FitHeight:
+            SetDisplayMode(DisplayMode::FitWindow);
+            break;
+        case DisplayMode::FitWindow:
+            SetDisplayMode(DisplayMode::OriginalSize);
+            break;
+    }
+}
+
+void PreviewPanel::ZoomIn()
+{
+    geometry_.ZoomIn(GetViewportCentre());
+    OnGeometryChanged();
+}
+
+void PreviewPanel::ZoomOut()
+{
+    geometry_.ZoomOut(GetViewportCentre());
+    OnGeometryChanged();
+}
+
+void PreviewPanel::Rotate(int quarter_turns)
+{
+    geometry_.Rotate(quarter_turns);
+    OnGeometryChanged();
+}
+
+void PreviewPanel::ScrollDown()
+{
+    geometry_.SetScroll(geometry_.GetScroll() + QPointF(0, GetScrollStep()));
+    viewport()->update();
+}
+
+void PreviewPanel::ScrollUp()
+{
+    geometry_.SetScroll(geometry_.GetScroll() - QPointF(0, GetScrollStep()));
+    viewport()->update();
+}
+
+void PreviewPanel::ScreenDown()
+{
+    if (!ScrollScreen(true)) {
+        NextPage();
+    }
+}
+
+void PreviewPanel::ScreenUp()
+{
+    if (!ScrollScreen(false)) {
+        PreviousPage();
+    }
+}
+
 void PreviewPanel::ShowPage(const VfsPath& path)
 {
     path_ = path;
@@ -215,6 +307,75 @@ void PreviewPanel::keyPressEvent(QKeyEvent* event)
         }
     }
     QAbstractScrollArea::keyPressEvent(event);
+}
+
+void PreviewPanel::mousePressEvent(QMouseEvent* event)
+{
+    if (event->button() != Qt::LeftButton) {
+        QAbstractScrollArea::mousePressEvent(event);
+        return;
+    }
+    pressed_ = true;
+    dragging_ = false;
+    press_position_ = event->position().toPoint();
+    press_scroll_ = geometry_.GetScroll();
+    event->accept();
+}
+
+void PreviewPanel::mouseMoveEvent(QMouseEvent* event)
+{
+    if (!pressed_) {
+        QAbstractScrollArea::mouseMoveEvent(event);
+        return;
+    }
+    // A drag once the mouse moved as far as the system says; a shorter move
+    // is a click (docs/milestones/M7-preview-mode.md, 滑鼠).
+    const QPoint moved = event->position().toPoint() - press_position_;
+    if (!dragging_ && CanPan() && moved.manhattanLength() >= QApplication::startDragDistance()) {
+        dragging_ = true;
+        UpdateCursor();
+    }
+    if (dragging_) {
+        geometry_.SetScroll(press_scroll_ - QPointF(moved));
+        viewport()->update();
+    }
+    event->accept();
+}
+
+void PreviewPanel::mouseReleaseEvent(QMouseEvent* event)
+{
+    if (event->button() != Qt::LeftButton || !pressed_) {
+        QAbstractScrollArea::mouseReleaseEvent(event);
+        return;
+    }
+    pressed_ = false;
+    dragging_ = false;
+    UpdateCursor();
+    event->accept();
+}
+
+void PreviewPanel::wheelEvent(QWheelEvent* event)
+{
+    if (!event->modifiers().testFlag(Qt::ControlModifier)) {
+        QAbstractScrollArea::wheelEvent(event);
+        return;
+    }
+    // Ctrl+wheel zooms around the mouse, a step for each step of the wheel;
+    // a touchpad's small steps add up to one.
+    wheel_delta_ += event->angleDelta().y();
+    const int steps = wheel_delta_ / QWheelEvent::DefaultDeltasPerStep;
+    wheel_delta_ -= steps * QWheelEvent::DefaultDeltasPerStep;
+    for (int i = 0; i < std::abs(steps); ++i) {
+        if (steps > 0) {
+            geometry_.ZoomIn(event->position());
+        } else {
+            geometry_.ZoomOut(event->position());
+        }
+    }
+    if (steps != 0) {
+        OnGeometryChanged();
+    }
+    event->accept();
 }
 
 void PreviewPanel::paintEvent(QPaintEvent* /*event*/)
@@ -284,9 +445,10 @@ void PreviewPanel::OnPageLoaded(const LoadedPage& page)
     page_.scaled = QImage();  // kept once, in scaled_
     scaled_turns_ = 0;
     requested_size_ = QSize();
+    // Not turned, as the display mode shows it (a manual zoom ends), from its
+    // start; scaled again if the window changed while it was loading.
     geometry_.SetPage(page_.image ? page_.image->image.size() : QSize());
-    ScaleIfNeeded();  // the window changed while the page was loading
-    viewport()->update();
+    OnGeometryChanged();
     emit PageShown();
 }
 
@@ -344,6 +506,65 @@ void PreviewPanel::ClearNotice()
     viewport()->update();
 }
 
+void PreviewPanel::OnGeometryChanged()
+{
+    ScaleIfNeeded();
+    UpdateCursor();
+    viewport()->update();
+}
+
+bool PreviewPanel::ScrollScreen(bool forward)
+{
+    const QPointF max = geometry_.GetMaxScroll();
+    const QPointF scroll = geometry_.GetScroll();
+    QPointF target = scroll;
+    if (max.y() > 0) {
+        // Down (up) a tall page. A page also wider than the view (at a large
+        // zoom) is not gone along sideways: at its bottom the page turns.
+        const double step = viewport()->height() * (1.0 - kScreenOverlap);
+        target.setY(std::clamp(scroll.y() + (forward ? step : -step), 0.0, max.y()));
+    } else if (max.x() > 0) {
+        // Along a wide page, in the reading direction: leftwards when the
+        // pages go right to left.
+        const bool leftwards = (GetReadingDirection() == ReadingDirection::RightToLeft) == forward;
+        const double step = viewport()->width() * (1.0 - kScreenOverlap);
+        target.setX(std::clamp(scroll.x() + (leftwards ? -step : step), 0.0, max.x()));
+    }
+    if (std::abs(target.x() - scroll.x()) < 0.5 && std::abs(target.y() - scroll.y()) < 0.5) {
+        return false;  // at the end already
+    }
+    geometry_.SetScroll(target);
+    viewport()->update();
+    return true;
+}
+
+double PreviewPanel::GetScrollStep() const
+{
+    return std::max(kMinScrollStep, viewport()->height() / 10.0);
+}
+
+QPointF PreviewPanel::GetViewportCentre() const
+{
+    return QPointF(viewport()->width() / 2.0, viewport()->height() / 2.0);
+}
+
+bool PreviewPanel::CanPan() const
+{
+    const QPointF max = geometry_.GetMaxScroll();
+    return max.x() > 0 || max.y() > 0;
+}
+
+void PreviewPanel::UpdateCursor()
+{
+    if (dragging_) {
+        viewport()->setCursor(Qt::ClosedHandCursor);
+    } else if (CanPan()) {
+        viewport()->setCursor(Qt::OpenHandCursor);
+    } else {
+        viewport()->unsetCursor();
+    }
+}
+
 void PreviewPanel::Load()
 {
     // The loader scales the page for the viewport as it is now.
@@ -356,8 +577,7 @@ void PreviewPanel::Load()
 void PreviewPanel::UpdateViewport()
 {
     geometry_.SetViewport(viewport()->size(), devicePixelRatio());
-    ScaleIfNeeded();
-    viewport()->update();
+    OnGeometryChanged();
 }
 
 void PreviewPanel::ScaleIfNeeded()

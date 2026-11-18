@@ -73,6 +73,10 @@ void TestKeyboardShortcutManager::defaults_noSettings_followProjectPlan()
              Keys("Ctrl+Left"));
     QCOMPARE(manager.GetShortcut(KeyContext::PreviewMode, KeyAction::FolderRight),
              Keys("Ctrl+Right"));
+    QCOMPARE(manager.GetShortcut(KeyContext::PreviewMode, KeyAction::PageDown), Keys("Space"));
+    QCOMPARE(manager.GetShortcut(KeyContext::PreviewMode, KeyAction::PageUp), Keys("Shift+Space"));
+    QCOMPARE(manager.GetShortcut(KeyContext::PreviewMode, KeyAction::ScrollDown), Keys("Down"));
+    QCOMPARE(manager.GetShortcut(KeyContext::PreviewMode, KeyAction::ScrollUp), Keys("Up"));
     QCOMPARE(manager.GetShortcut(KeyContext::PreviewMode, KeyAction::ZoomIn), Keys("Ctrl+="));
     QCOMPARE(manager.GetShortcut(KeyContext::ThumbnailMode, KeyAction::OpenSelected),
              Keys("Return"));
@@ -81,7 +85,8 @@ void TestKeyboardShortcutManager::defaults_noSettings_followProjectPlan()
     QCOMPARE(manager.GetShortcut(KeyContext::ReadingMode, KeyAction::PageUp), Keys("Shift+Space"));
     QCOMPARE(manager.GetShortcut(KeyContext::ReadingMode, KeyAction::GoToPage), Keys("Ctrl+G"));
     QCOMPARE(manager.GetAllShortcuts(KeyContext::Global).size(), std::size_t{24});
-    QCOMPARE(manager.GetAllShortcuts(KeyContext::PreviewMode).size(), std::size_t{17});
+    // M7 (project_plan v2.26): Space, Shift+Space, Down and Up too.
+    QCOMPARE(manager.GetAllShortcuts(KeyContext::PreviewMode).size(), std::size_t{21});
     QCOMPARE(manager.GetAllShortcuts(KeyContext::ThumbnailMode).size(), std::size_t{8});
     QCOMPARE(manager.GetAllShortcuts(KeyContext::ReadingMode).size(), std::size_t{10});
 }
@@ -145,11 +150,14 @@ void TestKeyboardShortcutManager::getConflicts_modeAgainstGlobal_isReported()
     QCOMPARE(mode_conflicts[0].context, KeyContext::Global);
     QCOMPARE(mode_conflicts[0].action, KeyAction::Refresh);
 
+    // Space goes a screen on in the preview mode and in the reading mode.
     const QList<ShortcutConflict> global_conflicts =
         manager.GetConflicts(KeyContext::Global, Keys("Space"), KeyAction::Refresh);
-    QCOMPARE(global_conflicts.size(), 1);
-    QCOMPARE(global_conflicts[0].context, KeyContext::ReadingMode);
+    QCOMPARE(global_conflicts.size(), 2);
+    QCOMPARE(global_conflicts[0].context, KeyContext::PreviewMode);
     QCOMPARE(global_conflicts[0].action, KeyAction::PageDown);
+    QCOMPARE(global_conflicts[1].context, KeyContext::ReadingMode);
+    QCOMPARE(global_conflicts[1].action, KeyAction::PageDown);
 }
 
 void TestKeyboardShortcutManager::getConflicts_betweenModes_isAllowed()

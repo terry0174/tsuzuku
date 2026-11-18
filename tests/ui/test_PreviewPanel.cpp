@@ -1,9 +1,12 @@
+#include <QApplication>
 #include <QCoreApplication>
 #include <QImage>
 #include <QRegularExpression>
 #include <QSemaphore>
 #include <QSignalSpy>
 #include <QTest>
+#include <QTransform>
+#include <QWheelEvent>
 
 #include <memory>
 
@@ -138,6 +141,16 @@ private slots:
     void keys_rightToLeft_leftIsTheNextPage();
     void keys_leftToRight_rightIsTheNextPage();
     void pageDownAndUp_turnWhateverTheDirection();
+    void displayMode_keyM_cyclesThroughTheFourModes();
+    void zoomKeys_stepAndBackToTheDisplayMode();
+    void ctrlWheel_zoomsAroundTheMouse();
+    void drag_largePage_pansItWithAHand();
+    void scrollKeys_tallPage_scrollALittle();
+    void space_tallPage_scrollsThenTurns();
+    void space_widePage_goesInTheReadingDirection();
+    void rotate_keys_turnThePageUntilItIsTurned();
+    void paint_turnedPage_drawsItTurnedClockwise();
+    void zoom_turningThePage_endsIt();
 
 private:
     // Lists folder and waits until it is.
@@ -575,6 +588,204 @@ void TestPreviewPanel::pageDownAndUp_turnWhateverTheDirection()
         QTest::keyClick(panel.get(), Qt::Key_PageUp);
         QCOMPARE(panel->GetPageIndex(), 0);
     }
+}
+
+void TestPreviewPanel::displayMode_keyM_cyclesThroughTheFourModes()
+{
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(32, 32));  // the pages are 64×48
+    QVERIFY(panel);
+    KeyboardShortcutManager shortcuts;
+    panel->SetShortcuts(shortcuts);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
+    QVERIFY(Focus(*panel));
+    QCOMPARE(panel->GetDisplayMode(), DisplayMode::FitWindow);
+    QTest::keyClick(panel.get(), Qt::Key_M);
+    QCOMPARE(panel->GetDisplayMode(), DisplayMode::OriginalSize);
+    QCOMPARE(panel->GetGeometry().GetScale(), 1.0);
+    QTest::keyClick(panel.get(), Qt::Key_M);
+    QCOMPARE(panel->GetDisplayMode(), DisplayMode::FitWidth);
+    QCOMPARE(panel->GetGeometry().GetScale(), 0.5);
+    QTest::keyClick(panel.get(), Qt::Key_M);
+    QCOMPARE(panel->GetDisplayMode(), DisplayMode::FitHeight);
+    QCOMPARE(panel->GetGeometry().GetScale(), 32.0 / 48.0);
+    QTest::keyClick(panel.get(), Qt::Key_M);
+    QCOMPARE(panel->GetDisplayMode(), DisplayMode::FitWindow);
+}
+
+void TestPreviewPanel::zoomKeys_stepAndBackToTheDisplayMode()
+{
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(32, 24));  // fits at 50%
+    QVERIFY(panel);
+    KeyboardShortcutManager shortcuts;
+    panel->SetShortcuts(shortcuts);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
+    QVERIFY(Focus(*panel));
+    QTest::keyClick(panel.get(), Qt::Key_Equal, Qt::ControlModifier);
+    QCOMPARE(panel->GetGeometry().GetScale(), 0.67);
+    QVERIFY(panel->GetGeometry().IsZoomedManually());
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetScaledImage().size(), QSize(43, 32), kTimeoutMs);
+    QTest::keyClick(panel.get(), Qt::Key_Minus, Qt::ControlModifier);
+    QCOMPARE(panel->GetGeometry().GetScale(), 0.5);
+    QTest::keyClick(panel.get(), Qt::Key_1, Qt::ControlModifier);
+    QCOMPARE(panel->GetDisplayMode(), DisplayMode::OriginalSize);
+    QVERIFY(!panel->GetGeometry().IsZoomedManually());
+    QTest::keyClick(panel.get(), Qt::Key_0, Qt::ControlModifier);
+    QCOMPARE(panel->GetDisplayMode(), DisplayMode::FitWindow);
+    QCOMPARE(panel->GetGeometry().GetScale(), 0.5);
+}
+
+void TestPreviewPanel::ctrlWheel_zoomsAroundTheMouse()
+{
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(64, 48));  // fits at 100%
+    QVERIFY(panel);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
+    const auto wheel = [&panel](int delta) {
+        const QPointF position(16, 12);
+        QWheelEvent event(position, panel->viewport()->mapToGlobal(position), QPoint(),
+                          QPoint(0, delta), Qt::NoButton, Qt::ControlModifier, Qt::NoScrollPhase,
+                          false);
+        QApplication::sendEvent(panel->viewport(), &event);
+    };
+    wheel(60);  // half a step of the wheel, from a touchpad
+    QCOMPARE(panel->GetGeometry().GetScale(), 1.0);
+    wheel(60);
+    QCOMPARE(panel->GetGeometry().GetScale(), 1.25);
+    // The point under the mouse stays: a quarter of the page in, now 80×60.
+    QCOMPARE(panel->GetGeometry().GetScroll(), QPointF(4, 3));
+    wheel(-120);
+    QCOMPARE(panel->GetGeometry().GetScale(), 1.0);
+}
+
+void TestPreviewPanel::drag_largePage_pansItWithAHand()
+{
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(32, 24));
+    QVERIFY(panel);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
+    QCOMPARE(panel->viewport()->cursor().shape(), Qt::ArrowCursor);  // fits: nothing to drag
+    panel->SetDisplayMode(DisplayMode::OriginalSize);                // 64×48 in 32×24
+    QCOMPARE(panel->GetGeometry().GetScroll(), QPointF(32, 0));      // the top right
+    QCOMPARE(panel->viewport()->cursor().shape(), Qt::OpenHandCursor);
+    QTest::mousePress(panel->viewport(), Qt::LeftButton, {}, QPoint(10, 10));
+    QTest::mouseMove(panel->viewport(), QPoint(20, 5));
+    QCOMPARE(panel->viewport()->cursor().shape(), Qt::ClosedHandCursor);
+    QTest::mouseRelease(panel->viewport(), Qt::LeftButton, {}, QPoint(20, 5));
+    QCOMPARE(panel->GetGeometry().GetScroll(), QPointF(22, 5));
+    QCOMPARE(panel->viewport()->cursor().shape(), Qt::OpenHandCursor);
+    QCOMPARE(panel->GetPageIndex(), 1);  // dragging does not turn the page
+}
+
+void TestPreviewPanel::scrollKeys_tallPage_scrollALittle()
+{
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(64, 24));
+    QVERIFY(panel);
+    KeyboardShortcutManager shortcuts;
+    panel->SetShortcuts(shortcuts);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
+    panel->SetDisplayMode(DisplayMode::FitWidth);  // 64×48 in 64×24
+    QVERIFY(Focus(*panel));
+    QTest::keyClick(panel.get(), Qt::Key_Down);
+    QCOMPARE(panel->GetGeometry().GetScroll().y(), 20.0);
+    QTest::keyClick(panel.get(), Qt::Key_Down);
+    QCOMPARE(panel->GetGeometry().GetScroll().y(), 24.0);  // the bottom
+    QTest::keyClick(panel.get(), Qt::Key_Up);
+    QCOMPARE(panel->GetGeometry().GetScroll().y(), 4.0);
+    QCOMPARE(panel->GetPageIndex(), 1);
+}
+
+void TestPreviewPanel::space_tallPage_scrollsThenTurns()
+{
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(64, 24));
+    QVERIFY(panel);
+    KeyboardShortcutManager shortcuts;
+    panel->SetShortcuts(shortcuts);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("001.jpg")));
+    panel->SetDisplayMode(DisplayMode::FitWidth);
+    QVERIFY(Focus(*panel));
+    QTest::keyClick(panel.get(), Qt::Key_Space);
+    QCOMPARE(panel->GetGeometry().GetScroll().y(), 24 * 0.9);  // a screen, but a tenth
+    QTest::keyClick(panel.get(), Qt::Key_Space);
+    QCOMPARE(panel->GetGeometry().GetScroll().y(), 24.0);
+    QSignalSpy shown(panel.get(), &PreviewPanel::PageShown);
+    QTest::keyClick(panel.get(), Qt::Key_Space);  // at the bottom: the next page
+    QCOMPARE(panel->GetPageIndex(), 1);
+    QVERIFY(shown.wait(kTimeoutMs));
+    QCOMPARE(panel->GetGeometry().GetScroll().y(), 0.0);             // from its top
+    QTest::keyClick(panel.get(), Qt::Key_Space, Qt::ShiftModifier);  // at the top: back
+    QCOMPARE(panel->GetPageIndex(), 0);
+}
+
+void TestPreviewPanel::space_widePage_goesInTheReadingDirection()
+{
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(32, 48));
+    QVERIFY(panel);
+    KeyboardShortcutManager shortcuts;
+    panel->SetShortcuts(shortcuts);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("001.jpg")));
+    panel->SetDisplayMode(DisplayMode::FitHeight);               // 64×48 in 32×48
+    QCOMPARE(panel->GetGeometry().GetScroll(), QPointF(32, 0));  // right to left: the right
+    QVERIFY(Focus(*panel));
+    QTest::keyClick(panel.get(), Qt::Key_Space);
+    QCOMPARE(panel->GetGeometry().GetScroll().x(), 32 - 32 * 0.9);  // leftwards
+    QTest::keyClick(panel.get(), Qt::Key_Space);
+    QCOMPARE(panel->GetGeometry().GetScroll().x(), 0.0);
+    QTest::keyClick(panel.get(), Qt::Key_Space);
+    QCOMPARE(panel->GetPageIndex(), 1);
+}
+
+void TestPreviewPanel::rotate_keys_turnThePageUntilItIsTurned()
+{
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(64, 64));
+    QVERIFY(panel);
+    KeyboardShortcutManager shortcuts;
+    panel->SetShortcuts(shortcuts);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
+    QVERIFY(Focus(*panel));
+    QTest::keyClick(panel.get(), Qt::Key_R);
+    QCOMPARE(panel->GetGeometry().GetRotation(), 1);
+    QCOMPARE(panel->GetGeometry().GetScaledSize(), QSize(48, 64));  // fits turned
+    QTest::keyClick(panel.get(), Qt::Key_R, Qt::ShiftModifier);
+    QTest::keyClick(panel.get(), Qt::Key_R, Qt::ShiftModifier);
+    QCOMPARE(panel->GetGeometry().GetRotation(), 3);
+    QSignalSpy shown(panel.get(), &PreviewPanel::PageShown);
+    panel->NextPage();
+    QVERIFY(shown.wait(kTimeoutMs));
+    QCOMPARE(panel->GetGeometry().GetRotation(), 0);  // the next page is not turned
+}
+
+void TestPreviewPanel::paint_turnedPage_drawsItTurnedClockwise()
+{
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(48, 64));  // the page fits at 100% once turned
+    QVERIFY(panel);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
+    panel->Rotate(1);
+    QCOMPARE(panel->GetGeometry().GetScale(), 1.0);
+    const QImage turned = panel->GetPage().image->image.transformed(QTransform().rotate(90));
+    const QString difference = PixelDifference(Pixels(*panel->viewport()), turned);
+    QVERIFY2(difference.isEmpty(), qPrintable(difference));
+}
+
+void TestPreviewPanel::zoom_turningThePage_endsIt()
+{
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(32, 24));
+    QVERIFY(panel);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("001.jpg")));
+    panel->ZoomIn();
+    QVERIFY(panel->GetGeometry().IsZoomedManually());
+    QSignalSpy shown(panel.get(), &PreviewPanel::PageShown);
+    panel->NextPage();
+    QVERIFY(shown.wait(kTimeoutMs));
+    QVERIFY(!panel->GetGeometry().IsZoomedManually());
+    QCOMPARE(panel->GetGeometry().GetScale(), 0.5);
 }
 
 }  // namespace tsuzuku

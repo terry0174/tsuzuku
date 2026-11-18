@@ -77,6 +77,28 @@ public:
     void FolderLeft();
     void FolderRight();
 
+    // How the page is shown (docs/milestones/M7-preview-mode.md, 顯示方式與
+    // 縮放): from its start again, ending a manual zoom.
+    void SetDisplayMode(DisplayMode mode);
+    DisplayMode GetDisplayMode() const { return geometry_.GetDisplayMode(); }
+    // M: the next display mode, in the order of the menu.
+    void CycleDisplayMode();
+    // To the next zoom step, around the centre of the view; Ctrl+wheel zooms
+    // around the mouse. Back to the display mode with SetDisplayMode().
+    void ZoomIn();
+    void ZoomOut();
+    // Turns the page by quarter_turns quarters (clockwise when positive),
+    // until it is turned (旋轉).
+    void Rotate(int quarter_turns);
+    // ↓, ↑: scrolls a page larger than the view a little.
+    void ScrollDown();
+    void ScrollUp();
+    // Space, Shift+Space: a screen on (back) in the page, and at its end the
+    // next (previous) page. A page taller than the view goes down; one only
+    // wider goes in the reading direction.
+    void ScreenDown();
+    void ScreenUp();
+
     // Shows the image at path, of the current location; which page it is is
     // known once the location is listed. The page shown stays until it is
     // ready.
@@ -116,8 +138,12 @@ signals:
 protected:
     bool event(QEvent* event) override;
     void keyPressEvent(QKeyEvent* event) override;
+    void mouseMoveEvent(QMouseEvent* event) override;
+    void mousePressEvent(QMouseEvent* event) override;
+    void mouseReleaseEvent(QMouseEvent* event) override;
     void paintEvent(QPaintEvent* event) override;
     void resizeEvent(QResizeEvent* event) override;
+    void wheelEvent(QWheelEvent* event) override;
 
 private:
     // Which page a folder gone to opens at, once it is listed.
@@ -135,6 +161,17 @@ private:
     // shown ("Loading…").
     void ShowNotice(const QString& text, bool until_shown);
     void ClearNotice();
+    // The page moved or changed size: scaled again if needed, drawn again.
+    void OnGeometryChanged();
+    // Scrolls a screen on (back) in the page; false at its end.
+    bool ScrollScreen(bool forward);
+    // How far ↓ and ↑ scroll.
+    double GetScrollStep() const;
+    QPointF GetViewportCentre() const;
+    // Whether the page is larger than the view: it can be dragged.
+    bool CanPan() const;
+    // A hand over a page that can be dragged; closed while dragging.
+    void UpdateCursor();
     // Loads path_ for the viewport as it is.
     void Load();
     // The viewport changed: the page is placed again, and scaled again when
@@ -167,6 +204,13 @@ private:
     bool notice_until_shown_ = false;  // "Loading…": gone when the page is shown
     OpenAt open_at_ = OpenAt::None;    // a folder gone to, not listed yet
     std::map<KeyAction, QAction*> actions_;
+    // The left button: where it was pressed and the scroll then; whether it
+    // moved far enough to drag the page.
+    bool pressed_ = false;
+    bool dragging_ = false;
+    QPoint press_position_;
+    QPointF press_scroll_;
+    int wheel_delta_ = 0;  // a touchpad's small steps, until they make a step of the wheel
 };
 
 }  // namespace tsuzuku
