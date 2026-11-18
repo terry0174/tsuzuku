@@ -104,7 +104,7 @@ v2.2 以前規劃以 libvips 解碼與縮放。建立建置設定時才發現，
 - 依序顯示目前資料夾或壓縮檔中的圖片
 - 只顯示支援的圖片格式
 - 適合快速瀏覽單張圖片
-- 看到最後一張時繼續翻頁，會直接前往同一層的下一個資料夾或壓縮檔（例如下一卷）
+- 看到最後一張時繼續翻頁，預設前往同一層的下一個資料夾或壓縮檔（例如下一卷）；也可以設定為回到第一張，或停在最後一張（見「翻過最後一頁時」）
 
 **顯示方式**：
 - 單頁（原始大小：圖片的一個像素對應螢幕的一個實體像素，最清楚；在縮放比例 150% 的螢幕上看起來會比較小）
@@ -121,7 +121,9 @@ v2.2 以前規劃以 libvips 解碼與縮放。建立建置設定時才發現，
 - 以頁面滑桿或「跳到第 N 頁」快速跳頁。頁面滑桿是狀態列上方獨立的一列，橫跨整個寬度；一律由左至右（第一頁在左端），不受閱讀方向影響
 - 拖曳頁面滑桿時，在滑桿上方顯示目標頁與前後頁的縮圖：目標頁在正中間、比較大，前後頁的張數依視窗的寬度，與滑桿一樣由左至右排列，每張標上頁碼；可在設定中關閉（M7 規劃時負責人提出）
 
-**翻頁的方向**：方向鍵與點擊依閱讀方向，由右至左時 ←、點擊左半是下一頁；Space、PageDown、滾輪、Home、End 不受閱讀方向影響，頁面滑桿與拖曳時的縮圖也一律由左至右。
+**翻頁的方向**：翻頁的按鍵與點擊固定，不受閱讀方向影響：→ 是下一頁、← 是上一頁，Ctrl+→、Ctrl+← 是下一個、上一個資料夾，點擊畫面的右半是下一頁、左半是上一頁；Space、PageDown、滾輪、Home、End 也一樣，頁面滑桿與拖曳時的縮圖一律由左至右。閱讀方向只決定內容的順序：雙頁時兩頁的左右（見「雙頁顯示規則」），以及比視窗寬的頁面從哪一邊開始看：由右至左時從右邊開始，Space 與滾輪往左捲動（M7 驗收時負責人決定，M7-02）。
+
+**翻過最後一頁時**：在設定中選擇：前往同一層的下一個資料夾或壓縮檔，顯示第一頁（預設）；回到這個資料夾的第一頁；或停在最後一頁。往前翻過第一頁時，設定為前往下一個資料夾的，前往上一個資料夾的第一頁；其他兩種停在第一頁。Ctrl+→、Ctrl+← 不受這個設定影響（M7 驗收時負責人決定，M7-03）。
 
 **進入與離開**：在縮圖模式雙擊圖片、按 Enter 或 1 進入；Esc、Backspace、返回（Alt+←）或 2 回到縮圖模式，並選取剛才看的圖片。
 
@@ -179,6 +181,8 @@ v2.2 以前規劃以 libvips 解碼與縮放。建立建置設定時才發現，
 
 **排序**：資料夾與壓縮檔在前，其他檔案在後。可依名稱（預設，自然排序：1.jpg、2.jpg、…、10.jpg）、修改日期或檔案大小排序，也可以反向。排序方式同時套用到預覽與閱讀模式的頁面順序，以及前往下一個資料夾或壓縮檔時的順序。
 
+**狀態列**：左邊是項目數；右邊是選取的資訊：選取一個時是大小與修改時間，圖片另外顯示尺寸（例如 1600 × 2400，製作縮圖時一併取得；M7 驗收時負責人提出，M7-04）；選取多個時是個數與檔案的總大小。
+
 **檔案操作**：見「檔案操作」。
 
 **動畫格式（GIF、WebP）**：
@@ -230,7 +234,7 @@ v2.2 以前規劃以 libvips 解碼與縮放。建立建置設定時才發現，
 
 - **跨頁圖**：橫向圖片（寬大於高）視為跨頁，單獨佔一個雙頁位置
 - **封面單頁**：第一頁單獨顯示（可在設定中關閉）
-- **位移一頁**：以快速鍵讓目前這一頁單獨顯示，後面的配對整體往後移一頁；再按一次取消。用來修正插頁或缺頁造成的錯位
+- **位移一頁**：以快速鍵在目前這一頁的前面插入一張空白頁，後面的配對整體往後移一頁：這一頁顯示在它該在的那一側，另一側是空白（像實體書一樣），不是單獨顯示在中間。再按一次取消；可以插入好幾處。用來修正插頁或缺頁造成的錯位；單頁顯示時略過空白頁（M7 驗收時負責人提出，M7-01）
 - **閱讀方向**：由右至左時，每組的第一頁顯示在右側
 - **依每本書記住**：閱讀方向、單頁或雙頁，以及位移一頁的標記，依資料夾或壓縮檔分別記住，再次開啟時沿用；沒有記錄時使用設定中的預設值。同時看日漫（由右至左）與美漫、條漫（由左至右）時，不必一直切換
 
@@ -248,7 +252,7 @@ v2.2 以前規劃以 libvips 解碼與縮放。建立建置設定時才發現，
 ### 6. 滑鼠操作
 
 - **滾輪**（預覽模式）：翻頁或縮放，可在設定中選擇；按住 Ctrl 時為另一種。翻頁時，頁面比視窗高（或寬）就先捲動，到底之後再翻頁
-- **點擊**（預覽模式）：點擊畫面的左半、右半翻頁（可關閉）。方向依閱讀方向決定：由右至左時，點擊左半為下一頁
+- **點擊**（預覽模式）：點擊畫面的右半是下一頁、左半是上一頁（可關閉），不受閱讀方向影響
 - **雙擊**（預覽模式）：關閉點擊翻頁時切換全螢幕；點擊翻頁開啟時沒有作用（連點兩下就是翻兩頁）
 - **拖曳**：放大時平移畫面；拖曳不會觸發點擊翻頁
 - **閱讀模式**：滾輪捲動
@@ -655,9 +659,11 @@ D:/漫畫/作品A/
 | 目前位置 | 操作 | 結果 |
 |----------|------|------|
 | `第01卷.zip` 的最後一頁 | 下一頁 | `第02卷.zip` 的第一頁 |
-| `第02卷.zip` 的第一頁 | 上一頁 | `第01卷.zip` 的最後一頁 |
+| `第02卷.zip` 的第一頁 | 上一頁 | `第01卷.zip` 的第一頁 |
 | `第01卷.zip` | 上一層 | `D:/漫畫/作品A/`，並選取 `第01卷.zip` |
 | `第02卷.zip` | 下一個資料夾 | `第03卷/` |
+
+翻過最後一頁、第一頁的結果依「翻過最後一頁時」的設定，表中是預設值（前往下一個資料夾）。
 
 #### 1.1 核心型別
 
@@ -822,30 +828,27 @@ public:
     void NextImage() {
         if (current_index_ + 1 < images_.size()) {
             ShowImage(current_index_ + 1);
-        } else if (navigator_->GoToNextSibling()) {  // 例如從第01卷.zip 到第02卷.zip
-            open_at_ = OpenAt::First;                // 內容列出後顯示第一張
+        } else {
+            navigator_->GoToNextSibling();  // 例如從第01卷.zip 到第02卷.zip，列出後顯示第一張
         }
     }
 
     void PreviousImage() {
         if (current_index_ > 0) {
             ShowImage(current_index_ - 1);
-        } else if (navigator_->GoToPreviousSibling()) {
-            open_at_ = OpenAt::Last;                 // 內容列出後顯示最後一張
+        } else {
+            navigator_->GoToPreviousSibling();  // 上一個資料夾也從第一張開始（M7-03）
         }
     }
 
 private:
-    enum class OpenAt { First, Last };
-
     void OnItemsReady() {
         images_ = navigator_->GetImages();
         if (images_.isEmpty()) {
             return;
         }
         // 一般開啟時，起始頁改由 ProgressStore 決定（見「書架、書籤與閱讀進度的實作」）
-        ShowImage(open_at_ == OpenAt::Last ? images_.size() - 1 : 0);
-        open_at_ = OpenAt::First;
+        ShowImage(0);
     }
 
     void ShowImage(qsizetype index) {
@@ -858,7 +861,6 @@ private:
     ImageLoader* image_loader_;
     QList<VfsNode> images_;
     qsizetype current_index_ = 0;
-    OpenAt open_at_ = OpenAt::First;
 };
 ```
 
@@ -1049,7 +1051,7 @@ public:
 #### 5.1 預覽模式（PreviewPanel）
 
 **核心功能**：
-- 單張圖片翻頁瀏覽，看完最後一張時前往下一個資料夾或壓縮檔
+- 單張圖片翻頁瀏覽，看完最後一張時前往下一個資料夾或壓縮檔（可設定為回到第一張或停在最後一張）
 - 6 種顯示方式：
   - 原始大小（1:1）
   - 符合視窗寬度
@@ -1131,8 +1133,8 @@ public:
 1. 依閱讀順序逐頁處理
 2. 橫向圖片（寬大於高）單獨成一組
 3. 開啟「封面單頁」時，第一頁單獨成一組
-4. 被「位移一頁」標記的頁面單獨成一組
-5. 其餘頁面與下一頁成一組；下一頁若屬於第 2 或第 4 項，本頁單獨成一組
+4. 被「位移一頁」標記的頁面，前面插入一張空白頁；空白頁與一般的頁面一樣配對
+5. 其餘頁面與下一頁成一組；下一頁若屬於第 2 項，本頁單獨成一組
 6. 由右至左閱讀時，同一組的第一頁顯示在右側
 
 **頁面尺寸**：配對需要知道每一頁是否為橫向，而前面的跨頁圖會影響後面所有頁的配對，因此在背景讀取所有頁面的檔頭。尚未取得時先暫定為直向，取得後重新配對，並保持目前顯示的頁面不變。
@@ -1333,6 +1335,7 @@ const auto spreads = PagePairing::Pair(page_sizes,
     },
     "preview_mode": {
       "display_mode": "fit_window",    // "original_size", "fit_width", "fit_height", "fit_window", "double_page_ltr", "double_page_rtl"
+      "at_last_page": "next_folder",   // 翻過最後一頁時："next_folder"（前往下一個資料夾，預設）, "first_page"（回到第一頁）, "stay"（停在最後一頁）
       "interpolation": "auto",         // "auto"（預設）, "nearest", "bilinear", "bicubic", "lanczos"
       "animation_autoplay": true,      // GIF／WebP 動畫自動播放
       "animation_loop": true,          // GIF／WebP 動畫循環播放
@@ -1416,8 +1419,8 @@ const auto spreads = PagePairing::Pair(page_sizes,
       "rename": "F2"
     },
     "preview_mode": {
-      "page_left": "Left",             // 向左翻頁：意思依閱讀方向，由右至左時是下一頁
-      "page_right": "Right",           // 向右翻頁
+      "next_image": "Right",           // 下一頁（不受閱讀方向影響）
+      "previous_image": "Left",        // 上一頁
       "page_down": "Space",            // 往下一個畫面：頁面比視窗大時先捲動，到底時翻到下一頁
       "page_up": "Shift+Space",
       "scroll_down": "Down",
@@ -1425,8 +1428,8 @@ const auto spreads = PagePairing::Pair(page_sizes,
       "first_image": "Home",
       "last_image": "End",
       "go_to_page": "Ctrl+G",
-      "folder_left": "Ctrl+Left",      // 向左切換資料夾：意思依閱讀方向，由右至左時是下一個資料夾
-      "folder_right": "Ctrl+Right",
+      "next_folder": "Ctrl+Right",     // 下一個資料夾（不受閱讀方向影響）
+      "previous_folder": "Ctrl+Left",
       "toggle_control_bars": "Tab",    // 顯示或隱藏控制列
       "rotate_clockwise": "R",
       "rotate_counterclockwise": "Shift+R",
@@ -1435,7 +1438,7 @@ const auto spreads = PagePairing::Pair(page_sizes,
       "zoom_fit": "Ctrl+0",
       "zoom_original": "Ctrl+1",
       "toggle_double_page": "D",
-      "shift_page_pairing": "Shift+D",
+      "shift_page_pairing": "Shift+D", // 位移一頁：在目前這一頁前面插入空白頁，再按一次取消
       "switch_display_mode": "M",
       "switch_interpolation": "I"
     },
@@ -1478,7 +1481,7 @@ const auto spreads = PagePairing::Pair(page_sizes,
 
 #### 7.3 設定介面（SettingsDialog）
 
-- 頁簽：外觀、縮圖、預覽（M7：顯示方式、閱讀方向、滑鼠、滑桿的縮圖、控制列的隱藏）、檔案操作、快速鍵（`ShortcutsPage`，見「快速鍵管理系統」）、進階；之後的節點在用到時加上內插演算法、動畫、雙頁等
+- 頁簽：外觀、縮圖、預覽（M7：顯示方式、閱讀方向、滑鼠、翻過最後一頁時、滑桿的縮圖、控制列的隱藏）、檔案操作、快速鍵（`ShortcutsPage`，見「快速鍵管理系統」）、進階；之後的節點在用到時加上內插演算法、動畫、雙頁等
 - 改了立即套用，只有「關閉」按鈕：寫入 `Settings` 並通知主視窗，主視窗只套用改變的部分（主題會重新排版整個介面）；介面的字體大小例外，關閉設定時才套用，設定對話框不會在調整時跟著變大；0.5 秒後存檔，連續改變只存一次，結束程式時立即存檔。每次改變寫入記錄檔（設定的名稱與新的值）
 - `Settings` 的寫入函式把值限制在有效的範圍內，之後讀出的一定是寫入的值
 - 數字的設定（字體大小除外）以滑桿在固定的級距間選擇，不直接輸入；級距集中在 `core/SettingSteps`，縮圖面板的 Ctrl+滾輪 也用同一組。拖動時只更新旁邊的值，放開或以方向鍵調整時才套用；settings.json 中不在級距上的值仍然有效，滑桿停在最接近的一級並顯示實際的值
@@ -1545,13 +1548,13 @@ enum class KeyAction {
     MoveToTrash,            // 移到資源回收筒
 
     // 預覽模式（部分動作也用於閱讀模式）
-    PageLeft,               // 向左翻頁：意思依閱讀方向，由右至左時是下一頁
-    PageRight,
+    NextImage,              // 下一頁（不受閱讀方向影響）
+    PreviousImage,
     FirstImage,
     LastImage,
     GoToPage,               // 跳到指定頁（也用於閱讀模式）
-    FolderLeft,             // 向左切換資料夾：意思依閱讀方向
-    FolderRight,
+    NextFolder,             // 下一個資料夾（也用於閱讀模式）
+    PreviousFolder,
     ToggleControlBars,      // 顯示或隱藏控制列（也用於閱讀模式）
     RotateClockwise,
     RotateCounterclockwise,
@@ -1560,7 +1563,7 @@ enum class KeyAction {
     ZoomFit,
     ZoomOriginal,
     ToggleDoublePage,
-    ShiftPagePairing,       // 位移一頁（修正雙頁配對錯位）
+    ShiftPagePairing,       // 位移一頁：插入空白頁（修正雙頁配對錯位）
     SwitchDisplayMode,
     SwitchInterpolation,
 
@@ -1580,9 +1583,7 @@ enum class KeyAction {
     PageDown,
     PageUp,
     ScrollToTop,
-    ScrollToBottom,
-    NextFolder,
-    PreviousFolder
+    ScrollToBottom
 };
 
 enum class KeyContext {
@@ -2070,9 +2071,9 @@ class TaskScheduler {
 **2.1 預覽模式基礎**：
 1. 實作 PreviewPanel 基本架構（QAbstractScrollArea）
 2. 實作單頁顯示（原始大小、符合視窗寬度／高度／視窗）
-3. 實作翻頁：鍵盤，以及滑鼠滾輪與點擊左半、右半（依設定）；方向鍵與點擊依閱讀方向
+3. 實作翻頁：鍵盤，以及滑鼠滾輪與點擊左半、右半（依設定）；方向鍵與點擊固定，不受閱讀方向影響
 4. 實作拖曳平移、縮放（Ctrl＋滾輪，或依設定）與旋轉
-5. 與 ContentNavigator 整合：看完最後一張時前往下一個資料夾或壓縮檔
+5. 與 ContentNavigator 整合：看完最後一張時前往下一個資料夾或壓縮檔（可設定為回到第一張或停在最後一張）
 6. 將快速鍵系統整合到預覽模式
 7. 讀取失敗時的錯誤佔位畫面
 8. 狀態列（頁碼、檔名、縮放比例）與跳頁（狀態列上方的頁面滑桿、跳到第 N 頁）
@@ -2405,13 +2406,20 @@ class TaskScheduler {
 
 ---
 
-**文件版本**：2.28
-**最後更新**：2026-11-18
+**文件版本**：2.29
+**最後更新**：2026-11-19
 **狀態**：第二階段開發中，進度見 [roadmap.md](roadmap.md)
 
 **更新說明**：
 
-**v2.28（本次更新）**：
+**v2.29（本次更新）**：
+- M7 驗收時負責人提出的變更：
+  - 翻頁的按鍵與點擊固定，不受閱讀方向影響：→、← 是下一頁、上一頁，Ctrl+→、Ctrl+← 是下一個、上一個資料夾，點擊右半是下一頁；快速鍵的名稱改回 `next_image`、`previous_image`、`next_folder`、`previous_folder`（v2.26 改以方向命名）。閱讀方向只決定內容的順序：雙頁時兩頁的左右，以及比視窗寬的頁面從哪一邊開始（M7-02）
+  - 翻過最後一頁時可以設定：前往下一個資料夾（預設）、回到第一頁、停在最後一頁；往前翻過第一頁時，前往上一個資料夾的第一頁（原本是最後一頁），或停在第一頁（M7-03）
+  - 縮圖模式選取一張圖片時，狀態列顯示圖片的尺寸（M7-04）
+  - 雙頁的「位移一頁」改為在這一頁前面插入空白頁，這一頁顯示在它該在的那一側；可以插入好幾處，單頁顯示時略過（M7-01，M13）
+
+**v2.28**：
 - 依 M7（預覽模式）的實作更新：5.1 的實作要點（不顯示捲軸、`PageGeometry`、`PageLoader`、控制列浮動時頁面不移動）；目錄樹加上 `DisplayMode`、`ReadingDirection`、`PageGeometry`、`PageLoader`、`PageSlider`、`PageSliderPreview`、`GoToPageDialog`、`ElidedLabel`，設定對話框的頁簽加上「預覽」
 
 **v2.27**：
