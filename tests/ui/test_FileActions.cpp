@@ -141,6 +141,7 @@ private slots:
     void previewMode_delete_deletesThePageShown();
     void previewMode_copyImage_copiesThePageShown();
     void previewMode_undo_onlyADeletionAndShowsItsImage();
+    void previewMode_undoFolderDeletion_showsNoPage();
     void delete_confirmed_movesToTrashAndSelectsTheNextItem();
     void delete_runsInTheBackground_andTheFileActionsWait();
     void delete_cancelled_deletesNothing();
@@ -904,6 +905,23 @@ void TestFileActions::previewMode_undo_onlyADeletionAndShowsItsImage()
     QCOMPARE(restored.count(), 1);
     QCOMPARE(restored.first().first().value<VfsPath>().host, Data(QStringLiteral("05.png")));
     QVERIFY(!Action("action_global_undo")->isEnabled());  // the rename is next
+}
+
+void TestFileActions::previewMode_undoFolderDeletion_showsNoPage()
+{
+    // A folder deleted in the thumbnail mode is put back from the preview
+    // mode: it is no page to show.
+    shell_.trash_folder = Trash();
+    NavigateAndWait();
+    Select({0});  // Vol 1
+    DeleteAndWait();
+    QVERIFY(!QFileInfo::exists(Data(QStringLiteral("Vol 1"))));
+    actions_->SetPreviewMode(true);
+    actions_->SetPreviewPage(NodeNamed(QStringLiteral("05.png")));
+    QSignalSpy restored(actions_.get(), &FileActions::ImageRestored);
+    UndoAndWait();
+    QVERIFY(QFileInfo::exists(Data(QStringLiteral("Vol 1"))));
+    QCOMPARE(restored.count(), 0);
 }
 
 void TestFileActions::delete_confirmed_movesToTrashAndSelectsTheNextItem()

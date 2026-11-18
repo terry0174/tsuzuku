@@ -169,7 +169,8 @@ signals:
     // The actions changed a setting (asking before moving to the trash).
     void SettingsChanged();
     // In the preview mode, an image put back in the folder shown by undoing
-    // its deletion: to be shown.
+    // its deletion: to be shown. The first, when several were; none when only
+    // folders or other files were.
     void ImageRestored(const tsuzuku::VfsPath& path);
 
 private:

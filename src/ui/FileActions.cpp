@@ -25,6 +25,7 @@
 #include "utils/Paths.h"
 #include "utils/TaskScheduler.h"
 #include "vfs/ContentNavigator.h"
+#include "vfs/VfsNode.h"
 
 namespace tsuzuku {
 
@@ -601,8 +602,17 @@ void FileActions::OnUndoFinished(const UndoResult& result, const QString& folder
         }
     }
     RefreshSelecting(here);
-    if (preview_ && !here.isEmpty()) {
-        emit ImageRestored(VfsPath{here.first(), QString()});
+    if (!preview_) {
+        return;
+    }
+    // The first image put back is shown; not a folder or another file deleted
+    // in the thumbnail mode.
+    for (const QString& path : here) {
+        const QFileInfo info(path);
+        if (info.isFile() && KindFromFileName(info.fileName()) == NodeKind::Image) {
+            emit ImageRestored(VfsPath{path, QString()});
+            break;
+        }
     }
 }
 
