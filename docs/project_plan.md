@@ -118,9 +118,18 @@ v2.2 以前規劃以 libvips 解碼與縮放。建立建置設定時才發現，
 
 **頁碼與跳頁**：
 - 狀態列顯示「第 x / y 頁」、檔名與縮放比例；雙頁時顯示兩頁的頁碼（例如「第 4–5 / 180 頁」）
-- 以頁面滑桿或「跳到第 N 頁」快速跳頁
+- 以頁面滑桿或「跳到第 N 頁」快速跳頁。頁面滑桿是狀態列上方獨立的一列，橫跨整個寬度；方向依閱讀方向（由右至左時第一頁在右端）
+- 拖曳頁面滑桿時，在滑桿上方顯示目標頁與前後頁的縮圖：目標頁在正中間、比較大，前後頁的張數依視窗的寬度，每張標上頁碼；可在設定中關閉（M7 規劃時負責人提出）
 
-**控制列的隱藏**：設定中可以讓上方的控制列（選單列與工具列）與下方的控制列（狀態列）隱藏，多出看圖的空間。隱藏時，滑鼠移到畫面的上方（下方）邊緣，或按快速鍵，才以浮動的方式覆蓋在圖片上顯示，不改變中間的版面。包含哪些列、預設值、快速鍵、與全螢幕的關係，在 M7 規劃時決定。閱讀模式有自己的一組設定。
+**翻頁的方向**：方向鍵、點擊與頁面滑桿依閱讀方向，由右至左時 ←、點擊左半是下一頁；Space、PageDown、滾輪、Home、End 不受閱讀方向影響。
+
+**進入與離開**：在縮圖模式雙擊圖片、按 Enter 或 1 進入；Esc、Backspace、返回（Alt+←）或 2 回到縮圖模式，並選取剛才看的圖片。
+
+**旋轉**：向右、向左旋轉 90 度，只轉目前這一頁，翻頁後恢復，不改變檔案。
+
+**工具列**：加上顯示方式、縮小、放大與全螢幕的按鈕；縮圖模式也有縮小、放大（改變縮圖大小）與全螢幕。
+
+**控制列的隱藏**：上方的控制列（選單列與工具列）與下方的控制列（頁面滑桿與狀態列）各自可以設定為自動隱藏，預設一律顯示。隱藏時多出看圖的空間；滑鼠移到畫面的上方（下方）邊緣停留片刻，或按 Tab，才以浮動的方式覆蓋在圖片上顯示，不改變中間的版面。全螢幕時一律自動隱藏。閱讀模式有自己的一組設定。細節見 [M7-preview-mode.md](milestones/M7-preview-mode.md)。
 
 **內插演算法**：
 - 自動（預設）：縮小時用面積平均，放大時用雙三次
@@ -133,7 +142,8 @@ v2.2 以前規劃以 libvips 解碼與縮放。建立建置設定時才發現，
 - 可播放動畫
 - 可選擇自動播放或手動播放
 - 可選擇是否循環播放
-- 顯示目前影格／總影格數
+- 顯示目前影格／總影格數與幀率
+- 控制項的位置（M7 規劃時暫定）：播放／暫停按鈕在工具列，影格與幀率在狀態列；M12 實作時再評估是否改為浮在圖片上的專用控制列
 
 **讀取失敗**：
 - 在畫面上顯示錯誤原因（檔案路徑、偵測到的格式、錯誤訊息），不略過、不中斷瀏覽
@@ -237,8 +247,9 @@ v2.2 以前規劃以 libvips 解碼與縮放。建立建置設定時才發現，
 
 ### 6. 滑鼠操作
 
-- **滾輪**（預覽模式）：翻頁或縮放，可在設定中選擇；按住 Ctrl 時為另一種
-- **點擊**（預覽模式）：點擊畫面左右側翻頁（可關閉）。方向依閱讀方向決定：由右至左時，點擊左側為下一頁
+- **滾輪**（預覽模式）：翻頁或縮放，可在設定中選擇；按住 Ctrl 時為另一種。翻頁時，頁面比視窗高（或寬）就先捲動，到底之後再翻頁
+- **點擊**（預覽模式）：點擊畫面的左半、右半翻頁（可關閉）。方向依閱讀方向決定：由右至左時，點擊左半為下一頁
+- **雙擊**（預覽模式）：關閉點擊翻頁時切換全螢幕；點擊翻頁開啟時沒有作用（連點兩下就是翻兩頁）
 - **拖曳**：放大時平移畫面；拖曳不會觸發點擊翻頁
 - **閱讀模式**：滾輪捲動
 
@@ -262,7 +273,7 @@ v2.2 以前規劃以 libvips 解碼與縮放。建立建置設定時才發現，
 
 ### 9. 檔案操作
 
-預覽模式（目前的圖片）、閱讀模式（目前的頁面）與縮圖模式（選取的項目）都可以使用：
+縮圖模式對選取的項目，可以使用以下全部。預覽模式只對目前的圖片提供在檔案總管中顯示、複製到剪貼簿、移到資源回收筒（之後顯示下一張）與復原刪除（M7 規劃時負責人決定）；閱讀模式（目前的頁面）在 M14 規劃時決定：
 - 在檔案總管中顯示（macOS 為 Finder）：開啟所在的資料夾並選取這些項目；縮圖模式什麼都沒選時開啟目前的資料夾
 - 複製圖片到剪貼簿（選單上是「複製到剪貼簿」，與檔案的「複製」區分）：剪貼簿一次只能放一張圖片，縮圖模式中只對目前的項目（有焦點框的那一個）
 - 以外部程式開啟（預設為系統關聯的程式，可在設定中指定）：選取多個時每個各開一次，超過 10 個時先確認
@@ -1040,9 +1051,9 @@ public:
   - 雙頁（由右至左）
 - 4 種內插演算法，預設為「自動」
 - 鍵盤翻頁
-- 滑鼠：滾輪翻頁或縮放、點擊左右側翻頁（依設定）
+- 滑鼠：滾輪翻頁或縮放、點擊左半或右半翻頁（依設定）
 - 拖曳平移
-- 狀態列顯示頁碼，可用頁面滑桿或「跳到第 N 頁」跳頁
+- 狀態列顯示頁碼，可用頁面滑桿（狀態列上方獨立的一列）或「跳到第 N 頁」跳頁；拖曳滑桿時顯示前後頁的縮圖
 
 **實作要點**：
 - 繼承 `QAbstractScrollArea`，在 viewport 的 `paintEvent` 中繪製；放大後以捲軸與拖曳平移
@@ -1051,6 +1062,7 @@ public:
 - 雙頁模式由 `PagePairing`（見 5.4）決定哪些頁面並排，再並排繪製兩張圖片
 - 點擊與拖曳以移動距離區分（`QApplication::startDragDistance()`），平移時不會誤觸翻頁
 - 頁面滑桿：拖曳時只更新顯示的目標頁碼，放開後才載入該頁，避免拖曳途中解碼大量圖片
+- 拖曳時的縮圖（`PageSliderPreview`）向 `ThumbnailService` 要縮圖，與縮圖模式共用背景工作與記憶體快取；每次只要看得到的幾張，拖曳經過的不產生
 
 #### 5.2 縮圖模式（ThumbnailPanel）
 
@@ -1313,7 +1325,10 @@ const auto spreads = PagePairing::Pair(page_sizes,
       "display_mode": "fit_window",    // "original_size", "fit_width", "fit_height", "fit_window", "double_page_ltr", "double_page_rtl"
       "interpolation": "auto",         // "auto"（預設）, "nearest", "bilinear", "bicubic", "lanczos"
       "animation_autoplay": true,      // GIF／WebP 動畫自動播放
-      "animation_loop": true           // GIF／WebP 動畫循環播放
+      "animation_loop": true,          // GIF／WebP 動畫循環播放
+      "slider_thumbnails": true,       // 拖曳頁面滑桿時顯示目標頁與前後頁的縮圖
+      "auto_hide_top_bar": false,      // 上方的控制列（選單列與工具列）自動隱藏
+      "auto_hide_bottom_bar": false    // 下方的控制列（頁面滑桿與狀態列）自動隱藏
     },
     "thumbnail_mode": {
       "thumbnail_size": 200,           // 縮圖的大小（邏輯像素）：64, 80, 96, 128, 160, 200, 256, 320, 400, 512
@@ -1331,7 +1346,7 @@ const auto spreads = PagePairing::Pair(page_sizes,
   },
   "mouse": {
     "preview_wheel": "turn_page",      // "turn_page"（翻頁）, "zoom"（縮放）；按住 Ctrl 時為另一種
-    "preview_click_to_turn": true      // 點擊畫面左右側翻頁
+    "preview_click_to_turn": true      // 點擊畫面的左半、右半翻頁
   },
   "file_operations": {
     "confirm_move_to_trash": true,     // 移到資源回收筒前先確認
@@ -1391,13 +1406,18 @@ const auto spreads = PagePairing::Pair(page_sizes,
       "rename": "F2"
     },
     "preview_mode": {
-      "next_image": "Right",
-      "previous_image": "Left",
+      "page_left": "Left",             // 向左翻頁：意思依閱讀方向，由右至左時是下一頁
+      "page_right": "Right",           // 向右翻頁
+      "page_down": "Space",            // 往下一個畫面：頁面比視窗大時先捲動，到底時翻到下一頁
+      "page_up": "Shift+Space",
+      "scroll_down": "Down",
+      "scroll_up": "Up",
       "first_image": "Home",
       "last_image": "End",
       "go_to_page": "Ctrl+G",
-      "next_folder": "Ctrl+Right",
-      "previous_folder": "Ctrl+Left",
+      "folder_left": "Ctrl+Left",      // 向左切換資料夾：意思依閱讀方向，由右至左時是下一個資料夾
+      "folder_right": "Ctrl+Right",
+      "toggle_control_bars": "Tab",    // 顯示或隱藏控制列
       "rotate_clockwise": "R",
       "rotate_counterclockwise": "Shift+R",
       "zoom_in": "Ctrl+=",
@@ -1440,7 +1460,7 @@ const auto spreads = PagePairing::Pair(page_sizes,
 - **preview_mode**：預覽模式專用
 - **thumbnail_mode**：縮圖模式專用
 - **reading_mode**：閱讀模式專用
-- 每個快速鍵都可以由使用者自訂
+- 每個快速鍵都可以由使用者自訂；固定的按鍵除外：縮圖模式中數字鍵盤的 Enter（開啟），預覽模式的 Esc（回到縮圖模式，全螢幕時先離開全螢幕）、PageDown、PageUp（下一頁、上一頁）
 - 模式快速鍵不可與全域快速鍵重複；不同模式之間可以重複（見「快速鍵管理系統」）
 - 支援組合鍵：Ctrl、Shift、Alt、Meta；macOS 上 Qt 會把 Ctrl 對應到 Command 鍵、Meta 對應到 Control 鍵
 - 支援特殊鍵：F1–F12、Home、End、PageUp、PageDown、Space 等
@@ -1448,7 +1468,7 @@ const auto spreads = PagePairing::Pair(page_sizes,
 
 #### 7.3 設定介面（SettingsDialog）
 
-- 頁簽：外觀、縮圖、檔案操作、快速鍵（`ShortcutsPage`，見「快速鍵管理系統」）、進階；之後的節點在用到時加上滑鼠、雙頁等
+- 頁簽：外觀、縮圖、預覽（M7：顯示方式、閱讀方向、滑鼠、滑桿的縮圖、控制列的隱藏）、檔案操作、快速鍵（`ShortcutsPage`，見「快速鍵管理系統」）、進階；之後的節點在用到時加上內插演算法、動畫、雙頁等
 - 改了立即套用，只有「關閉」按鈕：寫入 `Settings` 並通知主視窗，主視窗只套用改變的部分（主題會重新排版整個介面）；介面的字體大小例外，關閉設定時才套用，設定對話框不會在調整時跟著變大；0.5 秒後存檔，連續改變只存一次，結束程式時立即存檔。每次改變寫入記錄檔（設定的名稱與新的值）
 - `Settings` 的寫入函式把值限制在有效的範圍內，之後讀出的一定是寫入的值
 - 數字的設定（字體大小除外）以滑桿在固定的級距間選擇，不直接輸入；級距集中在 `core/SettingSteps`，縮圖面板的 Ctrl+滾輪 也用同一組。拖動時只更新旁邊的值，放開或以方向鍵調整時才套用；settings.json 中不在級距上的值仍然有效，滑桿停在最接近的一級並顯示實際的值
@@ -1515,13 +1535,14 @@ enum class KeyAction {
     MoveToTrash,            // 移到資源回收筒
 
     // 預覽模式（部分動作也用於閱讀模式）
-    NextImage,
-    PreviousImage,
+    PageLeft,               // 向左翻頁：意思依閱讀方向，由右至左時是下一頁
+    PageRight,
     FirstImage,
     LastImage,
     GoToPage,               // 跳到指定頁（也用於閱讀模式）
-    NextFolder,
-    PreviousFolder,
+    FolderLeft,             // 向左切換資料夾：意思依閱讀方向
+    FolderRight,
+    ToggleControlBars,      // 顯示或隱藏控制列（也用於閱讀模式）
     RotateClockwise,
     RotateCounterclockwise,
     ZoomIn,
@@ -1543,13 +1564,15 @@ enum class KeyAction {
     IncreaseSize,
     DecreaseSize,
 
-    // 閱讀模式
+    // 閱讀模式（捲動與往下、往上一個畫面也用於預覽模式）
     ScrollDown,
     ScrollUp,
     PageDown,
     PageUp,
     ScrollToTop,
-    ScrollToBottom
+    ScrollToBottom,
+    NextFolder,
+    PreviousFolder
 };
 
 enum class KeyContext {
@@ -1629,13 +1652,13 @@ QAction* fullscreen = shortcuts.CreateAction(KeyContext::Global, KeyAction::Togg
 QObject::connect(fullscreen, &QAction::triggered, main_window, &MainWindow::ToggleFullscreen);
 
 // 模式動作：加到預覽面板，只在預覽面板取得焦點時有效
-QAction* next = shortcuts.CreateAction(KeyContext::PreviewMode, KeyAction::NextImage, preview_panel);
-QObject::connect(next, &QAction::triggered, preview_panel, &PreviewPanel::NextImage);
+QAction* first = shortcuts.CreateAction(KeyContext::PreviewMode, KeyAction::FirstImage, preview_panel);
+QObject::connect(first, &QAction::triggered, preview_panel, &PreviewPanel::FirstImage);
 
 // 自訂快速鍵
-const QKeySequence sequence = QKeySequence::fromString(QStringLiteral("Ctrl+N"));
+const QKeySequence sequence = QKeySequence::fromString(QStringLiteral("Ctrl+Home"));
 if (shortcuts.GetConflicts(KeyContext::PreviewMode, sequence).isEmpty()) {
-    shortcuts.BindShortcut(KeyContext::PreviewMode, KeyAction::NextImage, sequence);
+    shortcuts.BindShortcut(KeyContext::PreviewMode, KeyAction::FirstImage, sequence);
 }
 ```
 
@@ -2037,14 +2060,17 @@ class TaskScheduler {
 **2.1 預覽模式基礎**：
 1. 實作 PreviewPanel 基本架構（QAbstractScrollArea）
 2. 實作單頁顯示（原始大小、符合視窗寬度／高度／視窗）
-3. 實作翻頁：鍵盤，以及滑鼠滾輪與點擊左右側（依設定）
-4. 實作拖曳平移與縮放（Ctrl＋滾輪，或依設定）
+3. 實作翻頁：鍵盤，以及滑鼠滾輪與點擊左半、右半（依設定）；方向鍵、點擊與頁面滑桿依閱讀方向
+4. 實作拖曳平移、縮放（Ctrl＋滾輪，或依設定）與旋轉
 5. 與 ContentNavigator 整合：看完最後一張時前往下一個資料夾或壓縮檔
 6. 將快速鍵系統整合到預覽模式
 7. 讀取失敗時的錯誤佔位畫面
-8. 狀態列（頁碼、檔名、縮放比例）與跳頁（頁面滑桿、跳到第 N 頁）
-9. 基本的全螢幕：F11 切換，全螢幕時隱藏選單列與狀態列，按 Esc 離開（由第四階段提前：完成第二階段後就開始日常試用，看圖時需要全螢幕）
+8. 狀態列（頁碼、檔名、縮放比例）與跳頁（狀態列上方的頁面滑桿、跳到第 N 頁）
+9. 基本的全螢幕：F11 切換，全螢幕時控制列自動隱藏，按 Esc 離開（由第四階段提前：完成第二階段後就開始日常試用，看圖時需要全螢幕）
 10. 控制列的隱藏：設定中可以讓預覽模式上方、下方的控制列隱藏，滑鼠移到邊緣或按快速鍵時以浮動的方式顯示，不改變中間的版面（第一階段的階段驗收時負責人提出）
+11. 拖曳頁面滑桿時顯示目標頁與前後頁的縮圖，可在設定中關閉（M7 規劃時負責人提出）
+12. 預覽模式的檔案操作：在檔案總管中顯示、複製到剪貼簿、移到資源回收筒、復原刪除
+13. 工具列的看圖按鈕（顯示方式、縮小、放大、全螢幕），以及設定的「預覽」頁簽（含滑鼠的選項，由 4.2-5 提前）
 
 **2.2 快取**：
 1. 實作 ImageCache（LRU 快取）
@@ -2073,7 +2099,7 @@ class TaskScheduler {
 4. Windows 當機傾印（minidump）
 
 **交付項目**：
-- 預覽模式可翻頁看圖，支援 4 種單頁顯示方式；狀態列顯示頁碼，可用滑桿或輸入頁碼跳頁
+- 預覽模式可翻頁看圖，支援 4 種單頁顯示方式；狀態列顯示頁碼，可用滑桿或輸入頁碼跳頁，拖曳滑桿時看得到前後頁的縮圖
 - 可以全螢幕看圖（F11 切換，Esc 離開）
 - 滑鼠滾輪與點擊翻頁依設定運作
 - 可開啟 ZIP/CBZ，日文（Shift-JIS）與中文（Big5）檔名正確顯示
@@ -2152,7 +2178,7 @@ class TaskScheduler {
 2. 最佳化模式切換效能
 3. 全域快速鍵處理
 4. 快速鍵設定介面的匯入與匯出、搜尋（編輯、錄製、衝突偵測與重設在第一階段完成，見 1.3-5）
-5. 設定介面加入滑鼠操作與雙頁規則的選項
+5. 設定介面加入雙頁規則的選項（滑鼠操作的選項提前到 M7，見 2.1-13）
 6. 全螢幕的細部調整，例如滑鼠游標自動隱藏、各模式在全螢幕時的行為（基本的全螢幕在第二階段完成）
 7. 外觀的細部調整（配色與深色模式在第一階段完成，見 1.3-7）
 
@@ -2369,13 +2395,21 @@ class TaskScheduler {
 
 ---
 
-**文件版本**：2.25
+**文件版本**：2.26
 **最後更新**：2026-11-18
 **狀態**：第二階段開發中，進度見 [roadmap.md](roadmap.md)
 
 **更新說明**：
 
-**v2.25（本次更新）**：
+**v2.26（本次更新）**：
+- 依 M7（預覽模式）的計畫更新（負責人確認，兩輪討論）：
+  - 畫面：工具列加上看圖的按鈕；頁面滑桿是狀態列上方獨立的一列，拖曳時顯示目標頁與前後頁的縮圖（新需求，2.1-11；設定 `viewer.preview_mode.slider_thumbnails`）
+  - 控制列的隱藏的細節：上方是選單列與工具列，下方是頁面滑桿與狀態列，各自設定（`auto_hide_top_bar`、`auto_hide_bottom_bar`），Tab 顯示或隱藏，全螢幕時一律自動隱藏
+  - 翻頁：方向鍵、點擊（改為左半、右半）與頁面滑桿依閱讀方向；預覽模式的方向鍵動作改以方向命名（`page_left`、`page_right`、`folder_left`、`folder_right`）；新的預覽模式動作 `page_down`、`page_up`、`scroll_down`、`scroll_up`、`toggle_control_bars`；關閉點擊翻頁時雙擊切換全螢幕；Esc、PageDown、PageUp 是固定的按鍵
+  - 進入與離開預覽模式；旋轉；預覽模式的檔案操作只有四項（2.1-12）；工具列的按鈕與設定的「預覽」頁簽，滑鼠的選項由 4.2-5 提前（2.1-13）
+  - 動畫（M12）：狀態列加上幀率；控制項的位置暫定為播放／暫停在工具列，影格與幀率在狀態列
+
+**v2.25**：
 - 第一階段的階段驗收（重新規劃，負責人提出）：預覽模式與閱讀模式的控制列可以設定為隱藏，滑鼠移到邊緣或按快速鍵時以浮動、覆蓋的方式顯示，不改變中間的版面（2.1-10 在 M7、4.1-10 在 M14；細節在 M7 規劃時決定）
 - 第一階段完成（v0.1.0），狀態改為第二階段開發中
 
