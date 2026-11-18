@@ -1,4 +1,5 @@
 #include <QApplication>
+#include <QBuffer>
 #include <QContextMenuEvent>
 #include <QCoreApplication>
 #include <QImage>
@@ -92,6 +93,18 @@ private:
     QSemaphore gate_;
 };
 
+// A PNG file of an image of size, in one colour.
+QByteArray Png(QSize size)
+{
+    QImage image(size, QImage::Format_RGB32);
+    image.fill(QColor(30, 200, 60));
+    QByteArray data;
+    QBuffer buffer(&data);
+    buffer.open(QIODevice::WriteOnly);
+    image.save(&buffer, "PNG");
+    return data;
+}
+
 // The pixels a widget shows, to compare with an image.
 QImage Pixels(QWidget& widget)
 {
@@ -135,6 +148,7 @@ private slots:
     void cleanup();
     void showPage_listedImage_isShownWithItsPageNumber();
     void showPage_beforeTheLocationIsListed_findsItsPageOnceListed();
+    void showPage_beforeThePanelIsShown_isScaledForTheSizeShown();
     void showPage_slowPage_saysLoadingAfterAMoment();
     void showPage_anotherPage_keepsThePageBeforeUntilReady();
     void showPage_brokenImage_isShownAsFailed();
@@ -304,6 +318,31 @@ void TestPreviewPanel::showPage_beforeTheLocationIsListed_findsItsPageOnceListed
     QVERIFY(ready.wait(kTimeoutMs));
     QCOMPARE(panel->GetPageIndex(), 2);
     QCOMPARE(panel->GetPageCount(), 4);
+}
+
+void TestPreviewPanel::showPage_beforeThePanelIsShown_isScaledForTheSizeShown()
+{
+    // An image opened from the command line is loaded before the window is
+    // shown: the page is not scaled for the size of the hidden panel, which
+    // is not known yet. Larger than any panel at first, it is scaled down
+    // whatever that is.
+    const VfsPath large = PathOf(QStringLiteral("large.png"));
+    backend_->AddFile(large.host, Png(QSize(1280, 960)));
+    PreviewPanel panel(*navigator_, *loader_, *scheduler_);
+    QSignalSpy shown(&panel, &PreviewPanel::PageShown);
+    {
+        const DecodeGate gate(*scheduler_);
+        panel.ShowPage(large);
+        panel.resize(320, 240);  // the page fits at 25%
+        panel.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&panel));
+    }
+    QVERIFY(shown.wait(kTimeoutMs));
+    const QSize scaled = panel.GetScaledImage().size();
+    QVERIFY2(
+        scaled.isEmpty() || scaled == QSize(320, 240),
+        qPrintable(QStringLiteral("scaled to %1x%2").arg(scaled.width()).arg(scaled.height())));
+    QTRY_COMPARE_WITH_TIMEOUT(panel.GetScaledImage().size(), QSize(320, 240), kTimeoutMs);
 }
 
 void TestPreviewPanel::showPage_slowPage_saysLoadingAfterAMoment()

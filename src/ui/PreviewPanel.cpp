@@ -771,9 +771,15 @@ void PreviewPanel::UpdateCursor()
 
 void PreviewPanel::Load()
 {
-    // The loader scales the page for the viewport as it is now.
+    // The loader scales the page for the viewport as it is now. Before the
+    // panel is shown (an image opened from the command line), its size is not
+    // known yet: the page comes whole, and is scaled once it is shown.
     geometry_.SetViewport(GetViewRect().size(), devicePixelRatio());
-    loader_.Load(path_, geometry_);
+    PageGeometry shown = geometry_;
+    if (!isVisible()) {
+        shown.SetViewport(QSize(), devicePixelRatio());
+    }
+    loader_.Load(path_, shown);
     requested_size_ = QSize();
     loading_delay_.start();
 }
