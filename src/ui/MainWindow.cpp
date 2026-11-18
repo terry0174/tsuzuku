@@ -184,7 +184,15 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     });
     connect(thumbnails_, &ThumbnailPanel::ContextMenuRequested, this,
             &MainWindow::OnContextMenuRequested);
-    connect(preview_, &PreviewPanel::LeaveRequested, this, &MainWindow::LeavePreview);
+    // Esc: out of full screen first, then back to the thumbnails.
+    connect(preview_, &PreviewPanel::LeaveRequested, this, [this] {
+        if (isFullScreen()) {
+            ToggleFullScreen();
+        } else {
+            LeavePreview();
+        }
+    });
+    connect(preview_, &PreviewPanel::FullScreenRequested, this, &MainWindow::ToggleFullScreen);
     connect(preview_, &PreviewPanel::NoPages, this, &MainWindow::LeavePreview);
     connect(preview_, &PreviewPanel::PageChanged, this, &MainWindow::UpdateLocationField);
     connect(preview_, &PreviewPanel::PageShown, this, &MainWindow::FinishOpeningPreview);
@@ -294,17 +302,32 @@ void MainWindow::changeEvent(QEvent* event)
     if (event->type() == QEvent::FontChange && toolbar_ != nullptr) {
         UpdateToolBarIconSize();
     }
+    if (event->type() == QEvent::WindowStateChange && full_screen_ != nullptr) {
+        full_screen_->setChecked(isFullScreen());
+    }
     QMainWindow::changeEvent(event);
 }
 
 void MainWindow::closeEvent(QCloseEvent* event)
 {
-    settings_.SetWindowGeometry(saveGeometry());
+    settings_.SetWindowGeometry(isFullScreen() ? geometry_before_full_screen_ : saveGeometry());
     if (!navigator_.GetLocation().host.isEmpty()) {
         settings_.SetLastLocation(navigator_.GetLocation());
     }
     SaveSettings();
     QMainWindow::closeEvent(event);
+}
+
+void MainWindow::keyPressEvent(QKeyEvent* event)
+{
+    // Esc that nothing in the window took (the thumbnails): out of full
+    // screen. The preview mode's goes out of it first (LeaveRequested).
+    if (event->key() == Qt::Key_Escape && event->modifiers() == Qt::NoModifier && isFullScreen()) {
+        ToggleFullScreen();
+        event->accept();
+        return;
+    }
+    QMainWindow::keyPressEvent(event);
 }
 
 void MainWindow::dragEnterEvent(QDragEnterEvent* event)
@@ -453,6 +476,8 @@ void MainWindow::CreateActions()
     modes_->addAction(thumbnail_mode_);
     connect(thumbnail_mode_, &QAction::triggered, this, &MainWindow::LeavePreview);
     full_screen_ = make(KeyAction::ToggleFullscreen, tr("&Full Screen"));
+    full_screen_->setCheckable(true);  // checked while it is (changeEvent())
+    connect(full_screen_, &QAction::triggered, this, &MainWindow::ToggleFullScreen);
     back_to_thumbnails_ =
         new QAction(tr("Back to &Thumbnails") + u'\t' +
                         QKeySequence(Qt::Key_Escape).toString(QKeySequence::NativeText),
@@ -983,6 +1008,16 @@ void MainWindow::LeavePreview()
     UpdateNavigationActions();
     UpdateLocationField();
     UpdateModeWidgets();
+}
+
+void MainWindow::ToggleFullScreen()
+{
+    if (!isFullScreen()) {
+        geometry_before_full_screen_ = saveGeometry();
+    }
+    // Only the full screen state changes: a maximized window stays so under
+    // it, and is maximized again after.
+    setWindowState(windowState() ^ Qt::WindowFullScreen);
 }
 
 void MainWindow::FinishOpeningPreview()

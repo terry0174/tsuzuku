@@ -153,6 +153,11 @@ private slots:
     void viewMenu_modeItems_checkTheModeShown();
     void displayModeMenu_followsAndSetsTheDisplayMode();
     void previewContextMenu_hasTheViewingItems();
+    void fullScreen_toggled_comesBackToTheWindowAsItWas();
+    void fullScreen_escapeInThePreviewMode_leavesFullScreenFirst();
+    void fullScreen_escapeInTheThumbnailMode_leavesIt();
+    void fullScreen_doubleClickWithoutClickToTurn_togglesIt();
+    void fullScreen_closed_savesTheWindowAsItWasBefore();
     void sortMenu_savedOrder_isCheckedAndChangesOrder();
     void shortcuts_changedInSettings_areApplied();
     void mouseSideButtons_overStatusBar_moveBackAndForward();
@@ -1655,6 +1660,96 @@ void TestMainWindow::previewContextMenu_hasTheViewingItems()
                           "action_global_copy_image", "action_global_move_to_trash"}));
     Action(window, "actionBackToThumbnails")->trigger();
     QVERIFY(!window.IsPreviewMode());
+}
+
+void TestMainWindow::fullScreen_toggled_comesBackToTheWindowAsItWas()
+{
+    // docs/milestones/M7-preview-mode.md, 全螢幕: F11, the toolbar button and
+    // the menus are this action; back from full screen, a maximized window
+    // is maximized again.
+    MainWindow window(*settings_, paths_);
+    window.showMaximized();
+    QVERIFY(QTest::qWaitForWindowActive(&window));
+    QAction* full_screen = Action(window, "action_global_toggle_fullscreen");
+    QVERIFY(full_screen->isCheckable());
+    QVERIFY(!full_screen->isChecked());
+    full_screen->trigger();
+    QTRY_VERIFY(window.isFullScreen());
+    QVERIFY(full_screen->isChecked());
+    full_screen->trigger();
+    QTRY_VERIFY(!window.isFullScreen());
+    QVERIFY(window.isMaximized());
+    QVERIFY(!full_screen->isChecked());
+    // The key.
+    List(window)->setFocus();
+    QTest::keyClick(List(window), Qt::Key_F11);
+    QTRY_VERIFY(window.isFullScreen());
+    QTest::keyClick(List(window), Qt::Key_F11);
+    QTRY_VERIFY(!window.isFullScreen());
+    QVERIFY(window.isMaximized());
+}
+
+void TestMainWindow::fullScreen_escapeInThePreviewMode_leavesFullScreenFirst()
+{
+    MainWindow window(*settings_, paths_);
+    EnterPreviewAt(window, 2);
+    Action(window, "action_global_toggle_fullscreen")->trigger();
+    QTRY_VERIFY(window.isFullScreen());
+    QTest::keyClick(Preview(window), Qt::Key_Escape);
+    QTRY_VERIFY(!window.isFullScreen());
+    QVERIFY(window.IsPreviewMode());
+    QTest::keyClick(Preview(window), Qt::Key_Escape);  // then back to the thumbnails
+    QVERIFY(!window.IsPreviewMode());
+}
+
+void TestMainWindow::fullScreen_escapeInTheThumbnailMode_leavesIt()
+{
+    // The thumbnail mode can be full screen too, with its bars.
+    MainWindow window(*settings_, paths_);
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    ShowWithFocusInList(window);
+    Action(window, "action_global_toggle_fullscreen")->trigger();
+    QTRY_VERIFY(window.isFullScreen());
+    QVERIFY(window.menuBar()->isVisible());
+    QVERIFY(window.statusBar()->isVisible());
+    QTest::keyClick(List(window), Qt::Key_Escape);
+    QTRY_VERIFY(!window.isFullScreen());
+}
+
+void TestMainWindow::fullScreen_doubleClickWithoutClickToTurn_togglesIt()
+{
+    // docs/milestones/M7-preview-mode.md, 滑鼠: when a click does not turn
+    // the page.
+    MainWindow window(*settings_, paths_);
+    EnterPreviewAt(window, 2);
+    Preview(window)->SetClickToTurn(false);
+    QWidget* page = Preview(window)->viewport();
+    const QPoint middle = page->rect().center();
+    QTest::mouseDClick(page, Qt::LeftButton, Qt::NoModifier, middle);
+    QTest::mouseRelease(page, Qt::LeftButton, Qt::NoModifier, middle);
+    QTRY_VERIFY(window.isFullScreen());
+    QTest::mouseDClick(page, Qt::LeftButton, Qt::NoModifier, middle);
+    QTest::mouseRelease(page, Qt::LeftButton, Qt::NoModifier, middle);
+    QTRY_VERIFY(!window.isFullScreen());
+}
+
+void TestMainWindow::fullScreen_closed_savesTheWindowAsItWasBefore()
+{
+    // The next start is not full screen.
+    {
+        MainWindow window(*settings_, paths_);
+        window.resize(640, 480);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        Action(window, "action_global_toggle_fullscreen")->trigger();
+        QTRY_VERIFY(window.isFullScreen());
+        window.close();
+    }
+    MainWindow window(*settings_, paths_);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    QVERIFY(!window.isFullScreen());
+    QCOMPARE(window.size(), QSize(640, 480));
 }
 
 void TestMainWindow::sortMenu_savedOrder_isCheckedAndChangesOrder()

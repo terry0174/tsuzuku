@@ -123,6 +123,7 @@ protected:
 
     void changeEvent(QEvent* event) override;
     void closeEvent(QCloseEvent* event) override;
+    void keyPressEvent(QKeyEvent* event) override;
     void dragEnterEvent(QDragEnterEvent* event) override;
     void dropEvent(QDropEvent* event) override;
     bool eventFilter(QObject* watched, QEvent* event) override;
@@ -154,6 +155,9 @@ private:
     void FinishOpeningPreview();
     // The location field: the location, or the image in the preview mode.
     void UpdateLocationField();
+    // Full screen (docs/milestones/M7-preview-mode.md, 全螢幕), or back to
+    // the window as it was, maximized or not.
+    void ToggleFullScreen();
     // The preview mode's bars (docs/milestones/M7-preview-mode.md, 圖 1): the
     // page slider in a row of its own above the status bar, and in the status
     // bar the page number, the name of the image and the zoom.
@@ -225,6 +229,9 @@ private:
     ElidedLabel* page_name_ = nullptr;
     QLabel* zoom_ = nullptr;
 
+    // The window before full screen: saved when closed while full screen,
+    // so that the next start is not.
+    QByteArray geometry_before_full_screen_;
     bool opening_last_location_ = false;
     // From entering the preview mode until its page is shown and its location
     // listed: LoadingFinished() is due.

@@ -237,7 +237,7 @@ QToolButton {
 QToolButton:hover {
     background: {hover};
 }
-QToolButton:pressed {
+QToolButton:pressed, QToolButton:checked {
     background: {pressed};
 }
 QToolButton:disabled {
