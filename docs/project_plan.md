@@ -490,6 +490,9 @@ tsuzuku/
 │   │   ├── FileJob.h/cpp                 # 在背景執行緒執行長時間的檔案操作（複製、移動、刪除、復原），進度送回視窗
 │   │   ├── UndoHistory.h/cpp             # 可以復原的檔案操作（重新命名、移到資源回收筒、複製、移動）與反向的操作
 │   │   ├── ThemePreference.h             # 配色的選擇（深色、淺色、跟著系統）
+│   │   ├── DisplayMode.h                 # 預覽模式的顯示方式（原始大小、符合視窗寬度、高度、符合視窗）
+│   │   ├── ReadingDirection.h            # 閱讀方向（由右至左、由左至右）
+│   │   ├── PageGeometry.h/cpp            # 預覽模式的頁面大小與位置：顯示方式、縮放的級距、旋轉、捲動，以實體像素計算
 │   │   ├── PagePairing.h/cpp             # 雙頁配對規則（預覽模式）
 │   │   ├── KeyboardShortcutManager.h/cpp # 快速鍵管理（QAction／QKeySequence）
 │   │   └── KeyAction.h/cpp               # 快速鍵動作與情境列舉，以及在設定檔中的名稱
@@ -535,7 +538,8 @@ tsuzuku/
 │   │   ├── ColorManagement.h/cpp         # ICC 色彩描述檔轉 sRGB（QColorSpace）
 │   │   ├── Resampler.h/cpp               # 縮放（Qt 平滑縮放、stb_image_resize2）
 │   │   ├── ImageCache.h/cpp              # 圖片快取
-│   │   └── ThumbnailService.h/cpp        # 縮圖：排程、記憶體中的快取、資料夾封面
+│   │   ├── ThumbnailService.h/cpp        # 縮圖：排程、記憶體中的快取、資料夾封面
+│   │   └── PageLoader.h/cpp              # 預覽模式的頁面：在背景讀取、解碼並縮小到畫面上的大小
 │   ├── library/                          # 書架、書籤與閱讀進度
 │   │   ├── Library.h/cpp                 # 書架（收藏清單）
 │   │   ├── Manga.h/cpp                   # 書架中的漫畫項目
@@ -543,14 +547,18 @@ tsuzuku/
 │   │   ├── ProgressStore.h/cpp           # 閱讀進度（自動記錄）
 │   │   └── LibraryScanner.h/cpp          # 資料夾掃描
 │   ├── ui/                               # 使用者介面（Qt Widgets）
-│   │   ├── MainWindow.h/cpp              # 主視窗（QMainWindow + QStackedWidget，處理拖放）
+│   │   ├── MainWindow.h/cpp              # 主視窗（QMainWindow + QStackedWidget，處理拖放；預覽模式的頁面滑桿、狀態列、控制列的隱藏、全螢幕）
 │   │   ├── AboutDialog.h/cpp             # 「關於」對話框（版本、環境資訊、資料位置）
 │   │   ├── Appearance.h/cpp              # 套用字體大小與外觀（Fusion 樣式、調色盤、樣式表、深淺色）
 │   │   ├── Icons.h/cpp                   # 介面的圖示：依配色著色的 SVG（QIconEngine）
 │   │   ├── Screenshot.h/cpp              # 把視窗存成 PNG（--screenshot，供 AI 檢查畫面）
 │   │   ├── Theme.h/cpp                   # 色票（VS Code 的 Dark Modern、Light Modern）、調色盤與樣式表
 │   │   ├── ErrorText.h/cpp               # 讀取失敗的原因（翻譯過的文字）：縮圖的提示、錯誤佔位畫面與錯誤清單共用
-│   │   ├── PreviewPanel.h/cpp            # 預覽模式面板
+│   │   ├── PreviewPanel.h/cpp            # 預覽模式面板：繪製、翻頁、平移與縮放、滑鼠與快速鍵、錯誤佔位畫面、畫面上的提示
+│   │   ├── PageSlider.h/cpp              # 預覽模式的頁面滑桿（點一下跳到那裡、拖曳時只更新頁碼）
+│   │   ├── PageSliderPreview.h/cpp       # 拖曳頁面滑桿時的縮圖（向 ThumbnailService 要）
+│   │   ├── GoToPageDialog.h/cpp          # 跳到指定頁的對話框
+│   │   ├── ElidedLabel.h/cpp             # 太長時在中間以「…」省略的標籤（狀態列的檔名）
 │   │   ├── ThumbnailPanel.h/cpp          # 縮圖模式面板（QListView）
 │   │   ├── ThumbnailModel.h/cpp          # 縮圖資料模型（QAbstractListModel）
 │   │   ├── ThumbnailDelegate.h/cpp       # 縮圖格子繪製（QStyledItemDelegate）
@@ -559,7 +567,7 @@ tsuzuku/
 │   │   ├── FileProgressDialog.h/cpp      # 檔案操作的進度對話框（超過 0.5 秒才出現，可以取消）
 │   │   ├── ReadingPanel.h/cpp            # 閱讀模式面板
 │   │   ├── LibraryPanel.h/cpp            # 書架面板
-│   │   ├── SettingsDialog.h/cpp          # 設定對話框（頁簽：外觀、縮圖、檔案操作、快速鍵、進階；之後加上滑鼠等）
+│   │   ├── SettingsDialog.h/cpp          # 設定對話框（頁簽：外觀、縮圖、預覽、檔案操作、快速鍵、進階）
 │   │   ├── ShortcutsPage.h/cpp           # 設定對話框的快速鍵頁簽
 │   │   ├── ImageInfoDialog.h/cpp         # 圖片資訊對話框
 │   │   ├── ErrorListPanel.h/cpp          # 錯誤清單面板
@@ -602,7 +610,7 @@ tsuzuku/
 ├── scripts/                              # 開發用的腳本
 │   ├── build.cmd                         # 在任何命令列建置、測試、格式化、clang-cl 檢查（Windows）
 │   ├── clang-check.ps1                   # CI 之前以 clang-cl 檢查全部原始碼（build.cmd clang-check）
-│   └── make-test-folders.ps1             # 產生驗收用的測試資料夾（M3、M5）
+│   └── make-test-folders.ps1             # 產生驗收用的測試資料夾（M3、M5、M7）
 ├── .clang-format                         # 程式碼格式
 ├── CLAUDE.md                             # AI 每次對話自動讀取的開發規則與指令
 ├── CMakeLists.txt                        # 主要 CMake 設定
@@ -1056,9 +1064,11 @@ public:
 - 狀態列顯示頁碼，可用頁面滑桿（狀態列上方獨立的一列）或「跳到第 N 頁」跳頁；拖曳滑桿時顯示前後頁的縮圖
 
 **實作要點**：
-- 繼承 `QAbstractScrollArea`，在 viewport 的 `paintEvent` 中繪製；放大後以捲軸與拖曳平移
-- 背景執行緒以 `Resampler` 縮放到目標尺寸，主執行緒只做 1:1 繪製，不在 `paintEvent` 中縮放
-- 快取預載目前頁 ±3 頁
+- 繼承 `QAbstractScrollArea`，在 viewport 的 `paintEvent` 中繪製；放大後以拖曳、按鍵與滾輪平移，不顯示捲軸（以符合視窗寬度顯示時，捲軸佔用寬度會改變顯示的大小）
+- 頁面的大小與位置由 `PageGeometry` 計算：縮放比例以實體像素計算，頁面的左上角對齊實體像素，高解析度螢幕上也以 1:1 繪製
+- 背景執行緒（`PageLoader`）讀取、解碼並縮小到畫面上的大小（Qt 的平滑縮放；M11 的內插演算法改用 `Resampler`），主執行緒只做 1:1 繪製，不在 `paintEvent` 中縮放；100% 以上由原圖繪製看得到的部分
+- 控制列浮動顯示時，頁面依浮動之前的位置與大小排版與繪製，圖片不移動、不重新縮放
+- 快取預載目前頁 ±3 頁（M8）
 - 雙頁模式由 `PagePairing`（見 5.4）決定哪些頁面並排，再並排繪製兩張圖片
 - 點擊與拖曳以移動距離區分（`QApplication::startDragDistance()`），平移時不會誤觸翻頁
 - 頁面滑桿：拖曳時只更新顯示的目標頁碼，放開後才載入該頁，避免拖曳途中解碼大量圖片
@@ -2395,13 +2405,16 @@ class TaskScheduler {
 
 ---
 
-**文件版本**：2.27
+**文件版本**：2.28
 **最後更新**：2026-11-18
 **狀態**：第二階段開發中，進度見 [roadmap.md](roadmap.md)
 
 **更新說明**：
 
-**v2.27（本次更新）**：
+**v2.28（本次更新）**：
+- 依 M7（預覽模式）的實作更新：5.1 的實作要點（不顯示捲軸、`PageGeometry`、`PageLoader`、控制列浮動時頁面不移動）；目錄樹加上 `DisplayMode`、`ReadingDirection`、`PageGeometry`、`PageLoader`、`PageSlider`、`PageSliderPreview`、`GoToPageDialog`、`ElidedLabel`，設定對話框的頁簽加上「預覽」
+
+**v2.27**：
 - M7 計畫確認時的修正（負責人提出）：頁面滑桿與拖曳時的縮圖一律由左至右，不受閱讀方向影響；動畫不顯示幀率（v2.26 加上的，負責人說明不需要）
 
 **v2.26**：
