@@ -193,6 +193,7 @@ private slots:
     void thumbnails_failedImages_areReportedAndClearedOnNavigation();
     void isLoading_untilTheFirstScreenIsShown();
     void isLoading_openedImage_untilItsPageIsShown();
+    void isLoading_previewLeftWhileOpening_finishesWithTheThumbnails();
 
 private:
     // Shows window with the item at row of 作品A (an image) in the preview
@@ -2419,6 +2420,27 @@ void TestMainWindow::isLoading_openedImage_untilItsPageIsShown()
     QCOMPARE(finished.count(), 1);
     QVERIFY(!Preview(window)->GetPage().path.host.isEmpty());
     QVERIFY(window.GetNavigator().GetItems().size() > 0);
+}
+
+void TestMainWindow::isLoading_previewLeftWhileOpening_finishesWithTheThumbnails()
+{
+    // An image opened whose folder has no images once listed (gone, or
+    // another folder gone to meanwhile): the thumbnails show it, and the
+    // loading finishes with them.
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png")});
+    const QString empty = Data(QStringLiteral("空的"));
+    QVERIFY(QDir().mkpath(empty));
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    window.show();
+    QSignalSpy finished(&window, &MainWindow::LoadingFinished);
+    window.OpenPaths({album + QStringLiteral("/001.png")});
+    QVERIFY(window.IsPreviewMode());
+    window.GetNavigator().Navigate(VfsPath{empty, QString()});
+    QTRY_VERIFY(!window.IsPreviewMode());
+    QTRY_COMPARE(finished.count(), 1);
+    QVERIFY(!window.IsLoading());
 }
 
 }  // namespace tsuzuku

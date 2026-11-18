@@ -1211,6 +1211,7 @@ void MainWindow::LeavePreview()
     page_slider_->CancelDrag();  // left while dragging it: the page seen stays
     const VfsPath page = preview_->GetPagePath();
     preview_->Clear();
+    const bool opening = opening_preview_;
     opening_preview_ = false;
     views_->setCurrentWidget(thumbnails_);
     file_actions_->SetPreviewMode(false);
@@ -1221,6 +1222,11 @@ void MainWindow::LeavePreview()
     UpdateNavigationActions();
     UpdateLocationField();
     UpdateModeWidgets();
+    // Left while opening (the folder has no images): the loading finishes
+    // with the thumbnails, now or once their first screen is shown.
+    if (opening && !IsLoading()) {
+        emit LoadingFinished();
+    }
 }
 
 void MainWindow::ToggleFullScreen()
