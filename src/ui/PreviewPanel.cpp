@@ -234,14 +234,18 @@ void PreviewPanel::ScrollUp()
 
 void PreviewPanel::ScreenDown()
 {
-    if (!ScrollScreen(true)) {
+    const QSize view = viewport()->size();
+    if (!ScrollAlong(true, view.height() * (1.0 - kScreenOverlap),
+                     view.width() * (1.0 - kScreenOverlap))) {
         NextPage();
     }
 }
 
 void PreviewPanel::ScreenUp()
 {
-    if (!ScrollScreen(false)) {
+    const QSize view = viewport()->size();
+    if (!ScrollAlong(false, view.height() * (1.0 - kScreenOverlap),
+                     view.width() * (1.0 - kScreenOverlap))) {
         PreviousPage();
     }
 }
@@ -316,10 +320,22 @@ void PreviewPanel::mousePressEvent(QMouseEvent* event)
         return;
     }
     pressed_ = true;
+    moved_far_ = false;
     dragging_ = false;
     press_position_ = event->position().toPoint();
     press_scroll_ = geometry_.GetScroll();
     event->accept();
+}
+
+void PreviewPanel::mouseDoubleClickEvent(QMouseEvent* event)
+{
+    if (event->button() == Qt::LeftButton && !click_to_turn_) {
+        emit FullScreenRequested();
+        event->accept();
+        return;
+    }
+    // Clicking turns the pages: the second click turns again.
+    mousePressEvent(event);
 }
 
 void PreviewPanel::mouseMoveEvent(QMouseEvent* event)
@@ -328,11 +344,12 @@ void PreviewPanel::mouseMoveEvent(QMouseEvent* event)
         QAbstractScrollArea::mouseMoveEvent(event);
         return;
     }
-    // A drag once the mouse moved as far as the system says; a shorter move
-    // is a click (docs/milestones/M7-preview-mode.md, 滑鼠).
+    // Moved as far as the system says, it is no click; over a page larger
+    // than the view, a drag (docs/milestones/M7-preview-mode.md, 滑鼠).
     const QPoint moved = event->position().toPoint() - press_position_;
-    if (!dragging_ && CanPan() && moved.manhattanLength() >= QApplication::startDragDistance()) {
-        dragging_ = true;
+    if (!moved_far_ && moved.manhattanLength() >= QApplication::startDragDistance()) {
+        moved_far_ = true;
+        dragging_ = CanPan();
         UpdateCursor();
     }
     if (dragging_) {
@@ -348,34 +365,61 @@ void PreviewPanel::mouseReleaseEvent(QMouseEvent* event)
         QAbstractScrollArea::mouseReleaseEvent(event);
         return;
     }
+    const bool click = !moved_far_;
     pressed_ = false;
+    moved_far_ = false;
     dragging_ = false;
     UpdateCursor();
     event->accept();
+    if (click && click_to_turn_) {
+        // The left half turns to the page on the left: the next one when the
+        // pages go right to left.
+        if (event->position().x() < viewport()->width() / 2.0) {
+            PageLeft();
+        } else {
+            PageRight();
+        }
+    }
 }
 
 void PreviewPanel::wheelEvent(QWheelEvent* event)
 {
-    if (!event->modifiers().testFlag(Qt::ControlModifier)) {
-        QAbstractScrollArea::wheelEvent(event);
-        return;
-    }
-    // Ctrl+wheel zooms around the mouse, a step for each step of the wheel;
-    // a touchpad's small steps add up to one.
+    // A step for each step of the wheel; a touchpad's small steps add up to
+    // one. Towards the user (a negative delta) is down, to the next page.
     wheel_delta_ += event->angleDelta().y();
     const int steps = wheel_delta_ / QWheelEvent::DefaultDeltasPerStep;
     wheel_delta_ -= steps * QWheelEvent::DefaultDeltasPerStep;
+    event->accept();
+    if (steps == 0) {
+        return;
+    }
+    const bool zoom = event->modifiers().testFlag(Qt::ControlModifier) != wheel_zooms_;
+    if (zoom) {
+        // Around the mouse.
+        for (int i = 0; i < std::abs(steps); ++i) {
+            if (steps > 0) {
+                geometry_.ZoomIn(event->position());
+            } else {
+                geometry_.ZoomOut(event->position());
+            }
+        }
+        OnGeometryChanged();
+        return;
+    }
+    // A page larger than the view scrolls first; at its end, the page turns.
+    // Once it turned, the rest of the steps wait for the next page.
+    const bool forward = steps < 0;
+    const double horizontal_step = std::max(kMinScrollStep, viewport()->width() / 10.0);
     for (int i = 0; i < std::abs(steps); ++i) {
-        if (steps > 0) {
-            geometry_.ZoomIn(event->position());
-        } else {
-            geometry_.ZoomOut(event->position());
+        if (!ScrollAlong(forward, GetScrollStep(), horizontal_step)) {
+            if (forward) {
+                NextPage();
+            } else {
+                PreviousPage();
+            }
+            break;
         }
     }
-    if (steps != 0) {
-        OnGeometryChanged();
-    }
-    event->accept();
 }
 
 void PreviewPanel::paintEvent(QPaintEvent* /*event*/)
@@ -513,7 +557,7 @@ void PreviewPanel::OnGeometryChanged()
     viewport()->update();
 }
 
-bool PreviewPanel::ScrollScreen(bool forward)
+bool PreviewPanel::ScrollAlong(bool forward, double vertical_step, double horizontal_step)
 {
     const QPointF max = geometry_.GetMaxScroll();
     const QPointF scroll = geometry_.GetScroll();
@@ -521,14 +565,14 @@ bool PreviewPanel::ScrollScreen(bool forward)
     if (max.y() > 0) {
         // Down (up) a tall page. A page also wider than the view (at a large
         // zoom) is not gone along sideways: at its bottom the page turns.
-        const double step = viewport()->height() * (1.0 - kScreenOverlap);
-        target.setY(std::clamp(scroll.y() + (forward ? step : -step), 0.0, max.y()));
+        target.setY(
+            std::clamp(scroll.y() + (forward ? vertical_step : -vertical_step), 0.0, max.y()));
     } else if (max.x() > 0) {
         // Along a wide page, in the reading direction: leftwards when the
         // pages go right to left.
         const bool leftwards = (GetReadingDirection() == ReadingDirection::RightToLeft) == forward;
-        const double step = viewport()->width() * (1.0 - kScreenOverlap);
-        target.setX(std::clamp(scroll.x() + (leftwards ? -step : step), 0.0, max.x()));
+        target.setX(std::clamp(scroll.x() + (leftwards ? -horizontal_step : horizontal_step), 0.0,
+                               max.x()));
     }
     if (std::abs(target.x() - scroll.x()) < 0.5 && std::abs(target.y() - scroll.y()) < 0.5) {
         return false;  // at the end already

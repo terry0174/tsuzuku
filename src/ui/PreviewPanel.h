@@ -118,6 +118,15 @@ public:
     // A page asked for is not shown yet.
     bool IsLoading() const { return loader_.IsLoading(); }
 
+    // The mouse (docs/milestones/M7-preview-mode.md, 滑鼠). The wheel turns
+    // the pages, scrolling a page larger than the view first, unless it zooms
+    // (mouse.preview_wheel); Ctrl+wheel does the other. Clicking the left or
+    // right half turns the page by the reading direction, unless that is off
+    // (mouse.preview_click_to_turn); then a double-click asks for the full
+    // screen.
+    void SetWheelZooms(bool zooms) { wheel_zooms_ = zooms; }
+    void SetClickToTurn(bool turn) { click_to_turn_ = turn; }
+
     // What is shown (tests): the notice on the page ("Loading…"), the page
     // loaded, the image drawn for it, and where.
     QString GetNotice() const { return notice_; }
@@ -134,10 +143,13 @@ signals:
     void NoPages();
     // Esc: back to the thumbnails.
     void LeaveRequested();
+    // A double-click on the page, while clicking does not turn the pages.
+    void FullScreenRequested();
 
 protected:
     bool event(QEvent* event) override;
     void keyPressEvent(QKeyEvent* event) override;
+    void mouseDoubleClickEvent(QMouseEvent* event) override;
     void mouseMoveEvent(QMouseEvent* event) override;
     void mousePressEvent(QMouseEvent* event) override;
     void mouseReleaseEvent(QMouseEvent* event) override;
@@ -163,8 +175,10 @@ private:
     void ClearNotice();
     // The page moved or changed size: scaled again if needed, drawn again.
     void OnGeometryChanged();
-    // Scrolls a screen on (back) in the page; false at its end.
-    bool ScrollScreen(bool forward);
+    // Scrolls on (back) in the page: down a page taller than the view by
+    // vertical_step, or along one only wider by horizontal_step, in the
+    // reading direction. False at its end.
+    bool ScrollAlong(bool forward, double vertical_step, double horizontal_step);
     // How far ↓ and ↑ scroll.
     double GetScrollStep() const;
     QPointF GetViewportCentre() const;
@@ -205,12 +219,15 @@ private:
     OpenAt open_at_ = OpenAt::None;    // a folder gone to, not listed yet
     std::map<KeyAction, QAction*> actions_;
     // The left button: where it was pressed and the scroll then; whether it
-    // moved far enough to drag the page.
+    // moved too far for a click, and drags the page.
     bool pressed_ = false;
+    bool moved_far_ = false;
     bool dragging_ = false;
     QPoint press_position_;
     QPointF press_scroll_;
     int wheel_delta_ = 0;  // a touchpad's small steps, until they make a step of the wheel
+    bool wheel_zooms_ = false;
+    bool click_to_turn_ = true;
 };
 
 }  // namespace tsuzuku

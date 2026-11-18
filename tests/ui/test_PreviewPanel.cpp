@@ -41,6 +41,16 @@ VfsPath PathOf(const QString& name)
     return PathIn(kFolder, name);
 }
 
+// Turns the mouse wheel over panel at position by delta: 120 for a step,
+// negative towards the user (down).
+void Wheel(QAbstractScrollArea& panel, int delta, Qt::KeyboardModifiers modifiers = {},
+           QPointF position = QPointF(10, 10))
+{
+    QWheelEvent event(position, panel.viewport()->mapToGlobal(position), QPoint(), QPoint(0, delta),
+                      Qt::NoButton, modifiers, Qt::NoScrollPhase, false);
+    QApplication::sendEvent(panel.viewport(), &event);
+}
+
 // Gives the keys to panel as when the program runs: its window active, the
 // focus in it.
 bool Focus(QWidget& panel)
@@ -151,6 +161,14 @@ private slots:
     void rotate_keys_turnThePageUntilItIsTurned();
     void paint_turnedPage_drawsItTurnedClockwise();
     void zoom_turningThePage_endsIt();
+    void wheel_fittingPage_turnsAPagePerStep();
+    void wheel_tallPage_scrollsThenTurns();
+    void wheel_widePage_scrollsInTheReadingDirection();
+    void wheel_zoomSetting_zoomsAndCtrlWheelTurns();
+    void click_halves_turnByTheReadingDirection_data();
+    void click_halves_turnByTheReadingDirection();
+    void click_turningOff_doesNotTurnAndDoubleClickAsksForFullScreen();
+    void doubleClick_clickToTurn_turnsTwoPages();
 
 private:
     // Lists folder and waits until it is.
@@ -642,20 +660,14 @@ void TestPreviewPanel::ctrlWheel_zoomsAroundTheMouse()
     const auto panel = MakePanel(QSize(64, 48));  // fits at 100%
     QVERIFY(panel);
     QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
-    const auto wheel = [&panel](int delta) {
-        const QPointF position(16, 12);
-        QWheelEvent event(position, panel->viewport()->mapToGlobal(position), QPoint(),
-                          QPoint(0, delta), Qt::NoButton, Qt::ControlModifier, Qt::NoScrollPhase,
-                          false);
-        QApplication::sendEvent(panel->viewport(), &event);
-    };
-    wheel(60);  // half a step of the wheel, from a touchpad
+    const QPointF mouse(16, 12);
+    Wheel(*panel, 60, Qt::ControlModifier, mouse);  // half a step of the wheel, from a touchpad
     QCOMPARE(panel->GetGeometry().GetScale(), 1.0);
-    wheel(60);
+    Wheel(*panel, 60, Qt::ControlModifier, mouse);
     QCOMPARE(panel->GetGeometry().GetScale(), 1.25);
     // The point under the mouse stays: a quarter of the page in, now 80×60.
     QCOMPARE(panel->GetGeometry().GetScroll(), QPointF(4, 3));
-    wheel(-120);
+    Wheel(*panel, -120, Qt::ControlModifier, mouse);
     QCOMPARE(panel->GetGeometry().GetScale(), 1.0);
 }
 
@@ -786,6 +798,133 @@ void TestPreviewPanel::zoom_turningThePage_endsIt()
     QVERIFY(shown.wait(kTimeoutMs));
     QVERIFY(!panel->GetGeometry().IsZoomedManually());
     QCOMPARE(panel->GetGeometry().GetScale(), 0.5);
+}
+
+void TestPreviewPanel::wheel_fittingPage_turnsAPagePerStep()
+{
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(320, 240));
+    QVERIFY(panel);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("001.jpg")));
+    Wheel(*panel, -120);  // down: the next page
+    QCOMPARE(panel->GetPageIndex(), 1);
+    Wheel(*panel, -60);  // half a step, from a touchpad
+    QCOMPARE(panel->GetPageIndex(), 1);
+    Wheel(*panel, -60);
+    QCOMPARE(panel->GetPageIndex(), 2);
+    Wheel(*panel, 120);  // up: the page before
+    QCOMPARE(panel->GetPageIndex(), 1);
+    Wheel(*panel, -360);  // three steps at once: one page, the rest wait for it
+    QCOMPARE(panel->GetPageIndex(), 2);
+}
+
+void TestPreviewPanel::wheel_tallPage_scrollsThenTurns()
+{
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(64, 24));
+    QVERIFY(panel);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("001.jpg")));
+    panel->SetDisplayMode(DisplayMode::FitWidth);  // 64×48 in 64×24
+    Wheel(*panel, -120);
+    QCOMPARE(panel->GetGeometry().GetScroll().y(), 20.0);
+    Wheel(*panel, -120);
+    QCOMPARE(panel->GetGeometry().GetScroll().y(), 24.0);  // the bottom
+    QCOMPARE(panel->GetPageIndex(), 0);
+    Wheel(*panel, -120);
+    QCOMPARE(panel->GetPageIndex(), 1);
+}
+
+void TestPreviewPanel::wheel_widePage_scrollsInTheReadingDirection()
+{
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(32, 48));
+    QVERIFY(panel);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("001.jpg")));
+    panel->SetDisplayMode(DisplayMode::FitHeight);  // 64×48 in 32×48, from the right
+    Wheel(*panel, -120);
+    QCOMPARE(panel->GetGeometry().GetScroll().x(), 32.0 - 20.0);  // leftwards
+    Wheel(*panel, -120);
+    QCOMPARE(panel->GetGeometry().GetScroll().x(), 0.0);
+    Wheel(*panel, -120);
+    QCOMPARE(panel->GetPageIndex(), 1);
+}
+
+void TestPreviewPanel::wheel_zoomSetting_zoomsAndCtrlWheelTurns()
+{
+    // mouse.preview_wheel set to zoom: the wheel and Ctrl+wheel swap.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(64, 48));  // fits at 100%
+    QVERIFY(panel);
+    panel->SetWheelZooms(true);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("001.jpg")));
+    QSignalSpy shown(panel.get(), &PreviewPanel::PageShown);
+    Wheel(*panel, -120, Qt::ControlModifier);  // the page fits: the next one
+    QCOMPARE(panel->GetPageIndex(), 1);
+    QVERIFY(shown.wait(kTimeoutMs));
+    Wheel(*panel, 120);
+    QCOMPARE(panel->GetGeometry().GetScale(), 1.25);
+    QCOMPARE(panel->GetPageIndex(), 1);
+}
+
+void TestPreviewPanel::click_halves_turnByTheReadingDirection_data()
+{
+    QTest::addColumn<bool>("right_to_left");
+    QTest::addColumn<int>("left_half");   // the page clicking the left half shows
+    QTest::addColumn<int>("right_half");  // and then the right half
+    QTest::newRow("right to left") << true << 2 << 1;
+    QTest::newRow("left to right") << false << 0 << 1;
+}
+
+void TestPreviewPanel::click_halves_turnByTheReadingDirection()
+{
+    QFETCH(bool, right_to_left);
+    QFETCH(int, left_half);
+    QFETCH(int, right_half);
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(320, 240));
+    QVERIFY(panel);
+    panel->SetReadingDirection(right_to_left ? ReadingDirection::RightToLeft
+                                             : ReadingDirection::LeftToRight);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
+    QTest::mouseClick(panel->viewport(), Qt::LeftButton, {}, QPoint(100, 120));
+    QCOMPARE(panel->GetPageIndex(), left_half);
+    QTest::mouseClick(panel->viewport(), Qt::LeftButton, {}, QPoint(220, 120));
+    QCOMPARE(panel->GetPageIndex(), right_half);
+}
+
+void TestPreviewPanel::click_turningOff_doesNotTurnAndDoubleClickAsksForFullScreen()
+{
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(320, 240));
+    QVERIFY(panel);
+    panel->SetClickToTurn(false);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
+    QSignalSpy full_screen(panel.get(), &PreviewPanel::FullScreenRequested);
+    QTest::mouseClick(panel->viewport(), Qt::LeftButton, {}, QPoint(100, 120));
+    QCOMPARE(panel->GetPageIndex(), 1);
+    QCOMPARE(full_screen.count(), 0);
+    // A double-click is a click, the double-click and a release; QTest sends
+    // the double-click only.
+    QTest::mouseDClick(panel->viewport(), Qt::LeftButton, {}, QPoint(100, 120));
+    QTest::mouseRelease(panel->viewport(), Qt::LeftButton, {}, QPoint(100, 120));
+    QCOMPARE(panel->GetPageIndex(), 1);
+    QCOMPARE(full_screen.count(), 1);
+}
+
+void TestPreviewPanel::doubleClick_clickToTurn_turnsTwoPages()
+{
+    // Each click turns: a double-click is two (docs/milestones/
+    // M7-preview-mode.md, 待確認問題 12).
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(320, 240));
+    QVERIFY(panel);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("001.jpg")));
+    QSignalSpy full_screen(panel.get(), &PreviewPanel::FullScreenRequested);
+    QTest::mouseClick(panel->viewport(), Qt::LeftButton, {}, QPoint(100, 120));
+    QTest::mouseDClick(panel->viewport(), Qt::LeftButton, {}, QPoint(100, 120));
+    QTest::mouseRelease(panel->viewport(), Qt::LeftButton, {}, QPoint(100, 120));
+    QCOMPARE(panel->GetPageIndex(), 2);
+    QCOMPARE(full_screen.count(), 0);
 }
 
 }  // namespace tsuzuku
