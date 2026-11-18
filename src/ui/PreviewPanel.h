@@ -3,6 +3,7 @@
 #include <QAbstractScrollArea>
 #include <QImage>
 #include <QList>
+#include <QSet>
 #include <QSize>
 #include <QString>
 #include <QTimer>
@@ -17,6 +18,7 @@
 #include "vfs/VfsPath.h"
 
 class QAction;
+class QLabel;
 class QPainter;
 
 namespace tsuzuku {
@@ -145,6 +147,9 @@ signals:
     void LeaveRequested();
     // A double-click on the page, while clicking does not turn the pages.
     void FullScreenRequested();
+    // A page could not be shown (for the error list, M10): once for each
+    // page while its location stays.
+    void PageFailed(const tsuzuku::LoadError& error);
 
 protected:
     bool event(QEvent* event) override;
@@ -197,6 +202,11 @@ private:
     int IndexOf(const VfsPath& path) const;
     void DrawPage(QPainter& painter) const;
     void DrawNotice(QPainter& painter) const;
+    // The error placeholder (docs/milestones/M7-preview-mode.md, 圖 5): in
+    // place of a page that could not be shown, why, in text that can be
+    // selected and copied.
+    void CreateErrorView();
+    void ShowError(const LoadError& error);
 
     ContentNavigator& navigator_;
     PageLoader loader_;
@@ -228,6 +238,14 @@ private:
     int wheel_delta_ = 0;  // a touchpad's small steps, until they make a step of the wheel
     bool wheel_zooms_ = false;
     bool click_to_turn_ = true;
+    QWidget* error_view_ = nullptr;  // over the viewport, shown for a page that failed
+    QLabel* error_icon_ = nullptr;
+    QLabel* error_reason_ = nullptr;
+    QLabel* error_name_ = nullptr;
+    QLabel* error_path_ = nullptr;
+    QLabel* error_format_ = nullptr;
+    QLabel* error_detail_ = nullptr;
+    QSet<VfsPath> reported_;  // the pages that failed at this location, reported once
 };
 
 }  // namespace tsuzuku

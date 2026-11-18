@@ -153,6 +153,8 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     connect(preview_, &PreviewPanel::NoPages, this, &MainWindow::LeavePreview);
     connect(preview_, &PreviewPanel::PageChanged, this, &MainWindow::UpdateLocationField);
     connect(preview_, &PreviewPanel::PageShown, this, &MainWindow::FinishOpeningPreview);
+    connect(preview_, &PreviewPanel::PageFailed, this,
+            [this](const LoadError& error) { errors_.Report(error); });
     UpdateNavigationActions();
     qApp->installEventFilter(this);  // the side buttons of the mouse
 

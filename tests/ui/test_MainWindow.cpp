@@ -124,6 +124,7 @@ private slots:
     void previewMode_key1WithoutImages_saysSo();
     void previewMode_fileActions_waitUntilBackInTheThumbnails();
     void previewMode_navigationActions_backAndUpLeaveAndForwardIsOff();
+    void previewMode_failedPage_isReportedToTheErrorCenter();
     void sortMenu_savedOrder_isCheckedAndChangesOrder();
     void shortcuts_changedInSettings_areApplied();
     void mouseSideButtons_overStatusBar_moveBackAndForward();
@@ -956,6 +957,19 @@ void TestMainWindow::previewMode_navigationActions_backAndUpLeaveAndForwardIsOff
     QVERIFY(!Action(window, "action_global_go_forward")->isEnabled());
     QTest::keyClick(Preview(window), Qt::Key_Escape);
     QVERIFY(!Action(window, "action_global_go_back")->isEnabled());  // the first location
+}
+
+void TestMainWindow::previewMode_failedPage_isReportedToTheErrorCenter()
+{
+    // The test images are not real images: the page fails, for the error
+    // list (M10).
+    MainWindow window(*settings_, paths_);
+    QSignalSpy shown(Preview(window), &PreviewPanel::PageShown);
+    OpenAndWait(window, {Data(QStringLiteral("作品A/002.jpg"))});
+    QVERIFY(shown.count() > 0 || shown.wait());
+    const QList<LoadError> errors = window.GetErrorCenter().GetErrors();
+    QCOMPARE(errors.size(), 1);
+    QCOMPARE(errors.first().path.host, Data(QStringLiteral("作品A/002.jpg")));
 }
 
 void TestMainWindow::sortMenu_savedOrder_isCheckedAndChangesOrder()

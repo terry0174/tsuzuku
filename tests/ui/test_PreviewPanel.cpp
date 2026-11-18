@@ -1,6 +1,7 @@
 #include <QApplication>
 #include <QCoreApplication>
 #include <QImage>
+#include <QLabel>
 #include <QRegularExpression>
 #include <QSemaphore>
 #include <QSignalSpy>
@@ -14,6 +15,7 @@
 #include "../vfs/FakeBackend.h"
 #include "core/KeyboardShortcutManager.h"
 #include "image/ImageLoader.h"
+#include "ui/ErrorText.h"
 #include "ui/PreviewPanel.h"
 #include "utils/TaskScheduler.h"
 #include "vfs/ContentNavigator.h"
@@ -169,6 +171,9 @@ private slots:
     void click_halves_turnByTheReadingDirection();
     void click_turningOff_doesNotTurnAndDoubleClickAsksForFullScreen();
     void doubleClick_clickToTurn_turnsTwoPages();
+    void brokenPage_showsWhyItFailedInTextThatCanBeSelected();
+    void brokenPage_pagesStillTurn();
+    void brokenPage_isReportedOncePerVisit();
 
 private:
     // Lists folder and waits until it is.
@@ -925,6 +930,79 @@ void TestPreviewPanel::doubleClick_clickToTurn_turnsTwoPages()
     QTest::mouseRelease(panel->viewport(), Qt::LeftButton, {}, QPoint(100, 120));
     QCOMPARE(panel->GetPageIndex(), 2);
     QCOMPARE(full_screen.count(), 0);
+}
+
+void TestPreviewPanel::brokenPage_showsWhyItFailedInTextThatCanBeSelected()
+{
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(480, 360));
+    QVERIFY(panel);
+    const QWidget* view = panel->findChild<QWidget*>(QStringLiteral("errorView"));
+    QVERIFY(view != nullptr);
+    QVERIFY(!view->isVisible());
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("Decode failed")));
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("004.jpg")));
+    QVERIFY(view->isVisible());
+    QCOMPARE(view->geometry(), panel->viewport()->rect());
+    const LoadError& error = *panel->GetPage().error;
+    const auto text = [&panel](const char* name) {
+        const auto* label = panel->findChild<QLabel*>(QLatin1String(name));
+        return label != nullptr && label->isVisible() ? label->text() : QString();
+    };
+    QCOMPARE(text("errorTitle"), QStringLiteral("This image cannot be shown"));
+    QVERIFY(panel->findChild<QLabel*>(QStringLiteral("errorTitle"))->font().bold());
+    QCOMPARE(text("errorReason"), ReasonText(error));
+    QCOMPARE(text("errorName"), QStringLiteral("004.jpg"));
+    QCOMPARE(text("errorPath"), PathOf(QStringLiteral("004.jpg")).ToDisplayString());
+    QVERIFY(text("errorFormat").contains(QLatin1String("JPEG")));
+    QCOMPARE(text("errorDetail"), Detail(error));
+    for (const QLabel* label : view->findChildren<QLabel*>()) {
+        if (!label->text().isEmpty()) {
+            QVERIFY2(label->textInteractionFlags().testFlag(Qt::TextSelectableByMouse),
+                     qPrintable(label->objectName()));
+        }
+    }
+}
+
+void TestPreviewPanel::brokenPage_pagesStillTurn()
+{
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(320, 240));
+    QVERIFY(panel);
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("Decode failed")));
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("004.jpg")));
+    QWidget* view = panel->findChild<QWidget*>(QStringLiteral("errorView"));
+    QVERIFY(view->isVisible());
+    QSignalSpy shown(panel.get(), &PreviewPanel::PageShown);
+    QTest::mouseClick(view, Qt::LeftButton, {}, QPoint(300, 10));  // on it, beside the text
+    QCOMPARE(panel->GetPageIndex(), 2);  // the right half: the page before
+    QVERIFY(shown.wait(kTimeoutMs));
+    QVERIFY(!view->isVisible());
+    QVERIFY(panel->GetPage().image.has_value());
+}
+
+void TestPreviewPanel::brokenPage_isReportedOncePerVisit()
+{
+    // For the error list (M10): shown again, the page is not reported again
+    // until its folder is left.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(320, 240));
+    QVERIFY(panel);
+    QSignalSpy failed(panel.get(), &PreviewPanel::PageFailed);
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("Decode failed")));
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("004.jpg")));
+    QCOMPARE(failed.count(), 1);
+    QCOMPARE(failed.first().first().value<LoadError>().path, PathOf(QStringLiteral("004.jpg")));
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("003.png")));
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("Decode failed")));
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("004.jpg")));
+    QCOMPARE(failed.count(), 1);
+
+    QVERIFY(NavigateAndWait(kVolume2));
+    QVERIFY(NavigateAndWait(kFolder));
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("Decode failed")));
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("004.jpg")));
+    QCOMPARE(failed.count(), 2);
 }
 
 }  // namespace tsuzuku

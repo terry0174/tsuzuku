@@ -5,16 +5,21 @@
 #include <QColor>
 #include <QEvent>
 #include <QFontMetrics>
+#include <QHBoxLayout>
 #include <QKeyEvent>
+#include <QLabel>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QResizeEvent>
+#include <QVBoxLayout>
 #include <QWheelEvent>
 
 #include <algorithm>
 #include <cmath>
 
 #include "core/KeyboardShortcutManager.h"
+#include "ui/ErrorText.h"
+#include "ui/Icons.h"
 #include "vfs/ContentNavigator.h"
 
 namespace tsuzuku {
@@ -25,6 +30,8 @@ namespace {
 constexpr double kMinScrollStep = 20.0;
 // Space scrolls a screen but this part of it, which stays in view.
 constexpr double kScreenOverlap = 0.1;
+// The error placeholder's icon, in logical pixels.
+constexpr int kErrorIconSize = 48;
 
 }  // namespace
 
@@ -50,6 +57,7 @@ PreviewPanel::PreviewPanel(ContentNavigator& navigator, const ImageLoader& loade
             &PreviewPanel::OnLocationChanged);
     connect(&navigator_, &ContentNavigator::ItemsReady, this, &PreviewPanel::OnItemsReady);
     pages_ = navigator_.GetImages();
+    CreateErrorView();
 }
 
 void PreviewPanel::SetShortcuts(KeyboardShortcutManager& shortcuts)
@@ -277,6 +285,7 @@ void PreviewPanel::Clear()
     scaled_ = QImage();
     requested_size_ = QSize();
     geometry_.SetPage(QSize());
+    error_view_->hide();
     viewport()->update();
 }
 
@@ -440,6 +449,7 @@ void PreviewPanel::OnLocationChanged()
 {
     pages_.clear();
     index_ = -1;
+    reported_.clear();  // the errors of the location left are cleared too
     emit PageChanged();
 }
 
@@ -493,6 +503,11 @@ void PreviewPanel::OnPageLoaded(const LoadedPage& page)
     // start; scaled again if the window changed while it was loading.
     geometry_.SetPage(page_.image ? page_.image->image.size() : QSize());
     OnGeometryChanged();
+    if (page_.error) {
+        ShowError(*page_.error);
+    } else {
+        error_view_->hide();
+    }
     emit PageShown();
 }
 
@@ -621,6 +636,7 @@ void PreviewPanel::Load()
 void PreviewPanel::UpdateViewport()
 {
     geometry_.SetViewport(viewport()->size(), devicePixelRatio());
+    error_view_->setGeometry(viewport()->rect());
     OnGeometryChanged();
 }
 
@@ -654,12 +670,7 @@ int PreviewPanel::IndexOf(const VfsPath& path) const
 void PreviewPanel::DrawPage(QPainter& painter) const
 {
     if (!page_.image) {
-        if (page_.error) {
-            // Until the error placeholder (docs/milestones/M7-preview-mode.md, 圖 5).
-            painter.setPen(palette().color(QPalette::WindowText));
-            painter.drawText(viewport()->rect(), Qt::AlignCenter, tr("This image cannot be shown"));
-        }
-        return;
+        return;  // nothing, or the error placeholder over the viewport
     }
     const QRectF target = geometry_.GetPageRect();
     const int turns = geometry_.GetRotation();
@@ -707,6 +718,74 @@ void PreviewPanel::DrawNotice(QPainter& painter) const
     painter.setPen(Qt::white);
     painter.drawText(box, Qt::AlignCenter, notice_);
     painter.restore();
+}
+
+void PreviewPanel::CreateErrorView()
+{
+    // Over the viewport and see-through: its background and notices show,
+    // and a click beside the text turns the page as anywhere else. The text
+    // takes the clicks, to be selected.
+    error_view_ = new QWidget(viewport());
+    error_view_->setObjectName(QStringLiteral("errorView"));
+    error_view_->hide();
+    const auto text = [this](const char* name) {
+        auto* label = new QLabel(error_view_);
+        label->setObjectName(QLatin1String(name));
+        label->setTextInteractionFlags(Qt::TextSelectableByMouse);
+        label->setWordWrap(true);
+        return label;
+    };
+    error_icon_ = new QLabel(error_view_);
+    error_icon_->setAlignment(Qt::AlignCenter);
+    QLabel* title = text("errorTitle");
+    title->setText(tr("This image cannot be shown"));
+    title->setAlignment(Qt::AlignCenter);
+    // In the style sheet: the application's sets the fonts (ui.font_size).
+    title->setStyleSheet(QStringLiteral("font-weight: bold;"));
+    error_reason_ = text("errorReason");
+    error_name_ = text("errorName");
+    error_path_ = text("errorPath");
+    error_format_ = text("errorFormat");
+    error_detail_ = text("errorDetail");
+
+    // The details in a column, in the middle below the title.
+    auto* details = new QVBoxLayout;
+    for (QLabel* label : {error_reason_, error_name_, error_path_, error_format_, error_detail_}) {
+        details->addWidget(label);
+    }
+    auto* middle = new QHBoxLayout;
+    middle->addStretch(1);
+    middle->addLayout(details, 4);
+    middle->addStretch(1);
+    auto* layout = new QVBoxLayout(error_view_);
+    layout->addStretch();
+    layout->addWidget(error_icon_);
+    layout->addWidget(title);
+    layout->addSpacing(QFontMetrics(font()).height());
+    layout->addLayout(middle);
+    layout->addStretch();
+}
+
+void PreviewPanel::ShowError(const LoadError& error)
+{
+    // Drawn now, in the colours of the theme as it is.
+    error_icon_->setPixmap(ThemedIcon(QStringLiteral("image-error"))
+                               .pixmap(QSize(kErrorIconSize, kErrorIconSize), devicePixelRatio()));
+    error_reason_->setText(ReasonText(error));
+    error_name_->setText(error.path.GetName());
+    error_path_->setText(error.path.ToDisplayString());
+    const QString format = FormatAndDecoder(error);
+    error_format_->setText(format);
+    error_format_->setVisible(!format.isEmpty());
+    const QString detail = Detail(error);
+    error_detail_->setText(detail);
+    error_detail_->setVisible(!detail.isEmpty());
+    error_view_->setGeometry(viewport()->rect());
+    error_view_->show();
+    if (!reported_.contains(error.path)) {
+        reported_.insert(error.path);
+        emit PageFailed(error);
+    }
 }
 
 }  // namespace tsuzuku
