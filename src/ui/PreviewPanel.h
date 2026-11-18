@@ -276,7 +276,7 @@ private:
     // at 100% or more, not drawn.
     QImage scaled_;
     int scaled_turns_ = 0;
-    // The scaling asked for last, not to ask for it twice.
+    // The scaling asked for that has not arrived yet, not to ask for it twice.
     QSize requested_size_;
     int requested_turns_ = 0;
     QTimer loading_delay_;

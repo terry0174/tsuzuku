@@ -157,6 +157,7 @@ private slots:
     void paint_pageAt100Percent_drawsItsPixels();
     void paint_pageScaledDown_drawsTheScaledImage1To1();
     void paint_scaledDownThenOriginalSize_drawsFromTheWholeImage();
+    void zoom_scaledWhileAt100Percent_isScaledAgainWhenBack();
     void resize_smaller_scalesThePageAgain();
     void refresh_imageGone_showsThePageInItsPlace();
     void refresh_lastPageGone_showsTheNewLastPage();
@@ -458,6 +459,27 @@ void TestPreviewPanel::paint_scaledDownThenOriginalSize_drawsFromTheWholeImage()
     const QImage in_view = panel->GetPage().image->image.copy(32, 0, 32, 24);
     const QString difference = PixelDifference(Pixels(*panel->viewport()), in_view);
     QVERIFY2(difference.isEmpty(), qPrintable(difference));
+}
+
+void TestPreviewPanel::zoom_scaledWhileAt100Percent_isScaledAgainWhenBack()
+{
+    // A scaling that arrives once the page is at 100% is not used: back at
+    // its size, the page is scaled again.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(32, 24));  // fits at 50%
+    QVERIFY(panel);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
+    {
+        const DecodeGate gate(*scheduler_);
+        panel->ZoomIn();  // 67%, scaled once the gate opens
+        panel->SetDisplayMode(DisplayMode::OriginalSize);
+    }
+    QVERIFY(scheduler_->WaitForIdle(kTimeoutMs));
+    QCoreApplication::sendPostedEvents();           // the scaling arrives, at 100%
+    panel->SetDisplayMode(DisplayMode::FitWindow);  // 50%, as scaled at first
+    QCOMPARE(panel->GetScaledImage().size(), QSize(32, 24));
+    panel->ZoomIn();
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetScaledImage().size(), QSize(43, 32), kTimeoutMs);
 }
 
 void TestPreviewPanel::resize_smaller_scalesThePageAgain()

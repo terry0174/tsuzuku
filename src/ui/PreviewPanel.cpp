@@ -649,9 +649,12 @@ void PreviewPanel::OnPageLoaded(const LoadedPage& page)
 
 void PreviewPanel::OnPageScaled(const QImage& image, int quarter_turns, QSize size)
 {
+    // Only the scaling asked for last arrives: none is asked for any more,
+    // even if it is not used, and at its size again the page is scaled again.
+    requested_size_ = QSize();
     if (!page_.image || quarter_turns != geometry_.GetRotation() ||
         size != geometry_.GetScaledSize()) {
-        return;  // for a size before: a newer one was asked for
+        return;  // shown at another size since (100% or more)
     }
     // Null when memory ran out: the page is drawn from the whole image.
     scaled_ = image;
