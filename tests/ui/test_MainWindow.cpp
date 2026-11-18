@@ -91,6 +91,7 @@ private slots:
     void toolBar_zoomInTheThumbnailMode_changesTheThumbnailSize();
     void toolBar_zoomInThePreviewMode_zoomsThePage();
     void toolBar_displayModeButton_showsAndSetsTheMode();
+    void toolBar_contextMenu_offersNoWayToHideIt();
     void close_savesWindowGeometry();
     void construct_restoresSavedGeometry();
     void settingsResetNotice_showsBackupFileName();
@@ -447,6 +448,16 @@ void TestMainWindow::toolBar_navigationActions_useTheThemedIcons()
     QCOMPARE(Action(window, "action_global_go_forward")->icon().name(), QStringLiteral("forward"));
     QCOMPARE(Action(window, "action_global_go_up")->icon().name(), QStringLiteral("up"));
     QCOMPARE(Action(window, "action_global_refresh")->icon().name(), QStringLiteral("refresh"));
+}
+
+void TestMainWindow::toolBar_contextMenu_offersNoWayToHideIt()
+{
+    // The control bars are shown and hidden as the settings say
+    // (docs/milestones/M7-preview-mode.md, 控制列的隱藏): no menu of Qt's
+    // hides the toolbar, which they would show again.
+    MainWindow window(*settings_, paths_);
+    const std::unique_ptr<QMenu> menu(window.createPopupMenu());
+    QVERIFY(menu == nullptr);
 }
 
 void TestMainWindow::toolBar_viewingButtons_followTheMode()

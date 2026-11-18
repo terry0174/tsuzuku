@@ -109,6 +109,11 @@ public:
     const ThumbnailService& GetThumbnailService() const;
     const ImageLoader& GetImageLoader() const { return image_loader_; }
 
+    // None: Qt's menu of the toolbars would hide the toolbar, which the
+    // control bars of the preview mode show and hide by the settings
+    // (docs/milestones/M7-preview-mode.md, 控制列的隱藏).
+    QMenu* createPopupMenu() override { return nullptr; }
+
 signals:
     void LoadingFinished();
     // The user chose to restart now, for settings that apply after a
