@@ -52,7 +52,7 @@ PreviewPanel::PreviewPanel(ContentNavigator& navigator, const ImageLoader& loade
     connect(&loading_delay_, &QTimer::timeout, this, &PreviewPanel::OnLoadingDelayElapsed);
     notice_timer_.setSingleShot(true);
     notice_timer_.setInterval(kNoticeMs);
-    connect(&notice_timer_, &QTimer::timeout, this, &PreviewPanel::ClearNotice);
+    connect(&notice_timer_, &QTimer::timeout, this, &PreviewPanel::OnNoticeElapsed);
     connect(&loader_, &PageLoader::PageLoaded, this, &PreviewPanel::OnPageLoaded);
     connect(&loader_, &PageLoader::PageScaled, this, &PreviewPanel::OnPageScaled);
     connect(&navigator_, &ContentNavigator::LocationChanged, this,
@@ -680,7 +680,19 @@ void PreviewPanel::OnPageScaled(const QImage& image, int quarter_turns, QSize si
 
 void PreviewPanel::OnLoadingDelayElapsed()
 {
-    if (loader_.IsLoading()) {
+    // A notice shown for a while (the folder gone to) stays its time:
+    // "Loading…" follows it (OnNoticeElapsed()).
+    if (loader_.IsLoading() && !notice_timer_.isActive()) {
+        ShowNotice(tr("Loading…"), true);
+    }
+}
+
+void PreviewPanel::OnNoticeElapsed()
+{
+    ClearNotice();
+    // The page asked for meanwhile is still loading, past the moment
+    // "Loading…" waits for.
+    if (loader_.IsLoading() && !loading_delay_.isActive()) {
         ShowNotice(tr("Loading…"), true);
     }
 }

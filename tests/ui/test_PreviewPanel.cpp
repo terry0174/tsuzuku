@@ -2,6 +2,7 @@
 #include <QBuffer>
 #include <QContextMenuEvent>
 #include <QCoreApplication>
+#include <QElapsedTimer>
 #include <QImage>
 #include <QLabel>
 #include <QRegularExpression>
@@ -172,6 +173,7 @@ private slots:
     void firstAndLastPage_goToTheEnds();
     void nextPage_lastPage_opensTheNextFolderWithImagesAtItsFirstPage();
     void previousPage_firstPage_opensThePreviousFolderAtItsLastPage();
+    void nextPage_nextFolderSlowToLoad_itsNameStaysItsTime();
     void showPage_whileGoingToTheNextFolder_showsThatPage();
     void nextPage_lastFolder_staysAndSaysSo();
     void previousPage_firstFolder_staysAndSaysSo();
@@ -778,6 +780,28 @@ void TestPreviewPanel::previousPage_firstPage_opensThePreviousFolderAtItsLastPag
     QCOMPARE(panel->GetPageIndex(), 3);
     QCOMPARE(panel->GetNotice(), QStringLiteral("Vol 1"));
     QVERIFY(shown.count() > 0 || shown.wait(kTimeoutMs));
+}
+
+void TestPreviewPanel::nextPage_nextFolderSlowToLoad_itsNameStaysItsTime()
+{
+    // The name of the folder gone to stays its time though its first page
+    // takes long; "Loading…" comes after it.
+    QVERIFY(NavigateAndWait(kVolume2));
+    const auto panel = MakePanel(QSize(320, 240));
+    QVERIFY(panel);
+    QVERIFY(ShowAndWait(*panel, PathIn(kVolume2, QStringLiteral("002.png"))));
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    const DecodeGate gate(*scheduler_);
+    panel->NextPage();
+    QVERIFY(ready.wait(kTimeoutMs));
+    QElapsedTimer shown;
+    shown.start();
+    QCOMPARE(panel->GetNotice(), QStringLiteral("Vol 4"));
+    QTRY_VERIFY_WITH_TIMEOUT(panel->GetNotice() != QStringLiteral("Vol 4"), kTimeoutMs);
+    // Well past the half second after which "Loading…" shows.
+    QVERIFY2(shown.elapsed() >= PreviewPanel::kNoticeMs - PreviewPanel::kLoadingNoticeDelayMs,
+             qPrintable(QString::number(shown.elapsed())));
+    QCOMPARE(panel->GetNotice(), QStringLiteral("Loading…"));
 }
 
 void TestPreviewPanel::showPage_whileGoingToTheNextFolder_showsThatPage()

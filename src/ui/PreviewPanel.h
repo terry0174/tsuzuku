@@ -218,6 +218,9 @@ private:
     void OnPageLoaded(const LoadedPage& page);
     void OnPageScaled(const QImage& image, int quarter_turns, QSize size);
     void OnLoadingDelayElapsed();
+    // A notice shown for a while is over: "Loading…" when the page asked
+    // for has been loading longer than it waits for.
+    void OnNoticeElapsed();
     // Goes to the next (step 1) or previous folder with images, to open at
     // open_at; or says that there is none.
     void GoToFolder(int step, OpenAt open_at);
