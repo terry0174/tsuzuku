@@ -821,7 +821,9 @@ void PreviewPanel::DrawPage(QPainter& painter) const
     const int turns = geometry_.GetRotation();
     painter.save();
     painter.setRenderHint(QPainter::SmoothPixmapTransform);
-    if (!scaled_.isNull() && scaled_turns_ == turns) {
+    // The scaled image is kept at 100% or more, for a smaller size again, but
+    // not drawn: stretched, it would be blurred.
+    if (geometry_.GetScale() < 1.0 && !scaled_.isNull() && scaled_turns_ == turns) {
         if (scaled_.size() == geometry_.GetScaledSize()) {
             // Scaled for the screen: drawn 1:1, on whole physical pixels.
             QImage image = scaled_;

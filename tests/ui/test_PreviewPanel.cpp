@@ -140,6 +140,7 @@ private slots:
     void showPage_brokenImage_isShownAsFailed();
     void paint_pageAt100Percent_drawsItsPixels();
     void paint_pageScaledDown_drawsTheScaledImage1To1();
+    void paint_scaledDownThenOriginalSize_drawsFromTheWholeImage();
     void resize_smaller_scalesThePageAgain();
     void refresh_imageGone_showsThePageInItsPlace();
     void refresh_lastPageGone_showsTheNewLastPage();
@@ -374,6 +375,22 @@ void TestPreviewPanel::paint_pageScaledDown_drawsTheScaledImage1To1()
     QCOMPARE(panel->GetGeometry().GetScale(), 0.5);
     QCOMPARE(panel->GetScaledImage().size(), QSize(32, 24));
     const QString difference = PixelDifference(Pixels(*panel->viewport()), panel->GetScaledImage());
+    QVERIFY2(difference.isEmpty(), qPrintable(difference));
+}
+
+void TestPreviewPanel::paint_scaledDownThenOriginalSize_drawsFromTheWholeImage()
+{
+    // The image scaled down before is not stretched to 100%: the part in view
+    // is drawn from the whole image.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(32, 24));
+    QVERIFY(panel);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
+    QCOMPARE(panel->GetScaledImage().size(), QSize(32, 24));
+    panel->SetDisplayMode(DisplayMode::OriginalSize);  // 64×48 in 32×24, from the top right
+    QCOMPARE(panel->GetGeometry().GetScale(), 1.0);
+    const QImage in_view = panel->GetPage().image->image.copy(32, 0, 32, 24);
+    const QString difference = PixelDifference(Pixels(*panel->viewport()), in_view);
     QVERIFY2(difference.isEmpty(), qPrintable(difference));
 }
 

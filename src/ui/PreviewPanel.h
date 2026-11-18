@@ -271,7 +271,8 @@ private:
     VfsPath path_;     // the page asked for
     LoadedPage page_;  // the page shown
     // The page scaled down for the screen, turned by scaled_turns_. Until a
-    // new size arrives (the window was resized), the one before, stretched.
+    // new size arrives (the window was resized), the one before, stretched;
+    // at 100% or more, not drawn.
     QImage scaled_;
     int scaled_turns_ = 0;
     // The scaling asked for last, not to ask for it twice.
