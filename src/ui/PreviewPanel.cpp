@@ -466,7 +466,7 @@ void PreviewPanel::mousePressEvent(QMouseEvent* event)
     pressed_ = true;
     moved_far_ = false;
     dragging_ = false;
-    press_position_ = event->position().toPoint();
+    press_position_ = event->globalPosition();
     press_scroll_ = geometry_.GetScroll();
     event->accept();
 }
@@ -489,15 +489,17 @@ void PreviewPanel::mouseMoveEvent(QMouseEvent* event)
         return;
     }
     // Moved as far as the system says, it is no click; over a page larger
-    // than the view, a drag (docs/milestones/M7-preview-mode.md, 滑鼠).
-    const QPoint moved = event->position().toPoint() - press_position_;
+    // than the view, a drag (docs/milestones/M7-preview-mode.md, 滑鼠). On
+    // the screen: control bars floating over the page meanwhile move the
+    // panel, not the page.
+    const QPointF moved = event->globalPosition() - press_position_;
     if (!moved_far_ && moved.manhattanLength() >= QApplication::startDragDistance()) {
         moved_far_ = true;
         dragging_ = CanPan();
         UpdateCursor();
     }
     if (dragging_) {
-        geometry_.SetScroll(press_scroll_ - QPointF(moved));
+        geometry_.SetScroll(press_scroll_ - moved);
         viewport()->update();
     }
     event->accept();

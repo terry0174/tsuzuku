@@ -183,6 +183,7 @@ private slots:
     void zoomKeys_stepAndBackToTheDisplayMode();
     void ctrlWheel_zoomsAroundTheMouse();
     void drag_largePage_pansItWithAHand();
+    void drag_panelMovesMeanwhile_pageFollowsOnlyTheMouse();
     void scrollKeys_tallPage_scrollALittle();
     void space_tallPage_scrollsThenTurns();
     void space_widePage_goesInTheReadingDirection();
@@ -982,6 +983,33 @@ void TestPreviewPanel::drag_largePage_pansItWithAHand()
     QCOMPARE(panel->GetGeometry().GetScroll(), QPointF(22, 5));
     QCOMPARE(panel->viewport()->cursor().shape(), Qt::OpenHandCursor);
     QCOMPARE(panel->GetPageIndex(), 1);  // dragging does not turn the page
+}
+
+void TestPreviewPanel::drag_panelMovesMeanwhile_pageFollowsOnlyTheMouse()
+{
+    // Control bars float over the page while it is dragged (the mouse went
+    // near them): the panel is laid out lower, and the page keeps its place;
+    // it moves only as the mouse does.
+    QVERIFY(NavigateAndWait());
+    QWidget window;
+    window.resize(32, 48);
+    auto* panel = new PreviewPanel(*navigator_, *loader_, *scheduler_, &window);
+    panel->setGeometry(0, 0, 32, 24);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
+    panel->SetDisplayMode(DisplayMode::OriginalSize);  // 64×48 in 32×24, from the top right
+    QTest::mousePress(panel->viewport(), Qt::LeftButton, {}, QPoint(5, 5));
+    QTest::mouseMove(panel->viewport(), QPoint(20, 5));
+    QCOMPARE(panel->GetGeometry().GetScroll(), QPointF(17, 0));
+
+    panel->KeepPagePlace(true);
+    panel->setGeometry(0, 10, 32, 14);
+    QTest::mouseMove(panel->viewport(), QPoint(20, -5));  // where it was
+    QCOMPARE(panel->GetGeometry().GetScroll(), QPointF(17, 0));
+    QTest::mouseMove(panel->viewport(), QPoint(20, -8));  // 3 up: the page goes down in it
+    QCOMPARE(panel->GetGeometry().GetScroll(), QPointF(17, 3));
+    QTest::mouseRelease(panel->viewport(), Qt::LeftButton, {}, QPoint(20, -8));
 }
 
 void TestPreviewPanel::scrollKeys_tallPage_scrollALittle()

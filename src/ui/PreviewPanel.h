@@ -290,12 +290,12 @@ private:
     QActionGroup* directions_ = nullptr;
     QAction* right_to_left_ = nullptr;
     QAction* left_to_right_ = nullptr;
-    // The left button: where it was pressed and the scroll then; whether it
-    // moved too far for a click, and drags the page.
+    // The left button: where it was pressed (on the screen) and the scroll
+    // then; whether it moved too far for a click, and drags the page.
     bool pressed_ = false;
     bool moved_far_ = false;
     bool dragging_ = false;
-    QPoint press_position_;
+    QPointF press_position_;
     QPointF press_scroll_;
     int wheel_delta_ = 0;  // a touchpad's small steps, until they make a step of the wheel
     bool wheel_zooms_ = false;
