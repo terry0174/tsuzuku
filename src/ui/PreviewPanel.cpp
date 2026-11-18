@@ -630,6 +630,9 @@ void PreviewPanel::OnPageLoaded(const LoadedPage& page)
     if (notice_until_shown_) {
         ClearNotice();  // "Loading…"; a folder's name stays its time
     }
+    // The page before may have been scaled again while this one loaded: that
+    // is not for this one, even if of the same size.
+    loader_.CancelScale();
     page_ = page;
     scaled_ = page_.scaled;
     page_.scaled = QImage();  // kept once, in scaled_

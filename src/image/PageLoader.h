@@ -61,6 +61,9 @@ public:
     void Scale(const QImage& image, int quarter_turns, QSize size);
     // Drops all the work: nothing arrives.
     void Cancel();
+    // Drops the scaling asked for, not the loading: the page it was for is
+    // no longer shown.
+    void CancelScale();
     // A page asked for by Load() has not arrived yet.
     bool IsLoading() const { return loading_; }
 

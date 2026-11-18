@@ -73,6 +73,7 @@ private slots:
     void scale_image_givesItTurnedAndScaled();
     void scale_again_dropsTheScalingBefore();
     void load_afterScale_dropsTheScaling();
+    void cancelScale_whileLoading_dropsOnlyTheScaling();
     void destructor_workRunning_dropsTheResults();
 
 private:
@@ -289,6 +290,22 @@ void TestPageLoader::load_afterScale_dropsTheScaling()
     QSignalSpy loaded(&pages, &PageLoader::PageLoaded);
     pages.Scale(Pattern(), 0, QSize(32, 24));
     pages.Load(PathOf(QStringLiteral("001.jpg")), Preview(QSize(32, 32)));
+    QVERIFY(Settle());
+    QCOMPARE(scaled.count(), 0);
+    QCOMPARE(loaded.count(), 1);
+}
+
+void TestPageLoader::cancelScale_whileLoading_dropsOnlyTheScaling()
+{
+    // The next page arrived: the scaling of the one before is dropped, not
+    // the loading.
+    PageLoader pages(*loader_, *scheduler_);
+    QSignalSpy scaled(&pages, &PageLoader::PageScaled);
+    QSignalSpy loaded(&pages, &PageLoader::PageLoaded);
+    pages.Load(PathOf(QStringLiteral("001.jpg")), Preview(QSize(32, 32)));
+    pages.Scale(Pattern(), 0, QSize(32, 24));
+    pages.CancelScale();
+    QVERIFY(pages.IsLoading());
     QVERIFY(Settle());
     QCOMPARE(scaled.count(), 0);
     QCOMPARE(loaded.count(), 1);

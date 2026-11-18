@@ -147,6 +147,11 @@ void PageLoader::Cancel()
     DropScale();
 }
 
+void PageLoader::CancelScale()
+{
+    DropScale();
+}
+
 QImage PageLoader::TurnAndScale(const QImage& image, int quarter_turns, QSize size)
 {
     const int turns = (quarter_turns % 4 + 4) % 4;

@@ -95,10 +95,10 @@ private:
 };
 
 // A PNG file of an image of size, in one colour.
-QByteArray Png(QSize size)
+QByteArray Png(QSize size, const QColor& colour = QColor(30, 200, 60))
 {
     QImage image(size, QImage::Format_RGB32);
-    image.fill(QColor(30, 200, 60));
+    image.fill(colour);
     QByteArray data;
     QBuffer buffer(&data);
     buffer.open(QIODevice::WriteOnly);
@@ -158,6 +158,7 @@ private slots:
     void paint_pageScaledDown_drawsTheScaledImage1To1();
     void paint_scaledDownThenOriginalSize_drawsFromTheWholeImage();
     void zoom_scaledWhileAt100Percent_isScaledAgainWhenBack();
+    void showPage_pageBeforeScaledMeanwhile_isNotDrawnForTheNextPage();
     void resize_smaller_scalesThePageAgain();
     void refresh_imageGone_showsThePageInItsPlace();
     void refresh_lastPageGone_showsTheNewLastPage();
@@ -480,6 +481,44 @@ void TestPreviewPanel::zoom_scaledWhileAt100Percent_isScaledAgainWhenBack()
     QCOMPARE(panel->GetScaledImage().size(), QSize(32, 24));
     panel->ZoomIn();
     QTRY_COMPARE_WITH_TIMEOUT(panel->GetScaledImage().size(), QSize(43, 32), kTimeoutMs);
+}
+
+void TestPreviewPanel::showPage_pageBeforeScaledMeanwhile_isNotDrawnForTheNextPage()
+{
+    // The page shown is scaled again while the next one loads (its display
+    // mode changed): that scaling arrives once the next page is shown, of
+    // the same size (pages often are), and must not be drawn for it.
+    const VfsPath red = PathOf(QStringLiteral("red.png"));
+    const VfsPath blue = PathOf(QStringLiteral("blue.png"));
+    backend_->AddFile(red.host, Png(QSize(64, 48), Qt::red));
+    backend_->AddFile(blue.host, Png(QSize(64, 48), Qt::blue));
+    // A thread for each lane: the tasks run in the order asked for.
+    scheduler_->SetThreadCount(TaskScheduler::Lane::Read, 1);
+    scheduler_->SetThreadCount(TaskScheduler::Lane::Decode, 1);
+    const auto panel = MakePanel(QSize(32, 24));  // fit at 50%
+    QVERIFY(panel);
+    QVERIFY(ShowAndWait(*panel, red));
+    panel->ZoomOut();
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetScaledImage().size(), panel->GetGeometry().GetScaledSize(),
+                              kTimeoutMs);
+    QSignalSpy shown(panel.get(), &PreviewPanel::PageShown);
+    {
+        const DecodeGate gate(*scheduler_);
+        panel->ShowPage(blue);
+        // Once it is read, its decoding is first in line.
+        const auto read = std::make_shared<QSemaphore>();
+        scheduler_->Submit(TaskScheduler::Lane::Read, TaskScheduler::Priority::Current,
+                           [read](const TaskToken&) { read->release(); });
+        QVERIFY(read->tryAcquire(1, kTimeoutMs));
+        panel->SetDisplayMode(DisplayMode::FitWindow);  // the red page at 50%, scaled after
+    }
+    QVERIFY(shown.wait(kTimeoutMs));
+    QVERIFY(scheduler_->WaitForIdle(kTimeoutMs));
+    QCoreApplication::sendPostedEvents();
+    QCOMPARE(panel->GetPage().path, blue);
+    QCOMPARE(panel->GetScaledImage().size(), QSize(32, 24));
+    const QColor colour = panel->GetScaledImage().pixelColor(16, 12);
+    QVERIFY2(colour.blue() > 200 && colour.red() < 50, qPrintable(colour.name()));
 }
 
 void TestPreviewPanel::resize_smaller_scalesThePageAgain()
