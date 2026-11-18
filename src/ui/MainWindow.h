@@ -96,8 +96,16 @@ public:
 
 signals:
     void LoadingFinished();
+    // The user chose to restart now, for settings that apply after a
+    // restart (M6.5-01): main() closes the window and starts the program
+    // again.
+    void RestartRequested();
 
 protected:
+    // Asks whether to restart now for settings (their names) that apply
+    // after a restart; true to restart. Tests answer it themselves.
+    virtual bool AskToRestart(const QStringList& settings);
+
     void changeEvent(QEvent* event) override;
     void closeEvent(QCloseEvent* event) override;
     void dragEnterEvent(QDragEnterEvent* event) override;
@@ -163,6 +171,7 @@ private:
     bool opening_last_location_ = false;
     // What ApplySettings() compares with, to apply only what changed.
     QString startup_language_;
+    int startup_max_log_files_ = 0;  // the log rotation of this run
     ThemePreference applied_theme_ = ThemePreference::Dark;
     int applied_font_size_ = 0;
     LogLevel applied_log_level_ = LogLevel::Info;

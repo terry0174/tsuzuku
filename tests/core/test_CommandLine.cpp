@@ -10,6 +10,7 @@ class TestCommandLine : public QObject {
 private slots:
     void parse_noArguments_usesDefaults();
     void parse_verbose_setsVerbose();
+    void restartArguments_keepTheOptionsButNotThePaths();
     void parse_paths_keepsOrderAndUnicode();
     void parse_screenshot_readsFile();
     void parse_screenshotWithoutFile_fails();
@@ -108,6 +109,21 @@ void TestCommandLine::helpText_listsVisibleOptionsOnly()
     QVERIFY2(help.contains(QStringLiteral("--verbose")), qPrintable(help));
     QVERIFY2(help.contains(QStringLiteral("--help")), qPrintable(help));
     QVERIFY2(!help.contains(QStringLiteral("--screenshot")), qPrintable(help));
+}
+
+void TestCommandLine::restartArguments_keepTheOptionsButNotThePaths()
+{
+    // Starting again for the settings (M6.5-01): as before, but opening
+    // where the window was, not what the first start opened.
+    CommandLineOptions options;
+    options.verbose = true;
+    options.paths = {QStringLiteral("D:/漫畫/作品A")};
+    const QStringList arguments = RestartArguments(options);
+    QCOMPARE(arguments, QStringList{QStringLiteral("--verbose")});
+    const CommandLineResult again = ParseCommandLine(Arguments(arguments));
+    QVERIFY(again.options.verbose);
+    QVERIFY(again.options.paths.isEmpty());
+    QVERIFY(RestartArguments(CommandLineOptions()).isEmpty());
 }
 
 }  // namespace tsuzuku

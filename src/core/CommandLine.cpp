@@ -58,6 +58,15 @@ CommandLineResult ParseCommandLine(const QStringList& arguments)
     return result;
 }
 
+QStringList RestartArguments(const CommandLineOptions& options)
+{
+    QStringList arguments;
+    if (options.verbose) {
+        arguments << QStringLiteral("--verbose");
+    }
+    return arguments;
+}
+
 QString CommandLineHelpText()
 {
     return Parser().parser.helpText();

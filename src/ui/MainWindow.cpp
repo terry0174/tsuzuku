@@ -18,8 +18,10 @@
 #include <QLocale>
 #include <QMenu>
 #include <QMenuBar>
+#include <QMessageBox>
 #include <QMimeData>
 #include <QMouseEvent>
+#include <QPushButton>
 #include <QStackedWidget>
 #include <QStatusBar>
 #include <QToolBar>
@@ -88,6 +90,7 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     }
     // As main() applied them before the window.
     startup_language_ = settings_.GetLanguage();
+    startup_max_log_files_ = settings_.GetMaxLogFiles();
     applied_theme_ = settings_.GetTheme();
     applied_font_size_ = settings_.GetFontSize();
     applied_log_level_ = settings_.GetLogLevel();
@@ -739,14 +742,53 @@ void MainWindow::OnAbout()
     dialog.exec();
 }
 
+bool MainWindow::AskToRestart(const QStringList& settings)
+{
+    QMessageBox box(QMessageBox::Question, tr("Restart Tsuzuku"), QString(), QMessageBox::NoButton,
+                    this);
+    // Lines that do not wrap, the settings on a line of their own: the box
+    // is as wide as they need.
+    box.setTextFormat(Qt::RichText);
+    box.setText(tr("Restart Tsuzuku now?").toHtmlEscaped());
+    box.setInformativeText(
+        QStringLiteral("<p style=\"white-space: nowrap\">%1<br>%2</p>")
+            .arg(tr("These settings take effect after a restart:").toHtmlEscaped(),
+                 settings.join(tr(", ")).toHtmlEscaped()));
+    QPushButton* now = box.addButton(tr("&Restart Now"), QMessageBox::AcceptRole);
+    QPushButton* later = box.addButton(tr("&Later"), QMessageBox::RejectRole);
+    box.setDefaultButton(now);
+    box.setEscapeButton(later);
+    box.exec();
+    return box.clickedButton() == now;
+}
+
 void MainWindow::OnSettings()
 {
     SettingsDialog dialog(settings_, startup_language_, &shortcuts_, this);
     connect(&dialog, &SettingsDialog::SettingsChanged, this, &MainWindow::ApplySettings);
+    const QString language_before = settings_.GetLanguage();
+    const int log_files_before = settings_.GetMaxLogFiles();
     settings_open_ = true;
     dialog.exec();
     settings_open_ = false;
     ApplySettings();  // the font size, if it changed
+
+    // The settings that apply after a restart (M6.5-01): asked when one of
+    // them was changed now, naming all that wait for it. Not while a file
+    // operation runs in the background: closing would cancel it.
+    const bool changed_now = settings_.GetLanguage() != language_before ||
+                             settings_.GetMaxLogFiles() != log_files_before;
+    QStringList waiting;
+    if (settings_.GetLanguage() != startup_language_) {
+        waiting << tr("Language");
+    }
+    if (settings_.GetMaxLogFiles() != startup_max_log_files_) {
+        waiting << tr("Log files kept");
+    }
+    if (changed_now && !waiting.isEmpty() && !file_actions_->IsBusy() && AskToRestart(waiting)) {
+        qCInfo(lcApp) << "Restarting for the settings that apply after a restart";
+        emit RestartRequested();
+    }
 }
 
 void MainWindow::ApplySettings()

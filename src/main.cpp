@@ -5,6 +5,7 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QMessageBox>
+#include <QProcess>
 #include <QTimer>
 
 #include <memory>
@@ -130,6 +131,14 @@ int main(int argc, char* argv[])
         window.OpenLastLocation();
     }
     window.show();
+    // Restarting for the settings (M6.5-01): the window closes as the user
+    // would close it (saving where it was), and the new start comes once
+    // this one has given up its name, below.
+    bool restart = false;
+    QObject::connect(&window, &tsuzuku::MainWindow::RestartRequested, &window, [&window, &restart] {
+        restart = true;
+        QTimer::singleShot(0, &window, [&window] { window.close(); });
+    });
     if (instance) {
         // The requests that came while the window was being made wait in
         // the event loop until now.
@@ -168,5 +177,9 @@ int main(int argc, char* argv[])
     // Closing: later starts no longer wait for this program, which cannot
     // answer any more, but take its place (the settings are saved already).
     instance.reset();
+    if (restart && !QProcess::startDetached(QCoreApplication::applicationFilePath(),
+                                            tsuzuku::RestartArguments(command_line.options))) {
+        qCWarning(tsuzuku::lcApp) << "Cannot start Tsuzuku again";
+    }
     return exit_code;
 }

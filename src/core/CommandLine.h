@@ -27,4 +27,9 @@ CommandLineResult ParseCommandLine(const QStringList& arguments);
 // Help text with the visible options, in the current UI language.
 QString CommandLineHelpText();
 
+// The arguments to start the program again (a restart for the settings):
+// the options of this session, but not the paths, so that the new start
+// opens where the window was.
+QStringList RestartArguments(const CommandLineOptions& options);
+
 }  // namespace tsuzuku

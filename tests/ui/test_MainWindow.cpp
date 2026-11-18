@@ -1,9 +1,11 @@
 #include <algorithm>
+#include <functional>
 #include <initializer_list>
 #include <memory>
 
 #include <QAction>
 #include <QApplication>
+#include <QComboBox>
 #include <QDir>
 #include <QDropEvent>
 #include <QFile>
@@ -19,6 +21,7 @@
 #include <QMimeData>
 #include <QPointer>
 #include <QSignalSpy>
+#include <QSlider>
 #include <QSpinBox>
 #include <QStackedWidget>
 #include <QStatusBar>
@@ -40,6 +43,34 @@
 #include "utils/TaskScheduler.h"
 
 namespace tsuzuku {
+
+namespace {
+
+// Answers the question to restart as told, and records the settings it named.
+class RestartAnswering : public MainWindow {
+public:
+    using MainWindow::MainWindow;
+
+    QList<QStringList> asked;
+    bool answer = false;
+
+protected:
+    bool AskToRestart(const QStringList& settings) override
+    {
+        asked << settings;
+        return answer;
+    }
+};
+
+// Chooses the other language in the settings dialog.
+void SwitchLanguage(QWidget& dialog)
+{
+    auto* language = dialog.findChild<QComboBox*>(QStringLiteral("languageCombo"));
+    QVERIFY(language != nullptr);
+    language->setCurrentIndex(language->currentIndex() == 0 ? 1 : 0);
+}
+
+}  // namespace
 
 class TestMainWindow : public QObject {
     Q_OBJECT
@@ -72,6 +103,10 @@ private slots:
     void settingsAction_isInTheFileMenuWithCtrlComma();
     void applySettings_fontSize_appliesToTheWholeInterface();
     void settingsDialog_fontSize_appliesWhenItCloses();
+    void settingsDialog_languageChanged_asksToRestart();
+    void settingsDialog_restartLater_isNotAskedAgainWithoutAChange();
+    void settingsDialog_changedAndBack_doesNotAsk();
+    void settingsDialog_logFilesToo_areNamedWithTheLanguage();
     void applySettings_advanced_reachTheSchedulerServiceAndLoader();
     void applySettings_useTrashOff_renamesDelete();
     void applySettings_thumbnailSizeAndNames_followTheSettings();
@@ -105,6 +140,21 @@ private:
     // Lists folder (in the test data) and waits until it is shown.
     void NavigateAndWait(MainWindow& window, const QString& folder);
     QString Data(const QString& relative) const { return data_->path() + u'/' + relative; }
+    // Opens the settings, does change() in the dialog, and closes it.
+    static void ChangeSettings(MainWindow& window, const std::function<void(QWidget&)>& change)
+    {
+        bool found = false;
+        QTimer::singleShot(0, &window, [&found, &change] {
+            QPointer<QWidget> dialog = QApplication::activeModalWidget();
+            found = dialog != nullptr;
+            if (dialog) {
+                change(*dialog);
+                dialog->close();
+            }
+        });
+        Action(window, "action_global_settings")->trigger();  // returns when closed
+        QVERIFY(found);
+    }
     static QAction* Action(MainWindow& window, const char* name)
     {
         return window.findChild<QAction*>(QLatin1String(name));
@@ -618,6 +668,52 @@ void TestMainWindow::settingsDialog_fontSize_appliesWhenItCloses()
     QTRY_COMPARE(window.menuBar()->font().pointSize(), 24);
     settings_->SetFontSize(0);  // back to the system's, for the other tests
     window.ApplySettings();
+}
+
+void TestMainWindow::settingsDialog_languageChanged_asksToRestart()
+{
+    // It applies after a restart (M6.5-01): asked once the dialog closes.
+    RestartAnswering window(*settings_, paths_);
+    window.answer = true;
+    QSignalSpy restart(&window, &MainWindow::RestartRequested);
+    ChangeSettings(window, SwitchLanguage);
+    QCOMPARE(window.asked, (QList<QStringList>{{QStringLiteral("Language")}}));
+    QCOMPARE(restart.count(), 1);
+}
+
+void TestMainWindow::settingsDialog_restartLater_isNotAskedAgainWithoutAChange()
+{
+    RestartAnswering window(*settings_, paths_);
+    QSignalSpy restart(&window, &MainWindow::RestartRequested);
+    ChangeSettings(window, SwitchLanguage);
+    QCOMPARE(window.asked.size(), 1);
+    QCOMPARE(restart.count(), 0);             // later
+    ChangeSettings(window, [](QWidget&) {});  // nothing changed this time
+    QCOMPARE(window.asked.size(), 1);
+}
+
+void TestMainWindow::settingsDialog_changedAndBack_doesNotAsk()
+{
+    RestartAnswering window(*settings_, paths_);
+    ChangeSettings(window, [](QWidget& dialog) {
+        SwitchLanguage(dialog);
+        SwitchLanguage(dialog);  // back to the language running
+    });
+    QVERIFY(window.asked.isEmpty());
+}
+
+void TestMainWindow::settingsDialog_logFilesToo_areNamedWithTheLanguage()
+{
+    // All that waits for a restart is named.
+    RestartAnswering window(*settings_, paths_);
+    ChangeSettings(window, [](QWidget& dialog) {
+        SwitchLanguage(dialog);
+        auto* logs = dialog.findChild<QSlider*>(QStringLiteral("maxLogFilesSlider"));
+        QVERIFY(logs != nullptr);
+        logs->setValue(logs->value() == 0 ? 1 : 0);
+    });
+    QCOMPARE(window.asked,
+             (QList<QStringList>{{QStringLiteral("Language"), QStringLiteral("Log files kept")}}));
 }
 
 void TestMainWindow::applySettings_advanced_reachTheSchedulerServiceAndLoader()
