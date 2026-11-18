@@ -23,6 +23,7 @@
 #include <QMimeData>
 #include <QMouseEvent>
 #include <QPushButton>
+#include <QRegularExpression>
 #include <QSignalBlocker>
 #include <QStackedWidget>
 #include <QStatusBar>
@@ -73,6 +74,22 @@ constexpr int kToolBarIconStep = 8;
 
 // Between the ends of the page slider and the edges of the window.
 constexpr int kPageSliderMargin = 8;
+
+// A menu item's text for a button: without its mnemonic, also a
+// translation's "(&N)"; "&&" is an ampersand.
+QString WithoutMnemonic(const QString& text)
+{
+    static const QRegularExpression in_brackets(QStringLiteral("\\(&[^&)]\\)"));
+    const QString without_brackets = QString(text).remove(in_brackets);
+    QString plain;
+    for (qsizetype i = 0; i < without_brackets.size(); ++i) {
+        if (without_brackets.at(i) == u'&' && i + 1 < without_brackets.size()) {
+            ++i;  // the letter after it, or the second of "&&"
+        }
+        plain.append(without_brackets.at(i));
+    }
+    return plain.trimmed();
+}
 
 // The local files in dropped data; web addresses and the like are left out.
 QStringList LocalPaths(const QMimeData* data)
@@ -625,6 +642,41 @@ void MainWindow::CreateToolBar()
     location_->setReadOnly(true);
     location_->setFocusPolicy(Qt::ClickFocus);
     toolbar_->addWidget(location_);
+    // The viewing buttons (docs/milestones/M7-preview-mode.md, 圖 1, 方案 B).
+    // The display mode is the preview mode's; zooming changes the size of
+    // the thumbnails in the thumbnail mode, as Ctrl+= and Ctrl+- do there.
+    toolbar_->addSeparator();
+    display_mode_button_ = new QToolButton(toolbar_);
+    display_mode_button_->setObjectName(QStringLiteral("displayModeButton"));
+    display_mode_button_->setToolButtonStyle(Qt::ToolButtonTextOnly);
+    display_mode_button_->setPopupMode(QToolButton::InstantPopup);
+    display_mode_button_->setFocusPolicy(Qt::NoFocus);  // the keys stay with the page
+    display_mode_button_->setToolTip(WithoutMnemonic(display_mode_menu_->title()));
+    auto* modes = new QMenu(display_mode_button_);
+    modes->addActions(preview_->GetDisplayModeActions());
+    display_mode_button_->setMenu(modes);
+    preview_only_ << toolbar_->addWidget(display_mode_button_);
+    const auto zoom = [this](const char* name, const char* icon, KeyAction preview_action,
+                             KeyAction thumbnail_action) {
+        auto* action =
+            new QAction(ThemedIcon(QLatin1String(icon)),
+                        WithoutMnemonic(preview_->GetAction(preview_action)->text()), this);
+        action->setObjectName(QLatin1String(name));
+        connect(action, &QAction::triggered, this, [this, preview_action, thumbnail_action] {
+            if (IsPreviewMode()) {
+                preview_->GetAction(preview_action)->trigger();
+            } else {
+                thumbnails_->GetAction(thumbnail_action)->trigger();
+            }
+        });
+        toolbar_->addAction(action);
+        return action;
+    };
+    zoom_out_ = zoom("actionZoomOut", "zoom-out", KeyAction::ZoomOut, KeyAction::DecreaseSize);
+    zoom_in_ = zoom("actionZoomIn", "zoom-in", KeyAction::ZoomIn, KeyAction::IncreaseSize);
+    full_screen_->setIcon(ThemedIcon(QStringLiteral("full-screen")));
+    full_screen_->setToolTip(WithoutMnemonic(full_screen_->text()));
+    toolbar_->addAction(full_screen_);
     UpdateToolBarIconSize();
 }
 
@@ -740,6 +792,11 @@ void MainWindow::UpdatePreviewStatus()
         ShowPageNumber(index);
     }
     page_name_->SetFullText(preview_->GetPagePath().GetName());
+    for (const QAction* action : preview_->GetDisplayModeActions()) {
+        if (action->isChecked()) {
+            display_mode_button_->setText(WithoutMnemonic(action->text()));
+        }
+    }
     // Of the original size; none for a page that failed.
     const PageGeometry& geometry = preview_->GetGeometry();
     zoom_->setText(geometry.HasPage() ? QStringLiteral("%1%").arg(qRound(geometry.GetScale() * 100))

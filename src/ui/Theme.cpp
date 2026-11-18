@@ -243,6 +243,14 @@ QToolButton:pressed {
 QToolButton:disabled {
     background: transparent;
 }
+QToolButton[popupMode="2"] {
+    padding-right: 16px;
+}
+QToolButton[popupMode="2"]::menu-indicator {
+    subcontrol-origin: padding;
+    subcontrol-position: center right;
+    right: 4px;
+}
 
 QLineEdit, QPlainTextEdit, QTextEdit {
     background: {input_background};

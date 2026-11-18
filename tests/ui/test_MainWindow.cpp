@@ -87,6 +87,10 @@ private slots:
     void statusBar_default_hasNoSizeGrip();
     void toolBar_navigationActions_useTheThemedIcons();
     void toolBar_fontSizes_growTheIconsInStepsOfEight();
+    void toolBar_viewingButtons_followTheMode();
+    void toolBar_zoomInTheThumbnailMode_changesTheThumbnailSize();
+    void toolBar_zoomInThePreviewMode_zoomsThePage();
+    void toolBar_displayModeButton_showsAndSetsTheMode();
     void close_savesWindowGeometry();
     void construct_restoresSavedGeometry();
     void settingsResetNotice_showsBackupFileName();
@@ -248,6 +252,22 @@ private:
     {
         return window.findChild<QAction*>(QLatin1String(name));
     }
+    // The items the toolbar shows: actions by their object names, widgets by
+    // theirs.
+    static QStringList ShownToolBarItems(MainWindow& window)
+    {
+        auto* toolbar = window.findChild<QToolBar*>(QStringLiteral("navigationToolBar"));
+        QStringList names;
+        for (QAction* action : toolbar->actions()) {
+            if (action->isSeparator() || !action->isVisible()) {
+                continue;
+            }
+            names << (action->objectName().isEmpty()
+                          ? toolbar->widgetForAction(action)->objectName()
+                          : action->objectName());
+        }
+        return names;
+    }
     static QMenu* Menu(MainWindow& window, const char* name)
     {
         return window.findChild<QMenu*>(QLatin1String(name));
@@ -381,6 +401,83 @@ void TestMainWindow::toolBar_navigationActions_useTheThemedIcons()
     QCOMPARE(Action(window, "action_global_refresh")->icon().name(), QStringLiteral("refresh"));
 }
 
+void TestMainWindow::toolBar_viewingButtons_followTheMode()
+{
+    // docs/milestones/M7-preview-mode.md, 圖 1 (方案 B): after the location,
+    // the display mode (the preview mode's only), zoom out, zoom in and full
+    // screen.
+    MainWindow window(*settings_, paths_);
+    QCOMPARE(ShownToolBarItems(window),
+             (QStringList{"action_global_go_back", "action_global_go_forward",
+                          "action_global_go_up", "action_global_refresh", "locationEdit",
+                          "actionZoomOut", "actionZoomIn", "action_global_toggle_fullscreen"}));
+    QCOMPARE(Action(window, "actionZoomOut")->icon().name(), QStringLiteral("zoom-out"));
+    QCOMPARE(Action(window, "actionZoomIn")->icon().name(), QStringLiteral("zoom-in"));
+    QCOMPARE(Action(window, "action_global_toggle_fullscreen")->icon().name(),
+             QStringLiteral("full-screen"));
+    EnterPreviewAt(window, 2);
+    QCOMPARE(
+        ShownToolBarItems(window),
+        (QStringList{"action_global_go_back", "action_global_go_forward", "action_global_go_up",
+                     "action_global_refresh", "locationEdit", "displayModeButton", "actionZoomOut",
+                     "actionZoomIn", "action_global_toggle_fullscreen"}));
+    // The keys stay with the page.
+    QCOMPARE(window.findChild<QToolButton*>(QStringLiteral("displayModeButton"))->focusPolicy(),
+             Qt::NoFocus);
+}
+
+void TestMainWindow::toolBar_zoomInTheThumbnailMode_changesTheThumbnailSize()
+{
+    // As Ctrl+= and Ctrl+- there.
+    MainWindow window(*settings_, paths_);
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    const ThumbnailPanel* panel = window.findChild<ThumbnailPanel*>();
+    const int size = panel->GetThumbnailSize();
+    Action(window, "actionZoomIn")->trigger();
+    QVERIFY(panel->GetThumbnailSize() > size);
+    Action(window, "actionZoomOut")->trigger();
+    QCOMPARE(panel->GetThumbnailSize(), size);
+    Action(window, "actionZoomOut")->trigger();
+    QVERIFY(panel->GetThumbnailSize() < size);
+}
+
+void TestMainWindow::toolBar_zoomInThePreviewMode_zoomsThePage()
+{
+    // A page larger than the window: fitted, it is shown smaller.
+    const QString album = Data(QStringLiteral("大圖"));
+    QVERIFY(QDir().mkpath(album));
+    QImage image(1200, 1800, QImage::Format_RGB32);
+    image.fill(Qt::gray);
+    QVERIFY(image.save(album + QStringLiteral("/001.png")));
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterPreviewIn(window, album, 0);
+    const int thumbnail_size = window.findChild<ThumbnailPanel*>()->GetThumbnailSize();
+    const double scale = Preview(window)->GetGeometry().GetScale();
+    Action(window, "actionZoomIn")->trigger();
+    QVERIFY(Preview(window)->GetGeometry().IsZoomedManually());
+    QVERIFY(Preview(window)->GetGeometry().GetScale() > scale);
+    Action(window, "actionZoomOut")->trigger();
+    Action(window, "actionZoomOut")->trigger();
+    QVERIFY(Preview(window)->GetGeometry().GetScale() < scale);
+    QCOMPARE(window.findChild<ThumbnailPanel*>()->GetThumbnailSize(), thumbnail_size);
+}
+
+void TestMainWindow::toolBar_displayModeButton_showsAndSetsTheMode()
+{
+    MainWindow window(*settings_, paths_);
+    EnterPreviewAt(window, 2);
+    auto* button = window.findChild<QToolButton*>(QStringLiteral("displayModeButton"));
+    QCOMPARE(button->text(), QStringLiteral("Fit Window"));
+    QCOMPARE(button->popupMode(), QToolButton::InstantPopup);
+    QCOMPARE(button->menu()->actions(), Preview(window)->GetDisplayModeActions());
+    button->menu()->actions().at(1)->trigger();
+    QCOMPARE(Preview(window)->GetDisplayMode(), DisplayMode::FitWidth);
+    QCOMPARE(button->text(), QStringLiteral("Fit Width"));
+    QTest::keyClick(Preview(window), Qt::Key_M);  // the next one
+    QCOMPARE(button->text(), QStringLiteral("Fit Height"));
+}
+
 void TestMainWindow::toolBar_fontSizes_growTheIconsInStepsOfEight()
 {
     MainWindow window(*settings_, paths_);
@@ -459,6 +556,9 @@ void TestMainWindow::translation_showsChineseMenus()
              QStringLiteral("前往(&G)"));
     QCOMPARE(window.findChild<QMenu*>(QStringLiteral("menuHelp"))->title(),
              QStringLiteral("說明(&H)"));
+    // The display mode's name on its button, without the menu's "(&N)".
+    QCOMPARE(window.findChild<QToolButton*>(QStringLiteral("displayModeButton"))->text(),
+             QStringLiteral("符合視窗"));
 }
 
 void TestMainWindow::navigate_folder_showsLocationInTitleAndToolBar()

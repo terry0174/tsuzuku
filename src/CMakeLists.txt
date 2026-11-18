@@ -175,10 +175,13 @@ qt_add_resources(tsuzuku_ui "icons"
     FILES
         "${PROJECT_SOURCE_DIR}/resources/icons/back.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/forward.svg"
+        "${PROJECT_SOURCE_DIR}/resources/icons/full-screen.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/image.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/image-error.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/refresh.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/up.svg"
+        "${PROJECT_SOURCE_DIR}/resources/icons/zoom-in.svg"
+        "${PROJECT_SOURCE_DIR}/resources/icons/zoom-out.svg"
 )
 
 # UI texts are written in English and translated in resources/translations.

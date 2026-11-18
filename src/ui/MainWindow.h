@@ -213,6 +213,9 @@ private:
     PreviewPanel* preview_ = nullptr;
     QToolBar* toolbar_ = nullptr;
     QLineEdit* location_ = nullptr;
+    QToolButton* display_mode_button_ = nullptr;
+    QAction* zoom_out_ = nullptr;
+    QAction* zoom_in_ = nullptr;
     QLabel* item_counts_ = nullptr;
     QLabel* selection_ = nullptr;
     QWidget* page_slider_bar_ = nullptr;
