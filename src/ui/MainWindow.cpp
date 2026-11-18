@@ -39,6 +39,7 @@
 #include "ui/Appearance.h"
 #include "ui/FileActions.h"
 #include "ui/Icons.h"
+#include "ui/PreviewPanel.h"
 #include "ui/SettingsDialog.h"
 #include "ui/ThumbnailPanel.h"
 #include "utils/TaskScheduler.h"
@@ -109,6 +110,8 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     thumbnails_->SetShowFilenames(settings_.GetShowFilenames());
     thumbnails_->SetFilenameFontSize(settings_.GetFilenameFontSize());
     views_->addWidget(thumbnails_);
+    preview_ = new PreviewPanel(navigator_, image_loader_, *scheduler_, views_);
+    views_->addWidget(preview_);
     setCentralWidget(views_);
 
     shell_ = std::make_unique<SystemShell>();
@@ -138,9 +141,17 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     connect(thumbnails_, &ThumbnailPanel::ItemActivated, this, &MainWindow::OnItemActivated);
     connect(thumbnails_, &ThumbnailPanel::ThumbnailFailed, this,
             [this](const LoadError& error) { errors_.Report(error); });
-    connect(thumbnails_, &ThumbnailPanel::FirstScreenShown, this, &MainWindow::LoadingFinished);
+    connect(thumbnails_, &ThumbnailPanel::FirstScreenShown, this, [this] {
+        if (!IsPreviewMode()) {
+            emit LoadingFinished();
+        }
+    });
     connect(thumbnails_, &ThumbnailPanel::ContextMenuRequested, this,
             &MainWindow::OnContextMenuRequested);
+    connect(preview_, &PreviewPanel::LeaveRequested, this, &MainWindow::LeavePreview);
+    connect(preview_, &PreviewPanel::NoPages, this, &MainWindow::LeavePreview);
+    connect(preview_, &PreviewPanel::PageChanged, this, &MainWindow::UpdateLocationField);
+    connect(preview_, &PreviewPanel::PageShown, this, &MainWindow::FinishOpeningPreview);
     UpdateNavigationActions();
     qApp->installEventFilter(this);  // the side buttons of the mouse
 
@@ -158,7 +169,15 @@ MainWindow::~MainWindow()
 
 bool MainWindow::IsLoading() const
 {
+    if (IsPreviewMode()) {
+        return navigator_.IsListing() || preview_->IsLoading();
+    }
     return navigator_.IsListing() || thumbnails_->IsFirstScreenPending();
+}
+
+bool MainWindow::IsPreviewMode() const
+{
+    return views_->currentWidget() == preview_;
 }
 
 void MainWindow::ShowSettingsResetNotice(const QString& backup_file)
@@ -183,10 +202,17 @@ void MainWindow::OpenPaths(const QStringList& paths)
         return;
     }
     const QFileInfo info(location->host);
+    const NodeKind kind = info.isFile() ? KindFromFileName(info.fileName()) : NodeKind::Folder;
+    if (kind != NodeKind::Image) {
+        LeavePreview();  // the thumbnails show it
+    }
     if (info.isFile()) {
-        // A file: its folder, with the file selected.
+        // A file: its folder, with the file selected. An image is shown in
+        // the preview mode at once, while its folder is listed.
         navigator_.Navigate(*location->GetParent(), *location);
-        if (KindFromFileName(info.fileName()) == NodeKind::Archive) {
+        if (kind == NodeKind::Image) {
+            EnterPreview(*location);
+        } else if (kind == NodeKind::Archive) {
             statusBar()->showMessage(tr("Opening archives is not supported yet"), kStatusMessageMs);
         }
         return;
@@ -281,7 +307,11 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event)
         const auto* widget = qobject_cast<QWidget*>(watched);
         const bool side_button = mouse->button() == Qt::XButton1 || mouse->button() == Qt::XButton2;
         if (side_button && widget != nullptr && widget->window() == this) {
-            if (mouse->button() == Qt::XButton1) {
+            if (IsPreviewMode()) {
+                if (mouse->button() == Qt::XButton1) {
+                    LeavePreview();  // back to the thumbnails, as Alt+Left
+                }
+            } else if (mouse->button() == Qt::XButton1) {
                 navigator_.GoBack();
             } else {
                 navigator_.GoForward();
@@ -312,23 +342,47 @@ void MainWindow::CreateActions()
     settings_action_->setMenuRole(QAction::PreferencesRole);  // the application menu on macOS
     connect(settings_action_, &QAction::triggered, this, &MainWindow::OnSettings);
 
+    // In the preview mode, back and up return to the thumbnails: the image
+    // was entered from its folder.
     go_back_ = make(KeyAction::GoBack, tr("&Back"));
     go_back_->setIcon(ThemedIcon(QStringLiteral("back")));
-    connect(go_back_, &QAction::triggered, &navigator_, &ContentNavigator::GoBack);
+    connect(go_back_, &QAction::triggered, this, [this] {
+        if (IsPreviewMode()) {
+            LeavePreview();
+        } else {
+            navigator_.GoBack();
+        }
+    });
     go_forward_ = make(KeyAction::GoForward, tr("&Forward"));
     go_forward_->setIcon(ThemedIcon(QStringLiteral("forward")));
     connect(go_forward_, &QAction::triggered, &navigator_, &ContentNavigator::GoForward);
     go_up_ = make(KeyAction::GoUp, tr("&Up"));
     go_up_->setIcon(ThemedIcon(QStringLiteral("up")));
-    connect(go_up_, &QAction::triggered, &navigator_, &ContentNavigator::GoUp);
+    connect(go_up_, &QAction::triggered, this, [this] {
+        if (IsPreviewMode()) {
+            LeavePreview();
+        } else {
+            navigator_.GoUp();
+        }
+    });
     refresh_ = make(KeyAction::Refresh, tr("&Refresh"));
     refresh_->setIcon(ThemedIcon(QStringLiteral("refresh")));
     connect(refresh_, &QAction::triggered, this, [this] {
-        // Everything again: the items, their thumbnails and their errors.
+        // Everything again: the items, their thumbnails and their errors,
+        // and the page shown.
         thumbnails_->RefreshThumbnails();
         errors_.Clear();
-        navigator_.Refresh(GetCurrentPath());
+        if (IsPreviewMode()) {
+            navigator_.Refresh(preview_->GetPagePath());
+            preview_->Reload();
+        } else {
+            navigator_.Refresh(GetCurrentPath());
+        }
     });
+    preview_mode_ = make(KeyAction::TogglePreviewMode, tr("&Preview Mode"));
+    connect(preview_mode_, &QAction::triggered, this, &MainWindow::EnterPreviewFromThumbnails);
+    thumbnail_mode_ = make(KeyAction::ToggleThumbnailMode, tr("&Thumbnail Mode"));
+    connect(thumbnail_mode_, &QAction::triggered, this, &MainWindow::LeavePreview);
 
     sort_keys_ = new QActionGroup(this);
     const auto make_sort = [this](const char* name, const QString& text) {
@@ -493,8 +547,7 @@ void MainWindow::OnLocationChanged()
     setWindowTitle(location.host.isEmpty()
                        ? QStringLiteral("Tsuzuku")
                        : QStringLiteral("%1 - Tsuzuku").arg(location.GetName()));
-    location_->setText(location.ToDisplayString());
-    location_->setCursorPosition(0);
+    UpdateLocationField();
     item_counts_->clear();
     UpdateNavigationActions();
 }
@@ -510,6 +563,7 @@ void MainWindow::OnItemsReady()
         }
     }
     UpdateItemCounts();
+    FinishOpeningPreview();  // the page may have been shown before its folder was listed
 }
 
 void MainWindow::OnSelectionChanged()
@@ -549,11 +603,76 @@ void MainWindow::OnItemActivated(const VfsNode& node)
             statusBar()->showMessage(tr("Opening archives is not supported yet"), kStatusMessageMs);
             break;
         case NodeKind::Image:
-            statusBar()->showMessage(tr("The preview mode is not available yet"), kStatusMessageMs);
+            EnterPreview(node.path);
             break;
         case NodeKind::Other:
             break;
     }
+}
+
+void MainWindow::EnterPreview(const VfsPath& path)
+{
+    // The file operations would work on the thumbnails hidden under the page
+    // (until docs/milestones/M7-preview-mode.md, 工作項目 14).
+    file_actions_->SetActive(false);
+    views_->setCurrentWidget(preview_);  // first: the page is scaled for its size
+    preview_->ShowPage(path);
+    preview_->setFocus();
+    opening_preview_ = true;
+    UpdateNavigationActions();
+    UpdateLocationField();
+}
+
+void MainWindow::EnterPreviewFromThumbnails()
+{
+    if (IsPreviewMode()) {
+        return;
+    }
+    const VfsNode* current = thumbnails_->GetCurrentNode();
+    if (current != nullptr && current->kind == NodeKind::Image) {
+        EnterPreview(current->path);
+        return;
+    }
+    const QList<VfsNode> images = navigator_.GetImages();
+    if (images.isEmpty()) {
+        statusBar()->showMessage(tr("There are no images in this folder"), kStatusMessageMs);
+        return;
+    }
+    EnterPreview(images.first().path);
+}
+
+void MainWindow::LeavePreview()
+{
+    if (!IsPreviewMode()) {
+        return;
+    }
+    const VfsPath page = preview_->GetPagePath();
+    preview_->Clear();
+    opening_preview_ = false;
+    views_->setCurrentWidget(thumbnails_);
+    file_actions_->SetActive(true);
+    if (!page.host.isEmpty()) {
+        thumbnails_->SelectItems({page.host});
+    }
+    thumbnails_->setFocus();
+    UpdateNavigationActions();
+    UpdateLocationField();
+}
+
+void MainWindow::FinishOpeningPreview()
+{
+    if (opening_preview_ && IsPreviewMode() && !IsLoading()) {
+        opening_preview_ = false;
+        emit LoadingFinished();
+    }
+}
+
+void MainWindow::UpdateLocationField()
+{
+    const VfsPath page = preview_->GetPagePath();
+    const VfsPath shown = IsPreviewMode() && !page.host.isEmpty() ? page : navigator_.GetLocation();
+    location_->setText(shown.ToDisplayString());
+    location_->setCursorPosition(0);
 }
 
 void MainWindow::OnSortChanged()
@@ -684,9 +803,11 @@ void MainWindow::UpdateItemCounts()
 
 void MainWindow::UpdateNavigationActions()
 {
-    go_back_->setEnabled(navigator_.CanGoBack());
-    go_forward_->setEnabled(navigator_.CanGoForward());
-    go_up_->setEnabled(navigator_.CanGoUp());
+    // In the preview mode, back and up return to the thumbnails.
+    const bool preview = IsPreviewMode();
+    go_back_->setEnabled(preview || navigator_.CanGoBack());
+    go_forward_->setEnabled(!preview && navigator_.CanGoForward());
+    go_up_->setEnabled(preview || navigator_.CanGoUp());
     refresh_->setEnabled(!navigator_.GetLocation().host.isEmpty());
 }
 

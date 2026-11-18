@@ -137,6 +137,7 @@ private slots:
     void init();
     void cleanup();
     void actions_enabled_followTheSelection();
+    void setActive_off_disablesTheActionsUntilOn();
     void delete_confirmed_movesToTrashAndSelectsTheNextItem();
     void delete_runsInTheBackground_andTheFileActionsWait();
     void delete_cancelled_deletesNothing();
@@ -803,6 +804,24 @@ void TestFileActions::actions_enabled_followTheSelection()
     Select({});
     QVERIFY(!open->isEnabled() && !remove->isEnabled() && !copy->isEnabled());
     QVERIFY(show->isEnabled());  // the folder itself
+}
+
+void TestFileActions::setActive_off_disablesTheActionsUntilOn()
+{
+    // The preview mode: the selection of the thumbnails under the page is not
+    // what the actions would work on.
+    NavigateAndWait();
+    Select({1});
+    QVERIFY(Action("action_global_move_to_trash")->isEnabled());
+    actions_->SetActive(false);
+    for (const KeyAction kind : actions_->GetActionKinds()) {
+        QAction* action = actions_->GetAction(kind);
+        QVERIFY2(!action->isEnabled(), qPrintable(action->objectName()));
+    }
+    Select({2});  // the selection changing under it
+    QVERIFY(!Action("action_global_move_to_trash")->isEnabled());
+    actions_->SetActive(true);
+    QVERIFY(Action("action_global_move_to_trash")->isEnabled());
 }
 
 void TestFileActions::delete_confirmed_movesToTrashAndSelectsTheNextItem()

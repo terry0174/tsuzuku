@@ -405,8 +405,20 @@ void FileActions::OnSettingsChanged()
                                                                       : tr("&Delete"));
 }
 
+void FileActions::SetActive(bool active)
+{
+    active_ = active;
+    UpdateActions();
+}
+
 void FileActions::UpdateActions()
 {
+    if (!active_) {
+        for (const auto& [kind, action] : actions_) {
+            action->setEnabled(false);
+        }
+        return;
+    }
     const bool selected = panel_.HasSelection();
     const VfsNode* current = panel_.GetCurrentNode();
     const bool listed = !navigator_.GetLocation().host.isEmpty() && !navigator_.GetError();

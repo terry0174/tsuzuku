@@ -133,6 +133,12 @@ public:
     // file_operations.use_trash.
     void OnSettingsChanged();
 
+    // Whether the actions can be used. Not in the preview mode, where they
+    // would work on the selection of the thumbnail view hidden under it,
+    // until they work on the page shown (docs/milestones/M7-preview-mode.md,
+    // 工作項目 14).
+    void SetActive(bool active);
+
     // What the actions do; public for the tests.
     void OpenExternally();
     void ShowInFileManager();
@@ -205,6 +211,7 @@ private:
     std::map<KeyAction, QAction*> actions_;
     int copy_generation_ = 0;  // only the last copy started ends on the clipboard
     QPointer<FileJob> job_;    // the file operation that runs; a child of this object
+    bool active_ = true;
 };
 
 }  // namespace tsuzuku

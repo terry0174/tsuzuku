@@ -39,6 +39,7 @@
 #include "image/ThumbnailService.h"
 #include "ui/Appearance.h"
 #include "ui/MainWindow.h"
+#include "ui/PreviewPanel.h"
 #include "ui/ThumbnailPanel.h"
 #include "utils/TaskScheduler.h"
 
@@ -115,13 +116,21 @@ private slots:
     void navigationActions_afterNavigating_followTheHistory();
     void activate_folder_entersIt();
     void activate_archive_saysNotSupportedYet();
-    void activate_image_saysPreviewNotAvailableYet();
+    void activate_image_showsItInThePreviewMode();
+    void previewMode_leaving_returnsToTheThumbnailsWithTheImageSelected_data();
+    void previewMode_leaving_returnsToTheThumbnailsWithTheImageSelected();
+    void previewMode_mouseBackButton_returnsToTheThumbnails();
+    void previewMode_key1_showsTheCurrentImageOrTheFirst();
+    void previewMode_key1WithoutImages_saysSo();
+    void previewMode_fileActions_waitUntilBackInTheThumbnails();
+    void previewMode_navigationActions_backAndUpLeaveAndForwardIsOff();
     void sortMenu_savedOrder_isCheckedAndChangesOrder();
     void shortcuts_changedInSettings_areApplied();
     void mouseSideButtons_overStatusBar_moveBackAndForward();
     void mouseSideButtons_overListAndLocation_moveBackAndForward();
     void openPaths_folder_showsIt();
-    void openPaths_image_showsFolderWithImageSelected();
+    void openPaths_image_showsItInThePreviewMode();
+    void openPaths_folderInThePreviewMode_showsItInTheThumbnails();
     void openPaths_archive_selectsItAndSaysNotSupportedYet();
     void openPaths_missingPath_showsError();
     void openPaths_several_opensFirst();
@@ -135,8 +144,13 @@ private slots:
     void close_withLocation_savesLastLocation();
     void thumbnails_failedImages_areReportedAndClearedOnNavigation();
     void isLoading_untilTheFirstScreenIsShown();
+    void isLoading_openedImage_untilItsPageIsShown();
 
 private:
+    // Shows window with the item at row of 作品A (an image) in the preview
+    // mode, entered with Return as the user does.
+    void EnterPreviewAt(MainWindow& window, int row);
+    static PreviewPanel* Preview(MainWindow& window) { return window.findChild<PreviewPanel*>(); }
     // Lists folder (in the test data) and waits until it is shown.
     void NavigateAndWait(MainWindow& window, const QString& folder);
     QString Data(const QString& relative) const { return data_->path() + u'/' + relative; }
@@ -827,16 +841,121 @@ void TestMainWindow::activate_archive_saysNotSupportedYet()
     QCOMPARE(window.GetNavigator().GetLocation().host, Data(QStringLiteral("作品A")));
 }
 
-void TestMainWindow::activate_image_saysPreviewNotAvailableYet()
+void TestMainWindow::EnterPreviewAt(MainWindow& window, int row)
+{
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    ShowWithFocusInList(window);
+    List(window)->setCurrentIndex(List(window)->model()->index(row, 0));
+    QTest::keyClick(List(window), Qt::Key_Return);
+    QVERIFY(window.IsPreviewMode());
+}
+
+void TestMainWindow::activate_image_showsItInThePreviewMode()
+{
+    // The test images are not real images: the page shows that it failed.
+    MainWindow window(*settings_, paths_);
+    EnterPreviewAt(window, 2);  // 001.jpg
+    PreviewPanel* preview = Preview(window);
+    QVERIFY(preview->isVisible());
+    QVERIFY(!IsShowingList(window));
+    QCOMPARE(preview->GetPagePath().host, Data(QStringLiteral("作品A/001.jpg")));
+    QCOMPARE(preview->GetPageIndex(), 0);
+    QCOMPARE(preview->GetPageCount(), 2);
+    QVERIFY(QApplication::focusWidget() == preview);  // the keys go to the page
+    QCOMPARE(window.findChild<QLineEdit*>(QStringLiteral("locationEdit"))->text(),
+             QDir::toNativeSeparators(Data(QStringLiteral("作品A/001.jpg"))));
+}
+
+void TestMainWindow::previewMode_leaving_returnsToTheThumbnailsWithTheImageSelected_data()
+{
+    QTest::addColumn<int>("key");
+    QTest::addColumn<int>("modifiers");
+    QTest::newRow("Esc") << int(Qt::Key_Escape) << int(Qt::NoModifier);
+    QTest::newRow("Backspace (up)") << int(Qt::Key_Backspace) << int(Qt::NoModifier);
+    QTest::newRow("Alt+Left (back)") << int(Qt::Key_Left) << int(Qt::AltModifier);
+    QTest::newRow("2 (thumbnail mode)") << int(Qt::Key_2) << int(Qt::NoModifier);
+}
+
+void TestMainWindow::previewMode_leaving_returnsToTheThumbnailsWithTheImageSelected()
+{
+    QFETCH(int, key);
+    QFETCH(int, modifiers);
+    MainWindow window(*settings_, paths_);
+    EnterPreviewAt(window, 3);  // 002.jpg
+    QTest::keyClick(Preview(window), Qt::Key(key), Qt::KeyboardModifiers(modifiers));
+    QVERIFY(!window.IsPreviewMode());
+    QVERIFY(IsShowingList(window));
+    QCOMPARE(window.GetNavigator().GetLocation().host, Data(QStringLiteral("作品A")));
+    QCOMPARE(window.findChild<ThumbnailPanel*>()->GetCurrentNode()->name,
+             QStringLiteral("002.jpg"));
+    QVERIFY(QApplication::focusWidget() == List(window));
+    QVERIFY(Preview(window)->GetPagePath().host.isEmpty());  // the page is let go
+    QCOMPARE(window.findChild<QLineEdit*>(QStringLiteral("locationEdit"))->text(),
+             QDir::toNativeSeparators(Data(QStringLiteral("作品A"))));
+}
+
+void TestMainWindow::previewMode_mouseBackButton_returnsToTheThumbnails()
+{
+    MainWindow window(*settings_, paths_);
+    EnterPreviewAt(window, 3);
+    QTest::mouseClick(Preview(window)->viewport(), Qt::XButton2);  // forward: nothing
+    QVERIFY(window.IsPreviewMode());
+    QTest::mouseClick(Preview(window)->viewport(), Qt::XButton1);
+    QVERIFY(!window.IsPreviewMode());
+    QCOMPARE(window.GetNavigator().GetLocation().host, Data(QStringLiteral("作品A")));
+}
+
+void TestMainWindow::previewMode_key1_showsTheCurrentImageOrTheFirst()
 {
     MainWindow window(*settings_, paths_);
     NavigateAndWait(window, Data(QStringLiteral("作品A")));
-    QListView* list = List(window);
-    list->setCurrentIndex(list->model()->index(2, 0));  // 001.jpg
     ShowWithFocusInList(window);
-    QTest::keyClick(list, Qt::Key_Return);
+    List(window)->setCurrentIndex(List(window)->model()->index(0, 0));  // 第1話, a folder
+    QTest::keyClick(List(window), Qt::Key_1);
+    QVERIFY(window.IsPreviewMode());
+    QCOMPARE(Preview(window)->GetPagePath().host, Data(QStringLiteral("作品A/001.jpg")));
+
+    QTest::keyClick(Preview(window), Qt::Key_2);
+    List(window)->setCurrentIndex(List(window)->model()->index(3, 0));  // 002.jpg
+    QTest::keyClick(List(window), Qt::Key_1);
+    QVERIFY(window.IsPreviewMode());
+    QCOMPARE(Preview(window)->GetPagePath().host, Data(QStringLiteral("作品A/002.jpg")));
+}
+
+void TestMainWindow::previewMode_key1WithoutImages_saysSo()
+{
+    MainWindow window(*settings_, paths_);
+    NavigateAndWait(window, data_->path());  // only 作品A
+    ShowWithFocusInList(window);
+    QTest::keyClick(List(window), Qt::Key_1);
+    QVERIFY(!window.IsPreviewMode());
     QCOMPARE(window.statusBar()->currentMessage(),
-             QStringLiteral("The preview mode is not available yet"));
+             QStringLiteral("There are no images in this folder"));
+}
+
+void TestMainWindow::previewMode_fileActions_waitUntilBackInTheThumbnails()
+{
+    // They would work on the thumbnails under the page, until M7's work item
+    // 14 makes them work on the page.
+    MainWindow window(*settings_, paths_);
+    EnterPreviewAt(window, 3);
+    for (const char* name : {"action_global_move_to_trash", "action_global_rename",
+                             "action_global_copy", "action_global_show_in_explorer"}) {
+        QVERIFY2(!Action(window, name)->isEnabled(), name);
+    }
+    QTest::keyClick(Preview(window), Qt::Key_Escape);
+    QVERIFY(Action(window, "action_global_move_to_trash")->isEnabled());  // 002.jpg selected
+}
+
+void TestMainWindow::previewMode_navigationActions_backAndUpLeaveAndForwardIsOff()
+{
+    MainWindow window(*settings_, paths_);
+    EnterPreviewAt(window, 3);
+    QVERIFY(Action(window, "action_global_go_back")->isEnabled());  // no history, still back
+    QVERIFY(Action(window, "action_global_go_up")->isEnabled());
+    QVERIFY(!Action(window, "action_global_go_forward")->isEnabled());
+    QTest::keyClick(Preview(window), Qt::Key_Escape);
+    QVERIFY(!Action(window, "action_global_go_back")->isEnabled());  // the first location
 }
 
 void TestMainWindow::sortMenu_savedOrder_isCheckedAndChangesOrder()
@@ -920,13 +1039,32 @@ void TestMainWindow::openPaths_folder_showsIt()
     QVERIFY(IsShowingList(window));
 }
 
-void TestMainWindow::openPaths_image_showsFolderWithImageSelected()
+void TestMainWindow::openPaths_image_showsItInThePreviewMode()
 {
+    // Its folder is listed meanwhile: back in the thumbnails, the image is
+    // selected.
     MainWindow window(*settings_, paths_);
     OpenAndWait(window, {Data(QStringLiteral("作品A/002.jpg"))});
     QCOMPARE(window.GetNavigator().GetLocation().host, Data(QStringLiteral("作品A")));
+    QVERIFY(window.IsPreviewMode());
+    QCOMPARE(Preview(window)->GetPagePath().host, Data(QStringLiteral("作品A/002.jpg")));
+    QCOMPARE(Preview(window)->GetPageIndex(), 1);
+    QCOMPARE(window.findChild<QLineEdit*>(QStringLiteral("locationEdit"))->text(),
+             QDir::toNativeSeparators(Data(QStringLiteral("作品A/002.jpg"))));
+    Action(window, "action_global_toggle_thumbnail_mode")->trigger();
+    QVERIFY(!window.IsPreviewMode());
     QCOMPARE(window.findChild<ThumbnailPanel*>()->GetCurrentNode()->name,
              QStringLiteral("002.jpg"));
+}
+
+void TestMainWindow::openPaths_folderInThePreviewMode_showsItInTheThumbnails()
+{
+    MainWindow window(*settings_, paths_);
+    OpenAndWait(window, {Data(QStringLiteral("作品A/002.jpg"))});
+    QVERIFY(window.IsPreviewMode());
+    OpenAndWait(window, {Data(QStringLiteral("作品A/第1話"))});
+    QVERIFY(!window.IsPreviewMode());
+    QCOMPARE(window.GetNavigator().GetLocation().host, Data(QStringLiteral("作品A/第1話")));
 }
 
 void TestMainWindow::openPaths_archive_selectsItAndSaysNotSupportedYet()
@@ -1086,6 +1224,24 @@ void TestMainWindow::isLoading_untilTheFirstScreenIsShown()
     QVERIFY(window.IsLoading());
     QVERIFY(finished.wait());
     QVERIFY(!window.IsLoading());
+}
+
+void TestMainWindow::isLoading_openedImage_untilItsPageIsShown()
+{
+    // --screenshot of an image opened from the command line waits for the
+    // page (here one that fails) and the listing of its folder.
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    window.show();
+    QSignalSpy finished(&window, &MainWindow::LoadingFinished);
+    window.OpenPaths({Data(QStringLiteral("作品A/002.jpg"))});
+    QVERIFY(window.IsPreviewMode());
+    QVERIFY(window.IsLoading());
+    QVERIFY(finished.wait());
+    QVERIFY(!window.IsLoading());
+    QCOMPARE(finished.count(), 1);
+    QVERIFY(!Preview(window)->GetPage().path.host.isEmpty());
+    QVERIFY(window.GetNavigator().GetItems().size() > 0);
 }
 
 }  // namespace tsuzuku

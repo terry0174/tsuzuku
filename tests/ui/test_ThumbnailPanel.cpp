@@ -86,6 +86,7 @@ private slots:
     void boxFor_screenScale_isThePhysicalSize();
     void wantedNodes_scrolled_areTheVisibleThenTheNextAndPreviousPages();
     void thumbnails_firstScreen_areDrawnAndSignalled();
+    void thumbnails_shownAfterBeingHidden_areMadeForTheItemsInView();
     void firstScreen_withoutThumbnails_isSignalledAtOnce();
     void failedThumbnail_isReportedOncePerVisit();
     void refreshThumbnails_forgetsThemAndTheyAreMadeAgain();
@@ -860,6 +861,19 @@ void TestThumbnailPanel::wantedNodes_scrolled_areTheVisibleThenTheNextAndPreviou
         wanted << Model()->FindRow(node.path);
     }
     QCOMPARE(wanted, expected);
+}
+
+void TestThumbnailPanel::thumbnails_shownAfterBeingHidden_areMadeForTheItemsInView()
+{
+    // Back from the preview mode: the view was hidden while its folder was
+    // listed, and asked for nothing.
+    UseThumbnails();
+    panel_->hide();
+    NavigateAndWait(pictures_);
+    panel_->show();
+    QVERIFY(QTest::qWaitForWindowExposed(panel_.get()));
+    QTRY_VERIFY(StateOf(0) != int(ThumbnailModel::ThumbnailState::Loading));
+    QCOMPARE(StateOf(0), int(ThumbnailModel::ThumbnailState::Ready));
 }
 
 void TestThumbnailPanel::thumbnails_firstScreen_areDrawnAndSignalled()

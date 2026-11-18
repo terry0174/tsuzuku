@@ -29,7 +29,7 @@ const QList<std::pair<KeyContext, QList<KeyAction>>>& ListedActions()
           KeyAction::ShowInExplorer, KeyAction::MoveToTrash, KeyAction::Rename, KeyAction::Settings,
           KeyAction::Quit, KeyAction::Undo, KeyAction::Cut, KeyAction::Copy, KeyAction::Paste,
           KeyAction::CopyImage, KeyAction::Refresh, KeyAction::GoBack, KeyAction::GoForward,
-          KeyAction::GoUp}},
+          KeyAction::GoUp, KeyAction::TogglePreviewMode, KeyAction::ToggleThumbnailMode}},
         {KeyContext::ThumbnailMode,
          {KeyAction::OpenSelected, KeyAction::SelectAll, KeyAction::SelectNext,
           KeyAction::SelectPrevious, KeyAction::SelectUp, KeyAction::SelectDown,

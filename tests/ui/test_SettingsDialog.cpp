@@ -160,7 +160,12 @@ void TestSettingsDialog::shortcuts_list_hasTheActionsThatWorkNow()
              Native(QKeySequence(Qt::CTRL | Qt::Key_Z)));
     QCOMPARE(ShortcutItem(dialog, QStringLiteral("Copy to Clipboard"))->text(1),
              Native(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_C)));
-    // Full screen comes with the preview mode (M7).
+    // M7: between the thumbnails and the preview mode.
+    QCOMPARE(ShortcutItem(dialog, QStringLiteral("Preview Mode"))->text(1),
+             Native(QKeySequence(Qt::Key_1)));
+    QCOMPARE(ShortcutItem(dialog, QStringLiteral("Thumbnail Mode"))->text(1),
+             Native(QKeySequence(Qt::Key_2)));
+    // Full screen comes later in M7 (work item 11).
     QVERIFY(ShortcutItem(dialog, QStringLiteral("Toggle Full Screen")) == nullptr);
 }
 

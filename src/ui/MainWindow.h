@@ -30,6 +30,7 @@ class FileActions;
 class IFileActionsUi;
 class IFileClipboard;
 class IFileSystemShell;
+class PreviewPanel;
 class Settings;
 class TaskScheduler;
 class ThumbnailPanel;
@@ -37,7 +38,8 @@ class ThumbnailService;
 
 // The main window (docs/milestones/M3-file-browsing.md, figure 1): menus, the
 // navigation tool bar with the current location, the stack of views (the
-// thumbnail view for now) and the status bar with the item counts. It owns the
+// thumbnail view and the preview mode's, docs/milestones/M7-preview-mode.md)
+// and the status bar with the item counts. It owns the
 // virtual file system and the navigator that the views follow, what makes the
 // thumbnails (docs/milestones/M5-thumbnails.md), the file operations
 // (docs/milestones/M6-thumbnail-mode.md) and the errors of the current
@@ -61,14 +63,19 @@ public:
     ErrorCenter& GetErrorCenter() { return errors_; }
 
     // From opening a location until it is listed and the thumbnails in view
-    // are made (--screenshot waits for this); LoadingFinished() ends it.
+    // are made, or in the preview mode until the page is shown too
+    // (--screenshot waits for this); LoadingFinished() ends it.
     bool IsLoading() const;
 
     // Opens what the user gave (command line, drag and drop, the Open dialogs)
     // by the rules in docs/milestones/M3-file-browsing.md (開啟路徑的規則): a
-    // folder is shown; for a file, its folder is shown with the file
-    // selected. Only the first path is opened; the others are logged.
+    // folder is shown; an image in the preview mode, while its folder is
+    // listed; for another file, its folder is shown with the file selected.
+    // Only the first path is opened; the others are logged.
     void OpenPaths(const QStringList& paths);
+
+    // Whether the preview mode is shown, rather than the thumbnails.
+    bool IsPreviewMode() const;
 
     // At startup without a path: the location of the last session. When it
     // is gone or cannot be read (an external drive that is not connected),
@@ -124,6 +131,18 @@ private:
     void OnItemsReady();
     void OnSelectionChanged();
     void OnItemActivated(const VfsNode& node);
+    // The preview mode (docs/milestones/M7-preview-mode.md, 進入與離開預覽模式):
+    // shows the image at path of the current location.
+    void EnterPreview(const VfsPath& path);
+    // Key 1: the current item of the thumbnail view when it is an image,
+    // otherwise the first image of the location.
+    void EnterPreviewFromThumbnails();
+    // Back to the thumbnails, with the image just seen selected.
+    void LeavePreview();
+    // The image opened in the preview mode is shown and its location listed.
+    void FinishOpeningPreview();
+    // The location field: the location, or the image in the preview mode.
+    void UpdateLocationField();
     void OnSortChanged();
     void OnContextMenuRequested(const QPoint& global_pos, bool on_item);
     // The view's thumbnail size changed: saved, and checked in the menu.
@@ -163,12 +182,16 @@ private:
 
     QStackedWidget* views_ = nullptr;
     ThumbnailPanel* thumbnails_ = nullptr;
+    PreviewPanel* preview_ = nullptr;
     QToolBar* toolbar_ = nullptr;
     QLineEdit* location_ = nullptr;
     QLabel* item_counts_ = nullptr;
     QLabel* selection_ = nullptr;
 
     bool opening_last_location_ = false;
+    // From entering the preview mode until its page is shown and its location
+    // listed: LoadingFinished() is due.
+    bool opening_preview_ = false;
     // What ApplySettings() compares with, to apply only what changed.
     QString startup_language_;
     int startup_max_log_files_ = 0;  // the log rotation of this run
@@ -187,6 +210,8 @@ private:
     QAction* go_forward_ = nullptr;
     QAction* go_up_ = nullptr;
     QAction* refresh_ = nullptr;
+    QAction* preview_mode_ = nullptr;
+    QAction* thumbnail_mode_ = nullptr;
     QActionGroup* sort_keys_ = nullptr;
     QAction* sort_by_name_ = nullptr;
     QAction* sort_by_modified_ = nullptr;

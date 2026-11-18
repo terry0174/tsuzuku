@@ -117,6 +117,8 @@ ThumbnailPanel::ThumbnailPanel(ContentNavigator& navigator, int thumbnail_size, 
     pages_ = new QStackedLayout(this);
     pages_->addWidget(list_);
     pages_->addWidget(message_page_);
+    // Focusing the view (back from the preview mode) puts the keys in the list.
+    setFocusProxy(list_);
 
     loading_delay_.setSingleShot(true);
     loading_delay_.setInterval(kLoadingDelayMs);
@@ -478,6 +480,11 @@ bool ThumbnailPanel::event(QEvent* event)
     if (event->type() == QEvent::DevicePixelRatioChange) {
         // Moved to a screen of another scale: thumbnails for its pixels.
         model_->SetThumbnailBox(GetThumbnailBox());
+        ScheduleRequests();
+    }
+    if (event->type() == QEvent::Show) {
+        // Shown again, back from the preview mode: nothing was asked for
+        // while it was hidden.
         ScheduleRequests();
     }
     return QWidget::event(event);
