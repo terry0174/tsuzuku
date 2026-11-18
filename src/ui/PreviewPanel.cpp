@@ -46,6 +46,8 @@ PreviewPanel::PreviewPanel(ContentNavigator& navigator, const ImageLoader& loade
     setFocusPolicy(Qt::StrongFocus);
     setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    // paintEvent() fills it all: not filled once more before.
+    viewport()->setAttribute(Qt::WA_OpaquePaintEvent);
 
     loading_delay_.setSingleShot(true);
     loading_delay_.setInterval(kLoadingNoticeDelayMs);
@@ -650,6 +652,8 @@ void PreviewPanel::OnPageLoaded(const LoadedPage& page)
     page_ = page;
     scaled_ = page_.scaled;
     page_.scaled = QImage();  // kept once, in scaled_
+    // Of the screen, set once: drawn as it is, not copied for each paint.
+    scaled_.setDevicePixelRatio(devicePixelRatio());
     scaled_turns_ = 0;
     requested_size_ = QSize();
     // Not turned, as the display mode shows it (a manual zoom ends), from its
@@ -675,6 +679,7 @@ void PreviewPanel::OnPageScaled(const QImage& image, int quarter_turns, QSize si
     }
     // Null when memory ran out: the page is drawn from the whole image.
     scaled_ = image;
+    scaled_.setDevicePixelRatio(devicePixelRatio());
     scaled_turns_ = quarter_turns;
     viewport()->update();
 }
@@ -865,13 +870,13 @@ void PreviewPanel::DrawPage(QPainter& painter) const
     // The scaled image is kept at 100% or more, for a smaller size again, but
     // not drawn: stretched, it would be blurred.
     if (geometry_.GetScale() < 1.0 && !scaled_.isNull() && scaled_turns_ == turns) {
-        if (scaled_.size() == geometry_.GetScaledSize()) {
+        if (scaled_.size() == geometry_.GetScaledSize() &&
+            qFuzzyCompare(scaled_.devicePixelRatio(), devicePixelRatio())) {
             // Scaled for the screen: drawn 1:1, on whole physical pixels.
-            QImage image = scaled_;
-            image.setDevicePixelRatio(devicePixelRatio());
-            painter.drawImage(target.topLeft(), image);
+            painter.drawImage(target.topLeft(), scaled_);
         } else {
-            // Scaled for a size before, stretched until the new one arrives.
+            // Scaled for a size (or a screen) before, stretched until the new
+            // one arrives.
             painter.drawImage(target, scaled_);
         }
     } else {
