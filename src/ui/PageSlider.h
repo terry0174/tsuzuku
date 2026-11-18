@@ -10,7 +10,8 @@ namespace tsuzuku {
 // jumps there and the drag starts from there, as on a video's seek bar. Its
 // value changes when it is let go (no tracking): dragging reports the pages
 // passed (sliderMoved()), and the page is loaded on sliderReleased(). It takes
-// no focus and no wheel: the keys and the wheel stay with the page.
+// no focus: the keys stay with the page. The wheel over it turns the pages, a
+// page for each step (PagesTurned()), whatever the wheel does over the page.
 class PageSlider : public QSlider {
     Q_OBJECT
 
@@ -25,10 +26,16 @@ public:
 
 signals:
     void DragCanceled();
+    // The wheel turned over it: pages to go on (positive, a step towards the
+    // user, down) or back. Not while it is dragged.
+    void PagesTurned(int pages);
 
 protected:
     void mousePressEvent(QMouseEvent* event) override;
     void wheelEvent(QWheelEvent* event) override;
+
+private:
+    int wheel_delta_ = 0;  // a touchpad's small steps, until they make a step of the wheel
 };
 
 }  // namespace tsuzuku

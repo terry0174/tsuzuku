@@ -36,6 +36,7 @@
 #include <QToolButton>
 #include <QTranslator>
 #include <QUrl>
+#include <QWheelEvent>
 
 #include "../image/TestImages.h"
 #include "core/AppPaths.h"
@@ -155,6 +156,7 @@ private slots:
     void previewMode_goToPageWhileDraggingTheSlider_endsTheDrag();
     void previewMode_otherWindowWhileDraggingTheSlider_endsTheDrag();
     void previewMode_relistedWhileDraggingTheSlider_endsTheDrag();
+    void previewMode_wheelOverThePageSlider_turnsThePages();
     void menus_thumbnailMode_showItsItemsOnly();
     void menus_previewMode_showItsItemsOnly();
     void goMenu_readingDirection_keepsTheItemsAndTheirKeys();
@@ -1701,6 +1703,40 @@ void TestMainWindow::previewMode_relistedWhileDraggingTheSlider_endsTheDrag()
     QCOMPARE(PageNumber(window)->text(), QStringLiteral("Page 1 of 5"));
     QTest::mouseRelease(slider, Qt::LeftButton);
     QCOMPARE(Preview(window)->GetPageIndex(), 0);
+}
+
+void TestMainWindow::previewMode_wheelOverThePageSlider_turnsThePages()
+{
+    // M7-05: a page for each step, down the next one, whatever the wheel does
+    // over the page (here it zooms). Not while the slider is dragged.
+    settings_->SetPreviewWheelZooms(true);
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png"),
+                         QStringLiteral("003.png"), QStringLiteral("004.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterPreviewIn(window, album, 0);
+    QSlider* slider = Slider(window);
+    const auto wheel = [slider](int delta) {
+        const QPointF at(slider->width() / 2.0, slider->height() / 2.0);
+        QWheelEvent event(at, slider->mapToGlobal(at), QPoint(), QPoint(0, delta), Qt::NoButton,
+                          Qt::NoModifier, Qt::NoScrollPhase, false);
+        QApplication::sendEvent(slider, &event);
+    };
+    wheel(-120);  // down
+    QCOMPARE(Preview(window)->GetPageIndex(), 1);
+    wheel(-240);  // two steps at once
+    QCOMPARE(Preview(window)->GetPageIndex(), 3);
+    wheel(60);  // half a step, from a touchpad
+    QCOMPARE(Preview(window)->GetPageIndex(), 3);
+    wheel(60);
+    QCOMPARE(Preview(window)->GetPageIndex(), 2);
+    QVERIFY(!Preview(window)->GetGeometry().IsZoomedManually());
+
+    slider->setSliderDown(true);
+    wheel(-120);
+    QCOMPARE(Preview(window)->GetPageIndex(), 2);
+    slider->setSliderDown(false);
 }
 
 void TestMainWindow::menus_thumbnailMode_showItsItemsOnly()

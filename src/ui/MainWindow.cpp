@@ -1,6 +1,7 @@
 #include "ui/MainWindow.h"
 
 #include <algorithm>
+#include <cstdlib>
 
 #include <QAction>
 #include <QActionGroup>
@@ -870,6 +871,17 @@ void MainWindow::CreatePreviewBars()
     connect(page_slider_, &PageSlider::DragCanceled, this, [this] {
         slider_thumbnails_->hide();
         UpdatePreviewStatus();  // back to the page shown
+    });
+    // The wheel over it turns the pages (M7-05), past the last one as the
+    // settings say.
+    connect(page_slider_, &PageSlider::PagesTurned, this, [this](int pages) {
+        for (int i = 0; i < std::abs(pages); ++i) {
+            if (pages > 0) {
+                preview_->NextPage();
+            } else {
+                preview_->PreviousPage();
+            }
+        }
     });
     connect(page_slider_, &QSlider::valueChanged, this, [this](int value) {
         if (!page_slider_->isSliderDown()) {

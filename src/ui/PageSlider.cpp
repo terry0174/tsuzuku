@@ -74,7 +74,18 @@ void PageSlider::mousePressEvent(QMouseEvent* event)
 
 void PageSlider::wheelEvent(QWheelEvent* event)
 {
-    event->ignore();
+    // A page for each step, as over the page; a touchpad's small steps add up
+    // to one. While it is dragged, the drag says where to go.
+    event->accept();
+    if (isSliderDown()) {
+        return;
+    }
+    wheel_delta_ += event->angleDelta().y();
+    const int steps = wheel_delta_ / QWheelEvent::DefaultDeltasPerStep;
+    wheel_delta_ -= steps * QWheelEvent::DefaultDeltasPerStep;
+    if (steps != 0) {
+        emit PagesTurned(-steps);  // towards the user (negative) is on
+    }
 }
 
 }  // namespace tsuzuku
