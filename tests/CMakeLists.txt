@@ -189,7 +189,7 @@ tsuzuku_add_test(test_AboutDialog
     LIBRARIES tsuzuku_ui
 )
 tsuzuku_add_test(test_MainWindow
-    SOURCES ui/test_MainWindow.cpp
+    SOURCES ui/test_MainWindow.cpp image/TestImages.h
     LIBRARIES tsuzuku_ui
 )
 tsuzuku_add_test(test_Screenshot
@@ -206,6 +206,14 @@ tsuzuku_add_test(test_FileActions
 )
 tsuzuku_add_test(test_FileClipboard
     SOURCES ui/test_FileClipboard.cpp
+    LIBRARIES tsuzuku_ui
+)
+tsuzuku_add_test(test_ElidedLabel
+    SOURCES ui/test_ElidedLabel.cpp
+    LIBRARIES tsuzuku_ui
+)
+tsuzuku_add_test(test_GoToPageDialog
+    SOURCES ui/test_GoToPageDialog.cpp
     LIBRARIES tsuzuku_ui
 )
 tsuzuku_add_test(test_FileProgressDialog

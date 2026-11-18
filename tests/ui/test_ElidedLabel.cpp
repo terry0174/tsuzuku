@@ -1,0 +1,109 @@
+#include <QFontMetrics>
+#include <QImage>
+#include <QTest>
+
+#include "ui/ElidedLabel.h"
+
+namespace tsuzuku {
+
+namespace {
+
+constexpr QChar kEllipsis(0x2026);
+
+// The padding of the status bar's labels: with it, a QLabel counts as having
+// a frame, and indents its text unless told not to.
+const QString kStyleSheet = QStringLiteral("QLabel { padding: 0px 4px; }");
+
+// A label with that padding, shown but not on the screen: resizing it sends
+// its resize event at once, as in a window.
+void Show(ElidedLabel& label)
+{
+    label.setStyleSheet(kStyleSheet);
+    label.setAttribute(Qt::WA_DontShowOnScreen);
+    label.show();
+}
+
+}  // namespace
+
+class TestElidedLabel : public QObject {
+    Q_OBJECT
+
+private slots:
+    void setFullText_room_showsItWhole();
+    void setFullText_narrow_shortensTheMiddleWithTheWholeTextAsTooltip();
+    void resize_wider_showsMoreAgain();
+    void sizeHint_withPadding_drawsTheWholeText();
+    void minimumSizeHint_isTheEllipsis();
+};
+
+void TestElidedLabel::setFullText_room_showsItWhole()
+{
+    ElidedLabel label;
+    Show(label);
+    label.SetFullText(QStringLiteral("rgb.png"));
+    label.resize(label.sizeHint());
+    QCOMPARE(label.text(), QStringLiteral("rgb.png"));
+    QCOMPARE(label.GetFullText(), QStringLiteral("rgb.png"));
+    QVERIFY(label.toolTip().isEmpty());  // nothing hidden to show
+}
+
+void TestElidedLabel::setFullText_narrow_shortensTheMiddleWithTheWholeTextAsTooltip()
+{
+    ElidedLabel label;
+    Show(label);
+    const QString name = QStringLiteral("a very long name of an image_012.jpg");
+    label.SetFullText(name);
+    label.resize(label.sizeHint().width() / 2, label.sizeHint().height());
+    QVERIFY(label.text().contains(kEllipsis));
+    QVERIFY(label.text().startsWith(u'a'));
+    QVERIFY(label.text().endsWith(QStringLiteral(".jpg")));
+    QCOMPARE(label.toolTip(), name);
+    QCOMPARE(label.GetFullText(), name);
+}
+
+void TestElidedLabel::resize_wider_showsMoreAgain()
+{
+    ElidedLabel label;
+    Show(label);
+    const QString name = QStringLiteral("a very long name of an image_012.jpg");
+    label.SetFullText(name);
+    label.resize(label.sizeHint().width() / 2, label.sizeHint().height());
+    label.resize(label.sizeHint());
+    QCOMPARE(label.text(), name);
+    QVERIFY(label.toolTip().isEmpty());
+}
+
+void TestElidedLabel::sizeHint_withPadding_drawsTheWholeText()
+{
+    // At the size it asks for, the text is drawn as at a larger one: none of
+    // it is cut off (the last letter was, by the indent of a QLabel that has
+    // a frame).
+    ElidedLabel label;
+    Show(label);
+    label.SetFullText(QStringLiteral("rgb.png"));
+    const QSize hint = label.sizeHint();
+    label.resize(hint);
+    QCOMPARE(label.text(), QStringLiteral("rgb.png"));
+    const QImage fitted = label.grab().toImage();
+    label.resize(hint.width() + 100, hint.height());
+    const QImage wide = label.grab().toImage();
+    QCOMPARE(wide.copy(QRect(QPoint(0, 0), fitted.size())), fitted);
+}
+
+void TestElidedLabel::minimumSizeHint_isTheEllipsis()
+{
+    ElidedLabel label;
+    Show(label);
+    QCOMPARE(label.minimumSizeHint().width(), 8);  // the padding: no text, no ellipsis
+    label.SetFullText(QStringLiteral("a very long name of an image_012.jpg"));
+    const int ellipsis = label.fontMetrics().horizontalAdvance(kEllipsis);
+    QVERIFY(label.minimumSizeHint().width() >= 8 + ellipsis);
+    QVERIFY(label.minimumSizeHint().width() <= 8 + ellipsis + 1);
+    QVERIFY(label.minimumSizeHint().width() < label.sizeHint().width());
+    QCOMPARE(label.minimumSizeHint().height(), label.sizeHint().height());
+}
+
+}  // namespace tsuzuku
+
+QTEST_MAIN(tsuzuku::TestElidedLabel)
+#include "test_ElidedLabel.moc"

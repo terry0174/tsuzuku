@@ -22,14 +22,17 @@ class QLineEdit;
 class QMenu;
 class QStackedWidget;
 class QToolBar;
+class QToolButton;
 
 namespace tsuzuku {
 
 class AppPaths;
+class ElidedLabel;
 class FileActions;
 class IFileActionsUi;
 class IFileClipboard;
 class IFileSystemShell;
+class PageSlider;
 class PreviewPanel;
 class Settings;
 class TaskScheduler;
@@ -39,7 +42,8 @@ class ThumbnailService;
 // The main window (docs/milestones/M3-file-browsing.md, figure 1): menus, the
 // navigation tool bar with the current location, the stack of views (the
 // thumbnail view and the preview mode's, docs/milestones/M7-preview-mode.md)
-// and the status bar with the item counts. It owns the
+// with the preview mode's page slider under it, and the status bar with the
+// item counts, or the page number, name and zoom. It owns the
 // virtual file system and the navigator that the views follow, what makes the
 // thumbnails (docs/milestones/M5-thumbnails.md), the file operations
 // (docs/milestones/M6-thumbnail-mode.md) and the errors of the current
@@ -143,6 +147,19 @@ private:
     void FinishOpeningPreview();
     // The location field: the location, or the image in the preview mode.
     void UpdateLocationField();
+    // The preview mode's bars (docs/milestones/M7-preview-mode.md, 圖 1): the
+    // page slider in a row of its own above the status bar, and in the status
+    // bar the page number, the name of the image and the zoom.
+    void CreatePreviewBars();
+    // They follow the page shown, unless the slider is being dragged.
+    void UpdatePreviewStatus();
+    // "Page 12 of 180" for the page of index (from 0): the page shown, or the
+    // one the slider is dragged to.
+    void ShowPageNumber(int index);
+    // Ctrl+G, or a click on the page number: the go-to-page dialog.
+    void AskPageToGoTo();
+    // Shows the bars and labels of the mode shown, hides the other mode's.
+    void UpdateModeWidgets();
     void OnSortChanged();
     void OnContextMenuRequested(const QPoint& global_pos, bool on_item);
     // The view's thumbnail size changed: saved, and checked in the menu.
@@ -187,6 +204,11 @@ private:
     QLineEdit* location_ = nullptr;
     QLabel* item_counts_ = nullptr;
     QLabel* selection_ = nullptr;
+    QWidget* page_slider_bar_ = nullptr;
+    PageSlider* page_slider_ = nullptr;
+    QToolButton* page_number_ = nullptr;
+    ElidedLabel* page_name_ = nullptr;
+    QLabel* zoom_ = nullptr;
 
     bool opening_last_location_ = false;
     // From entering the preview mode until its page is shown and its location

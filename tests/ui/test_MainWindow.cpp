@@ -6,6 +6,7 @@
 #include <QAction>
 #include <QApplication>
 #include <QComboBox>
+#include <QDialog>
 #include <QDir>
 #include <QDropEvent>
 #include <QFile>
@@ -14,6 +15,7 @@
 #include <QJsonObject>
 #include <QKeyEvent>
 #include <QLabel>
+#include <QLayout>
 #include <QLineEdit>
 #include <QListView>
 #include <QMenu>
@@ -29,9 +31,11 @@
 #include <QTest>
 #include <QTimer>
 #include <QToolBar>
+#include <QToolButton>
 #include <QTranslator>
 #include <QUrl>
 
+#include "../image/TestImages.h"
 #include "core/AppPaths.h"
 #include "core/Settings.h"
 #include "diagnostics/ErrorCenter.h"
@@ -125,6 +129,15 @@ private slots:
     void previewMode_fileActions_waitUntilBackInTheThumbnails();
     void previewMode_navigationActions_backAndUpLeaveAndForwardIsOff();
     void previewMode_failedPage_isReportedToTheErrorCenter();
+    void previewMode_statusBar_showsThePageItsNameAndTheZoom();
+    void previewMode_failedPage_showsNoZoom();
+    void previewMode_openedImage_showsItsNumberOnceItsFolderIsListed();
+    void previewMode_longName_isShortenedInTheMiddle();
+    void previewMode_statusBar_keepsItsHeight();
+    void previewMode_entering_scalesThePageForTheRoomLeftByThePageSlider();
+    void previewMode_pageSliderDragged_showsThePageWhenLetGo();
+    void previewMode_pageSliderClicked_goesThereWithTheFirstPageOnTheLeft();
+    void previewMode_goToPage_ctrlGOrThePageNumberOpensTheDialog();
     void sortMenu_savedOrder_isCheckedAndChangesOrder();
     void shortcuts_changedInSettings_areApplied();
     void mouseSideButtons_overStatusBar_moveBackAndForward();
@@ -151,7 +164,46 @@ private:
     // Shows window with the item at row of 作品A (an image) in the preview
     // mode, entered with Return as the user does.
     void EnterPreviewAt(MainWindow& window, int row);
+    // Shows window with the image at row of folder in the preview mode, and
+    // waits until it is shown.
+    void EnterPreviewIn(MainWindow& window, const QString& folder, int row);
+    // Real images in folder (copies of the test set's png/rgb.png, 64 × 48):
+    // pages that are shown, not failed.
+    static void CreateImages(const QString& folder, const QStringList& names);
     static PreviewPanel* Preview(MainWindow& window) { return window.findChild<PreviewPanel*>(); }
+    static QToolButton* PageNumber(MainWindow& window)
+    {
+        return window.findChild<QToolButton*>(QStringLiteral("pageNumberButton"));
+    }
+    static QSlider* Slider(MainWindow& window)
+    {
+        return window.findChild<QSlider*>(QStringLiteral("pageSlider"));
+    }
+    // What the go-to-page dialog showed, once it opened: the page in it.
+    struct DialogSeen {
+        bool opened = false;
+        int page = 0;
+    };
+    // Answers the go-to-page dialog that is about to open: goes to page, or
+    // cancels for 0.
+    static void AnswerGoToPage(MainWindow& window, DialogSeen& seen, int page)
+    {
+        QTimer::singleShot(0, &window, [&seen, page] {
+            auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+            seen.opened = dialog != nullptr;
+            if (dialog == nullptr) {
+                return;
+            }
+            auto* spin_box = dialog->findChild<QSpinBox*>(QStringLiteral("pageSpinBox"));
+            seen.page = spin_box->value();
+            if (page > 0) {
+                spin_box->setValue(page);
+                dialog->accept();
+            } else {
+                dialog->reject();
+            }
+        });
+    }
     // Lists folder (in the test data) and waits until it is shown.
     void NavigateAndWait(MainWindow& window, const QString& folder);
     QString Data(const QString& relative) const { return data_->path() + u'/' + relative; }
@@ -269,7 +321,7 @@ void TestMainWindow::construct_default_hasMenusToolBarViewsAndStatusBar()
     }
     QVERIFY(window.findChild<QToolBar*>(QStringLiteral("navigationToolBar")) != nullptr);
     QVERIFY(window.findChild<QLineEdit*>(QStringLiteral("locationEdit")) != nullptr);
-    QVERIFY(qobject_cast<QStackedWidget*>(window.centralWidget()) != nullptr);
+    QVERIFY(window.findChild<QStackedWidget*>(QStringLiteral("views")) != nullptr);
     QVERIFY(window.findChild<ThumbnailPanel*>() != nullptr);
     QVERIFY(window.statusBar() != nullptr);
 }
@@ -970,6 +1022,250 @@ void TestMainWindow::previewMode_failedPage_isReportedToTheErrorCenter()
     const QList<LoadError> errors = window.GetErrorCenter().GetErrors();
     QCOMPARE(errors.size(), 1);
     QCOMPARE(errors.first().path.host, Data(QStringLiteral("作品A/002.jpg")));
+}
+
+void TestMainWindow::CreateImages(const QString& folder, const QStringList& names)
+{
+    QVERIFY(QDir().mkpath(folder));
+    for (const QString& name : names) {
+        QVERIFY(QFile::copy(TestImagePath(QStringLiteral("png/rgb.png")), folder + u'/' + name));
+    }
+}
+
+void TestMainWindow::EnterPreviewIn(MainWindow& window, const QString& folder, int row)
+{
+    if (window.GetNavigator().GetLocation().host != folder) {
+        NavigateAndWait(window, folder);
+        ShowWithFocusInList(window);
+    }
+    QSignalSpy shown(Preview(window), &PreviewPanel::PageShown);
+    List(window)->setCurrentIndex(List(window)->model()->index(row, 0));
+    QTest::keyClick(List(window), Qt::Key_Return);
+    QVERIFY(window.IsPreviewMode());
+    QVERIFY(shown.count() > 0 || shown.wait());
+}
+
+void TestMainWindow::previewMode_statusBar_showsThePageItsNameAndTheZoom()
+{
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album,
+                 {QStringLiteral("001.png"), QStringLiteral("002.png"), QStringLiteral("003.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    auto* slider_bar = window.findChild<QWidget*>(QStringLiteral("pageSliderBar"));
+    auto* name = window.findChild<QLabel*>(QStringLiteral("pageNameLabel"));
+    auto* zoom = window.findChild<QLabel*>(QStringLiteral("zoomLabel"));
+    auto* counts = window.findChild<QLabel*>(QStringLiteral("itemCountLabel"));
+    NavigateAndWait(window, album);
+    ShowWithFocusInList(window);
+    // The thumbnail mode: its status bar, without the page slider.
+    QVERIFY(!slider_bar->isVisible());
+    QVERIFY(!PageNumber(window)->isVisible());
+    QVERIFY(!name->isVisible());
+    QVERIFY(!zoom->isVisible());
+    QVERIFY(counts->isVisible());
+
+    EnterPreviewIn(window, album, 1);  // 002.png
+    QVERIFY(slider_bar->isVisible());
+    QVERIFY(PageNumber(window)->isVisible());
+    QCOMPARE(PageNumber(window)->text(), QStringLiteral("Page 2 of 3"));
+    QVERIFY(name->isVisible());
+    QCOMPARE(name->text(), QStringLiteral("002.png"));
+    QVERIFY(zoom->isVisible());
+    const double scale = Preview(window)->GetGeometry().GetScale();
+    QCOMPARE(zoom->text(), QStringLiteral("%1%").arg(qRound(scale * 100)));
+    QVERIFY(!counts->isVisible());
+    QVERIFY(!window.findChild<QLabel*>(QStringLiteral("selectionLabel"))->isVisible());
+    QCOMPARE(Slider(window)->minimum(), 1);
+    QCOMPARE(Slider(window)->maximum(), 3);
+    QCOMPARE(Slider(window)->value(), 2);
+
+    // They follow the page; the zoom follows the view.
+    QTest::keyClick(Preview(window), Qt::Key_PageDown);
+    QCOMPARE(PageNumber(window)->text(), QStringLiteral("Page 3 of 3"));
+    QCOMPARE(name->text(), QStringLiteral("003.png"));
+    QCOMPARE(Slider(window)->value(), 3);
+    QVERIFY(zoom->text() != QStringLiteral("100%"));  // fits the window, enlarged
+    Preview(window)->SetDisplayMode(DisplayMode::OriginalSize);
+    QCOMPARE(zoom->text(), QStringLiteral("100%"));
+
+    QTest::keyClick(Preview(window), Qt::Key_Escape);
+    QVERIFY(!slider_bar->isVisible());
+    QVERIFY(!PageNumber(window)->isVisible());
+    QVERIFY(!name->isVisible());
+    QVERIFY(!zoom->isVisible());
+    QVERIFY(counts->isVisible());
+}
+
+void TestMainWindow::previewMode_failedPage_showsNoZoom()
+{
+    // The test images of 作品A are not real images: the page fails.
+    MainWindow window(*settings_, paths_);
+    EnterPreviewIn(window, Data(QStringLiteral("作品A")), 2);  // 001.jpg
+    QCOMPARE(PageNumber(window)->text(), QStringLiteral("Page 1 of 2"));
+    QCOMPARE(window.findChild<QLabel*>(QStringLiteral("pageNameLabel"))->text(),
+             QStringLiteral("001.jpg"));
+    QCOMPARE(window.findChild<QLabel*>(QStringLiteral("zoomLabel"))->text(),
+             QString(QChar(0x2014)));
+}
+
+void TestMainWindow::previewMode_openedImage_showsItsNumberOnceItsFolderIsListed()
+{
+    MainWindow window(*settings_, paths_);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
+    window.OpenPaths({Data(QStringLiteral("作品A/002.jpg"))});
+    // Shown at once, while its folder is listed: which page it is, is not
+    // known yet.
+    QVERIFY(window.IsPreviewMode());
+    QVERIFY(!PageNumber(window)->isVisible());
+    // Its name, once the status bar is laid out again for it.
+    QTRY_COMPARE(window.findChild<QLabel*>(QStringLiteral("pageNameLabel"))->text(),
+                 QStringLiteral("002.jpg"));
+    QVERIFY(ready.count() > 0 || ready.wait());
+    QVERIFY(PageNumber(window)->isVisible());
+    QCOMPARE(PageNumber(window)->text(), QStringLiteral("Page 2 of 2"));
+    QCOMPARE(Slider(window)->value(), 2);
+}
+
+void TestMainWindow::previewMode_longName_isShortenedInTheMiddle()
+{
+    const QString album = Data(QStringLiteral("畫冊"));
+    const QString long_name = QString(80, u'長') + QStringLiteral("_end.png");
+    CreateImages(album, {long_name});
+    MainWindow window(*settings_, paths_);
+    window.resize(600, 400);
+    EnterPreviewIn(window, album, 0);
+    const QLabel* name = window.findChild<QLabel*>(QStringLiteral("pageNameLabel"));
+    QTRY_VERIFY(name->text().contains(QChar(0x2026)));
+    QVERIFY(name->text().endsWith(QStringLiteral("_end.png")));  // the extension stays
+    QCOMPARE(name->toolTip(), long_name);
+    QCOMPARE(window.width(), 600);  // the name does not widen the window
+}
+
+void TestMainWindow::previewMode_statusBar_keepsItsHeight()
+{
+    // With the style sheet: the page number is a button, higher than a label
+    // in the style, but kept to the height of the line.
+    ApplyTheme(ThemePreference::Dark);
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    MainWindow window(*settings_, paths_);
+    NavigateAndWait(window, album);
+    ShowWithFocusInList(window);
+    window.layout()->activate();
+    const int height = window.statusBar()->height();
+    EnterPreviewIn(window, album, 0);
+    window.layout()->activate();
+    QCOMPARE(window.statusBar()->height(), height);
+}
+
+void TestMainWindow::previewMode_entering_scalesThePageForTheRoomLeftByThePageSlider()
+{
+    // The page slider shows before the page is loaded: the page is scaled
+    // once, for the view as it is with the slider, not again after it.
+    const QString album = Data(QStringLiteral("大圖"));
+    QVERIFY(QDir().mkpath(album));
+    QImage image(1200, 1800, QImage::Format_RGB32);  // taller than the window: scaled down
+    image.fill(Qt::gray);
+    QVERIFY(image.save(album + QStringLiteral("/001.png")));
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterPreviewIn(window, album, 0);
+    const PreviewPanel* preview = Preview(window);
+    QVERIFY(!preview->GetScaledImage().isNull());
+    QCOMPARE(preview->GetScaledImage().size(), preview->GetGeometry().GetScaledSize());
+}
+
+void TestMainWindow::previewMode_pageSliderDragged_showsThePageWhenLetGo()
+{
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png"),
+                         QStringLiteral("003.png"), QStringLiteral("004.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterPreviewIn(window, album, 0);
+    QSlider* slider = Slider(window);
+    QVERIFY(slider->isEnabled());
+
+    // While it is dragged, only the page number follows it.
+    slider->setSliderDown(true);
+    slider->setSliderPosition(4);
+    QCOMPARE(PageNumber(window)->text(), QStringLiteral("Page 4 of 4"));
+    slider->setSliderPosition(3);
+    QCOMPARE(PageNumber(window)->text(), QStringLiteral("Page 3 of 4"));
+    QCOMPARE(Preview(window)->GetPageIndex(), 0);
+    QVERIFY(!Preview(window)->IsLoading());
+
+    QSignalSpy shown(Preview(window), &PreviewPanel::PageShown);
+    slider->setSliderDown(false);
+    QCOMPARE(Preview(window)->GetPageIndex(), 2);
+    QVERIFY(shown.wait());
+    QCOMPARE(Preview(window)->GetPage().path.host, album + QStringLiteral("/003.png"));
+    QCOMPARE(slider->value(), 3);
+    QCOMPARE(PageNumber(window)->text(), QStringLiteral("Page 3 of 4"));
+
+    // Back where it was: the page stays, with its number.
+    slider->setSliderDown(true);
+    slider->setSliderPosition(1);
+    slider->setSliderPosition(3);
+    slider->setSliderDown(false);
+    QCOMPARE(Preview(window)->GetPageIndex(), 2);
+    QVERIFY(!Preview(window)->IsLoading());
+    QCOMPARE(PageNumber(window)->text(), QStringLiteral("Page 3 of 4"));
+}
+
+void TestMainWindow::previewMode_pageSliderClicked_goesThereWithTheFirstPageOnTheLeft()
+{
+    // The pages go right to left (the default), the slider left to right.
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png"),
+                         QStringLiteral("003.png"), QStringLiteral("004.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterPreviewIn(window, album, 3);  // the last page
+    QCOMPARE(Preview(window)->GetReadingDirection(), ReadingDirection::RightToLeft);
+    QSlider* slider = Slider(window);
+    QVERIFY(!slider->invertedAppearance());
+    QCOMPARE(slider->value(), 4);
+
+    const int middle = slider->height() / 2;
+    QTest::mouseClick(slider, Qt::LeftButton, Qt::NoModifier, QPoint(slider->width() / 20, middle));
+    QCOMPARE(Preview(window)->GetPageIndex(), 0);
+    QCOMPARE(slider->value(), 1);
+    QTest::mouseClick(slider, Qt::LeftButton, Qt::NoModifier,
+                      QPoint(slider->width() * 19 / 20, middle));
+    QCOMPARE(Preview(window)->GetPageIndex(), 3);
+    QCOMPARE(slider->value(), 4);
+}
+
+void TestMainWindow::previewMode_goToPage_ctrlGOrThePageNumberOpensTheDialog()
+{
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png"),
+                         QStringLiteral("003.png"), QStringLiteral("004.png")});
+    MainWindow window(*settings_, paths_);
+    EnterPreviewIn(window, album, 0);
+
+    DialogSeen seen;
+    AnswerGoToPage(window, seen, 3);
+    QTest::keyClick(Preview(window), Qt::Key_G, Qt::ControlModifier);  // returns when closed
+    QVERIFY(seen.opened);
+    QCOMPARE(seen.page, 1);  // the page shown
+    QCOMPARE(Preview(window)->GetPageIndex(), 2);
+    QCOMPARE(PageNumber(window)->text(), QStringLiteral("Page 3 of 4"));
+
+    // Canceled: the page stays.
+    seen = DialogSeen();
+    AnswerGoToPage(window, seen, 0);
+    QTest::mouseClick(PageNumber(window), Qt::LeftButton);
+    QVERIFY(seen.opened);
+    QCOMPARE(seen.page, 3);
+    QCOMPARE(Preview(window)->GetPageIndex(), 2);
+    // The keys still turn the pages: the page keeps the focus of the window
+    // (which the system activates again in its own time).
+    QVERIFY(window.focusWidget() == Preview(window));
 }
 
 void TestMainWindow::sortMenu_savedOrder_isCheckedAndChangesOrder()

@@ -270,6 +270,14 @@ QStatusBar::item {
 QStatusBar QLabel {
     padding: 0px 4px;
 }
+QStatusBar QToolButton {
+    padding: 0px;
+    border-radius: 0px;
+}
+QWidget#pageSliderBar {
+    background: {chrome};
+    border-top: 1px solid {border};
+}
 
 QScrollBar:vertical {
     background: transparent;

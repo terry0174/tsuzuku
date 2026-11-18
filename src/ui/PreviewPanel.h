@@ -69,6 +69,9 @@ public:
     void PreviousPage();
     void FirstPage();
     void LastPage();
+    // The page of index, from 0 (the page slider, the go-to-page dialog);
+    // nothing when it is the page asked for already, or out of range.
+    void GoToPage(int index);
     // The page to the left or to the right: by the reading direction.
     void PageLeft();
     void PageRight();
@@ -150,6 +153,10 @@ signals:
     // A page could not be shown (for the error list, M10): once for each
     // page while its location stays.
     void PageFailed(const tsuzuku::LoadError& error);
+    // The page is shown at another size or turn (the zoom in the status bar).
+    void ViewChanged();
+    // Ctrl+G: the go-to-page dialog.
+    void GoToPageRequested();
 
 protected:
     bool event(QEvent* event) override;

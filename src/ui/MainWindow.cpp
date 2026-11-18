@@ -12,6 +12,7 @@
 #include <QDropEvent>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QHBoxLayout>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
@@ -22,10 +23,13 @@
 #include <QMimeData>
 #include <QMouseEvent>
 #include <QPushButton>
+#include <QSignalBlocker>
 #include <QStackedWidget>
 #include <QStatusBar>
 #include <QToolBar>
+#include <QToolButton>
 #include <QUrl>
+#include <QVBoxLayout>
 
 #include "core/AppPaths.h"
 #include "core/FileOperations.h"
@@ -37,8 +41,11 @@
 #include "image/ThumbnailService.h"
 #include "ui/AboutDialog.h"
 #include "ui/Appearance.h"
+#include "ui/ElidedLabel.h"
 #include "ui/FileActions.h"
+#include "ui/GoToPageDialog.h"
 #include "ui/Icons.h"
+#include "ui/PageSlider.h"
 #include "ui/PreviewPanel.h"
 #include "ui/SettingsDialog.h"
 #include "ui/ThumbnailPanel.h"
@@ -62,6 +69,9 @@ constexpr int kSaveDelayMs = 500;
 // logical pixels.
 constexpr int kSmallestToolBarIcon = 16;
 constexpr int kToolBarIconStep = 8;
+
+// Between the ends of the page slider and the edges of the window.
+constexpr int kPageSliderMargin = 8;
 
 // The local files in dropped data; web addresses and the like are left out.
 QStringList LocalPaths(const QMimeData* data)
@@ -113,7 +123,13 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     preview_ = new PreviewPanel(navigator_, image_loader_, *scheduler_, views_);
     preview_->SetShortcuts(shortcuts_);
     views_->addWidget(preview_);
-    setCentralWidget(views_);
+    // The views, over the preview mode's page slider (CreatePreviewBars()).
+    auto* central = new QWidget(this);
+    auto* central_layout = new QVBoxLayout(central);
+    central_layout->setContentsMargins(0, 0, 0, 0);
+    central_layout->setSpacing(0);
+    central_layout->addWidget(views_, 1);
+    setCentralWidget(central);
 
     shell_ = std::make_unique<SystemShell>();
     file_clipboard_ = std::make_unique<SystemClipboard>();
@@ -130,6 +146,7 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     CreateMenus();
     CreateToolBar();
     CreateStatusBar();
+    CreatePreviewBars();
 
     connect(&navigator_, &ContentNavigator::LocationChanged, this, &MainWindow::OnLocationChanged);
     connect(&navigator_, &ContentNavigator::ItemsReady, this, &MainWindow::OnItemsReady);
@@ -156,6 +173,7 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     connect(preview_, &PreviewPanel::PageFailed, this,
             [this](const LoadError& error) { errors_.Report(error); });
     UpdateNavigationActions();
+    UpdateModeWidgets();
     qApp->installEventFilter(this);  // the side buttons of the mouse
 
     if (!restoreGeometry(settings_.GetWindowGeometry())) {
@@ -534,12 +552,119 @@ void MainWindow::CreateStatusBar()
 {
     // No resize grip, as in VS Code: the window is resized from its edges.
     statusBar()->setSizeGripEnabled(false);
-    item_counts_ = new QLabel(this);
+    // On the left, the item counts or the page number, in one widget: the
+    // status bar hides it while it shows a message and shows it again after,
+    // and the mode shows one of the two.
+    auto* left = new QWidget(this);
+    auto* left_layout = new QHBoxLayout(left);
+    left_layout->setContentsMargins(0, 0, 0, 0);
+    left_layout->setSpacing(0);
+    item_counts_ = new QLabel(left);
     item_counts_->setObjectName(QStringLiteral("itemCountLabel"));
-    statusBar()->addWidget(item_counts_, 1);
+    left_layout->addWidget(item_counts_);
+    page_number_ = new QToolButton(left);
+    page_number_->setObjectName(QStringLiteral("pageNumberButton"));
+    page_number_->setToolButtonStyle(Qt::ToolButtonTextOnly);
+    page_number_->setFocusPolicy(Qt::NoFocus);  // the keys stay with the page
+    page_number_->setToolTip(tr("Go to Page"));
+    // As high as the line it is in: the status bar is as high as in the
+    // thumbnail mode, where it has only labels.
+    page_number_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Ignored);
+    connect(page_number_, &QToolButton::clicked, this, &MainWindow::AskPageToGoTo);
+    left_layout->addWidget(page_number_);
+    left_layout->addStretch(1);
+    statusBar()->addWidget(left, 1);
+    // On the right, the selection; or the name of the page and the zoom.
     selection_ = new QLabel(this);
     selection_->setObjectName(QStringLiteral("selectionLabel"));
     statusBar()->addPermanentWidget(selection_);
+    page_name_ = new ElidedLabel(this);
+    page_name_->setObjectName(QStringLiteral("pageNameLabel"));
+    statusBar()->addPermanentWidget(page_name_);
+    zoom_ = new QLabel(this);
+    zoom_->setObjectName(QStringLiteral("zoomLabel"));
+    statusBar()->addPermanentWidget(zoom_);
+}
+
+void MainWindow::CreatePreviewBars()
+{
+    // The page slider, in a row of its own between the page and the status
+    // bar, as wide as the window.
+    page_slider_bar_ = new QWidget(centralWidget());
+    page_slider_bar_->setObjectName(QStringLiteral("pageSliderBar"));
+    auto* layout = new QHBoxLayout(page_slider_bar_);
+    layout->setContentsMargins(kPageSliderMargin, 0, kPageSliderMargin, 0);
+    page_slider_ = new PageSlider(page_slider_bar_);
+    layout->addWidget(page_slider_);
+    centralWidget()->layout()->addWidget(page_slider_bar_);
+    // Dragged, it shows the number of the page it is at, and that page is
+    // shown when it is let go. A click beside the handle goes there.
+    connect(page_slider_, &QSlider::sliderPressed, this,
+            [this] { ShowPageNumber(page_slider_->sliderPosition() - 1); });
+    connect(page_slider_, &QSlider::sliderMoved, this,
+            [this](int position) { ShowPageNumber(position - 1); });
+    connect(page_slider_, &QSlider::sliderReleased, this, [this] {
+        preview_->GoToPage(page_slider_->sliderPosition() - 1);
+        UpdatePreviewStatus();  // when it is the page shown, its number again
+    });
+    connect(page_slider_, &QSlider::valueChanged, this, [this](int value) {
+        if (!page_slider_->isSliderDown()) {
+            preview_->GoToPage(value - 1);
+        }
+    });
+
+    connect(preview_, &PreviewPanel::PageChanged, this, &MainWindow::UpdatePreviewStatus);
+    connect(preview_, &PreviewPanel::PageShown, this, &MainWindow::UpdatePreviewStatus);
+    connect(preview_, &PreviewPanel::ViewChanged, this, &MainWindow::UpdatePreviewStatus);
+    connect(preview_, &PreviewPanel::GoToPageRequested, this, &MainWindow::AskPageToGoTo);
+}
+
+void MainWindow::UpdatePreviewStatus()
+{
+    const int count = preview_->GetPageCount();
+    const int index = preview_->GetPageIndex();
+    // The number is known once the location is listed.
+    page_number_->setVisible(IsPreviewMode() && index >= 0);
+    if (!page_slider_->isSliderDown()) {
+        const QSignalBlocker blocker(page_slider_);
+        page_slider_->setRange(1, std::max(1, count));
+        page_slider_->setValue(index + 1);
+        page_slider_->setEnabled(count > 1);
+        ShowPageNumber(index);
+    }
+    page_name_->SetFullText(preview_->GetPagePath().GetName());
+    // Of the original size; none for a page that failed.
+    const PageGeometry& geometry = preview_->GetGeometry();
+    zoom_->setText(geometry.HasPage() ? QStringLiteral("%1%").arg(qRound(geometry.GetScale() * 100))
+                                      : QStringLiteral("\u2014"));
+}
+
+void MainWindow::ShowPageNumber(int index)
+{
+    page_number_->setText(tr("Page %1 of %2").arg(index + 1).arg(preview_->GetPageCount()));
+}
+
+void MainWindow::AskPageToGoTo()
+{
+    const int count = preview_->GetPageCount();
+    if (!IsPreviewMode() || count == 0) {
+        return;
+    }
+    GoToPageDialog dialog(std::max(0, preview_->GetPageIndex()) + 1, count, this);
+    if (dialog.exec() == QDialog::Accepted) {
+        preview_->GoToPage(dialog.GetPage() - 1);
+    }
+}
+
+void MainWindow::UpdateModeWidgets()
+{
+    const bool preview = IsPreviewMode();
+    item_counts_->setVisible(!preview);
+    selection_->setVisible(!preview);
+    page_slider_bar_->setVisible(preview);
+    page_name_->setVisible(preview);
+    zoom_->setVisible(preview);
+    UpdatePreviewStatus();  // and the page number
 }
 
 void MainWindow::OnLocationChanged()
@@ -618,7 +743,11 @@ void MainWindow::EnterPreview(const VfsPath& path)
     // The file operations would work on the thumbnails hidden under the page
     // (until docs/milestones/M7-preview-mode.md, 工作項目 14).
     file_actions_->SetActive(false);
-    views_->setCurrentWidget(preview_);  // first: the page is scaled for its size
+    // First the view with its bars, laid out: the page is scaled for the
+    // room left, not again once the page slider shows.
+    views_->setCurrentWidget(preview_);
+    UpdateModeWidgets();
+    centralWidget()->layout()->activate();
     preview_->ShowPage(path);
     preview_->setFocus();
     opening_preview_ = true;
@@ -660,6 +789,7 @@ void MainWindow::LeavePreview()
     thumbnails_->setFocus();
     UpdateNavigationActions();
     UpdateLocationField();
+    UpdateModeWidgets();
 }
 
 void MainWindow::FinishOpeningPreview()

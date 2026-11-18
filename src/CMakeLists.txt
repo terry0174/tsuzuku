@@ -128,6 +128,8 @@ qt_add_library(tsuzuku_ui STATIC
     ui/AboutDialog.h
     ui/Appearance.cpp
     ui/Appearance.h
+    ui/ElidedLabel.cpp
+    ui/ElidedLabel.h
     ui/ErrorText.cpp
     ui/ErrorText.h
     ui/FileActions.cpp
@@ -136,10 +138,14 @@ qt_add_library(tsuzuku_ui STATIC
     ui/FileClipboard.h
     ui/FileProgressDialog.cpp
     ui/FileProgressDialog.h
+    ui/GoToPageDialog.cpp
+    ui/GoToPageDialog.h
     ui/Icons.cpp
     ui/Icons.h
     ui/MainWindow.cpp
     ui/MainWindow.h
+    ui/PageSlider.cpp
+    ui/PageSlider.h
     ui/PreviewPanel.cpp
     ui/PreviewPanel.h
     ui/SettingsDialog.cpp

@@ -85,6 +85,7 @@ void PreviewPanel::SetShortcuts(KeyboardShortcutManager& shortcuts)
     make(KeyAction::SwitchDisplayMode, &PreviewPanel::CycleDisplayMode);
     make(KeyAction::RotateClockwise, [this] { Rotate(1); });
     make(KeyAction::RotateCounterclockwise, [this] { Rotate(-1); });
+    make(KeyAction::GoToPage, &PreviewPanel::GoToPageRequested);
 }
 
 QAction* PreviewPanel::GetAction(KeyAction action) const
@@ -133,6 +134,13 @@ void PreviewPanel::LastPage()
 {
     if (index_ >= 0 && index_ + 1 < GetPageCount()) {
         ShowPage(pages_.last().path);
+    }
+}
+
+void PreviewPanel::GoToPage(int index)
+{
+    if (index >= 0 && index < GetPageCount() && index != index_) {
+        ShowPage(pages_.at(index).path);
     }
 }
 
@@ -570,6 +578,7 @@ void PreviewPanel::OnGeometryChanged()
     ScaleIfNeeded();
     UpdateCursor();
     viewport()->update();
+    emit ViewChanged();
 }
 
 bool PreviewPanel::ScrollAlong(bool forward, double vertical_step, double horizontal_step)
