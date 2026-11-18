@@ -125,7 +125,8 @@ public:
     // case), and GetPagePath() is then as listed. The page shown stays until
     // it is ready.
     void ShowPage(const VfsPath& path);
-    // Loads the page shown again (refreshing).
+    // Loads the page shown again (refreshing, which clears the error list):
+    // the pages that fail are reported again.
     void Reload();
     // Shows nothing: drops the loading and lets the page go (leaving the
     // preview mode).

@@ -376,6 +376,7 @@ void PreviewPanel::ShowPage(const VfsPath& path)
 
 void PreviewPanel::Reload()
 {
+    reported_.clear();  // the error list was cleared too
     if (!path_.host.isEmpty()) {
         Load();
     }

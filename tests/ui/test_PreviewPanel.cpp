@@ -204,6 +204,7 @@ private slots:
     void brokenPage_showsWhyItFailedInTextThatCanBeSelected();
     void brokenPage_pagesStillTurn();
     void brokenPage_isReportedOncePerVisit();
+    void reload_brokenPage_isReportedAgain();
 
 private:
     // Lists folder and waits until it is.
@@ -1370,6 +1371,24 @@ void TestPreviewPanel::brokenPage_isReportedOncePerVisit()
     QVERIFY(NavigateAndWait(kFolder));
     QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("Decode failed")));
     QVERIFY(ShowAndWait(*panel, QStringLiteral("004.jpg")));
+    QCOMPARE(failed.count(), 2);
+}
+
+void TestPreviewPanel::reload_brokenPage_isReportedAgain()
+{
+    // Refreshing clears the error list and loads the page again: it is
+    // reported again.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(320, 240));
+    QVERIFY(panel);
+    QSignalSpy failed(panel.get(), &PreviewPanel::PageFailed);
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("Decode failed")));
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("004.jpg")));
+    QCOMPARE(failed.count(), 1);
+    QSignalSpy shown(panel.get(), &PreviewPanel::PageShown);
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("Decode failed")));
+    panel->Reload();
+    QVERIFY(shown.wait(kTimeoutMs));
     QCOMPARE(failed.count(), 2);
 }
 
