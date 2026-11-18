@@ -5,6 +5,8 @@
 #include <QFileInfo>
 #include <QUrl>
 
+#include <algorithm>
+
 #include "diagnostics/LogCategories.h"
 #include "utils/NaturalSort.h"
 
@@ -82,6 +84,42 @@ std::optional<VfsPath> Vfs::NextSibling(const VfsPath& location, const SortOptio
 std::optional<VfsPath> Vfs::PreviousSibling(const VfsPath& location, const SortOptions& sort)
 {
     return Sibling(location, sort, -1);
+}
+
+std::optional<VfsPath> Vfs::NearestFolderWithImages(const VfsPath& location, int step,
+                                                    const SortOptions& sort)
+{
+    const std::optional<VfsPath> parent = location.GetParent();
+    if (!parent || step == 0) {
+        return std::nullopt;
+    }
+    const VfsListing listing = List(*parent, sort);
+    const QList<VfsNode>& nodes = listing.nodes;
+    qsizetype index = -1;
+    for (qsizetype i = 0; i < nodes.size(); ++i) {
+        if (IsSameLocation(nodes[i].path, location)) {
+            index = i;
+        }
+    }
+    if (index < 0) {
+        return std::nullopt;
+    }
+    // The containers come first in the listing: going on past them meets
+    // only files, which are passed.
+    for (qsizetype i = index + step; i >= 0 && i < nodes.size(); i += step) {
+        if (nodes[i].kind != NodeKind::Folder) {
+            continue;  // an archive (until M9), or a file
+        }
+        // Unsorted: only whether it has an image counts.
+        const VfsListing content = file_system_.List(nodes[i].path);
+        const bool has_images =
+            std::any_of(content.nodes.cbegin(), content.nodes.cend(),
+                        [](const VfsNode& node) { return node.kind == NodeKind::Image; });
+        if (!content.error && has_images) {
+            return nodes[i].path;
+        }
+    }
+    return std::nullopt;
 }
 
 std::optional<VfsPath> Vfs::FindCover(const VfsPath& folder)

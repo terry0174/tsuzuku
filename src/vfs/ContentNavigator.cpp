@@ -111,6 +111,16 @@ bool ContentNavigator::GoToPreviousSibling()
     return GoToSibling(-1);
 }
 
+bool ContentNavigator::GoToNextFolderWithImages()
+{
+    return GoToFolderWithImages(1);
+}
+
+bool ContentNavigator::GoToPreviousFolderWithImages()
+{
+    return GoToFolderWithImages(-1);
+}
+
 bool ContentNavigator::CanGoBack() const
 {
     return history_index_ > 0;
@@ -216,6 +226,19 @@ bool ContentNavigator::GoToSibling(int step)
         return false;
     }
     Navigate(*sibling);
+    return true;
+}
+
+bool ContentNavigator::GoToFolderWithImages(int step)
+{
+    if (history_index_ < 0) {
+        return false;
+    }
+    const std::optional<VfsPath> folder = vfs_.NearestFolderWithImages(GetLocation(), step, sort_);
+    if (!folder) {
+        return false;
+    }
+    Navigate(*folder);
     return true;
 }
 

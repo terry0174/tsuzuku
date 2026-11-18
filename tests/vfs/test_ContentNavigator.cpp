@@ -45,6 +45,7 @@ private slots:
     void refresh_whileListing_keepsTheSelectionToRestore();
     void goToNextSibling_insideVolume_movesToNextVolume();
     void goToPreviousSibling_atFirst_returnsFalse();
+    void goToFolderWithImages_series_passesTheOthersAndStopsAtTheEnds();
 
 private:
     // Lists location and waits until it is ready.
@@ -342,6 +343,33 @@ void TestContentNavigator::goToPreviousSibling_atFirst_returnsFalse()
     QVERIFY(ready.wait());
     QCOMPARE(navigator_->GetLocation(), Host(volume1_));
     QVERIFY(!navigator_->GoToPreviousSibling());
+}
+
+void TestContentNavigator::goToFolderWithImages_series_passesTheOthersAndStopsAtTheEnds()
+{
+    // The preview mode's next volume: past a folder without images and an
+    // archive (read from M9).
+    const QString series = QStringLiteral("D:/漫畫/作品B");
+    backend_->AddFolder(series, {{QStringLiteral("第01卷"), NodeKind::Folder},
+                                 {QStringLiteral("第02卷"), NodeKind::Folder},
+                                 {QStringLiteral("第03卷.zip"), NodeKind::Archive},
+                                 {QStringLiteral("第04卷"), NodeKind::Folder}});
+    backend_->AddFolder(series + QStringLiteral("/第01卷"), {{QStringLiteral("001.jpg")}});
+    backend_->AddFolder(series + QStringLiteral("/第02卷"),
+                        {{QStringLiteral("notes.txt"), NodeKind::Other}});
+    backend_->AddFolder(series + QStringLiteral("/第04卷"), {{QStringLiteral("001.jpg")}});
+    NavigateAndWait(Host(series + QStringLiteral("/第01卷")));
+
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    QVERIFY(!navigator_->GoToPreviousFolderWithImages());  // the first
+    QVERIFY(navigator_->GoToNextFolderWithImages());
+    QVERIFY(ready.wait());
+    QCOMPARE(navigator_->GetLocation(), Host(series + QStringLiteral("/第04卷")));
+    QVERIFY(navigator_->CanGoBack());                  // in the history, as any other step
+    QVERIFY(!navigator_->GoToNextFolderWithImages());  // the last
+    QVERIFY(navigator_->GoToPreviousFolderWithImages());
+    QVERIFY(ready.wait());
+    QCOMPARE(navigator_->GetLocation(), Host(series + QStringLiteral("/第01卷")));
 }
 
 void TestContentNavigator::clear_whileListing_forgetsLocationAndHistory()

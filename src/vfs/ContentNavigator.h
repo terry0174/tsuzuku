@@ -68,6 +68,13 @@ public:
     bool GoToNextSibling();
     bool GoToPreviousSibling();
 
+    // The nearest folder after or before the location that has images
+    // (Vfs::NearestFolderWithImages()): the next or previous volume in the
+    // preview mode. False when there is none. The parent and the folders
+    // looked into are listed on the calling thread.
+    bool GoToNextFolderWithImages();
+    bool GoToPreviousFolderWithImages();
+
     // The history of locations, like a web browser's.
     bool CanGoBack() const;
     bool CanGoForward() const;
@@ -102,6 +109,7 @@ private:
     void StartListing(const std::optional<VfsPath>& select);
     void OnListed(quint64 request, const SortOptions& sort, VfsListing listing);
     bool GoToSibling(int step);
+    bool GoToFolderWithImages(int step);
 
     Vfs& vfs_;
     SortOptions sort_;
