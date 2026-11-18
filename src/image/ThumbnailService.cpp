@@ -5,7 +5,6 @@
 
 #include <atomic>
 #include <exception>
-#include <new>
 #include <utility>
 
 #include "diagnostics/LogCategories.h"
@@ -23,24 +22,6 @@ constexpr qint64 kEntryBytes = 256;
 double Milliseconds(const QElapsedTimer& timer)
 {
     return static_cast<double>(timer.nsecsElapsed()) / 1e6;
-}
-
-// A failure the loader did not report: an exception, for example when memory
-// runs out while reading a large file. exception: null when it was not a
-// std::exception.
-LoadError Unexpected(const VfsPath& path, LoadError::Stage stage, const std::exception* exception)
-{
-    LoadError error;
-    error.path = path;
-    error.stage = stage;
-    error.reason = dynamic_cast<const std::bad_alloc*>(exception) != nullptr
-                       ? LoadError::Reason::OutOfMemory
-                       : LoadError::Reason::Other;
-    error.message = exception != nullptr ? QString::fromLocal8Bit(exception->what())
-                                         : QStringLiteral("unknown exception");
-    error.time = QDateTime::currentDateTime();
-    qCWarning(lcImage).noquote() << error.ToLogString();
-    return error;
 }
 
 }  // namespace
@@ -295,7 +276,7 @@ void ThumbnailService::PostFailure(const std::shared_ptr<Receiver>& receiver, co
 {
     try {
         Result result;
-        result.thumbnail.error = Unexpected(path, stage, exception);
+        result.thumbnail.error = ImageLoader::Unexpected(path, stage, exception);
         Post(receiver, key, job, std::move(result));
     } catch (...) {
         // Nothing more can be done: the job stays unfinished.

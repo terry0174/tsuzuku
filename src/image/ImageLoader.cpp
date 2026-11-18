@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <climits>
+#include <new>
 #include <utility>
 
 #include "diagnostics/LogCategories.h"
@@ -255,6 +256,22 @@ std::optional<LoadedImage> ImageLoader::Decode(const VfsPath& path, QByteArrayVi
                         loaded.warnings.join(QStringLiteral("; ")));
     }
     return loaded;
+}
+
+LoadError ImageLoader::Unexpected(const VfsPath& path, LoadError::Stage stage,
+                                  const std::exception* exception)
+{
+    LoadError error;
+    error.path = path;
+    error.stage = stage;
+    error.reason = dynamic_cast<const std::bad_alloc*>(exception) != nullptr
+                       ? LoadError::Reason::OutOfMemory
+                       : LoadError::Reason::Other;
+    error.message = exception != nullptr ? QString::fromLocal8Bit(exception->what())
+                                         : QStringLiteral("unknown exception");
+    error.time = QDateTime::currentDateTime();
+    qCWarning(lcImage).noquote() << error.ToLogString();
+    return error;
 }
 
 }  // namespace tsuzuku

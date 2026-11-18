@@ -6,6 +6,8 @@
 
 #include <limits>
 #include <memory>
+#include <new>
+#include <stdexcept>
 #include <vector>
 
 #include "DecoderTestSupport.h"
@@ -61,6 +63,7 @@ private slots:
     void read_file_givesItsContent();
     void read_missingFile_failsInTheReadStage();
     void decode_thumbnailOfReadData_isTheSameAsLoad();
+    void unexpected_exceptions_giveTheReasonAndAreLogged();
 
 private:
     FileSystemBackend backend_;
@@ -425,6 +428,31 @@ void TestImageLoader::decode_thumbnailOfReadData_isTheSameAsLoad()
     QVERIFY2(decoded.has_value() && loaded.has_value(), qPrintable(error.message));
     QCOMPARE(decoded->image.size(), QSize(32, 24));
     QCOMPARE(decoded->image, loaded->image);
+}
+
+void TestImageLoader::unexpected_exceptions_giveTheReasonAndAreLogged()
+{
+    const VfsPath path = TestImageVfsPath(QStringLiteral("page.jpg"));
+
+    const std::bad_alloc out_of_memory;
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("Decode failed")));
+    LoadError error = ImageLoader::Unexpected(path, LoadError::Stage::Decode, &out_of_memory);
+    QCOMPARE(error.reason, LoadError::Reason::OutOfMemory);
+    QCOMPARE(error.stage, LoadError::Stage::Decode);
+    QCOMPARE(error.path, path);
+    QVERIFY(error.time.isValid());
+
+    const std::runtime_error other("broken pipe");
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("broken pipe")));
+    error = ImageLoader::Unexpected(path, LoadError::Stage::Read, &other);
+    QCOMPARE(error.reason, LoadError::Reason::Other);
+    QCOMPARE(error.message, QStringLiteral("broken pipe"));
+
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("unknown exception")));
+    error = ImageLoader::Unexpected(path, LoadError::Stage::Scale, nullptr);
+    QCOMPARE(error.reason, LoadError::Reason::Other);
+    QCOMPARE(error.stage, LoadError::Stage::Scale);
+    QCOMPARE(error.message, QStringLiteral("unknown exception"));
 }
 
 }  // namespace tsuzuku

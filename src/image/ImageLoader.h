@@ -7,6 +7,7 @@
 #include <QStringList>
 
 #include <atomic>
+#include <exception>
 #include <optional>
 
 #include "diagnostics/LoadError.h"
@@ -88,6 +89,13 @@ public:
                                       LoadError* error) const;
     std::optional<LoadedImage> Decode(const VfsPath& path, QByteArrayView data,
                                       const LoadOptions& options, LoadError* error) const;
+
+    // A failure that loading did not report itself: an exception thrown in a
+    // background task, for example when memory runs out while reading a large
+    // file. exception: null when it was not a std::exception. Logged like the
+    // failures loading reports.
+    static LoadError Unexpected(const VfsPath& path, LoadError::Stage stage,
+                                const std::exception* exception);
 
 private:
     Vfs& vfs_;
