@@ -75,6 +75,12 @@ constexpr int kToolBarIconStep = 8;
 // Between the ends of the page slider and the edges of the window.
 constexpr int kPageSliderMargin = 8;
 
+// The auto-hidden control bars float after the mouse stayed this long at
+// their place, and hide this long after it left (docs/milestones/
+// M7-preview-mode.md, 控制列的隱藏).
+constexpr int kBarShowDelayMs = 200;
+constexpr int kBarHideDelayMs = 1000;
+
 // A menu item's text for a button: without its mnemonic, also a
 // translation's "(&N)"; "&&" is an ampersand.
 QString WithoutMnemonic(const QString& text)
@@ -155,9 +161,8 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     file_actions_ = std::make_unique<FileActions>(*thumbnails_, navigator_, settings_, *shell_,
                                                   *file_clipboard_, *file_actions_ui_,
                                                   image_loader_, *scheduler_, shortcuts_, this);
-    connect(file_actions_.get(), &FileActions::StatusMessage, this, [this](const QString& message) {
-        statusBar()->showMessage(message, kStatusMessageMs);
-    });
+    connect(file_actions_.get(), &FileActions::StatusMessage, this,
+            [this](const QString& message) { ShowStatusMessage(message); });
     connect(file_actions_.get(), &FileActions::SettingsChanged, this, &MainWindow::ScheduleSave);
 
     CreateActions();
@@ -193,6 +198,18 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
         }
     });
     connect(preview_, &PreviewPanel::FullScreenRequested, this, &MainWindow::ToggleFullScreen);
+    connect(preview_, &PreviewPanel::ControlBarsToggleRequested, this,
+            &MainWindow::ToggleControlBars);
+    // The mouse over the page, for the auto-hidden bars (eventFilter()).
+    preview_->viewport()->setMouseTracking(true);
+    for (ControlBar* bar : {&top_bar_, &bottom_bar_}) {
+        bar->show_timer.setSingleShot(true);
+        bar->show_timer.setInterval(kBarShowDelayMs);
+        connect(&bar->show_timer, &QTimer::timeout, this, [this, bar] { SetFloating(*bar, true); });
+        bar->hide_timer.setSingleShot(true);
+        bar->hide_timer.setInterval(kBarHideDelayMs);
+        connect(&bar->hide_timer, &QTimer::timeout, this, [this, bar] { OnHideTimeout(*bar); });
+    }
     connect(preview_, &PreviewPanel::NoPages, this, &MainWindow::LeavePreview);
     connect(preview_, &PreviewPanel::PageChanged, this, &MainWindow::UpdateLocationField);
     connect(preview_, &PreviewPanel::PageShown, this, &MainWindow::FinishOpeningPreview);
@@ -235,9 +252,10 @@ bool MainWindow::IsPreviewMode() const
 
 void MainWindow::ShowSettingsResetNotice(const QString& backup_file)
 {
-    statusBar()->showMessage(tr("The settings file could not be read, so the defaults are used. "
-                                "The old file was renamed to %1.")
-                                 .arg(QFileInfo(backup_file).fileName()));
+    ShowStatusMessage(tr("The settings file could not be read, so the defaults are used. "
+                         "The old file was renamed to %1.")
+                          .arg(QFileInfo(backup_file).fileName()),
+                      true);
 }
 
 void MainWindow::OpenPaths(const QStringList& paths)
@@ -266,7 +284,7 @@ void MainWindow::OpenPaths(const QStringList& paths)
         if (kind == NodeKind::Image) {
             EnterPreview(*location);
         } else if (kind == NodeKind::Archive) {
-            statusBar()->showMessage(tr("Opening archives is not supported yet"), kStatusMessageMs);
+            ShowStatusMessage(tr("Opening archives is not supported yet"));
         }
         return;
     }
@@ -305,6 +323,12 @@ void MainWindow::changeEvent(QEvent* event)
     if (event->type() == QEvent::WindowStateChange && full_screen_ != nullptr) {
         full_screen_->setChecked(isFullScreen());
     }
+    if (event->type() == QEvent::WindowStateChange && page_slider_bar_ != nullptr) {
+        // Auto-hidden in full screen, whatever the settings: as they come.
+        SetFloating(top_bar_, false);
+        SetFloating(bottom_bar_, false);
+        UpdateControlBars();
+    }
     QMainWindow::changeEvent(event);
 }
 
@@ -316,6 +340,14 @@ void MainWindow::closeEvent(QCloseEvent* event)
     }
     SaveSettings();
     QMainWindow::closeEvent(event);
+}
+
+void MainWindow::resizeEvent(QResizeEvent* event)
+{
+    QMainWindow::resizeEvent(event);
+    // The page's place kept under floating bars is another one now.
+    SetFloating(top_bar_, false);
+    SetFloating(bottom_bar_, false);
 }
 
 void MainWindow::keyPressEvent(QKeyEvent* event)
@@ -380,6 +412,24 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event)
             event->accept();
             return true;
         }
+    }
+    // The auto-hidden control bars of the preview mode: where the mouse is
+    // over the window (the page has mouse tracking); Alt shows the top one
+    // before the menu bar sees the key, so that it goes to the menus as in
+    // Windows (docs/milestones/M7-preview-mode.md, 控制列的隱藏).
+    if (event->type() == QEvent::MouseMove || event->type() == QEvent::ShortcutOverride) {
+        const auto* widget = qobject_cast<QWidget*>(watched);
+        if (widget != nullptr && widget->window() == this) {
+            if (event->type() == QEvent::MouseMove) {
+                OnMouseOverWindow(
+                    mapFromGlobal(static_cast<QMouseEvent*>(event)->globalPosition().toPoint()));
+            } else if (static_cast<QKeyEvent*>(event)->key() == Qt::Key_Alt) {
+                SetFloating(top_bar_, true);
+            }
+        }
+    }
+    if (event->type() == QEvent::Leave && watched == this) {
+        OnMouseOverWindow(std::nullopt);
     }
     // The side buttons of the mouse move back and forward, as in a browser,
     // anywhere in the window: filtered for the whole application, because
@@ -876,10 +926,124 @@ void MainWindow::UpdateModeWidgets()
     }
     item_counts_->setVisible(!preview);
     selection_->setVisible(!preview);
-    page_slider_bar_->setVisible(preview);
     page_name_->setVisible(preview);
     zoom_->setVisible(preview);
+    if (!preview) {
+        SetFloating(top_bar_, false);
+        SetFloating(bottom_bar_, false);
+    }
+    UpdateControlBars();    // and the page slider
     UpdatePreviewStatus();  // and the page number
+}
+
+bool MainWindow::IsAutoHidden(const ControlBar& bar) const
+{
+    if (!IsPreviewMode()) {
+        return false;
+    }
+    if (isFullScreen()) {
+        return true;
+    }
+    return &bar == &top_bar_ ? settings_.GetAutoHideTopBar() : settings_.GetAutoHideBottomBar();
+}
+
+bool MainWindow::IsAtPlaceOf(const ControlBar& bar, QPoint pos) const
+{
+    // Where the bars are when shown, also while they are hidden. On macOS
+    // the menu bar is at the top of the screen.
+    if (&bar == &top_bar_) {
+        const int menu_bar = menuBar()->isNativeMenuBar() ? 0 : menuBar()->sizeHint().height();
+        return pos.y() < menu_bar + toolbar_->sizeHint().height();
+    }
+    const int bottom = page_slider_bar_->sizeHint().height() + statusBar()->sizeHint().height();
+    return pos.y() >= height() - bottom;
+}
+
+void MainWindow::UpdateControlBars()
+{
+    const bool top = !IsAutoHidden(top_bar_) || top_bar_.floating;
+    const bool bottom = !IsAutoHidden(bottom_bar_) || bottom_bar_.floating;
+    const bool floating = top_bar_.floating || bottom_bar_.floating;
+    // The page's place is kept before floating bars take room from it, and
+    // given up once they gave the room back (laid out at once for that).
+    if (floating) {
+        preview_->KeepPagePlace(true);
+    }
+    if (!menuBar()->isNativeMenuBar()) {
+        menuBar()->setVisible(top);
+    }
+    toolbar_->setVisible(top);
+    page_slider_bar_->setVisible(IsPreviewMode() && bottom);
+    statusBar()->setVisible(bottom);
+    if (!floating) {
+        layout()->activate();
+        preview_->KeepPagePlace(false);
+    }
+}
+
+void MainWindow::SetFloating(ControlBar& bar, bool floating)
+{
+    bar.show_timer.stop();
+    bar.hide_timer.stop();
+    floating = floating && IsAutoHidden(bar);
+    if (bar.floating == floating) {
+        return;
+    }
+    bar.floating = floating;
+    UpdateControlBars();
+}
+
+void MainWindow::ToggleControlBars()
+{
+    const bool show = !top_bar_.floating && !bottom_bar_.floating;
+    SetFloating(top_bar_, show);
+    SetFloating(bottom_bar_, show);
+}
+
+void MainWindow::OnMouseOverWindow(std::optional<QPoint> pos)
+{
+    mouse_pos_ = pos;
+    for (ControlBar* bar : {&top_bar_, &bottom_bar_}) {
+        if (!IsAutoHidden(*bar)) {
+            continue;
+        }
+        if (pos && IsAtPlaceOf(*bar, *pos)) {
+            bar->hide_timer.stop();
+            if (!bar->floating && !bar->show_timer.isActive()) {
+                bar->show_timer.start();
+            }
+        } else {
+            bar->show_timer.stop();
+            if (bar->floating && !bar->hide_timer.isActive()) {
+                bar->hide_timer.start();
+            }
+        }
+    }
+}
+
+void MainWindow::OnHideTimeout(ControlBar& bar)
+{
+    // Not while it is used, or the mouse is back over it: later.
+    if (IsControlBarInUse() || (mouse_pos_ && IsAtPlaceOf(bar, *mouse_pos_))) {
+        bar.hide_timer.start();
+        return;
+    }
+    SetFloating(bar, false);
+}
+
+bool MainWindow::IsControlBarInUse() const
+{
+    return QApplication::activePopupWidget() != nullptr || page_slider_->isSliderDown() ||
+           menuBar()->hasFocus();
+}
+
+void MainWindow::ShowStatusMessage(const QString& text, bool lasting)
+{
+    if (IsPreviewMode() && statusBar()->isHidden()) {
+        preview_->ShowMessage(text);
+        return;
+    }
+    statusBar()->showMessage(text, lasting ? 0 : kStatusMessageMs);
 }
 
 void MainWindow::OnLocationChanged()
@@ -945,7 +1109,7 @@ void MainWindow::OnItemActivated(const VfsNode& node)
             navigator_.Navigate(node.path);
             break;
         case NodeKind::Archive:
-            statusBar()->showMessage(tr("Opening archives is not supported yet"), kStatusMessageMs);
+            ShowStatusMessage(tr("Opening archives is not supported yet"));
             break;
         case NodeKind::Image:
             EnterPreview(node.path);
@@ -984,7 +1148,7 @@ void MainWindow::EnterPreviewFromThumbnails()
     }
     const QList<VfsNode> images = navigator_.GetImages();
     if (images.isEmpty()) {
-        statusBar()->showMessage(tr("There are no images in this folder"), kStatusMessageMs);
+        ShowStatusMessage(tr("There are no images in this folder"));
         return;
     }
     EnterPreview(images.first().path);
@@ -1310,6 +1474,9 @@ void MainWindow::ApplySettings()
     scheduler_->SetThreadCount(TaskScheduler::Lane::Decode, settings_.GetThreadCount());
     thumbnail_service_->SetMaxCacheBytes(qint64(settings_.GetThumbnailMemoryLimitMb()) << 20);
     image_loader_.SetMaxPixels(qint64(settings_.GetMaxImageMegapixels()) * 1'000'000);
+    SetFloating(top_bar_, false);  // auto-hidden or not, as they are now
+    SetFloating(bottom_bar_, false);
+    UpdateControlBars();
     // Only when the setting changed, so that --verbose stays until then.
     if (settings_.GetLogLevel() != applied_log_level_) {
         applied_log_level_ = settings_.GetLogLevel();

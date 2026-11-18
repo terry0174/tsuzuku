@@ -58,6 +58,7 @@ enum class KeyAction {
     ShiftPagePairing,
     SwitchDisplayMode,
     SwitchInterpolation,
+    ToggleControlBars,  // the auto-hidden bars over the page (Tab)
 
     // Thumbnail mode
     SelectNext,

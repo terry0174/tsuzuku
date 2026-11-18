@@ -124,6 +124,7 @@ protected:
     void changeEvent(QEvent* event) override;
     void closeEvent(QCloseEvent* event) override;
     void keyPressEvent(QKeyEvent* event) override;
+    void resizeEvent(QResizeEvent* event) override;
     void dragEnterEvent(QDragEnterEvent* event) override;
     void dropEvent(QDropEvent* event) override;
     bool eventFilter(QObject* watched, QEvent* event) override;
@@ -158,6 +159,36 @@ private:
     // Full screen (docs/milestones/M7-preview-mode.md, 全螢幕), or back to
     // the window as it was, maximized or not.
     void ToggleFullScreen();
+
+    // The control bars of the preview mode (docs/milestones/
+    // M7-preview-mode.md, 控制列的隱藏): the top one, the menu bar and the
+    // toolbar; the bottom one, the page slider and the status bar.
+    struct ControlBar {
+        bool floating = false;  // auto-hidden, and shown over the page now
+        QTimer show_timer;      // the mouse at its place: shown after a moment
+        QTimer hide_timer;      // the mouse away from it: hidden after a while
+    };
+    // Whether it takes no room now: in the preview mode, by the setting, or
+    // in full screen.
+    bool IsAutoHidden(const ControlBar& bar) const;
+    // Whether pos (in the window) is where the bar is when shown.
+    bool IsAtPlaceOf(const ControlBar& bar, QPoint pos) const;
+    // Shows or hides the bars as they are to be; while some float, the page
+    // keeps its place under them.
+    void UpdateControlBars();
+    // Shows an auto-hidden bar over the page, or hides it again, at once.
+    void SetFloating(ControlBar& bar, bool floating);
+    // Tab: the auto-hidden bars over the page, or hidden again.
+    void ToggleControlBars();
+    // The mouse at pos (in the window), or out of it: the bars it is at the
+    // place of float after a moment, those it left hide after a while.
+    void OnMouseOverWindow(std::optional<QPoint> pos);
+    void OnHideTimeout(ControlBar& bar);
+    // A floating bar is in use: a menu is open, the slider is dragged.
+    bool IsControlBarInUse() const;
+    // A message for the status bar; on the page while it is hidden (圖 4).
+    // Until another one when lasting, otherwise for a few seconds.
+    void ShowStatusMessage(const QString& text, bool lasting = false);
     // The preview mode's bars (docs/milestones/M7-preview-mode.md, 圖 1): the
     // page slider in a row of its own above the status bar, and in the status
     // bar the page number, the name of the image and the zoom.
@@ -232,6 +263,9 @@ private:
     // The window before full screen: saved when closed while full screen,
     // so that the next start is not.
     QByteArray geometry_before_full_screen_;
+    ControlBar top_bar_;
+    ControlBar bottom_bar_;
+    std::optional<QPoint> mouse_pos_;  // the last known, in the window; none when out of it
     bool opening_last_location_ = false;
     // From entering the preview mode until its page is shown and its location
     // listed: LoadingFinished() is due.

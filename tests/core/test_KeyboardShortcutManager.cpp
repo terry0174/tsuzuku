@@ -78,6 +78,8 @@ void TestKeyboardShortcutManager::defaults_noSettings_followProjectPlan()
     QCOMPARE(manager.GetShortcut(KeyContext::PreviewMode, KeyAction::ScrollDown), Keys("Down"));
     QCOMPARE(manager.GetShortcut(KeyContext::PreviewMode, KeyAction::ScrollUp), Keys("Up"));
     QCOMPARE(manager.GetShortcut(KeyContext::PreviewMode, KeyAction::ZoomIn), Keys("Ctrl+="));
+    QCOMPARE(manager.GetShortcut(KeyContext::PreviewMode, KeyAction::ToggleControlBars),
+             Keys("Tab"));
     QCOMPARE(manager.GetShortcut(KeyContext::ThumbnailMode, KeyAction::OpenSelected),
              Keys("Return"));
     QCOMPARE(manager.GetShortcut(KeyContext::ThumbnailMode, KeyAction::DecreaseSize),
@@ -85,8 +87,8 @@ void TestKeyboardShortcutManager::defaults_noSettings_followProjectPlan()
     QCOMPARE(manager.GetShortcut(KeyContext::ReadingMode, KeyAction::PageUp), Keys("Shift+Space"));
     QCOMPARE(manager.GetShortcut(KeyContext::ReadingMode, KeyAction::GoToPage), Keys("Ctrl+G"));
     QCOMPARE(manager.GetAllShortcuts(KeyContext::Global).size(), std::size_t{24});
-    // M7 (project_plan v2.26): Space, Shift+Space, Down and Up too.
-    QCOMPARE(manager.GetAllShortcuts(KeyContext::PreviewMode).size(), std::size_t{21});
+    // M7 (project_plan v2.26): Space, Shift+Space, Down, Up and Tab too.
+    QCOMPARE(manager.GetAllShortcuts(KeyContext::PreviewMode).size(), std::size_t{22});
     QCOMPARE(manager.GetAllShortcuts(KeyContext::ThumbnailMode).size(), std::size_t{8});
     QCOMPARE(manager.GetAllShortcuts(KeyContext::ReadingMode).size(), std::size_t{10});
 }
@@ -125,6 +127,8 @@ void TestKeyboardShortcutManager::names_toAndFromText_roundTrip()
     QCOMPARE(KeyContextName(KeyContext::ThumbnailMode), QStringLiteral("thumbnail_mode"));
     QCOMPARE(KeyContextFromName(QStringLiteral("reading_mode")), KeyContext::ReadingMode);
     QCOMPARE(KeyActionName(KeyAction::ToggleFullscreen), QStringLiteral("toggle_fullscreen"));
+    QCOMPARE(KeyActionFromName(QStringLiteral("toggle_control_bars")),
+             KeyAction::ToggleControlBars);
     QCOMPARE(KeyActionFromName(QStringLiteral("go_up")), KeyAction::GoUp);
     QCOMPARE(KeyActionFromName(QStringLiteral("no_such_action")), std::nullopt);
     QCOMPARE(KeyContextFromName(QStringLiteral("Global")), std::nullopt);

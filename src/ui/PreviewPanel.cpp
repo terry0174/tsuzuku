@@ -104,6 +104,7 @@ void PreviewPanel::SetShortcuts(KeyboardShortcutManager& shortcuts)
     make(KeyAction::RotateClockwise, [this] { Rotate(1); });
     make(KeyAction::RotateCounterclockwise, [this] { Rotate(-1); });
     make(KeyAction::GoToPage, &PreviewPanel::GoToPageRequested);
+    make(KeyAction::ToggleControlBars, &PreviewPanel::ControlBarsToggleRequested);
 
     // Named for the menus; the page and folder ones by the reading direction.
     GetAction(KeyAction::FirstImage)->setText(tr("Fi&rst Page"));
@@ -342,7 +343,7 @@ void PreviewPanel::ScrollUp()
 
 void PreviewPanel::ScreenDown()
 {
-    const QSize view = viewport()->size();
+    const QSize view = GetViewRect().size();
     if (!ScrollAlong(true, view.height() * (1.0 - kScreenOverlap),
                      view.width() * (1.0 - kScreenOverlap))) {
         NextPage();
@@ -351,7 +352,7 @@ void PreviewPanel::ScreenDown()
 
 void PreviewPanel::ScreenUp()
 {
-    const QSize view = viewport()->size();
+    const QSize view = GetViewRect().size();
     if (!ScrollAlong(false, view.height() * (1.0 - kScreenOverlap),
                      view.width() * (1.0 - kScreenOverlap))) {
         PreviousPage();
@@ -396,6 +397,24 @@ void PreviewPanel::contextMenuEvent(QContextMenuEvent* event)
                                   ? viewport()->mapToGlobal(viewport()->rect().center())
                                   : event->globalPos());
     event->accept();
+}
+
+void PreviewPanel::KeepPagePlace(bool keep)
+{
+    if (keep == kept_place_.has_value()) {
+        return;
+    }
+    if (keep) {
+        kept_place_ = QRect(viewport()->mapTo(window(), QPoint(0, 0)), viewport()->size());
+    } else {
+        kept_place_.reset();
+    }
+    UpdateViewport();
+}
+
+void PreviewPanel::ShowMessage(const QString& text)
+{
+    ShowNotice(text, false);
 }
 
 bool PreviewPanel::event(QEvent* event)
@@ -492,7 +511,8 @@ void PreviewPanel::mouseReleaseEvent(QMouseEvent* event)
     if (click && click_to_turn_) {
         // The left half turns to the page on the left: the next one when the
         // pages go right to left.
-        if (event->position().x() < viewport()->width() / 2.0) {
+        const QRect view = GetViewRect();
+        if (event->position().x() - view.left() < view.width() / 2.0) {
             PageLeft();
         } else {
             PageRight();
@@ -514,11 +534,12 @@ void PreviewPanel::wheelEvent(QWheelEvent* event)
     const bool zoom = event->modifiers().testFlag(Qt::ControlModifier) != wheel_zooms_;
     if (zoom) {
         // Around the mouse.
+        const QPointF at = event->position() - QPointF(GetViewRect().topLeft());
         for (int i = 0; i < std::abs(steps); ++i) {
             if (steps > 0) {
-                geometry_.ZoomIn(event->position());
+                geometry_.ZoomIn(at);
             } else {
-                geometry_.ZoomOut(event->position());
+                geometry_.ZoomOut(at);
             }
         }
         OnGeometryChanged();
@@ -527,7 +548,7 @@ void PreviewPanel::wheelEvent(QWheelEvent* event)
     // A page larger than the view scrolls first; at its end, the page turns.
     // Once it turned, the rest of the steps wait for the next page.
     const bool forward = steps < 0;
-    const double horizontal_step = std::max(kMinScrollStep, viewport()->width() / 10.0);
+    const double horizontal_step = std::max(kMinScrollStep, GetViewRect().width() / 10.0);
     for (int i = 0; i < std::abs(steps); ++i) {
         if (!ScrollAlong(forward, GetScrollStep(), horizontal_step)) {
             if (forward) {
@@ -544,6 +565,7 @@ void PreviewPanel::paintEvent(QPaintEvent* /*event*/)
 {
     QPainter painter(viewport());
     painter.fillRect(viewport()->rect(), palette().color(QPalette::Base));
+    painter.translate(GetViewRect().topLeft());
     DrawPage(painter);
     DrawNotice(painter);
 }
@@ -709,12 +731,21 @@ bool PreviewPanel::ScrollAlong(bool forward, double vertical_step, double horizo
 
 double PreviewPanel::GetScrollStep() const
 {
-    return std::max(kMinScrollStep, viewport()->height() / 10.0);
+    return std::max(kMinScrollStep, GetViewRect().height() / 10.0);
+}
+
+QRect PreviewPanel::GetViewRect() const
+{
+    if (!kept_place_) {
+        return viewport()->rect();
+    }
+    return kept_place_->translated(-viewport()->mapTo(window(), QPoint(0, 0)));
 }
 
 QPointF PreviewPanel::GetViewportCentre() const
 {
-    return QPointF(viewport()->width() / 2.0, viewport()->height() / 2.0);
+    const QSize view = GetViewRect().size();
+    return QPointF(view.width() / 2.0, view.height() / 2.0);
 }
 
 bool PreviewPanel::CanPan() const
@@ -737,7 +768,7 @@ void PreviewPanel::UpdateCursor()
 void PreviewPanel::Load()
 {
     // The loader scales the page for the viewport as it is now.
-    geometry_.SetViewport(viewport()->size(), devicePixelRatio());
+    geometry_.SetViewport(GetViewRect().size(), devicePixelRatio());
     loader_.Load(path_, geometry_);
     requested_size_ = QSize();
     loading_delay_.start();
@@ -745,8 +776,8 @@ void PreviewPanel::Load()
 
 void PreviewPanel::UpdateViewport()
 {
-    geometry_.SetViewport(viewport()->size(), devicePixelRatio());
-    error_view_->setGeometry(viewport()->rect());
+    geometry_.SetViewport(GetViewRect().size(), devicePixelRatio());
+    error_view_->setGeometry(GetViewRect());
     OnGeometryChanged();
 }
 
@@ -819,7 +850,8 @@ void PreviewPanel::DrawNotice(QPainter& painter) const
     const int padding = metrics.height() / 2;
     QRect box(0, 0, metrics.horizontalAdvance(notice_) + 4 * padding,
               metrics.height() + 2 * padding);
-    box.moveCenter(QPoint(viewport()->width() / 2, viewport()->height() * 3 / 4));
+    const QSize view = GetViewRect().size();  // the painter is in its coordinates
+    box.moveCenter(QPoint(view.width() / 2, view.height() * 3 / 4));
     painter.save();
     painter.setRenderHint(QPainter::Antialiasing);
     painter.setPen(Qt::NoPen);
@@ -890,7 +922,7 @@ void PreviewPanel::ShowError(const LoadError& error)
     const QString detail = Detail(error);
     error_detail_->setText(detail);
     error_detail_->setVisible(!detail.isEmpty());
-    error_view_->setGeometry(viewport()->rect());
+    error_view_->setGeometry(GetViewRect());
     error_view_->show();
     if (!reported_.contains(error.path)) {
         reported_.insert(error.path);

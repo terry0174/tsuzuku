@@ -103,6 +103,8 @@ void TestSettings::load_missingFile_usesDefaults()
     QVERIFY(settings.GetShowFilenames());
     QCOMPARE(settings.GetFilenameFontSize(), 0);  // the interface's
     QVERIFY(settings.GetSliderThumbnails());
+    QVERIFY(!settings.GetAutoHideTopBar());
+    QVERIFY(!settings.GetAutoHideBottomBar());
     QCOMPARE(settings.GetMaxImageMegapixels(), 100);
     QCOMPARE(settings.GetThreadCount(), 0);
     QCOMPARE(settings.GetReadThreadCount(), 2);
@@ -354,7 +356,11 @@ void TestSettings::load_viewerAndUiInvalidValues_useDefaults()
             "sort": { "key": "colour", "descending": "yes" },
             "last_location": { "host": 5, "inner": [] },
             "thumbnail_mode": { "thumbnail_size": 1000 },
-            "preview_mode": { "slider_thumbnails": "on" }
+            "preview_mode": {
+                "slider_thumbnails": "on",
+                "auto_hide_top_bar": "yes",
+                "auto_hide_bottom_bar": 1
+            }
         },
         "keyboard_shortcuts": "Ctrl+Q"
     })");
@@ -367,14 +373,18 @@ void TestSettings::load_viewerAndUiInvalidValues_useDefaults()
     QVERIFY(settings.GetLastLocation().host.isEmpty());
     QCOMPARE(settings.GetThumbnailSize(), 200);
     QVERIFY(settings.GetSliderThumbnails());
+    QVERIFY(!settings.GetAutoHideTopBar());
+    QVERIFY(!settings.GetAutoHideBottomBar());
     QVERIFY(settings.GetKeyboardShortcuts().isEmpty());
 
     const QString warnings = result.warnings.join(QLatin1Char('\n'));
-    QCOMPARE(result.warnings.size(), 9);
-    for (const char* key : {"ui.font_size", "ui.theme", "viewer.sort.key", "viewer.sort.descending",
-                            "viewer.last_location.host", "viewer.last_location.inner",
-                            "viewer.thumbnail_mode.thumbnail_size",
-                            "viewer.preview_mode.slider_thumbnails", "keyboard_shortcuts"}) {
+    QCOMPARE(result.warnings.size(), 11);
+    for (const char* key :
+         {"ui.font_size", "ui.theme", "viewer.sort.key", "viewer.sort.descending",
+          "viewer.last_location.host", "viewer.last_location.inner",
+          "viewer.thumbnail_mode.thumbnail_size", "viewer.preview_mode.slider_thumbnails",
+          "viewer.preview_mode.auto_hide_top_bar", "viewer.preview_mode.auto_hide_bottom_bar",
+          "keyboard_shortcuts"}) {
         QVERIFY2(warnings.contains(QLatin1String(key)), qPrintable(warnings));
     }
 }
@@ -626,6 +636,8 @@ void TestSettings::setters_thenSaveAndLoad_keepTheValues()
         settings.SetShowFilenames(false);
         settings.SetFilenameFontSize(14);
         settings.SetSliderThumbnails(false);
+        settings.SetAutoHideTopBar(true);
+        settings.SetAutoHideBottomBar(true);
         settings.SetConfirmMoveToTrash(false);
         settings.SetUseTrash(false);
         settings.SetExternalProgram(program);
@@ -648,6 +660,8 @@ void TestSettings::setters_thenSaveAndLoad_keepTheValues()
     QVERIFY(!settings.GetShowFilenames());
     QCOMPARE(settings.GetFilenameFontSize(), 14);
     QVERIFY(!settings.GetSliderThumbnails());
+    QVERIFY(settings.GetAutoHideTopBar());
+    QVERIFY(settings.GetAutoHideBottomBar());
     QVERIFY(!settings.GetConfirmMoveToTrash());
     QVERIFY(!settings.GetUseTrash());
     QCOMPARE(settings.GetExternalProgram(), program);

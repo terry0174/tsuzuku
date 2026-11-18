@@ -158,6 +158,12 @@ private slots:
     void fullScreen_escapeInTheThumbnailMode_leavesIt();
     void fullScreen_doubleClickWithoutClickToTurn_togglesIt();
     void fullScreen_closed_savesTheWindowAsItWasBefore();
+    void controlBars_autoHidden_leaveTheWindowToThePage();
+    void controlBars_mouseAtTheirPlace_floatOverThePageWithoutMovingIt();
+    void controlBars_tab_showsAndHidesThem();
+    void controlBars_fullScreen_autoHideWhateverTheSettings();
+    void controlBars_alt_showsTheTopOnesForTheMenus();
+    void controlBars_statusBarHidden_messagesShowOnThePage();
     void sortMenu_savedOrder_isCheckedAndChangesOrder();
     void shortcuts_changedInSettings_areApplied();
     void mouseSideButtons_overStatusBar_moveBackAndForward();
@@ -205,6 +211,36 @@ private:
         QSlider* slider = Slider(window);
         QTest::mousePress(slider, Qt::LeftButton, Qt::NoModifier,
                           QPoint(slider->width() * 19 / 20, slider->height() / 2));
+    }
+    static QToolBar* ToolBar(MainWindow& window)
+    {
+        return window.findChild<QToolBar*>(QStringLiteral("navigationToolBar"));
+    }
+    // The top control bar is shown: the menu bar (unless it is the system's,
+    // at the top of the screen on macOS) and the toolbar.
+    static bool IsTopBarShown(MainWindow& window)
+    {
+        return ToolBar(window)->isVisible() &&
+               (window.menuBar()->isNativeMenuBar() || window.menuBar()->isVisible());
+    }
+    // The bottom one: the page slider and the status bar.
+    static bool IsBottomBarShown(MainWindow& window)
+    {
+        return window.findChild<QWidget*>(QStringLiteral("pageSliderBar"))->isVisible() &&
+               window.statusBar()->isVisible();
+    }
+    // An image larger than the window, its rows in other colours: where it is
+    // drawn shows in a grab of the window.
+    static void CreateStripedImage(const QString& path)
+    {
+        QImage image(1200, 1800, QImage::Format_RGB32);
+        for (int y = 0; y < image.height(); ++y) {
+            const QRgb colour = QColor::fromHsv((y / 6) % 360, 200, 220).rgb();
+            for (int x = 0; x < image.width(); ++x) {
+                image.setPixel(x, y, colour);
+            }
+        }
+        QVERIFY(image.save(path));
     }
     static QSlider* Slider(MainWindow& window)
     {
@@ -1750,6 +1786,147 @@ void TestMainWindow::fullScreen_closed_savesTheWindowAsItWasBefore()
     QVERIFY(QTest::qWaitForWindowExposed(&window));
     QVERIFY(!window.isFullScreen());
     QCOMPARE(window.size(), QSize(640, 480));
+}
+
+void TestMainWindow::controlBars_autoHidden_leaveTheWindowToThePage()
+{
+    // docs/milestones/M7-preview-mode.md, 控制列的隱藏 and 圖 2.
+    settings_->SetAutoHideTopBar(true);
+    settings_->SetAutoHideBottomBar(true);
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    NavigateAndWait(window, album);
+    ShowWithFocusInList(window);
+    QVERIFY(IsTopBarShown(window));  // the thumbnail mode's, as always
+    QVERIFY(window.statusBar()->isVisible());
+
+    EnterPreviewIn(window, album, 0);
+    QVERIFY(!ToolBar(window)->isVisible());
+    QVERIFY(window.menuBar()->isNativeMenuBar() || !window.menuBar()->isVisible());
+    QVERIFY(!window.findChild<QWidget*>(QStringLiteral("pageSliderBar"))->isVisible());
+    QVERIFY(!window.statusBar()->isVisible());
+    window.layout()->activate();
+    QCOMPARE(Preview(window)->mapTo(&window, QPoint(0, 0)), QPoint(0, 0));
+    QCOMPARE(Preview(window)->size(), window.size());
+
+    // One side only, applied at once: the other takes its room.
+    settings_->SetAutoHideTopBar(false);
+    window.ApplySettings();
+    QVERIFY(IsTopBarShown(window));
+    QVERIFY(!window.statusBar()->isVisible());
+    QTest::keyClick(Preview(window), Qt::Key_Escape);
+    QVERIFY(window.statusBar()->isVisible());
+}
+
+void TestMainWindow::controlBars_mouseAtTheirPlace_floatOverThePageWithoutMovingIt()
+{
+    // 圖 3: shown over the page, which keeps its size and place.
+    settings_->SetAutoHideTopBar(true);
+    settings_->SetAutoHideBottomBar(true);
+    const QString album = Data(QStringLiteral("大圖"));
+    QVERIFY(QDir().mkpath(album));
+    CreateStripedImage(album + QStringLiteral("/001.png"));
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterPreviewIn(window, album, 0);
+    const double scale = Preview(window)->GetGeometry().GetScale();
+    // A column through the middle of the page, away from the bars.
+    const auto column = [&window] {
+        const QImage grab = window.grab().toImage();
+        QList<QRgb> colours;
+        for (int y = 150; y < 450; y += 5) {
+            colours << grab.pixel((QPointF(400, y) * grab.devicePixelRatio()).toPoint());
+        }
+        return colours;
+    };
+    const QList<QRgb> before = column();
+    QWidget* page = Preview(window)->viewport();
+
+    // Where the top bars were: shown after a moment.
+    QTest::mouseMove(page, QPoint(400, 2));
+    QTRY_VERIFY(IsTopBarShown(window));
+    QVERIFY(!IsBottomBarShown(window));
+    QCOMPARE(Preview(window)->GetGeometry().GetScale(), scale);
+    QCOMPARE(column(), before);
+    // Away from them: hidden after a while.
+    QTest::mouseMove(page, QPoint(400, 300));
+    QTRY_VERIFY(!ToolBar(window)->isVisible());
+    QCOMPARE(Preview(window)->GetGeometry().GetScale(), scale);
+    QCOMPARE(column(), before);
+
+    // The bottom ones likewise.
+    QTest::mouseMove(page, QPoint(400, page->height() - 2));
+    QTRY_VERIFY(IsBottomBarShown(window));
+    QVERIFY(!ToolBar(window)->isVisible());
+    QCOMPARE(column(), before);
+    QTest::mouseMove(page, QPoint(400, 300));
+    QTRY_VERIFY(!window.statusBar()->isVisible());
+    QCOMPARE(column(), before);
+}
+
+void TestMainWindow::controlBars_tab_showsAndHidesThem()
+{
+    settings_->SetAutoHideTopBar(true);
+    settings_->SetAutoHideBottomBar(true);
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    MainWindow window(*settings_, paths_);
+    EnterPreviewIn(window, album, 0);
+    QTest::keyClick(Preview(window), Qt::Key_Tab);
+    QVERIFY(IsTopBarShown(window));
+    QVERIFY(IsBottomBarShown(window));
+    QTest::keyClick(Preview(window), Qt::Key_Tab);
+    QVERIFY(!ToolBar(window)->isVisible());
+    QVERIFY(!IsBottomBarShown(window));
+    QVERIFY(QApplication::focusWidget() == Preview(window));  // the keys stay with the page
+}
+
+void TestMainWindow::controlBars_fullScreen_autoHideWhateverTheSettings()
+{
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    MainWindow window(*settings_, paths_);
+    EnterPreviewIn(window, album, 0);
+    QVERIFY(IsTopBarShown(window));
+    Action(window, "action_global_toggle_fullscreen")->trigger();
+    QTRY_VERIFY(window.isFullScreen());
+    QVERIFY(!ToolBar(window)->isVisible());
+    QVERIFY(!IsBottomBarShown(window));
+    QTest::keyClick(Preview(window), Qt::Key_Tab);  // shown as when auto-hidden
+    QVERIFY(IsTopBarShown(window));
+    QTest::keyClick(Preview(window), Qt::Key_Escape);  // out of full screen
+    QTRY_VERIFY(!window.isFullScreen());
+    QVERIFY(IsTopBarShown(window));
+    QVERIFY(IsBottomBarShown(window));
+}
+
+void TestMainWindow::controlBars_alt_showsTheTopOnesForTheMenus()
+{
+    // As in Windows: Alt goes to the menus, which come with their bar.
+    settings_->SetAutoHideTopBar(true);
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    MainWindow window(*settings_, paths_);
+    EnterPreviewIn(window, album, 0);
+    QVERIFY(!ToolBar(window)->isVisible());
+    QTest::keyClick(Preview(window), Qt::Key_Alt);
+    QVERIFY(IsTopBarShown(window));
+}
+
+void TestMainWindow::controlBars_statusBarHidden_messagesShowOnThePage()
+{
+    // 圖 4: a message of the status bar, while it is hidden.
+    settings_->SetAutoHideBottomBar(true);
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    MainWindow window(*settings_, paths_);
+    EnterPreviewIn(window, album, 0);
+    window.ShowSettingsResetNotice(QStringLiteral("C:/data/settings.json.bad-20261118-101010"));
+    QVERIFY2(
+        Preview(window)->GetNotice().contains(QStringLiteral("settings.json.bad-20261118-101010")),
+        qPrintable(Preview(window)->GetNotice()));
 }
 
 void TestMainWindow::sortMenu_savedOrder_isCheckedAndChangesOrder()

@@ -33,6 +33,8 @@ const QString kThumbnailSize = QStringLiteral("viewer.thumbnail_mode.thumbnail_s
 const QString kShowFilenames = QStringLiteral("viewer.thumbnail_mode.show_filenames");
 const QString kFilenameFontSize = QStringLiteral("viewer.thumbnail_mode.filename_font_size");
 const QString kSliderThumbnails = QStringLiteral("viewer.preview_mode.slider_thumbnails");
+const QString kAutoHideTopBar = QStringLiteral("viewer.preview_mode.auto_hide_top_bar");
+const QString kAutoHideBottomBar = QStringLiteral("viewer.preview_mode.auto_hide_bottom_bar");
 const QString kMaxImageMegapixels = QStringLiteral("performance.max_image_megapixels");
 const QString kThreadCount = QStringLiteral("performance.thread_count");
 const QString kReadThreadCount = QStringLiteral("performance.read_thread_count");
@@ -185,6 +187,8 @@ const QList<KnownKey>& KnownKeys()
         {kShowFilenames, true, IsBool},
         {kFilenameFontSize, 0, IsFontSize},
         {kSliderThumbnails, true, IsBool},
+        {kAutoHideTopBar, false, IsBool},
+        {kAutoHideBottomBar, false, IsBool},
         {kMaxImageMegapixels, kDefaultMaxImageMegapixels, IsMaxImageMegapixels},
         {kThreadCount, 0, IsThreadCount},
         {kReadThreadCount, kDefaultReadThreadCount, IsReadThreadCount},
@@ -536,6 +540,26 @@ bool Settings::GetSliderThumbnails() const
 void Settings::SetSliderThumbnails(bool show)
 {
     SetValueAt(root_, kSliderThumbnails, show);
+}
+
+bool Settings::GetAutoHideTopBar() const
+{
+    return ValidValue(root_, kAutoHideTopBar).toBool();
+}
+
+void Settings::SetAutoHideTopBar(bool hide)
+{
+    SetValueAt(root_, kAutoHideTopBar, hide);
+}
+
+bool Settings::GetAutoHideBottomBar() const
+{
+    return ValidValue(root_, kAutoHideBottomBar).toBool();
+}
+
+void Settings::SetAutoHideBottomBar(bool hide)
+{
+    SetValueAt(root_, kAutoHideBottomBar, hide);
 }
 
 int Settings::GetMaxImageMegapixels() const

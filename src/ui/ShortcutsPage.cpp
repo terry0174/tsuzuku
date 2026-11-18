@@ -57,7 +57,7 @@ const QList<std::pair<KeyContext, QList<KeyAction>>>& ListedActions()
           KeyAction::FolderRight, KeyAction::ScrollDown, KeyAction::ScrollUp, KeyAction::ZoomIn,
           KeyAction::ZoomOut, KeyAction::ZoomFit, KeyAction::ZoomOriginal,
           KeyAction::SwitchDisplayMode, KeyAction::RotateClockwise,
-          KeyAction::RotateCounterclockwise}},
+          KeyAction::RotateCounterclockwise, KeyAction::ToggleControlBars}},
     };
     return listed;
 }
@@ -262,6 +262,8 @@ QString ShortcutsPage::ActionText(KeyAction action)
             return tr("Switch the Display Mode");
         case KeyAction::SwitchInterpolation:
             return tr("Switch the Interpolation");
+        case KeyAction::ToggleControlBars:
+            return tr("Show or Hide the Control Bars");
         case KeyAction::SelectNext:
             return tr("Select Next");
         case KeyAction::SelectPrevious:

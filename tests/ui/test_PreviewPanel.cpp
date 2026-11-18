@@ -10,6 +10,7 @@
 #include <QTransform>
 #include <QWheelEvent>
 
+#include <cmath>
 #include <memory>
 
 #include "../image/TestImages.h"
@@ -145,6 +146,7 @@ private slots:
     void escape_asksToLeave();
     void contextMenu_mouseOrKey_isAskedForWhereItIs();
     void readingDirection_actions_followAndSetIt();
+    void keepPagePlace_viewportShrinks_pageStaysWhereItIs();
     void clear_pageLoading_nothingIsShown();
     void nextPage_middle_turnsToTheNextAndBack();
     void firstAndLastPage_goToTheEnds();
@@ -481,6 +483,51 @@ void TestPreviewPanel::readingDirection_actions_followAndSetIt()
     QCOMPARE(changed.count(), 2);
     panel->SetReadingDirection(ReadingDirection::RightToLeft);  // as it is: no change
     QCOMPARE(changed.count(), 2);
+}
+
+void TestPreviewPanel::keepPagePlace_viewportShrinks_pageStaysWhereItIs()
+{
+    // As the control bars float over the page (docs/milestones/
+    // M7-preview-mode.md, 圖 3): the panel's top part is covered and it is
+    // laid out smaller, but the page keeps its size and place in the window.
+    QVERIFY(NavigateAndWait());
+    QWidget window;
+    window.resize(400, 300);
+    auto* panel = new PreviewPanel(*navigator_, *loader_, *scheduler_, &window);
+    panel->setGeometry(0, 0, 400, 300);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
+    const double scale = panel->GetGeometry().GetScale();
+    const QRectF page = panel->GetGeometry().GetPageRect();
+    const QPoint inside(100, 220);  // in the window: inside the blue quarter, below the bars
+    const QColor colour = window.grab().toImage().pixelColor(inside);
+
+    panel->KeepPagePlace(true);
+    panel->setGeometry(0, 40, 400, 220);
+    QCOMPARE(panel->GetGeometry().GetScale(), scale);
+    QCOMPARE(panel->GetGeometry().GetPageRect(), page);
+    QCOMPARE(window.grab().toImage().pixelColor(inside), colour);
+    // Ctrl+wheel still zooms around the mouse: the page's point under it
+    // stays there.
+    const QPointF at(150, 100);  // in the viewport, 40 below the window's top
+    const QPointF in_view = at + QPointF(0, 40);
+    const QPointF point_before = (in_view - page.topLeft()) / scale;
+    QWheelEvent wheel(at, panel->viewport()->mapToGlobal(at), QPoint(), QPoint(0, 120),
+                      Qt::NoButton, Qt::ControlModifier, Qt::NoScrollPhase, false);
+    QApplication::sendEvent(panel->viewport(), &wheel);
+    const PageGeometry& zoomed = panel->GetGeometry();
+    QVERIFY(zoomed.GetScale() > scale);
+    const QPointF point_after = (in_view - zoomed.GetPageRect().topLeft()) / zoomed.GetScale();
+    QVERIFY(std::abs(point_after.x() - point_before.x()) < 1.0);
+    QVERIFY(std::abs(point_after.y() - point_before.y()) < 1.0);
+
+    // Back at its size: as it was, without scaling again.
+    panel->SetDisplayMode(DisplayMode::FitWindow);
+    panel->setGeometry(0, 0, 400, 300);
+    panel->KeepPagePlace(false);
+    QCOMPARE(panel->GetGeometry().GetScale(), scale);
+    QCOMPARE(panel->GetGeometry().GetPageRect(), page);
 }
 
 void TestPreviewPanel::clear_pageLoading_nothingIsShown()

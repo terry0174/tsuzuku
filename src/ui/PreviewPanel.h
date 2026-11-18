@@ -9,6 +9,7 @@
 #include <QTimer>
 
 #include <map>
+#include <optional>
 
 #include "core/KeyAction.h"
 #include "core/PageGeometry.h"
@@ -129,6 +130,16 @@ public:
     // preview mode).
     void Clear();
 
+    // While control bars float over the page (docs/milestones/
+    // M7-preview-mode.md, 控制列的隱藏): the page keeps the size and place it
+    // has in the window, laid out as if the viewport were as it is now,
+    // however much of it is covered and taken away meanwhile; it is not
+    // scaled again. Until false, once the viewport is as it was.
+    void KeepPagePlace(bool keep);
+    // A message on the page for a moment: the status bar's, while it is
+    // hidden (圖 4).
+    void ShowMessage(const QString& text);
+
     // The pages: the images of the current location, in sort order.
     const QList<VfsNode>& GetPages() const { return pages_; }
     int GetPageCount() const { return static_cast<int>(pages_.size()); }
@@ -178,6 +189,8 @@ signals:
     // The next page is on the other side now: GetNextPageAction() and the
     // like are other actions.
     void ReadingDirectionChanged();
+    // Tab: the control bars hidden over the page, shown or hidden again.
+    void ControlBarsToggleRequested();
 
 protected:
     void contextMenuEvent(QContextMenuEvent* event) override;
@@ -215,6 +228,11 @@ private:
     bool ScrollAlong(bool forward, double vertical_step, double horizontal_step);
     // How far ↓ and ↑ scroll.
     double GetScrollStep() const;
+    // Where the page is laid out and drawn, in the viewport's coordinates:
+    // the viewport, or the place kept (KeepPagePlace()), which may reach
+    // beyond it.
+    QRect GetViewRect() const;
+    // The middle of the view rect, in its coordinates (the page's).
     QPointF GetViewportCentre() const;
     // Whether the page is larger than the view: it can be dragged.
     bool CanPan() const;
@@ -283,7 +301,8 @@ private:
     QLabel* error_path_ = nullptr;
     QLabel* error_format_ = nullptr;
     QLabel* error_detail_ = nullptr;
-    QSet<VfsPath> reported_;  // the pages that failed at this location, reported once
+    QSet<VfsPath> reported_;           // the pages that failed at this location, reported once
+    std::optional<QRect> kept_place_;  // KeepPagePlace(), in the window's coordinates
 };
 
 }  // namespace tsuzuku

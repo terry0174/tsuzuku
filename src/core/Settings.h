@@ -98,6 +98,15 @@ public:
     bool GetSliderThumbnails() const;
     void SetSliderThumbnails(bool show);
 
+    // viewer.preview_mode.auto_hide_top_bar, auto_hide_bottom_bar: in the
+    // preview mode, the menu bar and the toolbar (the page slider and the
+    // status bar) take no room and float over the page when the mouse is at
+    // their place; default false
+    bool GetAutoHideTopBar() const;
+    void SetAutoHideTopBar(bool hide);
+    bool GetAutoHideBottomBar() const;
+    void SetAutoHideBottomBar(bool hide);
+
     // performance.max_image_megapixels: images with more pixels (in millions)
     // are not decoded; 10-1000, default 100 (about 10,000 x 10,000, 400 MB
     // decoded)
