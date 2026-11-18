@@ -365,6 +365,9 @@ void PreviewPanel::ScreenUp()
 
 void PreviewPanel::ShowPage(const VfsPath& path)
 {
+    // This page, not the first or last of a folder gone to by turning pages,
+    // once it is listed.
+    open_at_ = OpenAt::None;
     index_ = IndexOf(path);
     path_ = index_ >= 0 ? pages_.at(index_).path : path;  // named as listed
     Load();

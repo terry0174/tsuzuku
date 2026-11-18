@@ -172,6 +172,7 @@ private slots:
     void firstAndLastPage_goToTheEnds();
     void nextPage_lastPage_opensTheNextFolderWithImagesAtItsFirstPage();
     void previousPage_firstPage_opensThePreviousFolderAtItsLastPage();
+    void showPage_whileGoingToTheNextFolder_showsThatPage();
     void nextPage_lastFolder_staysAndSaysSo();
     void previousPage_firstFolder_staysAndSaysSo();
     void nextFolder_anyPage_opensTheNextOrPreviousAtItsFirstPage();
@@ -775,6 +776,27 @@ void TestPreviewPanel::previousPage_firstPage_opensThePreviousFolderAtItsLastPag
     QCOMPARE(panel->GetPageIndex(), 3);
     QCOMPARE(panel->GetNotice(), QStringLiteral("Vol 1"));
     QVERIFY(shown.count() > 0 || shown.wait(kTimeoutMs));
+}
+
+void TestPreviewPanel::showPage_whileGoingToTheNextFolder_showsThatPage()
+{
+    // Past the last page the next folder is listed, to open at its first
+    // page. A page asked for meanwhile (an image dropped on the window, a
+    // deletion undone) is the one shown.
+    QVERIFY(NavigateAndWait(kVolume2));
+    const auto panel = MakePanel(QSize(320, 240));
+    QVERIFY(panel);
+    QVERIFY(ShowAndWait(*panel, PathIn(kVolume2, QStringLiteral("002.png"))));
+    panel->NextPage();  // to Vol 4, being listed
+    QCOMPARE(navigator_->GetLocation().host, kVolume4);
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    navigator_->Navigate(VfsPath{kVolume2, QString()});
+    panel->ShowPage(PathIn(kVolume2, QStringLiteral("002.png")));
+    QVERIFY(ready.wait(kTimeoutMs));
+    QCOMPARE(navigator_->GetLocation().host, kVolume2);
+    QCOMPARE(panel->GetPagePath(), PathIn(kVolume2, QStringLiteral("002.png")));
+    QCOMPARE(panel->GetPageIndex(), 1);
+    QVERIFY(panel->GetNotice().isEmpty());  // not the name of a folder gone to
 }
 
 void TestPreviewPanel::nextPage_lastFolder_staysAndSaysSo()
