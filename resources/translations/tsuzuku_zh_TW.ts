@@ -897,32 +897,32 @@
         <translation>要現在重新啟動 Tsuzuku 嗎？</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="754"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="755"/>
         <source>These settings take effect after a restart:</source>
         <translation>這些設定要重新啟動後才會生效：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="755"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="756"/>
         <source>, </source>
         <translation>、</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="756"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="757"/>
         <source>&amp;Restart Now</source>
         <translation>立即重新啟動(&amp;R)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="757"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="758"/>
         <source>&amp;Later</source>
         <translation>稍後(&amp;L)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="782"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="783"/>
         <source>Language</source>
         <translation>語言</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="785"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="786"/>
         <source>Log files kept</source>
         <translation>保留的記錄檔數量</translation>
     </message>
@@ -982,6 +982,19 @@
         <source>, </source>
         <comment>between the item counts in the status bar</comment>
         <translation>、</translation>
+    </message>
+</context>
+<context>
+    <name>tsuzuku::PreviewPanel</name>
+    <message>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="157"/>
+        <source>Loading…</source>
+        <translation>正在讀取…</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="211"/>
+        <source>This image cannot be shown</source>
+        <translation>無法顯示這張圖片</translation>
     </message>
 </context>
 <context>

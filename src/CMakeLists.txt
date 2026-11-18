@@ -140,6 +140,8 @@ qt_add_library(tsuzuku_ui STATIC
     ui/Icons.h
     ui/MainWindow.cpp
     ui/MainWindow.h
+    ui/PreviewPanel.cpp
+    ui/PreviewPanel.h
     ui/SettingsDialog.cpp
     ui/SettingsDialog.h
     ui/ShortcutsPage.cpp
