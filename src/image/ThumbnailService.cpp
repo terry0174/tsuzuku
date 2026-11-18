@@ -9,6 +9,7 @@
 
 #include "diagnostics/LogCategories.h"
 #include "image/ImageLoader.h"
+#include "image/Orientation.h"
 #include "utils/TaskScheduler.h"
 #include "vfs/Vfs.h"
 
@@ -199,6 +200,8 @@ void ThumbnailService::Start(const VfsNode& node, const Key& key)
                             if (loaded) {
                                 result.thumbnail.image = std::move(loaded->image);
                                 result.thumbnail.warnings = loaded->warnings;
+                                result.thumbnail.image_size =
+                                    OrientedSize(loaded->stored_size, loaded->orientation);
                                 result.decode_ms = loaded->decode_ms;
                                 result.scale_ms = loaded->scale_ms;
                             } else {

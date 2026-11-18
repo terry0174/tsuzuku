@@ -269,6 +269,8 @@ private:
     ControlBar top_bar_;
     ControlBar bottom_bar_;
     std::optional<QPoint> mouse_pos_;  // the last known, in the window; none when out of it
+    // The image selected alone: its size shows once its thumbnail is made.
+    std::optional<VfsPath> selected_image_;
     bool opening_last_location_ = false;
     // From entering the preview mode until its page is shown and its location
     // listed: LoadingFinished() is due.

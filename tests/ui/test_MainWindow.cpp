@@ -10,6 +10,7 @@
 #include <QDir>
 #include <QDropEvent>
 #include <QFile>
+#include <QFileInfo>
 #include <QFontMetrics>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -18,6 +19,7 @@
 #include <QLayout>
 #include <QLineEdit>
 #include <QListView>
+#include <QLocale>
 #include <QMenu>
 #include <QMenuBar>
 #include <QMimeData>
@@ -99,6 +101,7 @@ private slots:
     void navigate_folder_showsLocationInTitleAndToolBar();
     void navigate_folder_showsItemCountsInStatusBar();
     void select_image_showsSizeInStatusBar();
+    void select_image_showsItsDimensionsOnceItsThumbnailIsMade();
     void select_severalItems_showsCountAndSizeOfTheFilesInStatusBar();
     void thumbnailSize_changedInTheView_isCheckedInTheMenuAndSaved();
     void viewMenu_thumbnailSizeStep_changesTheView();
@@ -661,6 +664,23 @@ void TestMainWindow::select_image_showsSizeInStatusBar()
     QVERIFY(selection != nullptr);
     QVERIFY2(selection->text().startsWith(QLocale().formattedDataSize(2048)),
              qPrintable(selection->text()));
+}
+
+void TestMainWindow::select_image_showsItsDimensionsOnceItsThumbnailIsMade()
+{
+    // M7-04: before the file's size, known from the thumbnail made of it.
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    MainWindow window(*settings_, paths_);
+    NavigateAndWait(window, album);
+    ShowWithFocusInList(window);  // the thumbnails in view are made
+    QListView* list = List(window);
+    list->setCurrentIndex(list->model()->index(1, 0));  // 002.png, 64 × 48
+    const QLabel* selection = window.findChild<QLabel*>(QStringLiteral("selectionLabel"));
+    const QString size =
+        QLocale().formattedDataSize(QFileInfo(album + QStringLiteral("/002.png")).size());
+    QTRY_COMPARE(selection->text().section(QStringLiteral("  ·  "), 0, 1),
+                 QStringLiteral("64 × 48  ·  %1").arg(size));
 }
 
 void TestMainWindow::select_severalItems_showsCountAndSizeOfTheFilesInStatusBar()

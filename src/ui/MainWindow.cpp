@@ -140,6 +140,12 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     views_->setObjectName(QStringLiteral("views"));
     thumbnails_ = new ThumbnailPanel(navigator_, settings_.GetThumbnailSize(), views_);
     thumbnails_->SetThumbnailService(thumbnail_service_.get());
+    connect(thumbnail_service_.get(), &ThumbnailService::ThumbnailChanged, this,
+            [this](const VfsPath& path) {
+                if (selected_image_ == path) {
+                    OnSelectionChanged();  // its size is known now
+                }
+            });
     thumbnails_->SetShortcuts(shortcuts_);
     thumbnails_->SetShowFilenames(settings_.GetShowFilenames());
     thumbnails_->SetFilenameFontSize(settings_.GetFilenameFontSize());
@@ -1120,6 +1126,7 @@ void MainWindow::OnItemsReady()
 
 void MainWindow::OnSelectionChanged()
 {
+    selected_image_.reset();
     const ThumbnailPanel::SelectionSummary selected = thumbnails_->GetSelectionSummary();
     if (selected.count == 0) {
         selection_->clear();
@@ -1139,10 +1146,22 @@ void MainWindow::OnSelectionChanged()
     const QString modified = locale.toString(node.modified.toLocalTime(), QLocale::ShortFormat);
     if (node.kind == NodeKind::Folder) {
         selection_->setText(modified);
-    } else {
-        selection_->setText(
-            QStringLiteral("%1  ·  %2").arg(locale.formattedDataSize(node.size), modified));
+        return;
     }
+    QString text = QStringLiteral("%1  ·  %2").arg(locale.formattedDataSize(node.size), modified);
+    if (node.kind == NodeKind::Image) {
+        // Its size first, known once its thumbnail is made (docs/milestones/
+        // M7-preview-mode.md, M7-04): until then, without it.
+        selected_image_ = node.path;
+        const Thumbnail* thumbnail = thumbnail_service_->Find(node, thumbnails_->GetThumbnailBox());
+        if (thumbnail != nullptr && !thumbnail->image_size.isEmpty()) {
+            text = QStringLiteral("%1 × %2  ·  %3")
+                       .arg(thumbnail->image_size.width())
+                       .arg(thumbnail->image_size.height())
+                       .arg(text);
+        }
+    }
+    selection_->setText(text);
 }
 
 void MainWindow::OnItemActivated(const VfsNode& node)

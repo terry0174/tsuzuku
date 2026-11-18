@@ -33,6 +33,9 @@ struct Thumbnail {
     std::optional<LoadError> error;  // why it failed; for a folder, why its cover did
     QStringList warnings;            // for example a truncated file, shown in part
     VfsPath cover;                   // a folder's: the image it shows or failed to; empty otherwise
+    // The size of the image shown (the item, or a folder's cover) in the
+    // file, upright: not the thumbnail's. Empty when it failed.
+    QSize image_size;
 };
 
 // Makes the thumbnails of the thumbnail view (docs/milestones/M5-thumbnails.md,

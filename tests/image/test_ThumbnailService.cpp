@@ -78,6 +78,7 @@ private slots:
     void init();
     void cleanup();
     void request_image_makesAThumbnailThatFitsTheBox();
+    void request_image_keepsItsSizeUpright();
     void request_folder_usesItsCover();
     void request_folderWithoutImages_hasNoCover();
     void request_folderWithBrokenCover_keepsTheCoversError();
@@ -165,6 +166,24 @@ void TestThumbnailService::request_image_makesAThumbnailThatFitsTheBox()
     QVERIFY(!thumbnail->error.has_value());
     QVERIFY(thumbnail->warnings.isEmpty());
     QCOMPARE(service.GetJobCount(), 0);
+}
+
+void TestThumbnailService::request_image_keepsItsSizeUpright()
+{
+    // The image's own size, not the thumbnail's (the status bar shows it,
+    // M7-04): upright, as its EXIF orientation turns it.
+    backend_->AddFile(JoinPath(kFolder, QStringLiteral("turned.jpg")),
+                      ReadTestImage(QStringLiteral("jpeg/orientation-6.jpg")));  // stored 48×64
+    ThumbnailService service(*vfs_, *loader_, *scheduler_);
+    const VfsNode image = Node(QStringLiteral("001.jpg"), NodeKind::Image);
+    const VfsNode turned = Node(QStringLiteral("turned.jpg"), NodeKind::Image);
+    const VfsNode broken = Node(QStringLiteral("003.jpg"), NodeKind::Image);
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("Decode failed")));
+    service.Request({image, turned, broken}, kBox);
+    QVERIFY(WaitForJobs(service));
+    QCOMPARE(service.Find(image, kBox)->image_size, QSize(64, 48));
+    QCOMPARE(service.Find(turned, kBox)->image_size, QSize(64, 48));
+    QVERIFY(service.Find(broken, kBox)->image_size.isEmpty());
 }
 
 void TestThumbnailService::request_folder_usesItsCover()
