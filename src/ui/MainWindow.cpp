@@ -46,6 +46,7 @@
 #include "ui/GoToPageDialog.h"
 #include "ui/Icons.h"
 #include "ui/PageSlider.h"
+#include "ui/PageSliderPreview.h"
 #include "ui/PreviewPanel.h"
 #include "ui/SettingsDialog.h"
 #include "ui/ThumbnailPanel.h"
@@ -184,8 +185,10 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
 MainWindow::~MainWindow()
 {
     // The views follow the navigator and send signals to this window: delete
-    // them while both are still whole.
+    // them while both are still whole. So the slider's thumbnails, which use
+    // the thumbnail service when hidden (as a shown window is, when deleted).
     delete views_;
+    delete slider_thumbnails_;
 }
 
 bool MainWindow::IsLoading() const
@@ -316,6 +319,20 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event)
                 file_operation || pressed == shortcuts_.GetShortcut(KeyContext::Global, action);
         }
         if (delete_key || file_operation) {
+            event->accept();
+            return true;
+        }
+    }
+    // Esc while the page slider is dragged cancels the drag
+    // (docs/milestones/M7-preview-mode.md, 頁面滑桿的縮圖預覽) rather than
+    // leaving the preview mode; no shortcut takes it either.
+    if ((event->type() == QEvent::ShortcutOverride || event->type() == QEvent::KeyPress) &&
+        page_slider_ != nullptr && page_slider_->isSliderDown()) {
+        const auto* key = static_cast<QKeyEvent*>(event);
+        if (key->key() == Qt::Key_Escape && key->modifiers() == Qt::NoModifier) {
+            if (event->type() == QEvent::KeyPress) {
+                page_slider_->CancelDrag();
+            }
             event->accept();
             return true;
         }
@@ -597,15 +614,32 @@ void MainWindow::CreatePreviewBars()
     page_slider_ = new PageSlider(page_slider_bar_);
     layout->addWidget(page_slider_);
     centralWidget()->layout()->addWidget(page_slider_bar_);
-    // Dragged, it shows the number of the page it is at, and that page is
-    // shown when it is let go. A click beside the handle goes there.
-    connect(page_slider_, &QSlider::sliderPressed, this,
-            [this] { ShowPageNumber(page_slider_->sliderPosition() - 1); });
-    connect(page_slider_, &QSlider::sliderMoved, this,
-            [this](int position) { ShowPageNumber(position - 1); });
+    // Over the page, out of the layout: shown while the slider is dragged.
+    slider_thumbnails_ = new PageSliderPreview(centralWidget());
+    slider_thumbnails_->SetThumbnailService(thumbnail_service_.get());
+    slider_thumbnails_->hide();
+    // Dragged, it shows the number of the page it is at and the thumbnails
+    // around it, and that page is shown when it is let go. A click beside the
+    // handle goes there. Esc cancels (eventFilter()).
+    connect(page_slider_, &QSlider::sliderPressed, this, [this] {
+        const int index = page_slider_->sliderPosition() - 1;
+        ShowPageNumber(index);
+        ShowSliderThumbnails(index);
+    });
+    connect(page_slider_, &QSlider::sliderMoved, this, [this](int position) {
+        ShowPageNumber(position - 1);
+        if (slider_thumbnails_->isVisible()) {
+            slider_thumbnails_->SetTarget(position - 1);
+        }
+    });
     connect(page_slider_, &QSlider::sliderReleased, this, [this] {
+        slider_thumbnails_->hide();  // first: their jobs give way to the page
         preview_->GoToPage(page_slider_->sliderPosition() - 1);
         UpdatePreviewStatus();  // when it is the page shown, its number again
+    });
+    connect(page_slider_, &PageSlider::DragCanceled, this, [this] {
+        slider_thumbnails_->hide();
+        UpdatePreviewStatus();  // back to the page shown
     });
     connect(page_slider_, &QSlider::valueChanged, this, [this](int value) {
         if (!page_slider_->isSliderDown()) {
@@ -644,6 +678,22 @@ void MainWindow::ShowPageNumber(int index)
     page_number_->setText(tr("Page %1 of %2").arg(index + 1).arg(preview_->GetPageCount()));
 }
 
+void MainWindow::ShowSliderThumbnails(int index)
+{
+    if (!settings_.GetSliderThumbnails() || preview_->GetPageCount() == 0) {
+        return;
+    }
+    // As wide as the window, its bottom against the slider: over the page,
+    // which does not move.
+    slider_thumbnails_->SetTargetSize(PageSliderPreview::TargetSizeFor(views_->height()));
+    const int height = slider_thumbnails_->sizeHint().height();
+    slider_thumbnails_->setGeometry(0, page_slider_bar_->y() - height, centralWidget()->width(),
+                                    height);
+    slider_thumbnails_->SetPages(preview_->GetPages(), index);
+    slider_thumbnails_->raise();
+    slider_thumbnails_->show();
+}
+
 void MainWindow::AskPageToGoTo()
 {
     const int count = preview_->GetPageCount();
@@ -669,6 +719,8 @@ void MainWindow::UpdateModeWidgets()
 
 void MainWindow::OnLocationChanged()
 {
+    // The pages being dragged over are gone.
+    page_slider_->CancelDrag();
     opening_last_location_ = false;
     errors_.Clear();  // the errors are of the location left
     const VfsPath location = navigator_.GetLocation();
@@ -778,6 +830,7 @@ void MainWindow::LeavePreview()
     if (!IsPreviewMode()) {
         return;
     }
+    page_slider_->CancelDrag();  // left while dragging it: the page seen stays
     const VfsPath page = preview_->GetPagePath();
     preview_->Clear();
     opening_preview_ = false;

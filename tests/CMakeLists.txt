@@ -228,6 +228,10 @@ tsuzuku_add_test(test_ThumbnailPanel
     SOURCES ui/test_ThumbnailPanel.cpp image/TestImages.h vfs/FakeBackend.h
     LIBRARIES tsuzuku_ui
 )
+tsuzuku_add_test(test_PageSliderPreview
+    SOURCES ui/test_PageSliderPreview.cpp image/TestImages.h vfs/FakeBackend.h
+    LIBRARIES tsuzuku_ui
+)
 tsuzuku_add_test(test_PreviewPanel
     SOURCES ui/test_PreviewPanel.cpp image/TestImages.h vfs/FakeBackend.h
     LIBRARIES tsuzuku_ui

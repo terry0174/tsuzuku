@@ -18,6 +18,26 @@ PageSlider::PageSlider(QWidget* parent) : QSlider(Qt::Horizontal, parent)
     setTracking(false);
 }
 
+void PageSlider::CancelDrag()
+{
+    if (!isSliderDown()) {
+        return;
+    }
+    {
+        // Quietly: no page to go to when it is let go.
+        const QSignalBlocker blocker(this);
+        setSliderPosition(value());
+        // As if the button were let go, so that the slider does not follow
+        // the rest of the drag; then up, when it was set down without the
+        // mouse.
+        QMouseEvent release(QEvent::MouseButtonRelease, QPointF(), QPointF(), QPointF(),
+                            Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+        QSlider::mouseReleaseEvent(&release);
+        setSliderDown(false);
+    }
+    emit DragCanceled();
+}
+
 void PageSlider::mousePressEvent(QMouseEvent* event)
 {
     QStyleOptionSlider option;

@@ -33,6 +33,7 @@ class IFileActionsUi;
 class IFileClipboard;
 class IFileSystemShell;
 class PageSlider;
+class PageSliderPreview;
 class PreviewPanel;
 class Settings;
 class TaskScheduler;
@@ -156,6 +157,10 @@ private:
     // "Page 12 of 180" for the page of index (from 0): the page shown, or the
     // one the slider is dragged to.
     void ShowPageNumber(int index);
+    // The slider pressed at the page of index: the thumbnails of the pages
+    // around it, over the bottom of the page against the slider, unless they
+    // are turned off (viewer.preview_mode.slider_thumbnails).
+    void ShowSliderThumbnails(int index);
     // Ctrl+G, or a click on the page number: the go-to-page dialog.
     void AskPageToGoTo();
     // Shows the bars and labels of the mode shown, hides the other mode's.
@@ -206,6 +211,7 @@ private:
     QLabel* selection_ = nullptr;
     QWidget* page_slider_bar_ = nullptr;
     PageSlider* page_slider_ = nullptr;
+    PageSliderPreview* slider_thumbnails_ = nullptr;
     QToolButton* page_number_ = nullptr;
     ElidedLabel* page_name_ = nullptr;
     QLabel* zoom_ = nullptr;

@@ -17,6 +17,15 @@ class PageSlider : public QSlider {
 public:
     explicit PageSlider(QWidget* parent = nullptr);
 
+    // Esc while it is dragged: the drag ends without going to the page
+    // dragged to (no sliderReleased(), no change of value; the owner puts the
+    // value back to the page shown), and the rest of the drag, until the
+    // button is let go, is not followed. Nothing when it is not dragged.
+    void CancelDrag();
+
+signals:
+    void DragCanceled();
+
 protected:
     void mousePressEvent(QMouseEvent* event) override;
     void wheelEvent(QWheelEvent* event) override;

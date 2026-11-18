@@ -32,6 +32,7 @@ const QString kLastLocationInner = QStringLiteral("viewer.last_location.inner");
 const QString kThumbnailSize = QStringLiteral("viewer.thumbnail_mode.thumbnail_size");
 const QString kShowFilenames = QStringLiteral("viewer.thumbnail_mode.show_filenames");
 const QString kFilenameFontSize = QStringLiteral("viewer.thumbnail_mode.filename_font_size");
+const QString kSliderThumbnails = QStringLiteral("viewer.preview_mode.slider_thumbnails");
 const QString kMaxImageMegapixels = QStringLiteral("performance.max_image_megapixels");
 const QString kThreadCount = QStringLiteral("performance.thread_count");
 const QString kReadThreadCount = QStringLiteral("performance.read_thread_count");
@@ -183,6 +184,7 @@ const QList<KnownKey>& KnownKeys()
         {kThumbnailSize, kDefaultThumbnailSize, IsThumbnailSize},
         {kShowFilenames, true, IsBool},
         {kFilenameFontSize, 0, IsFontSize},
+        {kSliderThumbnails, true, IsBool},
         {kMaxImageMegapixels, kDefaultMaxImageMegapixels, IsMaxImageMegapixels},
         {kThreadCount, 0, IsThreadCount},
         {kReadThreadCount, kDefaultReadThreadCount, IsReadThreadCount},
@@ -524,6 +526,16 @@ void Settings::SetFilenameFontSize(int point_size)
 {
     SetValueAt(root_, kFilenameFontSize,
                point_size <= 0 ? 0 : std::clamp(point_size, kSmallestFontSize, kLargestFontSize));
+}
+
+bool Settings::GetSliderThumbnails() const
+{
+    return ValidValue(root_, kSliderThumbnails).toBool();
+}
+
+void Settings::SetSliderThumbnails(bool show)
+{
+    SetValueAt(root_, kSliderThumbnails, show);
 }
 
 int Settings::GetMaxImageMegapixels() const

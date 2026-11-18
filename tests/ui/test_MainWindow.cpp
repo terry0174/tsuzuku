@@ -43,6 +43,7 @@
 #include "image/ThumbnailService.h"
 #include "ui/Appearance.h"
 #include "ui/MainWindow.h"
+#include "ui/PageSliderPreview.h"
 #include "ui/PreviewPanel.h"
 #include "ui/ThumbnailPanel.h"
 #include "utils/TaskScheduler.h"
@@ -138,6 +139,10 @@ private slots:
     void previewMode_pageSliderDragged_showsThePageWhenLetGo();
     void previewMode_pageSliderClicked_goesThereWithTheFirstPageOnTheLeft();
     void previewMode_goToPage_ctrlGOrThePageNumberOpensTheDialog();
+    void previewMode_pageSliderPressed_showsThumbnailsAgainstIt();
+    void previewMode_escapeWhileDraggingTheSlider_cancelsWithoutLeaving();
+    void previewMode_sliderThumbnailsOff_areNotShown();
+    void previewMode_leftWhileDraggingTheSlider_endsTheDrag();
     void sortMenu_savedOrder_isCheckedAndChangesOrder();
     void shortcuts_changedInSettings_areApplied();
     void mouseSideButtons_overStatusBar_moveBackAndForward();
@@ -174,6 +179,17 @@ private:
     static QToolButton* PageNumber(MainWindow& window)
     {
         return window.findChild<QToolButton*>(QStringLiteral("pageNumberButton"));
+    }
+    static PageSliderPreview* SliderThumbnails(MainWindow& window)
+    {
+        return window.findChild<PageSliderPreview*>();
+    }
+    // Presses the page slider by its right end: on the last page.
+    static void PressSliderAtTheEnd(MainWindow& window)
+    {
+        QSlider* slider = Slider(window);
+        QTest::mousePress(slider, Qt::LeftButton, Qt::NoModifier,
+                          QPoint(slider->width() * 19 / 20, slider->height() / 2));
     }
     static QSlider* Slider(MainWindow& window)
     {
@@ -1266,6 +1282,109 @@ void TestMainWindow::previewMode_goToPage_ctrlGOrThePageNumberOpensTheDialog()
     // The keys still turn the pages: the page keeps the focus of the window
     // (which the system activates again in its own time).
     QVERIFY(window.focusWidget() == Preview(window));
+}
+
+void TestMainWindow::previewMode_pageSliderPressed_showsThumbnailsAgainstIt()
+{
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png"),
+                         QStringLiteral("003.png"), QStringLiteral("004.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterPreviewIn(window, album, 0);
+    PageSliderPreview* thumbnails = SliderThumbnails(window);
+    QVERIFY(!thumbnails->isVisible());  // not while the mouse is only over the slider
+    const QRect page = Preview(window)->geometry();
+
+    PressSliderAtTheEnd(window);
+    QSlider* slider = Slider(window);
+    QVERIFY(slider->isSliderDown());
+    QVERIFY(thumbnails->isVisible());
+    QCOMPARE(thumbnails->GetTarget(), 3);
+    // Over the bottom of the page, against the page slider and as wide as
+    // it; the page does not move.
+    const QWidget* bar = window.findChild<QWidget*>(QStringLiteral("pageSliderBar"));
+    QCOMPARE(thumbnails->geometry().bottom() + 1, bar->y());
+    QCOMPARE(thumbnails->x(), 0);
+    QCOMPARE(thumbnails->width(), bar->width());
+    QCOMPARE(Preview(window)->geometry(), page);
+    QCOMPARE(thumbnails->GetTargetSize(),
+             PageSliderPreview::TargetSizeFor(
+                 window.findChild<QStackedWidget*>(QStringLiteral("views"))->height()));
+
+    // Dragged, they follow; let go, they go and the page is shown.
+    slider->setSliderPosition(2);
+    QCOMPARE(thumbnails->GetTarget(), 1);
+    QCOMPARE(PageNumber(window)->text(), QStringLiteral("Page 2 of 4"));
+    QTest::mouseRelease(slider, Qt::LeftButton);
+    QVERIFY(!thumbnails->isVisible());
+    QCOMPARE(Preview(window)->GetPageIndex(), 1);
+}
+
+void TestMainWindow::previewMode_escapeWhileDraggingTheSlider_cancelsWithoutLeaving()
+{
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png"),
+                         QStringLiteral("003.png"), QStringLiteral("004.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterPreviewIn(window, album, 0);
+    PressSliderAtTheEnd(window);
+    QSlider* slider = Slider(window);
+    QCOMPARE(PageNumber(window)->text(), QStringLiteral("Page 4 of 4"));
+
+    QTest::keyClick(Preview(window), Qt::Key_Escape);
+    QVERIFY(window.IsPreviewMode());  // not back to the thumbnails
+    QVERIFY(!slider->isSliderDown());
+    QVERIFY(!SliderThumbnails(window)->isVisible());
+    QCOMPARE(slider->value(), 1);  // back at the page shown
+    QCOMPARE(PageNumber(window)->text(), QStringLiteral("Page 1 of 4"));
+    // The rest of the drag is not followed: letting go goes nowhere.
+    QTest::mouseMove(slider, QPoint(slider->width() / 2, slider->height() / 2));
+    QTest::mouseRelease(slider, Qt::LeftButton);
+    QCOMPARE(Preview(window)->GetPageIndex(), 0);
+    QVERIFY(!Preview(window)->IsLoading());
+    QCOMPARE(slider->value(), 1);
+
+    // Esc again, without a drag: back to the thumbnails as always.
+    QTest::keyClick(Preview(window), Qt::Key_Escape);
+    QVERIFY(!window.IsPreviewMode());
+}
+
+void TestMainWindow::previewMode_sliderThumbnailsOff_areNotShown()
+{
+    settings_->SetSliderThumbnails(false);
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png"),
+                         QStringLiteral("003.png"), QStringLiteral("004.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterPreviewIn(window, album, 0);
+    PressSliderAtTheEnd(window);
+    QVERIFY(Slider(window)->isSliderDown());
+    QVERIFY(!SliderThumbnails(window)->isVisible());
+    QCOMPARE(PageNumber(window)->text(), QStringLiteral("Page 4 of 4"));
+    QTest::mouseRelease(Slider(window), Qt::LeftButton);
+    QCOMPARE(Preview(window)->GetPageIndex(), 3);
+}
+
+void TestMainWindow::previewMode_leftWhileDraggingTheSlider_endsTheDrag()
+{
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png"),
+                         QStringLiteral("003.png"), QStringLiteral("004.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterPreviewIn(window, album, 0);
+    PressSliderAtTheEnd(window);
+    QTest::keyClick(Preview(window), Qt::Key_2);  // the thumbnail mode
+    QVERIFY(!window.IsPreviewMode());
+    QVERIFY(!Slider(window)->isSliderDown());
+    QVERIFY(!SliderThumbnails(window)->isVisible());
+    QTest::mouseRelease(Slider(window), Qt::LeftButton);
+    QVERIFY(!window.IsPreviewMode());
+    QCOMPARE(window.findChild<ThumbnailPanel*>()->GetCurrentNode()->name,
+             QStringLiteral("001.png"));  // the page seen, not the one dragged to
 }
 
 void TestMainWindow::sortMenu_savedOrder_isCheckedAndChangesOrder()

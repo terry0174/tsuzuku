@@ -93,6 +93,11 @@ public:
     int GetFilenameFontSize() const;
     void SetFilenameFontSize(int point_size);
 
+    // viewer.preview_mode.slider_thumbnails: the thumbnails of the page the
+    // page slider is dragged to and the pages around it, default true
+    bool GetSliderThumbnails() const;
+    void SetSliderThumbnails(bool show);
+
     // performance.max_image_megapixels: images with more pixels (in millions)
     // are not decoded; 10-1000, default 100 (about 10,000 x 10,000, 400 MB
     // decoded)

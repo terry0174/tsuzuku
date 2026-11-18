@@ -115,6 +115,7 @@ public:
     void Clear();
 
     // The pages: the images of the current location, in sort order.
+    const QList<VfsNode>& GetPages() const { return pages_; }
     int GetPageCount() const { return static_cast<int>(pages_.size()); }
     // The page shown or being loaded: -1 when it is not among the pages (yet).
     int GetPageIndex() const { return index_; }
