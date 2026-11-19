@@ -11,13 +11,13 @@ namespace {
 
 DecodeOptions Options()
 {
-    return DecodeOptions{100'000'000, std::nullopt};
+    return DecodeOptions{100'000'000, std::nullopt, 1};
 }
 
 // Decoding for a thumbnail that fits in box.
 DecodeOptions Sized(QSize box)
 {
-    return DecodeOptions{100'000'000, box};
+    return DecodeOptions{100'000'000, box, 1};
 }
 
 // The reference scaled to size, as the thumbnail is.
@@ -118,7 +118,7 @@ void TestWebpDecoder::readInfo_notWebp_failsAsCorrupt()
 void TestWebpDecoder::decode_moreThanThePixelLimit_isRefused()
 {
     DecodeError error;
-    const DecodeOptions options{64 * 48 - 1, std::nullopt};
+    const DecodeOptions options{64 * 48 - 1, std::nullopt, 1};
     QVERIFY(!WebpDecoder()
                  .Decode(ReadTestImage(QStringLiteral("webp/lossless.webp")), options, &error)
                  .has_value());
@@ -176,7 +176,7 @@ void TestWebpDecoder::decode_animationOverThePixelLimit_isRefused()
     data[28] = '\x86';
     data[29] = '\x01';
     DecodeError error;
-    QVERIFY(!WebpDecoder().Decode(data, DecodeOptions{1'000'000, std::nullopt}, &error));
+    QVERIFY(!WebpDecoder().Decode(data, DecodeOptions{1'000'000, std::nullopt, 1}, &error));
     QCOMPARE(error.reason, LoadError::Reason::TooLarge);
 }
 
@@ -189,7 +189,7 @@ void TestWebpDecoder::decode_animationOfFourGigabytes_isRefused()
         "AAJWUDhMOgAAAC8/wAsAHyAQIHZ0SNMpTE3bBgy38IfSe14CAUKJLM2y5j++FWA5IBIg8aQnPWmiEyP6PwHFo2/D"
         "QU5voE1GUgAAAAAAAAAAAD8AAC8AAPQAAAAA");
     DecodeError error;
-    QVERIFY(!WebpDecoder().Decode(data, DecodeOptions{4'000'000, std::nullopt}, &error));
+    QVERIFY(!WebpDecoder().Decode(data, DecodeOptions{4'000'000, std::nullopt, 1}, &error));
     QCOMPARE(error.reason, LoadError::Reason::TooLarge);
 }
 

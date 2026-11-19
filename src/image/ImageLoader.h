@@ -47,6 +47,8 @@ struct LoadOptions {
     // enlarged. JPEG and WebP decode smaller to begin with. Unset: the full
     // size.
     std::optional<QSize> fit_within;
+    // The threads the decoder may use (DecodeOptions::threads).
+    int threads = 1;
 };
 
 // Turns image files into images to show (docs/project_plan.md, 圖片載入器):

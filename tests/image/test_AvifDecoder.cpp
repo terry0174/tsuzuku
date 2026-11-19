@@ -11,7 +11,7 @@ namespace {
 
 DecodeOptions Options()
 {
-    return DecodeOptions{100'000'000, std::nullopt};
+    return DecodeOptions{100'000'000, std::nullopt, 1};
 }
 
 }  // namespace
@@ -28,6 +28,8 @@ private slots:
     void decode_cicpDisplayP3_declaresTheColorSpace();
     void readInfo_notAvif_failsAsCorrupt();
     void decode_moreThanThePixelLimit_isRefused();
+    void decode_severalThreads_givesTheSameImage_data();
+    void decode_severalThreads_givesTheSameImage();
 };
 
 void TestAvifDecoder::decode_testImages_matchTheManifest_data()
@@ -66,7 +68,7 @@ void TestAvifDecoder::decode_10bitFile_reportsTheBitDepth()
     DecodeError error;
     const std::optional<DecodedImage> decoded =
         AvifDecoder().Decode(ReadTestImage(QStringLiteral("avif/10bit.avif")),
-                             DecodeOptions{100'000'000, std::nullopt}, &error);
+                             DecodeOptions{100'000'000, std::nullopt, 1}, &error);
     QVERIFY2(decoded.has_value(), qPrintable(error.message));
     QCOMPARE(decoded->bit_depth, 10);
     QCOMPARE(decoded->image.format(), QImage::Format_RGB32);
@@ -77,7 +79,7 @@ void TestAvifDecoder::decode_cicpDisplayP3_declaresTheColorSpace()
     DecodeError error;
     const std::optional<DecodedImage> decoded =
         AvifDecoder().Decode(ReadTestImage(QStringLiteral("avif/cicp-display-p3.avif")),
-                             DecodeOptions{100'000'000, std::nullopt}, &error);
+                             DecodeOptions{100'000'000, std::nullopt, 1}, &error);
     QVERIFY2(decoded.has_value(), qPrintable(error.message));
     QVERIFY(decoded->icc_profile.isEmpty());
     QCOMPARE(decoded->declared_color_space, QColorSpace(QColorSpace::DisplayP3));
@@ -103,11 +105,35 @@ void TestAvifDecoder::readInfo_notAvif_failsAsCorrupt()
 void TestAvifDecoder::decode_moreThanThePixelLimit_isRefused()
 {
     DecodeError error;
-    const DecodeOptions options{64 * 48 - 1, std::nullopt};
+    const DecodeOptions options{64 * 48 - 1, std::nullopt, 1};
     QVERIFY(!AvifDecoder()
                  .Decode(ReadTestImage(QStringLiteral("avif/lossless.avif")), options, &error)
                  .has_value());
     QCOMPARE(error.reason, LoadError::Reason::TooLarge);
+}
+
+void TestAvifDecoder::decode_severalThreads_givesTheSameImage_data()
+{
+    QTest::addColumn<QString>("file");
+    QTest::newRow("avif/8bit-420.avif") << QStringLiteral("avif/8bit-420.avif");
+    QTest::newRow("avif/10bit.avif") << QStringLiteral("avif/10bit.avif");
+    QTest::newRow("avif/alpha.avif") << QStringLiteral("avif/alpha.avif");
+}
+
+void TestAvifDecoder::decode_severalThreads_givesTheSameImage()
+{
+    // A page of the preview mode decodes with several threads
+    // (docs/milestones/M8-cache-and-timing.md, 解碼器的執行緒): the same image.
+    QFETCH(QString, file);
+    const QByteArray data = ReadTestImage(file);
+    DecodeOptions threaded = Options();
+    threaded.threads = 4;
+    DecodeError error;
+    const std::optional<DecodedImage> one = AvifDecoder().Decode(data, Options(), &error);
+    QVERIFY(one.has_value());
+    const std::optional<DecodedImage> four = AvifDecoder().Decode(data, threaded, &error);
+    QVERIFY(four.has_value());
+    QCOMPARE(four->image, one->image);
 }
 
 }  // namespace tsuzuku

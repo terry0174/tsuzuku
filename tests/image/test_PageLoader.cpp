@@ -123,6 +123,7 @@ private slots:
     void loadOriginal_givesTheWholeImageNotScaled();
     void cancel_dropsThePreloadsToo();
     void cancelPreloads_keepsThePageLoadWaitsFor();
+    void load_jpegXl_decodesWithSeveralThreadsAsWithOne();
 
 private:
     // Waits until the tasks finish, then hands over what they posted.
@@ -146,6 +147,7 @@ void TestPageLoader::init()
     add(QStringLiteral("001.jpg"), QStringLiteral("jpeg/baseline.jpg"));  // 64×48
     add(QStringLiteral("002.png"), QStringLiteral("png/rgba.png"));       // 64×48
     add(QStringLiteral("003.jpg"), QStringLiteral("broken/jpeg-corrupt.jpg"));
+    add(QStringLiteral("004.jxl"), QStringLiteral("jxl/lossy.jxl"));
 }
 
 void TestPageLoader::cleanup()
@@ -619,6 +621,22 @@ void TestPageLoader::cancelPreloads_keepsThePageLoadWaitsFor()
     QVERIFY(Settle());
     QCOMPARE(loaded.count(), 1);
     QCOMPARE(preloaded.count(), 0);
+}
+
+void TestPageLoader::load_jpegXl_decodesWithSeveralThreadsAsWithOne()
+{
+    // docs/milestones/M8-cache-and-timing.md, 解碼器的執行緒: a page decodes
+    // with several threads (at most 4), a thumbnail with one; the same image.
+    QVERIFY(PageLoader::GetDecoderThreads() >= 1);
+    QVERIFY(PageLoader::GetDecoderThreads() <= PageLoader::kMaxDecoderThreads);
+    PageLoader pages(*loader_, *scheduler_);
+    QSignalSpy loaded(&pages, &PageLoader::PageLoaded);
+    pages.Load(PathOf(QStringLiteral("004.jxl")), Preview(QSize(320, 240)));
+    QVERIFY(loaded.wait(kTimeoutMs));
+    LoadError error;
+    const std::optional<LoadedImage> one = loader_->Load(PathOf(QStringLiteral("004.jxl")), &error);
+    QVERIFY(one.has_value());
+    QCOMPARE(FirstPage(loaded).image->image, one->image);
 }
 
 }  // namespace tsuzuku

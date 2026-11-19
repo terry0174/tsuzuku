@@ -11,7 +11,7 @@ namespace {
 
 DecodeOptions Options()
 {
-    return DecodeOptions{100'000'000, std::nullopt};
+    return DecodeOptions{100'000'000, std::nullopt, 1};
 }
 
 // The decoder of a test image, by its extension: .gif, .bmp or .tif.
@@ -141,7 +141,7 @@ void TestQtDecoder::readInfo_otherFormat_failsAsCorrupt()
 void TestQtDecoder::decode_moreThanThePixelLimit_isRefused()
 {
     DecodeError error;
-    const DecodeOptions options{64 * 48 - 1, std::nullopt};
+    const DecodeOptions options{64 * 48 - 1, std::nullopt, 1};
     QVERIFY(!QtDecoder("bmp")
                  .Decode(ReadTestImage(QStringLiteral("qt/24bit.bmp")), options, &error)
                  .has_value());

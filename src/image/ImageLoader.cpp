@@ -170,8 +170,8 @@ std::optional<LoadedImage> ImageLoader::Decode(const VfsPath& path, QByteArrayVi
     if (options.fit_within) {
         stored_box = OrientedSize(*options.fit_within, info->orientation);
     }
-    std::optional<DecodedImage> decoded =
-        decoder->Decode(data, DecodeOptions{max_pixels, stored_box}, &decode_error);
+    std::optional<DecodedImage> decoded = decoder->Decode(
+        data, DecodeOptions{max_pixels, stored_box, options.threads}, &decode_error);
     if (!decoded) {
         return fail(decode_error.reason, decode_error.message);
     }

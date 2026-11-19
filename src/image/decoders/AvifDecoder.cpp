@@ -2,6 +2,7 @@
 
 #include <QSysInfo>
 
+#include <algorithm>
 #include <memory>
 
 #include <avif/avif.h>
@@ -33,8 +34,9 @@ void FailWith(DecodeError* error, avifResult result, const avifDecoder* decoder)
     SetDecodeError(error, reason, message);
 }
 
-// Reads the boxes; no pixels are decoded yet, so the size can be checked first.
-Decoder Parse(QByteArrayView data, DecodeError* error)
+// Reads the boxes; no pixels are decoded yet, so the size can be checked
+// first. dav1d decodes with up to threads threads.
+Decoder Parse(QByteArrayView data, int threads, DecodeError* error)
 {
     Decoder decoder(avifDecoderCreate());
     if (!decoder) {
@@ -42,7 +44,7 @@ Decoder Parse(QByteArrayView data, DecodeError* error)
                        QStringLiteral("cannot create the decoder"));
         return nullptr;
     }
-    decoder->maxThreads = 1;  // many thumbnails decode at once; tuned in M8
+    decoder->maxThreads = std::max(1, threads);
     // Accept files that miss boxes the specification requires but decoders do
     // not need (pixi, for example), as browsers do.
     decoder->strictFlags = AVIF_STRICT_DISABLED;
@@ -139,7 +141,7 @@ QString AvifDecoder::GetName() const
 
 std::optional<ImageInfo> AvifDecoder::ReadInfo(QByteArrayView data, DecodeError* error) const
 {
-    const Decoder decoder = Parse(data, error);
+    const Decoder decoder = Parse(data, 1, error);
     if (!decoder) {
         return std::nullopt;
     }
@@ -154,7 +156,7 @@ std::optional<ImageInfo> AvifDecoder::ReadInfo(QByteArrayView data, DecodeError*
 std::optional<DecodedImage> AvifDecoder::Decode(QByteArrayView data, const DecodeOptions& options,
                                                 DecodeError* error) const
 {
-    const Decoder decoder = Parse(data, error);
+    const Decoder decoder = Parse(data, options.threads, error);
     if (!decoder) {
         return std::nullopt;
     }

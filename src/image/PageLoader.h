@@ -102,6 +102,13 @@ public:
     // again); not the one Load() waits for.
     void CancelPreloads();
 
+    // The threads a page decodes with where the library decodes with several
+    // (AVIF, JPEG XL): the processors, at most kMaxDecoderThreads; a
+    // thumbnail decodes with one (docs/milestones/M8-cache-and-timing.md,
+    // 解碼器的執行緒).
+    static constexpr int kMaxDecoderThreads = 4;
+    static int GetDecoderThreads();
+
     // Decodes data, the file read for page.path, into page, then scales it
     // down as geometry shows it once its page is the image, with the times:
     // what Load() does on a decoding thread, which the decode check tool

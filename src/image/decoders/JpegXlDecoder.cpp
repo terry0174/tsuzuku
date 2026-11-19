@@ -6,6 +6,8 @@
 
 #include <jxl/decode.h>
 #include <jxl/decode_cxx.h>
+#include <jxl/thread_parallel_runner.h>
+#include <jxl/thread_parallel_runner_cxx.h>
 
 #include "diagnostics/LibraryVersions.h"
 
@@ -15,8 +17,8 @@ namespace {
 
 // A decoder with the whole file as its input. The input is not closed, so a
 // truncated file stops with JXL_DEC_NEED_MORE_INPUT, after which what was
-// decoded can still be flushed. No parallel runner: many thumbnails decode at
-// once (tuned in M8).
+// decoded can still be flushed. Without a parallel runner, on the thread
+// that decodes (Decode() adds one for several threads).
 JxlDecoderPtr MakeDecoder(QByteArrayView data, int events, bool keep_orientation)
 {
     JxlDecoderPtr decoder = JxlDecoderMake(nullptr);
@@ -185,6 +187,16 @@ std::optional<DecodedImage> JpegXlDecoder::Decode(QByteArrayView data, const Dec
     // libjxl turns the image upright: the basic information has the upright size.
     const JxlDecoderPtr decoder =
         MakeDecoder(data, JXL_DEC_BASIC_INFO | JXL_DEC_COLOR_ENCODING | JXL_DEC_FULL_IMAGE, false);
+    // Several threads for a page of the preview; declared after the decoder,
+    // the runner goes first, once the decoder no longer uses it.
+    JxlThreadParallelRunnerPtr runner;
+    if (decoder && options.threads > 1) {
+        runner = JxlThreadParallelRunnerMake(nullptr, static_cast<size_t>(options.threads));
+        if (!runner || JxlDecoderSetParallelRunner(decoder.get(), JxlThreadParallelRunner,
+                                                   runner.get()) != JXL_DEC_SUCCESS) {
+            runner.reset();  // on this thread then
+        }
+    }
     if (!decoder) {
         SetDecodeError(error, LoadError::Reason::OutOfMemory,
                        QStringLiteral("cannot create the decoder"));

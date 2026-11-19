@@ -13,13 +13,13 @@ namespace {
 
 DecodeOptions Options()
 {
-    return DecodeOptions{100'000'000, std::nullopt};
+    return DecodeOptions{100'000'000, std::nullopt, 1};
 }
 
 // Decoding for a thumbnail that fits in box.
 DecodeOptions Sized(QSize box)
 {
-    return DecodeOptions{100'000'000, box};
+    return DecodeOptions{100'000'000, box, 1};
 }
 
 // The reference scaled to size, as the thumbnail is.
@@ -153,7 +153,7 @@ void TestJpegDecoder::decode_moreThanThePixelLimit_isRefused()
 {
     const JpegDecoder decoder;
     DecodeError error;
-    const DecodeOptions options{64 * 48 - 1, std::nullopt};
+    const DecodeOptions options{64 * 48 - 1, std::nullopt, 1};
     QVERIFY(!decoder.Decode(ReadTestImage(QStringLiteral("jpeg/baseline.jpg")), options, &error)
                  .has_value());
     QCOMPARE(error.reason, LoadError::Reason::TooLarge);

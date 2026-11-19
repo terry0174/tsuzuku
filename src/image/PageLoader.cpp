@@ -4,8 +4,10 @@
 #include <QElapsedTimer>
 #include <QMutex>
 #include <QSet>
+#include <QThread>
 #include <QTransform>
 
+#include <algorithm>
 #include <utility>
 
 #include "diagnostics/LogCategories.h"
@@ -208,11 +210,18 @@ bool PageLoader::SameFit(const PageGeometry& a, const PageGeometry& b)
            a.GetDisplayMode() == b.GetDisplayMode();
 }
 
+int PageLoader::GetDecoderThreads()
+{
+    return std::clamp(QThread::idealThreadCount(), 1, kMaxDecoderThreads);
+}
+
 void PageLoader::DecodeAndScale(const ImageLoader& loader, const PageGeometry& geometry,
                                 QByteArray data, LoadedPage& page)
 {
+    LoadOptions options;
+    options.threads = GetDecoderThreads();
     LoadError error;
-    std::optional<LoadedImage> image = loader.Decode(page.path, data, &error);
+    std::optional<LoadedImage> image = loader.Decode(page.path, data, options, &error);
     data.clear();  // no longer needed while scaling
     if (!image) {
         page.error = std::move(error);

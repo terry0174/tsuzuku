@@ -10,7 +10,7 @@ namespace {
 
 DecodeOptions Options()
 {
-    return DecodeOptions{100'000'000, std::nullopt};
+    return DecodeOptions{100'000'000, std::nullopt, 1};
 }
 
 std::optional<DecodedImage> Decode(const QString& file, DecodeError* error)
@@ -36,6 +36,8 @@ private slots:
     void readInfo_notJpegXl_failsAsCorrupt();
     void decode_emptyData_failsAsCorrupt();
     void decode_moreThanThePixelLimit_isRefused();
+    void decode_severalThreads_givesTheSameImage_data();
+    void decode_severalThreads_givesTheSameImage();
 };
 
 void TestJpegXlDecoder::decode_testImages_matchTheManifest_data()
@@ -144,11 +146,35 @@ void TestJpegXlDecoder::decode_emptyData_failsAsCorrupt()
 void TestJpegXlDecoder::decode_moreThanThePixelLimit_isRefused()
 {
     DecodeError error;
-    const DecodeOptions options{64 * 48 - 1, std::nullopt};
+    const DecodeOptions options{64 * 48 - 1, std::nullopt, 1};
     QVERIFY(!JpegXlDecoder()
                  .Decode(ReadTestImage(QStringLiteral("jxl/lossless.jxl")), options, &error)
                  .has_value());
     QCOMPARE(error.reason, LoadError::Reason::TooLarge);
+}
+
+void TestJpegXlDecoder::decode_severalThreads_givesTheSameImage_data()
+{
+    QTest::addColumn<QString>("file");
+    QTest::newRow("jxl/lossy.jxl") << QStringLiteral("jxl/lossy.jxl");
+    QTest::newRow("jxl/lossless.jxl") << QStringLiteral("jxl/lossless.jxl");
+    QTest::newRow("jxl/alpha.jxl") << QStringLiteral("jxl/alpha.jxl");
+}
+
+void TestJpegXlDecoder::decode_severalThreads_givesTheSameImage()
+{
+    // A page of the preview mode decodes with several threads
+    // (docs/milestones/M8-cache-and-timing.md, 解碼器的執行緒): the same image.
+    QFETCH(QString, file);
+    const QByteArray data = ReadTestImage(file);
+    DecodeOptions threaded = Options();
+    threaded.threads = 4;
+    DecodeError error;
+    const std::optional<DecodedImage> one = JpegXlDecoder().Decode(data, Options(), &error);
+    QVERIFY(one.has_value());
+    const std::optional<DecodedImage> four = JpegXlDecoder().Decode(data, threaded, &error);
+    QVERIFY(four.has_value());
+    QCOMPARE(four->image, one->image);
 }
 
 }  // namespace tsuzuku

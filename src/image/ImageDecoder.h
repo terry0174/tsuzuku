@@ -52,6 +52,11 @@ struct DecodeOptions {
     // the result down to that size keeps the quality. The pixel limit still
     // applies to the stored size.
     std::optional<QSize> target_size;
+    // The threads the decoder may use for this image, where the library
+    // decodes with several (AVIF, JPEG XL): 1 for thumbnails, many of which
+    // decode at once; more for the pages of the preview mode
+    // (docs/milestones/M8-cache-and-timing.md, 解碼器的執行緒).
+    int threads = 1;
 };
 
 // Why a decoder failed: the reason and the library's message, in English.

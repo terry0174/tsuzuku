@@ -171,7 +171,7 @@ project_plan 原本的設計是每一頁快取兩份：整張原圖，以及縮�
   - 測試：`test_PageLoader`；`test_PreviewPanel`（翻到預載的頁面不再讀取、跳頁後預載前後、視窗大小改變後重新預載、檔案改變後重新讀取、F5 清除、切換資料夾時釋放、回到縮圖模式時保留）
 - [x] 5. **需要時才讀取原圖**（方案 B）：放大到 100% 以上、旋轉、改變視窗大小時讀取原圖，期間拉伸顯示
   - 測試：`test_PreviewPanel`（從快取顯示的頁面放大、旋轉後讀取原圖並以原圖繪製）
-- [ ] 6. **記憶體管理**：新設定 `cache.memory_limit_mb`、`cache.preload_pages`；`cache.thumbnail_memory_limit_mb` 的預設值改為 128 MB；dav1d、libjxl 的執行緒數（目前頁與預載用多個、縮圖一個）
+- [x] 6. **記憶體管理**：新設定 `cache.memory_limit_mb`、`cache.preload_pages`；`cache.thumbnail_memory_limit_mb` 的預設值改為 128 MB；dav1d、libjxl 的執行緒數（目前頁與預載用多個、縮圖一個）
   - 測試：`test_Settings`（預設值、範圍、讀寫；縮圖快取的新預設值）；解碼器的測試（執行緒數的選項，結果與單一執行緒相同）
 - [ ] 7. **設定的「進階」頁簽**：頁面快取的記憶體、預載的頁數、顯示除錯覆蓋層；兩個快取的記憶體下方的說明（圖 2）
   - 測試：`test_SettingsDialog`（選項、立即套用、還原預設值）
@@ -233,6 +233,8 @@ project_plan 原本的設計是每一頁快取兩份：整張原圖，以及縮�
 10. **從快取顯示的頁面**：以「載入完成」的方式從事件迴圈交出（`PageLoader::Deliver()`），與讀取的頁面走同一條路；交出之前 `IsLoading()` 為真，翻到下一頁時一樣會取消
 11. **預覽區預設不預載**（`PreviewPanel::SetPreloadPages()`），由主視窗設定；工作項目 6 加上設定之前，主視窗固定前後各 3 頁。M7 的預覽區測試因此維持原本的讀取行為，新的測試各自打開預載
 12. **測試**：`FakeBackend` 加上每個檔案的讀取次數（`GetReadCount()`），確認翻到預載的頁面、回到縮圖模式再進來時不再讀檔
+13. **解碼器的執行緒**：預覽的頁面（目前這一頁、預載、原圖）用處理器的數量、最多 4 個執行緒，縮圖維持 1 個（`DecodeOptions::threads`）。JPEG XL 實測（1600 × 2400，以專案的 libjxl 有損壓縮、distance 1，Release 建置，取 7 次的中位數）：1 個執行緒 139 ms、2 個 91 ms、4 個約 70 ms、8 個約 60 ms；JPEG 不受影響（約 21 ms）。AVIF（dav1d）同樣改為多個執行緒，但**沒有量測**：專案的 libavif 只能解碼，大張的 AVIF 要用外部的 avifenc 產生，這次在本機無法執行；只以測試確認多執行緒解出的結果與單一執行緒相同。驗收時若有 AVIF 的漫畫可以看覆蓋層的解碼耗時
+14. **設定**：`Settings::GetPageMemoryLimitMb()`（`cache.memory_limit_mb`）與 `GetPreloadPages()`（`cache.preload_pages`）；兩個快取的記憶體範圍相同（64–4096 MB）。縮圖快取的預設值改為 128 MB（負責人決定），`test_Settings` 中預設值的檢查跟著改
 
 ## 驗收說明
 
@@ -259,6 +261,7 @@ project_plan 原本的設計是每一頁快取兩份：整張原圖，以及縮�
   - 1920 × 1080：每 0.5 秒一頁，平均 3.6 ms（M7 34.6 ms），40 次全部來自快取；按住 →（每 33 ms 一頁）300 次全部畫出來（M7 297 次），平均 3.5 ms
   - 3840 × 2160：每 0.5 秒一頁，平均 8.2 ms（M7 43.1 ms）；按住時 300 次全部畫出來（M7 285 次），平均 7.5 ms
   - 記憶體（只有預覽的量測程式）：翻 300 頁後 working set 285 MB，頁面快取的 256 MB 用滿；3840 × 2160 為 302 MB。第一頁約 68 ms（3840 × 2160 約 96 ms）
+- 完成：工作項目 6（`cache.memory_limit_mb`、`cache.preload_pages` 兩個設定，主視窗啟動時與改了設定時套用；縮圖快取的預設值改為 128 MB；AVIF、JPEG XL 的頁面以多個執行緒解碼，見「實作時的決定」13）。測試中的 `DecodeOptions{...}` 都補上執行緒數，避免 GCC 的 -Wmissing-field-initializers
 
 ## 驗收紀錄
 

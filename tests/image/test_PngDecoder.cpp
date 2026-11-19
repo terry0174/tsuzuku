@@ -11,7 +11,7 @@ namespace {
 
 DecodeOptions Options()
 {
-    return DecodeOptions{100'000'000, std::nullopt};
+    return DecodeOptions{100'000'000, std::nullopt, 1};
 }
 
 }  // namespace
@@ -106,7 +106,7 @@ void TestPngDecoder::decode_16bitFile_reportsTheBitDepth()
 void TestPngDecoder::decode_moreThanThePixelLimit_isRefused()
 {
     DecodeError error;
-    const DecodeOptions options{64 * 48 - 1, std::nullopt};
+    const DecodeOptions options{64 * 48 - 1, std::nullopt, 1};
     QVERIFY(!PngDecoder()
                  .Decode(ReadTestImage(QStringLiteral("png/rgb.png")), options, &error)
                  .has_value());
