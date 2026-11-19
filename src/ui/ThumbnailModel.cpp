@@ -182,14 +182,15 @@ QIcon ThumbnailModel::IconFor(const VfsNode& node) const
     QString lookup;  // the file the system is asked about
     if (!folder) {
         const QString extension = QFileInfo(node.name).suffix().toLower();
-        if (HasOwnIcon(extension)) {
+        if (HasOwnIcon(extension) && node.path.inner.isEmpty()) {
             key = node.path.host;  // a path: never equal to an extension
             lookup = node.path.host;
         } else {
             // By type, through a file name that does not exist: a real file
             // may get the marks that version control or cloud storage tools
             // add (TortoiseGit, OneDrive), drawn at the wrong size when the
-            // icon is enlarged.
+            // icon is enlarged. An item in an archive has no file of its own
+            // (the host is the archive).
             key = extension;
             lookup = QDir::temp().filePath(QStringLiteral("tsuzuku-file-type") +
                                            (extension.isEmpty() ? QString() : u'.' + extension));

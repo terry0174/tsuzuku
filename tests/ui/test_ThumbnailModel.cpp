@@ -27,6 +27,7 @@ private slots:
     void decoration_sameKindOrExtension_sharesSystemIcon();
     void decoration_programsAndShortcuts_lookedUpPerFile();
     void decoration_ordinaryFile_lookedUpByTypeWithoutTheFile();
+    void decoration_programInArchive_lookedUpByType();
     void toolTip_longName_isFullName();
     void getNode_outOfRange_returnsNull();
     void findRow_presentOrAbsentPath_returnsRowOrMinusOne();
@@ -280,6 +281,26 @@ void TestThumbnailModel::decoration_ordinaryFile_lookedUpByTypeWithoutTheFile()
     const QFileInfo no_extension(recorder->asked[1]);
     QVERIFY(no_extension.suffix().isEmpty());
     QVERIFY(!no_extension.exists());
+}
+
+void TestThumbnailModel::decoration_programInArchive_lookedUpByType()
+{
+    // A program or shortcut in an archive is not a file of its own: the
+    // icon of its type, not the archive's.
+    auto provider = std::make_unique<RecordingIconProvider>();
+    const RecordingIconProvider* recorder = provider.get();
+    ThumbnailModel model;
+    model.SetIconProvider(std::move(provider));
+    VfsNode node = Node(QStringLiteral("setup.exe"), NodeKind::Other);
+    node.path = VfsPath{QStringLiteral("D:/漫畫/第1卷.zip"), QStringLiteral("setup.exe")};
+    model.SetNodes({node});
+    model.data(model.index(0), Qt::DecorationRole);
+
+    QCOMPARE(recorder->asked.size(), 1);
+    const QFileInfo asked(recorder->asked[0]);
+    QCOMPARE(asked.suffix(), QStringLiteral("exe"));
+    QVERIFY(!asked.filePath().startsWith(QStringLiteral("D:/漫畫/第1卷.zip")));
+    QVERIFY(!asked.exists());
 }
 
 void TestThumbnailModel::toolTip_longName_isFullName()
