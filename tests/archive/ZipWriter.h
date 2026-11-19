@@ -20,9 +20,12 @@ namespace tsuzuku::test {
 // encryption flag on data that is not encrypted, wrong checksums and sizes.
 // No ZIP64, no data descriptors.
 
+// Every member has a default, so that designated initializers can leave any
+// of them out: GCC and Clang warn about members without one
+// (-Wmissing-field-initializers).
 struct ZipEntry {
-    QByteArray name;  // as stored; a name ending with '/' is a folder
-    QByteArray data;  // the content, before compression
+    QByteArray name{};  // as stored; a name ending with '/' is a folder
+    QByteArray data{};  // the content, before compression
     // 0: stored; 8: deflated. Other methods store the data as it is, under
     // that method's number.
     quint16 method = 0;
@@ -30,10 +33,10 @@ struct ZipEntry {
     // General purpose bit 0. The data is not really encrypted: it only gets
     // the 12 bytes of the encryption header in front, which readers expect.
     bool encrypted = false;
-    std::optional<quint32> crc;   // instead of the data's CRC-32
-    std::optional<quint32> size;  // instead of the data's size (uncompressed)
+    std::optional<quint32> crc{};   // instead of the data's CRC-32
+    std::optional<quint32> size{};  // instead of the data's size (uncompressed)
     // When not empty, an Info-ZIP Unicode Path extra field with this name.
-    QString unicode_path;
+    QString unicode_path{};
     QDateTime modified = QDateTime(QDate(2024, 5, 6), QTime(7, 8, 10));
 };
 
