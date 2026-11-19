@@ -168,6 +168,7 @@ ctest --preset dev
 build\dev\tsuzuku-decode-check.exe D:\漫畫 --recursive
 build\dev\tsuzuku-decode-check.exe D:\漫畫 -r --png "$env:TEMP\decoded" --csv "$env:TEMP\report.csv"
 build\dev-release\tsuzuku-decode-check.exe D:\漫畫\某一本 --thumbnail 200
+build\dev-release\tsuzuku-decode-check.exe D:\漫畫\某一本 --page 1920x1080
 ```
 
 | 選項 | 作用 |
@@ -178,6 +179,7 @@ build\dev-release\tsuzuku-decode-check.exe D:\漫畫\某一本 --thumbnail 200
 | `--max-megapixels <數值>` | 像素上限，單位是百萬像素（預設 100） |
 | `--threads <數值>` | 同時解碼的數量（預設每個處理器一個） |
 | `--thumbnail <像素>` | 以縮圖模式的方式解碼：縮小到放得進這個大小的正方形（JPEG、WebP 在解碼時直接縮小），耗時包含縮放；`--png` 存出的是縮圖。用來量測產生縮圖的速度 |
+| `--page <寬>x<高>` | 以預覽模式顯示一頁的方式解碼：符合這個大小的視窗（螢幕的像素，例如 `1920x1080`），頁面小於原圖的一半時 JPEG、WebP 在解碼時直接縮小，耗時包含縮放；`--png` 存出的是畫面上的頁面，CSV 多了頁面的寬高。不能與 `--thumbnail` 一起用。用來量測翻頁時解碼一頁的速度 |
 
 每個檔案一列：結果（OK、WARNING、ERROR）、依檔頭判斷的格式、尺寸（圖片本身的，加上 `--thumbnail` 時也是）、方向、色彩、解碼耗時、檔名，以及警告或錯誤的原因；最後列出統計。結束代碼：全部解碼成功為 0，有檔案失敗為 1，輸入或輸出無法使用為 2。只檢查副檔名屬於支援格式的檔案。壓縮檔內的圖片把壓縮檔當成資料夾，例如 `第01卷.zip\第1話\001.jpg`（`--png` 也存在這個位置）；無法開啟的壓縮檔自己一列，說明原因。量測速度時用 Release 建置（`build\dev-release`），Debug 建置的解碼慢數倍。
 
