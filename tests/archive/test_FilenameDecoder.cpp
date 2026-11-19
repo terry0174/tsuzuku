@@ -44,6 +44,8 @@ private slots:
     void decode_legacyEncodings_giveTheName();
     void decode_invalidBytes_becomeReplacementCharacters_data();
     void decode_invalidBytes_becomeReplacementCharacters();
+    void decode_invalidByteAmongOthers_isReplaced_data();
+    void decode_invalidByteAmongOthers_isReplaced();
     void decode_utf8_givesTheName();
     void decode_invalidUtf8_isIncomplete();
     void detect_namesInOneEncoding_findsIt_data();
@@ -127,6 +129,37 @@ void TestFilenameDecoder::decode_invalidBytes_becomeReplacementCharacters_data()
 }
 
 void TestFilenameDecoder::decode_invalidBytes_becomeReplacementCharacters()
+{
+    QFETCH(Encoding, encoding);
+    QFETCH(QByteArray, bytes);
+    QFETCH(QString, expected);
+    const FilenameDecoder decoder(encoding);
+    bool complete = true;
+    QCOMPARE(decoder.Decode(bytes, &complete), expected);
+    QVERIFY(!complete);
+}
+
+void TestFilenameDecoder::decode_invalidByteAmongOthers_isReplaced_data()
+{
+    // After other characters, the same as at the start: the iconv of macOS
+    // 14 and later replaces such a byte and counts it instead of stopping at
+    // it (CI, 2026-11-19), which was taken for a name decoded completely.
+    QTest::addColumn<Encoding>("encoding");
+    QTest::addColumn<QByteArray>("bytes");
+    QTest::addColumn<QString>("expected");
+    QTest::newRow("shift-jis, after ascii")
+        << Encoding::ShiftJis << QByteArray("ok/\x81 bad")
+        << QStringLiteral("ok/") + kReplacement + QStringLiteral(" bad");
+    QTest::newRow("shift-jis, between kanji")
+        << Encoding::ShiftJis << QByteArray("\x95\x5C\x81 \x8E\x86")
+        << QStringLiteral("表") + kReplacement + QStringLiteral(" 紙");
+    QTest::newRow("big5") << Encoding::Big5 << QByteArray("ab\x81 cd")
+                          << QStringLiteral("ab") + kReplacement + QStringLiteral(" cd");
+    QTest::newRow("gbk") << Encoding::Gbk << QByteArray("ab\x81 cd")
+                         << QStringLiteral("ab") + kReplacement + QStringLiteral(" cd");
+}
+
+void TestFilenameDecoder::decode_invalidByteAmongOthers_isReplaced()
 {
     QFETCH(Encoding, encoding);
     QFETCH(QByteArray, bytes);

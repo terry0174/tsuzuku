@@ -13,7 +13,6 @@
 #include <windows.h>
 #else
 #include <iconv.h>
-#include <cerrno>
 #include <cstdint>
 #endif
 
@@ -99,6 +98,18 @@ bool IsCommon(FilenameDecoder::Encoding encoding, uint code)
             break;
     }
     return true;
+}
+
+// The bytes of the character at raw[i]: 2 for a lead byte with a trail
+// byte, 0 for a lead byte without one (it cannot be decoded), 1 otherwise.
+// Single bytes that an encoding may lack (0x80, 0xA0 and 0xFD-0xFF in
+// Shift-JIS) are left to the converter.
+qsizetype CharacterLength(FilenameDecoder::Encoding encoding, QByteArrayView raw, qsizetype i)
+{
+    if (!IsLeadByte(encoding, static_cast<uchar>(raw[i]))) {
+        return 1;
+    }
+    return i + 1 < raw.size() && IsTrailByte(encoding, static_cast<uchar>(raw[i + 1])) ? 2 : 0;
 }
 
 // The double-byte characters of raw outside the common ones of encoding.
@@ -189,16 +200,15 @@ QString FilenameDecoder::Decode(QByteArrayView raw, bool* complete) const
         return text;
     }
     // Some bytes are invalid: character by character, each invalid byte
-    // becoming U+FFFD, as iconv does it on the other platforms.
+    // becoming U+FFFD, as on the other platforms.
     if (complete != nullptr) {
         *complete = false;
     }
     text.clear();
     for (qsizetype i = 0; i < raw.size();) {
-        const qsizetype length =
-            IsDBCSLeadByteEx(code_page, static_cast<BYTE>(raw[i])) && i + 1 < raw.size() ? 2 : 1;
+        const qsizetype length = CharacterLength(encoding_, raw, i);
         QString character;
-        if (Convert(code_page, raw.sliced(i, length), &character)) {
+        if (length > 0 && Convert(code_page, raw.sliced(i, length), &character)) {
             text += character;
             i += length;
         } else {
@@ -226,6 +236,26 @@ struct FilenameDecoder::Converter {
 };
 
 namespace {
+
+// Converts one character, appending it to *utf8 as UTF-8: false when iconv
+// cannot convert it, or only by putting something in its place (a count of
+// such conversions above 0).
+bool ConvertCharacter(iconv_t handle, QByteArrayView character, QByteArray* utf8)
+{
+    iconv(handle, nullptr, nullptr, nullptr, nullptr);  // the initial state
+    char* in = const_cast<char*>(character.data());
+    size_t in_left = static_cast<size_t>(character.size());
+    char buffer[16];
+    char* out = buffer;
+    size_t out_left = sizeof(buffer);
+    const size_t result = iconv(handle, &in, &in_left, &out, &out_left);
+    const QByteArray converted(buffer, out - buffer);
+    if (result != 0 || in_left != 0 || converted.isEmpty() || converted == "\xEF\xBF\xBD") {
+        return false;
+    }
+    utf8->append(converted);
+    return true;
+}
 
 // The iconv names of an encoding, best first: glibc has no CP950, and the
 // plain Shift_JIS of some versions maps 0x5C to the yen sign.
@@ -272,40 +302,31 @@ QString FilenameDecoder::Decode(QByteArrayView raw, bool* complete) const
     if (encoding_ == Encoding::Utf8) {
         return DecodeUtf8(raw, complete);
     }
+    // Character by character, each converted alone: how iconv tells of a
+    // byte it cannot decode differs between systems. glibc's stops there
+    // (EILSEQ); that of macOS 14 and later puts something in its place and
+    // counts it, which would pass for a name decoded completely. Each byte
+    // that cannot be decoded becomes U+FFFD, as on Windows. Without a
+    // converter on this system, only ASCII can be read.
     bool valid = true;
     QByteArray utf8;
     utf8.reserve(raw.size() * 3);
     const iconv_t handle = converter_->handle;
-    if (handle == NoHandle()) {
-        // No converter on this system: only ASCII can be read.
-        for (const char byte : raw) {
-            if (static_cast<uchar>(byte) < 0x80) {
-                utf8 += byte;
-            } else {
-                utf8 += "\xEF\xBF\xBD";
-                valid = false;
-            }
+    for (qsizetype i = 0; i < raw.size();) {
+        if (static_cast<uchar>(raw[i]) < 0x80) {
+            utf8 += raw[i];
+            ++i;
+            continue;
         }
-    } else {
-        iconv(handle, nullptr, nullptr, nullptr, nullptr);  // the initial state
-        char* in = const_cast<char*>(raw.data());
-        size_t in_left = static_cast<size_t>(raw.size());
-        char buffer[256];
-        while (in_left > 0) {
-            char* out = buffer;
-            size_t out_left = sizeof(buffer);
-            const size_t result = iconv(handle, &in, &in_left, &out, &out_left);
-            utf8.append(buffer, out - buffer);
-            if (result != static_cast<size_t>(-1) || errno == E2BIG) {
-                continue;
-            }
-            // EILSEQ, or EINVAL at the end: one byte that cannot be decoded.
-            utf8 += "\xEF\xBF\xBD";
-            valid = false;
-            ++in;
-            --in_left;
-            iconv(handle, nullptr, nullptr, nullptr, nullptr);
+        const qsizetype length = CharacterLength(encoding_, raw, i);
+        if (length > 0 && handle != NoHandle() &&
+            ConvertCharacter(handle, raw.sliced(i, length), &utf8)) {
+            i += length;
+            continue;
         }
+        utf8 += "\xEF\xBF\xBD";
+        valid = false;
+        ++i;
     }
     if (complete != nullptr) {
         *complete = valid;

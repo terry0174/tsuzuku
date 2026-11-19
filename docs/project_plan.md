@@ -1054,7 +1054,7 @@ public:
 4. 解碼失敗的位元組以「�」顯示（每個位元組一個，各平台相同），並保留原始位元組，在錯誤清單中以十六進位顯示，方便追查（M9 先在縮圖的提示與記錄檔中顯示）
 5. 針對單一壓縮檔改用其他編碼：延後，與「依每本書記住」的設定（M13）一起考慮（M9 負責人同意）
 
-**轉換**：Windows 使用 `MultiByteToWideChar()`，macOS、Linux 使用 iconv。
+**轉換**：Windows 使用 `MultiByteToWideChar()`，macOS、Linux 使用 iconv。字元依各編碼的前導與第二個位元組切出；macOS、Linux 逐字交給 iconv：macOS 14 起的 iconv 對無法解碼的位元組放進別的字元並計數，不一定回報錯誤（M9 的 CI 發現）。
 
 ```cpp
 // 壓縮檔內檔名的編碼判斷與轉換
