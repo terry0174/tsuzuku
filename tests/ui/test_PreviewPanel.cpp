@@ -18,6 +18,7 @@
 #include "../image/TestImages.h"
 #include "../vfs/FakeBackend.h"
 #include "core/KeyboardShortcutManager.h"
+#include "image/ImageCache.h"
 #include "image/ImageLoader.h"
 #include "image/ThumbnailService.h"
 #include "ui/DebugOverlay.h"
@@ -39,6 +40,7 @@ const QString kSeries = QStringLiteral("D:/manga");
 const QString kFolder = QStringLiteral("D:/manga/Vol 1");
 const QString kVolume2 = QStringLiteral("D:/manga/Vol 2");
 const QString kVolume4 = QStringLiteral("D:/manga/Vol 4");
+const QString kLong = QStringLiteral("D:/manga/Long");
 
 VfsPath PathIn(const QString& folder, const QString& name)
 {
@@ -218,6 +220,20 @@ private slots:
     void debugOverlay_brokenPage_saysWhy();
     void debugOverlay_thumbnailService_showsItsCache();
     void debugOverlay_shown_letsTheClicksThrough();
+    void preload_pagesAround_areKeptAsTheyAreDrawn();
+    void preload_order_theNextPageFirstThenThoseBefore();
+    void preload_goToAPageFarOn_preloadsAroundIt();
+    void preload_noRoomInTheCache_preloadsAsManyAsFit();
+    void turn_toAPagePreloaded_isShownFromTheCacheWithoutReading();
+    void turn_pageBefore_keepsOnlyWhatIsDrawn();
+    void resize_preloadsThePagesAgainAtTheNewSize();
+    void refresh_changedFile_isReadAgain();
+    void reload_letsEveryPageGo();
+    void navigate_anotherFolder_letsThePagesGo();
+    void clear_backToTheThumbnails_keepsThePages();
+    void zoom_pageFromTheCache_isDrawnFromTheWholeImageOnceRead();
+    void rotate_pageFromTheCache_isScaledFromTheWholeImage();
+    void debugOverlay_preload_showsThePagesAroundAndTheCache();
 
 private:
     // Lists folder and waits until it is.
@@ -228,6 +244,11 @@ private:
     // until it is shown.
     static bool ShowAndWait(PreviewPanel& panel, const QString& name);
     static bool ShowAndWait(PreviewPanel& panel, const VfsPath& path);
+    // The cache's key of the page of name, as listed now.
+    ImageCache::Key KeyOf(const QString& name) const;
+    // Twelve pages, 01.png to 12.png (copies of png/rgb.png, 64 x 48), in
+    // kLong, listed.
+    bool NavigateToLongFolder();
 
     std::unique_ptr<FakeBackend> backend_;
     std::unique_ptr<Vfs> vfs_;
@@ -308,6 +329,28 @@ bool TestPreviewPanel::ShowAndWait(PreviewPanel& panel, const VfsPath& path)
     QSignalSpy shown(&panel, &PreviewPanel::PageShown);
     panel.ShowPage(path);
     return shown.wait(kTimeoutMs);
+}
+
+ImageCache::Key TestPreviewPanel::KeyOf(const QString& name) const
+{
+    for (const VfsNode& node : navigator_->GetImages()) {
+        if (node.name == name) {
+            return ImageCache::KeyFor(node);
+        }
+    }
+    return {};
+}
+
+bool TestPreviewPanel::NavigateToLongFolder()
+{
+    QList<FakeBackend::Entry> entries;
+    for (int page = 1; page <= 12; ++page) {
+        const QString name = QStringLiteral("%1.png").arg(page, 2, 10, QLatin1Char('0'));
+        entries.append({name});
+        backend_->AddFile(JoinPath(kLong, name), ReadTestImage(QStringLiteral("png/rgb.png")));
+    }
+    backend_->AddFolder(kLong, entries);
+    return NavigateAndWait(kLong);
 }
 
 void TestPreviewPanel::showPage_listedImage_isShownWithItsPageNumber()
@@ -1430,8 +1473,9 @@ void TestPreviewPanel::brokenPage_isReportedOncePerVisit()
     QCOMPARE(failed.count(), 1);
     QCOMPARE(failed.first().first().value<LoadError>().path, PathOf(QStringLiteral("004.jpg")));
     QVERIFY(ShowAndWait(*panel, QStringLiteral("003.png")));
-    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("Decode failed")));
+    // From the page cache (M8), where the failure is kept: not read again.
     QVERIFY(ShowAndWait(*panel, QStringLiteral("004.jpg")));
+    QCOMPARE(panel->GetPageSource(), DebugOverlay::Source::Cache);
     QCOMPARE(failed.count(), 1);
 
     QVERIFY(NavigateAndWait(kVolume2));
@@ -1584,7 +1628,11 @@ void TestPreviewPanel::debugOverlay_thumbnailService_showsItsCache()
     panel->SetDebugOverlayVisible(true);
     const auto* overlay = panel->findChild<DebugOverlay*>();
     QVERIFY(ShowAndWait(*panel, QStringLiteral("001.jpg")));
-    QTRY_COMPARE(overlay->GetLines().value(4), QStringLiteral("Thumbnail cache 0 / 128 MB"));
+    // After the pages' own.
+    QTRY_VERIFY2(
+        overlay->GetLines().value(4).startsWith(QStringLiteral("Page cache ")) &&
+            overlay->GetLines().value(4).endsWith(QStringLiteral("  Thumbnail cache 0 / 128 MB")),
+        qPrintable(overlay->GetLines().value(4)));
 }
 
 void TestPreviewPanel::debugOverlay_shown_letsTheClicksThrough()
@@ -1598,6 +1646,262 @@ void TestPreviewPanel::debugOverlay_shown_letsTheClicksThrough()
     QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
     QTRY_VERIFY(!overlay->size().isEmpty());
     QCOMPARE(panel->viewport()->childAt(overlay->geometry().center()), nullptr);
+}
+
+void TestPreviewPanel::preload_pagesAround_areKeptAsTheyAreDrawn()
+{
+    // docs/milestones/M8-cache-and-timing.md, 預載、方案 B: scaled down for
+    // the screen, without their whole images; a failure too.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(32, 32));  // the pages at 50%
+    QVERIFY(panel);
+    panel->SetPreloadPages(3);
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("Decode failed")));
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
+    QCOMPARE(panel->GetPreloadedPages(), (QList<int>{2, 0, 3}));
+    const ImageCache& cache = panel->GetCache();
+    QTRY_VERIFY(cache.Contains(KeyOf(QStringLiteral("003.png"))) &&
+                cache.Contains(KeyOf(QStringLiteral("001.jpg"))) &&
+                cache.Contains(KeyOf(QStringLiteral("004.jpg"))));
+    const LoadedPage* next = cache.Peek(KeyOf(QStringLiteral("003.png")));
+    QVERIFY(next->image.has_value());
+    QVERIFY(next->image->image.isNull());
+    QCOMPARE(next->scaled.size(), QSize(32, 24));
+    QVERIFY(cache.Peek(KeyOf(QStringLiteral("004.jpg")))->error.has_value());
+}
+
+void TestPreviewPanel::preload_order_theNextPageFirstThenThoseBefore()
+{
+    QVERIFY(NavigateToLongFolder());
+    const auto panel = MakePanel(QSize(32, 32));
+    QVERIFY(panel);
+    panel->SetPreloadPages(3);
+    QVERIFY(ShowAndWait(*panel, PathIn(kLong, QStringLiteral("06.png"))));
+    // +1, -1, +2, +3, -2, -3.
+    QCOMPARE(panel->GetPreloadedPages(), (QList<int>{6, 4, 7, 8, 3, 2}));
+    panel->SetPreloadPages(0);
+    QVERIFY(panel->GetPreloadedPages().isEmpty());
+}
+
+void TestPreviewPanel::preload_goToAPageFarOn_preloadsAroundIt()
+{
+    QVERIFY(NavigateToLongFolder());
+    const auto panel = MakePanel(QSize(32, 32));
+    QVERIFY(panel);
+    panel->SetPreloadPages(3);
+    QVERIFY(ShowAndWait(*panel, PathIn(kLong, QStringLiteral("01.png"))));
+    QSignalSpy shown(panel.get(), &PreviewPanel::PageShown);
+    panel->GoToPage(10);
+    QVERIFY(shown.wait(kTimeoutMs));
+    QCOMPARE(panel->GetPreloadedPages(), (QList<int>{11, 9, 8, 7}));  // none past the last
+    QTRY_VERIFY(panel->GetCache().Contains(KeyOf(QStringLiteral("12.png"))) &&
+                panel->GetCache().Contains(KeyOf(QStringLiteral("08.png"))));
+}
+
+void TestPreviewPanel::preload_noRoomInTheCache_preloadsAsManyAsFit()
+{
+    // Large pages: as many as fit with the page shown, the nearest first.
+    QVERIFY(NavigateToLongFolder());
+    const auto panel = MakePanel(QSize(32, 32));
+    QVERIFY(panel);
+    panel->SetPreloadPages(3);
+    LoadedPage sample;
+    sample.scaled = QImage(32, 24, QImage::Format_RGB32);
+    const qint64 page_bytes = ImageCache::BytesOf(sample);
+    panel->SetCacheMaxBytes(3 * page_bytes + page_bytes / 2);  // the page shown and two more
+    QVERIFY(ShowAndWait(*panel, PathIn(kLong, QStringLiteral("06.png"))));
+    QCOMPARE(panel->GetPreloadedPages(), (QList<int>{6, 4}));
+    QTRY_VERIFY(panel->GetCache().Contains(KeyOf(QStringLiteral("07.png"))) &&
+                panel->GetCache().Contains(KeyOf(QStringLiteral("05.png"))));
+}
+
+void TestPreviewPanel::turn_toAPagePreloaded_isShownFromTheCacheWithoutReading()
+{
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(32, 32));
+    QVERIFY(panel);
+    panel->SetPreloadPages(1);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("001.jpg")));
+    QTRY_VERIFY(panel->GetCache().Contains(KeyOf(QStringLiteral("002.png"))));
+    const QString next = PathOf(QStringLiteral("002.png")).host;
+    QCOMPARE(backend_->GetReadCount(next), 1);
+    QSignalSpy shown(panel.get(), &PreviewPanel::PageShown);
+    panel->NextPage();
+    QVERIFY(shown.wait(kTimeoutMs));
+    QCOMPARE(panel->GetPage().path, PathOf(QStringLiteral("002.png")));
+    QCOMPARE(panel->GetPageSource(), DebugOverlay::Source::Cache);
+    QCOMPARE(panel->GetScaledImage().size(), QSize(32, 24));
+    QCOMPARE(backend_->GetReadCount(next), 1);
+    QTRY_VERIFY(panel->GetTurnMs().has_value());
+    // And back: the page before is in the cache too.
+    panel->PreviousPage();
+    QVERIFY(shown.wait(kTimeoutMs));
+    QCOMPARE(panel->GetPageSource(), DebugOverlay::Source::Cache);
+    QCOMPARE(backend_->GetReadCount(PathOf(QStringLiteral("001.jpg")).host), 1);
+}
+
+void TestPreviewPanel::turn_pageBefore_keepsOnlyWhatIsDrawn()
+{
+    // The page shown has its whole image; kept in the cache, only its scaled
+    // image (方案 B).
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(32, 32));
+    QVERIFY(panel);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("001.jpg")));
+    QCOMPARE(panel->GetPage().image->image.size(), QSize(64, 48));
+    const LoadedPage* kept = panel->GetCache().Peek(KeyOf(QStringLiteral("001.jpg")));
+    QVERIFY(kept != nullptr);
+    QVERIFY(kept->image->image.isNull());
+    QCOMPARE(kept->scaled.size(), QSize(32, 24));
+    QCOMPARE(kept->size, QSize(64, 48));
+}
+
+void TestPreviewPanel::resize_preloadsThePagesAgainAtTheNewSize()
+{
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(32, 32));
+    QVERIFY(panel);
+    panel->SetPreloadPages(1);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
+    const ImageCache::Key next = KeyOf(QStringLiteral("003.png"));
+    const auto scaled = [&panel, &next] {
+        const LoadedPage* page = panel->GetCache().Peek(next);
+        return page != nullptr ? page->scaled.size() : QSize();
+    };
+    QTRY_COMPARE(scaled(), QSize(32, 24));
+    panel->resize(16, 16);
+    QTRY_COMPARE(scaled(), QSize(16, 12));
+    // The page shown, scaled again from its whole image.
+    QTRY_COMPARE(panel->GetScaledImage().size(), QSize(16, 12));
+}
+
+void TestPreviewPanel::refresh_changedFile_isReadAgain()
+{
+    // 快取的釋放: listed again, a page whose size or date changed goes.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(32, 32));
+    QVERIFY(panel);
+    panel->SetPreloadPages(1);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("001.jpg")));
+    const ImageCache::Key before = KeyOf(QStringLiteral("002.png"));
+    QTRY_VERIFY(panel->GetCache().Contains(before));
+    backend_->AddFile(PathOf(QStringLiteral("002.png")).host,
+                      ReadTestImage(QStringLiteral("png/rgba.png")));
+    backend_->AddFolder(kFolder, {{QStringLiteral("001.jpg")},
+                                  {QStringLiteral("002.png"), NodeKind::Image, 0, 2},
+                                  {QStringLiteral("003.png")},
+                                  {QStringLiteral("004.jpg")}});
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    navigator_->Refresh();
+    QVERIFY(ready.wait(kTimeoutMs));
+    QVERIFY(!panel->GetCache().Contains(before));
+    QVERIFY(!(KeyOf(QStringLiteral("002.png")) == before));
+    QTRY_VERIFY(panel->GetCache().Contains(KeyOf(QStringLiteral("002.png"))));
+    QCOMPARE(backend_->GetReadCount(PathOf(QStringLiteral("002.png")).host), 2);
+}
+
+void TestPreviewPanel::reload_letsEveryPageGo()
+{
+    // Refreshing (F5): everything is read again.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(32, 32));
+    QVERIFY(panel);
+    panel->SetPreloadPages(1);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
+    QTRY_COMPARE(panel->GetCache().GetCount(), 3);
+    QSignalSpy shown(panel.get(), &PreviewPanel::PageShown);
+    panel->Reload();
+    QCOMPARE(panel->GetCache().GetCount(), 0);
+    QVERIFY(shown.wait(kTimeoutMs));
+    QCOMPARE(backend_->GetReadCount(PathOf(QStringLiteral("002.png")).host), 2);
+    QTRY_COMPARE(panel->GetCache().GetCount(), 3);  // preloaded again
+}
+
+void TestPreviewPanel::navigate_anotherFolder_letsThePagesGo()
+{
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(32, 32));
+    QVERIFY(panel);
+    panel->SetPreloadPages(1);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
+    QTRY_COMPARE(panel->GetCache().GetCount(), 3);
+    panel->Clear();  // back to the thumbnails
+    QVERIFY(NavigateAndWait(kVolume2));
+    QCOMPARE(panel->GetCache().GetCount(), 0);
+    QCOMPARE(panel->GetCache().GetBytes(), qint64(0));
+}
+
+void TestPreviewPanel::clear_backToTheThumbnails_keepsThePages()
+{
+    // Back in the preview mode at the same location, they are not read again.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(32, 32));
+    QVERIFY(panel);
+    panel->SetPreloadPages(1);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
+    QTRY_COMPARE(panel->GetCache().GetCount(), 3);
+    panel->Clear();
+    QCOMPARE(panel->GetCache().GetCount(), 3);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("003.png")));
+    QCOMPARE(panel->GetPageSource(), DebugOverlay::Source::Cache);
+    QCOMPARE(backend_->GetReadCount(PathOf(QStringLiteral("003.png")).host), 1);
+}
+
+void TestPreviewPanel::zoom_pageFromTheCache_isDrawnFromTheWholeImageOnceRead()
+{
+    // 方案 B: at 100%, its whole image is read, the scaled image stretched
+    // meanwhile.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(32, 32));
+    QVERIFY(panel);
+    panel->SetPreloadPages(1);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("001.jpg")));
+    QTRY_VERIFY(panel->GetCache().Contains(KeyOf(QStringLiteral("002.png"))));
+    QSignalSpy shown(panel.get(), &PreviewPanel::PageShown);
+    panel->NextPage();
+    QVERIFY(shown.wait(kTimeoutMs));
+    QVERIFY(panel->GetPage().image->image.isNull());
+    panel->SetDisplayMode(DisplayMode::OriginalSize);
+    QCOMPARE(panel->GetGeometry().GetScale(), 1.0);
+    QTRY_COMPARE(panel->GetPage().image->image.size(), QSize(64, 48));
+    QCOMPARE(backend_->GetReadCount(PathOf(QStringLiteral("002.png")).host), 2);
+    // Drawn from it, as a page loaded is: its right part first, as the pages
+    // go right to left.
+    const QImage part = panel->GetPage().image->image.copy(QRect(32, 0, 32, 32));
+    QTRY_COMPARE(PixelDifference(Pixels(*panel->viewport()), part), QString());
+}
+
+void TestPreviewPanel::rotate_pageFromTheCache_isScaledFromTheWholeImage()
+{
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(32, 32));
+    QVERIFY(panel);
+    panel->SetPreloadPages(1);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("001.jpg")));
+    QTRY_VERIFY(panel->GetCache().Contains(KeyOf(QStringLiteral("002.png"))));
+    QSignalSpy shown(panel.get(), &PreviewPanel::PageShown);
+    panel->NextPage();
+    QVERIFY(shown.wait(kTimeoutMs));
+    panel->Rotate(1);
+    // Turned, 48 x 64 fits at 50%: scaled from the whole image once read.
+    QTRY_COMPARE(panel->GetScaledImage().size(), QSize(24, 32));
+    QVERIFY(!panel->GetPage().image->image.isNull());
+}
+
+void TestPreviewPanel::debugOverlay_preload_showsThePagesAroundAndTheCache()
+{
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(32, 32));
+    QVERIFY(panel);
+    panel->SetPreloadPages(3);
+    panel->SetDebugOverlayVisible(true);
+    const auto* overlay = panel->findChild<DebugOverlay*>();
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("Decode failed")));
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
+    QTRY_COMPARE(overlay->GetLines().value(3), QStringLiteral("Preload  −1 ✓  |  +1 ✓  +2 ✗"));
+    QTRY_VERIFY2(overlay->GetLines().value(4).startsWith(QStringLiteral("Page cache ")) &&
+                     overlay->GetLines().value(4).contains(QStringLiteral("(4 pages)")),
+                 qPrintable(overlay->GetLines().value(4)));
 }
 
 }  // namespace tsuzuku

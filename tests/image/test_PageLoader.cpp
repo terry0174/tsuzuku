@@ -1,6 +1,7 @@
 #include <QCoreApplication>
 #include <QImage>
 #include <QRegularExpression>
+#include <QSemaphore>
 #include <QSignalSpy>
 #include <QTest>
 #include <QThread>
@@ -45,6 +46,39 @@ LoadedPage FirstPage(const QSignalSpy& spy)
     return spy.first().first().value<LoadedPage>();
 }
 
+// Holds every thread of a lane of scheduler until released: the tasks
+// queued meanwhile wait.
+class LaneGate {
+public:
+    LaneGate(TaskScheduler& scheduler, TaskScheduler::Lane lane)
+        : count_(scheduler.GetThreadCount(lane))
+    {
+        for (int i = 0; i < count_; ++i) {
+            scheduler.Submit(lane, TaskScheduler::Priority::Current, [this](const TaskToken&) {
+                started_.release();
+                gate_.tryAcquire(1, kTimeoutMs);
+            });
+        }
+        started_.tryAcquire(count_, kTimeoutMs);
+    }
+
+    ~LaneGate() { Release(); }
+
+    void Release()
+    {
+        if (!released_) {
+            released_ = true;
+            gate_.release(count_);
+        }
+    }
+
+private:
+    const int count_;
+    bool released_ = false;
+    QSemaphore started_;
+    QSemaphore gate_;
+};
+
 // The 64×48 test pattern, as the loader gives images.
 QImage Pattern()
 {
@@ -75,6 +109,20 @@ private slots:
     void load_afterScale_dropsTheScaling();
     void cancelScale_whileLoading_dropsOnlyTheScaling();
     void destructor_workRunning_dropsTheResults();
+    void preload_scaledDown_arrivesWithoutTheWholeImage();
+    void preload_shownWhole_keepsTheWholeImage();
+    void preload_brokenImage_arrivesFailed();
+    void preload_again_dropsThePagesWaitingNoLongerAskedFor();
+    void preload_again_finishesThePagesBeingRead();
+    void preload_againAtAnotherSize_startsThePageAgain();
+    void load_pageBeingPreloaded_arrivesAsThePageOnce();
+    void load_pageWaitingToPreload_isLoadedInstead();
+    void load_pageShownFirst_beforeThePreloads();
+    void deliver_page_arrivesFromTheEventLoop();
+    void deliver_thenAnotherPage_isDropped();
+    void loadOriginal_givesTheWholeImageNotScaled();
+    void cancel_dropsThePreloadsToo();
+    void cancelPreloads_keepsThePageLoadWaitsFor();
 
 private:
     // Waits until the tasks finish, then hands over what they posted.
@@ -322,6 +370,255 @@ void TestPageLoader::destructor_workRunning_dropsTheResults()
     }
     // Nothing is handed to the loader destroyed.
     QVERIFY(Settle());
+}
+
+void TestPageLoader::preload_scaledDown_arrivesWithoutTheWholeImage()
+{
+    // docs/milestones/M8-cache-and-timing.md, 方案 B: a page shown scaled
+    // down keeps only its scaled image.
+    PageLoader pages(*loader_, *scheduler_);
+    QSignalSpy preloaded(&pages, &PageLoader::PagePreloaded);
+    QSignalSpy loaded(&pages, &PageLoader::PageLoaded);
+    pages.Preload({PathOf(QStringLiteral("001.jpg")), PathOf(QStringLiteral("002.png"))},
+                  Preview(QSize(32, 32)));
+    QVERIFY(pages.IsPreloading(PathOf(QStringLiteral("001.jpg"))));
+    QVERIFY(!pages.IsLoading());
+    QVERIFY(Settle());
+    QCOMPARE(preloaded.count(), 2);
+    QCOMPARE(loaded.count(), 0);
+    for (const QList<QVariant>& arguments : std::as_const(preloaded)) {
+        const LoadedPage page = arguments.first().value<LoadedPage>();
+        QVERIFY(page.image.has_value());
+        QVERIFY(page.image->image.isNull());
+        QCOMPARE(page.size, QSize(64, 48));
+        QCOMPARE(page.scaled.size(), QSize(32, 24));
+        QVERIFY(page.decode_ms > 0.0);
+    }
+    QVERIFY(!pages.IsPreloading(PathOf(QStringLiteral("001.jpg"))));
+}
+
+void TestPageLoader::preload_shownWhole_keepsTheWholeImage()
+{
+    // At 100% or more, the page is drawn from the whole image.
+    PageLoader pages(*loader_, *scheduler_);
+    QSignalSpy preloaded(&pages, &PageLoader::PagePreloaded);
+    pages.Preload({PathOf(QStringLiteral("001.jpg"))}, Preview(QSize(320, 240)));
+    QVERIFY(preloaded.wait(kTimeoutMs));
+    const LoadedPage page = FirstPage(preloaded);
+    QCOMPARE(page.image->image.size(), QSize(64, 48));
+    QVERIFY(page.scaled.isNull());
+}
+
+void TestPageLoader::preload_brokenImage_arrivesFailed()
+{
+    PageLoader pages(*loader_, *scheduler_);
+    QSignalSpy preloaded(&pages, &PageLoader::PagePreloaded);
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("Decode failed")));
+    pages.Preload({PathOf(QStringLiteral("003.jpg"))}, Preview(QSize(32, 32)));
+    QVERIFY(preloaded.wait(kTimeoutMs));
+    const LoadedPage page = FirstPage(preloaded);
+    QVERIFY(page.error.has_value());
+    QVERIFY(!page.image.has_value());
+}
+
+void TestPageLoader::preload_again_dropsThePagesWaitingNoLongerAskedFor()
+{
+    // Turned on: the pages gone out of reach before they were read are
+    // dropped.
+    PageLoader pages(*loader_, *scheduler_);
+    QSignalSpy preloaded(&pages, &PageLoader::PagePreloaded);
+    {
+        LaneGate reading(*scheduler_, TaskScheduler::Lane::Read);
+        pages.Preload({PathOf(QStringLiteral("001.jpg")), PathOf(QStringLiteral("002.png"))},
+                      Preview(QSize(32, 32)));
+        pages.Preload({PathOf(QStringLiteral("002.png"))}, Preview(QSize(32, 32)));
+        QVERIFY(!pages.IsPreloading(PathOf(QStringLiteral("001.jpg"))));
+        QVERIFY(pages.IsPreloading(PathOf(QStringLiteral("002.png"))));
+    }
+    QVERIFY(Settle());
+    QCOMPARE(preloaded.count(), 1);
+    QCOMPARE(FirstPage(preloaded).path, PathOf(QStringLiteral("002.png")));
+    QCOMPARE(backend_->GetReadCount(PathOf(QStringLiteral("001.jpg")).host), 0);
+}
+
+void TestPageLoader::preload_again_finishesThePagesBeingRead()
+{
+    // Read already: it is finished, for the cache.
+    PageLoader pages(*loader_, *scheduler_);
+    QSignalSpy preloaded(&pages, &PageLoader::PagePreloaded);
+    {
+        LaneGate decoding(*scheduler_, TaskScheduler::Lane::Decode);
+        pages.Preload({PathOf(QStringLiteral("001.jpg"))}, Preview(QSize(32, 32)));
+        QTRY_COMPARE(backend_->GetReadCount(PathOf(QStringLiteral("001.jpg")).host), 1);
+        pages.Preload({}, Preview(QSize(32, 32)));
+        QVERIFY(pages.IsPreloading(PathOf(QStringLiteral("001.jpg"))));
+    }
+    QVERIFY(Settle());
+    QCOMPARE(preloaded.count(), 1);
+}
+
+void TestPageLoader::preload_againAtAnotherSize_startsThePageAgain()
+{
+    // The window was resized: the page comes at the new size only.
+    PageLoader pages(*loader_, *scheduler_);
+    QSignalSpy preloaded(&pages, &PageLoader::PagePreloaded);
+    {
+        LaneGate decoding(*scheduler_, TaskScheduler::Lane::Decode);
+        pages.Preload({PathOf(QStringLiteral("001.jpg"))}, Preview(QSize(32, 32)));
+        QTRY_COMPARE(backend_->GetReadCount(PathOf(QStringLiteral("001.jpg")).host), 1);
+        pages.Preload({PathOf(QStringLiteral("001.jpg"))}, Preview(QSize(16, 16)));
+    }
+    QVERIFY(Settle());
+    QCOMPARE(preloaded.count(), 1);
+    QCOMPARE(FirstPage(preloaded).scaled.size(), QSize(16, 12));
+}
+
+void TestPageLoader::load_pageBeingPreloaded_arrivesAsThePageOnce()
+{
+    // Turned to a page being decoded for the cache: it is not read again,
+    // and arrives as the page, as preloaded.
+    PageLoader pages(*loader_, *scheduler_);
+    QSignalSpy preloaded(&pages, &PageLoader::PagePreloaded);
+    QSignalSpy loaded(&pages, &PageLoader::PageLoaded);
+    const VfsPath path = PathOf(QStringLiteral("001.jpg"));
+    {
+        LaneGate decoding(*scheduler_, TaskScheduler::Lane::Decode);
+        pages.Preload({path}, Preview(QSize(32, 32)));
+        QTRY_COMPARE(backend_->GetReadCount(path.host), 1);
+        pages.Load(path, Preview(QSize(32, 32)));
+        QVERIFY(pages.IsLoading());
+    }
+    QVERIFY(Settle());
+    QCOMPARE(loaded.count(), 1);
+    QCOMPARE(preloaded.count(), 0);
+    QVERIFY(!pages.IsLoading());
+    QCOMPARE(FirstPage(loaded).scaled.size(), QSize(32, 24));
+    QCOMPARE(backend_->GetReadCount(path.host), 1);
+}
+
+void TestPageLoader::load_pageWaitingToPreload_isLoadedInstead()
+{
+    // Not read yet: it is loaded as the page shown, ahead of the others.
+    PageLoader pages(*loader_, *scheduler_);
+    QSignalSpy preloaded(&pages, &PageLoader::PagePreloaded);
+    QSignalSpy loaded(&pages, &PageLoader::PageLoaded);
+    const VfsPath path = PathOf(QStringLiteral("001.jpg"));
+    {
+        LaneGate reading(*scheduler_, TaskScheduler::Lane::Read);
+        pages.Preload({path}, Preview(QSize(32, 32)));
+        pages.Load(path, Preview(QSize(32, 32)));
+        QVERIFY(!pages.IsPreloading(path));
+    }
+    QVERIFY(Settle());
+    QCOMPARE(loaded.count(), 1);
+    QCOMPARE(preloaded.count(), 0);
+    QVERIFY(!FirstPage(loaded).image->image.isNull());  // with its whole image
+    QCOMPARE(backend_->GetReadCount(path.host), 1);
+}
+
+void TestPageLoader::load_pageShownFirst_beforeThePreloads()
+{
+    // Priority::Current before Priority::Preload: with one thread reading,
+    // the page shown is read before the pages preloaded asked for before it.
+    scheduler_->SetThreadCount(TaskScheduler::Lane::Read, 1);
+    PageLoader pages(*loader_, *scheduler_);
+    QList<QString> arrived;
+    connect(&pages, &PageLoader::PageLoaded, this,
+            [&arrived](const LoadedPage& page) { arrived << page.path.GetName(); });
+    connect(&pages, &PageLoader::PagePreloaded, this,
+            [&arrived](const LoadedPage& page) { arrived << page.path.GetName(); });
+    {
+        LaneGate reading(*scheduler_, TaskScheduler::Lane::Read);
+        pages.Preload({PathOf(QStringLiteral("002.png"))}, Preview(QSize(32, 32)));
+        pages.Load(PathOf(QStringLiteral("001.jpg")), Preview(QSize(32, 32)));
+    }
+    QVERIFY(Settle());
+    QCOMPARE(arrived, (QList<QString>{QStringLiteral("001.jpg"), QStringLiteral("002.png")}));
+}
+
+void TestPageLoader::deliver_page_arrivesFromTheEventLoop()
+{
+    // A page from the cache arrives as one loaded, not at once.
+    PageLoader pages(*loader_, *scheduler_);
+    QSignalSpy loaded(&pages, &PageLoader::PageLoaded);
+    LoadedPage page;
+    page.path = PathOf(QStringLiteral("001.jpg"));
+    page.size = QSize(64, 48);
+    page.scaled = Pattern().scaled(32, 24);
+    pages.Deliver(page);
+    QVERIFY(pages.IsLoading());
+    QCOMPARE(loaded.count(), 0);
+    QVERIFY(loaded.wait(kTimeoutMs));
+    QVERIFY(!pages.IsLoading());
+    QCOMPARE(FirstPage(loaded).path, page.path);
+    QCOMPARE(FirstPage(loaded).scaled.size(), QSize(32, 24));
+}
+
+void TestPageLoader::deliver_thenAnotherPage_isDropped()
+{
+    PageLoader pages(*loader_, *scheduler_);
+    QSignalSpy loaded(&pages, &PageLoader::PageLoaded);
+    LoadedPage page;
+    page.path = PathOf(QStringLiteral("002.png"));
+    pages.Deliver(page);
+    pages.Load(PathOf(QStringLiteral("001.jpg")), Preview(QSize(32, 32)));
+    QVERIFY(Settle());
+    QCOMPARE(loaded.count(), 1);
+    QCOMPARE(FirstPage(loaded).path, PathOf(QStringLiteral("001.jpg")));
+}
+
+void TestPageLoader::loadOriginal_givesTheWholeImageNotScaled()
+{
+    // A page from the cache, zoomed: its whole image (方案 B).
+    PageLoader pages(*loader_, *scheduler_);
+    QSignalSpy original(&pages, &PageLoader::OriginalLoaded);
+    QSignalSpy loaded(&pages, &PageLoader::PageLoaded);
+    pages.LoadOriginal(PathOf(QStringLiteral("001.jpg")));
+    QVERIFY(pages.IsLoadingOriginal());
+    QVERIFY(!pages.IsLoading());
+    QVERIFY(original.wait(kTimeoutMs));
+    QVERIFY(!pages.IsLoadingOriginal());
+    QCOMPARE(loaded.count(), 0);
+    const LoadedPage page = FirstPage(original);
+    QCOMPARE(page.image->image.size(), QSize(64, 48));
+    QVERIFY(page.scaled.isNull());
+}
+
+void TestPageLoader::cancel_dropsThePreloadsToo()
+{
+    // Leaving the preview mode.
+    PageLoader pages(*loader_, *scheduler_);
+    QSignalSpy preloaded(&pages, &PageLoader::PagePreloaded);
+    QSignalSpy original(&pages, &PageLoader::OriginalLoaded);
+    pages.Preload({PathOf(QStringLiteral("001.jpg"))}, Preview(QSize(32, 32)));
+    pages.LoadOriginal(PathOf(QStringLiteral("002.png")));
+    pages.Cancel();
+    QVERIFY(!pages.IsPreloading(PathOf(QStringLiteral("001.jpg"))));
+    QVERIFY(!pages.IsLoadingOriginal());
+    QVERIFY(Settle());
+    QCOMPARE(preloaded.count(), 0);
+    QCOMPARE(original.count(), 0);
+}
+
+void TestPageLoader::cancelPreloads_keepsThePageLoadWaitsFor()
+{
+    // Refreshing while the page shown arrives from its preloading.
+    PageLoader pages(*loader_, *scheduler_);
+    QSignalSpy preloaded(&pages, &PageLoader::PagePreloaded);
+    QSignalSpy loaded(&pages, &PageLoader::PageLoaded);
+    const VfsPath path = PathOf(QStringLiteral("001.jpg"));
+    {
+        LaneGate decoding(*scheduler_, TaskScheduler::Lane::Decode);
+        pages.Preload({path, PathOf(QStringLiteral("002.png"))}, Preview(QSize(32, 32)));
+        QTRY_COMPARE(backend_->GetReadCount(path.host), 1);
+        pages.Load(path, Preview(QSize(32, 32)));
+        pages.CancelPreloads();
+        QVERIFY(pages.IsPreloading(path));
+        QVERIFY(!pages.IsPreloading(PathOf(QStringLiteral("002.png"))));
+    }
+    QVERIFY(Settle());
+    QCOMPARE(loaded.count(), 1);
+    QCOMPARE(preloaded.count(), 0);
 }
 
 }  // namespace tsuzuku

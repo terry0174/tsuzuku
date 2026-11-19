@@ -442,8 +442,10 @@ void TestPageGeometry::setViewport_fitWindow_fitsAgain()
 {
     PageGeometry geometry = Make(QSize(800, 600), QSize(1000, 2000));
     QCOMPARE(geometry.GetScale(), 0.3);
-    geometry.SetViewport(QSize(800, 1000), 1.0);
-    QCOMPARE(geometry.GetScale(), 0.5);
+    geometry.SetViewport(QSize(800, 1000), 1.5);
+    QCOMPARE(geometry.GetViewport(), QSize(800, 1000));
+    QCOMPARE(geometry.GetDevicePixelRatio(), 1.5);
+    QCOMPARE(geometry.GetScale(), 0.75);  // in physical pixels
 }
 
 void TestPageGeometry::setViewport_zoomedIn_keepsTheScaleAndTheCentre()

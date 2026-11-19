@@ -37,6 +37,24 @@ constexpr double kMinScrollStep = 20.0;
 constexpr double kScreenOverlap = 0.1;
 // The error placeholder's icon, in logical pixels.
 constexpr int kErrorIconSize = 48;
+// The pages around are preloaded again once the viewport or the display mode
+// has not changed for this long: not at each step of resizing the window.
+constexpr int kPreloadDelayMs = 200;
+// The most pages preloaded on each side (cache.preload_pages).
+constexpr int kMaxPreloadPages = 10;
+
+// Whether page, kept in the cache, is as geometry shows it: scaled down to
+// the size it is shown at, or whole (shown at 100% or more, or scaled down
+// from it). A failure is as it is.
+bool IsUsable(const LoadedPage& page, const PageGeometry& geometry)
+{
+    if (!page.image || !page.image->image.isNull()) {
+        return true;
+    }
+    PageGeometry shown = geometry;
+    shown.SetPage(page.size);
+    return shown.GetScale() < 1.0 && page.scaled.size() == shown.GetScaledSize();
+}
 
 }  // namespace
 
@@ -58,7 +76,12 @@ PreviewPanel::PreviewPanel(ContentNavigator& navigator, const ImageLoader& loade
     notice_timer_.setSingleShot(true);
     notice_timer_.setInterval(kNoticeMs);
     connect(&notice_timer_, &QTimer::timeout, this, &PreviewPanel::OnNoticeElapsed);
+    preload_delay_.setSingleShot(true);
+    preload_delay_.setInterval(kPreloadDelayMs);
+    connect(&preload_delay_, &QTimer::timeout, this, &PreviewPanel::Preload);
     connect(&loader_, &PageLoader::PageLoaded, this, &PreviewPanel::OnPageLoaded);
+    connect(&loader_, &PageLoader::PagePreloaded, this, &PreviewPanel::OnPagePreloaded);
+    connect(&loader_, &PageLoader::OriginalLoaded, this, &PreviewPanel::OnOriginalLoaded);
     connect(&loader_, &PageLoader::PageScaled, this, &PreviewPanel::OnPageScaled);
     connect(&navigator_, &ContentNavigator::LocationChanged, this,
             &PreviewPanel::OnLocationChanged);
@@ -254,6 +277,7 @@ void PreviewPanel::SetDisplayMode(DisplayMode mode)
     UpdateDisplayModeActions();
     OnGeometryChanged();
     if (changed) {
+        preload_delay_.start();  // the pages around, as they are shown now
         emit DisplayModeChanged();
     }
 }
@@ -344,6 +368,7 @@ void PreviewPanel::LoadPage(const VfsPath& path)
 void PreviewPanel::Reload()
 {
     reported_.clear();  // the error list was cleared too
+    ClearCache();       // everything is read again
     if (!path_.host.isEmpty()) {
         Load();
     }
@@ -351,15 +376,21 @@ void PreviewPanel::Reload()
 
 void PreviewPanel::Clear()
 {
+    // The pages kept stay: back in the preview mode at the same location,
+    // they are not read again (docs/milestones/M8-cache-and-timing.md, 快取的釋放).
     loader_.Cancel();
     loading_delay_.stop();
+    preload_delay_.stop();
     ClearNotice();
     opening_folder_ = false;
     path_ = VfsPath();
     index_ = -1;
-    page_ = LoadedPage();
+    page_ = LoadedPage();  // its whole image goes
     scaled_ = QImage();
     requested_size_ = QSize();
+    original_path_ = VfsPath();
+    preloaded_.clear();
+    cache_.SetKept({});  // no page is shown
     geometry_.SetPage(QSize());
     error_view_->hide();
     turn_pending_ = false;
@@ -368,6 +399,27 @@ void PreviewPanel::Clear()
     turn_ms_.reset();
     UpdateDebugOverlay();
     viewport()->update();
+}
+
+void PreviewPanel::SetPreloadPages(int pages)
+{
+    preload_pages_ = std::clamp(pages, 0, kMaxPreloadPages);
+    Preload();
+}
+
+void PreviewPanel::SetCacheMaxBytes(qint64 bytes)
+{
+    cache_.SetMaxBytes(bytes);
+    Preload();  // as many as fit now
+}
+
+void PreviewPanel::ClearCache()
+{
+    // Those being read too: the files may have changed.
+    loader_.CancelPreloads();
+    cache_.Clear();
+    preloaded_.clear();
+    UpdateDebugOverlay();
 }
 
 void PreviewPanel::SetDebugOverlayVisible(bool visible)
@@ -595,6 +647,8 @@ void PreviewPanel::OnLocationChanged()
     pages_.clear();
     index_ = -1;
     reported_.clear();  // the errors of the location left are cleared too
+    loader_.CancelPreloads();
+    preloaded_.clear();
     emit PageChanged();
 }
 
@@ -602,6 +656,11 @@ void PreviewPanel::OnItemsReady()
 {
     const int before = index_;
     pages_ = navigator_.GetImages();
+    // The pages kept of another location, or changed or gone, go; those
+    // being preloaded may be of files changed: preloaded again.
+    RetainCached();
+    loader_.CancelPreloads();
+    preloaded_.clear();
     if (opening_folder_) {
         // A folder gone to by turning pages: its name, and its first page.
         // The page before stays until that one is ready.
@@ -630,6 +689,7 @@ void PreviewPanel::OnItemsReady()
         return;
     }
     path_ = pages_.at(index_).path;  // named as listed
+    Preload();
     emit PageChanged();
 }
 
@@ -649,9 +709,13 @@ void PreviewPanel::OnPageLoaded(const LoadedPage& page)
     scaled_.setDevicePixelRatio(devicePixelRatio());
     scaled_turns_ = 0;
     requested_size_ = QSize();
+    // A page from the cache may have only its scaled image: its whole image
+    // is read once it is needed (RequestOriginal()).
+    original_path_ = VfsPath();
     // Not turned, as the display mode shows it (a manual zoom ends), from its
     // start; scaled again if the window changed while it was loading.
-    geometry_.SetPage(page_.image ? page_.image->image.size() : QSize());
+    geometry_.SetPage(page_.image ? page_.size : QSize());
+    CachePage(page);
     OnGeometryChanged();
     if (page_.error) {
         ShowError(*page_.error);
@@ -661,8 +725,35 @@ void PreviewPanel::OnPageLoaded(const LoadedPage& page)
     if (turn_pending_ && page_.path == turn_path_) {
         turn_page_shown_ = true;  // the turn is over once it is drawn
     }
-    UpdateDebugOverlay();
+    Preload();  // as many as fit, now that the size of a page is known
     emit PageShown();
+}
+
+void PreviewPanel::OnPagePreloaded(const LoadedPage& page)
+{
+    const int index = IndexOf(page.path);
+    if (index < 0) {
+        return;  // of a location left since
+    }
+    cache_.Insert(ImageCache::KeyFor(pages_.at(index)), page);
+    UpdateDebugOverlay();
+}
+
+void PreviewPanel::OnOriginalLoaded(const LoadedPage& page)
+{
+    // For the page shown, still without it.
+    if (page.path != page_.path || !page_.image || !page_.image->image.isNull()) {
+        return;
+    }
+    if (!page.image || page.size != page_.size) {
+        // Failed or changed since: the scaled image stays, stretched.
+        qCWarning(lcUi).noquote() << "The whole image could not be read again:"
+                                  << page_.path.ToDisplayString();
+        return;
+    }
+    page_.image->image = page.image->image;
+    ScaleIfNeeded();
+    viewport()->update();
 }
 
 void PreviewPanel::OnPageScaled(const QImage& image, int quarter_turns, QSize size, double ms)
@@ -753,7 +844,7 @@ void PreviewPanel::UpdateDebugOverlay()
     if (!page_.path.host.isEmpty()) {
         info.name = page_.path.GetName();
         if (page_.image) {
-            info.image_size = page_.image->image.size();
+            info.image_size = page_.size;
             info.format = FormatName(page_.image->format);
             info.decoder = page_.image->decoder;
         } else if (page_.error) {
@@ -766,6 +857,21 @@ void PreviewPanel::UpdateDebugOverlay()
         info.turn_ms = turn_ms_;
         info.source = page_source_;
     }
+    // The pages around: in the cache as they are shown now, failed, or to
+    // come.
+    info.preload_pages = preload_pages_;
+    const PageGeometry geometry = GetLoadGeometry();
+    for (const int index : std::as_const(preloaded_)) {
+        const LoadedPage* cached = cache_.Peek(ImageCache::KeyFor(pages_.at(index)));
+        DebugOverlay::PreloadState state = DebugOverlay::PreloadState::Loading;
+        if (cached != nullptr && IsUsable(*cached, geometry)) {
+            state = cached->error ? DebugOverlay::PreloadState::Failed
+                                  : DebugOverlay::PreloadState::Cached;
+        }
+        info.preload << DebugOverlay::PreloadSlot{index - index_, state};
+    }
+    info.page_cache =
+        DebugOverlay::CacheUsage{cache_.GetBytes(), cache_.GetMaxBytes(), cache_.GetCount()};
     if (thumbnail_service_ != nullptr) {
         info.thumbnail_cache = DebugOverlay::CacheUsage{thumbnail_service_->GetCacheBytes(),
                                                         thumbnail_service_->GetMaxCacheBytes(), -1};
@@ -864,20 +970,138 @@ void PreviewPanel::UpdateCursor()
 
 void PreviewPanel::Load()
 {
-    // The loader scales the page for the viewport as it is now. Before the
-    // panel is shown (an image opened from the command line), its size is not
-    // known yet: the page comes whole, and is scaled once it is shown.
     geometry_.SetViewport(GetViewRect().size(), devicePixelRatio());
-    PageGeometry shown = geometry_;
-    if (!isVisible()) {
-        shown.SetViewport(QSize(), devicePixelRatio());
-    }
     if (turn_pending_) {
         turn_path_ = path_;
     }
-    loader_.Load(path_, shown);
+    // From the cache when it has the page as it is shown now: at once.
+    // Otherwise read; a page being preloaded already is waited for.
+    if (const LoadedPage* cached = FindCached(index_, true)) {
+        page_source_ = DebugOverlay::Source::Cache;
+        loader_.Deliver(*cached);
+    } else {
+        loader_.Load(path_, GetLoadGeometry());
+    }
     requested_size_ = QSize();
     loading_delay_.start();
+    Preload();
+}
+
+PageGeometry PreviewPanel::GetLoadGeometry() const
+{
+    // Before the panel is shown (an image opened from the command line), its
+    // size is not known yet: the page comes whole, and is scaled once it is
+    // shown.
+    PageGeometry geometry = geometry_;
+    geometry.SetViewport(isVisible() ? GetViewRect().size() : QSize(), devicePixelRatio());
+    return geometry;
+}
+
+const LoadedPage* PreviewPanel::FindCached(int index, bool use)
+{
+    if (index < 0 || index >= GetPageCount()) {
+        return nullptr;
+    }
+    const ImageCache::Key key = ImageCache::KeyFor(pages_.at(index));
+    const LoadedPage* page = use ? cache_.Find(key) : cache_.Peek(key);
+    return page != nullptr && IsUsable(*page, GetLoadGeometry()) ? page : nullptr;
+}
+
+void PreviewPanel::CachePage(const LoadedPage& page)
+{
+    if (index_ < 0 || page.path != pages_.at(index_).path) {
+        return;  // not listed yet: which file it is is not known
+    }
+    // As it is drawn: scaled down, its whole image goes (方案 B), but stays
+    // in page_ while the page is shown.
+    LoadedPage kept = page;
+    if (!kept.scaled.isNull() && kept.image) {
+        kept.image->image = QImage();
+    }
+    cache_.Insert(ImageCache::KeyFor(pages_.at(index_)), std::move(kept));
+}
+
+void PreviewPanel::RetainCached()
+{
+    QSet<ImageCache::Key> keys;
+    for (const VfsNode& page : std::as_const(pages_)) {
+        keys.insert(ImageCache::KeyFor(page));
+    }
+    cache_.Retain(keys);
+}
+
+QList<int> PreviewPanel::GetPreloadOrder() const
+{
+    // docs/milestones/M8-cache-and-timing.md, 預載: reading on is the most
+    // usual, then turning back a page.
+    QList<int> order;
+    if (index_ < 0) {
+        return order;
+    }
+    const auto add = [this, &order](int index) {
+        if (index >= 0 && index < GetPageCount()) {
+            order << index;
+        }
+    };
+    if (preload_pages_ > 0) {
+        add(index_ + 1);
+        add(index_ - 1);
+    }
+    for (int distance = 2; distance <= preload_pages_; ++distance) {
+        add(index_ + distance);
+    }
+    for (int distance = 2; distance <= preload_pages_; ++distance) {
+        add(index_ - distance);
+    }
+    return order;
+}
+
+void PreviewPanel::Preload()
+{
+    preload_delay_.stop();
+    preloaded_.clear();
+    QList<ImageCache::Key> kept;
+    QList<VfsPath> wanted;
+    // Not before the panel is shown: the size the pages are shown at is not
+    // known yet.
+    if (index_ >= 0 && isVisible()) {
+        const ImageCache::Key shown = ImageCache::KeyFor(pages_.at(index_));
+        kept << shown;
+        // As many as fit in the cache with the page shown, the nearest first:
+        // a book's pages are alike, so each takes about as much as it does.
+        const QList<int> order = GetPreloadOrder();
+        qint64 room = order.size();
+        if (const LoadedPage* page = cache_.Peek(shown)) {
+            const qint64 each = ImageCache::BytesOf(*page);
+            room = std::min(room, std::max<qint64>(0, (cache_.GetMaxBytes() - each) / each));
+        }
+        const PageGeometry geometry = GetLoadGeometry();
+        for (qsizetype i = 0; i < order.size() && i < room; ++i) {
+            const VfsNode& page = pages_.at(order.at(i));
+            const ImageCache::Key key = ImageCache::KeyFor(page);
+            kept << key;
+            preloaded_ << order.at(i);
+            const LoadedPage* cached = cache_.Peek(key);
+            if (cached == nullptr || !IsUsable(*cached, geometry)) {
+                wanted << page.path;
+            }
+        }
+    }
+    cache_.SetKept(kept);
+    // Once the page shown is there (docs/milestones/M8-cache-and-timing.md,
+    // 預載): while it is read, it has the processors to itself; the pages
+    // being read already finish.
+    loader_.Preload(loader_.IsLoading() ? QList<VfsPath>() : wanted, GetLoadGeometry());
+    UpdateDebugOverlay();
+}
+
+void PreviewPanel::RequestOriginal()
+{
+    if (original_path_ == page_.path && loader_.IsLoadingOriginal()) {
+        return;  // asked for already
+    }
+    original_path_ = page_.path;
+    loader_.LoadOriginal(page_.path);
 }
 
 void PreviewPanel::UpdateViewport()
@@ -889,12 +1113,24 @@ void PreviewPanel::UpdateViewport()
     const int margin = QFontMetrics(font()).height() / 2;
     overlay_->move(GetViewRect().topLeft() + QPoint(margin, margin));
     OnGeometryChanged();
+    if (index_ >= 0) {
+        preload_delay_.start();  // the pages around, at the new size
+    }
 }
 
 void PreviewPanel::ScaleIfNeeded()
 {
-    if (!page_.image || geometry_.GetScale() >= 1.0) {
-        return;  // drawn from the whole image
+    if (!page_.image) {
+        return;  // nothing, or failed
+    }
+    // A page from the cache, scaled down, has no whole image: it is read
+    // when the page is drawn from it, or scaled from it (方案 B).
+    const QImage& whole = page_.image->image;
+    if (geometry_.GetScale() >= 1.0) {
+        if (whole.isNull()) {
+            RequestOriginal();  // drawn from it once it is there
+        }
+        return;
     }
     const QSize size = geometry_.GetScaledSize();
     const int turns = geometry_.GetRotation();
@@ -903,9 +1139,13 @@ void PreviewPanel::ScaleIfNeeded()
     if (drawn || asked) {
         return;
     }
+    if (whole.isNull()) {
+        RequestOriginal();  // scaled once it is there
+        return;
+    }
     requested_size_ = size;
     requested_turns_ = turns;
-    loader_.Scale(page_.image->image, turns, size);
+    loader_.Scale(whole, turns, size);
 }
 
 int PreviewPanel::IndexOf(const VfsPath& path) const
@@ -941,7 +1181,7 @@ void PreviewPanel::DrawPage(QPainter& painter) const
             // one arrives.
             painter.drawImage(target, scaled_);
         }
-    } else {
+    } else if (!page_.image->image.isNull()) {
         // At 100% or more, or turned since it was scaled: from the whole
         // image, of which only the part in view is drawn.
         painter.translate(target.center());
@@ -949,6 +1189,14 @@ void PreviewPanel::DrawPage(QPainter& painter) const
         const QSizeF size = turns % 2 != 0 ? target.size().transposed() : target.size();
         painter.drawImage(QRectF(QPointF(-size.width() / 2, -size.height() / 2), size),
                           page_.image->image);
+    } else if (!scaled_.isNull()) {
+        // A page from the cache, zoomed or turned, while its whole image is
+        // read: the scaled image, turned and stretched.
+        const int more = turns - scaled_turns_;
+        painter.translate(target.center());
+        painter.rotate(90.0 * more);
+        const QSizeF size = more % 2 != 0 ? target.size().transposed() : target.size();
+        painter.drawImage(QRectF(QPointF(-size.width() / 2, -size.height() / 2), size), scaled_);
     }
     painter.restore();
 }

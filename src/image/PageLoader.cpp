@@ -3,6 +3,7 @@
 #include <QColorSpace>
 #include <QElapsedTimer>
 #include <QMutex>
+#include <QSet>
 #include <QTransform>
 
 #include <utility>
@@ -21,6 +22,24 @@ double Milliseconds(const QElapsedTimer& timer)
 QString SizeText(QSize size)
 {
     return QStringLiteral("%1x%2").arg(size.width()).arg(size.height());
+}
+
+// The debug log of a page loaded: what it was, how it is shown, the times.
+void LogPage(const char* what, const LoadedPage& page)
+{
+    if (!page.image) {
+        return;  // a failure, logged by the image loader
+    }
+    const QString shown = page.scaled.isNull()
+                              ? QStringLiteral("not scaled")
+                              : QStringLiteral("scaled to %1").arg(SizeText(page.scaled.size()));
+    const QString times = QStringLiteral("read %1 ms, decode %2 ms, scale %3 ms")
+                              .arg(page.read_ms, 0, 'f', 1)
+                              .arg(page.decode_ms, 0, 'f', 1)
+                              .arg(page.scale_ms, 0, 'f', 1);
+    qCDebug(lcImage).noquote() << QStringLiteral("%1: %2 (%3, %4); %5")
+                                      .arg(QLatin1String(what), page.path.ToDisplayString(),
+                                           SizeText(page.size), shown, times);
 }
 
 }  // namespace
@@ -46,8 +65,7 @@ PageLoader::~PageLoader()
         const QMutexLocker lock(&receiver_->mutex);
         receiver_->loader = nullptr;
     }
-    DropLoad();
-    DropScale();
+    Cancel();
 }
 
 void PageLoader::Load(const VfsPath& path, const PageGeometry& geometry)
@@ -55,64 +73,52 @@ void PageLoader::Load(const VfsPath& path, const PageGeometry& geometry)
     DropLoad();
     DropScale();
     loading_ = true;
+    const auto preloading = preloads_.find(path);
+    if (preloading != preloads_.end()) {
+        if (preloading->started->load() && SameFit(preloading->geometry, geometry)) {
+            awaited_ = path;  // read or decoded already: it arrives as the page
+            return;
+        }
+        // Still waiting, or for another size: loaded first instead.
+        preloading->token->Cancel();
+        preloads_.erase(preloading);
+    }
     const int generation = load_generation_;
     auto token = std::make_shared<TaskToken>();
     load_token_ = token;
-    // The tasks hold what they use, not the loader, which may go first. Any
-    // exception ends the loading as a failure, so that the page does not stay
-    // loading.
-    scheduler_.Submit(
-        TaskScheduler::Lane::Read, TaskScheduler::Priority::Current,
-        [&loader = loader_, &scheduler = scheduler_, receiver = receiver_, token, generation, path,
-         geometry](const TaskToken& reading) {
-            if (reading.IsCancelled()) {
-                return;
-            }
-            try {
-                LoadedPage page;
-                page.path = path;
-                QElapsedTimer timer;
-                timer.start();
-                LoadError error;
-                std::optional<QByteArray> data = loader.Read(path, &error);
-                page.read_ms = Milliseconds(timer);
-                if (!data) {
-                    page.error = std::move(error);
-                    PostLoaded(receiver, generation, std::move(page));
-                    return;
-                }
-                if (reading.IsCancelled()) {
-                    return;
-                }
-                // Decoding on a decoding thread: this one reads the next file.
-                scheduler.Submit(
-                    TaskScheduler::Lane::Decode, TaskScheduler::Priority::Current,
-                    [&loader, receiver, generation, path, geometry, data = std::move(*data),
-                     page = std::move(page)](const TaskToken& decoding) mutable {
-                        if (decoding.IsCancelled()) {
-                            return;
-                        }
-                        try {
-                            DecodeAndScale(loader, geometry, std::move(data), page);
-                            if (!decoding.IsCancelled()) {
-                                PostLoaded(receiver, generation, std::move(page));
-                            }
-                        } catch (const std::exception& exception) {
-                            PostLoadFailure(receiver, generation, path, LoadError::Stage::Decode,
-                                            &exception);
-                        } catch (...) {
-                            PostLoadFailure(receiver, generation, path, LoadError::Stage::Decode,
-                                            nullptr);
-                        }
-                    },
-                    token);
-            } catch (const std::exception& exception) {
-                PostLoadFailure(receiver, generation, path, LoadError::Stage::Read, &exception);
-            } catch (...) {
-                PostLoadFailure(receiver, generation, path, LoadError::Stage::Read, nullptr);
-            }
-        },
-        token);
+    Submit(TaskScheduler::Priority::Current, token, path, geometry, nullptr,
+           [receiver = receiver_, generation](LoadedPage page) {
+               Post(receiver, [generation, page = std::move(page)](PageLoader* loader) {
+                   loader->OnLoaded(generation, page, false);
+               });
+           });
+}
+
+void PageLoader::Deliver(const LoadedPage& page)
+{
+    DropLoad();
+    DropScale();
+    loading_ = true;
+    const int generation = load_generation_;
+    // From the event loop, as a page loaded arrives: dropped as it is when
+    // another is asked for first, and dropped with the loader.
+    QMetaObject::invokeMethod(
+        this, [this, generation, page] { OnLoaded(generation, page, true); }, Qt::QueuedConnection);
+}
+
+void PageLoader::LoadOriginal(const VfsPath& path)
+{
+    DropOriginal();
+    const int generation = original_generation_;
+    auto token = std::make_shared<TaskToken>();
+    original_token_ = token;
+    // Without a viewport, the page is not scaled.
+    Submit(TaskScheduler::Priority::Current, token, path, PageGeometry(), nullptr,
+           [receiver = receiver_, generation](LoadedPage page) {
+               Post(receiver, [generation, page = std::move(page)](PageLoader* loader) {
+                   loader->OnOriginal(generation, page);
+               });
+           });
 }
 
 void PageLoader::Scale(const QImage& image, int quarter_turns, QSize size)
@@ -135,21 +141,49 @@ void PageLoader::Scale(const QImage& image, int quarter_turns, QSize size)
             } catch (...) {
                 scaled = QImage();  // memory ran out: the page stays drawn from the image
             }
-            PostScaled(receiver, generation, std::move(scaled), quarter_turns, size,
-                       Milliseconds(timer));
+            const double ms = Milliseconds(timer);
+            Post(receiver, [generation, scaled = std::move(scaled), quarter_turns, size,
+                            ms](PageLoader* loader) {
+                loader->OnScaled(generation, scaled, quarter_turns, size, ms);
+            });
         },
         token);
 }
 
 void PageLoader::Cancel()
 {
-    DropLoad();
+    DropLoad();  // first: no page is waited for then
+    DropOriginal();
     DropScale();
+    CancelPreloads();
 }
 
 void PageLoader::CancelScale()
 {
     DropScale();
+}
+
+void PageLoader::Preload(const QList<VfsPath>& paths, const PageGeometry& geometry)
+{
+    const QSet<VfsPath> wanted(paths.begin(), paths.end());
+    for (auto it = preloads_.begin(); it != preloads_.end();) {
+        // Being read or decoded, it finishes unless it is wanted at another
+        // size; awaited by Load(), it finishes as it is. Waiting, it goes, to
+        // be queued again below if it is still wanted.
+        const bool again = wanted.contains(it.key()) && !SameFit(it->geometry, geometry);
+        const bool keep = it.key() == awaited_ || (it->started->load() && !again);
+        if (keep) {
+            ++it;
+        } else {
+            it->token->Cancel();
+            it = preloads_.erase(it);
+        }
+    }
+    for (const VfsPath& path : paths) {
+        if (!preloads_.contains(path)) {
+            StartPreload(path, geometry);
+        }
+    }
 }
 
 QImage PageLoader::TurnAndScale(const QImage& image, int quarter_turns, QSize size)
@@ -165,6 +199,13 @@ QImage PageLoader::TurnAndScale(const QImage& image, int quarter_turns, QSize si
         result.setColorSpace(image.colorSpace());
     }
     return result;
+}
+
+bool PageLoader::SameFit(const PageGeometry& a, const PageGeometry& b)
+{
+    return a.GetViewport() == b.GetViewport() &&
+           qFuzzyCompare(a.GetDevicePixelRatio(), b.GetDevicePixelRatio()) &&
+           a.GetDisplayMode() == b.GetDisplayMode();
 }
 
 void PageLoader::DecodeAndScale(const ImageLoader& loader, const PageGeometry& geometry,
@@ -197,78 +238,163 @@ void PageLoader::DecodeAndScale(const ImageLoader& loader, const PageGeometry& g
     page.image = std::move(image);
 }
 
-void PageLoader::PostLoaded(const std::shared_ptr<Receiver>& receiver, int generation,
-                            LoadedPage page)
+void PageLoader::Submit(TaskScheduler::Priority priority, const TaskTokenPtr& token,
+                        const VfsPath& path, const PageGeometry& geometry,
+                        std::shared_ptr<std::atomic<bool>> started, Done done)
 {
-    // Locked while queuing: the loader cannot be destroyed in between, and a
-    // call queued to it is dropped if it is destroyed before it runs.
-    const QMutexLocker lock(&receiver->mutex);
-    PageLoader* loader = receiver->loader;
-    if (loader == nullptr) {
-        return;
-    }
-    QMetaObject::invokeMethod(
-        loader,
-        [loader, generation, page = std::move(page)]() mutable {
-            loader->OnLoaded(generation, std::move(page));
+    // The tasks hold what they use, not the loader, which may go first. Any
+    // exception ends the loading as a failure, so that the page does not stay
+    // loading.
+    scheduler_.Submit(
+        TaskScheduler::Lane::Read, priority,
+        [&loader = loader_, &scheduler = scheduler_, priority, token, path, geometry,
+         started = std::move(started), done = std::move(done)](const TaskToken& reading) {
+            if (reading.IsCancelled()) {
+                return;
+            }
+            if (started) {
+                started->store(true);
+            }
+            try {
+                LoadedPage page;
+                page.path = path;
+                QElapsedTimer timer;
+                timer.start();
+                LoadError error;
+                std::optional<QByteArray> data = loader.Read(path, &error);
+                page.read_ms = Milliseconds(timer);
+                if (!data) {
+                    page.error = std::move(error);
+                    done(std::move(page));
+                    return;
+                }
+                if (reading.IsCancelled()) {
+                    return;
+                }
+                // Decoding on a decoding thread: this one reads the next file.
+                scheduler.Submit(
+                    TaskScheduler::Lane::Decode, priority,
+                    [&loader, path, geometry, done, data = std::move(*data),
+                     page = std::move(page)](const TaskToken& decoding) mutable {
+                        if (decoding.IsCancelled()) {
+                            return;
+                        }
+                        try {
+                            DecodeAndScale(loader, geometry, std::move(data), page);
+                        } catch (const std::exception& exception) {
+                            Fail(done, path, LoadError::Stage::Decode, &exception);
+                            return;
+                        } catch (...) {
+                            Fail(done, path, LoadError::Stage::Decode, nullptr);
+                            return;
+                        }
+                        if (!decoding.IsCancelled()) {
+                            done(std::move(page));
+                        }
+                    },
+                    token);
+            } catch (const std::exception& exception) {
+                Fail(done, path, LoadError::Stage::Read, &exception);
+            } catch (...) {
+                Fail(done, path, LoadError::Stage::Read, nullptr);
+            }
         },
-        Qt::QueuedConnection);
+        token);
 }
 
-void PageLoader::PostLoadFailure(const std::shared_ptr<Receiver>& receiver, int generation,
-                                 const VfsPath& path, LoadError::Stage stage,
-                                 const std::exception* exception) noexcept
+void PageLoader::Fail(const Done& done, const VfsPath& path, LoadError::Stage stage,
+                      const std::exception* exception) noexcept
 {
     try {
         LoadedPage page;
         page.path = path;
         page.error = ImageLoader::Unexpected(path, stage, exception);
-        PostLoaded(receiver, generation, std::move(page));
+        done(std::move(page));
     } catch (...) {
         // Nothing more can be done: the page stays loading.
     }
 }
 
-void PageLoader::PostScaled(const std::shared_ptr<Receiver>& receiver, int generation, QImage image,
-                            int quarter_turns, QSize size, double ms) noexcept
+template <typename Call>
+void PageLoader::Post(const std::shared_ptr<Receiver>& receiver, Call call) noexcept
 {
     try {
+        // Locked while queuing: the loader cannot be destroyed in between, and
+        // a call queued to it is dropped if it is destroyed before it runs.
         const QMutexLocker lock(&receiver->mutex);
         PageLoader* loader = receiver->loader;
         if (loader == nullptr) {
             return;
         }
         QMetaObject::invokeMethod(
-            loader,
-            [loader, generation, image = std::move(image), quarter_turns, size, ms] {
-                loader->OnScaled(generation, image, quarter_turns, size, ms);
-            },
+            loader, [loader, call = std::move(call)]() mutable { call(loader); },
             Qt::QueuedConnection);
     } catch (...) {
-        // Nothing more can be done: the page stays drawn from the image.
+        // Nothing more can be done: the result is lost.
     }
 }
 
-void PageLoader::OnLoaded(int generation, LoadedPage page)
+void PageLoader::StartPreload(const VfsPath& path, const PageGeometry& geometry)
+{
+    Preloading preloading;
+    preloading.id = ++last_preload_id_;
+    preloading.token = std::make_shared<TaskToken>();
+    preloading.started = std::make_shared<std::atomic<bool>>(false);
+    preloading.geometry = geometry;
+    Submit(TaskScheduler::Priority::Preload, preloading.token, path, geometry, preloading.started,
+           [receiver = receiver_, id = preloading.id](LoadedPage page) {
+               // Shown scaled down, only the scaled image is kept (方案 B):
+               // the whole image goes here, on the decoding thread.
+               if (!page.scaled.isNull() && page.image) {
+                   page.image->image = QImage();
+               }
+               Post(receiver, [id, page = std::move(page)](PageLoader* loader) {
+                   loader->OnPreloaded(id, page);
+               });
+           });
+    preloads_.insert(path, std::move(preloading));
+}
+
+void PageLoader::OnLoaded(int generation, const LoadedPage& page, bool delivered)
 {
     if (generation != load_generation_) {
         return;  // dropped after it had passed its last check
     }
     load_token_.reset();
     loading_ = false;
-    if (page.image) {
-        const QString shown =
-            page.scaled.isNull() ? QStringLiteral("not scaled")
-                                 : QStringLiteral("scaled to %1").arg(SizeText(page.scaled.size()));
-        const QString times = QStringLiteral("read %1 ms, decode %2 ms, scale %3 ms")
-                                  .arg(page.read_ms, 0, 'f', 1)
-                                  .arg(page.decode_ms, 0, 'f', 1)
-                                  .arg(page.scale_ms, 0, 'f', 1);
-        qCDebug(lcImage).noquote() << QStringLiteral("Page loaded: %1 (%2, %3); %4")
-                                          .arg(page.path.ToDisplayString(),
-                                               SizeText(page.image->image.size()), shown, times);
+    if (!delivered) {
+        LogPage("Page loaded", page);
     }
     emit PageLoaded(page);
+}
+
+void PageLoader::OnPreloaded(int id, const LoadedPage& page)
+{
+    const auto preloading = preloads_.find(page.path);
+    if (preloading == preloads_.end() || preloading->id != id) {
+        return;  // dropped, or asked for again
+    }
+    preloads_.erase(preloading);
+    if (!awaited_.host.isEmpty() && page.path == awaited_) {
+        // Load() asked for it meanwhile.
+        awaited_ = VfsPath();
+        loading_ = false;
+        LogPage("Page loaded (preloaded)", page);
+        emit PageLoaded(page);
+        return;
+    }
+    LogPage("Page preloaded", page);
+    emit PagePreloaded(page);
+}
+
+void PageLoader::OnOriginal(int generation, const LoadedPage& page)
+{
+    if (generation != original_generation_) {
+        return;
+    }
+    original_token_.reset();
+    LogPage("Whole image loaded", page);
+    emit OriginalLoaded(page);
 }
 
 void PageLoader::OnScaled(int generation, const QImage& image, int quarter_turns, QSize size,
@@ -299,6 +425,16 @@ void PageLoader::DropLoad()
     }
     ++load_generation_;
     loading_ = false;
+    awaited_ = VfsPath();  // preloaded as the others, and kept
+}
+
+void PageLoader::DropOriginal()
+{
+    if (original_token_) {
+        original_token_->Cancel();
+        original_token_.reset();
+    }
+    ++original_generation_;
 }
 
 void PageLoader::DropScale()
@@ -308,6 +444,18 @@ void PageLoader::DropScale()
         scale_token_.reset();
     }
     ++scale_generation_;
+}
+
+void PageLoader::CancelPreloads()
+{
+    for (auto it = preloads_.begin(); it != preloads_.end();) {
+        if (!awaited_.host.isEmpty() && it.key() == awaited_) {
+            ++it;  // Load() waits for it
+        } else {
+            it->token->Cancel();
+            it = preloads_.erase(it);
+        }
+    }
 }
 
 }  // namespace tsuzuku

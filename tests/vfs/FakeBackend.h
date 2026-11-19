@@ -103,6 +103,7 @@ public:
     VfsData Read(const VfsPath& path, qint64 max_size) override
     {
         const QMutexLocker lock(&mutex_);
+        ++read_counts_[path.host];
         if (throwing_.contains(path.host)) {
             throw 42;
         }
@@ -122,6 +123,13 @@ public:
         return list_count_;
     }
 
+    // How many times the file at path was read.
+    int GetReadCount(const QString& path) const
+    {
+        const QMutexLocker lock(&mutex_);
+        return read_counts_.value(path);
+    }
+
 private:
     mutable QMutex mutex_;
     QHash<QString, QList<VfsNode>> folders_;
@@ -131,6 +139,7 @@ private:
     QSet<QString> blocked_;
     QWaitCondition unblocked_;
     int list_count_ = 0;
+    QHash<QString, int> read_counts_;
 };
 
 }  // namespace tsuzuku

@@ -155,6 +155,7 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     preview_->SetShortcuts(shortcuts_);
     preview_->SetThumbnailService(thumbnail_service_.get());  // the debug overlay shows its cache
     preview_->SetDebugOverlayVisible(settings_.GetShowDebugOverlay());
+    preview_->SetPreloadPages(3);  // cache.preload_pages (M8 work item 6)
     views_->addWidget(preview_);
     ApplyPreviewSettings();
     // What is chosen in the preview mode is the setting from then on: the
@@ -544,8 +545,9 @@ void MainWindow::CreateActions()
         errors_.Clear();
         if (IsPreviewMode()) {
             navigator_.Refresh(preview_->GetPagePath());
-            preview_->Reload();
+            preview_->Reload();  // the pages kept too
         } else {
+            preview_->ClearCache();
             navigator_.Refresh(GetCurrentPath());
         }
     });

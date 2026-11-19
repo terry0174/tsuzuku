@@ -1,11 +1,15 @@
 #pragma once
 
 #include <QByteArray>
+#include <QHash>
 #include <QImage>
+#include <QList>
 #include <QObject>
 #include <QSize>
 
+#include <atomic>
 #include <exception>
+#include <functional>
 #include <memory>
 #include <optional>
 
@@ -21,10 +25,10 @@ namespace tsuzuku {
 struct LoadedPage {
     VfsPath path;
     // The whole image, upright, with what was learned on the way; nothing when
-    // it failed.
+    // it failed. Its pixels are let go once it is shown scaled down from the
+    // cache (M8, docs/milestones/M8-cache-and-timing.md, 快取的內容): null then.
     std::optional<LoadedImage> image;
-    // Its size, upright: also once the whole image is let go (a page kept in
-    // the cache, docs/milestones/M8-cache-and-timing.md, 快取的內容).
+    // Its size, upright: also once the whole image is let go.
     QSize size;
     std::optional<LoadError> error;  // why it failed
     // The image scaled down to the size it is shown at, as the geometry given
@@ -36,15 +40,16 @@ struct LoadedPage {
     double scale_ms = 0.0;
 };
 
-// Loads the page of the preview in the background (docs/milestones/
-// M7-preview-mode.md, 載入與繪製): reads the file on a reading thread of the
-// TaskScheduler, decodes it on a decoding thread and scales it down there to
-// the size it is shown at, so that the main thread only draws it 1:1. Its
-// tasks come before the thumbnails' (Priority::Current). One page at a time:
-// loading a page drops the page and the scaling asked for before, and scaling
-// again (the window, the zoom or the turn changed) drops the scaling before;
-// what was dropped never arrives. Each page's times are logged at the debug
-// level. Use it from the main thread.
+// Loads the pages of the preview in the background (docs/milestones/
+// M7-preview-mode.md, 載入與繪製; M8-cache-and-timing.md, 預載): reads each file
+// on a reading thread of the TaskScheduler, decodes it on a decoding thread
+// and scales it down there to the size it is shown at, so that the main thread
+// only draws it 1:1. The page shown comes first (Priority::Current), then the
+// pages preloaded around it (Priority::Preload), then the thumbnails. One page
+// shown at a time: loading a page drops the page and the scaling asked for
+// before, and scaling again (the window, the zoom or the turn changed) drops
+// the scaling before; what was dropped never arrives. Each page's times are
+// logged at the debug level. Use it from the main thread.
 class PageLoader : public QObject {
     Q_OBJECT
 
@@ -57,18 +62,45 @@ public:
 
     // Loads the page at path: reads and decodes it, then scales it down as
     // geometry (its viewport and display mode) shows it once its page is the
-    // image. PageLoaded() follows.
+    // image. PageLoaded() follows. A page being preloaded for the same
+    // viewport and display mode, read or decoded already, is not loaded
+    // again: it arrives as the page, as preloaded.
     void Load(const VfsPath& path, const PageGeometry& geometry);
+    // Hands page over as loaded (from the cache): PageLoaded() follows from
+    // the event loop, as after Load(), unless another page is asked for
+    // first.
+    void Deliver(const LoadedPage& page);
+    // Loads the whole image of the page at path, not scaled: a page shown
+    // from the cache has only its scaled image, until it is zoomed, turned or
+    // shown at another size (M8, 方案 B). OriginalLoaded() follows. Asking for
+    // another drops the one asked for before.
+    void LoadOriginal(const VfsPath& path);
     // Scales image, turned by quarter_turns quarters clockwise, to size (the
     // page as shown, turned). PageScaled() follows.
     void Scale(const QImage& image, int quarter_turns, QSize size);
-    // Drops all the work: nothing arrives.
+    // Drops all the work, the preloading too: nothing arrives.
     void Cancel();
     // Drops the scaling asked for, not the loading: the page it was for is
     // no longer shown.
     void CancelScale();
-    // A page asked for by Load() has not arrived yet.
+    // A page asked for by Load() or Deliver() has not arrived yet.
     bool IsLoading() const { return loading_; }
+    bool IsLoadingOriginal() const { return original_token_ != nullptr; }
+
+    // Preloads the pages at paths, nearest first (M8, 預載): as Load() does,
+    // after the page shown and before the thumbnails. A page shown scaled
+    // down keeps only its scaled image. PagePreloaded() follows for each.
+    // Replaces the pages asked for before: those being read or decoded
+    // already finish, unless they are asked for again at another size; those
+    // still waiting are dropped, and queued again in the new order when they
+    // are still asked for.
+    void Preload(const QList<VfsPath>& paths, const PageGeometry& geometry);
+    // Whether the page at path is being preloaded: asked for, not arrived.
+    bool IsPreloading(const VfsPath& path) const { return preloads_.contains(path); }
+    // Drops the pages being preloaded, also those read or decoded already,
+    // which may be of files changed since (refreshing, the location listed
+    // again); not the one Load() waits for.
+    void CancelPreloads();
 
     // Decodes data, the file read for page.path, into page, then scales it
     // down as geometry shows it once its page is the image, with the times:
@@ -78,34 +110,59 @@ public:
                                QByteArray data, LoadedPage& page);
 
 signals:
-    // The page Load() asked for: loaded, or why it failed.
+    // The page Load() or Deliver() asked for: loaded, or why it failed.
     void PageLoaded(const tsuzuku::LoadedPage& page);
+    // A page Preload() asked for.
+    void PagePreloaded(const tsuzuku::LoadedPage& page);
+    // The whole image LoadOriginal() asked for, or why it failed.
+    void OriginalLoaded(const tsuzuku::LoadedPage& page);
     // The image Scale() asked for, turned and scaled, with quarter_turns and
     // size as asked, and the milliseconds it took; null when memory ran out.
     void PageScaled(const QImage& image, int quarter_turns, QSize size, double ms);
 
 private:
     struct Receiver;
+    // A page being preloaded, for geometry.
+    struct Preloading {
+        int id = 0;
+        TaskTokenPtr token;
+        std::shared_ptr<std::atomic<bool>> started;  // its file is being read, or decoded
+        PageGeometry geometry;
+    };
+    // Gets a page loaded, or failed, on the thread that loaded it.
+    using Done = std::function<void(LoadedPage)>;
 
     // image turned by quarter_turns quarters clockwise and scaled to size (as
     // turned) with Qt's smooth scaling; null when memory runs out.
     static QImage TurnAndScale(const QImage& image, int quarter_turns, QSize size);
+    // Whether a new page is shown at the same size by both: the same
+    // viewport and display mode.
+    static bool SameFit(const PageGeometry& a, const PageGeometry& b);
 
-    // Hand the results of the tasks to the loader, if it still exists. Any
-    // thread.
-    static void PostLoaded(const std::shared_ptr<Receiver>& receiver, int generation,
-                           LoadedPage page);
-    // Hands over a failure from an exception in a task (null when it was not
-    // a std::exception), so that the page does not stay loading. Never throws.
-    static void PostLoadFailure(const std::shared_ptr<Receiver>& receiver, int generation,
-                                const VfsPath& path, LoadError::Stage stage,
-                                const std::exception* exception) noexcept;
-    static void PostScaled(const std::shared_ptr<Receiver>& receiver, int generation, QImage image,
-                           int quarter_turns, QSize size, double ms) noexcept;
-    void OnLoaded(int generation, LoadedPage page);
+    // Reads path on a reading thread, then decodes and scales it as geometry
+    // shows it on a decoding thread, at priority, as the job of token; done
+    // gets the page, or a failure (also from an exception). started, if any,
+    // is set once the file is being read.
+    void Submit(TaskScheduler::Priority priority, const TaskTokenPtr& token, const VfsPath& path,
+                const PageGeometry& geometry, std::shared_ptr<std::atomic<bool>> started,
+                Done done);
+    // Hands a failure from an exception (null when it was not a
+    // std::exception) to done. Never throws.
+    static void Fail(const Done& done, const VfsPath& path, LoadError::Stage stage,
+                     const std::exception* exception) noexcept;
+    // Calls call(loader) on the loader's thread, if it still exists. Any
+    // thread; never throws.
+    template <typename Call>
+    static void Post(const std::shared_ptr<Receiver>& receiver, Call call) noexcept;
+    void StartPreload(const VfsPath& path, const PageGeometry& geometry);
+
+    void OnLoaded(int generation, const LoadedPage& page, bool delivered);
+    void OnPreloaded(int id, const LoadedPage& page);
+    void OnOriginal(int generation, const LoadedPage& page);
     void OnScaled(int generation, const QImage& image, int quarter_turns, QSize size, double ms);
-    // Drop the loading (the scaling) asked for: its result no longer arrives.
+    // Drop the work asked for: its result no longer arrives.
     void DropLoad();
+    void DropOriginal();
     void DropScale();
 
     const ImageLoader& loader_;
@@ -113,10 +170,16 @@ private:
     std::shared_ptr<Receiver> receiver_;
     // Only the results of the work asked for last arrive.
     int load_generation_ = 0;
+    int original_generation_ = 0;
     int scale_generation_ = 0;
     TaskTokenPtr load_token_;
+    TaskTokenPtr original_token_;
     TaskTokenPtr scale_token_;
     bool loading_ = false;
+    QHash<VfsPath, Preloading> preloads_;
+    int last_preload_id_ = 0;
+    // A page being preloaded that Load() asked for: it arrives as the page.
+    VfsPath awaited_;
 };
 
 }  // namespace tsuzuku

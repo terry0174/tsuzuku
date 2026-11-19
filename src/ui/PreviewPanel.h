@@ -16,6 +16,7 @@
 #include "core/KeyAction.h"
 #include "core/PageGeometry.h"
 #include "core/ReadingDirection.h"
+#include "image/ImageCache.h"
 #include "image/PageLoader.h"
 #include "ui/DebugOverlay.h"
 #include "vfs/VfsNode.h"
@@ -161,6 +162,21 @@ public:
     void SetClickToTurn(bool turn) { click_to_turn_ = turn; }
     bool GetClickToTurn() const { return click_to_turn_; }
 
+    // The pages kept in memory and preloaded (docs/milestones/
+    // M8-cache-and-timing.md, 快取的內容、預載、快取的釋放): a page turned to
+    // from the cache shows at once. The pages preloaded on each side of the
+    // page shown, 0-10 (cache.preload_pages): none unless set.
+    void SetPreloadPages(int pages);
+    int GetPreloadPages() const { return preload_pages_; }
+    // How much memory the pages kept may take (cache.memory_limit_mb).
+    void SetCacheMaxBytes(qint64 bytes);
+    // Lets every page kept go (refreshing; Reload() does it too).
+    void ClearCache();
+    const ImageCache& GetCache() const { return cache_; }
+    // The pages around the page shown that the cache keeps, nearest first:
+    // those preloaded (tests).
+    const QList<int>& GetPreloadedPages() const { return preloaded_; }
+
     // The debug overlay (F12, docs/milestones/M8-cache-and-timing.md, 圖 1)
     // in the top left corner of the page: hidden unless set.
     void SetDebugOverlayVisible(bool visible);
@@ -222,6 +238,8 @@ private:
     void OnLocationChanged();
     void OnItemsReady();
     void OnPageLoaded(const LoadedPage& page);
+    void OnPagePreloaded(const LoadedPage& page);
+    void OnOriginalLoaded(const LoadedPage& page);
     void OnPageScaled(const QImage& image, int quarter_turns, QSize size, double ms);
     void OnLoadingDelayElapsed();
     // A notice shown for a while is over: "Loading…" when the page asked
@@ -260,8 +278,28 @@ private:
     bool CanPan() const;
     // A hand over a page that can be dragged; closed while dragging.
     void UpdateCursor();
-    // Loads path_ for the viewport as it is.
+    // Loads path_ for the viewport as it is, or hands it over from the cache.
     void Load();
+    // How the pages are loaded: for the viewport as it is (none before the
+    // panel is shown, and the pages come whole) and the display mode.
+    PageGeometry GetLoadGeometry() const;
+    // The page at index from the cache, when it is there as it is shown now;
+    // used (the most recently) unless only looked at.
+    const LoadedPage* FindCached(int index, bool use);
+    // Keeps page, the page shown as loaded, in the cache as it is drawn.
+    void CachePage(const LoadedPage& page);
+    // The pages listed are the pages the cache may keep.
+    void RetainCached();
+    // The pages around the page shown, nearest first: the next, the one
+    // before, the next ones, those before.
+    QList<int> GetPreloadOrder() const;
+    // Asks for the pages around the page shown that the cache does not have
+    // as they are shown now, as many as fit in it with the page shown, and
+    // keeps them in it.
+    void Preload();
+    // The whole image of a page shown from the cache, scaled down: zoomed,
+    // turned or shown at another size, it is drawn from it (方案 B).
+    void RequestOriginal();
     // The viewport changed: the page is placed again, and scaled again when
     // needed.
     void UpdateViewport();
@@ -326,6 +364,11 @@ private:
     QLabel* error_detail_ = nullptr;
     QSet<VfsPath> reported_;           // the pages that failed at this location, reported once
     std::optional<QRect> kept_place_;  // KeepPagePlace(), in the window's coordinates
+    ImageCache cache_;
+    int preload_pages_ = 0;
+    QList<int> preloaded_;             // the pages around the page shown that the cache keeps
+    QTimer preload_delay_;             // the viewport or the display mode changed
+    VfsPath original_path_;            // the page whose whole image was asked for last
     DebugOverlay* overlay_ = nullptr;  // over the viewport, in its top left corner
     bool overlay_visible_ = false;
     ThumbnailService* thumbnail_service_ = nullptr;

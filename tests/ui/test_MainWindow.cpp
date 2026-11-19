@@ -2578,7 +2578,7 @@ void TestMainWindow::debugOverlay_onInSettings_isShownInThePreviewMode()
     QVERIFY(overlay->isVisible());
     QTRY_VERIFY(overlay->GetLines().value(0).startsWith(QStringLiteral("001.png")));
     // The thumbnails' cache too.
-    QVERIFY2(overlay->GetLines().last().startsWith(QStringLiteral("Thumbnail cache ")),
+    QVERIFY2(overlay->GetLines().last().contains(QStringLiteral("Thumbnail cache ")),
              qPrintable(overlay->GetLines().last()));
     // Changed in the settings while running.
     settings_->SetShowDebugOverlay(false);

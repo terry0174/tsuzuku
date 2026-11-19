@@ -74,6 +74,8 @@ public:
 
     bool HasPage() const { return !image_size_.isEmpty(); }
     QSize GetImageSize() const { return image_size_; }
+    QSize GetViewport() const { return viewport_; }
+    qreal GetDevicePixelRatio() const { return device_pixel_ratio_; }
     DisplayMode GetDisplayMode() const { return mode_; }
     ReadingDirection GetReadingDirection() const { return direction_; }
     bool IsZoomedManually() const { return manual_; }
