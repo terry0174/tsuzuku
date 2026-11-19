@@ -50,6 +50,7 @@ private:
     void OnBrowseProgram();
 
     Settings& settings_;
+    KeyboardShortcutManager* shortcuts_;  // null without the shortcuts tab
     QString running_language_;
     QTabWidget* tabs_ = nullptr;
     QLabel* language_note_ = nullptr;

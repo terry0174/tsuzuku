@@ -41,6 +41,7 @@ private slots:
     void preview_changes_areWrittenAndSignalled();
     void fileOperations_changes_areWrittenAndSignalled();
     void advanced_changes_areWrittenAndSignalled();
+    void advanced_caches_sayWhatTheyKeep();
     void slider_dragging_appliesOnlyOnRelease();
     void slider_keyboard_appliesAtOnce();
     void slider_valueBetweenSteps_isShownUntilMoved();
@@ -361,6 +362,9 @@ void TestSettingsDialog::controls_showTheSettings()
     settings_->SetReadThreadCount(1);
     settings_->SetThreadCount(6);
     settings_->SetThumbnailMemoryLimitMb(1024);
+    settings_->SetPageMemoryLimitMb(512);
+    settings_->SetPreloadPages(5);
+    settings_->SetShowDebugOverlay(true);
     settings_->SetUseTrash(false);
     settings_->SetMaxImageMegapixels(500);
     settings_->SetLogLevel(LogLevel::Debug);
@@ -388,6 +392,9 @@ void TestSettingsDialog::controls_showTheSettings()
     QCOMPARE(Find<QLabel>(dialog, "readThreadsValue")->text(), QStringLiteral("1"));
     QCOMPARE(Find<QLabel>(dialog, "decodeThreadsValue")->text(), QStringLiteral("6"));
     QCOMPARE(Find<QLabel>(dialog, "thumbnailMemoryValue")->text(), QStringLiteral("1024 MB"));
+    QCOMPARE(Find<QLabel>(dialog, "pageMemoryValue")->text(), QStringLiteral("512 MB"));
+    QCOMPARE(Find<QLabel>(dialog, "preloadPagesValue")->text(), QStringLiteral("5"));
+    QVERIFY(Find<QCheckBox>(dialog, "debugOverlayCheck")->isChecked());
     QCOMPARE(Find<QComboBox>(dialog, "deleteMethodCombo")->currentData(), QVariant(false));
     QCOMPARE(Find<QLabel>(dialog, "maxMegapixelsValue")->text(), QStringLiteral("500 megapixels"));
     QCOMPARE(Find<QComboBox>(dialog, "logLevelCombo")->currentData().toInt(),
@@ -489,6 +496,14 @@ void TestSettingsDialog::advanced_changes_areWrittenAndSignalled()
              QStringLiteral("Automatic (%1)").arg(std::max(QThread::idealThreadCount(), 1)));
     Find<QSlider>(dialog, "thumbnailMemorySlider")->setValue(6);  // 4096
     QCOMPARE(settings_->GetThumbnailMemoryLimitMb(), 4096);
+    // M8 (docs/milestones/M8-cache-and-timing.md, 圖 2).
+    Find<QSlider>(dialog, "pageMemorySlider")->setValue(0);  // 64
+    QCOMPARE(settings_->GetPageMemoryLimitMb(), 64);
+    QCOMPARE(Find<QLabel>(dialog, "pageMemoryValue")->text(), QStringLiteral("64 MB"));
+    Find<QSlider>(dialog, "preloadPagesSlider")->setValue(0);  // none
+    QCOMPARE(settings_->GetPreloadPages(), 0);
+    Find<QSlider>(dialog, "preloadPagesSlider")->setValue(10);
+    QCOMPARE(settings_->GetPreloadPages(), 10);
     Choose(Find<QComboBox>(dialog, "deleteMethodCombo"), false);  // for good
     QVERIFY(!settings_->GetUseTrash());
     Find<QSlider>(dialog, "maxMegapixelsSlider")->setValue(0);  // 10
@@ -497,7 +512,33 @@ void TestSettingsDialog::advanced_changes_areWrittenAndSignalled()
     QCOMPARE(settings_->GetLogLevel(), LogLevel::Warning);
     Find<QSlider>(dialog, "maxLogFilesSlider")->setValue(6);  // 100
     QCOMPARE(settings_->GetMaxLogFiles(), 100);
-    QCOMPARE(changed.count(), 8);
+    Find<QCheckBox>(dialog, "debugOverlayCheck")->setChecked(true);
+    QVERIFY(settings_->GetShowDebugOverlay());
+    QCOMPARE(changed.count(), 12);
+}
+
+void TestSettingsDialog::advanced_caches_sayWhatTheyKeep()
+{
+    // 圖 2: the two caches told apart, and the overlay's key.
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+    QCOMPARE(Find<QSlider>(dialog, "thumbnailMemorySlider")->value(), 1);  // 128, the default
+    QCOMPARE(Find<QLabel>(dialog, "pageMemoryValue")->text(), QStringLiteral("256 MB"));
+    QCOMPARE(Find<QLabel>(dialog, "preloadPagesValue")->text(), QStringLiteral("3"));
+    QStringList notes;
+    for (const QLabel* label : dialog.findChildren<QLabel*>()) {
+        notes << label->text();
+    }
+    QVERIFY(
+        notes.contains(QStringLiteral("Thumbnails in the thumbnail mode and on the page slider.")));
+    QVERIFY(notes.contains(QStringLiteral("Pages kept in the preview mode.")));
+    QVERIFY(notes.contains(QStringLiteral("On each side of the page shown; 0 for none.")));
+    const QString key = KeyboardShortcutManager::GetDefaultShortcut(KeyContext::Global,
+                                                                    KeyAction::ToggleDebugOverlay)
+                            .toString(QKeySequence::NativeText);
+    QVERIFY2(
+        notes.contains(QStringLiteral("%1: what each page takes, in the preview mode.").arg(key)),
+        qPrintable(notes.join(u'\n')));
+    QVERIFY(!Find<QCheckBox>(dialog, "debugOverlayCheck")->isChecked());
 }
 
 void TestSettingsDialog::slider_dragging_appliesOnlyOnRelease()
@@ -664,6 +705,9 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     settings_->SetReadThreadCount(4);
     settings_->SetThreadCount(8);
     settings_->SetThumbnailMemoryLimitMb(1024);
+    settings_->SetPageMemoryLimitMb(1024);
+    settings_->SetPreloadPages(7);
+    settings_->SetShowDebugOverlay(true);
     settings_->SetUseTrash(false);
     settings_->SetMaxImageMegapixels(500);
     settings_->SetLogLevel(LogLevel::Debug);
@@ -709,6 +753,9 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     QCOMPARE(settings_->GetReadThreadCount(), defaults.GetReadThreadCount());
     QCOMPARE(settings_->GetThreadCount(), defaults.GetThreadCount());
     QCOMPARE(settings_->GetThumbnailMemoryLimitMb(), defaults.GetThumbnailMemoryLimitMb());
+    QCOMPARE(settings_->GetPageMemoryLimitMb(), defaults.GetPageMemoryLimitMb());
+    QCOMPARE(settings_->GetPreloadPages(), defaults.GetPreloadPages());
+    QCOMPARE(settings_->GetShowDebugOverlay(), defaults.GetShowDebugOverlay());
     QCOMPARE(settings_->GetUseTrash(), defaults.GetUseTrash());
     QVERIFY(Find<QCheckBox>(dialog, "confirmTrashCheck")->isEnabled());
     QCOMPARE(settings_->GetMaxImageMegapixels(), defaults.GetMaxImageMegapixels());
@@ -718,7 +765,7 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     // The shortcuts have "Reset All" on their own tab.
     QCOMPARE(shortcuts_->GetShortcut(KeyContext::ThumbnailMode, KeyAction::SelectAll),
              QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_A));
-    QVERIFY(changed.count() >= 23);
+    QVERIFY(changed.count() >= 26);
     // At the defaults already: nothing changes.
     changed.clear();
     for (const char* name : {"appearanceDefaults", "thumbnailsDefaults", "previewDefaults",

@@ -24,6 +24,7 @@
 #include <span>
 #include <utility>
 
+#include "core/KeyboardShortcutManager.h"
 #include "core/SettingSteps.h"
 #include "core/Settings.h"
 #include "diagnostics/LogCategories.h"
@@ -174,7 +175,10 @@ QPushButton* AddRestoreButton(QWidget* page, const QString& name)
 
 SettingsDialog::SettingsDialog(Settings& settings, const QString& running_language,
                                KeyboardShortcutManager* shortcuts, QWidget* parent)
-    : QDialog(parent), settings_(settings), running_language_(running_language)
+    : QDialog(parent),
+      settings_(settings),
+      shortcuts_(shortcuts),
+      running_language_(running_language)
 {
     setWindowTitle(tr("Settings"));
     tabs_ = new QTabWidget(this);
@@ -546,6 +550,28 @@ QWidget* SettingsDialog::CreateAdvancedPage()
         },
         page);
     form->addRow(tr("Thumbnail &memory:"), memory);
+    // The two caches told apart (docs/milestones/M8-cache-and-timing.md, 圖 2).
+    form->addRow(QString(),
+                 Note(tr("Thumbnails in the thumbnail mode and on the page slider."), page));
+    auto* page_memory = new StepSlider(
+        QStringLiteral("pageMemory"), kPageMemoryLimitMbSteps, settings_.GetPageMemoryLimitMb(),
+        [](int megabytes) { return tr("%1 MB").arg(megabytes); },
+        [this](int megabytes) {
+            settings_.SetPageMemoryLimitMb(megabytes);
+            Changed("cache.memory_limit_mb", QString::number(megabytes));
+        },
+        page);
+    form->addRow(tr("Pa&ge memory:"), page_memory);
+    form->addRow(QString(), Note(tr("Pages kept in the preview mode."), page));
+    auto* preload = new StepSlider(
+        QStringLiteral("preloadPages"), kPreloadPagesSteps, settings_.GetPreloadPages(), number,
+        [this](int pages) {
+            settings_.SetPreloadPages(pages);
+            Changed("cache.preload_pages", QString::number(pages));
+        },
+        page);
+    form->addRow(tr("Pages pr&eloaded:"), preload);
+    form->addRow(QString(), Note(tr("On each side of the page shown; 0 for none."), page));
 
     auto* pixels = new StepSlider(
         QStringLiteral("maxMegapixels"), kMaxImageMegapixelsSteps,
@@ -601,11 +627,32 @@ QWidget* SettingsDialog::CreateAdvancedPage()
     form->addRow(tr("Log &files kept:"), logs);
     form->addRow(QString(), Note(tr("Takes effect the next time Tsuzuku starts."), page));
 
+    // The debug overlay (M8), also shown and hidden with its key.
+    auto* overlay = new QCheckBox(tr("Show the debug o&verlay"), page);
+    overlay->setObjectName(QStringLiteral("debugOverlayCheck"));
+    overlay->setChecked(settings_.GetShowDebugOverlay());
+    connect(overlay, &QCheckBox::toggled, this, [this](bool show) {
+        settings_.SetShowDebugOverlay(show);
+        Changed("diagnostics.show_debug_overlay",
+                show ? QStringLiteral("true") : QStringLiteral("false"));
+    });
+    form->addRow(QString(), overlay);
+    const QKeySequence key =
+        shortcuts_ != nullptr
+            ? shortcuts_->GetShortcut(KeyContext::Global, KeyAction::ToggleDebugOverlay)
+            : KeyboardShortcutManager::GetDefaultShortcut(KeyContext::Global,
+                                                          KeyAction::ToggleDebugOverlay);
+    form->addRow(QString(),
+                 Note(key.isEmpty() ? tr("What each page takes, in the preview mode.")
+                                    : tr("%1: what each page takes, in the preview mode.")
+                                          .arg(key.toString(QKeySequence::NativeText)),
+                      page));
+
     // The values as wide as the widest of the page, so that the sliders line
     // up; again when the font changes. The size of the interface comes with
     // the style sheet when the controls are shown, one after another: each
     // aligns them all, the last with every new font.
-    const QList<StepSlider*> sliders{read, decode, memory, pixels, logs};
+    const QList<StepSlider*> sliders{read, decode, memory, page_memory, preload, pixels, logs};
     align_values_ = [sliders] {
         int widest = 0;
         for (const StepSlider* slider : sliders) {
@@ -620,17 +667,21 @@ QWidget* SettingsDialog::CreateAdvancedPage()
     }
     align_values_();
 
-    connect(AddRestoreButton(page, QStringLiteral("advancedDefaults")), &QPushButton::clicked, this,
-            [read, decode, memory, pixels, delete_method, level, logs] {
-                const Settings defaults{QString()};  // never loaded: every value is the default
-                read->SetValue(defaults.GetReadThreadCount());
-                decode->SetValue(defaults.GetThreadCount());
-                memory->SetValue(defaults.GetThumbnailMemoryLimitMb());
-                pixels->SetValue(defaults.GetMaxImageMegapixels());
-                delete_method->setCurrentIndex(delete_method->findData(defaults.GetUseTrash()));
-                level->setCurrentIndex(level->findData(static_cast<int>(defaults.GetLogLevel())));
-                logs->SetValue(defaults.GetMaxLogFiles());
-            });
+    connect(
+        AddRestoreButton(page, QStringLiteral("advancedDefaults")), &QPushButton::clicked, this,
+        [read, decode, memory, page_memory, preload, pixels, delete_method, level, logs, overlay] {
+            const Settings defaults{QString()};  // never loaded: every value is the default
+            read->SetValue(defaults.GetReadThreadCount());
+            decode->SetValue(defaults.GetThreadCount());
+            memory->SetValue(defaults.GetThumbnailMemoryLimitMb());
+            page_memory->SetValue(defaults.GetPageMemoryLimitMb());
+            preload->SetValue(defaults.GetPreloadPages());
+            pixels->SetValue(defaults.GetMaxImageMegapixels());
+            delete_method->setCurrentIndex(delete_method->findData(defaults.GetUseTrash()));
+            level->setCurrentIndex(level->findData(static_cast<int>(defaults.GetLogLevel())));
+            logs->SetValue(defaults.GetMaxLogFiles());
+            overlay->setChecked(defaults.GetShowDebugOverlay());
+        });
     return page;
 }
 
