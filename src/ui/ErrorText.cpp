@@ -19,11 +19,18 @@ QString ReasonText(const LoadError& error)
                 return QCoreApplication::translate("ErrorText", "The file is too large");
             case VfsError::Kind::Unsupported:
                 return QCoreApplication::translate("ErrorText", "Not supported yet");
-            case VfsError::Kind::NotAFolder:
             case VfsError::Kind::Corrupt:
+                return QCoreApplication::translate("ErrorText", "Corrupt archive");
             case VfsError::Kind::DataCorrupt:
+                return QCoreApplication::translate("ErrorText", "Corrupt data in the archive");
             case VfsError::Kind::Encrypted:
+                // Passwords come in M17.
+                return QCoreApplication::translate("ErrorText",
+                                                   "Encrypted: passwords are not supported yet");
             case VfsError::Kind::UnsupportedMethod:
+                // The detail names the method, e.g. "Deflate64 (method 9)".
+                return QCoreApplication::translate("ErrorText", "Compression method not supported");
+            case VfsError::Kind::NotAFolder:
             case VfsError::Kind::Other:
                 break;
         }

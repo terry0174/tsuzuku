@@ -240,6 +240,14 @@ ThumbnailModel::ThumbnailState ThumbnailModel::StateOf(const VfsNode& node,
 QString ThumbnailModel::ToolTipOf(const VfsNode& node, const Thumbnail* thumbnail) const
 {
     QStringList lines{node.name};
+    if (!node.undecoded_name.isEmpty()) {
+        // A name in an archive with bytes that could not be decoded: they
+        // are U+FFFD in the name; the bytes as stored, to look into
+        // (docs/milestones/M9-zip-cbz.md, 檔名的編碼).
+        lines << tr("The name cannot be decoded as %1: %2")
+                     .arg(node.name_encoding,
+                          QString::fromLatin1(node.undecoded_name.toHex(' ').toUpper()));
+    }
     if (thumbnail != nullptr && thumbnail->error) {
         const LoadError& error = *thumbnail->error;
         if (node.IsContainer() && error.path != node.path) {

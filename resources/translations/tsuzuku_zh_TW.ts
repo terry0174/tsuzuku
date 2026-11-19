@@ -47,38 +47,58 @@
         <translation>尚未支援</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="30"/>
-        <location filename="../../src/ui/ErrorText.cpp" line="34"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="23"/>
+        <source>Corrupt archive</source>
+        <translation>壓縮檔損毀</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/ErrorText.cpp" line="25"/>
+        <source>Corrupt data in the archive</source>
+        <translation>壓縮檔中的資料損毀</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/ErrorText.cpp" line="28"/>
+        <source>Encrypted: passwords are not supported yet</source>
+        <translation>加密的項目，還不支援密碼</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/ErrorText.cpp" line="32"/>
+        <source>Compression method not supported</source>
+        <translation>不支援的壓縮方式</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/ErrorText.cpp" line="37"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="41"/>
         <source>Cannot read the file</source>
         <translation>無法讀取檔案</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="36"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="43"/>
         <source>Unknown format</source>
         <translation>無法辨識的格式</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="38"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="45"/>
         <source>Format not supported</source>
         <translation>不支援的格式</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="40"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="47"/>
         <source>More pixels than the limit</source>
         <translation>超過像素上限</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="42"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="49"/>
         <source>Corrupt file</source>
         <translation>檔案損毀</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="44"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="51"/>
         <source>Out of memory</source>
         <translation>記憶體不足</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="48"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="55"/>
         <source>Other error</source>
         <translation>其他錯誤</translation>
     </message>
@@ -2022,21 +2042,26 @@
     <name>tsuzuku::ThumbnailModel</name>
     <message>
         <location filename="../../src/ui/ThumbnailModel.cpp" line="247"/>
+        <source>The name cannot be decoded as %1: %2</source>
+        <translation>檔名無法以 %1 解碼：%2</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/ThumbnailModel.cpp" line="255"/>
         <source>Cannot read the cover %1: %2</source>
         <translation>無法讀取封面 %1：%2</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ThumbnailModel.cpp" line="249"/>
+        <location filename="../../src/ui/ThumbnailModel.cpp" line="257"/>
         <source>Cannot open: %1</source>
         <translation>無法開啟：%1</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ThumbnailModel.cpp" line="251"/>
+        <location filename="../../src/ui/ThumbnailModel.cpp" line="259"/>
         <source>Cannot read: %1</source>
         <translation>無法讀取：%1</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ThumbnailModel.cpp" line="259"/>
+        <location filename="../../src/ui/ThumbnailModel.cpp" line="267"/>
         <source>Warnings:</source>
         <translation>解碼時有警告：</translation>
     </message>

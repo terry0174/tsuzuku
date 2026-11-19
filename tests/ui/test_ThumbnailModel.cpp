@@ -41,6 +41,7 @@ private slots:
     void toolTip_brokenImage_saysWhyAndWhatFormat();
     void toolTip_folderWithBrokenCover_namesTheCover();
     void toolTip_warnings_areListed();
+    void toolTip_undecodableName_listsItsBytes();
     void setThumbnailBox_otherBox_isLoadingAgainInEveryRow();
     void setCutPaths_marksThoseItems();
 };
@@ -447,6 +448,21 @@ void TestThumbnailModel::toolTip_folderWithBrokenCover_namesTheCover()
     QCOMPARE(lines.size(), 4);
     QCOMPARE(lines[0], QStringLiteral("壞的"));
     QCOMPARE(lines[1], QStringLiteral("Cannot read the cover 001.jpg: Corrupt file"));
+}
+
+void TestThumbnailModel::toolTip_undecodableName_listsItsBytes()
+{
+    // A name in an archive that could not be decoded completely: the bytes
+    // as stored, and the encoding tried (docs/milestones/M9-zip-cbz.md).
+    VfsNode node =
+        Node(QString(QChar::ReplacementCharacter) + QStringLiteral(" bad.jpg"), NodeKind::Image);
+    node.undecoded_name = QByteArray("\x81 bad.jpg");
+    node.name_encoding = QStringLiteral("Shift-JIS");
+    ThumbnailModel model;
+    model.SetNodes({node});
+    const QString tip = model.data(model.index(0), Qt::ToolTipRole).toString();
+    QCOMPARE(tip.split(u'\n').value(1),
+             QStringLiteral("The name cannot be decoded as Shift-JIS: 81 20 62 61 64 2E 6A 70 67"));
 }
 
 void TestThumbnailModel::toolTip_warnings_areListed()

@@ -72,8 +72,17 @@ void TestErrorText::reasonText_readFailure_namesWhyItWasNotRead_data()
     QTest::newRow("a folder") << int(VfsError::Kind::NotAFile) << QStringLiteral("Not a file");
     QTest::newRow("too large") << int(VfsError::Kind::TooLarge)
                                << QStringLiteral("The file is too large");
-    QTest::newRow("in an archive")
+    QTest::newRow("archive format")
         << int(VfsError::Kind::Unsupported) << QStringLiteral("Not supported yet");
+    // Entries of archives (docs/milestones/M9-zip-cbz.md, 錯誤).
+    QTest::newRow("corrupt archive")
+        << int(VfsError::Kind::Corrupt) << QStringLiteral("Corrupt archive");
+    QTest::newRow("corrupt data") << int(VfsError::Kind::DataCorrupt)
+                                  << QStringLiteral("Corrupt data in the archive");
+    QTest::newRow("encrypted") << int(VfsError::Kind::Encrypted)
+                               << QStringLiteral("Encrypted: passwords are not supported yet");
+    QTest::newRow("compression method") << int(VfsError::Kind::UnsupportedMethod)
+                                        << QStringLiteral("Compression method not supported");
     QTest::newRow("other") << int(VfsError::Kind::Other) << QStringLiteral("Cannot read the file");
 }
 
