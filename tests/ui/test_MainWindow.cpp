@@ -47,6 +47,7 @@
 #include "image/ThumbnailService.h"
 #include "ui/Appearance.h"
 #include "ui/DebugOverlay.h"
+#include "ui/ElidedLabel.h"
 #include "ui/MainWindow.h"
 #include "ui/PageSliderPreview.h"
 #include "ui/PreviewPanel.h"
@@ -157,12 +158,21 @@ private slots:
     void previewMode_entering_scalesThePageForTheRoomLeftByThePageSlider();
     void previewMode_pageSliderDragged_showsThePageWhenLetGo();
     void previewMode_pageSliderClicked_goesThereWithTheFirstPageOnTheLeft();
-    void previewMode_goToPage_ctrlGOrThePageNumberOpensTheDialog();
+    void previewMode_goToPage_keysMoveTheSliderUntilEnter();
+    void previewMode_goToPage_escOrTheFocusElsewhere_cancels();
+    void previewMode_goToPage_autoHiddenBottomBar_isShownMeanwhile();
+    void previewMode_goToPage_sliderThumbnailsOff_movesOnlyTheHandle();
+    void previewMode_goToPage_sliderPressed_theMouseTakesOver();
+    void previewMode_goToPage_otherWindowActive_cancels();
+    void previewMode_goToPage_fullScreen_cancels();
+    void previewMode_goToPage_bottomBarHiddenAgain_cancels();
+    void previewMode_goToPage_windowResized_cancels();
+    void previewMode_goToPage_fileOperationKeys_doNothing();
     void previewMode_pageSliderPressed_showsThumbnailsAgainstIt();
     void previewMode_escapeWhileDraggingTheSlider_cancelsWithoutLeaving();
     void previewMode_sliderThumbnailsOff_areNotShown();
     void previewMode_leftWhileDraggingTheSlider_endsTheDrag();
-    void previewMode_goToPageWhileDraggingTheSlider_endsTheDrag();
+    void previewMode_goToPageWhileDraggingTheSliderOrOnOnePage_doesNothing();
     void previewMode_otherWindowWhileDraggingTheSlider_endsTheDrag();
     void previewMode_relistedWhileDraggingTheSlider_endsTheDrag();
     void previewMode_wheelOverThePageSlider_turnsThePages();
@@ -278,31 +288,6 @@ private:
     static QSlider* Slider(MainWindow& window)
     {
         return window.findChild<QSlider*>(QStringLiteral("pageSlider"));
-    }
-    // What the go-to-page dialog showed, once it opened: the page in it.
-    struct DialogSeen {
-        bool opened = false;
-        int page = 0;
-    };
-    // Answers the go-to-page dialog that is about to open: goes to page, or
-    // cancels for 0.
-    static void AnswerGoToPage(MainWindow& window, DialogSeen& seen, int page)
-    {
-        QTimer::singleShot(0, &window, [&seen, page] {
-            auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
-            seen.opened = dialog != nullptr;
-            if (dialog == nullptr) {
-                return;
-            }
-            auto* spin_box = dialog->findChild<QSpinBox*>(QStringLiteral("pageSpinBox"));
-            seen.page = spin_box->value();
-            if (page > 0) {
-                spin_box->setValue(page);
-                dialog->accept();
-            } else {
-                dialog->reject();
-            }
-        });
     }
     // Lists folder (in the test data) and waits until it is shown.
     void NavigateAndWait(MainWindow& window, const QString& folder);
@@ -1670,34 +1655,307 @@ void TestMainWindow::previewMode_pageSliderClicked_goesThereWithTheFirstPageOnTh
     QCOMPARE(slider->value(), 4);
 }
 
-void TestMainWindow::previewMode_goToPage_ctrlGOrThePageNumberOpensTheDialog()
+void TestMainWindow::previewMode_goToPage_keysMoveTheSliderUntilEnter()
+{
+    // docs/milestones/M9.5-keyboard.md, 跳頁: Ctrl+G operates the page slider
+    // by keys, the thumbnails above it as when it is dragged, the keys in the
+    // status bar; the page shown stays until Enter.
+    const QString album = Data(QStringLiteral("畫冊"));
+    QStringList names;
+    for (int i = 1; i <= 30; ++i) {
+        names << QStringLiteral("%1.png").arg(i, 3, 10, QLatin1Char('0'));
+    }
+    CreateImages(album, names);
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterPreviewIn(window, album, 0);
+    QSlider* slider = Slider(window);
+    const auto* page_name = window.findChild<ElidedLabel*>(QStringLiteral("pageNameLabel"));
+    QTest::keyClick(Preview(window), Qt::Key_G, Qt::ControlModifier);
+    QVERIFY(slider->hasFocus());
+    QVERIFY(SliderThumbnails(window)->isVisible());
+    QVERIFY2(page_name->GetFullText().contains(QLatin1String("Enter")),
+             qPrintable(page_name->GetFullText()));
+    QCOMPARE(PageNumber(window)->text(), QStringLiteral("Page 1 of 30"));
+
+    const auto press = [slider](Qt::Key key) {
+        QTest::keyClick(slider, key);
+    };
+    press(Qt::Key_Right);
+    QCOMPARE(slider->sliderPosition(), 2);
+    press(Qt::Key_PageDown);
+    QCOMPARE(slider->sliderPosition(), 12);
+    press(Qt::Key_PageUp);
+    QCOMPARE(slider->sliderPosition(), 2);
+    press(Qt::Key_End);
+    QCOMPARE(slider->sliderPosition(), 30);
+    press(Qt::Key_Home);
+    QCOMPARE(slider->sliderPosition(), 1);
+    press(Qt::Key_Left);  // at the first page
+    QCOMPARE(slider->sliderPosition(), 1);
+    // Other keys do nothing meanwhile; Tab keeps the focus.
+    press(Qt::Key_Tab);
+    press(Qt::Key_Space);
+    press(Qt::Key_A);
+    QCOMPARE(slider->sliderPosition(), 1);
+    QVERIFY(slider->hasFocus());
+    // Digits make a page number ("2" is not the thumbnail mode meanwhile);
+    // Backspace takes the last back; past the pages, the last.
+    press(Qt::Key_2);
+    press(Qt::Key_5);
+    QCOMPARE(slider->sliderPosition(), 25);
+    QCOMPARE(PageNumber(window)->text(), QStringLiteral("Page 25 of 30"));
+    QVERIFY(window.IsPreviewMode());
+    press(Qt::Key_Backspace);
+    QCOMPARE(slider->sliderPosition(), 2);
+    press(Qt::Key_9);
+    press(Qt::Key_9);
+    QCOMPARE(slider->sliderPosition(), 30);
+    QCOMPARE(Preview(window)->GetPageIndex(), 0);  // the page shown stays
+    QCOMPARE(slider->value(), 1);
+
+    press(Qt::Key_Return);
+    QCOMPARE(Preview(window)->GetPageIndex(), 29);
+    QVERIFY(!SliderThumbnails(window)->isVisible());
+    QCOMPARE(PageNumber(window)->text(), QStringLiteral("Page 30 of 30"));
+    QCOMPARE(page_name->GetFullText(), QStringLiteral("030.png"));
+    QVERIFY(window.focusWidget() == Preview(window));  // the keys turn the pages again
+}
+
+void TestMainWindow::previewMode_goToPage_escOrTheFocusElsewhere_cancels()
 {
     const QString album = Data(QStringLiteral("畫冊"));
     CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png"),
                          QStringLiteral("003.png"), QStringLiteral("004.png")});
     MainWindow window(*settings_, paths_);
-    EnterPreviewIn(window, album, 0);
-
-    DialogSeen seen;
-    AnswerGoToPage(window, seen, 3);
-    QTest::keyClick(Preview(window), Qt::Key_G, Qt::ControlModifier);  // returns when closed
-    QVERIFY(seen.opened);
-    QCOMPARE(seen.page, 1);  // the page shown
-    QCOMPARE(Preview(window)->GetPageIndex(), 2);
-    QCOMPARE(PageNumber(window)->text(), QStringLiteral("Page 3 of 4"));
-
-    // Canceled: the page stays.
-    seen = DialogSeen();
-    AnswerGoToPage(window, seen, 0);
-    QTest::mouseClick(PageNumber(window), Qt::LeftButton);
-    QVERIFY(seen.opened);
-    QCOMPARE(seen.page, 3);
-    QCOMPARE(Preview(window)->GetPageIndex(), 2);
-    // The keys still turn the pages: the page keeps the focus of the window
-    // (which the system activates again in its own time).
+    window.resize(800, 600);
+    EnterPreviewIn(window, album, 1);
+    QSlider* slider = Slider(window);
+    QTest::keyClick(Preview(window), Qt::Key_G, Qt::ControlModifier);
+    QTest::keyClick(slider, Qt::Key_End);
+    QTest::keyClick(slider, Qt::Key_Escape);
+    QCOMPARE(slider->sliderPosition(), 2);
+    QCOMPARE(Preview(window)->GetPageIndex(), 1);
+    QVERIFY(!SliderThumbnails(window)->isVisible());
+    QVERIFY(window.IsPreviewMode());  // Esc only ended it
     QVERIFY(window.focusWidget() == Preview(window));
+
+    // The page number starts it too; the focus elsewhere cancels.
+    QTest::mouseClick(PageNumber(window), Qt::LeftButton);
+    QVERIFY(slider->hasFocus());
+    QTest::keyClick(slider, Qt::Key_End);
+    auto* location = window.findChild<QLineEdit*>(QStringLiteral("locationEdit"));
+    QTest::mouseClick(location, Qt::LeftButton);
+    QVERIFY(location->hasFocus());
+    QCOMPARE(slider->sliderPosition(), 2);
+    QCOMPARE(Preview(window)->GetPageIndex(), 1);
+    QVERIFY(!SliderThumbnails(window)->isVisible());
+    QCOMPARE(PageNumber(window)->text(), QStringLiteral("Page 2 of 4"));
 }
 
+void TestMainWindow::previewMode_goToPage_autoHiddenBottomBar_isShownMeanwhile()
+{
+    settings_->SetAutoHideBottomBar(true);
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png"),
+                         QStringLiteral("003.png"), QStringLiteral("004.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterPreviewIn(window, album, 0);
+    QSlider* slider = Slider(window);
+    QVERIFY(!slider->isVisible());
+    QTest::keyClick(Preview(window), Qt::Key_G, Qt::ControlModifier);
+    QVERIFY(slider->isVisible());
+    QVERIFY(slider->hasFocus());
+    QVERIFY(SliderThumbnails(window)->isVisible());
+    QTest::keyClick(slider, Qt::Key_Right);
+    QTest::keyClick(slider, Qt::Key_Return);
+    QCOMPARE(Preview(window)->GetPageIndex(), 1);
+    QTRY_VERIFY(!slider->isVisible());  // hidden again, as when the mouse leaves it
+}
+
+void TestMainWindow::previewMode_goToPage_sliderThumbnailsOff_movesOnlyTheHandle()
+{
+    // 跳頁時顯示縮圖 turned off: the handle and the page number move.
+    settings_->SetSliderThumbnails(false);
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png"),
+                         QStringLiteral("003.png"), QStringLiteral("004.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterPreviewIn(window, album, 0);
+    QSlider* slider = Slider(window);
+    QTest::keyClick(Preview(window), Qt::Key_G, Qt::ControlModifier);
+    QVERIFY(slider->hasFocus());
+    QTest::keyClick(slider, Qt::Key_3, Qt::KeypadModifier);  // the number pad's keys too
+    QCOMPARE(slider->sliderPosition(), 3);
+    QCOMPARE(PageNumber(window)->text(), QStringLiteral("Page 3 of 4"));
+    QVERIFY(!SliderThumbnails(window)->isVisible());
+    QTest::keyClick(slider, Qt::Key_Enter, Qt::KeypadModifier);
+    QCOMPARE(Preview(window)->GetPageIndex(), 2);
+}
+
+void TestMainWindow::previewMode_goToPage_sliderPressed_theMouseTakesOver()
+{
+    // Pressed while the keys operate it: dragged as any other time, and the
+    // page it is let go at is shown; the keys are the page's again.
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png"),
+                         QStringLiteral("003.png"), QStringLiteral("004.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterPreviewIn(window, album, 0);
+    QSlider* slider = Slider(window);
+    QTest::keyClick(Preview(window), Qt::Key_G, Qt::ControlModifier);
+    QTest::keyClick(slider, Qt::Key_Right);
+    PressSliderAtTheEnd(window);
+    QVERIFY(slider->isSliderDown());
+    QVERIFY(window.focusWidget() == Preview(window));
+    QVERIFY(SliderThumbnails(window)->isVisible());
+    QCOMPARE(PageNumber(window)->text(), QStringLiteral("Page 4 of 4"));
+    QTest::mouseRelease(slider, Qt::LeftButton, Qt::NoModifier,
+                        QPoint(slider->width() * 19 / 20, slider->height() / 2));
+    QCOMPARE(Preview(window)->GetPageIndex(), 3);
+    QVERIFY(!SliderThumbnails(window)->isVisible());
+    QCOMPARE(window.findChild<ElidedLabel*>(QStringLiteral("pageNameLabel"))->GetFullText(),
+             QStringLiteral("004.png"));
+}
+
+void TestMainWindow::previewMode_goToPage_otherWindowActive_cancels()
+{
+    // Another window comes forward (Alt+Tab): cancelled, as with Esc; back in
+    // this one, the keys are the page's.
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png"),
+                         QStringLiteral("003.png"), QStringLiteral("004.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterPreviewIn(window, album, 1);
+    QSlider* slider = Slider(window);
+    QTest::keyClick(Preview(window), Qt::Key_G, Qt::ControlModifier);
+    QTest::keyClick(slider, Qt::Key_End);
+
+    QDialog other;
+    other.show();
+    other.activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(&other));
+    QCOMPARE(slider->sliderPosition(), 2);
+    QVERIFY(!SliderThumbnails(window)->isVisible());
+    QCOMPARE(PageNumber(window)->text(), QStringLiteral("Page 2 of 4"));
+    other.close();
+    window.activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(&window));
+    QVERIFY(Preview(window)->hasFocus());
+    QCOMPARE(Preview(window)->GetPageIndex(), 1);
+
+    // So when Qt gives the focus back to the slider later: the menu bar,
+    // entered with Alt meanwhile, gives it back where it took it from when
+    // left with Esc.
+    QTest::keyClick(Preview(window), Qt::Key_G, Qt::ControlModifier);
+    QTest::keyClick(slider, Qt::Key_Escape);
+    slider->setFocus();
+    QVERIFY(Preview(window)->hasFocus());
+}
+
+void TestMainWindow::previewMode_goToPage_fullScreen_cancels()
+{
+    // F11 works meanwhile: the window is another size, the thumbnails were
+    // laid out for the one before, and the bottom bar is hidden in full
+    // screen. Cancelled, as with Esc; the keys are the page's.
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png"),
+                         QStringLiteral("003.png"), QStringLiteral("004.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterPreviewIn(window, album, 1);
+    QSlider* slider = Slider(window);
+    QTest::keyClick(Preview(window), Qt::Key_G, Qt::ControlModifier);
+    QTest::keyClick(slider, Qt::Key_End);
+    QTest::keyClick(slider, Qt::Key_F11);
+    QTRY_VERIFY(window.isFullScreen());
+    QVERIFY(!slider->isVisible());
+    QCOMPARE(slider->sliderPosition(), 2);
+    QVERIFY(!SliderThumbnails(window)->isVisible());
+    QVERIFY(Preview(window)->hasFocus());
+    QCOMPARE(Preview(window)->GetPageIndex(), 1);
+}
+
+void TestMainWindow::previewMode_goToPage_bottomBarHiddenAgain_cancels()
+{
+    // The auto-hidden bottom bar shown for the keys is hidden again when the
+    // window is maximized: cancelled, and the focus is back where it was (the
+    // location field, the Go menu used from there), not on the widget after
+    // the slider in the window.
+    settings_->SetAutoHideBottomBar(true);
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png"),
+                         QStringLiteral("003.png"), QStringLiteral("004.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterPreviewIn(window, album, 1);
+    auto* location = window.findChild<QLineEdit*>(QStringLiteral("locationEdit"));
+    QTest::mouseClick(location, Qt::LeftButton);
+    QVERIFY(location->hasFocus());
+    Preview(window)->GetAction(KeyAction::GoToPage)->trigger();
+    QSlider* slider = Slider(window);
+    QVERIFY(slider->isVisible());
+    QVERIFY(slider->hasFocus());
+    QTest::keyClick(slider, Qt::Key_End);
+    window.showMaximized();
+    QVERIFY(!slider->isVisible());
+    QVERIFY(IsTopBarShown(window));
+    QCOMPARE(slider->sliderPosition(), 2);
+    QVERIFY(!SliderThumbnails(window)->isVisible());
+    QVERIFY(location->hasFocus());
+}
+
+void TestMainWindow::previewMode_goToPage_windowResized_cancels()
+{
+    // The thumbnails were laid out for the window as it was: cancelled, as
+    // with Esc.
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png"),
+                         QStringLiteral("003.png"), QStringLiteral("004.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterPreviewIn(window, album, 1);
+    QSlider* slider = Slider(window);
+    QTest::keyClick(Preview(window), Qt::Key_G, Qt::ControlModifier);
+    QTest::keyClick(slider, Qt::Key_End);
+    window.resize(900, 700);
+    QTRY_VERIFY(!SliderThumbnails(window)->isVisible());
+    QCOMPARE(slider->sliderPosition(), 2);
+    QVERIFY(Preview(window)->hasFocus());
+    QCOMPARE(PageNumber(window)->text(), QStringLiteral("Page 2 of 4"));
+}
+
+void TestMainWindow::previewMode_goToPage_fileOperationKeys_doNothing()
+{
+    // While a page number is typed, the file operations' keys do nothing, as
+    // in the location field: Delete does not delete the page shown. The
+    // window's other keys work (F11).
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png"),
+                         QStringLiteral("003.png"), QStringLiteral("004.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterPreviewIn(window, album, 0);
+    QSlider* slider = Slider(window);
+    QTest::keyClick(Preview(window), Qt::Key_G, Qt::ControlModifier);
+    const auto taken = [slider](Qt::Key key, Qt::KeyboardModifiers modifiers) {
+        QKeyEvent override(QEvent::ShortcutOverride, key, modifiers);
+        override.ignore();
+        QApplication::sendEvent(slider, &override);
+        return override.isAccepted();
+    };
+    QVERIFY(taken(Qt::Key_Delete, Qt::NoModifier));
+    QVERIFY(taken(Qt::Key_C, Qt::ControlModifier));
+    QVERIFY(taken(Qt::Key_F2, Qt::NoModifier));
+    QVERIFY(!taken(Qt::Key_F11, Qt::NoModifier));
+    QTest::keyClick(slider, Qt::Key_Delete);
+    QVERIFY(slider->hasFocus());
+    QVERIFY(QFile::exists(album + QStringLiteral("/001.png")));
+}
 void TestMainWindow::previewMode_pageSliderPressed_showsThumbnailsAgainstIt()
 {
     const QString album = Data(QStringLiteral("畫冊"));
@@ -1801,10 +2059,9 @@ void TestMainWindow::previewMode_leftWhileDraggingTheSlider_endsTheDrag()
              QStringLiteral("001.png"));  // the page seen, not the one dragged to
 }
 
-void TestMainWindow::previewMode_goToPageWhileDraggingTheSlider_endsTheDrag()
+void TestMainWindow::previewMode_goToPageWhileDraggingTheSliderOrOnOnePage_doesNothing()
 {
-    // Ctrl+G while the slider is dragged: the dialog takes the mouse, and the
-    // slider would never see it let go. The drag ends as with Esc.
+    // While the slider is dragged, it is in use already: the drag goes on.
     const QString album = Data(QStringLiteral("畫冊"));
     CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png"),
                          QStringLiteral("003.png"), QStringLiteral("004.png")});
@@ -1814,21 +2071,22 @@ void TestMainWindow::previewMode_goToPageWhileDraggingTheSlider_endsTheDrag()
     PressSliderAtTheEnd(window);
     QSlider* slider = Slider(window);
     QVERIFY(slider->isSliderDown());
+    QTest::keyClick(Preview(window), Qt::Key_G, Qt::ControlModifier);
+    QVERIFY(slider->isSliderDown());
+    QVERIFY(!slider->hasFocus());
+    QTest::mouseRelease(slider, Qt::LeftButton, Qt::NoModifier,
+                        QPoint(slider->width() * 19 / 20, slider->height() / 2));
+    QCOMPARE(Preview(window)->GetPageIndex(), 3);
 
-    DialogSeen seen;
-    AnswerGoToPage(window, seen, 2);
-    QTest::keyClick(Preview(window), Qt::Key_G, Qt::ControlModifier);  // returns when closed
-    QVERIFY(seen.opened);
-    QCOMPARE(seen.page, 1);  // the page shown, not the one dragged to
-    QVERIFY(!slider->isSliderDown());
+    // One page: nowhere to go.
+    const QString single = Data(QStringLiteral("單頁"));
+    CreateImages(single, {QStringLiteral("001.png")});
+    QTest::keyClick(Preview(window), Qt::Key_Escape);
+    QVERIFY(!window.IsPreviewMode());
+    EnterPreviewIn(window, single, 0);
+    QTest::keyClick(Preview(window), Qt::Key_G, Qt::ControlModifier);
+    QVERIFY(!slider->hasFocus());
     QVERIFY(!SliderThumbnails(window)->isVisible());
-    QCOMPARE(Preview(window)->GetPageIndex(), 1);
-    QCOMPARE(slider->value(), 2);
-    QCOMPARE(PageNumber(window)->text(), QStringLiteral("Page 2 of 4"));
-    // The rest of the drag is not followed.
-    QTest::mouseMove(slider, QPoint(slider->width() / 20, slider->height() / 2));
-    QTest::mouseRelease(slider, Qt::LeftButton);
-    QCOMPARE(Preview(window)->GetPageIndex(), 1);
 }
 
 void TestMainWindow::previewMode_otherWindowWhileDraggingTheSlider_endsTheDrag()

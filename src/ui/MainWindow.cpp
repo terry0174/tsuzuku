@@ -45,7 +45,6 @@
 #include "ui/Appearance.h"
 #include "ui/ElidedLabel.h"
 #include "ui/FileActions.h"
-#include "ui/GoToPageDialog.h"
 #include "ui/Icons.h"
 #include "ui/PageSlider.h"
 #include "ui/PageSliderPreview.h"
@@ -276,6 +275,9 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
 
 MainWindow::~MainWindow()
 {
+    // Its keys end first, while the window is whole: hidden, it would cancel
+    // them and tell this window, which is gone by then.
+    page_slider_->CancelKeyboard();
     // The views follow the navigator and send signals to this window: delete
     // them while both are still whole. So the slider's thumbnails, which use
     // the thumbnail service when hidden (as a shown window is, when deleted).
@@ -405,6 +407,11 @@ void MainWindow::closeEvent(QCloseEvent* event)
 void MainWindow::resizeEvent(QResizeEvent* event)
 {
     QMainWindow::resizeEvent(event);
+    // The slider's thumbnails were laid out for the window before (F11 while
+    // the keys operate it): cancelled, as with Esc.
+    if (page_slider_ != nullptr) {
+        page_slider_->CancelKeyboard();
+    }
     // The page's place kept under floating bars is another one now.
     SetFloating(top_bar_, false);
     SetFloating(bottom_bar_, false);
@@ -444,8 +451,12 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event)
     // The location field takes Delete, as it takes Ctrl+X, C, V and Z:
     // pressing them there edits the text and never works on the files. So
     // do the shortcuts of all the file operations, whatever keys they have
-    // (M6-05, M6.5).
-    if (watched == location_ && event->type() == QEvent::ShortcutOverride) {
+    // (M6-05, M6.5). So does the page slider while a page number is typed
+    // with its keys (跳頁, M9.5): there they do nothing, and Delete never
+    // deletes the page shown.
+    const bool typing =
+        watched == location_ || (watched == page_slider_ && page_slider_->IsKeyboardActive());
+    if (typing && event->type() == QEvent::ShortcutOverride) {
         const auto* key = static_cast<QKeyEvent*>(event);
         const bool delete_key = key->key() == Qt::Key_Delete && key->modifiers() == Qt::NoModifier;
         const QKeySequence pressed(key->keyCombination());
@@ -865,7 +876,7 @@ void MainWindow::CreateStatusBar()
     // As high as the line it is in: the status bar is as high as in the
     // thumbnail mode, where it has only labels.
     page_number_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Ignored);
-    connect(page_number_, &QToolButton::clicked, this, &MainWindow::AskPageToGoTo);
+    connect(page_number_, &QToolButton::clicked, this, &MainWindow::StartGoingToPage);
     left_layout->addWidget(page_number_);
     left_layout->addStretch(1);
     statusBar()->addWidget(left, 1);
@@ -919,6 +930,29 @@ void MainWindow::CreatePreviewBars()
         slider_thumbnails_->hide();
         UpdatePreviewStatus();  // back to the page shown
     });
+    // The keys move it as a drag does (StartGoingToPage()); Enter goes there.
+    // A bottom bar shown for them hides again as when the mouse leaves it.
+    connect(page_slider_, &PageSlider::KeyboardMoved, this, [this](int position) {
+        ShowPageNumber(position - 1);
+        if (slider_thumbnails_->isVisible()) {
+            slider_thumbnails_->SetTarget(position - 1);
+        }
+    });
+    connect(page_slider_, &PageSlider::KeyboardAccepted, this, [this](int position) {
+        slider_thumbnails_->hide();  // first: their jobs give way to the page
+        preview_->GoToPage(position - 1);
+        UpdatePreviewStatus();  // the page's name again in place of the keys
+        if (bottom_bar_.floating) {
+            bottom_bar_.hide_timer.start();
+        }
+    });
+    connect(page_slider_, &PageSlider::KeyboardCanceled, this, [this] {
+        slider_thumbnails_->hide();
+        UpdatePreviewStatus();  // back to the page shown
+        if (bottom_bar_.floating) {
+            bottom_bar_.hide_timer.start();
+        }
+    });
     // The wheel over it turns the pages (M7-05), past the last one as the
     // settings say.
     connect(page_slider_, &PageSlider::PagesTurned, this, [this](int pages) {
@@ -939,7 +973,7 @@ void MainWindow::CreatePreviewBars()
     connect(preview_, &PreviewPanel::PageChanged, this, &MainWindow::UpdatePreviewStatus);
     connect(preview_, &PreviewPanel::PageShown, this, &MainWindow::UpdatePreviewStatus);
     connect(preview_, &PreviewPanel::ViewChanged, this, &MainWindow::UpdatePreviewStatus);
-    connect(preview_, &PreviewPanel::GoToPageRequested, this, &MainWindow::AskPageToGoTo);
+    connect(preview_, &PreviewPanel::GoToPageRequested, this, &MainWindow::StartGoingToPage);
 }
 
 void MainWindow::UpdatePreviewStatus()
@@ -948,14 +982,19 @@ void MainWindow::UpdatePreviewStatus()
     const int index = preview_->GetPageIndex();
     // The number is known once the location is listed.
     page_number_->setVisible(IsPreviewMode() && index >= 0);
-    if (!page_slider_->isSliderDown()) {
+    // While the slider is dragged or the keys operate it, the number is of
+    // the page it is at; the keys are where the name is.
+    const bool keyboard = page_slider_->IsKeyboardActive();
+    if (!page_slider_->isSliderDown() && !keyboard) {
         const QSignalBlocker blocker(page_slider_);
         page_slider_->setRange(1, std::max(1, count));
         page_slider_->setValue(index + 1);
         page_slider_->setEnabled(count > 1);
         ShowPageNumber(index);
     }
-    page_name_->SetFullText(preview_->GetPagePath().GetName());
+    if (!keyboard) {
+        page_name_->SetFullText(preview_->GetPagePath().GetName());
+    }
     if (IsPreviewMode()) {
         file_actions_->SetPreviewPage(index >= 0 ? std::optional(preview_->GetPages().at(index))
                                                  : std::nullopt);
@@ -995,19 +1034,32 @@ void MainWindow::ShowSliderThumbnails(int index)
     slider_thumbnails_->show();
 }
 
-void MainWindow::AskPageToGoTo()
+void MainWindow::StartGoingToPage()
 {
-    const int count = preview_->GetPageCount();
-    if (!IsPreviewMode() || count == 0) {
+    // Not with one page (the slider is disabled), nor while the slider is
+    // dragged: it is operated already.
+    if (!IsPreviewMode() || preview_->GetPageCount() < 2 || page_slider_->isSliderDown() ||
+        page_slider_->IsKeyboardActive()) {
         return;
     }
-    // Asked for while the page slider is dragged (Ctrl+G): the dialog takes
-    // the mouse.
-    page_slider_->CancelDrag();
-    GoToPageDialog dialog(std::max(0, preview_->GetPageIndex()) + 1, count, this);
-    if (dialog.exec() == QDialog::Accepted) {
-        preview_->GoToPage(dialog.GetPage() - 1);
+    // An auto-hidden bottom bar (full screen too) floats meanwhile, laid out
+    // now: the thumbnails go against the slider.
+    SetFloating(bottom_bar_, true);
+    layout()->activate();
+    centralWidget()->layout()->activate();
+    if (!page_slider_->StartKeyboard()) {
+        if (bottom_bar_.floating) {
+            bottom_bar_.hide_timer.start();
+        }
+        return;
     }
+    const int index = page_slider_->sliderPosition() - 1;
+    ShowPageNumber(index);
+    ShowSliderThumbnails(index);
+    page_name_->SetFullText(
+        tr("← →: One page   PageUp/PageDown: Ten pages   "
+           "Digits: Page number   Enter: Go   Esc: Cancel"));
+    statusBar()->layout()->activate();
 }
 
 void MainWindow::UpdateModeWidgets()
@@ -1142,7 +1194,7 @@ void MainWindow::OnHideTimeout(ControlBar& bar)
 bool MainWindow::IsControlBarInUse() const
 {
     return QApplication::activePopupWidget() != nullptr || page_slider_->isSliderDown() ||
-           menuBar()->hasFocus();
+           page_slider_->IsKeyboardActive() || menuBar()->hasFocus();
 }
 
 void MainWindow::ShowStatusMessage(const QString& text, bool lasting)
@@ -1156,8 +1208,9 @@ void MainWindow::ShowStatusMessage(const QString& text, bool lasting)
 
 void MainWindow::OnLocationChanged()
 {
-    // The pages being dragged over are gone.
+    // The pages being dragged over, or moved over by the keys, are gone.
     page_slider_->CancelDrag();
+    page_slider_->CancelKeyboard();
     opening_last_location_ = false;
     errors_.Clear();  // the errors are of the location left
     const VfsPath location = navigator_.GetLocation();
@@ -1172,8 +1225,9 @@ void MainWindow::OnLocationChanged()
 void MainWindow::OnItemsReady()
 {
     // Listed again (refreshed, a file operation finished): the pages being
-    // dragged over are others now.
+    // dragged over, or moved over by the keys, are others now.
     page_slider_->CancelDrag();
+    page_slider_->CancelKeyboard();
     if (opening_last_location_) {
         opening_last_location_ = false;
         if (const std::optional<VfsError> error = navigator_.GetError()) {
@@ -1285,6 +1339,7 @@ void MainWindow::LeavePreview()
         return;
     }
     page_slider_->CancelDrag();  // left while dragging it: the page seen stays
+    page_slider_->CancelKeyboard();
     const VfsPath page = preview_->GetPagePath();
     preview_->Clear();
     const bool opening = opening_preview_;

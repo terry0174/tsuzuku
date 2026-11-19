@@ -1,6 +1,8 @@
 #pragma once
 
+#include <QPointer>
 #include <QSlider>
+#include <QString>
 
 namespace tsuzuku {
 
@@ -10,8 +12,9 @@ namespace tsuzuku {
 // jumps there and the drag starts from there, as on a video's seek bar. Its
 // value changes when it is let go (no tracking): dragging reports the pages
 // passed (sliderMoved()), and the page is loaded on sliderReleased(). It takes
-// no focus: the keys stay with the page. The wheel over it turns the pages, a
-// page for each step (PagesTurned()), whatever the wheel does over the page.
+// no focus, the keys stay with the page, but while the keyboard operates it
+// (StartKeyboard()). The wheel over it turns the pages, a page for each step
+// (PagesTurned()), whatever the wheel does over the page.
 class PageSlider : public QSlider {
     Q_OBJECT
 
@@ -24,18 +27,57 @@ public:
     // button is let go, is not followed. Nothing when it is not dragged.
     void CancelDrag();
 
+    // The keyboard operates it (跳頁, docs/milestones/M9.5-keyboard.md): the
+    // keys move the handle, as a drag does, until Enter goes there
+    // (KeyboardAccepted()) or Esc puts it back (KeyboardCanceled()); the value
+    // does not change meanwhile, and KeyboardMoved() reports each move. → ←
+    // a page, PageDown PageUp ten, End Home the last and the first; digits
+    // make a page number (Backspace takes the last back, another key starts
+    // a new one), the last page past the pages. It has the focus meanwhile,
+    // and takes these keys before the shortcuts (1, 2 and 3 switch the
+    // modes); other keys do nothing, the window's shortcuts work (F11).
+    // Losing the focus (a click elsewhere, another window) cancels, and so
+    // do a press of the mouse on it, whose drag goes on as any other, and
+    // being hidden. The focus goes back where it was, also when Qt gives it
+    // back to the slider later (the menu bar left after Alt). False, without
+    // starting, while it is dragged, disabled or hidden.
+    bool StartKeyboard();
+    bool IsKeyboardActive() const { return keyboard_; }
+    // As Esc; nothing when not active.
+    void CancelKeyboard();
+
 signals:
     void DragCanceled();
+    void KeyboardMoved(int position);
+    void KeyboardAccepted(int position);
+    void KeyboardCanceled();
     // The wheel turned over it: pages to go on (positive, a step towards the
-    // user, down) or back. Not while it is dragged.
+    // user, down) or back. Not while it is dragged or the keys operate it.
     void PagesTurned(int pages);
 
 protected:
+    bool event(QEvent* event) override;
+    void keyPressEvent(QKeyEvent* event) override;
+    void focusInEvent(QFocusEvent* event) override;
+    void focusOutEvent(QFocusEvent* event) override;
+    void hideEvent(QHideEvent* event) override;
     void mousePressEvent(QMouseEvent* event) override;
+    void paintEvent(QPaintEvent* event) override;
     void wheelEvent(QWheelEvent* event) override;
 
 private:
+    // The handle to position, within the pages; KeyboardMoved().
+    void MoveTo(int position);
+    // Out of the keyboard's operation, the focus back where it was.
+    void EndKeyboard();
+    // The focus to the widget that had it before the keys operated the
+    // slider; nowhere when it is gone.
+    void GiveFocusBack();
+
     int wheel_delta_ = 0;  // a touchpad's small steps, until they make a step of the wheel
+    bool keyboard_ = false;
+    QString typed_;                   // the digits of the page number typed
+    QPointer<QWidget> focus_before_;  // kept after: Qt may give the focus back later
 };
 
 }  // namespace tsuzuku

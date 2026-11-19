@@ -187,7 +187,8 @@ private:
     // place of float after a moment, those it left hide after a while.
     void OnMouseOverWindow(std::optional<QPoint> pos);
     void OnHideTimeout(ControlBar& bar);
-    // A floating bar is in use: a menu is open, the slider is dragged.
+    // A floating bar is in use: a menu is open, the slider is dragged or
+    // the keys operate it.
     bool IsControlBarInUse() const;
     // A message for the status bar; on the page while it is hidden (圖 4).
     // Until another one when lasting, otherwise for a few seconds.
@@ -196,17 +197,21 @@ private:
     // page slider in a row of its own above the status bar, and in the status
     // bar the page number, the name of the image and the zoom.
     void CreatePreviewBars();
-    // They follow the page shown, unless the slider is being dragged.
+    // They follow the page shown, unless the slider is being dragged or the
+    // keys operate it.
     void UpdatePreviewStatus();
     // "Page 12 of 180" for the page of index (from 0): the page shown, or the
-    // one the slider is dragged to.
+    // one the slider is dragged or moved to.
     void ShowPageNumber(int index);
-    // The slider pressed at the page of index: the thumbnails of the pages
-    // around it, over the bottom of the page against the slider, unless they
-    // are turned off (viewer.preview_mode.slider_thumbnails).
+    // The slider pressed, or its keys started, at the page of index: the
+    // thumbnails of the pages around it, over the bottom of the page against
+    // the slider, unless they are turned off
+    // (viewer.preview_mode.slider_thumbnails).
     void ShowSliderThumbnails(int index);
-    // Ctrl+G, or a click on the page number: the go-to-page dialog.
-    void AskPageToGoTo();
+    // Ctrl+G, or a click on the page number (跳頁, docs/milestones/
+    // M9.5-keyboard.md): the keys operate the page slider, with the
+    // thumbnails as when it is dragged, until Enter goes to the page.
+    void StartGoingToPage();
     // Shows the bars and labels of the mode shown, hides the other mode's.
     void UpdateModeWidgets();
     // The preview mode's settings (docs/milestones/M7-preview-mode.md, 圖 8)
