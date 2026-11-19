@@ -4,8 +4,6 @@
 #include <QObject>
 #include <QThreadPool>
 
-#include <atomic>
-#include <memory>
 #include <optional>
 
 #include "vfs/Vfs.h"
@@ -65,21 +63,17 @@ public:
     bool CanGoUp() const;
     bool GoUp();
 
-    // The next or previous folder or archive in the parent (the next volume).
-    // False when there is none. The parent is listed on the calling thread.
-    bool GoToNextSibling();
-    bool GoToPreviousSibling();
-
-    // Goes to the nearest folder or archive after or before the location
-    // that has images (Vfs::NearestFolderWithImages()): the next or previous
-    // volume in the preview mode. Found on a background thread, as it lists
-    // the parent and opens archives to look into them (M7-R5): once found,
-    // goes there as Navigate() does; FolderNotFound() when there is none.
+    // Goes to the next or previous folder or archive in the parent, in the
+    // order of List(): the next volume, in both modes. Every one, with images
+    // or not, as in a file manager (docs/milestones/M9.5-keyboard.md,
+    // 切換資料夾的規則). Found on a background thread, as the parent is
+    // listed (M7-R5): once found, goes there as Navigate() does;
+    // FolderNotFound() when there is none (at either end, or at a root).
     // False, without searching, when there is no location or a search is
     // running. Going anywhere else meanwhile, or CancelFolderSearch(), drops
     // the search.
-    bool GoToNextFolderWithImages();
-    bool GoToPreviousFolderWithImages();
+    bool GoToNextSibling();
+    bool GoToPreviousSibling();
     bool IsFindingFolder() const { return finding_; }
     void CancelFolderSearch();
 
@@ -114,8 +108,8 @@ signals:
     // The listing finished, or the items were sorted again; see GetError().
     void ItemsReady();
 
-    // GoToNextFolderWithImages() (step 1) or GoToPreviousFolderWithImages()
-    // (step -1) found none: the location is unchanged.
+    // GoToNextSibling() (step 1) or GoToPreviousSibling() (step -1) found
+    // none: the location is unchanged.
     void FolderNotFound(int step);
 
 private:
@@ -129,7 +123,6 @@ private:
     void StartListing(const std::optional<VfsPath>& select);
     void OnListed(quint64 request, const SortOptions& sort, VfsListing listing);
     bool GoToSibling(int step);
-    bool GoToFolderWithImages(int step);
     void OnFolderFound(quint64 search, int step, const std::optional<VfsPath>& folder);
 
     Vfs& vfs_;
@@ -144,9 +137,6 @@ private:
     bool finding_ = false;
     quint64 search_ = 0;  // the folder search whose result is wanted
     QThreadPool pool_;
-    // Set when the search running is dropped: it stops looking (the
-    // destructor waits for it).
-    std::shared_ptr<std::atomic<bool>> search_cancelled_;
 };
 
 }  // namespace tsuzuku

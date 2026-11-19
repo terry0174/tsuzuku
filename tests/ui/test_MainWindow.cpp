@@ -136,6 +136,8 @@ private slots:
     void previewMode_leaving_returnsToTheThumbnailsWithTheImageSelected_data();
     void previewMode_leaving_returnsToTheThumbnailsWithTheImageSelected();
     void previewMode_mouseBackButton_returnsToTheThumbnails();
+    void previewMode_nextFolderWithoutImages_showsItInTheThumbnails();
+    void previewMode_nextFolderCannotBeOpened_showsWhyInTheThumbnails();
     void previewMode_leavingAPageInAnArchive_selectsIt();
     void previewMode_key1_showsTheCurrentImageOrTheFirst();
     void previewMode_key1WithoutImages_saysSo();
@@ -1212,6 +1214,49 @@ void TestMainWindow::previewMode_leavingAPageInAnArchive_selectsIt()
     QVERIFY(!window.IsPreviewMode());
     QCOMPARE(window.findChild<ThumbnailPanel*>()->GetCurrentNode()->path,
              (VfsPath{zip, QStringLiteral("003.jpg")}));
+}
+
+void TestMainWindow::previewMode_nextFolderWithoutImages_showsItInTheThumbnails()
+{
+    // Not passed over (docs/milestones/M9.5-keyboard.md, 切換資料夾的規則):
+    // it has no pages, so the thumbnails show it, and say why.
+    const QString series = Data(QStringLiteral("系列"));
+    CreateImages(series + QStringLiteral("/第1卷"), {QStringLiteral("001.png")});
+    QVERIFY(QDir().mkpath(series + QStringLiteral("/第1卷 番外")));
+    QFile notes(series + QStringLiteral("/第1卷 番外/說明.txt"));
+    QVERIFY(notes.open(QIODevice::WriteOnly));
+    notes.close();
+    MainWindow window(*settings_, paths_);
+    EnterPreviewIn(window, series + QStringLiteral("/第1卷"), 0);
+    QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
+    QTest::keyClick(Preview(window), Qt::Key_Right, Qt::ControlModifier);
+    QVERIFY(ready.wait());
+    QTRY_VERIFY(!window.IsPreviewMode());
+    QCOMPARE(window.GetNavigator().GetLocation().host, series + QStringLiteral("/第1卷 番外"));
+    QCOMPARE(window.statusBar()->currentMessage(),
+             QStringLiteral("There are no images in this folder"));
+}
+
+void TestMainWindow::previewMode_nextFolderCannotBeOpened_showsWhyInTheThumbnails()
+{
+    // An archive that cannot be opened: the thumbnails say why, as when it
+    // is entered; not that it has no images.
+    const QString series = Data(QStringLiteral("系列"));
+    CreateImages(series + QStringLiteral("/第1卷"), {QStringLiteral("001.png")});
+    QFile archive(series + QStringLiteral("/第2卷.zip"));
+    QVERIFY(archive.open(QIODevice::WriteOnly));
+    archive.write("not an archive");
+    archive.close();
+    MainWindow window(*settings_, paths_);
+    EnterPreviewIn(window, series + QStringLiteral("/第1卷"), 0);
+    QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
+    QTest::keyClick(Preview(window), Qt::Key_Right, Qt::ControlModifier);
+    QVERIFY(ready.wait());
+    QTRY_VERIFY(!window.IsPreviewMode());
+    QCOMPARE(window.GetNavigator().GetLocation().host, series + QStringLiteral("/第2卷.zip"));
+    QVERIFY(window.GetNavigator().GetError());
+    QVERIFY(window.statusBar()->currentMessage() !=
+            QStringLiteral("There are no images in this folder"));
 }
 
 void TestMainWindow::previewMode_mouseBackButton_returnsToTheThumbnails()

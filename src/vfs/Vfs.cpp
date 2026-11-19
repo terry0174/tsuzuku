@@ -124,58 +124,6 @@ std::optional<VfsPath> Vfs::PreviousSibling(const VfsPath& location, const SortO
     return Sibling(location, sort, -1);
 }
 
-std::optional<VfsPath> Vfs::NearestFolderWithImages(const VfsPath& location, int step,
-                                                    const SortOptions& sort,
-                                                    const std::atomic<bool>* cancelled)
-{
-    const auto given_up = [cancelled] {
-        return cancelled != nullptr && cancelled->load();
-    };
-    const std::optional<VfsPath> parent = location.GetParent();
-    if (!parent || step == 0 || given_up()) {
-        return std::nullopt;
-    }
-    const VfsListing listing = List(*parent, sort);
-    const QList<VfsNode>& nodes = listing.nodes;
-    qsizetype index = -1;
-    for (qsizetype i = 0; i < nodes.size(); ++i) {
-        if (IsSameLocation(nodes[i].path, location)) {
-            index = i;
-        }
-    }
-    if (index < 0) {
-        return std::nullopt;
-    }
-    // The containers come first in the listing: going on past them meets
-    // only files, which are passed.
-    for (qsizetype i = index + step; i >= 0 && i < nodes.size(); i += step) {
-        const VfsNode& node = nodes[i];
-        if (!node.IsContainer()) {
-            continue;
-        }
-        if (node.kind == NodeKind::Archive && archives_ == nullptr) {
-            continue;  // archives cannot be read
-        }
-        if (given_up()) {
-            return std::nullopt;
-        }
-        // Unsorted: only whether it has an image counts.
-        const VfsListing content = ListUnsorted(node.path);
-        if (content.error) {
-            qCInfo(lcVfs).noquote() << "Passing, cannot list:" << content.error->ToLogString();
-            continue;
-        }
-        const bool has_images =
-            std::any_of(content.nodes.cbegin(), content.nodes.cend(),
-                        [](const VfsNode& item) { return item.kind == NodeKind::Image; });
-        if (has_images) {
-            return node.path;
-        }
-        qCDebug(lcVfs).noquote() << "Passing, no images:" << node.path.ToDisplayString();
-    }
-    return std::nullopt;
-}
-
 std::optional<VfsPath> Vfs::FindCover(const VfsPath& folder, std::optional<VfsError>* error)
 {
     // The first image and container by name, found in one pass over the

@@ -4,7 +4,6 @@
 #include <QTest>
 #include <QUrl>
 
-#include <atomic>
 #include <memory>
 
 #include "FakeBackend.h"
@@ -43,10 +42,6 @@ private slots:
     void nextSibling_root_returnsNothing();
     void nextSibling_locationGone_returnsNothing();
     void nextSibling_differentCaseOnWindows_isFound();
-    void nearestFolderWithImages_series_passesFoldersWithoutImagesAndArchives();
-    void nearestFolderWithImages_unreadableFolder_isPassed();
-    void nearestFolderWithImages_root_returnsNothing();
-    void nearestFolderWithImages_cancelled_looksIntoNothing();
     void parse_absolutePath_isCleaned();
     void parse_relativePath_isMadeAbsolute();
     void parse_fileUrl_isLocalPath();
@@ -73,8 +68,6 @@ private slots:
     void parse_pathInsideArchive_findsTheArchive();
     void parse_withoutArchiveBackend_keepsThePath();
     void nextSibling_insideArchive_isTheNextFolderThere();
-    void nearestFolderWithImages_archives_areVolumesToo();
-    void nearestFolderWithImages_insideArchive_staysThere();
     void findCover_archive_isItsFirstImage();
     void findCover_archiveWithOneFolder_looksInside();
     void findCover_folderWithArchivesOnly_isTheFirstArchivesCover();
@@ -256,64 +249,6 @@ void TestVfs::nextSibling_differentCaseOnWindows_isFound()
 #else
     QCOMPARE(next, std::nullopt);
 #endif
-}
-
-void TestVfs::nearestFolderWithImages_series_passesFoldersWithoutImagesAndArchives()
-{
-    const QString series = QStringLiteral("D:/漫畫/作品B");
-    backend_->AddFolder(series, {{QStringLiteral("第01卷"), NodeKind::Folder},
-                                 {QStringLiteral("第02卷"), NodeKind::Folder},
-                                 {QStringLiteral("第03卷.zip"), NodeKind::Archive},
-                                 {QStringLiteral("第04卷"), NodeKind::Folder},
-                                 {QStringLiteral("cover.jpg"), NodeKind::Image}});
-    backend_->AddFolder(series + QStringLiteral("/第01卷"), {{QStringLiteral("001.jpg")}});
-    backend_->AddFolder(series + QStringLiteral("/第02卷"),
-                        {{QStringLiteral("notes.txt"), NodeKind::Other}});
-    backend_->AddFolder(series + QStringLiteral("/第03卷.zip"), {{QStringLiteral("001.jpg")}});
-    backend_->AddFolder(series + QStringLiteral("/第04卷"), {{QStringLiteral("001.jpg")}});
-    Vfs vfs(*backend_);
-    const VfsPath first = Host(series + QStringLiteral("/第01卷"));
-    const VfsPath last = Host(series + QStringLiteral("/第04卷"));
-    QCOMPARE(vfs.NearestFolderWithImages(first, 1), std::optional(last));
-    QCOMPARE(vfs.NearestFolderWithImages(last, -1), std::optional(first));
-    QCOMPARE(vfs.NearestFolderWithImages(last, 1), std::nullopt);  // the files are passed
-    QCOMPARE(vfs.NearestFolderWithImages(first, -1), std::nullopt);
-}
-
-void TestVfs::nearestFolderWithImages_unreadableFolder_isPassed()
-{
-    const QString series = QStringLiteral("D:/漫畫/作品C");
-    backend_->AddFolder(series, {{QStringLiteral("第01卷"), NodeKind::Folder},
-                                 {QStringLiteral("第02卷"), NodeKind::Folder},
-                                 {QStringLiteral("第03卷"), NodeKind::Folder}});
-    backend_->AddFolder(series + QStringLiteral("/第02卷"), {{QStringLiteral("001.jpg")}});
-    backend_->SetError(series + QStringLiteral("/第02卷"), VfsError::Kind::AccessDenied);
-    backend_->AddFolder(series + QStringLiteral("/第03卷"), {{QStringLiteral("001.jpg")}});
-    Vfs vfs(*backend_);
-    QCOMPARE(vfs.NearestFolderWithImages(Host(series + QStringLiteral("/第01卷")), 1),
-             std::optional(Host(series + QStringLiteral("/第03卷"))));
-}
-
-void TestVfs::nearestFolderWithImages_cancelled_looksIntoNothing()
-{
-    // Cancelled (ContentNavigator::CancelFolderSearch()): it stops before
-    // the next folder it would look into.
-    const QString series = QStringLiteral("D:/漫畫/作品C");
-    backend_->AddFolder(series, {{QStringLiteral("第01卷"), NodeKind::Folder},
-                                 {QStringLiteral("第02卷"), NodeKind::Folder}});
-    backend_->AddFolder(series + QStringLiteral("/第02卷"), {{QStringLiteral("001.jpg")}});
-    Vfs vfs(*backend_);
-    const std::atomic<bool> cancelled = true;
-    QCOMPARE(
-        vfs.NearestFolderWithImages(Host(series + QStringLiteral("/第01卷")), 1, {}, &cancelled),
-        std::nullopt);
-    QCOMPARE(backend_->GetListCount(), 0);
-}
-
-void TestVfs::nearestFolderWithImages_root_returnsNothing()
-{
-    Vfs vfs(*backend_);
-    QCOMPARE(vfs.NearestFolderWithImages(Host(QStringLiteral("D:/")), 1), std::nullopt);
 }
 
 void TestVfs::parse_absolutePath_isCleaned()
@@ -578,50 +513,6 @@ void TestVfs::nextSibling_insideArchive_isTheNextFolderThere()
     QCOMPARE(vfs.NextSibling(VfsPath{zip, QStringLiteral("第1話")}),
              std::optional(VfsPath{zip, QStringLiteral("第2話")}));
     QCOMPARE(vfs.NextSibling(VfsPath{zip, QStringLiteral("第2話")}), std::nullopt);
-}
-
-void TestVfs::nearestFolderWithImages_archives_areVolumesToo()
-{
-    // 第03卷 has its pages in a folder only, 第04卷 cannot be read: both are
-    // passed, as folders would be (M7's rules).
-    const QString series = QStringLiteral("D:/漫畫/作品E");
-    backend_->AddFolder(series, {{QStringLiteral("第01卷"), NodeKind::Folder},
-                                 {QStringLiteral("第02卷.zip"), NodeKind::Archive},
-                                 {QStringLiteral("第03卷.zip"), NodeKind::Archive},
-                                 {QStringLiteral("第04卷.zip"), NodeKind::Archive},
-                                 {QStringLiteral("第05卷"), NodeKind::Folder}});
-    backend_->AddFolder(series + QStringLiteral("/第01卷"), {{QStringLiteral("001.jpg")}});
-    backend_->AddFolder(series + QStringLiteral("/第05卷"), {{QStringLiteral("001.jpg")}});
-    archives_->AddArchiveFolder(Host(series + QStringLiteral("/第02卷.zip")),
-                                {{QStringLiteral("001.jpg")}});
-    archives_->AddArchiveFolder(Host(series + QStringLiteral("/第03卷.zip")),
-                                {{QStringLiteral("第3巻"), NodeKind::Folder}});
-    archives_->SetError(Host(series + QStringLiteral("/第04卷.zip")), VfsError::Kind::Corrupt);
-    Vfs vfs(*backend_, *archives_);
-    const VfsPath first = Host(series + QStringLiteral("/第01卷"));
-    const VfsPath second = Host(series + QStringLiteral("/第02卷.zip"));
-    const VfsPath fifth = Host(series + QStringLiteral("/第05卷"));
-    QCOMPARE(vfs.NearestFolderWithImages(first, 1), std::optional(second));
-    QCOMPARE(vfs.NearestFolderWithImages(second, 1), std::optional(fifth));
-    QCOMPARE(vfs.NearestFolderWithImages(fifth, -1), std::optional(second));
-    QCOMPARE(vfs.NearestFolderWithImages(second, -1), std::optional(first));
-}
-
-void TestVfs::nearestFolderWithImages_insideArchive_staysThere()
-{
-    const QString zip = work_ + QStringLiteral("/第01卷.zip");
-    archives_->AddArchiveFolder(Host(zip), {{QStringLiteral("第1話"), NodeKind::Folder},
-                                            {QStringLiteral("第2話"), NodeKind::Folder}});
-    archives_->AddArchiveFolder(VfsPath{zip, QStringLiteral("第1話")},
-                                {{QStringLiteral("001.jpg")}});
-    archives_->AddArchiveFolder(VfsPath{zip, QStringLiteral("第2話")},
-                                {{QStringLiteral("001.jpg")}});
-    Vfs vfs(*backend_, *archives_);
-    const VfsPath first{zip, QStringLiteral("第1話")};
-    const VfsPath second{zip, QStringLiteral("第2話")};
-    QCOMPARE(vfs.NearestFolderWithImages(first, 1), std::optional(second));
-    // The last folder in the archive: not on to the next volume (M7's rules).
-    QCOMPARE(vfs.NearestFolderWithImages(second, 1), std::nullopt);
 }
 
 void TestVfs::findCover_archive_isItsFirstImage()

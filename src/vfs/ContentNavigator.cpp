@@ -23,9 +23,7 @@ ContentNavigator::ContentNavigator(Vfs& vfs, QObject* parent) : QObject(parent),
 
 ContentNavigator::~ContentNavigator()
 {
-    // The tasks post their results to this object: let them finish first; a
-    // search stops looking further.
-    CancelFolderSearch();
+    // The tasks post their results to this object: let them finish first.
     pool_.clear();
     pool_.waitForDone();
 }
@@ -113,16 +111,6 @@ bool ContentNavigator::GoToPreviousSibling()
     return GoToSibling(-1);
 }
 
-bool ContentNavigator::GoToNextFolderWithImages()
-{
-    return GoToFolderWithImages(1);
-}
-
-bool ContentNavigator::GoToPreviousFolderWithImages()
-{
-    return GoToFolderWithImages(-1);
-}
-
 bool ContentNavigator::CanGoBack() const
 {
     return history_index_ > 0;
@@ -155,8 +143,7 @@ void ContentNavigator::CancelFolderSearch()
 {
     if (finding_) {
         finding_ = false;
-        ++search_;                  // the search running is dropped,
-        *search_cancelled_ = true;  // and stops looking further
+        ++search_;  // the search running is dropped
     }
 }
 
@@ -277,34 +264,17 @@ void ContentNavigator::OnListed(quint64 request, const SortOptions& sort, VfsLis
 
 bool ContentNavigator::GoToSibling(int step)
 {
-    if (history_index_ < 0) {
-        return false;
-    }
-    const VfsPath location = GetLocation();
-    const std::optional<VfsPath> sibling =
-        step > 0 ? vfs_.NextSibling(location, sort_) : vfs_.PreviousSibling(location, sort_);
-    if (!sibling) {
-        return false;
-    }
-    Navigate(*sibling);
-    return true;
-}
-
-bool ContentNavigator::GoToFolderWithImages(int step)
-{
     if (history_index_ < 0 || finding_) {
         return false;
     }
     finding_ = true;
     const quint64 search = ++search_;
-    search_cancelled_ = std::make_shared<std::atomic<bool>>(false);
-    const std::shared_ptr<std::atomic<bool>> cancelled = search_cancelled_;
     const VfsPath location = GetLocation();
     const SortOptions sort = sort_;
     Vfs* vfs = &vfs_;
-    pool_.start([this, vfs, location, sort, step, search, cancelled] {
+    pool_.start([this, vfs, location, sort, step, search] {
         const std::optional<VfsPath> folder =
-            vfs->NearestFolderWithImages(location, step, sort, cancelled.get());
+            step > 0 ? vfs->NextSibling(location, sort) : vfs->PreviousSibling(location, sort);
         QMetaObject::invokeMethod(
             this, [this, search, step, folder] { OnFolderFound(search, step, folder); },
             Qt::QueuedConnection);

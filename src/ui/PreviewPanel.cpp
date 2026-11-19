@@ -818,8 +818,7 @@ void PreviewPanel::GoToFolder(int step)
     if (opening_folder_) {
         return;  // on the way to a folder already: no second search
     }
-    const bool finding = step > 0 ? navigator_.GoToNextFolderWithImages()
-                                  : navigator_.GoToPreviousFolderWithImages();
+    const bool finding = step > 0 ? navigator_.GoToNextSibling() : navigator_.GoToPreviousSibling();
     if (!finding) {
         return;
     }

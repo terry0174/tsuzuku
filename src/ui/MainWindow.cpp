@@ -237,7 +237,15 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
         bar->hide_timer.setInterval(kBarHideDelayMs);
         connect(&bar->hide_timer, &QTimer::timeout, this, [this, bar] { OnHideTimeout(*bar); });
     }
-    connect(preview_, &PreviewPanel::NoPages, this, &MainWindow::LeavePreview);
+    // No pages (a folder gone to has no images, M9.5; or they went): its
+    // items in the thumbnails, and why. One that cannot be listed says why
+    // there.
+    connect(preview_, &PreviewPanel::NoPages, this, [this] {
+        LeavePreview();
+        if (!navigator_.GetError()) {
+            ShowStatusMessage(tr("There are no images in this folder"));
+        }
+    });
     connect(preview_, &PreviewPanel::PageChanged, this, &MainWindow::UpdateLocationField);
     connect(preview_, &PreviewPanel::PageShown, this, &MainWindow::FinishOpeningPreview);
     connect(preview_, &PreviewPanel::PageFailed, this,

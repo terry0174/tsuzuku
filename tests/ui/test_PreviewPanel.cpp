@@ -35,12 +35,17 @@ namespace tsuzuku {
 namespace {
 
 constexpr int kTimeoutMs = 10000;
-// The volumes of a series: Vol 1 (four pages, the last broken), Vol 1.5
-// without images, Vol 2 (two pages), Vol 3.zip (an archive) and Vol 4 (one).
+// The volumes of a series: Vol 1 (four pages, the last broken), Vol 2 (two
+// pages) and Vol 4 (one).
 const QString kSeries = QStringLiteral("D:/manga");
 const QString kFolder = QStringLiteral("D:/manga/Vol 1");
 const QString kVolume2 = QStringLiteral("D:/manga/Vol 2");
 const QString kVolume4 = QStringLiteral("D:/manga/Vol 4");
+// Another series, in which the folder after the first has no images: not
+// passed over (docs/milestones/M9.5-keyboard.md, 切換資料夾的規則).
+const QString kGapSeries = QStringLiteral("D:/gap");
+const QString kGapFirst = QStringLiteral("D:/gap/Vol 1");
+const QString kGapExtras = QStringLiteral("D:/gap/Vol 1 extras");
 const QString kLong = QStringLiteral("D:/manga/Long");
 
 VfsPath PathIn(const QString& folder, const QString& name)
@@ -176,7 +181,9 @@ private slots:
     void clear_pageLoading_nothingIsShown();
     void nextPage_middle_turnsToTheNextAndBack();
     void firstAndLastPage_goToTheEnds();
-    void nextPage_lastPage_opensTheNextFolderWithImagesAtItsFirstPage();
+    void nextPage_lastPage_opensTheNextFolderAtItsFirstPage();
+    void nextPage_lastPage_nextFolderWithoutImages_hasNoPages();
+    void nextFolder_folderWithoutImages_hasNoPages();
     void previousPage_firstPage_opensThePreviousFolderAtItsFirstPage();
     void nextPage_nextFolderSlowToLoad_itsNameStaysItsTime();
     void showPage_whileGoingToTheNextFolder_showsThatPage();
@@ -283,17 +290,18 @@ void TestPreviewPanel::init()
     add(QStringLiteral("003.png"), QStringLiteral("png/rgba.png"));
     add(QStringLiteral("004.jpg"), QStringLiteral("broken/jpeg-corrupt.jpg"));
     backend_->AddFolder(kSeries, {{QStringLiteral("Vol 1"), NodeKind::Folder},
-                                  {QStringLiteral("Vol 1.5"), NodeKind::Folder},
                                   {QStringLiteral("Vol 2"), NodeKind::Folder},
-                                  {QStringLiteral("Vol 3.zip"), NodeKind::Archive},
                                   {QStringLiteral("Vol 4"), NodeKind::Folder}});
-    backend_->AddFolder(JoinPath(kSeries, QStringLiteral("Vol 1.5")),
-                        {{QStringLiteral("notes.txt"), NodeKind::Other}});
     backend_->AddFolder(kVolume2, {{QStringLiteral("001.png")}, {QStringLiteral("002.png")}});
     backend_->AddFolder(kVolume4, {{QStringLiteral("001.png")}});
+    backend_->AddFolder(kGapSeries, {{QStringLiteral("Vol 1"), NodeKind::Folder},
+                                     {QStringLiteral("Vol 1 extras"), NodeKind::Folder}});
+    backend_->AddFolder(kGapFirst, {{QStringLiteral("001.png")}});
+    backend_->AddFolder(kGapExtras, {{QStringLiteral("notes.txt"), NodeKind::Other}});
     for (const VfsPath& page :
          {PathIn(kVolume2, QStringLiteral("001.png")), PathIn(kVolume2, QStringLiteral("002.png")),
-          PathIn(kVolume4, QStringLiteral("001.png"))}) {
+          PathIn(kVolume4, QStringLiteral("001.png")),
+          PathIn(kGapFirst, QStringLiteral("001.png"))}) {
         backend_->AddFile(page.host, ReadTestImage(QStringLiteral("png/rgb.png")));
     }
     vfs_ = std::make_unique<Vfs>(*backend_);
@@ -816,9 +824,8 @@ void TestPreviewPanel::firstAndLastPage_goToTheEnds()
     QCOMPARE(panel->GetPageIndex(), 0);
 }
 
-void TestPreviewPanel::nextPage_lastPage_opensTheNextFolderWithImagesAtItsFirstPage()
+void TestPreviewPanel::nextPage_lastPage_opensTheNextFolderAtItsFirstPage()
 {
-    // Past the archive: this Vfs has no archive backend.
     QVERIFY(NavigateAndWait(kVolume2));
     const auto panel = MakePanel(QSize(320, 240));
     QVERIFY(panel);
@@ -837,10 +844,36 @@ void TestPreviewPanel::nextPage_lastPage_opensTheNextFolderWithImagesAtItsFirstP
     QCOMPARE(panel->GetPage().path, PathIn(kVolume4, QStringLiteral("001.png")));
 }
 
+void TestPreviewPanel::nextPage_lastPage_nextFolderWithoutImages_hasNoPages()
+{
+    // Gone to, not passed over: it has no pages, and the owner shows it in
+    // the thumbnails (MainWindow).
+    QVERIFY(NavigateAndWait(kGapFirst));
+    const auto panel = MakePanel(QSize(320, 240));
+    QVERIFY(panel);
+    QVERIFY(ShowAndWait(*panel, PathIn(kGapFirst, QStringLiteral("001.png"))));
+    QSignalSpy no_pages(panel.get(), &PreviewPanel::NoPages);
+    panel->NextPage();
+    QVERIFY(no_pages.wait(kTimeoutMs));
+    QCOMPARE(navigator_->GetLocation().host, kGapExtras);
+}
+
+void TestPreviewPanel::nextFolder_folderWithoutImages_hasNoPages()
+{
+    // The folder keys too.
+    QVERIFY(NavigateAndWait(kGapFirst));
+    const auto panel = MakePanel(QSize(320, 240));
+    QVERIFY(panel);
+    QVERIFY(ShowAndWait(*panel, PathIn(kGapFirst, QStringLiteral("001.png"))));
+    QSignalSpy no_pages(panel.get(), &PreviewPanel::NoPages);
+    panel->NextFolder();
+    QVERIFY(no_pages.wait(kTimeoutMs));
+    QCOMPARE(navigator_->GetLocation().host, kGapExtras);
+}
+
 void TestPreviewPanel::previousPage_firstPage_opensThePreviousFolderAtItsFirstPage()
 {
-    // Past the folder without images, to Vol 1: at its first page, as the
-    // owner chose (M7-03).
+    // To Vol 1: at its first page, as the owner chose (M7-03).
     QVERIFY(NavigateAndWait(kVolume2));
     const auto panel = MakePanel(QSize(320, 240));
     QVERIFY(panel);
@@ -887,8 +920,9 @@ void TestPreviewPanel::showPage_whileGoingToTheNextFolder_showsThatPage()
     const auto panel = MakePanel(QSize(320, 240));
     QVERIFY(panel);
     QVERIFY(ShowAndWait(*panel, PathIn(kVolume2, QStringLiteral("002.png"))));
-    backend_->BlockAfter(kVolume4, 1);  // the search looks into it; then listing it waits
-    panel->NextPage();                  // to Vol 4: found, then being listed
+    backend_->Block(kVolume4);  // listing it waits (the search lists only the parent)
+    const auto unblock = qScopeGuard([this] { backend_->Unblock(kVolume4); });
+    panel->NextPage();  // to Vol 4: found, then being listed
     QTRY_COMPARE_WITH_TIMEOUT(navigator_->GetLocation().host, kVolume4, kTimeoutMs);
     QVERIFY(navigator_->IsListing());
     QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
@@ -1070,7 +1104,7 @@ void TestPreviewPanel::nextFolder_anyPage_opensTheNextOrPreviousAtItsFirstPage()
     QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
     panel->NextFolder();
     QVERIFY(ready.wait(kTimeoutMs));
-    QCOMPARE(navigator_->GetLocation().host, kVolume2);  // past Vol 1.5
+    QCOMPARE(navigator_->GetLocation().host, kVolume2);
     QCOMPARE(panel->GetPageIndex(), 0);
     panel->PreviousFolder();
     QVERIFY(ready.wait(kTimeoutMs));
