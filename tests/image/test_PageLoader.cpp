@@ -1,6 +1,7 @@
 #include <QCoreApplication>
 #include <QImage>
 #include <QRegularExpression>
+#include <QScopeGuard>
 #include <QSemaphore>
 #include <QSignalSpy>
 #include <QTest>
@@ -8,6 +9,7 @@
 #include <QTransform>
 
 #include <memory>
+#include <new>
 
 #include "../vfs/FakeBackend.h"
 #include "TestImages.h"
@@ -124,6 +126,7 @@ private slots:
     void cancel_dropsThePreloadsToo();
     void cancelPreloads_keepsThePageLoadWaitsFor();
     void load_jpegXl_decodesWithSeveralThreadsAsWithOne();
+    void load_scalingThrows_isDrawnFromTheWholeImage();
 
 private:
     // Waits until the tasks finish, then hands over what they posted.
@@ -637,6 +640,23 @@ void TestPageLoader::load_jpegXl_decodesWithSeveralThreadsAsWithOne()
     const std::optional<LoadedImage> one = loader_->Load(PathOf(QStringLiteral("004.jxl")), &error);
     QVERIFY(one.has_value());
     QCOMPARE(FirstPage(loaded).image->image, one->image);
+}
+
+void TestPageLoader::load_scalingThrows_isDrawnFromTheWholeImage()
+{
+    // M7-R3: memory running out while the page is scaled down is no failure
+    // to read it: it is drawn from the whole image.
+    PageLoader::SetScaler([](const QImage&, int, QSize) -> QImage { throw std::bad_alloc(); });
+    const auto restore = qScopeGuard([] { PageLoader::SetScaler(nullptr); });
+    PageLoader pages(*loader_, *scheduler_);
+    QSignalSpy loaded(&pages, &PageLoader::PageLoaded);
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("Could not scale")));
+    pages.Load(PathOf(QStringLiteral("001.jpg")), Preview(QSize(32, 32)));
+    QVERIFY(loaded.wait(kTimeoutMs));
+    const LoadedPage page = FirstPage(loaded);
+    QVERIFY(!page.error.has_value());
+    QVERIFY(page.scaled.isNull());
+    QCOMPARE(page.image->image.size(), QSize(64, 48));
 }
 
 }  // namespace tsuzuku

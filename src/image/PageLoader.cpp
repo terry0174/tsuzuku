@@ -46,6 +46,8 @@ void LogPage(const char* what, const LoadedPage& page)
 
 }  // namespace
 
+std::atomic<PageLoader::Scaler> PageLoader::scaler_{&PageLoader::TurnAndScale};
+
 // Where the tasks hand their results: the loader, until it is destroyed.
 struct PageLoader::Receiver {
     QMutex mutex;
@@ -137,12 +139,8 @@ void PageLoader::Scale(const QImage& image, int quarter_turns, QSize size)
             }
             QElapsedTimer timer;
             timer.start();
-            QImage scaled;
-            try {
-                scaled = TurnAndScale(image, quarter_turns, size);
-            } catch (...) {
-                scaled = QImage();  // memory ran out: the page stays drawn from the image
-            }
+            // Null when memory ran out: the page stays drawn from the image.
+            QImage scaled = ScaleSafely(image, quarter_turns, size);
             const double ms = Milliseconds(timer);
             Post(receiver, [generation, scaled = std::move(scaled), quarter_turns, size,
                             ms](PageLoader* loader) {
@@ -203,6 +201,20 @@ QImage PageLoader::TurnAndScale(const QImage& image, int quarter_turns, QSize si
     return result;
 }
 
+QImage PageLoader::ScaleSafely(const QImage& image, int quarter_turns, QSize size) noexcept
+{
+    try {
+        return scaler_.load()(image, quarter_turns, size);
+    } catch (...) {
+        return QImage();
+    }
+}
+
+void PageLoader::SetScaler(Scaler scaler)
+{
+    scaler_ = scaler != nullptr ? scaler : &TurnAndScale;
+}
+
 bool PageLoader::SameFit(const PageGeometry& a, const PageGeometry& b)
 {
     return a.GetViewport() == b.GetViewport() &&
@@ -234,7 +246,9 @@ void PageLoader::DecodeAndScale(const ImageLoader& loader, const PageGeometry& g
     if (shown.GetScale() < 1.0) {
         QElapsedTimer timer;
         timer.start();
-        page.scaled = TurnAndScale(image->image, 0, shown.GetScaledSize());
+        // Null when memory ran out, thrown or not: drawn from the whole image
+        // then, not failed (M7-R3).
+        page.scaled = ScaleSafely(image->image, 0, shown.GetScaledSize());
         page.scale_ms = Milliseconds(timer);
         if (page.scaled.isNull()) {
             qCWarning(lcImage).noquote()

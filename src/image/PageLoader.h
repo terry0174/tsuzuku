@@ -116,6 +116,12 @@ public:
     static void DecodeAndScale(const ImageLoader& loader, const PageGeometry& geometry,
                                QByteArray data, LoadedPage& page);
 
+    // How the pages are scaled: TurnAndScale() unless replaced, and again
+    // after null. Tests replace it with one that throws, as one running out
+    // of memory might (M7-R3); set it before pages load.
+    using Scaler = QImage (*)(const QImage& image, int quarter_turns, QSize size);
+    static void SetScaler(Scaler scaler);
+
 signals:
     // The page Load() or Deliver() asked for: loaded, or why it failed.
     void PageLoaded(const tsuzuku::LoadedPage& page);
@@ -142,6 +148,11 @@ private:
     // image turned by quarter_turns quarters clockwise and scaled to size (as
     // turned) with Qt's smooth scaling; null when memory runs out.
     static QImage TurnAndScale(const QImage& image, int quarter_turns, QSize size);
+    // The scaler, run with the image null when it throws: the page is then
+    // drawn from the whole image. Never throws.
+    static QImage ScaleSafely(const QImage& image, int quarter_turns, QSize size) noexcept;
+
+    static std::atomic<Scaler> scaler_;
     // Whether a new page is shown at the same size by both: the same
     // viewport and display mode.
     static bool SameFit(const PageGeometry& a, const PageGeometry& b);
