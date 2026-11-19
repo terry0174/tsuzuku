@@ -63,6 +63,8 @@ const QString kMaxImageMegapixels = QStringLiteral("performance.max_image_megapi
 const QString kThreadCount = QStringLiteral("performance.thread_count");
 const QString kReadThreadCount = QStringLiteral("performance.read_thread_count");
 const QString kThumbnailMemoryLimit = QStringLiteral("cache.thumbnail_memory_limit_mb");
+const QString kPageMemoryLimit = QStringLiteral("cache.memory_limit_mb");
+const QString kPreloadPages = QStringLiteral("cache.preload_pages");
 const QString kConfirmMoveToTrash = QStringLiteral("file_operations.confirm_move_to_trash");
 const QString kUseTrash = QStringLiteral("file_operations.use_trash");
 const QString kExternalProgram = QStringLiteral("file_operations.external_program");
@@ -81,9 +83,13 @@ constexpr int kLargestMaxImageMegapixels = 1000;
 constexpr int kLargestThreadCount = 64;
 constexpr int kDefaultReadThreadCount = 2;
 constexpr int kLargestReadThreadCount = 8;
-constexpr int kDefaultThumbnailMemoryLimit = 256;
-constexpr int kSmallestThumbnailMemoryLimit = 64;
-constexpr int kLargestThumbnailMemoryLimit = 4096;
+// The memory limits of the caches, in MB: the same range for both.
+constexpr int kDefaultThumbnailMemoryLimit = 128;
+constexpr int kDefaultPageMemoryLimit = 256;
+constexpr int kSmallestMemoryLimit = 64;
+constexpr int kLargestMemoryLimit = 4096;
+constexpr int kDefaultPreloadPages = 3;
+constexpr int kLargestPreloadPages = 10;
 
 bool IsOneOf(const QJsonValue& value, std::initializer_list<const char*> allowed)
 {
@@ -162,9 +168,14 @@ bool IsReadThreadCount(const QJsonValue& value)
     return IsWholeNumber(value, 1, kLargestReadThreadCount);
 }
 
-bool IsThumbnailMemoryLimit(const QJsonValue& value)
+bool IsMemoryLimit(const QJsonValue& value)
 {
-    return IsWholeNumber(value, kSmallestThumbnailMemoryLimit, kLargestThumbnailMemoryLimit);
+    return IsWholeNumber(value, kSmallestMemoryLimit, kLargestMemoryLimit);
+}
+
+bool IsPreloadPages(const QJsonValue& value)
+{
+    return IsWholeNumber(value, 0, kLargestPreloadPages);
 }
 
 bool IsSortKey(const QJsonValue& value)
@@ -242,7 +253,9 @@ const QList<KnownKey>& KnownKeys()
         {kMaxImageMegapixels, kDefaultMaxImageMegapixels, IsMaxImageMegapixels},
         {kThreadCount, 0, IsThreadCount},
         {kReadThreadCount, kDefaultReadThreadCount, IsReadThreadCount},
-        {kThumbnailMemoryLimit, kDefaultThumbnailMemoryLimit, IsThumbnailMemoryLimit},
+        {kThumbnailMemoryLimit, kDefaultThumbnailMemoryLimit, IsMemoryLimit},
+        {kPageMemoryLimit, kDefaultPageMemoryLimit, IsMemoryLimit},
+        {kPreloadPages, kDefaultPreloadPages, IsPreloadPages},
         {kConfirmMoveToTrash, true, IsBool},
         {kUseTrash, true, IsBool},
         {kExternalProgram, QString(), IsString},
@@ -741,7 +754,28 @@ int Settings::GetThumbnailMemoryLimitMb() const
 void Settings::SetThumbnailMemoryLimitMb(int megabytes)
 {
     SetValueAt(root_, kThumbnailMemoryLimit,
-               std::clamp(megabytes, kSmallestThumbnailMemoryLimit, kLargestThumbnailMemoryLimit));
+               std::clamp(megabytes, kSmallestMemoryLimit, kLargestMemoryLimit));
+}
+
+int Settings::GetPageMemoryLimitMb() const
+{
+    return ValidValue(root_, kPageMemoryLimit).toInt();
+}
+
+void Settings::SetPageMemoryLimitMb(int megabytes)
+{
+    SetValueAt(root_, kPageMemoryLimit,
+               std::clamp(megabytes, kSmallestMemoryLimit, kLargestMemoryLimit));
+}
+
+int Settings::GetPreloadPages() const
+{
+    return ValidValue(root_, kPreloadPages).toInt();
+}
+
+void Settings::SetPreloadPages(int pages)
+{
+    SetValueAt(root_, kPreloadPages, std::clamp(pages, 0, kLargestPreloadPages));
 }
 
 bool Settings::GetConfirmMoveToTrash() const

@@ -159,9 +159,20 @@ public:
     void SetReadThreadCount(int count);
 
     // cache.thumbnail_memory_limit_mb: how much memory the thumbnails kept in
-    // memory may take, 64-4096 MB, default 256
+    // memory may take, 64-4096 MB, default 128 (256 until M8)
     int GetThumbnailMemoryLimitMb() const;
     void SetThumbnailMemoryLimitMb(int megabytes);
+
+    // cache.memory_limit_mb: how much memory the pages of the preview mode
+    // kept in memory may take (the page cache, docs/milestones/
+    // M8-cache-and-timing.md), 64-4096 MB, default 256
+    int GetPageMemoryLimitMb() const;
+    void SetPageMemoryLimitMb(int megabytes);
+
+    // cache.preload_pages: the pages preloaded on each side of the page
+    // shown, 0-10, default 3; 0 for none
+    int GetPreloadPages() const;
+    void SetPreloadPages(int pages);
 
     // file_operations.confirm_move_to_trash: ask before moving items to the
     // trash, default true (deleting for good always asks)

@@ -204,6 +204,7 @@ private slots:
     void isLoading_previewLeftWhileOpening_finishesWithTheThumbnails();
     void debugOverlay_f12_showsItInThePreviewModeAndIsSaved();
     void debugOverlay_onInSettings_isShownInThePreviewMode();
+    void cacheSettings_areAppliedAtStartAndWhileRunning();
 
 private:
     // Shows window with the item at row of 作品A (an image) in the preview
@@ -2585,6 +2586,24 @@ void TestMainWindow::debugOverlay_onInSettings_isShownInThePreviewMode()
     window.ApplySettings();
     QVERIFY(!Action(window, "action_global_toggle_debug_overlay")->isChecked());
     QVERIFY(!overlay->isVisible());
+}
+
+void TestMainWindow::cacheSettings_areAppliedAtStartAndWhileRunning()
+{
+    // docs/milestones/M8-cache-and-timing.md: cache.memory_limit_mb,
+    // cache.preload_pages, and the thumbnails' limit, 128 MB unless set.
+    settings_->SetPageMemoryLimitMb(64);
+    settings_->SetPreloadPages(2);
+    MainWindow window(*settings_, paths_);
+    const PreviewPanel* preview = Preview(window);
+    QCOMPARE(preview->GetPreloadPages(), 2);
+    QCOMPARE(preview->GetCache().GetMaxBytes(), qint64(64) << 20);
+    QCOMPARE(window.GetThumbnailService().GetMaxCacheBytes(), qint64(128) << 20);
+    settings_->SetPageMemoryLimitMb(512);
+    settings_->SetPreloadPages(0);
+    window.ApplySettings();
+    QCOMPARE(preview->GetPreloadPages(), 0);
+    QCOMPARE(preview->GetCache().GetMaxBytes(), qint64(512) << 20);
 }
 
 }  // namespace tsuzuku

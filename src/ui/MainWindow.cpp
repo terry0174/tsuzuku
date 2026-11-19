@@ -155,7 +155,8 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     preview_->SetShortcuts(shortcuts_);
     preview_->SetThumbnailService(thumbnail_service_.get());  // the debug overlay shows its cache
     preview_->SetDebugOverlayVisible(settings_.GetShowDebugOverlay());
-    preview_->SetPreloadPages(3);  // cache.preload_pages (M8 work item 6)
+    preview_->SetPreloadPages(settings_.GetPreloadPages());
+    preview_->SetCacheMaxBytes(qint64(settings_.GetPageMemoryLimitMb()) << 20);
     views_->addWidget(preview_);
     ApplyPreviewSettings();
     // What is chosen in the preview mode is the setting from then on: the
@@ -1571,6 +1572,8 @@ void MainWindow::ApplySettings()
     scheduler_->SetThreadCount(TaskScheduler::Lane::Read, settings_.GetReadThreadCount());
     scheduler_->SetThreadCount(TaskScheduler::Lane::Decode, settings_.GetThreadCount());
     thumbnail_service_->SetMaxCacheBytes(qint64(settings_.GetThumbnailMemoryLimitMb()) << 20);
+    preview_->SetCacheMaxBytes(qint64(settings_.GetPageMemoryLimitMb()) << 20);
+    preview_->SetPreloadPages(settings_.GetPreloadPages());
     image_loader_.SetMaxPixels(qint64(settings_.GetMaxImageMegapixels()) * 1'000'000);
     ApplyPreviewSettings();
     SetFloating(top_bar_, false);  // auto-hidden or not, as they are now

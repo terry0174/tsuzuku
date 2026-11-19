@@ -50,8 +50,9 @@ class ThumbnailService : public QObject {
     Q_OBJECT
 
 public:
-    // About a thousand thumbnails of 200 pixels at a screen scale of 150%.
-    static constexpr qint64 kDefaultCacheBytes = qint64(256) << 20;
+    // cache.thumbnail_memory_limit_mb unless set: about 550 thumbnails of 200
+    // pixels at a screen scale of 150% (256 MB until M8).
+    static constexpr qint64 kDefaultCacheBytes = qint64(128) << 20;
 
     // The tasks use vfs, loader and scheduler: the scheduler, which waits
     // for its tasks when destroyed, must go before vfs and loader.
