@@ -26,6 +26,14 @@ function(tsuzuku_add_test name)
     )
 endfunction()
 
+tsuzuku_add_test(test_FilenameDecoder
+    SOURCES archive/test_FilenameDecoder.cpp
+    LIBRARIES tsuzuku_core
+)
+tsuzuku_add_test(test_ZipWriter
+    SOURCES archive/test_ZipWriter.cpp archive/ZipWriter.h
+    LIBRARIES Qt6::Core libzip::zip
+)
 tsuzuku_add_test(test_AppPaths
     SOURCES core/test_AppPaths.cpp
     LIBRARIES tsuzuku_core

@@ -2,6 +2,8 @@
 # image/, ...). It does not link QtWidgets, so code in these modules cannot use
 # widgets by accident; only ui/ depends on QtWidgets (docs/project_plan.md).
 qt_add_library(tsuzuku_core STATIC
+    archive/FilenameDecoder.cpp
+    archive/FilenameDecoder.h
     core/AppPaths.cpp
     core/AppPaths.h
     core/AtLastPage.h
@@ -116,6 +118,10 @@ target_link_libraries(tsuzuku_core PRIVATE Qt6::Network)  # SingleInstance
 if(WIN32)
     # Showing items in Explorer (SHOpenFolderAndSelectItems): system libraries.
     target_link_libraries(tsuzuku_core PRIVATE shell32 ole32)
+else()
+    # Names in archives that are not UTF-8 (archive/FilenameDecoder): part of
+    # the C library on Linux, a system library on macOS.
+    target_link_libraries(tsuzuku_core PRIVATE Iconv::Iconv)
 endif()
 tsuzuku_enable_warnings(tsuzuku_core)
 

@@ -1,0 +1,449 @@
+#include "archive/FilenameDecoder.h"
+
+#include <QtGlobal>
+
+#include <array>
+#include <cstddef>
+#include <limits>
+
+#ifdef Q_OS_WIN
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#else
+#include <iconv.h>
+#include <cerrno>
+#include <cstdint>
+#endif
+
+namespace tsuzuku {
+
+namespace {
+
+// What a character costs a guess (Detect()): characters that file names
+// hardly ever have cost a lot, rarely used ones a little.
+constexpr int kInvalidCost = 10;       // bytes that cannot be decoded
+constexpr int kPrivateUseCost = 5;     // user-defined areas: no real text
+constexpr int kControlCost = 5;        // control characters
+constexpr int kHalfwidthKanaCost = 3;  // Big5 and GBK read as Shift-JIS give many
+constexpr int kRareCost = 1;           // outside the common characters of the encoding
+
+// Detecting from more names would not change the result, only take longer.
+constexpr qsizetype kMaxNamesToDetect = 1000;
+
+int CostOf(char32_t c)
+{
+    if (c == 0xFFFD) {
+        return kInvalidCost;
+    }
+    if (c >= 0xE000 && c <= 0xF8FF) {
+        return kPrivateUseCost;
+    }
+    if (c >= 0xFF61 && c <= 0xFF9F) {
+        return kHalfwidthKanaCost;
+    }
+    if (c < 0x20 || (c >= 0x7F && c < 0xA0)) {
+        return kControlCost;
+    }
+    return 0;
+}
+
+bool IsLeadByte(FilenameDecoder::Encoding encoding, uchar byte)
+{
+    switch (encoding) {
+        case FilenameDecoder::Encoding::ShiftJis:
+            return (byte >= 0x81 && byte <= 0x9F) || (byte >= 0xE0 && byte <= 0xFC);
+        case FilenameDecoder::Encoding::Big5:
+        case FilenameDecoder::Encoding::Gbk:
+            return byte >= 0x81 && byte <= 0xFE;
+        case FilenameDecoder::Encoding::Utf8:
+            break;
+    }
+    return false;
+}
+
+bool IsTrailByte(FilenameDecoder::Encoding encoding, uchar byte)
+{
+    switch (encoding) {
+        case FilenameDecoder::Encoding::ShiftJis:
+            return (byte >= 0x40 && byte <= 0x7E) || (byte >= 0x80 && byte <= 0xFC);
+        case FilenameDecoder::Encoding::Big5:
+            return (byte >= 0x40 && byte <= 0x7E) || (byte >= 0xA1 && byte <= 0xFE);
+        case FilenameDecoder::Encoding::Gbk:
+            return (byte >= 0x40 && byte <= 0x7E) || (byte >= 0x80 && byte <= 0xFE);
+        case FilenameDecoder::Encoding::Utf8:
+            break;
+    }
+    return false;
+}
+
+// Whether a double-byte character is among the commonly used ones of the
+// encoding, from the layout of its standard: punctuation, kana and the first
+// level of kanji in Shift-JIS (JIS X 0208), punctuation and the frequently
+// used characters in Big5, punctuation and the first level of hanzi in GBK
+// (GB 2312). Text read in a wrong encoding lands mostly elsewhere.
+bool IsCommon(FilenameDecoder::Encoding encoding, uint code)
+{
+    switch (encoding) {
+        case FilenameDecoder::Encoding::ShiftJis:
+            return (code >= 0x8140 && code <= 0x84BE) || (code >= 0x889F && code <= 0x9872);
+        case FilenameDecoder::Encoding::Big5:
+            return (code >= 0xA140 && code <= 0xA3BF) || (code >= 0xA440 && code <= 0xC67E);
+        case FilenameDecoder::Encoding::Gbk:
+            if ((code & 0xFF) < 0xA1) {
+                return false;  // the extensions of GBK beyond GB 2312
+            }
+            return (code >= 0xA1A1 && code <= 0xA3FE) || (code >= 0xB0A1 && code <= 0xD7F9);
+        case FilenameDecoder::Encoding::Utf8:
+            break;
+    }
+    return true;
+}
+
+// The double-byte characters of raw outside the common ones of encoding.
+int CountRare(QByteArrayView raw, FilenameDecoder::Encoding encoding)
+{
+    int rare = 0;
+    for (qsizetype i = 0; i < raw.size(); ++i) {
+        const auto lead = static_cast<uchar>(raw[i]);
+        if (!IsLeadByte(encoding, lead) || i + 1 >= raw.size()) {
+            continue;
+        }
+        const auto trail = static_cast<uchar>(raw[i + 1]);
+        if (!IsTrailByte(encoding, trail)) {
+            continue;  // not a character: its cost is the replacement's
+        }
+        if (!IsCommon(encoding, (uint(lead) << 8) | trail)) {
+            ++rare;
+        }
+        ++i;
+    }
+    return rare;
+}
+
+// Decodes text from bytes as Qt does for UTF-8: anything invalid becomes
+// U+FFFD.
+QString DecodeUtf8(QByteArrayView raw, bool* complete)
+{
+    if (complete != nullptr) {
+        *complete = FilenameDecoder::IsUtf8(raw);
+    }
+    return QString::fromUtf8(raw);
+}
+
+}  // namespace
+
+#ifdef Q_OS_WIN
+
+struct FilenameDecoder::Converter {};
+
+namespace {
+
+UINT CodePageOf(FilenameDecoder::Encoding encoding)
+{
+    switch (encoding) {
+        case FilenameDecoder::Encoding::ShiftJis:
+            return 932;
+        case FilenameDecoder::Encoding::Big5:
+            return 950;
+        case FilenameDecoder::Encoding::Gbk:
+            return 936;
+        case FilenameDecoder::Encoding::Utf8:
+            break;
+    }
+    return CP_UTF8;
+}
+
+// Converts bytes that must all be valid; false when some are not.
+bool Convert(UINT code_page, QByteArrayView raw, QString* text)
+{
+    const int size = MultiByteToWideChar(code_page, MB_ERR_INVALID_CHARS, raw.data(),
+                                         static_cast<int>(raw.size()), nullptr, 0);
+    if (size <= 0) {
+        return false;
+    }
+    text->resize(size);
+    MultiByteToWideChar(code_page, MB_ERR_INVALID_CHARS, raw.data(), static_cast<int>(raw.size()),
+                        reinterpret_cast<wchar_t*>(text->data()), size);
+    return true;
+}
+
+}  // namespace
+
+FilenameDecoder::FilenameDecoder(Encoding encoding) : encoding_(encoding) {}
+
+FilenameDecoder::~FilenameDecoder() = default;
+
+QString FilenameDecoder::Decode(QByteArrayView raw, bool* complete) const
+{
+    if (encoding_ == Encoding::Utf8) {
+        return DecodeUtf8(raw, complete);
+    }
+    if (complete != nullptr) {
+        *complete = true;
+    }
+    const UINT code_page = CodePageOf(encoding_);
+    QString text;
+    if (raw.isEmpty() || Convert(code_page, raw, &text)) {
+        return text;
+    }
+    // Some bytes are invalid: character by character, each invalid byte
+    // becoming U+FFFD, as iconv does it on the other platforms.
+    if (complete != nullptr) {
+        *complete = false;
+    }
+    text.clear();
+    for (qsizetype i = 0; i < raw.size();) {
+        const qsizetype length =
+            IsDBCSLeadByteEx(code_page, static_cast<BYTE>(raw[i])) && i + 1 < raw.size() ? 2 : 1;
+        QString character;
+        if (Convert(code_page, raw.sliced(i, length), &character)) {
+            text += character;
+            i += length;
+        } else {
+            text += QChar::ReplacementCharacter;
+            ++i;
+        }
+    }
+    return text;
+}
+
+#else
+
+namespace {
+
+// What iconv_open() returns when it fails.
+iconv_t NoHandle()
+{
+    return reinterpret_cast<iconv_t>(static_cast<std::intptr_t>(-1));
+}
+
+}  // namespace
+
+struct FilenameDecoder::Converter {
+    iconv_t handle = NoHandle();
+};
+
+namespace {
+
+// The iconv names of an encoding, best first: glibc has no CP950, and the
+// plain Shift_JIS of some versions maps 0x5C to the yen sign.
+std::array<const char*, 2> IconvNamesOf(FilenameDecoder::Encoding encoding)
+{
+    switch (encoding) {
+        case FilenameDecoder::Encoding::ShiftJis:
+            return {"CP932", "SHIFT_JIS"};
+        case FilenameDecoder::Encoding::Big5:
+            return {"CP950", "BIG5"};
+        case FilenameDecoder::Encoding::Gbk:
+            return {"CP936", "GBK"};
+        case FilenameDecoder::Encoding::Utf8:
+            break;
+    }
+    return {"UTF-8", "UTF-8"};
+}
+
+}  // namespace
+
+FilenameDecoder::FilenameDecoder(Encoding encoding)
+    : encoding_(encoding), converter_(std::make_unique<Converter>())
+{
+    if (encoding_ == Encoding::Utf8) {
+        return;
+    }
+    for (const char* name : IconvNamesOf(encoding_)) {
+        converter_->handle = iconv_open("UTF-8", name);
+        if (converter_->handle != NoHandle()) {
+            break;
+        }
+    }
+}
+
+FilenameDecoder::~FilenameDecoder()
+{
+    if (converter_ && converter_->handle != NoHandle()) {
+        iconv_close(converter_->handle);
+    }
+}
+
+QString FilenameDecoder::Decode(QByteArrayView raw, bool* complete) const
+{
+    if (encoding_ == Encoding::Utf8) {
+        return DecodeUtf8(raw, complete);
+    }
+    bool valid = true;
+    QByteArray utf8;
+    utf8.reserve(raw.size() * 3);
+    const iconv_t handle = converter_->handle;
+    if (handle == NoHandle()) {
+        // No converter on this system: only ASCII can be read.
+        for (const char byte : raw) {
+            if (static_cast<uchar>(byte) < 0x80) {
+                utf8 += byte;
+            } else {
+                utf8 += "\xEF\xBF\xBD";
+                valid = false;
+            }
+        }
+    } else {
+        iconv(handle, nullptr, nullptr, nullptr, nullptr);  // the initial state
+        char* in = const_cast<char*>(raw.data());
+        size_t in_left = static_cast<size_t>(raw.size());
+        char buffer[256];
+        while (in_left > 0) {
+            char* out = buffer;
+            size_t out_left = sizeof(buffer);
+            const size_t result = iconv(handle, &in, &in_left, &out, &out_left);
+            utf8.append(buffer, out - buffer);
+            if (result != static_cast<size_t>(-1) || errno == E2BIG) {
+                continue;
+            }
+            // EILSEQ, or EINVAL at the end: one byte that cannot be decoded.
+            utf8 += "\xEF\xBF\xBD";
+            valid = false;
+            ++in;
+            --in_left;
+            iconv(handle, nullptr, nullptr, nullptr, nullptr);
+        }
+    }
+    if (complete != nullptr) {
+        *complete = valid;
+    }
+    return QString::fromUtf8(utf8);
+}
+
+#endif
+
+bool FilenameDecoder::IsUtf8(QByteArrayView raw)
+{
+    const qsizetype size = raw.size();
+    for (qsizetype i = 0; i < size;) {
+        const auto lead = static_cast<uchar>(raw[i]);
+        if (lead < 0x80) {
+            ++i;
+            continue;
+        }
+        int length = 0;
+        char32_t code = 0;
+        char32_t minimum = 0;
+        if ((lead & 0xE0) == 0xC0) {
+            length = 2;
+            code = lead & 0x1F;
+            minimum = 0x80;
+        } else if ((lead & 0xF0) == 0xE0) {
+            length = 3;
+            code = lead & 0x0F;
+            minimum = 0x800;
+        } else if ((lead & 0xF8) == 0xF0) {
+            length = 4;
+            code = lead & 0x07;
+            minimum = 0x10000;
+        } else {
+            return false;
+        }
+        if (i + length > size) {
+            return false;
+        }
+        for (int k = 1; k < length; ++k) {
+            const auto next = static_cast<uchar>(raw[i + k]);
+            if ((next & 0xC0) != 0x80) {
+                return false;
+            }
+            code = (code << 6) | (next & 0x3F);
+        }
+        // Overlong forms, surrogates and values past Unicode are invalid.
+        if (code < minimum || code > 0x10FFFF || (code >= 0xD800 && code <= 0xDFFF)) {
+            return false;
+        }
+        i += length;
+    }
+    return true;
+}
+
+FilenameDecoder::Encoding FilenameDecoder::Detect(const QList<QByteArray>& names,
+                                                  Encoding preferred)
+{
+    std::array<Encoding, 3> order = {Encoding::Big5, Encoding::Gbk, Encoding::ShiftJis};
+    if (preferred != Encoding::Utf8) {
+        // preferred first, the others after it in their order.
+        std::array<Encoding, 3> reordered = {preferred, preferred, preferred};
+        std::size_t next = 1;
+        for (const Encoding encoding : order) {
+            if (encoding != preferred) {
+                reordered[next++] = encoding;
+            }
+        }
+        order = reordered;
+    }
+
+    QList<QByteArray> legacy;
+    for (const QByteArray& name : names) {
+        if (!IsUtf8(name)) {
+            legacy.append(name);
+            if (legacy.size() >= kMaxNamesToDetect) {
+                break;
+            }
+        }
+    }
+
+    Encoding best = order[0];
+    int best_cost = std::numeric_limits<int>::max();
+    for (const Encoding encoding : order) {
+        const FilenameDecoder decoder(encoding);
+        int cost = 0;
+        for (const QByteArray& name : legacy) {
+            for (const char32_t c : decoder.Decode(name).toUcs4()) {
+                cost += CostOf(c);
+            }
+            cost += kRareCost * CountRare(name, encoding);
+        }
+        if (cost < best_cost) {  // a tie keeps the earlier one in order
+            best = encoding;
+            best_cost = cost;
+        }
+    }
+    return best;
+}
+
+std::optional<FilenameDecoder::Encoding> FilenameDecoder::FromName(QStringView name)
+{
+    for (const Encoding encoding : {Encoding::ShiftJis, Encoding::Big5, Encoding::Gbk}) {
+        if (name.compare(NameOf(encoding), Qt::CaseInsensitive) == 0) {
+            return encoding;
+        }
+    }
+    return std::nullopt;
+}
+
+QString FilenameDecoder::NameOf(Encoding encoding)
+{
+    switch (encoding) {
+        case Encoding::ShiftJis:
+            return QStringLiteral("cp932");
+        case Encoding::Big5:
+            return QStringLiteral("cp950");
+        case Encoding::Gbk:
+            return QStringLiteral("cp936");
+        case Encoding::Utf8:
+            break;
+    }
+    return QStringLiteral("utf-8");
+}
+
+QString FilenameDecoder::DisplayNameOf(Encoding encoding)
+{
+    switch (encoding) {
+        case Encoding::ShiftJis:
+            return QStringLiteral("Shift-JIS");
+        case Encoding::Big5:
+            return QStringLiteral("Big5");
+        case Encoding::Gbk:
+            return QStringLiteral("GBK");
+        case Encoding::Utf8:
+            break;
+    }
+    return QStringLiteral("UTF-8");
+}
+
+}  // namespace tsuzuku

@@ -1,0 +1,256 @@
+#include <QByteArray>
+#include <QList>
+#include <QTest>
+
+#include "archive/FilenameDecoder.h"
+
+namespace tsuzuku {
+
+using Encoding = FilenameDecoder::Encoding;
+
+namespace {
+
+// Names as Japanese and Chinese Windows store them in ZIP archives. In
+// 表紙 (Shift-JIS) and 功 (Big5) the trail byte is 0x5C, the backslash.
+const QByteArray kShiftJisOnePiece(
+    "\x83\x8F\x83\x93\x83\x73\x81\x5B\x83\x58\x20\x91\xE6\x30\x31\x8A\xAA\x2E\x6A\x70\x67");
+const QByteArray kShiftJisCover("\x95\x5C\x8E\x86\x2E\x6A\x70\x67");
+const QByteArray kShiftJisPath(
+    "\x83\x5C\x81\x5B\x83\x68\x2F\x91\xE6\x31\x98\x62\x2F\x30\x30\x31\x2E\x6A\x70\x67");
+const QByteArray kShiftJisIndex(
+    "\x82\xC6\x82\xA0\x82\xE9\x96\x82\x8F\x70\x82\xCC\x8B\xD6\x8F\x91"
+    "\x96\xDA\x98\x5E\x20\x91\xE6\x30\x32\x8A\xAA");
+const QByteArray kBig5OnePiece(
+    "\xAE\xFC\xB8\xE9\xA4\xFD\x20\xB2\xC4\x30\x31\xA8\xF7\x2E\x6A\x70\x67");
+const QByteArray kBig5KungFu("\xA5\x5C\xA4\xD2\x2F\xAB\xCA\xAD\xB1\x2E\x6A\x70\x67");
+const QByteArray kBig5Kimetsu("\xB0\xAD\xB7\xC0\xA4\xA7\xA4\x62\x20\xB2\xC4\x30\x31\xB6\xB0");
+const QByteArray kGbkOnePiece(
+    "\xBA\xA3\xD4\xF4\xCD\xF5\x20\xB5\xDA\x30\x31\xBE\xED\x2E\x6A\x70\x67");
+const QByteArray kGbkTitan("\xBD\xF8\xBB\xF7\xB5\xC4\xBE\xDE\xC8\xCB\x20\xB5\xDA\x30\x31\xBE\xED");
+// 封面.jpg in GBK, which is 猾醱.jpg in Big5: common characters in both.
+const QByteArray kGbkOrBig5("\xB7\xE2\xC3\xE6\x2E\x6A\x70\x67");
+
+const QChar kReplacement = QChar::ReplacementCharacter;
+
+}  // namespace
+
+class TestFilenameDecoder : public QObject {
+    Q_OBJECT
+
+private slots:
+    void isUtf8_bytes_data();
+    void isUtf8_bytes();
+    void decode_legacyEncodings_giveTheName_data();
+    void decode_legacyEncodings_giveTheName();
+    void decode_invalidBytes_becomeReplacementCharacters_data();
+    void decode_invalidBytes_becomeReplacementCharacters();
+    void decode_utf8_givesTheName();
+    void decode_invalidUtf8_isIncomplete();
+    void detect_namesInOneEncoding_findsIt_data();
+    void detect_namesInOneEncoding_findsIt();
+    void detect_big5OrGbk_followsThePreference_data();
+    void detect_big5OrGbk_followsThePreference();
+    void detect_utf8AndAsciiNames_areNotCounted();
+    void detect_noLegacyNames_isThePreference();
+    void fromName_settingNames_mapToEncodings();
+    void nameOf_encodings_roundTrip();
+    void displayNameOf_encodings_areTheirCommonNames();
+};
+
+void TestFilenameDecoder::isUtf8_bytes_data()
+{
+    QTest::addColumn<QByteArray>("bytes");
+    QTest::addColumn<bool>("expected");
+    QTest::newRow("empty") << QByteArray() << true;
+    QTest::newRow("ascii") << QByteArray("001.jpg") << true;
+    QTest::newRow("japanese") << QStringLiteral("表紙.jpg").toUtf8() << true;
+    QTest::newRow("emoji") << QByteArray("\xF0\x9F\x98\x80") << true;
+    QTest::newRow("shift-jis") << kShiftJisCover << false;
+    QTest::newRow("big5") << kBig5OnePiece << false;
+    QTest::newRow("overlong slash") << QByteArray("\xC0\xAF") << false;
+    QTest::newRow("surrogate") << QByteArray("\xED\xA0\x80") << false;
+    QTest::newRow("past unicode") << QByteArray("\xF4\x90\x80\x80") << false;
+    QTest::newRow("cut short") << QByteArray("\xE6\x97") << false;
+    QTest::newRow("lone continuation") << QByteArray("a\x80") << false;
+}
+
+void TestFilenameDecoder::isUtf8_bytes()
+{
+    QFETCH(QByteArray, bytes);
+    QFETCH(bool, expected);
+    QCOMPARE(FilenameDecoder::IsUtf8(bytes), expected);
+}
+
+void TestFilenameDecoder::decode_legacyEncodings_giveTheName_data()
+{
+    QTest::addColumn<Encoding>("encoding");
+    QTest::addColumn<QByteArray>("bytes");
+    QTest::addColumn<QString>("expected");
+    QTest::newRow("shift-jis katakana and kanji")
+        << Encoding::ShiftJis << kShiftJisOnePiece << QStringLiteral("ワンピース 第01巻.jpg");
+    QTest::newRow("shift-jis trail byte 0x5c")
+        << Encoding::ShiftJis << kShiftJisCover << QStringLiteral("表紙.jpg");
+    QTest::newRow("shift-jis path")
+        << Encoding::ShiftJis << kShiftJisPath << QStringLiteral("ソード/第1話/001.jpg");
+    QTest::newRow("big5") << Encoding::Big5 << kBig5OnePiece << QStringLiteral("海賊王 第01卷.jpg");
+    QTest::newRow("big5 trail byte 0x5c")
+        << Encoding::Big5 << kBig5KungFu << QStringLiteral("功夫/封面.jpg");
+    QTest::newRow("gbk") << Encoding::Gbk << kGbkOnePiece << QStringLiteral("海贼王 第01卷.jpg");
+    QTest::newRow("ascii") << Encoding::Gbk << QByteArray("001.jpg") << QStringLiteral("001.jpg");
+    QTest::newRow("empty") << Encoding::ShiftJis << QByteArray() << QString();
+}
+
+void TestFilenameDecoder::decode_legacyEncodings_giveTheName()
+{
+    QFETCH(Encoding, encoding);
+    QFETCH(QByteArray, bytes);
+    QFETCH(QString, expected);
+    const FilenameDecoder decoder(encoding);
+    bool complete = false;
+    QCOMPARE(decoder.Decode(bytes, &complete), expected);
+    QVERIFY(complete);
+    QCOMPARE(decoder.GetEncoding(), encoding);
+}
+
+void TestFilenameDecoder::decode_invalidBytes_becomeReplacementCharacters_data()
+{
+    QTest::addColumn<Encoding>("encoding");
+    QTest::addColumn<QByteArray>("bytes");
+    QTest::addColumn<QString>("expected");
+    // A lead byte followed by a space: only the lead byte is replaced.
+    QTest::newRow("invalid trail byte")
+        << Encoding::ShiftJis << QByteArray("\x81 abc") << kReplacement + QStringLiteral(" abc");
+    QTest::newRow("lead byte at the end")
+        << Encoding::ShiftJis << QByteArray("abc\x82") << QStringLiteral("abc") + kReplacement;
+    QTest::newRow("big5 lead byte alone")
+        << Encoding::Big5 << QByteArray("\xA4") << QString(kReplacement);
+}
+
+void TestFilenameDecoder::decode_invalidBytes_becomeReplacementCharacters()
+{
+    QFETCH(Encoding, encoding);
+    QFETCH(QByteArray, bytes);
+    QFETCH(QString, expected);
+    const FilenameDecoder decoder(encoding);
+    bool complete = true;
+    QCOMPARE(decoder.Decode(bytes, &complete), expected);
+    QVERIFY(!complete);
+}
+
+void TestFilenameDecoder::decode_utf8_givesTheName()
+{
+    const FilenameDecoder decoder(Encoding::Utf8);
+    bool complete = false;
+    QCOMPARE(decoder.Decode(QStringLiteral("表紙.jpg").toUtf8(), &complete),
+             QStringLiteral("表紙.jpg"));
+    QVERIFY(complete);
+}
+
+void TestFilenameDecoder::decode_invalidUtf8_isIncomplete()
+{
+    const FilenameDecoder decoder(Encoding::Utf8);
+    bool complete = true;
+    const QString text = decoder.Decode(kShiftJisCover, &complete);
+    QVERIFY(!complete);
+    QVERIFY(text.contains(kReplacement));
+    QVERIFY(text.endsWith(QStringLiteral(".jpg")));
+}
+
+void TestFilenameDecoder::detect_namesInOneEncoding_findsIt_data()
+{
+    QTest::addColumn<QList<QByteArray>>("names");
+    QTest::addColumn<Encoding>("preferred");
+    QTest::addColumn<Encoding>("expected");
+    const QList<QByteArray> shift_jis = {kShiftJisOnePiece, kShiftJisCover, kShiftJisPath,
+                                         kShiftJisIndex};
+    const QList<QByteArray> big5 = {kBig5OnePiece, kBig5KungFu, kBig5Kimetsu};
+    const QList<QByteArray> gbk = {kGbkOnePiece, kGbkTitan};
+    for (const Encoding preferred : {Encoding::ShiftJis, Encoding::Big5, Encoding::Gbk}) {
+        const QByteArray suffix = " preferring " + FilenameDecoder::NameOf(preferred).toLatin1();
+        QTest::newRow(("shift-jis" + suffix).constData())
+            << shift_jis << preferred << Encoding::ShiftJis;
+        QTest::newRow(("big5" + suffix).constData()) << big5 << preferred << Encoding::Big5;
+        QTest::newRow(("gbk" + suffix).constData()) << gbk << preferred << Encoding::Gbk;
+    }
+    // One name is enough when it is clear.
+    QTest::newRow("one shift-jis name")
+        << QList<QByteArray>{kShiftJisCover} << Encoding::Big5 << Encoding::ShiftJis;
+    QTest::newRow("one big5 name")
+        << QList<QByteArray>{kBig5KungFu} << Encoding::Gbk << Encoding::Big5;
+}
+
+void TestFilenameDecoder::detect_namesInOneEncoding_findsIt()
+{
+    QFETCH(QList<QByteArray>, names);
+    QFETCH(Encoding, preferred);
+    QFETCH(Encoding, expected);
+    QCOMPARE(FilenameDecoder::Detect(names, preferred), expected);
+}
+
+void TestFilenameDecoder::detect_big5OrGbk_followsThePreference_data()
+{
+    QTest::addColumn<Encoding>("preferred");
+    QTest::addColumn<Encoding>("expected");
+    QTest::newRow("big5") << Encoding::Big5 << Encoding::Big5;
+    QTest::newRow("gbk") << Encoding::Gbk << Encoding::Gbk;
+    // Shift-JIS is not a candidate: Big5 goes first.
+    QTest::newRow("shift-jis") << Encoding::ShiftJis << Encoding::Big5;
+}
+
+void TestFilenameDecoder::detect_big5OrGbk_followsThePreference()
+{
+    QFETCH(Encoding, preferred);
+    QFETCH(Encoding, expected);
+    QCOMPARE(FilenameDecoder::Detect({kGbkOrBig5}, preferred), expected);
+}
+
+void TestFilenameDecoder::detect_utf8AndAsciiNames_areNotCounted()
+{
+    // Many plain names, one in Shift-JIS: still Shift-JIS, whatever is preferred.
+    QList<QByteArray> names;
+    for (int i = 1; i <= 50; ++i) {
+        names << QByteArray::number(i) + ".jpg";
+    }
+    names << QStringLiteral("中文檔名.jpg").toUtf8() << kShiftJisCover;
+    QCOMPARE(FilenameDecoder::Detect(names, Encoding::Gbk), Encoding::ShiftJis);
+}
+
+void TestFilenameDecoder::detect_noLegacyNames_isThePreference()
+{
+    const QList<QByteArray> names = {"001.jpg", QStringLiteral("表紙.jpg").toUtf8()};
+    QCOMPARE(FilenameDecoder::Detect(names, Encoding::Gbk), Encoding::Gbk);
+    QCOMPARE(FilenameDecoder::Detect({}, Encoding::ShiftJis), Encoding::ShiftJis);
+}
+
+void TestFilenameDecoder::fromName_settingNames_mapToEncodings()
+{
+    QCOMPARE(FilenameDecoder::FromName(u"cp932").value_or(Encoding::Utf8), Encoding::ShiftJis);
+    QCOMPARE(FilenameDecoder::FromName(u"CP950").value_or(Encoding::Utf8), Encoding::Big5);
+    QCOMPARE(FilenameDecoder::FromName(u"cp936").value_or(Encoding::Utf8), Encoding::Gbk);
+    QVERIFY(!FilenameDecoder::FromName(u"utf-8"));
+    QVERIFY(!FilenameDecoder::FromName(u"shift_jis"));
+    QVERIFY(!FilenameDecoder::FromName(QStringView()));
+}
+
+void TestFilenameDecoder::nameOf_encodings_roundTrip()
+{
+    for (const Encoding encoding : {Encoding::ShiftJis, Encoding::Big5, Encoding::Gbk}) {
+        QCOMPARE(
+            FilenameDecoder::FromName(FilenameDecoder::NameOf(encoding)).value_or(Encoding::Utf8),
+            encoding);
+    }
+    QCOMPARE(FilenameDecoder::NameOf(Encoding::Utf8), QStringLiteral("utf-8"));
+}
+
+void TestFilenameDecoder::displayNameOf_encodings_areTheirCommonNames()
+{
+    QCOMPARE(FilenameDecoder::DisplayNameOf(Encoding::ShiftJis), QStringLiteral("Shift-JIS"));
+    QCOMPARE(FilenameDecoder::DisplayNameOf(Encoding::Big5), QStringLiteral("Big5"));
+    QCOMPARE(FilenameDecoder::DisplayNameOf(Encoding::Gbk), QStringLiteral("GBK"));
+    QCOMPARE(FilenameDecoder::DisplayNameOf(Encoding::Utf8), QStringLiteral("UTF-8"));
+}
+
+}  // namespace tsuzuku
+
+QTEST_GUILESS_MAIN(tsuzuku::TestFilenameDecoder)
+#include "test_FilenameDecoder.moc"

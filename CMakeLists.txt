@@ -50,6 +50,9 @@ pkg_check_modules(JXL REQUIRED IMPORTED_TARGET libjxl libjxl_threads)
 # Archives
 find_package(libzip CONFIG REQUIRED)
 find_package(LibArchive 3.6 REQUIRED)
+if(NOT WIN32)
+    find_package(Iconv REQUIRED)  # names in archives; Windows converts them itself
+endif()
 
 include(cmake/CompilerWarnings.cmake)
 include(cmake/RuntimeDlls.cmake)

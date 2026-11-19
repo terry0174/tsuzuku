@@ -165,7 +165,7 @@ libzip（1.11.4）已在 vcpkg 的相依套件中，M9 不需要新增或更新�
 
 ## 工作項目
 
-- [ ] 1. **測試用的 ZIP 與檔名的編碼**：`tests/archive/ZipWriter.h`；`FilenameDecoder`：UTF-8 的判斷、Shift-JIS／Big5／GBK 的轉換、自動判斷（要加的測試：`test_FilenameDecoder`：各編碼的檔名、與 ASCII 混合、無法解碼的位元組、Big5 與 GBK 分不出來時的優先順序、關閉自動判斷）
+- [x] 1. **測試用的 ZIP 與檔名的編碼**：`tests/archive/ZipWriter.h`；`FilenameDecoder`：UTF-8 的判斷、Shift-JIS／Big5／GBK 的轉換、自動判斷（要加的測試：`test_FilenameDecoder`：各編碼的檔名、與 ASCII 混合、無法解碼的位元組、Big5 與 GBK 分不出來時的優先順序、關閉自動判斷）
 - [ ] 2. **讀取 ZIP**：`ArchiveReader`、`ArchiveFactory`（依檔頭：ZIP；RAR、7z、TAR 回報不支援的格式）、`ZipReader`：索引、讀取項目、大小上限、錯誤的分類，Windows 上可以刪除與改名的開啟方式（要加的測試：`test_ArchiveFactory`；`test_ZipReader`：儲存與 Deflate、UTF-8 旗標與 Unicode 路徑欄位、不支援的壓縮方式、加密、CRC 錯誤、目錄損毀、被截斷、宣告的大小超過上限、空的壓縮檔、開啟中刪除與改名；`fuzz_zip`）
 - [ ] 3. **`ArchiveBackend`**：列出壓縮檔內的資料夾（補上目錄中沒有列出的資料夾）、讀取、保留與閒置時關閉、檔案改變時重新開啟、同一個壓縮檔依序讀取（要加的測試：`test_ArchiveBackend`）
 - [ ] 4. **整合到 `Vfs`**：交給對應的後端、`Parse()` 找出壓縮檔的邊界、`FindCover()` 包含壓縮檔、預覽模式的下一卷包含壓縮檔（M7 的規則）（要加的測試：`test_Vfs`、`test_VfsTypes`，以假後端）
@@ -212,6 +212,14 @@ libzip（1.11.4）已在 vcpkg 的相依套件中，M9 不需要新增或更新�
 5. 預覽模式的翻頁：不加規則，壓縮檔等同一層資料夾，M7 的規則不變；壓縮檔內的結構（外層資料夾、章節資料夾）不另外處理，壓縮檔內的內容不是這個程式要負責的（見「預覽模式的翻頁」）
 
 ## 實作時的決定
+
+1. **檔名編碼的自動判斷**（工作項目 1）：
+   - 把壓縮檔中不是 UTF-8 的檔名（最多 1,000 個）分別以 Shift-JIS、Big5、GBK 解碼，加總每個字元的代價，選代價最小的編碼。代價：無法解碼的位元組 10、私用區的字元 5、控制字元 5、半形片假名 3；不常用的雙位元組字元 1
+   - 「常用」依各編碼標準的配置判斷，不需要字頻表：Shift-JIS 是符號、假名與第一水準漢字，Big5 是符號與常用字，GBK 是符號與 GB 2312 的一級漢字。以錯的編碼解碼時，大多落在不常用的區域
+   - 代價相同時，依序取設定的編碼、Big5、GBK、Shift-JIS。例如 GBK 的「封面.jpg」以 Big5 解碼是「猾醱.jpg」，兩邊都是常用字，分不出來；同一個壓縮檔的檔名越多，越容易分出來
+2. **無法解碼的位元組**（工作項目 1）：每個無法解碼的位元組換成一個「�」，再從下一個位元組繼續（Windows 逐字轉換，iconv 遇到錯誤時跳過一個位元組），各平台的結果相同
+3. **iconv 的編碼名稱**（工作項目 1）：先試 CP932、CP950、CP936，沒有時改用 SHIFT_JIS、BIG5、GBK。glibc 沒有 CP950；有些 Shift_JIS 的實作把 0x5C 當成日圓符號，所以 CP932 優先
+4. **測試用的 ZIP**（工作項目 1）：`tests/archive/ZipWriter.h` 自己寫出 ZIP 的位元組，Deflate 以 `qCompress()` 的結果去掉 zlib 的標頭與檢查碼；加密的項目在資料前面加上 12 位元組的加密標頭（libzip 會檢查長度）。`test_ZipWriter` 以 libzip 確認寫出的壓縮檔正確
 
 ## 驗收說明
 
