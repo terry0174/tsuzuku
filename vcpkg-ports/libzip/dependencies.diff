@@ -1,0 +1,12 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 6476523..e93aba1 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -495,7 +495,6 @@ if(LIBZIP_DO_INSTALL)
+   # Install Find* modules, they are required by libzip-config.cmake to resolve dependencies
+   install(FILES
+     ${CMAKE_CURRENT_SOURCE_DIR}/cmake/FindNettle.cmake
+-    ${CMAKE_CURRENT_SOURCE_DIR}/cmake/Findzstd.cmake
+     DESTINATION
+     ${CMAKE_INSTALL_LIBDIR}/cmake/libzip/modules
+   )

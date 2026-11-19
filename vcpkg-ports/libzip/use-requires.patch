@@ -1,0 +1,75 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index e93aba1..4a09c84 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -373,6 +373,8 @@ foreach(LIB ${LIBS_PRIVATE})
+   endif()
+   set(LIBS "${LIBS} -l${LIB}")
+ endforeach()
++list(FILTER LIBS EXCLUDE REGEX "::")
++if(0)
+ STRING(CONCAT zlib_link_name "-l" ${ZLIB_LINK_LIBRARY_NAME})
+ string(REGEX REPLACE "-lBZip2::BZip2" "-lbz2" LIBS ${LIBS})
+ string(REGEX REPLACE "-lLibLZMA::LibLZMA" "-llzma" LIBS ${LIBS})
+@@ -383,6 +385,8 @@ string(REGEX REPLACE "-lOpenSSL::Crypto" "-lssl -lcrypto" LIBS ${LIBS})
+ string(REGEX REPLACE "-lZLIB::ZLIB" ${zlib_link_name} LIBS ${LIBS})
+ string(REGEX REPLACE "-lGnuTLS::GnuTLS" "-lgnutls" LIBS ${LIBS})
+ string(REGEX REPLACE "-lNettle::Nettle" "-lnettle" LIBS ${LIBS})
++endif()
++list(JOIN REQUIRES " " REQUIRES)
+ configure_file(libzip.pc.in libzip.pc @ONLY)
+ if(LIBZIP_DO_INSTALL)
+   install(FILES ${PROJECT_BINARY_DIR}/libzip.pc DESTINATION ${CMAKE_INSTALL_LIBDIR}/pkgconfig)
+diff --git a/lib/CMakeLists.txt b/lib/CMakeLists.txt
+index 6baaadd..1d9adaf 100644
+--- a/lib/CMakeLists.txt
++++ b/lib/CMakeLists.txt
+@@ -148,16 +148,19 @@ endif(WIN32)
+ if(HAVE_LIBBZ2)
+   set(ZIP_SOURCES ${ZIP_SOURCES} zip_algorithm_bzip2.c)
+   set(ZIP_LIBRARIES ${ZIP_LIBRARIES} BZip2::BZip2)
++  list(APPEND REQUIRES bzip2)
+ endif()
+ 
+ if(HAVE_LIBLZMA)
+   set(ZIP_SOURCES ${ZIP_SOURCES} zip_algorithm_xz.c)
+   set(ZIP_LIBRARIES ${ZIP_LIBRARIES} LibLZMA::LibLZMA)
++  list(APPEND REQUIRES liblzma)
+ endif()
+ 
+ if(HAVE_LIBZSTD)
+   set(ZIP_SOURCES ${ZIP_SOURCES} zip_algorithm_zstd.c)
+   set(ZIP_LIBRARIES ${ZIP_LIBRARIES} ${zstd_TARGET})
++  list(APPEND REQUIRES libzstd)
+ endif()
+ 
+ if(HAVE_COMMONCRYPTO)
+@@ -171,6 +174,7 @@ elseif(HAVE_GNUTLS)
+ elseif(HAVE_OPENSSL)
+   set(ZIP_SOURCES ${ZIP_SOURCES} zip_crypto_openssl.c)
+   set(ZIP_LIBRARIES ${ZIP_LIBRARIES} OpenSSL::Crypto)
++  list(APPEND REQUIRES openssl)
+ endif()
+ 
+ if(HAVE_CRYPTO)
+@@ -180,6 +184,8 @@ endif()
+ add_library(zip ${ZIP_SOURCES})
+ add_library(libzip::zip ALIAS zip)
+ target_link_libraries(zip PRIVATE ${ZIP_LIBRARIES})
++list(APPEND REQUIRES zlib)
++set(REQUIRES "${REQUIRES}" PARENT_SCOPE)
+ target_include_directories(zip PUBLIC ${ZIP_INCLUDE_DIRS})
+ 
+ if(WIN32)
+diff --git a/libzip.pc.in b/libzip.pc.in
+index d51b0ab..07b3b50 100644
+--- a/libzip.pc.in
++++ b/libzip.pc.in
+@@ -9,6 +9,7 @@ zipcmp=${bindir}/zipcmp
+ Name: libzip
+ Description: library for handling zip archives
+ Version: @PROJECT_VERSION@
++Requires.private: @REQUIRES@
+ Libs: @PKG_CONFIG_RPATH@ -L${libdir} -lzip
+ Libs.private: @LIBS@
+ Cflags: -I${includedir}

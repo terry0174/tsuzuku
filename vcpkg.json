@@ -1,6 +1,6 @@
 {
   "$schema": "https://raw.githubusercontent.com/microsoft/vcpkg-tool/main/docs/vcpkg.schema.json",
-  "$comment": "pkgconf is needed because libjxl ships pkg-config files but no CMake config. vcpkg-ports/dav1d is a temporary overlay that adds an upstream fix for MSVC 19.52. vcpkg-triplets holds the release-only triplets used by CI. Feature choices: docs/project_plan.md, 相依套件管理.",
+  "$comment": "pkgconf is needed because libjxl ships pkg-config files but no CMake config. vcpkg-ports/dav1d is a temporary overlay that adds an upstream fix for MSVC 19.52. vcpkg-ports/libzip updates libzip to 1.12.1 and limits the LZMA window to 256 MiB (docs/milestones/M9-zip-cbz.md). vcpkg-triplets holds the release-only triplets used by CI. Feature choices: docs/project_plan.md, 相依套件管理.",
   "name": "tsuzuku",
   "version": "0.2.0",
   "builtin-baseline": "177e8175121536d414f405ed8b3099b325a42638",
