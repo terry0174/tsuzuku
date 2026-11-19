@@ -1,6 +1,6 @@
 # M9 ZIP／CBZ
 
-- 狀態：實作中
+- 狀態：驗收中
 - 分支：`m9-zip-cbz`
 - 對應的工作項目：project_plan.md 的 2.3-1～2.3-6（ZIP／CBZ 讀取）；roadmap 待處理清單的 M6-R2（壓縮檔內項目的檔案操作）、M7-R5（在背景找下一個資料夾）
 
@@ -177,7 +177,7 @@ libzip（1.11.4）已在 vcpkg 的相依套件中，M9 不需要新增或更新�
 - [x] 10. **設定**：檔名的編碼（進階頁簽），改變後重新開啟壓縮檔（要加的測試：`test_Settings`、`test_SettingsDialog`、`test_MainWindow`）
 - [x] 11. **解碼檢查工具**支援壓縮檔（要加的測試：`test_DecodeCheck`）
 - [x] 12. **測試資料與效能量測**：`make-test-folders.ps1`；以 Release 量測壓縮檔內的翻頁與壓縮檔的封面，與資料夾比較，寫進工作紀錄
-- [ ] 13. **文件、翻譯與 CI**：project_plan、roadmap；正體中文翻譯；交付驗收前執行一次 CI
+- [x] 13. **文件、翻譯與 CI**：project_plan、roadmap；正體中文翻譯；交付驗收前執行一次 CI
 
 ## 驗收清單
 
@@ -298,8 +298,60 @@ libzip（1.11.4）已在 vcpkg 的相依套件中，M9 不需要新增或更新�
     - `covers`：8 改名為「8 沒有封面（只有沒有圖片的壓縮檔）」（原本寫的「M9 起才有」不再正確）；新增「10 封面是 006（在壓縮檔中）」（資料夾往壓縮檔找封面）。`covers` 與 `volumes` 原本放的是 `sample.zip` 的複本，改為沒有圖片的壓縮檔，M5、M7 的驗收結果不變
     - `archive-pages.zip`：`1000-images` 的 1,000 頁，以 Deflate 壓縮，478 MB。`100-archives`：每個 5 頁，封面依序是 001、011、021…，共 240 MB。壓縮檔合計約 0.75 GB，全部的測試資料約 2 GB
     - 驗收清單第 4 項加上 `covers` 的 10，第 7 項加上資料損毀
+21. **程式碼審查**（自我驗證，`/code-review`）：回報 10 項，全部修正，每項先寫能重現的測試：
+    1. 背景找下一個資料夾的期間，目前的資料夾重新列出（F5、改變排序、移到資源回收筒後）被當成找到了新的資料夾：顯示目前資料夾的名稱、跳到第一頁，也取消了搜尋。改為停在原本的頁面，搜尋繼續
+    2. 壓縮檔中大量同名的項目，每個的編號都從 2 開始找：特製的壓縮檔（100,000 個同名的項目）建立資料夾樹要好幾分鐘。改為接著上一次的數字
+    3. 檔案先出現、之後的路徑中有同名的資料夾時，兩個項目的路徑相同。改為資料夾也加上編號（例如 `a (2)`），它底下的項目跟著放進去
+    4. 壓縮檔內的 `.exe`、`.lnk`、`.ico`、`.url` 以檔案本身向系統取得圖示，拿到的是壓縮檔的圖示。改為依類型
+    5. 位置是不是壓縮檔，每次選取改變都查一次磁碟，在很慢的網路磁碟機上會讓視窗等。改為每個位置只查一次
+    6. 無法解碼的名稱記的是整個項目的位元組：資料夾的提示列出整個路徑；資料夾解不出來時，裡面的檔案也被標成無法解碼。改為只記自己這一段（'\' 可能是字元的第二個位元組，依解碼的結果判斷是不是分隔符號）
+    7. 取消找下一個資料夾時只是不理結果，背景仍把後面的壓縮檔一個個開完，關閉程式時也要等它。改為搜尋也停下來
+    8. 從命令列開啟壓縮檔內不是圖片的檔案（例如 `第01卷.zip/readme.txt`），被當成資料夾而顯示「不是資料夾」。改為與硬碟上的檔案相同：它所在的資料夾，並選取它
+    9. 讀檔頭時另外以 `QFile` 開啟，Windows 上沒有 `FILE_SHARE_DELETE`；開一個壓縮檔也查了三次檔案資訊。以 `FILE_SHARE_DELETE` 開啟的程式抽出成 `SharedFile`，讀檔頭也用它；`ArchiveBackend` 查過的資訊直接沿用
+    10. 改了檔名的編碼後，只有目前的位置改到壓縮檔的最上層：按上一頁回到舊的路徑會顯示找不到；預覽模式中看壓縮檔內資料夾的頁面時，停在最上層不相干的一頁。改為歷程中壓縮檔內的位置都改為壓縮檔的最上層，預覽模式回到縮圖模式（「實作時的決定」18）
+    - 自我審查另外發現 1 項：離開預覽模式時，以頁面的 host 選取它；壓縮檔內的頁面 host 是壓縮檔，縮圖中沒有選取最後看的那一頁。改為以完整的路徑選取
 
 ## 驗收說明
+
+- **完成**：工作項目 1–13。全部 65 個測試執行檔通過、建置沒有警告，格式檢查與 clang-cl 檢查（147 個檔案）通過。`/code-review` 回報 10 個問題，全部修正，自我審查另外發現 1 個，也已修正（「實作時的決定」21）；CI 另外發現 macOS 上檔名解碼的問題，已修正（「實作時的決定」2）。自我驗證：以可攜版複本截圖檢查 `archives`、`archive-volumes`、`covers`、壓縮檔內的日文與無法解碼的檔名、有子資料夾的壓縮檔、預覽模式中壓縮檔內的頁面；以對話框的截圖程式檢查進階頁簽；以解碼檢查工具檢查 `archives`；以 Release 建置量測（工作紀錄）
+- **效能**（Release 建置，這台電腦 i7-10710U，測試資料在系統的快取中）：
+
+  | 項目 | 資料夾 | 壓縮檔 |
+  |------|--------|--------|
+  | 翻頁延遲，1920 × 1080，每 0.5 秒一頁（預載 3 頁） | 平均 4.2 ms（`1000-images`） | 平均 3.8 ms（`archive-pages.zip`），都來自快取 |
+  | 按住 →（每 33 ms 一頁）300 次 | 300 次都畫出來，平均 3.6 ms | 300 次都畫出來，平均 3.3 ms |
+  | 不預載時（每頁都重新讀取） | 平均 30.2 ms | 平均 33.0 ms（多了解壓縮） |
+  | 100 個的封面（縮圖 300 像素），第 30 張／全部 | 0.10 秒／0.23 秒 | 0.15 秒／0.40 秒 |
+
+- **建置**：先關閉開著的 Tsuzuku 再建置。功能以 Debug 建置確認；第 13、14 項以 Release 建置（`scripts\build.cmd build dev-release`，執行 `build\dev-release\tsuzuku.exe`）
+- **CI**：執行兩次。第一次 macOS 失敗：檔名解碼的問題，已修正（「實作時的決定」2）；第二次 macOS 通過，Windows 因 M8 一個不穩定的測試失敗，已修正（「改了既有的測試」8）。Linux、模糊測試、格式檢查兩次都通過。修正後沒有再跑 CI，要不要再跑一次，請決定
+- **測試資料**：重新執行 `make-test-folders.ps1`（約 4 分鐘，共約 2 GB）。`archives` 換成各種壓縮檔；新增 `archive-volumes`、`archive-pages.zip`、`100-archives`；`covers` 的 8 改名為「8 沒有封面（只有沒有圖片的壓縮檔）」，新增「10 封面是 006（在壓縮檔中）」（「實作時的決定」20）
+- **與 M8 不同的地方**：
+  - ZIP、CBZ 像資料夾一樣使用：雙擊、Enter、命令列、拖放都進入壓縮檔，以縮圖模式顯示內容；壓縮檔內的資料夾可以進入；上一層回到壓縮檔所在的資料夾並選取它
+  - 縮圖：壓縮檔顯示封面，左下角有壓縮檔的標示；無法開啟的是錯誤圖示，滑鼠停留時說明原因；資料夾也往裡面的壓縮檔找封面
+  - 預覽模式：前往下一卷也包含壓縮檔；改在背景找（M7-R5），找得久時顯示「讀取中…」
+  - 檔名不是 UTF-8 時，自動判斷 Shift-JIS、Big5、GBK；設定的「進階」頁簽新增「壓縮檔內的檔名」與「自動判斷每個壓縮檔的編碼」
+  - 壓縮檔內的項目只能「複製到剪貼簿」與「在檔案總管中顯示」（顯示壓縮檔本身，M6-R2）
+  - 開著的壓縮檔也能在檔案總管中重新命名、刪除；閒置 10 秒後關閉
+  - 錯誤的說明：壓縮檔損毀、壓縮檔中的資料損毀、加密、不支援的壓縮方式、不支援的格式（RAR、7z、TAR）
+  - 解碼檢查工具可以檢查壓縮檔
+  - libzip 以 overlay 更新到 1.12.1，LZMA、XZ 的視窗限制在 256 MiB（待確認問題 6）
+- **改了既有的測試**（開發流程要求說明理由，請確認）：
+  1. `test_MainWindow` 的 `activate_archive_saysNotSupportedYet`、`openPaths_archive_selectsItAndSaysNotSupportedYet`（M6）：原本檢查「還不支援開啟壓縮檔」，改為進入壓縮檔，改名為 `activate_archive_entersIt`、`openPaths_archive_entersIt`
+  2. `test_MainWindow` 的 `thumbnails_failedImages_areReportedAndClearedOnNavigation`（M7）：測試資料中的 `第2卷.zip` 不是真的壓縮檔，現在會開啟失敗並列入錯誤，錯誤數由 2 改為 3
+  3. `test_ThumbnailService` 的 `request_otherKinds_areIgnored`、`test_ThumbnailModel` 的 `thumbnailState_otherKinds_isNone`（M5、M6）：原本寫著壓縮檔「到 M9 為止」沒有縮圖，改為只檢查其他檔案（壓縮檔的封面有新的測試）
+  4. `test_ContentNavigator` 的 `goToFolderWithImages_series_passesTheOthersAndStopsAtTheEnds`，`test_PreviewPanel` 的 `nextPage_lastPage_opensTheNextFolderWithImagesAtItsFirstPage`、`showPage_whileGoingToTheNextFolder_showsThatPage`、`nextPage_lastFolder_staysAndSaysSo`、`previousPage_firstFolder_staysAndSaysSo`（M7）：找下一個資料夾改在背景（M7-R5），改為等待背景的結果；檢查的內容不變
+  5. `test_DecodeCheck` 的 `findImages_testImages_skipsOtherFiles`、`run_severalThreads_keepTheOrderOfTheFiles`（M4）：`FindImages()` 改為傳回 `VfsPath`，只改型別
+  6. `test_ErrorText`（M7）：`Unsupported` 的資料列名稱由「in an archive」改為「archive format」（它現在表示不支援的壓縮檔格式），預期的文字不變
+  7. 測試的共用設定：`test_FileActions`、`test_ThumbnailModel`、`test_ThumbnailService` 的 `Vfs` 改為與程式相同、有壓縮檔的後端；假後端 `FakeBackend` 改以完整的 `VfsPath` 為鍵，原本的用法不變
+  8. `test_PageLoader` 的 `load_pageShownFirst_beforeThePreloads`（M8）：只把讀取限制成一個執行緒，檢查的卻是抵達的順序，解碼還在多個執行緒上同時進行，較小的預載頁面有時先解完（第二次 CI 的 Windows 失敗；本機同時執行 24 個時 600 次中失敗 77 次）。解碼也限制成一個執行緒，同樣的情況下 600 次都通過；檢查的內容不變
+- **已知的限制**：
+  - RAR、7z、TAR 與加密的項目在 M17；壓縮檔中的壓縮檔不能進入
+  - 針對單一壓縮檔改用其他編碼延後到 M13（M9-R1）；Big5 與 GBK 分不出來時，以設定的編碼、Big5 的順序決定
+  - 無法解碼的檔名，原始位元組只在縮圖的提示中顯示（錯誤清單在 M10）
+  - 壓縮檔的封面比資料夾慢（要開啟與解壓縮），縮圖的磁碟快取仍延後（M8-R1）
+- **請特別留意**：第 2、3、15 項（檔名的編碼，特別是自己收藏中的中文壓縮檔）；第 5、6 項（前往下一卷）；第 9 項（開著時改名、刪除）
+- **另外發現、不在 M9 範圍**：`docs/BUILD.md` 的解碼檢查工具說明缺 M8 加的 `--page`，要不要在 M9 順便補上，請決定
 
 ## 工作紀錄
 
@@ -358,7 +410,13 @@ libzip（1.11.4）已在 vcpkg 的相依套件中，M9 不需要新增或更新�
     - 開啟壓縮檔多約 10 ms
     - 封面約是資料夾的 1.7 倍：開啟壓縮檔與解壓縮在 2 個讀取執行緒上進行。可視範圍約 30 張在 0.15 秒內完成，遠低於 1 秒
   - 測試的頁面是 System.Drawing 寫出的 JPEG，Deflate 還能壓到 41%（掃描的漫畫通常壓不下去）。解壓縮的時間主要看解出的資料量，所以結果與一般的壓縮檔相近
-- 下一步：工作項目 13（文件、翻譯與 CI），之後自我審查與交付
+- 完成工作項目 13：project_plan 依實作更新（v2.35）；翻譯已同步（425 條全部已翻）
+- 自我驗證：截圖與解碼檢查工具（驗收說明）；`/code-review` 的 10 項與自我審查發現的 1 項都已修正（「實作時的決定」21），新增 `test_SharedFile`，65 個測試執行檔全部通過；clang-check（147 個檔案）、格式檢查通過
+- CI 兩次：
+  - 第一次（44527427653）：macOS 的 `test_ArchiveBackend` 失敗，其他都通過。macOS 14 起的 iconv 對檔名中間無法解碼的位元組放進別的字元並計數，不回報錯誤，檔名被當成完整解碼；原有的測試都把無效的位元組放在名稱開頭，審查修正時新加的測試才放在中間。改為逐字交給 iconv（`adf9576`，「實作時的決定」2）；在本機以模擬 glibc 與 macOS 兩種行為的假 iconv 確認，修改前的程式在 macOS 的行為下失敗、修改後兩種都正確
+  - 第二次（44535524157，負責人同意）：macOS 通過；Windows 的 `test_PageLoader`（M8 的測試）失敗：抵達的順序與解碼的時間有關，不穩定。測試的解碼也限制成一個執行緒（`a9c8950`），在本機以負載重現並確認修正
+  - 修正後沒有再跑 CI
+- 交付驗收
 
 ## 驗收紀錄
 
