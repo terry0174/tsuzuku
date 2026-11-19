@@ -13,6 +13,7 @@
 #include <QSet>
 #include <QWidget>
 
+#include <algorithm>
 #include <memory>
 #include <utility>
 
@@ -115,9 +116,8 @@ QString FailureLines(const QList<FileOperationFailure>& failures)
     return lines.join(u'\n');
 }
 
-// The files of the items. There are no items inside archives (path.inner)
-// yet: M9, which opens archives, keeps them from being deleted or opened by
-// themselves (docs/roadmap.md, pending list).
+// The files of the items. Never items inside archives (path.inner), whose
+// file is the whole archive: the actions are off for them (M6-R2).
 QStringList HostsOf(const QList<VfsNode>& items)
 {
     QStringList paths;
@@ -126,6 +126,24 @@ QStringList HostsOf(const QList<VfsNode>& items)
         paths << item.path.host;
     }
     return paths;
+}
+
+// Whether location is an archive or a folder in one (M6-R2): what is there
+// can only be copied to the clipboard as an image, or shown in the file
+// manager as the archive itself.
+bool IsInArchive(const VfsPath& location)
+{
+    if (!location.inner.isEmpty()) {
+        return true;
+    }
+    return KindFromFileName(location.GetName()) == NodeKind::Archive &&
+           QFileInfo(location.host).isFile();
+}
+
+bool AnyInArchive(const QList<VfsNode>& items)
+{
+    return std::any_of(items.cbegin(), items.cend(),
+                       [](const VfsNode& item) { return !item.path.inner.isEmpty(); });
 }
 
 }  // namespace
@@ -447,18 +465,20 @@ void FileActions::UpdateActions()
         // Four, on the page; undoing only a deletion (a rename, for example,
         // is undone back in the thumbnail mode).
         const bool page = preview_page_.has_value();
+        const bool in_archive = page && !preview_page_->path.inner.isEmpty();
         for (const KeyAction kind : {KeyAction::OpenExternally, KeyAction::Cut, KeyAction::Copy,
                                      KeyAction::Paste, KeyAction::Rename}) {
             actions_[kind]->setEnabled(false);
         }
         actions_[KeyAction::ShowInExplorer]->setEnabled(page);
         actions_[KeyAction::CopyImage]->setEnabled(GetImageTarget() != nullptr);
-        actions_[KeyAction::MoveToTrash]->setEnabled(page && free);
+        actions_[KeyAction::MoveToTrash]->setEnabled(page && free && !in_archive);
         actions_[KeyAction::Undo]->setEnabled(free && last != nullptr &&
                                               last->kind == UndoEntry::Kind::Trash);
         return;
     }
-    const bool selected = panel_.HasSelection();
+    // In an archive, only showing it and copying images (M6-R2).
+    const bool selected = panel_.HasSelection() && !IsInArchive(navigator_.GetLocation());
     const bool listed = !navigator_.GetLocation().host.isEmpty() && !navigator_.GetError();
     actions_[KeyAction::OpenExternally]->setEnabled(selected);
     actions_[KeyAction::ShowInExplorer]->setEnabled(listed);
@@ -486,7 +506,7 @@ void FileActions::CopySelected()
 void FileActions::PutOnClipboard(bool cut)
 {
     const QList<VfsNode> items = panel_.GetSelectedNodes();
-    if (preview_ || items.isEmpty() || IsBusy()) {
+    if (preview_ || items.isEmpty() || IsBusy() || AnyInArchive(items)) {
         return;
     }
     clipboard_.SetFiles(HostsOf(items), cut);
@@ -510,9 +530,9 @@ void FileActions::OnClipboardChanged()
 
 bool FileActions::CanPasteHere() const
 {
-    // In the file system: not inside an archive (M9).
+    // In the file system: not in an archive (M6-R2).
     const VfsPath location = navigator_.GetLocation();
-    return !location.host.isEmpty() && location.inner.isEmpty() && !navigator_.GetError();
+    return !location.host.isEmpty() && !IsInArchive(location) && !navigator_.GetError();
 }
 
 void FileActions::Paste()
@@ -681,7 +701,7 @@ void FileActions::RefreshSelecting(const QStringList& paths)
 void FileActions::OpenExternally()
 {
     const QList<VfsNode> items = panel_.GetSelectedNodes();
-    if (preview_ || items.isEmpty()) {
+    if (preview_ || items.isEmpty() || AnyInArchive(items)) {
         return;
     }
     if (items.size() > kOpenWithoutAsking && !ui_.ConfirmOpenMany(static_cast<int>(items.size()))) {
@@ -698,14 +718,25 @@ void FileActions::OpenExternally()
 
 void FileActions::ShowInFileManager()
 {
-    const QString folder = navigator_.GetLocation().host;
-    if (folder.isEmpty()) {
+    const VfsPath location = navigator_.GetLocation();
+    if (location.host.isEmpty()) {
         return;
     }
     if (preview_ && !preview_page_) {
         return;  // its page is not known yet
     }
-    if (!operations_.ShowInFileManager(folder, HostsOf(GetTargets()))) {
+    QString folder = location.host;
+    QStringList files = HostsOf(GetTargets());
+    if (IsInArchive(location) || AnyInArchive(GetTargets())) {
+        // The archive itself, in its folder (M6-R2).
+        const std::optional<VfsPath> parent = VfsPath{location.host, QString()}.GetParent();
+        if (!parent) {
+            return;
+        }
+        folder = parent->host;
+        files = QStringList{location.host};
+    }
+    if (!operations_.ShowInFileManager(folder, files)) {
         emit StatusMessage(tr("Cannot show the folder in the file manager"));
     }
 }
@@ -786,6 +817,9 @@ void FileActions::Rename(const VfsPath& path, const QString& old_name, const QSt
                               tr("Another file operation is running. Try again once it is done."));
         return;
     }
+    if (!path.inner.isEmpty()) {
+        return;  // in an archive: cannot be renamed (M6-R2)
+    }
     const RenameResult result = operations_.Rename(path.host, name);
     switch (result.problem) {
         case RenameProblem::None:
@@ -819,7 +853,8 @@ void FileActions::Rename(const VfsPath& path, const QString& old_name, const QSt
 void FileActions::DeleteSelected()
 {
     const QList<VfsNode> items = GetTargets();
-    if (items.isEmpty() || IsBusy()) {
+    // Never an item in an archive: its file is the whole archive (M6-R2).
+    if (items.isEmpty() || IsBusy() || AnyInArchive(items)) {
         return;
     }
     const bool use_trash = settings_.GetUseTrash();

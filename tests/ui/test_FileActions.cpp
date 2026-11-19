@@ -16,6 +16,7 @@
 #include <optional>
 #include <utility>
 
+#include "../archive/ZipWriter.h"
 #include "../core/FakeShell.h"
 #include "../image/TestImages.h"
 #include "FakeClipboard.h"
@@ -28,6 +29,7 @@
 #include "ui/ThumbnailModel.h"
 #include "ui/ThumbnailPanel.h"
 #include "utils/TaskScheduler.h"
+#include "vfs/ArchiveBackend.h"
 #include "vfs/ContentNavigator.h"
 #include "vfs/FileSystemBackend.h"
 #include "vfs/Vfs.h"
@@ -154,6 +156,11 @@ private slots:
     void copyImage_brokenImage_saysWhyInTheStatusBar();
     void copyImage_currentNotSelected_isDisabled();
     void copyImage_text_isCopyToClipboard();
+    void inArchive_actions_onlyShowAndCopyImage();
+    void inArchive_operations_leaveTheArchiveAlone();
+    void inArchive_copyImage_putsTheDecodedImageOnTheClipboard();
+    void previewMode_pageInArchive_cannotBeDeleted();
+    void archive_inItsFolder_isAFileLikeAnother();
     void openExternally_moreThanTen_asksFirst();
     void showInFileManager_givesTheFolderAndTheSelectedItems();
     void rename_enabled_onlyForOneSelectedItem();
@@ -198,6 +205,8 @@ private:
         return panel_->findChild<QListView*>(QStringLiteral("thumbnailList"));
     }
     void NavigateAndWait();
+    void NavigateAndWait(const VfsPath& location);
+    QString WriteArchive();
     // Selects these rows only; the first becomes the current item.
     void Select(const QList<int>& rows);
     // Deletes the selection and waits for the folder to be listed again.
@@ -240,6 +249,7 @@ private:
     std::unique_ptr<QTemporaryDir> config_;
     std::unique_ptr<Settings> settings_;
     FileSystemBackend backend_;
+    ArchiveBackend archives_;
     std::unique_ptr<Vfs> vfs_;
     std::unique_ptr<ContentNavigator> navigator_;
     std::unique_ptr<ImageLoader> loader_;
@@ -716,7 +726,7 @@ void TestFileActions::init()
     shell_.remove_files = true;
     ui_ = FakeUi();
     clipboard_ = FakeClipboard();
-    vfs_ = std::make_unique<Vfs>(backend_);
+    vfs_ = std::make_unique<Vfs>(backend_, archives_);
     navigator_ = std::make_unique<ContentNavigator>(*vfs_);
     loader_ = std::make_unique<ImageLoader>(*vfs_);
     scheduler_ = std::make_unique<TaskScheduler>(2);
@@ -739,6 +749,28 @@ void TestFileActions::cleanup()
     navigator_.reset();
     vfs_.reset();
     settings_.reset();
+}
+
+// An archive in the data folder: 第2卷.zip with 001.png, 002.png and
+// 第1話/003.png, real images (docs/milestones/M9-zip-cbz.md, 工作項目 9).
+QString TestFileActions::WriteArchive()
+{
+    const QByteArray png = ReadTestImage(QStringLiteral("png/rgb.png"));
+    const QString zip = Data(QStringLiteral("第2卷.zip"));
+    QFile file(zip);
+    if (file.open(QIODevice::WriteOnly)) {
+        file.write(test::WriteZip({test::ZipEntry{.name = "001.png", .data = png},
+                                   test::ZipEntry{.name = "002.png", .data = png},
+                                   test::ZipEntry{.name = "第1話/003.png", .data = png}}));
+    }
+    return zip;
+}
+
+void TestFileActions::NavigateAndWait(const VfsPath& location)
+{
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    navigator_->Navigate(location);
+    QVERIFY(ready.wait());
 }
 
 void TestFileActions::NavigateAndWait()
@@ -1034,6 +1066,102 @@ void TestFileActions::deleteText_followsTheTrashSetting()
     actions_->OnSettingsChanged();
     QCOMPARE(remove->text(), to_trash);
     QVERIFY(to_trash != QStringLiteral("&Delete"));
+}
+
+void TestFileActions::inArchive_actions_onlyShowAndCopyImage()
+{
+    // docs/project_plan.md, 檔案操作: in an archive, only copying an image to
+    // the clipboard, and showing the archive itself in the file manager.
+    const QString zip = WriteArchive();
+    NavigateAndWait(VfsPath{zip, QString()});
+    PutOnClipboard({Other(QStringLiteral("a.png"))}, false);  // something to paste
+    Select({1});                                              // 001.png, after the folder 第1話
+    QCOMPARE(panel_->GetCurrentNode()->path, (VfsPath{zip, QStringLiteral("001.png")}));
+    QVERIFY(Action("action_global_show_in_explorer")->isEnabled());
+    QVERIFY(Action("action_global_copy_image")->isEnabled());
+    for (const char* name :
+         {"action_global_open_externally", "action_global_rename", "action_global_cut",
+          "action_global_copy", "action_global_paste", "action_global_move_to_trash"}) {
+        QVERIFY2(!Action(name)->isEnabled(), name);
+    }
+    actions_->ShowInFileManager();
+    QCOMPARE(shell_.shown.size(), 1);
+    QCOMPARE(shell_.shown[0].first, data_->path());
+    QCOMPARE(shell_.shown[0].second, QStringList{zip});
+
+    // In a folder in the archive too.
+    NavigateAndWait(VfsPath{zip, QStringLiteral("第1話")});
+    Select({0});
+    QVERIFY(!Action("action_global_move_to_trash")->isEnabled());
+    QVERIFY(!Action("action_global_paste")->isEnabled());
+}
+
+void TestFileActions::inArchive_operations_leaveTheArchiveAlone()
+{
+    // Called directly, past the disabled actions: still nothing happens to
+    // the archive, which is the file of everything in it.
+    const QString zip = WriteArchive();
+    NavigateAndWait(VfsPath{zip, QString()});
+    Select({1, 2});
+    actions_->DeleteSelected();
+    actions_->OpenExternally();
+    actions_->CutSelected();
+    QVERIFY(ui_.confirmations.isEmpty());
+    QVERIFY(shell_.deleted.isEmpty() && shell_.trashed.isEmpty());
+    QVERIFY(shell_.opened.isEmpty());
+    QVERIFY(clipboard_.files.paths.isEmpty());
+    QVERIFY(QFileInfo::exists(zip));
+}
+
+void TestFileActions::inArchive_copyImage_putsTheDecodedImageOnTheClipboard()
+{
+    const QString zip = WriteArchive();
+    NavigateAndWait(VfsPath{zip, QString()});
+    Select({2});  // 002.png
+    actions_->CopyImage();
+    QTRY_VERIFY(!ui_.clipboard.isNull());
+    QCOMPARE(ui_.clipboard.size(), QSize(64, 48));
+}
+
+void TestFileActions::previewMode_pageInArchive_cannotBeDeleted()
+{
+    const QString zip = WriteArchive();
+    NavigateAndWait(VfsPath{zip, QString()});
+    actions_->SetPreviewMode(true);
+    actions_->SetPreviewPage(NodeNamed(QStringLiteral("001.png")));
+    QVERIFY(Action("action_global_show_in_explorer")->isEnabled());
+    QVERIFY(Action("action_global_copy_image")->isEnabled());
+    QVERIFY(!Action("action_global_move_to_trash")->isEnabled());
+    actions_->DeleteSelected();
+    QVERIFY(ui_.confirmations.isEmpty());
+    QVERIFY(QFileInfo::exists(zip));
+    actions_->ShowInFileManager();
+    QCOMPARE(shell_.shown.size(), 1);
+    QCOMPARE(shell_.shown[0].first, data_->path());
+    QCOMPARE(shell_.shown[0].second, QStringList{zip});
+}
+
+void TestFileActions::archive_inItsFolder_isAFileLikeAnother()
+{
+    // The archive itself, in the folder it is in: deleted, copied and
+    // renamed as any file.
+    const QString zip = WriteArchive();
+    NavigateAndWait();
+    int row = -1;
+    const QList<VfsNode> items = navigator_->GetItems();
+    for (qsizetype i = 0; i < items.size(); ++i) {
+        if (items[i].name == QStringLiteral("第2卷.zip")) {
+            row = static_cast<int>(i);
+        }
+    }
+    QVERIFY(row >= 0);
+    Select({row});
+    for (const char* name :
+         {"action_global_open_externally", "action_global_rename", "action_global_cut",
+          "action_global_copy", "action_global_move_to_trash"}) {
+        QVERIFY2(Action(name)->isEnabled(), name);
+    }
+    QVERIFY(!Action("action_global_copy_image")->isEnabled());
 }
 
 void TestFileActions::copyImage_currentImage_putsTheDecodedImageOnTheClipboard()

@@ -173,7 +173,7 @@ libzip（1.11.4）已在 vcpkg 的相依套件中，M9 不需要新增或更新�
 - [x] 6. **開啟壓縮檔**：縮圖模式、命令列與拖放都進入壓縮檔；壓縮檔內的圖片以預覽模式開啟；上一層選取壓縮檔；無法開啟時的說明（要加的測試：`test_MainWindow`、`test_ThumbnailPanel`）
 - [ ] 7. **封面**：壓縮檔與壓縮檔內資料夾的封面、壓縮檔的標示；資料夾往壓縮檔找封面（要加的測試：`test_ThumbnailService`、`test_ThumbnailDelegate`、`test_Vfs`）
 - [ ] 8. **錯誤的說明**：新的 `VfsError` 種類、`ErrorText`、縮圖的提示、預覽的錯誤佔位畫面、檔名無法解碼的提示（要加的測試：`test_ErrorText`、`test_ThumbnailModel`、`test_PreviewPanel`）
-- [ ] 9. **壓縮檔內項目的檔案操作**（M6-R2）（要加的測試：`test_FileActions`）
+- [x] 9. **壓縮檔內項目的檔案操作**（M6-R2）（要加的測試：`test_FileActions`）
 - [ ] 10. **設定**：檔名的編碼（進階頁簽），改變後重新開啟壓縮檔（要加的測試：`test_Settings`、`test_SettingsDialog`、`test_MainWindow`）
 - [ ] 11. **解碼檢查工具**支援壓縮檔（要加的測試：`test_DecodeCheck`）
 - [ ] 12. **測試資料與效能量測**：`make-test-folders.ps1`；以 Release 量測壓縮檔內的翻頁與壓縮檔的封面，與資料夾比較，寫進工作紀錄
@@ -266,6 +266,11 @@ libzip（1.11.4）已在 vcpkg 的相依套件中，M9 不需要新增或更新�
     - `MainWindow` 建立 `ArchiveBackend` 交給 `Vfs`。檔名編碼的設定在工作項目 10 接上，在那之前是預設值（自動判斷，分不出來時 Shift-JIS 優先）
     - 既有的測試改為新的行為（交付時列出，請負責人確認）：`test_MainWindow` 的 `activate_archive_saysNotSupportedYet` 改為 `activate_archive_entersIt`，`openPaths_archive_selectsItAndSaysNotSupportedYet` 改為 `openPaths_archive_entersIt`（原本說明「還不支援開啟壓縮檔」）
     - 進入壓縮檔之後，檔案操作在工作項目 9 才限制，所以接著先做工作項目 9
+15. **壓縮檔內項目的檔案操作**（工作項目 9，M6-R2）：
+    - 位置是壓縮檔或其中的資料夾時（壓縮檔內的路徑，或副檔名是壓縮檔的檔案），以外部程式開啟、剪下、複製、貼上、重新命名、刪除都停用；「在檔案總管中顯示」開啟壓縮檔所在的資料夾並選取壓縮檔；「複製到剪貼簿」照常（經由 `Vfs` 讀取壓縮檔內的圖片）
+    - 預覽模式看壓縮檔內的頁面：移到資源回收筒停用，「在檔案總管中顯示」同上
+    - 動作停用之外，刪除、以外部程式開啟、剪下與複製、重新命名本身也不處理壓縮檔內的項目：它們的檔案是整個壓縮檔，誤刪的後果太大
+    - 測試的 `FileActions` 改用與 `MainWindow` 相同、有壓縮檔後端的 `Vfs`
 
 ## 驗收說明
 
@@ -286,7 +291,8 @@ libzip（1.11.4）已在 vcpkg 的相依套件中，M9 不需要新增或更新�
 - 完成工作項目 4（整合到 `Vfs`）
 - 完成工作項目 5（在背景找下一個資料夾，M7-R5），全部 64 個測試執行檔通過
 - 完成工作項目 6（開啟壓縮檔）
-- 下一步：工作項目 9（壓縮檔內項目的檔案操作），再回到 7、8
+- 完成工作項目 9（壓縮檔內項目的檔案操作，M6-R2），全部 64 個測試執行檔通過
+- 下一步：工作項目 7（封面）
 
 ## 驗收紀錄
 

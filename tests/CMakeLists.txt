@@ -225,7 +225,7 @@ tsuzuku_add_test(test_ThumbnailModel
     LIBRARIES tsuzuku_ui
 )
 tsuzuku_add_test(test_FileActions
-    SOURCES ui/test_FileActions.cpp core/FakeShell.h image/TestImages.h
+    SOURCES ui/test_FileActions.cpp archive/ZipWriter.h core/FakeShell.h image/TestImages.h
     LIBRARIES tsuzuku_ui
 )
 tsuzuku_add_test(test_FileClipboard
