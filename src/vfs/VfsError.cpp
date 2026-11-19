@@ -2,9 +2,7 @@
 
 namespace tsuzuku {
 
-namespace {
-
-QString KindText(VfsError::Kind kind)
+QString VfsError::KindName(Kind kind)
 {
     switch (kind) {
         case VfsError::Kind::NotFound:
@@ -33,11 +31,9 @@ QString KindText(VfsError::Kind kind)
     return QStringLiteral("Cannot read");
 }
 
-}  // namespace
-
 QString VfsError::ToLogString() const
 {
-    QString text = QStringLiteral("%1: %2").arg(KindText(kind), path.ToDisplayString());
+    QString text = QStringLiteral("%1: %2").arg(KindName(kind), path.ToDisplayString());
     if (!detail.isEmpty()) {
         text += QStringLiteral(" (%1)").arg(detail);
     }

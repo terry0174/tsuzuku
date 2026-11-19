@@ -30,6 +30,10 @@ struct VfsError {
     // One line in English for the log, for example
     // "Access denied: D:\漫畫\私人 (Access is denied.)".
     QString ToLogString() const;
+
+    // The kind's name in that line, e.g. "Access denied" (also used by the
+    // decode check tool).
+    static QString KindName(Kind kind);
 };
 
 }  // namespace tsuzuku

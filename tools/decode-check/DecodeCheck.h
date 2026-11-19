@@ -1,11 +1,14 @@
 #pragma once
 
+#include <QList>
 #include <QSize>
 #include <QString>
 #include <QStringList>
 
 #include <functional>
 #include <optional>
+
+#include "vfs/VfsPath.h"
 
 namespace tsuzuku::decode_check {
 
@@ -38,10 +41,13 @@ std::optional<Options> ParseArguments(const QStringList& arguments, QString* err
 // format the program knows, e.g. "jpg" or "heic".
 bool IsImageExtension(QStringView extension);
 
-// The images to check, as absolute paths: options.input itself, or the files
-// with image extensions in it (and in its subfolders with options.recursive),
-// in natural order.
-QStringList FindImages(const Options& options);
+// The images to check: options.input itself, or the files with image
+// extensions in it (and in its subfolders with options.recursive), in natural
+// order of their paths. The images in an archive are checked too, in all its
+// folders (docs/milestones/M9-zip-cbz.md, 工作項目 11): when options.input is
+// one, and with options.recursive in the folders. An archive that cannot be
+// opened is in the list itself: its line says why.
+QList<VfsPath> FindImages(const Options& options);
 
 // Checks the images. Writes a table with one line per file, in the order of
 // FindImages() as soon as each is known, then a summary: write_line is called

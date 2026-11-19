@@ -54,6 +54,7 @@ private slots:
     void extensions_everyListedOne_isRecognized();
     void toLogString_accessDenied_mentionsKindPathAndDetail();
     void toLogString_withoutDetail_hasNoParentheses();
+    void kindName_everyKind_hasItsOwnName();
 };
 
 void TestVfsTypes::hash_samePath_isFoundInASet()
@@ -261,6 +262,19 @@ void TestVfsTypes::toLogString_withoutDetail_hasNoParentheses()
     QCOMPARE(
         error.ToLogString(),
         QStringLiteral("Not found: %1").arg(QDir::toNativeSeparators(QStringLiteral("D:/不存在"))));
+}
+
+void TestVfsTypes::kindName_everyKind_hasItsOwnName()
+{
+    // The names of the log line, also used alone by the decode check tool.
+    QSet<QString> names;
+    for (int kind = int(VfsError::Kind::NotFound); kind <= int(VfsError::Kind::Other); ++kind) {
+        const QString name = VfsError::KindName(VfsError::Kind(kind));
+        QVERIFY(!name.isEmpty());
+        names.insert(name);
+    }
+    QCOMPARE(names.size(), int(VfsError::Kind::Other) + 1);
+    QCOMPARE(VfsError::KindName(VfsError::Kind::Encrypted), QStringLiteral("Encrypted"));
 }
 
 }  // namespace tsuzuku

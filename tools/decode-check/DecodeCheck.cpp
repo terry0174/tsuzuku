@@ -26,6 +26,7 @@
 #include "image/Orientation.h"
 #include "image/PageLoader.h"
 #include "utils/NaturalSort.h"
+#include "vfs/ArchiveBackend.h"
 #include "vfs/FileSystemBackend.h"
 #include "vfs/Vfs.h"
 
@@ -183,22 +184,30 @@ bool WriteCsv(const QString& path, const std::vector<Row>& rows)
     return file.commit();
 }
 
+// The path of an image relative to root, with '/': inside an archive, the
+// archive's then the path in it, as if the archive were a folder.
+QString RelativePath(const QDir& root, const VfsPath& path)
+{
+    const QString file = root.relativeFilePath(path.host);
+    return path.inner.isEmpty() ? file : file + u'/' + path.inner;
+}
+
 // Where the PNG of an image goes: the same place under png_folder as the
 // image under root, named name.jpg.png, so that an image and a PNG of the
 // same name stay apart.
-QString PngPath(const QString& png_folder, const QDir& root, const QString& path)
+QString PngPath(const QString& png_folder, const QDir& root, const VfsPath& path)
 {
-    return QDir(png_folder).filePath(root.relativeFilePath(path) + QStringLiteral(".png"));
+    return QDir(png_folder).filePath(RelativePath(root, path) + QStringLiteral(".png"));
 }
 
 // The folders of the PNG files, made before decoding starts: QDir::mkpath()
 // from several threads at once fails now and then when they need the same
 // new folder.
-bool MakePngFolders(const QString& png_folder, const QDir& root, const QStringList& files,
+bool MakePngFolders(const QString& png_folder, const QDir& root, const QList<VfsPath>& files,
                     QString* failed)
 {
     QSet<QString> folders;
-    for (const QString& file : files) {
+    for (const VfsPath& file : files) {
         folders.insert(QFileInfo(PngPath(png_folder, root, file)).absolutePath());
     }
     for (const QString& folder : folders) {
@@ -210,7 +219,9 @@ bool MakePngFolders(const QString& png_folder, const QDir& root, const QStringLi
     return true;
 }
 
-// Fills row with why loading failed.
+// Fills row with why loading failed. A read error says its kind, e.g.
+// "read failed (Encrypted: AES-256)": in an archive, the detail alone would
+// not tell.
 void SetFailure(Row& row, const LoadError& error)
 {
     row.format = error.detected_format;
@@ -219,9 +230,11 @@ void SetFailure(Row& row, const LoadError& error)
     row.reason = LoadError::ReasonName(error.reason);
     row.message = error.message;
     if (error.read_error) {
-        row.message = error.read_error->detail.isEmpty()
-                          ? row.reason
-                          : QStringLiteral("%1 (%2)").arg(row.reason, error.read_error->detail);
+        QString why = VfsError::KindName(error.read_error->kind);
+        if (!error.read_error->detail.isEmpty()) {
+            why += QStringLiteral(": ") + error.read_error->detail;
+        }
+        row.message = QStringLiteral("%1 (%2)").arg(row.reason, why);
     }
 }
 
@@ -244,10 +257,10 @@ void SetLoaded(Row& row, const LoadedImage& loaded)
 // Loads one file as the preview mode shows it fitted in a window of
 // options.page, with its own code (PageLoader): what the page shows, null when
 // it failed.
-QImage CheckPage(const ImageLoader& loader, const QString& path, const Options& options, Row& row)
+QImage CheckPage(const ImageLoader& loader, const VfsPath& path, const Options& options, Row& row)
 {
     LoadedPage page;
-    page.path = VfsPath{path, QString()};
+    page.path = path;
     LoadError error;
     QElapsedTimer timer;
     timer.start();
@@ -277,10 +290,24 @@ QImage CheckPage(const ImageLoader& loader, const QString& path, const Options& 
 
 // Decodes one file, as a thumbnail or a page when asked, and saves what it
 // shows as PNG if asked.
-Row Check(const ImageLoader& loader, const QDir& root, const QString& path, const Options& options)
+Row Check(Vfs& vfs, const ImageLoader& loader, const QDir& root, const VfsPath& path,
+          const Options& options)
 {
     Row row;
-    row.file = QDir::toNativeSeparators(root.relativeFilePath(path));
+    row.file = QDir::toNativeSeparators(RelativePath(root, path));
+    if (path.inner.isEmpty() && KindFromFileName(path.GetName()) == NodeKind::Archive) {
+        // An archive that could not be opened (FindImages()): why.
+        LoadError error;
+        error.path = path;
+        error.stage = LoadError::Stage::Read;
+        error.reason = LoadError::Reason::ReadFailed;
+        error.read_error = vfs.List(path).error;
+        if (!error.read_error) {
+            error.read_error = VfsError{VfsError::Kind::Other, path, QStringLiteral("not listed")};
+        }
+        SetFailure(row, error);
+        return row;
+    }
     QImage image;
     if (!options.page.isEmpty()) {
         image = CheckPage(loader, path, options, row);
@@ -290,8 +317,7 @@ Row Check(const ImageLoader& loader, const QDir& root, const QString& path, cons
             load_options.fit_within = QSize(options.thumbnail, options.thumbnail);
         }
         LoadError error;
-        const std::optional<LoadedImage> loaded =
-            loader.Load(VfsPath{path, QString()}, load_options, &error);
+        const std::optional<LoadedImage> loaded = loader.Load(path, load_options, &error);
         if (!loaded) {
             SetFailure(row, error);
             return row;
@@ -390,9 +416,10 @@ QString Usage()
     return QStringLiteral(
         "Usage: tsuzuku-decode-check <folder or file> [options]\n"
         "Decodes every image as Tsuzuku does and lists the results. It only reads.\n"
+        "Given an archive (.zip, .cbz), it checks the images in all its folders.\n"
         "\n"
         "Options:\n"
-        "  --recursive, -r          Include the subfolders.\n"
+        "  --recursive, -r          Include the subfolders and the archives.\n"
         "  --png <folder>           Save the decoded images (upright, sRGB) as PNG files\n"
         "                           there, in the same folder structure.\n"
         "  --csv <file>             Write the full report as CSV (UTF-8).\n"
@@ -497,31 +524,71 @@ bool IsImageExtension(QStringView extension)
     });
 }
 
-QStringList FindImages(const Options& options)
+namespace {
+
+// Adds the images in folder, an archive or a folder in one, and in all its
+// folders. An archive that cannot be listed is added itself, for its line.
+void AddArchiveImages(Vfs& vfs, const VfsPath& folder, QList<VfsPath>* images)
+{
+    const VfsListing listing = vfs.List(folder);
+    if (listing.error) {
+        if (folder.inner.isEmpty()) {
+            images->append(folder);
+        }
+        return;
+    }
+    for (const VfsNode& node : listing.nodes) {
+        if (node.kind == NodeKind::Image) {
+            images->append(node.path);
+        } else if (node.kind == NodeKind::Folder) {
+            AddArchiveImages(vfs, node.path, images);
+        }
+    }
+}
+
+QList<VfsPath> FindImagesWith(const Options& options, Vfs& vfs)
 {
     const QFileInfo input(options.input);
-    if (input.isFile()) {
-        return {input.absoluteFilePath()};
+    const bool archive_input =
+        input.isFile() && KindFromFileName(input.fileName()) == NodeKind::Archive;
+    if (input.isFile() && !archive_input) {
+        return {VfsPath{input.absoluteFilePath(), QString()}};
     }
-    if (!input.isDir()) {
-        return {};
-    }
-    const QDir root(input.absoluteFilePath());
-    QStringList files;
-    QDirIterator it(
-        root.path(), QDir::Files,
-        options.recursive ? QDirIterator::Subdirectories : QDirIterator::NoIteratorFlags);
-    while (it.hasNext()) {
-        const QFileInfo file = it.nextFileInfo();
-        if (IsImageExtension(file.suffix())) {
-            files << file.absoluteFilePath();
+    QList<VfsPath> images;
+    QDir root;
+    if (archive_input) {
+        root = input.absoluteDir();
+        AddArchiveImages(vfs, VfsPath{input.absoluteFilePath(), QString()}, &images);
+    } else if (input.isDir()) {
+        root = QDir(input.absoluteFilePath());
+        QDirIterator it(
+            root.path(), QDir::Files,
+            options.recursive ? QDirIterator::Subdirectories : QDirIterator::NoIteratorFlags);
+        while (it.hasNext()) {
+            const QFileInfo file = it.nextFileInfo();
+            if (IsImageExtension(file.suffix())) {
+                images << VfsPath{file.absoluteFilePath(), QString()};
+            } else if (options.recursive &&
+                       KindFromFileName(file.fileName()) == NodeKind::Archive) {
+                AddArchiveImages(vfs, VfsPath{file.absoluteFilePath(), QString()}, &images);
+            }
         }
     }
     const NaturalCollator collator;
-    std::sort(files.begin(), files.end(), [&collator, &root](const QString& a, const QString& b) {
-        return collator.Compare(root.relativeFilePath(a), root.relativeFilePath(b)) < 0;
+    std::sort(images.begin(), images.end(), [&collator, &root](const VfsPath& a, const VfsPath& b) {
+        return collator.Compare(RelativePath(root, a), RelativePath(root, b)) < 0;
     });
-    return files;
+    return images;
+}
+
+}  // namespace
+
+QList<VfsPath> FindImages(const Options& options)
+{
+    FileSystemBackend file_system;
+    ArchiveBackend archives;
+    Vfs vfs(file_system, archives);
+    return FindImagesWith(options, vfs);
 }
 
 int Run(const Options& options, const std::function<void(const QString&)>& write_line)
@@ -533,7 +600,12 @@ int Run(const Options& options, const std::function<void(const QString&)>& write
     }
     QElapsedTimer timer;
     timer.start();
-    const QStringList files = FindImages(options);
+    // One Vfs for finding the images and reading them: the archives stay
+    // open between the two.
+    FileSystemBackend backend;
+    ArchiveBackend archives;
+    Vfs vfs(backend, archives);
+    const QList<VfsPath> files = FindImagesWith(options, vfs);
     const QDir root = input.isDir() ? QDir(input.absoluteFilePath()) : input.absoluteDir();
     QString failed;
     if (!options.png_folder.isEmpty() &&
@@ -542,8 +614,6 @@ int Run(const Options& options, const std::function<void(const QString&)>& write
         return 2;
     }
 
-    FileSystemBackend backend;
-    Vfs vfs(backend);
     ImageLoader loader(vfs);
     loader.SetMaxPixels(static_cast<qint64>(options.max_megapixels * 1e6));
 
@@ -558,7 +628,7 @@ int Run(const Options& options, const std::function<void(const QString&)>& write
     pool.setMaxThreadCount(threads);
     for (qsizetype i = 0; i < files.size(); ++i) {
         pool.start([&, i] {
-            Row row = Check(loader, root, files[i], options);
+            Row row = Check(vfs, loader, root, files[i], options);
             const QMutexLocker lock(&mutex);
             done[static_cast<size_t>(i)] = std::move(row);
             while (rows.size() < done.size() && done[rows.size()]) {

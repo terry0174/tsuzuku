@@ -6,6 +6,7 @@
 
 #include <algorithm>
 
+#include "../archive/ZipWriter.h"
 #include "../image/ImageCompare.h"
 #include "../image/TestImages.h"
 #include "DecodeCheck.h"
@@ -62,6 +63,19 @@ QString LineOf(const Output& output, const QString& file)
     return {};
 }
 
+// Writes a file; false when it cannot be.
+bool WriteFile(const QString& path, const QByteArray& content)
+{
+    QFile file(path);
+    return file.open(QIODevice::WriteOnly) && file.write(content) == content.size();
+}
+
+QByteArray ReadTestImage(const QString& file)
+{
+    QFile image(TestImagePath(file));
+    return image.open(QIODevice::ReadOnly) ? image.readAll() : QByteArray();
+}
+
 }  // namespace
 
 class TestDecodeCheck : public QObject {
@@ -89,6 +103,10 @@ private slots:
     void parseArguments_badPageSize_isAnError();
     void parseArguments_pageAndThumbnail_isAnError();
     void run_pageOption_decodesAndScalesAsThePreviewDoes();
+    void findImages_archive_listsTheImagesInAllItsFolders();
+    void findImages_archiveInFolder_onlyWithRecursive();
+    void run_archive_reportsEachImageInIt();
+    void run_archivesThatCannotBeOpened_sayWhy();
 };
 
 void TestDecodeCheck::parseArguments_everyOption_isRead()
@@ -142,10 +160,10 @@ void TestDecodeCheck::parseArguments_unknownOption_isAnError()
 
 void TestDecodeCheck::findImages_testImages_skipsOtherFiles()
 {
-    const QStringList files = FindImages(TestImagesOptions());
+    const QList<VfsPath> files = FindImages(TestImagesOptions());
     QCOMPARE(files.size(), AllTestImages().size());  // not README.md, manifest.json
-    for (const QString& file : files) {
-        QVERIFY2(QFileInfo(file).isAbsolute(), qPrintable(file));
+    for (const VfsPath& file : files) {
+        QVERIFY2(QFileInfo(file.host).isAbsolute() && file.inner.isEmpty(), qPrintable(file.host));
     }
 }
 
@@ -208,11 +226,11 @@ void TestDecodeCheck::run_severalThreads_keepTheOrderOfTheFiles()
     Options options = TestImagesOptions();
     options.threads = 8;
     const Output output = RunTool(options);
-    const QStringList files = FindImages(options);
+    const QList<VfsPath> files = FindImages(options);
     QCOMPARE(output.lines.first().left(6), QStringLiteral("Result"));
     for (qsizetype i = 0; i < files.size(); ++i) {
         const QString name =
-            QDir::toNativeSeparators(QDir(TestImagesDir()).relativeFilePath(files[i]));
+            QDir::toNativeSeparators(QDir(TestImagesDir()).relativeFilePath(files[i].host));
         QVERIFY2(output.lines[i + 1].contains(QStringLiteral("  ") + name), qPrintable(name));
     }
 }
@@ -458,6 +476,110 @@ void TestDecodeCheck::run_pageOption_decodesAndScalesAsThePreviewDoes()
     bool number = false;
     fields.value(fields.size() - 5).toDouble(&number);
     QVERIFY2(number, qPrintable(row));
+}
+
+void TestDecodeCheck::findImages_archive_listsTheImagesInAllItsFolders()
+{
+    // An archive given is looked into, all its folders; what is not an image
+    // is skipped (docs/milestones/M9-zip-cbz.md, 工作項目 11).
+    QTemporaryDir folder;
+    QVERIFY(folder.isValid());
+    const QString zip = folder.filePath(QStringLiteral("第1巻.zip"));
+    QVERIFY(WriteFile(zip, test::WriteZip({
+                               test::ZipEntry{.name = "b/1.png", .data = "x"},
+                               test::ZipEntry{.name = "10.png", .data = "x"},
+                               test::ZipEntry{.name = "a/"},
+                               test::ZipEntry{.name = "a/1.jpg", .data = "x"},
+                               test::ZipEntry{.name = "2.png", .data = "x"},
+                               test::ZipEntry{.name = "readme.txt", .data = "x"},
+                               test::ZipEntry{.name = "inner.zip", .data = "x"},
+                           })));
+    Options options;
+    options.input = zip;
+    QStringList inner;
+    for (const VfsPath& file : FindImages(options)) {
+        QCOMPARE(file.host, zip);
+        inner << file.inner;
+    }
+    QCOMPARE(inner, (QStringList{QStringLiteral("2.png"), QStringLiteral("10.png"),
+                                 QStringLiteral("a/1.jpg"), QStringLiteral("b/1.png")}));
+}
+
+void TestDecodeCheck::findImages_archiveInFolder_onlyWithRecursive()
+{
+    QTemporaryDir folder;
+    QVERIFY(folder.isValid());
+    QVERIFY(QFile::copy(TestImagePath(QStringLiteral("png/rgb.png")),
+                        folder.filePath(QStringLiteral("cover.png"))));
+    const QString cbz = folder.filePath(QStringLiteral("book.cbz"));
+    QVERIFY(WriteFile(cbz, test::WriteZip({test::ZipEntry{.name = "001.png", .data = "x"}})));
+    Options options;
+    options.input = folder.path();
+    QCOMPARE(FindImages(options).size(), 1);  // cover.png
+    options.recursive = true;
+    const QList<VfsPath> files = FindImages(options);
+    QCOMPARE(files.size(), 2);
+    QCOMPARE(files[0].host, cbz);
+    QCOMPARE(files[0].inner, QStringLiteral("001.png"));
+    QCOMPARE(files[1].host, folder.filePath(QStringLiteral("cover.png")));
+}
+
+void TestDecodeCheck::run_archive_reportsEachImageInIt()
+{
+    QTemporaryDir folder;
+    QVERIFY(folder.isValid());
+    const QByteArray png = ReadTestImage(QStringLiteral("png/rgb.png"));
+    QVERIFY(!png.isEmpty());
+    const QString zip = folder.filePath(QStringLiteral("book.zip"));
+    QVERIFY(WriteFile(zip, test::WriteZip({
+                               test::ZipEntry{.name = QStringLiteral("第1話/001.png").toUtf8(),
+                                              .data = png,
+                                              .method = 8,
+                                              .utf8 = true},
+                               test::ZipEntry{.name = "002.png", .data = "not an image"},
+                               test::ZipEntry{.name = "003.png", .data = png, .encrypted = true},
+                           })));
+    Options options;
+    options.input = zip;
+    options.png_folder = folder.filePath(QStringLiteral("png"));
+    const Output output = RunTool(options);
+    const QString all = output.lines.join(u'\n');
+    QVERIFY2(output.exit_code == 1, qPrintable(all));
+    // Named as if the archive were a folder.
+    QVERIFY2(
+        LineOf(output, QStringLiteral("book.zip/第1話/001.png")).startsWith(QLatin1String("OK ")),
+        qPrintable(all));
+    QVERIFY2(LineOf(output, QStringLiteral("book.zip/002.png")).startsWith(QLatin1String("ERROR ")),
+             qPrintable(all));
+    QVERIFY2(LineOf(output, QStringLiteral("book.zip/003.png"))
+                 .contains(QLatin1String("read: read failed (Encrypted: ZipCrypto)")),
+             qPrintable(all));
+    QVERIFY2(all.contains(QLatin1String("3 files: 1 OK, 0 warnings, 2 errors.")), qPrintable(all));
+    QVERIFY(QFile::exists(folder.filePath(QStringLiteral("png/book.zip/第1話/001.png.png"))));
+}
+
+void TestDecodeCheck::run_archivesThatCannotBeOpened_sayWhy()
+{
+    // Each has its line, with the reason: a damaged archive, and a format
+    // this version cannot read.
+    QTemporaryDir folder;
+    QVERIFY(folder.isValid());
+    QVERIFY(WriteFile(folder.filePath(QStringLiteral("broken.cbz")), "not an archive"));
+    QVERIFY(WriteFile(folder.filePath(QStringLiteral("book.rar")),
+                      QByteArray("Rar!\x1A\x07\x01\x00", 8)));
+    Options options;
+    options.input = folder.path();
+    options.recursive = true;
+    const Output output = RunTool(options);
+    const QString all = output.lines.join(u'\n');
+    QVERIFY2(output.exit_code == 1, qPrintable(all));
+    QVERIFY2(LineOf(output, QStringLiteral("broken.cbz"))
+                 .contains(QLatin1String("read: read failed (Corrupt archive")),
+             qPrintable(all));
+    QVERIFY2(LineOf(output, QStringLiteral("book.rar"))
+                 .contains(QLatin1String("read: read failed (Not supported: RAR)")),
+             qPrintable(all));
+    QVERIFY2(all.contains(QLatin1String("2 files: 0 OK, 0 warnings, 2 errors.")), qPrintable(all));
 }
 
 }  // namespace tsuzuku::decode_check

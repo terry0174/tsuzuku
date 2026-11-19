@@ -175,7 +175,7 @@ libzip（1.11.4）已在 vcpkg 的相依套件中，M9 不需要新增或更新�
 - [x] 8. **錯誤的說明**：新的 `VfsError` 種類、`ErrorText`、縮圖的提示、預覽的錯誤佔位畫面、檔名無法解碼的提示（要加的測試：`test_ErrorText`、`test_ThumbnailModel`、`test_PreviewPanel`）
 - [x] 9. **壓縮檔內項目的檔案操作**（M6-R2）（要加的測試：`test_FileActions`）
 - [x] 10. **設定**：檔名的編碼（進階頁簽），改變後重新開啟壓縮檔（要加的測試：`test_Settings`、`test_SettingsDialog`、`test_MainWindow`）
-- [ ] 11. **解碼檢查工具**支援壓縮檔（要加的測試：`test_DecodeCheck`）
+- [x] 11. **解碼檢查工具**支援壓縮檔（要加的測試：`test_DecodeCheck`）
 - [ ] 12. **測試資料與效能量測**：`make-test-folders.ps1`；以 Release 量測壓縮檔內的翻頁與壓縮檔的封面，與資料夾比較，寫進工作紀錄
 - [ ] 13. **文件、翻譯與 CI**：project_plan、roadmap；正體中文翻譯；交付驗收前執行一次 CI
 
@@ -283,6 +283,13 @@ libzip（1.11.4）已在 vcpkg 的相依套件中，M9 不需要新增或更新�
     - 「進階」頁簽，在刪除方式之後：「壓縮檔內的檔名」下拉選單（日文（Shift-JIS）、繁體中文（Big5）、簡體中文（GBK））、勾選方塊「自動判斷每個壓縮檔的編碼」，以及一行說明
     - settings.json：`archive.detect_filename_encoding`（預設 true）、`archive.fallback_filename_encoding`（`cp932`、`cp950`、`cp936`，預設 `cp932`）
     - 改變後，開著的壓縮檔全部關閉、需要時重新開啟；目前在壓縮檔內時回到壓縮檔的最上層（檔名改變後，裡面資料夾的路徑也可能改變）
+19. **解碼檢查工具**（工作項目 11）：
+    - 給的是壓縮檔（ZIP、CBZ）時，檢查其中所有資料夾的圖片；資料夾中的壓縮檔與子資料夾相同，加上 `--recursive` 才檢查。壓縮檔中的壓縮檔不檢查（程式中也不能進入）
+    - 檔名把壓縮檔當成資料夾，例如 `第01卷.zip\第1話\001.jpg`；`--png` 也存在這個位置（`第01卷.zip` 是一個資料夾）
+    - 無法開啟的壓縮檔自己一列 ERROR，說明原因，例如 `read failed (Corrupt archive: Not a zip archive)`、`read failed (Not supported: RAR)`
+    - 讀取失敗的說明加上錯誤的種類（新的 `VfsError::KindName()`，與記錄檔相同的名稱），例如 `read failed (Encrypted: ZipCrypto)`：原本只有 detail，壓縮檔的加密方式、壓縮方式單獨看不出原因。硬碟上的檔案也一樣，例如 `read failed (Access denied: Access is denied.)`
+    - 找圖片與讀取共用一個 `Vfs`，壓縮檔在兩者之間保持開啟
+    - 既有的測試配合 `FindImages()` 改為傳回 `VfsPath`，只改型別（交付時列出）：`test_DecodeCheck` 的 `findImages_testImages_skipsOtherFiles`、`run_severalThreads_keepTheOrderOfTheFiles`
 
 ## 驗收說明
 
@@ -307,7 +314,8 @@ libzip（1.11.4）已在 vcpkg 的相依套件中，M9 不需要新增或更新�
 - 完成工作項目 7（封面），全部 64 個測試執行檔通過
 - 完成工作項目 8（錯誤的說明）
 - 完成工作項目 10（設定：檔名的編碼），全部 64 個測試執行檔通過
-- 下一步：工作項目 11（解碼檢查工具支援壓縮檔）
+- 完成工作項目 11（解碼檢查工具支援壓縮檔），全部 64 個測試執行檔通過
+- 下一步：工作項目 12（測試資料與效能量測）
 
 ## 驗收紀錄
 

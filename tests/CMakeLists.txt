@@ -284,7 +284,8 @@ tsuzuku_add_test(test_ErrorText
 # The tools are built unless TSUZUKU_BUILD_TOOLS is off.
 if(TARGET tsuzuku_decode_check)
     tsuzuku_add_test(test_DecodeCheck
-        SOURCES tools/test_DecodeCheck.cpp image/ImageCompare.h image/TestImages.h
+        SOURCES tools/test_DecodeCheck.cpp archive/ZipWriter.h image/ImageCompare.h
+                image/TestImages.h
         LIBRARIES tsuzuku_decode_check
     )
 endif()
