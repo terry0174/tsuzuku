@@ -478,7 +478,7 @@ void FileActions::UpdateActions()
         return;
     }
     // In an archive, only showing it and copying images (M6-R2).
-    const bool selected = panel_.HasSelection() && !IsInArchive(navigator_.GetLocation());
+    const bool selected = panel_.HasSelection() && !IsLocationInArchive();
     const bool listed = !navigator_.GetLocation().host.isEmpty() && !navigator_.GetError();
     actions_[KeyAction::OpenExternally]->setEnabled(selected);
     actions_[KeyAction::ShowInExplorer]->setEnabled(listed);
@@ -532,7 +532,16 @@ bool FileActions::CanPasteHere() const
 {
     // In the file system: not in an archive (M6-R2).
     const VfsPath location = navigator_.GetLocation();
-    return !location.host.isEmpty() && !IsInArchive(location) && !navigator_.GetError();
+    return !location.host.isEmpty() && !IsLocationInArchive() && !navigator_.GetError();
+}
+
+bool FileActions::IsLocationInArchive() const
+{
+    const VfsPath location = navigator_.GetLocation();
+    if (!location_in_archive_ || location_in_archive_->first != location) {
+        location_in_archive_ = std::pair(location, IsInArchive(location));
+    }
+    return location_in_archive_->second;
 }
 
 void FileActions::Paste()
@@ -727,7 +736,7 @@ void FileActions::ShowInFileManager()
     }
     QString folder = location.host;
     QStringList files = HostsOf(GetTargets());
-    if (IsInArchive(location) || AnyInArchive(GetTargets())) {
+    if (IsLocationInArchive() || AnyInArchive(GetTargets())) {
         // The archive itself, in its folder (M6-R2).
         const std::optional<VfsPath> parent = VfsPath{location.host, QString()}.GetParent();
         if (!parent) {

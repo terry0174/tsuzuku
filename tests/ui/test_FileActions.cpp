@@ -157,6 +157,7 @@ private slots:
     void copyImage_currentNotSelected_isDisabled();
     void copyImage_text_isCopyToClipboard();
     void inArchive_actions_onlyShowAndCopyImage();
+    void inArchive_selectionChanged_doesNotLookAtTheArchiveAgain();
     void inArchive_operations_leaveTheArchiveAlone();
     void inArchive_copyImage_putsTheDecodedImageOnTheClipboard();
     void previewMode_pageInArchive_cannotBeDeleted();
@@ -1094,6 +1095,22 @@ void TestFileActions::inArchive_actions_onlyShowAndCopyImage()
     Select({0});
     QVERIFY(!Action("action_global_move_to_trash")->isEnabled());
     QVERIFY(!Action("action_global_paste")->isEnabled());
+}
+
+void TestFileActions::inArchive_selectionChanged_doesNotLookAtTheArchiveAgain()
+{
+    // Whether the location is an archive is looked up on the disk once per
+    // location, not at every change of the selection: on a slow network
+    // drive, or one gone to sleep, each would make the window wait. Seen
+    // here as the archive deleted meanwhile (it can be, while open).
+    const QString zip = WriteArchive();
+    NavigateAndWait(VfsPath{zip, QString()});
+    Select({1});
+    QVERIFY(!Action("action_global_cut")->isEnabled());
+    QVERIFY(QFile::remove(zip));
+    Select({2});
+    QVERIFY(!Action("action_global_cut")->isEnabled());
+    QVERIFY(!Action("action_global_open_externally")->isEnabled());
 }
 
 void TestFileActions::inArchive_operations_leaveTheArchiveAlone()

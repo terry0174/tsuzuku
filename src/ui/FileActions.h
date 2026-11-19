@@ -10,6 +10,7 @@
 #include <functional>
 #include <map>
 #include <optional>
+#include <utility>
 
 #include "core/FileJob.h"
 #include "core/FileOperations.h"
@@ -186,6 +187,11 @@ private:
     void OnClipboardChanged();
     // The folder shown is listed, in the file system.
     bool CanPasteHere() const;
+    // Whether the navigator's location is an archive or a folder in one
+    // (M6-R2). The disk is looked at once per location: UpdateActions() runs
+    // at every change of the selection, which a slow network drive, or one
+    // gone to sleep, would make wait.
+    bool IsLocationInArchive() const;
     // Runs work in the background with its progress (title, doing: see
     // IFileActionsUi::ShowProgress()); finished() runs on this thread once it
     // is done or canceled.
@@ -228,6 +234,7 @@ private:
     QPointer<FileJob> job_;    // the file operation that runs; a child of this object
     bool preview_ = false;
     std::optional<VfsNode> preview_page_;
+    mutable std::optional<std::pair<VfsPath, bool>> location_in_archive_;  // IsLocationInArchive()
 };
 
 }  // namespace tsuzuku
