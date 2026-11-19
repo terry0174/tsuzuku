@@ -176,6 +176,9 @@ public:
     // The pages around the page shown that the cache keeps, nearest first:
     // those preloaded (tests).
     const QList<int>& GetPreloadedPages() const { return preloaded_; }
+    // Resizing the window: the page waits to be scaled again until the size
+    // stops changing, stretched meanwhile (M7-R1; tests).
+    bool IsWaitingToScale() const { return rescale_delay_.isActive(); }
 
     // The debug overlay (F12, docs/milestones/M8-cache-and-timing.md, 圖 1)
     // in the top left corner of the page: hidden unless set.
@@ -260,8 +263,9 @@ private:
     // shown ("Loading…").
     void ShowNotice(const QString& text, bool until_shown);
     void ClearNotice();
-    // The page moved or changed size: scaled again if needed, drawn again.
-    void OnGeometryChanged();
+    // The page moved or changed size: scaled again if needed (unless not
+    // now), drawn again.
+    void OnGeometryChanged(bool scale_now = true);
     // Scrolls on (back) in the page: down a page taller than the view by
     // vertical_step, or along one only wider by horizontal_step, in the
     // reading direction. False at its end.
@@ -368,6 +372,7 @@ private:
     int preload_pages_ = 0;
     QList<int> preloaded_;             // the pages around the page shown that the cache keeps
     QTimer preload_delay_;             // the viewport or the display mode changed
+    QTimer rescale_delay_;             // the viewport changed (M7-R1)
     VfsPath original_path_;            // the page whose whole image was asked for last
     DebugOverlay* overlay_ = nullptr;  // over the viewport, in its top left corner
     bool overlay_visible_ = false;

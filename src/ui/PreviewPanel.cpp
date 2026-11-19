@@ -42,6 +42,9 @@ constexpr int kErrorIconSize = 48;
 constexpr int kPreloadDelayMs = 200;
 // The most pages preloaded on each side (cache.preload_pages).
 constexpr int kMaxPreloadPages = 10;
+// The page shown is scaled again once the window's size has not changed for
+// this long (M7-R1).
+constexpr int kRescaleDelayMs = 100;
 
 // Whether page, kept in the cache, is as geometry shows it: scaled down to
 // the size it is shown at, or whole (shown at 100% or more, or scaled down
@@ -79,6 +82,9 @@ PreviewPanel::PreviewPanel(ContentNavigator& navigator, const ImageLoader& loade
     preload_delay_.setSingleShot(true);
     preload_delay_.setInterval(kPreloadDelayMs);
     connect(&preload_delay_, &QTimer::timeout, this, &PreviewPanel::Preload);
+    rescale_delay_.setSingleShot(true);
+    rescale_delay_.setInterval(kRescaleDelayMs);
+    connect(&rescale_delay_, &QTimer::timeout, this, &PreviewPanel::ScaleIfNeeded);
     connect(&loader_, &PageLoader::PageLoaded, this, &PreviewPanel::OnPageLoaded);
     connect(&loader_, &PageLoader::PagePreloaded, this, &PreviewPanel::OnPagePreloaded);
     connect(&loader_, &PageLoader::OriginalLoaded, this, &PreviewPanel::OnOriginalLoaded);
@@ -381,6 +387,7 @@ void PreviewPanel::Clear()
     loader_.Cancel();
     loading_delay_.stop();
     preload_delay_.stop();
+    rescale_delay_.stop();
     ClearNotice();
     opening_folder_ = false;
     path_ = VfsPath();
@@ -899,9 +906,12 @@ void PreviewPanel::ClearNotice()
     viewport()->update();
 }
 
-void PreviewPanel::OnGeometryChanged()
+void PreviewPanel::OnGeometryChanged(bool scale_now)
 {
-    ScaleIfNeeded();
+    if (scale_now) {
+        rescale_delay_.stop();
+        ScaleIfNeeded();
+    }
     UpdateCursor();
     viewport()->update();
     emit ViewChanged();
@@ -1106,13 +1116,24 @@ void PreviewPanel::RequestOriginal()
 
 void PreviewPanel::UpdateViewport()
 {
+    const QSize before = geometry_.GetViewport();
+    const qreal ratio_before = geometry_.GetDevicePixelRatio();
     geometry_.SetViewport(GetViewRect().size(), devicePixelRatio());
     error_view_->setGeometry(GetViewRect());
     // In the top left corner, as far from its edges as the notices' text is
     // from theirs.
     const int margin = QFontMetrics(font()).height() / 2;
     overlay_->move(GetViewRect().topLeft() + QPoint(margin, margin));
-    OnGeometryChanged();
+    const bool resized = geometry_.GetViewport() != before ||
+                         !qFuzzyCompare(geometry_.GetDevicePixelRatio(), ratio_before);
+    if (resized && page_.image) {
+        // Dragging the window's edge: scaled again once the size stops
+        // changing, not at each step; stretched meanwhile (M7-R1).
+        rescale_delay_.start();
+        OnGeometryChanged(false);
+    } else {
+        OnGeometryChanged();
+    }
     if (index_ >= 0) {
         preload_delay_.start();  // the pages around, at the new size
     }

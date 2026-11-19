@@ -234,6 +234,7 @@ private slots:
     void zoom_pageFromTheCache_isDrawnFromTheWholeImageOnceRead();
     void rotate_pageFromTheCache_isScaledFromTheWholeImage();
     void debugOverlay_preload_showsThePagesAroundAndTheCache();
+    void resize_dragged_scalesThePageOnceItStops();
 
 private:
     // Lists folder and waits until it is.
@@ -1902,6 +1903,29 @@ void TestPreviewPanel::debugOverlay_preload_showsThePagesAroundAndTheCache()
     QTRY_VERIFY2(overlay->GetLines().value(4).startsWith(QStringLiteral("Page cache ")) &&
                      overlay->GetLines().value(4).contains(QStringLiteral("(4 pages)")),
                  qPrintable(overlay->GetLines().value(4)));
+}
+
+void TestPreviewPanel::resize_dragged_scalesThePageOnceItStops()
+{
+    // M7-R1: dragging the window's edge, the page is not scaled again at each
+    // step, but stretched until the size stops changing.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(32, 32));
+    QVERIFY(panel);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
+    QCOMPARE(panel->GetScaledImage().size(), QSize(32, 24));
+    QVERIFY(!panel->IsWaitingToScale());
+    panel->resize(30, 30);
+    QVERIFY(panel->IsWaitingToScale());
+    panel->resize(28, 28);
+    panel->resize(24, 24);
+    QVERIFY(panel->IsWaitingToScale());
+    QCOMPARE(panel->GetScaledImage().size(), QSize(32, 24));  // stretched meanwhile
+    QTRY_COMPARE(panel->GetScaledImage().size(), QSize(24, 18));
+    QVERIFY(!panel->IsWaitingToScale());
+    // Zooming is not resizing: scaled at once.
+    panel->ZoomOut();
+    QVERIFY(!panel->IsWaitingToScale());
 }
 
 }  // namespace tsuzuku
