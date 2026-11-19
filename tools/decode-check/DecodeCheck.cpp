@@ -8,6 +8,7 @@
 #include <QImageWriter>
 #include <QMap>
 #include <QMutex>
+#include <QRegularExpression>
 #include <QSaveFile>
 #include <QSet>
 #include <QThread>
@@ -19,9 +20,11 @@
 #include <optional>
 #include <vector>
 
+#include "core/PageGeometry.h"
 #include "image/FormatSniffer.h"
 #include "image/ImageLoader.h"
 #include "image/Orientation.h"
+#include "image/PageLoader.h"
 #include "utils/NaturalSort.h"
 #include "vfs/FileSystemBackend.h"
 #include "vfs/Vfs.h"
@@ -43,6 +46,7 @@ struct Row {
     QSize size;      // upright, the image's own size (also for thumbnails)
     QSize stored_size;
     QSize thumbnail;      // with --thumbnail: the thumbnail's size; invalid otherwise
+    QSize page;           // with --page: the size of the page shown; invalid otherwise
     int orientation = 0;  // the EXIF value; 0 when not decoded
     QString colour;       // e.g. "sRGB" or "Display P3 > sRGB"
     int bit_depth = 0;
@@ -50,14 +54,14 @@ struct Row {
     QString decoder;
     double read_ms = 0.0;
     double decode_ms = 0.0;
-    double scale_ms = 0.0;  // with --thumbnail
+    double scale_ms = 0.0;  // with --thumbnail or --page
     QStringList warnings;
     QString stage;   // "read" or "decode" when not decoded
     QString reason;  // e.g. "corrupt"
     QString message;
     QString output_error;  // when the PNG could not be written
 
-    // Decoding, and scaling a thumbnail down.
+    // Decoding, and scaling a thumbnail or a page down.
     double TotalMs() const { return decode_ms + scale_ms; }
 
     QString Result() const
@@ -136,12 +140,13 @@ bool WriteCsv(const QString& path, const std::vector<Row>& rows)
     QStringList lines{QStringLiteral(
         "result,format,width,height,stored_width,stored_height,orientation,colour,bit_depth,"
         "frames,decoder,read_ms,decode_ms,file,stage,reason,detail,scale_ms,thumbnail_width,"
-        "thumbnail_height")};
+        "thumbnail_height,page_width,page_height")};
     for (const Row& row : rows) {
         const auto number = [&row](int value) {
             return row.decoded ? QString::number(value) : QString();
         };
         const bool thumbnail = row.decoded && row.thumbnail.isValid();
+        const bool page = row.decoded && row.page.isValid();
         QStringList fields{row.Result(),
                            row.format,
                            number(row.size.width()),
@@ -159,9 +164,11 @@ bool WriteCsv(const QString& path, const std::vector<Row>& rows)
                            row.stage,
                            row.reason,
                            row.Detail(),
-                           thumbnail ? QString::number(row.scale_ms, 'f', 1) : QString(),
+                           thumbnail || page ? QString::number(row.scale_ms, 'f', 1) : QString(),
                            thumbnail ? QString::number(row.thumbnail.width()) : QString(),
-                           thumbnail ? QString::number(row.thumbnail.height()) : QString()};
+                           thumbnail ? QString::number(row.thumbnail.height()) : QString(),
+                           page ? QString::number(row.page.width()) : QString(),
+                           page ? QString::number(row.page.height()) : QString()};
         for (QString& field : fields) {
             field = CsvField(field);
         }
@@ -203,53 +210,105 @@ bool MakePngFolders(const QString& png_folder, const QDir& root, const QStringLi
     return true;
 }
 
-// Decodes one file, as a thumbnail when asked, and saves it as PNG if asked.
+// Fills row with why loading failed.
+void SetFailure(Row& row, const LoadError& error)
+{
+    row.format = error.detected_format;
+    row.decoder = error.decoder;
+    row.stage = LoadError::StageName(error.stage).toLower();
+    row.reason = LoadError::ReasonName(error.reason);
+    row.message = error.message;
+    if (error.read_error) {
+        row.message = error.read_error->detail.isEmpty()
+                          ? row.reason
+                          : QStringLiteral("%1 (%2)").arg(row.reason, error.read_error->detail);
+    }
+}
+
+// Fills row with what was learned about the image loaded.
+void SetLoaded(Row& row, const LoadedImage& loaded)
+{
+    row.decoded = true;
+    row.format = FormatName(loaded.format);
+    row.size = OrientedSize(loaded.stored_size, loaded.orientation);
+    row.stored_size = loaded.stored_size;
+    row.orientation = static_cast<int>(loaded.orientation);
+    row.colour = loaded.color_converted ? loaded.color_space + QStringLiteral(" > sRGB")
+                                        : loaded.color_space;
+    row.bit_depth = loaded.bit_depth;
+    row.frames = loaded.frame_count;
+    row.decoder = loaded.decoder;
+    row.warnings = loaded.warnings;
+}
+
+// Loads one file as the preview mode shows it fitted in a window of
+// options.page, with its own code (PageLoader): what the page shows, null when
+// it failed.
+QImage CheckPage(const ImageLoader& loader, const QString& path, const Options& options, Row& row)
+{
+    LoadedPage page;
+    page.path = VfsPath{path, QString()};
+    LoadError error;
+    QElapsedTimer timer;
+    timer.start();
+    std::optional<QByteArray> data = loader.Read(page.path, &error);
+    row.read_ms = static_cast<double>(timer.nsecsElapsed()) / 1e6;
+    if (!data) {
+        SetFailure(row, error);
+        return {};
+    }
+    PageGeometry geometry;
+    geometry.SetDisplayMode(DisplayMode::FitWindow);
+    geometry.SetViewport(options.page, 1.0);
+    PageLoader::DecodeAndScale(loader, geometry, std::move(*data), page);
+    if (!page.image) {
+        SetFailure(row, *page.error);
+        return {};
+    }
+    SetLoaded(row, *page.image);
+    row.decode_ms = page.decode_ms;
+    row.scale_ms = page.scale_ms;
+    // Not scaled when it fits at 100% or more: drawn from the whole image.
+    const QImage shown = page.scaled.isNull() ? page.image->image : page.scaled;
+    row.page = shown.size();
+    return shown;
+}
+
+// Decodes one file, as a thumbnail or a page when asked, and saves what it
+// shows as PNG if asked.
 Row Check(const ImageLoader& loader, const QDir& root, const QString& path, const Options& options)
 {
     Row row;
     row.file = QDir::toNativeSeparators(root.relativeFilePath(path));
-    LoadOptions load_options;
-    if (options.thumbnail > 0) {
-        load_options.fit_within = QSize(options.thumbnail, options.thumbnail);
-    }
-    LoadError error;
-    const std::optional<LoadedImage> loaded =
-        loader.Load(VfsPath{path, QString()}, load_options, &error);
-    if (!loaded) {
-        row.format = error.detected_format;
-        row.decoder = error.decoder;
-        row.stage = LoadError::StageName(error.stage).toLower();
-        row.reason = LoadError::ReasonName(error.reason);
-        row.message = error.message;
-        if (error.read_error) {
-            row.message = error.read_error->detail.isEmpty()
-                              ? row.reason
-                              : QStringLiteral("%1 (%2)").arg(row.reason, error.read_error->detail);
+    QImage image;
+    if (!options.page.isEmpty()) {
+        image = CheckPage(loader, path, options, row);
+    } else {
+        LoadOptions load_options;
+        if (options.thumbnail > 0) {
+            load_options.fit_within = QSize(options.thumbnail, options.thumbnail);
         }
-        return row;
+        LoadError error;
+        const std::optional<LoadedImage> loaded =
+            loader.Load(VfsPath{path, QString()}, load_options, &error);
+        if (!loaded) {
+            SetFailure(row, error);
+            return row;
+        }
+        SetLoaded(row, *loaded);
+        if (options.thumbnail > 0) {
+            row.thumbnail = loaded->image.size();
+            row.scale_ms = loaded->scale_ms;
+        }
+        row.read_ms = loaded->read_ms;
+        row.decode_ms = loaded->decode_ms;
+        image = loaded->image;
     }
-    row.decoded = true;
-    row.format = FormatName(loaded->format);
-    row.size = OrientedSize(loaded->stored_size, loaded->orientation);
-    row.stored_size = loaded->stored_size;
-    if (options.thumbnail > 0) {
-        row.thumbnail = loaded->image.size();
-        row.scale_ms = loaded->scale_ms;
-    }
-    row.orientation = static_cast<int>(loaded->orientation);
-    row.colour = loaded->color_converted ? loaded->color_space + QStringLiteral(" > sRGB")
-                                         : loaded->color_space;
-    row.bit_depth = loaded->bit_depth;
-    row.frames = loaded->frame_count;
-    row.decoder = loaded->decoder;
-    row.read_ms = loaded->read_ms;
-    row.decode_ms = loaded->decode_ms;
-    row.warnings = loaded->warnings;
-    if (!options.png_folder.isEmpty()) {
+    if (row.decoded && !options.png_folder.isEmpty()) {
         // Its folder exists: Run() makes the folders first.
         const QString output = PngPath(options.png_folder, root, path);
         QImageWriter writer(output, "png");
-        if (!writer.write(loaded->image)) {
+        if (!writer.write(image)) {
             row.output_error = QStringLiteral("cannot write %1: %2")
                                    .arg(QDir::toNativeSeparators(output), writer.errorString());
         }
@@ -257,7 +316,8 @@ Row Check(const ImageLoader& loader, const QDir& root, const QString& path, cons
     return row;
 }
 
-QStringList Summary(const std::vector<Row>& rows, double seconds, int threads, int thumbnail)
+QStringList Summary(const std::vector<Row>& rows, double seconds, int threads, int thumbnail,
+                    QSize page)
 {
     int ok = 0;
     int warnings = 0;
@@ -315,6 +375,9 @@ QStringList Summary(const std::vector<Row>& rows, double seconds, int threads, i
     if (thumbnail > 0) {
         time += QStringLiteral(", thumbnails of %1 pixels").arg(thumbnail);
     }
+    if (!page.isEmpty()) {
+        time += QStringLiteral(", pages of %1x%2 pixels").arg(page.width()).arg(page.height());
+    }
     lines << time + QLatin1Char('.');
     return lines;
 }
@@ -338,6 +401,9 @@ QString Usage()
         "  --thumbnail <pixels>     Decode thumbnails that fit in a square of this size, as\n"
         "                           the thumbnail view does (JPEG and WebP decode smaller);\n"
         "                           the times include scaling them down.\n"
+        "  --page <width>x<height>  Decode and scale each image as the preview mode shows it\n"
+        "                           fitted in a window of this size (pixels of the screen);\n"
+        "                           the times include scaling it down. Not with --thumbnail.\n"
         "  --help, -h               Show this text.\n");
 }
 
@@ -350,8 +416,9 @@ std::optional<Options> ParseArguments(const QStringList& arguments, QString* err
     const QCommandLineOption megapixels(QStringLiteral("max-megapixels"), {}, QStringLiteral("n"));
     const QCommandLineOption threads(QStringLiteral("threads"), {}, QStringLiteral("n"));
     const QCommandLineOption thumbnail(QStringLiteral("thumbnail"), {}, QStringLiteral("pixels"));
+    const QCommandLineOption page(QStringLiteral("page"), {}, QStringLiteral("size"));
     const QCommandLineOption help({QStringLiteral("help"), QStringLiteral("h")}, {});
-    parser.addOptions({recursive, png, csv, megapixels, threads, thumbnail, help});
+    parser.addOptions({recursive, png, csv, megapixels, threads, thumbnail, page, help});
     parser.addPositionalArgument(QStringLiteral("path"), {});
     if (!parser.parse(QStringList{QStringLiteral("tsuzuku-decode-check")} + arguments)) {
         *error = parser.errorText();
@@ -400,6 +467,24 @@ std::optional<Options> ParseArguments(const QStringList& arguments, QString* err
                          .arg(kLargestThumbnail);
             return std::nullopt;
         }
+    }
+    if (parser.isSet(page)) {
+        if (parser.isSet(thumbnail)) {
+            *error = QStringLiteral("Give --thumbnail or --page, not both.");
+            return std::nullopt;
+        }
+        constexpr int kLargestSide = 20000;
+        static const QRegularExpression kSize(QStringLiteral("^([0-9]{1,5})x([0-9]{1,5})$"));
+        const QRegularExpressionMatch match = kSize.match(parser.value(page));
+        const int width = match.hasMatch() ? match.captured(1).toInt() : 0;
+        const int height = match.hasMatch() ? match.captured(2).toInt() : 0;
+        if (width < 1 || height < 1 || width > kLargestSide || height > kLargestSide) {
+            *error =
+                QStringLiteral("--page needs a size such as 1920x1080, each side from 1 to %1.")
+                    .arg(kLargestSide);
+            return std::nullopt;
+        }
+        options.page = QSize(width, height);
     }
     return options;
 }
@@ -484,8 +569,8 @@ int Run(const Options& options, const std::function<void(const QString&)>& write
     pool.waitForDone();
 
     write_line(QString());
-    for (const QString& line :
-         Summary(rows, static_cast<double>(timer.elapsed()) / 1000.0, threads, options.thumbnail)) {
+    for (const QString& line : Summary(rows, static_cast<double>(timer.elapsed()) / 1000.0, threads,
+                                       options.thumbnail, options.page)) {
         write_line(line);
     }
     int exit_code =

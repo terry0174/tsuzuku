@@ -67,6 +67,13 @@ public:
     // A page asked for by Load() has not arrived yet.
     bool IsLoading() const { return loading_; }
 
+    // Decodes data, the file read for page.path, into page, then scales it
+    // down as geometry shows it once its page is the image, with the times:
+    // what Load() does on a decoding thread, which the decode check tool
+    // measures (--page). Any thread.
+    static void DecodeAndScale(const ImageLoader& loader, const PageGeometry& geometry,
+                               QByteArray data, LoadedPage& page);
+
 signals:
     // The page Load() asked for: loaded, or why it failed.
     void PageLoaded(const tsuzuku::LoadedPage& page);
@@ -80,10 +87,6 @@ private:
     // image turned by quarter_turns quarters clockwise and scaled to size (as
     // turned) with Qt's smooth scaling; null when memory runs out.
     static QImage TurnAndScale(const QImage& image, int quarter_turns, QSize size);
-    // Decodes data into page, then scales it down as geometry shows it. Runs
-    // on a decoding thread.
-    static void DecodeAndScale(const ImageLoader& loader, const PageGeometry& geometry,
-                               QByteArray data, LoadedPage& page);
 
     // Hand the results of the tasks to the loader, if it still exists. Any
     // thread.

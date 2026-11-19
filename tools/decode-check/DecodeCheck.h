@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QSize>
 #include <QString>
 #include <QStringList>
 
@@ -20,6 +21,9 @@ struct Options {
     double max_megapixels = 100.0;
     int threads = 0;    // 0: one per processor
     int thumbnail = 0;  // decode thumbnails that fit in a square of this many pixels; 0: full size
+    // Decode and scale as the preview mode shows a page fitted in a window of
+    // this size (docs/milestones/M8-cache-and-timing.md); empty: full size.
+    QSize page;
     bool help = false;
 };
 

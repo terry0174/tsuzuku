@@ -85,6 +85,10 @@ private slots:
     void parseArguments_thumbnail_isRead();
     void parseArguments_badThumbnailSize_isAnError();
     void run_thumbnailOption_decodesThumbnails();
+    void parseArguments_page_isRead();
+    void parseArguments_badPageSize_isAnError();
+    void parseArguments_pageAndThumbnail_isAnError();
+    void run_pageOption_decodesAndScalesAsThePreviewDoes();
 };
 
 void TestDecodeCheck::parseArguments_everyOption_isRead()
@@ -360,12 +364,100 @@ void TestDecodeCheck::run_thumbnailOption_decodesThumbnails()
     QVERIFY(file.open(QIODevice::ReadOnly));
     const QStringList lines =
         QString::fromUtf8(file.readAll().mid(3)).split(QStringLiteral("\r\n"));
-    QVERIFY2(lines.first().endsWith(QLatin1String(",scale_ms,thumbnail_width,thumbnail_height")),
+    // The page's columns (M8) after the thumbnail's.
+    QVERIFY2(lines.first().endsWith(QLatin1String(
+                 ",scale_ms,thumbnail_width,thumbnail_height,page_width,page_height")),
              qPrintable(lines.first()));
     const QString row = *std::find_if(lines.begin(), lines.end(), [](const QString& text) {
         return text.contains(QDir::toNativeSeparators(QStringLiteral("jpeg/orientation-6.jpg")));
     });
-    QVERIFY2(row.endsWith(QLatin1String(",32,24")), qPrintable(row));
+    QVERIFY2(row.endsWith(QLatin1String(",32,24,,")), qPrintable(row));
+}
+
+void TestDecodeCheck::parseArguments_page_isRead()
+{
+    // docs/milestones/M8-cache-and-timing.md, 效能量測與最佳化.
+    QString error;
+    const std::optional<Options> options = ParseArguments(
+        {QStringLiteral("D:/漫畫"), QStringLiteral("--page"), QStringLiteral("1920x1080")}, &error);
+    QVERIFY2(options.has_value(), qPrintable(error));
+    QCOMPARE(options->page, QSize(1920, 1080));
+    const std::optional<Options> plain = ParseArguments({QStringLiteral("D:/漫畫")}, &error);
+    QVERIFY(plain.has_value());
+    QVERIFY(plain->page.isEmpty());  // not as pages
+}
+
+void TestDecodeCheck::parseArguments_badPageSize_isAnError()
+{
+    QString error;
+    for (const char* value :
+         {"1920", "0x1080", "1920x0", "-1x10", "1920x1080x2", "1920*1080", "20001x10", "wide"}) {
+        error.clear();
+        QVERIFY2(!ParseArguments(
+                     {QStringLiteral("a"), QStringLiteral("--page"), QLatin1String(value)}, &error),
+                 value);
+        QVERIFY2(error.contains(QLatin1String("--page")), qPrintable(error));
+    }
+}
+
+void TestDecodeCheck::parseArguments_pageAndThumbnail_isAnError()
+{
+    QString error;
+    QVERIFY(
+        !ParseArguments({QStringLiteral("a"), QStringLiteral("--page"), QStringLiteral("1920x1080"),
+                         QStringLiteral("--thumbnail"), QStringLiteral("200")},
+                        &error));
+    QVERIFY2(
+        error.contains(QLatin1String("--page")) && error.contains(QLatin1String("--thumbnail")),
+        qPrintable(error));
+}
+
+void TestDecodeCheck::run_pageOption_decodesAndScalesAsThePreviewDoes()
+{
+    // Fitted in the page as the preview mode fits it in the window: the
+    // 64 x 48 images are scaled down to 32 x 24 in a 40 x 24 page; the PNG
+    // files are what the page shows, and the summary says so.
+    QTemporaryDir out;
+    QVERIFY(out.isValid());
+    Options options = TestImagesOptions();
+    options.page = QSize(40, 24);
+    options.png_folder = out.filePath(QStringLiteral("pages"));
+    options.csv_file = out.filePath(QStringLiteral("report.csv"));
+    const Output output = RunTool(options);
+    QCOMPARE(output.exit_code, 1);  // the broken files
+
+    const QString line = LineOf(output, QStringLiteral("jpeg/orientation-6.jpg"));
+    QVERIFY2(line.startsWith(QLatin1String("OK ")), qPrintable(line));
+    QVERIFY2(line.contains(QLatin1String(" 64x48 ")), qPrintable(line));
+    const QImage page(
+        QDir(options.png_folder).filePath(QStringLiteral("jpeg/orientation-6.jpg.png")));
+    QCOMPARE(page.size(), QSize(32, 24));
+    QVERIFY(QuadrantsMatch(page,
+                           LoadReference(QStringLiteral("reference/pattern-rgb.png"))
+                               .scaled(32, 24, Qt::IgnoreAspectRatio, Qt::SmoothTransformation),
+                           12));
+    QVERIFY2(std::any_of(output.lines.begin(), output.lines.end(),
+                         [](const QString& text) {
+                             return text.contains(QLatin1String("pages of 40x24 pixels"));
+                         }),
+             qPrintable(output.lines.join(u'\n')));
+
+    QFile file(options.csv_file);
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    const QStringList lines =
+        QString::fromUtf8(file.readAll().mid(3)).split(QStringLiteral("\r\n"));
+    QVERIFY2(lines.first().endsWith(QLatin1String(
+                 ",scale_ms,thumbnail_width,thumbnail_height,page_width,page_height")),
+             qPrintable(lines.first()));
+    const QString row = *std::find_if(lines.begin(), lines.end(), [](const QString& text) {
+        return text.contains(QDir::toNativeSeparators(QStringLiteral("jpeg/orientation-6.jpg")));
+    });
+    QVERIFY2(row.endsWith(QLatin1String(",,,32,24")), qPrintable(row));
+    // The time scaling took is there (a tenth of a millisecond at most here).
+    const QStringList fields = row.split(QLatin1Char(','));
+    bool number = false;
+    fields.value(fields.size() - 5).toDouble(&number);
+    QVERIFY2(number, qPrintable(row));
 }
 
 }  // namespace tsuzuku::decode_check
