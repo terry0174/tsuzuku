@@ -1,4 +1,5 @@
 #include <QDir>
+#include <QFile>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QUrl>
@@ -61,10 +62,28 @@ private slots:
     void findCover_listingFails_isNotFound();
     void findCover_insideArchive_isNotFound();
 
+    // With the archive backend (docs/milestones/M9-zip-cbz.md, 工作項目 4).
+    void list_archive_goesToTheArchiveBackend();
+    void list_insideArchive_goesToTheArchiveBackend();
+    void list_folderNamedLikeAnArchive_isAFolder();
+    void list_brokenArchive_givesTheReason();
+    void read_insideArchive_goesToTheArchiveBackend();
+    void parse_pathInsideArchive_findsTheArchive();
+    void parse_withoutArchiveBackend_keepsThePath();
+    void nextSibling_insideArchive_isTheNextFolderThere();
+    void nearestFolderWithImages_archives_areVolumesToo();
+    void nearestFolderWithImages_insideArchive_staysThere();
+    void findCover_archive_isItsFirstImage();
+    void findCover_archiveWithOneFolder_looksInside();
+    void findCover_folderWithArchivesOnly_isTheFirstArchivesCover();
+    void findCover_foldersAndArchives_takesTheFirstByName();
+    void findCover_archiveCountsAsALevel();
+
 private:
     // The example in docs/project_plan.md (虛擬檔案系統, 導覽範例).
     const QString work_ = QStringLiteral("D:/漫畫/作品A");
     std::unique_ptr<FakeBackend> backend_;
+    std::unique_ptr<FakeBackend> archives_;  // the archive backend
 };
 
 namespace {
@@ -87,6 +106,7 @@ QStringList Names(const QList<VfsNode>& nodes)
 
 void TestVfs::init()
 {
+    archives_ = std::make_unique<FakeBackend>();
     backend_ = std::make_unique<FakeBackend>();
     backend_->AddFolder(QStringLiteral("D:/漫畫"), {{QStringLiteral("作品A"), NodeKind::Folder}});
     backend_->AddFolder(work_, {
@@ -442,6 +462,215 @@ void TestVfs::findCover_insideArchive_isNotFound()
     QCOMPARE(vfs.FindCover(VfsPath{QStringLiteral("D:/c/a.zip"), QStringLiteral("chapter 1")}),
              std::optional<VfsPath>());
     QCOMPARE(backend_->GetListCount(), 0);
+}
+
+void TestVfs::list_archive_goesToTheArchiveBackend()
+{
+    const QString zip = work_ + QStringLiteral("/第01卷.zip");
+    archives_->AddArchiveFolder(Host(zip), {{QStringLiteral("002.jpg")},
+                                            {QStringLiteral("第1話"), NodeKind::Folder},
+                                            {QStringLiteral("001.jpg")}});
+    Vfs vfs(*backend_, *archives_);
+    const VfsListing listing = vfs.List(Host(zip));
+    QVERIFY(!listing.error);
+    QCOMPARE(Names(listing.nodes), (QStringList{QStringLiteral("第1話"), QStringLiteral("001.jpg"),
+                                                QStringLiteral("002.jpg")}));
+    QCOMPARE(listing.nodes.first().path, (VfsPath{zip, QStringLiteral("第1話")}));
+    QCOMPARE(backend_->GetListCount(), 0);
+}
+
+void TestVfs::list_insideArchive_goesToTheArchiveBackend()
+{
+    const VfsPath chapter{work_ + QStringLiteral("/第01卷.zip"), QStringLiteral("第1話")};
+    archives_->AddArchiveFolder(chapter, {{QStringLiteral("001.jpg")}});
+    Vfs vfs(*backend_, *archives_);
+    const VfsListing listing = vfs.List(chapter);
+    QVERIFY(!listing.error);
+    QCOMPARE(listing.nodes.first().path, (VfsPath{chapter.host, QStringLiteral("第1話/001.jpg")}));
+}
+
+void TestVfs::list_folderNamedLikeAnArchive_isAFolder()
+{
+    const QString folder = QStringLiteral("D:/漫畫/not really.zip");
+    archives_->SetError(Host(folder), VfsError::Kind::NotAFile);
+    backend_->AddFolder(folder, {{QStringLiteral("001.jpg")}});
+    Vfs vfs(*backend_, *archives_);
+    const VfsListing listing = vfs.List(Host(folder));
+    QVERIFY(!listing.error);
+    QCOMPARE(Names(listing.nodes), QStringList{QStringLiteral("001.jpg")});
+}
+
+void TestVfs::list_brokenArchive_givesTheReason()
+{
+    const QString zip = work_ + QStringLiteral("/第02卷.zip");
+    archives_->SetError(Host(zip), VfsError::Kind::Corrupt);
+    Vfs vfs(*backend_, *archives_);
+    const VfsListing listing = vfs.List(Host(zip));
+    QVERIFY(listing.error);
+    QCOMPARE(listing.error->kind, VfsError::Kind::Corrupt);
+}
+
+void TestVfs::read_insideArchive_goesToTheArchiveBackend()
+{
+    const VfsPath page{work_ + QStringLiteral("/第01卷.zip"), QStringLiteral("001.jpg")};
+    archives_->AddFile(page, "page");
+    Vfs vfs(*backend_, *archives_);
+    const VfsData data = vfs.Read(page, 100);
+    QVERIFY(!data.error);
+    QCOMPARE(data.bytes, QByteArray("page"));
+}
+
+void TestVfs::parse_pathInsideArchive_findsTheArchive()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString zip = dir.path() + QStringLiteral("/第01卷.zip");
+    QFile file(zip);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    file.close();
+    const Vfs vfs(*backend_, *archives_);
+    QCOMPARE(vfs.Parse(QDir::toNativeSeparators(zip + QStringLiteral("/第1話/001.jpg"))),
+             std::optional(VfsPath{zip, QStringLiteral("第1話/001.jpg")}));
+    QCOMPARE(vfs.Parse(zip), std::optional(Host(zip)));
+    // No archive along the way: kept as it is, to fail when listed.
+    const QString missing = dir.path() + QStringLiteral("/missing.zip/001.jpg");
+    QCOMPARE(vfs.Parse(missing), std::optional(Host(missing)));
+}
+
+void TestVfs::parse_withoutArchiveBackend_keepsThePath()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString zip = dir.path() + QStringLiteral("/a.zip");
+    QFile file(zip);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    file.close();
+    const Vfs vfs(*backend_);
+    QCOMPARE(vfs.Parse(zip + QStringLiteral("/001.jpg")),
+             std::optional(Host(zip + QStringLiteral("/001.jpg"))));
+}
+
+void TestVfs::nextSibling_insideArchive_isTheNextFolderThere()
+{
+    const QString zip = work_ + QStringLiteral("/第01卷.zip");
+    archives_->AddArchiveFolder(Host(zip), {{QStringLiteral("第2話"), NodeKind::Folder},
+                                            {QStringLiteral("第1話"), NodeKind::Folder}});
+    Vfs vfs(*backend_, *archives_);
+    QCOMPARE(vfs.NextSibling(VfsPath{zip, QStringLiteral("第1話")}),
+             std::optional(VfsPath{zip, QStringLiteral("第2話")}));
+    QCOMPARE(vfs.NextSibling(VfsPath{zip, QStringLiteral("第2話")}), std::nullopt);
+}
+
+void TestVfs::nearestFolderWithImages_archives_areVolumesToo()
+{
+    // 第03卷 has its pages in a folder only, 第04卷 cannot be read: both are
+    // passed, as folders would be (M7's rules).
+    const QString series = QStringLiteral("D:/漫畫/作品E");
+    backend_->AddFolder(series, {{QStringLiteral("第01卷"), NodeKind::Folder},
+                                 {QStringLiteral("第02卷.zip"), NodeKind::Archive},
+                                 {QStringLiteral("第03卷.zip"), NodeKind::Archive},
+                                 {QStringLiteral("第04卷.zip"), NodeKind::Archive},
+                                 {QStringLiteral("第05卷"), NodeKind::Folder}});
+    backend_->AddFolder(series + QStringLiteral("/第01卷"), {{QStringLiteral("001.jpg")}});
+    backend_->AddFolder(series + QStringLiteral("/第05卷"), {{QStringLiteral("001.jpg")}});
+    archives_->AddArchiveFolder(Host(series + QStringLiteral("/第02卷.zip")),
+                                {{QStringLiteral("001.jpg")}});
+    archives_->AddArchiveFolder(Host(series + QStringLiteral("/第03卷.zip")),
+                                {{QStringLiteral("第3巻"), NodeKind::Folder}});
+    archives_->SetError(Host(series + QStringLiteral("/第04卷.zip")), VfsError::Kind::Corrupt);
+    Vfs vfs(*backend_, *archives_);
+    const VfsPath first = Host(series + QStringLiteral("/第01卷"));
+    const VfsPath second = Host(series + QStringLiteral("/第02卷.zip"));
+    const VfsPath fifth = Host(series + QStringLiteral("/第05卷"));
+    QCOMPARE(vfs.NearestFolderWithImages(first, 1), std::optional(second));
+    QCOMPARE(vfs.NearestFolderWithImages(second, 1), std::optional(fifth));
+    QCOMPARE(vfs.NearestFolderWithImages(fifth, -1), std::optional(second));
+    QCOMPARE(vfs.NearestFolderWithImages(second, -1), std::optional(first));
+}
+
+void TestVfs::nearestFolderWithImages_insideArchive_staysThere()
+{
+    const QString zip = work_ + QStringLiteral("/第01卷.zip");
+    archives_->AddArchiveFolder(Host(zip), {{QStringLiteral("第1話"), NodeKind::Folder},
+                                            {QStringLiteral("第2話"), NodeKind::Folder}});
+    archives_->AddArchiveFolder(VfsPath{zip, QStringLiteral("第1話")},
+                                {{QStringLiteral("001.jpg")}});
+    archives_->AddArchiveFolder(VfsPath{zip, QStringLiteral("第2話")},
+                                {{QStringLiteral("001.jpg")}});
+    Vfs vfs(*backend_, *archives_);
+    const VfsPath first{zip, QStringLiteral("第1話")};
+    const VfsPath second{zip, QStringLiteral("第2話")};
+    QCOMPARE(vfs.NearestFolderWithImages(first, 1), std::optional(second));
+    // The last folder in the archive: not on to the next volume (M7's rules).
+    QCOMPARE(vfs.NearestFolderWithImages(second, 1), std::nullopt);
+}
+
+void TestVfs::findCover_archive_isItsFirstImage()
+{
+    const QString zip = work_ + QStringLiteral("/第01卷.zip");
+    archives_->AddArchiveFolder(Host(zip), {{QStringLiteral("10.jpg")},
+                                            {QStringLiteral("2.jpg")},
+                                            {QStringLiteral("notes.txt"), NodeKind::Other}});
+    Vfs vfs(*backend_, *archives_);
+    QCOMPARE(vfs.FindCover(Host(zip)), std::optional(VfsPath{zip, QStringLiteral("2.jpg")}));
+}
+
+void TestVfs::findCover_archiveWithOneFolder_looksInside()
+{
+    // An archive of a whole folder: its pages are one level down.
+    const QString zip = work_ + QStringLiteral("/第01卷.zip");
+    archives_->AddArchiveFolder(Host(zip), {{QStringLiteral("作品A 第01巻"), NodeKind::Folder}});
+    archives_->AddArchiveFolder(VfsPath{zip, QStringLiteral("作品A 第01巻")},
+                                {{QStringLiteral("001.jpg")}});
+    Vfs vfs(*backend_, *archives_);
+    QCOMPARE(vfs.FindCover(Host(zip)),
+             std::optional(VfsPath{zip, QStringLiteral("作品A 第01巻/001.jpg")}));
+}
+
+void TestVfs::findCover_folderWithArchivesOnly_isTheFirstArchivesCover()
+{
+    const QString series = QStringLiteral("D:/c/作品F");
+    backend_->AddFolder(series, {{QStringLiteral("第02卷.zip"), NodeKind::Archive},
+                                 {QStringLiteral("第01卷.zip"), NodeKind::Archive}});
+    archives_->AddArchiveFolder(Host(series + QStringLiteral("/第01卷.zip")),
+                                {{QStringLiteral("001.jpg")}});
+    archives_->AddArchiveFolder(Host(series + QStringLiteral("/第02卷.zip")),
+                                {{QStringLiteral("001.jpg")}});
+    Vfs vfs(*backend_, *archives_);
+    QCOMPARE(
+        vfs.FindCover(Host(series)),
+        std::optional(VfsPath{series + QStringLiteral("/第01卷.zip"), QStringLiteral("001.jpg")}));
+}
+
+void TestVfs::findCover_foldersAndArchives_takesTheFirstByName()
+{
+    const QString series = QStringLiteral("D:/c/作品G");
+    backend_->AddFolder(series, {{QStringLiteral("b"), NodeKind::Folder},
+                                 {QStringLiteral("a.zip"), NodeKind::Archive}});
+    backend_->AddFolder(series + QStringLiteral("/b"), {{QStringLiteral("001.jpg")}});
+    archives_->AddArchiveFolder(Host(series + QStringLiteral("/a.zip")),
+                                {{QStringLiteral("001.jpg")}});
+    Vfs vfs(*backend_, *archives_);
+    QCOMPARE(vfs.FindCover(Host(series)),
+             std::optional(VfsPath{series + QStringLiteral("/a.zip"), QStringLiteral("001.jpg")}));
+}
+
+void TestVfs::findCover_archiveCountsAsALevel()
+{
+    // folder -> archive -> folder -> image: two levels down, found; one more
+    // folder in the archive and it is too deep.
+    const QString series = QStringLiteral("D:/c/作品H");
+    const QString zip = series + QStringLiteral("/第01卷.zip");
+    backend_->AddFolder(series, {{QStringLiteral("第01卷.zip"), NodeKind::Archive}});
+    archives_->AddArchiveFolder(Host(zip), {{QStringLiteral("a"), NodeKind::Folder}});
+    archives_->AddArchiveFolder(VfsPath{zip, QStringLiteral("a")}, {{QStringLiteral("001.jpg")}});
+    Vfs vfs(*backend_, *archives_);
+    QCOMPARE(vfs.FindCover(Host(series)), std::optional(VfsPath{zip, QStringLiteral("a/001.jpg")}));
+
+    archives_->AddArchiveFolder(VfsPath{zip, QStringLiteral("a")},
+                                {{QStringLiteral("b"), NodeKind::Folder}});
+    archives_->AddArchiveFolder(VfsPath{zip, QStringLiteral("a/b")}, {{QStringLiteral("001.jpg")}});
+    QCOMPARE(vfs.FindCover(Host(series)), std::optional<VfsPath>());
 }
 
 }  // namespace tsuzuku

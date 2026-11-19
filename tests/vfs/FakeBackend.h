@@ -12,7 +12,8 @@ namespace tsuzuku {
 
 // An in-memory file system for tests: folders with their items, and folders
 // that fail with a given error. Paths need not exist on disk. Thread-safe, like
-// the real backends.
+// the real backends. As the archive backend, the folders and files are paths
+// inside archives (AddArchiveFolder(), and the VfsPath forms of the others).
 class FakeBackend : public IVfsBackend {
 public:
     struct Entry {
@@ -25,24 +26,27 @@ public:
     // Adds folder (absolute, '/' separators) with its entries.
     void AddFolder(const QString& folder, const QList<Entry>& entries)
     {
-        QList<VfsNode> nodes;
-        for (const Entry& entry : entries) {
-            VfsNode node;
-            node.path = VfsPath{JoinPath(folder, entry.name), QString()};
-            node.name = entry.name;
-            node.kind = entry.kind;
-            node.size = entry.size;
-            node.modified = QDateTime(QDate(2026, 1, entry.day), QTime(12, 0), QTimeZone::UTC);
-            nodes.append(node);
-        }
-        const QMutexLocker lock(&mutex_);
-        folders_.insert(folder, nodes);
-        errors_.remove(folder);
+        Add(VfsPath{folder, QString()}, entries,
+            [&folder](const QString& name) { return VfsPath{JoinPath(folder, name), QString()}; });
+    }
+
+    // As the archive backend: adds a folder inside an archive ({archive, ""}
+    // for its root) with its entries, which are inside the archive too.
+    void AddArchiveFolder(const VfsPath& folder, const QList<Entry>& entries)
+    {
+        Add(folder, entries, [&folder](const QString& name) {
+            return VfsPath{folder.host, JoinPath(folder.inner, name)};
+        });
     }
 
     // A file that Read() returns; its folder is listed only if added with
     // AddFolder().
     void AddFile(const QString& path, const QByteArray& bytes)
+    {
+        AddFile(VfsPath{path, QString()}, bytes);
+    }
+
+    void AddFile(const VfsPath& path, const QByteArray& bytes)
     {
         const QMutexLocker lock(&mutex_);
         files_.insert(path, bytes);
@@ -53,11 +57,16 @@ public:
     void ThrowOnRead(const QString& path)
     {
         const QMutexLocker lock(&mutex_);
-        throwing_.insert(path);
+        throwing_.insert(VfsPath{path, QString()});
     }
 
     // Listing folder fails with kind from now on.
     void SetError(const QString& folder, VfsError::Kind kind)
+    {
+        SetError(VfsPath{folder, QString()}, kind);
+    }
+
+    void SetError(const VfsPath& folder, VfsError::Kind kind)
     {
         const QMutexLocker lock(&mutex_);
         errors_.insert(folder, kind);
@@ -66,7 +75,7 @@ public:
     void Remove(const QString& folder)
     {
         const QMutexLocker lock(&mutex_);
-        folders_.remove(folder);
+        folders_.remove(VfsPath{folder, QString()});
     }
 
     // Listing folder waits until Unblock(folder), to test listings that take long.
@@ -90,27 +99,27 @@ public:
             unblocked_.wait(&mutex_);
         }
         ++list_count_;
-        if (errors_.contains(container.host)) {
+        if (errors_.contains(container)) {
             return VfsListing{
-                {}, VfsError{errors_.value(container.host), container, QStringLiteral("fake")}};
+                {}, VfsError{errors_.value(container), container, QStringLiteral("fake")}};
         }
-        if (!folders_.contains(container.host)) {
+        if (!folders_.contains(container)) {
             return VfsListing{{}, VfsError{VfsError::Kind::NotFound, container, QString()}};
         }
-        return VfsListing{folders_.value(container.host), std::nullopt};
+        return VfsListing{folders_.value(container), std::nullopt};
     }
 
     VfsData Read(const VfsPath& path, qint64 max_size) override
     {
         const QMutexLocker lock(&mutex_);
-        ++read_counts_[path.host];
-        if (throwing_.contains(path.host)) {
+        ++read_counts_[path];
+        if (throwing_.contains(path)) {
             throw 42;
         }
-        if (!files_.contains(path.host)) {
+        if (!files_.contains(path)) {
             return VfsData{{}, VfsError{VfsError::Kind::NotFound, path, QString()}};
         }
-        const QByteArray bytes = files_.value(path.host);
+        const QByteArray bytes = files_.value(path);
         if (bytes.size() > max_size) {
             return VfsData{{}, VfsError{VfsError::Kind::TooLarge, path, QString()}};
         }
@@ -124,22 +133,42 @@ public:
     }
 
     // How many times the file at path was read.
-    int GetReadCount(const QString& path) const
+    int GetReadCount(const QString& path) const { return GetReadCount(VfsPath{path, QString()}); }
+
+    int GetReadCount(const VfsPath& path) const
     {
         const QMutexLocker lock(&mutex_);
         return read_counts_.value(path);
     }
 
 private:
+    template <typename PathOf>
+    void Add(const VfsPath& folder, const QList<Entry>& entries, const PathOf& path_of)
+    {
+        QList<VfsNode> nodes;
+        for (const Entry& entry : entries) {
+            VfsNode node;
+            node.path = path_of(entry.name);
+            node.name = entry.name;
+            node.kind = entry.kind;
+            node.size = entry.size;
+            node.modified = QDateTime(QDate(2026, 1, entry.day), QTime(12, 0), QTimeZone::UTC);
+            nodes.append(node);
+        }
+        const QMutexLocker lock(&mutex_);
+        folders_.insert(folder, nodes);
+        errors_.remove(folder);
+    }
+
     mutable QMutex mutex_;
-    QHash<QString, QList<VfsNode>> folders_;
-    QHash<QString, VfsError::Kind> errors_;
-    QHash<QString, QByteArray> files_;
-    QSet<QString> throwing_;
+    QHash<VfsPath, QList<VfsNode>> folders_;
+    QHash<VfsPath, VfsError::Kind> errors_;
+    QHash<VfsPath, QByteArray> files_;
+    QSet<VfsPath> throwing_;
     QSet<QString> blocked_;
     QWaitCondition unblocked_;
     int list_count_ = 0;
-    QHash<QString, int> read_counts_;
+    QHash<VfsPath, int> read_counts_;
 };
 
 }  // namespace tsuzuku
