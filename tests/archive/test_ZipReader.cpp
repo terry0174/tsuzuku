@@ -1,0 +1,406 @@
+#include <QDir>
+#include <QFile>
+#include <QTemporaryDir>
+#include <QTest>
+#include <QTimeZone>
+
+#include "ZipWriter.h"
+#include "archive/ZipReader.h"
+
+namespace tsuzuku {
+
+using Encoding = FilenameDecoder::Encoding;
+using test::WriteZip;
+using test::ZipEntry;
+
+namespace {
+
+const QString kPath = QStringLiteral("D:/漫畫/第01卷.zip");
+
+// "表紙.jpg" and "表/" in Shift-JIS: 0x5C is the trail byte of 表.
+const QByteArray kShiftJisCover("\x95\x5C\x8E\x86\x2E\x6A\x70\x67");
+const QByteArray kShiftJisFolder("\x95\x5C/");
+// "海賊王 第01卷.jpg" in Big5.
+const QByteArray kBig5Name("\xAE\xFC\xB8\xE9\xA4\xFD\x20\xB2\xC4\x30\x31\xA8\xF7\x2E\x6A\x70\x67");
+
+std::unique_ptr<ZipReader> OpenBytes(const QByteArray& bytes, VfsError* error,
+                                     const ArchiveOptions& options = {})
+{
+    return ZipReader::Open(bytes, kPath, options, error);
+}
+
+QStringList NamesOf(const ZipReader& reader)
+{
+    QStringList names;
+    for (const ArchiveEntry& entry : reader.GetEntries()) {
+        names << entry.name;
+    }
+    return names;
+}
+
+}  // namespace
+
+// Reading ZIP archives with libzip (docs/milestones/M9-zip-cbz.md, 工作項目 2),
+// with archives made by tests/archive/ZipWriter.h.
+class TestZipReader : public QObject {
+    Q_OBJECT
+
+private slots:
+    void open_storedAndDeflated_listsAndReadsTheEntries();
+    void open_folderEntries_areFolders();
+    void open_shiftJisNames_areDetected();
+    void open_big5Names_areDetected();
+    void open_detectionOff_usesTheFallback();
+    void open_utf8Names_areTakenAsTheyAre();
+    void open_unicodePathField_givesTheName();
+    void open_undecodableName_isIncompleteAndKeepsTheBytes();
+    void open_trailByte0x5c_isNotAFolder();
+    void open_emptyArchive_hasNoEntries();
+    void open_notAZip_isCorrupt();
+    void open_truncated_isCorrupt();
+    void open_utf8FlagOnInvalidName_isCorrupt();
+    void read_encrypted_isEncrypted();
+    void read_unsupportedMethod_namesTheMethod();
+    void read_wrongCrc_isDataCorrupt();
+    void read_declaredSizeOverTheLimit_isTooLarge();
+    void read_longerThanDeclared_isDataCorrupt();
+    void read_folder_isNotAFile();
+    void open_file_readsFromDisk();
+    void open_missingFile_isNotFound();
+    void open_folder_isNotAFile();
+    void open_whileOpen_canBeRenamedAndDeleted();
+};
+
+void TestZipReader::open_storedAndDeflated_listsAndReadsTheEntries()
+{
+    const QByteArray page = QByteArray("page ").repeated(500);
+    const QDateTime modified(QDate(2023, 4, 5), QTime(6, 7, 8));
+    const QByteArray bytes = WriteZip({
+        ZipEntry{.name = "001.jpg", .data = page, .modified = modified},
+        ZipEntry{.name = "002.jpg", .data = page + "2", .method = 8},
+    });
+    VfsError error;
+    const std::unique_ptr<ZipReader> reader = OpenBytes(bytes, &error);
+    QVERIFY2(reader, qPrintable(error.ToLogString()));
+    QCOMPARE(reader->GetFormat(), QStringLiteral("ZIP"));
+    QCOMPARE(NamesOf(*reader), QStringList({"001.jpg", "002.jpg"}));
+
+    const ArchiveEntry& first = reader->GetEntries()[0];
+    QCOMPARE(first.size, qint64(page.size()));
+    QCOMPARE(first.method, quint16(0));
+    QVERIFY(!first.folder);
+    QVERIFY(!first.encrypted);
+    QVERIFY(first.name_complete);
+    QCOMPARE(first.name_encoding, Encoding::Utf8);
+    // The MS-DOS time is local time; the entry has it in UTC.
+    QCOMPARE(first.modified, modified.toUTC());
+    QCOMPARE(first.modified.timeSpec(), Qt::UTC);
+    QCOMPARE(reader->GetEntries()[1].method, quint16(8));
+
+    const VfsData data = reader->Read(1, 1 << 20);
+    QVERIFY(!data.error);
+    QCOMPARE(data.bytes, page + "2");
+    QCOMPARE(reader->Read(0, 1 << 20).bytes, page);
+}
+
+void TestZipReader::open_folderEntries_areFolders()
+{
+    const QByteArray bytes = WriteZip({
+        ZipEntry{.name = "第1話/"},
+        ZipEntry{.name = "第1話/001.jpg", .data = "x"},
+        ZipEntry{.name = "old\\"},  // some Windows tools write backslashes
+    });
+    VfsError error;
+    const std::unique_ptr<ZipReader> reader = OpenBytes(bytes, &error);
+    QVERIFY(reader);
+    QVERIFY(reader->GetEntries()[0].folder);
+    QVERIFY(!reader->GetEntries()[1].folder);
+    QVERIFY(reader->GetEntries()[2].folder);
+}
+
+void TestZipReader::open_shiftJisNames_areDetected()
+{
+    const QByteArray bytes = WriteZip({
+        ZipEntry{.name = kShiftJisFolder},
+        ZipEntry{.name = kShiftJisFolder + kShiftJisCover, .data = "x"},
+        ZipEntry{.name = "001.jpg", .data = "x"},
+    });
+    VfsError error;
+    // Preferring Big5 does not matter: the names are clearly Shift-JIS.
+    const std::unique_ptr<ZipReader> reader =
+        OpenBytes(bytes, &error, ArchiveOptions{.fallback_name_encoding = Encoding::Big5});
+    QVERIFY(reader);
+    QCOMPARE(reader->GetNameEncoding(), Encoding::ShiftJis);
+    QCOMPARE(NamesOf(*reader), QStringList({"表/", "表/表紙.jpg", "001.jpg"}));
+    QCOMPARE(reader->GetEntries()[1].name_encoding, Encoding::ShiftJis);
+    QCOMPARE(reader->GetEntries()[1].raw_name, kShiftJisFolder + kShiftJisCover);
+    QCOMPARE(reader->GetEntries()[2].name_encoding, Encoding::Utf8);  // ASCII
+}
+
+void TestZipReader::open_big5Names_areDetected()
+{
+    const QByteArray bytes = WriteZip({ZipEntry{.name = kBig5Name, .data = "x"}});
+    VfsError error;
+    const std::unique_ptr<ZipReader> reader = OpenBytes(bytes, &error);  // preferring Shift-JIS
+    QVERIFY(reader);
+    QCOMPARE(reader->GetNameEncoding(), Encoding::Big5);
+    QCOMPARE(NamesOf(*reader), QStringList({"海賊王 第01卷.jpg"}));
+}
+
+void TestZipReader::open_detectionOff_usesTheFallback()
+{
+    const QByteArray bytes = WriteZip({ZipEntry{.name = kBig5Name, .data = "x"}});
+    VfsError error;
+    const std::unique_ptr<ZipReader> reader =
+        OpenBytes(bytes, &error,
+                  ArchiveOptions{.detect_name_encoding = false,
+                                 .fallback_name_encoding = Encoding::ShiftJis});
+    QVERIFY(reader);
+    QCOMPARE(reader->GetNameEncoding(), Encoding::ShiftJis);
+    QVERIFY(reader->GetEntries()[0].name != QStringLiteral("海賊王 第01卷.jpg"));
+    QCOMPARE(reader->GetEntries()[0].name_encoding, Encoding::ShiftJis);
+}
+
+void TestZipReader::open_utf8Names_areTakenAsTheyAre()
+{
+    const QByteArray flagged = QStringLiteral("表紙.jpg").toUtf8();
+    const QByteArray unflagged = QStringLiteral("第1話.jpg").toUtf8();
+    const QByteArray bytes = WriteZip({
+        ZipEntry{.name = flagged, .data = "x", .utf8 = true},
+        ZipEntry{.name = unflagged, .data = "x"},  // valid UTF-8 without the flag
+    });
+    VfsError error;
+    const std::unique_ptr<ZipReader> reader = OpenBytes(bytes, &error);
+    QVERIFY(reader);
+    QCOMPARE(NamesOf(*reader), QStringList({"表紙.jpg", "第1話.jpg"}));
+    QCOMPARE(reader->GetEntries()[1].name_encoding, Encoding::Utf8);
+}
+
+void TestZipReader::open_unicodePathField_givesTheName()
+{
+    // Big5 bytes with the name in UTF-8 beside them: the UTF-8 one counts.
+    const QByteArray bytes = WriteZip({ZipEntry{
+        .name = kBig5Name, .data = "x", .unicode_path = QStringLiteral("ワンピース.jpg")}});
+    VfsError error;
+    const std::unique_ptr<ZipReader> reader = OpenBytes(bytes, &error);
+    QVERIFY(reader);
+    QCOMPARE(NamesOf(*reader), QStringList({"ワンピース.jpg"}));
+    QCOMPARE(reader->GetEntries()[0].name_encoding, Encoding::Utf8);
+}
+
+void TestZipReader::open_undecodableName_isIncompleteAndKeepsTheBytes()
+{
+    // Shift-JIS by the first name; 0x81 followed by a space is not.
+    const QByteArray broken("\x81 bad.jpg");
+    const QByteArray bytes = WriteZip({
+        ZipEntry{.name = kShiftJisCover, .data = "x"},
+        ZipEntry{.name = broken, .data = "y"},
+    });
+    VfsError error;
+    const std::unique_ptr<ZipReader> reader = OpenBytes(bytes, &error);
+    QVERIFY(reader);
+    const ArchiveEntry& entry = reader->GetEntries()[1];
+    QVERIFY(!entry.name_complete);
+    QCOMPARE(entry.name, QString(QChar::ReplacementCharacter) + QStringLiteral(" bad.jpg"));
+    QCOMPARE(entry.raw_name, broken);
+    QCOMPARE(entry.name_encoding, Encoding::ShiftJis);
+    // The name does not keep the entry from being read.
+    QCOMPARE(reader->Read(1, 100).bytes, QByteArray("y"));
+}
+
+void TestZipReader::open_trailByte0x5c_isNotAFolder()
+{
+    // 表 ends with 0x5C, a backslash in ASCII: decoded first, it is no folder.
+    const QByteArray bytes = WriteZip({
+        ZipEntry{.name = QByteArray("\x95\x5C"), .data = "x"},
+        ZipEntry{.name = kShiftJisCover, .data = "x"},
+    });
+    VfsError error;
+    const std::unique_ptr<ZipReader> reader = OpenBytes(bytes, &error);
+    QVERIFY(reader);
+    QCOMPARE(reader->GetEntries()[0].name, QStringLiteral("表"));
+    QVERIFY(!reader->GetEntries()[0].folder);
+}
+
+void TestZipReader::open_emptyArchive_hasNoEntries()
+{
+    VfsError error;
+    const std::unique_ptr<ZipReader> reader = OpenBytes(WriteZip({}), &error);
+    QVERIFY(reader);
+    QVERIFY(reader->GetEntries().isEmpty());
+}
+
+void TestZipReader::open_notAZip_isCorrupt()
+{
+    VfsError error;
+    QVERIFY(!OpenBytes(QByteArray("this is not an archive").repeated(10), &error));
+    QCOMPARE(error.kind, VfsError::Kind::Corrupt);
+    QCOMPARE(error.path, (VfsPath{kPath, QString()}));
+    QVERIFY(!error.detail.isEmpty());  // libzip's message
+}
+
+void TestZipReader::open_truncated_isCorrupt()
+{
+    const QByteArray bytes = WriteZip({ZipEntry{.name = "001.jpg", .data = "x"}});
+    VfsError error;
+    QVERIFY(!OpenBytes(bytes.left(bytes.size() - 10), &error));
+    QCOMPARE(error.kind, VfsError::Kind::Corrupt);
+}
+
+void TestZipReader::open_utf8FlagOnInvalidName_isCorrupt()
+{
+    // libzip refuses the whole archive (docs/milestones/M9-zip-cbz.md, 實作時的決定).
+    const QByteArray bytes =
+        WriteZip({ZipEntry{.name = kShiftJisCover, .data = "x", .utf8 = true}});
+    VfsError error;
+    QVERIFY(!OpenBytes(bytes, &error));
+    QCOMPARE(error.kind, VfsError::Kind::Corrupt);
+}
+
+void TestZipReader::read_encrypted_isEncrypted()
+{
+    const QByteArray bytes =
+        WriteZip({ZipEntry{.name = "001.jpg", .data = "x", .encrypted = true}});
+    VfsError error;
+    const std::unique_ptr<ZipReader> reader = OpenBytes(bytes, &error);
+    QVERIFY(reader);
+    QVERIFY(reader->GetEntries()[0].encrypted);
+    const VfsData data = reader->Read(0, 100);
+    QVERIFY(data.error);
+    QCOMPARE(data.error->kind, VfsError::Kind::Encrypted);
+    QCOMPARE(data.error->detail, QStringLiteral("ZipCrypto"));
+    QCOMPARE(data.error->path, (VfsPath{kPath, QStringLiteral("001.jpg")}));
+}
+
+void TestZipReader::read_unsupportedMethod_namesTheMethod()
+{
+    const QByteArray bytes = WriteZip({
+        ZipEntry{.name = "deflate64.jpg", .data = "x", .method = 9},
+        ZipEntry{.name = "unknown.jpg", .data = "x", .method = 200},
+    });
+    VfsError error;
+    const std::unique_ptr<ZipReader> reader = OpenBytes(bytes, &error);
+    QVERIFY(reader);
+    VfsData data = reader->Read(0, 100);
+    QVERIFY(data.error);
+    QCOMPARE(data.error->kind, VfsError::Kind::UnsupportedMethod);
+    QCOMPARE(data.error->detail, QStringLiteral("Deflate64 (method 9)"));
+    data = reader->Read(1, 100);
+    QVERIFY(data.error);
+    QCOMPARE(data.error->detail, QStringLiteral("method 200"));
+}
+
+void TestZipReader::read_wrongCrc_isDataCorrupt()
+{
+    const QByteArray bytes = WriteZip({
+        ZipEntry{.name = "stored.jpg", .data = "data", .crc = 1},
+        ZipEntry{.name = "deflated.jpg",
+                 .data = QByteArray("data").repeated(100),
+                 .method = 8,
+                 .crc = 1},
+    });
+    VfsError error;
+    const std::unique_ptr<ZipReader> reader = OpenBytes(bytes, &error);
+    QVERIFY(reader);
+    for (const qsizetype index : {0, 1}) {
+        const VfsData data = reader->Read(index, 1 << 20);
+        QVERIFY(data.error);
+        QCOMPARE(data.error->kind, VfsError::Kind::DataCorrupt);
+        QVERIFY(data.bytes.isEmpty());
+    }
+}
+
+void TestZipReader::read_declaredSizeOverTheLimit_isTooLarge()
+{
+    // The declared size counts before anything is read or allocated.
+    const QByteArray bytes =
+        WriteZip({ZipEntry{.name = "bomb.jpg", .data = "x", .method = 8, .size = 0xFFFFFF00U}});
+    VfsError error;
+    const std::unique_ptr<ZipReader> reader = OpenBytes(bytes, &error);
+    QVERIFY(reader);
+    const VfsData data = reader->Read(0, 1 << 20);
+    QVERIFY(data.error);
+    QCOMPARE(data.error->kind, VfsError::Kind::TooLarge);
+}
+
+void TestZipReader::read_longerThanDeclared_isDataCorrupt()
+{
+    // Deflated data that decompresses to more than the size declares.
+    const QByteArray bytes = WriteZip({ZipEntry{
+        .name = "a.jpg", .data = QByteArray("x").repeated(5000), .method = 8, .size = 10}});
+    VfsError error;
+    const std::unique_ptr<ZipReader> reader = OpenBytes(bytes, &error);
+    QVERIFY(reader);
+    const VfsData data = reader->Read(0, 1 << 20);
+    QVERIFY(data.error);
+    QCOMPARE(data.error->kind, VfsError::Kind::DataCorrupt);
+}
+
+void TestZipReader::read_folder_isNotAFile()
+{
+    VfsError error;
+    const std::unique_ptr<ZipReader> reader = OpenBytes(WriteZip({ZipEntry{.name = "a/"}}), &error);
+    QVERIFY(reader);
+    const VfsData data = reader->Read(0, 100);
+    QVERIFY(data.error);
+    QCOMPARE(data.error->kind, VfsError::Kind::NotAFile);
+    QVERIFY(reader->Read(5, 100).error);  // no such entry
+}
+
+void TestZipReader::open_file_readsFromDisk()
+{
+    QTemporaryDir folder;
+    QVERIFY(folder.isValid());
+    const QString path = folder.filePath(QStringLiteral("第01卷.cbz"));
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    file.write(WriteZip({ZipEntry{.name = "001.jpg", .data = "page", .method = 8}}));
+    file.close();
+
+    VfsError error;
+    const std::unique_ptr<ZipReader> reader = ZipReader::Open(path, {}, &error);
+    QVERIFY2(reader, qPrintable(error.ToLogString()));
+    QCOMPARE(NamesOf(*reader), QStringList({"001.jpg"}));
+    QCOMPARE(reader->Read(0, 100).bytes, QByteArray("page"));
+}
+
+void TestZipReader::open_missingFile_isNotFound()
+{
+    QTemporaryDir folder;
+    VfsError error;
+    QVERIFY(!ZipReader::Open(folder.filePath(QStringLiteral("missing.zip")), {}, &error));
+    QCOMPARE(error.kind, VfsError::Kind::NotFound);
+}
+
+void TestZipReader::open_folder_isNotAFile()
+{
+    QTemporaryDir folder;
+    QVERIFY(QDir(folder.path()).mkdir(QStringLiteral("folder.zip")));
+    VfsError error;
+    QVERIFY(!ZipReader::Open(folder.filePath(QStringLiteral("folder.zip")), {}, &error));
+    QCOMPARE(error.kind, VfsError::Kind::NotAFile);
+}
+
+void TestZipReader::open_whileOpen_canBeRenamedAndDeleted()
+{
+    QTemporaryDir folder;
+    const QString path = folder.filePath(QStringLiteral("a.zip"));
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    file.write(WriteZip({ZipEntry{.name = "001.jpg", .data = "page"}}));
+    file.close();
+
+    VfsError error;
+    const std::unique_ptr<ZipReader> reader = ZipReader::Open(path, {}, &error);
+    QVERIFY(reader);
+    // As the file manager or Tsuzuku's own file operations would.
+    const QString renamed = folder.filePath(QStringLiteral("b.zip"));
+    QVERIFY(QFile::rename(path, renamed));
+    QCOMPARE(reader->Read(0, 100).bytes, QByteArray("page"));
+    QVERIFY(QFile::remove(renamed));
+}
+
+}  // namespace tsuzuku
+
+QTEST_GUILESS_MAIN(tsuzuku::TestZipReader)
+#include "test_ZipReader.moc"

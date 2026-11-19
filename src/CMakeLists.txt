@@ -2,8 +2,13 @@
 # image/, ...). It does not link QtWidgets, so code in these modules cannot use
 # widgets by accident; only ui/ depends on QtWidgets (docs/project_plan.md).
 qt_add_library(tsuzuku_core STATIC
+    archive/ArchiveFactory.cpp
+    archive/ArchiveFactory.h
+    archive/ArchiveReader.h
     archive/FilenameDecoder.cpp
     archive/FilenameDecoder.h
+    archive/ZipReader.cpp
+    archive/ZipReader.h
     core/AppPaths.cpp
     core/AppPaths.h
     core/AtLastPage.h

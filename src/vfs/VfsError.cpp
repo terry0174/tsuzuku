@@ -19,6 +19,14 @@ QString KindText(VfsError::Kind kind)
             return QStringLiteral("Too large");
         case VfsError::Kind::Unsupported:
             return QStringLiteral("Not supported");
+        case VfsError::Kind::Corrupt:
+            return QStringLiteral("Corrupt archive");
+        case VfsError::Kind::DataCorrupt:
+            return QStringLiteral("Corrupt data");
+        case VfsError::Kind::Encrypted:
+            return QStringLiteral("Encrypted");
+        case VfsError::Kind::UnsupportedMethod:
+            return QStringLiteral("Compression method not supported");
         case VfsError::Kind::Other:
             break;
     }

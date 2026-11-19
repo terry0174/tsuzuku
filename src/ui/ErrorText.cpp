@@ -20,6 +20,10 @@ QString ReasonText(const LoadError& error)
             case VfsError::Kind::Unsupported:
                 return QCoreApplication::translate("ErrorText", "Not supported yet");
             case VfsError::Kind::NotAFolder:
+            case VfsError::Kind::Corrupt:
+            case VfsError::Kind::DataCorrupt:
+            case VfsError::Kind::Encrypted:
+            case VfsError::Kind::UnsupportedMethod:
             case VfsError::Kind::Other:
                 break;
         }

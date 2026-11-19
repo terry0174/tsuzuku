@@ -25,6 +25,9 @@ endfunction()
 # Small parsers of untrusted data: format sniffing, EXIF, GIF/BMP/TIFF structure.
 tsuzuku_add_fuzzer(fuzz_parsers SOURCES ParsersFuzzer.cpp)
 
+# ZIP archives: the index, the names' encoding and the entries.
+tsuzuku_add_fuzzer(fuzz_zip SOURCES ArchiveFuzzer.cpp)
+
 # One target per decoder, each with its own corpus.
 foreach(format IN ITEMS Jpeg Png WebP Avif JpegXl Gif Bmp Tiff)
     string(TOLOWER "${format}" lower)

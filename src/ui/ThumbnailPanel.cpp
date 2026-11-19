@@ -570,6 +570,10 @@ void ThumbnailPanel::OnItemsReady()
                 break;
             case VfsError::Kind::NotAFile:  // not from listing
             case VfsError::Kind::TooLarge:
+            case VfsError::Kind::Corrupt:
+            case VfsError::Kind::DataCorrupt:
+            case VfsError::Kind::Encrypted:
+            case VfsError::Kind::UnsupportedMethod:
             case VfsError::Kind::Other:
                 reason = tr("Cannot read");
                 break;
