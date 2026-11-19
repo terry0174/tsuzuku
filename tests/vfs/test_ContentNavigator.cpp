@@ -49,6 +49,7 @@ private slots:
     void goToFolderWithImages_whileFinding_doesNotSearchAgain();
     void goToFolderWithImages_locationChangesMeanwhile_dropsTheSearch();
     void cancelFolderSearch_whileFinding_stopsLookingIntoTheOthers();
+    void navigate_fileInArchive_selectsItInItsFolder();
     void cancelFolderSearch_whileFinding_dropsTheSearch();
 
 private:
@@ -463,6 +464,33 @@ void TestContentNavigator::cancelFolderSearch_whileFinding_stopsLookingIntoTheOt
     navigator_->WaitForBackgroundListing();
     QVERIFY2(backend_->GetListCount() - listed <= 2,  // the parent, and 第02卷
              qPrintable(QString::number(backend_->GetListCount() - listed)));
+}
+
+void TestContentNavigator::navigate_fileInArchive_selectsItInItsFolder()
+{
+    // A file in an archive as the location (a path on the command line,
+    // where only images are known by their names): its folder, with the
+    // file selected, as for a file on the disk. In place of the file in the
+    // history: going back does not come to it again.
+    const QString zip = QStringLiteral("D:/漫畫/第1卷.zip");
+    FakeBackend archives;
+    archives.AddArchiveFolder(
+        VfsPath{zip, QString()},
+        {{QStringLiteral("readme.txt"), NodeKind::Other}, {QStringLiteral("001.jpg")}});
+    archives.SetError(VfsPath{zip, QStringLiteral("readme.txt")}, VfsError::Kind::NotAFolder);
+    Vfs vfs(*backend_, archives);
+    ContentNavigator navigator(vfs);
+    QSignalSpy location_changed(&navigator, &ContentNavigator::LocationChanged);
+    QSignalSpy ready(&navigator, &ContentNavigator::ItemsReady);
+    navigator.Navigate(VfsPath{zip, QStringLiteral("readme.txt")});
+    QVERIFY(ready.wait());
+    QCOMPARE(navigator.GetLocation(), (VfsPath{zip, QString()}));
+    QVERIFY(!navigator.GetError());
+    QCOMPARE(navigator.GetItems().size(), 2);
+    QCOMPARE(navigator.GetSelection(), std::optional(VfsPath{zip, QStringLiteral("readme.txt")}));
+    QVERIFY(!navigator.CanGoBack());
+    QCOMPARE(location_changed.count(), 2);  // the file, then its folder
+    QCOMPARE(location_changed.last().at(0).value<VfsPath>(), (VfsPath{zip, QString()}));
 }
 
 void TestContentNavigator::clear_whileListing_forgetsLocationAndHistory()

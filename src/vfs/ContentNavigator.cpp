@@ -219,6 +219,21 @@ void ContentNavigator::OnListed(quint64 request, const SortOptions& sort, VfsLis
         return;  // a newer listing is on its way
     }
     listing_ = false;
+    const VfsPath location = GetLocation();
+    const std::optional<VfsPath> parent = location.GetParent();
+    if (listing.error && listing.error->kind == VfsError::Kind::NotAFolder &&
+        !location.inner.isEmpty() && parent) {
+        // A file in an archive as the location (a path on the command line:
+        // MainWindow::OpenPaths() knows only images there by their names):
+        // its folder, with it selected, as for a file on the disk; in its
+        // place in the history.
+        history_[history_index_] = HistoryEntry{*parent, location};
+        items_.clear();
+        error_.reset();
+        StartListing(location);
+        emit LocationChanged(*parent);
+        return;
+    }
     items_ = std::move(listing.nodes);
     error_ = std::move(listing.error);
     if (!(sort == sort_)) {

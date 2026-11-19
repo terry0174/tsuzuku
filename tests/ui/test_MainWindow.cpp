@@ -189,6 +189,7 @@ private slots:
     void openPaths_image_showsItInThePreviewMode();
     void openPaths_folderInThePreviewMode_showsItInTheThumbnails();
     void openPaths_archive_entersIt();
+    void openPaths_fileInArchive_selectsItInItsFolder();
     void openPaths_archiveWithPages_listsThem();
     void openPaths_imageInArchive_showsItInThePreview();
     void applySettings_filenameEncodingChanged_readsTheArchiveAgain();
@@ -2353,6 +2354,25 @@ void TestMainWindow::openPaths_archive_entersIt()
     OpenAndWait(window, {Data(QStringLiteral("作品A/第2卷.zip"))});
     QCOMPARE(window.GetNavigator().GetLocation(),
              (VfsPath{Data(QStringLiteral("作品A/第2卷.zip")), QString()}));
+    QVERIFY(!window.IsPreviewMode());
+}
+
+void TestMainWindow::openPaths_fileInArchive_selectsItInItsFolder()
+{
+    // A file in an archive that is not an image: as a file on the disk, its
+    // folder with the file selected (not the error of a folder).
+    const QString zip = Data(QStringLiteral("第01卷.zip"));
+    QFile file(zip);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    file.write(test::WriteZip({test::ZipEntry{.name = "001.jpg", .data = "1"},
+                               test::ZipEntry{.name = "第1話/readme.txt", .data = "text"}}));
+    file.close();
+    MainWindow window(*settings_, paths_);
+    OpenAndWait(window, {zip + QStringLiteral("/第1話/readme.txt")});
+    QCOMPARE(window.GetNavigator().GetLocation(), (VfsPath{zip, QStringLiteral("第1話")}));
+    QVERIFY(!window.GetNavigator().GetError());
+    QCOMPARE(window.GetNavigator().GetSelection(),
+             std::optional(VfsPath{zip, QStringLiteral("第1話/readme.txt")}));
     QVERIFY(!window.IsPreviewMode());
 }
 

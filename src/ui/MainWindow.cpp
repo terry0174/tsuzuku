@@ -304,7 +304,8 @@ void MainWindow::OpenPaths(const QStringList& paths)
     }
     const QFileInfo info(location->host);
     // Inside an archive, an image by its name; anything else there is taken
-    // for a folder (listing a file says so).
+    // for a folder, and a file found then is selected in its folder
+    // (ContentNavigator).
     NodeKind kind = NodeKind::Folder;
     if (!location->inner.isEmpty()) {
         kind = KindFromFileName(location->GetName()) == NodeKind::Image ? NodeKind::Image
