@@ -262,6 +262,7 @@ void TestPageLoader::scale_image_givesItTurnedAndScaled()
     const QList<QVariant> arguments = scaled.first();
     QCOMPARE(arguments.at(1).toInt(), 1);
     QCOMPARE(arguments.at(2).toSize(), QSize(24, 32));
+    QVERIFY(arguments.at(3).toDouble() > 0.0);  // what it took (the debug overlay)
     const QImage result = arguments.at(0).value<QImage>();
     QCOMPARE(result.size(), QSize(24, 32));
     QCOMPARE(result, image.scaled(QSize(32, 24), Qt::IgnoreAspectRatio, Qt::SmoothTransformation)

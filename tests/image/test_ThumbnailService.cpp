@@ -97,6 +97,7 @@ private slots:
     void find_otherBox_isNotTheSameThumbnail();
     void cache_overTheLimit_dropsTheLeastRecentlyUsed();
     void setMaxCacheBytes_smaller_dropsTheLeastRecentlyUsed();
+    void getCacheBytes_thumbnailsKept_countsWhatTheyTake();
     void forget_nodes_dropsTheirThumbnails();
     void destructor_jobsRunning_dropsTheirResults();
 
@@ -479,6 +480,21 @@ void TestThumbnailService::setMaxCacheBytes_smaller_dropsTheLeastRecentlyUsed()
     QVERIFY(service.Find(first, kBox) == nullptr);
     QVERIFY(service.Find(second, kBox) == nullptr);
     QVERIFY(service.Find(third, kBox) != nullptr);
+}
+
+void TestThumbnailService::getCacheBytes_thumbnailsKept_countsWhatTheyTake()
+{
+    // For the debug overlay (docs/milestones/M8-cache-and-timing.md, 圖 1).
+    ThumbnailService service(*vfs_, *loader_, *scheduler_);
+    QCOMPARE(service.GetCacheBytes(), qint64(0));
+    const VfsNode image = Node(QStringLiteral("001.jpg"), NodeKind::Image);
+    service.Request({image}, kBox);
+    QVERIFY(WaitForJobs(service));
+    const Thumbnail* thumbnail = service.Find(image, kBox);
+    QVERIFY(thumbnail != nullptr);
+    QVERIFY(service.GetCacheBytes() >= thumbnail->image.sizeInBytes());
+    service.Forget({image});
+    QCOMPARE(service.GetCacheBytes(), qint64(0));
 }
 
 void TestThumbnailService::forget_nodes_dropsTheirThumbnails()

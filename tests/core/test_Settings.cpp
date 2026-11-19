@@ -55,6 +55,7 @@ private slots:
     void load_thumbnailMemoryLimit_checksRange_data();
     void load_thumbnailMemoryLimit_checksRange();
     void load_fileOperationsAndNamesInvalidValues_useDefaults();
+    void load_showDebugOverlayNotBool_usesDefault();
     void setters_thenSaveAndLoad_keepTheValues();
     void setters_valuesOutOfRange_areClamped();
 
@@ -99,6 +100,7 @@ void TestSettings::load_missingFile_usesDefaults()
     QVERIFY(settings.GetWindowGeometry().isEmpty());
     QCOMPARE(settings.GetLogLevel(), LogLevel::Info);
     QCOMPARE(settings.GetMaxLogFiles(), 10);
+    QVERIFY(!settings.GetShowDebugOverlay());
     QCOMPARE(settings.GetFontSize(), 0);
     QCOMPARE(settings.GetTheme(), ThemePreference::Dark);
     QCOMPARE(settings.GetThumbnailSize(), 200);
@@ -191,6 +193,7 @@ void TestSettings::save_writesEveryKnownKey()
     QVERIFY(ui.contains(QStringLiteral("window_geometry")));
     QCOMPARE(diagnostics.value(QStringLiteral("log_level")).toString(), QStringLiteral("info"));
     QCOMPARE(diagnostics.value(QStringLiteral("max_log_files")).toInt(), 10);
+    QCOMPARE(diagnostics.value(QStringLiteral("show_debug_overlay")), QJsonValue(false));
     QCOMPARE(ui.value(QStringLiteral("font_size")).toInt(-1), 0);
     QCOMPARE(ui.value(QStringLiteral("theme")).toString(), QStringLiteral("dark"));
     const QJsonObject viewer = root.value(QStringLiteral("viewer")).toObject();
@@ -669,6 +672,15 @@ void TestSettings::load_fileOperationsAndNamesInvalidValues_useDefaults()
     QVERIFY(settings.GetShowFilenames());
 }
 
+void TestSettings::load_showDebugOverlayNotBool_usesDefault()
+{
+    WriteSettingsFile(R"({ "diagnostics": { "show_debug_overlay": "true" } })");
+    Settings settings(SettingsPath());
+    const Settings::LoadResult result = settings.Load();
+    QCOMPARE(result.warnings.size(), 1);
+    QVERIFY(!settings.GetShowDebugOverlay());
+}
+
 void TestSettings::setters_thenSaveAndLoad_keepTheValues()
 {
     const QJsonObject shortcuts{
@@ -701,6 +713,7 @@ void TestSettings::setters_thenSaveAndLoad_keepTheValues()
         settings.SetMaxImageMegapixels(200);
         settings.SetLogLevel(LogLevel::Debug);
         settings.SetMaxLogFiles(20);
+        settings.SetShowDebugOverlay(true);
         settings.SetKeyboardShortcuts(shortcuts);
         QString error;
         QVERIFY2(settings.Save(&error), qPrintable(error));
@@ -730,6 +743,7 @@ void TestSettings::setters_thenSaveAndLoad_keepTheValues()
     QCOMPARE(settings.GetMaxImageMegapixels(), 200);
     QCOMPARE(settings.GetLogLevel(), LogLevel::Debug);
     QCOMPARE(settings.GetMaxLogFiles(), 20);
+    QVERIFY(settings.GetShowDebugOverlay());
     QCOMPARE(settings.GetKeyboardShortcuts(), shortcuts);
 }
 

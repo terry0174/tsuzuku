@@ -1,0 +1,186 @@
+#include <QFont>
+#include <QTest>
+
+#include "ui/DebugOverlay.h"
+
+namespace tsuzuku {
+
+namespace {
+
+constexpr qint64 kMegabyte = qint64(1) << 20;
+
+// A page loaded and drawn, scaled down for the screen.
+DebugOverlay::Info PageInfo()
+{
+    DebugOverlay::Info info;
+    info.name = QStringLiteral("0001.jpg");
+    info.image_size = QSize(1600, 2400);
+    info.format = QStringLiteral("JPEG");
+    info.decoder = QStringLiteral("libjpeg-turbo 3.2.1");
+    info.read_ms = 3.14;
+    info.decode_ms = 12.36;
+    info.scale_ms = 4.0;
+    info.scaled = true;
+    info.turn_ms = 64.4;
+    info.source = DebugOverlay::Source::Read;
+    return info;
+}
+
+}  // namespace
+
+class TestDebugOverlay : public QObject {
+    Q_OBJECT
+
+private slots:
+    void setInfo_page_showsItsNameSizeFormatAndTimes();
+    void setInfo_fromTheCache_saysSo();
+    void setInfo_notDrawnYet_hasNoTurnTime();
+    void setInfo_notScaled_saysSo();
+    void setInfo_failedPage_saysWhy();
+    void setInfo_noPage_showsNothing();
+    void setInfo_preload_showsEachPageAroundThePageShown();
+    void setInfo_preloadOff_saysSo();
+    void setInfo_caches_showWhatTheyUseOfTheirLimits();
+    void setInfo_longerLine_growsToFitIt();
+    void mouse_goesThroughToThePage();
+};
+
+void TestDebugOverlay::setInfo_page_showsItsNameSizeFormatAndTimes()
+{
+    // docs/milestones/M8-cache-and-timing.md, 圖 1: the page, its times, the
+    // turn, the preloading; the caches when known.
+    DebugOverlay overlay;
+    overlay.SetInfo(PageInfo());
+    QCOMPARE(overlay.GetLines(),
+             (QStringList{QStringLiteral("0001.jpg  1600 × 2400  JPEG · libjpeg-turbo 3.2.1"),
+                          QStringLiteral("Read 3.1 ms  Decode 12.4 ms  Scale 4.0 ms"),
+                          QStringLiteral("Turn 64 ms (read)"), QStringLiteral("Preload off")}));
+}
+
+void TestDebugOverlay::setInfo_fromTheCache_saysSo()
+{
+    DebugOverlay::Info info = PageInfo();
+    info.turn_ms = 8.0;
+    info.source = DebugOverlay::Source::Cache;
+    DebugOverlay overlay;
+    overlay.SetInfo(info);
+    QCOMPARE(overlay.GetLines().at(2), QStringLiteral("Turn 8 ms (cache)"));
+}
+
+void TestDebugOverlay::setInfo_notDrawnYet_hasNoTurnTime()
+{
+    DebugOverlay::Info info = PageInfo();
+    info.turn_ms.reset();
+    DebugOverlay overlay;
+    overlay.SetInfo(info);
+    QCOMPARE(overlay.GetLines().at(2), QStringLiteral("Turn —"));
+}
+
+void TestDebugOverlay::setInfo_notScaled_saysSo()
+{
+    // At 100% or more the page is drawn from the whole image.
+    DebugOverlay::Info info = PageInfo();
+    info.scaled = false;
+    info.scale_ms = 0.0;
+    DebugOverlay overlay;
+    overlay.SetInfo(info);
+    QCOMPARE(overlay.GetLines().at(1), QStringLiteral("Read 3.1 ms  Decode 12.4 ms  Not scaled"));
+}
+
+void TestDebugOverlay::setInfo_failedPage_saysWhy()
+{
+    DebugOverlay::Info info;
+    info.name = QStringLiteral("004.jpg");
+    info.error = QStringLiteral("The image data is damaged");
+    info.read_ms = 1.0;
+    info.turn_ms = 20.0;
+    DebugOverlay overlay;
+    overlay.SetInfo(info);
+    QCOMPARE(overlay.GetLines().at(0), QStringLiteral("004.jpg"));
+    QCOMPARE(overlay.GetLines().at(1), QStringLiteral("Failed: The image data is damaged"));
+    QCOMPARE(overlay.GetLines().at(2), QStringLiteral("Turn 20 ms (read)"));
+}
+
+void TestDebugOverlay::setInfo_noPage_showsNothing()
+{
+    DebugOverlay overlay;
+    overlay.SetInfo(PageInfo());
+    overlay.SetInfo(DebugOverlay::Info{});
+    QVERIFY(overlay.GetLines().isEmpty());
+}
+
+void TestDebugOverlay::setInfo_preload_showsEachPageAroundThePageShown()
+{
+    // Before the bar, the pages before it, the nearest last; after it, those
+    // after it. Those past the first or last page are not there.
+    DebugOverlay::Info info = PageInfo();
+    info.preload_pages = 3;
+    info.preload = {{1, DebugOverlay::PreloadState::Cached},
+                    {-1, DebugOverlay::PreloadState::Cached},
+                    {2, DebugOverlay::PreloadState::Loading},
+                    {-2, DebugOverlay::PreloadState::Loading},
+                    {3, DebugOverlay::PreloadState::Failed}};
+    DebugOverlay overlay;
+    overlay.SetInfo(info);
+    QCOMPARE(overlay.GetLines().at(3), QStringLiteral("Preload  −2 …  −1 ✓  |  +1 ✓  +2 …  +3 ✗"));
+
+    info.preload = {{1, DebugOverlay::PreloadState::Cached}};  // the first page
+    overlay.SetInfo(info);
+    QCOMPARE(overlay.GetLines().at(3), QStringLiteral("Preload  |  +1 ✓"));
+}
+
+void TestDebugOverlay::setInfo_preloadOff_saysSo()
+{
+    DebugOverlay::Info info = PageInfo();
+    info.preload_pages = 0;
+    DebugOverlay overlay;
+    overlay.SetInfo(info);
+    QCOMPARE(overlay.GetLines().at(3), QStringLiteral("Preload off"));
+}
+
+void TestDebugOverlay::setInfo_caches_showWhatTheyUseOfTheirLimits()
+{
+    DebugOverlay::Info info = PageInfo();
+    info.page_cache = DebugOverlay::CacheUsage{38 * kMegabyte + kMegabyte / 3, 256 * kMegabyte, 7};
+    info.thumbnail_cache = DebugOverlay::CacheUsage{62 * kMegabyte, 128 * kMegabyte, -1};
+    DebugOverlay overlay;
+    overlay.SetInfo(info);
+    QCOMPARE(overlay.GetLines().size(), 5);
+    QCOMPARE(overlay.GetLines().at(4),
+             QStringLiteral("Page cache 38 / 256 MB (7 pages)  Thumbnail cache 62 / 128 MB"));
+
+    info.page_cache->count = 1;
+    info.thumbnail_cache.reset();
+    overlay.SetInfo(info);
+    QCOMPARE(overlay.GetLines().at(4), QStringLiteral("Page cache 38 / 256 MB (1 page)"));
+}
+
+void TestDebugOverlay::setInfo_longerLine_growsToFitIt()
+{
+    DebugOverlay overlay;
+    overlay.SetInfo(PageInfo());
+    const QSize before = overlay.size();
+    QVERIFY(!before.isEmpty());
+    DebugOverlay::Info info = PageInfo();
+    info.name = QStringLiteral("a page with a much longer name than the others.jpg");
+    overlay.SetInfo(info);
+    QVERIFY(overlay.width() > before.width());
+    QCOMPARE(overlay.height(), before.height());
+    // Larger with a larger font (the interface's size).
+    QFont font = overlay.font();
+    font.setPointSizeF(font.pointSizeF() * 2);
+    overlay.setFont(font);
+    QVERIFY(overlay.height() > before.height());
+}
+
+void TestDebugOverlay::mouse_goesThroughToThePage()
+{
+    // Clicking on it turns the page as anywhere else.
+    DebugOverlay overlay;
+    QVERIFY(overlay.testAttribute(Qt::WA_TransparentForMouseEvents));
+}
+
+}  // namespace tsuzuku
+
+QTEST_MAIN(tsuzuku::TestDebugOverlay)
+#include "test_DebugOverlay.moc"

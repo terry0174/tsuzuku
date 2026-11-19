@@ -61,6 +61,11 @@ public:
     int GetMaxLogFiles() const;
     void SetMaxLogFiles(int count);
 
+    // diagnostics.show_debug_overlay: the debug overlay of the preview mode
+    // (F12, docs/milestones/M8-cache-and-timing.md), default false
+    bool GetShowDebugOverlay() const;
+    void SetShowDebugOverlay(bool show);
+
     // ui.font_size: the size of the whole UI in points, 8-32; 0 (the
     // default) keeps the system's size. Setting 0 or less returns to it.
     int GetFontSize() const;

@@ -129,6 +129,8 @@ qt_add_library(tsuzuku_ui STATIC
     ui/AboutDialog.h
     ui/Appearance.cpp
     ui/Appearance.h
+    ui/DebugOverlay.cpp
+    ui/DebugOverlay.h
     ui/ElidedLabel.cpp
     ui/ElidedLabel.h
     ui/ErrorText.cpp

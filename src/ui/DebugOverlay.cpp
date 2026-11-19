@@ -1,0 +1,198 @@
+#include "ui/DebugOverlay.h"
+
+#include <QEvent>
+#include <QFontDatabase>
+#include <QFontMetrics>
+#include <QPainter>
+
+#include <algorithm>
+#include <cmath>
+
+namespace tsuzuku {
+
+namespace {
+
+// Between the parts of a line.
+const QString kGap = QStringLiteral("  ");
+
+QString Milliseconds(double ms, int decimals)
+{
+    return QString::number(ms, 'f', decimals);
+}
+
+qint64 Megabytes(qint64 bytes)
+{
+    return std::llround(static_cast<double>(bytes) / static_cast<double>(qint64(1) << 20));
+}
+
+}  // namespace
+
+DebugOverlay::DebugOverlay(QWidget* parent) : QWidget(parent)
+{
+    setObjectName(QStringLiteral("debugOverlay"));
+    setAttribute(Qt::WA_TransparentForMouseEvents);
+    // Only the box is painted: the page shows around its rounded corners.
+    setAttribute(Qt::WA_TranslucentBackground);
+}
+
+void DebugOverlay::SetInfo(const Info& info)
+{
+    lines_.clear();
+    if (!info.name.isEmpty()) {
+        // 1. The page.
+        QString page = info.name;
+        if (!info.image_size.isEmpty()) {
+            page += kGap + tr("%1 × %2").arg(info.image_size.width()).arg(info.image_size.height());
+        }
+        if (!info.format.isEmpty()) {
+            page += kGap + info.format;
+            if (!info.decoder.isEmpty()) {
+                page += QStringLiteral(" · ") + info.decoder;
+            }
+        }
+        lines_ << page;
+
+        // 2. What loading it took, or why it failed.
+        if (!info.error.isEmpty()) {
+            lines_ << tr("Failed: %1").arg(info.error);
+        } else {
+            lines_ << tr("Read %1 ms").arg(Milliseconds(info.read_ms, 1)) + kGap +
+                          tr("Decode %1 ms").arg(Milliseconds(info.decode_ms, 1)) + kGap +
+                          (info.scaled ? tr("Scale %1 ms").arg(Milliseconds(info.scale_ms, 1))
+                                       : tr("Not scaled"));
+        }
+
+        // 3. The turn to it.
+        if (!info.turn_ms) {
+            lines_ << tr("Turn —");
+        } else if (info.source == Source::Cache) {
+            lines_ << tr("Turn %1 ms (cache)").arg(Milliseconds(*info.turn_ms, 0));
+        } else {
+            lines_ << tr("Turn %1 ms (read)").arg(Milliseconds(*info.turn_ms, 0));
+        }
+
+        // 4. The pages around it: those before the bar, the nearest last,
+        // then those after it.
+        if (info.preload_pages <= 0) {
+            lines_ << tr("Preload off");
+        } else {
+            QList<PreloadSlot> pages = info.preload;
+            std::sort(pages.begin(), pages.end(), [](const PreloadSlot& a, const PreloadSlot& b) {
+                return a.offset < b.offset;
+            });
+            QString line = tr("Preload");
+            bool bar = false;
+            for (const PreloadSlot& around : pages) {
+                if (around.offset > 0 && !bar) {
+                    line += kGap + u'|';
+                    bar = true;
+                }
+                QString state;
+                switch (around.state) {
+                    case PreloadState::Cached:
+                        state = QStringLiteral("✓");
+                        break;
+                    case PreloadState::Loading:
+                        state = QStringLiteral("…");
+                        break;
+                    case PreloadState::Failed:
+                        state = QStringLiteral("✗");
+                        break;
+                }
+                // A minus sign, not a hyphen.
+                const QString offset = around.offset < 0 ? QStringLiteral("−%1").arg(-around.offset)
+                                                         : QStringLiteral("+%1").arg(around.offset);
+                line += kGap + offset + u' ' + state;
+            }
+            if (!bar) {
+                line += kGap + u'|';
+            }
+            lines_ << line;
+        }
+
+        // 5. The caches.
+        QStringList caches;
+        if (info.page_cache) {
+            const CacheUsage& cache = *info.page_cache;
+            caches << (cache.count == 1 ? tr("Page cache %1 / %2 MB (1 page)")
+                                              .arg(Megabytes(cache.bytes))
+                                              .arg(Megabytes(cache.max_bytes))
+                                        : tr("Page cache %1 / %2 MB (%3 pages)")
+                                              .arg(Megabytes(cache.bytes))
+                                              .arg(Megabytes(cache.max_bytes))
+                                              .arg(cache.count));
+        }
+        if (info.thumbnail_cache) {
+            caches << tr("Thumbnail cache %1 / %2 MB")
+                          .arg(Megabytes(info.thumbnail_cache->bytes))
+                          .arg(Megabytes(info.thumbnail_cache->max_bytes));
+        }
+        if (!caches.isEmpty()) {
+            lines_ << caches.join(kGap);
+        }
+    }
+    resize(sizeHint());
+    update();
+}
+
+QSize DebugOverlay::sizeHint() const
+{
+    if (lines_.isEmpty()) {
+        return QSize(0, 0);
+    }
+    const QFontMetrics metrics(TextFont());
+    int width = 0;
+    for (const QString& line : lines_) {
+        width = std::max(width, metrics.horizontalAdvance(line));
+    }
+    const int padding = Padding();
+    return QSize(width + 2 * padding,
+                 metrics.lineSpacing() * static_cast<int>(lines_.size()) + 2 * padding);
+}
+
+void DebugOverlay::changeEvent(QEvent* event)
+{
+    QWidget::changeEvent(event);
+    if (event->type() == QEvent::FontChange) {
+        resize(sizeHint());
+    }
+}
+
+void DebugOverlay::paintEvent(QPaintEvent* /*event*/)
+{
+    if (lines_.isEmpty()) {
+        return;
+    }
+    QPainter painter(this);
+    painter.setRenderHint(QPainter::Antialiasing);
+    const int padding = Padding();
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(QColor(0, 0, 0, 160));  // as the notices on the page
+    painter.drawRoundedRect(rect(), padding, padding);
+    painter.setFont(TextFont());
+    painter.setPen(Qt::white);
+    const QFontMetrics metrics(painter.font());
+    int y = padding + metrics.ascent();
+    for (const QString& line : lines_) {
+        painter.drawText(padding, y, line);
+        y += metrics.lineSpacing();
+    }
+}
+
+QFont DebugOverlay::TextFont() const
+{
+    QFont text = QFontDatabase::systemFont(QFontDatabase::FixedFont);
+    if (font().pointSizeF() > 0) {
+        text.setPointSizeF(font().pointSizeF());
+    } else {
+        text.setPixelSize(font().pixelSize());
+    }
+    return text;
+}
+
+int DebugOverlay::Padding() const
+{
+    return QFontMetrics(TextFont()).height() / 2;
+}
+
+}  // namespace tsuzuku

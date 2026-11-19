@@ -287,7 +287,7 @@ void PageLoader::OnScaled(int generation, const QImage& image, int quarter_turns
         qCDebug(lcImage).noquote()
             << QStringLiteral("Page scaled to %1 in %2 ms").arg(SizeText(size)).arg(ms, 0, 'f', 1);
     }
-    emit PageScaled(image, quarter_turns, size);
+    emit PageScaled(image, quarter_turns, size, ms);
 }
 
 void PageLoader::DropLoad()

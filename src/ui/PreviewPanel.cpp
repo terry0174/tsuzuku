@@ -20,6 +20,9 @@
 #include <cmath>
 
 #include "core/KeyboardShortcutManager.h"
+#include "diagnostics/LogCategories.h"
+#include "image/FormatSniffer.h"
+#include "image/ThumbnailService.h"
 #include "ui/ErrorText.h"
 #include "ui/Icons.h"
 #include "vfs/ContentNavigator.h"
@@ -62,6 +65,8 @@ PreviewPanel::PreviewPanel(ContentNavigator& navigator, const ImageLoader& loade
     connect(&navigator_, &ContentNavigator::ItemsReady, this, &PreviewPanel::OnItemsReady);
     pages_ = navigator_.GetImages();
     CreateErrorView();
+    overlay_ = new DebugOverlay(viewport());  // over the error placeholder
+    overlay_->hide();
 
     directions_ = new QActionGroup(this);
     const auto direction = [this](ReadingDirection reading_direction, const char* name,
@@ -321,6 +326,12 @@ void PreviewPanel::ScreenUp()
 
 void PreviewPanel::ShowPage(const VfsPath& path)
 {
+    StartTurn();
+    LoadPage(path);
+}
+
+void PreviewPanel::LoadPage(const VfsPath& path)
+{
     // This page, not the first of a folder gone to by turning pages, once it
     // is listed.
     opening_folder_ = false;
@@ -351,7 +362,33 @@ void PreviewPanel::Clear()
     requested_size_ = QSize();
     geometry_.SetPage(QSize());
     error_view_->hide();
+    turn_pending_ = false;
+    turn_page_shown_ = false;
+    turn_path_ = VfsPath();
+    turn_ms_.reset();
+    UpdateDebugOverlay();
     viewport()->update();
+}
+
+void PreviewPanel::SetDebugOverlayVisible(bool visible)
+{
+    overlay_visible_ = visible;
+    UpdateDebugOverlay();
+    overlay_->setVisible(visible);
+}
+
+void PreviewPanel::SetThumbnailService(ThumbnailService* service)
+{
+    if (thumbnail_service_ != nullptr) {
+        disconnect(thumbnail_service_, nullptr, this, nullptr);
+    }
+    thumbnail_service_ = service;
+    if (service != nullptr) {
+        // What its cache takes changes as the thumbnails are made.
+        connect(service, &ThumbnailService::ThumbnailChanged, this,
+                &PreviewPanel::UpdateDebugOverlay);
+    }
+    UpdateDebugOverlay();
 }
 
 void PreviewPanel::contextMenuEvent(QContextMenuEvent* event)
@@ -542,6 +579,9 @@ void PreviewPanel::paintEvent(QPaintEvent* /*event*/)
     painter.translate(GetViewRect().topLeft());
     DrawPage(painter);
     DrawNotice(painter);
+    if (turn_pending_ && turn_page_shown_) {
+        FinishTurn();
+    }
 }
 
 void PreviewPanel::resizeEvent(QResizeEvent* event)
@@ -571,7 +611,7 @@ void PreviewPanel::OnItemsReady()
             return;
         }
         ShowNotice(navigator_.GetLocation().GetName(), false);
-        ShowPage(pages_.first().path);
+        LoadPage(pages_.first().path);  // timed from the turn that asked for the folder
         return;
     }
     if (path_.host.isEmpty()) {
@@ -618,10 +658,14 @@ void PreviewPanel::OnPageLoaded(const LoadedPage& page)
     } else {
         error_view_->hide();
     }
+    if (turn_pending_ && page_.path == turn_path_) {
+        turn_page_shown_ = true;  // the turn is over once it is drawn
+    }
+    UpdateDebugOverlay();
     emit PageShown();
 }
 
-void PreviewPanel::OnPageScaled(const QImage& image, int quarter_turns, QSize size)
+void PreviewPanel::OnPageScaled(const QImage& image, int quarter_turns, QSize size, double ms)
 {
     // Only the scaling asked for last arrives: none is asked for any more,
     // even if it is not used, and at its size again the page is scaled again.
@@ -634,6 +678,8 @@ void PreviewPanel::OnPageScaled(const QImage& image, int quarter_turns, QSize si
     scaled_ = image;
     scaled_.setDevicePixelRatio(devicePixelRatio());
     scaled_turns_ = quarter_turns;
+    page_.scale_ms = ms;  // the scaling shown (the debug overlay)
+    UpdateDebugOverlay();
     viewport()->update();
 }
 
@@ -668,7 +714,63 @@ void PreviewPanel::GoToFolder(int step)
                    false);
         return;
     }
+    StartTurn();
     opening_folder_ = true;  // shown once listed: OnItemsReady()
+}
+
+void PreviewPanel::StartTurn()
+{
+    turn_timer_.start();
+    turn_pending_ = true;
+    turn_page_shown_ = false;
+    turn_path_ = VfsPath();  // the page loaded next
+    turn_ms_.reset();
+    page_source_ = DebugOverlay::Source::Read;
+}
+
+void PreviewPanel::FinishTurn()
+{
+    turn_pending_ = false;
+    turn_ms_ = static_cast<double>(turn_timer_.nsecsElapsed()) / 1e6;
+    qCDebug(lcUi).noquote() << QStringLiteral("Page shown in %1 ms (%2): %3")
+                                   .arg(*turn_ms_, 0, 'f', 1)
+                                   .arg(page_source_ == DebugOverlay::Source::Cache
+                                            ? QStringLiteral("cache")
+                                            : QStringLiteral("read"),
+                                        page_.path.ToDisplayString());
+    if (overlay_visible_) {
+        // After this paint: the overlay changes size.
+        QMetaObject::invokeMethod(this, &PreviewPanel::UpdateDebugOverlay, Qt::QueuedConnection);
+    }
+}
+
+void PreviewPanel::UpdateDebugOverlay()
+{
+    if (!overlay_visible_) {
+        return;
+    }
+    DebugOverlay::Info info;
+    if (!page_.path.host.isEmpty()) {
+        info.name = page_.path.GetName();
+        if (page_.image) {
+            info.image_size = page_.image->image.size();
+            info.format = FormatName(page_.image->format);
+            info.decoder = page_.image->decoder;
+        } else if (page_.error) {
+            info.error = ReasonText(*page_.error);
+        }
+        info.read_ms = page_.read_ms;
+        info.decode_ms = page_.decode_ms;
+        info.scale_ms = page_.scale_ms;
+        info.scaled = geometry_.GetScale() < 1.0;
+        info.turn_ms = turn_ms_;
+        info.source = page_source_;
+    }
+    if (thumbnail_service_ != nullptr) {
+        info.thumbnail_cache = DebugOverlay::CacheUsage{thumbnail_service_->GetCacheBytes(),
+                                                        thumbnail_service_->GetMaxCacheBytes(), -1};
+    }
+    overlay_->SetInfo(info);
 }
 
 void PreviewPanel::ShowNotice(const QString& text, bool until_shown)
@@ -770,6 +872,9 @@ void PreviewPanel::Load()
     if (!isVisible()) {
         shown.SetViewport(QSize(), devicePixelRatio());
     }
+    if (turn_pending_) {
+        turn_path_ = path_;
+    }
     loader_.Load(path_, shown);
     requested_size_ = QSize();
     loading_delay_.start();
@@ -779,6 +884,10 @@ void PreviewPanel::UpdateViewport()
 {
     geometry_.SetViewport(GetViewRect().size(), devicePixelRatio());
     error_view_->setGeometry(GetViewRect());
+    // In the top left corner, as far from its edges as the notices' text is
+    // from theirs.
+    const int margin = QFontMetrics(font()).height() / 2;
+    overlay_->move(GetViewRect().topLeft() + QPoint(margin, margin));
     OnGeometryChanged();
 }
 

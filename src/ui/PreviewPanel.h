@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QAbstractScrollArea>
+#include <QElapsedTimer>
 #include <QImage>
 #include <QList>
 #include <QSet>
@@ -16,6 +17,7 @@
 #include "core/PageGeometry.h"
 #include "core/ReadingDirection.h"
 #include "image/PageLoader.h"
+#include "ui/DebugOverlay.h"
 #include "vfs/VfsNode.h"
 #include "vfs/VfsPath.h"
 
@@ -30,6 +32,7 @@ class ContentNavigator;
 class ImageLoader;
 class KeyboardShortcutManager;
 class TaskScheduler;
+class ThumbnailService;
 
 // The view of the preview mode (docs/milestones/M7-preview-mode.md): one page
 // at a time, of the images of the current location in the order of the
@@ -158,6 +161,17 @@ public:
     void SetClickToTurn(bool turn) { click_to_turn_ = turn; }
     bool GetClickToTurn() const { return click_to_turn_; }
 
+    // The debug overlay (F12, docs/milestones/M8-cache-and-timing.md, 圖 1)
+    // in the top left corner of the page: hidden unless set.
+    void SetDebugOverlayVisible(bool visible);
+    bool IsDebugOverlayVisible() const { return overlay_visible_; }
+    // The thumbnails, whose cache the debug overlay shows; none unless set.
+    void SetThumbnailService(ThumbnailService* service);
+    // The last turn (效能計時): from turning to a page to drawing it, unknown
+    // until then, and where the page came from.
+    std::optional<double> GetTurnMs() const { return turn_ms_; }
+    DebugOverlay::Source GetPageSource() const { return page_source_; }
+
     // What is shown (tests): the notice on the page ("Loading…"), the page
     // loaded, the image drawn for it, and where.
     QString GetNotice() const { return notice_; }
@@ -208,7 +222,7 @@ private:
     void OnLocationChanged();
     void OnItemsReady();
     void OnPageLoaded(const LoadedPage& page);
-    void OnPageScaled(const QImage& image, int quarter_turns, QSize size);
+    void OnPageScaled(const QImage& image, int quarter_turns, QSize size, double ms);
     void OnLoadingDelayElapsed();
     // A notice shown for a while is over: "Loading…" when the page asked
     // for has been loading longer than it waits for.
@@ -216,6 +230,14 @@ private:
     // Goes to the next (step 1) or previous folder with images, to open at
     // its first page; or says that there is none.
     void GoToFolder(int step);
+    // The page at path, shown once ready: ShowPage() without a turn of its
+    // own (a folder gone to is timed from when it was asked for).
+    void LoadPage(const VfsPath& path);
+    // A turn starts: timed until the page loaded for it is drawn.
+    void StartTurn();
+    void FinishTurn();
+    // What the debug overlay shows, again, while it is shown.
+    void UpdateDebugOverlay();
     // Shows text on the page for kNoticeMs, or until the page asked for is
     // shown ("Loading…").
     void ShowNotice(const QString& text, bool until_shown);
@@ -304,6 +326,17 @@ private:
     QLabel* error_detail_ = nullptr;
     QSet<VfsPath> reported_;           // the pages that failed at this location, reported once
     std::optional<QRect> kept_place_;  // KeepPagePlace(), in the window's coordinates
+    DebugOverlay* overlay_ = nullptr;  // over the viewport, in its top left corner
+    bool overlay_visible_ = false;
+    ThumbnailService* thumbnail_service_ = nullptr;
+    // The turn: timed until the page loaded for it (turn_path_, empty until
+    // it is asked for) is shown and drawn.
+    QElapsedTimer turn_timer_;
+    bool turn_pending_ = false;
+    bool turn_page_shown_ = false;
+    VfsPath turn_path_;
+    std::optional<double> turn_ms_;
+    DebugOverlay::Source page_source_ = DebugOverlay::Source::Read;
 };
 
 }  // namespace tsuzuku

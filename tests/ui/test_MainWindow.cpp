@@ -45,6 +45,7 @@
 #include "image/ImageLoader.h"
 #include "image/ThumbnailService.h"
 #include "ui/Appearance.h"
+#include "ui/DebugOverlay.h"
 #include "ui/MainWindow.h"
 #include "ui/PageSliderPreview.h"
 #include "ui/PreviewPanel.h"
@@ -201,6 +202,8 @@ private slots:
     void isLoading_untilTheFirstScreenIsShown();
     void isLoading_openedImage_untilItsPageIsShown();
     void isLoading_previewLeftWhileOpening_finishesWithTheThumbnails();
+    void debugOverlay_f12_showsItInThePreviewModeAndIsSaved();
+    void debugOverlay_onInSettings_isShownInThePreviewMode();
 
 private:
     // Shows window with the item at row of 作品A (an image) in the preview
@@ -2529,6 +2532,59 @@ void TestMainWindow::isLoading_previewLeftWhileOpening_finishesWithTheThumbnails
     QTRY_VERIFY(!window.IsPreviewMode());
     QTRY_COMPARE(finished.count(), 1);
     QVERIFY(!window.IsLoading());
+}
+
+void TestMainWindow::debugOverlay_f12_showsItInThePreviewModeAndIsSaved()
+{
+    // docs/milestones/M8-cache-and-timing.md, 效能計時與除錯覆蓋層: F12, kept
+    // for the next start, shown only in the preview mode.
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    MainWindow window(*settings_, paths_);
+    EnterPreviewIn(window, album, 0);
+    const auto* overlay = Preview(window)->findChild<DebugOverlay*>();
+    QVERIFY(overlay != nullptr);
+    QVERIFY(!overlay->isVisible());
+    QAction* toggle = Action(window, "action_global_toggle_debug_overlay");
+    QVERIFY(toggle != nullptr);
+    QVERIFY(!toggle->isChecked());
+    QTest::keyClick(Preview(window), Qt::Key_F12);
+    QVERIFY(toggle->isChecked());
+    QVERIFY(overlay->isVisible());
+    QVERIFY(settings_->GetShowDebugOverlay());
+    QTRY_VERIFY(SavedSettings()->GetShowDebugOverlay());
+    // Not over the thumbnails.
+    QTest::keyClick(Preview(window), Qt::Key_Escape);
+    QVERIFY(!window.IsPreviewMode());
+    QVERIFY(!overlay->isVisible());
+    // Switched off there, it is not shown in the preview mode either.
+    QTest::keyClick(List(window), Qt::Key_F12);
+    QVERIFY(!toggle->isChecked());
+    QVERIFY(!settings_->GetShowDebugOverlay());
+    EnterPreviewIn(window, album, 1);
+    QVERIFY(!overlay->isVisible());
+    QTRY_VERIFY(!SavedSettings()->GetShowDebugOverlay());
+}
+
+void TestMainWindow::debugOverlay_onInSettings_isShownInThePreviewMode()
+{
+    settings_->SetShowDebugOverlay(true);
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png")});
+    MainWindow window(*settings_, paths_);
+    QVERIFY(Action(window, "action_global_toggle_debug_overlay")->isChecked());
+    EnterPreviewIn(window, album, 0);
+    const auto* overlay = Preview(window)->findChild<DebugOverlay*>();
+    QVERIFY(overlay->isVisible());
+    QTRY_VERIFY(overlay->GetLines().value(0).startsWith(QStringLiteral("001.png")));
+    // The thumbnails' cache too.
+    QVERIFY2(overlay->GetLines().last().startsWith(QStringLiteral("Thumbnail cache ")),
+             qPrintable(overlay->GetLines().last()));
+    // Changed in the settings while running.
+    settings_->SetShowDebugOverlay(false);
+    window.ApplySettings();
+    QVERIFY(!Action(window, "action_global_toggle_debug_overlay")->isChecked());
+    QVERIFY(!overlay->isVisible());
 }
 
 }  // namespace tsuzuku

@@ -19,6 +19,8 @@
 #include "../vfs/FakeBackend.h"
 #include "core/KeyboardShortcutManager.h"
 #include "image/ImageLoader.h"
+#include "image/ThumbnailService.h"
+#include "ui/DebugOverlay.h"
 #include "ui/ErrorText.h"
 #include "ui/PreviewPanel.h"
 #include "utils/Paths.h"
@@ -208,6 +210,14 @@ private slots:
     void brokenPage_pagesStillTurn();
     void brokenPage_isReportedOncePerVisit();
     void reload_brokenPage_isReportedAgain();
+    void turn_page_isTimedUntilItIsDrawn();
+    void turn_drawnWhileLoading_isNotOverYet();
+    void turn_toTheNextFolder_isTimedUntilItsPageIsDrawn();
+    void debugOverlay_shown_showsThePageInTheTopLeftCorner();
+    void debugOverlay_shown_followsThePages();
+    void debugOverlay_brokenPage_saysWhy();
+    void debugOverlay_thumbnailService_showsItsCache();
+    void debugOverlay_shown_letsTheClicksThrough();
 
 private:
     // Lists folder and waits until it is.
@@ -381,6 +391,8 @@ void TestPreviewPanel::showPage_beforeThePanelIsShown_isScaledForTheSizeShown()
         scaled.isEmpty() || scaled == QSize(320, 240),
         qPrintable(QStringLiteral("scaled to %1x%2").arg(scaled.width()).arg(scaled.height())));
     QTRY_COMPARE_WITH_TIMEOUT(panel.GetScaledImage().size(), QSize(320, 240), kTimeoutMs);
+    // What that took, for the debug overlay (M8).
+    QVERIFY(panel.GetPage().scale_ms > 0.0);
 }
 
 void TestPreviewPanel::showPage_slowPage_saysLoadingAfterAMoment()
@@ -1445,6 +1457,147 @@ void TestPreviewPanel::reload_brokenPage_isReportedAgain()
     panel->Reload();
     QVERIFY(shown.wait(kTimeoutMs));
     QCOMPARE(failed.count(), 2);
+}
+
+void TestPreviewPanel::turn_page_isTimedUntilItIsDrawn()
+{
+    // docs/milestones/M8-cache-and-timing.md, 效能計時與除錯覆蓋層: from the
+    // turn to the page drawn, with where it came from and what loading it
+    // took.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(320, 240));
+    QVERIFY(panel);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("001.jpg")));
+    QTRY_VERIFY(panel->GetTurnMs().has_value());  // once drawn
+    QVERIFY(*panel->GetTurnMs() >= 0.0);
+    QCOMPARE(panel->GetPageSource(), DebugOverlay::Source::Read);
+    QVERIFY(panel->GetPage().decode_ms > 0.0);
+    // The next turn: unknown until its page is drawn.
+    QSignalSpy shown(panel.get(), &PreviewPanel::PageShown);
+    panel->NextPage();
+    QVERIFY(!panel->GetTurnMs().has_value());
+    QVERIFY(shown.wait(kTimeoutMs));
+    QTRY_VERIFY(panel->GetTurnMs().has_value());
+}
+
+void TestPreviewPanel::turn_drawnWhileLoading_isNotOverYet()
+{
+    // The page before, drawn again while the next one loads, is not the end
+    // of the turn.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(320, 240));
+    QVERIFY(panel);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("001.jpg")));
+    QSignalSpy shown(panel.get(), &PreviewPanel::PageShown);
+    {
+        const DecodeGate gate(*scheduler_);
+        panel->NextPage();
+        panel->viewport()->repaint();
+        QVERIFY(!panel->GetTurnMs().has_value());
+    }
+    QVERIFY(shown.wait(kTimeoutMs));
+    QTRY_VERIFY(panel->GetTurnMs().has_value());
+}
+
+void TestPreviewPanel::turn_toTheNextFolder_isTimedUntilItsPageIsDrawn()
+{
+    QVERIFY(NavigateAndWait(kVolume2));
+    const auto panel = MakePanel(QSize(320, 240));
+    QVERIFY(panel);
+    QVERIFY(ShowAndWait(*panel, PathIn(kVolume2, QStringLiteral("002.png"))));
+    QTRY_VERIFY(panel->GetTurnMs().has_value());
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    panel->NextPage();  // to Vol 4
+    QVERIFY(!panel->GetTurnMs().has_value());
+    QVERIFY(ready.wait(kTimeoutMs));
+    QTRY_VERIFY(panel->GetTurnMs().has_value());
+    QCOMPARE(panel->GetPage().path, PathIn(kVolume4, QStringLiteral("001.png")));
+}
+
+void TestPreviewPanel::debugOverlay_shown_showsThePageInTheTopLeftCorner()
+{
+    // docs/milestones/M8-cache-and-timing.md, 圖 1: hidden unless asked for.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(320, 240));
+    QVERIFY(panel);
+    auto* overlay = panel->findChild<DebugOverlay*>();
+    QVERIFY(overlay != nullptr);
+    QVERIFY(!panel->IsDebugOverlayVisible());
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
+    QVERIFY(!overlay->isVisible());
+    panel->SetDebugOverlayVisible(true);
+    QVERIFY(panel->IsDebugOverlayVisible());
+    QVERIFY(overlay->isVisible());
+    QTRY_VERIFY(panel->GetTurnMs().has_value());
+    QVERIFY2(overlay->GetLines().value(0).startsWith(QStringLiteral("002.png  64 × 48  PNG · ")),
+             qPrintable(overlay->GetLines().value(0)));
+    QTRY_VERIFY2(overlay->GetLines().value(2).endsWith(QStringLiteral(" ms (read)")),
+                 qPrintable(overlay->GetLines().value(2)));
+    // Over the page, in its top left corner.
+    QCOMPARE(overlay->parentWidget(), panel->viewport());
+    QVERIFY(!overlay->size().isEmpty());
+    QVERIFY(overlay->x() >= 0 && overlay->x() < panel->viewport()->width() / 4);
+    QVERIFY(overlay->y() >= 0 && overlay->y() < panel->viewport()->height() / 4);
+    panel->SetDebugOverlayVisible(false);
+    QVERIFY(!overlay->isVisible());
+}
+
+void TestPreviewPanel::debugOverlay_shown_followsThePages()
+{
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(320, 240));
+    QVERIFY(panel);
+    panel->SetDebugOverlayVisible(true);
+    const auto* overlay = panel->findChild<DebugOverlay*>();
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("001.jpg")));
+    QTRY_VERIFY(overlay->GetLines().value(0).startsWith(QStringLiteral("001.jpg  64 × 48  JPEG")));
+    QSignalSpy shown(panel.get(), &PreviewPanel::PageShown);
+    panel->NextPage();
+    QVERIFY(shown.wait(kTimeoutMs));
+    QTRY_VERIFY(overlay->GetLines().value(0).startsWith(QStringLiteral("002.png")));
+    QTRY_VERIFY(overlay->GetLines().value(2).endsWith(QStringLiteral(" ms (read)")));
+    // Not preloaded yet.
+    QCOMPARE(overlay->GetLines().value(3), QStringLiteral("Preload off"));
+}
+
+void TestPreviewPanel::debugOverlay_brokenPage_saysWhy()
+{
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(320, 240));
+    QVERIFY(panel);
+    panel->SetDebugOverlayVisible(true);
+    const auto* overlay = panel->findChild<DebugOverlay*>();
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("Decode failed")));
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("004.jpg")));
+    QTRY_COMPARE(overlay->GetLines().value(0), QStringLiteral("004.jpg"));
+    QCOMPARE(overlay->GetLines().value(1),
+             QStringLiteral("Failed: %1").arg(ReasonText(*panel->GetPage().error)));
+}
+
+void TestPreviewPanel::debugOverlay_thumbnailService_showsItsCache()
+{
+    ThumbnailService thumbnails(*vfs_, *loader_, *scheduler_, qint64(128) << 20);
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(320, 240));
+    QVERIFY(panel);
+    panel->SetThumbnailService(&thumbnails);
+    panel->SetDebugOverlayVisible(true);
+    const auto* overlay = panel->findChild<DebugOverlay*>();
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("001.jpg")));
+    QTRY_COMPARE(overlay->GetLines().value(4), QStringLiteral("Thumbnail cache 0 / 128 MB"));
+}
+
+void TestPreviewPanel::debugOverlay_shown_letsTheClicksThrough()
+{
+    // A click on it turns the page as anywhere else.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(320, 240));
+    QVERIFY(panel);
+    panel->SetDebugOverlayVisible(true);
+    const auto* overlay = panel->findChild<DebugOverlay*>();
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
+    QTRY_VERIFY(!overlay->size().isEmpty());
+    QCOMPARE(panel->viewport()->childAt(overlay->geometry().center()), nullptr);
 }
 
 }  // namespace tsuzuku

@@ -153,6 +153,8 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     views_->addWidget(thumbnails_);
     preview_ = new PreviewPanel(navigator_, image_loader_, *scheduler_, views_);
     preview_->SetShortcuts(shortcuts_);
+    preview_->SetThumbnailService(thumbnail_service_.get());  // the debug overlay shows its cache
+    preview_->SetDebugOverlayVisible(settings_.GetShowDebugOverlay());
     views_->addWidget(preview_);
     ApplyPreviewSettings();
     // What is chosen in the preview mode is the setting from then on: the
@@ -564,6 +566,16 @@ void MainWindow::CreateActions()
     full_screen_ = make(KeyAction::ToggleFullscreen, tr("&Full Screen"));
     full_screen_->setCheckable(true);  // checked while it is (changeEvent())
     connect(full_screen_, &QAction::triggered, this, &MainWindow::ToggleFullScreen);
+    // Kept for the next start; shown only in the preview mode, over the page
+    // (docs/milestones/M8-cache-and-timing.md, 效能計時與除錯覆蓋層).
+    debug_overlay_ = make(KeyAction::ToggleDebugOverlay, tr("&Debug Overlay"));
+    debug_overlay_->setCheckable(true);
+    debug_overlay_->setChecked(settings_.GetShowDebugOverlay());
+    connect(debug_overlay_, &QAction::toggled, this, [this](bool show) {
+        preview_->SetDebugOverlayVisible(show);
+        settings_.SetShowDebugOverlay(show);
+        ScheduleSave();
+    });
     back_to_thumbnails_ =
         new QAction(tr("Back to &Thumbnails") + u'\t' +
                         QKeySequence(Qt::Key_Escape).toString(QKeySequence::NativeText),
@@ -1552,6 +1564,7 @@ void MainWindow::ApplySettings()
     thumbnails_->SetThumbnailSize(settings_.GetThumbnailSize());        // nothing when the same
     show_filenames_->setChecked(settings_.GetShowFilenames());          // toggled only when not
     thumbnails_->SetFilenameFontSize(settings_.GetFilenameFontSize());  // at once (M6-02)
+    debug_overlay_->setChecked(settings_.GetShowDebugOverlay());
     file_actions_->OnSettingsChanged();
     scheduler_->SetThreadCount(TaskScheduler::Lane::Read, settings_.GetReadThreadCount());
     scheduler_->SetThreadCount(TaskScheduler::Lane::Decode, settings_.GetThreadCount());

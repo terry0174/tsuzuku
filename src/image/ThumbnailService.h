@@ -100,6 +100,8 @@ public:
     // recently used at once.
     void SetMaxCacheBytes(qint64 bytes) { cache_.setMaxCost(bytes); }
     qint64 GetMaxCacheBytes() const { return cache_.maxCost(); }
+    // How much memory the kept thumbnails take (the debug overlay).
+    qint64 GetCacheBytes() const { return cache_.totalCost(); }
 
     // The jobs not finished, and where the one for node is (tests).
     int GetJobCount() const { return static_cast<int>(jobs_.size()); }

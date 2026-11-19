@@ -71,8 +71,8 @@ signals:
     // The page Load() asked for: loaded, or why it failed.
     void PageLoaded(const tsuzuku::LoadedPage& page);
     // The image Scale() asked for, turned and scaled, with quarter_turns and
-    // size as asked; null when memory ran out.
-    void PageScaled(const QImage& image, int quarter_turns, QSize size);
+    // size as asked, and the milliseconds it took; null when memory ran out.
+    void PageScaled(const QImage& image, int quarter_turns, QSize size, double ms);
 
 private:
     struct Receiver;

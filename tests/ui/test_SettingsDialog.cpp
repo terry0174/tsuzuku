@@ -183,6 +183,9 @@ void TestSettingsDialog::shortcuts_list_hasTheActionsThatWorkNow()
              Native(QKeySequence(Qt::Key_2)));
     QCOMPARE(ShortcutItem(dialog, QStringLiteral("Toggle Full Screen"))->text(1),
              Native(QKeySequence(Qt::Key_F11)));
+    // M8: the debug overlay of the preview mode.
+    QCOMPARE(ShortcutItem(dialog, QStringLiteral("Debug Overlay"))->text(1),
+             Native(QKeySequence(Qt::Key_F12)));
     // The preview mode's (docs/milestones/M7-preview-mode.md, 快速鍵), named
     // as in the menus where they are there too.
     const QTreeWidgetItem* preview = tree->topLevelItem(2);

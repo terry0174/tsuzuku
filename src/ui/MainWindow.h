@@ -309,6 +309,7 @@ private:
     QAction* sort_descending_ = nullptr;
     QActionGroup* thumbnail_sizes_ = nullptr;  // the steps, with their size as data
     QAction* show_filenames_ = nullptr;
+    QAction* debug_overlay_ = nullptr;  // F12, shown in the preview mode
     QTimer save_timer_;
 };
 

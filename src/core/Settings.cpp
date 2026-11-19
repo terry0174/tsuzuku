@@ -23,6 +23,7 @@ const QString kLanguage = QStringLiteral("ui.language");
 const QString kWindowGeometry = QStringLiteral("ui.window_geometry");
 const QString kLogLevel = QStringLiteral("diagnostics.log_level");
 const QString kMaxLogFiles = QStringLiteral("diagnostics.max_log_files");
+const QString kShowDebugOverlay = QStringLiteral("diagnostics.show_debug_overlay");
 const QString kFontSize = QStringLiteral("ui.font_size");
 const QString kTheme = QStringLiteral("ui.theme");
 const QString kSortKey = QStringLiteral("viewer.sort.key");
@@ -220,6 +221,7 @@ const QList<KnownKey>& KnownKeys()
         {kWindowGeometry, QString(), IsBase64},
         {kLogLevel, QStringLiteral("info"), IsLogLevel},
         {kMaxLogFiles, kDefaultMaxLogFiles, IsMaxLogFiles},
+        {kShowDebugOverlay, false, IsBool},
         {kFontSize, 0, IsFontSize},
         {kTheme, QStringLiteral("dark"), IsTheme},
         {kSortKey, QStringLiteral("name"), IsSortKey},
@@ -475,6 +477,16 @@ int Settings::GetMaxLogFiles() const
 void Settings::SetMaxLogFiles(int count)
 {
     SetValueAt(root_, kMaxLogFiles, std::clamp(count, 1, kLargestMaxLogFiles));
+}
+
+bool Settings::GetShowDebugOverlay() const
+{
+    return ValidValue(root_, kShowDebugOverlay).toBool();
+}
+
+void Settings::SetShowDebugOverlay(bool show)
+{
+    SetValueAt(root_, kShowDebugOverlay, show);
 }
 
 int Settings::GetFontSize() const
