@@ -10,6 +10,7 @@
 
 #include <limits>
 
+#include "archive/SharedFile.h"
 #include "diagnostics/LogCategories.h"
 
 #ifdef Q_OS_WIN
@@ -159,35 +160,15 @@ QString EncryptionName(quint16 method)
 
 #ifdef Q_OS_WIN
 
-// The path for CreateFileW(): native separators, and the prefix for long
-// paths, which Windows otherwise refuses past MAX_PATH characters.
-std::wstring NativePath(const QString& path)
-{
-    QString native = QDir::toNativeSeparators(path);
-    if (native.size() >= MAX_PATH - 12) {
-        native = native.startsWith(QStringLiteral("\\\\"))
-                     ? QStringLiteral("\\\\?\\UNC\\") + native.mid(2)
-                     : QStringLiteral("\\\\?\\") + native;
-    }
-    return native.toStdWString();
-}
-
 // A source for libzip that does not keep others from renaming or deleting
-// the file. The source owns the handle from then on.
+// the file (SharedFile). The source owns the handle from then on.
 zip_source_t* OpenFileSource(const QString& path, VfsError* error)
 {
-    const HANDLE handle = CreateFileW(NativePath(path).c_str(), GENERIC_READ,
-                                      FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
-                                      nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (handle == INVALID_HANDLE_VALUE) {
-        const DWORD code = GetLastError();
-        error->kind = code == ERROR_FILE_NOT_FOUND || code == ERROR_PATH_NOT_FOUND
-                          ? VfsError::Kind::NotFound
-                      : code == ERROR_ACCESS_DENIED ? VfsError::Kind::AccessDenied
-                                                    : VfsError::Kind::Other;
-        error->detail = qt_error_string(static_cast<int>(code));
+    const std::optional<void*> opened = OpenSharedFile(path, error);
+    if (!opened) {
         return nullptr;
     }
+    const HANDLE handle = *opened;
     zip_error_t zip_error;
     zip_error_init(&zip_error);
     zip_source_t* source = zip_source_win32handle_create(handle, 0, ZIP_LENGTH_TO_END, &zip_error);
@@ -241,9 +222,15 @@ zip_t* OpenArchive(zip_source_t* source, VfsError* error)
 std::unique_ptr<ZipReader> ZipReader::Open(const QString& path, const ArchiveOptions& options,
                                            VfsError* error)
 {
+    return Open(QFileInfo(path), options, error);
+}
+
+std::unique_ptr<ZipReader> ZipReader::Open(const QFileInfo& file, const ArchiveOptions& options,
+                                           VfsError* error)
+{
+    const QString path = file.filePath();
     *error = VfsError{VfsError::Kind::Other, VfsPath{path, QString()}, QString()};
-    const QFileInfo info(path);
-    if (info.isDir()) {
+    if (file.isDir()) {
         error->kind = VfsError::Kind::NotAFile;
         return nullptr;
     }

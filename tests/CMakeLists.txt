@@ -34,6 +34,10 @@ tsuzuku_add_test(test_FilenameDecoder
     SOURCES archive/test_FilenameDecoder.cpp
     LIBRARIES tsuzuku_core
 )
+tsuzuku_add_test(test_SharedFile
+    SOURCES archive/test_SharedFile.cpp
+    LIBRARIES tsuzuku_core
+)
 tsuzuku_add_test(test_ZipReader
     SOURCES archive/test_ZipReader.cpp archive/ZipWriter.h
     LIBRARIES tsuzuku_core

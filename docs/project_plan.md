@@ -525,6 +525,7 @@ tsuzuku/
 │   │   ├── ZipReader.h/cpp               # ZIP（libzip）
 │   │   ├── LibarchiveReader.h/cpp        # RAR、7z、TAR（libarchive）
 │   │   ├── FilenameDecoder.h/cpp         # 壓縮檔內檔名的編碼判斷與轉換
+│   │   ├── SharedFile.h/cpp              # 開啟壓縮檔時不妨礙改名與刪除（Windows 的 FILE_SHARE_DELETE）
 │   │   └── ArchiveFactory.h/cpp          # 依檔頭建立對應的讀取器
 │   ├── image/                            # 影像模組
 │   │   ├── ImageLoader.h/cpp             # 圖片載入器：讀取、判斷格式、像素上限、解碼、轉 sRGB、轉正、錯誤回報
@@ -2458,7 +2459,7 @@ class TaskScheduler {
 **更新說明**：
 
 **v2.35（本次更新）**：
-- 依 M9 的實作更新：`ArchiveReader` 的介面（`ArchiveEntry`、讀取的大小上限、`ArchiveFactory` 開啟，密碼在 M17）、`ZipReader` 讀取項目的檢查、`FilenameDecoder` 的介面與判斷編碼的代價、`VfsError` 的新種類與 `VfsNode` 無法解碼的檔名、`IVfsBackend::Read()`、`FindCover()` 回報原因、壓縮檔中重複的路徑、壓縮檔錯誤的顯示方式
+- 依 M9 的實作更新：`ArchiveReader` 的介面（`ArchiveEntry`、讀取的大小上限、`ArchiveFactory` 開啟，密碼在 M17）、`ZipReader` 讀取項目的檢查、`FilenameDecoder` 的介面與判斷編碼的代價、`VfsError` 的新種類與 `VfsNode` 無法解碼的檔名、`IVfsBackend::Read()`、`FindCover()` 回報原因、壓縮檔中重複的路徑、壓縮檔錯誤的顯示方式；目錄樹加上 `SharedFile`（讀取檔頭也不妨礙改名與刪除，程式碼審查）
 
 **v2.34**：
 - libzip 以 overlay 更新到 1.12.1，LZMA、XZ 的視窗限制在 256 MiB（M9 的模糊測試發現 liblzma 會照著壓縮檔的標頭配置到 4 GiB；負責人同意）

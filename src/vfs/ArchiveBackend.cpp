@@ -395,7 +395,7 @@ std::shared_ptr<ArchiveBackend::Archive> ArchiveBackend::Get(const QString& host
     archive->host = host;
     archive->file_size = size;
     archive->file_modified = modified;
-    archive->reader = ArchiveFactory::Open(host, options, error);
+    archive->reader = ArchiveFactory::Open(info, options, error);  // looked at already
     if (!archive->reader) {
         return nullptr;
     }

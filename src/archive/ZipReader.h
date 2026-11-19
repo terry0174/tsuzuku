@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QByteArray>
+#include <QFileInfo>
 #include <QString>
 
 #include <memory>
@@ -25,8 +26,11 @@ public:
     static constexpr qsizetype kMaxEntries = 100'000;
 
     // The archive at path on the file system; nothing, with the reason in
-    // *error, when it cannot be opened.
+    // *error, when it cannot be opened. With a QFileInfo the caller has
+    // looked at already, the disk is not looked at again.
     static std::unique_ptr<ZipReader> Open(const QString& path, const ArchiveOptions& options,
+                                           VfsError* error);
+    static std::unique_ptr<ZipReader> Open(const QFileInfo& file, const ArchiveOptions& options,
                                            VfsError* error);
 
     // An archive in memory, for tests and fuzzing. Errors name path.

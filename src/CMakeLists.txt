@@ -7,6 +7,8 @@ qt_add_library(tsuzuku_core STATIC
     archive/ArchiveReader.h
     archive/FilenameDecoder.cpp
     archive/FilenameDecoder.h
+    archive/SharedFile.cpp
+    archive/SharedFile.h
     archive/ZipReader.cpp
     archive/ZipReader.h
     core/AppPaths.cpp

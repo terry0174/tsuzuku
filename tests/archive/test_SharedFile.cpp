@@ -1,0 +1,75 @@
+#include <QFile>
+#include <QTemporaryDir>
+#include <QTest>
+
+#include <memory>
+
+#include "archive/SharedFile.h"
+
+namespace tsuzuku {
+
+namespace {
+
+bool WriteFile(const QString& path, const QByteArray& bytes)
+{
+    QFile file(path);
+    return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size();
+}
+
+}  // namespace
+
+// Reading archives so that they can still be renamed, moved and deleted
+// (docs/milestones/M9-zip-cbz.md, 實作時的決定 6). That they can, while
+// open, is tested with the readers (test_ZipReader, test_ArchiveBackend).
+class TestSharedFile : public QObject {
+    Q_OBJECT
+
+private slots:
+    void init();
+    void readFileStart_longFile_givesTheFirstBytes();
+    void readFileStart_shortFile_givesAllOfIt();
+    void readFileStart_missing_isNotFound();
+
+private:
+    std::unique_ptr<QTemporaryDir> folder_;
+};
+
+void TestSharedFile::init()
+{
+    folder_ = std::make_unique<QTemporaryDir>();
+    QVERIFY(folder_->isValid());
+}
+
+void TestSharedFile::readFileStart_longFile_givesTheFirstBytes()
+{
+    QByteArray bytes;
+    for (int i = 0; i < 1000; ++i) {
+        bytes.append(char(i % 251));
+    }
+    const QString path = folder_->filePath(QStringLiteral("第1卷.zip"));
+    QVERIFY(WriteFile(path, bytes));
+    VfsError error;
+    const std::optional<QByteArray> start = ReadFileStart(path, 512, &error);
+    QVERIFY(start);
+    QCOMPARE(*start, bytes.left(512));
+}
+
+void TestSharedFile::readFileStart_shortFile_givesAllOfIt()
+{
+    const QString path = folder_->filePath(QStringLiteral("short.zip"));
+    QVERIFY(WriteFile(path, "PK\x05\x06"));
+    VfsError error;
+    QCOMPARE(ReadFileStart(path, 512, &error), std::optional(QByteArray("PK\x05\x06")));
+}
+
+void TestSharedFile::readFileStart_missing_isNotFound()
+{
+    VfsError error;
+    QVERIFY(!ReadFileStart(folder_->filePath(QStringLiteral("missing.zip")), 512, &error));
+    QCOMPARE(error.kind, VfsError::Kind::NotFound);
+}
+
+}  // namespace tsuzuku
+
+QTEST_GUILESS_MAIN(tsuzuku::TestSharedFile)
+#include "test_SharedFile.moc"

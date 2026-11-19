@@ -1,8 +1,8 @@
 #include "archive/ArchiveFactory.h"
 
-#include <QFile>
 #include <QFileInfo>
 
+#include "archive/SharedFile.h"
 #include "archive/ZipReader.h"
 
 namespace tsuzuku {
@@ -50,25 +50,23 @@ QString ArchiveFormatName(ArchiveFormat format)
 std::unique_ptr<ArchiveReader> ArchiveFactory::Open(const QString& path,
                                                     const ArchiveOptions& options, VfsError* error)
 {
+    return Open(QFileInfo(path), options, error);
+}
+
+std::unique_ptr<ArchiveReader> ArchiveFactory::Open(const QFileInfo& file,
+                                                    const ArchiveOptions& options, VfsError* error)
+{
+    const QString path = file.filePath();
     *error = VfsError{VfsError::Kind::Other, VfsPath{path, QString()}, QString()};
-    const QFileInfo info(path);
-    if (!info.exists()) {
-        error->kind = VfsError::Kind::NotFound;
-        return nullptr;
-    }
-    if (info.isDir()) {
+    if (file.isDir()) {
         error->kind = VfsError::Kind::NotAFile;
         return nullptr;
     }
-    QFile file(path);
-    if (!file.open(QIODevice::ReadOnly)) {
-        error->kind = file.error() == QFileDevice::PermissionsError ? VfsError::Kind::AccessDenied
-                                                                    : VfsError::Kind::Other;
-        error->detail = file.errorString();
-        return nullptr;
+    const std::optional<QByteArray> header = ReadFileStart(path, kArchiveHeaderSize, error);
+    if (!header) {
+        return nullptr;  // not found, or no access
     }
-    const ArchiveFormat format = SniffArchiveFormat(file.read(kArchiveHeaderSize));
-    file.close();
+    const ArchiveFormat format = SniffArchiveFormat(*header);
     switch (format) {
         case ArchiveFormat::Rar:
         case ArchiveFormat::SevenZip:
@@ -80,7 +78,7 @@ std::unique_ptr<ArchiveReader> ArchiveFactory::Open(const QString& path,
         case ArchiveFormat::Unknown:
             break;
     }
-    return ZipReader::Open(path, options, error);
+    return ZipReader::Open(file, options, error);
 }
 
 }  // namespace tsuzuku
