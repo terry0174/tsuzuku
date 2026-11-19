@@ -565,9 +565,8 @@ tsuzuku/
 │   │   ├── Theme.h/cpp                   # 色票（VS Code 的 Dark Modern、Light Modern）、調色盤與樣式表
 │   │   ├── ErrorText.h/cpp               # 讀取失敗的原因（翻譯過的文字）：縮圖的提示、錯誤佔位畫面與錯誤清單共用
 │   │   ├── PreviewPanel.h/cpp            # 預覽模式面板：繪製、翻頁、平移與縮放、滑鼠與快速鍵、錯誤佔位畫面、畫面上的提示
-│   │   ├── PageSlider.h/cpp              # 預覽模式的頁面滑桿（點一下跳到那裡、拖曳時只更新頁碼）
-│   │   ├── PageSliderPreview.h/cpp       # 拖曳頁面滑桿時的縮圖（向 ThumbnailService 要）
-│   │   ├── GoToPageDialog.h/cpp          # 跳到指定頁的對話框
+│   │   ├── PageSlider.h/cpp              # 預覽模式的頁面滑桿（點一下跳到那裡、拖曳或以鍵盤操作時只更新頁碼）
+│   │   ├── PageSliderPreview.h/cpp       # 跳頁時的縮圖（拖曳或以鍵盤操作頁面滑桿；向 ThumbnailService 要）
 │   │   ├── ElidedLabel.h/cpp             # 太長時在中間以「…」省略的標籤（狀態列的檔名）
 │   │   ├── ThumbnailPanel.h/cpp          # 縮圖模式面板（QListView）
 │   │   ├── ThumbnailModel.h/cpp          # 縮圖資料模型（QAbstractListModel）
@@ -1112,7 +1111,7 @@ iconv 的編碼名稱先試 CP932、CP950、CP936，沒有時改用 SHIFT_JIS、
 - 鍵盤翻頁
 - 滑鼠：滾輪翻頁或縮放、點擊左半或右半翻頁（依設定）
 - 拖曳平移
-- 狀態列顯示頁碼，可用頁面滑桿（狀態列上方獨立的一列）或「跳到第 N 頁」跳頁；拖曳滑桿時顯示前後頁的縮圖
+- 狀態列顯示頁碼，可拖曳頁面滑桿（狀態列上方獨立的一列）或以鍵盤操作它跳頁（Ctrl+G）；跳頁時顯示前後頁的縮圖
 
 **實作要點**：
 - 繼承 `QAbstractScrollArea`，在 viewport 的 `paintEvent` 中繪製；放大後以拖曳、按鍵與滾輪平移，不顯示捲軸（以符合視窗寬度顯示時，捲軸佔用寬度會改變顯示的大小）
@@ -1124,8 +1123,9 @@ iconv 的編碼名稱先試 CP932、CP950、CP936，沒有時改用 SHIFT_JIS、
 - 改變視窗大小時，停下約 0.1 秒才重新縮放，期間拉伸顯示（M8，M7-R1）
 - 雙頁模式由 `PagePairing`（見 5.4）決定哪些頁面並排，再並排繪製兩張圖片
 - 點擊與拖曳以移動距離區分（`QApplication::startDragDistance()`），平移時不會誤觸翻頁
-- 頁面滑桿：拖曳時只更新顯示的目標頁碼，放開後才載入該頁，避免拖曳途中解碼大量圖片
-- 拖曳時的縮圖（`PageSliderPreview`）向 `ThumbnailService` 要縮圖，與縮圖模式共用背景工作與記憶體快取；每次只要看得到的幾張，拖曳經過的不產生。縮圖的高度是縮圖大小的級距（128、160、200，依預覽區的高度），視窗大小改變後沿用已經做好的縮圖（M8，M7-R2）
+- 頁面滑桿：拖曳或以鍵盤操作時只更新顯示的目標頁碼，放開（按 Enter）後才載入該頁，避免途中解碼大量圖片
+- 以鍵盤操作頁面滑桿時（M9.5），焦點在滑桿上，跳頁的按鍵先於快速鍵交給它；其他按鍵沒有作用，檔案操作的快速鍵與在位置欄中輸入時相同不作用（Delete 不會刪除畫面上的頁面）。焦點離開（點到別處、選單列、其他視窗）、滑桿隱藏或視窗大小改變時取消，焦點回到原本的元件
+- 跳頁時的縮圖（`PageSliderPreview`）向 `ThumbnailService` 要縮圖，與縮圖模式共用背景工作與記憶體快取；每次只要看得到的幾張，拖曳經過的不產生。縮圖的高度是縮圖大小的級距（128、160、200，依預覽區的高度），視窗大小改變後沿用已經做好的縮圖（M8，M7-R2）
 
 #### 5.2 縮圖模式（ThumbnailPanel）
 
@@ -1390,7 +1390,7 @@ const auto spreads = PagePairing::Pair(page_sizes,
       "interpolation": "auto",         // "auto"（預設）, "nearest", "bilinear", "bicubic", "lanczos"
       "animation_autoplay": true,      // GIF／WebP 動畫自動播放
       "animation_loop": true,          // GIF／WebP 動畫循環播放
-      "slider_thumbnails": true,       // 拖曳頁面滑桿時顯示目標頁與前後頁的縮圖
+      "slider_thumbnails": true,       // 跳頁時（拖曳或以鍵盤操作頁面滑桿）顯示目標頁與前後頁的縮圖
       "auto_hide_top_bar": false,      // 上方的控制列（選單列與工具列）自動隱藏
       "auto_hide_bottom_bar": false    // 下方的控制列（頁面滑桿與狀態列）自動隱藏
     },
@@ -2463,13 +2463,16 @@ class TaskScheduler {
 
 ---
 
-**文件版本**：2.36
-**最後更新**：2026-11-19
+**文件版本**：2.37
+**最後更新**：2026-11-20
 **狀態**：第二階段開發中，進度見 [roadmap.md](roadmap.md)
 
 **更新說明**：
 
-**v2.36（本次更新）**：
+**v2.37（本次更新）**：
+- 依 M9.5 的實作更新：5.1 的核心功能與實作要點（以鍵盤操作頁面滑桿：操作中檔案操作的快速鍵不作用，焦點離開或視窗大小改變時取消）；目錄樹移除 `GoToPageDialog`，`PageSlider`、`PageSliderPreview` 的說明加上鍵盤操作；設定檔中 `slider_thumbnails` 的說明
+
+**v2.36**：
 - M9 驗收時的需求變更（負責人決定），新的節點 M9.5（第二階段，2.6）：
   - 縮圖模式以 Ctrl＋← → 切換同一層的資料夾或壓縮檔，像檔案總管一樣每一個都停
   - 跳頁改為以鍵盤操作頁面滑桿（Ctrl+G 或點頁碼），顯示與拖曳時相同的縮圖，取代跳頁的對話框；「拖曳頁面滑桿時顯示縮圖」改名為「跳頁時顯示縮圖」
