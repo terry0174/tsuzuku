@@ -592,7 +592,7 @@ tsuzuku/
 │   ├── vfs/                              # 例如 test_ContentNavigator.cpp；FakeBackend.h 為記憶體中的假後端
 │   ├── utils/                            # 例如 test_NaturalSort.cpp
 │   ├── image/                            # 例如 test_JpegDecoder.cpp、test_ImageLoader.cpp；DecoderTestSupport.h 比對測試圖片集
-│   ├── archive/                          # 例如 test_ArchiveReader.cpp、test_FilenameDecoder.cpp
+│   ├── archive/                          # 例如 test_ZipReader.cpp、test_FilenameDecoder.cpp；ZipWriter.h 在記憶體中寫出測試用的 ZIP
 │   ├── ui/                               # 例如 test_MainWindow.cpp；FakeClipboard.h 為記憶體中的剪貼簿
 │   ├── resources/                        # test_Translations.cpp：翻譯檔沒有漏翻
 │   ├── tools/                            # test_DecodeCheck.cpp
@@ -694,11 +694,25 @@ struct VfsNode {
     NodeKind kind;
     qint64 size = 0;
     QDateTime modified;  // UTC
+    // 壓縮檔內無法完整解碼的檔名：原始位元組與解碼用的編碼（例如 "Shift-JIS"），
+    // 縮圖的提示以十六進位列出；解不出來的位元組在 name 中是「�」（M9）
+    QByteArray undecoded_name;
+    QString name_encoding;
 };
 
-// 列出失敗的原因；畫面上依 kind 顯示翻譯過的文字，detail（系統的訊息）寫入記錄檔
+// 列出或讀取失敗的原因；畫面上依 kind 顯示翻譯過的文字，detail（系統或函式庫的訊息）
+// 附在下一行，也寫入記錄檔
 struct VfsError {
-    enum class Kind { NotFound, AccessDenied, NotAFolder, Unsupported, Other };
+    enum class Kind {
+        NotFound, AccessDenied, NotAFolder, NotAFile,
+        TooLarge,           // 檔案超過讀取的上限
+        Unsupported,        // 這個版本不支援的壓縮檔格式（RAR、7z、TAR 到 M17）；detail 是格式的名稱
+        Corrupt,            // 壓縮檔損毀，或根本不是壓縮檔（M9）
+        DataCorrupt,        // 壓縮檔中項目的資料損毀：CRC 錯誤、無法解壓縮、比宣告的長或短（M9）
+        Encrypted,          // 加密的項目，密碼在 M17；detail 是加密的方式（M9）
+        UnsupportedMethod,  // 不支援的壓縮方式；detail 例如 "Deflate64 (method 9)"（M9）
+        Other,
+    };
     Kind kind;
     VfsPath path;
     QString detail;
@@ -736,8 +750,8 @@ public:
     virtual ~IVfsBackend() = default;
 
     virtual VfsListing List(const VfsPath& container) = 0;  // 可能耗時，在背景執行緒呼叫
-    // 讀取檔案內容：第一階段的圖片解碼（M4）與 ImageLoader 一起加入，
-    // LoadError 在讀取階段帶著 VfsError
+    // 讀取整個檔案；超過 max_size 位元組時不讀取，回報 TooLarge。讀取失敗的 LoadError 帶著 VfsError
+    virtual VfsData Read(const VfsPath& path, qint64 max_size) = 0;
 };
 
 // 對外介面：依路徑分派給對應的後端，並提供導覽計算；沒有狀態，可從任何執行緒呼叫
@@ -757,13 +771,14 @@ public:
     std::optional<VfsPath> NextSibling(const VfsPath& location, const SortOptions& sort = {});
     std::optional<VfsPath> PreviousSibling(const VfsPath& location, const SortOptions& sort = {});
     // 封面：依名稱的自然排序取第一張圖片（不受排序方式影響）；資料夾中沒有圖片時，
-    // 往第一個子資料夾或壓縮檔找，最多兩層（壓縮檔算一層）；壓縮檔的封面規則相同（M9）
-    std::optional<VfsPath> FindCover(const VfsPath& folder);
+    // 往第一個子資料夾或壓縮檔找，最多兩層（壓縮檔算一層）；壓縮檔的封面規則相同（M9）。
+    // folder 本身無法列出時（例如損毀的壓縮檔），*error 說明原因
+    std::optional<VfsPath> FindCover(const VfsPath& folder, std::optional<VfsError>* error = nullptr);
 };
 ```
 
 - **FileSystemBackend**：以 Qt 6.8 起提供的 `QDirListing` 列出，比 `QDirIterator` 快；Windows 上大小、修改時間與隱藏屬性直接來自系統的列舉結果。`QDirListing` 與 `QDirIterator` 都不回報錯誤，無法存取的資料夾看起來和空的一樣，所以結果是空的時，再以 `std::filesystem` 確認是真的空，還是找不到、不是資料夾或拒絕存取。不顯示隱藏檔與系統檔（`Thumbs.db`、`desktop.ini`、`.DS_Store`）。讀取以 `QFile`
-- **ArchiveBackend**：透過 `ArchiveReader`（見「壓縮檔讀取器」）存取壓縮檔，把壓縮檔內的路徑整理成資料夾結構，讓壓縮檔內的子資料夾也能導覽：目錄中沒有列出的資料夾依檔案的路徑補上；路徑整理成乾淨的相對路徑（`\` 改為 `/`，去掉開頭的 `/`、磁碟代號、`.` 與 `..`）；略過 `__MACOSX/` 與 `Thumbs.db` 等系統檔；巢狀壓縮檔列為其他檔案
+- **ArchiveBackend**：透過 `ArchiveReader`（見「壓縮檔讀取器」）存取壓縮檔，把壓縮檔內的路徑整理成資料夾結構，讓壓縮檔內的子資料夾也能導覽：目錄中沒有列出的資料夾依檔案的路徑補上；路徑整理成乾淨的相對路徑（`\` 改為 `/`，去掉開頭的 `/`、磁碟代號、`.` 與 `..`）；略過 `__MACOSX/` 與 `Thumbs.db` 等系統檔；巢狀壓縮檔列為其他檔案；同一個路徑出現兩次時都保留，後面的名稱加上「 (2)」（M9）
 - **快取**：`Vfs` 快取最近列出的資料夾清單（同層計算會重複用到上一層的清單）；`ArchiveBackend` 保留最近使用的已開啟壓縮檔與其索引（LRU，最多 8 個），在縮圖模式捲動大量壓縮檔時避免重複開啟；壓縮檔的大小或修改時間改變時重新開啟，閒置約 10 秒就關閉（例如要退出隨身碟時不會被擋住）；開著的壓縮檔也能刪除、移動、重新命名（見「ZipReader」）
 - **執行緒安全**：`Vfs` 可從背景執行緒呼叫；加入快取後，內部快取以互斥鎖保護
 - **測試**：以記憶體中的假後端（`tests/vfs/FakeBackend.h`）測試導覽，可以讓某個資料夾的列出暫停，測試連續切換
@@ -980,34 +995,43 @@ public:
 | `ZipReader` | ZIP、CBZ | libzip |
 | `LibarchiveReader` | RAR、CBR、7z、CB7、TAR、CBT | libarchive |
 
-**介面**：
+**介面**（M9 實作）：
 ```cpp
-// 壓縮檔讀取介面（ZIP、RAR、7z 共用）
+// 壓縮檔的一個項目，照壓縮檔的記錄：檔名已解碼但沒有整理（可能用 `\`、以 `/` 開頭），
+// 路徑由 ArchiveBackend 整理
+struct ArchiveEntry {
+    QString name;
+    QByteArray raw_name;  // 原始位元組
+    FilenameDecoder::Encoding name_encoding = FilenameDecoder::Encoding::Utf8;
+    bool name_complete = true;  // 每個位元組都解得出來；解不出來的是 U+FFFD
+    bool folder = false;        // 資料夾的項目（名稱以 / 或 \ 結尾）
+    qint64 size = 0;            // 解壓縮後的大小，依目錄的宣告
+    QDateTime modified;         // UTC；不知道時無效
+    bool encrypted = false;
+    quint16 method = 0;         // 壓縮方式，依 ZIP 的編號
+};
+
+// 讀取一個壓縮檔（ZIP、RAR、7z 共用）：開啟時建立的索引與項目的內容。
+// 不保證執行緒安全：ArchiveBackend 同一個壓縮檔一次只在一個執行緒讀取
 class ArchiveReader {
 public:
-    struct Entry {
-        QString name;              // 解碼後的檔名（含壓縮檔內路徑）
-        QByteArray raw_name;       // 原始位元組；檔名無法解碼時供診斷使用
-        bool name_decoded = true;  // 檔名是否成功解碼
-        qint64 size = 0;
-        QDateTime modified;
-        bool encrypted = false;
-    };
-
     virtual ~ArchiveReader() = default;
-
-    virtual bool Open(const QString& archive_path, QString* error) = 0;
-    virtual QList<Entry> GetEntries() const = 0;                           // 開啟時建立的索引
-    virtual std::optional<QByteArray> Read(int index, QString* error) = 0; // 讀取並解壓縮指定項目
-    virtual void SetPassword(const QString& password) = 0;                 // 密碼保護的壓縮檔
+    virtual QString GetFormat() const = 0;                      // 例如 "ZIP"，用在訊息與記錄檔
+    virtual const QList<ArchiveEntry>& GetEntries() const = 0;  // 開啟時建立的索引
+    // entries[index] 的內容；超過 max_size 位元組時不讀取，回報 TooLarge
+    virtual VfsData Read(qsizetype index, qint64 max_size) = 0;
 };
 ```
 
+開啟：`ArchiveFactory::Open(path, options, &error)` 讀檔頭的 512 位元組選擇讀取器並開啟；RAR、7z、TAR 在 M17 之前回報不支援的格式，不認得的檔頭交給 libzip 試（例如前面接著其他資料的自解壓縮檔）。`ArchiveOptions` 是檔名編碼的兩個設定。密碼在 M17 與加密的支援一起加入。
+
 #### 4.1 ZipReader（libzip）
 
-- 開啟時讀取中央目錄建立索引，可以隨機存取任一項目
+- 開啟時讀取中央目錄建立索引，可以隨機存取任一項目；不用 `ZIP_CHECKCONS`（它一次讀取每個項目的本機標頭，大的壓縮檔很慢），libzip 讀取每個項目時仍會檢查它的本機標頭。項目數上限 100,000
 - 名稱的排序與資料夾相同（`SortNodes()`）
-- 密碼保護：以 `zip_set_default_password()` 設定密碼；密碼錯誤時回報明確的原因
+- 讀取項目：先依目錄宣告的大小檢查上限，不讀取也不配置記憶體；讀完宣告的大小後再讀一個位元組，資料必須在這裡結束（比宣告的長就是資料損毀，防範解壓縮炸彈），libzip 也在這時檢查 CRC。加密與不支援的壓縮方式在讀取之前回報（M9）
+- LZMA、XZ 的視窗限制在 256 MiB（libzip 的建置選項 `LIMIT_LZMA_WINDOW`，見 v2.34）
+- 密碼保護（M17）：以 `zip_set_default_password()` 設定密碼；密碼錯誤時回報明確的原因
 - Windows 上自行以 `CreateFileW()` 開啟（寬字元路徑，加上 `FILE_SHARE_DELETE`），再以 `zip_source_win32handle_create()` 交給 libzip：開著的壓縮檔也能刪除、移到資源回收筒、重新命名（libzip 自己開啟時只共用讀取與寫入，M9 確認）
 - libzip 的 `zip_t` 不保證執行緒安全：同一個壓縮檔的讀取以互斥鎖序列化
 
@@ -1025,8 +1049,8 @@ public:
 **處理方式**：
 1. 以 `ZIP_FL_ENC_RAW` 取得檔名的原始位元組
 2. 設定了 UTF-8 旗標、帶有 Info-ZIP 的 Unicode 路徑欄位，或本身是合法的 UTF-8 的檔名，直接採用
-3. 否則自動判斷：依一個壓縮檔的全部檔名，以 Shift-JIS（cp932）、Big5（cp950）、GBK（cp936）解碼，選出現可疑字元（半形片假名、私用區的字元、無法解碼的位元組）最少的編碼；分不出來時以設定 `archive.fallback_filename_encoding`（預設 `cp932`）優先，設定的是 cp932 時以 Big5 優先。關閉自動判斷（`archive.detect_filename_encoding`）時一律以設定的編碼解碼（M9 負責人決定；原本一律以備援編碼解碼）
-4. 解碼失敗的位元組以「�」顯示，並保留原始位元組，在錯誤清單中以十六進位顯示，方便追查（M9 先在縮圖的提示與記錄檔中顯示）
+3. 否則自動判斷：把一個壓縮檔中不是 UTF-8 的檔名（最多 1,000 個）分別以 Shift-JIS（cp932）、Big5（cp950）、GBK（cp936）解碼，加總每個字元的代價，選代價最小的編碼。代價：無法解碼的位元組 10、私用區的字元 5、控制字元 5、半形片假名 3、不常用的雙位元組字元 1；「常用」依各編碼標準的配置判斷（Shift-JIS 的符號、假名與第一水準漢字，Big5 的符號與常用字，GBK 的符號與 GB 2312 的一級漢字），不需要字頻表。分不出來時依序取設定的編碼 `archive.fallback_filename_encoding`（預設 `cp932`）、Big5、GBK、Shift-JIS。關閉自動判斷（`archive.detect_filename_encoding`）時一律以設定的編碼解碼（M9 負責人決定；原本一律以備援編碼解碼）
+4. 解碼失敗的位元組以「�」顯示（每個位元組一個，各平台相同），並保留原始位元組，在錯誤清單中以十六進位顯示，方便追查（M9 先在縮圖的提示與記錄檔中顯示）
 5. 針對單一壓縮檔改用其他編碼：延後，與「依每本書記住」的設定（M13）一起考慮（M9 負責人同意）
 
 **轉換**：Windows 使用 `MultiByteToWideChar()`，macOS、Linux 使用 iconv。
@@ -1037,13 +1061,23 @@ class FilenameDecoder {
 public:
     enum class Encoding { Utf8, ShiftJis, Big5, Gbk };
 
-    // 一個壓縮檔中不是 UTF-8 的檔名是哪一種編碼；分不出來時以 preferred 優先
+    explicit FilenameDecoder(Encoding encoding);  // macOS、Linux 上建立 iconv 的轉換器
+
+    // 以這個編碼解碼；解不出來的位元組以 U+FFFD 取代，這時 *complete 為 false
+    QString Decode(QByteArrayView raw, bool* complete = nullptr) const;
+
+    static bool IsUtf8(QByteArrayView raw);  // ASCII 也是
+    // 一個壓縮檔中不是 UTF-8 的檔名是哪一種編碼；分不出來時依序取 preferred、Big5、GBK、Shift-JIS
     static Encoding Detect(const QList<QByteArray>& names, Encoding preferred);
 
-    // 以 encoding 解碼；解不出來的位元組以 U+FFFD 取代，這時 *complete 為 false
-    static QString Decode(const QByteArray& raw, Encoding encoding, bool* complete = nullptr);
+    // 設定檔中的名稱（"cp932"、"cp950"、"cp936"），與介面上的名稱（"Shift-JIS" 等）
+    static std::optional<Encoding> FromName(QStringView name);
+    static QString NameOf(Encoding encoding);
+    static QString DisplayNameOf(Encoding encoding);
 };
 ```
+
+iconv 的編碼名稱先試 CP932、CP950、CP936，沒有時改用 SHIFT_JIS、BIG5、GBK（glibc 沒有 CP950；有些 Shift_JIS 的實作把 0x5C 當成日圓符號，所以 CP932 優先）。
 
 #### 4.4 效能與錯誤
 
@@ -1052,7 +1086,7 @@ public:
 - 快取壓縮檔的目錄結構（`ArchiveBackend` 保留最近使用的壓縮檔）
 - 延遲解壓縮（需要時才解壓縮）
 
-**錯誤**：壓縮檔損毀、不支援的壓縮方式、加密項目、密碼錯誤、檔名無法解碼，分別產生具體的 `LoadError`，不使用籠統的「無法開啟」。
+**錯誤**：`VfsError` 的種類區分壓縮檔損毀（`Corrupt`）、項目的資料損毀（`DataCorrupt`）、加密的項目（`Encrypted`）、不支援的壓縮方式（`UnsupportedMethod`）、不支援的壓縮檔格式（`Unsupported`，例如改名成 .zip 的 RAR）與太大（`TooLarge`）；讀取失敗的 `LoadError` 帶著它，介面依種類說明，不使用籠統的「無法開啟」。無法開啟的壓縮檔，縮圖是錯誤圖示，提示說明原因；只有封面讀不到時，與資料夾相同顯示系統圖示，提示封面的原因。檔名無法完整解碼不算錯誤，照常顯示，提示列出原始位元組（M9）。密碼錯誤在支援密碼時（M17）加入。
 
 ### 5. 三種檢視模式的實作（UI 模組）
 
@@ -2417,13 +2451,16 @@ class TaskScheduler {
 
 ---
 
-**文件版本**：2.34
+**文件版本**：2.35
 **最後更新**：2026-11-19
 **狀態**：第二階段開發中，進度見 [roadmap.md](roadmap.md)
 
 **更新說明**：
 
-**v2.34（本次更新）**：
+**v2.35（本次更新）**：
+- 依 M9 的實作更新：`ArchiveReader` 的介面（`ArchiveEntry`、讀取的大小上限、`ArchiveFactory` 開啟，密碼在 M17）、`ZipReader` 讀取項目的檢查、`FilenameDecoder` 的介面與判斷編碼的代價、`VfsError` 的新種類與 `VfsNode` 無法解碼的檔名、`IVfsBackend::Read()`、`FindCover()` 回報原因、壓縮檔中重複的路徑、壓縮檔錯誤的顯示方式
+
+**v2.34**：
 - libzip 以 overlay 更新到 1.12.1，LZMA、XZ 的視窗限制在 256 MiB（M9 的模糊測試發現 liblzma 會照著壓縮檔的標頭配置到 4 GiB；負責人同意）
 
 **v2.33**：
