@@ -1,7 +1,8 @@
 ﻿<#
 .SYNOPSIS
 Creates the test folders for the acceptance of M3 (docs/milestones/M3-file-browsing.md),
-M5 (docs/milestones/M5-thumbnails.md) and M7 (docs/milestones/M7-preview-mode.md).
+M5 (docs/milestones/M5-thumbnails.md), M7 (docs/milestones/M7-preview-mode.md) and M9
+(docs/milestones/M9-zip-cbz.md).
 
 .DESCRIPTION
 Creates, under -Path (default: %TEMP%\tsuzuku-test):
@@ -9,7 +10,11 @@ Creates, under -Path (default: %TEMP%\tsuzuku-test):
   sort-test     A.jpg, B.jpg, C.jpg with different dates and sizes
   unicode       Japanese, Chinese, Korean and emoji names
   images        001.jpg to 003.jpg
-  archives      sample.zip and sample.cbz
+  archives      ZIP archives named for what they test: names in Shift-JIS,
+                Big5, GBK and UTF-8, folders inside, an outer folder, a .cbz;
+                damaged, a RAR renamed .zip, an unsupported compression
+                method, encrypted pages, a wrong checksum, names that cannot
+                be decoded
   empty         an empty folder
   no-access     a folder the current user may not list (NTFS only)
   10000-files   10,000 files, for the speed of listing
@@ -19,15 +24,24 @@ Creates, under -Path (default: %TEMP%\tsuzuku-test):
   10000-images  10,000 hard links to those pages (NTFS only), for scrolling
   covers        folder covers: each folder's name says what it should show
   volumes       第01卷 (10 pages), 第02卷 (8) and 第03卷 (6), the pages labelled
-                volume-page (2-05); between the first two, a folder without
-                images and an archive, which turning pages passes over
+                volume-page (2-05); between the first two, a folder and an
+                archive without images, which turning pages passes over
   sizes         tall.jpg, wide.jpg, small.jpg, huge.jpg (6000 x 9000) and
                 broken.jpg, for the display modes, zooming and the error
                 placeholder: squares of 400 pixels with their position
   delete        001.jpg to 003.jpg, to delete and put back in the preview mode
+  archive-volumes  第01卷.zip (6 pages), 第02卷 (a folder, 5) and 第03卷.zip (4),
+                labelled volume-page; between the first two, an archive
+                without images and a damaged one, which turning pages passes
+                over
+  archive-pages.zip  the 1,000 pages of 1000-images, deflated, for the speed
+                of turning pages in an archive
+  100-archives  100 archives of 5 pages from 1000-images, for the speed of
+                the archives' covers
 The files of the M3 folders are placeholders, not real images: their
-thumbnails fail, as empty files. -PagesOnly creates 1000-images only, for
-timing on another drive (for example a hard disk).
+thumbnails fail, as empty files. The archives take about 0.8 GB besides the
+1.2 GB of 1000-images. -PagesOnly creates 1000-images only, for timing on
+another drive (for example a hard disk).
 Running it again replaces the folders. -Remove deletes everything it created.
 The script only deletes a folder that has its marker file, so a mistyped
 -Path cannot delete anything else.
@@ -221,6 +235,238 @@ function New-Pages {
     return $folder
 }
 
+# ZIP archives (M9) are written by TsuzukuTest.Zip, compiled below. Like
+# tests/archive/ZipWriter.h, it writes what other tools would not: names in
+# any encoding with or without the UTF-8 flag, compression methods no reader
+# supports, the encryption flag on data that is not encrypted, wrong checksums.
+$zipWriterSource = @'
+using System;
+using System.IO;
+using System.IO.Compression;
+
+namespace TsuzukuTest
+{
+    // An entry of an archive.
+    public class ZipItem
+    {
+        public byte[] Name;        // as stored; ending with '/' for a folder
+        public byte[] Data;        // the content; null to read File
+        public string File;
+        public ushort Method = 8;  // 0: stored, 8: deflated; other methods store the data as it is
+        public bool Utf8;          // general purpose bit 11: the name is UTF-8
+        public bool Encrypted;     // bit 0, and 12 bytes in front of the data, not really encrypted
+        public bool WrongCrc;      // a CRC-32 that does not match the content
+    }
+
+    public static class Zip
+    {
+        static readonly uint[] crcTable = MakeCrcTable();
+
+        // 2024-05-06 07:08:10 in MS-DOS format.
+        const ushort DosTime = (7 << 11) | (8 << 5) | (10 / 2);
+        const ushort DosDate = ((2024 - 1980) << 9) | (5 << 5) | 6;
+
+        static uint[] MakeCrcTable()
+        {
+            uint[] table = new uint[256];
+            for (uint n = 0; n < 256; n++)
+            {
+                uint c = n;
+                for (int k = 0; k < 8; k++)
+                {
+                    c = (c & 1) != 0 ? 0xEDB88320u ^ (c >> 1) : c >> 1;
+                }
+                table[n] = c;
+            }
+            return table;
+        }
+
+        static uint Crc32(byte[] data)
+        {
+            uint crc = 0xFFFFFFFFu;
+            for (int i = 0; i < data.Length; i++)
+            {
+                crc = crcTable[(crc ^ data[i]) & 0xFF] ^ (crc >> 8);
+            }
+            return crc ^ 0xFFFFFFFFu;
+        }
+
+        static byte[] Deflate(byte[] data)
+        {
+            using (MemoryStream output = new MemoryStream())
+            {
+                using (DeflateStream deflate = new DeflateStream(output, CompressionLevel.Fastest, true))
+                {
+                    deflate.Write(data, 0, data.Length);
+                }
+                return output.ToArray();
+            }
+        }
+
+        // Writes the archive at path, the entries in their order. No ZIP64:
+        // under 4 GB.
+        public static void Write(string path, ZipItem[] items)
+        {
+            using (FileStream file = new FileStream(path, FileMode.Create, FileAccess.Write))
+            using (MemoryStream directory = new MemoryStream())
+            {
+                BinaryWriter writer = new BinaryWriter(file);
+                BinaryWriter central = new BinaryWriter(directory);
+                foreach (ZipItem item in items)
+                {
+                    byte[] data = item.Data != null ? item.Data : System.IO.File.ReadAllBytes(item.File);
+                    uint crc = Crc32(data);
+                    if (item.WrongCrc)
+                    {
+                        crc ^= 0xFFFFFFFFu;
+                    }
+                    byte[] stored = item.Method == 8 ? Deflate(data) : data;
+                    if (item.Encrypted)
+                    {
+                        byte[] withHeader = new byte[stored.Length + 12];
+                        Buffer.BlockCopy(stored, 0, withHeader, 12, stored.Length);
+                        stored = withHeader;
+                    }
+                    if (file.Position + stored.Length > uint.MaxValue)
+                    {
+                        throw new IOException(path + ": over 4 GB, which needs ZIP64");
+                    }
+                    ushort flags = (ushort)((item.Encrypted ? 0x0001 : 0) | (item.Utf8 ? 0x0800 : 0));
+                    uint offset = (uint)file.Position;
+                    bool folder = item.Name.Length > 0 && item.Name[item.Name.Length - 1] == (byte)'/';
+
+                    writer.Write(0x04034b50u);
+                    writer.Write((ushort)20);
+                    writer.Write(flags);
+                    writer.Write(item.Method);
+                    writer.Write(DosTime);
+                    writer.Write(DosDate);
+                    writer.Write(crc);
+                    writer.Write((uint)stored.Length);
+                    writer.Write((uint)data.Length);
+                    writer.Write((ushort)item.Name.Length);
+                    writer.Write((ushort)0);
+                    writer.Write(item.Name);
+                    writer.Write(stored);
+
+                    central.Write(0x02014b50u);
+                    central.Write((ushort)20);  // made by: MS-DOS, 2.0
+                    central.Write((ushort)20);  // needed
+                    central.Write(flags);
+                    central.Write(item.Method);
+                    central.Write(DosTime);
+                    central.Write(DosDate);
+                    central.Write(crc);
+                    central.Write((uint)stored.Length);
+                    central.Write((uint)data.Length);
+                    central.Write((ushort)item.Name.Length);
+                    central.Write((ushort)0);  // extra field
+                    central.Write((ushort)0);  // comment
+                    central.Write((ushort)0);  // disk
+                    central.Write((ushort)0);  // internal attributes
+                    central.Write(folder ? 0x10u : 0u);  // external: MS-DOS folder
+                    central.Write(offset);
+                    central.Write(item.Name);
+                }
+                writer.Flush();
+                central.Flush();
+                uint directoryOffset = (uint)file.Position;
+                directory.Position = 0;
+                directory.CopyTo(file);
+                writer.Write(0x06054b50u);
+                writer.Write((ushort)0);
+                writer.Write((ushort)0);
+                writer.Write((ushort)items.Length);
+                writer.Write((ushort)items.Length);
+                writer.Write((uint)directory.Length);
+                writer.Write(directoryOffset);
+                writer.Write((ushort)0);
+                writer.Flush();
+            }
+        }
+    }
+}
+'@
+
+# The encodings of the names in the archives.
+$encodings = @{
+    'utf-8' = New-Object System.Text.UTF8Encoding $false
+    'shift-jis' = [System.Text.Encoding]::GetEncoding(932)
+    'big5' = [System.Text.Encoding]::GetEncoding(950)
+    'gbk' = [System.Text.Encoding]::GetEncoding(936)
+}
+
+# An entry of an archive: the name in $Encoding, or bytes as they are; the
+# content from $Data or $File. A name in UTF-8 that is not ASCII gets the
+# UTF-8 flag, as 7-Zip writes it.
+function New-ZipItem {
+    param(
+        $Name,
+        [byte[]]$Data = $null,
+        [string]$File = '',
+        [string]$Encoding = 'utf-8',
+        [int]$Method = 8,
+        [switch]$Encrypted,
+        [switch]$WrongCrc
+    )
+    $item = New-Object TsuzukuTest.ZipItem
+    if ($Name -is [byte[]]) {
+        $item.Name = $Name
+    } else {
+        $item.Name = $encodings[$Encoding].GetBytes($Name)
+        $item.Utf8 = ($Encoding -eq 'utf-8') -and ($Name -match '[^\x00-\x7F]')
+    }
+    if ($null -ne $Data) {
+        $item.Data = $Data
+    } elseif ($File) {
+        $item.File = $File
+    } else {
+        $item.Data = New-Object byte[] 0
+        $Method = 0
+    }
+    $item.Method = $Method
+    $item.Encrypted = [bool]$Encrypted
+    $item.WrongCrc = [bool]$WrongCrc
+    return $item
+}
+
+function Write-Zip([string]$File, [object[]]$Items) {
+    [TsuzukuTest.Zip]::Write($File, [TsuzukuTest.ZipItem[]]$Items)
+}
+
+# A damaged archive: the first half of one, without its central directory.
+function Write-DamagedZip([string]$File, [object[]]$Items) {
+    Write-Zip $File $Items
+    $stream = [System.IO.File]::Open($File, [System.IO.FileMode]::Open)
+    try {
+        $stream.SetLength([long][math]::Floor($stream.Length / 2))
+    } finally {
+        $stream.Dispose()
+    }
+}
+
+# An archive with a text file only: no images, so no cover, and turning pages
+# passes over it.
+function New-ArchiveWithoutImages([string]$File) {
+    Write-Zip $File @(New-ZipItem '說明.txt' -Data ($encodings['utf-8'].GetBytes('這個壓縮檔沒有圖片')))
+}
+
+# A page (New-Page) as the bytes of a JPEG file, for an archive.
+function Get-PageBytes([int]$Number, [string]$Label) {
+    $file = Join-Path $Path '.page.jpg'
+    New-Page $file $Number $Label
+    $bytes = [System.IO.File]::ReadAllBytes($file)
+    Remove-Item -LiteralPath $file
+    return , $bytes
+}
+
+# An entry with a page drawn for it, labelled $Label.
+$pageNumber = 200
+function New-PageItem([string]$Name, [string]$Label, [string]$Encoding = 'utf-8') {
+    $script:pageNumber++
+    return New-ZipItem $Name -Data (Get-PageBytes $script:pageNumber $Label) -Encoding $Encoding
+}
+
 Remove-TestFolders
 if ($Remove) {
     Write-Host "Removed $Path"
@@ -236,6 +482,7 @@ if ($PagesOnly) {
     Write-Host "Delete them with: powershell -ExecutionPolicy Bypass -File scripts\make-test-folders.ps1 -Path `"$Path`" -Remove"
     return
 }
+Add-Type -TypeDefinition $zipWriterSource
 # Access control and hard links need NTFS (not FAT or exFAT).
 $ntfs = (New-Object System.IO.DriveInfo ([System.IO.Path]::GetPathRoot((Resolve-Path $Path).Path))).DriveFormat -eq 'NTFS'
 
@@ -264,12 +511,74 @@ foreach ($name in '001.jpg', '002.jpg', '003.jpg') {
     New-TestFile (Join-Path $folder $name)
 }
 
+# archives (M9): each archive's name says what it tests. The pages are
+# labelled for their archive (JP-1: the first page of the Japanese one). The
+# names start with numbers, so that the first page is the cover.
+Write-Host 'Drawing the archives'
 $folder = New-Folder 'archives'
-$page = Join-Path $folder '001.jpg'
-New-TestFile $page 16
-Compress-Archive -LiteralPath $page -DestinationPath (Join-Path $folder 'sample.zip')
-Copy-Item -LiteralPath (Join-Path $folder 'sample.zip') -Destination (Join-Path $folder 'sample.cbz')
-Remove-Item -LiteralPath $page
+Write-Zip (Join-Path $folder '日文（Shift-JIS）.zip') @(
+    (New-PageItem '01 表紙.jpg' 'JP-1' 'shift-jis'),
+    (New-PageItem '02 目次.jpg' 'JP-2' 'shift-jis'),
+    (New-PageItem '03 第1話 はじまり.jpg' 'JP-3' 'shift-jis'),
+    (New-PageItem '04 あとがき.jpg' 'JP-4' 'shift-jis'))
+Write-Zip (Join-Path $folder '中文（Big5）.zip') @(
+    (New-PageItem '01 封面.jpg' 'TW-1' 'big5'),
+    (New-PageItem '02 第001頁.jpg' 'TW-2' 'big5'),
+    (New-PageItem '03 第002頁.jpg' 'TW-3' 'big5'),
+    (New-PageItem '04 後記.jpg' 'TW-4' 'big5'))
+Write-Zip (Join-Path $folder '簡體中文（GBK）.zip') @(
+    (New-PageItem '01 封面.jpg' 'CN-1' 'gbk'),
+    (New-PageItem '02 第001页.jpg' 'CN-2' 'gbk'),
+    (New-PageItem '03 第002页.jpg' 'CN-3' 'gbk'),
+    (New-PageItem '04 后记.jpg' 'CN-4' 'gbk'))
+Write-Zip (Join-Path $folder 'UTF-8.zip') @(
+    (New-PageItem '01 表紙.jpg' 'U8-1'),
+    (New-PageItem '02 中文.jpg' 'U8-2'),
+    (New-PageItem '03 한국어.jpg' 'U8-3'),
+    (New-PageItem '04 Ünïcödé.jpg' 'U8-4'))
+$cbz = @((New-PageItem '001.jpg' 'CBZ-1'), (New-PageItem '002.jpg' 'CBZ-2'), (New-PageItem '003.jpg' 'CBZ-3'))
+Write-Zip (Join-Path $folder 'CBZ.cbz') $cbz
+# Folders with their own entries, as most tools write them.
+Write-Zip (Join-Path $folder '有子資料夾.zip') @(
+    (New-ZipItem '第1話/'),
+    (New-PageItem '第1話/001.jpg' '1-01'),
+    (New-PageItem '第1話/002.jpg' '1-02'),
+    (New-PageItem '第1話/003.jpg' '1-03'),
+    (New-ZipItem '第2話/'),
+    (New-PageItem '第2話/001.jpg' '2-01'),
+    (New-PageItem '第2話/002.jpg' '2-02'),
+    (New-PageItem '第2話/003.jpg' '2-03'))
+# The outer folder only in the paths of the pages.
+Write-Zip (Join-Path $folder '有外層資料夾.zip') @(
+    (New-PageItem '某漫畫 第01卷/001.jpg' 'OUT-1'),
+    (New-PageItem '某漫畫 第01卷/002.jpg' 'OUT-2'),
+    (New-PageItem '某漫畫 第01卷/003.jpg' 'OUT-3'))
+# The ones that fail. The pages that cannot be read come first: the cover
+# then says why.
+Write-DamagedZip (Join-Path $folder '損毀.zip') $cbz
+[System.IO.File]::WriteAllBytes((Join-Path $folder 'RAR 改名.zip'),
+    [byte[]](@(0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x01, 0x00) + @(0x33) * 200))
+$page = $cbz[0].Data
+Write-Zip (Join-Path $folder '不支援的壓縮方式.zip') @(
+    (New-ZipItem '001.jpg' -Data $page -Method 9),
+    (New-ZipItem '002.jpg' -Data $page -Method 9),
+    (New-PageItem '003.jpg' 'M-3'))
+Write-Zip (Join-Path $folder '加密.zip') @(
+    (New-ZipItem '001.jpg' -Data $page -Encrypted),
+    (New-ZipItem '002.jpg' -Data $page -Encrypted),
+    (New-PageItem '003.jpg' 'ENC-3'))
+Write-Zip (Join-Path $folder '資料損毀.zip') @(
+    (New-ZipItem '001.jpg' -Data $page -WrongCrc),
+    (New-PageItem '002.jpg' 'CRC-2'),
+    (New-PageItem '003.jpg' 'CRC-3'))
+# Names with bytes that are not Shift-JIS, Big5 or GBK (0x81 0x20); the rest
+# of the names make the archive Shift-JIS.
+$sjis = $encodings['shift-jis']
+$bad = [byte[]](0x81, 0x20)
+Write-Zip (Join-Path $folder '檔名無法解碼.zip') @(
+    (New-PageItem '01 表紙.jpg' 'BAD-1' 'shift-jis'),
+    (New-ZipItem ([byte[]]($sjis.GetBytes('02 ページ') + $bad + $sjis.GetBytes('.jpg'))) -Data (Get-PageBytes 290 'BAD-2')),
+    (New-ZipItem ([byte[]]($sjis.GetBytes('03 ') + $bad + $sjis.GetBytes('あ.jpg'))) -Data (Get-PageBytes 291 'BAD-3')))
 
 New-Folder 'empty' | Out-Null
 
@@ -331,15 +640,22 @@ Copy-Page 7 '7 沒有封面（第一張損毀，提示說明原因）\001.jpg'
 # A JPEG header, then noise.
 [System.IO.File]::WriteAllBytes((Join-Path $covers '7 沒有封面（第一張損毀，提示說明原因）\000.jpg'),
     [byte[]](@(0xFF, 0xD8, 0xFF, 0xE0) + @(0x33) * 200))
-$folder = Join-Path $covers '8 沒有封面（只有壓縮檔，M9 起才有）'
+# 8 and 第05卷.zip: archives without images, as before M9 (M5: the system's
+# icon); 10: the cover in an archive (M9).
+$folder = Join-Path $covers '8 沒有封面（只有沒有圖片的壓縮檔）'
 New-Item -ItemType Directory -Path $folder | Out-Null
-Copy-Item -LiteralPath (Join-Path $Path 'archives\sample.zip') -Destination (Join-Path $folder '第1卷.zip')
+New-ArchiveWithoutImages (Join-Path $folder '第1卷.zip')
 Copy-Page 10 '9 封面是 002（自然排序：2 在 10 之前）\10.jpg'
 Copy-Page 2 '9 封面是 002（自然排序：2 在 10 之前）\2.jpg'
-Copy-Item -LiteralPath (Join-Path $Path 'archives\sample.zip') -Destination (Join-Path $covers '第05卷.zip')
+$folder = Join-Path $covers '10 封面是 006（在壓縮檔中）'
+New-Item -ItemType Directory -Path $folder | Out-Null
+Write-Zip (Join-Path $folder '第1卷.zip') @(
+    (New-ZipItem '006.jpg' -File (Join-Path $pages '0006.jpg')),
+    (New-ZipItem '007.jpg' -File (Join-Path $pages '0007.jpg')))
+New-ArchiveWithoutImages (Join-Path $covers '第05卷.zip')
 
 # volumes: three volumes; between the first two (the names sort there, being
-# 第01卷 and more), a folder without images and an archive, which turning the
+# 第01卷 and more), a folder and an archive without images, which turning the
 # pages passes over (M7).
 Write-Host 'Drawing volumes and sizes'
 $volumes = New-Folder 'volumes'
@@ -354,7 +670,7 @@ foreach ($volume in @(@(1, 10), @(2, 8), @(3, 6))) {
 $folder = Join-Path $volumes '第01卷 番外篇（沒有圖片）'
 New-Item -ItemType Directory -Path $folder | Out-Null
 New-TestFile (Join-Path $folder '說明.txt') 10
-Copy-Item -LiteralPath (Join-Path $Path 'archives\sample.zip') -Destination (Join-Path $volumes '第01卷 特典.zip')
+New-ArchiveWithoutImages (Join-Path $volumes '第01卷 特典.zip')
 
 # sizes: the display modes, zooming a large image, and the error placeholder
 # (M7). broken.jpg is first by name: the pages after it still turn.
@@ -371,6 +687,40 @@ $folder = New-Folder 'delete'
 for ($i = 1; $i -le 3; $i++) {
     Copy-Item -LiteralPath (Join-Path $pages ('{0:D4}.jpg' -f $i)) `
         -Destination (Join-Path $folder ('{0:D3}.jpg' -f $i))
+}
+
+# archive-volumes (M9): 第01卷.zip, 第02卷 (a folder) and 第03卷.zip, the pages
+# labelled volume-page. Between the first two, an archive without images and
+# a damaged one, which turning pages passes over. Their names go on from
+# 第01卷 with a Chinese character, which sorts after the '.' of 第01卷.zip
+# (a space may sort before it).
+Write-Host 'Drawing archive-volumes'
+$archiveVolumes = New-Folder 'archive-volumes'
+Write-Zip (Join-Path $archiveVolumes '第01卷.zip') @(1..6 | ForEach-Object {
+    New-ZipItem ('{0:D3}.jpg' -f $_) -Data (Get-PageBytes (400 + $_) ('1-{0:D2}' -f $_)) })
+$folder = Join-Path $archiveVolumes '第02卷'
+New-Item -ItemType Directory -Path $folder | Out-Null
+for ($page = 1; $page -le 5; $page++) {
+    New-Page (Join-Path $folder ('{0:D3}.jpg' -f $page)) (500 + $page) ('2-{0:D2}' -f $page)
+}
+Write-Zip (Join-Path $archiveVolumes '第03卷.zip') @(1..4 | ForEach-Object {
+    New-ZipItem ('{0:D3}.jpg' -f $_) -Data (Get-PageBytes (600 + $_) ('3-{0:D2}' -f $_)) })
+New-ArchiveWithoutImages (Join-Path $archiveVolumes '第01卷特典（沒有圖片）.zip')
+Write-DamagedZip (Join-Path $archiveVolumes '第01卷番外（損毀）.zip') $cbz
+
+# archive-pages.zip (M9): the pages of 1000-images, deflated, for the speed of
+# turning pages in an archive against the same pages in a folder.
+Write-Host 'Writing archive-pages.zip and 100-archives'
+Write-Zip (Join-Path $Path 'archive-pages.zip') @(1..1000 | ForEach-Object {
+    $name = '{0:D4}.jpg' -f $_
+    New-ZipItem $name -File (Join-Path $pages $name) })
+
+# 100-archives (M9): 第001卷.zip to 第100卷.zip, 5 pages each (001, 011, 021...
+# on the covers), for the speed of the archives' covers.
+$folder = New-Folder '100-archives'
+for ($i = 1; $i -le 100; $i++) {
+    Write-Zip (Join-Path $folder ('第{0:D3}卷.zip' -f $i)) @(1..5 | ForEach-Object {
+        New-ZipItem ('{0:D3}.jpg' -f $_) -File (Join-Path $pages ('{0:D4}.jpg' -f (10 * ($i - 1) + $_))) })
 }
 
 Write-Host "Created the test folders in $Path"
