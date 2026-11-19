@@ -38,6 +38,7 @@
 #include <QUrl>
 #include <QWheelEvent>
 
+#include "../archive/ZipWriter.h"
 #include "../image/TestImages.h"
 #include "core/AppPaths.h"
 #include "core/Settings.h"
@@ -130,7 +131,7 @@ private slots:
     void bringToFront_minimized_isRestoredAndActive();
     void navigationActions_afterNavigating_followTheHistory();
     void activate_folder_entersIt();
-    void activate_archive_saysNotSupportedYet();
+    void activate_archive_entersIt();
     void activate_image_showsItInThePreviewMode();
     void previewMode_leaving_returnsToTheThumbnailsWithTheImageSelected_data();
     void previewMode_leaving_returnsToTheThumbnailsWithTheImageSelected();
@@ -187,7 +188,9 @@ private slots:
     void openPaths_folder_showsIt();
     void openPaths_image_showsItInThePreviewMode();
     void openPaths_folderInThePreviewMode_showsItInTheThumbnails();
-    void openPaths_archive_selectsItAndSaysNotSupportedYet();
+    void openPaths_archive_entersIt();
+    void openPaths_archiveWithPages_listsThem();
+    void openPaths_imageInArchive_showsItInThePreview();
     void openPaths_missingPath_showsError();
     void openPaths_several_opensFirst();
     void openActions_default_haveShortcuts();
@@ -1116,17 +1119,21 @@ void TestMainWindow::activate_folder_entersIt()
     QCOMPARE(window.GetNavigator().GetLocation().host, Data(QStringLiteral("作品A/第1話")));
 }
 
-void TestMainWindow::activate_archive_saysNotSupportedYet()
+void TestMainWindow::activate_archive_entersIt()
 {
+    // Entered as a folder is (M9). The test data's archive is no archive at
+    // all: it is entered, and says why it cannot be opened.
     MainWindow window(*settings_, paths_);
     NavigateAndWait(window, Data(QStringLiteral("作品A")));
     QListView* list = List(window);
     list->setCurrentIndex(list->model()->index(1, 0));  // 第2卷.zip
     ShowWithFocusInList(window);
+    QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
     QTest::keyClick(list, Qt::Key_Return);
-    QCOMPARE(window.statusBar()->currentMessage(),
-             QStringLiteral("Opening archives is not supported yet"));
-    QCOMPARE(window.GetNavigator().GetLocation().host, Data(QStringLiteral("作品A")));
+    QVERIFY(ready.wait());
+    QCOMPARE(window.GetNavigator().GetLocation(),
+             (VfsPath{Data(QStringLiteral("作品A/第2卷.zip")), QString()}));
+    QCOMPARE(MessageText(window), QStringLiteral("Cannot open this archive"));
 }
 
 void TestMainWindow::EnterPreviewAt(MainWindow& window, int row)
@@ -2338,15 +2345,56 @@ void TestMainWindow::openPaths_folderInThePreviewMode_showsItInTheThumbnails()
     QCOMPARE(window.GetNavigator().GetLocation().host, Data(QStringLiteral("作品A/第1話")));
 }
 
-void TestMainWindow::openPaths_archive_selectsItAndSaysNotSupportedYet()
+void TestMainWindow::openPaths_archive_entersIt()
 {
+    // From the command line or dropped: as a folder, in the thumbnails (M9).
     MainWindow window(*settings_, paths_);
     OpenAndWait(window, {Data(QStringLiteral("作品A/第2卷.zip"))});
-    QCOMPARE(window.GetNavigator().GetLocation().host, Data(QStringLiteral("作品A")));
+    QCOMPARE(window.GetNavigator().GetLocation(),
+             (VfsPath{Data(QStringLiteral("作品A/第2卷.zip")), QString()}));
+    QVERIFY(!window.IsPreviewMode());
+}
+
+void TestMainWindow::openPaths_archiveWithPages_listsThem()
+{
+    const QString zip = Data(QStringLiteral("第01卷.cbz"));
+    QFile file(zip);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    file.write(test::WriteZip({test::ZipEntry{.name = "002.jpg", .data = "2"},
+                               test::ZipEntry{.name = "001.jpg", .data = "1"},
+                               test::ZipEntry{.name = "第1話/003.jpg", .data = "3"}}));
+    file.close();
+    MainWindow window(*settings_, paths_);
+    OpenAndWait(window, {zip});
+    QStringList names;
+    for (const VfsNode& node : window.GetNavigator().GetItems()) {
+        names << node.name;
+    }
+    QCOMPARE(names, (QStringList{QStringLiteral("第1話"), QStringLiteral("001.jpg"),
+                                 QStringLiteral("002.jpg")}));
+    QVERIFY(window.windowTitle().contains(QStringLiteral("第01卷.cbz")));
+    // Up: the folder it is in, with the archive selected.
+    QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
+    QVERIFY(window.GetNavigator().GoUp());
+    QVERIFY(ready.wait());
     QCOMPARE(window.findChild<ThumbnailPanel*>()->GetCurrentNode()->name,
-             QStringLiteral("第2卷.zip"));
-    QCOMPARE(window.statusBar()->currentMessage(),
-             QStringLiteral("Opening archives is not supported yet"));
+             QStringLiteral("第01卷.cbz"));
+}
+
+void TestMainWindow::openPaths_imageInArchive_showsItInThePreview()
+{
+    const QString zip = Data(QStringLiteral("第01卷.zip"));
+    QFile file(zip);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    file.write(test::WriteZip({test::ZipEntry{.name = "001.jpg", .data = "1"},
+                               test::ZipEntry{.name = "002.jpg", .data = "2"}}));
+    file.close();
+    MainWindow window(*settings_, paths_);
+    const VfsPath page{zip, QStringLiteral("002.jpg")};
+    OpenAndWait(window, {page.ToDisplayString()});
+    QVERIFY(window.IsPreviewMode());
+    QCOMPARE(Preview(window)->GetPagePath(), page);
+    QCOMPARE(window.GetNavigator().GetLocation(), (VfsPath{zip, QString()}));
 }
 
 void TestMainWindow::openPaths_missingPath_showsError()

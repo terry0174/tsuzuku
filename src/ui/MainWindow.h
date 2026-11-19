@@ -11,6 +11,7 @@
 #include "diagnostics/ErrorCenter.h"
 #include "diagnostics/LogLevel.h"
 #include "image/ImageLoader.h"
+#include "vfs/ArchiveBackend.h"
 #include "vfs/ContentNavigator.h"
 #include "vfs/FileSystemBackend.h"
 #include "vfs/Vfs.h"
@@ -234,7 +235,8 @@ private:
     Settings& settings_;
     const AppPaths& paths_;
     FileSystemBackend file_system_;
-    Vfs vfs_{file_system_};
+    ArchiveBackend archives_;
+    Vfs vfs_{file_system_, archives_};
     ContentNavigator navigator_{vfs_};
     // The scheduler waits for its tasks when destroyed: declared after what
     // they use (the loader and the file system, the file actions to which the

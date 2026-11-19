@@ -555,6 +555,7 @@ void ThumbnailPanel::OnItemsReady()
     if (const std::optional<VfsError> error = navigator_.GetError()) {
         model_->SetNodes({});
         QString reason;
+        bool with_detail = false;  // the library's or system's message too
         switch (error->kind) {
             case VfsError::Kind::NotFound:
                 reason = tr("Not found");
@@ -566,23 +567,36 @@ void ThumbnailPanel::OnItemsReady()
                 reason = tr("Not a folder");
                 break;
             case VfsError::Kind::Unsupported:
-                reason = tr("Not supported yet");
+                // The detail is the archive's format (RAR, 7z, TAR: M17).
+                reason = error->detail.isEmpty()
+                             ? tr("Not supported yet")
+                             : tr("Archive format not supported (%1)").arg(error->detail);
+                break;
+            case VfsError::Kind::Corrupt:
+                reason = tr("Corrupt archive");
+                with_detail = true;
+                break;
+            case VfsError::Kind::TooLarge:
+                reason = tr("Too large");
+                with_detail = true;
                 break;
             case VfsError::Kind::NotAFile:  // not from listing
-            case VfsError::Kind::TooLarge:
-            case VfsError::Kind::Corrupt:
             case VfsError::Kind::DataCorrupt:
             case VfsError::Kind::Encrypted:
             case VfsError::Kind::UnsupportedMethod:
             case VfsError::Kind::Other:
                 reason = tr("Cannot read");
+                with_detail = true;
                 break;
         }
         QString detail = tr("%1: %2").arg(reason, error->path.ToDisplayString());
-        if (error->kind == VfsError::Kind::Other && !error->detail.isEmpty()) {
+        if (with_detail && !error->detail.isEmpty()) {
             detail += u'\n' + error->detail;
         }
-        ShowMessage(tr("Cannot open this folder"), detail);
+        const bool archive = error->path.inner.isEmpty() &&
+                             KindFromFileName(error->path.GetName()) == NodeKind::Archive;
+        ShowMessage(archive ? tr("Cannot open this archive") : tr("Cannot open this folder"),
+                    detail);
         emit SelectionChanged();
         if (first_screen_pending_) {
             FinishFirstScreen();

@@ -42,6 +42,8 @@ private slots:
     void itemsReady_withSelection_selectsAndScrollsToIt();
     void itemsReady_emptyFolder_showsEmptyMessage();
     void itemsReady_listingFailed_showsReasonAndPath();
+    void itemsReady_archiveCannotBeOpened_saysWhy_data();
+    void itemsReady_archiveCannotBeOpened_saysWhy();
     void locationChanged_slowListing_showsLoadingMessage();
     void showWelcome_noLocation_showsPrompt();
     void doubleClick_onItem_emitsItemActivated();
@@ -313,6 +315,27 @@ void TestThumbnailPanel::itemsReady_listingFailed_showsReasonAndPath()
              qPrintable(Detail()->text()));
     // The reason can be selected and copied.
     QVERIFY(Detail()->textInteractionFlags() & Qt::TextSelectableByMouse);
+}
+
+void TestThumbnailPanel::itemsReady_archiveCannotBeOpened_saysWhy_data()
+{
+    QTest::addColumn<VfsError::Kind>("kind");
+    QTest::addColumn<QString>("reason");
+    // The fake gives "fake" as the detail: the format, for Unsupported.
+    QTest::newRow("corrupt") << VfsError::Kind::Corrupt << QStringLiteral("Corrupt archive");
+    QTest::newRow("unsupported") << VfsError::Kind::Unsupported
+                                 << QStringLiteral("Archive format not supported (fake)");
+}
+
+void TestThumbnailPanel::itemsReady_archiveCannotBeOpened_saysWhy()
+{
+    QFETCH(VfsError::Kind, kind);
+    QFETCH(QString, reason);
+    const QString archive = work_ + QStringLiteral("/第02卷.cbz");
+    backend_->SetError(archive, kind);
+    NavigateAndWait(archive);
+    QCOMPARE(Message()->text(), QStringLiteral("Cannot open this archive"));
+    QVERIFY2(Detail()->text().startsWith(reason), qPrintable(Detail()->text()));
 }
 
 void TestThumbnailPanel::locationChanged_slowListing_showsLoadingMessage()

@@ -170,7 +170,7 @@ libzip（1.11.4）已在 vcpkg 的相依套件中，M9 不需要新增或更新�
 - [x] 3. **`ArchiveBackend`**：列出壓縮檔內的資料夾（補上目錄中沒有列出的資料夾）、讀取、保留與閒置時關閉、檔案改變時重新開啟、同一個壓縮檔依序讀取（要加的測試：`test_ArchiveBackend`）
 - [x] 4. **整合到 `Vfs`**：交給對應的後端、`Parse()` 找出壓縮檔的邊界、`FindCover()` 包含壓縮檔、預覽模式的下一卷包含壓縮檔（M7 的規則）（要加的測試：`test_Vfs`、`test_VfsTypes`，以假後端）
 - [x] 5. **在背景找下一個資料夾**（M7-R5）：`ContentNavigator`、`PreviewPanel`（要加的測試：`test_ContentNavigator`：找的期間不重複找、找到後前往、找不到時的訊號、找的期間位置改變時丟棄結果；`test_PreviewPanel`）
-- [ ] 6. **開啟壓縮檔**：縮圖模式、命令列與拖放都進入壓縮檔；壓縮檔內的圖片以預覽模式開啟；上一層選取壓縮檔；無法開啟時的說明（要加的測試：`test_MainWindow`、`test_ThumbnailPanel`）
+- [x] 6. **開啟壓縮檔**：縮圖模式、命令列與拖放都進入壓縮檔；壓縮檔內的圖片以預覽模式開啟；上一層選取壓縮檔；無法開啟時的說明（要加的測試：`test_MainWindow`、`test_ThumbnailPanel`）
 - [ ] 7. **封面**：壓縮檔與壓縮檔內資料夾的封面、壓縮檔的標示；資料夾往壓縮檔找封面（要加的測試：`test_ThumbnailService`、`test_ThumbnailDelegate`、`test_Vfs`）
 - [ ] 8. **錯誤的說明**：新的 `VfsError` 種類、`ErrorText`、縮圖的提示、預覽的錯誤佔位畫面、檔名無法解碼的提示（要加的測試：`test_ErrorText`、`test_ThumbnailModel`、`test_PreviewPanel`）
 - [ ] 9. **壓縮檔內項目的檔案操作**（M6-R2）（要加的測試：`test_FileActions`）
@@ -260,6 +260,12 @@ libzip（1.11.4）已在 vcpkg 的相依套件中，M9 不需要新增或更新�
     - 預覽模式：找的期間停在目前這一頁；超過「讀取中」的等待時間（與讀取頁面相同）顯示「讀取中…」；翻頁（例如往回翻）或回到縮圖模式時取消；找不到時才提示「這是最後一個資料夾」（「這是第一個資料夾」）
     - 既有的測試改為等待背景的結果（交付時列出，請負責人確認）：`test_ContentNavigator` 的 `goToFolderWithImages_series_passesTheOthersAndStopsAtTheEnds`；`test_PreviewPanel` 的 `nextPage_lastPage_opensTheNextFolderWithImagesAtItsFirstPage`、`showPage_whileGoingToTheNextFolder_showsThatPage`、`nextPage_lastFolder_staysAndSaysSo`、`previousPage_firstFolder_staysAndSaysSo`
     - 測試用的假後端加上 `BlockAfter()`：先讓幾次列出通過再暫停（找下一個資料夾時會先列出它，之後前往時的列出才暫停）
+14. **開啟壓縮檔**（工作項目 6）：
+    - 縮圖模式雙擊或按 Enter、命令列、拖放，都進入壓縮檔（與資料夾相同）；壓縮檔內圖片的路徑與圖片相同，以預覽模式開啟；壓縮檔內的其他路徑當成資料夾進入
+    - 無法開啟時，標題是「無法開啟這個壓縮檔」，原因是「壓縮檔損毀」「不支援的壓縮檔格式（RAR）」「太大」等；損毀時另外附上 libzip 的訊息
+    - `MainWindow` 建立 `ArchiveBackend` 交給 `Vfs`。檔名編碼的設定在工作項目 10 接上，在那之前是預設值（自動判斷，分不出來時 Shift-JIS 優先）
+    - 既有的測試改為新的行為（交付時列出，請負責人確認）：`test_MainWindow` 的 `activate_archive_saysNotSupportedYet` 改為 `activate_archive_entersIt`，`openPaths_archive_selectsItAndSaysNotSupportedYet` 改為 `openPaths_archive_entersIt`（原本說明「還不支援開啟壓縮檔」）
+    - 進入壓縮檔之後，檔案操作在工作項目 9 才限制，所以接著先做工作項目 9
 
 ## 驗收說明
 
@@ -279,7 +285,8 @@ libzip（1.11.4）已在 vcpkg 的相依套件中，M9 不需要新增或更新�
 - 完成工作項目 3（`ArchiveBackend`），全部 64 個測試執行檔通過
 - 完成工作項目 4（整合到 `Vfs`）
 - 完成工作項目 5（在背景找下一個資料夾，M7-R5），全部 64 個測試執行檔通過
-- 下一步：工作項目 6（開啟壓縮檔）
+- 完成工作項目 6（開啟壓縮檔）
+- 下一步：工作項目 9（壓縮檔內項目的檔案操作），再回到 7、8
 
 ## 驗收紀錄
 

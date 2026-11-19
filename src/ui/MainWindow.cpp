@@ -301,22 +301,30 @@ void MainWindow::OpenPaths(const QStringList& paths)
         return;
     }
     const QFileInfo info(location->host);
-    const NodeKind kind = info.isFile() ? KindFromFileName(info.fileName()) : NodeKind::Folder;
+    // Inside an archive, an image by its name; anything else there is taken
+    // for a folder (listing a file says so).
+    NodeKind kind = NodeKind::Folder;
+    if (!location->inner.isEmpty()) {
+        kind = KindFromFileName(location->GetName()) == NodeKind::Image ? NodeKind::Image
+                                                                        : NodeKind::Folder;
+    } else if (info.isFile()) {
+        kind = KindFromFileName(info.fileName());
+    }
     if (kind != NodeKind::Image) {
         LeavePreview();  // the thumbnails show it
     }
-    if (info.isFile()) {
+    if (kind == NodeKind::Image || kind == NodeKind::Other) {
         // A file: its folder, with the file selected. An image is shown in
         // the preview mode at once, while its folder is listed.
         navigator_.Navigate(*location->GetParent(), *location);
         if (kind == NodeKind::Image) {
             EnterPreview(*location);
-        } else if (kind == NodeKind::Archive) {
-            ShowStatusMessage(tr("Opening archives is not supported yet"));
         }
         return;
     }
-    // A folder, or a path that does not exist: listing it shows the error.
+    // A folder or an archive, entered as folders are (M9: the thumbnails
+    // show what is in it); or a path that does not exist: listing it shows
+    // the error.
     navigator_.Navigate(*location);
 }
 
@@ -1198,10 +1206,8 @@ void MainWindow::OnItemActivated(const VfsNode& node)
 {
     switch (node.kind) {
         case NodeKind::Folder:
-            navigator_.Navigate(node.path);
-            break;
         case NodeKind::Archive:
-            ShowStatusMessage(tr("Opening archives is not supported yet"));
+            navigator_.Navigate(node.path);
             break;
         case NodeKind::Image:
             EnterPreview(node.path);

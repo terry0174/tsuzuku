@@ -213,7 +213,7 @@ tsuzuku_add_test(test_AboutDialog
     LIBRARIES tsuzuku_ui
 )
 tsuzuku_add_test(test_MainWindow
-    SOURCES ui/test_MainWindow.cpp image/TestImages.h
+    SOURCES ui/test_MainWindow.cpp archive/ZipWriter.h image/TestImages.h
     LIBRARIES tsuzuku_ui
 )
 tsuzuku_add_test(test_Screenshot
