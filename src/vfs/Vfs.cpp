@@ -125,10 +125,14 @@ std::optional<VfsPath> Vfs::PreviousSibling(const VfsPath& location, const SortO
 }
 
 std::optional<VfsPath> Vfs::NearestFolderWithImages(const VfsPath& location, int step,
-                                                    const SortOptions& sort)
+                                                    const SortOptions& sort,
+                                                    const std::atomic<bool>* cancelled)
 {
+    const auto given_up = [cancelled] {
+        return cancelled != nullptr && cancelled->load();
+    };
     const std::optional<VfsPath> parent = location.GetParent();
-    if (!parent || step == 0) {
+    if (!parent || step == 0 || given_up()) {
         return std::nullopt;
     }
     const VfsListing listing = List(*parent, sort);
@@ -151,6 +155,9 @@ std::optional<VfsPath> Vfs::NearestFolderWithImages(const VfsPath& location, int
         }
         if (node.kind == NodeKind::Archive && archives_ == nullptr) {
             continue;  // archives cannot be read
+        }
+        if (given_up()) {
+            return std::nullopt;
         }
         // Unsorted: only whether it has an image counts.
         const VfsListing content = ListUnsorted(node.path);

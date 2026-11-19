@@ -2,6 +2,7 @@
 
 #include <QString>
 
+#include <atomic>
 #include <optional>
 
 #include "vfs/IVfsBackend.h"
@@ -52,9 +53,11 @@ public:
     // (docs/milestones/M7-preview-mode.md, 翻頁與前往下一個資料夾). Those without
     // images, and those that cannot be listed, are passed. Nothing when there
     // is none, or when the parent cannot be listed. Lists the parent and what
-    // it looks into.
+    // it looks into. Gives up (nothing) once *cancelled is true, before the
+    // next folder it would list.
     std::optional<VfsPath> NearestFolderWithImages(const VfsPath& location, int step,
-                                                   const SortOptions& sort = {});
+                                                   const SortOptions& sort = {},
+                                                   const std::atomic<bool>* cancelled = nullptr);
 
     // The cover of a folder or archive (docs/project_plan.md, 縮圖模式): its
     // first image in natural order of the names, whatever the sort order;

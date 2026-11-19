@@ -23,7 +23,9 @@ ContentNavigator::ContentNavigator(Vfs& vfs, QObject* parent) : QObject(parent),
 
 ContentNavigator::~ContentNavigator()
 {
-    // The tasks post their results to this object: let them finish first.
+    // The tasks post their results to this object: let them finish first; a
+    // search stops looking further.
+    CancelFolderSearch();
     pool_.clear();
     pool_.waitForDone();
 }
@@ -153,7 +155,8 @@ void ContentNavigator::CancelFolderSearch()
 {
     if (finding_) {
         finding_ = false;
-        ++search_;  // the search running is dropped
+        ++search_;                  // the search running is dropped,
+        *search_cancelled_ = true;  // and stops looking further
     }
 }
 
@@ -246,11 +249,14 @@ bool ContentNavigator::GoToFolderWithImages(int step)
     }
     finding_ = true;
     const quint64 search = ++search_;
+    search_cancelled_ = std::make_shared<std::atomic<bool>>(false);
+    const std::shared_ptr<std::atomic<bool>> cancelled = search_cancelled_;
     const VfsPath location = GetLocation();
     const SortOptions sort = sort_;
     Vfs* vfs = &vfs_;
-    pool_.start([this, vfs, location, sort, step, search] {
-        const std::optional<VfsPath> folder = vfs->NearestFolderWithImages(location, step, sort);
+    pool_.start([this, vfs, location, sort, step, search, cancelled] {
+        const std::optional<VfsPath> folder =
+            vfs->NearestFolderWithImages(location, step, sort, cancelled.get());
         QMetaObject::invokeMethod(
             this, [this, search, step, folder] { OnFolderFound(search, step, folder); },
             Qt::QueuedConnection);

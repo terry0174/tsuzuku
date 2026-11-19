@@ -4,6 +4,7 @@
 #include <QTest>
 #include <QUrl>
 
+#include <atomic>
 #include <memory>
 
 #include "FakeBackend.h"
@@ -45,6 +46,7 @@ private slots:
     void nearestFolderWithImages_series_passesFoldersWithoutImagesAndArchives();
     void nearestFolderWithImages_unreadableFolder_isPassed();
     void nearestFolderWithImages_root_returnsNothing();
+    void nearestFolderWithImages_cancelled_looksIntoNothing();
     void parse_absolutePath_isCleaned();
     void parse_relativePath_isMadeAbsolute();
     void parse_fileUrl_isLocalPath();
@@ -290,6 +292,22 @@ void TestVfs::nearestFolderWithImages_unreadableFolder_isPassed()
     Vfs vfs(*backend_);
     QCOMPARE(vfs.NearestFolderWithImages(Host(series + QStringLiteral("/第01卷")), 1),
              std::optional(Host(series + QStringLiteral("/第03卷"))));
+}
+
+void TestVfs::nearestFolderWithImages_cancelled_looksIntoNothing()
+{
+    // Cancelled (ContentNavigator::CancelFolderSearch()): it stops before
+    // the next folder it would look into.
+    const QString series = QStringLiteral("D:/漫畫/作品C");
+    backend_->AddFolder(series, {{QStringLiteral("第01卷"), NodeKind::Folder},
+                                 {QStringLiteral("第02卷"), NodeKind::Folder}});
+    backend_->AddFolder(series + QStringLiteral("/第02卷"), {{QStringLiteral("001.jpg")}});
+    Vfs vfs(*backend_);
+    const std::atomic<bool> cancelled = true;
+    QCOMPARE(
+        vfs.NearestFolderWithImages(Host(series + QStringLiteral("/第01卷")), 1, {}, &cancelled),
+        std::nullopt);
+    QCOMPARE(backend_->GetListCount(), 0);
 }
 
 void TestVfs::nearestFolderWithImages_root_returnsNothing()

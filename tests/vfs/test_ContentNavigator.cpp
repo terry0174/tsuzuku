@@ -48,6 +48,7 @@ private slots:
     void goToFolderWithImages_series_passesTheOthersAndStopsAtTheEnds();
     void goToFolderWithImages_whileFinding_doesNotSearchAgain();
     void goToFolderWithImages_locationChangesMeanwhile_dropsTheSearch();
+    void cancelFolderSearch_whileFinding_stopsLookingIntoTheOthers();
     void cancelFolderSearch_whileFinding_dropsTheSearch();
 
 private:
@@ -434,6 +435,34 @@ void TestContentNavigator::cancelFolderSearch_whileFinding_dropsTheSearch()
     QCOMPARE(location_changed.count(), 0);  // found, but not gone to
     QCOMPARE(navigator_->GetLocation(), Host(series + QStringLiteral("/第01卷")));
     QVERIFY(navigator_->GoToNextFolderWithImages());  // a new search
+}
+
+void TestContentNavigator::cancelFolderSearch_whileFinding_stopsLookingIntoTheOthers()
+{
+    // A search dropped does not go on opening the folders and archives
+    // after the one it is in (a network drive, archives without images):
+    // closing the program would wait for it.
+    const QString series = QStringLiteral("D:/漫畫/作品B");
+    backend_->AddFolder(series, {{QStringLiteral("第01卷"), NodeKind::Folder},
+                                 {QStringLiteral("第02卷"), NodeKind::Folder},
+                                 {QStringLiteral("第03卷"), NodeKind::Folder},
+                                 {QStringLiteral("第04卷"), NodeKind::Folder},
+                                 {QStringLiteral("第05卷"), NodeKind::Folder}});
+    backend_->AddFolder(series + QStringLiteral("/第01卷"), {{QStringLiteral("001.jpg")}});
+    for (const char* empty : {"/第02卷", "/第03卷", "/第04卷"}) {
+        backend_->AddFolder(series + QString::fromUtf8(empty),
+                            {{QStringLiteral("notes.txt"), NodeKind::Other}});
+    }
+    backend_->AddFolder(series + QStringLiteral("/第05卷"), {{QStringLiteral("001.jpg")}});
+    NavigateAndWait(Host(series + QStringLiteral("/第01卷")));
+    const int listed = backend_->GetListCount();
+    backend_->Block(series + QStringLiteral("/第02卷"));
+    QVERIFY(navigator_->GoToNextFolderWithImages());
+    navigator_->CancelFolderSearch();
+    backend_->Unblock(series + QStringLiteral("/第02卷"));
+    navigator_->WaitForBackgroundListing();
+    QVERIFY2(backend_->GetListCount() - listed <= 2,  // the parent, and 第02卷
+             qPrintable(QString::number(backend_->GetListCount() - listed)));
 }
 
 void TestContentNavigator::clear_whileListing_forgetsLocationAndHistory()

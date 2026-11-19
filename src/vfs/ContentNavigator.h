@@ -4,6 +4,8 @@
 #include <QObject>
 #include <QThreadPool>
 
+#include <atomic>
+#include <memory>
 #include <optional>
 
 #include "vfs/Vfs.h"
@@ -135,6 +137,9 @@ private:
     bool finding_ = false;
     quint64 search_ = 0;  // the folder search whose result is wanted
     QThreadPool pool_;
+    // Set when the search running is dropped: it stops looking (the
+    // destructor waits for it).
+    std::shared_ptr<std::atomic<bool>> search_cancelled_;
 };
 
 }  // namespace tsuzuku
