@@ -83,6 +83,13 @@ public:
     bool IsFindingFolder() const { return finding_; }
     void CancelFolderSearch();
 
+    // The names in archives were decoded again (another encoding): the
+    // paths in them may not be found. The locations in archives in the
+    // history go to the archives' roots (merged when they are then the same
+    // step), and what to select in archives is forgotten. In an archive, its
+    // root is listed (LocationChanged()); elsewhere the location stays.
+    void ResetPathsInArchives();
+
     // The history of locations, like a web browser's.
     bool CanGoBack() const;
     bool CanGoForward() const;

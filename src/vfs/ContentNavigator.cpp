@@ -160,6 +160,39 @@ void ContentNavigator::CancelFolderSearch()
     }
 }
 
+void ContentNavigator::ResetPathsInArchives()
+{
+    if (history_index_ < 0) {
+        return;
+    }
+    CancelFolderSearch();
+    const VfsPath before = GetLocation();
+    QList<HistoryEntry> history;
+    qsizetype index = 0;
+    for (qsizetype i = 0; i < history_.size(); ++i) {
+        HistoryEntry entry = history_[i];
+        entry.location.inner.clear();
+        if (entry.selection && !entry.selection->inner.isEmpty()) {
+            entry.selection.reset();
+        }
+        if (history.isEmpty() || !IsSameLocation(history.last().location, entry.location)) {
+            history.append(entry);
+        }
+        if (i == history_index_) {
+            index = history.size() - 1;
+        }
+    }
+    history_ = history;
+    history_index_ = index;
+    if (before.inner.isEmpty() && KindFromFileName(before.GetName()) != NodeKind::Archive) {
+        return;  // not in an archive
+    }
+    items_.clear();
+    error_.reset();
+    StartListing(history_[index].selection);
+    emit LocationChanged(GetLocation());
+}
+
 void ContentNavigator::Clear()
 {
     CancelFolderSearch();

@@ -50,6 +50,7 @@ private slots:
     void goToFolderWithImages_locationChangesMeanwhile_dropsTheSearch();
     void cancelFolderSearch_whileFinding_stopsLookingIntoTheOthers();
     void navigate_fileInArchive_selectsItInItsFolder();
+    void resetPathsInArchives_history_goesToTheArchivesRoots();
     void cancelFolderSearch_whileFinding_dropsTheSearch();
 
 private:
@@ -491,6 +492,43 @@ void TestContentNavigator::navigate_fileInArchive_selectsItInItsFolder()
     QVERIFY(!navigator.CanGoBack());
     QCOMPARE(location_changed.count(), 2);  // the file, then its folder
     QCOMPARE(location_changed.last().at(0).value<VfsPath>(), (VfsPath{zip, QString()}));
+}
+
+void TestContentNavigator::resetPathsInArchives_history_goesToTheArchivesRoots()
+{
+    // The names in archives decoded with another encoding: the paths in them
+    // in the history may not be found. Those steps go to the archive's root,
+    // as one step; nothing in it is selected by a path of the names before.
+    const QString zip = QStringLiteral("D:/漫畫/第1卷.zip");
+    FakeBackend archives;
+    archives.AddArchiveFolder(VfsPath{zip, QString()},
+                              {{QStringLiteral("第1話"), NodeKind::Folder}});
+    archives.AddArchiveFolder(VfsPath{zip, QStringLiteral("第1話")},
+                              {{QStringLiteral("sub"), NodeKind::Folder}});
+    archives.AddArchiveFolder(VfsPath{zip, QStringLiteral("第1話/sub")},
+                              {{QStringLiteral("001.jpg")}});
+    Vfs vfs(*backend_, archives);
+    ContentNavigator navigator(vfs);
+    QSignalSpy ready(&navigator, &ContentNavigator::ItemsReady);
+    for (const VfsPath& location :
+         {Host(manga_), VfsPath{zip, QString()}, VfsPath{zip, QStringLiteral("第1話")},
+          VfsPath{zip, QStringLiteral("第1話/sub")}}) {
+        navigator.Navigate(location);
+        QVERIFY(ready.wait());
+    }
+    QVERIFY(navigator.GoBack());  // to 第1話, with sub forward
+    QVERIFY(ready.wait());
+
+    navigator.ResetPathsInArchives();
+    QVERIFY(ready.wait());
+    QCOMPARE(navigator.GetLocation(), (VfsPath{zip, QString()}));
+    QVERIFY(!navigator.GetSelection());
+    QVERIFY(!navigator.CanGoForward());  // sub: the same root
+    QVERIFY(navigator.GoBack());         // the folder, not the archive again
+    QVERIFY(ready.wait());
+    QCOMPARE(navigator.GetLocation(), Host(manga_));
+    QCOMPARE(navigator.GetSelection(), std::optional(VfsPath{zip, QString()}));
+    QVERIFY(!navigator.CanGoBack());
 }
 
 void TestContentNavigator::clear_whileListing_forgetsLocationAndHistory()

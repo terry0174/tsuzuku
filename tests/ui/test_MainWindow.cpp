@@ -193,6 +193,7 @@ private slots:
     void openPaths_archiveWithPages_listsThem();
     void openPaths_imageInArchive_showsItInThePreview();
     void applySettings_filenameEncodingChanged_readsTheArchiveAgain();
+    void applySettings_filenameEncodingChanged_pageInArchive_showsItsRoot();
     void openPaths_missingPath_showsError();
     void openPaths_several_opensFirst();
     void openActions_default_haveShortcuts();
@@ -2423,6 +2424,29 @@ void TestMainWindow::applySettings_filenameEncodingChanged_readsTheArchiveAgain(
     window.ApplySettings();
     QVERIFY(ready.wait());
     QCOMPARE(window.GetNavigator().GetItems().first().name, QStringLiteral("表紙.jpg"));
+}
+
+void TestMainWindow::applySettings_filenameEncodingChanged_pageInArchive_showsItsRoot()
+{
+    // In the preview mode on a page in a folder of an archive: the names, and
+    // so the paths, may be others now. The archive's root in the thumbnails,
+    // not a page of the root in the preview.
+    const QString zip = Data(QStringLiteral("第01卷.zip"));
+    QFile file(zip);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    file.write(test::WriteZip({test::ZipEntry{.name = "001.jpg", .data = "1"},
+                               test::ZipEntry{.name = "第1話/002.jpg", .data = "2"}}));
+    file.close();
+    MainWindow window(*settings_, paths_);
+    OpenAndWait(window, {zip + QStringLiteral("/第1話/002.jpg")});
+    QVERIFY(window.IsPreviewMode());
+
+    settings_->SetFallbackFilenameEncoding(FilenameDecoder::Encoding::Big5);
+    QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
+    window.ApplySettings();
+    QVERIFY(ready.wait());
+    QCOMPARE(window.GetNavigator().GetLocation(), (VfsPath{zip, QString()}));
+    QVERIFY(!window.IsPreviewMode());
 }
 
 void TestMainWindow::openPaths_imageInArchive_showsItInThePreview()

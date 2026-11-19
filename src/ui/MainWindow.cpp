@@ -1592,14 +1592,16 @@ void MainWindow::ApplySettings()
                                          settings_.GetFallbackFilenameEncoding()};
     if (!(archive_options == archives_.GetOptions())) {
         // The archives are opened again; the names in them, and so the paths
-        // of the folders in them, may change: the archive shown from its root.
+        // of the folders and pages in them, may change. In an archive: its
+        // root, in the thumbnails. The history goes to the archives' roots.
         archives_.SetOptions(archive_options);
         const VfsPath location = navigator_.GetLocation();
         if (!location.inner.isEmpty() ||
             (!location.host.isEmpty() &&
              KindFromFileName(location.GetName()) == NodeKind::Archive)) {
-            navigator_.Navigate(VfsPath{location.host, QString()});
+            LeavePreview();
         }
+        navigator_.ResetPathsInArchives();
     }
     ApplyPreviewSettings();
     SetFloating(top_bar_, false);  // auto-hidden or not, as they are now
