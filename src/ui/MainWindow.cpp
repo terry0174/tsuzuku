@@ -1271,7 +1271,7 @@ void MainWindow::LeavePreview()
     views_->setCurrentWidget(thumbnails_);
     file_actions_->SetPreviewMode(false);
     if (!page.host.isEmpty()) {
-        thumbnails_->SelectItems({page.host});
+        thumbnails_->SelectItems(QList<VfsPath>{page});  // in an archive too
     }
     thumbnails_->setFocus();
     UpdateNavigationActions();

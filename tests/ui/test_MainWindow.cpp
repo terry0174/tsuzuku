@@ -136,6 +136,7 @@ private slots:
     void previewMode_leaving_returnsToTheThumbnailsWithTheImageSelected_data();
     void previewMode_leaving_returnsToTheThumbnailsWithTheImageSelected();
     void previewMode_mouseBackButton_returnsToTheThumbnails();
+    void previewMode_leavingAPageInAnArchive_selectsIt();
     void previewMode_key1_showsTheCurrentImageOrTheFirst();
     void previewMode_key1WithoutImages_saysSo();
     void previewMode_key1WhileListing_saysNothingYet();
@@ -1190,6 +1191,27 @@ void TestMainWindow::previewMode_leaving_returnsToTheThumbnailsWithTheImageSelec
     QVERIFY(Preview(window)->GetPagePath().host.isEmpty());  // the page is let go
     QCOMPARE(window.findChild<QLineEdit*>(QStringLiteral("locationEdit"))->text(),
              QDir::toNativeSeparators(Data(QStringLiteral("作品A"))));
+}
+
+void TestMainWindow::previewMode_leavingAPageInAnArchive_selectsIt()
+{
+    // As in a folder: the page seen last is selected in the thumbnails.
+    const QString zip = Data(QStringLiteral("第01卷.zip"));
+    QFile file(zip);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    file.write(test::WriteZip({test::ZipEntry{.name = "001.jpg", .data = "1"},
+                               test::ZipEntry{.name = "002.jpg", .data = "2"},
+                               test::ZipEntry{.name = "003.jpg", .data = "3"}}));
+    file.close();
+    MainWindow window(*settings_, paths_);
+    OpenAndWait(window, {zip + QStringLiteral("/002.jpg")});
+    QVERIFY(window.IsPreviewMode());
+    Preview(window)->NextPage();
+    QTRY_COMPARE(Preview(window)->GetPagePath(), (VfsPath{zip, QStringLiteral("003.jpg")}));
+    QTest::keyClick(Preview(window), Qt::Key_Escape);
+    QVERIFY(!window.IsPreviewMode());
+    QCOMPARE(window.findChild<ThumbnailPanel*>()->GetCurrentNode()->path,
+             (VfsPath{zip, QStringLiteral("003.jpg")}));
 }
 
 void TestMainWindow::previewMode_mouseBackButton_returnsToTheThumbnails()

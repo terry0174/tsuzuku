@@ -116,9 +116,11 @@ public:
     // confirmed. False when nothing could be edited.
     bool EditSelectedName();
 
-    // Selects the items at paths (in the file system), the first one the
-    // current item: what was just pasted. Paths not listed are left out.
+    // Selects the items at paths, the first one the current item: what was
+    // just pasted (in the file system), the page left in the preview mode
+    // (in an archive too). Paths not listed are left out.
     void SelectItems(const QStringList& paths);
+    void SelectItems(const QList<VfsPath>& paths);
     // The items cut to be moved (from the clipboard): drawn faint.
     void SetCutPaths(const QStringList& paths);
 

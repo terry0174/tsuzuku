@@ -434,10 +434,19 @@ QAction* ThumbnailPanel::GetAction(KeyAction action) const
 
 void ThumbnailPanel::SelectItems(const QStringList& paths)
 {
+    QList<VfsPath> in_file_system;
+    for (const QString& path : paths) {
+        in_file_system << VfsPath{path, QString()};
+    }
+    SelectItems(in_file_system);
+}
+
+void ThumbnailPanel::SelectItems(const QList<VfsPath>& paths)
+{
     QItemSelection selection;
     QModelIndex first;
-    for (const QString& path : paths) {
-        const int row = model_->FindRow(VfsPath{path, QString()});
+    for (const VfsPath& path : paths) {
+        const int row = model_->FindRow(path);
         if (row < 0) {
             continue;
         }
