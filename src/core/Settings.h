@@ -5,6 +5,7 @@
 #include <QString>
 #include <QStringList>
 
+#include "archive/FilenameDecoder.h"
 #include "core/AtLastPage.h"
 #include "core/DisplayMode.h"
 #include "core/ReadingDirection.h"
@@ -173,6 +174,18 @@ public:
     // shown, 0-10, default 3; 0 for none
     int GetPreloadPages() const;
     void SetPreloadPages(int pages);
+
+    // archive.detect_filename_encoding: whether the names in an archive that
+    // are not UTF-8 are taken as Shift-JIS, Big5 or GBK as they suggest,
+    // default true (docs/project_plan.md, 檔名編碼)
+    bool GetDetectFilenameEncoding() const;
+    void SetDetectFilenameEncoding(bool detect);
+
+    // archive.fallback_filename_encoding: "cp932" (Shift-JIS, the default),
+    // "cp950" (Big5) or "cp936" (GBK). Preferred when detection cannot tell,
+    // always used without it. Utf8 is not a choice: set as Shift-JIS.
+    FilenameDecoder::Encoding GetFallbackFilenameEncoding() const;
+    void SetFallbackFilenameEncoding(FilenameDecoder::Encoding encoding);
 
     // file_operations.confirm_move_to_trash: ask before moving items to the
     // trash, default true (deleting for good always asks)

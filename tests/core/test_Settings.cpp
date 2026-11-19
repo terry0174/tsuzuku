@@ -22,6 +22,9 @@ private slots:
     void setAtLastPage_eachValue_isSavedByItsName_data();
     void setAtLastPage_eachValue_isSavedByItsName();
     void save_writesEveryKnownKey();
+    void load_archiveInvalidValues_useDefaults();
+    void setFallbackFilenameEncoding_eachValue_isSavedByItsName_data();
+    void setFallbackFilenameEncoding_eachValue_isSavedByItsName();
     void load_invalidValues_useDefaults();
     void load_maxLogFilesOutOfRange_usesDefault_data();
     void load_maxLogFilesOutOfRange_usesDefault();
@@ -226,6 +229,50 @@ void TestSettings::save_writesEveryKnownKey()
     QCOMPARE(files.value(QStringLiteral("use_trash")), QJsonValue(true));
     QCOMPARE(files.value(QStringLiteral("external_program")), QJsonValue(QString()));
     QVERIFY(root.value(QStringLiteral("keyboard_shortcuts")).isObject());
+    const QJsonObject archive = root.value(QStringLiteral("archive")).toObject();
+    QCOMPARE(archive.value(QStringLiteral("detect_filename_encoding")), QJsonValue(true));
+    QCOMPARE(archive.value(QStringLiteral("fallback_filename_encoding")).toString(),
+             QStringLiteral("cp932"));
+}
+
+void TestSettings::load_archiveInvalidValues_useDefaults()
+{
+    WriteSettingsFile(R"({
+        "archive": { "detect_filename_encoding": "yes", "fallback_filename_encoding": "utf-16" }
+    })");
+    Settings settings(SettingsPath());
+    const Settings::LoadResult result = settings.Load();
+    QVERIFY(settings.GetDetectFilenameEncoding());
+    QCOMPARE(settings.GetFallbackFilenameEncoding(), FilenameDecoder::Encoding::ShiftJis);
+    QCOMPARE(result.warnings.size(), 2);
+}
+
+void TestSettings::setFallbackFilenameEncoding_eachValue_isSavedByItsName_data()
+{
+    QTest::addColumn<FilenameDecoder::Encoding>("encoding");
+    QTest::addColumn<QString>("name");
+    QTest::newRow("shift-jis") << FilenameDecoder::Encoding::ShiftJis << QStringLiteral("cp932");
+    QTest::newRow("big5") << FilenameDecoder::Encoding::Big5 << QStringLiteral("cp950");
+    QTest::newRow("gbk") << FilenameDecoder::Encoding::Gbk << QStringLiteral("cp936");
+}
+
+void TestSettings::setFallbackFilenameEncoding_eachValue_isSavedByItsName()
+{
+    QFETCH(FilenameDecoder::Encoding, encoding);
+    QFETCH(QString, name);
+    Settings settings(SettingsPath());
+    settings.Load();
+    settings.SetFallbackFilenameEncoding(encoding);
+    settings.SetDetectFilenameEncoding(false);
+    QVERIFY(settings.Save());
+    const QJsonObject archive = ReadSettingsFile().value(QStringLiteral("archive")).toObject();
+    QCOMPARE(archive.value(QStringLiteral("fallback_filename_encoding")).toString(), name);
+    QCOMPARE(archive.value(QStringLiteral("detect_filename_encoding")), QJsonValue(false));
+
+    Settings again(SettingsPath());
+    again.Load();
+    QCOMPARE(again.GetFallbackFilenameEncoding(), encoding);
+    QVERIFY(!again.GetDetectFilenameEncoding());
 }
 
 void TestSettings::load_invalidValues_useDefaults()

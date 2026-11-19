@@ -65,6 +65,8 @@ const QString kReadThreadCount = QStringLiteral("performance.read_thread_count")
 const QString kThumbnailMemoryLimit = QStringLiteral("cache.thumbnail_memory_limit_mb");
 const QString kPageMemoryLimit = QStringLiteral("cache.memory_limit_mb");
 const QString kPreloadPages = QStringLiteral("cache.preload_pages");
+const QString kDetectFilenameEncoding = QStringLiteral("archive.detect_filename_encoding");
+const QString kFallbackFilenameEncoding = QStringLiteral("archive.fallback_filename_encoding");
 const QString kConfirmMoveToTrash = QStringLiteral("file_operations.confirm_move_to_trash");
 const QString kUseTrash = QStringLiteral("file_operations.use_trash");
 const QString kExternalProgram = QStringLiteral("file_operations.external_program");
@@ -203,6 +205,11 @@ bool IsPreviewWheel(const QJsonValue& value)
     return IsOneOf(value, {"turn_page", "zoom"});
 }
 
+bool IsFilenameEncoding(const QJsonValue& value)
+{
+    return IsOneOf(value, {"cp932", "cp950", "cp936"});
+}
+
 bool IsBool(const QJsonValue& value)
 {
     return value.isBool();
@@ -256,6 +263,8 @@ const QList<KnownKey>& KnownKeys()
         {kThumbnailMemoryLimit, kDefaultThumbnailMemoryLimit, IsMemoryLimit},
         {kPageMemoryLimit, kDefaultPageMemoryLimit, IsMemoryLimit},
         {kPreloadPages, kDefaultPreloadPages, IsPreloadPages},
+        {kDetectFilenameEncoding, true, IsBool},
+        {kFallbackFilenameEncoding, QStringLiteral("cp932"), IsFilenameEncoding},
         {kConfirmMoveToTrash, true, IsBool},
         {kUseTrash, true, IsBool},
         {kExternalProgram, QString(), IsString},
@@ -776,6 +785,30 @@ int Settings::GetPreloadPages() const
 void Settings::SetPreloadPages(int pages)
 {
     SetValueAt(root_, kPreloadPages, std::clamp(pages, 0, kLargestPreloadPages));
+}
+
+bool Settings::GetDetectFilenameEncoding() const
+{
+    return ValidValue(root_, kDetectFilenameEncoding).toBool();
+}
+
+void Settings::SetDetectFilenameEncoding(bool detect)
+{
+    SetValueAt(root_, kDetectFilenameEncoding, detect);
+}
+
+FilenameDecoder::Encoding Settings::GetFallbackFilenameEncoding() const
+{
+    return FilenameDecoder::FromName(ValidValue(root_, kFallbackFilenameEncoding).toString())
+        .value_or(FilenameDecoder::Encoding::ShiftJis);
+}
+
+void Settings::SetFallbackFilenameEncoding(FilenameDecoder::Encoding encoding)
+{
+    if (encoding == FilenameDecoder::Encoding::Utf8) {
+        encoding = FilenameDecoder::Encoding::ShiftJis;
+    }
+    SetValueAt(root_, kFallbackFilenameEncoding, FilenameDecoder::NameOf(encoding));
 }
 
 bool Settings::GetConfirmMoveToTrash() const

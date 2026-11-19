@@ -174,7 +174,7 @@ libzip（1.11.4）已在 vcpkg 的相依套件中，M9 不需要新增或更新�
 - [x] 7. **封面**：壓縮檔與壓縮檔內資料夾的封面、壓縮檔的標示；資料夾往壓縮檔找封面（要加的測試：`test_ThumbnailService`、`test_ThumbnailDelegate`、`test_Vfs`）
 - [x] 8. **錯誤的說明**：新的 `VfsError` 種類、`ErrorText`、縮圖的提示、預覽的錯誤佔位畫面、檔名無法解碼的提示（要加的測試：`test_ErrorText`、`test_ThumbnailModel`、`test_PreviewPanel`）
 - [x] 9. **壓縮檔內項目的檔案操作**（M6-R2）（要加的測試：`test_FileActions`）
-- [ ] 10. **設定**：檔名的編碼（進階頁簽），改變後重新開啟壓縮檔（要加的測試：`test_Settings`、`test_SettingsDialog`、`test_MainWindow`）
+- [x] 10. **設定**：檔名的編碼（進階頁簽），改變後重新開啟壓縮檔（要加的測試：`test_Settings`、`test_SettingsDialog`、`test_MainWindow`）
 - [ ] 11. **解碼檢查工具**支援壓縮檔（要加的測試：`test_DecodeCheck`）
 - [ ] 12. **測試資料與效能量測**：`make-test-folders.ps1`；以 Release 量測壓縮檔內的翻頁與壓縮檔的封面，與資料夾比較，寫進工作紀錄
 - [ ] 13. **文件、翻譯與 CI**：project_plan、roadmap；正體中文翻譯；交付驗收前執行一次 CI
@@ -279,6 +279,10 @@ libzip（1.11.4）已在 vcpkg 的相依套件中，M9 不需要新增或更新�
 17. **錯誤的說明**（工作項目 8）：
     - 壓縮檔內的項目讀取失敗時，原因依種類是「壓縮檔損毀」「壓縮檔中的資料損毀」「加密的項目，還不支援密碼」「不支援的壓縮方式」；壓縮方式的名稱（例如「Deflate64 (method 9)」）、加密的方式（ZipCrypto、AES）在下一行的詳細訊息。縮圖的提示與預覽的錯誤佔位畫面都用 `ErrorText`，所以計畫中列的 `test_PreviewPanel` 沒有另外加測試，由 `test_ErrorText` 涵蓋
     - 無法完整解碼的檔名：縮圖的提示在名稱下一行加上「檔名無法以 Shift-JIS 解碼：81 20 62 …」（原始的位元組，十六進位）
+18. **設定：檔名的編碼**（工作項目 10）：
+    - 「進階」頁簽，在刪除方式之後：「壓縮檔內的檔名」下拉選單（日文（Shift-JIS）、繁體中文（Big5）、簡體中文（GBK））、勾選方塊「自動判斷每個壓縮檔的編碼」，以及一行說明
+    - settings.json：`archive.detect_filename_encoding`（預設 true）、`archive.fallback_filename_encoding`（`cp932`、`cp950`、`cp936`，預設 `cp932`）
+    - 改變後，開著的壓縮檔全部關閉、需要時重新開啟；目前在壓縮檔內時回到壓縮檔的最上層（檔名改變後，裡面資料夾的路徑也可能改變）
 
 ## 驗收說明
 
@@ -302,7 +306,8 @@ libzip（1.11.4）已在 vcpkg 的相依套件中，M9 不需要新增或更新�
 - 完成工作項目 9（壓縮檔內項目的檔案操作，M6-R2），全部 64 個測試執行檔通過
 - 完成工作項目 7（封面），全部 64 個測試執行檔通過
 - 完成工作項目 8（錯誤的說明）
-- 下一步：工作項目 10（設定：檔名的編碼）
+- 完成工作項目 10（設定：檔名的編碼），全部 64 個測試執行檔通過
+- 下一步：工作項目 11（解碼檢查工具支援壓縮檔）
 
 ## 驗收紀錄
 

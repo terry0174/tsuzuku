@@ -41,6 +41,7 @@ private slots:
     void preview_changes_areWrittenAndSignalled();
     void fileOperations_changes_areWrittenAndSignalled();
     void advanced_changes_areWrittenAndSignalled();
+    void advanced_filenameEncoding_showsAndWritesTheSetting();
     void advanced_caches_sayWhatTheyKeep();
     void slider_dragging_appliesOnlyOnRelease();
     void slider_keyboard_appliesAtOnce();
@@ -515,6 +516,22 @@ void TestSettingsDialog::advanced_changes_areWrittenAndSignalled()
     Find<QCheckBox>(dialog, "debugOverlayCheck")->setChecked(true);
     QVERIFY(settings_->GetShowDebugOverlay());
     QCOMPARE(changed.count(), 12);
+}
+
+void TestSettingsDialog::advanced_filenameEncoding_showsAndWritesTheSetting()
+{
+    // Names in archives (docs/milestones/M9-zip-cbz.md, 檔名的編碼).
+    settings_->SetFallbackFilenameEncoding(FilenameDecoder::Encoding::Big5);
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+    QCOMPARE(Find<QComboBox>(dialog, "filenameEncodingCombo")->currentData().toInt(),
+             int(FilenameDecoder::Encoding::Big5));
+    QVERIFY(Find<QCheckBox>(dialog, "detectEncodingCheck")->isChecked());  // the default
+    QSignalSpy changed(&dialog, &SettingsDialog::SettingsChanged);
+    Choose(Find<QComboBox>(dialog, "filenameEncodingCombo"), int(FilenameDecoder::Encoding::Gbk));
+    QCOMPARE(settings_->GetFallbackFilenameEncoding(), FilenameDecoder::Encoding::Gbk);
+    Find<QCheckBox>(dialog, "detectEncodingCheck")->setChecked(false);
+    QVERIFY(!settings_->GetDetectFilenameEncoding());
+    QCOMPARE(changed.count(), 2);
 }
 
 void TestSettingsDialog::advanced_caches_sayWhatTheyKeep()

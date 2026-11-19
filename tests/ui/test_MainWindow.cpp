@@ -191,6 +191,7 @@ private slots:
     void openPaths_archive_entersIt();
     void openPaths_archiveWithPages_listsThem();
     void openPaths_imageInArchive_showsItInThePreview();
+    void applySettings_filenameEncodingChanged_readsTheArchiveAgain();
     void openPaths_missingPath_showsError();
     void openPaths_several_opensFirst();
     void openActions_default_haveShortcuts();
@@ -2379,6 +2380,29 @@ void TestMainWindow::openPaths_archiveWithPages_listsThem()
     QVERIFY(ready.wait());
     QCOMPARE(window.findChild<ThumbnailPanel*>()->GetCurrentNode()->name,
              QStringLiteral("第01卷.cbz"));
+}
+
+void TestMainWindow::applySettings_filenameEncodingChanged_readsTheArchiveAgain()
+{
+    // Shift-JIS names read as Big5, then detected: the archive is opened
+    // again with its names right.
+    const QString zip = Data(QStringLiteral("日文.zip"));
+    QFile file(zip);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    file.write(
+        test::WriteZip({test::ZipEntry{.name = QByteArray("\x95\x5C\x8E\x86.jpg"), .data = "1"}}));
+    file.close();
+    settings_->SetDetectFilenameEncoding(false);
+    settings_->SetFallbackFilenameEncoding(FilenameDecoder::Encoding::Big5);
+    MainWindow window(*settings_, paths_);
+    OpenAndWait(window, {zip});
+    QVERIFY(window.GetNavigator().GetItems().first().name != QStringLiteral("表紙.jpg"));
+
+    settings_->SetDetectFilenameEncoding(true);
+    QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
+    window.ApplySettings();
+    QVERIFY(ready.wait());
+    QCOMPARE(window.GetNavigator().GetItems().first().name, QStringLiteral("表紙.jpg"));
 }
 
 void TestMainWindow::openPaths_imageInArchive_showsItInThePreview()

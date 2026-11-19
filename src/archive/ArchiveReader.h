@@ -17,6 +17,8 @@ struct ArchiveOptions {
     bool detect_name_encoding = true;
     // Used when detection is off, and preferred when it cannot tell.
     FilenameDecoder::Encoding fallback_name_encoding = FilenameDecoder::Encoding::ShiftJis;
+
+    friend bool operator==(const ArchiveOptions&, const ArchiveOptions&) = default;
 };
 
 // One entry of an archive's index, as the archive stores it: the name is

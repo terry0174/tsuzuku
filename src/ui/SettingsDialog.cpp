@@ -24,6 +24,7 @@
 #include <span>
 #include <utility>
 
+#include "archive/FilenameDecoder.h"
 #include "core/KeyboardShortcutManager.h"
 #include "core/SettingSteps.h"
 #include "core/Settings.h"
@@ -605,6 +606,33 @@ QWidget* SettingsDialog::CreateAdvancedPage()
     form->addRow(tr("Delete meth&od:"), delete_method);
     form->addRow(QString(),
                  Note(tr("Deleting for good cannot be undone; Tsuzuku asks every time."), page));
+
+    // Names in archives that are not UTF-8 (docs/milestones/M9-zip-cbz.md, 檔名的編碼).
+    auto* encoding = new QComboBox(page);
+    encoding->setObjectName(QStringLiteral("filenameEncodingCombo"));
+    encoding->addItem(tr("Japanese (Shift-JIS)"), int(FilenameDecoder::Encoding::ShiftJis));
+    encoding->addItem(tr("Traditional Chinese (Big5)"), int(FilenameDecoder::Encoding::Big5));
+    encoding->addItem(tr("Simplified Chinese (GBK)"), int(FilenameDecoder::Encoding::Gbk));
+    encoding->setCurrentIndex(
+        std::max(encoding->findData(int(settings_.GetFallbackFilenameEncoding())), 0));
+    connect(encoding, &QComboBox::currentIndexChanged, this, [this, encoding] {
+        const auto chosen = FilenameDecoder::Encoding(encoding->currentData().toInt());
+        settings_.SetFallbackFilenameEncoding(chosen);
+        Changed("archive.fallback_filename_encoding", FilenameDecoder::NameOf(chosen));
+    });
+    form->addRow(tr("Names in arc&hives:"), encoding);
+    auto* detect = new QCheckBox(tr("Detect each archive's e&ncoding"), page);
+    detect->setObjectName(QStringLiteral("detectEncodingCheck"));
+    detect->setChecked(settings_.GetDetectFilenameEncoding());
+    connect(detect, &QCheckBox::toggled, this, [this](bool on) {
+        settings_.SetDetectFilenameEncoding(on);
+        Changed("archive.detect_filename_encoding",
+                on ? QStringLiteral("true") : QStringLiteral("false"));
+    });
+    form->addRow(QString(), detect);
+    form->addRow(QString(), Note(tr("For names that are not Unicode: tried first when detection "
+                                    "cannot tell, always used without it."),
+                                 page));
 
     auto* level = new QComboBox(page);
     level->setObjectName(QStringLiteral("logLevelCombo"));

@@ -157,6 +157,8 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     preview_->SetDebugOverlayVisible(settings_.GetShowDebugOverlay());
     preview_->SetPreloadPages(settings_.GetPreloadPages());
     preview_->SetCacheMaxBytes(qint64(settings_.GetPageMemoryLimitMb()) << 20);
+    archives_.SetOptions(ArchiveOptions{settings_.GetDetectFilenameEncoding(),
+                                        settings_.GetFallbackFilenameEncoding()});
     views_->addWidget(preview_);
     ApplyPreviewSettings();
     // What is chosen in the preview mode is the setting from then on: the
@@ -1584,6 +1586,19 @@ void MainWindow::ApplySettings()
     if (max_pixels != image_loader_.GetMaxPixels()) {
         image_loader_.SetMaxPixels(max_pixels);
         preview_->ClearCache();  // the pages that were too large may not be now
+    }
+    const ArchiveOptions archive_options{settings_.GetDetectFilenameEncoding(),
+                                         settings_.GetFallbackFilenameEncoding()};
+    if (!(archive_options == archives_.GetOptions())) {
+        // The archives are opened again; the names in them, and so the paths
+        // of the folders in them, may change: the archive shown from its root.
+        archives_.SetOptions(archive_options);
+        const VfsPath location = navigator_.GetLocation();
+        if (!location.inner.isEmpty() ||
+            (!location.host.isEmpty() &&
+             KindFromFileName(location.GetName()) == NodeKind::Archive)) {
+            navigator_.Navigate(VfsPath{location.host, QString()});
+        }
     }
     ApplyPreviewSettings();
     SetFloating(top_bar_, false);  // auto-hidden or not, as they are now
