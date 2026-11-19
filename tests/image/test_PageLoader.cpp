@@ -608,7 +608,10 @@ void TestPageLoader::load_pageShownFirst_beforeThePreloads()
 {
     // Priority::Current before Priority::Preload: with one thread reading,
     // the page shown is read before the pages preloaded asked for before it.
+    // And one decoding: with more, a smaller page preloaded may be decoded
+    // first (CI, M9: a busy machine).
     scheduler_->SetThreadCount(TaskScheduler::Lane::Read, 1);
+    scheduler_->SetThreadCount(TaskScheduler::Lane::Decode, 1);
     PageLoader pages(*loader_, *scheduler_);
     QList<QString> arrived;
     connect(&pages, &PageLoader::PageLoaded, this,
