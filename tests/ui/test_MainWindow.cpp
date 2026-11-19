@@ -161,6 +161,7 @@ private slots:
     void previewMode_pageSliderClicked_goesThereWithTheFirstPageOnTheLeft();
     void previewMode_goToPage_keysMoveTheSliderUntilEnter();
     void previewMode_goToPage_escOrTheFocusElsewhere_cancels();
+    void previewMode_goToPage_clickOnThePage_onlyCancels();
     void previewMode_goToPage_autoHiddenBottomBar_isShownMeanwhile();
     void previewMode_goToPage_sliderThumbnailsOff_movesOnlyTheHandle();
     void previewMode_goToPage_sliderPressed_theMouseTakesOver();
@@ -1773,6 +1774,42 @@ void TestMainWindow::previewMode_goToPage_escOrTheFocusElsewhere_cancels()
     QCOMPARE(Preview(window)->GetPageIndex(), 1);
     QVERIFY(!SliderThumbnails(window)->isVisible());
     QCOMPARE(PageNumber(window)->text(), QStringLiteral("Page 2 of 4"));
+}
+
+void TestMainWindow::previewMode_goToPage_clickOnThePage_onlyCancels()
+{
+    // A click on the page while the keys operate the slider cancels, as Esc:
+    // it does not turn the page as well (clicking turns pages, the default).
+    // So does a second click on the page number. The clicks come to the
+    // window, as the system's do: the page takes the focus after.
+    settings_->SetPreviewClickToTurn(true);
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png"),
+                         QStringLiteral("003.png"), QStringLiteral("004.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterPreviewIn(window, album, 1);
+    QSlider* slider = Slider(window);
+    QWindow* handle = window.windowHandle();
+    const QPoint right_half =
+        Preview(window)->mapTo(&window, QPoint(Preview(window)->width() * 3 / 4, 10));
+    QTest::keyClick(Preview(window), Qt::Key_G, Qt::ControlModifier);
+    QTest::keyClick(slider, Qt::Key_End);
+    QTest::mouseClick(handle, Qt::LeftButton, Qt::NoModifier, right_half);
+    QCOMPARE(Preview(window)->GetPageIndex(), 1);
+    QCOMPARE(slider->sliderPosition(), 2);
+    QVERIFY(!SliderThumbnails(window)->isVisible());
+    QVERIFY(Preview(window)->hasFocus());
+    QTest::mouseClick(handle, Qt::LeftButton, Qt::NoModifier, right_half);  // a click again
+    QCOMPARE(Preview(window)->GetPageIndex(), 2);
+
+    const QPoint number = PageNumber(window)->mapTo(&window, PageNumber(window)->rect().center());
+    QTest::mouseClick(handle, Qt::LeftButton, Qt::NoModifier, number);
+    QVERIFY(slider->hasFocus());
+    QTest::mouseClick(handle, Qt::LeftButton, Qt::NoModifier, number);
+    QVERIFY(!slider->hasFocus());
+    QVERIFY(Preview(window)->hasFocus());
+    QVERIFY(!SliderThumbnails(window)->isVisible());
 }
 
 void TestMainWindow::previewMode_goToPage_autoHiddenBottomBar_isShownMeanwhile()

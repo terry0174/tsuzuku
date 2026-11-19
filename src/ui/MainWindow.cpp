@@ -32,6 +32,7 @@
 #include <QToolButton>
 #include <QUrl>
 #include <QVBoxLayout>
+#include <QWindow>
 
 #include "core/AppPaths.h"
 #include "core/FileOperations.h"
@@ -468,6 +469,24 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event)
         if (delete_key || file_operation) {
             event->accept();
             return true;
+        }
+    }
+    // While the keys operate the page slider, a press of the mouse elsewhere
+    // in this window cancels, as Esc (docs/milestones/M9.5-keyboard.md):
+    // seen as the window gets it, before a widget takes the focus. On the
+    // page, its thumbnails and the page number that is all it does: the page
+    // does not turn, the keys do not start again.
+    if (event->type() == QEvent::MouseButtonPress && watched == windowHandle() &&
+        page_slider_ != nullptr && page_slider_->IsKeyboardActive()) {
+        const QWidget* target = childAt(static_cast<QMouseEvent*>(event)->position().toPoint());
+        if (target != page_slider_) {
+            page_slider_->CancelKeyboard();
+            const auto within = [target](const QWidget* widget) {
+                return target != nullptr && (target == widget || widget->isAncestorOf(target));
+            };
+            if (within(preview_) || within(slider_thumbnails_) || within(page_number_)) {
+                return true;
+            }
         }
     }
     // Esc in this window while the page slider is dragged cancels the drag
