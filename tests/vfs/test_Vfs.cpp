@@ -78,6 +78,7 @@ private slots:
     void findCover_folderWithArchivesOnly_isTheFirstArchivesCover();
     void findCover_foldersAndArchives_takesTheFirstByName();
     void findCover_archiveCountsAsALevel();
+    void findCover_containerCannotBeListed_givesTheReason();
 
 private:
     // The example in docs/project_plan.md (虛擬檔案系統, 導覽範例).
@@ -653,6 +654,25 @@ void TestVfs::findCover_foldersAndArchives_takesTheFirstByName()
     Vfs vfs(*backend_, *archives_);
     QCOMPARE(vfs.FindCover(Host(series)),
              std::optional(VfsPath{series + QStringLiteral("/a.zip"), QStringLiteral("001.jpg")}));
+}
+
+void TestVfs::findCover_containerCannotBeListed_givesTheReason()
+{
+    const QString zip = work_ + QStringLiteral("/第02卷.zip");
+    archives_->SetError(Host(zip), VfsError::Kind::Corrupt);
+    Vfs vfs(*backend_, *archives_);
+    std::optional<VfsError> error;
+    QCOMPARE(vfs.FindCover(Host(zip), &error), std::optional<VfsPath>());
+    QVERIFY(error);
+    QCOMPARE(error->kind, VfsError::Kind::Corrupt);
+    QCOMPARE(error->path, Host(zip));
+
+    // A folder lower down that cannot be listed: no cover, and no reason.
+    const QString series = QStringLiteral("D:/c/作品I");
+    backend_->AddFolder(series, {{QStringLiteral("第02卷.zip"), NodeKind::Archive}});
+    error.reset();
+    QCOMPARE(vfs.FindCover(Host(series), &error), std::optional<VfsPath>());
+    QVERIFY(!error);
 }
 
 void TestVfs::findCover_archiveCountsAsALevel()

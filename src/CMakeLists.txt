@@ -191,6 +191,7 @@ qt_add_resources(tsuzuku_ui "icons"
     PREFIX "/icons"
     BASE "${PROJECT_SOURCE_DIR}/resources/icons"
     FILES
+        "${PROJECT_SOURCE_DIR}/resources/icons/archive.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/back.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/forward.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/full-screen.svg"

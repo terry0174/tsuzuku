@@ -717,15 +717,16 @@ void ThumbnailPanel::OnThumbnailChanged(const VfsPath& path)
 
 void ThumbnailPanel::ReportIfFailed(const VfsNode& node)
 {
-    // Images only: a folder whose cover failed is fine itself.
-    if (!service_ || node.kind != NodeKind::Image) {
+    // Images, and archives that cannot be opened: a folder or archive whose
+    // cover failed is fine itself.
+    if (!service_ || (node.kind != NodeKind::Image && node.kind != NodeKind::Archive)) {
         return;
     }
     if (reported_.contains(node.path)) {
         return;
     }
     const Thumbnail* thumbnail = service_->Find(node, GetThumbnailBox());
-    if (thumbnail != nullptr && thumbnail->error) {
+    if (thumbnail != nullptr && thumbnail->error && thumbnail->error->path == node.path) {
         reported_.insert(node.path);
         const LoadError error = *thumbnail->error;  // a copy: the slots may change the cache
         emit ThumbnailFailed(error);

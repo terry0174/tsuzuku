@@ -61,9 +61,11 @@ public:
     // when it has no images, the cover of its first subfolder or archive
     // (both in one order), at most kCoverDepth levels down, an archive being
     // a level. Nothing when there is none, or a folder on the way cannot be
-    // listed. Only images by their extension. Call it from a background thread.
+    // listed; *error (when given) says why when folder itself cannot be. Only
+    // images by their extension. Call it from a background thread.
     static constexpr int kCoverDepth = 2;
-    std::optional<VfsPath> FindCover(const VfsPath& folder);
+    std::optional<VfsPath> FindCover(const VfsPath& folder,
+                                     std::optional<VfsError>* error = nullptr);
 
 private:
     // The backend's listing of container, unsorted.

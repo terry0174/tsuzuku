@@ -159,11 +159,27 @@ void ThumbnailService::Start(const VfsNode& node, const Key& key)
                 QElapsedTimer timer;
                 timer.start();
                 Result result;
-                if (node.kind == NodeKind::Folder) {
-                    const std::optional<VfsPath> cover = vfs.FindCover(node.path);
+                if (node.IsContainer()) {
+                    std::optional<VfsError> cannot_list;
+                    const std::optional<VfsPath> cover = vfs.FindCover(node.path, &cannot_list);
                     if (!cover) {
+                        // No cover; for an archive that cannot be opened,
+                        // why (a folder that cannot be listed is a folder).
+                        if (node.kind == NodeKind::Archive && cannot_list) {
+                            LoadError error;
+                            error.path = node.path;
+                            error.stage = LoadError::Stage::Read;
+                            error.reason = cannot_list->kind == VfsError::Kind::TooLarge
+                                               ? LoadError::Reason::TooLarge
+                                               : LoadError::Reason::ReadFailed;
+                            error.read_error = cannot_list;
+                            error.time = QDateTime::currentDateTime();
+                            qCInfo(lcArchive).noquote()
+                                << "Cannot open:" << cannot_list->ToLogString();
+                            result.thumbnail.error = error;
+                        }
                         result.read_ms = Milliseconds(timer);
-                        Post(receiver, key, job, std::move(result));  // no cover
+                        Post(receiver, key, job, std::move(result));
                         return;
                     }
                     image = *cover;

@@ -32,7 +32,7 @@ struct Thumbnail {
     QImage image;
     std::optional<LoadError> error;  // why it failed; for a folder, why its cover did
     QStringList warnings;            // for example a truncated file, shown in part
-    VfsPath cover;                   // a folder's: the image it shows or failed to; empty otherwise
+    VfsPath cover;  // a folder's or archive's: the image it shows or failed to; empty otherwise
     // The size of the image shown (the item, or a folder's cover) in the
     // file, upright: not the thumbnail's. Empty when it failed.
     QSize image_size;
@@ -85,10 +85,12 @@ public:
     // (a result arrives, Request(), Forget()), so copy what has to be kept.
     const Thumbnail* Find(const VfsNode& node, QSize box);
 
-    // Whether node can have a thumbnail: images, and folders by their cover.
+    // Whether node can have a thumbnail: images, and folders and archives by
+    // their cover. An archive that cannot be opened fails with the reason (its
+    // path is the archive's); one whose cover cannot be read, as a folder does.
     static bool HasThumbnail(const VfsNode& node)
     {
-        return node.kind == NodeKind::Image || node.kind == NodeKind::Folder;
+        return node.kind == NodeKind::Image || node.IsContainer();
     }
 
     // Drops the thumbnails of nodes for every box, and their jobs, which

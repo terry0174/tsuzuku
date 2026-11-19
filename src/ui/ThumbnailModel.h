@@ -37,11 +37,13 @@ public:
     };
 
     enum class ThumbnailState {
-        None,     // no thumbnail: archives, other files, or no service
-        Loading,  // not made yet; a folder's cover not found yet
-        Ready,    // ThumbnailRole has it
-        Failed,   // the image, or a folder's cover, could not be loaded: see the tooltip
-        NoCover,  // a folder without images
+        None,        // no thumbnail: other files, or no service
+        Loading,     // not made yet; a folder's or archive's cover not found yet
+        Ready,       // ThumbnailRole has it
+        Failed,      // the image, or a folder's or archive's cover, could not be loaded: see the
+                     // tooltip
+        NoCover,     // a folder or archive without images
+        CannotOpen,  // an archive that cannot be opened: see the tooltip
     };
 
     explicit ThumbnailModel(QObject* parent = nullptr);

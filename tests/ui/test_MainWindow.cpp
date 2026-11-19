@@ -2520,13 +2520,14 @@ void TestMainWindow::close_withLocation_savesLastLocation()
 
 void TestMainWindow::thumbnails_failedImages_areReportedAndClearedOnNavigation()
 {
-    // The test images are not real images: their thumbnails fail.
+    // The test images are not real images: their thumbnails fail; nor is
+    // the archive one, which cannot be opened (M9).
     MainWindow window(*settings_, paths_);
     window.resize(800, 600);
     window.show();
     ErrorCenter& errors = window.GetErrorCenter();
     NavigateAndWait(window, Data(QStringLiteral("作品A")));
-    QTRY_COMPARE(errors.GetErrors().size(), 2);  // 001.jpg and 002.jpg
+    QTRY_COMPARE(errors.GetErrors().size(), 3);  // 001.jpg, 002.jpg and 第2卷.zip
     NavigateAndWait(window, Data(QStringLiteral("作品A/第1話")));
     QTRY_COMPARE(errors.GetErrors().size(), 1);
     QCOMPARE(errors.GetErrors().first().path.host, Data(QStringLiteral("作品A/第1話/001.jpg")));

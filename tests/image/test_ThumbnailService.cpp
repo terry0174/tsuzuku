@@ -86,6 +86,8 @@ private slots:
     void request_unreadableImage_failsInTheReadStage();
     void request_truncatedImage_keepsTheWarnings();
     void request_otherKinds_areIgnored();
+    void request_archive_usesItsCover();
+    void request_archiveThatCannotBeOpened_failsWithTheReason();
     void request_unexpectedException_failsInsteadOfStayingUnfinished();
     void request_done_isNotLoadedAgain();
     void request_signal_arrivesOnTheMainThread();
@@ -106,6 +108,7 @@ private:
     bool WaitForJobs(ThumbnailService& service);
 
     std::unique_ptr<FakeBackend> backend_;
+    std::unique_ptr<FakeBackend> archives_;  // the archive backend
     std::unique_ptr<Vfs> vfs_;
     std::unique_ptr<ImageLoader> loader_;
     std::unique_ptr<TaskScheduler> scheduler_;
@@ -114,7 +117,8 @@ private:
 void TestThumbnailService::init()
 {
     backend_ = std::make_unique<FakeBackend>();
-    vfs_ = std::make_unique<Vfs>(*backend_);
+    archives_ = std::make_unique<FakeBackend>();
+    vfs_ = std::make_unique<Vfs>(*backend_, *archives_);
     loader_ = std::make_unique<ImageLoader>(*vfs_);
     scheduler_ = std::make_unique<TaskScheduler>(2);
     const auto add = [this](const QString& name, const QString& test_image) {
@@ -135,6 +139,13 @@ void TestThumbnailService::init()
                         {{QStringLiteral("001.jpg"), NodeKind::Image}});
     backend_->AddFile(JoinPath(kFolder, QStringLiteral("Broken/001.jpg")),
                       ReadTestImage(QStringLiteral("broken/jpeg-corrupt.jpg")));
+    // Archives: Vol 2.zip with a cover, Broken.zip that cannot be opened.
+    const QString volume2 = JoinPath(kFolder, QStringLiteral("Vol 2.zip"));
+    archives_->AddArchiveFolder(VfsPath{volume2, QString()}, {{QStringLiteral("001.webp")}});
+    archives_->AddFile(VfsPath{volume2, QStringLiteral("001.webp")},
+                       ReadTestImage(QStringLiteral("webp/lossy.webp")));
+    archives_->SetError(VfsPath{JoinPath(kFolder, QStringLiteral("Broken.zip")), QString()},
+                        VfsError::Kind::Corrupt);
 }
 
 void TestThumbnailService::cleanup()
@@ -143,6 +154,7 @@ void TestThumbnailService::cleanup()
     scheduler_.reset();
     loader_.reset();
     vfs_.reset();
+    archives_.reset();
     backend_.reset();
 }
 
@@ -272,12 +284,41 @@ void TestThumbnailService::request_truncatedImage_keepsTheWarnings()
 
 void TestThumbnailService::request_otherKinds_areIgnored()
 {
-    // Archives keep their system icon until M9; other files always do.
+    // Other files keep their system icon (archives have covers from M9).
     ThumbnailService service(*vfs_, *loader_, *scheduler_);
-    service.Request({Node(QStringLiteral("v1.zip"), NodeKind::Archive),
-                     Node(QStringLiteral("notes.txt"), NodeKind::Other)},
-                    kBox);
+    service.Request({Node(QStringLiteral("notes.txt"), NodeKind::Other)}, kBox);
     QCOMPARE(service.GetJobCount(), 0);
+}
+
+void TestThumbnailService::request_archive_usesItsCover()
+{
+    ThumbnailService service(*vfs_, *loader_, *scheduler_);
+    const VfsNode archive = Node(QStringLiteral("Vol 2.zip"), NodeKind::Archive);
+    service.Request({archive}, kBox);
+    QVERIFY(WaitForJobs(service));
+    const Thumbnail* thumbnail = service.Find(archive, kBox);
+    QVERIFY(thumbnail != nullptr);
+    QCOMPARE(thumbnail->image.size(), QSize(32, 24));
+    QCOMPARE(thumbnail->cover, (VfsPath{archive.path.host, QStringLiteral("001.webp")}));
+    QVERIFY(!thumbnail->error);
+}
+
+void TestThumbnailService::request_archiveThatCannotBeOpened_failsWithTheReason()
+{
+    // A folder that cannot be listed has no cover; an archive that cannot be
+    // opened is an error of its own (docs/milestones/M9-zip-cbz.md, 封面).
+    ThumbnailService service(*vfs_, *loader_, *scheduler_);
+    const VfsNode archive = Node(QStringLiteral("Broken.zip"), NodeKind::Archive);
+    service.Request({archive}, kBox);
+    QVERIFY(WaitForJobs(service));
+    const Thumbnail* thumbnail = service.Find(archive, kBox);
+    QVERIFY(thumbnail != nullptr);
+    QVERIFY(thumbnail->image.isNull());
+    QVERIFY(thumbnail->error);
+    QCOMPARE(thumbnail->error->path, archive.path);
+    QCOMPARE(thumbnail->error->stage, LoadError::Stage::Read);
+    QVERIFY(thumbnail->error->read_error);
+    QCOMPARE(thumbnail->error->read_error->kind, VfsError::Kind::Corrupt);
 }
 
 void TestThumbnailService::request_unexpectedException_failsInsteadOfStayingUnfinished()

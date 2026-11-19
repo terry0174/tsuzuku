@@ -145,10 +145,10 @@ void DrawSmallIcon(QPainter* painter, const QRect& square, int side, const QIcon
                Qt::AlignCenter, mode);
 }
 
-// The folder's icon on the bottom left corner of its cover, standing out a
-// little, but inside the square.
-void DrawFolderOnCover(QPainter* painter, const QRect& square, const QRectF& cover, int side,
-                       const QIcon& icon)
+// A mark on the bottom left corner of a cover (the folder's icon, or the
+// archive's), standing out a little, but inside the square.
+void DrawMarkOnCover(QPainter* painter, const QRect& square, const QRectF& cover, int side,
+                     const QIcon& icon)
 {
     const double overhang = side / 8.0;
     const double left = std::max<double>(square.left(), cover.left() - overhang);
@@ -248,7 +248,8 @@ ThumbnailDelegate::Layout ThumbnailDelegate::ComputeLayout(int thumbnail_size,
 ThumbnailDelegate::ThumbnailDelegate(QObject* parent)
     : QStyledItemDelegate(parent),
       loading_icon_(ThemedIcon(QStringLiteral("image"))),
-      error_icon_(ThemedIcon(QStringLiteral("image-error")))
+      error_icon_(ThemedIcon(QStringLiteral("image-error"))),
+      archive_icon_(ThemedIcon(QStringLiteral("archive")))
 {
 }
 
@@ -294,11 +295,13 @@ void ThumbnailDelegate::paint(QPainter* painter, const QStyleOptionViewItem& opt
         const QRectF image =
             DrawThumbnail(painter, square, thumbnail, CurrentTheme().thumbnail_border);
         if (kind == NodeKind::Folder) {
-            DrawFolderOnCover(painter, square, image, layout.small_icon, item.icon);
+            DrawMarkOnCover(painter, square, image, layout.small_icon, item.icon);
+        } else if (kind == NodeKind::Archive) {
+            DrawMarkOnCover(painter, square, image, layout.small_icon, archive_icon_);
         }
     } else if (kind == NodeKind::Image && state == State::Loading) {
         DrawSmallIcon(painter, square, layout.small_icon, loading_icon_, QIcon::Disabled);
-    } else if (kind == NodeKind::Image && state == State::Failed) {
+    } else if ((kind == NodeKind::Image && state == State::Failed) || state == State::CannotOpen) {
         DrawSmallIcon(painter, square, layout.small_icon, error_icon_, QIcon::Normal);
     } else if (const QPixmap corner = SmallImageInCorner(item.icon, layout.icon,
                                                          painter->device()->devicePixelRatioF());

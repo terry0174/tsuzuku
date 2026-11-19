@@ -171,7 +171,7 @@ libzip（1.11.4）已在 vcpkg 的相依套件中，M9 不需要新增或更新�
 - [x] 4. **整合到 `Vfs`**：交給對應的後端、`Parse()` 找出壓縮檔的邊界、`FindCover()` 包含壓縮檔、預覽模式的下一卷包含壓縮檔（M7 的規則）（要加的測試：`test_Vfs`、`test_VfsTypes`，以假後端）
 - [x] 5. **在背景找下一個資料夾**（M7-R5）：`ContentNavigator`、`PreviewPanel`（要加的測試：`test_ContentNavigator`：找的期間不重複找、找到後前往、找不到時的訊號、找的期間位置改變時丟棄結果；`test_PreviewPanel`）
 - [x] 6. **開啟壓縮檔**：縮圖模式、命令列與拖放都進入壓縮檔；壓縮檔內的圖片以預覽模式開啟；上一層選取壓縮檔；無法開啟時的說明（要加的測試：`test_MainWindow`、`test_ThumbnailPanel`）
-- [ ] 7. **封面**：壓縮檔與壓縮檔內資料夾的封面、壓縮檔的標示；資料夾往壓縮檔找封面（要加的測試：`test_ThumbnailService`、`test_ThumbnailDelegate`、`test_Vfs`）
+- [x] 7. **封面**：壓縮檔與壓縮檔內資料夾的封面、壓縮檔的標示；資料夾往壓縮檔找封面（要加的測試：`test_ThumbnailService`、`test_ThumbnailDelegate`、`test_Vfs`）
 - [ ] 8. **錯誤的說明**：新的 `VfsError` 種類、`ErrorText`、縮圖的提示、預覽的錯誤佔位畫面、檔名無法解碼的提示（要加的測試：`test_ErrorText`、`test_ThumbnailModel`、`test_PreviewPanel`）
 - [x] 9. **壓縮檔內項目的檔案操作**（M6-R2）（要加的測試：`test_FileActions`）
 - [ ] 10. **設定**：檔名的編碼（進階頁簽），改變後重新開啟壓縮檔（要加的測試：`test_Settings`、`test_SettingsDialog`、`test_MainWindow`）
@@ -271,6 +271,11 @@ libzip（1.11.4）已在 vcpkg 的相依套件中，M9 不需要新增或更新�
     - 預覽模式看壓縮檔內的頁面：移到資源回收筒停用，「在檔案總管中顯示」同上
     - 動作停用之外，刪除、以外部程式開啟、剪下與複製、重新命名本身也不處理壓縮檔內的項目：它們的檔案是整個壓縮檔，誤刪的後果太大
     - 測試的 `FileActions` 改用與 `MainWindow` 相同、有壓縮檔後端的 `Vfs`
+16. **封面**（工作項目 7）：
+    - 壓縮檔的封面由 `Vfs::FindCover()` 找，規則與資料夾相同；縮圖的鍵包括壓縮檔的大小與修改時間，壓縮檔改變後重新產生
+    - 無法開啟的壓縮檔：縮圖是錯誤圖示（新的狀態 `CannotOpen`），提示「無法開啟：原因」，也與讀取失敗的圖片一樣交給錯誤清單。只有封面讀取失敗時，與資料夾相同顯示系統圖示，提示封面的原因
+    - 壓縮檔的標示：`resources/icons/archive.svg`，自行繪製的琥珀色紙箱加拉鍊。用固定的顏色（深色與淺色主題相同），在任何封面上都看得到，與資料夾的系統圖示一樣；疊在封面左下角的同一個位置
+    - 既有的測試改為新的行為（交付時列出）：`test_ThumbnailService` 的 `request_otherKinds_areIgnored` 與 `test_ThumbnailModel` 的 `thumbnailState_otherKinds_isNone` 原本寫著壓縮檔「到 M9 為止」沒有縮圖，改為只有其他檔案；`test_MainWindow` 的 `thumbnails_failedImages_areReportedAndClearedOnNavigation` 中，測試資料不是真的壓縮檔的 `第2卷.zip` 也列入錯誤，錯誤數由 2 改為 3
 
 ## 驗收說明
 
@@ -292,7 +297,8 @@ libzip（1.11.4）已在 vcpkg 的相依套件中，M9 不需要新增或更新�
 - 完成工作項目 5（在背景找下一個資料夾，M7-R5），全部 64 個測試執行檔通過
 - 完成工作項目 6（開啟壓縮檔）
 - 完成工作項目 9（壓縮檔內項目的檔案操作，M6-R2），全部 64 個測試執行檔通過
-- 下一步：工作項目 7（封面）
+- 完成工作項目 7（封面），全部 64 個測試執行檔通過
+- 下一步：工作項目 8（錯誤的說明）
 
 ## 驗收紀錄
 

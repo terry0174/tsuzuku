@@ -91,6 +91,7 @@ private slots:
     void thumbnails_shownAfterBeingHidden_areMadeForTheItemsInView();
     void firstScreen_withoutThumbnails_isSignalledAtOnce();
     void failedThumbnail_isReportedOncePerVisit();
+    void failedThumbnail_archiveThatCannotBeOpened_isReported();
     void refreshThumbnails_forgetsThemAndTheyAreMadeAgain();
     void setThumbnailSize_otherSize_makesThumbnailsOfThatSize();
     void locationChanged_dropsTheJobsOfThePreviousLocation();
@@ -953,6 +954,22 @@ void TestThumbnailPanel::failedThumbnail_isReportedOncePerVisit()
     NavigateAndWait(work_);
     NavigateAndWait(pictures_);
     QTRY_COMPARE(failed.count(), 2);
+}
+
+void TestThumbnailPanel::failedThumbnail_archiveThatCannotBeOpened_isReported()
+{
+    // For the error list, as a broken image is (M10).
+    const QString volumes = QStringLiteral("D:/c/volumes");
+    backend_->AddFolder(volumes, {{QStringLiteral("第1卷.zip"), NodeKind::Archive}});
+    backend_->SetError(volumes + QStringLiteral("/第1卷.zip"), VfsError::Kind::Corrupt);
+    UseThumbnails();
+    QSignalSpy failed(panel_.get(), &ThumbnailPanel::ThumbnailFailed);
+    NavigateAndWait(volumes);
+    QTRY_COMPARE(failed.count(), 1);
+    const LoadError error = failed.first().first().value<LoadError>();
+    QCOMPARE(error.path, (VfsPath{volumes + QStringLiteral("/第1卷.zip"), QString()}));
+    QVERIFY(error.read_error);
+    QCOMPARE(error.read_error->kind, VfsError::Kind::Corrupt);
 }
 
 void TestThumbnailPanel::refreshThumbnails_forgetsThemAndTheyAreMadeAgain()

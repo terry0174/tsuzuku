@@ -169,7 +169,7 @@ std::optional<VfsPath> Vfs::NearestFolderWithImages(const VfsPath& location, int
     return std::nullopt;
 }
 
-std::optional<VfsPath> Vfs::FindCover(const VfsPath& folder)
+std::optional<VfsPath> Vfs::FindCover(const VfsPath& folder, std::optional<VfsError>* error)
 {
     // The first image and container by name, found in one pass over the
     // unsorted listing: a large folder is not sorted just for its cover.
@@ -179,6 +179,9 @@ std::optional<VfsPath> Vfs::FindCover(const VfsPath& folder)
         const VfsListing listing = ListUnsorted(current);
         if (listing.error) {
             qCDebug(lcVfs).noquote() << "No cover:" << listing.error->ToLogString();
+            if (depth == 0 && error != nullptr) {
+                *error = *listing.error;
+            }
             return std::nullopt;
         }
         const VfsNode* image = nullptr;

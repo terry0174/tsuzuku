@@ -36,6 +36,8 @@ private slots:
     void thumbnail_folder_isItsCover();
     void thumbnailState_folderWithoutImages_isNoCover();
     void thumbnailState_otherKinds_isNone();
+    void thumbnail_archive_isItsCover();
+    void thumbnailState_archiveThatCannotBeOpened_isCannotOpen();
     void toolTip_brokenImage_saysWhyAndWhatFormat();
     void toolTip_folderWithBrokenCover_namesTheCover();
     void toolTip_warnings_areListed();
@@ -97,6 +99,12 @@ public:
         backend_.AddFolder(QStringLiteral("D:/漫畫/第1卷"), {{QStringLiteral("001.png")}});
         backend_.AddFolder(QStringLiteral("D:/漫畫/壞的"), {{QStringLiteral("001.jpg")}});
         backend_.AddFolder(QStringLiteral("D:/漫畫/空的"), {});
+        archives_.AddArchiveFolder(VfsPath{QStringLiteral("D:/漫畫/第2卷.zip"), QString()},
+                                   {{QStringLiteral("001.png")}});
+        archives_.AddFile(VfsPath{QStringLiteral("D:/漫畫/第2卷.zip"), QStringLiteral("001.png")},
+                          ReadTestImage(QStringLiteral("png/rgb.png")));
+        archives_.SetError(VfsPath{QStringLiteral("D:/漫畫/壞的.zip"), QString()},
+                           VfsError::Kind::Corrupt);
     }
 
     ~Thumbnails()
@@ -116,7 +124,8 @@ public:
 
 private:
     FakeBackend backend_;
-    Vfs vfs_{backend_};
+    FakeBackend archives_;  // the archive backend
+    Vfs vfs_{backend_, archives_};
     ImageLoader loader_{vfs_};
     std::unique_ptr<TaskScheduler> scheduler_ = std::make_unique<TaskScheduler>(2);
     std::unique_ptr<ThumbnailService> service_ =
@@ -371,15 +380,38 @@ void TestThumbnailModel::thumbnailState_folderWithoutImages_isNoCover()
 
 void TestThumbnailModel::thumbnailState_otherKinds_isNone()
 {
-    // Archives keep their system icon until M9.
+    // Other files keep their system icon (archives have covers from M9).
     Thumbnails thumbnails;
     ThumbnailModel model;
     model.SetThumbnailService(&thumbnails.GetService());
     model.SetThumbnailBox(kBox);
-    model.SetNodes({Node(QStringLiteral("第3卷.zip"), NodeKind::Archive),
-                    Node(QStringLiteral("readme.txt"), NodeKind::Other)});
+    model.SetNodes({Node(QStringLiteral("readme.txt"), NodeKind::Other)});
     QCOMPARE(StateOf(model, 0), int(ThumbnailModel::ThumbnailState::None));
-    QCOMPARE(StateOf(model, 1), int(ThumbnailModel::ThumbnailState::None));
+}
+
+void TestThumbnailModel::thumbnail_archive_isItsCover()
+{
+    Thumbnails thumbnails;
+    ThumbnailModel model;
+    model.SetThumbnailService(&thumbnails.GetService());
+    model.SetThumbnailBox(kBox);
+    model.SetNodes({Node(QStringLiteral("第2卷.zip"), NodeKind::Archive)});
+    QCOMPARE(StateOf(model, 0), int(ThumbnailModel::ThumbnailState::Loading));
+    QVERIFY(thumbnails.Make(model, kBox));
+    QCOMPARE(StateOf(model, 0), int(ThumbnailModel::ThumbnailState::Ready));
+}
+
+void TestThumbnailModel::thumbnailState_archiveThatCannotBeOpened_isCannotOpen()
+{
+    Thumbnails thumbnails;
+    ThumbnailModel model;
+    model.SetThumbnailService(&thumbnails.GetService());
+    model.SetThumbnailBox(kBox);
+    model.SetNodes({Node(QStringLiteral("壞的.zip"), NodeKind::Archive)});
+    QVERIFY(thumbnails.Make(model, kBox));
+    QCOMPARE(StateOf(model, 0), int(ThumbnailModel::ThumbnailState::CannotOpen));
+    const QString tip = model.data(model.index(0), Qt::ToolTipRole).toString();
+    QVERIFY2(tip.startsWith(QStringLiteral("壞的.zip\nCannot open: ")), qPrintable(tip));
 }
 
 void TestThumbnailModel::toolTip_brokenImage_saysWhyAndWhatFormat()

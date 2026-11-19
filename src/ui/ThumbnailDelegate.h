@@ -102,6 +102,7 @@ private:
     mutable QHash<QString, QPixmap> corner_images_;
     QIcon loading_icon_;
     QIcon error_icon_;
+    QIcon archive_icon_;  // on an archive's cover
 };
 
 }  // namespace tsuzuku

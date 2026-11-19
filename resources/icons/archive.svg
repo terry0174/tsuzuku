@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <!-- Tsuzuku thumbnail icon, drawn for this project: the mark of an archive
+       on its cover, a box with a zipper. Fixed colours, the same in both
+       themes, so that it shows on any cover, as the folder's icon does. -->
+  <rect x="2.5" y="1.5" width="11" height="13" rx="1.5" fill="#E8B03C" stroke="#6B4400" stroke-width="1"/>
+  <g stroke="#6B4400" stroke-width="1">
+    <path d="M7 2.5h1M8 3.5h1M7 4.5h1M8 5.5h1M7 6.5h1"/>
+  </g>
+  <rect x="6.5" y="7.5" width="3" height="4" rx="0.75" fill="#6B4400"/>
+</svg>

@@ -228,7 +228,13 @@ ThumbnailModel::ThumbnailState ThumbnailModel::StateOf(const VfsNode& node,
     if (!thumbnail->image.isNull()) {
         return ThumbnailState::Ready;
     }
-    return thumbnail->error ? ThumbnailState::Failed : ThumbnailState::NoCover;
+    if (!thumbnail->error) {
+        return ThumbnailState::NoCover;
+    }
+    // The archive itself, not its cover.
+    return node.kind == NodeKind::Archive && thumbnail->error->path == node.path
+               ? ThumbnailState::CannotOpen
+               : ThumbnailState::Failed;
 }
 
 QString ThumbnailModel::ToolTipOf(const VfsNode& node, const Thumbnail* thumbnail) const
@@ -236,9 +242,14 @@ QString ThumbnailModel::ToolTipOf(const VfsNode& node, const Thumbnail* thumbnai
     QStringList lines{node.name};
     if (thumbnail != nullptr && thumbnail->error) {
         const LoadError& error = *thumbnail->error;
-        lines << (node.kind == NodeKind::Folder ? tr("Cannot read the cover %1: %2")
-                                                      .arg(error.path.GetName(), ReasonText(error))
-                                                : tr("Cannot read: %1").arg(ReasonText(error)));
+        if (node.IsContainer() && error.path != node.path) {
+            lines
+                << tr("Cannot read the cover %1: %2").arg(error.path.GetName(), ReasonText(error));
+        } else if (node.kind == NodeKind::Archive) {
+            lines << tr("Cannot open: %1").arg(ReasonText(error));
+        } else {
+            lines << tr("Cannot read: %1").arg(ReasonText(error));
+        }
         for (const QString& line : {FormatAndDecoder(error), Detail(error)}) {
             if (!line.isEmpty()) {
                 lines << line;

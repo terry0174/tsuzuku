@@ -87,6 +87,8 @@ private slots:
     void paint_folderWithCover_drawsTheCoverWithTheFolderIconInTheCorner();
     void paint_folderWithoutCover_drawsTheSystemIcon();
     void paint_archive_drawsTheSystemIcon();
+    void paint_archiveWithCover_drawsTheArchiveMarkInTheCorner();
+    void paint_archiveThatCannotBeOpened_drawsTheErrorIcon();
     void paint_largeIconWithOnlyASmallImageInTheCorner_drawsTheSmallImageCentred();
     void paint_largeIconFilled_isScaledToTheIconArea();
     void paint_cutItem_isFaint();
@@ -390,6 +392,40 @@ void TestThumbnailDelegate::paint_folderWithoutCover_drawsTheSystemIcon()
         QVERIFY(AllOf(image, QRect(22, 22, 32, 32), Qt::red));
         QVERIFY(AllOf(image, QRect(6, 6, 64, 15), DarkTheme().content));
     }
+}
+
+void TestThumbnailDelegate::paint_archiveWithCover_drawsTheArchiveMarkInTheCorner()
+{
+    // As a folder's cover (paint_folderWithCover...), with the archive's mark
+    // (resources/icons/archive.svg, amber #E8B03C) instead of the folder's icon.
+    ApplyTheme(ThemePreference::Dark);
+    const QImage image =
+        PaintItem(Roles(NodeKind::Archive, State::Ready, Filled(QSize(48, 64), Qt::green)));
+    QVERIFY(AllOf(image, QRect(30, 54, 32, 16), Qt::green));  // the rest of the cover
+    bool amber = false;
+    for (int y = 54; y < 70; ++y) {
+        for (int x = 12; x < 28; ++x) {
+            const QColor color = image.pixelColor(x, y);
+            amber = amber || (color.red() > 200 && color.green() > 150 && color.green() < 200 &&
+                              color.blue() < 90);
+        }
+    }
+    QVERIFY(amber);
+}
+
+void TestThumbnailDelegate::paint_archiveThatCannotBeOpened_drawsTheErrorIcon()
+{
+    ApplyTheme(ThemePreference::Dark);
+    const QImage image = PaintItem(Roles(NodeKind::Archive, State::CannotOpen));
+    bool error_colour = false;
+    for (int y = 30; y < 46; ++y) {
+        for (int x = 30; x < 46; ++x) {
+            const QColor color = image.pixelColor(x, y);
+            error_colour = error_colour || (color.red() > 200 && color.green() > 50 &&
+                                            color.green() < 110 && color.blue() < 110);
+        }
+    }
+    QVERIFY(error_colour);
 }
 
 void TestThumbnailDelegate::paint_archive_drawsTheSystemIcon()
