@@ -38,6 +38,40 @@ QStringList NamesOf(const ZipReader& reader)
     return names;
 }
 
+void Append32(QByteArray& out, quint32 value)
+{
+    for (int shift = 0; shift < 32; shift += 8) {
+        out += static_cast<char>((value >> shift) & 0xFF);
+    }
+}
+
+// ZIP's LZMA data (method 14) whose header asks for a 512 MiB window:
+// version, the size of the properties, the properties (lc, lp, pb and the
+// window size), then data that never gets decoded.
+QByteArray LzmaAskingFor512MiB()
+{
+    QByteArray data("\x09\x04\x05\x00\x5D", 5);
+    Append32(data, 512U << 20);
+    data += QByteArray("garbage").repeated(10);
+    return data;
+}
+
+// An XZ stream (method 95) whose first block asks for a 512 MiB LZMA2 window.
+QByteArray XzAskingFor512MiB()
+{
+    QByteArray data("\xFD\x37\x7A\x58\x5A\x00", 6);  // magic
+    const QByteArray flags("\x00\x01", 2);           // check: CRC32
+    data += flags;
+    Append32(data, test::Crc32(flags));
+    // The block header: 12 bytes, one filter, LZMA2 (0x21) with one byte of
+    // properties, 34: a window of 2^(34 / 2 + 12) bytes.
+    QByteArray header("\x02\x00\x21\x01\x22\x00\x00\x00", 8);
+    Append32(header, test::Crc32(header));
+    data += header;
+    data += QByteArray("garbage").repeated(10);
+    return data;
+}
+
 }  // namespace
 
 // Reading ZIP archives with libzip (docs/milestones/M9-zip-cbz.md, 工作項目 2),
@@ -64,6 +98,8 @@ private slots:
     void read_wrongCrc_isDataCorrupt();
     void read_declaredSizeOverTheLimit_isTooLarge();
     void read_longerThanDeclared_isDataCorrupt();
+    void read_xzWindowOverTheLimit_isTooLarge();
+    void read_lzmaWindowOverTheLimit_isDataCorrupt();
     void read_folder_isNotAFile();
     void open_file_readsFromDisk();
     void open_missingFile_isNotFound();
@@ -334,6 +370,37 @@ void TestZipReader::read_longerThanDeclared_isDataCorrupt()
     const VfsData data = reader->Read(0, 1 << 20);
     QVERIFY(data.error);
     QCOMPARE(data.error->kind, VfsError::Kind::DataCorrupt);
+}
+
+void TestZipReader::read_xzWindowOverTheLimit_isTooLarge()
+{
+    // libzip is built with a 256 MiB limit (vcpkg-ports/libzip): an entry
+    // asking for more fails before the window is allocated, instead of
+    // getting whatever its header asks for, up to 4 GiB.
+    const QByteArray bytes = WriteZip(
+        {ZipEntry{.name = "a.jpg", .data = XzAskingFor512MiB(), .method = 95, .size = 1000}});
+    VfsError error;
+    const std::unique_ptr<ZipReader> reader = OpenBytes(bytes, &error);
+    QVERIFY(reader);
+    const VfsData read = reader->Read(0, 1 << 20);
+    QVERIFY(read.error);
+    QCOMPARE(read.error->kind, VfsError::Kind::TooLarge);
+}
+
+void TestZipReader::read_lzmaWindowOverTheLimit_isDataCorrupt()
+{
+    // The same limit for LZMA, which libzip reports as invalid compressed
+    // data: any error while it reads the LZMA header is. That the window is
+    // not allocated is checked by fuzz_zip, which starts from such an
+    // archive (tests/archives/lzma-3gb-window.zip).
+    const QByteArray bytes = WriteZip(
+        {ZipEntry{.name = "a.jpg", .data = LzmaAskingFor512MiB(), .method = 14, .size = 1000}});
+    VfsError error;
+    const std::unique_ptr<ZipReader> reader = OpenBytes(bytes, &error);
+    QVERIFY(reader);
+    const VfsData read = reader->Read(0, 1 << 20);
+    QVERIFY(read.error);
+    QCOMPARE(read.error->kind, VfsError::Kind::DataCorrupt);
 }
 
 void TestZipReader::read_folder_isNotAFile()

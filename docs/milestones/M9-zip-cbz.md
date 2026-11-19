@@ -166,7 +166,7 @@ libzip（1.11.4）已在 vcpkg 的相依套件中，M9 不需要新增或更新�
 ## 工作項目
 
 - [x] 1. **測試用的 ZIP 與檔名的編碼**：`tests/archive/ZipWriter.h`；`FilenameDecoder`：UTF-8 的判斷、Shift-JIS／Big5／GBK 的轉換、自動判斷（要加的測試：`test_FilenameDecoder`：各編碼的檔名、與 ASCII 混合、無法解碼的位元組、Big5 與 GBK 分不出來時的優先順序、關閉自動判斷）
-- [ ] 2. **讀取 ZIP**：`ArchiveReader`、`ArchiveFactory`（依檔頭：ZIP；RAR、7z、TAR 回報不支援的格式）、`ZipReader`：索引、讀取項目、大小上限、錯誤的分類，Windows 上可以刪除與改名的開啟方式（要加的測試：`test_ArchiveFactory`；`test_ZipReader`：儲存與 Deflate、UTF-8 旗標與 Unicode 路徑欄位、不支援的壓縮方式、加密、CRC 錯誤、目錄損毀、被截斷、宣告的大小超過上限、空的壓縮檔、開啟中刪除與改名；`fuzz_zip`）
+- [x] 2. **讀取 ZIP**：`ArchiveReader`、`ArchiveFactory`（依檔頭：ZIP；RAR、7z、TAR 回報不支援的格式）、`ZipReader`：索引、讀取項目、大小上限、錯誤的分類，Windows 上可以刪除與改名的開啟方式（要加的測試：`test_ArchiveFactory`；`test_ZipReader`：儲存與 Deflate、UTF-8 旗標與 Unicode 路徑欄位、不支援的壓縮方式、加密、CRC 錯誤、目錄損毀、被截斷、宣告的大小超過上限、空的壓縮檔、開啟中刪除與改名；`fuzz_zip`）
 - [ ] 3. **`ArchiveBackend`**：列出壓縮檔內的資料夾（補上目錄中沒有列出的資料夾）、讀取、保留與閒置時關閉、檔案改變時重新開啟、同一個壓縮檔依序讀取（要加的測試：`test_ArchiveBackend`）
 - [ ] 4. **整合到 `Vfs`**：交給對應的後端、`Parse()` 找出壓縮檔的邊界、`FindCover()` 包含壓縮檔、預覽模式的下一卷包含壓縮檔（M7 的規則）（要加的測試：`test_Vfs`、`test_VfsTypes`，以假後端）
 - [ ] 5. **在背景找下一個資料夾**（M7-R5）：`ContentNavigator`、`PreviewPanel`（要加的測試：`test_ContentNavigator`：找的期間不重複找、找到後前往、找不到時的訊號、找的期間位置改變時丟棄結果；`test_PreviewPanel`）
@@ -203,14 +203,14 @@ libzip（1.11.4）已在 vcpkg 的相依套件中，M9 不需要新增或更新�
 
 ## 待確認問題
 
-1–5 在 2026-11-19 的討論中定案，結果已寫進上面各節；6 待確認：
+全部在 2026-11-19 的討論中定案，結果已寫進上面各節：
 
 1. 壓縮檔內的資料夾：方案 A，保留資料夾（見「壓縮檔內的資料夾」）
 2. 檔名的編碼：照建議，自動判斷；針對單一壓縮檔改用其他編碼延後，與 M13 一起考慮
 3. 從命令列、拖放開啟壓縮檔：與資料夾相同，先以縮圖模式顯示內容
 4. CI：交付驗收前執行一次
 5. 預覽模式的翻頁：不加規則，壓縮檔等同一層資料夾，M7 的規則不變；壓縮檔內的結構（外層資料夾、章節資料夾）不另外處理，壓縮檔內的內容不是這個程式要負責的（見「預覽模式的翻頁」）
-6. **LZMA、XZ 壓縮的項目可能要求極大的記憶體**（工作項目 2 的模糊測試發現）：見「實作時的決定」9
+6. LZMA、XZ 壓縮的項目可能要求極大的記憶體（工作項目 2 的模糊測試發現）：方案 1，以 overlay 把 libzip 更新到 1.12.1，打開官方的選項把視窗限制在 256 MiB。負責人先問了這是不是已知的問題、官方會不會修正，以及當初為什麼沒有直接用 1.12.1（見「實作時的決定」9）
 
 ## 實作時的決定
 
@@ -229,7 +229,13 @@ libzip（1.11.4）已在 vcpkg 的相依套件中，M9 不需要新增或更新�
    - Windows 上自行以 `CreateFileW()` 開啟（加上 `FILE_SHARE_DELETE`），把 handle 交給 libzip，由 libzip 關閉。測試確認拿掉 `FILE_SHARE_DELETE` 時開著的壓縮檔無法重新命名
 7. **讀取項目**（工作項目 2）：先依目錄宣告的大小檢查上限，不讀取也不配置記憶體；讀完宣告的大小後再讀一個位元組，資料必須在這裡結束（比宣告的長就是資料損毀，防範解壓縮炸彈），libzip 也在這時檢查 CRC。加密與不支援的壓縮方式在讀取之前回報，說明加密的方式（ZipCrypto、AES）或壓縮方式的名稱（例如「Deflate64 (method 9)」）
 8. **依檔頭判斷格式**（工作項目 2）：`ArchiveFactory` 讀檔頭的 512 位元組，認得 ZIP、RAR、7z、TAR；RAR、7z、TAR 回報不支援的格式，不認得的交給 libzip 試（前面接著其他資料的 ZIP，例如自解壓縮檔）。項目數上限 100,000。模糊測試 `fuzz_zip` 的起始語料是 `tests/archives` 中 5 個以 Python 產生的小壓縮檔
-9. **LZMA、XZ 的記憶體**（工作項目 2，待確認問題 6）：本機執行 `fuzz_zip` 3 秒就找到：LZMA 壓縮的項目在標頭宣告約 3 GB 的字典，liblzma 就照著配置 3 GB 的記憶體。原因是 libzip 以「不限記憶體」（`UINT64_MAX`）建立 liblzma 的解碼器（LZMA 與 XZ 都是），也沒有讓呼叫者設定上限的 API。LZMA 可以先讀項目開頭的 9 個位元組檢查字典的大小，XZ 的每個區塊都可以宣告自己的字典，無法事先檢查完整。待負責人決定修正的方式
+9. **LZMA、XZ 的記憶體**（工作項目 2，待確認問題 6）：
+   - 發現：本機執行 `fuzz_zip` 3 秒就找到：LZMA 壓縮的項目在標頭宣告約 3 GB 的字典（視窗），liblzma 就照著配置。原因是 libzip 以「不限記憶體」（`UINT64_MAX`）建立 liblzma 的解碼器（LZMA 與 XZ 都是），也沒有讓呼叫者設定上限的 API
+   - 官方的狀況：2026-07 有人提出 PR #549（預設上限 128 MiB），維護者不想拒絕合法的檔案，改為建置時的選項 `LIMIT_LZMA_WINDOW`（預設不限制），在 libzip 1.12（2026-10-07）推出；libzip 自己的模糊測試設成 1 GiB。vcpkg 的 libzip port 從 2025-06 起停在 1.11.4（專案的 baseline 取自 2026-11-12 的 vcpkg），沒有這個選項；1.12 也修正了安全公告 GHSA-m3wq-j48p-jxwh（特製的檔名讓開啟壓縮檔的時間成平方成長，嚴重程度低）
+   - 修正（負責人選擇方案 1）：`vcpkg-ports/libzip` 是 vcpkg 的 libzip port 改為 1.12.1，並以 `LIMIT_LZMA_WINDOW=268435456` 建置（256 MiB；7-Zip、xz 最大的預設是 64 MiB）。port 的三個 patch：config-vars.diff 已在上游，dependencies.diff 只剩不安裝 Findzstd.cmake 的部分（1.12 移除了 Mbed TLS），use-requires.patch 改寫成 1.12.1 的位置；另外不編譯 libzip 自己的模糊測試程式（`BUILD_OSSFUZZ=OFF`）
+   - 超過上限時：XZ 由 liblzma 回報記憶體上限，libzip 回報記憶體不足（`ZIP_ER_MEMORY`），對應為「太大」（`TooLarge`）；LZMA 在 libzip 讀取 LZMA 標頭時發生，libzip 把那裡的錯誤一律回報為壓縮的資料無效，所以是「資料損毀」。單元測試以要求 512 MiB 視窗的項目確認：沒有上限時（libzip 1.11.4）兩者都配置了 512 MiB 再因為資料是亂碼而失敗，有上限時 XZ 是「太大」。LZMA 的有無上限從錯誤看不出來，由模糊測試確認：`fuzz_zip` 找到的輸入放進語料（`tests/archives/lzma-3gb-window.zip`），再發生時立即失敗
+   - 修正後本機再執行 `fuzz_zip` 3 分鐘（語料含 `lzma-3gb-window.zip`）：1,147,895 次，沒有記憶體不足或當機，最多使用 284 MB
+
 
 ## 驗收說明
 
@@ -245,6 +251,7 @@ libzip（1.11.4）已在 vcpkg 的相依套件中，M9 不需要新增或更新�
 
 - 完成：工作項目 1（`FilenameDecoder`、測試用的 ZIP 產生器）
 - 工作項目 2 的程式與測試完成（`ZipReader`、`ArchiveFactory`、`fuzz_zip`），全部 63 個測試執行檔通過；本機的模糊測試發現 LZMA、XZ 可能要求極大的記憶體（「實作時的決定」9），待負責人決定修正的方式（待確認問題 6），修正後才勾選
+- 負責人選擇方案 1：libzip 以 overlay 更新到 1.12.1，LZMA、XZ 的視窗限制在 256 MiB（project_plan v2.34）。完成工作項目 2
 - 下一步：工作項目 3（`ArchiveBackend`）
 
 ## 驗收紀錄

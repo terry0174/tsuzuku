@@ -71,6 +71,8 @@ VfsError::Kind KindOfReadError(zip_error_t* error)
         case ZIP_ER_NOPASSWD:
         case ZIP_ER_WRONGPASSWD:
             return VfsError::Kind::Encrypted;
+        case ZIP_ER_MEMORY:  // also an LZMA window over the limit (vcpkg-ports/libzip)
+            return VfsError::Kind::TooLarge;
         case ZIP_ER_CRC:
         case ZIP_ER_INCONS:
         case ZIP_ER_COMPRESSED_DATA:
