@@ -25,15 +25,16 @@ Creates, under -Path (default: %TEMP%\tsuzuku-test):
   covers        folder covers: each folder's name says what it should show
   volumes       第01卷 (10 pages), 第02卷 (8) and 第03卷 (6), the pages labelled
                 volume-page (2-05); between the first two, a folder and an
-                archive without images, which turning pages passes over
+                archive without images, where the folder keys and turning
+                pages stop (M9.5)
   sizes         tall.jpg, wide.jpg, small.jpg, huge.jpg (6000 x 9000) and
                 broken.jpg, for the display modes, zooming and the error
                 placeholder: squares of 400 pixels with their position
   delete        001.jpg to 003.jpg, to delete and put back in the preview mode
   archive-volumes  第01卷.zip (6 pages), 第02卷 (a folder, 5) and 第03卷.zip (4),
                 labelled volume-page; between the first two, an archive
-                without images and a damaged one, which turning pages passes
-                over
+                without images and a damaged one, where the folder keys and
+                turning pages stop (M9.5)
   archive-pages.zip  the 1,000 pages of 1000-images, deflated, for the speed
                 of turning pages in an archive
   100-archives  100 archives of 5 pages from 1000-images, for the speed of
@@ -655,8 +656,9 @@ Write-Zip (Join-Path $folder '第1卷.zip') @(
 New-ArchiveWithoutImages (Join-Path $covers '第05卷.zip')
 
 # volumes: three volumes; between the first two (the names sort there, being
-# 第01卷 and more), a folder and an archive without images, which turning the
-# pages passes over (M7).
+# 第01卷 and more), a folder and an archive without images, where the folder
+# keys and turning the pages stop: the preview mode goes back to the
+# thumbnails there (M9.5; M7 and M9 passed over them).
 Write-Host 'Drawing volumes and sizes'
 $volumes = New-Folder 'volumes'
 foreach ($volume in @(@(1, 10), @(2, 8), @(3, 6))) {
@@ -691,9 +693,9 @@ for ($i = 1; $i -le 3; $i++) {
 
 # archive-volumes (M9): 第01卷.zip, 第02卷 (a folder) and 第03卷.zip, the pages
 # labelled volume-page. Between the first two, an archive without images and
-# a damaged one, which turning pages passes over. Their names go on from
-# 第01卷 with a Chinese character, which sorts after the '.' of 第01卷.zip
-# (a space may sort before it).
+# a damaged one, where the folder keys and turning pages stop (M9.5; M9
+# passed over them). Their names go on from 第01卷 with a Chinese character,
+# which sorts after the '.' of 第01卷.zip (a space may sort before it).
 Write-Host 'Drawing archive-volumes'
 $archiveVolumes = New-Folder 'archive-volumes'
 Write-Zip (Join-Path $archiveVolumes '第01卷.zip') @(1..6 | ForEach-Object {
