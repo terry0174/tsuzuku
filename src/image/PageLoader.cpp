@@ -49,6 +49,13 @@ void LogPage(const char* what, const LoadedPage& page)
 
 std::atomic<PageLoader::Scaler> PageLoader::scaler_{&PageLoader::TurnAndScale};
 
+void KeepOnlyWhatIsDrawn(LoadedPage& page)
+{
+    if (!page.scaled.isNull() && page.image) {
+        page.image->image = QImage();
+    }
+}
+
 // Where the tasks hand their results: the loader, until it is destroyed.
 struct PageLoader::Receiver {
     QMutex mutex;
@@ -80,18 +87,21 @@ void PageLoader::Load(const VfsPath& path, const PageGeometry& geometry)
     loading_ = true;
     const auto preloading = preloads_.find(path);
     if (preloading != preloads_.end()) {
-        if (preloading->started->load() && SameFit(preloading->geometry, geometry)) {
-            awaited_ = path;  // read or decoded already: it arrives as the page
+        if (preloading->progress->decoding.load() && SameFit(preloading->geometry, geometry)) {
+            // Being decoded: it arrives as the page, with its whole image.
+            preloading->progress->keep_whole = true;
+            awaited_ = path;
             return;
         }
-        // Still waiting, or for another size: loaded first instead.
+        // Not decoded yet, its decoding would wait behind the other pages
+        // preloaded; or for another size. Loaded first instead.
         preloading->token->Cancel();
         preloads_.erase(preloading);
     }
     const int generation = load_generation_;
     auto token = std::make_shared<TaskToken>();
     load_token_ = token;
-    Submit(TaskScheduler::Priority::Current, token, path, geometry, nullptr,
+    Submit(TaskScheduler::Priority::Current, token, path, geometry, GetDecoderThreads(), nullptr,
            [receiver = receiver_, generation](LoadedPage page) {
                Post(receiver, [generation, page = std::move(page)](PageLoader* loader) {
                    loader->OnLoaded(generation, page, false);
@@ -118,15 +128,15 @@ void PageLoader::LoadOriginal(const VfsPath& path)
     auto token = std::make_shared<TaskToken>();
     original_token_ = token;
     // Without a viewport, the page is not scaled.
-    Submit(TaskScheduler::Priority::Current, token, path, PageGeometry(), nullptr,
-           [receiver = receiver_, generation](LoadedPage page) {
+    Submit(TaskScheduler::Priority::Current, token, path, PageGeometry(), GetDecoderThreads(),
+           nullptr, [receiver = receiver_, generation](LoadedPage page) {
                Post(receiver, [generation, page = std::move(page)](PageLoader* loader) {
                    loader->OnOriginal(generation, page);
                });
            });
 }
 
-void PageLoader::Scale(const QImage& image, int quarter_turns, QSize size)
+void PageLoader::Scale(const QImage& image, int quarter_turns, QSize size, qreal device_pixel_ratio)
 {
     DropScale();
     const int generation = scale_generation_;
@@ -134,7 +144,8 @@ void PageLoader::Scale(const QImage& image, int quarter_turns, QSize size)
     scale_token_ = token;
     scheduler_.Submit(
         TaskScheduler::Lane::Decode, TaskScheduler::Priority::Current,
-        [receiver = receiver_, generation, image, quarter_turns, size](const TaskToken& scaling) {
+        [receiver = receiver_, generation, image, quarter_turns, size,
+         device_pixel_ratio](const TaskToken& scaling) {
             if (scaling.IsCancelled()) {
                 return;
             }
@@ -142,6 +153,8 @@ void PageLoader::Scale(const QImage& image, int quarter_turns, QSize size)
             timer.start();
             // Null when memory ran out: the page stays drawn from the image.
             QImage scaled = ScaleSafely(image, quarter_turns, size);
+            // Here, not on the main thread, where it would copy the image.
+            scaled.setDevicePixelRatio(device_pixel_ratio);
             const double ms = Milliseconds(timer);
             Post(receiver, [generation, scaled = std::move(scaled), quarter_turns, size,
                             ms](PageLoader* loader) {
@@ -164,6 +177,11 @@ void PageLoader::CancelScale()
     DropScale();
 }
 
+void PageLoader::CancelOriginal()
+{
+    DropOriginal();
+}
+
 void PageLoader::Preload(const QList<VfsPath>& paths, const PageGeometry& geometry)
 {
     const QSet<VfsPath> wanted(paths.begin(), paths.end());
@@ -172,7 +190,7 @@ void PageLoader::Preload(const QList<VfsPath>& paths, const PageGeometry& geomet
         // size; awaited by Load(), it finishes as it is. Waiting, it goes, to
         // be queued again below if it is still wanted.
         const bool again = wanted.contains(it.key()) && !SameFit(it->geometry, geometry);
-        const bool keep = it.key() == awaited_ || (it->started->load() && !again);
+        const bool keep = it.key() == awaited_ || (it->progress->reading.load() && !again);
         if (keep) {
             ++it;
         } else {
@@ -230,12 +248,10 @@ int PageLoader::GetDecoderThreads()
 
 std::optional<QSize> PageLoader::ShownWithin(const PageGeometry& geometry)
 {
-    // In physical pixels, as the page is scaled; unbounded along the side the
-    // display mode does not fit.
+    // In physical pixels, rounded as the page is scaled; unbounded along the
+    // side the display mode does not fit.
     constexpr int kUnbounded = 1 << 20;
-    const qreal ratio = geometry.GetDevicePixelRatio();
-    const QSize viewport(static_cast<int>(geometry.GetViewport().width() * ratio),
-                         static_cast<int>(geometry.GetViewport().height() * ratio));
+    const QSize viewport = geometry.GetPhysicalViewport().toSize();
     if (viewport.isEmpty()) {
         return std::nullopt;  // not shown yet: whole
     }
@@ -253,10 +269,10 @@ std::optional<QSize> PageLoader::ShownWithin(const PageGeometry& geometry)
 }
 
 void PageLoader::DecodeAndScale(const ImageLoader& loader, const PageGeometry& geometry,
-                                QByteArray data, LoadedPage& page)
+                                QByteArray data, LoadedPage& page, int threads)
 {
     LoadOptions options;
-    options.threads = GetDecoderThreads();
+    options.threads = threads;
     // Shown much smaller than it is, JPEG and WebP decode smaller (縮小解碼).
     options.shown_within = ShownWithin(geometry);
     LoadError error;
@@ -277,6 +293,8 @@ void PageLoader::DecodeAndScale(const ImageLoader& loader, const PageGeometry& g
         // Null when memory ran out, thrown or not: drawn from the whole image
         // then, not failed (M7-R3).
         page.scaled = ScaleSafely(image->image, 0, shown.GetScaledSize());
+        // For the screen, here: setting it on the main thread would copy it.
+        page.scaled.setDevicePixelRatio(geometry.GetDevicePixelRatio());
         page.scale_ms = Milliseconds(timer);
         if (page.scaled.isNull()) {
             qCWarning(lcImage).noquote()
@@ -290,21 +308,21 @@ void PageLoader::DecodeAndScale(const ImageLoader& loader, const PageGeometry& g
 }
 
 void PageLoader::Submit(TaskScheduler::Priority priority, const TaskTokenPtr& token,
-                        const VfsPath& path, const PageGeometry& geometry,
-                        std::shared_ptr<std::atomic<bool>> started, Done done)
+                        const VfsPath& path, const PageGeometry& geometry, int threads,
+                        std::shared_ptr<Progress> progress, Done done)
 {
     // The tasks hold what they use, not the loader, which may go first. Any
     // exception ends the loading as a failure, so that the page does not stay
     // loading.
     scheduler_.Submit(
         TaskScheduler::Lane::Read, priority,
-        [&loader = loader_, &scheduler = scheduler_, priority, token, path, geometry,
-         started = std::move(started), done = std::move(done)](const TaskToken& reading) {
+        [&loader = loader_, &scheduler = scheduler_, priority, token, path, geometry, threads,
+         progress = std::move(progress), done = std::move(done)](const TaskToken& reading) {
             if (reading.IsCancelled()) {
                 return;
             }
-            if (started) {
-                started->store(true);
+            if (progress) {
+                progress->reading = true;
             }
             try {
                 LoadedPage page;
@@ -325,13 +343,16 @@ void PageLoader::Submit(TaskScheduler::Priority priority, const TaskTokenPtr& to
                 // Decoding on a decoding thread: this one reads the next file.
                 scheduler.Submit(
                     TaskScheduler::Lane::Decode, priority,
-                    [&loader, path, geometry, done, data = std::move(*data),
+                    [&loader, path, geometry, threads, progress, done, data = std::move(*data),
                      page = std::move(page)](const TaskToken& decoding) mutable {
                         if (decoding.IsCancelled()) {
                             return;
                         }
+                        if (progress) {
+                            progress->decoding = true;
+                        }
                         try {
-                            DecodeAndScale(loader, geometry, std::move(data), page);
+                            DecodeAndScale(loader, geometry, std::move(data), page, threads);
                         } catch (const std::exception& exception) {
                             Fail(done, path, LoadError::Stage::Decode, &exception);
                             return;
@@ -390,14 +411,18 @@ void PageLoader::StartPreload(const VfsPath& path, const PageGeometry& geometry)
     Preloading preloading;
     preloading.id = ++last_preload_id_;
     preloading.token = std::make_shared<TaskToken>();
-    preloading.started = std::make_shared<std::atomic<bool>>(false);
+    preloading.progress = std::make_shared<Progress>();
     preloading.geometry = geometry;
-    Submit(TaskScheduler::Priority::Preload, preloading.token, path, geometry, preloading.started,
-           [receiver = receiver_, id = preloading.id](LoadedPage page) {
-               // Shown scaled down, only the scaled image is kept (方案 B):
-               // the whole image goes here, on the decoding thread.
-               if (!page.scaled.isNull() && page.image) {
-                   page.image->image = QImage();
+    // One decoder thread: the pages preloaded decode several at once, and
+    // more would slow the page shown down.
+    Submit(TaskScheduler::Priority::Preload, preloading.token, path, geometry, 1,
+           preloading.progress,
+           [receiver = receiver_, id = preloading.id,
+            progress = preloading.progress](LoadedPage page) {
+               // Here, on the decoding thread, its whole image goes (方案 B),
+               // unless it is to be the page shown.
+               if (!progress->keep_whole) {
+                   KeepOnlyWhatIsDrawn(page);
                }
                Post(receiver, [id, page = std::move(page)](PageLoader* loader) {
                    loader->OnPreloaded(id, page);

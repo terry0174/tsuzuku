@@ -1574,7 +1574,11 @@ void MainWindow::ApplySettings()
     thumbnail_service_->SetMaxCacheBytes(qint64(settings_.GetThumbnailMemoryLimitMb()) << 20);
     preview_->SetCacheMaxBytes(qint64(settings_.GetPageMemoryLimitMb()) << 20);
     preview_->SetPreloadPages(settings_.GetPreloadPages());
-    image_loader_.SetMaxPixels(qint64(settings_.GetMaxImageMegapixels()) * 1'000'000);
+    const qint64 max_pixels = qint64(settings_.GetMaxImageMegapixels()) * 1'000'000;
+    if (max_pixels != image_loader_.GetMaxPixels()) {
+        image_loader_.SetMaxPixels(max_pixels);
+        preview_->ClearCache();  // the pages that were too large may not be now
+    }
     ApplyPreviewSettings();
     SetFloating(top_bar_, false);  // auto-hidden or not, as they are now
     SetFloating(bottom_bar_, false);

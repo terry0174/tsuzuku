@@ -179,6 +179,8 @@ public:
     // Resizing the window: the page waits to be scaled again until the size
     // stops changing, stretched meanwhile (M7-R1; tests).
     bool IsWaitingToScale() const { return rescale_delay_.isActive(); }
+    // The whole image of the page shown is being read (tests).
+    bool IsLoadingOriginal() const { return loader_.IsLoadingOriginal(); }
 
     // The debug overlay (F12, docs/milestones/M8-cache-and-timing.md, 圖 1)
     // in the top left corner of the page: hidden unless set.
@@ -378,6 +380,7 @@ private:
     QTimer preload_delay_;             // the viewport or the display mode changed
     QTimer rescale_delay_;             // the viewport changed (M7-R1)
     VfsPath original_path_;            // the page whose whole image was asked for last
+    bool original_failed_ = false;     // and could not be read: not asked for again
     DebugOverlay* overlay_ = nullptr;  // over the viewport, in its top left corner
     bool overlay_visible_ = false;
     ThumbnailService* thumbnail_service_ = nullptr;

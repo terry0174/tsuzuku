@@ -374,7 +374,10 @@ void PreviewPanel::LoadPage(const VfsPath& path)
 void PreviewPanel::Reload()
 {
     reported_.clear();  // the error list was cleared too
-    ClearCache();       // everything is read again
+    // Everything is read again: also a page being preloaded that the page
+    // shown waits for, which may be of the file before it changed.
+    loader_.Cancel();
+    ClearCache();
     if (!path_.host.isEmpty()) {
         Load();
     }
@@ -717,8 +720,11 @@ void PreviewPanel::OnPageLoaded(const LoadedPage& page)
     scaled_turns_ = 0;
     requested_size_ = QSize();
     // A page from the cache may have only its scaled image: its whole image
-    // is read once it is needed (RequestOriginal()).
+    // is read once it is needed (RequestOriginal()). That of the page before
+    // is not needed any more.
+    loader_.CancelOriginal();
     original_path_ = VfsPath();
+    original_failed_ = false;
     // Not turned, as the display mode shows it (a manual zoom ends), from its
     // start; scaled again if the window changed while it was loading.
     geometry_.SetPage(page_.image ? page_.size : QSize());
@@ -753,7 +759,9 @@ void PreviewPanel::OnOriginalLoaded(const LoadedPage& page)
         return;
     }
     if (!page.image || page.size != page_.size) {
-        // Failed or changed since: the scaled image stays, stretched.
+        // Failed or changed since: the scaled image stays, stretched, and the
+        // whole image is not asked for again while the page is shown.
+        original_failed_ = true;
         qCWarning(lcUi).noquote() << "The whole image could not be read again:"
                                   << page_.path.ToDisplayString();
         return;
@@ -1028,9 +1036,7 @@ void PreviewPanel::CachePage(const LoadedPage& page)
     // As it is drawn: scaled down, its whole image goes (方案 B), but stays
     // in page_ while the page is shown.
     LoadedPage kept = page;
-    if (!kept.scaled.isNull() && kept.image) {
-        kept.image->image = QImage();
-    }
+    KeepOnlyWhatIsDrawn(kept);
     cache_.Insert(ImageCache::KeyFor(pages_.at(index_)), std::move(kept));
 }
 
@@ -1115,10 +1121,11 @@ bool PreviewPanel::HasWholeImage() const
 
 void PreviewPanel::RequestOriginal()
 {
-    if (original_path_ == page_.path && loader_.IsLoadingOriginal()) {
-        return;  // asked for already
+    if (original_path_ == page_.path && (loader_.IsLoadingOriginal() || original_failed_)) {
+        return;  // asked for already, or it failed
     }
     original_path_ = page_.path;
+    original_failed_ = false;
     loader_.LoadOriginal(page_.path);
 }
 
@@ -1168,16 +1175,18 @@ void PreviewPanel::ScaleIfNeeded()
     if (drawn || asked) {
         return;
     }
-    // Scaled from the image kept when it is at least as large (upright).
+    // Scaled from the image kept when it is about as large (upright): a pixel
+    // short, from rounding the size it was decoded smaller at, is as large.
     const QImage& image = page_.image->image;
     const QSize upright = PageGeometry::Rotated(size, turns);
-    if (image.isNull() || image.width() < upright.width() || image.height() < upright.height()) {
+    if (image.isNull() || image.width() + 1 < upright.width() ||
+        image.height() + 1 < upright.height()) {
         RequestOriginal();  // scaled once it is there
         return;
     }
     requested_size_ = size;
     requested_turns_ = turns;
-    loader_.Scale(image, turns, size);
+    loader_.Scale(image, turns, size, devicePixelRatio());
 }
 
 int PreviewPanel::IndexOf(const VfsPath& path) const

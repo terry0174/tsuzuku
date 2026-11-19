@@ -28,11 +28,33 @@ qint64 ImageCache::BytesOf(const LoadedPage& page)
 
 ImageCache::ImageCache(qint64 max_bytes) : max_bytes_(max_bytes) {}
 
+bool ImageCache::IsLasting(const LoadError& error)
+{
+    if (error.stage != LoadError::Stage::Decode) {
+        return false;
+    }
+    switch (error.reason) {
+        case LoadError::Reason::UnknownFormat:
+        case LoadError::Reason::UnsupportedFormat:
+        case LoadError::Reason::TooLarge:
+        case LoadError::Reason::Corrupt:
+            return true;
+        case LoadError::Reason::ReadFailed:
+        case LoadError::Reason::OutOfMemory:
+        case LoadError::Reason::Other:
+            break;
+    }
+    return false;
+}
+
 void ImageCache::Insert(const Key& key, LoadedPage page)
 {
     const auto found = index_.find(key);
     if (found != index_.end()) {
         Erase(found.value());
+    }
+    if (page.error && !IsLasting(*page.error)) {
+        return;  // read again next time
     }
     const qint64 bytes = BytesOf(page);
     entries_.push_front(Entry{key, std::move(page), bytes});

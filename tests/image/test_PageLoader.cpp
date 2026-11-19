@@ -81,6 +81,59 @@ private:
     QSemaphore gate_;
 };
 
+// Holds the pages being scaled down (PageLoader::SetScaler) until released:
+// they are being decoded meanwhile.
+class ScaleGate {
+public:
+    ScaleGate()
+    {
+        Held().acquire(Held().available());
+        Passed().acquire(Passed().available());
+        PageLoader::SetScaler(&Scale);
+    }
+
+    ~ScaleGate()
+    {
+        Release();
+        PageLoader::SetScaler(nullptr);
+    }
+
+    // Waits until count pages are held.
+    bool WaitFor(int count) { return Passed().tryAcquire(count, kTimeoutMs); }
+
+    void Release()
+    {
+        if (!released_) {
+            released_ = true;
+            Held().release(1000);
+        }
+    }
+
+private:
+    static QSemaphore& Held()
+    {
+        static QSemaphore semaphore;
+        return semaphore;
+    }
+    static QSemaphore& Passed()
+    {
+        static QSemaphore semaphore;
+        return semaphore;
+    }
+    static QImage Scale(const QImage& image, int quarter_turns, QSize size)
+    {
+        Passed().release();
+        Held().acquire();
+        QImage result = image.scaled(PageGeometry::Rotated(size, quarter_turns),
+                                     Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+        return quarter_turns % 4 == 0
+                   ? result
+                   : result.transformed(QTransform().rotate(90.0 * quarter_turns));
+    }
+
+    bool released_ = false;
+};
+
 // The 64×48 test pattern, as the loader gives images.
 QImage Pattern()
 {
@@ -118,6 +171,10 @@ private slots:
     void preload_again_finishesThePagesBeingRead();
     void preload_againAtAnotherSize_startsThePageAgain();
     void load_pageBeingPreloaded_arrivesAsThePageOnce();
+    void load_pagePreloadedNotDecodedYet_isLoadedFirst();
+    void cancel_pageWaitedForThenLoadedAgain_isReadAgain();
+    void cancelOriginal_nothingArrives();
+    void scale_forAScreen_hasItsPixelRatio();
     void load_pageWaitingToPreload_isLoadedInstead();
     void load_pageShownFirst_beforeThePreloads();
     void deliver_page_arrivesFromTheEventLoop();
@@ -224,6 +281,8 @@ void TestPageLoader::load_highDpi_scalesToPhysicalPixels()
     QVERIFY(loaded.wait(kTimeoutMs));
     // 32×32 logical pixels at 150% are 48×48 physical ones: 75%.
     QCOMPARE(FirstPage(loaded).scaled.size(), QSize(48, 36));
+    // For that screen already: drawn as it is, without a copy (M8).
+    QCOMPARE(FirstPage(loaded).scaled.devicePixelRatio(), 1.5);
 }
 
 void TestPageLoader::load_brokenImage_reportsTheError()
@@ -482,7 +541,31 @@ void TestPageLoader::preload_againAtAnotherSize_startsThePageAgain()
 void TestPageLoader::load_pageBeingPreloaded_arrivesAsThePageOnce()
 {
     // Turned to a page being decoded for the cache: it is not read again,
-    // and arrives as the page, as preloaded.
+    // and arrives as the page, with its whole image as a page loaded has.
+    PageLoader pages(*loader_, *scheduler_);
+    QSignalSpy preloaded(&pages, &PageLoader::PagePreloaded);
+    QSignalSpy loaded(&pages, &PageLoader::PageLoaded);
+    const VfsPath path = PathOf(QStringLiteral("001.jpg"));
+    {
+        ScaleGate gate;
+        pages.Preload({path}, Preview(QSize(32, 32)));
+        QVERIFY(gate.WaitFor(1));
+        pages.Load(path, Preview(QSize(32, 32)));
+        QVERIFY(pages.IsLoading());
+    }
+    QVERIFY(Settle());
+    QCOMPARE(loaded.count(), 1);
+    QCOMPARE(preloaded.count(), 0);
+    QVERIFY(!pages.IsLoading());
+    QCOMPARE(FirstPage(loaded).scaled.size(), QSize(32, 24));
+    QCOMPARE(FirstPage(loaded).image->image.size(), QSize(64, 48));
+    QCOMPARE(backend_->GetReadCount(path.host), 1);
+}
+
+void TestPageLoader::load_pagePreloadedNotDecodedYet_isLoadedFirst()
+{
+    // Read for the cache, its decoding waiting behind the other pages
+    // preloaded: loaded afresh, as the page shown, first.
     PageLoader pages(*loader_, *scheduler_);
     QSignalSpy preloaded(&pages, &PageLoader::PagePreloaded);
     QSignalSpy loaded(&pages, &PageLoader::PageLoaded);
@@ -492,14 +575,13 @@ void TestPageLoader::load_pageBeingPreloaded_arrivesAsThePageOnce()
         pages.Preload({path}, Preview(QSize(32, 32)));
         QTRY_COMPARE(backend_->GetReadCount(path.host), 1);
         pages.Load(path, Preview(QSize(32, 32)));
-        QVERIFY(pages.IsLoading());
+        QVERIFY(!pages.IsPreloading(path));
     }
     QVERIFY(Settle());
     QCOMPARE(loaded.count(), 1);
     QCOMPARE(preloaded.count(), 0);
-    QVERIFY(!pages.IsLoading());
-    QCOMPARE(FirstPage(loaded).scaled.size(), QSize(32, 24));
-    QCOMPARE(backend_->GetReadCount(path.host), 1);
+    QCOMPARE(FirstPage(loaded).image->image.size(), QSize(64, 48));
+    QCOMPARE(backend_->GetReadCount(path.host), 2);
 }
 
 void TestPageLoader::load_pageWaitingToPreload_isLoadedInstead()
@@ -614,9 +696,9 @@ void TestPageLoader::cancelPreloads_keepsThePageLoadWaitsFor()
     QSignalSpy loaded(&pages, &PageLoader::PageLoaded);
     const VfsPath path = PathOf(QStringLiteral("001.jpg"));
     {
-        LaneGate decoding(*scheduler_, TaskScheduler::Lane::Decode);
+        ScaleGate gate;
         pages.Preload({path, PathOf(QStringLiteral("002.png"))}, Preview(QSize(32, 32)));
-        QTRY_COMPARE(backend_->GetReadCount(path.host), 1);
+        QVERIFY(gate.WaitFor(2));  // both being decoded
         pages.Load(path, Preview(QSize(32, 32)));
         pages.CancelPreloads();
         QVERIFY(pages.IsPreloading(path));
@@ -679,6 +761,48 @@ void TestPageLoader::load_shownLessThanHalf_decodesSmaller()
                Preview(QSize(16, 16), DisplayMode::OriginalSize));
     QVERIFY(loaded.wait(kTimeoutMs));
     QCOMPARE(loaded.last().first().value<LoadedPage>().image->image.size(), QSize(64, 48));
+}
+
+void TestPageLoader::cancel_pageWaitedForThenLoadedAgain_isReadAgain()
+{
+    // Refreshing (F5) while the page shown arrives from its preloading: it is
+    // read again, as the file may have changed.
+    PageLoader pages(*loader_, *scheduler_);
+    QSignalSpy loaded(&pages, &PageLoader::PageLoaded);
+    const VfsPath path = PathOf(QStringLiteral("001.jpg"));
+    {
+        ScaleGate gate;
+        pages.Preload({path}, Preview(QSize(32, 32)));
+        QVERIFY(gate.WaitFor(1));
+        pages.Load(path, Preview(QSize(32, 32)));
+        pages.Cancel();
+        QVERIFY(!pages.IsPreloading(path));
+        pages.Load(path, Preview(QSize(32, 32)));
+    }
+    QVERIFY(Settle());
+    QCOMPARE(loaded.count(), 1);
+    QCOMPARE(backend_->GetReadCount(path.host), 2);
+}
+
+void TestPageLoader::cancelOriginal_nothingArrives()
+{
+    // Another page is shown: its whole image is not needed any more.
+    PageLoader pages(*loader_, *scheduler_);
+    QSignalSpy original(&pages, &PageLoader::OriginalLoaded);
+    pages.LoadOriginal(PathOf(QStringLiteral("001.jpg")));
+    pages.CancelOriginal();
+    QVERIFY(!pages.IsLoadingOriginal());
+    QVERIFY(Settle());
+    QCOMPARE(original.count(), 0);
+}
+
+void TestPageLoader::scale_forAScreen_hasItsPixelRatio()
+{
+    PageLoader pages(*loader_, *scheduler_);
+    QSignalSpy scaled(&pages, &PageLoader::PageScaled);
+    pages.Scale(Pattern(), 0, QSize(48, 36), 1.5);
+    QVERIFY(scaled.wait(kTimeoutMs));
+    QCOMPARE(scaled.first().at(0).value<QImage>().devicePixelRatio(), 1.5);
 }
 
 }  // namespace tsuzuku

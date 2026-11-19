@@ -47,8 +47,14 @@ public:
 
     // Keeps page for key in place of what was kept for it, as the most
     // recently used; then the pages used least recently go while past the
-    // limit.
+    // limit. A failure is kept only when the file itself is at fault
+    // (IsLasting()); otherwise what was kept for key goes.
     void Insert(const Key& key, LoadedPage page);
+    // Whether a page that failed so fails again however often it is read:
+    // the decoder's verdict on the file (corrupt, an unknown or unsupported
+    // format, more pixels than the limit), not a reading error or memory
+    // running out, which may pass.
+    static bool IsLasting(const LoadError& error);
     // The page kept for key, now the most recently used; null when there is
     // none. Valid until the cache changes: copy what has to be kept.
     const LoadedPage* Find(const Key& key);

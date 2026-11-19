@@ -89,6 +89,9 @@ public:
     QSize GetScaledSize() const;
     // The page as shown, in logical pixels.
     QSizeF GetPageSize() const;
+    // The viewport in physical pixels, rounded down: a page fitted to it never
+    // scrolls by a fraction of a pixel.
+    QSizeF GetPhysicalViewport() const;
     // Where the page is in the viewport, on whole physical pixels. Null
     // without a page.
     QRectF GetPageRect() const;
@@ -96,9 +99,6 @@ public:
     QPointF GetMaxScroll() const;
 
 private:
-    // The viewport in physical pixels, rounded down: a page fitted to it never
-    // scrolls by a fraction of a pixel.
-    QSizeF GetPhysicalViewport() const;
     // The scale at which the display mode shows the page.
     double GetFitScale() const;
     // Follows the display mode, unless zoomed manually.

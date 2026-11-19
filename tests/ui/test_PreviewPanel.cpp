@@ -236,6 +236,10 @@ private slots:
     void debugOverlay_preload_showsThePagesAroundAndTheCache();
     void resize_dragged_scalesThePageOnceItStops();
     void zoom_pageDecodedSmaller_readsTheWholeImageWhenItNeedsMore();
+    void turn_whileTheWholeImageIsRead_dropsIt();
+    void zoom_wholeImageCannotBeRead_isNotReadAgain();
+    void rotate_decodedAPixelShort_isScaledWithoutReadingAgain();
+    void turn_backToAPageThatCouldNotBeRead_readsItAgain();
 
 private:
     // Lists folder and waits until it is.
@@ -1945,6 +1949,98 @@ void TestPreviewPanel::zoom_pageDecodedSmaller_readsTheWholeImageWhenItNeedsMore
     panel->SetDisplayMode(DisplayMode::OriginalSize);
     QTRY_COMPARE(panel->GetPage().image->image.size(), QSize(64, 48));
     QCOMPARE(backend_->GetReadCount(file), 2);
+}
+
+void TestPreviewPanel::turn_whileTheWholeImageIsRead_dropsIt()
+{
+    // A page from the cache, zoomed: its whole image is read; turned away
+    // meanwhile, it is not needed any more.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(32, 32));
+    QVERIFY(panel);
+    panel->SetPreloadPages(1);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("001.jpg")));
+    QTRY_VERIFY(panel->GetCache().Contains(KeyOf(QStringLiteral("002.png"))));
+    QSignalSpy shown(panel.get(), &PreviewPanel::PageShown);
+    panel->NextPage();
+    QVERIFY(shown.wait(kTimeoutMs));
+    {
+        const DecodeGate gate(*scheduler_);
+        panel->ZoomIn();
+        QVERIFY(panel->IsLoadingOriginal());
+        panel->PreviousPage();  // from the cache
+        QVERIFY(shown.wait(kTimeoutMs));
+        QVERIFY(!panel->IsLoadingOriginal());
+    }
+}
+
+void TestPreviewPanel::zoom_wholeImageCannotBeRead_isNotReadAgain()
+{
+    // Its file gone unreadable meanwhile: the scaled image stays, and the
+    // whole image is not read again at each zoom step.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(32, 32));
+    QVERIFY(panel);
+    panel->SetPreloadPages(1);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("001.jpg")));
+    QTRY_VERIFY(panel->GetCache().Contains(KeyOf(QStringLiteral("002.png"))));
+    QSignalSpy shown(panel.get(), &PreviewPanel::PageShown);
+    panel->NextPage();
+    QVERIFY(shown.wait(kTimeoutMs));
+    const QString file = PathOf(QStringLiteral("002.png")).host;
+    backend_->ThrowOnRead(file);
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("unknown exception")));
+    QTest::ignoreMessage(QtWarningMsg,
+                         QRegularExpression(QStringLiteral("could not be read again")));
+    panel->ZoomIn();
+    QVERIFY(panel->IsLoadingOriginal());
+    QTRY_VERIFY(!panel->IsLoadingOriginal());
+    const int reads = backend_->GetReadCount(file);
+    panel->ZoomIn();
+    QVERIFY(!panel->IsLoadingOriginal());
+    QCOMPARE(backend_->GetReadCount(file), reads);
+    QVERIFY(!panel->GetScaledImage().isNull());
+}
+
+void TestPreviewPanel::rotate_decodedAPixelShort_isScaledWithoutReadingAgain()
+{
+    // In 21 x 21, the 64 x 48 page is shown at 21 x 16; fitted, WebP decodes
+    // it 21 x 15, a pixel short from rounding. Turned, it is scaled from that
+    // without reading the whole image.
+    backend_->AddFolder(kFolder, {{QStringLiteral("001.webp")}, {QStringLiteral("002.png")}});
+    backend_->AddFile(PathOf(QStringLiteral("001.webp")).host,
+                      ReadTestImage(QStringLiteral("webp/lossy.webp")));
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(21, 21));
+    QVERIFY(panel);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("001.webp")));
+    QCOMPARE(panel->GetScaledImage().size(), QSize(21, 16));
+    QCOMPARE(panel->GetPage().image->image.size(), QSize(21, 15));
+    panel->Rotate(1);
+    QTRY_COMPARE(panel->GetScaledImage().size(), QSize(16, 21));
+    QVERIFY(!panel->IsLoadingOriginal());
+    QCOMPARE(backend_->GetReadCount(PathOf(QStringLiteral("001.webp")).host), 1);
+}
+
+void TestPreviewPanel::turn_backToAPageThatCouldNotBeRead_readsItAgain()
+{
+    // A file that could not be read (locked, a network drive gone for a
+    // moment) is not kept in the cache: read again next time.
+    backend_->AddFolder(kFolder, {{QStringLiteral("001.jpg")},
+                                  {QStringLiteral("002.png")},
+                                  {QStringLiteral("missing.png")}});
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(320, 240));
+    QVERIFY(panel);
+    const QString missing = PathOf(QStringLiteral("missing.png")).host;
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("Read failed")));
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("missing.png")));
+    QVERIFY(panel->GetPage().error.has_value());
+    QVERIFY(!panel->GetCache().Contains(KeyOf(QStringLiteral("missing.png"))));
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("Read failed")));
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("missing.png")));
+    QCOMPARE(backend_->GetReadCount(missing), 2);
 }
 
 }  // namespace tsuzuku

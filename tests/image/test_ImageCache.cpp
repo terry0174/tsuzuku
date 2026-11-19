@@ -55,6 +55,9 @@ private slots:
     void setMaxBytes_smaller_dropsAtOnce();
     void retain_otherKeys_areDropped();
     void clear_dropsEveryPage();
+    void insert_failureOfTheFile_isKept();
+    void insert_failureThatMayPass_isNotKept_data();
+    void insert_failureThatMayPass_isNotKept();
 };
 
 void TestImageCache::keyFor_node_isItsPathSizeAndDate()
@@ -227,6 +230,50 @@ void TestImageCache::clear_dropsEveryPage()
     QCOMPARE(cache.GetCount(), 0);
     QCOMPARE(cache.GetBytes(), qint64(0));
     QVERIFY(cache.Find(KeyOf(1)) == nullptr);
+}
+
+void TestImageCache::insert_failureOfTheFile_isKept()
+{
+    // A broken file fails again however often it is read: not read again on
+    // each turn.
+    LoadedPage page;
+    page.path = KeyOf(1).path;
+    page.error = LoadError{};
+    page.error->stage = LoadError::Stage::Decode;
+    page.error->reason = LoadError::Reason::Corrupt;
+    ImageCache cache;
+    cache.Insert(KeyOf(1), page);
+    QVERIFY(cache.Contains(KeyOf(1)));
+}
+
+void TestImageCache::insert_failureThatMayPass_isNotKept_data()
+{
+    QTest::addColumn<int>("stage");
+    QTest::addColumn<int>("reason");
+    QTest::newRow("not read") << static_cast<int>(LoadError::Stage::Read)
+                              << static_cast<int>(LoadError::Reason::ReadFailed);
+    QTest::newRow("memory ran out") << static_cast<int>(LoadError::Stage::Decode)
+                                    << static_cast<int>(LoadError::Reason::OutOfMemory);
+    QTest::newRow("an exception") << static_cast<int>(LoadError::Stage::Decode)
+                                  << static_cast<int>(LoadError::Reason::Other);
+}
+
+void TestImageCache::insert_failureThatMayPass_isNotKept()
+{
+    // A file locked, a network drive gone for a moment, memory running out:
+    // read again next time. What was kept for it goes too.
+    QFETCH(int, stage);
+    QFETCH(int, reason);
+    LoadedPage page;
+    page.path = KeyOf(1).path;
+    page.error = LoadError{};
+    page.error->stage = static_cast<LoadError::Stage>(stage);
+    page.error->reason = static_cast<LoadError::Reason>(reason);
+    ImageCache cache;
+    cache.Insert(KeyOf(1), PageOf(1));
+    cache.Insert(KeyOf(1), page);
+    QVERIFY(!cache.Contains(KeyOf(1)));
+    QCOMPARE(cache.GetBytes(), qint64(0));
 }
 
 }  // namespace tsuzuku

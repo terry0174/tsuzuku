@@ -260,7 +260,8 @@ QImage CheckPage(const ImageLoader& loader, const QString& path, const Options& 
     PageGeometry geometry;
     geometry.SetDisplayMode(DisplayMode::FitWindow);
     geometry.SetViewport(options.page, 1.0);
-    PageLoader::DecodeAndScale(loader, geometry, std::move(*data), page);
+    PageLoader::DecodeAndScale(loader, geometry, std::move(*data), page,
+                               PageLoader::GetDecoderThreads());
     if (!page.image) {
         SetFailure(row, *page.error);
         return {};

@@ -42,6 +42,11 @@ struct LoadedPage {
     double scale_ms = 0.0;
 };
 
+// Keeps of page what is drawn (docs/milestones/M8-cache-and-timing.md, 方案 B):
+// shown scaled down, its whole image goes; shown at 100% or more, the whole
+// image is what is drawn, and stays.
+void KeepOnlyWhatIsDrawn(LoadedPage& page);
+
 // Loads the pages of the preview in the background (docs/milestones/
 // M7-preview-mode.md, 載入與繪製; M8-cache-and-timing.md, 預載): reads each file
 // on a reading thread of the TaskScheduler, decodes it on a decoding thread
@@ -64,9 +69,10 @@ public:
 
     // Loads the page at path: reads and decodes it, then scales it down as
     // geometry (its viewport and display mode) shows it once its page is the
-    // image. PageLoaded() follows. A page being preloaded for the same
-    // viewport and display mode, read or decoded already, is not loaded
-    // again: it arrives as the page, as preloaded.
+    // image. PageLoaded() follows. A page being decoded already for the
+    // cache, at the same viewport and display mode, is not loaded again: it
+    // arrives as the page, with its whole image. One not decoded yet is
+    // loaded afresh, first: its decoding would wait behind the others'.
     void Load(const VfsPath& path, const PageGeometry& geometry);
     // Hands page over as loaded (from the cache): PageLoaded() follows from
     // the event loop, as after Load(), unless another page is asked for
@@ -78,20 +84,24 @@ public:
     // another drops the one asked for before.
     void LoadOriginal(const VfsPath& path);
     // Scales image, turned by quarter_turns quarters clockwise, to size (the
-    // page as shown, turned). PageScaled() follows.
-    void Scale(const QImage& image, int quarter_turns, QSize size);
+    // page as shown, turned), for a screen of device_pixel_ratio, which the
+    // result has: drawn as it is. PageScaled() follows.
+    void Scale(const QImage& image, int quarter_turns, QSize size, qreal device_pixel_ratio = 1.0);
     // Drops all the work, the preloading too: nothing arrives.
     void Cancel();
     // Drops the scaling asked for, not the loading: the page it was for is
     // no longer shown.
     void CancelScale();
+    // Drops the whole image asked for: another page is shown.
+    void CancelOriginal();
     // A page asked for by Load() or Deliver() has not arrived yet.
     bool IsLoading() const { return loading_; }
     bool IsLoadingOriginal() const { return original_token_ != nullptr; }
 
     // Preloads the pages at paths, nearest first (M8, 預載): as Load() does,
-    // after the page shown and before the thumbnails. A page shown scaled
-    // down keeps only its scaled image. PagePreloaded() follows for each.
+    // after the page shown and before the thumbnails, each with one decoder
+    // thread (they decode several at once). A page shown scaled down keeps
+    // only its scaled image. PagePreloaded() follows for each.
     // Replaces the pages asked for before: those being read or decoded
     // already finish, unless they are asked for again at another size; those
     // still waiting are dropped, and queued again in the new order when they
@@ -115,12 +125,13 @@ public:
     // fitted (original size) or the viewport is not known.
     static std::optional<QSize> ShownWithin(const PageGeometry& geometry);
 
-    // Decodes data, the file read for page.path, into page, then scales it
-    // down as geometry shows it once its page is the image, with the times:
-    // what Load() does on a decoding thread, which the decode check tool
-    // measures (--page). Any thread.
+    // Decodes data, the file read for page.path, into page with threads
+    // decoder threads, then scales it down as geometry shows it once its page
+    // is the image, for its screen's pixel ratio, with the times: what Load()
+    // does on a decoding thread, which the decode check tool measures
+    // (--page). Any thread.
     static void DecodeAndScale(const ImageLoader& loader, const PageGeometry& geometry,
-                               QByteArray data, LoadedPage& page);
+                               QByteArray data, LoadedPage& page, int threads);
 
     // How the pages are scaled: TurnAndScale() unless replaced, and again
     // after null. Tests replace it with one that throws, as one running out
@@ -141,11 +152,18 @@ signals:
 
 private:
     struct Receiver;
+    // How far a page's tasks are: shared with them.
+    struct Progress {
+        std::atomic<bool> reading{false};   // its file is being read, or was
+        std::atomic<bool> decoding{false};  // it is being decoded, or was
+        // Load() waits for it: its whole image stays.
+        std::atomic<bool> keep_whole{false};
+    };
     // A page being preloaded, for geometry.
     struct Preloading {
         int id = 0;
         TaskTokenPtr token;
-        std::shared_ptr<std::atomic<bool>> started;  // its file is being read, or decoded
+        std::shared_ptr<Progress> progress;
         PageGeometry geometry;
     };
     // Gets a page loaded, or failed, on the thread that loaded it.
@@ -163,12 +181,12 @@ private:
     // viewport and display mode.
     static bool SameFit(const PageGeometry& a, const PageGeometry& b);
 
-    // Reads path on a reading thread, then decodes and scales it as geometry
-    // shows it on a decoding thread, at priority, as the job of token; done
-    // gets the page, or a failure (also from an exception). started, if any,
-    // is set once the file is being read.
+    // Reads path on a reading thread, then decodes it with threads decoder
+    // threads and scales it as geometry shows it on a decoding thread, at
+    // priority, as the job of token; done gets the page, or a failure (also
+    // from an exception). progress, if any, follows the tasks.
     void Submit(TaskScheduler::Priority priority, const TaskTokenPtr& token, const VfsPath& path,
-                const PageGeometry& geometry, std::shared_ptr<std::atomic<bool>> started,
+                const PageGeometry& geometry, int threads, std::shared_ptr<Progress> progress,
                 Done done);
     // Hands a failure from an exception (null when it was not a
     // std::exception) to done. Never throws.

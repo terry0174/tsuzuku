@@ -205,6 +205,7 @@ private slots:
     void debugOverlay_f12_showsItInThePreviewModeAndIsSaved();
     void debugOverlay_onInSettings_isShownInThePreviewMode();
     void cacheSettings_areAppliedAtStartAndWhileRunning();
+    void pixelLimit_changed_letsThePagesKeptGo();
 
 private:
     // Shows window with the item at row of 作品A (an image) in the preview
@@ -2604,6 +2605,19 @@ void TestMainWindow::cacheSettings_areAppliedAtStartAndWhileRunning()
     window.ApplySettings();
     QCOMPARE(preview->GetPreloadPages(), 0);
     QCOMPARE(preview->GetCache().GetMaxBytes(), qint64(512) << 20);
+}
+
+void TestMainWindow::pixelLimit_changed_letsThePagesKeptGo()
+{
+    // A page kept as too large may not be with another limit.
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    MainWindow window(*settings_, paths_);
+    EnterPreviewIn(window, album, 0);
+    QTRY_VERIFY(Preview(window)->GetCache().GetCount() > 0);
+    settings_->SetMaxImageMegapixels(500);
+    window.ApplySettings();
+    QCOMPARE(Preview(window)->GetCache().GetCount(), 0);
 }
 
 }  // namespace tsuzuku
