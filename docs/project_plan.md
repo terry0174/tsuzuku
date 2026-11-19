@@ -622,7 +622,8 @@ tsuzuku/
 ├── CMakePresets.json                     # 建置設定（產生器、建置資料夾、vcpkg toolchain、CI 用的設定）
 ├── vcpkg.json                            # 相依套件清單（vcpkg manifest）
 ├── vcpkg-ports/                          # vcpkg overlay port
-│   └── dav1d/                            # 暫時套用上游修正（MSVC 19.52），vcpkg 更新後移除
+│   ├── dav1d/                            # 暫時套用上游修正（MSVC 19.52），vcpkg 更新後移除
+│   └── libzip/                           # 更新到 1.12.1 並限制 LZMA 的視窗（M9），vcpkg 更新後改以其他方式設定上限
 ├── vcpkg-triplets/                       # CI 用的 vcpkg triplet：相依套件只編譯 Release 版
 ├── README.md                             # 專案說明
 ├── .gitignore
@@ -1873,7 +1874,7 @@ class TaskScheduler {
 |------|----------|------|
 | libavif | dav1d | libavif 本身不含 AV1 解碼器，以 dav1d 解碼 |
 | libjpeg-turbo、libpng、libwebp、libjxl | 預設 | libwebp 的動畫解碼（demux）包含在基本功能中 |
-| libzip | 預設（bzip2、AES）＋ liblzma、zstd | 支援 ZIP 的 bzip2、xz、zstd 壓縮方式；AES 用於第五階段的密碼保護 ZIP |
+| libzip | 預設（bzip2、AES）＋ liblzma、zstd | 支援 ZIP 的 bzip2、xz、zstd 壓縮方式；AES 用於第五階段的密碼保護 ZIP。以 overlay（`vcpkg-ports/libzip`）更新到 1.12.1，建置時以 `LIMIT_LZMA_WINDOW` 把 LZMA、XZ 的視窗限制在 256 MiB：沒有上限時，惡意的壓縮檔可以讓 liblzma 配置到 4 GiB（M9 的模糊測試發現；vcpkg 的 port 停在 1.11.4，1.12 才有這個選項，並修正了安全公告 GHSA-m3wq-j48p-jxwh） |
 | libarchive | bzip2、lzma、zstd（關閉預設 features） | 7z、TAR 常見的壓縮方式；RAR 的解壓縮是 libarchive 內建的。用不到的 crypto（OpenSSL）、xar、lz4 不編譯 |
 
 除了 dav1d，所有 port 都是 vcpkg 官方的版本。dav1d 1.5.4 無法以 MSVC 19.52（Build Tools 2026）編譯，上游已經修正（commit `a34e0685`）但還沒發布新版，因此暫時以 overlay port（`vcpkg-ports/dav1d/`，由 `vcpkg.json` 的 `vcpkg-configuration` 指定）套用這個修正；vcpkg 的 dav1d port 收錄修正後就移除。更新 `builtin-baseline` 後，以測試圖片集確認解碼結果沒有改變（見「品質保證」）。
@@ -1956,10 +1957,10 @@ class TaskScheduler {
 | libavif、dav1d | 1.4.2、1.5.4 | AVIF 解碼 | BSD-2-Clause |
 | libjxl | 0.12.0 | JPEG XL 解碼 | BSD-3-Clause |
 | stb_image_resize2 | 第三階段加入 | 雙三次與 Lanczos 縮放 | public domain 或 MIT |
-| libzip | 1.11.4 | ZIP 壓縮檔 | BSD-3-Clause |
+| libzip | 1.12.1 | ZIP 壓縮檔 | BSD-3-Clause |
 | libarchive | 3.8.9 | RAR、7z、TAR 壓縮檔 | BSD-2-Clause |
 
-除了 Qt 與 stb_image_resize2，版本都由 vcpkg 的 `builtin-baseline` 固定，表中是目前的版本。TIFF 需要 Qt Image Formats 模組。
+除了 Qt 與 stb_image_resize2，版本都由 vcpkg 的 `builtin-baseline` 固定，表中是目前的版本；libzip 例外，由 overlay port 固定（見「相依套件管理」）。TIFF 需要 Qt Image Formats 模組。
 
 ### 開發用
 
@@ -2416,13 +2417,16 @@ class TaskScheduler {
 
 ---
 
-**文件版本**：2.33
+**文件版本**：2.34
 **最後更新**：2026-11-19
 **狀態**：第二階段開發中，進度見 [roadmap.md](roadmap.md)
 
 **更新說明**：
 
-**v2.33（本次更新）**：
+**v2.34（本次更新）**：
+- libzip 以 overlay 更新到 1.12.1，LZMA、XZ 的視窗限制在 256 MiB（M9 的模糊測試發現 liblzma 會照著壓縮檔的標頭配置到 4 GiB；負責人同意）
+
+**v2.33**：
 - 依 M9（ZIP／CBZ）的計畫更新（負責人決定）：
   - 壓縮檔內保留資料夾（原本的設計）；壓縮檔等同一層資料夾，壓縮檔內的結構（外層資料夾、章節資料夾）不另外處理，翻頁沿用 M7 的規則
   - 檔名不是 UTF-8 時，自動判斷是 Shift-JIS、Big5 或 GBK（新設定 `archive.detect_filename_encoding`）；針對單一壓縮檔改用其他編碼延後，與 M13 一起考慮
