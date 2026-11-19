@@ -6,6 +6,7 @@
 #include <QImage>
 #include <QLabel>
 #include <QRegularExpression>
+#include <QScopeGuard>
 #include <QSemaphore>
 #include <QSignalSpy>
 #include <QTest>
@@ -180,6 +181,7 @@ private slots:
     void nextPage_nextFolderSlowToLoad_itsNameStaysItsTime();
     void showPage_whileGoingToTheNextFolder_showsThatPage();
     void previousPage_whileFindingTheNextFolder_staysInThisOne();
+    void nextPage_folderListedAgainWhileFinding_staysUntilFound();
     void nextPage_findingTheNextFolderTakesLong_saysLoading();
     void clear_whileFindingTheNextFolder_staysThere();
     void nextPage_lastFolder_staysAndSaysSo();
@@ -921,6 +923,33 @@ void TestPreviewPanel::previousPage_whileFindingTheNextFolder_staysInThisOne()
     QCOMPARE(location_changed.count(), 0);
     QCOMPARE(navigator_->GetLocation().host, kVolume2);
     QCOMPARE(panel->GetPagePath(), PathIn(kVolume2, QStringLiteral("001.png")));
+}
+
+void TestPreviewPanel::nextPage_folderListedAgainWhileFinding_staysUntilFound()
+{
+    // The folder shown is listed again while the next one is being found
+    // (F5, a page moved to the recycle bin): that is not the folder found.
+    // Its page stays, and the search goes on.
+    QVERIFY(NavigateAndWait(kVolume2));
+    const auto panel = MakePanel(QSize(320, 240));
+    QVERIFY(panel);
+    QVERIFY(ShowAndWait(*panel, PathIn(kVolume2, QStringLiteral("002.png"))));
+    backend_->Block(kSeries);  // the search waits for the parent
+    const auto unblock = qScopeGuard([this] { backend_->Unblock(kSeries); });
+    panel->NextPage();
+    QVERIFY(navigator_->IsFindingFolder());
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    navigator_->Refresh();
+    QVERIFY(ready.wait(kTimeoutMs));
+    QCOMPARE(navigator_->GetLocation().host, kVolume2);
+    QCOMPARE(panel->GetPagePath(), PathIn(kVolume2, QStringLiteral("002.png")));
+    QVERIFY(navigator_->IsFindingFolder());
+    QVERIFY(panel->GetNotice() != QStringLiteral("Vol 2"));
+
+    backend_->Unblock(kSeries);
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetPagePath(), PathIn(kVolume4, QStringLiteral("001.png")),
+                              kTimeoutMs);
+    QCOMPARE(panel->GetNotice(), QStringLiteral("Vol 4"));
 }
 
 void TestPreviewPanel::nextPage_findingTheNextFolderTakesLong_saysLoading()

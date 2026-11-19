@@ -674,9 +674,11 @@ void PreviewPanel::OnItemsReady()
     RetainCached();
     loader_.CancelPreloads();
     preloaded_.clear();
-    if (opening_folder_) {
+    if (opening_folder_ && !navigator_.IsFindingFolder()) {
         // A folder gone to by turning pages: its name, and its first page.
-        // The page before stays until that one is ready.
+        // The page before stays until that one is ready. While the folder is
+        // still being found, the folder listed is the one shown (refreshed,
+        // or sorted again): its page stays, below.
         opening_folder_ = false;
         if (pages_.isEmpty()) {
             emit NoPages();  // its images went meanwhile
