@@ -203,6 +203,12 @@ private:
     // "Page 12 of 180" for the page of index (from 0): the page shown, or the
     // one the slider is dragged or moved to.
     void ShowPageNumber(int index);
+    // The slider let go, or Enter, at position (from 1): that page is shown;
+    // cancelled (none), the page shown stays. Either way the thumbnails go,
+    // the status follows the page shown again, and a floating bottom bar
+    // hides once the mouse is away from it (shown for the keys, it may never
+    // have been there).
+    void EndSliderOperation(std::optional<int> position);
     // The slider pressed, or its keys started, at the page of index: the
     // thumbnails of the pages around it, over the bottom of the page against
     // the slider, unless they are turned off

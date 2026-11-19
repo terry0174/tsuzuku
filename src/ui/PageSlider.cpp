@@ -25,10 +25,15 @@ constexpr int kKeyboardPageStep = 10;
 constexpr int kMaxTypedDigits = 9;
 
 // The keys the keyboard's operation takes (StartKeyboard()), without
-// modifiers but those of the number pad.
+// modifiers but those of the number pad; digits with Shift too, as some
+// layouts type them (AZERTY).
 bool IsKeyboardKey(const QKeyEvent& key)
 {
-    if ((key.modifiers() & ~Qt::KeypadModifier) != Qt::NoModifier) {
+    const Qt::KeyboardModifiers modifiers = key.modifiers() & ~Qt::KeypadModifier;
+    if (key.key() >= Qt::Key_0 && key.key() <= Qt::Key_9) {
+        return modifiers == Qt::NoModifier || modifiers == Qt::ShiftModifier;
+    }
+    if (modifiers != Qt::NoModifier) {
         return false;
     }
     switch (key.key()) {
@@ -44,7 +49,7 @@ bool IsKeyboardKey(const QKeyEvent& key)
         case Qt::Key_Backspace:
             return true;
         default:
-            return key.key() >= Qt::Key_0 && key.key() <= Qt::Key_9;
+            return false;
     }
 }
 
@@ -98,6 +103,12 @@ void PageSlider::CancelKeyboard()
     EndKeyboard();
     setSliderPosition(value());
     emit KeyboardCanceled();
+}
+
+void PageSlider::Cancel()
+{
+    CancelDrag();
+    CancelKeyboard();
 }
 
 void PageSlider::EndKeyboard()
@@ -159,6 +170,9 @@ void PageSlider::keyPressEvent(QKeyEvent* event)
     }
     const int key = event->key();
     if (key >= Qt::Key_0 && key <= Qt::Key_9) {
+        if (typed_.isEmpty()) {
+            position_before_typing_ = sliderPosition();
+        }
         if (typed_.size() < kMaxTypedDigits) {
             typed_ += QChar(u'0' + (key - Qt::Key_0));
         }
@@ -168,9 +182,8 @@ void PageSlider::keyPressEvent(QKeyEvent* event)
     if (key == Qt::Key_Backspace) {
         if (!typed_.isEmpty()) {
             typed_.chop(1);
-            if (!typed_.isEmpty()) {
-                MoveTo(typed_.toInt());
-            }
+            // No digits left: as if none had been typed.
+            MoveTo(typed_.isEmpty() ? position_before_typing_ : typed_.toInt());
         }
         return;
     }

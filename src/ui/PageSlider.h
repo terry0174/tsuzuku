@@ -32,8 +32,10 @@ public:
     // (KeyboardAccepted()) or Esc puts it back (KeyboardCanceled()); the value
     // does not change meanwhile, and KeyboardMoved() reports each move. → ←
     // a page, PageDown PageUp ten, End Home the last and the first; digits
-    // make a page number (Backspace takes the last back, another key starts
-    // a new one), the last page past the pages. It has the focus meanwhile,
+    // make a page number, the last page past the pages (Backspace takes the
+    // last back, and the handle back where it was without any; another key
+    // starts a new one). Digits typed with Shift count too (AZERTY). It has
+    // the focus meanwhile,
     // and takes these keys before the shortcuts (1, 2 and 3 switch the
     // modes); other keys do nothing, the window's shortcuts work (F11).
     // Losing the focus (a click elsewhere, another window) cancels, and so
@@ -45,6 +47,8 @@ public:
     bool IsKeyboardActive() const { return keyboard_; }
     // As Esc; nothing when not active.
     void CancelKeyboard();
+    // Either: the pages it is at are gone (another folder, listed again).
+    void Cancel();
 
 signals:
     void DragCanceled();
@@ -77,6 +81,7 @@ private:
     int wheel_delta_ = 0;  // a touchpad's small steps, until they make a step of the wheel
     bool keyboard_ = false;
     QString typed_;                   // the digits of the page number typed
+    int position_before_typing_ = 0;  // where the handle was before them
     QPointer<QWidget> focus_before_;  // kept after: Qt may give the focus back later
 };
 

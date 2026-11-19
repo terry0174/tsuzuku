@@ -140,6 +140,7 @@ private slots:
     void previewMode_nextFolderWithoutImages_showsItInTheThumbnails();
     void thumbnailMode_ctrlArrows_goToEveryFolderBesideIt();
     void thumbnailMode_ctrlArrowsInTheLocationField_moveTheCursor();
+    void thumbnailMode_noFolderOpen_folderItemsAreDisabled();
     void goMenu_eachMode_hasItsFolderItems();
     void previewMode_nextFolderCannotBeOpened_showsWhyInTheThumbnails();
     void previewMode_leavingAPageInAnArchive_selectsIt();
@@ -1255,6 +1256,19 @@ void TestMainWindow::thumbnailMode_ctrlArrowsInTheLocationField_moveTheCursor()
     QCOMPARE(window.GetNavigator().GetLocation().host, Data(QStringLiteral("作品A")));
 }
 
+void TestMainWindow::thumbnailMode_noFolderOpen_folderItemsAreDisabled()
+{
+    // Before a folder is open there are no folders beside it: the items are
+    // disabled, as Refresh is.
+    MainWindow window(*settings_, paths_);
+    auto* thumbnails = window.findChild<ThumbnailPanel*>();
+    QVERIFY(!thumbnails->GetAction(KeyAction::NextFolder)->isEnabled());
+    QVERIFY(!thumbnails->GetAction(KeyAction::PreviousFolder)->isEnabled());
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    QVERIFY(thumbnails->GetAction(KeyAction::NextFolder)->isEnabled());
+    QVERIFY(thumbnails->GetAction(KeyAction::PreviousFolder)->isEnabled());
+}
+
 void TestMainWindow::goMenu_eachMode_hasItsFolderItems()
 {
     // The Go menu: the next and previous folder in both modes, each mode's
@@ -1703,7 +1717,9 @@ void TestMainWindow::previewMode_goToPage_keysMoveTheSliderUntilEnter()
     QCOMPARE(slider->sliderPosition(), 1);
     QVERIFY(slider->hasFocus());
     // Digits make a page number ("2" is not the thumbnail mode meanwhile);
-    // Backspace takes the last back; past the pages, the last.
+    // Backspace takes the last back, and without any the handle goes back
+    // where it was; past the pages, the last.
+    press(Qt::Key_PageDown);
     press(Qt::Key_2);
     press(Qt::Key_5);
     QCOMPARE(slider->sliderPosition(), 25);
@@ -1711,6 +1727,9 @@ void TestMainWindow::previewMode_goToPage_keysMoveTheSliderUntilEnter()
     QVERIFY(window.IsPreviewMode());
     press(Qt::Key_Backspace);
     QCOMPARE(slider->sliderPosition(), 2);
+    press(Qt::Key_Backspace);
+    QCOMPARE(slider->sliderPosition(), 11);
+    QCOMPARE(PageNumber(window)->text(), QStringLiteral("Page 11 of 30"));
     press(Qt::Key_9);
     press(Qt::Key_9);
     QCOMPARE(slider->sliderPosition(), 30);
@@ -1794,6 +1813,11 @@ void TestMainWindow::previewMode_goToPage_sliderThumbnailsOff_movesOnlyTheHandle
     QCOMPARE(slider->sliderPosition(), 3);
     QCOMPARE(PageNumber(window)->text(), QStringLiteral("Page 3 of 4"));
     QVERIFY(!SliderThumbnails(window)->isVisible());
+    // And digits typed with Shift, as on AZERTY keyboards.
+    QTest::keyClick(slider, Qt::Key_Right);
+    QTest::keyClick(slider, Qt::Key_2, Qt::ShiftModifier);
+    QCOMPARE(slider->sliderPosition(), 2);
+    QTest::keyClick(slider, Qt::Key_Right);
     QTest::keyClick(slider, Qt::Key_Enter, Qt::KeypadModifier);
     QCOMPARE(Preview(window)->GetPageIndex(), 2);
 }

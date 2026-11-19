@@ -909,50 +909,29 @@ void MainWindow::CreatePreviewBars()
     slider_thumbnails_->hide();
     // Dragged, it shows the number of the page it is at and the thumbnails
     // around it, and that page is shown when it is let go. A click beside the
-    // handle goes there. Esc cancels (eventFilter()).
+    // handle goes there. Esc cancels (eventFilter()). The keys move it as a
+    // drag does (StartGoingToPage()), until Enter or Esc.
     connect(page_slider_, &QSlider::sliderPressed, this, [this] {
         const int index = page_slider_->sliderPosition() - 1;
         ShowPageNumber(index);
         ShowSliderThumbnails(index);
     });
-    connect(page_slider_, &QSlider::sliderMoved, this, [this](int position) {
+    const auto moved = [this](int position) {
         ShowPageNumber(position - 1);
         if (slider_thumbnails_->isVisible()) {
             slider_thumbnails_->SetTarget(position - 1);
         }
-    });
-    connect(page_slider_, &QSlider::sliderReleased, this, [this] {
-        slider_thumbnails_->hide();  // first: their jobs give way to the page
-        preview_->GoToPage(page_slider_->sliderPosition() - 1);
-        UpdatePreviewStatus();  // when it is the page shown, its number again
-    });
-    connect(page_slider_, &PageSlider::DragCanceled, this, [this] {
-        slider_thumbnails_->hide();
-        UpdatePreviewStatus();  // back to the page shown
-    });
-    // The keys move it as a drag does (StartGoingToPage()); Enter goes there.
-    // A bottom bar shown for them hides again as when the mouse leaves it.
-    connect(page_slider_, &PageSlider::KeyboardMoved, this, [this](int position) {
-        ShowPageNumber(position - 1);
-        if (slider_thumbnails_->isVisible()) {
-            slider_thumbnails_->SetTarget(position - 1);
-        }
-    });
-    connect(page_slider_, &PageSlider::KeyboardAccepted, this, [this](int position) {
-        slider_thumbnails_->hide();  // first: their jobs give way to the page
-        preview_->GoToPage(position - 1);
-        UpdatePreviewStatus();  // the page's name again in place of the keys
-        if (bottom_bar_.floating) {
-            bottom_bar_.hide_timer.start();
-        }
-    });
-    connect(page_slider_, &PageSlider::KeyboardCanceled, this, [this] {
-        slider_thumbnails_->hide();
-        UpdatePreviewStatus();  // back to the page shown
-        if (bottom_bar_.floating) {
-            bottom_bar_.hide_timer.start();
-        }
-    });
+    };
+    connect(page_slider_, &QSlider::sliderMoved, this, moved);
+    connect(page_slider_, &PageSlider::KeyboardMoved, this, moved);
+    connect(page_slider_, &QSlider::sliderReleased, this,
+            [this] { EndSliderOperation(page_slider_->sliderPosition()); });
+    connect(page_slider_, &PageSlider::KeyboardAccepted, this,
+            [this](int position) { EndSliderOperation(position); });
+    connect(page_slider_, &PageSlider::DragCanceled, this,
+            [this] { EndSliderOperation(std::nullopt); });
+    connect(page_slider_, &PageSlider::KeyboardCanceled, this,
+            [this] { EndSliderOperation(std::nullopt); });
     // The wheel over it turns the pages (M7-05), past the last one as the
     // settings say.
     connect(page_slider_, &PageSlider::PagesTurned, this, [this](int pages) {
@@ -1016,6 +995,18 @@ void MainWindow::UpdatePreviewStatus()
 void MainWindow::ShowPageNumber(int index)
 {
     page_number_->setText(tr("Page %1 of %2").arg(index + 1).arg(preview_->GetPageCount()));
+}
+
+void MainWindow::EndSliderOperation(std::optional<int> position)
+{
+    slider_thumbnails_->hide();  // first: their jobs give way to the page
+    if (position) {
+        preview_->GoToPage(*position - 1);
+    }
+    UpdatePreviewStatus();  // the number and the name of the page shown
+    if (bottom_bar_.floating) {
+        bottom_bar_.hide_timer.start();  // waits while the mouse is there
+    }
 }
 
 void MainWindow::ShowSliderThumbnails(int index)
@@ -1209,8 +1200,7 @@ void MainWindow::ShowStatusMessage(const QString& text, bool lasting)
 void MainWindow::OnLocationChanged()
 {
     // The pages being dragged over, or moved over by the keys, are gone.
-    page_slider_->CancelDrag();
-    page_slider_->CancelKeyboard();
+    page_slider_->Cancel();
     opening_last_location_ = false;
     errors_.Clear();  // the errors are of the location left
     const VfsPath location = navigator_.GetLocation();
@@ -1226,8 +1216,7 @@ void MainWindow::OnItemsReady()
 {
     // Listed again (refreshed, a file operation finished): the pages being
     // dragged over, or moved over by the keys, are others now.
-    page_slider_->CancelDrag();
-    page_slider_->CancelKeyboard();
+    page_slider_->Cancel();
     if (opening_last_location_) {
         opening_last_location_ = false;
         if (const std::optional<VfsError> error = navigator_.GetError()) {
@@ -1338,8 +1327,7 @@ void MainWindow::LeavePreview()
     if (!IsPreviewMode()) {
         return;
     }
-    page_slider_->CancelDrag();  // left while dragging it: the page seen stays
-    page_slider_->CancelKeyboard();
+    page_slider_->Cancel();  // left while using it: the page seen stays
     const VfsPath page = preview_->GetPagePath();
     preview_->Clear();
     const bool opening = opening_preview_;
@@ -1533,7 +1521,12 @@ void MainWindow::UpdateNavigationActions()
     go_back_->setEnabled(preview || navigator_.CanGoBack());
     go_forward_->setEnabled(!preview && navigator_.CanGoForward());
     go_up_->setEnabled(preview || navigator_.CanGoUp());
-    refresh_->setEnabled(!navigator_.GetLocation().host.isEmpty());
+    // Nothing to refresh, and no folders beside, before one is open.
+    const bool open = !navigator_.GetLocation().host.isEmpty();
+    refresh_->setEnabled(open);
+    for (const KeyAction action : {KeyAction::NextFolder, KeyAction::PreviousFolder}) {
+        thumbnails_->GetAction(action)->setEnabled(open);
+    }
 }
 
 std::optional<VfsPath> MainWindow::GetCurrentPath() const
