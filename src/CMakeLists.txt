@@ -88,6 +88,8 @@ qt_add_library(tsuzuku_core STATIC
     utils/Paths.h
     utils/TaskScheduler.cpp
     utils/TaskScheduler.h
+    vfs/ArchiveBackend.cpp
+    vfs/ArchiveBackend.h
     vfs/ContentNavigator.cpp
     vfs/ContentNavigator.h
     vfs/FileSystemBackend.cpp

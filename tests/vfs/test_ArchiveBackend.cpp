@@ -1,0 +1,424 @@
+#include <QFile>
+#include <QSet>
+#include <QTemporaryDir>
+#include <QTest>
+
+#include <atomic>
+#include <thread>
+
+#include "../archive/ZipWriter.h"
+#include "vfs/ArchiveBackend.h"
+
+namespace tsuzuku {
+
+using test::WriteZip;
+using test::ZipEntry;
+
+namespace {
+
+const QDateTime kDate(QDate(2023, 4, 5), QTime(6, 7, 8));
+
+// "表紙.jpg" in Shift-JIS, and a name that is not Shift-JIS at all.
+const QByteArray kShiftJisCover("\x95\x5C\x8E\x86\x2E\x6A\x70\x67");
+const QByteArray kBrokenName("\x81 bad.jpg");
+
+bool WriteFile(const QString& path, const QByteArray& bytes)
+{
+    QFile file(path);
+    return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size();
+}
+
+QStringList NamesOf(const QList<VfsNode>& nodes)
+{
+    QStringList names;
+    for (const VfsNode& node : nodes) {
+        names << node.name;
+    }
+    names.sort();
+    return names;
+}
+
+const VfsNode* Find(const QList<VfsNode>& nodes, const QString& name)
+{
+    for (const VfsNode& node : nodes) {
+        if (node.name == name) {
+            return &node;
+        }
+    }
+    return nullptr;
+}
+
+}  // namespace
+
+// Archives as folders (docs/milestones/M9-zip-cbz.md, 工作項目 3), with
+// archives made by tests/archive/ZipWriter.h in a temporary folder.
+class TestArchiveBackend : public QObject {
+    Q_OBJECT
+
+private slots:
+    void init();
+    void list_root_givesFoldersAndFiles();
+    void list_folder_givesItsItems();
+    void list_folderEntries_haveTheirDates();
+    void list_messyPaths_areCleaned();
+    void list_hiddenAndMacFiles_areLeftOut();
+    void list_samePathTwice_numbersTheSecond();
+    void list_undecodableName_keepsTheBytes();
+    void list_missingFolder_isNotFound();
+    void list_file_isNotAFolder();
+    void list_brokenArchive_givesTheReason_data();
+    void list_brokenArchive_givesTheReason();
+    void read_file_givesTheContent();
+    void read_missingOrFolder_givesTheReason();
+    void read_failure_hasThePathAskedFor();
+    void open_sameArchive_staysOpenOnce();
+    void open_moreThanTheMaximum_closesTheOldest();
+    void open_changedArchive_isOpenedAgain();
+    void closeIdle_closesTheArchives();
+    void setOptions_decodesTheNamesAgain();
+    void open_archiveKeptOpen_canBeDeleted();
+    void read_fromTwoThreads_givesTheContent();
+
+private:
+    QString Write(const QString& name, const QList<ZipEntry>& entries);
+
+    std::unique_ptr<QTemporaryDir> folder_;
+};
+
+void TestArchiveBackend::init()
+{
+    folder_ = std::make_unique<QTemporaryDir>();
+    QVERIFY(folder_->isValid());
+}
+
+QString TestArchiveBackend::Write(const QString& name, const QList<ZipEntry>& entries)
+{
+    const QString path = folder_->filePath(name);
+    if (!WriteFile(path, WriteZip(entries))) {
+        qWarning() << "Cannot write" << path;
+    }
+    return path;
+}
+
+void TestArchiveBackend::list_root_givesFoldersAndFiles()
+{
+    const QString zip = Write(QStringLiteral("第01卷.zip"),
+                              {
+                                  ZipEntry{.name = "第1話/001.jpg", .data = "1"},
+                                  ZipEntry{.name = "第1話/002.jpg", .data = "2"},
+                                  ZipEntry{.name = "cover.jpg", .data = "cover", .modified = kDate},
+                                  ZipEntry{.name = "readme.txt", .data = "text"},
+                                  ZipEntry{.name = "extra.zip", .data = "zip"},
+                              });
+    ArchiveBackend backend;
+    const VfsListing listing = backend.List(VfsPath{zip, QString()});
+    QVERIFY(!listing.error);
+    QCOMPARE(NamesOf(listing.nodes),
+             QStringList({"cover.jpg", "extra.zip", "readme.txt", "第1話"}));
+
+    const VfsNode* folder = Find(listing.nodes, QStringLiteral("第1話"));
+    QCOMPARE(folder->kind, NodeKind::Folder);
+    QCOMPARE(folder->path, (VfsPath{zip, QStringLiteral("第1話")}));
+    const VfsNode* cover = Find(listing.nodes, QStringLiteral("cover.jpg"));
+    QCOMPARE(cover->kind, NodeKind::Image);
+    QCOMPARE(cover->path, (VfsPath{zip, QStringLiteral("cover.jpg")}));
+    QCOMPARE(cover->size, qint64(5));
+    QCOMPARE(cover->modified, kDate.toUTC());
+    QCOMPARE(Find(listing.nodes, QStringLiteral("readme.txt"))->kind, NodeKind::Other);
+    // Archives in archives are not entered.
+    QCOMPARE(Find(listing.nodes, QStringLiteral("extra.zip"))->kind, NodeKind::Other);
+}
+
+void TestArchiveBackend::list_folder_givesItsItems()
+{
+    const QString zip =
+        Write(QStringLiteral("a.zip"), {
+                                           ZipEntry{.name = "第1話/001.jpg", .data = "1"},
+                                           ZipEntry{.name = "第1話/sub/002.jpg", .data = "2"},
+                                       });
+    ArchiveBackend backend;
+    const VfsListing listing = backend.List(VfsPath{zip, QStringLiteral("第1話")});
+    QVERIFY(!listing.error);
+    QCOMPARE(NamesOf(listing.nodes), QStringList({"001.jpg", "sub"}));
+    QCOMPARE(Find(listing.nodes, QStringLiteral("001.jpg"))->path,
+             (VfsPath{zip, QStringLiteral("第1話/001.jpg")}));
+    const VfsListing sub = backend.List(VfsPath{zip, QStringLiteral("第1話/sub")});
+    QCOMPARE(NamesOf(sub.nodes), QStringList({"002.jpg"}));
+}
+
+void TestArchiveBackend::list_folderEntries_haveTheirDates()
+{
+    // A folder with an entry of its own has its date; one made from a
+    // file's path has the archive's.
+    const QString zip =
+        Write(QStringLiteral("a.zip"), {
+                                           ZipEntry{.name = "dated/", .modified = kDate},
+                                           ZipEntry{.name = "implied/1.jpg", .data = "1"},
+                                       });
+    ArchiveBackend backend;
+    const VfsListing listing = backend.List(VfsPath{zip, QString()});
+    QCOMPARE(NamesOf(listing.nodes), QStringList({"dated", "implied"}));
+    QCOMPARE(Find(listing.nodes, QStringLiteral("dated"))->modified, kDate.toUTC());
+    QCOMPARE(Find(listing.nodes, QStringLiteral("implied"))->modified,
+             QFileInfo(zip).lastModified(QTimeZone::UTC));
+}
+
+void TestArchiveBackend::list_messyPaths_areCleaned()
+{
+    const QString zip =
+        Write(QStringLiteral("a.zip"), {
+                                           ZipEntry{.name = "\\back\\1.jpg", .data = "1"},
+                                           ZipEntry{.name = "/abs/2.jpg", .data = "2"},
+                                           ZipEntry{.name = "./dot/../3.jpg", .data = "3"},
+                                           ZipEntry{.name = "C:/drive/4.jpg", .data = "4"},
+                                       });
+    ArchiveBackend backend;
+    QCOMPARE(NamesOf(backend.List(VfsPath{zip, QString()}).nodes),
+             QStringList({"abs", "back", "dot", "drive"}));
+    QCOMPARE(NamesOf(backend.List(VfsPath{zip, QStringLiteral("back")}).nodes),
+             QStringList({"1.jpg"}));
+    QCOMPARE(backend.Read(VfsPath{zip, QStringLiteral("dot/3.jpg")}, 100).bytes, QByteArray("3"));
+    QCOMPARE(backend.Read(VfsPath{zip, QStringLiteral("drive/4.jpg")}, 100).bytes, QByteArray("4"));
+}
+
+void TestArchiveBackend::list_hiddenAndMacFiles_areLeftOut()
+{
+    const QString zip =
+        Write(QStringLiteral("a.zip"), {
+                                           ZipEntry{.name = "__MACOSX/._1.jpg", .data = "x"},
+                                           ZipEntry{.name = "._1.jpg", .data = "x"},
+                                           ZipEntry{.name = ".DS_Store", .data = "x"},
+                                           ZipEntry{.name = "Thumbs.db", .data = "x"},
+                                           ZipEntry{.name = "desktop.ini", .data = "x"},
+                                           ZipEntry{.name = ".hidden/2.jpg", .data = "x"},
+                                           ZipEntry{.name = "1.jpg", .data = "1"},
+                                       });
+    ArchiveBackend backend;
+    QCOMPARE(NamesOf(backend.List(VfsPath{zip, QString()}).nodes), QStringList({"1.jpg"}));
+}
+
+void TestArchiveBackend::list_samePathTwice_numbersTheSecond()
+{
+    const QString zip =
+        Write(QStringLiteral("a.zip"), {
+                                           ZipEntry{.name = "1.jpg", .data = "first"},
+                                           ZipEntry{.name = "1.jpg", .data = "second"},
+                                       });
+    ArchiveBackend backend;
+    QCOMPARE(NamesOf(backend.List(VfsPath{zip, QString()}).nodes),
+             QStringList({"1 (2).jpg", "1.jpg"}));
+    QCOMPARE(backend.Read(VfsPath{zip, QStringLiteral("1.jpg")}, 100).bytes, QByteArray("first"));
+    QCOMPARE(backend.Read(VfsPath{zip, QStringLiteral("1 (2).jpg")}, 100).bytes,
+             QByteArray("second"));
+}
+
+void TestArchiveBackend::list_undecodableName_keepsTheBytes()
+{
+    const QString zip =
+        Write(QStringLiteral("a.zip"), {
+                                           ZipEntry{.name = kShiftJisCover, .data = "1"},
+                                           ZipEntry{.name = kBrokenName, .data = "2"},
+                                       });
+    ArchiveBackend backend;
+    const VfsListing listing = backend.List(VfsPath{zip, QString()});
+    const VfsNode* cover = Find(listing.nodes, QStringLiteral("表紙.jpg"));
+    QVERIFY(cover);
+    QVERIFY(cover->undecoded_name.isEmpty());
+    const VfsNode* broken =
+        Find(listing.nodes, QString(QChar::ReplacementCharacter) + QStringLiteral(" bad.jpg"));
+    QVERIFY(broken);
+    QCOMPARE(broken->undecoded_name, kBrokenName);
+    QCOMPARE(broken->name_encoding, QStringLiteral("Shift-JIS"));
+    QCOMPARE(backend.Read(broken->path, 100).bytes, QByteArray("2"));
+}
+
+void TestArchiveBackend::list_missingFolder_isNotFound()
+{
+    const QString zip = Write(QStringLiteral("a.zip"), {ZipEntry{.name = "1.jpg", .data = "1"}});
+    ArchiveBackend backend;
+    const VfsPath missing{zip, QStringLiteral("missing")};
+    const VfsListing listing = backend.List(missing);
+    QVERIFY(listing.error);
+    QCOMPARE(listing.error->kind, VfsError::Kind::NotFound);
+    QCOMPARE(listing.error->path, missing);
+}
+
+void TestArchiveBackend::list_file_isNotAFolder()
+{
+    const QString zip = Write(QStringLiteral("a.zip"), {ZipEntry{.name = "1.jpg", .data = "1"}});
+    ArchiveBackend backend;
+    const VfsListing listing = backend.List(VfsPath{zip, QStringLiteral("1.jpg")});
+    QVERIFY(listing.error);
+    QCOMPARE(listing.error->kind, VfsError::Kind::NotAFolder);
+}
+
+void TestArchiveBackend::list_brokenArchive_givesTheReason_data()
+{
+    QTest::addColumn<QByteArray>("bytes");
+    QTest::addColumn<VfsError::Kind>("kind");
+    QTest::newRow("corrupt") << QByteArray("not an archive").repeated(20)
+                             << VfsError::Kind::Corrupt;
+    QTest::newRow("rar") << QByteArray("Rar!\x1A\x07\x01\x00 data", 13)
+                         << VfsError::Kind::Unsupported;
+}
+
+void TestArchiveBackend::list_brokenArchive_givesTheReason()
+{
+    QFETCH(QByteArray, bytes);
+    QFETCH(VfsError::Kind, kind);
+    const QString path = folder_->filePath(QStringLiteral("a.cbz"));
+    QVERIFY(WriteFile(path, bytes));
+    ArchiveBackend backend;
+    const VfsPath container{path, QString()};
+    const VfsListing listing = backend.List(container);
+    QVERIFY(listing.error);
+    QCOMPARE(listing.error->kind, kind);
+    QCOMPARE(listing.error->path, container);
+    QCOMPARE(backend.GetOpenCount(), 0);
+}
+
+void TestArchiveBackend::read_file_givesTheContent()
+{
+    const QString zip = Write(QStringLiteral("a.zip"),
+                              {ZipEntry{.name = "第1話/001.jpg", .data = "page", .method = 8}});
+    ArchiveBackend backend;
+    const VfsData data = backend.Read(VfsPath{zip, QStringLiteral("第1話/001.jpg")}, 100);
+    QVERIFY(!data.error);
+    QCOMPARE(data.bytes, QByteArray("page"));
+}
+
+void TestArchiveBackend::read_missingOrFolder_givesTheReason()
+{
+    const QString zip = Write(QStringLiteral("a.zip"), {ZipEntry{.name = "a/1.jpg", .data = "1"}});
+    ArchiveBackend backend;
+    VfsData data = backend.Read(VfsPath{zip, QStringLiteral("missing.jpg")}, 100);
+    QVERIFY(data.error);
+    QCOMPARE(data.error->kind, VfsError::Kind::NotFound);
+    data = backend.Read(VfsPath{zip, QStringLiteral("a")}, 100);
+    QVERIFY(data.error);
+    QCOMPARE(data.error->kind, VfsError::Kind::NotAFile);
+    data = backend.Read(
+        VfsPath{folder_->filePath(QStringLiteral("missing.zip")), QStringLiteral("1.jpg")}, 100);
+    QVERIFY(data.error);
+    QCOMPARE(data.error->kind, VfsError::Kind::NotFound);
+}
+
+void TestArchiveBackend::read_failure_hasThePathAskedFor()
+{
+    const QString zip = Write(QStringLiteral("a.zip"),
+                              {ZipEntry{.name = "a\\1.jpg", .data = "1", .encrypted = true}});
+    ArchiveBackend backend;
+    const VfsPath path{zip, QStringLiteral("a/1.jpg")};
+    const VfsData data = backend.Read(path, 100);
+    QVERIFY(data.error);
+    QCOMPARE(data.error->kind, VfsError::Kind::Encrypted);
+    QCOMPARE(data.error->path, path);
+}
+
+void TestArchiveBackend::open_sameArchive_staysOpenOnce()
+{
+    const QString zip = Write(QStringLiteral("a.zip"), {ZipEntry{.name = "1.jpg", .data = "1"}});
+    ArchiveBackend backend;
+    backend.List(VfsPath{zip, QString()});
+    backend.Read(VfsPath{zip, QStringLiteral("1.jpg")}, 100);
+    backend.List(VfsPath{zip, QString()});
+    QCOMPARE(backend.GetOpenCount(), 1);
+}
+
+void TestArchiveBackend::open_moreThanTheMaximum_closesTheOldest()
+{
+    ArchiveBackend backend({}, 2);
+    for (int i = 1; i <= 3; ++i) {
+        const QString zip =
+            Write(QStringLiteral("%1.zip").arg(i), {ZipEntry{.name = "1.jpg", .data = "1"}});
+        QVERIFY(!backend.List(VfsPath{zip, QString()}).error);
+    }
+    QCOMPARE(backend.GetOpenCount(), 2);
+}
+
+void TestArchiveBackend::open_changedArchive_isOpenedAgain()
+{
+    const QString zip = Write(QStringLiteral("a.zip"), {ZipEntry{.name = "1.jpg", .data = "old"}});
+    ArchiveBackend backend;
+    QCOMPARE(backend.Read(VfsPath{zip, QStringLiteral("1.jpg")}, 100).bytes, QByteArray("old"));
+    // A new archive in its place: another size.
+    Write(QStringLiteral("a.zip"),
+          {ZipEntry{.name = "1.jpg", .data = "newer"}, ZipEntry{.name = "2.jpg", .data = "2"}});
+    QCOMPARE(backend.Read(VfsPath{zip, QStringLiteral("1.jpg")}, 100).bytes, QByteArray("newer"));
+    QCOMPARE(NamesOf(backend.List(VfsPath{zip, QString()}).nodes), QStringList({"1.jpg", "2.jpg"}));
+    QCOMPARE(backend.GetOpenCount(), 1);
+}
+
+void TestArchiveBackend::closeIdle_closesTheArchives()
+{
+    const QString zip = Write(QStringLiteral("a.zip"), {ZipEntry{.name = "1.jpg", .data = "1"}});
+    ArchiveBackend backend({}, ArchiveBackend::kDefaultMaxOpen, std::chrono::milliseconds(0));
+    backend.List(VfsPath{zip, QString()});
+    QCOMPARE(backend.GetOpenCount(), 1);
+    backend.CloseIdle();
+    QCOMPARE(backend.GetOpenCount(), 0);
+    // Opened again when needed.
+    QCOMPARE(backend.Read(VfsPath{zip, QStringLiteral("1.jpg")}, 100).bytes, QByteArray("1"));
+}
+
+void TestArchiveBackend::setOptions_decodesTheNamesAgain()
+{
+    const QString zip =
+        Write(QStringLiteral("a.zip"), {ZipEntry{.name = kShiftJisCover, .data = "1"}});
+    ArchiveBackend backend(ArchiveOptions{
+        .detect_name_encoding = false, .fallback_name_encoding = FilenameDecoder::Encoding::Big5});
+    QVERIFY(
+        !NamesOf(backend.List(VfsPath{zip, QString()}).nodes).contains(QStringLiteral("表紙.jpg")));
+
+    backend.SetOptions(ArchiveOptions{});
+    QCOMPARE(backend.GetOpenCount(), 0);
+    QCOMPARE(backend.GetOptions().detect_name_encoding, true);
+    QCOMPARE(NamesOf(backend.List(VfsPath{zip, QString()}).nodes), QStringList({"表紙.jpg"}));
+}
+
+void TestArchiveBackend::open_archiveKeptOpen_canBeDeleted()
+{
+    // Kept open between uses, the archive still does not hold its file
+    // (docs/milestones/M9-zip-cbz.md, 壓縮檔的保留與關閉).
+    const QString zip = Write(QStringLiteral("a.zip"), {ZipEntry{.name = "1.jpg", .data = "1"}});
+    ArchiveBackend backend;
+    backend.List(VfsPath{zip, QString()});
+    QCOMPARE(backend.GetOpenCount(), 1);
+    QVERIFY(QFile::remove(zip));
+    const VfsListing listing = backend.List(VfsPath{zip, QString()});
+    QVERIFY(listing.error);
+    QCOMPARE(listing.error->kind, VfsError::Kind::NotFound);
+}
+
+void TestArchiveBackend::read_fromTwoThreads_givesTheContent()
+{
+    QList<ZipEntry> entries;
+    for (int i = 0; i < 20; ++i) {
+        entries << ZipEntry{.name = QByteArray::number(i) + ".jpg",
+                            .data = QByteArray::number(i).repeated(1000),
+                            .method = 8};
+    }
+    const QString zip = Write(QStringLiteral("a.zip"), entries);
+    ArchiveBackend backend;
+    std::atomic<int> wrong = 0;
+    const auto read_all = [&] {
+        for (int round = 0; round < 10; ++round) {
+            for (int i = 0; i < 20; ++i) {
+                const VfsData data = backend.Read(
+                    VfsPath{zip, QString::number(i) + QStringLiteral(".jpg")}, 1 << 20);
+                if (data.error || data.bytes != QByteArray::number(i).repeated(1000)) {
+                    ++wrong;
+                }
+            }
+        }
+    };
+    std::thread other(read_all);
+    read_all();
+    other.join();
+    QCOMPARE(wrong.load(), 0);
+}
+
+}  // namespace tsuzuku
+
+QTEST_GUILESS_MAIN(tsuzuku::TestArchiveBackend)
+#include "test_ArchiveBackend.moc"

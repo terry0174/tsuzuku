@@ -28,6 +28,11 @@ struct VfsNode {
     NodeKind kind = NodeKind::Other;
     qint64 size = 0;     // in bytes; 0 for folders
     QDateTime modified;  // in UTC
+    // In archives, a name that could not be decoded completely: its bytes as
+    // stored, and the encoding it was decoded with (e.g. "Shift-JIS"). The
+    // undecodable bytes are U+FFFD in name. Empty otherwise.
+    QByteArray undecoded_name;
+    QString name_encoding;
 
     // Folders and archives: they can be entered.
     bool IsContainer() const { return kind == NodeKind::Folder || kind == NodeKind::Archive; }
