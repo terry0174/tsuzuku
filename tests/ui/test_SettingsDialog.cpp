@@ -39,6 +39,7 @@ private slots:
     void appearance_changes_areWrittenAndSignalled();
     void thumbnails_changes_areWrittenAndSignalled();
     void preview_changes_areWrittenAndSignalled();
+    void preview_sliderThumbnails_areNamedForGoingToAPage();
     void fileOperations_changes_areWrittenAndSignalled();
     void advanced_changes_areWrittenAndSignalled();
     void advanced_filenameEncoding_showsAndWritesTheSetting();
@@ -487,6 +488,15 @@ void TestSettingsDialog::preview_changes_areWrittenAndSignalled()
     Find<QCheckBox>(dialog, "autoHideBottomBarCheck")->setChecked(true);
     QVERIFY(settings_->GetAutoHideBottomBar());
     QCOMPARE(changed.count(), 8);
+}
+
+void TestSettingsDialog::preview_sliderThumbnails_areNamedForGoingToAPage()
+{
+    // docs/milestones/M9.5-keyboard.md: they show when the page slider is
+    // dragged and when the keys operate it (跳頁時顯示縮圖).
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+    QCOMPARE(Find<QCheckBox>(dialog, "sliderThumbnailsCheck")->text(),
+             QStringLiteral("Show &thumbnails when going to a page"));
 }
 
 void TestSettingsDialog::fileOperations_changes_areWrittenAndSignalled()

@@ -418,7 +418,7 @@ QWidget* SettingsDialog::CreatePreviewPage()
               settings_.GetPreviewClickToTurn(), &Settings::SetPreviewClickToTurn,
               "mouse.preview_click_to_turn");
     QCheckBox* thumbnails =
-        check("sliderThumbnailsCheck", tr("Show &thumbnails while the page slider is dragged"),
+        check("sliderThumbnailsCheck", tr("Show &thumbnails when going to a page"),
               settings_.GetSliderThumbnails(), &Settings::SetSliderThumbnails,
               "viewer.preview_mode.slider_thumbnails");
     QCheckBox* top = check("autoHideTopBarCheck", tr("Hide the t&op control bar automatically"),

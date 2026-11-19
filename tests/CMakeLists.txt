@@ -240,10 +240,6 @@ tsuzuku_add_test(test_ElidedLabel
     SOURCES ui/test_ElidedLabel.cpp
     LIBRARIES tsuzuku_ui
 )
-tsuzuku_add_test(test_GoToPageDialog
-    SOURCES ui/test_GoToPageDialog.cpp
-    LIBRARIES tsuzuku_ui
-)
 tsuzuku_add_test(test_FileProgressDialog
     SOURCES ui/test_FileProgressDialog.cpp
     LIBRARIES tsuzuku_ui

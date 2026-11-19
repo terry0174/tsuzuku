@@ -1671,6 +1671,9 @@ void TestMainWindow::previewMode_goToPage_keysMoveTheSliderUntilEnter()
     EnterPreviewIn(window, album, 0);
     QSlider* slider = Slider(window);
     const auto* page_name = window.findChild<ElidedLabel*>(QStringLiteral("pageNameLabel"));
+    // The Go menu's item opens no dialog: no "…" (圖 2).
+    QCOMPARE(Preview(window)->GetAction(KeyAction::GoToPage)->text(),
+             QStringLiteral("&Go to Page"));
     QTest::keyClick(Preview(window), Qt::Key_G, Qt::ControlModifier);
     QVERIFY(slider->hasFocus());
     QVERIFY(SliderThumbnails(window)->isVisible());

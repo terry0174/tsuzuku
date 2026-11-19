@@ -826,19 +826,6 @@
     </message>
 </context>
 <context>
-    <name>tsuzuku::GoToPageDialog</name>
-    <message>
-        <location filename="../../src/ui/GoToPageDialog.cpp" line="15"/>
-        <source>Go to Page</source>
-        <translation>跳到指定頁</translation>
-    </message>
-    <message>
-        <location filename="../../src/ui/GoToPageDialog.cpp" line="21"/>
-        <source>Page (%1–%2):</source>
-        <translation>頁碼（%1–%2）：</translation>
-    </message>
-</context>
-<context>
     <name>tsuzuku::MainWindow</name>
     <message>
         <location filename="../../src/ui/MainWindow.cpp" line="303"/>
@@ -1024,7 +1011,7 @@
     <message>
         <location filename="../../src/ui/MainWindow.cpp" line="875"/>
         <source>Go to Page</source>
-        <translation>跳到指定頁</translation>
+        <translation>跳頁</translation>
     </message>
     <message>
         <location filename="../../src/ui/MainWindow.cpp" line="1018"/>
@@ -1177,11 +1164,6 @@
         <translation>最後一頁(&amp;L)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="151"/>
-        <source>&amp;Go to Page…</source>
-        <translation>跳到指定頁(&amp;G)…</translation>
-    </message>
-    <message>
         <location filename="../../src/ui/PreviewPanel.cpp" line="154"/>
         <source>Zoom &amp;In</source>
         <translation>放大(&amp;I)</translation>
@@ -1271,6 +1253,11 @@
         <location filename="../../src/ui/PreviewPanel.cpp" line="148"/>
         <source>&amp;Previous Page</source>
         <translation>上一頁(&amp;P)</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="151"/>
+        <source>&amp;Go to Page</source>
+        <translation>跳頁(&amp;G)</translation>
     </message>
     <message>
         <location filename="../../src/ui/PreviewPanel.cpp" line="152"/>
@@ -1492,11 +1479,6 @@
         <translation>點擊畫面的左半、右半翻頁(&amp;C)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="421"/>
-        <source>Show &amp;thumbnails while the page slider is dragged</source>
-        <translation>拖曳頁面滑桿時顯示縮圖(&amp;T)</translation>
-    </message>
-    <message>
         <location filename="../../src/ui/SettingsDialog.cpp" line="424"/>
         <source>Hide the t&amp;op control bar automatically</source>
         <translation>上方的控制列自動隱藏(&amp;O)</translation>
@@ -1591,6 +1573,11 @@
         <location filename="../../src/ui/SettingsDialog.cpp" line="580"/>
         <source>%1 megapixels</source>
         <translation>%1 百萬像素</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="421"/>
+        <source>Show &amp;thumbnails when going to a page</source>
+        <translation>跳頁時顯示縮圖(&amp;T)</translation>
     </message>
     <message>
         <location filename="../../src/ui/SettingsDialog.cpp" line="556"/>
@@ -1931,7 +1918,7 @@
     <message>
         <location filename="../../src/ui/ShortcutsPage.cpp" line="238"/>
         <source>Go to Page</source>
-        <translation>跳到指定頁</translation>
+        <translation>跳頁</translation>
     </message>
     <message>
         <location filename="../../src/ui/ShortcutsPage.cpp" line="240"/>

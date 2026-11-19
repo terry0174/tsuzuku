@@ -148,7 +148,7 @@ void PreviewPanel::SetShortcuts(KeyboardShortcutManager& shortcuts)
     GetAction(KeyAction::PreviousImage)->setText(tr("&Previous Page"));
     GetAction(KeyAction::FirstImage)->setText(tr("Fi&rst Page"));
     GetAction(KeyAction::LastImage)->setText(tr("&Last Page"));
-    GetAction(KeyAction::GoToPage)->setText(tr("&Go to Page…"));
+    GetAction(KeyAction::GoToPage)->setText(tr("&Go to Page"));
     GetAction(KeyAction::NextFolder)->setText(tr("Next F&older"));
     GetAction(KeyAction::PreviousFolder)->setText(tr("Previous Fol&der"));
     GetAction(KeyAction::ZoomIn)->setText(tr("Zoom &In"));
