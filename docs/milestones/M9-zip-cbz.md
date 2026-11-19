@@ -316,7 +316,14 @@ libzip（1.11.4）已在 vcpkg 的相依套件中，M9 不需要新增或更新�
 - 完成工作項目 10（設定：檔名的編碼），全部 64 個測試執行檔通過
 - 完成工作項目 11（解碼檢查工具支援壓縮檔），全部 64 個測試執行檔通過
 - 先跑 `clang-check`：clang 22 發現測試用的 `ZipEntry` 以指定初始化省略了沒有預設值的成員（`-Wmissing-designated-field-initializers`，7 個測試檔），GCC 13 也會警告，CI 的 Linux 會建置失敗（M4 遇過同一類）。改為 `ZipEntry` 的成員都有預設值，呼叫的地方不變
-- 下一步：工作項目 12（測試資料與效能量測）
+- 遇到的問題：有一次建置之後，`test_PreviewPanel` 一啟動就當掉，連 `-functions` 也一樣（Windows 的事件記錄顯示當在位址 0）。刪除它的執行檔與 `.ilk` 重新連結後就正常，所以是增量連結損壞（同一次建置有 LNK1235 的重試），不是程式的問題
+- 暫停（負責人要關機）：停在工作項目 12 開始之前。只讀過 `make-test-folders.ps1`，還沒有修改；沒有未 commit 的修改
+- 下一步：工作項目 12（測試資料與效能量測）：
+  - 打算在腳本中以 `Add-Type` 的 C# 寫 ZIP。檔名的位元組與 UTF-8 旗標、壓縮方式、加密旗標、損毀都可以指定，大檔案算 CRC 也夠快
+  - `archives` 改為驗收清單列的各種壓縮檔；新增 `archive-volumes`、`archive-pages.zip`（`1000-images` 的 1,000 頁，不壓縮）與 `100-archives`
+  - `covers`、`volumes` 中的壓縮檔改為沒有圖片的壓縮檔
+  - `1000-images` 約 1.2 GB，`archive-pages.zip` 也差不多大；`100-archives` 每個壓縮檔的頁數取少一點，節省空間
+  - 之後是工作項目 13、自我審查與交付
 
 ## 驗收紀錄
 
