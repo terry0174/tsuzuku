@@ -63,7 +63,10 @@ private slots:
     void list_messyPaths_areCleaned();
     void list_hiddenAndMacFiles_areLeftOut();
     void list_samePathTwice_numbersTheSecond();
+    void list_manyEntriesOfOneName_numbersEachOnce();
+    void list_fileThenFolderOfOnePath_numbersTheFolder();
     void list_undecodableName_keepsTheBytes();
+    void list_undecodableFolder_keepsTheBytesOfItsName();
     void list_missingFolder_isNotFound();
     void list_file_isNotAFolder();
     void list_brokenArchive_givesTheReason_data();
@@ -212,6 +215,55 @@ void TestArchiveBackend::list_samePathTwice_numbersTheSecond()
              QByteArray("second"));
 }
 
+void TestArchiveBackend::list_manyEntriesOfOneName_numbersEachOnce()
+{
+    // A crafted archive can have up to 100,000 entries of one name. Counting
+    // from 2 for each would take minutes; the numbers go on instead, past
+    // the names taken by other entries.
+    QList<ZipEntry> entries{ZipEntry{.name = "1 (3).jpg", .data = "three"}};
+    constexpr int kCount = 30000;
+    for (int i = 0; i < kCount; ++i) {
+        entries << ZipEntry{.name = "1.jpg", .data = "1"};
+    }
+    const QString zip = Write(QStringLiteral("a.zip"), entries);
+    ArchiveBackend backend;
+    const VfsListing listing = backend.List(VfsPath{zip, QString()});
+    QVERIFY(!listing.error);
+    QCOMPARE(listing.nodes.size(), kCount + 1);
+    QSet<QString> names;
+    for (const VfsNode& node : listing.nodes) {
+        names.insert(node.name);
+    }
+    QCOMPARE(names.size(), kCount + 1);
+    QVERIFY(names.contains(QStringLiteral("1 (2).jpg")));
+    QVERIFY(names.contains(QStringLiteral("1 (4).jpg")));  // past 1 (3).jpg
+    QVERIFY(names.contains(QStringLiteral("1 (%1).jpg").arg(kCount + 1)));
+    QCOMPARE(backend.Read(VfsPath{zip, QStringLiteral("1 (3).jpg")}, 100).bytes,
+             QByteArray("three"));
+}
+
+void TestArchiveBackend::list_fileThenFolderOfOnePath_numbersTheFolder()
+{
+    // A file named "a", then files in a folder "a": two items, the folder
+    // numbered, and the files after it in that folder too.
+    const QString zip = Write(QStringLiteral("a.zip"), {
+                                                           ZipEntry{.name = "a", .data = "file"},
+                                                           ZipEntry{.name = "a/1.jpg", .data = "1"},
+                                                           ZipEntry{.name = "a/"},
+                                                           ZipEntry{.name = "a/2.jpg", .data = "2"},
+                                                       });
+    ArchiveBackend backend;
+    const VfsListing listing = backend.List(VfsPath{zip, QString()});
+    QCOMPARE(NamesOf(listing.nodes), QStringList({"a", "a (2)"}));
+    QCOMPARE(Find(listing.nodes, QStringLiteral("a"))->kind, NodeKind::Other);
+    const VfsNode* folder = Find(listing.nodes, QStringLiteral("a (2)"));
+    QCOMPARE(folder->kind, NodeKind::Folder);
+    QCOMPARE(folder->path, (VfsPath{zip, QStringLiteral("a (2)")}));
+    QCOMPARE(NamesOf(backend.List(folder->path).nodes), QStringList({"1.jpg", "2.jpg"}));
+    QCOMPARE(backend.Read(VfsPath{zip, QStringLiteral("a")}, 100).bytes, QByteArray("file"));
+    QCOMPARE(backend.Read(VfsPath{zip, QStringLiteral("a (2)/2.jpg")}, 100).bytes, QByteArray("2"));
+}
+
 void TestArchiveBackend::list_undecodableName_keepsTheBytes()
 {
     const QString zip =
@@ -230,6 +282,34 @@ void TestArchiveBackend::list_undecodableName_keepsTheBytes()
     QCOMPARE(broken->undecoded_name, kBrokenName);
     QCOMPARE(broken->name_encoding, QStringLiteral("Shift-JIS"));
     QCOMPARE(backend.Read(broken->path, 100).bytes, QByteArray("2"));
+}
+
+void TestArchiveBackend::list_undecodableFolder_keepsTheBytesOfItsName()
+{
+    // Each item keeps the bytes of its own name: a folder made from a file's
+    // path, the file in it (whose name decodes: none), and a file of a
+    // folder that decodes. The second byte of 表 is '\': not a separator.
+    const QByteArray folder("\x81 bad");
+    const QString zip = Write(QStringLiteral("a.zip"),
+                              {
+                                  ZipEntry{.name = folder + '/' + kShiftJisCover, .data = "1"},
+                                  ZipEntry{.name = "ok/" + kBrokenName, .data = "2"},
+                              });
+    ArchiveBackend backend;
+    const VfsListing root = backend.List(VfsPath{zip, QString()});
+    const QString folder_name = QString(QChar::ReplacementCharacter) + QStringLiteral(" bad");
+    const VfsNode* broken = Find(root.nodes, folder_name);
+    QVERIFY(broken);
+    QCOMPARE(broken->undecoded_name, folder);
+    QCOMPARE(broken->name_encoding, QStringLiteral("Shift-JIS"));
+    QVERIFY(Find(root.nodes, QStringLiteral("ok"))->undecoded_name.isEmpty());
+
+    const VfsListing in_broken = backend.List(broken->path);
+    QCOMPARE(NamesOf(in_broken.nodes), QStringList({"表紙.jpg"}));
+    QVERIFY(in_broken.nodes.first().undecoded_name.isEmpty());
+    const VfsListing in_ok = backend.List(VfsPath{zip, QStringLiteral("ok")});
+    QCOMPARE(in_ok.nodes.size(), 1);
+    QCOMPARE(in_ok.nodes.first().undecoded_name, kBrokenName);
 }
 
 void TestArchiveBackend::list_missingFolder_isNotFound()

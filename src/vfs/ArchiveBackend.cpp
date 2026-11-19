@@ -53,19 +53,68 @@ QString CleanPath(const QString& name)
     return CleanSegments(name).join(u'/');
 }
 
-// name, or "name (2).jpg", "name (3).jpg", ... when it is taken.
-QString UniqueName(const QString& folder, const QString& name, const QSet<QString>& taken)
+// The bytes of each part of entry's path, as CleanSegments() splits the
+// decoded name: an item whose name cannot be decoded completely shows the
+// bytes of its own name. A '/' or '\' byte separates parts where the name
+// decodes the same split there: in Shift-JIS, Big5 and GBK, '\' can also be
+// the second byte of a character. Empty if the parts do not match.
+QList<QByteArray> RawSegments(const ArchiveEntry& entry)
 {
-    if (!taken.contains(JoinPath(folder, name))) {
+    const FilenameDecoder decoder(entry.name_encoding);
+    const QByteArrayView raw(entry.raw_name);
+    QList<QByteArray> parts;
+    QStringList names;  // the parts decoded, to be cleaned as CleanSegments() cleans
+    qsizetype start = 0;
+    for (qsizetype at = 0; at <= raw.size(); ++at) {
+        if (at < raw.size()) {
+            const char byte = raw[at];
+            if ((byte != '/' && byte != '\\') || decoder.Decode(raw.first(at)) + QLatin1Char(byte) +
+                                                         decoder.Decode(raw.sliced(at + 1)) !=
+                                                     entry.name) {
+                continue;
+            }
+        }
+        parts << raw.sliced(start, at - start).toByteArray();
+        names << decoder.Decode(parts.last());
+        start = at + 1;
+    }
+    QList<QByteArray> cleaned;
+    QStringList cleaned_names;
+    for (qsizetype i = 0; i < parts.size(); ++i) {
+        if (!names[i].isEmpty() && names[i] != u"." && names[i] != u"..") {
+            cleaned << parts[i];
+            cleaned_names << names[i];
+        }
+    }
+    if (!cleaned_names.isEmpty()) {
+        const QString& first = cleaned_names.first();
+        if (first.size() == 2 && first[0].isLetter() && first[1] == u':') {
+            cleaned.removeFirst();  // C:
+            cleaned_names.removeFirst();
+        }
+    }
+    return cleaned_names == CleanSegments(entry.name) ? cleaned : QList<QByteArray>();
+}
+
+// name, or "name (2).jpg", "name (3).jpg", ... when it is taken. (*next)[path]
+// is the number to try next for that path: a crafted archive can have 100,000
+// entries of one name, each of which would otherwise count from 2.
+QString UniqueName(const QString& folder, const QString& name, const QSet<QString>& taken,
+                   QHash<QString, int>* next)
+{
+    const QString path = JoinPath(folder, name);
+    if (!taken.contains(path)) {
         return name;
     }
     const qsizetype dot = name.lastIndexOf(u'.');
     const bool has_extension = dot > 0;
     const QString stem = has_extension ? name.left(dot) : name;
     const QString extension = has_extension ? name.mid(dot) : QString();
-    for (int number = 2;; ++number) {
+    int& number = (*next)[path];
+    for (number = std::max(number, 2);; ++number) {
         const QString candidate = QStringLiteral("%1 (%2)%3").arg(stem).arg(number).arg(extension);
         if (!taken.contains(JoinPath(folder, candidate))) {
+            ++number;
             return candidate;
         }
     }
@@ -102,34 +151,56 @@ void ArchiveBackend::Archive::Build()
         }
     }
 
-    QSet<QString> taken;  // the paths of all folders and files
+    QSet<QString> taken;              // the paths of all folders and files
+    QHash<QString, int> next_number;  // for UniqueName()
+    // A folder's path as the entries give it -> its path, numbered when a
+    // file has that path already.
+    QHash<QString, QString> folder_paths;
     folders.insert(QString(), {});
-    // Makes the folders of segments[0, count) that are missing; their path.
+    // The bytes of a part of an entry's path whose name cannot be decoded
+    // completely, as its node keeps them; empty otherwise.
+    const auto undecoded = [](const ArchiveEntry& entry, const QString& segment,
+                              const QList<QByteArray>& raw_segments, qsizetype index) {
+        if (entry.name_complete || !segment.contains(QChar::ReplacementCharacter)) {
+            return QByteArray();
+        }
+        return raw_segments.value(index, entry.raw_name);
+    };
+    // Makes the folders of segments[0, count) that are missing; the path of
+    // the last.
     const auto make_folders = [&](const QStringList& segments, qsizetype count,
-                                  const ArchiveEntry& entry) {
-        QString parent;
+                                  const ArchiveEntry& entry,
+                                  const QList<QByteArray>& raw_segments) {
+        QString given;   // as the entry gives it
+        QString parent;  // as made
         for (qsizetype i = 0; i < count; ++i) {
-            const QString path = JoinPath(parent, segments[i]);
-            if (!folders.contains(path)) {
-                folders.insert(path, {});
-                taken.insert(path);
-                VfsNode node;
-                node.path = VfsPath{host, path};
-                node.name = segments[i];
-                node.kind = NodeKind::Folder;
-                node.modified = folder_dates.value(path, file_modified);
-                if (segments[i].contains(QChar::ReplacementCharacter)) {
-                    node.undecoded_name = entry.raw_name;
-                    node.name_encoding = FilenameDecoder::DisplayNameOf(entry.name_encoding);
-                }
-                folders[parent].append(node);
+            given = JoinPath(given, segments[i]);
+            const auto made = folder_paths.constFind(given);
+            if (made != folder_paths.cend()) {
+                parent = *made;
+                continue;
             }
+            const QString name = UniqueName(parent, segments[i], taken, &next_number);
+            const QString path = JoinPath(parent, name);
+            folder_paths.insert(given, path);
+            folders.insert(path, {});
+            taken.insert(path);
+            VfsNode node;
+            node.path = VfsPath{host, path};
+            node.name = name;
+            node.kind = NodeKind::Folder;
+            node.modified = folder_dates.value(given, file_modified);
+            node.undecoded_name = undecoded(entry, segments[i], raw_segments, i);
+            if (!node.undecoded_name.isEmpty()) {
+                node.name_encoding = FilenameDecoder::DisplayNameOf(entry.name_encoding);
+            }
+            folders[parent].append(node);
             parent = path;
         }
         return parent;
     };
 
-    int undecoded = 0;
+    int undecoded_names = 0;
     for (qsizetype index = 0; index < entries.size(); ++index) {
         const ArchiveEntry& entry = entries[index];
         const QStringList segments = CleanSegments(entry.name);
@@ -138,17 +209,19 @@ void ArchiveBackend::Archive::Build()
                         [](const QString& segment) { return IsHiddenName(segment); })) {
             continue;  // macOS's resource forks, hidden and system files
         }
+        QList<QByteArray> raw_segments;
         if (!entry.name_complete) {
-            ++undecoded;
+            ++undecoded_names;
+            raw_segments = RawSegments(entry);
         }
         if (entry.folder) {
-            make_folders(segments, segments.size(), entry);
+            make_folders(segments, segments.size(), entry, raw_segments);
             continue;
         }
-        const QString parent = make_folders(segments, segments.size() - 1, entry);
-        // Two entries with one path (or a file where a folder is): both stay,
-        // the second numbered.
-        const QString name = UniqueName(parent, segments.last(), taken);
+        const QString parent = make_folders(segments, segments.size() - 1, entry, raw_segments);
+        // Two entries with one path (or a file where a folder is, or a
+        // folder where a file is): both stay, the second numbered.
+        const QString name = UniqueName(parent, segments.last(), taken, &next_number);
         const QString path = JoinPath(parent, name);
         taken.insert(path);
         files.insert(path, index);
@@ -162,16 +235,16 @@ void ArchiveBackend::Archive::Build()
         }
         node.size = entry.size;
         node.modified = entry.modified.isValid() ? entry.modified : file_modified;
-        if (!entry.name_complete) {
-            node.undecoded_name = entry.raw_name;
+        node.undecoded_name = undecoded(entry, segments.last(), raw_segments, segments.size() - 1);
+        if (!node.undecoded_name.isEmpty()) {
             node.name_encoding = FilenameDecoder::DisplayNameOf(entry.name_encoding);
         }
         folders[parent].append(node);
     }
-    if (undecoded > 0) {
+    if (undecoded_names > 0) {
         qCWarning(lcArchive).noquote()
             << QStringLiteral("%1 names in %2 cannot be decoded completely as %3")
-                   .arg(undecoded)
+                   .arg(undecoded_names)
                    .arg(QDir::toNativeSeparators(host))
                    .arg(FilenameDecoder::DisplayNameOf(
                        std::find_if(entries.cbegin(), entries.cend(),
