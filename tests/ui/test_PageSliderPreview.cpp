@@ -21,8 +21,8 @@ class TestPageSliderPreview : public QObject {
 private slots:
     void init();
     void cleanup();
-    void targetSizeFor_viewHeight_isAQuarterWithinTheLimits_data();
-    void targetSizeFor_viewHeight_isAQuarterWithinTheLimits();
+    void targetSizeFor_viewHeight_isAThumbnailStepWithinAQuarter_data();
+    void targetSizeFor_viewHeight_isAThumbnailStepWithinAQuarter();
     void setTarget_middle_isInTheMiddleWithAsManyPagesOnEitherSide();
     void places_targetLargerThanTheOthers_byAThird();
     void places_width_decidesHowManyWholeThumbnailsFit();
@@ -96,16 +96,21 @@ void TestPageSliderPreview::ShowWith(int width, const QString& folder, int targe
     strip_->show();
 }
 
-void TestPageSliderPreview::targetSizeFor_viewHeight_isAQuarterWithinTheLimits_data()
+void TestPageSliderPreview::targetSizeFor_viewHeight_isAThumbnailStepWithinAQuarter_data()
 {
+    // M7-R2: a step of the thumbnail size, so that the thumbnails made for
+    // one size of the window serve the others of the same step, and the
+    // thumbnail mode's of that size too.
     QTest::addColumn<int>("view_height");
     QTest::addColumn<int>("size");
-    QTest::newRow("small view: the smallest") << 300 << 120;
+    QTest::newRow("small view: the smallest") << 300 << 128;
+    QTest::newRow("a quarter on a step") << 640 << 160;
+    QTest::newRow("a quarter between steps") << 760 << 160;
     QTest::newRow("a quarter") << 800 << 200;
-    QTest::newRow("large view: the largest") << 1400 << 240;
+    QTest::newRow("large view: the largest") << 1400 << 200;
 }
 
-void TestPageSliderPreview::targetSizeFor_viewHeight_isAQuarterWithinTheLimits()
+void TestPageSliderPreview::targetSizeFor_viewHeight_isAThumbnailStepWithinAQuarter()
 {
     QFETCH(int, view_height);
     QFETCH(int, size);

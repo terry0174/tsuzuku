@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "core/SettingSteps.h"
 #include "image/ThumbnailService.h"
 #include "ui/Appearance.h"
 #include "ui/Icons.h"
@@ -130,7 +131,13 @@ void PageSliderPreview::SetTarget(int index)
 
 int PageSliderPreview::TargetSizeFor(int view_height)
 {
-    return std::clamp(view_height / 4, kMinTargetSize, kMaxTargetSize);
+    int size = kMinTargetSize;
+    for (const int step : kThumbnailSizeSteps) {
+        if (step <= kMaxTargetSize && step <= view_height / 4) {
+            size = std::max(size, step);
+        }
+    }
+    return size;
 }
 
 void PageSliderPreview::SetTargetSize(int size)

@@ -28,10 +28,13 @@ class PageSliderPreview : public QWidget {
     Q_OBJECT
 
 public:
-    // The height of the target's thumbnail: a quarter of the view's, within
-    // these. The others are 2/3 of it.
-    static constexpr int kMinTargetSize = 120;
-    static constexpr int kMaxTargetSize = 240;
+    // The height of the target's thumbnail: a step of the thumbnail size
+    // (kThumbnailSizeSteps), the largest within a quarter of the view's,
+    // within these steps. The thumbnails made for one size of the window
+    // serve the others of the same step, and the thumbnail mode's of that
+    // size too (M7-R2). The others are 2/3 of it.
+    static constexpr int kMinTargetSize = 128;
+    static constexpr int kMaxTargetSize = 200;
 
     explicit PageSliderPreview(QWidget* parent = nullptr);
 
