@@ -178,6 +178,7 @@ void PageLoader::DecodeAndScale(const ImageLoader& loader, const PageGeometry& g
         return;
     }
     page.decode_ms = image->decode_ms;
+    page.size = image->image.size();
     PageGeometry shown = geometry;
     shown.SetPage(image->image.size());
     if (shown.GetScale() < 1.0) {

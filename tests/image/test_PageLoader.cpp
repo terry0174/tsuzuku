@@ -132,6 +132,7 @@ void TestPageLoader::load_image_givesTheWholeImageAndItScaledDown()
     QVERIFY(!page.error.has_value());
     QVERIFY(page.image.has_value());
     QCOMPARE(page.image->image.size(), QSize(64, 48));
+    QCOMPARE(page.size, QSize(64, 48));  // kept when the whole image goes (M8)
     // Fitted to 32×32, the page is shown at 50%.
     QCOMPARE(page.scaled.size(), QSize(32, 24));
     QCOMPARE(page.scaled, page.image->image.scaled(QSize(32, 24), Qt::IgnoreAspectRatio,

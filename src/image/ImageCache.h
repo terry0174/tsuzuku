@@ -1,0 +1,94 @@
+#pragma once
+
+#include <QDateTime>
+#include <QHash>
+#include <QHashFunctions>
+#include <QList>
+#include <QSet>
+
+#include <list>
+
+#include "image/PageLoader.h"
+#include "vfs/VfsNode.h"
+#include "vfs/VfsPath.h"
+
+namespace tsuzuku {
+
+// The pages of the preview mode kept in memory (docs/milestones/
+// M8-cache-and-timing.md, 快取的內容、快取的釋放): each as it is drawn, the
+// image scaled down for the screen, or the whole image when it is shown at
+// 100% or more, with what was learned loading it; failures too. Keyed by the
+// file's path, size and date, so that a changed file is read again. Past the
+// limit the pages used least recently go, except those kept: the page shown
+// and those preloaded around it, which stay even past it. Use it from one
+// thread (the main thread).
+class ImageCache {
+public:
+    // cache.memory_limit_mb, as the settings have it unless changed.
+    static constexpr qint64 kDefaultMaxBytes = qint64(256) << 20;
+
+    struct Key {
+        VfsPath path;
+        qint64 size = 0;
+        QDateTime modified;
+
+        friend bool operator==(const Key&, const Key&) = default;
+        friend size_t qHash(const Key& key, size_t seed = 0)
+        {
+            return qHashMulti(seed, key.path, key.size, key.modified);
+        }
+    };
+    // The key of the page of node, as listed.
+    static Key KeyFor(const VfsNode& node);
+    // What a page takes: its images, and a little for the rest.
+    static qint64 BytesOf(const LoadedPage& page);
+
+    explicit ImageCache(qint64 max_bytes = kDefaultMaxBytes);
+
+    // Keeps page for key in place of what was kept for it, as the most
+    // recently used; then the pages used least recently go while past the
+    // limit.
+    void Insert(const Key& key, LoadedPage page);
+    // The page kept for key, now the most recently used; null when there is
+    // none. Valid until the cache changes: copy what has to be kept.
+    const LoadedPage* Find(const Key& key);
+    // The same without using it (what preloading and the overlay look at).
+    const LoadedPage* Peek(const Key& key) const;
+    bool Contains(const Key& key) const { return index_.contains(key); }
+
+    // The pages that stay past the limit (the page shown and those preloaded
+    // around it), in place of those kept before, which go then if past it.
+    void SetKept(const QList<Key>& keys);
+    // Drops the pages not of keys: the location was listed again, and those
+    // of another location, or changed or gone, are of no use.
+    void Retain(const QSet<Key>& keys);
+    void Remove(const Key& key);
+    // Drops every page (refreshing).
+    void Clear();
+
+    // A smaller limit drops the pages used least recently at once.
+    void SetMaxBytes(qint64 bytes);
+    qint64 GetMaxBytes() const { return max_bytes_; }
+    qint64 GetBytes() const { return bytes_; }
+    int GetCount() const { return static_cast<int>(index_.size()); }
+
+private:
+    struct Entry {
+        Key key;
+        LoadedPage page;
+        qint64 bytes = 0;
+    };
+    using Entries = std::list<Entry>;
+
+    void Erase(Entries::iterator entry);
+    // Drops the pages used least recently, not kept, while past the limit.
+    void Trim();
+
+    Entries entries_;  // the most recently used first
+    QHash<Key, Entries::iterator> index_;
+    QSet<Key> kept_;
+    qint64 max_bytes_;
+    qint64 bytes_ = 0;
+};
+
+}  // namespace tsuzuku

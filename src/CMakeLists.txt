@@ -51,6 +51,8 @@ qt_add_library(tsuzuku_core STATIC
     image/Decoders.h
     image/FormatSniffer.cpp
     image/FormatSniffer.h
+    image/ImageCache.cpp
+    image/ImageCache.h
     image/ImageDecoder.h
     image/ImageLoader.cpp
     image/ImageLoader.h

@@ -145,6 +145,10 @@ tsuzuku_add_test(test_PageLoader
     SOURCES image/test_PageLoader.cpp image/TestImages.h vfs/FakeBackend.h
     LIBRARIES tsuzuku_core
 )
+tsuzuku_add_test(test_ImageCache
+    SOURCES image/test_ImageCache.cpp
+    LIBRARIES tsuzuku_core
+)
 tsuzuku_add_test(test_ImageCompare
     SOURCES image/test_ImageCompare.cpp image/ImageCompare.h image/TestImages.h
     LIBRARIES Qt6::Gui

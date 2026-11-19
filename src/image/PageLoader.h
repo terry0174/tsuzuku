@@ -23,6 +23,9 @@ struct LoadedPage {
     // The whole image, upright, with what was learned on the way; nothing when
     // it failed.
     std::optional<LoadedImage> image;
+    // Its size, upright: also once the whole image is let go (a page kept in
+    // the cache, docs/milestones/M8-cache-and-timing.md, 快取的內容).
+    QSize size;
     std::optional<LoadError> error;  // why it failed
     // The image scaled down to the size it is shown at, as the geometry given
     // to PageLoader::Load() shows it. Null when that is 100% or more, and the
