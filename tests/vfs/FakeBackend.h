@@ -85,10 +85,19 @@ public:
         blocked_.insert(folder);
     }
 
+    // As Block(), after letting the next passes listings of folder through.
+    void BlockAfter(const QString& folder, int passes)
+    {
+        const QMutexLocker lock(&mutex_);
+        blocked_.insert(folder);
+        passes_.insert(folder, passes);
+    }
+
     void Unblock(const QString& folder)
     {
         const QMutexLocker lock(&mutex_);
         blocked_.remove(folder);
+        passes_.remove(folder);
         unblocked_.wakeAll();
     }
 
@@ -96,6 +105,10 @@ public:
     {
         QMutexLocker lock(&mutex_);
         while (blocked_.contains(container.host)) {
+            if (passes_.value(container.host) > 0) {
+                --passes_[container.host];
+                break;
+            }
             unblocked_.wait(&mutex_);
         }
         ++list_count_;
@@ -166,6 +179,7 @@ private:
     QHash<VfsPath, QByteArray> files_;
     QSet<VfsPath> throwing_;
     QSet<QString> blocked_;
+    QHash<QString, int> passes_;  // listings let through before blocking
     QWaitCondition unblocked_;
     int list_count_ = 0;
     QHash<VfsPath, int> read_counts_;

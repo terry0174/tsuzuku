@@ -46,6 +46,9 @@ private slots:
     void goToNextSibling_insideVolume_movesToNextVolume();
     void goToPreviousSibling_atFirst_returnsFalse();
     void goToFolderWithImages_series_passesTheOthersAndStopsAtTheEnds();
+    void goToFolderWithImages_whileFinding_doesNotSearchAgain();
+    void goToFolderWithImages_locationChangesMeanwhile_dropsTheSearch();
+    void cancelFolderSearch_whileFinding_dropsTheSearch();
 
 private:
     // Lists location and waits until it is ready.
@@ -360,16 +363,77 @@ void TestContentNavigator::goToFolderWithImages_series_passesTheOthersAndStopsAt
     backend_->AddFolder(series + QStringLiteral("/第04卷"), {{QStringLiteral("001.jpg")}});
     NavigateAndWait(Host(series + QStringLiteral("/第01卷")));
 
+    // Found in the background (M7-R5): the location changes once found.
     QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
-    QVERIFY(!navigator_->GoToPreviousFolderWithImages());  // the first
+    QSignalSpy not_found(navigator_.get(), &ContentNavigator::FolderNotFound);
+    QVERIFY(navigator_->GoToPreviousFolderWithImages());
+    QVERIFY(navigator_->IsFindingFolder());
+    QVERIFY(not_found.wait());  // the first
+    QCOMPARE(not_found.takeFirst().at(0).toInt(), -1);
+    QVERIFY(!navigator_->IsFindingFolder());
+    QCOMPARE(navigator_->GetLocation(), Host(series + QStringLiteral("/第01卷")));
+
     QVERIFY(navigator_->GoToNextFolderWithImages());
     QVERIFY(ready.wait());
     QCOMPARE(navigator_->GetLocation(), Host(series + QStringLiteral("/第04卷")));
-    QVERIFY(navigator_->CanGoBack());                  // in the history, as any other step
-    QVERIFY(!navigator_->GoToNextFolderWithImages());  // the last
+    QVERIFY(navigator_->CanGoBack());  // in the history, as any other step
+    QVERIFY(navigator_->GoToNextFolderWithImages());
+    QVERIFY(not_found.wait());  // the last
+    QCOMPARE(not_found.takeFirst().at(0).toInt(), 1);
     QVERIFY(navigator_->GoToPreviousFolderWithImages());
     QVERIFY(ready.wait());
     QCOMPARE(navigator_->GetLocation(), Host(series + QStringLiteral("/第01卷")));
+}
+
+void TestContentNavigator::goToFolderWithImages_whileFinding_doesNotSearchAgain()
+{
+    NavigateAndWait(Host(volume3_));
+    backend_->Block(work_);  // the parent: the search waits there
+    QVERIFY(navigator_->GoToPreviousFolderWithImages());
+    QVERIFY(!navigator_->GoToPreviousFolderWithImages());
+    QVERIFY(!navigator_->GoToNextFolderWithImages());
+    QSignalSpy not_found(navigator_.get(), &ContentNavigator::FolderNotFound);
+    backend_->Unblock(work_);
+    QVERIFY(not_found.wait());  // archives cannot be read here: none before
+    QCOMPARE(not_found.count(), 1);
+}
+
+void TestContentNavigator::goToFolderWithImages_locationChangesMeanwhile_dropsTheSearch()
+{
+    NavigateAndWait(Host(volume3_));
+    backend_->Block(work_);  // the parent: the search waits there
+    QVERIFY(navigator_->GoToPreviousFolderWithImages());
+    NavigateAndWait(Host(manga_));  // elsewhere meanwhile
+    QVERIFY(!navigator_->IsFindingFolder());
+    QSignalSpy location_changed(navigator_.get(), &ContentNavigator::LocationChanged);
+    QSignalSpy not_found(navigator_.get(), &ContentNavigator::FolderNotFound);
+    backend_->Unblock(work_);
+    navigator_->WaitForBackgroundListing();
+    QCoreApplication::processEvents();
+    QCOMPARE(location_changed.count(), 0);
+    QCOMPARE(not_found.count(), 0);
+    QCOMPARE(navigator_->GetLocation(), Host(manga_));
+}
+
+void TestContentNavigator::cancelFolderSearch_whileFinding_dropsTheSearch()
+{
+    const QString series = QStringLiteral("D:/漫畫/作品B");
+    backend_->AddFolder(series, {{QStringLiteral("第01卷"), NodeKind::Folder},
+                                 {QStringLiteral("第02卷"), NodeKind::Folder}});
+    backend_->AddFolder(series + QStringLiteral("/第01卷"), {{QStringLiteral("001.jpg")}});
+    backend_->AddFolder(series + QStringLiteral("/第02卷"), {{QStringLiteral("001.jpg")}});
+    NavigateAndWait(Host(series + QStringLiteral("/第01卷")));
+    backend_->Block(series);
+    QVERIFY(navigator_->GoToNextFolderWithImages());
+    navigator_->CancelFolderSearch();
+    QVERIFY(!navigator_->IsFindingFolder());
+    QSignalSpy location_changed(navigator_.get(), &ContentNavigator::LocationChanged);
+    backend_->Unblock(series);
+    navigator_->WaitForBackgroundListing();
+    QCoreApplication::processEvents();
+    QCOMPARE(location_changed.count(), 0);  // found, but not gone to
+    QCOMPARE(navigator_->GetLocation(), Host(series + QStringLiteral("/第01卷")));
+    QVERIFY(navigator_->GoToNextFolderWithImages());  // a new search
 }
 
 void TestContentNavigator::clear_whileListing_forgetsLocationAndHistory()

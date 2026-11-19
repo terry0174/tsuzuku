@@ -92,6 +92,7 @@ PreviewPanel::PreviewPanel(ContentNavigator& navigator, const ImageLoader& loade
     connect(&navigator_, &ContentNavigator::LocationChanged, this,
             &PreviewPanel::OnLocationChanged);
     connect(&navigator_, &ContentNavigator::ItemsReady, this, &PreviewPanel::OnItemsReady);
+    connect(&navigator_, &ContentNavigator::FolderNotFound, this, &PreviewPanel::OnFolderNotFound);
     pages_ = navigator_.GetImages();
     CreateErrorView();
     overlay_ = new DebugOverlay(viewport());  // over the error placeholder
@@ -363,7 +364,8 @@ void PreviewPanel::ShowPage(const VfsPath& path)
 void PreviewPanel::LoadPage(const VfsPath& path)
 {
     // This page, not the first of a folder gone to by turning pages, once it
-    // is listed.
+    // is found and listed.
+    navigator_.CancelFolderSearch();
     opening_folder_ = false;
     index_ = IndexOf(path);
     path_ = index_ >= 0 ? pages_.at(index_).path : path;  // named as listed
@@ -392,6 +394,7 @@ void PreviewPanel::Clear()
     preload_delay_.stop();
     rescale_delay_.stop();
     ClearNotice();
+    navigator_.CancelFolderSearch();  // not to go there back in the thumbnails
     opening_folder_ = false;
     path_ = VfsPath();
     index_ = -1;
@@ -793,7 +796,7 @@ void PreviewPanel::OnLoadingDelayElapsed()
 {
     // A notice shown for a while (the folder gone to) stays its time:
     // "Loading…" follows it (OnNoticeElapsed()).
-    if (loader_.IsLoading() && !notice_timer_.isActive()) {
+    if ((loader_.IsLoading() || navigator_.IsFindingFolder()) && !notice_timer_.isActive()) {
         ShowNotice(tr("Loading…"), true);
     }
 }
@@ -801,9 +804,9 @@ void PreviewPanel::OnLoadingDelayElapsed()
 void PreviewPanel::OnNoticeElapsed()
 {
     ClearNotice();
-    // The page asked for meanwhile is still loading, past the moment
-    // "Loading…" waits for.
-    if (loader_.IsLoading() && !loading_delay_.isActive()) {
+    // The page asked for meanwhile is still loading (or the folder being
+    // found), past the moment "Loading…" waits for.
+    if ((loader_.IsLoading() || navigator_.IsFindingFolder()) && !loading_delay_.isActive()) {
         ShowNotice(tr("Loading…"), true);
     }
 }
@@ -811,17 +814,27 @@ void PreviewPanel::OnNoticeElapsed()
 void PreviewPanel::GoToFolder(int step)
 {
     if (opening_folder_) {
-        return;  // on the way to a folder already
+        return;  // on the way to a folder already: no second search
     }
-    const bool gone = step > 0 ? navigator_.GoToNextFolderWithImages()
-                               : navigator_.GoToPreviousFolderWithImages();
-    if (!gone) {
-        ShowNotice(step > 0 ? tr("This is the last folder") : tr("This is the first folder"),
-                   false);
+    const bool finding = step > 0 ? navigator_.GoToNextFolderWithImages()
+                                  : navigator_.GoToPreviousFolderWithImages();
+    if (!finding) {
         return;
     }
     StartTurn();
-    opening_folder_ = true;  // shown once listed: OnItemsReady()
+    opening_folder_ = true;  // shown once found and listed: OnItemsReady()
+    loading_delay_.start();  // "Loading…" when finding it takes long
+}
+
+void PreviewPanel::OnFolderNotFound(int step)
+{
+    if (!opening_folder_) {
+        return;
+    }
+    opening_folder_ = false;
+    loading_delay_.stop();
+    turn_pending_ = false;  // no page comes
+    ShowNotice(step > 0 ? tr("This is the last folder") : tr("This is the first folder"), false);
 }
 
 void PreviewPanel::StartTurn()

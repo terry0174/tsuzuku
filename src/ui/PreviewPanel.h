@@ -251,8 +251,11 @@ private:
     // for has been loading longer than it waits for.
     void OnNoticeElapsed();
     // Goes to the next (step 1) or previous folder with images, to open at
-    // its first page; or says that there is none.
+    // its first page, once the navigator has found it in the background; the
+    // page stays meanwhile.
     void GoToFolder(int step);
+    // The navigator found none: says so.
+    void OnFolderNotFound(int step);
     // The page at path, shown once ready: ShowPage() without a turn of its
     // own (a folder gone to is timed from when it was asked for).
     void LoadPage(const VfsPath& path);

@@ -149,8 +149,17 @@ bool ContentNavigator::GoForward()
     return true;
 }
 
+void ContentNavigator::CancelFolderSearch()
+{
+    if (finding_) {
+        finding_ = false;
+        ++search_;  // the search running is dropped
+    }
+}
+
 void ContentNavigator::Clear()
 {
+    CancelFolderSearch();
     history_.clear();
     history_index_ = -1;
     items_.clear();
@@ -168,6 +177,7 @@ void ContentNavigator::WaitForBackgroundListing()
 
 void ContentNavigator::EnterHistoryEntry(qsizetype index)
 {
+    CancelFolderSearch();  // from where it started
     const VfsPath left = GetLocation();
     history_index_ = index;
     HistoryEntry& entry = history_[index];
@@ -231,15 +241,34 @@ bool ContentNavigator::GoToSibling(int step)
 
 bool ContentNavigator::GoToFolderWithImages(int step)
 {
-    if (history_index_ < 0) {
+    if (history_index_ < 0 || finding_) {
         return false;
     }
-    const std::optional<VfsPath> folder = vfs_.NearestFolderWithImages(GetLocation(), step, sort_);
-    if (!folder) {
-        return false;
-    }
-    Navigate(*folder);
+    finding_ = true;
+    const quint64 search = ++search_;
+    const VfsPath location = GetLocation();
+    const SortOptions sort = sort_;
+    Vfs* vfs = &vfs_;
+    pool_.start([this, vfs, location, sort, step, search] {
+        const std::optional<VfsPath> folder = vfs->NearestFolderWithImages(location, step, sort);
+        QMetaObject::invokeMethod(
+            this, [this, search, step, folder] { OnFolderFound(search, step, folder); },
+            Qt::QueuedConnection);
+    });
     return true;
+}
+
+void ContentNavigator::OnFolderFound(quint64 search, int step, const std::optional<VfsPath>& folder)
+{
+    if (search != search_) {
+        return;  // dropped: the location changed, or it was cancelled
+    }
+    finding_ = false;
+    if (folder) {
+        Navigate(*folder);
+    } else {
+        emit FolderNotFound(step);
+    }
 }
 
 }  // namespace tsuzuku

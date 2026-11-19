@@ -169,7 +169,7 @@ libzip（1.11.4）已在 vcpkg 的相依套件中，M9 不需要新增或更新�
 - [x] 2. **讀取 ZIP**：`ArchiveReader`、`ArchiveFactory`（依檔頭：ZIP；RAR、7z、TAR 回報不支援的格式）、`ZipReader`：索引、讀取項目、大小上限、錯誤的分類，Windows 上可以刪除與改名的開啟方式（要加的測試：`test_ArchiveFactory`；`test_ZipReader`：儲存與 Deflate、UTF-8 旗標與 Unicode 路徑欄位、不支援的壓縮方式、加密、CRC 錯誤、目錄損毀、被截斷、宣告的大小超過上限、空的壓縮檔、開啟中刪除與改名；`fuzz_zip`）
 - [x] 3. **`ArchiveBackend`**：列出壓縮檔內的資料夾（補上目錄中沒有列出的資料夾）、讀取、保留與閒置時關閉、檔案改變時重新開啟、同一個壓縮檔依序讀取（要加的測試：`test_ArchiveBackend`）
 - [x] 4. **整合到 `Vfs`**：交給對應的後端、`Parse()` 找出壓縮檔的邊界、`FindCover()` 包含壓縮檔、預覽模式的下一卷包含壓縮檔（M7 的規則）（要加的測試：`test_Vfs`、`test_VfsTypes`，以假後端）
-- [ ] 5. **在背景找下一個資料夾**（M7-R5）：`ContentNavigator`、`PreviewPanel`（要加的測試：`test_ContentNavigator`：找的期間不重複找、找到後前往、找不到時的訊號、找的期間位置改變時丟棄結果；`test_PreviewPanel`）
+- [x] 5. **在背景找下一個資料夾**（M7-R5）：`ContentNavigator`、`PreviewPanel`（要加的測試：`test_ContentNavigator`：找的期間不重複找、找到後前往、找不到時的訊號、找的期間位置改變時丟棄結果；`test_PreviewPanel`）
 - [ ] 6. **開啟壓縮檔**：縮圖模式、命令列與拖放都進入壓縮檔；壓縮檔內的圖片以預覽模式開啟；上一層選取壓縮檔；無法開啟時的說明（要加的測試：`test_MainWindow`、`test_ThumbnailPanel`）
 - [ ] 7. **封面**：壓縮檔與壓縮檔內資料夾的封面、壓縮檔的標示；資料夾往壓縮檔找封面（要加的測試：`test_ThumbnailService`、`test_ThumbnailDelegate`、`test_Vfs`）
 - [ ] 8. **錯誤的說明**：新的 `VfsError` 種類、`ErrorText`、縮圖的提示、預覽的錯誤佔位畫面、檔名無法解碼的提示（要加的測試：`test_ErrorText`、`test_ThumbnailModel`、`test_PreviewPanel`）
@@ -255,6 +255,11 @@ libzip（1.11.4）已在 vcpkg 的相依套件中，M9 不需要新增或更新�
     - 前往下一卷：壓縮檔與資料夾相同，只看最上層有沒有圖片；無法開啟的略過並在記錄檔寫一行（info），沒有圖片的略過（debug）
     - 封面：子資料夾與壓縮檔依名稱一起排，取第一個往下找；壓縮檔算一層，最多兩層
     - 測試用的假後端（`FakeBackend`）改以完整的 `VfsPath` 為鍵，可以當成壓縮檔的後端（`AddArchiveFolder()`）；原本的用法不變
+13. **在背景找下一個資料夾**（工作項目 5，M7-R5）：
+    - `ContentNavigator` 在列出資料夾的執行緒池中找（`Vfs::NearestFolderWithImages()`），找到後與 `Navigate()` 相同；找不到時發出 `FolderNotFound`。一次只找一個；位置改變（上一頁、上一層、前往其他位置）或 `CancelFolderSearch()` 時丟棄結果
+    - 預覽模式：找的期間停在目前這一頁；超過「讀取中」的等待時間（與讀取頁面相同）顯示「讀取中…」；翻頁（例如往回翻）或回到縮圖模式時取消；找不到時才提示「這是最後一個資料夾」（「這是第一個資料夾」）
+    - 既有的測試改為等待背景的結果（交付時列出，請負責人確認）：`test_ContentNavigator` 的 `goToFolderWithImages_series_passesTheOthersAndStopsAtTheEnds`；`test_PreviewPanel` 的 `nextPage_lastPage_opensTheNextFolderWithImagesAtItsFirstPage`、`showPage_whileGoingToTheNextFolder_showsThatPage`、`nextPage_lastFolder_staysAndSaysSo`、`previousPage_firstFolder_staysAndSaysSo`
+    - 測試用的假後端加上 `BlockAfter()`：先讓幾次列出通過再暫停（找下一個資料夾時會先列出它，之後前往時的列出才暫停）
 
 ## 驗收說明
 
@@ -273,7 +278,8 @@ libzip（1.11.4）已在 vcpkg 的相依套件中，M9 不需要新增或更新�
 - 負責人選擇方案 1：libzip 以 overlay 更新到 1.12.1，LZMA、XZ 的視窗限制在 256 MiB（project_plan v2.34）。完成工作項目 2
 - 完成工作項目 3（`ArchiveBackend`），全部 64 個測試執行檔通過
 - 完成工作項目 4（整合到 `Vfs`）
-- 下一步：工作項目 5（在背景找下一個資料夾）
+- 完成工作項目 5（在背景找下一個資料夾，M7-R5），全部 64 個測試執行檔通過
+- 下一步：工作項目 6（開啟壓縮檔）
 
 ## 驗收紀錄
 

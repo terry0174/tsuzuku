@@ -179,6 +179,9 @@ private slots:
     void previousPage_firstPage_opensThePreviousFolderAtItsFirstPage();
     void nextPage_nextFolderSlowToLoad_itsNameStaysItsTime();
     void showPage_whileGoingToTheNextFolder_showsThatPage();
+    void previousPage_whileFindingTheNextFolder_staysInThisOne();
+    void nextPage_findingTheNextFolderTakesLong_saysLoading();
+    void clear_whileFindingTheNextFolder_staysThere();
     void nextPage_lastFolder_staysAndSaysSo();
     void nextPage_lastPageSetToFirstPage_goesBackToTheFirstPage();
     void nextPage_lastPageSetToStay_staysAndSaysSo();
@@ -813,7 +816,7 @@ void TestPreviewPanel::firstAndLastPage_goToTheEnds()
 
 void TestPreviewPanel::nextPage_lastPage_opensTheNextFolderWithImagesAtItsFirstPage()
 {
-    // Past the archive: it is read from M9.
+    // Past the archive: this Vfs has no archive backend.
     QVERIFY(NavigateAndWait(kVolume2));
     const auto panel = MakePanel(QSize(320, 240));
     QVERIFY(panel);
@@ -821,7 +824,7 @@ void TestPreviewPanel::nextPage_lastPage_opensTheNextFolderWithImagesAtItsFirstP
     QSignalSpy shown(panel.get(), &PreviewPanel::PageShown);
     QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
     panel->NextPage();
-    QCOMPARE(panel->GetPageIndex(), -1);                                           // listing it
+    QVERIFY(navigator_->IsFindingFolder());  // found in the background (M7-R5)
     QCOMPARE(panel->GetPage().path, PathIn(kVolume2, QStringLiteral("002.png")));  // still shown
     QVERIFY(ready.wait(kTimeoutMs));
     QCOMPARE(navigator_->GetLocation().host, kVolume4);
@@ -882,16 +885,79 @@ void TestPreviewPanel::showPage_whileGoingToTheNextFolder_showsThatPage()
     const auto panel = MakePanel(QSize(320, 240));
     QVERIFY(panel);
     QVERIFY(ShowAndWait(*panel, PathIn(kVolume2, QStringLiteral("002.png"))));
-    panel->NextPage();  // to Vol 4, being listed
-    QCOMPARE(navigator_->GetLocation().host, kVolume4);
+    backend_->BlockAfter(kVolume4, 1);  // the search looks into it; then listing it waits
+    panel->NextPage();                  // to Vol 4: found, then being listed
+    QTRY_COMPARE_WITH_TIMEOUT(navigator_->GetLocation().host, kVolume4, kTimeoutMs);
+    QVERIFY(navigator_->IsListing());
     QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
     navigator_->Navigate(VfsPath{kVolume2, QString()});
     panel->ShowPage(PathIn(kVolume2, QStringLiteral("002.png")));
+    backend_->Unblock(kVolume4);
     QVERIFY(ready.wait(kTimeoutMs));
     QCOMPARE(navigator_->GetLocation().host, kVolume2);
     QCOMPARE(panel->GetPagePath(), PathIn(kVolume2, QStringLiteral("002.png")));
     QCOMPARE(panel->GetPageIndex(), 1);
     QVERIFY(panel->GetNotice().isEmpty());  // not the name of a folder gone to
+}
+
+void TestPreviewPanel::previousPage_whileFindingTheNextFolder_staysInThisOne()
+{
+    // Turning back while the next folder is being found: the search is
+    // dropped, the folder stays.
+    QVERIFY(NavigateAndWait(kVolume2));
+    const auto panel = MakePanel(QSize(320, 240));
+    QVERIFY(panel);
+    QVERIFY(ShowAndWait(*panel, PathIn(kVolume2, QStringLiteral("002.png"))));
+    backend_->Block(kSeries);  // the search waits for the parent
+    panel->NextPage();
+    QVERIFY(navigator_->IsFindingFolder());
+    panel->PreviousPage();
+    QVERIFY(!navigator_->IsFindingFolder());
+    QCOMPARE(panel->GetPageIndex(), 0);
+    QSignalSpy location_changed(navigator_.get(), &ContentNavigator::LocationChanged);
+    backend_->Unblock(kSeries);
+    navigator_->WaitForBackgroundListing();
+    QCoreApplication::processEvents();
+    QCOMPARE(location_changed.count(), 0);
+    QCOMPARE(navigator_->GetLocation().host, kVolume2);
+    QCOMPARE(panel->GetPagePath(), PathIn(kVolume2, QStringLiteral("001.png")));
+}
+
+void TestPreviewPanel::nextPage_findingTheNextFolderTakesLong_saysLoading()
+{
+    // A slow drive: "Loading…" while the next folder is being found, then
+    // its name.
+    QVERIFY(NavigateAndWait(kVolume2));
+    const auto panel = MakePanel(QSize(320, 240));
+    QVERIFY(panel);
+    QVERIFY(ShowAndWait(*panel, PathIn(kVolume2, QStringLiteral("002.png"))));
+    backend_->Block(kSeries);
+    panel->NextPage();
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetNotice(), QStringLiteral("Loading…"), kTimeoutMs);
+    QCOMPARE(panel->GetPage().path, PathIn(kVolume2, QStringLiteral("002.png")));  // still shown
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    backend_->Unblock(kSeries);
+    QVERIFY(ready.wait(kTimeoutMs));
+    QCOMPARE(navigator_->GetLocation().host, kVolume4);
+    QCOMPARE(panel->GetNotice(), QStringLiteral("Vol 4"));
+}
+
+void TestPreviewPanel::clear_whileFindingTheNextFolder_staysThere()
+{
+    // Back to the thumbnails while the next folder is being found: the
+    // thumbnails stay at this folder.
+    QVERIFY(NavigateAndWait(kVolume2));
+    const auto panel = MakePanel(QSize(320, 240));
+    QVERIFY(panel);
+    QVERIFY(ShowAndWait(*panel, PathIn(kVolume2, QStringLiteral("002.png"))));
+    backend_->Block(kSeries);
+    panel->NextPage();
+    panel->Clear();
+    QVERIFY(!navigator_->IsFindingFolder());
+    backend_->Unblock(kSeries);
+    navigator_->WaitForBackgroundListing();
+    QCoreApplication::processEvents();
+    QCOMPARE(navigator_->GetLocation().host, kVolume2);
 }
 
 void TestPreviewPanel::nextPage_lastFolder_staysAndSaysSo()
@@ -901,7 +967,9 @@ void TestPreviewPanel::nextPage_lastFolder_staysAndSaysSo()
     QVERIFY(panel);
     QVERIFY(ShowAndWait(*panel, PathIn(kVolume4, QStringLiteral("001.png"))));
     panel->NextPage();
-    QCOMPARE(panel->GetNotice(), QStringLiteral("This is the last folder"));
+    // Once the search in the background finds none.
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetNotice(), QStringLiteral("This is the last folder"),
+                              kTimeoutMs);
     QCOMPARE(navigator_->GetLocation().host, kVolume4);
     QVERIFY(!navigator_->IsListing());
     QCOMPARE(panel->GetPageIndex(), 0);
@@ -958,7 +1026,8 @@ void TestPreviewPanel::previousPage_firstFolder_staysAndSaysSo()
     QVERIFY(panel);
     QVERIFY(ShowAndWait(*panel, QStringLiteral("001.jpg")));
     panel->PreviousPage();
-    QCOMPARE(panel->GetNotice(), QStringLiteral("This is the first folder"));
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetNotice(), QStringLiteral("This is the first folder"),
+                              kTimeoutMs);
     QCOMPARE(navigator_->GetLocation().host, kFolder);
     QCOMPARE(panel->GetPageIndex(), 0);
 }

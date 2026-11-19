@@ -68,12 +68,18 @@ public:
     bool GoToNextSibling();
     bool GoToPreviousSibling();
 
-    // The nearest folder after or before the location that has images
-    // (Vfs::NearestFolderWithImages()): the next or previous volume in the
-    // preview mode. False when there is none. The parent and the folders
-    // looked into are listed on the calling thread.
+    // Goes to the nearest folder or archive after or before the location
+    // that has images (Vfs::NearestFolderWithImages()): the next or previous
+    // volume in the preview mode. Found on a background thread, as it lists
+    // the parent and opens archives to look into them (M7-R5): once found,
+    // goes there as Navigate() does; FolderNotFound() when there is none.
+    // False, without searching, when there is no location or a search is
+    // running. Going anywhere else meanwhile, or CancelFolderSearch(), drops
+    // the search.
     bool GoToNextFolderWithImages();
     bool GoToPreviousFolderWithImages();
+    bool IsFindingFolder() const { return finding_; }
+    void CancelFolderSearch();
 
     // The history of locations, like a web browser's.
     bool CanGoBack() const;
@@ -86,8 +92,9 @@ public:
     // Emits LocationChanged() with an empty location.
     void Clear();
 
-    // For tests: waits until the listings running in the background have
-    // finished. Their results arrive with the next pass of the event loop.
+    // For tests: waits until the listings (and folder searches) running in
+    // the background have finished. Their results arrive with the next pass
+    // of the event loop.
     void WaitForBackgroundListing();
 
 signals:
@@ -97,6 +104,10 @@ signals:
 
     // The listing finished, or the items were sorted again; see GetError().
     void ItemsReady();
+
+    // GoToNextFolderWithImages() (step 1) or GoToPreviousFolderWithImages()
+    // (step -1) found none: the location is unchanged.
+    void FolderNotFound(int step);
 
 private:
     struct HistoryEntry {
@@ -110,6 +121,7 @@ private:
     void OnListed(quint64 request, const SortOptions& sort, VfsListing listing);
     bool GoToSibling(int step);
     bool GoToFolderWithImages(int step);
+    void OnFolderFound(quint64 search, int step, const std::optional<VfsPath>& folder);
 
     Vfs& vfs_;
     SortOptions sort_;
@@ -120,6 +132,8 @@ private:
     std::optional<VfsPath> selection_;
     bool listing_ = false;
     quint64 request_ = 0;  // the listing whose result is wanted
+    bool finding_ = false;
+    quint64 search_ = 0;  // the folder search whose result is wanted
     QThreadPool pool_;
 };
 
