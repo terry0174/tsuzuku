@@ -32,6 +32,14 @@ LoadOptions Thumbnail(QSize box)
     return options;
 }
 
+// Loading a page of the preview shown within box (M8).
+LoadOptions ShownWithin(QSize box)
+{
+    LoadOptions options;
+    options.shown_within = box;
+    return options;
+}
+
 }  // namespace
 
 class TestImageLoader : public QObject {
@@ -60,6 +68,10 @@ private slots:
     void load_thumbnailOfTurnedJpeg_decodesSmallerInTheStoredOrientation();
     void load_thumbnailOfSmallImage_isNotEnlarged();
     void load_thumbnailOverThePixelLimit_isRefused();
+    void load_shownLessThanHalf_decodesSmallerNotScaled();
+    void load_shownHalfOrMore_decodesTheWholeImage();
+    void load_shownWithin_looksAsTheWholeImageScaled_data();
+    void load_shownWithin_looksAsTheWholeImageScaled();
     void read_file_givesItsContent();
     void read_missingFile_failsInTheReadStage();
     void decode_thumbnailOfReadData_isTheSameAsLoad();
@@ -363,6 +375,67 @@ void TestImageLoader::load_thumbnailOfTurnedJpeg_decodesSmallerInTheStoredOrient
     QCOMPARE(loaded->stored_size, QSize(48, 64));
     QCOMPARE(loaded->orientation, Orientation::Rotate90);
     QVERIFY(loaded->scale_ms >= 0.0);
+}
+
+void TestImageLoader::load_shownLessThanHalf_decodesSmallerNotScaled()
+{
+    // docs/milestones/M8-cache-and-timing.md, 縮小解碼: a page shown less than
+    // half as large as the image decodes smaller, never below the size it is
+    // shown at, and is not scaled further (its loader scales it). Fitted in
+    // 20 x 20 the 64 x 48 image is 20 x 15: 3/8 gives 24 x 18.
+    const ImageLoader loader(*vfs_);
+    LoadError error;
+    const std::optional<LoadedImage> loaded = loader.Load(
+        TestImageVfsPath(QStringLiteral("jpeg/baseline.jpg")), ShownWithin(QSize(20, 20)), &error);
+    QVERIFY2(loaded.has_value(), qPrintable(error.message));
+    QCOMPARE(loaded->decoded_size, QSize(24, 18));
+    QCOMPARE(loaded->image.size(), QSize(24, 18));
+    QCOMPARE(loaded->stored_size, QSize(64, 48));
+    QCOMPARE(loaded->scale_ms, 0.0);
+}
+
+void TestImageLoader::load_shownHalfOrMore_decodesTheWholeImage()
+{
+    // Fitted in 40 x 40 the image is 40 x 30, more than half of it; in
+    // 32 x 32, 32 x 24, half of it.
+    const ImageLoader loader(*vfs_);
+    for (const QSize box : {QSize(40, 40), QSize(32, 32)}) {
+        LoadError error;
+        const std::optional<LoadedImage> loaded = loader.Load(
+            TestImageVfsPath(QStringLiteral("jpeg/baseline.jpg")), ShownWithin(box), &error);
+        QVERIFY2(loaded.has_value(), qPrintable(error.message));
+        QCOMPARE(loaded->decoded_size, QSize(64, 48));
+        QCOMPARE(loaded->image.size(), QSize(64, 48));
+    }
+}
+
+void TestImageLoader::load_shownWithin_looksAsTheWholeImageScaled_data()
+{
+    QTest::addColumn<QString>("file");
+    QTest::newRow("JPEG") << QStringLiteral("jpeg/baseline.jpg");
+    QTest::newRow("turned JPEG") << QStringLiteral("jpeg/orientation-6.jpg");
+    QTest::newRow("WebP") << QStringLiteral("webp/lossy.webp");
+}
+
+void TestImageLoader::load_shownWithin_looksAsTheWholeImageScaled()
+{
+    // Decoded smaller, then scaled to the size shown: about as the whole image
+    // scaled down to it.
+    QFETCH(QString, file);
+    const ImageLoader loader(*vfs_);
+    LoadError error;
+    const std::optional<LoadedImage> smaller =
+        loader.Load(TestImageVfsPath(file), ShownWithin(QSize(16, 16)), &error);
+    const std::optional<LoadedImage> whole = loader.Load(TestImageVfsPath(file), &error);
+    QVERIFY2(smaller.has_value() && whole.has_value(), qPrintable(error.message));
+    QVERIFY(smaller->image.width() < whole->image.width());
+    const QSize shown = whole->image.size().scaled(QSize(16, 16), Qt::KeepAspectRatio);
+    const QImage expected =
+        whole->image.scaled(shown, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+    const QImage actual =
+        smaller->image.scaled(shown, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+    QString message;
+    QVERIFY2(QuadrantsMatch(actual, expected, 16, &message), qPrintable(message));
 }
 
 void TestImageLoader::load_thumbnailOfSmallImage_isNotEnlarged()

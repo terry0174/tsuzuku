@@ -127,6 +127,7 @@ private slots:
     void cancelPreloads_keepsThePageLoadWaitsFor();
     void load_jpegXl_decodesWithSeveralThreadsAsWithOne();
     void load_scalingThrows_isDrawnFromTheWholeImage();
+    void load_shownLessThanHalf_decodesSmaller();
 
 private:
     // Waits until the tasks finish, then hands over what they posted.
@@ -657,6 +658,27 @@ void TestPageLoader::load_scalingThrows_isDrawnFromTheWholeImage()
     QVERIFY(!page.error.has_value());
     QVERIFY(page.scaled.isNull());
     QCOMPARE(page.image->image.size(), QSize(64, 48));
+}
+
+void TestPageLoader::load_shownLessThanHalf_decodesSmaller()
+{
+    // docs/milestones/M8-cache-and-timing.md, 縮小解碼: fitted in 16 x 16, the
+    // 64 x 48 page is shown at 25%; it is decoded at 1/4 and kept so, with
+    // the size of the whole image.
+    PageLoader pages(*loader_, *scheduler_);
+    QSignalSpy loaded(&pages, &PageLoader::PageLoaded);
+    pages.Load(PathOf(QStringLiteral("001.jpg")), Preview(QSize(16, 16)));
+    QVERIFY(loaded.wait(kTimeoutMs));
+    const LoadedPage page = FirstPage(loaded);
+    QCOMPARE(page.size, QSize(64, 48));
+    QCOMPARE(page.image->decoded_size, QSize(16, 12));
+    QCOMPARE(page.image->image.size(), QSize(16, 12));
+    QCOMPARE(page.scaled.size(), QSize(16, 12));
+    // Fitted in a window as wide as the page, but not shown smaller: whole.
+    pages.Load(PathOf(QStringLiteral("001.jpg")),
+               Preview(QSize(16, 16), DisplayMode::OriginalSize));
+    QVERIFY(loaded.wait(kTimeoutMs));
+    QCOMPARE(loaded.last().first().value<LoadedPage>().image->image.size(), QSize(64, 48));
 }
 
 }  // namespace tsuzuku

@@ -47,6 +47,12 @@ struct LoadOptions {
     // enlarged. JPEG and WebP decode smaller to begin with. Unset: the full
     // size.
     std::optional<QSize> fit_within;
+    // For a page of the preview: the box, in pixels and upright, that it is
+    // shown fitted in (docs/milestones/M8-cache-and-timing.md, 縮小解碼).
+    // Shown less than half as large as the image, JPEG and WebP decode smaller,
+    // never below the size it is shown at; the image is not scaled further,
+    // its loader scales it to the size shown. Not with fit_within.
+    std::optional<QSize> shown_within;
     // The threads the decoder may use (DecodeOptions::threads).
     int threads = 1;
 };

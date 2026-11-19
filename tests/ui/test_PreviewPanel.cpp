@@ -235,6 +235,7 @@ private slots:
     void rotate_pageFromTheCache_isScaledFromTheWholeImage();
     void debugOverlay_preload_showsThePagesAroundAndTheCache();
     void resize_dragged_scalesThePageOnceItStops();
+    void zoom_pageDecodedSmaller_readsTheWholeImageWhenItNeedsMore();
 
 private:
     // Lists folder and waits until it is.
@@ -1926,6 +1927,24 @@ void TestPreviewPanel::resize_dragged_scalesThePageOnceItStops()
     // Zooming is not resizing: scaled at once.
     panel->ZoomOut();
     QVERIFY(!panel->IsWaitingToScale());
+}
+
+void TestPreviewPanel::zoom_pageDecodedSmaller_readsTheWholeImageWhenItNeedsMore()
+{
+    // docs/milestones/M8-cache-and-timing.md, 縮小解碼: shown at 25%, the page
+    // is decoded at 1/4; zoomed to 100% it needs more pixels than that, and
+    // its whole image is read.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(16, 16));
+    QVERIFY(panel);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("001.jpg")));
+    QCOMPARE(panel->GetGeometry().GetImageSize(), QSize(64, 48));
+    QCOMPARE(panel->GetPage().image->image.size(), QSize(16, 12));
+    const QString file = PathOf(QStringLiteral("001.jpg")).host;
+    QCOMPARE(backend_->GetReadCount(file), 1);
+    panel->SetDisplayMode(DisplayMode::OriginalSize);
+    QTRY_COMPARE(panel->GetPage().image->image.size(), QSize(64, 48));
+    QCOMPARE(backend_->GetReadCount(file), 2);
 }
 
 }  // namespace tsuzuku

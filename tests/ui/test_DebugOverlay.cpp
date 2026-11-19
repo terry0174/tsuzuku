@@ -36,6 +36,7 @@ private slots:
     void setInfo_fromTheCache_saysSo();
     void setInfo_notDrawnYet_hasNoTurnTime();
     void setInfo_notScaled_saysSo();
+    void setInfo_decodedSmaller_saysAtWhatSize();
     void setInfo_failedPage_saysWhy();
     void setInfo_noPage_showsNothing();
     void setInfo_preload_showsEachPageAroundThePageShown();
@@ -85,6 +86,17 @@ void TestDebugOverlay::setInfo_notScaled_saysSo()
     DebugOverlay overlay;
     overlay.SetInfo(info);
     QCOMPARE(overlay.GetLines().at(1), QStringLiteral("Read 3.1 ms  Decode 12.4 ms  Not scaled"));
+}
+
+void TestDebugOverlay::setInfo_decodedSmaller_saysAtWhatSize()
+{
+    // 圖 1, 2: decoded smaller to begin with (M8, 縮小解碼).
+    DebugOverlay::Info info = PageInfo();
+    info.decoded_size = QSize(800, 1200);
+    DebugOverlay overlay;
+    overlay.SetInfo(info);
+    QCOMPARE(overlay.GetLines().at(1),
+             QStringLiteral("Read 3.1 ms  Decode at 800 × 1200 12.4 ms  Scale 4.0 ms"));
 }
 
 void TestDebugOverlay::setInfo_failedPage_saysWhy()

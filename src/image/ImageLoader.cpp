@@ -169,6 +169,16 @@ std::optional<LoadedImage> ImageLoader::Decode(const VfsPath& path, QByteArrayVi
     std::optional<QSize> stored_box;
     if (options.fit_within) {
         stored_box = OrientedSize(*options.fit_within, info->orientation);
+    } else if (options.shown_within) {
+        // A page shown less than half as large as the image: decoded
+        // smaller. Not shown larger: then a step that is not a halving (5/8,
+        // 3/4 of JPEG's) may be slower than decoding the whole image.
+        const QSize upright = OrientedSize(info->size, info->orientation);
+        const QSize shown = FitWithin(upright, *options.shown_within);
+        if (2 * qint64(shown.width()) < upright.width() &&
+            2 * qint64(shown.height()) < upright.height()) {
+            stored_box = OrientedSize(*options.shown_within, info->orientation);
+        }
     }
     std::optional<DecodedImage> decoded = decoder->Decode(
         data, DecodeOptions{max_pixels, stored_box, options.threads}, &decode_error);

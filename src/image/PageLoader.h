@@ -24,11 +24,13 @@ namespace tsuzuku {
 // A page of the preview, loaded (docs/milestones/M7-preview-mode.md, 載入與繪製).
 struct LoadedPage {
     VfsPath path;
-    // The whole image, upright, with what was learned on the way; nothing when
-    // it failed. Its pixels are let go once it is shown scaled down from the
-    // cache (M8, docs/milestones/M8-cache-and-timing.md, 快取的內容): null then.
+    // The image, upright, with what was learned on the way; nothing when it
+    // failed. Shown much smaller than it is, decoded smaller (M8, docs/
+    // milestones/M8-cache-and-timing.md, 縮小解碼); its pixels are let go once
+    // it is shown scaled down from the cache (快取的內容): null then.
     std::optional<LoadedImage> image;
-    // Its size, upright: also once the whole image is let go.
+    // The size of the whole image, upright: also when it was decoded smaller
+    // or let go.
     QSize size;
     std::optional<LoadError> error;  // why it failed
     // The image scaled down to the size it is shown at, as the geometry given
@@ -108,6 +110,10 @@ public:
     // 解碼器的執行緒).
     static constexpr int kMaxDecoderThreads = 4;
     static int GetDecoderThreads();
+    // The box a page is shown fitted in as geometry shows a new page, for
+    // decoding it smaller (LoadOptions::shown_within); none when it is not
+    // fitted (original size) or the viewport is not known.
+    static std::optional<QSize> ShownWithin(const PageGeometry& geometry);
 
     // Decodes data, the file read for page.path, into page, then scales it
     // down as geometry shows it once its page is the image, with the times:

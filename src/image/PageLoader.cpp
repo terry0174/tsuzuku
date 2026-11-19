@@ -11,6 +11,7 @@
 #include <utility>
 
 #include "diagnostics/LogCategories.h"
+#include "image/Orientation.h"
 
 namespace tsuzuku {
 
@@ -227,11 +228,37 @@ int PageLoader::GetDecoderThreads()
     return std::clamp(QThread::idealThreadCount(), 1, kMaxDecoderThreads);
 }
 
+std::optional<QSize> PageLoader::ShownWithin(const PageGeometry& geometry)
+{
+    // In physical pixels, as the page is scaled; unbounded along the side the
+    // display mode does not fit.
+    constexpr int kUnbounded = 1 << 20;
+    const qreal ratio = geometry.GetDevicePixelRatio();
+    const QSize viewport(static_cast<int>(geometry.GetViewport().width() * ratio),
+                         static_cast<int>(geometry.GetViewport().height() * ratio));
+    if (viewport.isEmpty()) {
+        return std::nullopt;  // not shown yet: whole
+    }
+    switch (geometry.GetDisplayMode()) {
+        case DisplayMode::FitWindow:
+            return viewport;
+        case DisplayMode::FitWidth:
+            return QSize(viewport.width(), kUnbounded);
+        case DisplayMode::FitHeight:
+            return QSize(kUnbounded, viewport.height());
+        case DisplayMode::OriginalSize:
+            break;
+    }
+    return std::nullopt;
+}
+
 void PageLoader::DecodeAndScale(const ImageLoader& loader, const PageGeometry& geometry,
                                 QByteArray data, LoadedPage& page)
 {
     LoadOptions options;
     options.threads = GetDecoderThreads();
+    // Shown much smaller than it is, JPEG and WebP decode smaller (縮小解碼).
+    options.shown_within = ShownWithin(geometry);
     LoadError error;
     std::optional<LoadedImage> image = loader.Decode(page.path, data, options, &error);
     data.clear();  // no longer needed while scaling
@@ -240,9 +267,10 @@ void PageLoader::DecodeAndScale(const ImageLoader& loader, const PageGeometry& g
         return;
     }
     page.decode_ms = image->decode_ms;
-    page.size = image->image.size();
+    // The size of the whole image, also when it was decoded smaller.
+    page.size = OrientedSize(image->stored_size, image->orientation);
     PageGeometry shown = geometry;
-    shown.SetPage(image->image.size());
+    shown.SetPage(page.size);
     if (shown.GetScale() < 1.0) {
         QElapsedTimer timer;
         timer.start();

@@ -301,9 +301,13 @@ private:
     // as they are shown now, as many as fit in it with the page shown, and
     // keeps them in it.
     void Preload();
-    // The whole image of a page shown from the cache, scaled down: zoomed,
-    // turned or shown at another size, it is drawn from it (方案 B).
+    // The whole image of a page shown from the cache, scaled down, or decoded
+    // smaller: zoomed, turned or shown at another size, it is drawn from it
+    // (方案 B, 縮小解碼).
     void RequestOriginal();
+    // Whether the image kept for the page shown is the whole image, as large
+    // as the file's.
+    bool HasWholeImage() const;
     // The viewport changed: the page is placed again, and scaled again when
     // needed.
     void UpdateViewport();

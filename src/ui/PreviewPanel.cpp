@@ -749,7 +749,7 @@ void PreviewPanel::OnPagePreloaded(const LoadedPage& page)
 void PreviewPanel::OnOriginalLoaded(const LoadedPage& page)
 {
     // For the page shown, still without it.
-    if (page.path != page_.path || !page_.image || !page_.image->image.isNull()) {
+    if (page.path != page_.path || !page_.image || HasWholeImage()) {
         return;
     }
     if (!page.image || page.size != page_.size) {
@@ -854,6 +854,9 @@ void PreviewPanel::UpdateDebugOverlay()
             info.image_size = page_.size;
             info.format = FormatName(page_.image->format);
             info.decoder = page_.image->decoder;
+            if (page_.image->decoded_size.isValid() && page_.image->decoded_size != page_.size) {
+                info.decoded_size = page_.image->decoded_size;
+            }
         } else if (page_.error) {
             info.error = ReasonText(*page_.error);
         }
@@ -1105,6 +1108,11 @@ void PreviewPanel::Preload()
     UpdateDebugOverlay();
 }
 
+bool PreviewPanel::HasWholeImage() const
+{
+    return page_.image && !page_.image->image.isNull() && page_.image->image.size() == page_.size;
+}
+
 void PreviewPanel::RequestOriginal()
 {
     if (original_path_ == page_.path && loader_.IsLoadingOriginal()) {
@@ -1144,11 +1152,11 @@ void PreviewPanel::ScaleIfNeeded()
     if (!page_.image) {
         return;  // nothing, or failed
     }
-    // A page from the cache, scaled down, has no whole image: it is read
-    // when the page is drawn from it, or scaled from it (方案 B).
-    const QImage& whole = page_.image->image;
+    // A page from the cache, scaled down, has no whole image, and one shown
+    // much smaller than it is was decoded smaller: the whole image is read
+    // when the page is drawn from it, or needs more pixels (方案 B, 縮小解碼).
     if (geometry_.GetScale() >= 1.0) {
-        if (whole.isNull()) {
+        if (!HasWholeImage()) {
             RequestOriginal();  // drawn from it once it is there
         }
         return;
@@ -1160,13 +1168,16 @@ void PreviewPanel::ScaleIfNeeded()
     if (drawn || asked) {
         return;
     }
-    if (whole.isNull()) {
+    // Scaled from the image kept when it is at least as large (upright).
+    const QImage& image = page_.image->image;
+    const QSize upright = PageGeometry::Rotated(size, turns);
+    if (image.isNull() || image.width() < upright.width() || image.height() < upright.height()) {
         RequestOriginal();  // scaled once it is there
         return;
     }
     requested_size_ = size;
     requested_turns_ = turns;
-    loader_.Scale(whole, turns, size);
+    loader_.Scale(image, turns, size);
 }
 
 int PreviewPanel::IndexOf(const VfsPath& path) const

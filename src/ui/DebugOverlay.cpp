@@ -56,8 +56,13 @@ void DebugOverlay::SetInfo(const Info& info)
         if (!info.error.isEmpty()) {
             lines_ << tr("Failed: %1").arg(info.error);
         } else {
-            lines_ << tr("Read %1 ms").arg(Milliseconds(info.read_ms, 1)) + kGap +
-                          tr("Decode %1 ms").arg(Milliseconds(info.decode_ms, 1)) + kGap +
+            const QString decode = info.decoded_size.isEmpty()
+                                       ? tr("Decode %1 ms").arg(Milliseconds(info.decode_ms, 1))
+                                       : tr("Decode at %1 × %2 %3 ms")
+                                             .arg(info.decoded_size.width())
+                                             .arg(info.decoded_size.height())
+                                             .arg(Milliseconds(info.decode_ms, 1));
+            lines_ << tr("Read %1 ms").arg(Milliseconds(info.read_ms, 1)) + kGap + decode + kGap +
                           (info.scaled ? tr("Scale %1 ms").arg(Milliseconds(info.scale_ms, 1))
                                        : tr("Not scaled"));
         }

@@ -39,6 +39,8 @@ public:
         QString format;    // e.g. "JPEG"
         QString decoder;   // e.g. "libjpeg-turbo 3.2.1"
         QString error;     // why it failed, in words; empty when it did not
+        // Decoded smaller than the image (縮小解碼): that size; empty otherwise.
+        QSize decoded_size;
         double read_ms = 0.0;
         double decode_ms = 0.0;
         double scale_ms = 0.0;
