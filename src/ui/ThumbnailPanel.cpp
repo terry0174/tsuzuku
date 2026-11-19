@@ -421,6 +421,14 @@ void ThumbnailPanel::SetShortcuts(KeyboardShortcutManager& shortcuts)
     make(KeyAction::SelectUp, [this] { list_->Move(Qt::Key_Up); });
     make(KeyAction::SelectDown, [this] { list_->Move(Qt::Key_Down); });
     make(KeyAction::OpenSelected, [this] { ActivateCurrent(); })->setText(tr("&Open"));
+    // The next and previous folder or archive beside, every one, as in a file
+    // manager (docs/milestones/M9.5-keyboard.md); found in the background.
+    make(KeyAction::NextFolder, [this] {
+        navigator_.GoToNextSibling();
+    })->setText(tr("Next F&older"));
+    make(KeyAction::PreviousFolder, [this] {
+        navigator_.GoToPreviousSibling();
+    })->setText(tr("Previous Fol&der"));
     make(KeyAction::SelectAll, [this] { SelectAll(); })->setText(tr("Select &All"));
     make(KeyAction::IncreaseSize, [this] { StepThumbnailSize(1); })->setText(tr("&Larger"));
     make(KeyAction::DecreaseSize, [this] { StepThumbnailSize(-1); })->setText(tr("&Smaller"));

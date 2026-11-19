@@ -137,6 +137,9 @@ private slots:
     void previewMode_leaving_returnsToTheThumbnailsWithTheImageSelected();
     void previewMode_mouseBackButton_returnsToTheThumbnails();
     void previewMode_nextFolderWithoutImages_showsItInTheThumbnails();
+    void thumbnailMode_ctrlArrows_goToEveryFolderBesideIt();
+    void thumbnailMode_ctrlArrowsInTheLocationField_moveTheCursor();
+    void goMenu_eachMode_hasItsFolderItems();
     void previewMode_nextFolderCannotBeOpened_showsWhyInTheThumbnails();
     void previewMode_leavingAPageInAnArchive_selectsIt();
     void previewMode_key1_showsTheCurrentImageOrTheFirst();
@@ -1216,6 +1219,87 @@ void TestMainWindow::previewMode_leavingAPageInAnArchive_selectsIt()
              (VfsPath{zip, QStringLiteral("003.jpg")}));
 }
 
+void TestMainWindow::thumbnailMode_ctrlArrows_goToEveryFolderBesideIt()
+{
+    // docs/milestones/M9.5-keyboard.md: as in a file manager, every folder
+    // and archive beside it, with images or not; at the ends, the status bar
+    // says so. The keys go where the focus is: on the message of an empty
+    // folder or of an archive that cannot be opened too.
+    const QString series = Data(QStringLiteral("系列"));
+    CreateImages(series + QStringLiteral("/第1卷"), {QStringLiteral("001.png")});
+    QVERIFY(QDir().mkpath(series + QStringLiteral("/第2卷")));
+    QFile archive(series + QStringLiteral("/第3卷.zip"));
+    QVERIFY(archive.open(QIODevice::WriteOnly));
+    archive.write("not an archive");
+    archive.close();
+    MainWindow window(*settings_, paths_);
+    NavigateAndWait(window, series + QStringLiteral("/第1卷"));
+    ShowWithFocusInList(window);
+    const auto press = [](Qt::Key key) {
+        QVERIFY(QApplication::focusWidget() != nullptr);
+        QTest::keyClick(QApplication::focusWidget(), key, Qt::ControlModifier);
+    };
+    QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
+    for (const QString& volume : {QStringLiteral("/第2卷"), QStringLiteral("/第3卷.zip")}) {
+        press(Qt::Key_Right);
+        QVERIFY(ready.wait());
+        QCOMPARE(window.GetNavigator().GetLocation().host, series + volume);
+    }
+    press(Qt::Key_Right);
+    QTRY_COMPARE(window.statusBar()->currentMessage(), QStringLiteral("This is the last folder"));
+    QCOMPARE(window.GetNavigator().GetLocation().host, series + QStringLiteral("/第3卷.zip"));
+    press(Qt::Key_Left);
+    QVERIFY(ready.wait());
+    QCOMPARE(window.GetNavigator().GetLocation().host, series + QStringLiteral("/第2卷"));
+    QVERIFY(!window.IsPreviewMode());
+}
+
+void TestMainWindow::thumbnailMode_ctrlArrowsInTheLocationField_moveTheCursor()
+{
+    // Typing a path, Ctrl+arrows move the cursor by words, as anywhere.
+    MainWindow window(*settings_, paths_);
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    ShowWithFocusInList(window);
+    auto* location = window.findChild<QLineEdit*>(QStringLiteral("locationEdit"));
+    location->setFocus();
+    QVERIFY(location->hasFocus());
+    location->setCursorPosition(int(location->text().size()));
+    QTest::keyClick(location, Qt::Key_Left, Qt::ControlModifier);
+    QVERIFY(location->cursorPosition() < location->text().size());
+    QVERIFY(!window.GetNavigator().IsFindingFolder());
+    QCOMPARE(window.GetNavigator().GetLocation().host, Data(QStringLiteral("作品A")));
+}
+
+void TestMainWindow::goMenu_eachMode_hasItsFolderItems()
+{
+    // The Go menu: the next and previous folder in both modes, each mode's
+    // own (docs/milestones/M9.5-keyboard.md, 圖 2).
+    MainWindow window(*settings_, paths_);
+    const QMenu* go = window.findChild<QMenu*>(QStringLiteral("menuGo"));
+    const auto shown = [go](const QString& text) {
+        QList<QAction*> found;
+        for (QAction* action : go->actions()) {
+            if (action->isVisible() && action->text() == text) {
+                found << action;
+            }
+        }
+        return found;
+    };
+    for (const QString& text :
+         {QStringLiteral("Next F&older"), QStringLiteral("Previous Fol&der")}) {
+        QCOMPARE(shown(text).size(), 1);
+        QVERIFY(qobject_cast<ThumbnailPanel*>(shown(text).first()->parent()) != nullptr);
+    }
+    QCOMPARE(shown(QStringLiteral("Next F&older")).first()->shortcut(),
+             QKeySequence(Qt::CTRL | Qt::Key_Right));
+    EnterPreviewAt(window, 2);
+    for (const QString& text :
+         {QStringLiteral("Next F&older"), QStringLiteral("Previous Fol&der")}) {
+        QCOMPARE(shown(text).size(), 1);
+        QVERIFY(qobject_cast<PreviewPanel*>(shown(text).first()->parent()) != nullptr);
+    }
+}
+
 void TestMainWindow::previewMode_nextFolderWithoutImages_showsItInTheThumbnails()
 {
     // Not passed over (docs/milestones/M9.5-keyboard.md, 切換資料夾的規則):
@@ -1857,9 +1941,10 @@ void TestMainWindow::menus_thumbnailMode_showItsItemsOnly()
         (QStringList{"action_global_toggle_thumbnail_mode", "action_global_toggle_preview_mode",
                      "menuThumbnailSize", "actionShowFilenames", "action_global_toggle_fullscreen",
                      "menuSort", "action_global_refresh"}));
-    QCOMPARE(
-        ShownItems(Menu(window, "menuGo")),
-        (QStringList{"action_global_go_back", "action_global_go_forward", "action_global_go_up"}));
+    QCOMPARE(ShownItems(Menu(window, "menuGo")),
+             (QStringList{"action_global_go_back", "action_global_go_forward",
+                          "action_global_go_up", "action_thumbnail_mode_next_folder",
+                          "action_thumbnail_mode_previous_folder"}));
 }
 
 void TestMainWindow::menus_previewMode_showItsItemsOnly()
@@ -1904,7 +1989,7 @@ void TestMainWindow::menus_previewMode_showItsItemsOnly()
     QVERIFY(ShownItems(Menu(window, "menuEdit")).contains(QStringLiteral("action_global_cut")));
     QVERIFY(ShownItems(Menu(window, "menuView")).contains(QStringLiteral("menuThumbnailSize")));
     QVERIFY(!ShownItems(Menu(window, "menuView")).contains(QStringLiteral("menuDisplayMode")));
-    QCOMPARE(ShownItems(Menu(window, "menuGo")).size(), 3);
+    QCOMPARE(ShownItems(Menu(window, "menuGo")).size(), 5);  // with the folders (M9.5)
 }
 
 void TestMainWindow::goMenu_readingDirection_keepsTheItemsAndTheirKeys()

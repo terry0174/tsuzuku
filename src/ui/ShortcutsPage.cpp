@@ -49,7 +49,8 @@ const QList<std::pair<KeyContext, QList<KeyAction>>>& ListedActions()
         {KeyContext::ThumbnailMode,
          {KeyAction::OpenSelected, KeyAction::SelectAll, KeyAction::SelectNext,
           KeyAction::SelectPrevious, KeyAction::SelectUp, KeyAction::SelectDown,
-          KeyAction::IncreaseSize, KeyAction::DecreaseSize}},
+          KeyAction::NextFolder, KeyAction::PreviousFolder, KeyAction::IncreaseSize,
+          KeyAction::DecreaseSize}},
         // docs/milestones/M7-preview-mode.md, 快速鍵: turning pages, then
         // going to folders, scrolling, zooming and turning the page.
         {KeyContext::PreviewMode,

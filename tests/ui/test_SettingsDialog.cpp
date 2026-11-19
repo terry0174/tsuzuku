@@ -61,6 +61,7 @@ private slots:
     void construct_tabs_areAllInView();
     void shortcuts_list_hasTheActionsThatWorkNow();
     void shortcuts_columns_canBeResizedByHand();
+    void shortcuts_thumbnailMode_listsTheFolderKeys();
     void shortcuts_recorded_isAppliedSavedAndSignalled();
     void shortcuts_recorded_keepsEntriesThisVersionDoesNotKnow();
     void shortcuts_conflict_isNotAppliedUntilReplaced();
@@ -210,6 +211,25 @@ void TestSettingsDialog::shortcuts_list_hasTheActionsThatWorkNow()
     // Those of later milestones are not listed yet.
     QVERIFY(ShortcutItem(dialog, QStringLiteral("Double Page")) == nullptr);
     QVERIFY(ShortcutItem(dialog, QStringLiteral("Switch the Interpolation")) == nullptr);
+}
+
+void TestSettingsDialog::shortcuts_thumbnailMode_listsTheFolderKeys()
+{
+    // M9.5: the next and previous folder in the thumbnail mode too, set
+    // apart from the preview mode's.
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+    const QTreeWidgetItem* thumbnails = Find<QTreeWidget>(dialog, "shortcutTree")->topLevelItem(1);
+    QCOMPARE(thumbnails->text(0), QStringLiteral("Thumbnail Mode"));
+    QStringList actions;
+    for (int i = 0; i < thumbnails->childCount(); ++i) {
+        actions << thumbnails->child(i)->text(0);
+    }
+    const qsizetype next = actions.indexOf(QStringLiteral("Next Folder"));
+    const qsizetype previous = actions.indexOf(QStringLiteral("Previous Folder"));
+    QVERIFY2(next >= 0 && previous >= 0, qPrintable(actions.join(u", ")));
+    QCOMPARE(thumbnails->child(int(next))->text(1), Native(QKeySequence(Qt::CTRL | Qt::Key_Right)));
+    QCOMPARE(thumbnails->child(int(previous))->text(1),
+             Native(QKeySequence(Qt::CTRL | Qt::Key_Left)));
 }
 
 void TestSettingsDialog::shortcuts_columns_canBeResizedByHand()

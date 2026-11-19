@@ -74,6 +74,9 @@ constexpr DefaultShortcut kDefaults[] = {
     {KeyContext::ThumbnailMode, KeyAction::SelectAll, "Ctrl+A"},
     {KeyContext::ThumbnailMode, KeyAction::IncreaseSize, "Ctrl+="},
     {KeyContext::ThumbnailMode, KeyAction::DecreaseSize, "Ctrl+-"},
+    // The folders beside, as in the preview mode (M9.5).
+    {KeyContext::ThumbnailMode, KeyAction::NextFolder, "Ctrl+Right"},
+    {KeyContext::ThumbnailMode, KeyAction::PreviousFolder, "Ctrl+Left"},
 
     {KeyContext::ReadingMode, KeyAction::ScrollDown, "Down"},
     {KeyContext::ReadingMode, KeyAction::ScrollUp, "Up"},

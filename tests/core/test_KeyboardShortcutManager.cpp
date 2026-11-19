@@ -84,12 +84,17 @@ void TestKeyboardShortcutManager::defaults_noSettings_followProjectPlan()
              Keys("Return"));
     QCOMPARE(manager.GetShortcut(KeyContext::ThumbnailMode, KeyAction::DecreaseSize),
              Keys("Ctrl+-"));
+    // M9.5: the folders beside, as in the preview mode.
+    QCOMPARE(manager.GetShortcut(KeyContext::ThumbnailMode, KeyAction::NextFolder),
+             Keys("Ctrl+Right"));
+    QCOMPARE(manager.GetShortcut(KeyContext::ThumbnailMode, KeyAction::PreviousFolder),
+             Keys("Ctrl+Left"));
     QCOMPARE(manager.GetShortcut(KeyContext::ReadingMode, KeyAction::PageUp), Keys("Shift+Space"));
     QCOMPARE(manager.GetShortcut(KeyContext::ReadingMode, KeyAction::GoToPage), Keys("Ctrl+G"));
     QCOMPARE(manager.GetAllShortcuts(KeyContext::Global).size(), std::size_t{24});
     // M7 (project_plan v2.26): Space, Shift+Space, Down, Up and Tab too.
     QCOMPARE(manager.GetAllShortcuts(KeyContext::PreviewMode).size(), std::size_t{22});
-    QCOMPARE(manager.GetAllShortcuts(KeyContext::ThumbnailMode).size(), std::size_t{8});
+    QCOMPARE(manager.GetAllShortcuts(KeyContext::ThumbnailMode).size(), std::size_t{10});
     QCOMPARE(manager.GetAllShortcuts(KeyContext::ReadingMode).size(), std::size_t{10});
 }
 

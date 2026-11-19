@@ -237,6 +237,14 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
         bar->hide_timer.setInterval(kBarHideDelayMs);
         connect(&bar->hide_timer, &QTimer::timeout, this, [this, bar] { OnHideTimeout(*bar); });
     }
+    // The ends of the folders beside, gone to from the thumbnails (M9.5);
+    // the preview mode says so on its page.
+    connect(&navigator_, &ContentNavigator::FolderNotFound, this, [this](int step) {
+        if (!IsPreviewMode()) {
+            ShowStatusMessage(step > 0 ? tr("This is the last folder")
+                                       : tr("This is the first folder"));
+        }
+    });
     // No pages (a folder gone to has no images, M9.5; or they went): its
     // items in the thumbnails, and why. One that cannot be listed says why
     // there.
@@ -754,6 +762,11 @@ void MainWindow::CreateMenus()
     go_menu->addSeparator();
     add(KeyAction::NextFolder);
     add(KeyAction::PreviousFolder);
+    // The thumbnail mode's, in the same place (M9.5).
+    for (const KeyAction action : {KeyAction::NextFolder, KeyAction::PreviousFolder}) {
+        go_menu->addAction(thumbnails_->GetAction(action));
+        thumbnail_only_ << thumbnails_->GetAction(action);
+    }
 
     QMenu* help_menu = menuBar()->addMenu(tr("&Help"));
     help_menu->setObjectName(QStringLiteral("menuHelp"));
