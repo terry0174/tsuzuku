@@ -137,9 +137,6 @@ public:
     // however much of it is covered and taken away meanwhile; it is not
     // scaled again. Until false, once the viewport is as it was.
     void KeepPagePlace(bool keep);
-    // A message on the page for a moment: the status bar's, while it is
-    // hidden (圖 4).
-    void ShowMessage(const QString& text);
 
     // The pages: the images of the current location, in sort order.
     const QList<VfsNode>& GetPages() const { return pages_; }

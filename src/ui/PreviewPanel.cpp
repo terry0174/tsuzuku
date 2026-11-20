@@ -478,11 +478,6 @@ void PreviewPanel::KeepPagePlace(bool keep)
     UpdateViewport();
 }
 
-void PreviewPanel::ShowMessage(const QString& text)
-{
-    ShowNotice(text, false);
-}
-
 bool PreviewPanel::event(QEvent* event)
 {
     if (event->type() == QEvent::DevicePixelRatioChange) {

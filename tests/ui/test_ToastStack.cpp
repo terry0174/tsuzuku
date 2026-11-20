@@ -1,0 +1,190 @@
+#include <QCursor>
+#include <QFontMetrics>
+#include <QPointer>
+#include <QTest>
+#include <QWidget>
+
+#include <memory>
+
+#include "ui/ToastStack.h"
+
+namespace tsuzuku {
+
+class TestToastStack : public QObject {
+    Q_OBJECT
+
+private slots:
+    void init();
+    void cleanup();
+    void show_text_isAtTheBottomRightOfTheAnchor();
+    void show_several_stackTheNewestAtTheBottom();
+    void show_sameText_isNotShownTwiceAndStartsItsTimeOver();
+    void show_moreThanTheMaximum_dropsTheOldest();
+    void show_longText_wrapsWithinTheAnchor();
+    void show_timed_goesAwayAfterItsTime();
+    void show_untilRemoved_staysUntilRemoved();
+    void clearHints_keepsTheOnesWaitingForAClick();
+    void click_removesItAndTheOnesAboveMoveDown();
+    void anchorResized_movesThem();
+
+private:
+    std::unique_ptr<QWidget> window_;
+    QWidget* anchor_ = nullptr;  // the content: the window but a bar below it
+};
+
+void TestToastStack::init()
+{
+    window_ = std::make_unique<QWidget>();
+    window_->resize(600, 400);
+    anchor_ = new QWidget(window_.get());
+    anchor_->setGeometry(0, 0, 600, 360);
+    window_->show();
+    QVERIFY(QTest::qWaitForWindowExposed(window_.get()));
+}
+
+void TestToastStack::cleanup()
+{
+    window_.reset();
+}
+
+void TestToastStack::show_text_isAtTheBottomRightOfTheAnchor()
+{
+    // docs/milestones/M9.5-keyboard.md, 提示: over the bottom-right corner of
+    // the content, in its window, moving nothing.
+    ToastStack stack(anchor_);
+    stack.Show(QStringLiteral("This is the last folder"));
+    QCOMPARE(stack.GetTexts(), QStringList{QStringLiteral("This is the last folder")});
+    QCOMPARE(stack.GetToasts().size(), 1);
+    QWidget* toast = stack.GetToasts().first();
+    QCOMPARE(toast->parentWidget(), window_.get());
+    QVERIFY(toast->isVisible());
+    const QRect area = anchor_->geometry();
+    QVERIFY(area.contains(toast->geometry()));
+    QVERIFY(area.right() - toast->geometry().right() < 40);
+    QVERIFY(area.bottom() - toast->geometry().bottom() < 40);
+    QCOMPARE(anchor_->geometry(), QRect(0, 0, 600, 360));
+}
+
+void TestToastStack::show_several_stackTheNewestAtTheBottom()
+{
+    ToastStack stack(anchor_);
+    stack.Show(QStringLiteral("First"));
+    stack.Show(QStringLiteral("Second, a longer one"));
+    QCOMPARE(stack.GetTexts(),
+             (QStringList{QStringLiteral("First"), QStringLiteral("Second, a longer one")}));
+    const QList<QWidget*> toasts = stack.GetToasts();
+    QVERIFY(toasts[0]->geometry().bottom() < toasts[1]->geometry().top());  // above, apart
+    QCOMPARE(toasts[0]->geometry().right(), toasts[1]->geometry().right());
+}
+
+void TestToastStack::show_sameText_isNotShownTwiceAndStartsItsTimeOver()
+{
+    // Pressed again and again: one hint, in its place, shown as long as from
+    // the last time.
+    ToastStack stack(anchor_);
+    stack.SetTimedMs(10000);
+    stack.Show(QStringLiteral("This is the last folder"));
+    stack.Show(QStringLiteral("Copied"));
+    QTRY_VERIFY(stack.GetRemainingMs(QStringLiteral("This is the last folder")) < 9800);
+    stack.Show(QStringLiteral("This is the last folder"));
+    QCOMPARE(stack.GetTexts(),
+             (QStringList{QStringLiteral("This is the last folder"), QStringLiteral("Copied")}));
+    QVERIFY(stack.GetRemainingMs(QStringLiteral("This is the last folder")) > 9800);
+}
+
+void TestToastStack::show_moreThanTheMaximum_dropsTheOldest()
+{
+    ToastStack stack(anchor_);
+    QStringList texts;
+    for (int i = 1; i <= ToastStack::kMaxCount + 1; ++i) {
+        stack.Show(QString::number(i));
+        texts << QString::number(i);
+    }
+    texts.removeFirst();
+    QCOMPARE(stack.GetTexts(), texts);
+    QCOMPARE(stack.GetToasts().size(), ToastStack::kMaxCount);
+}
+
+void TestToastStack::show_longText_wrapsWithinTheAnchor()
+{
+    // A long name, with spaces or without: in lines, not wider than the
+    // content.
+    anchor_->setGeometry(0, 0, 300, 360);
+    ToastStack stack(anchor_);
+    stack.Show(QStringLiteral("Copied \"%1\"").arg(QString(150, u'a')));
+    stack.Show(QStringLiteral("已複製「%1」").arg(QString(60, u'長')));
+    for (QWidget* toast : stack.GetToasts()) {
+        QVERIFY(anchor_->geometry().contains(toast->geometry()));
+        QVERIFY(toast->height() > 2 * QFontMetrics(toast->font()).height());
+    }
+}
+
+void TestToastStack::show_timed_goesAwayAfterItsTime()
+{
+    ToastStack stack(anchor_);
+    stack.SetTimedMs(100);
+    stack.Show(QStringLiteral("Copied"));
+    const QPointer<QWidget> toast = stack.GetToasts().first();
+    QTRY_VERIFY(stack.GetTexts().isEmpty());  // faded out
+    QTRY_VERIFY(toast.isNull());
+}
+
+void TestToastStack::show_untilRemoved_staysUntilRemoved()
+{
+    // "Loading…": until the page is shown.
+    ToastStack stack(anchor_);
+    stack.SetTimedMs(100);
+    stack.Show(QStringLiteral("Loading…"), ToastStack::Lifetime::UntilRemoved);
+    stack.Show(QStringLiteral("Vol 2"));
+    QTRY_COMPARE(stack.GetTexts(), QStringList{QStringLiteral("Loading…")});
+    QCOMPARE(stack.GetRemainingMs(QStringLiteral("Loading…")), -1);
+    stack.Remove(QStringLiteral("Loading…"));
+    QVERIFY(stack.GetTexts().isEmpty());
+}
+
+void TestToastStack::clearHints_keepsTheOnesWaitingForAClick()
+{
+    // Another location: the hints of the one left go; a notice to read stays.
+    ToastStack stack(anchor_);
+    stack.Show(QStringLiteral("The settings file could not be read"),
+               ToastStack::Lifetime::UntilClicked);
+    stack.Show(QStringLiteral("This is the last folder"));
+    stack.Show(QStringLiteral("Loading…"), ToastStack::Lifetime::UntilRemoved);
+    stack.ClearHints();
+    QCOMPARE(stack.GetTexts(), QStringList{QStringLiteral("The settings file could not be read")});
+}
+
+void TestToastStack::click_removesItAndTheOnesAboveMoveDown()
+{
+    // They take the mouse: a click removes one at once (the owner's choice).
+    ToastStack stack(anchor_);
+    stack.Show(QStringLiteral("The settings file could not be read"),
+               ToastStack::Lifetime::UntilClicked);
+    stack.Show(QStringLiteral("Copied"));
+    const QList<QWidget*> toasts = stack.GetToasts();
+    QCOMPARE(toasts[1]->cursor().shape(), Qt::PointingHandCursor);
+    const int bottom = toasts[1]->geometry().bottom();
+    QTest::mouseClick(toasts[1], Qt::LeftButton);
+    QCOMPARE(stack.GetTexts(), QStringList{QStringLiteral("The settings file could not be read")});
+    QCOMPARE(toasts[0]->geometry().bottom(), bottom);
+    QTest::mouseClick(toasts[0], Qt::LeftButton);
+    QVERIFY(stack.GetTexts().isEmpty());
+}
+
+void TestToastStack::anchorResized_movesThem()
+{
+    // The window, or the bars around the content, change its size.
+    ToastStack stack(anchor_);
+    stack.Show(QStringLiteral("Copied"));
+    QWidget* toast = stack.GetToasts().first();
+    const int right = anchor_->geometry().right() - toast->geometry().right();
+    const int bottom = anchor_->geometry().bottom() - toast->geometry().bottom();
+    anchor_->setGeometry(0, 0, 400, 300);
+    QCOMPARE(anchor_->geometry().right() - toast->geometry().right(), right);
+    QCOMPARE(anchor_->geometry().bottom() - toast->geometry().bottom(), bottom);
+}
+
+}  // namespace tsuzuku
+
+QTEST_MAIN(tsuzuku::TestToastStack)
+#include "test_ToastStack.moc"

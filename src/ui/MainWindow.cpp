@@ -52,6 +52,7 @@
 #include "ui/PreviewPanel.h"
 #include "ui/SettingsDialog.h"
 #include "ui/ThumbnailPanel.h"
+#include "ui/ToastStack.h"
 #include "utils/TaskScheduler.h"
 
 namespace tsuzuku {
@@ -62,7 +63,6 @@ namespace {
 constexpr QSize kDefaultSize(1200, 800);
 
 // How long a message stays in the status bar.
-constexpr int kStatusMessageMs = 5000;
 
 // How long after a change of the settings they are saved: changes in a row,
 // such as Ctrl+wheel, are saved once.
@@ -179,6 +179,7 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     central_layout->setSpacing(0);
     central_layout->addWidget(views_, 1);
     setCentralWidget(central);
+    toasts_ = new ToastStack(views_, this);
 
     shell_ = std::make_unique<SystemShell>();
     file_clipboard_ = std::make_unique<SystemClipboard>();
@@ -187,7 +188,7 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
                                                   *file_clipboard_, *file_actions_ui_,
                                                   image_loader_, *scheduler_, shortcuts_, this);
     connect(file_actions_.get(), &FileActions::StatusMessage, this,
-            [this](const QString& message) { ShowStatusMessage(message); });
+            [this](const QString& message) { ShowToast(message); });
     connect(file_actions_.get(), &FileActions::SettingsChanged, this, &MainWindow::ScheduleSave);
     // An image put back by undoing its deletion, in the preview mode: shown.
     connect(file_actions_.get(), &FileActions::ImageRestored, preview_, &PreviewPanel::ShowPage);
@@ -241,8 +242,7 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     // the preview mode says so on its page.
     connect(&navigator_, &ContentNavigator::FolderNotFound, this, [this](int step) {
         if (!IsPreviewMode()) {
-            ShowStatusMessage(step > 0 ? tr("This is the last folder")
-                                       : tr("This is the first folder"));
+            ShowToast(step > 0 ? tr("This is the last folder") : tr("This is the first folder"));
         }
     });
     // No pages (a folder gone to has no images, M9.5; or they went): its
@@ -251,7 +251,7 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     connect(preview_, &PreviewPanel::NoPages, this, [this] {
         LeavePreview();
         if (!navigator_.GetError()) {
-            ShowStatusMessage(tr("There are no images in this folder"));
+            ShowToast(tr("There are no images in this folder"));
         }
     });
     connect(preview_, &PreviewPanel::PageChanged, this, &MainWindow::UpdateLocationField);
@@ -301,10 +301,10 @@ bool MainWindow::IsPreviewMode() const
 
 void MainWindow::ShowSettingsResetNotice(const QString& backup_file)
 {
-    ShowStatusMessage(tr("The settings file could not be read, so the defaults are used. "
-                         "The old file was renamed to %1.")
-                          .arg(QFileInfo(backup_file).fileName()),
-                      true);
+    ShowToast(tr("The settings file could not be read, so the defaults are used. "
+                 "The old file was renamed to %1.")
+                  .arg(QFileInfo(backup_file).fileName()),
+              true);
 }
 
 void MainWindow::OpenPaths(const QStringList& paths)
@@ -878,8 +878,8 @@ void MainWindow::CreateStatusBar()
     // No resize grip, as in VS Code: the window is resized from its edges.
     statusBar()->setSizeGripEnabled(false);
     // On the left, the item counts or the page number, in one widget: the
-    // status bar hides it while it shows a message and shows it again after,
-    // and the mode shows one of the two.
+    // mode shows one of the two. The status bar shows no messages, which
+    // would hide them (the hints are toasts, M9.5-01).
     auto* left = new QWidget(this);
     auto* left_layout = new QHBoxLayout(left);
     left_layout->setContentsMargins(0, 0, 0, 0);
@@ -1207,19 +1207,17 @@ bool MainWindow::IsControlBarInUse() const
            page_slider_->IsKeyboardActive() || menuBar()->hasFocus();
 }
 
-void MainWindow::ShowStatusMessage(const QString& text, bool lasting)
+void MainWindow::ShowToast(const QString& text, bool lasting)
 {
-    if (IsPreviewMode() && statusBar()->isHidden()) {
-        preview_->ShowMessage(text);
-        return;
-    }
-    statusBar()->showMessage(text, lasting ? 0 : kStatusMessageMs);
+    toasts_->Show(text, lasting ? ToastStack::Lifetime::UntilClicked : ToastStack::Lifetime::Timed);
 }
 
 void MainWindow::OnLocationChanged()
 {
-    // The pages being dragged over, or moved over by the keys, are gone.
+    // The pages being dragged over, or moved over by the keys, are gone; so
+    // are the hints about the location left (M9.5-01).
     page_slider_->Cancel();
+    toasts_->ClearHints();
     opening_last_location_ = false;
     errors_.Clear();  // the errors are of the location left
     const VfsPath location = navigator_.GetLocation();
@@ -1334,7 +1332,7 @@ void MainWindow::EnterPreviewFromThumbnails()
     if (images.isEmpty()) {
         // Not while the folder is being listed: it may have some.
         if (!navigator_.IsListing()) {
-            ShowStatusMessage(tr("There are no images in this folder"));
+            ShowToast(tr("There are no images in this folder"));
         }
         return;
     }

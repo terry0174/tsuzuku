@@ -38,6 +38,7 @@ class PageSliderPreview;
 class PreviewPanel;
 class Settings;
 class TaskScheduler;
+class ToastStack;
 class ThumbnailPanel;
 class ThumbnailService;
 
@@ -190,9 +191,10 @@ private:
     // A floating bar is in use: a menu is open, the slider is dragged or
     // the keys operate it.
     bool IsControlBarInUse() const;
-    // A message for the status bar; on the page while it is hidden (圖 4).
-    // Until another one when lasting, otherwise for a few seconds.
-    void ShowStatusMessage(const QString& text, bool lasting = false);
+    // A hint at the bottom-right of the content (docs/milestones/
+    // M9.5-keyboard.md, 提示): a toast for a few seconds, or until clicked
+    // when lasting; the status bar shows none.
+    void ShowToast(const QString& text, bool lasting = false);
     // The preview mode's bars (docs/milestones/M7-preview-mode.md, 圖 1): the
     // page slider in a row of its own above the status bar, and in the status
     // bar the page number, the name of the image and the zoom.
@@ -263,6 +265,7 @@ private:
     KeyboardShortcutManager shortcuts_;
 
     QStackedWidget* views_ = nullptr;
+    ToastStack* toasts_ = nullptr;  // over the bottom-right of the views
     ThumbnailPanel* thumbnails_ = nullptr;
     PreviewPanel* preview_ = nullptr;
     QToolBar* toolbar_ = nullptr;

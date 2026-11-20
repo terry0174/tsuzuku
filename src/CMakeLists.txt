@@ -182,6 +182,8 @@ qt_add_library(tsuzuku_ui STATIC
     ui/ThumbnailModel.h
     ui/ThumbnailPanel.cpp
     ui/ThumbnailPanel.h
+    ui/ToastStack.cpp
+    ui/ToastStack.h
 )
 target_link_libraries(tsuzuku_ui PUBLIC tsuzuku_core Qt6::Widgets PRIVATE Qt6::Svg)
 tsuzuku_enable_warnings(tsuzuku_ui)

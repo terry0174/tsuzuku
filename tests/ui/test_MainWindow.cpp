@@ -52,6 +52,7 @@
 #include "ui/PageSliderPreview.h"
 #include "ui/PreviewPanel.h"
 #include "ui/ThumbnailPanel.h"
+#include "ui/ToastStack.h"
 #include "utils/TaskScheduler.h"
 
 namespace tsuzuku {
@@ -141,6 +142,7 @@ private slots:
     void thumbnailMode_ctrlArrows_goToEveryFolderBesideIt();
     void thumbnailMode_ctrlArrowsInTheLocationField_moveTheCursor();
     void thumbnailMode_noFolderOpen_folderItemsAreDisabled();
+    void toasts_lastFolderHint_keepsTheStatusBarAndGoesWithTheFolder();
     void goMenu_eachMode_hasItsFolderItems();
     void previewMode_nextFolderCannotBeOpened_showsWhyInTheThumbnails();
     void previewMode_leavingAPageInAnArchive_selectsIt();
@@ -196,7 +198,7 @@ private slots:
     void controlBars_fullScreen_autoHideWhateverTheSettings();
     void controlBars_alt_showsTheTopOnesForTheMenus();
     void controlBars_altThenMenusLeft_hideWithoutTheMouse();
-    void controlBars_statusBarHidden_messagesShowOnThePage();
+    void controlBars_statusBarHidden_toastsAreSeen();
     void previewSettings_areAppliedToThePageAndAtOnce();
     void previewSettings_displayModeAndDirectionChosenInThePreview_areSaved();
     void sortMenu_savedOrder_isCheckedAndChangesOrder();
@@ -290,6 +292,12 @@ private:
     static QSlider* Slider(MainWindow& window)
     {
         return window.findChild<QSlider*>(QStringLiteral("pageSlider"));
+    }
+    // The hints at the bottom-right (docs/milestones/M9.5-keyboard.md, 提示),
+    // the oldest first.
+    static QStringList Toasts(MainWindow& window)
+    {
+        return window.findChild<ToastStack*>()->GetTexts();
     }
     // Lists folder (in the test data) and waits until it is shown.
     void NavigateAndWait(MainWindow& window, const QString& folder);
@@ -604,11 +612,19 @@ void TestMainWindow::construct_restoresSavedGeometry()
 
 void TestMainWindow::settingsResetNotice_showsBackupFileName()
 {
+    // A toast that waits to be read (docs/milestones/M9.5-keyboard.md, 提示):
+    // the location opened after it does not take it away; a click does.
     MainWindow window(*settings_, paths_);
     window.ShowSettingsResetNotice(QStringLiteral("C:/data/settings.json.bad-20261113-101010"));
-    const QString message = window.statusBar()->currentMessage();
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    QCOMPARE(Toasts(window).size(), 1);
+    const QString message = Toasts(window).first();
     QVERIFY2(message.contains(QStringLiteral("settings.json.bad-20261113-101010")),
              qPrintable(message));
+    QVERIFY(window.statusBar()->currentMessage().isEmpty());
+    window.show();
+    QTest::mouseClick(window.findChild<ToastStack*>()->GetToasts().first(), Qt::LeftButton);
+    QVERIFY(Toasts(window).isEmpty());
 }
 
 void TestMainWindow::translation_showsChineseMenus()
@@ -1233,7 +1249,7 @@ void TestMainWindow::thumbnailMode_ctrlArrows_goToEveryFolderBesideIt()
         QCOMPARE(window.GetNavigator().GetLocation().host, series + volume);
     }
     press(Qt::Key_Right);
-    QTRY_COMPARE(window.statusBar()->currentMessage(), QStringLiteral("This is the last folder"));
+    QTRY_COMPARE(Toasts(window), QStringList{QStringLiteral("This is the last folder")});
     QCOMPARE(window.GetNavigator().GetLocation().host, series + QStringLiteral("/第3卷.zip"));
     press(Qt::Key_Left);
     QVERIFY(ready.wait());
@@ -1255,6 +1271,39 @@ void TestMainWindow::thumbnailMode_ctrlArrowsInTheLocationField_moveTheCursor()
     QVERIFY(location->cursorPosition() < location->text().size());
     QVERIFY(!window.GetNavigator().IsFindingFolder());
     QCOMPARE(window.GetNavigator().GetLocation().host, Data(QStringLiteral("作品A")));
+}
+
+void TestMainWindow::toasts_lastFolderHint_keepsTheStatusBarAndGoesWithTheFolder()
+{
+    // M9.5-01: the hint at the ends covered the item counts of the status bar
+    // for 5 s, also in the folders gone to meanwhile. Now a toast at the
+    // bottom-right of the thumbnails: the counts stay, and it goes with the
+    // folder it was about.
+    const QString series = Data(QStringLiteral("系列"));
+    CreateImages(series + QStringLiteral("/第1卷"), {QStringLiteral("001.png")});
+    CreateImages(series + QStringLiteral("/第2卷"),
+                 {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    MainWindow window(*settings_, paths_);
+    NavigateAndWait(window, series + QStringLiteral("/第2卷"));
+    ShowWithFocusInList(window);
+    const auto* counts = window.findChild<QLabel*>(QStringLiteral("itemCountLabel"));
+    QTest::keyClick(QApplication::focusWidget(), Qt::Key_Right, Qt::ControlModifier);
+    QTRY_COMPARE(Toasts(window), QStringList{QStringLiteral("This is the last folder")});
+    QVERIFY(window.statusBar()->currentMessage().isEmpty());
+    QVERIFY(counts->isVisible());
+    QCOMPARE(counts->text(), QStringLiteral("2 images"));
+    const QWidget* toast = window.findChild<ToastStack*>()->GetToasts().first();
+    const QRect views = window.findChild<QWidget*>(QStringLiteral("views"))->geometry();
+    QVERIFY(views.contains(toast->geometry()));
+    QVERIFY(views.right() - toast->geometry().right() < 40);
+    QVERIFY(views.bottom() - toast->geometry().bottom() < 40);
+
+    QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
+    QTest::keyClick(QApplication::focusWidget(), Qt::Key_Left, Qt::ControlModifier);
+    QVERIFY(ready.wait());
+    QVERIFY(Toasts(window).isEmpty());
+    QVERIFY(counts->isVisible());
+    QCOMPARE(counts->text(), QStringLiteral("1 image"));
 }
 
 void TestMainWindow::thumbnailMode_noFolderOpen_folderItemsAreDisabled()
@@ -1317,8 +1366,8 @@ void TestMainWindow::previewMode_nextFolderWithoutImages_showsItInTheThumbnails(
     QVERIFY(ready.wait());
     QTRY_VERIFY(!window.IsPreviewMode());
     QCOMPARE(window.GetNavigator().GetLocation().host, series + QStringLiteral("/第1卷 番外"));
-    QCOMPARE(window.statusBar()->currentMessage(),
-             QStringLiteral("There are no images in this folder"));
+    QVERIFY2(Toasts(window).contains(QStringLiteral("There are no images in this folder")),
+             qPrintable(Toasts(window).join(u'|')));
 }
 
 void TestMainWindow::previewMode_nextFolderCannotBeOpened_showsWhyInTheThumbnails()
@@ -1339,8 +1388,7 @@ void TestMainWindow::previewMode_nextFolderCannotBeOpened_showsWhyInTheThumbnail
     QTRY_VERIFY(!window.IsPreviewMode());
     QCOMPARE(window.GetNavigator().GetLocation().host, series + QStringLiteral("/第2卷.zip"));
     QVERIFY(window.GetNavigator().GetError());
-    QVERIFY(window.statusBar()->currentMessage() !=
-            QStringLiteral("There are no images in this folder"));
+    QVERIFY(!Toasts(window).contains(QStringLiteral("There are no images in this folder")));
 }
 
 void TestMainWindow::previewMode_mouseBackButton_returnsToTheThumbnails()
@@ -1378,8 +1426,7 @@ void TestMainWindow::previewMode_key1WithoutImages_saysSo()
     ShowWithFocusInList(window);
     QTest::keyClick(List(window), Qt::Key_1);
     QVERIFY(!window.IsPreviewMode());
-    QCOMPARE(window.statusBar()->currentMessage(),
-             QStringLiteral("There are no images in this folder"));
+    QCOMPARE(Toasts(window), QStringList{QStringLiteral("There are no images in this folder")});
 }
 
 void TestMainWindow::previewMode_key1WhileListing_saysNothingYet()
@@ -1392,8 +1439,7 @@ void TestMainWindow::previewMode_key1WhileListing_saysNothingYet()
     QVERIFY(window.GetNavigator().IsListing());
     QTest::keyClick(List(window), Qt::Key_1);
     QVERIFY(!window.IsPreviewMode());
-    QVERIFY2(window.statusBar()->currentMessage().isEmpty(),
-             qPrintable(window.statusBar()->currentMessage()));
+    QVERIFY2(Toasts(window).isEmpty(), qPrintable(Toasts(window).join(u'|')));
 }
 
 void TestMainWindow::previewMode_fileActions_workOnThePageShown()
@@ -2646,18 +2692,24 @@ void TestMainWindow::controlBars_altThenMenusLeft_hideWithoutTheMouse()
     QTRY_VERIFY(!IsTopBarShown(window));
 }
 
-void TestMainWindow::controlBars_statusBarHidden_messagesShowOnThePage()
+void TestMainWindow::controlBars_statusBarHidden_toastsAreSeen()
 {
-    // 圖 4: a message of the status bar, while it is hidden.
+    // The bottom bar hidden: the toasts are at the bottom-right of the window
+    // (docs/milestones/M9.5-keyboard.md, 圖 4), seen as ever.
     settings_->SetAutoHideBottomBar(true);
     const QString album = Data(QStringLiteral("畫冊"));
     CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
     MainWindow window(*settings_, paths_);
     EnterPreviewIn(window, album, 0);
+    QVERIFY(!window.statusBar()->isVisible());
     window.ShowSettingsResetNotice(QStringLiteral("C:/data/settings.json.bad-20261118-101010"));
-    QVERIFY2(
-        Preview(window)->GetNotice().contains(QStringLiteral("settings.json.bad-20261118-101010")),
-        qPrintable(Preview(window)->GetNotice()));
+    QCOMPARE(Toasts(window).size(), 1);
+    QWidget* toast = window.findChild<ToastStack*>()->GetToasts().first();
+    QVERIFY(toast->isVisible());
+    const QRect box(toast->mapTo(&window, QPoint(0, 0)), toast->size());
+    QVERIFY(window.rect().contains(box));
+    QVERIFY(window.height() - box.bottom() < 40);
+    QVERIFY(window.width() - box.right() < 40);
 }
 
 void TestMainWindow::previewSettings_areAppliedToThePageAndAtOnce()

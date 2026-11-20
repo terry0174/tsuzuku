@@ -1,0 +1,293 @@
+#include "ui/ToastStack.h"
+
+#include <QEvent>
+#include <QFontMetrics>
+#include <QGraphicsOpacityEffect>
+#include <QMouseEvent>
+#include <QPainter>
+#include <QPropertyAnimation>
+#include <QTextLayout>
+#include <QTimer>
+#include <QWidget>
+
+#include <algorithm>
+#include <cmath>
+#include <functional>
+
+#include "ui/Appearance.h"
+#include "ui/Theme.h"
+
+namespace tsuzuku {
+
+namespace {
+
+constexpr int kMargin = 12;  // from the edges of the content
+constexpr int kSpacing = 6;  // between two
+constexpr int kPaddingX = 12;
+constexpr int kPaddingY = 8;
+constexpr qreal kRadius = 6;
+constexpr int kFadeMs = 200;
+// The widest a text is laid out, in average characters of the font: about
+// half the room of a window, for a name to be read.
+constexpr int kMaxTextChars = 48;
+
+}  // namespace
+
+// One hint: its text on the theme's colours of a tooltip, in lines when it is
+// long. A timed one fades out when its time is up; a click removes any.
+class Toast : public QWidget {
+public:
+    Toast(const QString& text, QWidget* parent) : QWidget(parent), text_(text)
+    {
+        setObjectName(QStringLiteral("toast"));
+        setAccessibleName(text);
+        setCursor(Qt::PointingHandCursor);  // a click removes it
+        opacity_ = new QGraphicsOpacityEffect(this);
+        opacity_->setOpacity(1.0);
+        setGraphicsEffect(opacity_);
+        fade_ = new QPropertyAnimation(opacity_, "opacity", this);
+        fade_->setDuration(kFadeMs);
+        fade_->setStartValue(1.0);
+        fade_->setEndValue(0.0);
+        connect(fade_, &QPropertyAnimation::finished, this, [this] { Done(); });
+        timer_.setSingleShot(true);
+        connect(&timer_, &QTimer::timeout, this, [this] { fade_->start(); });
+    }
+
+    const QString& GetText() const { return text_; }
+    ToastStack::Lifetime GetLifetime() const { return lifetime_; }
+    int GetRemainingMs() const { return timer_.isActive() ? timer_.remainingTime() : -1; }
+
+    // Shown at full strength from now: a timed one for timed_ms.
+    void Start(ToastStack::Lifetime lifetime, int timed_ms)
+    {
+        lifetime_ = lifetime;
+        fade_->stop();
+        opacity_->setOpacity(1.0);
+        if (lifetime == ToastStack::Lifetime::Timed) {
+            timer_.start(timed_ms);
+        } else {
+            timer_.stop();
+        }
+    }
+
+    // Dropped from the stack: it neither fades nor tells any more.
+    void Stop()
+    {
+        stopped_ = true;
+        timer_.stop();
+        fade_->stop();
+    }
+
+    // As wide as its text needs, up to max_width (and its own limit), and as
+    // high as its lines.
+    void Fit(int max_width)
+    {
+        ensurePolished();  // the font of the style sheet
+        const int limit = QFontMetrics(font()).averageCharWidth() * kMaxTextChars;
+        const int width = std::min(max_width, limit + 2 * kPaddingX);
+        QTextLayout layout;
+        const QSizeF text = LayOut(layout, std::max(1, width - 2 * kPaddingX));
+        setFixedSize(int(std::ceil(text.width())) + 2 * kPaddingX,
+                     int(std::ceil(text.height())) + 2 * kPaddingY);
+    }
+
+    std::function<void()> on_done;  // faded out, or clicked
+
+protected:
+    void paintEvent(QPaintEvent* /*event*/) override
+    {
+        const ThemeColors& colors = CurrentTheme();
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.setPen(QPen(colors.tooltip_border, 1));
+        painter.setBrush(colors.tooltip_background);
+        painter.drawRoundedRect(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), kRadius, kRadius);
+        QTextLayout layout;
+        LayOut(layout, std::max(1, width() - 2 * kPaddingX));
+        painter.setPen(colors.text);
+        layout.draw(&painter, QPointF(kPaddingX, kPaddingY));
+    }
+
+    void mousePressEvent(QMouseEvent* event) override
+    {
+        pressed_ = true;
+        event->accept();
+    }
+
+    void mouseReleaseEvent(QMouseEvent* event) override
+    {
+        event->accept();
+        const bool click = pressed_ && rect().contains(event->position().toPoint());
+        pressed_ = false;
+        if (click) {
+            Done();
+        }
+    }
+
+private:
+    // The text in lines of width from the top left; the size it takes.
+    QSizeF LayOut(QTextLayout& layout, qreal width) const
+    {
+        layout.setText(text_);
+        layout.setFont(font());
+        QTextOption option;
+        option.setWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);  // names without spaces
+        layout.setTextOption(option);
+        layout.beginLayout();
+        qreal height = 0;
+        qreal widest = 0;
+        for (QTextLine line = layout.createLine(); line.isValid(); line = layout.createLine()) {
+            line.setLineWidth(width);
+            line.setPosition(QPointF(0, height));
+            height += line.height();
+            widest = std::max(widest, line.naturalTextWidth());
+        }
+        layout.endLayout();
+        return {widest, height};
+    }
+
+    void Done()
+    {
+        if (!stopped_ && on_done) {
+            on_done();
+        }
+    }
+
+    QString text_;
+    ToastStack::Lifetime lifetime_ = ToastStack::Lifetime::Timed;
+    QTimer timer_;
+    QGraphicsOpacityEffect* opacity_ = nullptr;
+    QPropertyAnimation* fade_ = nullptr;
+    bool pressed_ = false;
+    bool stopped_ = false;
+};
+
+ToastStack::ToastStack(QWidget* anchor, QObject* parent) : QObject(parent), anchor_(anchor)
+{
+    anchor->installEventFilter(this);
+}
+
+ToastStack::~ToastStack()
+{
+    // Deleted with their parent when it goes first (each leaves the list as
+    // it is destroyed); otherwise here.
+    const QList<Toast*> toasts = toasts_;
+    toasts_.clear();
+    qDeleteAll(toasts);
+}
+
+void ToastStack::Show(const QString& text, Lifetime lifetime)
+{
+    if (anchor_ == nullptr || anchor_->parentWidget() == nullptr || text.isEmpty()) {
+        return;
+    }
+    if (Toast* shown = Find(text)) {
+        shown->Start(lifetime, timed_ms_);  // not twice: in its place, its time over
+        return;
+    }
+    auto* toast = new Toast(text, anchor_->parentWidget());
+    toast->on_done = [stack = QPointer<ToastStack>(this), toast] {
+        if (stack != nullptr) {
+            stack->Drop(toast);
+        }
+    };
+    connect(toast, &QObject::destroyed, this, [this, toast] { toasts_.removeOne(toast); });
+    toasts_.append(toast);
+    while (toasts_.size() > kMaxCount) {
+        Drop(toasts_.first());
+    }
+    Layout();
+    toast->show();
+    toast->raise();
+    toast->Start(lifetime, timed_ms_);
+}
+
+void ToastStack::Remove(const QString& text)
+{
+    if (Toast* toast = Find(text)) {
+        Drop(toast);
+    }
+}
+
+void ToastStack::ClearHints()
+{
+    const QList<Toast*> toasts = toasts_;
+    for (Toast* toast : toasts) {
+        if (toast->GetLifetime() != Lifetime::UntilClicked) {
+            Drop(toast);
+        }
+    }
+}
+
+QStringList ToastStack::GetTexts() const
+{
+    QStringList texts;
+    for (const Toast* toast : toasts_) {
+        texts << toast->GetText();
+    }
+    return texts;
+}
+
+QList<QWidget*> ToastStack::GetToasts() const
+{
+    QList<QWidget*> toasts;
+    for (Toast* toast : toasts_) {
+        toasts << toast;
+    }
+    return toasts;
+}
+
+int ToastStack::GetRemainingMs(const QString& text) const
+{
+    const Toast* toast = Find(text);
+    return toast != nullptr ? toast->GetRemainingMs() : -1;
+}
+
+bool ToastStack::eventFilter(QObject* watched, QEvent* event)
+{
+    if (watched == anchor_ && (event->type() == QEvent::Resize || event->type() == QEvent::Move)) {
+        Layout();
+    }
+    return QObject::eventFilter(watched, event);
+}
+
+Toast* ToastStack::Find(const QString& text) const
+{
+    for (Toast* toast : toasts_) {
+        if (toast->GetText() == text) {
+            return toast;
+        }
+    }
+    return nullptr;
+}
+
+void ToastStack::Drop(Toast* toast)
+{
+    if (!toasts_.removeOne(toast)) {
+        return;  // dropped already
+    }
+    toast->Stop();
+    toast->hide();
+    toast->deleteLater();
+    Layout();
+}
+
+void ToastStack::Layout()
+{
+    if (anchor_ == nullptr) {
+        return;
+    }
+    // From the bottom-right corner up, the newest first.
+    const QRect area = anchor_->geometry();
+    const int right = area.x() + area.width() - kMargin;
+    int bottom = area.y() + area.height() - kMargin;
+    for (auto it = toasts_.crbegin(); it != toasts_.crend(); ++it) {
+        Toast* toast = *it;
+        toast->Fit(area.width() - 2 * kMargin);
+        toast->move(right - toast->width(), bottom - toast->height());
+        bottom -= toast->height() + kSpacing;
+    }
+}
+
+}  // namespace tsuzuku

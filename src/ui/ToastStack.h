@@ -1,0 +1,66 @@
+#pragma once
+
+#include <QList>
+#include <QObject>
+#include <QPointer>
+#include <QString>
+#include <QStringList>
+
+class QWidget;
+
+namespace tsuzuku {
+
+class Toast;
+
+// The hints at the bottom-right of the content (docs/milestones/
+// M9.5-keyboard.md, 提示): toasts over the bottom-right corner of an anchor
+// widget, in its parent widget, moving nothing; they follow it when it is
+// resized or moved. Several stack up, the newest at the bottom, at most
+// kMaxCount (the oldest goes). A text shown already is not shown again: that
+// one stays in its place and its time starts over. They take the mouse: a
+// click removes one, and the ones above move down.
+class ToastStack : public QObject {
+    Q_OBJECT
+
+public:
+    enum class Lifetime {
+        Timed,         // a few seconds, then it fades out
+        UntilRemoved,  // until Remove(): "Loading…" until the page is shown
+        UntilClicked,  // a notice to read: ClearHints() keeps it
+    };
+
+    static constexpr int kTimedMs = 3000;
+    static constexpr int kMaxCount = 5;
+
+    explicit ToastStack(QWidget* anchor, QObject* parent = nullptr);
+    ~ToastStack() override;
+
+    void Show(const QString& text, Lifetime lifetime = Lifetime::Timed);
+    // Nothing when it is not shown.
+    void Remove(const QString& text);
+    // The hints of a location left: all but those waiting for a click.
+    void ClearHints();
+
+    // Shown (fading out too), the oldest first.
+    QStringList GetTexts() const;
+    QList<QWidget*> GetToasts() const;
+    // Of a timed one, until it starts fading out; -1 for the others.
+    int GetRemainingMs(const QString& text) const;
+    // How long a timed one stays: kTimedMs, shorter in the tests.
+    void SetTimedMs(int ms) { timed_ms_ = ms; }
+
+protected:
+    bool eventFilter(QObject* watched, QEvent* event) override;
+
+private:
+    Toast* Find(const QString& text) const;
+    // Gone from the stack at once; deleted later (it may be in its event).
+    void Drop(Toast* toast);
+    void Layout();
+
+    QPointer<QWidget> anchor_;
+    QList<Toast*> toasts_;  // the oldest first
+    int timed_ms_ = kTimedMs;
+};
+
+}  // namespace tsuzuku
