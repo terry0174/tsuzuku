@@ -59,6 +59,7 @@ private slots:
 
     void setLocation_reportedErrors_areListedInTheOrderOfTheItems();
     void errorReported_whileShown_isAddedInItsPlace();
+    void errorReported_keepsTheRowsListedAndTheirSelection();
     void errorReported_imageTwice_isListedOnce();
     void errorReported_anotherLocation_isNotListed();
     void setLocation_namesThatCannotBeDecoded_areListedWithTheirBytes();
@@ -138,6 +139,25 @@ void TestErrorListDialog::errorReported_whileShown_isAddedInItsPlace()
     QTRY_COMPARE(dialog_->GetCount(), 2);
     QCOMPARE(Names(), (QStringList{QStringLiteral("001.jpg"), QStringLiteral("003.jpg")}));
     QCOMPARE(count.last().first().toInt(), 2);
+}
+
+void TestErrorListDialog::errorReported_keepsTheRowsListedAndTheirSelection()
+{
+    // Added in its place: the rows listed stay as they are (a folder may
+    // have thousands of errors, each reported on its own).
+    dialog_->SetLocation(VfsPath{kFolder, QString()}, items_, std::nullopt);
+    errors_->Report(DecodeError(QStringLiteral("003.jpg")));
+    QTRY_COMPARE(dialog_->GetCount(), 1);
+    QTreeWidgetItem* listed = Tree()->topLevelItem(0);
+    listed->setData(0, Qt::UserRole, QStringLiteral("listed"));
+    listed->setSelected(true);
+
+    errors_->Report(DecodeError(QStringLiteral("001.jpg")));
+
+    QTRY_COMPARE(dialog_->GetCount(), 2);
+    QCOMPARE(Tree()->topLevelItem(1)->data(0, Qt::UserRole).toString(), QStringLiteral("listed"));
+    QVERIFY(Tree()->topLevelItem(1)->isSelected());
+    QVERIFY(!Tree()->topLevelItem(0)->isSelected());
 }
 
 void TestErrorListDialog::errorReported_imageTwice_isListedOnce()

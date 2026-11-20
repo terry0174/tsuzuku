@@ -94,12 +94,13 @@ ErrorListDialog::ErrorListDialog(ErrorCenter& errors, QWidget* parent)
     layout->addWidget(buttons);
 
     connect(&errors_, &ErrorCenter::ErrorReported, this, &ErrorListDialog::OnErrorReported);
-    UpdateView();
+    UpdateView({});
 }
 
 void ErrorListDialog::SetLocation(const VfsPath& location, const QList<VfsNode>& items,
                                   const std::optional<VfsError>& error)
 {
+    const QSet<VfsPath> selected = GetSelectedPaths();  // the same location listed again
     location_ = location;
     checked_ = 0;
     to_check_ = 0;
@@ -110,6 +111,7 @@ void ErrorListDialog::SetLocation(const VfsPath& location, const QList<VfsNode>&
         names_.insert(items[i].path, items[i].name);
     }
     rows_.clear();
+    failed_.clear();
     if (error) {
         Row row;
         row.path = location;
@@ -142,9 +144,11 @@ void ErrorListDialog::SetLocation(const VfsPath& location, const QList<VfsNode>&
         AddRow(row);
     }
     for (const LoadError& reported : errors_.GetErrors()) {
-        OnErrorReported(reported);
+        if (IsHere(reported)) {
+            AddRow(RowOf(reported));
+        }
     }
-    UpdateView();
+    UpdateView(selected);
 }
 
 QString ErrorListDialog::GetText(bool selected_only) const
@@ -166,17 +170,26 @@ QString ErrorListDialog::GetText(bool selected_only) const
 
 void ErrorListDialog::OnErrorReported(const LoadError& error)
 {
+    if (!IsHere(error)) {
+        return;
+    }
+    // In its place, the rows listed as they are: thousands may come one by
+    // one (a folder of broken files).
+    const qsizetype row = AddRow(RowOf(error));
+    if (row < 0) {
+        return;
+    }
+    tree_->insertTopLevelItem(static_cast<int>(row), MakeItem(rows_.at(row)));
+    UpdateSummary();
+    emit CountChanged(GetCount());
+}
+
+bool ErrorListDialog::IsHere(const LoadError& error) const
+{
     // Only the items of the location: the errors of another one are gone
     // from the ErrorCenter, and so are their signals.
     const std::optional<VfsPath> parent = error.path.GetParent();
-    if (location_.host.isEmpty() || !parent || !IsSameLocation(*parent, location_)) {
-        return;
-    }
-    const qsizetype before = rows_.size();
-    AddRow(RowOf(error));
-    if (rows_.size() != before) {
-        UpdateView();
-    }
+    return !location_.host.isEmpty() && parent && IsSameLocation(*parent, location_);
 }
 
 ErrorListDialog::Row ErrorListDialog::RowOf(const LoadError& error) const
@@ -214,37 +227,51 @@ ErrorListDialog::Row ErrorListDialog::RowOf(const LoadError& error) const
     return row;
 }
 
-void ErrorListDialog::AddRow(Row row)
+qsizetype ErrorListDialog::AddRow(Row row)
 {
-    // Once per item and kind: a page fails in the preview mode as its
-    // thumbnail did.
-    for (const Row& listed : rows_) {
-        if (listed.path == row.path && listed.name_row == row.name_row) {
-            return;
+    // Once per item: a page fails in the preview mode as its thumbnail did.
+    if (!row.name_row) {
+        if (failed_.contains(row.path)) {
+            return -1;
         }
+        failed_.insert(row.path);
     }
     const auto place =
         std::upper_bound(rows_.begin(), rows_.end(), row,
                          [](const Row& a, const Row& b) { return a.order < b.order; });
+    const qsizetype index = place - rows_.begin();
     rows_.insert(place, std::move(row));
+    return index;
 }
 
-void ErrorListDialog::UpdateView()
+QTreeWidgetItem* ErrorListDialog::MakeItem(const Row& row)
+{
+    auto* item = new QTreeWidgetItem({row.name, row.reason, row.format, row.message});
+    item->setToolTip(0, row.path.ToDisplayString());
+    return item;
+}
+
+QSet<VfsPath> ErrorListDialog::GetSelectedPaths() const
+{
+    QSet<VfsPath> paths;
+    for (QTreeWidgetItem* item : tree_->selectedItems()) {
+        const int row = tree_->indexOfTopLevelItem(item);
+        if (row >= 0 && row < rows_.size()) {
+            paths.insert(rows_.at(row).path);
+        }
+    }
+    return paths;
+}
+
+void ErrorListDialog::UpdateView(const QSet<VfsPath>& selected)
 {
     setWindowTitle(location_.host.isEmpty() ? tr("Error List")
                                             : tr("Error List - %1").arg(location_.GetName()));
     UpdateSummary();
-    QList<VfsPath> selected;
-    for (QTreeWidgetItem* item : tree_->selectedItems()) {
-        const int row = tree_->indexOfTopLevelItem(item);
-        if (row >= 0 && row < rows_.size()) {
-            selected << rows_[row].path;
-        }
-    }
     tree_->clear();
-    for (const Row& row : rows_) {
-        auto* item = new QTreeWidgetItem(tree_, {row.name, row.reason, row.format, row.message});
-        item->setToolTip(0, row.path.ToDisplayString());
+    for (const Row& row : std::as_const(rows_)) {
+        QTreeWidgetItem* item = MakeItem(row);
+        tree_->addTopLevelItem(item);
         if (selected.contains(row.path)) {
             item->setSelected(true);
         }

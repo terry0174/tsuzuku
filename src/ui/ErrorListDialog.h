@@ -3,6 +3,7 @@
 #include <QDialog>
 #include <QHash>
 #include <QList>
+#include <QSet>
 #include <QString>
 
 #include <optional>
@@ -15,6 +16,7 @@
 class QLabel;
 class QTextEdit;
 class QTreeWidget;
+class QTreeWidgetItem;
 
 namespace tsuzuku {
 
@@ -77,11 +79,18 @@ private:
     };
 
     void OnErrorReported(const LoadError& error);
-    // Adds row in the order of the items, unless the list has it already.
-    void AddRow(Row row);
+    // Whether error is of an item of the location.
+    bool IsHere(const LoadError& error) const;
+    // Adds row in the order of the items, unless the list has an error of
+    // its item already (the names that cannot be decoded are listed once,
+    // by SetLocation()): where it went, or -1.
+    qsizetype AddRow(Row row);
     Row RowOf(const LoadError& error) const;
-    // Shows the rows again, and the count.
-    void UpdateView();
+    static QTreeWidgetItem* MakeItem(const Row& row);
+    // The paths of the rows selected.
+    QSet<VfsPath> GetSelectedPaths() const;
+    // Shows all the rows again, with those of selected selected, and the count.
+    void UpdateView(const QSet<VfsPath>& selected);
     // The count, and how far the check is.
     void UpdateSummary();
     void ShowDetails();
@@ -90,8 +99,9 @@ private:
     VfsPath location_;
     QHash<VfsPath, int> order_;      // the items' places
     QHash<VfsPath, QString> names_;  // the items' names as shown
-    QList<Row> rows_;
-    int checked_ = 0;  // SetProgress()
+    QList<Row> rows_;                // as the tree lists them
+    QSet<VfsPath> failed_;           // the items with an error row
+    int checked_ = 0;                // SetProgress()
     int to_check_ = 0;
     QLabel* summary_ = nullptr;
     QTreeWidget* tree_ = nullptr;
