@@ -51,6 +51,7 @@
 #include "ui/DebugOverlay.h"
 #include "ui/ElidedLabel.h"
 #include "ui/FileActions.h"
+#include "ui/ImageInfoDialog.h"
 #include "ui/MainWindow.h"
 #include "ui/PageSliderPreview.h"
 #include "ui/PreviewPanel.h"
@@ -255,6 +256,9 @@ private slots:
     void historyMenu_clear_forgetsTheEntries();
     void thumbnails_bookReadLast_showsThePageReadTo();
     void toasts_folderNoLongerInItsParent_saysSoInBothModes();
+    void imageInfo_ctrlI_showsTheCurrentImageAndFollowsIt();
+    void imageInfo_action_isForImagesAndInTheMenus();
+    void imageInfo_pageInAnArchive_showsTheArchiveAndThePathInIt();
 
 private:
     // The Reading History menu as it is when opened (docs/milestones/
@@ -2403,13 +2407,15 @@ void TestMainWindow::previewMode_wheelOverThePageSlider_turnsThePages()
 void TestMainWindow::menus_thumbnailMode_showItsItemsOnly()
 {
     // docs/milestones/M7-preview-mode.md, 圖 7: the modes and the full screen
-    // are new; the preview mode's items are not shown.
+    // are new; the preview mode's items are not shown. The image information
+    // since M10 (docs/milestones/M10-progress-diagnostics.md, 圖 4).
     MainWindow window(*settings_, paths_);
-    QCOMPARE(ShownItems(Menu(window, "menuFile")),
-             (QStringList{"action_global_open_file", "action_global_open_folder",
-                          "action_global_open_externally", "action_global_show_in_explorer",
-                          "action_global_move_to_trash", "action_global_rename",
-                          "action_global_settings", "action_global_quit"}));
+    QCOMPARE(
+        ShownItems(Menu(window, "menuFile")),
+        (QStringList{
+            "action_global_open_file", "action_global_open_folder", "action_global_open_externally",
+            "action_global_show_in_explorer", "action_global_move_to_trash", "action_global_rename",
+            "action_global_show_image_info", "action_global_settings", "action_global_quit"}));
     QCOMPARE(ShownItems(Menu(window, "menuEdit")),
              (QStringList{"action_global_undo", "action_global_cut", "action_global_copy",
                           "action_global_paste", "action_global_copy_image",
@@ -2432,7 +2438,8 @@ void TestMainWindow::menus_previewMode_showItsItemsOnly()
     QCOMPARE(ShownItems(Menu(window, "menuFile")),
              (QStringList{"action_global_open_file", "action_global_open_folder",
                           "action_global_show_in_explorer", "action_global_move_to_trash",
-                          "action_global_settings", "action_global_quit"}));
+                          "action_global_show_image_info", "action_global_settings",
+                          "action_global_quit"}));
     QCOMPARE(ShownItems(Menu(window, "menuEdit")),
              (QStringList{"action_global_undo", "action_global_copy_image"}));
     QCOMPARE(
@@ -2524,15 +2531,17 @@ void TestMainWindow::displayModeMenu_followsAndSetsTheDisplayMode()
 
 void TestMainWindow::previewContextMenu_hasTheViewingItems()
 {
-    // docs/milestones/M7-preview-mode.md, 圖 7.
+    // docs/milestones/M7-preview-mode.md, 圖 7; the image information since
+    // M10 (docs/milestones/M10-progress-diagnostics.md, 圖 4).
     MainWindow window(*settings_, paths_);
     EnterPreviewAt(window, 2);
     const std::unique_ptr<QMenu> menu(window.CreatePreviewContextMenu());
-    QCOMPARE(ShownItems(menu.get()),
-             (QStringList{"action_preview_mode_next_image", "action_preview_mode_previous_image",
-                          "menuDisplayMode", "action_global_toggle_fullscreen",
-                          "actionBackToThumbnails", "action_global_show_in_explorer",
-                          "action_global_copy_image", "action_global_move_to_trash"}));
+    QCOMPARE(
+        ShownItems(menu.get()),
+        (QStringList{"action_preview_mode_next_image", "action_preview_mode_previous_image",
+                     "menuDisplayMode", "action_global_toggle_fullscreen", "actionBackToThumbnails",
+                     "action_global_show_in_explorer", "action_global_copy_image",
+                     "action_global_show_image_info", "action_global_move_to_trash"}));
     Action(window, "actionBackToThumbnails")->trigger();
     QVERIFY(!window.IsPreviewMode());
 }
@@ -3766,6 +3775,105 @@ void TestMainWindow::toasts_folderNoLongerInItsParent_saysSoInBothModes()
     window.findChild<ToastStack*>()->ClearHints();
     Preview(window)->NextFolder();
     QTRY_COMPARE(Toasts(window), QStringList{expected});
+}
+
+void TestMainWindow::imageInfo_ctrlI_showsTheCurrentImageAndFollowsIt()
+{
+    // docs/milestones/M10-progress-diagnostics.md, 圖片資訊: the current item
+    // of the thumbnails, the page in the preview mode; it follows them.
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    QVERIFY(QDir().mkpath(album + QStringLiteral("/子資料夾")));
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    NavigateAndWait(window, album);
+    ShowWithFocusInList(window);
+    List(window)->setCurrentIndex(List(window)->model()->index(1, 0));  // 001.png
+    const auto name_shown = [&window](const QString& name) {
+        auto* dialog = window.findChild<ImageInfoDialog*>();
+        if (dialog == nullptr) {
+            return false;
+        }
+        return !dialog->IsLoading() &&
+               dialog->GetText().startsWith(QStringLiteral("Name: %1\n").arg(name));
+    };
+
+    Action(window, "action_global_show_image_info")->trigger();
+
+    auto* dialog = window.findChild<ImageInfoDialog*>();
+    QVERIFY(dialog != nullptr);
+    QVERIFY(dialog->isVisible());
+    QVERIFY(!dialog->isModal());
+    QTRY_VERIFY(name_shown(QStringLiteral("001.png")));
+    List(window)->setCurrentIndex(List(window)->model()->index(2, 0));
+    QTRY_VERIFY(name_shown(QStringLiteral("002.png")));
+    List(window)->setCurrentIndex(List(window)->model()->index(0, 0));  // the folder
+    QCOMPARE(dialog->GetText(), QStringLiteral("The current item is not an image"));
+
+    // The preview mode: its page, as it is turned.
+    QSignalSpy finished(&window, &MainWindow::LoadingFinished);
+    window.OpenPaths({album + QStringLiteral("/001.png")});
+    QVERIFY(finished.wait());
+    QTRY_VERIFY(name_shown(QStringLiteral("001.png")));
+    QVERIFY(dialog->GetText().contains(QStringLiteral("File size: ")));  // once listed
+    Preview(window)->NextPage();
+    QTRY_VERIFY(name_shown(QStringLiteral("002.png")));
+
+    // Closed, it follows nothing; shown again, the image now.
+    dialog->close();
+    Preview(window)->PreviousPage();
+    Action(window, "action_global_show_image_info")->trigger();
+    QTRY_VERIFY(name_shown(QStringLiteral("001.png")));
+}
+
+void TestMainWindow::imageInfo_action_isForImagesAndInTheMenus()
+{
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png")});
+    QVERIFY(QDir().mkpath(album + QStringLiteral("/子資料夾")));
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    NavigateAndWait(window, album);
+    QAction* action = Action(window, "action_global_show_image_info");
+    QCOMPARE(action->shortcut(), QKeySequence(QStringLiteral("Ctrl+I")));
+
+    List(window)->setCurrentIndex(List(window)->model()->index(0, 0));  // the folder
+    QVERIFY(!action->isEnabled());
+    List(window)->setCurrentIndex(List(window)->model()->index(1, 0));  // 001.png
+    QVERIFY(action->isEnabled());
+
+    // docs/milestones/M10-progress-diagnostics.md, 圖 4.
+    QVERIFY(Menu(window, "menuFile")->actions().contains(action));
+    const std::unique_ptr<QMenu> on_item(window.CreateContextMenu(true));
+    QCOMPARE(on_item->actions().last(), action);
+    const std::unique_ptr<QMenu> preview(window.CreatePreviewContextMenu());
+    QVERIFY(preview->actions().contains(action));
+}
+
+void TestMainWindow::imageInfo_pageInAnArchive_showsTheArchiveAndThePathInIt()
+{
+    const QString archive = Data(QStringLiteral("第01卷.zip"));
+    QFile image(TestImagePath(QStringLiteral("png/rgb.png")));
+    QVERIFY(image.open(QIODevice::ReadOnly));
+    QFile file(archive);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    file.write(test::WriteZip({test::ZipEntry{.name = "001.png", .data = image.readAll()}}));
+    file.close();
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    QSignalSpy finished(&window, &MainWindow::LoadingFinished);
+    window.OpenPaths({archive + QStringLiteral("/001.png")});
+    QVERIFY(finished.wait());
+
+    Action(window, "action_global_show_image_info")->trigger();
+
+    auto* dialog = window.findChild<ImageInfoDialog*>();
+    QTRY_VERIFY(!dialog->IsLoading());
+    const QString location = VfsPath{archive, QStringLiteral("001.png")}.ToDisplayString();
+    QVERIFY2(dialog->GetText().contains(QStringLiteral("Location: ") + location),
+             qPrintable(dialog->GetText()));
+    QVERIFY2(dialog->GetText().contains(QStringLiteral("Format: PNG")),
+             qPrintable(dialog->GetText()));
 }
 
 }  // namespace tsuzuku

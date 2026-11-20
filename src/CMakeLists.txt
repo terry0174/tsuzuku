@@ -162,6 +162,8 @@ qt_add_library(tsuzuku_ui STATIC
     ui/FileProgressDialog.h
     ui/Icons.cpp
     ui/Icons.h
+    ui/ImageInfoDialog.cpp
+    ui/ImageInfoDialog.h
     ui/MainWindow.cpp
     ui/MainWindow.h
     ui/PageSlider.cpp

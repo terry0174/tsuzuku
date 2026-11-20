@@ -31,6 +31,7 @@ namespace tsuzuku {
 class AppPaths;
 class ElidedLabel;
 class FileActions;
+class ImageInfoDialog;
 class IFileActionsUi;
 class IFileClipboard;
 class IFileSystemShell;
@@ -170,6 +171,15 @@ private:
     // The thumbnails mark the book read last, the first entry of the
     // reading history, with the page read to.
     void UpdateLastRead();
+    // The image the image information is about (docs/milestones/
+    // M10-progress-diagnostics.md, 圖片資訊): the page in the preview mode,
+    // the current item of the thumbnail view; none when that is not an image.
+    std::optional<VfsNode> GetCurrentImage() const;
+    // Ctrl+I: the image information about the current image, in its window.
+    void ShowImageInfo();
+    // The current image may have changed: the window, while open, follows it,
+    // and the action is there only for an image.
+    void UpdateImageInfo();
     // The Reading History menu (docs/milestones/M10-progress-diagnostics.md,
     // 圖 4), made again each time it opens: the entries, newest first, with
     // the page read to, and the item that clears them.
@@ -354,6 +364,8 @@ private:
     QAction* show_filenames_ = nullptr;
     QAction* debug_overlay_ = nullptr;  // F12, shown in the preview mode
     QMenu* history_menu_ = nullptr;
+    QAction* image_info_action_ = nullptr;   // Ctrl+I
+    ImageInfoDialog* image_info_ = nullptr;  // made the first time
     QTimer save_timer_;
 };
 

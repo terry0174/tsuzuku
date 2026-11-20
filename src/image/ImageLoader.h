@@ -31,7 +31,12 @@ struct LoadedImage {
     int frame_count = 1;  // more than 1 for animations, which show their first frame until M12
     QString color_space;  // the colours of the file, e.g. "sRGB" or "Display P3"
     bool color_converted = false;  // converted from color_space to sRGB
-    QStringList warnings;          // e.g. a truncated file, or an extension of another format
+    // Where color_space comes from: an ICC profile in the file; what the
+    // format declares (AVIF's CICP codes, the profile Qt read from a TIFF);
+    // the decoder, which gave sRGB itself (libjxl); or nothing, taken as sRGB.
+    enum class ColorSource { None, IccProfile, Declared, Decoder };
+    ColorSource color_source = ColorSource::None;
+    QStringList warnings;  // e.g. a truncated file, or an extension of another format
     // What the decoder produced, upright: smaller than the image when JPEG
     // and WebP decode a thumbnail smaller.
     QSize decoded_size;

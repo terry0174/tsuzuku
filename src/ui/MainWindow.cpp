@@ -50,6 +50,7 @@
 #include "ui/ErrorText.h"
 #include "ui/FileActions.h"
 #include "ui/Icons.h"
+#include "ui/ImageInfoDialog.h"
 #include "ui/PageSlider.h"
 #include "ui/PageSliderPreview.h"
 #include "ui/PreviewPanel.h"
@@ -288,6 +289,7 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     // Shown, or its place known once the folder is listed (an image opened).
     connect(preview_, &PreviewPanel::PageShown, this, &MainWindow::RecordPage);
     connect(preview_, &PreviewPanel::PageChanged, this, &MainWindow::RecordPage);
+    connect(preview_, &PreviewPanel::PageChanged, this, &MainWindow::UpdateImageInfo);
     connect(preview_, &PreviewPanel::PageFailed, this,
             [this](const LoadError& error) { errors_.Report(error); });
     connect(preview_, &PreviewPanel::ContextMenuRequested, this, [this](const QPoint& global_pos) {
@@ -316,6 +318,7 @@ MainWindow::~MainWindow()
     // the thumbnail service when hidden (as a shown window is, when deleted).
     delete views_;
     delete slider_thumbnails_;
+    delete image_info_;  // its loading uses the scheduler, a member that goes first
 }
 
 bool MainWindow::IsLoading() const
@@ -669,6 +672,8 @@ void MainWindow::CreateActions()
         settings_.SetShowDebugOverlay(show);
         ScheduleSave();
     });
+    image_info_action_ = make(KeyAction::ShowImageInfo, tr("Image &Information…"));
+    connect(image_info_action_, &QAction::triggered, this, &MainWindow::ShowImageInfo);
     back_to_thumbnails_ =
         new QAction(tr("Back to &Thumbnails") + u'\t' +
                         QKeySequence(Qt::Key_Escape).toString(QKeySequence::NativeText),
@@ -741,6 +746,7 @@ void MainWindow::CreateMenus()
     file_menu->addSeparator();
     file_menu->addAction(file_actions_->GetAction(KeyAction::MoveToTrash));
     file_menu->addAction(file_actions_->GetAction(KeyAction::Rename));
+    file_menu->addAction(image_info_action_);  // docs/milestones/M10-progress-diagnostics.md, 圖 4
     // The preview mode works on the image shown: there is nothing to open
     // with another program or rename (docs/milestones/M7-preview-mode.md, 圖 7).
     thumbnail_only_ << file_actions_->GetAction(KeyAction::OpenExternally)
@@ -1114,6 +1120,7 @@ void MainWindow::StartGoingToPage()
 
 void MainWindow::UpdateModeWidgets()
 {
+    UpdateImageInfo();  // the page, or the current item
     const bool preview = IsPreviewMode();
     preview_mode_->setChecked(preview);
     thumbnail_mode_->setChecked(!preview);
@@ -1293,6 +1300,7 @@ void MainWindow::OnItemsReady()
 
 void MainWindow::OnSelectionChanged()
 {
+    UpdateImageInfo();  // the current item may be another
     selected_image_.reset();
     const ThumbnailPanel::SelectionSummary selected = thumbnails_->GetSelectionSummary();
     if (selected.count == 0) {
@@ -1447,6 +1455,53 @@ void MainWindow::UpdateLastRead()
     thumbnails_->SetLastRead(entries.isEmpty() ? std::nullopt : std::optional(entries.first()));
 }
 
+std::optional<VfsNode> MainWindow::GetCurrentImage() const
+{
+    if (!IsPreviewMode()) {
+        const VfsNode* current = thumbnails_->GetCurrentNode();
+        return current != nullptr && current->kind == NodeKind::Image ? std::optional(*current)
+                                                                      : std::nullopt;
+    }
+    if (const int index = preview_->GetPageIndex(); index >= 0) {
+        return preview_->GetPages().at(index);
+    }
+    const VfsPath page = preview_->GetPagePath();
+    if (page.host.isEmpty()) {
+        return std::nullopt;
+    }
+    // Opened before its folder is listed: its size and date come with the
+    // listing (UpdateImageInfo() again).
+    VfsNode node;
+    node.path = page;
+    node.name = page.GetName();
+    node.kind = NodeKind::Image;
+    return node;
+}
+
+void MainWindow::ShowImageInfo()
+{
+    if (image_info_ == nullptr) {
+        image_info_ = new ImageInfoDialog(image_loader_, *scheduler_, this);
+        image_info_->setObjectName(QStringLiteral("imageInfoDialog"));
+    }
+    image_info_->SetImage(GetCurrentImage());
+    image_info_->show();
+    image_info_->raise();
+    image_info_->activateWindow();
+}
+
+void MainWindow::UpdateImageInfo()
+{
+    if (image_info_action_ == nullptr) {
+        return;  // still being made
+    }
+    const std::optional<VfsNode> image = GetCurrentImage();
+    image_info_action_->setEnabled(image.has_value());
+    if (image_info_ != nullptr && image_info_->isVisible()) {
+        image_info_->SetImage(image);
+    }
+}
+
 void MainWindow::UpdateHistoryMenu()
 {
     history_menu_->clear();
@@ -1547,6 +1602,8 @@ QMenu* MainWindow::CreateContextMenu(bool on_item)
         menu->addSeparator();
         menu->addAction(file_actions_->GetAction(KeyAction::MoveToTrash));
         menu->addAction(file_actions_->GetAction(KeyAction::Rename));
+        menu->addSeparator();
+        menu->addAction(image_info_action_);
         return menu;
     }
     menu->addAction(file_actions_->GetAction(KeyAction::Paste));
@@ -1580,6 +1637,7 @@ QMenu* MainWindow::CreatePreviewContextMenu()
     menu->addSeparator();
     menu->addAction(file_actions_->GetAction(KeyAction::ShowInExplorer));
     menu->addAction(file_actions_->GetAction(KeyAction::CopyImage));
+    menu->addAction(image_info_action_);
     menu->addSeparator();
     menu->addAction(file_actions_->GetAction(KeyAction::MoveToTrash));
     return menu;

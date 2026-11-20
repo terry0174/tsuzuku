@@ -223,7 +223,12 @@ std::optional<LoadedImage> ImageLoader::Decode(const VfsPath& path, QByteArrayVi
         image = std::move(decoded->image);
         image.setColorSpace(QColorSpace::SRgb);
         loaded.color_space = QStringLiteral("sRGB");
+        loaded.color_source = LoadedImage::ColorSource::Decoder;
     } else {
+        loaded.color_source = !decoded->icc_profile.isEmpty() ? LoadedImage::ColorSource::IccProfile
+                              : decoded->declared_color_space.isValid()
+                                  ? LoadedImage::ColorSource::Declared
+                                  : LoadedImage::ColorSource::None;
         ColorConversion conversion = ConvertToSrgb(std::move(decoded->image), decoded->icc_profile,
                                                    decoded->declared_color_space);
         image = std::move(conversion.image);

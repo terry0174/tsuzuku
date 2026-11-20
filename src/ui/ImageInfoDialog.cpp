@@ -1,0 +1,264 @@
+#include "ui/ImageInfoDialog.h"
+
+#include <QClipboard>
+#include <QDialogButtonBox>
+#include <QFileInfo>
+#include <QGuiApplication>
+#include <QHideEvent>
+#include <QLocale>
+#include <QPushButton>
+#include <QTextEdit>
+#include <QTextOption>
+#include <QVBoxLayout>
+
+#include "image/FormatSniffer.h"
+#include "image/ImageLoader.h"
+#include "image/Orientation.h"
+#include "ui/Appearance.h"
+#include "ui/ErrorText.h"
+#include "ui/Theme.h"
+
+namespace tsuzuku {
+
+namespace {
+
+// How the image is stored, turned and mirrored to be upright.
+QString OrientationText(Orientation orientation)
+{
+    switch (orientation) {
+        case Orientation::Normal:
+            return ImageInfoDialog::tr("Normal");
+        case Orientation::FlipHorizontal:
+            return ImageInfoDialog::tr("Mirrored left to right");
+        case Orientation::Rotate180:
+            return ImageInfoDialog::tr("Turned 180°");
+        case Orientation::FlipVertical:
+            return ImageInfoDialog::tr("Mirrored top to bottom");
+        case Orientation::Transpose:
+            return ImageInfoDialog::tr("Mirrored along the top-left to bottom-right diagonal");
+        case Orientation::Rotate90:
+            return ImageInfoDialog::tr("Turned 90° clockwise");
+        case Orientation::Transverse:
+            return ImageInfoDialog::tr("Mirrored along the top-right to bottom-left diagonal");
+        case Orientation::Rotate270:
+            return ImageInfoDialog::tr("Turned 90° counterclockwise");
+    }
+    return QString();
+}
+
+// The colours of the file, where that comes from, and whether they were
+// converted to sRGB.
+QString ColoursText(const LoadedImage& image)
+{
+    QString text;
+    switch (image.color_source) {
+        case LoadedImage::ColorSource::None:
+            return ImageInfoDialog::tr("Not given: taken as sRGB");
+        case LoadedImage::ColorSource::Decoder:
+            return ImageInfoDialog::tr("Converted to sRGB by the decoder");
+        case LoadedImage::ColorSource::IccProfile:
+            text = ImageInfoDialog::tr("%1 (ICC profile)").arg(image.color_space);
+            break;
+        case LoadedImage::ColorSource::Declared:
+            text = ImageInfoDialog::tr("%1 (declared by the format)").arg(image.color_space);
+            break;
+    }
+    return image.color_converted ? ImageInfoDialog::tr("%1, converted to sRGB").arg(text) : text;
+}
+
+QString StageText(LoadError::Stage stage)
+{
+    switch (stage) {
+        case LoadError::Stage::Read:
+            return ImageInfoDialog::tr("Reading");
+        case LoadError::Stage::Decode:
+            return ImageInfoDialog::tr("Decoding");
+        case LoadError::Stage::Scale:
+            return ImageInfoDialog::tr("Scaling");
+    }
+    return QString();
+}
+
+}  // namespace
+
+ImageInfoDialog::ImageInfoDialog(const ImageLoader& loader, TaskScheduler& scheduler,
+                                 QWidget* parent)
+    : QDialog(parent), loader_(loader, scheduler)
+{
+    resize(560, 440);
+    info_ = new QTextEdit(this);
+    info_->setObjectName(QStringLiteral("info"));
+    info_->setReadOnly(true);
+    // Long paths break anywhere rather than widen the window.
+    info_->setWordWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
+
+    auto* buttons = new QDialogButtonBox(this);
+    QPushButton* copy = buttons->addButton(tr("&Copy"), QDialogButtonBox::ActionRole);
+    copy->setObjectName(QStringLiteral("copyButton"));
+    QPushButton* close = buttons->addButton(tr("Close"), QDialogButtonBox::RejectRole);
+    close->setObjectName(QStringLiteral("closeButton"));
+    close->setDefault(true);
+    connect(copy, &QPushButton::clicked, this, &ImageInfoDialog::OnCopy);
+    connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
+    connect(&loader_, &PageLoader::OriginalLoaded, this, &ImageInfoDialog::OnLoaded);
+
+    auto* layout = new QVBoxLayout(this);
+    layout->addWidget(info_, 1);
+    layout->addWidget(buttons);
+    ShowRows();
+}
+
+void ImageInfoDialog::SetImage(const std::optional<VfsNode>& image)
+{
+    const bool same = image && image_ && image->path == image_->path;
+    image_ = image;
+    if (!same) {
+        loaded_ = false;
+        facts_.clear();
+        warnings_.clear();
+        if (image_) {
+            loader_.LoadOriginal(image_->path);  // drops the one asked for before
+        } else {
+            loader_.CancelOriginal();
+        }
+    }
+    ShowRows();
+}
+
+bool ImageInfoDialog::IsLoading() const
+{
+    return image_ && !loaded_;
+}
+
+QString ImageInfoDialog::GetText() const
+{
+    if (!image_) {
+        return tr("The current item is not an image");
+    }
+    QStringList lines;
+    for (const Row& row : rows_) {
+        lines << (row.first.isEmpty() ? row.second : tr("%1: %2").arg(row.first, row.second));
+    }
+    if (!warnings_.isEmpty()) {
+        lines << tr("Warnings:");
+        for (const QString& warning : warnings_) {
+            lines << QStringLiteral("  ") + warning;
+        }
+    }
+    return lines.join(u'\n');
+}
+
+void ImageInfoDialog::hideEvent(QHideEvent* event)
+{
+    loader_.CancelOriginal();
+    image_.reset();
+    loaded_ = false;
+    facts_.clear();
+    warnings_.clear();
+    QDialog::hideEvent(event);
+}
+
+void ImageInfoDialog::OnLoaded(const LoadedPage& page)
+{
+    if (!image_ || page.path != image_->path) {
+        return;  // another image was given since
+    }
+    loaded_ = true;
+    facts_.clear();
+    warnings_.clear();
+    if (page.image) {
+        const LoadedImage& image = *page.image;
+        const QString format = FormatName(image.format);
+        const QString suffix = QFileInfo(image_->path.GetName()).suffix();
+        facts_ << Row{tr("Format"), suffix.isEmpty() || MatchesExtension(image.format, suffix)
+                                        ? format
+                                        : tr("%1 (the extension is .%2)").arg(format, suffix)};
+        facts_ << Row{tr("Size"),
+                      tr("%1 × %2 pixels").arg(page.size.width()).arg(page.size.height())};
+        if (image.frame_count > 1) {
+            facts_ << Row{tr("Frames"), QString::number(image.frame_count)};
+        }
+        facts_ << Row{tr("Bit depth"), tr("%1 bits per channel").arg(image.bit_depth)};
+        facts_ << Row{tr("Colours"), ColoursText(image)};
+        facts_ << Row{tr("Orientation"), OrientationText(image.orientation)};
+        facts_ << Row{tr("Decoder"), image.decoder};
+        facts_ << Row{tr("Time"), tr("Read %1 ms, decode %2 ms")
+                                      .arg(page.read_ms, 0, 'f', 1)
+                                      .arg(page.decode_ms, 0, 'f', 1)};
+        warnings_ = image.warnings;
+    } else if (page.error) {
+        // As the error placeholder of the preview mode says it.
+        const LoadError& error = *page.error;
+        facts_ << Row{tr("Error"), ReasonText(error)};
+        facts_ << Row{tr("Stage"), StageText(error.stage)};
+        if (const QString text = FormatAndDecoder(error); !text.isEmpty()) {
+            facts_ << Row{tr("Format and decoder"), text};
+        }
+        if (const QString text = Detail(error); !text.isEmpty()) {
+            facts_ << Row{tr("Message"), text};
+        }
+    }
+    ShowRows();
+    emit ImageShown();
+}
+
+void ImageInfoDialog::ShowRows()
+{
+    rows_.clear();
+    if (!image_) {
+        setWindowTitle(tr("Image Information"));
+        info_->setPlainText(GetText());
+        return;
+    }
+    setWindowTitle(tr("Image Information - %1").arg(image_->name));
+    rows_ << Row{tr("Name"), image_->name};
+    rows_ << Row{tr("Location"), image_->path.ToDisplayString()};
+    const QLocale locale;
+    if (image_->size > 0) {
+        rows_ << Row{tr("File size"), tr("%1 (%2 bytes)")
+                                          .arg(locale.formattedDataSize(image_->size),
+                                               locale.toString(image_->size))};
+    }
+    if (image_->modified.isValid()) {
+        rows_ << Row{tr("Modified"),
+                     locale.toString(image_->modified.toLocalTime(), QLocale::ShortFormat)};
+    }
+    if (loaded_) {
+        rows_ << facts_;
+    } else {
+        rows_ << Row{QString(), tr("Loading…")};
+    }
+
+    // Two columns: the items in the secondary colour, their values.
+    const QString label_colour = CurrentTheme().text_secondary.name();
+    QString html = QStringLiteral("<table cellspacing=\"0\" cellpadding=\"3\">");
+    const auto add = [&html, &label_colour](const QString& label, const QString& value) {
+        html += QStringLiteral(
+                    "<tr><td valign=\"top\" style=\"color:%1; white-space:pre\">%2</td>"
+                    "<td>%3</td></tr>")
+                    .arg(label_colour, label.toHtmlEscaped(), value.toHtmlEscaped());
+    };
+    for (const Row& row : rows_) {
+        add(row.first, row.second);
+    }
+    if (!warnings_.isEmpty()) {
+        QStringList escaped;
+        for (const QString& warning : warnings_) {
+            escaped << warning.toHtmlEscaped();
+        }
+        html += QStringLiteral(
+                    "<tr><td valign=\"top\" style=\"color:%1; white-space:pre\">%2</td>"
+                    "<td>%3</td></tr>")
+                    .arg(label_colour, tr("Warnings").toHtmlEscaped(),
+                         escaped.join(QStringLiteral("<br>")));
+    }
+    html += QStringLiteral("</table>");
+    info_->setHtml(html);
+}
+
+void ImageInfoDialog::OnCopy()
+{
+    QGuiApplication::clipboard()->setText(GetText());
+}
+
+}  // namespace tsuzuku

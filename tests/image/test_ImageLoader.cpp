@@ -53,6 +53,8 @@ private slots:
     void load_turnedJpegXl_reportsTheOrientationLibjxlApplied();
     void load_profile_reportsTheConversion();
     void load_withoutProfile_isSrgb();
+    void load_colourSpace_saysWhereItComesFrom_data();
+    void load_colourSpace_saysWhereItComesFrom();
     void load_anyImage_reportsHowLongItTook();
     void load_heic_saysThatItIsNotSupported();
     void load_missingFile_failsInTheReadStage();
@@ -171,6 +173,38 @@ void TestImageLoader::load_withoutProfile_isSrgb()
     QCOMPARE(loaded->bit_depth, 8);
     QCOMPARE(loaded->frame_count, 1);
     QVERIFY(loaded->warnings.isEmpty());
+}
+
+void TestImageLoader::load_colourSpace_saysWhereItComesFrom_data()
+{
+    // For the image information (docs/milestones/M10-progress-diagnostics.md).
+    QTest::addColumn<QString>("file");
+    QTest::addColumn<int>("source");
+    QTest::addColumn<bool>("converted");
+
+    using Source = LoadedImage::ColorSource;
+    QTest::newRow("ICC profile") << QStringLiteral("jpeg/icc-display-p3.jpg")
+                                 << int(Source::IccProfile) << true;
+    QTest::newRow("AVIF's CICP") << QStringLiteral("avif/cicp-display-p3.avif")
+                                 << int(Source::Declared) << true;
+    QTest::newRow("libjxl's own") << QStringLiteral("jxl/icc-display-p3-lossy.jxl")
+                                  << int(Source::Decoder) << false;
+    QTest::newRow("none") << QStringLiteral("png/rgb.png") << int(Source::None) << false;
+}
+
+void TestImageLoader::load_colourSpace_saysWhereItComesFrom()
+{
+    QFETCH(QString, file);
+    QFETCH(int, source);
+    QFETCH(bool, converted);
+    const ImageLoader loader(*vfs_);
+    LoadError error;
+
+    const std::optional<LoadedImage> loaded = loader.Load(TestImageVfsPath(file), &error);
+
+    QVERIFY2(loaded.has_value(), qPrintable(error.message));
+    QCOMPARE(int(loaded->color_source), source);
+    QCOMPARE(loaded->color_converted, converted);
 }
 
 void TestImageLoader::load_anyImage_reportsHowLongItTook()

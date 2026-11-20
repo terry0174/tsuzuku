@@ -1,0 +1,71 @@
+#pragma once
+
+#include <QDialog>
+#include <QList>
+#include <QString>
+#include <QStringList>
+
+#include <optional>
+#include <utility>
+
+#include "image/PageLoader.h"
+#include "vfs/VfsNode.h"
+
+class QTextEdit;
+
+namespace tsuzuku {
+
+class ImageLoader;
+class TaskScheduler;
+
+// The image information (docs/milestones/M10-progress-diagnostics.md, 圖 2):
+// a window beside the main one, about the image it is given, which the main
+// window keeps as the current image (the current item of the thumbnail view,
+// or the page in the preview mode). The image is read and decoded again in the
+// background, whole, as the preview mode shows it at 100%, so that both modes
+// show the same facts and times. The text can be selected; Copy puts it all on
+// the clipboard.
+class ImageInfoDialog : public QDialog {
+    Q_OBJECT
+
+public:
+    // loader and scheduler load the images: they must outlive the dialog.
+    ImageInfoDialog(const ImageLoader& loader, TaskScheduler& scheduler, QWidget* parent = nullptr);
+
+    // The image to describe, an item as listed; none when the current item is
+    // not an image. Loaded unless it is the image described already: then
+    // only what is listed about its file (size, date) is shown again.
+    void SetImage(const std::optional<VfsNode>& image);
+
+    // The image given is being loaded.
+    bool IsLoading() const;
+
+    // What is shown, a line for each item, as Copy puts it on the clipboard.
+    QString GetText() const;
+
+signals:
+    // What the image given is like, or why it could not be loaded, is shown.
+    void ImageShown();
+
+protected:
+    // Closed: the loading stops, and the image is loaded again when shown.
+    void hideEvent(QHideEvent* event) override;
+
+private:
+    using Row = std::pair<QString, QString>;  // the item and its value
+
+    void OnLoaded(const LoadedPage& page);
+    // Shows the rows of the file, then those of the image (or a note).
+    void ShowRows();
+    void OnCopy();
+
+    PageLoader loader_;
+    std::optional<VfsNode> image_;
+    bool loaded_ = false;   // image_'s facts are known (or why they are not)
+    QList<Row> facts_;      // what loading the image told, or why it failed
+    QStringList warnings_;  // the decoder's, in English
+    QList<Row> rows_;       // shown: the file's, then facts_ (or "Loading…")
+    QTextEdit* info_ = nullptr;
+};
+
+}  // namespace tsuzuku
