@@ -114,10 +114,17 @@ QStringList LocalPaths(const QMimeData* data)
 }  // namespace
 
 MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* parent)
-    : QMainWindow(parent), settings_(settings), paths_(paths)
+    : QMainWindow(parent),
+      settings_(settings),
+      paths_(paths),
+      history_(QDir(paths.GetDataDir()).filePath(QStringLiteral("history.json")))
 {
     setWindowTitle(QStringLiteral("Tsuzuku"));
     setAcceptDrops(true);
+
+    for (const QString& warning : history_.Load().warnings) {
+        qCWarning(lcLibrary).noquote() << "Reading history:" << warning;
+    }
 
     for (const QString& warning : shortcuts_.LoadFromSettings(settings_.GetKeyboardShortcuts())) {
         qCWarning(lcUi).noquote() << "Keyboard shortcut:" << warning;
@@ -273,6 +280,9 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     connect(preview_, &PreviewPanel::NoticeEnded, toasts_, &ToastStack::Remove);
     connect(preview_, &PreviewPanel::PageChanged, this, &MainWindow::UpdateLocationField);
     connect(preview_, &PreviewPanel::PageShown, this, &MainWindow::FinishOpeningPreview);
+    // Shown, or its place known once the folder is listed (an image opened).
+    connect(preview_, &PreviewPanel::PageShown, this, &MainWindow::RecordPage);
+    connect(preview_, &PreviewPanel::PageChanged, this, &MainWindow::RecordPage);
     connect(preview_, &PreviewPanel::PageFailed, this,
             [this](const LoadError& error) { errors_.Report(error); });
     connect(preview_, &PreviewPanel::ContextMenuRequested, this, [this](const QPoint& global_pos) {
@@ -419,6 +429,7 @@ void MainWindow::closeEvent(QCloseEvent* event)
         settings_.SetLastLocation(navigator_.GetLocation());
     }
     SaveSettings();
+    history_.SaveNow();
     QMainWindow::closeEvent(event);
 }
 
@@ -1237,7 +1248,8 @@ void MainWindow::OnLocationChanged()
     page_slider_->Cancel();
     toasts_->ClearHints();
     opening_last_location_ = false;
-    errors_.Clear();  // the errors are of the location left
+    errors_.Clear();     // the errors are of the location left
+    history_.SaveNow();  // the page last seen there
     const VfsPath location = navigator_.GetLocation();
     setWindowTitle(location.host.isEmpty()
                        ? QStringLiteral("Tsuzuku")
@@ -1363,6 +1375,7 @@ void MainWindow::LeavePreview()
         return;
     }
     page_slider_->Cancel();  // left while using it: the page seen stays
+    history_.SaveNow();
     const VfsPath page = preview_->GetPagePath();
     preview_->Clear();
     const bool opening = opening_preview_;
@@ -1395,6 +1408,21 @@ void MainWindow::FinishOpeningPreview()
     if (opening_preview_ && IsPreviewMode() && !IsLoading()) {
         opening_preview_ = false;
         emit LoadingFinished();
+    }
+}
+
+void MainWindow::RecordPage()
+{
+    // Not a page asked for and still loading (the page shown stays until it
+    // is ready), nor the pages the page slider passes over, which are not
+    // asked for; a page that failed was seen all the same.
+    const int index = preview_->GetPageIndex();
+    if (!IsPreviewMode() || preview_->IsLoading() || index < 0) {
+        return;
+    }
+    const VfsPath page = preview_->GetPagePath();
+    if (const std::optional<VfsPath> folder = page.GetParent()) {
+        history_.Update(*folder, page.GetName(), index, preview_->GetPageCount());
     }
 }
 

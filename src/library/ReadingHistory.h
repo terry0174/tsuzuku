@@ -70,6 +70,10 @@ public:
     // aside, as settings.json is.
     bool Save(QString* error = nullptr);
 
+    // Writes now what changed, as Save() does, and logs why when it cannot
+    // (the location changes, the window closes).
+    void SaveNow();
+
     // A change waits to be written.
     bool IsSavePending() const { return dirty_; }
 
@@ -92,8 +96,6 @@ signals:
 private:
     // The entries changed: Changed(), and written after the save delay.
     void OnChanged();
-    // The save delay ran out: written, or why not logged.
-    void OnSaveTimeout();
 
     QString file_path_;
     QList<Entry> entries_;

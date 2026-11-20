@@ -117,6 +117,10 @@ int main(int argc, char* argv[])
     }
 
     tsuzuku::MainWindow window(application.GetSettings(), application.GetPaths());
+    if (!command_line.options.screenshot_path.isEmpty()) {
+        // The pages shown for a screenshot are not the user's reading.
+        window.GetReadingHistory().SetSaveEnabled(false);
+    }
     if (!application.GetSettingsBackupFile().isEmpty()) {
         window.ShowSettingsResetNotice(application.GetSettingsBackupFile());
     }

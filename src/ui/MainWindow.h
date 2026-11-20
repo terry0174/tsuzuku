@@ -11,6 +11,7 @@
 #include "diagnostics/ErrorCenter.h"
 #include "diagnostics/LogLevel.h"
 #include "image/ImageLoader.h"
+#include "library/ReadingHistory.h"
 #include "vfs/ArchiveBackend.h"
 #include "vfs/ContentNavigator.h"
 #include "vfs/FileSystemBackend.h"
@@ -69,6 +70,10 @@ public:
     // The load errors of the current location: the images whose thumbnails
     // failed. Cleared when the location changes or is refreshed.
     ErrorCenter& GetErrorCenter() { return errors_; }
+
+    // The folders read last in the preview mode, with their pages
+    // (docs/milestones/M10-progress-diagnostics.md, 閱讀歷史).
+    ReadingHistory& GetReadingHistory() { return history_; }
 
     // From opening a location until it is listed and the thumbnails in view
     // are made, or in the preview mode until the page is shown too
@@ -159,6 +164,9 @@ private:
     void LeavePreview();
     // The image opened in the preview mode is shown and its location listed.
     void FinishOpeningPreview();
+    // The page shown in the preview mode goes into the reading history, once
+    // its place among the pages is known.
+    void RecordPage();
     // The location field: the location, or the image in the preview mode.
     void UpdateLocationField();
     // Full screen (docs/milestones/M7-preview-mode.md, 全螢幕), or back to
@@ -263,6 +271,7 @@ private:
     std::unique_ptr<TaskScheduler> scheduler_;
     std::unique_ptr<ThumbnailService> thumbnail_service_;
     ErrorCenter errors_;
+    ReadingHistory history_;
     KeyboardShortcutManager shortcuts_;
 
     QStackedWidget* views_ = nullptr;

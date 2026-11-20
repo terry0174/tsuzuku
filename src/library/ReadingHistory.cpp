@@ -71,13 +71,13 @@ ReadingHistory::ReadingHistory(QString file_path, QObject* parent)
 {
     save_timer_.setSingleShot(true);
     save_timer_.setInterval(kSaveDelayMs);
-    connect(&save_timer_, &QTimer::timeout, this, &ReadingHistory::OnSaveTimeout);
+    connect(&save_timer_, &QTimer::timeout, this, &ReadingHistory::SaveNow);
 }
 
 ReadingHistory::~ReadingHistory()
 {
     if (dirty_) {
-        OnSaveTimeout();
+        SaveNow();
     }
 }
 
@@ -202,7 +202,7 @@ void ReadingHistory::Clear()
     }
     entries_.clear();
     OnChanged();
-    OnSaveTimeout();  // at once
+    SaveNow();
 }
 
 bool ReadingHistory::Save(QString* error)
@@ -270,7 +270,7 @@ void ReadingHistory::OnChanged()
     emit Changed();
 }
 
-void ReadingHistory::OnSaveTimeout()
+void ReadingHistory::SaveNow()
 {
     QString error;
     if (!Save(&error)) {

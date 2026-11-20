@@ -12,6 +12,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QFontMetrics>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QKeyEvent>
@@ -45,6 +46,7 @@
 #include "diagnostics/ErrorCenter.h"
 #include "image/ImageLoader.h"
 #include "image/ThumbnailService.h"
+#include "library/ReadingHistory.h"
 #include "ui/Appearance.h"
 #include "ui/DebugOverlay.h"
 #include "ui/ElidedLabel.h"
@@ -236,6 +238,12 @@ private slots:
     void debugOverlay_onInSettings_isShownInThePreviewMode();
     void cacheSettings_areAppliedAtStartAndWhileRunning();
     void pixelLimit_changed_letsThePagesKeptGo();
+    void readingHistory_pageShown_isRecordedWithItsFolder();
+    void readingHistory_openedImage_isRecordedOnceItsFolderIsListed();
+    void readingHistory_pagesTheSliderPassesOver_areNotRecorded();
+    void readingHistory_thumbnailMode_recordsNothing();
+    void readingHistory_leavingMovingOnOrClosing_writesAtOnce();
+    void readingHistory_savedBefore_isLoaded();
 
 private:
     // Shows window with the item at row of 作品A (an image) in the preview
@@ -3328,6 +3336,164 @@ void TestMainWindow::pixelLimit_changed_letsThePagesKeptGo()
     settings_->SetMaxImageMegapixels(500);
     window.ApplySettings();
     QCOMPARE(Preview(window)->GetCache().GetCount(), 0);
+}
+
+void TestMainWindow::readingHistory_pageShown_isRecordedWithItsFolder()
+{
+    // docs/milestones/M10-progress-diagnostics.md, 閱讀歷史: the page shown in
+    // the preview mode, with its folder, as the pages are turned.
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album,
+                 {QStringLiteral("001.png"), QStringLiteral("002.png"), QStringLiteral("003.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    const ReadingHistory& history = window.GetReadingHistory();
+
+    EnterPreviewIn(window, album, 1);
+
+    QCOMPARE(history.GetEntries().size(), 1);
+    const ReadingHistory::Entry& entry = history.GetEntries()[0];
+    QCOMPARE(entry.location, (VfsPath{album, QString()}));
+    QCOMPARE(entry.page_name, QStringLiteral("002.png"));
+    QCOMPARE(entry.page_index, 1);
+    QCOMPARE(entry.page_count, 3);
+
+    QSignalSpy shown(Preview(window), &PreviewPanel::PageShown);
+    Preview(window)->NextPage();
+    QVERIFY(shown.wait());
+    QCOMPARE(history.GetEntries().size(), 1);
+    QCOMPARE(history.GetEntries()[0].page_name, QStringLiteral("003.png"));
+    QCOMPARE(history.GetEntries()[0].page_index, 2);
+}
+
+void TestMainWindow::readingHistory_openedImage_isRecordedOnceItsFolderIsListed()
+{
+    // An image opened from the command line is shown before its folder is
+    // listed: its place among the pages comes then.
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    MainWindow window(*settings_, paths_);
+    QSignalSpy finished(&window, &MainWindow::LoadingFinished);
+
+    window.OpenPaths({album + QStringLiteral("/002.png")});
+    QVERIFY(finished.wait());
+
+    const QList<ReadingHistory::Entry>& entries = window.GetReadingHistory().GetEntries();
+    QCOMPARE(entries.size(), 1);
+    QCOMPARE(entries[0].location, (VfsPath{album, QString()}));
+    QCOMPARE(entries[0].page_name, QStringLiteral("002.png"));
+    QCOMPARE(entries[0].page_index, 1);
+    QCOMPARE(entries[0].page_count, 2);
+}
+
+void TestMainWindow::readingHistory_pagesTheSliderPassesOver_areNotRecorded()
+{
+    // Going to a page (Ctrl+G): the pages the handle passes over are not
+    // read; the page gone to with Enter is.
+    const QString album = Data(QStringLiteral("畫冊"));
+    QStringList names;
+    for (int i = 1; i <= 10; ++i) {
+        names << QStringLiteral("%1.png").arg(i, 3, 10, QLatin1Char('0'));
+    }
+    CreateImages(album, names);
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterPreviewIn(window, album, 0);
+    const ReadingHistory& history = window.GetReadingHistory();
+    QSlider* slider = Slider(window);
+
+    QTest::keyClick(Preview(window), Qt::Key_G, Qt::ControlModifier);
+    QVERIFY(slider->hasFocus());
+    QTest::keyClick(slider, Qt::Key_End);
+    QTest::keyClick(slider, Qt::Key_Escape);
+    QCOMPARE(history.GetEntries()[0].page_index, 0);
+
+    QSignalSpy shown(Preview(window), &PreviewPanel::PageShown);
+    QTest::keyClick(Preview(window), Qt::Key_G, Qt::ControlModifier);
+    QTest::keyClick(slider, Qt::Key_5);
+    QTest::keyClick(slider, Qt::Key_Return);
+    QVERIFY(shown.count() > 0 || shown.wait());
+    QCOMPARE(history.GetEntries()[0].page_name, QStringLiteral("005.png"));
+    QCOMPARE(history.GetEntries()[0].page_index, 4);
+}
+
+void TestMainWindow::readingHistory_thumbnailMode_recordsNothing()
+{
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    NavigateAndWait(window, album);
+    ShowWithFocusInList(window);
+    QTest::keyClick(List(window), Qt::Key_Right);
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+
+    QVERIFY(window.GetReadingHistory().GetEntries().isEmpty());
+}
+
+void TestMainWindow::readingHistory_leavingMovingOnOrClosing_writesAtOnce()
+{
+    // Written a few seconds after a page is turned, and at once when the
+    // preview mode is left, the next volume is gone to or the window closes.
+    const QString first = Data(QStringLiteral("畫冊/第1卷"));
+    const QString second = Data(QStringLiteral("畫冊/第2卷"));
+    CreateImages(first,
+                 {QStringLiteral("001.png"), QStringLiteral("002.png"), QStringLiteral("003.png")});
+    CreateImages(second, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    const QString file = paths_.GetDataDir() + QStringLiteral("/history.json");
+    // The newest entry written: its folder and page.
+    const auto written = [&file] {
+        QFile saved(file);
+        if (!saved.open(QIODevice::ReadOnly)) {
+            return QStringList();
+        }
+        const QJsonObject entry = QJsonDocument::fromJson(saved.readAll())
+                                      .object()[QStringLiteral("entries")]
+                                      .toArray()[0]
+                                      .toObject();
+        return QStringList{
+            entry[QStringLiteral("location")].toObject()[QStringLiteral("host")].toString(),
+            entry[QStringLiteral("page_name")].toString()};
+    };
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterPreviewIn(window, first, 0);
+    QVERIFY(window.GetReadingHistory().IsSavePending());
+    QVERIFY(!QFileInfo::exists(file));  // not at once
+
+    QTest::keyClick(Preview(window), Qt::Key_Escape);  // back to the thumbnails
+    QVERIFY(!window.IsPreviewMode());
+    QCOMPARE(written(), (QStringList{first, QStringLiteral("001.png")}));
+
+    EnterPreviewIn(window, first, 1);
+    QCOMPARE(written(), (QStringList{first, QStringLiteral("001.png")}));
+    QSignalSpy moved(&window.GetNavigator(), &ContentNavigator::LocationChanged);
+    QSignalSpy shown(Preview(window), &PreviewPanel::PageShown);
+    Preview(window)->NextFolder();
+    QVERIFY(moved.wait());
+    QCOMPARE(written(), (QStringList{first, QStringLiteral("002.png")}));
+
+    QVERIFY(shown.wait());  // the first page of the next volume
+    QVERIFY(window.GetReadingHistory().IsSavePending());
+    QVERIFY(window.close());
+    QCOMPARE(written(), (QStringList{second, QStringLiteral("001.png")}));
+}
+
+void TestMainWindow::readingHistory_savedBefore_isLoaded()
+{
+    const QString album = Data(QStringLiteral("畫冊"));
+    {
+        ReadingHistory history(paths_.GetDataDir() + QStringLiteral("/history.json"));
+        history.Load();
+        history.Update(VfsPath{album, QString()}, QStringLiteral("007.png"), 6, 20);
+    }
+
+    MainWindow window(*settings_, paths_);
+
+    const QList<ReadingHistory::Entry>& entries = window.GetReadingHistory().GetEntries();
+    QCOMPARE(entries.size(), 1);
+    QCOMPARE(entries[0].location, (VfsPath{album, QString()}));
+    QCOMPARE(entries[0].page_name, QStringLiteral("007.png"));
 }
 
 }  // namespace tsuzuku
