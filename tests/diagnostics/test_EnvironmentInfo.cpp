@@ -34,17 +34,23 @@ void TestEnvironmentInfo::collect_reportsEveryLinkedLibrary()
 {
     const EnvironmentInfo info = EnvironmentInfo::Collect();
     const QRegularExpression version_pattern(QStringLiteral(R"(^\d+\.\d+\.\d+)"));
+    // stb_image_resize2 numbers its versions major.minor (2.51), read from
+    // its header when the project is configured.
+    const QString stb_image_resize = QStringLiteral("stb_image_resize2");
+    const QRegularExpression stb_version_pattern(QStringLiteral(R"(^\d+\.\d+$)"));
 
     QStringList names;
     for (const LibraryVersion& library : info.libraries) {
         names << library.name;
-        QVERIFY2(version_pattern.match(library.version).hasMatch(),
+        const QRegularExpression& pattern =
+            library.name == stb_image_resize ? stb_version_pattern : version_pattern;
+        QVERIFY2(pattern.match(library.version).hasMatch(),
                  qPrintable(library.name + QStringLiteral(": ") + library.version));
     }
     const QStringList expected{
         QStringLiteral("libjpeg-turbo"), QStringLiteral("libpng"), QStringLiteral("libwebp"),
         QStringLiteral("libavif"),       QStringLiteral("libjxl"), QStringLiteral("libzip"),
-        QStringLiteral("libarchive"),
+        QStringLiteral("libarchive"),    stb_image_resize,
     };
     QCOMPARE(names, expected);
 }

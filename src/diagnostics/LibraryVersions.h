@@ -15,5 +15,8 @@ QString LibavifVersion();  // with its AV1 codecs, e.g. "1.4.2 (dav1d [dec]:1.5.
 QString LibjxlVersion();
 QString LibzipVersion();
 QString LibarchiveVersion();  // with its compression libraries
+// The version of the header compiled in (third_party/stb_image_resize2), e.g.
+// "2.51": major.minor.
+QString StbImageResizeVersion();
 
 }  // namespace tsuzuku

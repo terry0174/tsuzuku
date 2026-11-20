@@ -85,4 +85,11 @@ QString LibarchiveVersion()
     return QStringLiteral("%1 (%2)").arg(version, parts.join(QLatin1Char(' ')));
 }
 
+QString StbImageResizeVersion()
+{
+    // Read from the header's first line when the project is configured
+    // (third_party/stb_image_resize2/CMakeLists.txt).
+    return QStringLiteral(TSUZUKU_STB_IMAGE_RESIZE_VERSION);
+}
+
 }  // namespace tsuzuku

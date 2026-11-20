@@ -42,6 +42,7 @@ EnvironmentInfo EnvironmentInfo::Collect()
         {QStringLiteral("libjxl"), LibjxlVersion()},
         {QStringLiteral("libzip"), LibzipVersion()},
         {QStringLiteral("libarchive"), LibarchiveVersion()},
+        {QStringLiteral("stb_image_resize2"), StbImageResizeVersion()},
     };
 
     const char* av1_decoder = avifCodecName(AVIF_CODEC_CHOICE_AUTO, AVIF_CODEC_FLAG_CAN_DECODE);

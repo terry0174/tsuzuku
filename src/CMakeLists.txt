@@ -85,6 +85,7 @@ qt_add_library(tsuzuku_core STATIC
     image/Orientation.h
     image/PageLoader.cpp
     image/PageLoader.h
+    image/StbImageResize.cpp
     image/ThumbnailService.cpp
     image/ThumbnailService.h
     library/ReadingHistory.cpp
@@ -126,6 +127,7 @@ target_link_libraries(tsuzuku_core
         PkgConfig::JXL
         libzip::zip
         LibArchive::LibArchive
+        stb_image_resize2
 )
 target_link_libraries(tsuzuku_core PRIVATE Qt6::Network)  # SingleInstance
 if(WIN32)

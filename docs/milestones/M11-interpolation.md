@@ -203,7 +203,7 @@ M7 起，100% 以上不預先縮放：整頁放大太大（4000 × 6000 放大�
 
 ## 工作項目
 
-- [ ] 1. **stb_image_resize2**：放進 `third_party/`（標頭檔、LICENSE、README）、CMake 的引入、編譯實作的 `.cpp`；「關於」對話框列出版本（要加的測試：`test_AboutDialog`）
+- [x] 1. **stb_image_resize2**：放進 `third_party/`（標頭檔、LICENSE、README）、CMake 的引入、編譯實作的 `.cpp`；「關於」對話框與記錄檔的環境資訊列出版本（要改的既有測試：`test_EnvironmentInfo` 的函式庫清單加上 stb_image_resize2，它的版本只有兩段，見「實作時的決定」1）
 - [ ] 2. **`Interpolation` 與設定**：五種選項、設定檔中的名稱、`viewer.preview_mode.interpolation` 的讀寫與無效的值（要加的測試：`test_Settings`）
 - [ ] 3. **`Resampler`**：五種選項的縮小與放大、只縮放一部分、預乘 alpha 的修正、記憶體不足（要加的測試：`test_Resampler`）
 - [ ] 4. **多個執行緒與量測**：stb_image_resize2 分段由專用的執行緒處理；以 Release 量測各演算法的耗時，寫進「實作時的決定」，並確認選項標註的速度（要加的測試：`test_Resampler` 的多執行緒與單一執行緒結果相同）
@@ -251,6 +251,12 @@ M7 起，100% 以上不預先縮放：整頁放大太大（4000 × 6000 放大�
 負責人另外提出：選單中的選項簡單標註速度與品質，例如「XXXX（快）」「OOOO（慢／高品質）」（見「選項的標註」，project_plan v2.47）。
 
 ## 實作時的決定
+
+1. **stb_image_resize2 的引入**（工作項目 1）：
+   - 標頭檔與 LICENSE 與上游逐位元組相同（以 `git hash-object --no-filters` 對過上游 commit `a4f303e` 的 blob）。上游的標頭檔是 CRLF 換行，`.gitattributes` 讓這兩個檔案不轉換換行，之後更新時可以直接比對
+   - 版本由 CMake 從標頭檔的第一行讀出（標頭檔沒有版本的巨集），不另外寫在程式中：換了標頭檔，版本自動跟著變
+   - 實作在 `tsuzuku_core` 的 `src/image/StbImageResize.cpp` 編譯：以角括號從 system include 資料夾引入，MSVC（`/external:anglebrackets`）與 GCC、Clang（`-isystem`）都把它當成第三方程式碼，不顯示它的警告；這個檔案本身與專案的其他程式碼一樣以 `/W4 /WX` 編譯。建置與 clang-cl 檢查都沒有警告
+   - 環境資訊（「關於」與記錄檔開頭）列出「stb_image_resize2 2.51」。它的版本只有兩段，`test_EnvironmentInfo` 原本要求每個函式庫的版本都是三段，改為 stb_image_resize2 要求兩段、其他維持三段（改了既有的測試，交付時列出）
 
 ## 驗收說明
 

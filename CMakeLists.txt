@@ -86,6 +86,7 @@ if(TSUZUKU_BUILD_FUZZERS)
     endif()
 endif()
 
+add_subdirectory(third_party/stb_image_resize2)
 add_subdirectory(src)
 
 if(TSUZUKU_BUILD_TOOLS)
