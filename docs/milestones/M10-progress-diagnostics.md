@@ -304,6 +304,41 @@ Ctrl+I、Ctrl+E 早已是預設快速鍵（全域，可以在設定中改），M
 
 ## 實作時的決定
 
+1. **閱讀歷史的檔案**（工作項目 1）：
+   - `history.json` 的格式依 project_plan 6.1；`total_pages` 在程式中是 `page_count`
+   - 第一次變更後 3 秒寫入，之後的變更不延後這個時間：連續翻頁只寫一次，記下的頁面最多落後 3 秒
+   - 同一本、同一頁再記一次（例如改變視窗大小、重新讀取）不算變更，不寫入
+   - 讀取時略過不是有效的項目（沒有位置、沒有頁數、重複的位置），原因寫進記錄檔；超過 10 筆時保留最新的 10 筆
+   - 損毀的檔案與 settings.json 相同，改名為 `history.json.bad-<日期>-<時間>`，寫進記錄檔（不另外提示）；無法讀取或無法改名時不寫入，以免蓋掉原本的檔案
+   - 新的記錄分類 `tsuzuku.library`
+   - `--screenshot` 只在記憶體中記錄、不寫入：截圖時開啟的頁面不會改變使用者的閱讀歷史
+2. **記錄的時機**（工作項目 2）：
+   - 要求的頁面讀好（或讀取失敗）、而且知道它在第幾頁時才記錄；從命令列開啟的圖片在資料夾列出後記錄
+   - 位置是頁面所在的資料夾（壓縮檔內是壓縮檔內的資料夾）
+   - 回到縮圖模式、切換位置、關閉視窗時立即寫入；主視窗建立時讀取
+3. **閱讀歷史的選單**（工作項目 3）：
+   - 選單的名稱是「閱讀歷史(&S)」：H 已經是「說明」
+   - 每項的文字是「&1 第02卷.zip」，頁數放在快速鍵的位置（靠右）；名稱中的「&」照原樣顯示
+   - 名稱相同時加上上一層的名稱，以系統的路徑分隔字元連接（Windows 是「\」）
+   - 點一下先前往那個位置（「返回」回到原本的位置），列出後以預覽模式開啟上次看的頁面：先找檔名，找不到時開啟記下的索引的頁面（超過時是最後一頁）；列出之前又前往別處時取消。那個位置已經沒有圖片時以提示說明；無法列出時與開啟其他位置相同，在縮圖模式說明原因
+   - 「清除閱讀歷史」不先確認：最多只有 10 筆
+4. **縮圖上的標示**（工作項目 4）：
+   - 標籤是按鈕的顏色（深色 #0078D4、淺色 #005FB8）與白字，字型是名稱的字型的 85%、粗體，離封面的上緣與右緣 4 像素
+   - 放不下頁數時只畫標籤（寬 6～16 像素）；封面讀取失敗時畫在圖示的位置
+   - 每次翻頁閱讀歷史改變，標籤跟著更新
+5. **切換資料夾找不到時的原因**（工作項目 5，M9.5-R2）：
+   - `Vfs::NextSibling()`、`PreviousSibling()` 改為回傳 `SiblingResult`（找到的資料夾，或找不到的原因）；`ContentNavigator::GetFolderNotFound()` 提供最近一次的原因，`FolderNotFound` 訊號不變
+   - 記錄檔：已是最後一個、在最上層寫在除錯等級；上一層無法列出、已不在上一層寫在一般等級
+   - 列出資料夾失敗的原因文字由 `ThumbnailPanel` 移到 `ErrorText`（`ListingErrorText()`），縮圖模式與切換資料夾共用；翻譯的內容不變
+   - 改了的既有測試（回傳值改變）：`test_Vfs` 的 `nextSibling_archivesAndFolders_followListOrder`、`nextSibling_last_returnsNothing`、`previousSibling_first_returnsNothing`、`previousSibling_folder_returnsArchiveBefore`、`nextSibling_sortOptions_changeTheOrder`、`nextSibling_parentFails_returnsNothing`、`nextSibling_root_returnsNothing`、`nextSibling_locationGone_returnsNothing`、`nextSibling_differentCaseOnWindows_isFound`、`nextSibling_insideArchive_isTheNextFolderThere`：改為比較 `.folder`，找不到的另外檢查原因
+6. **圖片資訊**（工作項目 6）：
+   - 對話框以自己的 `PageLoader` 讀取（`LoadOriginal()`：與預覽模式的頁面相同的優先順序與解碼執行緒）；取出資訊後就放掉像素
+   - 同一張圖片再給一次（例如開啟的圖片在資料夾列出後才知道大小）只更新檔案的部分，不重新讀取；關閉時停止讀取，下次開啟再讀
+   - 內容以兩欄的表格顯示在唯讀的文字框中：項目名稱是次要文字的顏色；很長的路徑在任何位置換行，不撐寬視窗；文字可以選取。「複製」是「名稱：…」一行一項的純文字，最後是警告
+   - 「圖片資訊」（Ctrl+I）只在目前的項目是圖片時可以使用；對話框不擋住主視窗，屬於主視窗（在它上面）
+   - `LoadedImage` 加上色彩資訊的來源（`ColorSource`：ICC 設定檔、格式宣告、解碼器自己轉換、未標示）
+   - 改了的既有測試（圖 4 的新項目）：`test_MainWindow` 的 `menus_thumbnailMode_showItsItemsOnly`、`menus_previewMode_showItsItemsOnly`、`previewContextMenu_hasTheViewingItems`：選單的項目加上「圖片資訊」
+
 ## 驗收說明
 
 ## 工作紀錄
@@ -312,7 +347,11 @@ Ctrl+I、Ctrl+E 早已是預設快速鍵（全域，可以在設定中改），M
 
 - 完成：計畫草稿（範圍、設計、圖 1～4、工作項目、驗收清單、待確認問題）；建立分支，建置與全部 65 個測試通過
 - 負責人決定閱讀進度簡化為閱讀歷史，並確認其他待確認問題；更新 project_plan（v2.41），計畫定案
-- 下一步：工作項目 1（`ReadingHistory`）
+- 完成工作項目 1～6：閱讀歷史的檔案、記錄、選單與縮圖的標示；切換資料夾找不到時的原因（M9.5-R2）；圖片資訊。全部 67 個測試執行檔通過；以 `--screenshot`（可攜版的複本）確認縮圖的標示，以截圖程式確認圖片資訊的深色與淺色
+- 遇到的問題：
+  - 加入新的原始檔後，有一次連結器出錯（LNK1235）重試時留下壞掉的 `test_Application.exe`，啟動就當掉；刪除執行檔與 `.ilk` 重新連結後正常（與 M9 遇過的相同，不是程式的問題）
+  - `QTRY_VERIFY()` 在條件成立後會再算一次運算式：把改名放在裡面會改名兩次。測試改為記住已經成功
+- 下一步：工作項目 7（錯誤清單）
 
 ## 驗收紀錄
 
