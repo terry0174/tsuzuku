@@ -55,12 +55,26 @@ const QList<std::pair<KeyContext, QList<KeyAction>>>& ListedActions()
         // docs/milestones/M7-preview-mode.md, 快速鍵: turning pages, then
         // going to folders, scrolling, zooming and turning the page.
         {KeyContext::PreviewMode,
-         {KeyAction::NextImage, KeyAction::PreviousImage, KeyAction::PageDown, KeyAction::PageUp,
-          KeyAction::FirstImage, KeyAction::LastImage, KeyAction::GoToPage, KeyAction::NextFolder,
-          KeyAction::PreviousFolder, KeyAction::ScrollDown, KeyAction::ScrollUp, KeyAction::ZoomIn,
-          KeyAction::ZoomOut, KeyAction::ZoomFit, KeyAction::ZoomOriginal,
-          KeyAction::SwitchDisplayMode, KeyAction::RotateClockwise,
-          KeyAction::RotateCounterclockwise, KeyAction::ToggleControlBars}},
+         {KeyAction::NextImage,
+          KeyAction::PreviousImage,
+          KeyAction::PageDown,
+          KeyAction::PageUp,
+          KeyAction::FirstImage,
+          KeyAction::LastImage,
+          KeyAction::GoToPage,
+          KeyAction::NextFolder,
+          KeyAction::PreviousFolder,
+          KeyAction::ScrollDown,
+          KeyAction::ScrollUp,
+          KeyAction::ZoomIn,
+          KeyAction::ZoomOut,
+          KeyAction::ZoomFit,
+          KeyAction::ZoomOriginal,
+          KeyAction::SwitchDisplayMode,
+          KeyAction::SwitchInterpolation,
+          KeyAction::RotateClockwise,
+          KeyAction::RotateCounterclockwise,
+          KeyAction::ToggleControlBars}},
     };
     return listed;
 }

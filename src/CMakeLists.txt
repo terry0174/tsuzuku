@@ -174,6 +174,8 @@ qt_add_library(tsuzuku_ui STATIC
     ui/Icons.h
     ui/ImageInfoDialog.cpp
     ui/ImageInfoDialog.h
+    ui/InterpolationText.cpp
+    ui/InterpolationText.h
     ui/MainWindow.cpp
     ui/MainWindow.h
     ui/PageSlider.cpp

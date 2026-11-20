@@ -30,6 +30,7 @@
 #include "core/SettingSteps.h"
 #include "core/Settings.h"
 #include "diagnostics/LogCategories.h"
+#include "ui/InterpolationText.h"
 #include "ui/ShortcutsPage.h"
 
 namespace tsuzuku {
@@ -409,6 +410,23 @@ QWidget* SettingsDialog::CreatePreviewPage()
     });
     form->addRow(tr("&Display mode:"), display);
 
+    // docs/milestones/M11-interpolation.md, 圖 2: as the menu names them.
+    auto* interpolation = new QComboBox(page);
+    interpolation->setObjectName(QStringLiteral("interpolationCombo"));
+    for (const Interpolation each : kInterpolations) {
+        interpolation->addItem(InterpolationLabel(each), static_cast<int>(each));
+    }
+    interpolation->setCurrentIndex(
+        interpolation->findData(static_cast<int>(settings_.GetPreviewInterpolation())));
+    connect(interpolation, &QComboBox::currentIndexChanged, this, [this, interpolation] {
+        const auto chosen = static_cast<Interpolation>(interpolation->currentData().toInt());
+        settings_.SetPreviewInterpolation(chosen);
+        Changed("viewer.preview_mode.interpolation", InterpolationName(chosen));
+    });
+    form->addRow(tr("&Interpolation:"), interpolation);
+    form->addRow(QString(),
+                 Note(tr("Auto: area averaging when shrinking, bicubic when enlarging"), page));
+
     auto* direction = new QComboBox(page);
     direction->setObjectName(QStringLiteral("readingDirectionCombo"));
     direction->addItem(tr("Right to Left"), static_cast<int>(ReadingDirection::RightToLeft));
@@ -507,11 +525,13 @@ QWidget* SettingsDialog::CreatePreviewPage()
     align_values_ << LineUp({page_memory, preload});
 
     connect(AddRestoreButton(page, QStringLiteral("previewDefaults")), &QPushButton::clicked, this,
-            [display, direction, at_last_page, wheel, click, thumbnails, top, bottom, page_memory,
-             preload] {
+            [display, interpolation, direction, at_last_page, wheel, click, thumbnails, top, bottom,
+             page_memory, preload] {
                 const Settings defaults{QString()};  // never loaded: every value is the default
                 display->setCurrentIndex(
                     display->findData(static_cast<int>(defaults.GetPreviewDisplayMode())));
+                interpolation->setCurrentIndex(
+                    interpolation->findData(static_cast<int>(defaults.GetPreviewInterpolation())));
                 direction->setCurrentIndex(
                     direction->findData(static_cast<int>(defaults.GetReadingDirection())));
                 at_last_page->setCurrentIndex(

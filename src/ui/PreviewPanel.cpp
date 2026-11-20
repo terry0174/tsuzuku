@@ -26,6 +26,7 @@
 #include "image/ThumbnailService.h"
 #include "ui/ErrorText.h"
 #include "ui/Icons.h"
+#include "ui/InterpolationText.h"
 #include "vfs/ContentNavigator.h"
 
 namespace tsuzuku {
@@ -147,6 +148,7 @@ void PreviewPanel::SetShortcuts(KeyboardShortcutManager& shortcuts)
     make(KeyAction::ZoomFit, [this] { SetDisplayMode(DisplayMode::FitWindow); });
     make(KeyAction::ZoomOriginal, [this] { SetDisplayMode(DisplayMode::OriginalSize); });
     make(KeyAction::SwitchDisplayMode, &PreviewPanel::CycleDisplayMode);
+    make(KeyAction::SwitchInterpolation, &PreviewPanel::CycleInterpolation);
     make(KeyAction::RotateClockwise, [this] { Rotate(1); });
     make(KeyAction::RotateCounterclockwise, [this] { Rotate(-1); });
     make(KeyAction::GoToPage, &PreviewPanel::GoToPageRequested);
@@ -165,6 +167,7 @@ void PreviewPanel::SetShortcuts(KeyboardShortcutManager& shortcuts)
     GetAction(KeyAction::RotateClockwise)->setText(tr("Rotate Ri&ght"));
     GetAction(KeyAction::RotateCounterclockwise)->setText(tr("Rotate L&eft"));
     GetAction(KeyAction::SwitchDisplayMode)->setText(tr("&Switch Display Mode"));
+    GetAction(KeyAction::SwitchInterpolation)->setText(tr("&Switch Interpolation"));
     display_modes_ = new QActionGroup(this);
     const auto mode = [this](DisplayMode display_mode, QAction* action, const QString& text) {
         action->setText(text);
@@ -186,6 +189,19 @@ void PreviewPanel::SetShortcuts(KeyboardShortcutManager& shortcuts)
          tr("Fit &Height"));
     mode(DisplayMode::FitWindow, GetAction(KeyAction::ZoomFit), tr("Fit Wi&ndow"));
     UpdateDisplayModeActions();
+
+    // docs/milestones/M11-interpolation.md, 圖 1: named with how fast and how
+    // good each is; none has a key of its own (I goes through them).
+    interpolations_ = new QActionGroup(this);
+    for (const Interpolation interpolation : kInterpolations) {
+        auto* action = new QAction(InterpolationMenuText(interpolation), interpolations_);
+        action->setObjectName(QStringLiteral("actionInterpolation%1").arg(int(interpolation)));
+        action->setCheckable(true);
+        connect(action, &QAction::triggered, this,
+                [this, interpolation] { ChooseInterpolation(interpolation); });
+        interpolation_actions_[interpolation] = action;
+    }
+    UpdateInterpolationActions();
 }
 
 QAction* PreviewPanel::GetAction(KeyAction action) const
@@ -197,6 +213,11 @@ QAction* PreviewPanel::GetAction(KeyAction action) const
 QList<QAction*> PreviewPanel::GetDisplayModeActions() const
 {
     return display_modes_ != nullptr ? display_modes_->actions() : QList<QAction*>();
+}
+
+QList<QAction*> PreviewPanel::GetInterpolationActions() const
+{
+    return interpolations_ != nullptr ? interpolations_->actions() : QList<QAction*>();
 }
 
 QList<QAction*> PreviewPanel::GetReadingDirectionActions() const
@@ -323,6 +344,7 @@ void PreviewPanel::SetInterpolation(Interpolation interpolation)
     }
     interpolation_ = interpolation;
     loader_.SetInterpolation(interpolation);
+    UpdateInterpolationActions();
     // The page shown at once; drawn as it was until it is scaled again, but
     // enlarged as it is drawn (nearest neighbour, bilinear) at once.
     ScaleIfNeeded();
@@ -331,6 +353,20 @@ void PreviewPanel::SetInterpolation(Interpolation interpolation)
         interpolation_delay_.start();
     }
     UpdateDebugOverlay();
+}
+
+void PreviewPanel::CycleInterpolation()
+{
+    ChooseInterpolation(NextInterpolation(interpolation_));
+}
+
+void PreviewPanel::ChooseInterpolation(Interpolation interpolation)
+{
+    SetInterpolation(interpolation);
+    // Which it is, when comparing them (docs/milestones/M11-interpolation.md,
+    // 介面).
+    ShowNotice(tr("Interpolation: %1").arg(InterpolationName(interpolation)), false);
+    emit InterpolationChanged();
 }
 
 void PreviewPanel::ZoomIn()
@@ -1431,6 +1467,14 @@ void PreviewPanel::UpdateDisplayModeActions()
 {
     const auto it = display_mode_actions_.find(GetDisplayMode());
     if (it != display_mode_actions_.end()) {
+        it->second->setChecked(true);
+    }
+}
+
+void PreviewPanel::UpdateInterpolationActions()
+{
+    const auto it = interpolation_actions_.find(interpolation_);
+    if (it != interpolation_actions_.end()) {
         it->second->setChecked(true);
     }
 }

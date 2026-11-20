@@ -1,6 +1,7 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QFont>
+#include <QFormLayout>
 #include <QHeaderView>
 #include <QJsonObject>
 #include <QKeySequenceEdit>
@@ -42,6 +43,7 @@ private slots:
     void thumbnails_changes_areWrittenAndSignalled();
     void preview_changes_areWrittenAndSignalled();
     void preview_sliderThumbnails_areNamedForGoingToAPage();
+    void preview_interpolation_isListedWithSpeedAndQualityAndApplied();
     void fileOperations_changes_areWrittenAndSignalled();
     void advanced_changes_areWrittenAndSignalled();
     void advanced_filenameEncoding_showsAndWritesTheSetting();
@@ -219,21 +221,37 @@ void TestSettingsDialog::shortcuts_list_hasTheActionsThatWorkNow()
     for (int i = 0; i < preview->childCount(); ++i) {
         actions << preview->child(i)->text(0);
     }
-    QCOMPARE(actions,
-             (QStringList{"Next Page", "Previous Page", "Page Down", "Page Up", "First Page",
-                          "Last Page", "Go to Page", "Next Folder", "Previous Folder",
-                          "Scroll Down", "Scroll Up", "Zoom In", "Zoom Out", "Fit in Window",
-                          "Original Size", "Switch the Display Mode", "Rotate Right", "Rotate Left",
-                          "Show or Hide the Control Bars"}));
+    QCOMPARE(actions, (QStringList{"Next Page",
+                                   "Previous Page",
+                                   "Page Down",
+                                   "Page Up",
+                                   "First Page",
+                                   "Last Page",
+                                   "Go to Page",
+                                   "Next Folder",
+                                   "Previous Folder",
+                                   "Scroll Down",
+                                   "Scroll Up",
+                                   "Zoom In",
+                                   "Zoom Out",
+                                   "Fit in Window",
+                                   "Original Size",
+                                   "Switch the Display Mode",
+                                   "Switch the Interpolation",
+                                   "Rotate Right",
+                                   "Rotate Left",
+                                   "Show or Hide the Control Bars"}));
     QCOMPARE(ShortcutItem(dialog, QStringLiteral("Next Page"))->text(1),
              Native(QKeySequence(Qt::Key_Right)));
     QCOMPARE(ShortcutItem(dialog, QStringLiteral("First Page"))->text(1),
              Native(QKeySequence(Qt::Key_Home)));
     QCOMPARE(ShortcutItem(dialog, QStringLiteral("Rotate Right"))->text(1),
              Native(QKeySequence(Qt::Key_R)));
+    // M11 (docs/milestones/M11-interpolation.md, 介面).
+    QCOMPARE(ShortcutItem(dialog, QStringLiteral("Switch the Interpolation"))->text(1),
+             Native(QKeySequence(Qt::Key_I)));
     // Those of later milestones are not listed yet.
     QVERIFY(ShortcutItem(dialog, QStringLiteral("Double Page")) == nullptr);
-    QVERIFY(ShortcutItem(dialog, QStringLiteral("Switch the Interpolation")) == nullptr);
 }
 
 void TestSettingsDialog::shortcuts_thumbnailMode_listsTheFolderKeys()
@@ -553,6 +571,45 @@ void TestSettingsDialog::preview_sliderThumbnails_areNamedForGoingToAPage()
              QStringLiteral("Show &thumbnails when going to a page"));
 }
 
+void TestSettingsDialog::preview_interpolation_isListedWithSpeedAndQualityAndApplied()
+{
+    // docs/milestones/M11-interpolation.md, 圖 2: below the display mode, as
+    // the menu names them, with what auto does under it.
+    settings_->SetPreviewInterpolation(Interpolation::Bicubic);
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+    QSignalSpy changed(&dialog, &SettingsDialog::SettingsChanged);
+    QComboBox* interpolation = Find<QComboBox>(dialog, "interpolationCombo");
+    QStringList labels;
+    for (int i = 0; i < interpolation->count(); ++i) {
+        labels << interpolation->itemText(i);
+    }
+    QCOMPARE(labels, (QStringList{QStringLiteral("Auto (Fast Shrinking, High-Quality Enlarging)"),
+                                  QStringLiteral("Nearest Neighbor (Fastest, Low Quality)"),
+                                  QStringLiteral("Bilinear (Fast)"),
+                                  QStringLiteral("Bicubic (Slower, High Quality)"),
+                                  QStringLiteral("Lanczos (Slowest, Highest Quality)")}));
+    QCOMPARE(interpolation->currentData().toInt(), static_cast<int>(Interpolation::Bicubic));
+    // The page's form, in the page's column above its "Restore Defaults".
+    auto* form = interpolation->parentWidget()->findChild<QFormLayout*>();
+    QVERIFY(form != nullptr);
+    int display_row = -1;
+    int interpolation_row = -1;
+    QFormLayout::ItemRole role{};
+    form->getWidgetPosition(Find<QComboBox>(dialog, "displayModeCombo"), &display_row, &role);
+    form->getWidgetPosition(interpolation, &interpolation_row, &role);
+    QCOMPARE(interpolation_row, display_row + 1);
+    const auto* note = qobject_cast<QLabel*>(
+        form->itemAt(interpolation_row + 1, QFormLayout::FieldRole)->widget());
+    QVERIFY(note != nullptr);
+    QCOMPARE(note->text(),
+             QStringLiteral("Auto: area averaging when shrinking, bicubic when enlarging"));
+
+    interpolation->setCurrentIndex(
+        interpolation->findData(static_cast<int>(Interpolation::Lanczos)));
+    QCOMPARE(settings_->GetPreviewInterpolation(), Interpolation::Lanczos);
+    QCOMPARE(changed.count(), 1);
+}
+
 void TestSettingsDialog::fileOperations_changes_areWrittenAndSignalled()
 {
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
@@ -807,6 +864,7 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     settings_->SetShowFilenames(false);
     settings_->SetFilenameFontSize(14);
     settings_->SetPreviewDisplayMode(DisplayMode::OriginalSize);
+    settings_->SetPreviewInterpolation(Interpolation::Lanczos);
     settings_->SetAtLastPage(AtLastPage::Stay);
     settings_->SetReadingDirection(ReadingDirection::LeftToRight);
     settings_->SetPreviewWheelZooms(true);
@@ -848,8 +906,10 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     QCOMPARE(settings_->GetPreviewDisplayMode(), DisplayMode::OriginalSize);
     QCOMPARE(settings_->GetPageMemoryLimitMb(), 1024);
 
+    QCOMPARE(settings_->GetPreviewInterpolation(), Interpolation::Lanczos);
     Find<QPushButton>(dialog, "previewDefaults")->click();
     QCOMPARE(settings_->GetPreviewDisplayMode(), defaults.GetPreviewDisplayMode());
+    QCOMPARE(settings_->GetPreviewInterpolation(), defaults.GetPreviewInterpolation());
     QCOMPARE(settings_->GetAtLastPage(), defaults.GetAtLastPage());
     QCOMPARE(settings_->GetReadingDirection(), defaults.GetReadingDirection());
     QCOMPARE(settings_->GetPreviewWheelZooms(), defaults.GetPreviewWheelZooms());

@@ -296,6 +296,10 @@ tsuzuku_add_test(test_ErrorText
     SOURCES ui/test_ErrorText.cpp
     LIBRARIES tsuzuku_ui
 )
+tsuzuku_add_test(test_InterpolationText
+    SOURCES ui/test_InterpolationText.cpp
+    LIBRARIES tsuzuku_ui
+)
 tsuzuku_add_test(test_ErrorListDialog
     SOURCES ui/test_ErrorListDialog.cpp
     LIBRARIES tsuzuku_ui

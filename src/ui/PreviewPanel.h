@@ -76,6 +76,10 @@ public:
     QList<QAction*> GetDisplayModeActions() const;
     // The reading directions, checked as it is.
     QList<QAction*> GetReadingDirectionActions() const;
+    // The interpolations in the order of the menu (docs/milestones/
+    // M11-interpolation.md, 圖 1), checked as it is; none before
+    // SetShortcuts().
+    QList<QAction*> GetInterpolationActions() const;
 
     // The order of the content: where a page wider than the view starts, and
     // which way Space and the wheel go along it. The keys and the clicks turn
@@ -120,6 +124,10 @@ public:
     // moment (kInterpolationPreloadDelayMs).
     void SetInterpolation(Interpolation interpolation);
     Interpolation GetInterpolation() const { return interpolation_; }
+    // I: the next interpolation, in the order of the menu, chosen as from
+    // the menu: its name shows for a moment (a notice), and
+    // InterpolationChanged() follows.
+    void CycleInterpolation();
     // To the next zoom step, around the centre of the view; Ctrl+wheel zooms
     // around the mouse. Back to the display mode with SetDisplayMode().
     void ZoomIn();
@@ -243,6 +251,8 @@ signals:
     void ControlBarsToggleRequested();
     // Another display mode was chosen (M, the menus, the toolbar, the keys).
     void DisplayModeChanged();
+    // Another interpolation was chosen (I, the menus).
+    void InterpolationChanged();
     // A notice for the window to show (docs/milestones/M9.5-keyboard.md,
     // 提示): the folder gone to, the ends, "Loading…". The page draws none.
     // until_shown: until NoticeEnded(), when the page asked for is shown or
@@ -363,9 +373,14 @@ private:
     // selected and copied.
     void CreateErrorView();
     void ShowError(const LoadError& error);
-    // The menus' actions: the display mode and reading direction checked.
+    // The menus' actions: the display mode, reading direction and
+    // interpolation checked.
     void UpdateDisplayModeActions();
     void UpdateDirectionActions();
+    void UpdateInterpolationActions();
+    // interpolation chosen in the preview mode (I, the menus): set, its name
+    // shown for a moment, InterpolationChanged().
+    void ChooseInterpolation(Interpolation interpolation);
 
     ContentNavigator& navigator_;
     PageLoader loader_;
@@ -403,6 +418,8 @@ private:
     QActionGroup* directions_ = nullptr;
     QAction* right_to_left_ = nullptr;
     QAction* left_to_right_ = nullptr;
+    QActionGroup* interpolations_ = nullptr;
+    std::map<Interpolation, QAction*> interpolation_actions_;
     // The left button: where it was pressed (on the screen) and the scroll
     // then; whether it moved too far for a click, and drags the page.
     bool pressed_ = false;

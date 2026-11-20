@@ -229,6 +229,8 @@ private slots:
     void controlBars_statusBarHidden_toastsAreSeen();
     void previewSettings_areAppliedToThePageAndAtOnce();
     void previewSettings_displayModeAndDirectionChosenInThePreview_areSaved();
+    void previewSettings_interpolation_isAppliedToThePages();
+    void previewSettings_interpolationChosenInThePreview_isSavedAndNamed();
     void sortMenu_savedOrder_isCheckedAndChangesOrder();
     void shortcuts_changedInSettings_areApplied();
     void mouseSideButtons_overStatusBar_moveBackAndForward();
@@ -2495,11 +2497,16 @@ void TestMainWindow::menus_previewMode_showItsItemsOnly()
     QCOMPARE(
         ShownItems(Menu(window, "menuView")),
         (QStringList{"action_global_toggle_thumbnail_mode", "action_global_toggle_preview_mode",
-                     "menuDisplayMode", "action_preview_mode_zoom_in",
+                     "menuDisplayMode", "menuInterpolation", "action_preview_mode_zoom_in",
                      "action_preview_mode_zoom_out", "action_preview_mode_rotate_clockwise",
                      "action_preview_mode_rotate_counterclockwise", "menuReadingDirection",
                      "action_global_toggle_fullscreen", "menuSort", "action_global_show_error_list",
                      "action_global_refresh"}));
+    // docs/milestones/M11-interpolation.md, 圖 1.
+    QCOMPARE(ShownItems(Menu(window, "menuInterpolation")),
+             (QStringList{"actionInterpolation0", "actionInterpolation1", "actionInterpolation2",
+                          "actionInterpolation3", "actionInterpolation4",
+                          "action_preview_mode_switch_interpolation"}));
     QCOMPARE(
         ShownItems(Menu(window, "menuDisplayMode")),
         (QStringList{"action_preview_mode_zoom_original", "actionFitWidth", "actionFitHeight",
@@ -2525,6 +2532,7 @@ void TestMainWindow::menus_previewMode_showItsItemsOnly()
     QVERIFY(ShownItems(Menu(window, "menuEdit")).contains(QStringLiteral("action_global_cut")));
     QVERIFY(ShownItems(Menu(window, "menuView")).contains(QStringLiteral("menuThumbnailSize")));
     QVERIFY(!ShownItems(Menu(window, "menuView")).contains(QStringLiteral("menuDisplayMode")));
+    QVERIFY(!ShownItems(Menu(window, "menuView")).contains(QStringLiteral("menuInterpolation")));
     QCOMPARE(ShownItems(Menu(window, "menuGo")).size(), 5);  // with the folders (M9.5)
 }
 
@@ -2933,6 +2941,35 @@ void TestMainWindow::previewSettings_displayModeAndDirectionChosenInThePreview_a
     QCOMPARE(settings_->GetReadingDirection(), ReadingDirection::LeftToRight);
     QTRY_COMPARE(SavedSettings()->GetPreviewDisplayMode(), DisplayMode::OriginalSize);
     QCOMPARE(SavedSettings()->GetReadingDirection(), ReadingDirection::LeftToRight);
+}
+
+void TestMainWindow::previewSettings_interpolation_isAppliedToThePages()
+{
+    // docs/milestones/M11-interpolation.md: at start and once changed in the
+    // settings.
+    settings_->SetPreviewInterpolation(Interpolation::Lanczos);
+    MainWindow window(*settings_, paths_);
+    EnterPreviewAt(window, 2);
+    QCOMPARE(Preview(window)->GetInterpolation(), Interpolation::Lanczos);
+    QVERIFY(Action(window, "actionInterpolation4")->isChecked());
+    settings_->SetPreviewInterpolation(Interpolation::NearestNeighbor);
+    window.ApplySettings();
+    QCOMPARE(Preview(window)->GetInterpolation(), Interpolation::NearestNeighbor);
+    QVERIFY(Action(window, "actionInterpolation1")->isChecked());
+}
+
+void TestMainWindow::previewSettings_interpolationChosenInThePreview_isSavedAndNamed()
+{
+    // Chosen with I or the menu: the setting from then on, named in a toast.
+    MainWindow window(*settings_, paths_);
+    EnterPreviewAt(window, 2);
+    QCOMPARE(Preview(window)->GetInterpolation(), Interpolation::Auto);  // the setting's
+    QTest::keyClick(Preview(window), Qt::Key_I);
+    QCOMPARE(settings_->GetPreviewInterpolation(), Interpolation::NearestNeighbor);
+    QVERIFY(Toasts(window).contains(QStringLiteral("Interpolation: Nearest Neighbor")));
+    Action(window, "actionInterpolation3")->trigger();
+    QCOMPARE(settings_->GetPreviewInterpolation(), Interpolation::Bicubic);
+    QTRY_COMPARE(SavedSettings()->GetPreviewInterpolation(), Interpolation::Bicubic);
 }
 
 void TestMainWindow::sortMenu_savedOrder_isCheckedAndChangesOrder()

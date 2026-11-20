@@ -176,10 +176,15 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     views_->addWidget(preview_);
     ApplyPreviewSettings();
     // What is chosen in the preview mode is the setting from then on: the
-    // display mode (圖 8), and the reading direction until books keep their
-    // own (M13).
+    // display mode (圖 8), the interpolation (docs/milestones/
+    // M11-interpolation.md, 切換演算法), and the reading direction until
+    // books keep their own (M13).
     connect(preview_, &PreviewPanel::DisplayModeChanged, this, [this] {
         settings_.SetPreviewDisplayMode(preview_->GetDisplayMode());
+        ScheduleSave();
+    });
+    connect(preview_, &PreviewPanel::InterpolationChanged, this, [this] {
+        settings_.SetPreviewInterpolation(preview_->GetInterpolation());
         ScheduleSave();
     });
     connect(preview_, &PreviewPanel::ReadingDirectionChanged, this, [this] {
@@ -820,6 +825,12 @@ void MainWindow::CreateMenus()
     display_mode_menu_->addActions(preview_->GetDisplayModeActions());
     display_mode_menu_->addSeparator();
     display_mode_menu_->addAction(preview_->GetAction(KeyAction::SwitchDisplayMode));
+    // docs/milestones/M11-interpolation.md, 圖 1.
+    QMenu* interpolation_menu = view_menu->addMenu(tr("Interpo&lation"));
+    interpolation_menu->setObjectName(QStringLiteral("menuInterpolation"));
+    interpolation_menu->addActions(preview_->GetInterpolationActions());
+    interpolation_menu->addSeparator();
+    interpolation_menu->addAction(preview_->GetAction(KeyAction::SwitchInterpolation));
     QMenu* direction_menu = view_menu->addMenu(tr("Reading Directio&n"));
     direction_menu->setObjectName(QStringLiteral("menuReadingDirection"));
     direction_menu->addActions(preview_->GetReadingDirectionActions());
@@ -828,8 +839,8 @@ void MainWindow::CreateMenus()
                                         preview_->GetAction(KeyAction::RotateClockwise),
                                         preview_->GetAction(KeyAction::RotateCounterclockwise)};
     view_menu->insertActions(direction_menu->menuAction(), zoom_and_turn);
-    preview_only_ << display_mode_menu_->menuAction() << zoom_and_turn
-                  << direction_menu->menuAction();
+    preview_only_ << display_mode_menu_->menuAction() << interpolation_menu->menuAction()
+                  << zoom_and_turn << direction_menu->menuAction();
     // The thumbnail mode's.
     QMenu* size_menu = view_menu->addMenu(tr("Thumbnail Si&ze"));
     size_menu->setObjectName(QStringLiteral("menuThumbnailSize"));
@@ -1198,6 +1209,7 @@ void MainWindow::ApplyPreviewSettings()
     if (preview_->GetDisplayMode() != settings_.GetPreviewDisplayMode()) {
         preview_->SetDisplayMode(settings_.GetPreviewDisplayMode());
     }
+    preview_->SetInterpolation(settings_.GetPreviewInterpolation());
     preview_->SetReadingDirection(settings_.GetReadingDirection());
     preview_->SetAtLastPage(settings_.GetAtLastPage());
     preview_->SetWheelZooms(settings_.GetPreviewWheelZooms());

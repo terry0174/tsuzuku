@@ -25,6 +25,7 @@
 #include "image/ThumbnailService.h"
 #include "ui/DebugOverlay.h"
 #include "ui/ErrorText.h"
+#include "ui/InterpolationText.h"
 #include "ui/PreviewPanel.h"
 #include "utils/Paths.h"
 #include "utils/TaskScheduler.h"
@@ -268,6 +269,8 @@ private slots:
     void setInterpolation_pageFromTheCache_readsItsWholeImageOnce();
     void setInterpolation_switchedTwiceQuickly_preloadsThePagesAroundOnce();
     void turn_toAPageEnlargedBeyondTheView_isShownWithItsPartInView();
+    void interpolationActions_followAndChooseIt();
+    void keyI_goesThroughTheInterpolationsAndNamesThem();
 
 private:
     // Lists folder and waits until it is.
@@ -2472,6 +2475,65 @@ void TestPreviewPanel::turn_toAPageEnlargedBeyondTheView_isShownWithItsPartInVie
     QCOMPARE(panel->GetScaledPart(), QRect(0, 0, 128, 50));
     QVERIFY(!panel->GetScaledImage().isNull());
     QCOMPARE(backend_->GetReadCount(PathOf(QStringLiteral("002.png")).host), 1);
+}
+
+void TestPreviewPanel::interpolationActions_followAndChooseIt()
+{
+    // docs/milestones/M11-interpolation.md, 圖 1: the five, in order, named
+    // with how fast and how good they are; the one set checked.
+    const auto panel = MakePanel(QSize(320, 240));
+    QVERIFY(panel);
+    KeyboardShortcutManager shortcuts;
+    panel->SetShortcuts(shortcuts);
+    const QList<QAction*> actions = panel->GetInterpolationActions();
+    QCOMPARE(actions.size(), 5);
+    for (qsizetype i = 0; i < actions.size(); ++i) {
+        QCOMPARE(actions.at(i)->text(), InterpolationMenuText(kInterpolations.at(i)));
+    }
+    QVERIFY(actions.at(2)->isChecked());  // bilinear, unless set
+    panel->SetInterpolation(Interpolation::Auto);
+    QVERIFY(actions.at(0)->isChecked());
+
+    // Chosen from the menu: set, named for a moment, and told to the window.
+    QSignalSpy changed(panel.get(), &PreviewPanel::InterpolationChanged);
+    QSignalSpy notices(panel.get(), &PreviewPanel::NoticeShown);
+    actions.at(4)->trigger();
+    QCOMPARE(panel->GetInterpolation(), Interpolation::Lanczos);
+    QVERIFY(actions.at(4)->isChecked());
+    QCOMPARE(changed.count(), 1);
+    QCOMPARE(notices.count(), 1);
+    QCOMPARE(notices.first().first().toString(), QStringLiteral("Interpolation: Lanczos"));
+    // Set by the window (the settings): neither named nor told.
+    panel->SetInterpolation(Interpolation::Bicubic);
+    QVERIFY(actions.at(3)->isChecked());
+    QCOMPARE(changed.count(), 1);
+    QCOMPARE(notices.count(), 1);
+}
+
+void TestPreviewPanel::keyI_goesThroughTheInterpolationsAndNamesThem()
+{
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(32, 32));
+    QVERIFY(panel);
+    KeyboardShortcutManager shortcuts;
+    panel->SetShortcuts(shortcuts);
+    panel->SetInterpolation(Interpolation::Auto);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
+    QVERIFY(Focus(*panel));
+    QCOMPARE(panel->GetAction(KeyAction::SwitchInterpolation)->text(),
+             QStringLiteral("&Switch Interpolation"));
+    QSignalSpy notices(panel.get(), &PreviewPanel::NoticeShown);
+    QSignalSpy changed(panel.get(), &PreviewPanel::InterpolationChanged);
+    const QList<Interpolation> order{Interpolation::NearestNeighbor, Interpolation::Bilinear,
+                                     Interpolation::Bicubic, Interpolation::Lanczos,
+                                     Interpolation::Auto};
+    for (const Interpolation interpolation : order) {
+        QTest::keyClick(panel.get(), Qt::Key_I);
+        QCOMPARE(panel->GetInterpolation(), interpolation);
+        QCOMPARE(notices.last().first().toString(),
+                 QStringLiteral("Interpolation: %1").arg(InterpolationName(interpolation)));
+    }
+    QCOMPARE(changed.count(), 5);
 }
 
 }  // namespace tsuzuku
