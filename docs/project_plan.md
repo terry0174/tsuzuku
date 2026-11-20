@@ -560,10 +560,11 @@ tsuzuku/
 │   │   │   └── FileStructure.h/cpp       # Qt 不回報的事：GIF、BMP 是否被截斷，TIFF 的頁數
 │   │   ├── Orientation.h/cpp             # EXIF 方向的解析與套用
 │   │   ├── ColorManagement.h/cpp         # ICC 色彩描述檔轉 sRGB（QColorSpace）
-│   │   ├── Resampler.h/cpp               # 縮放（Qt 平滑縮放、stb_image_resize2）
+│   │   ├── Resampler.h/cpp               # 縮放：Qt 的最近鄰與平滑縮放、stb_image_resize2 的雙三次與 Lanczos（可以只縮放一部分、分給多個執行緒）
+│   │   ├── StbImageResize.cpp            # stb_image_resize2 的實作（只在這裡編譯一次）
 │   │   ├── ImageCache.h/cpp              # 圖片快取
 │   │   ├── ThumbnailService.h/cpp        # 縮圖：排程、記憶體中的快取、資料夾封面、錯誤清單的背景檢查
-│   │   └── PageLoader.h/cpp              # 預覽模式的頁面：在背景讀取、解碼並縮小到畫面上的大小
+│   │   └── PageLoader.h/cpp              # 預覽模式的頁面：在背景讀取、解碼並以內插演算法縮放到畫面上的大小（放大超過畫面時只縮放看得到的部分）
 │   ├── library/                          # 書架、書籤與閱讀歷史
 │   │   ├── Library.h/cpp                 # 書架（收藏清單）
 │   │   ├── Manga.h/cpp                   # 書架中的漫畫項目
@@ -578,6 +579,7 @@ tsuzuku/
 │   │   ├── Screenshot.h/cpp              # 把視窗存成 PNG（--screenshot，供 AI 檢查畫面）
 │   │   ├── Theme.h/cpp                   # 色票（VS Code 的 Dark Modern、Light Modern）、調色盤與樣式表
 │   │   ├── ErrorText.h/cpp               # 讀取失敗的原因（翻譯過的文字）：縮圖的提示、錯誤佔位畫面與錯誤清單共用
+│   │   ├── InterpolationText.h/cpp       # 內插演算法的名稱與速度、品質的標註：選單、設定與提示共用
 │   │   ├── PreviewPanel.h/cpp            # 預覽模式面板：繪製、翻頁、平移與縮放、滑鼠與快速鍵、錯誤佔位畫面；提示的內容（由主視窗以 toast 顯示）
 │   │   ├── ToastStack.h/cpp              # 右下角的提示（toast）：疊起來、相同的不重複、點一下移除
 │   │   ├── PageSlider.h/cpp              # 預覽模式的頁面滑桿（點一下跳到那裡、拖曳或以鍵盤操作時只更新頁碼）
@@ -621,7 +623,7 @@ tsuzuku/
 │   ├── decode-check/                     # 解碼檢查工具 tsuzuku-decode-check
 │   └── make-test-images/                 # 產生測試圖片集（開發用）
 ├── fuzz/                                 # 模糊測試（libFuzzer：格式判斷、EXIF 與檔案結構、各解碼器；之後加上壓縮檔讀取）
-├── third_party/                          # 直接放進專案的函式庫（stb_image_resize2）
+├── third_party/                          # 直接放進專案的函式庫：stb_image_resize2（標頭檔、授權與來源說明，M11）
 ├── docs/                                 # 文件
 │   ├── project_plan.md                   # 本文件
 │   ├── development_process.md            # 開發流程（AI 撰寫、負責人驗收）
@@ -1857,8 +1859,8 @@ signals:
 - 解碼器回報的警告（例如 libjpeg-turbo 對損毀資料的警告）也寫進同一份日誌
 
 **效能診斷**：
-- 每頁記錄讀取、解碼、縮放的耗時與快取是否命中，寫入除錯等級的日誌；翻頁延遲（從翻頁到新的一頁畫好）也是，例如 `Page shown in 3.6 ms (cache): <路徑>`
-- 可開啟除錯覆蓋層（F12，`diagnostics.show_debug_overlay`），在預覽區的左上角即時顯示這些數據，以及前後頁的預載狀態、頁面快取與縮圖快取的用量（M8）
+- 每頁記錄讀取、解碼、縮放的耗時與快取是否命中，寫入除錯等級的日誌；縮放註明內插演算法與縮放的範圍（M11）。翻頁延遲（從翻頁到新的一頁畫好）也是，例如 `Page shown in 3.6 ms (cache): <路徑>`
+- 可開啟除錯覆蓋層（F12，`diagnostics.show_debug_overlay`），在預覽區的左上角即時顯示這些數據，以及前後頁的預載狀態、頁面快取與縮圖快取的用量（M8）。縮放寫出演算法，例如「縮放（Lanczos）12.3 ms」，「自動」寫出它選的演算法，只縮放看得到的部分時加上那部分的大小（M11）
 - 用於和 MangaMeeyaCE、Honeyview 的效能比較（見「成功指標」）
 
 **當機處理**：
@@ -2116,7 +2118,7 @@ class TaskScheduler {
 11. 大量項目（10,000 個以上）的效能驗證
 12. 實作檔案選取與互動、排序切換，以及檔案操作（在檔案總管中顯示、複製圖片到剪貼簿、以外部程式開啟、刪除：預設移到資源回收筒、重新命名）
 13. 將快速鍵系統整合到縮圖模式
-14. 解碼檢查工具（命令列）：解碼一個資料夾內的所有圖片，列出格式、解碼器、尺寸、耗時與錯誤，並可把解碼結果存成 PNG。用來檢查實際收藏的相容性，以及更新 vcpkg baseline 後比對解碼結果
+14. 解碼檢查工具（命令列）：解碼一個資料夾內的所有圖片，列出格式、解碼器、尺寸、耗時與錯誤，並可把解碼結果存成 PNG。用來檢查實際收藏的相容性，以及更新 vcpkg baseline 後比對解碼結果。之後加上：以縮圖（M5）、預覽模式的頁面（M8，`--page`）的方式解碼，以及頁面的內插演算法（M11，`--interpolation`），比較速度與畫質
 15. 檔案管理：複製、剪下、貼上檔案與資料夾，以及重新命名、刪除、複製、剪下、貼上的復原（M6.5）
 
 **交付項目**：
@@ -2483,13 +2485,16 @@ class TaskScheduler {
 
 ---
 
-**文件版本**：2.47
+**文件版本**：2.48
 **最後更新**：2026-11-20
 **狀態**：第三階段開發中，進度見 [roadmap.md](roadmap.md)
 
 **更新說明**：
 
-**v2.47（本次更新）**：
+**v2.48（本次更新）**：
+- 依 M11 的實作更新：目錄樹（`Resampler`、`StbImageResize.cpp`、`InterpolationText`、`third_party/`）；效能診斷的記錄與除錯覆蓋層註明內插演算法；解碼檢查工具的 `--interpolation`
+
+**v2.47**：
 - M11 規劃（負責人確認）：stb_image_resize2 2.51 放進 `third_party/`；雙三次為 Catmull-Rom、Lanczos 為 3 瓣；放大時雙三次、Lanczos 只縮放看得到的部分；切換的介面（「檢視」選單、I、預覽頁簽），選項標註速度與品質（負責人提出）
 
 **v2.46**：
