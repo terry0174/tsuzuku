@@ -185,12 +185,28 @@ build\dev-release\tsuzuku-decode-check.exe D:\漫畫\某一本 --page 1920x1080
 
 ### 驗收用的測試資料
 
-[scripts/make-test-folders.ps1](../scripts/make-test-folders.ps1) 在 `$env:TEMP\tsuzuku-test` 建立各節點驗收用的資料夾（M3 的排序、Unicode 檔名、無法存取、一萬個檔案；M5 的 1,000 張漫畫頁、一萬張的硬連結與資料夾封面的各種情況），內容見腳本開頭的說明。產生約 3 分鐘、1.2 GB；`-Remove` 刪除，`-PagesOnly -Path <資料夾>` 只產生 1,000 張頁面（例如在 HDD 上量測）。
+[scripts/make-test-folders.ps1](../scripts/make-test-folders.ps1) 在 `$env:TEMP\tsuzuku-test` 建立各節點驗收用的資料夾（M3 的排序、Unicode 檔名、無法存取、一萬個檔案；M5 的 1,000 張漫畫頁、一萬張的硬連結與資料夾封面的各種情況；M9 的壓縮檔；M10 的閱讀歷史與錯誤清單），內容見腳本開頭的說明。產生約 5 分鐘、2 GB；`-Remove` 刪除，`-PagesOnly -Path <資料夾>` 只產生 1,000 張頁面（例如在 HDD 上量測）。
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\make-test-folders.ps1
 powershell -ExecutionPolicy Bypass -File scripts\make-test-folders.ps1 -Remove
 ```
+
+### 分析當機的傾印檔
+
+程式在 Windows 上當機時，在記錄檔的資料夾（「說明 → 開啟記錄檔資料夾」）留下 `tsuzuku-<日期>-<時間>.dmp`，記錄檔的最後一行說明原因與位置（見 [M10](milestones/M10-progress-diagnostics.md) 的「當機傾印」）。分析時要有**同一次建置**的 PDB，例如 `build\dev\tsuzuku.pdb`（發布版的 PDB 在 M20 保存）：
+
+- **WinDbg**（Microsoft Store 的「WinDbg」，免費）：「File → Open dump file」開啟傾印檔，再輸入
+
+  ```
+  .sympath+ C:\…\tsuzuku\build\dev
+  .reload
+  !analyze -v
+  ```
+
+  `!analyze -v` 顯示當機的執行緒與呼叫堆疊（有 PDB 時含原始檔與行號）；`~*k` 列出每個執行緒的堆疊
+- **Visual Studio**：「檔案 → 開啟 → 檔案」開啟傾印檔，在摘要頁設定符號路徑（加上 PDB 所在的資料夾），再選「以僅限原生的方式偵錯」
+- 測試用的當機：`build\dev\tsuzuku.exe --crash access`（或 `stack`、`abort`、`exception`），視窗出現約 1 秒後當機
 
 ### 測試圖片集的產生工具
 
