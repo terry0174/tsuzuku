@@ -206,12 +206,12 @@ M7 起，100% 以上不預先縮放：整頁放大太大（4000 × 6000 放大�
 - [x] 1. **stb_image_resize2**：放進 `third_party/`（標頭檔、LICENSE、README）、CMake 的引入、編譯實作的 `.cpp`；「關於」對話框與記錄檔的環境資訊列出版本（要改的既有測試：`test_EnvironmentInfo` 的函式庫清單加上 stb_image_resize2，它的版本只有兩段，見「實作時的決定」1）
 - [x] 2. **`Interpolation` 與設定**：五種選項、設定檔中的名稱、`viewer.preview_mode.interpolation` 的讀寫與無效的值（要加的測試：`test_Settings`）
 - [x] 3. **`Resampler`**：五種選項的縮小與放大、只縮放一部分、預乘 alpha 的修正、記憶體不足（要加的測試：`test_Resampler`）
-- [ ] 4. **多個執行緒與量測**：stb_image_resize2 分段由專用的執行緒處理；以 Release 量測各演算法的耗時，寫進「實作時的決定」，並確認選項標註的速度（要加的測試：`test_Resampler` 的多執行緒與單一執行緒結果相同）
+- [x] 4. **多個執行緒**：stb_image_resize2 分段由專用的執行緒處理（要加的測試：`test_Resampler` 的多執行緒與單一執行緒結果相同、小圖不分段）。量測移到工作項目 9，以解碼檢查工具進行
 - [ ] 5. **`PageLoader` 套用演算法**：縮小、整頁在畫面內的放大、看得到的部分；記下每張圖用的演算法；預載（要加的測試：`test_PageLoader`）
 - [ ] 6. **預覽模式的繪製與切換**：放大時依演算法繪製、看得到的部分（捲動、拖曳、縮放、旋轉、改變視窗大小時重新計算）、頁面快取依演算法判斷、切換時目前這一頁先重畫、前後頁 0.5 秒後重新預載（要加的測試：`test_PreviewPanel`）
 - [ ] 7. **切換的介面**：「檢視」選單（選項的標註）、I、toast、存成設定；設定的預覽頁簽；快速鍵頁簽（要加的測試：`test_MainWindow`、`test_SettingsDialog`）
 - [ ] 8. **除錯覆蓋層與記錄檔**：註明演算法與看得到的部分（要加的測試：`test_DebugOverlay`、`test_PreviewPanel`）
-- [ ] 9. **解碼檢查工具**：`--interpolation`，存出畫面上的頁面（放大時也是）與各演算法的耗時（要加的測試：`test_DecodeCheck`）
+- [ ] 9. **解碼檢查工具與量測**：`--interpolation`，存出畫面上的頁面（放大時也是）與各演算法的耗時（要加的測試：`test_DecodeCheck`）；以 Release 量測各演算法的耗時，寫進「實作時的決定」，並確認選項標註的速度
 - [ ] 10. **測試資料**：`make-test-folders.ps1` 的 `interpolation`
 - [ ] 11. **文件與翻譯**：project_plan、BUILD.md（`--interpolation`、`third_party/`）、roadmap；正體中文翻譯
 - [ ] 12. **交付前**：`/code-review`、截圖檢查、執行一次 CI
@@ -263,6 +263,11 @@ M7 起，100% 以上不預先縮放：整頁放大太大（4000 × 6000 放大�
    - 格式：`Format_RGB32` 當作 4 個一樣處理的通道，第 4 個位元組保持 0xff（測試確認）；`Format_ARGB32_Premultiplied` 以預乘 alpha 計算。其他格式先轉成這兩種
    - 預乘 alpha 的修正：黑色旁邊只有 1 像素寬的白線、再過去是透明時，負的權重只減少了 alpha，顏色超過 alpha（沒有修正時 246 對 234，先寫的測試確認會失敗）。縮放後把顏色限制在 alpha 以內
    - 只縮放一部分：以 `stbir_set_input_subrect()` 把那一部分對應到原圖的範圍，以整張的比例計算（部分的座標除以整張的大小），取樣的位置與整張縮放相同；與整張縮放後切出的同一部分比較，相差不超過 1。只有 stb_image_resize2 的兩種提供這個功能；最近鄰、雙線性放大時在繪製時計算，縮小時整頁縮放
+3. **多個執行緒**（工作項目 4）：
+   - stb_image_resize2 以 `stbir_build_samplers_with_splits()` 估計分成幾段才會變快（小圖不分段），最多 4 段（`Resampler::kMaxThreads`，與解碼器相同）
+   - 呼叫的執行緒（`TaskScheduler` 的解碼執行緒）與 `Resampler` 自己的執行緒（`QThreadPool`，最多 3 個）一起計算：誰空下來誰拿下一段，呼叫的執行緒不必等還沒開始的執行緒；最後等拿走的各段算完
+   - 分段的結果與單一執行緒逐像素相同（測試確認）
+   - Qt 的平滑縮放（最近鄰、雙線性、自動的縮小）由 Qt 自己的執行緒處理，不分段
 
 ## 驗收說明
 

@@ -124,6 +124,9 @@ private slots:
     void scalePart_matchesThatPartOfTheWhole();
     void scalePart_qtsInterpolations_returnNull();
     void scalePart_notWithinTheSize_returnsNull();
+    void scale_severalThreads_givesWhatOneGives_data();
+    void scale_severalThreads_givesWhatOneGives();
+    void scale_smallImage_isNotSplit();
 };
 
 void TestResampler::resolve_auto_shrinksAsBilinearAndEnlargesAsBicubic()
@@ -422,6 +425,64 @@ void TestResampler::scalePart_notWithinTheSize_returnsNull()
                               QRect(10, 10, 0, 10), QRect()}) {
         QVERIFY(Resampler::ScalePart(image, size, part, Interpolation::Bicubic).isNull());
     }
+}
+
+void TestResampler::scale_severalThreads_givesWhatOneGives_data()
+{
+    QTest::addColumn<int>("interpolation");
+    QTest::addColumn<QSize>("size");
+    QTest::addColumn<QRect>("part");
+    QTest::newRow("bicubic, enlarging")
+        << int(Interpolation::Bicubic) << QSize(1500, 2250) << QRect();
+    QTest::newRow("lanczos, enlarging")
+        << int(Interpolation::Lanczos) << QSize(1500, 2250) << QRect();
+    QTest::newRow("lanczos, shrinking")
+        << int(Interpolation::Lanczos) << QSize(400, 600) << QRect();
+    QTest::newRow("lanczos, a part")
+        << int(Interpolation::Lanczos) << QSize(3000, 4500) << QRect(700, 900, 1400, 1300);
+}
+
+void TestResampler::scale_severalThreads_givesWhatOneGives()
+{
+    // docs/milestones/M11-interpolation.md, 效能: stb_image_resize2 splits a
+    // large scaling between threads, which compute the same pixels.
+    QFETCH(int, interpolation);
+    QFETCH(QSize, size);
+    QFETCH(QRect, part);
+    const QImage image = Noise(QSize(1000, 1500));
+    const auto scale = [&](int threads, int* splits) {
+        return part.isNull()
+                   ? Resampler::Scale(image, size, static_cast<Interpolation>(interpolation),
+                                      threads, splits)
+                   : Resampler::ScalePart(image, size, part,
+                                          static_cast<Interpolation>(interpolation), threads,
+                                          splits);
+    };
+
+    int one_split = 0;
+    const QImage one = scale(1, &one_split);
+    int splits = 0;
+    const QImage several = scale(Resampler::kMaxThreads, &splits);
+
+    QCOMPARE(one_split, 1);
+    QVERIFY2(splits > 1, qPrintable(QString::number(splits)));
+    QVERIFY(splits <= Resampler::kMaxThreads);
+    QCOMPARE(several, one);
+}
+
+void TestResampler::scale_smallImage_isNotSplit()
+{
+    // stb_image_resize2 estimates when threads would not make it faster.
+    const QImage image = Noise(QSize(20, 30));
+    int splits = 0;
+    const QImage scaled = Resampler::Scale(image, QSize(30, 45), Interpolation::Lanczos,
+                                           Resampler::kMaxThreads, &splits);
+    QCOMPARE(scaled.size(), QSize(30, 45));
+    QCOMPARE(splits, 1);
+    // Qt's interpolations are not split here: Qt has its own threads.
+    Resampler::Scale(image, QSize(30, 45), Interpolation::Bilinear, Resampler::kMaxThreads,
+                     &splits);
+    QCOMPARE(splits, 1);
 }
 
 }  // namespace tsuzuku

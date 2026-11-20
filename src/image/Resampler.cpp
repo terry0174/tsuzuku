@@ -1,10 +1,15 @@
 #include "image/Resampler.h"
 
 #include <QColorSpace>
+#include <QSemaphore>
+#include <QString>
 #include <QSysInfo>
+#include <QThreadPool>
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
+#include <memory>
 #include <numbers>
 
 #include <stb_image_resize2.h>
@@ -12,6 +17,76 @@
 namespace tsuzuku {
 
 namespace {
+
+// The threads that help the calling thread with a scaling split into parts:
+// the Resampler's own, apart from the TaskScheduler's, whose decoding threads
+// call it.
+class HelperPool : public QThreadPool {
+public:
+    HelperPool()
+    {
+        setObjectName(QStringLiteral("Resampler"));
+        setMaxThreadCount(Resampler::kMaxThreads - 1);
+    }
+};
+
+QThreadPool& Helpers()
+{
+    static HelperPool pool;
+    return pool;
+}
+
+// A scaling split into parts, computed by whoever takes them: the calling
+// thread and the helpers. A helper that starts once every part is taken
+// leaves without touching the resize, which may be gone by then.
+struct Split {
+    STBIR_RESIZE* resize = nullptr;
+    int count = 0;
+    std::atomic<int> next{0};
+    std::atomic<bool> failed{false};
+    QSemaphore done;  // released once for each part computed
+};
+
+void TakeParts(Split& split)
+{
+    for (int part = split.next++; part < split.count; part = split.next++) {
+        if (stbir_resize_extended_split(split.resize, part, 1) == 0) {
+            split.failed = true;
+        }
+        split.done.release();
+    }
+}
+
+// Runs the resize set up in resize with up to threads threads, the calling
+// one included, as many as stb_image_resize2 finds worth it; splits gets
+// how many parts it made. False when it failed (memory ran out).
+bool Resize(STBIR_RESIZE& resize, int threads, int* splits)
+{
+    threads = std::clamp(threads, 1, Resampler::kMaxThreads);
+    if (threads == 1) {
+        if (splits != nullptr) {
+            *splits = 1;
+        }
+        return stbir_resize_extended(&resize) != 0;
+    }
+    auto split = std::make_shared<Split>();
+    split->resize = &resize;
+    split->count = stbir_build_samplers_with_splits(&resize, threads);
+    if (splits != nullptr) {
+        *splits = split->count;
+    }
+    if (split->count <= 0) {
+        stbir_free_samplers(&resize);
+        return false;
+    }
+    for (int helper = 1; helper < split->count; ++helper) {
+        Helpers().start([split] { TakeParts(*split); });
+    }
+    TakeParts(*split);
+    split->done.acquire(split->count);  // the parts the helpers took
+    stbir_free_samplers(&resize);
+    return !split->failed;
+}
 
 // Lanczos with 3 lobes (docs/milestones/M11-interpolation.md, 五種選項):
 // sinc(x) sinc(x / 3) within 3 pixels of the filter, 0 beyond. Not one of
@@ -80,8 +155,9 @@ void ClampToAlpha(QImage& image)
 // stb_image_resize2: Catmull-Rom for bicubic, Lanczos 3 for Lanczos. The part
 // is the input region it maps to, exactly as a share of the whole: the
 // samples are where the whole resize has them (the header's "HUGE IMAGES AND
-// TILING").
-QImage ScaleWithStb(const QImage& image, QSize size, const QRect& part, Interpolation interpolation)
+// TILING"). With up to threads threads; splits gets the parts.
+QImage ScaleWithStb(const QImage& image, QSize size, const QRect& part, Interpolation interpolation,
+                    int threads, int* splits)
 {
     QImage result(part.size(), image.format());
     if (result.isNull()) {
@@ -105,7 +181,7 @@ QImage ScaleWithStb(const QImage& image, QSize size, const QRect& part, Interpol
                                 (part.left() + part.width()) / width,
                                 (part.top() + part.height()) / height);
     }
-    if (stbir_resize_extended(&resize) == 0) {
+    if (!Resize(resize, threads, splits)) {
         return QImage();  // out of memory
     }
     if (result.format() == QImage::Format_ARGB32_Premultiplied) {
@@ -136,8 +212,12 @@ bool Resampler::EnlargesBeforehand(Interpolation interpolation)
     return enlarging == Interpolation::Bicubic || enlarging == Interpolation::Lanczos;
 }
 
-QImage Resampler::Scale(const QImage& image, QSize size, Interpolation interpolation)
+QImage Resampler::Scale(const QImage& image, QSize size, Interpolation interpolation, int threads,
+                        int* splits)
 {
+    if (splits != nullptr) {
+        *splits = 1;
+    }
     if (image.isNull() || size.isEmpty()) {
         return QImage();
     }
@@ -147,7 +227,7 @@ QImage Resampler::Scale(const QImage& image, QSize size, Interpolation interpola
     const QImage source = ToDisplayFormat(image);
     const Interpolation resolved = Resolve(interpolation, IsShrinking(source.size(), size));
     if (resolved == Interpolation::Bicubic || resolved == Interpolation::Lanczos) {
-        return ScaleWithStb(source, size, QRect(QPoint(0, 0), size), resolved);
+        return ScaleWithStb(source, size, QRect(QPoint(0, 0), size), resolved, threads, splits);
     }
     QImage result =
         source.scaled(size, Qt::IgnoreAspectRatio,
@@ -160,8 +240,11 @@ QImage Resampler::Scale(const QImage& image, QSize size, Interpolation interpola
 }
 
 QImage Resampler::ScalePart(const QImage& image, QSize size, const QRect& part,
-                            Interpolation interpolation)
+                            Interpolation interpolation, int threads, int* splits)
 {
+    if (splits != nullptr) {
+        *splits = 1;
+    }
     if (image.isNull() || size.isEmpty() || part.isEmpty() ||
         !QRect(QPoint(0, 0), size).contains(part)) {
         return QImage();
@@ -170,7 +253,7 @@ QImage Resampler::ScalePart(const QImage& image, QSize size, const QRect& part,
     if (resolved != Interpolation::Bicubic && resolved != Interpolation::Lanczos) {
         return QImage();  // Qt's, which scale whole images
     }
-    return ScaleWithStb(ToDisplayFormat(image), size, part, resolved);
+    return ScaleWithStb(ToDisplayFormat(image), size, part, resolved, threads, splits);
 }
 
 }  // namespace tsuzuku
