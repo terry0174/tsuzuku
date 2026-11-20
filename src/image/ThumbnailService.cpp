@@ -439,6 +439,9 @@ void ThumbnailService::FinishBatchIfIdle()
     }
     // A new batch starts with the next job, also after the jobs were dropped.
     statistics_ = Statistics{};
+    // The failures pushed out of the cache meanwhile: forgotten, once a
+    // batch, so that they do not pile up while nothing is checked.
+    failed_.removeIf([this](const Key& key) { return !cache_.contains(key); });
 }
 
 }  // namespace tsuzuku
