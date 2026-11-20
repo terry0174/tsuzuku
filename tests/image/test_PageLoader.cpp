@@ -16,6 +16,7 @@
 #include "core/PageGeometry.h"
 #include "image/ImageLoader.h"
 #include "image/PageLoader.h"
+#include "image/Resampler.h"
 #include "utils/TaskScheduler.h"
 #include "vfs/Vfs.h"
 
@@ -120,7 +121,8 @@ private:
         static QSemaphore semaphore;
         return semaphore;
     }
-    static QImage Scale(const QImage& image, int quarter_turns, QSize size)
+    static QImage Scale(const QImage& image, int quarter_turns, QSize size, const QRect& /*part*/,
+                        Interpolation /*interpolation*/, int /*threads*/)
     {
         Passed().release();
         Held().acquire();
@@ -185,6 +187,19 @@ private slots:
     void load_jpegXl_decodesWithSeveralThreadsAsWithOne();
     void load_scalingThrows_isDrawnFromTheWholeImage();
     void load_shownLessThanHalf_decodesSmaller();
+
+    void load_shrunk_scalesWithTheInterpolation_data();
+    void load_shrunk_scalesWithTheInterpolation();
+    void load_enlargedAllInView_isScaledWhole();
+    void load_enlargedBeyondTheView_scalesThePartInView();
+    void load_enlargedAsDrawn_isNotScaled_data();
+    void load_enlargedAsDrawn_isNotScaled();
+    void preload_enlargedAllInView_keepsOnlyTheScaledPage();
+    void preload_enlargedBeyondTheView_keepsTheWholeImageWithoutAPart();
+    void preload_againWithAnotherInterpolation_startsThePageAgain();
+    void deliver_enlargedBeyondTheView_arrivesWithThePartInView();
+    void deliver_enlargedAllInView_arrivesAsItIs();
+    void scale_part_givesThatPartOfThePageTurned();
 
 private:
     // Waits until the tasks finish, then hands over what they posted.
@@ -732,7 +747,8 @@ void TestPageLoader::load_scalingThrows_isDrawnFromTheWholeImage()
 {
     // M7-R3: memory running out while the page is scaled down is no failure
     // to read it: it is drawn from the whole image.
-    PageLoader::SetScaler([](const QImage&, int, QSize) -> QImage { throw std::bad_alloc(); });
+    PageLoader::SetScaler([](const QImage&, int, QSize, const QRect&, Interpolation,
+                             int) -> QImage { throw std::bad_alloc(); });
     const auto restore = qScopeGuard([] { PageLoader::SetScaler(nullptr); });
     PageLoader pages(*loader_, *scheduler_);
     QSignalSpy loaded(&pages, &PageLoader::PageLoaded);
@@ -806,6 +822,206 @@ void TestPageLoader::scale_forAScreen_hasItsPixelRatio()
     pages.Scale(Pattern(), 0, QSize(48, 36), 1.5);
     QVERIFY(scaled.wait(kTimeoutMs));
     QCOMPARE(scaled.first().at(0).value<QImage>().devicePixelRatio(), 1.5);
+}
+
+void TestPageLoader::load_shrunk_scalesWithTheInterpolation_data()
+{
+    QTest::addColumn<int>("interpolation");
+    QTest::addColumn<int>("used");
+    QTest::newRow("auto") << int(Interpolation::Auto) << int(Interpolation::Bilinear);
+    QTest::newRow("nearest") << int(Interpolation::NearestNeighbor)
+                             << int(Interpolation::NearestNeighbor);
+    QTest::newRow("bilinear") << int(Interpolation::Bilinear) << int(Interpolation::Bilinear);
+    QTest::newRow("bicubic") << int(Interpolation::Bicubic) << int(Interpolation::Bicubic);
+    QTest::newRow("lanczos") << int(Interpolation::Lanczos) << int(Interpolation::Lanczos);
+}
+
+void TestPageLoader::load_shrunk_scalesWithTheInterpolation()
+{
+    // docs/milestones/M11-interpolation.md, 五種選項: fitted to 32×32, the
+    // 64×48 page is shown at 50%, scaled as the Resampler does; the page says
+    // with what, resolved (the cache compares it).
+    QFETCH(int, interpolation);
+    QFETCH(int, used);
+    PageLoader pages(*loader_, *scheduler_);
+    pages.SetInterpolation(static_cast<Interpolation>(interpolation));
+    QSignalSpy loaded(&pages, &PageLoader::PageLoaded);
+    pages.Load(PathOf(QStringLiteral("001.jpg")), Preview(QSize(32, 32)));
+    QVERIFY(loaded.wait(kTimeoutMs));
+
+    const LoadedPage page = FirstPage(loaded);
+    QCOMPARE(page.interpolation, static_cast<Interpolation>(used));
+    QVERIFY(page.IsScaledWhole());
+    QCOMPARE(page.scaled_size, QSize(32, 24));
+    QCOMPARE(page.scaled, Resampler::Scale(page.image->image, QSize(32, 24),
+                                           static_cast<Interpolation>(interpolation)));
+}
+
+void TestPageLoader::load_enlargedAllInView_isScaledWhole()
+{
+    // 放大時的繪製: fitted to 200×200, the 64×48 page is enlarged to 200×150,
+    // all in view: bicubic scales it whole beforehand, as it shrinks pages.
+    PageLoader pages(*loader_, *scheduler_);
+    pages.SetInterpolation(Interpolation::Bicubic);
+    QSignalSpy loaded(&pages, &PageLoader::PageLoaded);
+    pages.Load(PathOf(QStringLiteral("001.jpg")), Preview(QSize(200, 200)));
+    QVERIFY(loaded.wait(kTimeoutMs));
+
+    const LoadedPage page = FirstPage(loaded);
+    QVERIFY(page.IsScaledWhole());
+    QCOMPARE(page.scaled_size, QSize(200, 150));
+    QCOMPARE(page.interpolation, Interpolation::Bicubic);
+    QCOMPARE(page.image->image.size(), QSize(64, 48));  // the page shown keeps it
+    QCOMPARE(page.scaled,
+             Resampler::Scale(page.image->image, QSize(200, 150), Interpolation::Bicubic));
+}
+
+void TestPageLoader::load_enlargedBeyondTheView_scalesThePartInView()
+{
+    // At the width of 100×40, the 64×48 page is 100×75 from its top: the
+    // part in view (40 rows) and a quarter of the view below it (10 rows).
+    PageLoader pages(*loader_, *scheduler_);
+    pages.SetInterpolation(Interpolation::Lanczos);
+    QSignalSpy loaded(&pages, &PageLoader::PageLoaded);
+    pages.Load(PathOf(QStringLiteral("001.jpg")), Preview(QSize(100, 40), DisplayMode::FitWidth));
+    QVERIFY(loaded.wait(kTimeoutMs));
+
+    const LoadedPage page = FirstPage(loaded);
+    QCOMPARE(page.scaled_size, QSize(100, 75));
+    QCOMPARE(page.scaled_part, QRect(0, 0, 100, 50));
+    QVERIFY(!page.IsScaledWhole());
+    QCOMPARE(page.interpolation, Interpolation::Lanczos);
+    QCOMPARE(page.scaled, Resampler::ScalePart(page.image->image, QSize(100, 75),
+                                               QRect(0, 0, 100, 50), Interpolation::Lanczos));
+}
+
+void TestPageLoader::load_enlargedAsDrawn_isNotScaled_data()
+{
+    QTest::addColumn<int>("interpolation");
+    QTest::newRow("nearest") << int(Interpolation::NearestNeighbor);
+    QTest::newRow("bilinear") << int(Interpolation::Bilinear);
+}
+
+void TestPageLoader::load_enlargedAsDrawn_isNotScaled()
+{
+    // Nearest neighbour and bilinear enlarge as the page is drawn.
+    QFETCH(int, interpolation);
+    PageLoader pages(*loader_, *scheduler_);
+    pages.SetInterpolation(static_cast<Interpolation>(interpolation));
+    QSignalSpy loaded(&pages, &PageLoader::PageLoaded);
+    pages.Load(PathOf(QStringLiteral("001.jpg")), Preview(QSize(200, 200)));
+    QVERIFY(loaded.wait(kTimeoutMs));
+    QVERIFY(FirstPage(loaded).scaled.isNull());
+    QCOMPARE(FirstPage(loaded).image->image.size(), QSize(64, 48));
+}
+
+void TestPageLoader::preload_enlargedAllInView_keepsOnlyTheScaledPage()
+{
+    // As a page shrunk (方案 B): what is drawn is the page scaled.
+    PageLoader pages(*loader_, *scheduler_);
+    pages.SetInterpolation(Interpolation::Auto);  // bicubic when enlarging
+    QSignalSpy preloaded(&pages, &PageLoader::PagePreloaded);
+    pages.Preload({PathOf(QStringLiteral("001.jpg"))}, Preview(QSize(200, 200)));
+    QVERIFY(preloaded.wait(kTimeoutMs));
+    const LoadedPage page = FirstPage(preloaded);
+    QVERIFY(page.IsScaledWhole());
+    QCOMPARE(page.interpolation, Interpolation::Bicubic);
+    QVERIFY(page.image->image.isNull());
+}
+
+void TestPageLoader::preload_enlargedBeyondTheView_keepsTheWholeImageWithoutAPart()
+{
+    // 放大時的繪製: the cache keeps the whole image, and the part in view is
+    // scaled once the page is shown.
+    PageLoader pages(*loader_, *scheduler_);
+    pages.SetInterpolation(Interpolation::Lanczos);
+    QSignalSpy preloaded(&pages, &PageLoader::PagePreloaded);
+    pages.Preload({PathOf(QStringLiteral("001.jpg"))},
+                  Preview(QSize(100, 40), DisplayMode::FitWidth));
+    QVERIFY(preloaded.wait(kTimeoutMs));
+    const LoadedPage page = FirstPage(preloaded);
+    QVERIFY(page.scaled.isNull());
+    QCOMPARE(page.image->image.size(), QSize(64, 48));
+}
+
+void TestPageLoader::preload_againWithAnotherInterpolation_startsThePageAgain()
+{
+    // Another interpolation chosen: the page comes with it only.
+    PageLoader pages(*loader_, *scheduler_);
+    QSignalSpy preloaded(&pages, &PageLoader::PagePreloaded);
+    {
+        LaneGate decoding(*scheduler_, TaskScheduler::Lane::Decode);
+        pages.Preload({PathOf(QStringLiteral("001.jpg"))}, Preview(QSize(32, 32)));
+        QTRY_COMPARE(backend_->GetReadCount(PathOf(QStringLiteral("001.jpg")).host), 1);
+        pages.SetInterpolation(Interpolation::Lanczos);
+        pages.Preload({PathOf(QStringLiteral("001.jpg"))}, Preview(QSize(32, 32)));
+    }
+    QVERIFY(Settle());
+    QCOMPARE(preloaded.count(), 1);
+    QCOMPARE(FirstPage(preloaded).interpolation, Interpolation::Lanczos);
+}
+
+void TestPageLoader::deliver_enlargedBeyondTheView_arrivesWithThePartInView()
+{
+    // A page from the cache with its whole image: its part in view is scaled
+    // before it arrives (the page before stays meanwhile).
+    PageLoader pages(*loader_, *scheduler_);
+    pages.SetInterpolation(Interpolation::Lanczos);
+    QSignalSpy loaded(&pages, &PageLoader::PageLoaded);
+    LoadedPage page;
+    page.path = PathOf(QStringLiteral("001.jpg"));
+    page.size = QSize(64, 48);
+    page.image = LoadedImage{};
+    page.image->image = Pattern();
+    pages.Deliver(page, Preview(QSize(100, 40), DisplayMode::FitWidth));
+    QVERIFY(pages.IsLoading());
+    QVERIFY(loaded.wait(kTimeoutMs));
+    QVERIFY(!pages.IsLoading());
+    const LoadedPage arrived = FirstPage(loaded);
+    QCOMPARE(arrived.scaled_size, QSize(100, 75));
+    QCOMPARE(arrived.scaled_part, QRect(0, 0, 100, 50));
+    QCOMPARE(arrived.scaled, Resampler::ScalePart(Pattern(), QSize(100, 75), QRect(0, 0, 100, 50),
+                                                  Interpolation::Lanczos));
+}
+
+void TestPageLoader::deliver_enlargedAllInView_arrivesAsItIs()
+{
+    // Its page scaled whole from the cache: nothing to scale.
+    PageLoader pages(*loader_, *scheduler_);
+    pages.SetInterpolation(Interpolation::Lanczos);
+    QSignalSpy loaded(&pages, &PageLoader::PageLoaded);
+    QSignalSpy scaled(&pages, &PageLoader::PageScaled);
+    LoadedPage page;
+    page.path = PathOf(QStringLiteral("001.jpg"));
+    page.size = QSize(64, 48);
+    page.scaled = Pattern().scaled(200, 150);
+    page.scaled_size = QSize(200, 150);
+    page.scaled_part = QRect(0, 0, 200, 150);
+    page.interpolation = Interpolation::Lanczos;
+    pages.Deliver(page, Preview(QSize(200, 200)));
+    QVERIFY(loaded.wait(kTimeoutMs));
+    QCOMPARE(FirstPage(loaded).scaled, page.scaled);
+}
+
+void TestPageLoader::scale_part_givesThatPartOfThePageTurned()
+{
+    // The part in view of a page turned a quarter: the part of the upright
+    // page it comes from, scaled, then turned.
+    PageLoader pages(*loader_, *scheduler_);
+    pages.SetInterpolation(Interpolation::Bicubic);
+    QSignalSpy scaled(&pages, &PageLoader::PageScaled);
+    const QImage image = Pattern();
+    const QSize size(150, 200);  // 64×48 turned and enlarged 3.125 times
+    const QRect part(20, 50, 100, 80);
+    pages.Scale(image, 1, size, 1.0, part);
+    QVERIFY(scaled.wait(kTimeoutMs));
+    const QList<QVariant> arguments = scaled.first();
+    QCOMPARE(arguments.at(4).toRect(), part);
+    const QImage result = arguments.at(0).value<QImage>();
+    const QImage whole = Resampler::Scale(image, QSize(200, 150), Interpolation::Bicubic)
+                             .transformed(QTransform().rotate(90));
+    QCOMPARE(result.size(), part.size());
+    QCOMPARE(result, whole.copy(part));
 }
 
 }  // namespace tsuzuku

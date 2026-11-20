@@ -5,6 +5,7 @@
 #include <QImage>
 #include <QList>
 #include <QObject>
+#include <QRect>
 #include <QSize>
 
 #include <atomic>
@@ -13,6 +14,7 @@
 #include <memory>
 #include <optional>
 
+#include "core/Interpolation.h"
 #include "core/PageGeometry.h"
 #include "diagnostics/LoadError.h"
 #include "image/ImageLoader.h"
@@ -33,26 +35,42 @@ struct LoadedPage {
     // or let go.
     QSize size;
     std::optional<LoadError> error;  // why it failed
-    // The image scaled down to the size it is shown at, as the geometry given
-    // to PageLoader::Load() shows it. Null when that is 100% or more, and the
-    // page is drawn from the image itself, or when memory ran out.
+    // The image scaled to the size it is shown at (scaled_size), as the
+    // geometry given to PageLoader::Load() shows it: the whole page shrunk,
+    // or enlarged by an interpolation that enlarges beforehand (docs/
+    // milestones/M11-interpolation.md, 放大時的繪製); of a page enlarged
+    // beyond the view, only the part in view (scaled_part). Null when it is
+    // shown at 100%, enlarged as it is drawn (nearest neighbour, bilinear),
+    // or when memory ran out: the page is drawn from the image itself.
     QImage scaled;
+    QSize scaled_size;  // the whole page as shown: what scaled is part of
+    QRect scaled_part;  // where scaled is in it
+    // What scaled was scaled with, resolved for the direction
+    // (Resampler::Resolve()).
+    Interpolation interpolation = Interpolation::Bilinear;
     double read_ms = 0.0;
     double decode_ms = 0.0;
     double scale_ms = 0.0;
+
+    // Whether scaled is the whole page.
+    bool IsScaledWhole() const
+    {
+        return !scaled.isNull() && scaled_part == QRect(QPoint(0, 0), scaled_size);
+    }
 };
 
 // Keeps of page what is drawn (docs/milestones/M8-cache-and-timing.md, 方案 B):
-// shown scaled down, its whole image goes; shown at 100% or more, the whole
-// image is what is drawn, and stays.
+// shown scaled, its whole image goes; shown at 100%, enlarged as it is drawn,
+// or of a part only, the whole image is what is drawn from, and stays.
 void KeepOnlyWhatIsDrawn(LoadedPage& page);
 
 // Loads the pages of the preview in the background (docs/milestones/
 // M7-preview-mode.md, 載入與繪製; M8-cache-and-timing.md, 預載): reads each file
 // on a reading thread of the TaskScheduler, decodes it on a decoding thread
-// and scales it down there to the size it is shown at, so that the main thread
-// only draws it 1:1. The page shown comes first (Priority::Current), then the
-// pages preloaded around it (Priority::Preload), then the thumbnails. One page
+// and scales it there to the size it is shown at with the interpolation
+// (docs/milestones/M11-interpolation.md), so that the main thread only draws
+// it 1:1. The page shown comes first (Priority::Current), then the pages
+// preloaded around it (Priority::Preload), then the thumbnails. One page
 // shown at a time: loading a page drops the page and the scaling asked for
 // before, and scaling again (the window, the zoom or the turn changed) drops
 // the scaling before; what was dropped never arrives. Each page's times are
@@ -61,23 +79,38 @@ class PageLoader : public QObject {
     Q_OBJECT
 
 public:
+    // How much of a page enlarged beyond the view is scaled beyond each side
+    // of the view, in parts of the view: the view can move that far before
+    // the part is scaled again (docs/milestones/M11-interpolation.md, 放大時的
+    // 繪製).
+    static constexpr double kPartMargin = 0.25;
+
     // The tasks use loader and scheduler: the scheduler, which waits for its
     // tasks when destroyed, must go before loader.
     PageLoader(const ImageLoader& loader, TaskScheduler& scheduler, QObject* parent = nullptr);
     // Drops the work: the results of tasks still running never arrive.
     ~PageLoader() override;
 
-    // Loads the page at path: reads and decodes it, then scales it down as
+    // How the pages are scaled from now on (viewer.preview_mode.
+    // interpolation): Bilinear, the scaling before M11, unless set. What is
+    // being scaled already keeps the interpolation it was asked for with.
+    void SetInterpolation(Interpolation interpolation) { interpolation_ = interpolation; }
+    Interpolation GetInterpolation() const { return interpolation_; }
+
+    // Loads the page at path: reads and decodes it, then scales it as
     // geometry (its viewport and display mode) shows it once its page is the
-    // image. PageLoaded() follows. A page being decoded already for the
-    // cache, at the same viewport and display mode, is not loaded again: it
-    // arrives as the page, with its whole image. One not decoded yet is
-    // loaded afresh, first: its decoding would wait behind the others'.
+    // image, from its start: of a page enlarged beyond the view, the part in
+    // view. PageLoaded() follows. A page being decoded already for the
+    // cache, at the same viewport and display mode, with the same
+    // interpolation, is not loaded again: it arrives as the page, with its
+    // whole image (and its part in view). One not decoded yet is loaded
+    // afresh, first: its decoding would wait behind the others'.
     void Load(const VfsPath& path, const PageGeometry& geometry);
     // Hands page over as loaded (from the cache): PageLoaded() follows from
     // the event loop, as after Load(), unless another page is asked for
-    // first.
-    void Deliver(const LoadedPage& page);
+    // first. Shown enlarged beyond the view by geometry, with its whole image
+    // only, it gets its part in view scaled first, in the background.
+    void Deliver(const LoadedPage& page, const PageGeometry& geometry = PageGeometry());
     // Loads the whole image of the page at path, not scaled: a page shown
     // from the cache has only its scaled image, until it is zoomed, turned or
     // shown at another size (M8, 方案 B). OriginalLoaded() follows. Asking for
@@ -85,8 +118,11 @@ public:
     void LoadOriginal(const VfsPath& path);
     // Scales image, turned by quarter_turns quarters clockwise, to size (the
     // page as shown, turned), for a screen of device_pixel_ratio, which the
-    // result has: drawn as it is. PageScaled() follows.
-    void Scale(const QImage& image, int quarter_turns, QSize size, qreal device_pixel_ratio = 1.0);
+    // result has: drawn as it is. With part (within size), only that part of
+    // it, with an interpolation that enlarges beforehand. PageScaled()
+    // follows.
+    void Scale(const QImage& image, int quarter_turns, QSize size, qreal device_pixel_ratio = 1.0,
+               const QRect& part = QRect());
     // Drops all the work, the preloading too: nothing arrives.
     void Cancel();
     // Drops the scaling asked for, not the loading: the page it was for is
@@ -100,12 +136,13 @@ public:
 
     // Preloads the pages at paths, nearest first (M8, 預載): as Load() does,
     // after the page shown and before the thumbnails, each with one decoder
-    // thread (they decode several at once). A page shown scaled down keeps
-    // only its scaled image. PagePreloaded() follows for each.
+    // thread (they decode several at once). A page shown scaled whole keeps
+    // only its scaled image; one enlarged beyond the view keeps its whole
+    // image, without a part. PagePreloaded() follows for each.
     // Replaces the pages asked for before: those being read or decoded
-    // already finish, unless they are asked for again at another size; those
-    // still waiting are dropped, and queued again in the new order when they
-    // are still asked for.
+    // already finish, unless they are asked for again at another size or
+    // with another interpolation; those still waiting are dropped, and
+    // queued again in the new order when they are still asked for.
     void Preload(const QList<VfsPath>& paths, const PageGeometry& geometry);
     // Whether the page at path is being preloaded: asked for, not arrived.
     bool IsPreloading(const VfsPath& path) const { return preloads_.contains(path); }
@@ -126,17 +163,22 @@ public:
     static std::optional<QSize> ShownWithin(const PageGeometry& geometry);
 
     // Decodes data, the file read for page.path, into page with threads
-    // decoder threads, then scales it down as geometry shows it once its page
-    // is the image, for its screen's pixel ratio, with the times: what Load()
-    // does on a decoding thread, which the decode check tool measures
-    // (--page). Any thread.
+    // decoder threads, then scales it with interpolation as geometry shows it
+    // once its page is the image, from its start, for its screen's pixel
+    // ratio, with the times: what Load() does on a decoding thread (and
+    // Preload(), without part_in_view: a page enlarged beyond the view is
+    // then not scaled), which the decode check tool measures (--page). Any
+    // thread.
     static void DecodeAndScale(const ImageLoader& loader, const PageGeometry& geometry,
-                               QByteArray data, LoadedPage& page, int threads);
+                               QByteArray data, LoadedPage& page, int threads,
+                               Interpolation interpolation = Interpolation::Bilinear,
+                               bool part_in_view = true);
 
     // How the pages are scaled: TurnAndScale() unless replaced, and again
     // after null. Tests replace it with one that throws, as one running out
     // of memory might (M7-R3); set it before pages load.
-    using Scaler = QImage (*)(const QImage& image, int quarter_turns, QSize size);
+    using Scaler = QImage (*)(const QImage& image, int quarter_turns, QSize size, const QRect& part,
+                              Interpolation interpolation, int threads);
     static void SetScaler(Scaler scaler);
 
 signals:
@@ -147,8 +189,10 @@ signals:
     // The whole image LoadOriginal() asked for, or why it failed.
     void OriginalLoaded(const tsuzuku::LoadedPage& page);
     // The image Scale() asked for, turned and scaled, with quarter_turns and
-    // size as asked, and the milliseconds it took; null when memory ran out.
-    void PageScaled(const QImage& image, int quarter_turns, QSize size, double ms);
+    // size as asked, the milliseconds it took and where it is in the page
+    // (all of it unless a part was asked for); null when memory ran out.
+    void PageScaled(const QImage& image, int quarter_turns, QSize size, double ms,
+                    const QRect& part);
 
 private:
     struct Receiver;
@@ -159,22 +203,38 @@ private:
         // Load() waits for it: its whole image stays.
         std::atomic<bool> keep_whole{false};
     };
-    // A page being preloaded, for geometry.
+    // A page being preloaded, for geometry and interpolation.
     struct Preloading {
         int id = 0;
         TaskTokenPtr token;
         std::shared_ptr<Progress> progress;
         PageGeometry geometry;
+        Interpolation interpolation = Interpolation::Bilinear;
     };
     // Gets a page loaded, or failed, on the thread that loaded it.
     using Done = std::function<void(LoadedPage)>;
 
     // image turned by quarter_turns quarters clockwise and scaled to size (as
-    // turned) with Qt's smooth scaling; null when memory runs out.
-    static QImage TurnAndScale(const QImage& image, int quarter_turns, QSize size);
+    // turned) with interpolation and up to threads threads (Resampler):
+    // within part only, unless it is null; null when memory runs out.
+    static QImage TurnAndScale(const QImage& image, int quarter_turns, QSize size,
+                               const QRect& part, Interpolation interpolation, int threads);
     // The scaler, run with the image null when it throws: the page is then
     // drawn from the whole image. Never throws.
-    static QImage ScaleSafely(const QImage& image, int quarter_turns, QSize size) noexcept;
+    static QImage ScaleSafely(const QImage& image, int quarter_turns, QSize size, const QRect& part,
+                              Interpolation interpolation, int threads) noexcept;
+    // Scales image into page.scaled as shown (the geometry of the page,
+    // scrolled as it is shown) shows it: whole when shrunk, or enlarged
+    // beforehand all in view; the part in view when enlarged beforehand
+    // beyond the view, with part_in_view; otherwise not at all (drawn from
+    // the image). Logs running out of memory.
+    static void ScaleAsShown(const QImage& image, const PageGeometry& shown,
+                             Interpolation interpolation, int threads, bool part_in_view,
+                             LoadedPage& page);
+    // Whether page, with its whole image, gets its part in view scaled before
+    // it is shown as geometry shows a new page (Deliver()).
+    static bool NeedsPartInView(const LoadedPage& page, const PageGeometry& geometry,
+                                Interpolation interpolation);
 
     static std::atomic<Scaler> scaler_;
     // Whether a new page is shown at the same size by both: the same
@@ -182,12 +242,18 @@ private:
     static bool SameFit(const PageGeometry& a, const PageGeometry& b);
 
     // Reads path on a reading thread, then decodes it with threads decoder
-    // threads and scales it as geometry shows it on a decoding thread, at
+    // threads and scales it with interpolation as geometry shows it on a
+    // decoding thread (its part in view too, with part_in_view), at
     // priority, as the job of token; done gets the page, or a failure (also
     // from an exception). progress, if any, follows the tasks.
     void Submit(TaskScheduler::Priority priority, const TaskTokenPtr& token, const VfsPath& path,
-                const PageGeometry& geometry, int threads, std::shared_ptr<Progress> progress,
-                Done done);
+                const PageGeometry& geometry, Interpolation interpolation, bool part_in_view,
+                int threads, std::shared_ptr<Progress> progress, Done done);
+    // Scales the part in view of page (Deliver(), a preloaded page Load()
+    // waited for), as geometry shows it, in the background, as the load of
+    // generation: PageLoaded() follows.
+    void FinishWithPartInView(int generation, const LoadedPage& page, const PageGeometry& geometry,
+                              bool delivered);
     // Hands a failure from an exception (null when it was not a
     // std::exception) to done. Never throws.
     static void Fail(const Done& done, const VfsPath& path, LoadError::Stage stage,
@@ -201,7 +267,8 @@ private:
     void OnLoaded(int generation, const LoadedPage& page, bool delivered);
     void OnPreloaded(int id, const LoadedPage& page);
     void OnOriginal(int generation, const LoadedPage& page);
-    void OnScaled(int generation, const QImage& image, int quarter_turns, QSize size, double ms);
+    void OnScaled(int generation, const QImage& image, int quarter_turns, QSize size, double ms,
+                  const QRect& part);
     // Drop the work asked for: its result no longer arrives.
     void DropLoad();
     void DropOriginal();
@@ -220,8 +287,11 @@ private:
     bool loading_ = false;
     QHash<VfsPath, Preloading> preloads_;
     int last_preload_id_ = 0;
-    // A page being preloaded that Load() asked for: it arrives as the page.
+    // A page being preloaded that Load() asked for: it arrives as the page,
+    // shown as awaited_geometry_ shows it.
     VfsPath awaited_;
+    PageGeometry awaited_geometry_;
+    Interpolation interpolation_ = Interpolation::Bilinear;
 };
 
 }  // namespace tsuzuku

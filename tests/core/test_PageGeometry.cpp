@@ -1,8 +1,11 @@
+#include <QImage>
 #include <QPointF>
+#include <QRect>
 #include <QRectF>
 #include <QSize>
 #include <QSizeF>
 #include <QTest>
+#include <QTransform>
 
 #include <cmath>
 
@@ -49,6 +52,8 @@ private slots:
     void previousZoomStep_scales_giveTheStepBelow();
     void rotated_quarterTurns_swapOnOddTurns_data();
     void rotated_quarterTurns_swapOnOddTurns();
+    void rotatedRect_quarterTurns_followTheImage_data();
+    void rotatedRect_quarterTurns_followTheImage();
 
     void setPage_fitWindow_showsTheWholePage_data();
     void setPage_fitWindow_showsTheWholePage();
@@ -83,6 +88,13 @@ private slots:
     void setViewport_zoomedIn_keepsTheScaleAndTheCentre();
     void setViewport_scrolledToTheTop_staysAtTheTop();
     void setViewport_scrolledToTheEnd_staysAtTheEnd();
+
+    void getPartInView_pageAllInView_isTheWholePage();
+    void getPartInView_fitWidthTallPage_followsTheScroll();
+    void getPartInView_margin_reachesBeyondTheViewWithinThePage();
+    void getPartInView_highDpi_countsPhysicalPixels();
+    void getPartInView_turnedPage_isInTheTurnedPage();
+    void getPartInView_noViewportOrPage_isEmpty();
 };
 
 void TestPageGeometry::nextZoomStep_scales_giveTheStepAbove_data()
@@ -140,6 +152,44 @@ void TestPageGeometry::rotated_quarterTurns_swapOnOddTurns()
     QFETCH(int, turns);
     QFETCH(QSize, expected);
     QCOMPARE(PageGeometry::Rotated(QSize(100, 200), turns), expected);
+}
+
+void TestPageGeometry::rotatedRect_quarterTurns_followTheImage_data()
+{
+    QTest::addColumn<int>("turns");
+    for (const int turns : {0, 1, 2, 3, -1, 5}) {
+        QTest::addRow("%d", turns) << turns;
+    }
+}
+
+void TestPageGeometry::rotatedRect_quarterTurns_followTheImage()
+{
+    // A part of an image goes where turning the image takes its pixels: the
+    // part of a turned page in view is scaled from the upright image (docs/
+    // milestones/M11-interpolation.md, 放大時的繪製).
+    QFETCH(int, turns);
+    const QSize size(7, 5);
+    const QRect rect(1, 2, 3, 2);
+    QImage image(size, QImage::Format_RGB32);
+    image.fill(Qt::black);
+    for (int y = rect.top(); y <= rect.bottom(); ++y) {
+        for (int x = rect.left(); x <= rect.right(); ++x) {
+            image.setPixel(x, y, qRgb(255, 255, 255));
+        }
+    }
+    // Turned as the page is (PageLoader): QTransform turns exactly only by
+    // multiples of 90 degrees up to 270.
+    const QImage turned = image.transformed(QTransform().rotate(90.0 * ((turns % 4 + 4) % 4)));
+    QRect white;
+    for (int y = 0; y < turned.height(); ++y) {
+        for (int x = 0; x < turned.width(); ++x) {
+            if (turned.pixel(x, y) == qRgb(255, 255, 255)) {
+                white |= QRect(x, y, 1, 1);
+            }
+        }
+    }
+    QCOMPARE(turned.size(), PageGeometry::Rotated(size, turns));
+    QCOMPARE(PageGeometry::Rotated(rect, size, turns), white);
 }
 
 void TestPageGeometry::setPage_fitWindow_showsTheWholePage_data()
@@ -474,6 +524,76 @@ void TestPageGeometry::setViewport_scrolledToTheEnd_staysAtTheEnd()
     geometry.SetScroll(QPointF(0, 2600));  // the bottom of the page
     geometry.SetViewport(QSize(800, 400), 1.0);
     QCOMPARE(geometry.GetScroll(), QPointF(0, 2800));
+}
+
+void TestPageGeometry::getPartInView_pageAllInView_isTheWholePage()
+{
+    // 400×300 fitted in 800×600: 800×600, all of it in view.
+    const PageGeometry geometry = Make(QSize(800, 600), QSize(400, 300));
+    QCOMPARE(geometry.GetPartInView(), QRect(0, 0, 800, 600));
+    QCOMPARE(geometry.GetPartInView(0.25), QRect(0, 0, 800, 600));
+    // A small page in the middle of the view.
+    const PageGeometry small = Make(QSize(800, 600), QSize(100, 50), DisplayMode::OriginalSize);
+    QCOMPARE(small.GetPartInView(0.25), QRect(0, 0, 100, 50));
+}
+
+void TestPageGeometry::getPartInView_fitWidthTallPage_followsTheScroll()
+{
+    // 500×2000 at the width of 1000×800: 1000×4000, from the top.
+    PageGeometry geometry = Make(QSize(1000, 800), QSize(500, 2000), DisplayMode::FitWidth);
+    QCOMPARE(geometry.GetPartInView(), QRect(0, 0, 1000, 800));
+    geometry.SetScroll(QPointF(0, 1000));
+    QCOMPARE(geometry.GetPartInView(), QRect(0, 1000, 1000, 800));
+    geometry.SetScroll(QPointF(0, 3200));  // the end
+    QCOMPARE(geometry.GetPartInView(), QRect(0, 3200, 1000, 800));
+}
+
+void TestPageGeometry::getPartInView_margin_reachesBeyondTheViewWithinThePage()
+{
+    // A quarter of the view (200 pixels of 800) above and below, none beside:
+    // the page is no wider than the view.
+    PageGeometry geometry = Make(QSize(1000, 800), QSize(500, 2000), DisplayMode::FitWidth);
+    QCOMPARE(geometry.GetPartInView(0.25), QRect(0, 0, 1000, 1000));
+    geometry.SetScroll(QPointF(0, 1000));
+    QCOMPARE(geometry.GetPartInView(0.25), QRect(0, 800, 1000, 1200));
+    // Zoomed in: 250 more pixels on the left and right, up to the page's edge.
+    PageGeometry zoomed = Make(QSize(1000, 800), QSize(1000, 1000), DisplayMode::OriginalSize,
+                               ReadingDirection::LeftToRight);
+    zoomed.ZoomTo(4.0, QPointF(0, 0));  // 4000×4000, its top left in view
+    QCOMPARE(zoomed.GetPartInView(0.25), QRect(0, 0, 1250, 1000));
+    zoomed.SetScroll(QPointF(1000, 1000));
+    QCOMPARE(zoomed.GetPartInView(0.25), QRect(750, 800, 1500, 1200));
+}
+
+void TestPageGeometry::getPartInView_highDpi_countsPhysicalPixels()
+{
+    // 1000×800 at 150% are 1500×1200 physical pixels; 750×3000 at their
+    // width is 1500×6000. Scrolled 100 logical pixels: 150 physical ones.
+    PageGeometry geometry = Make(QSize(1000, 800), QSize(750, 3000), DisplayMode::FitWidth,
+                                 ReadingDirection::RightToLeft, 1.5);
+    geometry.SetScroll(QPointF(0, 100));
+    QCOMPARE(geometry.GetPartInView(), QRect(0, 150, 1500, 1200));
+}
+
+void TestPageGeometry::getPartInView_turnedPage_isInTheTurnedPage()
+{
+    // 2000×500 turned a quarter is 500×2000: 1000×4000 at the width of
+    // 1000×800, from the top.
+    PageGeometry geometry = Make(QSize(1000, 800), QSize(2000, 500), DisplayMode::FitWidth);
+    geometry.Rotate(1);
+    geometry.ScrollToStart();
+    QCOMPARE(geometry.GetScaledSize(), QSize(1000, 4000));
+    QCOMPARE(geometry.GetPartInView(), QRect(0, 0, 1000, 800));
+}
+
+void TestPageGeometry::getPartInView_noViewportOrPage_isEmpty()
+{
+    PageGeometry geometry;
+    geometry.SetPage(QSize(500, 500));
+    QVERIFY(geometry.GetPartInView().isEmpty());
+    PageGeometry empty;
+    empty.SetViewport(QSize(800, 600), 1.0);
+    QVERIFY(empty.GetPartInView(0.25).isEmpty());
 }
 
 }  // namespace tsuzuku

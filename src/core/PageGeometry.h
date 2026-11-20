@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QPointF>
+#include <QRect>
 #include <QRectF>
 #include <QSize>
 #include <QSizeF>
@@ -40,6 +41,10 @@ public:
 
     // size turned by quarter_turns quarters (clockwise when positive).
     static QSize Rotated(QSize size, int quarter_turns);
+    // rect, within an image of size, where it is once the image is turned by
+    // quarter_turns quarters (clockwise when positive): within
+    // Rotated(size, quarter_turns).
+    static QRect Rotated(const QRect& rect, QSize size, int quarter_turns);
 
     // The viewport: its size in logical pixels and the device pixel ratio of
     // its screen. A fitting display mode fits the page again; a manual zoom
@@ -95,6 +100,12 @@ public:
     // Where the page is in the viewport, on whole physical pixels. Null
     // without a page.
     QRectF GetPageRect() const;
+    // The part of the page in view, in physical pixels of the page as shown
+    // (turned and scaled: within GetScaledSize()), with as much of the page
+    // again beyond each side of the view as margin of the view (0.25: a
+    // quarter of it); the whole page when it is all in view. Empty without a
+    // page or a viewport (docs/milestones/M11-interpolation.md, 放大時的繪製).
+    QRect GetPartInView(double margin = 0.0) const;
     QPointF GetScroll() const { return scroll_; }
     QPointF GetMaxScroll() const;
 

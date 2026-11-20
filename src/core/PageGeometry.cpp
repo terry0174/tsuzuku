@@ -82,6 +82,25 @@ QSize PageGeometry::Rotated(QSize size, int quarter_turns)
     return quarter_turns % 2 != 0 ? size.transposed() : size;
 }
 
+QRect PageGeometry::Rotated(const QRect& rect, QSize size, int quarter_turns)
+{
+    // A point (x, y) of a w x h image turned a quarter clockwise is at
+    // (h - y, x), and its pixel edges with it.
+    const int w = size.width();
+    const int h = size.height();
+    switch ((quarter_turns % 4 + 4) % 4) {
+        case 1:
+            return QRect(h - rect.y() - rect.height(), rect.x(), rect.height(), rect.width());
+        case 2:
+            return QRect(w - rect.x() - rect.width(), h - rect.y() - rect.height(), rect.width(),
+                         rect.height());
+        case 3:
+            return QRect(rect.y(), w - rect.x() - rect.width(), rect.height(), rect.width());
+        default:
+            return rect;
+    }
+}
+
 void PageGeometry::SetViewport(QSize size, qreal device_pixel_ratio)
 {
     size = size.expandedTo(QSize(0, 0));
@@ -231,6 +250,24 @@ QRectF PageGeometry::GetPageRect() const
     return QRectF(place(page.width(), viewport.width(), scroll_.x()),
                   place(page.height(), viewport.height(), scroll_.y()),
                   page.width() / device_pixel_ratio_, page.height() / device_pixel_ratio_);
+}
+
+QRect PageGeometry::GetPartInView(double margin) const
+{
+    const QSizeF viewport = GetPhysicalViewport();
+    if (!HasPage() || viewport.isEmpty()) {
+        return QRect();
+    }
+    // The page's top left in the viewport is on a whole physical pixel.
+    const QPointF top_left = GetPageRect().topLeft() * device_pixel_ratio_;
+    const double left = -std::round(top_left.x()) - viewport.width() * margin;
+    const double top = -std::round(top_left.y()) - viewport.height() * margin;
+    const double right = left + viewport.width() * (1 + 2 * margin);
+    const double bottom = top + viewport.height() * (1 + 2 * margin);
+    const QRect part(
+        QPoint(static_cast<int>(std::floor(left)), static_cast<int>(std::floor(top))),
+        QPoint(static_cast<int>(std::ceil(right)) - 1, static_cast<int>(std::ceil(bottom)) - 1));
+    return part.intersected(QRect(QPoint(0, 0), GetScaledSize()));
 }
 
 QPointF PageGeometry::GetMaxScroll() const

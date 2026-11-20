@@ -12,6 +12,7 @@
 
 #include "diagnostics/LogCategories.h"
 #include "image/Orientation.h"
+#include "image/Resampler.h"
 
 namespace tsuzuku {
 
@@ -27,15 +28,47 @@ QString SizeText(QSize size)
     return QStringLiteral("%1x%2").arg(size.width()).arg(size.height());
 }
 
+QString RectText(const QRect& rect)
+{
+    return QStringLiteral("%1x%2 at %3,%4")
+        .arg(rect.width())
+        .arg(rect.height())
+        .arg(rect.x())
+        .arg(rect.y());
+}
+
+QString NameOf(Interpolation interpolation)
+{
+    switch (interpolation) {
+        case Interpolation::Auto:
+            return QStringLiteral("auto");
+        case Interpolation::NearestNeighbor:
+            return QStringLiteral("nearest neighbour");
+        case Interpolation::Bilinear:
+            return QStringLiteral("bilinear");
+        case Interpolation::Bicubic:
+            return QStringLiteral("bicubic");
+        case Interpolation::Lanczos:
+            return QStringLiteral("Lanczos");
+    }
+    return QString();
+}
+
 // The debug log of a page loaded: what it was, how it is shown, the times.
 void LogPage(const char* what, const LoadedPage& page)
 {
     if (!page.image) {
         return;  // a failure, logged by the image loader
     }
-    const QString shown = page.scaled.isNull()
-                              ? QStringLiteral("not scaled")
-                              : QStringLiteral("scaled to %1").arg(SizeText(page.scaled.size()));
+    QString shown = QStringLiteral("not scaled");
+    if (page.IsScaledWhole()) {
+        shown = QStringLiteral("scaled to %1 (%2)")
+                    .arg(SizeText(page.scaled_size), NameOf(page.interpolation));
+    } else if (!page.scaled.isNull()) {
+        shown = QStringLiteral("scaled to %1, the part %2 (%3)")
+                    .arg(SizeText(page.scaled_size), RectText(page.scaled_part),
+                         NameOf(page.interpolation));
+    }
     const QString times = QStringLiteral("read %1 ms, decode %2 ms, scale %3 ms")
                               .arg(page.read_ms, 0, 'f', 1)
                               .arg(page.decode_ms, 0, 'f', 1)
@@ -51,7 +84,7 @@ std::atomic<PageLoader::Scaler> PageLoader::scaler_{&PageLoader::TurnAndScale};
 
 void KeepOnlyWhatIsDrawn(LoadedPage& page)
 {
-    if (!page.scaled.isNull() && page.image) {
+    if (page.IsScaledWhole() && page.image) {
         page.image->image = QImage();
     }
 }
@@ -87,10 +120,12 @@ void PageLoader::Load(const VfsPath& path, const PageGeometry& geometry)
     loading_ = true;
     const auto preloading = preloads_.find(path);
     if (preloading != preloads_.end()) {
-        if (preloading->progress->decoding.load() && SameFit(preloading->geometry, geometry)) {
+        if (preloading->progress->decoding.load() && SameFit(preloading->geometry, geometry) &&
+            preloading->interpolation == interpolation_) {
             // Being decoded: it arrives as the page, with its whole image.
             preloading->progress->keep_whole = true;
             awaited_ = path;
+            awaited_geometry_ = geometry;
             return;
         }
         // Not decoded yet, its decoding would wait behind the other pages
@@ -101,20 +136,24 @@ void PageLoader::Load(const VfsPath& path, const PageGeometry& geometry)
     const int generation = load_generation_;
     auto token = std::make_shared<TaskToken>();
     load_token_ = token;
-    Submit(TaskScheduler::Priority::Current, token, path, geometry, GetDecoderThreads(), nullptr,
-           [receiver = receiver_, generation](LoadedPage page) {
+    Submit(TaskScheduler::Priority::Current, token, path, geometry, interpolation_, true,
+           GetDecoderThreads(), nullptr, [receiver = receiver_, generation](LoadedPage page) {
                Post(receiver, [generation, page = std::move(page)](PageLoader* loader) {
                    loader->OnLoaded(generation, page, false);
                });
            });
 }
 
-void PageLoader::Deliver(const LoadedPage& page)
+void PageLoader::Deliver(const LoadedPage& page, const PageGeometry& geometry)
 {
     DropLoad();
     DropScale();
     loading_ = true;
     const int generation = load_generation_;
+    if (NeedsPartInView(page, geometry, interpolation_)) {
+        FinishWithPartInView(generation, page, geometry, true);
+        return;
+    }
     // From the event loop, as a page loaded arrives: dropped as it is when
     // another is asked for first, and dropped with the loader.
     QMetaObject::invokeMethod(
@@ -128,15 +167,16 @@ void PageLoader::LoadOriginal(const VfsPath& path)
     auto token = std::make_shared<TaskToken>();
     original_token_ = token;
     // Without a viewport, the page is not scaled.
-    Submit(TaskScheduler::Priority::Current, token, path, PageGeometry(), GetDecoderThreads(),
-           nullptr, [receiver = receiver_, generation](LoadedPage page) {
+    Submit(TaskScheduler::Priority::Current, token, path, PageGeometry(), interpolation_, false,
+           GetDecoderThreads(), nullptr, [receiver = receiver_, generation](LoadedPage page) {
                Post(receiver, [generation, page = std::move(page)](PageLoader* loader) {
                    loader->OnOriginal(generation, page);
                });
            });
 }
 
-void PageLoader::Scale(const QImage& image, int quarter_turns, QSize size, qreal device_pixel_ratio)
+void PageLoader::Scale(const QImage& image, int quarter_turns, QSize size, qreal device_pixel_ratio,
+                       const QRect& part)
 {
     DropScale();
     const int generation = scale_generation_;
@@ -144,21 +184,23 @@ void PageLoader::Scale(const QImage& image, int quarter_turns, QSize size, qreal
     scale_token_ = token;
     scheduler_.Submit(
         TaskScheduler::Lane::Decode, TaskScheduler::Priority::Current,
-        [receiver = receiver_, generation, image, quarter_turns, size,
-         device_pixel_ratio](const TaskToken& scaling) {
+        [receiver = receiver_, generation, image, quarter_turns, size, device_pixel_ratio, part,
+         interpolation = interpolation_](const TaskToken& scaling) {
             if (scaling.IsCancelled()) {
                 return;
             }
             QElapsedTimer timer;
             timer.start();
             // Null when memory ran out: the page stays drawn from the image.
-            QImage scaled = ScaleSafely(image, quarter_turns, size);
+            QImage scaled =
+                ScaleSafely(image, quarter_turns, size, part, interpolation, GetDecoderThreads());
             // Here, not on the main thread, where it would copy the image.
             scaled.setDevicePixelRatio(device_pixel_ratio);
             const double ms = Milliseconds(timer);
-            Post(receiver, [generation, scaled = std::move(scaled), quarter_turns, size,
-                            ms](PageLoader* loader) {
-                loader->OnScaled(generation, scaled, quarter_turns, size, ms);
+            const QRect scaled_part = part.isNull() ? QRect(QPoint(0, 0), size) : part;
+            Post(receiver, [generation, scaled = std::move(scaled), quarter_turns, size, ms,
+                            scaled_part](PageLoader* loader) {
+                loader->OnScaled(generation, scaled, quarter_turns, size, ms, scaled_part);
             });
         },
         token);
@@ -189,7 +231,8 @@ void PageLoader::Preload(const QList<VfsPath>& paths, const PageGeometry& geomet
         // Being read or decoded, it finishes unless it is wanted at another
         // size; awaited by Load(), it finishes as it is. Waiting, it goes, to
         // be queued again below if it is still wanted.
-        const bool again = wanted.contains(it.key()) && !SameFit(it->geometry, geometry);
+        const bool again = wanted.contains(it.key()) && (!SameFit(it->geometry, geometry) ||
+                                                         it->interpolation != interpolation_);
         const bool keep = it.key() == awaited_ || (it->progress->reading.load() && !again);
         if (keep) {
             ++it;
@@ -205,12 +248,18 @@ void PageLoader::Preload(const QList<VfsPath>& paths, const PageGeometry& geomet
     }
 }
 
-QImage PageLoader::TurnAndScale(const QImage& image, int quarter_turns, QSize size)
+QImage PageLoader::TurnAndScale(const QImage& image, int quarter_turns, QSize size,
+                                const QRect& part, Interpolation interpolation, int threads)
 {
     const int turns = (quarter_turns % 4 + 4) % 4;
-    // Scaled before it is turned: turning the smaller image is quicker.
-    QImage result = image.scaled(PageGeometry::Rotated(size, turns), Qt::IgnoreAspectRatio,
-                                 Qt::SmoothTransformation);
+    // Scaled before it is turned: turning the smaller image is quicker. A
+    // part of the turned page is a part of the upright one turned.
+    const QSize upright = PageGeometry::Rotated(size, turns);
+    QImage result =
+        part.isNull() || part == QRect(QPoint(0, 0), size)
+            ? Resampler::Scale(image, upright, interpolation, threads)
+            : Resampler::ScalePart(image, upright, PageGeometry::Rotated(part, size, -turns),
+                                   interpolation, threads);
     if (turns != 0 && !result.isNull()) {
         result = result.transformed(QTransform().rotate(90.0 * turns));
     }
@@ -220,13 +269,96 @@ QImage PageLoader::TurnAndScale(const QImage& image, int quarter_turns, QSize si
     return result;
 }
 
-QImage PageLoader::ScaleSafely(const QImage& image, int quarter_turns, QSize size) noexcept
+QImage PageLoader::ScaleSafely(const QImage& image, int quarter_turns, QSize size,
+                               const QRect& part, Interpolation interpolation, int threads) noexcept
 {
     try {
-        return scaler_.load()(image, quarter_turns, size);
+        return scaler_.load()(image, quarter_turns, size, part, interpolation, threads);
     } catch (...) {
         return QImage();
     }
+}
+
+void PageLoader::ScaleAsShown(const QImage& image, const PageGeometry& shown,
+                              Interpolation interpolation, int threads, bool part_in_view,
+                              LoadedPage& page)
+{
+    const QSize size = shown.GetScaledSize();
+    const bool shrinking = shown.GetScale() < 1.0;
+    const bool enlarging = shown.GetScale() > 1.0 && Resampler::EnlargesBeforehand(interpolation) &&
+                           size != PageGeometry::Rotated(page.size, shown.GetRotation());
+    if (!shrinking && !enlarging) {
+        return;  // drawn from the image
+    }
+    const QRect whole(QPoint(0, 0), size);
+    QRect part = whole;
+    if (enlarging) {
+        part = shown.GetPartInView(kPartMargin);
+        if (part != whole && !part_in_view) {
+            return;  // preloaded beyond the view: its whole image stays
+        }
+    }
+    QElapsedTimer timer;
+    timer.start();
+    // Null when memory ran out, thrown or not: drawn from the whole image
+    // then, not failed (M7-R3).
+    page.scaled = ScaleSafely(image, shown.GetRotation(), size, part == whole ? QRect() : part,
+                              interpolation, threads);
+    // For the screen, here: setting it on the main thread would copy it.
+    page.scaled.setDevicePixelRatio(shown.GetDevicePixelRatio());
+    page.scaled_size = size;
+    page.scaled_part = part;
+    page.interpolation = Resampler::Resolve(interpolation, shrinking);
+    page.scale_ms = Milliseconds(timer);
+    if (page.scaled.isNull()) {
+        qCWarning(lcImage).noquote()
+            << QStringLiteral(
+                   "Could not scale %1 to %2 (out of memory): drawn from the whole image")
+                   .arg(page.path.ToDisplayString(), SizeText(size));
+    }
+}
+
+bool PageLoader::NeedsPartInView(const LoadedPage& page, const PageGeometry& geometry,
+                                 Interpolation interpolation)
+{
+    if (!page.image || page.size.isEmpty() || page.image->image.size() != page.size ||
+        !Resampler::EnlargesBeforehand(interpolation) || geometry.GetViewport().isEmpty()) {
+        return false;  // failed, without its whole image, or not enlarged beforehand
+    }
+    PageGeometry shown = geometry;
+    shown.SetPage(page.size);
+    const QSize size = shown.GetScaledSize();
+    const QRect in_view = shown.GetPartInView();
+    if (!(shown.GetScale() > 1.0) || size == page.size || in_view == QRect(QPoint(0, 0), size)) {
+        return false;  // not enlarged beyond the view
+    }
+    const bool scaled_already = !page.scaled.isNull() && page.scaled_size == size &&
+                                page.interpolation == Resampler::Resolve(interpolation, false) &&
+                                page.scaled_part.contains(in_view);
+    return !scaled_already;
+}
+
+void PageLoader::FinishWithPartInView(int generation, const LoadedPage& page,
+                                      const PageGeometry& geometry, bool delivered)
+{
+    auto token = std::make_shared<TaskToken>();
+    load_token_ = token;
+    scheduler_.Submit(
+        TaskScheduler::Lane::Decode, TaskScheduler::Priority::Current,
+        [receiver = receiver_, generation, page = LoadedPage(page), geometry,
+         interpolation = interpolation_, delivered](const TaskToken& scaling) mutable {
+            if (scaling.IsCancelled()) {
+                return;
+            }
+            PageGeometry shown = geometry;
+            shown.SetPage(page.size);
+            const QImage whole = page.image->image;
+            ScaleAsShown(whole, shown, interpolation, GetDecoderThreads(), true, page);
+            Post(receiver, [generation, page = std::move(page), delivered](PageLoader* loader) {
+                loader->OnLoaded(generation, page, delivered);
+            });
+        },
+        token);
 }
 
 void PageLoader::SetScaler(Scaler scaler)
@@ -269,7 +401,8 @@ std::optional<QSize> PageLoader::ShownWithin(const PageGeometry& geometry)
 }
 
 void PageLoader::DecodeAndScale(const ImageLoader& loader, const PageGeometry& geometry,
-                                QByteArray data, LoadedPage& page, int threads)
+                                QByteArray data, LoadedPage& page, int threads,
+                                Interpolation interpolation, bool part_in_view)
 {
     LoadOptions options;
     options.threads = threads;
@@ -287,28 +420,13 @@ void PageLoader::DecodeAndScale(const ImageLoader& loader, const PageGeometry& g
     page.size = OrientedSize(image->stored_size, image->orientation);
     PageGeometry shown = geometry;
     shown.SetPage(page.size);
-    if (shown.GetScale() < 1.0) {
-        QElapsedTimer timer;
-        timer.start();
-        // Null when memory ran out, thrown or not: drawn from the whole image
-        // then, not failed (M7-R3).
-        page.scaled = ScaleSafely(image->image, 0, shown.GetScaledSize());
-        // For the screen, here: setting it on the main thread would copy it.
-        page.scaled.setDevicePixelRatio(geometry.GetDevicePixelRatio());
-        page.scale_ms = Milliseconds(timer);
-        if (page.scaled.isNull()) {
-            qCWarning(lcImage).noquote()
-                << QStringLiteral(
-                       "Could not scale %1 down to %2 (out of memory): drawn from "
-                       "the whole image")
-                       .arg(page.path.ToDisplayString(), SizeText(shown.GetScaledSize()));
-        }
-    }
+    ScaleAsShown(image->image, shown, interpolation, threads, part_in_view, page);
     page.image = std::move(image);
 }
 
 void PageLoader::Submit(TaskScheduler::Priority priority, const TaskTokenPtr& token,
-                        const VfsPath& path, const PageGeometry& geometry, int threads,
+                        const VfsPath& path, const PageGeometry& geometry,
+                        Interpolation interpolation, bool part_in_view, int threads,
                         std::shared_ptr<Progress> progress, Done done)
 {
     // The tasks hold what they use, not the loader, which may go first. Any
@@ -316,8 +434,9 @@ void PageLoader::Submit(TaskScheduler::Priority priority, const TaskTokenPtr& to
     // loading.
     scheduler_.Submit(
         TaskScheduler::Lane::Read, priority,
-        [&loader = loader_, &scheduler = scheduler_, priority, token, path, geometry, threads,
-         progress = std::move(progress), done = std::move(done)](const TaskToken& reading) {
+        [&loader = loader_, &scheduler = scheduler_, priority, token, path, geometry, interpolation,
+         part_in_view, threads, progress = std::move(progress),
+         done = std::move(done)](const TaskToken& reading) {
             if (reading.IsCancelled()) {
                 return;
             }
@@ -343,7 +462,8 @@ void PageLoader::Submit(TaskScheduler::Priority priority, const TaskTokenPtr& to
                 // Decoding on a decoding thread: this one reads the next file.
                 scheduler.Submit(
                     TaskScheduler::Lane::Decode, priority,
-                    [&loader, path, geometry, threads, progress, done, data = std::move(*data),
+                    [&loader, path, geometry, interpolation, part_in_view, threads, progress, done,
+                     data = std::move(*data),
                      page = std::move(page)](const TaskToken& decoding) mutable {
                         if (decoding.IsCancelled()) {
                             return;
@@ -352,7 +472,8 @@ void PageLoader::Submit(TaskScheduler::Priority priority, const TaskTokenPtr& to
                             progress->decoding = true;
                         }
                         try {
-                            DecodeAndScale(loader, geometry, std::move(data), page, threads);
+                            DecodeAndScale(loader, geometry, std::move(data), page, threads,
+                                           interpolation, part_in_view);
                         } catch (const std::exception& exception) {
                             Fail(done, path, LoadError::Stage::Decode, &exception);
                             return;
@@ -413,10 +534,12 @@ void PageLoader::StartPreload(const VfsPath& path, const PageGeometry& geometry)
     preloading.token = std::make_shared<TaskToken>();
     preloading.progress = std::make_shared<Progress>();
     preloading.geometry = geometry;
+    preloading.interpolation = interpolation_;
     // One decoder thread: the pages preloaded decode several at once, and
-    // more would slow the page shown down.
-    Submit(TaskScheduler::Priority::Preload, preloading.token, path, geometry, 1,
-           preloading.progress,
+    // more would slow the page shown down. A page enlarged beyond the view
+    // keeps its whole image: its part in view is scaled once it is shown.
+    Submit(TaskScheduler::Priority::Preload, preloading.token, path, geometry, interpolation_,
+           false, 1, preloading.progress,
            [receiver = receiver_, id = preloading.id,
             progress = preloading.progress](LoadedPage page) {
                // Here, on the decoding thread, its whole image goes (方案 B),
@@ -454,8 +577,12 @@ void PageLoader::OnPreloaded(int id, const LoadedPage& page)
     if (!awaited_.host.isEmpty() && page.path == awaited_) {
         // Load() asked for it meanwhile.
         awaited_ = VfsPath();
-        loading_ = false;
         LogPage("Page loaded (preloaded)", page);
+        if (NeedsPartInView(page, awaited_geometry_, interpolation_)) {
+            FinishWithPartInView(load_generation_, page, awaited_geometry_, true);
+            return;
+        }
+        loading_ = false;
         emit PageLoaded(page);
         return;
     }
@@ -474,7 +601,7 @@ void PageLoader::OnOriginal(int generation, const LoadedPage& page)
 }
 
 void PageLoader::OnScaled(int generation, const QImage& image, int quarter_turns, QSize size,
-                          double ms)
+                          double ms, const QRect& part)
 {
     if (generation != scale_generation_) {
         return;
@@ -487,10 +614,14 @@ void PageLoader::OnScaled(int generation, const QImage& image, int quarter_turns
                    "whole image")
                    .arg(SizeText(size));
     } else {
+        const QString what =
+            part == QRect(QPoint(0, 0), size)
+                ? SizeText(size)
+                : QStringLiteral("%1, the part %2").arg(SizeText(size), RectText(part));
         qCDebug(lcImage).noquote()
-            << QStringLiteral("Page scaled to %1 in %2 ms").arg(SizeText(size)).arg(ms, 0, 'f', 1);
+            << QStringLiteral("Page scaled to %1 in %2 ms").arg(what).arg(ms, 0, 'f', 1);
     }
-    emit PageScaled(image, quarter_turns, size, ms);
+    emit PageScaled(image, quarter_turns, size, ms, part);
 }
 
 void PageLoader::DropLoad()
