@@ -288,6 +288,10 @@ tsuzuku_add_test(test_ErrorText
     SOURCES ui/test_ErrorText.cpp
     LIBRARIES tsuzuku_ui
 )
+tsuzuku_add_test(test_ErrorListDialog
+    SOURCES ui/test_ErrorListDialog.cpp
+    LIBRARIES tsuzuku_ui
+)
 tsuzuku_add_test(test_ImageInfoDialog
     SOURCES ui/test_ImageInfoDialog.cpp image/TestImages.h
     LIBRARIES tsuzuku_ui

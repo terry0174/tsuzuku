@@ -725,9 +725,10 @@ void ThumbnailPanel::OnThumbnailChanged(const VfsPath& path)
 
 void ThumbnailPanel::ReportIfFailed(const VfsNode& node)
 {
-    // Images, and archives that cannot be opened: a folder or archive whose
-    // cover failed is fine itself.
-    if (!service_ || (node.kind != NodeKind::Image && node.kind != NodeKind::Archive)) {
+    // Images, archives that cannot be opened and folders that cannot be
+    // listed (below, the error is of the item itself): a folder or archive
+    // whose cover failed is fine itself.
+    if (!service_ || node.kind == NodeKind::Other) {
         return;
     }
     if (reported_.contains(node.path)) {

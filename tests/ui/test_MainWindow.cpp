@@ -36,6 +36,7 @@
 #include <QToolBar>
 #include <QToolButton>
 #include <QTranslator>
+#include <QTreeWidget>
 #include <QUrl>
 #include <QWheelEvent>
 
@@ -50,6 +51,7 @@
 #include "ui/Appearance.h"
 #include "ui/DebugOverlay.h"
 #include "ui/ElidedLabel.h"
+#include "ui/ErrorListDialog.h"
 #include "ui/FileActions.h"
 #include "ui/ImageInfoDialog.h"
 #include "ui/MainWindow.h"
@@ -259,6 +261,9 @@ private slots:
     void imageInfo_ctrlI_showsTheCurrentImageAndFollowsIt();
     void imageInfo_action_isForImagesAndInTheMenus();
     void imageInfo_pageInAnArchive_showsTheArchiveAndThePathInIt();
+    void errorList_ctrlE_showsTheErrorsHereAndFollowsTheLocation();
+    void errorList_countInTheStatusBar_opensTheList();
+    void errorList_doubleClick_goesToTheItemOrThePage();
 
 private:
     // The Reading History menu as it is when opened (docs/milestones/
@@ -2424,7 +2429,7 @@ void TestMainWindow::menus_thumbnailMode_showItsItemsOnly()
         ShownItems(Menu(window, "menuView")),
         (QStringList{"action_global_toggle_thumbnail_mode", "action_global_toggle_preview_mode",
                      "menuThumbnailSize", "actionShowFilenames", "action_global_toggle_fullscreen",
-                     "menuSort", "action_global_refresh"}));
+                     "menuSort", "action_global_show_error_list", "action_global_refresh"}));
     QCOMPARE(ShownItems(Menu(window, "menuGo")),
              (QStringList{"action_global_go_back", "action_global_go_forward",
                           "action_global_go_up", "action_thumbnail_mode_next_folder",
@@ -2448,7 +2453,8 @@ void TestMainWindow::menus_previewMode_showItsItemsOnly()
                      "menuDisplayMode", "action_preview_mode_zoom_in",
                      "action_preview_mode_zoom_out", "action_preview_mode_rotate_clockwise",
                      "action_preview_mode_rotate_counterclockwise", "menuReadingDirection",
-                     "action_global_toggle_fullscreen", "menuSort", "action_global_refresh"}));
+                     "action_global_toggle_fullscreen", "menuSort", "action_global_show_error_list",
+                     "action_global_refresh"}));
     QCOMPARE(
         ShownItems(Menu(window, "menuDisplayMode")),
         (QStringList{"action_preview_mode_zoom_original", "actionFitWidth", "actionFitHeight",
@@ -3874,6 +3880,84 @@ void TestMainWindow::imageInfo_pageInAnArchive_showsTheArchiveAndThePathInIt()
              qPrintable(dialog->GetText()));
     QVERIFY2(dialog->GetText().contains(QStringLiteral("Format: PNG")),
              qPrintable(dialog->GetText()));
+}
+
+void TestMainWindow::errorList_ctrlE_showsTheErrorsHereAndFollowsTheLocation()
+{
+    // docs/milestones/M10-progress-diagnostics.md, 錯誤清單.
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png")});
+    QVERIFY(QFile::copy(TestImagePath(QStringLiteral("broken/jpeg-corrupt.jpg")),
+                        album + QStringLiteral("/002.jpg")));
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    auto* list = window.findChild<ErrorListDialog*>();
+    QVERIFY(list != nullptr);
+    QVERIFY(!list->isVisible());
+    QCOMPARE(Action(window, "action_global_show_error_list")->shortcut(),
+             QKeySequence(QStringLiteral("Ctrl+E")));
+    QVERIFY(Menu(window, "menuView")
+                ->actions()
+                .contains(Action(window, "action_global_show_error_list")));
+
+    NavigateAndWait(window, album);
+    ShowWithFocusInList(window);
+    QTRY_COMPARE(list->GetCount(), 1);  // counted while hidden
+    Action(window, "action_global_show_error_list")->trigger();
+
+    QVERIFY(list->isVisible());
+    QVERIFY(!list->isModal());
+    QVERIFY2(list->GetText().contains(QStringLiteral("002.jpg\t")), qPrintable(list->GetText()));
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    QTRY_COMPARE(list->GetCount(), 3);  // its fake images and archive
+    QVERIFY(list->windowTitle().endsWith(QStringLiteral("作品A")));
+}
+
+void TestMainWindow::errorList_countInTheStatusBar_opensTheList()
+{
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    window.show();
+    auto* count = window.findChild<QToolButton*>(QStringLiteral("errorCountButton"));
+    NavigateAndWait(window, album);
+    QTRY_VERIFY(!window.IsLoading());
+    QVERIFY(!count->isVisible());  // none
+
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));  // fake images and archive
+    QTRY_VERIFY(count->isVisible());
+    QTRY_COMPARE(count->text(), QStringLiteral("3"));
+    count->click();
+
+    QVERIFY(window.findChild<ErrorListDialog*>()->isVisible());
+}
+
+void TestMainWindow::errorList_doubleClick_goesToTheItemOrThePage()
+{
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("003.png")});
+    QVERIFY(QFile::copy(TestImagePath(QStringLiteral("broken/jpeg-corrupt.jpg")),
+                        album + QStringLiteral("/002.jpg")));
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    auto* list = window.findChild<ErrorListDialog*>();
+    auto* tree = list->findChild<QTreeWidget*>(QStringLiteral("errors"));
+    NavigateAndWait(window, album);
+    ShowWithFocusInList(window);
+    QTRY_COMPARE(list->GetCount(), 1);
+    const VfsPath broken{album + QStringLiteral("/002.jpg"), QString()};
+
+    // The thumbnails: the item is selected.
+    emit tree->itemDoubleClicked(tree->topLevelItem(0), 0);
+    QVERIFY(window.findChild<ThumbnailPanel*>()->GetCurrentNode() != nullptr);
+    QCOMPARE(window.findChild<ThumbnailPanel*>()->GetCurrentNode()->path, broken);
+
+    // The preview mode: its page is shown.
+    EnterPreviewIn(window, album, 0);
+    emit tree->itemDoubleClicked(tree->topLevelItem(0), 0);
+    QVERIFY(window.IsPreviewMode());
+    QCOMPARE(Preview(window)->GetPagePath(), broken);
 }
 
 }  // namespace tsuzuku

@@ -30,6 +30,7 @@ namespace tsuzuku {
 
 class AppPaths;
 class ElidedLabel;
+class ErrorListDialog;
 class FileActions;
 class ImageInfoDialog;
 class IFileActionsUi;
@@ -180,6 +181,17 @@ private:
     // The current image may have changed: the window, while open, follows it,
     // and the action is there only for an image.
     void UpdateImageInfo();
+    // Ctrl+E, or the count in the status bar: the error list (docs/milestones/
+    // M10-progress-diagnostics.md, 錯誤清單) in its window.
+    void ShowErrorList();
+    // The error list follows the location: listed (or not yet).
+    void UpdateErrorList();
+    // The number of errors in the status bar, after the item counts or the
+    // page number; hidden without any.
+    void OnErrorCountChanged(int count);
+    // A row of the error list was double-clicked: its item selected, or in
+    // the preview mode its page shown when it is one.
+    void ShowErrorItem(const VfsPath& path);
     // The Reading History menu (docs/milestones/M10-progress-diagnostics.md,
     // 圖 4), made again each time it opens: the entries, newest first, with
     // the page read to, and the item that clears them.
@@ -365,7 +377,10 @@ private:
     QAction* debug_overlay_ = nullptr;  // F12, shown in the preview mode
     QMenu* history_menu_ = nullptr;
     QAction* image_info_action_ = nullptr;   // Ctrl+I
+    QAction* error_list_action_ = nullptr;   // Ctrl+E
     ImageInfoDialog* image_info_ = nullptr;  // made the first time
+    ErrorListDialog* error_list_ = nullptr;  // counts while hidden
+    QToolButton* error_count_ = nullptr;     // in the status bar
     QTimer save_timer_;
 };
 

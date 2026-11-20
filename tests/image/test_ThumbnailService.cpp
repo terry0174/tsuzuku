@@ -88,6 +88,7 @@ private slots:
     void request_otherKinds_areIgnored();
     void request_archive_usesItsCover();
     void request_archiveThatCannotBeOpened_failsWithTheReason();
+    void request_folderThatCannotBeListed_failsWithTheReason();
     void request_unexpectedException_failsInsteadOfStayingUnfinished();
     void request_done_isNotLoadedAgain();
     void request_signal_arrivesOnTheMainThread();
@@ -319,6 +320,28 @@ void TestThumbnailService::request_archiveThatCannotBeOpened_failsWithTheReason(
     QCOMPARE(thumbnail->error->stage, LoadError::Stage::Read);
     QVERIFY(thumbnail->error->read_error);
     QCOMPARE(thumbnail->error->read_error->kind, VfsError::Kind::Corrupt);
+}
+
+void TestThumbnailService::request_folderThatCannotBeListed_failsWithTheReason()
+{
+    // As an archive that cannot be opened: why, for the tooltip and the
+    // error list (docs/milestones/M10-progress-diagnostics.md, 錯誤清單).
+    backend_->AddFolder(JoinPath(kFolder, QStringLiteral("私人")), {});
+    backend_->SetError(JoinPath(kFolder, QStringLiteral("私人")), VfsError::Kind::AccessDenied);
+    ThumbnailService service(*vfs_, *loader_, *scheduler_);
+    const VfsNode folder = Node(QStringLiteral("私人"), NodeKind::Folder);
+
+    service.Request({folder}, kBox);
+    QVERIFY(WaitForJobs(service));
+
+    const Thumbnail* thumbnail = service.Find(folder, kBox);
+    QVERIFY(thumbnail != nullptr);
+    QVERIFY(thumbnail->image.isNull());
+    QVERIFY(thumbnail->error);
+    QCOMPARE(thumbnail->error->path, folder.path);
+    QCOMPARE(thumbnail->error->stage, LoadError::Stage::Read);
+    QVERIFY(thumbnail->error->read_error);
+    QCOMPARE(thumbnail->error->read_error->kind, VfsError::Kind::AccessDenied);
 }
 
 void TestThumbnailService::request_unexpectedException_failsInsteadOfStayingUnfinished()

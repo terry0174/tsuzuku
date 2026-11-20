@@ -1,0 +1,268 @@
+#include "ui/ErrorListDialog.h"
+
+#include <QAction>
+#include <QClipboard>
+#include <QDialogButtonBox>
+#include <QGuiApplication>
+#include <QHeaderView>
+#include <QKeySequence>
+#include <QLabel>
+#include <QPushButton>
+#include <QSplitter>
+#include <QStringList>
+#include <QTextEdit>
+#include <QTreeWidget>
+#include <QVBoxLayout>
+
+#include <algorithm>
+
+#include "diagnostics/ErrorCenter.h"
+#include "ui/ErrorText.h"
+
+namespace tsuzuku {
+
+namespace {
+
+// A field of a copied row: on one line, without tabs.
+QString Field(QString text)
+{
+    for (QChar& c : text) {
+        if (c == u'\t' || c == u'\n' || c == u'\r') {
+            c = u' ';
+        }
+    }
+    return text;
+}
+
+}  // namespace
+
+ErrorListDialog::ErrorListDialog(ErrorCenter& errors, QWidget* parent)
+    : QDialog(parent), errors_(errors)
+{
+    resize(760, 460);
+    summary_ = new QLabel(this);
+    summary_->setObjectName(QStringLiteral("summary"));
+
+    tree_ = new QTreeWidget(this);
+    tree_->setObjectName(QStringLiteral("errors"));
+    tree_->setRootIsDecorated(false);
+    tree_->setUniformRowHeights(true);
+    tree_->setSelectionMode(QAbstractItemView::ExtendedSelection);
+    tree_->setHeaderLabels({tr("Name"), tr("Reason"), tr("Format and decoder"), tr("Message")});
+    tree_->header()->setStretchLastSection(true);
+    tree_->setColumnWidth(0, 200);
+    tree_->setColumnWidth(1, 200);
+    tree_->setColumnWidth(2, 160);
+    connect(tree_, &QTreeWidget::itemSelectionChanged, this, &ErrorListDialog::ShowDetails);
+    connect(tree_, &QTreeWidget::itemDoubleClicked, this, [this](QTreeWidgetItem* item) {
+        const int row = tree_->indexOfTopLevelItem(item);
+        if (row >= 0 && row < rows_.size()) {
+            emit ItemActivated(rows_[row].path);
+        }
+    });
+    // Ctrl+C: the rows selected, as "Copy All" copies them all.
+    auto* copy_selected = new QAction(tree_);
+    copy_selected->setShortcut(QKeySequence::Copy);
+    copy_selected->setShortcutContext(Qt::WidgetShortcut);
+    connect(copy_selected, &QAction::triggered, this,
+            [this] { QGuiApplication::clipboard()->setText(GetText(true)); });
+    tree_->addAction(copy_selected);
+
+    details_ = new QTextEdit(this);
+    details_->setObjectName(QStringLiteral("details"));
+    details_->setReadOnly(true);
+    details_->setWordWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
+
+    auto* splitter = new QSplitter(Qt::Vertical, this);
+    splitter->addWidget(tree_);
+    splitter->addWidget(details_);
+    splitter->setStretchFactor(0, 3);
+    splitter->setStretchFactor(1, 1);
+
+    auto* buttons = new QDialogButtonBox(this);
+    QPushButton* copy = buttons->addButton(tr("Copy &All"), QDialogButtonBox::ActionRole);
+    copy->setObjectName(QStringLiteral("copyAllButton"));
+    QPushButton* close = buttons->addButton(tr("Close"), QDialogButtonBox::RejectRole);
+    close->setObjectName(QStringLiteral("closeButton"));
+    connect(copy, &QPushButton::clicked, this,
+            [this] { QGuiApplication::clipboard()->setText(GetText()); });
+    connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
+
+    auto* layout = new QVBoxLayout(this);
+    layout->addWidget(summary_);
+    layout->addWidget(splitter, 1);
+    layout->addWidget(buttons);
+
+    connect(&errors_, &ErrorCenter::ErrorReported, this, &ErrorListDialog::OnErrorReported);
+    UpdateView();
+}
+
+void ErrorListDialog::SetLocation(const VfsPath& location, const QList<VfsNode>& items,
+                                  const std::optional<VfsError>& error)
+{
+    location_ = location;
+    order_.clear();
+    names_.clear();
+    for (qsizetype i = 0; i < items.size(); ++i) {
+        order_.insert(items[i].path, static_cast<int>(i));
+        names_.insert(items[i].path, items[i].name);
+    }
+    rows_.clear();
+    if (error) {
+        Row row;
+        row.path = location;
+        row.name = location.GetName();
+        row.reason = ListingErrorText(*error);
+        row.message = error->detail;
+        row.order = -1;
+        row.details =
+            QStringList{tr("Path: %1").arg(location.ToDisplayString()),
+                        tr("Reason: %1").arg(row.reason), tr("Message: %1").arg(row.message)}
+                .join(u'\n');
+        rows_ << row;
+    }
+    for (const VfsNode& node : items) {
+        if (node.undecoded_name.isEmpty()) {
+            continue;
+        }
+        // A name in an archive with bytes that could not be decoded (M9).
+        Row row;
+        row.path = node.path;
+        row.name = node.name;
+        row.reason = tr("The name cannot be decoded as %1").arg(node.name_encoding);
+        row.message = QString::fromLatin1(node.undecoded_name.toHex(' ').toUpper());
+        row.order = order_.value(node.path);
+        row.name_row = true;
+        row.details = QStringList{tr("Path: %1").arg(node.path.ToDisplayString()),
+                                  tr("Reason: %1").arg(row.reason),
+                                  tr("Bytes as stored: %1").arg(row.message)}
+                          .join(u'\n');
+        AddRow(row);
+    }
+    for (const LoadError& reported : errors_.GetErrors()) {
+        OnErrorReported(reported);
+    }
+    UpdateView();
+}
+
+QString ErrorListDialog::GetText(bool selected_only) const
+{
+    QStringList lines{
+        QStringList{tr("Name"), tr("Path"), tr("Reason"), tr("Format and decoder"), tr("Message")}
+            .join(u'\t')};
+    for (qsizetype i = 0; i < rows_.size(); ++i) {
+        if (selected_only && !tree_->topLevelItem(static_cast<int>(i))->isSelected()) {
+            continue;
+        }
+        const Row& row = rows_[i];
+        lines << QStringList{Field(row.name), Field(row.path.ToDisplayString()), Field(row.reason),
+                             Field(row.format), Field(row.message)}
+                     .join(u'\t');
+    }
+    return lines.join(u'\n');
+}
+
+void ErrorListDialog::OnErrorReported(const LoadError& error)
+{
+    // Only the items of the location: the errors of another one are gone
+    // from the ErrorCenter, and so are their signals.
+    const std::optional<VfsPath> parent = error.path.GetParent();
+    if (location_.host.isEmpty() || !parent || !IsSameLocation(*parent, location_)) {
+        return;
+    }
+    const qsizetype before = rows_.size();
+    AddRow(RowOf(error));
+    if (rows_.size() != before) {
+        UpdateView();
+    }
+}
+
+ErrorListDialog::Row ErrorListDialog::RowOf(const LoadError& error) const
+{
+    Row row;
+    row.path = error.path;
+    row.name = names_.value(error.path, error.path.GetName());
+    row.reason = ReasonText(error);
+    row.format = FormatAndDecoder(error);
+    row.message = Detail(error);
+    row.order = order_.value(error.path, static_cast<int>(order_.size()));
+    QStringList details{tr("Path: %1").arg(error.path.ToDisplayString()),
+                        tr("Reason: %1").arg(row.reason)};
+    switch (error.stage) {
+        case LoadError::Stage::Read:
+            details << tr("Stage: reading");
+            break;
+        case LoadError::Stage::Decode:
+            details << tr("Stage: decoding");
+            break;
+        case LoadError::Stage::Scale:
+            details << tr("Stage: scaling");
+            break;
+    }
+    if (!error.detected_format.isEmpty()) {
+        details << tr("Format: %1").arg(error.detected_format);
+    }
+    if (!error.decoder.isEmpty()) {
+        details << tr("Decoder: %1").arg(error.decoder);
+    }
+    if (!row.message.isEmpty()) {
+        details << tr("Message: %1").arg(row.message);
+    }
+    row.details = details.join(u'\n');
+    return row;
+}
+
+void ErrorListDialog::AddRow(Row row)
+{
+    // Once per item and kind: a page fails in the preview mode as its
+    // thumbnail did.
+    for (const Row& listed : rows_) {
+        if (listed.path == row.path && listed.name_row == row.name_row) {
+            return;
+        }
+    }
+    const auto place =
+        std::upper_bound(rows_.begin(), rows_.end(), row,
+                         [](const Row& a, const Row& b) { return a.order < b.order; });
+    rows_.insert(place, std::move(row));
+}
+
+void ErrorListDialog::UpdateView()
+{
+    setWindowTitle(location_.host.isEmpty() ? tr("Error List")
+                                            : tr("Error List - %1").arg(location_.GetName()));
+    summary_->setText(rows_.isEmpty()
+                          ? tr("No errors")
+                          : (GetCount() == 1 ? tr("%1 error") : tr("%1 errors")).arg(GetCount()));
+    QList<VfsPath> selected;
+    for (QTreeWidgetItem* item : tree_->selectedItems()) {
+        const int row = tree_->indexOfTopLevelItem(item);
+        if (row >= 0 && row < rows_.size()) {
+            selected << rows_[row].path;
+        }
+    }
+    tree_->clear();
+    for (const Row& row : rows_) {
+        auto* item = new QTreeWidgetItem(tree_, {row.name, row.reason, row.format, row.message});
+        item->setToolTip(0, row.path.ToDisplayString());
+        if (selected.contains(row.path)) {
+            item->setSelected(true);
+        }
+    }
+    ShowDetails();
+    emit CountChanged(GetCount());
+}
+
+void ErrorListDialog::ShowDetails()
+{
+    QStringList details;
+    for (QTreeWidgetItem* item : tree_->selectedItems()) {
+        const int row = tree_->indexOfTopLevelItem(item);
+        if (row >= 0 && row < rows_.size()) {
+            details << rows_[row].details;
+        }
+    }
+    details_->setPlainText(details.join(QStringLiteral("\n\n")));
+}
+
+}  // namespace tsuzuku

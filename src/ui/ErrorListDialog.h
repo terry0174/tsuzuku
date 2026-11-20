@@ -1,0 +1,87 @@
+#pragma once
+
+#include <QDialog>
+#include <QHash>
+#include <QList>
+#include <QString>
+
+#include <optional>
+
+#include "diagnostics/LoadError.h"
+#include "vfs/VfsError.h"
+#include "vfs/VfsNode.h"
+#include "vfs/VfsPath.h"
+
+class QLabel;
+class QTextEdit;
+class QTreeWidget;
+
+namespace tsuzuku {
+
+class ErrorCenter;
+
+// The error list (docs/milestones/M10-progress-diagnostics.md, 圖 3): what
+// could not be read in the current folder or archive (images, archives that
+// cannot be opened, folders that cannot be listed), the names in an archive
+// that could not be decoded, or why the location itself cannot be listed. A
+// window beside the main one, which tells it the location; the read errors
+// come from the ErrorCenter, also while the list is hidden (the status bar
+// counts them). Rows can be copied as text with tabs between the fields; a
+// double-click asks for the row's item.
+class ErrorListDialog : public QDialog {
+    Q_OBJECT
+
+public:
+    // errors must outlive the dialog.
+    explicit ErrorListDialog(ErrorCenter& errors, QWidget* parent = nullptr);
+
+    // The location now, its items as listed (none while it is being listed)
+    // and why it could not be listed: the list starts again, from the errors
+    // the ErrorCenter has.
+    void SetLocation(const VfsPath& location, const QList<VfsNode>& items,
+                     const std::optional<VfsError>& error);
+
+    int GetCount() const { return static_cast<int>(rows_.size()); }
+
+    // The rows as copied: a line with the names of the fields, then a line
+    // for each row, with tabs between the fields; only the selected rows when
+    // selected_only.
+    QString GetText(bool selected_only = false) const;
+
+signals:
+    // The number of rows changed.
+    void CountChanged(int count);
+    // A row was double-clicked: its item, or the location for its own error.
+    void ItemActivated(const tsuzuku::VfsPath& path);
+
+private:
+    struct Row {
+        VfsPath path;  // the item; the location for its own error
+        QString name;
+        QString reason;
+        QString format;         // the format and decoder
+        QString message;        // the library's or system's, in English
+        QString details;        // everything, for the field under the list
+        int order = 0;          // where the item is listed: the location's own error first
+        bool name_row = false;  // the name could not be decoded (an item may also fail to load)
+    };
+
+    void OnErrorReported(const LoadError& error);
+    // Adds row in the order of the items, unless the list has it already.
+    void AddRow(Row row);
+    Row RowOf(const LoadError& error) const;
+    // Shows the rows again, and the count.
+    void UpdateView();
+    void ShowDetails();
+
+    ErrorCenter& errors_;
+    VfsPath location_;
+    QHash<VfsPath, int> order_;      // the items' places
+    QHash<VfsPath, QString> names_;  // the items' names as shown
+    QList<Row> rows_;
+    QLabel* summary_ = nullptr;
+    QTreeWidget* tree_ = nullptr;
+    QTextEdit* details_ = nullptr;
+};
+
+}  // namespace tsuzuku

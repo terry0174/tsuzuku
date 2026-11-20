@@ -92,6 +92,7 @@ private slots:
     void firstScreen_withoutThumbnails_isSignalledAtOnce();
     void failedThumbnail_isReportedOncePerVisit();
     void failedThumbnail_archiveThatCannotBeOpened_isReported();
+    void failedThumbnail_folderThatCannotBeListed_isReportedAndSaysWhy();
     void refreshThumbnails_forgetsThemAndTheyAreMadeAgain();
     void setThumbnailSize_otherSize_makesThumbnailsOfThatSize();
     void locationChanged_dropsTheJobsOfThePreviousLocation();
@@ -970,6 +971,37 @@ void TestThumbnailPanel::failedThumbnail_archiveThatCannotBeOpened_isReported()
     QCOMPARE(error.path, (VfsPath{volumes + QStringLiteral("/第1卷.zip"), QString()}));
     QVERIFY(error.read_error);
     QCOMPARE(error.read_error->kind, VfsError::Kind::Corrupt);
+}
+
+void TestThumbnailPanel::failedThumbnail_folderThatCannotBeListed_isReportedAndSaysWhy()
+{
+    // M10: a folder that cannot be listed is drawn as a folder still, its
+    // tooltip says why, and the error list has it; a folder whose cover
+    // failed is fine itself.
+    const QString shelf = QStringLiteral("D:/c/shelf");
+    backend_->AddFolder(shelf, {{QStringLiteral("私人"), NodeKind::Folder},
+                                {QStringLiteral("壞的封面"), NodeKind::Folder}});
+    backend_->AddFolder(shelf + QStringLiteral("/私人"), {});
+    backend_->SetError(shelf + QStringLiteral("/私人"), VfsError::Kind::AccessDenied);
+    backend_->AddFolder(shelf + QStringLiteral("/壞的封面"), {{QStringLiteral("001.jpg")}});
+    backend_->AddFile(shelf + QStringLiteral("/壞的封面/001.jpg"),
+                      ReadTestImage(QStringLiteral("broken/jpeg-corrupt.jpg")));
+    UseThumbnails();
+    QSignalSpy failed(panel_.get(), &ThumbnailPanel::ThumbnailFailed);
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("Decode failed")));
+
+    NavigateAndWait(shelf);
+
+    QTRY_COMPARE(StateOf(1), int(ThumbnailModel::ThumbnailState::Failed));  // the cover
+    QTRY_COMPARE(failed.count(), 1);
+    const LoadError error = failed.first().first().value<LoadError>();
+    QCOMPARE(error.path, (VfsPath{shelf + QStringLiteral("/私人"), QString()}));
+    QCOMPARE(StateOf(0), int(ThumbnailModel::ThumbnailState::Failed));
+    QVERIFY2(Model()
+                 ->data(Model()->index(0), Qt::ToolTipRole)
+                 .toString()
+                 .contains(QStringLiteral("Access denied")),
+             qPrintable(Model()->data(Model()->index(0), Qt::ToolTipRole).toString()));
 }
 
 void TestThumbnailPanel::refreshThumbnails_forgetsThemAndTheyAreMadeAgain()

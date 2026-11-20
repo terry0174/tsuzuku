@@ -163,9 +163,10 @@ void ThumbnailService::Start(const VfsNode& node, const Key& key)
                     std::optional<VfsError> cannot_list;
                     const std::optional<VfsPath> cover = vfs.FindCover(node.path, &cannot_list);
                     if (!cover) {
-                        // No cover; for an archive that cannot be opened,
-                        // why (a folder that cannot be listed is a folder).
-                        if (node.kind == NodeKind::Archive && cannot_list) {
+                        // No cover; for an archive that cannot be opened
+                        // or a folder that cannot be listed, why (the
+                        // error list, M10).
+                        if (cannot_list) {
                             LoadError error;
                             error.path = node.path;
                             error.stage = LoadError::Stage::Read;
@@ -174,8 +175,13 @@ void ThumbnailService::Start(const VfsNode& node, const Key& key)
                                                : LoadError::Reason::ReadFailed;
                             error.read_error = cannot_list;
                             error.time = QDateTime::currentDateTime();
-                            qCInfo(lcArchive).noquote()
-                                << "Cannot open:" << cannot_list->ToLogString();
+                            if (node.kind == NodeKind::Archive) {
+                                qCInfo(lcArchive).noquote()
+                                    << "Cannot open:" << cannot_list->ToLogString();
+                            } else {
+                                qCInfo(lcVfs).noquote()
+                                    << "Cannot list:" << cannot_list->ToLogString();
+                            }
                             result.thumbnail.error = error;
                         }
                         result.read_ms = Milliseconds(timer);

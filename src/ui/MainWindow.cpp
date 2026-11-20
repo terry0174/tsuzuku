@@ -47,6 +47,7 @@
 #include "ui/AboutDialog.h"
 #include "ui/Appearance.h"
 #include "ui/ElidedLabel.h"
+#include "ui/ErrorListDialog.h"
 #include "ui/ErrorText.h"
 #include "ui/FileActions.h"
 #include "ui/Icons.h"
@@ -191,6 +192,8 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     central_layout->addWidget(views_, 1);
     setCentralWidget(central);
     toasts_ = new ToastStack(views_, this);
+    error_list_ = new ErrorListDialog(errors_, this);
+    error_list_->setObjectName(QStringLiteral("errorListDialog"));
 
     shell_ = std::make_unique<SystemShell>();
     file_clipboard_ = std::make_unique<SystemClipboard>();
@@ -220,6 +223,8 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     CreateToolBar();
     CreateStatusBar();
     CreatePreviewBars();
+    connect(error_list_, &ErrorListDialog::CountChanged, this, &MainWindow::OnErrorCountChanged);
+    connect(error_list_, &ErrorListDialog::ItemActivated, this, &MainWindow::ShowErrorItem);
 
     connect(&navigator_, &ContentNavigator::LocationChanged, this, &MainWindow::OnLocationChanged);
     connect(&navigator_, &ContentNavigator::ItemsReady, this, &MainWindow::OnItemsReady);
@@ -319,6 +324,7 @@ MainWindow::~MainWindow()
     delete views_;
     delete slider_thumbnails_;
     delete image_info_;  // its loading uses the scheduler, a member that goes first
+    delete error_list_;  // it follows the error center, a member
 }
 
 bool MainWindow::IsLoading() const
@@ -674,6 +680,8 @@ void MainWindow::CreateActions()
     });
     image_info_action_ = make(KeyAction::ShowImageInfo, tr("Image &Information…"));
     connect(image_info_action_, &QAction::triggered, this, &MainWindow::ShowImageInfo);
+    error_list_action_ = make(KeyAction::ShowErrorList, tr("&Error List"));
+    connect(error_list_action_, &QAction::triggered, this, &MainWindow::ShowErrorList);
     back_to_thumbnails_ =
         new QAction(tr("Back to &Thumbnails") + u'\t' +
                         QKeySequence(Qt::Key_Escape).toString(QKeySequence::NativeText),
@@ -810,6 +818,7 @@ void MainWindow::CreateMenus()
     sort_menu->addSeparator();
     sort_menu->addAction(sort_descending_);
     view_menu->addSeparator();
+    view_menu->addAction(error_list_action_);  // docs/milestones/M10-progress-diagnostics.md, 圖 4
     view_menu->addAction(refresh_);
 
     // docs/milestones/M7-preview-mode.md, 圖 7: the preview mode's below.
@@ -942,6 +951,18 @@ void MainWindow::CreateStatusBar()
     page_number_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Ignored);
     connect(page_number_, &QToolButton::clicked, this, &MainWindow::StartGoingToPage);
     left_layout->addWidget(page_number_);
+    // The errors here, as VS Code shows its problems (docs/milestones/
+    // M10-progress-diagnostics.md, 圖 3).
+    error_count_ = new QToolButton(left);
+    error_count_->setObjectName(QStringLiteral("errorCountButton"));
+    error_count_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    error_count_->setIcon(ThemedIcon(QStringLiteral("image-error")));
+    error_count_->setFocusPolicy(Qt::NoFocus);
+    error_count_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Ignored);
+    error_count_->hide();
+    connect(error_count_, &QToolButton::clicked, this, &MainWindow::ShowErrorList);
+    left_layout->addSpacing(12);
+    left_layout->addWidget(error_count_);
     left_layout->addStretch(1);
     statusBar()->addWidget(left, 1);
     // On the right, the selection; or the name of the page and the zoom.
@@ -1269,6 +1290,7 @@ void MainWindow::OnLocationChanged()
     errors_.Clear();     // the errors are of the location left
     history_.SaveNow();  // the page last seen there
     history_jump_.reset();
+    UpdateErrorList();
     const VfsPath location = navigator_.GetLocation();
     setWindowTitle(location.host.isEmpty()
                        ? QStringLiteral("Tsuzuku")
@@ -1292,6 +1314,7 @@ void MainWindow::OnItemsReady()
         }
     }
     UpdateItemCounts();
+    UpdateErrorList();       // the names that cannot be decoded, why it cannot be listed
     FinishOpeningPreview();  // the page may have been shown before its folder was listed
     if (history_jump_) {
         ShowHistoryPage(*std::exchange(history_jump_, std::nullopt));
@@ -1500,6 +1523,50 @@ void MainWindow::UpdateImageInfo()
     if (image_info_ != nullptr && image_info_->isVisible()) {
         image_info_->SetImage(image);
     }
+}
+
+void MainWindow::ShowErrorList()
+{
+    error_list_->show();
+    error_list_->raise();
+    error_list_->activateWindow();
+}
+
+void MainWindow::UpdateErrorList()
+{
+    if (navigator_.IsListing()) {
+        error_list_->SetLocation(navigator_.GetLocation(), {}, std::nullopt);
+    } else {
+        error_list_->SetLocation(navigator_.GetLocation(), navigator_.GetItems(),
+                                 navigator_.GetError());
+    }
+}
+
+void MainWindow::OnErrorCountChanged(int count)
+{
+    error_count_->setText(QString::number(count));
+    error_count_->setToolTip((count == 1 ? tr("%1 error here: click to see the list")
+                                         : tr("%1 errors here: click to see the list"))
+                                 .arg(count));
+    error_count_->setVisible(count > 0);
+}
+
+void MainWindow::ShowErrorItem(const VfsPath& path)
+{
+    if (path == navigator_.GetLocation()) {
+        return;  // the location's own error: shown in the thumbnails already
+    }
+    activateWindow();
+    if (IsPreviewMode()) {
+        for (const VfsNode& page : preview_->GetPages()) {
+            if (page.path == path) {
+                preview_->ShowPage(path);
+                return;
+            }
+        }
+        LeavePreview();
+    }
+    thumbnails_->SelectItems(QList<VfsPath>{path});
 }
 
 void MainWindow::UpdateHistoryMenu()
