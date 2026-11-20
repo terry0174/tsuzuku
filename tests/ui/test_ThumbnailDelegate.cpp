@@ -94,6 +94,7 @@ private slots:
     void paint_cutItem_isFaint();
     void paint_bookReadLast_drawsItsPageAtTheTopRightOfTheCover();
     void paint_bookReadLastOnASmallCover_drawsTheLabelAlone();
+    void paint_bookReadLast_labelGrowsWithTheThumbnailsAsTheMarkDoes();
     void sizeHint_nameFontSize_setsTheHeightOfTheNames();
 
 private:
@@ -515,11 +516,12 @@ void TestThumbnailDelegate::paint_bookReadLast_drawsItsPageAtTheTopRightOfTheCov
             .arg(rect.width())
             .arg(rect.height());
     };
-    // At the top right of the cover, inside it, not across it.
+    // At the top right of the cover, inside it, not across it. How wide
+    // depends on the font: the tests' (offscreen) has glyphs as wide as high.
     QVERIFY2(cover.contains(changed), qPrintable(describe(changed)));
     QVERIFY2(changed.right() >= cover.right() - 8 && changed.top() <= cover.top() + 8,
              qPrintable(describe(changed)));
-    QVERIFY2(changed.left() > cover.left() + 20 && changed.height() < 40,
+    QVERIFY2(changed.width() < cover.width() && changed.height() < 40,
              qPrintable(describe(changed)));
     // The button's colour, and the text's.
     int label = 0;
@@ -566,6 +568,41 @@ void TestThumbnailDelegate::paint_bookReadLastOnASmallCover_drawsTheLabelAlone()
                             .arg(drawn.height())));
     QVERIFY(drawn.width() <= cover.width() / 2);
     QVERIFY(drawn.height() <= cover.height() / 4);
+}
+
+void TestThumbnailDelegate::paint_bookReadLast_labelGrowsWithTheThumbnailsAsTheMarkDoes()
+{
+    // M10-01: as large as half the mark at the bottom left (the archive's
+    // icon, a quarter of the thumbnail up to 64 pixels), the text in
+    // proportion. A short page, so that it fits also with the tests' font,
+    // whose glyphs are as wide as high.
+    ApplyTheme(ThemePreference::Dark);
+    const ThemeColors& colors = DarkTheme();
+    const auto label_height = [this, &colors](int size) {
+        QMap<int, QVariant> roles =
+            Roles(NodeKind::Archive, State::Ready, Filled(QSize(size * 3 / 4, size), Qt::green));
+        roles[ThumbnailModel::ReadingRole] = QStringLiteral("1 / 2");
+        const QImage image = PaintItem(roles, 1.0, size);
+        // The label's rows: those with its colour in the top half.
+        int rows = 0;
+        for (int y = 0; y < image.height() / 2; ++y) {
+            for (int x = 0; x < image.width(); ++x) {
+                if (image.pixelColor(x, y) == colors.button) {
+                    ++rows;
+                    break;
+                }
+            }
+        }
+        return rows;
+    };
+
+    const int at_128 = label_height(128);  // the mark 32 pixels
+    const int at_200 = label_height(200);  // 48
+    const int at_320 = label_height(320);  // 64
+
+    QVERIFY2(qAbs(at_128 - 16) <= 2, qPrintable(QString::number(at_128)));
+    QVERIFY2(qAbs(at_200 - 24) <= 2, qPrintable(QString::number(at_200)));
+    QVERIFY2(qAbs(at_320 - 32) <= 2, qPrintable(QString::number(at_320)));
 }
 
 }  // namespace tsuzuku

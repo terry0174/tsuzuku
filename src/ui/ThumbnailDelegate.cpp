@@ -160,28 +160,29 @@ void DrawMarkOnCover(QPainter* painter, const QRect& square, const QRectF& cover
 
 // The label of the book read last (docs/milestones/
 // M10-progress-diagnostics.md, 圖 1): the page read to, in the colours of a
-// button, at the top right of the cover. Where it does not fit (small
+// button, at the top right of the cover. It grows with the thumbnails as the
+// mark at the bottom left does (mark, its side): half as high, at least 14
+// pixels, the text in proportion (M10-01). Where it does not fit (small
 // thumbnails), the label alone, smaller: the tooltip has the page.
-void DrawReadingLabel(QPainter* painter, const QRectF& cover, const QString& text, QFont font)
+void DrawReadingLabel(QPainter* painter, const QRectF& cover, const QString& text, QFont font,
+                      int mark)
 {
-    constexpr double kMargin = 4.0;  // from the cover's edges
+    constexpr int kSmallestHeight = 14;
+    constexpr double kTextOfHeight = 0.6;
     constexpr double kSmallMargin = 2.0;
+    const double height = std::max(kSmallestHeight, mark / 2);
+    const double margin = std::max(3, mark / 8);  // from the cover's edges
     font.setBold(true);
-    if (font.pointSizeF() > 0) {
-        font.setPointSizeF(font.pointSizeF() * 0.85);
-    } else {
-        font.setPixelSize(std::max(1, qRound(font.pixelSize() * 0.85)));
-    }
+    font.setPixelSize(std::max(1, qRound(height * kTextOfHeight)));
     const QFontMetricsF metrics(font);
-    const double height = std::ceil(metrics.height() + 2.0);
     const double width = std::ceil(metrics.horizontalAdvance(text) + height);
     const ThemeColors& colors = CurrentTheme();
     painter->save();
     painter->setRenderHint(QPainter::Antialiasing);
     painter->setPen(Qt::NoPen);
     painter->setBrush(colors.button);
-    if (width + 2 * kMargin <= cover.width() && height + 2 * kMargin <= cover.height()) {
-        const QRectF label(cover.right() - kMargin - width, cover.top() + kMargin, width, height);
+    if (width + 2 * margin <= cover.width() && height + 2 * margin <= cover.height()) {
+        const QRectF label(cover.right() - margin - width, cover.top() + margin, width, height);
         painter->drawRoundedRect(label, height / 2, height / 2);
         painter->setFont(font);
         painter->setPen(colors.button_text);
@@ -370,7 +371,7 @@ void ThumbnailDelegate::paint(QPainter* painter, const QStyleOptionViewItem& opt
         DrawReadingLabel(painter,
                          cover.value_or(QRectF(QStyle::alignedRect(Qt::LeftToRight, Qt::AlignCenter,
                                                                    layout.icon, square))),
-                         reading, name_font);
+                         reading, name_font, layout.small_icon);
     }
     painter->restore();
 
