@@ -10,7 +10,7 @@ set(CMAKE_OSX_ARCHITECTURES "arm64" CACHE STRING "Target architectures (Apple Si
 set(VCPKG_APPLOCAL_DEPS OFF)
 
 project(Tsuzuku
-    VERSION 0.2.0
+    VERSION 0.3.0
     DESCRIPTION "Cross-platform manga viewer"
     LANGUAGES CXX
 )
