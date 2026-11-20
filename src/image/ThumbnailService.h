@@ -12,6 +12,7 @@
 #include <QSize>
 #include <QStringList>
 
+#include <deque>
 #include <exception>
 #include <memory>
 #include <optional>
@@ -97,12 +98,15 @@ public:
     // Makes the thumbnails of the nodes not made yet as well, after all that
     // Request() asks for (TaskScheduler::Priority::Background), to find those
     // that fail (the error list, docs/milestones/M10-progress-diagnostics.md):
-    // the failures are kept and signalled as any are; a thumbnail made is
-    // kept only where it fits without pushing others out, and remembered as
-    // checked. Request() does not drop these jobs, and takes over those it
-    // asks for; another Check() replaces them, CancelCheck() drops them.
-    // CheckProgress() tells how many of the nodes that can have a thumbnail
-    // are done.
+    // the failures are kept and signalled as any are, and those kept already
+    // are signalled again (their errors may have gone with another location);
+    // a thumbnail made is kept only where it fits without pushing others out,
+    // and remembered as checked. A few at a time (kCheckJobsPerThread): the
+    // files read wait in memory to be decoded. Request() does not drop these
+    // jobs, and takes over those it asks for, which are then its own; another
+    // Check() replaces them, CancelCheck() drops them, and the check no
+    // longer waits for the nodes Forget() drops. CheckProgress() tells how
+    // many of the nodes that can have a thumbnail are done.
     void Check(const QList<VfsNode>& nodes, QSize box);
     void CancelCheck();
     // A check waits for some of its nodes.
@@ -110,7 +114,7 @@ public:
 
     // Drops the thumbnails of nodes for every box, and their jobs, which
     // would keep what they make from the files as they were: refreshing
-    // makes them again.
+    // makes them again. A check no longer waits for them (CheckProgress()).
     void Forget(const QList<VfsNode>& nodes);
 
     // How much memory the kept thumbnails may take
@@ -132,6 +136,9 @@ signals:
     void CheckProgress(int done, int total);
 
 private:
+    // The jobs of a check at a time, for each reading and decoding thread.
+    static constexpr int kCheckJobsPerThread = 2;
+
     struct Key {
         VfsPath path;
         qint64 size = 0;
@@ -172,6 +179,8 @@ private:
                             const std::shared_ptr<Job>& job, const VfsPath& path,
                             LoadError::Stage stage, const std::exception* exception) noexcept;
     void OnJobDone(const Key& key, const std::shared_ptr<Job>& job, Result result);
+    // Starts the jobs of the check, up to the limit.
+    void StartChecks();
     // Logs the statistics of the batch and starts a new one when no job is left.
     void FinishBatchIfIdle();
 
@@ -181,7 +190,9 @@ private:
     QCache<Key, Thumbnail> cache_;
     QHash<Key, std::shared_ptr<Job>> jobs_;
     QHash<Key, VfsNode> checking_;  // the check waits for these
+    std::deque<Key> check_queue_;   // those to start, in order; some may be done
     QSet<Key> checked_;             // made by a check, not kept: fine
+    QSet<Key> failed_;              // the failures kept, maybe dropped from the cache since
     int check_done_ = 0;
     int check_total_ = 0;
     std::shared_ptr<Receiver> receiver_;

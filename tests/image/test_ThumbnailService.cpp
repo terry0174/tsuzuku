@@ -107,6 +107,11 @@ private slots:
     void check_requestMeanwhile_doesNotDropTheCheck();
     void check_cacheFull_keepsTheFailuresOnly();
     void cancelCheck_dropsItsJobs();
+    void check_manyItems_readsAFewFilesAhead();
+    void check_jobTakenOverByARequest_isKeptAndSignalled();
+    void cancelCheck_jobTakenOverByARequest_isKept();
+    void check_failuresKnownAlready_areSignalledAgain();
+    void forget_nodesBeingChecked_areNoLongerWaitedFor();
 
 private:
     // Waits until the jobs finish and their results are handed over.
@@ -251,6 +256,116 @@ void TestThumbnailService::cancelCheck_dropsItsJobs()
     QVERIFY(scheduler_->WaitForIdle(10000));
     QCoreApplication::processEvents();
     QVERIFY(service.Find(nodes[1], kBox) == nullptr);
+}
+
+void TestThumbnailService::check_manyItems_readsAFewFilesAhead()
+{
+    // Reading is faster than decoding on an SSD: the files read for the
+    // check would pile up in memory waiting to be decoded. Two jobs per
+    // thread at a time.
+    ThumbnailService service(*vfs_, *loader_, *scheduler_);
+    DecodeGate gate(*scheduler_);
+    QList<VfsNode> nodes;
+    for (int i = 1; i <= 20; ++i) {
+        const QString name = QStringLiteral("page%1.jpg").arg(i, 2, 10, QLatin1Char('0'));
+        backend_->AddFile(JoinPath(kFolder, name),
+                          ReadTestImage(QStringLiteral("jpeg/baseline.jpg")));
+        nodes << Node(name, NodeKind::Image);
+    }
+    QSignalSpy progress(&service, &ThumbnailService::CheckProgress);
+
+    service.Check(nodes, kBox);
+
+    const int threads = scheduler_->GetThreadCount(TaskScheduler::Lane::Read) +
+                        scheduler_->GetThreadCount(TaskScheduler::Lane::Decode);
+    QCOMPARE(service.GetJobCount(), 2 * threads);
+    gate.Release();
+    QVERIFY(WaitForJobs(service));
+    QCOMPARE(progress.last().at(0).toInt(), 20);
+    QCOMPARE(progress.last().at(1).toInt(), 20);
+    QVERIFY(!service.IsChecking());
+}
+
+void TestThumbnailService::check_jobTakenOverByARequest_isKeptAndSignalled()
+{
+    // Scrolled to an item being checked: its thumbnail is shown, also when
+    // the cache is full (what a check makes would not be kept then).
+    ThumbnailService service(*vfs_, *loader_, *scheduler_);
+    const VfsNode shown = Node(QStringLiteral("001.jpg"), NodeKind::Image);
+    const VfsNode checked = Node(QStringLiteral("005.jpg"), NodeKind::Image);
+    backend_->AddFile(checked.path.host, ReadTestImage(QStringLiteral("jpeg/baseline.jpg")));
+    service.Request({shown}, kBox);
+    QVERIFY(WaitForJobs(service));
+    service.SetMaxCacheBytes(service.GetCacheBytes() * 3 / 2);  // room for one
+    DecodeGate gate(*scheduler_);
+    service.Check({checked}, kBox);
+    QTRY_COMPARE_WITH_TIMEOUT(service.GetJobStage(checked, kBox), Stage::Read, kTimeoutMs);
+    QSignalSpy changed(&service, &ThumbnailService::ThumbnailChanged);
+
+    service.Request({checked}, kBox);
+    gate.Release();
+
+    QVERIFY(WaitForJobs(service));
+    QVERIFY(service.Find(checked, kBox) != nullptr);
+    QCOMPARE(changed.count(), 1);
+}
+
+void TestThumbnailService::cancelCheck_jobTakenOverByARequest_isKept()
+{
+    // The error list closed: what is in view is still made.
+    ThumbnailService service(*vfs_, *loader_, *scheduler_);
+    DecodeGate gate(*scheduler_);
+    const VfsNode node = Node(QStringLiteral("001.jpg"), NodeKind::Image);
+    service.Check({node}, kBox);
+    QTRY_COMPARE_WITH_TIMEOUT(service.GetJobStage(node, kBox), Stage::Read, kTimeoutMs);
+    service.Request({node}, kBox);
+
+    service.CancelCheck();
+
+    QCOMPARE(service.GetJobCount(), 1);
+    gate.Release();
+    QVERIFY(WaitForJobs(service));
+    QVERIFY(service.Find(node, kBox) != nullptr);
+}
+
+void TestThumbnailService::check_failuresKnownAlready_areSignalledAgain()
+{
+    // Back in a folder checked before: its errors went with the location,
+    // and are counted again from what is kept.
+    ThumbnailService service(*vfs_, *loader_, *scheduler_);
+    const VfsNode broken = Node(QStringLiteral("003.jpg"), NodeKind::Image);
+    const VfsNode fine = Node(QStringLiteral("001.jpg"), NodeKind::Image);
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("Decode failed")));
+    service.Request({broken, fine}, kBox);
+    QVERIFY(WaitForJobs(service));
+    QSignalSpy changed(&service, &ThumbnailService::ThumbnailChanged);
+
+    service.Check({broken, fine}, kBox);
+
+    QCOMPARE(changed.count(), 1);
+    QCOMPARE(changed.first().first().value<VfsPath>(), broken.path);
+    QVERIFY(!service.IsChecking());
+}
+
+void TestThumbnailService::forget_nodesBeingChecked_areNoLongerWaitedFor()
+{
+    // Refreshed while checked: the check does not wait for the jobs dropped;
+    // the items are checked again once listed again.
+    ThumbnailService service(*vfs_, *loader_, *scheduler_);
+    const VfsNode slow = Node(QStringLiteral("Slow"), NodeKind::Folder);
+    backend_->AddFolder(slow.path.host, {});
+    backend_->Block(slow.path.host);
+    const VfsNode fine = Node(QStringLiteral("001.jpg"), NodeKind::Image);
+    QSignalSpy progress(&service, &ThumbnailService::CheckProgress);
+    service.Check({slow, fine}, kBox);
+    QTRY_VERIFY_WITH_TIMEOUT(service.GetJobStage(fine, kBox) == Stage::None, kTimeoutMs);
+
+    service.Forget({slow});
+
+    QVERIFY(!service.IsChecking());
+    QCOMPARE(progress.last().at(0).toInt(), 1);
+    QCOMPARE(progress.last().at(1).toInt(), 1);
+    backend_->Unblock(slow.path.host);
 }
 
 bool TestThumbnailService::WaitForJobs(ThumbnailService& service)

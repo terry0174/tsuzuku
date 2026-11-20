@@ -266,6 +266,7 @@ private slots:
     void errorList_countInTheStatusBar_opensTheList();
     void errorList_doubleClick_goesToTheItemOrThePage();
     void errorList_shown_checksTheItemsNotInView();
+    void errorList_backInAFolderChecked_listsItsErrorsAgain();
     void crashNotice_saysWhereTheDumpIs();
     void applySettings_crashDumps_startAndStopWritingThem();
 
@@ -3987,6 +3988,30 @@ void TestMainWindow::errorList_shown_checksTheItemsNotInView()
     QTRY_COMPARE_WITH_TIMEOUT(list->GetCount(), 120, 20000);
     QCOMPARE(list->findChild<QLabel*>(QStringLiteral("summary"))->text(),
              QStringLiteral("120 errors"));
+}
+
+void TestMainWindow::errorList_backInAFolderChecked_listsItsErrorsAgain()
+{
+    // The errors go with the location: back in a folder checked before,
+    // those the check found are listed again from the thumbnails kept.
+    const QString many = Data(QStringLiteral("很多"));
+    QVERIFY(QDir().mkpath(many));
+    for (int i = 1; i <= 120; ++i) {
+        CreateFile(many + QStringLiteral("/%1.jpg").arg(i, 3, 10, QLatin1Char('0')));
+    }
+    MainWindow window(*settings_, paths_);
+    window.resize(640, 480);
+    auto* list = window.findChild<ErrorListDialog*>();
+    NavigateAndWait(window, many);
+    ShowWithFocusInList(window);
+    Action(window, "action_global_show_error_list")->trigger();
+    QTRY_COMPARE_WITH_TIMEOUT(list->GetCount(), 120, 20000);
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    QTRY_COMPARE(list->GetCount(), 3);
+
+    NavigateAndWait(window, many);
+
+    QTRY_COMPARE(list->GetCount(), 120);
 }
 
 void TestMainWindow::crashNotice_saysWhereTheDumpIs()

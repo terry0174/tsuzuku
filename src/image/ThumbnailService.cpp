@@ -32,7 +32,7 @@ double Milliseconds(const QElapsedTimer& timer)
 struct ThumbnailService::Job {
     TaskTokenPtr token = std::make_shared<TaskToken>();
     std::atomic<JobStage> stage{JobStage::Queued};
-    bool checking = false;  // for Check(), at the background priority
+    bool checking = false;  // Check()'s, not taken over by Request(); main thread only
 };
 
 struct ThumbnailService::Result {
@@ -79,17 +79,18 @@ void ThumbnailService::Request(const QList<VfsNode>& nodes, QSize box)
     }
     QList<Key> dropped;
     for (auto it = jobs_.begin(); it != jobs_.end();) {
-        const JobStage stage = it.value()->stage;
+        Job& job = *it.value();
+        const JobStage stage = job.stage;
         const bool wanted_now = wanted.contains(it.key());
-        // A check's job stays, unless it is wanted now and not started: it
-        // is queued again in its place, at the thumbnails' priority.
-        const bool keep = stage == JobStage::Decoding ||
-                          (stage != JobStage::Queued && wanted_now) ||
-                          (it.value()->checking && !(stage == JobStage::Queued && wanted_now));
-        if (keep) {
+        if (wanted_now && stage != JobStage::Queued) {
+            // Started: it keeps its place. A check's is taken over, so that
+            // what it makes is kept and shown, also after the check.
+            job.checking = false;
             ++it;
+        } else if (stage == JobStage::Decoding || (job.checking && !wanted_now)) {
+            ++it;  // a check's stays, unless it is queued again below
         } else {
-            it.value()->token->Cancel();
+            job.token->Cancel();
             dropped << it.key();
             it = jobs_.erase(it);
         }
@@ -103,19 +104,21 @@ void ThumbnailService::Request(const QList<VfsNode>& nodes, QSize box)
             Start(node, key);
         }
     }
-    // Dropped from the view but checked still: in the background again.
-    for (const Key& key : dropped) {
-        if (const auto node = checking_.constFind(key);
-            node != checking_.cend() && !jobs_.contains(key)) {
-            Start(*node, key, TaskScheduler::Priority::Background);
+    // Dropped from the view but checked still: back to the check, first.
+    for (const Key& key : std::as_const(dropped)) {
+        if (checking_.contains(key) && !jobs_.contains(key)) {
+            check_queue_.push_front(key);
         }
     }
+    StartChecks();
     FinishBatchIfIdle();
 }
 
 void ThumbnailService::Check(const QList<VfsNode>& nodes, QSize box)
 {
     CancelCheck();
+    failed_.removeIf([this](const Key& key) { return !cache_.contains(key); });
+    QList<VfsPath> failed;
     for (const VfsNode& node : nodes) {
         if (!HasThumbnail(node)) {
             continue;
@@ -124,14 +127,22 @@ void ThumbnailService::Check(const QList<VfsNode>& nodes, QSize box)
         const Key key = KeyFor(node, box);
         if (cache_.contains(key) || checked_.contains(key)) {
             ++check_done_;
+            if (failed_.contains(key)) {
+                failed << key.path;
+            }
             continue;
         }
         checking_.insert(key, node);
-        if (!jobs_.contains(key)) {
-            Start(node, key, TaskScheduler::Priority::Background);
-        }
+        check_queue_.push_back(key);
     }
+    StartChecks();
     emit CheckProgress(check_done_, check_total_);
+    // The failures kept, again: their errors may have gone with another
+    // location. Known from failed_: looking in the cache would make these
+    // items the most recently used, ahead of those in view.
+    for (const VfsPath& path : std::as_const(failed)) {
+        emit ThumbnailChanged(path);
+    }
     FinishBatchIfIdle();
 }
 
@@ -146,6 +157,7 @@ void ThumbnailService::CancelCheck()
         }
     }
     checking_.clear();
+    check_queue_.clear();
     check_done_ = 0;
     check_total_ = 0;
     FinishBatchIfIdle();
@@ -168,6 +180,7 @@ void ThumbnailService::Forget(const QList<VfsNode>& nodes)
         }
     }
     checked_.removeIf([&paths](const Key& key) { return paths.contains(key.path); });
+    failed_.removeIf([&paths](const Key& key) { return paths.contains(key.path); });
     for (auto it = jobs_.begin(); it != jobs_.end();) {
         if (paths.contains(it.key().path)) {
             it.value()->token->Cancel();
@@ -176,6 +189,13 @@ void ThumbnailService::Forget(const QList<VfsNode>& nodes)
             ++it;
         }
     }
+    const qsizetype forgotten = checking_.removeIf(
+        [&paths](const QHash<Key, VfsNode>::iterator it) { return paths.contains(it.key().path); });
+    if (forgotten > 0) {
+        check_total_ -= static_cast<int>(forgotten);
+        emit CheckProgress(check_done_, check_total_);
+    }
+    StartChecks();
     FinishBatchIfIdle();
 }
 
@@ -349,6 +369,9 @@ void ThumbnailService::OnJobDone(const Key& key, const std::shared_ptr<Job>& job
         // in view.
         checked_.insert(key);
     } else {
+        if (thumbnail.error) {
+            failed_.insert(key);
+        }
         cache_.insert(key, new Thumbnail(std::move(result.thumbnail)), cost);
         emit ThumbnailChanged(key.path);
     }
@@ -357,7 +380,29 @@ void ThumbnailService::OnJobDone(const Key& key, const std::shared_ptr<Job>& job
         emit CheckProgress(check_done_, check_total_);
     }
 
+    StartChecks();
     FinishBatchIfIdle();
+}
+
+void ThumbnailService::StartChecks()
+{
+    const int limit =
+        kCheckJobsPerThread * (scheduler_.GetThreadCount(TaskScheduler::Lane::Read) +
+                               scheduler_.GetThreadCount(TaskScheduler::Lane::Decode));
+    int running = 0;
+    for (const std::shared_ptr<Job>& job : std::as_const(jobs_)) {
+        running += job->checking ? 1 : 0;
+    }
+    while (running < limit && !check_queue_.empty()) {
+        const Key key = check_queue_.front();
+        check_queue_.pop_front();
+        const auto node = checking_.constFind(key);
+        if (node == checking_.cend() || jobs_.contains(key)) {
+            continue;  // done or forgotten, or being made for the view
+        }
+        Start(*node, key, TaskScheduler::Priority::Background);
+        ++running;
+    }
 }
 
 void ThumbnailService::PostFailure(const std::shared_ptr<Receiver>& receiver, const Key& key,
