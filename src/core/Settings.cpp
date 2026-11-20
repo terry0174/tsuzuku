@@ -39,12 +39,13 @@ const QString kAutoHideTopBar = QStringLiteral("viewer.preview_mode.auto_hide_to
 const QString kAutoHideBottomBar = QStringLiteral("viewer.preview_mode.auto_hide_bottom_bar");
 const QString kPreviewDisplayMode = QStringLiteral("viewer.preview_mode.display_mode");
 const QString kAtLastPage = QStringLiteral("viewer.preview_mode.at_last_page");
+const QString kPreviewInterpolation = QStringLiteral("viewer.preview_mode.interpolation");
 const QString kReadingDirection = QStringLiteral("viewer.reading_direction");
 const QString kPreviewWheel = QStringLiteral("mouse.preview_wheel");
 const QString kPreviewClickToTurn = QStringLiteral("mouse.preview_click_to_turn");
 
-// The names of the display modes, what follows the last page and the reading
-// directions in settings.json.
+// The names of the display modes, what follows the last page, the
+// interpolations and the reading directions in settings.json.
 constexpr std::pair<DisplayMode, const char*> kDisplayModeNames[] = {
     {DisplayMode::OriginalSize, "original_size"},
     {DisplayMode::FitWidth, "fit_width"},
@@ -55,6 +56,11 @@ constexpr std::pair<AtLastPage, const char*> kAtLastPageNames[] = {
     {AtLastPage::NextFolder, "next_folder"},
     {AtLastPage::FirstPage, "first_page"},
     {AtLastPage::Stay, "stay"},
+};
+constexpr std::pair<Interpolation, const char*> kInterpolationNames[] = {
+    {Interpolation::Auto, "auto"},         {Interpolation::NearestNeighbor, "nearest"},
+    {Interpolation::Bilinear, "bilinear"}, {Interpolation::Bicubic, "bicubic"},
+    {Interpolation::Lanczos, "lanczos"},
 };
 constexpr std::pair<ReadingDirection, const char*> kReadingDirectionNames[] = {
     {ReadingDirection::RightToLeft, "right_to_left"},
@@ -196,6 +202,11 @@ bool IsAtLastPage(const QJsonValue& value)
     return IsOneOf(value, {"next_folder", "first_page", "stay"});
 }
 
+bool IsInterpolation(const QJsonValue& value)
+{
+    return IsOneOf(value, {"auto", "nearest", "bilinear", "bicubic", "lanczos"});
+}
+
 bool IsReadingDirection(const QJsonValue& value)
 {
     return IsOneOf(value, {"right_to_left", "left_to_right"});
@@ -256,6 +267,7 @@ const QList<KnownKey>& KnownKeys()
         {kAutoHideBottomBar, false, IsBool},
         {kPreviewDisplayMode, QStringLiteral("fit_window"), IsDisplayMode},
         {kAtLastPage, QStringLiteral("next_folder"), IsAtLastPage},
+        {kPreviewInterpolation, QStringLiteral("auto"), IsInterpolation},
         {kReadingDirection, QStringLiteral("right_to_left"), IsReadingDirection},
         {kPreviewWheel, QStringLiteral("turn_page"), IsPreviewWheel},
         {kPreviewClickToTurn, true, IsBool},
@@ -692,6 +704,26 @@ void Settings::SetAtLastPage(AtLastPage at_last_page)
     for (const auto& [each, name] : kAtLastPageNames) {
         if (each == at_last_page) {
             SetValueAt(root_, kAtLastPage, QLatin1String(name));
+        }
+    }
+}
+
+Interpolation Settings::GetPreviewInterpolation() const
+{
+    const QString name = ValidValue(root_, kPreviewInterpolation).toString();
+    for (const auto& [interpolation, interpolation_name] : kInterpolationNames) {
+        if (name == QLatin1String(interpolation_name)) {
+            return interpolation;
+        }
+    }
+    return Interpolation::Auto;
+}
+
+void Settings::SetPreviewInterpolation(Interpolation interpolation)
+{
+    for (const auto& [each, name] : kInterpolationNames) {
+        if (each == interpolation) {
+            SetValueAt(root_, kPreviewInterpolation, QLatin1String(name));
         }
     }
 }

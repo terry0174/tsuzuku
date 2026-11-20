@@ -21,6 +21,9 @@ private slots:
     void save_thenLoad_keepsValues();
     void setAtLastPage_eachValue_isSavedByItsName_data();
     void setAtLastPage_eachValue_isSavedByItsName();
+    void setPreviewInterpolation_eachValue_isSavedByItsName_data();
+    void setPreviewInterpolation_eachValue_isSavedByItsName();
+    void load_previewInterpolationInvalid_usesAuto();
     void save_writesEveryKnownKey();
     void load_archiveInvalidValues_useDefaults();
     void setFallbackFilenameEncoding_eachValue_isSavedByItsName_data();
@@ -119,6 +122,7 @@ void TestSettings::load_missingFile_usesDefaults()
     QVERIFY(!settings.GetAutoHideBottomBar());
     QCOMPARE(settings.GetPreviewDisplayMode(), DisplayMode::FitWindow);
     QCOMPARE(settings.GetAtLastPage(), AtLastPage::NextFolder);
+    QCOMPARE(settings.GetPreviewInterpolation(), Interpolation::Auto);
     QCOMPARE(settings.GetReadingDirection(), ReadingDirection::RightToLeft);
     QVERIFY(!settings.GetPreviewWheelZooms());  // it turns the pages
     QVERIFY(settings.GetPreviewClickToTurn());
@@ -188,6 +192,52 @@ void TestSettings::setAtLastPage_eachValue_isSavedByItsName()
     Settings settings(SettingsPath());
     settings.Load();
     QCOMPARE(settings.GetAtLastPage(), static_cast<AtLastPage>(value));
+}
+
+void TestSettings::setPreviewInterpolation_eachValue_isSavedByItsName_data()
+{
+    QTest::addColumn<int>("value");
+    QTest::addColumn<QString>("name");
+    QTest::newRow("auto") << int(Interpolation::Auto) << QStringLiteral("auto");
+    QTest::newRow("nearest") << int(Interpolation::NearestNeighbor) << QStringLiteral("nearest");
+    QTest::newRow("bilinear") << int(Interpolation::Bilinear) << QStringLiteral("bilinear");
+    QTest::newRow("bicubic") << int(Interpolation::Bicubic) << QStringLiteral("bicubic");
+    QTest::newRow("lanczos") << int(Interpolation::Lanczos) << QStringLiteral("lanczos");
+}
+
+void TestSettings::setPreviewInterpolation_eachValue_isSavedByItsName()
+{
+    // viewer.preview_mode.interpolation (M11), named as in project_plan.
+    QFETCH(int, value);
+    QFETCH(QString, name);
+    {
+        Settings settings(SettingsPath());
+        settings.Load();
+        settings.SetPreviewInterpolation(static_cast<Interpolation>(value));
+        QVERIFY(settings.Save());
+    }
+    const QJsonObject preview = ReadSettingsFile()
+                                    .value(QStringLiteral("viewer"))
+                                    .toObject()
+                                    .value(QStringLiteral("preview_mode"))
+                                    .toObject();
+    QCOMPARE(preview.value(QStringLiteral("interpolation")).toString(), name);
+    Settings settings(SettingsPath());
+    const Settings::LoadResult result = settings.Load();
+    QVERIFY2(result.warnings.isEmpty(), qPrintable(result.warnings.join(QLatin1Char('\n'))));
+    QCOMPARE(settings.GetPreviewInterpolation(), static_cast<Interpolation>(value));
+}
+
+void TestSettings::load_previewInterpolationInvalid_usesAuto()
+{
+    WriteSettingsFile(R"({ "viewer": { "preview_mode": { "interpolation": "cubic" } } })");
+    Settings settings(SettingsPath());
+    const Settings::LoadResult result = settings.Load();
+    QCOMPARE(settings.GetPreviewInterpolation(), Interpolation::Auto);
+    QCOMPARE(result.warnings.size(), 1);
+    QVERIFY2(
+        result.warnings.constFirst().contains(QStringLiteral("viewer.preview_mode.interpolation")),
+        qPrintable(result.warnings.constFirst()));
 }
 
 void TestSettings::save_writesEveryKnownKey()

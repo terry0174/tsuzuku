@@ -204,7 +204,7 @@ M7 起，100% 以上不預先縮放：整頁放大太大（4000 × 6000 放大�
 ## 工作項目
 
 - [x] 1. **stb_image_resize2**：放進 `third_party/`（標頭檔、LICENSE、README）、CMake 的引入、編譯實作的 `.cpp`；「關於」對話框與記錄檔的環境資訊列出版本（要改的既有測試：`test_EnvironmentInfo` 的函式庫清單加上 stb_image_resize2，它的版本只有兩段，見「實作時的決定」1）
-- [ ] 2. **`Interpolation` 與設定**：五種選項、設定檔中的名稱、`viewer.preview_mode.interpolation` 的讀寫與無效的值（要加的測試：`test_Settings`）
+- [x] 2. **`Interpolation` 與設定**：五種選項、設定檔中的名稱、`viewer.preview_mode.interpolation` 的讀寫與無效的值（要加的測試：`test_Settings`）
 - [ ] 3. **`Resampler`**：五種選項的縮小與放大、只縮放一部分、預乘 alpha 的修正、記憶體不足（要加的測試：`test_Resampler`）
 - [ ] 4. **多個執行緒與量測**：stb_image_resize2 分段由專用的執行緒處理；以 Release 量測各演算法的耗時，寫進「實作時的決定」，並確認選項標註的速度（要加的測試：`test_Resampler` 的多執行緒與單一執行緒結果相同）
 - [ ] 5. **`PageLoader` 套用演算法**：縮小、整頁在畫面內的放大、看得到的部分；記下每張圖用的演算法；預載（要加的測試：`test_PageLoader`）

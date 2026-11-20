@@ -8,6 +8,7 @@
 #include "archive/FilenameDecoder.h"
 #include "core/AtLastPage.h"
 #include "core/DisplayMode.h"
+#include "core/Interpolation.h"
 #include "core/ReadingDirection.h"
 #include "core/ThemePreference.h"
 #include "diagnostics/LogLevel.h"
@@ -132,6 +133,12 @@ public:
     // does, "next_folder" (the default), "first_page" or "stay"
     AtLastPage GetAtLastPage() const;
     void SetAtLastPage(AtLastPage at_last_page);
+
+    // viewer.preview_mode.interpolation: how the preview mode scales its
+    // pages, "auto" (the default), "nearest", "bilinear", "bicubic" or
+    // "lanczos"
+    Interpolation GetPreviewInterpolation() const;
+    void SetPreviewInterpolation(Interpolation interpolation);
 
     // viewer.reading_direction: which way the pages go, "right_to_left" (the
     // default) or "left_to_right"; the order of the content, not of the keys

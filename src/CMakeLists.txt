@@ -25,6 +25,7 @@ qt_add_library(tsuzuku_core STATIC
     core/FileOperations.h
     core/FileTransfer.cpp
     core/FileTransfer.h
+    core/Interpolation.h
     core/KeyAction.cpp
     core/KeyAction.h
     core/KeyboardShortcutManager.cpp
