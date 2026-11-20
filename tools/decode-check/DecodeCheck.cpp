@@ -18,6 +18,7 @@
 #include <atomic>
 #include <iterator>
 #include <optional>
+#include <utility>
 #include <vector>
 
 #include "core/PageGeometry.h"
@@ -25,6 +26,7 @@
 #include "image/ImageLoader.h"
 #include "image/Orientation.h"
 #include "image/PageLoader.h"
+#include "image/Resampler.h"
 #include "utils/NaturalSort.h"
 #include "vfs/ArchiveBackend.h"
 #include "vfs/FileSystemBackend.h"
@@ -33,6 +35,24 @@
 namespace tsuzuku::decode_check {
 
 namespace {
+
+// The names of the interpolations, as in settings.json (viewer.preview_mode.
+// interpolation).
+constexpr std::pair<Interpolation, const char*> kInterpolationNames[] = {
+    {Interpolation::Auto, "auto"},         {Interpolation::NearestNeighbor, "nearest"},
+    {Interpolation::Bilinear, "bilinear"}, {Interpolation::Bicubic, "bicubic"},
+    {Interpolation::Lanczos, "lanczos"},
+};
+
+QString NameOf(Interpolation interpolation)
+{
+    for (const auto& [each, name] : kInterpolationNames) {
+        if (each == interpolation) {
+            return QLatin1String(name);
+        }
+    }
+    return {};
+}
 
 constexpr ImageFormat kFormats[] = {
     ImageFormat::Jpeg,   ImageFormat::Png,  ImageFormat::Gif, ImageFormat::WebP, ImageFormat::Avif,
@@ -274,7 +294,7 @@ QImage CheckPage(const ImageLoader& loader, const VfsPath& path, const Options& 
     geometry.SetDisplayMode(DisplayMode::FitWindow);
     geometry.SetViewport(options.page, 1.0);
     PageLoader::DecodeAndScale(loader, geometry, std::move(*data), page,
-                               PageLoader::GetDecoderThreads());
+                               PageLoader::GetDecoderThreads(), options.interpolation);
     if (!page.image) {
         SetFailure(row, *page.error);
         return {};
@@ -282,8 +302,19 @@ QImage CheckPage(const ImageLoader& loader, const VfsPath& path, const Options& 
     SetLoaded(row, *page.image);
     row.decode_ms = page.decode_ms;
     row.scale_ms = page.scale_ms;
-    // Not scaled when it fits at 100% or more: drawn from the whole image.
-    const QImage shown = page.scaled.isNull() ? page.image->image : page.scaled;
+    QImage shown = page.scaled;
+    if (shown.isNull()) {
+        // At 100%, or enlarged as the page is drawn (nearest neighbour,
+        // bilinear): scaled here as it is drawn, for the PNG and the time.
+        geometry.SetPage(page.size);
+        QElapsedTimer scaling;
+        scaling.start();
+        shown =
+            Resampler::Scale(page.image->image, geometry.GetScaledSize(), options.interpolation);
+        if (shown.size() != page.image->image.size()) {
+            row.scale_ms = static_cast<double>(scaling.nsecsElapsed()) / 1e6;
+        }
+    }
     row.page = shown.size();
     return shown;
 }
@@ -344,7 +375,7 @@ Row Check(Vfs& vfs, const ImageLoader& loader, const QDir& root, const VfsPath& 
 }
 
 QStringList Summary(const std::vector<Row>& rows, double seconds, int threads, int thumbnail,
-                    QSize page)
+                    QSize page, Interpolation interpolation)
 {
     int ok = 0;
     int warnings = 0;
@@ -403,7 +434,10 @@ QStringList Summary(const std::vector<Row>& rows, double seconds, int threads, i
         time += QStringLiteral(", thumbnails of %1 pixels").arg(thumbnail);
     }
     if (!page.isEmpty()) {
-        time += QStringLiteral(", pages of %1x%2 pixels").arg(page.width()).arg(page.height());
+        time += QStringLiteral(", pages of %1x%2 pixels, %3")
+                    .arg(page.width())
+                    .arg(page.height())
+                    .arg(NameOf(interpolation));
     }
     lines << time + QLatin1Char('.');
     return lines;
@@ -431,7 +465,9 @@ QString Usage()
         "                           the times include scaling them down.\n"
         "  --page <width>x<height>  Decode and scale each image as the preview mode shows it\n"
         "                           fitted in a window of this size (pixels of the screen);\n"
-        "                           the times include scaling it down. Not with --thumbnail.\n"
+        "                           the times include scaling it. Not with --thumbnail.\n"
+        "  --interpolation <name>   With --page: how the pages are scaled: auto (default),\n"
+        "                           nearest, bilinear, bicubic or lanczos.\n"
         "  --help, -h               Show this text.\n");
 }
 
@@ -445,8 +481,11 @@ std::optional<Options> ParseArguments(const QStringList& arguments, QString* err
     const QCommandLineOption threads(QStringLiteral("threads"), {}, QStringLiteral("n"));
     const QCommandLineOption thumbnail(QStringLiteral("thumbnail"), {}, QStringLiteral("pixels"));
     const QCommandLineOption page(QStringLiteral("page"), {}, QStringLiteral("size"));
+    const QCommandLineOption interpolation(QStringLiteral("interpolation"), {},
+                                           QStringLiteral("name"));
     const QCommandLineOption help({QStringLiteral("help"), QStringLiteral("h")}, {});
-    parser.addOptions({recursive, png, csv, megapixels, threads, thumbnail, page, help});
+    parser.addOptions(
+        {recursive, png, csv, megapixels, threads, thumbnail, page, interpolation, help});
     parser.addPositionalArgument(QStringLiteral("path"), {});
     if (!parser.parse(QStringList{QStringLiteral("tsuzuku-decode-check")} + arguments)) {
         *error = parser.errorText();
@@ -513,6 +552,22 @@ std::optional<Options> ParseArguments(const QStringList& arguments, QString* err
             return std::nullopt;
         }
         options.page = QSize(width, height);
+    }
+    if (parser.isSet(interpolation)) {
+        if (!parser.isSet(page)) {
+            *error = QStringLiteral("--interpolation goes with --page.");
+            return std::nullopt;
+        }
+        const QString name = parser.value(interpolation);
+        const auto it =
+            std::find_if(std::begin(kInterpolationNames), std::end(kInterpolationNames),
+                         [&name](const auto& each) { return name == QLatin1String(each.second); });
+        if (it == std::end(kInterpolationNames)) {
+            *error = QStringLiteral(
+                "--interpolation needs auto, nearest, bilinear, bicubic or lanczos.");
+            return std::nullopt;
+        }
+        options.interpolation = it->first;
     }
     return options;
 }
@@ -641,7 +696,7 @@ int Run(const Options& options, const std::function<void(const QString&)>& write
 
     write_line(QString());
     for (const QString& line : Summary(rows, static_cast<double>(timer.elapsed()) / 1000.0, threads,
-                                       options.thumbnail, options.page)) {
+                                       options.thumbnail, options.page, options.interpolation)) {
         write_line(line);
     }
     int exit_code =

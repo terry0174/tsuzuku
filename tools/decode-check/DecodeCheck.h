@@ -8,6 +8,7 @@
 #include <functional>
 #include <optional>
 
+#include "core/Interpolation.h"
 #include "vfs/VfsPath.h"
 
 namespace tsuzuku::decode_check {
@@ -27,6 +28,9 @@ struct Options {
     // Decode and scale as the preview mode shows a page fitted in a window of
     // this size (docs/milestones/M8-cache-and-timing.md); empty: full size.
     QSize page;
+    // With page: how the pages are scaled (docs/milestones/
+    // M11-interpolation.md), auto as the program's setting unless given.
+    Interpolation interpolation = Interpolation::Auto;
     bool help = false;
 };
 

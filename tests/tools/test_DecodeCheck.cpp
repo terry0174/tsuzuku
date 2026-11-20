@@ -103,6 +103,9 @@ private slots:
     void parseArguments_badPageSize_isAnError();
     void parseArguments_pageAndThumbnail_isAnError();
     void run_pageOption_decodesAndScalesAsThePreviewDoes();
+    void parseArguments_interpolation_isRead();
+    void parseArguments_interpolationWithoutPageOrUnknown_isAnError();
+    void run_pageEnlarged_isScaledWithTheInterpolation();
     void findImages_archive_listsTheImagesInAllItsFolders();
     void findImages_archiveInFolder_onlyWithRecursive();
     void run_archive_reportsEachImageInIt();
@@ -580,6 +583,83 @@ void TestDecodeCheck::run_archivesThatCannotBeOpened_sayWhy()
                  .contains(QLatin1String("read: read failed (Not supported: RAR)")),
              qPrintable(all));
     QVERIFY2(all.contains(QLatin1String("2 files: 0 OK, 0 warnings, 2 errors.")), qPrintable(all));
+}
+
+void TestDecodeCheck::parseArguments_interpolation_isRead()
+{
+    // docs/milestones/M11-interpolation.md: named as in settings.json, auto
+    // unless given.
+    QString error;
+    const auto plain = ParseArguments(
+        {QStringLiteral("a"), QStringLiteral("--page"), QStringLiteral("1920x1080")}, &error);
+    QVERIFY2(plain, qPrintable(error));
+    QCOMPARE(plain->interpolation, Interpolation::Auto);
+    for (const auto& [name, interpolation] : {std::pair{"auto", Interpolation::Auto},
+                                              std::pair{"nearest", Interpolation::NearestNeighbor},
+                                              std::pair{"bilinear", Interpolation::Bilinear},
+                                              std::pair{"bicubic", Interpolation::Bicubic},
+                                              std::pair{"lanczos", Interpolation::Lanczos}}) {
+        const auto options = ParseArguments(
+            {QStringLiteral("a"), QStringLiteral("--page"), QStringLiteral("1920x1080"),
+             QStringLiteral("--interpolation"), QLatin1String(name)},
+            &error);
+        QVERIFY2(options, qPrintable(error));
+        QCOMPARE(options->interpolation, interpolation);
+    }
+}
+
+void TestDecodeCheck::parseArguments_interpolationWithoutPageOrUnknown_isAnError()
+{
+    QString error;
+    QVERIFY(!ParseArguments(
+        {QStringLiteral("a"), QStringLiteral("--interpolation"), QStringLiteral("lanczos")},
+        &error));
+    QVERIFY2(error.contains(QLatin1String("--page")), qPrintable(error));
+    QVERIFY(
+        !ParseArguments({QStringLiteral("a"), QStringLiteral("--page"), QStringLiteral("1920x1080"),
+                         QStringLiteral("--interpolation"), QStringLiteral("cubic")},
+                        &error));
+    QVERIFY2(error.contains(QLatin1String("lanczos")), qPrintable(error));
+}
+
+void TestDecodeCheck::run_pageEnlarged_isScaledWithTheInterpolation()
+{
+    // Enlarged twice in a 128 x 96 page: by nearest neighbour as blocks of
+    // 2 x 2 pixels, as the program draws it; by Lanczos beforehand. The
+    // summary says with what.
+    QTemporaryDir out;
+    QVERIFY(out.isValid());
+    Options options = TestImagesOptions();
+    options.input = TestImagePath(QStringLiteral("reference"));
+    options.page = QSize(128, 96);
+    const auto page_of = [&out](const QString& folder) {
+        return QImage(QDir(out.filePath(folder)).filePath(QStringLiteral("pattern-rgb.png.png")))
+            .convertToFormat(QImage::Format_RGB32);
+    };
+
+    options.interpolation = Interpolation::NearestNeighbor;
+    options.png_folder = out.filePath(QStringLiteral("nearest"));
+    const Output nearest_output = RunTool(options);
+    QCOMPARE(nearest_output.exit_code, 0);
+    const QImage nearest = page_of(QStringLiteral("nearest"));
+    QCOMPARE(nearest.size(), QSize(128, 96));
+    for (int y = 0; y < nearest.height(); y += 2) {
+        for (int x = 0; x < nearest.width(); x += 2) {
+            QCOMPARE(nearest.pixel(x + 1, y + 1), nearest.pixel(x, y));
+        }
+    }
+    QVERIFY2(nearest_output.lines.last().contains(QLatin1String("pages of 128x96 pixels, nearest")),
+             qPrintable(nearest_output.lines.last()));
+
+    options.interpolation = Interpolation::Lanczos;
+    options.png_folder = out.filePath(QStringLiteral("lanczos"));
+    const Output lanczos_output = RunTool(options);
+    QCOMPARE(lanczos_output.exit_code, 0);
+    const QImage lanczos = page_of(QStringLiteral("lanczos"));
+    QCOMPARE(lanczos.size(), QSize(128, 96));
+    QVERIFY(lanczos != nearest);
+    QVERIFY2(lanczos_output.lines.last().contains(QLatin1String("pages of 128x96 pixels, lanczos")),
+             qPrintable(lanczos_output.lines.last()));
 }
 
 }  // namespace tsuzuku::decode_check
