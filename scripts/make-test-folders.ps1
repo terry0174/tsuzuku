@@ -1,8 +1,8 @@
 ﻿<#
 .SYNOPSIS
 Creates the test folders for the acceptance of M3 (docs/milestones/M3-file-browsing.md),
-M5 (docs/milestones/M5-thumbnails.md), M7 (docs/milestones/M7-preview-mode.md) and M9
-(docs/milestones/M9-zip-cbz.md).
+M5 (docs/milestones/M5-thumbnails.md), M7 (docs/milestones/M7-preview-mode.md), M9
+(docs/milestones/M9-zip-cbz.md) and M10 (docs/milestones/M10-progress-diagnostics.md).
 
 .DESCRIPTION
 Creates, under -Path (default: %TEMP%\tsuzuku-test):
@@ -39,6 +39,14 @@ Creates, under -Path (default: %TEMP%\tsuzuku-test):
                 of turning pages in an archive
   100-archives  100 archives of 5 pages from 1000-images, for the speed of
                 the archives' covers
+  history       books to read for the reading history (M10): 作品A (第01卷,
+                第02卷 of 20 pages, 第03卷.zip, 第04卷.zip with an outer folder),
+                作品B (another 第01卷), 作品C (8 volumes of 3 pages: more than
+                10 books); the pages labelled book-page (A2-05)
+  errors        300 pages, with broken files after the first screen (M10):
+                corrupt 150.jpg and 299.jpg, 250.png that is not an image,
+                220.jpg cut in half (shown in part, with a warning), a damaged
+                archive and a folder that cannot be listed (NTFS only)
 The files of the M3 folders are placeholders, not real images: their
 thumbnails fail, as empty files. The archives take about 0.8 GB besides the
 1.2 GB of 1000-images. -PagesOnly creates 1000-images only, for timing on
@@ -69,10 +77,11 @@ function Remove-TestFolders {
     if (-not (Test-Path -LiteralPath (Join-Path $Path $marker))) {
         throw "$Path was not created by this script (no $marker file); not deleting it."
     }
-    $noAccess = Join-Path $Path 'no-access'
-    if (Test-Path -LiteralPath $noAccess) {
-        # Give the listing permission back, or the folder cannot be deleted.
-        icacls $noAccess /remove:d $user | Out-Null
+    foreach ($denied in (Join-Path $Path 'no-access'), (Join-Path $Path 'errors\私人（無法列出）')) {
+        if (Test-Path -LiteralPath $denied) {
+            # Give the listing permission back, or the folder cannot be deleted.
+            icacls $denied /remove:d $user | Out-Null
+        }
     }
     Remove-Item -LiteralPath $Path -Recurse -Force
 }
@@ -709,6 +718,62 @@ Write-Zip (Join-Path $archiveVolumes '第03卷.zip') @(1..4 | ForEach-Object {
     New-ZipItem ('{0:D3}.jpg' -f $_) -Data (Get-PageBytes (600 + $_) ('3-{0:D2}' -f $_)) })
 New-ArchiveWithoutImages (Join-Path $archiveVolumes '第01卷特典（沒有圖片）.zip')
 Write-DamagedZip (Join-Path $archiveVolumes '第01卷番外（損毀）.zip') $cbz
+
+# history (M10): books to read in the preview mode, for the reading history
+# and the label on the book read last. 作品A and 作品B both have a 第01卷 (the
+# menu shows the folder above too); 第04卷.zip has an outer folder (labelled
+# inside the archive only); 作品C has 8 short volumes: more than 10 books.
+Write-Host 'Drawing history'
+$history = New-Folder 'history'
+function New-Book([string]$Folder, [string]$Label, [int]$Count, [int]$First) {
+    New-Item -ItemType Directory -Force -Path $Folder | Out-Null
+    for ($page = 1; $page -le $Count; $page++) {
+        New-Page (Join-Path $Folder ('{0:D3}.jpg' -f $page)) ($First + $page) `
+            ('{0}-{1:D2}' -f $Label, $page)
+    }
+}
+New-Book (Join-Path $history '作品A\第01卷') 'A1' 20 700
+New-Book (Join-Path $history '作品A\第02卷') 'A2' 20 720
+Write-Zip (Join-Path $history '作品A\第03卷.zip') @(1..10 | ForEach-Object {
+    New-ZipItem ('{0:D3}.jpg' -f $_) -Data (Get-PageBytes (740 + $_) ('A3-{0:D2}' -f $_)) })
+Write-Zip (Join-Path $history '作品A\第04卷.zip') @(1..10 | ForEach-Object {
+    New-ZipItem ('作品A 第04巻/{0:D3}.jpg' -f $_) -Data (Get-PageBytes (750 + $_) ('A4-{0:D2}' -f $_)) })
+New-Book (Join-Path $history '作品B\第01卷') 'B1' 16 760
+for ($volume = 1; $volume -le 8; $volume++) {
+    New-Book (Join-Path $history ('作品C\第{0:D2}卷' -f $volume)) ('C{0}' -f $volume) 3 (780 + 3 * $volume)
+}
+
+# errors (M10): 300 pages from 1000-images; the broken files are after the
+# first screen, where the thumbnails are made only when scrolled to, or
+# checked while the error list is shown.
+Write-Host 'Writing errors'
+$errorsFolder = New-Folder 'errors'
+for ($i = 1; $i -le 300; $i++) {
+    Copy-Item -LiteralPath (Join-Path $pages ('{0:D4}.jpg' -f $i)) `
+        -Destination (Join-Path $errorsFolder ('{0:D3}.jpg' -f $i))
+}
+# A JPEG header, then noise: corrupt.
+foreach ($name in '150.jpg', '299.jpg') {
+    [System.IO.File]::WriteAllBytes((Join-Path $errorsFolder $name),
+        [byte[]](@(0xFF, 0xD8, 0xFF, 0xE0) + @(0x33) * 200))
+}
+# Half of a page: shown in part, with a warning (not an error).
+$bytes = [System.IO.File]::ReadAllBytes((Join-Path $pages '0220.jpg'))
+[System.IO.File]::WriteAllBytes((Join-Path $errorsFolder '220.jpg'),
+    [byte[]]$bytes[0..([int]($bytes.Length / 2))])
+# Not an image, with an image's name.
+[System.IO.File]::WriteAllBytes((Join-Path $errorsFolder '250.png'),
+    [System.Text.Encoding]::UTF8.GetBytes('not an image'))
+Write-DamagedZip (Join-Path $errorsFolder '損毀的壓縮檔.zip') $cbz
+if ($ntfs) {
+    $folder = Join-Path $errorsFolder '私人（無法列出）'
+    New-Item -ItemType Directory -Path $folder | Out-Null
+    New-TestFile (Join-Path $folder '001.jpg')
+    icacls $folder /deny "${user}:(RD)" | Out-Null
+    if ($LASTEXITCODE -ne 0) {
+        throw "icacls could not deny access to $folder"
+    }
+}
 
 # archive-pages.zip (M9): the pages of 1000-images, deflated, for the speed of
 # turning pages in an archive against the same pages in a folder.
