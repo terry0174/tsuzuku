@@ -271,6 +271,7 @@ private slots:
     void turn_toAPageEnlargedBeyondTheView_isShownWithItsPartInView();
     void interpolationActions_followAndChooseIt();
     void keyI_goesThroughTheInterpolationsAndNamesThem();
+    void debugOverlay_interpolation_isShownWithTheScaling();
 
 private:
     // Lists folder and waits until it is.
@@ -2534,6 +2535,32 @@ void TestPreviewPanel::keyI_goesThroughTheInterpolationsAndNamesThem()
                  QStringLiteral("Interpolation: %1").arg(InterpolationName(interpolation)));
     }
     QCOMPARE(changed.count(), 5);
+}
+
+void TestPreviewPanel::debugOverlay_interpolation_isShownWithTheScaling()
+{
+    // docs/milestones/M11-interpolation.md, 效能: with what the page is
+    // scaled, what auto chose, the part in view.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(32, 32));  // 50%
+    QVERIFY(panel);
+    panel->SetInterpolation(Interpolation::Auto);
+    panel->SetDebugOverlayVisible(true);
+    const auto* overlay = panel->findChild<DebugOverlay*>();
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
+    QTRY_VERIFY(overlay->GetLines().value(1).contains(QStringLiteral("Scale (Auto: Bilinear) ")));
+    panel->SetDisplayMode(DisplayMode::OriginalSize);
+    QTRY_VERIFY(overlay->GetLines().value(1).endsWith(QStringLiteral("Not scaled")));
+    panel->SetInterpolation(Interpolation::NearestNeighbor);
+    panel->SetDisplayMode(DisplayMode::FitWindow);
+    panel->resize(128, 40);  // at the width, 128×96: enlarged beyond the view
+    panel->SetDisplayMode(DisplayMode::FitWidth);
+    QTRY_VERIFY(overlay->GetLines().value(1).endsWith(
+        QStringLiteral("Scaled as drawn (Nearest Neighbor)")));
+    panel->SetInterpolation(Interpolation::Lanczos);
+    QTRY_VERIFY_WITH_TIMEOUT(
+        overlay->GetLines().value(1).contains(QStringLiteral("Scale (Lanczos, 128 × 50) ")),
+        kTimeoutMs);
 }
 
 }  // namespace tsuzuku

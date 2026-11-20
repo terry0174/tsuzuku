@@ -956,7 +956,19 @@ void PreviewPanel::UpdateDebugOverlay()
         info.read_ms = page_.read_ms;
         info.decode_ms = page_.decode_ms;
         info.scale_ms = page_.scale_ms;
-        info.scaled = geometry_.GetScale() < 1.0;
+        info.scaled = IsScaledBeforehand();
+        // With what (docs/milestones/M11-interpolation.md, 效能): not at 100%.
+        const QSize size = geometry_.GetScaledSize();
+        if (page_.image && size != PageGeometry::Rotated(page_.size, geometry_.GetRotation())) {
+            const Interpolation used =
+                Resampler::Resolve(interpolation_, geometry_.GetScale() < 1.0);
+            info.interpolation = interpolation_ == Interpolation::Auto
+                                     ? tr("Auto: %1").arg(InterpolationName(used))
+                                     : InterpolationName(used);
+        }
+        if (info.scaled && !scaled_.isNull() && scaled_part_ != QRect(QPoint(0, 0), scaled_size_)) {
+            info.scaled_part = scaled_part_.size();
+        }
         info.turn_ms = turn_ms_;
         info.source = page_source_;
     }

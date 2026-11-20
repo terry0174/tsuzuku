@@ -415,7 +415,7 @@
         <translation>失敗：%1</translation>
     </message>
     <message>
-        <location filename="../../src/ui/DebugOverlay.cpp" line="65"/>
+        <location filename="../../src/ui/DebugOverlay.cpp" line="80"/>
         <source>Read %1 ms</source>
         <translation>讀取 %1 ms</translation>
     </message>
@@ -430,52 +430,67 @@
         <translation>解碼（%1 × %2）%3 ms</translation>
     </message>
     <message>
-        <location filename="../../src/ui/DebugOverlay.cpp" line="66"/>
+        <location filename="../../src/ui/DebugOverlay.cpp" line="67"/>
         <source>Scale %1 ms</source>
         <translation>縮放 %1 ms</translation>
     </message>
     <message>
-        <location filename="../../src/ui/DebugOverlay.cpp" line="67"/>
+        <location filename="../../src/ui/DebugOverlay.cpp" line="65"/>
         <source>Not scaled</source>
         <translation>未縮放</translation>
     </message>
     <message>
+        <location filename="../../src/ui/DebugOverlay.cpp" line="70"/>
+        <source>Scale (%1) %2 ms</source>
+        <translation>縮放（%1）%2 ms</translation>
+    </message>
+    <message>
         <location filename="../../src/ui/DebugOverlay.cpp" line="72"/>
+        <source>Scale (%1, %2 × %3) %4 ms</source>
+        <translation>縮放（%1，%2 × %3）%4 ms</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/DebugOverlay.cpp" line="78"/>
+        <source>Scaled as drawn (%1)</source>
+        <translation>繪製時縮放（%1）</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/DebugOverlay.cpp" line="86"/>
         <source>Turn —</source>
         <translation>翻頁 —</translation>
     </message>
     <message>
-        <location filename="../../src/ui/DebugOverlay.cpp" line="74"/>
+        <location filename="../../src/ui/DebugOverlay.cpp" line="88"/>
         <source>Turn %1 ms (cache)</source>
         <translation>翻頁 %1 ms（快取）</translation>
     </message>
     <message>
-        <location filename="../../src/ui/DebugOverlay.cpp" line="76"/>
+        <location filename="../../src/ui/DebugOverlay.cpp" line="90"/>
         <source>Turn %1 ms (read)</source>
         <translation>翻頁 %1 ms（讀取）</translation>
     </message>
     <message>
-        <location filename="../../src/ui/DebugOverlay.cpp" line="82"/>
+        <location filename="../../src/ui/DebugOverlay.cpp" line="96"/>
         <source>Preload off</source>
         <translation>不預載</translation>
     </message>
     <message>
-        <location filename="../../src/ui/DebugOverlay.cpp" line="88"/>
+        <location filename="../../src/ui/DebugOverlay.cpp" line="102"/>
         <source>Preload</source>
         <translation>預載</translation>
     </message>
     <message>
-        <location filename="../../src/ui/DebugOverlay.cpp" line="122"/>
+        <location filename="../../src/ui/DebugOverlay.cpp" line="136"/>
         <source>Page cache %1 / %2 MB (1 page)</source>
         <translation>頁面快取 %1 / %2 MB（1 頁）</translation>
     </message>
     <message>
-        <location filename="../../src/ui/DebugOverlay.cpp" line="125"/>
+        <location filename="../../src/ui/DebugOverlay.cpp" line="139"/>
         <source>Page cache %1 / %2 MB (%3 pages)</source>
         <translation>頁面快取 %1 / %2 MB（%3 頁）</translation>
     </message>
     <message>
-        <location filename="../../src/ui/DebugOverlay.cpp" line="131"/>
+        <location filename="../../src/ui/DebugOverlay.cpp" line="145"/>
         <source>Thumbnail cache %1 / %2 MB</source>
         <translation>縮圖快取 %1 / %2 MB</translation>
     </message>
@@ -1778,7 +1793,12 @@
         <translation>正在讀取…</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="1416"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="966"/>
+        <source>Auto: %1</source>
+        <translation>自動：%1</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="1428"/>
         <source>This image cannot be shown</source>
         <translation>無法顯示這張圖片</translation>
     </message>

@@ -37,6 +37,9 @@ private slots:
     void setInfo_notDrawnYet_hasNoTurnTime();
     void setInfo_notScaled_saysSo();
     void setInfo_decodedSmaller_saysAtWhatSize();
+    void setInfo_interpolation_isNamedWithTheScaling();
+    void setInfo_partScaled_givesItsSize();
+    void setInfo_scaledAsDrawn_saysWithWhat();
     void setInfo_failedPage_saysWhy();
     void setInfo_noPage_showsNothing();
     void setInfo_preload_showsEachPageAroundThePageShown();
@@ -97,6 +100,42 @@ void TestDebugOverlay::setInfo_decodedSmaller_saysAtWhatSize()
     overlay.SetInfo(info);
     QCOMPARE(overlay.GetLines().at(1),
              QStringLiteral("Read 3.1 ms  Decode at 800 × 1200 12.4 ms  Scale 4.0 ms"));
+}
+
+void TestDebugOverlay::setInfo_interpolation_isNamedWithTheScaling()
+{
+    // docs/milestones/M11-interpolation.md, 效能: to compare them.
+    DebugOverlay::Info info = PageInfo();
+    info.interpolation = QStringLiteral("Lanczos");
+    DebugOverlay overlay;
+    overlay.SetInfo(info);
+    QCOMPARE(overlay.GetLines().at(1),
+             QStringLiteral("Read 3.1 ms  Decode 12.4 ms  Scale (Lanczos) 4.0 ms"));
+}
+
+void TestDebugOverlay::setInfo_partScaled_givesItsSize()
+{
+    // 放大時的繪製: the part in view of a page enlarged beyond the view.
+    DebugOverlay::Info info = PageInfo();
+    info.interpolation = QStringLiteral("Auto: Bicubic");
+    info.scaled_part = QSize(1920, 1350);
+    DebugOverlay overlay;
+    overlay.SetInfo(info);
+    QCOMPARE(
+        overlay.GetLines().at(1),
+        QStringLiteral("Read 3.1 ms  Decode 12.4 ms  Scale (Auto: Bicubic, 1920 × 1350) 4.0 ms"));
+}
+
+void TestDebugOverlay::setInfo_scaledAsDrawn_saysWithWhat()
+{
+    // Nearest neighbour and bilinear enlarge as the page is drawn.
+    DebugOverlay::Info info = PageInfo();
+    info.scaled = false;
+    info.interpolation = QStringLiteral("Nearest Neighbor");
+    DebugOverlay overlay;
+    overlay.SetInfo(info);
+    QCOMPARE(overlay.GetLines().at(1),
+             QStringLiteral("Read 3.1 ms  Decode 12.4 ms  Scaled as drawn (Nearest Neighbor)"));
 }
 
 void TestDebugOverlay::setInfo_failedPage_saysWhy()

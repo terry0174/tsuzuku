@@ -62,9 +62,23 @@ void DebugOverlay::SetInfo(const Info& info)
                                              .arg(info.decoded_size.width())
                                              .arg(info.decoded_size.height())
                                              .arg(Milliseconds(info.decode_ms, 1));
+            QString scale = tr("Not scaled");
+            if (info.scaled && info.interpolation.isEmpty()) {
+                scale = tr("Scale %1 ms").arg(Milliseconds(info.scale_ms, 1));
+            } else if (info.scaled && info.scaled_part.isEmpty()) {
+                scale =
+                    tr("Scale (%1) %2 ms").arg(info.interpolation, Milliseconds(info.scale_ms, 1));
+            } else if (info.scaled) {
+                scale = tr("Scale (%1, %2 × %3) %4 ms")
+                            .arg(info.interpolation)
+                            .arg(info.scaled_part.width())
+                            .arg(info.scaled_part.height())
+                            .arg(Milliseconds(info.scale_ms, 1));
+            } else if (!info.interpolation.isEmpty()) {
+                scale = tr("Scaled as drawn (%1)").arg(info.interpolation);
+            }
             lines_ << tr("Read %1 ms").arg(Milliseconds(info.read_ms, 1)) + kGap + decode + kGap +
-                          (info.scaled ? tr("Scale %1 ms").arg(Milliseconds(info.scale_ms, 1))
-                                       : tr("Not scaled"));
+                          scale;
         }
 
         // 3. The turn to it.

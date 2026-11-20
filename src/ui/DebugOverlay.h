@@ -44,7 +44,16 @@ public:
         double read_ms = 0.0;
         double decode_ms = 0.0;
         double scale_ms = 0.0;
-        bool scaled = false;  // scaled down for the screen, not drawn from the whole image
+        // Scaled for the screen beforehand (shrunk, or enlarged by bicubic or
+        // Lanczos), not drawn from the whole image.
+        bool scaled = false;
+        // With what it is scaled (docs/milestones/M11-interpolation.md, 效能),
+        // as the panel names it, e.g. "Lanczos", "Auto: Bicubic": beforehand,
+        // or as it is drawn unless scaled; empty when not said (100%).
+        QString interpolation;
+        // Of a page enlarged beyond the view, the size of its part scaled
+        // (the part in view); empty when the whole page was.
+        QSize scaled_part;
         // From turning to the page to drawing it; unknown until it is drawn.
         std::optional<double> turn_ms;
         Source source = Source::Read;

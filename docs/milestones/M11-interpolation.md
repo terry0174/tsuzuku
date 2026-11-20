@@ -210,7 +210,7 @@ M7 起，100% 以上不預先縮放：整頁放大太大（4000 × 6000 放大�
 - [x] 5. **`PageLoader` 套用演算法**：縮小、整頁在畫面內的放大、看得到的部分；記下每張圖用的演算法；預載（要加的測試：`test_PageLoader`）
 - [x] 6. **預覽模式的繪製與切換**：放大時依演算法繪製、看得到的部分（捲動、拖曳、縮放、旋轉、改變視窗大小時重新計算）、頁面快取依演算法判斷、切換時目前這一頁先重畫、前後頁 0.5 秒後重新預載（要加的測試：`test_PreviewPanel`）
 - [x] 7. **切換的介面**：「檢視」選單（選項的標註）、I、toast、存成設定；設定的預覽頁簽；快速鍵頁簽（要加的測試：`test_MainWindow`、`test_SettingsDialog`）
-- [ ] 8. **除錯覆蓋層與記錄檔**：註明演算法與看得到的部分（要加的測試：`test_DebugOverlay`、`test_PreviewPanel`）
+- [x] 8. **除錯覆蓋層與記錄檔**：註明演算法與看得到的部分（要加的測試：`test_DebugOverlay`、`test_PreviewPanel`）
 - [ ] 9. **解碼檢查工具與量測**：`--interpolation`，存出畫面上的頁面（放大時也是）與各演算法的耗時（要加的測試：`test_DecodeCheck`）；以 Release 量測各演算法的耗時，寫進「實作時的決定」，並確認選項標註的速度
 - [ ] 10. **測試資料**：`make-test-folders.ps1` 的 `interpolation`
 - [ ] 11. **文件與翻譯**：project_plan、BUILD.md（`--interpolation`、`third_party/`）、roadmap；正體中文翻譯
@@ -290,6 +290,10 @@ M7 起，100% 以上不預先縮放：整頁放大太大（4000 × 6000 放大�
    - 設定改變的記錄寫名稱（例如「Lanczos」），不含標註
    - 快速鍵頁簽的「預覽模式」在「切換顯示方式」之後列出「切換內插演算法」（I）
    - 改了既有的測試：`test_SettingsDialog` 的 `shortcuts_list_hasTheActionsThatWorkNow`（預覽模式的清單加上「切換內插演算法」；原本確認不列出，改為確認按鍵是 I）、`test_MainWindow` 的 `menus_previewMode_showItsItemsOnly`（「檢視」選單加上「內插演算法」與它的子選單）；`test_SettingsDialog` 的 `restoreDefaults_eachTab_resetsOnlyItsSettings` 加上內插演算法的還原
+7. **除錯覆蓋層**（工作項目 8）：
+   - 縮放那一欄：事先縮放的寫「縮放（演算法）耗時」，只縮放看得到的部分時加上那部分的大小，例如「縮放（Lanczos，1920 × 1350）25.0 ms」；最近鄰、雙線性放大時寫「繪製時縮放（最近鄰）」；100% 是「未縮放」
+   - 「自動」寫出它選的演算法，例如「自動：雙三次」
+   - 記錄檔（除錯等級）的每一頁與「Page scaled」也註明演算法與範圍（工作項目 5）
 
 ## 驗收說明
 
