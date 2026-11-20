@@ -101,6 +101,8 @@ void ErrorListDialog::SetLocation(const VfsPath& location, const QList<VfsNode>&
                                   const std::optional<VfsError>& error)
 {
     location_ = location;
+    checked_ = 0;
+    to_check_ = 0;
     order_.clear();
     names_.clear();
     for (qsizetype i = 0; i < items.size(); ++i) {
@@ -231,9 +233,7 @@ void ErrorListDialog::UpdateView()
 {
     setWindowTitle(location_.host.isEmpty() ? tr("Error List")
                                             : tr("Error List - %1").arg(location_.GetName()));
-    summary_->setText(rows_.isEmpty()
-                          ? tr("No errors")
-                          : (GetCount() == 1 ? tr("%1 error") : tr("%1 errors")).arg(GetCount()));
+    UpdateSummary();
     QList<VfsPath> selected;
     for (QTreeWidgetItem* item : tree_->selectedItems()) {
         const int row = tree_->indexOfTopLevelItem(item);
@@ -251,6 +251,36 @@ void ErrorListDialog::UpdateView()
     }
     ShowDetails();
     emit CountChanged(GetCount());
+}
+
+void ErrorListDialog::SetProgress(int done, int total)
+{
+    checked_ = done;
+    to_check_ = total;
+    UpdateSummary();
+}
+
+void ErrorListDialog::showEvent(QShowEvent* event)
+{
+    QDialog::showEvent(event);
+    emit ShownChanged(true);
+}
+
+void ErrorListDialog::hideEvent(QHideEvent* event)
+{
+    QDialog::hideEvent(event);
+    emit ShownChanged(false);
+}
+
+void ErrorListDialog::UpdateSummary()
+{
+    const QString count =
+        rows_.isEmpty() ? tr("No errors")
+                        : (GetCount() == 1 ? tr("%1 error") : tr("%1 errors")).arg(GetCount());
+    summary_->setText(
+        checked_ < to_check_
+            ? tr("%1 (checked %2 of %3 items)").arg(count).arg(checked_).arg(to_check_)
+            : count);
 }
 
 void ErrorListDialog::ShowDetails()

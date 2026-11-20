@@ -183,6 +183,8 @@ void TestTaskScheduler::submit_higherPriority_runsFirst()
     RunOrder order;
     scheduler.Submit(Lane::Decode, Priority::Thumbnail, gate.Hold());
     QVERIFY(gate.WaitForStarted(1));
+    scheduler.Submit(Lane::Decode, Priority::Background,
+                     order.Record(QStringLiteral("background")));
     scheduler.Submit(Lane::Decode, Priority::Thumbnail,
                      order.Record(QStringLiteral("thumbnail 1")));
     scheduler.Submit(Lane::Decode, Priority::Preload, order.Record(QStringLiteral("preload")));
@@ -193,7 +195,8 @@ void TestTaskScheduler::submit_higherPriority_runsFirst()
     QVERIFY(scheduler.WaitForIdle(kTimeoutMs));
     QCOMPARE(order.GetNames(),
              (QStringList{QStringLiteral("current"), QStringLiteral("preload"),
-                          QStringLiteral("thumbnail 1"), QStringLiteral("thumbnail 2")}));
+                          QStringLiteral("thumbnail 1"), QStringLiteral("thumbnail 2"),
+                          QStringLiteral("background")}));
 }
 
 void TestTaskScheduler::constructor_threadCount_limitsDecodeTasksAtOnce()

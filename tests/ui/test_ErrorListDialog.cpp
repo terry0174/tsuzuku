@@ -68,6 +68,8 @@ private slots:
     void copyAll_givesRowsWithTabs();
     void ctrlC_copiesTheSelectedRows();
     void doubleClick_row_asksForItsItem();
+    void setProgress_whileChecking_saysHowFar();
+    void showAndHide_areSignalled();
 
 private:
     QTreeWidget* Tree() const { return dialog_->findChild<QTreeWidget*>(QStringLiteral("errors")); }
@@ -278,6 +280,33 @@ void TestErrorListDialog::doubleClick_row_asksForItsItem()
 
     QCOMPARE(activated.count(), 1);
     QCOMPARE(activated.first().first().value<VfsPath>(), Item(QStringLiteral("002.jpg")).path);
+}
+
+void TestErrorListDialog::setProgress_whileChecking_saysHowFar()
+{
+    errors_->Report(DecodeError(QStringLiteral("003.jpg")));
+    dialog_->SetLocation(VfsPath{kFolder, QString()}, items_, std::nullopt);
+    auto* summary = dialog_->findChild<QLabel*>(QStringLiteral("summary"));
+
+    dialog_->SetProgress(120, 1000);
+    QCOMPARE(summary->text(), QStringLiteral("1 error (checked 120 of 1000 items)"));
+    dialog_->SetProgress(1000, 1000);
+    QCOMPARE(summary->text(), QStringLiteral("1 error"));
+    dialog_->SetProgress(3, 5);
+    dialog_->SetLocation(VfsPath{QStringLiteral("D:/漫畫/作品B"), QString()}, {}, std::nullopt);
+    QCOMPARE(summary->text(), QStringLiteral("No errors"));  // another location starts again
+}
+
+void TestErrorListDialog::showAndHide_areSignalled()
+{
+    // The window checks the items while the list is shown.
+    QSignalSpy shown(dialog_.get(), &ErrorListDialog::ShownChanged);
+    dialog_->show();
+    QCOMPARE(shown.count(), 1);
+    QCOMPARE(shown.last().first().toBool(), true);
+    dialog_->hide();
+    QCOMPARE(shown.count(), 2);
+    QCOMPARE(shown.last().first().toBool(), false);
 }
 
 }  // namespace tsuzuku

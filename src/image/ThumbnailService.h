@@ -8,6 +8,7 @@
 #include <QImage>
 #include <QList>
 #include <QObject>
+#include <QSet>
 #include <QSize>
 #include <QStringList>
 
@@ -16,13 +17,13 @@
 #include <optional>
 
 #include "diagnostics/LoadError.h"
+#include "utils/TaskScheduler.h"
 #include "vfs/VfsNode.h"
 #include "vfs/VfsPath.h"
 
 namespace tsuzuku {
 
 class ImageLoader;
-class TaskScheduler;
 class Vfs;
 
 // The thumbnail of an item, or why there is none.
@@ -93,6 +94,20 @@ public:
         return node.kind == NodeKind::Image || node.IsContainer();
     }
 
+    // Makes the thumbnails of the nodes not made yet as well, after all that
+    // Request() asks for (TaskScheduler::Priority::Background), to find those
+    // that fail (the error list, docs/milestones/M10-progress-diagnostics.md):
+    // the failures are kept and signalled as any are; a thumbnail made is
+    // kept only where it fits without pushing others out, and remembered as
+    // checked. Request() does not drop these jobs, and takes over those it
+    // asks for; another Check() replaces them, CancelCheck() drops them.
+    // CheckProgress() tells how many of the nodes that can have a thumbnail
+    // are done.
+    void Check(const QList<VfsNode>& nodes, QSize box);
+    void CancelCheck();
+    // A check waits for some of its nodes.
+    bool IsChecking() const { return !checking_.isEmpty(); }
+
     // Drops the thumbnails of nodes for every box, and their jobs, which
     // would keep what they make from the files as they were: refreshing
     // makes them again.
@@ -113,6 +128,8 @@ public:
 signals:
     // The thumbnail of the item at path was made, or failed.
     void ThumbnailChanged(const tsuzuku::VfsPath& path);
+    // done of the total nodes of the check (Check()) are made or failed.
+    void CheckProgress(int done, int total);
 
 private:
     struct Key {
@@ -144,7 +161,8 @@ private:
     };
 
     static Key KeyFor(const VfsNode& node, QSize box);
-    void Start(const VfsNode& node, const Key& key);
+    void Start(const VfsNode& node, const Key& key,
+               TaskScheduler::Priority priority = TaskScheduler::Priority::Thumbnail);
     // Hands a job's result to the service, if it still exists. Any thread.
     static void Post(const std::shared_ptr<Receiver>& receiver, const Key& key,
                      const std::shared_ptr<Job>& job, Result result);
@@ -162,6 +180,10 @@ private:
     TaskScheduler& scheduler_;
     QCache<Key, Thumbnail> cache_;
     QHash<Key, std::shared_ptr<Job>> jobs_;
+    QHash<Key, VfsNode> checking_;  // the check waits for these
+    QSet<Key> checked_;             // made by a check, not kept: fine
+    int check_done_ = 0;
+    int check_total_ = 0;
     std::shared_ptr<Receiver> receiver_;
     Statistics statistics_;
 };

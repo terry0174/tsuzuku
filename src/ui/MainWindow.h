@@ -186,6 +186,9 @@ private:
     void ShowErrorList();
     // The error list follows the location: listed (or not yet).
     void UpdateErrorList();
+    // While the error list is shown, the items whose thumbnails are not made
+    // yet are checked in the background (ThumbnailService::Check()).
+    void UpdateErrorCheck();
     // The number of errors in the status bar, after the item counts or the
     // page number; hidden without any.
     void OnErrorCountChanged(int count);

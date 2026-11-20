@@ -103,6 +103,10 @@ private slots:
     void getCacheBytes_thumbnailsKept_countsWhatTheyTake();
     void forget_nodes_dropsTheirThumbnails();
     void destructor_jobsRunning_dropsTheirResults();
+    void check_items_makesTheirThumbnailsAndSaysHowFar();
+    void check_requestMeanwhile_doesNotDropTheCheck();
+    void check_cacheFull_keepsTheFailuresOnly();
+    void cancelCheck_dropsItsJobs();
 
 private:
     // Waits until the jobs finish and their results are handed over.
@@ -157,6 +161,96 @@ void TestThumbnailService::cleanup()
     vfs_.reset();
     archives_.reset();
     backend_.reset();
+}
+
+void TestThumbnailService::check_items_makesTheirThumbnailsAndSaysHowFar()
+{
+    // For the error list (docs/milestones/M10-progress-diagnostics.md): the
+    // items not in view are made too, after them, to find those that fail.
+    ThumbnailService service(*vfs_, *loader_, *scheduler_);
+    const QList<VfsNode> nodes{Node(QStringLiteral("001.jpg"), NodeKind::Image),
+                               Node(QStringLiteral("003.jpg"), NodeKind::Image),
+                               Node(QStringLiteral("notes.txt"), NodeKind::Other),
+                               Node(QStringLiteral("Broken.zip"), NodeKind::Archive)};
+    service.Request({nodes[0]}, kBox);
+    QVERIFY(WaitForJobs(service));  // made before: counted at once
+    QSignalSpy progress(&service, &ThumbnailService::CheckProgress);
+    QSignalSpy changed(&service, &ThumbnailService::ThumbnailChanged);
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("Decode failed")));
+
+    service.Check(nodes, kBox);
+
+    QVERIFY(!progress.isEmpty());
+    QCOMPARE(progress.first().at(0).toInt(), 1);
+    QCOMPARE(progress.first().at(1).toInt(), 3);  // not the other file
+    QVERIFY(service.IsChecking());
+    QVERIFY(WaitForJobs(service));
+    QCOMPARE(progress.last().at(0).toInt(), 3);
+    QCOMPARE(progress.last().at(1).toInt(), 3);
+    QVERIFY(!service.IsChecking());
+    QVERIFY(service.Find(nodes[1], kBox) != nullptr);
+    QVERIFY(service.Find(nodes[1], kBox)->error);
+    QVERIFY(service.Find(nodes[3], kBox)->error);
+    QCOMPARE(changed.count(), 2);
+}
+
+void TestThumbnailService::check_requestMeanwhile_doesNotDropTheCheck()
+{
+    // Scrolling asks for others: the check goes on.
+    ThumbnailService service(*vfs_, *loader_, *scheduler_);
+    const QList<VfsNode> nodes{Node(QStringLiteral("001.jpg"), NodeKind::Image),
+                               Node(QStringLiteral("002.png"), NodeKind::Image),
+                               Node(QStringLiteral("Vol 1"), NodeKind::Folder)};
+    QSignalSpy progress(&service, &ThumbnailService::CheckProgress);
+
+    service.Check(nodes, kBox);
+    service.Request({nodes[2]}, kBox);
+    service.Request({}, kBox);
+
+    QVERIFY(WaitForJobs(service));
+    QCOMPARE(progress.last().at(0).toInt(), 3);
+    for (const VfsNode& node : nodes) {
+        QVERIFY2(service.Find(node, kBox) != nullptr, qPrintable(node.name));
+    }
+}
+
+void TestThumbnailService::check_cacheFull_keepsTheFailuresOnly()
+{
+    // What is checked does not push out what is in view: a thumbnail made
+    // is kept only where it fits; a failure takes little room, and is kept.
+    // Room for a failure (256 bytes), not for a thumbnail made (32 x 24 x 4).
+    ThumbnailService service(*vfs_, *loader_, *scheduler_, 1000);
+    const QList<VfsNode> nodes{Node(QStringLiteral("001.jpg"), NodeKind::Image),
+                               Node(QStringLiteral("003.jpg"), NodeKind::Image)};
+    QSignalSpy progress(&service, &ThumbnailService::CheckProgress);
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("Decode failed")));
+
+    service.Check(nodes, kBox);
+    QVERIFY(WaitForJobs(service));
+
+    QCOMPARE(progress.last().at(0).toInt(), 2);
+    QVERIFY(service.Find(nodes[0], kBox) == nullptr);
+    QVERIFY(service.Find(nodes[1], kBox) != nullptr);
+}
+
+void TestThumbnailService::cancelCheck_dropsItsJobs()
+{
+    backend_->Block(kFolder + QStringLiteral("/Vol 1"));  // the first job waits there
+    ThumbnailService service(*vfs_, *loader_, *scheduler_);
+    const QList<VfsNode> nodes{Node(QStringLiteral("Vol 1"), NodeKind::Folder),
+                               Node(QStringLiteral("001.jpg"), NodeKind::Image),
+                               Node(QStringLiteral("002.png"), NodeKind::Image)};
+    service.Check(nodes, kBox);
+    QVERIFY(service.GetJobCount() > 0);
+
+    service.CancelCheck();
+
+    QCOMPARE(service.GetJobCount(), 0);
+    QVERIFY(!service.IsChecking());
+    backend_->Unblock(kFolder + QStringLiteral("/Vol 1"));
+    QVERIFY(scheduler_->WaitForIdle(10000));
+    QCoreApplication::processEvents();
+    QVERIFY(service.Find(nodes[1], kBox) == nullptr);
 }
 
 bool TestThumbnailService::WaitForJobs(ThumbnailService& service)

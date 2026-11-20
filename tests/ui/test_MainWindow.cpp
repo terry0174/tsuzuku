@@ -264,6 +264,7 @@ private slots:
     void errorList_ctrlE_showsTheErrorsHereAndFollowsTheLocation();
     void errorList_countInTheStatusBar_opensTheList();
     void errorList_doubleClick_goesToTheItemOrThePage();
+    void errorList_shown_checksTheItemsNotInView();
 
 private:
     // The Reading History menu as it is when opened (docs/milestones/
@@ -3958,6 +3959,31 @@ void TestMainWindow::errorList_doubleClick_goesToTheItemOrThePage()
     emit tree->itemDoubleClicked(tree->topLevelItem(0), 0);
     QVERIFY(window.IsPreviewMode());
     QCOMPARE(Preview(window)->GetPagePath(), broken);
+}
+
+void TestMainWindow::errorList_shown_checksTheItemsNotInView()
+{
+    // The thumbnails are made as they come into view: while the list is
+    // shown, the others are checked in the background.
+    const QString many = Data(QStringLiteral("很多"));
+    QVERIFY(QDir().mkpath(many));
+    for (int i = 1; i <= 120; ++i) {
+        CreateFile(many + QStringLiteral("/%1.jpg").arg(i, 3, 10, QLatin1Char('0')));
+    }
+    MainWindow window(*settings_, paths_);
+    window.resize(640, 480);
+    auto* list = window.findChild<ErrorListDialog*>();
+    NavigateAndWait(window, many);
+    ShowWithFocusInList(window);
+    QTRY_VERIFY(!window.IsLoading());
+    const int in_view = list->GetCount();
+    QVERIFY2(in_view > 0 && in_view < 120, qPrintable(QString::number(in_view)));
+
+    Action(window, "action_global_show_error_list")->trigger();
+
+    QTRY_COMPARE_WITH_TIMEOUT(list->GetCount(), 120, 20000);
+    QCOMPARE(list->findChild<QLabel*>(QStringLiteral("summary"))->text(),
+             QStringLiteral("120 errors"));
 }
 
 }  // namespace tsuzuku

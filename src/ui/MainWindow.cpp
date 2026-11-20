@@ -225,6 +225,9 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     CreatePreviewBars();
     connect(error_list_, &ErrorListDialog::CountChanged, this, &MainWindow::OnErrorCountChanged);
     connect(error_list_, &ErrorListDialog::ItemActivated, this, &MainWindow::ShowErrorItem);
+    connect(error_list_, &ErrorListDialog::ShownChanged, this, &MainWindow::UpdateErrorCheck);
+    connect(thumbnail_service_.get(), &ThumbnailService::CheckProgress, error_list_,
+            &ErrorListDialog::SetProgress);
 
     connect(&navigator_, &ContentNavigator::LocationChanged, this, &MainWindow::OnLocationChanged);
     connect(&navigator_, &ContentNavigator::ItemsReady, this, &MainWindow::OnItemsReady);
@@ -1540,6 +1543,16 @@ void MainWindow::UpdateErrorList()
         error_list_->SetLocation(navigator_.GetLocation(), navigator_.GetItems(),
                                  navigator_.GetError());
     }
+    UpdateErrorCheck();
+}
+
+void MainWindow::UpdateErrorCheck()
+{
+    if (error_list_->isVisible() && !navigator_.IsListing() && !navigator_.GetError()) {
+        thumbnail_service_->Check(navigator_.GetItems(), thumbnails_->GetThumbnailBox());
+    } else {
+        thumbnail_service_->CancelCheck();
+    }
 }
 
 void MainWindow::OnErrorCountChanged(int count)
@@ -1718,6 +1731,7 @@ void MainWindow::OnContextMenuRequested(const QPoint& global_pos, bool on_item)
 
 void MainWindow::OnThumbnailSizeChanged(int size)
 {
+    UpdateErrorCheck();  // the thumbnails of the other size
     settings_.SetThumbnailSize(size);
     ScheduleSave();
     QAction* step = nullptr;

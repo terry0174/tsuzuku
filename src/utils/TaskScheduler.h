@@ -44,9 +44,10 @@ public:
     // Tasks of a higher priority start first; tasks of the same priority in
     // the order they were submitted.
     enum class Priority {
-        Current,    // the page on screen (M7)
-        Preload,    // the pages around it (M8)
-        Thumbnail,  // thumbnails
+        Current,     // the page on screen (M7)
+        Preload,     // the pages around it (M8)
+        Thumbnail,   // thumbnails
+        Background,  // what no one looks at yet: the error list's check (M10)
     };
 
     using Work = std::function<void(const TaskToken& token)>;
@@ -93,7 +94,7 @@ private:
     };
 
     struct LaneState {
-        std::array<std::deque<Task>, 3> queues;  // by priority
+        std::array<std::deque<Task>, 4> queues;  // by priority
         QThreadPool pool;
     };
 

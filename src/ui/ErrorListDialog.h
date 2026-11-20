@@ -43,6 +43,10 @@ public:
 
     int GetCount() const { return static_cast<int>(rows_.size()); }
 
+    // How far the check of the items not made yet is (the thumbnail
+    // service's): done of total. Said after the count until it is done.
+    void SetProgress(int done, int total);
+
     // The rows as copied: a line with the names of the fields, then a line
     // for each row, with tabs between the fields; only the selected rows when
     // selected_only.
@@ -53,6 +57,12 @@ signals:
     void CountChanged(int count);
     // A row was double-clicked: its item, or the location for its own error.
     void ItemActivated(const tsuzuku::VfsPath& path);
+    // The list was shown or hidden: the items are checked while it is shown.
+    void ShownChanged(bool shown);
+
+protected:
+    void showEvent(QShowEvent* event) override;
+    void hideEvent(QHideEvent* event) override;
 
 private:
     struct Row {
@@ -72,6 +82,8 @@ private:
     Row RowOf(const LoadError& error) const;
     // Shows the rows again, and the count.
     void UpdateView();
+    // The count, and how far the check is.
+    void UpdateSummary();
     void ShowDetails();
 
     ErrorCenter& errors_;
@@ -79,6 +91,8 @@ private:
     QHash<VfsPath, int> order_;      // the items' places
     QHash<VfsPath, QString> names_;  // the items' names as shown
     QList<Row> rows_;
+    int checked_ = 0;  // SetProgress()
+    int to_check_ = 0;
     QLabel* summary_ = nullptr;
     QTreeWidget* tree_ = nullptr;
     QTextEdit* details_ = nullptr;
