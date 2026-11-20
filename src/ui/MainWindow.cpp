@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <utility>
 
 #include <QAction>
 #include <QActionGroup>
@@ -14,6 +15,7 @@
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QHBoxLayout>
+#include <QHash>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
@@ -826,6 +828,12 @@ void MainWindow::CreateMenus()
         thumbnail_only_ << thumbnails_->GetAction(action);
     }
 
+    // docs/milestones/M10-progress-diagnostics.md, 圖 4: filled when opened.
+    history_menu_ = menuBar()->addMenu(tr("Hi&story"));
+    history_menu_->setObjectName(QStringLiteral("menuHistory"));
+    history_menu_->setToolTipsVisible(true);  // the whole path of an entry
+    connect(history_menu_, &QMenu::aboutToShow, this, &MainWindow::UpdateHistoryMenu);
+
     QMenu* help_menu = menuBar()->addMenu(tr("&Help"));
     help_menu->setObjectName(QStringLiteral("menuHelp"));
     help_menu->addAction(tr("Open &Log Folder"), this, &MainWindow::OnOpenLogFolder)
@@ -1250,6 +1258,7 @@ void MainWindow::OnLocationChanged()
     opening_last_location_ = false;
     errors_.Clear();     // the errors are of the location left
     history_.SaveNow();  // the page last seen there
+    history_jump_.reset();
     const VfsPath location = navigator_.GetLocation();
     setWindowTitle(location.host.isEmpty()
                        ? QStringLiteral("Tsuzuku")
@@ -1274,6 +1283,9 @@ void MainWindow::OnItemsReady()
     }
     UpdateItemCounts();
     FinishOpeningPreview();  // the page may have been shown before its folder was listed
+    if (history_jump_) {
+        ShowHistoryPage(*std::exchange(history_jump_, std::nullopt));
+    }
 }
 
 void MainWindow::OnSelectionChanged()
@@ -1424,6 +1436,70 @@ void MainWindow::RecordPage()
     if (const std::optional<VfsPath> folder = page.GetParent()) {
         history_.Update(*folder, page.GetName(), index, preview_->GetPageCount());
     }
+}
+
+void MainWindow::UpdateHistoryMenu()
+{
+    history_menu_->clear();
+    const QList<ReadingHistory::Entry>& entries = history_.GetEntries();
+    if (entries.isEmpty()) {
+        history_menu_->addAction(tr("No Reading History"))->setEnabled(false);
+    }
+    // A name that more entries have shows the folder above it too (two
+    // works with a 第01卷 each).
+    QHash<QString, int> name_counts;
+    for (const ReadingHistory::Entry& entry : entries) {
+        ++name_counts[entry.location.GetName()];
+    }
+    for (qsizetype i = 0; i < entries.size(); ++i) {
+        const ReadingHistory::Entry& entry = entries[i];
+        QString name = entry.location.GetName();
+        const std::optional<VfsPath> parent = entry.location.GetParent();
+        if (name_counts.value(name) > 1 && parent) {
+            name = parent->GetName() + QDir::separator() + name;
+        }
+        // Numbered 1-9 and 0 for the keys; the page read to where a key's
+        // text would be.
+        QAction* action = history_menu_->addAction(
+            QStringLiteral("&%1 %2\t%3 / %4")
+                .arg(QString::number((i + 1) % 10), name.replace(u'&', QStringLiteral("&&")),
+                     QString::number(entry.page_index + 1), QString::number(entry.page_count)));
+        action->setToolTip(entry.location.ToDisplayString());
+        connect(action, &QAction::triggered, this, [this, entry] { OpenHistoryEntry(entry); });
+    }
+    history_menu_->addSeparator();
+    QAction* clear =
+        history_menu_->addAction(tr("&Clear Reading History"), &history_, &ReadingHistory::Clear);
+    clear->setObjectName(QStringLiteral("actionClearHistory"));
+    clear->setEnabled(!entries.isEmpty());
+}
+
+void MainWindow::OpenHistoryEntry(const ReadingHistory::Entry& entry)
+{
+    // Its page once listed (OnItemsReady()); the views follow the location
+    // meanwhile, as when a folder is opened.
+    navigator_.Navigate(entry.location);
+    history_jump_ = entry;  // after Navigate(): OnLocationChanged() drops it
+}
+
+void MainWindow::ShowHistoryPage(const ReadingHistory::Entry& entry)
+{
+    if (navigator_.GetError()) {
+        return;  // the thumbnails say why
+    }
+    const QList<VfsNode> images = navigator_.GetImages();
+    if (images.isEmpty()) {
+        ShowToast(tr("There are no images in this folder"));
+        return;
+    }
+    const auto named = std::find_if(images.cbegin(), images.cend(), [&entry](const VfsNode& image) {
+        return image.path.GetName() == entry.page_name;
+    });
+    const VfsNode& page =
+        named != images.cend()
+            ? *named
+            : images.at(std::clamp(entry.page_index, 0, static_cast<int>(images.size()) - 1));
+    EnterPreview(page.path);
 }
 
 void MainWindow::UpdateLocationField()

@@ -167,6 +167,16 @@ private:
     // The page shown in the preview mode goes into the reading history, once
     // its place among the pages is known.
     void RecordPage();
+    // The Reading History menu (docs/milestones/M10-progress-diagnostics.md,
+    // 圖 4), made again each time it opens: the entries, newest first, with
+    // the page read to, and the item that clears them.
+    void UpdateHistoryMenu();
+    // An entry of the menu: its location, and once listed its page in the
+    // preview mode (ShowHistoryPage()).
+    void OpenHistoryEntry(const ReadingHistory::Entry& entry);
+    // The location of entry is listed: its page by its name; renamed or
+    // deleted since, the page now at its place.
+    void ShowHistoryPage(const ReadingHistory::Entry& entry);
     // The location field: the location, or the image in the preview mode.
     void UpdateLocationField();
     // Full screen (docs/milestones/M7-preview-mode.md, 全螢幕), or back to
@@ -299,6 +309,9 @@ private:
     // The image selected alone: its size shows once its thumbnail is made.
     std::optional<VfsPath> selected_image_;
     bool opening_last_location_ = false;
+    // The entry of the Reading History menu chosen, until its location is
+    // listed; going elsewhere first drops it.
+    std::optional<ReadingHistory::Entry> history_jump_;
     // From entering the preview mode until its page is shown and its location
     // listed: LoadingFinished() is due.
     bool opening_preview_ = false;
@@ -337,6 +350,7 @@ private:
     QActionGroup* thumbnail_sizes_ = nullptr;  // the steps, with their size as data
     QAction* show_filenames_ = nullptr;
     QAction* debug_overlay_ = nullptr;  // F12, shown in the preview mode
+    QMenu* history_menu_ = nullptr;
     QTimer save_timer_;
 };
 
