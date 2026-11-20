@@ -81,6 +81,7 @@ private slots:
     void load_entriesNotValid_areSkipped();
     void load_tooManyEntries_keepsTheNewest();
     void load_fileIsAFolder_refusesToSave();
+    void saveNow_fileRefused_logsNothingMore();
     void setSaveEnabled_off_keepsTheFileAsItIs();
 
 private:
@@ -407,6 +408,25 @@ void TestReadingHistory::load_fileIsAFolder_refusesToSave()
     QCOMPARE(result.warnings.size(), 1);
     QVERIFY(!saved);
     QVERIFY(!error.isEmpty());
+    QVERIFY(QFileInfo(HistoryFile()).isDir());
+}
+
+void TestReadingHistory::saveNow_fileRefused_logsNothingMore()
+{
+    // Load() said why it is not saved: not again at each location, nor when
+    // the window closes.
+    QVERIFY(QDir().mkpath(HistoryFile()));
+    ReadingHistory history(HistoryFile());
+    QCOMPARE(history.Load().warnings.size(), 1);
+    QTest::failOnWarning();
+
+    for (int page = 1; page <= 3; ++page) {
+        history.Update(Book(QStringLiteral("第01卷.zip")),
+                       QStringLiteral("%1.jpg").arg(page, 3, 10, QLatin1Char('0')), page - 1, 180);
+        history.SaveNow();
+    }
+    history.Clear();
+
     QVERIFY(QFileInfo(HistoryFile()).isDir());
 }
 

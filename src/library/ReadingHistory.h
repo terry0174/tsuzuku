@@ -71,7 +71,8 @@ public:
     bool Save(QString* error = nullptr);
 
     // Writes now what changed, as Save() does, and logs why when it cannot
-    // (the location changes, the window closes).
+    // (the location changes, the window closes); not when it refuses to,
+    // which Load() told.
     void SaveNow();
 
     // A change waits to be written.

@@ -273,7 +273,8 @@ void ReadingHistory::OnChanged()
 void ReadingHistory::SaveNow()
 {
     QString error;
-    if (!Save(&error)) {
+    // Refused: Load() said why already.
+    if (!Save(&error) && !save_refused_) {
         qCWarning(lcLibrary).noquote() << "Cannot write the reading history:" << error;
     }
 }
