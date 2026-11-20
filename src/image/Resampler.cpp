@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <functional>
 #include <memory>
 #include <numbers>
 
@@ -36,25 +37,46 @@ QThreadPool& Helpers()
     return pool;
 }
 
-// A scaling split into parts, computed by whoever takes them: the calling
-// thread and the helpers. A helper that starts once every part is taken
-// leaves without touching the resize, which may be gone by then.
-struct Split {
-    STBIR_RESIZE* resize = nullptr;
+// Work split into parts, done by whoever takes them: the calling thread and
+// the helpers. A helper that starts once every part is taken leaves without
+// touching the work, which may be gone by then.
+struct Parts {
+    const std::function<bool(int)>* work = nullptr;
     int count = 0;
     std::atomic<int> next{0};
     std::atomic<bool> failed{false};
-    QSemaphore done;  // released once for each part computed
+    QSemaphore done;  // released once for each part done
 };
 
-void TakeParts(Split& split)
+void TakeParts(Parts& parts)
 {
-    for (int part = split.next++; part < split.count; part = split.next++) {
-        if (stbir_resize_extended_split(split.resize, part, 1) == 0) {
-            split.failed = true;
+    for (int part = parts.next++; part < parts.count; part = parts.next++) {
+        if (!(*parts.work)(part)) {
+            parts.failed = true;
         }
-        split.done.release();
+        parts.done.release();
     }
+}
+
+// Does work(0) to work(count - 1) at once, on the calling thread and up to
+// count - 1 helpers; returns once every part is done, also when no helper
+// could be started (the calling thread then does them all). False when one
+// returned false.
+bool RunParts(int count, const std::function<bool(int)>& work)
+{
+    auto parts = std::make_shared<Parts>();
+    parts->work = &work;
+    parts->count = count;
+    for (int helper = 1; helper < count; ++helper) {
+        try {
+            Helpers().start([parts] { TakeParts(*parts); });
+        } catch (...) {
+            break;  // out of memory: the parts are done here
+        }
+    }
+    TakeParts(*parts);
+    parts->done.acquire(count);  // the parts the helpers took
+    return !parts->failed;
 }
 
 // Runs the resize set up in resize with up to threads threads, the calling
@@ -62,30 +84,30 @@ void TakeParts(Split& split)
 // how many parts it made. False when it failed (memory ran out).
 bool Resize(STBIR_RESIZE& resize, int threads, int* splits)
 {
-    threads = std::clamp(threads, 1, Resampler::kMaxThreads);
+    if (splits != nullptr) {
+        *splits = 1;
+    }
     if (threads == 1) {
-        if (splits != nullptr) {
-            *splits = 1;
-        }
         return stbir_resize_extended(&resize) != 0;
     }
-    auto split = std::make_shared<Split>();
-    split->resize = &resize;
-    split->count = stbir_build_samplers_with_splits(&resize, threads);
-    if (splits != nullptr) {
-        *splits = split->count;
-    }
-    if (split->count <= 0) {
+    const int count = stbir_build_samplers_with_splits(&resize, threads);
+    if (count <= 0) {
         stbir_free_samplers(&resize);
         return false;
     }
-    for (int helper = 1; helper < split->count; ++helper) {
-        Helpers().start([split] { TakeParts(*split); });
+    if (splits != nullptr) {
+        *splits = count;
     }
-    TakeParts(*split);
-    split->done.acquire(split->count);  // the parts the helpers took
+    bool resized = false;
+    try {
+        resized = RunParts(count, [&resize](int part) {
+            return stbir_resize_extended_split(&resize, part, 1) != 0;
+        });
+    } catch (...) {
+        // Nothing was started: the parts are not running.
+    }
     stbir_free_samplers(&resize);
-    return !split->failed;
+    return resized;
 }
 
 // Lanczos with 3 lobes (docs/milestones/M11-interpolation.md, 五種選項):
@@ -133,22 +155,42 @@ stbir_pixel_layout LayoutOf(QImage::Format format)
     return STBIR_4CHANNEL;
 }
 
-// Brings premultiplied colours down to their alpha: the negative lobes of
+// Brings the premultiplied colours of rows first to last (of width pixels,
+// stride bytes apart from bits) down to their alpha: the negative lobes of
 // bicubic and Lanczos can take more from the alpha than from a colour, and a
 // colour over its alpha is drawn wrong.
-void ClampToAlpha(QImage& image)
+void ClampToAlpha(uchar* bits, qsizetype stride, int width, int first, int last)
 {
-    for (int y = 0; y < image.height(); ++y) {
-        auto* line = reinterpret_cast<QRgb*>(image.scanLine(y));
-        for (int x = 0; x < image.width(); ++x) {
+    for (int y = first; y < last; ++y) {
+        auto* line = reinterpret_cast<QRgb*>(bits + y * stride);
+        for (int x = 0; x < width; ++x) {
             const QRgb pixel = line[x];
             const int alpha = qAlpha(pixel);
-            if (qRed(pixel) > alpha || qGreen(pixel) > alpha || qBlue(pixel) > alpha) {
+            if (alpha != 255 &&
+                (qRed(pixel) > alpha || qGreen(pixel) > alpha || qBlue(pixel) > alpha)) {
                 line[x] = qRgba(std::min(qRed(pixel), alpha), std::min(qGreen(pixel), alpha),
                                 std::min(qBlue(pixel), alpha), alpha);
             }
         }
     }
+}
+
+// ClampToAlpha() over the whole image, in bands of rows on up to threads
+// threads. Its pixels are taken here: QImage::bits() is not for threads.
+void ClampToAlpha(QImage& image, int threads)
+{
+    uchar* bits = image.bits();
+    const qsizetype stride = image.bytesPerLine();
+    const int width = image.width();
+    const int height = image.height();
+    if (threads <= 1) {
+        ClampToAlpha(bits, stride, width, 0, height);
+        return;
+    }
+    RunParts(threads, [bits, stride, width, height, threads](int band) {
+        ClampToAlpha(bits, stride, width, height * band / threads, height * (band + 1) / threads);
+        return true;
+    });
 }
 
 // The part within part of image (a display format) scaled to size with
@@ -181,11 +223,16 @@ QImage ScaleWithStb(const QImage& image, QSize size, const QRect& part, Interpol
                                 (part.left() + part.width()) / width,
                                 (part.top() + part.height()) / height);
     }
+    threads = std::clamp(threads, 1, Resampler::kMaxThreads);
     if (!Resize(resize, threads, splits)) {
         return QImage();  // out of memory
     }
     if (result.format() == QImage::Format_ARGB32_Premultiplied) {
-        ClampToAlpha(result);
+        try {
+            ClampToAlpha(result, threads);
+        } catch (...) {
+            ClampToAlpha(result, 1);  // no thread could be started
+        }
     }
     result.setColorSpace(image.colorSpace());
     return result;

@@ -127,6 +127,7 @@ private slots:
     void scale_severalThreads_givesWhatOneGives_data();
     void scale_severalThreads_givesWhatOneGives();
     void scale_smallImage_isNotSplit();
+    void scale_premultipliedSeveralThreads_keepsColoursWithinAlphaAsOneDoes();
 };
 
 void TestResampler::resolve_auto_shrinksAsBilinearAndEnlargesAsBicubic()
@@ -483,6 +484,36 @@ void TestResampler::scale_smallImage_isNotSplit()
     Resampler::Scale(image, QSize(30, 45), Interpolation::Bilinear, Resampler::kMaxThreads,
                      &splits);
     QCOMPARE(splits, 1);
+}
+
+void TestResampler::scale_premultipliedSeveralThreads_keepsColoursWithinAlphaAsOneDoes()
+{
+    // Large enough to be split, and its colours brought down to their alpha
+    // in bands of rows by the threads too: black, a white line one pixel
+    // wide and transparency, over and over.
+    QImage image(400, 300, QImage::Format_ARGB32_Premultiplied);
+    for (int x = 0; x < image.width(); ++x) {
+        const int column = x % 10;
+        const QRgb colour = column < 5    ? qRgb(0, 0, 0)
+                            : column == 5 ? qRgb(255, 255, 255)
+                                          : qRgba(0, 0, 0, 0);
+        for (int y = 0; y < image.height(); ++y) {
+            image.setPixel(x, y, colour);
+        }
+    }
+    image.setColorSpace(QColorSpace::SRgb);
+    int splits = 0;
+    const QImage several = Resampler::Scale(image, QSize(1600, 1200), Interpolation::Lanczos,
+                                            Resampler::kMaxThreads, &splits);
+    QVERIFY(splits > 1);
+    QCOMPARE(several, Resampler::Scale(image, QSize(1600, 1200), Interpolation::Lanczos));
+    for (int y = 0; y < several.height(); y += 37) {
+        for (int x = 0; x < several.width(); ++x) {
+            const QRgb pixel = several.pixel(x, y);
+            QVERIFY(qRed(pixel) <= qAlpha(pixel) && qGreen(pixel) <= qAlpha(pixel) &&
+                    qBlue(pixel) <= qAlpha(pixel));
+        }
+    }
 }
 
 }  // namespace tsuzuku
