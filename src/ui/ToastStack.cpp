@@ -53,6 +53,9 @@ public:
         fade_->setEndValue(0.0);
         connect(fade_, &QPropertyAnimation::finished, this, [this] { Done(); });
         timer_.setSingleShot(true);
+        // As long as asked on every platform: a coarse timer (the default)
+        // may end 5 % early or late on macOS and Linux.
+        timer_.setTimerType(Qt::PreciseTimer);
         connect(&timer_, &QTimer::timeout, this, [this] { fade_->start(); });
     }
 
