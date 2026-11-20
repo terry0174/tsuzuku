@@ -5,6 +5,7 @@
 #include <QElapsedTimer>
 #include <QImage>
 #include <QLabel>
+#include <QPainter>
 #include <QRegularExpression>
 #include <QScopeGuard>
 #include <QSemaphore>
@@ -13,8 +14,10 @@
 #include <QTransform>
 #include <QWheelEvent>
 
+#include <atomic>
 #include <cmath>
 #include <memory>
+#include <new>
 
 #include "../image/TestImages.h"
 #include "../vfs/FakeBackend.h"
@@ -272,6 +275,12 @@ private slots:
     void interpolationActions_followAndChooseIt();
     void keyI_goesThroughTheInterpolationsAndNamesThem();
     void debugOverlay_interpolation_isShownWithTheScaling();
+    void setInterpolation_switchedBackBeforeItIsScaled_keepsWhatIsDrawn();
+    void zoom_shrunkThenEnlarged_isDrawnFromTheWholeImageMeanwhile();
+    void resize_toNothingWhileZoomedIn_doesNotScaleTheWholePage();
+    void preload_arrivingWithAnInterpolationNoLongerChosen_isDropped();
+    void scroll_afterScalingRanOutOfMemory_doesNotScaleAgain();
+    void setInterpolation_pageFromTheCacheShownSmall_isDecodedSmaller();
 
 private:
     // Lists folder and waits until it is.
@@ -2561,6 +2570,164 @@ void TestPreviewPanel::debugOverlay_interpolation_isShownWithTheScaling()
     QTRY_VERIFY_WITH_TIMEOUT(
         overlay->GetLines().value(1).contains(QStringLiteral("Scale (Lanczos, 128 × 50) ")),
         kTimeoutMs);
+}
+
+void TestPreviewPanel::setInterpolation_switchedBackBeforeItIsScaled_keepsWhatIsDrawn()
+{
+    // Lanczos chosen, then bilinear again before Lanczos's scaling arrives:
+    // the page drawn is as bilinear has it, not the scaling no longer asked
+    // for (code review).
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(32, 24));  // 50%
+    QVERIFY(panel);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
+    const QImage bilinear = panel->GetScaledImage();
+    {
+        const DecodeGate gate(*scheduler_);
+        panel->SetInterpolation(Interpolation::Lanczos);
+        panel->SetInterpolation(Interpolation::Bilinear);
+    }
+    QVERIFY(scheduler_->WaitForIdle(kTimeoutMs));
+    QCoreApplication::sendPostedEvents();
+    QCOMPARE(panel->GetScaledImage().cacheKey(), bilinear.cacheKey());
+}
+
+void TestPreviewPanel::zoom_shrunkThenEnlarged_isDrawnFromTheWholeImageMeanwhile()
+{
+    // Shrunk to 50%, then zoomed to 125% with auto (bicubic beforehand):
+    // until it is scaled, drawn from its whole image, not the image shrunk
+    // stretched (code review).
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(32, 24));
+    QVERIFY(panel);
+    panel->SetInterpolation(Interpolation::Auto);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
+    const DecodeGate gate(*scheduler_);
+    for (int i = 0; i < 4; ++i) {
+        panel->ZoomIn();  // 67%, 75%, 100%, 125%
+    }
+    QCOMPARE(panel->GetGeometry().GetScale(), 1.25);
+    QCOMPARE(panel->GetScaledImage().size(), QSize(32, 24));  // the one before
+    QImage expected(panel->viewport()->size(), QImage::Format_RGB32);
+    expected.fill(panel->palette().color(QPalette::Base));
+    QPainter painter(&expected);
+    painter.setRenderHint(QPainter::SmoothPixmapTransform);
+    const QRectF target = panel->GetGeometry().GetPageRect();
+    painter.translate(target.center());
+    painter.drawImage(QRectF(QPointF(-target.width() / 2, -target.height() / 2), target.size()),
+                      panel->GetPage().image->image);
+    painter.end();
+    const QString difference = PixelDifference(Pixels(*panel->viewport()), expected);
+    QVERIFY2(difference.isEmpty(), qPrintable(difference));
+}
+
+void TestPreviewPanel::resize_toNothingWhileZoomedIn_doesNotScaleTheWholePage()
+{
+    // Zoomed in to 400% with Lanczos, the view then of no size: nothing is in
+    // view to scale, not the whole page (code review).
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(32, 24));
+    QVERIFY(panel);
+    panel->SetInterpolation(Interpolation::Lanczos);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
+    for (int i = 0; i < 8; ++i) {
+        panel->ZoomIn();  // 67% ... 300%, 400%: 256×192
+    }
+    QCOMPARE(panel->GetGeometry().GetScale(), 4.0);
+    // Its part in view, at 400%.
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetScaledPart(),
+                              panel->GetGeometry().GetPartInView(PageLoader::kPartMargin),
+                              kTimeoutMs);
+    const QRect part = panel->GetScaledPart();
+    panel->resize(0, 0);
+    QTRY_VERIFY(!panel->IsWaitingToScale());
+    QVERIFY(scheduler_->WaitForIdle(kTimeoutMs));
+    QCoreApplication::sendPostedEvents();
+    QCOMPARE(panel->GetScaledPart(), part);
+}
+
+void TestPreviewPanel::preload_arrivingWithAnInterpolationNoLongerChosen_isDropped()
+{
+    // The page after preloaded with bilinear; nearest neighbour chosen, its
+    // preloading read, then bilinear again before it is decoded: arriving,
+    // it does not take the place of the page as it is shown (code review).
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(32, 32));
+    QVERIFY(panel);
+    panel->SetPreloadPages(1);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("001.jpg")));
+    const ImageCache::Key next = KeyOf(QStringLiteral("002.png"));
+    const QString next_file = PathOf(QStringLiteral("002.png")).host;
+    QTRY_VERIFY(panel->GetCache().Contains(next));
+    {
+        const DecodeGate gate(*scheduler_);
+        panel->SetInterpolation(Interpolation::NearestNeighbor);
+        QTRY_COMPARE_WITH_TIMEOUT(backend_->GetReadCount(next_file), 2, kTimeoutMs);
+        panel->SetInterpolation(Interpolation::Bilinear);
+    }
+    QVERIFY(scheduler_->WaitForIdle(kTimeoutMs));
+    QCoreApplication::sendPostedEvents();
+    QCOMPARE(panel->GetCache().Peek(next)->interpolation, Interpolation::Bilinear);
+}
+
+namespace {
+
+// A scaler that runs out of memory each time, counting how often it is asked.
+std::atomic<int> g_scalings{0};
+
+QImage OutOfMemory(const QImage&, int, QSize, const QRect&, Interpolation, int)
+{
+    ++g_scalings;
+    throw std::bad_alloc();
+}
+
+}  // namespace
+
+void TestPreviewPanel::scroll_afterScalingRanOutOfMemory_doesNotScaleAgain()
+{
+    // Shrunk at the width of 32×10, 32×24, taller than the view: its scaling
+    // runs out of memory, it is drawn from its whole image (M7-R3), and
+    // scrolling does not ask for it again each time (code review).
+    QVERIFY(NavigateAndWait());
+    g_scalings = 0;
+    PageLoader::SetScaler(&OutOfMemory);
+    const auto restore = qScopeGuard([] { PageLoader::SetScaler(nullptr); });
+    const auto panel = MakePanel(QSize(32, 10));
+    QVERIFY(panel);
+    panel->SetDisplayMode(DisplayMode::FitWidth);
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("Could not scale")));
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("Could not scale")));
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
+    QVERIFY(scheduler_->WaitForIdle(kTimeoutMs));
+    QCoreApplication::sendPostedEvents();
+    QCOMPARE(g_scalings.load(), 2);  // loading it, then the panel once
+    panel->ScrollDown();
+    panel->ScrollUp();
+    panel->ScrollDown();
+    QVERIFY(scheduler_->WaitForIdle(kTimeoutMs));
+    QCoreApplication::sendPostedEvents();
+    QCOMPARE(g_scalings.load(), 2);
+    QVERIFY(panel->GetScaledImage().isNull());
+}
+
+void TestPreviewPanel::setInterpolation_pageFromTheCacheShownSmall_isDecodedSmaller()
+{
+    // At 25%, the JPEG page from the cache has only its scaled image: for
+    // another interpolation, its image is read decoded smaller as when it was
+    // loaded (16×12), not whole (code review; M8, 縮小解碼).
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(16, 16));
+    QVERIFY(panel);
+    panel->SetPreloadPages(1);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
+    QTRY_VERIFY(panel->GetCache().Contains(KeyOf(QStringLiteral("001.jpg"))));
+    QSignalSpy shown(panel.get(), &PreviewPanel::PageShown);
+    panel->PreviousPage();
+    QVERIFY(shown.wait(kTimeoutMs));
+    QVERIFY(panel->GetPage().image->image.isNull());
+    panel->SetInterpolation(Interpolation::Lanczos);
+    QTRY_VERIFY_WITH_TIMEOUT(!panel->GetPage().image->image.isNull(), kTimeoutMs);
+    QCOMPARE(panel->GetPage().image->image.size(), QSize(16, 12));
 }
 
 }  // namespace tsuzuku

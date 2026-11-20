@@ -466,6 +466,7 @@ void PreviewPanel::Clear()
     scaled_part_ = QRect();
     requested_size_ = QSize();
     requested_part_ = QRect();
+    failed_size_ = QSize();
     original_path_ = VfsPath();
     preloaded_.clear();
     cache_.SetKept({});  // no page is shown
@@ -787,6 +788,7 @@ void PreviewPanel::OnPageLoaded(const LoadedPage& page)
     scaled_turns_ = 0;
     requested_size_ = QSize();
     requested_part_ = QRect();
+    failed_size_ = QSize();
     // A page from the cache may have only its scaled image: its whole image
     // is read once it is needed (RequestOriginal()). That of the page before
     // is not needed any more.
@@ -815,6 +817,12 @@ void PreviewPanel::OnPagePreloaded(const LoadedPage& page)
     const int index = IndexOf(page.path);
     if (index < 0) {
         return;  // of a location left since
+    }
+    // Preloaded as the pages were shown before (another size, another
+    // interpolation) and still being read then: of no use, and it would take
+    // the place of the page as it is shown (code review).
+    if (!IsUsable(page, GetLoadGeometry(), interpolation_)) {
+        return;
     }
     cache_.Insert(ImageCache::KeyFor(pages_.at(index)), page);
     UpdateDebugOverlay();
@@ -850,7 +858,13 @@ void PreviewPanel::OnPageScaled(const QImage& image, int quarter_turns, QSize si
         size != geometry_.GetScaledSize()) {
         return;  // shown at another size since (100% or more)
     }
-    // Null when memory ran out: the page is drawn from the whole image.
+    // Null when memory ran out: the page is drawn from the whole image, and
+    // the same scaling is not asked for again.
+    if (image.isNull()) {
+        failed_size_ = size;
+        failed_turns_ = quarter_turns;
+        failed_interpolation_ = requested_interpolation_;
+    }
     scaled_ = image;
     scaled_.setDevicePixelRatio(devicePixelRatio());
     scaled_turns_ = quarter_turns;
@@ -1244,7 +1258,13 @@ void PreviewPanel::RequestOriginal()
     }
     original_path_ = page_.path;
     original_failed_ = false;
-    loader_.LoadOriginal(page_.path);
+    // Shown shrunk (another interpolation, another size), decoded smaller as
+    // a page loaded is, when it is much smaller (M8, 縮小解碼; code review).
+    std::optional<QSize> shown_within;
+    if (geometry_.GetScale() < 1.0) {
+        shown_within = PageGeometry::Rotated(geometry_.GetScaledSize(), geometry_.GetRotation());
+    }
+    loader_.LoadOriginal(page_.path, shown_within);
 }
 
 void PreviewPanel::UpdateViewport()
@@ -1302,13 +1322,29 @@ void PreviewPanel::ScaleIfNeeded()
     // What has to be scaled: the whole page, or, enlarged beyond the view,
     // the part in view.
     const QRect needed = shrinking ? whole : geometry_.GetPartInView();
+    if (needed.isEmpty()) {
+        return;  // nothing in view (code review)
+    }
     const bool drawn = !scaled_.isNull() && scaled_size_ == size && scaled_turns_ == turns &&
-                       scaled_interpolation_ == resolved && scaled_part_.contains(needed);
+                       scaled_interpolation_ == resolved && scaled_part_.contains(needed) &&
+                       qFuzzyCompare(scaled_.devicePixelRatio(), devicePixelRatio());
+    if (drawn) {
+        // A scaling asked for since is of no use: another interpolation or
+        // part chosen back before it arrived (code review).
+        if (requested_size_.isValid()) {
+            loader_.CancelScale();
+            requested_size_ = QSize();
+            requested_part_ = QRect();
+        }
+        return;
+    }
     // A part asked for arrives first: OnPageScaled() follows the view on.
     const bool asked = requested_size_ == size && requested_turns_ == turns &&
                        requested_interpolation_ == resolved &&
                        (needed != whole || requested_part_ == whole);
-    if (drawn || asked) {
+    const bool failed =
+        failed_size_ == size && failed_turns_ == turns && failed_interpolation_ == resolved;
+    if (asked || failed) {
         return;
     }
     const QRect part = shrinking ? whole : geometry_.GetPartInView(PageLoader::kPartMargin);
@@ -1374,9 +1410,10 @@ void PreviewPanel::DrawPage(QPainter& painter) const
             }
             painter.drawImage(
                 target.topLeft() + QPointF(scaled_part_.topLeft()) / devicePixelRatio(), scaled_);
-        } else if (whole_scaled) {
+        } else if (whole_scaled && !(geometry_.GetScale() > 1.0 && HasWholeImage())) {
             // Scaled for a size (or a screen) before, stretched until the new
-            // one arrives.
+            // one arrives. Enlarged, it is drawn from its whole image instead,
+            // as bilinear enlarges it, not from a smaller image (code review).
             painter.drawImage(target, scaled_);
         } else {
             DrawWholeImage(painter, target, turns);  // a part has its whole image

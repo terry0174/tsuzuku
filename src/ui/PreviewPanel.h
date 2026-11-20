@@ -404,6 +404,11 @@ private:
     int requested_turns_ = 0;
     QRect requested_part_;
     Interpolation requested_interpolation_ = Interpolation::Bilinear;
+    // The scaling that ran out of memory, not asked for again as the view
+    // moves (the page is drawn from its image); empty when none did.
+    QSize failed_size_;
+    int failed_turns_ = 0;
+    Interpolation failed_interpolation_ = Interpolation::Bilinear;
     Interpolation interpolation_ = Interpolation::Bilinear;
     QTimer interpolation_delay_;  // the interpolation changed: the pages around
     QTimer loading_delay_;
