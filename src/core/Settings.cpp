@@ -24,6 +24,7 @@ const QString kWindowGeometry = QStringLiteral("ui.window_geometry");
 const QString kLogLevel = QStringLiteral("diagnostics.log_level");
 const QString kMaxLogFiles = QStringLiteral("diagnostics.max_log_files");
 const QString kShowDebugOverlay = QStringLiteral("diagnostics.show_debug_overlay");
+const QString kWriteCrashDump = QStringLiteral("diagnostics.write_crash_dump");
 const QString kFontSize = QStringLiteral("ui.font_size");
 const QString kTheme = QStringLiteral("ui.theme");
 const QString kSortKey = QStringLiteral("viewer.sort.key");
@@ -240,6 +241,7 @@ const QList<KnownKey>& KnownKeys()
         {kLogLevel, QStringLiteral("info"), IsLogLevel},
         {kMaxLogFiles, kDefaultMaxLogFiles, IsMaxLogFiles},
         {kShowDebugOverlay, false, IsBool},
+        {kWriteCrashDump, true, IsBool},
         {kFontSize, 0, IsFontSize},
         {kTheme, QStringLiteral("dark"), IsTheme},
         {kSortKey, QStringLiteral("name"), IsSortKey},
@@ -509,6 +511,16 @@ bool Settings::GetShowDebugOverlay() const
 void Settings::SetShowDebugOverlay(bool show)
 {
     SetValueAt(root_, kShowDebugOverlay, show);
+}
+
+bool Settings::GetWriteCrashDump() const
+{
+    return ValidValue(root_, kWriteCrashDump).toBool();
+}
+
+void Settings::SetWriteCrashDump(bool write)
+{
+    SetValueAt(root_, kWriteCrashDump, write);
 }
 
 int Settings::GetFontSize() const

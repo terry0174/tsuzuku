@@ -94,6 +94,10 @@ tsuzuku_add_test(test_SettingSteps
     SOURCES core/test_SettingSteps.cpp
     LIBRARIES tsuzuku_core
 )
+tsuzuku_add_test(test_CrashHandler
+    SOURCES diagnostics/test_CrashHandler.cpp
+    LIBRARIES tsuzuku_core
+)
 tsuzuku_add_test(test_EnvironmentInfo
     SOURCES diagnostics/test_EnvironmentInfo.cpp
     LIBRARIES tsuzuku_core

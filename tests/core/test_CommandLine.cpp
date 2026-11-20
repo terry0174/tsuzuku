@@ -14,6 +14,7 @@ private slots:
     void parse_paths_keepsOrderAndUnicode();
     void parse_screenshot_readsFile();
     void parse_screenshotWithoutFile_fails();
+    void parse_crash_readsTheKindAndIsHidden();
     void parse_helpAndVersion_areReported_data();
     void parse_helpAndVersion_areReported();
     void parse_unknownOption_fails();
@@ -64,6 +65,18 @@ void TestCommandLine::parse_screenshot_readsFile()
     QVERIFY(result.error.isEmpty());
     QCOMPARE(result.options.screenshot_path, QStringLiteral("C:/temp/shot.png"));
     QVERIFY(result.options.paths.isEmpty());
+}
+
+void TestCommandLine::parse_crash_readsTheKindAndIsHidden()
+{
+    // Crashing on purpose, to check the crash dumps (M10).
+    const CommandLineResult result =
+        ParseCommandLine(Arguments({QStringLiteral("--crash"), QStringLiteral("access")}));
+    QVERIFY(result.error.isEmpty());
+    QCOMPARE(result.options.crash, QStringLiteral("access"));
+    QVERIFY(ParseCommandLine(Arguments({})).options.crash.isEmpty());
+    QVERIFY(!CommandLineHelpText().contains(QStringLiteral("--crash")));
+    QVERIFY(!RestartArguments(result.options).contains(QStringLiteral("--crash")));
 }
 
 void TestCommandLine::parse_screenshotWithoutFile_fails()

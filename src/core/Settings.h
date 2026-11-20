@@ -67,6 +67,12 @@ public:
     bool GetShowDebugOverlay() const;
     void SetShowDebugOverlay(bool show);
 
+    // diagnostics.write_crash_dump: a minidump in the log folder when the
+    // program crashes (Windows; docs/milestones/M10-progress-diagnostics.md),
+    // on unless set.
+    bool GetWriteCrashDump() const;
+    void SetWriteCrashDump(bool write);
+
     // ui.font_size: the size of the whole UI in points, 8-32; 0 (the
     // default) keeps the system's size. Setting 0 or less returns to it.
     int GetFontSize() const;

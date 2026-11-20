@@ -44,6 +44,7 @@
 #include "../image/TestImages.h"
 #include "core/AppPaths.h"
 #include "core/Settings.h"
+#include "diagnostics/CrashHandler.h"
 #include "diagnostics/ErrorCenter.h"
 #include "image/ImageLoader.h"
 #include "image/ThumbnailService.h"
@@ -265,6 +266,8 @@ private slots:
     void errorList_countInTheStatusBar_opensTheList();
     void errorList_doubleClick_goesToTheItemOrThePage();
     void errorList_shown_checksTheItemsNotInView();
+    void crashNotice_saysWhereTheDumpIs();
+    void applySettings_crashDumps_startAndStopWritingThem();
 
 private:
     // The Reading History menu as it is when opened (docs/milestones/
@@ -3984,6 +3987,39 @@ void TestMainWindow::errorList_shown_checksTheItemsNotInView()
     QTRY_COMPARE_WITH_TIMEOUT(list->GetCount(), 120, 20000);
     QCOMPARE(list->findChild<QLabel*>(QStringLiteral("summary"))->text(),
              QStringLiteral("120 errors"));
+}
+
+void TestMainWindow::crashNotice_saysWhereTheDumpIs()
+{
+    // The last run crashed (docs/milestones/M10-progress-diagnostics.md,
+    // 當機傾印): told until clicked.
+    MainWindow window(*settings_, paths_);
+    window.ShowCrashNotice(QStringLiteral("tsuzuku-20261120-101010.dmp"));
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    QCOMPARE(Toasts(window).size(), 1);
+    QVERIFY2(Toasts(window).first().contains(QStringLiteral("tsuzuku-20261120-101010.dmp")),
+             qPrintable(Toasts(window).first()));
+}
+
+void TestMainWindow::applySettings_crashDumps_startAndStopWritingThem()
+{
+    // Applied at once: off, the crash handler main() installed goes; on
+    // again, it comes back.
+    MainWindow window(*settings_, paths_);
+#ifdef Q_OS_WIN
+    QVERIFY(CrashHandler::Install(paths_.GetLogDir(), QString()));  // as main() does
+    settings_->SetWriteCrashDump(false);
+    window.ApplySettings();
+    QVERIFY(!CrashHandler::IsInstalled());
+    settings_->SetWriteCrashDump(true);
+    window.ApplySettings();
+    QVERIFY(CrashHandler::IsInstalled());
+    CrashHandler::Uninstall();  // the tests go on without it
+#else
+    settings_->SetWriteCrashDump(false);
+    window.ApplySettings();
+    QVERIFY(!CrashHandler::IsInstalled());
+#endif
 }
 
 }  // namespace tsuzuku

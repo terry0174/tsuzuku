@@ -40,6 +40,7 @@
 #include "core/FileOperations.h"
 #include "core/SettingSteps.h"
 #include "core/Settings.h"
+#include "diagnostics/CrashHandler.h"
 #include "diagnostics/EnvironmentInfo.h"
 #include "diagnostics/LogCategories.h"
 #include "diagnostics/Logger.h"
@@ -140,6 +141,7 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     applied_theme_ = settings_.GetTheme();
     applied_font_size_ = settings_.GetFontSize();
     applied_log_level_ = settings_.GetLogLevel();
+    applied_write_crash_dump_ = settings_.GetWriteCrashDump();
     navigator_.SetSortOptions(settings_.GetSortOptions());
     image_loader_.SetMaxPixels(qint64(settings_.GetMaxImageMegapixels()) * 1'000'000);
     scheduler_ =
@@ -348,6 +350,14 @@ void MainWindow::ShowSettingsResetNotice(const QString& backup_file)
     ShowToast(tr("The settings file could not be read, so the defaults are used. "
                  "The old file was renamed to %1.")
                   .arg(QFileInfo(backup_file).fileName()),
+              true);
+}
+
+void MainWindow::ShowCrashNotice(const QString& dump_name)
+{
+    ShowToast(tr("Tsuzuku crashed the last time it ran. The log and a crash dump (%1) are in "
+                 "the log folder: Help, Open Log Folder.")
+                  .arg(dump_name),
               true);
 }
 
@@ -1967,6 +1977,19 @@ void MainWindow::ApplySettings()
     if (settings_.GetLogLevel() != applied_log_level_) {
         applied_log_level_ = settings_.GetLogLevel();
         Logger::SetLevel(applied_log_level_);
+    }
+    // The crash dumps, on or off from now on (M10).
+    if (settings_.GetWriteCrashDump() != applied_write_crash_dump_) {
+        applied_write_crash_dump_ = settings_.GetWriteCrashDump();
+        if (applied_write_crash_dump_) {
+            QString error;
+            if (!CrashHandler::Install(paths_.GetLogDir(), Logger::GetCurrentFile(),
+                                       CrashHandler::kDumpsKept, &error)) {
+                qCInfo(lcApp).noquote() << "Crash dumps are not written:" << error;
+            }
+        } else {
+            CrashHandler::Uninstall();
+        }
     }
     ScheduleSave();
 }

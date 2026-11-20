@@ -257,7 +257,7 @@ Ctrl+I、Ctrl+E 早已是預設快速鍵（全域，可以在設定中改），M
 - [x] 6. **圖片資訊**：對話框、背景讀取、跟著目前的圖片、複製；選單、右鍵選單與快速鍵（要加的測試：`test_ImageInfoDialog`：測試圖片集中格式、色彩、方向、位元深度、動畫、副檔名不符、讀取失敗與壓縮檔內的圖片；`test_MainWindow`）
 - [x] 7. **錯誤清單**：對話框、跟著目前的位置、各種錯誤、複製、雙擊選取；選單與快速鍵；狀態列的錯誤數（要加的測試：`test_ErrorListDialog`、`test_ErrorCenter`、`test_MainWindow`）
 - [x] 8. **背景的檢查**：錯誤清單開著時產生其餘項目的縮圖、已檢查的數量、關閉或切換位置時停止（要加的測試：`test_ThumbnailService`、`test_ErrorListDialog`）
-- [ ] 9. **當機傾印**：`CrashHandler`、啟動時安裝、`--crash`、保留的數量、下次啟動時的告知、設定（要加的測試：`test_CrashHandler`：以子程序當機的四種方式；`test_CommandLine`；`test_Settings`；`test_SettingsDialog`；`test_MainWindow`）
+- [x] 9. **當機傾印**：`CrashHandler`、啟動時安裝、`--crash`、保留的數量、下次啟動時的告知、設定（要加的測試：`test_CrashHandler`：以子程序當機的四種方式；`test_CommandLine`；`test_Settings`；`test_SettingsDialog`；`test_MainWindow`）
 - [ ] 10. **測試資料**：`make-test-folders.ps1` 的 `history`、`errors`
 - [ ] 11. **文件與翻譯**：project_plan、BUILD.md（分析傾印檔）、roadmap；正體中文翻譯
 - [ ] 12. **階段驗收的準備**：第二階段的交付項目對照表、回歸檢查清單（M7～M9.5 的驗收清單）；交付驗收前執行一次 CI

@@ -63,6 +63,7 @@ private slots:
     void load_preloadPages_checksRange();
     void load_fileOperationsAndNamesInvalidValues_useDefaults();
     void load_showDebugOverlayNotBool_usesDefault();
+    void writeCrashDump_default_isOnAndWhatIsSetIsKept();
     void setters_thenSaveAndLoad_keepTheValues();
     void setters_valuesOutOfRange_areClamped();
 
@@ -770,6 +771,26 @@ void TestSettings::load_fileOperationsAndNamesInvalidValues_useDefaults()
     QVERIFY(settings.GetUseTrash());
     QVERIFY(settings.GetExternalProgram().isEmpty());
     QVERIFY(settings.GetShowFilenames());
+}
+
+void TestSettings::writeCrashDump_default_isOnAndWhatIsSetIsKept()
+{
+    // docs/milestones/M10-progress-diagnostics.md, 當機傾印.
+    {
+        Settings settings(SettingsPath());
+        settings.Load();
+        QVERIFY(settings.GetWriteCrashDump());
+        settings.SetWriteCrashDump(false);
+        QVERIFY(settings.Save());
+    }
+    Settings settings(SettingsPath());
+    settings.Load();
+    QVERIFY(!settings.GetWriteCrashDump());
+    // Not a bool: the default.
+    WriteSettingsFile(R"({"diagnostics": {"write_crash_dump": "no"}})");
+    Settings invalid(SettingsPath());
+    QCOMPARE(invalid.Load().warnings.size(), 1);
+    QVERIFY(invalid.GetWriteCrashDump());
 }
 
 void TestSettings::load_showDebugOverlayNotBool_usesDefault()

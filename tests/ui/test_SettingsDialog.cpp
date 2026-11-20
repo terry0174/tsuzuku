@@ -45,6 +45,7 @@ private slots:
     void fileOperations_changes_areWrittenAndSignalled();
     void advanced_changes_areWrittenAndSignalled();
     void advanced_filenameEncoding_showsAndWritesTheSetting();
+    void advanced_crashDump_isWrittenAndRestored();
     void notes_cachesAndOverlay_sayWhatTheyAreFor();
     void slider_dragging_appliesOnlyOnRelease();
     void slider_keyboard_appliesAtOnce();
@@ -589,6 +590,28 @@ void TestSettingsDialog::advanced_changes_areWrittenAndSignalled()
     Find<QCheckBox>(dialog, "debugOverlayCheck")->setChecked(true);
     QVERIFY(settings_->GetShowDebugOverlay());
     QCOMPARE(changed.count(), 7);
+}
+
+void TestSettingsDialog::advanced_crashDump_isWrittenAndRestored()
+{
+    // docs/milestones/M10-progress-diagnostics.md, 當機傾印: written on
+    // Windows only, and only there the setting is shown.
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+    auto* check = dialog.findChild<QCheckBox*>(QStringLiteral("crashDumpCheck"));
+#ifdef Q_OS_WIN
+    QVERIFY(check != nullptr);
+    QVERIFY(TabPage(dialog, QStringLiteral("A&dvanced"))->isAncestorOf(check));
+    QVERIFY(check->isChecked());
+    QSignalSpy changed(&dialog, &SettingsDialog::SettingsChanged);
+    check->setChecked(false);
+    QVERIFY(!settings_->GetWriteCrashDump());
+    QCOMPARE(changed.count(), 1);
+    Find<QPushButton>(dialog, "advancedDefaults")->click();
+    QVERIFY(check->isChecked());
+    QVERIFY(settings_->GetWriteCrashDump());
+#else
+    QVERIFY(check == nullptr);
+#endif
 }
 
 void TestSettingsDialog::advanced_filenameEncoding_showsAndWritesTheSetting()

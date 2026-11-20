@@ -41,6 +41,8 @@ qt_add_library(tsuzuku_core STATIC
     core/ThemePreference.h
     core/UndoHistory.cpp
     core/UndoHistory.h
+    diagnostics/CrashHandler.cpp
+    diagnostics/CrashHandler.h
     diagnostics/EnvironmentInfo.cpp
     diagnostics/EnvironmentInfo.h
     diagnostics/ErrorCenter.cpp
@@ -127,8 +129,9 @@ target_link_libraries(tsuzuku_core
 )
 target_link_libraries(tsuzuku_core PRIVATE Qt6::Network)  # SingleInstance
 if(WIN32)
-    # Showing items in Explorer (SHOpenFolderAndSelectItems): system libraries.
-    target_link_libraries(tsuzuku_core PRIVATE shell32 ole32)
+    # Showing items in Explorer (SHOpenFolderAndSelectItems), and the crash
+    # dumps (MiniDumpWriteDump): system libraries.
+    target_link_libraries(tsuzuku_core PRIVATE shell32 ole32 dbghelp)
 else()
     # Names in archives that are not UTF-8 (archive/FilenameDecoder): part of
     # the C library on Linux, a system library on macOS.

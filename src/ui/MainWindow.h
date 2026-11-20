@@ -65,6 +65,9 @@ public:
     // Tells the user that the settings file could not be read, so the defaults
     // are used, and where the old file was moved.
     void ShowSettingsResetNotice(const QString& backup_file);
+    // Tells the user that the program crashed the last time, and that the
+    // dump (its name) and the log are in the log folder; until clicked.
+    void ShowCrashNotice(const QString& dump_name);
 
     ContentNavigator& GetNavigator() { return navigator_; }
     FileActions& GetFileActions() { return *file_actions_; }
@@ -349,6 +352,7 @@ private:
     ThemePreference applied_theme_ = ThemePreference::Dark;
     int applied_font_size_ = 0;
     LogLevel applied_log_level_ = LogLevel::Info;
+    bool applied_write_crash_dump_ = true;  // as main() installed the crash handler
     // While the settings are open, the size of the interface font waits for
     // them to close (M6-02): the dialog does not grow while it is chosen.
     bool settings_open_ = false;

@@ -11,7 +11,8 @@ struct CommandLineOptions {
     bool show_help = false;     // -h, --help
     bool show_version = false;  // -v, --version
     QString screenshot_path;    // --screenshot <file> (hidden): save the main window and exit
-    QStringList paths;          // images, folders or archives to open (used from M3)
+    QString crash;  // --crash <kind> (hidden): crash once the window is shown (M10, crash dumps)
+    QStringList paths;  // images, folders or archives to open (used from M3)
 };
 
 struct CommandLineResult {

@@ -694,6 +694,24 @@ QWidget* SettingsDialog::CreateAdvancedPage()
     form->addRow(tr("Log &files kept:"), logs);
     form->addRow(QString(), Note(tr("Takes effect the next time Tsuzuku starts."), page));
 
+    // A minidump when the program crashes (docs/milestones/
+    // M10-progress-diagnostics.md, 當機傾印): written on Windows only.
+    QCheckBox* dumps = nullptr;
+#ifdef Q_OS_WIN
+    dumps = new QCheckBox(tr("Write a crash d&ump when Tsuzuku crashes"), page);
+    dumps->setObjectName(QStringLiteral("crashDumpCheck"));
+    dumps->setChecked(settings_.GetWriteCrashDump());
+    connect(dumps, &QCheckBox::toggled, this, [this](bool write) {
+        settings_.SetWriteCrashDump(write);
+        Changed("diagnostics.write_crash_dump",
+                write ? QStringLiteral("true") : QStringLiteral("false"));
+    });
+    form->addRow(QString(), dumps);
+    form->addRow(QString(), Note(tr("In the log folder, with the log: what was going on when it "
+                                    "crashed, to find out why."),
+                                 page));
+#endif
+
     // The debug overlay (M8), also shown and hidden with its key.
     auto* overlay = new QCheckBox(tr("Show the debug o&verlay"), page);
     overlay->setObjectName(QStringLiteral("debugOverlayCheck"));
@@ -718,13 +736,16 @@ QWidget* SettingsDialog::CreateAdvancedPage()
     align_values_ << LineUp({read, decode, pixels, logs});
 
     connect(AddRestoreButton(page, QStringLiteral("advancedDefaults")), &QPushButton::clicked, this,
-            [read, decode, pixels, level, logs, overlay] {
+            [read, decode, pixels, level, logs, dumps, overlay] {
                 const Settings defaults{QString()};  // never loaded: every value is the default
                 read->SetValue(defaults.GetReadThreadCount());
                 decode->SetValue(defaults.GetThreadCount());
                 pixels->SetValue(defaults.GetMaxImageMegapixels());
                 level->setCurrentIndex(level->findData(static_cast<int>(defaults.GetLogLevel())));
                 logs->SetValue(defaults.GetMaxLogFiles());
+                if (dumps != nullptr) {
+                    dumps->setChecked(defaults.GetWriteCrashDump());
+                }
                 overlay->setChecked(defaults.GetShowDebugOverlay());
             });
     return page;

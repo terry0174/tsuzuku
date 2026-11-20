@@ -13,6 +13,7 @@
 #include "core/Application.h"
 #include "core/CommandLine.h"
 #include "core/SingleInstance.h"
+#include "diagnostics/CrashHandler.h"
 #include "diagnostics/LogCategories.h"
 #include "ui/Appearance.h"
 #include "ui/MainWindow.h"
@@ -74,7 +75,8 @@ int main(int argc, char* argv[])
     std::unique_ptr<tsuzuku::SingleInstance> instance;
     QString instance_warning;  // logged once the log file is open
     if (command_line.error.isEmpty() && !command_line.options.show_help &&
-        !command_line.options.show_version && command_line.options.screenshot_path.isEmpty()) {
+        !command_line.options.show_version && command_line.options.screenshot_path.isEmpty() &&
+        command_line.options.crash.isEmpty()) {
         instance = std::make_unique<tsuzuku::SingleInstance>(
             tsuzuku::SingleInstance::NameFor(application.GetPaths().GetConfigDir()));
         switch (instance->Start(command_line.options.paths)) {
@@ -94,6 +96,23 @@ int main(int argc, char* argv[])
     application.Start();
     if (!instance_warning.isEmpty()) {
         qCWarning(tsuzuku::lcApp).noquote() << instance_warning;
+    }
+    // Crash dumps (docs/milestones/M10-progress-diagnostics.md, 當機傾印): in the
+    // log folder, with the log; the dump of the last crash is told below.
+    const QString log_dir = application.GetPaths().GetLogDir();
+    QString last_crash;  // a screenshot leaves it to the next start
+    if (command_line.options.screenshot_path.isEmpty()) {
+        last_crash = tsuzuku::CrashHandler::TakeLastCrash(log_dir);
+    }
+    if (!last_crash.isEmpty()) {
+        qCInfo(tsuzuku::lcApp).noquote() << "The last run crashed: see" << last_crash;
+    }
+    if (application.GetSettings().GetWriteCrashDump()) {
+        QString error;
+        if (!tsuzuku::CrashHandler::Install(log_dir, application.GetLogFile(),
+                                            tsuzuku::CrashHandler::kDumpsKept, &error)) {
+            qCInfo(tsuzuku::lcApp).noquote() << "Crash dumps are not written:" << error;
+        }
     }
     // Before any window, the message boxes for --help and the like included.
     // The theme first: setting the style resets the fonts of some classes.
@@ -124,6 +143,9 @@ int main(int argc, char* argv[])
     if (!application.GetSettingsBackupFile().isEmpty()) {
         window.ShowSettingsResetNotice(application.GetSettingsBackupFile());
     }
+    if (!last_crash.isEmpty()) {
+        window.ShowCrashNotice(last_crash);
+    }
     if (!command_line.options.screenshot_path.isEmpty()) {
         // Lay out and paint the window with the real style and fonts, but do
         // not show it on the desktop.
@@ -135,6 +157,19 @@ int main(int argc, char* argv[])
         window.OpenLastLocation();
     }
     window.show();
+    if (!command_line.options.crash.isEmpty()) {
+        // Checking the crash dumps: a crash once the window is shown.
+        if (const std::optional<tsuzuku::CrashHandler::CrashKind> kind =
+                tsuzuku::CrashHandler::ParseKind(command_line.options.crash)) {
+            qCWarning(tsuzuku::lcApp).noquote()
+                << "Crashing on purpose (--crash" << command_line.options.crash << ")";
+            QTimer::singleShot(1000, &window, [kind] { tsuzuku::CrashHandler::Crash(*kind); });
+        } else {
+            qCWarning(tsuzuku::lcApp).noquote()
+                << "Unknown --crash" << command_line.options.crash
+                << "(access, stack, abort or exception): not crashing";
+        }
+    }
     // Restarting for the settings (M6.5-01): the window closes as the user
     // would close it (saving where it was), and the new start comes once
     // this one has given up its name, below.

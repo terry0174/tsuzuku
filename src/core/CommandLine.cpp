@@ -16,6 +16,7 @@ struct Parser {
     QCommandLineOption version;
     QCommandLineOption verbose;
     QCommandLineOption screenshot;
+    QCommandLineOption crash;
 
     Parser()
         : help(parser.addHelpOption()),
@@ -26,13 +27,20 @@ struct Parser {
           // Hidden: lets AI tools check the layout without a person looking at the screen.
           screenshot(QStringLiteral("screenshot"),
                      QStringLiteral("Save the main window as a PNG file and exit."),
-                     QStringLiteral("file"))
+                     QStringLiteral("file")),
+          // Hidden: crashes on purpose, to check the crash dumps (M10).
+          crash(QStringLiteral("crash"),
+                QStringLiteral("Crash once the window is shown: access, stack, abort or "
+                               "exception."),
+                QStringLiteral("kind"))
     {
         screenshot.setFlags(QCommandLineOption::HiddenFromHelp);
+        crash.setFlags(QCommandLineOption::HiddenFromHelp);
         parser.setApplicationDescription(
             QCoreApplication::translate("CommandLine", "Tsuzuku manga viewer"));
         parser.addOption(verbose);
         parser.addOption(screenshot);
+        parser.addOption(crash);
         parser.addPositionalArgument(
             QStringLiteral("path"),
             QCoreApplication::translate("CommandLine", "Image, folder or archive to open."),
@@ -54,6 +62,7 @@ CommandLineResult ParseCommandLine(const QStringList& arguments)
     result.options.show_version = p.parser.isSet(p.version);
     result.options.verbose = p.parser.isSet(p.verbose);
     result.options.screenshot_path = p.parser.value(p.screenshot);
+    result.options.crash = p.parser.value(p.crash);
     result.options.paths = p.parser.positionalArguments();
     return result;
 }
