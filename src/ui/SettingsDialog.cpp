@@ -13,6 +13,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
+#include <QRect>
 #include <QSlider>
 #include <QSpinBox>
 #include <QTabWidget>
@@ -98,13 +99,19 @@ public:
     }
 
     // The width the value takes at most, in the current font: the widest
-    // step, or the value shown when it is between the steps.
+    // step, or the value shown when it is between the steps. Measured as
+    // QLabel measures its text for its size hint: where the font's widths
+    // have fractions (Linux), that is a pixel more than the advance at times,
+    // and the value would be wider than the others.
     int ValueWidth() const
     {
         const QFontMetrics metrics = label_->fontMetrics();
-        int widest = metrics.horizontalAdvance(label_->text());
+        const auto width = [&metrics](const QString& text) {
+            return metrics.boundingRect(QRect(0, 0, 2000, 2000), Qt::AlignLeft, text).width();
+        };
+        int widest = width(label_->text());
         for (const int step : steps_) {
-            widest = std::max(widest, metrics.horizontalAdvance(text_(step)));
+            widest = std::max(widest, width(text_(step)));
         }
         return widest;
     }
