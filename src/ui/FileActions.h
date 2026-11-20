@@ -165,8 +165,12 @@ public:
     bool IsBusy() const { return !job_.isNull(); }
 
 signals:
-    // For the status bar.
+    // A hint for the window to show (a toast, docs/milestones/
+    // M9.5-keyboard.md, 提示): what came of an operation.
     void StatusMessage(const QString& message);
+    // An operation going on ("Copying…"): the next of these messages, what
+    // came of it, takes its place.
+    void ProgressMessage(const QString& message);
     // The actions changed a setting (asking before moving to the trash).
     void SettingsChanged();
     // In the preview mode, an image put back in the folder shown by undoing

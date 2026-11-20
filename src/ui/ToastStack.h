@@ -16,17 +16,19 @@ class Toast;
 // M9.5-keyboard.md, 提示): toasts over the bottom-right corner of an anchor
 // widget, in its parent widget, moving nothing; they follow it when it is
 // resized or moved. Several stack up, the newest at the bottom, at most
-// kMaxCount (the oldest goes). A text shown already is not shown again: that
-// one stays in its place and its time starts over. They take the mouse: a
-// click removes one, and the ones above move down.
+// kMaxCount: the oldest timed one goes (not a notice waiting to be read). A
+// text shown already is not shown again: that one stays in its place, its
+// time starts over, and it keeps the longer lifetime of the two. They take
+// the mouse: a click removes one, and the ones above move down.
 class ToastStack : public QObject {
     Q_OBJECT
 
 public:
+    // From the shortest.
     enum class Lifetime {
         Timed,         // a few seconds, then it fades out
         UntilRemoved,  // until Remove(): "Loading…" until the page is shown
-        UntilClicked,  // a notice to read: ClearHints() keeps it
+        UntilClicked,  // a notice to read
     };
 
     static constexpr int kTimedMs = 3000;
@@ -38,8 +40,12 @@ public:
     void Show(const QString& text, Lifetime lifetime = Lifetime::Timed);
     // Nothing when it is not shown.
     void Remove(const QString& text);
-    // The hints of a location left: all but those waiting for a click.
+    // The hints of a location left: the timed ones. "Loading…" is removed by
+    // its page, a notice by a click.
     void ClearHints();
+    // Over the other widgets in their parent again, once one is raised over
+    // the content (the page slider's thumbnails).
+    void Raise();
 
     // Shown (fading out too), the oldest first.
     QStringList GetTexts() const;

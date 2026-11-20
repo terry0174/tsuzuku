@@ -30,6 +30,7 @@ constexpr int kFadeMs = 200;
 // The widest a text is laid out, in average characters of the font: about
 // half the room of a window, for a name to be read.
 constexpr int kMaxTextChars = 48;
+constexpr int kMinTextChars = 12;
 
 }  // namespace
 
@@ -84,8 +85,10 @@ public:
     void Fit(int max_width)
     {
         ensurePolished();  // the font of the style sheet
-        const int limit = QFontMetrics(font()).averageCharWidth() * kMaxTextChars;
-        const int width = std::min(max_width, limit + 2 * kPaddingX);
+        const int average = QFontMetrics(font()).averageCharWidth();
+        // Not narrower than a few words, even in a very small window.
+        const int width = std::clamp(max_width, average * kMinTextChars + 2 * kPaddingX,
+                                     average * kMaxTextChars + 2 * kPaddingX);
         QTextLayout layout;
         const QSizeF text = LayOut(layout, std::max(1, width - 2 * kPaddingX));
         setFixedSize(int(std::ceil(text.width())) + 2 * kPaddingX,
@@ -183,7 +186,8 @@ void ToastStack::Show(const QString& text, Lifetime lifetime)
         return;
     }
     if (Toast* shown = Find(text)) {
-        shown->Start(lifetime, timed_ms_);  // not twice: in its place, its time over
+        // Not twice: in its place, its time over, the longer lifetime.
+        shown->Start(std::max(shown->GetLifetime(), lifetime), timed_ms_);
         return;
     }
     auto* toast = new Toast(text, anchor_->parentWidget());
@@ -195,7 +199,11 @@ void ToastStack::Show(const QString& text, Lifetime lifetime)
     connect(toast, &QObject::destroyed, this, [this, toast] { toasts_.removeOne(toast); });
     toasts_.append(toast);
     while (toasts_.size() > kMaxCount) {
-        Drop(toasts_.first());
+        // The oldest timed one; one that stays only if all of them do.
+        const auto timed = std::find_if(toasts_.cbegin(), toasts_.cend(), [](const Toast* shown) {
+            return shown->GetLifetime() == Lifetime::Timed;
+        });
+        Drop(timed != toasts_.cend() ? *timed : toasts_.first());
     }
     Layout();
     toast->show();
@@ -214,9 +222,16 @@ void ToastStack::ClearHints()
 {
     const QList<Toast*> toasts = toasts_;
     for (Toast* toast : toasts) {
-        if (toast->GetLifetime() != Lifetime::UntilClicked) {
+        if (toast->GetLifetime() == Lifetime::Timed) {
             Drop(toast);
         }
+    }
+}
+
+void ToastStack::Raise()
+{
+    for (Toast* toast : toasts_) {
+        toast->raise();
     }
 }
 

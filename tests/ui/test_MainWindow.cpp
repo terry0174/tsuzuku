@@ -48,6 +48,7 @@
 #include "ui/Appearance.h"
 #include "ui/DebugOverlay.h"
 #include "ui/ElidedLabel.h"
+#include "ui/FileActions.h"
 #include "ui/MainWindow.h"
 #include "ui/PageSliderPreview.h"
 #include "ui/PreviewPanel.h"
@@ -144,6 +145,8 @@ private slots:
     void thumbnailMode_noFolderOpen_folderItemsAreDisabled();
     void toasts_lastFolderHint_keepsTheStatusBarAndGoesWithTheFolder();
     void toasts_previewMode_showTheFolderGoneToAndTheEnds();
+    void toasts_fileOperationGoingOn_givesWayToWhatCameOfIt();
+    void toasts_sliderThumbnails_doNotCoverThem();
     void goMenu_eachMode_hasItsFolderItems();
     void previewMode_nextFolderCannotBeOpened_showsWhyInTheThumbnails();
     void previewMode_leavingAPageInAnArchive_selectsIt();
@@ -1332,6 +1335,42 @@ void TestMainWindow::toasts_previewMode_showTheFolderGoneToAndTheEnds()
     QVERIFY(views.contains(toast->geometry()));
     QVERIFY(views.right() - toast->geometry().right() < 40);
     QVERIFY(views.bottom() - toast->geometry().bottom() < 40);
+}
+
+void TestMainWindow::toasts_fileOperationGoingOn_givesWayToWhatCameOfIt()
+{
+    // "Copying…" is in the way once it is over, as the status bar's message
+    // was replaced: the next of the file operations' takes its place.
+    MainWindow window(*settings_, paths_);
+    FileActions* actions = &window.GetFileActions();
+    emit actions->ProgressMessage(QStringLiteral("Copying \"a.png\"…"));
+    QCOMPARE(Toasts(window), QStringList{QStringLiteral("Copying \"a.png\"…")});
+    emit actions->ProgressMessage(QStringLiteral("Copying \"b.png\"…"));
+    QCOMPARE(Toasts(window), QStringList{QStringLiteral("Copying \"b.png\"…")});
+    emit actions->StatusMessage(QStringLiteral("Copied \"b.png\""));
+    QCOMPARE(Toasts(window), QStringList{QStringLiteral("Copied \"b.png\"")});
+    emit actions->StatusMessage(QStringLiteral("Cut \"c.png\""));  // other hints stack
+    QCOMPARE(Toasts(window),
+             (QStringList{QStringLiteral("Copied \"b.png\""), QStringLiteral("Cut \"c.png\"")}));
+}
+
+void TestMainWindow::toasts_sliderThumbnails_doNotCoverThem()
+{
+    // The thumbnails over the bottom of the page (the keys or a drag) are
+    // raised: the toasts at the bottom-right stay on top of them.
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png"),
+                         QStringLiteral("003.png"), QStringLiteral("004.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterPreviewIn(window, album, 0);
+    window.ShowSettingsResetNotice(QStringLiteral("C:/data/settings.json.bad-20261120-101010"));
+    QTest::keyClick(Preview(window), Qt::Key_G, Qt::ControlModifier);
+    QVERIFY(SliderThumbnails(window)->isVisible());
+    QWidget* toast = window.findChild<ToastStack*>()->GetToasts().first();
+    const QObjectList& siblings = toast->parentWidget()->children();
+    QCOMPARE(SliderThumbnails(window)->parentWidget(), toast->parentWidget());
+    QVERIFY(siblings.indexOf(toast) > siblings.indexOf(SliderThumbnails(window)));
 }
 
 void TestMainWindow::thumbnailMode_noFolderOpen_folderItemsAreDisabled()

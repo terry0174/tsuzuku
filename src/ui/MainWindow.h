@@ -64,6 +64,7 @@ public:
     void ShowSettingsResetNotice(const QString& backup_file);
 
     ContentNavigator& GetNavigator() { return navigator_; }
+    FileActions& GetFileActions() { return *file_actions_; }
 
     // The load errors of the current location: the images whose thumbnails
     // failed. Cleared when the location changes or is refreshed.
@@ -266,6 +267,7 @@ private:
 
     QStackedWidget* views_ = nullptr;
     ToastStack* toasts_ = nullptr;  // over the bottom-right of the views
+    QString file_progress_;         // the toast of a file operation going on
     ThumbnailPanel* thumbnails_ = nullptr;
     PreviewPanel* preview_ = nullptr;
     QToolBar* toolbar_ = nullptr;

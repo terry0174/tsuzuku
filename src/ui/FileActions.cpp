@@ -759,7 +759,7 @@ void FileActions::CopyImage()
     const VfsPath path = node->path;
     const QString name = node->name;
     const int generation = ++copy_generation_;
-    emit StatusMessage(tr("Copying \"%1\"…").arg(name));
+    emit ProgressMessage(tr("Copying \"%1\"…").arg(name));
     // Read on a reading thread, then decoded on a decoding one (as the
     // thumbnails are), ahead of the thumbnails.
     const ImageLoader& loader = loader_;

@@ -62,8 +62,6 @@ namespace {
 // Size of a new window, before the user has resized it.
 constexpr QSize kDefaultSize(1200, 800);
 
-// How long a message stays in the status bar.
-
 // How long after a change of the settings they are saved: changes in a row,
 // such as Ctrl+wheel, are saved once.
 constexpr int kSaveDelayMs = 500;
@@ -187,8 +185,19 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     file_actions_ = std::make_unique<FileActions>(*thumbnails_, navigator_, settings_, *shell_,
                                                   *file_clipboard_, *file_actions_ui_,
                                                   image_loader_, *scheduler_, shortcuts_, this);
-    connect(file_actions_.get(), &FileActions::StatusMessage, this,
-            [this](const QString& message) { ShowToast(message); });
+    // A file operation going on ("Copying…") gives way to the next of its
+    // messages, what came of it, as the status bar's message was replaced.
+    connect(file_actions_.get(), &FileActions::ProgressMessage, this,
+            [this](const QString& message) {
+                toasts_->Remove(file_progress_);
+                file_progress_ = message;
+                ShowToast(message);
+            });
+    connect(file_actions_.get(), &FileActions::StatusMessage, this, [this](const QString& message) {
+        toasts_->Remove(file_progress_);
+        file_progress_.clear();
+        ShowToast(message);
+    });
     connect(file_actions_.get(), &FileActions::SettingsChanged, this, &MainWindow::ScheduleSave);
     // An image put back by undoing its deletion, in the preview mode: shown.
     connect(file_actions_.get(), &FileActions::ImageRestored, preview_, &PreviewPanel::ShowPage);
@@ -1050,6 +1059,7 @@ void MainWindow::ShowSliderThumbnails(int index)
     slider_thumbnails_->SetPages(preview_->GetPages(), index);
     slider_thumbnails_->raise();
     slider_thumbnails_->show();
+    toasts_->Raise();  // the hints over them
 }
 
 void MainWindow::StartGoingToPage()

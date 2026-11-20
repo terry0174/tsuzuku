@@ -155,6 +155,7 @@ private slots:
     void copyImage_currentImage_putsTheDecodedImageOnTheClipboard();
     void copyImage_brokenImage_saysWhyInTheStatusBar();
     void copyImage_currentNotSelected_isDisabled();
+    void copyImage_copying_isToldAsGoingOn();
     void copyImage_text_isCopyToClipboard();
     void inArchive_actions_onlyShowAndCopyImage();
     void inArchive_selectionChanged_doesNotLookAtTheArchiveAgain();
@@ -1203,6 +1204,22 @@ void TestFileActions::copyImage_brokenImage_saysWhyInTheStatusBar()
     QTRY_VERIFY(!status.isEmpty() &&
                 status.last().first().toString().startsWith(QLatin1String("Cannot copy")));
     QVERIFY(ui_.clipboard.isNull());
+}
+
+void TestFileActions::copyImage_copying_isToldAsGoingOn()
+{
+    // "Copying…" goes on until its outcome: the window shows that in its
+    // place (docs/milestones/M9.5-keyboard.md, 提示).
+    NavigateAndWait();
+    Select({1});  // 01.png
+    QSignalSpy progress(actions_.get(), &FileActions::ProgressMessage);
+    QSignalSpy status(actions_.get(), &FileActions::StatusMessage);
+    actions_->CopyImage();
+    QCOMPARE(progress.count(), 1);
+    QCOMPARE(progress.first().first().toString(), QStringLiteral("Copying \"01.png\"…"));
+    QTRY_VERIFY(!status.isEmpty());
+    QCOMPARE(status.count(), 1);
+    QCOMPARE(status.first().first().toString(), QStringLiteral("Copied \"01.png\""));
 }
 
 void TestFileActions::copyImage_currentNotSelected_isDisabled()

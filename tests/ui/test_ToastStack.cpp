@@ -20,10 +20,12 @@ private slots:
     void show_several_stackTheNewestAtTheBottom();
     void show_sameText_isNotShownTwiceAndStartsItsTimeOver();
     void show_moreThanTheMaximum_dropsTheOldest();
+    void show_moreThanTheMaximum_keepsTheOnesThatStay();
+    void show_sameTextAnotherLifetime_keepsTheLonger();
     void show_longText_wrapsWithinTheAnchor();
     void show_timed_goesAwayAfterItsTime();
     void show_untilRemoved_staysUntilRemoved();
-    void clearHints_keepsTheOnesWaitingForAClick();
+    void clearHints_dropsTheTimedOnes();
     void click_removesItAndTheOnesAboveMoveDown();
     void anchorResized_movesThem();
 
@@ -105,6 +107,40 @@ void TestToastStack::show_moreThanTheMaximum_dropsTheOldest()
     QCOMPARE(stack.GetToasts().size(), ToastStack::kMaxCount);
 }
 
+void TestToastStack::show_moreThanTheMaximum_keepsTheOnesThatStay()
+{
+    // A notice waiting to be read, or "Loading…", is not pushed out by hints:
+    // the oldest timed one goes.
+    ToastStack stack(anchor_);
+    stack.Show(QStringLiteral("The settings file could not be read"),
+               ToastStack::Lifetime::UntilClicked);
+    stack.Show(QStringLiteral("Loading…"), ToastStack::Lifetime::UntilRemoved);
+    QStringList texts{QStringLiteral("The settings file could not be read"),
+                      QStringLiteral("Loading…")};
+    for (int i = 1; i <= ToastStack::kMaxCount; ++i) {
+        stack.Show(QString::number(i));
+        texts << QString::number(i);
+    }
+    texts.removeAll(QStringLiteral("1"));
+    texts.removeAll(QStringLiteral("2"));
+    QCOMPARE(stack.GetTexts(), texts);
+}
+
+void TestToastStack::show_sameTextAnotherLifetime_keepsTheLonger()
+{
+    ToastStack stack(anchor_);
+    stack.SetTimedMs(100);
+    stack.Show(QStringLiteral("Loading…"), ToastStack::Lifetime::UntilRemoved);
+    stack.Show(QStringLiteral("Loading…"));
+    QCOMPARE(stack.GetRemainingMs(QStringLiteral("Loading…")), -1);  // not timed
+    stack.ClearHints();
+    QCOMPARE(stack.GetTexts(), QStringList{QStringLiteral("Loading…")});
+    stack.Show(QStringLiteral("Copied"));
+    stack.Show(QStringLiteral("Copied"), ToastStack::Lifetime::UntilClicked);
+    stack.ClearHints();
+    QCOMPARE(stack.GetTexts(), (QStringList{QStringLiteral("Loading…"), QStringLiteral("Copied")}));
+}
+
 void TestToastStack::show_longText_wrapsWithinTheAnchor()
 {
     // A long name, with spaces or without: in lines, not wider than the
@@ -142,16 +178,18 @@ void TestToastStack::show_untilRemoved_staysUntilRemoved()
     QVERIFY(stack.GetTexts().isEmpty());
 }
 
-void TestToastStack::clearHints_keepsTheOnesWaitingForAClick()
+void TestToastStack::clearHints_dropsTheTimedOnes()
 {
-    // Another location: the hints of the one left go; a notice to read stays.
+    // Another location: the hints of the one left go. A notice to read stays,
+    // and so does "Loading…": its page removes it when shown.
     ToastStack stack(anchor_);
     stack.Show(QStringLiteral("The settings file could not be read"),
                ToastStack::Lifetime::UntilClicked);
     stack.Show(QStringLiteral("This is the last folder"));
     stack.Show(QStringLiteral("Loading…"), ToastStack::Lifetime::UntilRemoved);
     stack.ClearHints();
-    QCOMPARE(stack.GetTexts(), QStringList{QStringLiteral("The settings file could not be read")});
+    QCOMPARE(stack.GetTexts(), (QStringList{QStringLiteral("The settings file could not be read"),
+                                            QStringLiteral("Loading…")}));
 }
 
 void TestToastStack::click_removesItAndTheOnesAboveMoveDown()
