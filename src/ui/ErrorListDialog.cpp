@@ -202,18 +202,8 @@ ErrorListDialog::Row ErrorListDialog::RowOf(const LoadError& error) const
     row.message = Detail(error);
     row.order = order_.value(error.path, static_cast<int>(order_.size()));
     QStringList details{tr("Path: %1").arg(error.path.ToDisplayString()),
-                        tr("Reason: %1").arg(row.reason)};
-    switch (error.stage) {
-        case LoadError::Stage::Read:
-            details << tr("Stage: reading");
-            break;
-        case LoadError::Stage::Decode:
-            details << tr("Stage: decoding");
-            break;
-        case LoadError::Stage::Scale:
-            details << tr("Stage: scaling");
-            break;
-    }
+                        tr("Reason: %1").arg(row.reason),
+                        tr("Stage: %1").arg(StageText(error.stage))};
     if (!error.detected_format.isEmpty()) {
         details << tr("Format: %1").arg(error.detected_format);
     }

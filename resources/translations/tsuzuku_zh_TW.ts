@@ -28,7 +28,7 @@
     </message>
     <message>
         <location filename="../../src/ui/ErrorText.cpp" line="15"/>
-        <location filename="../../src/ui/ErrorText.cpp" line="80"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="93"/>
         <source>Access denied</source>
         <translation>拒絕存取</translation>
     </message>
@@ -44,13 +44,13 @@
     </message>
     <message>
         <location filename="../../src/ui/ErrorText.cpp" line="21"/>
-        <location filename="../../src/ui/ErrorText.cpp" line="86"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="99"/>
         <source>Not supported yet</source>
         <translation>尚未支援</translation>
     </message>
     <message>
         <location filename="../../src/ui/ErrorText.cpp" line="23"/>
-        <location filename="../../src/ui/ErrorText.cpp" line="91"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="104"/>
         <source>Corrupt archive</source>
         <translation>壓縮檔損毀</translation>
     </message>
@@ -107,52 +107,67 @@
     </message>
     <message>
         <location filename="../../src/ui/ErrorText.cpp" line="78"/>
+        <source>Reading</source>
+        <translation>讀取</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/ErrorText.cpp" line="80"/>
+        <source>Decoding</source>
+        <translation>解碼</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/ErrorText.cpp" line="82"/>
+        <source>Scaling</source>
+        <translation>縮放</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/ErrorText.cpp" line="91"/>
         <source>Not found</source>
         <translation>找不到</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="82"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="95"/>
         <source>Not a folder</source>
         <translation>不是資料夾</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="87"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="100"/>
         <source>Archive format not supported (%1)</source>
         <translation>不支援的壓縮檔格式（%1）</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="93"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="106"/>
         <source>Too large</source>
         <translation>太大</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="101"/>
-        <location filename="../../src/ui/ErrorText.cpp" line="115"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="114"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="128"/>
         <source>Cannot read</source>
         <translation>無法讀取</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="110"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="123"/>
         <source>This is the top level: there are no folders beside it</source>
         <translation>這是最上層，沒有同一層的資料夾</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="113"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="126"/>
         <source>Cannot list the folder above: %1</source>
         <translation>無法列出上一層：%1</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="117"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="130"/>
         <source>This folder is no longer in the folder above</source>
         <translation>目前的資料夾已不在上一層</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="120"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="133"/>
         <source>This is the last folder</source>
         <translation>這是最後一個資料夾</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="121"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="134"/>
         <source>This is the first folder</source>
         <translation>這是第一個資料夾</translation>
     </message>
@@ -391,25 +406,25 @@
     <name>tsuzuku::ErrorListDialog</name>
     <message>
         <location filename="../../src/ui/ErrorListDialog.cpp" line="51"/>
-        <location filename="../../src/ui/ErrorListDialog.cpp" line="153"/>
+        <location filename="../../src/ui/ErrorListDialog.cpp" line="157"/>
         <source>Name</source>
         <translation>名稱</translation>
     </message>
     <message>
         <location filename="../../src/ui/ErrorListDialog.cpp" line="51"/>
-        <location filename="../../src/ui/ErrorListDialog.cpp" line="153"/>
+        <location filename="../../src/ui/ErrorListDialog.cpp" line="157"/>
         <source>Reason</source>
         <translation>原因</translation>
     </message>
     <message>
         <location filename="../../src/ui/ErrorListDialog.cpp" line="51"/>
-        <location filename="../../src/ui/ErrorListDialog.cpp" line="153"/>
+        <location filename="../../src/ui/ErrorListDialog.cpp" line="157"/>
         <source>Format and decoder</source>
         <translation>格式與解碼器</translation>
     </message>
     <message>
         <location filename="../../src/ui/ErrorListDialog.cpp" line="51"/>
-        <location filename="../../src/ui/ErrorListDialog.cpp" line="153"/>
+        <location filename="../../src/ui/ErrorListDialog.cpp" line="157"/>
         <source>Message</source>
         <translation>訊息</translation>
     </message>
@@ -424,92 +439,82 @@
         <translation>關閉</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorListDialog.cpp" line="121"/>
-        <location filename="../../src/ui/ErrorListDialog.cpp" line="138"/>
-        <location filename="../../src/ui/ErrorListDialog.cpp" line="191"/>
+        <location filename="../../src/ui/ErrorListDialog.cpp" line="123"/>
+        <location filename="../../src/ui/ErrorListDialog.cpp" line="140"/>
+        <location filename="../../src/ui/ErrorListDialog.cpp" line="204"/>
         <source>Path: %1</source>
         <translation>路徑：%1</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorListDialog.cpp" line="122"/>
-        <location filename="../../src/ui/ErrorListDialog.cpp" line="139"/>
-        <location filename="../../src/ui/ErrorListDialog.cpp" line="192"/>
+        <location filename="../../src/ui/ErrorListDialog.cpp" line="124"/>
+        <location filename="../../src/ui/ErrorListDialog.cpp" line="141"/>
+        <location filename="../../src/ui/ErrorListDialog.cpp" line="205"/>
         <source>Reason: %1</source>
         <translation>原因：%1</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorListDialog.cpp" line="122"/>
-        <location filename="../../src/ui/ErrorListDialog.cpp" line="211"/>
+        <location filename="../../src/ui/ErrorListDialog.cpp" line="124"/>
+        <location filename="../../src/ui/ErrorListDialog.cpp" line="214"/>
         <source>Message: %1</source>
         <translation>訊息：%1</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorListDialog.cpp" line="134"/>
+        <location filename="../../src/ui/ErrorListDialog.cpp" line="136"/>
         <source>The name cannot be decoded as %1</source>
         <translation>檔名無法以 %1 解碼</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorListDialog.cpp" line="140"/>
+        <location filename="../../src/ui/ErrorListDialog.cpp" line="142"/>
         <source>Bytes as stored: %1</source>
         <translation>原始的位元組：%1</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorListDialog.cpp" line="153"/>
+        <location filename="../../src/ui/ErrorListDialog.cpp" line="157"/>
         <source>Path</source>
         <translation>路徑</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorListDialog.cpp" line="195"/>
-        <source>Stage: reading</source>
-        <translation>階段：讀取</translation>
+        <location filename="../../src/ui/ErrorListDialog.cpp" line="206"/>
+        <source>Stage: %1</source>
+        <translation>階段：%1</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorListDialog.cpp" line="198"/>
-        <source>Stage: decoding</source>
-        <translation>階段：解碼</translation>
-    </message>
-    <message>
-        <location filename="../../src/ui/ErrorListDialog.cpp" line="201"/>
-        <source>Stage: scaling</source>
-        <translation>階段：縮放</translation>
-    </message>
-    <message>
-        <location filename="../../src/ui/ErrorListDialog.cpp" line="205"/>
+        <location filename="../../src/ui/ErrorListDialog.cpp" line="208"/>
         <source>Format: %1</source>
         <translation>格式：%1</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorListDialog.cpp" line="208"/>
+        <location filename="../../src/ui/ErrorListDialog.cpp" line="211"/>
         <source>Decoder: %1</source>
         <translation>解碼器：%1</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorListDialog.cpp" line="234"/>
+        <location filename="../../src/ui/ErrorListDialog.cpp" line="258"/>
         <source>Error List</source>
         <translation>錯誤清單</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorListDialog.cpp" line="235"/>
+        <location filename="../../src/ui/ErrorListDialog.cpp" line="259"/>
         <source>Error List - %1</source>
         <translation>錯誤清單 - %1</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorListDialog.cpp" line="278"/>
+        <location filename="../../src/ui/ErrorListDialog.cpp" line="295"/>
         <source>No errors</source>
         <translation>沒有錯誤</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorListDialog.cpp" line="279"/>
+        <location filename="../../src/ui/ErrorListDialog.cpp" line="296"/>
         <source>%1 error</source>
         <translation>%1 個錯誤</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorListDialog.cpp" line="279"/>
+        <location filename="../../src/ui/ErrorListDialog.cpp" line="296"/>
         <source>%1 errors</source>
         <translation>%1 個錯誤</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorListDialog.cpp" line="282"/>
+        <location filename="../../src/ui/ErrorListDialog.cpp" line="299"/>
         <source>%1 (checked %2 of %3 items)</source>
         <translation>%1（已檢查 %2 / %3 個項目）</translation>
     </message>
@@ -1074,167 +1079,152 @@
         <translation>%1，已轉為 sRGB</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ImageInfoDialog.cpp" line="73"/>
-        <source>Reading</source>
-        <translation>讀取</translation>
-    </message>
-    <message>
-        <location filename="../../src/ui/ImageInfoDialog.cpp" line="75"/>
-        <source>Decoding</source>
-        <translation>解碼</translation>
-    </message>
-    <message>
-        <location filename="../../src/ui/ImageInfoDialog.cpp" line="77"/>
-        <source>Scaling</source>
-        <translation>縮放</translation>
-    </message>
-    <message>
-        <location filename="../../src/ui/ImageInfoDialog.cpp" line="96"/>
+        <location filename="../../src/ui/ImageInfoDialog.cpp" line="83"/>
         <source>&amp;Copy</source>
         <translation>複製(&amp;C)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ImageInfoDialog.cpp" line="98"/>
+        <location filename="../../src/ui/ImageInfoDialog.cpp" line="85"/>
         <source>Close</source>
         <translation>關閉</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ImageInfoDialog.cpp" line="136"/>
+        <location filename="../../src/ui/ImageInfoDialog.cpp" line="130"/>
         <source>The current item is not an image</source>
         <translation>目前的項目不是圖片</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ImageInfoDialog.cpp" line="140"/>
+        <location filename="../../src/ui/ImageInfoDialog.cpp" line="134"/>
         <source>%1: %2</source>
         <translation>%1：%2</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ImageInfoDialog.cpp" line="143"/>
+        <location filename="../../src/ui/ImageInfoDialog.cpp" line="137"/>
         <source>Warnings:</source>
         <translation>警告：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ImageInfoDialog.cpp" line="173"/>
+        <location filename="../../src/ui/ImageInfoDialog.cpp" line="167"/>
         <source>Format</source>
         <translation>格式</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ImageInfoDialog.cpp" line="175"/>
+        <location filename="../../src/ui/ImageInfoDialog.cpp" line="169"/>
         <source>%1 (the extension is .%2)</source>
         <translation>%1（副檔名是 .%2）</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ImageInfoDialog.cpp" line="176"/>
+        <location filename="../../src/ui/ImageInfoDialog.cpp" line="170"/>
         <source>Size</source>
         <translation>尺寸</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ImageInfoDialog.cpp" line="177"/>
+        <location filename="../../src/ui/ImageInfoDialog.cpp" line="171"/>
         <source>%1 × %2 pixels</source>
         <translation>%1 × %2 像素</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ImageInfoDialog.cpp" line="179"/>
+        <location filename="../../src/ui/ImageInfoDialog.cpp" line="173"/>
         <source>Frames</source>
         <translation>影格數</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ImageInfoDialog.cpp" line="181"/>
+        <location filename="../../src/ui/ImageInfoDialog.cpp" line="175"/>
         <source>Bit depth</source>
         <translation>位元深度</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ImageInfoDialog.cpp" line="181"/>
+        <location filename="../../src/ui/ImageInfoDialog.cpp" line="175"/>
         <source>%1 bits per channel</source>
         <translation>每個色版 %1 位元</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ImageInfoDialog.cpp" line="182"/>
+        <location filename="../../src/ui/ImageInfoDialog.cpp" line="176"/>
         <source>Colours</source>
         <translation>色彩</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ImageInfoDialog.cpp" line="183"/>
+        <location filename="../../src/ui/ImageInfoDialog.cpp" line="177"/>
         <source>Orientation</source>
         <translation>方向</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ImageInfoDialog.cpp" line="184"/>
+        <location filename="../../src/ui/ImageInfoDialog.cpp" line="178"/>
         <source>Decoder</source>
         <translation>解碼器</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ImageInfoDialog.cpp" line="185"/>
+        <location filename="../../src/ui/ImageInfoDialog.cpp" line="179"/>
         <source>Time</source>
         <translation>耗時</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ImageInfoDialog.cpp" line="185"/>
+        <location filename="../../src/ui/ImageInfoDialog.cpp" line="179"/>
         <source>Read %1 ms, decode %2 ms</source>
         <translation>讀取 %1 ms、解碼 %2 ms</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ImageInfoDialog.cpp" line="192"/>
+        <location filename="../../src/ui/ImageInfoDialog.cpp" line="186"/>
         <source>Error</source>
         <translation>錯誤</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ImageInfoDialog.cpp" line="193"/>
+        <location filename="../../src/ui/ImageInfoDialog.cpp" line="187"/>
         <source>Stage</source>
         <translation>階段</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ImageInfoDialog.cpp" line="195"/>
+        <location filename="../../src/ui/ImageInfoDialog.cpp" line="189"/>
         <source>Format and decoder</source>
         <translation>格式與解碼器</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ImageInfoDialog.cpp" line="198"/>
+        <location filename="../../src/ui/ImageInfoDialog.cpp" line="192"/>
         <source>Message</source>
         <translation>訊息</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ImageInfoDialog.cpp" line="209"/>
+        <location filename="../../src/ui/ImageInfoDialog.cpp" line="203"/>
         <source>Image Information</source>
         <translation>圖片資訊</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ImageInfoDialog.cpp" line="213"/>
+        <location filename="../../src/ui/ImageInfoDialog.cpp" line="207"/>
         <source>Image Information - %1</source>
         <translation>圖片資訊 - %1</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ImageInfoDialog.cpp" line="214"/>
+        <location filename="../../src/ui/ImageInfoDialog.cpp" line="208"/>
         <source>Name</source>
         <translation>名稱</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ImageInfoDialog.cpp" line="215"/>
+        <location filename="../../src/ui/ImageInfoDialog.cpp" line="209"/>
         <source>Location</source>
         <translation>位置</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ImageInfoDialog.cpp" line="218"/>
+        <location filename="../../src/ui/ImageInfoDialog.cpp" line="212"/>
         <source>File size</source>
         <translation>檔案大小</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ImageInfoDialog.cpp" line="218"/>
+        <location filename="../../src/ui/ImageInfoDialog.cpp" line="212"/>
         <source>%1 (%2 bytes)</source>
         <translation>%1（%2 位元組）</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ImageInfoDialog.cpp" line="223"/>
+        <location filename="../../src/ui/ImageInfoDialog.cpp" line="217"/>
         <source>Modified</source>
         <translation>修改日期</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ImageInfoDialog.cpp" line="229"/>
+        <location filename="../../src/ui/ImageInfoDialog.cpp" line="223"/>
         <source>Loading…</source>
         <translation>讀取中…</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ImageInfoDialog.cpp" line="252"/>
+        <location filename="../../src/ui/ImageInfoDialog.cpp" line="246"/>
         <source>Warnings</source>
         <translation>警告</translation>
     </message>

@@ -243,7 +243,7 @@ void TestErrorListDialog::select_row_showsEverythingAboutIt()
     const QString text = details->toPlainText();
     for (const QString& part :
          {QStringLiteral("Path: ") + Item(QStringLiteral("003.jpg")).path.ToDisplayString(),
-          QStringLiteral("Reason: Corrupt file"), QStringLiteral("Stage: decoding"),
+          QStringLiteral("Reason: Corrupt file"), QStringLiteral("Stage: Decoding"),
           QStringLiteral("Format: JPEG"), QStringLiteral("Decoder: libjpeg-turbo 3.2.1"),
           QStringLiteral("Message: Premature end of JPEG file")}) {
         QVERIFY2(text.contains(part), qPrintable(text));

@@ -71,6 +71,19 @@ QString Detail(const LoadError& error)
     return error.read_error ? error.read_error->detail : error.message;
 }
 
+QString StageText(LoadError::Stage stage)
+{
+    switch (stage) {
+        case LoadError::Stage::Read:
+            return QCoreApplication::translate("ErrorText", "Reading");
+        case LoadError::Stage::Decode:
+            return QCoreApplication::translate("ErrorText", "Decoding");
+        case LoadError::Stage::Scale:
+            return QCoreApplication::translate("ErrorText", "Scaling");
+    }
+    return QString();
+}
+
 QString ListingErrorText(const VfsError& error)
 {
     switch (error.kind) {

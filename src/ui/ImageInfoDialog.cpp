@@ -66,19 +66,6 @@ QString ColoursText(const LoadedImage& image)
     return image.color_converted ? ImageInfoDialog::tr("%1, converted to sRGB").arg(text) : text;
 }
 
-QString StageText(LoadError::Stage stage)
-{
-    switch (stage) {
-        case LoadError::Stage::Read:
-            return ImageInfoDialog::tr("Reading");
-        case LoadError::Stage::Decode:
-            return ImageInfoDialog::tr("Decoding");
-        case LoadError::Stage::Scale:
-            return ImageInfoDialog::tr("Scaling");
-    }
-    return QString();
-}
-
 }  // namespace
 
 ImageInfoDialog::ImageInfoDialog(const ImageLoader& loader, TaskScheduler& scheduler,

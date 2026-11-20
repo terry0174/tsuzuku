@@ -38,6 +38,7 @@ private slots:
     void reasonText_readFailure_namesWhyItWasNotRead();
     void formatAndDecoder_whatIsKnown_isJoined();
     void detail_failure_isTheLibrarysOrTheSystemsMessage();
+    void stageText_eachStage_namesIt();
 };
 
 void TestErrorText::reasonText_decodeFailure_namesTheReason_data()
@@ -112,6 +113,14 @@ void TestErrorText::detail_failure_isTheLibrarysOrTheSystemsMessage()
     QCOMPARE(Detail(ReadFailure(VfsError::Kind::AccessDenied, QStringLiteral("Access is denied."))),
              QStringLiteral("Access is denied."));
     QCOMPARE(Detail(ReadFailure(VfsError::Kind::NotFound)), QString());
+}
+
+void TestErrorText::stageText_eachStage_namesIt()
+{
+    // The image information and the error list say it alike.
+    QCOMPARE(StageText(LoadError::Stage::Read), QStringLiteral("Reading"));
+    QCOMPARE(StageText(LoadError::Stage::Decode), QStringLiteral("Decoding"));
+    QCOMPARE(StageText(LoadError::Stage::Scale), QStringLiteral("Scaling"));
 }
 
 void TestErrorText::siblingNotFoundText_eachFailure_saysWhy()

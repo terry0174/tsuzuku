@@ -24,6 +24,9 @@ QString FormatAndDecoder(const LoadError& error);
 // English as in the log; empty when there is none.
 QString Detail(const LoadError& error);
 
+// The stage it failed in, e.g. "Decoding".
+QString StageText(LoadError::Stage stage);
+
 // Why a folder or archive cannot be listed, e.g. "Access denied": the
 // thumbnail view's message, and why the folders beside cannot be gone to.
 QString ListingErrorText(const VfsError& error);
