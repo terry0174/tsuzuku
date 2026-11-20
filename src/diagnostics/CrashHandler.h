@@ -39,6 +39,14 @@ public:
     static void Uninstall();
     static bool IsInstalled();
 
+    // Puts the handler of the unhandled exceptions back where another module
+    // replaced it (M10-02): Windows keeps one for a process, and some modules
+    // loaded into it set their own, which end the program without a dump; the
+    // input method Weasel does when a window gets the focus. The name of the
+    // module that had replaced it, or empty when it was in place or is not
+    // installed. Any thread; the handler also does it itself each second.
+    static QString Reinstall();
+
     // The name of the dump the last crash wrote in dump_dir, told once: the
     // next start says so. Empty when there was none.
     static QString TakeLastCrash(const QString& dump_dir);

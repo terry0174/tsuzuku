@@ -63,9 +63,25 @@
 #include "ui/ToastStack.h"
 #include "utils/TaskScheduler.h"
 
+#ifdef Q_OS_WIN
+// From kernel32, as windows.h declares it: windows.h itself is not included,
+// its macros would rename helpers here (CreateFile()).
+struct _EXCEPTION_POINTERS;
+extern "C" __declspec(dllimport) long(__stdcall* __stdcall SetUnhandledExceptionFilter(
+    long(__stdcall* filter)(_EXCEPTION_POINTERS*)))(_EXCEPTION_POINTERS*);
+#endif
+
 namespace tsuzuku {
 
 namespace {
+
+#ifdef Q_OS_WIN
+// Another module's filter for the unhandled exceptions (M10-02); never called.
+long __stdcall OtherModulesFilter(_EXCEPTION_POINTERS* /*exception*/)
+{
+    return 0;
+}
+#endif
 
 // Answers the question to restart as told, and records the settings it named.
 class RestartAnswering : public MainWindow {
@@ -269,6 +285,9 @@ private slots:
     void errorList_backInAFolderChecked_listsItsErrorsAgain();
     void crashNotice_saysWhereTheDumpIs();
     void applySettings_crashDumps_startAndStopWritingThem();
+#ifdef Q_OS_WIN
+    void crashHandler_replacedAsTheWindowGetsTheFocus_isPutBack();
+#endif
 
 private:
     // The Reading History menu as it is when opened (docs/milestones/
@@ -4047,6 +4066,29 @@ void TestMainWindow::applySettings_crashDumps_startAndStopWritingThem()
     QVERIFY(!CrashHandler::IsInstalled());
 #endif
 }
+
+#ifdef Q_OS_WIN
+void TestMainWindow::crashHandler_replacedAsTheWindowGetsTheFocus_isPutBack()
+{
+    // M10-02: the input method Weasel sets its own filter for the unhandled
+    // exceptions when a window gets the focus, and the crashes ended the
+    // program without a dump. The window puts the handler back at once
+    // (CrashHandler itself within a second).
+    MainWindow window(*settings_, paths_);
+    window.resize(400, 300);
+    QVERIFY(CrashHandler::Install(paths_.GetLogDir(), QString()));  // as main() does
+    SetUnhandledExceptionFilter(OtherModulesFilter);
+
+    window.show();
+    window.activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(&window));
+    QCoreApplication::processEvents();
+
+    const QString replaced_by = CrashHandler::Reinstall();
+    CrashHandler::Uninstall();  // the tests go on without it
+    QVERIFY2(replaced_by.isEmpty(), qPrintable(replaced_by));
+}
+#endif
 
 }  // namespace tsuzuku
 

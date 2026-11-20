@@ -228,6 +228,11 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     connect(error_list_, &ErrorListDialog::CountChanged, this, &MainWindow::OnErrorCountChanged);
     connect(error_list_, &ErrorListDialog::ItemActivated, this, &MainWindow::ShowErrorItem);
     connect(error_list_, &ErrorListDialog::ShownChanged, this, &MainWindow::UpdateErrorCheck);
+    // The input method Weasel sets its own handler for the unhandled
+    // exceptions when a window gets the focus (M10-02): the crash handler is
+    // put back right after, not up to a second later.
+    connect(qGuiApp, &QGuiApplication::focusWindowChanged, this,
+            [this] { QTimer::singleShot(0, this, &MainWindow::KeepCrashHandler); });
     connect(thumbnail_service_.get(), &ThumbnailService::CheckProgress, error_list_,
             &ErrorListDialog::SetProgress);
 
@@ -351,6 +356,16 @@ void MainWindow::ShowSettingsResetNotice(const QString& backup_file)
                  "The old file was renamed to %1.")
                   .arg(QFileInfo(backup_file).fileName()),
               true);
+}
+
+void MainWindow::KeepCrashHandler()
+{
+    const QString module = CrashHandler::Reinstall();
+    if (!module.isEmpty() && !crash_handler_replaced_by_.contains(module)) {
+        crash_handler_replaced_by_.insert(module);
+        qCInfo(lcApp).noquote() << "Another module had replaced the crash handler, which is back:"
+                                << module;
+    }
 }
 
 void MainWindow::ShowCrashNotice(const QString& dump_name)

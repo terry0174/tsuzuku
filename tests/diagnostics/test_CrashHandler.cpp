@@ -31,6 +31,14 @@ namespace {
 
 std::atomic<bool> g_crash_at_exit{false};
 
+// What another module's filter may do, the input method Weasel's for one
+// (M10-02): end the program, without a dump.
+LONG WINAPI EndQuietly(EXCEPTION_POINTERS* /*exception*/)
+{
+    TerminateProcess(GetCurrentProcess(), 77);
+    return EXCEPTION_EXECUTE_HANDLER;
+}
+
 // A TLS callback of the program: ExitProcess() calls it once Windows has
 // ended the other threads, the dump thread too, as it calls the libraries
 // to end and destroy their static objects. Windows ignores an exception
@@ -59,7 +67,8 @@ namespace tsuzuku {
 namespace {
 
 // The child process of the tests: crashes as asked, with the handler
-// installed, its dumps and log in dir; "at-exit" while the process ends
+// installed, its dumps and log in dir; "at-exit" while the process ends,
+// "replaced" by an access violation once another module has set its filter
 // (Windows).
 int CrashChild(const QString& kind, const QString& dir)
 {
@@ -69,10 +78,14 @@ int CrashChild(const QString& kind, const QString& dir)
 #endif
 #ifdef Q_OS_WIN
     const bool at_exit = kind == QLatin1String("at-exit");
+    const bool replaced = kind == QLatin1String("replaced");
 #else
     const bool at_exit = false;
+    const bool replaced = false;
 #endif
-    const std::optional<CrashHandler::CrashKind> crash = CrashHandler::ParseKind(kind);
+    const std::optional<CrashHandler::CrashKind> crash =
+        replaced ? std::optional(CrashHandler::CrashKind::AccessViolation)
+                 : CrashHandler::ParseKind(kind);
     if (!crash && !at_exit) {
         return 2;
     }
@@ -90,6 +103,19 @@ int CrashChild(const QString& kind, const QString& dir)
         g_crash_at_exit = true;
         ExitProcess(0);
     }
+    if (replaced) {
+        SetUnhandledExceptionFilter(EndQuietly);
+        // Until the handler is back: a look puts EndQuietly() in its place,
+        // and it back again.
+        for (int i = 0; i < 100; ++i) {
+            Sleep(50);
+            const LPTOP_LEVEL_EXCEPTION_FILTER current = SetUnhandledExceptionFilter(EndQuietly);
+            if (current != EndQuietly) {
+                SetUnhandledExceptionFilter(current);
+                break;
+            }
+        }
+    }
 #endif
     CrashHandler::Crash(*crash);
 }
@@ -106,6 +132,8 @@ private slots:
     void crash_eachKind_leavesADumpAndALastLogLine_data();
     void crash_eachKind_leavesADumpAndALastLogLine();
     void crash_whileTheProcessEnds_endsAtOnce();
+    void crash_afterAnotherModuleSetItsFilter_stillWritesTheDump();
+    void reinstall_replacedByAnotherModule_putsItBackAndNamesIt();
     void install_moreDumpsThanKept_deletesTheOldest();
     void install_again_isFineAndUninstallUndoesIt();
 #else
@@ -216,6 +244,43 @@ void TestCrashHandler::crash_whileTheProcessEnds_endsAtOnce()
     // Ended by the handler, with its code for a pure virtual function called.
     QCOMPARE(quint32(child.exitCode()), quint32(0xE0000003));
     QVERIFY2(timer.elapsed() < 30'000, qPrintable(QString::number(timer.elapsed())));
+}
+
+void TestCrashHandler::crash_afterAnotherModuleSetItsFilter_stillWritesTheDump()
+{
+    // M10-02: the input method Weasel sets its own filter when a window gets
+    // the focus, which ended the program without a dump. The handler is put
+    // back within a second.
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    QProcess child;
+    child.start(QCoreApplication::applicationFilePath(),
+                {QStringLiteral("--crash-child"), QStringLiteral("replaced"), dir.path()});
+    QVERIFY(child.waitForFinished(60'000));
+
+    QCOMPARE(quint32(child.exitCode()), quint32(0xC0000005));  // not 77, EndQuietly()'s
+    QCOMPARE(QDir(dir.path()).entryList({QStringLiteral("tsuzuku-*.dmp")}, QDir::Files).size(), 1);
+}
+
+void TestCrashHandler::reinstall_replacedByAnotherModule_putsItBackAndNamesIt()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    QVERIFY(CrashHandler::Install(dir.path(), QString()));
+    QVERIFY(CrashHandler::Reinstall().isEmpty());  // in place
+
+    SetUnhandledExceptionFilter(EndQuietly);
+    const QString module = CrashHandler::Reinstall();
+
+    // EndQuietly() is in this program.
+    QCOMPARE(module, QFileInfo(QCoreApplication::applicationFilePath()).fileName());
+    const LPTOP_LEVEL_EXCEPTION_FILTER handler = SetUnhandledExceptionFilter(EndQuietly);
+    QVERIFY(handler != EndQuietly);
+    SetUnhandledExceptionFilter(handler);
+    CrashHandler::Uninstall();
+    SetUnhandledExceptionFilter(EndQuietly);
+    QVERIFY(CrashHandler::Reinstall().isEmpty());  // not installed: left as it is
+    QCOMPARE(SetUnhandledExceptionFilter(nullptr), EndQuietly);
 }
 
 void TestCrashHandler::install_moreDumpsThanKept_deletesTheOldest()

@@ -59,6 +59,9 @@ constexpr DWORD kTerminateCode = 0xE0000002;
 constexpr DWORD kPureCallCode = 0xE0000003;
 constexpr DWORD kInvalidParameterCode = 0xE0000004;
 constexpr DWORD kCppExceptionCode = 0xE06D7363;  // what MSVC throws C++ exceptions as
+// How often the dump thread puts the handler back where another module
+// replaced it (CrashHandler::Reinstall()).
+constexpr DWORD kKeepInstalledMs = 1000;
 
 // Everything the crash needs, made before it: nothing is allocated then.
 struct State {
@@ -72,7 +75,7 @@ struct State {
     const char* reason = "";
     std::atomic<bool> crashing{false};
     std::atomic<bool> stopping{false};
-    bool installed = false;
+    std::atomic<bool> installed{false};
     LPTOP_LEVEL_EXCEPTION_FILTER previous_filter = nullptr;
     void(__cdecl* previous_abort)(int) = nullptr;
     std::terminate_handler previous_terminate = nullptr;
@@ -195,9 +198,16 @@ void WriteDumpAndLog()
     }
 }
 
+LONG WINAPI OnUnhandledException(EXCEPTION_POINTERS* exception);
+
+// Writes the dump when asked. Until then, puts the handler back each
+// kKeepInstalledMs where another module replaced it: some set theirs, and
+// end the program without a dump (M10-02).
 DWORD WINAPI DumpThread(LPVOID /*parameter*/)
 {
-    WaitForSingleObject(g_state.request, INFINITE);
+    while (WaitForSingleObject(g_state.request, kKeepInstalledMs) == WAIT_TIMEOUT) {
+        SetUnhandledExceptionFilter(OnUnhandledException);
+    }
     if (!g_state.stopping.load()) {
         WriteDumpAndLog();
         SetEvent(g_state.done);
@@ -348,6 +358,14 @@ bool CrashHandler::Install(const QString& dump_dir, const QString& log_file, int
 void CrashHandler::Uninstall()
 {
 #ifdef Q_OS_WIN
+    // The thread first: it would put the handler back.
+    if (g_state.thread != nullptr) {
+        g_state.stopping = true;
+        SetEvent(g_state.request);
+        WaitForSingleObject(g_state.thread, INFINITE);
+        CloseHandle(g_state.thread);
+        g_state.thread = nullptr;
+    }
     if (g_state.installed) {
         SetUnhandledExceptionFilter(g_state.previous_filter);
         signal(SIGABRT, g_state.previous_abort);
@@ -357,19 +375,37 @@ void CrashHandler::Uninstall()
         _set_abort_behavior(g_state.previous_abort_behavior, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
         g_state.installed = false;
     }
-    if (g_state.thread != nullptr) {
-        g_state.stopping = true;
-        SetEvent(g_state.request);
-        WaitForSingleObject(g_state.thread, INFINITE);
-        CloseHandle(g_state.thread);
-        g_state.thread = nullptr;
-    }
     for (HANDLE* event : {&g_state.request, &g_state.done}) {
         if (*event != nullptr) {
             CloseHandle(*event);
             *event = nullptr;
         }
     }
+#endif
+}
+
+QString CrashHandler::Reinstall()
+{
+#ifdef Q_OS_WIN
+    if (!g_state.installed) {
+        return QString();
+    }
+    const LPTOP_LEVEL_EXCEPTION_FILTER previous = SetUnhandledExceptionFilter(OnUnhandledException);
+    if (previous == OnUnhandledException) {
+        return QString();
+    }
+    HMODULE module = nullptr;
+    wchar_t path[MAX_PATH];
+    if (previous != nullptr &&
+        GetModuleHandleExW(
+            GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+            reinterpret_cast<LPCWSTR>(previous), &module) &&
+        GetModuleFileNameW(module, path, MAX_PATH) > 0) {
+        return QFileInfo(QString::fromWCharArray(path)).fileName();
+    }
+    return QStringLiteral("an unknown module");
+#else
+    return QString();
 #endif
 }
 

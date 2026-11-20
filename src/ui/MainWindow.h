@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QMainWindow>
+#include <QSet>
 #include <QTimer>
 
 #include <memory>
@@ -198,6 +199,9 @@ private:
     // A row of the error list was double-clicked: its item selected, or in
     // the preview mode its page shown when it is one.
     void ShowErrorItem(const VfsPath& path);
+    // Puts the crash handler back where another module replaced it, and logs
+    // each such module once (CrashHandler::Reinstall(), M10-02).
+    void KeepCrashHandler();
     // The Reading History menu (docs/milestones/M10-progress-diagnostics.md,
     // 圖 4), made again each time it opens: the entries, newest first, with
     // the page read to, and the item that clears them.
@@ -352,7 +356,8 @@ private:
     ThemePreference applied_theme_ = ThemePreference::Dark;
     int applied_font_size_ = 0;
     LogLevel applied_log_level_ = LogLevel::Info;
-    bool applied_write_crash_dump_ = true;  // as main() installed the crash handler
+    bool applied_write_crash_dump_ = true;     // as main() installed the crash handler
+    QSet<QString> crash_handler_replaced_by_;  // the modules logged (KeepCrashHandler())
     // While the settings are open, the size of the interface font waits for
     // them to close (M6-02): the dialog does not grow while it is chosen.
     bool settings_open_ = false;
