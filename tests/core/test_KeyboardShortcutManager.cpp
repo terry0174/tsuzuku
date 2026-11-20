@@ -14,6 +14,7 @@ class TestKeyboardShortcutManager : public QObject {
 private slots:
     void defaults_noSettings_followProjectPlan();
     void defaults_fileManagement_followExplorer();
+    void defaults_newFolder_followsExplorer();
     void defaults_everyContext_haveNoConflicts();
     void names_toAndFromText_roundTrip();
     void getConflicts_sameContext_isReported();
@@ -91,11 +92,20 @@ void TestKeyboardShortcutManager::defaults_noSettings_followProjectPlan()
              Keys("Ctrl+Left"));
     QCOMPARE(manager.GetShortcut(KeyContext::ReadingMode, KeyAction::PageUp), Keys("Shift+Space"));
     QCOMPARE(manager.GetShortcut(KeyContext::ReadingMode, KeyAction::GoToPage), Keys("Ctrl+G"));
-    QCOMPARE(manager.GetAllShortcuts(KeyContext::Global).size(), std::size_t{24});
+    // M10-03: the new folder (Ctrl+Shift+N) too.
+    QCOMPARE(manager.GetAllShortcuts(KeyContext::Global).size(), std::size_t{25});
     // M7 (project_plan v2.26): Space, Shift+Space, Down, Up and Tab too.
     QCOMPARE(manager.GetAllShortcuts(KeyContext::PreviewMode).size(), std::size_t{22});
     QCOMPARE(manager.GetAllShortcuts(KeyContext::ThumbnailMode).size(), std::size_t{10});
     QCOMPARE(manager.GetAllShortcuts(KeyContext::ReadingMode).size(), std::size_t{10});
+}
+
+void TestKeyboardShortcutManager::defaults_newFolder_followsExplorer()
+{
+    // M10-03.
+    const KeyboardShortcutManager manager;
+    QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::NewFolder), Keys("Ctrl+Shift+N"));
+    QCOMPARE(KeyActionName(KeyAction::NewFolder), QStringLiteral("new_folder"));
 }
 
 void TestKeyboardShortcutManager::defaults_everyContext_haveNoConflicts()

@@ -31,6 +31,7 @@ const QList<std::pair<KeyContext, QList<KeyAction>>>& ListedActions()
           KeyAction::ShowInExplorer,
           KeyAction::MoveToTrash,
           KeyAction::Rename,
+          KeyAction::NewFolder,
           KeyAction::Settings,
           KeyAction::Quit,
           KeyAction::Undo,
@@ -226,6 +227,8 @@ QString ShortcutsPage::ActionText(KeyAction action)
             return tr("Delete");
         case KeyAction::Rename:
             return tr("Rename");
+        case KeyAction::NewFolder:
+            return tr("New Folder");
         case KeyAction::NextImage:
             return tr("Next Page");
         case KeyAction::PreviousImage:

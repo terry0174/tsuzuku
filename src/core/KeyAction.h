@@ -35,6 +35,7 @@ enum class KeyAction {
     OpenExternally,
     MoveToTrash,
     Rename,
+    NewFolder,
 
     // Preview mode (some also in reading mode). The next and previous page
     // and folder, whatever the reading direction (docs/milestones/

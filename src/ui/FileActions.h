@@ -153,6 +153,10 @@ public:
     void DeleteSelected();
     // Edits the name of the only selected item in its cell.
     void RenameSelected();
+    // Makes a folder in the folder shown (docs/milestones/
+    // M10-progress-diagnostics.md, 新增資料夾), then lists it again with the
+    // folder selected and its name being edited.
+    void NewFolder();
     // Puts the selected items on the clipboard, to be moved or copied.
     void CutSelected();
     void CopySelected();

@@ -169,6 +169,11 @@ private slots:
     void rename_confirmed_renamesTheFileAndSelectsIt();
     void rename_nameTaken_saysWhyAndKeepsTheName();
     void rename_whileAnotherRuns_isRefused();
+    void newFolder_inAFolder_makesItSelectsItAndEditsItsName();
+    void newFolder_nameTaken_takesTheNextNumber();
+    void newFolder_enabled_onlyInAFolderOfTheFileSystem();
+    void newFolder_cannotBeMade_saysWhy();
+    void undo_newFolder_movesItToTheTrash();
     void cutCopyPaste_enabled_followTheSelectionAndTheClipboard();
     void copy_putsTheSelectedFilesOnTheClipboard();
     void cut_putsThemOnTheClipboardCutAndFaint();
@@ -316,6 +321,86 @@ void TestFileActions::rename_nameTaken_saysWhyAndKeepsTheName()
     QCOMPARE(ui_.rename_failures[0].first, QStringLiteral("02.png"));
     QVERIFY(ui_.rename_failures[0].second.contains(QLatin1String("03.png")));
     QVERIFY(QFileInfo::exists(Data(QStringLiteral("02.png"))));
+}
+
+void TestFileActions::newFolder_inAFolder_makesItSelectsItAndEditsItsName()
+{
+    // docs/milestones/M10-progress-diagnostics.md, 新增資料夾 (M10-03): as
+    // the file managers do.
+    NavigateAndWait();
+    window_->show();
+    QVERIFY(QTest::qWaitForWindowActive(window_.get()));
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+
+    Action("action_global_new_folder")->trigger();
+
+    QVERIFY(ready.wait());
+    QVERIFY(QFileInfo(Data(QStringLiteral("New folder"))).isDir());
+    QCOMPARE(SelectedNames(), QStringList{QStringLiteral("New folder")});
+    QLineEdit* editor = panel_->findChild<QLineEdit*>(QStringLiteral("nameEdit"));
+    QVERIFY(editor != nullptr);
+    QTRY_VERIFY(editor->hasFocus());
+    QCOMPARE(editor->text(), QStringLiteral("New folder"));
+    QTest::keyClicks(editor, QStringLiteral("Vol 2"));  // keyClicks() types ASCII only
+    QTest::keyClick(editor, Qt::Key_Return);
+    QVERIFY(ready.wait());
+    QVERIFY(QFileInfo(Data(QStringLiteral("Vol 2"))).isDir());
+    QVERIFY(!QFileInfo::exists(Data(QStringLiteral("New folder"))));
+    QVERIFY(ui_.rename_failures.isEmpty());
+}
+
+void TestFileActions::newFolder_nameTaken_takesTheNextNumber()
+{
+    QVERIFY(QDir().mkpath(Data(QStringLiteral("New folder"))));
+    NavigateAndWait();
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+
+    actions_->NewFolder();
+
+    QVERIFY(ready.wait());
+    QVERIFY(QFileInfo(Data(QStringLiteral("New folder (2)"))).isDir());
+    QCOMPARE(SelectedNames(), QStringList{QStringLiteral("New folder (2)")});
+}
+
+void TestFileActions::newFolder_enabled_onlyInAFolderOfTheFileSystem()
+{
+    QAction* new_folder = Action("action_global_new_folder");
+    QVERIFY(new_folder != nullptr);
+    QVERIFY(!new_folder->isEnabled());  // nothing shown yet
+    NavigateAndWait();
+    QVERIFY(new_folder->isEnabled());
+    Select({});
+    QVERIFY(new_folder->isEnabled());  // whatever is selected
+
+    // Not in an archive (M6-R2), nor in the preview mode.
+    NavigateAndWait(VfsPath{WriteArchive(), QString()});
+    QVERIFY(!new_folder->isEnabled());
+    actions_->NewFolder();
+    NavigateAndWait();
+    actions_->SetPreviewMode(true);
+    QVERIFY(!new_folder->isEnabled());
+    actions_->SetPreviewMode(false);
+    QVERIFY(new_folder->isEnabled());
+    QVERIFY(!QFileInfo::exists(Data(QStringLiteral("New folder"))));
+}
+
+void TestFileActions::newFolder_cannotBeMade_saysWhy()
+{
+    // The folder shown was deleted in Explorer.
+    QVERIFY(QDir().mkpath(Data(QStringLiteral("gone"))));
+    NavigateAndWait(VfsPath{Data(QStringLiteral("gone")), QString()});
+    QVERIFY(QDir(Data(QStringLiteral("gone"))).removeRecursively());
+    QSignalSpy messages(actions_.get(), &FileActions::StatusMessage);
+    QTest::ignoreMessage(QtWarningMsg,
+                         QRegularExpression(QStringLiteral("Cannot create a folder")));
+
+    actions_->NewFolder();
+
+    QCOMPARE(messages.count(), 1);
+    QVERIFY2(
+        messages.first().first().toString().startsWith(QLatin1String("Cannot create a folder: ")),
+        qPrintable(messages.first().first().toString()));
+    QVERIFY(!Action("action_global_undo")->isEnabled());
 }
 
 void TestFileActions::rename_whileAnotherRuns_isRefused()
@@ -586,6 +671,22 @@ void TestFileActions::undo_copy_movesTheCopiesToTheTrash()
     QVERIFY(!QFileInfo::exists(Data(QStringLiteral("a.png"))));
     QCOMPARE(shell_.trashed, QStringList{Data(QStringLiteral("a.png"))});
     QVERIFY(QFileInfo::exists(Other(QStringLiteral("a.png"))));
+}
+
+void TestFileActions::undo_newFolder_movesItToTheTrash()
+{
+    // To the trash, as a copy undone: it may hold something by now.
+    NavigateAndWait();
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    actions_->NewFolder();
+    QVERIFY(ready.wait());
+    QCOMPARE(Action("action_global_undo")->text(), QStringLiteral("&Undo New Folder"));
+
+    UndoAndWait();
+
+    QVERIFY(!QFileInfo::exists(Data(QStringLiteral("New folder"))));
+    QCOMPARE(shell_.trashed, QStringList{Data(QStringLiteral("New folder"))});
+    QVERIFY(!Action("action_global_undo")->isEnabled());
 }
 
 void TestFileActions::undo_move_movesThemBack()

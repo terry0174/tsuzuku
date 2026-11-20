@@ -780,12 +780,14 @@ void MainWindow::CreateMenus()
     file_menu->addAction(file_actions_->GetAction(KeyAction::OpenExternally));
     file_menu->addAction(file_actions_->GetAction(KeyAction::ShowInExplorer));
     file_menu->addSeparator();
+    file_menu->addAction(file_actions_->GetAction(KeyAction::NewFolder));  // M10-03
     file_menu->addAction(file_actions_->GetAction(KeyAction::MoveToTrash));
     file_menu->addAction(file_actions_->GetAction(KeyAction::Rename));
     file_menu->addAction(image_info_action_);  // docs/milestones/M10-progress-diagnostics.md, 圖 4
     // The preview mode works on the image shown: there is nothing to open
     // with another program or rename (docs/milestones/M7-preview-mode.md, 圖 7).
     thumbnail_only_ << file_actions_->GetAction(KeyAction::OpenExternally)
+                    << file_actions_->GetAction(KeyAction::NewFolder)
                     << file_actions_->GetAction(KeyAction::Rename);
     file_menu->addSeparator();
     file_menu->addAction(settings_action_);
@@ -1713,6 +1715,8 @@ QMenu* MainWindow::CreateContextMenu(bool on_item)
     }
     menu->addAction(file_actions_->GetAction(KeyAction::Paste));
     menu->addAction(file_actions_->GetAction(KeyAction::Undo));
+    menu->addSeparator();
+    menu->addAction(file_actions_->GetAction(KeyAction::NewFolder));  // M10-03
     menu->addSeparator();
     QMenu* sizes = menu->addMenu(tr("&Thumbnail Size"));
     sizes->addAction(thumbnails_->GetAction(KeyAction::IncreaseSize));

@@ -139,6 +139,7 @@ private slots:
     void menus_fileAndEdit_haveTheFileOperations();
     void contextMenu_forItems_hasTheItemActions();
     void contextMenu_forEmptySpace_hasTheViewActions();
+    void contextMenu_forEmptySpace_makesANewFolder();
     void locationField_deleteKey_isNotTheDeleteShortcut();
     void locationField_changedDeleteShortcut_isNotTheDeleteShortcut();
     void locationField_cutCopyPaste_editTheText();
@@ -916,6 +917,25 @@ void TestMainWindow::contextMenu_forEmptySpace_hasTheViewActions()
     }
     QVERIFY(submenus.contains(QStringLiteral("actionThumbnailSize200")));
     QVERIFY(submenus.contains(QStringLiteral("actionSortByName")));
+}
+
+void TestMainWindow::contextMenu_forEmptySpace_makesANewFolder()
+{
+    // M10-03: in the folder shown, not for the items.
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png")});
+    MainWindow window(*settings_, paths_);
+    NavigateAndWait(window, album);
+    const std::unique_ptr<QMenu> empty_space(window.CreateContextMenu(false));
+    const std::unique_ptr<QMenu> items(window.CreateContextMenu(true));
+    QAction* new_folder = Action(window, "action_global_new_folder");
+    QVERIFY(empty_space->actions().contains(new_folder));
+    QVERIFY(!items->actions().contains(new_folder));
+    QCOMPARE(new_folder->shortcut(), QKeySequence(QStringLiteral("Ctrl+Shift+N")));
+
+    new_folder->trigger();
+
+    QTRY_VERIFY(QFileInfo(album + QStringLiteral("/New folder")).isDir());
 }
 
 void TestMainWindow::locationField_deleteKey_isNotTheDeleteShortcut()
@@ -2437,14 +2457,15 @@ void TestMainWindow::menus_thumbnailMode_showItsItemsOnly()
 {
     // docs/milestones/M7-preview-mode.md, 圖 7: the modes and the full screen
     // are new; the preview mode's items are not shown. The image information
-    // since M10 (docs/milestones/M10-progress-diagnostics.md, 圖 4).
+    // and the new folder since M10 (docs/milestones/
+    // M10-progress-diagnostics.md, 圖 4, M10-03).
     MainWindow window(*settings_, paths_);
-    QCOMPARE(
-        ShownItems(Menu(window, "menuFile")),
-        (QStringList{
-            "action_global_open_file", "action_global_open_folder", "action_global_open_externally",
-            "action_global_show_in_explorer", "action_global_move_to_trash", "action_global_rename",
-            "action_global_show_image_info", "action_global_settings", "action_global_quit"}));
+    QCOMPARE(ShownItems(Menu(window, "menuFile")),
+             (QStringList{"action_global_open_file", "action_global_open_folder",
+                          "action_global_open_externally", "action_global_show_in_explorer",
+                          "action_global_new_folder", "action_global_move_to_trash",
+                          "action_global_rename", "action_global_show_image_info",
+                          "action_global_settings", "action_global_quit"}));
     QCOMPARE(ShownItems(Menu(window, "menuEdit")),
              (QStringList{"action_global_undo", "action_global_cut", "action_global_copy",
                           "action_global_paste", "action_global_copy_image",

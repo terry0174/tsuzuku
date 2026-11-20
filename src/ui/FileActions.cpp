@@ -91,6 +91,8 @@ QString UndoText(const UndoEntry* entry)
             return FileActions::tr("&Undo Copy");
         case UndoEntry::Kind::Move:
             return FileActions::tr("&Undo Move");
+        case UndoEntry::Kind::NewFolder:
+            return FileActions::tr("&Undo New Folder");
     }
     return FileActions::tr("&Undo");
 }
@@ -378,6 +380,7 @@ FileActions::FileActions(ThumbnailPanel& panel, ContentNavigator& navigator, Set
     make(KeyAction::Undo, &FileActions::Undo);
     make(KeyAction::MoveToTrash, &FileActions::DeleteSelected);
     make(KeyAction::Rename, &FileActions::RenameSelected)->setText(tr("Re&name"));
+    make(KeyAction::NewFolder, &FileActions::NewFolder)->setText(tr("Ne&w Folder"));
     OnSettingsChanged();
     // After the editor has closed: the view is closing it when the name comes.
     connect(&panel_, &ThumbnailPanel::RenameRequested, this,
@@ -467,7 +470,7 @@ void FileActions::UpdateActions()
         const bool page = preview_page_.has_value();
         const bool in_archive = page && !preview_page_->path.inner.isEmpty();
         for (const KeyAction kind : {KeyAction::OpenExternally, KeyAction::Cut, KeyAction::Copy,
-                                     KeyAction::Paste, KeyAction::Rename}) {
+                                     KeyAction::Paste, KeyAction::Rename, KeyAction::NewFolder}) {
             actions_[kind]->setEnabled(false);
         }
         actions_[KeyAction::ShowInExplorer]->setEnabled(page);
@@ -490,6 +493,7 @@ void FileActions::UpdateActions()
     actions_[KeyAction::MoveToTrash]->setEnabled(selected && free);
     actions_[KeyAction::Rename]->setEnabled(selected && free &&
                                             panel_.GetSelectionSummary().count == 1);
+    actions_[KeyAction::NewFolder]->setEnabled(free && CanPasteHere());
     actions_[KeyAction::Undo]->setEnabled(free && undo_.CanUndo());
 }
 
@@ -816,6 +820,30 @@ void FileActions::RenameSelected()
     if (!preview_ && !IsBusy()) {
         panel_.EditSelectedName();
     }
+}
+
+void FileActions::NewFolder()
+{
+    if (preview_ || IsBusy() || !CanPasteHere()) {
+        return;
+    }
+    const CreateFolderResult made =
+        operations_.CreateFolder(navigator_.GetLocation().host, tr("New folder"));
+    if (made.path.isEmpty()) {
+        emit StatusMessage(tr("Cannot create a folder: %1").arg(made.reason));
+        return;
+    }
+    undo_.AddNewFolder(made.path);
+    UpdateActions();
+    // As the file managers do: selected, its name being edited.
+    navigator_.Refresh(VfsPath{made.path, QString()});
+    connect(
+        &navigator_, &ContentNavigator::ItemsReady, this,
+        [this, path = made.path] {
+            panel_.SelectItems({path});
+            panel_.EditSelectedName();
+        },
+        Qt::SingleShotConnection);
 }
 
 void FileActions::Rename(const VfsPath& path, const QString& old_name, const QString& name)
