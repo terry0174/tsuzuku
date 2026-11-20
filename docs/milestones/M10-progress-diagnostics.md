@@ -448,6 +448,7 @@ project_plan「第二階段：初步完成預覽模式與 ZIP 支援」的 9 項
 |------|------|------|
 | 2026-11-20 | `1d56a41`（交付前） | 失敗：macOS 3 個、Linux 4 個、Windows 1 個測試；Format、Fuzz 通過（[執行紀錄](https://github.com/terry0174/tsuzuku/actions/runs/44707121496)） |
 | 2026-11-20 | `48cbca4`（修正後） | 通過：Windows、macOS、Linux、Fuzz、Format（[執行紀錄](https://github.com/terry0174/tsuzuku/actions/runs/44712782771)） |
+| 2026-11-20 | main `f699a48`（M10 合併後的最終程式） | 通過：Windows、macOS、Linux、Fuzz、Format（[執行紀錄](https://github.com/terry0174/tsuzuku/actions/runs/44747784747)） |
 
 第一次的失敗與修正（M9 最後的修正與 M9.5 都沒有執行過 CI，依負責人的決定留到這裡一起確認，M9.5 的問題這時才發現）：
 - `test_ThumbnailPanel` 的 `failedThumbnail_folderThatCannotBeListed_isReportedAndSaysWhy`（M10，三個平台）：假設「私人」排在「壞的封面」前面；中文的排序依系統而不同（這台 Windows 依筆畫，CI 的 Windows 與 macOS、Linux 不是）。測試改為以路徑找那一列（`c5e53a7`）
@@ -455,7 +456,7 @@ project_plan「第二階段：初步完成預覽模式與 ZIP 支援」的 9 項
 - `test_ToastStack` 的 `show_sameText_isNotShownTwiceAndStartsItsTimeOver`（M9.5，macOS、Linux）：Qt 預設的計時器在 macOS、Linux 可能提早或延後最多 5%，重新計時後剩下的時間不到 9.8 秒。提示改用精確的計時器，各平台都顯示設定的時間；測試不變（`5491471`）
 - `test_SettingsDialog` 的 `sliders_eachPage_lineUpAlsoAfterTheFontChanges`（M9.5-04，Linux）：數值的寬度以 `horizontalAdvance()` 計算，`QLabel` 以 `boundingRect()` 計算，字型的寬度有小數時差 1 像素，滑桿對不齊。改為與 `QLabel` 相同的量法；測試不變（`48cbca4`）
 
-之後驗收時的修改（M10-01、M10-02）沒有再跑 CI：合併到 main 之後以最終的程式再執行一次。
+驗收時的修改（M10-01～M10-03）在合併到 main 之後，以最終的程式再執行一次（上表的第三次）。
 
 ### 重新規劃與回顧
 
