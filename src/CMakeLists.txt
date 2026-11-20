@@ -85,6 +85,8 @@ qt_add_library(tsuzuku_core STATIC
     image/PageLoader.h
     image/ThumbnailService.cpp
     image/ThumbnailService.h
+    library/ReadingHistory.cpp
+    library/ReadingHistory.h
     utils/NaturalSort.cpp
     utils/NaturalSort.h
     utils/Paths.h

@@ -1,0 +1,106 @@
+#pragma once
+
+#include <QDateTime>
+#include <QList>
+#include <QObject>
+#include <QString>
+#include <QStringList>
+#include <QTimer>
+
+#include "vfs/VfsPath.h"
+
+namespace tsuzuku {
+
+// The reading history (docs/project_plan.md, 閱讀歷史): the folders and
+// archives read last in the preview mode, newest first, each with the page
+// seen last. The menu of the same name goes back to them, and the thumbnail
+// view marks the first one with its page. It is kept in history.json in the
+// data folder: a change is written a moment later, so that pages turned in a
+// row are written once, and Save() writes at once (the location changes, the
+// program ends). Use it from the main thread.
+class ReadingHistory : public QObject {
+    Q_OBJECT
+
+public:
+    static constexpr int kMaxEntries = 10;
+    // How long after a change it is written, unless set (SetSaveDelay()).
+    static constexpr int kSaveDelayMs = 3000;
+
+    struct Entry {
+        VfsPath location;
+        QString page_name;   // the file name of the page seen last
+        int page_index = 0;  // its index, from 0: the page when the name is gone
+        int page_count = 0;  // how many pages the location had then (total_pages)
+        QDateTime updated;   // when, in UTC
+    };
+
+    // What Load() found; the caller logs it.
+    struct LoadResult {
+        QString backup_file;   // where an unreadable file was moved; empty if none
+        QStringList warnings;  // problems found, in English (for the log)
+    };
+
+    explicit ReadingHistory(QString file_path, QObject* parent = nullptr);
+    // Writes a change still waiting to be written.
+    ~ReadingHistory() override;
+
+    // Reads the file; a missing one is an empty history. A file that cannot
+    // be parsed is renamed to history.json.bad-<date>-<time>, as settings.json
+    // is, and the history starts empty; entries that are not valid are
+    // skipped.
+    LoadResult Load();
+
+    // Newest first, at most kMaxEntries.
+    const QList<Entry>& GetEntries() const { return entries_; }
+
+    // The entry of location (IsSameLocation()), or null.
+    const Entry* Find(const VfsPath& location) const;
+
+    // The page at page_index (from 0) of the page_count pages of location,
+    // named page_name, was seen: the location's entry comes first, and the
+    // oldest goes past kMaxEntries. Written after the save delay, unless the
+    // first entry says so already. Nothing for a location without pages.
+    void Update(const VfsPath& location, const QString& page_name, int page_index, int page_count);
+
+    // Forgets every entry, and writes that at once.
+    void Clear();
+
+    // Writes the history now if it changed since it was written. Refused,
+    // without replacing the file, when the file could not be read or moved
+    // aside, as settings.json is.
+    bool Save(QString* error = nullptr);
+
+    // A change waits to be written.
+    bool IsSavePending() const { return dirty_; }
+
+    // Whether changes are written (on unless set): off, the history is kept
+    // in memory only, and the file stays as it is (--screenshot, which must
+    // not change the history of the user's program).
+    void SetSaveEnabled(bool enabled);
+
+    // How long after a change it is written (tests).
+    void SetSaveDelay(int ms) { save_timer_.setInterval(ms); }
+
+    QString GetFilePath() const { return file_path_; }
+
+signals:
+    // The entries changed.
+    void Changed();
+    // The file was written.
+    void Saved();
+
+private:
+    // The entries changed: Changed(), and written after the save delay.
+    void OnChanged();
+    // The save delay ran out: written, or why not logged.
+    void OnSaveTimeout();
+
+    QString file_path_;
+    QList<Entry> entries_;
+    QTimer save_timer_;
+    bool dirty_ = false;
+    bool save_refused_ = false;  // the file could not be read or moved aside
+    bool save_enabled_ = true;
+};
+
+}  // namespace tsuzuku

@@ -249,7 +249,7 @@ Ctrl+I、Ctrl+E 早已是預設快速鍵（全域，可以在設定中改），M
 
 ## 工作項目
 
-- [ ] 1. **`ReadingHistory`**：讀取、更新、寫入 `history.json`：最新的在前、同一個位置一筆、最多 10 筆；延遲寫入與立即寫入；損毀時改名保留；清除（要加的測試：`test_ReadingHistory`：沒有檔案、讀寫一圈、更新時移到最前面、超過 10 筆刪除最舊的、Windows 不分大小寫、損毀的檔案、延遲寫入只寫一次、立即寫入、清除）
+- [x] 1. **`ReadingHistory`**：讀取、更新、寫入 `history.json`：最新的在前、同一個位置一筆、最多 10 筆；延遲寫入與立即寫入；損毀時改名保留；清除（要加的測試：`test_ReadingHistory`：沒有檔案、讀寫一圈、更新時移到最前面、超過 10 筆刪除最舊的、Windows 不分大小寫、損毀的檔案、延遲寫入只寫一次、立即寫入、清除）
 - [ ] 2. **記錄閱讀歷史**：預覽模式顯示的頁面（滑桿經過的不算）；切換位置、回到縮圖模式、結束程式時立即寫入（要加的測試：`test_MainWindow`）
 - [ ] 3. **閱讀歷史的選單**：名稱與頁數、同名時加上上一層、點一下以預覽模式開啟上次看的頁面（找不到檔名時以索引）、清除（要加的測試：`test_MainWindow`）
 - [ ] 4. **縮圖上的標示**：`ThumbnailModel` 提供最後讀的那一本的頁數、`ThumbnailDelegate` 的標籤、提示（要加的測試：`test_ThumbnailModel`、`test_ThumbnailDelegate`、`test_MainWindow`）

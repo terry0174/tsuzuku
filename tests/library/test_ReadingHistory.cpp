@@ -1,0 +1,440 @@
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QSignalSpy>
+#include <QTemporaryDir>
+#include <QTest>
+
+#include <memory>
+
+#include "library/ReadingHistory.h"
+
+namespace tsuzuku {
+
+namespace {
+
+VfsPath Book(const QString& name)
+{
+    return VfsPath{QStringLiteral("D:/漫畫/作品A/") + name, QString()};
+}
+
+QByteArray ReadFile(const QString& path)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) {
+        return {};
+    }
+    return file.readAll();
+}
+
+void WriteFile(const QString& path, const QByteArray& data)
+{
+    QFile file(path);
+    QVERIFY2(file.open(QIODevice::WriteOnly), qPrintable(path));
+    file.write(data);
+}
+
+QJsonObject EntryJson(const QString& host, const QString& page, int index, int count)
+{
+    return QJsonObject{
+        {QStringLiteral("location"),
+         QJsonObject{{QStringLiteral("host"), host}, {QStringLiteral("inner"), QString()}}},
+        {QStringLiteral("page_name"), page},
+        {QStringLiteral("page_index"), index},
+        {QStringLiteral("total_pages"), count},
+        {QStringLiteral("updated"), QStringLiteral("2026-11-20T10:30:00Z")},
+    };
+}
+
+QByteArray HistoryJson(const QJsonArray& entries)
+{
+    return QJsonDocument(QJsonObject{{QStringLiteral("version"), QStringLiteral("1.0")},
+                                     {QStringLiteral("entries"), entries}})
+        .toJson();
+}
+
+}  // namespace
+
+class TestReadingHistory : public QObject {
+    Q_OBJECT
+
+private slots:
+    void init();
+
+    void load_missingFile_isEmpty();
+    void update_newLocation_comesFirst();
+    void update_locationReadBefore_movesFirstWithItsNewPage();
+    void update_hostInAnotherCase_isTheSameLocationOnWindowsOnly();
+    void update_pastTheLimit_dropsTheOldest();
+    void update_samePageAgain_changesNothing();
+    void update_noPages_isIgnored();
+    void update_indexPastTheLastPage_isTheLastPage();
+    void update_pagesInARow_areWrittenOnceAfterTheDelay();
+    void save_thenLoad_givesTheSameEntries();
+    void find_location_givesItsEntry();
+    void clear_entries_areGoneAndWrittenAtOnce();
+    void destructor_pendingChange_isWritten();
+    void load_notJson_movesTheFileAsideAndStartsEmpty();
+    void load_entriesNotValid_areSkipped();
+    void load_tooManyEntries_keepsTheNewest();
+    void load_fileIsAFolder_refusesToSave();
+    void setSaveEnabled_off_keepsTheFileAsItIs();
+
+private:
+    QString HistoryFile() const { return dir_->filePath(QStringLiteral("data/history.json")); }
+
+    std::unique_ptr<QTemporaryDir> dir_;
+};
+
+void TestReadingHistory::init()
+{
+    dir_ = std::make_unique<QTemporaryDir>();
+    QVERIFY(dir_->isValid());
+}
+
+void TestReadingHistory::load_missingFile_isEmpty()
+{
+    ReadingHistory history(HistoryFile());
+    const ReadingHistory::LoadResult result = history.Load();
+
+    QVERIFY(history.GetEntries().isEmpty());
+    QVERIFY(result.warnings.isEmpty());
+    QVERIFY(result.backup_file.isEmpty());
+    QVERIFY(!history.IsSavePending());
+}
+
+void TestReadingHistory::update_newLocation_comesFirst()
+{
+    ReadingHistory history(HistoryFile());
+    history.Load();
+    QSignalSpy changed(&history, &ReadingHistory::Changed);
+
+    history.Update(Book(QStringLiteral("第01卷.zip")), QStringLiteral("045.jpg"), 44, 180);
+    history.Update(Book(QStringLiteral("第02卷.zip")), QStringLiteral("003.jpg"), 2, 160);
+
+    QCOMPARE(changed.count(), 2);
+    const QList<ReadingHistory::Entry>& entries = history.GetEntries();
+    QCOMPARE(entries.size(), 2);
+    QCOMPARE(entries[0].location, Book(QStringLiteral("第02卷.zip")));
+    QCOMPARE(entries[0].page_name, QStringLiteral("003.jpg"));
+    QCOMPARE(entries[0].page_index, 2);
+    QCOMPARE(entries[0].page_count, 160);
+    QVERIFY(entries[0].updated.isValid());
+    QCOMPARE(entries[0].updated.timeSpec(), Qt::UTC);
+    QCOMPARE(entries[1].location, Book(QStringLiteral("第01卷.zip")));
+    QCOMPARE(entries[1].page_name, QStringLiteral("045.jpg"));
+    QVERIFY(history.IsSavePending());
+}
+
+void TestReadingHistory::update_locationReadBefore_movesFirstWithItsNewPage()
+{
+    ReadingHistory history(HistoryFile());
+    history.Load();
+    history.Update(Book(QStringLiteral("第01卷.zip")), QStringLiteral("045.jpg"), 44, 180);
+    history.Update(Book(QStringLiteral("第02卷.zip")), QStringLiteral("003.jpg"), 2, 160);
+
+    history.Update(Book(QStringLiteral("第01卷.zip")), QStringLiteral("046.jpg"), 45, 180);
+
+    const QList<ReadingHistory::Entry>& entries = history.GetEntries();
+    QCOMPARE(entries.size(), 2);
+    QCOMPARE(entries[0].location, Book(QStringLiteral("第01卷.zip")));
+    QCOMPARE(entries[0].page_name, QStringLiteral("046.jpg"));
+    QCOMPARE(entries[0].page_index, 45);
+    QCOMPARE(entries[1].location, Book(QStringLiteral("第02卷.zip")));
+}
+
+void TestReadingHistory::update_hostInAnotherCase_isTheSameLocationOnWindowsOnly()
+{
+    ReadingHistory history(HistoryFile());
+    history.Load();
+    history.Update(VfsPath{QStringLiteral("D:/漫畫/Book"), QString()}, QStringLiteral("1.jpg"), 0,
+                   10);
+
+    history.Update(VfsPath{QStringLiteral("D:/漫畫/BOOK"), QString()}, QStringLiteral("2.jpg"), 1,
+                   10);
+
+#ifdef Q_OS_WIN
+    QCOMPARE(history.GetEntries().size(), 1);
+    // As the location is now: the case of the folder as listed last.
+    QCOMPARE(history.GetEntries()[0].location.host, QStringLiteral("D:/漫畫/BOOK"));
+#else
+    QCOMPARE(history.GetEntries().size(), 2);
+#endif
+    QCOMPARE(history.GetEntries()[0].page_name, QStringLiteral("2.jpg"));
+}
+
+void TestReadingHistory::update_pastTheLimit_dropsTheOldest()
+{
+    ReadingHistory history(HistoryFile());
+    history.Load();
+    for (int i = 1; i <= ReadingHistory::kMaxEntries + 1; ++i) {
+        history.Update(Book(QStringLiteral("第%1卷").arg(i)), QStringLiteral("001.jpg"), 0, 20);
+    }
+
+    const QList<ReadingHistory::Entry>& entries = history.GetEntries();
+    QCOMPARE(entries.size(), ReadingHistory::kMaxEntries);
+    QCOMPARE(entries.first().location, Book(QStringLiteral("第11卷")));
+    QCOMPARE(entries.last().location, Book(QStringLiteral("第2卷")));
+}
+
+void TestReadingHistory::update_samePageAgain_changesNothing()
+{
+    ReadingHistory history(HistoryFile());
+    history.Load();
+    history.Update(Book(QStringLiteral("第01卷.zip")), QStringLiteral("045.jpg"), 44, 180);
+    QVERIFY(history.Save());
+    QSignalSpy changed(&history, &ReadingHistory::Changed);
+
+    // Shown again (the window resized, the page reloaded): nothing to write.
+    history.Update(Book(QStringLiteral("第01卷.zip")), QStringLiteral("045.jpg"), 44, 180);
+
+    QCOMPARE(changed.count(), 0);
+    QVERIFY(!history.IsSavePending());
+}
+
+void TestReadingHistory::update_noPages_isIgnored()
+{
+    ReadingHistory history(HistoryFile());
+    history.Load();
+
+    history.Update(Book(QStringLiteral("空的")), QString(), 0, 0);
+
+    QVERIFY(history.GetEntries().isEmpty());
+    QVERIFY(!history.IsSavePending());
+}
+
+void TestReadingHistory::update_indexPastTheLastPage_isTheLastPage()
+{
+    ReadingHistory history(HistoryFile());
+    history.Load();
+
+    history.Update(Book(QStringLiteral("第01卷.zip")), QStringLiteral("x.jpg"), 30, 20);
+    history.Update(Book(QStringLiteral("第02卷.zip")), QStringLiteral("y.jpg"), -3, 20);
+
+    QCOMPARE(history.Find(Book(QStringLiteral("第01卷.zip")))->page_index, 19);
+    QCOMPARE(history.Find(Book(QStringLiteral("第02卷.zip")))->page_index, 0);
+}
+
+void TestReadingHistory::update_pagesInARow_areWrittenOnceAfterTheDelay()
+{
+    ReadingHistory history(HistoryFile());
+    history.Load();
+    history.SetSaveDelay(200);
+    QSignalSpy saved(&history, &ReadingHistory::Saved);
+
+    for (int i = 0; i < 5; ++i) {
+        history.Update(Book(QStringLiteral("第01卷.zip")), QStringLiteral("%1.jpg").arg(i + 1), i,
+                       20);
+    }
+    QVERIFY(!QFileInfo::exists(HistoryFile()));  // not at once
+
+    QVERIFY(saved.wait());
+    QCOMPARE(saved.count(), 1);
+    QVERIFY(!history.IsSavePending());
+    const QJsonArray entries = QJsonDocument::fromJson(ReadFile(HistoryFile()))
+                                   .object()[QStringLiteral("entries")]
+                                   .toArray();
+    QCOMPARE(entries.size(), 1);
+    QCOMPARE(entries[0].toObject()[QStringLiteral("page_name")].toString(),
+             QStringLiteral("5.jpg"));
+    // Nothing more to write afterwards.
+    QVERIFY(!saved.wait(400));
+}
+
+void TestReadingHistory::save_thenLoad_givesTheSameEntries()
+{
+    ReadingHistory first(HistoryFile());
+    first.Load();
+    first.Update(
+        VfsPath{QStringLiteral("D:/漫畫/作品A/第03卷.zip"), QStringLiteral("作品A 第03巻")},
+        QStringLiteral("012.jpg"), 11, 200);
+    first.Update(Book(QStringLiteral("第01卷")), QStringLiteral("045.jpg"), 44, 180);
+    QString error;
+    QVERIFY2(first.Save(&error), qPrintable(error));
+    QVERIFY(!first.IsSavePending());
+
+    ReadingHistory second(HistoryFile());
+    const ReadingHistory::LoadResult result = second.Load();
+
+    QVERIFY2(result.warnings.isEmpty(), qPrintable(result.warnings.join(u'\n')));
+    QCOMPARE(second.GetEntries().size(), 2);
+    for (int i = 0; i < 2; ++i) {
+        const ReadingHistory::Entry& saved = first.GetEntries()[i];
+        const ReadingHistory::Entry& loaded = second.GetEntries()[i];
+        QCOMPARE(loaded.location, saved.location);
+        QCOMPARE(loaded.page_name, saved.page_name);
+        QCOMPARE(loaded.page_index, saved.page_index);
+        QCOMPARE(loaded.page_count, saved.page_count);
+        QCOMPARE(loaded.updated.toString(Qt::ISODate), saved.updated.toString(Qt::ISODate));
+    }
+    // The format of docs/project_plan.md (閱讀歷史).
+    const QJsonObject root = QJsonDocument::fromJson(ReadFile(HistoryFile())).object();
+    QCOMPARE(root[QStringLiteral("version")].toString(), QStringLiteral("1.0"));
+    const QJsonObject entry = root[QStringLiteral("entries")].toArray()[0].toObject();
+    QCOMPARE(entry[QStringLiteral("location")].toObject()[QStringLiteral("host")].toString(),
+             QStringLiteral("D:/漫畫/作品A/第01卷"));
+    QCOMPARE(entry[QStringLiteral("total_pages")].toInt(), 180);
+    QVERIFY(entry[QStringLiteral("updated")].toString().endsWith(u'Z'));
+}
+
+void TestReadingHistory::find_location_givesItsEntry()
+{
+    ReadingHistory history(HistoryFile());
+    history.Load();
+    history.Update(Book(QStringLiteral("第01卷.zip")), QStringLiteral("045.jpg"), 44, 180);
+
+    const ReadingHistory::Entry* entry = history.Find(Book(QStringLiteral("第01卷.zip")));
+    QVERIFY(entry != nullptr);
+    QCOMPARE(entry->page_name, QStringLiteral("045.jpg"));
+    QVERIFY(history.Find(Book(QStringLiteral("第02卷.zip"))) == nullptr);
+    // Inside the archive is another location.
+    QVERIFY(history.Find(VfsPath{Book(QStringLiteral("第01卷.zip")).host,
+                                 QStringLiteral("第1話")}) == nullptr);
+}
+
+void TestReadingHistory::clear_entries_areGoneAndWrittenAtOnce()
+{
+    ReadingHistory history(HistoryFile());
+    history.Load();
+    history.Update(Book(QStringLiteral("第01卷.zip")), QStringLiteral("045.jpg"), 44, 180);
+    QVERIFY(history.Save());
+    QSignalSpy changed(&history, &ReadingHistory::Changed);
+
+    history.Clear();
+
+    QCOMPARE(changed.count(), 1);
+    QVERIFY(history.GetEntries().isEmpty());
+    QVERIFY(!history.IsSavePending());
+    QVERIFY(QJsonDocument::fromJson(ReadFile(HistoryFile()))
+                .object()[QStringLiteral("entries")]
+                .toArray()
+                .isEmpty());
+}
+
+void TestReadingHistory::destructor_pendingChange_isWritten()
+{
+    {
+        ReadingHistory history(HistoryFile());
+        history.Load();
+        history.Update(Book(QStringLiteral("第01卷.zip")), QStringLiteral("045.jpg"), 44, 180);
+    }
+
+    ReadingHistory again(HistoryFile());
+    again.Load();
+    QCOMPARE(again.GetEntries().size(), 1);
+    QCOMPARE(again.GetEntries()[0].page_name, QStringLiteral("045.jpg"));
+}
+
+void TestReadingHistory::load_notJson_movesTheFileAsideAndStartsEmpty()
+{
+    QVERIFY(QDir().mkpath(QFileInfo(HistoryFile()).absolutePath()));
+    WriteFile(HistoryFile(), "{ not json");
+
+    ReadingHistory history(HistoryFile());
+    const ReadingHistory::LoadResult result = history.Load();
+
+    QVERIFY(history.GetEntries().isEmpty());
+    QVERIFY(!result.backup_file.isEmpty());
+    QCOMPARE(ReadFile(result.backup_file), QByteArray("{ not json"));
+    QVERIFY(!QFileInfo::exists(HistoryFile()));
+    QCOMPARE(result.warnings.size(), 1);
+    // A new history can be written.
+    history.Update(Book(QStringLiteral("第01卷.zip")), QStringLiteral("045.jpg"), 44, 180);
+    QVERIFY(history.Save());
+    QVERIFY(QFileInfo::exists(HistoryFile()));
+}
+
+void TestReadingHistory::load_entriesNotValid_areSkipped()
+{
+    QVERIFY(QDir().mkpath(QFileInfo(HistoryFile()).absolutePath()));
+    QJsonObject no_host = EntryJson(QString(), QStringLiteral("1.jpg"), 0, 10);
+    QJsonObject no_pages = EntryJson(QStringLiteral("D:/b"), QStringLiteral("1.jpg"), 0, 0);
+    QJsonObject not_numbers = EntryJson(QStringLiteral("D:/c"), QStringLiteral("1.jpg"), 0, 10);
+    not_numbers[QStringLiteral("page_index")] = QStringLiteral("first");
+    WriteFile(HistoryFile(), HistoryJson(QJsonArray{
+                                 EntryJson(QStringLiteral("D:/a"), QStringLiteral("5.jpg"), 4, 10),
+                                 no_host,
+                                 QStringLiteral("not an object"),
+                                 no_pages,
+                                 not_numbers,
+                                 // Listed twice: the first, newer one counts.
+                                 EntryJson(QStringLiteral("D:/a"), QStringLiteral("9.jpg"), 8, 10),
+                                 EntryJson(QStringLiteral("D:/d"), QStringLiteral("2.jpg"), 1, 10),
+                             }));
+
+    ReadingHistory history(HistoryFile());
+    const ReadingHistory::LoadResult result = history.Load();
+
+    QCOMPARE(history.GetEntries().size(), 2);
+    QCOMPARE(history.GetEntries()[0].location.host, QStringLiteral("D:/a"));
+    QCOMPARE(history.GetEntries()[0].page_name, QStringLiteral("5.jpg"));
+    QCOMPARE(history.GetEntries()[1].location.host, QStringLiteral("D:/d"));
+    QCOMPARE(result.warnings.size(), 5);
+    QVERIFY(result.backup_file.isEmpty());  // the file itself is fine
+}
+
+void TestReadingHistory::load_tooManyEntries_keepsTheNewest()
+{
+    QVERIFY(QDir().mkpath(QFileInfo(HistoryFile()).absolutePath()));
+    QJsonArray entries;
+    for (int i = 0; i < ReadingHistory::kMaxEntries + 2; ++i) {
+        entries.append(EntryJson(QStringLiteral("D:/%1").arg(i), QStringLiteral("1.jpg"), 0, 10));
+    }
+    WriteFile(HistoryFile(), HistoryJson(entries));
+
+    ReadingHistory history(HistoryFile());
+    history.Load();
+
+    QCOMPARE(history.GetEntries().size(), ReadingHistory::kMaxEntries);
+    QCOMPARE(history.GetEntries().first().location.host, QStringLiteral("D:/0"));
+    QCOMPARE(history.GetEntries().last().location.host,
+             QStringLiteral("D:/%1").arg(ReadingHistory::kMaxEntries - 1));
+}
+
+void TestReadingHistory::load_fileIsAFolder_refusesToSave()
+{
+    QVERIFY(QDir().mkpath(HistoryFile()));
+
+    ReadingHistory history(HistoryFile());
+    const ReadingHistory::LoadResult result = history.Load();
+    history.Update(Book(QStringLiteral("第01卷.zip")), QStringLiteral("045.jpg"), 44, 180);
+    QString error;
+    const bool saved = history.Save(&error);
+
+    QCOMPARE(result.warnings.size(), 1);
+    QVERIFY(!saved);
+    QVERIFY(!error.isEmpty());
+    QVERIFY(QFileInfo(HistoryFile()).isDir());
+}
+
+void TestReadingHistory::setSaveEnabled_off_keepsTheFileAsItIs()
+{
+    QVERIFY(QDir().mkpath(QFileInfo(HistoryFile()).absolutePath()));
+    const QByteArray before =
+        HistoryJson(QJsonArray{EntryJson(QStringLiteral("D:/a"), QStringLiteral("5.jpg"), 4, 10)});
+    WriteFile(HistoryFile(), before);
+    {
+        ReadingHistory history(HistoryFile());
+        history.SetSaveEnabled(false);
+        history.Load();
+        history.SetSaveDelay(0);
+
+        history.Update(Book(QStringLiteral("第01卷.zip")), QStringLiteral("045.jpg"), 44, 180);
+        history.Clear();
+        history.Update(Book(QStringLiteral("第02卷.zip")), QStringLiteral("001.jpg"), 0, 180);
+        QVERIFY(history.Save());  // nothing to write
+
+        // In memory, it is as usual.
+        QCOMPARE(history.GetEntries().size(), 1);
+        QVERIFY(!history.IsSavePending());
+    }
+    QCOMPARE(ReadFile(HistoryFile()), before);
+}
+
+}  // namespace tsuzuku
+
+QTEST_GUILESS_MAIN(tsuzuku::TestReadingHistory)
+#include "test_ReadingHistory.moc"

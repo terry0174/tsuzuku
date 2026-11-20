@@ -1,0 +1,281 @@
+#include "library/ReadingHistory.h"
+
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonParseError>
+#include <QSaveFile>
+
+#include <algorithm>
+#include <optional>
+
+#include "diagnostics/LogCategories.h"
+
+namespace tsuzuku {
+
+namespace {
+
+// One entry of the file, or why it is not valid.
+std::optional<ReadingHistory::Entry> ParseEntry(const QJsonValue& value, QString* why)
+{
+    if (!value.isObject()) {
+        *why = QStringLiteral("not an object");
+        return std::nullopt;
+    }
+    const QJsonObject object = value.toObject();
+    const QJsonObject location = object.value(QStringLiteral("location")).toObject();
+    const QJsonValue host = location.value(QStringLiteral("host"));
+    const QJsonValue inner = location.value(QStringLiteral("inner"));
+    if (!host.isString() || host.toString().isEmpty() ||
+        !(inner.isUndefined() || inner.isString())) {
+        *why = QStringLiteral("no location");
+        return std::nullopt;
+    }
+    const QJsonValue name = object.value(QStringLiteral("page_name"));
+    // Not whole numbers count as missing (-1).
+    const int index = object.value(QStringLiteral("page_index")).toInt(-1);
+    const int count = object.value(QStringLiteral("total_pages")).toInt(-1);
+    if (!name.isString() || index < 0 || count < 1) {
+        *why = QStringLiteral("no page");
+        return std::nullopt;
+    }
+    ReadingHistory::Entry entry;
+    entry.location = VfsPath{host.toString(), inner.toString()};
+    entry.page_name = name.toString();
+    entry.page_index = std::min(index, count - 1);
+    entry.page_count = count;
+    entry.updated =
+        QDateTime::fromString(object.value(QStringLiteral("updated")).toString(), Qt::ISODate);
+    return entry;
+}
+
+QJsonObject ToJson(const ReadingHistory::Entry& entry)
+{
+    return QJsonObject{
+        {QStringLiteral("location"), QJsonObject{{QStringLiteral("host"), entry.location.host},
+                                                 {QStringLiteral("inner"), entry.location.inner}}},
+        {QStringLiteral("page_name"), entry.page_name},
+        {QStringLiteral("page_index"), entry.page_index},
+        {QStringLiteral("total_pages"), entry.page_count},
+        {QStringLiteral("updated"), entry.updated.toUTC().toString(Qt::ISODate)},
+    };
+}
+
+}  // namespace
+
+ReadingHistory::ReadingHistory(QString file_path, QObject* parent)
+    : QObject(parent), file_path_(std::move(file_path))
+{
+    save_timer_.setSingleShot(true);
+    save_timer_.setInterval(kSaveDelayMs);
+    connect(&save_timer_, &QTimer::timeout, this, &ReadingHistory::OnSaveTimeout);
+}
+
+ReadingHistory::~ReadingHistory()
+{
+    if (dirty_) {
+        OnSaveTimeout();
+    }
+}
+
+ReadingHistory::LoadResult ReadingHistory::Load()
+{
+    LoadResult result;
+    entries_.clear();
+    dirty_ = false;
+    save_refused_ = false;
+    save_timer_.stop();
+
+    const QFileInfo info(file_path_);
+    if (!info.exists()) {
+        return result;
+    }
+    const QString native_path = QDir::toNativeSeparators(file_path_);
+    QFile file(file_path_);
+    if (info.isDir() || !file.open(QIODevice::ReadOnly)) {
+        result.warnings << QStringLiteral(
+                               "cannot read the reading history %1 (%2); it starts empty and is "
+                               "not saved, so that the file is not replaced")
+                               .arg(native_path, info.isDir() ? QStringLiteral("it is a folder")
+                                                              : file.errorString());
+        save_refused_ = true;
+        return result;
+    }
+
+    QJsonParseError parse_error;
+    const QJsonDocument document = QJsonDocument::fromJson(file.readAll(), &parse_error);
+    file.close();
+    const QJsonValue entries = document.object().value(QStringLiteral("entries"));
+    if (parse_error.error != QJsonParseError::NoError || !entries.isArray()) {
+        const QString reason = parse_error.error != QJsonParseError::NoError
+                                   ? QStringLiteral("%1 at offset %2")
+                                         .arg(parse_error.errorString())
+                                         .arg(parse_error.offset)
+                                   : QStringLiteral("no list of entries");
+        // Kept aside as settings.json is (Settings::Load()), for a look later.
+        const QString stamp =
+            QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss"));
+        QString backup = file_path_ + QStringLiteral(".bad-") + stamp;
+        for (int n = 2; QFileInfo::exists(backup); ++n) {
+            backup = file_path_ + QStringLiteral(".bad-") + stamp + QStringLiteral("-%1").arg(n);
+        }
+        if (QFile::rename(file_path_, backup)) {
+            result.backup_file = backup;
+            result.warnings << QStringLiteral(
+                                   "the reading history %1 is not valid (%2); it was renamed to "
+                                   "%3 and the history starts empty")
+                                   .arg(native_path, reason, QDir::toNativeSeparators(backup));
+        } else {
+            result.warnings << QStringLiteral(
+                                   "the reading history %1 is not valid (%2) and cannot be "
+                                   "renamed; it starts empty and is not saved, so that the file "
+                                   "is not replaced")
+                                   .arg(native_path, reason);
+            save_refused_ = true;
+        }
+        return result;
+    }
+
+    const QJsonArray array = entries.toArray();
+    for (qsizetype i = 0; i < array.size(); ++i) {
+        QString why;
+        std::optional<Entry> entry = ParseEntry(array[i], &why);
+        if (entry && Find(entry->location) != nullptr) {
+            why = QStringLiteral("listed before");
+            entry.reset();
+        }
+        if (!entry) {
+            result.warnings << QStringLiteral("entry %1 of the reading history is skipped: %2")
+                                   .arg(i + 1)
+                                   .arg(why);
+            continue;
+        }
+        if (entries_.size() < kMaxEntries) {
+            entries_.append(*entry);
+        }
+    }
+    return result;
+}
+
+const ReadingHistory::Entry* ReadingHistory::Find(const VfsPath& location) const
+{
+    for (const Entry& entry : entries_) {
+        if (IsSameLocation(entry.location, location)) {
+            return &entry;
+        }
+    }
+    return nullptr;
+}
+
+void ReadingHistory::Update(const VfsPath& location, const QString& page_name, int page_index,
+                            int page_count)
+{
+    if (location.host.isEmpty() || page_count < 1) {
+        return;
+    }
+    page_index = std::clamp(page_index, 0, page_count - 1);
+    if (!entries_.isEmpty()) {
+        // Shown again (the window resized, the page reloaded): as written.
+        const Entry& first = entries_.first();
+        if (first.location == location && first.page_name == page_name &&
+            first.page_index == page_index && first.page_count == page_count) {
+            return;
+        }
+    }
+    entries_.removeIf(
+        [&location](const Entry& entry) { return IsSameLocation(entry.location, location); });
+    entries_.prepend(
+        Entry{location, page_name, page_index, page_count, QDateTime::currentDateTimeUtc()});
+    if (entries_.size() > kMaxEntries) {
+        entries_.resize(kMaxEntries);
+    }
+    OnChanged();
+}
+
+void ReadingHistory::Clear()
+{
+    if (entries_.isEmpty()) {
+        return;
+    }
+    entries_.clear();
+    OnChanged();
+    OnSaveTimeout();  // at once
+}
+
+bool ReadingHistory::Save(QString* error)
+{
+    const auto fail = [error](const QString& message) {
+        if (error != nullptr) {
+            *error = message;
+        }
+        return false;
+    };
+
+    save_timer_.stop();
+    if (!dirty_) {
+        return true;
+    }
+    if (save_refused_) {
+        return fail(QStringLiteral("the reading history %1 could not be read, so it is not "
+                                   "replaced")
+                        .arg(QDir::toNativeSeparators(file_path_)));
+    }
+    const QString folder = QFileInfo(file_path_).absolutePath();
+    if (!QDir().mkpath(folder)) {
+        return fail(
+            QStringLiteral("cannot create the folder %1").arg(QDir::toNativeSeparators(folder)));
+    }
+    QJsonArray entries;
+    for (const Entry& entry : entries_) {
+        entries.append(ToJson(entry));
+    }
+    const QJsonObject root{{QStringLiteral("version"), QStringLiteral("1.0")},
+                           {QStringLiteral("entries"), entries}};
+    QSaveFile file(file_path_);
+    if (!file.open(QIODevice::WriteOnly)) {
+        return fail(file.errorString());
+    }
+    file.write(QJsonDocument(root).toJson(QJsonDocument::Indented));
+    if (!file.commit()) {
+        return fail(file.errorString());
+    }
+    dirty_ = false;
+    emit Saved();
+    return true;
+}
+
+void ReadingHistory::SetSaveEnabled(bool enabled)
+{
+    save_enabled_ = enabled;
+    if (!enabled) {
+        save_timer_.stop();
+        dirty_ = false;
+    }
+}
+
+void ReadingHistory::OnChanged()
+{
+    if (save_enabled_) {
+        dirty_ = true;
+        // Written a while after the first change: pages turned in a row are
+        // written once, and a page is never more than the delay behind. Not
+        // while the file is refused: Save() says so when asked.
+        if (!save_refused_ && !save_timer_.isActive()) {
+            save_timer_.start();
+        }
+    }
+    emit Changed();
+}
+
+void ReadingHistory::OnSaveTimeout()
+{
+    QString error;
+    if (!Save(&error)) {
+        qCWarning(lcLibrary).noquote() << "Cannot write the reading history:" << error;
+    }
+}
+
+}  // namespace tsuzuku

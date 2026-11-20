@@ -11,6 +11,7 @@ Q_DECLARE_LOGGING_CATEGORY(lcVfs)      // tsuzuku.vfs
 Q_DECLARE_LOGGING_CATEGORY(lcImage)    // tsuzuku.image
 Q_DECLARE_LOGGING_CATEGORY(lcArchive)  // tsuzuku.archive
 Q_DECLARE_LOGGING_CATEGORY(lcCache)    // tsuzuku.cache
+Q_DECLARE_LOGGING_CATEGORY(lcLibrary)  // tsuzuku.library: the reading history
 Q_DECLARE_LOGGING_CATEGORY(lcUi)       // tsuzuku.ui
 
 }  // namespace tsuzuku
