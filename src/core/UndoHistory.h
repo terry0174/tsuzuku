@@ -12,14 +12,15 @@ namespace tsuzuku {
 class IJobControl;
 
 // An operation that can be undone (docs/milestones/M6.5-file-management.md,
-// 復原): one for each rename, deletion to the trash or paste, however many
-// items it had.
+// 復原): one for each rename, deletion to the trash, paste or folder made
+// (M10-03), however many items it had.
 struct UndoEntry {
-    enum class Kind { Rename, Trash, Copy, Move };
+    enum class Kind { Rename, Trash, Copy, Move, NewFolder };
 
     Kind kind = Kind::Rename;
     // Rename: the old path (source) and the new one (target). Copy: each
     // original and its copy. Move: where each item was and where it went.
+    // NewFolder: the folder made (target).
     QList<TransferredItem> items;
     // Trash: the items deleted. Copy and Move: the items replaced.
     QList<TrashedItem> trashed;
@@ -55,6 +56,8 @@ public:
     void AddDeletion(const DeleteResult& result);
     // The items pasted, and the items they replaced.
     void AddTransfer(const TransferResult& result);
+    // A folder made (FileOperations::CreateFolder()).
+    void AddNewFolder(const QString& path);
 
     bool CanUndo() const { return !entries_.isEmpty(); }
     // What undoing undoes next (for the menu); null when nothing.
@@ -68,8 +71,8 @@ public:
     // before Undo(); nothing is undone when it fails.
     static QString Check(const UndoEntry& entry);
     // Undoes entry (from TakeLast()), reporting to control: renames back,
-    // restores from the trash, moves the copies to the trash or the items
-    // moved back, and then restores the items replaced. An item that fails
+    // restores from the trash, moves the copies (or the folder made) to the
+    // trash or the items moved back, and then restores the items replaced. An item that fails
     // does not stop the others. Uses no state of the history, so it can run
     // on a thread of its own (FileJob).
     UndoResult Undo(const UndoEntry& entry, IJobControl& control) const;

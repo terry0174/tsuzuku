@@ -61,6 +61,8 @@ const char* KindName(UndoEntry::Kind kind)
             return "copy";
         case UndoEntry::Kind::Move:
             return "move";
+        case UndoEntry::Kind::NewFolder:
+            return "new folder";
     }
     return "";
 }
@@ -79,6 +81,14 @@ QList<TrashedItem> Restorable(const QList<TrashedItem>& trashed)
 UndoHistory::UndoHistory(IFileSystemShell& shell, FileTransfer::SameVolumeCheck same_volume)
     : shell_(shell), same_volume_(std::move(same_volume))
 {
+}
+
+void UndoHistory::AddNewFolder(const QString& path)
+{
+    UndoEntry entry;
+    entry.kind = UndoEntry::Kind::NewFolder;
+    entry.items.append({QString(), path});
+    Add(entry);
 }
 
 void UndoHistory::AddRename(const QString& old_path, const QString& new_path)
@@ -184,7 +194,9 @@ UndoResult UndoHistory::Undo(const UndoEntry& entry, IJobControl& control) const
         case UndoEntry::Kind::Trash:
             break;  // the items are restored below
         case UndoEntry::Kind::Copy:
-            // To the trash, not deleted for good: they can be taken back.
+        case UndoEntry::Kind::NewFolder:
+            // To the trash, not deleted for good: they can be taken back (a
+            // folder made may hold something by now).
             for (qsizetype i = 0; i < entry.items.size(); ++i) {
                 const TransferredItem& item = entry.items[i];
                 if (!next(item.target)) {
@@ -195,14 +207,16 @@ UndoResult UndoHistory::Undo(const UndoEntry& entry, IJobControl& control) const
                 }
                 QString trash_path;
                 QString error;
+                const char* what =
+                    entry.kind == UndoEntry::Kind::Copy ? "the copy" : "the new folder";
                 if (shell_.MoveToTrash(item.target, &trash_path, &error)) {
                     qCInfo(lcVfs).noquote()
-                        << "Moved the copy to the trash:" << Native(item.target);
+                        << "Moved" << what << "to the trash:" << Native(item.target);
                 } else {
                     result.failed.append({item.target, error});
                     result.left.items << item;
                     qCWarning(lcVfs).noquote()
-                        << "Cannot move the copy to the trash:" << Native(item.target) << "-"
+                        << "Cannot move" << what << "to the trash:" << Native(item.target) << "-"
                         << error;
                 }
                 ++progress.done_items;

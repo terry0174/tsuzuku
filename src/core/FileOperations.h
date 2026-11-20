@@ -97,6 +97,11 @@ struct RenameResult {
     QString reason;    // the system's message, when Failed
 };
 
+struct CreateFolderResult {
+    QString path;    // the folder made; empty when none could be
+    QString reason;  // the system's message, when none
+};
+
 // The file operations of the views (docs/milestones/M6-thumbnail-mode.md,
 // 檔案操作) on paths of the file system, writing to the log what happened to
 // each item. Asking the user first is up to the caller.
@@ -128,6 +133,11 @@ public:
     RenameResult Rename(const QString& path, const QString& new_name);
     // Puts item back from the trash, where it was (undoing Delete()).
     bool RestoreFromTrash(const TrashedItem& item, QString* error);
+
+    // Makes a folder in folder called name, or as the file managers do
+    // "name (2)", "name (3)"... when an item has the name already
+    // (docs/milestones/M10-progress-diagnostics.md, 新增資料夾).
+    CreateFolderResult CreateFolder(const QString& folder, const QString& name);
 
 private:
     IFileSystemShell& shell_;

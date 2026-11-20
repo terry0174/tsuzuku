@@ -394,6 +394,30 @@ bool FileOperations::RestoreFromTrash(const TrashedItem& item, QString* error)
     return true;
 }
 
+CreateFolderResult FileOperations::CreateFolder(const QString& folder, const QString& name)
+{
+    CreateFolderResult result;
+    const QDir dir(folder);
+    QString path = dir.filePath(name);
+    // A link to nothing has the name too.
+    const auto taken = [](const QString& candidate) {
+        const QFileInfo info(candidate);
+        return info.exists() || info.isSymLink();
+    };
+    for (int number = 2; taken(path); ++number) {
+        path = dir.filePath(QStringLiteral("%1 (%2)").arg(name).arg(number));
+    }
+    if (!QDir().mkdir(path)) {
+        result.reason = qt_error_string();
+        qCWarning(lcVfs).noquote() << "Cannot create a folder in"
+                                   << QDir::toNativeSeparators(folder) << ":" << result.reason;
+        return result;
+    }
+    qCInfo(lcVfs).noquote() << "Created the folder:" << QDir::toNativeSeparators(path);
+    result.path = path;
+    return result;
+}
+
 RenameResult FileOperations::Rename(const QString& path, const QString& new_name)
 {
     RenameResult result;

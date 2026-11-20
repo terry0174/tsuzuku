@@ -105,6 +105,9 @@ private slots:
     void rename_invalidName_isRefused_data();
     void rename_invalidName_isRefused();
     void rename_missingItem_failsWithAReason();
+    void createFolder_inFolder_makesItAndLogsIt();
+    void createFolder_nameTaken_takesTheNextNumber();
+    void createFolder_folderMissing_failsWithAReason();
     void systemShell_moveMissingFileToTrash_failsWithAReason();
     void systemShell_restoreFromTrash_putsTheItemBack();
     void systemShell_restoreFromTrash_folder_putsItBackWithAllItHolds();
@@ -430,6 +433,51 @@ void TestFileOperations::rename_missingItem_failsWithAReason()
     const RenameResult result =
         operations.Rename(Path(QStringLiteral("missing.jpg")), QStringLiteral("found.jpg"));
     QCOMPARE(result.problem, RenameProblem::Failed);
+    QVERIFY(!result.reason.isEmpty());
+}
+
+void TestFileOperations::createFolder_inFolder_makesItAndLogsIt()
+{
+    // M10-03.
+    FakeShell shell;
+    FileOperations operations(shell);
+    QTest::ignoreMessage(QtInfoMsg,
+                         QRegularExpression(QStringLiteral("Created the folder.*新增資料夾")));
+
+    const CreateFolderResult result =
+        operations.CreateFolder(dir_->path(), QStringLiteral("新增資料夾"));
+
+    QCOMPARE(result.path, Path(QStringLiteral("新增資料夾")));
+    QVERIFY(result.reason.isEmpty());
+    QVERIFY(QFileInfo(result.path).isDir());
+}
+
+void TestFileOperations::createFolder_nameTaken_takesTheNextNumber()
+{
+    // As the file managers name it: a file's name is taken too.
+    QVERIFY(QDir().mkpath(Path(QStringLiteral("新增資料夾"))));
+    CreateFile(Path(QStringLiteral("新增資料夾 (2)")));
+    FakeShell shell;
+    FileOperations operations(shell);
+
+    const CreateFolderResult result =
+        operations.CreateFolder(dir_->path(), QStringLiteral("新增資料夾"));
+
+    QCOMPARE(result.path, Path(QStringLiteral("新增資料夾 (3)")));
+    QVERIFY(QFileInfo(result.path).isDir());
+}
+
+void TestFileOperations::createFolder_folderMissing_failsWithAReason()
+{
+    FakeShell shell;
+    FileOperations operations(shell);
+    QTest::ignoreMessage(QtWarningMsg,
+                         QRegularExpression(QStringLiteral("Cannot create a folder")));
+
+    const CreateFolderResult result =
+        operations.CreateFolder(Path(QStringLiteral("missing")), QStringLiteral("新增資料夾"));
+
+    QVERIFY(result.path.isEmpty());
     QVERIFY(!result.reason.isEmpty());
 }
 
