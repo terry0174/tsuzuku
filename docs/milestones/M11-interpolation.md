@@ -212,7 +212,7 @@ M7 起，100% 以上不預先縮放：整頁放大太大（4000 × 6000 放大�
 - [x] 7. **切換的介面**：「檢視」選單（選項的標註）、I、toast、存成設定；設定的預覽頁簽；快速鍵頁簽（要加的測試：`test_MainWindow`、`test_SettingsDialog`）
 - [x] 8. **除錯覆蓋層與記錄檔**：註明演算法與看得到的部分（要加的測試：`test_DebugOverlay`、`test_PreviewPanel`）
 - [ ] 9. **解碼檢查工具與量測**：`--interpolation`，存出畫面上的頁面（放大時也是）與各演算法的耗時（要加的測試：`test_DecodeCheck`）；以 Release 量測各演算法的耗時，寫進「實作時的決定」，並確認選項標註的速度
-- [ ] 10. **測試資料**：`make-test-folders.ps1` 的 `interpolation`
+- [x] 10. **測試資料**：`make-test-folders.ps1` 的 `interpolation`
 - [ ] 11. **文件與翻譯**：project_plan、BUILD.md（`--interpolation`、`third_party/`）、roadmap；正體中文翻譯
 - [ ] 12. **交付前**：`/code-review`、截圖檢查、執行一次 CI
 

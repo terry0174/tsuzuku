@@ -2,7 +2,8 @@
 .SYNOPSIS
 Creates the test folders for the acceptance of M3 (docs/milestones/M3-file-browsing.md),
 M5 (docs/milestones/M5-thumbnails.md), M7 (docs/milestones/M7-preview-mode.md), M9
-(docs/milestones/M9-zip-cbz.md) and M10 (docs/milestones/M10-progress-diagnostics.md).
+(docs/milestones/M9-zip-cbz.md), M10 (docs/milestones/M10-progress-diagnostics.md) and
+M11 (docs/milestones/M11-interpolation.md).
 
 .DESCRIPTION
 Creates, under -Path (default: %TEMP%\tsuzuku-test):
@@ -30,6 +31,12 @@ Creates, under -Path (default: %TEMP%\tsuzuku-test):
   sizes         tall.jpg, wide.jpg, small.jpg, huge.jpg (6000 x 9000) and
                 broken.jpg, for the display modes, zooming and the error
                 placeholder: squares of 400 pixels with their position
+  interpolation test charts for the interpolations (M11): lines one pixel
+                wide, rings that narrow outwards, a checkerboard of single
+                pixels, text, screentones and a gradient, in chart.png
+                (1600 x 2400, shrunk to fit), small.png (400 x 600, enlarged)
+                and large.jpg (4800 x 7200, shrunk a lot); transparent.png
+                (800 x 1200), shapes and text on transparency
   delete        001.jpg to 003.jpg, to delete and put back in the preview mode
   archive-volumes  第01卷.zip (6 pages), 第02卷 (a folder, 5) and 第03卷.zip (4),
                 labelled volume-page; between the first two, an archive
@@ -227,6 +234,140 @@ function New-Pattern([string]$File, [int]$Width, [int]$Height, [string]$Name) {
             $graphics.DrawString($place[0], $corner, $red, $inside, $at)
         }
         $bitmap.Save($File, $jpegCodec, $jpegQuality)
+    } finally {
+        $graphics.Dispose()
+        $bitmap.Dispose()
+    }
+}
+
+# A test chart for the interpolations (M11) of $Width x $Height, drawn in
+# proportion to its size but with details of single pixels: lines one pixel
+# wide and one pixel apart, rings that narrow outwards (moire where they are
+# shrunk badly), a checkerboard of single pixels, text of several sizes,
+# screentones, slanting lines and a gradient. Saved as PNG, without the
+# artefacts of JPEG, unless the file is a .jpg.
+function New-Chart([string]$File, [int]$Width, [int]$Height) {
+    $bitmap = New-Object System.Drawing.Bitmap $Width, $Height,
+        ([System.Drawing.Imaging.PixelFormat]::Format24bppRgb)
+    $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+    try {
+        $graphics.Clear([System.Drawing.Color]::White)
+        $unit = $Width / 16  # 100 pixels on a chart 1600 wide
+        $pen = New-Object System.Drawing.Pen ([System.Drawing.Color]::Black), 1
+        # Horizontal lines one pixel wide, in groups one, two and three pixels
+        # apart; vertical ones beside them.
+        $y = [int]($unit / 2)
+        foreach ($gap in 2, 3, 4) {
+            for ($i = 0; $i -lt [int]($unit / 4); $i++) {
+                $graphics.DrawLine($pen, [int]($unit / 2), $y, [int]($unit * 7.5), $y)
+                $y += $gap
+            }
+            $y += [int]($unit / 4)
+        }
+        $x = [int]($unit * 8.5)
+        foreach ($gap in 2, 3, 4) {
+            for ($i = 0; $i -lt [int]($unit / 4); $i++) {
+                $graphics.DrawLine($pen, $x, [int]($unit / 2), $x, [int]($unit * 4))
+                $x += $gap
+            }
+            $x += [int]($unit / 4)
+        }
+        # Rings: the n-th at the square root of n, narrowing outwards.
+        $graphics.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+        $centre = New-Object System.Drawing.PointF ([float]($unit * 4)), ([float]($unit * 8.5))
+        $outer = $unit * 3.5
+        $rings = [int]([math]::Pow($outer / ($unit / 10), 2) / 4)
+        for ($n = 1; $n -le $rings; $n++) {
+            $radius = [float]($outer * [math]::Sqrt($n / $rings))
+            $graphics.DrawEllipse($pen, $centre.X - $radius, $centre.Y - $radius, 2 * $radius,
+                2 * $radius)
+        }
+        # Slanting lines in a fan, beside the rings.
+        for ($i = 0; $i -le 24; $i++) {
+            $angle = $i * [math]::PI / 48
+            $graphics.DrawLine($pen, [float]($unit * 8.5), [float]($unit * 12),
+                [float]($unit * 8.5 + $unit * 7 * [math]::Cos($angle)),
+                [float]($unit * 12 - $unit * 7 * [math]::Sin($angle)))
+        }
+        $graphics.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::None
+        # A checkerboard of single pixels, and screentones.
+        $tile = New-Object System.Drawing.Bitmap 2, 2
+        $tile.SetPixel(0, 0, [System.Drawing.Color]::Black)
+        $tile.SetPixel(1, 1, [System.Drawing.Color]::Black)
+        $tile.SetPixel(1, 0, [System.Drawing.Color]::White)
+        $tile.SetPixel(0, 1, [System.Drawing.Color]::White)
+        $checker = New-Object System.Drawing.TextureBrush $tile
+        $graphics.FillRectangle($checker, [int]($unit / 2), [int]($unit * 13), [int]($unit * 3),
+            [int]($unit * 3))
+        $graphics.FillRectangle($screentone, [int]($unit * 4), [int]($unit * 13), [int]($unit * 3.5),
+            [int]($unit * 3))
+        # Text of several sizes.
+        $graphics.TextRenderingHint = [System.Drawing.Text.TextRenderingHint]::AntiAliasGridFit
+        $y = $unit * 16.5
+        foreach ($size in 8, 12, 16, 24, 36) {
+            $pixels = [float]([math]::Max(6, $size * $unit / 100))
+            $font = New-Object System.Drawing.Font 'Microsoft JhengHei', $pixels,
+                ([System.Drawing.FontStyle]::Regular), ([System.Drawing.GraphicsUnit]::Pixel)
+            $graphics.DrawString("續 Tsuzuku 永東國酬愛鬱靈鷹 0123456789 ($size)", $font,
+                [System.Drawing.Brushes]::Black, [float]($unit / 2), [float]$y)
+            $y += $pixels * 1.5
+        }
+        # A gradient from black to white at the bottom. The brush reaches a
+        # pixel beyond each end: it starts again at its edge.
+        $bar = New-Object System.Drawing.Rectangle ([int]($unit / 2)), ([int]($unit * 22)),
+            ([int]($unit * 15)), ([int]($unit * 1.5))
+        $reach = New-Object System.Drawing.Rectangle ($bar.X - 1), $bar.Y, ($bar.Width + 2), $bar.Height
+        $gradient = New-Object System.Drawing.Drawing2D.LinearGradientBrush $reach,
+            ([System.Drawing.Color]::Black), ([System.Drawing.Color]::White), 0.0
+        $graphics.FillRectangle($gradient, $bar)
+        if ($File.EndsWith('.jpg')) {
+            $bitmap.Save($File, $jpegCodec, $jpegQuality)
+        } else {
+            $bitmap.Save($File, [System.Drawing.Imaging.ImageFormat]::Png)
+        }
+    } finally {
+        $graphics.Dispose()
+        $bitmap.Dispose()
+    }
+}
+
+# A transparent chart (M11): black and white shapes with sharp edges, a white
+# line one pixel wide on black next to transparency (where bicubic and Lanczos
+# could give colours brighter than their alpha), text and a translucent
+# gradient, on transparency.
+function New-TransparentChart([string]$File, [int]$Width, [int]$Height) {
+    $bitmap = New-Object System.Drawing.Bitmap $Width, $Height,
+        ([System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+    $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+    try {
+        $graphics.Clear([System.Drawing.Color]::Transparent)
+        $unit = $Width / 8  # 100 pixels on a chart 800 wide
+        $graphics.FillRectangle([System.Drawing.Brushes]::Black, [int]($unit / 2), [int]($unit / 2),
+            [int]($unit * 3), [int]($unit * 3))
+        $graphics.FillRectangle([System.Drawing.Brushes]::White, [int]($unit * 4.5), [int]($unit / 2),
+            [int]($unit * 3), [int]($unit * 3))
+        # Black, then a white line, then transparency.
+        $graphics.FillRectangle([System.Drawing.Brushes]::Black, [int]($unit / 2), [int]($unit * 4),
+            [int]($unit * 3), [int]($unit * 2))
+        $graphics.FillRectangle([System.Drawing.Brushes]::White, [int]($unit * 3.5), [int]($unit * 4),
+            1, [int]($unit * 2))
+        $graphics.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+        $graphics.FillEllipse([System.Drawing.Brushes]::Black, [int]($unit * 4.5), [int]($unit * 4),
+            [int]($unit * 3), [int]($unit * 2))
+        $font = New-Object System.Drawing.Font 'Microsoft JhengHei', ([float]($unit / 2)),
+            ([System.Drawing.FontStyle]::Bold), ([System.Drawing.GraphicsUnit]::Pixel)
+        $graphics.DrawString('續 Tsuzuku', $font, [System.Drawing.Brushes]::Black,
+            [float]($unit / 2), [float]($unit * 6.5))
+        $graphics.DrawString('續 Tsuzuku', $font, [System.Drawing.Brushes]::White,
+            [float]($unit / 2), [float]($unit * 7.5))
+        $bar = New-Object System.Drawing.Rectangle ([int]($unit / 2)), ([int]($unit * 9)),
+            ([int]($unit * 7)), ([int]($unit * 2))
+        $reach = New-Object System.Drawing.Rectangle ($bar.X - 1), $bar.Y, ($bar.Width + 2), $bar.Height
+        $gradient = New-Object System.Drawing.Drawing2D.LinearGradientBrush $reach,
+            ([System.Drawing.Color]::FromArgb(255, 220, 30, 30)),
+            ([System.Drawing.Color]::FromArgb(0, 220, 30, 30)), 0.0
+        $graphics.FillRectangle($gradient, $bar)
+        $bitmap.Save($File, [System.Drawing.Imaging.ImageFormat]::Png)
     } finally {
         $graphics.Dispose()
         $bitmap.Dispose()
@@ -692,6 +833,15 @@ New-Pattern (Join-Path $folder 'small.jpg') 240 320 'small'
 New-Pattern (Join-Path $folder 'huge.jpg') 6000 9000 'huge'
 [System.IO.File]::WriteAllBytes((Join-Path $folder 'broken.jpg'),
     [byte[]](@(0xFF, 0xD8, 0xFF, 0xE0) + @(0x33) * 200))
+
+# interpolation: test charts for the interpolations (M11), shrunk, enlarged and
+# shrunk a lot to fit a window, and one with transparency.
+Write-Host 'Drawing interpolation'
+$folder = New-Folder 'interpolation'
+New-Chart (Join-Path $folder 'chart.png') 1600 2400
+New-Chart (Join-Path $folder 'small.png') 400 600
+New-Chart (Join-Path $folder 'large.jpg') 4800 7200
+New-TransparentChart (Join-Path $folder 'transparent.png') 800 1200
 
 # delete: three pages to delete and put back in the preview mode (M7).
 $folder = New-Folder 'delete'
