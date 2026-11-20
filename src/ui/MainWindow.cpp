@@ -254,6 +254,14 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
             ShowToast(tr("There are no images in this folder"));
         }
     });
+    // The page's notices (the folder gone to, the ends, "Loading…") are toasts
+    // too (docs/milestones/M9.5-keyboard.md, 圖 4).
+    connect(preview_, &PreviewPanel::NoticeShown, this,
+            [this](const QString& text, bool until_shown) {
+                toasts_->Show(text, until_shown ? ToastStack::Lifetime::UntilRemoved
+                                                : ToastStack::Lifetime::Timed);
+            });
+    connect(preview_, &PreviewPanel::NoticeEnded, toasts_, &ToastStack::Remove);
     connect(preview_, &PreviewPanel::PageChanged, this, &MainWindow::UpdateLocationField);
     connect(preview_, &PreviewPanel::PageShown, this, &MainWindow::FinishOpeningPreview);
     connect(preview_, &PreviewPanel::PageFailed, this,

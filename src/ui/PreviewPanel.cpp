@@ -638,7 +638,6 @@ void PreviewPanel::paintEvent(QPaintEvent* /*event*/)
     painter.fillRect(viewport()->rect(), palette().color(QPalette::Base));
     painter.translate(GetViewRect().topLeft());
     DrawPage(painter);
-    DrawNotice(painter);
     if (turn_pending_ && turn_page_shown_) {
         FinishTurn();
     }
@@ -908,6 +907,10 @@ void PreviewPanel::UpdateDebugOverlay()
 
 void PreviewPanel::ShowNotice(const QString& text, bool until_shown)
 {
+    // "Loading…" ends when another notice takes its place.
+    if (notice_until_shown_ && notice_ != text) {
+        emit NoticeEnded(notice_);
+    }
     notice_ = text;
     notice_until_shown_ = until_shown;
     if (until_shown) {
@@ -915,15 +918,19 @@ void PreviewPanel::ShowNotice(const QString& text, bool until_shown)
     } else {
         notice_timer_.start();
     }
-    viewport()->update();
+    emit NoticeShown(text, until_shown);
 }
 
 void PreviewPanel::ClearNotice()
 {
+    const bool ended = notice_until_shown_;
+    const QString text = notice_;
     notice_timer_.stop();
     notice_.clear();
     notice_until_shown_ = false;
-    viewport()->update();
+    if (ended) {
+        emit NoticeEnded(text);
+    }
 }
 
 void PreviewPanel::OnGeometryChanged(bool scale_now)
@@ -1248,29 +1255,6 @@ void PreviewPanel::DrawPage(QPainter& painter) const
         const QSizeF size = more % 2 != 0 ? target.size().transposed() : target.size();
         painter.drawImage(QRectF(QPointF(-size.width() / 2, -size.height() / 2), size), scaled_);
     }
-    painter.restore();
-}
-
-void PreviewPanel::DrawNotice(QPainter& painter) const
-{
-    if (notice_.isEmpty()) {
-        return;
-    }
-    // Light text on a translucent dark box below the middle, readable over
-    // any page (docs/milestones/M7-preview-mode.md, 圖 4).
-    const QFontMetrics metrics(font());
-    const int padding = metrics.height() / 2;
-    QRect box(0, 0, metrics.horizontalAdvance(notice_) + 4 * padding,
-              metrics.height() + 2 * padding);
-    const QSize view = GetViewRect().size();  // the painter is in its coordinates
-    box.moveCenter(QPoint(view.width() / 2, view.height() * 3 / 4));
-    painter.save();
-    painter.setRenderHint(QPainter::Antialiasing);
-    painter.setPen(Qt::NoPen);
-    painter.setBrush(QColor(0, 0, 0, 160));
-    painter.drawRoundedRect(box, padding, padding);
-    painter.setPen(Qt::white);
-    painter.drawText(box, Qt::AlignCenter, notice_);
     painter.restore();
 }
 

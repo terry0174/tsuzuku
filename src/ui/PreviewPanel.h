@@ -47,7 +47,8 @@ class PreviewPanel : public QAbstractScrollArea {
 public:
     // How long a page may take to load before "Loading…" shows.
     static constexpr int kLoadingNoticeDelayMs = 500;
-    // How long a notice stays: the folder gone to, or that there is none.
+    // How long a notice counts as the page's (GetNotice()): "Loading…" waits
+    // for it. The toast that shows it has a time of its own (ToastStack).
     static constexpr int kNoticeMs = 1500;
 
     // The scheduler must outlive the panel: the loading uses it.
@@ -213,7 +214,7 @@ signals:
     void PageFailed(const tsuzuku::LoadError& error);
     // The page is shown at another size or turn (the zoom in the status bar).
     void ViewChanged();
-    // Ctrl+G: the go-to-page dialog.
+    // Ctrl+G: the keys are to operate the page slider (the window's).
     void GoToPageRequested();
     // The context menu (a right click, the menu key), to show at global_pos.
     void ContextMenuRequested(const QPoint& global_pos);
@@ -223,6 +224,12 @@ signals:
     void ControlBarsToggleRequested();
     // Another display mode was chosen (M, the menus, the toolbar, the keys).
     void DisplayModeChanged();
+    // A notice for the window to show (docs/milestones/M9.5-keyboard.md,
+    // 提示): the folder gone to, the ends, "Loading…". The page draws none.
+    // until_shown: until NoticeEnded(), when the page asked for is shown or
+    // another notice takes its place ("Loading…"); otherwise for its time.
+    void NoticeShown(const QString& text, bool until_shown);
+    void NoticeEnded(const QString& text);
 
 protected:
     void contextMenuEvent(QContextMenuEvent* event) override;
@@ -261,8 +268,8 @@ private:
     void FinishTurn();
     // What the debug overlay shows, again, while it is shown.
     void UpdateDebugOverlay();
-    // Shows text on the page for kNoticeMs, or until the page asked for is
-    // shown ("Loading…").
+    // The page's notice for kNoticeMs, or until the page asked for is shown
+    // ("Loading…"); NoticeShown(), and NoticeEnded() for one it replaces.
     void ShowNotice(const QString& text, bool until_shown);
     void ClearNotice();
     // The page moved or changed size: scaled again if needed (unless not
@@ -318,7 +325,6 @@ private:
     void ScaleIfNeeded();
     int IndexOf(const VfsPath& path) const;
     void DrawPage(QPainter& painter) const;
-    void DrawNotice(QPainter& painter) const;
     // The error placeholder (docs/milestones/M7-preview-mode.md, 圖 5): in
     // place of a page that could not be shown, why, in text that can be
     // selected and copied.

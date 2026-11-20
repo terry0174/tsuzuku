@@ -163,6 +163,9 @@ private slots:
     void showPage_nameInAnotherCase_isThePageListedWhereCaseIsIgnored();
     void showPage_beforeThePanelIsShown_isScaledForTheSizeShown();
     void showPage_slowPage_saysLoadingAfterAMoment();
+    void notices_areToldToTheWindow();
+    void loadingNotice_endsWhenThePageIsShown();
+    void loadingNotice_whileFindingAFolder_endsWithItsName();
     void showPage_anotherPage_keepsThePageBeforeUntilReady();
     void showPage_brokenImage_isShownAsFailed();
     void paint_pageAt100Percent_drawsItsPixels();
@@ -472,6 +475,65 @@ void TestPreviewPanel::showPage_slowPage_saysLoadingAfterAMoment()
     }
     QVERIFY(shown.wait(kTimeoutMs));
     QVERIFY(panel->GetNotice().isEmpty());
+}
+
+void TestPreviewPanel::notices_areToldToTheWindow()
+{
+    // docs/milestones/M9.5-keyboard.md, 提示: the page draws no notice; the
+    // window shows each as a toast.
+    QVERIFY(NavigateAndWait(kVolume2));
+    const auto panel = MakePanel(QSize(320, 240));
+    QVERIFY(panel);
+    panel->SetAtLastPage(AtLastPage::Stay);
+    QVERIFY(ShowAndWait(*panel, PathIn(kVolume2, QStringLiteral("002.png"))));
+    QSignalSpy shown(panel.get(), &PreviewPanel::NoticeShown);
+    panel->NextPage();
+    QCOMPARE(shown.count(), 1);
+    QCOMPARE(shown.at(0).at(0).toString(), QStringLiteral("This is the last page"));
+    QCOMPARE(shown.at(0).at(1).toBool(), false);  // for its time
+}
+
+void TestPreviewPanel::loadingNotice_endsWhenThePageIsShown()
+{
+    // "Loading…" is told to stay until the page is shown, and when it is.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(320, 240));
+    QVERIFY(panel);
+    QSignalSpy shown(panel.get(), &PreviewPanel::NoticeShown);
+    QSignalSpy ended(panel.get(), &PreviewPanel::NoticeEnded);
+    QSignalSpy page(panel.get(), &PreviewPanel::PageShown);
+    {
+        const DecodeGate gate(*scheduler_);
+        panel->ShowPage(PathOf(QStringLiteral("001.jpg")));
+        QTRY_COMPARE_WITH_TIMEOUT(shown.count(), 1, kTimeoutMs);
+        QCOMPARE(shown.at(0).at(0).toString(), QStringLiteral("Loading…"));
+        QCOMPARE(shown.at(0).at(1).toBool(), true);
+        QCOMPARE(ended.count(), 0);
+    }
+    QVERIFY(page.wait(kTimeoutMs));
+    QCOMPARE(ended.count(), 1);
+    QCOMPARE(ended.at(0).at(0).toString(), QStringLiteral("Loading…"));
+}
+
+void TestPreviewPanel::loadingNotice_whileFindingAFolder_endsWithItsName()
+{
+    // A slow drive: "Loading…" while the next folder is found, ended by the
+    // name of the folder.
+    QVERIFY(NavigateAndWait(kVolume2));
+    const auto panel = MakePanel(QSize(320, 240));
+    QVERIFY(panel);
+    QVERIFY(ShowAndWait(*panel, PathIn(kVolume2, QStringLiteral("002.png"))));
+    QSignalSpy shown(panel.get(), &PreviewPanel::NoticeShown);
+    QSignalSpy ended(panel.get(), &PreviewPanel::NoticeEnded);
+    backend_->Block(kSeries);
+    panel->NextPage();
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetNotice(), QStringLiteral("Loading…"), kTimeoutMs);
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    backend_->Unblock(kSeries);
+    QVERIFY(ready.wait(kTimeoutMs));
+    QCOMPARE(ended.count(), 1);
+    QCOMPARE(ended.at(0).at(0).toString(), QStringLiteral("Loading…"));
+    QCOMPARE(shown.last().at(0).toString(), QStringLiteral("Vol 4"));
 }
 
 void TestPreviewPanel::showPage_anotherPage_keepsThePageBeforeUntilReady()

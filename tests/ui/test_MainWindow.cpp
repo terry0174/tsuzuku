@@ -143,6 +143,7 @@ private slots:
     void thumbnailMode_ctrlArrowsInTheLocationField_moveTheCursor();
     void thumbnailMode_noFolderOpen_folderItemsAreDisabled();
     void toasts_lastFolderHint_keepsTheStatusBarAndGoesWithTheFolder();
+    void toasts_previewMode_showTheFolderGoneToAndTheEnds();
     void goMenu_eachMode_hasItsFolderItems();
     void previewMode_nextFolderCannotBeOpened_showsWhyInTheThumbnails();
     void previewMode_leavingAPageInAnArchive_selectsIt();
@@ -1304,6 +1305,33 @@ void TestMainWindow::toasts_lastFolderHint_keepsTheStatusBarAndGoesWithTheFolder
     QVERIFY(Toasts(window).isEmpty());
     QVERIFY(counts->isVisible());
     QCOMPARE(counts->text(), QStringLiteral("1 image"));
+}
+
+void TestMainWindow::toasts_previewMode_showTheFolderGoneToAndTheEnds()
+{
+    // The page's notices are toasts too (docs/milestones/M9.5-keyboard.md,
+    // 圖 4): the name of the folder gone to, the ends; at the bottom-right of
+    // the page, once each.
+    const QString series = Data(QStringLiteral("系列"));
+    CreateImages(series + QStringLiteral("/第1卷"), {QStringLiteral("001.png")});
+    CreateImages(series + QStringLiteral("/第2卷"), {QStringLiteral("001.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterPreviewIn(window, series + QStringLiteral("/第1卷"), 0);
+    QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
+    QTest::keyClick(Preview(window), Qt::Key_Right, Qt::ControlModifier);
+    QVERIFY(ready.wait());
+    QTRY_VERIFY2(Toasts(window).contains(QStringLiteral("第2卷")),
+                 qPrintable(Toasts(window).join(u'|')));
+    QTest::keyClick(Preview(window), Qt::Key_Right, Qt::ControlModifier);
+    QTRY_VERIFY(Toasts(window).contains(QStringLiteral("This is the last folder")));
+    QCOMPARE(Toasts(window).count(QStringLiteral("This is the last folder")), 1);
+    QVERIFY(window.IsPreviewMode());
+    const QWidget* toast = window.findChild<ToastStack*>()->GetToasts().last();
+    const QRect views = window.findChild<QWidget*>(QStringLiteral("views"))->geometry();
+    QVERIFY(views.contains(toast->geometry()));
+    QVERIFY(views.right() - toast->geometry().right() < 40);
+    QVERIFY(views.bottom() - toast->geometry().bottom() < 40);
 }
 
 void TestMainWindow::thumbnailMode_noFolderOpen_folderItemsAreDisabled()
