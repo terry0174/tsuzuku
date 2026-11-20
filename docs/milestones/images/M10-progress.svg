@@ -1,0 +1,165 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1000" height="760" viewBox="0 0 1000 760" font-family="'Microsoft JhengHei UI', 'Segoe UI', 'Microsoft JhengHei', sans-serif">
+<defs>
+<!-- A colour cover, 74 x 112 (as in M5-cells.svg) -->
+<g id="cover">
+<rect x="0" y="0" width="74" height="112" fill="#2F5D8C"/>
+<circle cx="54" cy="30" r="10" fill="#F7E3A1"/>
+<path d="M0 72L22 46L38 64L52 50L74 74V112H0z" fill="#1E3A57"/>
+<rect x="0" y="92" width="74" height="20" fill="#E9B44C"/>
+<rect x="6" y="8" width="40" height="13" fill="#FFFFFF"/>
+<text x="26" y="18" fill="#2F5D8C" font-size="9" text-anchor="middle" font-weight="bold">範例</text>
+</g>
+<!-- Another cover, 74 x 112 -->
+<g id="cover2">
+<rect x="0" y="0" width="74" height="112" fill="#7A3B4A"/>
+<circle cx="22" cy="34" r="12" fill="#F2C6B4"/>
+<path d="M0 80L30 56L50 70L74 52V112H0z" fill="#4E2230"/>
+<rect x="28" y="8" width="40" height="13" fill="#FFFFFF"/>
+<text x="48" y="18" fill="#7A3B4A" font-size="9" text-anchor="middle" font-weight="bold">範例</text>
+</g>
+<!-- The archive's mark on a cover (resources/icons/archive.svg), 24 x 24 -->
+<g id="archive">
+<rect x="3.75" y="2.25" width="16.5" height="19.5" rx="2.25" fill="#E8B03C" stroke="#6B4400" stroke-width="1.5"/>
+<path d="M10.5 3.75h1.5M12 5.25h1.5M10.5 6.75h1.5M12 8.25h1.5M10.5 9.75h1.5" stroke="#6B4400" stroke-width="1.5"/>
+<rect x="9.75" y="11.25" width="4.5" height="6" rx="1.1" fill="#6B4400"/>
+</g>
+<!-- The folder's mark on a cover, 30 x 23 -->
+<g id="folder">
+<path d="M0 1.3a1.3 1.3 0 0 1 1.3-1.3h7.9l2.6 2.6h15.8a1.3 1.3 0 0 1 1.3 1.3v17.2a1.3 1.3 0 0 1-1.3 1.3H1.3a1.3 1.3 0 0 1-1.3-1.3z" fill="#E0A82E"/>
+<path d="M0 5.3a1.3 1.3 0 0 1 1.3-1.3h27.4a1.3 1.3 0 0 1 1.3 1.3v16.4a1.3 1.3 0 0 1-1.3 1.3H1.3a1.3 1.3 0 0 1-1.3-1.3z" fill="#F8D775"/>
+</g>
+<!-- Finished: a check in a circle, 16 x 16 -->
+<g id="done">
+<circle cx="8" cy="8" r="8" fill="#2EA043"/>
+<path d="M4.3 8.2l2.5 2.5 5-5.2" fill="none" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+</defs>
+<rect x="0" y="0" width="1000" height="760" fill="#5A5A5A"/>
+<text x="20" y="28" fill="#FFFFFF" font-size="14" font-weight="bold">M10 縮圖上的閱讀進度示意圖：深色（預設）　縮圖大小 200 像素的格子縮小繪製；顏色、大小等細節以實作後的截圖為準</text>
+
+<!-- 1. Plan A: a label at the top right of the cover -->
+<text x="20" y="52" fill="#FFFFFF" font-size="13" font-weight="bold">1. 方案 A：封面右上角的標籤</text>
+<rect x="20" y="62" width="960" height="222" fill="#1F1F1F"/>
+<!-- unread -->
+<use xlink:href="#cover" x="61" y="80"/>
+<use xlink:href="#archive" x="55" y="174"/>
+<text x="98" y="211" fill="#CCCCCC" font-size="12" text-anchor="middle">第01卷.zip</text>
+<text x="98" y="254" fill="#9D9D9D" font-size="11" text-anchor="middle">沒讀過：不標示</text>
+<text x="98" y="269" fill="#9D9D9D" font-size="11" text-anchor="middle">（待確認問題 2）</text>
+<!-- reading -->
+<use xlink:href="#cover2" x="218" y="80"/>
+<use xlink:href="#archive" x="212" y="174"/>
+<rect x="244" y="83" width="45" height="15" rx="7.5" fill="#0078D4"/>
+<text x="266.5" y="94" fill="#FFFFFF" font-size="9" font-weight="bold" text-anchor="middle">45 / 180</text>
+<text x="255" y="211" fill="#CCCCCC" font-size="12" text-anchor="middle">第02卷.zip</text>
+<text x="255" y="254" fill="#9D9D9D" font-size="11" text-anchor="middle">讀到一半：</text>
+<text x="255" y="269" fill="#9D9D9D" font-size="11" text-anchor="middle">讀到的頁數／總頁數</text>
+<!-- finished -->
+<use xlink:href="#cover" x="375" y="80"/>
+<use xlink:href="#archive" x="369" y="174"/>
+<use xlink:href="#done" x="430" y="83"/>
+<text x="412" y="211" fill="#CCCCCC" font-size="12" text-anchor="middle">第03卷.zip</text>
+<text x="412" y="254" fill="#9D9D9D" font-size="11" text-anchor="middle">讀完：勾</text>
+<text x="412" y="269" fill="#9D9D9D" font-size="11" text-anchor="middle">（顯示過最後一頁）</text>
+<!-- an archive with an outer folder -->
+<use xlink:href="#cover2" x="532" y="80"/>
+<use xlink:href="#archive" x="526" y="174"/>
+<rect x="558" y="83" width="45" height="15" rx="7.5" fill="#0078D4"/>
+<text x="580.5" y="94" fill="#FFFFFF" font-size="9" font-weight="bold" text-anchor="middle">12 / 200</text>
+<text x="569" y="211" fill="#CCCCCC" font-size="12" text-anchor="middle">第04卷.zip</text>
+<text x="569" y="254" fill="#9D9D9D" font-size="11" text-anchor="middle">只有外層資料夾：</text>
+<text x="569" y="269" fill="#9D9D9D" font-size="11" text-anchor="middle">裡面那一本的進度</text>
+<!-- a folder of volumes -->
+<use xlink:href="#cover" x="689" y="80"/>
+<use xlink:href="#folder" x="681" y="175"/>
+<text x="726" y="211" fill="#CCCCCC" font-size="12" text-anchor="middle">作品B</text>
+<text x="726" y="254" fill="#9D9D9D" font-size="11" text-anchor="middle">有好幾卷的資料夾：</text>
+<text x="726" y="269" fill="#9D9D9D" font-size="11" text-anchor="middle">不標示（待確認問題 3）</text>
+<!-- a folder that is a book, selected -->
+<rect x="823.5" y="76.5" width="119" height="155" fill="#04395E" rx="4" stroke="#0078D4"/>
+<use xlink:href="#cover2" x="846" y="80"/>
+<use xlink:href="#folder" x="838" y="175"/>
+<rect x="878" y="83" width="39" height="15" rx="7.5" fill="#0078D4"/>
+<text x="897.5" y="94" fill="#FFFFFF" font-size="9" font-weight="bold" text-anchor="middle">8 / 24</text>
+<text x="883" y="211" fill="#FFFFFF" font-size="12" text-anchor="middle">第3話</text>
+<text x="883" y="254" fill="#9D9D9D" font-size="11" text-anchor="middle">資料夾的書也一樣</text>
+<text x="883" y="269" fill="#9D9D9D" font-size="11" text-anchor="middle">（選取）</text>
+
+<!-- 2. Plan B: plan A and a thin bar along the top of the cover -->
+<text x="20" y="308" fill="#FFFFFF" font-size="13" font-weight="bold">2. 方案 B（建議）：方案 A 加上封面上緣的進度條（一眼看出讀了多少；下緣有資料夾、壓縮檔的標示）</text>
+<rect x="20" y="318" width="960" height="222" fill="#1F1F1F"/>
+<!-- unread -->
+<use xlink:href="#cover" x="61" y="336"/>
+<use xlink:href="#archive" x="55" y="430"/>
+<text x="98" y="467" fill="#CCCCCC" font-size="12" text-anchor="middle">第01卷.zip</text>
+<text x="98" y="510" fill="#9D9D9D" font-size="11" text-anchor="middle">沒讀過：不標示</text>
+<!-- reading -->
+<use xlink:href="#cover2" x="218" y="336"/>
+<use xlink:href="#archive" x="212" y="430"/>
+<rect x="218" y="336" width="74" height="4" fill="#000000" fill-opacity="0.55"/>
+<rect x="218" y="336" width="18.5" height="4" fill="#0078D4"/>
+<rect x="244" y="343" width="45" height="15" rx="7.5" fill="#0078D4"/>
+<text x="266.5" y="354" fill="#FFFFFF" font-size="9" font-weight="bold" text-anchor="middle">45 / 180</text>
+<text x="255" y="467" fill="#CCCCCC" font-size="12" text-anchor="middle">第02卷.zip</text>
+<text x="255" y="510" fill="#9D9D9D" font-size="11" text-anchor="middle">讀到一半：進度條與頁數</text>
+<!-- finished -->
+<use xlink:href="#cover" x="375" y="336"/>
+<use xlink:href="#archive" x="369" y="430"/>
+<rect x="375" y="336" width="74" height="4" fill="#2EA043"/>
+<use xlink:href="#done" x="430" y="343"/>
+<text x="412" y="467" fill="#CCCCCC" font-size="12" text-anchor="middle">第03卷.zip</text>
+<text x="412" y="510" fill="#9D9D9D" font-size="11" text-anchor="middle">讀完：滿的進度條與勾</text>
+<!-- an archive with an outer folder -->
+<use xlink:href="#cover2" x="532" y="336"/>
+<use xlink:href="#archive" x="526" y="430"/>
+<rect x="532" y="336" width="74" height="4" fill="#000000" fill-opacity="0.55"/>
+<rect x="532" y="336" width="4.4" height="4" fill="#0078D4"/>
+<rect x="558" y="343" width="45" height="15" rx="7.5" fill="#0078D4"/>
+<text x="580.5" y="354" fill="#FFFFFF" font-size="9" font-weight="bold" text-anchor="middle">12 / 200</text>
+<text x="569" y="467" fill="#CCCCCC" font-size="12" text-anchor="middle">第04卷.zip</text>
+<text x="569" y="510" fill="#9D9D9D" font-size="11" text-anchor="middle">只有外層資料夾</text>
+<!-- a folder of volumes -->
+<use xlink:href="#cover" x="689" y="336"/>
+<use xlink:href="#folder" x="681" y="431"/>
+<text x="726" y="467" fill="#CCCCCC" font-size="12" text-anchor="middle">作品B</text>
+<text x="726" y="510" fill="#9D9D9D" font-size="11" text-anchor="middle">有好幾卷的資料夾：不標示</text>
+<!-- a folder that is a book, selected -->
+<rect x="823.5" y="332.5" width="119" height="155" fill="#04395E" rx="4" stroke="#0078D4"/>
+<use xlink:href="#cover2" x="846" y="336"/>
+<use xlink:href="#folder" x="838" y="431"/>
+<rect x="846" y="336" width="74" height="4" fill="#000000" fill-opacity="0.55"/>
+<rect x="846" y="336" width="24.7" height="4" fill="#0078D4"/>
+<rect x="878" y="343" width="39" height="15" rx="7.5" fill="#0078D4"/>
+<text x="897.5" y="354" fill="#FFFFFF" font-size="9" font-weight="bold" text-anchor="middle">8 / 24</text>
+<text x="883" y="467" fill="#FFFFFF" font-size="12" text-anchor="middle">第3話</text>
+<text x="883" y="510" fill="#9D9D9D" font-size="11" text-anchor="middle">（選取）</text>
+
+<!-- 3. Tooltips, the other way to mark unread books, small thumbnails -->
+<text x="20" y="564" fill="#FFFFFF" font-size="13" font-weight="bold">3. 滑鼠停留的提示、沒讀過的另一種標示、小的縮圖</text>
+<rect x="20" y="574" width="960" height="172" fill="#1F1F1F"/>
+<text x="36" y="598" fill="#9D9D9D" font-size="11">滑鼠停留的提示（加在名稱的下一行）：</text>
+<rect x="36.5" y="606.5" width="290" height="44" fill="#252526" stroke="#454545" rx="3"/>
+<text x="46" y="624" fill="#CCCCCC" font-size="12">第02卷.zip</text>
+<text x="46" y="641" fill="#CCCCCC" font-size="12">讀到第 45 頁，共 180 頁</text>
+<rect x="36.5" y="660.5" width="290" height="62" fill="#252526" stroke="#454545" rx="3"/>
+<text x="46" y="678" fill="#CCCCCC" font-size="12">第04卷.zip</text>
+<text x="46" y="695" fill="#CCCCCC" font-size="12">作品A 第04巻：讀到第 12 頁，共 200 頁</text>
+<text x="46" y="712" fill="#9D9D9D" font-size="12">（外層資料夾：寫出是哪一本）</text>
+<!-- unread, the other way -->
+<use xlink:href="#cover" x="433" y="590"/>
+<use xlink:href="#archive" x="427" y="684"/>
+<circle cx="499" cy="598" r="5" fill="#0078D4" stroke="#1F1F1F" stroke-width="1.5"/>
+<text x="470" y="719" fill="#CCCCCC" font-size="12" text-anchor="middle">第01卷.zip</text>
+<text x="470" y="737" fill="#9D9D9D" font-size="11" text-anchor="middle">另一個做法：沒讀過的標小圓點</text>
+<!-- small thumbnails -->
+<rect x="640" y="606" width="27" height="42" fill="#2F5D8C"/>
+<rect x="640.5" y="606.5" width="26" height="41" fill="none" stroke="#454545"/>
+<use xlink:href="#archive" transform="translate(636 636) scale(0.5)"/>
+<rect x="652" y="609" width="12" height="7" rx="3.5" fill="#0078D4"/>
+<rect x="710" y="606" width="27" height="42" fill="#7A3B4A"/>
+<use xlink:href="#archive" transform="translate(706 636) scale(0.5)"/>
+<use xlink:href="#done" transform="translate(726 607) scale(0.6)"/>
+<text x="690" y="672" fill="#9D9D9D" font-size="11" text-anchor="middle">縮圖小（64、80）時放不下頁數：</text>
+<text x="690" y="688" fill="#9D9D9D" font-size="11" text-anchor="middle">讀到一半是沒有字的標籤、讀完是勾，</text>
+<text x="690" y="704" fill="#9D9D9D" font-size="11" text-anchor="middle">頁數在提示中</text>
+</svg>
