@@ -992,16 +992,17 @@ void TestThumbnailPanel::failedThumbnail_folderThatCannotBeListed_isReportedAndS
 
     NavigateAndWait(shelf);
 
-    QTRY_COMPARE(StateOf(1), int(ThumbnailModel::ThumbnailState::Failed));  // the cover
+    // By name: their order depends on how the system sorts Chinese.
+    const VfsPath denied{shelf + QStringLiteral("/私人"), QString()};
+    const int denied_row = Model()->FindRow(denied);
+    const int broken_cover_row = Model()->FindRow(VfsPath{shelf + QStringLiteral("/壞的封面"), {}});
+    QTRY_COMPARE(StateOf(broken_cover_row), int(ThumbnailModel::ThumbnailState::Failed));
     QTRY_COMPARE(failed.count(), 1);
     const LoadError error = failed.first().first().value<LoadError>();
-    QCOMPARE(error.path, (VfsPath{shelf + QStringLiteral("/私人"), QString()}));
-    QCOMPARE(StateOf(0), int(ThumbnailModel::ThumbnailState::Failed));
-    QVERIFY2(Model()
-                 ->data(Model()->index(0), Qt::ToolTipRole)
-                 .toString()
-                 .contains(QStringLiteral("Access denied")),
-             qPrintable(Model()->data(Model()->index(0), Qt::ToolTipRole).toString()));
+    QCOMPARE(error.path, denied);
+    QCOMPARE(StateOf(denied_row), int(ThumbnailModel::ThumbnailState::Failed));
+    const QString tooltip = Model()->data(Model()->index(denied_row), Qt::ToolTipRole).toString();
+    QVERIFY2(tooltip.contains(QStringLiteral("Access denied")), qPrintable(tooltip));
 }
 
 void TestThumbnailPanel::refreshThumbnails_forgetsThemAndTheyAreMadeAgain()

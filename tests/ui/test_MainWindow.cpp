@@ -3980,8 +3980,9 @@ void TestMainWindow::errorList_shown_checksTheItemsNotInView()
     NavigateAndWait(window, many);
     ShowWithFocusInList(window);
     QTRY_VERIFY(!window.IsLoading());
+    QTRY_VERIFY(list->GetCount() > 0);  // the errors reach the list after the thumbnails
     const int in_view = list->GetCount();
-    QVERIFY2(in_view > 0 && in_view < 120, qPrintable(QString::number(in_view)));
+    QVERIFY2(in_view < 120, qPrintable(QString::number(in_view)));
 
     Action(window, "action_global_show_error_list")->trigger();
 
