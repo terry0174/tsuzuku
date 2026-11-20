@@ -110,7 +110,14 @@ ImageInfoDialog::ImageInfoDialog(const ImageLoader& loader, TaskScheduler& sched
 
 void ImageInfoDialog::SetImage(const std::optional<VfsNode>& image)
 {
-    const bool same = image && image_ && image->path == image_->path;
+    // The same file: its path, and its size and date where both nodes have
+    // them (a page opened before its folder is listed has neither).
+    const auto known = [](const VfsNode& node) {
+        return node.size > 0 || node.modified.isValid();
+    };
+    const bool same = image && image_ && image->path == image_->path &&
+                      (!known(*image) || !known(*image_) ||
+                       (image->size == image_->size && image->modified == image_->modified));
     image_ = image;
     if (!same) {
         loaded_ = false;

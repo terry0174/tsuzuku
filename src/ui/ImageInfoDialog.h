@@ -33,7 +33,8 @@ public:
     ImageInfoDialog(const ImageLoader& loader, TaskScheduler& scheduler, QWidget* parent = nullptr);
 
     // The image to describe, an item as listed; none when the current item is
-    // not an image. Loaded unless it is the image described already: then
+    // not an image. Loaded unless it is the file described already (the same
+    // path, and the same size and date where both nodes have them): then
     // only what is listed about its file (size, date) is shown again.
     void SetImage(const std::optional<VfsNode>& image);
 

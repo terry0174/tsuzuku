@@ -1,5 +1,6 @@
 #include <QClipboard>
 #include <QCoreApplication>
+#include <QFile>
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QImageReader>
@@ -7,6 +8,7 @@
 #include <QPushButton>
 #include <QRegularExpression>
 #include <QSignalSpy>
+#include <QTemporaryDir>
 #include <QTest>
 
 #include <memory>
@@ -58,6 +60,7 @@ private slots:
     void setImage_corruptFile_saysWhyAsThePreviewDoes();
     void setImage_anotherBeforeTheFirstIsShown_showsTheLastOne();
     void setImage_sameImageListedAgain_isNotLoadedAgain();
+    void setImage_fileReplaced_isLoadedAgain();
     void setImage_none_saysTheItemIsNotAnImage();
     void copy_putsTheTextOnTheClipboard();
 
@@ -224,6 +227,39 @@ void TestImageInfoDialog::setImage_sameImageListedAgain_isNotLoadedAgain()
     QVERIFY(scheduler_->WaitForIdle(10000));
     QCoreApplication::processEvents();
     QCOMPARE(shown.count(), 1);
+}
+
+void TestImageInfoDialog::setImage_fileReplaced_isLoadedAgain()
+{
+    // Refreshed after the file was replaced: the same path, another file.
+    QTemporaryDir folder;
+    QVERIFY(folder.isValid());
+    const QString path = folder.filePath(QStringLiteral("page.png"));
+    const auto node_of = [&path] {
+        const QFileInfo file(path);
+        VfsNode node;
+        node.path = VfsPath{path, QString()};
+        node.name = file.fileName();
+        node.kind = NodeKind::Image;
+        node.size = file.size();
+        node.modified = file.lastModified().toUTC();
+        return node;
+    };
+    QVERIFY(QFile::copy(TestImagePath(QStringLiteral("png/rgb.png")), path));
+    const VfsNode before = node_of();
+    QSignalSpy shown(dialog_.get(), &ImageInfoDialog::ImageShown);
+    dialog_->SetImage(before);
+    QVERIFY(shown.wait());
+    QVERIFY(QFile::remove(path));
+    QVERIFY(QFile::copy(TestImagePath(QStringLiteral("jpeg/baseline.jpg")), path));
+    QVERIFY(node_of().size != before.size);
+
+    dialog_->SetImage(node_of());
+
+    QVERIFY(dialog_->IsLoading());
+    QVERIFY(shown.wait());
+    QVERIFY2(dialog_->GetText().contains(QLatin1String("Format: JPEG")),
+             qPrintable(dialog_->GetText()));
 }
 
 void TestImageInfoDialog::setImage_none_saysTheItemIsNotAnImage()
