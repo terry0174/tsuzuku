@@ -21,6 +21,7 @@
 
 #include <algorithm>
 #include <memory>
+#include <utility>
 
 #include "core/KeyboardShortcutManager.h"
 #include "core/Settings.h"
@@ -35,6 +36,7 @@ class TestSettingsDialog : public QObject {
 private slots:
     void init();
     void construct_tabs_areAppearanceThumbnailsFileOperationsAndAdvanced();
+    void tabs_eachSettingIsOnTheTabOfWhatItIsFor();
     void controls_showTheSettings();
     void appearance_changes_areWrittenAndSignalled();
     void thumbnails_changes_areWrittenAndSignalled();
@@ -43,17 +45,17 @@ private slots:
     void fileOperations_changes_areWrittenAndSignalled();
     void advanced_changes_areWrittenAndSignalled();
     void advanced_filenameEncoding_showsAndWritesTheSetting();
-    void advanced_caches_sayWhatTheyKeep();
+    void notes_cachesAndOverlay_sayWhatTheyAreFor();
     void slider_dragging_appliesOnlyOnRelease();
     void slider_keyboard_appliesAtOnce();
     void slider_valueBetweenSteps_isShownUntilMoved();
-    void advancedSliders_lineUpAlsoAfterTheFontChanges();
+    void sliders_eachPage_lineUpAlsoAfterTheFontChanges();
     void advancedSliders_lineUpWithTheFontSizeOfTheTheme();
     void labels_withAMnemonic_haveABuddy();
     void enterKey_inTheProgramBox_appliesItAndPressesNoButton();
     void restoreDefaults_eachTab_resetsOnlyItsSettings();
     void useTrash_off_disablesTheConfirmation();
-    void deleteMethod_isALabelledRowAfterThePerformanceSettings();
+    void deleteMethod_isALabelledRowAboveTheConfirmation();
     void language_other_showsTheRestartNote();
     void fontSize_lowest_isTheSystemSize();
     void filenameFontSize_changes_areWrittenAtOnce();
@@ -94,6 +96,25 @@ private:
     static QString Native(const QKeySequence& sequence)
     {
         return sequence.toString(QKeySequence::NativeText);
+    }
+
+    // The page of a tab, by its text.
+    static QWidget* TabPage(const SettingsDialog& dialog, const QString& text)
+    {
+        QTabWidget* tabs = Find<QTabWidget>(dialog, "settingsTabs");
+        for (int i = 0; i < tabs->count(); ++i) {
+            if (tabs->tabText(i) == text) {
+                return tabs->widget(i);
+            }
+        }
+        return nullptr;
+    }
+    // The dialog shown on a tab: its page laid out.
+    static void ShowOnTab(SettingsDialog& dialog, const QString& text)
+    {
+        Find<QTabWidget>(dialog, "settingsTabs")->setCurrentWidget(TabPage(dialog, text));
+        dialog.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&dialog));
     }
 
     template <typename T>
@@ -366,6 +387,28 @@ void TestSettingsDialog::construct_tabs_areAppearanceThumbnailsFileOperationsAnd
                                  QStringLiteral("A&dvanced")}));
 }
 
+void TestSettingsDialog::tabs_eachSettingIsOnTheTabOfWhatItIsFor()
+{
+    // M9.5-04: a setting of one part is on that part's tab; Advanced keeps
+    // those of both modes (the pixel limit is for every image decoded) and
+    // the diagnostics.
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+    const auto on = [&dialog](const char* name, const QString& tab) {
+        const QWidget* widget = dialog.findChild<QWidget*>(QLatin1String(name));
+        const QWidget* page = TabPage(dialog, tab);
+        return widget != nullptr && page != nullptr && page->isAncestorOf(widget);
+    };
+    QVERIFY(on("thumbnailMemorySlider", QStringLiteral("&Thumbnails")));
+    QVERIFY(on("pageMemorySlider", QStringLiteral("&Preview")));
+    QVERIFY(on("preloadPagesSlider", QStringLiteral("&Preview")));
+    QVERIFY(on("deleteMethodCombo", QStringLiteral("&File Operations")));
+    for (const char* name : {"readThreadsSlider", "decodeThreadsSlider", "maxMegapixelsSlider",
+                             "filenameEncodingCombo", "detectEncodingCheck", "logLevelCombo",
+                             "maxLogFilesSlider", "debugOverlayCheck"}) {
+        QVERIFY2(on(name, QStringLiteral("A&dvanced")), name);
+    }
+}
+
 void TestSettingsDialog::controls_showTheSettings()
 {
     settings_->SetLanguage(QStringLiteral("en"));
@@ -445,7 +488,9 @@ void TestSettingsDialog::thumbnails_changes_areWrittenAndSignalled()
     QCOMPARE(settings_->GetThumbnailSize(), 64);
     Find<QCheckBox>(dialog, "showFilenamesCheck")->setChecked(false);
     QVERIFY(!settings_->GetShowFilenames());
-    QCOMPARE(changed.count(), 2);
+    Find<QSlider>(dialog, "thumbnailMemorySlider")->setValue(6);  // 4096
+    QCOMPARE(settings_->GetThumbnailMemoryLimitMb(), 4096);
+    QCOMPARE(changed.count(), 3);
 }
 
 void TestSettingsDialog::preview_changes_areWrittenAndSignalled()
@@ -487,7 +532,15 @@ void TestSettingsDialog::preview_changes_areWrittenAndSignalled()
     QVERIFY(settings_->GetAutoHideTopBar());
     Find<QCheckBox>(dialog, "autoHideBottomBarCheck")->setChecked(true);
     QVERIFY(settings_->GetAutoHideBottomBar());
-    QCOMPARE(changed.count(), 8);
+    // M8 (docs/milestones/M8-cache-and-timing.md, 圖 2).
+    Find<QSlider>(dialog, "pageMemorySlider")->setValue(0);  // 64
+    QCOMPARE(settings_->GetPageMemoryLimitMb(), 64);
+    QCOMPARE(Find<QLabel>(dialog, "pageMemoryValue")->text(), QStringLiteral("64 MB"));
+    Find<QSlider>(dialog, "preloadPagesSlider")->setValue(0);  // none
+    QCOMPARE(settings_->GetPreloadPages(), 0);
+    Find<QSlider>(dialog, "preloadPagesSlider")->setValue(10);
+    QCOMPARE(settings_->GetPreloadPages(), 10);
+    QCOMPARE(changed.count(), 11);
 }
 
 void TestSettingsDialog::preview_sliderThumbnails_areNamedForGoingToAPage()
@@ -509,7 +562,9 @@ void TestSettingsDialog::fileOperations_changes_areWrittenAndSignalled()
     program->setText(QStringLiteral("C:/Programs/viewer.exe"));
     emit program->editingFinished();  // written when the typing is done
     QCOMPARE(settings_->GetExternalProgram(), QStringLiteral("C:/Programs/viewer.exe"));
-    QCOMPARE(changed.count(), 2);
+    Choose(Find<QComboBox>(dialog, "deleteMethodCombo"), false);  // for good
+    QVERIFY(!settings_->GetUseTrash());
+    QCOMPARE(changed.count(), 3);
 }
 
 void TestSettingsDialog::advanced_changes_areWrittenAndSignalled()
@@ -525,18 +580,6 @@ void TestSettingsDialog::advanced_changes_areWrittenAndSignalled()
     QCOMPARE(settings_->GetThreadCount(), 0);
     QCOMPARE(Find<QLabel>(dialog, "decodeThreadsValue")->text(),
              QStringLiteral("Automatic (%1)").arg(std::max(QThread::idealThreadCount(), 1)));
-    Find<QSlider>(dialog, "thumbnailMemorySlider")->setValue(6);  // 4096
-    QCOMPARE(settings_->GetThumbnailMemoryLimitMb(), 4096);
-    // M8 (docs/milestones/M8-cache-and-timing.md, 圖 2).
-    Find<QSlider>(dialog, "pageMemorySlider")->setValue(0);  // 64
-    QCOMPARE(settings_->GetPageMemoryLimitMb(), 64);
-    QCOMPARE(Find<QLabel>(dialog, "pageMemoryValue")->text(), QStringLiteral("64 MB"));
-    Find<QSlider>(dialog, "preloadPagesSlider")->setValue(0);  // none
-    QCOMPARE(settings_->GetPreloadPages(), 0);
-    Find<QSlider>(dialog, "preloadPagesSlider")->setValue(10);
-    QCOMPARE(settings_->GetPreloadPages(), 10);
-    Choose(Find<QComboBox>(dialog, "deleteMethodCombo"), false);  // for good
-    QVERIFY(!settings_->GetUseTrash());
     Find<QSlider>(dialog, "maxMegapixelsSlider")->setValue(0);  // 10
     QCOMPARE(settings_->GetMaxImageMegapixels(), 10);
     Choose(Find<QComboBox>(dialog, "logLevelCombo"), static_cast<int>(LogLevel::Warning));
@@ -545,7 +588,7 @@ void TestSettingsDialog::advanced_changes_areWrittenAndSignalled()
     QCOMPARE(settings_->GetMaxLogFiles(), 100);
     Find<QCheckBox>(dialog, "debugOverlayCheck")->setChecked(true);
     QVERIFY(settings_->GetShowDebugOverlay());
-    QCOMPARE(changed.count(), 12);
+    QCOMPARE(changed.count(), 7);
 }
 
 void TestSettingsDialog::advanced_filenameEncoding_showsAndWritesTheSetting()
@@ -564,9 +607,10 @@ void TestSettingsDialog::advanced_filenameEncoding_showsAndWritesTheSetting()
     QCOMPARE(changed.count(), 2);
 }
 
-void TestSettingsDialog::advanced_caches_sayWhatTheyKeep()
+void TestSettingsDialog::notes_cachesAndOverlay_sayWhatTheyAreFor()
 {
-    // 圖 2: the two caches told apart, and the overlay's key.
+    // M8, 圖 2: the two caches told apart (on the thumbnails' and the
+    // preview's tabs since M9.5), and the overlay's key.
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
     QCOMPARE(Find<QSlider>(dialog, "thumbnailMemorySlider")->value(), 1);  // 128, the default
     QCOMPARE(Find<QLabel>(dialog, "pageMemoryValue")->text(), QStringLiteral("256 MB"));
@@ -624,45 +668,45 @@ void TestSettingsDialog::slider_valueBetweenSteps_isShownUntilMoved()
     QCOMPARE(settings_->GetThumbnailSize(), 200);
 }
 
-void TestSettingsDialog::advancedSliders_lineUpAlsoAfterTheFontChanges()
+void TestSettingsDialog::sliders_eachPage_lineUpAlsoAfterTheFontChanges()
 {
-    // The values of the page are as wide as the widest of them, so that the
-    // sliders end at the same place; the font changes it.
-    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
-    QTabWidget* tabs = Find<QTabWidget>(dialog, "settingsTabs");
-    for (int i = 0; i < tabs->count(); ++i) {
-        if (tabs->tabText(i) == QLatin1String("A&dvanced")) {
-            tabs->setCurrentIndex(i);
-        }
-    }
-    dialog.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&dialog));
-    const QList<const char*> names{"readThreads", "decodeThreads", "thumbnailMemory",
-                                   "maxMegapixels", "maxLogFiles"};
-    const auto ends = [&dialog, &names] {
-        QSet<int> ends;
-        for (const char* name : names) {
-            const QSlider* slider =
-                Find<QSlider>(dialog, (QByteArray(name) + "Slider").constData());
-            ends << slider->mapTo(&dialog, QPoint(slider->width(), 0)).x();
-        }
-        return ends;
+    // The values of a page are as wide as the widest of them, so that its
+    // sliders end at the same place; the font changes it. Each page with
+    // sliders lines up its own (M9.5-04).
+    const QList<std::pair<QString, QList<const char*>>> pages{
+        {QStringLiteral("&Thumbnails"), {"thumbnailSize", "thumbnailMemory"}},
+        {QStringLiteral("&Preview"), {"pageMemory", "preloadPages"}},
+        {QStringLiteral("A&dvanced"),
+         {"readThreads", "decodeThreads", "maxMegapixels", "maxLogFiles"}},
     };
-    QCOMPARE(ends().size(), 1);
+    for (const auto& [tab, names] : pages) {
+        SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+        ShowOnTab(dialog, tab);
+        const auto ends = [&dialog, &names] {
+            QSet<int> ends;
+            for (const char* name : names) {
+                const QSlider* slider =
+                    Find<QSlider>(dialog, (QByteArray(name) + "Slider").constData());
+                ends << slider->mapTo(&dialog, QPoint(slider->width(), 0)).x();
+            }
+            return ends;
+        };
+        QVERIFY2(ends().size() == 1, qPrintable(tab));
 
-    const QLabel* value = Find<QLabel>(dialog, "maxMegapixelsValue");
-    const int width = value->width();
-    QFont larger = dialog.font();
-    larger.setPointSize(larger.pointSize() * 2);
-    dialog.setFont(larger);
-    QTRY_VERIFY(value->width() > width);
-    QCOMPARE(ends().size(), 1);
-    for (const char* name : names) {
-        const QLabel* label = Find<QLabel>(dialog, (QByteArray(name) + "Value").constData());
-        QVERIFY(label->width() >= label->fontMetrics().horizontalAdvance(label->text()));
+        const QLabel* value =
+            Find<QLabel>(dialog, (QByteArray(names.first()) + "Value").constData());
+        const int width = value->width();
+        QFont larger = dialog.font();
+        larger.setPointSize(larger.pointSize() * 2);
+        dialog.setFont(larger);
+        QTRY_VERIFY(value->width() > width);
+        QVERIFY2(ends().size() == 1, qPrintable(tab));
+        for (const char* name : names) {
+            const QLabel* label = Find<QLabel>(dialog, (QByteArray(name) + "Value").constData());
+            QVERIFY(label->width() >= label->fontMetrics().horizontalAdvance(label->text()));
+        }
     }
 }
-
 void TestSettingsDialog::advancedSliders_lineUpWithTheFontSizeOfTheTheme()
 {
     // As the program opens the dialog: the size of the interface is in the
@@ -681,8 +725,8 @@ void TestSettingsDialog::advancedSliders_lineUpWithTheFontSizeOfTheTheme()
     dialog.show();
     QVERIFY(QTest::qWaitForWindowExposed(&dialog));
     QSet<int> ends;
-    for (const char* name : {"readThreadsSlider", "decodeThreadsSlider", "thumbnailMemorySlider",
-                             "maxMegapixelsSlider", "maxLogFilesSlider"}) {
+    for (const char* name :
+         {"readThreadsSlider", "decodeThreadsSlider", "maxMegapixelsSlider", "maxLogFilesSlider"}) {
         const QSlider* slider = Find<QSlider>(dialog, name);
         QCOMPARE(slider->font().pointSize(), 24);
         ends << slider->mapTo(&dialog, QPoint(slider->width(), 0)).x();
@@ -777,7 +821,9 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     QCOMPARE(Find<QLabel>(dialog, "thumbnailSizeValue")->text(), QStringLiteral("200 pixels"));
     QCOMPARE(settings_->GetShowFilenames(), defaults.GetShowFilenames());
     QCOMPARE(settings_->GetFilenameFontSize(), defaults.GetFilenameFontSize());
+    QCOMPARE(settings_->GetThumbnailMemoryLimitMb(), defaults.GetThumbnailMemoryLimitMb());
     QCOMPARE(settings_->GetPreviewDisplayMode(), DisplayMode::OriginalSize);
+    QCOMPARE(settings_->GetPageMemoryLimitMb(), 1024);
 
     Find<QPushButton>(dialog, "previewDefaults")->click();
     QCOMPARE(settings_->GetPreviewDisplayMode(), defaults.GetPreviewDisplayMode());
@@ -788,9 +834,14 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     QCOMPARE(settings_->GetSliderThumbnails(), defaults.GetSliderThumbnails());
     QCOMPARE(settings_->GetAutoHideTopBar(), defaults.GetAutoHideTopBar());
     QCOMPARE(settings_->GetAutoHideBottomBar(), defaults.GetAutoHideBottomBar());
+    QCOMPARE(settings_->GetPageMemoryLimitMb(), defaults.GetPageMemoryLimitMb());
+    QCOMPARE(settings_->GetPreloadPages(), defaults.GetPreloadPages());
     QVERIFY(!settings_->GetConfirmMoveToTrash());
+    QVERIFY(!settings_->GetUseTrash());
 
     Find<QPushButton>(dialog, "fileOperationsDefaults")->click();
+    QCOMPARE(settings_->GetUseTrash(), defaults.GetUseTrash());
+    QVERIFY(Find<QCheckBox>(dialog, "confirmTrashCheck")->isEnabled());
     QCOMPARE(settings_->GetConfirmMoveToTrash(), defaults.GetConfirmMoveToTrash());
     QCOMPARE(settings_->GetExternalProgram(), defaults.GetExternalProgram());
     QVERIFY(Find<QLineEdit>(dialog, "externalProgramEdit")->text().isEmpty());
@@ -799,12 +850,7 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     Find<QPushButton>(dialog, "advancedDefaults")->click();
     QCOMPARE(settings_->GetReadThreadCount(), defaults.GetReadThreadCount());
     QCOMPARE(settings_->GetThreadCount(), defaults.GetThreadCount());
-    QCOMPARE(settings_->GetThumbnailMemoryLimitMb(), defaults.GetThumbnailMemoryLimitMb());
-    QCOMPARE(settings_->GetPageMemoryLimitMb(), defaults.GetPageMemoryLimitMb());
-    QCOMPARE(settings_->GetPreloadPages(), defaults.GetPreloadPages());
     QCOMPARE(settings_->GetShowDebugOverlay(), defaults.GetShowDebugOverlay());
-    QCOMPARE(settings_->GetUseTrash(), defaults.GetUseTrash());
-    QVERIFY(Find<QCheckBox>(dialog, "confirmTrashCheck")->isEnabled());
     QCOMPARE(settings_->GetMaxImageMegapixels(), defaults.GetMaxImageMegapixels());
     QCOMPARE(settings_->GetLogLevel(), defaults.GetLogLevel());
     QCOMPARE(settings_->GetMaxLogFiles(), defaults.GetMaxLogFiles());
@@ -834,20 +880,15 @@ void TestSettingsDialog::useTrash_off_disablesTheConfirmation()
     QVERIFY(confirm->isEnabled());
 }
 
-void TestSettingsDialog::deleteMethod_isALabelledRowAfterThePerformanceSettings()
+void TestSettingsDialog::deleteMethod_isALabelledRowAboveTheConfirmation()
 {
-    // A choice with a label as the other settings, not a box between the
-    // performance settings that is easy to miss (M6-04).
+    // A choice with a label as the other settings, not a box that is easy to
+    // miss (M6-04); on the file operations' tab since M9.5, first, above the
+    // confirmation it turns off.
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
-    QTabWidget* tabs = Find<QTabWidget>(dialog, "settingsTabs");
-    for (int i = 0; i < tabs->count(); ++i) {
-        if (tabs->tabText(i) == QLatin1String("A&dvanced")) {
-            tabs->setCurrentIndex(i);
-        }
-    }
-    dialog.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&dialog));
+    ShowOnTab(dialog, QStringLiteral("&File Operations"));
     QComboBox* method = Find<QComboBox>(dialog, "deleteMethodCombo");
+    QVERIFY(method->isVisible());
     QCOMPARE(method->count(), 2);
     QCOMPARE(method->currentData(), QVariant(true));  // to the trash, the default
     const QList<QLabel*> labels = dialog.findChildren<QLabel*>();
@@ -856,11 +897,10 @@ void TestSettingsDialog::deleteMethod_isALabelledRowAfterThePerformanceSettings(
     const auto top = [&dialog](const QWidget* widget) {
         return widget->mapTo(&dialog, QPoint()).y();
     };
-    QVERIFY(top(method) > top(Find<QSlider>(dialog, "maxMegapixelsSlider")));
-    QVERIFY(top(method) < top(Find<QComboBox>(dialog, "logLevelCombo")));
+    QVERIFY(top(method) < top(Find<QCheckBox>(dialog, "confirmTrashCheck")));
+    QVERIFY(top(method) < top(Find<QLineEdit>(dialog, "externalProgramEdit")));
     QVERIFY(Find<QCheckBox>(dialog, "useTrashCheck") == nullptr);
 }
-
 void TestSettingsDialog::language_other_showsTheRestartNote()
 {
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));

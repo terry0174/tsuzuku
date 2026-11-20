@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QDialog>
+#include <QList>
 #include <QString>
 
 #include <functional>
@@ -56,8 +57,9 @@ private:
     QLabel* language_note_ = nullptr;
     QCheckBox* confirm_trash_ = nullptr;
     QLineEdit* external_program_ = nullptr;
-    // Gives the values of the sliders of the advanced page the same width.
-    std::function<void()> align_values_;
+    // Give the values of the sliders of each page the same width, again
+    // when the dialog's font changes.
+    QList<std::function<void()>> align_values_;
 };
 
 }  // namespace tsuzuku

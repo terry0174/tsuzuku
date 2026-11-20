@@ -172,6 +172,29 @@ QPushButton* AddRestoreButton(QWidget* page, const QString& name)
     return button;
 }
 
+// The values of the sliders of a page as wide as the widest of them, so that
+// the sliders line up; again when the font changes. The size of the interface
+// comes with the style sheet when the controls are shown, one after another:
+// each aligns them all, the last with every new font. What aligns them, for
+// the dialog's font changes too.
+std::function<void()> LineUp(const QList<StepSlider*>& sliders)
+{
+    const auto align = [sliders] {
+        int widest = 0;
+        for (const StepSlider* slider : sliders) {
+            widest = std::max(widest, slider->ValueWidth());
+        }
+        for (StepSlider* slider : sliders) {
+            slider->SetValueWidth(widest);
+        }
+    };
+    for (StepSlider* slider : sliders) {
+        slider->SetOnFontChange(align);
+    }
+    align();
+    return align;
+}
+
 }  // namespace
 
 SettingsDialog::SettingsDialog(Settings& settings, const QString& running_language,
@@ -327,14 +350,31 @@ QWidget* SettingsDialog::CreateThumbnailsPage()
     });
     form->addRow(tr("Name font si&ze:"), name_font);
 
+    // Their cache (docs/milestones/M8-cache-and-timing.md, 圖 2): here since
+    // M9.5, being for the thumbnails only.
+    auto* memory = new StepSlider(
+        QStringLiteral("thumbnailMemory"), kThumbnailMemoryLimitMbSteps,
+        settings_.GetThumbnailMemoryLimitMb(),
+        [](int megabytes) { return tr("%1 MB").arg(megabytes); },
+        [this](int megabytes) {
+            settings_.SetThumbnailMemoryLimitMb(megabytes);
+            Changed("cache.thumbnail_memory_limit_mb", QString::number(megabytes));
+        },
+        page);
+    form->addRow(tr("Thumbnail &memory:"), memory);
+    form->addRow(QString(),
+                 Note(tr("Thumbnails in the thumbnail mode and on the page slider."), page));
+    align_values_ << LineUp({size, memory});
+
     connect(AddRestoreButton(page, QStringLiteral("thumbnailsDefaults")), &QPushButton::clicked,
-            this, [size, names, name_font] {
+            this, [size, names, name_font, memory] {
                 const Settings defaults{QString()};  // never loaded: every value is the default
                 size->SetValue(defaults.GetThumbnailSize());
                 names->setChecked(defaults.GetShowFilenames());
                 name_font->setValue(defaults.GetFilenameFontSize() > 0
                                         ? defaults.GetFilenameFontSize()
                                         : kSystemFontSize);
+                memory->SetValue(defaults.GetThumbnailMemoryLimitMb());
             });
     return page;
 }
@@ -435,8 +475,33 @@ QWidget* SettingsDialog::CreatePreviewPage()
               "viewer.preview_mode.auto_hide_bottom_bar");
     form->addRow(QString(), Note(tr("The page slider and the status bar"), page));
 
+    // Its cache and the preloading (docs/milestones/M8-cache-and-timing.md,
+    // 圖 2): here since M9.5, being for the preview mode only.
+    auto* page_memory = new StepSlider(
+        QStringLiteral("pageMemory"), kPageMemoryLimitMbSteps, settings_.GetPageMemoryLimitMb(),
+        [](int megabytes) { return tr("%1 MB").arg(megabytes); },
+        [this](int megabytes) {
+            settings_.SetPageMemoryLimitMb(megabytes);
+            Changed("cache.memory_limit_mb", QString::number(megabytes));
+        },
+        page);
+    form->addRow(tr("Pa&ge memory:"), page_memory);
+    form->addRow(QString(), Note(tr("Pages kept in the preview mode."), page));
+    auto* preload = new StepSlider(
+        QStringLiteral("preloadPages"), kPreloadPagesSteps, settings_.GetPreloadPages(),
+        [](int pages) { return QString::number(pages); },
+        [this](int pages) {
+            settings_.SetPreloadPages(pages);
+            Changed("cache.preload_pages", QString::number(pages));
+        },
+        page);
+    form->addRow(tr("Pages pr&eloaded:"), preload);
+    form->addRow(QString(), Note(tr("On each side of the page shown; 0 for none."), page));
+    align_values_ << LineUp({page_memory, preload});
+
     connect(AddRestoreButton(page, QStringLiteral("previewDefaults")), &QPushButton::clicked, this,
-            [display, direction, at_last_page, wheel, click, thumbnails, top, bottom] {
+            [display, direction, at_last_page, wheel, click, thumbnails, top, bottom, page_memory,
+             preload] {
                 const Settings defaults{QString()};  // never loaded: every value is the default
                 display->setCurrentIndex(
                     display->findData(static_cast<int>(defaults.GetPreviewDisplayMode())));
@@ -449,6 +514,8 @@ QWidget* SettingsDialog::CreatePreviewPage()
                 thumbnails->setChecked(defaults.GetSliderThumbnails());
                 top->setChecked(defaults.GetAutoHideTopBar());
                 bottom->setChecked(defaults.GetAutoHideBottomBar());
+                page_memory->SetValue(defaults.GetPageMemoryLimitMb());
+                preload->SetValue(defaults.GetPreloadPages());
             });
     return page;
 }
@@ -458,6 +525,29 @@ QWidget* SettingsDialog::CreateFileOperationsPage()
     QFormLayout* form = nullptr;
     QWidget* page = Page(&form, this);
 
+    // A choice with a label as the other settings: a box without a label was
+    // easy to miss (M6-04). Here since M9.5, first: the confirmation below is
+    // of moving to the trash.
+    auto* delete_method = new QComboBox(page);
+    delete_method->setObjectName(QStringLiteral("deleteMethodCombo"));
+#ifdef Q_OS_WIN
+    delete_method->addItem(tr("Move to the Recycle Bin"), true);
+#else
+    delete_method->addItem(tr("Move to the Trash"), true);
+#endif
+    delete_method->addItem(tr("Delete for Good"), false);
+    delete_method->setCurrentIndex(delete_method->findData(settings_.GetUseTrash()));
+    connect(delete_method, &QComboBox::currentIndexChanged, this, [this, delete_method] {
+        const bool use = delete_method->currentData().toBool();
+        settings_.SetUseTrash(use);
+        confirm_trash_->setEnabled(use);  // deleting for good always asks
+        Changed("file_operations.use_trash",
+                use ? QStringLiteral("true") : QStringLiteral("false"));
+    });
+    form->addRow(tr("Delete meth&od:"), delete_method);
+    form->addRow(QString(),
+                 Note(tr("Deleting for good cannot be undone; Tsuzuku asks every time."), page));
+
 #ifdef Q_OS_WIN
     confirm_trash_ = new QCheckBox(tr("&Ask before moving items to the Recycle Bin"), page);
 #else
@@ -466,7 +556,7 @@ QWidget* SettingsDialog::CreateFileOperationsPage()
     confirm_trash_->setObjectName(QStringLiteral("confirmTrashCheck"));
     confirm_trash_->setChecked(settings_.GetConfirmMoveToTrash());
     confirm_trash_->setEnabled(settings_.GetUseTrash());
-    confirm_trash_->setToolTip(tr("Deleting for good (Advanced) always asks."));
+    confirm_trash_->setToolTip(tr("Deleting for good always asks."));
     connect(confirm_trash_, &QCheckBox::toggled, this, [this](bool confirm) {
         settings_.SetConfirmMoveToTrash(confirm);
         Changed("file_operations.confirm_move_to_trash",
@@ -501,8 +591,9 @@ QWidget* SettingsDialog::CreateFileOperationsPage()
                       page));
 
     connect(AddRestoreButton(page, QStringLiteral("fileOperationsDefaults")), &QPushButton::clicked,
-            this, [this] {
+            this, [this, delete_method] {
                 const Settings defaults{QString()};  // never loaded: every value is the default
+                delete_method->setCurrentIndex(delete_method->findData(defaults.GetUseTrash()));
                 confirm_trash_->setChecked(defaults.GetConfirmMoveToTrash());
                 external_program_->setText(defaults.GetExternalProgram());
                 emit external_program_->editingFinished();  // applied as when typed
@@ -541,39 +632,9 @@ QWidget* SettingsDialog::CreateAdvancedPage()
         },
         page);
     form->addRow(tr("&Decoding threads:"), decode);
-    auto* memory = new StepSlider(
-        QStringLiteral("thumbnailMemory"), kThumbnailMemoryLimitMbSteps,
-        settings_.GetThumbnailMemoryLimitMb(),
-        [](int megabytes) { return tr("%1 MB").arg(megabytes); },
-        [this](int megabytes) {
-            settings_.SetThumbnailMemoryLimitMb(megabytes);
-            Changed("cache.thumbnail_memory_limit_mb", QString::number(megabytes));
-        },
-        page);
-    form->addRow(tr("Thumbnail &memory:"), memory);
-    // The two caches told apart (docs/milestones/M8-cache-and-timing.md, 圖 2).
-    form->addRow(QString(),
-                 Note(tr("Thumbnails in the thumbnail mode and on the page slider."), page));
-    auto* page_memory = new StepSlider(
-        QStringLiteral("pageMemory"), kPageMemoryLimitMbSteps, settings_.GetPageMemoryLimitMb(),
-        [](int megabytes) { return tr("%1 MB").arg(megabytes); },
-        [this](int megabytes) {
-            settings_.SetPageMemoryLimitMb(megabytes);
-            Changed("cache.memory_limit_mb", QString::number(megabytes));
-        },
-        page);
-    form->addRow(tr("Pa&ge memory:"), page_memory);
-    form->addRow(QString(), Note(tr("Pages kept in the preview mode."), page));
-    auto* preload = new StepSlider(
-        QStringLiteral("preloadPages"), kPreloadPagesSteps, settings_.GetPreloadPages(), number,
-        [this](int pages) {
-            settings_.SetPreloadPages(pages);
-            Changed("cache.preload_pages", QString::number(pages));
-        },
-        page);
-    form->addRow(tr("Pages pr&eloaded:"), preload);
-    form->addRow(QString(), Note(tr("On each side of the page shown; 0 for none."), page));
 
+    // For every image decoded (thumbnails, pages, copies): here, not on the
+    // thumbnails' tab (M9.5-04).
     auto* pixels = new StepSlider(
         QStringLiteral("maxMegapixels"), kMaxImageMegapixelsSteps,
         settings_.GetMaxImageMegapixels(),
@@ -584,28 +645,6 @@ QWidget* SettingsDialog::CreateAdvancedPage()
         },
         page);
     form->addRow(tr("&Pixel limit:"), pixels);
-
-    // A choice with a label as the other settings, after the performance
-    // ones: a box without a label between them was easy to miss (M6-04).
-    auto* delete_method = new QComboBox(page);
-    delete_method->setObjectName(QStringLiteral("deleteMethodCombo"));
-#ifdef Q_OS_WIN
-    delete_method->addItem(tr("Move to the Recycle Bin"), true);
-#else
-    delete_method->addItem(tr("Move to the Trash"), true);
-#endif
-    delete_method->addItem(tr("Delete for Good"), false);
-    delete_method->setCurrentIndex(delete_method->findData(settings_.GetUseTrash()));
-    connect(delete_method, &QComboBox::currentIndexChanged, this, [this, delete_method] {
-        const bool use = delete_method->currentData().toBool();
-        settings_.SetUseTrash(use);
-        confirm_trash_->setEnabled(use);  // deleting for good always asks
-        Changed("file_operations.use_trash",
-                use ? QStringLiteral("true") : QStringLiteral("false"));
-    });
-    form->addRow(tr("Delete meth&od:"), delete_method);
-    form->addRow(QString(),
-                 Note(tr("Deleting for good cannot be undone; Tsuzuku asks every time."), page));
 
     // Names in archives that are not UTF-8 (docs/milestones/M9-zip-cbz.md, 檔名的編碼).
     auto* encoding = new QComboBox(page);
@@ -676,40 +715,18 @@ QWidget* SettingsDialog::CreateAdvancedPage()
                                           .arg(key.toString(QKeySequence::NativeText)),
                       page));
 
-    // The values as wide as the widest of the page, so that the sliders line
-    // up; again when the font changes. The size of the interface comes with
-    // the style sheet when the controls are shown, one after another: each
-    // aligns them all, the last with every new font.
-    const QList<StepSlider*> sliders{read, decode, memory, page_memory, preload, pixels, logs};
-    align_values_ = [sliders] {
-        int widest = 0;
-        for (const StepSlider* slider : sliders) {
-            widest = std::max(widest, slider->ValueWidth());
-        }
-        for (StepSlider* slider : sliders) {
-            slider->SetValueWidth(widest);
-        }
-    };
-    for (StepSlider* slider : sliders) {
-        slider->SetOnFontChange(align_values_);
-    }
-    align_values_();
+    align_values_ << LineUp({read, decode, pixels, logs});
 
-    connect(
-        AddRestoreButton(page, QStringLiteral("advancedDefaults")), &QPushButton::clicked, this,
-        [read, decode, memory, page_memory, preload, pixels, delete_method, level, logs, overlay] {
-            const Settings defaults{QString()};  // never loaded: every value is the default
-            read->SetValue(defaults.GetReadThreadCount());
-            decode->SetValue(defaults.GetThreadCount());
-            memory->SetValue(defaults.GetThumbnailMemoryLimitMb());
-            page_memory->SetValue(defaults.GetPageMemoryLimitMb());
-            preload->SetValue(defaults.GetPreloadPages());
-            pixels->SetValue(defaults.GetMaxImageMegapixels());
-            delete_method->setCurrentIndex(delete_method->findData(defaults.GetUseTrash()));
-            level->setCurrentIndex(level->findData(static_cast<int>(defaults.GetLogLevel())));
-            logs->SetValue(defaults.GetMaxLogFiles());
-            overlay->setChecked(defaults.GetShowDebugOverlay());
-        });
+    connect(AddRestoreButton(page, QStringLiteral("advancedDefaults")), &QPushButton::clicked, this,
+            [read, decode, pixels, level, logs, overlay] {
+                const Settings defaults{QString()};  // never loaded: every value is the default
+                read->SetValue(defaults.GetReadThreadCount());
+                decode->SetValue(defaults.GetThreadCount());
+                pixels->SetValue(defaults.GetMaxImageMegapixels());
+                level->setCurrentIndex(level->findData(static_cast<int>(defaults.GetLogLevel())));
+                logs->SetValue(defaults.GetMaxLogFiles());
+                overlay->setChecked(defaults.GetShowDebugOverlay());
+            });
     return page;
 }
 
@@ -717,8 +734,10 @@ void SettingsDialog::changeEvent(QEvent* event)
 {
     QDialog::changeEvent(event);
     // After the controls: Qt changes the font of the children first.
-    if (event->type() == QEvent::FontChange && align_values_) {
-        align_values_();
+    if (event->type() == QEvent::FontChange) {
+        for (const auto& align : align_values_) {
+            align();
+        }
     }
 }
 
