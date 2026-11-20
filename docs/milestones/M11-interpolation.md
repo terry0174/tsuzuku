@@ -173,10 +173,12 @@ M7 起，100% 以上不預先縮放：整頁放大太大（4000 × 6000 放大�
 
 ### 與 project_plan 的差異
 
-計畫確認時更新 project_plan：
+計畫確認時更新 project_plan（v2.47）：
 - 「縮放」的表格：雙三次是 Catmull-Rom、Lanczos 是 3 瓣、stb_image_resize2 的版本與新的 repo
 - 5.1 預覽模式的「100% 以上由原圖繪製」改為依演算法（見「放大時的繪製」）
 - 設定介面：預覽頁簽加上內插演算法
+
+依實作更新（v2.48）：目錄樹（`Resampler`、`StbImageResize.cpp`、`InterpolationText`、`third_party/`）、效能診斷的記錄與除錯覆蓋層、解碼檢查工具的 `--interpolation`。BUILD.md 加上 stb_image_resize2、`--interpolation` 與測試資料。
 
 ## 畫面
 
@@ -213,7 +215,7 @@ M7 起，100% 以上不預先縮放：整頁放大太大（4000 × 6000 放大�
 - [x] 8. **除錯覆蓋層與記錄檔**：註明演算法與看得到的部分（要加的測試：`test_DebugOverlay`、`test_PreviewPanel`）
 - [x] 9. **解碼檢查工具與量測**：`--interpolation`，存出畫面上的頁面（放大時也是）與各演算法的耗時（要加的測試：`test_DecodeCheck`）；以 Release 量測各演算法的耗時，寫進「實作時的決定」，並確認選項標註的速度
 - [x] 10. **測試資料**：`make-test-folders.ps1` 的 `interpolation`
-- [ ] 11. **文件與翻譯**：project_plan、BUILD.md（`--interpolation`、`third_party/`）、roadmap；正體中文翻譯
+- [x] 11. **文件與翻譯**：project_plan、BUILD.md（`--interpolation`、`third_party/`）、roadmap；正體中文翻譯
 - [ ] 12. **交付前**：`/code-review`、截圖檢查、執行一次 CI
 
 ## 驗收清單
