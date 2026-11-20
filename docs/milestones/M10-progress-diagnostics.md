@@ -271,7 +271,7 @@ Ctrl+I、Ctrl+E 早已是預設快速鍵（全域，可以在設定中改），M
 - [x] 9. **當機傾印**：`CrashHandler`、啟動時安裝、`--crash`、保留的數量、下次啟動時的告知、設定（要加的測試：`test_CrashHandler`：以子程序當機的四種方式；`test_CommandLine`；`test_Settings`；`test_SettingsDialog`；`test_MainWindow`）
 - [x] 10. **測試資料**：`make-test-folders.ps1` 的 `history`、`errors`
 - [x] 11. **文件與翻譯**：project_plan、BUILD.md（分析傾印檔）、roadmap；正體中文翻譯
-- [ ] 13. **新增資料夾**（M10-03，驗收時加入）：`FileOperations::CreateFolder()`、復原（`UndoHistory`）、`KeyAction::NewFolder`（Ctrl+Shift+N）、「檔案」選單與右鍵選單、建立後編輯名稱（要加的測試：`test_FileOperations`、`test_UndoHistory`、`test_FileActions`、`test_KeyboardShortcutManager`、`test_MainWindow`）
+- [x] 13. **新增資料夾**（M10-03，驗收時加入）：`FileOperations::CreateFolder()`、復原（`UndoHistory`）、`KeyAction::NewFolder`（Ctrl+Shift+N）、「檔案」選單與右鍵選單、建立後編輯名稱（要加的測試：`test_FileOperations`、`test_UndoHistory`、`test_FileActions`、`test_KeyboardShortcutManager`、`test_MainWindow`）
 - [x] 12. **階段驗收的準備**：第二階段的交付項目對照表、回歸檢查清單（M7～M9.5 的驗收清單）；交付驗收前執行一次 CI
 
 ## 驗收清單
@@ -390,6 +390,13 @@ Ctrl+I、Ctrl+E 早已是預設快速鍵（全域，可以在設定中改），M
    - `std::terminate()` 的處理常式在 MSVC 是每個執行緒各自的：其他執行緒呼叫時，預設的處理常式呼叫 abort()，記錄的原因是「abort()」，傾印檔照常寫出
    - 其他模組換掉未處理例外的處理常式（M10-02）：輸入法小狼毫（`weasel.dll`）在視窗取得焦點、輸入法啟動時換成它自己的，當機時它結束程式，不寫傾印檔與記錄，Windows 也沒有錯誤報告（`abort()` 走 C 執行階段的訊號，不受影響）。主視窗在焦點改變後立即放回，換掉它的模組在記錄檔記一次（「Another module had replaced the crash handler, which is back: weasel.dll」）；寫傾印檔的執行緒每秒也放回一次，涵蓋其他會這樣做的模組。以暫存資料夾中的小程式，在這台電腦上以真正的小狼毫確認
 
+10. **新增資料夾**（工作項目 13，M10-03）：
+    - 名稱是介面語言的「新增資料夾」（英文「New folder」，與 Windows 相同）；同名時「新增資料夾 (2)」「新增資料夾 (3)」等，檔案與指向不存在項目的連結也算同名
+    - 建立後重新列出，選取並捲到它，直接編輯名稱；Esc 或名稱不變時保留「新增資料夾」，不記為重新命名
+    - 無法建立時以提示（toast）說明原因，例如「無法建立資料夾：系統找不到指定的路徑。」。重新命名失敗是對話框，因為要讓使用者改名稱；新增資料夾沒有要改的
+    - 復原：移到資源回收筒，與復原複製的副本相同（裡面可能已經放了東西）。預覽模式不能復原它：預覽模式只復原刪除（M7）
+    - 改了的既有測試：`test_KeyboardShortcutManager` 的 `defaults_noSettings_followProjectPlan`：全域的預設快速鍵由 24 個改為 25 個；`test_MainWindow` 的 `menus_thumbnailMode_showItsItemsOnly`：「檔案」選單加上「新增資料夾」
+
 ## 第二階段的階段驗收
 
 M10 是第二階段的最後一個節點：M10 通過後進行階段驗收（development_process「階段驗收」）。回歸檢查可以接在上面的驗收清單第 18 項之後一起做，最後再做第 21 項（清理）。CI 以最終的程式執行（見「CI」）。
@@ -455,6 +462,15 @@ project_plan「第二階段：初步完成預覽模式與 ZIP 支援」的 9 項
 M10 通過之後填寫。
 
 ## 驗收說明
+
+**再次交付（2026-11-20，M10-03 新增資料夾）**：
+
+- **完成**：工作項目 13（`7714bf7`、`7c7b313`）。全部 69 個測試執行檔通過，建置沒有警告，格式檢查與 clang-cl 檢查（155 個檔案）通過
+- **要驗收的**：驗收清單第 19、20 項（新的）；其餘照第一次交付。清理改為第 21 項
+- **做法**（與檔案總管相同，見「新增資料夾」與「實作時的決定」10）：「檔案」選單（「刪除」之前）與縮圖空白處的右鍵選單，Ctrl+Shift+N；建立「新增資料夾」（同名時加上 (2)、(3)），選取並直接編輯名稱；可以復原（移到資源回收筒）；預覽模式與壓縮檔內不能使用
+- **改了既有的測試**（請確認）：`test_KeyboardShortcutManager` 的 `defaults_noSettings_followProjectPlan`（全域的預設快速鍵由 24 個改為 25 個）；`test_MainWindow` 的 `menus_thumbnailMode_showItsItemsOnly`（「檔案」選單加上「新增資料夾」）
+- **自我驗證**：建立、同名時的編號、建立後編輯名稱、停用的情況、無法建立時的提示、復原，都以測試確認；選單無法以 `--screenshot` 截圖，沒有看過畫面
+- **CI**：沒有再執行；M10 通過、合併到 main 之後以最終的程式執行一次（與 M10-01、M10-02 一起）
 
 **第一次交付（2026-11-20）**：
 
@@ -527,13 +543,20 @@ M10 通過之後填寫。
   - 自我驗證時以 offscreen 執行 `--crash`，視窗不會取得焦點，輸入法沒有載入，所以沒發現 M10-02。之後實際執行的檢查要考慮輸入法等會載入程式的模組
 - 下一步：負責人驗收（第 1、14、15 項再試一次）；決定 M10-R1 放在哪裡；通過後進行第二階段的階段驗收
 
+### 2026-11-20（續三）
+
+- 負責人：M10-01、M10-02 驗收通過；新增資料夾（M10-R1）放在這次驗收的修正中（M10-03）
+- 完成：先更新 project_plan（v2.45）、roadmap（v1.35）與本文件（設計、工作項目 13、驗收清單第 19、20 項），再實作工作項目 13；全部 69 個測試執行檔通過
+- 遇到的問題：`QTest::keyClicks()` 只能打 ASCII 字元，測試中輸入中文名稱時觸發 Qt 的斷言；測試改用英文名稱
+- 下一步：負責人驗收第 19、20 項（以及其餘尚未驗收的項目）；通過後進行第二階段的階段驗收
+
 ## 驗收紀錄
 
 | 編號 | 類型 | 程度 | 說明 | 處理 | 狀態 |
 |------|------|------|------|------|------|
 | M10-01 | 調整 | 輕微 | 第 1 項：縮圖右上角的閱讀進度標籤，文字與大小希望參考左下角資料夾、壓縮檔的圖示，配合縮圖的尺寸縮放 | 高度是左下角圖示的一半（至少 14 像素），文字是高度的六成，與封面邊緣的距離也跟著縮放（「實作時的決定」4）；`test_ThumbnailDelegate` 的 `paint_bookReadLast_labelGrowsWithTheThumbnailsAsTheMarkDoes`（`0a9ea25`）。2026-11-20 負責人驗收通過 | 已完成 |
 | M10-02 | 錯誤 | 一般 | 第 15 項：接續第 14 項，只有 `--crash abort` 之後的啟動有當機的提示，`access`、`stack`、`exception` 沒有。原因：那三種根本沒有寫出傾印檔：輸入法小狼毫（`weasel.dll`）在視窗取得焦點時換掉了未處理例外的處理常式，當機時由它結束程式；abort 走 C 執行階段的訊號，不受影響 | 主視窗在焦點改變後、寫傾印檔的執行緒每秒，發現被換掉就放回來（「實作時的決定」9）；`test_CrashHandler` 的 `crash_afterAnotherModuleSetItsFilter_stillWritesTheDump`、`reinstall_replacedByAnotherModule_putsItBackAndNamesIt`，`test_MainWindow` 的 `crashHandler_replacedAsTheWindowGetsTheFocus_isPutBack`（`2ccd44a`）。2026-11-20 負責人驗收通過 | 已完成 |
-| M10-03 | 需求變更 | — | 縮圖模式支援「新增資料夾」：M6、M6.5 規劃時不做，負責人在驗收時發現需要（roadmap 待處理清單 M10-R1），決定放在 M10 驗收的修正中 | 已更新 project_plan（v2.45）與 roadmap（v1.35）；設計見「新增資料夾」，工作項目 13 | 處理中 |
+| M10-03 | 需求變更 | — | 縮圖模式支援「新增資料夾」：M6、M6.5 規劃時不做，負責人在驗收時發現需要（roadmap 待處理清單 M10-R1），決定放在 M10 驗收的修正中 | 已更新 project_plan（v2.45）與 roadmap（v1.35）；設計見「新增資料夾」，工作項目 13（`7714bf7`、`7c7b313`，「實作時的決定」10）；驗收清單第 19、20 項 | 已修正 |
 
 ## 結果
 
