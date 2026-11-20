@@ -36,12 +36,13 @@ Tsuzuku：以 C++20 與 Qt 6（Widgets）重製 MangaMeeyaCE 的漫畫閱讀器�
 - **負責人可能開著 `build/dev/tsuzuku.exe`**：不要關閉它。這時連結 `tsuzuku.exe` 會失敗（LNK1168），改以 `cmd //c "scripts\build.cmd build dev -- -k 0"` 建置其他目標，再直接執行 ctest（見 BUILD.md 的「Windows」）
 - **截圖檢查畫面**：`build/dev/tsuzuku.exe --screenshot <檔案.png>`，再用 Read 看圖。視窗只在記憶體中繪製，不會出現在桌面；程式照常寫入設定與記錄檔（標準位置）。不要用 `QT_QPA_PLATFORM=offscreen`，那樣找不到字型，文字會變成方框
 - **只開一個視窗**：不加 `--screenshot`（或 `--help`、`--version`）執行 `tsuzuku.exe` 時，負責人開著程式的話，路徑會交給負責人的視窗。要實際執行程式確認時，用暫存資料夾中的可攜版複本（有 `portable.ini`，資料位置不同）；複本沒有 offscreen 外掛，要以 offscreen 執行時指定 `QT_QPA_PLATFORM_PLUGIN_PATH=C:/Qt/6.12.0/msvc2022_64/plugins/platforms`，否則 Qt 的錯誤對話框會出現在負責人的桌面
+- **與系統整合的功能**（輸入法、焦點、當機處理等）：offscreen 或不取得焦點的視窗不會載入輸入法等模組（M10-02），要以真正的環境確認；不在負責人的桌面開視窗時，以小程式重現（例如以 `ITfThreadMgr::Activate()` 載入輸入法）
 - 第一次 configure 時，vcpkg 會編譯相依套件（約 15 分鐘），之後使用快取
 
 ## CI
 
 - GitHub Actions（`.github/workflows/ci.yml`）在 Windows、macOS、Linux 建置並執行全部測試，另外檢查格式；只能手動執行
-- 階段驗收時執行一次；其他時候執行要先問負責人（會消耗免費額度，macOS 以 10 倍計算）
+- 每個節點交付驗收前、階段驗收時各執行一次（AI 自行執行）；其他時候執行要先問負責人（會消耗免費額度，macOS 以 10 倍計算）
 - 執行 CI 之前先跑 `scripts\build.cmd clang-check`，在本機抓出一部分 macOS、Linux 才會發現的錯誤
 - 以 GitHub CLI 操作：`gh workflow run ci.yml` 觸發（預設在 main 執行，其他分支加 `--ref <分支>`）、`gh run watch <執行編號>` 等待結果、`gh run view <執行編號> --log-failed` 看失敗的記錄
 - 在本機重現 Windows 的 CI：見 [docs/BUILD.md](docs/BUILD.md) 的「CI」
@@ -63,6 +64,7 @@ Tsuzuku：以 C++20 與 Qt 6（Widgets）重製 MangaMeeyaCE 的漫畫閱讀器�
 - 測試函式名稱為「被測的函式_情境_預期結果」，例如 `load_missingFile_usesDefaults`
 - 新增或修改行為時，同一個 commit 要有對應的測試；修正錯誤時，先寫能重現錯誤的測試
 - 測試必須穩定：不連網路、不依賴本機的檔案、不用固定時間等待（用 `QSignalSpy::wait`、`QTRY_*`），檔案寫在 `QTemporaryDir`
+- 測試不依賴平台之間的差異：中文名稱的排序、字型的寬度（offscreen 沒有字型）、計時器的精確度
 - 不得刪除、略過（`QSKIP`）或放寬測試來讓它通過；認為測試寫錯時，在交付驗收時說明理由
 
 ## Git
