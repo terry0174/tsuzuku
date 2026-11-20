@@ -22,6 +22,7 @@
 #include "core/KeyboardShortcutManager.h"
 #include "diagnostics/LogCategories.h"
 #include "image/FormatSniffer.h"
+#include "image/Resampler.h"
 #include "image/ThumbnailService.h"
 #include "ui/ErrorText.h"
 #include "ui/Icons.h"
@@ -46,17 +47,22 @@ constexpr int kMaxPreloadPages = 10;
 // this long (M7-R1).
 constexpr int kRescaleDelayMs = 100;
 
-// Whether page, kept in the cache, is as geometry shows it: scaled down to
-// the size it is shown at, or whole (shown at 100% or more, or scaled down
-// from it). A failure is as it is.
-bool IsUsable(const LoadedPage& page, const PageGeometry& geometry)
+// Whether page, kept in the cache, is as geometry shows it with
+// interpolation: scaled whole to the size it is shown at with it (shrunk, or
+// enlarged beforehand), or whole (drawn from it, or scaled from it). A
+// failure is as it is.
+bool IsUsable(const LoadedPage& page, const PageGeometry& geometry, Interpolation interpolation)
 {
     if (!page.image || !page.image->image.isNull()) {
         return true;
     }
     PageGeometry shown = geometry;
     shown.SetPage(page.size);
-    return shown.GetScale() < 1.0 && page.scaled.size() == shown.GetScaledSize();
+    const bool shrinking = shown.GetScale() < 1.0;
+    const bool beforehand =
+        shrinking || (shown.GetScale() > 1.0 && Resampler::EnlargesBeforehand(interpolation));
+    return beforehand && page.IsScaledWhole() && page.scaled_size == shown.GetScaledSize() &&
+           page.interpolation == Resampler::Resolve(interpolation, shrinking);
 }
 
 }  // namespace
@@ -85,6 +91,9 @@ PreviewPanel::PreviewPanel(ContentNavigator& navigator, const ImageLoader& loade
     rescale_delay_.setSingleShot(true);
     rescale_delay_.setInterval(kRescaleDelayMs);
     connect(&rescale_delay_, &QTimer::timeout, this, &PreviewPanel::ScaleIfNeeded);
+    interpolation_delay_.setSingleShot(true);
+    interpolation_delay_.setInterval(kInterpolationPreloadDelayMs);
+    connect(&interpolation_delay_, &QTimer::timeout, this, &PreviewPanel::Preload);
     connect(&loader_, &PageLoader::PageLoaded, this, &PreviewPanel::OnPageLoaded);
     connect(&loader_, &PageLoader::PagePreloaded, this, &PreviewPanel::OnPagePreloaded);
     connect(&loader_, &PageLoader::OriginalLoaded, this, &PreviewPanel::OnOriginalLoaded);
@@ -307,6 +316,23 @@ void PreviewPanel::CycleDisplayMode()
     }
 }
 
+void PreviewPanel::SetInterpolation(Interpolation interpolation)
+{
+    if (interpolation == interpolation_) {
+        return;
+    }
+    interpolation_ = interpolation;
+    loader_.SetInterpolation(interpolation);
+    // The page shown at once; drawn as it was until it is scaled again, but
+    // enlarged as it is drawn (nearest neighbour, bilinear) at once.
+    ScaleIfNeeded();
+    viewport()->update();
+    if (index_ >= 0) {
+        interpolation_delay_.start();
+    }
+    UpdateDebugOverlay();
+}
+
 void PreviewPanel::ZoomIn()
 {
     geometry_.ZoomIn(GetViewportCentre());
@@ -328,13 +354,13 @@ void PreviewPanel::Rotate(int quarter_turns)
 void PreviewPanel::ScrollDown()
 {
     geometry_.SetScroll(geometry_.GetScroll() + QPointF(0, GetScrollStep()));
-    viewport()->update();
+    OnScrolled();
 }
 
 void PreviewPanel::ScrollUp()
 {
     geometry_.SetScroll(geometry_.GetScroll() - QPointF(0, GetScrollStep()));
-    viewport()->update();
+    OnScrolled();
 }
 
 void PreviewPanel::ScreenDown()
@@ -400,7 +426,10 @@ void PreviewPanel::Clear()
     index_ = -1;
     page_ = LoadedPage();  // its whole image goes
     scaled_ = QImage();
+    scaled_size_ = QSize();
+    scaled_part_ = QRect();
     requested_size_ = QSize();
+    requested_part_ = QRect();
     original_path_ = VfsPath();
     preloaded_.clear();
     cache_.SetKept({});  // no page is shown
@@ -562,7 +591,7 @@ void PreviewPanel::mouseMoveEvent(QMouseEvent* event)
     }
     if (dragging_) {
         geometry_.SetScroll(press_scroll_ - moved);
-        viewport()->update();
+        OnScrolled();
     }
     event->accept();
 }
@@ -713,11 +742,15 @@ void PreviewPanel::OnPageLoaded(const LoadedPage& page)
     loader_.CancelScale();
     page_ = page;
     scaled_ = page_.scaled;
+    scaled_size_ = page_.scaled_size;
+    scaled_part_ = page_.scaled_part;
+    scaled_interpolation_ = page_.interpolation;
     page_.scaled = QImage();  // kept once, in scaled_
     // Of the screen, set once: drawn as it is, not copied for each paint.
     scaled_.setDevicePixelRatio(devicePixelRatio());
     scaled_turns_ = 0;
     requested_size_ = QSize();
+    requested_part_ = QRect();
     // A page from the cache may have only its scaled image: its whole image
     // is read once it is needed (RequestOriginal()). That of the page before
     // is not needed any more.
@@ -770,11 +803,13 @@ void PreviewPanel::OnOriginalLoaded(const LoadedPage& page)
     viewport()->update();
 }
 
-void PreviewPanel::OnPageScaled(const QImage& image, int quarter_turns, QSize size, double ms)
+void PreviewPanel::OnPageScaled(const QImage& image, int quarter_turns, QSize size, double ms,
+                                const QRect& part)
 {
     // Only the scaling asked for last arrives: none is asked for any more,
     // even if it is not used, and at its size again the page is scaled again.
     requested_size_ = QSize();
+    requested_part_ = QRect();
     if (!page_.image || quarter_turns != geometry_.GetRotation() ||
         size != geometry_.GetScaledSize()) {
         return;  // shown at another size since (100% or more)
@@ -783,9 +818,15 @@ void PreviewPanel::OnPageScaled(const QImage& image, int quarter_turns, QSize si
     scaled_ = image;
     scaled_.setDevicePixelRatio(devicePixelRatio());
     scaled_turns_ = quarter_turns;
+    scaled_size_ = size;
+    scaled_part_ = part;
+    scaled_interpolation_ = requested_interpolation_;
     page_.scale_ms = ms;  // the scaling shown (the debug overlay)
     UpdateDebugOverlay();
     viewport()->update();
+    if (!image.isNull()) {
+        ScaleIfNeeded();  // the view moved beyond the part meanwhile
+    }
 }
 
 void PreviewPanel::OnLoadingDelayElapsed()
@@ -890,7 +931,7 @@ void PreviewPanel::UpdateDebugOverlay()
     for (const int index : std::as_const(preloaded_)) {
         const LoadedPage* cached = cache_.Peek(ImageCache::KeyFor(pages_.at(index)));
         DebugOverlay::PreloadState state = DebugOverlay::PreloadState::Loading;
-        if (cached != nullptr && IsUsable(*cached, geometry)) {
+        if (cached != nullptr && IsUsable(*cached, geometry, interpolation_)) {
             state = cached->error ? DebugOverlay::PreloadState::Failed
                                   : DebugOverlay::PreloadState::Cached;
         }
@@ -944,6 +985,12 @@ void PreviewPanel::OnGeometryChanged(bool scale_now)
     emit ViewChanged();
 }
 
+void PreviewPanel::OnScrolled()
+{
+    ScaleIfNeeded();
+    viewport()->update();
+}
+
 bool PreviewPanel::ScrollAlong(bool forward, double vertical_step, double horizontal_step)
 {
     const QPointF max = geometry_.GetMaxScroll();
@@ -965,7 +1012,7 @@ bool PreviewPanel::ScrollAlong(bool forward, double vertical_step, double horizo
         return false;  // at the end already
     }
     geometry_.SetScroll(target);
-    viewport()->update();
+    OnScrolled();
     return true;
 }
 
@@ -1015,11 +1062,12 @@ void PreviewPanel::Load()
     // Otherwise read; a page being preloaded already is waited for.
     if (const LoadedPage* cached = FindCached(index_, true)) {
         page_source_ = DebugOverlay::Source::Cache;
-        loader_.Deliver(*cached);
+        loader_.Deliver(*cached, GetLoadGeometry());
     } else {
         loader_.Load(path_, GetLoadGeometry());
     }
     requested_size_ = QSize();
+    requested_part_ = QRect();
     loading_delay_.start();
     Preload();
 }
@@ -1041,7 +1089,7 @@ const LoadedPage* PreviewPanel::FindCached(int index, bool use)
     }
     const ImageCache::Key key = ImageCache::KeyFor(pages_.at(index));
     const LoadedPage* page = use ? cache_.Find(key) : cache_.Peek(key);
-    return page != nullptr && IsUsable(*page, GetLoadGeometry()) ? page : nullptr;
+    return page != nullptr && IsUsable(*page, GetLoadGeometry(), interpolation_) ? page : nullptr;
 }
 
 void PreviewPanel::CachePage(const LoadedPage& page)
@@ -1049,9 +1097,15 @@ void PreviewPanel::CachePage(const LoadedPage& page)
     if (index_ < 0 || page.path != pages_.at(index_).path) {
         return;  // not listed yet: which file it is is not known
     }
-    // As it is drawn: scaled down, its whole image goes (方案 B), but stays
-    // in page_ while the page is shown.
+    // As it is drawn: scaled whole, its whole image goes (方案 B), but stays
+    // in page_ while the page is shown. The part in view of a page enlarged
+    // beyond the view goes instead: the view will be elsewhere next time.
     LoadedPage kept = page;
+    if (!kept.IsScaledWhole()) {
+        kept.scaled = QImage();
+        kept.scaled_size = QSize();
+        kept.scaled_part = QRect();
+    }
     KeepOnlyWhatIsDrawn(kept);
     cache_.Insert(ImageCache::KeyFor(pages_.at(index_)), std::move(kept));
 }
@@ -1117,7 +1171,7 @@ void PreviewPanel::Preload()
             kept << key;
             preloaded_ << order.at(i);
             const LoadedPage* cached = cache_.Peek(key);
-            if (cached == nullptr || !IsUsable(*cached, geometry)) {
+            if (cached == nullptr || !IsUsable(*cached, geometry, interpolation_)) {
                 wanted << page.path;
             }
         }
@@ -1170,15 +1224,23 @@ void PreviewPanel::UpdateViewport()
     }
 }
 
+bool PreviewPanel::IsScaledBeforehand() const
+{
+    const double scale = geometry_.GetScale();
+    return scale < 1.0 || (scale > 1.0 && Resampler::EnlargesBeforehand(interpolation_) &&
+                           geometry_.GetScaledSize() !=
+                               PageGeometry::Rotated(page_.size, geometry_.GetRotation()));
+}
+
 void PreviewPanel::ScaleIfNeeded()
 {
     if (!page_.image) {
         return;  // nothing, or failed
     }
-    // A page from the cache, scaled down, has no whole image, and one shown
-    // much smaller than it is was decoded smaller: the whole image is read
-    // when the page is drawn from it, or needs more pixels (方案 B, 縮小解碼).
-    if (geometry_.GetScale() >= 1.0) {
+    // A page from the cache, scaled, has no whole image, and one shown much
+    // smaller than it is was decoded smaller: the whole image is read when
+    // the page is drawn from it, or needs more pixels (方案 B, 縮小解碼).
+    if (!IsScaledBeforehand()) {
         if (!HasWholeImage()) {
             RequestOriginal();  // drawn from it once it is there
         }
@@ -1186,23 +1248,39 @@ void PreviewPanel::ScaleIfNeeded()
     }
     const QSize size = geometry_.GetScaledSize();
     const int turns = geometry_.GetRotation();
-    const bool drawn = !scaled_.isNull() && scaled_.size() == size && scaled_turns_ == turns;
-    const bool asked = requested_size_ == size && requested_turns_ == turns;
+    const bool shrinking = geometry_.GetScale() < 1.0;
+    const Interpolation resolved = Resampler::Resolve(interpolation_, shrinking);
+    const QRect whole(QPoint(0, 0), size);
+    // What has to be scaled: the whole page, or, enlarged beyond the view,
+    // the part in view.
+    const QRect needed = shrinking ? whole : geometry_.GetPartInView();
+    const bool drawn = !scaled_.isNull() && scaled_size_ == size && scaled_turns_ == turns &&
+                       scaled_interpolation_ == resolved && scaled_part_.contains(needed);
+    // A part asked for arrives first: OnPageScaled() follows the view on.
+    const bool asked = requested_size_ == size && requested_turns_ == turns &&
+                       requested_interpolation_ == resolved &&
+                       (needed != whole || requested_part_ == whole);
     if (drawn || asked) {
         return;
     }
-    // Scaled from the image kept when it is about as large (upright): a pixel
+    const QRect part = shrinking ? whole : geometry_.GetPartInView(PageLoader::kPartMargin);
+    // Shrunk from the image kept when it is about as large (upright): a pixel
     // short, from rounding the size it was decoded smaller at, is as large.
+    // Enlarged from the whole image.
     const QImage& image = page_.image->image;
     const QSize upright = PageGeometry::Rotated(size, turns);
-    if (image.isNull() || image.width() + 1 < upright.width() ||
-        image.height() + 1 < upright.height()) {
+    const bool large_enough = shrinking ? !image.isNull() && image.width() + 1 >= upright.width() &&
+                                              image.height() + 1 >= upright.height()
+                                        : HasWholeImage();
+    if (!large_enough) {
         RequestOriginal();  // scaled once it is there
         return;
     }
     requested_size_ = size;
     requested_turns_ = turns;
-    loader_.Scale(image, turns, size, devicePixelRatio());
+    requested_part_ = part;
+    requested_interpolation_ = resolved;
+    loader_.Scale(image, turns, size, devicePixelRatio(), part == whole ? QRect() : part);
 }
 
 int PreviewPanel::IndexOf(const VfsPath& path) const
@@ -1225,27 +1303,39 @@ void PreviewPanel::DrawPage(QPainter& painter) const
     const QRectF target = geometry_.GetPageRect();
     const int turns = geometry_.GetRotation();
     painter.save();
-    painter.setRenderHint(QPainter::SmoothPixmapTransform);
-    // The scaled image is kept at 100% or more, for a smaller size again, but
-    // not drawn: stretched, it would be blurred.
-    if (geometry_.GetScale() < 1.0 && !scaled_.isNull() && scaled_turns_ == turns) {
-        if (scaled_.size() == geometry_.GetScaledSize() &&
-            qFuzzyCompare(scaled_.devicePixelRatio(), devicePixelRatio())) {
+    // Drawn from the whole image, or stretched until the image scaled for
+    // the size arrives: smoothly (bilinear), but by nearest neighbour as
+    // blocks of pixels.
+    painter.setRenderHint(QPainter::SmoothPixmapTransform,
+                          interpolation_ != Interpolation::NearestNeighbor);
+    // The scaled image is kept at 100%, or enlarged as drawn, for that size
+    // again, but not drawn: stretched, it would be blurred.
+    const bool whole_scaled = scaled_part_ == QRect(QPoint(0, 0), scaled_size_);
+    if (IsScaledBeforehand() && !scaled_.isNull() && scaled_turns_ == turns) {
+        const bool for_now = scaled_size_ == geometry_.GetScaledSize() &&
+                             qFuzzyCompare(scaled_.devicePixelRatio(), devicePixelRatio());
+        if (for_now && whole_scaled) {
             // Scaled for the screen: drawn 1:1, on whole physical pixels.
             painter.drawImage(target.topLeft(), scaled_);
-        } else {
+        } else if (for_now) {
+            // The part in view of a page enlarged beyond the view, 1:1; from
+            // the whole image where the view has moved beyond it, until the
+            // next part arrives.
+            if (!scaled_part_.contains(geometry_.GetPartInView())) {
+                DrawWholeImage(painter, target, turns);
+            }
+            painter.drawImage(
+                target.topLeft() + QPointF(scaled_part_.topLeft()) / devicePixelRatio(), scaled_);
+        } else if (whole_scaled) {
             // Scaled for a size (or a screen) before, stretched until the new
             // one arrives.
             painter.drawImage(target, scaled_);
+        } else {
+            DrawWholeImage(painter, target, turns);  // a part has its whole image
         }
     } else if (!page_.image->image.isNull()) {
-        // At 100% or more, or turned since it was scaled: from the whole
-        // image, of which only the part in view is drawn.
-        painter.translate(target.center());
-        painter.rotate(90.0 * turns);
-        const QSizeF size = turns % 2 != 0 ? target.size().transposed() : target.size();
-        painter.drawImage(QRectF(QPointF(-size.width() / 2, -size.height() / 2), size),
-                          page_.image->image);
+        // At 100%, enlarged as drawn, or turned since it was scaled.
+        DrawWholeImage(painter, target, turns);
     } else if (!scaled_.isNull()) {
         // A page from the cache, zoomed or turned, while its whole image is
         // read: the scaled image, turned and stretched.
@@ -1255,6 +1345,17 @@ void PreviewPanel::DrawPage(QPainter& painter) const
         const QSizeF size = more % 2 != 0 ? target.size().transposed() : target.size();
         painter.drawImage(QRectF(QPointF(-size.width() / 2, -size.height() / 2), size), scaled_);
     }
+    painter.restore();
+}
+
+void PreviewPanel::DrawWholeImage(QPainter& painter, const QRectF& target, int turns) const
+{
+    painter.save();
+    painter.translate(target.center());
+    painter.rotate(90.0 * turns);
+    const QSizeF size = turns % 2 != 0 ? target.size().transposed() : target.size();
+    painter.drawImage(QRectF(QPointF(-size.width() / 2, -size.height() / 2), size),
+                      page_.image->image);
     painter.restore();
 }
 

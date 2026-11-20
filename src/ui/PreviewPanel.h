@@ -13,6 +13,7 @@
 #include <optional>
 
 #include "core/AtLastPage.h"
+#include "core/Interpolation.h"
 #include "core/KeyAction.h"
 #include "core/PageGeometry.h"
 #include "core/ReadingDirection.h"
@@ -38,9 +39,12 @@ class ThumbnailService;
 // The view of the preview mode (docs/milestones/M7-preview-mode.md): one page
 // at a time, of the images of the current location in the order of the
 // thumbnail view. A page is loaded in the background (PageLoader) and drawn
-// where PageGeometry places it, from the image scaled down for the screen; at
-// 100% or more, from the whole image. The page shown stays until the next one
-// is ready, and "Loading…" shows when that takes more than half a second.
+// where PageGeometry places it, from the image scaled for the screen with the
+// interpolation (docs/milestones/M11-interpolation.md): the whole page shrunk,
+// or enlarged all in view, and of a page enlarged beyond the view the part in
+// view; at 100%, or enlarged by nearest neighbour or bilinear, from the whole
+// image. The page shown stays until the next one is ready, and "Loading…"
+// shows when that takes more than half a second.
 class PreviewPanel : public QAbstractScrollArea {
     Q_OBJECT
 
@@ -50,6 +54,10 @@ public:
     // How long a notice counts as the page's (GetNotice()): "Loading…" waits
     // for it. The toast that shows it has a time of its own (ToastStack).
     static constexpr int kNoticeMs = 1500;
+    // How long the interpolation stays the same before the pages around are
+    // preloaded again with it (M8, docs/milestones/M8-cache-and-timing.md,
+    // 快取的內容): pressing I to compare does not read them each time.
+    static constexpr int kInterpolationPreloadDelayMs = 500;
 
     // The scheduler must outlive the panel: the loading uses it.
     PreviewPanel(ContentNavigator& navigator, const ImageLoader& loader, TaskScheduler& scheduler,
@@ -104,6 +112,14 @@ public:
     DisplayMode GetDisplayMode() const { return geometry_.GetDisplayMode(); }
     // M: the next display mode, in the order of the menu.
     void CycleDisplayMode();
+    // How the pages are scaled (docs/milestones/M11-interpolation.md, 切換演算法):
+    // bilinear unless set, the scaling before M11. The page shown is scaled
+    // with it at once, from its whole image (read again when it had only its
+    // scaled image, and kept while it is shown), drawn as it was meanwhile;
+    // the pages around are preloaded again once it has not changed for a
+    // moment (kInterpolationPreloadDelayMs).
+    void SetInterpolation(Interpolation interpolation);
+    Interpolation GetInterpolation() const { return interpolation_; }
     // To the next zoom step, around the centre of the view; Ctrl+wheel zooms
     // around the mouse. Back to the display mode with SetDisplayMode().
     void ZoomIn();
@@ -196,6 +212,9 @@ public:
     QString GetNotice() const { return notice_; }
     const LoadedPage& GetPage() const { return page_; }
     const QImage& GetScaledImage() const { return scaled_; }
+    // Where the scaled image is in the page as shown: all of it, or the part
+    // in view of a page enlarged beyond the view.
+    QRect GetScaledPart() const { return scaled_part_; }
     const PageGeometry& GetGeometry() const { return geometry_; }
 
 signals:
@@ -249,7 +268,8 @@ private:
     void OnPageLoaded(const LoadedPage& page);
     void OnPagePreloaded(const LoadedPage& page);
     void OnOriginalLoaded(const LoadedPage& page);
-    void OnPageScaled(const QImage& image, int quarter_turns, QSize size, double ms);
+    void OnPageScaled(const QImage& image, int quarter_turns, QSize size, double ms,
+                      const QRect& part);
     void OnLoadingDelayElapsed();
     // A notice shown for a while is over: "Loading…" when the page asked
     // for has been loading longer than it waits for.
@@ -275,6 +295,9 @@ private:
     // The page moved or changed size: scaled again if needed (unless not
     // now), drawn again.
     void OnGeometryChanged(bool scale_now = true);
+    // The page scrolled in the view: the part in view of a page enlarged
+    // beyond the view is scaled again once the view leaves it; drawn again.
+    void OnScrolled();
     // Scrolls on (back) in the page: down a page taller than the view by
     // vertical_step, or along one only wider by horizontal_step, in the
     // reading direction. False at its end.
@@ -320,11 +343,21 @@ private:
     // The viewport changed: the page is placed again, and scaled again when
     // needed.
     void UpdateViewport();
-    // Asks for the page scaled to its size on the screen, unless the image
-    // drawn is that already, or the page is drawn from the whole image.
+    // Whether the page is drawn as it is shown now from an image scaled for
+    // it beforehand: shrunk, or enlarged by an interpolation that enlarges
+    // beforehand (not to the size of its image).
+    bool IsScaledBeforehand() const;
+    // Asks for the page scaled to its size on the screen with the
+    // interpolation (of a page enlarged beyond the view, the part in view),
+    // unless the image drawn is that already, or the page is drawn from the
+    // whole image. A part asked for arrives before another is asked for: the
+    // view moving on meanwhile is followed once it is there.
     void ScaleIfNeeded();
     int IndexOf(const VfsPath& path) const;
     void DrawPage(QPainter& painter) const;
+    // The page from its whole image, turned by turns, in target: the part in
+    // view only is drawn.
+    void DrawWholeImage(QPainter& painter, const QRectF& target, int turns) const;
     // The error placeholder (docs/milestones/M7-preview-mode.md, 圖 5): in
     // place of a page that could not be shown, why, in text that can be
     // selected and copied.
@@ -341,14 +374,23 @@ private:
     int index_ = -1;
     VfsPath path_;     // the page asked for
     LoadedPage page_;  // the page shown
-    // The page scaled down for the screen, turned by scaled_turns_. Until a
-    // new size arrives (the window was resized), the one before, stretched;
-    // at 100% or more, not drawn.
+    // The page scaled for the screen, turned by scaled_turns_, with
+    // scaled_interpolation_ (resolved): the part scaled_part_ of the page
+    // scaled to scaled_size_. Until a new size arrives (the window was
+    // resized), the one before, stretched; at 100%, or enlarged as it is
+    // drawn, not drawn.
     QImage scaled_;
     int scaled_turns_ = 0;
+    QSize scaled_size_;
+    QRect scaled_part_;
+    Interpolation scaled_interpolation_ = Interpolation::Bilinear;
     // The scaling asked for that has not arrived yet, not to ask for it twice.
     QSize requested_size_;
     int requested_turns_ = 0;
+    QRect requested_part_;
+    Interpolation requested_interpolation_ = Interpolation::Bilinear;
+    Interpolation interpolation_ = Interpolation::Bilinear;
+    QTimer interpolation_delay_;  // the interpolation changed: the pages around
     QTimer loading_delay_;
     QString notice_;
     QTimer notice_timer_;

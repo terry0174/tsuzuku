@@ -21,6 +21,7 @@
 #include "core/KeyboardShortcutManager.h"
 #include "image/ImageCache.h"
 #include "image/ImageLoader.h"
+#include "image/Resampler.h"
 #include "image/ThumbnailService.h"
 #include "ui/DebugOverlay.h"
 #include "ui/ErrorText.h"
@@ -255,6 +256,18 @@ private slots:
     void zoom_wholeImageCannotBeRead_isNotReadAgain();
     void rotate_decodedAPixelShort_isScaledWithoutReadingAgain();
     void turn_backToAPageThatCouldNotBeRead_readsItAgain();
+
+    void interpolation_unlessSet_isBilinear();
+    void paint_enlargedAllInViewByBicubic_drawsTheScaledImage1To1();
+    void paint_enlargedByNearestNeighbour_drawsBlocksOfPixels();
+    void paint_enlargedBeyondTheView_drawsThePartInView1To1();
+    void scroll_beyondThePartInView_scalesThePartWhereTheViewIs();
+    void rotate_enlargedBeyondTheView_drawsThePartOfThePageTurned();
+    void setInterpolation_pageShown_isScaledAgainAtOnce();
+    void setInterpolation_enlargedToBilinear_isDrawnFromTheWholeImageAtOnce();
+    void setInterpolation_pageFromTheCache_readsItsWholeImageOnce();
+    void setInterpolation_switchedTwiceQuickly_preloadsThePagesAroundOnce();
+    void turn_toAPageEnlargedBeyondTheView_isShownWithItsPartInView();
 
 private:
     // Lists folder and waits until it is.
@@ -2235,6 +2248,230 @@ void TestPreviewPanel::turn_backToAPageThatCouldNotBeRead_readsItAgain()
     QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("Read failed")));
     QVERIFY(ShowAndWait(*panel, QStringLiteral("missing.png")));
     QCOMPARE(backend_->GetReadCount(missing), 2);
+}
+
+void TestPreviewPanel::interpolation_unlessSet_isBilinear()
+{
+    // The scaling before M11; the window sets the one of the settings.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(64, 48));
+    QVERIFY(panel);
+    QCOMPARE(panel->GetInterpolation(), Interpolation::Bilinear);
+}
+
+void TestPreviewPanel::paint_enlargedAllInViewByBicubic_drawsTheScaledImage1To1()
+{
+    // docs/milestones/M11-interpolation.md, 放大時的繪製: the 64×48 page fits
+    // at 200%, all in view: enlarged beforehand, drawn as it is.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(128, 96));
+    QVERIFY(panel);
+    panel->SetInterpolation(Interpolation::Bicubic);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
+    QCOMPARE(panel->GetGeometry().GetScale(), 2.0);
+    QCOMPARE(panel->GetScaledPart(), QRect(0, 0, 128, 96));
+    QCOMPARE(panel->GetScaledImage(), Resampler::Scale(panel->GetPage().image->image,
+                                                       QSize(128, 96), Interpolation::Bicubic));
+    const QString difference = PixelDifference(Pixels(*panel->viewport()), panel->GetScaledImage());
+    QVERIFY2(difference.isEmpty(), qPrintable(difference));
+}
+
+void TestPreviewPanel::paint_enlargedByNearestNeighbour_drawsBlocksOfPixels()
+{
+    // Enlarged as it is drawn: each pixel of the page a block of 2×2.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(128, 96));
+    QVERIFY(panel);
+    panel->SetInterpolation(Interpolation::NearestNeighbor);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
+    QVERIFY(panel->GetScaledImage().isNull());
+    const QImage blocks = Resampler::Scale(panel->GetPage().image->image, QSize(128, 96),
+                                           Interpolation::NearestNeighbor);
+    const QString difference = PixelDifference(Pixels(*panel->viewport()), blocks);
+    QVERIFY2(difference.isEmpty(), qPrintable(difference));
+}
+
+void TestPreviewPanel::paint_enlargedBeyondTheView_drawsThePartInView1To1()
+{
+    // At the width of 128×40, the page is 128×96 from its top: the part in
+    // view and a quarter of the view below it are scaled, and drawn as they
+    // are.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(128, 40));
+    QVERIFY(panel);
+    panel->SetDisplayMode(DisplayMode::FitWidth);
+    panel->SetInterpolation(Interpolation::Lanczos);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
+    QCOMPARE(panel->GetGeometry().GetScaledSize(), QSize(128, 96));
+    QCOMPARE(panel->GetScaledPart(), QRect(0, 0, 128, 50));
+    QCOMPARE(panel->GetScaledImage(),
+             Resampler::ScalePart(panel->GetPage().image->image, QSize(128, 96),
+                                  QRect(0, 0, 128, 50), Interpolation::Lanczos));
+    const QString difference =
+        PixelDifference(Pixels(*panel->viewport()), panel->GetScaledImage().copy(0, 0, 128, 40));
+    QVERIFY2(difference.isEmpty(), qPrintable(difference));
+}
+
+void TestPreviewPanel::scroll_beyondThePartInView_scalesThePartWhereTheViewIs()
+{
+    // Down to the bottom (56 of 96): the view leaves the part scaled, which
+    // follows it, and the page is drawn from it as it is.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(128, 40));
+    QVERIFY(panel);
+    panel->SetDisplayMode(DisplayMode::FitWidth);
+    panel->SetInterpolation(Interpolation::Lanczos);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
+    for (int i = 0; i < 3; ++i) {
+        panel->ScrollDown();
+    }
+    QCOMPARE(panel->GetGeometry().GetScroll(), QPointF(0, 56));
+    const QRect in_view(0, 56, 128, 40);
+    QTRY_VERIFY_WITH_TIMEOUT(panel->GetScaledPart().contains(in_view), kTimeoutMs);
+    const QRect part = panel->GetScaledPart();
+    QCOMPARE(part, QRect(0, 46, 128, 50));  // a quarter of the view above it
+    QCOMPARE(panel->GetScaledImage(),
+             Resampler::ScalePart(panel->GetPage().image->image, QSize(128, 96), part,
+                                  Interpolation::Lanczos));
+    const QString difference =
+        PixelDifference(Pixels(*panel->viewport()),
+                        panel->GetScaledImage().copy(in_view.translated(-part.topLeft())));
+    QVERIFY2(difference.isEmpty(), qPrintable(difference));
+}
+
+void TestPreviewPanel::rotate_enlargedBeyondTheView_drawsThePartOfThePageTurned()
+{
+    // Turned a quarter, the page is 48×64: at the width of 128×40 it is
+    // 128×171, from its top. Its part in view is scaled turned and drawn as
+    // it is.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(128, 40));
+    QVERIFY(panel);
+    panel->SetDisplayMode(DisplayMode::FitWidth);
+    panel->SetInterpolation(Interpolation::Bicubic);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
+    panel->Rotate(1);
+    QCOMPARE(panel->GetGeometry().GetScaledSize(), QSize(128, 171));
+    const QRect in_view = panel->GetGeometry().GetPartInView();
+    QTRY_VERIFY_WITH_TIMEOUT(panel->GetScaledPart().contains(in_view) &&
+                                 panel->GetScaledImage().size() == panel->GetScaledPart().size(),
+                             kTimeoutMs);
+    const QRect part = panel->GetScaledPart();
+    const QString difference =
+        PixelDifference(Pixels(*panel->viewport()),
+                        panel->GetScaledImage().copy(in_view.translated(-part.topLeft())));
+    QVERIFY2(difference.isEmpty(), qPrintable(difference));
+}
+
+void TestPreviewPanel::setInterpolation_pageShown_isScaledAgainAtOnce()
+{
+    // docs/milestones/M11-interpolation.md, 切換演算法: from its whole image,
+    // kept while it is shown, without reading it again.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(32, 24));  // 50%
+    QVERIFY(panel);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
+    const QImage whole = panel->GetPage().image->image;
+    panel->SetInterpolation(Interpolation::Lanczos);
+    const QImage lanczos = Resampler::Scale(whole, QSize(32, 24), Interpolation::Lanczos);
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetScaledImage(), lanczos, kTimeoutMs);
+    panel->SetInterpolation(Interpolation::NearestNeighbor);
+    const QImage nearest = Resampler::Scale(whole, QSize(32, 24), Interpolation::NearestNeighbor);
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetScaledImage(), nearest, kTimeoutMs);
+    QCOMPARE(backend_->GetReadCount(PathOf(QStringLiteral("002.png")).host), 1);
+    QTRY_COMPARE(PixelDifference(Pixels(*panel->viewport()), nearest), QString());
+}
+
+void TestPreviewPanel::setInterpolation_enlargedToBilinear_isDrawnFromTheWholeImageAtOnce()
+{
+    // Enlarged by bicubic beforehand, then by bilinear as it is drawn: at
+    // once, without waiting for a scaling.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(128, 96));
+    QVERIFY(panel);
+    panel->SetInterpolation(Interpolation::Bicubic);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
+    const QImage bicubic = Pixels(*panel->viewport());
+    panel->SetInterpolation(Interpolation::Bilinear);
+    QVERIFY(!panel->IsLoadingOriginal());
+    const QImage bilinear = Pixels(*panel->viewport());
+    QVERIFY(bilinear != bicubic);
+    // Back to bicubic: the image scaled for it is still there.
+    panel->SetInterpolation(Interpolation::Bicubic);
+    QCOMPARE(PixelDifference(Pixels(*panel->viewport()), bicubic), QString());
+}
+
+void TestPreviewPanel::setInterpolation_pageFromTheCache_readsItsWholeImageOnce()
+{
+    // A page from the cache has only its scaled image (方案 B): its whole
+    // image is read once, and kept while it is shown; switching on only
+    // scales it again (docs/milestones/M8-cache-and-timing.md, 快取的內容).
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(32, 32));
+    QVERIFY(panel);
+    panel->SetPreloadPages(1);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("001.jpg")));
+    QTRY_VERIFY(panel->GetCache().Contains(KeyOf(QStringLiteral("002.png"))));
+    QSignalSpy shown(panel.get(), &PreviewPanel::PageShown);
+    panel->NextPage();
+    QVERIFY(shown.wait(kTimeoutMs));
+    QVERIFY(panel->GetPage().image->image.isNull());
+    const QString next = PathOf(QStringLiteral("002.png")).host;
+    panel->SetInterpolation(Interpolation::Lanczos);
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetPage().image->image.size(), QSize(64, 48), kTimeoutMs);
+    const QImage whole = panel->GetPage().image->image;
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetScaledImage(),
+                              Resampler::Scale(whole, QSize(32, 24), Interpolation::Lanczos),
+                              kTimeoutMs);
+    panel->SetInterpolation(Interpolation::Bicubic);
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetScaledImage(),
+                              Resampler::Scale(whole, QSize(32, 24), Interpolation::Bicubic),
+                              kTimeoutMs);
+    QCOMPARE(backend_->GetReadCount(next), 2);
+}
+
+void TestPreviewPanel::setInterpolation_switchedTwiceQuickly_preloadsThePagesAroundOnce()
+{
+    // The pages around wait until the interpolation stays the same for a
+    // moment: switching twice reads them again once, with the last one.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(32, 32));
+    QVERIFY(panel);
+    panel->SetPreloadPages(1);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("001.jpg")));
+    const ImageCache::Key next = KeyOf(QStringLiteral("002.png"));
+    QTRY_VERIFY(panel->GetCache().Contains(next));
+    panel->SetInterpolation(Interpolation::Lanczos);
+    panel->SetInterpolation(Interpolation::Bicubic);
+    QTRY_VERIFY_WITH_TIMEOUT(
+        panel->GetCache().Peek(next) != nullptr &&
+            panel->GetCache().Peek(next)->interpolation == Interpolation::Bicubic,
+        kTimeoutMs);
+    QVERIFY(scheduler_->WaitForIdle(kTimeoutMs));
+    QCOMPARE(backend_->GetReadCount(PathOf(QStringLiteral("002.png")).host), 2);
+}
+
+void TestPreviewPanel::turn_toAPageEnlargedBeyondTheView_isShownWithItsPartInView()
+{
+    // 放大時的繪製: preloaded with its whole image, the page is shown once
+    // its part in view is scaled, not drawn as it is first.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(128, 40));
+    QVERIFY(panel);
+    panel->SetDisplayMode(DisplayMode::FitWidth);
+    panel->SetInterpolation(Interpolation::Lanczos);
+    panel->SetPreloadPages(1);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("001.jpg")));
+    const ImageCache::Key next = KeyOf(QStringLiteral("002.png"));
+    QTRY_VERIFY(panel->GetCache().Contains(next));
+    QVERIFY(panel->GetCache().Peek(next)->scaled.isNull());  // its whole image only
+    QSignalSpy shown(panel.get(), &PreviewPanel::PageShown);
+    panel->NextPage();
+    QVERIFY(shown.wait(kTimeoutMs));
+    QCOMPARE(panel->GetPageSource(), DebugOverlay::Source::Cache);
+    QCOMPARE(panel->GetScaledPart(), QRect(0, 0, 128, 50));
+    QVERIFY(!panel->GetScaledImage().isNull());
+    QCOMPARE(backend_->GetReadCount(PathOf(QStringLiteral("002.png")).host), 1);
 }
 
 }  // namespace tsuzuku
