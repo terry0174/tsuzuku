@@ -48,6 +48,8 @@ private slots:
     void goToSibling_series_stopsAtEveryFolderAndArchive();
     void goToSibling_whileFinding_doesNotSearchAgain();
     void goToSibling_locationChangesMeanwhile_dropsTheSearch();
+    void goToSibling_noneFound_saysWhy_data();
+    void goToSibling_noneFound_saysWhy();
     void navigate_fileInArchive_selectsItInItsFolder();
     void resetPathsInArchives_history_goesToTheArchivesRoots();
     void cancelFolderSearch_whileFinding_dropsTheSearch();
@@ -559,6 +561,58 @@ void TestContentNavigator::refresh_whileListing_keepsTheSelectionToRestore()
     backend_->Unblock(work_);
     QVERIFY(ready.wait());
     QCOMPARE(navigator_->GetSelection(), std::optional(Host(volume3_)));
+}
+
+void TestContentNavigator::goToSibling_noneFound_saysWhy_data()
+{
+    // docs/milestones/M10-progress-diagnostics.md (M9.5-R2): not always the
+    // end; the user is told which.
+    QTest::addColumn<QString>("location");
+    QTest::addColumn<int>("step");
+    QTest::addColumn<QString>("change");  // what happens to the parent before the search
+    QTest::addColumn<int>("failure");
+    QTest::addColumn<bool>("with_error");
+
+    QTest::newRow("the last") << volume3_ << 1 << QString() << int(SiblingFailure::AtEnd) << false;
+    QTest::newRow("the first") << volume1_ << -1 << QString() << int(SiblingFailure::AtEnd)
+                               << false;
+    QTest::newRow("a root") << root_ << 1 << QString() << int(SiblingFailure::AtRoot) << false;
+    QTest::newRow("parent not listed")
+        << volume1_ << 1 << QStringLiteral("deny") << int(SiblingFailure::ParentNotListed) << true;
+    QTest::newRow("not in the parent")
+        << volume1_ << 1 << QStringLiteral("rename") << int(SiblingFailure::NotInParent) << false;
+}
+
+void TestContentNavigator::goToSibling_noneFound_saysWhy()
+{
+    QFETCH(QString, location);
+    QFETCH(int, step);
+    QFETCH(QString, change);
+    QFETCH(int, failure);
+    QFETCH(bool, with_error);
+    NavigateAndWait(Host(location));
+    if (change == u"deny") {
+        backend_->SetError(work_, VfsError::Kind::AccessDenied);
+    } else if (change == u"rename") {
+        // Renamed elsewhere: the parent lists it by another name.
+        backend_->AddFolder(work_, {{QStringLiteral("第01卷（改名）.zip"), NodeKind::Archive},
+                                    {QStringLiteral("第02卷.zip"), NodeKind::Archive}});
+    }
+    QSignalSpy not_found(navigator_.get(), &ContentNavigator::FolderNotFound);
+
+    QVERIFY(step > 0 ? navigator_->GoToNextSibling() : navigator_->GoToPreviousSibling());
+    QVERIFY(not_found.wait());
+
+    QCOMPARE(not_found.takeFirst().at(0).toInt(), step);
+    const SiblingResult& result = navigator_->GetFolderNotFound();
+    QVERIFY(!result.folder);
+    QCOMPARE(int(result.failure), failure);
+    QCOMPARE(result.error.has_value(), with_error);
+    if (with_error) {
+        QCOMPARE(result.error->kind, VfsError::Kind::AccessDenied);
+        QCOMPARE(result.error->path, Host(work_));
+    }
+    QCOMPARE(navigator_->GetLocation(), Host(location));
 }
 
 }  // namespace tsuzuku

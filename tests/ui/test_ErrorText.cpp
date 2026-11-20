@@ -31,6 +31,7 @@ class TestErrorText : public QObject {
     Q_OBJECT
 
 private slots:
+    void siblingNotFoundText_eachFailure_saysWhy();
     void reasonText_decodeFailure_namesTheReason_data();
     void reasonText_decodeFailure_namesTheReason();
     void reasonText_readFailure_namesWhyItWasNotRead_data();
@@ -111,6 +112,31 @@ void TestErrorText::detail_failure_isTheLibrarysOrTheSystemsMessage()
     QCOMPARE(Detail(ReadFailure(VfsError::Kind::AccessDenied, QStringLiteral("Access is denied."))),
              QStringLiteral("Access is denied."));
     QCOMPARE(Detail(ReadFailure(VfsError::Kind::NotFound)), QString());
+}
+
+void TestErrorText::siblingNotFoundText_eachFailure_saysWhy()
+{
+    // docs/milestones/M10-progress-diagnostics.md, 切換資料夾找不到時的原因.
+    const auto text = [](int step, SiblingFailure failure,
+                         std::optional<VfsError::Kind> kind = std::nullopt) {
+        SiblingResult result;
+        result.failure = failure;
+        if (kind) {
+            result.error = VfsError{*kind, VfsPath{QStringLiteral("D:/漫畫"), QString()},
+                                    QStringLiteral("detail")};
+        }
+        return SiblingNotFoundText(step, result);
+    };
+    QCOMPARE(text(1, SiblingFailure::AtEnd), QStringLiteral("This is the last folder"));
+    QCOMPARE(text(-1, SiblingFailure::AtEnd), QStringLiteral("This is the first folder"));
+    QCOMPARE(text(1, SiblingFailure::AtRoot),
+             QStringLiteral("This is the top level: there are no folders beside it"));
+    QCOMPARE(text(1, SiblingFailure::ParentNotListed, VfsError::Kind::NotFound),
+             QStringLiteral("Cannot list the folder above: Not found"));
+    QCOMPARE(text(-1, SiblingFailure::ParentNotListed, VfsError::Kind::AccessDenied),
+             QStringLiteral("Cannot list the folder above: Access denied"));
+    QCOMPARE(text(1, SiblingFailure::NotInParent),
+             QStringLiteral("This folder is no longer in the folder above"));
 }
 
 }  // namespace tsuzuku

@@ -71,4 +71,54 @@ QString Detail(const LoadError& error)
     return error.read_error ? error.read_error->detail : error.message;
 }
 
+QString ListingErrorText(const VfsError& error)
+{
+    switch (error.kind) {
+        case VfsError::Kind::NotFound:
+            return QCoreApplication::translate("ErrorText", "Not found");
+        case VfsError::Kind::AccessDenied:
+            return QCoreApplication::translate("ErrorText", "Access denied");
+        case VfsError::Kind::NotAFolder:
+            return QCoreApplication::translate("ErrorText", "Not a folder");
+        case VfsError::Kind::Unsupported:
+            // The detail is the archive's format (RAR, 7z, TAR: M17).
+            return error.detail.isEmpty()
+                       ? QCoreApplication::translate("ErrorText", "Not supported yet")
+                       : QCoreApplication::translate("ErrorText",
+                                                     "Archive format not supported (%1)")
+                             .arg(error.detail);
+        case VfsError::Kind::Corrupt:
+            return QCoreApplication::translate("ErrorText", "Corrupt archive");
+        case VfsError::Kind::TooLarge:
+            return QCoreApplication::translate("ErrorText", "Too large");
+        case VfsError::Kind::NotAFile:  // not from listing
+        case VfsError::Kind::DataCorrupt:
+        case VfsError::Kind::Encrypted:
+        case VfsError::Kind::UnsupportedMethod:
+        case VfsError::Kind::Other:
+            break;
+    }
+    return QCoreApplication::translate("ErrorText", "Cannot read");
+}
+
+QString SiblingNotFoundText(int step, const SiblingResult& result)
+{
+    switch (result.failure) {
+        case SiblingFailure::AtEnd:
+            break;
+        case SiblingFailure::AtRoot:
+            return QCoreApplication::translate(
+                "ErrorText", "This is the top level: there are no folders beside it");
+        case SiblingFailure::ParentNotListed:
+            return QCoreApplication::translate("ErrorText", "Cannot list the folder above: %1")
+                .arg(result.error ? ListingErrorText(*result.error)
+                                  : QCoreApplication::translate("ErrorText", "Cannot read"));
+        case SiblingFailure::NotInParent:
+            return QCoreApplication::translate("ErrorText",
+                                               "This folder is no longer in the folder above");
+    }
+    return step > 0 ? QCoreApplication::translate("ErrorText", "This is the last folder")
+                    : QCoreApplication::translate("ErrorText", "This is the first folder");
+}
+
 }  // namespace tsuzuku

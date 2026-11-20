@@ -829,7 +829,7 @@ void PreviewPanel::OnFolderNotFound(int step)
     opening_folder_ = false;
     loading_delay_.stop();
     turn_pending_ = false;  // no page comes
-    ShowNotice(step > 0 ? tr("This is the last folder") : tr("This is the first folder"), false);
+    ShowNotice(SiblingNotFoundText(step, navigator_.GetFolderNotFound()), false);
 }
 
 void PreviewPanel::StartTurn()

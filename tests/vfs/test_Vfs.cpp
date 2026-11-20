@@ -181,9 +181,9 @@ void TestVfs::parent_folder_returnsParent()
 void TestVfs::nextSibling_archivesAndFolders_followListOrder()
 {
     Vfs vfs(*backend_);
-    QCOMPARE(vfs.NextSibling(Host(work_ + QStringLiteral("/第01卷.zip"))),
+    QCOMPARE(vfs.NextSibling(Host(work_ + QStringLiteral("/第01卷.zip"))).folder,
              std::optional(Host(work_ + QStringLiteral("/第02卷.zip"))));
-    QCOMPARE(vfs.NextSibling(Host(work_ + QStringLiteral("/第02卷.zip"))),
+    QCOMPARE(vfs.NextSibling(Host(work_ + QStringLiteral("/第02卷.zip"))).folder,
              std::optional(Host(work_ + QStringLiteral("/第03卷"))));
 }
 
@@ -191,19 +191,23 @@ void TestVfs::nextSibling_last_returnsNothing()
 {
     // Images and other files are not siblings: 第03卷 is the last volume.
     Vfs vfs(*backend_);
-    QCOMPARE(vfs.NextSibling(Host(work_ + QStringLiteral("/第03卷"))), std::nullopt);
+    const SiblingResult result = vfs.NextSibling(Host(work_ + QStringLiteral("/第03卷")));
+    QCOMPARE(result.folder, std::nullopt);
+    QCOMPARE(result.failure, SiblingFailure::AtEnd);
 }
 
 void TestVfs::previousSibling_first_returnsNothing()
 {
     Vfs vfs(*backend_);
-    QCOMPARE(vfs.PreviousSibling(Host(work_ + QStringLiteral("/第01卷.zip"))), std::nullopt);
+    const SiblingResult result = vfs.PreviousSibling(Host(work_ + QStringLiteral("/第01卷.zip")));
+    QCOMPARE(result.folder, std::nullopt);
+    QCOMPARE(result.failure, SiblingFailure::AtEnd);
 }
 
 void TestVfs::previousSibling_folder_returnsArchiveBefore()
 {
     Vfs vfs(*backend_);
-    QCOMPARE(vfs.PreviousSibling(Host(work_ + QStringLiteral("/第03卷"))),
+    QCOMPARE(vfs.PreviousSibling(Host(work_ + QStringLiteral("/第03卷"))).folder,
              std::optional(Host(work_ + QStringLiteral("/第02卷.zip"))));
 }
 
@@ -212,9 +216,9 @@ void TestVfs::nextSibling_sortOptions_changeTheOrder()
     // Newest first: 第02卷.zip (day 3), 第01卷.zip (day 2), 第03卷 (day 1).
     Vfs vfs(*backend_);
     const SortOptions newest_first{SortKey::Modified, true};
-    QCOMPARE(vfs.NextSibling(Host(work_ + QStringLiteral("/第02卷.zip")), newest_first),
+    QCOMPARE(vfs.NextSibling(Host(work_ + QStringLiteral("/第02卷.zip")), newest_first).folder,
              std::optional(Host(work_ + QStringLiteral("/第01卷.zip"))));
-    QCOMPARE(vfs.PreviousSibling(Host(work_ + QStringLiteral("/第02卷.zip")), newest_first),
+    QCOMPARE(vfs.PreviousSibling(Host(work_ + QStringLiteral("/第02卷.zip")), newest_first).folder,
              std::nullopt);
 }
 
@@ -222,19 +226,27 @@ void TestVfs::nextSibling_parentFails_returnsNothing()
 {
     backend_->SetError(work_, VfsError::Kind::AccessDenied);
     Vfs vfs(*backend_);
-    QCOMPARE(vfs.NextSibling(Host(work_ + QStringLiteral("/第01卷.zip"))), std::nullopt);
+    const SiblingResult result = vfs.NextSibling(Host(work_ + QStringLiteral("/第01卷.zip")));
+    QCOMPARE(result.folder, std::nullopt);
+    QCOMPARE(result.failure, SiblingFailure::ParentNotListed);  // M9.5-R2: and why
+    QVERIFY(result.error.has_value());
+    QCOMPARE(result.error->kind, VfsError::Kind::AccessDenied);
 }
 
 void TestVfs::nextSibling_root_returnsNothing()
 {
     Vfs vfs(*backend_);
-    QCOMPARE(vfs.NextSibling(Host(QStringLiteral("D:/"))), std::nullopt);
+    const SiblingResult result = vfs.NextSibling(Host(QStringLiteral("D:/")));
+    QCOMPARE(result.folder, std::nullopt);
+    QCOMPARE(result.failure, SiblingFailure::AtRoot);
 }
 
 void TestVfs::nextSibling_locationGone_returnsNothing()
 {
     Vfs vfs(*backend_);
-    QCOMPARE(vfs.NextSibling(Host(work_ + QStringLiteral("/第99卷"))), std::nullopt);
+    const SiblingResult result = vfs.NextSibling(Host(work_ + QStringLiteral("/第99卷")));
+    QCOMPARE(result.folder, std::nullopt);
+    QCOMPARE(result.failure, SiblingFailure::NotInParent);
 }
 
 void TestVfs::nextSibling_differentCaseOnWindows_isFound()
@@ -243,7 +255,8 @@ void TestVfs::nextSibling_differentCaseOnWindows_isFound()
     backend_->AddFolder(QStringLiteral("D:/Manga"), {{QStringLiteral("Vol1"), NodeKind::Folder},
                                                      {QStringLiteral("Vol2"), NodeKind::Folder}});
     Vfs vfs(*backend_);
-    const std::optional<VfsPath> next = vfs.NextSibling(Host(QStringLiteral("D:/Manga/vol1")));
+    const std::optional<VfsPath> next =
+        vfs.NextSibling(Host(QStringLiteral("D:/Manga/vol1"))).folder;
 #ifdef Q_OS_WIN
     QCOMPARE(next, std::optional(Host(QStringLiteral("D:/Manga/Vol2"))));
 #else
@@ -510,9 +523,9 @@ void TestVfs::nextSibling_insideArchive_isTheNextFolderThere()
     archives_->AddArchiveFolder(Host(zip), {{QStringLiteral("第2話"), NodeKind::Folder},
                                             {QStringLiteral("第1話"), NodeKind::Folder}});
     Vfs vfs(*backend_, *archives_);
-    QCOMPARE(vfs.NextSibling(VfsPath{zip, QStringLiteral("第1話")}),
+    QCOMPARE(vfs.NextSibling(VfsPath{zip, QStringLiteral("第1話")}).folder,
              std::optional(VfsPath{zip, QStringLiteral("第2話")}));
-    QCOMPARE(vfs.NextSibling(VfsPath{zip, QStringLiteral("第2話")}), std::nullopt);
+    QCOMPARE(vfs.NextSibling(VfsPath{zip, QStringLiteral("第2話")}).folder, std::nullopt);
 }
 
 void TestVfs::findCover_archive_isItsFirstImage()

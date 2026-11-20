@@ -75,6 +75,8 @@ public:
     bool GoToNextSibling();
     bool GoToPreviousSibling();
     bool IsFindingFolder() const { return finding_; }
+    // Why the last search found no folder (FolderNotFound()).
+    const SiblingResult& GetFolderNotFound() const { return folder_not_found_; }
     void CancelFolderSearch();
 
     // The names in archives were decoded again (another encoding): the
@@ -109,7 +111,7 @@ signals:
     void ItemsReady();
 
     // GoToNextSibling() (step 1) or GoToPreviousSibling() (step -1) found
-    // none: the location is unchanged.
+    // none: the location is unchanged. GetFolderNotFound() says why.
     void FolderNotFound(int step);
 
 private:
@@ -123,7 +125,7 @@ private:
     void StartListing(const std::optional<VfsPath>& select);
     void OnListed(quint64 request, const SortOptions& sort, VfsListing listing);
     bool GoToSibling(int step);
-    void OnFolderFound(quint64 search, int step, const std::optional<VfsPath>& folder);
+    void OnFolderFound(quint64 search, int step, const SiblingResult& result);
 
     Vfs& vfs_;
     SortOptions sort_;
@@ -136,6 +138,7 @@ private:
     quint64 request_ = 0;  // the listing whose result is wanted
     bool finding_ = false;
     quint64 search_ = 0;  // the folder search whose result is wanted
+    SiblingResult folder_not_found_;
     QThreadPool pool_;
 };
 

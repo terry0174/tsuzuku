@@ -8,6 +8,22 @@
 
 namespace tsuzuku {
 
+// Why Vfs::NextSibling() or PreviousSibling() found no folder (docs/milestones/
+// M10-progress-diagnostics.md, M9.5-R2).
+enum class SiblingFailure {
+    AtEnd,            // the last (or first) folder or archive of its parent
+    AtRoot,           // a root: nothing is beside it
+    ParentNotListed,  // its parent cannot be listed: see SiblingResult::error
+    NotInParent,      // its parent does not list it any more (renamed or deleted elsewhere)
+};
+
+// The folder or archive found beside a location, or why there is none.
+struct SiblingResult {
+    std::optional<VfsPath> folder;
+    SiblingFailure failure = SiblingFailure::AtEnd;  // when there is no folder
+    std::optional<VfsError> error;                   // ParentNotListed: why
+};
+
 // The way into the virtual file system (docs/project_plan.md, 後端與 Vfs): lists
 // folders in display order and works out where navigation leads. It keeps no
 // state, so it can be used from any thread, as the backends can.
@@ -41,10 +57,11 @@ public:
     std::optional<VfsPath> Parent(const VfsPath& location) const;
 
     // The next or previous folder or archive beside location (for example the
-    // next volume), in the order of List(). Nothing at either end, or when the
-    // parent cannot be listed.
-    std::optional<VfsPath> NextSibling(const VfsPath& location, const SortOptions& sort = {});
-    std::optional<VfsPath> PreviousSibling(const VfsPath& location, const SortOptions& sort = {});
+    // next volume), in the order of List(); or why there is none: at either
+    // end, at a root, the parent cannot be listed, or it does not list
+    // location any more.
+    SiblingResult NextSibling(const VfsPath& location, const SortOptions& sort = {});
+    SiblingResult PreviousSibling(const VfsPath& location, const SortOptions& sort = {});
 
     // The cover of a folder or archive (docs/project_plan.md, 縮圖模式): its
     // first image in natural order of the names, whatever the sort order;
@@ -60,7 +77,7 @@ public:
 private:
     // The backend's listing of container, unsorted.
     VfsListing ListUnsorted(const VfsPath& container);
-    std::optional<VfsPath> Sibling(const VfsPath& location, const SortOptions& sort, int step);
+    SiblingResult Sibling(const VfsPath& location, const SortOptions& sort, int step);
 
     IVfsBackend& file_system_;
     IVfsBackend* archives_ = nullptr;

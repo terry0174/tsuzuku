@@ -20,6 +20,7 @@
 #include "core/SettingSteps.h"
 #include "diagnostics/LogCategories.h"
 #include "image/ThumbnailService.h"
+#include "ui/ErrorText.h"
 #include "ui/ThumbnailDelegate.h"
 #include "ui/ThumbnailModel.h"
 
@@ -576,39 +577,24 @@ void ThumbnailPanel::OnItemsReady()
     loading_delay_.stop();
     if (const std::optional<VfsError> error = navigator_.GetError()) {
         model_->SetNodes({});
-        QString reason;
-        bool with_detail = false;  // the library's or system's message too
+        const QString reason = ListingErrorText(*error);
+        // The library's or system's message too, where the reason alone does
+        // not tell enough.
+        bool with_detail = true;
         switch (error->kind) {
             case VfsError::Kind::NotFound:
-                reason = tr("Not found");
-                break;
             case VfsError::Kind::AccessDenied:
-                reason = tr("Access denied");
-                break;
             case VfsError::Kind::NotAFolder:
-                reason = tr("Not a folder");
-                break;
             case VfsError::Kind::Unsupported:
-                // The detail is the archive's format (RAR, 7z, TAR: M17).
-                reason = error->detail.isEmpty()
-                             ? tr("Not supported yet")
-                             : tr("Archive format not supported (%1)").arg(error->detail);
+                with_detail = false;
                 break;
             case VfsError::Kind::Corrupt:
-                reason = tr("Corrupt archive");
-                with_detail = true;
-                break;
             case VfsError::Kind::TooLarge:
-                reason = tr("Too large");
-                with_detail = true;
-                break;
-            case VfsError::Kind::NotAFile:  // not from listing
+            case VfsError::Kind::NotAFile:
             case VfsError::Kind::DataCorrupt:
             case VfsError::Kind::Encrypted:
             case VfsError::Kind::UnsupportedMethod:
             case VfsError::Kind::Other:
-                reason = tr("Cannot read");
-                with_detail = true;
                 break;
         }
         QString detail = tr("%1: %2").arg(reason, error->path.ToDisplayString());

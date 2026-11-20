@@ -1,5 +1,7 @@
 #include "vfs/ContentNavigator.h"
 
+#include "diagnostics/LogCategories.h"
+
 namespace tsuzuku {
 
 namespace {
@@ -273,26 +275,45 @@ bool ContentNavigator::GoToSibling(int step)
     const SortOptions sort = sort_;
     Vfs* vfs = &vfs_;
     pool_.start([this, vfs, location, sort, step, search] {
-        const std::optional<VfsPath> folder =
+        const SiblingResult result =
             step > 0 ? vfs->NextSibling(location, sort) : vfs->PreviousSibling(location, sort);
         QMetaObject::invokeMethod(
-            this, [this, search, step, folder] { OnFolderFound(search, step, folder); },
+            this, [this, search, step, result] { OnFolderFound(search, step, result); },
             Qt::QueuedConnection);
     });
     return true;
 }
 
-void ContentNavigator::OnFolderFound(quint64 search, int step, const std::optional<VfsPath>& folder)
+void ContentNavigator::OnFolderFound(quint64 search, int step, const SiblingResult& result)
 {
     if (search != search_) {
         return;  // dropped: the location changed, or it was cancelled
     }
     finding_ = false;
-    if (folder) {
-        Navigate(*folder);
-    } else {
-        emit FolderNotFound(step);
+    if (result.folder) {
+        Navigate(*result.folder);
+        return;
     }
+    folder_not_found_ = result;
+    const QString none = QStringLiteral("No %1 folder beside %2:")
+                             .arg(step > 0 ? QStringLiteral("next") : QStringLiteral("previous"),
+                                  GetLocation().ToDisplayString());
+    switch (result.failure) {
+        case SiblingFailure::AtEnd:
+            qCDebug(lcVfs).noquote() << none << "it is at the end";
+            break;
+        case SiblingFailure::AtRoot:
+            qCDebug(lcVfs).noquote() << none << "it is a root";
+            break;
+        case SiblingFailure::ParentNotListed:
+            qCInfo(lcVfs).noquote() << none << "the folder above cannot be listed:"
+                                    << (result.error ? result.error->ToLogString() : QString());
+            break;
+        case SiblingFailure::NotInParent:
+            qCInfo(lcVfs).noquote() << none << "the folder above does not list it any more";
+            break;
+    }
+    emit FolderNotFound(step);
 }
 
 }  // namespace tsuzuku

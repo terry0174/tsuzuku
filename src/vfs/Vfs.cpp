@@ -114,12 +114,12 @@ std::optional<VfsPath> Vfs::Parent(const VfsPath& location) const
     return location.GetParent();
 }
 
-std::optional<VfsPath> Vfs::NextSibling(const VfsPath& location, const SortOptions& sort)
+SiblingResult Vfs::NextSibling(const VfsPath& location, const SortOptions& sort)
 {
     return Sibling(location, sort, 1);
 }
 
-std::optional<VfsPath> Vfs::PreviousSibling(const VfsPath& location, const SortOptions& sort)
+SiblingResult Vfs::PreviousSibling(const VfsPath& location, const SortOptions& sort)
 {
     return Sibling(location, sort, -1);
 }
@@ -163,13 +163,20 @@ std::optional<VfsPath> Vfs::FindCover(const VfsPath& folder, std::optional<VfsEr
     return std::nullopt;
 }
 
-std::optional<VfsPath> Vfs::Sibling(const VfsPath& location, const SortOptions& sort, int step)
+SiblingResult Vfs::Sibling(const VfsPath& location, const SortOptions& sort, int step)
 {
+    SiblingResult result;
     const std::optional<VfsPath> parent = location.GetParent();
     if (!parent) {
-        return std::nullopt;
+        result.failure = SiblingFailure::AtRoot;
+        return result;
     }
     const VfsListing listing = List(*parent, sort);
+    if (listing.error) {
+        result.failure = SiblingFailure::ParentNotListed;
+        result.error = listing.error;
+        return result;
+    }
     QList<VfsPath> containers;
     for (const VfsNode& node : listing.nodes) {
         if (node.IsContainer()) {
@@ -179,13 +186,14 @@ std::optional<VfsPath> Vfs::Sibling(const VfsPath& location, const SortOptions& 
     for (qsizetype i = 0; i < containers.size(); ++i) {
         if (IsSameLocation(containers[i], location)) {
             const qsizetype sibling = i + step;
-            if (sibling < 0 || sibling >= containers.size()) {
-                return std::nullopt;
+            if (sibling >= 0 && sibling < containers.size()) {
+                result.folder = containers[sibling];
             }
-            return containers[sibling];
+            return result;  // or at the end
         }
     }
-    return std::nullopt;
+    result.failure = SiblingFailure::NotInParent;
+    return result;
 }
 
 }  // namespace tsuzuku

@@ -3,6 +3,8 @@
 #include <QString>
 
 #include "diagnostics/LoadError.h"
+#include "vfs/Vfs.h"
+#include "vfs/VfsError.h"
 
 namespace tsuzuku {
 
@@ -21,5 +23,14 @@ QString FormatAndDecoder(const LoadError& error);
 // The library's message, or the system's when the file could not be read, in
 // English as in the log; empty when there is none.
 QString Detail(const LoadError& error);
+
+// Why a folder or archive cannot be listed, e.g. "Access denied": the
+// thumbnail view's message, and why the folders beside cannot be gone to.
+QString ListingErrorText(const VfsError& error);
+
+// Why going to the next (step 1) or previous folder found none
+// (docs/milestones/M10-progress-diagnostics.md, M9.5-R2): the end, a root,
+// the folder above cannot be listed, or it does not list the folder any more.
+QString SiblingNotFoundText(int step, const SiblingResult& result);
 
 }  // namespace tsuzuku

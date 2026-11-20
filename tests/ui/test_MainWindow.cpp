@@ -254,6 +254,7 @@ private slots:
     void historyMenu_folderWithoutImagesNow_saysSo();
     void historyMenu_clear_forgetsTheEntries();
     void thumbnails_bookReadLast_showsThePageReadTo();
+    void toasts_folderNoLongerInItsParent_saysSoInBothModes();
 
 private:
     // The Reading History menu as it is when opened (docs/milestones/
@@ -3731,6 +3732,40 @@ void TestMainWindow::thumbnails_bookReadLast_showsThePageReadTo()
     OpenHistoryMenu(window);
     Action(window, "actionClearHistory")->trigger();
     QVERIFY(label(1).isEmpty());
+}
+
+void TestMainWindow::toasts_folderNoLongerInItsParent_saysSoInBothModes()
+{
+    // M9.5-R2: renamed elsewhere while it is shown, the folder is not among
+    // those of its parent; not "the last folder".
+    const QString first = Data(QStringLiteral("畫冊/第1卷"));
+    CreateImages(first, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    CreateImages(Data(QStringLiteral("畫冊/第2卷")), {QStringLiteral("001.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    NavigateAndWait(window, first);
+    ShowWithFocusInList(window);
+    const QString renamed = Data(QStringLiteral("畫冊/第1卷（改名）"));
+    // Once the thumbnails have let the files go. QTRY_VERIFY() evaluates
+    // again once true: the rename is done once.
+    const auto rename = [](const QString& from, const QString& to) {
+        bool done = false;
+        QTRY_VERIFY(done || (done = QDir().rename(from, to)));
+    };
+    rename(first, renamed);
+    const QString expected = QStringLiteral("This folder is no longer in the folder above");
+
+    QTest::keyClick(List(window), Qt::Key_Right, Qt::ControlModifier);
+    QTRY_COMPARE(Toasts(window), QStringList{expected});
+    QCOMPARE(window.GetNavigator().GetLocation(), (VfsPath{first, QString()}));
+
+    // The preview mode too, on its page (shown from before the rename).
+    rename(renamed, first);
+    EnterPreviewIn(window, first, 0);
+    rename(first, renamed);
+    window.findChild<ToastStack*>()->ClearHints();
+    Preview(window)->NextFolder();
+    QTRY_COMPARE(Toasts(window), QStringList{expected});
 }
 
 }  // namespace tsuzuku

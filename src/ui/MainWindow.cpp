@@ -47,6 +47,7 @@
 #include "ui/AboutDialog.h"
 #include "ui/Appearance.h"
 #include "ui/ElidedLabel.h"
+#include "ui/ErrorText.h"
 #include "ui/FileActions.h"
 #include "ui/Icons.h"
 #include "ui/PageSlider.h"
@@ -262,7 +263,7 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     // the preview mode says so on its page.
     connect(&navigator_, &ContentNavigator::FolderNotFound, this, [this](int step) {
         if (!IsPreviewMode()) {
-            ShowToast(step > 0 ? tr("This is the last folder") : tr("This is the first folder"));
+            ShowToast(SiblingNotFoundText(step, navigator_.GetFolderNotFound()));
         }
     });
     // No pages (a folder gone to has no images, M9.5; or they went): its
