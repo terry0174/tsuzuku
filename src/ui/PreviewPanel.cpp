@@ -1328,7 +1328,7 @@ void PreviewPanel::ScaleIfNeeded()
     requested_turns_ = turns;
     requested_part_ = part;
     requested_interpolation_ = resolved;
-    loader_.Scale(image, turns, size, devicePixelRatio(), part == whole ? QRect() : part);
+    loader_.Scale(image, turns, size, devicePixelRatio(), part == whole ? QRect() : part, resolved);
 }
 
 int PreviewPanel::IndexOf(const VfsPath& path) const

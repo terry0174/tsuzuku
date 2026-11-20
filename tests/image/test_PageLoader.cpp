@@ -8,6 +8,8 @@
 #include <QThread>
 #include <QTransform>
 
+#include <algorithm>
+#include <cstdlib>
 #include <memory>
 #include <new>
 
@@ -136,6 +138,22 @@ private:
     bool released_ = false;
 };
 
+// The largest difference of a channel between two images of the same size.
+int LargestDifference(const QImage& a, const QImage& b)
+{
+    int largest = 0;
+    for (int y = 0; y < a.height(); ++y) {
+        for (int x = 0; x < a.width(); ++x) {
+            const QRgb p = a.pixel(x, y);
+            const QRgb q = b.pixel(x, y);
+            largest =
+                std::max({largest, std::abs(qRed(p) - qRed(q)), std::abs(qGreen(p) - qGreen(q)),
+                          std::abs(qBlue(p) - qBlue(q)), std::abs(qAlpha(p) - qAlpha(q))});
+        }
+    }
+    return largest;
+}
+
 // The 64×48 test pattern, as the loader gives images.
 QImage Pattern()
 {
@@ -198,7 +216,12 @@ private slots:
     void preload_enlargedBeyondTheView_keepsTheWholeImageWithoutAPart();
     void preload_againWithAnotherInterpolation_startsThePageAgain();
     void deliver_enlargedBeyondTheView_arrivesWithThePartInView();
-    void deliver_enlargedAllInView_arrivesAsItIs();
+    void deliver_scaledAlready_arrivesAsItIs();
+    void deliver_wholeImageShownScaled_arrivesScaled_data();
+    void deliver_wholeImageShownScaled_arrivesScaled();
+    void load_decodedAPixelNarrower_isShrunkAsTheScaleSays();
+    void load_pageBeingPreloadedWithAnotherInterpolation_isLoadedAgain();
+    void loadOriginal_shownWithin_decodesSmallerWithoutScaling();
     void scale_part_givesThatPartOfThePageTurned();
 
 private:
@@ -984,23 +1007,118 @@ void TestPageLoader::deliver_enlargedBeyondTheView_arrivesWithThePartInView()
                                                   Interpolation::Lanczos));
 }
 
-void TestPageLoader::deliver_enlargedAllInView_arrivesAsItIs()
+void TestPageLoader::deliver_scaledAlready_arrivesAsItIs()
 {
-    // Its page scaled whole from the cache: nothing to scale.
+    // With its whole image and its page scaled as shown: nothing to scale.
     PageLoader pages(*loader_, *scheduler_);
     pages.SetInterpolation(Interpolation::Lanczos);
     QSignalSpy loaded(&pages, &PageLoader::PageLoaded);
-    QSignalSpy scaled(&pages, &PageLoader::PageScaled);
     LoadedPage page;
     page.path = PathOf(QStringLiteral("001.jpg"));
     page.size = QSize(64, 48);
+    page.image = LoadedImage{};
+    page.image->image = Pattern();
     page.scaled = Pattern().scaled(200, 150);
     page.scaled_size = QSize(200, 150);
     page.scaled_part = QRect(0, 0, 200, 150);
     page.interpolation = Interpolation::Lanczos;
     pages.Deliver(page, Preview(QSize(200, 200)));
     QVERIFY(loaded.wait(kTimeoutMs));
-    QCOMPARE(FirstPage(loaded).scaled, page.scaled);
+    QCOMPARE(FirstPage(loaded).scaled.cacheKey(), page.scaled.cacheKey());
+}
+
+void TestPageLoader::deliver_wholeImageShownScaled_arrivesScaled_data()
+{
+    QTest::addColumn<QSize>("viewport");
+    QTest::addColumn<int>("interpolation");
+    QTest::addColumn<QSize>("size");
+    QTest::newRow("shrunk") << QSize(32, 32) << int(Interpolation::Lanczos) << QSize(32, 24);
+    QTest::newRow("enlarged all in view")
+        << QSize(200, 200) << int(Interpolation::Bicubic) << QSize(200, 150);
+}
+
+void TestPageLoader::deliver_wholeImageShownScaled_arrivesScaled()
+{
+    // A page from the cache with its whole image only (kept at 100%, or as
+    // bilinear enlarged it), shown scaled now: scaled before it arrives, as a
+    // page loaded is, not drawn from its image first (code review).
+    QFETCH(QSize, viewport);
+    QFETCH(int, interpolation);
+    QFETCH(QSize, size);
+    PageLoader pages(*loader_, *scheduler_);
+    pages.SetInterpolation(static_cast<Interpolation>(interpolation));
+    QSignalSpy loaded(&pages, &PageLoader::PageLoaded);
+    LoadedPage page;
+    page.path = PathOf(QStringLiteral("001.jpg"));
+    page.size = QSize(64, 48);
+    page.image = LoadedImage{};
+    page.image->image = Pattern();
+    pages.Deliver(page, Preview(viewport));
+    QVERIFY(loaded.wait(kTimeoutMs));
+    const LoadedPage arrived = FirstPage(loaded);
+    QVERIFY(arrived.IsScaledWhole());
+    QCOMPARE(arrived.scaled_size, size);
+    QCOMPARE(arrived.interpolation, static_cast<Interpolation>(interpolation));
+    QCOMPARE(arrived.scaled,
+             Resampler::Scale(Pattern(), size, static_cast<Interpolation>(interpolation)));
+}
+
+void TestPageLoader::load_decodedAPixelNarrower_isShrunkAsTheScaleSays()
+{
+    // Fitted in 30×20, the 64×48 WebP is shown at 5/12, 27×20, and decoded
+    // smaller to 26×20: WebP rounds down. A pixel narrower than shown, it is
+    // still shrunk: auto as bilinear (Qt's smooth scaling), as the page says
+    // (code review).
+    backend_->AddFile(JoinPath(kFolder, QStringLiteral("005.webp")),
+                      ReadTestImage(QStringLiteral("webp/lossy.webp")));
+    PageLoader pages(*loader_, *scheduler_);
+    pages.SetInterpolation(Interpolation::Auto);
+    QSignalSpy loaded(&pages, &PageLoader::PageLoaded);
+    pages.Load(PathOf(QStringLiteral("005.webp")), Preview(QSize(30, 20)));
+    QVERIFY(loaded.wait(kTimeoutMs));
+    const LoadedPage page = FirstPage(loaded);
+    QCOMPARE(page.size, QSize(64, 48));
+    QCOMPARE(page.image->image.size(), QSize(26, 20));
+    QCOMPARE(page.scaled_size, QSize(27, 20));
+    QCOMPARE(page.interpolation, Interpolation::Bilinear);
+    QCOMPARE(page.scaled, page.image->image.scaled(QSize(27, 20), Qt::IgnoreAspectRatio,
+                                                   Qt::SmoothTransformation));
+}
+
+void TestPageLoader::load_pageBeingPreloadedWithAnotherInterpolation_isLoadedAgain()
+{
+    // Turned to a page being decoded for the cache with the interpolation
+    // before: loaded afresh, with the one chosen since.
+    PageLoader pages(*loader_, *scheduler_);
+    QSignalSpy loaded(&pages, &PageLoader::PageLoaded);
+    const VfsPath path = PathOf(QStringLiteral("001.jpg"));
+    {
+        ScaleGate gate;
+        pages.Preload({path}, Preview(QSize(32, 32)));
+        QVERIFY(gate.WaitFor(1));  // being decoded: held as it is scaled
+        pages.SetInterpolation(Interpolation::Lanczos);
+        pages.Load(path, Preview(QSize(32, 32)));
+    }
+    QVERIFY(Settle());
+    QVERIFY(Settle());
+    QCOMPARE(loaded.count(), 1);
+    QCOMPARE(FirstPage(loaded).interpolation, Interpolation::Lanczos);
+    QCOMPARE(backend_->GetReadCount(path.host), 2);
+}
+
+void TestPageLoader::loadOriginal_shownWithin_decodesSmallerWithoutScaling()
+{
+    // The image of a page from the cache shown at 25% (switching the
+    // interpolation): decoded smaller, as when it was loaded, not whole
+    // (code review; M8, 縮小解碼).
+    PageLoader pages(*loader_, *scheduler_);
+    QSignalSpy original(&pages, &PageLoader::OriginalLoaded);
+    pages.LoadOriginal(PathOf(QStringLiteral("001.jpg")), QSize(16, 12));
+    QVERIFY(original.wait(kTimeoutMs));
+    const LoadedPage page = FirstPage(original);
+    QCOMPARE(page.size, QSize(64, 48));
+    QCOMPARE(page.image->image.size(), QSize(16, 12));
+    QVERIFY(page.scaled.isNull());
 }
 
 void TestPageLoader::scale_part_givesThatPartOfThePageTurned()
@@ -1008,12 +1126,11 @@ void TestPageLoader::scale_part_givesThatPartOfThePageTurned()
     // The part in view of a page turned a quarter: the part of the upright
     // page it comes from, scaled, then turned.
     PageLoader pages(*loader_, *scheduler_);
-    pages.SetInterpolation(Interpolation::Bicubic);
     QSignalSpy scaled(&pages, &PageLoader::PageScaled);
     const QImage image = Pattern();
     const QSize size(150, 200);  // 64×48 turned and enlarged 3.125 times
     const QRect part(20, 50, 100, 80);
-    pages.Scale(image, 1, size, 1.0, part);
+    pages.Scale(image, 1, size, 1.0, part, Interpolation::Bicubic);
     QVERIFY(scaled.wait(kTimeoutMs));
     const QList<QVariant> arguments = scaled.first();
     QCOMPARE(arguments.at(4).toRect(), part);
@@ -1021,7 +1138,8 @@ void TestPageLoader::scale_part_givesThatPartOfThePageTurned()
     const QImage whole = Resampler::Scale(image, QSize(200, 150), Interpolation::Bicubic)
                              .transformed(QTransform().rotate(90));
     QCOMPARE(result.size(), part.size());
-    QCOMPARE(result, whole.copy(part));
+    // Computed in another order than the whole: a value may be 1 apart.
+    QVERIFY(LargestDifference(result, whole.copy(part)) <= 1);
 }
 
 }  // namespace tsuzuku
