@@ -86,6 +86,8 @@ qt_add_library(tsuzuku_core STATIC
     image/Orientation.h
     image/PageLoader.cpp
     image/PageLoader.h
+    image/Resampler.cpp
+    image/Resampler.h
     image/StbImageResize.cpp
     image/ThumbnailService.cpp
     image/ThumbnailService.h

@@ -205,7 +205,7 @@ M7 起，100% 以上不預先縮放：整頁放大太大（4000 × 6000 放大�
 
 - [x] 1. **stb_image_resize2**：放進 `third_party/`（標頭檔、LICENSE、README）、CMake 的引入、編譯實作的 `.cpp`；「關於」對話框與記錄檔的環境資訊列出版本（要改的既有測試：`test_EnvironmentInfo` 的函式庫清單加上 stb_image_resize2，它的版本只有兩段，見「實作時的決定」1）
 - [x] 2. **`Interpolation` 與設定**：五種選項、設定檔中的名稱、`viewer.preview_mode.interpolation` 的讀寫與無效的值（要加的測試：`test_Settings`）
-- [ ] 3. **`Resampler`**：五種選項的縮小與放大、只縮放一部分、預乘 alpha 的修正、記憶體不足（要加的測試：`test_Resampler`）
+- [x] 3. **`Resampler`**：五種選項的縮小與放大、只縮放一部分、預乘 alpha 的修正、記憶體不足（要加的測試：`test_Resampler`）
 - [ ] 4. **多個執行緒與量測**：stb_image_resize2 分段由專用的執行緒處理；以 Release 量測各演算法的耗時，寫進「實作時的決定」，並確認選項標註的速度（要加的測試：`test_Resampler` 的多執行緒與單一執行緒結果相同）
 - [ ] 5. **`PageLoader` 套用演算法**：縮小、整頁在畫面內的放大、看得到的部分；記下每張圖用的演算法；預載（要加的測試：`test_PageLoader`）
 - [ ] 6. **預覽模式的繪製與切換**：放大時依演算法繪製、看得到的部分（捲動、拖曳、縮放、旋轉、改變視窗大小時重新計算）、頁面快取依演算法判斷、切換時目前這一頁先重畫、前後頁 0.5 秒後重新預載（要加的測試：`test_PreviewPanel`）
@@ -257,6 +257,12 @@ M7 起，100% 以上不預先縮放：整頁放大太大（4000 × 6000 放大�
    - 版本由 CMake 從標頭檔的第一行讀出（標頭檔沒有版本的巨集），不另外寫在程式中：換了標頭檔，版本自動跟著變
    - 實作在 `tsuzuku_core` 的 `src/image/StbImageResize.cpp` 編譯：以角括號從 system include 資料夾引入，MSVC（`/external:anglebrackets`）與 GCC、Clang（`-isystem`）都把它當成第三方程式碼，不顯示它的警告；這個檔案本身與專案的其他程式碼一樣以 `/W4 /WX` 編譯。建置與 clang-cl 檢查都沒有警告
    - 環境資訊（「關於」與記錄檔開頭）列出「stb_image_resize2 2.51」。它的版本只有兩段，`test_EnvironmentInfo` 原本要求每個函式庫的版本都是三段，改為 stb_image_resize2 要求兩段、其他維持三段（改了既有的測試，交付時列出）
+2. **`Resampler`**（工作項目 3）：
+   - 縮小、放大以「沒有一邊變大」判斷；「自動」縮小時是雙線性、放大時是雙三次（`Resolve()`）。快取記錄演算法時用這個結果，縮小時「自動」與「雙線性」相同，切換時不必重做
+   - 最近鄰、雙線性用 Qt 的 `QImage::scaled()`（`FastTransformation`、`SmoothTransformation`）；雙三次用 stb_image_resize2 內建的 Catmull-Rom，Lanczos 以自訂濾鏡實作 3 瓣（`sinc(x) sinc(x/3)`，範圍 3）。邊緣以重複最外側的像素處理（`STBIR_EDGE_CLAMP`），數值以 8 位元直接計算（不轉換成線性光）
+   - 格式：`Format_RGB32` 當作 4 個一樣處理的通道，第 4 個位元組保持 0xff（測試確認）；`Format_ARGB32_Premultiplied` 以預乘 alpha 計算。其他格式先轉成這兩種
+   - 預乘 alpha 的修正：黑色旁邊只有 1 像素寬的白線、再過去是透明時，負的權重只減少了 alpha，顏色超過 alpha（沒有修正時 246 對 234，先寫的測試確認會失敗）。縮放後把顏色限制在 alpha 以內
+   - 只縮放一部分：以 `stbir_set_input_subrect()` 把那一部分對應到原圖的範圍，以整張的比例計算（部分的座標除以整張的大小），取樣的位置與整張縮放相同；與整張縮放後切出的同一部分比較，相差不超過 1。只有 stb_image_resize2 的兩種提供這個功能；最近鄰、雙線性放大時在繪製時計算，縮小時整頁縮放
 
 ## 驗收說明
 
