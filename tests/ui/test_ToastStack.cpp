@@ -23,6 +23,7 @@ private slots:
     void show_moreThanTheMaximum_keepsTheOnesThatStay();
     void show_sameTextAnotherLifetime_keepsTheLonger();
     void show_longText_wrapsWithinTheAnchor();
+    void show_textsOfAnyLength_shareOneWidth();
     void show_timed_goesAwayAfterItsTime();
     void show_untilRemoved_staysUntilRemoved();
     void clearHints_dropsTheTimedOnes();
@@ -153,6 +154,22 @@ void TestToastStack::show_longText_wrapsWithinTheAnchor()
         QVERIFY(anchor_->geometry().contains(toast->geometry()));
         QVERIFY(toast->height() > 2 * QFontMetrics(toast->font()).height());
     }
+}
+
+void TestToastStack::show_textsOfAnyLength_shareOneWidth()
+{
+    // The owner's choice (M9.5-03): one width for all, the text from the
+    // left, as high as its lines.
+    ToastStack stack(anchor_);
+    stack.Show(QStringLiteral("Vol 2"));
+    stack.Show(
+        QStringLiteral("The settings file could not be read, so the defaults are used. "
+                       "The old file was renamed to settings.json.bad-20261120-101010."));
+    const QList<QWidget*> toasts = stack.GetToasts();
+    QCOMPARE(toasts[0]->width(), toasts[1]->width());
+    QCOMPARE(toasts[0]->geometry().left(), toasts[1]->geometry().left());
+    QVERIFY(toasts[0]->height() < toasts[1]->height());
+    QVERIFY(anchor_->geometry().contains(toasts[1]->geometry()));
 }
 
 void TestToastStack::show_timed_goesAwayAfterItsTime()

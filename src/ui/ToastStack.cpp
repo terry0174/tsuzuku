@@ -27,9 +27,10 @@ constexpr int kPaddingX = 12;
 constexpr int kPaddingY = 8;
 constexpr qreal kRadius = 6;
 constexpr int kFadeMs = 200;
-// The widest a text is laid out, in average characters of the font: about
-// half the room of a window, for a name to be read.
-constexpr int kMaxTextChars = 48;
+// The width of the text of each, in average characters of the font: about
+// half the room of a window, for a name to be read (the owner's choice: one
+// width for all, M9.5-03). Not narrower than a few words in a small window.
+constexpr int kTextChars = 48;
 constexpr int kMinTextChars = 12;
 
 }  // namespace
@@ -80,19 +81,17 @@ public:
         fade_->stop();
     }
 
-    // As wide as its text needs, up to max_width (and its own limit), and as
-    // high as its lines.
+    // Of the one width (narrower when max_width, the content's room, is),
+    // the text from the left; as high as its lines.
     void Fit(int max_width)
     {
         ensurePolished();  // the font of the style sheet
         const int average = QFontMetrics(font()).averageCharWidth();
-        // Not narrower than a few words, even in a very small window.
         const int width = std::clamp(max_width, average * kMinTextChars + 2 * kPaddingX,
-                                     average * kMaxTextChars + 2 * kPaddingX);
+                                     average * kTextChars + 2 * kPaddingX);
         QTextLayout layout;
-        const QSizeF text = LayOut(layout, std::max(1, width - 2 * kPaddingX));
-        setFixedSize(int(std::ceil(text.width())) + 2 * kPaddingX,
-                     int(std::ceil(text.height())) + 2 * kPaddingY);
+        const qreal height = LayOut(layout, width - 2 * kPaddingX);
+        setFixedSize(width, int(std::ceil(height)) + 2 * kPaddingY);
     }
 
     std::function<void()> on_done;  // faded out, or clicked
@@ -129,8 +128,8 @@ protected:
     }
 
 private:
-    // The text in lines of width from the top left; the size it takes.
-    QSizeF LayOut(QTextLayout& layout, qreal width) const
+    // The text in lines of width from the top left; their height.
+    qreal LayOut(QTextLayout& layout, qreal width) const
     {
         layout.setText(text_);
         layout.setFont(font());
@@ -139,15 +138,13 @@ private:
         layout.setTextOption(option);
         layout.beginLayout();
         qreal height = 0;
-        qreal widest = 0;
         for (QTextLine line = layout.createLine(); line.isValid(); line = layout.createLine()) {
             line.setLineWidth(width);
             line.setPosition(QPointF(0, height));
             height += line.height();
-            widest = std::max(widest, line.naturalTextWidth());
         }
         layout.endLayout();
-        return {widest, height};
+        return height;
     }
 
     void Done()
