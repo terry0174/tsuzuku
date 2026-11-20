@@ -16,6 +16,7 @@
 - 錯誤清單（2.5-2）：目前的資料夾或壓縮檔中讀取失敗的檔案、無法開啟的壓縮檔、無法解碼的檔名（原始位元組與編碼），可以複製；開著時在背景檢查還沒產生縮圖的項目；狀態列的錯誤數
 - 當機傾印（2.5-4）：Windows 寫出 minidump，記錄檔寫下當機的原因；測試用的當機方式；下次啟動時告知
 - M9.5-R2：切換資料夾時，列不出上一層或目前的資料夾已不在上一層，說明原因
+- 新增資料夾（M10 驗收時負責人提出，M10-03）：縮圖模式在目前的資料夾建立資料夾
 - 第二階段的階段驗收：交付項目的對照、回歸檢查、CI、tag `v0.2.0`
 
 **不包含**：
@@ -113,6 +114,16 @@
 - 測試用的當機：隱藏的命令列選項 `--crash <方式>`（不列在 `--help`），視窗出現後當機。方式有 `access`（存取違規）、`stack`（堆疊溢位）、`abort`、`exception`（沒有攔截的 C++ 例外）
 - 分析：用建置時產生的 PDB（例如 `build\dev\tsuzuku.pdb`），以 WinDbg 或 Visual Studio 開啟傾印檔；BUILD.md 補上做法
 - 設定：「進階」頁簽的記錄下面加上「當機時寫出傾印檔」（只在 Windows 顯示）
+
+### 新增資料夾（M10-03，驗收時加入）
+
+M6、M6.5 規劃時不做（Tsuzuku 不是檔案管理程式），M10 驗收時負責人提出需要（roadmap 待處理清單 M10-R1）。做法與檔案總管相同：
+
+- 「檔案」選單的「新增資料夾」（在「刪除」之前），以及縮圖空白處的右鍵選單；快速鍵 Ctrl+Shift+N（快速鍵設定 `new_folder`）
+- 在目前的資料夾建立「新增資料夾」；已有同名的項目時是「新增資料夾 (2)」「新增資料夾 (3)」等（英文介面是「New folder」）
+- 建立後重新列出資料夾，選取它並直接編輯名稱（與重新命名相同：Enter 確定、Esc 保留「新增資料夾」）
+- 復原（Ctrl+Z，「編輯」選單顯示「復原新增資料夾」）：資料夾移到資源回收筒，與復原複製時的副本相同；資料夾已不在時說明原因
+- 只有縮圖模式；壓縮檔內、另一個檔案操作進行中時不能使用；無法建立時（例如沒有權限）以提示說明原因
 
 ### 設定
 
@@ -260,6 +271,7 @@ Ctrl+I、Ctrl+E 早已是預設快速鍵（全域，可以在設定中改），M
 - [x] 9. **當機傾印**：`CrashHandler`、啟動時安裝、`--crash`、保留的數量、下次啟動時的告知、設定（要加的測試：`test_CrashHandler`：以子程序當機的四種方式；`test_CommandLine`；`test_Settings`；`test_SettingsDialog`；`test_MainWindow`）
 - [x] 10. **測試資料**：`make-test-folders.ps1` 的 `history`、`errors`
 - [x] 11. **文件與翻譯**：project_plan、BUILD.md（分析傾印檔）、roadmap；正體中文翻譯
+- [ ] 13. **新增資料夾**（M10-03，驗收時加入）：`FileOperations::CreateFolder()`、復原（`UndoHistory`）、`KeyAction::NewFolder`（Ctrl+Shift+N）、「檔案」選單與右鍵選單、建立後編輯名稱（要加的測試：`test_FileOperations`、`test_UndoHistory`、`test_FileActions`、`test_KeyboardShortcutManager`、`test_MainWindow`）
 - [x] 12. **階段驗收的準備**：第二階段的交付項目對照表、回歸檢查清單（M7～M9.5 的驗收清單）；交付驗收前執行一次 CI
 
 ## 驗收清單
@@ -286,7 +298,9 @@ Ctrl+I、Ctrl+E 早已是預設快速鍵（全域，可以在設定中改），M
 | 16 | 設定 →「進階」：看「當機時寫出傾印檔」與說明 | 預設勾選，在記錄的設定下面 | |
 | 17 | （選擇做）以 WinDbg 開啟第 14 項的傾印檔（BUILD.md「分析當機的傾印檔」） | `!analyze -v` 顯示當機的位置：`CrashHandler::Crash()` | |
 | 18 | 以自己的收藏讀幾本、換幾次位置；開著錯誤清單瀏覽 | 閱讀歷史與標示正確；錯誤清單沒有預期外的錯誤 | |
-| 19 | 驗收結束：`powershell -ExecutionPolicy Bypass -File scripts\make-test-folders.ps1 -Remove` | | |
+| 19 | 開啟 `$env:TEMP\tsuzuku-test\history\作品B`，在縮圖的空白處按右鍵 →「新增資料夾」，輸入「測試」按 Enter；按 Ctrl+Shift+N 後直接按 Enter；再按一次 Ctrl+Shift+N，按 Esc | 出現「新增資料夾」，已選取、名稱在編輯中；Enter 後改名為「測試」；接著是「新增資料夾」與「新增資料夾 (2)」，名稱不變 | |
+| 20 | 接著按四次 Ctrl+Z，每次之前看「編輯」選單；開啟 `history\作品A\第03卷.zip` 看「檔案」選單；雙擊一張圖進入預覽模式，再看一次 | 依序移除「新增資料夾 (2)」「新增資料夾」（移到資源回收筒），「測試」改回「新增資料夾」，再移除它；選單依序是「復原新增資料夾」兩次、「復原重新命名」、「復原新增資料夾」；壓縮檔內「新增資料夾」是灰色，預覽模式沒有這一項 | |
+| 21 | 驗收結束：`powershell -ExecutionPolicy Bypass -File scripts\make-test-folders.ps1 -Remove` | | |
 
 ## 待確認問題
 
@@ -378,7 +392,7 @@ Ctrl+I、Ctrl+E 早已是預設快速鍵（全域，可以在設定中改），M
 
 ## 第二階段的階段驗收
 
-M10 是第二階段的最後一個節點：M10 通過後進行階段驗收（development_process「階段驗收」）。回歸檢查可以接在上面的驗收清單第 18 項之後一起做，最後再做第 19 項（清理）。CI 以最終的程式執行（見「CI」）。
+M10 是第二階段的最後一個節點：M10 通過後進行階段驗收（development_process「階段驗收」）。回歸檢查可以接在上面的驗收清單第 18 項之後一起做，最後再做第 21 項（清理）。CI 以最終的程式執行（見「CI」）。
 
 ### 交付項目的對照
 
@@ -517,8 +531,9 @@ M10 通過之後填寫。
 
 | 編號 | 類型 | 程度 | 說明 | 處理 | 狀態 |
 |------|------|------|------|------|------|
-| M10-01 | 調整 | 輕微 | 第 1 項：縮圖右上角的閱讀進度標籤，文字與大小希望參考左下角資料夾、壓縮檔的圖示，配合縮圖的尺寸縮放 | 高度是左下角圖示的一半（至少 14 像素），文字是高度的六成，與封面邊緣的距離也跟著縮放（「實作時的決定」4）；`test_ThumbnailDelegate` 的 `paint_bookReadLast_labelGrowsWithTheThumbnailsAsTheMarkDoes`（`0a9ea25`） | 已修正 |
-| M10-02 | 錯誤 | 一般 | 第 15 項：接續第 14 項，只有 `--crash abort` 之後的啟動有當機的提示，`access`、`stack`、`exception` 沒有。原因：那三種根本沒有寫出傾印檔：輸入法小狼毫（`weasel.dll`）在視窗取得焦點時換掉了未處理例外的處理常式，當機時由它結束程式；abort 走 C 執行階段的訊號，不受影響 | 主視窗在焦點改變後、寫傾印檔的執行緒每秒，發現被換掉就放回來（「實作時的決定」9）；`test_CrashHandler` 的 `crash_afterAnotherModuleSetItsFilter_stillWritesTheDump`、`reinstall_replacedByAnotherModule_putsItBackAndNamesIt`，`test_MainWindow` 的 `crashHandler_replacedAsTheWindowGetsTheFocus_isPutBack`（`2ccd44a`） | 已修正 |
+| M10-01 | 調整 | 輕微 | 第 1 項：縮圖右上角的閱讀進度標籤，文字與大小希望參考左下角資料夾、壓縮檔的圖示，配合縮圖的尺寸縮放 | 高度是左下角圖示的一半（至少 14 像素），文字是高度的六成，與封面邊緣的距離也跟著縮放（「實作時的決定」4）；`test_ThumbnailDelegate` 的 `paint_bookReadLast_labelGrowsWithTheThumbnailsAsTheMarkDoes`（`0a9ea25`）。2026-11-20 負責人驗收通過 | 已完成 |
+| M10-02 | 錯誤 | 一般 | 第 15 項：接續第 14 項，只有 `--crash abort` 之後的啟動有當機的提示，`access`、`stack`、`exception` 沒有。原因：那三種根本沒有寫出傾印檔：輸入法小狼毫（`weasel.dll`）在視窗取得焦點時換掉了未處理例外的處理常式，當機時由它結束程式；abort 走 C 執行階段的訊號，不受影響 | 主視窗在焦點改變後、寫傾印檔的執行緒每秒，發現被換掉就放回來（「實作時的決定」9）；`test_CrashHandler` 的 `crash_afterAnotherModuleSetItsFilter_stillWritesTheDump`、`reinstall_replacedByAnotherModule_putsItBackAndNamesIt`，`test_MainWindow` 的 `crashHandler_replacedAsTheWindowGetsTheFocus_isPutBack`（`2ccd44a`）。2026-11-20 負責人驗收通過 | 已完成 |
+| M10-03 | 需求變更 | — | 縮圖模式支援「新增資料夾」：M6、M6.5 規劃時不做，負責人在驗收時發現需要（roadmap 待處理清單 M10-R1），決定放在 M10 驗收的修正中 | 已更新 project_plan（v2.45）與 roadmap（v1.35）；設計見「新增資料夾」，工作項目 13 | 處理中 |
 
 ## 結果
 
