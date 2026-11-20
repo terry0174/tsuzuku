@@ -477,6 +477,11 @@ void ThumbnailPanel::SetCutPaths(const QStringList& paths)
     model_->SetCutPaths(paths);
 }
 
+void ThumbnailPanel::SetLastRead(std::optional<ReadingHistory::Entry> entry)
+{
+    model_->SetLastRead(std::move(entry));
+}
+
 void ThumbnailPanel::SelectAll()
 {
     if (pages_->currentWidget() == list_) {

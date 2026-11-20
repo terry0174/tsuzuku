@@ -45,6 +45,9 @@ private slots:
     void toolTip_undecodableName_listsItsBytes();
     void setThumbnailBox_otherBox_isLoadingAgainInEveryRow();
     void setCutPaths_marksThoseItems();
+    void setLastRead_listedItem_hasItsPageAndALineInItsTooltip();
+    void setLastRead_another_movesTheLabel();
+    void setLastRead_insideAnItem_isNotShownOnIt();
 };
 
 namespace {
@@ -523,6 +526,82 @@ void TestThumbnailModel::setThumbnailBox_otherBox_isLoadingAgainInEveryRow()
     QCOMPARE(StateOf(model, 0), int(ThumbnailModel::ThumbnailState::Loading));
     model.SetThumbnailBox(QSize(16, 16));  // the same: nothing changes
     QCOMPARE(changed.count(), 1);
+}
+
+void TestThumbnailModel::setLastRead_listedItem_hasItsPageAndALineInItsTooltip()
+{
+    // docs/milestones/M10-progress-diagnostics.md, 縮圖上的標示: the book read
+    // last, the first of the reading history, shows the page read to.
+    ThumbnailModel model;
+    model.SetNodes(SampleNodes());
+    QSignalSpy changed(&model, &QAbstractItemModel::dataChanged);
+
+    model.SetLastRead(ReadingHistory::Entry{Node(QStringLiteral("第2卷"), NodeKind::Folder).path,
+                                            QStringLiteral("045.jpg"), 44, 180, QDateTime()});
+
+    QCOMPARE(model.data(model.index(1), ThumbnailModel::ReadingRole).toString(),
+             QStringLiteral("45 / 180"));
+    for (const int row : {0, 2, 3, 4, 5}) {
+        QVERIFY(model.data(model.index(row), ThumbnailModel::ReadingRole).toString().isEmpty());
+    }
+    QCOMPARE(ToolTipLines(model, 1),
+             (QStringList{QStringLiteral("第2卷"), QStringLiteral("Last read to page 45 of 180")}));
+    QCOMPARE(ToolTipLines(model, 0), QStringList{QStringLiteral("第1卷")});
+    QVERIFY(!changed.isEmpty());
+    QCOMPARE(changed.last().at(0).value<QModelIndex>().row(), 1);
+    QVERIFY(changed.last().at(2).value<QList<int>>().contains(ThumbnailModel::ReadingRole));
+    // Listed again: still there.
+    model.SetNodes(SampleNodes());
+    QCOMPARE(model.data(model.index(1), ThumbnailModel::ReadingRole).toString(),
+             QStringLiteral("45 / 180"));
+#ifdef Q_OS_WIN
+    // Where names differ in case only, it is the same folder.
+    model.SetLastRead(ReadingHistory::Entry{VfsPath{QStringLiteral("d:/漫畫/第3卷.ZIP"), QString()},
+                                            QStringLiteral("1.jpg"), 0, 10, QDateTime()});
+    QCOMPARE(model.data(model.index(2), ThumbnailModel::ReadingRole).toString(),
+             QStringLiteral("1 / 10"));
+#endif
+}
+
+void TestThumbnailModel::setLastRead_another_movesTheLabel()
+{
+    ThumbnailModel model;
+    model.SetNodes(SampleNodes());
+    model.SetLastRead(ReadingHistory::Entry{Node(QStringLiteral("第1卷"), NodeKind::Folder).path,
+                                            QStringLiteral("001.jpg"), 0, 20, QDateTime()});
+    QSignalSpy changed(&model, &QAbstractItemModel::dataChanged);
+
+    model.SetLastRead(
+        ReadingHistory::Entry{Node(QStringLiteral("第3卷.zip"), NodeKind::Archive).path,
+                              QStringLiteral("020.jpg"), 19, 20, QDateTime()});
+
+    QVERIFY(model.data(model.index(0), ThumbnailModel::ReadingRole).toString().isEmpty());
+    QCOMPARE(model.data(model.index(2), ThumbnailModel::ReadingRole).toString(),
+             QStringLiteral("20 / 20"));
+    QList<int> rows;
+    for (const QList<QVariant>& signal : changed) {
+        rows << signal.at(0).value<QModelIndex>().row();
+    }
+    QVERIFY(rows.contains(0) && rows.contains(2));
+
+    model.SetLastRead(std::nullopt);  // the history cleared
+    QVERIFY(model.data(model.index(2), ThumbnailModel::ReadingRole).toString().isEmpty());
+}
+
+void TestThumbnailModel::setLastRead_insideAnItem_isNotShownOnIt()
+{
+    // Only the location itself: not the archive (or folder) it is in.
+    ThumbnailModel model;
+    model.SetNodes(SampleNodes());
+
+    model.SetLastRead(ReadingHistory::Entry{
+        VfsPath{Node(QStringLiteral("第3卷.zip"), NodeKind::Archive).path.host,
+                QStringLiteral("作品A 第03巻")},
+        QStringLiteral("012.jpg"), 11, 200, QDateTime()});
+
+    for (int row = 0; row < model.rowCount(); ++row) {
+        QVERIFY(model.data(model.index(row), ThumbnailModel::ReadingRole).toString().isEmpty());
+    }
 }
 
 }  // namespace tsuzuku

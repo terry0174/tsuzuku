@@ -114,6 +114,23 @@ int ThumbnailModel::rowCount(const QModelIndex& parent) const
     return parent.isValid() ? 0 : int(nodes_.size());
 }
 
+void ThumbnailModel::SetLastRead(std::optional<ReadingHistory::Entry> entry)
+{
+    const int before = last_read_ ? FindRow(last_read_->location) : -1;
+    last_read_ = std::move(entry);
+    const int after = last_read_ ? FindRow(last_read_->location) : -1;
+    for (const int row : {before, after}) {
+        if (row >= 0) {
+            emit dataChanged(index(row), index(row), {ReadingRole, Qt::ToolTipRole});
+        }
+    }
+}
+
+bool ThumbnailModel::IsLastRead(const VfsNode& node) const
+{
+    return last_read_ && IsSameLocation(node.path, last_read_->location);
+}
+
 void ThumbnailModel::SetCutPaths(const QStringList& paths)
 {
     QSet<QString> cut;
@@ -139,6 +156,11 @@ QVariant ThumbnailModel::data(const QModelIndex& index, int role) const
         case Qt::DisplayRole:
         case Qt::EditRole:
             return node->name;
+        case ReadingRole:
+            return IsLastRead(*node) ? QStringLiteral("%1 / %2")
+                                           .arg(last_read_->page_index + 1)
+                                           .arg(last_read_->page_count)
+                                     : QString();
         case CutRole:  // items in the file system only (not inside archives)
             return node->path.inner.isEmpty() && !cut_.isEmpty() &&
                    cut_.contains(CutKey(node->path.host));
@@ -241,6 +263,11 @@ ThumbnailModel::ThumbnailState ThumbnailModel::StateOf(const VfsNode& node,
 QString ThumbnailModel::ToolTipOf(const VfsNode& node, const Thumbnail* thumbnail) const
 {
     QStringList lines{node.name};
+    if (IsLastRead(node)) {
+        lines << tr("Last read to page %1 of %2")
+                     .arg(last_read_->page_index + 1)
+                     .arg(last_read_->page_count);
+    }
     if (!node.undecoded_name.isEmpty()) {
         // A name in an archive with bytes that could not be decoded: they
         // are U+FFFD in the name; the bytes as stored, to look into

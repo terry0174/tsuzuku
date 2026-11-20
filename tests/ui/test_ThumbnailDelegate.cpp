@@ -92,6 +92,8 @@ private slots:
     void paint_largeIconWithOnlyASmallImageInTheCorner_drawsTheSmallImageCentred();
     void paint_largeIconFilled_isScaledToTheIconArea();
     void paint_cutItem_isFaint();
+    void paint_bookReadLast_drawsItsPageAtTheTopRightOfTheCover();
+    void paint_bookReadLastOnASmallCover_drawsTheLabelAlone();
     void sizeHint_nameFontSize_setsTheHeightOfTheNames();
 
 private:
@@ -476,6 +478,94 @@ void TestThumbnailDelegate::paint_largeIconFilled_isScaledToTheIconArea()
     roles[Qt::DecorationRole] = QIcon(large);
     const QImage image = PaintItem(roles, 1.0, 200);
     QVERIFY(AllOf(image, QRect(56, 56, 100, 100), Qt::red));
+}
+
+void TestThumbnailDelegate::paint_bookReadLast_drawsItsPageAtTheTopRightOfTheCover()
+{
+    // docs/milestones/M10-progress-diagnostics.md, 圖 1: a label in the
+    // colours of a button, with the page read to in them.
+    ApplyTheme(ThemePreference::Dark);
+    const ThemeColors& colors = DarkTheme();
+    constexpr int kSize = 200;
+    QMap<int, QVariant> roles =
+        Roles(NodeKind::Archive, State::Ready, Filled(QSize(150, 200), Qt::green));
+    const QImage plain = PaintItem(roles, 1.0, kSize);
+    roles[ThumbnailModel::ReadingRole] = QStringLiteral("45 / 180");
+
+    const QImage image = PaintItem(roles, 1.0, kSize);
+
+    // Where the cover is, and what the label changed on it.
+    QRect cover;
+    QRect changed;
+    for (int y = 0; y < plain.height(); ++y) {
+        for (int x = 0; x < plain.width(); ++x) {
+            if (plain.pixelColor(x, y) == QColor(Qt::green)) {
+                cover |= QRect(x, y, 1, 1);
+            }
+            if (image.pixelColor(x, y) != plain.pixelColor(x, y)) {
+                changed |= QRect(x, y, 1, 1);
+            }
+        }
+    }
+    QCOMPARE(cover.size(), QSize(150, 200));
+    const auto describe = [](const QRect& rect) {
+        return QStringLiteral("%1,%2 %3x%4")
+            .arg(rect.x())
+            .arg(rect.y())
+            .arg(rect.width())
+            .arg(rect.height());
+    };
+    // At the top right of the cover, inside it, not across it.
+    QVERIFY2(cover.contains(changed), qPrintable(describe(changed)));
+    QVERIFY2(changed.right() >= cover.right() - 8 && changed.top() <= cover.top() + 8,
+             qPrintable(describe(changed)));
+    QVERIFY2(changed.left() > cover.left() + 20 && changed.height() < 40,
+             qPrintable(describe(changed)));
+    // The button's colour, and the text's.
+    int label = 0;
+    int text = 0;
+    for (int y = changed.top(); y <= changed.bottom(); ++y) {
+        for (int x = changed.left(); x <= changed.right(); ++x) {
+            const QColor color = image.pixelColor(x, y);
+            label += color == colors.button;
+            text += color.lightness() > 200;
+        }
+    }
+    QVERIFY2(label > 100, qPrintable(QString::number(label)));
+    QVERIFY2(text > 10, qPrintable(QString::number(text)));
+}
+
+void TestThumbnailDelegate::paint_bookReadLastOnASmallCover_drawsTheLabelAlone()
+{
+    // The page read to does not fit on a small thumbnail: the label alone,
+    // small, at the same corner (the tooltip has the page).
+    ApplyTheme(ThemePreference::Dark);
+    const ThemeColors& colors = DarkTheme();
+    QMap<int, QVariant> roles =
+        Roles(NodeKind::Folder, State::Ready, Filled(QSize(48, 64), Qt::green));
+    roles[ThumbnailModel::ReadingRole] = QStringLiteral("45 / 180");
+
+    const QImage image = PaintItem(roles);
+
+    // The cover: 48 x 64 in the middle of the square at (6, 6).
+    const QRect cover(6 + 8, 6, 48, 64);
+    QRect drawn;
+    for (int y = cover.top(); y <= cover.bottom(); ++y) {
+        for (int x = cover.left(); x <= cover.right(); ++x) {
+            if (image.pixelColor(x, y) == colors.button) {
+                drawn |= QRect(x, y, 1, 1);
+            }
+        }
+    }
+    QVERIFY(!drawn.isEmpty());
+    QVERIFY2(drawn.right() >= cover.right() - 6 && drawn.top() <= cover.top() + 6,
+             qPrintable(QStringLiteral("%1,%2 %3x%4")
+                            .arg(drawn.x())
+                            .arg(drawn.y())
+                            .arg(drawn.width())
+                            .arg(drawn.height())));
+    QVERIFY(drawn.width() <= cover.width() / 2);
+    QVERIFY(drawn.height() <= cover.height() / 4);
 }
 
 }  // namespace tsuzuku

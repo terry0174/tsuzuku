@@ -167,6 +167,9 @@ private:
     // The page shown in the preview mode goes into the reading history, once
     // its place among the pages is known.
     void RecordPage();
+    // The thumbnails mark the book read last, the first entry of the
+    // reading history, with the page read to.
+    void UpdateLastRead();
     // The Reading History menu (docs/milestones/M10-progress-diagnostics.md,
     // 圖 4), made again each time it opens: the entries, newest first, with
     // the page read to, and the item that clears them.

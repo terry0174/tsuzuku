@@ -54,6 +54,7 @@
 #include "ui/MainWindow.h"
 #include "ui/PageSliderPreview.h"
 #include "ui/PreviewPanel.h"
+#include "ui/ThumbnailModel.h"
 #include "ui/ThumbnailPanel.h"
 #include "ui/ToastStack.h"
 #include "utils/TaskScheduler.h"
@@ -252,6 +253,7 @@ private slots:
     void historyMenu_pageGone_opensThePageAtItsPlace();
     void historyMenu_folderWithoutImagesNow_saysSo();
     void historyMenu_clear_forgetsTheEntries();
+    void thumbnails_bookReadLast_showsThePageReadTo();
 
 private:
     // The Reading History menu as it is when opened (docs/milestones/
@@ -3696,6 +3698,39 @@ void TestMainWindow::historyMenu_clear_forgetsTheEntries()
 
     QVERIFY(window.GetReadingHistory().GetEntries().isEmpty());
     QCOMPARE(OpenHistoryMenu(window).first(), QStringLiteral("No Reading History"));
+}
+
+void TestMainWindow::thumbnails_bookReadLast_showsThePageReadTo()
+{
+    // docs/milestones/M10-progress-diagnostics.md, 縮圖上的標示: the book read
+    // last, as the pages are turned; when another is read, that one.
+    const QString first = Data(QStringLiteral("畫冊/第1卷"));
+    const QString second = Data(QStringLiteral("畫冊/第2卷"));
+    CreateImages(first,
+                 {QStringLiteral("001.png"), QStringLiteral("002.png"), QStringLiteral("003.png")});
+    CreateImages(second, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    const auto label = [&window](int row) {
+        const QAbstractItemModel* model = List(window)->model();
+        return model->data(model->index(row, 0), ThumbnailModel::ReadingRole).toString();
+    };
+
+    EnterPreviewIn(window, first, 1);
+    QTest::keyClick(Preview(window), Qt::Key_Escape);
+    NavigateAndWait(window, Data(QStringLiteral("畫冊")));
+    QCOMPARE(label(0), QStringLiteral("2 / 3"));
+    QVERIFY(label(1).isEmpty());
+
+    EnterPreviewIn(window, second, 0);
+    QTest::keyClick(Preview(window), Qt::Key_Escape);
+    NavigateAndWait(window, Data(QStringLiteral("畫冊")));
+    QVERIFY(label(0).isEmpty());
+    QCOMPARE(label(1), QStringLiteral("1 / 2"));
+
+    OpenHistoryMenu(window);
+    Action(window, "actionClearHistory")->trigger();
+    QVERIFY(label(1).isEmpty());
 }
 
 }  // namespace tsuzuku

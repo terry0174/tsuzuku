@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 
 #include "ui/Appearance.h"
 #include "ui/Icons.h"
@@ -157,6 +158,44 @@ void DrawMarkOnCover(QPainter* painter, const QRect& square, const QRectF& cover
                QIcon::Normal);
 }
 
+// The label of the book read last (docs/milestones/
+// M10-progress-diagnostics.md, 圖 1): the page read to, in the colours of a
+// button, at the top right of the cover. Where it does not fit (small
+// thumbnails), the label alone, smaller: the tooltip has the page.
+void DrawReadingLabel(QPainter* painter, const QRectF& cover, const QString& text, QFont font)
+{
+    constexpr double kMargin = 4.0;  // from the cover's edges
+    constexpr double kSmallMargin = 2.0;
+    font.setBold(true);
+    if (font.pointSizeF() > 0) {
+        font.setPointSizeF(font.pointSizeF() * 0.85);
+    } else {
+        font.setPixelSize(std::max(1, qRound(font.pixelSize() * 0.85)));
+    }
+    const QFontMetricsF metrics(font);
+    const double height = std::ceil(metrics.height() + 2.0);
+    const double width = std::ceil(metrics.horizontalAdvance(text) + height);
+    const ThemeColors& colors = CurrentTheme();
+    painter->save();
+    painter->setRenderHint(QPainter::Antialiasing);
+    painter->setPen(Qt::NoPen);
+    painter->setBrush(colors.button);
+    if (width + 2 * kMargin <= cover.width() && height + 2 * kMargin <= cover.height()) {
+        const QRectF label(cover.right() - kMargin - width, cover.top() + kMargin, width, height);
+        painter->drawRoundedRect(label, height / 2, height / 2);
+        painter->setFont(font);
+        painter->setPen(colors.button_text);
+        painter->drawText(label, Qt::AlignCenter, text);
+    } else {
+        const double small_width = std::clamp(cover.width() / 4.0, 6.0, 16.0);
+        const double small_height = std::ceil(small_width / 2.0) + 1.0;
+        const QRectF label(cover.right() - kSmallMargin - small_width, cover.top() + kSmallMargin,
+                           small_width, small_height);
+        painter->drawRoundedRect(label, small_height / 2, small_height / 2);
+    }
+    painter->restore();
+}
+
 // Draws name centred in rect in at most kNameLines lines, wrapping at word
 // boundaries (or anywhere, for long words and names without spaces) and
 // cutting the last line with "…" when the name is longer.
@@ -291,9 +330,11 @@ void ThumbnailDelegate::paint(QPainter* painter, const QStyleOptionViewItem& opt
     if (index.data(ThumbnailModel::CutRole).toBool()) {
         painter->setOpacity(kCutOpacity);
     }
+    std::optional<QRectF> cover;  // the thumbnail drawn
     if (state == State::Ready && !thumbnail.isNull()) {
         const QRectF image =
             DrawThumbnail(painter, square, thumbnail, CurrentTheme().thumbnail_border);
+        cover = image;
         if (kind == NodeKind::Folder) {
             DrawMarkOnCover(painter, square, image, layout.small_icon, item.icon);
         } else if (kind == NodeKind::Archive) {
@@ -322,6 +363,14 @@ void ThumbnailDelegate::paint(QPainter* painter, const QStyleOptionViewItem& opt
         item.icon.paint(painter,
                         QStyle::alignedRect(Qt::LeftToRight, Qt::AlignCenter, layout.icon, square),
                         Qt::AlignCenter, QIcon::Normal);
+    }
+    if (const QString reading = index.data(ThumbnailModel::ReadingRole).toString();
+        !reading.isEmpty()) {
+        // On the cover; without one (it failed), on the icon's place.
+        DrawReadingLabel(painter,
+                         cover.value_or(QRectF(QStyle::alignedRect(Qt::LeftToRight, Qt::AlignCenter,
+                                                                   layout.icon, square))),
+                         reading, name_font);
     }
     painter->restore();
 

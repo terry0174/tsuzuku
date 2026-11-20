@@ -156,6 +156,8 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
             });
     thumbnails_->SetShortcuts(shortcuts_);
     thumbnails_->SetShowFilenames(settings_.GetShowFilenames());
+    UpdateLastRead();
+    connect(&history_, &ReadingHistory::Changed, this, &MainWindow::UpdateLastRead);
     thumbnails_->SetFilenameFontSize(settings_.GetFilenameFontSize());
     views_->addWidget(thumbnails_);
     preview_ = new PreviewPanel(navigator_, image_loader_, *scheduler_, views_);
@@ -1436,6 +1438,12 @@ void MainWindow::RecordPage()
     if (const std::optional<VfsPath> folder = page.GetParent()) {
         history_.Update(*folder, page.GetName(), index, preview_->GetPageCount());
     }
+}
+
+void MainWindow::UpdateLastRead()
+{
+    const QList<ReadingHistory::Entry>& entries = history_.GetEntries();
+    thumbnails_->SetLastRead(entries.isEmpty() ? std::nullopt : std::optional(entries.first()));
 }
 
 void MainWindow::UpdateHistoryMenu()

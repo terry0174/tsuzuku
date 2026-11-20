@@ -14,6 +14,7 @@
 
 #include "core/KeyAction.h"
 #include "diagnostics/LoadError.h"
+#include "library/ReadingHistory.h"
 #include "vfs/ContentNavigator.h"
 
 class QAction;
@@ -123,6 +124,9 @@ public:
     void SelectItems(const QList<VfsPath>& paths);
     // The items cut to be moved (from the clipboard): drawn faint.
     void SetCutPaths(const QStringList& paths);
+    // The book read last: its item shows the page read to (ThumbnailModel::
+    // SetLastRead()).
+    void SetLastRead(std::optional<ReadingHistory::Entry> entry);
 
     // What the shortcuts do; public for the menus.
     void SelectAll();

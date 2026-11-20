@@ -14,6 +14,7 @@
 #include <optional>
 
 #include "image/ThumbnailService.h"
+#include "library/ReadingHistory.h"
 #include "vfs/VfsNode.h"
 
 namespace tsuzuku {
@@ -34,6 +35,9 @@ public:
         ThumbnailRole,                // QImage: the thumbnail or cover once made; null otherwise
         ThumbnailStateRole,           // ThumbnailState, as an int
         CutRole,                      // bool: cut to be moved, and not pasted yet
+        // QString: the page read to of the book read last (SetLastRead()),
+        // e.g. "45 / 180"; empty for the other items.
+        ReadingRole,
     };
 
     enum class ThumbnailState {
@@ -69,6 +73,12 @@ public:
     // The row of the item at path (see IsSameLocation); -1 when absent.
     int FindRow(const VfsPath& path) const;
 
+    // The book read last, the first entry of the reading history
+    // (docs/milestones/M10-progress-diagnostics.md, 縮圖上的標示): its item,
+    // when listed, has the page read to (ReadingRole) and a line in its
+    // tooltip; the items it is in have none. None: no item has.
+    void SetLastRead(std::optional<ReadingHistory::Entry> entry);
+
     // The items cut to be moved (docs/milestones/M6.5-file-management.md),
     // from the clipboard: their paths in the file system. They stay marked
     // while other folders are listed.
@@ -97,6 +107,8 @@ private:
     // that have none. Valid until the service changes its cache.
     const Thumbnail* ThumbnailOf(const VfsNode& node) const;
     ThumbnailState StateOf(const VfsNode& node, const Thumbnail* thumbnail) const;
+    // Whether node is the book read last (SetLastRead()).
+    bool IsLastRead(const VfsNode& node) const;
     // The name, then why the thumbnail failed or what its warnings are.
     QString ToolTipOf(const VfsNode& node, const Thumbnail* thumbnail) const;
     void OnThumbnailChanged(const VfsPath& path);
@@ -108,6 +120,7 @@ private:
     QPointer<ThumbnailService> service_;
     QSize box_;
     QSet<QString> cut_;  // the cut items, by CutKey() of their paths
+    std::optional<ReadingHistory::Entry> last_read_;
 };
 
 }  // namespace tsuzuku
