@@ -214,7 +214,13 @@ DWORD WINAPI DumpThread(LPVOID /*parameter*/)
         g_state.reason = reason;
         g_state.thread_id = GetCurrentThreadId();
         SetEvent(g_state.request);
-        WaitForSingleObject(g_state.done, 60'000);
+        // Until it is written, or at once when the dump thread is gone: the
+        // process is ending, and Windows ended the other threads before the
+        // libraries, whose static objects may still crash as they are
+        // destroyed. Nothing can be written safely then; the exit code says
+        // why it ended.
+        const HANDLE written_or_gone[] = {g_state.done, g_state.thread};
+        WaitForMultipleObjects(2, written_or_gone, FALSE, 60'000);
         TerminateProcess(GetCurrentProcess(), exit_code);
     }
     for (;;) {

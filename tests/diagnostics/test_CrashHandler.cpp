@@ -1,11 +1,13 @@
 #include <QCoreApplication>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
 #include <QProcess>
 #include <QTemporaryDir>
 #include <QTest>
 
+#include <atomic>
 #include <cstring>
 
 #ifdef Q_OS_WIN
@@ -19,20 +21,59 @@
 
 #include "diagnostics/CrashHandler.h"
 
+#ifdef Q_OS_WIN
+
+// What a pure virtual function's place in a class's table calls (the C++
+// runtime), declared in no header.
+extern "C" int __cdecl _purecall();
+
+namespace {
+
+std::atomic<bool> g_crash_at_exit{false};
+
+// A TLS callback of the program: ExitProcess() calls it once Windows has
+// ended the other threads, the dump thread too, as it calls the libraries
+// to end and destroy their static objects. Windows ignores an exception
+// there, but not abort(), std::terminate(), a pure virtual function called
+// or an invalid parameter; with the debug runtime only the pure virtual
+// function reaches the handler.
+void NTAPI CrashAtExit(PVOID /*module*/, DWORD reason, PVOID /*reserved*/)
+{
+    if (reason == DLL_PROCESS_DETACH && g_crash_at_exit.load()) {
+        _purecall();
+    }
+}
+
+}  // namespace
+
+#pragma comment(linker, "/INCLUDE:_tls_used")
+#pragma comment(linker, "/INCLUDE:tsuzuku_test_crash_at_exit")
+#pragma const_seg(".CRT$XLB")
+extern "C" const PIMAGE_TLS_CALLBACK tsuzuku_test_crash_at_exit = CrashAtExit;
+#pragma const_seg()
+
+#endif
+
 namespace tsuzuku {
 
 namespace {
 
 // The child process of the tests: crashes as asked, with the handler
-// installed, its dumps and log in dir.
+// installed, its dumps and log in dir; "at-exit" while the process ends
+// (Windows).
 int CrashChild(const QString& kind, const QString& dir)
 {
 #ifdef Q_OS_WIN
     // Should the handler fail, no window of Windows' error reporting.
     SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
 #endif
+#ifdef Q_OS_WIN
+    const bool at_exit = kind == QLatin1String("at-exit");
+#else
+    const bool at_exit = false;
+#endif
     const std::optional<CrashHandler::CrashKind> crash = CrashHandler::ParseKind(kind);
-    if (!crash) {
+    if (!crash && !at_exit) {
         return 2;
     }
     QFile log(dir + QStringLiteral("/test.log"));
@@ -44,6 +85,12 @@ int CrashChild(const QString& kind, const QString& dir)
     if (!CrashHandler::Install(dir, log.fileName())) {
         return 4;
     }
+#ifdef Q_OS_WIN
+    if (at_exit) {
+        g_crash_at_exit = true;
+        ExitProcess(0);
+    }
+#endif
     CrashHandler::Crash(*crash);
 }
 
@@ -58,6 +105,7 @@ private slots:
 #ifdef Q_OS_WIN
     void crash_eachKind_leavesADumpAndALastLogLine_data();
     void crash_eachKind_leavesADumpAndALastLogLine();
+    void crash_whileTheProcessEnds_endsAtOnce();
     void install_moreDumpsThanKept_deletesTheOldest();
     void install_again_isFineAndUninstallUndoesIt();
 #else
@@ -150,6 +198,24 @@ void TestCrashHandler::crash_eachKind_leavesADumpAndALastLogLine()
     // The next start is told, once.
     QCOMPARE(CrashHandler::TakeLastCrash(dir.path()), dumps.first());
     QVERIFY(CrashHandler::TakeLastCrash(dir.path()).isEmpty());
+}
+
+void TestCrashHandler::crash_whileTheProcessEnds_endsAtOnce()
+{
+    // Windows has ended the other threads, the dump thread too: nothing can
+    // be written, and nothing is waited for.
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    QProcess child;
+    QElapsedTimer timer;
+    timer.start();
+    child.start(QCoreApplication::applicationFilePath(),
+                {QStringLiteral("--crash-child"), QStringLiteral("at-exit"), dir.path()});
+    QVERIFY(child.waitForFinished(120'000));
+
+    // Ended by the handler, with its code for a pure virtual function called.
+    QCOMPARE(quint32(child.exitCode()), quint32(0xE0000003));
+    QVERIFY2(timer.elapsed() < 30'000, qPrintable(QString::number(timer.elapsed())));
 }
 
 void TestCrashHandler::install_moreDumpsThanKept_deletesTheOldest()
