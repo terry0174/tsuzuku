@@ -679,8 +679,9 @@ void TestSettingsDialog::animation_tab_hasTheAnimationSettingsAndAppliesThem()
          TabPage(dialog, QStringLiteral("A&nimation"))->findChildren<QLabel*>()) {
         notes << label->text();
     }
-    QVERIFY2(notes.contains(QStringLiteral(
-                 "For WebP animations of whole frames; the others decode one frame at a time.")),
+    QVERIFY2(notes.contains(QStringLiteral("For WebP animations of whole frames, at most as many "
+                                           "as the decoding threads; the others decode one frame "
+                                           "at a time.")),
              qPrintable(notes.join(u'\n')));
     QVERIFY(notes.contains(
         QStringLiteral("The frames are kept in the page cache: Page memory, on the Preview tab.")));

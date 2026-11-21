@@ -588,18 +588,17 @@ QWidget* SettingsDialog::CreateAnimationPage()
     });
     form->addRow(tr("Playback &speed:"), speed);
 
-    // 同時解碼: automatic as the preview mode works it out with the decoding
-    // threads set.
+    // 同時解碼: automatic for this computer's processors; the note says the
+    // decoding threads limit it (code review: not worked out here again).
     auto* frames = new StepSlider(
         QStringLiteral("framesAtOnce"), kAnimationFramesAtOnceSteps,
         settings_.GetPreviewAnimationFramesAtOnce(),
-        [this](int count) {
+        [](int count) {
             const int processors = std::max(QThread::idealThreadCount(), 1);
-            const int threads =
-                settings_.GetThreadCount() > 0 ? settings_.GetThreadCount() : processors;
-            return count > 0 ? QString::number(count)
-                             : tr("Automatic (%1)")
-                                   .arg(AnimationPlayer::FramesAtOnceFor(0, processors, threads));
+            return count > 0
+                       ? QString::number(count)
+                       : tr("Automatic (%1)")
+                             .arg(AnimationPlayer::FramesAtOnceFor(0, processors, processors));
         },
         [this](int count) {
             settings_.SetPreviewAnimationFramesAtOnce(count);
@@ -609,7 +608,8 @@ QWidget* SettingsDialog::CreateAnimationPage()
     form->addRow(tr("Frames decoded at &once:"), frames);
     form->addRow(
         QString(),
-        Note(tr("For WebP animations of whole frames; the others decode one frame at a time."),
+        Note(tr("For WebP animations of whole frames, at most as many as the decoding threads; "
+                "the others decode one frame at a time."),
              page));
     form->addRow(
         QString(),
