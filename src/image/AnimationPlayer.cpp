@@ -292,8 +292,14 @@ void AnimationPlayer::Advance()
         DecodeMore();
         return;
     }
+    const qint64 due = due_ms_;  // when this frame was due
     Show(next);
-    due_ms_ = Now() + DisplayMs(shown_.delay_ms, speed_);
+    // From when it was due, so that the timer's small delays do not add up
+    // (30 frames a second stay 30); from now when it came later than its own
+    // time, without rushing through frames to catch up.
+    const int shown_ms = DisplayMs(shown_.delay_ms, speed_);
+    const qint64 now = Now();
+    due_ms_ = (now - due < shown_ms ? due : now) + shown_ms;
     ScheduleNext();
 }
 

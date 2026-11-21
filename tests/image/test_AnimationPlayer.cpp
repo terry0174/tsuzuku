@@ -87,6 +87,7 @@ private slots:
     void open_autoplay_buffersThenPlaysTheFirstFrame();
     void advance_eachFrame_isShownForItsTime();
     void advance_beforeTheTimeIsUp_staysOnTheFrame();
+    void advance_timerALittleLate_keepsThePaceOfTheFile();
     void advance_withoutLooping_endsOnTheLastFrame();
     void play_afterTheEnd_startsAgainFromTheFirstFrame();
     void setSpeed_twice_showsTheFramesHalfAsLong();
@@ -225,6 +226,27 @@ void TestAnimationPlayer::advance_eachFrame_isShownForItsTime()
         QCOMPARE(player->GetDueMs(), now_ + shown_ms);
     }
     QCOMPARE(player->GetState(), AnimationPlayer::State::Playing);
+}
+
+void TestAnimationPlayer::advance_timerALittleLate_keepsThePaceOfTheFile()
+{
+    // The timer comes a little late: the next frame is due when the file
+    // says from when this one was due, so that the delays do not add up (30
+    // frames a second stay 30). Later than a frame: from then, without
+    // rushing through frames to catch up.
+    const auto player = MakePlayer();
+    player->Open(PathOf(QStringLiteral("animation.gif")), 5, kCanvas, AsDecoded());
+    QVERIFY(WaitPlaying(*player));
+    qint64 due = player->GetDueMs();
+    now_ = due + 7;
+    player->Advance();
+    QCOMPARE(player->GetFrameIndex(), 1);
+    QCOMPARE(player->GetDueMs(), due + 100);
+    due = player->GetDueMs();
+    now_ = due + 150;  // later than the 20 ms of the next frame shown
+    player->Advance();
+    QCOMPARE(player->GetFrameIndex(), 2);
+    QCOMPARE(player->GetDueMs(), now_ + 20);
 }
 
 void TestAnimationPlayer::advance_beforeTheTimeIsUp_staysOnTheFrame()
