@@ -106,8 +106,8 @@ struct DecodedFrame {
 };
 
 // Reads the frames of an animation one after another (ImageDecoder::
-// OpenFrames()). The data it was opened with must outlive it. Use it from one
-// thread at a time.
+// OpenFrames()). The data it was opened with must outlive it. Use Next() and
+// Rewind() from one thread at a time; DecodeAt() from any number at once.
 class FrameReader {
 public:
     virtual ~FrameReader() = default;
@@ -122,6 +122,22 @@ public:
     virtual std::optional<DecodedFrame> Next(DecodeError* error) = 0;
     // Back to before the first frame.
     virtual bool Rewind(DecodeError* error) = 0;
+
+    // Whether every frame can be decoded without the frames before it
+    // (docs/milestones/M12-animation.md, 同時解碼), so that DecodeAt() gives
+    // any of them: here not, as with most animations.
+    virtual bool HasIndependentFrames() const { return false; }
+    // Frame index (from 0) on its own, as Next() gives it there; nothing,
+    // with error filled, when the frames are not independent, there is no
+    // such frame, or it cannot be decoded. From any thread, also while
+    // another uses Next().
+    virtual std::optional<DecodedFrame> DecodeAt(int index, DecodeError* error) const
+    {
+        Q_UNUSED(index);
+        SetDecodeError(error, LoadError::Reason::UnsupportedFormat,
+                       QStringLiteral("the frames are decoded in order only"));
+        return std::nullopt;
+    }
 };
 
 // Decodes one format from memory (docs/project_plan.md, 圖片載入器). Decoders

@@ -47,29 +47,48 @@ std::optional<AnimationFrame> AnimationDecoder::Next(DecodeError* error)
     if (!decoded) {
         return std::nullopt;
     }
+    return Prepare(std::move(*decoded), error);
+}
+
+bool AnimationDecoder::Rewind(DecodeError* error)
+{
+    return reader_->Rewind(error);
+}
+
+bool AnimationDecoder::HasIndependentFrames() const
+{
+    return reader_->HasIndependentFrames();
+}
+
+std::optional<AnimationFrame> AnimationDecoder::DecodeAt(int index, DecodeError* error) const
+{
+    std::optional<DecodedFrame> decoded = reader_->DecodeAt(index, error);
+    if (!decoded) {
+        return std::nullopt;
+    }
+    return Prepare(std::move(*decoded), error);
+}
+
+std::optional<AnimationFrame> AnimationDecoder::Prepare(DecodedFrame decoded, DecodeError* error)
+{
     // As ImageLoader does with the first frame: to sRGB, then upright.
-    QImage image = std::move(decoded->image.image);
-    if (decoded->image.srgb) {
+    QImage image = std::move(decoded.image.image);
+    if (decoded.image.srgb) {
         image.setColorSpace(QColorSpace::SRgb);
     } else {
-        image = ConvertToSrgb(std::move(image), decoded->image.icc_profile,
-                              decoded->image.declared_color_space)
+        image = ConvertToSrgb(std::move(image), decoded.image.icc_profile,
+                              decoded.image.declared_color_space)
                     .image;
     }
     AnimationFrame frame;
-    frame.image = image.isNull() ? image : ApplyOrientation(image, decoded->image.orientation);
-    frame.delay_ms = decoded->delay_ms;
+    frame.image = image.isNull() ? image : ApplyOrientation(image, decoded.image.orientation);
+    frame.delay_ms = decoded.delay_ms;
     if (frame.image.isNull()) {
         SetDecodeError(error, LoadError::Reason::OutOfMemory,
                        QStringLiteral("cannot convert a frame"));
         return std::nullopt;
     }
     return frame;
-}
-
-bool AnimationDecoder::Rewind(DecodeError* error)
-{
-    return reader_->Rewind(error);
 }
 
 }  // namespace tsuzuku

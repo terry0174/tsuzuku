@@ -22,8 +22,9 @@ struct AnimationFrame {
 // M12-animation.md, 解碼影格): GIF with Qt, WebP with libwebp, AVIF image
 // sequences with libavif, JPEG XL with libjxl. The library composes each
 // frame (GIF's disposal, WebP's blending); it is converted to sRGB and turned
-// upright as the first frame is (ImageLoader). Keeps the file's data. Use it
-// from one thread at a time, any thread.
+// upright as the first frame is (ImageLoader). Keeps the file's data. Use
+// Next() and Rewind() from one thread at a time, any thread; DecodeAt() from
+// any number at once (同時解碼).
 class AnimationDecoder {
 public:
     // Opens data, the whole file: nothing, with error filled, when its format
@@ -48,8 +49,21 @@ public:
     // Back to before the first frame.
     bool Rewind(DecodeError* error);
 
+    // Whether every frame can be decoded on its own (WebP whose frames are
+    // all whole pictures, docs/milestones/M12-animation.md, 同時解碼): then
+    // DecodeAt() gives any of them.
+    bool HasIndependentFrames() const;
+    // Frame index (from 0) on its own, as Next() gives it there; nothing,
+    // with error filled, when the frames are not independent, there is no
+    // such frame, or it cannot be decoded. From any number of threads at
+    // once, also while another uses Next().
+    std::optional<AnimationFrame> DecodeAt(int index, DecodeError* error) const;
+
 private:
     explicit AnimationDecoder(QByteArray data);
+    // A frame as decoded, converted and turned upright as ImageLoader does
+    // with the first.
+    static std::optional<AnimationFrame> Prepare(DecodedFrame decoded, DecodeError* error);
 
     QByteArray data_;                      // the file, which reader_ reads
     std::unique_ptr<FrameReader> reader_;  // declared after data_: goes first

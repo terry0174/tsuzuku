@@ -1,8 +1,9 @@
 // A decoder, chosen by TSUZUKU_FUZZ_FORMAT (an ImageFormat value), with what
 // ImageLoader does after it: the colour conversion and the orientation; then
 // the same input decoded for a thumbnail; then the frames of an animation, as
-// AnimationDecoder reads them (M12).
+// AnimationDecoder reads them (M12), also each on its own where it can.
 
+#include <cstdlib>
 #include <memory>
 #include <optional>
 #include <utility>
@@ -49,6 +50,25 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
         }
         if (frames->Rewind(&error)) {
             frames->Next(&error);
+        }
+        // Frames that can be decoded on their own (WebP of whole frames,
+        // docs/milestones/M12-animation.md, 同時解碼): a few, each as Next()
+        // gives it there, else the rule for which ones can is wrong; and
+        // frames that are not there.
+        if (frames->HasIndependentFrames() && frames->Rewind(&error)) {
+            for (int i = 0; i < 8; ++i) {
+                const std::optional<DecodedFrame> in_order = frames->Next(&error);
+                const std::optional<DecodedFrame> alone = frames->DecodeAt(i, &error);
+                if (in_order.has_value() != alone.has_value() ||
+                    (in_order && in_order->image.image != alone->image.image)) {
+                    std::abort();
+                }
+                if (!in_order) {
+                    break;
+                }
+            }
+            frames->DecodeAt(-1, &error);
+            frames->DecodeAt(frames->GetFrameCount(), &error);
         }
     }
     return 0;

@@ -1,6 +1,7 @@
 #include "image/decoders/WebpDecoder.h"
 
 #include <QColor>
+#include <QScopeGuard>
 #include <QSysInfo>
 
 #include <algorithm>
@@ -170,16 +171,58 @@ std::optional<DecodedImage> DecodeFirstFrame(QByteArrayView data, const DecodeOp
     return result;
 }
 
+// Whether libwebp's animation decoder draws every frame of demuxer on a
+// transparent canvas, without the frame before: its key frames (IsKeyFrame()
+// in libwebp's anim_decode.c). The first; one covering the canvas, opaque or
+// replacing what is there; one after a key frame cleared to transparent
+// (docs/milestones/M12-animation.md, 同時解碼).
+bool AllKeyFrames(WebPDemuxer* demuxer)
+{
+    WebPIterator frame;
+    if (demuxer == nullptr || !WebPDemuxGetFrame(demuxer, 1, &frame)) {
+        return false;
+    }
+    const auto width = static_cast<int>(WebPDemuxGetI(demuxer, WEBP_FF_CANVAS_WIDTH));
+    const auto height = static_cast<int>(WebPDemuxGetI(demuxer, WEBP_FF_CANVAS_HEIGHT));
+    bool all = true;
+    WebPMuxAnimDispose before = WEBP_MUX_DISPOSE_NONE;  // of the frame before
+    do {
+        const bool whole = frame.width == width && frame.height == height;
+        const bool key =
+            frame.frame_num == 1 ||
+            ((frame.has_alpha == 0 || frame.blend_method == WEBP_MUX_NO_BLEND) && whole) ||
+            before == WEBP_MUX_DISPOSE_BACKGROUND;  // the frames before are key frames
+        if (!key) {
+            all = false;
+            break;
+        }
+        before = frame.dispose_method;
+    } while (WebPDemuxNextFrame(&frame));
+    WebPDemuxReleaseIterator(&frame);
+    return all;
+}
+
 // The frames of an animated WebP file as libwebp's animation decoder
 // composes them on the canvas (blending, disposal), premultiplied as QImage
-// has them. The canvas is allocated when it is created.
+// has them. The canvas is allocated when it is created. When every frame is
+// a key frame, each can also be decoded on its own (DecodeAt()), with
+// demuxer, which it owns.
 class WebpFrames : public FrameReader {
 public:
-    WebpFrames(WebPAnimDecoder* decoder, const WebPAnimInfo& info, QByteArray icc_profile)
-        : decoder_(decoder), info_(info), icc_profile_(std::move(icc_profile))
+    WebpFrames(WebPAnimDecoder* decoder, const WebPAnimInfo& info, QByteArray icc_profile,
+               WebPDemuxer* demuxer)
+        : decoder_(decoder),
+          info_(info),
+          icc_profile_(std::move(icc_profile)),
+          demuxer_(demuxer),
+          independent_(AllKeyFrames(demuxer))
     {
     }
-    ~WebpFrames() override { WebPAnimDecoderDelete(decoder_); }
+    ~WebpFrames() override
+    {
+        WebPAnimDecoderDelete(decoder_);
+        WebPDemuxDelete(demuxer_);
+    }
     WebpFrames(const WebpFrames&) = delete;
     WebpFrames& operator=(const WebpFrames&) = delete;
 
@@ -227,10 +270,71 @@ public:
         return true;
     }
 
+    bool HasIndependentFrames() const override { return independent_; }
+
+    std::optional<DecodedFrame> DecodeAt(int index, DecodeError* error) const override
+    {
+        if (!independent_) {
+            return FrameReader::DecodeAt(index, error);
+        }
+        // The demuxer only reads its data: any number of threads at once.
+        // (Frame 0 would be the last.)
+        WebPIterator at;
+        if (index < 0 || !WebPDemuxGetFrame(demuxer_, index + 1, &at)) {
+            SetDecodeError(error, LoadError::Reason::Other,
+                           QStringLiteral("there is no frame %1").arg(index + 1));
+            return std::nullopt;
+        }
+        const auto release = qScopeGuard([&at] { WebPDemuxReleaseIterator(&at); });
+        const auto width = static_cast<int>(info_.canvas_width);
+        const auto height = static_cast<int>(info_.canvas_height);
+        DecodedFrame frame;
+        QImage& canvas = frame.image.image;
+        canvas = QImage(width, height, QImage::Format_ARGB32_Premultiplied);
+        if (canvas.isNull()) {
+            SetDecodeError(error, LoadError::Reason::OutOfMemory,
+                           QStringLiteral("cannot allocate frame %1").arg(index + 1));
+            return std::nullopt;
+        }
+        // As the animation decoder draws a key frame: on a transparent canvas,
+        // in its area, with the same options.
+        if (at.width != width || at.height != height) {
+            canvas.fill(Qt::transparent);
+        }
+        WebPDecoderConfig config;
+        if (!WebPInitDecoderConfig(&config)) {
+            SetDecodeError(error, LoadError::Reason::Other,
+                           QStringLiteral("cannot initialize libwebp"));
+            return std::nullopt;
+        }
+        config.output.colorspace = PremultipliedMode();
+        config.output.is_external_memory = 1;
+        config.options.use_threads = 0;
+        WebPRGBABuffer& rgba = config.output.u.RGBA;
+        rgba.stride = static_cast<int>(canvas.bytesPerLine());
+        rgba.rgba = canvas.bits() + qsizetype(at.y_offset) * canvas.bytesPerLine() +
+                    qsizetype(at.x_offset) * 4;
+        rgba.size = static_cast<size_t>(rgba.stride) * static_cast<size_t>(at.height);
+        const VP8StatusCode status = WebPDecode(at.fragment.bytes, at.fragment.size, &config);
+        WebPFreeDecBuffer(&config.output);  // nothing of its own with external memory
+        if (status != VP8_STATUS_OK) {
+            SetDecodeError(error, ReasonFor(status),
+                           QStringLiteral("cannot decode frame %1: %2")
+                               .arg(index + 1)
+                               .arg(StatusText(status)));
+            return std::nullopt;
+        }
+        frame.image.icc_profile = icc_profile_;
+        frame.delay_ms = at.duration;
+        return frame;
+    }
+
 private:
     WebPAnimDecoder* decoder_;
     WebPAnimInfo info_;
     QByteArray icc_profile_;
+    WebPDemuxer* demuxer_;  // for DecodeAt(), of the whole file
+    bool independent_;
     int end_ = 0;    // when the frame before ended
     int index_ = 0;  // of the next frame
 };
@@ -295,7 +399,9 @@ std::unique_ptr<FrameReader> WebpDecoder::OpenFrames(QByteArrayView data,
         SetDecodeError(error, LoadError::Reason::Corrupt, QStringLiteral("invalid animation"));
         return nullptr;
     }
-    return std::make_unique<WebpFrames>(decoder, info, Demuxer(data).IccProfile());
+    // The animation decoder read the whole file: so does this demuxer.
+    return std::make_unique<WebpFrames>(decoder, info, Demuxer(data).IccProfile(),
+                                        WebPDemux(&webp));
 }
 
 std::optional<DecodedImage> WebpDecoder::Decode(QByteArrayView data, const DecodeOptions& options,
