@@ -62,6 +62,19 @@ WEBP_CSP_MODE PremultipliedMode()
     return QSysInfo::ByteOrder == QSysInfo::LittleEndian ? MODE_bgrA : MODE_Argb;
 }
 
+// The ICC profile of the file demuxer read, if any.
+QByteArray IccProfileOf(WebPDemuxer* demuxer)
+{
+    WebPChunkIterator chunk;
+    if (demuxer == nullptr || !WebPDemuxGetChunk(demuxer, "ICCP", 1, &chunk)) {
+        return {};
+    }
+    QByteArray profile(reinterpret_cast<const char*>(chunk.chunk.bytes),
+                       static_cast<qsizetype>(chunk.chunk.size));
+    WebPDemuxReleaseChunkIterator(&chunk);
+    return profile;
+}
+
 // The demuxer for the chunks around the image: ICC profile, frame count. It
 // also reads a file cut short (WebPDemuxPartial), whose profile, before the
 // image, is then still there.
@@ -76,17 +89,7 @@ struct Demuxer {
     Demuxer(const Demuxer&) = delete;
     Demuxer& operator=(const Demuxer&) = delete;
 
-    QByteArray IccProfile() const
-    {
-        WebPChunkIterator chunk;
-        if (demuxer == nullptr || !WebPDemuxGetChunk(demuxer, "ICCP", 1, &chunk)) {
-            return {};
-        }
-        QByteArray profile(reinterpret_cast<const char*>(chunk.chunk.bytes),
-                           static_cast<qsizetype>(chunk.chunk.size));
-        WebPDemuxReleaseChunkIterator(&chunk);
-        return profile;
-    }
+    QByteArray IccProfile() const { return IccProfileOf(demuxer); }
 
     int FrameCount() const
     {
@@ -204,19 +207,22 @@ bool AllKeyFrames(WebPDemuxer* demuxer)
 
 // The frames of an animated WebP file as libwebp's animation decoder
 // composes them on the canvas (blending, disposal), premultiplied as QImage
-// has them. The canvas is allocated when it is created. When every frame is
-// a key frame, each can also be decoded on its own (DecodeAt()), with
-// demuxer, which it owns.
+// has them. The canvas is allocated when it is created. demuxer, of the whole
+// file, which it owns, gives the profile; when every frame is a key frame,
+// each can also be decoded on its own with it (DecodeAt()), else it goes.
 class WebpFrames : public FrameReader {
 public:
-    WebpFrames(WebPAnimDecoder* decoder, const WebPAnimInfo& info, QByteArray icc_profile,
-               WebPDemuxer* demuxer)
+    WebpFrames(WebPAnimDecoder* decoder, const WebPAnimInfo& info, WebPDemuxer* demuxer)
         : decoder_(decoder),
           info_(info),
-          icc_profile_(std::move(icc_profile)),
+          icc_profile_(IccProfileOf(demuxer)),
           demuxer_(demuxer),
           independent_(AllKeyFrames(demuxer))
     {
+        if (!independent_) {
+            WebPDemuxDelete(demuxer_);  // not needed (code review)
+            demuxer_ = nullptr;
+        }
     }
     ~WebpFrames() override
     {
@@ -333,7 +339,7 @@ private:
     WebPAnimDecoder* decoder_;
     WebPAnimInfo info_;
     QByteArray icc_profile_;
-    WebPDemuxer* demuxer_;  // for DecodeAt(), of the whole file
+    WebPDemuxer* demuxer_;  // for DecodeAt(): null when the frames are not independent
     bool independent_;
     int end_ = 0;    // when the frame before ended
     int index_ = 0;  // of the next frame
@@ -400,8 +406,7 @@ std::unique_ptr<FrameReader> WebpDecoder::OpenFrames(QByteArrayView data,
         return nullptr;
     }
     // The animation decoder read the whole file: so does this demuxer.
-    return std::make_unique<WebpFrames>(decoder, info, Demuxer(data).IccProfile(),
-                                        WebPDemux(&webp));
+    return std::make_unique<WebpFrames>(decoder, info, WebPDemux(&webp));
 }
 
 std::optional<DecodedImage> WebpDecoder::Decode(QByteArrayView data, const DecodeOptions& options,
