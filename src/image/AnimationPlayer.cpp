@@ -839,9 +839,11 @@ bool AnimationPlayer::StopIfTooSlow(bool ready)
         ++count;
     }
     const qint64 taken_ms = Now() - judged_from_ms_;
-    // Buffered: they took longer than they play. On their way: longer than
-    // the most it buffers first, before playing (kStartBufferMs).
-    const bool too_slow = ready ? taken_ms > play_ms : taken_ms > kStartBufferMs;
+    // Buffered: they took longer than they play, with a margin
+    // (kTooSlowShare). On their way: longer than the most it buffers first,
+    // before playing (kStartBufferMs).
+    const double taken_at_pace = static_cast<double>(taken_ms) * kTooSlowShare;
+    const bool too_slow = taken_at_pace > static_cast<double>(ready ? play_ms : kStartBufferMs);
     if (!too_slow) {
         judging_ = !ready;
         return false;

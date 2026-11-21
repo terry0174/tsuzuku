@@ -191,6 +191,7 @@ private slots:
     void open_decodedFastEnough_playsAsBefore();
     void open_allFramesFitButDecodeSlowly_playsAsBefore();
     void open_tooSlowButAskedToPlay_playsAsBefore();
+    void open_decodedALittleSlowerThanItPlays_playsAsBefore();
 
 private:
     // Opens animation.gif, autoplay, decoded while it plays (room for two
@@ -1132,6 +1133,19 @@ void TestAnimationPlayer::open_tooSlowButAskedToPlay_playsAsBefore()
 {
     // animation_too_slow "play": it plays as before M12-08.
     const auto player = OpenDecodedTaking(500, false);
+    QVERIFY(player);
+    QSignalSpy said(player.get(), &AnimationPlayer::TooSlowToPlay);
+    QVERIFY(WaitPlaying(*player));
+    QCOMPARE(said.count(), 0);
+}
+
+void TestAnimationPlayer::open_decodedALittleSlowerThanItPlays_playsAsBefore()
+{
+    // At least four fifths of their pace (200 ms of frames in 240 ms) is not
+    // too slow: as it starts, the pages around are often being read and
+    // decoded too, and it measures slower than it plays (measured: an
+    // animation that decodes 72 frames a second measured 56.5).
+    const auto player = OpenDecodedTaking(240);
     QVERIFY(player);
     QSignalSpy said(player.get(), &AnimationPlayer::TooSlowToPlay);
     QVERIFY(WaitPlaying(*player));

@@ -90,6 +90,11 @@ public:
     // M12-animation.md, 解碼跟不上時; animation_too_slow). Off unless set.
     void SetStopWhenTooSlow(bool stop) { stop_when_too_slow_ = stop; }
     bool GetStopWhenTooSlow() const { return stop_when_too_slow_; }
+    // Too slow when its frames decode at less than this share of their pace:
+    // as it starts, the pages around are often being read and decoded too,
+    // and it measures slower than it plays (an animation decoding 72 frames a
+    // second measured 56.5).
+    static constexpr double kTooSlowShare = 0.8;
     // Each frame decoded at once has its whole canvas while it decodes, which
     // the frames' memory does not count: together at most this much.
     static constexpr qint64 kAtOnceBytes = qint64(256) << 20;
