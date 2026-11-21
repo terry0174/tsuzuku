@@ -30,6 +30,7 @@
 #include <QSignalBlocker>
 #include <QStackedWidget>
 #include <QStatusBar>
+#include <QThread>
 #include <QToolBar>
 #include <QToolButton>
 #include <QUrl>
@@ -1291,6 +1292,9 @@ void MainWindow::ApplyPreviewSettings()
     preview_->SetAnimationAutoplay(settings_.GetPreviewAnimationAutoplay());
     preview_->SetAnimationLoop(settings_.GetPreviewAnimationLoop());
     preview_->SetAnimationSpeed(settings_.GetPreviewAnimationSpeed());
+    preview_->SetAnimationFramesAtOnce(AnimationPlayer::FramesAtOnceFor(
+        settings_.GetPreviewAnimationFramesAtOnce(), QThread::idealThreadCount(),
+        scheduler_->GetThreadCount(TaskScheduler::Lane::Decode)));
     preview_->SetReadingDirection(settings_.GetReadingDirection());
     preview_->SetAtLastPage(settings_.GetAtLastPage());
     preview_->SetWheelZooms(settings_.GetPreviewWheelZooms());

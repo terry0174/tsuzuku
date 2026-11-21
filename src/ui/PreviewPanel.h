@@ -245,6 +245,9 @@ public:
     void SetAnimationAutoplay(bool autoplay);
     void SetAnimationLoop(bool loop);
     void SetAnimationSpeed(double speed);
+    // Frames decoded at once when each can be (animation_frames_at_once, as
+    // AnimationPlayer::FramesAtOnceFor() works it out).
+    void SetAnimationFramesAtOnce(int count) { player_.SetFramesAtOnce(count); }
     // P, the period and the comma: play or pause, a frame on or back (a
     // toast says which).
     void ToggleAnimation();

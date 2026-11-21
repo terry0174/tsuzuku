@@ -29,6 +29,9 @@ private slots:
     void load_animationSpeedNotOneOfTheSpeeds_usesOne_data();
     void load_animationSpeedNotOneOfTheSpeeds_usesOne();
     void stepAnimationSpeed_steps_goThroughTheSpeedsAndStopAtTheEnds();
+    void setPreviewAnimationFramesAtOnce_values_areSavedAndReadBack();
+    void load_animationFramesAtOnce_checksRange_data();
+    void load_animationFramesAtOnce_checksRange();
     void save_writesEveryKnownKey();
     void load_archiveInvalidValues_useDefaults();
     void setFallbackFilenameEncoding_eachValue_isSavedByItsName_data();
@@ -131,6 +134,7 @@ void TestSettings::load_missingFile_usesDefaults()
     QVERIFY(settings.GetPreviewAnimationAutoplay());  // M12
     QVERIFY(settings.GetPreviewAnimationLoop());
     QCOMPARE(settings.GetPreviewAnimationSpeed(), 1.0);
+    QCOMPARE(settings.GetPreviewAnimationFramesAtOnce(), 0);  // automatic (M12-06)
     QCOMPARE(settings.GetReadingDirection(), ReadingDirection::RightToLeft);
     QVERIFY(!settings.GetPreviewWheelZooms());  // it turns the pages
     QVERIFY(settings.GetPreviewClickToTurn());
@@ -287,6 +291,69 @@ void TestSettings::load_animationSpeedNotOneOfTheSpeeds_usesOne()
     QVERIFY2(result.warnings.constFirst().contains(
                  QStringLiteral("viewer.preview_mode.animation_speed")),
              qPrintable(result.warnings.constFirst()));
+}
+
+void TestSettings::setPreviewAnimationFramesAtOnce_values_areSavedAndReadBack()
+{
+    // viewer.preview_mode.animation_frames_at_once (M12-06): 0 for automatic,
+    // up to 8; beyond, the nearest.
+    {
+        Settings settings(SettingsPath());
+        settings.Load();
+        settings.SetPreviewAnimationFramesAtOnce(3);
+        QVERIFY(settings.Save());
+    }
+    const QJsonObject preview = ReadSettingsFile()
+                                    .value(QStringLiteral("viewer"))
+                                    .toObject()
+                                    .value(QStringLiteral("preview_mode"))
+                                    .toObject();
+    QCOMPARE(preview.value(QStringLiteral("animation_frames_at_once")).toInt(), 3);
+    Settings settings(SettingsPath());
+    settings.Load();
+    QCOMPARE(settings.GetPreviewAnimationFramesAtOnce(), 3);
+    settings.SetPreviewAnimationFramesAtOnce(20);
+    QCOMPARE(settings.GetPreviewAnimationFramesAtOnce(), 8);
+    settings.SetPreviewAnimationFramesAtOnce(-1);
+    QCOMPARE(settings.GetPreviewAnimationFramesAtOnce(), 0);
+}
+
+void TestSettings::load_animationFramesAtOnce_checksRange_data()
+{
+    QTest::addColumn<QByteArray>("json");
+    QTest::addColumn<int>("expected");
+    QTest::addColumn<bool>("warned");
+    const auto row = [](const char* name, const char* value, int expected, bool warned) {
+        QTest::newRow(name) << QByteArray(R"({ "viewer": { "preview_mode": { )"
+                                          R"("animation_frames_at_once": )") +
+                                   value + " } } }"
+                            << expected << warned;
+    };
+    row("automatic", "0", 0, false);
+    row("1", "1", 1, false);
+    row("8", "8", 8, false);
+    row("5, between the steps", "5", 5, false);
+    row("9", "9", 0, true);
+    row("-1", "-1", 0, true);
+    row("2.5", "2.5", 0, true);
+    row("text", R"("4")", 0, true);
+}
+
+void TestSettings::load_animationFramesAtOnce_checksRange()
+{
+    QFETCH(QByteArray, json);
+    QFETCH(int, expected);
+    QFETCH(bool, warned);
+    WriteSettingsFile(json.constData());
+    Settings settings(SettingsPath());
+    const Settings::LoadResult result = settings.Load();
+    QCOMPARE(settings.GetPreviewAnimationFramesAtOnce(), expected);
+    QCOMPARE(result.warnings.size(), warned ? 1 : 0);
+    if (warned) {
+        QVERIFY2(result.warnings.constFirst().contains(
+                     QStringLiteral("viewer.preview_mode.animation_frames_at_once")),
+                 qPrintable(result.warnings.constFirst()));
+    }
 }
 
 void TestSettings::stepAnimationSpeed_steps_goThroughTheSpeedsAndStopAtTheEnds()

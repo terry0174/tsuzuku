@@ -45,6 +45,8 @@ const QString kPreviewInterpolation = QStringLiteral("viewer.preview_mode.interp
 const QString kPreviewAnimationAutoplay = QStringLiteral("viewer.preview_mode.animation_autoplay");
 const QString kPreviewAnimationLoop = QStringLiteral("viewer.preview_mode.animation_loop");
 const QString kPreviewAnimationSpeed = QStringLiteral("viewer.preview_mode.animation_speed");
+const QString kPreviewAnimationFramesAtOnce =
+    QStringLiteral("viewer.preview_mode.animation_frames_at_once");
 const QString kReadingDirection = QStringLiteral("viewer.reading_direction");
 const QString kPreviewWheel = QStringLiteral("mouse.preview_wheel");
 const QString kPreviewClickToTurn = QStringLiteral("mouse.preview_click_to_turn");
@@ -97,6 +99,7 @@ constexpr int kLargestMaxImageMegapixels = 1000;
 constexpr int kLargestThreadCount = 64;
 constexpr int kDefaultReadThreadCount = 2;
 constexpr int kLargestReadThreadCount = 8;
+constexpr int kLargestAnimationFramesAtOnce = 8;
 // The memory limits of the caches, in MB: the same range for both.
 constexpr int kDefaultThumbnailMemoryLimit = 128;
 constexpr int kDefaultPageMemoryLimit = 256;
@@ -218,6 +221,11 @@ bool IsAnimationSpeed(const QJsonValue& value)
                                          value.toDouble()) != kAnimationSpeeds.end();
 }
 
+bool IsAnimationFramesAtOnce(const QJsonValue& value)
+{
+    return IsWholeNumber(value, 0, kLargestAnimationFramesAtOnce);
+}
+
 bool IsReadingDirection(const QJsonValue& value)
 {
     return IsOneOf(value, {"right_to_left", "left_to_right"});
@@ -282,6 +290,7 @@ const QList<KnownKey>& KnownKeys()
         {kPreviewAnimationAutoplay, true, IsBool},
         {kPreviewAnimationLoop, true, IsBool},
         {kPreviewAnimationSpeed, 1.0, IsAnimationSpeed},
+        {kPreviewAnimationFramesAtOnce, 0, IsAnimationFramesAtOnce},
         {kReadingDirection, QStringLiteral("right_to_left"), IsReadingDirection},
         {kPreviewWheel, QStringLiteral("turn_page"), IsPreviewWheel},
         {kPreviewClickToTurn, true, IsBool},
@@ -772,6 +781,17 @@ void Settings::SetPreviewAnimationSpeed(double speed)
     // One of the speeds: the nearest one up otherwise.
     SetValueAt(root_, kPreviewAnimationSpeed,
                IsAnimationSpeed(speed) ? speed : StepAnimationSpeed(speed, 1));
+}
+
+int Settings::GetPreviewAnimationFramesAtOnce() const
+{
+    return ValidValue(root_, kPreviewAnimationFramesAtOnce).toInt();
+}
+
+void Settings::SetPreviewAnimationFramesAtOnce(int count)
+{
+    SetValueAt(root_, kPreviewAnimationFramesAtOnce,
+               std::clamp(count, 0, kLargestAnimationFramesAtOnce));
 }
 
 ReadingDirection Settings::GetReadingDirection() const

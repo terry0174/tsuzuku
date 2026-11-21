@@ -32,6 +32,7 @@
 #include <QStatusBar>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QThread>
 #include <QTimer>
 #include <QToolBar>
 #include <QToolButton>
@@ -234,6 +235,7 @@ private slots:
     void previewSettings_interpolation_isAppliedToThePages();
     void previewSettings_interpolationChosenInThePreview_isSavedAndNamed();
     void previewSettings_animation_areAppliedAndThoseChosenSaved();
+    void previewSettings_animationFramesAtOnce_followTheSettingWithinTheThreads();
     void sortMenu_savedOrder_isCheckedAndChangesOrder();
     void shortcuts_changedInSettings_areApplied();
     void mouseSideButtons_overStatusBar_moveBackAndForward();
@@ -3110,6 +3112,26 @@ void TestMainWindow::previewSettings_animation_areAppliedAndThoseChosenSaved()
     QTRY_COMPARE(SavedSettings()->GetPreviewAnimationSpeed(), 2.25);
     QVERIFY(SavedSettings()->GetPreviewAnimationAutoplay());
     QVERIFY(SavedSettings()->GetPreviewAnimationLoop());
+}
+
+void TestMainWindow::previewSettings_animationFramesAtOnce_followTheSettingWithinTheThreads()
+{
+    // animation_frames_at_once (docs/milestones/M12-animation.md, 同時解碼):
+    // at start and once changed; never more than the decoding threads;
+    // automatic for a third of the processors.
+    settings_->SetThreadCount(4);
+    settings_->SetPreviewAnimationFramesAtOnce(2);
+    MainWindow window(*settings_, paths_);
+    const AnimationPlayer& player = Preview(window)->GetAnimation();
+    QCOMPARE(player.GetFramesAtOnce(), 2);
+    settings_->SetPreviewAnimationFramesAtOnce(8);
+    window.ApplySettings();
+    QCOMPARE(player.GetFramesAtOnce(), 4);
+    settings_->SetPreviewAnimationFramesAtOnce(0);
+    settings_->SetThreadCount(6);
+    window.ApplySettings();
+    QCOMPARE(player.GetFramesAtOnce(),
+             AnimationPlayer::FramesAtOnceFor(0, QThread::idealThreadCount(), 6));
 }
 
 void TestMainWindow::sortMenu_savedOrder_isCheckedAndChangesOrder()

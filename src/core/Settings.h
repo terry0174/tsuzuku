@@ -151,6 +151,12 @@ public:
     void SetPreviewAnimationLoop(bool loop);
     double GetPreviewAnimationSpeed() const;
     void SetPreviewAnimationSpeed(double speed);
+    // viewer.preview_mode.animation_frames_at_once: how many frames are
+    // decoded at once when each can be decoded on its own (WebP of whole
+    // frames), 0 (the default) for as many as the processors allow
+    // (AnimationPlayer::FramesAtOnceFor()), up to 8 (M12-06).
+    int GetPreviewAnimationFramesAtOnce() const;
+    void SetPreviewAnimationFramesAtOnce(int count);
 
     // viewer.reading_direction: which way the pages go, "right_to_left" (the
     // default) or "left_to_right"; the order of the content, not of the keys
