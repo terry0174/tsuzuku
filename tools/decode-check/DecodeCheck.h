@@ -31,6 +31,10 @@ struct Options {
     // With page: how the pages are scaled (docs/milestones/
     // M11-interpolation.md), auto as the program's setting unless given.
     Interpolation interpolation = Interpolation::Auto;
+    // Decode every frame of the animations as the preview mode plays them
+    // (docs/milestones/M12-animation.md), scaled as it shows them with page;
+    // with png_folder, each saved as PNG. Not with thumbnail.
+    bool frames = false;
     bool help = false;
 };
 

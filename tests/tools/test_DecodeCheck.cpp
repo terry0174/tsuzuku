@@ -1,6 +1,7 @@
 #include <QDir>
 #include <QFile>
 #include <QImage>
+#include <QRegularExpression>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -110,6 +111,10 @@ private slots:
     void findImages_archiveInFolder_onlyWithRecursive();
     void run_archive_reportsEachImageInIt();
     void run_archivesThatCannotBeOpened_sayWhy();
+    void parseArguments_frames_isRead();
+    void parseArguments_framesAndThumbnail_isAnError();
+    void run_framesOption_decodesEveryFrameOfTheAnimations();
+    void run_framesWithPage_scalesThemAsThePreviewDoes();
 };
 
 void TestDecodeCheck::parseArguments_everyOption_isRead()
@@ -385,14 +390,15 @@ void TestDecodeCheck::run_thumbnailOption_decodesThumbnails()
     QVERIFY(file.open(QIODevice::ReadOnly));
     const QStringList lines =
         QString::fromUtf8(file.readAll().mid(3)).split(QStringLiteral("\r\n"));
-    // The page's columns (M8) after the thumbnail's.
-    QVERIFY2(lines.first().endsWith(QLatin1String(
-                 ",scale_ms,thumbnail_width,thumbnail_height,page_width,page_height")),
+    // The page's columns (M8) after the thumbnail's, then the frames' (M12).
+    QVERIFY2(lines.first().endsWith(
+                 QLatin1String(",scale_ms,thumbnail_width,thumbnail_height,page_width,page_height,"
+                               "frames_decoded,frames_ms,frame_max_ms,frames_mb")),
              qPrintable(lines.first()));
     const QString row = *std::find_if(lines.begin(), lines.end(), [](const QString& text) {
         return text.contains(QDir::toNativeSeparators(QStringLiteral("jpeg/orientation-6.jpg")));
     });
-    QVERIFY2(row.endsWith(QLatin1String(",32,24,,")), qPrintable(row));
+    QVERIFY2(row.endsWith(QLatin1String(",32,24,,,,,,")), qPrintable(row));
 }
 
 void TestDecodeCheck::parseArguments_page_isRead()
@@ -467,18 +473,127 @@ void TestDecodeCheck::run_pageOption_decodesAndScalesAsThePreviewDoes()
     QVERIFY(file.open(QIODevice::ReadOnly));
     const QStringList lines =
         QString::fromUtf8(file.readAll().mid(3)).split(QStringLiteral("\r\n"));
-    QVERIFY2(lines.first().endsWith(QLatin1String(
-                 ",scale_ms,thumbnail_width,thumbnail_height,page_width,page_height")),
+    QVERIFY2(lines.first().endsWith(
+                 QLatin1String(",scale_ms,thumbnail_width,thumbnail_height,page_width,page_height,"
+                               "frames_decoded,frames_ms,frame_max_ms,frames_mb")),
              qPrintable(lines.first()));
     const QString row = *std::find_if(lines.begin(), lines.end(), [](const QString& text) {
         return text.contains(QDir::toNativeSeparators(QStringLiteral("jpeg/orientation-6.jpg")));
     });
-    QVERIFY2(row.endsWith(QLatin1String(",,,32,24")), qPrintable(row));
+    QVERIFY2(row.endsWith(QLatin1String(",,,32,24,,,,")), qPrintable(row));
     // The time scaling took is there (a tenth of a millisecond at most here).
     const QStringList fields = row.split(QLatin1Char(','));
     bool number = false;
-    fields.value(fields.size() - 5).toDouble(&number);
+    fields.value(fields.size() - 9).toDouble(&number);
     QVERIFY2(number, qPrintable(row));
+}
+
+void TestDecodeCheck::parseArguments_frames_isRead()
+{
+    QString error;
+    const std::optional<Options> options =
+        ParseArguments({QStringLiteral("D:/動畫"), QStringLiteral("--frames"),
+                        QStringLiteral("--page"), QStringLiteral("1920x1080")},
+                       &error);
+    QVERIFY2(options.has_value(), qPrintable(error));
+    QVERIFY(options->frames);
+    QCOMPARE(options->page, QSize(1920, 1080));
+    QVERIFY(!ParseArguments({QStringLiteral("D:/動畫")}, &error)->frames);
+}
+
+void TestDecodeCheck::parseArguments_framesAndThumbnail_isAnError()
+{
+    // Thumbnails show the first frame.
+    QString error;
+    QVERIFY(!ParseArguments({QStringLiteral("a"), QStringLiteral("--frames"),
+                             QStringLiteral("--thumbnail"), QStringLiteral("200")},
+                            &error));
+    QVERIFY2(
+        error.contains(QLatin1String("--frames")) && error.contains(QLatin1String("--thumbnail")),
+        qPrintable(error));
+}
+
+void TestDecodeCheck::run_framesOption_decodesEveryFrameOfTheAnimations()
+{
+    // docs/milestones/M12-animation.md, 解碼檢查工具: every frame decoded as
+    // the preview mode plays it, how long that took and what the frames take,
+    // each saved as PNG; nothing more for a still image.
+    QTemporaryDir folder;
+    QTemporaryDir out;
+    QVERIFY(folder.isValid() && out.isValid());
+    QVERIFY(WriteFile(folder.filePath(QStringLiteral("animation.gif")),
+                      ReadTestImage(QStringLiteral("qt/animation.gif"))));
+    QVERIFY(WriteFile(folder.filePath(QStringLiteral("still.png")),
+                      ReadTestImage(QStringLiteral("png/rgb.png"))));
+    Options options;
+    options.input = folder.path();
+    options.frames = true;
+    options.png_folder = out.filePath(QStringLiteral("png"));
+    options.csv_file = out.filePath(QStringLiteral("report.csv"));
+    const Output output = RunTool(options);
+    QCOMPARE(output.exit_code, 0);
+
+    const QString line = LineOf(output, QStringLiteral("animation.gif"));
+    QVERIFY2(line.startsWith(QLatin1String("OK ")), qPrintable(line));
+    QVERIFY2(line.contains(QRegularExpression(QStringLiteral(
+                 "  frames: 5 in [0-9.]+ ms, [0-9.]+ ms each on average \\(at most [0-9.]+\\), "
+                 "0\\.1 MB$"))),
+             qPrintable(line));
+    QVERIFY2(!LineOf(output, QStringLiteral("still.png")).contains(QLatin1String("frames:")),
+             qPrintable(LineOf(output, QStringLiteral("still.png"))));
+    QVERIFY2(output.lines.indexOf(QRegularExpression(
+                 QStringLiteral("^Frames: 5 of 1 animation, [0-9.]+ ms each on average\\.$"))) >= 0,
+             qPrintable(output.lines.join(u'\n')));
+
+    // The frames, as the decoders give them.
+    const QDir png(options.png_folder);
+    for (int i = 1; i <= 5; ++i) {
+        const QImage frame(
+            png.filePath(QStringLiteral("animation.gif.%1.png").arg(i, 3, 10, QLatin1Char('0'))));
+        const QImage reference =
+            LoadReference(QStringLiteral("reference/qt-animation-%1.png").arg(i));
+        QCOMPARE(frame.convertToFormat(QImage::Format_ARGB32_Premultiplied),
+                 reference.convertToFormat(QImage::Format_ARGB32_Premultiplied));
+    }
+    QVERIFY(!QFile::exists(png.filePath(QStringLiteral("animation.gif.006.png"))));
+    QVERIFY(QFile::exists(png.filePath(QStringLiteral("still.png.png"))));
+    QVERIFY(!QFile::exists(png.filePath(QStringLiteral("still.png.001.png"))));
+
+    QFile file(options.csv_file);
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    const QStringList lines =
+        QString::fromUtf8(file.readAll().mid(3)).split(QStringLiteral("\r\n"), Qt::SkipEmptyParts);
+    QCOMPARE(lines.size(), 3);
+    const QStringList animation = lines.at(1).split(QLatin1Char(','));
+    QCOMPARE(animation.value(animation.size() - 4), QStringLiteral("5"));
+    QCOMPARE(animation.last(), QStringLiteral("0.1"));
+    QVERIFY2(lines.at(2).endsWith(QLatin1String(",,,,")), qPrintable(lines.at(2)));
+}
+
+void TestDecodeCheck::run_framesWithPage_scalesThemAsThePreviewDoes()
+{
+    // Shrunk to the page as the preview mode prepares them.
+    QTemporaryDir folder;
+    QTemporaryDir out;
+    QVERIFY(folder.isValid() && out.isValid());
+    QVERIFY(WriteFile(folder.filePath(QStringLiteral("animation.webp")),
+                      ReadTestImage(QStringLiteral("webp/animation.webp"))));
+    Options options;
+    options.input = folder.path();
+    options.frames = true;
+    options.page = QSize(32, 24);
+    options.png_folder = out.filePath(QStringLiteral("png"));
+    const Output output = RunTool(options);
+    QCOMPARE(output.exit_code, 0);
+    for (int i = 1; i <= 5; ++i) {
+        const QImage frame(
+            QDir(options.png_folder)
+                .filePath(QStringLiteral("animation.webp.%1.png").arg(i, 3, 10, QLatin1Char('0'))));
+        QCOMPARE(frame.size(), QSize(32, 24));
+    }
+    QVERIFY2(
+        LineOf(output, QStringLiteral("animation.webp")).contains(QLatin1String("frames: 5 in ")),
+        qPrintable(LineOf(output, QStringLiteral("animation.webp"))));
 }
 
 void TestDecodeCheck::findImages_archive_listsTheImagesInAllItsFolders()

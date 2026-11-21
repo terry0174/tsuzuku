@@ -17,11 +17,13 @@
 #include <algorithm>
 #include <atomic>
 #include <iterator>
+#include <memory>
 #include <optional>
 #include <utility>
 #include <vector>
 
 #include "core/PageGeometry.h"
+#include "image/AnimationDecoder.h"
 #include "image/FormatSniffer.h"
 #include "image/ImageLoader.h"
 #include "image/Orientation.h"
@@ -81,6 +83,14 @@ struct Row {
     QString reason;  // e.g. "corrupt"
     QString message;
     QString output_error;  // when the PNG could not be written
+    // With --frames, of an animation: the frames decoded (all, unless one
+    // failed: a warning says why), the time all took (decoding, and scaling
+    // as the preview mode does with --page), the longest for one, and what
+    // they take kept as shown.
+    int frames_decoded = 0;
+    double frames_ms = 0.0;
+    double frame_max_ms = 0.0;
+    qint64 frames_bytes = 0;
 
     // Decoding, and scaling a thumbnail or a page down.
     double TotalMs() const { return decode_ms + scale_ms; }
@@ -113,6 +123,12 @@ QString Size(const QSize& size)
                           : QStringLiteral("-");
 }
 
+// What the frames of an animation take, in megabytes with one decimal.
+QString FramesMegabytes(const Row& row)
+{
+    return QString::number(static_cast<double>(row.frames_bytes) / (1 << 20), 'f', 1);
+}
+
 QString TableHeader()
 {
     return QStringLiteral("%1 %2 %3 %4 %5 %6  %7")
@@ -140,6 +156,13 @@ QString TableLine(const Row& row)
     if (!detail.isEmpty()) {
         line += QStringLiteral("  ") + detail;
     }
+    if (row.frames_decoded > 0) {
+        line += QStringLiteral("  frames: %1 in %2 ms, %3 ms each on average (at most %4), %5 MB")
+                    .arg(row.frames_decoded)
+                    .arg(QString::number(row.frames_ms, 'f', 1),
+                         QString::number(row.frames_ms / row.frames_decoded, 'f', 1),
+                         QString::number(row.frame_max_ms, 'f', 1), FramesMegabytes(row));
+    }
     return line;
 }
 
@@ -161,7 +184,8 @@ bool WriteCsv(const QString& path, const std::vector<Row>& rows)
     QStringList lines{QStringLiteral(
         "result,format,width,height,stored_width,stored_height,orientation,colour,bit_depth,"
         "frames,decoder,read_ms,decode_ms,file,stage,reason,detail,scale_ms,thumbnail_width,"
-        "thumbnail_height,page_width,page_height")};
+        "thumbnail_height,page_width,page_height,frames_decoded,frames_ms,frame_max_ms,"
+        "frames_mb")};
     for (const Row& row : rows) {
         const auto number = [&row](int value) {
             return row.decoded ? QString::number(value) : QString();
@@ -190,6 +214,11 @@ bool WriteCsv(const QString& path, const std::vector<Row>& rows)
                            thumbnail ? QString::number(row.thumbnail.height()) : QString(),
                            page ? QString::number(row.page.width()) : QString(),
                            page ? QString::number(row.page.height()) : QString()};
+        const bool frames = row.frames_decoded > 0;
+        fields << (frames ? QString::number(row.frames_decoded) : QString())
+               << (frames ? QString::number(row.frames_ms, 'f', 1) : QString())
+               << (frames ? QString::number(row.frame_max_ms, 'f', 1) : QString())
+               << (frames ? FramesMegabytes(row) : QString());
         for (QString& field : fields) {
             field = CsvField(field);
         }
@@ -319,6 +348,78 @@ QImage CheckPage(const ImageLoader& loader, const VfsPath& path, const Options& 
     return shown;
 }
 
+// With --frames, the frames of an animation, as the preview mode plays it
+// (AnimationPlayer): decoded one after another, whole; with --page, scaled
+// beforehand where the preview mode scales them (shrunk, or enlarged with
+// auto, bicubic or Lanczos), else kept as decoded, as it draws them. Each
+// saved as PNG with --png, name.gif.001.png and on, after the time is taken.
+void CheckFrames(const ImageLoader& loader, const QDir& root, const VfsPath& path,
+                 const Options& options, Row& row)
+{
+    LoadError read_error;
+    std::optional<QByteArray> data = loader.Read(path, &read_error);
+    if (!data) {
+        row.warnings << QStringLiteral("frames: %1").arg(read_error.message);
+        return;
+    }
+    DecodeError error;
+    const std::unique_ptr<AnimationDecoder> decoder = AnimationDecoder::Open(
+        std::move(*data), loader.GetMaxPixels(), PageLoader::GetDecoderThreads(), &error);
+    if (!decoder) {
+        row.warnings << QStringLiteral("frames: %1").arg(error.message);
+        return;
+    }
+    QSize target;  // empty: as decoded
+    Interpolation interpolation = options.interpolation;
+    if (!options.page.isEmpty()) {
+        PageGeometry geometry;
+        geometry.SetDisplayMode(DisplayMode::FitWindow);
+        geometry.SetViewport(options.page, 1.0);
+        geometry.SetPage(row.size);
+        const double scale = geometry.GetScale();
+        if (scale < 1.0 || (scale > 1.0 && Resampler::EnlargesBeforehand(interpolation))) {
+            target = geometry.GetScaledSize();
+            interpolation = Resampler::Resolve(interpolation, scale < 1.0);
+        }
+    }
+    const int count = decoder->GetFrameCount();
+    const int digits = std::max(3, static_cast<int>(QString::number(count).size()));
+    for (int i = 0; i < count; ++i) {
+        QElapsedTimer timer;
+        timer.start();
+        std::optional<AnimationFrame> frame = decoder->Next(&error);
+        if (!frame) {
+            row.warnings << QStringLiteral("frame %1: %2").arg(i + 1).arg(error.message);
+            return;
+        }
+        QImage image = frame->image;
+        if (!target.isEmpty()) {
+            image = PageLoader::ScaleSafely(image, 0, target, QRect(), interpolation,
+                                            PageLoader::GetDecoderThreads());
+            if (image.isNull()) {
+                row.warnings << QStringLiteral("frame %1: cannot scale it").arg(i + 1);
+                return;
+            }
+        }
+        const double ms = static_cast<double>(timer.nsecsElapsed()) / 1e6;
+        ++row.frames_decoded;
+        row.frames_ms += ms;
+        row.frame_max_ms = std::max(row.frame_max_ms, ms);
+        row.frames_bytes += image.sizeInBytes();
+        if (!options.png_folder.isEmpty()) {
+            // Its folder exists: that of the first frame's PNG.
+            QString output = PngPath(options.png_folder, root, path);
+            output.insert(output.size() - 4,
+                          QStringLiteral(".%1").arg(i + 1, digits, 10, QLatin1Char('0')));
+            QImageWriter writer(output, "png");
+            if (!writer.write(image) && row.output_error.isEmpty()) {
+                row.output_error = QStringLiteral("cannot write %1: %2")
+                                       .arg(QDir::toNativeSeparators(output), writer.errorString());
+            }
+        }
+    }
+}
+
 // Decodes one file, as a thumbnail or a page when asked, and saves what it
 // shows as PNG if asked.
 Row Check(Vfs& vfs, const ImageLoader& loader, const QDir& root, const VfsPath& path,
@@ -371,11 +472,14 @@ Row Check(Vfs& vfs, const ImageLoader& loader, const QDir& root, const VfsPath& 
                                    .arg(QDir::toNativeSeparators(output), writer.errorString());
         }
     }
+    if (row.decoded && options.frames && row.frames > 1) {
+        CheckFrames(loader, root, path, options, row);
+    }
     return row;
 }
 
 QStringList Summary(const std::vector<Row>& rows, double seconds, int threads, int thumbnail,
-                    QSize page, Interpolation interpolation)
+                    QSize page, Interpolation interpolation, bool frames)
 {
     int ok = 0;
     int warnings = 0;
@@ -427,6 +531,23 @@ QStringList Summary(const std::vector<Row>& rows, double seconds, int threads, i
     if (!slowest.isEmpty()) {
         lines << QStringLiteral("Slowest: %1.").arg(slowest.join(QStringLiteral(", ")));
     }
+    if (frames) {
+        int animations = 0;
+        int frame_count = 0;
+        double frames_ms = 0.0;
+        for (const Row& row : rows) {
+            animations += row.frames_decoded > 0 ? 1 : 0;
+            frame_count += row.frames_decoded;
+            frames_ms += row.frames_ms;
+        }
+        lines << (frame_count == 0
+                      ? QStringLiteral("Frames: no animations.")
+                      : QStringLiteral("Frames: %1 of %2, %3 ms each on average.")
+                            .arg(frame_count)
+                            .arg(animations == 1 ? QStringLiteral("1 animation")
+                                                 : QStringLiteral("%1 animations").arg(animations))
+                            .arg(QString::number(frames_ms / frame_count, 'f', 1)));
+    }
     QString time = QStringLiteral("Time: %1 s with %2 threads")
                        .arg(QString::number(seconds, 'f', 2))
                        .arg(threads);
@@ -438,6 +559,9 @@ QStringList Summary(const std::vector<Row>& rows, double seconds, int threads, i
                     .arg(page.width())
                     .arg(page.height())
                     .arg(NameOf(interpolation));
+    }
+    if (frames) {
+        time += QStringLiteral(", every frame of the animations");
     }
     lines << time + QLatin1Char('.');
     return lines;
@@ -468,6 +592,10 @@ QString Usage()
         "                           the times include scaling it. Not with --thumbnail.\n"
         "  --interpolation <name>   With --page: how the pages are scaled: auto (default),\n"
         "                           nearest, bilinear, bicubic or lanczos.\n"
+        "  --frames                 Decode every frame of the animations as the preview mode\n"
+        "                           plays them (scaled as it shows them with --page), with\n"
+        "                           --png each saved as name.gif.001.png and on. Not with\n"
+        "                           --thumbnail.\n"
         "  --help, -h               Show this text.\n");
 }
 
@@ -483,9 +611,10 @@ std::optional<Options> ParseArguments(const QStringList& arguments, QString* err
     const QCommandLineOption page(QStringLiteral("page"), {}, QStringLiteral("size"));
     const QCommandLineOption interpolation(QStringLiteral("interpolation"), {},
                                            QStringLiteral("name"));
+    const QCommandLineOption frames(QStringLiteral("frames"), {});
     const QCommandLineOption help({QStringLiteral("help"), QStringLiteral("h")}, {});
     parser.addOptions(
-        {recursive, png, csv, megapixels, threads, thumbnail, page, interpolation, help});
+        {recursive, png, csv, megapixels, threads, thumbnail, page, interpolation, frames, help});
     parser.addPositionalArgument(QStringLiteral("path"), {});
     if (!parser.parse(QStringList{QStringLiteral("tsuzuku-decode-check")} + arguments)) {
         *error = parser.errorText();
@@ -568,6 +697,15 @@ std::optional<Options> ParseArguments(const QStringList& arguments, QString* err
             return std::nullopt;
         }
         options.interpolation = it->first;
+    }
+    if (parser.isSet(frames)) {
+        if (parser.isSet(thumbnail)) {
+            *error = QStringLiteral(
+                "Give --frames without --thumbnail: thumbnails show the first "
+                "frame.");
+            return std::nullopt;
+        }
+        options.frames = true;
     }
     return options;
 }
@@ -695,8 +833,9 @@ int Run(const Options& options, const std::function<void(const QString&)>& write
     pool.waitForDone();
 
     write_line(QString());
-    for (const QString& line : Summary(rows, static_cast<double>(timer.elapsed()) / 1000.0, threads,
-                                       options.thumbnail, options.page, options.interpolation)) {
+    for (const QString& line :
+         Summary(rows, static_cast<double>(timer.elapsed()) / 1000.0, threads, options.thumbnail,
+                 options.page, options.interpolation, options.frames)) {
         write_line(line);
     }
     int exit_code =
