@@ -415,6 +415,11 @@ void AnimationPlayer::DecodeMore()
     if (state_ == State::Closed || !active_ || opening_) {
         return;
     }
+    // Every frame ready (all kept): none to look for, each frame shown (code
+    // review).
+    if (static_cast<int>(frames_.size()) >= frame_count_) {
+        return;
+    }
     if (decoder_ && independent_) {
         DecodeAlone();
     } else if (!decoding_) {
