@@ -284,6 +284,7 @@ private:
     bool stalled_ = false;  // frames were late: waits for more than at the start
     int step_to_ = -1;      // stepped to, until it is ready
     bool step_back_ = false;
+    bool step_one_way_ = true;  // the steps waiting all went the way of step_back_
     qint64 due_ms_ = -1;
     qint64 waiting_since_ = -1;
     bool waiting_late_ = false;  // the wait is for frames that were late

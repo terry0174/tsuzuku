@@ -175,6 +175,7 @@ private slots:
     void previousFrame_independentFrames_decodesOnlyThatFrame();
     void previousFrame_heldWhileFramesDecode_showsThoseOnTheWay();
     void open_independentFrameCannotBeDecoded_playsTheFramesBeforeIt();
+    void nextFrame_afterStepsBackNotReady_showsNoFrameTheOtherWay();
 
 private:
     // A player of the test files with the manual clock now_.
@@ -972,6 +973,37 @@ void TestAnimationPlayer::open_independentFrameCannotBeDecoded_playsTheFramesBef
         now_ = player->GetDueMs();
         player->Advance();
         QCOMPARE(player->GetFrameIndex(), index);
+    }
+}
+
+void TestAnimationPlayer::nextFrame_afterStepsBackNotReady_showsNoFrameTheOtherWay()
+{
+    // Code review: back twice, then on once, while frames decode for a new
+    // size: the frame stepped to is behind the one shown, the frames being
+    // decoded ahead of it are not on the way there; it waits for that one.
+    const auto player = MakePlayer(false);
+    player->SetFramesAtOnce(3);
+    player->Open(PathOf(QStringLiteral("whole.webp")), 6, kCanvas, AsDecoded());
+    for (int i = 0; i < 4; ++i) {
+        player->NextFrame();
+        QVERIFY(WaitIdle());
+    }
+    QCOMPARE(player->GetFrameIndex(), 4);
+    QCOMPARE(player->GetReadyCount(), 6);  // all kept
+    QList<int> shown;
+    connect(player.get(), &AnimationPlayer::FrameChanged, player.get(),
+            [&shown, &player] { shown.append(player->GetFrameIndex()); });
+    {
+        const DecodeGate gate(*scheduler_);
+        player->SetTarget(ScaledTo(QSize(32, 24)));  // all to prepare again: 4, 5 and 0 first
+        player->PreviousFrame();
+        player->PreviousFrame();
+        player->NextFrame();
+    }
+    QVERIFY(WaitIdle());
+    QCOMPARE(player->GetFrameIndex(), 3);
+    for (const int index : std::as_const(shown)) {
+        QVERIFY2(index == 4 || index == 3, qPrintable(QString::number(index)));
     }
 }
 

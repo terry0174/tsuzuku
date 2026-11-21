@@ -242,6 +242,7 @@ void AnimationPlayer::NextFrame()
     Pause();
     // From the frame drawn; none yet: the page's image, which is the first.
     const int from = step_to_ >= 0 ? step_to_ : GetFrameIndex();
+    step_one_way_ = step_to_ < 0 || (step_one_way_ && !step_back_);
     step_back_ = false;
     Step(from + 1 < frame_count_ ? from + 1 : 0);  // round, whatever the looping
 }
@@ -253,6 +254,7 @@ void AnimationPlayer::PreviousFrame()
     }
     Pause();
     const int from = step_to_ >= 0 ? step_to_ : GetFrameIndex();
+    step_one_way_ = step_to_ < 0 || (step_one_way_ && step_back_);
     step_back_ = true;
     Step(from > 0 ? from - 1 : frame_count_ - 1);
 }
@@ -648,7 +650,10 @@ bool AnimationPlayer::IsWanted(int index) const
 
 bool AnimationPlayer::IsOnTheWay(int index) const
 {
-    if (step_to_ < 0 || frame_count_ < 2) {
+    // Stepped one way only (code review): stepped back and then on, the
+    // frame stepped to can be behind the one drawn, and those ahead are not
+    // on the way.
+    if (step_to_ < 0 || !step_one_way_ || frame_count_ < 2) {
         return false;
     }
     // How many steps from the frame drawn, in the direction stepped.
@@ -890,6 +895,7 @@ void AnimationPlayer::Reset()
     stalled_ = false;
     step_to_ = -1;
     step_back_ = false;
+    step_one_way_ = true;
     due_ms_ = -1;
     decode_ms_ = 0.0;
     scale_ms_ = 0.0;
