@@ -24,6 +24,7 @@
 #include "image/FormatSniffer.h"
 #include "image/Resampler.h"
 #include "image/ThumbnailService.h"
+#include "ui/BufferingIndicator.h"
 #include "ui/ErrorText.h"
 #include "ui/Icons.h"
 #include "ui/InterpolationText.h"
@@ -70,7 +71,10 @@ bool IsUsable(const LoadedPage& page, const PageGeometry& geometry, Interpolatio
 
 PreviewPanel::PreviewPanel(ContentNavigator& navigator, const ImageLoader& loader,
                            TaskScheduler& scheduler, QWidget* parent)
-    : QAbstractScrollArea(parent), navigator_(navigator), loader_(loader, scheduler)
+    : QAbstractScrollArea(parent),
+      navigator_(navigator),
+      loader_(loader, scheduler),
+      player_(loader, scheduler)
 {
     setObjectName(QStringLiteral("previewPanel"));
     setFrameShape(QFrame::NoFrame);
@@ -107,6 +111,14 @@ PreviewPanel::PreviewPanel(ContentNavigator& navigator, const ImageLoader& loade
     CreateErrorView();
     overlay_ = new DebugOverlay(viewport());  // over the error placeholder
     overlay_->hide();
+    indicator_ = new BufferingIndicator(viewport());
+    connect(&player_, &AnimationPlayer::FrameChanged, viewport(), qOverload<>(&QWidget::update));
+    connect(&player_, &AnimationPlayer::IndicatorChanged, this,
+            [this] { indicator_->SetShown(player_.IsIndicatorShown()); });
+    // The frames playing count with the pages (docs/milestones/
+    // M12-animation.md, 記憶體與快取).
+    connect(&player_, &AnimationPlayer::BytesChanged, this,
+            [this] { cache_.SetReserved(player_.GetBytes()); });
 
     directions_ = new QActionGroup(this);
     const auto direction = [this](ReadingDirection reading_direction, const char* name,
@@ -451,6 +463,8 @@ void PreviewPanel::Clear()
 {
     // The pages kept stay: back in the preview mode at the same location,
     // they are not read again (docs/milestones/M8-cache-and-timing.md, 快取的釋放).
+    // So do the frames of the animation shown, with its page (M12).
+    CloseAnimation();
     loader_.Cancel();
     loading_delay_.stop();
     preload_delay_.stop();
@@ -490,6 +504,7 @@ void PreviewPanel::SetCacheMaxBytes(qint64 bytes)
 {
     cache_.SetMaxBytes(bytes);
     Preload();  // as many as fit now
+    UpdateAnimationRoom();
 }
 
 void PreviewPanel::ClearCache()
@@ -775,8 +790,16 @@ void PreviewPanel::OnPageLoaded(const LoadedPage& page)
         ClearNotice();  // "Loading…"; a folder's name stays its time
     }
     // The page before may have been scaled again while this one loaded: that
-    // is not for this one, even if of the same size.
+    // is not for this one, even if of the same size. Its animation stops,
+    // its frames kept with it.
     loader_.CancelScale();
+    CloseAnimation();
+    // This page's frames, if kept when it was left (M12): taken before the
+    // page is cached again, which would drop them.
+    std::optional<KeptFrames> kept;
+    if (index_ >= 0 && pages_.at(index_).path == page.path) {
+        kept = cache_.TakeFrames(ImageCache::KeyFor(pages_.at(index_)));
+    }
     page_ = page;
     scaled_ = page_.scaled;
     scaled_size_ = page_.scaled_size;
@@ -800,6 +823,7 @@ void PreviewPanel::OnPageLoaded(const LoadedPage& page)
     geometry_.SetPage(page_.image ? page_.size : QSize());
     CachePage(page);
     OnGeometryChanged();
+    OpenAnimation(std::move(kept));
     if (page_.error) {
         ShowError(*page_.error);
     } else {
@@ -1239,6 +1263,7 @@ void PreviewPanel::Preload()
         }
     }
     cache_.SetKept(kept);
+    UpdateAnimationRoom();
     // Once the page shown is there (docs/milestones/M8-cache-and-timing.md,
     // 預載): while it is read, it has the processors to itself; the pages
     // being read already finish.
@@ -1302,6 +1327,7 @@ bool PreviewPanel::IsScaledBeforehand() const
 
 void PreviewPanel::ScaleIfNeeded()
 {
+    UpdateAnimationTarget();
     if (!page_.image) {
         return;  // nothing, or failed
     }
@@ -1384,6 +1410,12 @@ void PreviewPanel::DrawPage(QPainter& painter) const
     if (!page_.image) {
         return;  // nothing, or the error placeholder over the viewport
     }
+    // The animation's frame in place of the page's image (its first frame)
+    // once one is ready.
+    if (const PreparedFrame* frame = player_.GetShownFrame()) {
+        DrawFrame(painter, *frame, player_.GetShownTarget());
+        return;
+    }
     const QRectF target = geometry_.GetPageRect();
     const int turns = geometry_.GetRotation();
     painter.save();
@@ -1431,6 +1463,151 @@ void PreviewPanel::DrawPage(QPainter& painter) const
         painter.drawImage(QRectF(QPointF(-size.width() / 2, -size.height() / 2), size), scaled_);
     }
     painter.restore();
+}
+
+void PreviewPanel::DrawTurned(QPainter& painter, const QRectF& target, int turns,
+                              const QImage& image)
+{
+    painter.save();
+    painter.translate(target.center());
+    painter.rotate(90.0 * turns);
+    const QSizeF size = turns % 2 != 0 ? target.size().transposed() : target.size();
+    painter.drawImage(QRectF(QPointF(-size.width() / 2, -size.height() / 2), size), image);
+    painter.restore();
+}
+
+void PreviewPanel::DrawFrame(QPainter& painter, const PreparedFrame& frame,
+                             const FrameTarget& target) const
+{
+    const QRectF page = geometry_.GetPageRect();
+    const int turns = geometry_.GetRotation();
+    painter.save();
+    painter.setRenderHint(QPainter::SmoothPixmapTransform,
+                          interpolation_ != Interpolation::NearestNeighbor);
+    if (target.size.isEmpty()) {
+        DrawTurned(painter, page, turns, frame.image);  // as decoded, upright
+    } else if (target.size == geometry_.GetScaledSize() && target.quarter_turns == turns &&
+               qFuzzyCompare(target.device_pixel_ratio, devicePixelRatio())) {
+        painter.drawImage(page.topLeft(), frame.image);  // for the screen: 1:1
+    } else {
+        // For another size or turn, until the next frame is for this one.
+        DrawTurned(painter, page, turns - target.quarter_turns, frame.image);
+    }
+    painter.restore();
+}
+
+FrameTarget PreviewPanel::GetFrameTarget() const
+{
+    FrameTarget target;
+    const QSize size = geometry_.GetScaledSize();
+    const double scale = geometry_.GetScale();
+    const bool shrinking = scale < 1.0;
+    // Enlarged beyond the view, a frame would have to be scaled again for
+    // every part in view: drawn from the frame as decoded instead.
+    const bool enlarging = scale > 1.0 && Resampler::EnlargesBeforehand(interpolation_) &&
+                           geometry_.GetPartInView() == QRect(QPoint(0, 0), size);
+    if ((shrinking || enlarging) && !size.isEmpty()) {
+        target.size = size;
+        target.quarter_turns = geometry_.GetRotation();
+        target.interpolation = Resampler::Resolve(interpolation_, shrinking);
+        target.device_pixel_ratio = devicePixelRatio();
+    }
+    return target;
+}
+
+bool PreviewPanel::IsBufferingIndicatorShown() const
+{
+    return indicator_->isVisible();
+}
+
+void PreviewPanel::OpenAnimation(std::optional<KeptFrames> kept)
+{
+    if (!page_.image || page_.error || page_.image->frame_count < 2) {
+        return;
+    }
+    player_.Open(page_.path, page_.image->frame_count, page_.size, GetFrameTarget(),
+                 std::move(kept));
+    UpdateAnimationRoom();
+}
+
+void PreviewPanel::CloseAnimation()
+{
+    if (!player_.IsOpen()) {
+        return;
+    }
+    const VfsPath path = player_.GetPath();
+    std::optional<KeptFrames> kept = player_.Close();
+    cache_.SetReserved(0);
+    const int index = IndexOf(path);
+    if (kept && index >= 0) {
+        cache_.SetFrames(ImageCache::KeyFor(pages_.at(index)), std::move(*kept));
+    }
+    paused_minimized_ = false;
+}
+
+void PreviewPanel::UpdateAnimationTarget()
+{
+    if (player_.IsOpen()) {
+        player_.SetTarget(GetFrameTarget());
+    }
+}
+
+void PreviewPanel::UpdateAnimationRoom()
+{
+    if (!player_.IsOpen()) {
+        return;
+    }
+    // The page shown as the cache has it: its images as drawn.
+    qint64 page = scaled_.sizeInBytes();
+    if (page_.image) {
+        page += page_.image->image.sizeInBytes();
+    }
+    const qint64 room =
+        cache_.GetMaxBytes() - cache_.GetKeptBytes() - cache_.GetKeptMissing() * page;
+    player_.SetMemoryLimit(std::max<qint64>(room, 0));
+}
+
+void PreviewPanel::changeEvent(QEvent* event)
+{
+    QAbstractScrollArea::changeEvent(event);
+    if (event->type() == QEvent::WindowStateChange && window() == this) {
+        OnWindowStateChanged();
+    }
+}
+
+bool PreviewPanel::eventFilter(QObject* watched, QEvent* event)
+{
+    if (watched == watched_window_ && event->type() == QEvent::WindowStateChange) {
+        OnWindowStateChanged();
+    }
+    return QAbstractScrollArea::eventFilter(watched, event);
+}
+
+void PreviewPanel::showEvent(QShowEvent* event)
+{
+    QAbstractScrollArea::showEvent(event);
+    // The window it is in, minimized: followed by its state changes.
+    QWidget* const top = window();
+    if (top != this && top != watched_window_) {
+        if (watched_window_ != nullptr) {
+            watched_window_->removeEventFilter(this);
+        }
+        watched_window_ = top;
+        watched_window_->installEventFilter(this);
+    }
+}
+
+void PreviewPanel::OnWindowStateChanged()
+{
+    if (window()->isMinimized()) {
+        if (player_.IsPlaying()) {
+            paused_minimized_ = true;
+            player_.Pause();  // nothing decoded meanwhile either
+        }
+    } else if (paused_minimized_) {
+        paused_minimized_ = false;
+        player_.Play();
+    }
 }
 
 void PreviewPanel::DrawWholeImage(QPainter& painter, const QRectF& target, int turns) const

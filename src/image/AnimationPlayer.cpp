@@ -29,7 +29,8 @@ int AnimationPlayer::DisplayMs(int delay_ms, double speed)
     return std::max(1, static_cast<int>(std::lround(shown / std::max(speed, 0.01))));
 }
 
-AnimationPlayer::AnimationPlayer(ImageLoader& loader, TaskScheduler& scheduler, QObject* parent)
+AnimationPlayer::AnimationPlayer(const ImageLoader& loader, TaskScheduler& scheduler,
+                                 QObject* parent)
     : QObject(parent),
       loader_(loader),
       scheduler_(scheduler),

@@ -52,6 +52,9 @@ const QString kGapSeries = QStringLiteral("D:/gap");
 const QString kGapFirst = QStringLiteral("D:/gap/Vol 1");
 const QString kGapExtras = QStringLiteral("D:/gap/Vol 1 extras");
 const QString kLong = QStringLiteral("D:/manga/Long");
+// Animations (M12): 001.gif (qt/animation.gif: five frames of 100, 0, 20, 50
+// and 1000 ms), 002.jpg (still), 003.webp (webp/animation.webp); all 64×48.
+const QString kAnimations = QStringLiteral("D:/animations");
 
 VfsPath PathIn(const QString& folder, const QString& name)
 {
@@ -281,6 +284,15 @@ private slots:
     void preload_arrivingWithAnInterpolationNoLongerChosen_isDropped();
     void scroll_afterScalingRanOutOfMemory_doesNotScaleAgain();
     void setInterpolation_pageFromTheCacheShownSmall_isDecodedSmaller();
+    void animation_pageShown_playsItsFramesInPlaceOfThePage();
+    void animation_stillPage_isNotAnimated();
+    void animation_turnedAwayAndBack_playsItsFramesFromTheCache();
+    void animation_zoomed_framesArePreparedForTheNewSize();
+    void animation_enlargedBeyondTheView_framesAreDrawnAsDecoded();
+    void animation_clear_keepsTheFramesWithItsPage();
+    void animation_windowMinimized_pausesAndPlaysOn();
+    void animation_framesLate_showsTheIndicatorAtTheBottomLeft();
+    void animation_pageCacheTooSmall_decodesWhilePlaying();
 
 private:
     // Lists folder and waits until it is.
@@ -302,6 +314,7 @@ private:
     std::unique_ptr<ContentNavigator> navigator_;
     std::unique_ptr<ImageLoader> loader_;
     std::unique_ptr<TaskScheduler> scheduler_;
+    qint64 now_ = 0;  // the animations' clock (AnimationPlayer::SetManualClockForTesting())
 };
 
 void TestPreviewPanel::init()
@@ -333,6 +346,16 @@ void TestPreviewPanel::init()
           PathIn(kGapFirst, QStringLiteral("001.png"))}) {
         backend_->AddFile(page.host, ReadTestImage(QStringLiteral("png/rgb.png")));
     }
+    backend_->AddFolder(
+        kAnimations,
+        {{QStringLiteral("001.gif")}, {QStringLiteral("002.jpg")}, {QStringLiteral("003.webp")}});
+    backend_->AddFile(JoinPath(kAnimations, QStringLiteral("001.gif")),
+                      ReadTestImage(QStringLiteral("qt/animation.gif")));
+    backend_->AddFile(JoinPath(kAnimations, QStringLiteral("002.jpg")),
+                      ReadTestImage(QStringLiteral("jpeg/baseline.jpg")));
+    backend_->AddFile(JoinPath(kAnimations, QStringLiteral("003.webp")),
+                      ReadTestImage(QStringLiteral("webp/animation.webp")));
+    now_ = 0;
     vfs_ = std::make_unique<Vfs>(*backend_);
     navigator_ = std::make_unique<ContentNavigator>(*vfs_);
     loader_ = std::make_unique<ImageLoader>(*vfs_);
@@ -2728,6 +2751,174 @@ void TestPreviewPanel::setInterpolation_pageFromTheCacheShownSmall_isDecodedSmal
     panel->SetInterpolation(Interpolation::Lanczos);
     QTRY_VERIFY_WITH_TIMEOUT(!panel->GetPage().image->image.isNull(), kTimeoutMs);
     QCOMPARE(panel->GetPage().image->image.size(), QSize(16, 12));
+}
+
+void TestPreviewPanel::animation_pageShown_playsItsFramesInPlaceOfThePage()
+{
+    // The animation of the page plays (docs/milestones/M12-animation.md): its
+    // frames drawn in place of the page's image, which is its first frame.
+    QVERIFY(NavigateAndWait(kAnimations));
+    const auto panel = MakePanel(QSize(64, 48));  // 100%: drawn as decoded
+    QVERIFY(panel);
+    AnimationPlayer& player = panel->GetAnimation();
+    player.SetManualClockForTesting([this] { return now_; });
+    QVERIFY(ShowAndWait(*panel, PathIn(kAnimations, QStringLiteral("001.gif"))));
+    QVERIFY(panel->IsAnimated());
+    QTRY_VERIFY_WITH_TIMEOUT(player.GetState() == AnimationPlayer::State::Playing, kTimeoutMs);
+    now_ = player.GetDueMs();
+    player.Advance();
+    QCOMPARE(player.GetFrameIndex(), 1);
+    QImage expected(panel->viewport()->size(), QImage::Format_RGB32);
+    expected.fill(panel->palette().color(QPalette::Base));
+    QPainter painter(&expected);
+    painter.drawImage(panel->GetGeometry().GetPageRect().topLeft(),
+                      LoadReference(QStringLiteral("reference/qt-animation-2.png")));
+    painter.end();
+    const QString difference = PixelDifference(Pixels(*panel->viewport()), expected);
+    QVERIFY2(difference.isEmpty(), qPrintable(difference));
+}
+
+void TestPreviewPanel::animation_stillPage_isNotAnimated()
+{
+    QVERIFY(NavigateAndWait(kAnimations));
+    const auto panel = MakePanel(QSize(64, 48));
+    QVERIFY(panel);
+    QVERIFY(ShowAndWait(*panel, PathIn(kAnimations, QStringLiteral("002.jpg"))));
+    QVERIFY(!panel->IsAnimated());
+    QCOMPARE(panel->GetAnimation().GetState(), AnimationPlayer::State::Closed);
+}
+
+void TestPreviewPanel::animation_turnedAwayAndBack_playsItsFramesFromTheCache()
+{
+    // Its frames stay with its page in the cache when it is left; turned
+    // back to, they play at once, nothing read or decoded again
+    // (記憶體與快取).
+    QVERIFY(NavigateAndWait(kAnimations));
+    const auto panel = MakePanel(QSize(64, 48));
+    QVERIFY(panel);
+    const VfsPath animation = PathIn(kAnimations, QStringLiteral("001.gif"));
+    QVERIFY(ShowAndWait(*panel, animation));
+    AnimationPlayer& player = panel->GetAnimation();
+    QTRY_VERIFY_WITH_TIMEOUT(player.GetReadyCount() == 5, kTimeoutMs);
+    QVERIFY(ShowAndWait(*panel, PathIn(kAnimations, QStringLiteral("002.jpg"))));
+    QVERIFY(!panel->IsAnimated());
+    QVERIFY(panel->GetCache().HasFrames(KeyOf(QStringLiteral("001.gif"))));
+    QVERIFY(scheduler_->WaitForIdle(kTimeoutMs));
+    const int reads = backend_->GetReadCount(animation.host);
+    QVERIFY(ShowAndWait(*panel, animation));
+    QVERIFY(panel->IsAnimated());
+    QVERIFY(player.IsFromCache());
+    QCOMPARE(player.GetState(), AnimationPlayer::State::Playing);
+    QVERIFY(!panel->GetCache().HasFrames(KeyOf(QStringLiteral("001.gif"))));  // playing
+    QCOMPARE(panel->GetCache().GetReserved(), player.GetBytes());
+    QVERIFY(scheduler_->WaitForIdle(kTimeoutMs));
+    QCOMPARE(backend_->GetReadCount(animation.host), reads);
+}
+
+void TestPreviewPanel::animation_zoomed_framesArePreparedForTheNewSize()
+{
+    // Shrunk, the frames are scaled beforehand as the page is (M11); zoomed,
+    // for the new size from then on.
+    QVERIFY(NavigateAndWait(kAnimations));
+    const auto panel = MakePanel(QSize(32, 24));  // 50%
+    QVERIFY(panel);
+    AnimationPlayer& player = panel->GetAnimation();
+    player.SetManualClockForTesting([this] { return now_; });
+    QVERIFY(ShowAndWait(*panel, PathIn(kAnimations, QStringLiteral("003.webp"))));
+    QTRY_VERIFY_WITH_TIMEOUT(player.GetState() == AnimationPlayer::State::Playing, kTimeoutMs);
+    QCOMPARE(player.GetShownFrame()->image.size(), QSize(32, 24));
+    panel->ZoomIn();  // 67%
+    const QSize size = panel->GetGeometry().GetScaledSize();
+    QCOMPARE(panel->GetFrameTarget().size, size);
+    QVERIFY(player.GetTarget() == panel->GetFrameTarget());
+    QTRY_VERIFY_WITH_TIMEOUT(player.GetReadyCount() == 5, kTimeoutMs);
+    now_ = player.GetDueMs();
+    player.Advance();
+    QCOMPARE(player.GetShownFrame()->image.size(), size);
+}
+
+void TestPreviewPanel::animation_enlargedBeyondTheView_framesAreDrawnAsDecoded()
+{
+    // Each frame's part in view would be scaled again as it scrolls: drawn
+    // from the frame as decoded instead (播放的規則).
+    QVERIFY(NavigateAndWait(kAnimations));
+    const auto panel = MakePanel(QSize(32, 24));
+    QVERIFY(panel);
+    panel->SetInterpolation(Interpolation::Lanczos);
+    QVERIFY(ShowAndWait(*panel, PathIn(kAnimations, QStringLiteral("001.gif"))));
+    for (int i = 0; i < 8; ++i) {
+        panel->ZoomIn();  // 400%: 256×192
+    }
+    QVERIFY(panel->GetFrameTarget().size.isEmpty());
+    QVERIFY(panel->GetAnimation().GetTarget().size.isEmpty());
+}
+
+void TestPreviewPanel::animation_clear_keepsTheFramesWithItsPage()
+{
+    // Back to the thumbnails: the animation stops, its frames stay with its
+    // page in the cache.
+    QVERIFY(NavigateAndWait(kAnimations));
+    const auto panel = MakePanel(QSize(64, 48));
+    QVERIFY(panel);
+    QVERIFY(ShowAndWait(*panel, PathIn(kAnimations, QStringLiteral("001.gif"))));
+    QTRY_VERIFY_WITH_TIMEOUT(panel->GetAnimation().GetReadyCount() == 5, kTimeoutMs);
+    panel->Clear();
+    QVERIFY(!panel->IsAnimated());
+    QVERIFY(panel->GetCache().HasFrames(KeyOf(QStringLiteral("001.gif"))));
+    QCOMPARE(panel->GetCache().GetReserved(), qint64(0));
+}
+
+void TestPreviewPanel::animation_windowMinimized_pausesAndPlaysOn()
+{
+    QVERIFY(NavigateAndWait(kAnimations));
+    const auto panel = MakePanel(QSize(64, 48));
+    QVERIFY(panel);
+    QVERIFY(ShowAndWait(*panel, PathIn(kAnimations, QStringLiteral("001.gif"))));
+    AnimationPlayer& player = panel->GetAnimation();
+    QTRY_VERIFY_WITH_TIMEOUT(player.GetState() == AnimationPlayer::State::Playing, kTimeoutMs);
+    panel->setWindowState(Qt::WindowMinimized);
+    QCOMPARE(player.GetState(), AnimationPlayer::State::Paused);
+    panel->setWindowState(Qt::WindowNoState);
+    QVERIFY(player.IsPlaying());
+}
+
+void TestPreviewPanel::animation_framesLate_showsTheIndicatorAtTheBottomLeft()
+{
+    // Waiting for frames for 0.2 s: the loading indicator at the bottom left
+    // of the view (圖 5), until the frames are there.
+    QVERIFY(NavigateAndWait(kAnimations));
+    const auto panel = MakePanel(QSize(64, 48));
+    QVERIFY(panel);
+    AnimationPlayer& player = panel->GetAnimation();
+    player.SetManualClockForTesting([this] { return now_; });
+    player.SetAutoplay(false);
+    QVERIFY(ShowAndWait(*panel, PathIn(kAnimations, QStringLiteral("001.gif"))));
+    {
+        const DecodeGate gate(*scheduler_);
+        player.Play();
+        now_ = AnimationPlayer::kIndicatorDelayMs;
+        player.Advance();
+        QVERIFY(panel->IsBufferingIndicatorShown());
+        const auto* indicator =
+            panel->viewport()->findChild<QWidget*>(QStringLiteral("bufferingIndicator"));
+        QVERIFY(indicator);
+        QCOMPARE(indicator->geometry().left(), 12);
+        QCOMPARE(indicator->geometry().bottom(), panel->viewport()->height() - 12 - 1);
+    }
+    QTRY_VERIFY_WITH_TIMEOUT(player.GetState() == AnimationPlayer::State::Playing, kTimeoutMs);
+    QVERIFY(!panel->IsBufferingIndicatorShown());
+}
+
+void TestPreviewPanel::animation_pageCacheTooSmall_decodesWhilePlaying()
+{
+    // The frames do not fit in what the page cache has left: only the next
+    // ones are kept.
+    QVERIFY(NavigateAndWait(kAnimations));
+    const auto panel = MakePanel(QSize(64, 48));
+    QVERIFY(panel);
+    panel->SetCacheMaxBytes(4 * 64 * 48 * 4);
+    QVERIFY(ShowAndWait(*panel, PathIn(kAnimations, QStringLiteral("003.webp"))));
+    QVERIFY(panel->GetAnimation().IsStreaming());
 }
 
 }  // namespace tsuzuku

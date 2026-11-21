@@ -56,7 +56,7 @@ public:
 
     // loader reads the files and gives the pixel limit; scheduler runs the
     // reading and decoding. Both outlive the player's tasks.
-    AnimationPlayer(ImageLoader& loader, TaskScheduler& scheduler, QObject* parent = nullptr);
+    AnimationPlayer(const ImageLoader& loader, TaskScheduler& scheduler, QObject* parent = nullptr);
     ~AnimationPlayer() override;
 
     // Whether opening plays at once (viewer.preview_mode.animation_autoplay).
@@ -194,7 +194,7 @@ private:
     static void Post(const std::shared_ptr<Receiver>& receiver,
                      std::function<void(AnimationPlayer*)> call) noexcept;
 
-    ImageLoader& loader_;
+    const ImageLoader& loader_;
     TaskScheduler& scheduler_;
     std::shared_ptr<Receiver> receiver_;
 

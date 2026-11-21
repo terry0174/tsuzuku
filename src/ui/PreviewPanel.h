@@ -17,6 +17,7 @@
 #include "core/KeyAction.h"
 #include "core/PageGeometry.h"
 #include "core/ReadingDirection.h"
+#include "image/AnimationPlayer.h"
 #include "image/ImageCache.h"
 #include "image/PageLoader.h"
 #include "ui/DebugOverlay.h"
@@ -29,6 +30,8 @@ class QLabel;
 class QPainter;
 
 namespace tsuzuku {
+
+class BufferingIndicator;
 
 class ContentNavigator;
 class ImageLoader;
@@ -225,6 +228,20 @@ public:
     QRect GetScaledPart() const { return scaled_part_; }
     const PageGeometry& GetGeometry() const { return geometry_; }
 
+    // The animation of the page shown (docs/milestones/M12-animation.md):
+    // the main window follows its player for the controls, and sets its
+    // autoplay, looping and speed.
+    AnimationPlayer& GetAnimation() { return player_; }
+    const AnimationPlayer& GetAnimation() const { return player_; }
+    // Whether the page shown is an animation, playing or not.
+    bool IsAnimated() const { return player_.IsOpen(); }
+    // How the frames are prepared for the page as it is shown now: scaled
+    // beforehand as the page is (M11), but as decoded when enlarged beyond
+    // the view.
+    FrameTarget GetFrameTarget() const;
+    // Whether the loading indicator shows (tests).
+    bool IsBufferingIndicatorShown() const;
+
 signals:
     // The page asked for is shown, or failed: --screenshot waits for this.
     void PageShown();
@@ -261,6 +278,9 @@ signals:
     void NoticeEnded(const QString& text);
 
 protected:
+    void changeEvent(QEvent* event) override;
+    bool eventFilter(QObject* watched, QEvent* event) override;
+    void showEvent(QShowEvent* event) override;
     void contextMenuEvent(QContextMenuEvent* event) override;
     bool event(QEvent* event) override;
     void keyPressEvent(QKeyEvent* event) override;
@@ -368,6 +388,22 @@ private:
     // The page from its whole image, turned by turns, in target: the part in
     // view only is drawn.
     void DrawWholeImage(QPainter& painter, const QRectF& target, int turns) const;
+    // image turned by turns, stretched into target.
+    static void DrawTurned(QPainter& painter, const QRectF& target, int turns, const QImage& image);
+    // The frame of the animation shown, prepared for target: 1:1 when for the
+    // page as shown, else stretched (and turned) until the next one is.
+    void DrawFrame(QPainter& painter, const PreparedFrame& frame, const FrameTarget& target) const;
+    // The animation of the page shown: played, with its frames from the
+    // page cache if kept; or stopped, its frames kept in the cache.
+    void OpenAnimation(std::optional<KeptFrames> kept);
+    void CloseAnimation();
+    // The view changed: its frames from now on for it.
+    void UpdateAnimationTarget();
+    // The memory its frames may take: the page cache's limit less the pages
+    // kept (those not loaded yet as large as the page shown).
+    void UpdateAnimationRoom();
+    // The window minimized: the animation pauses, and plays on once restored.
+    void OnWindowStateChanged();
     // The error placeholder (docs/milestones/M7-preview-mode.md, 圖 5): in
     // place of a page that could not be shown, why, in text that can be
     // selected and copied.
@@ -452,6 +488,10 @@ private:
     VfsPath original_path_;            // the page whose whole image was asked for last
     bool original_failed_ = false;     // and could not be read: not asked for again
     DebugOverlay* overlay_ = nullptr;  // over the viewport, in its top left corner
+    AnimationPlayer player_;
+    BufferingIndicator* indicator_ = nullptr;  // over the viewport, bottom left
+    QWidget* watched_window_ = nullptr;        // its state changes: minimized
+    bool paused_minimized_ = false;
     bool overlay_visible_ = false;
     ThumbnailService* thumbnail_service_ = nullptr;
     // The turn: timed until the page loaded for it (turn_path_, empty until
