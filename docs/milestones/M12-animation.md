@@ -328,7 +328,7 @@ M7 暫定播放／暫停在工具列、影格在狀態列（M7 圖 10）；負�
 
 ## 工作項目
 
-- [ ] 1. **測試圖片**：產生工具加上多格的 GIF、WebP、JPEG XL 動畫與每一格的預期結果；拿掉「只顯示第一格」的警告（要改的既有測試：測試圖片的清單，以及跟著改的 `test_Decoders`、`test_DecodeCheck`）
+- [x] 1. **測試圖片**：產生工具加上多格的 GIF、WebP、JPEG XL 動畫與每一格的預期結果；拿掉「只顯示第一格」的警告（要改的既有測試：測試圖片的清單，以及跟著改的 `test_Decoders`、`test_DecodeCheck`）
 - [ ] 2. **`AnimationDecoder`**：四種格式逐格解碼、顯示時間、循環次數、重新開始、被截斷、像素上限（要加的測試：`test_AnimationDecoder`）
 - [ ] 3. **模糊測試**：GIF、WebP、AVIF、JPEG XL 的目標解出所有影格
 - [ ] 4. **`AnimationPlayer`**：換格、自動播放、循環、逐格、播放速度、緩衝（開始前與跟不上時）、全部保留與邊播邊解碼、背景的工作（要加的測試：`test_AnimationPlayer`）
@@ -412,6 +412,22 @@ M7 暫定播放／暫停在工具列、影格在狀態列（M7 圖 10）；負�
 7. **共用上限時誰先被擠掉**：照建議。先擠掉其他動畫的影格（保留第一格），再擠掉最久沒看的頁面；目前這一頁的動畫放不下全部時改為邊播邊解碼，不擠掉前後預載的頁面，翻頁維持 0.1 秒內（見「記憶體與快取」）。另一種做法是讓目前這一頁的動畫優先：擠掉預載的頁面來保留全部的影格，播放省 CPU，但翻到下一頁會變慢（不採用）
 
 ## 實作時的決定
+
+1. **測試圖片**（工作項目 1）：
+   - 新增的動畫：
+     - `qt/animation.gif`：五格，在畫面的一部分畫上方塊。檢查透明、GIF 的三種 disposal（不處理、清成背景、恢復前一格），以及 0 ms 到 1 秒的顯示時間
+     - `qt/animation-once.gif`：沒有 NETSCAPE2.0 擴充，播放一次
+     - `qt/animation-loops.gif`：重複兩次，播放三次
+     - `webp/animation.webp`：五格，混合與不混合、清除、半透明；ANIM 的背景色寫成白色，解碼器不使用；播放三次
+     - `jxl/animation.jxl`：三格，各 100、200、50 ms；播放兩次
+     - `broken/gif-animation-truncated.gif`：`qt/animation.gif` 在第四格中間被截斷
+   - AVIF 沿用 `avif/sequence.avif`：avifenc 預設每秒 30 格，所以每格 33 ms，一直循環（從檔案的 `stts`、`elst` 讀出；重新產生要有 avifenc，見 M4）
+   - 每一格解碼後整個畫面的樣子，由產生工具依格式的規則算出（GIF 的 disposal、WebP 的混合與清除），存成以檔名命名的參考圖，例如 `reference/qt-animation-3.png`。參考圖直接放在 `reference/`，不另開子資料夾：解碼檢查工具的測試會把 `reference/` 中的 PNG 都當成測試圖片，放在子資料夾就要改那個測試
+   - GIF 的背景色設成透明色：「清成背景」時，Qt 用背景色、瀏覽器一律清成透明，這樣兩者一致
+   - WebP 的影格以 ANMF 直接寫出，才能指定位置、混合與清除；libwebp 的動畫編碼器會自己決定這些
+   - manifest 加上 `frames`（每一格的參考圖與顯示時間）與 `plays`（依檔案播放幾次，0 為一直循環）。GIF 的 NETSCAPE2.0 記的是第一次之後重複的次數，`plays` 已經加上 1；WebP、JPEG XL 記的就是播放的次數（tests/images/README.md）
+   - 解碼器不再加上「只顯示第一格」的警告。改了既有的測試資料：manifest 中四個動畫原本預期的這個警告拿掉；`test_Decoders`、`test_ImageLoader`、`test_DecodeCheck` 依 manifest 檢查，測試程式不用改。先以舊的程式確認新的 manifest 會讓測試失敗，再改解碼器
+   - 產生工具的輸出照舊每次相同：既有的圖片都沒有改變，只有 manifest 與新的檔案
 
 ## 驗收說明
 

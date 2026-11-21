@@ -28,8 +28,8 @@ struct LoadedImage {
     QSize stored_size;                              // as in the file, before the orientation
     Orientation orientation = Orientation::Normal;  // the file's orientation, now applied
     int bit_depth = 8;                              // of each channel in the file
-    int frame_count = 1;  // more than 1 for animations, which show their first frame until M12
-    QString color_space;  // the colours of the file, e.g. "sRGB" or "Display P3"
+    int frame_count = 1;           // more than 1 for animations: image is the first frame
+    QString color_space;           // the colours of the file, e.g. "sRGB" or "Display P3"
     bool color_converted = false;  // converted from color_space to sRGB
     // Where color_space comes from: an ICC profile in the file; what the
     // format declares (AVIF's CICP codes, the profile Qt read from a TIFF);

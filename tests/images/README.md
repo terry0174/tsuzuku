@@ -17,6 +17,8 @@ build\dev\tsuzuku-make-test-images.exe tests\images
 
 64 × 48 像素，分成四塊不同的顏色（左上紅、右上綠、左下藍、右下黃）。八種方向會把四種顏色排成八種不同的樣子（其中一半寬高互換），方向錯了一定看得出來；顏色是飽和色，沒有轉換色彩描述檔也看得出來。另有透明度不同的四塊（255、192、128、64）、右下角完全透明的一種（GIF 只有一個透明色），以及四種灰階。
 
+動畫（M12）以同樣的顏色畫出多格：第一格是測試圖案，之後的影格在畫面的一部分畫上方塊，檢查透明、GIF 的三種 disposal、WebP 的混合與清除、各格的顯示時間與循環次數。每一格解碼後整個畫面應有的樣子由產生工具算出，存成以檔名命名的參考圖，例如 `qt/animation.gif` 的第 3 格是 `reference/qt-animation-3.png`；兩格的簡單動畫直接用 `pattern-rgb.png` 與轉半圈的 `pattern-rgb-180.png`。
+
 ## 資料夾
 
 | 資料夾 | 內容 |
@@ -38,3 +40,5 @@ build\dev\tsuzuku-make-test-images.exe tests\images
 | `warning` | 解碼的警告中應該出現的字 |
 | `error` | 預期的失敗原因（`LoadError` 的分類，例如 `corrupt`） |
 | `description` | 這張圖檢查什麼 |
+| `frames` | 動畫的每一格（M12）：`reference` 是這一格解碼後整個畫面的參考圖（依 `compare` 比對），`delay` 是檔案中的顯示時間（毫秒）；第一格與 `reference` 相同。被截斷的動畫只列出截斷之前完整的影格 |
+| `plays` | 動畫依檔案播放幾次，0 為一直循環。GIF 的 NETSCAPE2.0 記的是第一次之後重複的次數，這裡已經加上 1；沒有這個擴充的 GIF 播放一次 |

@@ -30,4 +30,9 @@ std::array<QColor, 4> QuadrantColors(PatternKind kind);
 // tagged as sRGB; or Format_Grayscale8, without a colour space.
 QImage MakePattern(PatternKind kind);
 
+// A square of size in one colour (with its alpha), with a transparent square
+// of hole in its middle (none when 0): a frame of the animations (M12).
+// Format_ARGB32.
+QImage MakeSquare(int size, const QColor& color, int hole = 0);
+
 }  // namespace tsuzuku::test_images

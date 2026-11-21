@@ -164,11 +164,7 @@ std::optional<DecodedImage> QtDecoder::Decode(QByteArrayView data, const DecodeO
     if (format_ == "gif") {
         const GifStructure gif = ScanGif(data);
         truncated = gif.truncated;
-        decoded.frame_count = std::max(gif.frames, 1);
-        if (gif.frames > 1) {
-            decoded.warnings << QStringLiteral("animation of %1 frames: showing the first frame")
-                                    .arg(gif.frames);
-        }
+        decoded.frame_count = std::max(gif.frames, 1);  // the others: AnimationDecoder (M12)
     } else if (format_ == "bmp") {
         const std::optional<qint64> end = BmpPixelsEnd(data);
         truncated = end.has_value() && data.size() < *end;

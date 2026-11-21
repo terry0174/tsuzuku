@@ -8,6 +8,8 @@
 #include <QImageIOHandler>
 #include <QImageWriter>
 #include <QList>
+#include <QPoint>
+#include <QRect>
 #include <QTransform>
 
 #include <algorithm>
@@ -16,6 +18,7 @@
 #include <functional>
 #include <iterator>
 #include <map>
+#include <optional>
 #include <utility>
 
 #include "Generator.h"
@@ -193,6 +196,116 @@ QByteArray Gif(const QList<QImage>& frames, const std::array<QColor, 4>& palette
     return gif;
 }
 
+// A frame of an animated GIF: its pixels, colours of the palette (the
+// transparent one where what is under it shows), where on the screen, how
+// long in 1/100 seconds, and what becomes of its area once it has been shown
+// (the disposal method): 1 left as it is, 2 cleared to the background (the
+// transparent colour here), 3 put back as it was before the frame.
+struct GifFrame {
+    QImage pixels;
+    QPoint at;
+    int delay_cs = 0;
+    int disposal = 1;
+};
+
+// An animated GIF of screen size with a global table of palette, whose colour
+// with alpha 0 is the transparent one, used by every frame, and the
+// background. loops: the count of the NETSCAPE2.0 extension (0 for
+// forever); without it, the animation plays once.
+QByteArray AnimatedGif(QSize screen, const QList<GifFrame>& frames,
+                       const std::array<QColor, 4>& palette, std::optional<int> loops)
+{
+    int transparent = 0;
+    for (int i = 0; i < 4; ++i) {
+        if (palette[i].alpha() == 0) {
+            transparent = i;
+        }
+    }
+    QByteArray gif("GIF89a");
+    AppendLe16(gif, screen.width());
+    AppendLe16(gif, screen.height());
+    gif.append(static_cast<char>(0xF1));         // a global table of 4 colours, 8 bits per primary
+    gif.append(static_cast<char>(transparent));  // background colour
+    gif.append('\0');                            // pixel aspect ratio
+    for (const QColor& color : palette) {
+        gif.append(static_cast<char>(color.red()));
+        gif.append(static_cast<char>(color.green()));
+        gif.append(static_cast<char>(color.blue()));
+    }
+    if (loops) {
+        gif.append(
+            "\x21\xFF\x0B"
+            "NETSCAPE2.0"
+            "\x03\x01",
+            16);
+        AppendLe16(gif, *loops);
+        gif.append('\0');
+    }
+    for (const GifFrame& frame : frames) {
+        gif.append("\x21\xF9\x04", 3);                                // graphic control extension
+        gif.append(static_cast<char>((frame.disposal << 2) | 0x01));  // with the transparent colour
+        AppendLe16(gif, frame.delay_cs);
+        gif.append(static_cast<char>(transparent));
+        gif.append('\0');
+        gif.append(',');  // image descriptor: no local table
+        AppendLe16(gif, frame.at.x());
+        AppendLe16(gif, frame.at.y());
+        AppendLe16(gif, frame.pixels.width());
+        AppendLe16(gif, frame.pixels.height());
+        gif.append('\0');
+        QByteArray indices;
+        for (int y = 0; y < frame.pixels.height(); ++y) {
+            for (int x = 0; x < frame.pixels.width(); ++x) {
+                const QRgb pixel = frame.pixels.pixel(x, y);
+                int index = 0;
+                while (index < 3 && (qAlpha(pixel) == 0 ? index != transparent
+                                                        : palette[index].rgba() != pixel)) {
+                    ++index;
+                }
+                indices.append(static_cast<char>(index));
+            }
+        }
+        gif.append('\x02');  // LZW minimum code size
+        gif.append(SubBlocks(Lzw(indices, 2)));
+    }
+    gif.append(';');  // trailer
+    return gif;
+}
+
+// The frames of an animated GIF as browsers show them: each drawn on the
+// screen, transparent to begin with, over what the frame before left after
+// its disposal.
+QList<QImage> ComposeGif(QSize screen, const QList<GifFrame>& frames)
+{
+    QImage canvas(screen, QImage::Format_ARGB32);
+    canvas.fill(Qt::transparent);
+    canvas.setColorSpace(QColorSpace::SRgb);
+    QList<QImage> shown;
+    for (const GifFrame& frame : frames) {
+        const QImage before = canvas.copy();
+        for (int y = 0; y < frame.pixels.height(); ++y) {
+            for (int x = 0; x < frame.pixels.width(); ++x) {
+                const QRgb pixel = frame.pixels.pixel(x, y);
+                if (qAlpha(pixel) != 0) {
+                    canvas.setPixel(frame.at + QPoint(x, y), pixel);
+                }
+            }
+        }
+        shown.append(canvas.copy());
+        if (frame.disposal == 2) {
+            const QRect area(frame.at, frame.pixels.size());
+            for (int y = area.top(); y <= area.bottom(); ++y) {
+                for (int x = area.left(); x <= area.right(); ++x) {
+                    canvas.setPixel(x, y, qRgba(0, 0, 0, 0));
+                }
+            }
+        } else if (frame.disposal == 3) {
+            canvas = before;
+        }
+    }
+    return shown;
+}
+
 // --- BMP ---
 
 // A 32-bit BMP file with alpha: a BITMAPV5HEADER with bit fields, as Windows
@@ -358,13 +471,6 @@ bool AddQtCases(Generator& generator)
     };
     const QList<Item> items{
         {{"qt/still.gif", rgb_reference, "exact", {}, {}, "a still GIF"}, gif},
-        {{"qt/animated.gif",
-          rgb_reference,
-          "exact",
-          "first frame",
-          {},
-          "two frames: the first is shown until animations come (M12)"},
-         Gif({rgb, rgb.transformed(QTransform().rotate(180))}, colors)},
         {{"qt/transparent.gif",
           Generator::ReferenceFor(PatternKind::Cutout),
           "exact",
@@ -441,7 +547,72 @@ bool AddQtCases(Generator& generator)
             return false;
         }
     }
-    return true;
+
+    // Animations (M12): every frame as decoded, how long each is shown, and
+    // how many times the animation plays (0: forever; GIF counts the repeats
+    // after the first time).
+    const QSize screen(kPatternWidth, kPatternHeight);
+    const std::array<QColor, 4> cutout = QuadrantColors(PatternKind::Cutout);
+    const QList<GifFrame> frames{
+        {MakePattern(PatternKind::Cutout), QPoint(0, 0), 10, 1},
+        {MakeSquare(16, cutout[2], 8), QPoint(8, 8), 0, 1},  // blue around a hole, left
+        {MakeSquare(16, cutout[0]), QPoint(40, 8), 2, 2},    // red, then cleared
+        {MakeSquare(16, cutout[1]), QPoint(8, 28), 5, 3},    // green, then put back
+        {MakeSquare(8, cutout[2]), QPoint(48, 32), 100, 1},  // blue, on the transparent quarter
+    };
+    const QList<QImage> shown = ComposeGif(screen, frames);
+    const QList<int> delays{100, 0, 20, 50, 1000};
+    const QByteArray animation = AnimatedGif(screen, frames, cutout, 0);
+    // Each frame cleared after it is shown: the second is the turned pattern.
+    const QImage turned = MakePattern(PatternKind::Cutout).transformed(QTransform().rotate(180));
+    const QList<GifFrame> two{{MakePattern(PatternKind::Cutout), QPoint(0, 0), 10, 2},
+                              {turned, QPoint(0, 0), 10, 2}};
+    // Cut in the middle of the fourth frame: the three before it are whole.
+    const QByteArray three = AnimatedGif(screen, frames.first(3), cutout, 0);
+    const QByteArray four = AnimatedGif(screen, frames.first(4), cutout, 0);
+    const qsizetype cut = three.size() - 1 + (four.size() - three.size()) / 2;
+    return generator.AddAnimation({"qt/animated.gif",
+                                   rgb_reference,
+                                   "exact",
+                                   {},
+                                   {},
+                                   "two frames, half a second each, looping"},
+                                  Gif({rgb, rgb.transformed(QTransform().rotate(180))}, colors),
+                                  {{rgb_reference, 500}, {Generator::TurnedReference(), 500}}, 0) &&
+           generator.AddDrawnAnimation(
+               {"qt/animation.gif",
+                {},
+                "exact",
+                {},
+                {},
+                "five frames over part of the screen: transparency, the three disposal methods, "
+                "delays from 0 to 1 second; looping"},
+               animation, shown, delays, 0) &&
+           generator.AddDrawnAnimation(
+               {"qt/animation-once.gif",
+                {},
+                "exact",
+                {},
+                {},
+                "two frames, without the NETSCAPE2.0 extension: played once"},
+               AnimatedGif(screen, two, cutout, std::nullopt), ComposeGif(screen, two), {100, 100},
+               1) &&
+           generator.AddDrawnAnimation(
+               {"qt/animation-loops.gif",
+                {},
+                "exact",
+                {},
+                {},
+                "two frames repeated twice after the first time: played three times"},
+               AnimatedGif(screen, two, cutout, 2), ComposeGif(screen, two), {100, 100}, 3) &&
+           generator.AddDrawnAnimation({"broken/gif-animation-truncated.gif",
+                                        {},
+                                        "exact",
+                                        "truncated",
+                                        {},
+                                        "qt/animation.gif cut in the fourth frame: the three "
+                                        "before it are whole"},
+                                       animation.left(cut), shown.first(3), delays.first(3), 0);
 }
 
 }  // namespace tsuzuku::test_images

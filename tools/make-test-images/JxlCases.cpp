@@ -27,6 +27,8 @@ struct JxlOptions {
     bool alpha = false;
     int orientation = 1;     // EXIF values, as JxlOrientation
     QByteArray icc_profile;  // none: sRGB
+    QList<int> durations;    // of each frame of an animation, in milliseconds; 500 if not given
+    int loops = 0;           // how many times an animation plays; 0: forever
 };
 
 // The samples of an image, interleaved grey, RGB or with alpha, 8 or 16 bits
@@ -108,6 +110,7 @@ QByteArray Encode(const QList<QImage>& frames, const JxlOptions& options)
         info.have_animation = JXL_TRUE;
         info.animation.tps_numerator = 1000;  // durations in milliseconds
         info.animation.tps_denominator = 1;
+        info.animation.num_loops = static_cast<uint32_t>(options.loops);
     }
     if (JxlEncoderSetBasicInfo(encoder.get(), &info) != JXL_ENC_SUCCESS) {
         return {};
@@ -149,11 +152,12 @@ QByteArray Encode(const QList<QImage>& frames, const JxlOptions& options)
     const JxlPixelFormat format{(gray ? 1u : 3u) + (options.alpha ? 1u : 0u),
                                 options.bits == 16 ? JXL_TYPE_UINT16 : JXL_TYPE_UINT8,
                                 JXL_NATIVE_ENDIAN, 0};
-    for (const QImage& frame : frames) {
+    for (qsizetype i = 0; i < frames.size(); ++i) {
+        const QImage& frame = frames.at(i);
         if (frames.size() > 1) {
             JxlFrameHeader header;
             JxlEncoderInitFrameHeader(&header);
-            header.duration = 500;
+            header.duration = static_cast<uint32_t>(options.durations.value(i, 500));
             if (JxlEncoderSetFrameHeader(settings, &header) != JXL_ENC_SUCCESS) {
                 return {};
             }
@@ -288,13 +292,6 @@ bool AddJxlCases(Generator& generator)
           {},
           "jpeg/baseline.jpg recompressed without loss"},
          RecompressJpeg(jpeg)},
-        {{"jxl/animated.jxl",
-          rgb_reference,
-          "exact",
-          "first frame",
-          {},
-          "two frames: the first is shown until animations come (M12)"},
-         Encode({rgb, rgb.transformed(QTransform().rotate(180))}, {})},
         {{"broken/jxl-truncated.jxl",
           rgb_reference,
           "partial",
@@ -315,7 +312,32 @@ bool AddJxlCases(Generator& generator)
             return false;
         }
     }
-    return true;
+
+    // Animations (M12): every frame as decoded, how long each is shown, and
+    // how many times the animation plays (0: forever).
+    const QImage turned = rgb.transformed(QTransform().rotate(180));
+    JxlOptions three_frames;
+    three_frames.durations = {100, 200, 50};
+    three_frames.loops = 2;
+    const QByteArray animated = Encode({rgb, turned}, {});
+    const QByteArray animation = Encode({rgb, turned, rgb}, three_frames);
+    const QString turned_reference = Generator::TurnedReference();
+    return !animated.isEmpty() && !animation.isEmpty() &&
+           generator.AddAnimation({"jxl/animated.jxl",
+                                   rgb_reference,
+                                   "exact",
+                                   {},
+                                   {},
+                                   "two frames, half a second each, looping"},
+                                  animated, {{rgb_reference, 500}, {turned_reference, 500}}, 0) &&
+           generator.AddAnimation(
+               {"jxl/animation.jxl",
+                rgb_reference,
+                "exact",
+                {},
+                {},
+                "three frames of 100, 200 and 50 ms; played twice"},
+               animation, {{rgb_reference, 100}, {turned_reference, 200}, {rgb_reference, 50}}, 2);
 }
 
 }  // namespace tsuzuku::test_images

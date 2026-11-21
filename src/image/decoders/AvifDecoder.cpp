@@ -212,10 +212,7 @@ std::optional<DecodedImage> AvifDecoder::Decode(QByteArrayView data, const Decod
             decoded.warnings << warning;
         }
     }
-    if (decoder->imageCount > 1) {
-        decoded.warnings << QStringLiteral("image sequence of %1 frames: showing the first frame")
-                                .arg(decoder->imageCount);
-    }
+    // The other frames of a sequence: AnimationDecoder (M12).
     return decoded;
 }
 

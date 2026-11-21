@@ -252,11 +252,7 @@ std::optional<DecodedImage> JpegXlDecoder::Decode(QByteArrayView data, const Dec
         return std::nullopt;
     }
     if (basic.have_animation != JXL_FALSE) {
-        decoded.frame_count = CountFrames(data);
-        if (decoded.frame_count > 1) {
-            decoded.warnings << QStringLiteral("animation of %1 frames: showing the first frame")
-                                    .arg(decoded.frame_count);
-        }
+        decoded.frame_count = CountFrames(data);  // the others: AnimationDecoder (M12)
     }
     return decoded;
 }

@@ -2,6 +2,8 @@
 
 #include <QColorSpace>
 #include <QList>
+#include <QPoint>
+#include <QRect>
 #include <QTransform>
 
 #include <webp/encode.h>
@@ -162,6 +164,103 @@ QByteArray AnimationOfOneFrame(const QByteArray& still, QSize size)
     return riff + body;
 }
 
+// A frame of an animated WebP (an ANMF chunk): its pixels, where on the
+// canvas (even: the container keeps half), how long, whether it is blended
+// with the canvas by its alpha or replaces what is there, and whether its
+// area is cleared to transparent once it has been shown.
+struct WebpFrame {
+    QImage pixels;
+    QPoint at;
+    int duration_ms = 0;
+    bool blend = true;
+    bool dispose = false;
+};
+
+// An animated WebP file of lossless frames (WebP container specification):
+// VP8X, ANIM with a background colour (a hint, which libwebp does not use)
+// and a loop count (0: forever), and an ANMF chunk for each frame.
+QByteArray AnimatedWebp(QSize canvas, const QList<WebpFrame>& frames, int loop_count,
+                        QRgb background)
+{
+    bool alpha = false;
+    for (const WebpFrame& frame : frames) {
+        alpha = alpha || frame.pixels.hasAlphaChannel();
+    }
+    QByteArray vp8x;
+    vp8x.append(static_cast<char>(0x02 | (alpha ? 0x10 : 0x00)));  // animation, alpha
+    vp8x.append(QByteArray(3, '\0'));
+    AppendLe(vp8x, static_cast<quint32>(canvas.width() - 1), 3);
+    AppendLe(vp8x, static_cast<quint32>(canvas.height() - 1), 3);
+    QByteArray anim;
+    AppendLe(anim, background, 4);  // blue, green, red, alpha
+    AppendLe(anim, static_cast<quint32>(loop_count), 2);
+    QByteArray body = QByteArray("WEBP") + Chunk("VP8X", vp8x) + Chunk("ANIM", anim);
+    for (const WebpFrame& frame : frames) {
+        const QByteArray still = Lossless(frame.pixels);
+        if (still.isEmpty()) {
+            return {};
+        }
+        QByteArray anmf;
+        AppendLe(anmf, static_cast<quint32>(frame.at.x() / 2), 3);
+        AppendLe(anmf, static_cast<quint32>(frame.at.y() / 2), 3);
+        AppendLe(anmf, static_cast<quint32>(frame.pixels.width() - 1), 3);
+        AppendLe(anmf, static_cast<quint32>(frame.pixels.height() - 1), 3);
+        AppendLe(anmf, static_cast<quint32>(frame.duration_ms), 3);
+        anmf.append(static_cast<char>((frame.blend ? 0x00 : 0x02) | (frame.dispose ? 0x01 : 0x00)));
+        anmf.append(still.mid(12));  // after "RIFF", the size and "WEBP"
+        body += Chunk("ANMF", anmf);
+    }
+    QByteArray riff("RIFF");
+    AppendLe(riff, static_cast<quint32>(body.size()), 4);
+    return riff + body;
+}
+
+// The frames of an animated WebP as libwebp gives them: the canvas
+// transparent to begin with; each frame blended with it by its alpha
+// (non-premultiplied "over") or in place of what is there, its area cleared
+// once it has been shown if it says so.
+QList<QImage> ComposeWebp(QSize size, const QList<WebpFrame>& frames)
+{
+    QImage canvas(size, QImage::Format_ARGB32);
+    canvas.fill(Qt::transparent);
+    canvas.setColorSpace(QColorSpace::SRgb);
+    QList<QImage> shown;
+    for (const WebpFrame& frame : frames) {
+        for (int y = 0; y < frame.pixels.height(); ++y) {
+            for (int x = 0; x < frame.pixels.width(); ++x) {
+                const QPoint at = frame.at + QPoint(x, y);
+                const QRgb source = frame.pixels.pixel(x, y);
+                QRgb result = source;
+                if (frame.blend) {
+                    const QRgb below = canvas.pixel(at);
+                    const double source_alpha = qAlpha(source) / 255.0;
+                    const double below_alpha = qAlpha(below) / 255.0 * (1.0 - source_alpha);
+                    const double alpha = source_alpha + below_alpha;
+                    const auto channel = [&](int over, int under) {
+                        return alpha == 0.0
+                                   ? 0
+                                   : qRound((over * source_alpha + under * below_alpha) / alpha);
+                    };
+                    result = qRgba(channel(qRed(source), qRed(below)),
+                                   channel(qGreen(source), qGreen(below)),
+                                   channel(qBlue(source), qBlue(below)), qRound(alpha * 255.0));
+                }
+                canvas.setPixel(at, result);
+            }
+        }
+        shown.append(canvas.copy());
+        if (frame.dispose) {
+            const QRect area(frame.at, frame.pixels.size());
+            for (int y = area.top(); y <= area.bottom(); ++y) {
+                for (int x = area.left(); x <= area.right(); ++x) {
+                    canvas.setPixel(x, y, qRgba(0, 0, 0, 0));
+                }
+            }
+        }
+    }
+    return shown;
+}
+
 }  // namespace
 
 bool AddWebpCases(Generator& generator)
@@ -193,13 +292,6 @@ bool AddWebpCases(Generator& generator)
           {},
           "Display P3 colours with its profile (ICCP chunk)"},
          WithIccProfile(Lossless(StoredInColorSpace(rgb, p3)), p3.iccProfile())},
-        {{"webp/animated.webp",
-          rgb_reference,
-          "exact",
-          "first frame",
-          {},
-          "two frames: the first is shown until animations come (M12)"},
-         Animated({rgb, rgb.transformed(QTransform().rotate(180))})},
         {{"webp/animated-one-frame.webp",
           rgb_reference,
           "exact",
@@ -232,7 +324,43 @@ bool AddWebpCases(Generator& generator)
             return false;
         }
     }
-    return true;
+
+    // Animations (M12): every frame as decoded, how long each is shown, and
+    // how many times the animation plays (0: forever).
+    const QSize canvas(kPatternWidth, kPatternHeight);
+    const std::array<QColor, 4> quadrants = QuadrantColors(PatternKind::Rgb);
+    QColor half_red = quadrants[0];
+    half_red.setAlpha(128);
+    QColor half_green = quadrants[1];
+    half_green.setAlpha(128);
+    const QList<WebpFrame> frames{
+        {rgb, QPoint(0, 0), 100, false, false},
+        {MakeSquare(16, quadrants[2]), QPoint(8, 8), 0, true, false},   // blue
+        {MakeSquare(16, half_red), QPoint(40, 8), 20, true, true},      // over the green, cleared
+        {MakeSquare(16, half_green), QPoint(8, 24), 50, false, false},  // in place of the blue
+        {MakeSquare(8, quadrants[3]), QPoint(48, 32), 1000, true, false},
+    };
+    const QByteArray animated = Animated({rgb, rgb.transformed(QTransform().rotate(180))});
+    const QByteArray animation = AnimatedWebp(canvas, frames, 3, qRgba(255, 255, 255, 255));
+    return !animated.isEmpty() && !animation.isEmpty() &&
+           generator.AddAnimation({"webp/animated.webp",
+                                   rgb_reference,
+                                   "exact",
+                                   {},
+                                   {},
+                                   "two frames, half a second each, looping"},
+                                  animated,
+                                  {{rgb_reference, 500}, {Generator::TurnedReference(), 500}}, 0) &&
+           generator.AddDrawnAnimation(
+               {"webp/animation.webp",
+                {},
+                "exact",
+                {},
+                {},
+                "five frames over part of the canvas: blended or not, cleared or not, half "
+                "transparent; durations from 0 to 1 second; a white background colour, which "
+                "decoders do not use; played three times"},
+               animation, ComposeWebp(canvas, frames), {100, 0, 20, 50, 1000}, 3);
 }
 
 }  // namespace tsuzuku::test_images

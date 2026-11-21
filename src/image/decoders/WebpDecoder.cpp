@@ -141,12 +141,9 @@ std::optional<DecodedImage> DecodeFirstFrame(QByteArrayView data, const DecodeOp
             }
             DecodedImage decoded;
             decoded.image = image;
+            // The others: AnimationDecoder (M12). Some tools write
+            // animations of one frame.
             decoded.frame_count = std::max(static_cast<int>(info.frame_count), 1);
-            if (decoded.frame_count > 1) {  // some tools write animations of one frame
-                decoded.warnings << QStringLiteral(
-                                        "animation of %1 frames: showing the first frame")
-                                        .arg(decoded.frame_count);
-            }
             result = decoded;
         }
     }

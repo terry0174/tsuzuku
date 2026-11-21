@@ -211,13 +211,6 @@
         },
         {
             "compare": "exact",
-            "description": "two frames: the first is shown until animations come (M12)",
-            "file": "webp/animated.webp",
-            "reference": "reference/pattern-rgb.png",
-            "warning": "first frame"
-        },
-        {
-            "compare": "exact",
             "description": "an animation of one frame: shown without a warning",
             "file": "webp/animated-one-frame.webp",
             "reference": "reference/pattern-rgb.png"
@@ -240,6 +233,52 @@
             "description": "a WebP header, then noise",
             "error": "corrupt",
             "file": "broken/webp-corrupt.webp"
+        },
+        {
+            "compare": "exact",
+            "description": "two frames, half a second each, looping",
+            "file": "webp/animated.webp",
+            "frames": [
+                {
+                    "delay": 500,
+                    "reference": "reference/pattern-rgb.png"
+                },
+                {
+                    "delay": 500,
+                    "reference": "reference/pattern-rgb-180.png"
+                }
+            ],
+            "plays": 0,
+            "reference": "reference/pattern-rgb.png"
+        },
+        {
+            "compare": "exact",
+            "description": "five frames over part of the canvas: blended or not, cleared or not, half transparent; durations from 0 to 1 second; a white background colour, which decoders do not use; played three times",
+            "file": "webp/animation.webp",
+            "frames": [
+                {
+                    "delay": 100,
+                    "reference": "reference/webp-animation-1.png"
+                },
+                {
+                    "delay": 0,
+                    "reference": "reference/webp-animation-2.png"
+                },
+                {
+                    "delay": 20,
+                    "reference": "reference/webp-animation-3.png"
+                },
+                {
+                    "delay": 50,
+                    "reference": "reference/webp-animation-4.png"
+                },
+                {
+                    "delay": 1000,
+                    "reference": "reference/webp-animation-5.png"
+                }
+            ],
+            "plays": 3,
+            "reference": "reference/webp-animation-1.png"
         },
         {
             "compare": "lossy",
@@ -285,10 +324,20 @@
         },
         {
             "compare": "lossy",
-            "description": "two frames: the first is shown until animations come (M12)",
+            "description": "two frames of 1/30 second (avifenc's default), looping",
             "file": "avif/sequence.avif",
-            "reference": "reference/pattern-rgb.png",
-            "warning": "first frame"
+            "frames": [
+                {
+                    "delay": 33,
+                    "reference": "reference/pattern-rgb.png"
+                },
+                {
+                    "delay": 33,
+                    "reference": "reference/pattern-rgb-180.png"
+                }
+            ],
+            "plays": 0,
+            "reference": "reference/pattern-rgb.png"
         },
         {
             "compare": "lossy",
@@ -403,13 +452,6 @@
             "reference": "reference/pattern-rgb.png"
         },
         {
-            "compare": "exact",
-            "description": "two frames: the first is shown until animations come (M12)",
-            "file": "jxl/animated.jxl",
-            "reference": "reference/pattern-rgb.png",
-            "warning": "first frame"
-        },
-        {
             "compare": "partial",
             "description": "progressive, cut in the last passes: the passes read are shown, with a warning",
             "file": "broken/jxl-truncated.jxl",
@@ -423,16 +465,47 @@
         },
         {
             "compare": "exact",
-            "description": "a still GIF",
-            "file": "qt/still.gif",
+            "description": "two frames, half a second each, looping",
+            "file": "jxl/animated.jxl",
+            "frames": [
+                {
+                    "delay": 500,
+                    "reference": "reference/pattern-rgb.png"
+                },
+                {
+                    "delay": 500,
+                    "reference": "reference/pattern-rgb-180.png"
+                }
+            ],
+            "plays": 0,
             "reference": "reference/pattern-rgb.png"
         },
         {
             "compare": "exact",
-            "description": "two frames: the first is shown until animations come (M12)",
-            "file": "qt/animated.gif",
-            "reference": "reference/pattern-rgb.png",
-            "warning": "first frame"
+            "description": "three frames of 100, 200 and 50 ms; played twice",
+            "file": "jxl/animation.jxl",
+            "frames": [
+                {
+                    "delay": 100,
+                    "reference": "reference/pattern-rgb.png"
+                },
+                {
+                    "delay": 200,
+                    "reference": "reference/pattern-rgb-180.png"
+                },
+                {
+                    "delay": 50,
+                    "reference": "reference/pattern-rgb.png"
+                }
+            ],
+            "plays": 2,
+            "reference": "reference/pattern-rgb.png"
+        },
+        {
+            "compare": "exact",
+            "description": "a still GIF",
+            "file": "qt/still.gif",
+            "reference": "reference/pattern-rgb.png"
         },
         {
             "compare": "exact",
@@ -522,6 +595,108 @@
             "description": "a TIFF header, then noise",
             "error": "corrupt",
             "file": "broken/tiff-corrupt.tif"
+        },
+        {
+            "compare": "exact",
+            "description": "two frames, half a second each, looping",
+            "file": "qt/animated.gif",
+            "frames": [
+                {
+                    "delay": 500,
+                    "reference": "reference/pattern-rgb.png"
+                },
+                {
+                    "delay": 500,
+                    "reference": "reference/pattern-rgb-180.png"
+                }
+            ],
+            "plays": 0,
+            "reference": "reference/pattern-rgb.png"
+        },
+        {
+            "compare": "exact",
+            "description": "five frames over part of the screen: transparency, the three disposal methods, delays from 0 to 1 second; looping",
+            "file": "qt/animation.gif",
+            "frames": [
+                {
+                    "delay": 100,
+                    "reference": "reference/qt-animation-1.png"
+                },
+                {
+                    "delay": 0,
+                    "reference": "reference/qt-animation-2.png"
+                },
+                {
+                    "delay": 20,
+                    "reference": "reference/qt-animation-3.png"
+                },
+                {
+                    "delay": 50,
+                    "reference": "reference/qt-animation-4.png"
+                },
+                {
+                    "delay": 1000,
+                    "reference": "reference/qt-animation-5.png"
+                }
+            ],
+            "plays": 0,
+            "reference": "reference/qt-animation-1.png"
+        },
+        {
+            "compare": "exact",
+            "description": "two frames, without the NETSCAPE2.0 extension: played once",
+            "file": "qt/animation-once.gif",
+            "frames": [
+                {
+                    "delay": 100,
+                    "reference": "reference/qt-animation-once-1.png"
+                },
+                {
+                    "delay": 100,
+                    "reference": "reference/qt-animation-once-2.png"
+                }
+            ],
+            "plays": 1,
+            "reference": "reference/qt-animation-once-1.png"
+        },
+        {
+            "compare": "exact",
+            "description": "two frames repeated twice after the first time: played three times",
+            "file": "qt/animation-loops.gif",
+            "frames": [
+                {
+                    "delay": 100,
+                    "reference": "reference/qt-animation-loops-1.png"
+                },
+                {
+                    "delay": 100,
+                    "reference": "reference/qt-animation-loops-2.png"
+                }
+            ],
+            "plays": 3,
+            "reference": "reference/qt-animation-loops-1.png"
+        },
+        {
+            "compare": "exact",
+            "description": "qt/animation.gif cut in the fourth frame: the three before it are whole",
+            "file": "broken/gif-animation-truncated.gif",
+            "frames": [
+                {
+                    "delay": 100,
+                    "reference": "reference/broken-gif-animation-truncated-1.png"
+                },
+                {
+                    "delay": 0,
+                    "reference": "reference/broken-gif-animation-truncated-2.png"
+                },
+                {
+                    "delay": 20,
+                    "reference": "reference/broken-gif-animation-truncated-3.png"
+                }
+            ],
+            "plays": 0,
+            "reference": "reference/broken-gif-animation-truncated-1.png",
+            "warning": "truncated"
         },
         {
             "description": "only the file type box of a HEIC file: this version does not decode HEIC",

@@ -6,6 +6,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSaveFile>
+#include <QTransform>
 
 namespace tsuzuku::test_images {
 
@@ -41,7 +42,8 @@ bool Generator::WriteReferences()
             return false;
         }
     }
-    return true;
+    return AddReference(TurnedReference(),
+                        MakePattern(PatternKind::Rgb).transformed(QTransform().rotate(180)));
 }
 
 bool Generator::AddExisting(const Case& test_case)
@@ -56,6 +58,69 @@ bool Generator::AddExisting(const Case& test_case)
 bool Generator::Add(const Case& test_case, const QByteArray& bytes)
 {
     return Add(test_case, bytes, true);
+}
+
+bool Generator::AddAnimation(const Case& test_case, const QByteArray& bytes,
+                             const QList<CaseFrame>& frames, int plays)
+{
+    if (!Add(test_case, bytes, true)) {
+        return false;
+    }
+    SetAnimation(frames, plays);
+    return true;
+}
+
+bool Generator::AddExistingAnimation(const Case& test_case, const QList<CaseFrame>& frames,
+                                     int plays)
+{
+    if (!AddExisting(test_case)) {
+        return false;
+    }
+    SetAnimation(frames, plays);
+    return true;
+}
+
+bool Generator::AddDrawnAnimation(Case test_case, const QByteArray& bytes,
+                                  const QList<QImage>& frames, const QList<int>& delays_ms,
+                                  int plays)
+{
+    QString name = test_case.file.left(test_case.file.lastIndexOf(QLatin1Char('.')));
+    name.replace(QLatin1Char('/'), QLatin1Char('-'));
+    QList<CaseFrame> listed;
+    for (qsizetype i = 0; i < frames.size(); ++i) {
+        const QString reference = QStringLiteral("reference/%1-%2.png").arg(name).arg(i + 1);
+        if (!AddReference(reference, frames.at(i))) {
+            return false;
+        }
+        listed.append({reference, delays_ms.at(i)});
+    }
+    test_case.reference = listed.first().reference;
+    return AddAnimation(test_case, bytes, listed, plays);
+}
+
+void Generator::SetAnimation(const QList<CaseFrame>& frames, int plays)
+{
+    QJsonArray list;
+    for (const CaseFrame& frame : frames) {
+        list.append(QJsonObject{{QStringLiteral("reference"), frame.reference},
+                                {QStringLiteral("delay"), frame.delay_ms}});
+    }
+    QJsonObject object = cases_.last().toObject();
+    object.insert(QStringLiteral("frames"), list);
+    object.insert(QStringLiteral("plays"), plays);
+    cases_.replace(cases_.size() - 1, object);
+}
+
+bool Generator::AddReference(const QString& relative, const QImage& image)
+{
+    QByteArray bytes;
+    QBuffer buffer(&bytes);
+    buffer.open(QIODevice::WriteOnly);
+    if (!image.save(&buffer, "PNG")) {
+        error_ = QStringLiteral("cannot encode %1").arg(relative);
+        return false;
+    }
+    return Write(relative, bytes);
 }
 
 bool Generator::Add(const Case& test_case, const QByteArray& bytes, bool write)

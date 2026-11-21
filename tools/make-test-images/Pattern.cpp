@@ -47,4 +47,17 @@ QImage MakePattern(PatternKind kind)
     return image;
 }
 
+QImage MakeSquare(int size, const QColor& color, int hole)
+{
+    QImage square(size, size, QImage::Format_ARGB32);
+    square.fill(color);
+    const int from = (size - hole) / 2;
+    for (int y = from; y < from + hole; ++y) {
+        for (int x = from; x < from + hole; ++x) {
+            square.setPixel(x, y, qRgba(0, 0, 0, 0));
+        }
+    }
+    return square;
+}
+
 }  // namespace tsuzuku::test_images

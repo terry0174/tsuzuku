@@ -157,9 +157,9 @@ bool AddAvifCases(Generator& generator)
         {{"avif/sequence.avif",
           rgb_reference,
           "lossy",
-          "first frame",
           {},
-          "two frames: the first is shown until animations come (M12)"},
+          {},
+          "two frames of 1/30 second (avifenc's default), looping"},
          {rgb, rgb.transformed(QTransform().rotate(180))},
          lossy},
     };
@@ -183,10 +183,18 @@ bool AddAvifCases(Generator& generator)
     const Case corrupt{"broken/avif-corrupt.avif",         {}, {}, {}, "corrupt",
                        "an AVIF file type box, then noise"};
 
+    // The frames of the sequence as decoded (M12): avifenc gives 30 frames a
+    // second, and the sequence loops forever.
+    const QList<CaseFrame> sequence{{rgb_reference, 33}, {Generator::TurnedReference(), 33}};
+    const auto is_sequence = [](const AvifCase& item) {
+        return item.frames.size() > 1;
+    };
+
     const QString avifenc = generator.GetAvifenc();
     if (avifenc.isEmpty()) {
         for (const AvifCase& item : items) {
-            if (!generator.AddExisting(item.test_case)) {
+            if (!(is_sequence(item) ? generator.AddExistingAnimation(item.test_case, sequence, 0)
+                                    : generator.AddExisting(item.test_case))) {
                 return false;
             }
         }
@@ -196,7 +204,9 @@ bool AddAvifCases(Generator& generator)
     for (const AvifCase& item : items) {
         QString error;
         const QByteArray bytes = Encode(avifenc, temp, item, &error);
-        if (bytes.isEmpty() || !generator.Add(item.test_case, bytes)) {
+        if (bytes.isEmpty() ||
+            !(is_sequence(item) ? generator.AddAnimation(item.test_case, bytes, sequence, 0)
+                                : generator.Add(item.test_case, bytes))) {
             return false;
         }
         if (first.isEmpty()) {

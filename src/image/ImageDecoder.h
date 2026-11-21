@@ -86,7 +86,7 @@ struct DecodedImage {
     QColorSpace declared_color_space;
     bool srgb = false;     // the decoder already produced sRGB (libjxl): skip the conversion
     int bit_depth = 8;     // of each channel in the file
-    int frame_count = 1;   // an animation shows its first frame until M12
+    int frame_count = 1;   // of an animation, whose other frames AnimationDecoder decodes
     QStringList warnings;  // for example a truncated file decoded in part
 };
 
@@ -103,8 +103,9 @@ public:
     // be read as this format.
     virtual std::optional<ImageInfo> ReadInfo(QByteArrayView data, DecodeError* error) const = 0;
 
-    // Decodes the image (the first frame of an animation). Images with more
-    // pixels than options.max_pixels are refused before memory is allocated.
+    // Decodes the image (the first frame of an animation: AnimationDecoder
+    // decodes the others, M12). Images with more pixels than
+    // options.max_pixels are refused before memory is allocated.
     virtual std::optional<DecodedImage> Decode(QByteArrayView data, const DecodeOptions& options,
                                                DecodeError* error) const = 0;
 };
