@@ -47,7 +47,7 @@ AnimationPlayer::AnimationPlayer(const ImageLoader& loader, TaskScheduler& sched
     frame_timer_.setTimerType(Qt::PreciseTimer);
     connect(&frame_timer_, &QTimer::timeout, this, &AnimationPlayer::Advance);
     indicator_timer_.setSingleShot(true);
-    connect(&indicator_timer_, &QTimer::timeout, this, &AnimationPlayer::UpdateIndicator);
+    connect(&indicator_timer_, &QTimer::timeout, this, &AnimationPlayer::OnIndicatorTimer);
 }
 
 AnimationPlayer::~AnimationPlayer()
@@ -292,7 +292,10 @@ void AnimationPlayer::SetManualClockForTesting(std::function<qint64()> now)
 
 qint64 AnimationPlayer::Now() const
 {
-    return manual_now_ ? manual_now_() : clock_.elapsed();
+    if (manual_now_) {
+        return manual_now_();
+    }
+    return clock_for_testing_ ? clock_for_testing_() : clock_.elapsed();
 }
 
 void AnimationPlayer::Advance()
@@ -857,9 +860,22 @@ void AnimationPlayer::StopWaiting()
 
 void AnimationPlayer::UpdateIndicator()
 {
-    const bool shown = waiting_since_ >= 0 && Now() - waiting_since_ >= kIndicatorDelayMs;
+    // Once shown, until the wait is over (StopWaiting()).
+    const bool waiting = waiting_since_ >= 0;
+    const bool shown = waiting && (indicator_ || Now() - waiting_since_ >= kIndicatorDelayMs);
     if (shown != indicator_) {
         indicator_ = shown;
+        emit IndicatorChanged();
+    }
+}
+
+void AnimationPlayer::OnIndicatorTimer()
+{
+    // Waited kIndicatorDelayMs by the timer: shown, whatever the clock says.
+    // Windows' coarse timers come up to about 15 ms before the steady clock
+    // has the time pass; it was then hidden all that wait (M12-09).
+    if (waiting_since_ >= 0 && !indicator_) {
+        indicator_ = true;
         emit IndicatorChanged();
     }
 }

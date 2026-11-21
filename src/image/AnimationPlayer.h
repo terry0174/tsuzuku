@@ -163,6 +163,9 @@ public:
     // steady clock; frames then advance by Advance() only, and the indicator
     // as Advance() finds it.
     void SetManualClockForTesting(std::function<qint64()> now);
+    // For tests: the time from now(), in milliseconds, in place of the
+    // steady clock, the timers running as they do.
+    void SetClockForTesting(std::function<qint64()> now) { clock_for_testing_ = std::move(now); }
     // Shows the next frame when the shown one's time is up (its timer calls
     // it); updates the indicator.
     void Advance();
@@ -240,6 +243,7 @@ private:
     void StartWaiting();
     void StopWaiting();
     void UpdateIndicator();
+    void OnIndicatorTimer();
     void UpdateBytes();
     void Reset();
     // Queues call to the player on its thread, unless it is gone by then.
@@ -303,6 +307,7 @@ private:
     QTimer indicator_timer_;
     QElapsedTimer clock_;
     std::function<qint64()> manual_now_;
+    std::function<qint64()> clock_for_testing_;
 
     double decode_ms_ = 0.0;
     double scale_ms_ = 0.0;

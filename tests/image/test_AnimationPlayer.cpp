@@ -1,4 +1,5 @@
 #include <QCoreApplication>
+#include <QElapsedTimer>
 #include <QRegularExpression>
 #include <QScopeGuard>
 #include <QSemaphore>
@@ -177,6 +178,7 @@ private slots:
     void open_independentFrameCannotBeDecoded_playsTheFramesBeforeIt();
     void nextFrame_afterStepsBackNotReady_showsNoFrameTheOtherWay();
     void framesAtOnceWithin_largeCanvases_areFewer();
+    void indicator_timerBeforeTheClockSaysSo_showsItAnyway();
 
 private:
     // A player of the test files with the manual clock now_.
@@ -1017,6 +1019,23 @@ void TestAnimationPlayer::framesAtOnceWithin_largeCanvases_areFewer()
     QCOMPARE(AnimationPlayer::FramesAtOnceWithin(8, QSize(4000, 4000)), 4);
     QCOMPARE(AnimationPlayer::FramesAtOnceWithin(8, QSize(10000, 10000)), 1);
     QCOMPARE(AnimationPlayer::FramesAtOnceWithin(1, QSize(64, 48)), 1);
+}
+
+void TestAnimationPlayer::indicator_timerBeforeTheClockSaysSo_showsItAnyway()
+{
+    // M12-09: Windows' coarse timers come up to about 15 ms before the
+    // steady clock has the time pass; the indicator showed only when the
+    // clock agreed, and that wait never again. Here a clock at half speed:
+    // its timer comes when the clock says 100 ms.
+    QElapsedTimer real;
+    real.start();
+    const auto player = std::make_unique<AnimationPlayer>(*loader_, *scheduler_);
+    player->SetClockForTesting([&real] { return 1000 + real.elapsed() / 2; });
+    const DecodeGate gate(*scheduler_);  // the frames wait
+    player->Open(PathOf(QStringLiteral("animation.gif")), 5, kCanvas, AsDecoded());
+    QCOMPARE(player->GetState(), AnimationPlayer::State::Buffering);
+    QTRY_VERIFY_WITH_TIMEOUT(player->IsIndicatorShown(), 3000);
+    QVERIFY(real.elapsed() >= AnimationPlayer::kIndicatorDelayMs - 20);
 }
 
 }  // namespace tsuzuku
