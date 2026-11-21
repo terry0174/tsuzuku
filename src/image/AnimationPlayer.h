@@ -84,6 +84,12 @@ public:
     // for a third of the processors, 1 to 4; never more than the decoding
     // threads.
     static int FramesAtOnceFor(int setting, int processors, int decode_threads);
+    // Each frame decoded at once has its whole canvas while it decodes, which
+    // the frames' memory does not count: together at most this much.
+    static constexpr qint64 kAtOnceBytes = qint64(256) << 20;
+    // Of count frames at once, as many as canvases of size fit in
+    // kAtOnceBytes; at least 1.
+    static int FramesAtOnceWithin(int count, QSize canvas);
 
     // Starts the animation of the page at path: frame_count frames (its
     // decoder may find fewer) on a canvas of size (upright), for target.
@@ -140,9 +146,13 @@ public:
     double GetWaitedMs() const { return waited_ms_; }
     // Frames decoded since it was opened: none when all came from the cache.
     int GetDecodedCount() const { return decoded_count_; }
-    // Whether its frames are decoded several at once (each on its own), as
-    // known once its file is open.
-    bool IsDecodingAtOnce() const { return independent_ && frames_at_once_ > 1; }
+    // How many of its frames are decoded at once: when each can be decoded on
+    // its own, as known once its file is open; else 1.
+    int GetFramesDecodedAtOnce() const
+    {
+        return independent_ ? FramesAtOnceWithin(frames_at_once_, size_) : 1;
+    }
+    bool IsDecodingAtOnce() const { return GetFramesDecodedAtOnce() > 1; }
     // The frames being decoded now.
     int GetDecodingCount() const
     {

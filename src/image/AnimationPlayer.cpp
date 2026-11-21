@@ -96,6 +96,12 @@ int AnimationPlayer::FramesAtOnceFor(int setting, int processors, int decode_thr
     return std::max(std::min(count, decode_threads), 1);
 }
 
+int AnimationPlayer::FramesAtOnceWithin(int count, QSize canvas)
+{
+    const qint64 bytes = std::max<qint64>(qint64(canvas.width()) * canvas.height() * 4, 1);
+    return static_cast<int>(std::clamp<qint64>(kAtOnceBytes / bytes, 1, std::max(count, 1)));
+}
+
 void AnimationPlayer::Open(const VfsPath& path, int frame_count, QSize size,
                            const FrameTarget& target, std::optional<KeptFrames> kept)
 {
@@ -389,7 +395,7 @@ void AnimationPlayer::OnOpened(int session, std::shared_ptr<AnimationDecoder> de
     if (independent_) {
         qCDebug(lcImage).noquote()
             << QStringLiteral("Animation frames decoded on their own, %1 at once: %2")
-                   .arg(frames_at_once_)
+                   .arg(GetFramesDecodedAtOnce())
                    .arg(path_.ToDisplayString());
     }
     frame_count_ = std::max(decoder_->GetFrameCount(), 1);
@@ -460,8 +466,9 @@ void AnimationPlayer::DecodeAlone()
         wanted.append(shown_index_);
     }
     wanted.append(Ahead(keep_all_ ? frame_count_ : StreamWindow()));
+    const int at_once = GetFramesDecodedAtOnce();
     for (const int index : std::as_const(wanted)) {
-        if (static_cast<int>(decoding_at_.size()) >= frames_at_once_) {
+        if (static_cast<int>(decoding_at_.size()) >= at_once) {
             return;
         }
         if (!frames_.contains(index) && !decoding_at_.contains(index)) {

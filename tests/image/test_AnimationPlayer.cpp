@@ -176,6 +176,7 @@ private slots:
     void previousFrame_heldWhileFramesDecode_showsThoseOnTheWay();
     void open_independentFrameCannotBeDecoded_playsTheFramesBeforeIt();
     void nextFrame_afterStepsBackNotReady_showsNoFrameTheOtherWay();
+    void framesAtOnceWithin_largeCanvases_areFewer();
 
 private:
     // A player of the test files with the manual clock now_.
@@ -1005,6 +1006,17 @@ void TestAnimationPlayer::nextFrame_afterStepsBackNotReady_showsNoFrameTheOtherW
     for (const int index : std::as_const(shown)) {
         QVERIFY2(index == 4 || index == 3, qPrintable(QString::number(index)));
     }
+}
+
+void TestAnimationPlayer::framesAtOnceWithin_largeCanvases_areFewer()
+{
+    // Code review: each frame decoded at once has its whole canvas while it
+    // decodes, which the page cache does not count: together at most
+    // 256 MB, and at least one frame.
+    QCOMPARE(AnimationPlayer::FramesAtOnceWithin(4, QSize(1552, 1040)), 4);
+    QCOMPARE(AnimationPlayer::FramesAtOnceWithin(8, QSize(4000, 4000)), 4);
+    QCOMPARE(AnimationPlayer::FramesAtOnceWithin(8, QSize(10000, 10000)), 1);
+    QCOMPARE(AnimationPlayer::FramesAtOnceWithin(1, QSize(64, 48)), 1);
 }
 
 }  // namespace tsuzuku
