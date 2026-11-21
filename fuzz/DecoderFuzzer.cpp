@@ -1,7 +1,9 @@
 // A decoder, chosen by TSUZUKU_FUZZ_FORMAT (an ImageFormat value), with what
 // ImageLoader does after it: the colour conversion and the orientation; then
-// the same input decoded for a thumbnail.
+// the same input decoded for a thumbnail; then the frames of an animation, as
+// AnimationDecoder reads them (M12).
 
+#include <memory>
 #include <optional>
 #include <utility>
 
@@ -29,5 +31,25 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
     // box varies with the input, so that every scaling factor is reached.
     const int side = 1 + (size > 0 ? data[size - 1] : 0);
     decoder->Decode(input, DecodeOptions{4'000'000, QSize(side, side)}, &error);
+    // The frames of an animation (GIF, WebP, AVIF, JPEG XL; the other formats
+    // have none): a few, converted as the first is, then the first again.
+    if (std::unique_ptr<FrameReader> frames =
+            decoder->OpenFrames(input, DecodeOptions{4'000'000, std::nullopt}, &error)) {
+        frames->GetFrameCount();
+        frames->GetPlays();
+        for (int i = 0; i < 32; ++i) {
+            std::optional<DecodedFrame> frame = frames->Next(&error);
+            if (!frame) {
+                break;
+            }
+            const ColorConversion colors =
+                ConvertToSrgb(std::move(frame->image.image), frame->image.icc_profile,
+                              frame->image.declared_color_space);
+            ApplyOrientation(colors.image, frame->image.orientation);
+        }
+        if (frames->Rewind(&error)) {
+            frames->Next(&error);
+        }
+    }
     return 0;
 }
