@@ -1,5 +1,7 @@
 #include "core/Settings.h"
 
+#include "core/AnimationSpeed.h"
+
 #include <algorithm>
 #include <cmath>
 #include <initializer_list>
@@ -40,6 +42,9 @@ const QString kAutoHideBottomBar = QStringLiteral("viewer.preview_mode.auto_hide
 const QString kPreviewDisplayMode = QStringLiteral("viewer.preview_mode.display_mode");
 const QString kAtLastPage = QStringLiteral("viewer.preview_mode.at_last_page");
 const QString kPreviewInterpolation = QStringLiteral("viewer.preview_mode.interpolation");
+const QString kPreviewAnimationAutoplay = QStringLiteral("viewer.preview_mode.animation_autoplay");
+const QString kPreviewAnimationLoop = QStringLiteral("viewer.preview_mode.animation_loop");
+const QString kPreviewAnimationSpeed = QStringLiteral("viewer.preview_mode.animation_speed");
 const QString kReadingDirection = QStringLiteral("viewer.reading_direction");
 const QString kPreviewWheel = QStringLiteral("mouse.preview_wheel");
 const QString kPreviewClickToTurn = QStringLiteral("mouse.preview_click_to_turn");
@@ -207,6 +212,12 @@ bool IsInterpolation(const QJsonValue& value)
     return IsOneOf(value, {"auto", "nearest", "bilinear", "bicubic", "lanczos"});
 }
 
+bool IsAnimationSpeed(const QJsonValue& value)
+{
+    return value.isDouble() && std::find(kAnimationSpeeds.begin(), kAnimationSpeeds.end(),
+                                         value.toDouble()) != kAnimationSpeeds.end();
+}
+
 bool IsReadingDirection(const QJsonValue& value)
 {
     return IsOneOf(value, {"right_to_left", "left_to_right"});
@@ -268,6 +279,9 @@ const QList<KnownKey>& KnownKeys()
         {kPreviewDisplayMode, QStringLiteral("fit_window"), IsDisplayMode},
         {kAtLastPage, QStringLiteral("next_folder"), IsAtLastPage},
         {kPreviewInterpolation, QStringLiteral("auto"), IsInterpolation},
+        {kPreviewAnimationAutoplay, true, IsBool},
+        {kPreviewAnimationLoop, true, IsBool},
+        {kPreviewAnimationSpeed, 1.0, IsAnimationSpeed},
         {kReadingDirection, QStringLiteral("right_to_left"), IsReadingDirection},
         {kPreviewWheel, QStringLiteral("turn_page"), IsPreviewWheel},
         {kPreviewClickToTurn, true, IsBool},
@@ -726,6 +740,38 @@ void Settings::SetPreviewInterpolation(Interpolation interpolation)
             SetValueAt(root_, kPreviewInterpolation, QLatin1String(name));
         }
     }
+}
+
+bool Settings::GetPreviewAnimationAutoplay() const
+{
+    return ValidValue(root_, kPreviewAnimationAutoplay).toBool();
+}
+
+void Settings::SetPreviewAnimationAutoplay(bool autoplay)
+{
+    SetValueAt(root_, kPreviewAnimationAutoplay, autoplay);
+}
+
+bool Settings::GetPreviewAnimationLoop() const
+{
+    return ValidValue(root_, kPreviewAnimationLoop).toBool();
+}
+
+void Settings::SetPreviewAnimationLoop(bool loop)
+{
+    SetValueAt(root_, kPreviewAnimationLoop, loop);
+}
+
+double Settings::GetPreviewAnimationSpeed() const
+{
+    return ValidValue(root_, kPreviewAnimationSpeed).toDouble();
+}
+
+void Settings::SetPreviewAnimationSpeed(double speed)
+{
+    // One of the speeds: the nearest one up otherwise.
+    SetValueAt(root_, kPreviewAnimationSpeed,
+               IsAnimationSpeed(speed) ? speed : StepAnimationSpeed(speed, 1));
 }
 
 ReadingDirection Settings::GetReadingDirection() const

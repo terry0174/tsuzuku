@@ -140,6 +140,18 @@ public:
     Interpolation GetPreviewInterpolation() const;
     void SetPreviewInterpolation(Interpolation interpolation);
 
+    // viewer.preview_mode.animation_autoplay, animation_loop: whether
+    // animations play when shown, and play on after their last frame
+    // whatever the file says (else they end on it); both default true.
+    // animation_speed: how fast they play, one of kAnimationSpeeds, default 1
+    // (docs/milestones/M12-animation.md).
+    bool GetPreviewAnimationAutoplay() const;
+    void SetPreviewAnimationAutoplay(bool autoplay);
+    bool GetPreviewAnimationLoop() const;
+    void SetPreviewAnimationLoop(bool loop);
+    double GetPreviewAnimationSpeed() const;
+    void SetPreviewAnimationSpeed(double speed);
+
     // viewer.reading_direction: which way the pages go, "right_to_left" (the
     // default) or "left_to_right"; the order of the content, not of the keys
     ReadingDirection GetReadingDirection() const;

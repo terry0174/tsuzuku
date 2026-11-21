@@ -65,6 +65,12 @@ constexpr DefaultShortcut kDefaults[] = {
     {KeyContext::PreviewMode, KeyAction::SwitchDisplayMode, "M"},
     {KeyContext::PreviewMode, KeyAction::SwitchInterpolation, "I"},
     {KeyContext::PreviewMode, KeyAction::ToggleControlBars, "Tab"},
+    // The animation (M12): keys free here and globally.
+    {KeyContext::PreviewMode, KeyAction::ToggleAnimation, "P"},
+    {KeyContext::PreviewMode, KeyAction::NextFrame, "."},
+    {KeyContext::PreviewMode, KeyAction::PreviousFrame, ","},
+    {KeyContext::PreviewMode, KeyAction::SpeedUpAnimation, "]"},
+    {KeyContext::PreviewMode, KeyAction::SlowDownAnimation, "["},
 
     {KeyContext::ThumbnailMode, KeyAction::SelectNext, "Right"},
     {KeyContext::ThumbnailMode, KeyAction::SelectPrevious, "Left"},

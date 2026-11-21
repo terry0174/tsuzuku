@@ -8,6 +8,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 
+#include "core/AnimationSpeed.h"
 #include "core/Settings.h"
 
 namespace tsuzuku {
@@ -24,6 +25,10 @@ private slots:
     void setPreviewInterpolation_eachValue_isSavedByItsName_data();
     void setPreviewInterpolation_eachValue_isSavedByItsName();
     void load_previewInterpolationInvalid_usesAuto();
+    void setPreviewAnimation_values_areSavedAndReadBack();
+    void load_animationSpeedNotOneOfTheSpeeds_usesOne_data();
+    void load_animationSpeedNotOneOfTheSpeeds_usesOne();
+    void stepAnimationSpeed_steps_goThroughTheSpeedsAndStopAtTheEnds();
     void save_writesEveryKnownKey();
     void load_archiveInvalidValues_useDefaults();
     void setFallbackFilenameEncoding_eachValue_isSavedByItsName_data();
@@ -123,6 +128,9 @@ void TestSettings::load_missingFile_usesDefaults()
     QCOMPARE(settings.GetPreviewDisplayMode(), DisplayMode::FitWindow);
     QCOMPARE(settings.GetAtLastPage(), AtLastPage::NextFolder);
     QCOMPARE(settings.GetPreviewInterpolation(), Interpolation::Auto);
+    QVERIFY(settings.GetPreviewAnimationAutoplay());  // M12
+    QVERIFY(settings.GetPreviewAnimationLoop());
+    QCOMPARE(settings.GetPreviewAnimationSpeed(), 1.0);
     QCOMPARE(settings.GetReadingDirection(), ReadingDirection::RightToLeft);
     QVERIFY(!settings.GetPreviewWheelZooms());  // it turns the pages
     QVERIFY(settings.GetPreviewClickToTurn());
@@ -226,6 +234,70 @@ void TestSettings::setPreviewInterpolation_eachValue_isSavedByItsName()
     const Settings::LoadResult result = settings.Load();
     QVERIFY2(result.warnings.isEmpty(), qPrintable(result.warnings.join(QLatin1Char('\n'))));
     QCOMPARE(settings.GetPreviewInterpolation(), static_cast<Interpolation>(value));
+}
+
+void TestSettings::setPreviewAnimation_values_areSavedAndReadBack()
+{
+    // viewer.preview_mode.animation_autoplay, animation_loop and
+    // animation_speed (M12), named as in project_plan.
+    {
+        Settings settings(SettingsPath());
+        settings.Load();
+        settings.SetPreviewAnimationAutoplay(false);
+        settings.SetPreviewAnimationLoop(false);
+        settings.SetPreviewAnimationSpeed(1.5);
+        QVERIFY(settings.Save());
+    }
+    const QJsonObject preview = ReadSettingsFile()
+                                    .value(QStringLiteral("viewer"))
+                                    .toObject()
+                                    .value(QStringLiteral("preview_mode"))
+                                    .toObject();
+    QCOMPARE(preview.value(QStringLiteral("animation_autoplay")), QJsonValue(false));
+    QCOMPARE(preview.value(QStringLiteral("animation_loop")), QJsonValue(false));
+    QCOMPARE(preview.value(QStringLiteral("animation_speed")).toDouble(), 1.5);
+    Settings settings(SettingsPath());
+    settings.Load();
+    QVERIFY(!settings.GetPreviewAnimationAutoplay());
+    QVERIFY(!settings.GetPreviewAnimationLoop());
+    QCOMPARE(settings.GetPreviewAnimationSpeed(), 1.5);
+}
+
+void TestSettings::load_animationSpeedNotOneOfTheSpeeds_usesOne_data()
+{
+    QTest::addColumn<QByteArray>("json");
+    QTest::newRow("3") << QByteArray(
+        R"({ "viewer": { "preview_mode": { "animation_speed": 3 } } })");
+    QTest::newRow("0") << QByteArray(
+        R"({ "viewer": { "preview_mode": { "animation_speed": 0 } } })");
+    QTest::newRow("text") << QByteArray(
+        R"({ "viewer": { "preview_mode": { "animation_speed": "2" } } })");
+}
+
+void TestSettings::load_animationSpeedNotOneOfTheSpeeds_usesOne()
+{
+    QFETCH(QByteArray, json);
+    WriteSettingsFile(json.constData());
+    Settings settings(SettingsPath());
+    const Settings::LoadResult result = settings.Load();
+    QCOMPARE(settings.GetPreviewAnimationSpeed(), 1.0);
+    QCOMPARE(result.warnings.size(), 1);
+    QVERIFY2(result.warnings.constFirst().contains(
+                 QStringLiteral("viewer.preview_mode.animation_speed")),
+             qPrintable(result.warnings.constFirst()));
+}
+
+void TestSettings::stepAnimationSpeed_steps_goThroughTheSpeedsAndStopAtTheEnds()
+{
+    // ] and [ (docs/milestones/M12-animation.md, 播放速度).
+    QCOMPARE(StepAnimationSpeed(1.0, 1), 1.5);
+    QCOMPARE(StepAnimationSpeed(1.0, -1), 0.75);
+    QCOMPARE(StepAnimationSpeed(2.0, 1), 4.0);
+    QCOMPARE(StepAnimationSpeed(4.0, 1), 4.0);
+    QCOMPARE(StepAnimationSpeed(0.25, -1), 0.25);
+    QCOMPARE(StepAnimationSpeed(3.0, 1), 4.0);  // between two: the next one up
+    QCOMPARE(StepAnimationSpeed(3.0, -1), 2.0);
+    QCOMPARE(kAnimationSpeeds.size(), std::size_t{7});
 }
 
 void TestSettings::load_previewInterpolationInvalid_usesAuto()

@@ -334,7 +334,7 @@ M7 暫定播放／暫停在工具列、影格在狀態列（M7 圖 10）；負�
 - [x] 4. **`AnimationPlayer`**：換格、自動播放、循環、逐格、播放速度、緩衝（開始前與跟不上時）、全部保留與邊播邊解碼、背景的工作（要加的測試：`test_AnimationPlayer`）
 - [x] 5. **頁面快取存放影格**：影格算進用量、擠掉的順序、全部保留或邊播邊解碼的判斷（要加的測試：`test_ImageCache`、`test_AnimationPlayer`）
 - [x] 6. **預覽模式的播放**：繪製目前的影格（縮放、旋轉、內插演算法、手動放大）、載入中的圖樣、翻頁與回到縮圖模式時停止、最小化時暫停、翻回看過的動畫從快取播放（要加的測試：`test_PreviewPanel`）
-- [ ] 7. **設定與快速鍵**：`animation_autoplay`、`animation_loop`、`animation_speed`；五個新的動作與預設快速鍵（要加與要改的測試：`test_Settings`、`test_KeyboardShortcutManager`）
+- [x] 7. **設定與快速鍵**：`animation_autoplay`、`animation_loop`、`animation_speed`；五個新的動作與預設快速鍵（要加與要改的測試：`test_Settings`、`test_KeyboardShortcutManager`）
 - [ ] 8. **介面**：工具列、狀態列（影格與速度）、「檢視 → 動畫」（含播放速度）、右鍵選單、toast、設定的預覽頁簽、快速鍵頁簽（要加與要改的測試：`test_MainWindow`、`test_SettingsDialog`）
 - [ ] 9. **除錯覆蓋層、記錄檔與圖片資訊**（要加的測試：`test_DebugOverlay`、`test_ImageInfoDialog`）
 - [ ] 10. **解碼檢查工具與量測**：`--frames`（要加的測試：`test_DecodeCheck`）；以 Release 量測，寫進「實作時的決定」
@@ -466,6 +466,11 @@ M7 暫定播放／暫停在工具列、影格在狀態列（M7 圖 10）；負�
    - 載入中的圖樣：`BufferingIndicator`，在檢視區的左下角，距邊 12 像素（與 toast 相同），toast 的底色與邊框，三分之四圈的圓弧轉動；點擊會穿過它（照樣翻頁）
    - 最小化：檢視區所在的視窗最小化時暫停，恢復時繼續播放。回到縮圖模式時停止（`Clear()`），影格留在快取
    - test_PreviewPanel 加上 9 項；另外加一個資料夾放動畫，既有測試的資料夾不變
+7. **設定與快速鍵**（工作項目 7）：
+   - 三個設定：`animation_autoplay`、`animation_loop`（預設都是 true）、`animation_speed`（0.25、0.5、0.75、1、1.5、2、4，預設 1）。不是這幾個值的，改用 1 並寫入記錄檔
+   - 播放速度的選項放在 `core/AnimationSpeed.h`，設定、選單、]、[ 共用。]、[ 依序加快、減慢，到兩端就不動；目前的速度不在選項中時（例如手改設定檔），加快到上一個、減慢到下一個
+   - `KeyAction` 加上五個動作，設定檔中的名稱與 project_plan 相同（`toggle_animation`、`next_frame`、`previous_frame`、`speed_up_animation`、`slow_down_animation`）；預設快速鍵 P、.、,、]、[
+   - 改了既有的測試：`test_KeyboardShortcutManager` 的 `defaults_noSettings_followProjectPlan`，預覽模式的預設快速鍵由 22 個改為 27 個；`test_Settings` 的 `load_missingFile_usesDefaults` 加上三個預設值的檢查
 
 ## 驗收說明
 

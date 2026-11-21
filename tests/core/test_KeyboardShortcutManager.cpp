@@ -15,6 +15,7 @@ private slots:
     void defaults_noSettings_followProjectPlan();
     void defaults_fileManagement_followExplorer();
     void defaults_newFolder_followsExplorer();
+    void defaults_animation_playStepAndSpeed();
     void defaults_everyContext_haveNoConflicts();
     void names_toAndFromText_roundTrip();
     void getConflicts_sameContext_isReported();
@@ -94,10 +95,34 @@ void TestKeyboardShortcutManager::defaults_noSettings_followProjectPlan()
     QCOMPARE(manager.GetShortcut(KeyContext::ReadingMode, KeyAction::GoToPage), Keys("Ctrl+G"));
     // M10-03: the new folder (Ctrl+Shift+N) too.
     QCOMPARE(manager.GetAllShortcuts(KeyContext::Global).size(), std::size_t{25});
-    // M7 (project_plan v2.26): Space, Shift+Space, Down, Up and Tab too.
-    QCOMPARE(manager.GetAllShortcuts(KeyContext::PreviewMode).size(), std::size_t{22});
+    // M7 (project_plan v2.26): Space, Shift+Space, Down, Up and Tab too; M12
+    // the five of the animations.
+    QCOMPARE(manager.GetAllShortcuts(KeyContext::PreviewMode).size(), std::size_t{27});
     QCOMPARE(manager.GetAllShortcuts(KeyContext::ThumbnailMode).size(), std::size_t{10});
     QCOMPARE(manager.GetAllShortcuts(KeyContext::ReadingMode).size(), std::size_t{10});
+}
+
+void TestKeyboardShortcutManager::defaults_animation_playStepAndSpeed()
+{
+    // M12 (docs/milestones/M12-animation.md, 介面): P, the period and the
+    // comma, the brackets; keys free in the preview mode and globally.
+    const KeyboardShortcutManager manager;
+    const auto shortcut = [&manager](KeyAction action) {
+        return manager.GetShortcut(KeyContext::PreviewMode, action);
+    };
+    QCOMPARE(shortcut(KeyAction::ToggleAnimation), QKeySequence(Qt::Key_P));
+    QCOMPARE(shortcut(KeyAction::NextFrame), QKeySequence(Qt::Key_Period));
+    QCOMPARE(shortcut(KeyAction::PreviousFrame), QKeySequence(Qt::Key_Comma));
+    QCOMPARE(shortcut(KeyAction::SpeedUpAnimation), QKeySequence(Qt::Key_BracketRight));
+    QCOMPARE(shortcut(KeyAction::SlowDownAnimation), QKeySequence(Qt::Key_BracketLeft));
+    for (const KeyAction action :
+         {KeyAction::ToggleAnimation, KeyAction::NextFrame, KeyAction::PreviousFrame,
+          KeyAction::SpeedUpAnimation, KeyAction::SlowDownAnimation}) {
+        QCOMPARE(manager.GetConflicts(KeyContext::PreviewMode, shortcut(action), action).size(), 0);
+    }
+    QCOMPARE(KeyActionName(KeyAction::ToggleAnimation), QStringLiteral("toggle_animation"));
+    QCOMPARE(KeyActionName(KeyAction::SpeedUpAnimation), QStringLiteral("speed_up_animation"));
+    QCOMPARE(KeyActionFromName(QStringLiteral("previous_frame")), KeyAction::PreviousFrame);
 }
 
 void TestKeyboardShortcutManager::defaults_newFolder_followsExplorer()
