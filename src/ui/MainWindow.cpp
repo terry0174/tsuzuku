@@ -462,6 +462,10 @@ void MainWindow::changeEvent(QEvent* event)
     if (event->type() == QEvent::FontChange && toolbar_ != nullptr) {
         UpdateToolBarIconSize();
     }
+    if (event->type() == QEvent::FontChange && animation_frame_ != nullptr) {
+        animation_widest_.clear();  // measured again in the new font
+        UpdateAnimationStatus();
+    }
     if (event->type() == QEvent::WindowStateChange && full_screen_ != nullptr) {
         full_screen_->setChecked(isFullScreen());
     }
@@ -1181,9 +1185,13 @@ void MainWindow::UpdateAnimationStatus()
     };
     animation_frame_->setText(text(player.GetFrameIndex() + 1));
     // As wide as with the largest number: the name beside it stays still
-    // while it plays.
-    animation_frame_->setMinimumWidth(
-        animation_frame_->fontMetrics().horizontalAdvance(text(count)));
+    // while it plays. Measured again only when that text changes, not for
+    // each frame (code review).
+    if (const QString widest = text(count); widest != animation_widest_) {
+        animation_widest_ = widest;
+        animation_frame_->setMinimumWidth(
+            animation_frame_->fontMetrics().horizontalAdvance(widest));
+    }
 }
 
 void MainWindow::ShowPageNumber(int index)

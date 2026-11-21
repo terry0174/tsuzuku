@@ -343,6 +343,7 @@ private:
     QToolButton* page_number_ = nullptr;
     ElidedLabel* page_name_ = nullptr;
     QLabel* animation_frame_ = nullptr;
+    QString animation_widest_;  // the text animation_frame_'s width is for
     QLabel* zoom_ = nullptr;
 
     ControlBar top_bar_;
