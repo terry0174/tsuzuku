@@ -141,6 +141,10 @@ tsuzuku_add_test(test_AnimationDecoder
     SOURCES image/test_AnimationDecoder.cpp image/DecoderTestSupport.h image/ImageCompare.h image/TestImages.h
     LIBRARIES tsuzuku_core
 )
+tsuzuku_add_test(test_AnimationPlayer
+    SOURCES image/test_AnimationPlayer.cpp image/TestImages.h vfs/FakeBackend.h
+    LIBRARIES tsuzuku_core
+)
 tsuzuku_add_test(test_ImageLoader
     SOURCES image/test_ImageLoader.cpp image/DecoderTestSupport.h image/ImageCompare.h image/TestImages.h
     LIBRARIES tsuzuku_core

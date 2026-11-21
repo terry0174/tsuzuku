@@ -1,0 +1,562 @@
+#include <QCoreApplication>
+#include <QRegularExpression>
+#include <QSemaphore>
+#include <QSignalSpy>
+#include <QTest>
+
+#include <memory>
+#include <optional>
+
+#include "../vfs/FakeBackend.h"
+#include "TestImages.h"
+#include "image/AnimationPlayer.h"
+#include "image/ImageLoader.h"
+#include "utils/TaskScheduler.h"
+#include "vfs/Vfs.h"
+
+namespace tsuzuku {
+
+namespace {
+
+constexpr int kTimeoutMs = 10000;
+const QString kFolder = QStringLiteral("D:/manga");
+const QSize kCanvas(64, 48);
+// One frame of the test animations as decoded: 64 x 48, 4 bytes a pixel.
+constexpr qint64 kFrameBytes = 64 * 48 * 4;
+
+VfsPath PathOf(const QString& name)
+{
+    return VfsPath{JoinPath(kFolder, name), QString()};
+}
+
+// Frames drawn as decoded, upright.
+FrameTarget AsDecoded()
+{
+    return FrameTarget{};
+}
+
+FrameTarget ScaledTo(QSize size, int quarter_turns = 0)
+{
+    FrameTarget target;
+    target.size = size;
+    target.quarter_turns = quarter_turns;
+    return target;
+}
+
+// Holds every decoding thread of scheduler until released: the frames wait.
+class DecodeGate {
+public:
+    explicit DecodeGate(TaskScheduler& scheduler)
+        : count_(scheduler.GetThreadCount(TaskScheduler::Lane::Decode))
+    {
+        for (int i = 0; i < count_; ++i) {
+            scheduler.Submit(TaskScheduler::Lane::Decode, TaskScheduler::Priority::Current,
+                             [this](const TaskToken&) {
+                                 started_.release();
+                                 gate_.tryAcquire(1, kTimeoutMs);
+                             });
+        }
+        started_.tryAcquire(count_, kTimeoutMs);
+    }
+    ~DecodeGate() { Release(); }
+    void Release()
+    {
+        if (!released_) {
+            released_ = true;
+            gate_.release(count_);
+        }
+    }
+
+private:
+    const int count_;
+    bool released_ = false;
+    QSemaphore started_;
+    QSemaphore gate_;
+};
+
+}  // namespace
+
+class TestAnimationPlayer : public QObject {
+    Q_OBJECT
+
+private slots:
+    void init();
+    void cleanup();
+
+    void displayMs_shortDelays_areShownLonger();
+    void open_autoplay_buffersThenPlaysTheFirstFrame();
+    void advance_eachFrame_isShownForItsTime();
+    void advance_beforeTheTimeIsUp_staysOnTheFrame();
+    void advance_withoutLooping_endsOnTheLastFrame();
+    void play_afterTheEnd_startsAgainFromTheFirstFrame();
+    void setSpeed_twice_showsTheFramesHalfAsLong();
+    void pause_thenPlay_showsTheFrameForItsTimeAgain();
+    void nextFrame_whilePlaying_pausesOnTheNext();
+    void previousFrame_atTheFirst_goesToTheLast();
+    void open_withoutAutoplay_readsNothingUntilPlayed();
+    void open_framesLate_waitsWithTheIndicatorAfterAWhile();
+    void advance_frameLate_waitsForAllFramesWhenTheyFit();
+    void open_framesFit_keepsThemAll();
+    void open_framesDoNotFit_keepsOnlyTheNextOnes();
+    void close_framesFit_givesThemBack();
+    void close_framesDoNotFit_givesNothing();
+    void open_keptFramesForTheTarget_playsWithoutReading();
+    void open_keptFramesForAnotherTarget_decodesAgain();
+    void setTarget_framesFromThenOn_arePreparedForIt();
+    void open_turnedTarget_framesAreTurned();
+    void open_truncatedGif_playsTheWholeFrames();
+    void open_unreadableFile_staysOnThePage();
+
+private:
+    // A player of the test files with the manual clock now_.
+    std::unique_ptr<AnimationPlayer> MakePlayer(bool autoplay = true);
+    // Waits until the player plays (enough frames ready).
+    bool WaitPlaying(AnimationPlayer& player);
+    // Waits until the decoding is idle and its results are in.
+    bool WaitIdle();
+
+    std::unique_ptr<FakeBackend> backend_;
+    std::unique_ptr<Vfs> vfs_;
+    std::unique_ptr<ImageLoader> loader_;
+    std::unique_ptr<TaskScheduler> scheduler_;
+    qint64 now_ = 0;
+};
+
+void TestAnimationPlayer::init()
+{
+    backend_ = std::make_unique<FakeBackend>();
+    vfs_ = std::make_unique<Vfs>(*backend_);
+    loader_ = std::make_unique<ImageLoader>(*vfs_);
+    scheduler_ = std::make_unique<TaskScheduler>(2);
+    now_ = 0;
+    const auto add = [this](const QString& name, const QString& test_image) {
+        backend_->AddFile(JoinPath(kFolder, name), ReadTestImage(test_image));
+    };
+    // Five frames of 100, 0, 20, 50 and 1000 ms: 100, 100, 20, 50, 1000 shown.
+    add(QStringLiteral("animation.gif"), QStringLiteral("qt/animation.gif"));
+    add(QStringLiteral("animation.webp"), QStringLiteral("webp/animation.webp"));
+    add(QStringLiteral("truncated.gif"), QStringLiteral("broken/gif-animation-truncated.gif"));
+    add(QStringLiteral("corrupt.gif"), QStringLiteral("broken/gif-corrupt.gif"));
+}
+
+void TestAnimationPlayer::cleanup()
+{
+    scheduler_.reset();  // the tasks use the loader
+    loader_.reset();
+    vfs_.reset();
+    backend_.reset();
+}
+
+std::unique_ptr<AnimationPlayer> TestAnimationPlayer::MakePlayer(bool autoplay)
+{
+    auto player = std::make_unique<AnimationPlayer>(*loader_, *scheduler_);
+    player->SetManualClockForTesting([this] { return now_; });
+    player->SetAutoplay(autoplay);
+    return player;
+}
+
+bool TestAnimationPlayer::WaitPlaying(AnimationPlayer& player)
+{
+    return QTest::qWaitFor(
+        [&player] { return player.GetState() == AnimationPlayer::State::Playing; }, kTimeoutMs);
+}
+
+bool TestAnimationPlayer::WaitIdle()
+{
+    // Each frame decoded asks for the next: until none is asked for.
+    for (int i = 0; i < 100; ++i) {
+        if (!scheduler_->WaitForIdle(kTimeoutMs)) {
+            return false;
+        }
+        QCoreApplication::sendPostedEvents();
+        if (scheduler_->WaitForIdle(0)) {
+            QCoreApplication::sendPostedEvents();
+            return true;
+        }
+    }
+    return false;
+}
+
+void TestAnimationPlayer::displayMs_shortDelays_areShownLonger()
+{
+    // 10 ms or less: 100 ms, as browsers show them; then the speed.
+    QCOMPARE(AnimationPlayer::DisplayMs(0, 1.0), 100);
+    QCOMPARE(AnimationPlayer::DisplayMs(10, 1.0), 100);
+    QCOMPARE(AnimationPlayer::DisplayMs(11, 1.0), 11);
+    QCOMPARE(AnimationPlayer::DisplayMs(1000, 1.0), 1000);
+    QCOMPARE(AnimationPlayer::DisplayMs(100, 2.0), 50);
+    QCOMPARE(AnimationPlayer::DisplayMs(100, 0.25), 400);
+    QCOMPARE(AnimationPlayer::DisplayMs(0, 4.0), 25);
+    QCOMPARE(AnimationPlayer::DisplayMs(1, 4.0), 25);
+}
+
+void TestAnimationPlayer::open_autoplay_buffersThenPlaysTheFirstFrame()
+{
+    // It waits for frames to show for a second first: here all five
+    // (1270 ms); then the first frame shows for its 100 ms.
+    const auto player = MakePlayer();
+    QSignalSpy frames(player.get(), &AnimationPlayer::FrameChanged);
+    player->Open(PathOf(QStringLiteral("animation.gif")), 5, kCanvas, AsDecoded());
+    QCOMPARE(player->GetState(), AnimationPlayer::State::Buffering);
+    QVERIFY(player->GetShownFrame() == nullptr);  // the page's image meanwhile
+    QVERIFY(WaitPlaying(*player));
+    QCOMPARE(player->GetReadyCount(), 5);
+    QCOMPARE(player->GetFrameIndex(), 0);
+    QVERIFY(player->GetShownFrame() != nullptr);
+    QCOMPARE(player->GetShownFrame()->image.size(), kCanvas);
+    QCOMPARE(player->GetDueMs(), now_ + 100);
+    QCOMPARE(frames.count(), 1);
+}
+
+void TestAnimationPlayer::advance_eachFrame_isShownForItsTime()
+{
+    // 100, 0 (shown 100), 20, 50 and 1000 ms, then the first again (looping).
+    const auto player = MakePlayer();
+    player->Open(PathOf(QStringLiteral("animation.gif")), 5, kCanvas, AsDecoded());
+    QVERIFY(WaitPlaying(*player));
+    const QList<std::pair<int, int>> expected{{1, 100}, {2, 20}, {3, 50}, {4, 1000}, {0, 100}};
+    for (const auto& [index, shown_ms] : expected) {
+        now_ = player->GetDueMs();
+        player->Advance();
+        QCOMPARE(player->GetFrameIndex(), index);
+        QCOMPARE(player->GetDueMs(), now_ + shown_ms);
+    }
+    QCOMPARE(player->GetState(), AnimationPlayer::State::Playing);
+}
+
+void TestAnimationPlayer::advance_beforeTheTimeIsUp_staysOnTheFrame()
+{
+    const auto player = MakePlayer();
+    player->Open(PathOf(QStringLiteral("animation.gif")), 5, kCanvas, AsDecoded());
+    QVERIFY(WaitPlaying(*player));
+    now_ = player->GetDueMs() - 1;
+    player->Advance();
+    QCOMPARE(player->GetFrameIndex(), 0);
+}
+
+void TestAnimationPlayer::advance_withoutLooping_endsOnTheLastFrame()
+{
+    // Whatever the file says (it loops forever): played once, the last frame
+    // stays.
+    const auto player = MakePlayer();
+    player->SetLoop(false);
+    player->Open(PathOf(QStringLiteral("animation.gif")), 5, kCanvas, AsDecoded());
+    QVERIFY(WaitPlaying(*player));
+    for (int i = 0; i < 4; ++i) {
+        now_ = player->GetDueMs();
+        player->Advance();
+    }
+    QCOMPARE(player->GetFrameIndex(), 4);
+    now_ = player->GetDueMs();
+    player->Advance();
+    QCOMPARE(player->GetState(), AnimationPlayer::State::Ended);
+    QCOMPARE(player->GetFrameIndex(), 4);
+    QCOMPARE(player->GetDueMs(), -1);
+    QVERIFY(!player->IsPlaying());
+}
+
+void TestAnimationPlayer::play_afterTheEnd_startsAgainFromTheFirstFrame()
+{
+    const auto player = MakePlayer();
+    player->SetLoop(false);
+    player->Open(PathOf(QStringLiteral("animation.gif")), 5, kCanvas, AsDecoded());
+    QVERIFY(WaitPlaying(*player));
+    while (player->GetState() == AnimationPlayer::State::Playing) {
+        now_ = player->GetDueMs();
+        player->Advance();
+    }
+    player->Play();
+    QCOMPARE(player->GetState(), AnimationPlayer::State::Playing);
+    QCOMPARE(player->GetFrameIndex(), 0);
+    QCOMPARE(player->GetDueMs(), now_ + 100);
+}
+
+void TestAnimationPlayer::setSpeed_twice_showsTheFramesHalfAsLong()
+{
+    const auto player = MakePlayer();
+    player->SetSpeed(2.0);
+    player->Open(PathOf(QStringLiteral("animation.gif")), 5, kCanvas, AsDecoded());
+    QVERIFY(WaitPlaying(*player));
+    QCOMPARE(player->GetDueMs(), now_ + 50);
+    // From the next frame on, at another speed.
+    player->SetSpeed(0.5);
+    now_ = player->GetDueMs();
+    player->Advance();
+    QCOMPARE(player->GetDueMs(), now_ + 200);
+}
+
+void TestAnimationPlayer::pause_thenPlay_showsTheFrameForItsTimeAgain()
+{
+    // Played on from the frame it stopped at (acceptance item 3).
+    const auto player = MakePlayer();
+    player->Open(PathOf(QStringLiteral("animation.gif")), 5, kCanvas, AsDecoded());
+    QVERIFY(WaitPlaying(*player));
+    now_ = player->GetDueMs();
+    player->Advance();  // the second frame
+    now_ += 30;
+    player->Pause();
+    QCOMPARE(player->GetState(), AnimationPlayer::State::Paused);
+    QCOMPARE(player->GetDueMs(), -1);
+    now_ += 5000;
+    player->Play();
+    QCOMPARE(player->GetState(), AnimationPlayer::State::Playing);
+    QCOMPARE(player->GetFrameIndex(), 1);
+    QCOMPARE(player->GetDueMs(), now_ + 100);
+}
+
+void TestAnimationPlayer::nextFrame_whilePlaying_pausesOnTheNext()
+{
+    const auto player = MakePlayer();
+    player->Open(PathOf(QStringLiteral("animation.gif")), 5, kCanvas, AsDecoded());
+    QVERIFY(WaitPlaying(*player));
+    player->NextFrame();
+    QCOMPARE(player->GetState(), AnimationPlayer::State::Paused);
+    QCOMPARE(player->GetFrameIndex(), 1);
+    player->NextFrame();
+    player->NextFrame();
+    player->NextFrame();
+    QCOMPARE(player->GetFrameIndex(), 4);
+    player->NextFrame();  // round to the first, whatever the looping
+    QCOMPARE(player->GetFrameIndex(), 0);
+}
+
+void TestAnimationPlayer::previousFrame_atTheFirst_goesToTheLast()
+{
+    const auto player = MakePlayer();
+    player->Open(PathOf(QStringLiteral("animation.gif")), 5, kCanvas, AsDecoded());
+    QVERIFY(WaitPlaying(*player));
+    QCOMPARE(player->GetFrameIndex(), 0);
+    player->PreviousFrame();
+    QCOMPARE(player->GetState(), AnimationPlayer::State::Paused);
+    QCOMPARE(player->GetFrameIndex(), 4);
+    player->PreviousFrame();
+    QCOMPARE(player->GetFrameIndex(), 3);
+}
+
+void TestAnimationPlayer::open_withoutAutoplay_readsNothingUntilPlayed()
+{
+    // The first frame stays (the page's image), and nothing is read until
+    // asked (docs/milestones/M12-animation.md, 記憶體與快取).
+    const auto player = MakePlayer(false);
+    const QString file = PathOf(QStringLiteral("animation.gif")).host;
+    player->Open(PathOf(QStringLiteral("animation.gif")), 5, kCanvas, AsDecoded());
+    QCOMPARE(player->GetState(), AnimationPlayer::State::Paused);
+    QVERIFY(WaitIdle());
+    QCOMPARE(backend_->GetReadCount(file), 0);
+    QVERIFY(player->GetShownFrame() == nullptr);
+    player->Play();
+    QVERIFY(WaitPlaying(*player));
+    QCOMPARE(backend_->GetReadCount(file), 1);
+    QCOMPARE(player->GetFrameIndex(), 0);
+}
+
+void TestAnimationPlayer::open_framesLate_waitsWithTheIndicatorAfterAWhile()
+{
+    // Waiting: the indicator shows after 0.2 s only, so that a short wait
+    // does not flash it; it goes once playing.
+    const auto player = MakePlayer();
+    QSignalSpy indicator(player.get(), &AnimationPlayer::IndicatorChanged);
+    {
+        const DecodeGate gate(*scheduler_);
+        player->Open(PathOf(QStringLiteral("animation.gif")), 5, kCanvas, AsDecoded());
+        now_ = 199;
+        player->Advance();
+        QVERIFY(!player->IsIndicatorShown());
+        now_ = 200;
+        player->Advance();
+        QVERIFY(player->IsIndicatorShown());
+        QCOMPARE(player->GetState(), AnimationPlayer::State::Buffering);
+    }
+    QVERIFY(WaitPlaying(*player));
+    QVERIFY(!player->IsIndicatorShown());
+    QCOMPARE(indicator.count(), 2);
+}
+
+void TestAnimationPlayer::advance_frameLate_waitsForAllFramesWhenTheyFit()
+{
+    // Its frames prepared again for another size, the next is late: it waits,
+    // and plays on once all are ready (they fit), not one at a time.
+    const auto player = MakePlayer();
+    player->Open(PathOf(QStringLiteral("animation.gif")), 5, kCanvas, AsDecoded());
+    QVERIFY(WaitPlaying(*player));
+    {
+        const DecodeGate gate(*scheduler_);
+        player->SetTarget(ScaledTo(QSize(32, 24)));
+        now_ = player->GetDueMs();
+        player->Advance();
+        QCOMPARE(player->GetState(), AnimationPlayer::State::Buffering);
+        QCOMPARE(player->GetFrameIndex(), 0);
+        QCOMPARE(player->GetWaitCount(), 1);
+    }
+    QVERIFY(WaitPlaying(*player));
+    QCOMPARE(player->GetReadyCount(), 5);
+    QCOMPARE(player->GetFrameIndex(), 1);
+    QCOMPARE(player->GetShownFrame()->image.size(), QSize(32, 24));
+}
+
+void TestAnimationPlayer::open_framesFit_keepsThemAll()
+{
+    const auto player = MakePlayer();
+    QSignalSpy bytes(player.get(), &AnimationPlayer::BytesChanged);
+    player->Open(PathOf(QStringLiteral("animation.webp")), 5, kCanvas, AsDecoded());
+    QVERIFY(WaitPlaying(*player));
+    QVERIFY(WaitIdle());
+    QVERIFY(!player->IsStreaming());
+    QCOMPARE(player->GetReadyCount(), 5);
+    QCOMPARE(player->GetBytes(), 5 * kFrameBytes);
+    QVERIFY(bytes.count() > 0);
+    // Round again: nothing more is decoded.
+    for (int i = 0; i < 6; ++i) {
+        now_ = player->GetDueMs();
+        player->Advance();
+    }
+    QVERIFY(WaitIdle());
+    QCOMPARE(player->GetReadyCount(), 5);
+}
+
+void TestAnimationPlayer::open_framesDoNotFit_keepsOnlyTheNextOnes()
+{
+    // Room for two frames: the next two only, decoded again each round.
+    const auto player = MakePlayer();
+    player->SetMemoryLimit(2 * kFrameBytes);
+    player->Open(PathOf(QStringLiteral("animation.webp")), 5, kCanvas, AsDecoded());
+    QVERIFY(WaitPlaying(*player));
+    QVERIFY(player->IsStreaming());
+    for (int i = 0; i < 12; ++i) {
+        QVERIFY(WaitIdle());
+        QVERIFY2(player->GetReadyCount() <= 2,
+                 qPrintable(QString::number(player->GetReadyCount())));
+        QVERIFY(player->GetBytes() <= 2 * kFrameBytes);
+        now_ = player->GetDueMs();
+        player->Advance();
+        QTRY_VERIFY_WITH_TIMEOUT(player->GetState() == AnimationPlayer::State::Playing, kTimeoutMs);
+    }
+    QCOMPARE(player->GetFrameIndex(), 12 % 5);
+}
+
+void TestAnimationPlayer::close_framesFit_givesThemBack()
+{
+    const auto player = MakePlayer();
+    player->Open(PathOf(QStringLiteral("animation.gif")), 5, kCanvas, ScaledTo(QSize(32, 24)));
+    QVERIFY(WaitPlaying(*player));
+    QVERIFY(WaitIdle());
+    const std::optional<KeptFrames> kept = player->Close();
+    QVERIFY(kept);
+    QVERIFY(kept->complete);
+    QCOMPARE(kept->frames.size(), 5);
+    QCOMPARE(kept->frame_count, 5);
+    QCOMPARE(kept->target, ScaledTo(QSize(32, 24)));
+    QCOMPARE(kept->frames.at(2).delay_ms, 20);
+    QCOMPARE(kept->GetBytes(), 5 * qint64(32 * 24 * 4));
+    QCOMPARE(player->GetState(), AnimationPlayer::State::Closed);
+    QCOMPARE(player->GetBytes(), 0);
+}
+
+void TestAnimationPlayer::close_framesDoNotFit_givesNothing()
+{
+    const auto player = MakePlayer();
+    player->SetMemoryLimit(2 * kFrameBytes);
+    player->Open(PathOf(QStringLiteral("animation.gif")), 5, kCanvas, AsDecoded());
+    QVERIFY(WaitPlaying(*player));
+    QVERIFY(!player->Close());
+}
+
+void TestAnimationPlayer::open_keptFramesForTheTarget_playsWithoutReading()
+{
+    // Turned back to: its frames from the page cache, nothing decoded.
+    std::optional<KeptFrames> kept;
+    {
+        const auto first = MakePlayer();
+        first->Open(PathOf(QStringLiteral("animation.gif")), 5, kCanvas, AsDecoded());
+        QVERIFY(WaitPlaying(*first));
+        QVERIFY(WaitIdle());
+        kept = first->Close();
+    }
+    QVERIFY(kept && kept->complete);
+    const QString file = PathOf(QStringLiteral("animation.gif")).host;
+    const int reads = backend_->GetReadCount(file);
+    const auto player = MakePlayer();
+    player->Open(PathOf(QStringLiteral("animation.gif")), 5, kCanvas, AsDecoded(), kept);
+    QCOMPARE(player->GetState(), AnimationPlayer::State::Playing);
+    QVERIFY(player->IsFromCache());
+    QCOMPARE(player->GetBytes(), 5 * kFrameBytes);
+    QVERIFY(WaitIdle());
+    QCOMPARE(backend_->GetReadCount(file), reads);
+}
+
+void TestAnimationPlayer::open_keptFramesForAnotherTarget_decodesAgain()
+{
+    std::optional<KeptFrames> kept;
+    {
+        const auto first = MakePlayer();
+        first->Open(PathOf(QStringLiteral("animation.gif")), 5, kCanvas, AsDecoded());
+        QVERIFY(WaitPlaying(*first));
+        QVERIFY(WaitIdle());
+        kept = first->Close();
+    }
+    const auto player = MakePlayer();
+    player->Open(PathOf(QStringLiteral("animation.gif")), 5, kCanvas, ScaledTo(QSize(32, 24)),
+                 kept);
+    QVERIFY(!player->IsFromCache());
+    QVERIFY(WaitPlaying(*player));
+    QCOMPARE(player->GetShownFrame()->image.size(), QSize(32, 24));
+}
+
+void TestAnimationPlayer::setTarget_framesFromThenOn_arePreparedForIt()
+{
+    const auto player = MakePlayer();
+    player->Open(PathOf(QStringLiteral("animation.gif")), 5, kCanvas, ScaledTo(QSize(32, 24)));
+    QVERIFY(WaitPlaying(*player));
+    QCOMPARE(player->GetShownFrame()->image.size(), QSize(32, 24));
+    player->SetTarget(ScaledTo(QSize(16, 12)));
+    // The frame shown stays, for its target, until the next is ready.
+    QCOMPARE(player->GetShownTarget(), ScaledTo(QSize(32, 24)));
+    QVERIFY(WaitIdle());
+    now_ = player->GetDueMs();
+    player->Advance();
+    QTRY_VERIFY_WITH_TIMEOUT(player->GetState() == AnimationPlayer::State::Playing, kTimeoutMs);
+    QCOMPARE(player->GetShownFrame()->image.size(), QSize(16, 12));
+    QCOMPARE(player->GetShownTarget(), ScaledTo(QSize(16, 12)));
+}
+
+void TestAnimationPlayer::open_turnedTarget_framesAreTurned()
+{
+    // A quarter turn: the frames turned, scaled to the size turned.
+    const auto player = MakePlayer();
+    player->Open(PathOf(QStringLiteral("animation.gif")), 5, kCanvas, ScaledTo(QSize(24, 32), 1));
+    QVERIFY(WaitPlaying(*player));
+    QCOMPARE(player->GetShownFrame()->image.size(), QSize(24, 32));
+}
+
+void TestAnimationPlayer::open_truncatedGif_playsTheWholeFrames()
+{
+    // The page counted five frames; the decoder has the three before the cut,
+    // which play round.
+    const auto player = MakePlayer();
+    player->Open(PathOf(QStringLiteral("truncated.gif")), 5, kCanvas, AsDecoded());
+    QVERIFY(WaitPlaying(*player));
+    QCOMPARE(player->GetFrameCount(), 3);
+    for (const int index : {1, 2, 0}) {
+        now_ = player->GetDueMs();
+        player->Advance();
+        QCOMPARE(player->GetFrameIndex(), index);
+    }
+}
+
+void TestAnimationPlayer::open_unreadableFile_staysOnThePage()
+{
+    // A damaged file: logged, and the page's image (the first frame) stays.
+    const auto player = MakePlayer();
+    QTest::ignoreMessage(QtWarningMsg,
+                         QRegularExpression(QStringLiteral("Animation cannot be played")));
+    player->Open(PathOf(QStringLiteral("corrupt.gif")), 2, kCanvas, AsDecoded());
+    QTRY_VERIFY_WITH_TIMEOUT(player->GetState() == AnimationPlayer::State::Paused, kTimeoutMs);
+    QVERIFY(WaitIdle());
+    QVERIFY(player->GetShownFrame() == nullptr);
+    QVERIFY(!player->IsIndicatorShown());
+}
+
+}  // namespace tsuzuku
+
+QTEST_MAIN(tsuzuku::TestAnimationPlayer)
+#include "test_AnimationPlayer.moc"

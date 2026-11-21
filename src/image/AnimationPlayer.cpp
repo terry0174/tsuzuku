@@ -1,0 +1,739 @@
+#include "image/AnimationPlayer.h"
+
+#include <QElapsedTimer>
+#include <QMutex>
+#include <QMutexLocker>
+
+#include <algorithm>
+#include <cmath>
+#include <iterator>
+#include <limits>
+#include <utility>
+
+#include "diagnostics/LogCategories.h"
+#include "image/AnimationDecoder.h"
+#include "image/ImageLoader.h"
+#include "image/PageLoader.h"
+
+namespace tsuzuku {
+
+// Where tasks hand their results: the player, until it is destroyed.
+struct AnimationPlayer::Receiver {
+    QMutex mutex;
+    AnimationPlayer* player = nullptr;
+};
+
+qint64 KeptFrames::GetBytes() const
+{
+    qint64 bytes = 0;
+    for (const PreparedFrame& frame : frames) {
+        bytes += frame.image.sizeInBytes();
+    }
+    return bytes;
+}
+
+int AnimationPlayer::DisplayMs(int delay_ms, double speed)
+{
+    const int shown = delay_ms <= 10 ? 100 : delay_ms;
+    return std::max(1, static_cast<int>(std::lround(shown / std::max(speed, 0.01))));
+}
+
+AnimationPlayer::AnimationPlayer(ImageLoader& loader, TaskScheduler& scheduler, QObject* parent)
+    : QObject(parent),
+      loader_(loader),
+      scheduler_(scheduler),
+      receiver_(std::make_shared<Receiver>()),
+      token_(std::make_shared<TaskToken>())
+{
+    receiver_->player = this;
+    clock_.start();
+    frame_timer_.setSingleShot(true);
+    frame_timer_.setTimerType(Qt::PreciseTimer);
+    connect(&frame_timer_, &QTimer::timeout, this, &AnimationPlayer::Advance);
+    indicator_timer_.setSingleShot(true);
+    connect(&indicator_timer_, &QTimer::timeout, this, &AnimationPlayer::UpdateIndicator);
+}
+
+AnimationPlayer::~AnimationPlayer()
+{
+    {
+        const QMutexLocker lock(&receiver_->mutex);
+        receiver_->player = nullptr;
+    }
+    token_->Cancel();
+}
+
+void AnimationPlayer::SetLoop(bool loop)
+{
+    loop_ = loop;
+    DropUnwanted();
+    DecodeMore();
+}
+
+void AnimationPlayer::SetSpeed(double speed)
+{
+    speed_ = std::max(speed, 0.01);
+    DropUnwanted();  // the frames for kStreamBufferMs are fewer or more
+    DecodeMore();
+}
+
+void AnimationPlayer::SetMemoryLimit(qint64 bytes)
+{
+    memory_limit_ = std::max<qint64>(bytes, 0);
+    UpdateKeepAll();
+    DropUnwanted();
+    DecodeMore();
+}
+
+void AnimationPlayer::Open(const VfsPath& path, int frame_count, QSize size,
+                           const FrameTarget& target, std::optional<KeptFrames> kept)
+{
+    Reset();
+    path_ = path;
+    frame_count_ = std::max(frame_count, 1);
+    size_ = size;
+    target_ = target;
+    delays_ = QList<int>(frame_count_, -1);
+    if (kept && kept->target == target && !kept->frames.isEmpty()) {
+        // Its frames from the page cache: decoded no more when all are there.
+        from_cache_ = true;
+        plays_ = kept->plays;
+        if (kept->complete) {
+            frame_count_ = std::max(kept->frame_count, 1);
+            delays_ = QList<int>(frame_count_, -1);
+        }
+        for (qsizetype i = 0; i < kept->frames.size() && i < frame_count_; ++i) {
+            frames_.insert(static_cast<int>(i), kept->frames.at(i));
+            delays_[i] = kept->frames.at(i).delay_ms;
+        }
+    }
+    UpdateKeepAll();
+    UpdateBytes();
+    SetState(State::Paused);
+    qCDebug(lcImage).noquote() << QStringLiteral("Animation of %1 frames%2: %3")
+                                      .arg(frame_count_)
+                                      .arg(from_cache_ ? QStringLiteral(", from the cache")
+                                                       : QString())
+                                      .arg(path.ToDisplayString());
+    if (autoplay_) {
+        Play();
+    }
+}
+
+std::optional<KeptFrames> AnimationPlayer::Close()
+{
+    std::optional<KeptFrames> kept;
+    if (state_ != State::Closed && keep_all_ && frames_.contains(0)) {
+        KeptFrames frames;
+        frames.target = target_;
+        frames.frame_count = frame_count_;
+        frames.plays = plays_;
+        for (int i = 0; i < frame_count_ && frames_.contains(i); ++i) {
+            frames.frames.append(frames_.value(i));
+        }
+        frames.complete = frames.frames.size() == frame_count_;
+        kept = std::move(frames);
+    }
+    Reset();
+    path_ = VfsPath();
+    SetState(State::Closed);
+    return kept;
+}
+
+void AnimationPlayer::SetTarget(const FrameTarget& target)
+{
+    if (state_ == State::Closed || target == target_) {
+        return;
+    }
+    target_ = target;
+    ++generation_;  // the frames under way are for the target before
+    frames_.clear();
+    from_cache_ = false;
+    UpdateBytes();
+    UpdateKeepAll();
+    DecodeMore();
+}
+
+void AnimationPlayer::Play()
+{
+    if (state_ == State::Closed || IsPlaying() || frame_count_ < 2) {
+        return;
+    }
+    if (state_ == State::Ended) {
+        shown_index_ = -1;  // from the first frame again; the last shows meanwhile
+    }
+    active_ = true;
+    step_to_ = -1;
+    stalled_ = false;
+    SetState(State::Buffering);
+    StartWaiting();
+    Start();
+    DecodeMore();
+    TryResume();
+}
+
+void AnimationPlayer::Pause()
+{
+    if (!IsPlaying()) {
+        return;
+    }
+    frame_timer_.stop();
+    due_ms_ = -1;
+    stalled_ = false;
+    StopWaiting();
+    SetState(State::Paused);
+}
+
+void AnimationPlayer::TogglePlay()
+{
+    if (IsPlaying()) {
+        Pause();
+    } else {
+        Play();
+    }
+}
+
+void AnimationPlayer::NextFrame()
+{
+    if (state_ == State::Closed || frame_count_ < 2) {
+        return;
+    }
+    Pause();
+    const int from = step_to_ >= 0 ? step_to_ : shown_index_;
+    Step(from + 1 < frame_count_ ? from + 1 : 0);  // round, whatever the looping
+}
+
+void AnimationPlayer::PreviousFrame()
+{
+    if (state_ == State::Closed || frame_count_ < 2) {
+        return;
+    }
+    Pause();
+    const int from = step_to_ >= 0 ? step_to_ : std::max(shown_index_, 0);
+    Step(from > 0 ? from - 1 : frame_count_ - 1);
+}
+
+void AnimationPlayer::Step(int index)
+{
+    active_ = true;
+    if (state_ == State::Ended) {
+        SetState(State::Paused);
+    }
+    if (frames_.contains(index)) {
+        step_to_ = -1;
+        StopWaiting();
+        Show(index);
+        return;
+    }
+    step_to_ = index;  // shown once decoded
+    StartWaiting();
+    Start();
+    DecodeMore();
+}
+
+void AnimationPlayer::SetManualClockForTesting(std::function<qint64()> now)
+{
+    manual_now_ = std::move(now);
+    frame_timer_.stop();
+    indicator_timer_.stop();
+}
+
+qint64 AnimationPlayer::Now() const
+{
+    return manual_now_ ? manual_now_() : clock_.elapsed();
+}
+
+void AnimationPlayer::Advance()
+{
+    UpdateIndicator();
+    if (state_ != State::Playing || due_ms_ < 0) {
+        return;
+    }
+    if (Now() < due_ms_) {
+        ScheduleNext();  // the timer came early
+        return;
+    }
+    const int next = NextIndex(shown_index_);
+    if (next < 0) {
+        due_ms_ = -1;
+        SetState(State::Ended);
+        return;
+    }
+    if (!frames_.contains(next)) {
+        // Late: it waits until more frames are ready than at the start.
+        due_ms_ = -1;
+        stalled_ = true;
+        ++waits_;
+        SetState(State::Buffering);
+        StartWaiting();
+        DecodeMore();
+        return;
+    }
+    Show(next);
+    due_ms_ = Now() + DisplayMs(shown_.delay_ms, speed_);
+    ScheduleNext();
+}
+
+void AnimationPlayer::Start()
+{
+    if (state_ == State::Closed || decoder_ || opening_) {
+        return;
+    }
+    // Complete from the page cache: nothing to decode, unless the target
+    // changes (DecodeMore() calls this then).
+    if (static_cast<int>(frames_.size()) == frame_count_ && keep_all_) {
+        return;
+    }
+    opening_ = true;
+    scheduler_.Submit(
+        TaskScheduler::Lane::Read, TaskScheduler::Priority::Current,
+        [receiver = receiver_, &loader = loader_, path = path_,
+         session = session_](const TaskToken& token) {
+            if (token.IsCancelled()) {
+                return;
+            }
+            std::shared_ptr<AnimationDecoder> decoder;
+            QString error;
+            LoadError load_error;
+            std::optional<QByteArray> data = loader.Read(path, &load_error);
+            if (!data) {
+                error = load_error.message;
+            } else {
+                DecodeError decode_error;
+                decoder = AnimationDecoder::Open(std::move(*data), loader.GetMaxPixels(),
+                                                 PageLoader::GetDecoderThreads(), &decode_error);
+                if (!decoder) {
+                    error = decode_error.message;
+                }
+            }
+            Post(receiver, [session, decoder = std::move(decoder), error](AnimationPlayer* player) {
+                player->OnOpened(session, decoder, error);
+            });
+        },
+        token_);
+}
+
+void AnimationPlayer::OnOpened(int session, std::shared_ptr<AnimationDecoder> decoder,
+                               const QString& error)
+{
+    if (session != session_) {
+        return;  // another animation since
+    }
+    opening_ = false;
+    if (!decoder) {
+        qCWarning(lcImage).noquote() << QStringLiteral("Animation cannot be played (%1): %2")
+                                            .arg(error, path_.ToDisplayString());
+        active_ = false;
+        step_to_ = -1;
+        StopWaiting();
+        if (IsPlaying()) {
+            SetState(State::Paused);
+        }
+        return;
+    }
+    decoder_ = std::move(decoder);
+    frame_count_ = std::max(decoder_->GetFrameCount(), 1);
+    delays_.resize(frame_count_, -1);
+    plays_ = decoder_->GetPlays();
+    for (auto it = frames_.begin(); it != frames_.end();) {
+        it = it.key() < frame_count_ ? std::next(it) : frames_.erase(it);
+    }
+    UpdateKeepAll();
+    DropUnwanted();
+    DecodeMore();
+    TryResume();
+}
+
+void AnimationPlayer::DecodeMore()
+{
+    if (state_ == State::Closed || !active_ || opening_ || decoding_) {
+        return;
+    }
+    // The first frame wanted and not ready, in the order they show.
+    int wanted = -1;
+    if (step_to_ >= 0 && !frames_.contains(step_to_)) {
+        wanted = step_to_;
+    } else {
+        for (const int index : Ahead(keep_all_ ? frame_count_ : StreamWindow())) {
+            if (!frames_.contains(index)) {
+                wanted = index;
+                break;
+            }
+        }
+    }
+    if (wanted < 0) {
+        return;  // all ready
+    }
+    if (!decoder_) {
+        Start();
+        return;
+    }
+    // The decoder gives the frames in order: back to the first for one
+    // before it.
+    const bool rewind = wanted < next_decode_;
+    const int index = rewind ? 0 : next_decode_;
+    const bool prepare = IsWanted(index) && !frames_.contains(index);
+    decoding_ = true;
+    scheduler_.Submit(
+        TaskScheduler::Lane::Decode, TaskScheduler::Priority::Current,
+        [receiver = receiver_, decoder = decoder_, target = target_, index, rewind, prepare,
+         session = session_, generation = generation_](const TaskToken& token) {
+            if (token.IsCancelled()) {
+                return;
+            }
+            Decoded decoded;
+            decoded.index = index;
+            DecodeError error;
+            QElapsedTimer timer;
+            timer.start();
+            std::optional<AnimationFrame> frame;
+            if (!rewind || decoder->Rewind(&error)) {
+                frame = decoder->Next(&error);
+            }
+            decoded.decode_ms = static_cast<double>(timer.nsecsElapsed()) / 1e6;
+            if (!frame) {
+                decoded.error = error.message;  // empty: the end
+            } else {
+                PreparedFrame prepared;
+                prepared.delay_ms = frame->delay_ms;
+                if (prepare) {
+                    timer.restart();
+                    if (target.size.isEmpty()) {
+                        prepared.image = frame->image;
+                    } else {
+                        prepared.image = PageLoader::ScaleSafely(
+                            frame->image, target.quarter_turns, target.size, QRect(),
+                            target.interpolation, PageLoader::GetDecoderThreads());
+                        prepared.image.setDevicePixelRatio(target.device_pixel_ratio);
+                    }
+                    decoded.scale_ms = static_cast<double>(timer.nsecsElapsed()) / 1e6;
+                    if (prepared.image.isNull()) {
+                        decoded.error = QStringLiteral("cannot scale the frame (out of memory)");
+                        frame.reset();
+                    }
+                }
+                if (frame) {
+                    decoded.frame = std::move(prepared);
+                }
+            }
+            Post(receiver,
+                 [session, generation, decoded = std::move(decoded)](AnimationPlayer* player) {
+                     player->OnDecoded(session, generation, decoded);
+                 });
+        },
+        token_);
+}
+
+void AnimationPlayer::OnDecoded(int session, int generation, const Decoded& decoded)
+{
+    if (session != session_) {
+        return;  // of the decoder of another animation
+    }
+    decoding_ = false;
+    decode_ms_ = decoded.decode_ms;
+    scale_ms_ = decoded.scale_ms;
+    if (!decoded.frame) {
+        // The end, or a frame that cannot be decoded: the frames before it
+        // are all it has.
+        if (!decoded.error.isEmpty()) {
+            qCWarning(lcImage).noquote()
+                << QStringLiteral("Animation frame %1 cannot be decoded (%2): %3")
+                       .arg(decoded.index + 1)
+                       .arg(decoded.error, path_.ToDisplayString());
+        }
+        frame_count_ = decoded.index;
+        next_decode_ = decoded.index;  // the decoder is past them: back first
+        delays_.resize(std::max(frame_count_, 0));
+        for (auto it = frames_.begin(); it != frames_.end();) {
+            it = it.key() < frame_count_ ? std::next(it) : frames_.erase(it);
+        }
+        UpdateBytes();
+        if (frame_count_ < 2) {
+            // Nothing to play: the page's image stays.
+            active_ = false;
+            step_to_ = -1;
+            StopWaiting();
+            if (IsPlaying()) {
+                SetState(State::Paused);
+            }
+            return;
+        }
+        if (step_to_ >= frame_count_) {
+            step_to_ = 0;
+        }
+        UpdateKeepAll();
+        TryResume();
+        DecodeMore();
+        return;
+    }
+    next_decode_ = decoded.index + 1;
+    if (decoded.index < delays_.size()) {
+        delays_[decoded.index] = decoded.frame->delay_ms;
+    }
+    if (generation == generation_ && !decoded.frame->image.isNull() && IsWanted(decoded.index) &&
+        !frames_.contains(decoded.index)) {
+        frames_.insert(decoded.index, *decoded.frame);
+        UpdateBytes();
+    }
+    if (step_to_ >= 0 && frames_.contains(step_to_)) {
+        const int index = step_to_;
+        step_to_ = -1;
+        StopWaiting();
+        Show(index);
+        return;  // Show() decodes on
+    }
+    TryResume();
+    DecodeMore();
+}
+
+bool AnimationPlayer::IsWanted(int index) const
+{
+    if (keep_all_ || index == step_to_) {
+        return true;
+    }
+    return Ahead(StreamWindow()).contains(index);
+}
+
+QList<int> AnimationPlayer::Ahead(int count) const
+{
+    // Kept frames are wanted all round; without looping, the others up to
+    // the end.
+    const bool round = loop_ || keep_all_;
+    QList<int> indices;
+    int index = shown_index_;
+    for (int i = 0; i < std::min(count, frame_count_); ++i) {
+        index = index + 1 < frame_count_ ? index + 1 : round ? 0 : -1;
+        if (index < 0) {
+            break;
+        }
+        indices.append(index);
+    }
+    return indices;
+}
+
+int AnimationPlayer::StreamWindow() const
+{
+    const qint64 by_memory = memory_limit_ / std::max<qint64>(FrameBytes(), 1);
+    // The frames for kStreamBufferMs: their delays as far as known, else
+    // 100 ms each.
+    int count = 0;
+    int ms = 0;
+    int index = shown_index_;
+    while (count < frame_count_ && ms < kStreamBufferMs) {
+        index = index + 1 < frame_count_ ? index + 1 : 0;
+        const int delay = delays_.value(index, -1);
+        ms += DisplayMs(delay < 0 ? 100 : delay, speed_);
+        ++count;
+    }
+    return static_cast<int>(
+        std::clamp<qint64>(std::min<qint64>(count, by_memory), 2, std::max(frame_count_, 2)));
+}
+
+void AnimationPlayer::DropUnwanted()
+{
+    if (keep_all_ || frames_.isEmpty()) {
+        return;
+    }
+    const QList<int> wanted = Ahead(StreamWindow());
+    for (auto it = frames_.begin(); it != frames_.end();) {
+        it = wanted.contains(it.key()) || it.key() == step_to_ ? std::next(it) : frames_.erase(it);
+    }
+    UpdateBytes();
+}
+
+void AnimationPlayer::UpdateKeepAll()
+{
+    keep_all_ = FrameBytes() * frame_count_ <= memory_limit_;
+}
+
+qint64 AnimationPlayer::FrameBytes() const
+{
+    const QSize size = target_.size.isEmpty() ? size_ : target_.size;
+    return qint64(size.width()) * size.height() * 4;
+}
+
+int AnimationPlayer::NextIndex(int index) const
+{
+    if (index + 1 < frame_count_) {
+        return index + 1;
+    }
+    return loop_ ? 0 : -1;
+}
+
+bool AnimationPlayer::EnoughReady() const
+{
+    const int threshold = !stalled_   ? kStartBufferMs
+                          : keep_all_ ? std::numeric_limits<int>::max()
+                                      : kStreamBufferMs;
+    const int window = keep_all_ ? frame_count_ : StreamWindow();
+    int ms = 0;
+    int index = shown_index_;
+    for (int ready = 0; ready < frame_count_;) {
+        index = NextIndex(index);
+        if (index < 0) {
+            return true;  // ready up to the end, without looping
+        }
+        if (!frames_.contains(index)) {
+            return false;
+        }
+        ms += DisplayMs(frames_.value(index).delay_ms, speed_);
+        ++ready;
+        if (ms >= threshold || ready >= window) {
+            return true;
+        }
+    }
+    return true;  // a whole round is ready
+}
+
+void AnimationPlayer::TryResume()
+{
+    if (state_ != State::Buffering || !EnoughReady()) {
+        return;
+    }
+    StopWaiting();
+    // After a wait the frame shown has had its time: the next one; after a
+    // pause it shows for its time again; at the start, the first.
+    const bool show_next = stalled_ || shown_index_ < 0;
+    stalled_ = false;
+    if (show_next) {
+        const int next = NextIndex(shown_index_);
+        if (next < 0) {
+            due_ms_ = -1;
+            SetState(State::Ended);
+            return;
+        }
+        SetState(State::Playing);
+        Show(next);
+    } else {
+        SetState(State::Playing);
+    }
+    due_ms_ = Now() + DisplayMs(shown_.delay_ms, speed_);
+    ScheduleNext();
+}
+
+void AnimationPlayer::Show(int index)
+{
+    shown_index_ = index;
+    shown_ = frames_.value(index);
+    shown_target_ = target_;
+    has_shown_ = true;
+    DropUnwanted();
+    emit FrameChanged();
+    DecodeMore();
+}
+
+void AnimationPlayer::ScheduleNext()
+{
+    if (manual_now_ || due_ms_ < 0) {
+        return;
+    }
+    frame_timer_.start(static_cast<int>(std::max<qint64>(due_ms_ - Now(), 0)));
+}
+
+void AnimationPlayer::SetState(State state)
+{
+    if (state_ != state) {
+        state_ = state;
+        emit StateChanged();
+    }
+}
+
+void AnimationPlayer::StartWaiting()
+{
+    if (waiting_since_ >= 0) {
+        return;
+    }
+    waiting_since_ = Now();
+    if (!manual_now_) {
+        indicator_timer_.start(kIndicatorDelayMs);
+    }
+}
+
+void AnimationPlayer::StopWaiting()
+{
+    if (waiting_since_ >= 0) {
+        waited_ms_ += static_cast<double>(Now() - waiting_since_);
+        waiting_since_ = -1;
+    }
+    indicator_timer_.stop();
+    if (indicator_) {
+        indicator_ = false;
+        emit IndicatorChanged();
+    }
+}
+
+void AnimationPlayer::UpdateIndicator()
+{
+    const bool shown = waiting_since_ >= 0 && Now() - waiting_since_ >= kIndicatorDelayMs;
+    if (shown != indicator_) {
+        indicator_ = shown;
+        emit IndicatorChanged();
+    }
+}
+
+void AnimationPlayer::UpdateBytes()
+{
+    qint64 bytes = 0;
+    for (const PreparedFrame& frame : std::as_const(frames_)) {
+        bytes += frame.image.sizeInBytes();
+    }
+    if (bytes != bytes_) {
+        bytes_ = bytes;
+        emit BytesChanged();
+    }
+}
+
+void AnimationPlayer::Reset()
+{
+    // The tasks under way go on with the decoder they have; what they hand
+    // back is stale.
+    token_->Cancel();
+    token_ = std::make_shared<TaskToken>();
+    ++session_;
+    ++generation_;
+    frame_timer_.stop();
+    StopWaiting();
+    decoder_.reset();
+    opening_ = false;
+    decoding_ = false;
+    next_decode_ = 0;
+    active_ = false;
+    frames_.clear();
+    delays_.clear();
+    UpdateBytes();
+    from_cache_ = false;
+    frame_count_ = 0;
+    plays_ = 0;
+    shown_index_ = -1;
+    has_shown_ = false;
+    shown_ = PreparedFrame();
+    shown_target_ = FrameTarget();
+    stalled_ = false;
+    step_to_ = -1;
+    due_ms_ = -1;
+    decode_ms_ = 0.0;
+    scale_ms_ = 0.0;
+    waits_ = 0;
+    waited_ms_ = 0.0;
+}
+
+void AnimationPlayer::Post(const std::shared_ptr<Receiver>& receiver,
+                           std::function<void(AnimationPlayer*)> call) noexcept
+{
+    try {
+        // Locked while queuing: the player cannot be destroyed in between,
+        // and a call queued to it is dropped if it is destroyed before it runs.
+        const QMutexLocker lock(&receiver->mutex);
+        AnimationPlayer* player = receiver->player;
+        if (player == nullptr) {
+            return;
+        }
+        QMetaObject::invokeMethod(
+            player, [player, call = std::move(call)]() mutable { call(player); },
+            Qt::QueuedConnection);
+    } catch (...) {
+        // Nothing more can be done: the result is lost.
+    }
+}
+
+}  // namespace tsuzuku

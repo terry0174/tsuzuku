@@ -191,6 +191,11 @@ public:
     using Scaler = QImage (*)(const QImage& image, int quarter_turns, QSize size, const QRect& part,
                               Interpolation interpolation, int threads);
     static void SetScaler(Scaler scaler);
+    // The scaler, run with the image null when it throws: the page is then
+    // drawn from the whole image. Never throws. The frames of animations are
+    // scaled with it too (AnimationPlayer).
+    static QImage ScaleSafely(const QImage& image, int quarter_turns, QSize size, const QRect& part,
+                              Interpolation interpolation, int threads) noexcept;
 
 signals:
     // The page Load() or Deliver() asked for: loaded, or why it failed.
@@ -230,10 +235,6 @@ private:
     // within part only, unless it is null; null when memory runs out.
     static QImage TurnAndScale(const QImage& image, int quarter_turns, QSize size,
                                const QRect& part, Interpolation interpolation, int threads);
-    // The scaler, run with the image null when it throws: the page is then
-    // drawn from the whole image. Never throws.
-    static QImage ScaleSafely(const QImage& image, int quarter_turns, QSize size, const QRect& part,
-                              Interpolation interpolation, int threads) noexcept;
     // Scales image into page.scaled as shown (the geometry of the page,
     // scrolled as it is shown) shows it, with interpolation resolved for the
     // page's direction (the scale shown, not the size of image, which may be
