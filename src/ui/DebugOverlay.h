@@ -42,7 +42,8 @@ public:
         int decoded = 0;          // frames decoded since it was shown
         double decode_ms = 0.0;   // the last frame's
         double scale_ms = 0.0;
-        int waits = 0;  // times it waited for frames
+        int frames_at_once = 1;  // decoded at once, each on its own (同時解碼)
+        int waits = 0;           // times it waited for frames
         double waited_ms = 0.0;
     };
     // What it shows. Nothing without a name.

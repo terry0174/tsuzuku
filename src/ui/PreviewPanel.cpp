@@ -1176,6 +1176,7 @@ void PreviewPanel::UpdateDebugOverlay()
         animation.decoded = player_.GetDecodedCount();
         animation.decode_ms = player_.GetDecodeMs();
         animation.scale_ms = player_.GetScaleMs();
+        animation.frames_at_once = player_.IsDecodingAtOnce() ? player_.GetFramesAtOnce() : 1;
         animation.waits = player_.GetWaitCount();
         animation.waited_ms = player_.GetWaitedMs();
         info.animation = animation;

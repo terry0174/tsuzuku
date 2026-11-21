@@ -43,6 +43,7 @@ private slots:
     void setInfo_failedPage_saysWhy();
     void setInfo_animation_showsItsFrameFramesAndWaits();
     void setInfo_animationDecodedWhilePlaying_saysSo();
+    void setInfo_animationFramesDecodedAtOnce_saysHowMany();
     void setInfo_noPage_showsNothing();
     void setInfo_preload_showsEachPageAroundThePageShown();
     void setInfo_preloadOff_saysSo();
@@ -190,6 +191,28 @@ void TestDebugOverlay::setInfo_animationDecodedWhilePlaying_saysSo()
     QCOMPARE(overlay.GetLines().at(3),
              QStringLiteral("Animation 1 / 300  Decoded while playing 0.5 MB  Decode 12.0 ms  "
                             "Scale 0.0 ms  Waits 0 (0 ms)"));
+}
+
+void TestDebugOverlay::setInfo_animationFramesDecodedAtOnce_saysHowMany()
+{
+    // docs/milestones/M12-animation.md, 同時解碼: the time of one frame, and
+    // how many are decoded at once.
+    DebugOverlay::Info info = PageInfo();
+    DebugOverlay::Animation animation;
+    animation.frame = 9;
+    animation.frame_count = 304;
+    animation.keep_all = false;
+    animation.bytes = 207 * kMegabyte;
+    animation.decoded = 60;
+    animation.decode_ms = 42.4;
+    animation.scale_ms = 3.8;
+    animation.frames_at_once = 4;
+    info.animation = animation;
+    DebugOverlay overlay;
+    overlay.SetInfo(info);
+    QCOMPARE(overlay.GetLines().at(3),
+             QStringLiteral("Animation 10 / 304  Decoded while playing 207.0 MB  Decode 42.4 ms "
+                            "(4 at once)  Scale 3.8 ms  Waits 0 (0 ms)"));
 }
 
 void TestDebugOverlay::setInfo_failedPage_saysWhy()

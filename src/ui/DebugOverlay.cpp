@@ -105,8 +105,13 @@ void DebugOverlay::SetInfo(const Info& info)
                 line += kGap + tr("From the cache");
             }
             if (animation.decoded > 0) {
-                line += kGap + tr("Decode %1 ms").arg(Milliseconds(animation.decode_ms, 1)) + kGap +
-                        tr("Scale %1 ms").arg(Milliseconds(animation.scale_ms, 1));
+                const QString decode = Milliseconds(animation.decode_ms, 1);
+                line +=
+                    kGap +
+                    (animation.frames_at_once > 1
+                         ? tr("Decode %1 ms (%2 at once)").arg(decode).arg(animation.frames_at_once)
+                         : tr("Decode %1 ms").arg(decode)) +
+                    kGap + tr("Scale %1 ms").arg(Milliseconds(animation.scale_ms, 1));
             }
             line += kGap + tr("Waits %1 (%2 ms)")
                                .arg(animation.waits)

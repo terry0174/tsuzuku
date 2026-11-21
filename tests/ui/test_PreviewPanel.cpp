@@ -302,6 +302,7 @@ private slots:
     void animationSpeedActions_followAndSetTheSpeed();
     void animationAutoplayAndLoopActions_followAndSetThePlayer();
     void debugOverlay_animation_showsItsLine();
+    void debugOverlay_framesDecodedAtOnce_sayHowMany();
     void animation_pagesAroundNotLoadedYet_areCountedAsThePreloadsKeepThem();
     void animation_pagesAroundLoaded_roomIsWorkedOutAgainFromWhatTheyTake();
 
@@ -3150,6 +3151,34 @@ void TestPreviewPanel::debugOverlay_animation_showsItsLine()
     for (const QString& line : overlay->GetLines()) {
         QVERIFY2(!line.startsWith(QLatin1String("Animation")), qPrintable(line));
     }
+}
+
+void TestPreviewPanel::debugOverlay_framesDecodedAtOnce_sayHowMany()
+{
+    // docs/milestones/M12-animation.md, 同時解碼: frames each decoded on their
+    // own (two whole frames), as many at once as set; the GIF one at a time.
+    const QString folder = QStringLiteral("D:/animation-whole");
+    backend_->AddFolder(folder, {{QStringLiteral("001.webp")}, {QStringLiteral("002.gif")}});
+    backend_->AddFile(JoinPath(folder, QStringLiteral("001.webp")),
+                      ReadTestImage(QStringLiteral("webp/animated.webp")));
+    backend_->AddFile(JoinPath(folder, QStringLiteral("002.gif")),
+                      ReadTestImage(QStringLiteral("qt/animation.gif")));
+    QVERIFY(NavigateAndWait(folder));
+    const auto panel = MakePanel(QSize(64, 48));
+    QVERIFY(panel);
+    panel->SetAnimationFramesAtOnce(3);
+    panel->SetDebugOverlayVisible(true);
+    const auto* overlay = panel->findChild<DebugOverlay*>();
+    QVERIFY(ShowAndWait(*panel, PathIn(folder, QStringLiteral("001.webp"))));
+    QTRY_VERIFY_WITH_TIMEOUT(panel->GetAnimation().GetReadyCount() == 2, kTimeoutMs);
+    QTRY_VERIFY2(overlay->GetLines().value(3).contains(QStringLiteral(" ms (3 at once)  Scale ")),
+                 qPrintable(overlay->GetLines().value(3)));
+
+    QVERIFY(ShowAndWait(*panel, PathIn(folder, QStringLiteral("002.gif"))));
+    QTRY_VERIFY_WITH_TIMEOUT(panel->GetAnimation().GetDecodedCount() > 0, kTimeoutMs);
+    QTRY_VERIFY(overlay->GetLines().value(3).startsWith(QStringLiteral("Animation ")));
+    QVERIFY2(!overlay->GetLines().value(3).contains(QStringLiteral("at once")),
+             qPrintable(overlay->GetLines().value(3)));
 }
 
 void TestPreviewPanel::animation_pagesAroundNotLoadedYet_areCountedAsThePreloadsKeepThem()

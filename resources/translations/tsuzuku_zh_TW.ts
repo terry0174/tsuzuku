@@ -421,7 +421,7 @@
     </message>
     <message>
         <location filename="../../src/ui/DebugOverlay.cpp" line="60"/>
-        <location filename="../../src/ui/DebugOverlay.cpp" line="108"/>
+        <location filename="../../src/ui/DebugOverlay.cpp" line="112"/>
         <source>Decode %1 ms</source>
         <translation>解碼 %1 ms</translation>
     </message>
@@ -432,7 +432,7 @@
     </message>
     <message>
         <location filename="../../src/ui/DebugOverlay.cpp" line="67"/>
-        <location filename="../../src/ui/DebugOverlay.cpp" line="109"/>
+        <location filename="../../src/ui/DebugOverlay.cpp" line="113"/>
         <source>Scale %1 ms</source>
         <translation>縮放 %1 ms</translation>
     </message>
@@ -493,31 +493,36 @@
     </message>
     <message>
         <location filename="../../src/ui/DebugOverlay.cpp" line="111"/>
+        <source>Decode %1 ms (%2 at once)</source>
+        <translation>解碼 %1 ms（同時 %2 格）</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/DebugOverlay.cpp" line="115"/>
         <source>Waits %1 (%2 ms)</source>
         <translation>等待 %1 次（%2 ms）</translation>
     </message>
     <message>
-        <location filename="../../src/ui/DebugOverlay.cpp" line="120"/>
+        <location filename="../../src/ui/DebugOverlay.cpp" line="124"/>
         <source>Preload off</source>
         <translation>不預載</translation>
     </message>
     <message>
-        <location filename="../../src/ui/DebugOverlay.cpp" line="126"/>
+        <location filename="../../src/ui/DebugOverlay.cpp" line="130"/>
         <source>Preload</source>
         <translation>預載</translation>
     </message>
     <message>
-        <location filename="../../src/ui/DebugOverlay.cpp" line="160"/>
+        <location filename="../../src/ui/DebugOverlay.cpp" line="164"/>
         <source>Page cache %1 / %2 MB (1 page)</source>
         <translation>頁面快取 %1 / %2 MB（1 頁）</translation>
     </message>
     <message>
-        <location filename="../../src/ui/DebugOverlay.cpp" line="163"/>
+        <location filename="../../src/ui/DebugOverlay.cpp" line="167"/>
         <source>Page cache %1 / %2 MB (%3 pages)</source>
         <translation>頁面快取 %1 / %2 MB（%3 頁）</translation>
     </message>
     <message>
-        <location filename="../../src/ui/DebugOverlay.cpp" line="169"/>
+        <location filename="../../src/ui/DebugOverlay.cpp" line="173"/>
         <source>Thumbnail cache %1 / %2 MB</source>
         <translation>縮圖快取 %1 / %2 MB</translation>
     </message>
@@ -1951,7 +1956,7 @@
         <translation>自動：%1</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="1828"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="1829"/>
         <source>This image cannot be shown</source>
         <translation>無法顯示這張圖片</translation>
     </message>
