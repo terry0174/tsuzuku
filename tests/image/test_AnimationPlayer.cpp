@@ -4,6 +4,7 @@
 #include <QSemaphore>
 #include <QSignalSpy>
 #include <QTest>
+#include <QtEndian>
 
 #include <algorithm>
 #include <limits>
@@ -52,6 +53,46 @@ FrameTarget ScaledTo(QSize size, int quarter_turns = 0)
     target.size = size;
     target.quarter_turns = quarter_turns;
     return target;
+}
+
+QByteArray Le32(qsizetype value)
+{
+    const auto le = qToLittleEndian<quint32>(static_cast<quint32>(value));
+    return QByteArray(reinterpret_cast<const char*>(&le), 4);
+}
+
+// The two whole opaque frames of webp/animated.webp (a pattern, then the
+// pattern turned round), 500 ms each, over again until there are count:
+// frames that can each be decoded on their own (docs/milestones/
+// M12-animation.md, 同時解碼). Frame broken, if any, cannot be decoded: its
+// image is cut after the header.
+QByteArray WholeFrames(int count, int broken = -1)
+{
+    const QByteArray webp = ReadTestImage(QStringLiteral("webp/animated.webp"));
+    QByteArray body("WEBP");
+    QList<QByteArray> frames;
+    for (qsizetype at = 12; at + 8 <= webp.size();) {
+        const auto size = qFromLittleEndian<quint32>(webp.constData() + at + 4);
+        const QByteArray chunk = webp.mid(at, 8 + size + size % 2);
+        if (chunk.startsWith("ANMF")) {
+            frames.append(chunk);
+        } else {
+            body += chunk;  // VP8X, ANIM
+        }
+        at += chunk.size();
+    }
+    for (int i = 0; i < count; ++i) {
+        QByteArray frame = frames.at(i % frames.size());
+        if (i == broken) {
+            // Its 16 bytes (where, how long), then a VP8L chunk of the
+            // signature, the header (size, alpha) and 2 bytes of the image.
+            const QByteArray image = frame.mid(8 + 16 + 8, 7);
+            const QByteArray payload = frame.mid(8, 16) + "VP8L" + Le32(7) + image + '\0';
+            frame = "ANMF" + Le32(payload.size()) + payload;
+        }
+        body += frame;
+    }
+    return "RIFF" + Le32(body.size()) + body;
 }
 
 // Holds every decoding thread of scheduler until released: the frames wait.
@@ -127,6 +168,13 @@ private slots:
     void open_turnedTarget_framesAreTurned();
     void open_truncatedGif_playsTheWholeFrames();
     void open_unreadableFile_staysOnThePage();
+    void framesAtOnceFor_setting_isAutomaticOrAsSetWithinTheThreads();
+    void open_independentFrames_decodesSeveralAtOnce();
+    void open_framesDecodedInOrderOnly_decodesOneAtATime();
+    void advance_independentFrames_showsThemInOrder();
+    void previousFrame_independentFrames_decodesOnlyThatFrame();
+    void previousFrame_heldWhileFramesDecode_showsThoseOnTheWay();
+    void open_independentFrameCannotBeDecoded_playsTheFramesBeforeIt();
 
 private:
     // A player of the test files with the manual clock now_.
@@ -158,6 +206,8 @@ void TestAnimationPlayer::init()
     add(QStringLiteral("animation.webp"), QStringLiteral("webp/animation.webp"));
     add(QStringLiteral("truncated.gif"), QStringLiteral("broken/gif-animation-truncated.gif"));
     add(QStringLiteral("corrupt.gif"), QStringLiteral("broken/gif-corrupt.gif"));
+    backend_->AddFile(JoinPath(kFolder, QStringLiteral("whole.webp")), WholeFrames(6));
+    backend_->AddFile(JoinPath(kFolder, QStringLiteral("whole-broken.webp")), WholeFrames(6, 3));
 }
 
 void TestAnimationPlayer::cleanup()
@@ -776,6 +826,153 @@ void TestAnimationPlayer::open_unreadableFile_staysOnThePage()
     QVERIFY(WaitIdle());
     QVERIFY(player->GetShownFrame() == nullptr);
     QVERIFY(!player->IsIndicatorShown());
+}
+
+void TestAnimationPlayer::framesAtOnceFor_setting_isAutomaticOrAsSetWithinTheThreads()
+{
+    // animation_frames_at_once (docs/milestones/M12-animation.md, 同時解碼):
+    // automatic (0) is a third of the processors, 1 to 4; never more than the
+    // decoding threads.
+    QCOMPARE(AnimationPlayer::FramesAtOnceFor(0, 12, 12), 4);
+    QCOMPARE(AnimationPlayer::FramesAtOnceFor(0, 32, 32), 4);
+    QCOMPARE(AnimationPlayer::FramesAtOnceFor(0, 8, 8), 2);
+    QCOMPARE(AnimationPlayer::FramesAtOnceFor(0, 4, 4), 1);
+    QCOMPARE(AnimationPlayer::FramesAtOnceFor(0, 1, 1), 1);
+    QCOMPARE(AnimationPlayer::FramesAtOnceFor(0, 12, 2), 2);
+    QCOMPARE(AnimationPlayer::FramesAtOnceFor(1, 12, 12), 1);
+    QCOMPARE(AnimationPlayer::FramesAtOnceFor(6, 12, 12), 6);
+    QCOMPARE(AnimationPlayer::FramesAtOnceFor(8, 12, 3), 3);
+}
+
+void TestAnimationPlayer::open_independentFrames_decodesSeveralAtOnce()
+{
+    // Frames each decoded on their own: as many at once as it may, in the
+    // order they show. The decoding threads held, they wait in line.
+    const auto player = MakePlayer();
+    player->SetFramesAtOnce(3);
+    {
+        const DecodeGate gate(*scheduler_);
+        player->Open(PathOf(QStringLiteral("whole.webp")), 6, kCanvas, AsDecoded());
+        QTRY_COMPARE_WITH_TIMEOUT(player->GetDecodingCount(), 3, kTimeoutMs);
+        QVERIFY(player->IsDecodingAtOnce());
+        QTest::qWait(20);
+        QCOMPARE(player->GetDecodingCount(), 3);  // no more meanwhile
+    }
+    QVERIFY(WaitPlaying(*player));
+    QVERIFY(WaitIdle());
+    QCOMPARE(player->GetReadyCount(), 6);  // all kept
+    QCOMPARE(player->GetDecodingCount(), 0);
+}
+
+void TestAnimationPlayer::open_framesDecodedInOrderOnly_decodesOneAtATime()
+{
+    // Frames drawn over the one before: one at a time, in order, as before.
+    const auto player = MakePlayer();
+    player->SetFramesAtOnce(3);
+    {
+        const DecodeGate gate(*scheduler_);
+        player->Open(PathOf(QStringLiteral("animation.webp")), 5, kCanvas, AsDecoded());
+        QTRY_COMPARE_WITH_TIMEOUT(player->GetDecodingCount(), 1, kTimeoutMs);
+        QTest::qWait(20);
+        QCOMPARE(player->GetDecodingCount(), 1);
+        QVERIFY(!player->IsDecodingAtOnce());
+    }
+    QVERIFY(WaitPlaying(*player));
+}
+
+void TestAnimationPlayer::advance_independentFrames_showsThemInOrder()
+{
+    // However the frames decoded at once come back, they show in order.
+    const auto player = MakePlayer();
+    player->SetFramesAtOnce(3);
+    player->Open(PathOf(QStringLiteral("whole.webp")), 6, kCanvas, AsDecoded());
+    QVERIFY(WaitPlaying(*player));
+    QVERIFY(WaitIdle());
+    const QImage first = player->GetShownFrame()->image;  // the pattern; then turned round
+    for (const int index : {1, 2, 3, 4, 5, 0, 1}) {
+        now_ = player->GetDueMs();
+        player->Advance();
+        QCOMPARE(player->GetFrameIndex(), index);
+        QCOMPARE(player->GetShownFrame()->image == first, index % 2 == 0);
+        QCOMPARE(player->GetDueMs(), now_ + 500);
+    }
+}
+
+void TestAnimationPlayer::previousFrame_independentFrames_decodesOnlyThatFrame()
+{
+    // Room for two frames: back one, that frame is decoded, not those from
+    // the first (M12-03), and the one after it, to play on from there.
+    const auto player = MakePlayer(false);
+    player->SetFramesAtOnce(3);
+    player->SetMemoryLimit(2 * kFrameBytes);
+    player->Open(PathOf(QStringLiteral("whole.webp")), 6, kCanvas, AsDecoded());
+    for (int i = 0; i < 3; ++i) {
+        player->NextFrame();
+        QVERIFY(WaitIdle());
+    }
+    QCOMPARE(player->GetFrameIndex(), 3);
+    QVERIFY(player->IsStreaming());
+    const int decoded = player->GetDecodedCount();
+    player->PreviousFrame();
+    QVERIFY(WaitIdle());
+    QCOMPARE(player->GetFrameIndex(), 2);
+    QCOMPARE(player->GetDecodedCount() - decoded, 2);
+}
+
+void TestAnimationPlayer::previousFrame_heldWhileFramesDecode_showsThoseOnTheWay()
+{
+    // The key held down steps back faster than the frames decode: those on
+    // the way show as they come, each further back, and the last asked for
+    // at the end (M12-03); none the other way.
+    const auto player = MakePlayer(false);
+    player->SetFramesAtOnce(3);
+    player->SetMemoryLimit(2 * kFrameBytes);
+    player->Open(PathOf(QStringLiteral("whole.webp")), 6, kCanvas, AsDecoded());
+    for (int i = 0; i < 4; ++i) {
+        player->NextFrame();
+        QVERIFY(WaitIdle());
+    }
+    QCOMPARE(player->GetFrameIndex(), 4);
+    QList<int> shown;
+    connect(player.get(), &AnimationPlayer::FrameChanged, player.get(),
+            [&shown, &player] { shown.append(player->GetFrameIndex()); });
+    {
+        const DecodeGate gate(*scheduler_);
+        player->PreviousFrame();
+        player->PreviousFrame();
+        player->PreviousFrame();
+        QCOMPARE(player->GetDecodingCount(), 3);  // 3, 2 and 1 wait in line
+        QCOMPARE(player->GetFrameIndex(), 4);
+    }
+    QVERIFY(WaitIdle());
+    QVERIFY2(shown.size() >= 2, qPrintable(QString::number(shown.size())));
+    QCOMPARE(shown.last(), 1);
+    QVERIFY(shown.first() < 4);
+    for (qsizetype i = 1; i < shown.size(); ++i) {
+        QVERIFY(shown.at(i) < shown.at(i - 1));
+    }
+    QCOMPARE(player->GetState(), AnimationPlayer::State::Paused);
+    QVERIFY(!player->IsIndicatorShown());
+}
+
+void TestAnimationPlayer::open_independentFrameCannotBeDecoded_playsTheFramesBeforeIt()
+{
+    // Frame 4 of 6 is damaged: the three before it play round, as when
+    // decoding in order fails, even when frames after it came first.
+    const auto player = MakePlayer();
+    player->SetFramesAtOnce(3);
+    QTest::ignoreMessage(QtWarningMsg,
+                         QRegularExpression(QStringLiteral("Animation frame 4 cannot be decoded")));
+    player->Open(PathOf(QStringLiteral("whole-broken.webp")), 6, kCanvas, AsDecoded());
+    QVERIFY(WaitPlaying(*player));
+    QVERIFY(WaitIdle());
+    QCOMPARE(player->GetFrameCount(), 3);
+    QCOMPARE(player->GetReadyCount(), 3);
+    for (const int index : {1, 2, 0}) {
+        now_ = player->GetDueMs();
+        player->Advance();
+        QCOMPARE(player->GetFrameIndex(), index);
+    }
 }
 
 }  // namespace tsuzuku

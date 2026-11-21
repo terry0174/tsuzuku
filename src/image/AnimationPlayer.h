@@ -5,6 +5,7 @@
 #include <QList>
 #include <QMap>
 #include <QObject>
+#include <QSet>
 #include <QSize>
 #include <QTimer>
 
@@ -24,7 +25,8 @@ class ImageLoader;
 
 // Plays the animation of the page shown (docs/milestones/M12-animation.md):
 // reads its file, decodes and prepares its frames for their target in the
-// background, one at a time and in order, and shows each for its time, as
+// background, one at a time and in order (several at once when each can be
+// decoded on its own: 同時解碼), and shows each for its time, as
 // fast as the speed says. Waits (buffers) before playing, and when the frames
 // are late, until enough are ready. Keeps every frame when they fit in the
 // memory it may use, then decodes nothing more; else only the next ones,
@@ -73,6 +75,15 @@ public:
     // else only the next few (the page cache's limit less what it keeps).
     void SetMemoryLimit(qint64 bytes);
     qint64 GetMemoryLimit() const { return memory_limit_; }
+    // How many frames are decoded at once when each can be decoded on its own
+    // (WebP of whole frames, docs/milestones/M12-animation.md, 同時解碼); the
+    // others are decoded one at a time, in order. At least 1.
+    void SetFramesAtOnce(int count);
+    int GetFramesAtOnce() const { return frames_at_once_; }
+    // The frames decoded at once for animation_frames_at_once (setting): 0
+    // for a third of the processors, 1 to 4; never more than the decoding
+    // threads.
+    static int FramesAtOnceFor(int setting, int processors, int decode_threads);
 
     // Starts the animation of the page at path: frame_count frames (its
     // decoder may find fewer) on a canvas of size (upright), for target.
@@ -129,6 +140,14 @@ public:
     double GetWaitedMs() const { return waited_ms_; }
     // Frames decoded since it was opened: none when all came from the cache.
     int GetDecodedCount() const { return decoded_count_; }
+    // Whether its frames are decoded several at once (each on its own), as
+    // known once its file is open.
+    bool IsDecodingAtOnce() const { return independent_ && frames_at_once_ > 1; }
+    // The frames being decoded now.
+    int GetDecodingCount() const
+    {
+        return static_cast<int>(decoding_at_.size()) + (decoding_ ? 1 : 0);
+    }
 
     // For tests: the time from now(), in milliseconds, in place of the
     // steady clock; frames then advance by Advance() only, and the indicator
@@ -149,9 +168,11 @@ signals:
 private:
     struct Receiver;
     // The result of a task: the frame at index (its image null when it was
-    // only decoded past), or why it failed, or the end.
+    // only decoded past), or why it failed, or the end; decoded on its own
+    // (alone) or by the decoder in order.
     struct Decoded {
         int index = 0;
+        bool alone = false;
         std::optional<PreparedFrame> frame;
         QString error;  // empty with nothing: the decoder found no more frames
         // Nothing, though not the end: the frame could not be prepared
@@ -165,9 +186,20 @@ private:
     // Reads the file and opens its decoder, unless done or under way.
     void Start();
     void OnOpened(int session, std::shared_ptr<AnimationDecoder> decoder, const QString& error);
-    // Asks for the next frame to decode, if one is wanted and none is under way.
+    // Asks for the frames wanted to be decoded: with the decoder in order,
+    // the next, if none is under way; each on its own, as many at once as it
+    // may.
     void DecodeMore();
+    void DecodeInOrder();
+    void DecodeAlone();
+    // Decodes frame index in a task: on its own (alone), or the decoder's
+    // next, back to the first before (rewind); scaled for the target unless
+    // it is only decoded past (prepare).
+    void SubmitDecode(int index, bool rewind, bool prepare, bool alone);
     void OnDecoded(int session, int generation, const Decoded& decoded);
+    // Stepped to a frame not ready yet: whether frame index is between the
+    // one drawn and it, in the direction stepped (shown as it comes).
+    bool IsOnTheWay(int index) const;
     // Whether frames are wanted: all when they fit, else the next few after
     // the one shown.
     bool IsWanted(int index) const;
@@ -212,6 +244,7 @@ private:
     bool loop_ = true;
     double speed_ = 1.0;
     qint64 memory_limit_ = qint64(256) << 20;
+    int frames_at_once_ = 1;
 
     // The animation, and how far it is decoded. session_ changes with every
     // animation, generation_ with every target: results of others are stale.
@@ -224,10 +257,14 @@ private:
     QSize size_;
     FrameTarget target_;
     bool keep_all_ = true;
-    bool active_ = false;                        // asked to play or step: frames are decoded
-    std::shared_ptr<AnimationDecoder> decoder_;  // used by one task at a time
+    bool active_ = false;  // asked to play or step: frames are decoded
+    // In order, used by one task at a time; or each frame on its own
+    // (independent_), by as many as decode at once.
+    std::shared_ptr<AnimationDecoder> decoder_;
+    bool independent_ = false;
     bool opening_ = false;
-    bool decoding_ = false;
+    bool decoding_ = false;            // in order
+    QSet<int> decoding_at_;            // each on its own
     int next_decode_ = 0;              // the frame the decoder gives next
     bool failed_ = false;              // no more frames to come
     QMap<int, PreparedFrame> frames_;  // ready for target_, by index
@@ -246,6 +283,7 @@ private:
     FrameTarget shown_target_;
     bool stalled_ = false;  // frames were late: waits for more than at the start
     int step_to_ = -1;      // stepped to, until it is ready
+    bool step_back_ = false;
     qint64 due_ms_ = -1;
     qint64 waiting_since_ = -1;
     bool waiting_late_ = false;  // the wait is for frames that were late

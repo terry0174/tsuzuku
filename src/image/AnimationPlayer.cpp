@@ -81,6 +81,21 @@ void AnimationPlayer::SetMemoryLimit(qint64 bytes)
     DecodeMore();
 }
 
+void AnimationPlayer::SetFramesAtOnce(int count)
+{
+    frames_at_once_ = std::max(count, 1);
+    DecodeMore();
+}
+
+int AnimationPlayer::FramesAtOnceFor(int setting, int processors, int decode_threads)
+{
+    // docs/milestones/M12-animation.md, 同時解碼: a third of the processors
+    // keeps up with the large animations measured and leaves the others to
+    // the pages.
+    const int count = setting > 0 ? setting : std::clamp(processors / 3, 1, 4);
+    return std::max(std::min(count, decode_threads), 1);
+}
+
 void AnimationPlayer::Open(const VfsPath& path, int frame_count, QSize size,
                            const FrameTarget& target, std::optional<KeptFrames> kept)
 {
@@ -227,6 +242,7 @@ void AnimationPlayer::NextFrame()
     Pause();
     // From the frame drawn; none yet: the page's image, which is the first.
     const int from = step_to_ >= 0 ? step_to_ : GetFrameIndex();
+    step_back_ = false;
     Step(from + 1 < frame_count_ ? from + 1 : 0);  // round, whatever the looping
 }
 
@@ -237,6 +253,7 @@ void AnimationPlayer::PreviousFrame()
     }
     Pause();
     const int from = step_to_ >= 0 ? step_to_ : GetFrameIndex();
+    step_back_ = true;
     Step(from > 0 ? from - 1 : frame_count_ - 1);
 }
 
@@ -366,6 +383,13 @@ void AnimationPlayer::OnOpened(int session, std::shared_ptr<AnimationDecoder> de
         return;
     }
     decoder_ = std::move(decoder);
+    independent_ = decoder_->HasIndependentFrames();
+    if (independent_) {
+        qCDebug(lcImage).noquote()
+            << QStringLiteral("Animation frames decoded on their own, %1 at once: %2")
+                   .arg(frames_at_once_)
+                   .arg(path_.ToDisplayString());
+    }
     frame_count_ = std::max(decoder_->GetFrameCount(), 1);
     delays_.resize(frame_count_, -1);
     plays_ = decoder_->GetPlays();
@@ -380,9 +404,18 @@ void AnimationPlayer::OnOpened(int session, std::shared_ptr<AnimationDecoder> de
 
 void AnimationPlayer::DecodeMore()
 {
-    if (state_ == State::Closed || !active_ || opening_ || decoding_) {
+    if (state_ == State::Closed || !active_ || opening_) {
         return;
     }
+    if (decoder_ && independent_) {
+        DecodeAlone();
+    } else if (!decoding_) {
+        DecodeInOrder();
+    }
+}
+
+void AnimationPlayer::DecodeInOrder()
+{
     // The first frame wanted and not ready, in the order they show.
     int wanted = -1;
     if (step_to_ >= 0 && !frames_.contains(step_to_)) {
@@ -408,22 +441,55 @@ void AnimationPlayer::DecodeMore()
     // before it.
     const bool rewind = wanted < next_decode_;
     const int index = rewind ? 0 : next_decode_;
-    const bool prepare = IsWanted(index) && !frames_.contains(index);
     decoding_ = true;
+    SubmitDecode(index, rewind, IsWanted(index) && !frames_.contains(index), false);
+}
+
+void AnimationPlayer::DecodeAlone()
+{
+    // The frames wanted and not ready, in the order they show, each decoded
+    // on its own, as many at once as it may (docs/milestones/
+    // M12-animation.md, 同時解碼).
+    QList<int> wanted;
+    if (step_to_ >= 0) {
+        wanted.append(step_to_);
+    }
+    if (IsShownStale()) {
+        wanted.append(shown_index_);
+    }
+    wanted.append(Ahead(keep_all_ ? frame_count_ : StreamWindow()));
+    for (const int index : std::as_const(wanted)) {
+        if (static_cast<int>(decoding_at_.size()) >= frames_at_once_) {
+            return;
+        }
+        if (!frames_.contains(index) && !decoding_at_.contains(index)) {
+            decoding_at_.insert(index);
+            SubmitDecode(index, false, true, true);
+        }
+    }
+}
+
+void AnimationPlayer::SubmitDecode(int index, bool rewind, bool prepare, bool alone)
+{
     scheduler_.Submit(
         TaskScheduler::Lane::Decode, TaskScheduler::Priority::Current,
-        [receiver = receiver_, decoder = decoder_, target = target_, index, rewind, prepare,
+        [receiver = receiver_, decoder = decoder_, target = target_, index, rewind, prepare, alone,
          session = session_, generation = generation_](const TaskToken& token) {
             if (token.IsCancelled()) {
                 return;
             }
             Decoded decoded;
             decoded.index = index;
+            decoded.alone = alone;
             DecodeError error;
             QElapsedTimer timer;
             timer.start();
             std::optional<AnimationFrame> frame;
-            if (!rewind || decoder->Rewind(&error)) {
+            if (alone) {
+                frame = decoder->DecodeAt(index, &error);
+                // Not the end: it may do once memory is free again.
+                decoded.stop = !frame && error.reason == LoadError::Reason::OutOfMemory;
+            } else if (!rewind || decoder->Rewind(&error)) {
                 frame = decoder->Next(&error);
             } else {
                 decoded.stop = true;
@@ -468,7 +534,11 @@ void AnimationPlayer::OnDecoded(int session, int generation, const Decoded& deco
     if (session != session_) {
         return;  // of the decoder of another animation
     }
-    decoding_ = false;
+    if (decoded.alone) {
+        decoding_at_.remove(decoded.index);
+    } else {
+        decoding_ = false;
+    }
     decode_ms_ = decoded.decode_ms;
     scale_ms_ = decoded.scale_ms;
     if (decoded.frame) {
@@ -500,7 +570,9 @@ void AnimationPlayer::OnDecoded(int session, int generation, const Decoded& deco
                        .arg(decoded.index + 1)
                        .arg(decoded.error, path_.ToDisplayString());
         }
-        frame_count_ = decoded.index;
+        // Frames decoded at once can fail after later ones, or after one
+        // before them: the first that failed counts.
+        frame_count_ = std::min(frame_count_, decoded.index);
         next_decode_ = decoded.index;  // the decoder is past them: back first
         delays_.resize(std::max(frame_count_, 0));
         for (auto it = frames_.begin(); it != frames_.end();) {
@@ -525,11 +597,17 @@ void AnimationPlayer::OnDecoded(int session, int generation, const Decoded& deco
         DecodeMore();
         return;
     }
-    next_decode_ = decoded.index + 1;
+    if (!decoded.alone) {
+        next_decode_ = decoded.index + 1;
+    }
     if (decoded.index < delays_.size()) {
         delays_[decoded.index] = decoded.frame->delay_ms;
     }
-    if (generation == generation_ && !decoded.frame->image.isNull() && IsWanted(decoded.index) &&
+    // A frame decoded at once may come after the animation was found to end
+    // before it.
+    const bool on_the_way = IsOnTheWay(decoded.index);
+    if (generation == generation_ && decoded.index < frame_count_ &&
+        !decoded.frame->image.isNull() && (IsWanted(decoded.index) || on_the_way) &&
         !frames_.contains(decoded.index)) {
         frames_.insert(decoded.index, *decoded.frame);
         UpdateBytes();
@@ -540,6 +618,14 @@ void AnimationPlayer::OnDecoded(int session, int generation, const Decoded& deco
         StopWaiting();
         Show(index);
         return;  // Show() decodes on
+    }
+    if (on_the_way && frames_.contains(decoded.index)) {
+        // On the way to the frame stepped to, as when a key is held down
+        // (M12-03): shown meanwhile; the wait for that one counts from now.
+        StopWaiting();
+        StartWaiting();
+        Show(decoded.index);
+        return;
     }
     if (decoded.index == shown_index_ && !(shown_target_ == target_) &&
         frames_.contains(shown_index_)) {
@@ -558,6 +644,21 @@ bool AnimationPlayer::IsWanted(int index) const
         return true;
     }
     return Ahead(StreamWindow()).contains(index);
+}
+
+bool AnimationPlayer::IsOnTheWay(int index) const
+{
+    if (step_to_ < 0 || frame_count_ < 2) {
+        return false;
+    }
+    // How many steps from the frame drawn, in the direction stepped.
+    const int from = GetFrameIndex();
+    const auto steps = [this, from](int to) {
+        return step_back_ ? (from - to + frame_count_) % frame_count_
+                          : (to - from + frame_count_) % frame_count_;
+    };
+    const int to_index = steps(index);
+    return to_index > 0 && to_index < steps(step_to_);
 }
 
 bool AnimationPlayer::IsShownStale() const
@@ -769,8 +870,10 @@ void AnimationPlayer::Reset()
     frame_timer_.stop();
     StopWaiting();
     decoder_.reset();
+    independent_ = false;
     opening_ = false;
     decoding_ = false;
+    decoding_at_.clear();
     next_decode_ = 0;
     active_ = false;
     frames_.clear();
@@ -786,6 +889,7 @@ void AnimationPlayer::Reset()
     shown_target_ = FrameTarget();
     stalled_ = false;
     step_to_ = -1;
+    step_back_ = false;
     due_ms_ = -1;
     decode_ms_ = 0.0;
     scale_ms_ = 0.0;
