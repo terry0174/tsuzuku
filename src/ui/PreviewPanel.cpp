@@ -19,11 +19,13 @@
 #include <algorithm>
 #include <cmath>
 
+#include "core/AnimationSpeed.h"
 #include "core/KeyboardShortcutManager.h"
 #include "diagnostics/LogCategories.h"
 #include "image/FormatSniffer.h"
 #include "image/Resampler.h"
 #include "image/ThumbnailService.h"
+#include "ui/AnimationText.h"
 #include "ui/BufferingIndicator.h"
 #include "ui/ErrorText.h"
 #include "ui/Icons.h"
@@ -112,7 +114,11 @@ PreviewPanel::PreviewPanel(ContentNavigator& navigator, const ImageLoader& loade
     overlay_ = new DebugOverlay(viewport());  // over the error placeholder
     overlay_->hide();
     indicator_ = new BufferingIndicator(viewport());
-    connect(&player_, &AnimationPlayer::FrameChanged, viewport(), qOverload<>(&QWidget::update));
+    connect(&player_, &AnimationPlayer::FrameChanged, this, &PreviewPanel::OnAnimationFrameChanged);
+    connect(&player_, &AnimationPlayer::StateChanged, this, [this] {
+        UpdateAnimationActions();
+        emit AnimationChanged();
+    });
     connect(&player_, &AnimationPlayer::IndicatorChanged, this,
             [this] { indicator_->SetShown(player_.IsIndicatorShown()); });
     // The frames playing count with the pages (docs/milestones/
@@ -165,6 +171,18 @@ void PreviewPanel::SetShortcuts(KeyboardShortcutManager& shortcuts)
     make(KeyAction::RotateCounterclockwise, [this] { Rotate(-1); });
     make(KeyAction::GoToPage, &PreviewPanel::GoToPageRequested);
     make(KeyAction::ToggleControlBars, &PreviewPanel::ControlBarsToggleRequested);
+    make(KeyAction::ToggleAnimation, &PreviewPanel::ToggleAnimation);
+    make(KeyAction::NextFrame, &PreviewPanel::NextAnimationFrame);
+    make(KeyAction::PreviousFrame, &PreviewPanel::PreviousAnimationFrame);
+    make(KeyAction::SpeedUpAnimation, [this] { ChangeAnimationSpeed(1); });
+    make(KeyAction::SlowDownAnimation, [this] { ChangeAnimationSpeed(-1); });
+    // The play button's tooltip has the key.
+    connect(&shortcuts, &KeyboardShortcutManager::ShortcutChanged, this,
+            [this](KeyContext context, KeyAction action) {
+                if (context == KeyContext::PreviewMode && action == KeyAction::ToggleAnimation) {
+                    UpdateAnimationActions();
+                }
+            });
 
     // Named for the menus.
     GetAction(KeyAction::NextImage)->setText(tr("&Next Page"));
@@ -180,6 +198,10 @@ void PreviewPanel::SetShortcuts(KeyboardShortcutManager& shortcuts)
     GetAction(KeyAction::RotateCounterclockwise)->setText(tr("Rotate L&eft"));
     GetAction(KeyAction::SwitchDisplayMode)->setText(tr("&Switch Display Mode"));
     GetAction(KeyAction::SwitchInterpolation)->setText(tr("&Switch Interpolation"));
+    GetAction(KeyAction::NextFrame)->setText(tr("&Next Frame"));
+    GetAction(KeyAction::PreviousFrame)->setText(tr("P&revious Frame"));
+    GetAction(KeyAction::SpeedUpAnimation)->setText(tr("&Faster"));
+    GetAction(KeyAction::SlowDownAnimation)->setText(tr("S&lower"));
     display_modes_ = new QActionGroup(this);
     const auto mode = [this](DisplayMode display_mode, QAction* action, const QString& text) {
         action->setText(text);
@@ -214,6 +236,132 @@ void PreviewPanel::SetShortcuts(KeyboardShortcutManager& shortcuts)
         interpolation_actions_[interpolation] = action;
     }
     UpdateInterpolationActions();
+
+    // docs/milestones/M12-animation.md, 圖 3.
+    animation_speeds_ = new QActionGroup(this);
+    for (std::size_t i = 0; i < kAnimationSpeeds.size(); ++i) {
+        const double speed = kAnimationSpeeds[i];
+        auto* action = new QAction(AnimationSpeedText(speed), animation_speeds_);
+        action->setObjectName(QStringLiteral("actionAnimationSpeed%1").arg(i));
+        action->setCheckable(true);
+        action->setData(speed);
+        connect(action, &QAction::triggered, this, [this, speed] { ChooseAnimationSpeed(speed); });
+    }
+    autoplay_action_ = new QAction(tr("&Autoplay"), this);
+    autoplay_action_->setObjectName(QStringLiteral("actionAnimationAutoplay"));
+    autoplay_action_->setCheckable(true);
+    connect(autoplay_action_, &QAction::triggered, this, [this](bool checked) {
+        SetAnimationAutoplay(checked);
+        emit AnimationSettingsChanged();
+    });
+    loop_action_ = new QAction(tr("L&oop"), this);
+    loop_action_->setObjectName(QStringLiteral("actionAnimationLoop"));
+    loop_action_->setCheckable(true);
+    connect(loop_action_, &QAction::triggered, this, [this](bool checked) {
+        SetAnimationLoop(checked);
+        emit AnimationSettingsChanged();
+    });
+    UpdateAnimationActions();
+}
+
+QList<QAction*> PreviewPanel::GetAnimationSpeedActions() const
+{
+    return animation_speeds_ != nullptr ? animation_speeds_->actions() : QList<QAction*>();
+}
+
+void PreviewPanel::SetAnimationAutoplay(bool autoplay)
+{
+    player_.SetAutoplay(autoplay);
+    UpdateAnimationActions();
+}
+
+void PreviewPanel::SetAnimationLoop(bool loop)
+{
+    player_.SetLoop(loop);
+    UpdateAnimationActions();
+}
+
+void PreviewPanel::SetAnimationSpeed(double speed)
+{
+    player_.SetSpeed(speed);
+    UpdateAnimationActions();
+    emit AnimationChanged();  // the speed in the status bar
+}
+
+void PreviewPanel::ToggleAnimation()
+{
+    stepped_ = false;  // playing: no frame is said
+    player_.TogglePlay();
+}
+
+void PreviewPanel::NextAnimationFrame()
+{
+    if (player_.IsOpen() && player_.GetFrameCount() > 1) {
+        stepped_ = true;  // said once shown (it may be decoded first)
+        player_.NextFrame();
+    }
+}
+
+void PreviewPanel::PreviousAnimationFrame()
+{
+    if (player_.IsOpen() && player_.GetFrameCount() > 1) {
+        stepped_ = true;
+        player_.PreviousFrame();
+    }
+}
+
+void PreviewPanel::ChangeAnimationSpeed(int steps)
+{
+    ChooseAnimationSpeed(StepAnimationSpeed(player_.GetSpeed(), steps));
+}
+
+void PreviewPanel::ChooseAnimationSpeed(double speed)
+{
+    SetAnimationSpeed(speed);
+    ShowNotice(tr("Playback speed: %1").arg(AnimationSpeedText(player_.GetSpeed())), false);
+    emit AnimationSettingsChanged();
+}
+
+void PreviewPanel::OnAnimationFrameChanged()
+{
+    viewport()->update();
+    if (stepped_) {
+        stepped_ = false;
+        ShowNotice(
+            tr("Frame: %1 / %2").arg(player_.GetFrameIndex() + 1).arg(player_.GetFrameCount()),
+            false);
+    }
+    emit AnimationChanged();
+}
+
+void PreviewPanel::UpdateAnimationActions()
+{
+    const bool animated = player_.IsOpen();
+    if (QAction* toggle = GetAction(KeyAction::ToggleAnimation)) {
+        // What it does now; the toolbar button's tooltip with the key, as in
+        // "Pause (P)" (docs/milestones/M12-animation.md, 介面).
+        const bool playing = player_.IsPlaying();
+        toggle->setText(playing ? tr("&Pause") : tr("&Play"));
+        toggle->setIcon(ThemedIcon(playing ? QStringLiteral("pause") : QStringLiteral("play")));
+        const QString name = playing ? tr("Pause") : tr("Play");
+        const QString key = toggle->shortcut().toString(QKeySequence::NativeText);
+        toggle->setToolTip(key.isEmpty() ? name
+                                         : tr("%1 (%2)", "a button and its key").arg(name, key));
+        toggle->setEnabled(animated);
+        GetAction(KeyAction::NextFrame)->setEnabled(animated);
+        GetAction(KeyAction::PreviousFrame)->setEnabled(animated);
+        // At the ends of the speeds: no faster, no slower.
+        const double speed = player_.GetSpeed();
+        GetAction(KeyAction::SpeedUpAnimation)->setEnabled(speed < kAnimationSpeeds.back());
+        GetAction(KeyAction::SlowDownAnimation)->setEnabled(speed > kAnimationSpeeds.front());
+    }
+    for (QAction* action : GetAnimationSpeedActions()) {
+        action->setChecked(qFuzzyCompare(action->data().toDouble(), player_.GetSpeed()));
+    }
+    if (autoplay_action_ != nullptr) {
+        autoplay_action_->setChecked(player_.GetAutoplay());
+        loop_action_->setChecked(player_.GetLoop());
+    }
 }
 
 QAction* PreviewPanel::GetAction(KeyAction action) const
@@ -1528,6 +1676,8 @@ void PreviewPanel::OpenAnimation(std::optional<KeptFrames> kept)
     player_.Open(page_.path, page_.image->frame_count, page_.size, GetFrameTarget(),
                  std::move(kept));
     UpdateAnimationRoom();
+    UpdateAnimationActions();
+    emit AnimationChanged();
 }
 
 void PreviewPanel::CloseAnimation()
@@ -1543,6 +1693,9 @@ void PreviewPanel::CloseAnimation()
         cache_.SetFrames(ImageCache::KeyFor(pages_.at(index)), std::move(*kept));
     }
     paused_minimized_ = false;
+    stepped_ = false;
+    UpdateAnimationActions();
+    emit AnimationChanged();
 }
 
 void PreviewPanel::UpdateAnimationTarget()

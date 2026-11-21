@@ -256,6 +256,9 @@ private:
     // They follow the page shown, unless the slider is being dragged or the
     // keys operate it.
     void UpdatePreviewStatus();
+    // On an animation, play or pause in the toolbar and the frame in the
+    // status bar (docs/milestones/M12-animation.md, 圖 1).
+    void UpdateAnimationStatus();
     // "Page 12 of 180" for the page of index (from 0): the page shown, or the
     // one the slider is dragged or moved to.
     void ShowPageNumber(int index);
@@ -326,6 +329,9 @@ private:
     PreviewPanel* preview_ = nullptr;
     QToolBar* toolbar_ = nullptr;
     QLineEdit* location_ = nullptr;
+    QAction* animation_separator_ = nullptr;
+    QToolButton* animation_button_ = nullptr;
+    QAction* animation_button_action_ = nullptr;  // the toolbar's, shown on animations
     QToolButton* display_mode_button_ = nullptr;
     QAction* zoom_out_ = nullptr;
     QAction* zoom_in_ = nullptr;
@@ -336,6 +342,7 @@ private:
     PageSliderPreview* slider_thumbnails_ = nullptr;
     QToolButton* page_number_ = nullptr;
     ElidedLabel* page_name_ = nullptr;
+    QLabel* animation_frame_ = nullptr;
     QLabel* zoom_ = nullptr;
 
     ControlBar top_bar_;

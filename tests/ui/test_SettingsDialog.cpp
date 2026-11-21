@@ -44,6 +44,7 @@ private slots:
     void preview_changes_areWrittenAndSignalled();
     void preview_sliderThumbnails_areNamedForGoingToAPage();
     void preview_interpolation_isListedWithSpeedAndQualityAndApplied();
+    void preview_animation_isBelowTheInterpolationAndApplied();
     void fileOperations_changes_areWrittenAndSignalled();
     void advanced_changes_areWrittenAndSignalled();
     void advanced_filenameEncoding_showsAndWritesTheSetting();
@@ -240,7 +241,12 @@ void TestSettingsDialog::shortcuts_list_hasTheActionsThatWorkNow()
                                    "Switch the Interpolation",
                                    "Rotate Right",
                                    "Rotate Left",
-                                   "Show or Hide the Control Bars"}));
+                                   "Show or Hide the Control Bars",
+                                   "Play or Pause the Animation",
+                                   "Next Frame of the Animation",
+                                   "Previous Frame of the Animation",
+                                   "Play the Animation Faster",
+                                   "Play the Animation Slower"}));
     QCOMPARE(ShortcutItem(dialog, QStringLiteral("Next Page"))->text(1),
              Native(QKeySequence(Qt::Key_Right)));
     QCOMPARE(ShortcutItem(dialog, QStringLiteral("First Page"))->text(1),
@@ -250,6 +256,17 @@ void TestSettingsDialog::shortcuts_list_hasTheActionsThatWorkNow()
     // M11 (docs/milestones/M11-interpolation.md, 介面).
     QCOMPARE(ShortcutItem(dialog, QStringLiteral("Switch the Interpolation"))->text(1),
              Native(QKeySequence(Qt::Key_I)));
+    // M12 (docs/milestones/M12-animation.md, 介面).
+    QCOMPARE(ShortcutItem(dialog, QStringLiteral("Play or Pause the Animation"))->text(1),
+             Native(QKeySequence(Qt::Key_P)));
+    QCOMPARE(ShortcutItem(dialog, QStringLiteral("Next Frame of the Animation"))->text(1),
+             Native(QKeySequence(Qt::Key_Period)));
+    QCOMPARE(ShortcutItem(dialog, QStringLiteral("Previous Frame of the Animation"))->text(1),
+             Native(QKeySequence(Qt::Key_Comma)));
+    QCOMPARE(ShortcutItem(dialog, QStringLiteral("Play the Animation Faster"))->text(1),
+             Native(QKeySequence(Qt::Key_BracketRight)));
+    QCOMPARE(ShortcutItem(dialog, QStringLiteral("Play the Animation Slower"))->text(1),
+             Native(QKeySequence(Qt::Key_BracketLeft)));
     // Those of later milestones are not listed yet.
     QVERIFY(ShortcutItem(dialog, QStringLiteral("Double Page")) == nullptr);
 }
@@ -610,6 +627,52 @@ void TestSettingsDialog::preview_interpolation_isListedWithSpeedAndQualityAndApp
     QCOMPARE(changed.count(), 1);
 }
 
+void TestSettingsDialog::preview_animation_isBelowTheInterpolationAndApplied()
+{
+    // docs/milestones/M12-animation.md, 圖 4: autoplay and looping in a row,
+    // then the speeds as the menu names them.
+    settings_->SetPreviewAnimationLoop(false);
+    settings_->SetPreviewAnimationSpeed(1.5);
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+    QSignalSpy changed(&dialog, &SettingsDialog::SettingsChanged);
+    QCheckBox* autoplay = Find<QCheckBox>(dialog, "animationAutoplayCheck");
+    QCheckBox* loop = Find<QCheckBox>(dialog, "animationLoopCheck");
+    QComboBox* speed = Find<QComboBox>(dialog, "animationSpeedCombo");
+    QVERIFY(autoplay->isChecked());
+    QVERIFY(!loop->isChecked());
+    QCOMPARE(speed->count(), 7);
+    QCOMPARE(speed->itemText(0), QStringLiteral("0.25×"));
+    QCOMPARE(speed->itemText(3), QStringLiteral("1\u00D7"));
+    QCOMPARE(speed->itemText(6), QStringLiteral("4\u00D7"));
+    QCOMPARE(speed->currentData().toDouble(), 1.5);
+    // Below the interpolation and its note, in one row; the speed below.
+    auto* form = speed->parentWidget()->findChild<QFormLayout*>();
+    QVERIFY(form != nullptr);
+    int interpolation_row = -1;
+    int animation_row = -1;
+    int speed_row = -1;
+    QFormLayout::ItemRole role{};
+    form->getWidgetPosition(Find<QComboBox>(dialog, "interpolationCombo"), &interpolation_row,
+                            &role);
+    form->getWidgetPosition(autoplay->parentWidget(), &animation_row, &role);
+    form->getWidgetPosition(speed, &speed_row, &role);
+    QCOMPARE(animation_row, interpolation_row + 2);
+    QCOMPARE(loop->parentWidget(), autoplay->parentWidget());
+    QCOMPARE(speed_row, animation_row + 1);
+    const auto* label =
+        qobject_cast<QLabel*>(form->itemAt(animation_row, QFormLayout::LabelRole)->widget());
+    QVERIFY(label != nullptr);
+    QCOMPARE(label->text(), QStringLiteral("Animation:"));
+
+    autoplay->setChecked(false);
+    QVERIFY(!settings_->GetPreviewAnimationAutoplay());
+    loop->setChecked(true);
+    QVERIFY(settings_->GetPreviewAnimationLoop());
+    speed->setCurrentIndex(speed->findData(4.0));
+    QCOMPARE(settings_->GetPreviewAnimationSpeed(), 4.0);
+    QCOMPARE(changed.count(), 3);
+}
+
 void TestSettingsDialog::fileOperations_changes_areWrittenAndSignalled()
 {
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
@@ -865,6 +928,9 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     settings_->SetFilenameFontSize(14);
     settings_->SetPreviewDisplayMode(DisplayMode::OriginalSize);
     settings_->SetPreviewInterpolation(Interpolation::Lanczos);
+    settings_->SetPreviewAnimationAutoplay(false);
+    settings_->SetPreviewAnimationLoop(false);
+    settings_->SetPreviewAnimationSpeed(2.0);
     settings_->SetAtLastPage(AtLastPage::Stay);
     settings_->SetReadingDirection(ReadingDirection::LeftToRight);
     settings_->SetPreviewWheelZooms(true);
@@ -907,9 +973,13 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     QCOMPARE(settings_->GetPageMemoryLimitMb(), 1024);
 
     QCOMPARE(settings_->GetPreviewInterpolation(), Interpolation::Lanczos);
+    QCOMPARE(settings_->GetPreviewAnimationSpeed(), 2.0);
     Find<QPushButton>(dialog, "previewDefaults")->click();
     QCOMPARE(settings_->GetPreviewDisplayMode(), defaults.GetPreviewDisplayMode());
     QCOMPARE(settings_->GetPreviewInterpolation(), defaults.GetPreviewInterpolation());
+    QCOMPARE(settings_->GetPreviewAnimationAutoplay(), defaults.GetPreviewAnimationAutoplay());
+    QCOMPARE(settings_->GetPreviewAnimationLoop(), defaults.GetPreviewAnimationLoop());
+    QCOMPARE(settings_->GetPreviewAnimationSpeed(), defaults.GetPreviewAnimationSpeed());
     QCOMPARE(settings_->GetAtLastPage(), defaults.GetAtLastPage());
     QCOMPARE(settings_->GetReadingDirection(), defaults.GetReadingDirection());
     QCOMPARE(settings_->GetPreviewWheelZooms(), defaults.GetPreviewWheelZooms());

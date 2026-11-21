@@ -144,6 +144,10 @@ public:
     void SetPreviewMode(bool preview);
     // The page shown; none until it is known (its folder is being listed).
     void SetPreviewPage(const std::optional<VfsNode>& page);
+    // The frame of the page's animation shown, from 0: the one copied to the
+    // clipboard (docs/milestones/M12-animation.md, 介面). Another page starts
+    // at the first.
+    void SetPreviewFrame(int frame) { preview_frame_ = frame; }
 
     // What the actions do; public for the tests.
     void OpenExternally();
@@ -242,6 +246,7 @@ private:
     QPointer<FileJob> job_;    // the file operation that runs; a child of this object
     bool preview_ = false;
     std::optional<VfsNode> preview_page_;
+    int preview_frame_ = 0;
     mutable std::optional<std::pair<VfsPath, bool>> location_in_archive_;  // IsLocationInArchive()
 };
 

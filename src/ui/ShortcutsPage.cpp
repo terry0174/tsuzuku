@@ -55,26 +55,15 @@ const QList<std::pair<KeyContext, QList<KeyAction>>>& ListedActions()
         // docs/milestones/M7-preview-mode.md, 快速鍵: turning pages, then
         // going to folders, scrolling, zooming and turning the page.
         {KeyContext::PreviewMode,
-         {KeyAction::NextImage,
-          KeyAction::PreviousImage,
-          KeyAction::PageDown,
-          KeyAction::PageUp,
-          KeyAction::FirstImage,
-          KeyAction::LastImage,
-          KeyAction::GoToPage,
-          KeyAction::NextFolder,
-          KeyAction::PreviousFolder,
-          KeyAction::ScrollDown,
-          KeyAction::ScrollUp,
-          KeyAction::ZoomIn,
-          KeyAction::ZoomOut,
-          KeyAction::ZoomFit,
-          KeyAction::ZoomOriginal,
-          KeyAction::SwitchDisplayMode,
-          KeyAction::SwitchInterpolation,
-          KeyAction::RotateClockwise,
-          KeyAction::RotateCounterclockwise,
-          KeyAction::ToggleControlBars}},
+         {KeyAction::NextImage, KeyAction::PreviousImage, KeyAction::PageDown, KeyAction::PageUp,
+          KeyAction::FirstImage, KeyAction::LastImage, KeyAction::GoToPage, KeyAction::NextFolder,
+          KeyAction::PreviousFolder, KeyAction::ScrollDown, KeyAction::ScrollUp, KeyAction::ZoomIn,
+          KeyAction::ZoomOut, KeyAction::ZoomFit, KeyAction::ZoomOriginal,
+          KeyAction::SwitchDisplayMode, KeyAction::SwitchInterpolation, KeyAction::RotateClockwise,
+          KeyAction::RotateCounterclockwise, KeyAction::ToggleControlBars,
+          // docs/milestones/M12-animation.md, 介面.
+          KeyAction::ToggleAnimation, KeyAction::NextFrame, KeyAction::PreviousFrame,
+          KeyAction::SpeedUpAnimation, KeyAction::SlowDownAnimation}},
     };
     return listed;
 }
@@ -279,6 +268,16 @@ QString ShortcutsPage::ActionText(KeyAction action)
             return tr("Switch the Interpolation");
         case KeyAction::ToggleControlBars:
             return tr("Show or Hide the Control Bars");
+        case KeyAction::ToggleAnimation:
+            return tr("Play or Pause the Animation");
+        case KeyAction::NextFrame:
+            return tr("Next Frame of the Animation");
+        case KeyAction::PreviousFrame:
+            return tr("Previous Frame of the Animation");
+        case KeyAction::SpeedUpAnimation:
+            return tr("Play the Animation Faster");
+        case KeyAction::SlowDownAnimation:
+            return tr("Play the Animation Slower");
         case KeyAction::SelectNext:
             return tr("Select Next");
         case KeyAction::SelectPrevious:

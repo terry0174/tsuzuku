@@ -46,6 +46,7 @@
 #include "diagnostics/Logger.h"
 #include "image/ThumbnailService.h"
 #include "ui/AboutDialog.h"
+#include "ui/AnimationText.h"
 #include "ui/Appearance.h"
 #include "ui/ElidedLabel.h"
 #include "ui/ErrorListDialog.h"
@@ -191,6 +192,14 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
         settings_.SetReadingDirection(preview_->GetReadingDirection());
         ScheduleSave();
     });
+    // And how animations play (docs/milestones/M12-animation.md, 設定).
+    connect(preview_, &PreviewPanel::AnimationSettingsChanged, this, [this] {
+        const AnimationPlayer& player = preview_->GetAnimation();
+        settings_.SetPreviewAnimationAutoplay(player.GetAutoplay());
+        settings_.SetPreviewAnimationLoop(player.GetLoop());
+        settings_.SetPreviewAnimationSpeed(player.GetSpeed());
+        ScheduleSave();
+    });
     // The views, over the preview mode's page slider (CreatePreviewBars()).
     auto* central = new QWidget(this);
     auto* central_layout = new QVBoxLayout(central);
@@ -305,6 +314,7 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
             });
     connect(preview_, &PreviewPanel::NoticeEnded, toasts_, &ToastStack::Remove);
     connect(preview_, &PreviewPanel::PageChanged, this, &MainWindow::UpdateLocationField);
+    connect(preview_, &PreviewPanel::AnimationChanged, this, &MainWindow::UpdateAnimationStatus);
     connect(preview_, &PreviewPanel::PageShown, this, &MainWindow::FinishOpeningPreview);
     // Shown, or its place known once the folder is listed (an image opened).
     connect(preview_, &PreviewPanel::PageShown, this, &MainWindow::RecordPage);
@@ -831,6 +841,22 @@ void MainWindow::CreateMenus()
     interpolation_menu->addActions(preview_->GetInterpolationActions());
     interpolation_menu->addSeparator();
     interpolation_menu->addAction(preview_->GetAction(KeyAction::SwitchInterpolation));
+    // docs/milestones/M12-animation.md, 圖 3: playing and the steps are grey
+    // on other pages.
+    QMenu* animation_menu = view_menu->addMenu(tr("&Animation"));
+    animation_menu->setObjectName(QStringLiteral("menuAnimation"));
+    animation_menu->addAction(preview_->GetAction(KeyAction::ToggleAnimation));
+    animation_menu->addAction(preview_->GetAction(KeyAction::NextFrame));
+    animation_menu->addAction(preview_->GetAction(KeyAction::PreviousFrame));
+    animation_menu->addSeparator();
+    animation_menu->addAction(preview_->GetAction(KeyAction::SpeedUpAnimation));
+    animation_menu->addAction(preview_->GetAction(KeyAction::SlowDownAnimation));
+    QMenu* speed_menu = animation_menu->addMenu(tr("Playback &Speed"));
+    speed_menu->setObjectName(QStringLiteral("menuAnimationSpeed"));
+    speed_menu->addActions(preview_->GetAnimationSpeedActions());
+    animation_menu->addSeparator();
+    animation_menu->addAction(preview_->GetAnimationAutoplayAction());
+    animation_menu->addAction(preview_->GetAnimationLoopAction());
     QMenu* direction_menu = view_menu->addMenu(tr("Reading Directio&n"));
     direction_menu->setObjectName(QStringLiteral("menuReadingDirection"));
     direction_menu->addActions(preview_->GetReadingDirectionActions());
@@ -840,7 +866,7 @@ void MainWindow::CreateMenus()
                                         preview_->GetAction(KeyAction::RotateCounterclockwise)};
     view_menu->insertActions(direction_menu->menuAction(), zoom_and_turn);
     preview_only_ << display_mode_menu_->menuAction() << interpolation_menu->menuAction()
-                  << zoom_and_turn << direction_menu->menuAction();
+                  << animation_menu->menuAction() << zoom_and_turn << direction_menu->menuAction();
     // The thumbnail mode's.
     QMenu* size_menu = view_menu->addMenu(tr("Thumbnail Si&ze"));
     size_menu->setObjectName(QStringLiteral("menuThumbnailSize"));
@@ -920,6 +946,18 @@ void MainWindow::CreateToolBar()
     location_->setReadOnly(true);
     location_->setFocusPolicy(Qt::ClickFocus);
     toolbar_->addWidget(location_);
+    // Play or pause, on animations only (docs/milestones/M12-animation.md,
+    // 圖 1): the location is wider without it. A button of its own for the
+    // action, as the toolbar's own buttons are: hiding it leaves the menus'
+    // item alone.
+    animation_separator_ = toolbar_->addSeparator();
+    animation_button_ = new QToolButton(toolbar_);
+    animation_button_->setObjectName(QStringLiteral("animationButton"));
+    animation_button_->setAutoRaise(true);
+    animation_button_->setFocusPolicy(Qt::NoFocus);  // the keys stay with the page
+    animation_button_->setDefaultAction(preview_->GetAction(KeyAction::ToggleAnimation));
+    connect(toolbar_, &QToolBar::iconSizeChanged, animation_button_, &QToolButton::setIconSize);
+    animation_button_action_ = toolbar_->addWidget(animation_button_);
     // The viewing buttons (docs/milestones/M7-preview-mode.md, 圖 1, 方案 B).
     // The display mode is the preview mode's; zooming changes the size of
     // the thumbnails in the thumbnail mode, as Ctrl+= and Ctrl+- do there.
@@ -1013,6 +1051,10 @@ void MainWindow::CreateStatusBar()
     page_name_ = new ElidedLabel(this);
     page_name_->setObjectName(QStringLiteral("pageNameLabel"));
     statusBar()->addPermanentWidget(page_name_);
+    // The frame of an animation (docs/milestones/M12-animation.md, 圖 1).
+    animation_frame_ = new QLabel(this);
+    animation_frame_->setObjectName(QStringLiteral("animationFrameLabel"));
+    statusBar()->addPermanentWidget(animation_frame_);
     zoom_ = new QLabel(this);
     zoom_->setObjectName(QStringLiteral("zoomLabel"));
     statusBar()->addPermanentWidget(zoom_);
@@ -1118,6 +1160,32 @@ void MainWindow::UpdatePreviewStatus()
     statusBar()->layout()->activate();
 }
 
+void MainWindow::UpdateAnimationStatus()
+{
+    const AnimationPlayer& player = preview_->GetAnimation();
+    const bool shown = IsPreviewMode() && preview_->IsAnimated();
+    animation_separator_->setVisible(shown);
+    animation_button_action_->setVisible(shown);
+    animation_frame_->setVisible(shown);
+    file_actions_->SetPreviewFrame(shown ? player.GetFrameIndex() : 0);  // what is copied
+    if (!shown) {
+        return;
+    }
+    // "3 / 24", with the speed when it is not 1x: "3 / 24 (1.5x)".
+    const int count = player.GetFrameCount();
+    const double speed = player.GetSpeed();
+    const auto text = [count, speed](int frame) {
+        return qFuzzyCompare(speed, 1.0)
+                   ? tr("%1 / %2").arg(frame).arg(count)
+                   : tr("%1 / %2 (%3)").arg(frame).arg(count).arg(AnimationSpeedText(speed));
+    };
+    animation_frame_->setText(text(player.GetFrameIndex() + 1));
+    // As wide as with the largest number: the name beside it stays still
+    // while it plays.
+    animation_frame_->setMinimumWidth(
+        animation_frame_->fontMetrics().horizontalAdvance(text(count)));
+}
+
 void MainWindow::ShowPageNumber(int index)
 {
     page_number_->setText(tr("Page %1 of %2").arg(index + 1).arg(preview_->GetPageCount()));
@@ -1196,6 +1264,7 @@ void MainWindow::UpdateModeWidgets()
     selection_->setVisible(!preview);
     page_name_->setVisible(preview);
     zoom_->setVisible(preview);
+    UpdateAnimationStatus();
     if (!preview) {
         SetFloating(top_bar_, false);
         SetFloating(bottom_bar_, false);
@@ -1210,6 +1279,9 @@ void MainWindow::ApplyPreviewSettings()
         preview_->SetDisplayMode(settings_.GetPreviewDisplayMode());
     }
     preview_->SetInterpolation(settings_.GetPreviewInterpolation());
+    preview_->SetAnimationAutoplay(settings_.GetPreviewAnimationAutoplay());
+    preview_->SetAnimationLoop(settings_.GetPreviewAnimationLoop());
+    preview_->SetAnimationSpeed(settings_.GetPreviewAnimationSpeed());
     preview_->SetReadingDirection(settings_.GetReadingDirection());
     preview_->SetAtLastPage(settings_.GetAtLastPage());
     preview_->SetWheelZooms(settings_.GetPreviewWheelZooms());
@@ -1755,6 +1827,10 @@ QMenu* MainWindow::CreatePreviewContextMenu()
     menu->addMenu(display_mode_menu_);
     menu->addAction(full_screen_);
     menu->addAction(back_to_thumbnails_);
+    if (preview_->IsAnimated()) {
+        // docs/milestones/M12-animation.md, 介面 (M7's decision).
+        menu->addAction(preview_->GetAction(KeyAction::ToggleAnimation));
+    }
     menu->addSeparator();
     menu->addAction(file_actions_->GetAction(KeyAction::ShowInExplorer));
     menu->addAction(file_actions_->GetAction(KeyAction::CopyImage));

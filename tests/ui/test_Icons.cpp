@@ -52,7 +52,7 @@ private slots:
 void TestIcons::themedIcon_everyToolBarIcon_exists_data()
 {
     QTest::addColumn<QString>("name");
-    for (const char* name : {"back", "forward", "up", "refresh"}) {
+    for (const char* name : {"back", "forward", "up", "refresh", "play", "pause"}) {
         QTest::newRow(name) << QString::fromLatin1(name);
     }
 }

@@ -83,6 +83,12 @@ public:
     // M11-interpolation.md, 圖 1), checked as it is; none before
     // SetShortcuts().
     QList<QAction*> GetInterpolationActions() const;
+    // The animation's playback speeds, one of them checked, for the menus
+    // (docs/milestones/M12-animation.md, 圖 3); its autoplay and looping,
+    // checkable.
+    QList<QAction*> GetAnimationSpeedActions() const;
+    QAction* GetAnimationAutoplayAction() const { return autoplay_action_; }
+    QAction* GetAnimationLoopAction() const { return loop_action_; }
 
     // The order of the content: where a page wider than the view starts, and
     // which way Space and the wheel go along it. The keys and the clicks turn
@@ -235,6 +241,17 @@ public:
     const AnimationPlayer& GetAnimation() const { return player_; }
     // Whether the page shown is an animation, playing or not.
     bool IsAnimated() const { return player_.IsOpen(); }
+    // As the settings have them: the menus follow, and nothing is said.
+    void SetAnimationAutoplay(bool autoplay);
+    void SetAnimationLoop(bool loop);
+    void SetAnimationSpeed(double speed);
+    // P, the period and the comma: play or pause, a frame on or back (a
+    // toast says which).
+    void ToggleAnimation();
+    void NextAnimationFrame();
+    void PreviousAnimationFrame();
+    // ] and [: a speed faster or slower, which a toast says.
+    void ChangeAnimationSpeed(int steps);
     // How the frames are prepared for the page as it is shown now: scaled
     // beforehand as the page is (M11), but as decoded when enlarged beyond
     // the view.
@@ -270,6 +287,11 @@ signals:
     void DisplayModeChanged();
     // Another interpolation was chosen (I, the menus).
     void InterpolationChanged();
+    // The animation of the page shown changed: opened or closed, played or
+    // paused, its frame, its speed (the toolbar, the status bar, the menus).
+    void AnimationChanged();
+    // Its autoplay, looping or speed was chosen here (to save them).
+    void AnimationSettingsChanged();
     // A notice for the window to show (docs/milestones/M9.5-keyboard.md,
     // 提示): the folder gone to, the ends, "Loading…". The page draws none.
     // until_shown: until NoticeEnded(), when the page asked for is shown or
@@ -417,6 +439,12 @@ private:
     // interpolation chosen in the preview mode (I, the menus): set, its name
     // shown for a moment, InterpolationChanged().
     void ChooseInterpolation(Interpolation interpolation);
+    // A speed chosen (the menu, the keys): applied, said and saved.
+    void ChooseAnimationSpeed(double speed);
+    // The animation's actions: enabled for an animation, play or pause, the
+    // speed checked.
+    void UpdateAnimationActions();
+    void OnAnimationFrameChanged();
 
     ContentNavigator& navigator_;
     PageLoader loader_;
@@ -461,6 +489,10 @@ private:
     QAction* left_to_right_ = nullptr;
     QActionGroup* interpolations_ = nullptr;
     std::map<Interpolation, QAction*> interpolation_actions_;
+    QActionGroup* animation_speeds_ = nullptr;
+    QAction* autoplay_action_ = nullptr;
+    QAction* loop_action_ = nullptr;
+    bool stepped_ = false;  // a frame stepped to: its number said once shown
     // The left button: where it was pressed (on the screen) and the scroll
     // then; whether it moved too far for a click, and drags the page.
     bool pressed_ = false;

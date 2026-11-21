@@ -21,6 +21,7 @@
 
 #include "../image/TestImages.h"
 #include "../vfs/FakeBackend.h"
+#include "core/KeyAction.h"
 #include "core/KeyboardShortcutManager.h"
 #include "image/ImageCache.h"
 #include "image/ImageLoader.h"
@@ -293,6 +294,12 @@ private slots:
     void animation_windowMinimized_pausesAndPlaysOn();
     void animation_framesLate_showsTheIndicatorAtTheBottomLeft();
     void animation_pageCacheTooSmall_decodesWhilePlaying();
+    void animationActions_stillPage_onlyPlayingAndSteppingAreDisabled();
+    void keyP_playsAndPausesAndTheItemSaysWhich();
+    void keyPeriodAndComma_stepAFrameAndSayWhich();
+    void keyBrackets_changeTheSpeedAndSayIt();
+    void animationSpeedActions_followAndSetTheSpeed();
+    void animationAutoplayAndLoopActions_followAndSetThePlayer();
 
 private:
     // Lists folder and waits until it is.
@@ -2919,6 +2926,198 @@ void TestPreviewPanel::animation_pageCacheTooSmall_decodesWhilePlaying()
     panel->SetCacheMaxBytes(4 * 64 * 48 * 4);
     QVERIFY(ShowAndWait(*panel, PathIn(kAnimations, QStringLiteral("003.webp"))));
     QVERIFY(panel->GetAnimation().IsStreaming());
+}
+
+void TestPreviewPanel::animationActions_stillPage_onlyPlayingAndSteppingAreDisabled()
+{
+    // docs/milestones/M12-animation.md, 介面: on a page that is no animation,
+    // playing and the steps are grey; the speeds and the settings are not.
+    QVERIFY(NavigateAndWait(kAnimations));
+    const auto panel = MakePanel(QSize(64, 48));
+    QVERIFY(panel);
+    KeyboardShortcutManager shortcuts;
+    panel->SetShortcuts(shortcuts);
+    const QList<KeyAction> playing{KeyAction::ToggleAnimation, KeyAction::NextFrame,
+                                   KeyAction::PreviousFrame};
+    QVERIFY(ShowAndWait(*panel, PathIn(kAnimations, QStringLiteral("002.jpg"))));
+    for (const KeyAction action : playing) {
+        QVERIFY2(!panel->GetAction(action)->isEnabled(), qPrintable(KeyActionName(action)));
+    }
+    QVERIFY(panel->GetAction(KeyAction::SpeedUpAnimation)->isEnabled());
+    QVERIFY(panel->GetAction(KeyAction::SlowDownAnimation)->isEnabled());
+    QVERIFY(panel->GetAnimationAutoplayAction()->isEnabled());
+    QVERIFY(panel->GetAnimationLoopAction()->isEnabled());
+    for (const QAction* action : panel->GetAnimationSpeedActions()) {
+        QVERIFY(action->isEnabled());
+    }
+
+    QSignalSpy changed(panel.get(), &PreviewPanel::AnimationChanged);
+    QVERIFY(ShowAndWait(*panel, PathIn(kAnimations, QStringLiteral("001.gif"))));
+    QVERIFY(!changed.isEmpty());  // the window shows its controls
+    for (const KeyAction action : playing) {
+        QVERIFY2(panel->GetAction(action)->isEnabled(), qPrintable(KeyActionName(action)));
+    }
+    changed.clear();
+    QVERIFY(ShowAndWait(*panel, PathIn(kAnimations, QStringLiteral("002.jpg"))));
+    QVERIFY(!changed.isEmpty());
+    QVERIFY(!panel->GetAction(KeyAction::ToggleAnimation)->isEnabled());
+}
+
+void TestPreviewPanel::keyP_playsAndPausesAndTheItemSaysWhich()
+{
+    // P plays and pauses; the item and the toolbar button say which it does,
+    // with the icon for it (圖 1).
+    QVERIFY(NavigateAndWait(kAnimations));
+    const auto panel = MakePanel(QSize(64, 48));
+    QVERIFY(panel);
+    KeyboardShortcutManager shortcuts;
+    panel->SetShortcuts(shortcuts);
+    QVERIFY(ShowAndWait(*panel, PathIn(kAnimations, QStringLiteral("001.gif"))));
+    const AnimationPlayer& player = panel->GetAnimation();
+    QAction* toggle = panel->GetAction(KeyAction::ToggleAnimation);
+    QVERIFY(player.IsPlaying());  // played as shown
+    QCOMPARE(toggle->text(), QStringLiteral("&Pause"));
+    QCOMPARE(toggle->icon().name(), QStringLiteral("pause"));
+    QCOMPARE(toggle->toolTip(), QStringLiteral("Pause (P)"));
+    QVERIFY(Focus(*panel));
+    QSignalSpy changed(panel.get(), &PreviewPanel::AnimationChanged);
+    QTest::keyClick(panel.get(), Qt::Key_P);
+    QCOMPARE(player.GetState(), AnimationPlayer::State::Paused);
+    QCOMPARE(toggle->text(), QStringLiteral("&Play"));
+    QCOMPARE(toggle->icon().name(), QStringLiteral("play"));
+    QCOMPARE(toggle->toolTip(), QStringLiteral("Play (P)"));
+    QVERIFY(!changed.isEmpty());
+    QTest::keyClick(panel.get(), Qt::Key_P);
+    QVERIFY(player.IsPlaying());
+    QCOMPARE(toggle->text(), QStringLiteral("&Pause"));
+
+    // Another key, or none: the tooltip follows.
+    QVERIFY(shortcuts.BindShortcut(KeyContext::PreviewMode, KeyAction::ToggleAnimation,
+                                   QKeySequence(Qt::Key_K)));
+    QCOMPARE(toggle->toolTip(), QStringLiteral("Pause (K)"));
+    shortcuts.UnbindShortcut(KeyContext::PreviewMode, KeyAction::ToggleAnimation);
+    QCOMPARE(toggle->toolTip(), QStringLiteral("Pause"));
+}
+
+void TestPreviewPanel::keyPeriodAndComma_stepAFrameAndSayWhich()
+{
+    // A frame on or back, round at the ends: paused, and a toast says which
+    // frame shows once it does (介面).
+    QVERIFY(NavigateAndWait(kAnimations));
+    const auto panel = MakePanel(QSize(64, 48));
+    QVERIFY(panel);
+    KeyboardShortcutManager shortcuts;
+    panel->SetShortcuts(shortcuts);
+    panel->SetAnimationAutoplay(false);
+    QVERIFY(ShowAndWait(*panel, PathIn(kAnimations, QStringLiteral("001.gif"))));
+    const AnimationPlayer& player = panel->GetAnimation();
+    QVERIFY(Focus(*panel));
+    QSignalSpy notices(panel.get(), &PreviewPanel::NoticeShown);
+    QTest::keyClick(panel.get(), Qt::Key_Period);
+    QTRY_COMPARE_WITH_TIMEOUT(notices.count(), 1, kTimeoutMs);
+    QCOMPARE(player.GetFrameIndex(), 1);
+    QCOMPARE(notices.last().first().toString(), QStringLiteral("Frame: 2 / 5"));
+    QCOMPARE(player.GetState(), AnimationPlayer::State::Paused);
+    QTest::keyClick(panel.get(), Qt::Key_Comma);
+    QTRY_COMPARE_WITH_TIMEOUT(notices.count(), 2, kTimeoutMs);
+    QCOMPARE(notices.last().first().toString(), QStringLiteral("Frame: 1 / 5"));
+    QTest::keyClick(panel.get(), Qt::Key_Comma);
+    QTRY_COMPARE_WITH_TIMEOUT(notices.count(), 3, kTimeoutMs);
+    QCOMPARE(player.GetFrameIndex(), 4);
+    QCOMPARE(notices.last().first().toString(), QStringLiteral("Frame: 5 / 5"));
+}
+
+void TestPreviewPanel::keyBrackets_changeTheSpeedAndSayIt()
+{
+    // ] and [ go through the speeds, said in a toast and told to the window
+    // (to save it); no further than the fastest and the slowest (播放速度).
+    QVERIFY(NavigateAndWait(kAnimations));
+    const auto panel = MakePanel(QSize(64, 48));
+    QVERIFY(panel);
+    KeyboardShortcutManager shortcuts;
+    panel->SetShortcuts(shortcuts);
+    panel->SetAnimationSpeed(1.5);
+    QVERIFY(ShowAndWait(*panel, PathIn(kAnimations, QStringLiteral("001.gif"))));
+    QVERIFY(Focus(*panel));
+    QSignalSpy notices(panel.get(), &PreviewPanel::NoticeShown);
+    QSignalSpy saved(panel.get(), &PreviewPanel::AnimationSettingsChanged);
+    QTest::keyClick(panel.get(), Qt::Key_BracketRight);
+    QCOMPARE(panel->GetAnimation().GetSpeed(), 2.0);
+    QCOMPARE(notices.last().first().toString(), QStringLiteral("Playback speed: 2\u00D7"));
+    QCOMPARE(saved.count(), 1);
+    QTest::keyClick(panel.get(), Qt::Key_BracketRight);
+    QCOMPARE(panel->GetAnimation().GetSpeed(), 4.0);
+    QVERIFY(!panel->GetAction(KeyAction::SpeedUpAnimation)->isEnabled());
+    QTest::keyClick(panel.get(), Qt::Key_BracketRight);  // the fastest already
+    QCOMPARE(panel->GetAnimation().GetSpeed(), 4.0);
+    QCOMPARE(saved.count(), 2);
+    QTest::keyClick(panel.get(), Qt::Key_BracketLeft);
+    QCOMPARE(panel->GetAnimation().GetSpeed(), 2.0);
+    QVERIFY(panel->GetAction(KeyAction::SpeedUpAnimation)->isEnabled());
+    QCOMPARE(saved.count(), 3);
+
+    panel->SetAnimationSpeed(0.5);  // the settings: neither said nor saved
+    QCOMPARE(saved.count(), 3);
+    QTest::keyClick(panel.get(), Qt::Key_BracketLeft);
+    QTest::keyClick(panel.get(), Qt::Key_BracketLeft);
+    QCOMPARE(panel->GetAnimation().GetSpeed(), 0.25);
+    QVERIFY(!panel->GetAction(KeyAction::SlowDownAnimation)->isEnabled());
+}
+
+void TestPreviewPanel::animationSpeedActions_followAndSetTheSpeed()
+{
+    // The speeds of the menu (圖 3): one checked, the player's; chosen, it
+    // is said and told to the window, as with the keys.
+    QVERIFY(NavigateAndWait(kAnimations));
+    const auto panel = MakePanel(QSize(64, 48));
+    QVERIFY(panel);
+    KeyboardShortcutManager shortcuts;
+    panel->SetShortcuts(shortcuts);
+    const QList<QAction*> speeds = panel->GetAnimationSpeedActions();
+    QCOMPARE(speeds.size(), 7);
+    QCOMPARE(speeds.at(3)->text(), QStringLiteral("1\u00D7"));
+    QCOMPARE(speeds.at(6)->text(), QStringLiteral("4\u00D7"));
+    QVERIFY(speeds.at(3)->isChecked());
+    QSignalSpy notices(panel.get(), &PreviewPanel::NoticeShown);
+    QSignalSpy saved(panel.get(), &PreviewPanel::AnimationSettingsChanged);
+    panel->SetAnimationSpeed(2.0);
+    QVERIFY(speeds.at(5)->isChecked());
+    QVERIFY(!speeds.at(3)->isChecked());
+    QVERIFY(notices.isEmpty());
+    QVERIFY(saved.isEmpty());
+    speeds.at(6)->trigger();
+    QCOMPARE(panel->GetAnimation().GetSpeed(), 4.0);
+    QVERIFY(speeds.at(6)->isChecked());
+    QCOMPARE(notices.last().first().toString(), QStringLiteral("Playback speed: 4\u00D7"));
+    QCOMPARE(saved.count(), 1);
+}
+
+void TestPreviewPanel::animationAutoplayAndLoopActions_followAndSetThePlayer()
+{
+    // Checked as the settings have them; checked or not in the menu, the
+    // player follows and the window is told (to save them).
+    QVERIFY(NavigateAndWait(kAnimations));
+    const auto panel = MakePanel(QSize(64, 48));
+    QVERIFY(panel);
+    KeyboardShortcutManager shortcuts;
+    panel->SetShortcuts(shortcuts);
+    QAction* autoplay = panel->GetAnimationAutoplayAction();
+    QAction* loop = panel->GetAnimationLoopAction();
+    QVERIFY(autoplay->isCheckable());
+    QVERIFY(autoplay->isChecked());  // the defaults
+    QVERIFY(loop->isChecked());
+    QSignalSpy saved(panel.get(), &PreviewPanel::AnimationSettingsChanged);
+    panel->SetAnimationAutoplay(false);
+    panel->SetAnimationLoop(false);
+    QVERIFY(!autoplay->isChecked());
+    QVERIFY(!loop->isChecked());
+    QVERIFY(saved.isEmpty());
+    autoplay->trigger();
+    QVERIFY(panel->GetAnimation().GetAutoplay());
+    QCOMPARE(saved.count(), 1);
+    loop->trigger();
+    QVERIFY(panel->GetAnimation().GetLoop());
+    QCOMPARE(saved.count(), 2);
 }
 
 }  // namespace tsuzuku

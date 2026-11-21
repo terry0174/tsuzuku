@@ -142,6 +142,8 @@ private slots:
     void previewMode_actions_workOnThePageShown();
     void previewMode_delete_deletesThePageShown();
     void previewMode_copyImage_copiesThePageShown();
+    void previewMode_copyImageOfAnAnimation_copiesTheFrameShown();
+    void previewMode_copyImageAfterAnAnimation_copiesTheNextPageWhole();
     void previewMode_undo_onlyADeletionAndShowsItsImage();
     void previewMode_undoFolderDeletion_showsNoPage();
     void delete_confirmed_movesToTrashAndSelectsTheNextItem();
@@ -1016,6 +1018,40 @@ void TestFileActions::previewMode_copyImage_copiesThePageShown()
     QCOMPARE(ui_.clipboard.size(), QSize(64, 48));
     QVERIFY2(status.first().first().toString().contains(QLatin1String("04.png")),
              qPrintable(status.first().first().toString()));
+}
+
+void TestFileActions::previewMode_copyImageOfAnAnimation_copiesTheFrameShown()
+{
+    // docs/milestones/M12-animation.md, 介面: the frame shown, whole, as the
+    // page is.
+    WriteFile(Data(QStringLiteral("anim.gif")), ReadTestImage(QStringLiteral("qt/animation.gif")));
+    NavigateAndWait();
+    actions_->SetPreviewMode(true);
+    actions_->SetPreviewPage(NodeNamed(QStringLiteral("anim.gif")));
+    actions_->SetPreviewFrame(2);
+    QSignalSpy status(actions_.get(), &FileActions::StatusMessage);
+    actions_->CopyImage();
+    QTRY_VERIFY(!status.isEmpty());
+    QCOMPARE(status.last().first().toString(), QStringLiteral("Copied \"anim.gif\""));
+    const QImage expected = LoadReference(QStringLiteral("reference/qt-animation-3.png"));
+    QCOMPARE(ui_.clipboard.convertToFormat(QImage::Format_ARGB32_Premultiplied),
+             expected.convertToFormat(QImage::Format_ARGB32_Premultiplied));
+}
+
+void TestFileActions::previewMode_copyImageAfterAnAnimation_copiesTheNextPageWhole()
+{
+    // The frame was of the page before.
+    WriteFile(Data(QStringLiteral("anim.gif")), ReadTestImage(QStringLiteral("qt/animation.gif")));
+    NavigateAndWait();
+    actions_->SetPreviewMode(true);
+    actions_->SetPreviewPage(NodeNamed(QStringLiteral("anim.gif")));
+    actions_->SetPreviewFrame(2);
+    actions_->SetPreviewPage(NodeNamed(QStringLiteral("04.png")));
+    QSignalSpy status(actions_.get(), &FileActions::StatusMessage);
+    actions_->CopyImage();
+    QTRY_VERIFY(!status.isEmpty());
+    QCOMPARE(status.last().first().toString(), QStringLiteral("Copied \"04.png\""));
+    QCOMPARE(ui_.clipboard.size(), QSize(64, 48));
 }
 
 void TestFileActions::previewMode_undo_onlyADeletionAndShowsItsImage()

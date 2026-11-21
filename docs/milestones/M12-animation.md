@@ -335,7 +335,7 @@ M7 暫定播放／暫停在工具列、影格在狀態列（M7 圖 10）；負�
 - [x] 5. **頁面快取存放影格**：影格算進用量、擠掉的順序、全部保留或邊播邊解碼的判斷（要加的測試：`test_ImageCache`、`test_AnimationPlayer`）
 - [x] 6. **預覽模式的播放**：繪製目前的影格（縮放、旋轉、內插演算法、手動放大）、載入中的圖樣、翻頁與回到縮圖模式時停止、最小化時暫停、翻回看過的動畫從快取播放（要加的測試：`test_PreviewPanel`）
 - [x] 7. **設定與快速鍵**：`animation_autoplay`、`animation_loop`、`animation_speed`；五個新的動作與預設快速鍵（要加與要改的測試：`test_Settings`、`test_KeyboardShortcutManager`）
-- [ ] 8. **介面**：工具列、狀態列（影格與速度）、「檢視 → 動畫」（含播放速度）、右鍵選單、toast、設定的預覽頁簽、快速鍵頁簽（要加與要改的測試：`test_MainWindow`、`test_SettingsDialog`）
+- [x] 8. **介面**：工具列、狀態列（影格與速度）、「檢視 → 動畫」（含播放速度）、右鍵選單、toast、設定的預覽頁簽、快速鍵頁簽（要加與要改的測試：`test_MainWindow`、`test_SettingsDialog`）
 - [ ] 9. **除錯覆蓋層、記錄檔與圖片資訊**（要加的測試：`test_DebugOverlay`、`test_ImageInfoDialog`）
 - [ ] 10. **解碼檢查工具與量測**：`--frames`（要加的測試：`test_DecodeCheck`）；以 Release 量測，寫進「實作時的決定」
 - [ ] 11. **驗收的測試資料**：`make-test-folders.ps1` 的 `animation`
@@ -471,6 +471,19 @@ M7 暫定播放／暫停在工具列、影格在狀態列（M7 圖 10）；負�
    - 播放速度的選項放在 `core/AnimationSpeed.h`，設定、選單、]、[ 共用。]、[ 依序加快、減慢，到兩端就不動；目前的速度不在選項中時（例如手改設定檔），加快到上一個、減慢到下一個
    - `KeyAction` 加上五個動作，設定檔中的名稱與 project_plan 相同（`toggle_animation`、`next_frame`、`previous_frame`、`speed_up_animation`、`slow_down_animation`）；預設快速鍵 P、.、,、]、[
    - 改了既有的測試：`test_KeyboardShortcutManager` 的 `defaults_noSettings_followProjectPlan`，預覽模式的預設快速鍵由 22 個改為 27 個；`test_Settings` 的 `load_missingFile_usesDefaults` 加上三個預設值的檢查
+8. **介面**（工作項目 8）：
+   - 工具列：播放／暫停是另外一個按鈕，以「播放／暫停」的動作為它的預設動作。不是動畫的頁面與縮圖模式隱藏這個按鈕與它前面的分隔線，位置列變寬；選單中的項目照常顯示（變灰）
+   - 按鈕的圖示依狀態切換（`play.svg`、`pause.svg`，與其他工具列圖示同樣是 16 像素、線寬 1.5）。滑鼠停留的說明是「暫停（P）」「播放（P）」，快速鍵改了就跟著改，沒有快速鍵時只有名稱
+   - 狀態列：「3 / 24」在檔名與縮放比例之間，播放速度不是 1× 時加上「（1.5×）」。寬度以最大的格數計算，播放時檔名不會跟著左右移動
+   - 「檢視 → 動畫」依圖 3 的順序。選單的字母：動畫 A；播放／暫停 P、下一格 N、上一格 R、加快 F、減慢 L、播放速度 S、自動播放 A、循環播放 O
+   - 速度的文字（例如「1.5×」）一律以句點為小數點，與介面中其他的數字相同，不依地區設定
+   - 從選單或按鍵改變的自動播放、循環播放、播放速度，立即存成設定；在設定對話框改變的，套用到預覽模式（與內插演算法相同）
+   - 逐格時，等那一格顯示出來才以 toast 顯示「影格：3 / 24」（那一格可能還要解碼）；之前按 P 開始播放就不顯示
+   - 複製到剪貼簿：動畫的頁面複製目前顯示的那一格，以原尺寸重新解出（從第一格依序解到那一格）；第一格與不是動畫的頁面照舊。翻到其他頁就從第一格算起
+   - 設定的「預覽」頁簽：「動畫」一列放兩個勾選方塊，「播放速度」是下拉選單，選項的文字與選單相同。記錄檔寫設定檔中的值（例如 `1.5`），不寫翻譯後的文字（M11-R1 的建議）
+   - 快速鍵頁簽的「預覽模式」最後加上五項：播放／暫停動畫、動畫的下一格、動畫的上一格、加快動畫的播放速度、減慢動畫的播放速度（與 project_plan 設定檔中的說明相同）
+   - 這一項的測試發現工作項目 4 的錯誤：還沒顯示任何影格時（畫面是頁面原本的圖，就是第一格），按下一格跳到第一格，畫面不變；改為跳到第二格，`test_AnimationPlayer` 加上重現的測試
+   - 改了既有的測試：`test_MainWindow` 的 `menus_previewMode_showItsItemsOnly`（「檢視」加上「動畫」，並檢查它的項目）；`test_SettingsDialog` 的 `shortcuts_list_hasTheActionsThatWorkNow`（預覽模式加上五項）與 `restoreDefaults_eachTab_resetsOnlyItsSettings`（加上三個動畫的設定）；`test_Icons` 的 `themedIcon_everyToolBarIcon_exists` 加上 play、pause 兩列
 
 ## 驗收說明
 

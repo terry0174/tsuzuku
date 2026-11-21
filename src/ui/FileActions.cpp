@@ -19,7 +19,9 @@
 
 #include "core/KeyboardShortcutManager.h"
 #include "core/Settings.h"
+#include "image/AnimationDecoder.h"
 #include "image/ImageLoader.h"
+#include "image/PageLoader.h"
 #include "ui/ErrorText.h"
 #include "ui/FileProgressDialog.h"
 #include "ui/ThumbnailPanel.h"
@@ -146,6 +148,32 @@ bool AnyInArchive(const QList<VfsNode>& items)
 {
     return std::any_of(items.cbegin(), items.cend(),
                        [](const VfsNode& item) { return !item.path.inner.isEmpty(); });
+}
+
+// The frame of the animation in data, from 0, whole and as the player shows
+// it (docs/milestones/M12-animation.md: the frame shown is copied); nothing,
+// with error filled, when it cannot be decoded.
+std::optional<QImage> DecodeFrame(const ImageLoader& loader, const VfsPath& path,
+                                  const QByteArray& data, int frame, LoadError* error)
+{
+    DecodeError decode_error;
+    const std::unique_ptr<AnimationDecoder> decoder = AnimationDecoder::Open(
+        data, loader.GetMaxPixels(), PageLoader::GetDecoderThreads(), &decode_error);
+    std::optional<AnimationFrame> decoded;
+    for (int i = 0; decoder && i <= frame; ++i) {
+        decoded = decoder->Next(&decode_error);  // composed on the ones before
+        if (!decoded) {
+            break;
+        }
+    }
+    if (!decoded) {
+        error->path = path;
+        error->stage = LoadError::Stage::Decode;
+        error->reason = decode_error.reason;
+        error->message = decode_error.message;
+        return std::nullopt;
+    }
+    return std::move(decoded->image);
 }
 
 }  // namespace
@@ -431,11 +459,15 @@ void FileActions::SetPreviewMode(bool preview)
 {
     preview_ = preview;
     preview_page_.reset();
+    preview_frame_ = 0;
     UpdateActions();
 }
 
 void FileActions::SetPreviewPage(const std::optional<VfsNode>& page)
 {
+    if (!page || !preview_page_ || page->path != preview_page_->path) {
+        preview_frame_ = 0;  // the frame was another page's
+    }
     preview_page_ = page;
     UpdateActions();
 }
@@ -762,6 +794,7 @@ void FileActions::CopyImage()
     }
     const VfsPath path = node->path;
     const QString name = node->name;
+    const int frame = preview_ ? preview_frame_ : 0;
     const int generation = ++copy_generation_;
     emit ProgressMessage(tr("Copying \"%1\"…").arg(name));
     // Read on a reading thread, then decoded on a decoding one (as the
@@ -770,7 +803,7 @@ void FileActions::CopyImage()
     TaskScheduler& scheduler = scheduler_;
     scheduler_.Submit(
         TaskScheduler::Lane::Read, TaskScheduler::Priority::Current,
-        [this, &loader, &scheduler, path, name, generation](const TaskToken& /*token*/) {
+        [this, &loader, &scheduler, path, name, frame, generation](const TaskToken& /*token*/) {
             LoadError error;
             std::optional<QByteArray> data = loader.Read(path, &error);
             if (!data) {
@@ -779,8 +812,15 @@ void FileActions::CopyImage()
             }
             scheduler.Submit(
                 TaskScheduler::Lane::Decode, TaskScheduler::Priority::Current,
-                [this, &loader, path, name, generation,
+                [this, &loader, path, name, frame, generation,
                  bytes = std::move(*data)](const TaskToken& /*token*/) {
+                    if (frame > 0) {
+                        LoadError frame_error;
+                        std::optional<QImage> image =
+                            DecodeFrame(loader, path, bytes, frame, &frame_error);
+                        PostCopy(generation, name, std::move(image), frame_error);
+                        return;
+                    }
                     LoadError decode_error;
                     std::optional<LoadedImage> loaded = loader.Decode(path, bytes, &decode_error);
                     PostCopy(generation, name,

@@ -160,6 +160,7 @@ endif()
 qt_add_library(tsuzuku_ui STATIC
     ui/AboutDialog.cpp
     ui/AboutDialog.h
+    ui/AnimationText.h
     ui/Appearance.cpp
     ui/Appearance.h
     ui/BufferingIndicator.cpp
@@ -223,6 +224,8 @@ qt_add_resources(tsuzuku_ui "icons"
         "${PROJECT_SOURCE_DIR}/resources/icons/full-screen.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/image.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/image-error.svg"
+        "${PROJECT_SOURCE_DIR}/resources/icons/pause.svg"
+        "${PROJECT_SOURCE_DIR}/resources/icons/play.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/refresh.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/up.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/zoom-in.svg"

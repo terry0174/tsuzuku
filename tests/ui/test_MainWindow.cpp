@@ -214,6 +214,8 @@ private slots:
     void viewMenu_modeItems_checkTheModeShown();
     void displayModeMenu_followsAndSetsTheDisplayMode();
     void previewContextMenu_hasTheViewingItems();
+    void previewContextMenu_animation_hasPlayOrPause();
+    void animation_page_showsItsControlsInTheBars();
     void fullScreen_toggled_comesBackToTheWindowAsItWas();
     void fullScreen_escapeInThePreviewMode_leavesFullScreenFirst();
     void fullScreen_escapeInTheThumbnailMode_leavesIt();
@@ -231,6 +233,7 @@ private slots:
     void previewSettings_displayModeAndDirectionChosenInThePreview_areSaved();
     void previewSettings_interpolation_isAppliedToThePages();
     void previewSettings_interpolationChosenInThePreview_isSavedAndNamed();
+    void previewSettings_animation_areAppliedAndThoseChosenSaved();
     void sortMenu_savedOrder_isCheckedAndChangesOrder();
     void shortcuts_changedInSettings_areApplied();
     void mouseSideButtons_overStatusBar_moveBackAndForward();
@@ -326,6 +329,9 @@ private:
     // Real images in folder (copies of the test set's png/rgb.png, 64 × 48):
     // pages that are shown, not failed.
     static void CreateImages(const QString& folder, const QStringList& names);
+    // An animation (qt/animation.gif: five frames) as 001.gif and a still
+    // image as 002.png, in folder.
+    static void CreateAnimation(const QString& folder);
     static PreviewPanel* Preview(MainWindow& window) { return window.findChild<PreviewPanel*>(); }
     static QToolButton* PageNumber(MainWindow& window)
     {
@@ -1657,6 +1663,13 @@ void TestMainWindow::CreateImages(const QString& folder, const QStringList& name
     }
 }
 
+void TestMainWindow::CreateAnimation(const QString& folder)
+{
+    CreateImages(folder, {QStringLiteral("002.png")});
+    QVERIFY(QFile::copy(TestImagePath(QStringLiteral("qt/animation.gif")),
+                        folder + QStringLiteral("/001.gif")));
+}
+
 void TestMainWindow::EnterPreviewIn(MainWindow& window, const QString& folder, int row)
 {
     if (window.GetNavigator().GetLocation().host != folder) {
@@ -2494,14 +2507,28 @@ void TestMainWindow::menus_previewMode_showItsItemsOnly()
                           "action_global_quit"}));
     QCOMPARE(ShownItems(Menu(window, "menuEdit")),
              (QStringList{"action_global_undo", "action_global_copy_image"}));
+    QCOMPARE(ShownItems(Menu(window, "menuView")),
+             (QStringList{"action_global_toggle_thumbnail_mode",
+                          "action_global_toggle_preview_mode", "menuDisplayMode",
+                          "menuInterpolation", "menuAnimation", "action_preview_mode_zoom_in",
+                          "action_preview_mode_zoom_out", "action_preview_mode_rotate_clockwise",
+                          "action_preview_mode_rotate_counterclockwise", "menuReadingDirection",
+                          "action_global_toggle_fullscreen", "menuSort",
+                          "action_global_show_error_list", "action_global_refresh"}));
+    // docs/milestones/M12-animation.md, 圖 3: also on a page that is no
+    // animation, playing and the steps grey then.
     QCOMPARE(
-        ShownItems(Menu(window, "menuView")),
-        (QStringList{"action_global_toggle_thumbnail_mode", "action_global_toggle_preview_mode",
-                     "menuDisplayMode", "menuInterpolation", "action_preview_mode_zoom_in",
-                     "action_preview_mode_zoom_out", "action_preview_mode_rotate_clockwise",
-                     "action_preview_mode_rotate_counterclockwise", "menuReadingDirection",
-                     "action_global_toggle_fullscreen", "menuSort", "action_global_show_error_list",
-                     "action_global_refresh"}));
+        ShownItems(Menu(window, "menuAnimation")),
+        (QStringList{"action_preview_mode_toggle_animation", "action_preview_mode_next_frame",
+                     "action_preview_mode_previous_frame", "action_preview_mode_speed_up_animation",
+                     "action_preview_mode_slow_down_animation", "menuAnimationSpeed",
+                     "actionAnimationAutoplay", "actionAnimationLoop"}));
+    QCOMPARE(ShownItems(Menu(window, "menuAnimationSpeed")),
+             (QStringList{"actionAnimationSpeed0", "actionAnimationSpeed1", "actionAnimationSpeed2",
+                          "actionAnimationSpeed3", "actionAnimationSpeed4", "actionAnimationSpeed5",
+                          "actionAnimationSpeed6"}));
+    QVERIFY(!Action(window, "action_preview_mode_toggle_animation")->isEnabled());
+    QCOMPARE(Menu(window, "menuAnimation")->title(), QStringLiteral("&Animation"));
     // docs/milestones/M11-interpolation.md, 圖 1.
     QCOMPARE(ShownItems(Menu(window, "menuInterpolation")),
              (QStringList{"actionInterpolation0", "actionInterpolation1", "actionInterpolation2",
@@ -2533,6 +2560,7 @@ void TestMainWindow::menus_previewMode_showItsItemsOnly()
     QVERIFY(ShownItems(Menu(window, "menuView")).contains(QStringLiteral("menuThumbnailSize")));
     QVERIFY(!ShownItems(Menu(window, "menuView")).contains(QStringLiteral("menuDisplayMode")));
     QVERIFY(!ShownItems(Menu(window, "menuView")).contains(QStringLiteral("menuInterpolation")));
+    QVERIFY(!ShownItems(Menu(window, "menuView")).contains(QStringLiteral("menuAnimation")));
     QCOMPARE(ShownItems(Menu(window, "menuGo")).size(), 5);  // with the folders (M9.5)
 }
 
@@ -2603,6 +2631,81 @@ void TestMainWindow::previewContextMenu_hasTheViewingItems()
                      "action_global_show_image_info", "action_global_move_to_trash"}));
     Action(window, "actionBackToThumbnails")->trigger();
     QVERIFY(!window.IsPreviewMode());
+}
+
+void TestMainWindow::previewContextMenu_animation_hasPlayOrPause()
+{
+    // docs/milestones/M12-animation.md, 介面: after going back to the
+    // thumbnails, on an animation only (M7's decision).
+    const QString album = Data(QStringLiteral("動畫"));
+    CreateAnimation(album);
+    MainWindow window(*settings_, paths_);
+    EnterPreviewIn(window, album, 0);
+    const std::unique_ptr<QMenu> menu(window.CreatePreviewContextMenu());
+    QCOMPARE(ShownItems(menu.get()),
+             (QStringList{"action_preview_mode_next_image", "action_preview_mode_previous_image",
+                          "menuDisplayMode", "action_global_toggle_fullscreen",
+                          "actionBackToThumbnails", "action_preview_mode_toggle_animation",
+                          "action_global_show_in_explorer", "action_global_copy_image",
+                          "action_global_show_image_info", "action_global_move_to_trash"}));
+}
+
+void TestMainWindow::animation_page_showsItsControlsInTheBars()
+{
+    // docs/milestones/M12-animation.md, 圖 1: on an animation, play or pause
+    // left of the viewing buttons, and the frame between the name and the
+    // zoom, with the speed when it is not 1x; neither on other pages.
+    const QString album = Data(QStringLiteral("動畫"));
+    CreateAnimation(album);
+    MainWindow window(*settings_, paths_);
+    EnterPreviewIn(window, album, 0);
+    QVERIFY(Preview(window)->IsAnimated());
+    QCOMPARE(ShownToolBarItems(window),
+             (QStringList{"action_global_go_back", "action_global_go_forward",
+                          "action_global_go_up", "action_global_refresh", "locationEdit",
+                          "animationButton", "displayModeButton", "actionZoomOut", "actionZoomIn",
+                          "action_global_toggle_fullscreen"}));
+    auto* button = window.findChild<QToolButton*>(QStringLiteral("animationButton"));
+    QCOMPARE(button->defaultAction(), Action(window, "action_preview_mode_toggle_animation"));
+    QCOMPARE(button->focusPolicy(), Qt::NoFocus);  // the keys stay with the page
+    QCOMPARE(button->toolTip(), QStringLiteral("Pause (P)"));
+    const auto* name = window.findChild<QLabel*>(QStringLiteral("pageNameLabel"));
+    const auto* frame = window.findChild<QLabel*>(QStringLiteral("animationFrameLabel"));
+    const auto* zoom = window.findChild<QLabel*>(QStringLiteral("zoomLabel"));
+    QVERIFY(frame->isVisible());
+    QVERIFY(name->geometry().right() < frame->geometry().left());
+    QVERIFY(frame->geometry().right() < zoom->geometry().left());
+
+    // Paused: the button plays; the frame shown, and the speed once not 1x.
+    button->click();
+    QCOMPARE(button->toolTip(), QStringLiteral("Play (P)"));
+    const int shown = Preview(window)->GetAnimation().GetFrameIndex() + 1;
+    QCOMPARE(frame->text(), QStringLiteral("%1 / 5").arg(shown));
+    Action(window, "actionAnimationSpeed5")->trigger();
+    QCOMPARE(frame->text(), QStringLiteral("%1 / 5 (2\u00D7)").arg(shown));
+    QTest::keyClick(Preview(window), Qt::Key_Period);
+    QTRY_COMPARE(frame->text(), QStringLiteral("%1 / 5 (2\u00D7)").arg(shown % 5 + 1));
+
+    // Another page: neither; the menu's item stays, grey.
+    QSignalSpy page_shown(Preview(window), &PreviewPanel::PageShown);
+    Action(window, "action_preview_mode_next_image")->trigger();
+    QVERIFY(page_shown.wait());
+    QCOMPARE(Preview(window)->GetPagePath().GetName(), QStringLiteral("002.png"));
+    // (The toolbar hides the button itself once it is laid out again.)
+    QVERIFY(!ShownToolBarItems(window).contains(QStringLiteral("animationButton")));
+    QVERIFY(!frame->isVisible());
+    QVERIFY(Action(window, "action_preview_mode_toggle_animation")->isVisible());
+    QVERIFY(!Action(window, "action_preview_mode_toggle_animation")->isEnabled());
+
+    // Back on it, then in the thumbnail mode: neither.
+    Action(window, "action_preview_mode_previous_image")->trigger();
+    QVERIFY(page_shown.wait());
+    QVERIFY(ShownToolBarItems(window).contains(QStringLiteral("animationButton")));
+    QVERIFY(frame->isVisible());
+    QTest::keyClick(Preview(window), Qt::Key_Escape);
+    QVERIFY(!window.IsPreviewMode());
+    QVERIFY(!ShownToolBarItems(window).contains(QStringLiteral("animationButton")));
+    QVERIFY(!frame->isVisible());
 }
 
 void TestMainWindow::fullScreen_toggled_comesBackToTheWindowAsItWas()
@@ -2970,6 +3073,41 @@ void TestMainWindow::previewSettings_interpolationChosenInThePreview_isSavedAndN
     Action(window, "actionInterpolation3")->trigger();
     QCOMPARE(settings_->GetPreviewInterpolation(), Interpolation::Bicubic);
     QTRY_COMPARE(SavedSettings()->GetPreviewInterpolation(), Interpolation::Bicubic);
+}
+
+void TestMainWindow::previewSettings_animation_areAppliedAndThoseChosenSaved()
+{
+    // docs/milestones/M12-animation.md, 設定: at start and once changed in
+    // the settings; chosen in the menu or with the keys, saved, and the
+    // speed said.
+    settings_->SetPreviewAnimationAutoplay(false);
+    settings_->SetPreviewAnimationLoop(false);
+    settings_->SetPreviewAnimationSpeed(0.5);
+    MainWindow window(*settings_, paths_);
+    EnterPreviewAt(window, 2);
+    const AnimationPlayer& player = Preview(window)->GetAnimation();
+    QVERIFY(!player.GetAutoplay());
+    QVERIFY(!player.GetLoop());
+    QCOMPARE(player.GetSpeed(), 0.5);
+    QVERIFY(!Action(window, "actionAnimationAutoplay")->isChecked());
+    QVERIFY(!Action(window, "actionAnimationLoop")->isChecked());
+    QVERIFY(Action(window, "actionAnimationSpeed1")->isChecked());
+
+    settings_->SetPreviewAnimationLoop(true);
+    settings_->SetPreviewAnimationSpeed(2.0);
+    window.ApplySettings();
+    QVERIFY(player.GetLoop());
+    QCOMPARE(player.GetSpeed(), 2.0);
+    QVERIFY(Action(window, "actionAnimationSpeed5")->isChecked());
+
+    Action(window, "actionAnimationAutoplay")->trigger();
+    QVERIFY(settings_->GetPreviewAnimationAutoplay());
+    QTest::keyClick(Preview(window), Qt::Key_BracketRight);  // on any page
+    QCOMPARE(settings_->GetPreviewAnimationSpeed(), 4.0);
+    QVERIFY(Toasts(window).contains(QStringLiteral("Playback speed: 4\u00D7")));
+    QTRY_COMPARE(SavedSettings()->GetPreviewAnimationSpeed(), 4.0);
+    QVERIFY(SavedSettings()->GetPreviewAnimationAutoplay());
+    QVERIFY(SavedSettings()->GetPreviewAnimationLoop());
 }
 
 void TestMainWindow::sortMenu_savedOrder_isCheckedAndChangesOrder()

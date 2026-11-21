@@ -26,10 +26,12 @@
 #include <utility>
 
 #include "archive/FilenameDecoder.h"
+#include "core/AnimationSpeed.h"
 #include "core/KeyboardShortcutManager.h"
 #include "core/SettingSteps.h"
 #include "core/Settings.h"
 #include "diagnostics/LogCategories.h"
+#include "ui/AnimationText.h"
 #include "ui/InterpolationText.h"
 #include "ui/ShortcutsPage.h"
 
@@ -427,6 +429,44 @@ QWidget* SettingsDialog::CreatePreviewPage()
     form->addRow(QString(),
                  Note(tr("Auto: area averaging when shrinking, bicubic when enlarging"), page));
 
+    // docs/milestones/M12-animation.md, 圖 4: as the menu has them.
+    auto* animation = new QWidget(page);
+    auto* animation_layout = new QHBoxLayout(animation);
+    animation_layout->setContentsMargins(0, 0, 0, 0);
+    const auto animation_check = [this, animation, animation_layout, on_off](
+                                     const char* name, const QString& text, bool on,
+                                     void (Settings::*set)(bool), const char* key) {
+        auto* box = new QCheckBox(text, animation);
+        box->setObjectName(QLatin1String(name));
+        box->setChecked(on);
+        connect(box, &QCheckBox::toggled, this, [this, set, key, on_off](bool checked) {
+            (settings_.*set)(checked);
+            Changed(key, on_off(checked));
+        });
+        animation_layout->addWidget(box);
+        return box;
+    };
+    QCheckBox* autoplay = animation_check(
+        "animationAutoplayCheck", tr("Auto&play"), settings_.GetPreviewAnimationAutoplay(),
+        &Settings::SetPreviewAnimationAutoplay, "viewer.preview_mode.animation_autoplay");
+    QCheckBox* loop =
+        animation_check("animationLoopCheck", tr("&Loop"), settings_.GetPreviewAnimationLoop(),
+                        &Settings::SetPreviewAnimationLoop, "viewer.preview_mode.animation_loop");
+    animation_layout->addStretch(1);
+    form->addRow(tr("Animation:"), animation);
+    auto* speed = new QComboBox(page);
+    speed->setObjectName(QStringLiteral("animationSpeedCombo"));
+    for (const double each : kAnimationSpeeds) {
+        speed->addItem(AnimationSpeedText(each), each);
+    }
+    speed->setCurrentIndex(speed->findData(settings_.GetPreviewAnimationSpeed()));
+    connect(speed, &QComboBox::currentIndexChanged, this, [this, speed] {
+        const double chosen = speed->currentData().toDouble();
+        settings_.SetPreviewAnimationSpeed(chosen);
+        Changed("viewer.preview_mode.animation_speed", QString::number(chosen));
+    });
+    form->addRow(tr("Playback &speed:"), speed);
+
     auto* direction = new QComboBox(page);
     direction->setObjectName(QStringLiteral("readingDirectionCombo"));
     direction->addItem(tr("Right to Left"), static_cast<int>(ReadingDirection::RightToLeft));
@@ -525,13 +565,16 @@ QWidget* SettingsDialog::CreatePreviewPage()
     align_values_ << LineUp({page_memory, preload});
 
     connect(AddRestoreButton(page, QStringLiteral("previewDefaults")), &QPushButton::clicked, this,
-            [display, interpolation, direction, at_last_page, wheel, click, thumbnails, top, bottom,
-             page_memory, preload] {
+            [display, interpolation, autoplay, loop, speed, direction, at_last_page, wheel, click,
+             thumbnails, top, bottom, page_memory, preload] {
                 const Settings defaults{QString()};  // never loaded: every value is the default
                 display->setCurrentIndex(
                     display->findData(static_cast<int>(defaults.GetPreviewDisplayMode())));
                 interpolation->setCurrentIndex(
                     interpolation->findData(static_cast<int>(defaults.GetPreviewInterpolation())));
+                autoplay->setChecked(defaults.GetPreviewAnimationAutoplay());
+                loop->setChecked(defaults.GetPreviewAnimationLoop());
+                speed->setCurrentIndex(speed->findData(defaults.GetPreviewAnimationSpeed()));
                 direction->setCurrentIndex(
                     direction->findData(static_cast<int>(defaults.GetReadingDirection())));
                 at_last_page->setCurrentIndex(
