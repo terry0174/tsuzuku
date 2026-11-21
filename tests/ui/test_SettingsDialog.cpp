@@ -661,7 +661,8 @@ void TestSettingsDialog::animation_tab_hasTheAnimationSettingsAndAppliesThem()
     QCOMPARE(speed->itemText(9), QStringLiteral("2.5×"));
     QCOMPARE(speed->currentData().toDouble(), 1.5);
     QCOMPARE(Find<QLabel>(dialog, "framesAtOnceValue")->text(), QStringLiteral("3"));
-    // In this order, each in a row, with the notes under the frames.
+    // Each in a row: the speed, the frames at once with their two notes, then
+    // autoplay and looping at the bottom (M12-07).
     auto* form = speed->parentWidget()->findChild<QFormLayout*>();
     QVERIFY(form != nullptr);
     const auto row_of = [form](QWidget* widget) {
@@ -670,10 +671,11 @@ void TestSettingsDialog::animation_tab_hasTheAnimationSettingsAndAppliesThem()
         form->getWidgetPosition(widget, &row, &role);
         return row;
     };
-    QCOMPARE(row_of(autoplay), 0);
-    QCOMPARE(row_of(loop), 1);
-    QCOMPARE(row_of(speed), 2);
-    QCOMPARE(row_of(frames->parentWidget()), 3);
+    QCOMPARE(row_of(speed), 0);
+    QCOMPARE(row_of(frames->parentWidget()), 1);
+    QCOMPARE(row_of(autoplay), 4);
+    QCOMPARE(row_of(loop), 5);
+    QCOMPARE(form->rowCount(), 6);
     QStringList notes;
     for (const QLabel* label :
          TabPage(dialog, QStringLiteral("A&nimation"))->findChildren<QLabel*>()) {

@@ -554,7 +554,7 @@ QWidget* SettingsDialog::CreatePreviewPage()
 QWidget* SettingsDialog::CreateAnimationPage()
 {
     // docs/milestones/M12-animation.md, 圖 4: a tab of their own (M12-06),
-    // the first three from the preview's; named as in the menu.
+    // with autoplay and looping at the bottom (M12-07); named as in the menu.
     QFormLayout* form = nullptr;
     QWidget* page = Page(&form, this);
     const auto check = [this, page, form](const char* name, const QString& text, bool on,
@@ -569,12 +569,6 @@ QWidget* SettingsDialog::CreateAnimationPage()
         form->addRow(QString(), box);
         return box;
     };
-    QCheckBox* autoplay =
-        check("animationAutoplayCheck", tr("Auto&play"), settings_.GetPreviewAnimationAutoplay(),
-              &Settings::SetPreviewAnimationAutoplay, "viewer.preview_mode.animation_autoplay");
-    QCheckBox* loop =
-        check("animationLoopCheck", tr("&Loop"), settings_.GetPreviewAnimationLoop(),
-              &Settings::SetPreviewAnimationLoop, "viewer.preview_mode.animation_loop");
     auto* speed = new QComboBox(page);
     speed->setObjectName(QStringLiteral("animationSpeedCombo"));
     for (const double each : kAnimationSpeeds) {
@@ -615,6 +609,12 @@ QWidget* SettingsDialog::CreateAnimationPage()
         QString(),
         Note(tr("The frames are kept in the page cache: Page memory, on the Preview tab."), page));
     align_values_ << LineUp({frames});
+    QCheckBox* autoplay =
+        check("animationAutoplayCheck", tr("Auto&play"), settings_.GetPreviewAnimationAutoplay(),
+              &Settings::SetPreviewAnimationAutoplay, "viewer.preview_mode.animation_autoplay");
+    QCheckBox* loop =
+        check("animationLoopCheck", tr("&Loop"), settings_.GetPreviewAnimationLoop(),
+              &Settings::SetPreviewAnimationLoop, "viewer.preview_mode.animation_loop");
 
     connect(AddRestoreButton(page, QStringLiteral("animationDefaults")), &QPushButton::clicked,
             this, [autoplay, loop, speed, frames] {
