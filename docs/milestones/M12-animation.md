@@ -1,6 +1,6 @@
 # M12 動畫
 
-- 狀態：實作中
+- 狀態：驗收中
 - 分支：`m12-animation`
 - 對應的工作項目：project_plan.md 的 3.2-1～3.2-3（動畫功能）
 
@@ -340,7 +340,7 @@ M7 暫定播放／暫停在工具列、影格在狀態列（M7 圖 10）；負�
 - [x] 10. **解碼檢查工具與量測**：`--frames`（要加的測試：`test_DecodeCheck`）；以 Release 量測，寫進「實作時的決定」
 - [x] 11. **驗收的測試資料**：`make-test-folders.ps1` 的 `animation`
 - [x] 12. **文件與翻譯**：project_plan、BUILD.md（`--frames`、測試資料）、roadmap；正體中文翻譯
-- [ ] 13. **交付前**：`/code-review`、截圖檢查、執行一次 CI
+- [x] 13. **交付前**：`/code-review`、截圖檢查、執行一次 CI
 
 ## 驗收清單
 
@@ -529,6 +529,65 @@ M7 暫定播放／暫停在工具列、影格在狀態列（M7 圖 10）；負�
 
 ## 驗收說明
 
+**第一次交付（2026-11-21）**：
+
+- **完成**：工作項目 1–13。全部 73 個測試執行檔通過，建置沒有警告，格式檢查與 clang-cl 檢查（165 個檔案）通過
+- **CI 沒有執行**：GitHub 沒有啟動任何工作，原因是帳號的付款失敗或支出上限（「recent account payments have failed or your spending limit needs to be increased」，執行編號 44881113958）。要請你到 GitHub 的「Settings → Billing & plans」處理；處理好之後我再執行一次。替代：在本機以 CI 的 Windows 設定（`ci-windows`，Release）建置並執行全部測試，73 個測試全部通過、沒有警告；macOS、Linux 只以 clang-cl 檢查過
+- **建置**：先關閉開著的 Tsuzuku，以 Debug 建置（`scripts\build.cmd build`）驗收；第 16、19 項用 Release（`scripts\build.cmd build dev-release`）
+- **測試資料**：`make-test-folders.ps1` 加上 `animation`，由建置出的測試圖片產生工具寫出，所以要**先建置再產生**（沒有建置會提示）。照驗收清單的第一行重新產生（會先刪除舊的；Debug 建置的工具寫出動畫約 2 分鐘，整個腳本這台電腦約 6 分鐘）。內容見驗收清單的表格；號碼以筆畫畫出，計數器下方的藍色長條是播放的進度
+- **要驗收的**：驗收清單第 1–22 項
+- **新的功能**：
+  - 預覽模式播放 GIF、WebP 動畫，以及 AVIF 影像序列、JPEG XL 動畫：依每一格的時間播放，開始前與跟不上時先緩衝，等待超過 0.2 秒時左下角出現載入中的圖樣
+  - 工具列的播放／暫停（動畫的頁面才出現）、狀態列的「3 / 24」（播放速度不是 1× 時加上速度）
+  - 「檢視 → 動畫」：播放／暫停（P）、下一格（.）、上一格（,）、加快（]）、減慢（[）、播放速度、自動播放、循環播放；右鍵選單的播放／暫停；逐格與改變速度時右下角的 toast
+  - 設定 →「預覽」頁簽的自動播放、循環播放與播放速度；「快速鍵」頁簽的五項
+  - 影格放在頁面快取中，與頁面共用上限；放得下時全部保留，放不下時邊播邊解碼；最近看過的動畫留在快取
+  - 複製到剪貼簿（Ctrl+Shift+C）複製目前顯示的那一格
+  - 除錯覆蓋層（F12）的動畫那一列；圖片資訊的播放次數與一輪的時間
+  - 解碼檢查工具的 `--frames`；測試圖片產生工具的 `--animations`、`--measure-animations`
+- **第 19 項的命令**（PowerShell，在 Tsuzuku 的資料夾執行，先以 Release 建置）：
+
+  ```powershell
+  build\dev-release\tsuzuku-decode-check.exe "$env:TEMP\tsuzuku-test\animation" --frames --png "$env:TEMP\tsuzuku-frames" --csv "$env:TEMP\tsuzuku-frames.csv"
+  ```
+
+  每一格存成 `01 counter.gif.001.png` 起的 PNG；表格與 CSV（最後四欄）列出影格數、總時間、平均與最長的一格、影格佔的記憶體。加上 `--page 1920x1080` 會依預覽模式的規則縮放。看完刪除 `$env:TEMP\tsuzuku-frames` 與 `$env:TEMP\tsuzuku-frames.csv`
+- **改了既有的測試**（請確認）：
+  1. 測試圖片集的 `manifest.json`：四個動畫原本預期的警告「只顯示第一格」拿掉（預覽模式會播放了）。`test_Decoders`、`test_ImageLoader`、`test_DecodeCheck` 依 manifest 檢查，測試程式不用改；先以舊的程式確認新的 manifest 會讓測試失敗（「實作時的決定」1）
+  2. `test_KeyboardShortcutManager` 的 `defaults_noSettings_followProjectPlan`：預覽模式的預設快速鍵由 22 個改為 27 個
+  3. `test_MainWindow` 的 `menus_previewMode_showItsItemsOnly`：「檢視」選單加上「動畫」，並檢查它的項目
+  4. `test_SettingsDialog` 的 `shortcuts_list_hasTheActionsThatWorkNow`：預覽模式的清單加上五項與它們的按鍵
+  5. `test_DecodeCheck` 的 `run_thumbnailOption_decodesThumbnails`、`run_pageOption_decodesAndScalesAsThePreviewDoes`：CSV 最後多了四欄（M8 加上頁面的欄位時也是這樣改）
+  - 只加上檢查、原本的內容不變：`test_Settings` 的 `load_missingFile_usesDefaults`（三個動畫設定的預設值）、`test_SettingsDialog` 的 `restoreDefaults_eachTab_resetsOnlyItsSettings`（三個動畫設定的還原）、`test_Icons` 的 `themedIcon_everyToolBarIcon_exists`（play、pause 兩列）
+- **`/code-review`**：回報 9 個問題，修正 6 個（`ddc90e7`、`4db51fa`、`0c200ea`；「實作時的決定」12），各先寫出能重現的測試：
+  - 暫停時縮放、旋轉，目前這一格一直是拉伸的舊影格
+  - 準備影格時記憶體不足，動畫從此少了後面的影格
+  - 播完後重播、第一格還沒好時，狀態列與複製的是第一格，畫面卻是最後一格
+  - 顯示時間極長又以慢速播放時溢位
+  - 留在快取的影格放不下時全部放回，超過上限
+  - 狀態列每一格都重新量寬度
+  - 不改 1 個（全部保留的動畫縮放後等全部重新準備好才繼續：計畫確認的規則），記為待處理 1 個（M12-R5，效率：開始播放時再讀一次檔案、每一格重新解析 ICC 描述檔；建議 M17）
+- **實作中另外修正的錯誤**：
+  - 還沒顯示影格時按「下一格」，畫面不變（`f6381cc`；工作項目 8 的測試發現）
+  - 換格累積計時器的延遲：每格 33 ms 的動畫每秒只播出 28.9 格，修正後 30.3 格（`abf9fa1`；工作項目 10 的量測發現，「實作時的決定」4）
+  - 被截斷的 GIF 的影格數算進被截斷的那一格（工作項目 9）
+- **自我驗證**：
+  - 截圖程式（中文、深淺色）：工具列的播放／暫停、狀態列「5 / 5（1.5×）」、播放速度的 toast、「檢視 → 動畫」與播放速度選單、設定的預覽頁簽、除錯覆蓋層的動畫那一列、圖片資訊
+  - 產生的動畫以解碼檢查工具逐格存成 PNG 看過：計數器、disposal、混合、大動畫都正確；每次產生的檔案相同
+  - Release 量測（「實作時的決定」10）：所有量測的動畫都以檔案的速度播放，沒有等待；1920 × 1080、300 格的 WebP 邊播邊解碼，CPU 約一個核心的 74%，記憶體最多約 285 MB
+  - 在暫存資料夾執行一次完整的 `make-test-folders.ps1` 與 `-Remove`
+  - 截圖只看得到某一瞬間，**沒有在螢幕上實際看過播放**：順暢度、緩衝圖樣的時機請在驗收時確認
+- **已知的限制**：
+  - 全部保留的動畫在縮放、旋轉、改變視窗大小之後，等全部的影格重新準備好才繼續（期間目前這一格拉伸顯示；量測的大小約 1 秒以內）
+  - 邊播邊解碼時按「上一格」，要從第一格重新解碼到那一格，長的動畫要等一下
+  - APNG 只顯示第一格
+  - 設定對話框又高了一些（M12-R4，建議 M15）
+- **請特別留意**：
+  - 第 7、8 項：時間、disposal、混合與 Edge 比較
+  - 第 11 項：播放中縮放、旋轉、改變視窗大小、切換內插演算法的表現
+  - 第 15 項（Debug）：載入中的圖樣出現的時機，以及恢復播放後會不會卡一下、動一下
+  - 第 16、17 項（Release）：順暢度、CPU 與記憶體
+
 ## 工作紀錄
 
 ### 2026-11-21
@@ -563,6 +622,17 @@ M7 暫定播放／暫停在工具列、影格在狀態列（M7 圖 10）；負�
   - 在 Git Bash 中直接執行測試，輸出有時會不見；改為以 `-o 檔案,txt` 寫到檔案再看
   - Qt 的 GIF 讀取器把 0 ms 的影格當成 100 ms：改由檔案結構讀出每一格的時間（「實作時的決定」2）
 - 下一步：工作項目 7（設定與快速鍵）
+
+### 2026-11-21（工作項目 7～13，交付驗收）
+
+- 完成：工作項目 7～13（`3e62358`～）：設定與快速鍵、介面、除錯覆蓋層與圖片資訊、解碼檢查工具的 `--frames` 與 Release 量測、驗收的測試資料、文件，以及程式碼審查的修正。全部 73 個測試執行檔通過，建置沒有警告，格式檢查與 clang-cl 檢查通過
+- 遇到的問題：
+  - CI 沒有啟動：GitHub 帳號的付款或支出上限（見「驗收說明」）。改在本機以 CI 的 Windows 設定建置與測試
+  - 產生 1920 × 1080、300 格的有損 WebP，Debug 建置要 8 分半：改為一秒的 30 格重複 10 次（每一格仍各自解碼）；JPEG XL 的計數器改用最快的編碼設定（原本 2 分多）
+  - 量測發現換格累積計時器的延遲（每秒 28.9 格），修正後 30.3 格
+  - 工具列的按鈕隱藏後，要等工具列重新排版才真的隱藏：測試改為檢查動作是否顯示（與既有的工具列測試相同）
+  - 在 Git Bash 的 heredoc 中，Python 的 `\\` 被改掉，改以檔案傳給 Python（之前也遇過）
+- 下一步：負責人驗收；處理 GitHub 的帳單之後執行一次 CI
 
 ## 驗收紀錄
 
