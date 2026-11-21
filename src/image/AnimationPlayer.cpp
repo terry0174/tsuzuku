@@ -23,15 +23,6 @@ struct AnimationPlayer::Receiver {
     AnimationPlayer* player = nullptr;
 };
 
-qint64 KeptFrames::GetBytes() const
-{
-    qint64 bytes = 0;
-    for (const PreparedFrame& frame : frames) {
-        bytes += frame.image.sizeInBytes();
-    }
-    return bytes;
-}
-
 int AnimationPlayer::DisplayMs(int delay_ms, double speed)
 {
     const int shown = delay_ms <= 10 ? 100 : delay_ms;

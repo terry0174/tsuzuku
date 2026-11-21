@@ -7,7 +7,9 @@
 #include <QSet>
 
 #include <list>
+#include <optional>
 
+#include "image/AnimationFrames.h"
 #include "image/PageLoader.h"
 #include "vfs/VfsNode.h"
 #include "vfs/VfsPath.h"
@@ -20,8 +22,10 @@ namespace tsuzuku {
 // 100% or more, with what was learned loading it; failures too. Keyed by the
 // file's path, size and date, so that a changed file is read again. Past the
 // limit the pages used least recently go, except those kept: the page shown
-// and those preloaded around it, which stay even past it. Use it from one
-// thread (the main thread).
+// and those preloaded around it, which stay even past it. The frames of
+// animations are kept with their pages, counted with them, and go first
+// (docs/milestones/M12-animation.md, 記憶體與快取). Use it from one thread
+// (the main thread).
 class ImageCache {
 public:
     // cache.memory_limit_mb, as the settings have it unless changed.
@@ -75,19 +79,42 @@ public:
     // A smaller limit drops the pages used least recently at once.
     void SetMaxBytes(qint64 bytes);
     qint64 GetMaxBytes() const { return max_bytes_; }
-    qint64 GetBytes() const { return bytes_; }
+    // What the pages, the frames and the animation playing take: within the
+    // limit, but for the pages kept.
+    qint64 GetBytes() const { return bytes_ + reserved_; }
     int GetCount() const { return static_cast<int>(index_.size()); }
+
+    // Keeps the frames of the animation of the page at key while it is not
+    // shown, with its page (nothing when the page is not in the cache): past
+    // the limit, frames go first, the least recently used first, then
+    // pages. Replacing the page drops them.
+    void SetFrames(const Key& key, KeptFrames frames);
+    // Takes the frames kept for key out (to play them); none if there are none.
+    std::optional<KeptFrames> TakeFrames(const Key& key);
+    bool HasFrames(const Key& key) const;
+    // What the animation playing takes (its frames, out of the cache): counted
+    // with the pages, so that pages and frames together keep within the limit.
+    void SetReserved(qint64 bytes);
+    qint64 GetReserved() const { return reserved_; }
+    // What the pages kept take, without frames, and how many of them are not
+    // loaded yet: what is left of the limit is the animation's room.
+    qint64 GetKeptBytes() const;
+    int GetKeptMissing() const;
 
 private:
     struct Entry {
         Key key;
         LoadedPage page;
-        qint64 bytes = 0;
+        qint64 bytes = 0;  // of the page and its frames
+        std::optional<KeptFrames> frames;
+        qint64 frame_bytes = 0;
     };
     using Entries = std::list<Entry>;
 
     void Erase(Entries::iterator entry);
-    // Drops the pages used least recently, not kept, while past the limit.
+    void DropFrames(Entry& entry);
+    // While past the limit: drops the frames of animations, the least
+    // recently used first, then the pages used least recently, not kept.
     void Trim();
 
     Entries entries_;  // the most recently used first
@@ -95,6 +122,7 @@ private:
     QSet<Key> kept_;
     qint64 max_bytes_;
     qint64 bytes_ = 0;
+    qint64 reserved_ = 0;
 };
 
 }  // namespace tsuzuku

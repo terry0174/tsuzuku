@@ -1,5 +1,6 @@
 #include "image/ImageCache.h"
 
+#include <algorithm>
 #include <iterator>
 #include <utility>
 
@@ -57,7 +58,7 @@ void ImageCache::Insert(const Key& key, LoadedPage page)
         return;  // read again next time
     }
     const qint64 bytes = BytesOf(page);
-    entries_.push_front(Entry{key, std::move(page), bytes});
+    entries_.push_front(Entry{key, std::move(page), bytes, std::nullopt, 0});
     index_.insert(key, entries_.begin());
     bytes_ += bytes;
     Trim();
@@ -114,6 +115,74 @@ void ImageCache::Clear()
     bytes_ = 0;
 }
 
+void ImageCache::SetFrames(const Key& key, KeptFrames frames)
+{
+    const auto found = index_.find(key);
+    if (found == index_.end()) {
+        return;
+    }
+    Entry& entry = *found.value();
+    DropFrames(entry);
+    entry.frame_bytes = frames.GetBytes();
+    entry.frames = std::move(frames);
+    entry.bytes += entry.frame_bytes;
+    bytes_ += entry.frame_bytes;
+    Trim();
+}
+
+std::optional<KeptFrames> ImageCache::TakeFrames(const Key& key)
+{
+    const auto found = index_.find(key);
+    if (found == index_.end() || !found.value()->frames) {
+        return std::nullopt;
+    }
+    Entry& entry = *found.value();
+    std::optional<KeptFrames> frames = std::move(entry.frames);
+    DropFrames(entry);
+    return frames;
+}
+
+bool ImageCache::HasFrames(const Key& key) const
+{
+    const auto found = index_.find(key);
+    return found != index_.end() && found.value()->frames.has_value();
+}
+
+void ImageCache::SetReserved(qint64 bytes)
+{
+    reserved_ = std::max<qint64>(bytes, 0);
+    Trim();
+}
+
+qint64 ImageCache::GetKeptBytes() const
+{
+    qint64 bytes = 0;
+    for (const Key& key : kept_) {
+        const auto found = index_.find(key);
+        if (found != index_.end()) {
+            bytes += found.value()->bytes - found.value()->frame_bytes;
+        }
+    }
+    return bytes;
+}
+
+int ImageCache::GetKeptMissing() const
+{
+    int missing = 0;
+    for (const Key& key : kept_) {
+        missing += index_.contains(key) ? 0 : 1;
+    }
+    return missing;
+}
+
+void ImageCache::DropFrames(Entry& entry)
+{
+    entry.frames.reset();
+    entry.bytes -= entry.frame_bytes;
+    bytes_ -= entry.frame_bytes;
+    entry.frame_bytes = 0;
+}
+
 void ImageCache::SetMaxBytes(qint64 bytes)
 {
     max_bytes_ = bytes;
@@ -129,10 +198,18 @@ void ImageCache::Erase(Entries::iterator entry)
 
 void ImageCache::Trim()
 {
-    // From the least recently used: the entries from kept on are those kept,
-    // passed over.
+    // The frames first, from the least recently used: their pages stay, and
+    // show at once when turned back to.
+    for (auto entry = entries_.rbegin(); entry != entries_.rend() && GetBytes() > max_bytes_;
+         ++entry) {
+        if (entry->frames) {
+            DropFrames(*entry);
+        }
+    }
+    // Then the pages, from the least recently used: the entries from kept on
+    // are those kept, passed over.
     auto kept = entries_.end();
-    while (bytes_ > max_bytes_ && kept != entries_.begin()) {
+    while (GetBytes() > max_bytes_ && kept != entries_.begin()) {
         const auto older = std::prev(kept);
         if (kept_.contains(older->key)) {
             kept = older;

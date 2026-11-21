@@ -59,6 +59,7 @@ qt_add_library(tsuzuku_core STATIC
     diagnostics/LogLevel.h
     image/AnimationDecoder.cpp
     image/AnimationDecoder.h
+    image/AnimationFrames.h
     image/AnimationPlayer.cpp
     image/AnimationPlayer.h
     image/ColorManagement.cpp
