@@ -93,6 +93,7 @@ private slots:
     void pause_thenPlay_showsTheFrameForItsTimeAgain();
     void nextFrame_whilePlaying_pausesOnTheNext();
     void previousFrame_atTheFirst_goesToTheLast();
+    void nextFrame_noFrameShownYet_goesToTheSecond();
     void open_withoutAutoplay_readsNothingUntilPlayed();
     void open_framesLate_waitsWithTheIndicatorAfterAWhile();
     void advance_frameLate_waitsForAllFramesWhenTheyFit();
@@ -331,6 +332,20 @@ void TestAnimationPlayer::previousFrame_atTheFirst_goesToTheLast()
     QCOMPARE(player->GetFrameIndex(), 4);
     player->PreviousFrame();
     QCOMPARE(player->GetFrameIndex(), 3);
+}
+
+void TestAnimationPlayer::nextFrame_noFrameShownYet_goesToTheSecond()
+{
+    // Not played yet, the page's image shows: the first frame, so the next
+    // one is the second.
+    const auto player = MakePlayer(false);
+    player->Open(PathOf(QStringLiteral("animation.gif")), 5, kCanvas, AsDecoded());
+    QVERIFY(player->GetShownFrame() == nullptr);
+    player->NextFrame();
+    QVERIFY(WaitIdle());
+    QVERIFY(player->GetShownFrame() != nullptr);
+    QCOMPARE(player->GetFrameIndex(), 1);
+    QCOMPARE(player->GetState(), AnimationPlayer::State::Paused);
 }
 
 void TestAnimationPlayer::open_withoutAutoplay_readsNothingUntilPlayed()

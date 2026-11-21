@@ -191,7 +191,8 @@ void AnimationPlayer::NextFrame()
         return;
     }
     Pause();
-    const int from = step_to_ >= 0 ? step_to_ : shown_index_;
+    // No frame shown yet: the page's image, which is the first.
+    const int from = step_to_ >= 0 ? step_to_ : std::max(shown_index_, 0);
     Step(from + 1 < frame_count_ ? from + 1 : 0);  // round, whatever the looping
 }
 
