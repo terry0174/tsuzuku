@@ -142,6 +142,9 @@ void AnimationPlayer::Open(const VfsPath& path, int frame_count, QSize size,
                                            path.ToDisplayString());
     if (autoplay_) {
         Play();
+        // Whether its frames keep up, judged once the first are ready
+        // (docs/milestones/M12-animation.md, 解碼跟不上時).
+        judging_ = stop_when_too_slow_ && state_ == State::Buffering;
     }
 }
 
@@ -212,6 +215,7 @@ void AnimationPlayer::Play()
     active_ = true;
     step_to_ = -1;
     stalled_ = false;
+    judging_ = false;  // asked to: it plays, whatever (Open() judges autoplay)
     SetState(State::Buffering);
     StartWaiting();
     Start();
@@ -227,6 +231,7 @@ void AnimationPlayer::Pause()
     frame_timer_.stop();
     due_ms_ = -1;
     stalled_ = false;
+    judging_ = false;
     StopWaiting();
     SetState(State::Paused);
 }
@@ -268,6 +273,7 @@ void AnimationPlayer::PreviousFrame()
 void AnimationPlayer::Step(int index)
 {
     active_ = true;
+    judging_ = false;
     if (state_ == State::Ended) {
         SetState(State::Paused);
     }
@@ -387,6 +393,7 @@ void AnimationPlayer::OnOpened(int session, std::shared_ptr<AnimationDecoder> de
                                             .arg(error, path_.ToDisplayString());
         active_ = false;
         step_to_ = -1;
+        judging_ = false;
         StopWaiting();
         if (IsPlaying()) {
             SetState(State::Paused);
@@ -394,6 +401,9 @@ void AnimationPlayer::OnOpened(int session, std::shared_ptr<AnimationDecoder> de
         return;
     }
     decoder_ = std::move(decoder);
+    if (judging_) {
+        judged_from_ms_ = Now();  // its file read: from here the frames decode
+    }
     independent_ = decoder_->HasIndependentFrames();
     if (independent_) {
         qCDebug(lcImage).noquote()
@@ -651,6 +661,9 @@ void AnimationPlayer::OnDecoded(int session, int generation, const Decoded& deco
         shown_target_ = target_;
         emit FrameChanged();
     }
+    if (state_ == State::Buffering && !EnoughReady()) {
+        StopIfTooSlow(false);  // over the second buffered first already
+    }
     TryResume();
     DecodeMore();
 }
@@ -782,6 +795,9 @@ void AnimationPlayer::TryResume()
     if (state_ != State::Buffering || !EnoughReady()) {
         return;
     }
+    if (StopIfTooSlow(true)) {
+        return;
+    }
     StopWaiting();
     // After a wait the frame shown has had its time: the next one; after a
     // pause it shows for its time again; at the start, the first.
@@ -801,6 +817,48 @@ void AnimationPlayer::TryResume()
     }
     due_ms_ = Now() + DisplayMs(shown_.delay_ms, speed_);
     ScheduleNext();
+}
+
+bool AnimationPlayer::StopIfTooSlow(bool ready)
+{
+    if (!judging_ || judged_from_ms_ < 0) {
+        return false;
+    }
+    if (keep_all_) {
+        // All kept: from the second round on it only draws (the owner: only
+        // those decoded again and again are judged).
+        judging_ = !ready;
+        return false;
+    }
+    // The frames ready to play from the first, and how long they play.
+    int count = 0;
+    qint64 play_ms = 0;
+    for (int index = NextIndex(shown_index_);
+         index >= 0 && frames_.contains(index) && count < frame_count_; index = NextIndex(index)) {
+        play_ms += DisplayMs(frames_.value(index).delay_ms, speed_);
+        ++count;
+    }
+    const qint64 taken_ms = Now() - judged_from_ms_;
+    // Buffered: they took longer than they play. On their way: longer than
+    // the most it buffers first, before playing (kStartBufferMs).
+    const bool too_slow = ready ? taken_ms > play_ms : taken_ms > kStartBufferMs;
+    if (!too_slow) {
+        judging_ = !ready;
+        return false;
+    }
+    judging_ = false;
+    const double needed = play_ms > 0 ? count * 1000.0 / static_cast<double>(play_ms) : 0.0;
+    const double decoded = taken_ms > 0 ? count * 1000.0 / static_cast<double>(taken_ms) : 0.0;
+    qCInfo(lcImage).noquote()
+        << QStringLiteral(
+               "Animation not played by itself: %1 frames a second needed, %2 decoded: %3")
+               .arg(needed, 0, 'f', 1)
+               .arg(decoded, 0, 'f', 1)
+               .arg(path_.ToDisplayString());
+    // The page's image, the first frame, stays; the frames decoded too.
+    Pause();
+    emit TooSlowToPlay(needed, decoded);
+    return true;
 }
 
 void AnimationPlayer::Show(int index)
@@ -924,6 +982,8 @@ void AnimationPlayer::Reset()
     step_to_ = -1;
     step_back_ = false;
     step_one_way_ = true;
+    judging_ = false;
+    judged_from_ms_ = -1;
     due_ms_ = -1;
     decode_ms_ = 0.0;
     scale_ms_ = 0.0;

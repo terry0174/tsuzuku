@@ -186,8 +186,18 @@ private slots:
     void nextFrame_afterStepsBackNotReady_showsNoFrameTheOtherWay();
     void framesAtOnceWithin_largeCanvases_areFewer();
     void indicator_timerBeforeTheClockSaysSo_showsItAnyway();
+    void open_decodedSlowerThanItPlays_staysOnTheFirstFrameAndSaysSo();
+    void open_firstFramesTakeOverASecond_saysSoBeforeTheyAreAllReady();
+    void open_decodedFastEnough_playsAsBefore();
+    void open_allFramesFitButDecodeSlowly_playsAsBefore();
+    void open_tooSlowButAskedToPlay_playsAsBefore();
 
 private:
+    // Opens animation.gif, autoplay, decoded while it plays (room for two
+    // frames, 100 ms each), its frames taking ms to decode by the clock, with
+    // the rule for those too slow on (解碼跟不上時) unless stop is false.
+    std::unique_ptr<AnimationPlayer> OpenDecodedTaking(qint64 ms, bool stop = true,
+                                                       qint64 memory = 2 * kFrameBytes);
     // A player of the test files with the manual clock now_.
     std::unique_ptr<AnimationPlayer> MakePlayer(bool autoplay = true);
     // Waits until the player plays (enough frames ready).
@@ -234,6 +244,23 @@ std::unique_ptr<AnimationPlayer> TestAnimationPlayer::MakePlayer(bool autoplay)
     auto player = std::make_unique<AnimationPlayer>(*loader_, *scheduler_);
     player->SetManualClockForTesting([this] { return now_; });
     player->SetAutoplay(autoplay);
+    return player;
+}
+
+std::unique_ptr<AnimationPlayer> TestAnimationPlayer::OpenDecodedTaking(qint64 ms, bool stop,
+                                                                        qint64 memory)
+{
+    auto player = MakePlayer();
+    player->SetStopWhenTooSlow(stop);
+    player->SetMemoryLimit(memory);
+    const DecodeGate gate(*scheduler_);
+    player->Open(PathOf(QStringLiteral("animation.gif")), 5, kCanvas, AsDecoded());
+    // Its file read and its decoder open, the frames wait: then the time
+    // they take.
+    if (!QTest::qWaitFor([&player] { return player->GetDecodingCount() > 0; }, kTimeoutMs)) {
+        return nullptr;
+    }
+    now_ += ms;
     return player;
 }
 
@@ -1043,6 +1070,72 @@ void TestAnimationPlayer::indicator_timerBeforeTheClockSaysSo_showsItAnyway()
     QCOMPARE(player->GetState(), AnimationPlayer::State::Buffering);
     QTRY_VERIFY_WITH_TIMEOUT(player->IsIndicatorShown(), 3000);
     QVERIFY(real.elapsed() >= AnimationPlayer::kIndicatorDelayMs - 20);
+}
+
+void TestAnimationPlayer::open_decodedSlowerThanItPlays_staysOnTheFirstFrameAndSaysSo()
+{
+    // M12-08 (docs/milestones/M12-animation.md, 解碼跟不上時): the two frames
+    // buffered play 200 ms and took 500 ms to decode: it does not play by
+    // itself, the page's image (the first frame) stays; and says how fast.
+    // Asked to play, it does, waiting as frames are late.
+    const auto player = OpenDecodedTaking(500);
+    QVERIFY(player);
+    QSignalSpy said(player.get(), &AnimationPlayer::TooSlowToPlay);
+    QVERIFY(WaitIdle());
+    QCOMPARE(player->GetState(), AnimationPlayer::State::Paused);
+    QCOMPARE(said.count(), 1);
+    QCOMPARE(said.at(0).at(0).toDouble(), 10.0);  // 2 frames in 200 ms
+    QCOMPARE(said.at(0).at(1).toDouble(), 4.0);   // 2 frames in 500 ms
+    QVERIFY(player->GetShownFrame() == nullptr);
+    QVERIFY(!player->IsIndicatorShown());
+    player->Play();
+    QVERIFY(WaitPlaying(*player));
+    QCOMPARE(said.count(), 1);
+}
+
+void TestAnimationPlayer::open_firstFramesTakeOverASecond_saysSoBeforeTheyAreAllReady()
+{
+    // Over a second for less than the second of frames buffered first: too
+    // slow, as soon as a frame says so.
+    const auto player = OpenDecodedTaking(1500);
+    QVERIFY(player);
+    QSignalSpy said(player.get(), &AnimationPlayer::TooSlowToPlay);
+    QVERIFY(WaitIdle());
+    QCOMPARE(player->GetState(), AnimationPlayer::State::Paused);
+    QCOMPARE(said.count(), 1);
+    QCOMPARE(said.at(0).at(0).toDouble(), 10.0);             // 1 frame in 100 ms
+    QCOMPARE(said.at(0).at(1).toDouble(), 1000.0 / 1500.0);  // 1 frame in 1.5 s
+}
+
+void TestAnimationPlayer::open_decodedFastEnough_playsAsBefore()
+{
+    const auto player = OpenDecodedTaking(150);
+    QVERIFY(player);
+    QSignalSpy said(player.get(), &AnimationPlayer::TooSlowToPlay);
+    QVERIFY(WaitPlaying(*player));
+    QCOMPARE(said.count(), 0);
+}
+
+void TestAnimationPlayer::open_allFramesFitButDecodeSlowly_playsAsBefore()
+{
+    // All kept: from the second round on it only draws, so it is not judged
+    // (the owner: only those decoded again and again).
+    const auto player = OpenDecodedTaking(1500, true, 64 * kFrameBytes);
+    QVERIFY(player);
+    QSignalSpy said(player.get(), &AnimationPlayer::TooSlowToPlay);
+    QVERIFY(WaitPlaying(*player));
+    QVERIFY(!player->IsStreaming());
+    QCOMPARE(said.count(), 0);
+}
+
+void TestAnimationPlayer::open_tooSlowButAskedToPlay_playsAsBefore()
+{
+    // animation_too_slow "play": it plays as before M12-08.
+    const auto player = OpenDecodedTaking(500, false);
+    QVERIFY(player);
+    QSignalSpy said(player.get(), &AnimationPlayer::TooSlowToPlay);
+    QVERIFY(WaitPlaying(*player));
+    QCOMPARE(said.count(), 0);
 }
 
 }  // namespace tsuzuku

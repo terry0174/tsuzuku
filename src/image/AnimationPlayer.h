@@ -84,6 +84,12 @@ public:
     // for a third of the processors, 1 to 4; never more than the decoding
     // threads.
     static int FramesAtOnceFor(int setting, int processors, int decode_threads);
+    // Whether an animation opened with autoplay, decoded while it plays (its
+    // frames do not all fit), stays on its first frame when they decode
+    // slower than they play: TooSlowToPlay() then (docs/milestones/
+    // M12-animation.md, 解碼跟不上時; animation_too_slow). Off unless set.
+    void SetStopWhenTooSlow(bool stop) { stop_when_too_slow_ = stop; }
+    bool GetStopWhenTooSlow() const { return stop_when_too_slow_; }
     // Each frame decoded at once has its whole canvas while it decodes, which
     // the frames' memory does not count: together at most this much.
     static constexpr qint64 kAtOnceBytes = qint64(256) << 20;
@@ -177,6 +183,9 @@ signals:
     void StateChanged();      // opened, playing, paused, ended, closed...
     void IndicatorChanged();  // the loading indicator shows or goes
     void BytesChanged();      // the frames took or let go of memory
+    // Not played by itself (SetStopWhenTooSlow()): the frames a second it
+    // needs at its speed, and those decoded while it buffered.
+    void TooSlowToPlay(double needed_per_second, double decoded_per_second);
 
 private:
     struct Receiver;
@@ -235,6 +244,11 @@ private:
     bool EnoughReady() const;
     // Plays on, waiting, once enough frames are ready.
     void TryResume();
+    // Opened with autoplay, decoded while it plays: whether its frames,
+    // buffered first (ready) or still on their way, decode slower than they
+    // play; if so it stays paused on its first frame and says so. Judged
+    // once.
+    bool StopIfTooSlow(bool ready);
     // Shows frame index, paused, once it is ready.
     void Step(int index);
     void Show(int index);
@@ -259,6 +273,11 @@ private:
     double speed_ = 1.0;
     qint64 memory_limit_ = qint64(256) << 20;
     int frames_at_once_ = 1;
+    bool stop_when_too_slow_ = false;
+    // Opened with autoplay and stop_when_too_slow_: judged once its first
+    // frames are ready, from when its decoder opened (-1 before).
+    bool judging_ = false;
+    qint64 judged_from_ms_ = -1;
 
     // The animation, and how far it is decoded. session_ changes with every
     // animation, generation_ with every target: results of others are stale.
