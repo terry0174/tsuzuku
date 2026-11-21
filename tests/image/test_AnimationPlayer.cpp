@@ -1,16 +1,21 @@
 #include <QCoreApplication>
 #include <QRegularExpression>
+#include <QScopeGuard>
 #include <QSemaphore>
 #include <QSignalSpy>
 #include <QTest>
 
+#include <algorithm>
+#include <limits>
 #include <memory>
+#include <new>
 #include <optional>
 
 #include "../vfs/FakeBackend.h"
 #include "TestImages.h"
 #include "image/AnimationPlayer.h"
 #include "image/ImageLoader.h"
+#include "image/PageLoader.h"
 #include "utils/TaskScheduler.h"
 #include "vfs/Vfs.h"
 
@@ -30,6 +35,12 @@ VfsPath PathOf(const QString& name)
 }
 
 // Frames drawn as decoded, upright.
+// A scaler that runs out of memory (PageLoader::SetScaler()).
+QImage OutOfMemory(const QImage&, int, QSize, const QRect&, Interpolation, int)
+{
+    throw std::bad_alloc();
+}
+
 FrameTarget AsDecoded()
 {
     return FrameTarget{};
@@ -106,6 +117,12 @@ private slots:
     void open_keptFramesForAnotherTarget_decodesAgain();
     void getDecodedCount_countsTheFramesDecodedSinceOpened();
     void getWaitedMs_countsTheStallsOnly();
+    void setTarget_paused_preparesTheFrameShownAgain();
+    void setTarget_pausedWhileDecodingAsItPlays_preparesTheFrameShownAgain();
+    void scaling_outOfMemory_stopsWithoutShorteningTheAnimation();
+    void play_afterTheEndWhileDecoding_saysTheFrameShown();
+    void displayMs_hugeDelayAtLowSpeed_isAsLongAsCanBe();
+    void open_keptFramesThatNoLongerFit_keepsOnlyTheNextOnes();
     void setTarget_framesFromThenOn_arePreparedForIt();
     void open_turnedTarget_framesAreTurned();
     void open_truncatedGif_playsTheWholeFrames();
@@ -586,6 +603,125 @@ void TestAnimationPlayer::getWaitedMs_countsTheStallsOnly()
     }
     QVERIFY(WaitPlaying(*player));
     QCOMPARE(player->GetWaitedMs(), 250.0);
+}
+
+void TestAnimationPlayer::setTarget_paused_preparesTheFrameShownAgain()
+{
+    // Zoomed while paused: the frame shown is prepared for the new size and
+    // shown in place of the stretched one (code review).
+    const auto player = MakePlayer();
+    player->Open(PathOf(QStringLiteral("animation.gif")), 5, kCanvas, ScaledTo(QSize(32, 24)));
+    QVERIFY(WaitPlaying(*player));
+    now_ = player->GetDueMs();
+    player->Advance();
+    player->Pause();
+    QSignalSpy shown(player.get(), &AnimationPlayer::FrameChanged);
+    player->SetTarget(ScaledTo(QSize(16, 12)));
+    QVERIFY(WaitIdle());
+    QCOMPARE(player->GetFrameIndex(), 1);
+    QCOMPARE(player->GetShownTarget(), ScaledTo(QSize(16, 12)));
+    QCOMPARE(player->GetShownFrame()->image.size(), QSize(16, 12));
+    QVERIFY(!shown.isEmpty());
+    QCOMPARE(player->GetState(), AnimationPlayer::State::Paused);
+}
+
+void TestAnimationPlayer::setTarget_pausedWhileDecodingAsItPlays_preparesTheFrameShownAgain()
+{
+    // The same when the frames do not all fit: the frame shown is decoded
+    // again first, though it is behind the next ones.
+    const auto player = MakePlayer();
+    player->SetMemoryLimit(2 * kFrameBytes / 4);
+    player->Open(PathOf(QStringLiteral("animation.gif")), 5, kCanvas, ScaledTo(QSize(32, 24)));
+    QVERIFY(player->IsStreaming());
+    QVERIFY(WaitPlaying(*player));
+    for (int i = 0; i < 2; ++i) {
+        QVERIFY(WaitIdle());
+        now_ = player->GetDueMs();
+        player->Advance();
+    }
+    QCOMPARE(player->GetFrameIndex(), 2);
+    player->Pause();
+    QVERIFY(WaitIdle());
+    player->SetTarget(ScaledTo(QSize(16, 12)));
+    QVERIFY(WaitIdle());
+    QCOMPARE(player->GetFrameIndex(), 2);
+    QCOMPARE(player->GetShownTarget(), ScaledTo(QSize(16, 12)));
+    QCOMPARE(player->GetShownFrame()->image.size(), QSize(16, 12));
+}
+
+void TestAnimationPlayer::scaling_outOfMemory_stopsWithoutShorteningTheAnimation()
+{
+    // A frame that cannot be prepared (memory) is not the end of the
+    // animation: it pauses, its frames as they are, and plays again once
+    // asked (code review).
+    PageLoader::SetScaler(&OutOfMemory);
+    auto restore = qScopeGuard([] { PageLoader::SetScaler(nullptr); });
+    const auto player = MakePlayer();
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("cannot be prepared")));
+    player->Open(PathOf(QStringLiteral("animation.gif")), 5, kCanvas, ScaledTo(QSize(32, 24)));
+    QVERIFY(WaitIdle());
+    QTRY_COMPARE(player->GetState(), AnimationPlayer::State::Paused);
+    QCOMPARE(player->GetFrameCount(), 5);
+    QVERIFY(player->IsOpen());
+    restore.dismiss();
+    PageLoader::SetScaler(nullptr);
+    player->Play();
+    QVERIFY(WaitPlaying(*player));
+    QCOMPARE(player->GetFrameCount(), 5);
+}
+
+void TestAnimationPlayer::play_afterTheEndWhileDecoding_saysTheFrameShown()
+{
+    // Played again after the end, its first frame not kept: until it is
+    // ready, the last frame shows and is the one said (status bar, copying).
+    const auto player = MakePlayer();
+    player->SetLoop(false);
+    player->SetMemoryLimit(2 * kFrameBytes);
+    player->Open(PathOf(QStringLiteral("animation.gif")), 5, kCanvas, AsDecoded());
+    QVERIFY(player->IsStreaming());
+    QVERIFY(WaitPlaying(*player));
+    while (player->GetState() != AnimationPlayer::State::Ended) {
+        QVERIFY(WaitIdle());
+        now_ = std::max(now_, player->GetDueMs());
+        player->Advance();
+    }
+    QCOMPARE(player->GetFrameIndex(), 4);
+    {
+        const DecodeGate gate(*scheduler_);
+        player->Play();
+        QCOMPARE(player->GetState(), AnimationPlayer::State::Buffering);
+        QCOMPARE(player->GetFrameIndex(), 4);
+    }
+    QVERIFY(WaitPlaying(*player));
+    QCOMPARE(player->GetFrameIndex(), 0);
+}
+
+void TestAnimationPlayer::displayMs_hugeDelayAtLowSpeed_isAsLongAsCanBe()
+{
+    // Not a millisecond after an overflow (code review).
+    QCOMPARE(AnimationPlayer::DisplayMs(2'000'000'000, 0.25), std::numeric_limits<int>::max());
+    QCOMPARE(AnimationPlayer::DisplayMs(std::numeric_limits<int>::max(), 1.0),
+             std::numeric_limits<int>::max());
+}
+
+void TestAnimationPlayer::open_keptFramesThatNoLongerFit_keepsOnlyTheNextOnes()
+{
+    // Kept in the page cache, then less room when turned back to: only the
+    // next frames stay, within the room, from the start (code review).
+    std::optional<KeptFrames> kept;
+    {
+        const auto first = MakePlayer();
+        first->Open(PathOf(QStringLiteral("animation.gif")), 5, kCanvas, AsDecoded());
+        QVERIFY(WaitPlaying(*first));
+        QVERIFY(WaitIdle());
+        kept = first->Close();
+    }
+    QVERIFY(kept && kept->complete);
+    const auto player = MakePlayer(false);
+    player->SetMemoryLimit(2 * kFrameBytes);
+    player->Open(PathOf(QStringLiteral("animation.gif")), 5, kCanvas, AsDecoded(), kept);
+    QVERIFY(player->IsStreaming());
+    QVERIFY(player->GetBytes() <= 2 * kFrameBytes);
 }
 
 void TestAnimationPlayer::setTarget_framesFromThenOn_arePreparedForIt()

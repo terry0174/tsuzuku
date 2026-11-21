@@ -26,7 +26,11 @@ struct AnimationPlayer::Receiver {
 int AnimationPlayer::DisplayMs(int delay_ms, double speed)
 {
     const int shown = delay_ms <= 10 ? 100 : delay_ms;
-    return std::max(1, static_cast<int>(std::lround(shown / std::max(speed, 0.01))));
+    // As long as an int holds at most, however long the delay and slow the
+    // speed (code review: an overflow gave 1 ms).
+    const double ms = std::round(shown / std::max(speed, 0.01));
+    return static_cast<int>(
+        std::clamp(ms, 1.0, static_cast<double>(std::numeric_limits<int>::max())));
 }
 
 AnimationPlayer::AnimationPlayer(const ImageLoader& loader, TaskScheduler& scheduler,
@@ -100,6 +104,7 @@ void AnimationPlayer::Open(const VfsPath& path, int frame_count, QSize size,
         }
     }
     UpdateKeepAll();
+    DropUnwanted();  // the frames kept that no longer fit: the next ones only
     UpdateBytes();
     SetState(State::Paused);
     // How its frames are kept (docs/milestones/M12-animation.md, 記憶體與快取).
@@ -220,8 +225,8 @@ void AnimationPlayer::NextFrame()
         return;
     }
     Pause();
-    // No frame shown yet: the page's image, which is the first.
-    const int from = step_to_ >= 0 ? step_to_ : std::max(shown_index_, 0);
+    // From the frame drawn; none yet: the page's image, which is the first.
+    const int from = step_to_ >= 0 ? step_to_ : GetFrameIndex();
     Step(from + 1 < frame_count_ ? from + 1 : 0);  // round, whatever the looping
 }
 
@@ -231,7 +236,7 @@ void AnimationPlayer::PreviousFrame()
         return;
     }
     Pause();
-    const int from = step_to_ >= 0 ? step_to_ : std::max(shown_index_, 0);
+    const int from = step_to_ >= 0 ? step_to_ : GetFrameIndex();
     Step(from > 0 ? from - 1 : frame_count_ - 1);
 }
 
@@ -382,6 +387,8 @@ void AnimationPlayer::DecodeMore()
     int wanted = -1;
     if (step_to_ >= 0 && !frames_.contains(step_to_)) {
         wanted = step_to_;
+    } else if (IsShownStale() && !frames_.contains(shown_index_)) {
+        wanted = shown_index_;
     } else {
         for (const int index : Ahead(keep_all_ ? frame_count_ : StreamWindow())) {
             if (!frames_.contains(index)) {
@@ -418,6 +425,8 @@ void AnimationPlayer::DecodeMore()
             std::optional<AnimationFrame> frame;
             if (!rewind || decoder->Rewind(&error)) {
                 frame = decoder->Next(&error);
+            } else {
+                decoded.stop = true;
             }
             decoded.decode_ms = static_cast<double>(timer.nsecsElapsed()) / 1e6;
             if (!frame) {
@@ -438,6 +447,7 @@ void AnimationPlayer::DecodeMore()
                     decoded.scale_ms = static_cast<double>(timer.nsecsElapsed()) / 1e6;
                     if (prepared.image.isNull()) {
                         decoded.error = QStringLiteral("cannot scale the frame (out of memory)");
+                        decoded.stop = true;
                         frame.reset();
                     }
                 }
@@ -466,6 +476,20 @@ void AnimationPlayer::OnDecoded(int session, int generation, const Decoded& deco
         decode_total_ms_ += decoded.decode_ms;
         decode_max_ms_ = std::max(decode_max_ms_, decoded.decode_ms);
         scale_total_ms_ += decoded.scale_ms;
+    }
+    if (!decoded.frame && decoded.stop) {
+        // Not the end (code review): it stops, its frames as they are, and
+        // plays again once asked; the decoder goes back to the first then.
+        qCWarning(lcImage).noquote()
+            << QStringLiteral("Animation frame %1 cannot be prepared (%2): %3")
+                   .arg(decoded.index + 1)
+                   .arg(decoded.error, path_.ToDisplayString());
+        next_decode_ = std::numeric_limits<int>::max();
+        active_ = false;
+        step_to_ = -1;
+        Pause();
+        StopWaiting();
+        return;
     }
     if (!decoded.frame) {
         // The end, or a frame that cannot be decoded: the frames before it
@@ -517,16 +541,28 @@ void AnimationPlayer::OnDecoded(int session, int generation, const Decoded& deco
         Show(index);
         return;  // Show() decodes on
     }
+    if (decoded.index == shown_index_ && !(shown_target_ == target_) &&
+        frames_.contains(shown_index_)) {
+        // The frame shown, now for the target: in place of the stretched one.
+        shown_ = frames_.value(shown_index_);
+        shown_target_ = target_;
+        emit FrameChanged();
+    }
     TryResume();
     DecodeMore();
 }
 
 bool AnimationPlayer::IsWanted(int index) const
 {
-    if (keep_all_ || index == step_to_) {
+    if (keep_all_ || index == step_to_ || (index == shown_index_ && IsShownStale())) {
         return true;
     }
     return Ahead(StreamWindow()).contains(index);
+}
+
+bool AnimationPlayer::IsShownStale() const
+{
+    return !IsPlaying() && has_shown_ && shown_index_ >= 0 && !(shown_target_ == target_);
 }
 
 QList<int> AnimationPlayer::Ahead(int count) const
@@ -552,7 +588,7 @@ int AnimationPlayer::StreamWindow() const
     // The frames for kStreamBufferMs: their delays as far as known, else
     // 100 ms each.
     int count = 0;
-    int ms = 0;
+    qint64 ms = 0;
     int index = shown_index_;
     while (count < frame_count_ && ms < kStreamBufferMs) {
         index = index + 1 < frame_count_ ? index + 1 : 0;
@@ -597,11 +633,11 @@ int AnimationPlayer::NextIndex(int index) const
 
 bool AnimationPlayer::EnoughReady() const
 {
-    const int threshold = !stalled_   ? kStartBufferMs
-                          : keep_all_ ? std::numeric_limits<int>::max()
-                                      : kStreamBufferMs;
+    const qint64 threshold = !stalled_   ? kStartBufferMs
+                             : keep_all_ ? std::numeric_limits<qint64>::max()
+                                         : kStreamBufferMs;
     const int window = keep_all_ ? frame_count_ : StreamWindow();
-    int ms = 0;
+    qint64 ms = 0;
     int index = shown_index_;
     for (int ready = 0; ready < frame_count_;) {
         index = NextIndex(index);
@@ -649,6 +685,7 @@ void AnimationPlayer::TryResume()
 void AnimationPlayer::Show(int index)
 {
     shown_index_ = index;
+    drawn_index_ = index;
     shown_ = frames_.value(index);
     shown_target_ = target_;
     has_shown_ = true;
@@ -744,6 +781,7 @@ void AnimationPlayer::Reset()
     plays_ = 0;
     shown_index_ = -1;
     has_shown_ = false;
+    drawn_index_ = 0;
     shown_ = PreparedFrame();
     shown_target_ = FrameTarget();
     stalled_ = false;

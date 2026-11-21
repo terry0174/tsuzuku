@@ -105,7 +105,7 @@ public:
     // Whether the loading indicator shows: frames awaited for longer than
     // kIndicatorDelayMs.
     bool IsIndicatorShown() const { return indicator_; }
-    int GetFrameIndex() const { return std::max(shown_index_, 0); }
+    int GetFrameIndex() const { return has_shown_ ? drawn_index_ : 0; }
     // The frames as far as known: fewer when the decoder finds fewer, or
     // fails on one.
     int GetFrameCount() const { return frame_count_; }
@@ -154,6 +154,9 @@ private:
         int index = 0;
         std::optional<PreparedFrame> frame;
         QString error;  // empty with nothing: the decoder found no more frames
+        // Nothing, though not the end: the frame could not be prepared
+        // (memory), or the decoder could not go back to the first.
+        bool stop = false;
         double decode_ms = 0.0;
         double scale_ms = 0.0;
     };
@@ -168,6 +171,9 @@ private:
     // Whether frames are wanted: all when they fit, else the next few after
     // the one shown.
     bool IsWanted(int index) const;
+    // Not playing, the frame shown is for a target before: it is prepared
+    // again first, to show in place of the stretched one.
+    bool IsShownStale() const;
     // The frames after the one shown, in the order they will be shown
     // (looping), up to count.
     QList<int> Ahead(int count) const;
@@ -232,6 +238,9 @@ private:
     // What shows, and when the next comes.
     State state_ = State::Closed;
     int shown_index_ = -1;  // -1: the page's image (the first frame) so far
+    // The frame drawn (shown_): shown_index_, unless played again from the
+    // end, while the last frame shows until the first is ready.
+    int drawn_index_ = 0;
     bool has_shown_ = false;
     PreparedFrame shown_;
     FrameTarget shown_target_;
