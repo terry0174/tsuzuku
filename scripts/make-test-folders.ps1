@@ -2,8 +2,8 @@
 .SYNOPSIS
 Creates the test folders for the acceptance of M3 (docs/milestones/M3-file-browsing.md),
 M5 (docs/milestones/M5-thumbnails.md), M7 (docs/milestones/M7-preview-mode.md), M9
-(docs/milestones/M9-zip-cbz.md), M10 (docs/milestones/M10-progress-diagnostics.md) and
-M11 (docs/milestones/M11-interpolation.md).
+(docs/milestones/M9-zip-cbz.md), M10 (docs/milestones/M10-progress-diagnostics.md),
+M11 (docs/milestones/M11-interpolation.md) and M12 (docs/milestones/M12-animation.md).
 
 .DESCRIPTION
 Creates, under -Path (default: %TEMP%\tsuzuku-test):
@@ -37,6 +37,14 @@ Creates, under -Path (default: %TEMP%\tsuzuku-test):
                 (1600 x 2400, shrunk to fit), small.png (400 x 600, enlarged)
                 and large.jpg (4800 x 7200, shrunk a lot); transparent.png
                 (800 x 1200), shapes and text on transparency
+  animation     animations (M12), written by the test image tool of the
+                build (build first): 01 counter.gif (480 x 480, 30 numbered
+                frames of 0.1 s), 02 still.jpg, 03 counter.webp, 04 delays.gif
+                (frames of 0, 10, 20, 500 and 2000 ms), 05 disposal.gif,
+                06 blend.webp, 07 once.gif (played once by the file),
+                08 counter.jxl, 09 sequence.avif (of the test images),
+                10 large.webp (1920 x 1080, 300 frames of 33 ms) and
+                11 truncated.gif
   delete        001.jpg to 003.jpg, to delete and put back in the preview mode
   archive-volumes  第01卷.zip (6 pages), 第02卷 (a folder, 5) and 第03卷.zip (4),
                 labelled volume-page; between the first two, an archive
@@ -842,6 +850,23 @@ New-Chart (Join-Path $folder 'chart.png') 1600 2400
 New-Chart (Join-Path $folder 'small.png') 400 600
 New-Chart (Join-Path $folder 'large.jpg') 4800 7200
 New-TransparentChart (Join-Path $folder 'transparent.png') 800 1200
+
+# animation: the animations of M12, written by the test image tool, which has
+# to be built first (scripts\build.cmd build); a still page, and the AVIF image
+# sequence of the test images (the project's libavif cannot write one).
+Write-Host 'Writing animation'
+$folder = New-Folder 'animation'
+$tool = Join-Path $PSScriptRoot '..\build\dev\tsuzuku-make-test-images.exe'
+if (-not (Test-Path -LiteralPath $tool)) {
+    throw "$tool is missing: build first (scripts\build.cmd build)"
+}
+& $tool --animations $folder | Out-Null
+if ($LASTEXITCODE -ne 0) {
+    throw "tsuzuku-make-test-images could not write the animations (exit code $LASTEXITCODE)"
+}
+New-Page (Join-Path $folder '02 still.jpg') 2 'still'
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot '..\tests\images\avif\sequence.avif') `
+    -Destination (Join-Path $folder '09 sequence.avif')
 
 # delete: three pages to delete and put back in the preview mode (M7).
 $folder = New-Folder 'delete'

@@ -13,7 +13,9 @@
 #include <jxl/encode.h>
 #include <jxl/encode_cxx.h>
 
+#include "Cases.h"
 #include "Generator.h"
+#include "Pattern.h"
 #include "Transforms.h"
 
 namespace tsuzuku::test_images {
@@ -29,6 +31,7 @@ struct JxlOptions {
     QByteArray icc_profile;  // none: sRGB
     QList<int> durations;    // of each frame of an animation, in milliseconds; 500 if not given
     int loops = 0;           // how many times an animation plays; 0: forever
+    int effort = 0;          // of the encoder, 1 (fastest) to 9; 0: libjxl's default
 };
 
 // The samples of an image, interleaved grey, RGB or with alpha, 8 or 16 bits
@@ -139,6 +142,10 @@ QByteArray Encode(const QList<QImage>& frames, const JxlOptions& options)
     }
     status = options.lossless ? JxlEncoderSetFrameLossless(settings, JXL_TRUE)
                               : JxlEncoderSetFrameDistance(settings, 1.0f);
+    if (status == JXL_ENC_SUCCESS && options.effort > 0) {
+        status = JxlEncoderFrameSettingsSetOption(settings, JXL_ENC_FRAME_SETTING_EFFORT,
+                                                  options.effort);
+    }
     if (status == JXL_ENC_SUCCESS && options.progressive) {
         // The DC and AC in separate passes, so that a truncated file still
         // holds the first passes.
@@ -200,6 +207,25 @@ QByteArray WithNoiseAfter(QByteArray jxl, qsizetype header_length)
 }
 
 }  // namespace
+
+bool WriteJxlAnimations(const QString& folder, QString* error)
+{
+    // 08: the counter of 01 counter.gif; encoded fast (minutes in a Debug
+    // build otherwise).
+    QList<QImage> frames;
+    JxlOptions options;
+    options.effort = 1;
+    for (int i = 1; i <= 30; ++i) {
+        frames.append(CounterFrame(QSize(480, 480), i, i, 30));
+        options.durations << 100;
+    }
+    const QByteArray jxl = Encode(frames, options);
+    if (jxl.isEmpty()) {
+        *error = QStringLiteral("cannot encode 08 counter.jxl");
+        return false;
+    }
+    return WriteFileTo(QDir(folder).filePath(QStringLiteral("08 counter.jxl")), jxl, error);
+}
 
 bool AddJxlCases(Generator& generator)
 {

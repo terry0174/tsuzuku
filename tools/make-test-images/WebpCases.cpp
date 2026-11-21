@@ -6,10 +6,16 @@
 #include <QRect>
 #include <QTransform>
 
+#include <algorithm>
+
 #include <webp/encode.h>
 #include <webp/mux.h>
 
+#include <QDir>
+
+#include "Cases.h"
 #include "Generator.h"
+#include "Pattern.h"
 #include "Transforms.h"
 
 namespace tsuzuku::test_images {
@@ -176,11 +182,13 @@ struct WebpFrame {
     bool dispose = false;
 };
 
-// An animated WebP file of lossless frames (WebP container specification):
-// VP8X, ANIM with a background colour (a hint, which libwebp does not use)
-// and a loop count (0: forever), and an ANMF chunk for each frame.
+// An animated WebP file of lossless frames, or lossy ones (WebP container
+// specification): VP8X, ANIM with a background colour (a hint, which libwebp
+// does not use) and a loop count (0: forever), and an ANMF chunk for each
+// frame. With total, frames over again until there are that many: each
+// encoded once.
 QByteArray AnimatedWebp(QSize canvas, const QList<WebpFrame>& frames, int loop_count,
-                        QRgb background)
+                        QRgb background, bool lossy = false, qsizetype total = 0)
 {
     bool alpha = false;
     for (const WebpFrame& frame : frames) {
@@ -195,8 +203,9 @@ QByteArray AnimatedWebp(QSize canvas, const QList<WebpFrame>& frames, int loop_c
     AppendLe(anim, background, 4);  // blue, green, red, alpha
     AppendLe(anim, static_cast<quint32>(loop_count), 2);
     QByteArray body = QByteArray("WEBP") + Chunk("VP8X", vp8x) + Chunk("ANIM", anim);
+    QList<QByteArray> chunks;
     for (const WebpFrame& frame : frames) {
-        const QByteArray still = Lossless(frame.pixels);
+        const QByteArray still = lossy ? Lossy(frame.pixels) : Lossless(frame.pixels);
         if (still.isEmpty()) {
             return {};
         }
@@ -208,7 +217,10 @@ QByteArray AnimatedWebp(QSize canvas, const QList<WebpFrame>& frames, int loop_c
         AppendLe(anmf, static_cast<quint32>(frame.duration_ms), 3);
         anmf.append(static_cast<char>((frame.blend ? 0x00 : 0x02) | (frame.dispose ? 0x01 : 0x00)));
         anmf.append(still.mid(12));  // after "RIFF", the size and "WEBP"
-        body += Chunk("ANMF", anmf);
+        chunks.append(Chunk("ANMF", anmf));
+    }
+    for (qsizetype i = 0; i < std::max(total, chunks.size()); ++i) {
+        body += chunks.at(i % chunks.size());
     }
     QByteArray riff("RIFF");
     AppendLe(riff, static_cast<quint32>(body.size()), 4);
@@ -262,6 +274,67 @@ QList<QImage> ComposeWebp(QSize size, const QList<WebpFrame>& frames)
 }
 
 }  // namespace
+
+namespace {
+
+// The large animation (LargeFrame()) of count lossy frames of size, 33 ms
+// each (30 a second), looping. A second of frames over again: encoding them
+// takes a tenth of the time (minutes in a Debug build otherwise), and each
+// frame is still decoded on its own.
+QByteArray LargeWebp(QSize size, int count)
+{
+    constexpr int kSecond = 30;
+    QList<WebpFrame> frames;
+    for (int i = 1; i <= kSecond; ++i) {
+        frames.append({LargeFrame(size, i, i, kSecond), QPoint(0, 0), 33, false, false});
+    }
+    return AnimatedWebp(size, frames, 0, 0xFFFFFFFF, true, count);
+}
+
+}  // namespace
+
+bool WriteWebpAnimations(const QString& folder, bool measure, QString* error)
+{
+    const QDir dir(folder);
+    if (measure) {
+        return WriteFileTo(dir.filePath(QStringLiteral("measure 1280x720 120.webp")),
+                           LargeWebp(QSize(1280, 720), 120), error);
+    }
+    // 03: the counter of 01 counter.gif.
+    const QSize square(480, 480);
+    QList<WebpFrame> counter;
+    for (int i = 1; i <= 30; ++i) {
+        counter.append({CounterFrame(square, i, i, 30), QPoint(0, 0), 100, false, false});
+    }
+    // 06: half-transparent frames on a canvas red on the left and blue on
+    // the right: a green square mixed with what is under it; another in
+    // place of what is under it, cleared to transparent after it; a yellow
+    // bar mixed.
+    const QSize canvas(480, 360);
+    QImage first(canvas, QImage::Format_ARGB32);
+    first.fill(QColor(230, 30, 30));
+    for (int y = 0; y < canvas.height(); ++y) {
+        for (int x = canvas.width() / 2; x < canvas.width(); ++x) {
+            first.setPixel(x, y, qRgb(40, 70, 230));
+        }
+    }
+    QImage bar(480, 90, QImage::Format_ARGB32);
+    bar.fill(QColor(250, 220, 30, 160));
+    const QColor green(30, 200, 60, 128);
+    const QList<WebpFrame> blend{
+        {first, QPoint(0, 0), 700, false, false},
+        {MakeSquare(180, green), QPoint(60, 60), 700, true, false},
+        {MakeSquare(180, green), QPoint(240, 60), 700, false, true},
+        {bar, QPoint(0, 270), 700, true, false},
+    };
+    return WriteFileTo(dir.filePath(QStringLiteral("03 counter.webp")),
+                       AnimatedWebp(square, counter, 0, 0xFFFFFFFF), error) &&
+           WriteFileTo(dir.filePath(QStringLiteral("06 blend.webp")),
+                       AnimatedWebp(canvas, blend, 0, 0xFFFFFFFF), error) &&
+           // 10: 1920 x 1080, 300 frames of 33 ms, about 10 seconds.
+           WriteFileTo(dir.filePath(QStringLiteral("10 large.webp")),
+                       LargeWebp(QSize(1920, 1080), 300), error);
+}
 
 bool AddWebpCases(Generator& generator)
 {

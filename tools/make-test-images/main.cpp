@@ -4,9 +4,15 @@
 // does not change between runs, so regenerating shows real changes in Git.
 //
 //   tsuzuku-make-test-images <tests/images folder> [--avifenc <avifenc>]
+//   tsuzuku-make-test-images --animations <folder>
+//   tsuzuku-make-test-images --measure-animations <folder>
 //
 // The AVIF images need libavif's avifenc (the project's libavif only decodes):
 // without --avifenc, the AVIF files already in the folder are kept.
+//
+// --animations writes the animations of the acceptance data of M12 (docs/
+// milestones/M12-animation.md, 驗收清單; scripts/make-test-folders.ps1 calls
+// it), --measure-animations those to time decoding with.
 
 #include <QCoreApplication>
 #include <QDir>
@@ -21,6 +27,24 @@ int main(int argc, char* argv[])
     QCoreApplication app(argc, argv);
     QTextStream err(stderr);
     QStringList arguments = QCoreApplication::arguments().mid(1);
+    using namespace tsuzuku::test_images;
+    if (arguments.size() == 2 && (arguments.first() == QLatin1String("--animations") ||
+                                  arguments.first() == QLatin1String("--measure-animations"))) {
+        const bool measure = arguments.first() == QLatin1String("--measure-animations");
+        const QString folder = QDir(arguments.at(1)).absolutePath();
+        QString error;
+        if (!QDir().mkpath(folder)) {
+            error = QStringLiteral("cannot create %1").arg(folder);
+        } else if (WriteGifAnimations(folder, measure, &error) &&
+                   WriteWebpAnimations(folder, measure, &error) &&
+                   (measure || WriteJxlAnimations(folder, &error))) {
+            QTextStream(stdout) << "Animations written to " << QDir::toNativeSeparators(folder)
+                                << '\n';
+            return 0;
+        }
+        err << "Failed: " << error << '\n';
+        return 1;
+    }
     QString avifenc;
     const qsizetype option = arguments.indexOf(QStringLiteral("--avifenc"));
     if (option >= 0 && option + 1 < arguments.size()) {
@@ -28,11 +52,12 @@ int main(int argc, char* argv[])
         arguments.remove(option, 2);
     }
     if (arguments.size() != 1) {
-        err << "Usage: tsuzuku-make-test-images <tests/images folder> [--avifenc <avifenc>]\n";
+        err << "Usage: tsuzuku-make-test-images <tests/images folder> [--avifenc <avifenc>]\n"
+               "       tsuzuku-make-test-images --animations <folder>\n"
+               "       tsuzuku-make-test-images --measure-animations <folder>\n";
         return 2;
     }
 
-    using namespace tsuzuku::test_images;
     Generator generator(QDir(arguments.first()).absolutePath());
     generator.SetAvifenc(avifenc);
     // One function per format, in the order of manifest.json.

@@ -1,5 +1,7 @@
 #include "Generator.h"
 
+#include "Cases.h"
+
 #include <QBuffer>
 #include <QFile>
 #include <QFileInfo>
@@ -152,6 +154,16 @@ bool Generator::WriteManifest() const
     }
     file.write(QJsonDocument(manifest).toJson(QJsonDocument::Indented));
     return file.commit();
+}
+
+bool WriteFileTo(const QString& path, const QByteArray& bytes, QString* error)
+{
+    QSaveFile file(path);
+    if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size() || !file.commit()) {
+        *error = QStringLiteral("cannot write %1: %2").arg(path, file.errorString());
+        return false;
+    }
+    return true;
 }
 
 bool Generator::Write(const QString& relative, const QByteArray& bytes)

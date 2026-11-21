@@ -21,7 +21,11 @@
 #include <optional>
 #include <utility>
 
+#include <QDir>
+
+#include "Cases.h"
 #include "Generator.h"
+#include "Pattern.h"
 #include "Transforms.h"
 
 namespace tsuzuku::test_images {
@@ -446,6 +450,84 @@ QImageIOHandler::Transformations TransformationFor(int exif)
 }
 
 }  // namespace
+
+namespace {
+
+// The counter's colours, for GIF: the fourth, transparent, is not used.
+std::array<QColor, 4> CounterPalette()
+{
+    return {QColor::fromRgba(kCounterBackground), QColor::fromRgba(kCounterDigits),
+            QColor::fromRgba(kCounterBar), QColor(0, 0, 0, 0)};
+}
+
+// The counter (CounterFrame()) of count frames of size, numbered from 1,
+// each shown delay_cs hundredths of a second; loops as AnimatedGif().
+QByteArray CounterGif(QSize size, int count, int delay_cs, std::optional<int> loops)
+{
+    QList<GifFrame> frames;
+    for (int i = 1; i <= count; ++i) {
+        frames.append({CounterFrame(size, i, i, count), QPoint(0, 0), delay_cs, 1});
+    }
+    return AnimatedGif(size, frames, CounterPalette(), loops);
+}
+
+}  // namespace
+
+bool WriteGifAnimations(const QString& folder, bool measure, QString* error)
+{
+    const QDir dir(folder);
+    if (measure) {
+        return WriteFileTo(dir.filePath(QStringLiteral("measure 500x500 60.gif")),
+                           CounterGif(QSize(500, 500), 60, 4, 0), error);
+    }
+    const QSize square(480, 480);
+    // 01: numbers 1 to 30, 0.1 s each, looping.
+    const QByteArray counter = CounterGif(square, 30, 10, 0);
+    // 04: the delays written on the frames.
+    constexpr std::array<int, 5> kDelaysMs{0, 10, 20, 500, 2000};
+    QList<GifFrame> delays;
+    for (size_t i = 0; i < kDelaysMs.size(); ++i) {
+        const int position = static_cast<int>(i) + 1;
+        delays.append({CounterFrame(square, kDelaysMs.at(i), position, 5), QPoint(0, 0),
+                       kDelaysMs.at(i) / 10, 1});
+    }
+    // 05: the disposal methods on a screen red on the left and green on the
+    // right: a blue square cleared to transparent after it, a red ring put
+    // back as it was after it (green shows in its hole meanwhile), a blue
+    // bar and a green square left as they are.
+    const QColor red(230, 30, 30);
+    const QColor green(30, 200, 60);
+    const QColor blue(40, 70, 230);
+    const QSize screen(480, 360);
+    QImage first(screen, QImage::Format_ARGB32);
+    first.fill(red);
+    for (int y = 0; y < screen.height(); ++y) {
+        for (int x = screen.width() / 2; x < screen.width(); ++x) {
+            first.setPixel(x, y, green.rgba());
+        }
+    }
+    QImage bar(480, 60, QImage::Format_ARGB32);
+    bar.fill(blue);
+    const QList<GifFrame> disposal{
+        {first, QPoint(0, 0), 70, 1},
+        {MakeSquare(120, blue), QPoint(60, 60), 70, 2},
+        {MakeSquare(120, red, 60), QPoint(300, 60), 70, 3},
+        {bar, QPoint(0, 240), 70, 1},
+        {MakeSquare(120, green), QPoint(180, 120), 70, 1},
+    };
+    const std::array<QColor, 4> colours{red, green, blue, QColor(0, 0, 0, 0)};
+    return WriteFileTo(dir.filePath(QStringLiteral("01 counter.gif")), counter, error) &&
+           WriteFileTo(dir.filePath(QStringLiteral("04 delays.gif")),
+                       AnimatedGif(square, delays, CounterPalette(), 0), error) &&
+           WriteFileTo(dir.filePath(QStringLiteral("05 disposal.gif")),
+                       AnimatedGif(screen, disposal, colours, 0), error) &&
+           // 07: without the NETSCAPE2.0 extension, played once by the file.
+           WriteFileTo(dir.filePath(QStringLiteral("07 once.gif")),
+                       CounterGif(square, 10, 20, std::nullopt), error) &&
+           // 11: 01 cut in the middle.
+           WriteFileTo(dir.filePath(QStringLiteral("11 truncated.gif")),
+                       counter.left(counter.size() / 2), error);
+}
 
 bool AddQtCases(Generator& generator)
 {
