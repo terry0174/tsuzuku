@@ -44,6 +44,7 @@ private:
     QWidget* CreateAppearancePage();
     QWidget* CreateThumbnailsPage();
     QWidget* CreatePreviewPage();
+    QWidget* CreateAnimationPage();
     QWidget* CreateFileOperationsPage();
     QWidget* CreateAdvancedPage();
     // Logs the change of key to value and emits SettingsChanged().

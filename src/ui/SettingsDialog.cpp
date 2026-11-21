@@ -31,6 +31,7 @@
 #include "core/SettingSteps.h"
 #include "core/Settings.h"
 #include "diagnostics/LogCategories.h"
+#include "image/AnimationPlayer.h"
 #include "ui/AnimationText.h"
 #include "ui/InterpolationText.h"
 #include "ui/ShortcutsPage.h"
@@ -218,11 +219,12 @@ SettingsDialog::SettingsDialog(Settings& settings, const QString& running_langua
     tabs_ = new QTabWidget(this);
     tabs_->setObjectName(QStringLiteral("settingsTabs"));
     // Every tab in view, never behind arrows: the dialog is as wide as they
-    // need (six since M7).
+    // need (six since M7, seven since M12-06).
     tabs_->setUsesScrollButtons(false);
     tabs_->addTab(CreateAppearancePage(), tr("&Appearance"));
     tabs_->addTab(CreateThumbnailsPage(), tr("&Thumbnails"));
     tabs_->addTab(CreatePreviewPage(), tr("&Preview"));
+    tabs_->addTab(CreateAnimationPage(), tr("A&nimation"));
     tabs_->addTab(CreateFileOperationsPage(), tr("&File Operations"));
     if (shortcuts != nullptr) {
         auto* page = new ShortcutsPage(*shortcuts, tabs_);
@@ -429,44 +431,6 @@ QWidget* SettingsDialog::CreatePreviewPage()
     form->addRow(QString(),
                  Note(tr("Auto: area averaging when shrinking, bicubic when enlarging"), page));
 
-    // docs/milestones/M12-animation.md, 圖 4: as the menu has them.
-    auto* animation = new QWidget(page);
-    auto* animation_layout = new QHBoxLayout(animation);
-    animation_layout->setContentsMargins(0, 0, 0, 0);
-    const auto animation_check = [this, animation, animation_layout, on_off](
-                                     const char* name, const QString& text, bool on,
-                                     void (Settings::*set)(bool), const char* key) {
-        auto* box = new QCheckBox(text, animation);
-        box->setObjectName(QLatin1String(name));
-        box->setChecked(on);
-        connect(box, &QCheckBox::toggled, this, [this, set, key, on_off](bool checked) {
-            (settings_.*set)(checked);
-            Changed(key, on_off(checked));
-        });
-        animation_layout->addWidget(box);
-        return box;
-    };
-    QCheckBox* autoplay = animation_check(
-        "animationAutoplayCheck", tr("Auto&play"), settings_.GetPreviewAnimationAutoplay(),
-        &Settings::SetPreviewAnimationAutoplay, "viewer.preview_mode.animation_autoplay");
-    QCheckBox* loop =
-        animation_check("animationLoopCheck", tr("&Loop"), settings_.GetPreviewAnimationLoop(),
-                        &Settings::SetPreviewAnimationLoop, "viewer.preview_mode.animation_loop");
-    animation_layout->addStretch(1);
-    form->addRow(tr("Animation:"), animation);
-    auto* speed = new QComboBox(page);
-    speed->setObjectName(QStringLiteral("animationSpeedCombo"));
-    for (const double each : kAnimationSpeeds) {
-        speed->addItem(AnimationSpeedText(each), each);
-    }
-    speed->setCurrentIndex(speed->findData(settings_.GetPreviewAnimationSpeed()));
-    connect(speed, &QComboBox::currentIndexChanged, this, [this, speed] {
-        const double chosen = speed->currentData().toDouble();
-        settings_.SetPreviewAnimationSpeed(chosen);
-        Changed("viewer.preview_mode.animation_speed", QString::number(chosen));
-    });
-    form->addRow(tr("Playback &speed:"), speed);
-
     auto* direction = new QComboBox(page);
     direction->setObjectName(QStringLiteral("readingDirectionCombo"));
     direction->addItem(tr("Right to Left"), static_cast<int>(ReadingDirection::RightToLeft));
@@ -551,7 +515,7 @@ QWidget* SettingsDialog::CreatePreviewPage()
         },
         page);
     form->addRow(tr("Pa&ge memory:"), page_memory);
-    form->addRow(QString(), Note(tr("Pages kept in the preview mode."), page));
+    form->addRow(QString(), Note(tr("Pages and animation frames kept in the preview mode."), page));
     auto* preload = new StepSlider(
         QStringLiteral("preloadPages"), kPreloadPagesSteps, settings_.GetPreloadPages(),
         [](int pages) { return QString::number(pages); },
@@ -565,16 +529,13 @@ QWidget* SettingsDialog::CreatePreviewPage()
     align_values_ << LineUp({page_memory, preload});
 
     connect(AddRestoreButton(page, QStringLiteral("previewDefaults")), &QPushButton::clicked, this,
-            [display, interpolation, autoplay, loop, speed, direction, at_last_page, wheel, click,
-             thumbnails, top, bottom, page_memory, preload] {
+            [display, interpolation, direction, at_last_page, wheel, click, thumbnails, top, bottom,
+             page_memory, preload] {
                 const Settings defaults{QString()};  // never loaded: every value is the default
                 display->setCurrentIndex(
                     display->findData(static_cast<int>(defaults.GetPreviewDisplayMode())));
                 interpolation->setCurrentIndex(
                     interpolation->findData(static_cast<int>(defaults.GetPreviewInterpolation())));
-                autoplay->setChecked(defaults.GetPreviewAnimationAutoplay());
-                loop->setChecked(defaults.GetPreviewAnimationLoop());
-                speed->setCurrentIndex(speed->findData(defaults.GetPreviewAnimationSpeed()));
                 direction->setCurrentIndex(
                     direction->findData(static_cast<int>(defaults.GetReadingDirection())));
                 at_last_page->setCurrentIndex(
@@ -586,6 +547,82 @@ QWidget* SettingsDialog::CreatePreviewPage()
                 bottom->setChecked(defaults.GetAutoHideBottomBar());
                 page_memory->SetValue(defaults.GetPageMemoryLimitMb());
                 preload->SetValue(defaults.GetPreloadPages());
+            });
+    return page;
+}
+
+QWidget* SettingsDialog::CreateAnimationPage()
+{
+    // docs/milestones/M12-animation.md, 圖 4: a tab of their own (M12-06),
+    // the first three from the preview's; named as in the menu.
+    QFormLayout* form = nullptr;
+    QWidget* page = Page(&form, this);
+    const auto check = [this, page, form](const char* name, const QString& text, bool on,
+                                          void (Settings::*set)(bool), const char* key) {
+        auto* box = new QCheckBox(text, page);
+        box->setObjectName(QLatin1String(name));
+        box->setChecked(on);
+        connect(box, &QCheckBox::toggled, this, [this, set, key](bool checked) {
+            (settings_.*set)(checked);
+            Changed(key, checked ? QStringLiteral("true") : QStringLiteral("false"));
+        });
+        form->addRow(QString(), box);
+        return box;
+    };
+    QCheckBox* autoplay =
+        check("animationAutoplayCheck", tr("Auto&play"), settings_.GetPreviewAnimationAutoplay(),
+              &Settings::SetPreviewAnimationAutoplay, "viewer.preview_mode.animation_autoplay");
+    QCheckBox* loop =
+        check("animationLoopCheck", tr("&Loop"), settings_.GetPreviewAnimationLoop(),
+              &Settings::SetPreviewAnimationLoop, "viewer.preview_mode.animation_loop");
+    auto* speed = new QComboBox(page);
+    speed->setObjectName(QStringLiteral("animationSpeedCombo"));
+    for (const double each : kAnimationSpeeds) {
+        speed->addItem(AnimationSpeedText(each), each);
+    }
+    speed->setCurrentIndex(speed->findData(settings_.GetPreviewAnimationSpeed()));
+    connect(speed, &QComboBox::currentIndexChanged, this, [this, speed] {
+        const double chosen = speed->currentData().toDouble();
+        settings_.SetPreviewAnimationSpeed(chosen);
+        Changed("viewer.preview_mode.animation_speed", QString::number(chosen));
+    });
+    form->addRow(tr("Playback &speed:"), speed);
+
+    // 同時解碼: automatic as the preview mode works it out with the decoding
+    // threads set.
+    auto* frames = new StepSlider(
+        QStringLiteral("framesAtOnce"), kAnimationFramesAtOnceSteps,
+        settings_.GetPreviewAnimationFramesAtOnce(),
+        [this](int count) {
+            const int processors = std::max(QThread::idealThreadCount(), 1);
+            const int threads =
+                settings_.GetThreadCount() > 0 ? settings_.GetThreadCount() : processors;
+            return count > 0 ? QString::number(count)
+                             : tr("Automatic (%1)")
+                                   .arg(AnimationPlayer::FramesAtOnceFor(0, processors, threads));
+        },
+        [this](int count) {
+            settings_.SetPreviewAnimationFramesAtOnce(count);
+            Changed("viewer.preview_mode.animation_frames_at_once", QString::number(count));
+        },
+        page);
+    form->addRow(tr("Frames decoded at &once:"), frames);
+    form->addRow(
+        QString(),
+        Note(tr("For WebP animations of whole frames; the others decode one frame at a time."),
+             page));
+    form->addRow(
+        QString(),
+        Note(tr("The frames are kept in the page cache: Page memory, on the Preview tab."), page));
+    align_values_ << LineUp({frames});
+
+    connect(AddRestoreButton(page, QStringLiteral("animationDefaults")), &QPushButton::clicked,
+            this, [autoplay, loop, speed, frames] {
+                const Settings defaults{QString()};  // never loaded: every value is the default
+                autoplay->setChecked(defaults.GetPreviewAnimationAutoplay());
+                loop->setChecked(defaults.GetPreviewAnimationLoop());
+                speed->setCurrentIndex(speed->findData(defaults.GetPreviewAnimationSpeed()));
+                frames->SetValue(defaults.GetPreviewAnimationFramesAtOnce());
             });
     return page;
 }

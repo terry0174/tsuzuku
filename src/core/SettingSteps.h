@@ -19,8 +19,10 @@ inline constexpr std::array kReadThreadCountSteps{1, 2, 3, 4, 5, 6, 7, 8};
 inline constexpr std::array kThreadCountSteps{0, 1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64};
 // cache.thumbnail_memory_limit_mb
 inline constexpr std::array kThumbnailMemoryLimitMbSteps{64, 128, 256, 512, 1024, 2048, 4096};
-// cache.memory_limit_mb: the same steps
-inline constexpr std::array kPageMemoryLimitMbSteps = kThumbnailMemoryLimitMbSteps;
+// cache.memory_limit_mb: the same, and 3072 (M12-06)
+inline constexpr std::array kPageMemoryLimitMbSteps{64, 128, 256, 512, 1024, 2048, 3072, 4096};
+// viewer.preview_mode.animation_frames_at_once; 0 is automatic (M12-06)
+inline constexpr std::array kAnimationFramesAtOnceSteps{0, 1, 2, 3, 4, 6, 8};
 // cache.preload_pages; 0 is none
 inline constexpr std::array kPreloadPagesSteps{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10};
 // performance.max_image_megapixels

@@ -26,6 +26,7 @@
 
 #include "core/KeyboardShortcutManager.h"
 #include "core/Settings.h"
+#include "image/AnimationPlayer.h"
 #include "ui/Appearance.h"
 #include "ui/SettingsDialog.h"
 
@@ -44,7 +45,8 @@ private slots:
     void preview_changes_areWrittenAndSignalled();
     void preview_sliderThumbnails_areNamedForGoingToAPage();
     void preview_interpolation_isListedWithSpeedAndQualityAndApplied();
-    void preview_animation_isBelowTheInterpolationAndApplied();
+    void animation_tab_hasTheAnimationSettingsAndAppliesThem();
+    void preview_pageMemory_hasThreeGigabytes();
     void fileOperations_changes_areWrittenAndSignalled();
     void advanced_changes_areWrittenAndSignalled();
     void advanced_filenameEncoding_showsAndWritesTheSetting();
@@ -160,13 +162,14 @@ void TestSettingsDialog::construct_withShortcuts_hasTheShortcutsTabBeforeAdvance
     }
     QCOMPARE(names,
              (QStringList{QStringLiteral("&Appearance"), QStringLiteral("&Thumbnails"),
-                          QStringLiteral("&Preview"), QStringLiteral("&File Operations"),
-                          QStringLiteral("&Keyboard Shortcuts"), QStringLiteral("A&dvanced")}));
+                          QStringLiteral("&Preview"), QStringLiteral("A&nimation"),
+                          QStringLiteral("&File Operations"), QStringLiteral("&Keyboard Shortcuts"),
+                          QStringLiteral("A&dvanced")}));
 }
 
 void TestSettingsDialog::construct_tabs_areAllInView()
 {
-    // Six tabs since M7: none behind the tab bar's arrows.
+    // Six tabs since M7, seven since M12-06: none behind the tab bar's arrows.
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
     dialog.show();
     QVERIFY(QTest::qWaitForWindowExposed(&dialog));
@@ -422,8 +425,8 @@ void TestSettingsDialog::construct_tabs_areAppearanceThumbnailsFileOperationsAnd
         names << tabs->tabText(i);
     }
     QCOMPARE(names, (QStringList{QStringLiteral("&Appearance"), QStringLiteral("&Thumbnails"),
-                                 QStringLiteral("&Preview"), QStringLiteral("&File Operations"),
-                                 QStringLiteral("A&dvanced")}));
+                                 QStringLiteral("&Preview"), QStringLiteral("A&nimation"),
+                                 QStringLiteral("&File Operations"), QStringLiteral("A&dvanced")}));
 }
 
 void TestSettingsDialog::tabs_eachSettingIsOnTheTabOfWhatItIsFor()
@@ -441,6 +444,11 @@ void TestSettingsDialog::tabs_eachSettingIsOnTheTabOfWhatItIsFor()
     QVERIFY(on("pageMemorySlider", QStringLiteral("&Preview")));
     QVERIFY(on("preloadPagesSlider", QStringLiteral("&Preview")));
     QVERIFY(on("deleteMethodCombo", QStringLiteral("&File Operations")));
+    // The animations' own tab (M12-06).
+    for (const char* name : {"animationAutoplayCheck", "animationLoopCheck", "animationSpeedCombo",
+                             "framesAtOnceSlider"}) {
+        QVERIFY2(on(name, QStringLiteral("A&nimation")), name);
+    }
     for (const char* name : {"readThreadsSlider", "decodeThreadsSlider", "maxMegapixelsSlider",
                              "filenameEncodingCombo", "detectEncodingCheck", "logLevelCombo",
                              "maxLogFilesSlider", "debugOverlayCheck"}) {
@@ -630,43 +638,58 @@ void TestSettingsDialog::preview_interpolation_isListedWithSpeedAndQualityAndApp
     QCOMPARE(changed.count(), 1);
 }
 
-void TestSettingsDialog::preview_animation_isBelowTheInterpolationAndApplied()
+void TestSettingsDialog::animation_tab_hasTheAnimationSettingsAndAppliesThem()
 {
-    // docs/milestones/M12-animation.md, 圖 4: autoplay and looping in a row,
-    // then the speeds as the menu names them.
+    // docs/milestones/M12-animation.md, 圖 4: autoplay and looping, the
+    // speeds as the menu names them, and the frames decoded at once, on a tab
+    // of their own (M12-06; the first three were on the preview's).
     settings_->SetPreviewAnimationLoop(false);
     settings_->SetPreviewAnimationSpeed(1.5);
+    settings_->SetPreviewAnimationFramesAtOnce(3);
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
     QSignalSpy changed(&dialog, &SettingsDialog::SettingsChanged);
     QCheckBox* autoplay = Find<QCheckBox>(dialog, "animationAutoplayCheck");
     QCheckBox* loop = Find<QCheckBox>(dialog, "animationLoopCheck");
     QComboBox* speed = Find<QComboBox>(dialog, "animationSpeedCombo");
+    QSlider* frames = Find<QSlider>(dialog, "framesAtOnceSlider");
     QVERIFY(autoplay->isChecked());
     QVERIFY(!loop->isChecked());
     QCOMPARE(speed->count(), 10);  // a quarter apart (M12-01)
     QCOMPARE(speed->itemText(0), QStringLiteral("0.25×"));
-    QCOMPARE(speed->itemText(3), QStringLiteral("1\u00D7"));
-    QCOMPARE(speed->itemText(4), QStringLiteral("1.25\u00D7"));
-    QCOMPARE(speed->itemText(9), QStringLiteral("2.5\u00D7"));
+    QCOMPARE(speed->itemText(3), QStringLiteral("1×"));
+    QCOMPARE(speed->itemText(4), QStringLiteral("1.25×"));
+    QCOMPARE(speed->itemText(9), QStringLiteral("2.5×"));
     QCOMPARE(speed->currentData().toDouble(), 1.5);
-    // Below the interpolation and its note, in one row; the speed below.
+    QCOMPARE(Find<QLabel>(dialog, "framesAtOnceValue")->text(), QStringLiteral("3"));
+    // In this order, each in a row, with the notes under the frames.
     auto* form = speed->parentWidget()->findChild<QFormLayout*>();
     QVERIFY(form != nullptr);
-    int interpolation_row = -1;
-    int animation_row = -1;
-    int speed_row = -1;
-    QFormLayout::ItemRole role{};
-    form->getWidgetPosition(Find<QComboBox>(dialog, "interpolationCombo"), &interpolation_row,
-                            &role);
-    form->getWidgetPosition(autoplay->parentWidget(), &animation_row, &role);
-    form->getWidgetPosition(speed, &speed_row, &role);
-    QCOMPARE(animation_row, interpolation_row + 2);
-    QCOMPARE(loop->parentWidget(), autoplay->parentWidget());
-    QCOMPARE(speed_row, animation_row + 1);
-    const auto* label =
-        qobject_cast<QLabel*>(form->itemAt(animation_row, QFormLayout::LabelRole)->widget());
-    QVERIFY(label != nullptr);
-    QCOMPARE(label->text(), QStringLiteral("Animation:"));
+    const auto row_of = [form](QWidget* widget) {
+        int row = -1;
+        QFormLayout::ItemRole role{};
+        form->getWidgetPosition(widget, &row, &role);
+        return row;
+    };
+    QCOMPARE(row_of(autoplay), 0);
+    QCOMPARE(row_of(loop), 1);
+    QCOMPARE(row_of(speed), 2);
+    QCOMPARE(row_of(frames->parentWidget()), 3);
+    QStringList notes;
+    for (const QLabel* label :
+         TabPage(dialog, QStringLiteral("A&nimation"))->findChildren<QLabel*>()) {
+        notes << label->text();
+    }
+    QVERIFY2(notes.contains(QStringLiteral(
+                 "For WebP animations of whole frames; the others decode one frame at a time.")),
+             qPrintable(notes.join(u'\n')));
+    QVERIFY(notes.contains(
+        QStringLiteral("The frames are kept in the page cache: Page memory, on the Preview tab.")));
+    // Nothing of them left on the preview's tab.
+    const QWidget* preview = TabPage(dialog, QStringLiteral("&Preview"));
+    QVERIFY(!preview->isAncestorOf(speed));
+    for (const QLabel* label : preview->findChildren<QLabel*>()) {
+        QVERIFY2(label->text() != QLatin1String("Animation:"), "a row left on the preview's tab");
+    }
 
     autoplay->setChecked(false);
     QVERIFY(!settings_->GetPreviewAnimationAutoplay());
@@ -674,7 +697,31 @@ void TestSettingsDialog::preview_animation_isBelowTheInterpolationAndApplied()
     QVERIFY(settings_->GetPreviewAnimationLoop());
     speed->setCurrentIndex(speed->findData(2.5));
     QCOMPARE(settings_->GetPreviewAnimationSpeed(), 2.5);
-    QCOMPARE(changed.count(), 3);
+    QTest::keyClick(frames, Qt::Key_Right);  // 3, then 4
+    QCOMPARE(settings_->GetPreviewAnimationFramesAtOnce(), 4);
+    QTest::keyClick(frames, Qt::Key_Home);
+    QCOMPARE(settings_->GetPreviewAnimationFramesAtOnce(), 0);
+    QCOMPARE(Find<QLabel>(dialog, "framesAtOnceValue")->text(),
+             QStringLiteral("Automatic (%1)")
+                 .arg(AnimationPlayer::FramesAtOnceFor(0, QThread::idealThreadCount(),
+                                                       QThread::idealThreadCount())));
+    QCOMPARE(changed.count(), 5);
+}
+
+void TestSettingsDialog::preview_pageMemory_hasThreeGigabytes()
+{
+    // M12-06: 3072 MB between 2048 and 4096, for the page cache only.
+    settings_->SetPageMemoryLimitMb(2048);
+    settings_->SetThumbnailMemoryLimitMb(2048);
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+    QSlider* pages = Find<QSlider>(dialog, "pageMemorySlider");
+    QTest::keyClick(pages, Qt::Key_Right);
+    QCOMPARE(settings_->GetPageMemoryLimitMb(), 3072);
+    QCOMPARE(Find<QLabel>(dialog, "pageMemoryValue")->text(), QStringLiteral("3072 MB"));
+    QTest::keyClick(pages, Qt::Key_Right);
+    QCOMPARE(settings_->GetPageMemoryLimitMb(), 4096);
+    QTest::keyClick(Find<QSlider>(dialog, "thumbnailMemorySlider"), Qt::Key_Right);
+    QCOMPARE(settings_->GetThumbnailMemoryLimitMb(), 4096);
 }
 
 void TestSettingsDialog::fileOperations_changes_areWrittenAndSignalled()
@@ -768,7 +815,7 @@ void TestSettingsDialog::notes_cachesAndOverlay_sayWhatTheyAreFor()
     }
     QVERIFY(
         notes.contains(QStringLiteral("Thumbnails in the thumbnail mode and on the page slider.")));
-    QVERIFY(notes.contains(QStringLiteral("Pages kept in the preview mode.")));
+    QVERIFY(notes.contains(QStringLiteral("Pages and animation frames kept in the preview mode.")));
     QVERIFY(notes.contains(QStringLiteral("On each side of the page shown; 0 for none.")));
     const QString key = KeyboardShortcutManager::GetDefaultShortcut(KeyContext::Global,
                                                                     KeyAction::ToggleDebugOverlay)
@@ -823,6 +870,7 @@ void TestSettingsDialog::sliders_eachPage_lineUpAlsoAfterTheFontChanges()
     const QList<std::pair<QString, QList<const char*>>> pages{
         {QStringLiteral("&Thumbnails"), {"thumbnailSize", "thumbnailMemory"}},
         {QStringLiteral("&Preview"), {"pageMemory", "preloadPages"}},
+        {QStringLiteral("A&nimation"), {"framesAtOnce"}},
         {QStringLiteral("A&dvanced"),
          {"readThreads", "decodeThreads", "maxMegapixels", "maxLogFiles"}},
     };
@@ -935,6 +983,7 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     settings_->SetPreviewAnimationAutoplay(false);
     settings_->SetPreviewAnimationLoop(false);
     settings_->SetPreviewAnimationSpeed(2.0);
+    settings_->SetPreviewAnimationFramesAtOnce(6);
     settings_->SetAtLastPage(AtLastPage::Stay);
     settings_->SetReadingDirection(ReadingDirection::LeftToRight);
     settings_->SetPreviewWheelZooms(true);
@@ -981,9 +1030,6 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     Find<QPushButton>(dialog, "previewDefaults")->click();
     QCOMPARE(settings_->GetPreviewDisplayMode(), defaults.GetPreviewDisplayMode());
     QCOMPARE(settings_->GetPreviewInterpolation(), defaults.GetPreviewInterpolation());
-    QCOMPARE(settings_->GetPreviewAnimationAutoplay(), defaults.GetPreviewAnimationAutoplay());
-    QCOMPARE(settings_->GetPreviewAnimationLoop(), defaults.GetPreviewAnimationLoop());
-    QCOMPARE(settings_->GetPreviewAnimationSpeed(), defaults.GetPreviewAnimationSpeed());
     QCOMPARE(settings_->GetAtLastPage(), defaults.GetAtLastPage());
     QCOMPARE(settings_->GetReadingDirection(), defaults.GetReadingDirection());
     QCOMPARE(settings_->GetPreviewWheelZooms(), defaults.GetPreviewWheelZooms());
@@ -993,6 +1039,15 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     QCOMPARE(settings_->GetAutoHideBottomBar(), defaults.GetAutoHideBottomBar());
     QCOMPARE(settings_->GetPageMemoryLimitMb(), defaults.GetPageMemoryLimitMb());
     QCOMPARE(settings_->GetPreloadPages(), defaults.GetPreloadPages());
+    QVERIFY(!settings_->GetPreviewAnimationAutoplay());  // on the animations' tab (M12-06)
+    QCOMPARE(settings_->GetPreviewAnimationSpeed(), 2.0);
+
+    Find<QPushButton>(dialog, "animationDefaults")->click();
+    QCOMPARE(settings_->GetPreviewAnimationAutoplay(), defaults.GetPreviewAnimationAutoplay());
+    QCOMPARE(settings_->GetPreviewAnimationLoop(), defaults.GetPreviewAnimationLoop());
+    QCOMPARE(settings_->GetPreviewAnimationSpeed(), defaults.GetPreviewAnimationSpeed());
+    QCOMPARE(settings_->GetPreviewAnimationFramesAtOnce(),
+             defaults.GetPreviewAnimationFramesAtOnce());
     QVERIFY(!settings_->GetConfirmMoveToTrash());
     QVERIFY(!settings_->GetUseTrash());
 
@@ -1015,11 +1070,11 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     // The shortcuts have "Reset All" on their own tab.
     QCOMPARE(shortcuts_->GetShortcut(KeyContext::ThumbnailMode, KeyAction::SelectAll),
              QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_A));
-    QVERIFY(changed.count() >= 26);
+    QVERIFY(changed.count() >= 27);
     // At the defaults already: nothing changes.
     changed.clear();
     for (const char* name : {"appearanceDefaults", "thumbnailsDefaults", "previewDefaults",
-                             "fileOperationsDefaults", "advancedDefaults"}) {
+                             "animationDefaults", "fileOperationsDefaults", "advancedDefaults"}) {
         Find<QPushButton>(dialog, name)->click();
     }
     QCOMPARE(changed.count(), 0);

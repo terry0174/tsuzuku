@@ -42,11 +42,14 @@ const SteppedSetting& SettingAt(int index)
          QStringLiteral("performance.max_image_megapixels"), &Settings::GetMaxImageMegapixels},
         {"log files", kMaxLogFilesSteps, QStringLiteral("diagnostics.max_log_files"),
          &Settings::GetMaxLogFiles},
+        {"frames at once", kAnimationFramesAtOnceSteps,
+         QStringLiteral("viewer.preview_mode.animation_frames_at_once"),
+         &Settings::GetPreviewAnimationFramesAtOnce},
     };
     return settings[index];
 }
 
-constexpr int kSteppedSettingCount = 8;
+constexpr int kSteppedSettingCount = 9;
 
 // A settings.json with value at a dotted path.
 QByteArray JsonWith(const QString& path, int value)
