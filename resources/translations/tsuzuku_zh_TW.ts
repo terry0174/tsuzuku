@@ -1968,12 +1968,12 @@
     <message>
         <location filename="../../src/ui/PreviewPanel.cpp" line="133"/>
         <source>Decoding cannot keep up with this animation (%1 frames a second needed, about %2 decoded), so it does not play by itself.</source>
-        <translation>這台電腦解碼跟不上這個動畫（每秒要 %1 格，約解得出 %2 格），沒有自動播放</translation>
+        <translation>這台電腦解碼跟不上這個動畫（每秒要 %1 格，約解得出 %2 格），停止自動播放</translation>
     </message>
     <message>
         <location filename="../../src/ui/PreviewPanel.cpp" line="137"/>
         <source>Decoding cannot keep up with this animation (%1 frames a second needed, about %2 decoded), so it does not play by itself. Press %3 to play it.</source>
-        <translation>這台電腦解碼跟不上這個動畫（每秒要 %1 格，約解得出 %2 格），沒有自動播放；按 %3 播放</translation>
+        <translation>這台電腦解碼跟不上這個動畫（每秒要 %1 格，約解得出 %2 格），停止自動播放；按 %3 播放</translation>
     </message>
     <message>
         <location filename="../../src/ui/PreviewPanel.cpp" line="211"/>
