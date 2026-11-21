@@ -170,6 +170,7 @@ build\dev\tsuzuku-decode-check.exe D:\漫畫 -r --png "$env:TEMP\decoded" --csv 
 build\dev-release\tsuzuku-decode-check.exe D:\漫畫\某一本 --thumbnail 200
 build\dev-release\tsuzuku-decode-check.exe D:\漫畫\某一本 --page 1920x1080
 build\dev-release\tsuzuku-decode-check.exe D:\漫畫\某一本 --page 1920x1080 --interpolation lanczos --png "$env:TEMP\lanczos"
+build\dev-release\tsuzuku-decode-check.exe "$env:TEMP\tsuzuku-test\animation" --frames --page 1920x1080 --png "$env:TEMP\frames" --csv "$env:TEMP\frames.csv"
 ```
 
 | 選項 | 作用 |
@@ -182,12 +183,13 @@ build\dev-release\tsuzuku-decode-check.exe D:\漫畫\某一本 --page 1920x1080 
 | `--thumbnail <像素>` | 以縮圖模式的方式解碼：縮小到放得進這個大小的正方形（JPEG、WebP 在解碼時直接縮小），耗時包含縮放；`--png` 存出的是縮圖。用來量測產生縮圖的速度 |
 | `--page <寬>x<高>` | 以預覽模式顯示一頁的方式解碼：符合這個大小的視窗（螢幕的像素，例如 `1920x1080`），頁面小於原圖的一半時 JPEG、WebP 在解碼時直接縮小，耗時包含縮放；`--png` 存出的是畫面上的頁面，CSV 多了頁面的寬高。不能與 `--thumbnail` 一起用。用來量測翻頁時解碼一頁的速度 |
 | `--interpolation <名稱>` | 與 `--page` 一起用：頁面的內插演算法，`auto`（預設）、`nearest`、`bilinear`、`bicubic`、`lanczos`，與 settings.json 相同。最近鄰、雙線性放大時，程式在繪製時縮放，工具則為了存出 PNG 以同樣的演算法縮放整頁，耗時是這次縮放的時間。摘要的最後一行註明演算法。換不同的演算法各執行一次，比較存出的 PNG 與耗時（M11） |
+| `--frames` | 依預覽模式播放的方式解出動畫的每一格（一次一格、依序）；加上 `--page` 時，依預覽模式的規則先縮放（縮小，或以自動、雙三次、Lanczos 放大）。動畫那一列後面加上影格數、總時間、平均與最長的一格、影格佔的記憶體，摘要加上動畫與影格的統計，CSV 最後多了四欄；`--png` 另外把每一格存成 `原檔名.001.png` 起的檔案。不能與 `--thumbnail` 一起用。用來檢查動畫的每一格，以及量測播放時解碼一格的速度（M12） |
 
 每個檔案一列：結果（OK、WARNING、ERROR）、依檔頭判斷的格式、尺寸（圖片本身的，加上 `--thumbnail` 時也是）、方向、色彩、解碼耗時、檔名，以及警告或錯誤的原因；最後列出統計。結束代碼：全部解碼成功為 0，有檔案失敗為 1，輸入或輸出無法使用為 2。只檢查副檔名屬於支援格式的檔案。壓縮檔內的圖片把壓縮檔當成資料夾，例如 `第01卷.zip\第1話\001.jpg`（`--png` 也存在這個位置）；無法開啟的壓縮檔自己一列，說明原因。量測速度時用 Release 建置（`build\dev-release`），Debug 建置的解碼慢數倍。
 
 ### 驗收用的測試資料
 
-[scripts/make-test-folders.ps1](../scripts/make-test-folders.ps1) 在 `$env:TEMP\tsuzuku-test` 建立各節點驗收用的資料夾（M3 的排序、Unicode 檔名、無法存取、一萬個檔案；M5 的 1,000 張漫畫頁、一萬張的硬連結與資料夾封面的各種情況；M9 的壓縮檔；M10 的閱讀歷史與錯誤清單；M11 的內插演算法測試圖），內容見腳本開頭的說明。產生約 5 分鐘、2 GB；`-Remove` 刪除，`-PagesOnly -Path <資料夾>` 只產生 1,000 張頁面（例如在 HDD 上量測）。
+[scripts/make-test-folders.ps1](../scripts/make-test-folders.ps1) 在 `$env:TEMP\tsuzuku-test` 建立各節點驗收用的資料夾（M3 的排序、Unicode 檔名、無法存取、一萬個檔案；M5 的 1,000 張漫畫頁、一萬張的硬連結與資料夾封面的各種情況；M9 的壓縮檔；M10 的閱讀歷史與錯誤清單；M11 的內插演算法測試圖；M12 的動畫），內容見腳本開頭的說明。產生約 7 分鐘、2 GB；M12 的動畫由建置出的測試圖片產生工具寫出，要先建置（`scripts\build.cmd build`）；`-Remove` 刪除，`-PagesOnly -Path <資料夾>` 只產生 1,000 張頁面（例如在 HDD 上量測）。
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\make-test-folders.ps1
@@ -212,7 +214,14 @@ powershell -ExecutionPolicy Bypass -File scripts\make-test-folders.ps1 -Remove
 
 ### 測試圖片集的產生工具
 
-`tsuzuku-make-test-images` 重新產生 [tests/images](../tests/images)，用法見那裡的 README.md。
+`tsuzuku-make-test-images` 重新產生 [tests/images](../tests/images)，用法見那裡的 README.md。另外兩種用法寫出 M12 的動畫，不改動測試圖片集：
+
+```powershell
+build\dev\tsuzuku-make-test-images.exe --animations "$env:TEMP\animation"
+build\dev-release\tsuzuku-make-test-images.exe --measure-animations "$env:TEMP\measure"
+```
+
+`--animations` 寫出驗收用的動畫（`make-test-folders.ps1` 建立 `animation` 時呼叫，內容見 [M12](milestones/M12-animation.md) 的驗收清單）；`--measure-animations` 寫出量測用的 500 × 500、60 格的 GIF 與 1280 × 720、120 格的 WebP。號碼以筆畫畫出，不用字型，每次產生的檔案相同。Debug 建置寫出驗收用的動畫約 2 分鐘，Release 約 7 秒。
 
 ## 模糊測試
 

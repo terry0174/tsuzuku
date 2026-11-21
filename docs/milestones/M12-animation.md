@@ -339,7 +339,7 @@ M7 暫定播放／暫停在工具列、影格在狀態列（M7 圖 10）；負�
 - [x] 9. **除錯覆蓋層、記錄檔與圖片資訊**（要加的測試：`test_DebugOverlay`、`test_ImageInfoDialog`）
 - [x] 10. **解碼檢查工具與量測**：`--frames`（要加的測試：`test_DecodeCheck`）；以 Release 量測，寫進「實作時的決定」
 - [x] 11. **驗收的測試資料**：`make-test-folders.ps1` 的 `animation`
-- [ ] 12. **文件與翻譯**：project_plan、BUILD.md（`--frames`、測試資料）、roadmap；正體中文翻譯
+- [x] 12. **文件與翻譯**：project_plan、BUILD.md（`--frames`、測試資料）、roadmap；正體中文翻譯
 - [ ] 13. **交付前**：`/code-review`、截圖檢查、執行一次 CI
 
 ## 驗收清單
