@@ -1295,6 +1295,7 @@ void MainWindow::ApplyPreviewSettings()
     preview_->SetAnimationFramesAtOnce(AnimationPlayer::FramesAtOnceFor(
         settings_.GetPreviewAnimationFramesAtOnce(), QThread::idealThreadCount(),
         scheduler_->GetThreadCount(TaskScheduler::Lane::Decode)));
+    preview_->SetAnimationStopWhenTooSlow(settings_.GetPreviewAnimationStopWhenTooSlow());
     preview_->SetReadingDirection(settings_.GetReadingDirection());
     preview_->SetAtLastPage(settings_.GetAtLastPage());
     preview_->SetWheelZooms(settings_.GetPreviewWheelZooms());

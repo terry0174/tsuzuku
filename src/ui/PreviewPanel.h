@@ -248,6 +248,9 @@ public:
     // Frames decoded at once when each can be (animation_frames_at_once, as
     // AnimationPlayer::FramesAtOnceFor() works it out).
     void SetAnimationFramesAtOnce(int count) { player_.SetFramesAtOnce(count); }
+    // Whether an animation too slow to decode does not play by itself, with
+    // a notice (animation_too_slow).
+    void SetAnimationStopWhenTooSlow(bool stop) { player_.SetStopWhenTooSlow(stop); }
     // P, the period and the comma: play or pause, a frame on or back (a
     // toast says which).
     void ToggleAnimation();

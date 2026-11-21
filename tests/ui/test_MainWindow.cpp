@@ -236,6 +236,7 @@ private slots:
     void previewSettings_interpolationChosenInThePreview_isSavedAndNamed();
     void previewSettings_animation_areAppliedAndThoseChosenSaved();
     void previewSettings_animationFramesAtOnce_followTheSettingWithinTheThreads();
+    void previewSettings_animationTooSlow_isAppliedAtStartAndOnceChanged();
     void sortMenu_savedOrder_isCheckedAndChangesOrder();
     void shortcuts_changedInSettings_areApplied();
     void mouseSideButtons_overStatusBar_moveBackAndForward();
@@ -3132,6 +3133,18 @@ void TestMainWindow::previewSettings_animationFramesAtOnce_followTheSettingWithi
     window.ApplySettings();
     QCOMPARE(player.GetFramesAtOnce(),
              AnimationPlayer::FramesAtOnceFor(0, QThread::idealThreadCount(), 6));
+}
+
+void TestMainWindow::previewSettings_animationTooSlow_isAppliedAtStartAndOnceChanged()
+{
+    // animation_too_slow (docs/milestones/M12-animation.md, 解碼跟不上時):
+    // "stop" by default.
+    MainWindow window(*settings_, paths_);
+    const AnimationPlayer& player = Preview(window)->GetAnimation();
+    QVERIFY(player.GetStopWhenTooSlow());
+    settings_->SetPreviewAnimationStopWhenTooSlow(false);
+    window.ApplySettings();
+    QVERIFY(!player.GetStopWhenTooSlow());
 }
 
 void TestMainWindow::sortMenu_savedOrder_isCheckedAndChangesOrder()

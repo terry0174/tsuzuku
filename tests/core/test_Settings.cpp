@@ -32,6 +32,8 @@ private slots:
     void setPreviewAnimationFramesAtOnce_values_areSavedAndReadBack();
     void load_animationFramesAtOnce_checksRange_data();
     void load_animationFramesAtOnce_checksRange();
+    void setPreviewAnimationStopWhenTooSlow_values_areSavedAndReadBack();
+    void load_animationTooSlowNotStopOrPlay_stops();
     void save_writesEveryKnownKey();
     void load_archiveInvalidValues_useDefaults();
     void setFallbackFilenameEncoding_eachValue_isSavedByItsName_data();
@@ -135,6 +137,7 @@ void TestSettings::load_missingFile_usesDefaults()
     QVERIFY(settings.GetPreviewAnimationLoop());
     QCOMPARE(settings.GetPreviewAnimationSpeed(), 1.0);
     QCOMPARE(settings.GetPreviewAnimationFramesAtOnce(), 0);  // automatic (M12-06)
+    QVERIFY(settings.GetPreviewAnimationStopWhenTooSlow());   // M12-08
     QCOMPARE(settings.GetReadingDirection(), ReadingDirection::RightToLeft);
     QVERIFY(!settings.GetPreviewWheelZooms());  // it turns the pages
     QVERIFY(settings.GetPreviewClickToTurn());
@@ -354,6 +357,42 @@ void TestSettings::load_animationFramesAtOnce_checksRange()
                      QStringLiteral("viewer.preview_mode.animation_frames_at_once")),
                  qPrintable(result.warnings.constFirst()));
     }
+}
+
+void TestSettings::setPreviewAnimationStopWhenTooSlow_values_areSavedAndReadBack()
+{
+    // viewer.preview_mode.animation_too_slow (M12-08): "stop", the default, or
+    // "play".
+    {
+        Settings settings(SettingsPath());
+        settings.Load();
+        settings.SetPreviewAnimationStopWhenTooSlow(false);
+        QVERIFY(settings.Save());
+    }
+    const QJsonObject preview = ReadSettingsFile()
+                                    .value(QStringLiteral("viewer"))
+                                    .toObject()
+                                    .value(QStringLiteral("preview_mode"))
+                                    .toObject();
+    QCOMPARE(preview.value(QStringLiteral("animation_too_slow")).toString(),
+             QStringLiteral("play"));
+    Settings settings(SettingsPath());
+    settings.Load();
+    QVERIFY(!settings.GetPreviewAnimationStopWhenTooSlow());
+    settings.SetPreviewAnimationStopWhenTooSlow(true);
+    QVERIFY(settings.GetPreviewAnimationStopWhenTooSlow());
+}
+
+void TestSettings::load_animationTooSlowNotStopOrPlay_stops()
+{
+    WriteSettingsFile(R"({ "viewer": { "preview_mode": { "animation_too_slow": "skip" } } })");
+    Settings settings(SettingsPath());
+    const Settings::LoadResult result = settings.Load();
+    QVERIFY(settings.GetPreviewAnimationStopWhenTooSlow());
+    QCOMPARE(result.warnings.size(), 1);
+    QVERIFY2(result.warnings.constFirst().contains(
+                 QStringLiteral("viewer.preview_mode.animation_too_slow")),
+             qPrintable(result.warnings.constFirst()));
 }
 
 void TestSettings::stepAnimationSpeed_steps_goThroughTheSpeedsAndStopAtTheEnds()

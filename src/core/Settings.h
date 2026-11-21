@@ -157,6 +157,12 @@ public:
     // (AnimationPlayer::FramesAtOnceFor()), up to 8 (M12-06).
     int GetPreviewAnimationFramesAtOnce() const;
     void SetPreviewAnimationFramesAtOnce(int count);
+    // viewer.preview_mode.animation_too_slow: "stop" (the default): an
+    // animation decoded while it plays whose frames decode slower than they
+    // play does not play by itself, with a notice; "play": it does, waiting
+    // for its frames (M12-08).
+    bool GetPreviewAnimationStopWhenTooSlow() const;
+    void SetPreviewAnimationStopWhenTooSlow(bool stop);
 
     // viewer.reading_direction: which way the pages go, "right_to_left" (the
     // default) or "left_to_right"; the order of the content, not of the keys

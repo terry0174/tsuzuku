@@ -47,6 +47,7 @@ const QString kPreviewAnimationLoop = QStringLiteral("viewer.preview_mode.animat
 const QString kPreviewAnimationSpeed = QStringLiteral("viewer.preview_mode.animation_speed");
 const QString kPreviewAnimationFramesAtOnce =
     QStringLiteral("viewer.preview_mode.animation_frames_at_once");
+const QString kPreviewAnimationTooSlow = QStringLiteral("viewer.preview_mode.animation_too_slow");
 const QString kReadingDirection = QStringLiteral("viewer.reading_direction");
 const QString kPreviewWheel = QStringLiteral("mouse.preview_wheel");
 const QString kPreviewClickToTurn = QStringLiteral("mouse.preview_click_to_turn");
@@ -226,6 +227,11 @@ bool IsAnimationFramesAtOnce(const QJsonValue& value)
     return IsWholeNumber(value, 0, kLargestAnimationFramesAtOnce);
 }
 
+bool IsAnimationTooSlow(const QJsonValue& value)
+{
+    return IsOneOf(value, {"stop", "play"});
+}
+
 bool IsReadingDirection(const QJsonValue& value)
 {
     return IsOneOf(value, {"right_to_left", "left_to_right"});
@@ -291,6 +297,7 @@ const QList<KnownKey>& KnownKeys()
         {kPreviewAnimationLoop, true, IsBool},
         {kPreviewAnimationSpeed, 1.0, IsAnimationSpeed},
         {kPreviewAnimationFramesAtOnce, 0, IsAnimationFramesAtOnce},
+        {kPreviewAnimationTooSlow, QStringLiteral("stop"), IsAnimationTooSlow},
         {kReadingDirection, QStringLiteral("right_to_left"), IsReadingDirection},
         {kPreviewWheel, QStringLiteral("turn_page"), IsPreviewWheel},
         {kPreviewClickToTurn, true, IsBool},
@@ -792,6 +799,17 @@ void Settings::SetPreviewAnimationFramesAtOnce(int count)
 {
     SetValueAt(root_, kPreviewAnimationFramesAtOnce,
                std::clamp(count, 0, kLargestAnimationFramesAtOnce));
+}
+
+bool Settings::GetPreviewAnimationStopWhenTooSlow() const
+{
+    return ValidValue(root_, kPreviewAnimationTooSlow).toString() == QLatin1String("stop");
+}
+
+void Settings::SetPreviewAnimationStopWhenTooSlow(bool stop)
+{
+    SetValueAt(root_, kPreviewAnimationTooSlow,
+               stop ? QStringLiteral("stop") : QStringLiteral("play"));
 }
 
 ReadingDirection Settings::GetReadingDirection() const

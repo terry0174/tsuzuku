@@ -303,6 +303,7 @@ private slots:
     void animationAutoplayAndLoopActions_followAndSetThePlayer();
     void debugOverlay_animation_showsItsLine();
     void debugOverlay_framesDecodedAtOnce_sayHowMany();
+    void animationTooSlow_saysSoInANotice();
     void animation_pagesAroundNotLoadedYet_areCountedAsThePreloadsKeepThem();
     void animation_pagesAroundLoaded_roomIsWorkedOutAgainFromWhatTheyTake();
 
@@ -3151,6 +3152,31 @@ void TestPreviewPanel::debugOverlay_animation_showsItsLine()
     for (const QString& line : overlay->GetLines()) {
         QVERIFY2(!line.startsWith(QLatin1String("Animation")), qPrintable(line));
     }
+}
+
+void TestPreviewPanel::animationTooSlow_saysSoInANotice()
+{
+    // docs/milestones/M12-animation.md, 解碼跟不上時: not played by itself,
+    // the notice says how fast, and the key that plays it, if any.
+    QVERIFY(NavigateAndWait(kAnimations));
+    const auto panel = MakePanel(QSize(64, 48));
+    QVERIFY(panel);
+    QSignalSpy notices(panel.get(), &PreviewPanel::NoticeShown);
+    // No actions yet (the program gives them): no key said.
+    emit panel->GetAnimation().TooSlowToPlay(10.0, 4.0);
+    QCOMPARE(notices.count(), 1);
+    QCOMPARE(notices.last().first().toString(),
+             QStringLiteral("Decoding cannot keep up with this animation (10 frames a second "
+                            "needed, about 4 decoded), so it does not play by itself."));
+    KeyboardShortcutManager shortcuts;
+    panel->SetShortcuts(shortcuts);  // P plays
+    emit panel->GetAnimation().TooSlowToPlay(59.6, 27.1);
+    QCOMPARE(notices.count(), 2);
+    QCOMPARE(notices.last().first().toString(),
+             QStringLiteral("Decoding cannot keep up with this animation (60 frames a second "
+                            "needed, about 27 decoded), so it does not play by itself. Press P "
+                            "to play it."));
+    QCOMPARE(notices.last().at(1).toBool(), false);  // a timed toast
 }
 
 void TestPreviewPanel::debugOverlay_framesDecodedAtOnce_sayHowMany()

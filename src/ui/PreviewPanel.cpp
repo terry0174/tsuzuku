@@ -122,6 +122,24 @@ PreviewPanel::PreviewPanel(ContentNavigator& navigator, const ImageLoader& loade
     });
     connect(&player_, &AnimationPlayer::IndicatorChanged, this,
             [this] { indicator_->SetShown(player_.IsIndicatorShown()); });
+    // Not played by itself (docs/milestones/M12-animation.md, 解碼跟不上時).
+    connect(&player_, &AnimationPlayer::TooSlowToPlay, this,
+            [this](double needed_per_second, double decoded_per_second) {
+                const QString needed = QString::number(needed_per_second, 'f', 0);
+                const QString decoded = QString::number(decoded_per_second, 'f', 0);
+                const QAction* play = GetAction(KeyAction::ToggleAnimation);  // its key, if any
+                const QKeySequence key = play != nullptr ? play->shortcut() : QKeySequence();
+                ShowNotice(key.isEmpty()
+                               ? tr("Decoding cannot keep up with this animation (%1 frames a "
+                                    "second needed, about %2 decoded), so it does not play by "
+                                    "itself.")
+                                     .arg(needed, decoded)
+                               : tr("Decoding cannot keep up with this animation (%1 frames a "
+                                    "second needed, about %2 decoded), so it does not play by "
+                                    "itself. Press %3 to play it.")
+                                     .arg(needed, decoded, key.toString(QKeySequence::NativeText)),
+                           false);
+            });
     // The frames playing count with the pages (docs/milestones/
     // M12-animation.md, 記憶體與快取).
     connect(&player_, &AnimationPlayer::BytesChanged, this, [this] {
