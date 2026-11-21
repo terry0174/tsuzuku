@@ -89,6 +89,30 @@ void DebugOverlay::SetInfo(const Info& info)
         } else {
             lines_ << tr("Turn %1 ms (read)").arg(Milliseconds(*info.turn_ms, 0));
         }
+        // Its animation: the frame shown, how its frames are kept, the last
+        // frame's times, the waits for frames (docs/milestones/
+        // M12-animation.md, 效能).
+        if (info.animation) {
+            const Animation& animation = *info.animation;
+            const QString megabytes = QString::number(
+                static_cast<double>(animation.bytes) / static_cast<double>(qint64(1) << 20), 'f',
+                1);
+            QString line =
+                tr("Animation %1 / %2").arg(animation.frame + 1).arg(animation.frame_count);
+            line += kGap + (animation.keep_all ? tr("All kept %1 MB").arg(megabytes)
+                                               : tr("Decoded while playing %1 MB").arg(megabytes));
+            if (animation.from_cache) {
+                line += kGap + tr("From the cache");
+            }
+            if (animation.decoded > 0) {
+                line += kGap + tr("Decode %1 ms").arg(Milliseconds(animation.decode_ms, 1)) + kGap +
+                        tr("Scale %1 ms").arg(Milliseconds(animation.scale_ms, 1));
+            }
+            line += kGap + tr("Waits %1 (%2 ms)")
+                               .arg(animation.waits)
+                               .arg(Milliseconds(animation.waited_ms, 0));
+            lines_ << line;
+        }
 
         // 4. The pages around it: those before the bar, the nearest last,
         // then those after it.

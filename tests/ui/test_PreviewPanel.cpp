@@ -300,6 +300,7 @@ private slots:
     void keyBrackets_changeTheSpeedAndSayIt();
     void animationSpeedActions_followAndSetTheSpeed();
     void animationAutoplayAndLoopActions_followAndSetThePlayer();
+    void debugOverlay_animation_showsItsLine();
 
 private:
     // Lists folder and waits until it is.
@@ -3090,6 +3091,35 @@ void TestPreviewPanel::animationSpeedActions_followAndSetTheSpeed()
     QVERIFY(speeds.at(6)->isChecked());
     QCOMPARE(notices.last().first().toString(), QStringLiteral("Playback speed: 4\u00D7"));
     QCOMPARE(saved.count(), 1);
+}
+
+void TestPreviewPanel::debugOverlay_animation_showsItsLine()
+{
+    // docs/milestones/M12-animation.md, 效能: the animation's line follows
+    // its frames; the frames count in the page cache's use. None on a still
+    // page.
+    QVERIFY(NavigateAndWait(kAnimations));
+    const auto panel = MakePanel(QSize(64, 48));
+    QVERIFY(panel);
+    panel->SetDebugOverlayVisible(true);
+    const auto* overlay = panel->findChild<DebugOverlay*>();
+    AnimationPlayer& player = panel->GetAnimation();
+    player.SetManualClockForTesting([this] { return now_; });
+    QVERIFY(ShowAndWait(*panel, PathIn(kAnimations, QStringLiteral("001.gif"))));
+    QTRY_VERIFY_WITH_TIMEOUT(player.GetReadyCount() == 5, kTimeoutMs);
+    QTRY_VERIFY(overlay->GetLines().value(3).startsWith(
+        QStringLiteral("Animation 1 / 5  All kept 0.1 MB  Decode ")));
+    now_ = player.GetDueMs();
+    player.Advance();
+    QVERIFY2(overlay->GetLines().value(3).startsWith(QStringLiteral("Animation 2 / 5")),
+             qPrintable(overlay->GetLines().value(3)));
+    QVERIFY(panel->GetCache().GetBytes() >= player.GetBytes());
+
+    QVERIFY(ShowAndWait(*panel, PathIn(kAnimations, QStringLiteral("002.jpg"))));
+    QTRY_VERIFY(overlay->GetLines().value(0).startsWith(QStringLiteral("002.jpg")));
+    for (const QString& line : overlay->GetLines()) {
+        QVERIFY2(!line.startsWith(QLatin1String("Animation")), qPrintable(line));
+    }
 }
 
 void TestPreviewPanel::animationAutoplayAndLoopActions_followAndSetThePlayer()

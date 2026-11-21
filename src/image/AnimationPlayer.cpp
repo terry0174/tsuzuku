@@ -102,11 +102,18 @@ void AnimationPlayer::Open(const VfsPath& path, int frame_count, QSize size,
     UpdateKeepAll();
     UpdateBytes();
     SetState(State::Paused);
-    qCDebug(lcImage).noquote() << QStringLiteral("Animation of %1 frames%2: %3")
+    // How its frames are kept (docs/milestones/M12-animation.md, 記憶體與快取).
+    const QString kept_as =
+        keep_all_
+            ? QStringLiteral("all kept (%1 MB)")
+                  .arg(static_cast<double>(FrameBytes() * frame_count_) / (1 << 20), 0, 'f', 1)
+            : QStringLiteral("decoded while playing (%1 frames kept)").arg(StreamWindow());
+    qCDebug(lcImage).noquote() << QStringLiteral("Animation of %1 frames, %2%3: %4")
                                       .arg(frame_count_)
-                                      .arg(from_cache_ ? QStringLiteral(", from the cache")
-                                                       : QString())
-                                      .arg(path.ToDisplayString());
+                                      .arg(kept_as,
+                                           from_cache_ ? QStringLiteral(", from the cache")
+                                                       : QString(),
+                                           path.ToDisplayString());
     if (autoplay_) {
         Play();
     }
@@ -114,6 +121,28 @@ void AnimationPlayer::Open(const VfsPath& path, int frame_count, QSize size,
 
 std::optional<KeptFrames> AnimationPlayer::Close()
 {
+    if (state_ != State::Closed) {
+        StopWaiting();  // a wait under way counts
+        // What playing it took (docs/milestones/M12-animation.md, 效能).
+        const QString decoded =
+            decoded_count_ == 0
+                ? QStringLiteral("no frame decoded")
+                : QStringLiteral(
+                      "%1 frames decoded in %2 ms on average (at most %3 ms), scaled in %4 ms on "
+                      "average")
+                      .arg(decoded_count_)
+                      .arg(decode_total_ms_ / decoded_count_, 0, 'f', 1)
+                      .arg(decode_max_ms_, 0, 'f', 1)
+                      .arg(scale_total_ms_ / decoded_count_, 0, 'f', 1);
+        qCDebug(lcImage).noquote()
+            << QStringLiteral("Animation closed, %1: %2; waited %3 times (%4 ms): %5")
+                   .arg(keep_all_ ? QStringLiteral("all kept")
+                                  : QStringLiteral("decoded while playing"),
+                        decoded)
+                   .arg(waits_)
+                   .arg(waited_ms_, 0, 'f', 0)
+                   .arg(path_.ToDisplayString());
+    }
     std::optional<KeptFrames> kept;
     if (state_ != State::Closed && keep_all_ && frames_.contains(0)) {
         KeptFrames frames;
@@ -259,6 +288,7 @@ void AnimationPlayer::Advance()
         ++waits_;
         SetState(State::Buffering);
         StartWaiting();
+        waiting_late_ = true;
         DecodeMore();
         return;
     }
@@ -425,6 +455,12 @@ void AnimationPlayer::OnDecoded(int session, int generation, const Decoded& deco
     decoding_ = false;
     decode_ms_ = decoded.decode_ms;
     scale_ms_ = decoded.scale_ms;
+    if (decoded.frame) {
+        ++decoded_count_;
+        decode_total_ms_ += decoded.decode_ms;
+        decode_max_ms_ = std::max(decode_max_ms_, decoded.decode_ms);
+        scale_total_ms_ += decoded.scale_ms;
+    }
     if (!decoded.frame) {
         // The end, or a frame that cannot be decoded: the frames before it
         // are all it has.
@@ -645,8 +681,11 @@ void AnimationPlayer::StartWaiting()
 void AnimationPlayer::StopWaiting()
 {
     if (waiting_since_ >= 0) {
-        waited_ms_ += static_cast<double>(Now() - waiting_since_);
+        if (waiting_late_) {
+            waited_ms_ += static_cast<double>(Now() - waiting_since_);
+        }
         waiting_since_ = -1;
+        waiting_late_ = false;
     }
     indicator_timer_.stop();
     if (indicator_) {
@@ -708,6 +747,10 @@ void AnimationPlayer::Reset()
     scale_ms_ = 0.0;
     waits_ = 0;
     waited_ms_ = 0.0;
+    decoded_count_ = 0;
+    decode_total_ms_ = 0.0;
+    decode_max_ms_ = 0.0;
+    scale_total_ms_ = 0.0;
 }
 
 void AnimationPlayer::Post(const std::shared_ptr<Receiver>& receiver,

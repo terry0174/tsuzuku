@@ -56,6 +56,7 @@ private slots:
     void setImage_turnedJpeg_saysHowItIsTurnedAndTheSizeUpright();
     void setImage_sixteenBitPng_saysSixteenBits();
     void setImage_animation_countsItsFrames();
+    void setImage_animation_saysHowItPlays();
     void setImage_extensionOfAnotherFormat_saysSo();
     void setImage_corruptFile_saysWhyAsThePreviewDoes();
     void setImage_anotherBeforeTheFirstIsShown_showsTheLastOne();
@@ -170,6 +171,27 @@ void TestImageInfoDialog::setImage_animation_countsItsFrames()
              qPrintable(text));
     const QString still = Describe(QStringLiteral("png/rgb.png"));
     QVERIFY2(!still.contains(QLatin1String("Frames:")), qPrintable(still));
+}
+
+void TestImageInfoDialog::setImage_animation_saysHowItPlays()
+{
+    // docs/milestones/M12-animation.md: after its frames, how many times it
+    // plays as the file says, and how long it plays once at 1x: 100 + 100 +
+    // 20 + 50 + 1000 ms, the frame of 0 ms shown for 0.1 s.
+    const QString text = Describe(QStringLiteral("qt/animation.gif"));
+    QVERIFY2(text.contains(QStringLiteral("\nFrames: 5\nPlays: Forever\nLoop length: 1.27 "
+                                          "seconds (frames of 10 ms or less are shown for "
+                                          "0.1 s)\n")),
+             qPrintable(text));
+    const QString loops = Describe(QStringLiteral("qt/animation-loops.gif"));
+    QVERIFY2(
+        loops.contains(QStringLiteral("\nFrames: 2\nPlays: 3 times\nLoop length: 0.20 seconds\n")),
+        qPrintable(loops));
+    const QString once = Describe(QStringLiteral("qt/animation-once.gif"));
+    QVERIFY2(once.contains(QStringLiteral("\nPlays: Once\n")), qPrintable(once));
+    const QString still = Describe(QStringLiteral("png/rgb.png"));
+    QVERIFY2(!still.contains(QLatin1String("Plays:")), qPrintable(still));
+    QVERIFY2(!still.contains(QLatin1String("Loop length:")), qPrintable(still));
 }
 
 void TestImageInfoDialog::setImage_extensionOfAnotherFormat_saysSo()

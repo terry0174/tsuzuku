@@ -85,9 +85,14 @@ struct DecodedImage {
     QByteArray icc_profile;                         // still to apply; empty if none
     // Still to apply: from CICP codes (AVIF) or read by Qt (TIFF); invalid if none.
     QColorSpace declared_color_space;
-    bool srgb = false;     // the decoder already produced sRGB (libjxl): skip the conversion
-    int bit_depth = 8;     // of each channel in the file
-    int frame_count = 1;   // of an animation, whose other frames AnimationDecoder decodes
+    bool srgb = false;    // the decoder already produced sRGB (libjxl): skip the conversion
+    int bit_depth = 8;    // of each channel in the file
+    int frame_count = 1;  // of an animation, whose other frames AnimationDecoder decodes
+    // Of an animation, as the file says (the image information, M12): how
+    // many times it plays, 0 for forever, and how long each frame it plays is
+    // shown, in milliseconds (of a GIF cut short, its whole frames).
+    int plays = 0;
+    QList<int> delays_ms;
     QStringList warnings;  // for example a truncated file decoded in part
 };
 

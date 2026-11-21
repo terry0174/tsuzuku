@@ -117,14 +117,17 @@ PreviewPanel::PreviewPanel(ContentNavigator& navigator, const ImageLoader& loade
     connect(&player_, &AnimationPlayer::FrameChanged, this, &PreviewPanel::OnAnimationFrameChanged);
     connect(&player_, &AnimationPlayer::StateChanged, this, [this] {
         UpdateAnimationActions();
+        UpdateDebugOverlay();
         emit AnimationChanged();
     });
     connect(&player_, &AnimationPlayer::IndicatorChanged, this,
             [this] { indicator_->SetShown(player_.IsIndicatorShown()); });
     // The frames playing count with the pages (docs/milestones/
     // M12-animation.md, 記憶體與快取).
-    connect(&player_, &AnimationPlayer::BytesChanged, this,
-            [this] { cache_.SetReserved(player_.GetBytes()); });
+    connect(&player_, &AnimationPlayer::BytesChanged, this, [this] {
+        cache_.SetReserved(player_.GetBytes());
+        UpdateDebugOverlay();
+    });
 
     directions_ = new QActionGroup(this);
     const auto direction = [this](ReadingDirection reading_direction, const char* name,
@@ -325,6 +328,7 @@ void PreviewPanel::ChooseAnimationSpeed(double speed)
 void PreviewPanel::OnAnimationFrameChanged()
 {
     viewport()->update();
+    UpdateDebugOverlay();
     if (stepped_) {
         stepped_ = false;
         ShowNotice(
@@ -1158,6 +1162,20 @@ void PreviewPanel::UpdateDebugOverlay()
         info.turn_ms = turn_ms_;
         info.source = page_source_;
     }
+    if (player_.IsOpen()) {
+        DebugOverlay::Animation animation;
+        animation.frame = player_.GetFrameIndex();
+        animation.frame_count = player_.GetFrameCount();
+        animation.keep_all = !player_.IsStreaming();
+        animation.bytes = player_.GetBytes();
+        animation.from_cache = player_.IsFromCache();
+        animation.decoded = player_.GetDecodedCount();
+        animation.decode_ms = player_.GetDecodeMs();
+        animation.scale_ms = player_.GetScaleMs();
+        animation.waits = player_.GetWaitCount();
+        animation.waited_ms = player_.GetWaitedMs();
+        info.animation = animation;
+    }
     // The pages around: in the cache as they are shown now, failed, or to
     // come.
     info.preload_pages = preload_pages_;
@@ -1673,10 +1691,11 @@ void PreviewPanel::OpenAnimation(std::optional<KeptFrames> kept)
     if (!page_.image || page_.error || page_.image->frame_count < 2) {
         return;
     }
+    player_.SetMemoryLimit(GetAnimationRoom());  // first: it decides how frames are kept
     player_.Open(page_.path, page_.image->frame_count, page_.size, GetFrameTarget(),
                  std::move(kept));
-    UpdateAnimationRoom();
     UpdateAnimationActions();
+    UpdateDebugOverlay();
     emit AnimationChanged();
 }
 
@@ -1695,6 +1714,7 @@ void PreviewPanel::CloseAnimation()
     paused_minimized_ = false;
     stepped_ = false;
     UpdateAnimationActions();
+    UpdateDebugOverlay();
     emit AnimationChanged();
 }
 
@@ -1707,9 +1727,13 @@ void PreviewPanel::UpdateAnimationTarget()
 
 void PreviewPanel::UpdateAnimationRoom()
 {
-    if (!player_.IsOpen()) {
-        return;
+    if (player_.IsOpen()) {
+        player_.SetMemoryLimit(GetAnimationRoom());
     }
+}
+
+qint64 PreviewPanel::GetAnimationRoom() const
+{
     // The page shown as the cache has it: its images as drawn.
     qint64 page = scaled_.sizeInBytes();
     if (page_.image) {
@@ -1717,7 +1741,7 @@ void PreviewPanel::UpdateAnimationRoom()
     }
     const qint64 room =
         cache_.GetMaxBytes() - cache_.GetKeptBytes() - cache_.GetKeptMissing() * page;
-    player_.SetMemoryLimit(std::max<qint64>(room, 0));
+    return std::max<qint64>(room, 0);
 }
 
 void PreviewPanel::changeEvent(QEvent* event)

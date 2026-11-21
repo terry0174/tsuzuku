@@ -11,6 +11,7 @@
 #include <QTextOption>
 #include <QVBoxLayout>
 
+#include "image/AnimationPlayer.h"
 #include "image/FormatSniffer.h"
 #include "image/ImageLoader.h"
 #include "image/Orientation.h"
@@ -64,6 +65,33 @@ QString ColoursText(const LoadedImage& image)
             break;
     }
     return image.color_converted ? ImageInfoDialog::tr("%1, converted to sRGB").arg(text) : text;
+}
+
+// How many times an animation plays as the file says (docs/milestones/
+// M12-animation.md); the preview mode loops it unless told not to.
+QString PlaysText(int plays)
+{
+    if (plays == 0) {
+        return ImageInfoDialog::tr("Forever");
+    }
+    return plays == 1 ? ImageInfoDialog::tr("Once") : ImageInfoDialog::tr("%1 times").arg(plays);
+}
+
+// How long an animation plays once at 1x, as the preview mode shows its
+// frames: those of 10 ms or less for 0.1 s (AnimationPlayer::DisplayMs()).
+QString LoopLengthText(const QList<int>& delays_ms)
+{
+    qint64 ms = 0;
+    bool short_frames = false;
+    for (const int delay : delays_ms) {
+        ms += AnimationPlayer::DisplayMs(delay, 1.0);
+        short_frames = short_frames || delay <= 10;
+    }
+    const QString seconds = QString::number(static_cast<double>(ms) / 1000.0, 'f', 2);
+    return short_frames
+               ? ImageInfoDialog::tr("%1 seconds (frames of 10 ms or less are shown for 0.1 s)")
+                     .arg(seconds)
+               : ImageInfoDialog::tr("%1 seconds").arg(seconds);
 }
 
 }  // namespace
@@ -171,6 +199,10 @@ void ImageInfoDialog::OnLoaded(const LoadedPage& page)
                       tr("%1 × %2 pixels").arg(page.size.width()).arg(page.size.height())};
         if (image.frame_count > 1) {
             facts_ << Row{tr("Frames"), QString::number(image.frame_count)};
+            facts_ << Row{tr("Plays"), PlaysText(image.plays)};
+            if (!image.delays_ms.isEmpty()) {
+                facts_ << Row{tr("Loop length"), LoopLengthText(image.delays_ms)};
+            }
         }
         facts_ << Row{tr("Bit depth"), tr("%1 bits per channel").arg(image.bit_depth)};
         facts_ << Row{tr("Colours"), ColoursText(image)};

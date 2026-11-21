@@ -424,6 +424,7 @@ private:
     // The memory its frames may take: the page cache's limit less the pages
     // kept (those not loaded yet as large as the page shown).
     void UpdateAnimationRoom();
+    qint64 GetAnimationRoom() const;
     // The window minimized: the animation pauses, and plays on once restored.
     void OnWindowStateChanged();
     // The error placeholder (docs/milestones/M7-preview-mode.md, 圖 5): in

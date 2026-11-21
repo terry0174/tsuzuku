@@ -193,6 +193,8 @@ std::optional<LoadedImage> ImageLoader::Decode(const VfsPath& path, QByteArrayVi
     loaded.orientation = info->orientation;
     loaded.bit_depth = decoded->bit_depth;
     loaded.frame_count = decoded->frame_count;
+    loaded.plays = decoded->plays;
+    loaded.delays_ms = decoded->delays_ms;
     loaded.warnings = decoded->warnings;
     loaded.decoded_size = OrientedSize(decoded->image.size(), decoded->orientation);
     const auto fail_to_scale = [&failure, &fail](QSize size) {

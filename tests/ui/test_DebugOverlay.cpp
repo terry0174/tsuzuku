@@ -41,6 +41,8 @@ private slots:
     void setInfo_partScaled_givesItsSize();
     void setInfo_scaledAsDrawn_saysWithWhat();
     void setInfo_failedPage_saysWhy();
+    void setInfo_animation_showsItsFrameFramesAndWaits();
+    void setInfo_animationDecodedWhilePlaying_saysSo();
     void setInfo_noPage_showsNothing();
     void setInfo_preload_showsEachPageAroundThePageShown();
     void setInfo_preloadOff_saysSo();
@@ -136,6 +138,58 @@ void TestDebugOverlay::setInfo_scaledAsDrawn_saysWithWhat()
     overlay.SetInfo(info);
     QCOMPARE(overlay.GetLines().at(1),
              QStringLiteral("Read 3.1 ms  Decode 12.4 ms  Scaled as drawn (Nearest Neighbor)"));
+}
+
+void TestDebugOverlay::setInfo_animation_showsItsFrameFramesAndWaits()
+{
+    // docs/milestones/M12-animation.md, 效能: after the turn, the frame shown,
+    // how its frames are kept and what they take, the last frame's times and
+    // the waits for frames.
+    DebugOverlay::Info info = PageInfo();
+    DebugOverlay::Animation animation;
+    animation.frame = 2;
+    animation.frame_count = 24;
+    animation.keep_all = true;
+    animation.bytes = 18 * kMegabyte;
+    animation.decoded = 24;
+    animation.decode_ms = 4.24;
+    animation.scale_ms = 1.06;
+    animation.waits = 2;
+    animation.waited_ms = 350.4;
+    info.animation = animation;
+    DebugOverlay overlay;
+    overlay.SetInfo(info);
+    QCOMPARE(overlay.GetLines().size(), 5);
+    QCOMPARE(overlay.GetLines().at(3), QStringLiteral("Animation 3 / 24  All kept 18.0 MB  Decode "
+                                                      "4.2 ms  Scale 1.1 ms  Waits 2 (350 ms)"));
+
+    // Its frames from the page cache, none decoded: no times.
+    animation.from_cache = true;
+    animation.decoded = 0;
+    animation.waits = 0;
+    animation.waited_ms = 0.0;
+    info.animation = animation;
+    overlay.SetInfo(info);
+    QCOMPARE(overlay.GetLines().at(3),
+             QStringLiteral("Animation 3 / 24  All kept 18.0 MB  From the cache  Waits 0 (0 ms)"));
+}
+
+void TestDebugOverlay::setInfo_animationDecodedWhilePlaying_saysSo()
+{
+    DebugOverlay::Info info = PageInfo();
+    DebugOverlay::Animation animation;
+    animation.frame = 0;
+    animation.frame_count = 300;
+    animation.keep_all = false;
+    animation.bytes = 512 * 1024;
+    animation.decoded = 1;
+    animation.decode_ms = 12.0;
+    info.animation = animation;
+    DebugOverlay overlay;
+    overlay.SetInfo(info);
+    QCOMPARE(overlay.GetLines().at(3),
+             QStringLiteral("Animation 1 / 300  Decoded while playing 0.5 MB  Decode 12.0 ms  "
+                            "Scale 0.0 ms  Waits 0 (0 ms)"));
 }
 
 void TestDebugOverlay::setInfo_failedPage_saysWhy()

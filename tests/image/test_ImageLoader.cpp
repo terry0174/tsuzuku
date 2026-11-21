@@ -53,6 +53,8 @@ private slots:
     void load_turnedJpegXl_reportsTheOrientationLibjxlApplied();
     void load_profile_reportsTheConversion();
     void load_withoutProfile_isSrgb();
+    void load_animation_saysHowItPlays_data();
+    void load_animation_saysHowItPlays();
     void load_colourSpace_saysWhereItComesFrom_data();
     void load_colourSpace_saysWhereItComesFrom();
     void load_anyImage_reportsHowLongItTook();
@@ -173,6 +175,44 @@ void TestImageLoader::load_withoutProfile_isSrgb()
     QCOMPARE(loaded->bit_depth, 8);
     QCOMPARE(loaded->frame_count, 1);
     QVERIFY(loaded->warnings.isEmpty());
+}
+
+void TestImageLoader::load_animation_saysHowItPlays_data()
+{
+    QTest::addColumn<TestAnimation>("animation");
+    const QList<TestAnimation> animations = LoadTestAnimations();
+    QVERIFY(animations.size() >= 10);
+    for (const TestAnimation& animation : animations) {
+        QTest::newRow(qPrintable(animation.image.file)) << animation;
+    }
+    // Not animations: none.
+    TestAnimation still;
+    still.image.file = QStringLiteral("jpeg/baseline.jpg");
+    QTest::newRow("still") << still;
+    TestAnimation one_frame;
+    one_frame.image.file = QStringLiteral("webp/animated-one-frame.webp");
+    QTest::newRow("animation of one frame") << one_frame;
+}
+
+void TestImageLoader::load_animation_saysHowItPlays()
+{
+    // With the first frame, its frames, how many times it plays and how long
+    // each frame is shown as the file says, for the image information
+    // (docs/milestones/M12-animation.md).
+    QFETCH(TestAnimation, animation);
+    const ImageLoader loader(*vfs_);
+    LoadError error;
+    const std::optional<LoadedImage> loaded =
+        loader.Load(TestImageVfsPath(animation.image.file), &error);
+    QVERIFY2(loaded.has_value(), qPrintable(error.message));
+    QList<int> delays;
+    for (const TestFrame& frame : animation.frames) {
+        delays << frame.delay_ms;
+    }
+    // The frames it plays: of a GIF cut short, the whole ones.
+    QCOMPARE(loaded->frame_count, std::max(static_cast<int>(delays.size()), 1));
+    QCOMPARE(loaded->plays, animation.plays);
+    QCOMPARE(loaded->delays_ms, delays);
 }
 
 void TestImageLoader::load_colourSpace_saysWhereItComesFrom_data()

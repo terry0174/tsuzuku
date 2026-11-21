@@ -55,17 +55,36 @@ Orientation OrientationOf(const JxlBasicInfo& basic)
     return value >= 1 && value <= 8 ? static_cast<Orientation>(value) : Orientation::Normal;
 }
 
-// The frames of an animation, counted from their headers: libjxl skips their
-// pixels when no image is asked for. A damaged file counts the frames before
-// the damage.
-int CountFrames(QByteArrayView data)
+// Ticks of an animation in milliseconds, rounded.
+int Milliseconds(const JxlAnimationHeader& animation, uint32_t ticks)
+{
+    if (animation.tps_numerator == 0) {
+        return 0;
+    }
+    return static_cast<int>(
+        std::lround(1000.0 * ticks * animation.tps_denominator / animation.tps_numerator));
+}
+
+// How long each frame of an animation is shown, in milliseconds, read from
+// their headers: libjxl skips their pixels when no image is asked for. A
+// damaged file gives the frames before the damage.
+QList<int> FrameDurations(QByteArrayView data, const JxlAnimationHeader& animation)
 {
     const JxlDecoderPtr decoder = MakeDecoder(data, JXL_DEC_FRAME, true);
-    int frames = 0;
+    QList<int> durations;
     while (decoder && JxlDecoderProcessInput(decoder.get()) == JXL_DEC_FRAME) {
-        ++frames;
+        JxlFrameHeader header{};
+        durations << (JxlDecoderGetFrameHeader(decoder.get(), &header) == JXL_DEC_SUCCESS
+                          ? Milliseconds(animation, header.duration)
+                          : 0);
     }
-    return std::max(frames, 1);
+    return durations;
+}
+
+// The frames of an animation, counted from their headers (FrameDurations()).
+int CountFrames(QByteArrayView data, const JxlAnimationHeader& animation)
+{
+    return std::max(static_cast<int>(FrameDurations(data, animation).size()), 1);
 }
 
 // Whether the colours are sRGB (or its grey), so that nothing needs converting.
@@ -193,7 +212,7 @@ public:
                 case JXL_DEC_FRAME: {
                     JxlFrameHeader header{};
                     if (JxlDecoderGetFrameHeader(decoder_.get(), &header) == JXL_DEC_SUCCESS) {
-                        frame.delay_ms = Milliseconds(header.duration);
+                        frame.delay_ms = Milliseconds(basic_.animation, header.duration);
                     }
                     break;
                 }
@@ -243,17 +262,6 @@ public:
     }
 
 private:
-    // Ticks of the animation in milliseconds, rounded.
-    int Milliseconds(uint32_t ticks) const
-    {
-        const JxlAnimationHeader& animation = basic_.animation;
-        if (animation.tps_numerator == 0) {
-            return 0;
-        }
-        return static_cast<int>(
-            std::lround(1000.0 * ticks * animation.tps_denominator / animation.tps_numerator));
-    }
-
     QByteArrayView data_;
     JxlDecoderPtr decoder_;
     // After the decoder, so that it goes first, once the decoder no longer
@@ -288,7 +296,7 @@ std::optional<ImageInfo> JpegXlDecoder::ReadInfo(QByteArrayView data, DecodeErro
     ImageInfo info;
     info.size = QSize(static_cast<int>(basic.xsize), static_cast<int>(basic.ysize));
     info.orientation = OrientationOf(basic);
-    info.frame_count = basic.have_animation != JXL_FALSE ? CountFrames(data) : 1;
+    info.frame_count = basic.have_animation != JXL_FALSE ? CountFrames(data, basic.animation) : 1;
     return info;
 }
 
@@ -363,7 +371,13 @@ std::optional<DecodedImage> JpegXlDecoder::Decode(QByteArrayView data, const Dec
         return std::nullopt;
     }
     if (basic.have_animation != JXL_FALSE) {
-        decoded.frame_count = CountFrames(data);  // the others: OpenFrames()
+        // The others: OpenFrames().
+        QList<int> durations = FrameDurations(data, basic.animation);
+        decoded.frame_count = std::max(static_cast<int>(durations.size()), 1);
+        if (decoded.frame_count > 1) {
+            decoded.plays = static_cast<int>(basic.animation.num_loops);
+            decoded.delays_ms = std::move(durations);
+        }
     }
     return decoded;
 }
@@ -411,7 +425,7 @@ std::unique_ptr<FrameReader> JpegXlDecoder::OpenFrames(QByteArrayView data,
     }
     ReadColors(decoder.get(), basic, &colors);
     return std::make_unique<JxlFrames>(data, std::move(decoder), std::move(runner), basic, colors,
-                                       CountFrames(data));
+                                       CountFrames(data, basic.animation));
 }
 
 }  // namespace tsuzuku

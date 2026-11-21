@@ -194,6 +194,20 @@ std::optional<DecodedImage> Convert(avifDecoder* decoder, DecodeError* error)
     return decoded;
 }
 
+// How many times an image sequence plays, 0 for forever: the file counts
+// the repeats after the first time; unknown is taken as forever.
+int AvifPlays(const avifDecoder* decoder)
+{
+    const int repeats = decoder->repetitionCount;
+    return repeats < 0 ? 0 : repeats + 1;
+}
+
+// A duration of the file, in seconds, in milliseconds (rounded).
+int Milliseconds(double seconds)
+{
+    return static_cast<int>(std::lround(seconds * 1000.0));
+}
+
 // The frames of an image sequence, each with its duration (rounded to the
 // millisecond).
 class AvifFrames : public FrameReader {
@@ -201,12 +215,7 @@ public:
     explicit AvifFrames(Decoder decoder) : decoder_(std::move(decoder)) {}
 
     int GetFrameCount() const override { return decoder_->imageCount; }
-    int GetPlays() const override
-    {
-        // The repeats after the first time; unknown taken as forever.
-        const int repeats = decoder_->repetitionCount;
-        return repeats < 0 ? 0 : repeats + 1;
-    }
+    int GetPlays() const override { return AvifPlays(decoder_.get()); }
 
     std::optional<DecodedFrame> Next(DecodeError* error) override
     {
@@ -224,7 +233,7 @@ public:
         }
         DecodedFrame frame;
         frame.image = std::move(*image);
-        frame.delay_ms = static_cast<int>(std::lround(decoder_->imageTiming.duration * 1000.0));
+        frame.delay_ms = Milliseconds(decoder_->imageTiming.duration);
         return frame;
     }
 
@@ -275,7 +284,20 @@ std::optional<DecodedImage> AvifDecoder::Decode(QByteArrayView data, const Decod
         FailWith(error, result, decoder.get());
         return std::nullopt;
     }
-    return Convert(decoder.get(), error);  // the first frame; the others: OpenFrames()
+    // The first frame; the others: OpenFrames().
+    std::optional<DecodedImage> decoded = Convert(decoder.get(), error);
+    if (decoded && decoded->frame_count > 1) {
+        decoded->plays = AvifPlays(decoder.get());
+        for (int i = 0; i < decoder->imageCount; ++i) {
+            avifImageTiming timing{};
+            decoded->delays_ms << (avifDecoderNthImageTiming(decoder.get(),
+                                                             static_cast<uint32_t>(i),
+                                                             &timing) == AVIF_RESULT_OK
+                                       ? Milliseconds(timing.duration)
+                                       : 0);
+        }
+    }
+    return decoded;
 }
 
 std::unique_ptr<FrameReader> AvifDecoder::OpenFrames(QByteArrayView data,

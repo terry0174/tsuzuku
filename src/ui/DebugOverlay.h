@@ -32,6 +32,19 @@ public:
         qint64 max_bytes = 0;
         int count = -1;  // the pages in it; less than 0 when not shown
     };
+    // The animation of the page (docs/milestones/M12-animation.md, 效能).
+    struct Animation {
+        int frame = 0;  // shown, from 0
+        int frame_count = 0;
+        bool keep_all = true;     // all its frames kept, or decoded while it plays
+        qint64 bytes = 0;         // what its frames take
+        bool from_cache = false;  // its frames came from the page cache
+        int decoded = 0;          // frames decoded since it was shown
+        double decode_ms = 0.0;   // the last frame's
+        double scale_ms = 0.0;
+        int waits = 0;  // times it waited for frames
+        double waited_ms = 0.0;
+    };
     // What it shows. Nothing without a name.
     struct Info {
         QString name;      // of the file
@@ -57,7 +70,8 @@ public:
         // From turning to the page to drawing it; unknown until it is drawn.
         std::optional<double> turn_ms;
         Source source = Source::Read;
-        int preload_pages = 0;  // on each side; 0 when the pages are not preloaded
+        std::optional<Animation> animation;  // none for other pages
+        int preload_pages = 0;               // on each side; 0 when the pages are not preloaded
         QList<PreloadSlot> preload;
         std::optional<CacheUsage> page_cache;
         std::optional<CacheUsage> thumbnail_cache;

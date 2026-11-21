@@ -93,6 +93,21 @@ struct Demuxer {
                                   : static_cast<int>(WebPDemuxGetI(demuxer, WEBP_FF_FRAME_COUNT));
     }
 
+    // How long each frame of an animation is shown, in milliseconds, as the
+    // file says (libwebp's animation decoder adds them up the same way).
+    QList<int> Durations() const
+    {
+        QList<int> durations;
+        WebPIterator frame;
+        if (demuxer != nullptr && WebPDemuxGetFrame(demuxer, 1, &frame)) {
+            do {
+                durations << frame.duration;
+            } while (WebPDemuxNextFrame(&frame));
+            WebPDemuxReleaseIterator(&frame);
+        }
+        return durations;
+    }
+
     WebPDemuxer* demuxer = nullptr;
 };
 
@@ -144,6 +159,10 @@ std::optional<DecodedImage> DecodeFirstFrame(QByteArrayView data, const DecodeOp
             // The others: AnimationDecoder (M12). Some tools write
             // animations of one frame.
             decoded.frame_count = std::max(static_cast<int>(info.frame_count), 1);
+            if (decoded.frame_count > 1) {
+                decoded.plays = static_cast<int>(info.loop_count);
+                decoded.delays_ms = Demuxer(data).Durations();
+            }
             result = decoded;
         }
     }

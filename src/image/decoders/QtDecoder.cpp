@@ -80,6 +80,14 @@ int BitDepthOf(QImage::Format format)
     }
 }
 
+// How many times a GIF animation plays, 0 for forever: its NETSCAPE2.0
+// extension counts the repeats after the first time; without it, the
+// animation plays once.
+int GifPlays(const GifStructure& gif)
+{
+    return !gif.loops ? 1 : *gif.loops == 0 ? 0 : *gif.loops + 1;
+}
+
 // The frames of a GIF animation as Qt's reader composes them on the screen
 // (the disposal methods, transparency). Qt decodes a frame cut short as far
 // as it goes without an error, so only the whole frames are read.
@@ -173,7 +181,8 @@ std::optional<ImageInfo> QtDecoder::ReadInfo(QByteArrayView data, DecodeError* e
     info.size = size;  // as stored: Qt turns TIFF images when reading them
     info.orientation = OrientationOf(reader.transformation());
     if (format_ == "gif") {
-        info.frame_count = std::max(ScanGif(data).frames, 1);
+        // The frames it plays: of a file cut short, the whole ones (M12).
+        info.frame_count = std::max(ScanGif(data).whole_frames, 1);
     }
     return info;
 }
@@ -226,7 +235,13 @@ std::optional<DecodedImage> QtDecoder::Decode(QByteArrayView data, const DecodeO
     if (format_ == "gif") {
         const GifStructure gif = ScanGif(data);
         truncated = gif.truncated;
-        decoded.frame_count = std::max(gif.frames, 1);  // the others: AnimationDecoder (M12)
+        // The frames it plays: of a file cut short, the whole ones. The
+        // others: AnimationDecoder (M12).
+        decoded.frame_count = std::max(gif.whole_frames, 1);
+        if (decoded.frame_count > 1) {
+            decoded.plays = GifPlays(gif);
+            decoded.delays_ms = gif.delays;
+        }
     } else if (format_ == "bmp") {
         const std::optional<qint64> end = BmpPixelsEnd(data);
         truncated = end.has_value() && data.size() < *end;
@@ -263,10 +278,7 @@ std::unique_ptr<FrameReader> QtDecoder::OpenFrames(QByteArrayView data,
         SetDecodeError(error, LoadError::Reason::Corrupt, QStringLiteral("no whole frame"));
         return nullptr;
     }
-    // The extension counts the repeats after the first time; without it the
-    // animation plays once.
-    const int plays = !gif.loops ? 1 : *gif.loops == 0 ? 0 : *gif.loops + 1;
-    return std::make_unique<GifFrames>(data, gif.delays, plays);
+    return std::make_unique<GifFrames>(data, gif.delays, GifPlays(gif));
 }
 
 }  // namespace tsuzuku

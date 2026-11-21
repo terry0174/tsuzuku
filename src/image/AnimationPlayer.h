@@ -123,8 +123,12 @@ public:
     bool IsFromCache() const { return from_cache_; }
     double GetDecodeMs() const { return decode_ms_; }  // the last frame's
     double GetScaleMs() const { return scale_ms_; }
-    int GetWaitCount() const { return waits_; }  // times frames were late
+    // While it played, the times frames were late and how long it waited for
+    // them (not the buffering before it starts).
+    int GetWaitCount() const { return waits_; }
     double GetWaitedMs() const { return waited_ms_; }
+    // Frames decoded since it was opened: none when all came from the cache.
+    int GetDecodedCount() const { return decoded_count_; }
 
     // For tests: the time from now(), in milliseconds, in place of the
     // steady clock; frames then advance by Advance() only, and the indicator
@@ -235,6 +239,7 @@ private:
     int step_to_ = -1;      // stepped to, until it is ready
     qint64 due_ms_ = -1;
     qint64 waiting_since_ = -1;
+    bool waiting_late_ = false;  // the wait is for frames that were late
     bool indicator_ = false;
     QTimer frame_timer_;
     QTimer indicator_timer_;
@@ -245,6 +250,11 @@ private:
     double scale_ms_ = 0.0;
     int waits_ = 0;
     double waited_ms_ = 0.0;
+    // For the log once it closes.
+    int decoded_count_ = 0;
+    double decode_total_ms_ = 0.0;
+    double decode_max_ms_ = 0.0;
+    double scale_total_ms_ = 0.0;
 };
 
 }  // namespace tsuzuku

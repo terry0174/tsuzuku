@@ -103,6 +103,8 @@ private slots:
     void close_framesDoNotFit_givesNothing();
     void open_keptFramesForTheTarget_playsWithoutReading();
     void open_keptFramesForAnotherTarget_decodesAgain();
+    void getDecodedCount_countsTheFramesDecodedSinceOpened();
+    void getWaitedMs_countsTheStallsOnly();
     void setTarget_framesFromThenOn_arePreparedForIt();
     void open_turnedTarget_framesAreTurned();
     void open_truncatedGif_playsTheWholeFrames();
@@ -515,6 +517,53 @@ void TestAnimationPlayer::open_keptFramesForAnotherTarget_decodesAgain()
     QVERIFY(!player->IsFromCache());
     QVERIFY(WaitPlaying(*player));
     QCOMPARE(player->GetShownFrame()->image.size(), QSize(32, 24));
+}
+
+void TestAnimationPlayer::getDecodedCount_countsTheFramesDecodedSinceOpened()
+{
+    // For the debug overlay: none when they came from the cache.
+    std::optional<KeptFrames> kept;
+    {
+        const auto first = MakePlayer();
+        first->Open(PathOf(QStringLiteral("animation.gif")), 5, kCanvas, AsDecoded());
+        QCOMPARE(first->GetDecodedCount(), 0);
+        QVERIFY(WaitPlaying(*first));
+        QVERIFY(WaitIdle());
+        QCOMPARE(first->GetDecodedCount(), 5);
+        kept = first->Close();
+        QCOMPARE(first->GetDecodedCount(), 0);
+    }
+    const auto player = MakePlayer();
+    player->Open(PathOf(QStringLiteral("animation.gif")), 5, kCanvas, AsDecoded(), kept);
+    QVERIFY(WaitIdle());
+    QCOMPARE(player->GetDecodedCount(), 0);
+}
+
+void TestAnimationPlayer::getWaitedMs_countsTheStallsOnly()
+{
+    // For the debug overlay, the waits are those while it plays, frames late,
+    // as their count is: not the buffering before it starts.
+    const auto player = MakePlayer();
+    {
+        const DecodeGate gate(*scheduler_);
+        player->Open(PathOf(QStringLiteral("animation.gif")), 5, kCanvas, AsDecoded());
+        now_ = 300;
+        player->Advance();
+    }
+    QVERIFY(WaitPlaying(*player));
+    QCOMPARE(player->GetWaitCount(), 0);
+    QCOMPARE(player->GetWaitedMs(), 0.0);
+    {
+        const DecodeGate gate(*scheduler_);
+        player->SetTarget(ScaledTo(QSize(32, 24)));
+        now_ = player->GetDueMs();
+        player->Advance();
+        QCOMPARE(player->GetWaitCount(), 1);
+        now_ += 250;
+        player->Advance();
+    }
+    QVERIFY(WaitPlaying(*player));
+    QCOMPARE(player->GetWaitedMs(), 250.0);
 }
 
 void TestAnimationPlayer::setTarget_framesFromThenOn_arePreparedForIt()

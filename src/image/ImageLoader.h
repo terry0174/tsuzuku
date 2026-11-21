@@ -28,7 +28,11 @@ struct LoadedImage {
     QSize stored_size;                              // as in the file, before the orientation
     Orientation orientation = Orientation::Normal;  // the file's orientation, now applied
     int bit_depth = 8;                              // of each channel in the file
-    int frame_count = 1;           // more than 1 for animations: image is the first frame
+    int frame_count = 1;  // more than 1 for animations: image is the first frame
+    // Of an animation, as the file says: how many times it plays (0 for
+    // forever) and how long each frame is shown (DecodedImage).
+    int plays = 0;
+    QList<int> delays_ms;
     QString color_space;           // the colours of the file, e.g. "sRGB" or "Display P3"
     bool color_converted = false;  // converted from color_space to sRGB
     // Where color_space comes from: an ICC profile in the file; what the
