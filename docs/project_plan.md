@@ -522,7 +522,8 @@ tsuzuku/
 │   │   ├── PageGeometry.h/cpp            # 預覽模式的頁面大小與位置：顯示方式、縮放的級距、旋轉、捲動，以實體像素計算
 │   │   ├── PagePairing.h/cpp             # 雙頁配對規則（預覽模式）
 │   │   ├── KeyboardShortcutManager.h/cpp # 快速鍵管理（QAction／QKeySequence）
-│   │   └── KeyAction.h/cpp               # 快速鍵動作與情境列舉，以及在設定檔中的名稱
+│   │   ├── KeyAction.h/cpp               # 快速鍵動作與情境列舉，以及在設定檔中的名稱
+│   │   └── AnimationSpeed.h              # 動畫的播放速度：選項與加快、減慢（M12）
 │   ├── diagnostics/                      # 錯誤處理與診斷
 │   │   ├── EnvironmentInfo.h/cpp         # Qt 與各函式庫的版本、可讀取的格式
 │   │   ├── LogCategories.h/cpp           # 日誌分類（tsuzuku.app、tsuzuku.vfs 等）
@@ -558,17 +559,20 @@ tsuzuku/
 │   │   │   ├── JpegDecoder.h/cpp         # libjpeg-turbo（TurboJPEG）
 │   │   │   ├── PngDecoder.h/cpp          # libpng
 │   │   │   ├── WebpDecoder.h/cpp         # libwebp（含動畫）
-│   │   │   ├── AvifDecoder.h/cpp         # libavif + dav1d
-│   │   │   ├── JpegXlDecoder.h/cpp       # libjxl
-│   │   │   ├── QtDecoder.h/cpp           # QImageReader（GIF、BMP、TIFF）
-│   │   │   └── FileStructure.h/cpp       # Qt 不回報的事：GIF、BMP 是否被截斷，TIFF 的頁數
+│   │   │   ├── AvifDecoder.h/cpp         # libavif + dav1d（含影像序列）
+│   │   │   ├── JpegXlDecoder.h/cpp       # libjxl（含動畫）
+│   │   │   ├── QtDecoder.h/cpp           # QImageReader（GIF、BMP、TIFF；GIF 的動畫）
+│   │   │   └── FileStructure.h/cpp       # Qt 不回報的事：GIF、BMP 是否被截斷，TIFF 的頁數；GIF 完整的影格、每一格的時間與循環次數
 │   │   ├── Orientation.h/cpp             # EXIF 方向的解析與套用
 │   │   ├── ColorManagement.h/cpp         # ICC 色彩描述檔轉 sRGB（QColorSpace）
 │   │   ├── Resampler.h/cpp               # 縮放：Qt 的最近鄰與平滑縮放、stb_image_resize2 的雙三次與 Lanczos（可以只縮放一部分、分給多個執行緒）
 │   │   ├── StbImageResize.cpp            # stb_image_resize2 的實作（只在這裡編譯一次）
 │   │   ├── ImageCache.h/cpp              # 圖片快取
 │   │   ├── ThumbnailService.h/cpp        # 縮圖：排程、記憶體中的快取、資料夾封面、錯誤清單的背景檢查
-│   │   └── PageLoader.h/cpp              # 預覽模式的頁面：在背景讀取、解碼並以內插演算法縮放到畫面上的大小（放大超過畫面時只縮放看得到的部分）
+│   │   ├── PageLoader.h/cpp              # 預覽模式的頁面：在背景讀取、解碼並以內插演算法縮放到畫面上的大小（放大超過畫面時只縮放看得到的部分）
+│   │   ├── AnimationDecoder.h/cpp        # 動畫的影格：逐格解碼，與第一格一樣轉 sRGB、轉正（M12）
+│   │   ├── AnimationFrames.h             # 動畫影格的目標大小、準備好的影格、留在頁面快取的影格（M12）
+│   │   └── AnimationPlayer.h/cpp         # 動畫的播放：在背景逐格解碼並縮放、緩衝、依顯示時間換格、播放速度（M12）
 │   ├── library/                          # 書架、書籤與閱讀歷史
 │   │   ├── Library.h/cpp                 # 書架（收藏清單）
 │   │   ├── Manga.h/cpp                   # 書架中的漫畫項目
@@ -584,8 +588,10 @@ tsuzuku/
 │   │   ├── Theme.h/cpp                   # 色票（VS Code 的 Dark Modern、Light Modern）、調色盤與樣式表
 │   │   ├── ErrorText.h/cpp               # 讀取失敗的原因（翻譯過的文字）：縮圖的提示、錯誤佔位畫面與錯誤清單共用
 │   │   ├── InterpolationText.h/cpp       # 內插演算法的名稱與速度、品質的標註：選單、設定與提示共用
+│   │   ├── AnimationText.h               # 播放速度的文字（例如 1.5×）：選單、設定、提示與狀態列共用（M12）
 │   │   ├── PreviewPanel.h/cpp            # 預覽模式面板：繪製、翻頁、平移與縮放、滑鼠與快速鍵、錯誤佔位畫面；提示的內容（由主視窗以 toast 顯示）
 │   │   ├── ToastStack.h/cpp              # 右下角的提示（toast）：疊起來、相同的不重複、點一下移除
+│   │   ├── BufferingIndicator.h/cpp      # 動畫緩衝時，檢視區左下角的載入中圖樣（M12）
 │   │   ├── PageSlider.h/cpp              # 預覽模式的頁面滑桿（點一下跳到那裡、拖曳或以鍵盤操作時只更新頁碼）
 │   │   ├── PageSliderPreview.h/cpp       # 跳頁時的縮圖（拖曳或以鍵盤操作頁面滑桿；向 ThumbnailService 要）
 │   │   ├── ElidedLabel.h/cpp             # 太長時在中間以「…」省略的標籤（狀態列的檔名）
@@ -625,7 +631,7 @@ tsuzuku/
 │   └── images/                           # 測試圖片集（各格式、特殊情況與損毀檔案，含參考圖與 manifest.json）
 ├── tools/                                # 工具（CMake 選項 TSUZUKU_BUILD_TOOLS）
 │   ├── decode-check/                     # 解碼檢查工具 tsuzuku-decode-check
-│   └── make-test-images/                 # 產生測試圖片集（開發用）
+│   └── make-test-images/                 # 產生測試圖片集（開發用）；驗收與量測用的動畫（M12）
 ├── fuzz/                                 # 模糊測試（libFuzzer：格式判斷、EXIF 與檔案結構、各解碼器；之後加上壓縮檔讀取）
 ├── third_party/                          # 直接放進專案的函式庫：stb_image_resize2（標頭檔、授權與來源說明，M11）
 ├── docs/                                 # 文件
@@ -988,6 +994,8 @@ struct DecodedImage {
     bool srgb = false;               // 解碼器已輸出 sRGB（libjxl），不再轉換
     int bit_depth = 8;               // 檔案中每個色版的位元數
     int frame_count = 1;             // 動畫的影格數；這裡只解第一格（M12 起其餘由 AnimationDecoder 解碼）
+    int plays = 0;                   // 動畫依檔案播放幾次，0 為一直循環（圖片資訊，M12）
+    QList<int> delays_ms;            // 動畫每一格的顯示時間（圖片資訊，M12）
     QStringList warnings;            // 例如被截斷的檔案只解出部分內容
 };
 
@@ -1863,6 +1871,7 @@ signals:
 
 **圖片資訊**（M10）：
 - 顯示檔案路徑、大小、實際格式（以及是否與副檔名一致）、尺寸、色彩空間、位元深度、ICC 設定檔、EXIF 方向、使用的解碼器與解碼耗時；可以複製
+- 動畫加上影格數、依檔案的播放次數與 1× 時一輪的時間（M12）
 - 不擋住主視窗的對話框（Ctrl+I），跟著目前的圖片（縮圖模式的目前項目、預覽模式的頁面）；在背景以完整的大小重新讀取與解碼，兩個模式的內容一致
 
 **環境資訊**（「關於」與診斷資訊）：
@@ -1877,7 +1886,8 @@ signals:
 
 **效能診斷**：
 - 每頁記錄讀取、解碼、縮放的耗時與快取是否命中，寫入除錯等級的日誌；縮放註明內插演算法與縮放的範圍（M11）。翻頁延遲（從翻頁到新的一頁畫好）也是，例如 `Page shown in 3.6 ms (cache): <路徑>`
-- 可開啟除錯覆蓋層（F12，`diagnostics.show_debug_overlay`），在預覽區的左上角即時顯示這些數據，以及前後頁的預載狀態、頁面快取與縮圖快取的用量（M8）。縮放寫出演算法，例如「縮放（Lanczos）12.3 ms」，「自動」寫出它選的演算法，只縮放看得到的部分時加上那部分的大小（M11）。動畫加上影格、保留的方式與記憶體、緩衝的次數（M12）
+- 動畫開始時記錄影格數與影格保留的方式（全部保留與記憶體，或邊播邊解碼），停止時記錄解碼了幾格、平均與最長的解碼時間、平均的縮放時間、等待的次數與時間（M12）
+- 可開啟除錯覆蓋層（F12，`diagnostics.show_debug_overlay`），在預覽區的左上角即時顯示這些數據，以及前後頁的預載狀態、頁面快取與縮圖快取的用量（M8）。縮放寫出演算法，例如「縮放（Lanczos）12.3 ms」，「自動」寫出它選的演算法，只縮放看得到的部分時加上那部分的大小（M11）。動畫加上一列：第幾格、保留的方式與記憶體、是否來自快取、最近一格的解碼與縮放時間、播放中等待的次數與時間（M12）
 - 用於和 MangaMeeyaCE、Honeyview 的效能比較（見「成功指標」）
 
 **當機處理**：
@@ -2135,7 +2145,7 @@ class TaskScheduler {
 11. 大量項目（10,000 個以上）的效能驗證
 12. 實作檔案選取與互動、排序切換，以及檔案操作（在檔案總管中顯示、複製圖片到剪貼簿、以外部程式開啟、刪除：預設移到資源回收筒、重新命名）
 13. 將快速鍵系統整合到縮圖模式
-14. 解碼檢查工具（命令列）：解碼一個資料夾內的所有圖片，列出格式、解碼器、尺寸、耗時與錯誤，並可把解碼結果存成 PNG。用來檢查實際收藏的相容性，以及更新 vcpkg baseline 後比對解碼結果。之後加上：以縮圖（M5）、預覽模式的頁面（M8，`--page`）的方式解碼，以及頁面的內插演算法（M11，`--interpolation`），比較速度與畫質
+14. 解碼檢查工具（命令列）：解碼一個資料夾內的所有圖片，列出格式、解碼器、尺寸、耗時與錯誤，並可把解碼結果存成 PNG。用來檢查實際收藏的相容性，以及更新 vcpkg baseline 後比對解碼結果。之後加上：以縮圖（M5）、預覽模式的頁面（M8，`--page`）的方式解碼，以及頁面的內插演算法（M11，`--interpolation`），比較速度與畫質；動畫的每一格（M12，`--frames`）
 15. 檔案管理：複製、剪下、貼上檔案與資料夾，以及重新命名、刪除、複製、剪下、貼上的復原（M6.5）
 
 **交付項目**：
@@ -2503,13 +2513,16 @@ class TaskScheduler {
 
 ---
 
-**文件版本**：2.49
+**文件版本**：2.50
 **最後更新**：2026-11-21
 **狀態**：第三階段開發中，進度見 [roadmap.md](roadmap.md)
 
 **更新說明**：
 
-**v2.49（本次更新）**：
+**v2.50（本次更新）**：
+- 依 M12 的實作更新：目錄樹（`AnimationSpeed`、`AnimationDecoder`、`AnimationFrames`、`AnimationPlayer`、`AnimationText`、`BufferingIndicator`，各解碼器的動畫）；解碼結果的播放次數與每一格的時間；圖片資訊的播放次數與一輪的時間；動畫的日誌與除錯覆蓋層；解碼檢查工具的 `--frames`
+
+**v2.49**：
 - M12 規劃（負責人確認）：動畫加上 AVIF 影像序列、JPEG XL（APNG 只顯示第一格）；播放的規則（自動播放、循環播放不理會檔案中的次數、0 ms 以 100 ms 播放）；控制項維持 M7 暫定的位置；快速鍵 P、.、,；播放速度（]、[，設定 `animation_speed`）與緩衝（負責人提出）；影格放在頁面快取中，與頁面共用上限，並保留最近看過的動畫（負責人決定）
 
 **v2.48**：
