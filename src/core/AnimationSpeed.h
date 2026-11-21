@@ -7,8 +7,10 @@
 namespace tsuzuku {
 
 // The playback speeds of animations (docs/milestones/M12-animation.md, 播放速度):
-// viewer.preview_mode.animation_speed, ] and [, the menu.
-inline constexpr std::array<double, 7> kAnimationSpeeds{0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 4.0};
+// viewer.preview_mode.animation_speed, ] and [, the menu. From 0.25 to 2.5, a
+// quarter apart (M12-01).
+inline constexpr std::array<double, 10> kAnimationSpeeds{0.25, 0.5,  0.75, 1.0,  1.25,
+                                                         1.5,  1.75, 2.0,  2.25, 2.5};
 
 // The speed steps speeds faster than speed, or slower when steps is negative,
 // staying at the ends; from a speed between two, the next one up or down.

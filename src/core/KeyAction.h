@@ -59,12 +59,13 @@ enum class KeyAction {
     SwitchInterpolation,
     ToggleControlBars,  // the auto-hidden bars over the page (Tab)
     // The animation of the page (M12): play or pause, a frame on or back,
-    // faster or slower.
+    // faster, slower or back to 1x (M12-01).
     ToggleAnimation,
     NextFrame,
     PreviousFrame,
     SpeedUpAnimation,
     SlowDownAnimation,
+    ResetAnimationSpeed,
 
     // Thumbnail mode
     SelectNext,

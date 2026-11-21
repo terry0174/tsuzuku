@@ -246,7 +246,8 @@ void TestSettingsDialog::shortcuts_list_hasTheActionsThatWorkNow()
                                    "Next Frame of the Animation",
                                    "Previous Frame of the Animation",
                                    "Play the Animation Faster",
-                                   "Play the Animation Slower"}));
+                                   "Play the Animation Slower",
+                                   "Reset the Playback Speed"}));
     QCOMPARE(ShortcutItem(dialog, QStringLiteral("Next Page"))->text(1),
              Native(QKeySequence(Qt::Key_Right)));
     QCOMPARE(ShortcutItem(dialog, QStringLiteral("First Page"))->text(1),
@@ -267,6 +268,8 @@ void TestSettingsDialog::shortcuts_list_hasTheActionsThatWorkNow()
              Native(QKeySequence(Qt::Key_BracketRight)));
     QCOMPARE(ShortcutItem(dialog, QStringLiteral("Play the Animation Slower"))->text(1),
              Native(QKeySequence(Qt::Key_BracketLeft)));
+    QCOMPARE(ShortcutItem(dialog, QStringLiteral("Reset the Playback Speed"))->text(1),
+             Native(QKeySequence(Qt::Key_Backslash)));  // M12-01
     // Those of later milestones are not listed yet.
     QVERIFY(ShortcutItem(dialog, QStringLiteral("Double Page")) == nullptr);
 }
@@ -640,10 +643,11 @@ void TestSettingsDialog::preview_animation_isBelowTheInterpolationAndApplied()
     QComboBox* speed = Find<QComboBox>(dialog, "animationSpeedCombo");
     QVERIFY(autoplay->isChecked());
     QVERIFY(!loop->isChecked());
-    QCOMPARE(speed->count(), 7);
+    QCOMPARE(speed->count(), 10);  // a quarter apart (M12-01)
     QCOMPARE(speed->itemText(0), QStringLiteral("0.25×"));
     QCOMPARE(speed->itemText(3), QStringLiteral("1\u00D7"));
-    QCOMPARE(speed->itemText(6), QStringLiteral("4\u00D7"));
+    QCOMPARE(speed->itemText(4), QStringLiteral("1.25\u00D7"));
+    QCOMPARE(speed->itemText(9), QStringLiteral("2.5\u00D7"));
     QCOMPARE(speed->currentData().toDouble(), 1.5);
     // Below the interpolation and its note, in one row; the speed below.
     auto* form = speed->parentWidget()->findChild<QFormLayout*>();
@@ -668,8 +672,8 @@ void TestSettingsDialog::preview_animation_isBelowTheInterpolationAndApplied()
     QVERIFY(!settings_->GetPreviewAnimationAutoplay());
     loop->setChecked(true);
     QVERIFY(settings_->GetPreviewAnimationLoop());
-    speed->setCurrentIndex(speed->findData(4.0));
-    QCOMPARE(settings_->GetPreviewAnimationSpeed(), 4.0);
+    speed->setCurrentIndex(speed->findData(2.5));
+    QCOMPARE(settings_->GetPreviewAnimationSpeed(), 2.5);
     QCOMPARE(changed.count(), 3);
 }
 

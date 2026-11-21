@@ -298,6 +298,7 @@ private slots:
     void keyP_playsAndPausesAndTheItemSaysWhich();
     void keyPeriodAndComma_stepAFrameAndSayWhich();
     void keyBrackets_changeTheSpeedAndSayIt();
+    void keyBackslash_resetsTheSpeedAndSaysIt();
     void animationSpeedActions_followAndSetTheSpeed();
     void animationAutoplayAndLoopActions_followAndSetThePlayer();
     void debugOverlay_animation_showsItsLine();
@@ -3039,32 +3040,58 @@ void TestPreviewPanel::keyBrackets_changeTheSpeedAndSayIt()
     QVERIFY(panel);
     KeyboardShortcutManager shortcuts;
     panel->SetShortcuts(shortcuts);
-    panel->SetAnimationSpeed(1.5);
+    panel->SetAnimationSpeed(1.75);
     QVERIFY(ShowAndWait(*panel, PathIn(kAnimations, QStringLiteral("001.gif"))));
     QVERIFY(Focus(*panel));
     QSignalSpy notices(panel.get(), &PreviewPanel::NoticeShown);
     QSignalSpy saved(panel.get(), &PreviewPanel::AnimationSettingsChanged);
-    QTest::keyClick(panel.get(), Qt::Key_BracketRight);
+    QTest::keyClick(panel.get(), Qt::Key_BracketRight);  // a quarter faster (M12-01)
     QCOMPARE(panel->GetAnimation().GetSpeed(), 2.0);
     QCOMPARE(notices.last().first().toString(), QStringLiteral("Playback speed: 2\u00D7"));
     QCOMPARE(saved.count(), 1);
     QTest::keyClick(panel.get(), Qt::Key_BracketRight);
-    QCOMPARE(panel->GetAnimation().GetSpeed(), 4.0);
+    QTest::keyClick(panel.get(), Qt::Key_BracketRight);
+    QCOMPARE(panel->GetAnimation().GetSpeed(), 2.5);
     QVERIFY(!panel->GetAction(KeyAction::SpeedUpAnimation)->isEnabled());
     QTest::keyClick(panel.get(), Qt::Key_BracketRight);  // the fastest already
-    QCOMPARE(panel->GetAnimation().GetSpeed(), 4.0);
-    QCOMPARE(saved.count(), 2);
-    QTest::keyClick(panel.get(), Qt::Key_BracketLeft);
-    QCOMPARE(panel->GetAnimation().GetSpeed(), 2.0);
-    QVERIFY(panel->GetAction(KeyAction::SpeedUpAnimation)->isEnabled());
+    QCOMPARE(panel->GetAnimation().GetSpeed(), 2.5);
     QCOMPARE(saved.count(), 3);
+    QTest::keyClick(panel.get(), Qt::Key_BracketLeft);
+    QCOMPARE(panel->GetAnimation().GetSpeed(), 2.25);
+    QVERIFY(panel->GetAction(KeyAction::SpeedUpAnimation)->isEnabled());
+    QCOMPARE(saved.count(), 4);
 
     panel->SetAnimationSpeed(0.5);  // the settings: neither said nor saved
-    QCOMPARE(saved.count(), 3);
+    QCOMPARE(saved.count(), 4);
     QTest::keyClick(panel.get(), Qt::Key_BracketLeft);
     QTest::keyClick(panel.get(), Qt::Key_BracketLeft);
     QCOMPARE(panel->GetAnimation().GetSpeed(), 0.25);
     QVERIFY(!panel->GetAction(KeyAction::SlowDownAnimation)->isEnabled());
+}
+
+void TestPreviewPanel::keyBackslash_resetsTheSpeedAndSaysIt()
+{
+    // M12-01: \ goes back to 1x, said and told to the window as the other
+    // speeds; grey at 1x already.
+    QVERIFY(NavigateAndWait(kAnimations));
+    const auto panel = MakePanel(QSize(64, 48));
+    QVERIFY(panel);
+    KeyboardShortcutManager shortcuts;
+    panel->SetShortcuts(shortcuts);
+    QAction* reset = panel->GetAction(KeyAction::ResetAnimationSpeed);
+    QCOMPARE(reset->text(), QStringLiteral("Rese&t Speed"));
+    QVERIFY(!reset->isEnabled());  // 1x
+    panel->SetAnimationSpeed(2.25);
+    QVERIFY(reset->isEnabled());
+    QVERIFY(ShowAndWait(*panel, PathIn(kAnimations, QStringLiteral("001.gif"))));
+    QVERIFY(Focus(*panel));
+    QSignalSpy notices(panel.get(), &PreviewPanel::NoticeShown);
+    QSignalSpy saved(panel.get(), &PreviewPanel::AnimationSettingsChanged);
+    QTest::keyClick(panel.get(), Qt::Key_Backslash);
+    QCOMPARE(panel->GetAnimation().GetSpeed(), 1.0);
+    QCOMPARE(notices.last().first().toString(), QStringLiteral("Playback speed: 1\u00D7"));
+    QCOMPARE(saved.count(), 1);
+    QVERIFY(!reset->isEnabled());
 }
 
 void TestPreviewPanel::animationSpeedActions_followAndSetTheSpeed()
@@ -3077,21 +3104,22 @@ void TestPreviewPanel::animationSpeedActions_followAndSetTheSpeed()
     KeyboardShortcutManager shortcuts;
     panel->SetShortcuts(shortcuts);
     const QList<QAction*> speeds = panel->GetAnimationSpeedActions();
-    QCOMPARE(speeds.size(), 7);
+    QCOMPARE(speeds.size(), 10);  // 0.25x to 2.5x (M12-01)
     QCOMPARE(speeds.at(3)->text(), QStringLiteral("1\u00D7"));
-    QCOMPARE(speeds.at(6)->text(), QStringLiteral("4\u00D7"));
+    QCOMPARE(speeds.at(4)->text(), QStringLiteral("1.25\u00D7"));
+    QCOMPARE(speeds.at(9)->text(), QStringLiteral("2.5\u00D7"));
     QVERIFY(speeds.at(3)->isChecked());
     QSignalSpy notices(panel.get(), &PreviewPanel::NoticeShown);
     QSignalSpy saved(panel.get(), &PreviewPanel::AnimationSettingsChanged);
     panel->SetAnimationSpeed(2.0);
-    QVERIFY(speeds.at(5)->isChecked());
+    QVERIFY(speeds.at(7)->isChecked());
     QVERIFY(!speeds.at(3)->isChecked());
     QVERIFY(notices.isEmpty());
     QVERIFY(saved.isEmpty());
-    speeds.at(6)->trigger();
-    QCOMPARE(panel->GetAnimation().GetSpeed(), 4.0);
-    QVERIFY(speeds.at(6)->isChecked());
-    QCOMPARE(notices.last().first().toString(), QStringLiteral("Playback speed: 4\u00D7"));
+    speeds.at(9)->trigger();
+    QCOMPARE(panel->GetAnimation().GetSpeed(), 2.5);
+    QVERIFY(speeds.at(9)->isChecked());
+    QCOMPARE(notices.last().first().toString(), QStringLiteral("Playback speed: 2.5\u00D7"));
     QCOMPARE(saved.count(), 1);
 }
 

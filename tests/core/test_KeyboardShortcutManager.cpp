@@ -96,8 +96,8 @@ void TestKeyboardShortcutManager::defaults_noSettings_followProjectPlan()
     // M10-03: the new folder (Ctrl+Shift+N) too.
     QCOMPARE(manager.GetAllShortcuts(KeyContext::Global).size(), std::size_t{25});
     // M7 (project_plan v2.26): Space, Shift+Space, Down, Up and Tab too; M12
-    // the five of the animations.
-    QCOMPARE(manager.GetAllShortcuts(KeyContext::PreviewMode).size(), std::size_t{27});
+    // the six of the animations.
+    QCOMPARE(manager.GetAllShortcuts(KeyContext::PreviewMode).size(), std::size_t{28});
     QCOMPARE(manager.GetAllShortcuts(KeyContext::ThumbnailMode).size(), std::size_t{10});
     QCOMPARE(manager.GetAllShortcuts(KeyContext::ReadingMode).size(), std::size_t{10});
 }
@@ -115,14 +115,17 @@ void TestKeyboardShortcutManager::defaults_animation_playStepAndSpeed()
     QCOMPARE(shortcut(KeyAction::PreviousFrame), QKeySequence(Qt::Key_Comma));
     QCOMPARE(shortcut(KeyAction::SpeedUpAnimation), QKeySequence(Qt::Key_BracketRight));
     QCOMPARE(shortcut(KeyAction::SlowDownAnimation), QKeySequence(Qt::Key_BracketLeft));
-    for (const KeyAction action :
-         {KeyAction::ToggleAnimation, KeyAction::NextFrame, KeyAction::PreviousFrame,
-          KeyAction::SpeedUpAnimation, KeyAction::SlowDownAnimation}) {
+    QCOMPARE(shortcut(KeyAction::ResetAnimationSpeed), QKeySequence(Qt::Key_Backslash));  // M12-01
+    for (const KeyAction action : {KeyAction::ToggleAnimation, KeyAction::NextFrame,
+                                   KeyAction::PreviousFrame, KeyAction::SpeedUpAnimation,
+                                   KeyAction::SlowDownAnimation, KeyAction::ResetAnimationSpeed}) {
         QCOMPARE(manager.GetConflicts(KeyContext::PreviewMode, shortcut(action), action).size(), 0);
     }
     QCOMPARE(KeyActionName(KeyAction::ToggleAnimation), QStringLiteral("toggle_animation"));
     QCOMPARE(KeyActionName(KeyAction::SpeedUpAnimation), QStringLiteral("speed_up_animation"));
     QCOMPARE(KeyActionFromName(QStringLiteral("previous_frame")), KeyAction::PreviousFrame);
+    QCOMPARE(KeyActionName(KeyAction::ResetAnimationSpeed),
+             QStringLiteral("reset_animation_speed"));
 }
 
 void TestKeyboardShortcutManager::defaults_newFolder_followsExplorer()

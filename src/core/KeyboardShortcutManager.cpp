@@ -71,6 +71,7 @@ constexpr DefaultShortcut kDefaults[] = {
     {KeyContext::PreviewMode, KeyAction::PreviousFrame, ","},
     {KeyContext::PreviewMode, KeyAction::SpeedUpAnimation, "]"},
     {KeyContext::PreviewMode, KeyAction::SlowDownAnimation, "["},
+    {KeyContext::PreviewMode, KeyAction::ResetAnimationSpeed, "\\"},  // next to ] (M12-01)
 
     {KeyContext::ThumbnailMode, KeyAction::SelectNext, "Right"},
     {KeyContext::ThumbnailMode, KeyAction::SelectPrevious, "Left"},

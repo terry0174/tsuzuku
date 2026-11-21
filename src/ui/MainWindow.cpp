@@ -855,6 +855,7 @@ void MainWindow::CreateMenus()
     animation_menu->addSeparator();
     animation_menu->addAction(preview_->GetAction(KeyAction::SpeedUpAnimation));
     animation_menu->addAction(preview_->GetAction(KeyAction::SlowDownAnimation));
+    animation_menu->addAction(preview_->GetAction(KeyAction::ResetAnimationSpeed));
     QMenu* speed_menu = animation_menu->addMenu(tr("Playback &Speed"));
     speed_menu->setObjectName(QStringLiteral("menuAnimationSpeed"));
     speed_menu->addActions(preview_->GetAnimationSpeedActions());

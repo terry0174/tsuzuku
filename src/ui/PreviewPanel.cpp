@@ -179,6 +179,7 @@ void PreviewPanel::SetShortcuts(KeyboardShortcutManager& shortcuts)
     make(KeyAction::PreviousFrame, &PreviewPanel::PreviousAnimationFrame);
     make(KeyAction::SpeedUpAnimation, [this] { ChangeAnimationSpeed(1); });
     make(KeyAction::SlowDownAnimation, [this] { ChangeAnimationSpeed(-1); });
+    make(KeyAction::ResetAnimationSpeed, [this] { ChooseAnimationSpeed(1.0); });
     // The play button's tooltip has the key.
     connect(&shortcuts, &KeyboardShortcutManager::ShortcutChanged, this,
             [this](KeyContext context, KeyAction action) {
@@ -205,6 +206,7 @@ void PreviewPanel::SetShortcuts(KeyboardShortcutManager& shortcuts)
     GetAction(KeyAction::PreviousFrame)->setText(tr("P&revious Frame"));
     GetAction(KeyAction::SpeedUpAnimation)->setText(tr("&Faster"));
     GetAction(KeyAction::SlowDownAnimation)->setText(tr("S&lower"));
+    GetAction(KeyAction::ResetAnimationSpeed)->setText(tr("Rese&t Speed"));
     display_modes_ = new QActionGroup(this);
     const auto mode = [this](DisplayMode display_mode, QAction* action, const QString& text) {
         action->setText(text);
@@ -358,6 +360,7 @@ void PreviewPanel::UpdateAnimationActions()
         const double speed = player_.GetSpeed();
         GetAction(KeyAction::SpeedUpAnimation)->setEnabled(speed < kAnimationSpeeds.back());
         GetAction(KeyAction::SlowDownAnimation)->setEnabled(speed > kAnimationSpeeds.front());
+        GetAction(KeyAction::ResetAnimationSpeed)->setEnabled(!qFuzzyCompare(speed, 1.0));
     }
     for (QAction* action : GetAnimationSpeedActions()) {
         action->setChecked(qFuzzyCompare(action->data().toDouble(), player_.GetSpeed()));

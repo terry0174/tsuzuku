@@ -2521,12 +2521,14 @@ void TestMainWindow::menus_previewMode_showItsItemsOnly()
         ShownItems(Menu(window, "menuAnimation")),
         (QStringList{"action_preview_mode_toggle_animation", "action_preview_mode_next_frame",
                      "action_preview_mode_previous_frame", "action_preview_mode_speed_up_animation",
-                     "action_preview_mode_slow_down_animation", "menuAnimationSpeed",
+                     "action_preview_mode_slow_down_animation",
+                     "action_preview_mode_reset_animation_speed", "menuAnimationSpeed",
                      "actionAnimationAutoplay", "actionAnimationLoop"}));
     QCOMPARE(ShownItems(Menu(window, "menuAnimationSpeed")),
              (QStringList{"actionAnimationSpeed0", "actionAnimationSpeed1", "actionAnimationSpeed2",
                           "actionAnimationSpeed3", "actionAnimationSpeed4", "actionAnimationSpeed5",
-                          "actionAnimationSpeed6"}));
+                          "actionAnimationSpeed6", "actionAnimationSpeed7", "actionAnimationSpeed8",
+                          "actionAnimationSpeed9"}));
     QVERIFY(!Action(window, "action_preview_mode_toggle_animation")->isEnabled());
     QCOMPARE(Menu(window, "menuAnimation")->title(), QStringLiteral("&Animation"));
     // docs/milestones/M11-interpolation.md, 圖 1.
@@ -2681,7 +2683,7 @@ void TestMainWindow::animation_page_showsItsControlsInTheBars()
     QCOMPARE(button->toolTip(), QStringLiteral("Play (P)"));
     const int shown = Preview(window)->GetAnimation().GetFrameIndex() + 1;
     QCOMPARE(frame->text(), QStringLiteral("%1 / 5").arg(shown));
-    Action(window, "actionAnimationSpeed5")->trigger();
+    Action(window, "actionAnimationSpeed7")->trigger();  // 2x
     QCOMPARE(frame->text(), QStringLiteral("%1 / 5 (2\u00D7)").arg(shown));
     QTest::keyClick(Preview(window), Qt::Key_Period);
     QTRY_COMPARE(frame->text(), QStringLiteral("%1 / 5 (2\u00D7)").arg(shown % 5 + 1));
@@ -3098,14 +3100,14 @@ void TestMainWindow::previewSettings_animation_areAppliedAndThoseChosenSaved()
     window.ApplySettings();
     QVERIFY(player.GetLoop());
     QCOMPARE(player.GetSpeed(), 2.0);
-    QVERIFY(Action(window, "actionAnimationSpeed5")->isChecked());
+    QVERIFY(Action(window, "actionAnimationSpeed7")->isChecked());
 
     Action(window, "actionAnimationAutoplay")->trigger();
     QVERIFY(settings_->GetPreviewAnimationAutoplay());
     QTest::keyClick(Preview(window), Qt::Key_BracketRight);  // on any page
-    QCOMPARE(settings_->GetPreviewAnimationSpeed(), 4.0);
-    QVERIFY(Toasts(window).contains(QStringLiteral("Playback speed: 4\u00D7")));
-    QTRY_COMPARE(SavedSettings()->GetPreviewAnimationSpeed(), 4.0);
+    QCOMPARE(settings_->GetPreviewAnimationSpeed(), 2.25);
+    QVERIFY(Toasts(window).contains(QStringLiteral("Playback speed: 2.25\u00D7")));
+    QTRY_COMPARE(SavedSettings()->GetPreviewAnimationSpeed(), 2.25);
     QVERIFY(SavedSettings()->GetPreviewAnimationAutoplay());
     QVERIFY(SavedSettings()->GetPreviewAnimationLoop());
 }

@@ -63,7 +63,8 @@ const QList<std::pair<KeyContext, QList<KeyAction>>>& ListedActions()
           KeyAction::RotateCounterclockwise, KeyAction::ToggleControlBars,
           // docs/milestones/M12-animation.md, 介面.
           KeyAction::ToggleAnimation, KeyAction::NextFrame, KeyAction::PreviousFrame,
-          KeyAction::SpeedUpAnimation, KeyAction::SlowDownAnimation}},
+          KeyAction::SpeedUpAnimation, KeyAction::SlowDownAnimation,
+          KeyAction::ResetAnimationSpeed}},
     };
     return listed;
 }
@@ -278,6 +279,8 @@ QString ShortcutsPage::ActionText(KeyAction action)
             return tr("Play the Animation Faster");
         case KeyAction::SlowDownAnimation:
             return tr("Play the Animation Slower");
+        case KeyAction::ResetAnimationSpeed:
+            return tr("Reset the Playback Speed");
         case KeyAction::SelectNext:
             return tr("Select Next");
         case KeyAction::SelectPrevious:

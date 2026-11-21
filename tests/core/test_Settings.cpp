@@ -270,6 +270,8 @@ void TestSettings::load_animationSpeedNotOneOfTheSpeeds_usesOne_data()
         R"({ "viewer": { "preview_mode": { "animation_speed": 3 } } })");
     QTest::newRow("0") << QByteArray(
         R"({ "viewer": { "preview_mode": { "animation_speed": 0 } } })");
+    QTest::newRow("4, a speed before M12-01")
+        << QByteArray(R"({ "viewer": { "preview_mode": { "animation_speed": 4 } } })");
     QTest::newRow("text") << QByteArray(
         R"({ "viewer": { "preview_mode": { "animation_speed": "2" } } })");
 }
@@ -289,15 +291,19 @@ void TestSettings::load_animationSpeedNotOneOfTheSpeeds_usesOne()
 
 void TestSettings::stepAnimationSpeed_steps_goThroughTheSpeedsAndStopAtTheEnds()
 {
-    // ] and [ (docs/milestones/M12-animation.md, 播放速度).
-    QCOMPARE(StepAnimationSpeed(1.0, 1), 1.5);
+    // ] and [ (docs/milestones/M12-animation.md, 播放速度): from 0.25 to 2.5,
+    // a quarter apart (M12-01).
+    QCOMPARE(kAnimationSpeeds.size(), std::size_t{10});
+    for (std::size_t i = 0; i < kAnimationSpeeds.size(); ++i) {
+        QCOMPARE(kAnimationSpeeds.at(i), 0.25 * static_cast<double>(i + 1));
+    }
+    QCOMPARE(StepAnimationSpeed(1.0, 1), 1.25);
     QCOMPARE(StepAnimationSpeed(1.0, -1), 0.75);
-    QCOMPARE(StepAnimationSpeed(2.0, 1), 4.0);
-    QCOMPARE(StepAnimationSpeed(4.0, 1), 4.0);
+    QCOMPARE(StepAnimationSpeed(2.25, 1), 2.5);
+    QCOMPARE(StepAnimationSpeed(2.5, 1), 2.5);
     QCOMPARE(StepAnimationSpeed(0.25, -1), 0.25);
-    QCOMPARE(StepAnimationSpeed(3.0, 1), 4.0);  // between two: the next one up
-    QCOMPARE(StepAnimationSpeed(3.0, -1), 2.0);
-    QCOMPARE(kAnimationSpeeds.size(), std::size_t{7});
+    QCOMPARE(StepAnimationSpeed(1.1, 1), 1.25);  // between two: the next one up
+    QCOMPARE(StepAnimationSpeed(1.1, -1), 1.0);
 }
 
 void TestSettings::load_previewInterpolationInvalid_usesAuto()
