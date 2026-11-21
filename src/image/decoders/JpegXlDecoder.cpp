@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <utility>
 
 #include <jxl/decode.h>
@@ -55,14 +56,15 @@ Orientation OrientationOf(const JxlBasicInfo& basic)
     return value >= 1 && value <= 8 ? static_cast<Orientation>(value) : Orientation::Normal;
 }
 
-// Ticks of an animation in milliseconds, rounded.
+// Ticks of an animation in milliseconds, rounded: at most what an int holds.
 int Milliseconds(const JxlAnimationHeader& animation, uint32_t ticks)
 {
     if (animation.tps_numerator == 0) {
         return 0;
     }
-    return static_cast<int>(
-        std::lround(1000.0 * ticks * animation.tps_denominator / animation.tps_numerator));
+    const double ms =
+        std::round(1000.0 * ticks * animation.tps_denominator / animation.tps_numerator);
+    return static_cast<int>(std::min(ms, static_cast<double>(std::numeric_limits<int>::max())));
 }
 
 // How long each frame of an animation is shown, in milliseconds, read from

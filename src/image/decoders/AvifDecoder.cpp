@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <memory>
 #include <utility>
 
@@ -202,10 +203,15 @@ int AvifPlays(const avifDecoder* decoder)
     return repeats < 0 ? 0 : repeats + 1;
 }
 
-// A duration of the file, in seconds, in milliseconds (rounded).
+// A duration of the file, in seconds, in milliseconds (rounded): at most
+// what an int holds, none for a damaged one.
 int Milliseconds(double seconds)
 {
-    return static_cast<int>(std::lround(seconds * 1000.0));
+    const double ms = std::round(seconds * 1000.0);
+    if (!(ms > 0.0)) {
+        return 0;
+    }
+    return static_cast<int>(std::min(ms, static_cast<double>(std::numeric_limits<int>::max())));
 }
 
 // The frames of an image sequence, each with its duration (rounded to the
