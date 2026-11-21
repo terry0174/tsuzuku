@@ -269,7 +269,7 @@ CI 的模糊測試工作在 Linux 上以 Clang 建置，每個目標執行 `fuzz
 
 CI 在 Windows、macOS、Linux 上建置並執行全部單元測試，另外檢查程式碼格式，並在 Linux 上執行模糊測試（見[模糊測試](#模糊測試)）。
 
-- **只能手動執行**：repo 是私有的，GitHub Actions 的免費額度有限（macOS 以 10 倍計算），因此只在階段驗收時執行（見 [development_process.md](development_process.md)）。在 GitHub 的「Actions」頁面選「CI」→「Run workflow」，或執行 `gh workflow run ci.yml`
+- **只能手動執行**：repo 是私有的，GitHub Actions 的免費額度有限（每月 2,000 分鐘，Windows 以 2 倍、macOS 以 10 倍計算），因此只在每個節點交付驗收前與階段驗收時執行（見 [development_process.md](development_process.md)）；額度用完時等下個月重置，不設定付費。repo 在 M20 完成後轉為公開。在 GitHub 的「Actions」頁面選「CI」→「Run workflow」，或執行 `gh workflow run ci.yml`
 - **設定**：使用 `ci-windows`、`ci-macos`、`ci-linux` 三個 preset，以 RelWithDebInfo 建置；相依套件以 [vcpkg-triplets/](../vcpkg-triplets) 中自訂的 triplet 只編譯 Release 版，從頭編譯的時間大約減半。Qt 的位置由環境變數 `QT_ROOT_DIR` 提供
 - **快取**：Qt 的下載與 vcpkg 編譯好的套件存在 GitHub 的快取中。GitHub 會刪除 7 天沒用到的快取，所以隔一段時間才執行時，要從頭編譯相依套件
 - **失敗時**：在該次執行的頁面查看失敗的步驟；測試的記錄會上傳成 artifact，保留 7 天
