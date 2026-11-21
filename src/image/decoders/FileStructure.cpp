@@ -53,11 +53,34 @@ GifStructure ScanGif(QByteArrayView data)
         }
         return false;
     };
+    // The loop count of an application extension: "NETSCAPE2.0" (or the same
+    // as "ANIMEXTS1.0"), then a sub-block of 3 bytes: 1 and the count.
+    const auto read_loops = [&data, &gif](qint64 extension) {
+        static constexpr char kNetscape[] = "NETSCAPE2.0";
+        static constexpr char kAnimexts[] = "ANIMEXTS1.0";
+        if (extension + 2 + 12 + 4 > data.size() || Byte(data, extension + 2) != 11) {
+            return;
+        }
+        const QByteArrayView name = data.sliced(extension + 3, 11);
+        const qint64 block = extension + 14;
+        if ((name == QByteArrayView(kNetscape, 11) || name == QByteArrayView(kAnimexts, 11)) &&
+            Byte(data, block) == 3 && Byte(data, block + 1) == 1) {
+            gif.loops = static_cast<int>(Read16(data, block + 2, true));
+        }
+    };
+    int delay = 0;  // of the graphic control extension before the next image
     while (at < data.size()) {
         switch (Byte(data, at)) {
             case 0x3B:  // trailer
                 return gif;
             case 0x21:  // extension: label, sub-blocks
+                if (at + 1 < data.size() && Byte(data, at + 1) == 0xFF) {
+                    read_loops(at);
+                } else if (at + 6 <= data.size() && Byte(data, at + 1) == 0xF9 &&
+                           Byte(data, at + 2) == 4) {
+                    // Graphic control: size 4, flags, the delay in 1/100 seconds.
+                    delay = static_cast<int>(Read16(data, at + 4, true)) * 10;
+                }
                 at += 2;
                 if (!skip_sub_blocks()) {
                     gif.truncated = true;
@@ -75,6 +98,9 @@ GifStructure ScanGif(QByteArrayView data)
                     gif.truncated = true;
                     return gif;
                 }
+                ++gif.whole_frames;
+                gif.delays.append(delay);
+                delay = 0;  // each frame has its own
                 break;
             default:
                 return gif;

@@ -151,6 +151,71 @@ std::optional<DecodedImage> DecodeFirstFrame(QByteArrayView data, const DecodeOp
     return result;
 }
 
+// The frames of an animated WebP file as libwebp's animation decoder
+// composes them on the canvas (blending, disposal), premultiplied as QImage
+// has them. The canvas is allocated when it is created.
+class WebpFrames : public FrameReader {
+public:
+    WebpFrames(WebPAnimDecoder* decoder, const WebPAnimInfo& info, QByteArray icc_profile)
+        : decoder_(decoder), info_(info), icc_profile_(std::move(icc_profile))
+    {
+    }
+    ~WebpFrames() override { WebPAnimDecoderDelete(decoder_); }
+    WebpFrames(const WebpFrames&) = delete;
+    WebpFrames& operator=(const WebpFrames&) = delete;
+
+    int GetFrameCount() const override { return static_cast<int>(info_.frame_count); }
+    int GetPlays() const override { return static_cast<int>(info_.loop_count); }
+
+    std::optional<DecodedFrame> Next(DecodeError* error) override
+    {
+        if (!WebPAnimDecoderHasMoreFrames(decoder_)) {
+            return std::nullopt;
+        }
+        uint8_t* canvas = nullptr;
+        int timestamp = 0;  // when the frame ends, in milliseconds from the start
+        if (!WebPAnimDecoderGetNext(decoder_, &canvas, &timestamp)) {
+            SetDecodeError(error, LoadError::Reason::Corrupt,
+                           QStringLiteral("cannot decode frame %1").arg(index_ + 1));
+            return std::nullopt;
+        }
+        const auto width = static_cast<int>(info_.canvas_width);
+        const auto height = static_cast<int>(info_.canvas_height);
+        DecodedFrame frame;
+        frame.image.image = QImage(width, height, QImage::Format_ARGB32_Premultiplied);
+        if (frame.image.image.isNull()) {
+            SetDecodeError(error, LoadError::Reason::OutOfMemory,
+                           QStringLiteral("cannot allocate frame %1").arg(index_ + 1));
+            return std::nullopt;
+        }
+        for (int y = 0; y < height; ++y) {
+            std::memcpy(frame.image.image.scanLine(y), canvas + qsizetype(y) * width * 4,
+                        static_cast<size_t>(width) * 4);
+        }
+        frame.image.icc_profile = icc_profile_;
+        frame.delay_ms = std::max(timestamp - end_, 0);
+        end_ = timestamp;
+        ++index_;
+        return frame;
+    }
+
+    bool Rewind(DecodeError* error) override
+    {
+        Q_UNUSED(error);
+        WebPAnimDecoderReset(decoder_);
+        end_ = 0;
+        index_ = 0;
+        return true;
+    }
+
+private:
+    WebPAnimDecoder* decoder_;
+    WebPAnimInfo info_;
+    QByteArray icc_profile_;
+    int end_ = 0;    // when the frame before ended
+    int index_ = 0;  // of the next frame
+};
+
 }  // namespace
 
 QString WebpDecoder::GetName() const
@@ -171,6 +236,47 @@ std::optional<ImageInfo> WebpDecoder::ReadInfo(QByteArrayView data, DecodeError*
     info.size = QSize(features.width, features.height);
     info.frame_count = features.has_animation ? Demuxer(data).FrameCount() : 1;
     return info;
+}
+
+std::unique_ptr<FrameReader> WebpDecoder::OpenFrames(QByteArrayView data,
+                                                     const DecodeOptions& options,
+                                                     DecodeError* error) const
+{
+    WebPBitstreamFeatures features;
+    const VP8StatusCode status =
+        WebPGetFeatures(Bytes(data), static_cast<size_t>(data.size()), &features);
+    if (status != VP8_STATUS_OK) {
+        SetDecodeError(error, ReasonFor(status), StatusText(status));
+        return nullptr;
+    }
+    if (!features.has_animation) {
+        SetDecodeError(error, LoadError::Reason::UnsupportedFormat,
+                       QStringLiteral("a still WebP image"));
+        return nullptr;
+    }
+    // libwebp's animation decoder allocates the canvas at once: checked first.
+    if (options.max_pixels > 0 && qint64(features.width) * features.height > options.max_pixels) {
+        SetDecodeError(error, LoadError::Reason::TooLarge,
+                       QStringLiteral("%1 x %2 pixels").arg(features.width).arg(features.height));
+        return nullptr;
+    }
+    WebPAnimDecoderOptions decoder_options;
+    if (!WebPAnimDecoderOptionsInit(&decoder_options)) {
+        SetDecodeError(error, LoadError::Reason::Other,
+                       QStringLiteral("cannot initialize libwebp"));
+        return nullptr;
+    }
+    decoder_options.color_mode = PremultipliedMode();
+    decoder_options.use_threads = 0;
+    const WebPData webp{Bytes(data), static_cast<size_t>(data.size())};
+    WebPAnimDecoder* decoder = WebPAnimDecoderNew(&webp, &decoder_options);
+    WebPAnimInfo info;
+    if (decoder == nullptr || !WebPAnimDecoderGetInfo(decoder, &info)) {
+        WebPAnimDecoderDelete(decoder);
+        SetDecodeError(error, LoadError::Reason::Corrupt, QStringLiteral("invalid animation"));
+        return nullptr;
+    }
+    return std::make_unique<WebpFrames>(decoder, info, Demuxer(data).IccProfile());
 }
 
 std::optional<DecodedImage> WebpDecoder::Decode(QByteArrayView data, const DecodeOptions& options,

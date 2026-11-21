@@ -44,6 +44,22 @@ inline QImage LoadReference(const QString& relative)
     return QImage(TestImagePath(relative));
 }
 
+// A frame of an animation of the set (manifest.json, frames): the reference
+// of the whole canvas after it, and how long it is shown as the file says.
+struct TestFrame {
+    QString reference;
+    int delay_ms = 0;
+};
+
+// An animation of the set (docs/milestones/M12-animation.md): its image (the
+// first frame, as the decoders give it), every frame as decoded, and how many
+// times it plays as the file says, 0 for forever.
+struct TestAnimation {
+    TestImage image;
+    QList<TestFrame> frames;
+    int plays = 0;
+};
+
 // The images of the manifest whose file starts with prefix (e.g. "jpeg/").
 inline QList<TestImage> LoadTestImages(const QString& prefix = QString())
 {
@@ -68,8 +84,40 @@ inline QList<TestImage> LoadTestImages(const QString& prefix = QString())
     return images;
 }
 
+// The animations of the manifest: the images with frames.
+inline QList<TestAnimation> LoadTestAnimations()
+{
+    QFile file(TestImagePath(QStringLiteral("manifest.json")));
+    if (!file.open(QIODevice::ReadOnly)) {
+        return {};
+    }
+    QList<TestAnimation> animations;
+    const QJsonArray entries =
+        QJsonDocument::fromJson(file.readAll()).object().value(QStringLiteral("images")).toArray();
+    for (const QJsonValue& value : entries) {
+        const QJsonObject entry = value.toObject();
+        const QJsonArray frames = entry.value(QStringLiteral("frames")).toArray();
+        if (frames.isEmpty()) {
+            continue;
+        }
+        TestAnimation animation;
+        animation.image.file = entry.value(QStringLiteral("file")).toString();
+        animation.image.reference = entry.value(QStringLiteral("reference")).toString();
+        animation.image.compare = entry.value(QStringLiteral("compare")).toString();
+        animation.image.warning = entry.value(QStringLiteral("warning")).toString();
+        animation.plays = entry.value(QStringLiteral("plays")).toInt();
+        for (const QJsonValue& frame : frames) {
+            animation.frames.append({frame.toObject().value(QStringLiteral("reference")).toString(),
+                                     frame.toObject().value(QStringLiteral("delay")).toInt()});
+        }
+        animations.append(animation);
+    }
+    return animations;
+}
+
 }  // namespace tsuzuku
 
 // For data-driven tests (QTest::addColumn<TestImage>). Declared here, before
 // any use: GCC and Clang refuse a declaration after the type was used.
 Q_DECLARE_METATYPE(tsuzuku::TestImage)
+Q_DECLARE_METATYPE(tsuzuku::TestAnimation)

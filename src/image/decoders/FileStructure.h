@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QByteArrayView>
+#include <QList>
 
 #include <optional>
 
@@ -13,8 +14,15 @@ namespace tsuzuku {
 // and length is checked against the data: these read untrusted files.
 
 struct GifStructure {
-    int frames = 0;          // image blocks
+    int frames = 0;        // image blocks
+    int whole_frames = 0;  // image blocks whose data is whole (M12)
+    // How long each whole frame is shown, in milliseconds, as its graphic
+    // control extension says (0 without one).
+    QList<int> delays;
     bool truncated = false;  // the data ends inside a block
+    // The count of the NETSCAPE2.0 (or ANIMEXTS1.0) extension: the repeats
+    // after the first time, 0 for forever; none without it (played once).
+    std::optional<int> loops;
 };
 
 // Walks the blocks of a GIF file up to the trailer. A file that ends between

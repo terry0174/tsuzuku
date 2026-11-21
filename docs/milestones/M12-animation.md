@@ -329,7 +329,7 @@ M7 暫定播放／暫停在工具列、影格在狀態列（M7 圖 10）；負�
 ## 工作項目
 
 - [x] 1. **測試圖片**：產生工具加上多格的 GIF、WebP、JPEG XL 動畫與每一格的預期結果；拿掉「只顯示第一格」的警告（要改的既有測試：測試圖片的清單，以及跟著改的 `test_Decoders`、`test_DecodeCheck`）
-- [ ] 2. **`AnimationDecoder`**：四種格式逐格解碼、顯示時間、循環次數、重新開始、被截斷、像素上限（要加的測試：`test_AnimationDecoder`）
+- [x] 2. **`AnimationDecoder`**：四種格式逐格解碼、顯示時間、循環次數、重新開始、被截斷、像素上限（要加的測試：`test_AnimationDecoder`）
 - [ ] 3. **模糊測試**：GIF、WebP、AVIF、JPEG XL 的目標解出所有影格
 - [ ] 4. **`AnimationPlayer`**：換格、自動播放、循環、逐格、播放速度、緩衝（開始前與跟不上時）、全部保留與邊播邊解碼、背景的工作（要加的測試：`test_AnimationPlayer`）
 - [ ] 5. **頁面快取存放影格**：影格算進用量、擠掉的順序、全部保留或邊播邊解碼的判斷（要加的測試：`test_ImageCache`、`test_AnimationPlayer`）
@@ -428,6 +428,14 @@ M7 暫定播放／暫停在工具列、影格在狀態列（M7 圖 10）；負�
    - manifest 加上 `frames`（每一格的參考圖與顯示時間）與 `plays`（依檔案播放幾次，0 為一直循環）。GIF 的 NETSCAPE2.0 記的是第一次之後重複的次數，`plays` 已經加上 1；WebP、JPEG XL 記的就是播放的次數（tests/images/README.md）
    - 解碼器不再加上「只顯示第一格」的警告。改了既有的測試資料：manifest 中四個動畫原本預期的這個警告拿掉；`test_Decoders`、`test_ImageLoader`、`test_DecodeCheck` 依 manifest 檢查，測試程式不用改。先以舊的程式確認新的 manifest 會讓測試失敗，再改解碼器
    - 產生工具的輸出照舊每次相同：既有的圖片都沒有改變，只有 manifest 與新的檔案
+2. **`AnimationDecoder`**（工作項目 2）：
+   - 解碼器的介面加上 `OpenFrames()`，傳回逐格讀取的 `FrameReader`。四種格式各在自己的檔案中實作，沿用原本的輔助函式（GIF 的記憶體讀取、AVIF 的 YUV 轉換與方向、JPEG XL 的色彩）；其他格式傳回「沒有動畫」。AVIF 的第一格與之後的影格共用同一段轉換
+   - `AnimationDecoder` 保留檔案的內容，依檔頭找到解碼器，每一格與第一格一樣轉成 sRGB、轉正（與 `ImageLoader` 相同的步驟）。一次只給一個執行緒使用
+   - 顯示時間是檔案中的值（毫秒），「0 ms 以 100 ms 播放」由播放器處理。GIF 從檔案結構讀出：Qt 的讀取器把 0 當成 100 ms；AVIF 依 timescale 換算後四捨五入（1/30 秒是 33 ms）；JPEG XL 依每秒的 tick 數換算
+   - 播放次數：GIF 的 NETSCAPE2.0 加 1，沒有這個擴充的播放一次；WebP、JPEG XL 照檔案；AVIF 的 repetitionCount 加 1，「未知」視為一直循環
+   - 被截斷的 GIF：Qt 解到截斷的地方為止而不回報錯誤，所以只讀檔案結構中完整的影格（`ScanGif()` 加上完整影格的數目、各格的時間與循環次數）。其他格式中途失敗時，下一格回報原因（例如被截斷的 JPEG XL）；播放器怎麼處理見工作項目 4
+   - 像素上限在開啟時以畫布檢查，還沒解碼任何影格。libwebp 的動畫解碼器開啟時就配置畫布，所以先檢查
+   - JPEG XL 倒帶後要重新給輸入，也要重新指定偏好的色彩描述檔（`JxlDecoderRewind()` 保留訂閱的事件，不保留這兩項）
 
 ## 驗收說明
 

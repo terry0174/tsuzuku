@@ -1,0 +1,75 @@
+#include "image/AnimationDecoder.h"
+
+#include <QColorSpace>
+
+#include <utility>
+
+#include "image/ColorManagement.h"
+#include "image/Decoders.h"
+#include "image/FormatSniffer.h"
+#include "image/Orientation.h"
+
+namespace tsuzuku {
+
+AnimationDecoder::AnimationDecoder(QByteArray data) : data_(std::move(data)) {}
+
+AnimationDecoder::~AnimationDecoder() = default;
+
+std::unique_ptr<AnimationDecoder> AnimationDecoder::Open(QByteArray data, qint64 max_pixels,
+                                                         int threads, DecodeError* error)
+{
+    const ImageDecoder* decoder = FindDecoder(SniffFormat(data), error);
+    if (decoder == nullptr) {
+        return nullptr;
+    }
+    std::unique_ptr<AnimationDecoder> animation(new AnimationDecoder(std::move(data)));
+    animation->reader_ = decoder->OpenFrames(
+        animation->data_, DecodeOptions{max_pixels, std::nullopt, threads}, error);
+    if (!animation->reader_) {
+        return nullptr;
+    }
+    return animation;
+}
+
+int AnimationDecoder::GetFrameCount() const
+{
+    return reader_->GetFrameCount();
+}
+
+int AnimationDecoder::GetPlays() const
+{
+    return reader_->GetPlays();
+}
+
+std::optional<AnimationFrame> AnimationDecoder::Next(DecodeError* error)
+{
+    std::optional<DecodedFrame> decoded = reader_->Next(error);
+    if (!decoded) {
+        return std::nullopt;
+    }
+    // As ImageLoader does with the first frame: to sRGB, then upright.
+    QImage image = std::move(decoded->image.image);
+    if (decoded->image.srgb) {
+        image.setColorSpace(QColorSpace::SRgb);
+    } else {
+        image = ConvertToSrgb(std::move(image), decoded->image.icc_profile,
+                              decoded->image.declared_color_space)
+                    .image;
+    }
+    AnimationFrame frame;
+    frame.image = image.isNull() ? image : ApplyOrientation(image, decoded->image.orientation);
+    frame.delay_ms = decoded->delay_ms;
+    if (frame.image.isNull()) {
+        SetDecodeError(error, LoadError::Reason::OutOfMemory,
+                       QStringLiteral("cannot convert a frame"));
+        return std::nullopt;
+    }
+    return frame;
+}
+
+bool AnimationDecoder::Rewind(DecodeError* error)
+{
+    return reader_->Rewind(error);
+}
+
+}  // namespace tsuzuku

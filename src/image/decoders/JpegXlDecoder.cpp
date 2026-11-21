@@ -3,6 +3,8 @@
 #include <QColor>
 
 #include <algorithm>
+#include <cmath>
+#include <utility>
 
 #include <jxl/decode.h>
 #include <jxl/decode_cxx.h>
@@ -154,6 +156,115 @@ bool SetOutputBuffer(JxlDecoder* decoder, const JxlBasicInfo& basic, QImage* ima
     return true;
 }
 
+// The frames of an animation as libjxl composes them (coalescing, the
+// default), upright, each with its duration. The decoder has read the basic
+// information and the colours; the frames follow.
+class JxlFrames : public FrameReader {
+public:
+    JxlFrames(QByteArrayView data, JxlDecoderPtr decoder, JxlThreadParallelRunnerPtr runner,
+              const JxlBasicInfo& basic, const DecodedImage& colors, int frames)
+        : data_(data),
+          decoder_(std::move(decoder)),
+          runner_(std::move(runner)),
+          basic_(basic),
+          frames_(frames)
+    {
+        colors_.srgb = colors.srgb;
+        colors_.icc_profile = colors.icc_profile;
+    }
+
+    int GetFrameCount() const override { return frames_; }
+    int GetPlays() const override { return static_cast<int>(basic_.animation.num_loops); }
+
+    std::optional<DecodedFrame> Next(DecodeError* error) override
+    {
+        DecodedFrame frame;
+        QImage image;
+        for (;;) {
+            switch (JxlDecoderProcessInput(decoder_.get())) {
+                case JXL_DEC_BASIC_INFO:  // again after Rewind()
+                    break;
+                case JXL_DEC_COLOR_ENCODING: {
+                    // Again after Rewind(), which forgets the profile asked for.
+                    DecodedImage colors;
+                    ReadColors(decoder_.get(), basic_, &colors);
+                    break;
+                }
+                case JXL_DEC_FRAME: {
+                    JxlFrameHeader header{};
+                    if (JxlDecoderGetFrameHeader(decoder_.get(), &header) == JXL_DEC_SUCCESS) {
+                        frame.delay_ms = Milliseconds(header.duration);
+                    }
+                    break;
+                }
+                case JXL_DEC_NEED_IMAGE_OUT_BUFFER:
+                    if (!SetOutputBuffer(decoder_.get(), basic_, &image, error)) {
+                        return std::nullopt;
+                    }
+                    break;
+                case JXL_DEC_FULL_IMAGE:
+                    frame.image = colors_;
+                    frame.image.image = image.convertToFormat(
+                        basic_.alpha_bits > 0 ? QImage::Format_ARGB32_Premultiplied
+                                              : QImage::Format_RGB32);
+                    if (frame.image.image.isNull()) {
+                        SetDecodeError(error, LoadError::Reason::OutOfMemory,
+                                       QStringLiteral("cannot convert frame %1").arg(index_ + 1));
+                        return std::nullopt;
+                    }
+                    ++index_;
+                    return frame;
+                case JXL_DEC_SUCCESS:  // after the last frame
+                    return std::nullopt;
+                case JXL_DEC_NEED_MORE_INPUT:
+                    SetDecodeError(error, LoadError::Reason::Corrupt,
+                                   QStringLiteral("the file ends in frame %1").arg(index_ + 1));
+                    return std::nullopt;
+                default:
+                    SetDecodeError(error, LoadError::Reason::Corrupt,
+                                   QStringLiteral("frame %1: invalid or unsupported JPEG XL data")
+                                       .arg(index_ + 1));
+                    return std::nullopt;
+            }
+        }
+    }
+
+    bool Rewind(DecodeError* error) override
+    {
+        JxlDecoderRewind(decoder_.get());
+        index_ = 0;
+        // Rewinding drops the input; the events subscribed to stay.
+        if (JxlDecoderSetInput(decoder_.get(), reinterpret_cast<const uint8_t*>(data_.data()),
+                               static_cast<size_t>(data_.size())) != JXL_DEC_SUCCESS) {
+            SetDecodeError(error, LoadError::Reason::Other, QStringLiteral("cannot rewind"));
+            return false;
+        }
+        return true;
+    }
+
+private:
+    // Ticks of the animation in milliseconds, rounded.
+    int Milliseconds(uint32_t ticks) const
+    {
+        const JxlAnimationHeader& animation = basic_.animation;
+        if (animation.tps_numerator == 0) {
+            return 0;
+        }
+        return static_cast<int>(
+            std::lround(1000.0 * ticks * animation.tps_denominator / animation.tps_numerator));
+    }
+
+    QByteArrayView data_;
+    JxlDecoderPtr decoder_;
+    // After the decoder, so that it goes first, once the decoder no longer
+    // uses it (as in Decode()).
+    JxlThreadParallelRunnerPtr runner_;
+    JxlBasicInfo basic_;
+    DecodedImage colors_;  // the colours of every frame: sRGB, or its profile
+    int frames_;
+    int index_ = 0;  // of the next frame
+};
+
 }  // namespace
 
 QString JpegXlDecoder::GetName() const
@@ -252,9 +363,55 @@ std::optional<DecodedImage> JpegXlDecoder::Decode(QByteArrayView data, const Dec
         return std::nullopt;
     }
     if (basic.have_animation != JXL_FALSE) {
-        decoded.frame_count = CountFrames(data);  // the others: AnimationDecoder (M12)
+        decoded.frame_count = CountFrames(data);  // the others: OpenFrames()
     }
     return decoded;
+}
+
+std::unique_ptr<FrameReader> JpegXlDecoder::OpenFrames(QByteArrayView data,
+                                                       const DecodeOptions& options,
+                                                       DecodeError* error) const
+{
+    // libjxl turns the frames upright, and composes them (coalescing).
+    JxlDecoderPtr decoder = MakeDecoder(
+        data, JXL_DEC_BASIC_INFO | JXL_DEC_COLOR_ENCODING | JXL_DEC_FRAME | JXL_DEC_FULL_IMAGE,
+        false);
+    if (!decoder) {
+        SetDecodeError(error, LoadError::Reason::OutOfMemory,
+                       QStringLiteral("cannot create the decoder"));
+        return nullptr;
+    }
+    JxlThreadParallelRunnerPtr runner;
+    if (options.threads > 1) {
+        runner = JxlThreadParallelRunnerMake(nullptr, static_cast<size_t>(options.threads));
+        if (!runner || JxlDecoderSetParallelRunner(decoder.get(), JxlThreadParallelRunner,
+                                                   runner.get()) != JXL_DEC_SUCCESS) {
+            runner.reset();  // on the thread that decodes then
+        }
+    }
+    JxlBasicInfo basic{};
+    if (!ReadBasicInfo(decoder.get(), &basic, error)) {
+        return nullptr;
+    }
+    if (basic.have_animation == JXL_FALSE) {
+        SetDecodeError(error, LoadError::Reason::UnsupportedFormat,
+                       QStringLiteral("a still JPEG XL image"));
+        return nullptr;
+    }
+    if (options.max_pixels > 0 && qint64(basic.xsize) * basic.ysize > options.max_pixels) {
+        SetDecodeError(error, LoadError::Reason::TooLarge,
+                       QStringLiteral("%1 x %2 pixels").arg(basic.xsize).arg(basic.ysize));
+        return nullptr;
+    }
+    DecodedImage colors;
+    if (JxlDecoderProcessInput(decoder.get()) != JXL_DEC_COLOR_ENCODING) {
+        SetDecodeError(error, LoadError::Reason::Corrupt,
+                       QStringLiteral("no colour encoding before the frames"));
+        return nullptr;
+    }
+    ReadColors(decoder.get(), basic, &colors);
+    return std::make_unique<JxlFrames>(data, std::move(decoder), std::move(runner), basic, colors,
+                                       CountFrames(data));
 }
 
 }  // namespace tsuzuku

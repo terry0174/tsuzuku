@@ -1,0 +1,175 @@
+#include <QTest>
+
+#include <algorithm>
+#include <memory>
+#include <optional>
+
+#include "DecoderTestSupport.h"
+#include "image/AnimationDecoder.h"
+
+namespace tsuzuku {
+
+namespace {
+
+constexpr qint64 kMaxPixels = 100'000'000;
+
+std::unique_ptr<AnimationDecoder> Open(const QString& relative, DecodeError* error,
+                                       qint64 max_pixels = kMaxPixels)
+{
+    return AnimationDecoder::Open(ReadTestImage(relative), max_pixels, 1, error);
+}
+
+// A frame of animation as a test image: compared with its reference as the
+// animation is, without the animation's warning (that of loading it).
+TestImage FrameTest(const TestAnimation& animation, const TestFrame& frame)
+{
+    TestImage test = animation.image;
+    test.reference = frame.reference;
+    test.warning.clear();
+    return test;
+}
+
+// Whether the next frame of decoder matches frame of animation; why says how
+// not.
+bool NextMatches(AnimationDecoder& decoder, const TestAnimation& animation, qsizetype index,
+                 QString* why)
+{
+    DecodeError error;
+    const std::optional<AnimationFrame> frame = decoder.Next(&error);
+    const QString which = QStringLiteral("frame %1: ").arg(index + 1);
+    if (!frame) {
+        *why = which + error.message;
+        return false;
+    }
+    QString message;
+    if (!ResultMatches(FrameTest(animation, animation.frames.at(index)), frame->image, {},
+                       &message)) {
+        *why = which + message;
+        return false;
+    }
+    if (frame->delay_ms != animation.frames.at(index).delay_ms) {
+        *why = which + QStringLiteral("a delay of %1 ms, expected %2")
+                           .arg(frame->delay_ms)
+                           .arg(animation.frames.at(index).delay_ms);
+        return false;
+    }
+    return true;
+}
+
+}  // namespace
+
+class TestAnimationDecoder : public QObject {
+    Q_OBJECT
+
+private slots:
+    void next_testAnimations_matchTheManifest_data();
+    void next_testAnimations_matchTheManifest();
+    void open_stillFormat_isNotAnAnimation();
+    void open_moreThanThePixelLimit_isRefused_data();
+    void open_moreThanThePixelLimit_isRefused();
+    void open_corruptData_fails_data();
+    void open_corruptData_fails();
+    void next_fileCutShort_failsWithTheFramesBeforeIt();
+};
+
+void TestAnimationDecoder::next_testAnimations_matchTheManifest_data()
+{
+    QTest::addColumn<TestAnimation>("animation");
+    const QList<TestAnimation> animations = LoadTestAnimations();
+    QVERIFY(animations.size() >= 10);
+    for (const TestAnimation& animation : animations) {
+        QTest::newRow(qPrintable(animation.image.file)) << animation;
+    }
+}
+
+void TestAnimationDecoder::next_testAnimations_matchTheManifest()
+{
+    // Every frame as the library composes it, converted and turned upright as
+    // the first frame is, with its delay as the file says; then the end. The
+    // count, and the plays as the file says. Rewound, the frames come again
+    // (docs/milestones/M12-animation.md, 解碼影格).
+    QFETCH(TestAnimation, animation);
+    DecodeError error;
+    const std::unique_ptr<AnimationDecoder> decoder = Open(animation.image.file, &error);
+    QVERIFY2(decoder, qPrintable(error.message));
+    QCOMPARE(decoder->GetFrameCount(), animation.frames.size());
+    QCOMPARE(decoder->GetPlays(), animation.plays);
+    QString why;
+    for (qsizetype i = 0; i < animation.frames.size(); ++i) {
+        QVERIFY2(NextMatches(*decoder, animation, i, &why), qPrintable(why));
+    }
+    DecodeError end;
+    QVERIFY(!decoder->Next(&end));
+    QVERIFY2(end.message.isEmpty(), qPrintable(end.message));
+    QVERIFY2(decoder->Rewind(&error), qPrintable(error.message));
+    for (qsizetype i = 0; i < std::min<qsizetype>(2, animation.frames.size()); ++i) {
+        QVERIFY2(NextMatches(*decoder, animation, i, &why), qPrintable(why));
+    }
+}
+
+void TestAnimationDecoder::open_stillFormat_isNotAnAnimation()
+{
+    DecodeError error;
+    QVERIFY(!Open(QStringLiteral("jpeg/baseline.jpg"), &error));
+    QCOMPARE(error.reason, LoadError::Reason::UnsupportedFormat);
+    QVERIFY(!error.message.isEmpty());
+}
+
+void TestAnimationDecoder::open_moreThanThePixelLimit_isRefused_data()
+{
+    QTest::addColumn<QString>("file");
+    QTest::newRow("GIF") << QStringLiteral("qt/animation.gif");
+    QTest::newRow("WebP") << QStringLiteral("webp/animation.webp");
+    QTest::newRow("AVIF") << QStringLiteral("avif/sequence.avif");
+    QTest::newRow("JPEG XL") << QStringLiteral("jxl/animation.jxl");
+}
+
+void TestAnimationDecoder::open_moreThanThePixelLimit_isRefused()
+{
+    // The canvas, 64 x 48, is refused before frames are decoded.
+    QFETCH(QString, file);
+    DecodeError error;
+    QVERIFY(!Open(file, &error, 64 * 48 - 1));
+    QCOMPARE(error.reason, LoadError::Reason::TooLarge);
+    QVERIFY(Open(file, &error, 64 * 48));
+}
+
+void TestAnimationDecoder::open_corruptData_fails_data()
+{
+    QTest::addColumn<QString>("file");
+    QTest::newRow("GIF") << QStringLiteral("broken/gif-corrupt.gif");
+    QTest::newRow("WebP") << QStringLiteral("broken/webp-corrupt.webp");
+    QTest::newRow("AVIF") << QStringLiteral("broken/avif-corrupt.avif");
+    QTest::newRow("JPEG XL") << QStringLiteral("broken/jxl-corrupt.jxl");
+}
+
+void TestAnimationDecoder::open_corruptData_fails()
+{
+    QFETCH(QString, file);
+    DecodeError error;
+    QVERIFY(!Open(file, &error));
+    QVERIFY(!error.message.isEmpty());
+}
+
+void TestAnimationDecoder::next_fileCutShort_failsWithTheFramesBeforeIt()
+{
+    // A JPEG XL animation cut in its last frame: the frames before it come,
+    // then the next fails, saying why, rather than ending (the GIF structure
+    // tells where a truncated GIF ends; libjxl tells only while decoding).
+    const QByteArray whole = ReadTestImage(QStringLiteral("jxl/animation.jxl"));
+    DecodeError error;
+    const std::unique_ptr<AnimationDecoder> decoder =
+        AnimationDecoder::Open(whole.left(whole.size() - 8), kMaxPixels, 1, &error);
+    QVERIFY2(decoder, qPrintable(error.message));
+    int frames = 0;
+    while (decoder->Next(&error)) {
+        ++frames;
+    }
+    QVERIFY(frames < 3);
+    QVERIFY(!error.message.isEmpty());
+}
+
+}  // namespace tsuzuku
+
+QTEST_MAIN(tsuzuku::TestAnimationDecoder)
+#include "test_AnimationDecoder.moc"

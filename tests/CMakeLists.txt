@@ -137,6 +137,10 @@ tsuzuku_add_test(test_JpegDecoder
         tsuzuku_core
         $<IF:$<TARGET_EXISTS:libjpeg-turbo::turbojpeg>,libjpeg-turbo::turbojpeg,libjpeg-turbo::turbojpeg-static>
 )
+tsuzuku_add_test(test_AnimationDecoder
+    SOURCES image/test_AnimationDecoder.cpp image/DecoderTestSupport.h image/ImageCompare.h image/TestImages.h
+    LIBRARIES tsuzuku_core
+)
 tsuzuku_add_test(test_ImageLoader
     SOURCES image/test_ImageLoader.cpp image/DecoderTestSupport.h image/ImageCompare.h image/TestImages.h
     LIBRARIES tsuzuku_core

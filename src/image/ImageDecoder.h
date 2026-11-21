@@ -9,6 +9,7 @@
 #include <QStringList>
 
 #include <algorithm>
+#include <memory>
 #include <optional>
 
 #include "diagnostics/LoadError.h"
@@ -90,6 +91,34 @@ struct DecodedImage {
     QStringList warnings;  // for example a truncated file decoded in part
 };
 
+// A frame of an animation as decoded (docs/milestones/M12-animation.md,
+// 解碼影格): the whole canvas as the library composed it, still to convert and
+// turn upright as image says (as the first frame, by ImageLoader), and how
+// long it is shown as the file says.
+struct DecodedFrame {
+    DecodedImage image;
+    int delay_ms = 0;
+};
+
+// Reads the frames of an animation one after another (ImageDecoder::
+// OpenFrames()). The data it was opened with must outlive it. Use it from one
+// thread at a time.
+class FrameReader {
+public:
+    virtual ~FrameReader() = default;
+
+    // The frames it gives: of a GIF cut short, those before the cut.
+    virtual int GetFrameCount() const = 0;
+    // How many times the animation plays as the file says; 0 for forever.
+    virtual int GetPlays() const = 0;
+
+    // The next frame; nothing after the last, with error untouched, or when
+    // it cannot be decoded, with error filled.
+    virtual std::optional<DecodedFrame> Next(DecodeError* error) = 0;
+    // Back to before the first frame.
+    virtual bool Rewind(DecodeError* error) = 0;
+};
+
 // Decodes one format from memory (docs/project_plan.md, 圖片載入器). Decoders
 // keep no state between calls, so one decoder can be used from several threads.
 class ImageDecoder {
@@ -108,6 +137,22 @@ public:
     // options.max_pixels are refused before memory is allocated.
     virtual std::optional<DecodedImage> Decode(QByteArrayView data, const DecodeOptions& options,
                                                DecodeError* error) const = 0;
+
+    // Opens data as an animation, to read its frames one after another
+    // (M12): nothing, with error filled, for formats without animations
+    // (UnsupportedFormat, as here) and data that cannot be read as one. A
+    // canvas with more pixels than options.max_pixels is refused (TooLarge);
+    // options.threads as for Decode(), options.target_size unused.
+    virtual std::unique_ptr<FrameReader> OpenFrames(QByteArrayView data,
+                                                    const DecodeOptions& options,
+                                                    DecodeError* error) const
+    {
+        Q_UNUSED(data);
+        Q_UNUSED(options);
+        SetDecodeError(error, LoadError::Reason::UnsupportedFormat,
+                       QStringLiteral("%1 has no animations").arg(GetName()));
+        return nullptr;
+    }
 };
 
 }  // namespace tsuzuku

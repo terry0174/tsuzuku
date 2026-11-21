@@ -3,7 +3,9 @@
 #include <QSysInfo>
 
 #include <algorithm>
+#include <cmath>
 #include <memory>
+#include <utility>
 
 #include <avif/avif.h>
 
@@ -132,6 +134,114 @@ QColorSpace DeclaredColorSpace(const avifImage* image, QString* warning)
     return QColorSpace(primaries, transfer);
 }
 
+// Whether the canvas of the parsed decoder has more pixels than max_pixels
+// (0: no limit); error says so.
+bool IsTooLarge(const avifDecoder* decoder, qint64 max_pixels, DecodeError* error)
+{
+    const avifImage* header = decoder->image;
+    if (max_pixels > 0 && qint64(header->width) * header->height > max_pixels) {
+        SetDecodeError(error, LoadError::Reason::TooLarge,
+                       QStringLiteral("%1 x %2 pixels").arg(header->width).arg(header->height));
+        return true;
+    }
+    return false;
+}
+
+// The image the decoder has decoded last (avifDecoderNextImage()), in 8 bits
+// per channel, with its orientation and colour space still to apply.
+std::optional<DecodedImage> Convert(avifDecoder* decoder, DecodeError* error)
+{
+    const avifImage* frame = decoder->image;
+    const bool alpha = decoder->alphaPresent != AVIF_FALSE;
+    QImage image(static_cast<int>(frame->width), static_cast<int>(frame->height),
+                 alpha ? QImage::Format_ARGB32_Premultiplied : QImage::Format_RGB32);
+    if (image.isNull()) {
+        SetDecodeError(
+            error, LoadError::Reason::OutOfMemory,
+            QStringLiteral("cannot allocate %1 x %2 pixels").arg(frame->width).arg(frame->height));
+        return std::nullopt;
+    }
+    avifRGBImage rgb;
+    avifRGBImageSetDefaults(&rgb, frame);
+    // QImage's 0xAARRGGBB: B, G, R, A in memory on little-endian machines.
+    rgb.format =
+        QSysInfo::ByteOrder == QSysInfo::LittleEndian ? AVIF_RGB_FORMAT_BGRA : AVIF_RGB_FORMAT_ARGB;
+    rgb.depth = 8;
+    rgb.alphaPremultiplied = alpha ? AVIF_TRUE : AVIF_FALSE;
+    rgb.pixels = image.bits();
+    rgb.rowBytes = static_cast<uint32_t>(image.bytesPerLine());
+    const avifResult result = avifImageYUVToRGB(frame, &rgb);
+    if (result != AVIF_RESULT_OK) {
+        FailWith(error, result, decoder);
+        return std::nullopt;
+    }
+
+    DecodedImage decoded;
+    decoded.image = image;
+    decoded.orientation = OrientationOf(frame);
+    decoded.bit_depth = static_cast<int>(frame->depth);
+    decoded.frame_count = decoder->imageCount;
+    if (frame->icc.size > 0) {
+        decoded.icc_profile = QByteArray(reinterpret_cast<const char*>(frame->icc.data),
+                                         static_cast<qsizetype>(frame->icc.size));
+    } else {
+        QString warning;
+        decoded.declared_color_space = DeclaredColorSpace(frame, &warning);
+        if (!warning.isEmpty()) {
+            decoded.warnings << warning;
+        }
+    }
+    return decoded;
+}
+
+// The frames of an image sequence, each with its duration (rounded to the
+// millisecond).
+class AvifFrames : public FrameReader {
+public:
+    explicit AvifFrames(Decoder decoder) : decoder_(std::move(decoder)) {}
+
+    int GetFrameCount() const override { return decoder_->imageCount; }
+    int GetPlays() const override
+    {
+        // The repeats after the first time; unknown taken as forever.
+        const int repeats = decoder_->repetitionCount;
+        return repeats < 0 ? 0 : repeats + 1;
+    }
+
+    std::optional<DecodedFrame> Next(DecodeError* error) override
+    {
+        const avifResult result = avifDecoderNextImage(decoder_.get());
+        if (result == AVIF_RESULT_NO_IMAGES_REMAINING) {
+            return std::nullopt;
+        }
+        if (result != AVIF_RESULT_OK) {
+            FailWith(error, result, decoder_.get());
+            return std::nullopt;
+        }
+        std::optional<DecodedImage> image = Convert(decoder_.get(), error);
+        if (!image) {
+            return std::nullopt;
+        }
+        DecodedFrame frame;
+        frame.image = std::move(*image);
+        frame.delay_ms = static_cast<int>(std::lround(decoder_->imageTiming.duration * 1000.0));
+        return frame;
+    }
+
+    bool Rewind(DecodeError* error) override
+    {
+        const avifResult result = avifDecoderReset(decoder_.get());
+        if (result != AVIF_RESULT_OK) {
+            FailWith(error, result, decoder_.get());
+            return false;
+        }
+        return true;
+    }
+
+private:
+    Decoder decoder_;
+};
+
 }  // namespace
 
 QString AvifDecoder::GetName() const
@@ -157,63 +267,26 @@ std::optional<DecodedImage> AvifDecoder::Decode(QByteArrayView data, const Decod
                                                 DecodeError* error) const
 {
     const Decoder decoder = Parse(data, options.threads, error);
-    if (!decoder) {
+    if (!decoder || IsTooLarge(decoder.get(), options.max_pixels, error)) {
         return std::nullopt;
     }
-    const avifImage* header = decoder->image;
-    const qint64 pixels = qint64(header->width) * header->height;
-    if (options.max_pixels > 0 && pixels > options.max_pixels) {
-        SetDecodeError(error, LoadError::Reason::TooLarge,
-                       QStringLiteral("%1 x %2 pixels").arg(header->width).arg(header->height));
-        return std::nullopt;
-    }
-    avifResult result = avifDecoderNextImage(decoder.get());
+    const avifResult result = avifDecoderNextImage(decoder.get());
     if (result != AVIF_RESULT_OK) {
         FailWith(error, result, decoder.get());
         return std::nullopt;
     }
-    const avifImage* frame = decoder->image;
-    const bool alpha = decoder->alphaPresent != AVIF_FALSE;
-    QImage image(static_cast<int>(frame->width), static_cast<int>(frame->height),
-                 alpha ? QImage::Format_ARGB32_Premultiplied : QImage::Format_RGB32);
-    if (image.isNull()) {
-        SetDecodeError(
-            error, LoadError::Reason::OutOfMemory,
-            QStringLiteral("cannot allocate %1 x %2 pixels").arg(frame->width).arg(frame->height));
-        return std::nullopt;
-    }
-    avifRGBImage rgb;
-    avifRGBImageSetDefaults(&rgb, frame);
-    // QImage's 0xAARRGGBB: B, G, R, A in memory on little-endian machines.
-    rgb.format =
-        QSysInfo::ByteOrder == QSysInfo::LittleEndian ? AVIF_RGB_FORMAT_BGRA : AVIF_RGB_FORMAT_ARGB;
-    rgb.depth = 8;
-    rgb.alphaPremultiplied = alpha ? AVIF_TRUE : AVIF_FALSE;
-    rgb.pixels = image.bits();
-    rgb.rowBytes = static_cast<uint32_t>(image.bytesPerLine());
-    result = avifImageYUVToRGB(frame, &rgb);
-    if (result != AVIF_RESULT_OK) {
-        FailWith(error, result, decoder.get());
-        return std::nullopt;
-    }
+    return Convert(decoder.get(), error);  // the first frame; the others: OpenFrames()
+}
 
-    DecodedImage decoded;
-    decoded.image = image;
-    decoded.orientation = OrientationOf(frame);
-    decoded.bit_depth = static_cast<int>(frame->depth);
-    decoded.frame_count = decoder->imageCount;
-    if (frame->icc.size > 0) {
-        decoded.icc_profile = QByteArray(reinterpret_cast<const char*>(frame->icc.data),
-                                         static_cast<qsizetype>(frame->icc.size));
-    } else {
-        QString warning;
-        decoded.declared_color_space = DeclaredColorSpace(frame, &warning);
-        if (!warning.isEmpty()) {
-            decoded.warnings << warning;
-        }
+std::unique_ptr<FrameReader> AvifDecoder::OpenFrames(QByteArrayView data,
+                                                     const DecodeOptions& options,
+                                                     DecodeError* error) const
+{
+    Decoder decoder = Parse(data, options.threads, error);
+    if (!decoder || IsTooLarge(decoder.get(), options.max_pixels, error)) {
+        return nullptr;
     }
-    // The other frames of a sequence: AnimationDecoder (M12).
-    return decoded;
+    return std::make_unique<AvifFrames>(std::move(decoder));
 }
 
 }  // namespace tsuzuku

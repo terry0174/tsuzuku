@@ -80,6 +80,68 @@ int BitDepthOf(QImage::Format format)
     }
 }
 
+// The frames of a GIF animation as Qt's reader composes them on the screen
+// (the disposal methods, transparency). Qt decodes a frame cut short as far
+// as it goes without an error, so only the whole frames are read.
+class GifFrames : public FrameReader {
+public:
+    // delays: of each whole frame, as the file says (FileStructure); Qt's
+    // reader gives 100 ms for 0.
+    GifFrames(QByteArrayView data, QList<int> delays, int plays)
+        : data_(data), delays_(std::move(delays)), plays_(plays), reader_(Open(data))
+    {
+    }
+
+    int GetFrameCount() const override { return static_cast<int>(delays_.size()); }
+    int GetPlays() const override { return plays_; }
+
+    std::optional<DecodedFrame> Next(DecodeError* error) override
+    {
+        if (index_ >= delays_.size()) {
+            return std::nullopt;
+        }
+        QImageReader& reader = reader_->Get();
+        const QImage image = reader.read();
+        if (image.isNull()) {
+            SetDecodeError(
+                error, LoadError::Reason::Corrupt,
+                QStringLiteral("frame %1: %2").arg(index_ + 1).arg(reader.errorString()));
+            return std::nullopt;
+        }
+        DecodedFrame frame;
+        frame.image.image = image.convertToFormat(
+            image.hasAlphaChannel() ? QImage::Format_ARGB32_Premultiplied : QImage::Format_RGB32);
+        if (frame.image.image.isNull()) {
+            SetDecodeError(error, LoadError::Reason::OutOfMemory,
+                           QStringLiteral("cannot convert frame %1").arg(index_ + 1));
+            return std::nullopt;
+        }
+        frame.delay_ms = delays_.at(index_);
+        ++index_;
+        return frame;
+    }
+
+    bool Rewind(DecodeError* error) override
+    {
+        Q_UNUSED(error);
+        reader_ = Open(data_);
+        index_ = 0;
+        return true;
+    }
+
+private:
+    static std::unique_ptr<MemoryReader> Open(QByteArrayView data)
+    {
+        return std::make_unique<MemoryReader>(data, QByteArrayLiteral("gif"));
+    }
+
+    QByteArrayView data_;
+    QList<int> delays_;
+    int plays_;
+    std::unique_ptr<MemoryReader> reader_;
+    qsizetype index_ = 0;  // of the next frame
+};
+
 // When Qt cannot give the size, the header is damaged, or larger than Qt
 // reads (BMP: 16384 x 16384).
 QString HeaderError(const QImageReader& reader)
@@ -176,6 +238,35 @@ std::optional<DecodedImage> QtDecoder::Decode(QByteArrayView data, const DecodeO
         decoded.warnings << QStringLiteral("truncated: shown as far as it was decoded");
     }
     return decoded;
+}
+
+std::unique_ptr<FrameReader> QtDecoder::OpenFrames(QByteArrayView data,
+                                                   const DecodeOptions& options,
+                                                   DecodeError* error) const
+{
+    if (format_ != "gif") {
+        return ImageDecoder::OpenFrames(data, options, error);
+    }
+    MemoryReader memory(data, format_);
+    const QSize size = memory.Get().size();
+    if (!size.isValid()) {
+        SetDecodeError(error, LoadError::Reason::Corrupt, HeaderError(memory.Get()));
+        return nullptr;
+    }
+    if (options.max_pixels > 0 && qint64(size.width()) * size.height() > options.max_pixels) {
+        SetDecodeError(error, LoadError::Reason::TooLarge,
+                       QStringLiteral("%1 x %2 pixels").arg(size.width()).arg(size.height()));
+        return nullptr;
+    }
+    const GifStructure gif = ScanGif(data);
+    if (gif.whole_frames == 0) {
+        SetDecodeError(error, LoadError::Reason::Corrupt, QStringLiteral("no whole frame"));
+        return nullptr;
+    }
+    // The extension counts the repeats after the first time; without it the
+    // animation plays once.
+    const int plays = !gif.loops ? 1 : *gif.loops == 0 ? 0 : *gif.loops + 1;
+    return std::make_unique<GifFrames>(data, gif.delays, plays);
 }
 
 }  // namespace tsuzuku

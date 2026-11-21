@@ -38,6 +38,10 @@ private slots:
     void scanGif_cutInsideABlock_isTruncated();
     void scanGif_endingBetweenBlocksWithoutTrailer_isComplete();
     void scanGif_shorterThanTheHeader_isTruncated();
+    void scanGif_truncatedAnimation_countsTheWholeFrames();
+    void scanGif_loopExtension_givesItsCount_data();
+    void scanGif_loopExtension_givesItsCount();
+    void scanGif_animation_givesTheDelaysOfItsWholeFrames();
     void bmpPixelsEnd_uncompressedFiles_isTheirSize_data();
     void bmpPixelsEnd_uncompressedFiles_isTheirSize();
     void bmpPixelsEnd_truncatedFile_isBeyondTheData();
@@ -82,6 +86,54 @@ void TestFileStructure::scanGif_endingBetweenBlocksWithoutTrailer_isComplete()
 void TestFileStructure::scanGif_shorterThanTheHeader_isTruncated()
 {
     QVERIFY(ScanGif(QByteArrayView("GIF89a")).truncated);
+}
+
+void TestFileStructure::scanGif_truncatedAnimation_countsTheWholeFrames()
+{
+    // Cut in the fourth frame: four image blocks begin, three are whole, the
+    // frames an animation can play (M12).
+    const GifStructure gif =
+        ScanGif(ReadTestImage(QStringLiteral("broken/gif-animation-truncated.gif")));
+    QVERIFY(gif.truncated);
+    QCOMPARE(gif.frames, 4);
+    QCOMPARE(gif.whole_frames, 3);
+}
+
+void TestFileStructure::scanGif_loopExtension_givesItsCount_data()
+{
+    // The NETSCAPE2.0 extension's count of the repeats after the first time,
+    // 0 for forever; none without the extension.
+    QTest::addColumn<QString>("file");
+    QTest::addColumn<int>("loops");
+    QTest::addColumn<bool>("has_loops");
+    QTest::newRow("forever") << QStringLiteral("qt/animation.gif") << 0 << true;
+    QTest::newRow("twice") << QStringLiteral("qt/animation-loops.gif") << 2 << true;
+    QTest::newRow("no extension") << QStringLiteral("qt/animation-once.gif") << 0 << false;
+    QTest::newRow("still") << QStringLiteral("qt/still.gif") << 0 << false;
+}
+
+void TestFileStructure::scanGif_loopExtension_givesItsCount()
+{
+    QFETCH(QString, file);
+    QFETCH(int, loops);
+    QFETCH(bool, has_loops);
+    const GifStructure gif = ScanGif(ReadTestImage(file));
+    QCOMPARE(gif.loops.has_value(), has_loops);
+    if (has_loops) {
+        QCOMPARE(*gif.loops, loops);
+    }
+    QCOMPARE(gif.whole_frames, gif.frames);
+}
+
+void TestFileStructure::scanGif_animation_givesTheDelaysOfItsWholeFrames()
+{
+    // As the graphic control extensions say, 0 included (Qt's reader gives
+    // 100 ms for it); of a GIF cut short, the whole frames only.
+    QCOMPARE(ScanGif(ReadTestImage(QStringLiteral("qt/animation.gif"))).delays,
+             (QList<int>{100, 0, 20, 50, 1000}));
+    QCOMPARE(ScanGif(ReadTestImage(QStringLiteral("broken/gif-animation-truncated.gif"))).delays,
+             (QList<int>{100, 0, 20}));
+    QCOMPARE(ScanGif(ReadTestImage(QStringLiteral("qt/still.gif"))).delays, QList<int>{0});
 }
 
 void TestFileStructure::bmpPixelsEnd_uncompressedFiles_isTheirSize_data()
