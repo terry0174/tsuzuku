@@ -43,6 +43,7 @@ Tsuzuku：以 C++20 與 Qt 6（Widgets）重製 MangaMeeyaCE 的漫畫閱讀器�
 
 - GitHub Actions（`.github/workflows/ci.yml`）在 Windows、macOS、Linux 建置並執行全部測試，另外檢查格式；只能手動執行
 - 每個節點交付驗收前、階段驗收時各執行一次（AI 自行執行）；其他時候執行要先問負責人（會消耗免費額度，macOS 以 10 倍計算）
+- 免費額度（每月 2,000 分鐘）用完時，工作幾秒內就失敗、註記提到 payments 或 spending limit：不重試、不設定付費，等下個月重置後補跑，記在節點文件；交付時以本機的 `ci-windows` 與 clang-check 代替（負責人決定）。repo 在 M20 完成後轉為公開
 - 執行 CI 之前先跑 `scripts\build.cmd clang-check`，在本機抓出一部分 macOS、Linux 才會發現的錯誤
 - 以 GitHub CLI 操作：`gh workflow run ci.yml` 觸發（預設在 main 執行，其他分支加 `--ref <分支>`）、`gh run watch <執行編號>` 等待結果、`gh run view <執行編號> --log-failed` 看失敗的記錄
 - 在本機重現 Windows 的 CI：見 [docs/BUILD.md](docs/BUILD.md) 的「CI」
