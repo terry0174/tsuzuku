@@ -149,7 +149,7 @@ v2.2 以前規劃以 libvips 解碼與縮放。建立建置設定時才發現，
 - 依每一格的顯示時間播放；0 ms、10 ms 的影格以 100 ms 播放（與瀏覽器相同）
 - 可選擇自動播放或手動播放（預設自動播放）
 - 可選擇是否循環播放（預設循環）：循環時一直重複，不理會檔案中的循環次數；不循環時播放一次，停在最後一格
-- 可以暫停、逐格（下一格、上一格），調整播放速度（0.25×、0.5×、0.75×、1×、1.5×、2×、4×；負責人提出）
+- 可以暫停、逐格（下一格、上一格），調整播放速度（0.25× 到 2.5×，每 0.25 一級，可以一鍵重設為 1×；負責人提出，M12 驗收時由 0.25×～4× 的七級改為這樣）
 - 緩衝（負責人提出）：開始播放前先解碼約 1 秒的影格；解碼跟不上時停下來，左下角顯示載入中的圖樣，緩衝好再播放
 - 顯示目前影格／總影格數
 - 控制項：播放／暫停按鈕在工具列，影格（播放速度不是 1× 時加上速度）在狀態列；「檢視」選單的「動畫」，動畫的頁面在右鍵選單加上播放／暫停。M12 評估後維持 M7 暫定的位置，不改為浮在圖片上的控制列
@@ -1424,7 +1424,7 @@ M10 規劃時，負責人把原本每本書的閱讀進度（`ProgressStore`：�
       "interpolation": "auto",         // "auto"（預設）, "nearest", "bilinear", "bicubic", "lanczos"
       "animation_autoplay": true,      // 動畫自動播放（GIF、WebP、AVIF、JPEG XL）
       "animation_loop": true,          // 動畫循環播放：一直重複，不理會檔案中的循環次數
-      "animation_speed": 1,            // 動畫的播放速度：0.25, 0.5, 0.75, 1, 1.5, 2, 4（M12，負責人提出）
+      "animation_speed": 1,            // 動畫的播放速度：0.25 到 2.5，每 0.25 一級（M12，負責人提出）
       "slider_thumbnails": true,       // 跳頁時（拖曳或以鍵盤操作頁面滑桿）顯示目標頁與前後頁的縮圖
       "auto_hide_top_bar": false,      // 上方的控制列（選單列與工具列）自動隱藏
       "auto_hide_bottom_bar": false    // 下方的控制列（頁面滑桿與狀態列）自動隱藏
@@ -1528,7 +1528,8 @@ M10 規劃時，負責人把原本每本書的閱讀進度（`ProgressStore`：�
       "next_frame": ".",               // 動畫的下一格
       "previous_frame": ",",           // 動畫的上一格
       "speed_up_animation": "]",       // 加快動畫的播放速度
-      "slow_down_animation": "["       // 減慢動畫的播放速度
+      "slow_down_animation": "[",      // 減慢動畫的播放速度
+      "reset_animation_speed": "\\"   // 動畫的播放速度重設為 1×（M12 驗收時加入）
     },
     "thumbnail_mode": {
       "select_next": "Right",
@@ -1658,8 +1659,9 @@ enum class KeyAction {
     ToggleAnimation,        // 動畫的播放／暫停（M12）
     NextFrame,              // 動畫的下一格、上一格
     PreviousFrame,
-    SpeedUpAnimation,       // 動畫的播放速度
+    SpeedUpAnimation,       // 動畫的播放速度：加快、減慢、重設為 1×
     SlowDownAnimation,
+    ResetAnimationSpeed,
 
     // 縮圖模式
     SelectNext,
@@ -2513,13 +2515,16 @@ class TaskScheduler {
 
 ---
 
-**文件版本**：2.50
+**文件版本**：2.51
 **最後更新**：2026-11-21
 **狀態**：第三階段開發中，進度見 [roadmap.md](roadmap.md)
 
 **更新說明**：
 
-**v2.50（本次更新）**：
+**v2.51（本次更新）**：
+- M12 驗收時的需求變更（負責人提出）：動畫的播放速度改為 0.25× 到 2.5×、每 0.25 一級（原本 0.25×～4× 七級）；加上重設播放速度（快速鍵 \，設定 `reset_animation_speed`）
+
+**v2.50**：
 - 依 M12 的實作更新：目錄樹（`AnimationSpeed`、`AnimationDecoder`、`AnimationFrames`、`AnimationPlayer`、`AnimationText`、`BufferingIndicator`，各解碼器的動畫）；解碼結果的播放次數與每一格的時間；圖片資訊的播放次數與一輪的時間；動畫的日誌與除錯覆蓋層；解碼檢查工具的 `--frames`
 
 **v2.49**：
