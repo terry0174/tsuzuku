@@ -100,31 +100,38 @@ QByteArray WholeFrames(int count, int broken = -1)
 class DecodeGate {
 public:
     explicit DecodeGate(TaskScheduler& scheduler)
-        : count_(scheduler.GetThreadCount(TaskScheduler::Lane::Decode))
+        : count_(scheduler.GetThreadCount(TaskScheduler::Lane::Decode)),
+          state_(std::make_shared<State>())
     {
         for (int i = 0; i < count_; ++i) {
             scheduler.Submit(TaskScheduler::Lane::Decode, TaskScheduler::Priority::Current,
-                             [this](const TaskToken&) {
-                                 started_.release();
-                                 gate_.tryAcquire(1, kTimeoutMs);
+                             [state = state_](const TaskToken&) {
+                                 state->started.release();
+                                 state->gate.tryAcquire(1, kTimeoutMs);
                              });
         }
-        started_.tryAcquire(count_, kTimeoutMs);
+        state_->started.tryAcquire(count_, kTimeoutMs);
     }
     ~DecodeGate() { Release(); }
     void Release()
     {
         if (!released_) {
             released_ = true;
-            gate_.release(count_);
+            state_->gate.release(count_);
         }
     }
 
 private:
+    // Shared with the tasks held: released, they may still be leaving the
+    // semaphore when the gate is gone (M12-08: a gate gone at once, its
+    // storage used again, made the tests fail now and then).
+    struct State {
+        QSemaphore started;
+        QSemaphore gate;
+    };
     const int count_;
     bool released_ = false;
-    QSemaphore started_;
-    QSemaphore gate_;
+    std::shared_ptr<State> state_;
 };
 
 }  // namespace
