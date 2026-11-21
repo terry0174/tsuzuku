@@ -301,6 +301,8 @@ private slots:
     void animationSpeedActions_followAndSetTheSpeed();
     void animationAutoplayAndLoopActions_followAndSetThePlayer();
     void debugOverlay_animation_showsItsLine();
+    void animation_pagesAroundNotLoadedYet_areCountedAsThePreloadsKeepThem();
+    void animation_pagesAroundLoaded_roomIsWorkedOutAgainFromWhatTheyTake();
 
 private:
     // Lists folder and waits until it is.
@@ -3120,6 +3122,59 @@ void TestPreviewPanel::debugOverlay_animation_showsItsLine()
     for (const QString& line : overlay->GetLines()) {
         QVERIFY2(!line.startsWith(QLatin1String("Animation")), qPrintable(line));
     }
+}
+
+void TestPreviewPanel::animation_pagesAroundNotLoadedYet_areCountedAsThePreloadsKeepThem()
+{
+    // M12-02: the pages around, not loaded yet, count as large as their
+    // preloads keep them (what is drawn, when shrunk), not with the whole
+    // image of the page shown too: an animation that fits is all kept.
+    QVERIFY(NavigateAndWait(kAnimations));
+    const auto panel = MakePanel(QSize(32, 24));  // the 64 x 48 pages shrunk
+    QVERIFY(panel);
+    QVERIFY(ShowAndWait(*panel, PathIn(kAnimations, QStringLiteral("001.gif"))));
+    const AnimationPlayer& player = panel->GetAnimation();
+    QTRY_VERIFY_WITH_TIMEOUT(player.GetReadyCount() == 5, kTimeoutMs);
+    // The page around, of the same size, will take what the page shown takes
+    // in the cache (what is drawn). Room for it and the frames, but not if
+    // it were counted with a whole image of 64 x 48 too.
+    const qint64 page = panel->GetCache().GetKeptBytes();
+    const qint64 frames = player.GetBytes();
+    panel->SetCacheMaxBytes(page + page + frames + 64 * 48 * 4 / 2);
+    QVERIFY(!player.IsStreaming());
+    {
+        const DecodeGate gate(*scheduler_);  // the page around stays to come
+        panel->SetPreloadPages(1);
+        QCOMPARE(panel->GetCache().GetKeptMissing(), 1);
+        QVERIFY(!player.IsStreaming());
+    }
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetCache().GetKeptMissing(), 0, kTimeoutMs);
+    QVERIFY(!player.IsStreaming());
+}
+
+void TestPreviewPanel::animation_pagesAroundLoaded_roomIsWorkedOutAgainFromWhatTheyTake()
+{
+    // M12-02: once the pages around are loaded, the room for the frames is
+    // what they actually take, here a page of another shape, smaller than
+    // estimated from the page shown.
+    const QString folder = QStringLiteral("D:/animation-shapes");
+    QImage tall(48, 64, QImage::Format_RGB32);
+    tall.fill(Qt::gray);
+    QByteArray png;
+    QBuffer buffer(&png);
+    QVERIFY(buffer.open(QIODevice::WriteOnly) && tall.save(&buffer, "PNG"));
+    backend_->AddFolder(folder, {{QStringLiteral("001.gif")}, {QStringLiteral("002.png")}});
+    backend_->AddFile(JoinPath(folder, QStringLiteral("001.gif")),
+                      ReadTestImage(QStringLiteral("qt/animation.gif")));
+    backend_->AddFile(JoinPath(folder, QStringLiteral("002.png")), png);
+    QVERIFY(NavigateAndWait(folder));
+    const auto panel = MakePanel(QSize(32, 24));
+    QVERIFY(panel);
+    panel->SetPreloadPages(1);
+    QVERIFY(ShowAndWait(*panel, PathIn(folder, QStringLiteral("001.gif"))));
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetCache().GetKeptMissing(), 0, kTimeoutMs);
+    QCOMPARE(panel->GetAnimation().GetMemoryLimit(),
+             panel->GetCache().GetMaxBytes() - panel->GetCache().GetKeptBytes());
 }
 
 void TestPreviewPanel::animationAutoplayAndLoopActions_followAndSetThePlayer()

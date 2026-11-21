@@ -1001,6 +1001,7 @@ void PreviewPanel::OnPagePreloaded(const LoadedPage& page)
         return;
     }
     cache_.Insert(ImageCache::KeyFor(pages_.at(index)), page);
+    UpdateAnimationRoom();  // what it takes, in place of the estimate (M12-02)
     UpdateDebugOverlay();
 }
 
@@ -1734,10 +1735,15 @@ void PreviewPanel::UpdateAnimationRoom()
 
 qint64 PreviewPanel::GetAnimationRoom() const
 {
-    // The page shown as the cache has it: its images as drawn.
-    qint64 page = scaled_.sizeInBytes();
-    if (page_.image) {
-        page += page_.image->image.sizeInBytes();
+    // The pages around not loaded yet, as large as the page shown in the
+    // cache: their preloads keep what is drawn, as the cache keeps it (M12-02:
+    // counted with its whole image too, they seemed several times larger,
+    // and animations that fit were decoded while playing).
+    qint64 page = 0;
+    if (index_ >= 0) {
+        if (const LoadedPage* cached = cache_.Peek(ImageCache::KeyFor(pages_.at(index_)))) {
+            page = ImageCache::BytesOf(*cached);
+        }
     }
     const qint64 room =
         cache_.GetMaxBytes() - cache_.GetKeptBytes() - cache_.GetKeptMissing() * page;
