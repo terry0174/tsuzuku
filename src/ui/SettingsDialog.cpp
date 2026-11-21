@@ -609,20 +609,43 @@ QWidget* SettingsDialog::CreateAnimationPage()
         QString(),
         Note(tr("The frames are kept in the page cache: Page memory, on the Preview tab."), page));
     align_values_ << LineUp({frames});
+
+    // 解碼跟不上時 (M12-08): what autoplay does then; greyed out without it.
+    auto* too_slow = new QComboBox(page);
+    too_slow->setObjectName(QStringLiteral("animationTooSlowCombo"));
+    too_slow->addItem(tr("Do Not Play by Itself, and Say So"), true);
+    too_slow->addItem(tr("Play as Usual"), false);
+    too_slow->setCurrentIndex(too_slow->findData(settings_.GetPreviewAnimationStopWhenTooSlow()));
+    connect(too_slow, &QComboBox::currentIndexChanged, this, [this, too_slow] {
+        const bool stop = too_slow->currentData().toBool();
+        settings_.SetPreviewAnimationStopWhenTooSlow(stop);
+        Changed("viewer.preview_mode.animation_too_slow",
+                stop ? QStringLiteral("stop") : QStringLiteral("play"));
+    });
+    form->addRow(tr("When decoding &cannot keep up:"), too_slow);
+    form->addRow(
+        QString(),
+        Note(tr("Animations whose frames do not all fit, when they decode slower than they play."),
+             page));
+
     QCheckBox* autoplay =
         check("animationAutoplayCheck", tr("Auto&play"), settings_.GetPreviewAnimationAutoplay(),
               &Settings::SetPreviewAnimationAutoplay, "viewer.preview_mode.animation_autoplay");
     QCheckBox* loop =
         check("animationLoopCheck", tr("&Loop"), settings_.GetPreviewAnimationLoop(),
               &Settings::SetPreviewAnimationLoop, "viewer.preview_mode.animation_loop");
+    too_slow->setEnabled(autoplay->isChecked());
+    connect(autoplay, &QCheckBox::toggled, too_slow, &QWidget::setEnabled);
 
     connect(AddRestoreButton(page, QStringLiteral("animationDefaults")), &QPushButton::clicked,
-            this, [autoplay, loop, speed, frames] {
+            this, [autoplay, loop, speed, frames, too_slow] {
                 const Settings defaults{QString()};  // never loaded: every value is the default
                 autoplay->setChecked(defaults.GetPreviewAnimationAutoplay());
                 loop->setChecked(defaults.GetPreviewAnimationLoop());
                 speed->setCurrentIndex(speed->findData(defaults.GetPreviewAnimationSpeed()));
                 frames->SetValue(defaults.GetPreviewAnimationFramesAtOnce());
+                too_slow->setCurrentIndex(
+                    too_slow->findData(defaults.GetPreviewAnimationStopWhenTooSlow()));
             });
     return page;
 }

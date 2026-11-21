@@ -446,7 +446,7 @@ void TestSettingsDialog::tabs_eachSettingIsOnTheTabOfWhatItIsFor()
     QVERIFY(on("deleteMethodCombo", QStringLiteral("&File Operations")));
     // The animations' own tab (M12-06).
     for (const char* name : {"animationAutoplayCheck", "animationLoopCheck", "animationSpeedCombo",
-                             "framesAtOnceSlider"}) {
+                             "framesAtOnceSlider", "animationTooSlowCombo"}) {
         QVERIFY2(on(name, QStringLiteral("A&nimation")), name);
     }
     for (const char* name : {"readThreadsSlider", "decodeThreadsSlider", "maxMegapixelsSlider",
@@ -652,6 +652,7 @@ void TestSettingsDialog::animation_tab_hasTheAnimationSettingsAndAppliesThem()
     QCheckBox* loop = Find<QCheckBox>(dialog, "animationLoopCheck");
     QComboBox* speed = Find<QComboBox>(dialog, "animationSpeedCombo");
     QSlider* frames = Find<QSlider>(dialog, "framesAtOnceSlider");
+    QComboBox* too_slow = Find<QComboBox>(dialog, "animationTooSlowCombo");
     QVERIFY(autoplay->isChecked());
     QVERIFY(!loop->isChecked());
     QCOMPARE(speed->count(), 10);  // a quarter apart (M12-01)
@@ -661,8 +662,15 @@ void TestSettingsDialog::animation_tab_hasTheAnimationSettingsAndAppliesThem()
     QCOMPARE(speed->itemText(9), QStringLiteral("2.5×"));
     QCOMPARE(speed->currentData().toDouble(), 1.5);
     QCOMPARE(Find<QLabel>(dialog, "framesAtOnceValue")->text(), QStringLiteral("3"));
-    // Each in a row: the speed, the frames at once with their two notes, then
-    // autoplay and looping at the bottom (M12-07).
+    // Too slow to decode (M12-08): by default, not played by itself.
+    QCOMPARE(too_slow->count(), 2);
+    QCOMPARE(too_slow->itemText(0), QStringLiteral("Do Not Play by Itself, and Say So"));
+    QCOMPARE(too_slow->itemText(1), QStringLiteral("Play as Usual"));
+    QCOMPARE(too_slow->currentData().toBool(), true);
+    QVERIFY(too_slow->isEnabled());
+    // Each in a row: the speed, the frames at once with their two notes, what
+    // to do when they cannot keep up with its note, then autoplay and looping
+    // at the bottom (M12-07, M12-08).
     auto* form = speed->parentWidget()->findChild<QFormLayout*>();
     QVERIFY(form != nullptr);
     const auto row_of = [form](QWidget* widget) {
@@ -673,9 +681,10 @@ void TestSettingsDialog::animation_tab_hasTheAnimationSettingsAndAppliesThem()
     };
     QCOMPARE(row_of(speed), 0);
     QCOMPARE(row_of(frames->parentWidget()), 1);
-    QCOMPARE(row_of(autoplay), 4);
-    QCOMPARE(row_of(loop), 5);
-    QCOMPARE(form->rowCount(), 6);
+    QCOMPARE(row_of(too_slow), 4);
+    QCOMPARE(row_of(autoplay), 6);
+    QCOMPARE(row_of(loop), 7);
+    QCOMPARE(form->rowCount(), 8);
     QStringList notes;
     for (const QLabel* label :
          TabPage(dialog, QStringLiteral("A&nimation"))->findChildren<QLabel*>()) {
@@ -687,6 +696,8 @@ void TestSettingsDialog::animation_tab_hasTheAnimationSettingsAndAppliesThem()
              qPrintable(notes.join(u'\n')));
     QVERIFY(notes.contains(
         QStringLiteral("The frames are kept in the page cache: Page memory, on the Preview tab.")));
+    QVERIFY(notes.contains(QStringLiteral(
+        "Animations whose frames do not all fit, when they decode slower than they play.")));
     // Nothing of them left on the preview's tab.
     const QWidget* preview = TabPage(dialog, QStringLiteral("&Preview"));
     QVERIFY(!preview->isAncestorOf(speed));
@@ -694,8 +705,11 @@ void TestSettingsDialog::animation_tab_hasTheAnimationSettingsAndAppliesThem()
         QVERIFY2(label->text() != QLatin1String("Animation:"), "a row left on the preview's tab");
     }
 
+    too_slow->setCurrentIndex(too_slow->findData(false));
+    QVERIFY(!settings_->GetPreviewAnimationStopWhenTooSlow());
     autoplay->setChecked(false);
     QVERIFY(!settings_->GetPreviewAnimationAutoplay());
+    QVERIFY(!too_slow->isEnabled());  // nothing plays by itself
     loop->setChecked(true);
     QVERIFY(settings_->GetPreviewAnimationLoop());
     speed->setCurrentIndex(speed->findData(2.5));
@@ -708,7 +722,9 @@ void TestSettingsDialog::animation_tab_hasTheAnimationSettingsAndAppliesThem()
              QStringLiteral("Automatic (%1)")
                  .arg(AnimationPlayer::FramesAtOnceFor(0, QThread::idealThreadCount(),
                                                        QThread::idealThreadCount())));
-    QCOMPARE(changed.count(), 5);
+    autoplay->setChecked(true);
+    QVERIFY(too_slow->isEnabled());
+    QCOMPARE(changed.count(), 7);
 }
 
 void TestSettingsDialog::preview_pageMemory_hasThreeGigabytes()
@@ -987,6 +1003,7 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     settings_->SetPreviewAnimationLoop(false);
     settings_->SetPreviewAnimationSpeed(2.0);
     settings_->SetPreviewAnimationFramesAtOnce(6);
+    settings_->SetPreviewAnimationStopWhenTooSlow(false);
     settings_->SetAtLastPage(AtLastPage::Stay);
     settings_->SetReadingDirection(ReadingDirection::LeftToRight);
     settings_->SetPreviewWheelZooms(true);
@@ -1051,6 +1068,9 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     QCOMPARE(settings_->GetPreviewAnimationSpeed(), defaults.GetPreviewAnimationSpeed());
     QCOMPARE(settings_->GetPreviewAnimationFramesAtOnce(),
              defaults.GetPreviewAnimationFramesAtOnce());
+    QCOMPARE(settings_->GetPreviewAnimationStopWhenTooSlow(),
+             defaults.GetPreviewAnimationStopWhenTooSlow());
+    QVERIFY(Find<QComboBox>(dialog, "animationTooSlowCombo")->isEnabled());
     QVERIFY(!settings_->GetConfirmMoveToTrash());
     QVERIFY(!settings_->GetUseTrash());
 
@@ -1073,7 +1093,7 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     // The shortcuts have "Reset All" on their own tab.
     QCOMPARE(shortcuts_->GetShortcut(KeyContext::ThumbnailMode, KeyAction::SelectAll),
              QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_A));
-    QVERIFY(changed.count() >= 27);
+    QVERIFY(changed.count() >= 28);
     // At the defaults already: nothing changes.
     changed.clear();
     for (const char* name : {"appearanceDefaults", "thumbnailsDefaults", "previewDefaults",
