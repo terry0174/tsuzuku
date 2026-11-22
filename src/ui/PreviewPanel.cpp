@@ -188,7 +188,8 @@ void PreviewPanel::SetShortcuts(KeyboardShortcutManager& shortcuts)
     make(KeyAction::ZoomOriginal, [this] { SetDisplayMode(DisplayMode::OriginalSize); });
     make(KeyAction::SwitchDisplayMode, &PreviewPanel::CycleDisplayMode);
     make(KeyAction::ToggleDoublePage, [this] { SetDoublePage(!double_page_); });
-    make(KeyAction::ShiftPagePairing, &PreviewPanel::ToggleShift);
+    make(KeyAction::ShiftPagePairing, [this] { ToggleShift(BlankSide::Before); });
+    make(KeyAction::ShiftPagePairingAfter, [this] { ToggleShift(BlankSide::After); });
     make(KeyAction::SwitchInterpolation, &PreviewPanel::CycleInterpolation);
     make(KeyAction::RotateClockwise, [this] { Rotate(1); });
     make(KeyAction::RotateCounterclockwise, [this] { Rotate(-1); });
@@ -223,7 +224,8 @@ void PreviewPanel::SetShortcuts(KeyboardShortcutManager& shortcuts)
     GetAction(KeyAction::SwitchDisplayMode)->setText(tr("&Switch Display Mode"));
     GetAction(KeyAction::ToggleDoublePage)->setText(tr("&Double Page"));
     GetAction(KeyAction::ToggleDoublePage)->setCheckable(true);
-    GetAction(KeyAction::ShiftPagePairing)->setText(tr("S&hift the Page Pairs"));
+    GetAction(KeyAction::ShiftPagePairing)->setText(tr("Shift Pages: Blank Page &Before"));
+    GetAction(KeyAction::ShiftPagePairingAfter)->setText(tr("Shift Pages: Blank Page &After"));
     UpdateDoublePageActions();
     GetAction(KeyAction::SwitchInterpolation)->setText(tr("&Switch Interpolation"));
     GetAction(KeyAction::NextFrame)->setText(tr("&Next Frame"));
@@ -743,20 +745,30 @@ void PreviewPanel::SetPairingOptions(const PairingOptions& options)
     }
 }
 
-bool PreviewPanel::CanShift() const
+bool PreviewPanel::CanShift(BlankSide side) const
 {
     if (!double_page_ || index_ < 0) {
         return false;
     }
-    // Before a page alone by the rules, the blank page would be alone.
     const int page = GetSpreadOf(index_).first_page;
-    return shifted_names_.contains(pages_.at(page).name) ||
-           !PagePairing::IsAlone(page, GetKnownShape(page), pairing_options_);
+    if (const auto mark = shifted_names_.constFind(pages_.at(page).name);
+        mark != shifted_names_.cend() && *mark == side) {
+        return true;  // taken back
+    }
+    const auto alone = [this](int index) {
+        return PagePairing::IsAlone(index, GetKnownShape(index), pairing_options_);
+    };
+    // Before a page alone by the rules, the blank page would be alone; after
+    // one, it pairs with the next page, if that can take a partner.
+    if (side == BlankSide::Before) {
+        return !alone(page);
+    }
+    return !alone(page) || (page + 1 < GetPageCount() && !alone(page + 1));
 }
 
-void PreviewPanel::ToggleShift()
+void PreviewPanel::ToggleShift(BlankSide side)
 {
-    if (!CanShift()) {
+    if (!CanShift(side)) {
         return;
     }
     // Marks of another book are gone (it was left meanwhile).
@@ -767,16 +779,22 @@ void PreviewPanel::ToggleShift()
     }
     const int page = GetSpreadOf(index_).first_page;
     const QString name = pages_.at(page).name;
-    const bool removed = shifted_names_.remove(name);
-    if (!removed) {
-        shifted_names_.insert(name);
+    const auto mark = shifted_names_.constFind(name);
+    const bool removed = mark != shifted_names_.cend() && *mark == side;
+    if (removed) {
+        shifted_names_.remove(name);
+    } else {
+        shifted_names_.insert(name, side);  // in place of the other side's
     }
     UpdatePairing();
     StartTurn();
     Load();  // the spread now holding the page gone to
-    ShowNotice(removed ? tr("No blank page before page %1 any more").arg(page + 1)
-                       : tr("A blank page before page %1").arg(page + 1),
-               false);
+    const bool before = side == BlankSide::Before;
+    const QString text =
+        removed ? (before ? tr("No blank page before page %1 any more")
+                          : tr("No blank page after page %1 any more"))
+                : (before ? tr("A blank page before page %1") : tr("A blank page after page %1"));
+    ShowNotice(text.arg(page + 1), false);
 }
 
 int PreviewPanel::GetSpreadIndex() const
@@ -811,7 +829,10 @@ void PreviewPanel::UpdateDoublePageActions()
         action->setChecked(double_page_);
     }
     if (QAction* action = GetAction(KeyAction::ShiftPagePairing)) {
-        action->setEnabled(CanShift());
+        action->setEnabled(CanShift(BlankSide::Before));
+    }
+    if (QAction* action = GetAction(KeyAction::ShiftPagePairingAfter)) {
+        action->setEnabled(CanShift(BlankSide::After));
     }
 }
 
@@ -837,15 +858,17 @@ bool PreviewPanel::UpdatePairing()
     QList<Spread> spreads;
     if (double_page_) {
         QList<PageShape> shapes;
-        QSet<int> shifted;
+        QSet<int> before;
+        QSet<int> after;
         shapes.reserve(GetPageCount());
         for (int i = 0; i < GetPageCount(); ++i) {
             shapes.append(GetKnownShape(i));
-            if (shifted_names_.contains(pages_.at(i).name)) {
-                shifted.insert(i);
+            if (const auto mark = shifted_names_.constFind(pages_.at(i).name);
+                mark != shifted_names_.cend()) {
+                (*mark == BlankSide::Before ? before : after).insert(i);
             }
         }
-        spreads = PagePairing::Pair(shapes, pairing_options_, shifted);
+        spreads = PagePairing::Pair(shapes, pairing_options_, before, after);
     } else {
         spreads.reserve(GetPageCount());
         for (int i = 0; i < GetPageCount(); ++i) {

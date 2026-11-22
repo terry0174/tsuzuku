@@ -39,17 +39,21 @@ bool PagePairing::IsAlone(int page, const PageShape& shape, const PairingOptions
 }
 
 QList<Spread> PagePairing::Pair(const QList<PageShape>& pages, const PairingOptions& options,
-                                const QSet<int>& shifted_pages)
+                                const QSet<int>& shifted_pages, const QSet<int>& blank_after)
 {
     const int page_count = static_cast<int>(pages.size());
-    // The book in order: the pages, each shifted one after a blank page.
+    // The book in order: the pages, a blank page before or after each one
+    // shifted.
     QList<int> order;
-    order.reserve(page_count + shifted_pages.size());
+    order.reserve(page_count + shifted_pages.size() + blank_after.size());
     for (int page = 0; page < page_count; ++page) {
         if (shifted_pages.contains(page)) {
             order.append(kBlankPage);
         }
         order.append(page);
+        if (blank_after.contains(page)) {
+            order.append(kBlankPage);
+        }
     }
     const auto alone = [&](int page) {
         return IsAlone(page, pages[page], options);
@@ -60,12 +64,13 @@ QList<Spread> PagePairing::Pair(const QList<PageShape>& pages, const PairingOpti
     while (at < order.size()) {
         const int item = order[at];
         if (item == kBlankPage) {
-            // A blank page is always followed by its shifted page.
-            const int page = order[at + 1];
-            if (alone(page)) {
-                ++at;  // nothing to pair with: left out
+            // Beginning a spread, it pairs with the page after it; with none,
+            // another blank page or a page alone, it is left out.
+            const qsizetype next = at + 1;
+            if (next == order.size() || order[next] == kBlankPage || alone(order[next])) {
+                ++at;
             } else {
-                spreads.append({.first_page = page, .page_count = 1, .blank_slot = 0});
+                spreads.append({.first_page = order[next], .page_count = 1, .blank_slot = 0});
                 at += 2;
             }
             continue;

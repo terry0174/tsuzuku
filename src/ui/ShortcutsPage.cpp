@@ -59,8 +59,12 @@ const QList<std::pair<KeyContext, QList<KeyAction>>>& ListedActions()
           KeyAction::FirstImage, KeyAction::LastImage, KeyAction::GoToPage, KeyAction::NextFolder,
           KeyAction::PreviousFolder, KeyAction::ScrollDown, KeyAction::ScrollUp, KeyAction::ZoomIn,
           KeyAction::ZoomOut, KeyAction::ZoomFit, KeyAction::ZoomOriginal,
-          KeyAction::SwitchDisplayMode, KeyAction::SwitchInterpolation, KeyAction::RotateClockwise,
-          KeyAction::RotateCounterclockwise, KeyAction::ToggleControlBars,
+          KeyAction::SwitchDisplayMode,
+          // docs/milestones/M13-double-page.md, 圖 5.
+          KeyAction::ToggleDoublePage, KeyAction::ShiftPagePairing,
+          KeyAction::ShiftPagePairingAfter, KeyAction::SwitchInterpolation,
+          KeyAction::RotateClockwise, KeyAction::RotateCounterclockwise,
+          KeyAction::ToggleControlBars,
           // docs/milestones/M12-animation.md, 介面.
           KeyAction::ToggleAnimation, KeyAction::NextFrame, KeyAction::PreviousFrame,
           KeyAction::SpeedUpAnimation, KeyAction::SlowDownAnimation,
@@ -262,7 +266,9 @@ QString ShortcutsPage::ActionText(KeyAction action)
         case KeyAction::ToggleDoublePage:
             return tr("Double Page");
         case KeyAction::ShiftPagePairing:
-            return tr("Shift the Page Pairs");
+            return tr("Shift Pages: Blank Page Before");
+        case KeyAction::ShiftPagePairingAfter:
+            return tr("Shift Pages: Blank Page After");
         case KeyAction::SwitchDisplayMode:
             return tr("Switch the Display Mode");
         case KeyAction::SwitchInterpolation:

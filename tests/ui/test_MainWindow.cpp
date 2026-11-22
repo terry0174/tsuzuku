@@ -994,13 +994,14 @@ void TestMainWindow::locationField_deleteKey_isNotTheDeleteShortcut()
 void TestMainWindow::locationField_changedDeleteShortcut_isNotTheDeleteShortcut()
 {
     // Delete moved to another key (on the shortcuts tab): pressed in the
-    // location field, that key does not delete the selected items either.
+    // location field, that key does not delete the selected items either. A
+    // key no other action has (Ctrl+Shift+D shifts the pages since M13-01).
     settings_->SetKeyboardShortcuts(QJsonObject{
         {QStringLiteral("global"),
-         QJsonObject{{QStringLiteral("move_to_trash"), QStringLiteral("Ctrl+Shift+D")}}}});
+         QJsonObject{{QStringLiteral("move_to_trash"), QStringLiteral("Ctrl+Shift+K")}}}});
     MainWindow window(*settings_, paths_);
     QLineEdit* location = window.findChild<QLineEdit*>(QStringLiteral("locationEdit"));
-    QKeyEvent changed(QEvent::ShortcutOverride, Qt::Key_D, Qt::ControlModifier | Qt::ShiftModifier);
+    QKeyEvent changed(QEvent::ShortcutOverride, Qt::Key_K, Qt::ControlModifier | Qt::ShiftModifier);
     changed.ignore();
     QApplication::sendEvent(location, &changed);
     QVERIFY(changed.isAccepted());
@@ -2570,6 +2571,7 @@ void TestMainWindow::menus_previewMode_showItsItemsOnly()
              (QStringList{"action_preview_mode_zoom_original", "actionFitWidth", "actionFitHeight",
                           "action_preview_mode_zoom_fit", "action_preview_mode_toggle_double_page",
                           "action_preview_mode_shift_page_pairing",
+                          "action_preview_mode_shift_page_pairing_after",
                           "action_preview_mode_switch_display_mode"}));
     QCOMPARE(ShownItems(Menu(window, "menuReadingDirection")),
              (QStringList{"actionRightToLeft", "actionLeftToRight"}));
@@ -4407,12 +4409,14 @@ void TestMainWindow::doublePage_displayModeMenu_hasTheDoublePageAndTheShift()
         window.findChild<QMenu*>(QStringLiteral("menuDisplayMode"))->actions();
     QAction* double_page = Action(window, "action_preview_mode_toggle_double_page");
     QAction* shift = Action(window, "action_preview_mode_shift_page_pairing");
-    QCOMPARE(actions.size(), 9);
+    QAction* shift_after = Action(window, "action_preview_mode_shift_page_pairing_after");
+    QCOMPARE(actions.size(), 10);
     QVERIFY(actions.at(4)->isSeparator());
     QCOMPARE(actions.at(5), double_page);
     QCOMPARE(actions.at(6), shift);
-    QVERIFY(actions.at(7)->isSeparator());
-    QCOMPARE(actions.at(8), Action(window, "action_preview_mode_switch_display_mode"));
+    QCOMPARE(actions.at(7), shift_after);  // M13-01
+    QVERIFY(actions.at(8)->isSeparator());
+    QCOMPARE(actions.at(9), Action(window, "action_preview_mode_switch_display_mode"));
     QVERIFY(double_page->isCheckable());
 
     EnterPreviewIn(window, album, 1);
@@ -4421,8 +4425,13 @@ void TestMainWindow::doublePage_displayModeMenu_hasTheDoublePageAndTheShift()
     double_page->trigger();
     QVERIFY(shown.wait());
     QVERIFY(shift->isEnabled());  // beside 003.png
+    QVERIFY(shift_after->isEnabled());
+    // Ctrl+Shift+D: the blank page after 002.png (M13-01).
+    QTest::keyClick(Preview(window), Qt::Key_D, Qt::ControlModifier | Qt::ShiftModifier);
+    QTRY_VERIFY(Preview(window)->GetGeometry().IsSlotBlank(1));
     QTest::keyClick(Preview(window), Qt::Key_Home);
-    QTRY_VERIFY(!shift->isEnabled());  // the cover, alone
+    QTRY_VERIFY(!shift->isEnabled());   // the cover, alone
+    QVERIFY(shift_after->isEnabled());  // with the next page
 }
 
 void TestMainWindow::doublePage_history_recordsTheFirstPageOfTheSpread()

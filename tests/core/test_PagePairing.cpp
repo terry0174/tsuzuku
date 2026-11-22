@@ -67,15 +67,17 @@ QString Describe(const QList<Spread>& spreads)
 }
 
 QString Pair(const QString& kinds, const PairingOptions& options = {},
-             const QList<int>& shifted = {})
+             const QList<int>& shifted = {}, const QList<int>& after = {})
 {
-    return Describe(PagePairing::Pair(Pages(kinds), options, Shifted(shifted)));
+    return Describe(PagePairing::Pair(Pages(kinds), options, Shifted(shifted), Shifted(after)));
 }
 
 // What is wrong with the spreads of pages; nothing when they keep the rules
-// that hold for every book.
+// that hold for every book. shifted: the pages with a blank page before
+// them; after: those with one after them (M13-01).
 const char* FindFault(const QList<PageShape>& pages, const PairingOptions& options,
-                      const QSet<int>& shifted, const QList<Spread>& spreads)
+                      const QSet<int>& shifted, const QSet<int>& after,
+                      const QList<Spread>& spreads)
 {
     int next_page = 0;
     for (qsizetype s = 0; s < spreads.size(); ++s) {
@@ -92,12 +94,14 @@ const char* FindFault(const QList<PageShape>& pages, const PairingOptions& optio
         }
         next_page += spread.page_count;
 
-        // [_ q]: q is shifted. [p _]: the next spread begins with a shifted
-        // page, without a blank page of its own.
-        if (spread.blank_slot == 0 && !shifted.contains(spread.first_page)) {
+        // [_ q]: q is shifted, or the page before it has a blank page after
+        // it. [p _]: p has a blank page after it, or the next spread begins
+        // with a shifted page, without a blank page of its own.
+        if (spread.blank_slot == 0 && !shifted.contains(spread.first_page) &&
+            !after.contains(spread.first_page - 1)) {
             return "a blank page before a page not shifted";
         }
-        if (spread.blank_slot == 1 &&
+        if (spread.blank_slot == 1 && !after.contains(spread.first_page) &&
             (s + 1 == spreads.size() || !shifted.contains(spreads[s + 1].first_page) ||
              spreads[s + 1].blank_slot == 0)) {
             return "a blank page after a page not before a shifted one";
@@ -124,6 +128,22 @@ const char* FindFault(const QList<PageShape>& pages, const PairingOptions& optio
             return "a shifted page without a blank page before it";
         }
     }
+    // A page with a blank page after it, before a page that can take a
+    // partner: the blank page right after it, in its spread or the next.
+    for (const int page : after) {
+        if (page < 0 || page + 1 >= pages.size() ||
+            PagePairing::IsAlone(page + 1, pages[page + 1], options)) {
+            continue;
+        }
+        const int s = PagePairing::FindSpread(spreads, page);
+        const int next = PagePairing::FindSpread(spreads, page + 1);
+        const bool blank_after =
+            (spreads[s].blank_slot == 1 && spreads[s].first_page == page) ||
+            (spreads[next].blank_slot == 0 && spreads[next].first_page == page + 1);
+        if (!blank_after) {
+            return "a page without the blank page after it";
+        }
+    }
     return nullptr;
 }
 
@@ -145,6 +165,9 @@ private slots:
     void pair_blankPageLeftAlone_leftOut_data();
     void pair_blankPageLeftAlone_leftOut();
     void pair_shiftedOutOfRange_ignored();
+    void pair_blankPageAfter_goesRightAfterThePage_data();
+    void pair_blankPageAfter_goesRightAfterThePage();
+    void pair_anyBook_blankPagesAfter_everyPageOnceInOrder();
     void pair_animation_aloneOnlyWhenSet_data();
     void pair_animation_aloneOnlyWhenSet();
     void pair_anyBook_everyPageOnceInOrder();
@@ -303,6 +326,93 @@ void TestPagePairing::pair_shiftedOutOfRange_ignored()
     QCOMPARE(Describe(spreads), QStringLiteral("[1] [2 3] [4 5]"));
 }
 
+void TestPagePairing::pair_blankPageAfter_goesRightAfterThePage_data()
+{
+    // M13-01: a blank page after the page (插入下一頁) instead of before it.
+    QTest::addColumn<QString>("kinds");
+    QTest::addColumn<QList<int>>("before");
+    QTest::addColumn<QList<int>>("after");
+    QTest::addColumn<QString>("expected");
+
+    // The plan's example: the advert 13 on the right, the blank page beside
+    // it, the pages after it back in their pairs.
+    const QString book = QStringLiteral("pppppWppppppppppppppp");
+    QTest::newRow("after the first page of a pair")
+        << book << QList<int>{} << QList<int>{13}
+        << "[1] [2 3] [4 5] [6] [7 8] [9 10] [11 12] [13 _] [14 15] [16 17] [18 19] [20 21]";
+    QTest::newRow("after the second page of a pair")
+        << "pppppp" << QList<int>{} << QList<int>{3} << "[1] [2 3] [_ 4] [5 6]";
+    // A page alone has the blank page with the next one.
+    QTest::newRow("after the cover")
+        << "pppppp" << QList<int>{} << QList<int>{1} << "[1] [_ 2] [3 4] [5 6]";
+    QTest::newRow("after a spread")
+        << "ppppWpp" << QList<int>{} << QList<int>{5} << "[1] [2 3] [4] [5] [_ 6] [7]";
+    QTest::newRow("after the last page")
+        << "pppp" << QList<int>{} << QList<int>{4} << "[1] [2 3] [4 _]";
+    // Nothing to pair with: left out.
+    QTest::newRow("after a spread before a spread")
+        << "pWWpp" << QList<int>{} << QList<int>{2} << "[1] [2] [3] [4 5]";
+    QTest::newRow("after the last page, a spread")
+        << "pppW" << QList<int>{} << QList<int>{4} << "[1] [2 3] [4]";
+    // Before one page and after another.
+    QTest::newRow("before and after")
+        << "pppppppp" << QList<int>{6} << QList<int>{2} << "[1] [2 _] [3 4] [5 _] [6 7] [8]";
+}
+
+void TestPagePairing::pair_blankPageAfter_goesRightAfterThePage()
+{
+    QFETCH(QString, kinds);
+    QFETCH(QList<int>, before);
+    QFETCH(QList<int>, after);
+    QFETCH(QString, expected);
+
+    QCOMPARE(Pair(kinds, {}, before, after), expected);
+}
+
+void TestPagePairing::pair_anyBook_blankPagesAfter_everyPageOnceInOrder()
+{
+    // Every book of up to 4 pages, each page upright, wide or an animation,
+    // each page with no blank page, one before or one after it, under every
+    // option that changes the pairing.
+    const QString kinds = QStringLiteral("pWA");
+    for (int count = 0; count <= 4; ++count) {
+        int books = 1;
+        for (int i = 0; i < count; ++i) {
+            books *= 3;
+        }
+        for (int book = 0; book < books; ++book) {
+            QString letters;
+            for (int i = 0, rest = book; i < count; ++i, rest /= 3) {
+                letters.append(kinds[rest % 3]);
+            }
+            const QList<PageShape> pages = Pages(letters);
+            for (int marks = 0; marks < books; ++marks) {
+                QSet<int> before;
+                QSet<int> after;
+                for (int page = 0, rest = marks; page < count; ++page, rest /= 3) {
+                    if (rest % 3 == 1) {
+                        before.insert(page);
+                    } else if (rest % 3 == 2) {
+                        after.insert(page);
+                    }
+                }
+                for (int flags = 0; flags < 4; ++flags) {
+                    const PairingOptions options{.first_page_single = (flags & 1) != 0,
+                                                 .animation_single = (flags & 2) != 0};
+                    const QList<Spread> spreads = PagePairing::Pair(pages, options, before, after);
+                    if (const char* fault = FindFault(pages, options, before, after, spreads)) {
+                        QFAIL(qPrintable(QStringLiteral("%1 (%2), marks %3, options %4: %5")
+                                             .arg(QString::fromLatin1(fault), letters)
+                                             .arg(marks)
+                                             .arg(flags)
+                                             .arg(Describe(spreads))));
+                    }
+                }
+            }
+        }
+    }
+}
+
 void TestPagePairing::pair_animation_aloneOnlyWhenSet_data()
 {
     QTest::addColumn<QString>("kinds");
@@ -351,7 +461,7 @@ void TestPagePairing::pair_anyBook_everyPageOnceInOrder()
                     const PairingOptions options{.first_page_single = (flags & 1) != 0,
                                                  .animation_single = (flags & 2) != 0};
                     const QList<Spread> spreads = PagePairing::Pair(pages, options, shifted);
-                    if (const char* fault = FindFault(pages, options, shifted, spreads)) {
+                    if (const char* fault = FindFault(pages, options, shifted, {}, spreads)) {
                         QFAIL(qPrintable(QStringLiteral("%1 (%2), shifted %3, options %4: %5")
                                              .arg(QString::fromLatin1(fault), letters)
                                              .arg(marks)

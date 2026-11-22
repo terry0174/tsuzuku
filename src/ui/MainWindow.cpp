@@ -853,6 +853,7 @@ void MainWindow::CreateMenus()
     display_mode_menu_->addSeparator();
     display_mode_menu_->addAction(preview_->GetAction(KeyAction::ToggleDoublePage));
     display_mode_menu_->addAction(preview_->GetAction(KeyAction::ShiftPagePairing));
+    display_mode_menu_->addAction(preview_->GetAction(KeyAction::ShiftPagePairingAfter));
     display_mode_menu_->addSeparator();
     display_mode_menu_->addAction(preview_->GetAction(KeyAction::SwitchDisplayMode));
     // docs/milestones/M11-interpolation.md, 圖 1.

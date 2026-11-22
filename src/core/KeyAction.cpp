@@ -7,7 +7,7 @@ namespace tsuzuku {
 
 namespace {
 
-constexpr std::array<std::pair<KeyAction, const char*>, 63> kActionNames{{
+constexpr std::array<std::pair<KeyAction, const char*>, 64> kActionNames{{
     {KeyAction::Quit, "quit"},
     {KeyAction::ToggleFullscreen, "toggle_fullscreen"},
     {KeyAction::OpenFile, "open_file"},
@@ -48,6 +48,7 @@ constexpr std::array<std::pair<KeyAction, const char*>, 63> kActionNames{{
     {KeyAction::ZoomOriginal, "zoom_original"},
     {KeyAction::ToggleDoublePage, "toggle_double_page"},
     {KeyAction::ShiftPagePairing, "shift_page_pairing"},
+    {KeyAction::ShiftPagePairingAfter, "shift_page_pairing_after"},
     {KeyAction::SwitchDisplayMode, "switch_display_mode"},
     {KeyAction::SwitchInterpolation, "switch_interpolation"},
     {KeyAction::ToggleControlBars, "toggle_control_bars"},

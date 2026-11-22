@@ -243,6 +243,9 @@ void TestSettingsDialog::shortcuts_list_hasTheActionsThatWorkNow()
                                    "Fit in Window",
                                    "Original Size",
                                    "Switch the Display Mode",
+                                   "Double Page",
+                                   "Shift Pages: Blank Page Before",
+                                   "Shift Pages: Blank Page After",
                                    "Switch the Interpolation",
                                    "Rotate Right",
                                    "Rotate Left",
@@ -275,8 +278,13 @@ void TestSettingsDialog::shortcuts_list_hasTheActionsThatWorkNow()
              Native(QKeySequence(Qt::Key_BracketLeft)));
     QCOMPARE(ShortcutItem(dialog, QStringLiteral("Reset the Playback Speed"))->text(1),
              Native(QKeySequence(Qt::Key_Backslash)));  // M12-01
-    // Those of later milestones are not listed yet.
-    QVERIFY(ShortcutItem(dialog, QStringLiteral("Double Page")) == nullptr);
+    // M13 (docs/milestones/M13-double-page.md, 圖 5; M13-01).
+    QCOMPARE(ShortcutItem(dialog, QStringLiteral("Double Page"))->text(1),
+             Native(QKeySequence(Qt::Key_D)));
+    QCOMPARE(ShortcutItem(dialog, QStringLiteral("Shift Pages: Blank Page Before"))->text(1),
+             Native(QKeySequence(Qt::SHIFT | Qt::Key_D)));
+    QCOMPARE(ShortcutItem(dialog, QStringLiteral("Shift Pages: Blank Page After"))->text(1),
+             Native(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_D)));
 }
 
 void TestSettingsDialog::shortcuts_thumbnailMode_listsTheFolderKeys()

@@ -62,6 +62,7 @@ constexpr DefaultShortcut kDefaults[] = {
     {KeyContext::PreviewMode, KeyAction::ZoomOriginal, "Ctrl+1"},
     {KeyContext::PreviewMode, KeyAction::ToggleDoublePage, "D"},
     {KeyContext::PreviewMode, KeyAction::ShiftPagePairing, "Shift+D"},
+    {KeyContext::PreviewMode, KeyAction::ShiftPagePairingAfter, "Ctrl+Shift+D"},  // M13-01
     {KeyContext::PreviewMode, KeyAction::SwitchDisplayMode, "M"},
     {KeyContext::PreviewMode, KeyAction::SwitchInterpolation, "I"},
     {KeyContext::PreviewMode, KeyAction::ToggleControlBars, "Tab"},

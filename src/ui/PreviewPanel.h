@@ -2,6 +2,7 @@
 
 #include <QAbstractScrollArea>
 #include <QElapsedTimer>
+#include <QHash>
 #include <QImage>
 #include <QList>
 #include <QSet>
@@ -137,12 +138,17 @@ public:
     // animations' unless set.
     void SetPairingOptions(const PairingOptions& options);
     const PairingOptions& GetPairingOptions() const { return pairing_options_; }
-    // Shift+D: a blank page before the first page of the spread shown, or
-    // none any more; a notice says which. The marks last while the book is
-    // read: gone once another is opened. Only in the double page, and not
-    // before a page shown alone by the rules (the cover, a spread).
-    void ToggleShift();
-    bool CanShift() const;
+    // Where the blank page of a shift goes, beside the page marked: before
+    // it (Shift+D) or after it (Ctrl+Shift+D, M13-01).
+    enum class BlankSide { Before, After };
+    // A blank page before or after the first page of the spread shown, or
+    // none any more; a notice says which. A page has one side: the other
+    // replaces it. The marks last while the book is read: gone once another
+    // is opened. Only in the double page, and not where the blank page would
+    // be alone: before a page shown alone by the rules (the cover, a
+    // spread), after one with nothing after it to pair with.
+    void ToggleShift(BlankSide side = BlankSide::Before);
+    bool CanShift(BlankSide side = BlankSide::Before) const;
     // The spreads of the pages as paired now: one page each without the
     // double page.
     const QList<Spread>& GetSpreads() const { return spreads_; }
@@ -686,9 +692,9 @@ private:
     bool double_page_ = false;
     PairingOptions pairing_options_;
     QList<Spread> spreads_;
-    // Shift+D's marks: the names of the pages a blank page goes before, in
-    // the book at shifted_location_.
-    QSet<QString> shifted_names_;
+    // The shifts' marks: the names of the pages a blank page goes before or
+    // after, in the book at shifted_location_.
+    QHash<QString, BlankSide> shifted_names_;
     VfsPath shifted_location_;
     PageSizeScanner scanner_;
     // The spread asked for: its pages arrive apart (none for the blank page)

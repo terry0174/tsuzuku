@@ -46,7 +46,8 @@ struct Spread {
 // preview panel:
 // 1. the pages go in order;
 // 2. a page that is alone (IsAlone()) is a spread by itself;
-// 3. a shifted page has a blank page before it, which pairs as a page does;
+// 3. a shifted page has a blank page before it, or after it (M13-01), which
+//    pairs as a page does;
 // 4. any other page pairs with the next one, unless that one is alone;
 // 5. a blank page with nothing to pair with is left out.
 class PagePairing {
@@ -57,10 +58,11 @@ public:
     static bool IsAlone(int page, const PageShape& shape, const PairingOptions& options);
 
     // The spreads of pages, in order; every page is in exactly one.
-    // shifted_pages: the pages that have a blank page before them; those out
-    // of range are ignored.
+    // shifted_pages: the pages that have a blank page before them;
+    // blank_after: those that have one after them (M13-01). Those out of
+    // range are ignored.
     static QList<Spread> Pair(const QList<PageShape>& pages, const PairingOptions& options,
-                              const QSet<int>& shifted_pages);
+                              const QSet<int>& shifted_pages, const QSet<int>& blank_after = {});
 
     // The index of the spread that holds page; -1 when none does (page out of
     // range).

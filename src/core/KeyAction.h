@@ -54,7 +54,8 @@ enum class KeyAction {
     ZoomFit,
     ZoomOriginal,
     ToggleDoublePage,
-    ShiftPagePairing,
+    ShiftPagePairing,       // a blank page before the page (Shift+D)
+    ShiftPagePairingAfter,  // after it (M13-01)
     SwitchDisplayMode,
     SwitchInterpolation,
     ToggleControlBars,  // the auto-hidden bars over the page (Tab)
