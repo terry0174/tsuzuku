@@ -187,6 +187,10 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
         settings_.SetPreviewDisplayMode(preview_->GetDisplayMode());
         ScheduleSave();
     });
+    connect(preview_, &PreviewPanel::CustomScaleChanged, this, [this] {
+        settings_.SetPreviewCustomScale(preview_->GetCustomScale());
+        ScheduleSave();
+    });
     connect(preview_, &PreviewPanel::InterpolationChanged, this, [this] {
         settings_.SetPreviewInterpolation(preview_->GetInterpolation());
         ScheduleSave();
@@ -1431,6 +1435,7 @@ void MainWindow::UpdateModeWidgets()
 
 void MainWindow::ApplyPreviewSettings()
 {
+    preview_->SetCustomScale(settings_.GetPreviewCustomScale());  // before the mode
     if (preview_->GetDisplayMode() != settings_.GetPreviewDisplayMode()) {
         preview_->SetDisplayMode(settings_.GetPreviewDisplayMode());
     }

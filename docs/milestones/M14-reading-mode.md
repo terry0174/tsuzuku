@@ -348,8 +348,8 @@ M13 的圖 5 加上第 5 項，其餘不變：
   - 測試：`tests/core/test_ReadingLayout.cpp`（寬度的三種限制、不同寬高比的頁面、間距、看得到的頁與邊界、目前的頁、尺寸改變前後畫面上的內容不動、頁數為 0 與 1、結尾的區塊）
 - [x] 2. **設定**：`viewer.reading_mode.*`（頁面寬度、間距、平滑捲動、開啟圖片的模式、控制列）；`viewer.preview_mode.custom_scale`（顯示方式的 `custom_scale` 與 `DisplayMode` 一起在工作項目 3）；閱讀歷史的模式欄位
   - 測試：`test_Settings`（預設值、讀寫、不合法的值用預設值）、`test_ReadingHistory`（模式的讀寫、舊的紀錄當作預覽模式）
-- [ ] 3. **預覽模式的指定比例**（M12-R2）：`PageGeometry` 的指定比例（單頁、雙頁、捲動的起點）；選它時以目前的比例為準、Ctrl+= 與 Ctrl+- 改變並存起來、M 依序切換五種
-  - 測試：`test_PageGeometry`、`test_PreviewPanel`
+- [x] 3. **預覽模式的指定比例**（M12-R2）：`PageGeometry` 的指定比例（單頁、雙頁、捲動的起點）；選它時以目前的比例為準、Ctrl+= 與 Ctrl+- 改變並存起來、M 依序切換五種；設定對話框「預覽」頁簽的指定比例（由工作項目 10 提前）
+  - 測試：`test_PageGeometry`、`test_PreviewPanel`、`test_MainWindow`、`test_SettingsDialog`、`test_Settings`
 - [ ] 4. **載入**：多頁同時載入、預載與取消、分段縮放很高的圖片
   - 測試：載入的部分（同 `test_PageLoader` 的做法）
 - [ ] 5. **`ReadingPanel`**：繪製、虛擬捲動、平滑捲動、拖曳、尺寸讀到後不跳動、錯誤佔位、動畫只有第一格、頁面寬度的改變
@@ -362,7 +362,7 @@ M13 的圖 5 加上第 5 項，其餘不變：
   - 測試：`test_MainWindow`、`test_ReadingPanel`
 - [ ] 9. **快速鍵**：閱讀模式的動作與新的預設鍵；`input_zoom`；設定的「快速鍵」頁簽列出「閱讀模式」
   - 測試：`test_KeyboardShortcutManager`、`test_SettingsDialog`
-- [ ] 10. **設定對話框**：「閱讀」頁簽；「預覽」頁簽的指定比例
+- [ ] 10. **設定對話框**：「閱讀」頁簽（「預覽」頁簽的指定比例已在工作項目 3）
   - 測試：`test_SettingsDialog`
 - [ ] 11. **除錯覆蓋層、翻譯與截圖檢查**
   - 測試：`test_DebugOverlay`
@@ -426,6 +426,17 @@ M13 的圖 5 加上第 5 項，其餘不變：
    - 閱讀模式的控制列自動隱藏是另外兩個設定，與預覽模式的互不影響
    - 閱讀歷史每一筆加上 `mode`（`preview`、`reading`），一律寫出；沒有這個欄位（M14 之前寫的）或不認得時當作預覽模式，不算錯誤。同一頁換了模式也更新，下次以新的模式開啟。`Entry` 的 `mode` 放在最後，原本依順序列出欄位的程式不必改
    - 改到的既有測試：`test_Settings` 的 `load_missingFile_usesDefaults` 加上新設定的預設值（只增加檢查）
+3. **預覽模式的指定比例**（工作項目 3）：
+   - 第五種顯示方式排在「符合視窗」之後，M 的順序是原始大小 → 符合視窗寬度 → 符合視窗高度 → 符合視窗 → 指定比例 → 原始大小
+   - 選單的「指定比例（42%）」括號中是畫面上目前的比例，選了就固定這個比例，畫面不動；以 M 切換到指定比例時用存著的比例（不然切過去畫面沒有改變，看不出來）
+   - 指定比例時 Ctrl+=、Ctrl+-、Ctrl+滾輪以原本的級距改變指定的比例並存起來，翻頁後保持；其他顯示方式時照舊是暫時的縮放（M7）
+   - 存成整數的百分比（四捨五入）；固定時畫面上的比例不變。範圍是縮放級距的範圍 10%～800%，超出時限制在內
+   - 雙頁時頁碼小的那一頁是指定的比例，另一頁縮放成相同高度，同其他的符合方式；視窗還沒有大小時（例如還沒顯示）也以指定的比例計算
+   - 設定對話框：「顯示方式」的下拉加上「指定比例」，旁邊是比例的輸入框（10%～800%），只在選了「指定比例」時可以輸入；放在同一列，「內插演算法」仍緊接在下一列。原本排在工作項目 10，與功能一起做
+   - 改到的既有測試（都因為多了第五種顯示方式）：
+     - `test_PreviewPanel` 的 `displayMode_keyM_cyclesThroughTheFourModes` 改名為 `displayMode_keyM_cyclesThroughTheFiveModes`：M 在符合視窗之後是指定比例
+     - `test_MainWindow` 的 `displayModeMenu_followsAndSetsTheDisplayMode`、`previewSettings_displayModeAndDirectionChosenInThePreview_areSaved`：按 M 之後是指定比例（原本是原始大小）；`doublePage_displayModeMenu_hasTheDoublePageAndTheShift`：選單多一項，之後的位置往後一格；`menus_previewMode_showItsItemsOnly`：加上指定比例
+     - `test_SettingsDialog` 的 `preview_changes_areWrittenAndSignalled`：下拉多一項、加上比例的檢查，通知的次數由 11 改為 13；`preview_interpolation_isListedWithSpeedAndQualityAndApplied`：以包含下拉與比例的那一列找位置（原本以下拉）；`restoreDefaults_eachTab_resetsOnlyItsSettings`、`tabs_eachSettingIsOnTheTabOfWhatItIsFor`：只增加檢查
 
 ## 驗收說明
 
@@ -448,7 +459,8 @@ M13 的圖 5 加上第 5 項，其餘不變：
 - 畫面定案：project_plan 更新為 v2.59（閱讀模式、預覽模式的指定比例、開啟方式、滑鼠、閱讀歷史、檔案操作、5.3、設定與快速鍵、第四階段的工作項目），roadmap 加上 M14 的範圍與驗收重點；工作項目依定案細分（預覽模式的指定比例提前為第 3 項，與設定相連）。分支接到 main（版本號 0.4.0）後 push
 - 完成工作項目 1：`ReadingLayout`（`core/`）與 `test_ReadingLayout`。實作時的決定 1
 - 完成工作項目 2：閱讀模式的設定、指定比例的數字、閱讀歷史的模式；project_plan 的閱讀歷史格式加上 `mode`。實作時的決定 2
-- 下一步：工作項目 3（預覽模式的指定比例：`DisplayMode`、`PageGeometry`、預覽面板）
+- 完成工作項目 3：預覽模式的指定比例（`DisplayMode`、`PageGeometry`、預覽面板、主視窗、設定對話框）與翻譯。截圖確認「檢視 → 顯示方式」的「指定比例（42%）」與設定的「預覽」頁簽。實作時的決定 3
+- 下一步：工作項目 4（載入：多頁同時載入、預載與取消、分段縮放很高的圖片）
 
 ## 驗收紀錄
 

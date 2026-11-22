@@ -44,6 +44,10 @@ namespace {
 // The lowest value of the font size box, shown as "System": ui.font_size 0.
 constexpr int kSystemFontSize = 7;
 constexpr int kLargestFontSize = 32;
+// The custom scale in percent, as Settings::SetPreviewCustomScale() clamps it:
+// the range of the zoom steps (PageGeometry::kMinScale to kMaxScale, M14).
+constexpr int kSmallestCustomScale = 10;
+constexpr int kLargestCustomScale = 800;
 
 // A number chosen among steps: a slider with the value next to it. Dragging
 // shows the value only; it is applied when the slider is released, or at
@@ -407,13 +411,39 @@ QWidget* SettingsDialog::CreatePreviewPage()
     display->addItem(tr("Fit Width"), static_cast<int>(DisplayMode::FitWidth));
     display->addItem(tr("Fit Height"), static_cast<int>(DisplayMode::FitHeight));
     display->addItem(tr("Fit Window"), static_cast<int>(DisplayMode::FitWindow));
+    display->addItem(tr("Custom Scale"), static_cast<int>(DisplayMode::CustomScale));
     display->setCurrentIndex(
         display->findData(static_cast<int>(settings_.GetPreviewDisplayMode())));
-    connect(display, &QComboBox::currentIndexChanged, this, [this, display] {
+    // The custom scale beside it, typed (docs/milestones/M14-reading-mode.md,
+    // 預覽模式的指定比例); only for that display mode.
+    auto* custom_scale = new QSpinBox(page);
+    custom_scale->setObjectName(QStringLiteral("customScaleSpin"));
+    custom_scale->setRange(kSmallestCustomScale, kLargestCustomScale);
+    custom_scale->setSuffix(QStringLiteral("%"));
+    custom_scale->setKeyboardTracking(false);  // not while the digits are typed
+    custom_scale->setValue(settings_.GetPreviewCustomScale());
+    const auto enable_custom_scale = [display, custom_scale] {
+        custom_scale->setEnabled(display->currentData().toInt() ==
+                                 static_cast<int>(DisplayMode::CustomScale));
+    };
+    enable_custom_scale();
+    connect(display, &QComboBox::currentIndexChanged, this, [this, display, enable_custom_scale] {
         settings_.SetPreviewDisplayMode(static_cast<DisplayMode>(display->currentData().toInt()));
         Changed("viewer.preview_mode.display_mode", display->currentText());
+        enable_custom_scale();
     });
-    form->addRow(tr("&Display mode:"), display);
+    connect(custom_scale, &QSpinBox::valueChanged, this, [this](int value) {
+        settings_.SetPreviewCustomScale(value);
+        Changed("viewer.preview_mode.custom_scale", QString::number(value));
+    });
+    auto* display_row = new QWidget(page);
+    display_row->setObjectName(QStringLiteral("displayModeRow"));
+    display_row->setFocusProxy(display);  // the label's key goes to the list
+    auto* display_layout = new QHBoxLayout(display_row);
+    display_layout->setContentsMargins(0, 0, 0, 0);
+    display_layout->addWidget(display, 1);
+    display_layout->addWidget(custom_scale);
+    form->addRow(tr("&Display mode:"), display_row);
 
     // docs/milestones/M11-interpolation.md, 圖 2: as the menu names them.
     auto* interpolation = new QComboBox(page);
@@ -546,11 +576,13 @@ QWidget* SettingsDialog::CreatePreviewPage()
     align_values_ << LineUp({page_memory, preload});
 
     connect(AddRestoreButton(page, QStringLiteral("previewDefaults")), &QPushButton::clicked, this,
-            [display, interpolation, direction, double_page, first_page_single, wide_page_single,
-             at_last_page, wheel, click, thumbnails, top, bottom, page_memory, preload] {
+            [display, custom_scale, interpolation, direction, double_page, first_page_single,
+             wide_page_single, at_last_page, wheel, click, thumbnails, top, bottom, page_memory,
+             preload] {
                 const Settings defaults{QString()};  // never loaded: every value is the default
                 display->setCurrentIndex(
                     display->findData(static_cast<int>(defaults.GetPreviewDisplayMode())));
+                custom_scale->setValue(defaults.GetPreviewCustomScale());
                 interpolation->setCurrentIndex(
                     interpolation->findData(static_cast<int>(defaults.GetPreviewInterpolation())));
                 direction->setCurrentIndex(

@@ -271,6 +271,11 @@ void PreviewPanel::SetShortcuts(KeyboardShortcutManager& shortcuts)
     mode(DisplayMode::FitHeight, without_key(DisplayMode::FitHeight, "actionFitHeight"),
          tr("Fit &Height"));
     mode(DisplayMode::FitWindow, GetAction(KeyAction::ZoomFit), tr("Fit Wi&ndow"));
+    // Fixes the scale shown (M14); named with it by UpdateDisplayModeActions().
+    custom_scale_action_ = new QAction(this);
+    custom_scale_action_->setObjectName(QStringLiteral("actionCustomScale"));
+    connect(custom_scale_action_, &QAction::triggered, this, &PreviewPanel::FixScale);
+    mode(DisplayMode::CustomScale, custom_scale_action_, QString());
     UpdateDisplayModeActions();
 
     // docs/milestones/M11-interpolation.md, 圖 1: named with how fast and how
@@ -1018,9 +1023,39 @@ void PreviewPanel::CycleDisplayMode()
             SetDisplayMode(DisplayMode::FitWindow);
             break;
         case DisplayMode::FitWindow:
+            SetDisplayMode(DisplayMode::CustomScale);
+            break;
+        case DisplayMode::CustomScale:
             SetDisplayMode(DisplayMode::OriginalSize);
             break;
     }
+}
+
+void PreviewPanel::SetCustomScale(int percent)
+{
+    geometry_.SetCustomScale(percent / 100.0, GetViewportCentre());
+    UpdateDisplayModeActions();
+    if (GetDisplayMode() == DisplayMode::CustomScale) {
+        OnGeometryChanged();
+    }
+}
+
+int PreviewPanel::GetCustomScale() const
+{
+    return static_cast<int>(std::lround(geometry_.GetCustomScale() * 100));
+}
+
+void PreviewPanel::FixScale()
+{
+    const bool changed = GetDisplayMode() != DisplayMode::CustomScale;
+    geometry_.FixScale();
+    UpdateDisplayModeActions();
+    OnGeometryChanged();
+    if (changed) {
+        preload_delay_.start();  // the pages around, at the scale fixed
+        emit DisplayModeChanged();
+    }
+    emit CustomScaleChanged();
 }
 
 void PreviewPanel::SetInterpolation(Interpolation interpolation)
@@ -1057,13 +1092,33 @@ void PreviewPanel::ChooseInterpolation(Interpolation interpolation)
 
 void PreviewPanel::ZoomIn()
 {
-    geometry_.ZoomIn(GetViewportCentre());
-    OnGeometryChanged();
+    ZoomStep(true, GetViewportCentre());
 }
 
 void PreviewPanel::ZoomOut()
 {
-    geometry_.ZoomOut(GetViewportCentre());
+    ZoomStep(false, GetViewportCentre());
+}
+
+void PreviewPanel::ZoomStep(bool in, QPointF anchor)
+{
+    // The custom scale steps itself, kept for the next pages (M14).
+    if (GetDisplayMode() == DisplayMode::CustomScale && !geometry_.IsZoomedManually()) {
+        const double scale = geometry_.GetCustomScale();
+        const double step =
+            in ? PageGeometry::NextZoomStep(scale) : PageGeometry::PreviousZoomStep(scale);
+        if (step != scale) {
+            geometry_.SetCustomScale(step, anchor);
+            OnGeometryChanged();
+            emit CustomScaleChanged();
+        }
+        return;
+    }
+    if (in) {
+        geometry_.ZoomIn(anchor);
+    } else {
+        geometry_.ZoomOut(anchor);
+    }
     OnGeometryChanged();
 }
 
@@ -1358,13 +1413,8 @@ void PreviewPanel::wheelEvent(QWheelEvent* event)
         // Around the mouse.
         const QPointF at = event->position() - QPointF(GetViewRect().topLeft());
         for (int i = 0; i < std::abs(steps); ++i) {
-            if (steps > 0) {
-                geometry_.ZoomIn(at);
-            } else {
-                geometry_.ZoomOut(at);
-            }
+            ZoomStep(steps > 0, at);
         }
-        OnGeometryChanged();
         return;
     }
     // A page larger than the view scrolls first; at its end, the page turns.
@@ -1885,6 +1935,7 @@ void PreviewPanel::OnGeometryChanged(bool scale_now)
         rescale_delay_.stop();
         ScaleIfNeeded();
     }
+    UpdateDisplayModeActions();  // "Custom Scale" with the scale shown now
     UpdateCursor();
     if (error_view_->isVisible()) {
         UpdateErrorView();  // over the page that failed, as it moves
@@ -2764,6 +2815,13 @@ void PreviewPanel::UpdateDisplayModeActions()
     const auto it = display_mode_actions_.find(GetDisplayMode());
     if (it != display_mode_actions_.end()) {
         it->second->setChecked(true);
+    }
+    if (custom_scale_action_ != nullptr) {
+        // The scale it fixes: the one shown (docs/milestones/
+        // M14-reading-mode.md, 圖 5).
+        const int percent =
+            geometry_.HasPage() ? qRound(geometry_.GetScale() * 100) : GetCustomScale();
+        custom_scale_action_->setText(tr("C&ustom Scale (%1%)").arg(percent));
     }
 }
 

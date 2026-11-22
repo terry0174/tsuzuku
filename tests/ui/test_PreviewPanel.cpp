@@ -242,7 +242,10 @@ private slots:
     void keys_eitherDirection_rightIsTheNextPage();
     void pageDownAndUp_turnWhateverTheDirection();
     void pageDownAndUp_keypad_turnToo();
-    void displayMode_keyM_cyclesThroughTheFourModes();
+    void displayMode_keyM_cyclesThroughTheFiveModes();
+    void customScaleAction_fitted_fixesTheScaleShownForTheNextPages();
+    void zoomKeys_customScale_changeTheScaleAndAreSaid();
+    void setCustomScale_fromTheSettings_shownAtOnceAndNotSaid();
     void zoomKeys_stepAndBackToTheDisplayMode();
     void ctrlWheel_zoomsAroundTheMouse();
     void drag_largePage_pansItWithAHand();
@@ -1456,16 +1459,21 @@ void TestPreviewPanel::pageDownAndUp_keypad_turnToo()
     QCOMPARE(panel->GetPageIndex(), 0);
 }
 
-void TestPreviewPanel::displayMode_keyM_cyclesThroughTheFourModes()
+void TestPreviewPanel::displayMode_keyM_cyclesThroughTheFiveModes()
 {
+    // The custom scale (M14) after fitting the window, at the scale set.
     QVERIFY(NavigateAndWait());
     const auto panel = MakePanel(QSize(32, 32));  // the pages are 64×48
     QVERIFY(panel);
     KeyboardShortcutManager shortcuts;
     panel->SetShortcuts(shortcuts);
+    panel->SetCustomScale(150);
     QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
     QVERIFY(Focus(*panel));
     QCOMPARE(panel->GetDisplayMode(), DisplayMode::FitWindow);
+    QTest::keyClick(panel.get(), Qt::Key_M);
+    QCOMPARE(panel->GetDisplayMode(), DisplayMode::CustomScale);
+    QCOMPARE(panel->GetGeometry().GetScale(), 1.5);
     QTest::keyClick(panel.get(), Qt::Key_M);
     QCOMPARE(panel->GetDisplayMode(), DisplayMode::OriginalSize);
     QCOMPARE(panel->GetGeometry().GetScale(), 1.0);
@@ -1477,6 +1485,91 @@ void TestPreviewPanel::displayMode_keyM_cyclesThroughTheFourModes()
     QCOMPARE(panel->GetGeometry().GetScale(), 32.0 / 48.0);
     QTest::keyClick(panel.get(), Qt::Key_M);
     QCOMPARE(panel->GetDisplayMode(), DisplayMode::FitWindow);
+}
+
+void TestPreviewPanel::customScaleAction_fitted_fixesTheScaleShownForTheNextPages()
+{
+    // M14 (M12-R2): "Custom Scale" fixes the scale shown, 50% fitting the
+    // window here, for the next pages too; the window is told to save it.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(32, 24));  // the pages are 64×48: 50%
+    QVERIFY(panel);
+    KeyboardShortcutManager shortcuts;
+    panel->SetShortcuts(shortcuts);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
+    QAction* custom = nullptr;
+    for (QAction* action : panel->GetDisplayModeActions()) {
+        if (action->objectName() == QLatin1String("actionCustomScale")) {
+            custom = action;
+        }
+    }
+    QVERIFY(custom != nullptr);
+    QVERIFY(custom->isCheckable());
+    QCOMPARE(custom->text(), QStringLiteral("C&ustom Scale (50%)"));  // as shown now
+    QSignalSpy mode_changed(panel.get(), &PreviewPanel::DisplayModeChanged);
+    QSignalSpy scale_changed(panel.get(), &PreviewPanel::CustomScaleChanged);
+
+    custom->trigger();
+    QCOMPARE(panel->GetDisplayMode(), DisplayMode::CustomScale);
+    QVERIFY(custom->isChecked());
+    QCOMPARE(panel->GetCustomScale(), 50);
+    QCOMPARE(panel->GetGeometry().GetScale(), 0.5);
+    QCOMPARE(mode_changed.count(), 1);
+    QCOMPARE(scale_changed.count(), 1);
+    QVERIFY(TurnAndWait(*panel, [&panel] { panel->NextPage(); }));
+    QCOMPARE(panel->GetGeometry().GetScale(), 0.5);
+}
+
+void TestPreviewPanel::zoomKeys_customScale_changeTheScaleAndAreSaid()
+{
+    // In the custom scale Ctrl+= and Ctrl+- change it, kept on the next page
+    // and told to the window; in another mode they zoom until the page turns.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(32, 24));
+    QVERIFY(panel);
+    KeyboardShortcutManager shortcuts;
+    panel->SetShortcuts(shortcuts);
+    panel->SetCustomScale(100);
+    panel->SetDisplayMode(DisplayMode::CustomScale);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
+    QVERIFY(Focus(*panel));
+    QSignalSpy scale_changed(panel.get(), &PreviewPanel::CustomScaleChanged);
+
+    QTest::keyClick(panel.get(), Qt::Key_Equal, Qt::ControlModifier);
+    QCOMPARE(panel->GetCustomScale(), 125);
+    QCOMPARE(panel->GetGeometry().GetScale(), 1.25);
+    QVERIFY(!panel->GetGeometry().IsZoomedManually());
+    QCOMPARE(scale_changed.count(), 1);
+    QTest::keyClick(panel.get(), Qt::Key_Minus, Qt::ControlModifier);
+    QTest::keyClick(panel.get(), Qt::Key_Minus, Qt::ControlModifier);
+    QCOMPARE(panel->GetCustomScale(), 75);
+    QCOMPARE(scale_changed.count(), 3);
+    QVERIFY(TurnAndWait(*panel, [&panel] { panel->NextPage(); }));
+    QCOMPARE(panel->GetGeometry().GetScale(), 0.75);
+
+    panel->SetDisplayMode(DisplayMode::FitWindow);
+    QTest::keyClick(panel.get(), Qt::Key_Equal, Qt::ControlModifier);
+    QVERIFY(panel->GetGeometry().IsZoomedManually());
+    QCOMPARE(panel->GetCustomScale(), 75);
+    QCOMPARE(scale_changed.count(), 3);
+}
+
+void TestPreviewPanel::setCustomScale_fromTheSettings_shownAtOnceAndNotSaid()
+{
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(32, 24));
+    QVERIFY(panel);
+    KeyboardShortcutManager shortcuts;
+    panel->SetShortcuts(shortcuts);
+    panel->SetDisplayMode(DisplayMode::CustomScale);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
+    QSignalSpy scale_changed(panel.get(), &PreviewPanel::CustomScaleChanged);
+    panel->SetCustomScale(200);
+    QCOMPARE(panel->GetGeometry().GetScale(), 2.0);
+    QCOMPARE(scale_changed.count(), 0);
+    // Out of range: clamped, as the settings are.
+    panel->SetCustomScale(5000);
+    QCOMPARE(panel->GetCustomScale(), 800);
 }
 
 void TestPreviewPanel::zoomKeys_stepAndBackToTheDisplayMode()

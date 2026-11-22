@@ -248,6 +248,7 @@ private slots:
     void controlBars_statusBarHidden_toastsAreSeen();
     void previewSettings_areAppliedToThePageAndAtOnce();
     void previewSettings_displayModeAndDirectionChosenInThePreview_areSaved();
+    void previewSettings_customScale_appliedShownAndSaved();
     void previewSettings_interpolation_isAppliedToThePages();
     void previewSettings_interpolationChosenInThePreview_isSavedAndNamed();
     void previewSettings_animation_areAppliedAndThoseChosenSaved();
@@ -2572,7 +2573,8 @@ void TestMainWindow::menus_previewMode_showItsItemsOnly()
     // With the double page and its shift since M13.
     QCOMPARE(ShownItems(Menu(window, "menuDisplayMode")),
              (QStringList{"action_preview_mode_zoom_original", "actionFitWidth", "actionFitHeight",
-                          "action_preview_mode_zoom_fit", "action_preview_mode_toggle_double_page",
+                          "action_preview_mode_zoom_fit", "actionCustomScale",
+                          "action_preview_mode_toggle_double_page",
                           "action_preview_mode_toggle_first_page_single",
                           "action_preview_mode_toggle_wide_page_single",
                           "action_preview_mode_shift_page_pairing",
@@ -2646,14 +2648,14 @@ void TestMainWindow::displayModeMenu_followsAndSetsTheDisplayMode()
     MainWindow window(*settings_, paths_);
     EnterPreviewAt(window, 2);
     QVERIFY(Action(window, "action_preview_mode_zoom_fit")->isChecked());  // fit in the window
-    QTest::keyClick(Preview(window), Qt::Key_M);                           // the next mode
-    QCOMPARE(Preview(window)->GetDisplayMode(), DisplayMode::OriginalSize);
-    QVERIFY(Action(window, "action_preview_mode_zoom_original")->isChecked());
+    QTest::keyClick(Preview(window), Qt::Key_M);  // the next mode: the custom scale (M14)
+    QCOMPARE(Preview(window)->GetDisplayMode(), DisplayMode::CustomScale);
+    QVERIFY(Action(window, "actionCustomScale")->isChecked());
     QVERIFY(!Action(window, "action_preview_mode_zoom_fit")->isChecked());
     Action(window, "actionFitHeight")->trigger();
     QCOMPARE(Preview(window)->GetDisplayMode(), DisplayMode::FitHeight);
     QVERIFY(Action(window, "actionFitHeight")->isChecked());
-    QVERIFY(!Action(window, "action_preview_mode_zoom_original")->isChecked());
+    QVERIFY(!Action(window, "actionCustomScale")->isChecked());
 }
 
 void TestMainWindow::previewContextMenu_hasTheViewingItems()
@@ -3122,12 +3124,37 @@ void TestMainWindow::previewSettings_displayModeAndDirectionChosenInThePreview_a
     // does the reading direction, until books keep theirs (M13).
     MainWindow window(*settings_, paths_);
     EnterPreviewAt(window, 2);
-    QTest::keyClick(Preview(window), Qt::Key_M);  // fit in the window, then the original size
-    QCOMPARE(settings_->GetPreviewDisplayMode(), DisplayMode::OriginalSize);
+    QTest::keyClick(Preview(window), Qt::Key_M);  // fit in the window, then the custom scale
+    QCOMPARE(settings_->GetPreviewDisplayMode(), DisplayMode::CustomScale);
     Action(window, "actionLeftToRight")->trigger();
     QCOMPARE(settings_->GetReadingDirection(), ReadingDirection::LeftToRight);
-    QTRY_COMPARE(SavedSettings()->GetPreviewDisplayMode(), DisplayMode::OriginalSize);
+    QTRY_COMPARE(SavedSettings()->GetPreviewDisplayMode(), DisplayMode::CustomScale);
     QCOMPARE(SavedSettings()->GetReadingDirection(), ReadingDirection::LeftToRight);
+}
+
+void TestMainWindow::previewSettings_customScale_appliedShownAndSaved()
+{
+    // M14 (M12-R2): the custom scale of the settings; the toolbar's button
+    // names it; changed in the preview mode, it is saved.
+    settings_->SetPreviewCustomScale(150);
+    settings_->SetPreviewDisplayMode(DisplayMode::CustomScale);
+    MainWindow window(*settings_, paths_);
+    EnterPreviewAt(window, 2);
+    QCOMPARE(Preview(window)->GetDisplayMode(), DisplayMode::CustomScale);
+    QCOMPARE(Preview(window)->GetGeometry().GetScale(), 1.5);
+    auto* button = window.findChild<QToolButton*>(QStringLiteral("displayModeButton"));
+    QVERIFY(button != nullptr);
+    QCOMPARE(button->text(), QStringLiteral("Custom Scale (150%)"));
+
+    QTest::keyClick(Preview(window), Qt::Key_Equal, Qt::ControlModifier);
+    QCOMPARE(settings_->GetPreviewCustomScale(), 200);
+    QCOMPARE(button->text(), QStringLiteral("Custom Scale (200%)"));
+    QTRY_COMPARE(SavedSettings()->GetPreviewCustomScale(), 200);
+
+    // From the settings dialog: at once.
+    settings_->SetPreviewCustomScale(75);
+    window.ApplySettings();
+    QCOMPARE(Preview(window)->GetGeometry().GetScale(), 0.75);
 }
 
 void TestMainWindow::previewSettings_interpolation_isAppliedToThePages()
@@ -4447,9 +4474,9 @@ void TestMainWindow::doublePage_keyD_turnsItOnAndSavesTheSetting()
 
 void TestMainWindow::doublePage_displayModeMenu_hasTheDoublePageAndTheShift()
 {
-    // 圖 5: the four display modes, the double page and the shift, then
-    // Switch Display Mode. The shift only in the double page, not on the
-    // cover.
+    // 圖 5: the five display modes (the custom scale since M14), the double
+    // page and the shift, then Switch Display Mode. The shift only in the
+    // double page, not on the cover.
     const QString album = Data(QStringLiteral("雙頁"));
     CreateUprightImages(
         album, {QStringLiteral("001.png"), QStringLiteral("002.png"), QStringLiteral("003.png")});
@@ -4459,15 +4486,16 @@ void TestMainWindow::doublePage_displayModeMenu_hasTheDoublePageAndTheShift()
     QAction* double_page = Action(window, "action_preview_mode_toggle_double_page");
     QAction* shift = Action(window, "action_preview_mode_shift_page_pairing");
     QAction* shift_after = Action(window, "action_preview_mode_shift_page_pairing_after");
-    QCOMPARE(actions.size(), 12);
-    QVERIFY(actions.at(4)->isSeparator());
-    QCOMPARE(actions.at(5), double_page);
-    QCOMPARE(actions.at(6), Action(window, "action_preview_mode_toggle_first_page_single"));
-    QCOMPARE(actions.at(7), Action(window, "action_preview_mode_toggle_wide_page_single"));
-    QCOMPARE(actions.at(8), shift);
-    QCOMPARE(actions.at(9), shift_after);  // M13-01
-    QVERIFY(actions.at(10)->isSeparator());
-    QCOMPARE(actions.at(11), Action(window, "action_preview_mode_switch_display_mode"));
+    QCOMPARE(actions.size(), 13);
+    QCOMPARE(actions.at(4), Action(window, "actionCustomScale"));
+    QVERIFY(actions.at(5)->isSeparator());
+    QCOMPARE(actions.at(6), double_page);
+    QCOMPARE(actions.at(7), Action(window, "action_preview_mode_toggle_first_page_single"));
+    QCOMPARE(actions.at(8), Action(window, "action_preview_mode_toggle_wide_page_single"));
+    QCOMPARE(actions.at(9), shift);
+    QCOMPARE(actions.at(10), shift_after);  // M13-01
+    QVERIFY(actions.at(11)->isSeparator());
+    QCOMPARE(actions.at(12), Action(window, "action_preview_mode_switch_display_mode"));
     QVERIFY(double_page->isCheckable());
 
     EnterPreviewIn(window, album, 1);

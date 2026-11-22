@@ -124,6 +124,14 @@ private slots:
     void getSlotAt_points_theSlotUnderThem();
     void getPartInView_twoPagesZoomedIn_eachPartInItsPage();
     void getPartInView_noViewportOrPage_isEmpty();
+
+    // The custom scale (M14, M12-R2)
+    void customScale_newPage_shownAtItFromTheStart();
+    void customScale_twoPages_theFirstAtItTheOtherAsHigh();
+    void setCustomScale_inTheMode_keepsThePointUnderTheAnchor();
+    void setCustomScale_inAnotherMode_keptForLater();
+    void setCustomScale_beyondTheLimits_clamped();
+    void fixScale_fittedOrZoomed_theScaleShownWithoutMoving();
 };
 
 void TestPageGeometry::nextZoomStep_scales_giveTheStepAbove_data()
@@ -623,6 +631,110 @@ void TestPageGeometry::getPartInView_noViewportOrPage_isEmpty()
     PageGeometry empty;
     empty.SetViewport(QSize(800, 600), 1.0);
     QVERIFY(empty.GetPartInView(0.25).isEmpty());
+}
+
+void TestPageGeometry::customScale_newPage_shownAtItFromTheStart()
+{
+    // At 150% a page of 400x300 is 600x450 physical pixels; in a viewport of
+    // 300x200 (at 1.5, 450x300 physical) it scrolls, from the top right when
+    // the pages go right to left. Kept on the next page, unlike a zoom.
+    PageGeometry geometry;
+    geometry.SetViewport(QSize(300, 200), 1.5);
+    geometry.SetCustomScale(1.5, QPointF());
+    geometry.SetDisplayMode(DisplayMode::CustomScale);
+    geometry.SetPage(QSize(400, 300));
+    QCOMPARE(geometry.GetDisplayMode(), DisplayMode::CustomScale);
+    QCOMPARE(geometry.GetScale(), 1.5);
+    QVERIFY(!geometry.IsZoomedManually());
+    QCOMPARE(geometry.GetScaledSize(), QSize(600, 450));
+    QCOMPARE(geometry.GetScroll(), QPointF(100, 0));  // 400x300 logical in 300x200
+
+    geometry.SetPage(QSize(200, 100));
+    QCOMPARE(geometry.GetScale(), 1.5);
+    QCOMPARE(geometry.GetScaledSize(), QSize(300, 150));
+}
+
+void TestPageGeometry::customScale_twoPages_theFirstAtItTheOtherAsHigh()
+{
+    // As the fitting modes: the first page at the scale, the other as high.
+    PageGeometry geometry;
+    geometry.SetViewport(QSize(1000, 700), 1.0);
+    geometry.SetCustomScale(0.5, QPointF());
+    geometry.SetDisplayMode(DisplayMode::CustomScale);
+    geometry.SetPages({QSize(600, 800), QSize(300, 400)});
+    QCOMPARE(geometry.GetScale(), 0.5);
+    QCOMPARE(geometry.GetSlotScaledSize(0), QSize(300, 400));
+    QCOMPARE(geometry.GetSlotScaledSize(1), QSize(300, 400));
+    QCOMPARE(geometry.GetSlotScale(1), 1.0);
+}
+
+void TestPageGeometry::setCustomScale_inTheMode_keepsThePointUnderTheAnchor()
+{
+    // As zoomTo_offCentreAnchor_keepsThePointUnderTheAnchor, without a zoom
+    // by hand: the display mode stays, and so does the scale on the next page.
+    PageGeometry geometry = Make(QSize(100, 100), QSize(400, 400), DisplayMode::CustomScale,
+                                 ReadingDirection::LeftToRight);
+    QCOMPARE(geometry.GetScale(), 1.0);     // 100% unless set
+    geometry.SetScroll(QPointF(100, 100));  // the point 120, 180 of the page is at 20, 80
+    geometry.SetCustomScale(2.0, QPointF(20, 80));
+    QVERIFY(!geometry.IsZoomedManually());
+    QCOMPARE(geometry.GetCustomScale(), 2.0);
+    QCOMPARE(geometry.GetScale(), 2.0);
+    QCOMPARE(geometry.GetScroll(), QPointF(220, 280));  // that point is now at 240, 360
+    geometry.SetPage(QSize(300, 300));
+    QCOMPARE(geometry.GetScale(), 2.0);
+}
+
+void TestPageGeometry::setCustomScale_inAnotherMode_keptForLater()
+{
+    PageGeometry geometry = Make(QSize(400, 300), QSize(800, 600));
+    geometry.SetCustomScale(2.0, QPointF(200, 150));
+    QCOMPARE(geometry.GetScale(), 0.5);  // still fitted
+    QCOMPARE(geometry.GetCustomScale(), 2.0);
+    geometry.SetDisplayMode(DisplayMode::CustomScale);
+    QCOMPARE(geometry.GetScale(), 2.0);
+}
+
+void TestPageGeometry::setCustomScale_beyondTheLimits_clamped()
+{
+    // Without a viewport yet (the window not shown): at the scale too.
+    PageGeometry unseen;
+    unseen.SetCustomScale(1.5, QPointF());
+    unseen.SetDisplayMode(DisplayMode::CustomScale);
+    QCOMPARE(unseen.GetScale(), 1.5);  // no page yet: the scale it is shown at
+    unseen.SetCustomScale(2.0, QPointF());
+    QCOMPARE(unseen.GetScale(), 2.0);
+    unseen.SetPage(QSize(400, 300));
+    QCOMPARE(unseen.GetScale(), 2.0);
+
+    PageGeometry geometry;
+    geometry.SetCustomScale(20.0, QPointF());
+    QCOMPARE(geometry.GetCustomScale(), PageGeometry::kMaxScale);
+    geometry.SetCustomScale(0.01, QPointF());
+    QCOMPARE(geometry.GetCustomScale(), PageGeometry::kMinScale);
+}
+
+void TestPageGeometry::fixScale_fittedOrZoomed_theScaleShownWithoutMoving()
+{
+    // Fitted at 50%: fixed at 50%, the page where it was.
+    PageGeometry geometry = Make(QSize(400, 300), QSize(800, 600));
+    const QRectF fitted = geometry.GetPageRect();
+    geometry.FixScale();
+    QCOMPARE(geometry.GetDisplayMode(), DisplayMode::CustomScale);
+    QCOMPARE(geometry.GetCustomScale(), 0.5);
+    QCOMPARE(geometry.GetPageRect(), fitted);
+
+    // Zoomed by hand to 200% and scrolled: fixed there, no longer by hand.
+    geometry.ZoomTo(2.0, QPointF(200, 150));
+    geometry.SetScroll(QPointF(300, 200));
+    const QPointF scroll = geometry.GetScroll();
+    geometry.FixScale();
+    QVERIFY(!geometry.IsZoomedManually());
+    QCOMPARE(geometry.GetCustomScale(), 2.0);
+    QCOMPARE(geometry.GetScale(), 2.0);
+    QCOMPARE(geometry.GetScroll(), scroll);
+    geometry.SetPage(QSize(800, 600));  // the next page at it too
+    QCOMPARE(geometry.GetScale(), 2.0);
 }
 
 void TestPageGeometry::setPages_twoPagesFitWindow_sameHeightSideBySideInTheReadingOrder_data()

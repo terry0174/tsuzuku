@@ -37,6 +37,7 @@ private slots:
     void setPreviewAnimationDoublePage_eachValue_isSavedByItsName_data();
     void setPreviewAnimationDoublePage_eachValue_isSavedByItsName();
     void setDoublePage_values_areSavedAndReadBack();
+    void setPreviewDisplayMode_customScale_isSavedByItsName();
     void setReadingMode_values_areSavedAndReadBack();
     void setReadingMode_valuesOutOfRange_areClamped();
     void load_readingModeInvalidValues_useDefaults();
@@ -477,6 +478,29 @@ void TestSettings::setDoublePage_values_areSavedAndReadBack()
     QVERIFY(!settings.GetDoublePageWidePageSingle());
     settings.SetDoublePage(false);
     QVERIFY(!settings.GetDoublePage());
+}
+
+void TestSettings::setPreviewDisplayMode_customScale_isSavedByItsName()
+{
+    // The fifth display mode (M14), named as in project_plan.
+    {
+        Settings settings(SettingsPath());
+        settings.Load();
+        settings.SetPreviewDisplayMode(DisplayMode::CustomScale);
+        QVERIFY(settings.Save());
+    }
+    QCOMPARE(ReadSettingsFile()
+                 .value(QStringLiteral("viewer"))
+                 .toObject()
+                 .value(QStringLiteral("preview_mode"))
+                 .toObject()
+                 .value(QStringLiteral("display_mode"))
+                 .toString(),
+             QStringLiteral("custom_scale"));
+    Settings settings(SettingsPath());
+    const Settings::LoadResult result = settings.Load();
+    QVERIFY(result.warnings.isEmpty());
+    QCOMPARE(settings.GetPreviewDisplayMode(), DisplayMode::CustomScale);
 }
 
 void TestSettings::setReadingMode_values_areSavedAndReadBack()

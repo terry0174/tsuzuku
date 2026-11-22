@@ -171,6 +171,16 @@ public:
     DisplayMode GetDisplayMode() const { return geometry_.GetDisplayMode(); }
     // M: the next display mode, in the order of the menu.
     void CycleDisplayMode();
+    // The scale of the display mode CustomScale in percent (docs/milestones/
+    // M14-reading-mode.md, 預覽模式的指定比例), clamped to 10–800, 100 unless
+    // set: from the settings, shown at once in that mode, not told
+    // (CustomScaleChanged()).
+    void SetCustomScale(int percent);
+    int GetCustomScale() const;
+    // The menu's "Custom Scale": the scale shown, fitted or zoomed by hand,
+    // becomes the custom scale and the display mode, for the next pages too
+    // (DisplayModeChanged(), CustomScaleChanged()).
+    void FixScale();
     // How the pages are scaled (docs/milestones/M11-interpolation.md, 切換演算法):
     // bilinear unless set, the scaling before M11. The page shown is scaled
     // with it at once, from its whole image (read again when it had only its
@@ -184,7 +194,8 @@ public:
     // InterpolationChanged() follows.
     void CycleInterpolation();
     // To the next zoom step, around the centre of the view; Ctrl+wheel zooms
-    // around the mouse. Back to the display mode with SetDisplayMode().
+    // around the mouse. Back to the display mode with SetDisplayMode(). In the
+    // custom scale, the custom scale itself steps (CustomScaleChanged()).
     void ZoomIn();
     void ZoomOut();
     // Turns the page by quarter_turns quarters (clockwise when positive),
@@ -358,6 +369,9 @@ signals:
     void ControlBarsToggleRequested();
     // Another display mode was chosen (M, the menus, the toolbar, the keys).
     void DisplayModeChanged();
+    // The custom scale was changed here: FixScale(), and Ctrl+=, Ctrl+- and
+    // Ctrl+wheel in that display mode (to save it).
+    void CustomScaleChanged();
     // Another interpolation was chosen (I, the menus).
     void InterpolationChanged();
     // The animation of the page shown changed: opened or closed, played or
@@ -578,6 +592,9 @@ private:
     // The menus' actions: the display mode, reading direction and
     // interpolation checked.
     void UpdateDisplayModeActions();
+    // A zoom step in or out keeping the point at anchor (in the view) under
+    // it: of the custom scale in that display mode, else by hand.
+    void ZoomStep(bool in, QPointF anchor);
     void UpdateDirectionActions();
     void UpdateInterpolationActions();
     // interpolation chosen in the preview mode (I, the menus): set, its name
@@ -635,6 +652,7 @@ private:
     std::map<KeyAction, QAction*> actions_;
     QActionGroup* display_modes_ = nullptr;
     std::map<DisplayMode, QAction*> display_mode_actions_;
+    QAction* custom_scale_action_ = nullptr;  // named with the scale it fixes
     QActionGroup* directions_ = nullptr;
     QAction* right_to_left_ = nullptr;
     QAction* left_to_right_ = nullptr;

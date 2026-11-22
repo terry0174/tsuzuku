@@ -70,10 +70,9 @@ const QString kPreviewClickToTurn = QStringLiteral("mouse.preview_click_to_turn"
 // interpolations, the reading directions and what the double page does with
 // animations in settings.json.
 constexpr std::pair<DisplayMode, const char*> kDisplayModeNames[] = {
-    {DisplayMode::OriginalSize, "original_size"},
-    {DisplayMode::FitWidth, "fit_width"},
-    {DisplayMode::FitHeight, "fit_height"},
-    {DisplayMode::FitWindow, "fit_window"},
+    {DisplayMode::OriginalSize, "original_size"}, {DisplayMode::FitWidth, "fit_width"},
+    {DisplayMode::FitHeight, "fit_height"},       {DisplayMode::FitWindow, "fit_window"},
+    {DisplayMode::CustomScale, "custom_scale"},
 };
 constexpr std::pair<AtLastPage, const char*> kAtLastPageNames[] = {
     {AtLastPage::NextFolder, "next_folder"},
@@ -233,7 +232,8 @@ bool IsSortKey(const QJsonValue& value)
 
 bool IsDisplayMode(const QJsonValue& value)
 {
-    return IsOneOf(value, {"original_size", "fit_width", "fit_height", "fit_window"});
+    return IsOneOf(value,
+                   {"original_size", "fit_width", "fit_height", "fit_window", "custom_scale"});
 }
 
 bool IsAtLastPage(const QJsonValue& value)

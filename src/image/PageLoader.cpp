@@ -523,6 +523,7 @@ std::optional<QSize> PageLoader::ShownWithin(const PageGeometry& geometry)
         case DisplayMode::FitHeight:
             return QSize(kUnbounded, viewport.height());
         case DisplayMode::OriginalSize:
+        case DisplayMode::CustomScale:
             break;
     }
     return std::nullopt;

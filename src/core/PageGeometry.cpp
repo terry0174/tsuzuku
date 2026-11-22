@@ -160,6 +160,34 @@ void PageGeometry::SetDisplayMode(DisplayMode mode)
     ScrollToStart();
 }
 
+void PageGeometry::SetCustomScale(double scale, QPointF anchor)
+{
+    custom_scale_ = std::clamp(scale, kMinScale, kMaxScale);
+    if (mode_ != DisplayMode::CustomScale || manual_) {
+        return;
+    }
+    if (!HasPage()) {
+        UpdateScale();  // the scale the next page is shown at
+        return;
+    }
+    const QPointF fraction = GetFractionAt(anchor);
+    scale_ = custom_scale_;
+    PlaceFractionAt(fraction, anchor);
+}
+
+void PageGeometry::FixScale()
+{
+    custom_scale_ = std::clamp(scale_, kMinScale, kMaxScale);
+    mode_ = DisplayMode::CustomScale;
+    manual_ = false;
+    if (custom_scale_ != scale_ && HasPage()) {
+        const QPointF centre = GetViewportCentre();
+        const QPointF fraction = GetFractionAt(centre);
+        scale_ = custom_scale_;
+        PlaceFractionAt(fraction, centre);
+    }
+}
+
 void PageGeometry::SetReadingDirection(ReadingDirection direction)
 {
     direction_ = direction;
@@ -297,6 +325,10 @@ QSizeF PageGeometry::GetPhysicalViewport() const
 
 double PageGeometry::GetFitScale() const
 {
+    // Whatever the viewport, even before it has a size.
+    if (mode_ == DisplayMode::CustomScale) {
+        return custom_scale_;
+    }
     QSizeF page = GetUnscaledSize();
     if (rotation_ % 2 != 0) {
         page.transpose();
@@ -316,6 +348,8 @@ double PageGeometry::GetFitScale() const
             return height_scale;
         case DisplayMode::FitWindow:
             return std::min(width_scale, height_scale);
+        case DisplayMode::CustomScale:
+            break;  // above
     }
     return 1.0;
 }

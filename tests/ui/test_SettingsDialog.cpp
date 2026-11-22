@@ -472,6 +472,7 @@ void TestSettingsDialog::tabs_eachSettingIsOnTheTabOfWhatItIsFor()
     for (const char* name : {"doublePageCheck", "firstPageSingleCheck", "widePageSingleCheck"}) {
         QVERIFY2(on(name, QStringLiteral("&Preview")), name);
     }
+    QVERIFY(on("customScaleSpin", QStringLiteral("&Preview")));  // M14
     for (const char* name : {"readThreadsSlider", "decodeThreadsSlider", "maxMegapixelsSlider",
                              "filenameEncodingCombo", "detectEncodingCheck", "logLevelCombo",
                              "maxLogFilesSlider", "debugOverlayCheck"}) {
@@ -574,9 +575,21 @@ void TestSettingsDialog::preview_changes_areWrittenAndSignalled()
         modes << display->itemText(i);
     }
     QCOMPARE(modes, (QStringList{QStringLiteral("Original Size"), QStringLiteral("Fit Width"),
-                                 QStringLiteral("Fit Height"), QStringLiteral("Fit Window")}));
+                                 QStringLiteral("Fit Height"), QStringLiteral("Fit Window"),
+                                 QStringLiteral("Custom Scale")}));
     display->setCurrentIndex(display->findData(static_cast<int>(DisplayMode::OriginalSize)));
     QCOMPARE(settings_->GetPreviewDisplayMode(), DisplayMode::OriginalSize);
+    // The custom scale beside it (M14), typed; only for that display mode.
+    auto* custom_scale = Find<QSpinBox>(dialog, "customScaleSpin");
+    QCOMPARE(custom_scale->value(), 100);
+    QVERIFY(!custom_scale->isEnabled());
+    display->setCurrentIndex(display->findData(static_cast<int>(DisplayMode::CustomScale)));
+    QCOMPARE(settings_->GetPreviewDisplayMode(), DisplayMode::CustomScale);
+    QVERIFY(custom_scale->isEnabled());
+    custom_scale->setValue(150);
+    QCOMPARE(settings_->GetPreviewCustomScale(), 150);
+    QCOMPARE(custom_scale->minimum(), 10);
+    QCOMPARE(custom_scale->maximum(), 800);
     QComboBox* direction = Find<QComboBox>(dialog, "readingDirectionCombo");
     direction->setCurrentIndex(
         direction->findData(static_cast<int>(ReadingDirection::LeftToRight)));
@@ -610,7 +623,7 @@ void TestSettingsDialog::preview_changes_areWrittenAndSignalled()
     QCOMPARE(settings_->GetPreloadPages(), 0);
     Find<QSlider>(dialog, "preloadPagesSlider")->setValue(10);
     QCOMPARE(settings_->GetPreloadPages(), 10);
-    QCOMPARE(changed.count(), 11);
+    QCOMPARE(changed.count(), 13);  // with the custom scale's two (M14)
 }
 
 void TestSettingsDialog::preview_sliderThumbnails_areNamedForGoingToAPage()
@@ -646,7 +659,7 @@ void TestSettingsDialog::preview_interpolation_isListedWithSpeedAndQualityAndApp
     int display_row = -1;
     int interpolation_row = -1;
     QFormLayout::ItemRole role{};
-    form->getWidgetPosition(Find<QComboBox>(dialog, "displayModeCombo"), &display_row, &role);
+    form->getWidgetPosition(Find<QWidget>(dialog, "displayModeRow"), &display_row, &role);
     form->getWidgetPosition(interpolation, &interpolation_row, &role);
     QCOMPARE(interpolation_row, display_row + 1);
     const auto* note = qobject_cast<QLabel*>(
@@ -1105,6 +1118,7 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     settings_->SetShowFilenames(false);
     settings_->SetFilenameFontSize(14);
     settings_->SetPreviewDisplayMode(DisplayMode::OriginalSize);
+    settings_->SetPreviewCustomScale(250);
     settings_->SetPreviewInterpolation(Interpolation::Lanczos);
     settings_->SetPreviewAnimationAutoplay(false);
     settings_->SetPreviewAnimationLoop(false);
@@ -1160,6 +1174,7 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     QCOMPARE(settings_->GetPreviewAnimationSpeed(), 2.0);
     Find<QPushButton>(dialog, "previewDefaults")->click();
     QCOMPARE(settings_->GetPreviewDisplayMode(), defaults.GetPreviewDisplayMode());
+    QCOMPARE(settings_->GetPreviewCustomScale(), defaults.GetPreviewCustomScale());
     QCOMPARE(settings_->GetPreviewInterpolation(), defaults.GetPreviewInterpolation());
     QCOMPARE(settings_->GetAtLastPage(), defaults.GetAtLastPage());
     QCOMPARE(settings_->GetReadingDirection(), defaults.GetReadingDirection());

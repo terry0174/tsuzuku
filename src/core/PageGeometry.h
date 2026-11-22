@@ -68,6 +68,16 @@ public:
     void SetPages(const QList<QSize>& image_sizes);
     // Shows the page as mode does, ending a manual zoom, from its start.
     void SetDisplayMode(DisplayMode mode);
+    // The scale of the display mode CustomScale (1 is 100%), clamped to
+    // kMinScale–kMaxScale; 1 unless set. In that mode the page is shown at it
+    // at once, keeping the point of the page at anchor (in the viewport)
+    // under it, as ZoomTo() does without zooming by hand.
+    void SetCustomScale(double scale, QPointF anchor);
+    double GetCustomScale() const { return custom_scale_; }
+    // The scale shown, fitted or zoomed by hand, becomes the custom scale and
+    // the display mode CustomScale, for the next pages too; the page does not
+    // move (unless the scale is clamped).
+    void FixScale();
     // Where ScrollToStart() goes; the page does not move.
     void SetReadingDirection(ReadingDirection direction);
 
@@ -178,6 +188,7 @@ private:
     QSize viewport_{0, 0};
     qreal device_pixel_ratio_ = 1.0;
     DisplayMode mode_ = DisplayMode::FitWindow;
+    double custom_scale_ = 1.0;
     ReadingDirection direction_ = ReadingDirection::RightToLeft;
     int rotation_ = 0;
     bool manual_ = false;

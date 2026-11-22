@@ -125,8 +125,8 @@ public:
     void SetAutoHideBottomBar(bool hide);
 
     // viewer.preview_mode.display_mode: how the preview mode shows a page,
-    // "original_size", "fit_width", "fit_height" or "fit_window" (the
-    // default)
+    // "original_size", "fit_width", "fit_height", "fit_window" (the default)
+    // or "custom_scale" (at GetPreviewCustomScale(), M14)
     DisplayMode GetPreviewDisplayMode() const;
     void SetPreviewDisplayMode(DisplayMode mode);
 
