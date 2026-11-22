@@ -78,6 +78,12 @@ public:
     // Why the last search found no folder (FolderNotFound()).
     const SiblingResult& GetFolderNotFound() const { return folder_not_found_; }
     void CancelFolderSearch();
+    // Finds the next (step 1) or previous (step -1) folder or archive as
+    // GoToNextSibling() would, without going there: SiblingFound() with what
+    // was found, unless the location changes meanwhile or this is called
+    // again. For the name of the next volume (docs/milestones/
+    // M14-reading-mode.md, 一本的結尾). Nothing without a location.
+    void FindSibling(int step);
 
     // The names in archives were decoded again (another encoding): the
     // paths in them may not be found. The locations in archives in the
@@ -114,6 +120,9 @@ signals:
     // none: the location is unchanged. GetFolderNotFound() says why.
     void FolderNotFound(int step);
 
+    // What FindSibling(step) found beside the location.
+    void SiblingFound(int step, const tsuzuku::SiblingResult& result);
+
 private:
     struct HistoryEntry {
         VfsPath location;
@@ -138,6 +147,7 @@ private:
     quint64 request_ = 0;  // the listing whose result is wanted
     bool finding_ = false;
     quint64 search_ = 0;  // the folder search whose result is wanted
+    quint64 lookup_ = 0;  // FindSibling()'s search whose result is wanted
     SiblingResult folder_not_found_;
     QThreadPool pool_;
 };

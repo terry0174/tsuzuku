@@ -149,6 +149,29 @@ void ContentNavigator::CancelFolderSearch()
     }
 }
 
+void ContentNavigator::FindSibling(int step)
+{
+    if (history_index_ < 0) {
+        return;
+    }
+    const quint64 lookup = ++lookup_;
+    const VfsPath location = GetLocation();
+    const SortOptions sort = sort_;
+    Vfs* vfs = &vfs_;
+    pool_.start([this, vfs, location, sort, step, lookup] {
+        const SiblingResult result =
+            step > 0 ? vfs->NextSibling(location, sort) : vfs->PreviousSibling(location, sort);
+        QMetaObject::invokeMethod(
+            this,
+            [this, lookup, step, result] {
+                if (lookup == lookup_) {
+                    emit SiblingFound(step, result);
+                }
+            },
+            Qt::QueuedConnection);
+    });
+}
+
 void ContentNavigator::ResetPathsInArchives()
 {
     if (history_index_ < 0) {
@@ -185,6 +208,7 @@ void ContentNavigator::ResetPathsInArchives()
 void ContentNavigator::Clear()
 {
     CancelFolderSearch();
+    ++lookup_;
     history_.clear();
     history_index_ = -1;
     items_.clear();
@@ -203,6 +227,7 @@ void ContentNavigator::WaitForBackgroundListing()
 void ContentNavigator::EnterHistoryEntry(qsizetype index)
 {
     CancelFolderSearch();  // from where it started
+    ++lookup_;
     const VfsPath left = GetLocation();
     history_index_ = index;
     HistoryEntry& entry = history_[index];

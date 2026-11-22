@@ -48,6 +48,9 @@ private slots:
     void goToSibling_series_stopsAtEveryFolderAndArchive();
     void goToSibling_whileFinding_doesNotSearchAgain();
     void goToSibling_locationChangesMeanwhile_dropsTheSearch();
+    void findSibling_next_toldWithoutGoingThere();
+    void findSibling_atTheEnd_toldWhyNone();
+    void findSibling_locationChangesMeanwhile_notTold();
     void goToSibling_noneFound_saysWhy_data();
     void goToSibling_noneFound_saysWhy();
     void navigate_fileInArchive_selectsItInItsFolder();
@@ -426,6 +429,48 @@ void TestContentNavigator::goToSibling_locationChangesMeanwhile_dropsTheSearch()
     QCOMPARE(location_changed.count(), 0);
     QCOMPARE(not_found.count(), 0);
     QCOMPARE(navigator_->GetLocation(), Host(manga_));
+}
+
+void TestContentNavigator::findSibling_next_toldWithoutGoingThere()
+{
+    // The name of the next volume, for the end of the reading mode
+    // (docs/milestones/M14-reading-mode.md, 一本的結尾): the location stays.
+    NavigateAndWait(Host(volume1_));
+    QSignalSpy found(navigator_.get(), &ContentNavigator::SiblingFound);
+    QSignalSpy location_changed(navigator_.get(), &ContentNavigator::LocationChanged);
+    navigator_->FindSibling(1);
+    QVERIFY(!navigator_->IsFindingFolder());  // going there still possible
+    QVERIFY(found.wait());
+    QCOMPARE(found.first().at(0).toInt(), 1);
+    const auto result = found.first().at(1).value<SiblingResult>();
+    QVERIFY(result.folder.has_value());
+    QCOMPARE(*result.folder, Host(volume2_));
+    QCOMPARE(location_changed.count(), 0);
+    QCOMPARE(navigator_->GetLocation(), Host(volume1_));
+}
+
+void TestContentNavigator::findSibling_atTheEnd_toldWhyNone()
+{
+    NavigateAndWait(Host(volume3_));
+    QSignalSpy found(navigator_.get(), &ContentNavigator::SiblingFound);
+    navigator_->FindSibling(1);
+    QVERIFY(found.wait());
+    const auto result = found.first().at(1).value<SiblingResult>();
+    QVERIFY(!result.folder.has_value());
+    QCOMPARE(result.failure, SiblingFailure::AtEnd);
+}
+
+void TestContentNavigator::findSibling_locationChangesMeanwhile_notTold()
+{
+    NavigateAndWait(Host(volume3_));
+    backend_->Block(work_);  // the parent: the search waits there
+    navigator_->FindSibling(-1);
+    NavigateAndWait(Host(manga_));  // elsewhere meanwhile
+    QSignalSpy found(navigator_.get(), &ContentNavigator::SiblingFound);
+    backend_->Unblock(work_);
+    navigator_->WaitForBackgroundListing();
+    QCoreApplication::processEvents();
+    QCOMPARE(found.count(), 0);
 }
 
 void TestContentNavigator::cancelFolderSearch_whileFinding_dropsTheSearch()
