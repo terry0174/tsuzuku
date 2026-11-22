@@ -8,6 +8,7 @@
 #include "archive/FilenameDecoder.h"
 #include "core/AtLastPage.h"
 #include "core/DisplayMode.h"
+#include "core/DoublePageAnimation.h"
 #include "core/Interpolation.h"
 #include "core/ReadingDirection.h"
 #include "core/ThemePreference.h"
@@ -163,11 +164,27 @@ public:
     // for its frames (M12-08).
     bool GetPreviewAnimationStopWhenTooSlow() const;
     void SetPreviewAnimationStopWhenTooSlow(bool stop);
+    // viewer.preview_mode.animation_double_page: what the double page does
+    // when both pages of a spread are animations, "play_both" (the default),
+    // "in_order" or "single" (M13)
+    DoublePageAnimation GetPreviewAnimationDoublePage() const;
+    void SetPreviewAnimationDoublePage(DoublePageAnimation animation);
 
     // viewer.reading_direction: which way the pages go, "right_to_left" (the
     // default) or "left_to_right"; the order of the content, not of the keys
     ReadingDirection GetReadingDirection() const;
     void SetReadingDirection(ReadingDirection direction);
+
+    // viewer.double_page.enabled: whether the preview mode shows two pages
+    // side by side (D), default false. first_page_single, wide_page_single:
+    // whether the first page and a wide page (a spread) are shown alone, both
+    // default true (docs/milestones/M13-double-page.md).
+    bool GetDoublePage() const;
+    void SetDoublePage(bool enabled);
+    bool GetDoublePageFirstPageSingle() const;
+    void SetDoublePageFirstPageSingle(bool single);
+    bool GetDoublePageWidePageSingle() const;
+    void SetDoublePageWidePageSingle(bool single);
 
     // mouse.preview_wheel: what the wheel does in the preview mode,
     // "turn_page" (the default) or "zoom"; Ctrl+wheel does the other

@@ -381,7 +381,7 @@ M13 是第三階段的最後一個節點，完成後進行第三階段的階段�
 
 - [x] 1. **配對**（3.3-1）：`core/PagePairing`，規則見「配對的規則」
   - 測試：`tests/core/test_PagePairing.cpp`（封面單頁的開關、跨頁圖、橫向圖片單獨顯示的開關、位移的標記、空白頁在第一個或第二個位置、落單的空白頁、最後落單的一頁、動畫單獨顯示、暫定的尺寸）
-- [ ] 2. **設定**：`viewer.double_page.enabled`、`viewer.preview_mode.animation_double_page`，以及封面單頁、橫向圖片單獨顯示的讀寫
+- [x] 2. **設定**：`viewer.double_page.enabled`、`viewer.preview_mode.animation_double_page`，以及封面單頁、橫向圖片單獨顯示的讀寫
   - 測試：`test_Settings`（預設值、讀寫、不合法的值用預設值）
 - [ ] 3. **只讀檔頭**：`IVfsBackend` 讀檔案開頭、`ImageLoader` 讀檔頭（轉正後的尺寸、影格數）
   - 測試：`test_FileSystemBackend`、`test_ArchiveBackend`（只讀開頭、比要的短的檔案）；`test_ImageLoader`（各格式、EXIF 的轉向、影格數、檔頭不在開頭時改讀整個檔案、壞掉的檔案）

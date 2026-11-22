@@ -34,6 +34,10 @@ private slots:
     void load_animationFramesAtOnce_checksRange();
     void setPreviewAnimationStopWhenTooSlow_values_areSavedAndReadBack();
     void load_animationTooSlowNotStopOrPlay_stops();
+    void setPreviewAnimationDoublePage_eachValue_isSavedByItsName_data();
+    void setPreviewAnimationDoublePage_eachValue_isSavedByItsName();
+    void setDoublePage_values_areSavedAndReadBack();
+    void load_doublePageInvalidValues_useDefaults();
     void save_writesEveryKnownKey();
     void load_archiveInvalidValues_useDefaults();
     void setFallbackFilenameEncoding_eachValue_isSavedByItsName_data();
@@ -138,7 +142,11 @@ void TestSettings::load_missingFile_usesDefaults()
     QCOMPARE(settings.GetPreviewAnimationSpeed(), 1.0);
     QCOMPARE(settings.GetPreviewAnimationFramesAtOnce(), 0);  // automatic (M12-06)
     QVERIFY(settings.GetPreviewAnimationStopWhenTooSlow());   // M12-08
+    QCOMPARE(settings.GetPreviewAnimationDoublePage(), DoublePageAnimation::PlayBoth);  // M13
     QCOMPARE(settings.GetReadingDirection(), ReadingDirection::RightToLeft);
+    QVERIFY(!settings.GetDoublePage());  // M13
+    QVERIFY(settings.GetDoublePageFirstPageSingle());
+    QVERIFY(settings.GetDoublePageWidePageSingle());
     QVERIFY(!settings.GetPreviewWheelZooms());  // it turns the pages
     QVERIFY(settings.GetPreviewClickToTurn());
     QCOMPARE(settings.GetMaxImageMegapixels(), 100);
@@ -395,6 +403,92 @@ void TestSettings::load_animationTooSlowNotStopOrPlay_stops()
              qPrintable(result.warnings.constFirst()));
 }
 
+void TestSettings::setPreviewAnimationDoublePage_eachValue_isSavedByItsName_data()
+{
+    QTest::addColumn<int>("value");
+    QTest::addColumn<QString>("name");
+    QTest::newRow("play both") << static_cast<int>(DoublePageAnimation::PlayBoth)
+                               << QStringLiteral("play_both");
+    QTest::newRow("in order") << static_cast<int>(DoublePageAnimation::InOrder)
+                              << QStringLiteral("in_order");
+    QTest::newRow("single") << static_cast<int>(DoublePageAnimation::Single)
+                            << QStringLiteral("single");
+}
+
+void TestSettings::setPreviewAnimationDoublePage_eachValue_isSavedByItsName()
+{
+    // viewer.preview_mode.animation_double_page (M13), named as in
+    // project_plan.
+    QFETCH(int, value);
+    QFETCH(QString, name);
+    {
+        Settings settings(SettingsPath());
+        settings.Load();
+        settings.SetPreviewAnimationDoublePage(static_cast<DoublePageAnimation>(value));
+        QVERIFY(settings.Save());
+    }
+    const QJsonObject preview = ReadSettingsFile()
+                                    .value(QStringLiteral("viewer"))
+                                    .toObject()
+                                    .value(QStringLiteral("preview_mode"))
+                                    .toObject();
+    QCOMPARE(preview.value(QStringLiteral("animation_double_page")).toString(), name);
+    Settings settings(SettingsPath());
+    const Settings::LoadResult result = settings.Load();
+    QVERIFY2(result.warnings.isEmpty(), qPrintable(result.warnings.join(QLatin1Char('\n'))));
+    QCOMPARE(settings.GetPreviewAnimationDoublePage(), static_cast<DoublePageAnimation>(value));
+}
+
+void TestSettings::setDoublePage_values_areSavedAndReadBack()
+{
+    // viewer.double_page (M13): enabled, first_page_single and
+    // wide_page_single, named as in project_plan.
+    {
+        Settings settings(SettingsPath());
+        settings.Load();
+        settings.SetDoublePage(true);
+        settings.SetDoublePageFirstPageSingle(false);
+        settings.SetDoublePageWidePageSingle(false);
+        QVERIFY(settings.Save());
+    }
+    const QJsonObject double_page = ReadSettingsFile()
+                                        .value(QStringLiteral("viewer"))
+                                        .toObject()
+                                        .value(QStringLiteral("double_page"))
+                                        .toObject();
+    QCOMPARE(double_page.value(QStringLiteral("enabled")), QJsonValue(true));
+    QCOMPARE(double_page.value(QStringLiteral("first_page_single")), QJsonValue(false));
+    QCOMPARE(double_page.value(QStringLiteral("wide_page_single")), QJsonValue(false));
+    Settings settings(SettingsPath());
+    settings.Load();
+    QVERIFY(settings.GetDoublePage());
+    QVERIFY(!settings.GetDoublePageFirstPageSingle());
+    QVERIFY(!settings.GetDoublePageWidePageSingle());
+    settings.SetDoublePage(false);
+    QVERIFY(!settings.GetDoublePage());
+}
+
+void TestSettings::load_doublePageInvalidValues_useDefaults()
+{
+    WriteSettingsFile(R"({ "viewer": {
+        "double_page": { "enabled": "yes", "first_page_single": 0, "wide_page_single": "no" },
+        "preview_mode": { "animation_double_page": "both" }
+    } })");
+    Settings settings(SettingsPath());
+    const Settings::LoadResult result = settings.Load();
+    QVERIFY(!settings.GetDoublePage());
+    QVERIFY(settings.GetDoublePageFirstPageSingle());
+    QVERIFY(settings.GetDoublePageWidePageSingle());
+    QCOMPARE(settings.GetPreviewAnimationDoublePage(), DoublePageAnimation::PlayBoth);
+    QCOMPARE(result.warnings.size(), 4);
+    const QString warnings = result.warnings.join(QLatin1Char('\n'));
+    for (const char* path :
+         {"viewer.double_page.enabled", "viewer.double_page.first_page_single",
+          "viewer.double_page.wide_page_single", "viewer.preview_mode.animation_double_page"}) {
+        QVERIFY2(warnings.contains(QLatin1String(path)), qPrintable(warnings));
+    }
+}
+
 void TestSettings::stepAnimationSpeed_steps_goThroughTheSpeedsAndStopAtTheEnds()
 {
     // ] and [ (docs/milestones/M12-animation.md, 播放速度): from 0.25 to 2.5,
@@ -451,6 +545,13 @@ void TestSettings::save_writesEveryKnownKey()
     QCOMPARE(thumbnails.value(QStringLiteral("thumbnail_size")).toInt(), 200);
     QCOMPARE(thumbnails.value(QStringLiteral("filename_font_size")).toInt(-1), 0);
     QCOMPARE(thumbnails.value(QStringLiteral("show_filenames")), QJsonValue(true));
+    const QJsonObject double_page = viewer.value(QStringLiteral("double_page")).toObject();
+    QCOMPARE(double_page.value(QStringLiteral("enabled")), QJsonValue(false));
+    QCOMPARE(double_page.value(QStringLiteral("first_page_single")), QJsonValue(true));
+    QCOMPARE(double_page.value(QStringLiteral("wide_page_single")), QJsonValue(true));
+    const QJsonObject preview = viewer.value(QStringLiteral("preview_mode")).toObject();
+    QCOMPARE(preview.value(QStringLiteral("animation_double_page")).toString(),
+             QStringLiteral("play_both"));
     const QJsonObject performance = root.value(QStringLiteral("performance")).toObject();
     QCOMPARE(performance.value(QStringLiteral("max_image_megapixels")).toInt(), 100);
     QCOMPARE(performance.value(QStringLiteral("thread_count")).toInt(-1), 0);

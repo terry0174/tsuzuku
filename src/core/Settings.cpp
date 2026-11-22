@@ -48,12 +48,18 @@ const QString kPreviewAnimationSpeed = QStringLiteral("viewer.preview_mode.anima
 const QString kPreviewAnimationFramesAtOnce =
     QStringLiteral("viewer.preview_mode.animation_frames_at_once");
 const QString kPreviewAnimationTooSlow = QStringLiteral("viewer.preview_mode.animation_too_slow");
+const QString kPreviewAnimationDoublePage =
+    QStringLiteral("viewer.preview_mode.animation_double_page");
 const QString kReadingDirection = QStringLiteral("viewer.reading_direction");
+const QString kDoublePage = QStringLiteral("viewer.double_page.enabled");
+const QString kDoublePageFirstPageSingle = QStringLiteral("viewer.double_page.first_page_single");
+const QString kDoublePageWidePageSingle = QStringLiteral("viewer.double_page.wide_page_single");
 const QString kPreviewWheel = QStringLiteral("mouse.preview_wheel");
 const QString kPreviewClickToTurn = QStringLiteral("mouse.preview_click_to_turn");
 
 // The names of the display modes, what follows the last page, the
-// interpolations and the reading directions in settings.json.
+// interpolations, the reading directions and what the double page does with
+// animations in settings.json.
 constexpr std::pair<DisplayMode, const char*> kDisplayModeNames[] = {
     {DisplayMode::OriginalSize, "original_size"},
     {DisplayMode::FitWidth, "fit_width"},
@@ -73,6 +79,11 @@ constexpr std::pair<Interpolation, const char*> kInterpolationNames[] = {
 constexpr std::pair<ReadingDirection, const char*> kReadingDirectionNames[] = {
     {ReadingDirection::RightToLeft, "right_to_left"},
     {ReadingDirection::LeftToRight, "left_to_right"},
+};
+constexpr std::pair<DoublePageAnimation, const char*> kDoublePageAnimationNames[] = {
+    {DoublePageAnimation::PlayBoth, "play_both"},
+    {DoublePageAnimation::InOrder, "in_order"},
+    {DoublePageAnimation::Single, "single"},
 };
 const QString kMaxImageMegapixels = QStringLiteral("performance.max_image_megapixels");
 const QString kThreadCount = QStringLiteral("performance.thread_count");
@@ -237,6 +248,11 @@ bool IsReadingDirection(const QJsonValue& value)
     return IsOneOf(value, {"right_to_left", "left_to_right"});
 }
 
+bool IsDoublePageAnimation(const QJsonValue& value)
+{
+    return IsOneOf(value, {"play_both", "in_order", "single"});
+}
+
 bool IsPreviewWheel(const QJsonValue& value)
 {
     return IsOneOf(value, {"turn_page", "zoom"});
@@ -298,7 +314,11 @@ const QList<KnownKey>& KnownKeys()
         {kPreviewAnimationSpeed, 1.0, IsAnimationSpeed},
         {kPreviewAnimationFramesAtOnce, 0, IsAnimationFramesAtOnce},
         {kPreviewAnimationTooSlow, QStringLiteral("stop"), IsAnimationTooSlow},
+        {kPreviewAnimationDoublePage, QStringLiteral("play_both"), IsDoublePageAnimation},
         {kReadingDirection, QStringLiteral("right_to_left"), IsReadingDirection},
+        {kDoublePage, false, IsBool},
+        {kDoublePageFirstPageSingle, true, IsBool},
+        {kDoublePageWidePageSingle, true, IsBool},
         {kPreviewWheel, QStringLiteral("turn_page"), IsPreviewWheel},
         {kPreviewClickToTurn, true, IsBool},
         {kMaxImageMegapixels, kDefaultMaxImageMegapixels, IsMaxImageMegapixels},
@@ -812,6 +832,26 @@ void Settings::SetPreviewAnimationStopWhenTooSlow(bool stop)
                stop ? QStringLiteral("stop") : QStringLiteral("play"));
 }
 
+DoublePageAnimation Settings::GetPreviewAnimationDoublePage() const
+{
+    const QString name = ValidValue(root_, kPreviewAnimationDoublePage).toString();
+    for (const auto& [animation, animation_name] : kDoublePageAnimationNames) {
+        if (name == QLatin1String(animation_name)) {
+            return animation;
+        }
+    }
+    return DoublePageAnimation::PlayBoth;
+}
+
+void Settings::SetPreviewAnimationDoublePage(DoublePageAnimation animation)
+{
+    for (const auto& [each, name] : kDoublePageAnimationNames) {
+        if (each == animation) {
+            SetValueAt(root_, kPreviewAnimationDoublePage, QLatin1String(name));
+        }
+    }
+}
+
 ReadingDirection Settings::GetReadingDirection() const
 {
     const QString name = ValidValue(root_, kReadingDirection).toString();
@@ -830,6 +870,36 @@ void Settings::SetReadingDirection(ReadingDirection direction)
             SetValueAt(root_, kReadingDirection, QLatin1String(name));
         }
     }
+}
+
+bool Settings::GetDoublePage() const
+{
+    return ValidValue(root_, kDoublePage).toBool();
+}
+
+void Settings::SetDoublePage(bool enabled)
+{
+    SetValueAt(root_, kDoublePage, enabled);
+}
+
+bool Settings::GetDoublePageFirstPageSingle() const
+{
+    return ValidValue(root_, kDoublePageFirstPageSingle).toBool();
+}
+
+void Settings::SetDoublePageFirstPageSingle(bool single)
+{
+    SetValueAt(root_, kDoublePageFirstPageSingle, single);
+}
+
+bool Settings::GetDoublePageWidePageSingle() const
+{
+    return ValidValue(root_, kDoublePageWidePageSingle).toBool();
+}
+
+void Settings::SetDoublePageWidePageSingle(bool single)
+{
+    SetValueAt(root_, kDoublePageWidePageSingle, single);
 }
 
 bool Settings::GetPreviewWheelZooms() const

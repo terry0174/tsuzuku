@@ -19,6 +19,7 @@ qt_add_library(tsuzuku_core STATIC
     core/CommandLine.cpp
     core/CommandLine.h
     core/DisplayMode.h
+    core/DoublePageAnimation.h
     core/FileJob.cpp
     core/FileJob.h
     core/FileOperations.cpp
