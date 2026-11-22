@@ -242,6 +242,7 @@ void TestSettingsDialog::shortcuts_list_hasTheActionsThatWorkNow()
                                    "Zoom Out",
                                    "Fit in Window",
                                    "Original Size",
+                                   "Type In the Scale",  // M14
                                    "Switch the Display Mode",
                                    "Double Page",
                                    "Cover Alone",

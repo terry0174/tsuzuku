@@ -339,6 +339,15 @@ private:
     // M9.5-keyboard.md): the keys operate the page slider, with the
     // thumbnails as when it is dragged, until Enter goes to the page.
     void StartGoingToPage();
+    // A click on the zoom in the status bar, or the key of InputZoom
+    // (docs/milestones/M14-reading-mode.md, 圖 6): it becomes a field with
+    // the scale shown (the page width in the reading mode), all selected;
+    // the range and the keys show where the name is.
+    void StartZoomInput();
+    // Enter (apply): the custom scale typed, or the page width, clamped to
+    // its range; Esc, or the focus elsewhere: nothing. The keys back to the
+    // pages.
+    void EndZoomInput(bool apply);
     // Shows the bars and labels of the mode shown, hides the other mode's.
     void UpdateModeWidgets();
     // The preview mode's settings (docs/milestones/M7-preview-mode.md, 圖 8)
@@ -440,6 +449,8 @@ private:
     QLabel* animation_frame_ = nullptr;
     QString animation_widest_;  // the text animation_frame_'s width is for
     QLabel* zoom_ = nullptr;
+    QLineEdit* zoom_input_ = nullptr;  // in its place while it is typed in (M14)
+    bool zoom_input_active_ = false;
 
     ControlBar top_bar_;
     ControlBar bottom_bar_;

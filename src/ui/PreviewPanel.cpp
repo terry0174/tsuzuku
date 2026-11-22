@@ -186,6 +186,7 @@ void PreviewPanel::SetShortcuts(KeyboardShortcutManager& shortcuts)
     make(KeyAction::ZoomFit, [this] { SetDisplayMode(DisplayMode::FitWindow); });
     make(KeyAction::ZoomOriginal, [this] { SetDisplayMode(DisplayMode::OriginalSize); });
     make(KeyAction::SwitchDisplayMode, &PreviewPanel::CycleDisplayMode);
+    make(KeyAction::InputZoom, &PreviewPanel::ZoomInputRequested);  // M14
     make(KeyAction::ToggleDoublePage, [this] { SetDoublePage(!double_page_); });
     make(KeyAction::ShiftPagePairing, [this] { ToggleShift(BlankSide::Before); });
     make(KeyAction::ShiftPagePairingAfter, [this] { ToggleShift(BlankSide::After); });
@@ -234,6 +235,7 @@ void PreviewPanel::SetShortcuts(KeyboardShortcutManager& shortcuts)
     GetAction(KeyAction::RotateClockwise)->setText(tr("Rotate Ri&ght"));
     GetAction(KeyAction::RotateCounterclockwise)->setText(tr("Rotate L&eft"));
     GetAction(KeyAction::SwitchDisplayMode)->setText(tr("&Switch Display Mode"));
+    GetAction(KeyAction::InputZoom)->setText(tr("&Type In the Scale…"));
     GetAction(KeyAction::ToggleDoublePage)->setText(tr("&Double Page"));
     GetAction(KeyAction::ToggleDoublePage)->setCheckable(true);
     GetAction(KeyAction::ShiftPagePairing)->setText(tr("Shift Pages: Blank Page &Before"));
@@ -1053,6 +1055,13 @@ void PreviewPanel::FixScale()
         preload_delay_.start();  // the pages around, at the scale fixed
         emit DisplayModeChanged();
     }
+    emit CustomScaleChanged();
+}
+
+void PreviewPanel::ChooseCustomScale(int percent)
+{
+    SetCustomScale(percent);
+    SetDisplayMode(DisplayMode::CustomScale);  // a zoom by hand ends
     emit CustomScaleChanged();
 }
 

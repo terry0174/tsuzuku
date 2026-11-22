@@ -28,6 +28,7 @@
 #include <QPointer>
 #include <QPushButton>
 #include <QRegularExpression>
+#include <QRegularExpressionValidator>
 #include <QSignalBlocker>
 #include <QStackedWidget>
 #include <QStatusBar>
@@ -40,7 +41,9 @@
 
 #include "core/AppPaths.h"
 #include "core/FileOperations.h"
+#include "core/PageGeometry.h"
 #include "core/PagePairing.h"
+#include "core/ReadingLayout.h"
 #include "core/SettingSteps.h"
 #include "core/Settings.h"
 #include "diagnostics/CrashHandler.h"
@@ -647,8 +650,8 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event)
     // (M6-05, M6.5). So does the page slider while a page number is typed
     // with its keys (跳頁, M9.5): there they do nothing, and Delete never
     // deletes the page shown.
-    const bool typing =
-        watched == location_ || (watched == page_slider_ && page_slider_->IsKeyboardActive());
+    const bool typing = watched == location_ || watched == zoom_input_ ||
+                        (watched == page_slider_ && page_slider_->IsKeyboardActive());
     if (typing && event->type() == QEvent::ShortcutOverride) {
         const auto* key = static_cast<QKeyEvent*>(event);
         const bool delete_key = key->key() == Qt::Key_Delete && key->modifiers() == Qt::NoModifier;
@@ -661,6 +664,23 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event)
         if (delete_key || file_operation) {
             event->accept();
             return true;
+        }
+    }
+    // The zoom in the status bar, clicked: typed in (M14); the field ends with
+    // Esc, or when the focus goes elsewhere.
+    if (watched == zoom_ && event->type() == QEvent::MouseButtonPress &&
+        static_cast<QMouseEvent*>(event)->button() == Qt::LeftButton) {
+        StartZoomInput();
+        return true;
+    }
+    if (watched == zoom_input_ && zoom_input_active_) {
+        if (event->type() == QEvent::KeyPress &&
+            static_cast<QKeyEvent*>(event)->key() == Qt::Key_Escape) {
+            EndZoomInput(false);
+            return true;
+        }
+        if (event->type() == QEvent::FocusOut) {
+            EndZoomInput(false);
         }
     }
     // While the keys operate the page slider, a press of the mouse elsewhere
@@ -963,6 +983,8 @@ void MainWindow::CreateMenus()
     display_mode_menu_->addAction(preview_->GetAction(KeyAction::ShiftPagePairingAfter));
     display_mode_menu_->addSeparator();
     display_mode_menu_->addAction(preview_->GetAction(KeyAction::SwitchDisplayMode));
+    // The scale typed in (docs/milestones/M14-reading-mode.md, 圖 5, 6).
+    display_mode_menu_->addAction(preview_->GetAction(KeyAction::InputZoom));
     // The reading mode's (docs/milestones/M14-reading-mode.md, 圖 4).
     page_width_menu_ = view_menu->addMenu(tr("&Page Width"));
     page_width_menu_->setObjectName(QStringLiteral("menuPageWidth"));
@@ -970,6 +992,7 @@ void MainWindow::CreateMenus()
     page_width_menu_->addSeparator();
     page_width_menu_->addAction(reading_->GetAction(KeyAction::ZoomIn));
     page_width_menu_->addAction(reading_->GetAction(KeyAction::ZoomOut));
+    page_width_menu_->addAction(reading_->GetAction(KeyAction::InputZoom));
     reading_only_ << page_width_menu_->menuAction();
     // docs/milestones/M11-interpolation.md, 圖 1; shared with the reading mode
     // (M14).
@@ -1246,7 +1269,19 @@ void MainWindow::CreateStatusBar()
     statusBar()->addPermanentWidget(animation_frame_);
     zoom_ = new QLabel(this);
     zoom_->setObjectName(QStringLiteral("zoomLabel"));
+    zoom_->setCursor(Qt::PointingHandCursor);  // a click types it in (eventFilter())
     statusBar()->addPermanentWidget(zoom_);
+    zoom_input_ = new QLineEdit(this);
+    zoom_input_->setObjectName(QStringLiteral("zoomInput"));
+    // Digits only, clamped to the range when applied: a number below it is
+    // not refused as it is typed.
+    zoom_input_->setValidator(
+        new QRegularExpressionValidator(QRegularExpression(QStringLiteral("[0-9]{0,4}")), this));
+    zoom_input_->setMaximumWidth(zoom_input_->fontMetrics().horizontalAdvance(QStringLiteral("0")) *
+                                 8);
+    zoom_input_->hide();
+    statusBar()->addPermanentWidget(zoom_input_);
+    connect(zoom_input_, &QLineEdit::returnPressed, this, [this] { EndZoomInput(true); });
 }
 
 void MainWindow::CreatePreviewBars()
@@ -1326,6 +1361,8 @@ void MainWindow::CreatePreviewBars()
     connect(preview_, &PreviewPanel::PageShown, this, &MainWindow::UpdatePreviewStatus);
     connect(preview_, &PreviewPanel::ViewChanged, this, &MainWindow::UpdatePreviewStatus);
     connect(preview_, &PreviewPanel::GoToPageRequested, this, &MainWindow::StartGoingToPage);
+    connect(preview_, &PreviewPanel::ZoomInputRequested, this, &MainWindow::StartZoomInput);
+    connect(reading_, &ReadingPanel::ZoomInputRequested, this, &MainWindow::StartZoomInput);
 }
 
 void MainWindow::UpdatePreviewStatus()
@@ -1355,7 +1392,7 @@ void MainWindow::UpdatePreviewStatus()
     // keys' file operations are on the first one (docs/milestones/
     // M13-double-page.md, 雙頁時的對象).
     const QList<int> spread = preview_->GetSpreadPages();
-    if (!keyboard) {
+    if (!keyboard && !zoom_input_active_) {
         if (spread.size() == 2) {
             page_name_->SetFullText(tr("%1  %2", "the names of the two pages side by side")
                                         .arg(preview_->GetPages().at(spread.first()).name,
@@ -1383,6 +1420,7 @@ void MainWindow::UpdatePreviewStatus()
     const PageGeometry& geometry = preview_->GetGeometry();
     zoom_->setText(geometry.HasPage() ? QStringLiteral("%1%").arg(qRound(geometry.GetScale() * 100))
                                       : QStringLiteral("\u2014"));
+    zoom_->setToolTip(tr("Click to type in the scale"));
     // Laid out at once: a longer name gets its room now, not shortened until
     // the layout's request comes round.
     statusBar()->layout()->activate();
@@ -1403,7 +1441,7 @@ void MainWindow::UpdateReadingStatus()
         page_slider_->setEnabled(count > 1);
         ShowPageNumber(index);
     }
-    if (!keyboard) {
+    if (!keyboard && !zoom_input_active_) {
         page_name_->SetFullText(reading_->GetCurrentPath().GetName());
     }
     // The keys' file operations are on it.
@@ -1412,6 +1450,7 @@ void MainWindow::UpdateReadingStatus()
                                                  : std::nullopt);
     }
     zoom_->setText(tr("Width %1%").arg(reading_->GetWidthPercent()));
+    zoom_->setToolTip(tr("Click to type in the page width"));
     page_width_button_->setText(QStringLiteral("%1%").arg(reading_->GetWidthPercent()));
     statusBar()->layout()->activate();
 }
@@ -1600,6 +1639,63 @@ void MainWindow::StartGoingToPage()
                                 : tr("← →: One spread   PageUp/PageDown: Ten spreads   "
                                      "Digits: Page number   Enter: Go   Esc: Cancel"));
     statusBar()->layout()->activate();
+}
+
+void MainWindow::StartZoomInput()
+{
+    if (!IsViewerMode() || zoom_input_active_) {
+        return;
+    }
+    const bool reading = IsReadingMode();
+    const int min =
+        reading ? ReadingLayout::kMinWidthPercent : qRound(PageGeometry::kMinScale * 100);
+    const int max =
+        reading ? ReadingLayout::kMaxWidthPercent : qRound(PageGeometry::kMaxScale * 100);
+    // The scale shown; a page that failed has none: the custom scale.
+    const PageGeometry& geometry = preview_->GetGeometry();
+    const int value = reading              ? reading_->GetWidthPercent()
+                      : geometry.HasPage() ? qRound(geometry.GetScale() * 100)
+                                           : preview_->GetCustomScale();
+    zoom_input_active_ = true;
+    // An auto-hidden bottom bar floats meanwhile, as for Ctrl+G.
+    SetFloating(bottom_bar_, true);
+    zoom_input_->setText(QString::number(value));
+    zoom_->hide();
+    zoom_input_->show();
+    zoom_input_->selectAll();
+    zoom_input_->setFocus();
+    page_name_->SetFullText((reading ? tr("Page width (%1–%2): Enter to apply, Esc to cancel")
+                                     : tr("Scale (%1–%2): Enter to apply, Esc to cancel"))
+                                .arg(min)
+                                .arg(max));
+    statusBar()->layout()->activate();
+}
+
+void MainWindow::EndZoomInput(bool apply)
+{
+    if (!zoom_input_active_) {
+        return;
+    }
+    zoom_input_active_ = false;  // first: hiding the field takes its focus
+    const QString text = zoom_input_->text();
+    zoom_input_->hide();
+    zoom_->show();
+    if (apply && !text.isEmpty()) {
+        if (IsReadingMode()) {
+            reading_->ChooseWidthPercent(text.toInt());
+        } else if (IsPreviewMode()) {
+            preview_->ChooseCustomScale(text.toInt());
+        }
+    }
+    if (IsReadingMode()) {
+        reading_->setFocus();
+    } else if (IsPreviewMode()) {
+        preview_->setFocus();
+    }
+    if (bottom_bar_.floating) {
+        bottom_bar_.hide_timer.start();  // waits while the mouse is there
+    }
+    UpdatePreviewStatus();  // the name back
 }
 
 void MainWindow::UpdateModeWidgets()
@@ -1791,7 +1887,7 @@ void MainWindow::OnHideTimeout(ControlBar& bar)
 bool MainWindow::IsControlBarInUse() const
 {
     return QApplication::activePopupWidget() != nullptr || page_slider_->isSliderDown() ||
-           page_slider_->IsKeyboardActive() || menuBar()->hasFocus();
+           page_slider_->IsKeyboardActive() || menuBar()->hasFocus() || zoom_input_active_;
 }
 
 void MainWindow::ShowToast(const QString& text, bool lasting)

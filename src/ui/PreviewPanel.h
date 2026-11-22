@@ -181,6 +181,10 @@ public:
     // becomes the custom scale and the display mode, for the next pages too
     // (DisplayModeChanged(), CustomScaleChanged()).
     void FixScale();
+    // A scale typed in (docs/milestones/M14-reading-mode.md, 直接輸入比例):
+    // the custom scale (clamped to 10–800) and the display mode
+    // (DisplayModeChanged(), CustomScaleChanged()).
+    void ChooseCustomScale(int percent);
     // How the pages are scaled (docs/milestones/M11-interpolation.md, 切換演算法):
     // bilinear unless set, the scaling before M11. The page shown is scaled
     // with it at once, from its whole image (read again when it had only its
@@ -364,6 +368,9 @@ signals:
     void ViewChanged();
     // Ctrl+G: the keys are to operate the page slider (the window's).
     void GoToPageRequested();
+    // The key of InputZoom (none unless set): the scale typed in (the
+    // window's status bar).
+    void ZoomInputRequested();
     // The context menu (a right click, the menu key), to show at global_pos.
     void ContextMenuRequested(const QPoint& global_pos);
     // Another reading direction was chosen (the menus).

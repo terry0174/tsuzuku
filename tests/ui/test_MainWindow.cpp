@@ -330,6 +330,9 @@ private slots:
     void readingMode_contextMenu_onThePageClicked();
     void readingMode_controlBars_autoHiddenByItsOwnSettings();
     void readingMode_controlBars_floatOverThePagesWithoutMovingThem();
+    void zoomInput_previewMode_theScaleTypedIsTheCustomScale();
+    void zoomInput_readingMode_theWidthTypedIsThePageWidth();
+    void zoomInput_menusAndKeys_startIt();
 #ifdef Q_OS_WIN
     void crashHandler_replacedAsTheWindowGetsTheFocus_isPutBack();
 #endif
@@ -2640,15 +2643,16 @@ void TestMainWindow::menus_previewMode_showItsItemsOnly()
                           "actionInterpolation3", "actionInterpolation4",
                           "action_preview_mode_switch_interpolation"}));
     // With the double page and its shift since M13.
-    QCOMPARE(ShownItems(Menu(window, "menuDisplayMode")),
-             (QStringList{"action_preview_mode_zoom_original", "actionFitWidth", "actionFitHeight",
-                          "action_preview_mode_zoom_fit", "actionCustomScale",
-                          "action_preview_mode_toggle_double_page",
-                          "action_preview_mode_toggle_first_page_single",
-                          "action_preview_mode_toggle_wide_page_single",
-                          "action_preview_mode_shift_page_pairing",
-                          "action_preview_mode_shift_page_pairing_after",
-                          "action_preview_mode_switch_display_mode"}));
+    QCOMPARE(
+        ShownItems(Menu(window, "menuDisplayMode")),
+        (QStringList{"action_preview_mode_zoom_original", "actionFitWidth", "actionFitHeight",
+                     "action_preview_mode_zoom_fit", "actionCustomScale",
+                     "action_preview_mode_toggle_double_page",
+                     "action_preview_mode_toggle_first_page_single",
+                     "action_preview_mode_toggle_wide_page_single",
+                     "action_preview_mode_shift_page_pairing",
+                     "action_preview_mode_shift_page_pairing_after",
+                     "action_preview_mode_switch_display_mode", "action_preview_mode_input_zoom"}));
     QCOMPARE(ShownItems(Menu(window, "menuReadingDirection")),
              (QStringList{"actionRightToLeft", "actionLeftToRight"}));
     QCOMPARE(
@@ -4555,7 +4559,7 @@ void TestMainWindow::doublePage_displayModeMenu_hasTheDoublePageAndTheShift()
     QAction* double_page = Action(window, "action_preview_mode_toggle_double_page");
     QAction* shift = Action(window, "action_preview_mode_shift_page_pairing");
     QAction* shift_after = Action(window, "action_preview_mode_shift_page_pairing_after");
-    QCOMPARE(actions.size(), 13);
+    QCOMPARE(actions.size(), 14);  // M14: the scale typed in, last
     QCOMPARE(actions.at(4), Action(window, "actionCustomScale"));
     QVERIFY(actions.at(5)->isSeparator());
     QCOMPARE(actions.at(6), double_page);
@@ -5224,7 +5228,8 @@ void TestMainWindow::readingMode_menus_showItsItemsOnly()
     QCOMPARE(ShownItems(Menu(window, "menuPageWidth")),
              (QStringList{"action_reading_mode_zoom_fit", "actionPageWidth90", "actionPageWidth80",
                           "actionPageWidth70", "actionPageWidth60", "actionPageWidth50",
-                          "action_reading_mode_zoom_in", "action_reading_mode_zoom_out"}));
+                          "action_reading_mode_zoom_in", "action_reading_mode_zoom_out",
+                          "action_reading_mode_input_zoom"}));
     QCOMPARE(
         ShownItems(Menu(window, "menuGo")),
         (QStringList{"action_global_go_back", "action_global_go_forward", "action_global_go_up",
@@ -5402,6 +5407,109 @@ void TestMainWindow::readingMode_controlBars_floatOverThePagesWithoutMovingThem(
     QTest::mouseMove(view, QPoint(400, 300));
     QTRY_VERIFY(!window.statusBar()->isVisible());
     QCOMPARE(column(), before);
+}
+
+void TestMainWindow::zoomInput_previewMode_theScaleTypedIsTheCustomScale()
+{
+    // docs/milestones/M14-reading-mode.md, 圖 6 (待確認問題 15): a click on
+    // the zoom in the status bar types it in, all selected; Enter shows the
+    // page at it, in the custom scale (saved). The range and the keys show
+    // where the name is.
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterPreviewIn(window, album, 0);
+    auto* zoom = window.findChild<QLabel*>(QStringLiteral("zoomLabel"));
+    auto* input = window.findChild<QLineEdit*>(QStringLiteral("zoomInput"));
+    auto* name = window.findChild<ElidedLabel*>(QStringLiteral("pageNameLabel"));
+    QVERIFY(!input->isVisible());
+    const int scale = qRound(Preview(window)->GetGeometry().GetScale() * 100);
+    QTest::mouseClick(zoom, Qt::LeftButton);
+    QVERIFY(input->isVisible());
+    QVERIFY(!zoom->isVisible());
+    QCOMPARE(input->text(), QString::number(scale));
+    QCOMPARE(input->selectedText(), input->text());
+    QVERIFY(input->hasFocus());
+    QCOMPARE(name->GetFullText(), QStringLiteral("Scale (10–800): Enter to apply, Esc to cancel"));
+    QTest::keyClicks(input, QStringLiteral("150"));
+    QTest::keyClick(input, Qt::Key_Return);
+    QVERIFY(!input->isVisible());
+    QVERIFY(zoom->isVisible());
+    QCOMPARE(Preview(window)->GetDisplayMode(), DisplayMode::CustomScale);
+    QCOMPARE(Preview(window)->GetCustomScale(), 150);
+    QCOMPARE(zoom->text(), QStringLiteral("150%"));
+    QCOMPARE(name->GetFullText(), QStringLiteral("001.png"));
+    QVERIFY(QApplication::focusWidget() == Preview(window));
+    QCOMPARE(settings_->GetPreviewCustomScale(), 150);
+    QCOMPARE(settings_->GetPreviewDisplayMode(), DisplayMode::CustomScale);
+}
+
+void TestMainWindow::zoomInput_readingMode_theWidthTypedIsThePageWidth()
+{
+    // The same place shows the page width there: typed, the width; out of
+    // its range, the nearest; Esc changes nothing.
+    const QString album = Data(QStringLiteral("條漫"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterReadingIn(window, album, 0);
+    auto* zoom = window.findChild<QLabel*>(QStringLiteral("zoomLabel"));
+    auto* input = window.findChild<QLineEdit*>(QStringLiteral("zoomInput"));
+    auto* name = window.findChild<ElidedLabel*>(QStringLiteral("pageNameLabel"));
+    QTest::mouseClick(zoom, Qt::LeftButton);
+    QCOMPARE(input->text(), QStringLiteral("100"));
+    QCOMPARE(name->GetFullText(),
+             QStringLiteral("Page width (20–100): Enter to apply, Esc to cancel"));
+    QTest::keyClicks(input, QStringLiteral("75"));
+    QTest::keyClick(input, Qt::Key_Return);
+    QCOMPARE(Reading(window)->GetWidthPercent(), 75);
+    QCOMPARE(zoom->text(), QStringLiteral("Width 75%"));
+    QCOMPARE(settings_->GetReadingWidthPercent(), 75);
+    QVERIFY(QApplication::focusWidget() == Reading(window));
+
+    QTest::mouseClick(zoom, Qt::LeftButton);
+    QTest::keyClicks(input, QStringLiteral("5"));
+    QTest::keyClick(input, Qt::Key_Return);
+    QCOMPARE(Reading(window)->GetWidthPercent(), 20);
+
+    QTest::mouseClick(zoom, Qt::LeftButton);
+    QTest::keyClicks(input, QStringLiteral("50"));
+    QTest::keyClick(input, Qt::Key_Escape);
+    QVERIFY(!input->isVisible());
+    QCOMPARE(Reading(window)->GetWidthPercent(), 20);
+    QCOMPARE(name->GetFullText(), Reading(window)->GetCurrentPath().GetName());  // back
+    QVERIFY(QApplication::focusWidget() == Reading(window));
+}
+
+void TestMainWindow::zoomInput_menusAndKeys_startIt()
+{
+    // 「輸入比例…」 last in the display modes, 「輸入寬度…」 in the page width;
+    // their key (input_zoom) none unless set.
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    QCOMPARE(Menu(window, "menuDisplayMode")->actions().last(),
+             Action(window, "action_preview_mode_input_zoom"));
+    QCOMPARE(Menu(window, "menuPageWidth")->actions().last(),
+             Action(window, "action_reading_mode_input_zoom"));
+    QVERIFY(Action(window, "action_preview_mode_input_zoom")->shortcut().isEmpty());
+    auto* input = window.findChild<QLineEdit*>(QStringLiteral("zoomInput"));
+    EnterPreviewIn(window, album, 0);
+    Action(window, "action_preview_mode_input_zoom")->trigger();
+    QVERIFY(input->isVisible());
+    QTest::keyClick(input, Qt::Key_Escape);
+    QVERIFY(!input->isVisible());
+    QTest::keyClick(Preview(window), Qt::Key_3);
+    QVERIFY(window.IsReadingMode());
+    Action(window, "action_reading_mode_input_zoom")->trigger();
+    QVERIFY(input->isVisible());
+    QCOMPARE(input->text(), QStringLiteral("100"));
+    // Typing digits there does not change the mode (the keys 1, 2, 3).
+    QTest::keyClicks(input, QStringLiteral("1"));
+    QVERIFY(window.IsReadingMode());
+    QCOMPARE(input->text(), QStringLiteral("1"));
 }
 
 }  // namespace tsuzuku

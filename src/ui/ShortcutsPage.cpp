@@ -59,6 +59,7 @@ const QList<std::pair<KeyContext, QList<KeyAction>>>& ListedActions()
           KeyAction::FirstImage, KeyAction::LastImage, KeyAction::GoToPage, KeyAction::NextFolder,
           KeyAction::PreviousFolder, KeyAction::ScrollDown, KeyAction::ScrollUp, KeyAction::ZoomIn,
           KeyAction::ZoomOut, KeyAction::ZoomFit, KeyAction::ZoomOriginal,
+          KeyAction::InputZoom,  // M14
           KeyAction::SwitchDisplayMode,
           // docs/milestones/M13-double-page.md, 圖 5.
           KeyAction::ToggleDoublePage, KeyAction::ToggleFirstPageSingle,
