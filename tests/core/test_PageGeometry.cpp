@@ -132,6 +132,7 @@ private slots:
     void setCustomScale_inAnotherMode_keptForLater();
     void setCustomScale_beyondTheLimits_clamped();
     void fixScale_fittedOrZoomed_theScaleShownWithoutMoving();
+    void fixScale_noPage_keepsTheCustomScale();
 };
 
 void TestPageGeometry::nextZoomStep_scales_giveTheStepAbove_data()
@@ -735,6 +736,21 @@ void TestPageGeometry::fixScale_fittedOrZoomed_theScaleShownWithoutMoving()
     QCOMPARE(geometry.GetScroll(), scroll);
     geometry.SetPage(QSize(800, 600));  // the next page at it too
     QCOMPARE(geometry.GetScale(), 2.0);
+}
+
+void TestPageGeometry::fixScale_noPage_keepsTheCustomScale()
+{
+    // No page shown (none yet, or it failed): no scale shown to fix. The
+    // custom scale stays (code review), and the next page is shown at it.
+    PageGeometry geometry;
+    geometry.SetViewport(QSize(800, 600), 1.0);
+    geometry.SetCustomScale(1.5, QPointF());
+    geometry.SetDisplayMode(DisplayMode::FitWindow);
+    geometry.FixScale();
+    QCOMPARE(geometry.GetDisplayMode(), DisplayMode::CustomScale);
+    QCOMPARE(geometry.GetCustomScale(), 1.5);
+    geometry.SetPage(QSize(400, 300));
+    QCOMPARE(geometry.GetScale(), 1.5);
 }
 
 void TestPageGeometry::setPages_twoPagesFitWindow_sameHeightSideBySideInTheReadingOrder_data()

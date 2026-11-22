@@ -76,7 +76,8 @@ public:
     double GetCustomScale() const { return custom_scale_; }
     // The scale shown, fitted or zoomed by hand, becomes the custom scale and
     // the display mode CustomScale, for the next pages too; the page does not
-    // move (unless the scale is clamped).
+    // move (unless the scale is clamped). Without a page, the mode only: the
+    // custom scale stays.
     void FixScale();
     // Where ScrollToStart() goes; the page does not move.
     void SetReadingDirection(ReadingDirection direction);

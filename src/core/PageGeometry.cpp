@@ -177,10 +177,16 @@ void PageGeometry::SetCustomScale(double scale, QPointF anchor)
 
 void PageGeometry::FixScale()
 {
-    custom_scale_ = std::clamp(scale_, kMinScale, kMaxScale);
     mode_ = DisplayMode::CustomScale;
     manual_ = false;
-    if (custom_scale_ != scale_ && HasPage()) {
+    if (!HasPage()) {
+        // No scale shown to fix: the custom scale stays (code review), the
+        // scale the next page is shown at.
+        UpdateScale();
+        return;
+    }
+    custom_scale_ = std::clamp(scale_, kMinScale, kMaxScale);
+    if (custom_scale_ != scale_) {
         const QPointF centre = GetViewportCentre();
         const QPointF fraction = GetFractionAt(centre);
         scale_ = custom_scale_;
