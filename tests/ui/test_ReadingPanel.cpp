@@ -112,6 +112,7 @@ private slots:
     void cleanup();
     void showPage_listed_thatPageAtTheTopOfTheView();
     void showPage_beforeTheLocationIsListed_goesThereOnceListed();
+    void showPage_notInTheListing_fromTheTopAndNoLongerLoading();
     void loading_pagesInView_scaledToTheColumnWidth();
     void loading_preloadPages_thoseAroundTooNearestFirst();
     void loading_pagesLoaded_keptInTheSharedCache();
@@ -292,6 +293,26 @@ void TestReadingPanel::showPage_beforeTheLocationIsListed_goesThereOnceListed()
     QCOMPARE(panel->GetPageCount(), 6);
     QCOMPARE(panel->GetCurrentPage(), 3);
     QTRY_COMPARE_WITH_TIMEOUT(panel->GetScroll(), panel->GetLayout().GetPageTop(3), kTimeoutMs);
+}
+
+void TestReadingPanel::showPage_notInTheListing_fromTheTopAndNoLongerLoading()
+{
+    // Asked for before the location was listed, and not in the listing (gone
+    // meanwhile): the pages from where the view is, the top of the column,
+    // and no longer loading once those in view arrive (code review).
+    const auto panel = MakePanel(QSize(100, 120));
+    QVERIFY(panel);
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    QSignalSpy shown(panel.get(), &ReadingPanel::PagesShown);
+    navigator_->Navigate(VfsPath{kBook, QString()});
+    panel->ShowPage(VfsPath{JoinPath(kBook, QStringLiteral("gone.png")), QString()});
+    QVERIFY(panel->IsLoading());
+    QVERIFY(ready.wait(kTimeoutMs));
+    QCOMPARE(panel->GetPageCount(), 6);
+    QCOMPARE(panel->GetScroll(), 0);
+    QCOMPARE(panel->GetCurrentPage(), 0);
+    QTRY_VERIFY_WITH_TIMEOUT(!panel->IsLoading(), kTimeoutMs);
+    QCOMPARE(shown.count(), 1);
 }
 
 void TestReadingPanel::loading_pagesInView_scaledToTheColumnWidth()

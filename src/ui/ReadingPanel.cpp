@@ -766,6 +766,11 @@ void ReadingPanel::OnItemsReady()
         UpdateLayout();
         return;
     }
+    // The page asked for before the location was listed: there now. Not in
+    // the listing (gone meanwhile): from where the view is, no longer waited
+    // for (code review).
+    const int wanted = arrived ? 0 : IndexOf(wanted_);
+    wanted_ = VfsPath();
     if (pages_.isEmpty()) {
         UpdateLayout();
         UpdateView();
@@ -773,12 +778,10 @@ void ReadingPanel::OnItemsReady()
         return;
     }
     LookUpNextFolder();
-    const int wanted = arrived ? 0 : wanted_.host.isEmpty() ? -1 : IndexOf(wanted_);
     const int near = wanted >= 0 ? wanted : std::max(IndexOf(anchor_path), 0);
     scanner_.Scan(pages_, near, /*animated_too=*/false);
     UpdateLayout();
     if (wanted >= 0) {
-        wanted_ = VfsPath();
         GoToPage(wanted);
         if (arrived) {
             emit NoticeShown(navigator_.GetLocation().GetName(), false);
