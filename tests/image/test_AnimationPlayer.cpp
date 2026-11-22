@@ -192,6 +192,8 @@ private slots:
     void open_allFramesFitButDecodeSlowly_playsAsBefore();
     void open_tooSlowButAskedToPlay_playsAsBefore();
     void open_decodedALittleSlowerThanItPlays_playsAsBefore();
+    void playJudged_decodedSlowerThanItPlays_staysOnTheFirstFrameAndSaysSo();
+    void getPlannedBytes_allKeptOrDecodedWhilePlaying_isWhatTheyWillTake();
 
 private:
     // Opens animation.gif, autoplay, decoded while it plays (room for two
@@ -1150,6 +1152,41 @@ void TestAnimationPlayer::open_decodedALittleSlowerThanItPlays_playsAsBefore()
     QSignalSpy said(player.get(), &AnimationPlayer::TooSlowToPlay);
     QVERIFY(WaitPlaying(*player));
     QCOMPARE(said.count(), 0);
+}
+
+void TestAnimationPlayer::playJudged_decodedSlowerThanItPlays_staysOnTheFirstFrameAndSaysSo()
+{
+    // The double page's second animation, at its first turn (M13): judged
+    // as one opened with autoplay is, though opened without.
+    const auto player = MakePlayer(false);
+    player->SetStopWhenTooSlow(true);
+    player->SetMemoryLimit(2 * kFrameBytes);
+    player->Open(PathOf(QStringLiteral("animation.gif")), 5, kCanvas, AsDecoded());
+    QCOMPARE(player->GetState(), AnimationPlayer::State::Paused);
+    QSignalSpy said(player.get(), &AnimationPlayer::TooSlowToPlay);
+    {
+        const DecodeGate gate(*scheduler_);
+        player->PlayJudged();
+        QVERIFY(QTest::qWaitFor([&player] { return player->GetDecodingCount() > 0; }, kTimeoutMs));
+        now_ += 500;
+    }
+    QVERIFY(WaitIdle());
+    QCOMPARE(player->GetState(), AnimationPlayer::State::Paused);
+    QCOMPARE(said.count(), 1);
+    QCOMPARE(said.at(0).at(1).toDouble(), 4.0);  // 2 frames in 500 ms
+}
+
+void TestAnimationPlayer::getPlannedBytes_allKeptOrDecodedWhilePlaying_isWhatTheyWillTake()
+{
+    const auto player = MakePlayer(false);
+    player->SetMemoryLimit(64 * kFrameBytes);
+    player->Open(PathOf(QStringLiteral("animation.gif")), 5, kCanvas, AsDecoded());
+    QCOMPARE(player->GetPlannedBytes(), 5 * kFrameBytes);  // all kept
+    player->SetMemoryLimit(3 * kFrameBytes);
+    QVERIFY(player->IsStreaming());
+    QCOMPARE(player->GetPlannedBytes(), 3 * kFrameBytes);  // as many as fit ahead
+    player->Close();
+    QCOMPARE(player->GetPlannedBytes(), qint64(0));
 }
 
 }  // namespace tsuzuku

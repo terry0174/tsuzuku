@@ -141,11 +141,24 @@ void AnimationPlayer::Open(const VfsPath& path, int frame_count, QSize size,
                                                        : QString(),
                                            path.ToDisplayString());
     if (autoplay_) {
-        Play();
-        // Whether its frames keep up, judged once the first are ready
-        // (docs/milestones/M12-animation.md, 解碼跟不上時).
-        judging_ = stop_when_too_slow_ && state_ == State::Buffering;
+        PlayJudged();
     }
+}
+
+void AnimationPlayer::PlayJudged()
+{
+    Play();
+    // Whether its frames keep up, judged once the first are ready
+    // (docs/milestones/M12-animation.md, 解碼跟不上時).
+    judging_ = stop_when_too_slow_ && state_ == State::Buffering;
+}
+
+qint64 AnimationPlayer::GetPlannedBytes() const
+{
+    if (state_ == State::Closed) {
+        return 0;
+    }
+    return FrameBytes() * (keep_all_ ? frame_count_ : StreamWindow());
 }
 
 std::optional<KeptFrames> AnimationPlayer::Close()

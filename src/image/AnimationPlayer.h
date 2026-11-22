@@ -121,6 +121,10 @@ public:
     FrameTarget GetTarget() const { return target_; }
 
     void Play();
+    // As Play(), judged as one opened with autoplay is (SetStopWhenTooSlow()):
+    // the double page's second animation at its first turn, playing by
+    // itself (docs/milestones/M13-double-page.md, 雙頁時的動畫).
+    void PlayJudged();
     void Pause();
     void TogglePlay();
     // A frame on or back, paused; shown once it is ready.
@@ -146,6 +150,10 @@ public:
     // What the frames take, and how: for the page cache and the debug
     // overlay.
     qint64 GetBytes() const { return bytes_; }
+    // The most they take as they are kept: all of them, or those decoded
+    // ahead while it plays; none when closed. The double page's second
+    // animation has the room the first leaves (M13).
+    qint64 GetPlannedBytes() const;
     bool IsStreaming() const { return !keep_all_; }
     int GetReadyCount() const { return static_cast<int>(frames_.size()); }
     bool IsFromCache() const { return from_cache_; }
