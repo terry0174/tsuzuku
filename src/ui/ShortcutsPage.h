@@ -30,7 +30,9 @@ public:
 
     // The names shown for contexts and actions, translated.
     static QString ContextText(KeyContext context);
-    static QString ActionText(KeyAction action);
+    // The name of action in context: the reading mode's page width is named
+    // for it.
+    static QString ActionText(KeyContext context, KeyAction action);
 
 signals:
     // A shortcut changed (in the manager).

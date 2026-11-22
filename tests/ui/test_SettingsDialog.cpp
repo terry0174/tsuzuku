@@ -71,6 +71,7 @@ private slots:
     void construct_withShortcuts_hasTheShortcutsTabBeforeAdvanced();
     void construct_tabs_areAllInView();
     void shortcuts_list_hasTheActionsThatWorkNow();
+    void shortcuts_readingMode_listedWithItsKeys();
     void shortcuts_columns_canBeResizedByHand();
     void shortcuts_thumbnailMode_listsTheFolderKeys();
     void shortcuts_recorded_isAppliedSavedAndSignalled();
@@ -181,6 +182,36 @@ void TestSettingsDialog::construct_tabs_areAllInView()
     }
 }
 
+void TestSettingsDialog::shortcuts_readingMode_listedWithItsKeys()
+{
+    // docs/milestones/M14-reading-mode.md, 快速鍵: in the order of its table,
+    // the page width's named for it; 3 among the global ones.
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+    const QTreeWidget* tree = Find<QTreeWidget>(dialog, "shortcutTree");
+    QCOMPARE(ShortcutItem(dialog, QStringLiteral("Reading Mode"))->text(1),
+             Native(QKeySequence(Qt::Key_3)));
+    const QTreeWidgetItem* reading = tree->topLevelItem(3);
+    QCOMPARE(reading->text(0), QStringLiteral("Reading Mode"));
+    QStringList actions;
+    QStringList keys;
+    for (int i = 0; i < reading->childCount(); ++i) {
+        actions << reading->child(i)->text(0);
+        keys << reading->child(i)->text(1);
+    }
+    QCOMPARE(actions,
+             (QStringList{"Scroll Down", "Scroll Up", "Page Down", "Page Up", "Scroll to the Top",
+                          "Scroll to the Bottom", "Next Page", "Previous Page", "Go to Page",
+                          "Next Folder", "Previous Folder", "Switch the Interpolation", "Zoom In",
+                          "Zoom Out", "Fit the Window Width", "Type In the Page Width",
+                          "Show or Hide the Control Bars"}));
+    QCOMPARE(keys.at(0), Native(QKeySequence(Qt::Key_Down)));
+    QCOMPARE(keys.at(2), Native(QKeySequence(Qt::Key_Space)));
+    QCOMPARE(keys.at(6), Native(QKeySequence(Qt::Key_Right)));
+    QCOMPARE(keys.at(14), Native(QKeySequence(Qt::CTRL | Qt::Key_0)));
+    QVERIFY(keys.at(15).isEmpty());  // the width typed in: none unless set
+    QCOMPARE(keys.at(16), Native(QKeySequence(Qt::Key_Tab)));
+}
+
 void TestSettingsDialog::shortcuts_list_hasTheActionsThatWorkNow()
 {
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
@@ -189,8 +220,10 @@ void TestSettingsDialog::shortcuts_list_hasTheActionsThatWorkNow()
     for (int i = 0; i < tree->topLevelItemCount(); ++i) {
         contexts << tree->topLevelItem(i)->text(0);
     }
-    QCOMPARE(contexts, (QStringList{QStringLiteral("Global"), QStringLiteral("Thumbnail Mode"),
-                                    QStringLiteral("Preview Mode")}));
+    // M14: the reading mode's too.
+    QCOMPARE(contexts,
+             (QStringList{QStringLiteral("Global"), QStringLiteral("Thumbnail Mode"),
+                          QStringLiteral("Preview Mode"), QStringLiteral("Reading Mode")}));
     QVERIFY(ShortcutItem(dialog, QStringLiteral("Select All")) != nullptr);
     QVERIFY(ShortcutItem(dialog, QStringLiteral("Copy to Clipboard")) != nullptr);
     QCOMPARE(ShortcutItem(dialog, QStringLiteral("Rename"))->text(1),

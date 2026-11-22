@@ -45,6 +45,7 @@ const QList<std::pair<KeyContext, QList<KeyAction>>>& ListedActions()
           KeyAction::GoUp,
           KeyAction::TogglePreviewMode,
           KeyAction::ToggleThumbnailMode,
+          KeyAction::ToggleReadingMode,  // M14
           KeyAction::ToggleFullscreen,
           KeyAction::ToggleDebugOverlay}},
         {KeyContext::ThumbnailMode,
@@ -71,6 +72,15 @@ const QList<std::pair<KeyContext, QList<KeyAction>>>& ListedActions()
           KeyAction::ToggleAnimation, KeyAction::NextFrame, KeyAction::PreviousFrame,
           KeyAction::SpeedUpAnimation, KeyAction::SlowDownAnimation, KeyAction::ResetAnimationSpeed,
           KeyAction::ToggleAnimationAutoplay, KeyAction::ToggleAnimationLoop}},
+        // docs/milestones/M14-reading-mode.md, 快速鍵, in the order of its
+        // table.
+        {KeyContext::ReadingMode,
+         {KeyAction::ScrollDown, KeyAction::ScrollUp, KeyAction::PageDown, KeyAction::PageUp,
+          KeyAction::ScrollToTop, KeyAction::ScrollToBottom, KeyAction::NextImage,
+          KeyAction::PreviousImage, KeyAction::GoToPage, KeyAction::NextFolder,
+          KeyAction::PreviousFolder, KeyAction::SwitchInterpolation, KeyAction::ZoomIn,
+          KeyAction::ZoomOut, KeyAction::ZoomFit, KeyAction::InputZoom,
+          KeyAction::ToggleControlBars}},
     };
     return listed;
 }
@@ -98,7 +108,7 @@ ShortcutsPage::ShortcutsPage(KeyboardShortcutManager& shortcuts, QWidget* parent
         auto* group = new QTreeWidgetItem(tree_, {ContextText(context)});
         group->setFlags(Qt::ItemIsEnabled);  // a heading, not chosen
         for (const KeyAction action : actions) {
-            auto* row = new QTreeWidgetItem(group, {ActionText(action)});
+            auto* row = new QTreeWidgetItem(group, {ActionText(context, action)});
             row->setData(0, kContextRole, static_cast<int>(context));
             row->setData(0, kActionRole, static_cast<int>(action));
         }
@@ -180,8 +190,18 @@ QString ShortcutsPage::ContextText(KeyContext context)
     return {};
 }
 
-QString ShortcutsPage::ActionText(KeyAction action)
+QString ShortcutsPage::ActionText(KeyContext context, KeyAction action)
 {
+    if (context == KeyContext::ReadingMode) {
+        switch (action) {
+            case KeyAction::ZoomFit:
+                return tr("Fit the Window Width");
+            case KeyAction::InputZoom:
+                return tr("Type In the Page Width");
+            default:
+                break;
+        }
+    }
     switch (action) {
         case KeyAction::Quit:
             return tr("Exit");
@@ -359,8 +379,8 @@ void ShortcutsPage::OnCurrentItemChanged()
         edit_->clear();
         return;
     }
-    selected_->setText(
-        tr("%1: %2").arg(ContextText(SelectedContext()), ActionText(SelectedAction())));
+    selected_->setText(tr("%1: %2").arg(ContextText(SelectedContext()),
+                                        ActionText(SelectedContext(), SelectedAction())));
     edit_->setKeySequence(shortcuts_.GetShortcut(SelectedContext(), SelectedAction()));
 }
 
@@ -442,7 +462,9 @@ void ShortcutsPage::ShowConflict(const QList<ShortcutConflict>& conflicts,
 {
     QStringList users;
     for (const ShortcutConflict& conflict : conflicts) {
-        users << tr("“%1: %2”").arg(ContextText(conflict.context), ActionText(conflict.action));
+        users << tr("“%1: %2”")
+                     .arg(ContextText(conflict.context),
+                          ActionText(conflict.context, conflict.action));
     }
     pending_ = sequence;
     conflict_->setText(tr("%1 is already used for %2. Replace takes it from there.")
