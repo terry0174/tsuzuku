@@ -36,6 +36,8 @@ qt_add_library(tsuzuku_core STATIC
     core/PageGeometry.h
     core/PagePairing.cpp
     core/PagePairing.h
+    core/ReadingLayout.cpp
+    core/ReadingLayout.h
     core/ReadingDirection.h
     core/SettingSteps.cpp
     core/SettingSteps.h

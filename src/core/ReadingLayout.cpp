@@ -1,0 +1,192 @@
+#include "core/ReadingLayout.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace tsuzuku {
+
+namespace {
+
+// The least and most of width_percent.
+constexpr int kMinWidthPercent = 20;
+constexpr int kMaxWidthPercent = 100;
+
+}  // namespace
+
+void ReadingLayout::SetPages(const QList<QSize>& sizes)
+{
+    sizes_ = sizes;
+    Update();
+}
+
+void ReadingLayout::SetViewSize(QSize size)
+{
+    view_ = size;
+    Update();
+}
+
+void ReadingLayout::SetOptions(const Options& options)
+{
+    options_ = options;
+    Update();
+}
+
+bool ReadingLayout::IsEstimated(int page) const
+{
+    return page >= 0 && page < estimated_.size() && estimated_.at(page);
+}
+
+int ReadingLayout::GetColumnLeft() const
+{
+    return std::max(0, (view_.width() - width_) / 2);
+}
+
+qint64 ReadingLayout::GetPageTop(int page) const
+{
+    return page >= 0 && page < tops_.size() ? tops_.at(page) : 0;
+}
+
+qint64 ReadingLayout::GetPageHeight(int page) const
+{
+    return page >= 0 && page < heights_.size() ? heights_.at(page) : 0;
+}
+
+qint64 ReadingLayout::GetHeight() const
+{
+    return tops_.isEmpty() ? 0 : GetEndTop() + options_.end_height;
+}
+
+qint64 ReadingLayout::GetEndTop() const
+{
+    return tops_.isEmpty() ? 0 : tops_.last() + heights_.last();
+}
+
+qint64 ReadingLayout::GetMaxScroll() const
+{
+    return std::max<qint64>(0, GetHeight() - view_.height());
+}
+
+qint64 ReadingLayout::ClampScroll(qint64 scroll) const
+{
+    return std::clamp<qint64>(scroll, 0, GetMaxScroll());
+}
+
+std::pair<int, int> ReadingLayout::GetPagesBetween(qint64 top, qint64 bottom) const
+{
+    if (tops_.isEmpty() || bottom <= top) {
+        return {-1, -1};
+    }
+    // The first page whose bottom is below top, the last whose top is above
+    // bottom.
+    int first = std::max(GetPageAt(top), 0);
+    if (tops_.at(first) + heights_.at(first) <= top) {
+        ++first;  // top is in the gap after it, or below the last page
+    }
+    const auto after = std::lower_bound(tops_.cbegin(), tops_.cend(), bottom);
+    const int last = static_cast<int>(after - tops_.cbegin()) - 1;
+    if (first >= tops_.size() || last < first) {
+        return {-1, -1};
+    }
+    return {first, last};
+}
+
+int ReadingLayout::GetPageAt(qint64 y) const
+{
+    if (tops_.isEmpty()) {
+        return -1;
+    }
+    const auto after = std::upper_bound(tops_.cbegin(), tops_.cend(), y);
+    return std::max(0, static_cast<int>(after - tops_.cbegin()) - 1);
+}
+
+int ReadingLayout::GetCurrentPage(qint64 scroll) const
+{
+    return GetPageAt(scroll + view_.height() / 2);
+}
+
+qint64 ReadingLayout::GetNextPageScroll(qint64 scroll) const
+{
+    const int next = GetPageAt(scroll) + 1;
+    if (next <= 0) {
+        return 0;
+    }
+    return next < tops_.size() ? ClampScroll(tops_.at(next)) : GetMaxScroll();
+}
+
+qint64 ReadingLayout::GetPreviousPageScroll(qint64 scroll) const
+{
+    const int page = GetPageAt(scroll);
+    if (page < 0) {
+        return 0;
+    }
+    if (scroll > tops_.at(page)) {
+        return ClampScroll(tops_.at(page));
+    }
+    return page > 0 ? ClampScroll(tops_.at(page - 1)) : 0;
+}
+
+ReadingLayout::Anchor ReadingLayout::GetAnchor(qint64 scroll) const
+{
+    int page = GetPageAt(scroll);
+    if (page < 0) {
+        return {};
+    }
+    // In the gap after a page: the page below it, a little above its top.
+    if (scroll >= tops_.at(page) + heights_.at(page) && page + 1 < tops_.size()) {
+        ++page;
+    }
+    return {.page = page,
+            .fraction = static_cast<double>(scroll - tops_.at(page)) /
+                        static_cast<double>(heights_.at(page))};
+}
+
+qint64 ReadingLayout::GetScrollOf(const Anchor& anchor) const
+{
+    if (anchor.page < 0 || anchor.page >= tops_.size()) {
+        return 0;
+    }
+    const double y = static_cast<double>(tops_.at(anchor.page)) +
+                     anchor.fraction * static_cast<double>(heights_.at(anchor.page));
+    return ClampScroll(std::llround(y));
+}
+
+void ReadingLayout::Update()
+{
+    const int percent = std::clamp(options_.width_percent, kMinWidthPercent, kMaxWidthPercent);
+    int width = view_.width() * percent / 100;
+    if (options_.max_width > 0) {
+        width = std::min(width, options_.max_width);
+    }
+    width_ = std::max(width, 1);
+
+    // The estimates: the nearest known page before (the first known one for
+    // those before it).
+    const qsizetype count = sizes_.size();
+    estimated_.resize(count);
+    QList<QSize> shown(count);
+    const auto first_known =
+        std::find_if(sizes_.cbegin(), sizes_.cend(), [](QSize size) { return !size.isEmpty(); });
+    QSize known = first_known != sizes_.cend() ? *first_known : kAssumedPageSize;
+    for (qsizetype page = 0; page < count; ++page) {
+        estimated_[page] = sizes_.at(page).isEmpty();
+        if (!estimated_.at(page)) {
+            known = sizes_.at(page);
+        }
+        shown[page] = known;
+    }
+
+    tops_.resize(count);
+    heights_.resize(count);
+    qint64 top = 0;
+    for (qsizetype page = 0; page < count; ++page) {
+        const QSize size = shown.at(page);
+        const qint64 height =
+            std::max<qint64>(1, std::llround(static_cast<double>(width_) * size.height() /
+                                             static_cast<double>(size.width())));
+        tops_[page] = top;
+        heights_[page] = height;
+        top += height + options_.gap;
+    }
+}
+
+}  // namespace tsuzuku
