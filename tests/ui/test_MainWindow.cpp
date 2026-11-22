@@ -324,6 +324,7 @@ private slots:
     void readingMode_openImagesSet_imagesOpenInIt();
     void readingMode_history_recordsTheModeAndOpensInIt();
     void readingMode_settings_areApplied();
+    void readingMode_widthChangedInTheSettings_statusBarAndToolBarShowIt();
     void readingMode_failedPageSeenInBothModes_isReportedOnce();
     void readingMode_menus_showItsItemsOnly();
     void readingMode_toolBar_hasThePageWidth();
@@ -5175,6 +5176,25 @@ void TestMainWindow::readingMode_settings_areApplied()
              qRound(10 * reading->viewport()->devicePixelRatioF()));
     QVERIFY(!reading->GetSmoothScrolling());
     QCOMPARE(reading->GetInterpolation(), Interpolation::Lanczos);
+}
+
+void TestMainWindow::readingMode_widthChangedInTheSettings_statusBarAndToolBarShowIt()
+{
+    // Changed in the settings dialog (or restored to its default) while the
+    // pages are read: the status bar and the tool bar show it too (code
+    // review).
+    const QString album = Data(QStringLiteral("條漫"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterReadingIn(window, album, 0);
+    settings_->SetReadingWidthPercent(70);
+    window.ApplySettings();
+    QCOMPARE(Reading(window)->GetWidthPercent(), 70);
+    QCOMPARE(window.findChild<QLabel*>(QStringLiteral("zoomLabel"))->text(),
+             QStringLiteral("Width 70%"));
+    QCOMPARE(window.findChild<QToolButton*>(QStringLiteral("pageWidthButton"))->text(),
+             QStringLiteral("70%"));
 }
 
 void TestMainWindow::readingMode_failedPageSeenInBothModes_isReportedOnce()

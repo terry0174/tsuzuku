@@ -1778,6 +1778,9 @@ void MainWindow::ApplyReadingSettings()
     reading_->SetInterpolation(settings_.GetPreviewInterpolation());
     reading_->SetPreloadPages(settings_.GetPreloadPages());
     reading_->SetAtLastPage(settings_.GetAtLastPage());
+    if (IsReadingMode()) {
+        UpdateReadingStatus();  // the page width, changed in the settings
+    }
 }
 
 void MainWindow::ReportPageError(const LoadError& error)
