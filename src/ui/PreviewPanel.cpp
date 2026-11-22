@@ -78,8 +78,8 @@ PreviewPanel::PreviewPanel(ContentNavigator& navigator, const ImageLoader& loade
     : QAbstractScrollArea(parent),
       navigator_(navigator),
       loader_(loader, scheduler),
-      scanner_(loader, scheduler),
-      cache_(std::make_shared<ImageCache>())
+      cache_(std::make_shared<ImageCache>()),
+      scanner_(loader, scheduler)
 {
     connect(&scanner_, &PageSizeScanner::ShapesRead, this, &PreviewPanel::OnShapesRead);
     setObjectName(QStringLiteral("previewPanel"));
