@@ -1,0 +1,206 @@
+#include "image/PageSizeScanner.h"
+
+#include <QMetaObject>
+#include <QMutex>
+#include <QMutexLocker>
+
+#include <algorithm>
+#include <exception>
+#include <optional>
+#include <utility>
+
+#include "diagnostics/LogCategories.h"
+#include "image/ImageLoader.h"
+
+namespace tsuzuku {
+
+namespace {
+
+// The files known: forgotten all at once beyond this, which a run of the
+// program hardly reaches.
+constexpr qsizetype kMaxKnown = 200'000;
+
+}  // namespace
+
+// How the tasks reach the scanner: cleared when it is destroyed, so that the
+// results of tasks still running are dropped.
+struct PageSizeScanner::Receiver {
+    QMutex mutex;
+    PageSizeScanner* scanner = nullptr;
+};
+
+PageSizeScanner::PageSizeScanner(ImageLoader& loader, TaskScheduler& scheduler, QObject* parent)
+    : QObject(parent),
+      loader_(loader),
+      scheduler_(scheduler),
+      receiver_(std::make_shared<Receiver>())
+{
+    receiver_->scanner = this;
+}
+
+PageSizeScanner::~PageSizeScanner()
+{
+    {
+        const QMutexLocker lock(&receiver_->mutex);
+        receiver_->scanner = nullptr;
+    }
+    if (token_) {
+        token_->Cancel();
+    }
+}
+
+void PageSizeScanner::Scan(const QList<VfsNode>& pages, int near, bool animated_too)
+{
+    Stop();
+    pages_ = pages;
+    animated_too_ = animated_too;
+    const int count = static_cast<int>(pages.size());
+    shapes_ = QList<PageShape>(count);
+    read_count_ = 0;
+    for (const int index : ReadOrder(count, near)) {
+        const auto found = known_.constFind(KeyOf(pages[index]));
+        if (found != known_.cend() && (found->animated_known || !animated_too)) {
+            shapes_[index] = found->shape;
+            ++read_count_;
+        } else {
+            unread_.append(index);
+        }
+    }
+    if (!unread_.isEmpty()) {
+        timer_.start();
+        ReadNext();
+    }
+}
+
+void PageSizeScanner::Stop()
+{
+    ++generation_;
+    if (token_) {
+        token_->Cancel();
+        token_.reset();
+    }
+    unread_.clear();
+    next_ = 0;
+}
+
+bool PageSizeScanner::IsScanning() const
+{
+    return token_ != nullptr;
+}
+
+PageSizeScanner::Key PageSizeScanner::KeyOf(const VfsNode& page)
+{
+    return Key{page.path, page.size, page.modified};
+}
+
+QList<int> PageSizeScanner::ReadOrder(int count, int near)
+{
+    QList<int> order;
+    if (count <= 0) {
+        return order;
+    }
+    near = std::clamp(near, 0, count - 1);
+    QList<bool> placed(count, false);
+    const auto place = [&](int index) {
+        if (index >= 0 && index < count && !placed[index]) {
+            placed[index] = true;
+            order.append(index);
+        }
+    };
+    for (int i = 0; i <= kPagesAfter; ++i) {
+        place(near + i);
+    }
+    for (int i = 1; i <= kPagesBefore; ++i) {
+        place(near - i);
+    }
+    for (int i = 0; i < count; ++i) {
+        place(i);
+    }
+    return order;
+}
+
+void PageSizeScanner::ReadNext()
+{
+    QList<std::pair<int, VfsPath>> batch;
+    for (qsizetype i = next_; i < unread_.size() && batch.size() < kBatchPages; ++i) {
+        batch.append({unread_[i], pages_[unread_[i]].path});
+    }
+    const quint64 generation = generation_;
+    const bool animated_too = animated_too_;
+    ImageLoader* loader = &loader_;
+    token_ = scheduler_.Submit(
+        TaskScheduler::Lane::Read, TaskScheduler::Priority::Background,
+        [receiver = receiver_, loader, generation, animated_too,
+         batch = std::move(batch)](const TaskToken& token) {
+            QElapsedTimer timer;
+            timer.start();
+            QList<Result> results;
+            for (const auto& [index, path] : batch) {
+                if (token.IsCancelled()) {
+                    return;
+                }
+                PageShape shape;  // upright when it cannot be read
+                try {
+                    LoadError error;
+                    const std::optional<ImageHeader> header =
+                        loader->ReadHeader(path, animated_too, &error);
+                    if (header) {
+                        shape = PageShape{header->size, header->animated};
+                    }
+                } catch (const std::exception& exception) {
+                    ImageLoader::Unexpected(path, LoadError::Stage::Read, &exception);
+                } catch (...) {
+                    ImageLoader::Unexpected(path, LoadError::Stage::Read, nullptr);
+                }
+                results.append(Result{index, shape});
+                if (timer.elapsed() >= kBatchMs) {
+                    break;  // the rest in the next batch
+                }
+            }
+            if (token.IsCancelled()) {
+                return;
+            }
+            const QMutexLocker lock(&receiver->mutex);
+            if (PageSizeScanner* scanner = receiver->scanner) {
+                QMetaObject::invokeMethod(
+                    scanner,
+                    [scanner, generation, results = std::move(results)] {
+                        scanner->OnBatchRead(generation, results);
+                    },
+                    Qt::QueuedConnection);
+            }
+        });
+}
+
+void PageSizeScanner::OnBatchRead(quint64 generation, const QList<Result>& results)
+{
+    if (generation != generation_) {
+        return;  // of a Scan() before, or stopped
+    }
+    token_.reset();
+    if (known_.size() + results.size() > kMaxKnown) {
+        known_.clear();
+    }
+    for (const Result& result : results) {
+        shapes_[result.index] = result.shape;
+        known_.insert(KeyOf(pages_[result.index]), Known{result.shape, animated_too_});
+    }
+    read_count_ += static_cast<int>(results.size());
+    next_ += results.size();
+    const bool done = next_ >= unread_.size();
+    if (done) {
+        qCDebug(lcImage).noquote() << QStringLiteral("Read the headers of %1 pages in %2 ms")
+                                          .arg(unread_.size())
+                                          .arg(timer_.elapsed());
+        unread_.clear();
+        next_ = 0;
+    } else {
+        ReadNext();
+    }
+    emit ShapesRead();
+    if (done && generation == generation_) {  // not scanning anew from ShapesRead
+        emit Finished();
+    }
+}
+
+}  // namespace tsuzuku

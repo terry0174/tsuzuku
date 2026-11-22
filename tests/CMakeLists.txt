@@ -181,6 +181,10 @@ tsuzuku_add_test(test_PageLoader
     SOURCES image/test_PageLoader.cpp image/TestImages.h vfs/FakeBackend.h
     LIBRARIES tsuzuku_core
 )
+tsuzuku_add_test(test_PageSizeScanner
+    SOURCES image/test_PageSizeScanner.cpp image/TestImages.h vfs/FakeBackend.h
+    LIBRARIES tsuzuku_core
+)
 tsuzuku_add_test(test_ImageCache
     SOURCES image/test_ImageCache.cpp
     LIBRARIES tsuzuku_core

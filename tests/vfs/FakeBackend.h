@@ -141,8 +141,12 @@ public:
 
     VfsData ReadHead(const VfsPath& path, qint64 size) override
     {
-        const QMutexLocker lock(&mutex_);
+        QMutexLocker lock(&mutex_);
         ++head_read_counts_[path];
+        head_reads_.append(path);
+        while (blocked_heads_.contains(path)) {
+            unblocked_.wait(&mutex_);
+        }
         if (throwing_.contains(path)) {
             throw 42;
         }
@@ -179,6 +183,27 @@ public:
         return head_read_counts_.value(path);
     }
 
+    // The files whose starts were read (ReadHead()), in the order they were.
+    QList<VfsPath> GetHeadReads() const
+    {
+        const QMutexLocker lock(&mutex_);
+        return head_reads_;
+    }
+
+    // Reading the start of the file at path waits until UnblockHeadRead().
+    void BlockHeadRead(const VfsPath& path)
+    {
+        const QMutexLocker lock(&mutex_);
+        blocked_heads_.insert(path);
+    }
+
+    void UnblockHeadRead(const VfsPath& path)
+    {
+        const QMutexLocker lock(&mutex_);
+        blocked_heads_.remove(path);
+        unblocked_.wakeAll();
+    }
+
 private:
     template <typename PathOf>
     void Add(const VfsPath& folder, const QList<Entry>& entries, const PathOf& path_of)
@@ -209,6 +234,8 @@ private:
     int list_count_ = 0;
     QHash<VfsPath, int> read_counts_;
     QHash<VfsPath, int> head_read_counts_;
+    QList<VfsPath> head_reads_;
+    QSet<VfsPath> blocked_heads_;
 };
 
 }  // namespace tsuzuku
