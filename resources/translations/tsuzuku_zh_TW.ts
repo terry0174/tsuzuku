@@ -2832,7 +2832,7 @@
     <message>
         <location filename="../../src/ui/SettingsDialog.cpp" line="788"/>
         <source>%1 of the window width, at most %2</source>
-        <translation>視窗寬度的 %1，最多 %2</translation>
+        <translation>視窗寬度的 %1 最多 %2</translation>
     </message>
     <message>
         <location filename="../../src/ui/SettingsDialog.cpp" line="819"/>
