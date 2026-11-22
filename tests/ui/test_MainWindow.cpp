@@ -223,6 +223,9 @@ private slots:
     void doublePage_displayModeMenu_hasTheDoublePageAndTheShift();
     void doublePage_history_recordsTheFirstPageOfTheSpread();
     void doublePage_contextMenu_onThePageClicked();
+    void doublePage_pageSlider_aPositionForEachSpread();
+    void doublePage_goToPage_keysMoveBySpreadsDigitsAreAPageNumber();
+    void doublePage_goToPage_pairedAgainMeanwhile_goesToThePageTyped();
     void animation_page_showsItsControlsInTheBars();
     void fullScreen_toggled_comesBackToTheWindowAsItWas();
     void fullScreen_escapeInThePreviewMode_leavesFullScreenFirst();
@@ -4452,6 +4455,145 @@ void TestMainWindow::doublePage_contextMenu_onThePageClicked()
         QCOMPARE(window.GetFileActions().GetPreviewPage()->name, QStringLiteral("003.png"));
     }
     QCOMPARE(window.GetFileActions().GetPreviewPage()->name, QStringLiteral("002.png"));
+}
+
+void TestMainWindow::doublePage_pageSlider_aPositionForEachSpread()
+{
+    // The double page (M13, 頁面滑桿與跳頁時的縮圖): a position for each
+    // spread, as the pages are read; dragged, the number is the spread's.
+    const QString album = Data(QStringLiteral("雙頁"));
+    CreateUprightImages(
+        album, {QStringLiteral("001.png"), QStringLiteral("002.png"), QStringLiteral("003.png"),
+                QStringLiteral("004.png"), QStringLiteral("005.png")});  // 1 | 2 3 | 4 5
+    settings_->SetDoublePage(true);
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterPreviewIn(window, album, 1);
+    QSlider* slider = Slider(window);
+    QCOMPARE(slider->minimum(), 1);
+    QCOMPARE(slider->maximum(), 3);
+    QCOMPARE(slider->value(), 2);
+    QVERIFY(slider->isEnabled());
+    QTest::keyClick(Preview(window), Qt::Key_PageDown);
+    QTRY_COMPARE(slider->value(), 3);
+
+    // Dragged, the number of the spread it is at; let go, that spread.
+    slider->setSliderDown(true);
+    slider->setSliderPosition(1);
+    QCOMPARE(PageNumber(window)->text(), QStringLiteral("Page 1 of 5"));
+    slider->setSliderPosition(2);
+    QCOMPARE(PageNumber(window)->text(), QString::fromUtf8("Pages 2–3 of 5"));
+    QSignalSpy shown(Preview(window), &PreviewPanel::PageShown);
+    slider->setSliderDown(false);
+    QCOMPARE(Preview(window)->GetPageIndex(), 1);
+    QVERIFY(shown.wait());
+    QCOMPARE(slider->value(), 2);
+    QCOMPARE(PageNumber(window)->text(), QString::fromUtf8("Pages 2–3 of 5"));
+
+    // Paired again (a blank page before page 2): as many positions as spreads.
+    QTest::keyClick(Preview(window), Qt::Key_D, Qt::ShiftModifier);
+    QCOMPARE(slider->maximum(), int(Preview(window)->GetSpreads().size()));
+    QCOMPARE(slider->maximum(), 4);
+    QCOMPARE(slider->value(), Preview(window)->GetSpreadIndex() + 1);
+
+    // Off: a position for each page again.
+    QTest::keyClick(Preview(window), Qt::Key_D);
+    QVERIFY(!Preview(window)->IsDoublePage());
+    QCOMPARE(slider->maximum(), 5);
+    QCOMPARE(slider->value(), 2);
+}
+
+void TestMainWindow::doublePage_goToPage_keysMoveBySpreadsDigitsAreAPageNumber()
+{
+    const QString album = Data(QStringLiteral("雙頁"));
+    QStringList names;
+    for (int i = 1; i <= 30; ++i) {
+        names << QStringLiteral("%1.png").arg(i, 3, 10, QLatin1Char('0'));
+    }
+    CreateUprightImages(album, names);  // 1 | 2 3 | ... | 28 29 | 30: 16 spreads
+    settings_->SetDoublePage(true);
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterPreviewIn(window, album, 0);
+    QSlider* slider = Slider(window);
+    const auto* page_name = window.findChild<ElidedLabel*>(QStringLiteral("pageNameLabel"));
+    QTest::keyClick(Preview(window), Qt::Key_G, Qt::ControlModifier);
+    QVERIFY(slider->hasFocus());
+    QVERIFY2(page_name->GetFullText().contains(QLatin1String("spread")),
+             qPrintable(page_name->GetFullText()));
+    // The thumbnails: a place for each spread.
+    PageSliderPreview* thumbnails = SliderThumbnails(window);
+    QVERIFY(thumbnails->isVisible());
+    const int middle = int(thumbnails->GetPlaces().size() / 2);
+    QCOMPARE(thumbnails->GetPlaceText(middle), QStringLiteral("1"));
+    QCOMPARE(thumbnails->GetPlaceText(middle + 1), QString::fromUtf8("2–3"));
+    QCOMPARE(thumbnails->GetPageRects(middle + 1).size(), 2);
+
+    const auto press = [slider](Qt::Key key) {
+        QTest::keyClick(slider, key);
+    };
+    press(Qt::Key_Right);  // a spread on
+    QCOMPARE(slider->sliderPosition(), 2);
+    QCOMPARE(PageNumber(window)->text(), QString::fromUtf8("Pages 2–3 of 30"));
+    QCOMPARE(thumbnails->GetTarget(), 1);
+    press(Qt::Key_PageDown);  // ten
+    QCOMPARE(slider->sliderPosition(), 12);
+    QCOMPARE(PageNumber(window)->text(), QString::fromUtf8("Pages 22–23 of 30"));
+    press(Qt::Key_End);
+    QCOMPARE(slider->sliderPosition(), 16);
+    QCOMPARE(PageNumber(window)->text(), QStringLiteral("Page 30 of 30"));
+    // Digits make a page number: to the spread holding it.
+    press(Qt::Key_Home);
+    press(Qt::Key_9);
+    QCOMPARE(slider->sliderPosition(), 5);
+    QCOMPARE(PageNumber(window)->text(), QString::fromUtf8("Pages 8–9 of 30"));
+    press(Qt::Key_Backspace);  // none left: back where it was
+    QCOMPARE(slider->sliderPosition(), 1);
+    press(Qt::Key_2);
+    press(Qt::Key_1);
+    QCOMPARE(slider->sliderPosition(), 11);
+    QCOMPARE(PageNumber(window)->text(), QString::fromUtf8("Pages 20–21 of 30"));
+    press(Qt::Key_9);  // 219: past the pages, the last
+    QCOMPARE(slider->sliderPosition(), 16);
+    press(Qt::Key_Backspace);
+    QCOMPARE(Preview(window)->GetPageIndex(), 0);  // the page shown stays
+
+    press(Qt::Key_Return);  // the page typed, in the spread holding it
+    QCOMPARE(Preview(window)->GetPageIndex(), 20);
+    QCOMPARE(Preview(window)->GetSpreadPages(), (QList<int>{19, 20}));
+    QCOMPARE(slider->value(), 11);
+    QVERIFY(!thumbnails->isVisible());
+    QCOMPARE(PageNumber(window)->text(), QString::fromUtf8("Pages 20–21 of 30"));
+}
+
+void TestMainWindow::doublePage_goToPage_pairedAgainMeanwhile_goesToThePageTyped()
+{
+    // Paired again while the keys operate the slider (the sizes read in the
+    // background, here a blank page before page 2): its positions stay as
+    // they were until Enter, which goes to the page typed.
+    const QString album = Data(QStringLiteral("雙頁"));
+    CreateUprightImages(
+        album, {QStringLiteral("001.png"), QStringLiteral("002.png"), QStringLiteral("003.png"),
+                QStringLiteral("004.png"), QStringLiteral("005.png")});  // 1 | 2 3 | 4 5
+    settings_->SetDoublePage(true);
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterPreviewIn(window, album, 1);
+    QSlider* slider = Slider(window);
+    QTest::keyClick(Preview(window), Qt::Key_G, Qt::ControlModifier);
+    QTest::keyClick(slider, Qt::Key_5);
+    QCOMPARE(slider->sliderPosition(), 3);
+    Preview(window)->ToggleShift();  // 1 | _ 2 | 3 4 | 5
+    QCOMPARE(Preview(window)->GetSpreads().size(), 4);
+    QVERIFY(slider->hasFocus());  // still operated
+    QCOMPARE(slider->maximum(), 3);
+    QCOMPARE(slider->sliderPosition(), 3);
+    QTest::keyClick(slider, Qt::Key_Return);
+    QCOMPARE(Preview(window)->GetPageIndex(), 4);
+    QCOMPARE(Preview(window)->GetSpreadPages(), QList<int>{4});
+    QCOMPARE(slider->maximum(), 4);
+    QCOMPARE(slider->value(), 4);
+    QCOMPARE(PageNumber(window)->text(), QStringLiteral("Page 5 of 5"));
 }
 
 }  // namespace tsuzuku

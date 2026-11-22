@@ -6,6 +6,8 @@
 #include <QSize>
 #include <QWidget>
 
+#include "core/PagePairing.h"
+#include "core/ReadingDirection.h"
 #include "vfs/VfsNode.h"
 #include "vfs/VfsPath.h"
 
@@ -41,11 +43,24 @@ public:
     // Where the thumbnails come from; none until set (they show as loading).
     void SetThumbnailService(ThumbnailService* service);
 
-    // The pages, and the one the slider points at (from 0; out of range, the
-    // nearest).
+    // The pages, and the place the slider points at (from 0; out of range,
+    // the nearest): a page, or a spread with SetSpreads().
     void SetPages(const QList<VfsNode>& pages, int target);
     void SetTarget(int index);
     int GetTarget() const { return target_; }
+    // The double page (docs/milestones/M13-double-page.md, 圖 7): each place
+    // is a spread of the pages, as wide as two pages, its pages side by side
+    // as high as each other and in the reading direction (the first on the
+    // right when right to left), the blank page's place left empty; a page
+    // alone (a spread) as high as the pages, wider. The places still go left
+    // to right. Without spreads (none), each place is a page.
+    void SetSpreads(const QList<Spread>& spreads, ReadingDirection direction);
+    // The text under the place: its pages' numbers, "4–5" for two.
+    QString GetPlaceText(int place) const;
+    // Of a spread's place: where each of its slots' page goes (the blank
+    // page's too), in the order of the slots, as the shapes their
+    // thumbnails tell say (3:4 until they are made); none for a page's place.
+    QList<QRectF> GetPageRects(int place) const;
 
     // For a view of height view_height.
     static int TargetSizeFor(int view_height);
@@ -59,8 +74,12 @@ public:
     // Where the thumbnail of the place goes, in the order of GetPlaces().
     QRect GetPlaceRect(int place) const;
     // The square the thumbnails are made for, in physical pixels: the
-    // target's height. The others are drawn from them, smaller.
+    // target's height, as the thumbnail mode's of that size (they serve
+    // both). The others are drawn from them, smaller. With spreads, a page
+    // alone in its place (a wide page, the cover) has one as large as the
+    // target's place: a wide page is as high as the pages.
     QSize GetThumbnailBox() const;
+    QSize GetAloneThumbnailBox() const;
 
     // As high as the target and its number need; as wide as it is given.
     QSize sizeHint() const override;
@@ -73,6 +92,16 @@ protected:
 
 private:
     int GetSideSize() const { return target_size_ * 2 / 3; }
+    // How many places there are: pages, or spreads.
+    int GetPlaceCount() const;
+    // How wide a place of height is: a page of 3:4, or two with spreads.
+    int GetPlaceWidth(int height) const;
+    // The pages of the place's page or spread (from 0).
+    QList<int> GetPagesOfPlace(int place_index) const;
+    // The box their thumbnails are made for.
+    QSize GetBoxOfPlace(int place_index) const;
+    void DrawSpread(QPainter& painter, int place) const;
+    void DrawNumber(QPainter& painter, const QRect& cell, const QString& text, bool bold) const;
     // The places on each side of the target that fit in the width.
     int GetSideCount() const;
     // Asks for the thumbnails of the places: the target's, then outwards,
@@ -84,6 +113,8 @@ private:
 
     ThumbnailService* service_ = nullptr;
     QList<VfsNode> pages_;
+    QList<Spread> spreads_;
+    ReadingDirection direction_ = ReadingDirection::RightToLeft;
     int target_ = 0;
     int target_size_ = kMinTargetSize;
     QIcon loading_icon_;

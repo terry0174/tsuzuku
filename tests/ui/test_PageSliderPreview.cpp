@@ -1,3 +1,4 @@
+#include <QBuffer>
 #include <QImage>
 #include <QSignalSpy>
 #include <QTest>
@@ -31,6 +32,12 @@ private slots:
     void sizeHint_isAsHighAsTheTargetAndItsNumber();
     void setTarget_asksTheServiceForThePlacesOnly();
     void thumbnailMade_isDrawn();
+    void setSpreads_eachPlaceIsASpreadAsWideAsTwoPages();
+    void pageRects_eachSlotAsHighAsTheOtherInTheReadingDirection();
+    void pageRects_pageAlone_asHighAsThePagesWider();
+    void spreadsDrawn_pagesSideBySideTheBlankPageLeftEmpty();
+    void setSpreads_asksTheServiceForThePagesOfThePlaces();
+    void setSpreads_none_eachPlaceIsAPageAgain();
 
 private:
     // The pages of folder, as the preview mode has them.
@@ -41,11 +48,22 @@ private:
     // Shows the strip at width, not on the screen, for the pages of folder
     // with target in the middle.
     void ShowWith(int width, const QString& folder, int target);
+    // The spreads of spreads_folder_, as the double page pairs its pages
+    // when right to left: 1 | 2 3 | 4 5 | 6 (wide) | 7 and a blank page | 8.
+    static QList<Spread> SpreadsOfTheSpreadsFolder()
+    {
+        return {Spread{0, 1, -1}, Spread{1, 2, -1}, Spread{3, 2, -1},
+                Spread{5, 1, -1}, Spread{6, 1, 1},  Spread{7, 1, -1}};
+    }
+    // The colour of page index of spreads_folder_: each its own.
+    static QColor ColourOfPage(int index) { return QColor::fromHsv(index * 40, 255, 200); }
 
     // 300 pages whose files are missing (their thumbnails fail at once), and
-    // 9 real images.
+    // 9 real images; and 8 pages of 30 x 40 but the sixth, of 56 x 40, each
+    // of its own colour.
     const QString many_ = QStringLiteral("D:/many");
     const QString pictures_ = QStringLiteral("D:/pictures");
+    const QString spreads_folder_ = QStringLiteral("D:/spreads");
     std::unique_ptr<FakeBackend> backend_;
     std::unique_ptr<Vfs> vfs_;
     std::unique_ptr<ImageLoader> loader_;
@@ -69,6 +87,19 @@ void TestPageSliderPreview::init()
         backend_->AddFile(pictures_ + u'/' + name, ReadTestImage(QStringLiteral("png/rgb.png")));
     }
     backend_->AddFolder(pictures_, pictures);
+    QList<FakeBackend::Entry> spread_pages;
+    for (int i = 0; i < 8; ++i) {
+        const QString name = QStringLiteral("%1.png").arg(i + 1, 2, 10, QLatin1Char('0'));
+        spread_pages.append({name});
+        QImage image(i == 5 ? QSize(56, 40) : QSize(30, 40), QImage::Format_RGB32);
+        image.fill(ColourOfPage(i));
+        QByteArray bytes;
+        QBuffer buffer(&bytes);
+        buffer.open(QIODevice::WriteOnly);
+        QVERIFY(image.save(&buffer, "PNG"));
+        backend_->AddFile(spreads_folder_ + u'/' + name, bytes);
+    }
+    backend_->AddFolder(spreads_folder_, spread_pages);
     vfs_ = std::make_unique<Vfs>(*backend_);
     loader_ = std::make_unique<ImageLoader>(*vfs_);
     scheduler_ = std::make_unique<TaskScheduler>(2);
@@ -259,6 +290,172 @@ void TestPageSliderPreview::thumbnailMade_isDrawn()
     for (const QPoint point : {QPoint(16, 12), QPoint(48, 12), QPoint(16, 36), QPoint(48, 36)}) {
         QCOMPARE(grab.pixelColor(corner + point).rgb(), reference.pixelColor(point).rgb());
     }
+}
+
+void TestPageSliderPreview::setSpreads_eachPlaceIsASpreadAsWideAsTwoPages()
+{
+    // The double page (M13, 圖 7): a place for each spread, as the page
+    // slider has a position for each.
+    strip_->SetSpreads(SpreadsOfTheSpreadsFolder(), ReadingDirection::RightToLeft);
+    ShowWith(1400, spreads_folder_, 2);  // pages 4-5
+    const QList<int> places = strip_->GetPlaces();
+    const int middle = int(places.size() / 2);
+    QCOMPARE(places.at(middle), 2);
+    for (int place = 0; place < places.size(); ++place) {
+        const int spread = 2 - middle + place;
+        QCOMPARE(places.at(place), spread >= 0 && spread < 6 ? spread : -1);
+    }
+    // Each as wide as two pages of 3:4.
+    const int target_size = PageSliderPreview::kMinTargetSize;
+    const int side_size = target_size * 2 / 3;
+    QCOMPARE(strip_->GetPlaceRect(middle).size(), QSize(2 * (target_size * 3 / 4), target_size));
+    QCOMPARE(strip_->GetPlaceRect(middle + 1).size(), QSize(2 * (side_size * 3 / 4), side_size));
+    QCOMPARE(strip_->sizeHint().width(), 2 * (target_size * 3 / 4) + 16);
+    // The pages side by side have the thumbnail mode's thumbnails (they serve
+    // both); a page alone, as large as the target's place: a wide page is as
+    // high as the pages.
+    const qreal ratio = strip_->devicePixelRatioF();
+    const int box = qRound(target_size * ratio);
+    QCOMPARE(strip_->GetThumbnailBox(), QSize(box, box));
+    QCOMPARE(strip_->GetAloneThumbnailBox(), QSize(qRound(2 * (target_size * 3 / 4) * ratio), box));
+    // Under each, its pages' numbers, the blank page not counted.
+    QCOMPARE(strip_->GetPlaceText(middle), QString::fromUtf8("4–5"));
+    QCOMPARE(strip_->GetPlaceText(middle - 1), QString::fromUtf8("2–3"));
+    QCOMPARE(strip_->GetPlaceText(middle - 2), QStringLiteral("1"));
+    QCOMPARE(strip_->GetPlaceText(middle + 2), QStringLiteral("7"));
+    QCOMPARE(strip_->GetPlaceText(middle - 3), QString());  // beyond the first
+    // Out of range: the nearest spread.
+    strip_->SetTarget(10);
+    QCOMPARE(strip_->GetTarget(), 5);
+}
+
+void TestPageSliderPreview::pageRects_eachSlotAsHighAsTheOtherInTheReadingDirection()
+{
+    strip_->SetSpreads(SpreadsOfTheSpreadsFolder(), ReadingDirection::RightToLeft);
+    ShowWith(1000, spreads_folder_, 1);  // pages 2-3
+    const int middle = int(strip_->GetPlaces().size() / 2);
+    const QRect place = strip_->GetPlaceRect(middle);
+    // Right to left: the first on the right, touching the second; as high
+    // as the place, filling it (two pages of 3:4).
+    QList<QRectF> rects = strip_->GetPageRects(middle);
+    QCOMPARE(rects.size(), 2);
+    QCOMPARE(rects.at(0).height(), double(place.height()));
+    QCOMPARE(rects.at(1).height(), double(place.height()));
+    QCOMPARE(rects.at(1).right(), rects.at(0).left());
+    QCOMPARE(rects.at(1).left(), double(place.left()));
+    QCOMPARE(rects.at(0).right(), double(place.left() + place.width()));
+    QCOMPARE(rects.at(0).top(), double(place.top()));
+    // Left to right: the first on the left.
+    strip_->SetSpreads(SpreadsOfTheSpreadsFolder(), ReadingDirection::LeftToRight);
+    rects = strip_->GetPageRects(middle);
+    QCOMPARE(rects.size(), 2);
+    QCOMPARE(rects.at(0).left(), double(place.left()));
+    QCOMPARE(rects.at(0).right(), rects.at(1).left());
+    // None for a place beyond the pages.
+    strip_->SetTarget(0);
+    QVERIFY(strip_->GetPageRects(middle - 1).isEmpty());
+}
+
+void TestPageSliderPreview::pageRects_pageAlone_asHighAsThePagesWider()
+{
+    // The wide page (56 x 40) alone: as high as the pages, wider, once its
+    // thumbnail tells its shape; the cover alone, as high, as wide as a page.
+    QSignalSpy changed(service_.get(), &ThumbnailService::ThumbnailChanged);
+    strip_->SetSpreads(SpreadsOfTheSpreadsFolder(), ReadingDirection::RightToLeft);
+    ShowWith(1400, spreads_folder_, 3);
+    QTRY_COMPARE(changed.count(), 8);  // all of them fit
+    const int middle = int(strip_->GetPlaces().size() / 2);
+    const QRect target = strip_->GetPlaceRect(middle);
+    const QList<QRectF> wide = strip_->GetPageRects(middle);
+    QCOMPARE(wide.size(), 1);
+    QCOMPARE(wide.at(0).height(), double(target.height()));
+    QCOMPARE(wide.at(0).width(), target.height() * 56.0 / 40.0);
+    QCOMPARE(wide.at(0).center().x(), QRectF(target).center().x());  // in the middle
+    const QRect cover_place = strip_->GetPlaceRect(middle - 3);
+    const QList<QRectF> cover = strip_->GetPageRects(middle - 3);
+    QCOMPARE(cover.size(), 1);
+    QCOMPARE(cover.at(0).height(), double(cover_place.height()));
+    QCOMPARE(cover.at(0).width(), cover_place.height() * 30.0 / 40.0);
+    // The pages alone have their thumbnails for the larger box; those side
+    // by side, the thumbnail mode's.
+    const QList<VfsNode> pages = Pages(spreads_folder_);
+    const QSize alone = strip_->GetAloneThumbnailBox();
+    const QSize square = strip_->GetThumbnailBox();
+    QCOMPARE(service_->Find(pages.at(5), alone)->image.size(), QSize(56, 40));
+    QVERIFY(service_->Find(pages.at(5), square) == nullptr);
+    QVERIFY(service_->Find(pages.at(0), alone) != nullptr);
+    QVERIFY(service_->Find(pages.at(1), square) != nullptr);
+    QVERIFY(service_->Find(pages.at(1), alone) == nullptr);
+    QVERIFY(service_->Find(pages.at(6), square) != nullptr);  // beside the blank page
+}
+
+void TestPageSliderPreview::spreadsDrawn_pagesSideBySideTheBlankPageLeftEmpty()
+{
+    // Page 7 and the blank page after it, right to left: page 7 on the
+    // right, the blank page's place on the left empty, as wide.
+    QSignalSpy changed(service_.get(), &ThumbnailService::ThumbnailChanged);
+    strip_->SetSpreads(SpreadsOfTheSpreadsFolder(), ReadingDirection::RightToLeft);
+    ShowWith(1400, spreads_folder_, 4);
+    QTRY_COMPARE(changed.count(), 8);
+    const int middle = int(strip_->GetPlaces().size() / 2);
+    const QList<QRectF> blank = strip_->GetPageRects(middle);
+    QCOMPARE(blank.size(), 2);
+    QCOMPARE(blank.at(1).size(), blank.at(0).size());
+    QCOMPARE(blank.at(1).right(), blank.at(0).left());
+    const QImage grab = strip_->grab().toImage();
+    const auto colour_at = [&grab](const QRectF& rect) {
+        return grab.pixelColor((rect.center() * grab.devicePixelRatio()).toPoint()).rgb();
+    };
+    QCOMPARE(colour_at(blank.at(0)), ColourOfPage(6).rgb());
+    for (int page = 0; page < 8; ++page) {
+        QVERIFY(colour_at(blank.at(1)) != ColourOfPage(page).rgb());
+    }
+    // Pages 2 and 3 three places before: 2 on the right.
+    const QList<QRectF> pair = strip_->GetPageRects(middle - 3);
+    QCOMPARE(pair.size(), 2);
+    QCOMPARE(colour_at(pair.at(0)), ColourOfPage(1).rgb());
+    QCOMPARE(colour_at(pair.at(1)), ColourOfPage(2).rgb());
+    QVERIFY(pair.at(0).left() > pair.at(1).left());
+}
+
+void TestPageSliderPreview::setSpreads_asksTheServiceForThePagesOfThePlaces()
+{
+    // The 300 pages of many_ two by two: the pages of the places shown, for
+    // the box of the spreads; they fail at once, so what was asked for is
+    // known by the results.
+    QList<Spread> spreads;
+    for (int page = 0; page < 300; page += 2) {
+        spreads.append(Spread{page, 2, -1});
+    }
+    const QList<VfsNode> pages = Pages(many_);
+    QSignalSpy changed(service_.get(), &ThumbnailService::ThumbnailChanged);
+    strip_->SetSpreads(spreads, ReadingDirection::RightToLeft);
+    ShowWith(1000, many_, 75);  // pages 151-152
+    const QList<int> places = strip_->GetPlaces();
+    QTRY_COMPARE(changed.count(), 2 * int(places.size()));
+    const QSize box = strip_->GetThumbnailBox();
+    for (const int spread : places) {
+        QVERIFY(service_->Find(pages.at(2 * spread), box) != nullptr);
+        QVERIFY(service_->Find(pages.at(2 * spread + 1), box) != nullptr);
+    }
+    QVERIFY(service_->Find(pages.at(2 * places.first() - 1), box) == nullptr);
+    QVERIFY(service_->Find(pages.at(2 * places.last() + 2), box) == nullptr);
+}
+
+void TestPageSliderPreview::setSpreads_none_eachPlaceIsAPageAgain()
+{
+    strip_->SetSpreads(SpreadsOfTheSpreadsFolder(), ReadingDirection::RightToLeft);
+    ShowWith(1000, spreads_folder_, 1);
+    strip_->SetSpreads({}, ReadingDirection::RightToLeft);
+    const QList<int> places = strip_->GetPlaces();
+    const int middle = int(places.size() / 2);
+    QCOMPARE(places.at(middle), 1);  // page 2
+    QCOMPARE(places.at(middle + 6), 7);
+    QCOMPARE(strip_->GetPlaceRect(middle).width(), PageSliderPreview::kMinTargetSize * 3 / 4);
+    QCOMPARE(strip_->GetPlaceText(middle), QStringLiteral("2"));
+    QVERIFY(strip_->GetPageRects(middle).isEmpty());
+    const QSize box = strip_->GetThumbnailBox();
+    QCOMPARE(box.width(), box.height());
 }
 
 }  // namespace tsuzuku

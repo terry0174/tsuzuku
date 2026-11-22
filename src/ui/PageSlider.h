@@ -4,6 +4,9 @@
 #include <QSlider>
 #include <QString>
 
+#include <functional>
+#include <utility>
+
 namespace tsuzuku {
 
 // The page slider of the preview mode (docs/milestones/M7-preview-mode.md,
@@ -45,6 +48,12 @@ public:
     // starting, while it is dragged, disabled or hidden.
     bool StartKeyboard();
     bool IsKeyboardActive() const { return keyboard_; }
+    // Where a page number typed (from 1) takes the handle: that position
+    // unless set; the double page's spread holding the page (M13).
+    void SetPositionOfPage(std::function<int(int)> position_of_page)
+    {
+        position_of_page_ = std::move(position_of_page);
+    }
     // As Esc; nothing when not active.
     void CancelKeyboard();
     // Either: the pages it is at are gone (another folder, listed again).
@@ -80,7 +89,8 @@ private:
 
     int wheel_delta_ = 0;  // a touchpad's small steps, until they make a step of the wheel
     bool keyboard_ = false;
-    QString typed_;                   // the digits of the page number typed
+    QString typed_;  // the digits of the page number typed
+    std::function<int(int)> position_of_page_;
     int position_before_typing_ = 0;  // where the handle was before them
     QPointer<QWidget> focus_before_;  // kept after: Qt may give the focus back later
 };

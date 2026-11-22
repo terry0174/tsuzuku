@@ -124,9 +124,114 @@ void PageSliderPreview::SetPages(const QList<VfsNode>& pages, int target)
 
 void PageSliderPreview::SetTarget(int index)
 {
-    target_ = pages_.isEmpty() ? 0 : std::clamp(index, 0, static_cast<int>(pages_.size()) - 1);
+    const int count = GetPlaceCount();
+    target_ = count == 0 ? 0 : std::clamp(index, 0, count - 1);
     Request();
     update();
+}
+
+void PageSliderPreview::SetSpreads(const QList<Spread>& spreads, ReadingDirection direction)
+{
+    if (spreads == spreads_ && direction == direction_) {
+        return;
+    }
+    spreads_ = spreads;
+    direction_ = direction;
+    updateGeometry();  // places of another width
+    SetTarget(target_);
+}
+
+int PageSliderPreview::GetPlaceCount() const
+{
+    return static_cast<int>(spreads_.isEmpty() ? pages_.size() : spreads_.size());
+}
+
+int PageSliderPreview::GetPlaceWidth(int height) const
+{
+    return spreads_.isEmpty() ? CellWidth(height) : 2 * CellWidth(height);
+}
+
+QList<int> PageSliderPreview::GetPagesOfPlace(int place_index) const
+{
+    QList<int> pages;
+    if (spreads_.isEmpty()) {
+        if (place_index >= 0 && place_index < pages_.size()) {
+            pages.append(place_index);
+        }
+        return pages;
+    }
+    if (place_index >= 0 && place_index < spreads_.size()) {
+        const Spread& spread = spreads_.at(place_index);
+        for (int page = spread.first_page; page <= spread.GetLastPage(); ++page) {
+            if (page >= 0 && page < pages_.size()) {
+                pages.append(page);
+            }
+        }
+    }
+    return pages;
+}
+
+QString PageSliderPreview::GetPlaceText(int place) const
+{
+    const QList<int> places = GetPlaces();
+    if (place < 0 || place >= places.size() || places.at(place) < 0) {
+        return QString();
+    }
+    const QList<int> pages = GetPagesOfPlace(places.at(place));
+    if (pages.isEmpty()) {
+        return QString();
+    }
+    return pages.size() == 1 ? QString::number(pages.first() + 1)
+                             : QStringLiteral("%1–%2").arg(pages.first() + 1).arg(pages.last() + 1);
+}
+
+QList<QRectF> PageSliderPreview::GetPageRects(int place) const
+{
+    const QList<int> places = GetPlaces();
+    if (spreads_.isEmpty() || place < 0 || place >= places.size() || places.at(place) < 0) {
+        return {};
+    }
+    const Spread& spread = spreads_.at(places.at(place));
+    const int slot_count = spread.GetSlotCount();
+    // Each page's shape: its thumbnail's, 3:4 until it is made; the blank
+    // page's the other page's.
+    QList<double> aspects(slot_count, -1.0);
+    for (int slot = 0; slot < slot_count; ++slot) {
+        const int page = spread.GetPageAt(slot);
+        if (page < 0 || page >= pages_.size()) {
+            continue;
+        }
+        aspects[slot] = 0.75;
+        const Thumbnail* thumbnail =
+            service_ != nullptr ? service_->Find(pages_.at(page), GetBoxOfPlace(places.at(place)))
+                                : nullptr;
+        if (thumbnail != nullptr && !thumbnail->image_size.isEmpty()) {
+            aspects[slot] =
+                static_cast<double>(thumbnail->image_size.width()) / thumbnail->image_size.height();
+        }
+    }
+    for (int slot = 0; slot < slot_count; ++slot) {
+        if (aspects[slot] < 0) {
+            aspects[slot] = slot_count == 2 && aspects[1 - slot] > 0 ? aspects[1 - slot] : 0.75;
+        }
+    }
+    // As high as the place, lower when they are too wide for it; side by
+    // side in the middle, the first on the right when right to left.
+    const QRect cell = GetPlaceRect(place);
+    double total = 0.0;
+    for (const double aspect : aspects) {
+        total += aspect;
+    }
+    const double height = std::min<double>(cell.height(), cell.width() / total);
+    double left = cell.left() + (cell.width() - total * height) / 2.0;
+    const double top = cell.top() + (cell.height() - height) / 2.0;
+    QList<QRectF> rects(slot_count);
+    for (int i = 0; i < slot_count; ++i) {
+        const int slot = direction_ == ReadingDirection::RightToLeft ? slot_count - 1 - i : i;
+        rects[slot] = QRectF(left, top, aspects[slot] * height, height);
+        left += aspects[slot] * height;
+    }
+    return rects;
 }
 
 int PageSliderPreview::TargetSizeFor(int view_height)
@@ -156,9 +261,10 @@ QList<int> PageSliderPreview::GetPlaces() const
 {
     QList<int> places;
     const int side_count = GetSideCount();
+    const int count = GetPlaceCount();
     for (int offset = -side_count; offset <= side_count; ++offset) {
-        const int page = target_ + offset;
-        places.append(page >= 0 && page < pages_.size() ? page : -1);
+        const int index = target_ + offset;
+        places.append(index >= 0 && index < count ? index : -1);
     }
     return places;
 }
@@ -166,14 +272,14 @@ QList<int> PageSliderPreview::GetPlaces() const
 QRect PageSliderPreview::GetPlaceRect(int place) const
 {
     const int offset = place - GetSideCount();
-    const int target_width = CellWidth(target_size_);
+    const int target_width = GetPlaceWidth(target_size_);
     const int target_left = (width() - target_width) / 2;
     if (offset == 0) {
         return {target_left, kPadding, target_width, target_size_};
     }
     // Level with the middle of the target.
     const int side_size = GetSideSize();
-    const int side_width = CellWidth(side_size);
+    const int side_width = GetPlaceWidth(side_size);
     const int top = kPadding + (target_size_ - side_size) / 2;
     const int step = side_width + kGap;
     const int left = offset > 0 ? target_left + target_width + kGap + (offset - 1) * step
@@ -187,11 +293,26 @@ QSize PageSliderPreview::GetThumbnailBox() const
     return {side, side};
 }
 
+QSize PageSliderPreview::GetAloneThumbnailBox() const
+{
+    const qreal ratio = devicePixelRatioF();
+    return {qRound(2 * CellWidth(target_size_) * ratio), qRound(target_size_ * ratio)};
+}
+
+QSize PageSliderPreview::GetBoxOfPlace(int place_index) const
+{
+    if (place_index >= 0 && place_index < spreads_.size() &&
+        spreads_.at(place_index).GetSlotCount() == 1) {
+        return GetAloneThumbnailBox();
+    }
+    return GetThumbnailBox();
+}
+
 QSize PageSliderPreview::sizeHint() const
 {
     QFont bold = font();
     bold.setBold(true);
-    return {CellWidth(target_size_) + 2 * kPadding,
+    return {GetPlaceWidth(target_size_) + 2 * kPadding,
             GetNumberTop() + QFontMetrics(bold).height() + kPadding};
 }
 
@@ -226,8 +347,13 @@ void PageSliderPreview::paintEvent(QPaintEvent* /*event*/)
     painter.fillRect(QRect(0, 0, width(), 1), colors.border);
     const QList<int> places = GetPlaces();
     for (int place = 0; place < places.size(); ++place) {
-        if (places.at(place) >= 0) {
+        if (places.at(place) < 0) {
+            continue;
+        }
+        if (spreads_.isEmpty()) {
             DrawPlace(painter, GetPlaceRect(place), places.at(place));
+        } else {
+            DrawSpread(painter, place);
         }
     }
 }
@@ -240,8 +366,8 @@ void PageSliderPreview::resizeEvent(QResizeEvent* event)
 
 int PageSliderPreview::GetSideCount() const
 {
-    const int room = (width() - 2 * kPadding - CellWidth(target_size_)) / 2;
-    return room > 0 ? room / (CellWidth(GetSideSize()) + kGap) : 0;
+    const int room = (width() - 2 * kPadding - GetPlaceWidth(target_size_)) / 2;
+    return room > 0 ? room / (GetPlaceWidth(GetSideSize()) + kGap) : 0;
 }
 
 void PageSliderPreview::Request()
@@ -249,30 +375,91 @@ void PageSliderPreview::Request()
     if (service_ == nullptr || pages_.isEmpty()) {
         return;
     }
-    QList<VfsNode> nodes;
-    const auto add = [this, &nodes](int page) {
-        if (page >= 0 && page < pages_.size()) {
-            nodes.append(pages_.at(page));
+    QList<ThumbnailRequest> requests;
+    const auto add = [this, &requests](int place_index) {
+        const QSize box = GetBoxOfPlace(place_index);
+        for (const int page : GetPagesOfPlace(place_index)) {
+            requests.append({pages_.at(page), box});
         }
     };
     add(target_);
-    // The next page before the previous one: dragging on is more usual.
+    // The next page (spread) before the previous one: dragging on is more
+    // usual.
     const int side_count = GetSideCount();
     for (int distance = 1; distance <= side_count; ++distance) {
         add(target_ + distance);
         add(target_ - distance);
     }
-    service_->Request(nodes, GetThumbnailBox());
+    service_->Request(requests);
 }
 
 void PageSliderPreview::OnThumbnailChanged(const VfsPath& path)
 {
-    for (const int page : GetPlaces()) {
-        if (page >= 0 && pages_.at(page).path == path) {
-            update();
-            return;
+    for (const int place_index : GetPlaces()) {
+        for (const int page : GetPagesOfPlace(place_index)) {
+            if (pages_.at(page).path == path) {
+                update();
+                return;
+            }
         }
     }
+}
+
+void PageSliderPreview::DrawSpread(QPainter& painter, int place) const
+{
+    const ThemeColors& colors = CurrentTheme();
+    const int index = GetPlaces().at(place);
+    const Spread& spread = spreads_.at(index);
+    const bool is_target = index == target_;
+    const QList<QRectF> rects = GetPageRects(place);
+    const qreal scale = painter.device()->devicePixelRatioF();
+    QRectF all;  // the pages together, framed as one
+    for (int slot = 0; slot < rects.size(); ++slot) {
+        const QRectF rect = ToDevicePixels(painter, rects.at(slot));
+        const QRectF logical = painter.deviceTransform().inverted().mapRect(rect);
+        all = all.isNull() ? logical : all.united(logical);
+        const int page = spread.GetPageAt(slot);
+        if (page < 0 || page >= pages_.size()) {
+            continue;  // the blank page: its place empty
+        }
+        const Thumbnail* thumbnail =
+            service_ != nullptr ? service_->Find(pages_.at(page), GetBoxOfPlace(index)) : nullptr;
+        if (thumbnail != nullptr && !thumbnail->image.isNull()) {
+            painter.save();
+            painter.setRenderHint(QPainter::SmoothPixmapTransform);
+            painter.drawImage(logical, thumbnail->image);
+            painter.restore();
+        } else {
+            // Being made, or failed: an icon in the middle of its place.
+            const bool failed = thumbnail != nullptr;
+            const QRect cell = logical.toAlignedRect();
+            const int side = std::clamp(cell.height() / 4, kSmallestIcon, kLargestIcon);
+            (failed ? error_icon_ : loading_icon_)
+                .paint(
+                    &painter,
+                    QStyle::alignedRect(Qt::LeftToRight, Qt::AlignCenter, QSize(side, side), cell),
+                    Qt::AlignCenter, failed ? QIcon::Normal : QIcon::Disabled);
+        }
+    }
+    if (!all.isNull()) {
+        DrawFrame(painter, all, is_target ? std::round(kTargetFrame * scale) : 1.0,
+                  is_target ? colors.accent : colors.thumbnail_border);
+    }
+    DrawNumber(painter, GetPlaceRect(place), GetPlaceText(place), is_target);
+}
+
+void PageSliderPreview::DrawNumber(QPainter& painter, const QRect& cell, const QString& text,
+                                   bool bold) const
+{
+    // Under the place, the target's in bold, on one line for all.
+    QFont number_font = font();
+    number_font.setBold(bold);
+    painter.setFont(number_font);
+    painter.setPen(CurrentTheme().text);
+    const int number_width = cell.width() + kGap;
+    const QRect number(cell.left() + (cell.width() - number_width) / 2, GetNumberTop(),
+                       number_width, QFontMetrics(number_font).height());
+    painter.drawText(number, Qt::AlignHCenter | Qt::AlignTop | Qt::TextDontClip, text);
 }
 
 void PageSliderPreview::DrawPlace(QPainter& painter, const QRect& cell, int page) const
@@ -302,16 +489,7 @@ void PageSliderPreview::DrawPlace(QPainter& painter, const QRect& cell, int page
             DrawFrame(painter, cell, std::round(kTargetFrame * scale), colors.accent);
         }
     }
-    // The number under it, the target's in bold, on one line for all.
-    QFont number_font = font();
-    number_font.setBold(is_target);
-    painter.setFont(number_font);
-    painter.setPen(colors.text);
-    const int number_width = cell.width() + kGap;
-    const QRect number(cell.left() + (cell.width() - number_width) / 2, GetNumberTop(),
-                       number_width, QFontMetrics(number_font).height());
-    painter.drawText(number, Qt::AlignHCenter | Qt::AlignTop | Qt::TextDontClip,
-                     QString::number(page + 1));
+    DrawNumber(painter, cell, QString::number(page + 1), is_target);
 }
 
 int PageSliderPreview::GetNumberTop() const

@@ -8,6 +8,7 @@
 #include <optional>
 
 #include "core/KeyboardShortcutManager.h"
+#include "core/PagePairing.h"
 #include "core/ThemePreference.h"
 #include "diagnostics/ErrorCenter.h"
 #include "diagnostics/LogLevel.h"
@@ -270,11 +271,20 @@ private:
     // hides once the mouse is away from it (shown for the keys, it may never
     // have been there).
     void EndSliderOperation(std::optional<int> position);
-    // The slider pressed, or its keys started, at the page of index: the
-    // thumbnails of the pages around it, over the bottom of the page against
-    // the slider, unless they are turned off
+    // The slider pressed, or its keys started, at position: the thumbnails
+    // of the pages (the spreads) around it, over the bottom of the page
+    // against the slider, unless they are turned off
     // (viewer.preview_mode.slider_thumbnails).
-    void ShowSliderThumbnails(int index);
+    void ShowSliderThumbnails(int position);
+    // The page slider's positions: a page each, or in the double page a
+    // spread each, as paired when it was last set (docs/milestones/
+    // M13-double-page.md, 頁面滑桿與跳頁時的縮圖). The first page of the
+    // position's spread; the position of the spread holding the page.
+    int PageOfSliderPosition(int position) const;
+    int SliderPositionOfPage(int index) const;
+    // The page the slider operated is at: the page number typed, or the
+    // first page of the position's spread.
+    int GetSliderTarget(int position) const;
     // Ctrl+G, or a click on the page number (跳頁, docs/milestones/
     // M9.5-keyboard.md): the keys operate the page slider, with the
     // thumbnails as when it is dragged, until Enter goes to the page.
@@ -321,6 +331,18 @@ private:
     // The page a context menu of the preview mode was opened over, beside
     // another (M13): its file operations and image information, while open.
     std::optional<int> context_page_;
+    // The spreads the page slider has a position each for, in the double
+    // page; none otherwise (a page each). Kept while it is operated.
+    QList<Spread> slider_spreads_;
+    // A page number typed while the keys operate the slider (from 0), and
+    // the position it took the handle to: that page is gone to, in the
+    // spread holding it then (the pages may be paired again meanwhile).
+    // Until the handle moves elsewhere.
+    struct TypedPage {
+        int page = 0;
+        int position = 0;
+    };
+    std::optional<TypedPage> slider_typed_;
     std::unique_ptr<TaskScheduler> scheduler_;
     std::unique_ptr<ThumbnailService> thumbnail_service_;
     ErrorCenter errors_;

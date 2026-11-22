@@ -176,14 +176,16 @@ void PageSlider::keyPressEvent(QKeyEvent* event)
         if (typed_.size() < kMaxTypedDigits) {
             typed_ += QChar(u'0' + (key - Qt::Key_0));
         }
-        MoveTo(typed_.toInt());
+        MoveTo(position_of_page_ ? position_of_page_(typed_.toInt()) : typed_.toInt());
         return;
     }
     if (key == Qt::Key_Backspace) {
         if (!typed_.isEmpty()) {
             typed_.chop(1);
             // No digits left: as if none had been typed.
-            MoveTo(typed_.isEmpty() ? position_before_typing_ : typed_.toInt());
+            MoveTo(typed_.isEmpty()    ? position_before_typing_
+                   : position_of_page_ ? position_of_page_(typed_.toInt())
+                                       : typed_.toInt());
         }
         return;
     }

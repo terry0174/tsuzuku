@@ -1103,16 +1103,25 @@ void MainWindow::CreatePreviewBars()
     // handle goes there. Esc cancels (eventFilter()). The keys move it as a
     // drag does (StartGoingToPage()), until Enter or Esc.
     connect(page_slider_, &QSlider::sliderPressed, this, [this] {
-        const int index = page_slider_->sliderPosition() - 1;
-        ShowPageNumber(index);
-        ShowSliderThumbnails(index);
+        const int position = page_slider_->sliderPosition();
+        ShowPageNumber(PageOfSliderPosition(position));
+        ShowSliderThumbnails(position);
     });
     const auto moved = [this](int position) {
-        ShowPageNumber(position - 1);
+        if (slider_typed_ && slider_typed_->position != position) {
+            slider_typed_.reset();  // moved by other keys
+        }
+        ShowPageNumber(GetSliderTarget(position));
         if (slider_thumbnails_->isVisible()) {
             slider_thumbnails_->SetTarget(position - 1);
         }
     };
+    // A page number typed: in the double page, the spread holding it.
+    page_slider_->SetPositionOfPage([this](int number) {
+        const int page = std::clamp(number - 1, 0, std::max(0, preview_->GetPageCount() - 1));
+        slider_typed_ = TypedPage{page, SliderPositionOfPage(page)};
+        return slider_typed_->position;
+    });
     connect(page_slider_, &QSlider::sliderMoved, this, moved);
     connect(page_slider_, &PageSlider::KeyboardMoved, this, moved);
     connect(page_slider_, &QSlider::sliderReleased, this,
@@ -1136,7 +1145,7 @@ void MainWindow::CreatePreviewBars()
     });
     connect(page_slider_, &QSlider::valueChanged, this, [this](int value) {
         if (!page_slider_->isSliderDown()) {
-            preview_->GoToPage(value - 1);
+            preview_->GoToPage(PageOfSliderPosition(value));
         }
     });
 
@@ -1156,10 +1165,13 @@ void MainWindow::UpdatePreviewStatus()
     // the page it is at; the keys are where the name is.
     const bool keyboard = page_slider_->IsKeyboardActive();
     if (!page_slider_->isSliderDown() && !keyboard) {
+        // In the double page, a position for each spread (M13).
+        slider_spreads_ = preview_->IsDoublePage() ? preview_->GetSpreads() : QList<Spread>();
+        const int positions = slider_spreads_.isEmpty() ? count : int(slider_spreads_.size());
         const QSignalBlocker blocker(page_slider_);
-        page_slider_->setRange(1, std::max(1, count));
-        page_slider_->setValue(index + 1);
-        page_slider_->setEnabled(count > 1);
+        page_slider_->setRange(1, std::max(1, positions));
+        page_slider_->setValue(SliderPositionOfPage(index));
+        page_slider_->setEnabled(positions > 1);
         ShowPageNumber(index);
     }
     // In the double page, the pages of the spread shown, in their order; the
@@ -1247,26 +1259,54 @@ void MainWindow::EndSliderOperation(std::optional<int> position)
 {
     slider_thumbnails_->hide();  // first: their jobs give way to the page
     if (position) {
-        preview_->GoToPage(*position - 1);
+        preview_->GoToPage(GetSliderTarget(*position));
     }
+    slider_typed_.reset();
     UpdatePreviewStatus();  // the number and the name of the page shown
     if (bottom_bar_.floating) {
         bottom_bar_.hide_timer.start();  // waits while the mouse is there
     }
 }
 
-void MainWindow::ShowSliderThumbnails(int index)
+int MainWindow::PageOfSliderPosition(int position) const
+{
+    if (slider_spreads_.isEmpty()) {
+        return position - 1;
+    }
+    const int spread = std::clamp(position - 1, 0, int(slider_spreads_.size()) - 1);
+    return slider_spreads_.at(spread).first_page;
+}
+
+int MainWindow::GetSliderTarget(int position) const
+{
+    return slider_typed_ && slider_typed_->position == position ? slider_typed_->page
+                                                                : PageOfSliderPosition(position);
+}
+
+int MainWindow::SliderPositionOfPage(int index) const
+{
+    if (slider_spreads_.isEmpty()) {
+        return index + 1;
+    }
+    const int last = slider_spreads_.last().GetLastPage();
+    const int spread = PagePairing::FindSpread(slider_spreads_, std::clamp(index, 0, last));
+    return std::max(spread, 0) + 1;
+}
+
+void MainWindow::ShowSliderThumbnails(int position)
 {
     if (!settings_.GetSliderThumbnails() || preview_->GetPageCount() == 0) {
         return;
     }
+    // In the double page, a place for each spread, as the slider's positions.
+    slider_thumbnails_->SetSpreads(slider_spreads_, preview_->GetReadingDirection());
     // As wide as the window, its bottom against the slider: over the page,
     // which does not move.
     slider_thumbnails_->SetTargetSize(PageSliderPreview::TargetSizeFor(views_->height()));
     const int height = slider_thumbnails_->sizeHint().height();
     slider_thumbnails_->setGeometry(0, page_slider_bar_->y() - height, centralWidget()->width(),
                                     height);
-    slider_thumbnails_->SetPages(preview_->GetPages(), index);
+    slider_thumbnails_->SetPages(preview_->GetPages(), position - 1);
     slider_thumbnails_->raise();
     slider_thumbnails_->show();
     toasts_->Raise();  // the hints over them
@@ -1291,12 +1331,14 @@ void MainWindow::StartGoingToPage()
         }
         return;
     }
-    const int index = page_slider_->sliderPosition() - 1;
-    ShowPageNumber(index);
-    ShowSliderThumbnails(index);
-    page_name_->SetFullText(
-        tr("← →: One page   PageUp/PageDown: Ten pages   "
-           "Digits: Page number   Enter: Go   Esc: Cancel"));
+    const int position = page_slider_->sliderPosition();
+    ShowPageNumber(PageOfSliderPosition(position));
+    ShowSliderThumbnails(position);
+    page_name_->SetFullText(slider_spreads_.isEmpty()
+                                ? tr("← →: One page   PageUp/PageDown: Ten pages   "
+                                     "Digits: Page number   Enter: Go   Esc: Cancel")
+                                : tr("← →: One spread   PageUp/PageDown: Ten spreads   "
+                                     "Digits: Page number   Enter: Go   Esc: Cancel"));
     statusBar()->layout()->activate();
 }
 
