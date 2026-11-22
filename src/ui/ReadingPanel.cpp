@@ -38,6 +38,8 @@ constexpr double kGlideMs = 40.0;
 constexpr int kGlideTickMs = 16;
 // From further than this many views, a glide starts this many views away.
 constexpr qint64 kGlideViews = 2;
+// Ctrl+= and Ctrl+- change the column's width by this much of the view's.
+constexpr int kWidthStep = 10;
 
 }  // namespace
 
@@ -115,9 +117,34 @@ VfsPath ReadingPanel::GetCurrentPath() const
 
 void ReadingPanel::SetWidthPercent(int percent)
 {
-    width_percent_ = percent;
+    width_percent_ =
+        std::clamp(percent, ReadingLayout::kMinWidthPercent, ReadingLayout::kMaxWidthPercent);
     UpdateLayoutOptions();
     UpdateView();
+}
+
+void ReadingPanel::ZoomIn()
+{
+    ChooseWidthPercent((width_percent_ / kWidthStep + 1) * kWidthStep);
+}
+
+void ReadingPanel::ZoomOut()
+{
+    ChooseWidthPercent(((width_percent_ + kWidthStep - 1) / kWidthStep - 1) * kWidthStep);
+}
+
+void ReadingPanel::ZoomFit()
+{
+    ChooseWidthPercent(ReadingLayout::kMaxWidthPercent);
+}
+
+void ReadingPanel::ChooseWidthPercent(int percent)
+{
+    const int before = width_percent_;
+    SetWidthPercent(percent);
+    if (width_percent_ != before) {
+        emit WidthPercentChanged();
+    }
 }
 
 void ReadingPanel::SetMaxWidth(int pixels)
@@ -312,6 +339,21 @@ void ReadingPanel::mouseReleaseEvent(QMouseEvent* event)
 void ReadingPanel::wheelEvent(QWheelEvent* event)
 {
     event->accept();
+    if (event->modifiers().testFlag(Qt::ControlModifier)) {
+        // A step for each step of the wheel; a touchpad's small steps add up
+        // to one. Away from the user (a positive delta) is wider.
+        zoom_delta_ += event->angleDelta().y();
+        const int steps = zoom_delta_ / QWheelEvent::DefaultDeltasPerStep;
+        zoom_delta_ -= steps * QWheelEvent::DefaultDeltasPerStep;
+        for (int i = 0; i < std::abs(steps); ++i) {
+            if (steps > 0) {
+                ZoomIn();
+            } else {
+                ZoomOut();
+            }
+        }
+        return;
+    }
     // A touchpad that scrolls by itself (macOS): its pixels, at once.
     if (const QPoint pixels = event->pixelDelta(); !pixels.isNull()) {
         if (pixels.y() != 0) {

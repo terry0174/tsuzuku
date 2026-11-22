@@ -73,11 +73,12 @@ QList<PageErrorView*> ErrorViews(const ReadingPanel& panel)
 
 // Turns the mouse wheel over panel by delta: 120 for a step, negative towards
 // the user (down); with pixels, as a touchpad that scrolls by itself does.
-void Wheel(QAbstractScrollArea& panel, int delta, QPoint pixels = QPoint())
+void Wheel(QAbstractScrollArea& panel, int delta, QPoint pixels = QPoint(),
+           Qt::KeyboardModifiers modifiers = {})
 {
     const QPointF position(10, 10);
     QWheelEvent event(position, panel.viewport()->mapToGlobal(position), pixels, QPoint(0, delta),
-                      Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+                      Qt::NoButton, modifiers, Qt::NoScrollPhase, false);
     QApplication::sendEvent(panel.viewport(), &event);
 }
 
@@ -124,6 +125,12 @@ private slots:
     void pageFailed_errorPlaceholderOverItsPartInView();
     void pageFailed_locationLeftAndBack_reportedAgain();
     void pageFailed_dragBesideTheText_scrolls();
+    void zoomIn_tenPercentWiderUpToTheView();
+    void zoomOut_tenPercentNarrowerDownToTwenty();
+    void zoomIn_betweenSteps_toTheStepsAround();
+    void zoomFit_asWideAsTheView();
+    void chooseWidthPercent_asChosenWithinTheLimits();
+    void ctrlWheel_widerAndNarrower_notScrolled();
 
 private:
     // Navigates to folder and waits until it is listed.
@@ -754,6 +761,118 @@ void TestReadingPanel::pageFailed_dragBesideTheText_scrolls()
     QTest::mouseMove(panel->viewport(), at - QPoint(0, 30));
     QCOMPARE(panel->GetScroll(), 480);
     QTest::mouseRelease(panel->viewport(), Qt::LeftButton, {}, at - QPoint(0, 30));
+}
+
+void TestReadingPanel::zoomIn_tenPercentWiderUpToTheView()
+{
+    // Told to be kept in the settings; set from the settings, not.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 120));
+    QVERIFY(panel);
+    QSignalSpy changed(panel.get(), &ReadingPanel::WidthPercentChanged);
+    panel->SetWidthPercent(70);
+    QVERIFY(ShowAndSettle(*panel, 0));
+    panel->ZoomIn();
+    QCOMPARE(panel->GetWidthPercent(), 80);
+    QCOMPARE(panel->GetLayout().GetColumnWidth(), 80);
+    QCOMPARE(changed.count(), 1);
+    panel->ZoomIn();
+    panel->ZoomIn();
+    QCOMPARE(panel->GetWidthPercent(), 100);
+    QCOMPARE(changed.count(), 3);
+    panel->ZoomIn();  // as wide as the view already
+    QCOMPARE(panel->GetWidthPercent(), 100);
+    QCOMPARE(changed.count(), 3);
+}
+
+void TestReadingPanel::zoomOut_tenPercentNarrowerDownToTwenty()
+{
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 120));
+    QVERIFY(panel);
+    QSignalSpy changed(panel.get(), &ReadingPanel::WidthPercentChanged);
+    panel->SetWidthPercent(40);
+    QVERIFY(ShowAndSettle(*panel, 0));
+    panel->ZoomOut();
+    QCOMPARE(panel->GetWidthPercent(), 30);
+    panel->ZoomOut();
+    QCOMPARE(panel->GetWidthPercent(), 20);
+    QCOMPARE(panel->GetLayout().GetColumnWidth(), 20);
+    panel->ZoomOut();  // the narrowest already
+    QCOMPARE(panel->GetWidthPercent(), 20);
+    QCOMPARE(changed.count(), 2);
+}
+
+void TestReadingPanel::zoomIn_betweenSteps_toTheStepsAround()
+{
+    // Typed in (75%): Ctrl+= and Ctrl+- go to the steps of 10% around it.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 120));
+    QVERIFY(panel);
+    QVERIFY(ShowAndSettle(*panel, 0));
+    panel->ChooseWidthPercent(75);
+    panel->ZoomIn();
+    QCOMPARE(panel->GetWidthPercent(), 80);
+    panel->ChooseWidthPercent(75);
+    panel->ZoomOut();
+    QCOMPARE(panel->GetWidthPercent(), 70);
+}
+
+void TestReadingPanel::zoomFit_asWideAsTheView()
+{
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 120));
+    QVERIFY(panel);
+    QSignalSpy changed(panel.get(), &ReadingPanel::WidthPercentChanged);
+    panel->SetWidthPercent(40);
+    QVERIFY(ShowAndSettle(*panel, 0));
+    panel->ZoomFit();
+    QCOMPARE(panel->GetWidthPercent(), 100);
+    QCOMPARE(panel->GetLayout().GetColumnWidth(), 100);
+    QCOMPARE(changed.count(), 1);
+    panel->ZoomFit();
+    QCOMPARE(changed.count(), 1);
+}
+
+void TestReadingPanel::chooseWidthPercent_asChosenWithinTheLimits()
+{
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 120));
+    QVERIFY(panel);
+    QSignalSpy changed(panel.get(), &ReadingPanel::WidthPercentChanged);
+    QVERIFY(ShowAndSettle(*panel, 0));
+    panel->ChooseWidthPercent(60);
+    QCOMPARE(panel->GetWidthPercent(), 60);
+    QCOMPARE(changed.count(), 1);
+    panel->ChooseWidthPercent(60);
+    QCOMPARE(changed.count(), 1);
+    panel->ChooseWidthPercent(5);
+    QCOMPARE(panel->GetWidthPercent(), 20);
+    panel->ChooseWidthPercent(150);
+    QCOMPARE(panel->GetWidthPercent(), 100);
+    QCOMPARE(changed.count(), 3);
+}
+
+void TestReadingPanel::ctrlWheel_widerAndNarrower_notScrolled()
+{
+    // A step of the width for each step of the wheel, away from the user
+    // wider; a touchpad's small steps add up to one.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 120));
+    QVERIFY(panel);
+    QSignalSpy changed(panel.get(), &ReadingPanel::WidthPercentChanged);
+    panel->SetWidthPercent(50);
+    QVERIFY(ShowAndSettle(*panel, 0));
+    Wheel(*panel, 120, QPoint(), Qt::ControlModifier);
+    QCOMPARE(panel->GetWidthPercent(), 60);
+    Wheel(*panel, -240, QPoint(), Qt::ControlModifier);
+    QCOMPARE(panel->GetWidthPercent(), 40);
+    Wheel(*panel, 60, QPoint(), Qt::ControlModifier);
+    QCOMPARE(panel->GetWidthPercent(), 40);
+    Wheel(*panel, 60, QPoint(), Qt::ControlModifier);
+    QCOMPARE(panel->GetWidthPercent(), 50);
+    QCOMPARE(changed.count(), 4);
+    QCOMPARE(panel->GetScrollTarget(), 0);
 }
 
 }  // namespace tsuzuku

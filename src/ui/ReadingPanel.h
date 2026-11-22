@@ -67,12 +67,21 @@ public:
     // Its image; empty without pages.
     VfsPath GetCurrentPath() const;
 
-    // The column (頁面寬度): width_percent of the view's width (20–100, 100
-    // unless set), no wider than max_width logical pixels (0, the default:
-    // no limit), gap logical pixels between the pages (0 unless set). The
-    // view stays on what it shows.
+    // The column (頁面寬度): width_percent of the view's width (20–100,
+    // clamped; 100 unless set), no wider than max_width logical pixels (0,
+    // the default: no limit), gap logical pixels between the pages (0 unless
+    // set). The view stays on what it shows. Set from the settings: not told
+    // (WidthPercentChanged()).
     void SetWidthPercent(int percent);
     int GetWidthPercent() const { return width_percent_; }
+    // The column 10% of the view wider or narrower, to the steps of 10%
+    // (Ctrl+= and Ctrl+-, Ctrl+wheel); as wide as the view (Ctrl+0); chosen
+    // from the menus or typed in. WidthPercentChanged() follows when it
+    // changed.
+    void ZoomIn();
+    void ZoomOut();
+    void ZoomFit();
+    void ChooseWidthPercent(int percent);
     void SetMaxWidth(int pixels);
     void SetPageGap(int pixels);
     // How the pages are scaled (the preview mode's interpolation, shared):
@@ -127,6 +136,9 @@ signals:
     void CurrentPageChanged();
     // The view moved, or the column changed.
     void ViewChanged();
+    // The user changed the column's width (ZoomIn(), ChooseWidthPercent()):
+    // to be kept in the settings.
+    void WidthPercentChanged();
     // The location listed has no images.
     void NoPages();
     // A page that failed came in view: once for each visit of its location
@@ -142,7 +154,8 @@ protected:
     void mouseReleaseEvent(QMouseEvent* event) override;
     // A step scrolls the system's lines (QApplication::wheelScrollLines()),
     // a line as in the web browsers on Windows: 100 logical pixels for 3; no
-    // more than a screen. A touchpad's pixels at once.
+    // more than a screen. A touchpad's pixels at once. With Ctrl, the column
+    // a step wider (away from the user) or narrower.
     void wheelEvent(QWheelEvent* event) override;
     void paintEvent(QPaintEvent* event) override;
     void resizeEvent(QResizeEvent* event) override;
@@ -244,6 +257,7 @@ private:
     QPointF press_position_;  // global
     double drag_y_ = 0;       // where the mouse was, global
     double drag_rest_ = 0;    // the part of a physical pixel not scrolled yet
+    int zoom_delta_ = 0;      // a touchpad's small steps with Ctrl, until they make one
     int current_ = -1;
     QHash<int, LoadedPage> loaded_;  // the pages in view and around them
     // The bands scaled of a page enlarged in bands, shown at size with

@@ -20,6 +20,10 @@ namespace tsuzuku {
 // top of the view.
 class ReadingLayout {
 public:
+    // The least and most of Options::width_percent.
+    static constexpr int kMinWidthPercent = 20;
+    static constexpr int kMaxWidthPercent = 100;
+
     struct Options {
         int width_percent = 100;  // the column: this much of the view's width (20-100)
         int max_width = 0;        // and no wider than this; 0: no limit

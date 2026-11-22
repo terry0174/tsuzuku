@@ -5,14 +5,6 @@
 
 namespace tsuzuku {
 
-namespace {
-
-// The least and most of width_percent.
-constexpr int kMinWidthPercent = 20;
-constexpr int kMaxWidthPercent = 100;
-
-}  // namespace
-
 void ReadingLayout::SetPages(const QList<QSize>& sizes)
 {
     sizes_ = sizes;
