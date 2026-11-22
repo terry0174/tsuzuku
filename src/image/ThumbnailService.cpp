@@ -73,9 +73,19 @@ ThumbnailService::~ThumbnailService()
 
 void ThumbnailService::Request(const QList<VfsNode>& nodes, QSize box)
 {
-    QSet<Key> wanted;
+    QList<ThumbnailRequest> requests;
+    requests.reserve(nodes.size());
     for (const VfsNode& node : nodes) {
-        wanted.insert(KeyFor(node, box));
+        requests.append({node, box});
+    }
+    Request(requests);
+}
+
+void ThumbnailService::Request(const QList<ThumbnailRequest>& requests)
+{
+    QSet<Key> wanted;
+    for (const ThumbnailRequest& request : requests) {
+        wanted.insert(KeyFor(request.node, request.box));
     }
     QList<Key> dropped;
     for (auto it = jobs_.begin(); it != jobs_.end();) {
@@ -95,13 +105,13 @@ void ThumbnailService::Request(const QList<VfsNode>& nodes, QSize box)
             it = jobs_.erase(it);
         }
     }
-    for (const VfsNode& node : nodes) {
-        if (!HasThumbnail(node)) {
+    for (const ThumbnailRequest& request : requests) {
+        if (!HasThumbnail(request.node)) {
             continue;
         }
-        const Key key = KeyFor(node, box);
+        const Key key = KeyFor(request.node, request.box);
         if (!cache_.contains(key) && !jobs_.contains(key)) {
-            Start(node, key);
+            Start(request.node, key);
         }
     }
     // Dropped from the view but checked still: back to the check, first.

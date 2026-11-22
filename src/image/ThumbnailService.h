@@ -40,6 +40,12 @@ struct Thumbnail {
     QSize image_size;
 };
 
+// A thumbnail asked for: of node, for a box of box pixels.
+struct ThumbnailRequest {
+    VfsNode node;
+    QSize box;
+};
+
 // Makes the thumbnails of the thumbnail view (docs/milestones/M5-thumbnails.md,
 // 產生一張縮圖的流程): images scaled down to fit a box, and folders by their
 // cover (Vfs::FindCover). The files are read on the reading threads of the
@@ -81,6 +87,10 @@ public:
     // except those still queued, which are queued again in the new order.
     // Items done already are skipped.
     void Request(const QList<VfsNode>& nodes, QSize box);
+    // As above, each for its own box: the double page's slider thumbnails
+    // ask for a wide page alone larger than the pages side by side, which
+    // share the thumbnail mode's (docs/milestones/M13-double-page.md).
+    void Request(const QList<ThumbnailRequest>& requests);
 
     // The thumbnail of node for box once made, or failed; null until then.
     // The cache owns it: it stays valid until the service changes the cache

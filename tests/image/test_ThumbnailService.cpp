@@ -95,6 +95,7 @@ private slots:
     void request_newRequest_dropsTheJobsNoLongerWanted();
     void request_newRequest_keepsReadJobsStillWanted();
     void request_newRequest_dropsReadJobsNoLongerWanted();
+    void request_eachForItsOwnBox_makesEachForItsBox();
     void forget_jobInProgress_isDroppedAndMadeAgain();
     void find_changedFile_isNotTheOldThumbnail();
     void find_otherBox_isNotTheSameThumbnail();
@@ -623,6 +624,38 @@ void TestThumbnailService::request_newRequest_dropsTheJobsNoLongerWanted()
     QVERIFY(service.Find(scrolled_away, kBox) == nullptr);
     QVERIFY(service.Find(slow_1, kBox) == nullptr);
     QVERIFY(service.Find(slow_2, kBox) == nullptr);
+}
+
+void TestThumbnailService::request_eachForItsOwnBox_makesEachForItsBox()
+{
+    // The double page's slider thumbnails (M13): a wide page alone larger
+    // than the pages side by side; the same item for two boxes is two jobs.
+    ThumbnailService service(*vfs_, *loader_, *scheduler_);
+    const VfsNode first = Node(QStringLiteral("001.jpg"), NodeKind::Image);  // 64 x 48
+    const VfsNode second = Node(QStringLiteral("002.png"), NodeKind::Image);
+    const QSize wide_box(48, 16);
+    service.Request(QList<ThumbnailRequest>{{first, kBox}, {first, wide_box}, {second, wide_box}});
+    QCOMPARE(service.GetJobCount(), 3);
+    QVERIFY(WaitForJobs(service));
+    QCOMPARE(service.Find(first, kBox)->image.size(), QSize(32, 24));
+    QCOMPARE(service.Find(first, wide_box)->image.size(), QSize(21, 16));
+    QVERIFY(service.Find(second, wide_box) != nullptr);
+    QVERIFY(service.Find(second, kBox) == nullptr);
+
+    // Another request replaces it, whatever the boxes: the jobs no longer
+    // asked for are dropped.
+    const VfsNode slow = Node(QStringLiteral("Slow"), NodeKind::Folder);
+    backend_->AddFolder(slow.path.host, {});
+    backend_->Block(slow.path.host);
+    const VfsNode broken = Node(QStringLiteral("003.jpg"), NodeKind::Image);
+    service.Request(QList<ThumbnailRequest>{{slow, kBox}, {slow, wide_box}, {broken, kBox}});
+    QCOMPARE(service.GetJobCount(), 3);
+    service.Request(QList<ThumbnailRequest>{{slow, wide_box}});
+    QCOMPARE(service.GetJobStage(broken, kBox), Stage::None);
+    QVERIFY(service.GetJobStage(slow, wide_box) != Stage::None);
+    backend_->Unblock(slow.path.host);
+    QVERIFY(WaitForJobs(service));
+    QVERIFY(service.Find(slow, wide_box) != nullptr);
 }
 
 void TestThumbnailService::request_newRequest_keepsReadJobsStillWanted()
