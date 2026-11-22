@@ -231,6 +231,9 @@ signals:
     void NoticeEnded(const QString& text);
 
 protected:
+    // Moved to a screen of another scale: laid out again in its physical
+    // pixels (the size in logical pixels may stay, with no resizeEvent()).
+    bool event(QEvent* event) override;
     void contextMenuEvent(QContextMenuEvent* event) override;
     void keyPressEvent(QKeyEvent* event) override;
     // Dragging the view with the left button scrolls it (a hand): the column

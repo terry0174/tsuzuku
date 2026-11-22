@@ -699,6 +699,15 @@ void ReadingPanel::resizeEvent(QResizeEvent* event)
     UpdateView();
 }
 
+bool ReadingPanel::event(QEvent* event)
+{
+    if (event->type() == QEvent::DevicePixelRatioChange) {
+        UpdateLayoutOptions();  // as PreviewPanel does (code review)
+        UpdateView();
+    }
+    return QAbstractScrollArea::event(event);
+}
+
 void ReadingPanel::changeEvent(QEvent* event)
 {
     QAbstractScrollArea::changeEvent(event);
