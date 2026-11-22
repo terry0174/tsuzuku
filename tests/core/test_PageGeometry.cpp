@@ -29,6 +29,20 @@ PageGeometry Make(QSize viewport, QSize page, DisplayMode mode = DisplayMode::Fi
     return geometry;
 }
 
+// As Make(), with the pages of image_sizes shown together (M13).
+PageGeometry MakeGroup(QSize viewport, const QList<QSize>& image_sizes,
+                       DisplayMode mode = DisplayMode::FitWindow,
+                       ReadingDirection direction = ReadingDirection::RightToLeft,
+                       qreal device_pixel_ratio = 1.0)
+{
+    PageGeometry geometry;
+    geometry.SetReadingDirection(direction);
+    geometry.SetViewport(viewport, device_pixel_ratio);
+    geometry.SetDisplayMode(mode);
+    geometry.SetPages(image_sizes);
+    return geometry;
+}
+
 ReadingDirection Direction(bool right_to_left)
 {
     return right_to_left ? ReadingDirection::RightToLeft : ReadingDirection::LeftToRight;
@@ -94,6 +108,19 @@ private slots:
     void getPartInView_margin_reachesBeyondTheViewWithinThePage();
     void getPartInView_highDpi_countsPhysicalPixels();
     void getPartInView_turnedPage_isInTheTurnedPage();
+
+    // Two pages shown together (M13).
+    void setPages_twoPagesFitWindow_sameHeightSideBySideInTheReadingOrder_data();
+    void setPages_twoPagesFitWindow_sameHeightSideBySideInTheReadingOrder();
+    void setPages_blankPage_asLargeAsTheOtherAndNotCounted();
+    void setPages_originalSize_eachOneToOneTheLowerCentred();
+    void setPages_fitHeightWiderThanTheViewport_startsAtTheReadingStart();
+    void setPages_rotated_turnsThemTogether();
+    void setPages_zoomIn_scalesThemTogether();
+    void setPages_fractionalDevicePixelRatio_onWholePhysicalPixelsWithoutAGap();
+    void setPages_noPageButBlankOnes_noPage();
+    void getSlotAt_points_theSlotUnderThem();
+    void getPartInView_twoPagesZoomedIn_eachPartInItsPage();
     void getPartInView_noViewportOrPage_isEmpty();
 };
 
@@ -594,6 +621,167 @@ void TestPageGeometry::getPartInView_noViewportOrPage_isEmpty()
     PageGeometry empty;
     empty.SetViewport(QSize(800, 600), 1.0);
     QVERIFY(empty.GetPartInView(0.25).isEmpty());
+}
+
+void TestPageGeometry::setPages_twoPagesFitWindow_sameHeightSideBySideInTheReadingOrder_data()
+{
+    QTest::addColumn<bool>("right_to_left");
+    QTest::newRow("right to left") << true;
+    QTest::newRow("left to right") << false;
+}
+
+void TestPageGeometry::setPages_twoPagesFitWindow_sameHeightSideBySideInTheReadingOrder()
+{
+    // 600×800 and a page of half its resolution, 300×400: as high as the
+    // first, 1200×800 together, fitted in 1000×700 at 5/6, each 500×667,
+    // without a gap. The first page on the right when the pages go right
+    // to left.
+    QFETCH(bool, right_to_left);
+    const PageGeometry geometry = MakeGroup(QSize(1000, 700), {QSize(600, 800), QSize(300, 400)},
+                                            DisplayMode::FitWindow, Direction(right_to_left));
+    QVERIFY(geometry.HasPage());
+    QCOMPARE(geometry.GetSlotCount(), 2);
+    QCOMPARE(geometry.GetScaledSize(), QSize(1000, 667));
+    QCOMPARE(geometry.GetPageRect(), QRectF(0, 16, 1000, 667));
+    QCOMPARE(geometry.GetSlotScaledSize(0), QSize(500, 667));
+    QCOMPARE(geometry.GetSlotScaledSize(1), QSize(500, 667));
+    const QRectF right(500, 16, 500, 667);
+    const QRectF left(0, 16, 500, 667);
+    QCOMPARE(geometry.GetSlotRect(0), right_to_left ? right : left);
+    QCOMPARE(geometry.GetSlotRect(1), right_to_left ? left : right);
+    // The scale shown is the first page's.
+    QVERIFY(qAbs(geometry.GetScale() - 5.0 / 6) < 1e-9);
+    QVERIFY(qAbs(geometry.GetSlotScale(0) - 5.0 / 6) < 1e-9);
+    QVERIFY(qAbs(geometry.GetSlotScale(1) - 10.0 / 6) < 1e-9);
+    QCOMPARE(geometry.GetSlotImageSize(1), QSize(300, 400));
+}
+
+void TestPageGeometry::setPages_blankPage_asLargeAsTheOtherAndNotCounted()
+{
+    // The blank page of a shift before the page: as large as it, on its side
+    // of the spine; the scale shown is the page's.
+    const PageGeometry geometry = MakeGroup(QSize(1000, 700), {QSize(), QSize(600, 800)});
+    QCOMPARE(geometry.GetSlotCount(), 2);
+    QVERIFY(geometry.IsSlotBlank(0));
+    QVERIFY(!geometry.IsSlotBlank(1));
+    QCOMPARE(geometry.GetSlotRect(0), QRectF(500, 16, 500, 667));  // on the right
+    QCOMPARE(geometry.GetSlotRect(1), QRectF(0, 16, 500, 667));
+    QVERIFY(qAbs(geometry.GetScale() - 5.0 / 6) < 1e-9);
+}
+
+void TestPageGeometry::setPages_originalSize_eachOneToOneTheLowerCentred()
+{
+    // 600×800 and 300×400 at 1:1: 900×800 together, centred in 2000×1000;
+    // the lower page centred beside the other.
+    const PageGeometry geometry =
+        MakeGroup(QSize(2000, 1000), {QSize(600, 800), QSize(300, 400)}, DisplayMode::OriginalSize);
+    QCOMPARE(geometry.GetScaledSize(), QSize(900, 800));
+    QCOMPARE(geometry.GetSlotRect(0), QRectF(850, 100, 600, 800));
+    QCOMPARE(geometry.GetSlotRect(1), QRectF(550, 300, 300, 400));
+    QCOMPARE(geometry.GetSlotScale(0), 1.0);
+    QCOMPARE(geometry.GetSlotScale(1), 1.0);
+}
+
+void TestPageGeometry::setPages_fitHeightWiderThanTheViewport_startsAtTheReadingStart()
+{
+    // 1200×800 together at the height of 600×400: 900 wide in 600, from the
+    // first page, on the right.
+    PageGeometry geometry =
+        MakeGroup(QSize(600, 400), {QSize(600, 800), QSize(600, 800)}, DisplayMode::FitHeight);
+    QCOMPARE(geometry.GetScaledSize(), QSize(600, 400));
+    geometry =
+        MakeGroup(QSize(450, 400), {QSize(600, 800), QSize(600, 800)}, DisplayMode::FitHeight);
+    QCOMPARE(geometry.GetScaledSize(), QSize(600, 400));
+    QCOMPARE(geometry.GetMaxScroll(), QPointF(150, 0));
+    QCOMPARE(geometry.GetScroll(), QPointF(150, 0));
+    QCOMPARE(geometry.GetSlotRect(0), QRectF(150, 0, 300, 400));  // the first page in view
+}
+
+void TestPageGeometry::setPages_rotated_turnsThemTogether()
+{
+    // A quarter turn clockwise: the first page, on the right, goes below.
+    // 700×467 turned is 467×700, in 1000×700 at 7/12.
+    PageGeometry geometry = MakeGroup(QSize(1000, 700), {QSize(600, 800), QSize(600, 800)});
+    geometry.Rotate(1);
+    QCOMPARE(geometry.GetRotation(), 1);
+    QCOMPARE(geometry.GetScaledSize(), QSize(467, 700));
+    QCOMPARE(geometry.GetSlotScaledSize(0), QSize(467, 350));
+    QCOMPARE(geometry.GetSlotRect(1), QRectF(266, 0, 467, 350));
+    QCOMPARE(geometry.GetSlotRect(0), QRectF(266, 350, 467, 350));
+
+    geometry.SetPages({QSize(600, 800), QSize(600, 800)});  // turned back with a new group
+    QCOMPARE(geometry.GetRotation(), 0);
+}
+
+void TestPageGeometry::setPages_zoomIn_scalesThemTogether()
+{
+    // From 5/6 to 100% of the first page: the second, of half its
+    // resolution, at 200%, as high.
+    PageGeometry geometry = MakeGroup(QSize(1000, 700), {QSize(600, 800), QSize(300, 400)});
+    geometry.ZoomIn(QPointF(500, 350));
+    QCOMPARE(geometry.GetScale(), 1.0);
+    QCOMPARE(geometry.GetSlotScale(1), 2.0);
+    QCOMPARE(geometry.GetSlotScaledSize(0), QSize(600, 800));
+    QCOMPARE(geometry.GetSlotScaledSize(1), QSize(600, 800));
+    QCOMPARE(geometry.GetScaledSize(), QSize(1200, 800));
+    QCOMPARE(geometry.GetSlotRect(0).left(), geometry.GetSlotRect(1).right());
+}
+
+void TestPageGeometry::setPages_fractionalDevicePixelRatio_onWholePhysicalPixelsWithoutAGap()
+{
+    // 800×560 at 125% are 1000×700 physical pixels: as above, in them.
+    const qreal ratio = 1.25;
+    const PageGeometry geometry =
+        MakeGroup(QSize(800, 560), {QSize(600, 800), QSize(300, 400)}, DisplayMode::FitWindow,
+                  ReadingDirection::RightToLeft, ratio);
+    for (const int slot : {0, 1}) {
+        const QRectF rect = geometry.GetSlotRect(slot);
+        QVERIFY2(IsWhole(rect.x() * ratio), qPrintable(QString::number(rect.x() * ratio)));
+        QVERIFY2(IsWhole(rect.y() * ratio), qPrintable(QString::number(rect.y() * ratio)));
+        QCOMPARE(rect.size(), QSizeF(500 / ratio, 667 / ratio));
+    }
+    QCOMPARE(geometry.GetSlotRect(1).right(), geometry.GetSlotRect(0).left());
+}
+
+void TestPageGeometry::setPages_noPageButBlankOnes_noPage()
+{
+    PageGeometry geometry = MakeGroup(QSize(1000, 700), {});
+    QVERIFY(!geometry.HasPage());
+    QCOMPARE(geometry.GetSlotCount(), 0);
+    geometry.SetPages({QSize()});
+    QVERIFY(!geometry.HasPage());
+    geometry.SetPages({QSize(), QSize()});
+    QVERIFY(!geometry.HasPage());
+    geometry.SetPage(QSize(600, 800));
+    QCOMPARE(geometry.GetSlotCount(), 1);
+    QCOMPARE(geometry.GetSlotRect(0), geometry.GetPageRect());
+}
+
+void TestPageGeometry::getSlotAt_points_theSlotUnderThem()
+{
+    const PageGeometry geometry =
+        MakeGroup(QSize(1000, 700), {QSize(600, 800), QSize(300, 400)});  // right to left
+    QCOMPARE(geometry.GetSlotAt(QPointF(250, 300)), 1);
+    QCOMPARE(geometry.GetSlotAt(QPointF(750, 300)), 0);
+    QCOMPARE(geometry.GetSlotAt(QPointF(750, 5)), -1);  // above the pages
+    QCOMPARE(PageGeometry().GetSlotAt(QPointF(10, 10)), -1);
+}
+
+void TestPageGeometry::getPartInView_twoPagesZoomedIn_eachPartInItsPage()
+{
+    // At 400% around the spine: the part of each page beside it, 500 wide,
+    // as high as the view.
+    PageGeometry geometry = MakeGroup(QSize(1000, 700), {QSize(600, 800), QSize(600, 800)});
+    geometry.ZoomTo(4.0, QPointF(500, 350));
+    const QRect first = geometry.GetSlotPartInView(0);  // on the right
+    const QRect second = geometry.GetSlotPartInView(1);
+    QCOMPARE(first.left(), 0);
+    QCOMPARE(first.width(), 500);
+    QCOMPARE(first.height(), 700);
+    QCOMPARE(second.right(), geometry.GetSlotScaledSize(1).width() - 1);
+    QCOMPARE(second.width(), 500);
+    QCOMPARE(second.top(), first.top());
+    QVERIFY(QRect(QPoint(0, 0), geometry.GetSlotScaledSize(0)).contains(first));
 }
 
 }  // namespace tsuzuku

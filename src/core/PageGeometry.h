@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QList>
 #include <QPointF>
 #include <QRect>
 #include <QRectF>
@@ -55,6 +56,16 @@ public:
     // A new page of image_size pixels: not turned, as the display mode shows
     // it (a manual zoom ends), scrolled to its start. An empty size: no page.
     void SetPage(QSize image_size);
+    // Pages shown together (docs/milestones/M13-double-page.md, 排版), as
+    // SetPage() shows one: their image sizes in the reading order, one or two
+    // (slot 0 first: on the right when the pages go right to left), side by
+    // side without a gap. An empty size is the blank page of a shift: as
+    // large as the other page, and nothing is drawn there. The fitting
+    // display modes scale the two to the same height, the first page's (the
+    // first not blank); at original size each is 1:1, the lower one centred
+    // beside the other. What follows treats them as one page: they scroll,
+    // zoom and turn together. No size but blank ones: no page.
+    void SetPages(const QList<QSize>& image_sizes);
     // Shows the page as mode does, ending a manual zoom, from its start.
     void SetDisplayMode(DisplayMode mode);
     // Where ScrollToStart() goes; the page does not move.
@@ -77,8 +88,9 @@ public:
     // Scrolls to scroll, clamped to 0–GetMaxScroll().
     void SetScroll(QPointF scroll);
 
-    bool HasPage() const { return !image_size_.isEmpty(); }
-    QSize GetImageSize() const { return image_size_; }
+    bool HasPage() const { return !slots_.isEmpty(); }
+    // The first slot's: SetPage()'s image size.
+    QSize GetImageSize() const { return GetSlotImageSize(0); }
     QSize GetViewport() const { return viewport_; }
     qreal GetDevicePixelRatio() const { return device_pixel_ratio_; }
     DisplayMode GetDisplayMode() const { return mode_; }
@@ -109,6 +121,25 @@ public:
     QPointF GetScroll() const { return scroll_; }
     QPointF GetMaxScroll() const;
 
+    // Of the pages shown together (SetPages()), each in its slot (from 0,
+    // below GetSlotCount()), as the functions above are of all of them; the
+    // blank page as large as the other.
+    // 0 without a page, 1 or 2.
+    int GetSlotCount() const { return static_cast<int>(slots_.size()); }
+    bool IsSlotBlank(int slot) const;
+    // The image size given; empty for the blank page and out of range.
+    QSize GetSlotImageSize(int slot) const;
+    // Physical pixels per pixel of the slot's image. GetScale() is the
+    // first page's (the first not blank), as shown with them.
+    double GetSlotScale(int slot) const;
+    QSize GetSlotScaledSize(int slot) const;
+    QRectF GetSlotRect(int slot) const;
+    // Within GetSlotScaledSize(slot).
+    QRect GetSlotPartInView(int slot, double margin = 0.0) const;
+    // The slot of the page (or of the blank page) at point, in the viewport;
+    // -1 for none.
+    int GetSlotAt(QPointF point) const;
+
 private:
     // The scale at which the display mode shows the page.
     double GetFitScale() const;
@@ -124,7 +155,26 @@ private:
     // as the page scrolls.
     void PlaceFractionAt(QPointF fraction, QPointF point);
 
-    QSize image_size_;
+    // The slot whose page the others are scaled to, the first not blank.
+    int GetFirstPageSlot() const;
+    // The slot's image size, the blank page's as the other page's.
+    QSize GetShownImageSize(int slot) const;
+    // How much larger than its image the slot's page is shown than the first
+    // page: as high as it, but at original size.
+    double GetRelativeScale(int slot) const;
+    // All the pages together, at the scale of 1, not turned.
+    QSizeF GetUnscaledSize() const;
+    // The slot's page scaled, not turned, in physical pixels.
+    QSize GetSlotScaledUnturned(int slot) const;
+    // Where the slot's page is in all of them scaled, not turned, in
+    // physical pixels.
+    QRect GetSlotRectUnturned(int slot) const;
+    // All of them scaled, not turned, in physical pixels: the pages' widths
+    // added up, as high as the highest.
+    QSize GetScaledUnturned() const;
+
+    // The image sizes given, in the reading order; empty for the blank page.
+    QList<QSize> slots_;
     QSize viewport_{0, 0};
     qreal device_pixel_ratio_ = 1.0;
     DisplayMode mode_ = DisplayMode::FitWindow;

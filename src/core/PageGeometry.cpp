@@ -134,7 +134,18 @@ void PageGeometry::SetViewport(QSize size, qreal device_pixel_ratio)
 
 void PageGeometry::SetPage(QSize image_size)
 {
-    image_size_ = image_size.isEmpty() ? QSize() : image_size;
+    SetPages({image_size});
+}
+
+void PageGeometry::SetPages(const QList<QSize>& image_sizes)
+{
+    slots_.clear();
+    const QList<QSize> sizes = image_sizes.first(std::min<qsizetype>(image_sizes.size(), 2));
+    if (std::any_of(sizes.cbegin(), sizes.cend(), [](QSize size) { return !size.isEmpty(); })) {
+        for (const QSize size : sizes) {
+            slots_.append(size.isEmpty() ? QSize() : size);
+        }
+    }
     rotation_ = 0;
     manual_ = false;
     UpdateScale();
@@ -216,12 +227,7 @@ QSize PageGeometry::GetScaledSize() const
     if (!HasPage()) {
         return {};
     }
-    const QSize page = Rotated(image_size_, rotation_);
-    const auto scaled = [this](int length) {
-        return std::max(1,
-                        static_cast<int>(std::lround(std::min(length * scale_, kMaxScaledLength))));
-    };
-    return QSize(scaled(page.width()), scaled(page.height()));
+    return Rotated(GetScaledUnturned(), rotation_);
 }
 
 QSizeF PageGeometry::GetPageSize() const
@@ -291,7 +297,10 @@ QSizeF PageGeometry::GetPhysicalViewport() const
 
 double PageGeometry::GetFitScale() const
 {
-    const QSize page = Rotated(image_size_, rotation_);
+    QSizeF page = GetUnscaledSize();
+    if (rotation_ % 2 != 0) {
+        page.transpose();
+    }
     const QSizeF viewport = GetPhysicalViewport();
     if (page.isEmpty() || viewport.isEmpty()) {
         return 1.0;
@@ -352,6 +361,141 @@ void PageGeometry::PlaceFractionAt(QPointF fraction, QPointF point)
     const QSizeF size = GetPageSize();
     SetScroll(
         QPointF(fraction.x() * size.width() - point.x(), fraction.y() * size.height() - point.y()));
+}
+
+bool PageGeometry::IsSlotBlank(int slot) const
+{
+    return slot >= 0 && slot < GetSlotCount() && slots_[slot].isEmpty();
+}
+
+QSize PageGeometry::GetSlotImageSize(int slot) const
+{
+    return slot >= 0 && slot < GetSlotCount() ? slots_[slot] : QSize();
+}
+
+double PageGeometry::GetSlotScale(int slot) const
+{
+    return slot >= 0 && slot < GetSlotCount() ? scale_ * GetRelativeScale(slot) : 0.0;
+}
+
+QSize PageGeometry::GetSlotScaledSize(int slot) const
+{
+    if (slot < 0 || slot >= GetSlotCount()) {
+        return {};
+    }
+    return Rotated(GetSlotScaledUnturned(slot), rotation_);
+}
+
+QRectF PageGeometry::GetSlotRect(int slot) const
+{
+    if (slot < 0 || slot >= GetSlotCount()) {
+        return {};
+    }
+    // Within all of them, on whole physical pixels: their top left is.
+    const QRect part = Rotated(GetSlotRectUnturned(slot), GetScaledUnturned(), rotation_);
+    const QRectF all = GetPageRect();
+    return QRectF(all.topLeft() + QPointF(part.topLeft()) / device_pixel_ratio_,
+                  QSizeF(part.size()) / device_pixel_ratio_);
+}
+
+QRect PageGeometry::GetSlotPartInView(int slot, double margin) const
+{
+    if (slot < 0 || slot >= GetSlotCount()) {
+        return {};
+    }
+    const QRect all = GetPartInView(margin);
+    const QRect page = Rotated(GetSlotRectUnturned(slot), GetScaledUnturned(), rotation_);
+    return all.intersected(page).translated(-page.topLeft());
+}
+
+int PageGeometry::GetSlotAt(QPointF point) const
+{
+    for (int slot = 0; slot < GetSlotCount(); ++slot) {
+        if (GetSlotRect(slot).contains(point)) {
+            return slot;
+        }
+    }
+    return -1;
+}
+
+int PageGeometry::GetFirstPageSlot() const
+{
+    for (int slot = 0; slot < GetSlotCount(); ++slot) {
+        if (!slots_[slot].isEmpty()) {
+            return slot;
+        }
+    }
+    return -1;
+}
+
+QSize PageGeometry::GetShownImageSize(int slot) const
+{
+    if (!slots_[slot].isEmpty()) {
+        return slots_[slot];
+    }
+    return GetSlotCount() == 2 ? slots_[1 - slot] : QSize();
+}
+
+double PageGeometry::GetRelativeScale(int slot) const
+{
+    if (mode_ == DisplayMode::OriginalSize) {
+        return 1.0;
+    }
+    const int first = GetShownImageSize(GetFirstPageSlot()).height();
+    return static_cast<double>(first) / GetShownImageSize(slot).height();
+}
+
+QSizeF PageGeometry::GetUnscaledSize() const
+{
+    QSizeF size(0, 0);
+    for (int slot = 0; slot < GetSlotCount(); ++slot) {
+        const QSize image = GetShownImageSize(slot);
+        const double relative = GetRelativeScale(slot);
+        size.rwidth() += image.width() * relative;
+        size.rheight() = std::max(size.height(), image.height() * relative);
+    }
+    return size;
+}
+
+QSize PageGeometry::GetSlotScaledUnturned(int slot) const
+{
+    const QSize image = GetShownImageSize(slot);
+    // In the fitting modes exactly as high as the first page.
+    const int height = mode_ == DisplayMode::OriginalSize
+                           ? image.height()
+                           : GetShownImageSize(GetFirstPageSlot()).height();
+    const auto scaled = [](double length) {
+        return std::max(1, static_cast<int>(std::lround(std::min(length, kMaxScaledLength))));
+    };
+    return QSize(scaled(image.width() * GetRelativeScale(slot) * scale_), scaled(height * scale_));
+}
+
+QRect PageGeometry::GetSlotRectUnturned(int slot) const
+{
+    // Left to right: the first page on the right when the pages go right to
+    // left; the lower page centred beside the other.
+    int left = 0;
+    for (int other = 0; other < GetSlotCount(); ++other) {
+        const bool left_of =
+            direction_ == ReadingDirection::RightToLeft ? other > slot : other < slot;
+        if (left_of) {
+            left += GetSlotScaledUnturned(other).width();
+        }
+    }
+    const QSize page = GetSlotScaledUnturned(slot);
+    return QRect(left, (GetScaledUnturned().height() - page.height()) / 2, page.width(),
+                 page.height());
+}
+
+QSize PageGeometry::GetScaledUnturned() const
+{
+    QSize size(0, 0);
+    for (int slot = 0; slot < GetSlotCount(); ++slot) {
+        const QSize page = GetSlotScaledUnturned(slot);
+        size.rwidth() += page.width();
+        size.rheight() = std::max(size.height(), page.height());
+    }
+    return size;
 }
 
 }  // namespace tsuzuku
