@@ -958,7 +958,16 @@ void MainWindow::CreateMenus()
     display_mode_menu_->addAction(preview_->GetAction(KeyAction::ShiftPagePairingAfter));
     display_mode_menu_->addSeparator();
     display_mode_menu_->addAction(preview_->GetAction(KeyAction::SwitchDisplayMode));
-    // docs/milestones/M11-interpolation.md, 圖 1.
+    // The reading mode's (docs/milestones/M14-reading-mode.md, 圖 4).
+    page_width_menu_ = view_menu->addMenu(tr("&Page Width"));
+    page_width_menu_->setObjectName(QStringLiteral("menuPageWidth"));
+    page_width_menu_->addActions(reading_->GetWidthActions());
+    page_width_menu_->addSeparator();
+    page_width_menu_->addAction(reading_->GetAction(KeyAction::ZoomIn));
+    page_width_menu_->addAction(reading_->GetAction(KeyAction::ZoomOut));
+    reading_only_ << page_width_menu_->menuAction();
+    // docs/milestones/M11-interpolation.md, 圖 1; shared with the reading mode
+    // (M14).
     QMenu* interpolation_menu = view_menu->addMenu(tr("Interpo&lation"));
     interpolation_menu->setObjectName(QStringLiteral("menuInterpolation"));
     interpolation_menu->addActions(preview_->GetInterpolationActions());
@@ -989,8 +998,9 @@ void MainWindow::CreateMenus()
                                         preview_->GetAction(KeyAction::RotateClockwise),
                                         preview_->GetAction(KeyAction::RotateCounterclockwise)};
     view_menu->insertActions(direction_menu->menuAction(), zoom_and_turn);
-    preview_only_ << display_mode_menu_->menuAction() << interpolation_menu->menuAction()
-                  << animation_menu->menuAction() << zoom_and_turn << direction_menu->menuAction();
+    preview_only_ << display_mode_menu_->menuAction() << animation_menu->menuAction()
+                  << zoom_and_turn << direction_menu->menuAction();
+    viewer_only_ << interpolation_menu->menuAction();
     // The thumbnail mode's.
     QMenu* size_menu = view_menu->addMenu(tr("Thumbnail Si&ze"));
     size_menu->setObjectName(QStringLiteral("menuThumbnailSize"));
@@ -1000,6 +1010,9 @@ void MainWindow::CreateMenus()
     size_menu->addActions(thumbnail_sizes_->actions());
     view_menu->addAction(show_filenames_);
     thumbnail_only_ << size_menu->menuAction() << show_filenames_;
+    // Tab, in the reading mode's menu (M14, 圖 4).
+    view_menu->addAction(reading_->GetAction(KeyAction::ToggleControlBars));
+    reading_only_ << reading_->GetAction(KeyAction::ToggleControlBars);
     view_menu->addSeparator();
     view_menu->addAction(full_screen_);
     view_menu->addSeparator();
@@ -1028,9 +1041,21 @@ void MainWindow::CreateMenus()
     add(KeyAction::FirstImage);
     add(KeyAction::LastImage);
     add(KeyAction::GoToPage);
+    // The reading mode's (docs/milestones/M14-reading-mode.md, 圖 4).
+    const auto add_reading = [this, go_menu](KeyAction action) {
+        go_menu->addAction(reading_->GetAction(action));
+        reading_only_ << reading_->GetAction(action);
+    };
+    for (const KeyAction action :
+         {KeyAction::ScrollToTop, KeyAction::ScrollToBottom, KeyAction::NextImage,
+          KeyAction::PreviousImage, KeyAction::GoToPage}) {
+        add_reading(action);
+    }
     go_menu->addSeparator();
     add(KeyAction::NextFolder);
     add(KeyAction::PreviousFolder);
+    add_reading(KeyAction::NextFolder);
+    add_reading(KeyAction::PreviousFolder);
     // The thumbnail mode's, in the same place (M9.5).
     for (const KeyAction action : {KeyAction::NextFolder, KeyAction::PreviousFolder}) {
         go_menu->addAction(thumbnails_->GetAction(action));
@@ -1116,6 +1141,19 @@ void MainWindow::CreateToolBar()
     modes->addActions(display_mode_menu_->actions());
     display_mode_button_->setMenu(modes);
     preview_only_ << toolbar_->addWidget(display_mode_button_);
+    // The reading mode's page width in its place (docs/milestones/
+    // M14-reading-mode.md, 圖 1), as the View menu's.
+    page_width_button_ = new QToolButton(toolbar_);
+    page_width_button_->setObjectName(QStringLiteral("pageWidthButton"));
+    page_width_button_->setToolButtonStyle(Qt::ToolButtonTextOnly);
+    page_width_button_->setPopupMode(QToolButton::InstantPopup);
+    page_width_button_->setFocusPolicy(Qt::NoFocus);  // the keys stay with the pages
+    page_width_button_->setToolTip(WithoutMnemonic(page_width_menu_->title()));
+    page_width_button_->setText(QStringLiteral("%1%").arg(reading_->GetWidthPercent()));
+    auto* widths = new QMenu(page_width_button_);
+    widths->addActions(page_width_menu_->actions());
+    page_width_button_->setMenu(widths);
+    reading_only_ << toolbar_->addWidget(page_width_button_);
     const auto zoom = [this](const char* name, const char* icon, KeyAction preview_action,
                              KeyAction thumbnail_action) {
         auto* action =
@@ -1369,6 +1407,7 @@ void MainWindow::UpdateReadingStatus()
                                                  : std::nullopt);
     }
     zoom_->setText(tr("Width %1%").arg(reading_->GetWidthPercent()));
+    page_width_button_->setText(QStringLiteral("%1%").arg(reading_->GetWidthPercent()));
     statusBar()->layout()->activate();
 }
 

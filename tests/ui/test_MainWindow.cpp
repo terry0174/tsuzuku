@@ -325,6 +325,8 @@ private slots:
     void readingMode_history_recordsTheModeAndOpensInIt();
     void readingMode_settings_areApplied();
     void readingMode_failedPageSeenInBothModes_isReportedOnce();
+    void readingMode_menus_showItsItemsOnly();
+    void readingMode_toolBar_hasThePageWidth();
 #ifdef Q_OS_WIN
     void crashHandler_replacedAsTheWindowGetsTheFocus_isPutBack();
 #endif
@@ -5193,6 +5195,82 @@ void TestMainWindow::readingMode_failedPageSeenInBothModes_isReportedOnce()
     QTRY_COMPARE(failed.count(), 1);  // to the window
     QCoreApplication::processEvents();
     QCOMPARE(page_errors(), 2);  // not again
+}
+
+void TestMainWindow::readingMode_menus_showItsItemsOnly()
+{
+    // docs/milestones/M14-reading-mode.md, 圖 4.
+    const QString album = Data(QStringLiteral("條漫"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterReadingIn(window, album, 0);
+    QCOMPARE(ShownItems(Menu(window, "menuFile")),
+             (QStringList{"action_global_open_file", "action_global_open_folder",
+                          "action_global_show_in_explorer", "action_global_move_to_trash",
+                          "action_global_show_image_info", "action_global_settings",
+                          "action_global_quit"}));
+    QCOMPARE(ShownItems(Menu(window, "menuEdit")),
+             (QStringList{"action_global_undo", "action_global_copy_image"}));
+    QCOMPARE(
+        ShownItems(Menu(window, "menuView")),
+        (QStringList{"action_global_toggle_thumbnail_mode", "action_global_toggle_preview_mode",
+                     "action_global_toggle_reading_mode", "menuPageWidth", "menuInterpolation",
+                     "action_reading_mode_toggle_control_bars", "action_global_toggle_fullscreen",
+                     "menuSort", "action_global_show_error_list", "action_global_refresh"}));
+    QCOMPARE(ShownItems(Menu(window, "menuPageWidth")),
+             (QStringList{"action_reading_mode_zoom_fit", "actionPageWidth90", "actionPageWidth80",
+                          "actionPageWidth70", "actionPageWidth60", "actionPageWidth50",
+                          "action_reading_mode_zoom_in", "action_reading_mode_zoom_out"}));
+    QCOMPARE(
+        ShownItems(Menu(window, "menuGo")),
+        (QStringList{"action_global_go_back", "action_global_go_forward", "action_global_go_up",
+                     "action_reading_mode_scroll_to_top", "action_reading_mode_scroll_to_bottom",
+                     "action_reading_mode_next_image", "action_reading_mode_previous_image",
+                     "action_reading_mode_go_to_page", "action_reading_mode_next_folder",
+                     "action_reading_mode_previous_folder"}));
+    // The interpolation chosen there is the preview mode's too.
+    Action(window, "actionInterpolation4")->trigger();  // Lanczos
+    QCOMPARE(Reading(window)->GetInterpolation(), Interpolation::Lanczos);
+    QCOMPARE(settings_->GetPreviewInterpolation(), Interpolation::Lanczos);
+}
+
+void TestMainWindow::readingMode_toolBar_hasThePageWidth()
+{
+    // 圖 1: the page width's menu showing it, zoom out and in (the page
+    // width), full screen.
+    const QString album = Data(QStringLiteral("條漫"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterReadingIn(window, album, 0);
+    QCOMPARE(
+        ShownToolBarItems(window),
+        (QStringList{"action_global_go_back", "action_global_go_forward", "action_global_go_up",
+                     "action_global_refresh", "locationEdit", "pageWidthButton", "actionZoomOut",
+                     "actionZoomIn", "action_global_toggle_fullscreen"}));
+    auto* button = window.findChild<QToolButton*>(QStringLiteral("pageWidthButton"));
+    QCOMPARE(button->text(), QStringLiteral("100%"));
+    QCOMPARE(button->focusPolicy(), Qt::NoFocus);  // the keys stay with the pages
+    QAction* eighty = nullptr;
+    for (QAction* action : button->menu()->actions()) {
+        if (action->objectName() == QStringLiteral("actionPageWidth80")) {
+            eighty = action;
+        }
+    }
+    QVERIFY(eighty != nullptr);
+    eighty->trigger();
+    QCOMPARE(Reading(window)->GetWidthPercent(), 80);
+    QCOMPARE(button->text(), QStringLiteral("80%"));
+    QCOMPARE(settings_->GetReadingWidthPercent(), 80);
+    Action(window, "actionZoomIn")->trigger();
+    QCOMPARE(Reading(window)->GetWidthPercent(), 90);
+    QCOMPARE(button->text(), QStringLiteral("90%"));
+    Action(window, "actionZoomOut")->trigger();
+    QCOMPARE(Reading(window)->GetWidthPercent(), 80);
+    QTest::keyClick(Reading(window), Qt::Key_2);  // the thumbnails, then the preview mode
+    EnterPreviewIn(window, album, 0);
+    QVERIFY(!ShownToolBarItems(window).contains(QStringLiteral("pageWidthButton")));
 }
 
 }  // namespace tsuzuku

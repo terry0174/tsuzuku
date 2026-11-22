@@ -422,6 +422,7 @@ private:
     QToolButton* animation_speed_button_ = nullptr;
     QAction* animation_speed_action_ = nullptr;
     QToolButton* display_mode_button_ = nullptr;
+    QToolButton* page_width_button_ = nullptr;  // the reading mode's (M14)
     QAction* zoom_out_ = nullptr;
     QAction* zoom_in_ = nullptr;
     QLabel* item_counts_ = nullptr;
@@ -476,6 +477,7 @@ private:
     QAction* full_screen_ = nullptr;
     QAction* back_to_thumbnails_ = nullptr;  // the preview mode's context menu
     QMenu* display_mode_menu_ = nullptr;
+    QMenu* page_width_menu_ = nullptr;
     // The menu items of one mode, hidden in the others (and their keys off);
     // of both modes of pages.
     QList<QAction*> preview_only_;
