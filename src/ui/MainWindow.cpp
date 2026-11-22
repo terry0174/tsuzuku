@@ -1186,7 +1186,9 @@ void MainWindow::UpdatePreviewStatus()
             page_name_->SetFullText(preview_->GetPagePath().GetName());
         }
     }
-    if (IsPreviewMode()) {
+    // While a context menu is open over a page, its operations stay on it
+    // (code review: the status is updated meanwhile, as sizes are read).
+    if (IsPreviewMode() && !context_page_) {
         file_actions_->SetPreviewPage(!spread.isEmpty()
                                           ? std::optional(preview_->GetPages().at(spread.first()))
                                           : std::nullopt);

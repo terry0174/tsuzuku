@@ -4456,6 +4456,10 @@ void TestMainWindow::doublePage_contextMenu_onThePageClicked()
     {
         const std::unique_ptr<QMenu> menu(window.CreatePreviewContextMenu(left));
         QCOMPARE(window.GetFileActions().GetPreviewPage()->name, QStringLiteral("003.png"));
+        // The status bar updated meanwhile (sizes read in the background,
+        // code review): still the page clicked.
+        emit Preview(window)->SpreadsChanged();
+        QCOMPARE(window.GetFileActions().GetPreviewPage()->name, QStringLiteral("003.png"));
     }
     QCOMPARE(window.GetFileActions().GetPreviewPage()->name, QStringLiteral("002.png"));
 }
