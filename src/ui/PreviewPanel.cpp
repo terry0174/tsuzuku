@@ -806,15 +806,16 @@ bool PreviewPanel::CanShift(BlankSide side) const
         mark != shifted_names_.cend() && *mark == side) {
         return true;  // taken back
     }
-    const auto alone = [this](int index) {
-        return PagePairing::IsAlone(index, GetKnownShape(index), pairing_options_);
-    };
-    // Before a page alone by the rules, the blank page would be alone; after
-    // one, it pairs with the next page, if that can take a partner.
-    if (side == BlankSide::Before) {
-        return !alone(page);
+    // Before a page alone by the rules, the blank page would be alone, or
+    // the other half of the page before it.
+    if (side == BlankSide::Before &&
+        PagePairing::IsAlone(page, GetKnownShape(page), pairing_options_)) {
+        return false;
     }
-    return !alone(page) || (page + 1 < GetPageCount() && !alone(page + 1));
+    // Left out, the blank page would do nothing: after a page alone with no
+    // page after it to pair with, or beside a blank page there already
+    // (code review: it would show once that one is taken back).
+    return PairPages(GetMarksToggled(side)) != spreads_;
 }
 
 void PreviewPanel::ToggleShift(BlankSide side)
@@ -829,14 +830,9 @@ void PreviewPanel::ToggleShift(BlankSide side)
         shifted_location_ = location;
     }
     const int page = GetSpreadOf(index_).first_page;
-    const QString name = pages_.at(page).name;
-    const auto mark = shifted_names_.constFind(name);
+    const auto mark = shifted_names_.constFind(pages_.at(page).name);
     const bool removed = mark != shifted_names_.cend() && *mark == side;
-    if (removed) {
-        shifted_names_.remove(name);
-    } else {
-        shifted_names_.insert(name, side);  // in place of the other side's
-    }
+    shifted_names_ = GetMarksToggled(side);
     UpdatePairing();
     StartTurn();
     Load();  // the spread now holding the page gone to
@@ -913,6 +909,18 @@ PageShape PreviewPanel::GetKnownShape(int index) const
 
 bool PreviewPanel::UpdatePairing()
 {
+    QList<Spread> spreads = PairPages(shifted_names_);
+    if (spreads == spreads_) {
+        return false;
+    }
+    spreads_ = std::move(spreads);
+    UpdateDoublePageActions();
+    emit SpreadsChanged();
+    return true;
+}
+
+QList<Spread> PreviewPanel::PairPages(const QHash<QString, BlankSide>& marks) const
+{
     QList<Spread> spreads;
     if (double_page_) {
         QList<PageShape> shapes;
@@ -921,8 +929,7 @@ bool PreviewPanel::UpdatePairing()
         shapes.reserve(GetPageCount());
         for (int i = 0; i < GetPageCount(); ++i) {
             shapes.append(GetKnownShape(i));
-            if (const auto mark = shifted_names_.constFind(pages_.at(i).name);
-                mark != shifted_names_.cend()) {
+            if (const auto mark = marks.constFind(pages_.at(i).name); mark != marks.cend()) {
                 (*mark == BlankSide::Before ? before : after).insert(i);
             }
         }
@@ -933,13 +940,19 @@ bool PreviewPanel::UpdatePairing()
             spreads.append(Spread{.first_page = i, .page_count = 1});
         }
     }
-    if (spreads == spreads_) {
-        return false;
+    return spreads;
+}
+
+QHash<QString, PreviewPanel::BlankSide> PreviewPanel::GetMarksToggled(BlankSide side) const
+{
+    QHash<QString, BlankSide> marks = shifted_names_;
+    const QString& name = pages_.at(GetSpreadOf(index_).first_page).name;
+    if (const auto mark = marks.constFind(name); mark != marks.cend() && *mark == side) {
+        marks.remove(name);
+    } else {
+        marks.insert(name, side);  // in place of the other side's
     }
-    spreads_ = std::move(spreads);
-    UpdateDoublePageActions();
-    emit SpreadsChanged();
-    return true;
+    return marks;
 }
 
 void PreviewPanel::UpdateScanner(std::optional<int> near)

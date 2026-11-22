@@ -370,6 +370,8 @@ private slots:
     void doublePageAnimations_shownAloneChosen_theSpreadShownChanges();
     void doublePage_shiftAfter_blankPageAfterTheFirstPageOfTheSpread();
     void doublePage_shiftAfter_aPageAloneHasItWithTheNextPage();
+    void doublePage_shiftBeforeWithTheBlankAfterThePageBefore_notAvailable();
+    void doublePage_shiftAfterWithTheBlankBeforeTheNextPage_notAvailable();
     void doublePage_coverAndWidePageActions_toggleTheRules();
     void animationAutoplayAndLoopActions_keysCanBeSet();
 
@@ -4191,6 +4193,64 @@ void TestPreviewPanel::doublePage_shiftAfter_aPageAloneHasItWithTheNextPage()
     QVERIFY(ShowAndWait(*panel, DoublePagePath(3)));  // 4, a spread, before 5, another
     QTRY_VERIFY_WITH_TIMEOUT(!panel->CanShift(PreviewPanel::BlankSide::After), kTimeoutMs);
     QVERIFY(!panel->CanShift(PreviewPanel::BlankSide::Before));
+}
+
+void TestPreviewPanel::doublePage_shiftBeforeWithTheBlankAfterThePageBefore_notAvailable()
+{
+    // Code review: after the cover's blank page, [1] [_ 2]; a blank page
+    // before page 2 too would be beside it, left out, and change nothing: not
+    // marked (the mark would show once the cover's is taken back).
+    QVERIFY(NavigateToDoubleFolder(QList<QSize>(6, QSize(30, 40))));
+    const auto panel = MakePanel(QSize(400, 300));
+    QVERIFY(panel);
+    panel->SetDoublePage(true);
+    QVERIFY(ShowAndWait(*panel, DoublePagePath(0)));
+    QVERIFY(TurnAndWait(*panel, [&panel] { panel->ToggleShift(PreviewPanel::BlankSide::After); }));
+    QVERIFY(ShowAndWait(*panel, DoublePagePath(1)));  // [_ 2]
+    QVERIFY(panel->GetGeometry().IsSlotBlank(0));
+    const QList<Spread> spreads = panel->GetSpreads();
+    QSignalSpy notices(panel.get(), &PreviewPanel::NoticeShown);
+
+    QVERIFY(!panel->CanShift(PreviewPanel::BlankSide::Before));
+    panel->ToggleShift(PreviewPanel::BlankSide::Before);
+    QCOMPARE(notices.count(), 0);
+    QCOMPARE(panel->GetSpreads(), spreads);
+
+    // The cover's taken back: no blank page left.
+    QVERIFY(ShowAndWait(*panel, DoublePagePath(0)));
+    QVERIFY(TurnAndWait(*panel, [&panel] { panel->ToggleShift(PreviewPanel::BlankSide::After); }));
+    QCOMPARE(panel->GetSpreads().at(1), (Spread{.first_page = 1, .page_count = 2}));
+}
+
+void TestPreviewPanel::doublePage_shiftAfterWithTheBlankBeforeTheNextPage_notAvailable()
+{
+    // Code review: the page after a wide page (alone) has a blank page before
+    // it, [3] [_ 4]; one after the wide page too would be beside it, left out:
+    // not marked, as above.
+    QList<QSize> sizes(6, QSize(30, 40));
+    sizes[2] = QSize(60, 40);
+    QVERIFY(NavigateToDoubleFolder(sizes));
+    const auto panel = MakePanel(QSize(400, 300));
+    QVERIFY(panel);
+    panel->SetDoublePage(true);
+    QVERIFY(ShowAndWait(*panel, DoublePagePath(3)));
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetSpreads().size(), 5, kTimeoutMs);  // [1] [2] [3] [4 5] [6]
+    QVERIFY(TurnAndWait(*panel, [&panel] { panel->ToggleShift(PreviewPanel::BlankSide::Before); }));
+    QVERIFY(ShowAndWait(*panel, DoublePagePath(2)));  // [3], then [_ 4]
+    QCOMPARE(panel->GetSpreads().at(3),
+             (Spread{.first_page = 3, .page_count = 1, .blank_slot = 0}));
+    const QList<Spread> spreads = panel->GetSpreads();
+    QSignalSpy notices(panel.get(), &PreviewPanel::NoticeShown);
+
+    QVERIFY(!panel->CanShift(PreviewPanel::BlankSide::After));
+    panel->ToggleShift(PreviewPanel::BlankSide::After);
+    QCOMPARE(notices.count(), 0);
+    QCOMPARE(panel->GetSpreads(), spreads);
+
+    // Page 4's taken back: no blank page left.
+    QVERIFY(ShowAndWait(*panel, DoublePagePath(3)));
+    QVERIFY(TurnAndWait(*panel, [&panel] { panel->ToggleShift(PreviewPanel::BlankSide::Before); }));
+    QCOMPARE(panel->GetSpreads().at(3), (Spread{.first_page = 3, .page_count = 2}));
 }
 
 void TestPreviewPanel::doublePage_coverAndWidePageActions_toggleTheRules()

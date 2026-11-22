@@ -147,9 +147,10 @@ public:
     // A blank page before or after the first page of the spread shown, or
     // none any more; a notice says which. A page has one side: the other
     // replaces it. The marks last while the book is read: gone once another
-    // is opened. Only in the double page, and not where the blank page would
-    // be alone: before a page shown alone by the rules (the cover, a
-    // spread), after one with nothing after it to pair with.
+    // is opened. Only in the double page, not before a page shown alone by
+    // the rules (the cover, a spread), and only where the pairing changes: a
+    // blank page that would be left out, alone or beside another, does
+    // nothing (it would show once the other is taken back).
     void ToggleShift(BlankSide side = BlankSide::Before);
     bool CanShift(BlankSide side = BlankSide::Before) const;
     // The spreads of the pages as paired now: one page each without the
@@ -476,6 +477,10 @@ private:
     // Pairs the pages again (as known, with the marks and the options); true,
     // with SpreadsChanged(), when the spreads changed.
     bool UpdatePairing();
+    // The spreads of the pages as known, with marks and the options.
+    QList<Spread> PairPages(const QHash<QString, BlankSide>& marks) const;
+    // The marks as ToggleShift(side) leaves them.
+    QHash<QString, BlankSide> GetMarksToggled(BlankSide side) const;
     // Reads the sizes of the pages in the background in the double page,
     // those around near first (the page gone to unless given).
     void UpdateScanner(std::optional<int> near = std::nullopt);
