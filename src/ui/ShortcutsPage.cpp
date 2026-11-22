@@ -68,8 +68,8 @@ const QList<std::pair<KeyContext, QList<KeyAction>>>& ListedActions()
           KeyAction::ToggleControlBars,
           // docs/milestones/M12-animation.md, 介面.
           KeyAction::ToggleAnimation, KeyAction::NextFrame, KeyAction::PreviousFrame,
-          KeyAction::SpeedUpAnimation, KeyAction::SlowDownAnimation,
-          KeyAction::ResetAnimationSpeed}},
+          KeyAction::SpeedUpAnimation, KeyAction::SlowDownAnimation, KeyAction::ResetAnimationSpeed,
+          KeyAction::ToggleAnimationAutoplay, KeyAction::ToggleAnimationLoop}},
     };
     return listed;
 }
@@ -292,6 +292,10 @@ QString ShortcutsPage::ActionText(KeyAction action)
             return tr("Play the Animation Slower");
         case KeyAction::ResetAnimationSpeed:
             return tr("Reset the Playback Speed");
+        case KeyAction::ToggleAnimationAutoplay:
+            return tr("Autoplay Animations");
+        case KeyAction::ToggleAnimationLoop:
+            return tr("Loop Animations");
         case KeyAction::SelectNext:
             return tr("Select Next");
         case KeyAction::SelectPrevious:

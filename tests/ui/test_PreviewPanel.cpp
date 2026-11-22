@@ -371,6 +371,7 @@ private slots:
     void doublePage_shiftAfter_blankPageAfterTheFirstPageOfTheSpread();
     void doublePage_shiftAfter_aPageAloneHasItWithTheNextPage();
     void doublePage_coverAndWidePageActions_toggleTheRules();
+    void animationAutoplayAndLoopActions_keysCanBeSet();
 
 private:
     // Lists folder and waits until it is.
@@ -4243,6 +4244,34 @@ void TestPreviewPanel::doublePage_coverAndWidePageActions_toggleTheRules()
     panel->SetDoublePage(false);
     QVERIFY(cover->isEnabled());
     QVERIFY(wide->isEnabled());
+}
+
+void TestPreviewPanel::animationAutoplayAndLoopActions_keysCanBeSet()
+{
+    // M13-03: autoplay and loop have keys of their own, none unless set; the
+    // tooltips (the toolbar's buttons) say them.
+    QVERIFY(NavigateAndWait(kAnimations));
+    const auto panel = MakePanel(QSize(64, 48));
+    QVERIFY(panel);
+    KeyboardShortcutManager shortcuts;
+    panel->SetShortcuts(shortcuts);
+    QAction* autoplay = panel->GetAnimationAutoplayAction();
+    QAction* loop = panel->GetAnimationLoopAction();
+    QCOMPARE(panel->GetAction(KeyAction::ToggleAnimationAutoplay), autoplay);
+    QCOMPARE(panel->GetAction(KeyAction::ToggleAnimationLoop), loop);
+    QVERIFY(autoplay->shortcut().isEmpty());
+    QCOMPARE(autoplay->toolTip(), QStringLiteral("Autoplay"));
+    QVERIFY(shortcuts.BindShortcut(KeyContext::PreviewMode, KeyAction::ToggleAnimationAutoplay,
+                                   QKeySequence(Qt::SHIFT | Qt::Key_A)));
+    QCOMPARE(autoplay->shortcut(), QKeySequence(Qt::SHIFT | Qt::Key_A));
+    QCOMPARE(autoplay->toolTip(),
+             QStringLiteral("Autoplay (%1)")
+                 .arg(QKeySequence(Qt::SHIFT | Qt::Key_A).toString(QKeySequence::NativeText)));
+    QCOMPARE(loop->toolTip(), QStringLiteral("Loop"));
+    QSignalSpy saved(panel.get(), &PreviewPanel::AnimationSettingsChanged);
+    autoplay->trigger();
+    QVERIFY(!panel->GetAnimationAutoplay());
+    QCOMPARE(saved.count(), 1);
 }
 
 }  // namespace tsuzuku

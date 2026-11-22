@@ -71,6 +71,9 @@ enum class KeyAction {
     SpeedUpAnimation,
     SlowDownAnimation,
     ResetAnimationSpeed,
+    // Autoplay and loop (M13-03): no key unless set.
+    ToggleAnimationAutoplay,
+    ToggleAnimationLoop,
 
     // Thumbnail mode
     SelectNext,

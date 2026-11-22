@@ -982,6 +982,30 @@ void MainWindow::CreateToolBar()
     // action, as the toolbar's own buttons are: hiding it leaves the menus'
     // item alone.
     animation_separator_ = toolbar_->addSeparator();
+    // Autoplay and loop before it, the speed after it (docs/milestones/
+    // M13-double-page.md, 圖 8): buttons pressed while on, as the View menu's
+    // items, which have no icons.
+    const auto toggle = [this](const char* name, QAction* action, const char* icon) {
+        auto* button = new QToolButton(toolbar_);
+        button->setObjectName(QLatin1String(name));
+        button->setAutoRaise(true);
+        button->setFocusPolicy(Qt::NoFocus);  // the keys stay with the page
+        button->setCheckable(true);
+        button->setIcon(ThemedIcon(QLatin1String(icon)));
+        const auto follow = [button, action] {
+            button->setChecked(action->isChecked());
+            button->setToolTip(action->toolTip());
+        };
+        follow();
+        connect(action, &QAction::changed, button, follow);
+        connect(button, &QToolButton::clicked, action, &QAction::trigger);
+        connect(toolbar_, &QToolBar::iconSizeChanged, button, &QToolButton::setIconSize);
+        return toolbar_->addWidget(button);
+    };
+    animation_autoplay_action_ =
+        toggle("animationAutoplayButton", preview_->GetAnimationAutoplayAction(), "autoplay");
+    animation_loop_action_ =
+        toggle("animationLoopButton", preview_->GetAnimationLoopAction(), "loop");
     animation_button_ = new QToolButton(toolbar_);
     animation_button_->setObjectName(QStringLiteral("animationButton"));
     animation_button_->setAutoRaise(true);
@@ -989,6 +1013,16 @@ void MainWindow::CreateToolBar()
     animation_button_->setDefaultAction(preview_->GetAction(KeyAction::ToggleAnimation));
     connect(toolbar_, &QToolBar::iconSizeChanged, animation_button_, &QToolButton::setIconSize);
     animation_button_action_ = toolbar_->addWidget(animation_button_);
+    animation_speed_button_ = new QToolButton(toolbar_);
+    animation_speed_button_->setObjectName(QStringLiteral("animationSpeedButton"));
+    animation_speed_button_->setToolButtonStyle(Qt::ToolButtonTextOnly);
+    animation_speed_button_->setPopupMode(QToolButton::InstantPopup);
+    animation_speed_button_->setFocusPolicy(Qt::NoFocus);
+    animation_speed_button_->setToolTip(tr("Playback Speed"));
+    auto* speeds = new QMenu(animation_speed_button_);
+    speeds->addActions(preview_->GetAnimationSpeedActions());
+    animation_speed_button_->setMenu(speeds);
+    animation_speed_action_ = toolbar_->addWidget(animation_speed_button_);
     // The viewing buttons (docs/milestones/M7-preview-mode.md, 圖 1, 方案 B).
     // The display mode is the preview mode's; zooming changes the size of
     // the thumbnails in the thumbnail mode, as Ctrl+= and Ctrl+- do there.
@@ -1225,12 +1259,16 @@ void MainWindow::UpdateAnimationStatus()
     const QList<const AnimationPlayer*> players = preview_->GetAnimations();
     const bool shown = IsPreviewMode() && !players.isEmpty();
     animation_separator_->setVisible(shown);
-    animation_button_action_->setVisible(shown);
+    for (QAction* action : {animation_autoplay_action_, animation_loop_action_,
+                            animation_button_action_, animation_speed_action_}) {
+        action->setVisible(shown);
+    }
     animation_frame_->setVisible(shown);
     UpdatePreviewFrame();  // what is copied
     if (!shown) {
         return;
     }
+    animation_speed_button_->setText(AnimationSpeedText(preview_->GetAnimationSpeed()));
     // "3 / 24", with the speed when it is not 1x: "3 / 24 (1.5x)"; the double
     // page's two in the order of the pages, "3 / 24  10 / 30" (docs/
     // milestones/M13-double-page.md, 雙頁時的動畫).

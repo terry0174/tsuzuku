@@ -97,8 +97,11 @@ void TestKeyboardShortcutManager::defaults_noSettings_followProjectPlan()
     QCOMPARE(manager.GetAllShortcuts(KeyContext::Global).size(), std::size_t{25});
     // M7 (project_plan v2.26): Space, Shift+Space, Down, Up and Tab too; M12
     // the six of the animations; M13-01 the shift after; M13-02 the cover
-    // and the wide pages alone.
-    QCOMPARE(manager.GetAllShortcuts(KeyContext::PreviewMode).size(), std::size_t{31});
+    // and the wide pages alone; M13-03 autoplay and loop, without a key.
+    QCOMPARE(manager.GetAllShortcuts(KeyContext::PreviewMode).size(), std::size_t{33});
+    QVERIFY(
+        manager.GetShortcut(KeyContext::PreviewMode, KeyAction::ToggleAnimationAutoplay).isEmpty());
+    QVERIFY(manager.GetShortcut(KeyContext::PreviewMode, KeyAction::ToggleAnimationLoop).isEmpty());
     QCOMPARE(manager.GetShortcut(KeyContext::PreviewMode, KeyAction::ToggleFirstPageSingle),
              Keys("C"));
     QCOMPARE(manager.GetShortcut(KeyContext::PreviewMode, KeyAction::ToggleWidePageSingle),

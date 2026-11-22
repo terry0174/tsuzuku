@@ -257,7 +257,9 @@ void TestSettingsDialog::shortcuts_list_hasTheActionsThatWorkNow()
                                    "Previous Frame of the Animation",
                                    "Play the Animation Faster",
                                    "Play the Animation Slower",
-                                   "Reset the Playback Speed"}));
+                                   "Reset the Playback Speed",
+                                   "Autoplay Animations",
+                                   "Loop Animations"}));
     QCOMPARE(ShortcutItem(dialog, QStringLiteral("Next Page"))->text(1),
              Native(QKeySequence(Qt::Key_Right)));
     QCOMPARE(ShortcutItem(dialog, QStringLiteral("First Page"))->text(1),

@@ -362,6 +362,11 @@ private:
     QAction* animation_separator_ = nullptr;
     QToolButton* animation_button_ = nullptr;
     QAction* animation_button_action_ = nullptr;  // the toolbar's, shown on animations
+    // Its autoplay, loop and speed (M13-03), shown with it.
+    QAction* animation_autoplay_action_ = nullptr;
+    QAction* animation_loop_action_ = nullptr;
+    QToolButton* animation_speed_button_ = nullptr;
+    QAction* animation_speed_action_ = nullptr;
     QToolButton* display_mode_button_ = nullptr;
     QAction* zoom_out_ = nullptr;
     QAction* zoom_in_ = nullptr;

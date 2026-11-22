@@ -231,6 +231,7 @@ private slots:
     void doublePage_openedAtAPage_showsItsSpreadOnceListed();
     void doublePage_keysCAndW_switchTheRulesAndSaveThem();
     void animation_page_showsItsControlsInTheBars();
+    void animation_controls_autoplayLoopPlayAndSpeedInTheToolBar();
     void fullScreen_toggled_comesBackToTheWindowAsItWas();
     void fullScreen_escapeInThePreviewMode_leavesFullScreenFirst();
     void fullScreen_escapeInTheThumbnailMode_leavesIt();
@@ -2688,6 +2689,49 @@ void TestMainWindow::previewContextMenu_animation_hasPlayOrPause()
                           "action_global_show_image_info", "action_global_move_to_trash"}));
 }
 
+void TestMainWindow::animation_controls_autoplayLoopPlayAndSpeedInTheToolBar()
+{
+    // M13-03 (docs/milestones/M13-double-page.md, 圖 8): autoplay and loop,
+    // buttons pressed while on, as the View menu's items and the settings;
+    // then play; then the speed, chosen from its menu, the View menu's.
+    settings_->SetPreviewAnimationLoop(false);
+    const QString album = Data(QStringLiteral("動畫"));
+    CreateAnimation(album);
+    MainWindow window(*settings_, paths_);
+    EnterPreviewIn(window, album, 0);
+    auto* autoplay = window.findChild<QToolButton*>(QStringLiteral("animationAutoplayButton"));
+    auto* loop = window.findChild<QToolButton*>(QStringLiteral("animationLoopButton"));
+    auto* speed = window.findChild<QToolButton*>(QStringLiteral("animationSpeedButton"));
+    QVERIFY(autoplay != nullptr && loop != nullptr && speed != nullptr);
+    QVERIFY(autoplay->isCheckable());
+    QVERIFY(loop->isCheckable());
+    QVERIFY(autoplay->isChecked());
+    QVERIFY(!loop->isChecked());
+    QVERIFY(!autoplay->icon().isNull());
+    QVERIFY(!loop->icon().isNull());
+    QCOMPARE(autoplay->toolTip(), QStringLiteral("Autoplay"));
+    QCOMPARE(loop->toolTip(), QStringLiteral("Loop"));
+    for (const QToolButton* button : {autoplay, loop, speed}) {
+        QCOMPARE(button->focusPolicy(), Qt::NoFocus);  // the keys stay with the page
+    }
+    loop->click();
+    QVERIFY(settings_->GetPreviewAnimationLoop());
+    QVERIFY(Action(window, "actionAnimationLoop")->isChecked());
+    QVERIFY(loop->isChecked());
+    Action(window, "actionAnimationAutoplay")->trigger();  // the menu's
+    QVERIFY(!autoplay->isChecked());
+    QVERIFY(!settings_->GetPreviewAnimationAutoplay());
+
+    QCOMPARE(speed->text(), QStringLiteral("1\u00D7"));
+    QCOMPARE(speed->popupMode(), QToolButton::InstantPopup);
+    QCOMPARE(speed->menu()->actions(),
+             window.findChild<QMenu*>(QStringLiteral("menuAnimationSpeed"))->actions());
+    Action(window, "actionAnimationSpeed5")->trigger();  // 1.5x
+    QCOMPARE(speed->text(), QStringLiteral("1.5\u00D7"));
+    QCOMPARE(settings_->GetPreviewAnimationSpeed(), 1.5);
+    QVERIFY(Toasts(window).contains(QStringLiteral("Playback speed: 1.5\u00D7")));
+}
+
 void TestMainWindow::animation_page_showsItsControlsInTheBars()
 {
     // docs/milestones/M12-animation.md, 圖 1: on an animation, play or pause
@@ -2701,8 +2745,9 @@ void TestMainWindow::animation_page_showsItsControlsInTheBars()
     QCOMPARE(ShownToolBarItems(window),
              (QStringList{"action_global_go_back", "action_global_go_forward",
                           "action_global_go_up", "action_global_refresh", "locationEdit",
-                          "animationButton", "displayModeButton", "actionZoomOut", "actionZoomIn",
-                          "action_global_toggle_fullscreen"}));
+                          "animationAutoplayButton", "animationLoopButton", "animationButton",
+                          "animationSpeedButton", "displayModeButton", "actionZoomOut",
+                          "actionZoomIn", "action_global_toggle_fullscreen"}));
     auto* button = window.findChild<QToolButton*>(QStringLiteral("animationButton"));
     QCOMPARE(button->defaultAction(), Action(window, "action_preview_mode_toggle_animation"));
     QCOMPARE(button->focusPolicy(), Qt::NoFocus);  // the keys stay with the page
