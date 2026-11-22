@@ -1716,9 +1716,14 @@ void MainWindow::UpdateControlBars()
     const bool bottom = !IsAutoHidden(bottom_bar_) || bottom_bar_.floating;
     const bool floating = top_bar_.floating || bottom_bar_.floating;
     // The page's place is kept before floating bars take room from it, and
-    // given up once they gave the room back (laid out at once for that).
+    // given up once they gave the room back (laid out at once for that); in
+    // the reading mode, the pages' (M14).
     if (floating) {
-        preview_->KeepPagePlace(true);
+        if (IsReadingMode()) {
+            reading_->KeepPagePlace(true);
+        } else {
+            preview_->KeepPagePlace(true);
+        }
     }
     if (!menuBar()->isNativeMenuBar()) {
         menuBar()->setVisible(top);
@@ -1729,6 +1734,7 @@ void MainWindow::UpdateControlBars()
     if (!floating) {
         layout()->activate();
         preview_->KeepPagePlace(false);
+        reading_->KeepPagePlace(false);
     }
 }
 

@@ -328,6 +328,8 @@ private slots:
     void readingMode_menus_showItsItemsOnly();
     void readingMode_toolBar_hasThePageWidth();
     void readingMode_contextMenu_onThePageClicked();
+    void readingMode_controlBars_autoHiddenByItsOwnSettings();
+    void readingMode_controlBars_floatOverThePagesWithoutMovingThem();
 #ifdef Q_OS_WIN
     void crashHandler_replacedAsTheWindowGetsTheFocus_isPutBack();
 #endif
@@ -5329,6 +5331,77 @@ void TestMainWindow::readingMode_contextMenu_onThePageClicked()
     }
     QVERIFY(window.IsPreviewMode());
     QCOMPARE(Preview(window)->GetPagePath().GetName(), QStringLiteral("003.png"));
+}
+
+void TestMainWindow::readingMode_controlBars_autoHiddenByItsOwnSettings()
+{
+    // docs/milestones/M14-reading-mode.md, 控制列與全螢幕: its own settings,
+    // the preview mode's apart; Tab shows and hides them.
+    settings_->SetReadingAutoHideTopBar(true);
+    settings_->SetReadingAutoHideBottomBar(true);
+    const QString album = Data(QStringLiteral("條漫"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterReadingIn(window, album, 0);
+    QVERIFY(!ToolBar(window)->isVisible());
+    QVERIFY(!IsBottomBarShown(window));
+    QTest::keyClick(Reading(window), Qt::Key_Tab);
+    QVERIFY(IsTopBarShown(window));
+    QVERIFY(IsBottomBarShown(window));
+    QTest::keyClick(Reading(window), Qt::Key_Tab);
+    QVERIFY(!ToolBar(window)->isVisible());
+    QVERIFY(QApplication::focusWidget() == Reading(window));
+    QTest::keyClick(Reading(window), Qt::Key_1);  // the preview mode's: shown
+    QVERIFY(window.IsPreviewMode());
+    QVERIFY(IsTopBarShown(window));
+    QVERIFY(IsBottomBarShown(window));
+}
+
+void TestMainWindow::readingMode_controlBars_floatOverThePagesWithoutMovingThem()
+{
+    // As in the preview mode (圖 3 of M7): shown over the pages, which keep
+    // their place, and the column its size.
+    settings_->SetReadingAutoHideTopBar(true);
+    settings_->SetReadingAutoHideBottomBar(true);
+    const QString album = Data(QStringLiteral("大圖"));
+    QVERIFY(QDir().mkpath(album));
+    CreateStripedImage(album + QStringLiteral("/001.png"));
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterReadingIn(window, album, 0);
+    ReadingPanel* reading = Reading(window);
+    QTRY_VERIFY(reading->GetLoadedPage(0) != nullptr);
+    const int width = reading->GetLayout().GetColumnWidth();
+    const qint64 scroll = reading->GetScroll();
+    // A column through the middle of the page, away from the bars.
+    const auto column = [&window] {
+        const QImage grab = window.grab().toImage();
+        QList<QRgb> colours;
+        for (int y = 150; y < 450; y += 5) {
+            colours << grab.pixel((QPointF(400, y) * grab.devicePixelRatio()).toPoint());
+        }
+        return colours;
+    };
+    const QList<QRgb> before = column();
+    QWidget* view = reading->viewport();
+
+    QTest::mouseMove(view, QPoint(400, 2));
+    QTRY_VERIFY(IsTopBarShown(window));
+    QCOMPARE(reading->GetLayout().GetColumnWidth(), width);
+    QCOMPARE(reading->GetScroll(), scroll);
+    QCOMPARE(column(), before);
+    QTest::mouseMove(view, QPoint(400, 300));
+    QTRY_VERIFY(!ToolBar(window)->isVisible());
+    QCOMPARE(column(), before);
+
+    QTest::mouseMove(view, QPoint(400, view->height() - 2));
+    QTRY_VERIFY(IsBottomBarShown(window));
+    QCOMPARE(reading->GetScroll(), scroll);
+    QCOMPARE(column(), before);
+    QTest::mouseMove(view, QPoint(400, 300));
+    QTRY_VERIFY(!window.statusBar()->isVisible());
+    QCOMPARE(column(), before);
 }
 
 }  // namespace tsuzuku

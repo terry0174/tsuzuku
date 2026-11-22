@@ -443,13 +443,28 @@ bool ReadingPanel::IsLoading() const
 
 int ReadingPanel::GetPageAt(const QPoint& pos) const
 {
+    const QPointF in_view = QPointF(pos - GetViewRect().topLeft());
     const auto [first, last] = layout_.GetPagesBetween(scroll_, scroll_ + GetViewHeight());
     for (int page = first; first >= 0 && page <= last; ++page) {
-        if (GetPageRect(page).contains(QPointF(pos))) {
+        if (GetPageRect(page).contains(in_view)) {
             return page;
         }
     }
     return -1;
+}
+
+void ReadingPanel::KeepPagePlace(bool keep)
+{
+    if (keep == kept_place_.has_value()) {
+        return;
+    }
+    if (keep) {
+        kept_place_ = QRect(viewport()->mapTo(window(), QPoint(0, 0)), viewport()->size());
+    } else {
+        kept_place_.reset();
+    }
+    UpdateLayoutOptions();
+    UpdateView();
 }
 
 void ReadingPanel::Reload()
@@ -598,6 +613,7 @@ void ReadingPanel::paintEvent(QPaintEvent* /*event*/)
 {
     QPainter painter(viewport());
     painter.fillRect(viewport()->rect(), palette().color(QPalette::Base));
+    painter.translate(GetViewRect().topLeft());
     const auto [first, last] = layout_.GetPagesBetween(scroll_, scroll_ + GetViewHeight());
     for (int page = first; first >= 0 && page <= last; ++page) {
         DrawPage(painter, page, GetPageRect(page));
@@ -975,7 +991,10 @@ void ReadingPanel::UpdateErrorViews()
         } else if (view->GetError().path != loaded->path) {
             view->SetError(*loaded->error);
         }
-        view->setGeometry(GetPageRect(page).toAlignedRect().intersected(viewport()->rect()));
+        view->setGeometry(GetPageRect(page)
+                              .translated(GetViewRect().topLeft())
+                              .toAlignedRect()
+                              .intersected(viewport()->rect()));
         view->show();
         views.insert(page, view);
         if (!reported_.contains(loaded->path)) {
@@ -999,8 +1018,9 @@ qint64 ReadingPanel::GetScrollOf(const ReadingLayout::Anchor& anchor, qint64 scr
 void ReadingPanel::UpdateLayoutOptions()
 {
     const qreal ratio = GetRatio();
-    const QSize view(static_cast<int>(std::floor(viewport()->width() * ratio + kTolerance)),
-                     static_cast<int>(std::floor(viewport()->height() * ratio + kTolerance)));
+    const QRect place = GetViewRect();
+    const QSize view(static_cast<int>(std::floor(place.width() * ratio + kTolerance)),
+                     static_cast<int>(std::floor(place.height() * ratio + kTolerance)));
     ReadingLayout::Options options;
     options.width_percent = width_percent_;
     options.max_width = max_width_ > 0 ? std::max(1, qRound(max_width_ * ratio)) : 0;
@@ -1234,7 +1254,22 @@ qreal ReadingPanel::GetRatio() const
 
 qint64 ReadingPanel::GetViewHeight() const
 {
-    return static_cast<qint64>(std::floor(viewport()->height() * GetRatio() + kTolerance));
+    return static_cast<qint64>(std::floor(GetViewRect().height() * GetRatio() + kTolerance));
+}
+
+QRect ReadingPanel::GetViewRect() const
+{
+    if (!kept_place_) {
+        return viewport()->rect();
+    }
+    return kept_place_->translated(-viewport()->mapTo(window(), QPoint(0, 0)));
+}
+
+QRectF ReadingPanel::GetShownRect() const
+{
+    const QRect view = GetViewRect();
+    return QRectF(viewport()->rect().translated(-view.topLeft()))
+        .intersected(QRectF(QPointF(0, 0), QSizeF(view.size())));
 }
 
 QRectF ReadingPanel::GetPageRect(int index) const
@@ -1285,7 +1320,7 @@ void ReadingPanel::DrawPage(QPainter& painter, int index, const QRectF& rect) co
 void ReadingPanel::DrawImage(QPainter& painter, int index, const QImage& image,
                              const QRectF& rect) const
 {
-    const QRectF shown = rect.intersected(QRectF(viewport()->rect()));
+    const QRectF shown = rect.intersected(GetShownRect());
     if (shown.isEmpty()) {
         return;
     }
@@ -1348,8 +1383,8 @@ void ReadingPanel::DrawEnd(QPainter& painter) const
     }
     const qreal ratio = GetRatio();
     const QRectF rect(0, static_cast<qreal>(layout_.GetEndTop() - scroll_) / ratio,
-                      viewport()->width(), layout_.GetOptions().end_height / ratio);
-    if (!rect.intersects(QRectF(viewport()->rect()))) {
+                      GetViewRect().width(), layout_.GetOptions().end_height / ratio);
+    if (!rect.intersects(GetShownRect())) {
         return;
     }
     painter.save();
@@ -1374,7 +1409,7 @@ void ReadingPanel::DrawBlock(QPainter& painter, int index, const QRectF& rect) c
     painter.setFont(font);
     // Within the part of the block in view, so that a tall page's number
     // shows wherever it is scrolled to.
-    const QRectF shown = rect.intersected(QRectF(viewport()->rect()));
+    const QRectF shown = rect.intersected(GetShownRect());
     painter.drawText(shown, Qt::AlignCenter, QString::number(index + 1));
     painter.restore();
 }

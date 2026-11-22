@@ -179,6 +179,11 @@ public:
     // The page at pos of the viewport; -1 beside the column, between pages
     // and on the end block.
     int GetPageAt(const QPoint& pos) const;
+    // While the window's auto-hidden control bars float over the view (as in
+    // the preview mode, docs/milestones/M7-preview-mode.md, 控制列的隱藏):
+    // the pages keep their place where the view was in the window, and the
+    // column its size; the bars cover what they are over.
+    void KeepPagePlace(bool keep);
     // Refreshed: everything is read again, the pages kept in the cache too
     // (the files may have changed), and the failures are reported again (the
     // error list was cleared).
@@ -314,7 +319,14 @@ private:
     qreal GetRatio() const;
     // The view's height in physical pixels.
     qint64 GetViewHeight() const;
-    // Where the page of index is in the viewport, in logical pixels.
+    // Where the pages are shown, in the viewport's coordinates: the viewport,
+    // or while its place is kept, where it was in the window.
+    QRect GetViewRect() const;
+    // The part of it in the viewport, in its own coordinates (from its top
+    // left).
+    QRectF GetShownRect() const;
+    // Where the page of index is in the view (GetViewRect()), in logical
+    // pixels from its top left.
     QRectF GetPageRect(int index) const;
     void DrawPage(QPainter& painter, int index, const QRectF& rect) const;
     // The part in view of image, shown at rect: its bands scaled where they
@@ -365,7 +377,8 @@ private:
     bool opening_folder_ = false;               // a folder gone to: at its first page once listed
     QTimer loading_delay_;                      // "Loading…" when finding it takes long
     bool loading_shown_ = false;
-    bool loading_ = false;  // IsLoading() as last checked
+    bool loading_ = false;             // IsLoading() as last checked
+    std::optional<QRect> kept_place_;  // KeepPagePlace(), in the window's coordinates
     int current_ = -1;
     QHash<int, LoadedPage> loaded_;  // the pages in view and around them
     // The bands scaled of a page enlarged in bands, shown at size with
