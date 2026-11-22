@@ -201,6 +201,7 @@ void ReadingPanel::Clear()
     loader_.Cancel();
     scanner_.Stop();
     loaded_.clear();
+    asked_.clear();
     bands_.clear();
     UpdateErrorViews();
     cache_->SetKept({});
@@ -539,6 +540,7 @@ void ReadingPanel::Reload()
     loader_.Cancel();
     cache_->Clear();
     loaded_.clear();
+    asked_.clear();
     bands_.clear();
     UpdateErrorViews();
     UpdateView();
@@ -727,6 +729,7 @@ void ReadingPanel::OnLocationChanged()
     StopScrolling();
     pages_.clear();
     loaded_.clear();
+    asked_.clear();
     bands_.clear();
     UpdateErrorViews();
     reported_.clear();  // the errors of the location left are cleared too
@@ -760,6 +763,7 @@ void ReadingPanel::OnItemsReady()
         anchor.page >= 0 && anchor.page < GetPageCount() ? pages_.at(anchor.page).path : VfsPath();
     pages_ = navigator_.GetImages();
     loaded_.clear();  // their places may have changed
+    asked_.clear();
     bands_.clear();
     UpdateErrorViews();
     if (!active_) {
@@ -808,6 +812,9 @@ void ReadingPanel::OnPageLoaded(int page, const LoadedPage& loaded)
     const QSize before = GetKnownSize(page);
     cache_->Insert(ImageCache::KeyFor(pages_.at(page)), loaded);
     loaded_.insert(page, loaded);
+    if (const auto asked = asked_.find(page); asked != asked_.end()) {
+        asked->arrived = true;  // as asked for last: the loader drops the others
+    }
     from_cache_.remove(page);  // read for the view
     if (!loaded.size.isEmpty() && loaded.size != before) {
         UpdateLayout();  // its size as decoded: the view stays where it is
@@ -1214,9 +1221,11 @@ void ReadingPanel::LoadPagesAround()
         }
     }
     const int width = layout_.GetColumnWidth();
+    const Interpolation interpolation = loader_.GetInterpolation();
     QList<ReadingLoader::PageRequest> requests;
     QList<ImageCache::Key> kept;
     QHash<int, LoadedPage> keep;
+    QHash<int, Asked> asked;
     QSet<int> from_cache;
     for (qsizetype i = 0; i < order.size(); ++i) {
         const int page = order.at(i);
@@ -1240,10 +1249,23 @@ void ReadingPanel::LoadPagesAround()
         if (have) {
             keep.insert(page, *loaded);  // drawn as it is until it arrives again
         }
+        // Asked for as now before: once arrived, as it is while it stays
+        // near; else on its way, asked for again (where it is in the order).
+        const auto before = asked_.constFind(page);
+        if (before != asked_.cend() && before->width == width &&
+            before->interpolation == interpolation) {
+            asked.insert(page, *before);
+            if (before->arrived && have) {
+                continue;
+            }
+        } else {
+            asked.insert(page, Asked{.width = width, .interpolation = interpolation});
+        }
         requests.append(ReadingLoader::PageRequest{
             .page = page, .path = node.path, .width = width, .in_view = i < in_view});
     }
     loaded_ = std::move(keep);
+    asked_ = std::move(asked);
     from_cache_ = std::move(from_cache);
     cache_->SetKept(kept);
     loader_.LoadPages(requests);

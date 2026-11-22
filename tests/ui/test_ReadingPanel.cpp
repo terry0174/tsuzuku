@@ -122,6 +122,7 @@ private slots:
     void currentPage_scrolled_thePageAtTheMiddleOfTheView();
     void paint_pageLoaded_drawnInTheColumnOnTheBackground();
     void pageFailed_isAFailureNotLoadedAgain();
+    void pageFailedForNow_notReadAgainWhileNear_butWhenNearAgain();
     void locationChanged_thePagesGo();
     void clear_stopsLoadingAndLetsThePagesGo();
     void bands_pageEnlarged_scaledNearTheViewAndLetGoFurther();
@@ -451,6 +452,44 @@ void TestReadingPanel::pageFailed_isAFailureNotLoadedAgain()
     panel->SetScroll(panel->GetScroll() + 1);
     QVERIFY(panel->GetLoadedPage(4) != nullptr);
     QVERIFY(panel->GetLoadedPage(4)->error.has_value());
+}
+
+void TestReadingPanel::pageFailedForNow_notReadAgainWhileNear_butWhenNearAgain()
+{
+    // A failure that may pass (the file could not be read; memory ran out):
+    // shown as it is while the page stays near, not read again each time
+    // the view moves (code review); read again when it comes near again.
+    const QString folder = QStringLiteral("D:/unread");
+    backend_->AddFolder(
+        folder,
+        {{QStringLiteral("001.png")}, {QStringLiteral("002.png")}, {QStringLiteral("003.png")}});
+    backend_->AddFile(JoinPath(folder, QStringLiteral("001.png")), Png(QSize(200, 300), Qt::red));
+    backend_->AddFile(JoinPath(folder, QStringLiteral("003.png")), Png(QSize(200, 300), Qt::blue));
+    const VfsPath unread{JoinPath(folder, QStringLiteral("002.png")), QString()};
+    QVERIFY(NavigateAndWait(folder));
+    const auto panel = MakePanel(QSize(100, 120));
+    QVERIFY(panel);
+    panel->SetPreloadPages(0);
+    panel->ShowPage(VfsPath{JoinPath(folder, QStringLiteral("001.png")), QString()});
+    QTRY_VERIFY_WITH_TIMEOUT(!panel->GetLayout().IsEstimated(0), kTimeoutMs);
+    panel->SetScroll(panel->GetLayout().GetPageTop(1) + 10);
+    QTRY_VERIFY_WITH_TIMEOUT(panel->GetLoadedPage(1) != nullptr, kTimeoutMs);
+    QVERIFY(panel->GetLoadedPage(1)->error.has_value());
+    QCOMPARE(panel->GetLoadedPage(1)->error->reason, LoadError::Reason::ReadFailed);
+    QCOMPARE(backend_->GetReadCount(unread), 1);
+    for (int step = 0; step < 4; ++step) {
+        panel->SetScroll(panel->GetScroll() + 5);
+        QVERIFY(scheduler_->WaitForIdle(kTimeoutMs));
+        QCoreApplication::sendPostedEvents();
+    }
+    QCOMPARE(backend_->GetReadCount(unread), 1);
+    QVERIFY(panel->GetLoadedPage(1)->error.has_value());
+    QVERIFY(!panel->IsLoading());
+
+    // Away (no longer near) and back: read again.
+    panel->SetScroll(0);
+    panel->SetScroll(panel->GetLayout().GetPageTop(1) + 10);
+    QTRY_COMPARE_WITH_TIMEOUT(backend_->GetReadCount(unread), 2, kTimeoutMs);
 }
 
 void TestReadingPanel::locationChanged_thePagesGo()

@@ -405,6 +405,16 @@ private:
     qint64 last_painted_scroll_ = -1;
     int current_ = -1;
     QHash<int, LoadedPage> loaded_;  // the pages in view and around them
+    // The width and the interpolation each of those was last asked for at,
+    // and whether it arrived for them: what arrived not as wanted (a failure
+    // that may pass; a page that could not be scaled) is not asked for again
+    // while it stays near (code review), but when it comes near again.
+    struct Asked {
+        int width = 0;
+        Interpolation interpolation = Interpolation::Bilinear;
+        bool arrived = false;
+    };
+    QHash<int, Asked> asked_;
     // The bands scaled of a page enlarged in bands, shown at size with
     // interpolation.
     struct Bands {
