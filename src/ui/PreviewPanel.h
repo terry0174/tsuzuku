@@ -146,6 +146,12 @@ public:
     const QList<Spread>& GetSpreads() const { return spreads_; }
     // The spread holding the page gone to, in GetSpreads(); -1 when none.
     int GetSpreadIndex() const;
+    // Its pages, in their order (the page gone to alone without the double
+    // page); none while it is not listed.
+    QList<int> GetSpreadPages() const;
+    // The page shown at pos, in the viewport; -1 beside the pages, or for the
+    // blank page.
+    int GetPageAt(const QPoint& pos) const;
 
     // How the page is shown (docs/milestones/M7-preview-mode.md, 顯示方式與
     // 縮放): from its start again, ending a manual zoom.
@@ -445,6 +451,8 @@ private:
     // Places the error placeholder over the page that failed: over the view
     // for a page alone, over its slot beside another page.
     void UpdateErrorView();
+    // D checked as the double page is; Shift+D enabled where it can be used.
+    void UpdateDoublePageActions();
     // Keeps page, the page shown as loaded, in the cache as it is drawn.
     void CachePage(const LoadedPage& page);
     // The pages listed are the pages the cache may keep.

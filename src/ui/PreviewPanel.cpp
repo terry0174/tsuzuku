@@ -196,6 +196,8 @@ void PreviewPanel::SetShortcuts(KeyboardShortcutManager& shortcuts)
     make(KeyAction::ZoomFit, [this] { SetDisplayMode(DisplayMode::FitWindow); });
     make(KeyAction::ZoomOriginal, [this] { SetDisplayMode(DisplayMode::OriginalSize); });
     make(KeyAction::SwitchDisplayMode, &PreviewPanel::CycleDisplayMode);
+    make(KeyAction::ToggleDoublePage, [this] { SetDoublePage(!double_page_); });
+    make(KeyAction::ShiftPagePairing, &PreviewPanel::ToggleShift);
     make(KeyAction::SwitchInterpolation, &PreviewPanel::CycleInterpolation);
     make(KeyAction::RotateClockwise, [this] { Rotate(1); });
     make(KeyAction::RotateCounterclockwise, [this] { Rotate(-1); });
@@ -228,6 +230,10 @@ void PreviewPanel::SetShortcuts(KeyboardShortcutManager& shortcuts)
     GetAction(KeyAction::RotateClockwise)->setText(tr("Rotate Ri&ght"));
     GetAction(KeyAction::RotateCounterclockwise)->setText(tr("Rotate L&eft"));
     GetAction(KeyAction::SwitchDisplayMode)->setText(tr("&Switch Display Mode"));
+    GetAction(KeyAction::ToggleDoublePage)->setText(tr("&Double Page"));
+    GetAction(KeyAction::ToggleDoublePage)->setCheckable(true);
+    GetAction(KeyAction::ShiftPagePairing)->setText(tr("S&hift the Page Pairs"));
+    UpdateDoublePageActions();
     GetAction(KeyAction::SwitchInterpolation)->setText(tr("&Switch Interpolation"));
     GetAction(KeyAction::NextFrame)->setText(tr("&Next Frame"));
     GetAction(KeyAction::PreviousFrame)->setText(tr("P&revious Frame"));
@@ -517,6 +523,7 @@ void PreviewPanel::SetDoublePage(bool double_page)
     if (!path_.host.isEmpty()) {
         Load();
     }
+    UpdateDoublePageActions();
     emit DoublePageChanged();
 }
 
@@ -573,6 +580,37 @@ int PreviewPanel::GetSpreadIndex() const
     return index_ < 0 ? -1 : PagePairing::FindSpread(spreads_, index_);
 }
 
+QList<int> PreviewPanel::GetSpreadPages() const
+{
+    QList<int> pages;
+    if (index_ >= 0) {
+        const Spread spread = GetSpreadOf(index_);
+        for (int page = spread.first_page; page <= spread.GetLastPage(); ++page) {
+            pages.append(page);
+        }
+    }
+    return pages;
+}
+
+int PreviewPanel::GetPageAt(const QPoint& pos) const
+{
+    const int slot = geometry_.GetSlotAt(QPointF(pos - GetViewRect().topLeft()));
+    if (slot < 0 || shown_[slot].page.path.host.isEmpty()) {
+        return -1;  // beside the pages, or the blank page
+    }
+    return IndexOf(shown_[slot].page.path);
+}
+
+void PreviewPanel::UpdateDoublePageActions()
+{
+    if (QAction* action = GetAction(KeyAction::ToggleDoublePage)) {
+        action->setChecked(double_page_);
+    }
+    if (QAction* action = GetAction(KeyAction::ShiftPagePairing)) {
+        action->setEnabled(CanShift());
+    }
+}
+
 Spread PreviewPanel::GetSpreadOf(int index) const
 {
     const int spread = PagePairing::FindSpread(spreads_, index);
@@ -614,6 +652,7 @@ bool PreviewPanel::UpdatePairing()
         return false;
     }
     spreads_ = std::move(spreads);
+    UpdateDoublePageActions();
     emit SpreadsChanged();
     return true;
 }
@@ -1214,6 +1253,7 @@ void PreviewPanel::ShowPending()
         }
     }
     shown_spread_ = spread;
+    UpdateDoublePageActions();  // Shift+D: as the spread shown allows
     pending_ = Pending();
     OnGeometryChanged();
     OpenAnimation(std::move(kept));

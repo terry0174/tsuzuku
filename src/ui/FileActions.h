@@ -144,6 +144,7 @@ public:
     void SetPreviewMode(bool preview);
     // The page shown; none until it is known (its folder is being listed).
     void SetPreviewPage(const std::optional<VfsNode>& page);
+    const std::optional<VfsNode>& GetPreviewPage() const { return preview_page_; }
     // The frame of the page's animation shown, from 0: the one copied to the
     // clipboard (docs/milestones/M12-animation.md, 介面). Another page starts
     // at the first.

@@ -110,8 +110,10 @@ public:
     // empty space. The caller owns it.
     QMenu* CreateContextMenu(bool on_item);
     // The context menu of the preview mode (docs/milestones/M7-preview-mode.md,
-    // 圖 7). The caller owns it.
-    QMenu* CreatePreviewContextMenu();
+    // 圖 7). The caller owns it. Opened at global_pos over a page beside
+    // another (M13), its file operations and the image information are of
+    // that page while it is open.
+    QMenu* CreatePreviewContextMenu(std::optional<QPoint> global_pos = std::nullopt);
 
     // Applies the settings as they are now (the settings dialog changed
     // them): what changed is applied at once, and they are saved shortly.
@@ -316,6 +318,9 @@ private:
     std::unique_ptr<IFileClipboard> file_clipboard_;
     std::unique_ptr<IFileActionsUi> file_actions_ui_;
     std::unique_ptr<FileActions> file_actions_;
+    // The page a context menu of the preview mode was opened over, beside
+    // another (M13): its file operations and image information, while open.
+    std::optional<int> context_page_;
     std::unique_ptr<TaskScheduler> scheduler_;
     std::unique_ptr<ThumbnailService> thumbnail_service_;
     ErrorCenter errors_;

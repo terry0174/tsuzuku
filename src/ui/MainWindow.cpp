@@ -25,6 +25,7 @@
 #include <QMessageBox>
 #include <QMimeData>
 #include <QMouseEvent>
+#include <QPointer>
 #include <QPushButton>
 #include <QRegularExpression>
 #include <QSignalBlocker>
@@ -39,6 +40,7 @@
 
 #include "core/AppPaths.h"
 #include "core/FileOperations.h"
+#include "core/PagePairing.h"
 #include "core/SettingSteps.h"
 #include "core/Settings.h"
 #include "diagnostics/CrashHandler.h"
@@ -193,6 +195,16 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
         settings_.SetReadingDirection(preview_->GetReadingDirection());
         ScheduleSave();
     });
+    // The double page too (D), as the reading direction: for every book
+    // (docs/milestones/M13-double-page.md).
+    connect(preview_, &PreviewPanel::DoublePageChanged, this, [this] {
+        if (settings_.GetDoublePage() != preview_->IsDoublePage()) {
+            settings_.SetDoublePage(preview_->IsDoublePage());
+            ScheduleSave();
+        }
+        UpdatePreviewStatus();
+    });
+    connect(preview_, &PreviewPanel::SpreadsChanged, this, &MainWindow::UpdatePreviewStatus);
     // And how animations play (docs/milestones/M12-animation.md, 設定).
     connect(preview_, &PreviewPanel::AnimationSettingsChanged, this, [this] {
         const AnimationPlayer& player = preview_->GetAnimation();
@@ -324,7 +336,7 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     connect(preview_, &PreviewPanel::PageFailed, this,
             [this](const LoadError& error) { errors_.Report(error); });
     connect(preview_, &PreviewPanel::ContextMenuRequested, this, [this](const QPoint& global_pos) {
-        const std::unique_ptr<QMenu> menu(CreatePreviewContextMenu());
+        const std::unique_ptr<QMenu> menu(CreatePreviewContextMenu(global_pos));
         menu->exec(global_pos);
     });
     UpdateNavigationActions();
@@ -837,7 +849,11 @@ void MainWindow::CreateMenus()
     // The preview mode's.
     display_mode_menu_ = view_menu->addMenu(tr("&Display Mode"));
     display_mode_menu_->setObjectName(QStringLiteral("menuDisplayMode"));
+    // docs/milestones/M13-double-page.md, 圖 5: the double page and its shift.
     display_mode_menu_->addActions(preview_->GetDisplayModeActions());
+    display_mode_menu_->addSeparator();
+    display_mode_menu_->addAction(preview_->GetAction(KeyAction::ToggleDoublePage));
+    display_mode_menu_->addAction(preview_->GetAction(KeyAction::ShiftPagePairing));
     display_mode_menu_->addSeparator();
     display_mode_menu_->addAction(preview_->GetAction(KeyAction::SwitchDisplayMode));
     // docs/milestones/M11-interpolation.md, 圖 1.
@@ -974,8 +990,9 @@ void MainWindow::CreateToolBar()
     display_mode_button_->setPopupMode(QToolButton::InstantPopup);
     display_mode_button_->setFocusPolicy(Qt::NoFocus);  // the keys stay with the page
     display_mode_button_->setToolTip(WithoutMnemonic(display_mode_menu_->title()));
+    // As the View menu's (docs/milestones/M13-double-page.md, 圖 5).
     auto* modes = new QMenu(display_mode_button_);
-    modes->addActions(preview_->GetDisplayModeActions());
+    modes->addActions(display_mode_menu_->actions());
     display_mode_button_->setMenu(modes);
     preview_only_ << toolbar_->addWidget(display_mode_button_);
     const auto zoom = [this](const char* name, const char* icon, KeyAction preview_action,
@@ -1145,16 +1162,29 @@ void MainWindow::UpdatePreviewStatus()
         page_slider_->setEnabled(count > 1);
         ShowPageNumber(index);
     }
+    // In the double page, the pages of the spread shown, in their order; the
+    // keys' file operations are on the first one (docs/milestones/
+    // M13-double-page.md, 雙頁時的對象).
+    const QList<int> spread = preview_->GetSpreadPages();
     if (!keyboard) {
-        page_name_->SetFullText(preview_->GetPagePath().GetName());
+        if (spread.size() == 2) {
+            page_name_->SetFullText(tr("%1  %2", "the names of the two pages side by side")
+                                        .arg(preview_->GetPages().at(spread.first()).name,
+                                             preview_->GetPages().at(spread.last()).name));
+        } else {
+            page_name_->SetFullText(preview_->GetPagePath().GetName());
+        }
     }
     if (IsPreviewMode()) {
-        file_actions_->SetPreviewPage(index >= 0 ? std::optional(preview_->GetPages().at(index))
-                                                 : std::nullopt);
+        file_actions_->SetPreviewPage(!spread.isEmpty()
+                                          ? std::optional(preview_->GetPages().at(spread.first()))
+                                          : std::nullopt);
     }
     for (const QAction* action : preview_->GetDisplayModeActions()) {
         if (action->isChecked()) {
-            display_mode_button_->setText(WithoutMnemonic(action->text()));
+            const QString mode = WithoutMnemonic(action->text());
+            display_mode_button_->setText(
+                preview_->IsDoublePage() ? tr("%1 · Double Page").arg(mode) : mode);
         }
     }
     // Of the original size; none for a page that failed.
@@ -1198,7 +1228,19 @@ void MainWindow::UpdateAnimationStatus()
 
 void MainWindow::ShowPageNumber(int index)
 {
-    page_number_->setText(tr("Page %1 of %2").arg(index + 1).arg(preview_->GetPageCount()));
+    // In the double page, the pages of the spread holding it: "Pages 4–5 of
+    // 180" (the blank page not counted).
+    const int count = preview_->GetPageCount();
+    if (preview_->IsDoublePage()) {
+        const QList<Spread>& spreads = preview_->GetSpreads();
+        if (const int spread = PagePairing::FindSpread(spreads, index);
+            spread >= 0 && spreads.at(spread).page_count == 2) {
+            const int first = spreads.at(spread).first_page;
+            page_number_->setText(tr("Pages %1–%2 of %3").arg(first + 1).arg(first + 2).arg(count));
+            return;
+        }
+    }
+    page_number_->setText(tr("Page %1 of %2").arg(index + 1).arg(count));
 }
 
 void MainWindow::EndSliderOperation(std::optional<int> position)
@@ -1297,6 +1339,13 @@ void MainWindow::ApplyPreviewSettings()
         scheduler_->GetThreadCount(TaskScheduler::Lane::Decode)));
     preview_->SetAnimationStopWhenTooSlow(settings_.GetPreviewAnimationStopWhenTooSlow());
     preview_->SetReadingDirection(settings_.GetReadingDirection());
+    // docs/milestones/M13-double-page.md: the rules first, then on or off.
+    preview_->SetPairingOptions(PairingOptions{
+        .first_page_single = settings_.GetDoublePageFirstPageSingle(),
+        .wide_page_single = settings_.GetDoublePageWidePageSingle(),
+        .animation_single =
+            settings_.GetPreviewAnimationDoublePage() == DoublePageAnimation::Single});
+    preview_->SetDoublePage(settings_.GetDoublePage());
     preview_->SetAtLastPage(settings_.GetAtLastPage());
     preview_->SetWheelZooms(settings_.GetPreviewWheelZooms());
     preview_->SetClickToTurn(settings_.GetPreviewClickToTurn());
@@ -1594,9 +1643,13 @@ void MainWindow::RecordPage()
     if (!IsPreviewMode() || preview_->IsLoading() || index < 0) {
         return;
     }
-    const VfsPath page = preview_->GetPagePath();
+    // In the double page, the first page of the spread (docs/milestones/
+    // M13-double-page.md, 雙頁時的對象).
+    const QList<int> spread = preview_->GetSpreadPages();
+    const int first = spread.isEmpty() ? index : spread.first();
+    const VfsPath page = preview_->GetPages().at(first).path;
     if (const std::optional<VfsPath> folder = page.GetParent()) {
-        history_.Update(*folder, page.GetName(), index, preview_->GetPageCount());
+        history_.Update(*folder, page.GetName(), first, preview_->GetPageCount());
     }
 }
 
@@ -1613,8 +1666,13 @@ std::optional<VfsNode> MainWindow::GetCurrentImage() const
         return current != nullptr && current->kind == NodeKind::Image ? std::optional(*current)
                                                                       : std::nullopt;
     }
-    if (const int index = preview_->GetPageIndex(); index >= 0) {
-        return preview_->GetPages().at(index);
+    // The page a context menu is open over; in the double page, the first
+    // page of the spread (docs/milestones/M13-double-page.md, 雙頁時的對象).
+    if (context_page_ && *context_page_ < preview_->GetPageCount()) {
+        return preview_->GetPages().at(*context_page_);
+    }
+    if (const QList<int> spread = preview_->GetSpreadPages(); !spread.isEmpty()) {
+        return preview_->GetPages().at(spread.first());
     }
     const VfsPath page = preview_->GetPagePath();
     if (page.host.isEmpty()) {
@@ -1832,9 +1890,29 @@ QMenu* MainWindow::CreateContextMenu(bool on_item)
     return menu;
 }
 
-QMenu* MainWindow::CreatePreviewContextMenu()
+QMenu* MainWindow::CreatePreviewContextMenu(std::optional<QPoint> global_pos)
 {
     auto* menu = new QMenu(this);
+    // Over a page beside another, the file operations and the image
+    // information are of that page while the menu is open (docs/milestones/
+    // M13-double-page.md, 雙頁時的對象).
+    if (global_pos && preview_->GetGeometry().GetSlotCount() == 2) {
+        const int page = preview_->GetPageAt(preview_->viewport()->mapFromGlobal(*global_pos));
+        if (page >= 0) {
+            context_page_ = page;
+            file_actions_->SetPreviewPage(preview_->GetPages().at(page));
+            UpdateImageInfo();
+            // Not once the window is being destroyed (the views first).
+            connect(menu, &QObject::destroyed, this, [this, preview = QPointer(preview_)] {
+                if (preview.isNull()) {
+                    return;
+                }
+                context_page_.reset();
+                UpdatePreviewStatus();  // back on the page shown
+                UpdateImageInfo();
+            });
+        }
+    }
     menu->addAction(preview_->GetAction(KeyAction::NextImage));
     menu->addAction(preview_->GetAction(KeyAction::PreviousImage));
     menu->addSeparator();

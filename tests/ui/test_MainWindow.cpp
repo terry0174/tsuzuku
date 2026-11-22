@@ -216,6 +216,13 @@ private slots:
     void displayModeMenu_followsAndSetsTheDisplayMode();
     void previewContextMenu_hasTheViewingItems();
     void previewContextMenu_animation_hasPlayOrPause();
+
+    // The double page (M13).
+    void doublePage_statusBar_showsTheSpreadsPagesAndNames();
+    void doublePage_keyD_turnsItOnAndSavesTheSetting();
+    void doublePage_displayModeMenu_hasTheDoublePageAndTheShift();
+    void doublePage_history_recordsTheFirstPageOfTheSpread();
+    void doublePage_contextMenu_onThePageClicked();
     void animation_page_showsItsControlsInTheBars();
     void fullScreen_toggled_comesBackToTheWindowAsItWas();
     void fullScreen_escapeInThePreviewMode_leavesFullScreenFirst();
@@ -335,6 +342,17 @@ private:
     // An animation (qt/animation.gif: five frames) as 001.gif and a still
     // image as 002.png, in folder.
     static void CreateAnimation(const QString& folder);
+    // Upright images (30×40) of names in folder: the double page pairs them
+    // (CreateImages()'s are wide, shown alone).
+    static void CreateUprightImages(const QString& folder, const QStringList& names)
+    {
+        QVERIFY(QDir().mkpath(folder));
+        QImage image(30, 40, QImage::Format_RGB32);
+        image.fill(Qt::darkCyan);
+        for (const QString& name : names) {
+            QVERIFY(image.save(folder + u'/' + name, "PNG"));
+        }
+    }
     static PreviewPanel* Preview(MainWindow& window) { return window.findChild<PreviewPanel*>(); }
     static QToolButton* PageNumber(MainWindow& window)
     {
@@ -641,7 +659,9 @@ void TestMainWindow::toolBar_displayModeButton_showsAndSetsTheMode()
     auto* button = window.findChild<QToolButton*>(QStringLiteral("displayModeButton"));
     QCOMPARE(button->text(), QStringLiteral("Fit Window"));
     QCOMPARE(button->popupMode(), QToolButton::InstantPopup);
-    QCOMPARE(button->menu()->actions(), Preview(window)->GetDisplayModeActions());
+    // As the View menu's (M13, docs/milestones/M13-double-page.md, 圖 5).
+    QCOMPARE(button->menu()->actions(),
+             window.findChild<QMenu*>(QStringLiteral("menuDisplayMode"))->actions());
     button->menu()->actions().at(1)->trigger();
     QCOMPARE(Preview(window)->GetDisplayMode(), DisplayMode::FitWidth);
     QCOMPARE(button->text(), QStringLiteral("Fit Width"));
@@ -2539,10 +2559,12 @@ void TestMainWindow::menus_previewMode_showItsItemsOnly()
              (QStringList{"actionInterpolation0", "actionInterpolation1", "actionInterpolation2",
                           "actionInterpolation3", "actionInterpolation4",
                           "action_preview_mode_switch_interpolation"}));
-    QCOMPARE(
-        ShownItems(Menu(window, "menuDisplayMode")),
-        (QStringList{"action_preview_mode_zoom_original", "actionFitWidth", "actionFitHeight",
-                     "action_preview_mode_zoom_fit", "action_preview_mode_switch_display_mode"}));
+    // With the double page and its shift since M13.
+    QCOMPARE(ShownItems(Menu(window, "menuDisplayMode")),
+             (QStringList{"action_preview_mode_zoom_original", "actionFitWidth", "actionFitHeight",
+                          "action_preview_mode_zoom_fit", "action_preview_mode_toggle_double_page",
+                          "action_preview_mode_shift_page_pairing",
+                          "action_preview_mode_switch_display_mode"}));
     QCOMPARE(ShownItems(Menu(window, "menuReadingDirection")),
              (QStringList{"actionRightToLeft", "actionLeftToRight"}));
     QCOMPARE(
@@ -4322,6 +4344,115 @@ void TestMainWindow::crashHandler_replacedAsTheWindowGetsTheFocus_isPutBack()
     QVERIFY2(replaced_by.isEmpty(), qPrintable(replaced_by));
 }
 #endif
+
+void TestMainWindow::doublePage_statusBar_showsTheSpreadsPagesAndNames()
+{
+    // docs/milestones/M13-double-page.md, 圖 1: "Pages 2–3 of 5" and both
+    // names; the cover alone.
+    const QString album = Data(QStringLiteral("雙頁"));
+    CreateUprightImages(
+        album, {QStringLiteral("001.png"), QStringLiteral("002.png"), QStringLiteral("003.png"),
+                QStringLiteral("004.png"), QStringLiteral("005.png")});
+    settings_->SetDoublePage(true);
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    const auto* name = window.findChild<ElidedLabel*>(QStringLiteral("pageNameLabel"));
+    EnterPreviewIn(window, album, 1);  // 002.png, beside 003.png
+    QVERIFY(Preview(window)->IsDoublePage());
+    QCOMPARE(PageNumber(window)->text(), QString::fromUtf8("Pages 2–3 of 5"));
+    QCOMPARE(name->GetFullText(), QStringLiteral("002.png  003.png"));
+    QTest::keyClick(Preview(window), Qt::Key_PageDown);
+    QTRY_COMPARE(PageNumber(window)->text(), QString::fromUtf8("Pages 4–5 of 5"));
+    QTest::keyClick(Preview(window), Qt::Key_Home);
+    QTRY_COMPARE(PageNumber(window)->text(), QStringLiteral("Page 1 of 5"));
+    QCOMPARE(name->GetFullText(), QStringLiteral("001.png"));
+}
+
+void TestMainWindow::doublePage_keyD_turnsItOnAndSavesTheSetting()
+{
+    const QString album = Data(QStringLiteral("雙頁"));
+    CreateUprightImages(
+        album, {QStringLiteral("001.png"), QStringLiteral("002.png"), QStringLiteral("003.png")});
+    MainWindow window(*settings_, paths_);
+    EnterPreviewIn(window, album, 1);
+    QVERIFY(!Preview(window)->IsDoublePage());
+    QTest::keyClick(Preview(window), Qt::Key_D);
+    QVERIFY(Preview(window)->IsDoublePage());
+    QVERIFY(settings_->GetDoublePage());
+    QVERIFY(Action(window, "action_preview_mode_toggle_double_page")->isChecked());
+    const auto* button = window.findChild<QToolButton*>(QStringLiteral("displayModeButton"));
+    QCOMPARE(button->text(), QString::fromUtf8("Fit Window · Double Page"));
+    QTest::keyClick(Preview(window), Qt::Key_D);
+    QVERIFY(!Preview(window)->IsDoublePage());
+    QVERIFY(!settings_->GetDoublePage());
+    QCOMPARE(button->text(), QStringLiteral("Fit Window"));
+}
+
+void TestMainWindow::doublePage_displayModeMenu_hasTheDoublePageAndTheShift()
+{
+    // 圖 5: the four display modes, the double page and the shift, then
+    // Switch Display Mode. The shift only in the double page, not on the
+    // cover.
+    const QString album = Data(QStringLiteral("雙頁"));
+    CreateUprightImages(
+        album, {QStringLiteral("001.png"), QStringLiteral("002.png"), QStringLiteral("003.png")});
+    MainWindow window(*settings_, paths_);
+    const QList<QAction*> actions =
+        window.findChild<QMenu*>(QStringLiteral("menuDisplayMode"))->actions();
+    QAction* double_page = Action(window, "action_preview_mode_toggle_double_page");
+    QAction* shift = Action(window, "action_preview_mode_shift_page_pairing");
+    QCOMPARE(actions.size(), 9);
+    QVERIFY(actions.at(4)->isSeparator());
+    QCOMPARE(actions.at(5), double_page);
+    QCOMPARE(actions.at(6), shift);
+    QVERIFY(actions.at(7)->isSeparator());
+    QCOMPARE(actions.at(8), Action(window, "action_preview_mode_switch_display_mode"));
+    QVERIFY(double_page->isCheckable());
+
+    EnterPreviewIn(window, album, 1);
+    QVERIFY(!shift->isEnabled());  // the single page
+    QSignalSpy shown(Preview(window), &PreviewPanel::PageShown);
+    double_page->trigger();
+    QVERIFY(shown.wait());
+    QVERIFY(shift->isEnabled());  // beside 003.png
+    QTest::keyClick(Preview(window), Qt::Key_Home);
+    QTRY_VERIFY(!shift->isEnabled());  // the cover, alone
+}
+
+void TestMainWindow::doublePage_history_recordsTheFirstPageOfTheSpread()
+{
+    const QString album = Data(QStringLiteral("雙頁"));
+    CreateUprightImages(
+        album, {QStringLiteral("001.png"), QStringLiteral("002.png"), QStringLiteral("003.png")});
+    settings_->SetDoublePage(true);
+    MainWindow window(*settings_, paths_);
+    EnterPreviewIn(window, album, 2);  // 003.png, beside 002.png
+    QTRY_COMPARE(window.GetReadingHistory().GetEntries().size(), 1);
+    const ReadingHistory::Entry& entry = window.GetReadingHistory().GetEntries().first();
+    QCOMPARE(entry.page_name, QStringLiteral("002.png"));
+    QCOMPARE(entry.page_index, 1);
+}
+
+void TestMainWindow::doublePage_contextMenu_onThePageClicked()
+{
+    // The keys' file operations on the first page of the spread; the context
+    // menu's on the page clicked, while it is open.
+    const QString album = Data(QStringLiteral("雙頁"));
+    CreateUprightImages(
+        album, {QStringLiteral("001.png"), QStringLiteral("002.png"), QStringLiteral("003.png")});
+    settings_->SetDoublePage(true);
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterPreviewIn(window, album, 1);  // 002.png on the right, 003.png on the left
+    QCOMPARE(window.GetFileActions().GetPreviewPage()->name, QStringLiteral("002.png"));
+    QWidget* view = Preview(window)->viewport();
+    const QPoint left = view->mapToGlobal(QPoint(view->width() / 4, view->height() / 2));
+    {
+        const std::unique_ptr<QMenu> menu(window.CreatePreviewContextMenu(left));
+        QCOMPARE(window.GetFileActions().GetPreviewPage()->name, QStringLiteral("003.png"));
+    }
+    QCOMPARE(window.GetFileActions().GetPreviewPage()->name, QStringLiteral("002.png"));
+}
 
 }  // namespace tsuzuku
 
