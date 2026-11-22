@@ -102,6 +102,14 @@ QByteArray CutInImageData(const QByteArray& jpeg)
 
 }  // namespace
 
+QByteArray JpegOf(const QImage& upright, int orientation)
+{
+    const QByteArray jpeg = Compress(
+        StoredForOrientation(upright, orientation).convertToFormat(QImage::Format_RGB32), {});
+    return orientation == 1 || jpeg.isEmpty() ? jpeg
+                                              : WithExif(jpeg, ExifWithOrientation(orientation));
+}
+
 bool AddJpegCases(Generator& generator)
 {
     const QImage rgb = MakePattern(PatternKind::Rgb);

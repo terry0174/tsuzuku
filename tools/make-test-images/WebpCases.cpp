@@ -293,6 +293,15 @@ QByteArray LargeWebp(QSize size, int count)
 
 }  // namespace
 
+QByteArray LoopingWebp(QSize canvas, const QList<QImage>& frames, int duration_ms)
+{
+    QList<WebpFrame> webp_frames;
+    for (const QImage& frame : frames) {
+        webp_frames.append({frame, QPoint(0, 0), duration_ms, false, false});
+    }
+    return AnimatedWebp(canvas, webp_frames, 0, 0xFFFFFFFF);
+}
+
 bool WriteWebpAnimations(const QString& folder, bool measure, QString* error)
 {
     const QDir dir(folder);

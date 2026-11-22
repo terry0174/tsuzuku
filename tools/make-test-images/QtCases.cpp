@@ -473,6 +473,16 @@ QByteArray CounterGif(QSize size, int count, int delay_cs, std::optional<int> lo
 
 }  // namespace
 
+QByteArray LoopingGif(QSize screen, const QList<QImage>& frames,
+                      const std::array<QColor, 4>& palette, int delay_cs)
+{
+    QList<GifFrame> gif_frames;
+    for (const QImage& frame : frames) {
+        gif_frames.append({frame, QPoint(0, 0), delay_cs, 1});
+    }
+    return AnimatedGif(screen, gif_frames, palette, 0);
+}
+
 bool WriteGifAnimations(const QString& folder, bool measure, QString* error)
 {
     const QDir dir(folder);

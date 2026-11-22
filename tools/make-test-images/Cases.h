@@ -1,7 +1,13 @@
 #pragma once
 
 #include <QByteArray>
+#include <QColor>
+#include <QImage>
+#include <QList>
+#include <QSize>
 #include <QString>
+
+#include <array>
 
 namespace tsuzuku::test_images {
 
@@ -23,6 +29,21 @@ bool AddOtherCases(Generator& generator);
 bool WriteGifAnimations(const QString& folder, bool measure, QString* error);
 bool WriteWebpAnimations(const QString& folder, bool measure, QString* error);
 bool WriteJxlAnimations(const QString& folder, QString* error);
+
+// The double page's acceptance data (docs/milestones/M13-double-page.md,
+// 驗收清單), written into folder by main() (--double-page): 21 pages; false
+// on failure, with why in error.
+bool WriteDoublePage(const QString& folder, QString* error);
+
+// The encoders it uses. A JPEG of upright (Format_RGB32), stored turned for
+// an EXIF orientation, written with it unless 1; empty when it cannot be
+// encoded. An animated GIF of frames in the colours of palette only (one of
+// them transparent), each shown delay_cs hundredths of a second, looping. An
+// animated WebP of lossless frames, each shown duration_ms, looping.
+QByteArray JpegOf(const QImage& upright, int orientation);
+QByteArray LoopingGif(QSize screen, const QList<QImage>& frames,
+                      const std::array<QColor, 4>& palette, int delay_cs);
+QByteArray LoopingWebp(QSize canvas, const QList<QImage>& frames, int duration_ms);
 
 // Writes bytes to path; false, with why in error, when it cannot.
 bool WriteFileTo(const QString& path, const QByteArray& bytes, QString* error);

@@ -6,13 +6,15 @@
 //   tsuzuku-make-test-images <tests/images folder> [--avifenc <avifenc>]
 //   tsuzuku-make-test-images --animations <folder>
 //   tsuzuku-make-test-images --measure-animations <folder>
+//   tsuzuku-make-test-images --double-page <folder>
 //
 // The AVIF images need libavif's avifenc (the project's libavif only decodes):
 // without --avifenc, the AVIF files already in the folder are kept.
 //
 // --animations writes the animations of the acceptance data of M12 (docs/
 // milestones/M12-animation.md, 驗收清單; scripts/make-test-folders.ps1 calls
-// it), --measure-animations those to time decoding with.
+// it), --measure-animations those to time decoding with; --double-page the
+// pages of the acceptance data of M13 (docs/milestones/M13-double-page.md).
 
 #include <QCoreApplication>
 #include <QDir>
@@ -45,6 +47,18 @@ int main(int argc, char* argv[])
         err << "Failed: " << error << '\n';
         return 1;
     }
+    if (arguments.size() == 2 && arguments.first() == QLatin1String("--double-page")) {
+        const QString folder = QDir(arguments.at(1)).absolutePath();
+        QString error;
+        if (!QDir().mkpath(folder)) {
+            error = QStringLiteral("cannot create %1").arg(folder);
+        } else if (WriteDoublePage(folder, &error)) {
+            QTextStream(stdout) << "Pages written to " << QDir::toNativeSeparators(folder) << '\n';
+            return 0;
+        }
+        err << "Failed: " << error << '\n';
+        return 1;
+    }
     QString avifenc;
     const qsizetype option = arguments.indexOf(QStringLiteral("--avifenc"));
     if (option >= 0 && option + 1 < arguments.size()) {
@@ -54,7 +68,8 @@ int main(int argc, char* argv[])
     if (arguments.size() != 1) {
         err << "Usage: tsuzuku-make-test-images <tests/images folder> [--avifenc <avifenc>]\n"
                "       tsuzuku-make-test-images --animations <folder>\n"
-               "       tsuzuku-make-test-images --measure-animations <folder>\n";
+               "       tsuzuku-make-test-images --measure-animations <folder>\n"
+               "       tsuzuku-make-test-images --double-page <folder>\n";
         return 2;
     }
 

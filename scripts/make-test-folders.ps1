@@ -3,7 +3,8 @@
 Creates the test folders for the acceptance of M3 (docs/milestones/M3-file-browsing.md),
 M5 (docs/milestones/M5-thumbnails.md), M7 (docs/milestones/M7-preview-mode.md), M9
 (docs/milestones/M9-zip-cbz.md), M10 (docs/milestones/M10-progress-diagnostics.md),
-M11 (docs/milestones/M11-interpolation.md) and M12 (docs/milestones/M12-animation.md).
+M11 (docs/milestones/M11-interpolation.md), M12 (docs/milestones/M12-animation.md)
+and M13 (docs/milestones/M13-double-page.md).
 
 .DESCRIPTION
 Creates, under -Path (default: %TEMP%\tsuzuku-test):
@@ -45,6 +46,14 @@ Creates, under -Path (default: %TEMP%\tsuzuku-test):
                 08 counter.jxl, 09 sequence.avif (of the test images),
                 10 large.webp (1920 x 1080, 300 frames of 33 ms) and
                 11 truncated.gif
+  double-page   21 pages for the double page (M13), written by the test image
+                tool: 001.jpg the cover, 006.jpg a spread, 009.jpg narrower,
+                013.jpg an advertisement put in, 017.jpg stored turned with
+                its EXIF orientation, 018.gif and 019.webp animations. The
+                pages that face each other share a circle across the middle,
+                whole only when they are paired so: from 013 on, only once a
+                blank page goes before it (Shift+D)
+  double-page.zip  the same pages in an archive
   delete        001.jpg to 003.jpg, to delete and put back in the preview mode
   archive-volumes  第01卷.zip (6 pages), 第02卷 (a folder, 5) and 第03卷.zip (4),
                 labelled volume-page; between the first two, an archive
@@ -867,6 +876,18 @@ if ($LASTEXITCODE -ne 0) {
 New-Page (Join-Path $folder '02 still.jpg') 2 'still'
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot '..\tests\images\avif\sequence.avif') `
     -Destination (Join-Path $folder '09 sequence.avif')
+
+# double-page (M13): the pages of the double page, written by the test image
+# tool (built above); double-page.zip has the same pages, next to the folder
+# (Ctrl+Right goes from one to the other).
+Write-Host 'Writing double-page'
+$folder = New-Folder 'double-page'
+& $tool --double-page $folder | Out-Null
+if ($LASTEXITCODE -ne 0) {
+    throw "tsuzuku-make-test-images could not write the double page (exit code $LASTEXITCODE)"
+}
+Write-Zip (Join-Path $Path 'double-page.zip') @(Get-ChildItem -LiteralPath $folder -File |
+    Sort-Object Name | ForEach-Object { New-ZipItem $_.Name -File $_.FullName })
 
 # delete: three pages to delete and put back in the preview mode (M7).
 $folder = New-Folder 'delete'

@@ -3,6 +3,7 @@
 qt_add_executable(tsuzuku-make-test-images
     AvifCases.cpp
     Cases.h
+    DoublePage.cpp
     Generator.cpp
     Generator.h
     JpegCases.cpp
