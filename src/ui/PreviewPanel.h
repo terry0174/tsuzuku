@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <array>
 #include <map>
+#include <memory>
 #include <optional>
 
 #include "core/AtLastPage.h"
@@ -270,23 +271,34 @@ public:
     QRect GetScaledPart(int slot = 0) const { return shown_[ClampedSlot(slot)].scaled_part; }
     const PageGeometry& GetGeometry() const { return geometry_; }
 
-    // The animation of the page shown (docs/milestones/M12-animation.md):
-    // the main window follows its player for the controls, and sets its
-    // autoplay, looping and speed.
-    AnimationPlayer& GetAnimation() { return player_; }
-    const AnimationPlayer& GetAnimation() const { return player_; }
-    // Whether the page shown is an animation, playing or not.
-    bool IsAnimated() const { return player_.IsOpen(); }
+    // The animations of the pages shown (docs/milestones/M12-animation.md;
+    // the double page's two, M13-double-page.md, 雙頁時的動畫): a player for
+    // each slot, which the main window follows for the controls.
+    // GetAnimation() without a slot: the first page's that is one (the lower
+    // page number), slot 0's when none is.
+    AnimationPlayer& GetAnimation() { return *players_[GetFirstAnimationSlot()]; }
+    const AnimationPlayer& GetAnimation() const { return *players_[GetFirstAnimationSlot()]; }
+    AnimationPlayer& GetAnimation(int slot) { return *players_[ClampedSlot(slot)]; }
+    const AnimationPlayer& GetAnimation(int slot) const { return *players_[ClampedSlot(slot)]; }
+    // Those open, in the order of the pages.
+    QList<const AnimationPlayer*> GetAnimations() const;
+    // Whether a page shown is an animation, playing or not.
+    bool IsAnimated() const;
+    // Whether one plays, or waits to: P pauses then.
+    bool IsAnimationPlaying() const;
     // As the settings have them: the menus follow, and nothing is said.
     void SetAnimationAutoplay(bool autoplay);
     void SetAnimationLoop(bool loop);
     void SetAnimationSpeed(double speed);
+    bool GetAnimationAutoplay() const { return animation_autoplay_; }
+    bool GetAnimationLoop() const { return animation_loop_; }
+    double GetAnimationSpeed() const { return animation_speed_; }
     // Frames decoded at once when each can be (animation_frames_at_once, as
     // AnimationPlayer::FramesAtOnceFor() works it out).
-    void SetAnimationFramesAtOnce(int count) { player_.SetFramesAtOnce(count); }
+    void SetAnimationFramesAtOnce(int count);
     // Whether an animation too slow to decode does not play by itself, with
     // a notice (animation_too_slow).
-    void SetAnimationStopWhenTooSlow(bool stop) { player_.SetStopWhenTooSlow(stop); }
+    void SetAnimationStopWhenTooSlow(bool stop);
     // P, the period and the comma: play or pause, a frame on or back (a
     // toast says which).
     void ToggleAnimation();
@@ -294,10 +306,10 @@ public:
     void PreviousAnimationFrame();
     // ] and [: a speed faster or slower, which a toast says.
     void ChangeAnimationSpeed(int steps);
-    // How the frames are prepared for the page as it is shown now: scaled
-    // beforehand as the page is (M11), but as decoded when enlarged beyond
-    // the view.
-    FrameTarget GetFrameTarget() const;
+    // How the frames are prepared for the page in slot as it is shown now:
+    // scaled beforehand as the page is (M11), but as decoded when enlarged
+    // beyond the view.
+    FrameTarget GetFrameTarget(int slot = 0) const;
     // Whether the loading indicator shows (tests).
     bool IsBufferingIndicatorShown() const;
 
@@ -495,9 +507,10 @@ private:
     void DrawWholeImage(QPainter& painter, const QRectF& target, int turns, int slot) const;
     // image turned by turns, stretched into target.
     static void DrawTurned(QPainter& painter, const QRectF& target, int turns, const QImage& image);
-    // The frame of the animation shown, prepared for target: 1:1 when for the
-    // page as shown, else stretched (and turned) until the next one is.
-    void DrawFrame(QPainter& painter, const PreparedFrame& frame, const FrameTarget& target) const;
+    // The frame of the animation in slot, prepared for target: 1:1 when for
+    // the page as shown, else stretched (and turned) until the next one is.
+    void DrawFrame(QPainter& painter, const PreparedFrame& frame, const FrameTarget& target,
+                   int slot) const;
     // The animation of the page shown: played, with its frames from the
     // page cache if kept; or stopped, its frames kept in the cache.
     void OpenAnimation(std::optional<KeptFrames> kept);
@@ -508,6 +521,10 @@ private:
     // kept (those not loaded yet as large as the page shown).
     void UpdateAnimationRoom();
     qint64 GetAnimationRoom() const;
+    // What the frames of the animations take.
+    qint64 GetAnimationBytes() const;
+    // The first slot with an animation open; 0 when none is.
+    int GetFirstAnimationSlot() const;
     // The window minimized: the animation pauses, and plays on once restored.
     void OnWindowStateChanged();
     // The error placeholder (docs/milestones/M7-preview-mode.md, 圖 5): in
@@ -609,10 +626,14 @@ private:
     QTimer preload_delay_;             // the viewport or the display mode changed
     QTimer rescale_delay_;             // the viewport changed (M7-R1)
     DebugOverlay* overlay_ = nullptr;  // over the viewport, in its top left corner
-    AnimationPlayer player_;
+    std::array<std::unique_ptr<AnimationPlayer>, PageLoader::kSlots> players_;
+    // How they play, as the settings have it.
+    bool animation_autoplay_ = true;
+    bool animation_loop_ = true;
+    double animation_speed_ = 1.0;
     BufferingIndicator* indicator_ = nullptr;  // over the viewport, bottom left
     QWidget* watched_window_ = nullptr;        // its state changes: minimized
-    bool paused_minimized_ = false;
+    std::array<bool, PageLoader::kSlots> paused_minimized_{};
     bool overlay_visible_ = false;
     ThumbnailService* thumbnail_service_ = nullptr;
     // The turn: timed until the page loaded for it (turn_path_, empty until

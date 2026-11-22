@@ -82,7 +82,6 @@ PreviewPanel::PreviewPanel(ContentNavigator& navigator, const ImageLoader& loade
     : QAbstractScrollArea(parent),
       navigator_(navigator),
       loader_(loader, scheduler),
-      player_(loader, scheduler),
       scanner_(loader, scheduler)
 {
     connect(&scanner_, &PageSizeScanner::ShapesRead, this, &PreviewPanel::OnShapesRead);
@@ -123,38 +122,46 @@ PreviewPanel::PreviewPanel(ContentNavigator& navigator, const ImageLoader& loade
     overlay_ = new DebugOverlay(viewport());  // over the error placeholder
     overlay_->hide();
     indicator_ = new BufferingIndicator(viewport());
-    connect(&player_, &AnimationPlayer::FrameChanged, this, &PreviewPanel::OnAnimationFrameChanged);
-    connect(&player_, &AnimationPlayer::StateChanged, this, [this] {
-        UpdateAnimationActions();
-        UpdateDebugOverlay();
-        emit AnimationChanged();
-    });
-    connect(&player_, &AnimationPlayer::IndicatorChanged, this,
-            [this] { indicator_->SetShown(player_.IsIndicatorShown()); });
-    // Not played by itself (docs/milestones/M12-animation.md, 解碼跟不上時).
-    connect(&player_, &AnimationPlayer::TooSlowToPlay, this,
-            [this](double needed_per_second, double decoded_per_second) {
-                const QString needed = QString::number(needed_per_second, 'f', 0);
-                const QString decoded = QString::number(decoded_per_second, 'f', 0);
-                const QAction* play = GetAction(KeyAction::ToggleAnimation);  // its key, if any
-                const QKeySequence key = play != nullptr ? play->shortcut() : QKeySequence();
-                ShowNotice(key.isEmpty()
-                               ? tr("Decoding cannot keep up with this animation (%1 frames a "
-                                    "second needed, about %2 decoded), so it does not play by "
-                                    "itself.")
-                                     .arg(needed, decoded)
-                               : tr("Decoding cannot keep up with this animation (%1 frames a "
-                                    "second needed, about %2 decoded), so it does not play by "
-                                    "itself. Press %3 to play it.")
-                                     .arg(needed, decoded, key.toString(QKeySequence::NativeText)),
-                           false);
-            });
-    // The frames playing count with the pages (docs/milestones/
-    // M12-animation.md, 記憶體與快取).
-    connect(&player_, &AnimationPlayer::BytesChanged, this, [this] {
-        cache_.SetReserved(player_.GetBytes());
-        UpdateDebugOverlay();
-    });
+    for (auto& player : players_) {
+        player = std::make_unique<AnimationPlayer>(loader, scheduler);
+        connect(player.get(), &AnimationPlayer::FrameChanged, this,
+                &PreviewPanel::OnAnimationFrameChanged);
+        connect(player.get(), &AnimationPlayer::StateChanged, this, [this] {
+            UpdateAnimationActions();
+            UpdateDebugOverlay();
+            emit AnimationChanged();
+        });
+        connect(player.get(), &AnimationPlayer::IndicatorChanged, this, [this] {
+            indicator_->SetShown(
+                std::any_of(players_.cbegin(), players_.cend(),
+                            [](const auto& each) { return each->IsIndicatorShown(); }));
+        });
+        // Not played by itself (docs/milestones/M12-animation.md, 解碼跟不上時).
+        connect(player.get(), &AnimationPlayer::TooSlowToPlay, this,
+                [this](double needed_per_second, double decoded_per_second) {
+                    const QString needed = QString::number(needed_per_second, 'f', 0);
+                    const QString decoded = QString::number(decoded_per_second, 'f', 0);
+                    const QAction* play = GetAction(KeyAction::ToggleAnimation);  // its key, if any
+                    const QKeySequence key = play != nullptr ? play->shortcut() : QKeySequence();
+                    ShowNotice(
+                        key.isEmpty()
+                            ? tr("Decoding cannot keep up with this animation (%1 frames a "
+                                 "second needed, about %2 decoded), so it does not play by "
+                                 "itself.")
+                                  .arg(needed, decoded)
+                            : tr("Decoding cannot keep up with this animation (%1 frames a "
+                                 "second needed, about %2 decoded), so it does not play by "
+                                 "itself. Press %3 to play it.")
+                                  .arg(needed, decoded, key.toString(QKeySequence::NativeText)),
+                        false);
+                });
+        // The frames playing count with the pages (docs/milestones/
+        // M12-animation.md, 記憶體與快取).
+        connect(player.get(), &AnimationPlayer::BytesChanged, this, [this] {
+            cache_.SetReserved(GetAnimationBytes());
+            UpdateDebugOverlay();
+        });
+    }
 
     directions_ = new QActionGroup(this);
     const auto direction = [this](ReadingDirection reading_direction, const char* name,
@@ -307,56 +314,114 @@ QList<QAction*> PreviewPanel::GetAnimationSpeedActions() const
     return animation_speeds_ != nullptr ? animation_speeds_->actions() : QList<QAction*>();
 }
 
+int PreviewPanel::GetFirstAnimationSlot() const
+{
+    for (int slot = 0; slot < PageLoader::kSlots; ++slot) {
+        if (players_[slot]->IsOpen()) {
+            return slot;
+        }
+    }
+    return 0;
+}
+
+QList<const AnimationPlayer*> PreviewPanel::GetAnimations() const
+{
+    QList<const AnimationPlayer*> open;
+    for (const auto& player : players_) {
+        if (player->IsOpen()) {
+            open.append(player.get());
+        }
+    }
+    return open;
+}
+
+bool PreviewPanel::IsAnimated() const
+{
+    return std::any_of(players_.cbegin(), players_.cend(),
+                       [](const auto& player) { return player->IsOpen(); });
+}
+
+bool PreviewPanel::IsAnimationPlaying() const
+{
+    return std::any_of(players_.cbegin(), players_.cend(),
+                       [](const auto& player) { return player->IsPlaying(); });
+}
+
 void PreviewPanel::SetAnimationAutoplay(bool autoplay)
 {
-    player_.SetAutoplay(autoplay);
+    animation_autoplay_ = autoplay;
+    for (const auto& player : players_) {
+        player->SetAutoplay(autoplay);
+    }
     UpdateAnimationActions();
 }
 
 void PreviewPanel::SetAnimationLoop(bool loop)
 {
-    player_.SetLoop(loop);
+    animation_loop_ = loop;
+    for (const auto& player : players_) {
+        player->SetLoop(loop);
+    }
     UpdateAnimationActions();
 }
 
 void PreviewPanel::SetAnimationSpeed(double speed)
 {
-    player_.SetSpeed(speed);
+    for (const auto& player : players_) {
+        player->SetSpeed(speed);
+    }
+    animation_speed_ = players_[0]->GetSpeed();  // as the player takes it
     UpdateAnimationActions();
     emit AnimationChanged();  // the speed in the status bar
+}
+
+void PreviewPanel::SetAnimationFramesAtOnce(int count)
+{
+    for (const auto& player : players_) {
+        player->SetFramesAtOnce(count);
+    }
+}
+
+void PreviewPanel::SetAnimationStopWhenTooSlow(bool stop)
+{
+    for (const auto& player : players_) {
+        player->SetStopWhenTooSlow(stop);
+    }
 }
 
 void PreviewPanel::ToggleAnimation()
 {
     stepped_ = false;  // playing: no frame is said
-    player_.TogglePlay();
+    GetAnimation().TogglePlay();
 }
 
 void PreviewPanel::NextAnimationFrame()
 {
-    if (player_.IsOpen() && player_.GetFrameCount() > 1) {
+    AnimationPlayer& player = GetAnimation();
+    if (player.IsOpen() && player.GetFrameCount() > 1) {
         stepped_ = true;  // said once shown (it may be decoded first)
-        player_.NextFrame();
+        player.NextFrame();
     }
 }
 
 void PreviewPanel::PreviousAnimationFrame()
 {
-    if (player_.IsOpen() && player_.GetFrameCount() > 1) {
+    AnimationPlayer& player = GetAnimation();
+    if (player.IsOpen() && player.GetFrameCount() > 1) {
         stepped_ = true;
-        player_.PreviousFrame();
+        player.PreviousFrame();
     }
 }
 
 void PreviewPanel::ChangeAnimationSpeed(int steps)
 {
-    ChooseAnimationSpeed(StepAnimationSpeed(player_.GetSpeed(), steps));
+    ChooseAnimationSpeed(StepAnimationSpeed(animation_speed_, steps));
 }
 
 void PreviewPanel::ChooseAnimationSpeed(double speed)
 {
     SetAnimationSpeed(speed);
-    ShowNotice(tr("Playback speed: %1").arg(AnimationSpeedText(player_.GetSpeed())), false);
+    ShowNotice(tr("Playback speed: %1").arg(AnimationSpeedText(animation_speed_)), false);
     emit AnimationSettingsChanged();
 }
 
@@ -366,20 +431,20 @@ void PreviewPanel::OnAnimationFrameChanged()
     UpdateDebugOverlay();
     if (stepped_) {
         stepped_ = false;
-        ShowNotice(
-            tr("Frame: %1 / %2").arg(player_.GetFrameIndex() + 1).arg(player_.GetFrameCount()),
-            false);
+        const AnimationPlayer& player = GetAnimation();
+        ShowNotice(tr("Frame: %1 / %2").arg(player.GetFrameIndex() + 1).arg(player.GetFrameCount()),
+                   false);
     }
     emit AnimationChanged();
 }
 
 void PreviewPanel::UpdateAnimationActions()
 {
-    const bool animated = player_.IsOpen();
+    const bool animated = IsAnimated();
     if (QAction* toggle = GetAction(KeyAction::ToggleAnimation)) {
         // What it does now; the toolbar button's tooltip with the key, as in
         // "Pause (P)" (docs/milestones/M12-animation.md, 介面).
-        const bool playing = player_.IsPlaying();
+        const bool playing = IsAnimationPlaying();
         toggle->setText(playing ? tr("&Pause") : tr("&Play"));
         toggle->setIcon(ThemedIcon(playing ? QStringLiteral("pause") : QStringLiteral("play")));
         const QString name = playing ? tr("Pause") : tr("Play");
@@ -390,17 +455,17 @@ void PreviewPanel::UpdateAnimationActions()
         GetAction(KeyAction::NextFrame)->setEnabled(animated);
         GetAction(KeyAction::PreviousFrame)->setEnabled(animated);
         // At the ends of the speeds: no faster, no slower.
-        const double speed = player_.GetSpeed();
+        const double speed = animation_speed_;
         GetAction(KeyAction::SpeedUpAnimation)->setEnabled(speed < kAnimationSpeeds.back());
         GetAction(KeyAction::SlowDownAnimation)->setEnabled(speed > kAnimationSpeeds.front());
         GetAction(KeyAction::ResetAnimationSpeed)->setEnabled(!qFuzzyCompare(speed, 1.0));
     }
     for (QAction* action : GetAnimationSpeedActions()) {
-        action->setChecked(qFuzzyCompare(action->data().toDouble(), player_.GetSpeed()));
+        action->setChecked(qFuzzyCompare(action->data().toDouble(), animation_speed_));
     }
     if (autoplay_action_ != nullptr) {
-        autoplay_action_->setChecked(player_.GetAutoplay());
-        loop_action_->setChecked(player_.GetLoop());
+        autoplay_action_->setChecked(animation_autoplay_);
+        loop_action_->setChecked(animation_loop_);
     }
 }
 
@@ -1462,19 +1527,19 @@ void PreviewPanel::UpdateDebugOverlay()
         info.turn_ms = turn_ms_;
         info.source = page_source_;
     }
-    if (player_.IsOpen()) {
+    if (const AnimationPlayer& player = GetAnimation(); player.IsOpen()) {
         DebugOverlay::Animation animation;
-        animation.frame = player_.GetFrameIndex();
-        animation.frame_count = player_.GetFrameCount();
-        animation.keep_all = !player_.IsStreaming();
-        animation.bytes = player_.GetBytes();
-        animation.from_cache = player_.IsFromCache();
-        animation.decoded = player_.GetDecodedCount();
-        animation.decode_ms = player_.GetDecodeMs();
-        animation.scale_ms = player_.GetScaleMs();
-        animation.frames_at_once = player_.GetFramesDecodedAtOnce();
-        animation.waits = player_.GetWaitCount();
-        animation.waited_ms = player_.GetWaitedMs();
+        animation.frame = player.GetFrameIndex();
+        animation.frame_count = player.GetFrameCount();
+        animation.keep_all = !player.IsStreaming();
+        animation.bytes = player.GetBytes();
+        animation.from_cache = player.IsFromCache();
+        animation.decoded = player.GetDecodedCount();
+        animation.decode_ms = player.GetDecodeMs();
+        animation.scale_ms = player.GetScaleMs();
+        animation.frames_at_once = player.GetFramesDecodedAtOnce();
+        animation.waits = player.GetWaitCount();
+        animation.waited_ms = player.GetWaitedMs();
         info.animation = animation;
     }
     // The pages around: in the cache as they are shown now, failed, or to
@@ -2040,8 +2105,9 @@ void PreviewPanel::DrawPage(QPainter& painter, int slot) const
     }
     // The animation's frame in place of the page's image (its first frame)
     // once one is ready.
-    if (const PreparedFrame* frame = player_.GetShownFrame(); frame != nullptr && slot == 0) {
-        DrawFrame(painter, *frame, player_.GetShownTarget());
+    const AnimationPlayer& player = *players_[slot];
+    if (const PreparedFrame* frame = player.GetShownFrame(); frame != nullptr) {
+        DrawFrame(painter, *frame, player.GetShownTarget(), slot);
         return;
     }
     const QRectF target = geometry_.GetSlotRect(slot);
@@ -2107,16 +2173,16 @@ void PreviewPanel::DrawTurned(QPainter& painter, const QRectF& target, int turns
 }
 
 void PreviewPanel::DrawFrame(QPainter& painter, const PreparedFrame& frame,
-                             const FrameTarget& target) const
+                             const FrameTarget& target, int slot) const
 {
-    const QRectF page = geometry_.GetSlotRect(0);
+    const QRectF page = geometry_.GetSlotRect(slot);
     const int turns = geometry_.GetRotation();
     painter.save();
     painter.setRenderHint(QPainter::SmoothPixmapTransform,
                           interpolation_ != Interpolation::NearestNeighbor);
     if (target.size.isEmpty()) {
         DrawTurned(painter, page, turns, frame.image);  // as decoded, upright
-    } else if (target.size == geometry_.GetSlotScaledSize(0) && target.quarter_turns == turns &&
+    } else if (target.size == geometry_.GetSlotScaledSize(slot) && target.quarter_turns == turns &&
                qFuzzyCompare(target.device_pixel_ratio, devicePixelRatio())) {
         painter.drawImage(page.topLeft(), frame.image);  // for the screen: 1:1
     } else {
@@ -2126,16 +2192,16 @@ void PreviewPanel::DrawFrame(QPainter& painter, const PreparedFrame& frame,
     painter.restore();
 }
 
-FrameTarget PreviewPanel::GetFrameTarget() const
+FrameTarget PreviewPanel::GetFrameTarget(int slot) const
 {
     FrameTarget target;
-    const QSize size = geometry_.GetSlotScaledSize(0);
-    const double scale = geometry_.GetSlotScale(0);
+    const QSize size = geometry_.GetSlotScaledSize(slot);
+    const double scale = geometry_.GetSlotScale(slot);
     const bool shrinking = scale < 1.0;
     // Enlarged beyond the view, a frame would have to be scaled again for
     // every part in view: drawn from the frame as decoded instead.
     const bool enlarging = scale > 1.0 && Resampler::EnlargesBeforehand(interpolation_) &&
-                           geometry_.GetSlotPartInView(0) == QRect(QPoint(0, 0), size);
+                           geometry_.GetSlotPartInView(slot) == QRect(QPoint(0, 0), size);
     if ((shrinking || enlarging) && !size.isEmpty()) {
         target.size = size;
         target.quarter_turns = geometry_.GetRotation();
@@ -2156,8 +2222,9 @@ void PreviewPanel::OpenAnimation(std::optional<KeptFrames> kept)
     if (!page.image || page.error || page.image->frame_count < 2) {
         return;
     }
-    player_.SetMemoryLimit(GetAnimationRoom());  // first: it decides how frames are kept
-    player_.Open(page.path, page.image->frame_count, page.size, GetFrameTarget(), std::move(kept));
+    AnimationPlayer& player = *players_[0];
+    player.SetMemoryLimit(GetAnimationRoom());  // first: it decides how frames are kept
+    player.Open(page.path, page.image->frame_count, page.size, GetFrameTarget(0), std::move(kept));
     UpdateAnimationActions();
     UpdateDebugOverlay();
     emit AnimationChanged();
@@ -2165,17 +2232,22 @@ void PreviewPanel::OpenAnimation(std::optional<KeptFrames> kept)
 
 void PreviewPanel::CloseAnimation()
 {
-    if (!player_.IsOpen()) {
+    if (!IsAnimated()) {
         return;
     }
-    const VfsPath path = player_.GetPath();
-    std::optional<KeptFrames> kept = player_.Close();
-    cache_.SetReserved(0);
-    const int index = IndexOf(path);
-    if (kept && index >= 0) {
-        cache_.SetFrames(ImageCache::KeyFor(pages_.at(index)), std::move(*kept));
+    for (const auto& player : players_) {
+        if (!player->IsOpen()) {
+            continue;
+        }
+        const VfsPath path = player->GetPath();
+        std::optional<KeptFrames> kept = player->Close();
+        const int index = IndexOf(path);
+        if (kept && index >= 0) {
+            cache_.SetFrames(ImageCache::KeyFor(pages_.at(index)), std::move(*kept));
+        }
     }
-    paused_minimized_ = false;
+    cache_.SetReserved(0);
+    paused_minimized_ = {};
     stepped_ = false;
     UpdateAnimationActions();
     UpdateDebugOverlay();
@@ -2184,16 +2256,27 @@ void PreviewPanel::CloseAnimation()
 
 void PreviewPanel::UpdateAnimationTarget()
 {
-    if (player_.IsOpen()) {
-        player_.SetTarget(GetFrameTarget());
+    for (int slot = 0; slot < PageLoader::kSlots; ++slot) {
+        if (players_[slot]->IsOpen()) {
+            players_[slot]->SetTarget(GetFrameTarget(slot));
+        }
     }
 }
 
 void PreviewPanel::UpdateAnimationRoom()
 {
-    if (player_.IsOpen()) {
-        player_.SetMemoryLimit(GetAnimationRoom());
+    if (players_[0]->IsOpen()) {
+        players_[0]->SetMemoryLimit(GetAnimationRoom());
     }
+}
+
+qint64 PreviewPanel::GetAnimationBytes() const
+{
+    qint64 bytes = 0;
+    for (const auto& player : players_) {
+        bytes += player->GetBytes();
+    }
+    return bytes;
 }
 
 qint64 PreviewPanel::GetAnimationRoom() const
@@ -2245,14 +2328,17 @@ void PreviewPanel::showEvent(QShowEvent* event)
 
 void PreviewPanel::OnWindowStateChanged()
 {
-    if (window()->isMinimized()) {
-        if (player_.IsPlaying()) {
-            paused_minimized_ = true;
-            player_.Pause();  // nothing decoded meanwhile either
+    for (int slot = 0; slot < PageLoader::kSlots; ++slot) {
+        AnimationPlayer& player = *players_[slot];
+        if (window()->isMinimized()) {
+            if (player.IsPlaying()) {
+                paused_minimized_[slot] = true;
+                player.Pause();  // nothing decoded meanwhile either
+            }
+        } else if (paused_minimized_[slot]) {
+            paused_minimized_[slot] = false;
+            player.Play();
         }
-    } else if (paused_minimized_) {
-        paused_minimized_ = false;
-        player_.Play();
     }
 }
 

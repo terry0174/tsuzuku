@@ -207,10 +207,9 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     connect(preview_, &PreviewPanel::SpreadsChanged, this, &MainWindow::UpdatePreviewStatus);
     // And how animations play (docs/milestones/M12-animation.md, 設定).
     connect(preview_, &PreviewPanel::AnimationSettingsChanged, this, [this] {
-        const AnimationPlayer& player = preview_->GetAnimation();
-        settings_.SetPreviewAnimationAutoplay(player.GetAutoplay());
-        settings_.SetPreviewAnimationLoop(player.GetLoop());
-        settings_.SetPreviewAnimationSpeed(player.GetSpeed());
+        settings_.SetPreviewAnimationAutoplay(preview_->GetAnimationAutoplay());
+        settings_.SetPreviewAnimationLoop(preview_->GetAnimationLoop());
+        settings_.SetPreviewAnimationSpeed(preview_->GetAnimationSpeed());
         ScheduleSave();
     });
     // The views, over the preview mode's page slider (CreatePreviewBars()).
