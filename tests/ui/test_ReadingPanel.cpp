@@ -120,6 +120,9 @@ private slots:
     void setWidthPercent_narrower_theViewStaysOnThePage();
     void setScroll_outOfTheColumn_clamped();
     void currentPage_scrolled_thePageAtTheMiddleOfTheView();
+    void currentPage_goneToAPageShorterThanHalfTheView_itUntilTheViewMoves();
+    void currentPage_jumpsToPagesShorterThanHalfTheView_thePageJumpedTo();
+    void currentPage_pageJumpedToDeleted_theOneNowInItsPlace();
     void paint_pageLoaded_drawnInTheColumnOnTheBackground();
     void pageFailed_isAFailureNotLoadedAgain();
     void pageFailedForNow_notReadAgainWhileNear_butWhenNearAgain();
@@ -421,6 +424,86 @@ void TestReadingPanel::currentPage_scrolled_thePageAtTheMiddleOfTheView()
     panel->SetScroll(90);  // at 150: page 2
     QCOMPARE(panel->GetCurrentPage(), 1);
     QCOMPARE(changed.count(), 1);
+}
+
+void TestReadingPanel::currentPage_goneToAPageShorterThanHalfTheView_itUntilTheViewMoves()
+{
+    // Gone to, a page shorter than half the view has its top at the top of
+    // the view and the line at the middle on a later page: the page gone to
+    // is the current page while the view stays there, also laid out again;
+    // moved, the page at the middle (code review).
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 400));  // the pages 150 high
+    QVERIFY(panel);
+    QVERIFY(ShowAndSettle(*panel, 2));
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetScroll(), 300, kTimeoutMs);
+    QCOMPARE(panel->GetLayout().GetCurrentPage(300), 3);  // the middle at 500
+    QCOMPARE(panel->GetCurrentPage(), 2);
+    QCOMPARE(panel->GetCurrentPath(), PagePath(2));
+    panel->SetWidthPercent(80);  // the pages 120 high: the view on page 2
+    QCOMPARE(panel->GetScroll(), panel->GetLayout().GetPageTop(2));
+    QCOMPARE(panel->GetCurrentPage(), 2);
+    QSignalSpy changed(panel.get(), &ReadingPanel::CurrentPageChanged);
+    panel->SetScroll(panel->GetScroll() + 1);
+    QCOMPARE(panel->GetCurrentPage(), 3);
+    QCOMPARE(changed.count(), 1);
+    panel->SetScroll(panel->GetScroll() - 1);  // back where the jump went: no jump now
+    QCOMPARE(panel->GetCurrentPage(), 3);
+}
+
+void TestReadingPanel::currentPage_jumpsToPagesShorterThanHalfTheView_thePageJumpedTo()
+{
+    // → ←, Home and End: one page at a time, gliding too.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 400));
+    QVERIFY(panel);
+    panel->SetSmoothScrolling(false);
+    QVERIFY(ShowAndSettle(*panel, 0));
+    QCOMPARE(panel->GetCurrentPage(), 0);  // the middle at 200: page 1
+    panel->NextPage();
+    QCOMPARE(panel->GetScroll(), 150);
+    QCOMPARE(panel->GetCurrentPage(), 1);
+    panel->NextPage();
+    QCOMPARE(panel->GetCurrentPage(), 2);
+    panel->PreviousPage();
+    QCOMPARE(panel->GetScroll(), 150);
+    QCOMPARE(panel->GetCurrentPage(), 1);
+    panel->ScrollToBottom();
+    QCOMPARE(panel->GetCurrentPage(), 5);
+    panel->ScrollToTop();
+    QCOMPARE(panel->GetScroll(), 0);
+    QCOMPARE(panel->GetCurrentPage(), 0);
+    panel->SetSmoothScrolling(true);
+    panel->NextPage();
+    QCOMPARE(panel->GetCurrentPage(), 1);  // on its way there
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetScroll(), 150, kTimeoutMs);
+    QCOMPARE(panel->GetCurrentPage(), 1);
+}
+
+void TestReadingPanel::currentPage_pageJumpedToDeleted_theOneNowInItsPlace()
+{
+    // The page jumped to deleted (Delete): the next one takes its place at
+    // the top of the view, and is the current page, to delete it in turn.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 400));
+    QVERIFY(panel);
+    QVERIFY(ShowAndSettle(*panel, 2));
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetScroll(), 300, kTimeoutMs);
+    QCOMPARE(panel->GetCurrentPage(), 2);
+    QList<FakeBackend::Entry> entries;
+    for (int i = 0; i < 6; ++i) {
+        if (i != 2) {
+            entries.append({PageName(i)});
+        }
+    }
+    backend_->AddFolder(kBook, entries);
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    navigator_->Refresh();
+    QVERIFY(ready.wait(kTimeoutMs));
+    QCOMPARE(panel->GetPageCount(), 5);
+    QCOMPARE(panel->GetScroll(), 300);
+    QCOMPARE(panel->GetCurrentPage(), 2);
+    QCOMPARE(panel->GetCurrentPath(), PagePath(3));
 }
 
 void TestReadingPanel::paint_pageLoaded_drawnInTheColumnOnTheBackground()

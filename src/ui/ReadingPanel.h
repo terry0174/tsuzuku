@@ -77,13 +77,15 @@ public:
     // Shows nothing: drops the loading and the pages kept for the view
     // (leaving the reading mode); the cache keeps what it has.
     void Clear();
-    // The page of index at the top of the view; nothing out of range.
+    // The page of index at the top of the view, the current page while the
+    // view stays there; nothing out of range.
     void GoToPage(int index);
 
     // The pages: the images of the current location, in sort order.
     const QList<VfsNode>& GetPages() const { return pages_; }
     int GetPageCount() const { return static_cast<int>(pages_.size()); }
-    // The page at the middle of the view (目前的頁); -1 without pages.
+    // The page at the middle of the view (目前的頁), or the page a jump went
+    // to while the view is there; -1 without pages.
     int GetCurrentPage() const { return current_; }
     // Its image; empty without pages.
     VfsPath GetCurrentPath() const;
@@ -132,11 +134,12 @@ public:
     void ScreenDown();
     void ScreenUp();
     // The top of the first page; the bottom of the last at the bottom of the
-    // view (Home, End).
+    // view (Home, End). Jumps, as GoToPage().
     void ScrollToTop();
     void ScrollToBottom();
     // The top of the next page; of the page at the top of the view, or of
-    // the one before when the view is at its top already (→ ←).
+    // the one before when the view is at its top already (→ ←). Jumps, as
+    // GoToPage().
     void NextPage();
     void PreviousPage();
     // Whether scrolling glides (viewer.reading_mode.smooth_scrolling): true
@@ -289,6 +292,10 @@ private:
     bool ScrollTo(qint64 target);
     // By distance from where the view goes.
     bool ScrollBy(qint64 distance);
+    // Scrolls to scroll as ScrollTo(), for page: a jump to it.
+    void JumpTo(int page, qint64 scroll);
+    // The view is where the last jump went, or on its way there.
+    bool IsAtJump() const;
     // The glide under way ends where the view is.
     void StopScrolling();
     // In physical pixels: a tenth of the view, at least 20 logical pixels; a
@@ -407,6 +414,13 @@ private:
     mutable QList<qint64> frame_times_;
     qint64 last_painted_scroll_ = -1;
     int current_ = -1;
+    // The page the last jump went to (GoToPage(), → ←, Home, End) and where
+    // the view went for it: the current page while the view is there or on
+    // its way, also when the line at the middle of the view is on another
+    // page, as below a page shorter than half the view (code review); -1
+    // once the view moved.
+    int jumped_ = -1;
+    qint64 jumped_scroll_ = 0;
     QHash<int, LoadedPage> loaded_;  // the pages in view and around them
     // The width and the interpolation each of those was last asked for at,
     // and whether it arrived for them: what arrived not as wanted (a failure

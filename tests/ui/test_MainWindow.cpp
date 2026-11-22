@@ -318,6 +318,7 @@ private slots:
     void readingMode_key2AndEscape_backToTheThumbnailsAtThePage();
     void readingMode_escapeInFullScreen_leavesFullScreenFirst();
     void readingMode_key3FromThePreview_staysOnThePageAndKey1GoesBack();
+    void readingMode_pagesShorterThanHalfTheView_backOnThePageEntered();
     void readingMode_statusBarAndSlider_followThePageAtTheMiddle();
     void readingMode_pageSliderLetGo_goesToThatPage();
     void readingMode_widthChanged_isSaved();
@@ -5042,6 +5043,34 @@ void TestMainWindow::readingMode_key3FromThePreview_staysOnThePageAndKey1GoesBac
     QCOMPARE(Preview(window)->GetPagePath().host, album + QStringLiteral("/003.png"));
     QVERIFY(QApplication::focusWidget() == Preview(window));
     QVERIFY(!reading->IsLoading());  // the reading mode left
+}
+
+void TestMainWindow::readingMode_pagesShorterThanHalfTheView_backOnThePageEntered()
+{
+    // Pages shorter than half the view (wide, 400 x 50): entered on one, it
+    // is the current page, though the line at the middle of the view is on a
+    // later one; back in the preview mode, on it (code review).
+    const QString album = Data(QStringLiteral("橫幅"));
+    QVERIFY(QDir().mkpath(album));
+    QImage banner(400, 50, QImage::Format_RGB32);
+    banner.fill(Qt::darkYellow);
+    for (int i = 1; i <= 8; ++i) {
+        QVERIFY(
+            banner.save(album + QStringLiteral("/%1.png").arg(i, 3, 10, QLatin1Char('0')), "PNG"));
+    }
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterPreviewIn(window, album, 2);
+    QTest::keyClick(Preview(window), Qt::Key_3);
+    QVERIFY(window.IsReadingMode());
+    ReadingPanel* reading = Reading(window);
+    QTRY_VERIFY(!window.IsLoading() && reading->GetCurrentPage() >= 0);
+    QCOMPARE(reading->GetCurrentPage(), 2);
+    QVERIFY(reading->GetLayout().GetCurrentPage(reading->GetScroll()) > 2);
+    QCOMPARE(PageNumber(window)->text(), QStringLiteral("Page 3 of 8"));
+    QTest::keyClick(reading, Qt::Key_1);
+    QVERIFY(window.IsPreviewMode());
+    QCOMPARE(Preview(window)->GetPagePath().host, album + QStringLiteral("/003.png"));
 }
 
 void TestMainWindow::readingMode_statusBarAndSlider_followThePageAtTheMiddle()

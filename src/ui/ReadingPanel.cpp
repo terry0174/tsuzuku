@@ -189,6 +189,7 @@ void ReadingPanel::Clear()
 {
     active_ = false;
     wanted_ = VfsPath();
+    jumped_ = -1;
     loading_ = false;
     StopScrolling();
     if (opening_folder_) {
@@ -216,6 +217,8 @@ void ReadingPanel::GoToPage(int index)
     StopScrolling();
     scrolling_down_ = true;  // read on from there
     scroll_ = layout_.ClampScroll(layout_.GetPageTop(index));
+    jumped_ = index;
+    jumped_scroll_ = scroll_;
     UpdateView();
 }
 
@@ -332,26 +335,35 @@ void ReadingPanel::ScreenUp()
 
 void ReadingPanel::ScrollToTop()
 {
-    ScrollTo(0);
+    JumpTo(0, 0);
 }
 
 void ReadingPanel::ScrollToBottom()
 {
-    ScrollTo(layout_.GetEndTop() - GetViewHeight());
+    JumpTo(GetPageCount() - 1, layout_.GetEndTop() - GetViewHeight());
 }
 
 void ReadingPanel::NextPage()
 {
-    if (!GoOnPastEnd(1)) {
-        ScrollTo(layout_.GetNextPageScroll(GetScrollTarget()));
+    if (GoOnPastEnd(1)) {
+        return;
     }
+    // The next page's top; from the last page, the end.
+    const qint64 from = GetScrollTarget();
+    JumpTo(std::min(layout_.GetPageAt(from) + 1, GetPageCount() - 1),
+           layout_.GetNextPageScroll(from));
 }
 
 void ReadingPanel::PreviousPage()
 {
-    if (!GoOnPastEnd(-1)) {
-        ScrollTo(layout_.GetPreviousPageScroll(GetScrollTarget()));
+    if (GoOnPastEnd(-1)) {
+        return;
     }
+    // This page's top; at its top, the one before's.
+    const qint64 from = GetScrollTarget();
+    const int page = layout_.GetPageAt(from);
+    JumpTo(page >= 0 && from > layout_.GetPageTop(page) ? page : std::max(page - 1, 0),
+           layout_.GetPreviousPageScroll(from));
 }
 
 void ReadingPanel::SetSmoothScrolling(bool smooth)
@@ -736,6 +748,7 @@ void ReadingPanel::OnLocationChanged()
     UpdateErrorViews();
     reported_.clear();  // the errors of the location left are cleared too
     next_folder_.reset();
+    jumped_ = -1;
     loader_.Cancel();
     scanner_.Stop();
     layout_.SetPages({});
@@ -763,6 +776,9 @@ void ReadingPanel::OnItemsReady()
     const ReadingLayout::Anchor anchor = layout_.GetAnchor(scroll_);
     const VfsPath anchor_path =
         anchor.page >= 0 && anchor.page < GetPageCount() ? pages_.at(anchor.page).path : VfsPath();
+    // The page jumped to, while the view is there: its place may change.
+    const int jumped = IsAtJump() ? jumped_ : -1;
+    const VfsPath jumped_path = jumped >= 0 ? pages_.at(jumped).path : VfsPath();
     pages_ = navigator_.GetImages();
     loaded_.clear();  // their places may have changed
     asked_.clear();
@@ -796,6 +812,17 @@ void ReadingPanel::OnItemsReady()
     }
     if (const int index = IndexOf(anchor_path); index >= 0) {
         scroll_ = layout_.GetScrollOf({.page = index, .fraction = anchor.fraction});
+    }
+    // While the view is at its top, the page jumped to stays the current
+    // page where it is listed now; deleted, the page now in its place.
+    jumped_ = -1;
+    if (jumped >= 0) {
+        const int index = IndexOf(jumped_path);
+        const int page = index >= 0 ? index : jumped;
+        if (page < GetPageCount() && layout_.ClampScroll(layout_.GetPageTop(page)) == scroll_) {
+            jumped_ = page;
+            jumped_scroll_ = scroll_;
+        }
     }
     UpdateView();
 }
@@ -1045,6 +1072,24 @@ bool ReadingPanel::ScrollBy(qint64 distance)
     return ScrollTo(GetScrollTarget() + distance);
 }
 
+void ReadingPanel::JumpTo(int page, qint64 scroll)
+{
+    if (page < 0 || page >= GetPageCount()) {
+        ScrollTo(scroll);  // no pages
+        return;
+    }
+    jumped_ = page;
+    jumped_scroll_ = layout_.ClampScroll(scroll);
+    if (!ScrollTo(jumped_scroll_)) {
+        UpdateView();  // there, or on its way, already: the current page now
+    }
+}
+
+bool ReadingPanel::IsAtJump() const
+{
+    return jumped_ >= 0 && jumped_ < GetPageCount() && GetScrollTarget() == jumped_scroll_;
+}
+
 void ReadingPanel::StopScrolling()
 {
     scroll_timer_.stop();
@@ -1142,10 +1187,14 @@ void ReadingPanel::UpdateLayoutOptions()
     options.end_height = GetEndHeight();
     const ReadingLayout::Anchor anchor = layout_.GetAnchor(scroll_);
     const ReadingLayout::Anchor target = layout_.GetAnchor(target_);
+    const bool at_jump = IsAtJump();
     layout_.SetViewSize(view);
     layout_.SetOptions(options);
     scroll_ = GetScrollOf(anchor, scroll_);
     target_ = GetScrollOf(target, target_);
+    if (at_jump) {
+        jumped_scroll_ = GetScrollTarget();  // the view kept on the same place
+    }
 }
 
 void ReadingPanel::UpdateLayout()
@@ -1157,9 +1206,13 @@ void ReadingPanel::UpdateLayout()
     }
     const ReadingLayout::Anchor anchor = layout_.GetAnchor(scroll_);
     const ReadingLayout::Anchor target = layout_.GetAnchor(target_);
+    const bool at_jump = IsAtJump();
     layout_.SetPages(sizes);
     scroll_ = GetScrollOf(anchor, scroll_);
     target_ = GetScrollOf(target, target_);
+    if (at_jump) {
+        jumped_scroll_ = GetScrollTarget();
+    }
 }
 
 void ReadingPanel::UpdateView()
@@ -1174,7 +1227,12 @@ void ReadingPanel::UpdateView()
     UpdateErrorViews();
     UpdateCursor();
     viewport()->update();
-    const int current = layout_.GetCurrentPage(scroll_);
+    int current = layout_.GetCurrentPage(scroll_);
+    if (IsAtJump()) {
+        current = jumped_;  // there, or on its way
+    } else {
+        jumped_ = -1;  // moved since
+    }
     if (current != current_) {
         current_ = current;
         emit CurrentPageChanged();
