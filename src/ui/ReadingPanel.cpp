@@ -1,9 +1,13 @@
 #include "ui/ReadingPanel.h"
 
+#include <QApplication>
 #include <QFont>
+#include <QKeyEvent>
+#include <QMouseEvent>
 #include <QPaintEvent>
 #include <QPainter>
 #include <QResizeEvent>
+#include <QWheelEvent>
 
 #include <algorithm>
 #include <cmath>
@@ -20,6 +24,20 @@ namespace {
 // A little more than a physical pixel's rounding: a view 0.5 logical pixels
 // short of a whole physical pixel at 1.5 is not one short.
 constexpr qreal kTolerance = 1e-6;
+// ↓ and ↑ scroll a tenth of the view, at least this many logical pixels (as
+// in the preview mode).
+constexpr double kMinScrollStep = 20.0;
+// Space scrolls a view but this part of it, which stays in view.
+constexpr double kScreenOverlap = 0.1;
+// A line of the wheel, in logical pixels: as in the web browsers on Windows,
+// 100 for its 3 lines.
+constexpr double kWheelLinePixels = 100.0 / 3.0;
+// A glide goes a part of the rest of the way at each tick: about two-thirds
+// of it in this long (the time constant of an exponential).
+constexpr double kGlideMs = 40.0;
+constexpr int kGlideTickMs = 16;
+// From further than this many views, a glide starts this many views away.
+constexpr qint64 kGlideViews = 2;
 
 }  // namespace
 
@@ -43,6 +61,9 @@ ReadingPanel::ReadingPanel(ContentNavigator& navigator, const ImageLoader& loade
     connect(&scanner_, &PageSizeScanner::ShapesRead, this, &ReadingPanel::OnShapesRead);
     connect(&loader_, &ReadingLoader::PageLoaded, this, &ReadingPanel::OnPageLoaded);
     connect(&loader_, &ReadingLoader::BandScaled, this, &ReadingPanel::OnBandScaled);
+    scroll_timer_.setTimerType(Qt::PreciseTimer);
+    scroll_timer_.setInterval(kGlideTickMs);
+    connect(&scroll_timer_, &QTimer::timeout, this, &ReadingPanel::OnScrollTick);
     pages_ = navigator_.GetImages();
     UpdateLayoutOptions();
     UpdateLayout();
@@ -66,6 +87,7 @@ void ReadingPanel::Clear()
 {
     active_ = false;
     wanted_ = VfsPath();
+    StopScrolling();
     loader_.Cancel();
     scanner_.Stop();
     loaded_.clear();
@@ -79,6 +101,8 @@ void ReadingPanel::GoToPage(int index)
     if (index < 0 || index >= GetPageCount()) {
         return;
     }
+    StopScrolling();
+    scrolling_down_ = true;  // read on from there
     scroll_ = layout_.ClampScroll(layout_.GetPageTop(index));
     UpdateView();
 }
@@ -126,8 +150,66 @@ void ReadingPanel::SetPreloadPages(int pages)
 
 void ReadingPanel::SetScroll(qint64 scroll)
 {
-    scroll_ = layout_.ClampScroll(scroll);
+    StopScrolling();
+    scroll = layout_.ClampScroll(scroll);
+    if (scroll != scroll_) {
+        scrolling_down_ = scroll > scroll_;
+    }
+    scroll_ = scroll;
     UpdateView();
+}
+
+qint64 ReadingPanel::GetScrollTarget() const
+{
+    return scroll_timer_.isActive() ? target_ : scroll_;
+}
+
+void ReadingPanel::ScrollDown()
+{
+    ScrollBy(GetScrollStep());
+}
+
+void ReadingPanel::ScrollUp()
+{
+    ScrollBy(-GetScrollStep());
+}
+
+void ReadingPanel::ScreenDown()
+{
+    ScrollBy(GetScreenStep());
+}
+
+void ReadingPanel::ScreenUp()
+{
+    ScrollBy(-GetScreenStep());
+}
+
+void ReadingPanel::ScrollToTop()
+{
+    ScrollTo(0);
+}
+
+void ReadingPanel::ScrollToBottom()
+{
+    ScrollTo(layout_.GetEndTop() - GetViewHeight());
+}
+
+void ReadingPanel::NextPage()
+{
+    ScrollTo(layout_.GetNextPageScroll(GetScrollTarget()));
+}
+
+void ReadingPanel::PreviousPage()
+{
+    ScrollTo(layout_.GetPreviousPageScroll(GetScrollTarget()));
+}
+
+void ReadingPanel::SetSmoothScrolling(bool smooth)
+{
+    smooth_scrolling_ = smooth;
+    if (!smooth && scroll_timer_.isActive()) {
+        SetScroll(target_);  // where it went, at once
+    }
 }
 
 const LoadedPage* ReadingPanel::GetLoadedPage(int page) const
@@ -140,6 +222,109 @@ bool ReadingPanel::HasBand(int page, int band) const
 {
     const auto it = bands_.constFind(page);
     return it != bands_.cend() && it->images.contains(band);
+}
+
+void ReadingPanel::keyPressEvent(QKeyEvent* event)
+{
+    // The fixed keys, not in the shortcuts (as in the preview mode); also on
+    // the keypad, with Num Lock off.
+    if ((event->modifiers() & ~Qt::KeypadModifier) == Qt::NoModifier) {
+        switch (event->key()) {
+            case Qt::Key_PageDown:
+                ScreenDown();
+                event->accept();
+                return;
+            case Qt::Key_PageUp:
+                ScreenUp();
+                event->accept();
+                return;
+            default:
+                break;
+        }
+    }
+    QAbstractScrollArea::keyPressEvent(event);
+}
+
+void ReadingPanel::mousePressEvent(QMouseEvent* event)
+{
+    if (event->button() != Qt::LeftButton) {
+        QAbstractScrollArea::mousePressEvent(event);
+        return;
+    }
+    StopScrolling();  // held where it is
+    pressed_ = true;
+    dragging_ = false;
+    press_position_ = event->globalPosition();
+    drag_y_ = press_position_.y();
+    drag_rest_ = 0;
+    event->accept();
+}
+
+void ReadingPanel::mouseMoveEvent(QMouseEvent* event)
+{
+    if (pressed_ && !event->buttons().testFlag(Qt::LeftButton)) {
+        // Let go where the panel did not see it (a dialog came up while it
+        // was held): the mouse only moves over it now.
+        pressed_ = false;
+        dragging_ = false;
+        UpdateCursor();
+    }
+    if (!pressed_) {
+        QAbstractScrollArea::mouseMoveEvent(event);
+        return;
+    }
+    // Moved as far as the system says, a drag: the column follows the mouse
+    // from where it was pressed.
+    const QPointF position = event->globalPosition();
+    if (!dragging_ &&
+        (position - press_position_).manhattanLength() >= QApplication::startDragDistance()) {
+        dragging_ = true;
+        UpdateCursor();
+    }
+    if (dragging_) {
+        // By as much as it moved since: the pages above may change their size
+        // meanwhile, and the view stays on what it shows.
+        const double moved = (drag_y_ - position.y()) * GetRatio() + drag_rest_;
+        const qint64 step = std::llround(moved);
+        drag_rest_ = moved - static_cast<double>(step);
+        drag_y_ = position.y();
+        if (step != 0) {
+            SetScroll(scroll_ + step);
+        }
+    }
+    event->accept();
+}
+
+void ReadingPanel::mouseReleaseEvent(QMouseEvent* event)
+{
+    if (event->button() != Qt::LeftButton || !pressed_) {
+        QAbstractScrollArea::mouseReleaseEvent(event);
+        return;
+    }
+    // Where it is: no inertia (docs/milestones/M14-reading-mode.md, 捲動).
+    pressed_ = false;
+    dragging_ = false;
+    UpdateCursor();
+    event->accept();
+}
+
+void ReadingPanel::wheelEvent(QWheelEvent* event)
+{
+    event->accept();
+    // A touchpad that scrolls by itself (macOS): its pixels, at once.
+    if (const QPoint pixels = event->pixelDelta(); !pixels.isNull()) {
+        if (pixels.y() != 0) {
+            SetScroll(scroll_ - std::llround(pixels.y() * GetRatio()));
+        }
+        return;
+    }
+    // Towards the user (a negative delta) is down; a touchpad's small steps
+    // scroll a part of a step.
+    if (const int delta = event->angleDelta().y(); delta != 0) {
+        constexpr double kDeltasPerStep = QWheelEvent::DefaultDeltasPerStep;
+        ScrollBy(std::llround(-static_cast<double>(delta) * static_cast<double>(GetWheelStep()) /
+                              kDeltasPerStep));
+    }
 }
 
 void ReadingPanel::paintEvent(QPaintEvent* /*event*/)
@@ -174,6 +359,7 @@ void ReadingPanel::scrollContentsBy(int /*dx*/, int /*dy*/)
 
 void ReadingPanel::OnLocationChanged()
 {
+    StopScrolling();
     pages_.clear();
     loaded_.clear();
     bands_.clear();
@@ -190,6 +376,7 @@ void ReadingPanel::OnLocationChanged()
 
 void ReadingPanel::OnItemsReady()
 {
+    StopScrolling();
     // The page at the top of the view, to stay there in the new list.
     const ReadingLayout::Anchor anchor = layout_.GetAnchor(scroll_);
     const VfsPath anchor_path =
@@ -255,6 +442,25 @@ void ReadingPanel::OnBandScaled(int page, int band, QSize size, const QImage& im
     viewport()->update();
 }
 
+void ReadingPanel::OnScrollTick()
+{
+    const double elapsed = static_cast<double>(scroll_clock_.nsecsElapsed()) / 1e6;
+    scroll_clock_.start();
+    const qint64 rest = target_ - scroll_;
+    if (rest != 0) {
+        qint64 step =
+            std::llround(static_cast<double>(rest) * (1.0 - std::exp(-elapsed / kGlideMs)));
+        if (step == 0) {
+            step = rest > 0 ? 1 : -1;  // the last pixels, one at a time
+        }
+        scroll_ += step;
+    }
+    if (scroll_ == target_) {
+        StopScrolling();
+    }
+    UpdateView();
+}
+
 int ReadingPanel::IndexOf(const VfsPath& path) const
 {
     if (path.host.isEmpty()) {
@@ -270,6 +476,84 @@ int ReadingPanel::IndexOf(const VfsPath& path) const
     return -1;
 }
 
+bool ReadingPanel::ScrollTo(qint64 target)
+{
+    target = layout_.ClampScroll(target);
+    if (target == GetScrollTarget()) {
+        return false;  // there, or going there
+    }
+    if (!smooth_scrolling_) {
+        SetScroll(target);
+        return true;
+    }
+    if (target != scroll_) {
+        scrolling_down_ = target > scroll_;
+    }
+    const qint64 far = kGlideViews * GetViewHeight();
+    scroll_ = std::clamp(scroll_, target - far, target + far);
+    target_ = target;
+    if (!scroll_timer_.isActive()) {
+        scroll_clock_.start();
+        scroll_timer_.start();
+    }
+    UpdateView();
+    return true;
+}
+
+bool ReadingPanel::ScrollBy(qint64 distance)
+{
+    return ScrollTo(GetScrollTarget() + distance);
+}
+
+void ReadingPanel::StopScrolling()
+{
+    scroll_timer_.stop();
+}
+
+qint64 ReadingPanel::GetScrollStep() const
+{
+    return std::max<qint64>(std::llround(kMinScrollStep * GetRatio()), GetViewHeight() / 10);
+}
+
+qint64 ReadingPanel::GetScreenStep() const
+{
+    return std::max<qint64>(
+        1, std::llround(static_cast<double>(GetViewHeight()) * (1.0 - kScreenOverlap)));
+}
+
+qint64 ReadingPanel::GetWheelStep() const
+{
+    // Windows set to scroll a screen at a time (WHEEL_PAGESCROLL) gives no
+    // lines above 0.
+    const int lines = QApplication::wheelScrollLines();
+    const qint64 screen = GetScreenStep();
+    if (lines <= 0) {
+        return screen;
+    }
+    return std::min<qint64>(std::llround(lines * kWheelLinePixels * GetRatio()), screen);
+}
+
+void ReadingPanel::UpdateCursor()
+{
+    QWidget* view = viewport();
+    if (!dragging_ && layout_.GetMaxScroll() <= 0) {
+        if (view->testAttribute(Qt::WA_SetCursor)) {
+            view->unsetCursor();  // nothing to drag
+        }
+        return;
+    }
+    const Qt::CursorShape shape = dragging_ ? Qt::ClosedHandCursor : Qt::OpenHandCursor;
+    if (!view->testAttribute(Qt::WA_SetCursor) || view->cursor().shape() != shape) {
+        view->setCursor(shape);
+    }
+}
+
+qint64 ReadingPanel::GetScrollOf(const ReadingLayout::Anchor& anchor, qint64 scroll) const
+{
+    return anchor.page >= 0 && anchor.page < layout_.GetPageCount() ? layout_.GetScrollOf(anchor)
+                                                                    : layout_.ClampScroll(scroll);
+}
+
 void ReadingPanel::UpdateLayoutOptions()
 {
     const qreal ratio = GetRatio();
@@ -280,9 +564,11 @@ void ReadingPanel::UpdateLayoutOptions()
     options.max_width = max_width_ > 0 ? std::max(1, qRound(max_width_ * ratio)) : 0;
     options.gap = qRound(gap_ * ratio);
     const ReadingLayout::Anchor anchor = layout_.GetAnchor(scroll_);
+    const ReadingLayout::Anchor target = layout_.GetAnchor(target_);
     layout_.SetViewSize(view);
     layout_.SetOptions(options);
-    scroll_ = anchor.page >= 0 ? layout_.GetScrollOf(anchor) : layout_.ClampScroll(scroll_);
+    scroll_ = GetScrollOf(anchor, scroll_);
+    target_ = GetScrollOf(target, target_);
 }
 
 void ReadingPanel::UpdateLayout()
@@ -293,9 +579,10 @@ void ReadingPanel::UpdateLayout()
         sizes.append(GetKnownSize(i));
     }
     const ReadingLayout::Anchor anchor = layout_.GetAnchor(scroll_);
+    const ReadingLayout::Anchor target = layout_.GetAnchor(target_);
     layout_.SetPages(sizes);
-    scroll_ = anchor.page >= 0 && anchor.page < GetPageCount() ? layout_.GetScrollOf(anchor)
-                                                               : layout_.ClampScroll(scroll_);
+    scroll_ = GetScrollOf(anchor, scroll_);
+    target_ = GetScrollOf(target, target_);
 }
 
 void ReadingPanel::UpdateView()
@@ -303,6 +590,7 @@ void ReadingPanel::UpdateView()
     scroll_ = layout_.ClampScroll(scroll_);
     LoadPagesAround();
     ScaleBandsAround();
+    UpdateCursor();
     viewport()->update();
     const int current = layout_.GetCurrentPage(scroll_);
     if (current != current_) {
@@ -317,31 +605,54 @@ void ReadingPanel::LoadPagesAround()
     if (!active_ || pages_.isEmpty()) {
         return;
     }
-    auto [first, last] = layout_.GetPagesBetween(scroll_, scroll_ + GetViewHeight());
-    if (first < 0) {
-        // Below the last page (its end): as if the page at the middle were in
-        // view.
-        first = last = std::max(layout_.GetCurrentPage(scroll_), 0);
-    }
-    // Those in view from the top, then those around them, nearest first:
-    // below before above, as the pages are read.
+    // The pages in view with the view at scroll, from the top; below the last
+    // page (its end), as if the page at the middle were.
+    const qint64 view = GetViewHeight();
+    const auto pages_in_view = [this, view](qint64 scroll) {
+        auto pages = layout_.GetPagesBetween(scroll, scroll + view);
+        if (pages.first < 0) {
+            const int page = std::max(layout_.GetCurrentPage(scroll), 0);
+            pages = {page, page};
+        }
+        return pages;
+    };
+    // Those in view where the view goes, then those on the way there (in
+    // view meanwhile), nearest first.
+    const auto [first, last] = pages_in_view(GetScrollTarget());
+    const auto [now_first, now_last] = pages_in_view(scroll_);
     QList<int> order;
     for (int page = first; page <= last; ++page) {
         order.append(page);
     }
-    for (int step = 1; step <= preload_pages_; ++step) {
-        if (last + step < GetPageCount()) {
-            order.append(last + step);
+    for (int page = first - 1; page >= now_first; --page) {
+        order.append(page);
+    }
+    for (int page = last + 1; page <= now_last; ++page) {
+        order.append(page);
+    }
+    const qsizetype in_view = order.size();
+    // Then those around them, nearest first: more on the side it scrolls to
+    // (載入與記憶體), and that side first.
+    const int top = std::min(first, now_first);
+    const int bottom = std::max(last, now_last);
+    const int behind = (preload_pages_ + 1) / 2;
+    const auto add = [this, &order](int page) {
+        if (page >= 0 && page < GetPageCount()) {
+            order.append(page);
         }
-        if (first - step >= 0) {
-            order.append(first - step);
+    };
+    for (int step = 1; step <= preload_pages_; ++step) {
+        add(scrolling_down_ ? bottom + step : top - step);
+        if (step <= behind) {
+            add(scrolling_down_ ? top - step : bottom + step);
         }
     }
     const int width = layout_.GetColumnWidth();
     QList<ReadingLoader::PageRequest> requests;
     QList<ImageCache::Key> kept;
     QHash<int, LoadedPage> keep;
-    for (const int page : std::as_const(order)) {
+    for (qsizetype i = 0; i < order.size(); ++i) {
+        const int page = order.at(i);
         const VfsNode& node = pages_.at(page);
         const ImageCache::Key key = ImageCache::KeyFor(node);
         kept.append(key);
@@ -358,10 +669,8 @@ void ReadingPanel::LoadPagesAround()
         if (have) {
             keep.insert(page, *loaded);  // drawn as it is until it arrives again
         }
-        requests.append(ReadingLoader::PageRequest{.page = page,
-                                                   .path = node.path,
-                                                   .width = width,
-                                                   .in_view = page >= first && page <= last});
+        requests.append(ReadingLoader::PageRequest{
+            .page = page, .path = node.path, .width = width, .in_view = i < in_view});
     }
     loaded_ = std::move(keep);
     cache_->SetKept(kept);
@@ -373,14 +682,20 @@ void ReadingPanel::ScaleBandsAround()
     if (!active_) {
         return;
     }
+    // Within a view above and below where the view goes; on the way there,
+    // those scaled already (in view meanwhile).
     const qint64 view = GetViewHeight();
-    const qint64 top = scroll_ - view;
-    const qint64 bottom = scroll_ + 2 * view;
+    const qint64 destination = GetScrollTarget();
+    const qint64 near_top = destination - view;
+    const qint64 near_bottom = destination + 2 * view;
+    const qint64 way_top = std::min(scroll_, destination);
+    const qint64 way_bottom = std::max(scroll_, destination) + view;
     const int width = layout_.GetColumnWidth();
     const Interpolation interpolation = loader_.GetInterpolation();
     QList<ReadingLoader::BandRequest> requests;
     QHash<int, Bands> keep;
-    const auto [first, last] = layout_.GetPagesBetween(std::max<qint64>(top, 0), bottom);
+    const auto [first, last] = layout_.GetPagesBetween(
+        std::max<qint64>(std::min(near_top, way_top), 0), std::max(near_bottom, way_bottom));
     for (int page = first; first >= 0 && page <= last; ++page) {
         const LoadedPage* loaded = GetLoadedPage(page);
         if (loaded == nullptr || !loaded->scaled.isNull() || !loaded->image ||
@@ -402,8 +717,10 @@ void ReadingPanel::ScaleBandsAround()
             const QRect rect = ReadingLoader::GetBandRect(size, band);
             const qint64 band_top = page_top + rect.top();
             const qint64 band_bottom = band_top + rect.height();
-            if (band_bottom <= top || band_top >= bottom) {
-                bands.images.remove(band);  // beyond a view: let go
+            if (band_bottom <= near_top || band_top >= near_bottom) {
+                if (band_bottom <= way_top || band_top >= way_bottom) {
+                    bands.images.remove(band);  // beyond: let go
+                }
                 continue;
             }
             if (bands.images.contains(band)) {
@@ -414,7 +731,7 @@ void ReadingPanel::ScaleBandsAround()
                 .band = band,
                 .image = image,
                 .size = size,
-                .in_view = band_bottom > scroll_ && band_top < scroll_ + view});
+                .in_view = band_bottom > destination && band_top < destination + view});
         }
         keep.insert(page, std::move(bands));
     }

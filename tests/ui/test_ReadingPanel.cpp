@@ -1,10 +1,14 @@
+#include <QApplication>
 #include <QBuffer>
 #include <QColor>
 #include <QCoreApplication>
 #include <QImage>
 #include <QSignalSpy>
 #include <QTest>
+#include <QWheelEvent>
 
+#include <algorithm>
+#include <cmath>
 #include <memory>
 
 #include "../vfs/FakeBackend.h"
@@ -53,6 +57,16 @@ VfsPath PagePath(int index)
     return VfsPath{JoinPath(kBook, PageName(index)), QString()};
 }
 
+// Turns the mouse wheel over panel by delta: 120 for a step, negative towards
+// the user (down); with pixels, as a touchpad that scrolls by itself does.
+void Wheel(QAbstractScrollArea& panel, int delta, QPoint pixels = QPoint())
+{
+    const QPointF position(10, 10);
+    QWheelEvent event(position, panel.viewport()->mapToGlobal(position), pixels, QPoint(0, delta),
+                      Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+    QApplication::sendEvent(panel.viewport(), &event);
+}
+
 }  // namespace
 
 class TestReadingPanel : public QObject {
@@ -77,6 +91,22 @@ private slots:
     void bands_pageEnlarged_scaledNearTheViewAndLetGoFurther();
     void bands_bilinear_noneEnlargedAsItIsDrawn();
     void bands_widthChanged_scaledAgainAtIt();
+    void loading_scrolled_morePreloadedTheWayItGoes();
+    void scrollDown_aTenthOfTheView_andUpBack();
+    void scrollDown_lowView_twentyPixels();
+    void screenDown_aViewButATenth_andUpBack();
+    void scrollToTopAndBottom_theEndsOfTheColumn();
+    void nextPage_theTopOfTheNextPage();
+    void previousPage_thisPageThenTheOneBefore();
+    void pageDownKey_aScreenDownAndPageUpBack();
+    void smoothScrolling_scrollDown_glidesFromWhereItGoes();
+    void smoothScrolling_far_mostOfTheWayAtOnce();
+    void smoothScrolling_columnChangesOnTheWay_endsOnTheSamePlace();
+    void smoothScrolling_turnedOff_theGlideEndsThereAtOnce();
+    void wheel_aStep_theLinesOfTheSystem();
+    void wheel_pixels_scrollAsTheyCome();
+    void drag_scrollsWithTheMouseAndStopsWhenLetGo();
+    void cursor_columnFits_noHand();
 
 private:
     // Navigates to folder and waits until it is listed.
@@ -400,6 +430,242 @@ void TestReadingPanel::bands_widthChanged_scaledAgainAtIt()
     panel->SetWidthPercent(80);      // 80 wide: 80x3200
     QVERIFY(!panel->HasBand(0, 0));  // of the size before
     QTRY_VERIFY_WITH_TIMEOUT(panel->HasBand(0, 0), kTimeoutMs);
+}
+
+void TestReadingPanel::loading_scrolled_morePreloadedTheWayItGoes()
+{
+    // Two pages preloaded on the side it scrolls to, one on the other.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 120));
+    QVERIFY(panel);
+    panel->SetSmoothScrolling(false);
+    panel->SetPreloadPages(2);
+    QVERIFY(ShowAndSettle(*panel, 2));  // down, as it starts
+    QTRY_VERIFY_WITH_TIMEOUT(panel->GetLoadedPage(3) != nullptr, kTimeoutMs);
+    QTRY_VERIFY_WITH_TIMEOUT(panel->GetLoadedPage(4) != nullptr, kTimeoutMs);  // broken: failed
+    QTRY_VERIFY_WITH_TIMEOUT(panel->GetLoadedPage(1) != nullptr, kTimeoutMs);
+    QVERIFY(scheduler_->WaitForIdle(kTimeoutMs));
+    QCoreApplication::sendPostedEvents();
+    QVERIFY(panel->GetLoadedPage(0) == nullptr);
+    QVERIFY(panel->GetLoadedPage(5) == nullptr);
+
+    panel->ScrollUp();  // 20 up: pages 1 and 2 in view
+    QCOMPARE(panel->GetScroll(), 280);
+    QVERIFY(panel->GetLoadedPage(4) == nullptr);  // let go
+    QVERIFY(panel->GetLoadedPage(3) != nullptr);
+    QTRY_VERIFY_WITH_TIMEOUT(panel->GetLoadedPage(0) != nullptr, kTimeoutMs);
+}
+
+void TestReadingPanel::scrollDown_aTenthOfTheView_andUpBack()
+{
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 400));  // six pages 150 high: 500 to scroll
+    QVERIFY(panel);
+    panel->SetSmoothScrolling(false);
+    QVERIFY(ShowAndSettle(*panel, 0));
+    panel->ScrollDown();
+    QCOMPARE(panel->GetScroll(), 40);
+    panel->ScrollDown();
+    QCOMPARE(panel->GetScroll(), 80);
+    panel->ScrollUp();
+    QCOMPARE(panel->GetScroll(), 40);
+}
+
+void TestReadingPanel::scrollDown_lowView_twentyPixels()
+{
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 120));  // a tenth is 12
+    QVERIFY(panel);
+    panel->SetSmoothScrolling(false);
+    QVERIFY(ShowAndSettle(*panel, 0));
+    panel->ScrollDown();
+    QCOMPARE(panel->GetScroll(), 20);
+}
+
+void TestReadingPanel::screenDown_aViewButATenth_andUpBack()
+{
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 400));
+    QVERIFY(panel);
+    panel->SetSmoothScrolling(false);
+    QVERIFY(ShowAndSettle(*panel, 0));
+    panel->ScreenDown();
+    QCOMPARE(panel->GetScroll(), 360);
+    panel->ScreenDown();
+    QCOMPARE(panel->GetScroll(), 500);  // the bottom
+    panel->ScreenUp();
+    QCOMPARE(panel->GetScroll(), 140);
+}
+
+void TestReadingPanel::scrollToTopAndBottom_theEndsOfTheColumn()
+{
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 400));
+    QVERIFY(panel);
+    panel->SetSmoothScrolling(false);
+    QVERIFY(ShowAndSettle(*panel, 2));
+    panel->ScrollToBottom();
+    QCOMPARE(panel->GetScroll(), 500);  // the last page's bottom at the view's
+    panel->ScrollToTop();
+    QCOMPARE(panel->GetScroll(), 0);
+}
+
+void TestReadingPanel::nextPage_theTopOfTheNextPage()
+{
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 120));
+    QVERIFY(panel);
+    panel->SetSmoothScrolling(false);
+    QVERIFY(ShowAndSettle(*panel, 0));
+    panel->SetScroll(20);
+    panel->NextPage();
+    QCOMPARE(panel->GetScroll(), 150);
+    panel->NextPage();
+    QCOMPARE(panel->GetScroll(), 300);
+}
+
+void TestReadingPanel::previousPage_thisPageThenTheOneBefore()
+{
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 120));
+    QVERIFY(panel);
+    panel->SetSmoothScrolling(false);
+    QVERIFY(ShowAndSettle(*panel, 2));
+    panel->SetScroll(320);  // within page 2
+    panel->PreviousPage();
+    QCOMPARE(panel->GetScroll(), 300);  // its top
+    panel->PreviousPage();
+    QCOMPARE(panel->GetScroll(), 150);  // the one before
+}
+
+void TestReadingPanel::pageDownKey_aScreenDownAndPageUpBack()
+{
+    // Not in the shortcuts: always (as the preview mode's).
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 400));
+    QVERIFY(panel);
+    panel->SetSmoothScrolling(false);
+    QVERIFY(ShowAndSettle(*panel, 0));
+    QTest::keyClick(panel.get(), Qt::Key_PageDown);
+    QCOMPARE(panel->GetScroll(), 360);
+    QTest::keyClick(panel.get(), Qt::Key_PageUp);
+    QCOMPARE(panel->GetScroll(), 0);
+}
+
+void TestReadingPanel::smoothScrolling_scrollDown_glidesFromWhereItGoes()
+{
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 400));
+    QVERIFY(panel);
+    QVERIFY(ShowAndSettle(*panel, 0));  // smooth scrolling unless set
+    panel->ScrollDown();
+    panel->ScrollDown();  // from where the first goes
+    QCOMPARE(panel->GetScrollTarget(), 80);
+    QVERIFY(panel->GetScroll() < 80);
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetScroll(), 80, kTimeoutMs);
+    QCOMPARE(panel->GetScrollTarget(), 80);
+}
+
+void TestReadingPanel::smoothScrolling_far_mostOfTheWayAtOnce()
+{
+    // From further than two views: at once to two views from there, then
+    // gliding, not through all the pages between.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 120));  // 780 to scroll
+    QVERIFY(panel);
+    QVERIFY(ShowAndSettle(*panel, 0));
+    panel->ScrollToBottom();
+    QCOMPARE(panel->GetScroll(), 540);
+    QCOMPARE(panel->GetScrollTarget(), 780);
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetScroll(), 780, kTimeoutMs);
+}
+
+void TestReadingPanel::smoothScrolling_columnChangesOnTheWay_endsOnTheSamePlace()
+{
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 120));
+    QVERIFY(panel);
+    QVERIFY(ShowAndSettle(*panel, 0));
+    panel->NextPage();           // to 150, the top of page 1
+    panel->SetWidthPercent(50);  // 50 wide: the pages 75 high
+    QCOMPARE(panel->GetScrollTarget(), 75);
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetScroll(), 75, kTimeoutMs);
+}
+
+void TestReadingPanel::smoothScrolling_turnedOff_theGlideEndsThereAtOnce()
+{
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 400));
+    QVERIFY(panel);
+    QVERIFY(ShowAndSettle(*panel, 0));
+    panel->ScreenDown();
+    panel->SetSmoothScrolling(false);
+    QCOMPARE(panel->GetScroll(), 360);
+    QCOMPARE(panel->GetScrollTarget(), 360);
+}
+
+void TestReadingPanel::wheel_aStep_theLinesOfTheSystem()
+{
+    // A line as in the web browsers: 100 pixels for the 3 lines of Windows;
+    // no more than a screen.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 400));
+    QVERIFY(panel);
+    panel->SetSmoothScrolling(false);
+    QVERIFY(ShowAndSettle(*panel, 0));
+    const int lines = QApplication::wheelScrollLines();
+    const qint64 step =
+        lines > 0 ? std::min<qint64>(std::llround(lines * 100.0 / 3.0), 360) : qint64{360};
+    Wheel(*panel, -120);
+    QCOMPARE(panel->GetScroll(), step);
+    Wheel(*panel, 120);
+    QCOMPARE(panel->GetScroll(), 0);
+    Wheel(*panel, -60);  // half a step, as touchpads turn it
+    QCOMPARE(panel->GetScroll(), std::llround(static_cast<double>(step) / 2.0));
+}
+
+void TestReadingPanel::wheel_pixels_scrollAsTheyCome()
+{
+    // A touchpad that scrolls by itself (macOS): at once, not gliding.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 400));
+    QVERIFY(panel);
+    QVERIFY(ShowAndSettle(*panel, 0));
+    Wheel(*panel, -15, QPoint(0, -30));
+    QCOMPARE(panel->GetScroll(), 30);
+    QCOMPARE(panel->GetScrollTarget(), 30);
+}
+
+void TestReadingPanel::drag_scrollsWithTheMouseAndStopsWhenLetGo()
+{
+    // The column follows the mouse, by a hand; let go, it stops (no inertia).
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 400));
+    QVERIFY(panel);
+    QVERIFY(ShowAndSettle(*panel, 0));
+    QWidget* viewport = panel->viewport();
+    QCOMPARE(viewport->cursor().shape(), Qt::OpenHandCursor);
+    QTest::mousePress(viewport, Qt::LeftButton, {}, QPoint(50, 300));
+    QTest::mouseMove(viewport, QPoint(50, 240));  // 60 up: the column goes up with it
+    QCOMPARE(panel->GetScroll(), 60);
+    QCOMPARE(viewport->cursor().shape(), Qt::ClosedHandCursor);
+    QTest::mouseMove(viewport, QPoint(50, 250));
+    QCOMPARE(panel->GetScroll(), 50);
+    QTest::mouseRelease(viewport, Qt::LeftButton, {}, QPoint(50, 250));
+    QCOMPARE(panel->GetScroll(), 50);
+    QCOMPARE(panel->GetScrollTarget(), 50);
+    QCOMPARE(viewport->cursor().shape(), Qt::OpenHandCursor);
+}
+
+void TestReadingPanel::cursor_columnFits_noHand()
+{
+    QVERIFY(NavigateAndWait(kOther));  // a page 100x100 in a view 120 high
+    const auto panel = MakePanel(QSize(100, 120));
+    QVERIFY(panel);
+    panel->ShowPage(VfsPath{JoinPath(kOther, QStringLiteral("001.png")), QString()});
+    QTRY_VERIFY_WITH_TIMEOUT(panel->GetLoadedPage(0) != nullptr, kTimeoutMs);
+    QCOMPARE(panel->GetLayout().GetMaxScroll(), 0);
+    QCOMPARE(panel->viewport()->cursor().shape(), Qt::ArrowCursor);
 }
 
 }  // namespace tsuzuku

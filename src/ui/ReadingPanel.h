@@ -1,10 +1,13 @@
 #pragma once
 
 #include <QAbstractScrollArea>
+#include <QElapsedTimer>
 #include <QHash>
 #include <QList>
+#include <QPointF>
 #include <QRectF>
 #include <QSize>
+#include <QTimer>
 
 #include <memory>
 
@@ -78,9 +81,36 @@ public:
     void SetPreloadPages(int pages);
 
     // The top of the view in the column, in physical pixels, within it
-    // (ReadingLayout::ClampScroll()).
+    // (ReadingLayout::ClampScroll()). Set, at once: a glide under way ends.
     qint64 GetScroll() const { return scroll_; }
     void SetScroll(qint64 scroll);
+    // Where the view goes: the end of the glide under way, or where it is.
+    qint64 GetScrollTarget() const;
+
+    // Scrolling (docs/milestones/M14-reading-mode.md, 捲動), from where the
+    // view goes, within the column: gliding there, or at once with smooth
+    // scrolling off; from further than two views, most of the way at once,
+    // not through all the pages between. A tenth of the view, at least 20
+    // logical pixels (↓ ↑).
+    void ScrollDown();
+    void ScrollUp();
+    // A view but a tenth of it, which stays in view (Space; PageDown and
+    // PageUp, always).
+    void ScreenDown();
+    void ScreenUp();
+    // The top of the first page; the bottom of the last at the bottom of the
+    // view (Home, End).
+    void ScrollToTop();
+    void ScrollToBottom();
+    // The top of the next page; of the page at the top of the view, or of
+    // the one before when the view is at its top already (→ ←).
+    void NextPage();
+    void PreviousPage();
+    // Whether scrolling glides (viewer.reading_mode.smooth_scrolling): true
+    // unless set. Turned off, a glide under way ends where it goes.
+    void SetSmoothScrolling(bool smooth);
+    bool GetSmoothScrolling() const { return smooth_scrolling_; }
+
     const ReadingLayout& GetLayout() const { return layout_; }
     // The page as loaded for the view; null when it is not (yet). Valid
     // until the panel changes.
@@ -98,6 +128,16 @@ signals:
     void NoPages();
 
 protected:
+    void keyPressEvent(QKeyEvent* event) override;
+    // Dragging the view with the left button scrolls it (a hand): the column
+    // follows the mouse, and stops when let go.
+    void mousePressEvent(QMouseEvent* event) override;
+    void mouseMoveEvent(QMouseEvent* event) override;
+    void mouseReleaseEvent(QMouseEvent* event) override;
+    // A step scrolls the system's lines (QApplication::wheelScrollLines()),
+    // a line as in the web browsers on Windows: 100 logical pixels for 3; no
+    // more than a screen. A touchpad's pixels at once.
+    void wheelEvent(QWheelEvent* event) override;
     void paintEvent(QPaintEvent* event) override;
     void resizeEvent(QResizeEvent* event) override;
     // Not with scroll bars: the panel scrolls itself.
@@ -109,22 +149,45 @@ private:
     void OnShapesRead();
     void OnPageLoaded(int page, const LoadedPage& loaded);
     void OnBandScaled(int page, int band, QSize size, const QImage& image);
+    // A tick of the glide under way: a part of the rest of the way.
+    void OnScrollTick();
     int IndexOf(const VfsPath& path) const;
+    // Glides to target (or goes at once, smooth scrolling off), within the
+    // column; from further than two views, most of the way at once. Whether
+    // the view goes anywhere it did not.
+    bool ScrollTo(qint64 target);
+    // By distance from where the view goes.
+    bool ScrollBy(qint64 distance);
+    // The glide under way ends where the view is.
+    void StopScrolling();
+    // In physical pixels: a tenth of the view, at least 20 logical pixels; a
+    // view but a tenth; a step of the wheel.
+    qint64 GetScrollStep() const;
+    qint64 GetScreenStep() const;
+    qint64 GetWheelStep() const;
+    // A hand when the column scrolls, closed while dragged.
+    void UpdateCursor();
+    // The scroll at anchor in the layout as it is now; scroll, within it,
+    // when anchor is of no page.
+    qint64 GetScrollOf(const ReadingLayout::Anchor& anchor, qint64 scroll) const;
     // The view's size, and the column's options, in physical pixels; the
     // view stays on what it shows.
     void UpdateLayoutOptions();
     // The pages' sizes as known now; the view stays on what it shows (its
-    // top, at the same point of the same page).
+    // top, at the same point of the same page), and a glide under way goes
+    // to the same point.
     void UpdateLayout();
     // After the view moved or the column changed: the page at its middle,
     // the pages to load, drawn again.
     void UpdateView();
-    // Asks for the pages in view and around them, nearest first, keeping
-    // them in the cache; lets go of those further.
+    // Asks for the pages in view where the view goes, those on the way there
+    // and those around them, nearest first (more on the side it scrolls to),
+    // keeping them in the cache; lets go of those further.
     void LoadPagesAround();
     // Asks for the bands of the pages enlarged in bands within a view above
-    // and below the view, those in view first; lets go of those further:
-    // what they take stays within three views.
+    // and below where the view goes, those in view there first; keeps those
+    // on the way there; lets go of those further: what they take stays
+    // within three views, and those on the way.
     void ScaleBandsAround();
     // Whether page, as loaded, can be shown as the column is now: scaled to
     // its width with the interpolation, or its image as wide or, at its full
@@ -157,6 +220,19 @@ private:
     VfsPath wanted_;       // the page ShowPage() asked for, until it is listed
     ReadingLayout layout_;
     qint64 scroll_ = 0;
+    // A glide under way: where it goes, moved to at each tick of the timer by
+    // a part of the rest of the way.
+    qint64 target_ = 0;
+    QTimer scroll_timer_;
+    QElapsedTimer scroll_clock_;  // since the last tick
+    bool smooth_scrolling_ = true;
+    bool scrolling_down_ = true;  // the way it scrolled last: more preloaded there
+    // The left button held on the view: a drag once it moved far enough.
+    bool pressed_ = false;
+    bool dragging_ = false;
+    QPointF press_position_;  // global
+    double drag_y_ = 0;       // where the mouse was, global
+    double drag_rest_ = 0;    // the part of a physical pixel not scrolled yet
     int current_ = -1;
     QHash<int, LoadedPage> loaded_;  // the pages in view and around them
     // The bands scaled of a page enlarged in bands, shown at size with
