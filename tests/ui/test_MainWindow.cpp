@@ -333,6 +333,8 @@ private slots:
     void zoomInput_previewMode_theScaleTypedIsTheCustomScale();
     void zoomInput_readingMode_theWidthTypedIsThePageWidth();
     void zoomInput_menusAndKeys_startIt();
+    void readingMode_pageSliderPressed_showsThePagesThumbnails();
+    void readingMode_goToPage_keysMoveTheSliderUntilEnter();
 #ifdef Q_OS_WIN
     void crashHandler_replacedAsTheWindowGetsTheFocus_isPutBack();
 #endif
@@ -5510,6 +5512,68 @@ void TestMainWindow::zoomInput_menusAndKeys_startIt()
     QTest::keyClicks(input, QStringLiteral("1"));
     QVERIFY(window.IsReadingMode());
     QCOMPARE(input->text(), QStringLiteral("1"));
+}
+
+void TestMainWindow::readingMode_pageSliderPressed_showsThePagesThumbnails()
+{
+    // As in the preview mode (docs/milestones/M14-reading-mode.md, 目前的頁與
+    // 頁碼): a place for each page, the first on the left.
+    const QString album = Data(QStringLiteral("條漫"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png"),
+                         QStringLiteral("003.png"), QStringLiteral("004.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterReadingIn(window, album, 0);
+    PageSliderPreview* thumbnails = SliderThumbnails(window);
+    PressSliderAtTheEnd(window);
+    QSlider* slider = Slider(window);
+    QVERIFY(slider->isSliderDown());
+    QVERIFY(thumbnails->isVisible());
+    QCOMPARE(thumbnails->GetTarget(), 3);
+    QCOMPARE(thumbnails->GetPlaceText(thumbnails->GetPlaces().indexOf(3)), QStringLiteral("4"));
+    slider->setSliderPosition(2);
+    QCOMPARE(thumbnails->GetTarget(), 1);
+    QTest::mouseRelease(slider, Qt::LeftButton);
+    QVERIFY(!thumbnails->isVisible());
+    QCOMPARE(Reading(window)->GetCurrentPage(), 1);
+}
+
+void TestMainWindow::readingMode_goToPage_keysMoveTheSliderUntilEnter()
+{
+    // Ctrl+G, or a click on the page number: the page slider by the keys,
+    // the view staying until Enter, which goes to the top of that page.
+    const QString album = Data(QStringLiteral("條漫"));
+    QStringList names;
+    for (int i = 1; i <= 12; ++i) {
+        names << QStringLiteral("%1.png").arg(i, 3, 10, QLatin1Char('0'));
+    }
+    CreateImages(album, names);
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterReadingIn(window, album, 0);
+    ReadingPanel* reading = Reading(window);
+    QSlider* slider = Slider(window);
+    const auto* page_name = window.findChild<ElidedLabel*>(QStringLiteral("pageNameLabel"));
+    QTest::keyClick(reading, Qt::Key_G, Qt::ControlModifier);
+    QVERIFY(slider->hasFocus());
+    QVERIFY(SliderThumbnails(window)->isVisible());
+    QVERIFY2(page_name->GetFullText().contains(QLatin1String("Enter")),
+             qPrintable(page_name->GetFullText()));
+    QTest::keyClick(slider, Qt::Key_End);
+    QCOMPARE(PageNumber(window)->text(), QStringLiteral("Page 12 of 12"));
+    QCOMPARE(reading->GetCurrentPage(), 0);  // until Enter
+    QTest::keyClick(slider, Qt::Key_Return);
+    QCOMPARE(reading->GetCurrentPage(), 11);
+    QVERIFY(QApplication::focusWidget() == reading);
+
+    // The page number clicked, digits typed.
+    QTest::mouseClick(PageNumber(window), Qt::LeftButton);
+    QVERIFY(slider->hasFocus());
+    QTest::keyClicks(slider, QStringLiteral("5"));
+    QTest::keyClick(slider, Qt::Key_Return);
+    QCOMPARE(reading->GetCurrentPage(), 4);
+    QCOMPARE(reading->GetScroll(),
+             reading->GetLayout().ClampScroll(reading->GetLayout().GetPageTop(4)));
 }
 
 }  // namespace tsuzuku
