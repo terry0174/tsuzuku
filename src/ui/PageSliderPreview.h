@@ -100,7 +100,11 @@ private:
     QList<int> GetPagesOfPlace(int place_index) const;
     // The box their thumbnails are made for.
     QSize GetBoxOfPlace(int place_index) const;
-    void DrawSpread(QPainter& painter, int place) const;
+    // The place's spread of index (from 0); its text and its pages' rects,
+    // without working out the places again (code review).
+    void DrawSpread(QPainter& painter, int place, int index) const;
+    QString GetTextOf(int place_index) const;
+    QList<QRectF> GetPageRectsOf(int place, int place_index) const;
     void DrawNumber(QPainter& painter, const QRect& cell, const QString& text, bool bold) const;
     // The places on each side of the target that fit in the width.
     int GetSideCount() const;

@@ -177,7 +177,12 @@ QString PageSliderPreview::GetPlaceText(int place) const
     if (place < 0 || place >= places.size() || places.at(place) < 0) {
         return QString();
     }
-    const QList<int> pages = GetPagesOfPlace(places.at(place));
+    return GetTextOf(places.at(place));
+}
+
+QString PageSliderPreview::GetTextOf(int place_index) const
+{
+    const QList<int> pages = GetPagesOfPlace(place_index);
     if (pages.isEmpty()) {
         return QString();
     }
@@ -191,7 +196,12 @@ QList<QRectF> PageSliderPreview::GetPageRects(int place) const
     if (spreads_.isEmpty() || place < 0 || place >= places.size() || places.at(place) < 0) {
         return {};
     }
-    const Spread& spread = spreads_.at(places.at(place));
+    return GetPageRectsOf(place, places.at(place));
+}
+
+QList<QRectF> PageSliderPreview::GetPageRectsOf(int place, int place_index) const
+{
+    const Spread& spread = spreads_.at(place_index);
     const int slot_count = spread.GetSlotCount();
     // Each page's shape: its thumbnail's, 3:4 until it is made; the blank
     // page's the other page's.
@@ -203,7 +213,7 @@ QList<QRectF> PageSliderPreview::GetPageRects(int place) const
         }
         aspects[slot] = 0.75;
         const Thumbnail* thumbnail =
-            service_ != nullptr ? service_->Find(pages_.at(page), GetBoxOfPlace(places.at(place)))
+            service_ != nullptr ? service_->Find(pages_.at(page), GetBoxOfPlace(place_index))
                                 : nullptr;
         if (thumbnail != nullptr && !thumbnail->image_size.isEmpty()) {
             aspects[slot] =
@@ -353,7 +363,7 @@ void PageSliderPreview::paintEvent(QPaintEvent* /*event*/)
         if (spreads_.isEmpty()) {
             DrawPlace(painter, GetPlaceRect(place), places.at(place));
         } else {
-            DrawSpread(painter, place);
+            DrawSpread(painter, place, places.at(place));
         }
     }
 }
@@ -405,13 +415,12 @@ void PageSliderPreview::OnThumbnailChanged(const VfsPath& path)
     }
 }
 
-void PageSliderPreview::DrawSpread(QPainter& painter, int place) const
+void PageSliderPreview::DrawSpread(QPainter& painter, int place, int index) const
 {
     const ThemeColors& colors = CurrentTheme();
-    const int index = GetPlaces().at(place);
     const Spread& spread = spreads_.at(index);
     const bool is_target = index == target_;
-    const QList<QRectF> rects = GetPageRects(place);
+    const QList<QRectF> rects = GetPageRectsOf(place, index);
     const qreal scale = painter.device()->devicePixelRatioF();
     QRectF all;  // the pages together, framed as one
     for (int slot = 0; slot < rects.size(); ++slot) {
@@ -445,7 +454,7 @@ void PageSliderPreview::DrawSpread(QPainter& painter, int place) const
         DrawFrame(painter, all, is_target ? std::round(kTargetFrame * scale) : 1.0,
                   is_target ? colors.accent : colors.thumbnail_border);
     }
-    DrawNumber(painter, GetPlaceRect(place), GetPlaceText(place), is_target);
+    DrawNumber(painter, GetPlaceRect(place), GetTextOf(index), is_target);
 }
 
 void PageSliderPreview::DrawNumber(QPainter& painter, const QRect& cell, const QString& text,
