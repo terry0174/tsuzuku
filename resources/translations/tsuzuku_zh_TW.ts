@@ -1841,341 +1841,344 @@
     </message>
 </context>
 <context>
+    <name>tsuzuku::PageErrorView</name>
+    <message>
+        <location filename="../../src/ui/PageErrorView.cpp" line="33"/>
+        <source>This image cannot be shown</source>
+        <translation>無法顯示這張圖片</translation>
+    </message>
+</context>
+<context>
     <name>tsuzuku::PreviewPanel</name>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="161"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="159"/>
         <source>&amp;Right to Left</source>
         <translation>由右至左(&amp;R)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="163"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="161"/>
         <source>&amp;Left to Right</source>
         <translation>由左至右(&amp;L)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="229"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="227"/>
         <source>Fi&amp;rst Page</source>
         <translation>第一頁(&amp;R)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="230"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="228"/>
         <source>&amp;Last Page</source>
         <translation>最後一頁(&amp;L)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="234"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="232"/>
         <source>Zoom &amp;In</source>
         <translation>放大(&amp;I)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="235"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="233"/>
         <source>Zoom &amp;Out</source>
         <translation>縮小(&amp;O)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="236"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="234"/>
         <source>Rotate Ri&amp;ght</source>
         <translation>向右旋轉(&amp;G)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="237"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="235"/>
         <source>Rotate L&amp;eft</source>
         <translation>向左旋轉(&amp;E)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="238"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="236"/>
         <source>&amp;Switch Display Mode</source>
         <translation>切換顯示方式(&amp;S)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="239"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="237"/>
         <source>&amp;Double Page</source>
         <translation>雙頁(&amp;D)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="248"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="246"/>
         <source>&amp;Switch Interpolation</source>
         <translation>切換內插演算法(&amp;S)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="249"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="247"/>
         <source>&amp;Next Frame</source>
         <translation>下一格(&amp;N)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="250"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="248"/>
         <source>P&amp;revious Frame</source>
         <translation>上一格(&amp;R)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="251"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="249"/>
         <source>&amp;Faster</source>
         <translation>加快(&amp;F)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="252"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="250"/>
         <source>S&amp;lower</source>
         <translation>減慢(&amp;L)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="253"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="251"/>
         <source>Rese&amp;t Speed</source>
         <translation>重設速度(&amp;T)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="268"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="266"/>
         <source>&amp;Original Size</source>
         <translation>原始大小(&amp;O)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="270"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="268"/>
         <source>Fit &amp;Width</source>
         <translation>符合視窗寬度(&amp;W)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="272"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="270"/>
         <source>Fit &amp;Height</source>
         <translation>符合視窗高度(&amp;H)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="273"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="271"/>
         <source>Fit Wi&amp;ndow</source>
         <translation>符合視窗(&amp;N)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="310"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="308"/>
         <source>Autoplay: on</source>
         <translation>自動播放：開啟</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="310"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="308"/>
         <source>Autoplay: off</source>
         <translation>自動播放：關閉</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="314"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="312"/>
         <source>&amp;Autoplay</source>
         <translation>自動播放(&amp;A)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="318"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="316"/>
         <source>Loop: on</source>
         <translation>循環播放：開啟</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="318"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="316"/>
         <source>Loop: off</source>
         <translation>循環播放：關閉</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="322"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="320"/>
         <source>L&amp;oop</source>
         <translation>循環播放(&amp;O)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="552"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="550"/>
         <source>Decoding cannot keep up with the animations of pages %1 and %2, so they do not play by themselves.</source>
         <translation>這台電腦解碼跟不上第 %1、%2 頁的動畫，停止自動播放</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="555"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="553"/>
         <source>Decoding cannot keep up with the animations of pages %1 and %2, so they do not play by themselves. Press %3 to play them.</source>
         <translation>這台電腦解碼跟不上第 %1、%2 頁的動畫，停止自動播放；按 %3 播放</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="565"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="563"/>
         <source>Decoding cannot keep up with the animation of page %1 (%2 frames a second needed, about %3 decoded), so it does not play by itself.</source>
         <translation>這台電腦解碼跟不上第 %1 頁的動畫（每秒要 %2 格，約解得出 %3 格），停止自動播放</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="568"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="566"/>
         <source>Decoding cannot keep up with the animation of page %1 (%2 frames a second needed, about %3 decoded), so it does not play by itself. Press %4 to play it.</source>
         <translation>這台電腦解碼跟不上第 %1 頁的動畫（每秒要 %2 格，約解得出 %3 格），停止自動播放；按 %4 播放</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="583"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="581"/>
         <source>Playback speed: %1</source>
         <translation>播放速度：%1</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="594"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="592"/>
         <source>Frames: %1 / %2  %3 / %4</source>
         <translation>影格：%1 / %2&#x3000;%3 / %4</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="603"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="601"/>
         <source>Frame: %1 / %2</source>
         <translation>影格：%1 / %2</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="623"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="621"/>
         <source>&amp;Pause</source>
         <translation>暫停(&amp;P)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="623"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="621"/>
         <source>&amp;Play</source>
         <translation>播放(&amp;P)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="625"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="623"/>
         <source>Pause</source>
         <translation>暫停</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="625"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="623"/>
         <source>Play</source>
         <translation>播放</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="2824"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="2765"/>
         <source>C&amp;ustom Scale (%1%)</source>
         <translation>指定比例（%1%）(&amp;U)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="618"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="616"/>
         <source>%1 (%2)</source>
         <comment>a button and its key</comment>
         <translation>%1（%2）</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="641"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="639"/>
         <source>Autoplay</source>
         <translation>自動播放</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="642"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="640"/>
         <source>Loop</source>
         <translation>循環播放</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="698"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="696"/>
         <source>Back to the first page</source>
         <translation>回到第一頁</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="701"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="699"/>
         <source>This is the last page</source>
         <translation>這是最後一頁</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="717"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="715"/>
         <source>This is the first page</source>
         <translation>這是第一頁</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="792"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="790"/>
         <source>Cover alone: on</source>
         <translation>封面單頁：開啟</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="792"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="790"/>
         <source>Cover alone: off</source>
         <translation>封面單頁：關閉</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="797"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="795"/>
         <source>Wide pages alone: on</source>
         <translation>橫向圖片單獨顯示：開啟</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="797"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="795"/>
         <source>Wide pages alone: off</source>
         <translation>橫向圖片單獨顯示：關閉</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="845"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="843"/>
         <source>No blank page before page %1 any more</source>
         <translation>已取消第 %1 頁前面的空白頁</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="846"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="844"/>
         <source>No blank page after page %1 any more</source>
         <translation>已取消第 %1 頁後面的空白頁</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="847"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="845"/>
         <source>A blank page before page %1</source>
         <translation>已在第 %1 頁前面插入空白頁</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="847"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="845"/>
         <source>A blank page after page %1</source>
         <translation>已在第 %1 頁後面插入空白頁</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="1089"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="1087"/>
         <source>Interpolation: %1</source>
         <translation>內插演算法：%1</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="1730"/>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="1740"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="1728"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="1738"/>
         <source>Loading…</source>
         <translation>正在讀取…</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="1829"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="1827"/>
         <source>Auto: %1</source>
         <translation>自動：%1</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="2763"/>
-        <source>This image cannot be shown</source>
-        <translation>無法顯示這張圖片</translation>
-    </message>
-    <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="227"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="225"/>
         <source>&amp;Next Page</source>
         <translation>下一頁(&amp;N)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="241"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="239"/>
         <source>Shift Pages: Blank Page &amp;Before</source>
         <translation>位移一頁：前面插入空白頁(&amp;B)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="242"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="240"/>
         <source>Shift Pages: Blank Page &amp;After</source>
         <translation>位移一頁：後面插入空白頁(&amp;A)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="243"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="241"/>
         <source>&amp;Cover Alone</source>
         <translation>封面單頁(&amp;C)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="245"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="243"/>
         <source>Wide Pages A&amp;lone</source>
         <translation>橫向圖片單獨顯示(&amp;L)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="537"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="535"/>
         <source>Decoding cannot keep up with this animation (%1 frames a second needed, about %2 decoded), so it does not play by itself.</source>
         <translation>這台電腦解碼跟不上這個動畫（每秒要 %1 格，約解得出 %2 格），停止自動播放</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="540"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="538"/>
         <source>Decoding cannot keep up with this animation (%1 frames a second needed, about %2 decoded), so it does not play by itself. Press %3 to play it.</source>
         <translation>這台電腦解碼跟不上這個動畫（每秒要 %1 格，約解得出 %2 格），停止自動播放；按 %3 播放</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="228"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="226"/>
         <source>&amp;Previous Page</source>
         <translation>上一頁(&amp;P)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="231"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="229"/>
         <source>&amp;Go to Page</source>
         <translation>跳頁(&amp;G)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="232"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="230"/>
         <source>Next F&amp;older</source>
         <translation>下一個資料夾(&amp;O)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="233"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="231"/>
         <source>Previous Fol&amp;der</source>
         <translation>上一個資料夾(&amp;D)</translation>
     </message>

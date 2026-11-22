@@ -196,6 +196,8 @@ qt_add_library(tsuzuku_ui STATIC
     ui/InterpolationText.h
     ui/MainWindow.cpp
     ui/MainWindow.h
+    ui/PageErrorView.cpp
+    ui/PageErrorView.h
     ui/PageSlider.cpp
     ui/PageSlider.h
     ui/PageSliderPreview.cpp

@@ -33,7 +33,6 @@
 
 class QAction;
 class QActionGroup;
-class QLabel;
 class QPainter;
 
 namespace tsuzuku {
@@ -43,6 +42,7 @@ class BufferingIndicator;
 class ContentNavigator;
 class ImageLoader;
 class KeyboardShortcutManager;
+class PageErrorView;
 class TaskScheduler;
 class ThumbnailService;
 
@@ -589,8 +589,7 @@ private:
     void OnWindowStateChanged();
     // The error placeholder (docs/milestones/M7-preview-mode.md, 圖 5): in
     // place of a page that could not be shown, why, in text that can be
-    // selected and copied.
-    void CreateErrorView();
+    // selected and copied; reported once.
     void ShowError(const LoadError& error);
     // The menus' actions: the display mode, reading direction and
     // interpolation checked.
@@ -676,16 +675,10 @@ private:
     int wheel_delta_ = 0;  // a touchpad's small steps, until they make a step of the wheel
     bool wheel_zooms_ = false;
     bool click_to_turn_ = true;
-    QWidget* error_view_ = nullptr;  // over the viewport, shown for a page that failed
-    QLabel* error_icon_ = nullptr;
-    QLabel* error_reason_ = nullptr;
-    QLabel* error_name_ = nullptr;
-    QLabel* error_path_ = nullptr;
-    QLabel* error_format_ = nullptr;
-    QLabel* error_detail_ = nullptr;
-    QSet<VfsPath> reported_;             // the pages that failed at this location, reported once
-    std::optional<QRect> kept_place_;    // KeepPagePlace(), in the window's coordinates
-    std::shared_ptr<ImageCache> cache_;  // shared with the reading mode (M14)
+    PageErrorView* error_view_ = nullptr;  // over the viewport, shown for a page that failed
+    QSet<VfsPath> reported_;               // the pages that failed at this location, reported once
+    std::optional<QRect> kept_place_;      // KeepPagePlace(), in the window's coordinates
+    std::shared_ptr<ImageCache> cache_;    // shared with the reading mode (M14)
     int preload_pages_ = 0;
     QList<int> preloaded_;             // the pages around the page shown that the cache keeps
     QTimer preload_delay_;             // the viewport or the display mode changed
