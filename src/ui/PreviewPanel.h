@@ -464,8 +464,9 @@ private:
     // Pairs the pages again (as known, with the marks and the options); true,
     // with SpreadsChanged(), when the spreads changed.
     bool UpdatePairing();
-    // Reads the sizes of the pages in the background in the double page.
-    void UpdateScanner();
+    // Reads the sizes of the pages in the background in the double page,
+    // those around near first (the page gone to unless given).
+    void UpdateScanner(std::optional<int> near = std::nullopt);
     // More sizes were read: paired again, and the spread holding the page
     // shown loaded again when it changed.
     void OnShapesRead();

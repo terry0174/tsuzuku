@@ -732,9 +732,13 @@ void PreviewPanel::SetPairingOptions(const PairingOptions& options)
     const bool animations = options.animation_single != pairing_options_.animation_single;
     pairing_options_ = options;
     if (animations) {
-        UpdateScanner();  // whether each page is an animation is read, or not
+        UpdateScanner();  // whether each page is an animation is read, or not: paired
     }
-    if (UpdatePairing() && index_ >= 0 && GetSpreadOf(index_) != shown_spread_) {
+    UpdatePairing();
+    // The spread now holding the page gone to, unless it is the one shown, or
+    // being loaded (code review: paired already above, it was not loaded).
+    const Spread wanted = pending_.active ? pending_.spread : shown_spread_;
+    if (index_ >= 0 && GetSpreadOf(index_) != wanted) {
         Load();
     }
 }
@@ -857,10 +861,11 @@ bool PreviewPanel::UpdatePairing()
     return true;
 }
 
-void PreviewPanel::UpdateScanner()
+void PreviewPanel::UpdateScanner(std::optional<int> near)
 {
     if (double_page_ && !pages_.isEmpty()) {
-        scanner_.Scan(pages_, std::max(index_, 0), pairing_options_.animation_single);
+        scanner_.Scan(pages_, near.value_or(std::max(index_, 0)),
+                      pairing_options_.animation_single);
         UpdatePairing();  // with what is known already
     } else {
         scanner_.Stop();
@@ -1323,8 +1328,15 @@ void PreviewPanel::OnItemsReady()
 {
     const int before = index_;
     pages_ = navigator_.GetImages();
+    // Their sizes, while a page is shown, not in the thumbnail mode (code
+    // review): around the page where it is listed now, or the first page of
+    // a folder gone to.
+    if (opening_folder_ || !path_.host.isEmpty()) {
+        UpdateScanner(opening_folder_ ? 0 : std::max(IndexOf(path_), 0));
+    } else {
+        scanner_.Forget();
+    }
     UpdatePairing();
-    UpdateScanner();
     // The pages kept of another location, or changed or gone, go; those
     // being preloaded may be of files changed: preloaded again.
     RetainCached();
@@ -1626,12 +1638,19 @@ void PreviewPanel::FinishTurn()
 {
     turn_pending_ = false;
     turn_ms_ = static_cast<double>(turn_timer_.nsecsElapsed()) / 1e6;
+    // The pages shown: the double page's blank page has none (code review).
+    QStringList pages;
+    for (const Shown& shown : shown_) {
+        if (!shown.page.path.host.isEmpty()) {
+            pages << shown.page.path.ToDisplayString();
+        }
+    }
     qCDebug(lcUi).noquote() << QStringLiteral("Page shown in %1 ms (%2): %3")
                                    .arg(*turn_ms_, 0, 'f', 1)
                                    .arg(page_source_ == DebugOverlay::Source::Cache
                                             ? QStringLiteral("cache")
                                             : QStringLiteral("read"),
-                                        shown_[0].page.path.ToDisplayString());
+                                        pages.join(QStringLiteral(", ")));
     if (overlay_visible_) {
         // After this paint: the overlay changes size.
         QMetaObject::invokeMethod(this, &PreviewPanel::UpdateDebugOverlay, Qt::QueuedConnection);
@@ -1875,8 +1894,12 @@ void PreviewPanel::Load()
     if (turn_pending_) {
         turn_path_ = path_;
     }
-    if (double_page_ && !scanner_.IsScanning()) {
-        UpdateScanner();  // back in the book: what is not known yet
+    // Back in the book (the preview left meanwhile, or another listed then):
+    // what is not known yet. Not again once all are (code review).
+    if (double_page_ && !scanner_.IsScanning() &&
+        (scanner_.GetShapes().size() != pages_.size() ||
+         scanner_.GetReadCount() < GetPageCount())) {
+        UpdateScanner();
     }
     // The spread holding the page gone to; the page asked for alone while
     // it is not listed yet.
@@ -1895,13 +1918,22 @@ void PreviewPanel::Load()
         }
         pending_.paths[slot] = page >= 0 ? pages_.at(page).path : path_;
         // From the cache when it has the page as it is shown now: at once.
-        // Otherwise read; a page being preloaded already is waited for.
+        // Otherwise read; a page being preloaded already is waited for. Said
+        // for this load, with a turn or without (code review).
+        slot_sources_[slot] = DebugOverlay::Source::Read;
         if (const LoadedPage* cached = FindCached(page, slot, geometry, true)) {
             loader_.Deliver(*cached, geometry, slot);
             slot_sources_[slot] = DebugOverlay::Source::Cache;
         } else {
             loader_.Load(pending_.paths[slot], geometry, slot);
             from_cache = false;
+        }
+    }
+    // Where the spread has no page (the blank page, a page alone), what was
+    // loading for the spread before is not waited for (code review).
+    for (int slot = 0; slot < PageLoader::kSlots; ++slot) {
+        if (pending_.paths[slot].host.isEmpty()) {
+            loader_.CancelLoad(slot);
         }
     }
     if (from_cache) {

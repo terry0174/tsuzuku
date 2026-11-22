@@ -362,6 +362,12 @@ private slots:
     void doublePageAnimations_inOrder_secondJudgedAtItsFirstTurn();
     void doublePageAnimations_modeChanged_theTwoShownPlayAsItSays();
     void debugOverlay_doublePage_showsBothPagesAndTheSizesRead();
+    void doublePage_turnedToAPageAlone_theOtherSlotIsNotWaitedFor();
+    void debugOverlay_loadedAgainWithoutATurn_saysWhereThePagesCameFrom();
+    void doublePage_thumbnailMode_readsNoSizes();
+    void doublePage_listedAgain_readsTheSizesAroundThePageShownFirst();
+    void doublePage_optionsChangedWhileLoading_theSpreadLoadingStays();
+    void doublePageAnimations_shownAloneChosen_theSpreadShownChanges();
 
 private:
     // Lists folder and waits until it is.
@@ -3975,6 +3981,157 @@ void TestPreviewPanel::debugOverlay_doublePage_showsBothPagesAndTheSizesRead()
     QTRY_VERIFY(overlay->GetLines().value(0).startsWith(DoublePageName(1)));
     lines = overlay->GetLines();
     QVERIFY2(lines.value(2).startsWith(QStringLiteral("Turn ")), qPrintable(lines.join(u'\n')));
+}
+
+void TestPreviewPanel::doublePage_turnedToAPageAlone_theOtherSlotIsNotWaitedFor()
+{
+    // Code review: turned from a spread still loading to a page alone, what
+    // the other slot was loading is dropped; nothing is loading once the
+    // page shows (the pages around are preloaded then).
+    QVERIFY(NavigateToDoubleFolder(QList<QSize>(5, QSize(30, 40))));
+    const auto panel = MakePanel(QSize(400, 300));
+    QVERIFY(panel);
+    panel->SetDoublePage(true);
+    QVERIFY(ShowAndWait(*panel, DoublePagePath(0)));  // the cover, alone
+    backend_->BlockRead(DoublePagePath(2));
+    const auto unblock = qScopeGuard([this] {
+        backend_->UnblockRead(DoublePagePath(2));
+        scheduler_->WaitForIdle(kTimeoutMs);
+    });
+    panel->NextPage();  // 2 and 3: page 3 waits
+    QVERIFY(panel->IsLoading());
+    QVERIFY(TurnAndWait(*panel, [&panel] { panel->PreviousPage(); }));
+    QCOMPARE(panel->GetSpreadPages(), QList<int>{0});
+    QVERIFY(!panel->IsLoading());
+}
+
+void TestPreviewPanel::debugOverlay_loadedAgainWithoutATurn_saysWhereThePagesCameFrom()
+{
+    // Code review: loaded again without a turn (D, paired again), where each
+    // page came from is that load's, not the turn's before.
+    QVERIFY(NavigateToDoubleFolder(QList<QSize>(5, QSize(30, 40))));
+    const auto panel = MakePanel(QSize(400, 300));
+    QVERIFY(panel);
+    panel->SetDebugOverlayVisible(true);
+    const auto* overlay = panel->findChild<DebugOverlay*>();
+    QVERIFY(ShowAndWait(*panel, DoublePagePath(1)));
+    QVERIFY(ShowAndWait(*panel, DoublePagePath(2)));
+    QVERIFY(TurnAndWait(*panel, [&panel] { panel->PreviousPage(); }));
+    QTRY_VERIFY(overlay->GetLines().value(2).endsWith(QStringLiteral(" ms (cache)")));
+    panel->ClearCache();
+    QVERIFY(TurnAndWait(*panel, [&panel] { panel->SetDoublePage(true); }));
+    QTRY_VERIFY2(overlay->GetLines().value(4).endsWith(QStringLiteral(" ms (read, read)")),
+                 qPrintable(overlay->GetLines().join(u'\n')));
+}
+
+void TestPreviewPanel::doublePage_thumbnailMode_readsNoSizes()
+{
+    // Left for the thumbnails, the sizes are read no more, also of the
+    // folders listed there (code review); back at a page, they are.
+    QVERIFY(NavigateToDoubleFolder(QList<QSize>(5, QSize(30, 40))));
+    const auto panel = MakePanel(QSize(400, 300));
+    QVERIFY(panel);
+    panel->SetDoublePage(true);
+    QVERIFY(ShowAndWait(*panel, DoublePagePath(1)));
+    panel->Clear();
+    const QString other = QStringLiteral("D:/double other folder");
+    backend_->AddFolder(other, {{QStringLiteral("01.png")}, {QStringLiteral("02.png")}});
+    for (const QString& name : {QStringLiteral("01.png"), QStringLiteral("02.png")}) {
+        backend_->AddFile(JoinPath(other, name), Png(QSize(30, 40)));
+    }
+    QVERIFY(NavigateAndWait(other));
+    QVERIFY(scheduler_->WaitForIdle(kTimeoutMs));
+    QCoreApplication::processEvents();
+    QCOMPARE(backend_->GetHeadReadCount(JoinPath(other, QStringLiteral("02.png"))), 0);
+    QVERIFY(ShowAndWait(*panel, PathIn(other, QStringLiteral("01.png"))));
+    QTRY_COMPARE(backend_->GetHeadReadCount(JoinPath(other, QStringLiteral("02.png"))), 1);
+}
+
+void TestPreviewPanel::doublePage_listedAgain_readsTheSizesAroundThePageShownFirst()
+{
+    // Code review: listed again with pages put before the page shown, the
+    // sizes are read from around where it is now, not where it was.
+    QVERIFY(NavigateToDoubleFolder(QList<QSize>(5, QSize(30, 40))));
+    const auto panel = MakePanel(QSize(400, 300));
+    QVERIFY(panel);
+    panel->SetDoublePage(true);
+    QVERIFY(ShowAndWait(*panel, DoublePagePath(3)));  // 04.png
+    QTRY_COMPARE(backend_->GetHeadReadCount(DoublePagePath(4)), 1);
+    QVERIFY(scheduler_->WaitForIdle(kTimeoutMs));
+    // 20 pages put before it: it is the 24th; those after it are new too.
+    QList<FakeBackend::Entry> entries;
+    for (int i = 0; i < 20; ++i) {
+        const QString name = QStringLiteral("00 %1.png").arg(i, 2, 10, QLatin1Char('0'));
+        entries.append({name});
+        backend_->AddFile(JoinPath(kDouble, name), Png(QSize(30, 40)));
+    }
+    for (int i = 0; i < 5; ++i) {
+        entries.append({DoublePageName(i)});
+    }
+    for (int i = 0; i < 10; ++i) {
+        const QString name = QStringLiteral("10 %1.png").arg(i, 2, 10, QLatin1Char('0'));
+        entries.append({name});
+        backend_->AddFile(JoinPath(kDouble, name), Png(QSize(30, 40)));
+    }
+    backend_->AddFolder(kDouble, entries);
+    const qsizetype reads = backend_->GetHeadReads().size();
+    QSignalSpy listed(navigator_.get(), &ContentNavigator::ItemsReady);
+    navigator_->Refresh();
+    QVERIFY(listed.wait(kTimeoutMs));
+    QCOMPARE(panel->GetPageIndex(), 23);
+    QTRY_VERIFY(backend_->GetHeadReads().size() > reads);
+    // The first read after: one of the pages after it (25th and on), unknown.
+    QCOMPARE(backend_->GetHeadReads().at(reads).GetName(), QStringLiteral("10 00.png"));
+}
+
+void TestPreviewPanel::doublePage_optionsChangedWhileLoading_theSpreadLoadingStays()
+{
+    // Code review: the rules changed while the spread asked for loads, and
+    // it is still the one holding the page: its pages are not asked for
+    // again. Here 4 is wide: alone, or beside 5 once wide pages pair.
+    QList<QSize> sizes(6, QSize(30, 40));
+    sizes[3] = QSize(60, 40);
+    QVERIFY(NavigateToDoubleFolder(sizes));
+    const auto panel = MakePanel(QSize(400, 300));
+    QVERIFY(panel);
+    panel->SetDoublePage(true);
+    QVERIFY(ShowAndWait(*panel, DoublePagePath(0)));
+    QTRY_COMPARE(backend_->GetHeadReadCount(DoublePagePath(3)), 1);  // known to be wide
+    QVERIFY(scheduler_->WaitForIdle(kTimeoutMs));
+    backend_->BlockRead(DoublePagePath(2));
+    const auto unblock = qScopeGuard([this] {
+        backend_->UnblockRead(DoublePagePath(2));
+        scheduler_->WaitForIdle(kTimeoutMs);
+    });
+    QSignalSpy shown(panel.get(), &PreviewPanel::PageShown);
+    panel->NextPage();  // 2 and 3: page 3 waits
+    QTRY_COMPARE(backend_->GetReadCount(DoublePagePath(2)), 1);
+    PairingOptions options;
+    options.wide_page_single = false;
+    panel->SetPairingOptions(options);  // 4 and 5 paired; 2 and 3 as they were
+    QCOMPARE(panel->GetSpreads().size(), 4);
+    backend_->UnblockRead(DoublePagePath(2));
+    QVERIFY(shown.wait(kTimeoutMs));
+    QCOMPARE(panel->GetSpreadPages(), (QList<int>{1, 2}));
+    QVERIFY(scheduler_->WaitForIdle(kTimeoutMs));
+    QCOMPARE(backend_->GetReadCount(DoublePagePath(2)), 1);
+}
+
+void TestPreviewPanel::doublePageAnimations_shownAloneChosen_theSpreadShownChanges()
+{
+    // "Shown alone" chosen while two animations are side by side: each
+    // alone at once (they are known to be animations, loaded).
+    QVERIFY(NavigateToDoubleAnimations());
+    const auto panel = MakeDoubleAnimationPanel(QSize(128, 48));
+    QVERIFY(panel);
+    QVERIFY(ShowAndWait(*panel, PathIn(kDoubleAnimations, QStringLiteral("002.gif"))));
+    QCOMPARE(panel->GetGeometry().GetSlotCount(), 2);
+    PairingOptions options;
+    options.wide_page_single = false;
+    options.animation_single = true;
+    panel->SetPairingOptions(options);
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetGeometry().GetSlotCount(), 1, kTimeoutMs);
+    QCOMPARE(panel->GetSpreadPages(), QList<int>{1});
 }
 
 }  // namespace tsuzuku

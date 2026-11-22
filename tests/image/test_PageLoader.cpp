@@ -200,6 +200,7 @@ private slots:
     void load_signal_arrivesOnTheMainThread();
     void load_anotherPage_dropsThePageBefore();
     void cancel_pageLoading_nothingArrives();
+    void cancelLoad_slot_dropsItsPageOnly();
     void scale_image_givesItTurnedAndScaled();
     void scale_again_dropsTheScalingBefore();
     void load_afterScale_dropsTheScaling();
@@ -434,6 +435,23 @@ void TestPageLoader::cancel_pageLoading_nothingArrives()
     QVERIFY(!pages.IsLoading());
     QVERIFY(Settle());
     QCOMPARE(loaded.count(), 0);
+}
+
+void TestPageLoader::cancelLoad_slot_dropsItsPageOnly()
+{
+    // The double page turned to a page alone (code review): the page the
+    // other slot was loading is dropped, the one in slot 0 arrives.
+    PageLoader pages(*loader_, *scheduler_);
+    QSignalSpy loaded(&pages, &PageLoader::PageLoaded);
+    pages.Load(PathOf(QStringLiteral("001.jpg")), Preview(QSize(32, 32)), 0);
+    pages.Load(PathOf(QStringLiteral("002.png")), Preview(QSize(32, 32)), 1);
+    pages.CancelLoad(1);
+    QVERIFY(pages.IsLoading(0));
+    QVERIFY(!pages.IsLoading(1));
+    QVERIFY(Settle());
+    QCOMPARE(loaded.count(), 1);
+    QCOMPARE(loaded.first().at(1).toInt(), 0);
+    QVERIFY(!pages.IsLoading());
 }
 
 void TestPageLoader::scale_image_givesItTurnedAndScaled()

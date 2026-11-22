@@ -154,6 +154,9 @@ public:
                int slot = 0);
     // Drops all the work, the preloading too: nothing arrives.
     void Cancel();
+    // Drops the page asked for in slot, and its scaling: the spread shown now
+    // has no page there (code review).
+    void CancelLoad(int slot);
     // Drops the scaling asked for (in slot), not the loading: the page it
     // was for is no longer shown.
     void CancelScale();

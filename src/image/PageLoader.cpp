@@ -235,6 +235,13 @@ void PageLoader::Cancel()
     CancelPreloads();
 }
 
+void PageLoader::CancelLoad(int slot)
+{
+    slot = Clamped(slot);
+    DropLoad(slot);
+    DropScale(slot);
+}
+
 void PageLoader::CancelScale()
 {
     for (int slot = 0; slot < kSlots; ++slot) {

@@ -126,6 +126,9 @@ public:
     {
         const QMutexLocker lock(&mutex_);
         ++read_counts_[path];
+        while (blocked_reads_.contains(path)) {
+            unblocked_.wait(&mutex_);
+        }
         if (throwing_.contains(path)) {
             throw 42;
         }
@@ -204,6 +207,20 @@ public:
         unblocked_.wakeAll();
     }
 
+    // Reading the file at path (Read()) waits until UnblockRead().
+    void BlockRead(const VfsPath& path)
+    {
+        const QMutexLocker lock(&mutex_);
+        blocked_reads_.insert(path);
+    }
+
+    void UnblockRead(const VfsPath& path)
+    {
+        const QMutexLocker lock(&mutex_);
+        blocked_reads_.remove(path);
+        unblocked_.wakeAll();
+    }
+
 private:
     template <typename PathOf>
     void Add(const VfsPath& folder, const QList<Entry>& entries, const PathOf& path_of)
@@ -236,6 +253,7 @@ private:
     QHash<VfsPath, int> head_read_counts_;
     QList<VfsPath> head_reads_;
     QSet<VfsPath> blocked_heads_;
+    QSet<VfsPath> blocked_reads_;
 };
 
 }  // namespace tsuzuku
