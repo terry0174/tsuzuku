@@ -3,8 +3,8 @@
 Creates the test folders for the acceptance of M3 (docs/milestones/M3-file-browsing.md),
 M5 (docs/milestones/M5-thumbnails.md), M7 (docs/milestones/M7-preview-mode.md), M9
 (docs/milestones/M9-zip-cbz.md), M10 (docs/milestones/M10-progress-diagnostics.md),
-M11 (docs/milestones/M11-interpolation.md), M12 (docs/milestones/M12-animation.md)
-and M13 (docs/milestones/M13-double-page.md).
+M11 (docs/milestones/M11-interpolation.md), M12 (docs/milestones/M12-animation.md),
+M13 (docs/milestones/M13-double-page.md) and M14 (docs/milestones/M14-reading-mode.md).
 
 .DESCRIPTION
 Creates, under -Path (default: %TEMP%\tsuzuku-test):
@@ -71,6 +71,12 @@ Creates, under -Path (default: %TEMP%\tsuzuku-test):
                 corrupt 150.jpg and 299.jpg, 250.png that is not an image,
                 220.jpg cut in half (shown in part, with a warning), a damaged
                 archive and a folder that cannot be listed (NTFS only)
+  webtoon       the reading mode (M14): 第01話, 12 strips of 800 x 4000 whose
+                bands and slanting lines go on across the seams (the pages
+                join without a line between them), the 7th not an image;
+                第02話, pages of other widths (a narrower one enlarged, a wider
+                one shrunk) and a strip of 800 x 20000; 第03話, two strips,
+                the last folder
 The files of the M3 folders are placeholders, not real images: their
 thumbnails fail, as empty files. The archives take about 0.8 GB besides the
 1.2 GB of 1000-images. -PagesOnly creates 1000-images only, for timing on
@@ -251,6 +257,56 @@ function New-Pattern([string]$File, [int]$Width, [int]$Height, [string]$Name) {
             $graphics.DrawString($place[0], $corner, $red, $inside, $at)
         }
         $bitmap.Save($File, $jpegCodec, $jpegQuality)
+    } finally {
+        $graphics.Dispose()
+        $bitmap.Dispose()
+    }
+}
+
+# A strip of a webtoon (M14), $Width x $Height, from $Top of its story (in
+# pixels): its bands of colour and its slanting lines are where they are in
+# the whole story, so that they go on from the strip before it across the
+# seam. Its label and size at its top. PNG: no artefacts of JPEG at the seams.
+function New-Strip([string]$File, [int]$Width, [int]$Height, [int]$Top, [string]$Label) {
+    $bitmap = New-Object System.Drawing.Bitmap $Width, $Height,
+        ([System.Drawing.Imaging.PixelFormat]::Format24bppRgb)
+    $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+    try {
+        $palette = @(
+            [System.Drawing.Color]::FromArgb(246, 205, 205), [System.Drawing.Color]::FromArgb(246, 222, 196),
+            [System.Drawing.Color]::FromArgb(244, 238, 192), [System.Drawing.Color]::FromArgb(210, 240, 200),
+            [System.Drawing.Color]::FromArgb(196, 236, 232), [System.Drawing.Color]::FromArgb(200, 220, 246),
+            [System.Drawing.Color]::FromArgb(222, 208, 246), [System.Drawing.Color]::FromArgb(242, 204, 232))
+        $band = 50
+        for ($y = -(($Top) % $band); $y -lt $Height; $y += $band) {
+            $index = [math]::Floor(($Top + $y) / $band) % $palette.Count
+            $brush = New-Object System.Drawing.SolidBrush $palette[$index]
+            $graphics.FillRectangle($brush, 0, $y, $Width, $band)
+            $brush.Dispose()
+        }
+        # A line at x = y + Top + k * 160 of the story: the same lines across
+        # each seam. Drawn on past the edges, whose flat ends would cut a
+        # corner off at the seam.
+        $pen = New-Object System.Drawing.Pen ([System.Drawing.Color]::FromArgb(40, 40, 60)), 6
+        $period = 160
+        for ($x = ($Top % $period) - $Height - $period; $x -lt $Width; $x += $period) {
+            $graphics.DrawLine($pen, ($x - 20), -20, ($x + $Height + 20), ($Height + 20))
+        }
+        $pen.Dispose()
+        $font = New-Object System.Drawing.Font 'Arial', 120, ([System.Drawing.FontStyle]::Bold),
+            ([System.Drawing.GraphicsUnit]::Pixel)
+        $small = New-Object System.Drawing.Font 'Arial', 40, ([System.Drawing.FontStyle]::Regular),
+            ([System.Drawing.GraphicsUnit]::Pixel)
+        $format = New-Object System.Drawing.StringFormat
+        $format.Alignment = [System.Drawing.StringAlignment]::Center
+        $white = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(235, 255, 255, 255))
+        $graphics.FillRectangle($white, ($Width / 2 - 220), 40, 440, 220)
+        $white.Dispose()
+        $graphics.DrawString($Label, $font, [System.Drawing.Brushes]::Black,
+            (New-Object System.Drawing.RectangleF 0, 50, $Width, 140), $format)
+        $graphics.DrawString("$Width x $Height", $small, [System.Drawing.Brushes]::Black,
+            (New-Object System.Drawing.RectangleF 0, 195, $Width, 60), $format)
+        $bitmap.Save($File, [System.Drawing.Imaging.ImageFormat]::Png)
     } finally {
         $graphics.Dispose()
         $bitmap.Dispose()
@@ -984,6 +1040,38 @@ $folder = New-Folder '100-archives'
 for ($i = 1; $i -le 100; $i++) {
     Write-Zip (Join-Path $folder ('第{0:D3}卷.zip' -f $i)) @(1..5 | ForEach-Object {
         New-ZipItem ('{0:D3}.jpg' -f $_) -File (Join-Path $pages ('{0:D4}.jpg' -f (10 * ($i - 1) + $_))) })
+}
+
+# webtoon (M14): the reading mode. 第01話: strips of the same width whose
+# patterns go on across the seams, one of them not an image (its error
+# placeholder in the column). 第02話: pages of other widths, centred in the
+# column at its width (narrower ones enlarged, wider ones shrunk), and a long
+# strip, scaled in bands near the view. 第03話: two strips, the last folder:
+# the end block says so.
+Write-Host 'Drawing webtoon'
+$webtoon = New-Folder 'webtoon'
+$episode = Join-Path $webtoon '第01話'
+New-Item -ItemType Directory -Path $episode | Out-Null
+for ($i = 1; $i -le 12; $i++) {
+    $file = Join-Path $episode ('{0:D3}.png' -f $i)
+    if ($i -eq 7) {
+        [System.IO.File]::WriteAllBytes($file, [System.Text.Encoding]::UTF8.GetBytes('not an image'))
+        continue
+    }
+    New-Strip $file 800 4000 (($i - 1) * 4000) "1-$i"
+}
+$episode = Join-Path $webtoon '第02話'
+New-Item -ItemType Directory -Path $episode | Out-Null
+$top = 0
+$strips = @(@(800, 3000), @(600, 3000), @(1200, 3000), @(400, 2000), @(800, 20000), @(800, 3000))
+for ($i = 0; $i -lt $strips.Count; $i++) {
+    New-Strip (Join-Path $episode ('{0:D3}.png' -f ($i + 1))) $strips[$i][0] $strips[$i][1] $top "2-$($i + 1)"
+    $top += $strips[$i][1]
+}
+$episode = Join-Path $webtoon '第03話'
+New-Item -ItemType Directory -Path $episode | Out-Null
+for ($i = 1; $i -le 2; $i++) {
+    New-Strip (Join-Path $episode ('{0:D3}.png' -f $i)) 800 4000 (($i - 1) * 4000) "3-$i"
 }
 
 Write-Host "Created the test folders in $Path"
