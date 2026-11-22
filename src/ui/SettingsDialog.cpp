@@ -27,6 +27,7 @@
 
 #include "archive/FilenameDecoder.h"
 #include "core/AnimationSpeed.h"
+#include "core/DoublePageAnimation.h"
 #include "core/KeyboardShortcutManager.h"
 #include "core/SettingSteps.h"
 #include "core/Settings.h"
@@ -431,6 +432,19 @@ QWidget* SettingsDialog::CreatePreviewPage()
     form->addRow(QString(),
                  Note(tr("Auto: area averaging when shrinking, bicubic when enlarging"), page));
 
+    const auto check = [this, page, form, on_off](const char* name, const QString& text, bool on,
+                                                  void (Settings::*set)(bool), const char* key) {
+        auto* box = new QCheckBox(text, page);
+        box->setObjectName(QLatin1String(name));
+        box->setChecked(on);
+        connect(box, &QCheckBox::toggled, this, [this, set, key, on_off](bool checked) {
+            (settings_.*set)(checked);
+            Changed(key, on_off(checked));
+        });
+        form->addRow(QString(), box);
+        return box;
+    };
+
     auto* direction = new QComboBox(page);
     direction->setObjectName(QStringLiteral("readingDirectionCombo"));
     direction->addItem(tr("Right to Left"), static_cast<int>(ReadingDirection::RightToLeft));
@@ -443,7 +457,22 @@ QWidget* SettingsDialog::CreatePreviewPage()
         Changed("viewer.reading_direction", direction->currentText());
     });
     form->addRow(tr("&Reading direction:"), direction);
-    form->addRow(QString(), Note(tr("Where pages wider than the window start"), page));
+    form->addRow(QString(), Note(tr("Where pages wider than the window start, and on which side "
+                                    "each spread's first page is"),
+                                 page));
+    // The double page (docs/milestones/M13-double-page.md, 圖 6): D, and its
+    // rules, which can be set in the single page too.
+    QCheckBox* double_page = check("doublePageCheck", tr("Do&uble page"), settings_.GetDoublePage(),
+                                   &Settings::SetDoublePage, "viewer.double_page.enabled");
+    QCheckBox* first_page_single =
+        check("firstPageSingleCheck", tr("Show the &first page alone (the cover)"),
+              settings_.GetDoublePageFirstPageSingle(), &Settings::SetDoublePageFirstPageSingle,
+              "viewer.double_page.first_page_single");
+    QCheckBox* wide_page_single =
+        check("widePageSingleCheck", tr("Show wide &pages alone"),
+              settings_.GetDoublePageWidePageSingle(), &Settings::SetDoublePageWidePageSingle,
+              "viewer.double_page.wide_page_single");
+    form->addRow(QString(), Note(tr("These two are for the double page."), page));
 
     auto* at_last_page = new QComboBox(page);
     at_last_page->setObjectName(QStringLiteral("atLastPageCombo"));
@@ -470,18 +499,6 @@ QWidget* SettingsDialog::CreatePreviewPage()
     form->addRow(tr("Mouse &wheel:"), wheel);
     form->addRow(QString(), Note(tr("With Ctrl held, the wheel does the other."), page));
 
-    const auto check = [this, page, form, on_off](const char* name, const QString& text, bool on,
-                                                  void (Settings::*set)(bool), const char* key) {
-        auto* box = new QCheckBox(text, page);
-        box->setObjectName(QLatin1String(name));
-        box->setChecked(on);
-        connect(box, &QCheckBox::toggled, this, [this, set, key, on_off](bool checked) {
-            (settings_.*set)(checked);
-            Changed(key, on_off(checked));
-        });
-        form->addRow(QString(), box);
-        return box;
-    };
     QCheckBox* click =
         check("clickToTurnCheck", tr("&Click the left or right half of the page to turn it"),
               settings_.GetPreviewClickToTurn(), &Settings::SetPreviewClickToTurn,
@@ -529,8 +546,8 @@ QWidget* SettingsDialog::CreatePreviewPage()
     align_values_ << LineUp({page_memory, preload});
 
     connect(AddRestoreButton(page, QStringLiteral("previewDefaults")), &QPushButton::clicked, this,
-            [display, interpolation, direction, at_last_page, wheel, click, thumbnails, top, bottom,
-             page_memory, preload] {
+            [display, interpolation, direction, double_page, first_page_single, wide_page_single,
+             at_last_page, wheel, click, thumbnails, top, bottom, page_memory, preload] {
                 const Settings defaults{QString()};  // never loaded: every value is the default
                 display->setCurrentIndex(
                     display->findData(static_cast<int>(defaults.GetPreviewDisplayMode())));
@@ -538,6 +555,9 @@ QWidget* SettingsDialog::CreatePreviewPage()
                     interpolation->findData(static_cast<int>(defaults.GetPreviewInterpolation())));
                 direction->setCurrentIndex(
                     direction->findData(static_cast<int>(defaults.GetReadingDirection())));
+                double_page->setChecked(defaults.GetDoublePage());
+                first_page_single->setChecked(defaults.GetDoublePageFirstPageSingle());
+                wide_page_single->setChecked(defaults.GetDoublePageWidePageSingle());
                 at_last_page->setCurrentIndex(
                     at_last_page->findData(static_cast<int>(defaults.GetAtLastPage())));
                 wheel->setCurrentIndex(wheel->findData(defaults.GetPreviewWheelZooms()));
@@ -628,6 +648,26 @@ QWidget* SettingsDialog::CreateAnimationPage()
         Note(tr("Animations whose frames do not all fit, when they decode slower than they play."),
              page));
 
+    // The double page's two side by side (docs/milestones/M13-double-page.md,
+    // 圖 6).
+    auto* double_page = new QComboBox(page);
+    double_page->setObjectName(QStringLiteral("animationDoublePageCombo"));
+    double_page->addItem(tr("Play Both"), static_cast<int>(DoublePageAnimation::PlayBoth));
+    double_page->addItem(tr("Play in Reading Order"),
+                         static_cast<int>(DoublePageAnimation::InOrder));
+    double_page->addItem(tr("Show Each Alone"), static_cast<int>(DoublePageAnimation::Single));
+    double_page->setCurrentIndex(
+        double_page->findData(static_cast<int>(settings_.GetPreviewAnimationDoublePage())));
+    connect(double_page, &QComboBox::currentIndexChanged, this, [this, double_page] {
+        settings_.SetPreviewAnimationDoublePage(
+            static_cast<DoublePageAnimation>(double_page->currentData().toInt()));
+        Changed("viewer.preview_mode.animation_double_page", double_page->currentText());
+    });
+    form->addRow(tr("In the &double page:"), double_page);
+    form->addRow(QString(), Note(tr("When both pages of a spread are animations. In reading order: "
+                                    "each plays a round in turn, starting with the first page."),
+                                 page));
+
     QCheckBox* autoplay =
         check("animationAutoplayCheck", tr("Auto&play"), settings_.GetPreviewAnimationAutoplay(),
               &Settings::SetPreviewAnimationAutoplay, "viewer.preview_mode.animation_autoplay");
@@ -638,7 +678,7 @@ QWidget* SettingsDialog::CreateAnimationPage()
     connect(autoplay, &QCheckBox::toggled, too_slow, &QWidget::setEnabled);
 
     connect(AddRestoreButton(page, QStringLiteral("animationDefaults")), &QPushButton::clicked,
-            this, [autoplay, loop, speed, frames, too_slow] {
+            this, [autoplay, loop, speed, frames, too_slow, double_page] {
                 const Settings defaults{QString()};  // never loaded: every value is the default
                 autoplay->setChecked(defaults.GetPreviewAnimationAutoplay());
                 loop->setChecked(defaults.GetPreviewAnimationLoop());
@@ -646,6 +686,8 @@ QWidget* SettingsDialog::CreateAnimationPage()
                 frames->SetValue(defaults.GetPreviewAnimationFramesAtOnce());
                 too_slow->setCurrentIndex(
                     too_slow->findData(defaults.GetPreviewAnimationStopWhenTooSlow()));
+                double_page->setCurrentIndex(double_page->findData(
+                    static_cast<int>(defaults.GetPreviewAnimationDoublePage())));
             });
     return page;
 }

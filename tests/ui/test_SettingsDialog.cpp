@@ -46,6 +46,8 @@ private slots:
     void preview_sliderThumbnails_areNamedForGoingToAPage();
     void preview_interpolation_isListedWithSpeedAndQualityAndApplied();
     void animation_tab_hasTheAnimationSettingsAndAppliesThem();
+    void preview_doublePage_showsAndWritesItsSettingsAfterTheReadingDirection();
+    void animation_doublePage_choosesHowTwoAnimationsSideBySidePlay();
     void preview_pageMemory_hasThreeGigabytes();
     void fileOperations_changes_areWrittenAndSignalled();
     void advanced_changes_areWrittenAndSignalled();
@@ -445,9 +447,14 @@ void TestSettingsDialog::tabs_eachSettingIsOnTheTabOfWhatItIsFor()
     QVERIFY(on("preloadPagesSlider", QStringLiteral("&Preview")));
     QVERIFY(on("deleteMethodCombo", QStringLiteral("&File Operations")));
     // The animations' own tab (M12-06).
-    for (const char* name : {"animationAutoplayCheck", "animationLoopCheck", "animationSpeedCombo",
-                             "framesAtOnceSlider", "animationTooSlowCombo"}) {
+    for (const char* name :
+         {"animationAutoplayCheck", "animationLoopCheck", "animationSpeedCombo",
+          "framesAtOnceSlider", "animationTooSlowCombo", "animationDoublePageCombo"}) {
         QVERIFY2(on(name, QStringLiteral("A&nimation")), name);
+    }
+    // The double page's (M13, 圖 6).
+    for (const char* name : {"doublePageCheck", "firstPageSingleCheck", "widePageSingleCheck"}) {
+        QVERIFY2(on(name, QStringLiteral("&Preview")), name);
     }
     for (const char* name : {"readThreadsSlider", "decodeThreadsSlider", "maxMegapixelsSlider",
                              "filenameEncodingCombo", "detectEncodingCheck", "logLevelCombo",
@@ -682,9 +689,10 @@ void TestSettingsDialog::animation_tab_hasTheAnimationSettingsAndAppliesThem()
     QCOMPARE(row_of(speed), 0);
     QCOMPARE(row_of(frames->parentWidget()), 1);
     QCOMPARE(row_of(too_slow), 4);
-    QCOMPARE(row_of(autoplay), 6);
-    QCOMPARE(row_of(loop), 7);
-    QCOMPARE(form->rowCount(), 8);
+    QCOMPARE(row_of(Find<QComboBox>(dialog, "animationDoublePageCombo")), 6);  // M13, its note at 7
+    QCOMPARE(row_of(autoplay), 8);
+    QCOMPARE(row_of(loop), 9);
+    QCOMPARE(form->rowCount(), 10);
     QStringList notes;
     for (const QLabel* label :
          TabPage(dialog, QStringLiteral("A&nimation"))->findChildren<QLabel*>()) {
@@ -725,6 +733,89 @@ void TestSettingsDialog::animation_tab_hasTheAnimationSettingsAndAppliesThem()
     autoplay->setChecked(true);
     QVERIFY(too_slow->isEnabled());
     QCOMPARE(changed.count(), 7);
+}
+
+void TestSettingsDialog::preview_doublePage_showsAndWritesItsSettingsAfterTheReadingDirection()
+{
+    // docs/milestones/M13-double-page.md, 圖 6: after the reading direction,
+    // whose note says the side of each spread's first page too; the cover
+    // and the wide pages alone can be set in the single page as well.
+    settings_->SetDoublePageFirstPageSingle(false);
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+    QSignalSpy changed(&dialog, &SettingsDialog::SettingsChanged);
+    QCheckBox* double_page = Find<QCheckBox>(dialog, "doublePageCheck");
+    QCheckBox* first_page = Find<QCheckBox>(dialog, "firstPageSingleCheck");
+    QCheckBox* wide_page = Find<QCheckBox>(dialog, "widePageSingleCheck");
+    QCOMPARE(double_page->text(), QStringLiteral("Do&uble page"));
+    QCOMPARE(first_page->text(), QStringLiteral("Show the &first page alone (the cover)"));
+    QCOMPARE(wide_page->text(), QStringLiteral("Show wide &pages alone"));
+    QVERIFY(!double_page->isChecked());
+    QVERIFY(!first_page->isChecked());
+    QVERIFY(wide_page->isChecked());
+    QVERIFY(first_page->isEnabled());
+    QVERIFY(wide_page->isEnabled());
+
+    QComboBox* direction = Find<QComboBox>(dialog, "readingDirectionCombo");
+    auto* form = direction->parentWidget()->findChild<QFormLayout*>();
+    QVERIFY(form != nullptr);
+    const auto row_of = [form](QWidget* widget) {
+        int row = -1;
+        QFormLayout::ItemRole role{};
+        form->getWidgetPosition(widget, &row, &role);
+        return row;
+    };
+    const int row = row_of(direction);
+    const auto* note =
+        qobject_cast<QLabel*>(form->itemAt(row + 1, QFormLayout::FieldRole)->widget());
+    QVERIFY(note != nullptr);
+    QCOMPARE(note->text(), QStringLiteral("Where pages wider than the window start, and on which "
+                                          "side each spread's first page is"));
+    QCOMPARE(row_of(double_page), row + 2);
+    QCOMPARE(row_of(first_page), row + 3);
+    QCOMPARE(row_of(wide_page), row + 4);
+    const auto* rules =
+        qobject_cast<QLabel*>(form->itemAt(row + 5, QFormLayout::FieldRole)->widget());
+    QVERIFY(rules != nullptr);
+    QCOMPARE(rules->text(), QStringLiteral("These two are for the double page."));
+
+    double_page->setChecked(true);
+    QVERIFY(settings_->GetDoublePage());
+    first_page->setChecked(true);
+    QVERIFY(settings_->GetDoublePageFirstPageSingle());
+    wide_page->setChecked(false);
+    QVERIFY(!settings_->GetDoublePageWidePageSingle());
+    QCOMPARE(changed.count(), 3);
+}
+
+void TestSettingsDialog::animation_doublePage_choosesHowTwoAnimationsSideBySidePlay()
+{
+    // docs/milestones/M13-double-page.md, 圖 6: after what to do when the
+    // decoding cannot keep up; both at once by default.
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+    QSignalSpy changed(&dialog, &SettingsDialog::SettingsChanged);
+    QComboBox* combo = Find<QComboBox>(dialog, "animationDoublePageCombo");
+    QStringList items;
+    for (int i = 0; i < combo->count(); ++i) {
+        items << combo->itemText(i);
+    }
+    QCOMPARE(items,
+             (QStringList{QStringLiteral("Play Both"), QStringLiteral("Play in Reading Order"),
+                          QStringLiteral("Show Each Alone")}));
+    QCOMPARE(combo->currentData().toInt(), static_cast<int>(DoublePageAnimation::PlayBoth));
+    QStringList notes;
+    for (const QLabel* label :
+         TabPage(dialog, QStringLiteral("A&nimation"))->findChildren<QLabel*>()) {
+        notes << label->text();
+    }
+    QVERIFY2(notes.contains(QStringLiteral("In the &double page:")), qPrintable(notes.join(u'\n')));
+    QVERIFY(notes.contains(QStringLiteral(
+        "When both pages of a spread are animations. In reading order: each plays a round in "
+        "turn, starting with the first page.")));
+    Choose(combo, static_cast<int>(DoublePageAnimation::InOrder));
+    QCOMPARE(settings_->GetPreviewAnimationDoublePage(), DoublePageAnimation::InOrder);
+    Choose(combo, static_cast<int>(DoublePageAnimation::Single));
+    QCOMPARE(settings_->GetPreviewAnimationDoublePage(), DoublePageAnimation::Single);
+    QCOMPARE(changed.count(), 2);
 }
 
 void TestSettingsDialog::preview_pageMemory_hasThreeGigabytes()
@@ -1004,6 +1095,10 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     settings_->SetPreviewAnimationSpeed(2.0);
     settings_->SetPreviewAnimationFramesAtOnce(6);
     settings_->SetPreviewAnimationStopWhenTooSlow(false);
+    settings_->SetPreviewAnimationDoublePage(DoublePageAnimation::InOrder);
+    settings_->SetDoublePage(true);
+    settings_->SetDoublePageFirstPageSingle(false);
+    settings_->SetDoublePageWidePageSingle(false);
     settings_->SetAtLastPage(AtLastPage::Stay);
     settings_->SetReadingDirection(ReadingDirection::LeftToRight);
     settings_->SetPreviewWheelZooms(true);
@@ -1059,6 +1154,10 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     QCOMPARE(settings_->GetAutoHideBottomBar(), defaults.GetAutoHideBottomBar());
     QCOMPARE(settings_->GetPageMemoryLimitMb(), defaults.GetPageMemoryLimitMb());
     QCOMPARE(settings_->GetPreloadPages(), defaults.GetPreloadPages());
+    QCOMPARE(settings_->GetDoublePage(), defaults.GetDoublePage());
+    QCOMPARE(settings_->GetDoublePageFirstPageSingle(), defaults.GetDoublePageFirstPageSingle());
+    QCOMPARE(settings_->GetDoublePageWidePageSingle(), defaults.GetDoublePageWidePageSingle());
+    QCOMPARE(settings_->GetPreviewAnimationDoublePage(), DoublePageAnimation::InOrder);
     QVERIFY(!settings_->GetPreviewAnimationAutoplay());  // on the animations' tab (M12-06)
     QCOMPARE(settings_->GetPreviewAnimationSpeed(), 2.0);
 
@@ -1070,6 +1169,7 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
              defaults.GetPreviewAnimationFramesAtOnce());
     QCOMPARE(settings_->GetPreviewAnimationStopWhenTooSlow(),
              defaults.GetPreviewAnimationStopWhenTooSlow());
+    QCOMPARE(settings_->GetPreviewAnimationDoublePage(), defaults.GetPreviewAnimationDoublePage());
     QVERIFY(Find<QComboBox>(dialog, "animationTooSlowCombo")->isEnabled());
     QVERIFY(!settings_->GetConfirmMoveToTrash());
     QVERIFY(!settings_->GetUseTrash());

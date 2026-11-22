@@ -227,6 +227,7 @@ private slots:
     void doublePage_goToPage_keysMoveBySpreadsDigitsAreAPageNumber();
     void doublePage_goToPage_pairedAgainMeanwhile_goesToThePageTyped();
     void doublePage_twoAnimations_statusBarShowsBothFramesAndPlaysBoth();
+    void doublePage_settings_areAppliedAtOnce();
     void animation_page_showsItsControlsInTheBars();
     void fullScreen_toggled_comesBackToTheWindowAsItWas();
     void fullScreen_escapeInThePreviewMode_leavesFullScreenFirst();
@@ -4637,6 +4638,31 @@ void TestMainWindow::doublePage_twoAnimations_statusBarShowsBothFramesAndPlaysBo
     QCOMPARE(window.GetFileActions().GetPreviewPage()->name, QStringLiteral("002.gif"));
     QCOMPARE(Preview(window)->GetAnimationFrameOf(window.GetFileActions().GetPreviewPage()->path),
              (first + 1) % 5);
+}
+
+void TestMainWindow::doublePage_settings_areAppliedAtOnce()
+{
+    // docs/milestones/M13-double-page.md, 圖 6: set in the settings dialog,
+    // the double page, its rules and how two animations play apply at once.
+    const QString album = Data(QStringLiteral("雙頁設定"));
+    CreateUprightImages(
+        album, {QStringLiteral("001.png"), QStringLiteral("002.png"), QStringLiteral("003.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterPreviewIn(window, album, 0);
+    QCOMPARE(Preview(window)->GetSpreadPages(), QList<int>{0});
+    settings_->SetDoublePage(true);
+    settings_->SetDoublePageFirstPageSingle(false);
+    settings_->SetPreviewAnimationDoublePage(DoublePageAnimation::InOrder);
+    window.ApplySettings();
+    QVERIFY(Preview(window)->IsDoublePage());
+    QVERIFY(Action(window, "action_preview_mode_toggle_double_page")->isChecked());
+    QTRY_COMPARE(Preview(window)->GetSpreadPages(), (QList<int>{0, 1}));  // the cover paired
+    QCOMPARE(Preview(window)->GetAnimationDoublePage(), DoublePageAnimation::InOrder);
+    settings_->SetDoublePage(false);
+    window.ApplySettings();
+    QVERIFY(!Preview(window)->IsDoublePage());
+    QCOMPARE(Preview(window)->GetSpreadPages(), QList<int>{0});
 }
 
 }  // namespace tsuzuku
