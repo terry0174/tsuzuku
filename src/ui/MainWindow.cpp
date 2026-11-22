@@ -531,6 +531,13 @@ void MainWindow::resizeEvent(QResizeEvent* event)
     // The page's place kept under floating bars is another one now.
     SetFloating(top_bar_, false);
     SetFloating(bottom_bar_, false);
+    // The slider dragged meanwhile (F11): its thumbnails laid out for the new
+    // size, the drag going on (M9.5-R1).
+    if (slider_thumbnails_ != nullptr && slider_thumbnails_->isVisible()) {
+        layout()->activate();
+        centralWidget()->layout()->activate();
+        PlaceSliderThumbnails();
+    }
 }
 
 void MainWindow::keyPressEvent(QKeyEvent* event)
@@ -1366,16 +1373,21 @@ void MainWindow::ShowSliderThumbnails(int position)
     }
     // In the double page, a place for each spread, as the slider's positions.
     slider_thumbnails_->SetSpreads(slider_spreads_, preview_->GetReadingDirection());
+    PlaceSliderThumbnails();
+    slider_thumbnails_->SetPages(preview_->GetPages(), position - 1);
+    slider_thumbnails_->raise();
+    slider_thumbnails_->show();
+    toasts_->Raise();  // the hints over them
+}
+
+void MainWindow::PlaceSliderThumbnails()
+{
     // As wide as the window, its bottom against the slider: over the page,
     // which does not move.
     slider_thumbnails_->SetTargetSize(PageSliderPreview::TargetSizeFor(views_->height()));
     const int height = slider_thumbnails_->sizeHint().height();
     slider_thumbnails_->setGeometry(0, page_slider_bar_->y() - height, centralWidget()->width(),
                                     height);
-    slider_thumbnails_->SetPages(preview_->GetPages(), position - 1);
-    slider_thumbnails_->raise();
-    slider_thumbnails_->show();
-    toasts_->Raise();  // the hints over them
 }
 
 void MainWindow::StartGoingToPage()

@@ -282,6 +282,8 @@ private:
     // against the slider, unless they are turned off
     // (viewer.preview_mode.slider_thumbnails).
     void ShowSliderThumbnails(int position);
+    // Their size and place for the window as it is now.
+    void PlaceSliderThumbnails();
     // The frame the file operations copy: of the animation of their page,
     // as it is shown now.
     void UpdatePreviewFrame();
