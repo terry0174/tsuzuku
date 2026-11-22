@@ -64,6 +64,11 @@ void PageSizeScanner::Scan(const QList<VfsNode>& pages, int near, bool animated_
             shapes_[index] = found->shape;
             ++read_count_;
         } else {
+            // Read again for whether it is an animation: its size meanwhile
+            // (code review: a wide page was paired as one of unknown size).
+            if (found != known_.cend()) {
+                shapes_[index] = PageShape{found->shape.size, false};
+            }
             unread_.append(index);
         }
     }
@@ -82,6 +87,14 @@ void PageSizeScanner::Stop()
     }
     unread_.clear();
     next_ = 0;
+}
+
+void PageSizeScanner::Forget()
+{
+    Stop();
+    pages_.clear();
+    shapes_.clear();
+    read_count_ = 0;
 }
 
 bool PageSizeScanner::IsScanning() const

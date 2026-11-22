@@ -75,6 +75,8 @@ private slots:
     void scan_changedFile_readsItAgain();
     void scan_unreadableFile_countsAsReadWithoutASize();
     void scan_animations_onlyWhenAskedFor();
+    void scan_animationsAskedForLater_keepsTheSizesMeanwhile();
+    void forget_noPagesButWhatWasReadStaysKnown();
     void stop_whileReading_givesNoMoreResults();
     void destructor_whileReading_dropsTheResults();
 
@@ -279,6 +281,45 @@ void TestPageSizeScanner::scan_animations_onlyWhenAskedFor()
 
     scanner.Scan(pages, 0, false);  // known, with more than needed
     QVERIFY(!scanner.IsScanning());
+}
+
+void TestPageSizeScanner::scan_animationsAskedForLater_keepsTheSizesMeanwhile()
+{
+    // Code review: read again for whether they are animations, the sizes
+    // known stay meanwhile (a wide page is paired as one, not as unknown).
+    QList<VfsNode> pages = AddPages(*backend_, 2);
+    pages[1] = AddPage(*backend_, QStringLiteral("002.png"), Png(QSize(1200, 800)));
+    PageSizeScanner scanner(*loader_, *scheduler_);
+    QSignalSpy finished(&scanner, &PageSizeScanner::Finished);
+    scanner.Scan(pages, 0, false);
+    QVERIFY(finished.wait());
+
+    backend_->BlockHeadRead(pages[0].path);
+    backend_->BlockHeadRead(pages[1].path);
+    scanner.Scan(pages, 0, true);
+    QVERIFY(scanner.IsScanning());
+    QCOMPARE(scanner.GetShapes()[0].size, QSize(600, 800));
+    QCOMPARE(scanner.GetShapes()[1].size, QSize(1200, 800));
+    backend_->UnblockHeadRead(pages[0].path);
+    backend_->UnblockHeadRead(pages[1].path);
+    QVERIFY(finished.wait());
+    QCOMPARE(scanner.GetShapes()[1].size, QSize(1200, 800));
+}
+
+void TestPageSizeScanner::forget_noPagesButWhatWasReadStaysKnown()
+{
+    const QList<VfsNode> pages = AddPages(*backend_, 3);
+    PageSizeScanner scanner(*loader_, *scheduler_);
+    QSignalSpy finished(&scanner, &PageSizeScanner::Finished);
+    scanner.Scan(pages, 0, false);
+    QVERIFY(finished.wait());
+    scanner.Forget();
+    QVERIFY(scanner.GetShapes().isEmpty());
+    QCOMPARE(scanner.GetReadCount(), 0);
+    scanner.Scan(pages, 0, false);  // known at once
+    QVERIFY(!scanner.IsScanning());
+    QCOMPARE(scanner.GetReadCount(), 3);
+    QCOMPARE(backend_->GetHeadReadCount(pages[0].path), 1);
 }
 
 void TestPageSizeScanner::stop_whileReading_givesNoMoreResults()

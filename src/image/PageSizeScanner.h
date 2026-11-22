@@ -51,6 +51,10 @@ public:
     void Scan(const QList<VfsNode>& pages, int near, bool animated_too);
     // Stops reading; what was read stays known.
     void Stop();
+    // As Stop(), and the pages of the last Scan() are none: another book was
+    // listed while no page is shown (the thumbnail mode). What was read stays
+    // known for the next Scan().
+    void Forget();
     bool IsScanning() const;
 
     // The pages of the last Scan(), in their order: an empty size for those
