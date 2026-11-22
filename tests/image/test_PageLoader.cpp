@@ -1,4 +1,5 @@
 #include <QCoreApplication>
+#include <QHash>
 #include <QImage>
 #include <QRegularExpression>
 #include <QScopeGuard>
@@ -45,10 +46,30 @@ PageGeometry Preview(QSize viewport, DisplayMode mode = DisplayMode::FitWindow,
     return geometry;
 }
 
+// A preview as Preview() showing pages of sizes together (M13).
+PageGeometry Spread(QSize viewport, const QList<QSize>& sizes,
+                    DisplayMode mode = DisplayMode::FitWindow)
+{
+    PageGeometry geometry = Preview(viewport, mode);
+    geometry.SetPages(sizes);
+    return geometry;
+}
+
 // The first page a spy on PageLoaded() caught.
 LoadedPage FirstPage(const QSignalSpy& spy)
 {
     return spy.first().first().value<LoadedPage>();
+}
+
+// What a spy on PageLoaded() or OriginalLoaded() caught, by slot: the paths
+// of the pages, in the order they arrived.
+QHash<int, QList<VfsPath>> PathsBySlot(const QSignalSpy& spy)
+{
+    QHash<int, QList<VfsPath>> paths;
+    for (const QList<QVariant>& arguments : spy) {
+        paths[arguments.at(1).toInt()].append(arguments.at(0).value<LoadedPage>().path);
+    }
+    return paths;
 }
 
 // Holds every thread of a lane of scheduler until released: the tasks
@@ -223,6 +244,17 @@ private slots:
     void load_pageBeingPreloadedWithAnotherInterpolation_isLoadedAgain();
     void loadOriginal_shownWithin_decodesSmallerWithoutScaling();
     void scale_part_givesThatPartOfThePageTurned();
+
+    // Two pages shown together (M13), each in its slot.
+    void load_twoSlots_eachScaledToItsPlace();
+    void load_slotAgain_dropsOnlyThatSlotsPage();
+    void load_sizeGivenWrong_scaledByItsOwnSize();
+    void deliver_slot_scaledToItsPlace();
+    void scale_slots_scaledApart();
+    void loadOriginal_slots_loadedApart();
+    void preload_pagesWithTheirPlaces_scaledToThem();
+    void load_pageBeingPreloadedForTheSamePlace_arrivesAsThePageOnce();
+    void load_pageBeingPreloadedBesideAnotherPage_isLoadedAgain();
 
 private:
     // Waits until the tasks finish, then hands over what they posted.
@@ -1140,6 +1172,183 @@ void TestPageLoader::scale_part_givesThatPartOfThePageTurned()
     QCOMPARE(result.size(), part.size());
     // Computed in another order than the whole: a value may be 1 apart.
     QVERIFY(LargestDifference(result, whole.copy(part)) <= 1);
+}
+
+void TestPageLoader::load_twoSlots_eachScaledToItsPlace()
+{
+    // Two pages of 64×48 side by side, fitted in 64×24: each 32×24, both
+    // loading at once.
+    PageLoader pages(*loader_, *scheduler_);
+    QSignalSpy loaded(&pages, &PageLoader::PageLoaded);
+    const PageGeometry spread = Spread(QSize(64, 24), {QSize(64, 48), QSize(64, 48)});
+    pages.Load(PathOf(QStringLiteral("001.jpg")), spread, 0);
+    pages.Load(PathOf(QStringLiteral("002.png")), spread, 1);
+    QVERIFY(pages.IsLoading(0));
+    QVERIFY(pages.IsLoading(1));
+    QVERIFY(Settle());
+    QCOMPARE(loaded.count(), 2);
+    const QHash<int, QList<VfsPath>> paths = PathsBySlot(loaded);
+    QCOMPARE(paths.value(0), QList<VfsPath>{PathOf(QStringLiteral("001.jpg"))});
+    QCOMPARE(paths.value(1), QList<VfsPath>{PathOf(QStringLiteral("002.png"))});
+    for (const QList<QVariant>& arguments : std::as_const(loaded)) {
+        const LoadedPage page = arguments.at(0).value<LoadedPage>();
+        QCOMPARE(page.scaled_size, QSize(32, 24));
+        QCOMPARE(page.scaled.size(), QSize(32, 24));
+    }
+    QVERIFY(!pages.IsLoading());
+}
+
+void TestPageLoader::load_slotAgain_dropsOnlyThatSlotsPage()
+{
+    // Another page asked for in slot 0 drops the one asked for there before,
+    // not slot 1's.
+    PageLoader pages(*loader_, *scheduler_);
+    QSignalSpy loaded(&pages, &PageLoader::PageLoaded);
+    const PageGeometry spread = Spread(QSize(64, 24), {QSize(64, 48), QSize(64, 48)});
+    {
+        LaneGate reading(*scheduler_, TaskScheduler::Lane::Read);
+        pages.Load(PathOf(QStringLiteral("001.jpg")), spread, 0);
+        pages.Load(PathOf(QStringLiteral("002.png")), spread, 1);
+        pages.Load(PathOf(QStringLiteral("004.jxl")), spread, 0);
+    }
+    QVERIFY(Settle());
+    const QHash<int, QList<VfsPath>> paths = PathsBySlot(loaded);
+    QCOMPARE(paths.value(0), QList<VfsPath>{PathOf(QStringLiteral("004.jxl"))});
+    QCOMPARE(paths.value(1), QList<VfsPath>{PathOf(QStringLiteral("002.png"))});
+    QCOMPARE(backend_->GetReadCount(JoinPath(kFolder, QStringLiteral("001.jpg"))), 0);
+}
+
+void TestPageLoader::load_sizeGivenWrong_scaledByItsOwnSize()
+{
+    // Before it is decoded, a page's size may not be known: given as
+    // 128×48 beside a page of 64×48, it is shown as large as it turns out to
+    // be.
+    PageLoader pages(*loader_, *scheduler_);
+    QSignalSpy loaded(&pages, &PageLoader::PageLoaded);
+    pages.Load(PathOf(QStringLiteral("002.png")),
+               Spread(QSize(64, 24), {QSize(64, 48), QSize(128, 48)}), 1);
+    QVERIFY(Settle());
+    QCOMPARE(loaded.count(), 1);
+    QCOMPARE(FirstPage(loaded).size, QSize(64, 48));
+    QCOMPARE(FirstPage(loaded).scaled_size, QSize(32, 24));
+}
+
+void TestPageLoader::deliver_slot_scaledToItsPlace()
+{
+    // From the cache with its whole image, to show in slot 1: scaled to its
+    // place first.
+    PageLoader pages(*loader_, *scheduler_);
+    QSignalSpy loaded(&pages, &PageLoader::PageLoaded);
+    LoadedPage page;
+    page.path = PathOf(QStringLiteral("002.png"));
+    page.size = QSize(64, 48);
+    page.image = LoadedImage{};
+    page.image->image = Pattern();
+    pages.Deliver(page, Spread(QSize(64, 24), {QSize(64, 48), QSize(64, 48)}), 1);
+    QVERIFY(pages.IsLoading(1));
+    QVERIFY(!pages.IsLoading(0));
+    QVERIFY(Settle());
+    QCOMPARE(loaded.count(), 1);
+    QCOMPARE(loaded.first().at(1).toInt(), 1);
+    QCOMPARE(FirstPage(loaded).scaled_size, QSize(32, 24));
+}
+
+void TestPageLoader::scale_slots_scaledApart()
+{
+    // Each slot's scaling arrives with its slot; dropping one drops only it.
+    PageLoader pages(*loader_, *scheduler_);
+    QSignalSpy scaled(&pages, &PageLoader::PageScaled);
+    const QImage image = Pattern();
+    {
+        LaneGate decoding(*scheduler_, TaskScheduler::Lane::Decode);
+        pages.Scale(image, 0, QSize(32, 24), 1.0, QRect(), Interpolation::Bilinear, 0);
+        pages.Scale(image, 0, QSize(16, 12), 1.0, QRect(), Interpolation::Bilinear, 1);
+        pages.CancelScale(0);
+    }
+    QVERIFY(Settle());
+    QCOMPARE(scaled.count(), 1);
+    QCOMPARE(scaled.first().at(5).toInt(), 1);
+    QCOMPARE(scaled.first().at(0).value<QImage>().size(), QSize(16, 12));
+
+    pages.Scale(image, 0, QSize(32, 24), 1.0, QRect(), Interpolation::Bilinear, 0);
+    pages.Scale(image, 0, QSize(16, 12), 1.0, QRect(), Interpolation::Bilinear, 1);
+    QVERIFY(Settle());
+    QCOMPARE(scaled.count(), 3);  // the one does not drop the other
+}
+
+void TestPageLoader::loadOriginal_slots_loadedApart()
+{
+    PageLoader pages(*loader_, *scheduler_);
+    QSignalSpy originals(&pages, &PageLoader::OriginalLoaded);
+    {
+        LaneGate reading(*scheduler_, TaskScheduler::Lane::Read);
+        pages.LoadOriginal(PathOf(QStringLiteral("001.jpg")), std::nullopt, 0);
+        pages.LoadOriginal(PathOf(QStringLiteral("002.png")), std::nullopt, 1);
+        QVERIFY(pages.IsLoadingOriginal(0));
+        QVERIFY(pages.IsLoadingOriginal(1));
+        pages.CancelOriginal(1);
+        QVERIFY(!pages.IsLoadingOriginal(1));
+        QVERIFY(pages.IsLoadingOriginal());
+    }
+    QVERIFY(Settle());
+    const QHash<int, QList<VfsPath>> paths = PathsBySlot(originals);
+    QCOMPARE(paths.value(0), QList<VfsPath>{PathOf(QStringLiteral("001.jpg"))});
+    QVERIFY(paths.value(1).isEmpty());
+}
+
+void TestPageLoader::preload_pagesWithTheirPlaces_scaledToThem()
+{
+    // Preloaded for the places they will be shown in, beside the other page.
+    PageLoader pages(*loader_, *scheduler_);
+    QSignalSpy preloaded(&pages, &PageLoader::PagePreloaded);
+    const PageGeometry spread = Spread(QSize(64, 24), {QSize(64, 48), QSize(64, 48)});
+    pages.Preload(QList<PageLoader::PreloadPage>{{PathOf(QStringLiteral("001.jpg")), spread, 0},
+                                                 {PathOf(QStringLiteral("002.png")), spread, 1}});
+    QVERIFY(Settle());
+    QCOMPARE(preloaded.count(), 2);
+    for (const QList<QVariant>& arguments : std::as_const(preloaded)) {
+        QCOMPARE(arguments.at(0).value<LoadedPage>().scaled_size, QSize(32, 24));
+    }
+}
+
+void TestPageLoader::load_pageBeingPreloadedForTheSamePlace_arrivesAsThePageOnce()
+{
+    PageLoader pages(*loader_, *scheduler_);
+    QSignalSpy preloaded(&pages, &PageLoader::PagePreloaded);
+    QSignalSpy loaded(&pages, &PageLoader::PageLoaded);
+    const VfsPath path = PathOf(QStringLiteral("002.png"));
+    const PageGeometry spread = Spread(QSize(64, 24), {QSize(64, 48), QSize(64, 48)});
+    {
+        ScaleGate gate;
+        pages.Preload(QList<PageLoader::PreloadPage>{{path, spread, 1}});
+        QVERIFY(gate.WaitFor(1));
+        pages.Load(path, spread, 1);
+    }
+    QVERIFY(Settle());
+    QCOMPARE(loaded.count(), 1);
+    QCOMPARE(loaded.first().at(1).toInt(), 1);
+    QCOMPARE(preloaded.count(), 0);
+    QCOMPARE(FirstPage(loaded).scaled_size, QSize(32, 24));
+    QCOMPARE(backend_->GetReadCount(path.host), 1);
+}
+
+void TestPageLoader::load_pageBeingPreloadedBesideAnotherPage_isLoadedAgain()
+{
+    // Preloaded beside a page of another size: it may be shown at another
+    // size, and is read again.
+    PageLoader pages(*loader_, *scheduler_);
+    QSignalSpy loaded(&pages, &PageLoader::PageLoaded);
+    const VfsPath path = PathOf(QStringLiteral("002.png"));
+    {
+        ScaleGate gate;
+        pages.Preload(QList<PageLoader::PreloadPage>{
+            {path, Spread(QSize(64, 24), {QSize(64, 48), QSize(64, 48)}), 1}});
+        QVERIFY(gate.WaitFor(1));
+        pages.Load(path, Spread(QSize(64, 24), {QSize(32, 48), QSize(64, 48)}), 1);
+    }
+    QVERIFY(Settle());
+    QCOMPARE(loaded.count(), 1);
+    QCOMPARE(backend_->GetReadCount(path.host), 2);
 }
 
 }  // namespace tsuzuku

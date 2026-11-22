@@ -113,19 +113,27 @@ PageLoader::~PageLoader()
     Cancel();
 }
 
-void PageLoader::Load(const VfsPath& path, const PageGeometry& geometry)
+int PageLoader::Clamped(int slot)
 {
-    DropLoad();
-    DropScale();
-    loading_ = true;
+    return std::clamp(slot, 0, kSlots - 1);
+}
+
+void PageLoader::Load(const VfsPath& path, const PageGeometry& geometry, int slot)
+{
+    slot = Clamped(slot);
+    DropLoad(slot);
+    DropScale(slot);
+    Slot& state = slots_[slot];
+    state.loading = true;
     const auto preloading = preloads_.find(path);
     if (preloading != preloads_.end()) {
-        if (preloading->progress->decoding.load() && SameFit(preloading->geometry, geometry) &&
+        if (preloading->progress->decoding.load() &&
+            SameFit(preloading->geometry, preloading->slot, geometry, slot) &&
             preloading->interpolation == interpolation_) {
             // Being decoded: it arrives as the page, with its whole image.
             preloading->progress->keep_whole = true;
-            awaited_ = path;
-            awaited_geometry_ = geometry;
+            state.awaited = path;
+            state.awaited_geometry = geometry;
             return;
         }
         // Not decoded yet, its decoding would wait behind the other pages
@@ -133,65 +141,69 @@ void PageLoader::Load(const VfsPath& path, const PageGeometry& geometry)
         preloading->token->Cancel();
         preloads_.erase(preloading);
     }
-    const int generation = load_generation_;
+    const int generation = state.load_generation;
     auto token = std::make_shared<TaskToken>();
-    load_token_ = token;
-    Submit(TaskScheduler::Priority::Current, token, path, geometry, interpolation_,
+    state.load_token = token;
+    Submit(TaskScheduler::Priority::Current, token, path, geometry, slot, interpolation_,
            Scaling::AsShown, GetDecoderThreads(), nullptr,
-           [receiver = receiver_, generation](LoadedPage page) {
-               Post(receiver, [generation, page = std::move(page)](PageLoader* loader) {
-                   loader->OnLoaded(generation, page, false);
+           [receiver = receiver_, slot, generation](LoadedPage page) {
+               Post(receiver, [slot, generation, page = std::move(page)](PageLoader* loader) {
+                   loader->OnLoaded(slot, generation, page, false);
                });
            });
 }
 
-void PageLoader::Deliver(const LoadedPage& page, const PageGeometry& geometry)
+void PageLoader::Deliver(const LoadedPage& page, const PageGeometry& geometry, int slot)
 {
-    DropLoad();
-    DropScale();
-    loading_ = true;
-    const int generation = load_generation_;
-    if (NeedsScaling(page, geometry, interpolation_)) {
-        FinishWithScaling(generation, page, geometry, true);
+    slot = Clamped(slot);
+    DropLoad(slot);
+    DropScale(slot);
+    slots_[slot].loading = true;
+    const int generation = slots_[slot].load_generation;
+    if (NeedsScaling(page, geometry, slot, interpolation_)) {
+        FinishWithScaling(slot, generation, page, geometry, true);
         return;
     }
     // From the event loop, as a page loaded arrives: dropped as it is when
     // another is asked for first, and dropped with the loader.
     QMetaObject::invokeMethod(
-        this, [this, generation, page] { OnLoaded(generation, page, true); }, Qt::QueuedConnection);
+        this, [this, slot, generation, page] { OnLoaded(slot, generation, page, true); },
+        Qt::QueuedConnection);
 }
 
-void PageLoader::LoadOriginal(const VfsPath& path, std::optional<QSize> shown_within)
+void PageLoader::LoadOriginal(const VfsPath& path, std::optional<QSize> shown_within, int slot)
 {
-    DropOriginal();
-    const int generation = original_generation_;
+    slot = Clamped(slot);
+    DropOriginal(slot);
+    const int generation = slots_[slot].original_generation;
     auto token = std::make_shared<TaskToken>();
-    original_token_ = token;
+    slots_[slot].original_token = token;
     // Fitted in a viewport of shown_within, decoded smaller when it is much
     // smaller; without a viewport, whole. Not scaled.
     PageGeometry fitted;
     if (shown_within) {
         fitted.SetViewport(*shown_within, 1.0);
     }
-    Submit(TaskScheduler::Priority::Current, token, path, fitted, interpolation_, Scaling::None,
-           GetDecoderThreads(), nullptr, [receiver = receiver_, generation](LoadedPage page) {
-               Post(receiver, [generation, page = std::move(page)](PageLoader* loader) {
-                   loader->OnOriginal(generation, page);
+    Submit(TaskScheduler::Priority::Current, token, path, fitted, 0, interpolation_, Scaling::None,
+           GetDecoderThreads(), nullptr, [receiver = receiver_, slot, generation](LoadedPage page) {
+               Post(receiver, [slot, generation, page = std::move(page)](PageLoader* loader) {
+                   loader->OnOriginal(slot, generation, page);
                });
            });
 }
 
 void PageLoader::Scale(const QImage& image, int quarter_turns, QSize size, qreal device_pixel_ratio,
-                       const QRect& part, Interpolation interpolation)
+                       const QRect& part, Interpolation interpolation, int slot)
 {
-    DropScale();
-    const int generation = scale_generation_;
+    slot = Clamped(slot);
+    DropScale(slot);
+    const int generation = slots_[slot].scale_generation;
     auto token = std::make_shared<TaskToken>();
-    scale_token_ = token;
+    slots_[slot].scale_token = token;
     scheduler_.Submit(
         TaskScheduler::Lane::Decode, TaskScheduler::Priority::Current,
-        [receiver = receiver_, generation, image, quarter_turns, size, device_pixel_ratio, part,
-         interpolation](const TaskToken& scaling) {
+        [receiver = receiver_, slot, generation, image, quarter_turns, size, device_pixel_ratio,
+         part, interpolation](const TaskToken& scaling) {
             if (scaling.IsCancelled()) {
                 return;
             }
@@ -204,9 +216,9 @@ void PageLoader::Scale(const QImage& image, int quarter_turns, QSize size, qreal
             scaled.setDevicePixelRatio(device_pixel_ratio);
             const double ms = Milliseconds(timer);
             const QRect scaled_part = part.isNull() ? QRect(QPoint(0, 0), size) : part;
-            Post(receiver, [generation, scaled = std::move(scaled), quarter_turns, size, ms,
+            Post(receiver, [slot, generation, scaled = std::move(scaled), quarter_turns, size, ms,
                             scaled_part, interpolation](PageLoader* loader) {
-                loader->OnScaled(generation, scaled, quarter_turns, size, ms, scaled_part,
+                loader->OnScaled(slot, generation, scaled, quarter_turns, size, ms, scaled_part,
                                  interpolation);
             });
         },
@@ -215,32 +227,85 @@ void PageLoader::Scale(const QImage& image, int quarter_turns, QSize size, qreal
 
 void PageLoader::Cancel()
 {
-    DropLoad();  // first: no page is waited for then
-    DropOriginal();
-    DropScale();
+    for (int slot = 0; slot < kSlots; ++slot) {
+        DropLoad(slot);  // first: no page is waited for then
+        DropOriginal(slot);
+        DropScale(slot);
+    }
     CancelPreloads();
 }
 
 void PageLoader::CancelScale()
 {
-    DropScale();
+    for (int slot = 0; slot < kSlots; ++slot) {
+        DropScale(slot);
+    }
+}
+
+void PageLoader::CancelScale(int slot)
+{
+    DropScale(Clamped(slot));
 }
 
 void PageLoader::CancelOriginal()
 {
-    DropOriginal();
+    for (int slot = 0; slot < kSlots; ++slot) {
+        DropOriginal(slot);
+    }
+}
+
+void PageLoader::CancelOriginal(int slot)
+{
+    DropOriginal(Clamped(slot));
+}
+
+bool PageLoader::IsLoading() const
+{
+    return std::any_of(slots_.cbegin(), slots_.cend(),
+                       [](const Slot& slot) { return slot.loading; });
+}
+
+bool PageLoader::IsLoading(int slot) const
+{
+    return slots_[Clamped(slot)].loading;
+}
+
+bool PageLoader::IsLoadingOriginal() const
+{
+    return std::any_of(slots_.cbegin(), slots_.cend(),
+                       [](const Slot& slot) { return slot.original_token != nullptr; });
+}
+
+bool PageLoader::IsLoadingOriginal(int slot) const
+{
+    return slots_[Clamped(slot)].original_token != nullptr;
 }
 
 void PageLoader::Preload(const QList<VfsPath>& paths, const PageGeometry& geometry)
 {
-    const QSet<VfsPath> wanted(paths.begin(), paths.end());
+    QList<PreloadPage> pages;
+    pages.reserve(paths.size());
+    for (const VfsPath& path : paths) {
+        pages.append(PreloadPage{path, geometry, 0});
+    }
+    Preload(pages);
+}
+
+void PageLoader::Preload(const QList<PreloadPage>& pages)
+{
+    QHash<VfsPath, const PreloadPage*> wanted;
+    for (const PreloadPage& page : pages) {
+        wanted.insert(page.path, &page);
+    }
     for (auto it = preloads_.begin(); it != preloads_.end();) {
         // Being read or decoded, it finishes unless it is wanted at another
         // size; awaited by Load(), it finishes as it is. Waiting, it goes, to
         // be queued again below if it is still wanted.
-        const bool again = wanted.contains(it.key()) && (!SameFit(it->geometry, geometry) ||
-                                                         it->interpolation != interpolation_);
-        const bool keep = it.key() == awaited_ || (it->progress->reading.load() && !again);
+        const PreloadPage* page = wanted.value(it.key(), nullptr);
+        const bool again =
+            page != nullptr && (!SameFit(it->geometry, it->slot, page->geometry, page->slot) ||
+                                it->interpolation != interpolation_);
+        const bool keep = IsAwaited(it.key()) || (it->progress->reading.load() && !again);
         if (keep) {
             ++it;
         } else {
@@ -248,9 +313,9 @@ void PageLoader::Preload(const QList<VfsPath>& paths, const PageGeometry& geomet
             it = preloads_.erase(it);
         }
     }
-    for (const VfsPath& path : paths) {
-        if (!preloads_.contains(path)) {
-            StartPreload(path, geometry);
+    for (const PreloadPage& page : pages) {
+        if (!preloads_.contains(page.path)) {
+            StartPreload(page.path, page.geometry, Clamped(page.slot));
         }
     }
 }
@@ -286,16 +351,17 @@ QImage PageLoader::ScaleSafely(const QImage& image, int quarter_turns, QSize siz
     }
 }
 
-void PageLoader::ScaleAsShown(const QImage& image, const PageGeometry& shown,
+void PageLoader::ScaleAsShown(const QImage& image, const PageGeometry& shown, int slot,
                               Interpolation interpolation, int threads, Scaling scaling,
                               LoadedPage& page)
 {
     if (scaling == Scaling::None) {
         return;
     }
-    const QSize size = shown.GetScaledSize();
-    const bool shrinking = shown.GetScale() < 1.0;
-    const bool enlarging = shown.GetScale() > 1.0 && Resampler::EnlargesBeforehand(interpolation) &&
+    const QSize size = shown.GetSlotScaledSize(slot);
+    const double scale = shown.GetSlotScale(slot);
+    const bool shrinking = scale < 1.0;
+    const bool enlarging = scale > 1.0 && Resampler::EnlargesBeforehand(interpolation) &&
                            size != PageGeometry::Rotated(page.size, shown.GetRotation());
     if (!shrinking && !enlarging) {
         return;  // drawn from the image
@@ -303,7 +369,7 @@ void PageLoader::ScaleAsShown(const QImage& image, const PageGeometry& shown,
     const QRect whole(QPoint(0, 0), size);
     QRect part = whole;
     if (enlarging) {
-        part = shown.GetPartInView(kPartMargin);
+        part = shown.GetSlotPartInView(slot, kPartMargin);
         if (part.isEmpty() || (part != whole && scaling == Scaling::WholeOnly)) {
             return;  // preloaded beyond the view: its whole image stays
         }
@@ -332,23 +398,24 @@ void PageLoader::ScaleAsShown(const QImage& image, const PageGeometry& shown,
     }
 }
 
-bool PageLoader::NeedsScaling(const LoadedPage& page, const PageGeometry& geometry,
+bool PageLoader::NeedsScaling(const LoadedPage& page, const PageGeometry& geometry, int slot,
                               Interpolation interpolation)
 {
     if (!page.image || page.size.isEmpty() || page.image->image.size() != page.size ||
         geometry.GetViewport().isEmpty()) {
         return false;  // failed, without its whole image, or the view not known
     }
-    PageGeometry shown = geometry;
-    shown.SetPage(page.size);
-    const QSize size = shown.GetScaledSize();
-    const bool shrinking = shown.GetScale() < 1.0;
+    const PageGeometry shown = ShownAs(geometry, slot, page.size);
+    slot = SlotIn(shown, slot);
+    const QSize size = shown.GetSlotScaledSize(slot);
+    const double scale = shown.GetSlotScale(slot);
+    const bool shrinking = scale < 1.0;
     const bool enlarging =
-        shown.GetScale() > 1.0 && Resampler::EnlargesBeforehand(interpolation) && size != page.size;
+        scale > 1.0 && Resampler::EnlargesBeforehand(interpolation) && size != page.size;
     if (!shrinking && !enlarging) {
         return false;  // drawn from its image
     }
-    const QRect needed = shrinking ? QRect(QPoint(0, 0), size) : shown.GetPartInView();
+    const QRect needed = shrinking ? QRect(QPoint(0, 0), size) : shown.GetSlotPartInView(slot, 0.0);
     const bool scaled_already =
         !page.scaled.isNull() && page.scaled_size == size &&
         page.interpolation == Resampler::Resolve(interpolation, shrinking) &&
@@ -356,14 +423,14 @@ bool PageLoader::NeedsScaling(const LoadedPage& page, const PageGeometry& geomet
     return !needed.isEmpty() && !scaled_already;
 }
 
-void PageLoader::FinishWithScaling(int generation, const LoadedPage& page,
+void PageLoader::FinishWithScaling(int slot, int generation, const LoadedPage& page,
                                    const PageGeometry& geometry, bool delivered)
 {
     auto token = std::make_shared<TaskToken>();
-    load_token_ = token;
+    slots_[slot].load_token = token;
     scheduler_.Submit(
         TaskScheduler::Lane::Decode, TaskScheduler::Priority::Current,
-        [receiver = receiver_, generation, page = LoadedPage(page), geometry,
+        [receiver = receiver_, slot, generation, page = LoadedPage(page), geometry,
          interpolation = interpolation_, delivered](const TaskToken& scaling) mutable {
             if (scaling.IsCancelled()) {
                 return;
@@ -371,18 +438,18 @@ void PageLoader::FinishWithScaling(int generation, const LoadedPage& page,
             // Whatever happens, the page arrives: drawn from its image when it
             // could not be scaled, not left loading (code review).
             try {
-                PageGeometry shown = geometry;
-                shown.SetPage(page.size);
+                const PageGeometry shown = ShownAs(geometry, slot, page.size);
                 const QImage whole = page.image->image;
-                ScaleAsShown(whole, shown, interpolation, GetDecoderThreads(), Scaling::AsShown,
-                             page);
+                ScaleAsShown(whole, shown, SlotIn(shown, slot), interpolation, GetDecoderThreads(),
+                             Scaling::AsShown, page);
                 LogPage("Page scaled before it is shown", page);
             } catch (...) {
                 page.scaled = QImage();
             }
-            Post(receiver, [generation, page = std::move(page), delivered](PageLoader* loader) {
-                loader->OnLoaded(generation, page, delivered);
-            });
+            Post(receiver,
+                 [slot, generation, page = std::move(page), delivered](PageLoader* loader) {
+                     loader->OnLoaded(slot, generation, page, delivered);
+                 });
         },
         token);
 }
@@ -392,11 +459,39 @@ void PageLoader::SetScaler(Scaler scaler)
     scaler_ = scaler != nullptr ? scaler : &TurnAndScale;
 }
 
-bool PageLoader::SameFit(const PageGeometry& a, const PageGeometry& b)
+bool PageLoader::SameFit(const PageGeometry& a, int slot_a, const PageGeometry& b, int slot_b)
 {
-    return a.GetViewport() == b.GetViewport() &&
-           qFuzzyCompare(a.GetDevicePixelRatio(), b.GetDevicePixelRatio()) &&
-           a.GetDisplayMode() == b.GetDisplayMode();
+    if (a.GetViewport() != b.GetViewport() ||
+        !qFuzzyCompare(a.GetDevicePixelRatio(), b.GetDevicePixelRatio()) ||
+        a.GetDisplayMode() != b.GetDisplayMode()) {
+        return false;
+    }
+    // Alone, or beside a page of the same size (the blank page is as large
+    // as the page itself).
+    const bool double_a = a.GetSlotCount() == 2;
+    if (double_a != (b.GetSlotCount() == 2)) {
+        return false;
+    }
+    return !double_a ||
+           a.GetSlotImageSize(1 - SlotIn(a, slot_a)) == b.GetSlotImageSize(1 - SlotIn(b, slot_b));
+}
+
+PageGeometry PageLoader::ShownAs(const PageGeometry& geometry, int slot, QSize size)
+{
+    PageGeometry shown = geometry;
+    if (geometry.GetSlotCount() < 2) {
+        shown.SetPage(size);
+        return shown;
+    }
+    QList<QSize> sizes{geometry.GetSlotImageSize(0), geometry.GetSlotImageSize(1)};
+    sizes[SlotIn(geometry, slot)] = size;
+    shown.SetPages(sizes);
+    return shown;
+}
+
+int PageLoader::SlotIn(const PageGeometry& shown, int slot)
+{
+    return slot >= 0 && slot < shown.GetSlotCount() ? slot : 0;
 }
 
 int PageLoader::GetDecoderThreads()
@@ -428,7 +523,7 @@ std::optional<QSize> PageLoader::ShownWithin(const PageGeometry& geometry)
 
 void PageLoader::DecodeAndScale(const ImageLoader& loader, const PageGeometry& geometry,
                                 QByteArray data, LoadedPage& page, int threads,
-                                Interpolation interpolation, Scaling scaling)
+                                Interpolation interpolation, Scaling scaling, int slot)
 {
     LoadOptions options;
     options.threads = threads;
@@ -444,14 +539,13 @@ void PageLoader::DecodeAndScale(const ImageLoader& loader, const PageGeometry& g
     page.decode_ms = image->decode_ms;
     // The size of the whole image, also when it was decoded smaller.
     page.size = OrientedSize(image->stored_size, image->orientation);
-    PageGeometry shown = geometry;
-    shown.SetPage(page.size);
-    ScaleAsShown(image->image, shown, interpolation, threads, scaling, page);
+    const PageGeometry shown = ShownAs(geometry, slot, page.size);
+    ScaleAsShown(image->image, shown, SlotIn(shown, slot), interpolation, threads, scaling, page);
     page.image = std::move(image);
 }
 
 void PageLoader::Submit(TaskScheduler::Priority priority, const TaskTokenPtr& token,
-                        const VfsPath& path, const PageGeometry& geometry,
+                        const VfsPath& path, const PageGeometry& geometry, int slot,
                         Interpolation interpolation, Scaling scaling, int threads,
                         std::shared_ptr<Progress> progress, Done done)
 {
@@ -460,8 +554,8 @@ void PageLoader::Submit(TaskScheduler::Priority priority, const TaskTokenPtr& to
     // loading.
     scheduler_.Submit(
         TaskScheduler::Lane::Read, priority,
-        [&loader = loader_, &scheduler = scheduler_, priority, token, path, geometry, interpolation,
-         scaling, threads, progress = std::move(progress),
+        [&loader = loader_, &scheduler = scheduler_, priority, token, path, geometry, slot,
+         interpolation, scaling, threads, progress = std::move(progress),
          done = std::move(done)](const TaskToken& reading) {
             if (reading.IsCancelled()) {
                 return;
@@ -488,7 +582,7 @@ void PageLoader::Submit(TaskScheduler::Priority priority, const TaskTokenPtr& to
                 // Decoding on a decoding thread: this one reads the next file.
                 scheduler.Submit(
                     TaskScheduler::Lane::Decode, priority,
-                    [&loader, path, geometry, interpolation, scaling, threads, progress, done,
+                    [&loader, path, geometry, slot, interpolation, scaling, threads, progress, done,
                      data = std::move(*data),
                      page = std::move(page)](const TaskToken& decoding) mutable {
                         if (decoding.IsCancelled()) {
@@ -499,7 +593,7 @@ void PageLoader::Submit(TaskScheduler::Priority priority, const TaskTokenPtr& to
                         }
                         try {
                             DecodeAndScale(loader, geometry, std::move(data), page, threads,
-                                           interpolation, scaling);
+                                           interpolation, scaling, slot);
                         } catch (const std::exception& exception) {
                             Fail(done, path, LoadError::Stage::Decode, &exception);
                             return;
@@ -553,18 +647,19 @@ void PageLoader::Post(const std::shared_ptr<Receiver>& receiver, Call call) noex
     }
 }
 
-void PageLoader::StartPreload(const VfsPath& path, const PageGeometry& geometry)
+void PageLoader::StartPreload(const VfsPath& path, const PageGeometry& geometry, int slot)
 {
     Preloading preloading;
     preloading.id = ++last_preload_id_;
     preloading.token = std::make_shared<TaskToken>();
     preloading.progress = std::make_shared<Progress>();
     preloading.geometry = geometry;
+    preloading.slot = slot;
     preloading.interpolation = interpolation_;
     // One decoder thread: the pages preloaded decode several at once, and
     // more would slow the page shown down. A page enlarged beyond the view
     // keeps its whole image: its part in view is scaled once it is shown.
-    Submit(TaskScheduler::Priority::Preload, preloading.token, path, geometry, interpolation_,
+    Submit(TaskScheduler::Priority::Preload, preloading.token, path, geometry, slot, interpolation_,
            Scaling::WholeOnly, 1, preloading.progress,
            [receiver = receiver_, id = preloading.id,
             progress = preloading.progress](LoadedPage page) {
@@ -580,17 +675,25 @@ void PageLoader::StartPreload(const VfsPath& path, const PageGeometry& geometry)
     preloads_.insert(path, std::move(preloading));
 }
 
-void PageLoader::OnLoaded(int generation, const LoadedPage& page, bool delivered)
+bool PageLoader::IsAwaited(const VfsPath& path) const
 {
-    if (generation != load_generation_) {
+    return std::any_of(slots_.cbegin(), slots_.cend(), [&path](const Slot& slot) {
+        return !slot.awaited.host.isEmpty() && slot.awaited == path;
+    });
+}
+
+void PageLoader::OnLoaded(int slot, int generation, const LoadedPage& page, bool delivered)
+{
+    Slot& state = slots_[slot];
+    if (generation != state.load_generation) {
         return;  // dropped after it had passed its last check
     }
-    load_token_.reset();
-    loading_ = false;
+    state.load_token.reset();
+    state.loading = false;
     if (!delivered) {
         LogPage("Page loaded", page);
     }
-    emit PageLoaded(page);
+    emit PageLoaded(page, slot);
 }
 
 void PageLoader::OnPreloaded(int id, const LoadedPage& page)
@@ -600,39 +703,43 @@ void PageLoader::OnPreloaded(int id, const LoadedPage& page)
         return;  // dropped, or asked for again
     }
     preloads_.erase(preloading);
-    if (!awaited_.host.isEmpty() && page.path == awaited_) {
+    for (int slot = 0; slot < kSlots; ++slot) {
+        Slot& state = slots_[slot];
+        if (state.awaited.host.isEmpty() || page.path != state.awaited) {
+            continue;
+        }
         // Load() asked for it meanwhile.
-        awaited_ = VfsPath();
+        state.awaited = VfsPath();
         LogPage("Page loaded (preloaded)", page);
-        if (NeedsScaling(page, awaited_geometry_, interpolation_)) {
-            FinishWithScaling(load_generation_, page, awaited_geometry_, true);
+        if (NeedsScaling(page, state.awaited_geometry, slot, interpolation_)) {
+            FinishWithScaling(slot, state.load_generation, page, state.awaited_geometry, true);
             return;
         }
-        loading_ = false;
-        emit PageLoaded(page);
+        state.loading = false;
+        emit PageLoaded(page, slot);
         return;
     }
     LogPage("Page preloaded", page);
     emit PagePreloaded(page);
 }
 
-void PageLoader::OnOriginal(int generation, const LoadedPage& page)
+void PageLoader::OnOriginal(int slot, int generation, const LoadedPage& page)
 {
-    if (generation != original_generation_) {
+    if (generation != slots_[slot].original_generation) {
         return;
     }
-    original_token_.reset();
+    slots_[slot].original_token.reset();
     LogPage("Whole image loaded", page);
-    emit OriginalLoaded(page);
+    emit OriginalLoaded(page, slot);
 }
 
-void PageLoader::OnScaled(int generation, const QImage& image, int quarter_turns, QSize size,
-                          double ms, const QRect& part, Interpolation interpolation)
+void PageLoader::OnScaled(int slot, int generation, const QImage& image, int quarter_turns,
+                          QSize size, double ms, const QRect& part, Interpolation interpolation)
 {
-    if (generation != scale_generation_) {
+    if (generation != slots_[slot].scale_generation) {
         return;
     }
-    scale_token_.reset();
+    slots_[slot].scale_token.reset();
     if (image.isNull()) {
         qCWarning(lcImage).noquote()
             << QStringLiteral(
@@ -648,42 +755,45 @@ void PageLoader::OnScaled(int generation, const QImage& image, int quarter_turns
                                           .arg(what, NameOf(interpolation))
                                           .arg(ms, 0, 'f', 1);
     }
-    emit PageScaled(image, quarter_turns, size, ms, part);
+    emit PageScaled(image, quarter_turns, size, ms, part, slot);
 }
 
-void PageLoader::DropLoad()
+void PageLoader::DropLoad(int slot)
 {
-    if (load_token_) {
-        load_token_->Cancel();
-        load_token_.reset();
+    Slot& state = slots_[slot];
+    if (state.load_token) {
+        state.load_token->Cancel();
+        state.load_token.reset();
     }
-    ++load_generation_;
-    loading_ = false;
-    awaited_ = VfsPath();  // preloaded as the others, and kept
+    ++state.load_generation;
+    state.loading = false;
+    state.awaited = VfsPath();  // preloaded as the others, and kept
 }
 
-void PageLoader::DropOriginal()
+void PageLoader::DropOriginal(int slot)
 {
-    if (original_token_) {
-        original_token_->Cancel();
-        original_token_.reset();
+    Slot& state = slots_[slot];
+    if (state.original_token) {
+        state.original_token->Cancel();
+        state.original_token.reset();
     }
-    ++original_generation_;
+    ++state.original_generation;
 }
 
-void PageLoader::DropScale()
+void PageLoader::DropScale(int slot)
 {
-    if (scale_token_) {
-        scale_token_->Cancel();
-        scale_token_.reset();
+    Slot& state = slots_[slot];
+    if (state.scale_token) {
+        state.scale_token->Cancel();
+        state.scale_token.reset();
     }
-    ++scale_generation_;
+    ++state.scale_generation;
 }
 
 void PageLoader::CancelPreloads()
 {
     for (auto it = preloads_.begin(); it != preloads_.end();) {
-        if (!awaited_.host.isEmpty() && it.key() == awaited_) {
+        if (IsAwaited(it.key())) {
             ++it;  // Load() waits for it
         } else {
             it->token->Cancel();
