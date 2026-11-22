@@ -171,6 +171,7 @@ void PreviewPanel::SetShortcuts(KeyboardShortcutManager& shortcuts)
         addAction(qaction);
         connect(qaction, &QAction::triggered, this, handler);
         actions_[action] = qaction;
+        return qaction;
     };
     make(KeyAction::NextImage, &PreviewPanel::NextPage);
     make(KeyAction::PreviousImage, &PreviewPanel::PreviousPage);
@@ -295,28 +296,25 @@ void PreviewPanel::SetShortcuts(KeyboardShortcutManager& shortcuts)
         action->setData(speed);
         connect(action, &QAction::triggered, this, [this, speed] { ChooseAnimationSpeed(speed); });
     }
-    // With keys of their own, none unless set (M13-03); named as before.
-    const auto key_action = [this, &shortcuts](KeyAction action, const QString& text,
-                                               const char* name) {
-        QAction* qaction = shortcuts.CreateAction(KeyContext::PreviewMode, action, this);
-        qaction->setObjectName(QLatin1String(name));
-        qaction->setText(text);
-        qaction->setCheckable(true);
-        addAction(qaction);
-        actions_[action] = qaction;
-        return qaction;
-    };
-    autoplay_action_ =
-        key_action(KeyAction::ToggleAnimationAutoplay, tr("&Autoplay"), "actionAnimationAutoplay");
-    connect(autoplay_action_, &QAction::triggered, this, [this](bool checked) {
+    // With keys of their own, none unless set (M13-03); named as before, with
+    // the icons of their toolbar buttons (menus have none).
+    autoplay_action_ = make(KeyAction::ToggleAnimationAutoplay, [this](bool checked) {
         SetAnimationAutoplay(checked);
         emit AnimationSettingsChanged();
     });
-    loop_action_ = key_action(KeyAction::ToggleAnimationLoop, tr("L&oop"), "actionAnimationLoop");
-    connect(loop_action_, &QAction::triggered, this, [this](bool checked) {
+    autoplay_action_->setObjectName(QStringLiteral("actionAnimationAutoplay"));
+    autoplay_action_->setText(tr("&Autoplay"));
+    autoplay_action_->setIcon(ThemedIcon(QStringLiteral("autoplay")));
+    loop_action_ = make(KeyAction::ToggleAnimationLoop, [this](bool checked) {
         SetAnimationLoop(checked);
         emit AnimationSettingsChanged();
     });
+    loop_action_->setObjectName(QStringLiteral("actionAnimationLoop"));
+    loop_action_->setText(tr("L&oop"));
+    loop_action_->setIcon(ThemedIcon(QStringLiteral("loop")));
+    for (QAction* action : {autoplay_action_, loop_action_}) {
+        action->setCheckable(true);
+    }
     UpdateAnimationActions();
 }
 
@@ -603,16 +601,19 @@ void PreviewPanel::OnAnimationFrameChanged()
 void PreviewPanel::UpdateAnimationActions()
 {
     const bool animated = IsAnimated();
+    // The toolbar buttons' tooltips: their names with their keys, as in
+    // "Pause (P)" (docs/milestones/M12-animation.md, 介面).
+    const auto set_tool_tip = [](QAction* action, const QString& name) {
+        const QString key = action->shortcut().toString(QKeySequence::NativeText);
+        action->setToolTip(key.isEmpty() ? name
+                                         : tr("%1 (%2)", "a button and its key").arg(name, key));
+    };
     if (QAction* toggle = GetAction(KeyAction::ToggleAnimation)) {
-        // What it does now; the toolbar button's tooltip with the key, as in
-        // "Pause (P)" (docs/milestones/M12-animation.md, 介面).
+        // What it does now.
         const bool playing = IsAnimationPlaying();
         toggle->setText(playing ? tr("&Pause") : tr("&Play"));
         toggle->setIcon(ThemedIcon(playing ? QStringLiteral("pause") : QStringLiteral("play")));
-        const QString name = playing ? tr("Pause") : tr("Play");
-        const QString key = toggle->shortcut().toString(QKeySequence::NativeText);
-        toggle->setToolTip(key.isEmpty() ? name
-                                         : tr("%1 (%2)", "a button and its key").arg(name, key));
+        set_tool_tip(toggle, playing ? tr("Pause") : tr("Play"));
         toggle->setEnabled(animated);
         GetAction(KeyAction::NextFrame)->setEnabled(animated);
         GetAction(KeyAction::PreviousFrame)->setEnabled(animated);
@@ -628,14 +629,8 @@ void PreviewPanel::UpdateAnimationActions()
     if (autoplay_action_ != nullptr) {
         autoplay_action_->setChecked(animation_autoplay_);
         loop_action_->setChecked(animation_loop_);
-        // The toolbar's buttons (M13-03): their names, with their keys.
-        const std::array<std::pair<QAction*, QString>, 2> named{
-            {{autoplay_action_, tr("Autoplay")}, {loop_action_, tr("Loop")}}};
-        for (const auto& [action, name] : named) {
-            const QString key = action->shortcut().toString(QKeySequence::NativeText);
-            action->setToolTip(
-                key.isEmpty() ? name : tr("%1 (%2)", "a button and its key").arg(name, key));
-        }
+        set_tool_tip(autoplay_action_, tr("Autoplay"));  // M13-03
+        set_tool_tip(loop_action_, tr("Loop"));
     }
 }
 

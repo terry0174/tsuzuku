@@ -978,41 +978,25 @@ void MainWindow::CreateToolBar()
     location_->setFocusPolicy(Qt::ClickFocus);
     toolbar_->addWidget(location_);
     // Play or pause, on animations only (docs/milestones/M12-animation.md,
-    // 圖 1): the location is wider without it. A button of its own for the
-    // action, as the toolbar's own buttons are: hiding it leaves the menus'
-    // item alone.
+    // 圖 1): the location is wider without it. Autoplay and loop before it,
+    // the speed after it (docs/milestones/M13-double-page.md, 圖 8). Buttons
+    // of their own for the actions, as the toolbar's own buttons are: hiding
+    // them leaves the menus' items alone; autoplay and loop pressed while on.
     animation_separator_ = toolbar_->addSeparator();
-    // Autoplay and loop before it, the speed after it (docs/milestones/
-    // M13-double-page.md, 圖 8): buttons pressed while on, as the View menu's
-    // items, which have no icons.
-    const auto toggle = [this](const char* name, QAction* action, const char* icon) {
+    const auto button_for = [this](const char* name, QAction* action) {
         auto* button = new QToolButton(toolbar_);
         button->setObjectName(QLatin1String(name));
         button->setAutoRaise(true);
         button->setFocusPolicy(Qt::NoFocus);  // the keys stay with the page
-        button->setCheckable(true);
-        button->setIcon(ThemedIcon(QLatin1String(icon)));
-        const auto follow = [button, action] {
-            button->setChecked(action->isChecked());
-            button->setToolTip(action->toolTip());
-        };
-        follow();
-        connect(action, &QAction::changed, button, follow);
-        connect(button, &QToolButton::clicked, action, &QAction::trigger);
+        button->setDefaultAction(action);
         connect(toolbar_, &QToolBar::iconSizeChanged, button, &QToolButton::setIconSize);
         return toolbar_->addWidget(button);
     };
     animation_autoplay_action_ =
-        toggle("animationAutoplayButton", preview_->GetAnimationAutoplayAction(), "autoplay");
-    animation_loop_action_ =
-        toggle("animationLoopButton", preview_->GetAnimationLoopAction(), "loop");
-    animation_button_ = new QToolButton(toolbar_);
-    animation_button_->setObjectName(QStringLiteral("animationButton"));
-    animation_button_->setAutoRaise(true);
-    animation_button_->setFocusPolicy(Qt::NoFocus);  // the keys stay with the page
-    animation_button_->setDefaultAction(preview_->GetAction(KeyAction::ToggleAnimation));
-    connect(toolbar_, &QToolBar::iconSizeChanged, animation_button_, &QToolButton::setIconSize);
-    animation_button_action_ = toolbar_->addWidget(animation_button_);
+        button_for("animationAutoplayButton", preview_->GetAnimationAutoplayAction());
+    animation_loop_action_ = button_for("animationLoopButton", preview_->GetAnimationLoopAction());
+    animation_button_action_ =
+        button_for("animationButton", preview_->GetAction(KeyAction::ToggleAnimation));
     animation_speed_button_ = new QToolButton(toolbar_);
     animation_speed_button_->setObjectName(QStringLiteral("animationSpeedButton"));
     animation_speed_button_->setToolButtonStyle(Qt::ToolButtonTextOnly);
