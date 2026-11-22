@@ -126,18 +126,15 @@ PreviewPanel::PreviewPanel(ContentNavigator& navigator, const ImageLoader& loade
         player = std::make_unique<AnimationPlayer>(loader, scheduler);
         connect(player.get(), &AnimationPlayer::FrameChanged, this,
                 &PreviewPanel::OnAnimationFrameChanged);
-        connect(player.get(), &AnimationPlayer::StateChanged, this, [this] {
-            UpdateAnimationActions();
-            UpdateDebugOverlay();
-            emit AnimationChanged();
-        });
+        const int slot = static_cast<int>(&player - players_.data());
+        connect(player.get(), &AnimationPlayer::StateChanged, this,
+                [this, slot] { OnAnimationStateChanged(slot); });
         connect(player.get(), &AnimationPlayer::IndicatorChanged, this, [this] {
             indicator_->SetShown(
                 std::any_of(players_.cbegin(), players_.cend(),
                             [](const auto& each) { return each->IsIndicatorShown(); }));
         });
         // Not played by itself (docs/milestones/M12-animation.md, 解碼跟不上時).
-        const int slot = static_cast<int>(&player - players_.data());
         connect(player.get(), &AnimationPlayer::TooSlowToPlay, this,
                 [this, slot](double needed_per_second, double decoded_per_second) {
                     OnAnimationTooSlow(slot, needed_per_second, decoded_per_second);
@@ -346,8 +343,9 @@ void PreviewPanel::SetAnimationAutoplay(bool autoplay)
 void PreviewPanel::SetAnimationLoop(bool loop)
 {
     animation_loop_ = loop;
+    // Taking turns, each plays a round; the turns go on as it says.
     for (const auto& player : players_) {
-        player->SetLoop(loop);
+        player->SetLoop(turn_slot_ < 0 && loop);
     }
     UpdateAnimationActions();
 }
@@ -378,7 +376,53 @@ void PreviewPanel::SetAnimationStopWhenTooSlow(bool stop)
 
 void PreviewPanel::SetAnimationDoublePage(DoublePageAnimation mode)
 {
+    if (mode == animation_double_page_) {
+        return;
+    }
     animation_double_page_ = mode;
+    if (GetAnimations().size() == 2) {
+        RestartAnimations();  // the two shown play as it says now
+    }
+}
+
+void PreviewPanel::RestartAnimations()
+{
+    CloseAnimation();  // their frames kept with their pages
+    std::array<std::optional<KeptFrames>, PageLoader::kSlots> kept;
+    for (int slot = 0; slot < geometry_.GetSlotCount() && slot < PageLoader::kSlots; ++slot) {
+        const int index = IndexOf(shown_[slot].page.path);
+        if (shown_[slot].page.image && index >= 0) {
+            kept[slot] = cache_.TakeFrames(ImageCache::KeyFor(pages_.at(index)));
+        }
+    }
+    OpenAnimation(std::move(kept));
+}
+
+void PreviewPanel::OnAnimationStateChanged(int slot)
+{
+    UpdateAnimationActions();
+    UpdateDebugOverlay();
+    emit AnimationChanged();
+    if (slot != turn_slot_ || players_[slot]->GetState() != AnimationPlayer::State::Ended) {
+        return;
+    }
+    // Its round ended, its last frame stays: the other's turn. Both played
+    // once without looping: they stop, the lower page's turn when played
+    // again.
+    const int other = 1 - slot;
+    turn_slot_ = other;
+    if (other == 0 && !animation_loop_) {
+        return;
+    }
+    AnimationPlayer& next = *players_[other];
+    if (other == 1 && !second_turned_) {
+        second_turned_ = true;
+        if (turns_by_itself_) {
+            next.PlayJudged();
+            return;
+        }
+    }
+    next.Play();
 }
 
 int PreviewPanel::GetAnimationFrameOf(const VfsPath& path) const
@@ -394,6 +438,12 @@ int PreviewPanel::GetAnimationFrameOf(const VfsPath& path) const
 void PreviewPanel::ToggleAnimation()
 {
     steps_awaited_ = 0;  // playing: no frame is said
+    // Taking turns: the one whose turn it is, from where it is.
+    if (turn_slot_ >= 0) {
+        turns_by_itself_ = false;
+        players_[turn_slot_]->TogglePlay();
+        return;
+    }
     // The double page's two together (雙頁時的動畫): paused while one plays.
     const bool pause = IsAnimationPlaying();
     for (const auto& player : players_) {
@@ -418,10 +468,15 @@ void PreviewPanel::PreviousAnimationFrame()
 void PreviewPanel::StepAnimations(bool forward)
 {
     QList<AnimationPlayer*> stepped;
-    for (const auto& player : players_) {
-        if (player->IsOpen() && player->GetFrameCount() > 1) {
-            stepped.append(player.get());
+    for (int slot = 0; slot < PageLoader::kSlots; ++slot) {
+        AnimationPlayer* player = players_[slot].get();
+        if (player->IsOpen() && player->GetFrameCount() > 1 &&
+            (turn_slot_ < 0 || slot == turn_slot_)) {
+            stepped.append(player);
         }
+    }
+    if (turn_slot_ >= 0) {
+        turns_by_itself_ = false;
     }
     // Said once all are shown (they may be decoded first).
     steps_awaited_ = static_cast<int>(stepped.size());
@@ -2300,25 +2355,39 @@ bool PreviewPanel::IsBufferingIndicatorShown() const
 
 void PreviewPanel::OpenAnimation(std::array<std::optional<KeptFrames>, PageLoader::kSlots> kept)
 {
-    // The lower page's first: it has the room first, the other what it
-    // leaves (雙頁時的動畫, 記憶體).
-    bool opened = false;
-    qint64 room = GetAnimationRoom();
+    QList<int> animated;  // the slots of the pages that are animations
     for (int slot = 0; slot < geometry_.GetSlotCount() && slot < PageLoader::kSlots; ++slot) {
         const LoadedPage& page = shown_[slot].page;
-        if (!page.image || page.error || page.image->frame_count < 2) {
-            continue;
+        if (page.image && !page.error && page.image->frame_count >= 2) {
+            animated.append(slot);
         }
+    }
+    if (animated.isEmpty()) {
+        return;
+    }
+    // Two taking turns (雙頁時的動畫): a round each, the lower page's first,
+    // the other on its first frame until then.
+    const bool in_turn =
+        animated.size() == 2 && animation_double_page_ == DoublePageAnimation::InOrder;
+    // The lower page's first: it has the room first, the other what it
+    // leaves (記憶體).
+    qint64 room = GetAnimationRoom();
+    for (const int slot : std::as_const(animated)) {
+        const LoadedPage& page = shown_[slot].page;
         AnimationPlayer& player = *players_[slot];
+        if (in_turn) {
+            player.SetLoop(false);
+            player.SetAutoplay(slot == animated.first() && animation_autoplay_);
+        }
         player.SetMemoryLimit(room);  // first: it decides how frames are kept
         player.Open(page.path, page.image->frame_count, page.size, GetFrameTarget(slot),
                     std::move(kept[slot]));
+        player.SetAutoplay(animation_autoplay_);
         room = std::max<qint64>(room - player.GetPlannedBytes(), 0);
-        opened = true;
     }
-    if (!opened) {
-        return;
-    }
+    turn_slot_ = in_turn ? animated.first() : -1;
+    turns_by_itself_ = in_turn && animation_autoplay_;
+    second_turned_ = false;
     UpdateAnimationActions();
     UpdateDebugOverlay();
     emit AnimationChanged();
@@ -2329,6 +2398,7 @@ void PreviewPanel::CloseAnimation()
     if (!IsAnimated()) {
         return;
     }
+    turn_slot_ = -1;  // first: their closing is no end of a turn
     for (const auto& player : players_) {
         if (!player->IsOpen()) {
             continue;
@@ -2341,6 +2411,9 @@ void PreviewPanel::CloseAnimation()
         }
     }
     cache_.SetReserved(0);
+    for (const auto& player : players_) {
+        player->SetLoop(animation_loop_);  // a round each no more
+    }
     paused_minimized_ = {};
     too_slow_ = {};
     steps_awaited_ = 0;

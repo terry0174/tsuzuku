@@ -356,6 +356,11 @@ private slots:
     void doublePageAnimations_tooSlow_saidOnceForTheTwo();
     void doublePageAnimations_turnedAway_bothKeepTheirFrames();
     void doublePageAnimations_shownAlone_eachPlaysAsAPageAlone();
+    void doublePageAnimations_inOrder_aRoundEachInTurn();
+    void doublePageAnimations_inOrderWithoutLooping_eachPlaysOnce();
+    void doublePageAnimations_inOrder_playedAndSteppedInTurn();
+    void doublePageAnimations_inOrder_secondJudgedAtItsFirstTurn();
+    void doublePageAnimations_modeChanged_theTwoShownPlayAsItSays();
 
 private:
     // Lists folder and waits until it is.
@@ -382,6 +387,9 @@ private:
     // A panel of size for them: the double page, the wide pages paired too,
     // the animations' clock now_.
     std::unique_ptr<PreviewPanel> MakeDoubleAnimationPanel(QSize size);
+    // Plays player's round to its end on the clock now_, as fast as its
+    // frames are ready.
+    bool PlayRound(AnimationPlayer& player);
 
     std::unique_ptr<FakeBackend> backend_;
     std::unique_ptr<Vfs> vfs_;
@@ -527,6 +535,26 @@ std::unique_ptr<PreviewPanel> TestPreviewPanel::MakeDoubleAnimationPanel(QSize s
         }
     }
     return panel;
+}
+
+bool TestPreviewPanel::PlayRound(AnimationPlayer& player)
+{
+    while (player.GetState() != AnimationPlayer::State::Ended) {
+        // Waiting for its frames, or playing.
+        if (!QTest::qWaitFor(
+                [&player] {
+                    return player.GetState() == AnimationPlayer::State::Playing ||
+                           player.GetState() == AnimationPlayer::State::Ended;
+                },
+                kTimeoutMs)) {
+            return false;
+        }
+        if (player.GetState() == AnimationPlayer::State::Playing) {
+            now_ = std::max(now_, player.GetDueMs());
+            player.Advance();
+        }
+    }
+    return true;
 }
 
 bool TestPreviewPanel::TurnAndWait(PreviewPanel& panel, const std::function<void()>& turn)
@@ -3768,6 +3796,155 @@ void TestPreviewPanel::doublePageAnimations_shownAlone_eachPlaysAsAPageAlone()
     QTRY_VERIFY_WITH_TIMEOUT(
         !panel->GetSpreads().isEmpty() && panel->GetSpreads().size() == 5,  // all alone
         kTimeoutMs);
+}
+
+void TestPreviewPanel::doublePageAnimations_inOrder_aRoundEachInTurn()
+{
+    // "In reading order" (雙頁時的動畫, taking turns): the lower page's plays
+    // a round, the other on its first frame; then it stays on its last and
+    // the other plays a round; and so on.
+    QVERIFY(NavigateToDoubleAnimations());
+    const auto panel = MakeDoubleAnimationPanel(QSize(128, 48));
+    QVERIFY(panel);
+    panel->SetAnimationDoublePage(DoublePageAnimation::InOrder);
+    QVERIFY(ShowAndWait(*panel, PathIn(kDoubleAnimations, QStringLiteral("002.gif"))));
+    AnimationPlayer& first = panel->GetAnimation(0);
+    AnimationPlayer& second = panel->GetAnimation(1);
+    QVERIFY(first.IsPlaying());
+    QCOMPARE(second.GetState(), AnimationPlayer::State::Paused);
+    QVERIFY(second.GetShownFrame() == nullptr);  // the page's image, its first frame
+    QVERIFY(PlayRound(first));
+    QCOMPARE(first.GetFrameIndex(), 4);  // its last stays
+    QVERIFY(second.IsPlaying());
+    QVERIFY(PlayRound(second));
+    QCOMPARE(second.GetFrameIndex(), 4);
+    QVERIFY(first.IsPlaying());  // looping (the default): its turn again
+    QCOMPARE(second.GetState(), AnimationPlayer::State::Ended);
+    QVERIFY(PlayRound(first));
+    QVERIFY(second.IsPlaying());
+    // The setting as it was: the turns are the panel's.
+    QVERIFY(panel->GetAnimationLoop());
+}
+
+void TestPreviewPanel::doublePageAnimations_inOrderWithoutLooping_eachPlaysOnce()
+{
+    QVERIFY(NavigateToDoubleAnimations());
+    const auto panel = MakeDoubleAnimationPanel(QSize(128, 48));
+    QVERIFY(panel);
+    panel->SetAnimationDoublePage(DoublePageAnimation::InOrder);
+    panel->SetAnimationLoop(false);
+    QVERIFY(ShowAndWait(*panel, PathIn(kDoubleAnimations, QStringLiteral("002.gif"))));
+    AnimationPlayer& first = panel->GetAnimation(0);
+    AnimationPlayer& second = panel->GetAnimation(1);
+    QVERIFY(PlayRound(first));
+    QVERIFY(PlayRound(second));
+    QCOMPARE(first.GetState(), AnimationPlayer::State::Ended);
+    QVERIFY(!panel->IsAnimationPlaying());
+    // Played again: the lower page's first, from its first frame.
+    panel->ToggleAnimation();
+    QVERIFY(first.IsPlaying());
+    QCOMPARE(second.GetState(), AnimationPlayer::State::Ended);
+}
+
+void TestPreviewPanel::doublePageAnimations_inOrder_playedAndSteppedInTurn()
+{
+    // P and the steps: the one whose turn it is.
+    QVERIFY(NavigateToDoubleAnimations());
+    const auto panel = MakeDoubleAnimationPanel(QSize(128, 48));
+    QVERIFY(panel);
+    panel->SetAnimationDoublePage(DoublePageAnimation::InOrder);
+    panel->SetAnimationAutoplay(false);
+    QVERIFY(ShowAndWait(*panel, PathIn(kDoubleAnimations, QStringLiteral("002.gif"))));
+    AnimationPlayer& first = panel->GetAnimation(0);
+    AnimationPlayer& second = panel->GetAnimation(1);
+    QCOMPARE(first.GetState(), AnimationPlayer::State::Paused);
+    QCOMPARE(second.GetState(), AnimationPlayer::State::Paused);
+    QSignalSpy notices(panel.get(), &PreviewPanel::NoticeShown);
+    panel->NextAnimationFrame();
+    QTRY_COMPARE_WITH_TIMEOUT(first.GetFrameIndex(), 1, kTimeoutMs);
+    QCOMPARE(second.GetFrameIndex(), 0);
+    QTRY_COMPARE(notices.count(), 1);
+    QCOMPARE(notices.last().first().toString(), QStringLiteral("Frames: 2 / 5  1 / 5"));
+    panel->ToggleAnimation();
+    QVERIFY(first.IsPlaying());
+    QCOMPARE(second.GetState(), AnimationPlayer::State::Paused);
+    QVERIFY(PlayRound(first));
+    QVERIFY(second.IsPlaying());
+    panel->ToggleAnimation();
+    QCOMPARE(second.GetState(), AnimationPlayer::State::Paused);
+    QCOMPARE(first.GetState(), AnimationPlayer::State::Ended);
+    panel->ToggleAnimation();
+    QVERIFY(second.IsPlaying());
+}
+
+void TestPreviewPanel::doublePageAnimations_inOrder_secondJudgedAtItsFirstTurn()
+{
+    // Taking turns by themselves, each is judged at its first turn (M12-08):
+    // the second's frames decoding slower than they play, it stays on its
+    // first frame, the turns stop, and the notice says so.
+    QVERIFY(NavigateToDoubleAnimations());
+    const auto panel = MakeDoubleAnimationPanel(QSize(128, 48));
+    QVERIFY(panel);
+    panel->SetAnimationDoublePage(DoublePageAnimation::InOrder);
+    panel->SetAnimationStopWhenTooSlow(true);
+    // Room for the two pages and four frames: both decoded while they play.
+    const qint64 page = 64 * 48 * 4;
+    panel->SetCacheMaxBytes(2 * page + 4 * page);
+    QVERIFY(ShowAndWait(*panel, PathIn(kDoubleAnimations, QStringLiteral("002.gif"))));
+    AnimationPlayer& first = panel->GetAnimation(0);
+    AnimationPlayer& second = panel->GetAnimation(1);
+    QVERIFY(first.IsStreaming());
+    QVERIFY(second.IsStreaming());
+    QSignalSpy notices(panel.get(), &PreviewPanel::NoticeShown);
+    QSignalSpy too_slow(&second, &AnimationPlayer::TooSlowToPlay);
+    // Its round but the last frame, then the second's turn while its frames
+    // wait, and they take 0.5 s.
+    while (first.GetFrameIndex() < 4 || first.GetState() != AnimationPlayer::State::Playing) {
+        QVERIFY(QTest::qWaitFor(
+            [&first] { return first.GetState() == AnimationPlayer::State::Playing; }, kTimeoutMs));
+        if (first.GetFrameIndex() < 4) {
+            now_ = std::max(now_, first.GetDueMs());
+            first.Advance();
+        }
+    }
+    {
+        const DecodeGate gate(*scheduler_);
+        now_ = std::max(now_, first.GetDueMs());
+        first.Advance();
+        QCOMPARE(first.GetState(), AnimationPlayer::State::Ended);
+        QVERIFY(second.IsPlaying());
+        QVERIFY(QTest::qWaitFor([&second] { return second.GetDecodingCount() > 0; }, kTimeoutMs));
+        now_ += 500;
+    }
+    QTRY_COMPARE_WITH_TIMEOUT(too_slow.count(), 1, kTimeoutMs);
+    QCOMPARE(second.GetState(), AnimationPlayer::State::Paused);
+    QCOMPARE(first.GetState(), AnimationPlayer::State::Ended);
+    QVERIFY(!panel->IsAnimationPlaying());
+    QVERIFY(!notices.isEmpty());
+    QCOMPARE(notices.last().first().toString(),
+             QStringLiteral("Decoding cannot keep up with the animation of page 3 (10 frames a "
+                            "second needed, about 4 decoded), so it does not play by itself."));
+}
+
+void TestPreviewPanel::doublePageAnimations_modeChanged_theTwoShownPlayAsItSays()
+{
+    // Set meanwhile: the two shown play as it says now, their frames kept.
+    QVERIFY(NavigateToDoubleAnimations());
+    const auto panel = MakeDoubleAnimationPanel(QSize(128, 48));
+    QVERIFY(panel);
+    QVERIFY(ShowAndWait(*panel, PathIn(kDoubleAnimations, QStringLiteral("002.gif"))));
+    AnimationPlayer& first = panel->GetAnimation(0);
+    AnimationPlayer& second = panel->GetAnimation(1);
+    QTRY_VERIFY_WITH_TIMEOUT(first.GetReadyCount() == 5 && second.GetReadyCount() == 5, kTimeoutMs);
+    QVERIFY(second.IsPlaying());
+    panel->SetAnimationDoublePage(DoublePageAnimation::InOrder);
+    QVERIFY(first.IsPlaying());
+    QCOMPARE(second.GetState(), AnimationPlayer::State::Paused);
+    QVERIFY(first.IsFromCache());
+    QVERIFY(second.IsFromCache());
+    panel->SetAnimationDoublePage(DoublePageAnimation::PlayBoth);
+    QVERIFY(first.IsPlaying());
+    QVERIFY(second.IsPlaying());
 }
 
 }  // namespace tsuzuku

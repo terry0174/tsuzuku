@@ -309,7 +309,7 @@ public:
     int GetAnimationFrameOf(const VfsPath& path) const;
     // P, the period and the comma: play or pause, a frame on or back (a
     // toast says which). The double page's two animations together: paused
-    // while one plays.
+    // while one plays; taking turns, the one whose turn it is.
     void ToggleAnimation();
     void NextAnimationFrame();
     void PreviousAnimationFrame();
@@ -525,8 +525,15 @@ private:
     // cache.
     void OpenAnimation(std::array<std::optional<KeptFrames>, PageLoader::kSlots> kept);
     void CloseAnimation();
-    // The frame on (forward) or back of each animation shown.
+    // The frame on (forward) or back of each animation shown; taking turns,
+    // of the one whose turn it is.
     void StepAnimations(bool forward);
+    // The animation in slot played, paused or ended: taking turns, the
+    // other's turn once its round ended (docs/milestones/M13-double-page.md,
+    // 雙頁時的動畫).
+    void OnAnimationStateChanged(int slot);
+    // Closed and opened again: they play as set now, their frames kept.
+    void RestartAnimations();
     // The animation in slot does not play by itself: a notice says so, once
     // for the double page's two.
     void OnAnimationTooSlow(int slot, double needed_per_second, double decoded_per_second);
@@ -650,8 +657,15 @@ private:
     double animation_speed_ = 1.0;
     DoublePageAnimation animation_double_page_ = DoublePageAnimation::PlayBoth;
     std::array<bool, PageLoader::kSlots> too_slow_{};  // said not to play by itself
-    BufferingIndicator* indicator_ = nullptr;          // over the viewport, bottom left
-    QWidget* watched_window_ = nullptr;                // its state changes: minimized
+    // The double page's two taking turns (InOrder), a round each: the slot
+    // whose turn it is, -1 when they do not; whether they took turns by
+    // themselves so far (the second is judged at its first turn, as one
+    // opened with autoplay), and whether it had its first turn.
+    int turn_slot_ = -1;
+    bool turns_by_itself_ = false;
+    bool second_turned_ = false;
+    BufferingIndicator* indicator_ = nullptr;  // over the viewport, bottom left
+    QWidget* watched_window_ = nullptr;        // its state changes: minimized
     std::array<bool, PageLoader::kSlots> paused_minimized_{};
     bool overlay_visible_ = false;
     ThumbnailService* thumbnail_service_ = nullptr;
