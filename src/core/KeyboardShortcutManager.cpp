@@ -60,6 +60,7 @@ constexpr DefaultShortcut kDefaults[] = {
     {KeyContext::PreviewMode, KeyAction::ZoomOut, "Ctrl+-"},
     {KeyContext::PreviewMode, KeyAction::ZoomFit, "Ctrl+0"},
     {KeyContext::PreviewMode, KeyAction::ZoomOriginal, "Ctrl+1"},
+    {KeyContext::PreviewMode, KeyAction::InputZoom, ""},  // M14
     {KeyContext::PreviewMode, KeyAction::ToggleDoublePage, "D"},
     {KeyContext::PreviewMode, KeyAction::ShiftPagePairing, "Shift+D"},
     {KeyContext::PreviewMode, KeyAction::ShiftPagePairingAfter, "Ctrl+Shift+D"},  // M13-01
@@ -102,6 +103,15 @@ constexpr DefaultShortcut kDefaults[] = {
     {KeyContext::ReadingMode, KeyAction::NextFolder, "Ctrl+Right"},
     {KeyContext::ReadingMode, KeyAction::PreviousFolder, "Ctrl+Left"},
     {KeyContext::ReadingMode, KeyAction::SwitchInterpolation, "I"},
+    // M14: the top of the next page and of this one, the page width, the
+    // control bars, as in the preview mode.
+    {KeyContext::ReadingMode, KeyAction::NextImage, "Right"},
+    {KeyContext::ReadingMode, KeyAction::PreviousImage, "Left"},
+    {KeyContext::ReadingMode, KeyAction::ZoomIn, "Ctrl+="},
+    {KeyContext::ReadingMode, KeyAction::ZoomOut, "Ctrl+-"},
+    {KeyContext::ReadingMode, KeyAction::ZoomFit, "Ctrl+0"},
+    {KeyContext::ReadingMode, KeyAction::InputZoom, ""},
+    {KeyContext::ReadingMode, KeyAction::ToggleControlBars, "Tab"},
 };
 
 QKeySequence FromText(const QString& text)

@@ -10,11 +10,13 @@
 #include <QSize>
 #include <QTimer>
 
+#include <map>
 #include <memory>
 #include <optional>
 
 #include "core/AtLastPage.h"
 #include "core/Interpolation.h"
+#include "core/KeyAction.h"
 #include "core/ReadingLayout.h"
 #include "diagnostics/LoadError.h"
 #include "image/ImageCache.h"
@@ -25,12 +27,15 @@
 #include "vfs/VfsNode.h"
 #include "vfs/VfsPath.h"
 
+class QAction;
+class QActionGroup;
 class QPainter;
 
 namespace tsuzuku {
 
 class ContentNavigator;
 class ImageLoader;
+class KeyboardShortcutManager;
 class PageErrorView;
 class TaskScheduler;
 
@@ -51,6 +56,18 @@ public:
     // cache, the panel keeps one of its own.
     ReadingPanel(ContentNavigator& navigator, const ImageLoader& loader, TaskScheduler& scheduler,
                  std::shared_ptr<ImageCache> cache, QWidget* parent = nullptr);
+
+    // The keys of the reading mode (docs/milestones/M14-reading-mode.md,
+    // 快速鍵), from shortcuts (they follow its changes), added to the panel:
+    // they work while it has the focus. PageDown and PageUp always scroll a
+    // screen, and Esc asks to leave. Named for the menus (圖 4).
+    void SetShortcuts(KeyboardShortcutManager& shortcuts);
+    // The action of a key of the reading mode; null before SetShortcuts().
+    QAction* GetAction(KeyAction action) const;
+    // The page width's menu (圖 4): 100% (the action of fitting, Ctrl+0),
+    // 90% to 50%, the column's checked (none for another width); none before
+    // SetShortcuts().
+    QList<QAction*> GetWidthActions() const;
 
     // The page of path, of the current location, at the top of the view: once
     // the location is listed when it is not yet. The pages are read and
@@ -158,6 +175,15 @@ public:
     bool HasBand(int page, int band) const;
 
 signals:
+    // Esc: back to the thumbnails (out of full screen first).
+    void LeaveRequested();
+    // The keys the window answers: the page slider by the keys (Ctrl+G); the
+    // next interpolation, shared with the preview mode (I); the width typed
+    // in (InputZoom); the auto-hidden control bars (Tab).
+    void GoToPageRequested();
+    void InterpolationCycleRequested();
+    void ZoomInputRequested();
+    void ControlBarsToggleRequested();
     // The page at the middle of the view changed, or the pages did.
     void CurrentPageChanged();
     // The view moved, or the column changed.
@@ -216,6 +242,8 @@ private:
     void LookUpNextFolder();
     void EndLoadingNotice();
     bool IsGliding() const { return scroll_timer_.isActive(); }
+    // The page width's menu checked as the column is.
+    void UpdateWidthActions();
     int IndexOf(const VfsPath& path) const;
     // Glides to target (or goes at once, smooth scrolling off), within the
     // column; from further than two views, most of the way at once. Whether
@@ -286,6 +314,8 @@ private:
     void DrawEnd(QPainter& painter) const;
 
     ContentNavigator& navigator_;
+    std::map<KeyAction, QAction*> actions_;
+    QActionGroup* width_actions_ = nullptr;  // the page width's menu
     ReadingLoader loader_;
     PageSizeScanner scanner_;
     std::shared_ptr<ImageCache> cache_;

@@ -53,6 +53,9 @@ enum class KeyAction {
     ZoomOut,
     ZoomFit,
     ZoomOriginal,
+    // The scale typed in, or in the reading mode the page width (M14): no
+    // key unless set.
+    InputZoom,
     ToggleDoublePage,
     ShiftPagePairing,       // a blank page before the page (Shift+D)
     ShiftPagePairingAfter,  // after it (M13-01)

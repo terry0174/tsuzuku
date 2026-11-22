@@ -97,8 +97,10 @@ void TestKeyboardShortcutManager::defaults_noSettings_followProjectPlan()
     QCOMPARE(manager.GetAllShortcuts(KeyContext::Global).size(), std::size_t{25});
     // M7 (project_plan v2.26): Space, Shift+Space, Down, Up and Tab too; M12
     // the six of the animations; M13-01 the shift after; M13-02 the cover
-    // and the wide pages alone; M13-03 autoplay and loop, without a key.
-    QCOMPARE(manager.GetAllShortcuts(KeyContext::PreviewMode).size(), std::size_t{33});
+    // and the wide pages alone; M13-03 autoplay and loop, without a key; M14
+    // the scale typed in, without a key.
+    QCOMPARE(manager.GetAllShortcuts(KeyContext::PreviewMode).size(), std::size_t{34});
+    QVERIFY(manager.GetShortcut(KeyContext::PreviewMode, KeyAction::InputZoom).isEmpty());
     QVERIFY(
         manager.GetShortcut(KeyContext::PreviewMode, KeyAction::ToggleAnimationAutoplay).isEmpty());
     QVERIFY(manager.GetShortcut(KeyContext::PreviewMode, KeyAction::ToggleAnimationLoop).isEmpty());
@@ -111,7 +113,16 @@ void TestKeyboardShortcutManager::defaults_noSettings_followProjectPlan()
     QCOMPARE(manager.GetShortcut(KeyContext::PreviewMode, KeyAction::ShiftPagePairingAfter),
              Keys("Ctrl+Shift+D"));
     QCOMPARE(manager.GetAllShortcuts(KeyContext::ThumbnailMode).size(), std::size_t{10});
-    QCOMPARE(manager.GetAllShortcuts(KeyContext::ReadingMode).size(), std::size_t{10});
+    // M14: → ←, the page width, Tab, and the width typed in without a key.
+    QCOMPARE(manager.GetShortcut(KeyContext::ReadingMode, KeyAction::NextImage), Keys("Right"));
+    QCOMPARE(manager.GetShortcut(KeyContext::ReadingMode, KeyAction::PreviousImage), Keys("Left"));
+    QCOMPARE(manager.GetShortcut(KeyContext::ReadingMode, KeyAction::ZoomIn), Keys("Ctrl+="));
+    QCOMPARE(manager.GetShortcut(KeyContext::ReadingMode, KeyAction::ZoomOut), Keys("Ctrl+-"));
+    QCOMPARE(manager.GetShortcut(KeyContext::ReadingMode, KeyAction::ZoomFit), Keys("Ctrl+0"));
+    QCOMPARE(manager.GetShortcut(KeyContext::ReadingMode, KeyAction::ToggleControlBars),
+             Keys("Tab"));
+    QVERIFY(manager.GetShortcut(KeyContext::ReadingMode, KeyAction::InputZoom).isEmpty());
+    QCOMPARE(manager.GetAllShortcuts(KeyContext::ReadingMode).size(), std::size_t{17});
 }
 
 void TestKeyboardShortcutManager::defaults_animation_playStepAndSpeed()
@@ -185,6 +196,7 @@ void TestKeyboardShortcutManager::names_toAndFromText_roundTrip()
     QCOMPARE(KeyActionFromName(QStringLiteral("toggle_control_bars")),
              KeyAction::ToggleControlBars);
     QCOMPARE(KeyActionFromName(QStringLiteral("go_up")), KeyAction::GoUp);
+    QCOMPARE(KeyActionName(KeyAction::InputZoom), QStringLiteral("input_zoom"));
     QCOMPARE(KeyActionFromName(QStringLiteral("no_such_action")), std::nullopt);
     QCOMPARE(KeyContextFromName(QStringLiteral("Global")), std::nullopt);
 }

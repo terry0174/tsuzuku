@@ -1,5 +1,7 @@
 #include "ui/ReadingPanel.h"
 
+#include <QAction>
+#include <QActionGroup>
 #include <QApplication>
 #include <QEvent>
 #include <QFont>
@@ -13,8 +15,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <utility>
 
+#include "core/KeyboardShortcutManager.h"
 #include "image/Resampler.h"
 #include "ui/ErrorText.h"
 #include "ui/PageErrorView.h"
@@ -49,6 +53,8 @@ constexpr int kRestMs = 300;
 constexpr qreal kEndLines = 6;
 // "Loading…" when finding a folder takes this long (as in the preview mode).
 constexpr int kLoadingNoticeDelayMs = 500;
+// The page width's menu, after 100% (docs/milestones/M14-reading-mode.md, 圖 4).
+constexpr int kMenuWidths[] = {90, 80, 70, 60, 50};
 
 }  // namespace
 
@@ -83,6 +89,74 @@ ReadingPanel::ReadingPanel(ContentNavigator& navigator, const ImageLoader& loade
     pages_ = navigator_.GetImages();
     UpdateLayoutOptions();
     UpdateLayout();
+}
+
+void ReadingPanel::SetShortcuts(KeyboardShortcutManager& shortcuts)
+{
+    const auto make = [this, &shortcuts](KeyAction action, auto handler) {
+        QAction* qaction = shortcuts.CreateAction(KeyContext::ReadingMode, action, this);
+        addAction(qaction);
+        connect(qaction, &QAction::triggered, this, handler);
+        actions_[action] = qaction;
+        return qaction;
+    };
+    make(KeyAction::ScrollDown, &ReadingPanel::ScrollDown);
+    make(KeyAction::ScrollUp, &ReadingPanel::ScrollUp);
+    make(KeyAction::PageDown, &ReadingPanel::ScreenDown);
+    make(KeyAction::PageUp, &ReadingPanel::ScreenUp);
+    make(KeyAction::ScrollToTop, &ReadingPanel::ScrollToTop)->setText(tr("Fi&rst Page"));
+    make(KeyAction::ScrollToBottom, &ReadingPanel::ScrollToBottom)->setText(tr("&Last Page"));
+    make(KeyAction::NextImage, &ReadingPanel::NextPage)->setText(tr("&Next Page"));
+    make(KeyAction::PreviousImage, &ReadingPanel::PreviousPage)->setText(tr("&Previous Page"));
+    make(KeyAction::GoToPage, &ReadingPanel::GoToPageRequested)->setText(tr("&Go to Page"));
+    make(KeyAction::NextFolder, &ReadingPanel::NextFolder)->setText(tr("Next F&older"));
+    make(KeyAction::PreviousFolder, &ReadingPanel::PreviousFolder)->setText(tr("Previous Fol&der"));
+    make(KeyAction::SwitchInterpolation, &ReadingPanel::InterpolationCycleRequested);
+    make(KeyAction::ZoomIn, &ReadingPanel::ZoomIn)->setText(tr("Zoom &In"));
+    make(KeyAction::ZoomOut, &ReadingPanel::ZoomOut)->setText(tr("Zoom &Out"));
+    make(KeyAction::InputZoom, &ReadingPanel::ZoomInputRequested)
+        ->setText(tr("&Type In the Width…"));
+    make(KeyAction::ToggleControlBars, &ReadingPanel::ControlBarsToggleRequested)
+        ->setText(tr("Show or Hide the &Control Bars"));
+
+    // The page width's menu: fitting (Ctrl+0) is its 100%.
+    width_actions_ = new QActionGroup(this);
+    QAction* fit = make(KeyAction::ZoomFit, &ReadingPanel::ZoomFit);
+    fit->setText(tr("&100% (Window Width)"));
+    fit->setCheckable(true);
+    width_actions_->addAction(fit);
+    for (const int percent : kMenuWidths) {
+        auto* action = new QAction(QStringLiteral("%1%").arg(percent), width_actions_);
+        action->setObjectName(QStringLiteral("actionPageWidth%1").arg(percent));
+        action->setCheckable(true);
+        connect(action, &QAction::triggered, this,
+                [this, percent] { ChooseWidthPercent(percent); });
+    }
+    UpdateWidthActions();
+
+    // The end block names the key of the next folder, as it is.
+    const auto show_key = [this] {
+        SetNextFolderKey(
+            GetAction(KeyAction::NextFolder)->shortcut().toString(QKeySequence::NativeText));
+    };
+    show_key();
+    connect(&shortcuts, &KeyboardShortcutManager::ShortcutChanged, this,
+            [show_key](KeyContext context, KeyAction action) {
+                if (context == KeyContext::ReadingMode && action == KeyAction::NextFolder) {
+                    show_key();
+                }
+            });
+}
+
+QAction* ReadingPanel::GetAction(KeyAction action) const
+{
+    const auto it = actions_.find(action);
+    return it != actions_.end() ? it->second : nullptr;
+}
+
+QList<QAction*> ReadingPanel::GetWidthActions() const
+{
+    return width_actions_ != nullptr ? width_actions_->actions() : QList<QAction*>();
 }
 
 void ReadingPanel::ShowPage(const VfsPath& path)
@@ -143,6 +217,7 @@ void ReadingPanel::SetWidthPercent(int percent)
         std::clamp(percent, ReadingLayout::kMinWidthPercent, ReadingLayout::kMaxWidthPercent);
     UpdateLayoutOptions();
     UpdateView();
+    UpdateWidthActions();
 }
 
 void ReadingPanel::ZoomIn()
@@ -352,6 +427,10 @@ void ReadingPanel::keyPressEvent(QKeyEvent* event)
     // the keypad, with Num Lock off.
     if ((event->modifiers() & ~Qt::KeypadModifier) == Qt::NoModifier) {
         switch (event->key()) {
+            case Qt::Key_Escape:
+                emit LeaveRequested();
+                event->accept();
+                return;
             case Qt::Key_PageDown:
                 ScreenDown();
                 event->accept();
@@ -677,6 +756,28 @@ void ReadingPanel::LookUpNextFolder()
     next_folder_.reset();
     if (active_ && at_last_page_ == AtLastPage::NextFolder) {
         navigator_.FindSibling(1);
+    }
+}
+
+void ReadingPanel::UpdateWidthActions()
+{
+    if (width_actions_ == nullptr) {
+        return;
+    }
+    const QList<QAction*> actions = width_actions_->actions();
+    QAction* checked = nullptr;
+    if (width_percent_ == ReadingLayout::kMaxWidthPercent) {
+        checked = actions.first();
+    }
+    for (qsizetype i = 0; i < std::ssize(kMenuWidths); ++i) {
+        if (width_percent_ == kMenuWidths[i]) {
+            checked = actions.at(i + 1);
+        }
+    }
+    if (checked != nullptr) {
+        checked->setChecked(true);
+    } else if (QAction* current = width_actions_->checkedAction()) {
+        current->setChecked(false);  // a width between them
     }
 }
 

@@ -16,6 +16,8 @@
 #include "../vfs/FakeBackend.h"
 #include "core/AtLastPage.h"
 #include "core/Interpolation.h"
+#include "core/KeyAction.h"
+#include "core/KeyboardShortcutManager.h"
 #include "image/ImageCache.h"
 #include "image/ImageLoader.h"
 #include "ui/PageErrorView.h"
@@ -61,6 +63,18 @@ QString PageName(int index)
 VfsPath PagePath(int index)
 {
     return VfsPath{JoinPath(kBook, PageName(index)), QString()};
+}
+
+// Gives the keys to panel as when the program runs: its window active, the
+// focus in it.
+bool Focus(QWidget& panel)
+{
+    panel.activateWindow();
+    if (!QTest::qWaitForWindowActive(&panel)) {
+        return false;
+    }
+    panel.setFocus();
+    return panel.hasFocus();
 }
 
 // The error placeholders shown over panel.
@@ -143,6 +157,10 @@ private slots:
     void goingOnPastTheEnd_stay_staysThere();
     void goingOnBeforeTheStart_previousFolderAtItsFirstPage();
     void nextFolder_noneBeside_toldWhy();
+    void shortcuts_keysOfTheReadingMode_scrollAndTurn();
+    void shortcuts_keysForTheWindow_askIt();
+    void shortcuts_nextFolderKey_shownInTheEndBlock();
+    void widthActions_checkedAsTheWidth_chooseIt();
 
 private:
     // Navigates to folder and waits until it is listed.
@@ -1050,6 +1068,118 @@ void TestReadingPanel::nextFolder_noneBeside_toldWhy()
     QTRY_VERIFY_WITH_TIMEOUT(!notices.isEmpty(), kTimeoutMs);
     QCOMPARE(notices.last().at(0).toString(), QStringLiteral("This is the last folder"));
     QCOMPARE(navigator_->GetLocation().host, kStrip);
+}
+
+void TestReadingPanel::shortcuts_keysOfTheReadingMode_scrollAndTurn()
+{
+    // The reading mode's keys (快速鍵), as set; PageDown always.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 400));
+    QVERIFY(panel);
+    KeyboardShortcutManager shortcuts;
+    panel->SetShortcuts(shortcuts);
+    panel->SetSmoothScrolling(false);
+    QVERIFY(ShowAndSettle(*panel, 0));
+    QVERIFY(Focus(*panel));
+    QTest::keyClick(panel.get(), Qt::Key_Down);
+    QCOMPARE(panel->GetScroll(), 40);
+    QTest::keyClick(panel.get(), Qt::Key_Right);
+    QCOMPARE(panel->GetScroll(), 150);
+    QTest::keyClick(panel.get(), Qt::Key_Space);
+    QCOMPARE(panel->GetScroll(), 510);
+    QTest::keyClick(panel.get(), Qt::Key_Left);
+    QCOMPARE(panel->GetScroll(), 450);
+    QTest::keyClick(panel.get(), Qt::Key_Home);
+    QCOMPARE(panel->GetScroll(), 0);
+    QTest::keyClick(panel.get(), Qt::Key_End);
+    QCOMPARE(panel->GetScroll(), 500);
+    QTest::keyClick(panel.get(), Qt::Key_Minus, Qt::ControlModifier);
+    QCOMPARE(panel->GetWidthPercent(), 90);
+    QTest::keyClick(panel.get(), Qt::Key_0, Qt::ControlModifier);
+    QCOMPARE(panel->GetWidthPercent(), 100);
+    QVERIFY(shortcuts.BindShortcut(KeyContext::ReadingMode, KeyAction::ScrollDown,
+                                   QKeySequence(Qt::Key_J)));
+    QTest::keyClick(panel.get(), Qt::Key_Home);
+    QTest::keyClick(panel.get(), Qt::Key_J);
+    QCOMPARE(panel->GetScroll(), 40);
+}
+
+void TestReadingPanel::shortcuts_keysForTheWindow_askIt()
+{
+    // What the window does: the page slider by the keys, the interpolation
+    // shared with the preview mode, the width typed in, the control bars,
+    // leaving.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 400));
+    QVERIFY(panel);
+    KeyboardShortcutManager shortcuts;
+    QVERIFY(shortcuts.BindShortcut(KeyContext::ReadingMode, KeyAction::InputZoom,
+                                   QKeySequence(Qt::Key_Z)));
+    panel->SetShortcuts(shortcuts);
+    QVERIFY(ShowAndSettle(*panel, 0));
+    QVERIFY(Focus(*panel));
+    QSignalSpy go_to_page(panel.get(), &ReadingPanel::GoToPageRequested);
+    QSignalSpy interpolation(panel.get(), &ReadingPanel::InterpolationCycleRequested);
+    QSignalSpy input(panel.get(), &ReadingPanel::ZoomInputRequested);
+    QSignalSpy bars(panel.get(), &ReadingPanel::ControlBarsToggleRequested);
+    QSignalSpy leave(panel.get(), &ReadingPanel::LeaveRequested);
+    QTest::keyClick(panel.get(), Qt::Key_G, Qt::ControlModifier);
+    QTest::keyClick(panel.get(), Qt::Key_I);
+    QTest::keyClick(panel.get(), Qt::Key_Z);
+    QTest::keyClick(panel.get(), Qt::Key_Tab);
+    QTest::keyClick(panel.get(), Qt::Key_Escape);
+    QCOMPARE(go_to_page.count(), 1);
+    QCOMPARE(interpolation.count(), 1);
+    QCOMPARE(input.count(), 1);
+    QCOMPARE(bars.count(), 1);
+    QCOMPARE(leave.count(), 1);
+}
+
+void TestReadingPanel::shortcuts_nextFolderKey_shownInTheEndBlock()
+{
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 400));
+    QVERIFY(panel);
+    KeyboardShortcutManager shortcuts;
+    panel->SetShortcuts(shortcuts);
+    QVERIFY(ShowAndSettle(*panel, 0));
+    const QString key =
+        QKeySequence(QStringLiteral("Ctrl+Right")).toString(QKeySequence::NativeText);
+    QTRY_COMPARE_WITH_TIMEOUT(
+        panel->GetEndText(),
+        QStringLiteral("This is the last page\nNext: other (%1, or keep scrolling down)").arg(key),
+        kTimeoutMs);
+    shortcuts.UnbindShortcut(KeyContext::ReadingMode, KeyAction::NextFolder);
+    QCOMPARE(panel->GetEndText(),
+             QStringLiteral("This is the last page\nNext: other (keep scrolling down)"));
+}
+
+void TestReadingPanel::widthActions_checkedAsTheWidth_chooseIt()
+{
+    // The page width's menu (圖 4): 100% (the key of fitting) to 50%, the
+    // width's checked; another width, none.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 400));
+    QVERIFY(panel);
+    KeyboardShortcutManager shortcuts;
+    panel->SetShortcuts(shortcuts);
+    const QList<QAction*> widths = panel->GetWidthActions();
+    QCOMPARE(widths.size(), 6);
+    QCOMPARE(widths.first(), panel->GetAction(KeyAction::ZoomFit));
+    QVERIFY(widths.first()->isChecked());
+    QCOMPARE(widths.at(1)->text(), QStringLiteral("90%"));
+    QCOMPARE(widths.last()->text(), QStringLiteral("50%"));
+    panel->SetWidthPercent(80);
+    QVERIFY(widths.at(2)->isChecked());
+    panel->SetWidthPercent(75);
+    for (const QAction* action : widths) {
+        QVERIFY(!action->isChecked());
+    }
+    QSignalSpy changed(panel.get(), &ReadingPanel::WidthPercentChanged);
+    widths.at(4)->trigger();
+    QCOMPARE(panel->GetWidthPercent(), 60);
+    QVERIFY(widths.at(4)->isChecked());
+    QCOMPARE(changed.count(), 1);
 }
 
 }  // namespace tsuzuku

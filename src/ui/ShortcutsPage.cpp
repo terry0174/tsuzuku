@@ -264,6 +264,8 @@ QString ShortcutsPage::ActionText(KeyAction action)
             return tr("Fit in Window");
         case KeyAction::ZoomOriginal:
             return tr("Original Size");
+        case KeyAction::InputZoom:
+            return tr("Type In the Scale");
         case KeyAction::ToggleDoublePage:
             return tr("Double Page");
         case KeyAction::ShiftPagePairing:
