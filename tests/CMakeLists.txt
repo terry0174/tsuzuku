@@ -300,6 +300,10 @@ tsuzuku_add_test(test_PreviewPanel
     SOURCES ui/test_PreviewPanel.cpp image/TestImages.h vfs/FakeBackend.h
     LIBRARIES tsuzuku_ui
 )
+tsuzuku_add_test(test_ReadingPanel
+    SOURCES ui/test_ReadingPanel.cpp vfs/FakeBackend.h
+    LIBRARIES tsuzuku_ui
+)
 tsuzuku_add_test(test_DebugOverlay
     SOURCES ui/test_DebugOverlay.cpp
     LIBRARIES tsuzuku_ui

@@ -202,6 +202,8 @@ qt_add_library(tsuzuku_ui STATIC
     ui/PageSliderPreview.h
     ui/PreviewPanel.cpp
     ui/PreviewPanel.h
+    ui/ReadingPanel.cpp
+    ui/ReadingPanel.h
     ui/SettingsDialog.cpp
     ui/SettingsDialog.h
     ui/ShortcutsPage.cpp
