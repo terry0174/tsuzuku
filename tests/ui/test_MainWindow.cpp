@@ -59,6 +59,7 @@
 #include "ui/MainWindow.h"
 #include "ui/PageSliderPreview.h"
 #include "ui/PreviewPanel.h"
+#include "ui/ReadingPanel.h"
 #include "ui/ThumbnailModel.h"
 #include "ui/ThumbnailPanel.h"
 #include "ui/ToastStack.h"
@@ -312,6 +313,18 @@ private slots:
     void errorList_backInAFolderChecked_listsItsErrorsAgain();
     void crashNotice_saysWhereTheDumpIs();
     void applySettings_crashDumps_startAndStopWritingThem();
+    void readingMode_key3FromThumbnails_atTheCurrentImage();
+    void readingMode_key3WithoutImages_saysSo();
+    void readingMode_key2AndEscape_backToTheThumbnailsAtThePage();
+    void readingMode_escapeInFullScreen_leavesFullScreenFirst();
+    void readingMode_key3FromThePreview_staysOnThePageAndKey1GoesBack();
+    void readingMode_statusBarAndSlider_followThePageAtTheMiddle();
+    void readingMode_pageSliderLetGo_goesToThatPage();
+    void readingMode_widthChanged_isSaved();
+    void readingMode_openImagesSet_imagesOpenInIt();
+    void readingMode_history_recordsTheModeAndOpensInIt();
+    void readingMode_settings_areApplied();
+    void readingMode_failedPageSeenInBothModes_isReportedOnce();
 #ifdef Q_OS_WIN
     void crashHandler_replacedAsTheWindowGetsTheFocus_isPutBack();
 #endif
@@ -347,6 +360,9 @@ private:
     // Shows window with the image at row of folder in the preview mode, and
     // waits until it is shown.
     void EnterPreviewIn(MainWindow& window, const QString& folder, int row);
+    // Shows window with the image at row of folder in the reading mode (3),
+    // and waits until its pages in view are shown.
+    void EnterReadingIn(MainWindow& window, const QString& folder, int row);
     // Real images in folder (copies of the test set's png/rgb.png, 64 × 48):
     // pages that are shown, not failed.
     static void CreateImages(const QString& folder, const QStringList& names);
@@ -365,6 +381,7 @@ private:
         }
     }
     static PreviewPanel* Preview(MainWindow& window) { return window.findChild<PreviewPanel*>(); }
+    static ReadingPanel* Reading(MainWindow& window) { return window.findChild<ReadingPanel*>(); }
     static QToolButton* PageNumber(MainWindow& window)
     {
         return window.findChild<QToolButton*>(QStringLiteral("pageNumberButton"));
@@ -1718,6 +1735,18 @@ void TestMainWindow::EnterPreviewIn(MainWindow& window, const QString& folder, i
     QVERIFY(shown.count() > 0 || shown.wait());
 }
 
+void TestMainWindow::EnterReadingIn(MainWindow& window, const QString& folder, int row)
+{
+    if (window.GetNavigator().GetLocation().host != folder) {
+        NavigateAndWait(window, folder);
+        ShowWithFocusInList(window);
+    }
+    List(window)->setCurrentIndex(List(window)->model()->index(row, 0));
+    QTest::keyClick(List(window), Qt::Key_3);
+    QVERIFY(window.IsReadingMode());
+    QTRY_VERIFY(!window.IsLoading() && Reading(window)->GetCurrentPage() >= 0);
+}
+
 void TestMainWindow::previewMode_statusBar_showsThePageItsNameAndTheZoom()
 {
     const QString album = Data(QStringLiteral("畫冊"));
@@ -2555,8 +2584,9 @@ void TestMainWindow::menus_thumbnailMode_showItsItemsOnly()
     QCOMPARE(
         ShownItems(Menu(window, "menuView")),
         (QStringList{"action_global_toggle_thumbnail_mode", "action_global_toggle_preview_mode",
-                     "menuThumbnailSize", "actionShowFilenames", "action_global_toggle_fullscreen",
-                     "menuSort", "action_global_show_error_list", "action_global_refresh"}));
+                     "action_global_toggle_reading_mode", "menuThumbnailSize",
+                     "actionShowFilenames", "action_global_toggle_fullscreen", "menuSort",
+                     "action_global_show_error_list", "action_global_refresh"}));
     QCOMPARE(ShownItems(Menu(window, "menuGo")),
              (QStringList{"action_global_go_back", "action_global_go_forward",
                           "action_global_go_up", "action_thumbnail_mode_next_folder",
@@ -2574,14 +2604,15 @@ void TestMainWindow::menus_previewMode_showItsItemsOnly()
                           "action_global_quit"}));
     QCOMPARE(ShownItems(Menu(window, "menuEdit")),
              (QStringList{"action_global_undo", "action_global_copy_image"}));
-    QCOMPARE(ShownItems(Menu(window, "menuView")),
-             (QStringList{"action_global_toggle_thumbnail_mode",
-                          "action_global_toggle_preview_mode", "menuDisplayMode",
-                          "menuInterpolation", "menuAnimation", "action_preview_mode_zoom_in",
-                          "action_preview_mode_zoom_out", "action_preview_mode_rotate_clockwise",
-                          "action_preview_mode_rotate_counterclockwise", "menuReadingDirection",
-                          "action_global_toggle_fullscreen", "menuSort",
-                          "action_global_show_error_list", "action_global_refresh"}));
+    QCOMPARE(
+        ShownItems(Menu(window, "menuView")),
+        (QStringList{"action_global_toggle_thumbnail_mode", "action_global_toggle_preview_mode",
+                     "action_global_toggle_reading_mode", "menuDisplayMode", "menuInterpolation",
+                     "menuAnimation", "action_preview_mode_zoom_in", "action_preview_mode_zoom_out",
+                     "action_preview_mode_rotate_clockwise",
+                     "action_preview_mode_rotate_counterclockwise", "menuReadingDirection",
+                     "action_global_toggle_fullscreen", "menuSort", "action_global_show_error_list",
+                     "action_global_refresh"}));
     // docs/milestones/M12-animation.md, 圖 3: also on a page that is no
     // animation, playing and the steps grey then.
     QCOMPARE(
@@ -4897,6 +4928,271 @@ void TestMainWindow::doublePage_keysCAndW_switchTheRulesAndSaveThem()
     QTest::keyClick(Preview(window), Qt::Key_C);
     QVERIFY(settings_->GetDoublePageFirstPageSingle());
     QTRY_COMPARE(Preview(window)->GetSpreadPages(), QList<int>{0});
+}
+
+void TestMainWindow::readingMode_key3FromThumbnails_atTheCurrentImage()
+{
+    // docs/milestones/M14-reading-mode.md, 進入與離開: the current item when it
+    // is an image, at the top of the view; the keys go to the pages.
+    const QString album = Data(QStringLiteral("條漫"));
+    CreateImages(album,
+                 {QStringLiteral("001.png"), QStringLiteral("002.png"), QStringLiteral("003.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterReadingIn(window, album, 1);
+    ReadingPanel* reading = Reading(window);
+    QVERIFY(reading->isVisible());
+    QVERIFY(!IsShowingList(window));
+    QCOMPARE(reading->GetCurrentPath().host, album + QStringLiteral("/002.png"));
+    QCOMPARE(reading->GetScroll(), reading->GetLayout().GetPageTop(1));
+    QVERIFY(QApplication::focusWidget() == reading);
+    QVERIFY(Action(window, "action_global_toggle_reading_mode")->isChecked());
+    QVERIFY(!Action(window, "action_global_toggle_preview_mode")->isChecked());
+    QCOMPARE(window.findChild<QLineEdit*>(QStringLiteral("locationEdit"))->text(),
+             QDir::toNativeSeparators(album + QStringLiteral("/002.png")));
+    QVERIFY(Action(window, "action_global_go_back")->isEnabled());  // back to the thumbnails
+    QVERIFY(!Action(window, "action_global_go_forward")->isEnabled());
+}
+
+void TestMainWindow::readingMode_key3WithoutImages_saysSo()
+{
+    MainWindow window(*settings_, paths_);
+    NavigateAndWait(window, data_->path());  // only 作品A
+    ShowWithFocusInList(window);
+    QTest::keyClick(List(window), Qt::Key_3);
+    QVERIFY(!window.IsReadingMode());
+    QVERIFY(Action(window, "action_global_toggle_thumbnail_mode")->isChecked());
+    QCOMPARE(Toasts(window), QStringList{QStringLiteral("There are no images in this folder")});
+}
+
+void TestMainWindow::readingMode_key2AndEscape_backToTheThumbnailsAtThePage()
+{
+    // With the page at the middle of the view selected.
+    const QString album = Data(QStringLiteral("條漫"));
+    CreateImages(album,
+                 {QStringLiteral("001.png"), QStringLiteral("002.png"), QStringLiteral("003.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterReadingIn(window, album, 0);
+    ReadingPanel* reading = Reading(window);
+    QTest::keyClick(reading, Qt::Key_Right);
+    QTRY_COMPARE(reading->GetCurrentPage(), 1);
+    QTest::keyClick(reading, Qt::Key_2);
+    QVERIFY(!window.IsReadingMode());
+    QVERIFY(IsShowingList(window));
+    QCOMPARE(window.findChild<ThumbnailPanel*>()->GetCurrentNode()->name,
+             QStringLiteral("002.png"));
+
+    EnterReadingIn(window, album, 2);
+    QTest::keyClick(reading, Qt::Key_Escape);
+    QVERIFY(!window.IsReadingMode());
+    QCOMPARE(window.findChild<ThumbnailPanel*>()->GetCurrentNode()->name,
+             QStringLiteral("003.png"));
+}
+
+void TestMainWindow::readingMode_escapeInFullScreen_leavesFullScreenFirst()
+{
+    const QString album = Data(QStringLiteral("條漫"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterReadingIn(window, album, 0);
+    QTest::keyClick(Reading(window), Qt::Key_F11);
+    QTRY_VERIFY(window.isFullScreen());
+    QTest::keyClick(Reading(window), Qt::Key_Escape);
+    QTRY_VERIFY(!window.isFullScreen());
+    QVERIFY(window.IsReadingMode());
+    QTest::keyClick(Reading(window), Qt::Key_Escape);
+    QVERIFY(!window.IsReadingMode());
+}
+
+void TestMainWindow::readingMode_key3FromThePreview_staysOnThePageAndKey1GoesBack()
+{
+    // From the preview mode, its page; back with 1, the page at the middle
+    // of the view.
+    const QString album = Data(QStringLiteral("條漫"));
+    CreateImages(album,
+                 {QStringLiteral("001.png"), QStringLiteral("002.png"), QStringLiteral("003.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterPreviewIn(window, album, 1);
+    QTest::keyClick(Preview(window), Qt::Key_3);
+    QVERIFY(window.IsReadingMode());
+    ReadingPanel* reading = Reading(window);
+    QTRY_COMPARE(reading->GetCurrentPage(), 1);
+    QVERIFY(Preview(window)->GetPagePath().host.isEmpty());  // the preview mode left
+    QTest::keyClick(reading, Qt::Key_Right);
+    QTRY_COMPARE(reading->GetCurrentPage(), 2);
+    QTest::keyClick(reading, Qt::Key_1);
+    QVERIFY(window.IsPreviewMode());
+    QCOMPARE(Preview(window)->GetPagePath().host, album + QStringLiteral("/003.png"));
+    QVERIFY(QApplication::focusWidget() == Preview(window));
+    QVERIFY(!reading->IsLoading());  // the reading mode left
+}
+
+void TestMainWindow::readingMode_statusBarAndSlider_followThePageAtTheMiddle()
+{
+    // 圖 1: the page number, the name, the page width where the zoom is;
+    // the page slider a position for each page.
+    const QString album = Data(QStringLiteral("條漫"));
+    CreateImages(album,
+                 {QStringLiteral("001.png"), QStringLiteral("002.png"), QStringLiteral("003.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterReadingIn(window, album, 0);
+    auto* name = window.findChild<QLabel*>(QStringLiteral("pageNameLabel"));
+    auto* zoom = window.findChild<QLabel*>(QStringLiteral("zoomLabel"));
+    QVERIFY(IsBottomBarShown(window));
+    QVERIFY(PageNumber(window)->isVisible());
+    QVERIFY(!window.findChild<QLabel*>(QStringLiteral("itemCountLabel"))->isVisible());
+    QCOMPARE(PageNumber(window)->text(), QStringLiteral("Page 1 of 3"));
+    QCOMPARE(name->text(), QStringLiteral("001.png"));
+    QCOMPARE(zoom->text(), QStringLiteral("Width 100%"));
+    QSlider* slider = Slider(window);
+    QCOMPARE(slider->minimum(), 1);
+    QCOMPARE(slider->maximum(), 3);
+    QCOMPARE(slider->value(), 1);
+    QVERIFY(slider->isEnabled());
+
+    QTest::keyClick(Reading(window), Qt::Key_Right);
+    QTRY_COMPARE(PageNumber(window)->text(), QStringLiteral("Page 2 of 3"));
+    QCOMPARE(name->text(), QStringLiteral("002.png"));
+    QCOMPARE(slider->value(), 2);
+    QTest::keyClick(Reading(window), Qt::Key_Minus, Qt::ControlModifier);
+    QCOMPARE(zoom->text(), QStringLiteral("Width 90%"));
+}
+
+void TestMainWindow::readingMode_pageSliderLetGo_goesToThatPage()
+{
+    const QString album = Data(QStringLiteral("條漫"));
+    CreateImages(album,
+                 {QStringLiteral("001.png"), QStringLiteral("002.png"), QStringLiteral("003.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterReadingIn(window, album, 0);
+    ReadingPanel* reading = Reading(window);
+    QSlider* slider = Slider(window);
+    slider->setSliderDown(true);
+    slider->setSliderPosition(3);
+    QCOMPARE(PageNumber(window)->text(), QStringLiteral("Page 3 of 3"));
+    QCOMPARE(reading->GetCurrentPage(), 0);  // not while it is dragged
+    slider->setSliderDown(false);
+    QCOMPARE(reading->GetCurrentPage(), 2);
+    QCOMPARE(reading->GetScroll(),
+             reading->GetLayout().ClampScroll(reading->GetLayout().GetPageTop(2)));
+    QCOMPARE(slider->value(), 3);
+}
+
+void TestMainWindow::readingMode_widthChanged_isSaved()
+{
+    // The page width chosen there is the setting (待確認問題 13).
+    const QString album = Data(QStringLiteral("條漫"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterReadingIn(window, album, 0);
+    QTest::keyClick(Reading(window), Qt::Key_Minus, Qt::ControlModifier);
+    QTest::keyClick(Reading(window), Qt::Key_Minus, Qt::ControlModifier);
+    QCOMPARE(Reading(window)->GetWidthPercent(), 80);
+    QCOMPARE(settings_->GetReadingWidthPercent(), 80);
+    QTRY_COMPARE(SavedSettings()->GetReadingWidthPercent(), 80);
+}
+
+void TestMainWindow::readingMode_openImagesSet_imagesOpenInIt()
+{
+    // viewer.reading_mode.open_images (待確認問題 1, 14): Enter in the
+    // thumbnails, and a path given.
+    const QString album = Data(QStringLiteral("條漫"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    settings_->SetReadingOpenImages(true);
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    NavigateAndWait(window, album);
+    ShowWithFocusInList(window);
+    List(window)->setCurrentIndex(List(window)->model()->index(1, 0));
+    QTest::keyClick(List(window), Qt::Key_Return);
+    QVERIFY(window.IsReadingMode());
+    QTRY_COMPARE(Reading(window)->GetCurrentPage(), 1);
+
+    QTest::keyClick(Reading(window), Qt::Key_2);
+    NavigateAndWait(window, data_->path());
+    window.OpenPaths({album + QStringLiteral("/001.png")});
+    QVERIFY(window.IsReadingMode());
+    QTRY_COMPARE(Reading(window)->GetCurrentPath().host, album + QStringLiteral("/001.png"));
+}
+
+void TestMainWindow::readingMode_history_recordsTheModeAndOpensInIt()
+{
+    // The page at the middle of the view, read in the reading mode: opened
+    // from the history in it (待確認問題 7).
+    const QString album = Data(QStringLiteral("條漫"));
+    CreateImages(album,
+                 {QStringLiteral("001.png"), QStringLiteral("002.png"), QStringLiteral("003.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterReadingIn(window, album, 1);
+    const ReadingHistory::Entry& entry = window.GetReadingHistory().GetEntries().first();
+    QCOMPARE(entry.location.host, album);
+    QCOMPARE(entry.page_name, QStringLiteral("002.png"));
+    QCOMPARE(entry.page_index, 1);
+    QCOMPARE(entry.mode, ReadingHistory::Mode::Reading);
+
+    QTest::keyClick(Reading(window), Qt::Key_2);
+    NavigateAndWait(window, data_->path());
+    TriggerHistoryItem(window, 0);
+    QTRY_VERIFY(window.IsReadingMode());
+    QTRY_COMPARE(Reading(window)->GetCurrentPage(), 1);
+}
+
+void TestMainWindow::readingMode_settings_areApplied()
+{
+    // docs/milestones/M14-reading-mode.md, 設定: the reading mode's, and the
+    // interpolation shared with the preview mode.
+    MainWindow window(*settings_, paths_);
+    ReadingPanel* reading = Reading(window);
+    QVERIFY(reading->GetSmoothScrolling());
+    QCOMPARE(reading->GetInterpolation(), settings_->GetPreviewInterpolation());
+    settings_->SetReadingWidthPercent(70);
+    settings_->SetReadingPageGap(10);
+    settings_->SetReadingSmoothScrolling(false);
+    settings_->SetPreviewInterpolation(Interpolation::Lanczos);
+    window.ApplySettings();
+    QCOMPARE(reading->GetWidthPercent(), 70);
+    QCOMPARE(reading->GetLayout().GetOptions().gap,
+             qRound(10 * reading->viewport()->devicePixelRatioF()));
+    QVERIFY(!reading->GetSmoothScrolling());
+    QCOMPARE(reading->GetInterpolation(), Interpolation::Lanczos);
+}
+
+void TestMainWindow::readingMode_failedPageSeenInBothModes_isReportedOnce()
+{
+    // Seen in the preview mode, then in the reading mode: one row of the
+    // error list for the page (M14, implementation decision 5).
+    const QString album = Data(QStringLiteral("條漫"));
+    CreateImages(album, {QStringLiteral("001.png")});
+    CreateFile(album + QStringLiteral("/002.png"));  // not an image
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    const auto page_errors = [&window, &album] {
+        int count = 0;
+        for (const LoadError& error : window.GetErrorCenter().GetErrors()) {
+            if (error.path.host == album + QStringLiteral("/002.png")) {
+                ++count;
+            }
+        }
+        return count;
+    };
+    NavigateAndWait(window, album);
+    ShowWithFocusInList(window);
+    QTRY_COMPARE(page_errors(), 1);  // its thumbnail
+    EnterPreviewIn(window, album, 1);
+    QTRY_COMPARE(page_errors(), 2);  // the page, in the preview mode
+    QSignalSpy failed(Reading(window), &ReadingPanel::PageFailed);
+    QTest::keyClick(Preview(window), Qt::Key_3);
+    QVERIFY(window.IsReadingMode());
+    QTRY_COMPARE(failed.count(), 1);  // to the window
+    QCoreApplication::processEvents();
+    QCOMPARE(page_errors(), 2);  // not again
 }
 
 }  // namespace tsuzuku

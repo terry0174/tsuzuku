@@ -60,6 +60,7 @@
 #include "ui/PageSlider.h"
 #include "ui/PageSliderPreview.h"
 #include "ui/PreviewPanel.h"
+#include "ui/ReadingPanel.h"
 #include "ui/SettingsDialog.h"
 #include "ui/ThumbnailPanel.h"
 #include "ui/ToastStack.h"
@@ -179,6 +180,13 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
                                         settings_.GetFallbackFilenameEncoding()});
     views_->addWidget(preview_);
     ApplyPreviewSettings();
+    // The reading mode (docs/milestones/M14-reading-mode.md): the pages in a
+    // column, sharing the preview mode's page cache.
+    reading_ = new ReadingPanel(navigator_, image_loader_, *scheduler_, preview_->GetSharedCache(),
+                                views_);
+    reading_->SetShortcuts(shortcuts_);
+    views_->addWidget(reading_);
+    ApplyReadingSettings();
     // What is chosen in the preview mode is the setting from then on: the
     // display mode (圖 8), the interpolation (docs/milestones/
     // M11-interpolation.md, 切換演算法), and the reading direction until
@@ -194,6 +202,7 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     connect(preview_, &PreviewPanel::InterpolationChanged, this, [this] {
         settings_.SetPreviewInterpolation(preview_->GetInterpolation());
         ScheduleSave();
+        reading_->SetInterpolation(preview_->GetInterpolation());  // shared (M14)
     });
     connect(preview_, &PreviewPanel::ReadingDirectionChanged, this, [this] {
         settings_.SetReadingDirection(preview_->GetReadingDirection());
@@ -288,7 +297,7 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     connect(thumbnails_, &ThumbnailPanel::ThumbnailFailed, this,
             [this](const LoadError& error) { errors_.Report(error); });
     connect(thumbnails_, &ThumbnailPanel::FirstScreenShown, this, [this] {
-        if (!IsPreviewMode()) {
+        if (!IsViewerMode()) {
             emit LoadingFinished();
         }
     });
@@ -299,7 +308,7 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
         if (isFullScreen()) {
             ToggleFullScreen();
         } else {
-            LeavePreview();
+            LeaveViewer();
         }
     });
     connect(preview_, &PreviewPanel::FullScreenRequested, this, &MainWindow::ToggleFullScreen);
@@ -316,9 +325,9 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
         connect(&bar->hide_timer, &QTimer::timeout, this, [this, bar] { OnHideTimeout(*bar); });
     }
     // The ends of the folders beside, gone to from the thumbnails (M9.5);
-    // the preview mode says so on its page.
+    // the modes of pages say so themselves.
     connect(&navigator_, &ContentNavigator::FolderNotFound, this, [this](int step) {
-        if (!IsPreviewMode()) {
+        if (!IsViewerMode()) {
             ShowToast(SiblingNotFoundText(step, navigator_.GetFolderNotFound()));
         }
     });
@@ -326,7 +335,7 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     // items in the thumbnails, and why. One that cannot be listed says why
     // there.
     connect(preview_, &PreviewPanel::NoPages, this, [this] {
-        LeavePreview();
+        LeaveViewer();
         if (!navigator_.GetError()) {
             ShowToast(tr("There are no images in this folder"));
         }
@@ -341,17 +350,59 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     connect(preview_, &PreviewPanel::NoticeEnded, toasts_, &ToastStack::Remove);
     connect(preview_, &PreviewPanel::PageChanged, this, &MainWindow::UpdateLocationField);
     connect(preview_, &PreviewPanel::AnimationChanged, this, &MainWindow::UpdateAnimationStatus);
-    connect(preview_, &PreviewPanel::PageShown, this, &MainWindow::FinishOpeningPreview);
+    connect(preview_, &PreviewPanel::PageShown, this, &MainWindow::FinishOpeningViewer);
     // Shown, or its place known once the folder is listed (an image opened).
     connect(preview_, &PreviewPanel::PageShown, this, &MainWindow::RecordPage);
     connect(preview_, &PreviewPanel::PageChanged, this, &MainWindow::RecordPage);
     connect(preview_, &PreviewPanel::PageChanged, this, &MainWindow::UpdateImageInfo);
-    connect(preview_, &PreviewPanel::PageFailed, this,
-            [this](const LoadError& error) { errors_.Report(error); });
+    connect(preview_, &PreviewPanel::PageFailed, this, &MainWindow::ReportPageError);
     connect(preview_, &PreviewPanel::ContextMenuRequested, this, [this](const QPoint& global_pos) {
         const std::unique_ptr<QMenu> menu(CreatePreviewContextMenu(global_pos));
         menu->exec(global_pos);
     });
+    // The reading mode's, as the preview mode's (docs/milestones/
+    // M14-reading-mode.md).
+    connect(reading_, &ReadingPanel::LeaveRequested, this, [this] {
+        if (isFullScreen()) {
+            ToggleFullScreen();
+        } else {
+            LeaveViewer();
+        }
+    });
+    connect(reading_, &ReadingPanel::ControlBarsToggleRequested, this,
+            &MainWindow::ToggleControlBars);
+    connect(reading_, &ReadingPanel::GoToPageRequested, this, &MainWindow::StartGoingToPage);
+    // I: the interpolation shared with the preview mode, chosen there (its
+    // name shows, and it is saved and applied here).
+    connect(reading_, &ReadingPanel::InterpolationCycleRequested, preview_,
+            &PreviewPanel::CycleInterpolation);
+    connect(reading_, &ReadingPanel::NoPages, this, [this] {
+        LeaveViewer();
+        if (!navigator_.GetError()) {
+            ShowToast(tr("There are no images in this folder"));
+        }
+    });
+    connect(reading_, &ReadingPanel::NoticeShown, this,
+            [this](const QString& text, bool until_shown) {
+                toasts_->Show(text, until_shown ? ToastStack::Lifetime::UntilRemoved
+                                                : ToastStack::Lifetime::Timed);
+            });
+    connect(reading_, &ReadingPanel::NoticeEnded, toasts_, &ToastStack::Remove);
+    connect(reading_, &ReadingPanel::PageFailed, this, &MainWindow::ReportPageError);
+    connect(reading_, &ReadingPanel::PagesShown, this, &MainWindow::FinishOpeningViewer);
+    connect(reading_, &ReadingPanel::CurrentPageChanged, this, [this] {
+        UpdatePreviewStatus();
+        RecordPage();
+        UpdateImageInfo();
+        UpdateLocationField();
+    });
+    // The page width chosen there is the setting from then on (待確認問題 13).
+    connect(reading_, &ReadingPanel::WidthPercentChanged, this, [this] {
+        settings_.SetReadingWidthPercent(reading_->GetWidthPercent());
+        ScheduleSave();
+        UpdatePreviewStatus();
+    });
+    reading_->viewport()->setMouseTracking(true);  // for the auto-hidden bars
     UpdateNavigationActions();
     UpdateModeWidgets();
     qApp->installEventFilter(this);  // the side buttons of the mouse
@@ -383,12 +434,25 @@ bool MainWindow::IsLoading() const
     if (IsPreviewMode()) {
         return navigator_.IsListing() || preview_->IsLoading();
     }
+    if (IsReadingMode()) {
+        return navigator_.IsListing() || reading_->IsLoading();
+    }
     return navigator_.IsListing() || thumbnails_->IsFirstScreenPending();
 }
 
 bool MainWindow::IsPreviewMode() const
 {
     return views_->currentWidget() == preview_;
+}
+
+bool MainWindow::IsReadingMode() const
+{
+    return views_->currentWidget() == reading_;
+}
+
+bool MainWindow::IsViewerMode() const
+{
+    return IsPreviewMode() || IsReadingMode();
 }
 
 void MainWindow::ShowSettingsResetNotice(const QString& backup_file)
@@ -443,14 +507,15 @@ void MainWindow::OpenPaths(const QStringList& paths)
         kind = KindFromFileName(info.fileName());
     }
     if (kind != NodeKind::Image) {
-        LeavePreview();  // the thumbnails show it
+        LeaveViewer();  // the thumbnails show it
     }
     if (kind == NodeKind::Image || kind == NodeKind::Other) {
         // A file: its folder, with the file selected. An image is shown in
-        // the preview mode at once, while its folder is listed.
+        // the preview mode (or the reading mode, as set) at once, while its
+        // folder is listed.
         navigator_.Navigate(*location->GetParent(), *location);
         if (kind == NodeKind::Image) {
-            EnterPreview(*location);
+            EnterImage(*location);
         }
         return;
     }
@@ -606,7 +671,8 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event)
             const auto within = [target](const QWidget* widget) {
                 return target != nullptr && (target == widget || widget->isAncestorOf(target));
             };
-            if (within(preview_) || within(slider_thumbnails_) || within(page_number_)) {
+            if (within(preview_) || within(reading_) || within(slider_thumbnails_) ||
+                within(page_number_)) {
                 return true;
             }
         }
@@ -658,9 +724,9 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event)
         const auto* widget = qobject_cast<QWidget*>(watched);
         const bool side_button = mouse->button() == Qt::XButton1 || mouse->button() == Qt::XButton2;
         if (side_button && widget != nullptr && widget->window() == this) {
-            if (IsPreviewMode()) {
+            if (IsViewerMode()) {
                 if (mouse->button() == Qt::XButton1) {
-                    LeavePreview();  // back to the thumbnails, as Alt+Left
+                    LeaveViewer();  // back to the thumbnails, as Alt+Left
                 }
             } else if (mouse->button() == Qt::XButton1) {
                 navigator_.GoBack();
@@ -693,13 +759,13 @@ void MainWindow::CreateActions()
     settings_action_->setMenuRole(QAction::PreferencesRole);  // the application menu on macOS
     connect(settings_action_, &QAction::triggered, this, &MainWindow::OnSettings);
 
-    // In the preview mode, back and up return to the thumbnails: the image
-    // was entered from its folder.
+    // In the modes of pages, back and up return to the thumbnails: the
+    // image was entered from its folder.
     go_back_ = make(KeyAction::GoBack, tr("&Back"));
     go_back_->setIcon(ThemedIcon(QStringLiteral("back")));
     connect(go_back_, &QAction::triggered, this, [this] {
-        if (IsPreviewMode()) {
-            LeavePreview();
+        if (IsViewerMode()) {
+            LeaveViewer();
         } else {
             navigator_.GoBack();
         }
@@ -710,8 +776,8 @@ void MainWindow::CreateActions()
     go_up_ = make(KeyAction::GoUp, tr("&Up"));
     go_up_->setIcon(ThemedIcon(QStringLiteral("up")));
     connect(go_up_, &QAction::triggered, this, [this] {
-        if (IsPreviewMode()) {
-            LeavePreview();
+        if (IsViewerMode()) {
+            LeaveViewer();
         } else {
             navigator_.GoUp();
         }
@@ -723,9 +789,13 @@ void MainWindow::CreateActions()
         // and the page shown.
         thumbnails_->RefreshThumbnails();
         errors_.Clear();
+        reported_pages_.clear();
         if (IsPreviewMode()) {
             navigator_.Refresh(preview_->GetPagePath());
             preview_->Reload();  // the pages kept too
+        } else if (IsReadingMode()) {
+            navigator_.Refresh(reading_->GetCurrentPath());
+            reading_->Reload();  // the pages kept too
         } else {
             preview_->ClearCache();
             navigator_.Refresh(GetCurrentPath());
@@ -738,13 +808,21 @@ void MainWindow::CreateActions()
     preview_mode_->setCheckable(true);
     modes_->addAction(preview_mode_);
     connect(preview_mode_, &QAction::triggered, this, [this] {
-        EnterPreviewFromThumbnails();
+        SwitchToPreview();
+        UpdateModeWidgets();
+    });
+    // docs/milestones/M14-reading-mode.md, 進入與離開.
+    reading_mode_ = make(KeyAction::ToggleReadingMode, tr("&Reading Mode"));
+    reading_mode_->setCheckable(true);
+    modes_->addAction(reading_mode_);
+    connect(reading_mode_, &QAction::triggered, this, [this] {
+        SwitchToReading();
         UpdateModeWidgets();
     });
     thumbnail_mode_ = make(KeyAction::ToggleThumbnailMode, tr("&Thumbnail Mode"));
     thumbnail_mode_->setCheckable(true);
     modes_->addAction(thumbnail_mode_);
-    connect(thumbnail_mode_, &QAction::triggered, this, &MainWindow::LeavePreview);
+    connect(thumbnail_mode_, &QAction::triggered, this, &MainWindow::LeaveViewer);
     full_screen_ = make(KeyAction::ToggleFullscreen, tr("&Full Screen"));
     full_screen_->setCheckable(true);  // checked while it is (changeEvent())
     connect(full_screen_, &QAction::triggered, this, &MainWindow::ToggleFullScreen);
@@ -767,7 +845,7 @@ void MainWindow::CreateActions()
                         QKeySequence(Qt::Key_Escape).toString(QKeySequence::NativeText),
                     this);
     back_to_thumbnails_->setObjectName(QStringLiteral("actionBackToThumbnails"));
-    connect(back_to_thumbnails_, &QAction::triggered, this, &MainWindow::LeavePreview);
+    connect(back_to_thumbnails_, &QAction::triggered, this, &MainWindow::LeaveViewer);
 
     sort_keys_ = new QActionGroup(this);
     const auto make_sort = [this](const char* name, const QString& text) {
@@ -865,6 +943,7 @@ void MainWindow::CreateMenus()
     view_menu->setObjectName(QStringLiteral("menuView"));
     view_menu->addAction(thumbnail_mode_);
     view_menu->addAction(preview_mode_);
+    view_menu->addAction(reading_mode_);
     view_menu->addSeparator();
     // The preview mode's.
     display_mode_menu_ = view_menu->addMenu(tr("&Display Mode"));
@@ -1023,7 +1102,8 @@ void MainWindow::CreateToolBar()
     animation_speed_action_ = toolbar_->addWidget(animation_speed_button_);
     // The viewing buttons (docs/milestones/M7-preview-mode.md, 圖 1, 方案 B).
     // The display mode is the preview mode's; zooming changes the size of
-    // the thumbnails in the thumbnail mode, as Ctrl+= and Ctrl+- do there.
+    // the thumbnails in the thumbnail mode, as Ctrl+= and Ctrl+- do there,
+    // and the page width in the reading mode (M14).
     toolbar_->addSeparator();
     display_mode_button_ = new QToolButton(toolbar_);
     display_mode_button_->setObjectName(QStringLiteral("displayModeButton"));
@@ -1045,6 +1125,8 @@ void MainWindow::CreateToolBar()
         connect(action, &QAction::triggered, this, [this, preview_action, thumbnail_action] {
             if (IsPreviewMode()) {
                 preview_->GetAction(preview_action)->trigger();
+            } else if (IsReadingMode()) {
+                reading_->GetAction(preview_action)->trigger();
             } else {
                 thumbnails_->GetAction(thumbnail_action)->trigger();
             }
@@ -1159,7 +1241,8 @@ void MainWindow::CreatePreviewBars()
     };
     // A page number typed: in the double page, the spread holding it.
     page_slider_->SetPositionOfPage([this](int number) {
-        const int page = std::clamp(number - 1, 0, std::max(0, preview_->GetPageCount() - 1));
+        const int last = static_cast<int>(GetViewerPages().size()) - 1;
+        const int page = std::clamp(number - 1, 0, std::max(0, last));
         slider_typed_ = TypedPage{page, SliderPositionOfPage(page)};
         return slider_typed_->position;
     });
@@ -1177,7 +1260,13 @@ void MainWindow::CreatePreviewBars()
     // settings say.
     connect(page_slider_, &PageSlider::PagesTurned, this, [this](int pages) {
         for (int i = 0; i < std::abs(pages); ++i) {
-            if (pages > 0) {
+            if (IsReadingMode()) {
+                if (pages > 0) {
+                    reading_->NextPage();
+                } else {
+                    reading_->PreviousPage();
+                }
+            } else if (pages > 0) {
                 preview_->NextPage();
             } else {
                 preview_->PreviousPage();
@@ -1186,7 +1275,7 @@ void MainWindow::CreatePreviewBars()
     });
     connect(page_slider_, &QSlider::valueChanged, this, [this](int value) {
         if (!page_slider_->isSliderDown()) {
-            preview_->GoToPage(PageOfSliderPosition(value));
+            GoToViewerPage(PageOfSliderPosition(value));
         }
     });
 
@@ -1198,6 +1287,10 @@ void MainWindow::CreatePreviewBars()
 
 void MainWindow::UpdatePreviewStatus()
 {
+    if (IsReadingMode()) {
+        UpdateReadingStatus();
+        return;
+    }
     const int count = preview_->GetPageCount();
     const int index = preview_->GetPageIndex();
     // The number is known once the location is listed.
@@ -1249,6 +1342,33 @@ void MainWindow::UpdatePreviewStatus()
                                       : QStringLiteral("\u2014"));
     // Laid out at once: a longer name gets its room now, not shortened until
     // the layout's request comes round.
+    statusBar()->layout()->activate();
+}
+
+void MainWindow::UpdateReadingStatus()
+{
+    const int index = reading_->GetCurrentPage();
+    // The number is known once the location is listed.
+    page_number_->setVisible(index >= 0);
+    const bool keyboard = page_slider_->IsKeyboardActive();
+    if (!page_slider_->isSliderDown() && !keyboard) {
+        slider_spreads_.clear();  // a position for each page
+        const int count = reading_->GetPageCount();
+        const QSignalBlocker blocker(page_slider_);
+        page_slider_->setRange(1, std::max(1, count));
+        page_slider_->setValue(index + 1);
+        page_slider_->setEnabled(count > 1);
+        ShowPageNumber(index);
+    }
+    if (!keyboard) {
+        page_name_->SetFullText(reading_->GetCurrentPath().GetName());
+    }
+    // The keys' file operations are on it.
+    if (!context_page_) {
+        file_actions_->SetPreviewPage(index >= 0 ? std::optional(reading_->GetPages().at(index))
+                                                 : std::nullopt);
+    }
+    zoom_->setText(tr("Width %1%").arg(reading_->GetWidthPercent()));
     statusBar()->layout()->activate();
 }
 
@@ -1313,6 +1433,10 @@ void MainWindow::UpdatePreviewFrame()
 
 void MainWindow::ShowPageNumber(int index)
 {
+    if (IsReadingMode()) {
+        page_number_->setText(tr("Page %1 of %2").arg(index + 1).arg(reading_->GetPageCount()));
+        return;
+    }
     // In the double page, the pages of the spread holding it: "Pages 4–5 of
     // 180" (the blank page not counted).
     const int count = preview_->GetPageCount();
@@ -1332,7 +1456,7 @@ void MainWindow::EndSliderOperation(std::optional<int> position)
 {
     slider_thumbnails_->hide();  // first: their jobs give way to the page
     if (position) {
-        preview_->GoToPage(GetSliderTarget(*position));
+        GoToViewerPage(GetSliderTarget(*position));
     }
     slider_typed_.reset();
     UpdatePreviewStatus();  // the number and the name of the page shown
@@ -1356,6 +1480,20 @@ int MainWindow::GetSliderTarget(int position) const
                                                                 : PageOfSliderPosition(position);
 }
 
+const QList<VfsNode>& MainWindow::GetViewerPages() const
+{
+    return IsReadingMode() ? reading_->GetPages() : preview_->GetPages();
+}
+
+void MainWindow::GoToViewerPage(int index)
+{
+    if (IsReadingMode()) {
+        reading_->GoToPage(index);
+    } else {
+        preview_->GoToPage(index);
+    }
+}
+
 int MainWindow::SliderPositionOfPage(int index) const
 {
     if (slider_spreads_.isEmpty()) {
@@ -1368,13 +1506,13 @@ int MainWindow::SliderPositionOfPage(int index) const
 
 void MainWindow::ShowSliderThumbnails(int position)
 {
-    if (!settings_.GetSliderThumbnails() || preview_->GetPageCount() == 0) {
+    if (!settings_.GetSliderThumbnails() || GetViewerPages().isEmpty()) {
         return;
     }
     // In the double page, a place for each spread, as the slider's positions.
     slider_thumbnails_->SetSpreads(slider_spreads_, preview_->GetReadingDirection());
     PlaceSliderThumbnails();
-    slider_thumbnails_->SetPages(preview_->GetPages(), position - 1);
+    slider_thumbnails_->SetPages(GetViewerPages(), position - 1);
     slider_thumbnails_->raise();
     slider_thumbnails_->show();
     toasts_->Raise();  // the hints over them
@@ -1394,7 +1532,7 @@ void MainWindow::StartGoingToPage()
 {
     // Not with one page (the slider is disabled), nor while the slider is
     // dragged: it is operated already.
-    if (!IsPreviewMode() || preview_->GetPageCount() < 2 || page_slider_->isSliderDown() ||
+    if (!IsViewerMode() || GetViewerPages().size() < 2 || page_slider_->isSliderDown() ||
         page_slider_->IsKeyboardActive()) {
         return;
     }
@@ -1424,20 +1562,29 @@ void MainWindow::UpdateModeWidgets()
 {
     UpdateImageInfo();  // the page, or the current item
     const bool preview = IsPreviewMode();
+    const bool reading = IsReadingMode();
+    const bool pages = preview || reading;
     preview_mode_->setChecked(preview);
-    thumbnail_mode_->setChecked(!preview);
+    reading_mode_->setChecked(reading);
+    thumbnail_mode_->setChecked(!pages);
     for (QAction* action : std::as_const(preview_only_)) {
         action->setVisible(preview);
     }
-    for (QAction* action : std::as_const(thumbnail_only_)) {
-        action->setVisible(!preview);
+    for (QAction* action : std::as_const(reading_only_)) {
+        action->setVisible(reading);
     }
-    item_counts_->setVisible(!preview);
-    selection_->setVisible(!preview);
-    page_name_->setVisible(preview);
-    zoom_->setVisible(preview);
+    for (QAction* action : std::as_const(viewer_only_)) {
+        action->setVisible(pages);
+    }
+    for (QAction* action : std::as_const(thumbnail_only_)) {
+        action->setVisible(!pages);
+    }
+    item_counts_->setVisible(!pages);
+    selection_->setVisible(!pages);
+    page_name_->setVisible(pages);
+    zoom_->setVisible(pages);
     UpdateAnimationStatus();
-    if (!preview) {
+    if (!pages) {
         SetFloating(top_bar_, false);
         SetFloating(bottom_bar_, false);
     }
@@ -1473,13 +1620,36 @@ void MainWindow::ApplyPreviewSettings()
     preview_->SetClickToTurn(settings_.GetPreviewClickToTurn());
 }
 
+void MainWindow::ApplyReadingSettings()
+{
+    reading_->SetWidthPercent(settings_.GetReadingWidthPercent());
+    reading_->SetMaxWidth(settings_.GetReadingMaxWidth());
+    reading_->SetPageGap(settings_.GetReadingPageGap());
+    reading_->SetSmoothScrolling(settings_.GetReadingSmoothScrolling());
+    reading_->SetInterpolation(settings_.GetPreviewInterpolation());
+    reading_->SetPreloadPages(settings_.GetPreloadPages());
+    reading_->SetAtLastPage(settings_.GetAtLastPage());
+}
+
+void MainWindow::ReportPageError(const LoadError& error)
+{
+    if (!reported_pages_.contains(error.path)) {
+        reported_pages_.insert(error.path);
+        errors_.Report(error);
+    }
+}
+
 bool MainWindow::IsAutoHidden(const ControlBar& bar) const
 {
-    if (!IsPreviewMode()) {
+    if (!IsViewerMode()) {
         return false;
     }
     if (isFullScreen()) {
         return true;
+    }
+    if (IsReadingMode()) {
+        return &bar == &top_bar_ ? settings_.GetReadingAutoHideTopBar()
+                                 : settings_.GetReadingAutoHideBottomBar();
     }
     return &bar == &top_bar_ ? settings_.GetAutoHideTopBar() : settings_.GetAutoHideBottomBar();
 }
@@ -1510,7 +1680,7 @@ void MainWindow::UpdateControlBars()
         menuBar()->setVisible(top);
     }
     toolbar_->setVisible(top);
-    page_slider_bar_->setVisible(IsPreviewMode() && bottom);
+    page_slider_bar_->setVisible(IsViewerMode() && bottom);
     statusBar()->setVisible(bottom);
     if (!floating) {
         layout()->activate();
@@ -1586,7 +1756,8 @@ void MainWindow::OnLocationChanged()
     page_slider_->Cancel();
     toasts_->ClearHints();
     opening_last_location_ = false;
-    errors_.Clear();     // the errors are of the location left
+    errors_.Clear();  // the errors are of the location left
+    reported_pages_.clear();
     history_.SaveNow();  // the page last seen there
     history_jump_.reset();
     UpdateErrorList();
@@ -1613,8 +1784,8 @@ void MainWindow::OnItemsReady()
         }
     }
     UpdateItemCounts();
-    UpdateErrorList();       // the names that cannot be decoded, why it cannot be listed
-    FinishOpeningPreview();  // the page may have been shown before its folder was listed
+    UpdateErrorList();      // the names that cannot be decoded, why it cannot be listed
+    FinishOpeningViewer();  // the page may have been shown before its folder was listed
     if (history_jump_) {
         ShowHistoryPage(*std::exchange(history_jump_, std::nullopt));
     }
@@ -1669,7 +1840,7 @@ void MainWindow::OnItemActivated(const VfsNode& node)
             navigator_.Navigate(node.path);
             break;
         case NodeKind::Image:
-            EnterPreview(node.path);
+            EnterImage(node.path);
             break;
         case NodeKind::Other:
             break;
@@ -1678,6 +1849,9 @@ void MainWindow::OnItemActivated(const VfsNode& node)
 
 void MainWindow::EnterPreview(const VfsPath& path)
 {
+    if (IsReadingMode()) {
+        ClearViewer();
+    }
     // The file operations work on the page (docs/milestones/M7-preview-mode.md,
     // 預覽模式的檔案操作), once it is known (UpdatePreviewStatus()).
     file_actions_->SetPreviewMode(true);
@@ -1688,20 +1862,79 @@ void MainWindow::EnterPreview(const VfsPath& path)
     centralWidget()->layout()->activate();
     preview_->ShowPage(path);
     preview_->setFocus();
-    opening_preview_ = true;
+    opening_viewer_ = true;
     UpdateNavigationActions();
     UpdateLocationField();
 }
 
-void MainWindow::EnterPreviewFromThumbnails()
+void MainWindow::EnterReading(const VfsPath& path)
+{
+    if (IsPreviewMode()) {
+        ClearViewer();
+    }
+    // The file operations work on the page at the middle of the view, once
+    // it is known (UpdateReadingStatus()).
+    file_actions_->SetPreviewMode(true);
+    // First the view with its bars, laid out: the column is laid out for the
+    // room left.
+    views_->setCurrentWidget(reading_);
+    UpdateModeWidgets();
+    centralWidget()->layout()->activate();
+    reading_->ShowPage(path);
+    reading_->setFocus();
+    opening_viewer_ = true;
+    UpdateNavigationActions();
+    UpdateLocationField();
+    FinishOpeningViewer();  // its pages may all be in the cache
+}
+
+void MainWindow::EnterImage(const VfsPath& path)
+{
+    if (settings_.GetReadingOpenImages()) {
+        EnterReading(path);
+    } else {
+        EnterPreview(path);
+    }
+}
+
+void MainWindow::SwitchToPreview()
 {
     if (IsPreviewMode()) {
         return;
     }
+    if (IsReadingMode()) {
+        // Before its folder is listed, it has no page: it stays.
+        if (const VfsPath page = reading_->GetCurrentPath(); !page.host.isEmpty()) {
+            EnterPreview(page);
+        }
+        return;
+    }
+    if (const std::optional<VfsPath> image = GetImageToEnter()) {
+        EnterPreview(*image);
+    }
+}
+
+void MainWindow::SwitchToReading()
+{
+    if (IsReadingMode()) {
+        return;
+    }
+    if (IsPreviewMode()) {
+        if (const std::optional<VfsNode> page = GetCurrentImage()) {
+            EnterReading(page->path);
+        }
+        return;
+    }
+    if (const std::optional<VfsPath> image = GetImageToEnter()) {
+        EnterReading(*image);
+    }
+}
+
+std::optional<VfsPath> MainWindow::GetImageToEnter()
+{
     const VfsNode* current = thumbnails_->GetCurrentNode();
     if (current != nullptr && current->kind == NodeKind::Image) {
-        EnterPreview(current->path);
-        return;
+        return current->path;
     }
     const QList<VfsNode> images = navigator_.GetImages();
     if (images.isEmpty()) {
@@ -1709,22 +1942,36 @@ void MainWindow::EnterPreviewFromThumbnails()
         if (!navigator_.IsListing()) {
             ShowToast(tr("There are no images in this folder"));
         }
-        return;
+        return std::nullopt;
     }
-    EnterPreview(images.first().path);
+    return images.first().path;
 }
 
-void MainWindow::LeavePreview()
+VfsPath MainWindow::ClearViewer()
 {
-    if (!IsPreviewMode()) {
-        return;
-    }
     page_slider_->Cancel();  // left while using it: the page seen stays
     history_.SaveNow();
-    const VfsPath page = preview_->GetPagePath();
-    preview_->Clear();
-    const bool opening = opening_preview_;
-    opening_preview_ = false;
+    SetFloating(top_bar_, false);  // each mode hides its own
+    SetFloating(bottom_bar_, false);
+    VfsPath page;
+    if (IsPreviewMode()) {
+        page = preview_->GetPagePath();
+        preview_->Clear();
+    } else if (IsReadingMode()) {
+        page = reading_->GetCurrentPath();
+        reading_->Clear();
+    }
+    return page;
+}
+
+void MainWindow::LeaveViewer()
+{
+    if (!IsViewerMode()) {
+        return;
+    }
+    const VfsPath page = ClearViewer();
+    const bool opening = opening_viewer_;
+    opening_viewer_ = false;
     views_->setCurrentWidget(thumbnails_);
     file_actions_->SetPreviewMode(false);
     if (!page.host.isEmpty()) {
@@ -1748,16 +1995,30 @@ void MainWindow::ToggleFullScreen()
     setWindowState(windowState() ^ Qt::WindowFullScreen);
 }
 
-void MainWindow::FinishOpeningPreview()
+void MainWindow::FinishOpeningViewer()
 {
-    if (opening_preview_ && IsPreviewMode() && !IsLoading()) {
-        opening_preview_ = false;
+    if (opening_viewer_ && IsViewerMode() && !IsLoading()) {
+        opening_viewer_ = false;
         emit LoadingFinished();
     }
 }
 
 void MainWindow::RecordPage()
 {
+    // In the reading mode, the page at the middle of the view (目前的頁), as
+    // the view moves.
+    if (IsReadingMode()) {
+        const int current = reading_->GetCurrentPage();
+        if (current < 0) {
+            return;
+        }
+        const VfsPath page = reading_->GetPages().at(current).path;
+        if (const std::optional<VfsPath> folder = page.GetParent()) {
+            history_.Update(*folder, page.GetName(), current, reading_->GetPageCount(),
+                            ReadingHistory::Mode::Reading);
+        }
+        return;
+    }
     // Not a page asked for and still loading (the page shown stays until it
     // is ready), nor the pages the page slider passes over, which are not
     // asked for; a page that failed was seen all the same.
@@ -1783,6 +2044,10 @@ void MainWindow::UpdateLastRead()
 
 std::optional<VfsNode> MainWindow::GetCurrentImage() const
 {
+    if (IsReadingMode()) {
+        const int current = reading_->GetCurrentPage();
+        return current >= 0 ? std::optional(reading_->GetPages().at(current)) : std::nullopt;
+    }
     if (!IsPreviewMode()) {
         const VfsNode* current = thumbnails_->GetCurrentNode();
         return current != nullptr && current->kind == NodeKind::Image ? std::optional(*current)
@@ -1901,7 +2166,16 @@ void MainWindow::ShowErrorItem(const VfsPath& path)
                 return;
             }
         }
-        LeavePreview();
+        LeaveViewer();
+    } else if (IsReadingMode()) {
+        const QList<VfsNode>& pages = reading_->GetPages();
+        for (int i = 0; i < pages.size(); ++i) {
+            if (pages.at(i).path == path) {
+                reading_->GoToPage(i);
+                return;
+            }
+        }
+        LeaveViewer();
     }
     thumbnails_->SelectItems(QList<VfsPath>{path});
 }
@@ -1967,13 +2241,17 @@ void MainWindow::ShowHistoryPage(const ReadingHistory::Entry& entry)
         named != images.cend()
             ? *named
             : images.at(std::clamp(entry.page_index, 0, static_cast<int>(images.size()) - 1));
-    EnterPreview(page.path);
+    if (entry.mode == ReadingHistory::Mode::Reading) {
+        EnterReading(page.path);  // as read last (M14)
+    } else {
+        EnterPreview(page.path);
+    }
 }
 
 void MainWindow::UpdateLocationField()
 {
-    const VfsPath page = preview_->GetPagePath();
-    const VfsPath shown = IsPreviewMode() && !page.host.isEmpty() ? page : navigator_.GetLocation();
+    const VfsPath page = IsReadingMode() ? reading_->GetCurrentPath() : preview_->GetPagePath();
+    const VfsPath shown = IsViewerMode() && !page.host.isEmpty() ? page : navigator_.GetLocation();
     location_->setText(shown.ToDisplayString());
     location_->setCursorPosition(0);
 }
@@ -2153,8 +2431,8 @@ void MainWindow::UpdateItemCounts()
 
 void MainWindow::UpdateNavigationActions()
 {
-    // In the preview mode, back and up return to the thumbnails.
-    const bool preview = IsPreviewMode();
+    // In the modes of pages, back and up return to the thumbnails.
+    const bool preview = IsViewerMode();
     go_back_->setEnabled(preview || navigator_.CanGoBack());
     go_forward_->setEnabled(!preview && navigator_.CanGoForward());
     go_up_->setEnabled(preview || navigator_.CanGoUp());
@@ -2305,11 +2583,12 @@ void MainWindow::ApplySettings()
         if (!location.inner.isEmpty() ||
             (!location.host.isEmpty() &&
              KindFromFileName(location.GetName()) == NodeKind::Archive)) {
-            LeavePreview();
+            LeaveViewer();
         }
         navigator_.ResetPathsInArchives();
     }
     ApplyPreviewSettings();
+    ApplyReadingSettings();
     SetFloating(top_bar_, false);  // auto-hidden or not, as they are now
     SetFloating(bottom_bar_, false);
     UpdateControlBars();

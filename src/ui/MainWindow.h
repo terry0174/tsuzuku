@@ -41,6 +41,7 @@ class IFileSystemShell;
 class PageSlider;
 class PageSliderPreview;
 class PreviewPanel;
+class ReadingPanel;
 class Settings;
 class TaskScheduler;
 class ToastStack;
@@ -94,8 +95,11 @@ public:
     // Only the first path is opened; the others are logged.
     void OpenPaths(const QStringList& paths);
 
-    // Whether the preview mode is shown, rather than the thumbnails.
+    // Whether the preview mode is shown, rather than the thumbnails or the
+    // reading mode.
     bool IsPreviewMode() const;
+    // Whether the reading mode is shown (docs/milestones/M14-reading-mode.md).
+    bool IsReadingMode() const;
 
     // At startup without a path: the location of the last session. When it
     // is gone or cannot be read (an external drive that is not connected),
@@ -164,17 +168,38 @@ private:
     void OnSelectionChanged();
     void OnItemActivated(const VfsNode& node);
     // The preview mode (docs/milestones/M7-preview-mode.md, 進入與離開預覽模式):
-    // shows the image at path of the current location.
+    // shows the image at path of the current location; the reading mode
+    // leaves.
     void EnterPreview(const VfsPath& path);
-    // Key 1: the current item of the thumbnail view when it is an image,
-    // otherwise the first image of the location.
-    void EnterPreviewFromThumbnails();
-    // Back to the thumbnails, with the image just seen selected.
-    void LeavePreview();
-    // The image opened in the preview mode is shown and its location listed.
-    void FinishOpeningPreview();
-    // The page shown in the preview mode goes into the reading history, once
-    // its place among the pages is known.
+    // The reading mode (docs/milestones/M14-reading-mode.md, 進入與離開): the
+    // image at path of the current location at the top of the view; the
+    // preview mode leaves.
+    void EnterReading(const VfsPath& path);
+    // An image opened (a double click or Enter in the thumbnails, a path
+    // given): in the preview mode, or in the reading mode as the settings
+    // say (viewer.reading_mode.open_images).
+    void EnterImage(const VfsPath& path);
+    // Key 1: from the thumbnails, GetImageToEnter(); from the reading mode,
+    // the page at the middle of its view.
+    void SwitchToPreview();
+    // Key 3: from the thumbnails, GetImageToEnter(); from the preview mode,
+    // its page (in the double page, the first of the spread).
+    void SwitchToReading();
+    // The current item of the thumbnail view when it is an image, otherwise
+    // the first image of the location; none (said so) without images.
+    std::optional<VfsPath> GetImageToEnter();
+    // Back to the thumbnails, with the page just seen selected.
+    void LeaveViewer();
+    // The preview or the reading mode left for another: what it shows goes
+    // (its loading stops), and so does the use of the page slider. The page
+    // it was at; empty when none.
+    VfsPath ClearViewer();
+    // The image opened in the preview or the reading mode is shown and its
+    // location listed.
+    void FinishOpeningViewer();
+    // The page shown in the preview mode, or the page at the middle of the
+    // view in the reading mode, goes into the reading history with the
+    // mode, once its place among the pages is known.
     void RecordPage();
     // The thumbnails mark the book read last, the first entry of the
     // reading history, with the page read to.
@@ -216,12 +241,13 @@ private:
     // the page read to, and the item that clears them.
     void UpdateHistoryMenu();
     // An entry of the menu: its location, and once listed its page in the
-    // preview mode (ShowHistoryPage()).
+    // mode it was read in (ShowHistoryPage()).
     void OpenHistoryEntry(const ReadingHistory::Entry& entry);
-    // The location of entry is listed: its page by its name; renamed or
-    // deleted since, the page now at its place.
+    // The location of entry is listed: its page by its name, in the mode it
+    // was read in; renamed or deleted since, the page now at its place.
     void ShowHistoryPage(const ReadingHistory::Entry& entry);
-    // The location field: the location, or the image in the preview mode.
+    // The location field: the location, or the page in the preview and the
+    // reading modes.
     void UpdateLocationField();
     // Full screen (docs/milestones/M7-preview-mode.md, 全螢幕), or back to
     // the window as it was, maximized or not.
@@ -235,8 +261,8 @@ private:
         QTimer show_timer;      // the mouse at its place: shown after a moment
         QTimer hide_timer;      // the mouse away from it: hidden after a while
     };
-    // Whether it takes no room now: in the preview mode, by the setting, or
-    // in full screen.
+    // Whether it takes no room now: in the preview and the reading modes, by
+    // each one's setting, or in full screen.
     bool IsAutoHidden(const ControlBar& bar) const;
     // Whether pos (in the window) is where the bar is when shown.
     bool IsAtPlaceOf(const ControlBar& bar, QPoint pos) const;
@@ -263,8 +289,12 @@ private:
     // bar the page number, the name of the image and the zoom.
     void CreatePreviewBars();
     // They follow the page shown, unless the slider is being dragged or the
-    // keys operate it.
+    // keys operate it. In the reading mode, UpdateReadingStatus().
     void UpdatePreviewStatus();
+    // In the reading mode: the number and the name of the page at the middle
+    // of the view, the page slider at it, the page width where the preview
+    // mode's zoom is (docs/milestones/M14-reading-mode.md, 圖 1).
+    void UpdateReadingStatus();
     // On an animation, play or pause in the toolbar and the frame in the
     // status bar (docs/milestones/M12-animation.md, 圖 1).
     void UpdateAnimationStatus();
@@ -296,6 +326,10 @@ private:
     // The page the slider operated is at: the page number typed, or the
     // first page of the position's spread.
     int GetSliderTarget(int position) const;
+    // The pages of the mode shown, preview or reading, that the page slider
+    // goes through; going to one.
+    const QList<VfsNode>& GetViewerPages() const;
+    void GoToViewerPage(int index);
     // Ctrl+G, or a click on the page number (跳頁, docs/milestones/
     // M9.5-keyboard.md): the keys operate the page slider, with the
     // thumbnails as when it is dragged, until Enter goes to the page.
@@ -306,6 +340,15 @@ private:
     // to the page; the display mode only when it is another, as setting it
     // ends a zoom.
     void ApplyPreviewSettings();
+    // The reading mode's (docs/milestones/M14-reading-mode.md, 設定), and what
+    // it shares with the preview mode: the interpolation, the pages
+    // preloaded, what going on past the last page does.
+    void ApplyReadingSettings();
+    // A page that failed, shown in the preview or the reading mode: to the
+    // error list once for each visit of its location, from either mode.
+    void ReportPageError(const LoadError& error);
+    // Whether the preview or the reading mode is shown: a mode of pages.
+    bool IsViewerMode() const;
     void OnSortChanged();
     void OnContextMenuRequested(const QPoint& global_pos, bool on_item);
     // The view's thumbnail size changed: saved, and checked in the menu.
@@ -368,6 +411,7 @@ private:
     QString file_progress_;         // the toast of a file operation going on
     ThumbnailPanel* thumbnails_ = nullptr;
     PreviewPanel* preview_ = nullptr;
+    ReadingPanel* reading_ = nullptr;
     QToolBar* toolbar_ = nullptr;
     QLineEdit* location_ = nullptr;
     QAction* animation_separator_ = nullptr;
@@ -400,9 +444,11 @@ private:
     // The entry of the Reading History menu chosen, until its location is
     // listed; going elsewhere first drops it.
     std::optional<ReadingHistory::Entry> history_jump_;
-    // From entering the preview mode until its page is shown and its location
-    // listed: LoadingFinished() is due.
-    bool opening_preview_ = false;
+    // From entering the preview or the reading mode until its pages are
+    // shown and its location listed: LoadingFinished() is due.
+    bool opening_viewer_ = false;
+    // The pages that failed at this location, reported from either mode.
+    QSet<VfsPath> reported_pages_;
     // What ApplySettings() compares with, to apply only what changed.
     QString startup_language_;
     int startup_max_log_files_ = 0;  // the log rotation of this run
@@ -425,12 +471,16 @@ private:
     QAction* refresh_ = nullptr;
     QActionGroup* modes_ = nullptr;
     QAction* preview_mode_ = nullptr;
+    QAction* reading_mode_ = nullptr;
     QAction* thumbnail_mode_ = nullptr;
     QAction* full_screen_ = nullptr;
     QAction* back_to_thumbnails_ = nullptr;  // the preview mode's context menu
     QMenu* display_mode_menu_ = nullptr;
-    // The menu items of one mode, hidden in the other (and their keys off).
+    // The menu items of one mode, hidden in the others (and their keys off);
+    // of both modes of pages.
     QList<QAction*> preview_only_;
+    QList<QAction*> reading_only_;
+    QList<QAction*> viewer_only_;
     QList<QAction*> thumbnail_only_;
     QActionGroup* sort_keys_ = nullptr;
     QAction* sort_by_name_ = nullptr;
