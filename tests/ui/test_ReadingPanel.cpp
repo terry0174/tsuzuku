@@ -12,6 +12,7 @@
 #include <cmath>
 #include <memory>
 
+#include "../image/TestImages.h"
 #include "../vfs/FakeBackend.h"
 #include "core/Interpolation.h"
 #include "image/ImageCache.h"
@@ -31,6 +32,8 @@ const QString kBook = QStringLiteral("D:/book");
 const QString kOther = QStringLiteral("D:/other");
 // A strip 50x2000: in a column 100 wide, enlarged to 100x4000, four bands.
 const QString kStrip = QStringLiteral("D:/strip");
+// An animation (qt/animation.gif: five frames of 64x48).
+const QString kAnimation = QStringLiteral("D:/animation");
 
 QByteArray Png(QSize size, const QColor& colour)
 {
@@ -131,6 +134,7 @@ private slots:
     void zoomFit_asWideAsTheView();
     void chooseWidthPercent_asChosenWithinTheLimits();
     void ctrlWheel_widerAndNarrower_notScrolled();
+    void animation_onlyItsFirstFrame();
 
 private:
     // Navigates to folder and waits until it is listed.
@@ -165,6 +169,9 @@ void TestReadingPanel::init()
     backend_->AddFile(JoinPath(kOther, QStringLiteral("001.png")), Png(QSize(100, 100), Qt::red));
     backend_->AddFolder(kStrip, {{QStringLiteral("001.png")}});
     backend_->AddFile(JoinPath(kStrip, QStringLiteral("001.png")), Png(QSize(50, 2000), Qt::blue));
+    backend_->AddFolder(kAnimation, {{QStringLiteral("001.gif")}});
+    backend_->AddFile(JoinPath(kAnimation, QStringLiteral("001.gif")),
+                      ReadTestImage(QStringLiteral("qt/animation.gif")));
     vfs_ = std::make_unique<Vfs>(*backend_);
     navigator_ = std::make_unique<ContentNavigator>(*vfs_);
     loader_ = std::make_unique<ImageLoader>(*vfs_);
@@ -873,6 +880,23 @@ void TestReadingPanel::ctrlWheel_widerAndNarrower_notScrolled()
     QCOMPARE(panel->GetWidthPercent(), 50);
     QCOMPARE(changed.count(), 4);
     QCOMPARE(panel->GetScrollTarget(), 0);
+}
+
+void TestReadingPanel::animation_onlyItsFirstFrame()
+{
+    // As in the thumbnails (動畫); in a column as wide as it, as it is.
+    QVERIFY(NavigateAndWait(kAnimation));
+    const auto panel = MakePanel(QSize(64, 100));
+    QVERIFY(panel);
+    panel->ShowPage(VfsPath{JoinPath(kAnimation, QStringLiteral("001.gif")), QString()});
+    QTRY_VERIFY_WITH_TIMEOUT(panel->GetLoadedPage(0) != nullptr, kTimeoutMs);
+    const LoadedPage* page = panel->GetLoadedPage(0);
+    QVERIFY(!page->error);
+    QVERIFY(page->image.has_value());
+    // Premultiplied: what is see-through compares alike whatever its colour.
+    const QImage first = LoadReference(QStringLiteral("reference/qt-animation-1.png"));
+    QCOMPARE(page->image->image.convertToFormat(QImage::Format_ARGB32_Premultiplied),
+             first.convertToFormat(QImage::Format_ARGB32_Premultiplied));
 }
 
 }  // namespace tsuzuku
