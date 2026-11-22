@@ -1190,6 +1190,7 @@ void MainWindow::UpdatePreviewStatus()
         file_actions_->SetPreviewPage(!spread.isEmpty()
                                           ? std::optional(preview_->GetPages().at(spread.first()))
                                           : std::nullopt);
+        UpdatePreviewFrame();
     }
     for (const QAction* action : preview_->GetDisplayModeActions()) {
         if (action->isChecked()) {
@@ -1209,32 +1210,57 @@ void MainWindow::UpdatePreviewStatus()
 
 void MainWindow::UpdateAnimationStatus()
 {
-    const AnimationPlayer& player = preview_->GetAnimation();
-    const bool shown = IsPreviewMode() && preview_->IsAnimated();
+    const QList<const AnimationPlayer*> players = preview_->GetAnimations();
+    const bool shown = IsPreviewMode() && !players.isEmpty();
     animation_separator_->setVisible(shown);
     animation_button_action_->setVisible(shown);
     animation_frame_->setVisible(shown);
-    file_actions_->SetPreviewFrame(shown ? player.GetFrameIndex() : 0);  // what is copied
+    UpdatePreviewFrame();  // what is copied
     if (!shown) {
         return;
     }
-    // "3 / 24", with the speed when it is not 1x: "3 / 24 (1.5x)".
-    const int count = player.GetFrameCount();
-    const double speed = player.GetSpeed();
-    const auto text = [count, speed](int frame) {
-        return qFuzzyCompare(speed, 1.0)
-                   ? tr("%1 / %2").arg(frame).arg(count)
-                   : tr("%1 / %2 (%3)").arg(frame).arg(count).arg(AnimationSpeedText(speed));
+    // "3 / 24", with the speed when it is not 1x: "3 / 24 (1.5x)"; the double
+    // page's two in the order of the pages, "3 / 24  10 / 30" (docs/
+    // milestones/M13-double-page.md, 雙頁時的動畫).
+    const double speed = preview_->GetAnimationSpeed();
+    const bool normal_speed = qFuzzyCompare(speed, 1.0);
+    const auto text = [&players, speed, normal_speed](bool widest) {
+        QList<int> numbers;  // each frame shown and the frames
+        for (const AnimationPlayer* player : players) {
+            numbers << (widest ? player->GetFrameCount() : player->GetFrameIndex() + 1)
+                    << player->GetFrameCount();
+        }
+        if (numbers.size() == 4) {
+            const QString frames =
+                normal_speed ? tr("%1 / %2  %3 / %4") : tr("%1 / %2  %3 / %4 (%5)");
+            const QString joined =
+                frames.arg(numbers[0]).arg(numbers[1]).arg(numbers[2]).arg(numbers[3]);
+            return normal_speed ? joined : joined.arg(AnimationSpeedText(speed));
+        }
+        return normal_speed ? tr("%1 / %2").arg(numbers[0]).arg(numbers[1])
+                            : tr("%1 / %2 (%3)")
+                                  .arg(numbers[0])
+                                  .arg(numbers[1])
+                                  .arg(AnimationSpeedText(speed));
     };
-    animation_frame_->setText(text(player.GetFrameIndex() + 1));
+    animation_frame_->setText(text(false));
     // As wide as with the largest number: the name beside it stays still
     // while it plays. Measured again only when that text changes, not for
     // each frame (code review).
-    if (const QString widest = text(count); widest != animation_widest_) {
+    if (const QString widest = text(true); widest != animation_widest_) {
         animation_widest_ = widest;
         animation_frame_->setMinimumWidth(
             animation_frame_->fontMetrics().horizontalAdvance(widest));
     }
+}
+
+void MainWindow::UpdatePreviewFrame()
+{
+    // Of the page the file operations are on: in the double page the first
+    // one, or the one a context menu is over.
+    const std::optional<VfsNode>& page = file_actions_->GetPreviewPage();
+    file_actions_->SetPreviewFrame(
+        IsPreviewMode() && page ? preview_->GetAnimationFrameOf(page->path) : 0);
 }
 
 void MainWindow::ShowPageNumber(int index)
@@ -1386,6 +1412,7 @@ void MainWindow::ApplyPreviewSettings()
         .wide_page_single = settings_.GetDoublePageWidePageSingle(),
         .animation_single =
             settings_.GetPreviewAnimationDoublePage() == DoublePageAnimation::Single});
+    preview_->SetAnimationDoublePage(settings_.GetPreviewAnimationDoublePage());
     preview_->SetDoublePage(settings_.GetDoublePage());
     preview_->SetAtLastPage(settings_.GetAtLastPage());
     preview_->SetWheelZooms(settings_.GetPreviewWheelZooms());
@@ -1942,6 +1969,7 @@ QMenu* MainWindow::CreatePreviewContextMenu(std::optional<QPoint> global_pos)
         if (page >= 0) {
             context_page_ = page;
             file_actions_->SetPreviewPage(preview_->GetPages().at(page));
+            UpdatePreviewFrame();
             UpdateImageInfo();
             // Not once the window is being destroyed (the views first).
             connect(menu, &QObject::destroyed, this, [this, preview = QPointer(preview_)] {

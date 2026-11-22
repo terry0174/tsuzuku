@@ -72,6 +72,7 @@ VfsPath PathOf(const QString& name)
 // (NavigateToDoubleFolder()).
 const QString kDouble = QStringLiteral("D:/double");
 const QString kDoubleOther = QStringLiteral("D:/double other");
+const QString kDoubleAnimations = QStringLiteral("D:/double animations");
 
 QString DoublePageName(int index)
 {
@@ -348,6 +349,13 @@ private slots:
     void toggleShift_singlePage_nothing();
     void toggleShift_anotherBook_marksGone();
     void doublePage_turnToPreloadedSpread_fromTheCache();
+    void doublePageAnimations_playBoth_bothPlayTheirFramesDrawn();
+    void doublePageAnimations_playBoth_theLowerPageHasTheRoomFirst();
+    void doublePageAnimations_playBoth_playedPausedAndSteppedTogether();
+    void doublePageAnimations_besideAStillPage_playsAsAlone();
+    void doublePageAnimations_tooSlow_saidOnceForTheTwo();
+    void doublePageAnimations_turnedAway_bothKeepTheirFrames();
+    void doublePageAnimations_shownAlone_eachPlaysAsAPageAlone();
 
 private:
     // Lists folder and waits until it is.
@@ -367,6 +375,13 @@ private:
     bool NavigateToDoubleFolder(const QList<QSize>& sizes);
     // Turns the page with turn and waits until the spread turned to is shown.
     static bool TurnAndWait(PreviewPanel& panel, const std::function<void()>& turn);
+    // In kDoubleAnimations: 001.png, the cover; 002.gif and 003.gif
+    // (qt/animation.gif, five frames of 64 x 48) side by side; 004.png
+    // beside 005.gif. Listed.
+    bool NavigateToDoubleAnimations();
+    // A panel of size for them: the double page, the wide pages paired too,
+    // the animations' clock now_.
+    std::unique_ptr<PreviewPanel> MakeDoubleAnimationPanel(QSize size);
 
     std::unique_ptr<FakeBackend> backend_;
     std::unique_ptr<Vfs> vfs_;
@@ -480,6 +495,38 @@ bool TestPreviewPanel::NavigateToDoubleFolder(const QList<QSize>& sizes)
     }
     backend_->AddFolder(kDouble, entries);
     return NavigateAndWait(kDouble);
+}
+
+bool TestPreviewPanel::NavigateToDoubleAnimations()
+{
+    const QByteArray gif = ReadTestImage(QStringLiteral("qt/animation.gif"));
+    const QByteArray png = Png(QSize(64, 48));
+    const QStringList names{QStringLiteral("001.png"), QStringLiteral("002.gif"),
+                            QStringLiteral("003.gif"), QStringLiteral("004.png"),
+                            QStringLiteral("005.gif")};
+    QList<FakeBackend::Entry> entries;
+    for (const QString& name : names) {
+        entries.append({name});
+        backend_->AddFile(JoinPath(kDoubleAnimations, name),
+                          name.endsWith(QLatin1String(".gif")) ? gif : png);
+    }
+    backend_->AddFolder(kDoubleAnimations, entries);
+    return NavigateAndWait(kDoubleAnimations);
+}
+
+std::unique_ptr<PreviewPanel> TestPreviewPanel::MakeDoubleAnimationPanel(QSize size)
+{
+    auto panel = MakePanel(size);
+    if (panel) {
+        panel->SetDoublePage(true);
+        PairingOptions options;
+        options.wide_page_single = false;
+        panel->SetPairingOptions(options);
+        for (int slot = 0; slot < PageLoader::kSlots; ++slot) {
+            panel->GetAnimation(slot).SetManualClockForTesting([this] { return now_; });
+        }
+    }
+    return panel;
 }
 
 bool TestPreviewPanel::TurnAndWait(PreviewPanel& panel, const std::function<void()>& turn)
@@ -3539,6 +3586,188 @@ void TestPreviewPanel::doublePage_turnToPreloadedSpread_fromTheCache()
     QVERIFY(TurnAndWait(*panel, [&panel] { panel->NextPage(); }));
     QCOMPARE(panel->GetPage(0).path, DoublePagePath(3));
     QCOMPARE(panel->GetPageSource(), DebugOverlay::Source::Cache);
+}
+
+void TestPreviewPanel::doublePageAnimations_playBoth_bothPlayTheirFramesDrawn()
+{
+    // docs/milestones/M13-double-page.md, 雙頁時的動畫 (both at once, the
+    // default): each plays as its frames say, drawn in its page's place; the
+    // frames of both count in the page cache's use.
+    QVERIFY(NavigateToDoubleAnimations());
+    const auto panel = MakeDoubleAnimationPanel(QSize(128, 48));  // both at 100%
+    QVERIFY(panel);
+    QVERIFY(ShowAndWait(*panel, PathIn(kDoubleAnimations, QStringLiteral("002.gif"))));
+    const QList<const AnimationPlayer*> players = panel->GetAnimations();
+    QCOMPARE(players.size(), 2);
+    QCOMPARE(players.at(0)->GetPath(), PathIn(kDoubleAnimations, QStringLiteral("002.gif")));
+    QCOMPARE(players.at(1)->GetPath(), PathIn(kDoubleAnimations, QStringLiteral("003.gif")));
+    AnimationPlayer& first = panel->GetAnimation(0);
+    AnimationPlayer& second = panel->GetAnimation(1);
+    QTRY_VERIFY_WITH_TIMEOUT(first.GetState() == AnimationPlayer::State::Playing &&
+                                 second.GetState() == AnimationPlayer::State::Playing,
+                             kTimeoutMs);
+    now_ = std::max(first.GetDueMs(), second.GetDueMs());
+    first.Advance();
+    second.Advance();
+    QCOMPARE(first.GetFrameIndex(), 1);
+    QCOMPARE(second.GetFrameIndex(), 1);
+    QImage expected(panel->viewport()->size(), QImage::Format_RGB32);
+    expected.fill(panel->palette().color(QPalette::Base));
+    QPainter painter(&expected);
+    const QImage frame = LoadReference(QStringLiteral("reference/qt-animation-2.png"));
+    painter.drawImage(panel->GetGeometry().GetSlotRect(0).topLeft(), frame);
+    painter.drawImage(panel->GetGeometry().GetSlotRect(1).topLeft(), frame);
+    painter.end();
+    const QString difference = PixelDifference(Pixels(*panel->viewport()), expected);
+    QVERIFY2(difference.isEmpty(), qPrintable(difference));
+    QCOMPARE(panel->GetCache().GetReserved(), first.GetBytes() + second.GetBytes());
+}
+
+void TestPreviewPanel::doublePageAnimations_playBoth_theLowerPageHasTheRoomFirst()
+{
+    // Room for the frames of one: the lower page's are all kept, the other's
+    // decoded while it plays, in what the first leaves.
+    QVERIFY(NavigateToDoubleAnimations());
+    const auto panel = MakeDoubleAnimationPanel(QSize(128, 48));
+    QVERIFY(panel);
+    QVERIFY(ShowAndWait(*panel, PathIn(kDoubleAnimations, QStringLiteral("002.gif"))));
+    const qint64 frames = 5 * 64 * 48 * 4;
+    panel->SetCacheMaxBytes(panel->GetCache().GetKeptBytes() + frames + frames / 2);
+    const AnimationPlayer& first = panel->GetAnimation(0);
+    const AnimationPlayer& second = panel->GetAnimation(1);
+    QVERIFY(!first.IsStreaming());
+    QVERIFY(second.IsStreaming());
+    QCOMPARE(second.GetMemoryLimit(), first.GetMemoryLimit() - first.GetPlannedBytes());
+}
+
+void TestPreviewPanel::doublePageAnimations_playBoth_playedPausedAndSteppedTogether()
+{
+    // P: both paused while one plays, else both played; a step: each a
+    // frame on, both said once shown.
+    QVERIFY(NavigateToDoubleAnimations());
+    const auto panel = MakeDoubleAnimationPanel(QSize(128, 48));
+    QVERIFY(panel);
+    KeyboardShortcutManager shortcuts;
+    panel->SetShortcuts(shortcuts);
+    panel->SetAnimationAutoplay(false);
+    QVERIFY(ShowAndWait(*panel, PathIn(kDoubleAnimations, QStringLiteral("002.gif"))));
+    AnimationPlayer& first = panel->GetAnimation(0);
+    AnimationPlayer& second = panel->GetAnimation(1);
+    QCOMPARE(first.GetState(), AnimationPlayer::State::Paused);
+    QCOMPARE(second.GetState(), AnimationPlayer::State::Paused);
+    first.Play();
+    QVERIFY(panel->IsAnimationPlaying());
+    QCOMPARE(panel->GetAction(KeyAction::ToggleAnimation)->text(), QStringLiteral("&Pause"));
+    panel->ToggleAnimation();
+    QCOMPARE(first.GetState(), AnimationPlayer::State::Paused);
+    QCOMPARE(second.GetState(), AnimationPlayer::State::Paused);
+    panel->ToggleAnimation();
+    QVERIFY(first.IsPlaying());
+    QVERIFY(second.IsPlaying());
+    QTRY_VERIFY_WITH_TIMEOUT(first.GetReadyCount() == 5 && second.GetReadyCount() == 5, kTimeoutMs);
+
+    panel->ToggleAnimation();
+    const int first_frame = first.GetFrameIndex();
+    const int second_frame = second.GetFrameIndex();
+    QSignalSpy notices(panel.get(), &PreviewPanel::NoticeShown);
+    panel->NextAnimationFrame();
+    QCOMPARE(first.GetFrameIndex(), (first_frame + 1) % 5);
+    QCOMPARE(second.GetFrameIndex(), (second_frame + 1) % 5);
+    QCOMPARE(notices.count(), 1);
+    QCOMPARE(notices.last().first().toString(), QStringLiteral("Frames: %1 / 5  %2 / 5")
+                                                    .arg((first_frame + 1) % 5 + 1)
+                                                    .arg((second_frame + 1) % 5 + 1));
+    panel->PreviousAnimationFrame();
+    QCOMPARE(first.GetFrameIndex(), first_frame);
+    QCOMPARE(second.GetFrameIndex(), second_frame);
+}
+
+void TestPreviewPanel::doublePageAnimations_besideAStillPage_playsAsAlone()
+{
+    // Only one of the two is an animation: as a page alone, whichever side.
+    QVERIFY(NavigateToDoubleAnimations());
+    const auto panel = MakeDoubleAnimationPanel(QSize(128, 48));
+    QVERIFY(panel);
+    QVERIFY(ShowAndWait(*panel, PathIn(kDoubleAnimations, QStringLiteral("004.png"))));
+    QCOMPARE(panel->GetAnimations().size(), 1);
+    QVERIFY(!panel->GetAnimation(0).IsOpen());
+    AnimationPlayer& player = panel->GetAnimation(1);
+    QVERIFY(&panel->GetAnimation() == &player);
+    QCOMPARE(player.GetPath(), PathIn(kDoubleAnimations, QStringLiteral("005.gif")));
+    QTRY_VERIFY_WITH_TIMEOUT(player.GetState() == AnimationPlayer::State::Playing, kTimeoutMs);
+    panel->ToggleAnimation();
+    QCOMPARE(player.GetState(), AnimationPlayer::State::Paused);
+    QCOMPARE(panel->GetAnimationFrameOf(player.GetPath()), player.GetFrameIndex());
+    QCOMPARE(panel->GetAnimationFrameOf(PathIn(kDoubleAnimations, QStringLiteral("004.png"))), 0);
+}
+
+void TestPreviewPanel::doublePageAnimations_tooSlow_saidOnceForTheTwo()
+{
+    // Each judged as it is (M12-08); the notice says which page's, and both
+    // at once in place of the first. The key is said only where it plays the
+    // animation: not while the other plays (it pauses then).
+    QVERIFY(NavigateToDoubleAnimations());
+    const auto panel = MakeDoubleAnimationPanel(QSize(128, 48));
+    QVERIFY(panel);
+    KeyboardShortcutManager shortcuts;
+    panel->SetShortcuts(shortcuts);
+    QVERIFY(ShowAndWait(*panel, PathIn(kDoubleAnimations, QStringLiteral("002.gif"))));
+    AnimationPlayer& first = panel->GetAnimation(0);
+    AnimationPlayer& second = panel->GetAnimation(1);
+    QVERIFY(second.IsPlaying());
+    QSignalSpy notices(panel.get(), &PreviewPanel::NoticeShown);
+    emit first.TooSlowToPlay(10.0, 4.0);
+    QCOMPARE(notices.count(), 1);
+    QCOMPARE(notices.last().first().toString(),
+             QStringLiteral("Decoding cannot keep up with the animation of page 2 (10 frames a "
+                            "second needed, about 4 decoded), so it does not play by itself."));
+    emit second.TooSlowToPlay(20.0, 5.0);
+    QCOMPARE(notices.count(), 2);
+    QCOMPARE(notices.last().first().toString(),
+             QStringLiteral("Decoding cannot keep up with the animations of pages 2 and 3, so "
+                            "they do not play by themselves. Press P to play them."));
+}
+
+void TestPreviewPanel::doublePageAnimations_turnedAway_bothKeepTheirFrames()
+{
+    // Left, both stop and their frames stay with their pages in the cache;
+    // back, both play from there.
+    QVERIFY(NavigateToDoubleAnimations());
+    const auto panel = MakeDoubleAnimationPanel(QSize(128, 48));
+    QVERIFY(panel);
+    QVERIFY(ShowAndWait(*panel, PathIn(kDoubleAnimations, QStringLiteral("002.gif"))));
+    AnimationPlayer& first = panel->GetAnimation(0);
+    AnimationPlayer& second = panel->GetAnimation(1);
+    QTRY_VERIFY_WITH_TIMEOUT(first.GetReadyCount() == 5 && second.GetReadyCount() == 5, kTimeoutMs);
+    QVERIFY(TurnAndWait(*panel, [&panel] { panel->NextPage(); }));
+    QCOMPARE(panel->GetPageIndex(), 3);
+    QVERIFY(panel->GetCache().HasFrames(KeyOf(QStringLiteral("002.gif"))));
+    QVERIFY(panel->GetCache().HasFrames(KeyOf(QStringLiteral("003.gif"))));
+    QVERIFY(TurnAndWait(*panel, [&panel] { panel->PreviousPage(); }));
+    QCOMPARE(panel->GetAnimations().size(), 2);
+    QVERIFY(first.IsFromCache());
+    QVERIFY(second.IsFromCache());
+}
+
+void TestPreviewPanel::doublePageAnimations_shownAlone_eachPlaysAsAPageAlone()
+{
+    // "Shown alone": paired as the wide pages are, each animation alone,
+    // once known to be one (its header read, or the page loaded).
+    QVERIFY(NavigateToDoubleAnimations());
+    const auto panel = MakeDoubleAnimationPanel(QSize(128, 48));
+    QVERIFY(panel);
+    PairingOptions options;
+    options.wide_page_single = false;
+    options.animation_single = true;
+    panel->SetPairingOptions(options);
+    QVERIFY(ShowAndWait(*panel, PathIn(kDoubleAnimations, QStringLiteral("002.gif"))));
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetSpreadPages(), QList<int>{1}, kTimeoutMs);
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetGeometry().GetSlotCount(), 1, kTimeoutMs);
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetAnimations().size(), 1, kTimeoutMs);
+    QCOMPARE(panel->GetAnimation().GetPath(), PathIn(kDoubleAnimations, QStringLiteral("002.gif")));
+    QTRY_VERIFY_WITH_TIMEOUT(
+        !panel->GetSpreads().isEmpty() && panel->GetSpreads().size() == 5,  // all alone
+        kTimeoutMs);
 }
 
 }  // namespace tsuzuku

@@ -226,6 +226,7 @@ private slots:
     void doublePage_pageSlider_aPositionForEachSpread();
     void doublePage_goToPage_keysMoveBySpreadsDigitsAreAPageNumber();
     void doublePage_goToPage_pairedAgainMeanwhile_goesToThePageTyped();
+    void doublePage_twoAnimations_statusBarShowsBothFramesAndPlaysBoth();
     void animation_page_showsItsControlsInTheBars();
     void fullScreen_toggled_comesBackToTheWindowAsItWas();
     void fullScreen_escapeInThePreviewMode_leavesFullScreenFirst();
@@ -4594,6 +4595,48 @@ void TestMainWindow::doublePage_goToPage_pairedAgainMeanwhile_goesToThePageTyped
     QCOMPARE(slider->maximum(), 4);
     QCOMPARE(slider->value(), 4);
     QCOMPARE(PageNumber(window)->text(), QStringLiteral("Page 5 of 5"));
+}
+
+void TestMainWindow::doublePage_twoAnimations_statusBarShowsBothFramesAndPlaysBoth()
+{
+    // docs/milestones/M13-double-page.md, 雙頁時的動畫: the frames of both in
+    // the order of the pages, the speed once; P plays and pauses both; what
+    // is copied is the frame of the first page's.
+    const QString album = Data(QStringLiteral("雙頁動畫"));
+    CreateUprightImages(album, {QStringLiteral("001.png")});
+    for (const QString& name : {QStringLiteral("002.gif"), QStringLiteral("003.gif")}) {
+        QVERIFY(
+            QFile::copy(TestImagePath(QStringLiteral("qt/animation.gif")), album + u'/' + name));
+    }
+    settings_->SetDoublePage(true);
+    settings_->SetDoublePageWidePageSingle(false);  // the 64 x 48 animations side by side
+    settings_->SetPreviewAnimationAutoplay(false);
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterPreviewIn(window, album, 1);
+    QCOMPARE(Preview(window)->GetAnimations().size(), 2);
+    const auto* frame = window.findChild<QLabel*>(QStringLiteral("animationFrameLabel"));
+    QVERIFY(frame->isVisible());
+    QCOMPARE(frame->text(), QStringLiteral("1 / 5  1 / 5"));
+    QTest::keyClick(Preview(window), Qt::Key_P);
+    QVERIFY(Preview(window)->GetAnimation(0).IsPlaying());
+    QVERIFY(Preview(window)->GetAnimation(1).IsPlaying());
+    QTest::keyClick(Preview(window), Qt::Key_P);
+    QVERIFY(!Preview(window)->IsAnimationPlaying());
+    QTRY_VERIFY(Preview(window)->GetAnimation(0).GetReadyCount() > 1 &&
+                Preview(window)->GetAnimation(1).GetReadyCount() > 1);
+    const int first = Preview(window)->GetAnimation(0).GetFrameIndex();
+    const int second = Preview(window)->GetAnimation(1).GetFrameIndex();
+    Action(window, "actionAnimationSpeed7")->trigger();  // 2x
+    QCOMPARE(frame->text(),
+             QStringLiteral("%1 / 5  %2 / 5 (2\u00D7)").arg(first + 1).arg(second + 1));
+    QTest::keyClick(Preview(window), Qt::Key_Period);
+    QTRY_COMPARE(frame->text(), QStringLiteral("%1 / 5  %2 / 5 (2\u00D7)")
+                                    .arg((first + 1) % 5 + 1)
+                                    .arg((second + 1) % 5 + 1));
+    QCOMPARE(window.GetFileActions().GetPreviewPage()->name, QStringLiteral("002.gif"));
+    QCOMPARE(Preview(window)->GetAnimationFrameOf(window.GetFileActions().GetPreviewPage()->path),
+             (first + 1) % 5);
 }
 
 }  // namespace tsuzuku

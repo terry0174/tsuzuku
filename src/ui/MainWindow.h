@@ -276,6 +276,9 @@ private:
     // against the slider, unless they are turned off
     // (viewer.preview_mode.slider_thumbnails).
     void ShowSliderThumbnails(int position);
+    // The frame the file operations copy: of the animation of their page,
+    // as it is shown now.
+    void UpdatePreviewFrame();
     // The page slider's positions: a page each, or in the double page a
     // spread each, as paired when it was last set (docs/milestones/
     // M13-double-page.md, 頁面滑桿與跳頁時的縮圖). The first page of the

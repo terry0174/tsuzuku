@@ -16,6 +16,7 @@
 #include <optional>
 
 #include "core/AtLastPage.h"
+#include "core/DoublePageAnimation.h"
 #include "core/Interpolation.h"
 #include "core/KeyAction.h"
 #include "core/PageGeometry.h"
@@ -299,8 +300,16 @@ public:
     // Whether an animation too slow to decode does not play by itself, with
     // a notice (animation_too_slow).
     void SetAnimationStopWhenTooSlow(bool stop);
+    // How the double page's two animations play
+    // (viewer.preview_mode.animation_double_page): both at once unless set.
+    void SetAnimationDoublePage(DoublePageAnimation mode);
+    DoublePageAnimation GetAnimationDoublePage() const { return animation_double_page_; }
+    // The frame shown of the animation of the page at path; 0 when it is no
+    // animation shown (the frame the file operations copy).
+    int GetAnimationFrameOf(const VfsPath& path) const;
     // P, the period and the comma: play or pause, a frame on or back (a
-    // toast says which).
+    // toast says which). The double page's two animations together: paused
+    // while one plays.
     void ToggleAnimation();
     void NextAnimationFrame();
     void PreviousAnimationFrame();
@@ -511,14 +520,21 @@ private:
     // the page as shown, else stretched (and turned) until the next one is.
     void DrawFrame(QPainter& painter, const PreparedFrame& frame, const FrameTarget& target,
                    int slot) const;
-    // The animation of the page shown: played, with its frames from the
-    // page cache if kept; or stopped, its frames kept in the cache.
-    void OpenAnimation(std::optional<KeptFrames> kept);
+    // The animations of the pages shown: played, with their frames from the
+    // page cache if kept (by slot); or stopped, their frames kept in the
+    // cache.
+    void OpenAnimation(std::array<std::optional<KeptFrames>, PageLoader::kSlots> kept);
     void CloseAnimation();
+    // The frame on (forward) or back of each animation shown.
+    void StepAnimations(bool forward);
+    // The animation in slot does not play by itself: a notice says so, once
+    // for the double page's two.
+    void OnAnimationTooSlow(int slot, double needed_per_second, double decoded_per_second);
     // The view changed: its frames from now on for it.
     void UpdateAnimationTarget();
-    // The memory its frames may take: the page cache's limit less the pages
-    // kept (those not loaded yet as large as the page shown).
+    // The memory their frames may take: the page cache's limit less the pages
+    // kept (those not loaded yet as large as the page shown), the lower
+    // page's first; the other has what it leaves.
     void UpdateAnimationRoom();
     qint64 GetAnimationRoom() const;
     // What the frames of the animations take.
@@ -600,7 +616,8 @@ private:
     QActionGroup* animation_speeds_ = nullptr;
     QAction* autoplay_action_ = nullptr;
     QAction* loop_action_ = nullptr;
-    bool stepped_ = false;  // a frame stepped to: its number said once shown
+    // Frames stepped to, not shown yet: their numbers are said once they are.
+    int steps_awaited_ = 0;
     // The left button: where it was pressed (on the screen) and the scroll
     // then; whether it moved too far for a click, and drags the page.
     bool pressed_ = false;
@@ -631,8 +648,10 @@ private:
     bool animation_autoplay_ = true;
     bool animation_loop_ = true;
     double animation_speed_ = 1.0;
-    BufferingIndicator* indicator_ = nullptr;  // over the viewport, bottom left
-    QWidget* watched_window_ = nullptr;        // its state changes: minimized
+    DoublePageAnimation animation_double_page_ = DoublePageAnimation::PlayBoth;
+    std::array<bool, PageLoader::kSlots> too_slow_{};  // said not to play by itself
+    BufferingIndicator* indicator_ = nullptr;          // over the viewport, bottom left
+    QWidget* watched_window_ = nullptr;                // its state changes: minimized
     std::array<bool, PageLoader::kSlots> paused_minimized_{};
     bool overlay_visible_ = false;
     ThumbnailService* thumbnail_service_ = nullptr;
