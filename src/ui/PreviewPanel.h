@@ -546,6 +546,8 @@ private:
     qint64 GetAnimationRoom() const;
     // What the frames of the animations take.
     qint64 GetAnimationBytes() const;
+    // The debug overlay's lines of the page in slot.
+    DebugOverlay::Page GetOverlayPage(int slot) const;
     // The first slot with an animation open; 0 when none is.
     int GetFirstAnimationSlot() const;
     // The window minimized: the animation pauses, and plays on once restored.
@@ -677,6 +679,8 @@ private:
     VfsPath turn_path_;
     std::optional<double> turn_ms_;
     DebugOverlay::Source page_source_ = DebugOverlay::Source::Read;
+    // Of each page of the spread (the double page's two, M13).
+    std::array<DebugOverlay::Source, PageLoader::kSlots> slot_sources_{};
     // The double page (M13).
     bool double_page_ = false;
     PairingOptions pairing_options_;

@@ -361,6 +361,7 @@ private slots:
     void doublePageAnimations_inOrder_playedAndSteppedInTurn();
     void doublePageAnimations_inOrder_secondJudgedAtItsFirstTurn();
     void doublePageAnimations_modeChanged_theTwoShownPlayAsItSays();
+    void debugOverlay_doublePage_showsBothPagesAndTheSizesRead();
 
 private:
     // Lists folder and waits until it is.
@@ -3945,6 +3946,35 @@ void TestPreviewPanel::doublePageAnimations_modeChanged_theTwoShownPlayAsItSays(
     panel->SetAnimationDoublePage(DoublePageAnimation::PlayBoth);
     QVERIFY(first.IsPlaying());
     QVERIFY(second.IsPlaying());
+}
+
+void TestPreviewPanel::debugOverlay_doublePage_showsBothPagesAndTheSizesRead()
+{
+    // docs/milestones/M13-double-page.md: both pages, in their order, and
+    // how many sizes are known; the blank page has no lines.
+    QVERIFY(NavigateToDoubleFolder(QList<QSize>(5, QSize(30, 40))));
+    const auto panel = MakePanel(QSize(400, 300));
+    QVERIFY(panel);
+    panel->SetDoublePage(true);
+    panel->SetDebugOverlayVisible(true);
+    const auto* overlay = panel->findChild<DebugOverlay*>();
+    QVERIFY(ShowAndWait(*panel, DoublePagePath(1)));
+    QTRY_VERIFY(overlay->GetLines().contains(QStringLiteral("Sizes read 5 / 5")) &&
+                overlay->GetLines().value(4).startsWith(QStringLiteral("Turn ")) &&
+                !overlay->GetLines().value(4).contains(QStringLiteral("—")));
+    QStringList lines = overlay->GetLines();
+    QVERIFY2(lines.value(0).startsWith(DoublePageName(1)), qPrintable(lines.join(u'\n')));
+    QVERIFY2(lines.value(2).startsWith(DoublePageName(2)), qPrintable(lines.join(u'\n')));
+    QVERIFY2(lines.value(4).startsWith(QStringLiteral("Turn ")), qPrintable(lines.join(u'\n')));
+    QVERIFY2(lines.value(4).endsWith(QStringLiteral(" ms (read, read)")),
+             qPrintable(lines.join(u'\n')));
+
+    // A blank page before page 2: page 2 alone beside it.
+    panel->ToggleShift();
+    QTRY_VERIFY(panel->GetGeometry().IsSlotBlank(0));
+    QTRY_VERIFY(overlay->GetLines().value(0).startsWith(DoublePageName(1)));
+    lines = overlay->GetLines();
+    QVERIFY2(lines.value(2).startsWith(QStringLiteral("Turn ")), qPrintable(lines.join(u'\n')));
 }
 
 }  // namespace tsuzuku

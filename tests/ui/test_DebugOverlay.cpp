@@ -49,6 +49,9 @@ private slots:
     void setInfo_preloadOff_saysSo();
     void setInfo_caches_showWhatTheyUseOfTheirLimits();
     void setInfo_longerLine_growsToFitIt();
+    void setInfo_doublePage_bothPagesThenTheTurnWithWhereEachCameFrom();
+    void setInfo_doublePageAnimations_aLineForEachInTheOrderOfThePages();
+    void setInfo_sizesRead_sayHowManyOfThePages();
     void mouse_goesThroughToThePage();
 };
 
@@ -299,6 +302,73 @@ void TestDebugOverlay::setInfo_longerLine_growsToFitIt()
     font.setPointSizeF(font.pointSizeF() * 2);
     overlay.setFont(font);
     QVERIFY(overlay.height() > before.height());
+}
+
+void TestDebugOverlay::setInfo_doublePage_bothPagesThenTheTurnWithWhereEachCameFrom()
+{
+    // docs/milestones/M13-double-page.md: the double page's two, each with
+    // its lines, in their order; the turn of both, and where each came from.
+    DebugOverlay::Info info = PageInfo();
+    DebugOverlay::Page second;
+    second.name = QStringLiteral("0002.jpg");
+    second.image_size = QSize(1600, 2400);
+    second.format = QStringLiteral("JPEG");
+    second.decoder = QStringLiteral("libjpeg-turbo 3.2.1");
+    second.read_ms = 2.0;
+    second.decode_ms = 11.0;
+    second.scale_ms = 3.0;
+    second.scaled = true;
+    info.second = second;
+    info.second_source = DebugOverlay::Source::Cache;
+    DebugOverlay overlay;
+    overlay.SetInfo(info);
+    QCOMPARE(
+        overlay.GetLines(),
+        (QStringList{QStringLiteral("0001.jpg  1600 × 2400  JPEG · libjpeg-turbo 3.2.1"),
+                     QStringLiteral("Read 3.1 ms  Decode 12.4 ms  Scale 4.0 ms"),
+                     QStringLiteral("0002.jpg  1600 × 2400  JPEG · libjpeg-turbo 3.2.1"),
+                     QStringLiteral("Read 2.0 ms  Decode 11.0 ms  Scale 3.0 ms"),
+                     QStringLiteral("Turn 64 ms (read, cache)"), QStringLiteral("Preload off")}));
+}
+
+void TestDebugOverlay::setInfo_doublePageAnimations_aLineForEachInTheOrderOfThePages()
+{
+    DebugOverlay::Info info = PageInfo();
+    DebugOverlay::Animation first;
+    first.frame = 2;
+    first.frame_count = 24;
+    first.bytes = 2 * kMegabyte;
+    info.animation = first;
+    DebugOverlay::Page second;
+    second.name = QStringLiteral("0002.gif");
+    second.read_ms = 1.0;
+    DebugOverlay::Animation other;
+    other.frame = 9;
+    other.frame_count = 30;
+    other.keep_all = false;
+    other.bytes = 3 * kMegabyte;
+    second.animation = other;
+    info.second = second;
+    info.second_source = DebugOverlay::Source::Read;
+    DebugOverlay overlay;
+    overlay.SetInfo(info);
+    const QStringList lines = overlay.GetLines();
+    QCOMPARE(lines.value(4), QStringLiteral("Turn 64 ms (read, read)"));
+    QCOMPARE(lines.value(5), QStringLiteral("Animation 3 / 24  All kept 2.0 MB  Waits 0 (0 ms)"));
+    QCOMPARE(lines.value(6),
+             QStringLiteral("Animation 10 / 30  Decoded while playing 3.0 MB  Waits 0 (0 ms)"));
+}
+
+void TestDebugOverlay::setInfo_sizesRead_sayHowManyOfThePages()
+{
+    // The double page reads the sizes of all the pages (3.3-2): how many
+    // are known, before the pages around.
+    DebugOverlay::Info info = PageInfo();
+    info.sizes_read = DebugOverlay::SizesRead{120, 180};
+    DebugOverlay overlay;
+    overlay.SetInfo(info);
+    QCOMPARE(overlay.GetLines().value(3), QStringLiteral("Sizes read 120 / 180"));
+    QCOMPARE(overlay.GetLines().value(4), QStringLiteral("Preload off"));
 }
 
 void TestDebugOverlay::mouse_goesThroughToThePage()

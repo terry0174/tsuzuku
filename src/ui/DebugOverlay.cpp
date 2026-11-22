@@ -35,88 +35,111 @@ DebugOverlay::DebugOverlay(QWidget* parent) : QWidget(parent)
     setAttribute(Qt::WA_TranslucentBackground);
 }
 
+void DebugOverlay::AddPageLines(const Page& page)
+{
+    // 1. The page.
+    QString name = page.name;
+    if (!page.image_size.isEmpty()) {
+        name += kGap + tr("%1 × %2").arg(page.image_size.width()).arg(page.image_size.height());
+    }
+    if (!page.format.isEmpty()) {
+        name += kGap + page.format;
+        if (!page.decoder.isEmpty()) {
+            name += QStringLiteral(" · ") + page.decoder;
+        }
+    }
+    lines_ << name;
+
+    // 2. What loading it took, or why it failed.
+    if (!page.error.isEmpty()) {
+        lines_ << tr("Failed: %1").arg(page.error);
+        return;
+    }
+    const QString decode = page.decoded_size.isEmpty()
+                               ? tr("Decode %1 ms").arg(Milliseconds(page.decode_ms, 1))
+                               : tr("Decode at %1 × %2 %3 ms")
+                                     .arg(page.decoded_size.width())
+                                     .arg(page.decoded_size.height())
+                                     .arg(Milliseconds(page.decode_ms, 1));
+    QString scale = tr("Not scaled");
+    if (page.scaled && page.interpolation.isEmpty()) {
+        scale = tr("Scale %1 ms").arg(Milliseconds(page.scale_ms, 1));
+    } else if (page.scaled && page.scaled_part.isEmpty()) {
+        scale = tr("Scale (%1) %2 ms").arg(page.interpolation, Milliseconds(page.scale_ms, 1));
+    } else if (page.scaled) {
+        scale = tr("Scale (%1, %2 × %3) %4 ms")
+                    .arg(page.interpolation)
+                    .arg(page.scaled_part.width())
+                    .arg(page.scaled_part.height())
+                    .arg(Milliseconds(page.scale_ms, 1));
+    } else if (!page.interpolation.isEmpty()) {
+        scale = tr("Scaled as drawn (%1)").arg(page.interpolation);
+    }
+    lines_ << tr("Read %1 ms").arg(Milliseconds(page.read_ms, 1)) + kGap + decode + kGap + scale;
+}
+
+void DebugOverlay::AddAnimationLine(const Animation& animation)
+{
+    // The frame shown, how its frames are kept, the last frame's times, the
+    // waits for frames (docs/milestones/M12-animation.md, 效能).
+    const QString megabytes = QString::number(
+        static_cast<double>(animation.bytes) / static_cast<double>(qint64(1) << 20), 'f', 1);
+    QString line = tr("Animation %1 / %2").arg(animation.frame + 1).arg(animation.frame_count);
+    line += kGap + (animation.keep_all ? tr("All kept %1 MB").arg(megabytes)
+                                       : tr("Decoded while playing %1 MB").arg(megabytes));
+    if (animation.from_cache) {
+        line += kGap + tr("From the cache");
+    }
+    if (animation.decoded > 0) {
+        const QString decode = Milliseconds(animation.decode_ms, 1);
+        line += kGap +
+                (animation.frames_at_once > 1
+                     ? tr("Decode %1 ms (%2 at once)").arg(decode).arg(animation.frames_at_once)
+                     : tr("Decode %1 ms").arg(decode)) +
+                kGap + tr("Scale %1 ms").arg(Milliseconds(animation.scale_ms, 1));
+    }
+    line += kGap +
+            tr("Waits %1 (%2 ms)").arg(animation.waits).arg(Milliseconds(animation.waited_ms, 0));
+    lines_ << line;
+}
+
 void DebugOverlay::SetInfo(const Info& info)
 {
     lines_.clear();
     if (!info.name.isEmpty()) {
-        // 1. The page.
-        QString page = info.name;
-        if (!info.image_size.isEmpty()) {
-            page += kGap + tr("%1 × %2").arg(info.image_size.width()).arg(info.image_size.height());
-        }
-        if (!info.format.isEmpty()) {
-            page += kGap + info.format;
-            if (!info.decoder.isEmpty()) {
-                page += QStringLiteral(" · ") + info.decoder;
-            }
-        }
-        lines_ << page;
-
-        // 2. What loading it took, or why it failed.
-        if (!info.error.isEmpty()) {
-            lines_ << tr("Failed: %1").arg(info.error);
-        } else {
-            const QString decode = info.decoded_size.isEmpty()
-                                       ? tr("Decode %1 ms").arg(Milliseconds(info.decode_ms, 1))
-                                       : tr("Decode at %1 × %2 %3 ms")
-                                             .arg(info.decoded_size.width())
-                                             .arg(info.decoded_size.height())
-                                             .arg(Milliseconds(info.decode_ms, 1));
-            QString scale = tr("Not scaled");
-            if (info.scaled && info.interpolation.isEmpty()) {
-                scale = tr("Scale %1 ms").arg(Milliseconds(info.scale_ms, 1));
-            } else if (info.scaled && info.scaled_part.isEmpty()) {
-                scale =
-                    tr("Scale (%1) %2 ms").arg(info.interpolation, Milliseconds(info.scale_ms, 1));
-            } else if (info.scaled) {
-                scale = tr("Scale (%1, %2 × %3) %4 ms")
-                            .arg(info.interpolation)
-                            .arg(info.scaled_part.width())
-                            .arg(info.scaled_part.height())
-                            .arg(Milliseconds(info.scale_ms, 1));
-            } else if (!info.interpolation.isEmpty()) {
-                scale = tr("Scaled as drawn (%1)").arg(info.interpolation);
-            }
-            lines_ << tr("Read %1 ms").arg(Milliseconds(info.read_ms, 1)) + kGap + decode + kGap +
-                          scale;
+        // 1, 2. The page, or the double page's two in their order.
+        AddPageLines(info);
+        if (info.second) {
+            AddPageLines(*info.second);
         }
 
-        // 3. The turn to it.
+        // 3. The turn to it, and where each page came from.
+        const auto from = [](Source source) {
+            return source == Source::Cache ? tr("cache", "where a page came from")
+                                           : tr("read", "where a page came from");
+        };
         if (!info.turn_ms) {
             lines_ << tr("Turn —");
+        } else if (info.second && info.second_source) {
+            lines_ << tr("Turn %1 ms (%2, %3)", "the turn, and where each of two pages came from")
+                          .arg(Milliseconds(*info.turn_ms, 0), from(info.source),
+                               from(*info.second_source));
         } else if (info.source == Source::Cache) {
             lines_ << tr("Turn %1 ms (cache)").arg(Milliseconds(*info.turn_ms, 0));
         } else {
             lines_ << tr("Turn %1 ms (read)").arg(Milliseconds(*info.turn_ms, 0));
         }
-        // Its animation: the frame shown, how its frames are kept, the last
-        // frame's times, the waits for frames (docs/milestones/
-        // M12-animation.md, 效能).
+        // Their animations.
         if (info.animation) {
-            const Animation& animation = *info.animation;
-            const QString megabytes = QString::number(
-                static_cast<double>(animation.bytes) / static_cast<double>(qint64(1) << 20), 'f',
-                1);
-            QString line =
-                tr("Animation %1 / %2").arg(animation.frame + 1).arg(animation.frame_count);
-            line += kGap + (animation.keep_all ? tr("All kept %1 MB").arg(megabytes)
-                                               : tr("Decoded while playing %1 MB").arg(megabytes));
-            if (animation.from_cache) {
-                line += kGap + tr("From the cache");
-            }
-            if (animation.decoded > 0) {
-                const QString decode = Milliseconds(animation.decode_ms, 1);
-                line +=
-                    kGap +
-                    (animation.frames_at_once > 1
-                         ? tr("Decode %1 ms (%2 at once)").arg(decode).arg(animation.frames_at_once)
-                         : tr("Decode %1 ms").arg(decode)) +
-                    kGap + tr("Scale %1 ms").arg(Milliseconds(animation.scale_ms, 1));
-            }
-            line += kGap + tr("Waits %1 (%2 ms)")
-                               .arg(animation.waits)
-                               .arg(Milliseconds(animation.waited_ms, 0));
-            lines_ << line;
+            AddAnimationLine(*info.animation);
+        }
+        if (info.second && info.second->animation) {
+            AddAnimationLine(*info.second->animation);
+        }
+        // The double page: the sizes known of all the pages (3.3-2).
+        if (info.sizes_read) {
+            lines_
+                << tr("Sizes read %1 / %2").arg(info.sizes_read->read).arg(info.sizes_read->total);
         }
 
         // 4. The pages around it: those before the bar, the nearest last,

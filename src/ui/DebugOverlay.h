@@ -46,8 +46,9 @@ public:
         int waits = 0;           // times it waited for frames
         double waited_ms = 0.0;
     };
-    // What it shows. Nothing without a name.
-    struct Info {
+    // A page shown, and what loading it took: the double page shows two
+    // (docs/milestones/M13-double-page.md).
+    struct Page {
         QString name;      // of the file
         QSize image_size;  // upright; empty when it failed
         QString format;    // e.g. "JPEG"
@@ -68,11 +69,24 @@ public:
         // Of a page enlarged beyond the view, the size of its part scaled
         // (the part in view); empty when the whole page was.
         QSize scaled_part;
-        // From turning to the page to drawing it; unknown until it is drawn.
+        std::optional<Animation> animation;  // none for other pages
+    };
+    // The double page reads the sizes of all the pages: how many are known.
+    struct SizesRead {
+        int read = 0;
+        int total = 0;
+    };
+    // What it shows: the page, the first of the double page's two. Nothing
+    // without a name.
+    struct Info : Page {
+        std::optional<Page> second;  // the double page's other page
+        // From turning to the page (the pages) to drawing it; unknown until it
+        // is drawn. Where it came from; the other page's too.
         std::optional<double> turn_ms;
         Source source = Source::Read;
-        std::optional<Animation> animation;  // none for other pages
-        int preload_pages = 0;               // on each side; 0 when the pages are not preloaded
+        std::optional<Source> second_source;
+        std::optional<SizesRead> sizes_read;  // in the double page
+        int preload_pages = 0;                // on each side; 0 when the pages are not preloaded
         QList<PreloadSlot> preload;
         std::optional<CacheUsage> page_cache;
         std::optional<CacheUsage> thumbnail_cache;
@@ -92,6 +106,10 @@ protected:
     void paintEvent(QPaintEvent* event) override;
 
 private:
+    // The lines of page: its name, size and format; what loading it took, or
+    // why it failed.
+    void AddPageLines(const Page& page);
+    void AddAnimationLine(const Animation& animation);
     // Of fixed width, so that the numbers stay in place as they change; as
     // large as the interface's.
     QFont TextFont() const;

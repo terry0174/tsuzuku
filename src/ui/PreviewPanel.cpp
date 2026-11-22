@@ -869,6 +869,7 @@ void PreviewPanel::UpdateScanner()
 
 void PreviewPanel::OnShapesRead()
 {
+    UpdateDebugOverlay();  // how many sizes are known
     if (!UpdatePairing()) {
         return;
     }
@@ -1618,6 +1619,7 @@ void PreviewPanel::StartTurn()
     turn_path_ = VfsPath();  // the page loaded next
     turn_ms_.reset();
     page_source_ = DebugOverlay::Source::Read;
+    slot_sources_.fill(DebugOverlay::Source::Read);
 }
 
 void PreviewPanel::FinishTurn()
@@ -1636,47 +1638,40 @@ void PreviewPanel::FinishTurn()
     }
 }
 
-void PreviewPanel::UpdateDebugOverlay()
+DebugOverlay::Page PreviewPanel::GetOverlayPage(int slot) const
 {
-    if (!overlay_visible_) {
-        return;
-    }
-    DebugOverlay::Info info;
-    const Shown& shown = shown_[0];
+    DebugOverlay::Page info;
+    const Shown& shown = shown_[slot];
     const LoadedPage& page = shown.page;
-    if (!page.path.host.isEmpty()) {
-        info.name = page.path.GetName();
-        if (page.image) {
-            info.image_size = page.size;
-            info.format = FormatName(page.image->format);
-            info.decoder = page.image->decoder;
-            if (page.image->decoded_size.isValid() && page.image->decoded_size != page.size) {
-                info.decoded_size = page.image->decoded_size;
-            }
-        } else if (page.error) {
-            info.error = ReasonText(*page.error);
+    info.name = page.path.GetName();
+    if (page.image) {
+        info.image_size = page.size;
+        info.format = FormatName(page.image->format);
+        info.decoder = page.image->decoder;
+        if (page.image->decoded_size.isValid() && page.image->decoded_size != page.size) {
+            info.decoded_size = page.image->decoded_size;
         }
-        info.read_ms = page.read_ms;
-        info.decode_ms = page.decode_ms;
-        info.scale_ms = page.scale_ms;
-        info.scaled = IsScaledBeforehand(0);
-        // With what (docs/milestones/M11-interpolation.md, 效能): not at 100%.
-        const QSize size = geometry_.GetSlotScaledSize(0);
-        if (page.image && size != PageGeometry::Rotated(page.size, geometry_.GetRotation())) {
-            const Interpolation used =
-                Resampler::Resolve(interpolation_, geometry_.GetSlotScale(0) < 1.0);
-            info.interpolation = interpolation_ == Interpolation::Auto
-                                     ? tr("Auto: %1").arg(InterpolationName(used))
-                                     : InterpolationName(used);
-        }
-        if (info.scaled && !shown.scaled.isNull() &&
-            shown.scaled_part != QRect(QPoint(0, 0), shown.scaled_size)) {
-            info.scaled_part = shown.scaled_part.size();
-        }
-        info.turn_ms = turn_ms_;
-        info.source = page_source_;
+    } else if (page.error) {
+        info.error = ReasonText(*page.error);
     }
-    if (const AnimationPlayer& player = GetAnimation(); player.IsOpen()) {
+    info.read_ms = page.read_ms;
+    info.decode_ms = page.decode_ms;
+    info.scale_ms = page.scale_ms;
+    info.scaled = IsScaledBeforehand(slot);
+    // With what (docs/milestones/M11-interpolation.md, 效能): not at 100%.
+    const QSize size = geometry_.GetSlotScaledSize(slot);
+    if (page.image && size != PageGeometry::Rotated(page.size, geometry_.GetRotation())) {
+        const Interpolation used =
+            Resampler::Resolve(interpolation_, geometry_.GetSlotScale(slot) < 1.0);
+        info.interpolation = interpolation_ == Interpolation::Auto
+                                 ? tr("Auto: %1").arg(InterpolationName(used))
+                                 : InterpolationName(used);
+    }
+    if (info.scaled && !shown.scaled.isNull() &&
+        shown.scaled_part != QRect(QPoint(0, 0), shown.scaled_size)) {
+        info.scaled_part = shown.scaled_part.size();
+    }
+    if (const AnimationPlayer& player = *players_[slot]; player.IsOpen()) {
         DebugOverlay::Animation animation;
         animation.frame = player.GetFrameIndex();
         animation.frame_count = player.GetFrameCount();
@@ -1691,9 +1686,39 @@ void PreviewPanel::UpdateDebugOverlay()
         animation.waited_ms = player.GetWaitedMs();
         info.animation = animation;
     }
+    return info;
+}
+
+void PreviewPanel::UpdateDebugOverlay()
+{
+    if (!overlay_visible_) {
+        return;
+    }
+    DebugOverlay::Info info;
+    // The pages shown, in their order: the double page's blank page has no
+    // lines (docs/milestones/M13-double-page.md).
+    QList<int> slots_shown;
+    for (int slot = 0; slot < PageLoader::kSlots; ++slot) {
+        if (!shown_[slot].page.path.host.isEmpty()) {
+            slots_shown.append(slot);
+        }
+    }
+    if (!slots_shown.isEmpty()) {
+        static_cast<DebugOverlay::Page&>(info) = GetOverlayPage(slots_shown.first());
+        info.turn_ms = turn_ms_;
+        info.source = slot_sources_[slots_shown.first()];
+        if (slots_shown.size() == 2) {
+            info.second = GetOverlayPage(slots_shown.last());
+            info.second_source = slot_sources_[slots_shown.last()];
+        }
+    }
+    if (double_page_) {
+        info.sizes_read = DebugOverlay::SizesRead{scanner_.GetReadCount(), GetPageCount()};
+    }
     // The pages around: in the cache as they are shown now, failed, or to
-    // come.
+    // come; from the spread shown, before its first page and after its last.
     info.preload_pages = preload_pages_;
+    const Spread spread = GetSpreadOf(index_);
     for (const int index : std::as_const(preloaded_)) {
         const LoadedPage* cached = cache_.Peek(ImageCache::KeyFor(pages_.at(index)));
         DebugOverlay::PreloadState state = DebugOverlay::PreloadState::Loading;
@@ -1701,7 +1726,9 @@ void PreviewPanel::UpdateDebugOverlay()
             state = cached->error ? DebugOverlay::PreloadState::Failed
                                   : DebugOverlay::PreloadState::Cached;
         }
-        info.preload << DebugOverlay::PreloadSlot{index - index_, state};
+        const int offset =
+            index < spread.first_page ? index - spread.first_page : index - spread.GetLastPage();
+        info.preload << DebugOverlay::PreloadSlot{offset, state};
     }
     info.page_cache =
         DebugOverlay::CacheUsage{cache_.GetBytes(), cache_.GetMaxBytes(), cache_.GetCount()};
@@ -1871,6 +1898,7 @@ void PreviewPanel::Load()
         // Otherwise read; a page being preloaded already is waited for.
         if (const LoadedPage* cached = FindCached(page, slot, geometry, true)) {
             loader_.Deliver(*cached, geometry, slot);
+            slot_sources_[slot] = DebugOverlay::Source::Cache;
         } else {
             loader_.Load(pending_.paths[slot], geometry, slot);
             from_cache = false;
