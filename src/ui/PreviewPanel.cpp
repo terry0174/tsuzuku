@@ -1473,12 +1473,24 @@ void PreviewPanel::ShowPending()
     if (turn_pending_) {
         turn_page_shown_ = true;  // the turn is over once it is drawn
     }
+    // The page asked for before its folder was listed, listed meanwhile:
+    // shown alone, as the spread holding it when that is the page alone.
+    if (shown_spread_.first_page < 0 && index_ >= 0) {
+        const Spread listed = GetSpreadOf(index_);
+        if (listed.GetSlotCount() == 1 && listed.first_page == index_) {
+            shown_spread_ = listed;
+        }
+    }
     // Their sizes are known now: in the double page, paired again, and the
-    // spread now holding the page gone to loaded when it changed.
-    if (double_page_ && UpdatePairing() && index_ >= 0 && GetSpreadOf(index_) != shown_spread_) {
-        emit PageShown();
-        Load();
-        return;
+    // spread now holding the page gone to loaded when it is another (paired
+    // otherwise, or listed while the page loaded).
+    if (double_page_ && index_ >= 0) {
+        UpdatePairing();
+        if (GetSpreadOf(index_) != shown_spread_) {
+            emit PageShown();
+            Load();
+            return;
+        }
     }
     Preload();  // as many as fit, now that the size of a page is known
     emit PageShown();

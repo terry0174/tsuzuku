@@ -228,6 +228,7 @@ private slots:
     void doublePage_goToPage_pairedAgainMeanwhile_goesToThePageTyped();
     void doublePage_twoAnimations_statusBarShowsBothFramesAndPlaysBoth();
     void doublePage_settings_areAppliedAtOnce();
+    void doublePage_openedAtAPage_showsItsSpreadOnceListed();
     void animation_page_showsItsControlsInTheBars();
     void fullScreen_toggled_comesBackToTheWindowAsItWas();
     void fullScreen_escapeInThePreviewMode_leavesFullScreenFirst();
@@ -4663,6 +4664,29 @@ void TestMainWindow::doublePage_settings_areAppliedAtOnce()
     window.ApplySettings();
     QVERIFY(!Preview(window)->IsDoublePage());
     QCOMPARE(Preview(window)->GetSpreadPages(), QList<int>{0});
+}
+
+void TestMainWindow::doublePage_openedAtAPage_showsItsSpreadOnceListed()
+{
+    // Opened at a page (the command line, a file dropped): shown alone until
+    // its folder is listed, then the spread holding it, both pages.
+    const QString album = Data(QStringLiteral("雙頁動畫"));
+    CreateUprightImages(album, {QStringLiteral("001.png")});
+    for (const QString& name : {QStringLiteral("002.gif"), QStringLiteral("003.gif")}) {
+        QVERIFY(
+            QFile::copy(TestImagePath(QStringLiteral("qt/animation.gif")), album + u'/' + name));
+    }
+    settings_->SetDoublePage(true);
+    settings_->SetDoublePageWidePageSingle(false);
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    window.show();
+    window.OpenPaths({album + QStringLiteral("/002.gif")});
+    QVERIFY(window.IsPreviewMode());
+    QTRY_COMPARE(Preview(window)->GetSpreadPages(), (QList<int>{1, 2}));
+    QTRY_COMPARE_WITH_TIMEOUT(Preview(window)->GetGeometry().GetSlotCount(), 2, 5000);
+    QCOMPARE(Preview(window)->GetPage(1).path.GetName(), QStringLiteral("003.gif"));
+    QCOMPARE(Preview(window)->GetAnimations().size(), 2);
 }
 
 }  // namespace tsuzuku
