@@ -374,6 +374,7 @@ private slots:
     void doublePage_shiftAfterWithTheBlankBeforeTheNextPage_notAvailable();
     void doublePage_coverAndWidePageActions_toggleTheRules();
     void animationAutoplayAndLoopActions_keysCanBeSet();
+    void animationAutoplayAndLoopActions_triggered_sayWhetherOn();
 
 private:
     // Lists folder and waits until it is.
@@ -4332,6 +4333,35 @@ void TestPreviewPanel::animationAutoplayAndLoopActions_keysCanBeSet()
     autoplay->trigger();
     QVERIFY(!panel->GetAnimationAutoplay());
     QCOMPARE(saved.count(), 1);
+}
+
+void TestPreviewPanel::animationAutoplayAndLoopActions_triggered_sayWhetherOn()
+{
+    // Code review: as for C, W and the speeds, a notice says what autoplay
+    // and loop are now; their keys work on pages with no buttons for them.
+    // Set from the settings, nothing is said.
+    QVERIFY(NavigateAndWait(kAnimations));
+    const auto panel = MakePanel(QSize(64, 48));
+    QVERIFY(panel);
+    KeyboardShortcutManager shortcuts;
+    panel->SetShortcuts(shortcuts);
+    QSignalSpy notices(panel.get(), &PreviewPanel::NoticeShown);
+    panel->SetAnimationAutoplay(true);
+    panel->SetAnimationLoop(true);
+    QCOMPARE(notices.count(), 0);
+
+    const auto said = [&notices] {
+        return notices.isEmpty() ? QString() : notices.last().first().toString();
+    };
+    panel->GetAnimationAutoplayAction()->trigger();
+    QCOMPARE(said(), QStringLiteral("Autoplay: off"));
+    panel->GetAnimationAutoplayAction()->trigger();
+    QCOMPARE(said(), QStringLiteral("Autoplay: on"));
+    panel->GetAnimationLoopAction()->trigger();
+    QCOMPARE(said(), QStringLiteral("Loop: off"));
+    panel->GetAnimationLoopAction()->trigger();
+    QCOMPARE(said(), QStringLiteral("Loop: on"));
+    QCOMPARE(notices.count(), 4);
 }
 
 }  // namespace tsuzuku

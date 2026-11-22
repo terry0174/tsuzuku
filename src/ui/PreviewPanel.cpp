@@ -297,9 +297,12 @@ void PreviewPanel::SetShortcuts(KeyboardShortcutManager& shortcuts)
         connect(action, &QAction::triggered, this, [this, speed] { ChooseAnimationSpeed(speed); });
     }
     // With keys of their own, none unless set (M13-03); named as before, with
-    // the icons of their toolbar buttons (menus have none).
+    // the icons of their toolbar buttons (menus have none). Chosen, a notice
+    // says what they are now, as for C and W: the keys work on pages without
+    // the buttons too.
     autoplay_action_ = make(KeyAction::ToggleAnimationAutoplay, [this](bool checked) {
         SetAnimationAutoplay(checked);
+        ShowNotice(checked ? tr("Autoplay: on") : tr("Autoplay: off"), false);
         emit AnimationSettingsChanged();
     });
     autoplay_action_->setObjectName(QStringLiteral("actionAnimationAutoplay"));
@@ -307,6 +310,7 @@ void PreviewPanel::SetShortcuts(KeyboardShortcutManager& shortcuts)
     autoplay_action_->setIcon(ThemedIcon(QStringLiteral("autoplay")));
     loop_action_ = make(KeyAction::ToggleAnimationLoop, [this](bool checked) {
         SetAnimationLoop(checked);
+        ShowNotice(checked ? tr("Loop: on") : tr("Loop: off"), false);
         emit AnimationSettingsChanged();
     });
     loop_action_->setObjectName(QStringLiteral("actionAnimationLoop"));
