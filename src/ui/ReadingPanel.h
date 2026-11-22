@@ -173,6 +173,13 @@ public:
     // Whether the band of a page enlarged in bands (ReadingLoader) is scaled
     // and kept for the view.
     bool HasBand(int page, int band) const;
+    // Between ShowPage() and Clear(): whether the location (or a folder gone
+    // to) is being listed, or a page in view is not loaded yet.
+    bool IsLoading() const;
+    // Refreshed: everything is read again, the pages kept in the cache too
+    // (the files may have changed), and the failures are reported again (the
+    // error list was cleared).
+    void Reload();
 
 signals:
     // Esc: back to the thumbnails (out of full screen first).
@@ -193,6 +200,9 @@ signals:
     void WidthPercentChanged();
     // The location listed has no images.
     void NoPages();
+    // The pages in view arrived (loaded, or failed) after they were being
+    // loaded (IsLoading()): what opening the reading mode waits for.
+    void PagesShown();
     // A page that failed came in view: once for each visit of its location
     // (the error list is cleared when it is left).
     void PageFailed(const tsuzuku::LoadError& error);
@@ -244,6 +254,8 @@ private:
     bool IsGliding() const { return scroll_timer_.isActive(); }
     // The page width's menu checked as the column is.
     void UpdateWidthActions();
+    // PagesShown() once the loading is over.
+    void CheckLoading();
     int IndexOf(const VfsPath& path) const;
     // Glides to target (or goes at once, smooth scrolling off), within the
     // column; from further than two views, most of the way at once. Whether
@@ -347,6 +359,7 @@ private:
     bool opening_folder_ = false;               // a folder gone to: at its first page once listed
     QTimer loading_delay_;                      // "Loading…" when finding it takes long
     bool loading_shown_ = false;
+    bool loading_ = false;  // IsLoading() as last checked
     int current_ = -1;
     QHash<int, LoadedPage> loaded_;  // the pages in view and around them
     // The bands scaled of a page enlarged in bands, shown at size with

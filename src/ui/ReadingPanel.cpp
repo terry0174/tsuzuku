@@ -165,6 +165,7 @@ void ReadingPanel::ShowPage(const VfsPath& path)
     const int index = IndexOf(path);
     if (index < 0) {
         wanted_ = path;  // once listed
+        CheckLoading();
         return;
     }
     wanted_ = VfsPath();
@@ -178,6 +179,7 @@ void ReadingPanel::Clear()
 {
     active_ = false;
     wanted_ = VfsPath();
+    loading_ = false;
     StopScrolling();
     if (opening_folder_) {
         navigator_.CancelFolderSearch();  // not to go there in another mode
@@ -419,6 +421,34 @@ bool ReadingPanel::HasBand(int page, int band) const
 {
     const auto it = bands_.constFind(page);
     return it != bands_.cend() && it->images.contains(band);
+}
+
+bool ReadingPanel::IsLoading() const
+{
+    if (!active_) {
+        return false;
+    }
+    if (!wanted_.host.isEmpty() || opening_folder_ || navigator_.IsListing()) {
+        return true;
+    }
+    const auto [first, last] = layout_.GetPagesBetween(scroll_, scroll_ + GetViewHeight());
+    for (int page = first; first >= 0 && page <= last; ++page) {
+        if (!loaded_.contains(page)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void ReadingPanel::Reload()
+{
+    reported_.clear();
+    loader_.Cancel();
+    cache_->Clear();
+    loaded_.clear();
+    bands_.clear();
+    UpdateErrorViews();
+    UpdateView();
 }
 
 void ReadingPanel::keyPressEvent(QKeyEvent* event)
@@ -666,6 +696,7 @@ void ReadingPanel::OnPageLoaded(int page, const LoadedPage& loaded)
     ScaleBandsAround();  // enlarged in bands: those near the view
     UpdateErrorViews();
     viewport()->update();
+    CheckLoading();
 }
 
 void ReadingPanel::OnBandScaled(int page, int band, QSize size, const QImage& image)
@@ -779,6 +810,17 @@ void ReadingPanel::UpdateWidthActions()
     } else if (QAction* current = width_actions_->checkedAction()) {
         current->setChecked(false);  // a width between them
     }
+}
+
+void ReadingPanel::CheckLoading()
+{
+    const bool loading = IsLoading();
+    if (loading_ && !loading) {
+        loading_ = false;
+        emit PagesShown();
+        return;
+    }
+    loading_ = loading;
 }
 
 void ReadingPanel::EndLoadingNotice()
@@ -983,6 +1025,7 @@ void ReadingPanel::UpdateView()
         emit CurrentPageChanged();
     }
     emit ViewChanged();
+    CheckLoading();
 }
 
 void ReadingPanel::LoadPagesAround()

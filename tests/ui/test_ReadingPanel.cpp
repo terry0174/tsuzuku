@@ -161,6 +161,8 @@ private slots:
     void shortcuts_keysForTheWindow_askIt();
     void shortcuts_nextFolderKey_shownInTheEndBlock();
     void widthActions_checkedAsTheWidth_chooseIt();
+    void isLoading_untilThePagesInViewArrive_thenPagesShown();
+    void reload_readsAgainAndReportsTheFailuresAgain();
 
 private:
     // Navigates to folder and waits until it is listed.
@@ -1180,6 +1182,47 @@ void TestReadingPanel::widthActions_checkedAsTheWidth_chooseIt()
     QCOMPARE(panel->GetWidthPercent(), 60);
     QVERIFY(widths.at(4)->isChecked());
     QCOMPARE(changed.count(), 1);
+}
+
+void TestReadingPanel::isLoading_untilThePagesInViewArrive_thenPagesShown()
+{
+    // While the location is listed and until the pages in view arrive
+    // (loaded, or failed): what opening the reading mode waits for
+    // (--screenshot).
+    const auto panel = MakePanel(QSize(100, 120));
+    QVERIFY(panel);
+    QVERIFY(!panel->IsLoading());  // nothing asked for
+    QSignalSpy shown(panel.get(), &ReadingPanel::PagesShown);
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    navigator_->Navigate(VfsPath{kBook, QString()});
+    panel->ShowPage(PagePath(1));
+    QVERIFY(panel->IsLoading());  // not listed yet
+    QVERIFY(ready.wait(kTimeoutMs));
+    QTRY_VERIFY_WITH_TIMEOUT(!shown.isEmpty(), kTimeoutMs);
+    QVERIFY(!panel->IsLoading());
+    QVERIFY(panel->GetLoadedPage(panel->GetCurrentPage()) != nullptr);
+    panel->Clear();
+    QVERIFY(!panel->IsLoading());
+}
+
+void TestReadingPanel::reload_readsAgainAndReportsTheFailuresAgain()
+{
+    // Refreshed (F5): the files may have changed, and the error list was
+    // cleared.
+    QVERIFY(NavigateAndWait());
+    const auto cache = std::make_shared<ImageCache>();
+    const auto panel = MakePanel(QSize(100, 400), cache);
+    QVERIFY(panel);
+    QSignalSpy failed(panel.get(), &ReadingPanel::PageFailed);
+    QVERIFY(ShowAndSettle(*panel, 3));
+    QTRY_COMPARE_WITH_TIMEOUT(failed.count(), 1, kTimeoutMs);
+    const ImageCache::Key key = ImageCache::KeyFor(panel->GetPages().at(3));
+    QVERIFY(cache->Contains(key));
+    panel->Reload();
+    QVERIFY(!cache->Contains(key));
+    QVERIFY(panel->IsLoading());
+    QTRY_COMPARE_WITH_TIMEOUT(failed.count(), 2, kTimeoutMs);
+    QTRY_VERIFY_WITH_TIMEOUT(cache->Contains(key), kTimeoutMs);
 }
 
 }  // namespace tsuzuku
