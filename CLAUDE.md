@@ -36,6 +36,7 @@ Tsuzuku：以 C++20 與 Qt 6（Widgets）重製 MangaMeeyaCE 的漫畫閱讀器�
 - **負責人可能開著 `build/dev/tsuzuku.exe`**：不要關閉它。這時連結 `tsuzuku.exe` 會失敗（LNK1168），改以 `cmd //c "scripts\build.cmd build dev -- -k 0"` 建置其他目標，再直接執行 ctest（見 BUILD.md 的「Windows」）
 - **截圖檢查畫面**：`build/dev/tsuzuku.exe --screenshot <檔案.png>`，再用 Read 看圖。視窗只在記憶體中繪製，不會出現在桌面；程式照常寫入設定與記錄檔（標準位置）。不要用 `QT_QPA_PLATFORM=offscreen`，那樣找不到字型，文字會變成方框
 - **只開一個視窗**：不加 `--screenshot`（或 `--help`、`--version`）執行 `tsuzuku.exe` 時，負責人開著程式的話，路徑會交給負責人的視窗。要實際執行程式確認時，用暫存資料夾中的可攜版複本（有 `portable.ini`，資料位置不同）；複本沒有 offscreen 外掛，要以 offscreen 執行時指定 `QT_QPA_PLATFORM_PLUGIN_PATH=C:/Qt/6.12.0/msvc2022_64/plugins/platforms`，否則 Qt 的錯誤對話框會出現在負責人的桌面
+- **直接執行測試執行檔**（例如只跑一個測試函式）：從 repo 的根目錄執行，指定 `QT_QPA_PLATFORM=offscreen` 與 `QT_QPA_PLATFORM_PLUGIN_PATH=C:/Qt/6.12.0/msvc2022_64/plugins/platforms`，並設逾時。在 `build/dev` 資料夾中執行時，會載入那裡為程式部署的 Qt DLL，找不到 offscreen 外掛，Debug 的錯誤對話框出現在負責人的桌面、測試停住（第三階段的回顧，M13）
 - **與系統整合的功能**（輸入法、焦點、當機處理等）：offscreen 或不取得焦點的視窗不會載入輸入法等模組（M10-02），要以真正的環境確認；不在負責人的桌面開視窗時，以小程式重現（例如以 `ITfThreadMgr::Activate()` 載入輸入法）
 - 第一次 configure 時，vcpkg 會編譯相依套件（約 15 分鐘），之後使用快取
 
