@@ -393,8 +393,13 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     connect(reading_, &ReadingPanel::CurrentPageChanged, this, [this] {
         UpdatePreviewStatus();
         RecordPage();
+        info_page_.reset();  // the page at the middle again (M13-04's rule)
         UpdateImageInfo();
         UpdateLocationField();
+    });
+    connect(reading_, &ReadingPanel::ContextMenuRequested, this, [this](const QPoint& global_pos) {
+        const std::unique_ptr<QMenu> menu(CreateReadingContextMenu(global_pos));
+        menu->exec(global_pos);
     });
     // The page width chosen there is the setting from then on (待確認問題 13).
     connect(reading_, &ReadingPanel::WidthPercentChanged, this, [this] {
@@ -2112,6 +2117,15 @@ std::optional<VfsNode> MainWindow::GetCurrentImage() const
 
 std::optional<VfsNode> MainWindow::GetInfoImage() const
 {
+    // In the reading mode, until the page at the middle of the view is
+    // another.
+    if (IsReadingMode() && info_page_) {
+        for (const VfsNode& page : reading_->GetPages()) {
+            if (page.path == *info_page_) {
+                return page;
+            }
+        }
+    }
     if (IsPreviewMode() && info_page_) {
         const QList<VfsNode>& pages = preview_->GetPages();
         for (const int page : preview_->GetSpreadPages()) {
@@ -2132,8 +2146,8 @@ void MainWindow::ShowImageInfo()
     // From the context menu over a page beside another: that page, also
     // once the menu is closed (M13-04).
     info_page_.reset();
-    if (context_page_ && *context_page_ < preview_->GetPageCount()) {
-        info_page_ = preview_->GetPages().at(*context_page_).path;
+    if (context_page_ && *context_page_ < GetViewerPages().size()) {
+        info_page_ = GetViewerPages().at(*context_page_).path;
     }
     image_info_->SetImage(GetInfoImage());
     image_info_->show();
@@ -2381,6 +2395,48 @@ QMenu* MainWindow::CreatePreviewContextMenu(std::optional<QPoint> global_pos)
         // docs/milestones/M12-animation.md, 介面 (M7's decision).
         menu->addAction(preview_->GetAction(KeyAction::ToggleAnimation));
     }
+    menu->addSeparator();
+    menu->addAction(file_actions_->GetAction(KeyAction::ShowInExplorer));
+    menu->addAction(file_actions_->GetAction(KeyAction::CopyImage));
+    menu->addAction(image_info_action_);
+    menu->addSeparator();
+    menu->addAction(file_actions_->GetAction(KeyAction::MoveToTrash));
+    return menu;
+}
+
+QMenu* MainWindow::CreateReadingContextMenu(std::optional<QPoint> global_pos)
+{
+    auto* menu = new QMenu(this);
+    // Over a page, the file operations are of that page while the menu is
+    // open, and the image information opened from it (docs/milestones/
+    // M14-reading-mode.md, 檔案操作); beside the column, of the page at the
+    // middle of the view.
+    if (global_pos) {
+        const int page = reading_->GetPageAt(reading_->viewport()->mapFromGlobal(*global_pos));
+        if (page >= 0) {
+            context_page_ = page;
+            file_actions_->SetPreviewPage(reading_->GetPages().at(page));
+            // Not once the window is being destroyed (the views first).
+            connect(menu, &QObject::destroyed, this, [this, reading = QPointer(reading_)] {
+                if (reading.isNull()) {
+                    return;
+                }
+                context_page_.reset();
+                UpdatePreviewStatus();  // back on the page at the middle
+            });
+        }
+    }
+    // 圖 4. The preview mode with its key, unchecked (the menu's own).
+    QAction* to_preview =
+        menu->addAction(preview_mode_->text() + u'\t' +
+                            preview_mode_->shortcut().toString(QKeySequence::NativeText),
+                        this, [this] {
+                            SwitchToPreview();
+                            UpdateModeWidgets();
+                        });
+    to_preview->setObjectName(QStringLiteral("actionToPreviewMode"));
+    menu->addAction(back_to_thumbnails_);
+    menu->addAction(full_screen_);
     menu->addSeparator();
     menu->addAction(file_actions_->GetAction(KeyAction::ShowInExplorer));
     menu->addAction(file_actions_->GetAction(KeyAction::CopyImage));

@@ -3,6 +3,7 @@
 #include <QAction>
 #include <QActionGroup>
 #include <QApplication>
+#include <QContextMenuEvent>
 #include <QEvent>
 #include <QFont>
 #include <QFontMetricsF>
@@ -440,6 +441,17 @@ bool ReadingPanel::IsLoading() const
     return false;
 }
 
+int ReadingPanel::GetPageAt(const QPoint& pos) const
+{
+    const auto [first, last] = layout_.GetPagesBetween(scroll_, scroll_ + GetViewHeight());
+    for (int page = first; first >= 0 && page <= last; ++page) {
+        if (GetPageRect(page).contains(QPointF(pos))) {
+            return page;
+        }
+    }
+    return -1;
+}
+
 void ReadingPanel::Reload()
 {
     reported_.clear();
@@ -449,6 +461,15 @@ void ReadingPanel::Reload()
     bands_.clear();
     UpdateErrorViews();
     UpdateView();
+}
+
+void ReadingPanel::contextMenuEvent(QContextMenuEvent* event)
+{
+    // From the keyboard (the menu key, Shift+F10): in the middle of the view.
+    emit ContextMenuRequested(event->reason() == QContextMenuEvent::Keyboard
+                                  ? viewport()->mapToGlobal(viewport()->rect().center())
+                                  : event->globalPos());
+    event->accept();
 }
 
 void ReadingPanel::keyPressEvent(QKeyEvent* event)

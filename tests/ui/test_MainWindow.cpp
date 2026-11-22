@@ -327,6 +327,7 @@ private slots:
     void readingMode_failedPageSeenInBothModes_isReportedOnce();
     void readingMode_menus_showItsItemsOnly();
     void readingMode_toolBar_hasThePageWidth();
+    void readingMode_contextMenu_onThePageClicked();
 #ifdef Q_OS_WIN
     void crashHandler_replacedAsTheWindowGetsTheFocus_isPutBack();
 #endif
@@ -5271,6 +5272,63 @@ void TestMainWindow::readingMode_toolBar_hasThePageWidth()
     QTest::keyClick(Reading(window), Qt::Key_2);  // the thumbnails, then the preview mode
     EnterPreviewIn(window, album, 0);
     QVERIFY(!ShownToolBarItems(window).contains(QStringLiteral("pageWidthButton")));
+}
+
+void TestMainWindow::readingMode_contextMenu_onThePageClicked()
+{
+    // 圖 4: the file operations and the image information on the page
+    // clicked while it is open; the keys' on the page at the middle of the
+    // view. The image information stays on the page clicked until the page
+    // at the middle is another.
+    const QString album = Data(QStringLiteral("條漫"));
+    CreateImages(album,
+                 {QStringLiteral("001.png"), QStringLiteral("002.png"), QStringLiteral("003.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterReadingIn(window, album, 0);
+    ReadingPanel* reading = Reading(window);
+    reading->SetScroll(300);  // the bottom of 001.png, the top of 002.png below it
+    QCOMPARE(reading->GetCurrentPage(), 0);
+    QCOMPARE(window.GetFileActions().GetPreviewPage()->name, QStringLiteral("001.png"));
+    QWidget* view = reading->viewport();
+    const QPoint below = view->mapToGlobal(QPoint(view->width() / 2, view->height() - 20));
+    QAction* image_info = Action(window, "action_global_show_image_info");
+    const auto name_shown = [&window](const QString& name) {
+        auto* dialog = window.findChild<ImageInfoDialog*>();
+        return dialog != nullptr && !dialog->IsLoading() &&
+               dialog->GetText().startsWith(QStringLiteral("Name: %1\n").arg(name));
+    };
+    {
+        const std::unique_ptr<QMenu> menu(window.CreateReadingContextMenu(below));
+        QCOMPARE(ShownItems(menu.get()),
+                 (QStringList{"actionToPreviewMode", "actionBackToThumbnails",
+                              "action_global_toggle_fullscreen", "action_global_show_in_explorer",
+                              "action_global_copy_image", "action_global_show_image_info",
+                              "action_global_move_to_trash"}));
+        QCOMPARE(window.GetFileActions().GetPreviewPage()->name, QStringLiteral("002.png"));
+        image_info->trigger();
+    }
+    QCOMPARE(window.GetFileActions().GetPreviewPage()->name, QStringLiteral("001.png"));
+    QTRY_VERIFY(name_shown(QStringLiteral("002.png")));
+    reading->SetScroll(320);  // the same page at the middle
+    QVERIFY(name_shown(QStringLiteral("002.png")));
+    reading->GoToPage(2);
+    QTRY_VERIFY(name_shown(QStringLiteral("003.png")));
+
+    // Beside the column (narrower than the view), the page at the middle.
+    reading->SetWidthPercent(50);
+    const QPoint beside = view->mapToGlobal(QPoint(10, view->height() / 2));
+    {
+        const std::unique_ptr<QMenu> menu(window.CreateReadingContextMenu(beside));
+        QCOMPARE(window.GetFileActions().GetPreviewPage()->name, QStringLiteral("003.png"));
+    }
+    // Its preview mode: the page at the middle.
+    {
+        const std::unique_ptr<QMenu> menu(window.CreateReadingContextMenu(below));
+        Action(window, "actionToPreviewMode")->trigger();
+    }
+    QVERIFY(window.IsPreviewMode());
+    QCOMPARE(Preview(window)->GetPagePath().GetName(), QStringLiteral("003.png"));
 }
 
 }  // namespace tsuzuku

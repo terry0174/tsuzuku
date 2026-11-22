@@ -1,6 +1,7 @@
 #include <QApplication>
 #include <QBuffer>
 #include <QColor>
+#include <QContextMenuEvent>
 #include <QCoreApplication>
 #include <QImage>
 #include <QLabel>
@@ -163,6 +164,8 @@ private slots:
     void widthActions_checkedAsTheWidth_chooseIt();
     void isLoading_untilThePagesInViewArrive_thenPagesShown();
     void reload_readsAgainAndReportsTheFailuresAgain();
+    void getPageAt_theColumnsPages_noneBeside();
+    void contextMenu_asked_whereItWasAsked();
 
 private:
     // Navigates to folder and waits until it is listed.
@@ -1223,6 +1226,42 @@ void TestReadingPanel::reload_readsAgainAndReportsTheFailuresAgain()
     QVERIFY(panel->IsLoading());
     QTRY_COMPARE_WITH_TIMEOUT(failed.count(), 2, kTimeoutMs);
     QTRY_VERIFY_WITH_TIMEOUT(cache->Contains(key), kTimeoutMs);
+}
+
+void TestReadingPanel::getPageAt_theColumnsPages_noneBeside()
+{
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(200, 400));
+    QVERIFY(panel);
+    panel->SetWidthPercent(50);  // a column 100 wide in the middle: pages 150 high
+    QVERIFY(ShowAndSettle(*panel, 0));
+    QCOMPARE(panel->GetPageAt(QPoint(100, 10)), 0);
+    QCOMPARE(panel->GetPageAt(QPoint(100, 160)), 1);
+    QCOMPARE(panel->GetPageAt(QPoint(20, 10)), -1);  // beside the column
+    // At the bottom: the last page, then the end block.
+    panel->SetScroll(panel->GetLayout().GetMaxScroll());
+    const int end = panel->GetLayout().GetOptions().end_height;  // physical: 1 per logical here
+    QCOMPARE(panel->GetPageAt(QPoint(100, 400 - end - 1)), 5);
+    QCOMPARE(panel->GetPageAt(QPoint(100, 400 - end + 1)), -1);
+}
+
+void TestReadingPanel::contextMenu_asked_whereItWasAsked()
+{
+    // The window makes it; from the keyboard, in the middle of the view.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 400));
+    QVERIFY(panel);
+    QVERIFY(ShowAndSettle(*panel, 0));
+    QSignalSpy asked(panel.get(), &ReadingPanel::ContextMenuRequested);
+    QWidget* viewport = panel->viewport();
+    const QPoint at(30, 40);
+    QContextMenuEvent mouse(QContextMenuEvent::Mouse, at, viewport->mapToGlobal(at));
+    QApplication::sendEvent(viewport, &mouse);
+    QContextMenuEvent keyboard(QContextMenuEvent::Keyboard, QPoint(), QPoint());
+    QApplication::sendEvent(viewport, &keyboard);
+    QCOMPARE(asked.count(), 2);
+    QCOMPARE(asked.at(0).first().toPoint(), viewport->mapToGlobal(at));
+    QCOMPARE(asked.at(1).first().toPoint(), viewport->mapToGlobal(viewport->rect().center()));
 }
 
 }  // namespace tsuzuku

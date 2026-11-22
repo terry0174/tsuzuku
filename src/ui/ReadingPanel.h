@@ -176,6 +176,9 @@ public:
     // Between ShowPage() and Clear(): whether the location (or a folder gone
     // to) is being listed, or a page in view is not loaded yet.
     bool IsLoading() const;
+    // The page at pos of the viewport; -1 beside the column, between pages
+    // and on the end block.
+    int GetPageAt(const QPoint& pos) const;
     // Refreshed: everything is read again, the pages kept in the cache too
     // (the files may have changed), and the failures are reported again (the
     // error list was cleared).
@@ -203,6 +206,8 @@ signals:
     // The pages in view arrived (loaded, or failed) after they were being
     // loaded (IsLoading()): what opening the reading mode waits for.
     void PagesShown();
+    // The window's context menu, at global_pos.
+    void ContextMenuRequested(const QPoint& global_pos);
     // A page that failed came in view: once for each visit of its location
     // (the error list is cleared when it is left).
     void PageFailed(const tsuzuku::LoadError& error);
@@ -213,6 +218,7 @@ signals:
     void NoticeEnded(const QString& text);
 
 protected:
+    void contextMenuEvent(QContextMenuEvent* event) override;
     void keyPressEvent(QKeyEvent* event) override;
     // Dragging the view with the left button scrolls it (a hand): the column
     // follows the mouse, and stops when let go.

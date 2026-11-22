@@ -119,6 +119,11 @@ public:
     // another (M13), its file operations and the image information are of
     // that page while it is open.
     QMenu* CreatePreviewContextMenu(std::optional<QPoint> global_pos = std::nullopt);
+    // The context menu of the reading mode (docs/milestones/
+    // M14-reading-mode.md, 圖 4). The caller owns it. Opened at global_pos
+    // over a page, its file operations and the image information are of
+    // that page while it is open.
+    QMenu* CreateReadingContextMenu(std::optional<QPoint> global_pos = std::nullopt);
 
     // Applies the settings as they are now (the settings dialog changed
     // them): what changed is applied at once, and they are saved shortly.
