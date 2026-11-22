@@ -188,6 +188,7 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     reading_ = new ReadingPanel(navigator_, image_loader_, *scheduler_, preview_->GetSharedCache(),
                                 views_);
     reading_->SetShortcuts(shortcuts_);
+    reading_->SetDebugOverlayVisible(settings_.GetShowDebugOverlay());
     views_->addWidget(reading_);
     ApplyReadingSettings();
     // What is chosen in the preview mode is the setting from then on: the
@@ -865,6 +866,7 @@ void MainWindow::CreateActions()
     debug_overlay_->setChecked(settings_.GetShowDebugOverlay());
     connect(debug_overlay_, &QAction::toggled, this, [this](bool show) {
         preview_->SetDebugOverlayVisible(show);
+        reading_->SetDebugOverlayVisible(show);  // M14
         settings_.SetShowDebugOverlay(show);
         ScheduleSave();
     });

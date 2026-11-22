@@ -23,6 +23,7 @@
 #include "image/PageLoader.h"
 #include "image/PageSizeScanner.h"
 #include "image/ReadingLoader.h"
+#include "ui/DebugOverlay.h"
 #include "vfs/Vfs.h"
 #include "vfs/VfsNode.h"
 #include "vfs/VfsPath.h"
@@ -179,6 +180,13 @@ public:
     // The page at pos of the viewport; -1 beside the column, between pages
     // and on the end block.
     int GetPageAt(const QPoint& pos) const;
+    // The debug overlay (F12; docs/milestones/M14-reading-mode.md, 測試的做法):
+    // over the top left of the view, its lines a few times a second while it
+    // is shown; hidden unless set.
+    void SetDebugOverlayVisible(bool visible);
+    bool IsDebugOverlayVisible() const { return overlay_visible_; }
+    // What it shows (GetDebugInfo() a few times a second).
+    DebugOverlay::ReadingInfo GetDebugInfo() const;
     // While the window's auto-hidden control bars float over the view (as in
     // the preview mode, docs/milestones/M7-preview-mode.md, 控制列的隱藏):
     // the pages keep their place where the view was in the window, and the
@@ -267,6 +275,8 @@ private:
     void UpdateWidthActions();
     // PagesShown() once the loading is over.
     void CheckLoading();
+    // The debug overlay's lines and place, while it is shown.
+    void UpdateDebugOverlay();
     int IndexOf(const VfsPath& path) const;
     // Glides to target (or goes at once, smooth scrolling off), within the
     // column; from further than two views, most of the way at once. Whether
@@ -379,6 +389,17 @@ private:
     bool loading_shown_ = false;
     bool loading_ = false;             // IsLoading() as last checked
     std::optional<QRect> kept_place_;  // KeepPagePlace(), in the window's coordinates
+    DebugOverlay* overlay_ = nullptr;
+    bool overlay_visible_ = false;
+    QTimer overlay_timer_;  // its lines again while it is shown
+    // The pages in view taken from the cache, not read for the view (the
+    // debug overlay).
+    QSet<int> from_cache_;
+    // The times (ms) the view was drawn having moved, in the last second:
+    // the frames per second while it scrolls.
+    QElapsedTimer frame_clock_;
+    mutable QList<qint64> frame_times_;
+    qint64 last_painted_scroll_ = -1;
     int current_ = -1;
     QHash<int, LoadedPage> loaded_;  // the pages in view and around them
     // The bands scaled of a page enlarged in bands, shown at size with

@@ -182,26 +182,79 @@ void DebugOverlay::SetInfo(const Info& info)
         }
 
         // 5. The caches.
-        QStringList caches;
-        if (info.page_cache) {
-            const CacheUsage& cache = *info.page_cache;
-            caches << (cache.count == 1 ? tr("Page cache %1 / %2 MB (1 page)")
-                                              .arg(Megabytes(cache.bytes))
-                                              .arg(Megabytes(cache.max_bytes))
-                                        : tr("Page cache %1 / %2 MB (%3 pages)")
-                                              .arg(Megabytes(cache.bytes))
-                                              .arg(Megabytes(cache.max_bytes))
-                                              .arg(cache.count));
-        }
-        if (info.thumbnail_cache) {
-            caches << tr("Thumbnail cache %1 / %2 MB")
-                          .arg(Megabytes(info.thumbnail_cache->bytes))
-                          .arg(Megabytes(info.thumbnail_cache->max_bytes));
-        }
-        if (!caches.isEmpty()) {
-            lines_ << caches.join(kGap);
-        }
+        AddCacheLine(info.page_cache, info.thumbnail_cache);
     }
+    ShowLines();
+}
+
+void DebugOverlay::SetReadingInfo(const ReadingInfo& info)
+{
+    lines_.clear();
+    if (info.current >= 0) {
+        // 1. The page at the middle, the column and where the view is.
+        lines_ << tr("Page %1 / %2").arg(info.current + 1).arg(info.page_count) + kGap +
+                      tr("Width %1% (%2 px)").arg(info.width_percent).arg(info.column_width) +
+                      kGap + tr("Scroll %1 / %2").arg(info.scroll).arg(info.max_scroll);
+        // 2. How fast it is drawn while it moves.
+        lines_ << (info.frames_per_second > 0 ? tr("Frames %1 / s").arg(info.frames_per_second)
+                                              : tr("Frames —"));
+        // 3. Each page in view: where it came from, what it took.
+        for (const ReadingPage& page : info.pages) {
+            QString line = QString::number(page.index + 1) + kGap;
+            if (page.loading) {
+                line += QStringLiteral("…");
+            } else if (page.failed) {
+                line += tr("Failed");
+            } else {
+                line += page.source == Source::Cache
+                            ? tr("cache", "where a page came from")
+                            : tr("Read %1 ms").arg(Milliseconds(page.read_ms, 1)) + kGap +
+                                  tr("Decode %1 ms").arg(Milliseconds(page.decode_ms, 1));
+                if (page.scaled) {
+                    line += kGap + tr("Scale %1 ms").arg(Milliseconds(page.scale_ms, 1));
+                } else if (page.band_count > 0) {
+                    line += kGap + tr("Bands %1 / %2").arg(page.bands).arg(page.band_count);
+                } else {
+                    line += kGap + tr("Not scaled");
+                }
+            }
+            lines_ << line;
+        }
+        // 4. The sizes read, the pages preloaded, the caches.
+        lines_ << tr("Sizes read %1 / %2").arg(info.sizes_read.read).arg(info.sizes_read.total);
+        lines_ << (info.preload_pages > 0 ? tr("Preload %1").arg(info.preload_pages)
+                                          : tr("Preload off"));
+        AddCacheLine(info.page_cache, info.thumbnail_cache);
+    }
+    ShowLines();
+}
+
+void DebugOverlay::AddCacheLine(const std::optional<CacheUsage>& page_cache,
+                                const std::optional<CacheUsage>& thumbnail_cache)
+{
+    QStringList caches;
+    if (page_cache) {
+        const CacheUsage& cache = *page_cache;
+        caches << (cache.count == 1 ? tr("Page cache %1 / %2 MB (1 page)")
+                                          .arg(Megabytes(cache.bytes))
+                                          .arg(Megabytes(cache.max_bytes))
+                                    : tr("Page cache %1 / %2 MB (%3 pages)")
+                                          .arg(Megabytes(cache.bytes))
+                                          .arg(Megabytes(cache.max_bytes))
+                                          .arg(cache.count));
+    }
+    if (thumbnail_cache) {
+        caches << tr("Thumbnail cache %1 / %2 MB")
+                      .arg(Megabytes(thumbnail_cache->bytes))
+                      .arg(Megabytes(thumbnail_cache->max_bytes));
+    }
+    if (!caches.isEmpty()) {
+        lines_ << caches.join(kGap);
+    }
+}
+
+void DebugOverlay::ShowLines()
+{
     resize(sizeHint());
     update();
 }

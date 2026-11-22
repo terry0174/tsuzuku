@@ -56,6 +56,10 @@ constexpr qreal kEndLines = 6;
 constexpr int kLoadingNoticeDelayMs = 500;
 // The page width's menu, after 100% (docs/milestones/M14-reading-mode.md, 圖 4).
 constexpr int kMenuWidths[] = {90, 80, 70, 60, 50};
+// The debug overlay's lines again this often while it is shown; the frames
+// per second over this long.
+constexpr int kOverlayIntervalMs = 250;
+constexpr qint64 kFrameWindowMs = 1000;
 
 }  // namespace
 
@@ -87,6 +91,11 @@ ReadingPanel::ReadingPanel(ContentNavigator& navigator, const ImageLoader& loade
     loading_delay_.setSingleShot(true);
     loading_delay_.setInterval(kLoadingNoticeDelayMs);
     connect(&loading_delay_, &QTimer::timeout, this, &ReadingPanel::OnLoadingDelayElapsed);
+    overlay_ = new DebugOverlay(viewport());
+    overlay_->hide();
+    overlay_timer_.setInterval(kOverlayIntervalMs);
+    connect(&overlay_timer_, &QTimer::timeout, this, &ReadingPanel::UpdateDebugOverlay);
+    frame_clock_.start();
     pages_ = navigator_.GetImages();
     UpdateLayoutOptions();
     UpdateLayout();
@@ -453,6 +462,63 @@ int ReadingPanel::GetPageAt(const QPoint& pos) const
     return -1;
 }
 
+void ReadingPanel::SetDebugOverlayVisible(bool visible)
+{
+    overlay_visible_ = visible;
+    overlay_->setVisible(visible);
+    if (visible) {
+        overlay_timer_.start();
+        UpdateDebugOverlay();
+    } else {
+        overlay_timer_.stop();
+    }
+}
+
+DebugOverlay::ReadingInfo ReadingPanel::GetDebugInfo() const
+{
+    DebugOverlay::ReadingInfo info;
+    info.current = current_;
+    info.page_count = GetPageCount();
+    info.width_percent = width_percent_;
+    info.column_width = layout_.GetColumnWidth();
+    info.scroll = scroll_;
+    info.max_scroll = layout_.GetMaxScroll();
+    // The frames drawn having moved, in the last second.
+    const qint64 now = frame_clock_.elapsed();
+    while (!frame_times_.isEmpty() && frame_times_.first() <= now - kFrameWindowMs) {
+        frame_times_.removeFirst();
+    }
+    info.frames_per_second = static_cast<int>(frame_times_.size());
+    const auto [first, last] = layout_.GetPagesBetween(scroll_, scroll_ + GetViewHeight());
+    for (int page = first; first >= 0 && page <= last; ++page) {
+        DebugOverlay::ReadingPage shown;
+        shown.index = page;
+        const LoadedPage* loaded = GetLoadedPage(page);
+        if (loaded == nullptr) {
+            shown.loading = true;
+        } else if (loaded->error) {
+            shown.failed = true;
+        } else {
+            shown.source = from_cache_.contains(page) ? DebugOverlay::Source::Cache
+                                                      : DebugOverlay::Source::Read;
+            shown.read_ms = loaded->read_ms;
+            shown.decode_ms = loaded->decode_ms;
+            shown.scale_ms = loaded->scale_ms;
+            shown.scaled = !loaded->scaled.isNull();
+            if (const auto bands = bands_.constFind(page); bands != bands_.cend()) {
+                shown.bands = static_cast<int>(bands->images.size());
+                shown.band_count = ReadingLoader::GetBandCount(bands->size);
+            }
+        }
+        info.pages.append(shown);
+    }
+    info.sizes_read = DebugOverlay::SizesRead{scanner_.GetReadCount(), GetPageCount()};
+    info.preload_pages = preload_pages_;
+    info.page_cache =
+        DebugOverlay::CacheUsage{cache_->GetBytes(), cache_->GetMaxBytes(), cache_->GetCount()};
+    return info;
+}
+
 void ReadingPanel::KeepPagePlace(bool keep)
 {
     if (keep == kept_place_.has_value()) {
@@ -613,6 +679,11 @@ void ReadingPanel::paintEvent(QPaintEvent* /*event*/)
 {
     QPainter painter(viewport());
     painter.fillRect(viewport()->rect(), palette().color(QPalette::Base));
+    if (scroll_ != last_painted_scroll_) {
+        // Drawn having moved: a frame of the scrolling (the debug overlay).
+        last_painted_scroll_ = scroll_;
+        frame_times_.append(frame_clock_.elapsed());
+    }
     painter.translate(GetViewRect().topLeft());
     const auto [first, last] = layout_.GetPagesBetween(scroll_, scroll_ + GetViewHeight());
     for (int page = first; first >= 0 && page <= last; ++page) {
@@ -725,6 +796,7 @@ void ReadingPanel::OnPageLoaded(int page, const LoadedPage& loaded)
     const QSize before = GetKnownSize(page);
     cache_->Insert(ImageCache::KeyFor(pages_.at(page)), loaded);
     loaded_.insert(page, loaded);
+    from_cache_.remove(page);  // read for the view
     if (!loaded.size.isEmpty() && loaded.size != before) {
         UpdateLayout();  // its size as decoded: the view stays where it is
         UpdateView();
@@ -847,6 +919,19 @@ void ReadingPanel::UpdateWidthActions()
     } else if (QAction* current = width_actions_->checkedAction()) {
         current->setChecked(false);  // a width between them
     }
+}
+
+void ReadingPanel::UpdateDebugOverlay()
+{
+    if (!overlay_visible_) {
+        return;
+    }
+    overlay_->SetReadingInfo(GetDebugInfo());
+    // In the top left corner, as far from its edges as the notices' text is
+    // from theirs (as in the preview mode); over the error placeholders.
+    const int margin = QFontMetrics(font()).height() / 2;
+    overlay_->move(GetViewRect().topLeft() + QPoint(margin, margin));
+    overlay_->raise();
 }
 
 void ReadingPanel::CheckLoading()
@@ -1120,6 +1205,7 @@ void ReadingPanel::LoadPagesAround()
     QList<ReadingLoader::PageRequest> requests;
     QList<ImageCache::Key> kept;
     QHash<int, LoadedPage> keep;
+    QSet<int> from_cache;
     for (qsizetype i = 0; i < order.size(); ++i) {
         const int page = order.at(i);
         const VfsNode& node = pages_.at(page);
@@ -1129,10 +1215,14 @@ void ReadingPanel::LoadPagesAround()
         const bool have = loaded != loaded_.cend() && loaded->path == node.path;
         if (have && IsUsable(*loaded)) {
             keep.insert(page, *loaded);
+            if (from_cache_.contains(page)) {
+                from_cache.insert(page);
+            }
             continue;
         }
         if (const LoadedPage* cached = cache_->Find(key); cached != nullptr && IsUsable(*cached)) {
             keep.insert(page, *cached);
+            from_cache.insert(page);
             continue;
         }
         if (have) {
@@ -1142,6 +1232,7 @@ void ReadingPanel::LoadPagesAround()
             .page = page, .path = node.path, .width = width, .in_view = i < in_view});
     }
     loaded_ = std::move(keep);
+    from_cache_ = std::move(from_cache);
     cache_->SetKept(kept);
     loader_.LoadPages(requests);
 }

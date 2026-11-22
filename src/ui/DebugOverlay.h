@@ -92,10 +92,42 @@ public:
         std::optional<CacheUsage> thumbnail_cache;
     };
 
+    // A page in view of the reading mode (docs/milestones/M14-reading-mode.md,
+    // 測試的做法), and what loading it took.
+    struct ReadingPage {
+        int index = 0;  // from 0
+        bool loading = false;
+        bool failed = false;
+        Source source = Source::Read;  // read for the view, or the cache
+        double read_ms = 0.0;
+        double decode_ms = 0.0;
+        double scale_ms = 0.0;
+        bool scaled = false;  // shrunk to the column beforehand, not drawn from the image
+        int bands = 0;        // of a page enlarged in bands: those scaled now
+        int band_count = 0;   // and all its bands; 0 for the others
+    };
+    // What the reading mode's shows: nothing without a page at the middle.
+    struct ReadingInfo {
+        int current = -1;  // the page at the middle of the view, from 0
+        int page_count = 0;
+        int width_percent = 100;
+        int column_width = 0;  // in physical pixels
+        qint64 scroll = 0;     // the top of the view, in physical pixels
+        qint64 max_scroll = 0;
+        // Drawn while the view moved, in the last second; 0 when it did not.
+        int frames_per_second = 0;
+        QList<ReadingPage> pages;  // in view, from the top
+        SizesRead sizes_read;
+        int preload_pages = 0;  // on each side; 0 when none are
+        std::optional<CacheUsage> page_cache;
+        std::optional<CacheUsage> thumbnail_cache;
+    };
+
     explicit DebugOverlay(QWidget* parent = nullptr);
 
     // Shows info: its lines, at the size that fits them.
     void SetInfo(const Info& info);
+    void SetReadingInfo(const ReadingInfo& info);
     // The lines shown (tests).
     const QStringList& GetLines() const { return lines_; }
 
@@ -110,6 +142,11 @@ private:
     // why it failed.
     void AddPageLines(const Page& page);
     void AddAnimationLine(const Animation& animation);
+    // The caches' use of their limits, on a line.
+    void AddCacheLine(const std::optional<CacheUsage>& page_cache,
+                      const std::optional<CacheUsage>& thumbnail_cache);
+    // Lays out and draws the lines set.
+    void ShowLines();
     // Of fixed width, so that the numbers stay in place as they change; as
     // large as the interface's.
     QFont TextFont() const;

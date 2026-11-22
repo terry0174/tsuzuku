@@ -52,6 +52,8 @@ private slots:
     void setInfo_doublePage_bothPagesThenTheTurnWithWhereEachCameFrom();
     void setInfo_doublePageAnimations_aLineForEachInTheOrderOfThePages();
     void setInfo_sizesRead_sayHowManyOfThePages();
+    void setReadingInfo_thePageTheColumnAndEachPageInView();
+    void setReadingInfo_noPages_showsNothing();
     void mouse_goesThroughToThePage();
 };
 
@@ -376,6 +378,77 @@ void TestDebugOverlay::mouse_goesThroughToThePage()
     // Clicking on it turns the page as anywhere else.
     DebugOverlay overlay;
     QVERIFY(overlay.testAttribute(Qt::WA_TransparentForMouseEvents));
+}
+
+void TestDebugOverlay::setReadingInfo_thePageTheColumnAndEachPageInView()
+{
+    // The reading mode's (docs/milestones/M14-reading-mode.md, 測試的做法):
+    // the page at the middle and the column, the frames drawn while the view
+    // moves, each page in view and where it came from, the sizes read, the
+    // pages preloaded and the cache.
+    DebugOverlay overlay;
+    DebugOverlay::ReadingInfo info;
+    info.current = 11;
+    info.page_count = 180;
+    info.width_percent = 80;
+    info.column_width = 1280;
+    info.scroll = 12345;
+    info.max_scroll = 99999;
+    info.frames_per_second = 58;
+    DebugOverlay::ReadingPage cached;
+    cached.index = 10;
+    cached.source = DebugOverlay::Source::Cache;
+    cached.scaled = true;
+    cached.scale_ms = 3.0;
+    DebugOverlay::ReadingPage read;
+    read.index = 11;
+    read.read_ms = 2.5;
+    read.decode_ms = 30.0;
+    read.bands = 2;
+    read.band_count = 5;
+    DebugOverlay::ReadingPage loading;
+    loading.index = 12;
+    loading.loading = true;
+    DebugOverlay::ReadingPage failed;
+    failed.index = 13;
+    failed.failed = true;
+    info.pages = {cached, read, loading, failed};
+    info.sizes_read = DebugOverlay::SizesRead{150, 180};
+    info.preload_pages = 3;
+    info.page_cache = DebugOverlay::CacheUsage{qint64(120) << 20, qint64(256) << 20, 34};
+    overlay.SetReadingInfo(info);
+    QCOMPARE(
+        overlay.GetLines(),
+        (QStringList{QStringLiteral("Page 12 / 180  Width 80% (1280 px)  Scroll 12345 / 99999"),
+                     QStringLiteral("Frames 58 / s"), QStringLiteral("11  cache  Scale 3.0 ms"),
+                     QStringLiteral("12  Read 2.5 ms  Decode 30.0 ms  Bands 2 / 5"),
+                     QStringLiteral("13  …"), QStringLiteral("14  Failed"),
+                     QStringLiteral("Sizes read 150 / 180"), QStringLiteral("Preload 3"),
+                     QStringLiteral("Page cache 120 / 256 MB (34 pages)")}));
+    QVERIFY(overlay.sizeHint().width() > 0);
+
+    // Still: no frames; nothing preloaded; drawn from the image.
+    info.frames_per_second = 0;
+    info.preload_pages = 0;
+    read.bands = 0;
+    read.band_count = 0;
+    info.pages = {read};
+    info.page_cache.reset();
+    overlay.SetReadingInfo(info);
+    QCOMPARE(
+        overlay.GetLines(),
+        (QStringList{QStringLiteral("Page 12 / 180  Width 80% (1280 px)  Scroll 12345 / 99999"),
+                     QStringLiteral("Frames —"),
+                     QStringLiteral("12  Read 2.5 ms  Decode 30.0 ms  Not scaled"),
+                     QStringLiteral("Sizes read 150 / 180"), QStringLiteral("Preload off")}));
+}
+
+void TestDebugOverlay::setReadingInfo_noPages_showsNothing()
+{
+    DebugOverlay overlay;
+    overlay.SetReadingInfo(DebugOverlay::ReadingInfo{});
+    QVERIFY(overlay.GetLines().isEmpty());
+    QCOMPARE(overlay.sizeHint(), QSize(0, 0));
 }
 
 }  // namespace tsuzuku

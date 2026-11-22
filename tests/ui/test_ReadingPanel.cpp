@@ -21,6 +21,7 @@
 #include "core/KeyboardShortcutManager.h"
 #include "image/ImageCache.h"
 #include "image/ImageLoader.h"
+#include "ui/DebugOverlay.h"
 #include "ui/PageErrorView.h"
 #include "ui/ReadingPanel.h"
 #include "utils/TaskScheduler.h"
@@ -167,6 +168,7 @@ private slots:
     void getPageAt_theColumnsPages_noneBeside();
     void contextMenu_asked_whereItWasAsked();
     void pageDeleted_theNextPageTakesItsPlace_putBackShownAgain();
+    void debugOverlay_shown_thePagesInViewAndWhereTheyCameFrom();
 
 private:
     // Navigates to folder and waits until it is listed.
@@ -1299,6 +1301,41 @@ void TestReadingPanel::pageDeleted_theNextPageTakesItsPlace_putBackShownAgain()
     QCOMPARE(panel->GetPageCount(), 6);
     QCOMPARE(panel->GetCurrentPath(), PagePath(2));
     QCOMPARE(panel->GetScroll(), 300);
+}
+
+void TestReadingPanel::debugOverlay_shown_thePagesInViewAndWhereTheyCameFrom()
+{
+    // F12 (docs/milestones/M14-reading-mode.md, 測試的做法): in the top left
+    // of the view while shown; the pages in view read for it, then from the
+    // cache once back.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 120));
+    QVERIFY(panel);
+    QVERIFY(ShowAndSettle(*panel, 0));
+    auto* overlay = panel->findChild<DebugOverlay*>();
+    QVERIFY(overlay != nullptr);
+    QVERIFY(!overlay->isVisible());
+    panel->SetDebugOverlayVisible(true);
+    QVERIFY(overlay->isVisible());
+    QTRY_VERIFY_WITH_TIMEOUT(!overlay->GetLines().isEmpty(), kTimeoutMs);
+    DebugOverlay::ReadingInfo info = panel->GetDebugInfo();
+    QCOMPARE(info.current, 0);
+    QCOMPARE(info.page_count, 6);
+    QCOMPARE(info.column_width, 100);
+    QCOMPARE(info.pages.size(), 1);  // 0 to 120: page 0
+    QCOMPARE(info.pages.first().index, 0);
+    QCOMPARE(info.pages.first().source, DebugOverlay::Source::Read);
+    QVERIFY(info.pages.first().scaled);
+    QCOMPARE(info.sizes_read.total, 6);
+    QVERIFY(info.page_cache.has_value());
+
+    panel->SetScroll(300);  // page 2, read
+    QTRY_VERIFY_WITH_TIMEOUT(panel->GetLoadedPage(2) != nullptr, kTimeoutMs);
+    panel->SetScroll(0);  // back: from the cache
+    info = panel->GetDebugInfo();
+    QCOMPARE(info.pages.first().source, DebugOverlay::Source::Cache);
+    panel->SetDebugOverlayVisible(false);
+    QVERIFY(!overlay->isVisible());
 }
 
 }  // namespace tsuzuku
