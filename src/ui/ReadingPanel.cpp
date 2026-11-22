@@ -14,7 +14,7 @@
 #include <utility>
 
 #include "image/Resampler.h"
-#include "ui/ErrorText.h"
+#include "ui/PageErrorView.h"
 #include "vfs/ContentNavigator.h"
 
 namespace tsuzuku {
@@ -92,6 +92,7 @@ void ReadingPanel::Clear()
     scanner_.Stop();
     loaded_.clear();
     bands_.clear();
+    UpdateErrorViews();
     cache_->SetKept({});
     viewport()->update();
 }
@@ -332,16 +333,8 @@ void ReadingPanel::paintEvent(QPaintEvent* /*event*/)
     QPainter painter(viewport());
     painter.fillRect(viewport()->rect(), palette().color(QPalette::Base));
     const auto [first, last] = layout_.GetPagesBetween(scroll_, scroll_ + GetViewHeight());
-    if (first < 0) {
-        return;
-    }
-    const qreal ratio = GetRatio();
-    const qreal left = layout_.GetColumnLeft() / ratio;
-    const qreal width = layout_.GetColumnWidth() / ratio;
-    for (int page = first; page <= last; ++page) {
-        const qreal top = static_cast<qreal>(layout_.GetPageTop(page) - scroll_) / ratio;
-        const qreal height = static_cast<qreal>(layout_.GetPageHeight(page)) / ratio;
-        DrawPage(painter, page, QRectF(left, top, width, height));
+    for (int page = first; first >= 0 && page <= last; ++page) {
+        DrawPage(painter, page, GetPageRect(page));
     }
 }
 
@@ -363,6 +356,8 @@ void ReadingPanel::OnLocationChanged()
     pages_.clear();
     loaded_.clear();
     bands_.clear();
+    UpdateErrorViews();
+    reported_.clear();  // the errors of the location left are cleared too
     loader_.Cancel();
     scanner_.Stop();
     layout_.SetPages({});
@@ -384,6 +379,7 @@ void ReadingPanel::OnItemsReady()
     pages_ = navigator_.GetImages();
     loaded_.clear();  // their places may have changed
     bands_.clear();
+    UpdateErrorViews();
     if (!active_) {
         UpdateLayout();
         return;
@@ -429,6 +425,7 @@ void ReadingPanel::OnPageLoaded(int page, const LoadedPage& loaded)
         return;
     }
     ScaleBandsAround();  // enlarged in bands: those near the view
+    UpdateErrorViews();
     viewport()->update();
 }
 
@@ -548,6 +545,38 @@ void ReadingPanel::UpdateCursor()
     }
 }
 
+void ReadingPanel::UpdateErrorViews()
+{
+    QHash<int, PageErrorView*> views;
+    const auto [first, last] = layout_.GetPagesBetween(scroll_, scroll_ + GetViewHeight());
+    for (int page = first; first >= 0 && page <= last; ++page) {
+        const LoadedPage* loaded = GetLoadedPage(page);
+        if (loaded == nullptr || !loaded->error) {
+            continue;
+        }
+        PageErrorView* view = error_views_.take(page);
+        if (view == nullptr) {
+            view = spare_error_views_.isEmpty() ? new PageErrorView(viewport())
+                                                : spare_error_views_.takeLast();
+            view->SetError(*loaded->error);
+        } else if (view->GetError().path != loaded->path) {
+            view->SetError(*loaded->error);
+        }
+        view->setGeometry(GetPageRect(page).toAlignedRect().intersected(viewport()->rect()));
+        view->show();
+        views.insert(page, view);
+        if (!reported_.contains(loaded->path)) {
+            reported_.insert(loaded->path);
+            emit PageFailed(*loaded->error);
+        }
+    }
+    for (PageErrorView* view : std::as_const(error_views_)) {
+        view->hide();  // no longer in view
+        spare_error_views_.append(view);
+    }
+    error_views_ = std::move(views);
+}
+
 qint64 ReadingPanel::GetScrollOf(const ReadingLayout::Anchor& anchor, qint64 scroll) const
 {
     return anchor.page >= 0 && anchor.page < layout_.GetPageCount() ? layout_.GetScrollOf(anchor)
@@ -590,6 +619,7 @@ void ReadingPanel::UpdateView()
     scroll_ = layout_.ClampScroll(scroll_);
     LoadPagesAround();
     ScaleBandsAround();
+    UpdateErrorViews();
     UpdateCursor();
     viewport()->update();
     const int current = layout_.GetCurrentPage(scroll_);
@@ -788,16 +818,26 @@ qint64 ReadingPanel::GetViewHeight() const
     return static_cast<qint64>(std::floor(viewport()->height() * GetRatio() + kTolerance));
 }
 
+QRectF ReadingPanel::GetPageRect(int index) const
+{
+    const qreal ratio = GetRatio();
+    return QRectF(layout_.GetColumnLeft() / ratio,
+                  static_cast<qreal>(layout_.GetPageTop(index) - scroll_) / ratio,
+                  layout_.GetColumnWidth() / ratio,
+                  static_cast<qreal>(layout_.GetPageHeight(index)) / ratio);
+}
+
 void ReadingPanel::DrawPage(QPainter& painter, int index, const QRectF& rect) const
 {
     const auto it = loaded_.constFind(index);
     if (it == loaded_.cend()) {
-        DrawBlock(painter, index, rect, QString());
+        DrawBlock(painter, index, rect);
         return;
     }
     const LoadedPage& page = *it;
     if (page.error) {
-        DrawBlock(painter, index, rect, ReasonText(*page.error));
+        // Its error placeholder over it says why.
+        painter.fillRect(rect, palette().color(QPalette::AlternateBase));
         return;
     }
     const qreal ratio = GetRatio();
@@ -820,7 +860,7 @@ void ReadingPanel::DrawPage(QPainter& painter, int index, const QRectF& rect) co
         DrawImage(painter, index, page.image->image, rect);
         return;
     }
-    DrawBlock(painter, index, rect, QString());
+    DrawBlock(painter, index, rect);
 }
 
 void ReadingPanel::DrawImage(QPainter& painter, int index, const QImage& image,
@@ -877,8 +917,7 @@ void ReadingPanel::DrawPart(QPainter& painter, const QImage& image, const QRectF
     painter.restore();
 }
 
-void ReadingPanel::DrawBlock(QPainter& painter, int index, const QRectF& rect,
-                             const QString& text) const
+void ReadingPanel::DrawBlock(QPainter& painter, int index, const QRectF& rect) const
 {
     painter.save();
     painter.fillRect(rect, palette().color(QPalette::AlternateBase));
@@ -895,9 +934,7 @@ void ReadingPanel::DrawBlock(QPainter& painter, int index, const QRectF& rect,
     // Within the part of the block in view, so that a tall page's number
     // shows wherever it is scrolled to.
     const QRectF shown = rect.intersected(QRectF(viewport()->rect()));
-    const QString number = QString::number(index + 1);
-    painter.drawText(shown, Qt::AlignCenter | Qt::TextWordWrap,
-                     text.isEmpty() ? number : number + QLatin1Char('\n') + text);
+    painter.drawText(shown, Qt::AlignCenter, QString::number(index + 1));
     painter.restore();
 }
 

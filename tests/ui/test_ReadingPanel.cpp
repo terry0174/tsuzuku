@@ -3,6 +3,7 @@
 #include <QColor>
 #include <QCoreApplication>
 #include <QImage>
+#include <QLabel>
 #include <QSignalSpy>
 #include <QTest>
 #include <QWheelEvent>
@@ -15,6 +16,7 @@
 #include "core/Interpolation.h"
 #include "image/ImageCache.h"
 #include "image/ImageLoader.h"
+#include "ui/PageErrorView.h"
 #include "ui/ReadingPanel.h"
 #include "utils/TaskScheduler.h"
 #include "vfs/ContentNavigator.h"
@@ -55,6 +57,18 @@ QString PageName(int index)
 VfsPath PagePath(int index)
 {
     return VfsPath{JoinPath(kBook, PageName(index)), QString()};
+}
+
+// The error placeholders shown over panel.
+QList<PageErrorView*> ErrorViews(const ReadingPanel& panel)
+{
+    QList<PageErrorView*> views;
+    for (PageErrorView* view : panel.findChildren<PageErrorView*>()) {
+        if (view->isVisible()) {
+            views.append(view);
+        }
+    }
+    return views;
 }
 
 // Turns the mouse wheel over panel by delta: 120 for a step, negative towards
@@ -107,6 +121,9 @@ private slots:
     void wheel_pixels_scrollAsTheyCome();
     void drag_scrollsWithTheMouseAndStopsWhenLetGo();
     void cursor_columnFits_noHand();
+    void pageFailed_errorPlaceholderOverItsPartInView();
+    void pageFailed_locationLeftAndBack_reportedAgain();
+    void pageFailed_dragBesideTheText_scrolls();
 
 private:
     // Navigates to folder and waits until it is listed.
@@ -666,6 +683,77 @@ void TestReadingPanel::cursor_columnFits_noHand()
     QTRY_VERIFY_WITH_TIMEOUT(panel->GetLoadedPage(0) != nullptr, kTimeoutMs);
     QCOMPARE(panel->GetLayout().GetMaxScroll(), 0);
     QCOMPARE(panel->viewport()->cursor().shape(), Qt::ArrowCursor);
+}
+
+void TestReadingPanel::pageFailed_errorPlaceholderOverItsPartInView()
+{
+    // The broken page, 600 to 750: the preview mode's error placeholder over
+    // its part in view, in text that can be selected; reported once, for the
+    // error list.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 400));
+    QVERIFY(panel);
+    QSignalSpy failed(panel.get(), &ReadingPanel::PageFailed);
+    QVERIFY(ShowAndSettle(*panel, 3));  // 450 to 850: pages 3 to 5
+    QTRY_COMPARE_WITH_TIMEOUT(ErrorViews(*panel).size(), 1, kTimeoutMs);
+    const PageErrorView* view = ErrorViews(*panel).first();
+    QCOMPARE(view->geometry(), QRect(0, 150, 100, 150));
+    QCOMPARE(view->GetError().path, PagePath(4));
+    const auto* name = view->findChild<QLabel*>(QStringLiteral("errorName"));
+    QVERIFY(name != nullptr);
+    QCOMPARE(name->text(), QStringLiteral("005.png"));
+    QVERIFY(name->textInteractionFlags().testFlag(Qt::TextSelectableByMouse));
+    QCOMPARE(failed.count(), 1);
+    QCOMPARE(failed.first().first().value<LoadError>().path, PagePath(4));
+
+    panel->SetScroll(300);  // 300 to 700: its top part in view
+    QCOMPARE(ErrorViews(*panel).size(), 1);
+    QCOMPARE(ErrorViews(*panel).first()->geometry(), QRect(0, 300, 100, 100));
+    panel->SetScroll(0);  // out of view
+    QVERIFY(ErrorViews(*panel).isEmpty());
+    panel->SetScroll(450);  // back: not reported again
+    QCOMPARE(ErrorViews(*panel).size(), 1);
+    QCOMPARE(failed.count(), 1);
+}
+
+void TestReadingPanel::pageFailed_locationLeftAndBack_reportedAgain()
+{
+    // The errors of the location left are cleared from the list: reported
+    // again once back.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 400));
+    QVERIFY(panel);
+    QSignalSpy failed(panel.get(), &ReadingPanel::PageFailed);
+    QVERIFY(ShowAndSettle(*panel, 3));
+    QTRY_COMPARE_WITH_TIMEOUT(failed.count(), 1, kTimeoutMs);
+    QVERIFY(NavigateAndWait(kOther));
+    QVERIFY(ErrorViews(*panel).isEmpty());
+    QVERIFY(NavigateAndWait());
+    QVERIFY(ShowAndSettle(*panel, 3));
+    QTRY_COMPARE_WITH_TIMEOUT(failed.count(), 2, kTimeoutMs);
+}
+
+void TestReadingPanel::pageFailed_dragBesideTheText_scrolls()
+{
+    // Beside its text, the placeholder is the panel's: dragged, it scrolls.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 400));
+    QVERIFY(panel);
+    QVERIFY(ShowAndSettle(*panel, 3));
+    QTRY_COMPARE_WITH_TIMEOUT(ErrorViews(*panel).size(), 1, kTimeoutMs);
+    PageErrorView* view = ErrorViews(*panel).first();
+    QPoint beside(1, -1);
+    for (int y = 0; y < view->height() && beside.y() < 0; ++y) {
+        if (view->childAt(1, y) == nullptr) {
+            beside.setY(y);
+        }
+    }
+    QVERIFY(beside.y() >= 0);
+    const QPoint at = view->mapTo(panel->viewport(), beside);
+    QTest::mousePress(view, Qt::LeftButton, {}, beside);
+    QTest::mouseMove(panel->viewport(), at - QPoint(0, 30));
+    QCOMPARE(panel->GetScroll(), 480);
+    QTest::mouseRelease(panel->viewport(), Qt::LeftButton, {}, at - QPoint(0, 30));
 }
 
 }  // namespace tsuzuku

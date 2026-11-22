@@ -6,6 +6,7 @@
 #include <QList>
 #include <QPointF>
 #include <QRectF>
+#include <QSet>
 #include <QSize>
 #include <QTimer>
 
@@ -13,6 +14,7 @@
 
 #include "core/Interpolation.h"
 #include "core/ReadingLayout.h"
+#include "diagnostics/LoadError.h"
 #include "image/ImageCache.h"
 #include "image/PageLoader.h"
 #include "image/PageSizeScanner.h"
@@ -26,6 +28,7 @@ namespace tsuzuku {
 
 class ContentNavigator;
 class ImageLoader;
+class PageErrorView;
 class TaskScheduler;
 
 // The reading mode (docs/milestones/M14-reading-mode.md): the pages of the
@@ -35,8 +38,8 @@ class TaskScheduler;
 // mode shares. Their sizes are read in the background (PageSizeScanner): a
 // page not known yet is laid out as estimated, and the view stays on what it
 // shows when the sizes arrive or the view's size changes. A page not loaded
-// yet is a block with its number. Positions are in physical pixels, as the
-// layout's.
+// yet is a block with its number; one that failed, the preview mode's error
+// placeholder. Positions are in physical pixels, as the layout's.
 class ReadingPanel : public QAbstractScrollArea {
     Q_OBJECT
 
@@ -126,6 +129,9 @@ signals:
     void ViewChanged();
     // The location listed has no images.
     void NoPages();
+    // A page that failed came in view: once for each visit of its location
+    // (the error list is cleared when it is left).
+    void PageFailed(const tsuzuku::LoadError& error);
 
 protected:
     void keyPressEvent(QKeyEvent* event) override;
@@ -167,6 +173,9 @@ private:
     qint64 GetWheelStep() const;
     // A hand when the column scrolls, closed while dragged.
     void UpdateCursor();
+    // The error placeholders over the part in view of each page that failed
+    // in view (its text in the middle of that part); reports them.
+    void UpdateErrorViews();
     // The scroll at anchor in the layout as it is now; scroll, within it,
     // when anchor is of no page.
     qint64 GetScrollOf(const ReadingLayout::Anchor& anchor, qint64 scroll) const;
@@ -200,6 +209,8 @@ private:
     qreal GetRatio() const;
     // The view's height in physical pixels.
     qint64 GetViewHeight() const;
+    // Where the page of index is in the viewport, in logical pixels.
+    QRectF GetPageRect(int index) const;
     void DrawPage(QPainter& painter, int index, const QRectF& rect) const;
     // The part in view of image, shown at rect: its bands scaled where they
     // are, enlarged as it is drawn elsewhere.
@@ -208,8 +219,8 @@ private:
     // as it is drawn.
     void DrawPart(QPainter& painter, const QImage& image, const QRectF& rect,
                   const QRectF& part) const;
-    // A page not loaded yet, or one that failed: a block with its number.
-    void DrawBlock(QPainter& painter, int index, const QRectF& rect, const QString& text) const;
+    // A page not loaded yet: a block with its number.
+    void DrawBlock(QPainter& painter, int index, const QRectF& rect) const;
 
     ContentNavigator& navigator_;
     ReadingLoader loader_;
@@ -243,6 +254,11 @@ private:
         QHash<int, QImage> images;
     };
     QHash<int, Bands> bands_;
+    // Over the pages that failed in view; those not needed now hidden, to be
+    // used again (not deleted while the mouse may be held on one).
+    QHash<int, PageErrorView*> error_views_;
+    QList<PageErrorView*> spare_error_views_;
+    QSet<VfsPath> reported_;  // the pages that failed at this location, reported once
     int width_percent_ = 100;
     int max_width_ = 0;
     int gap_ = 0;
