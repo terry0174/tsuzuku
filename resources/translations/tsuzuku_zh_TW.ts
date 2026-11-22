@@ -2184,6 +2184,40 @@
     </message>
 </context>
 <context>
+    <name>tsuzuku::ReadingPanel</name>
+    <message>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="297"/>
+        <source>This is the last page</source>
+        <translation>這是最後一頁</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="307"/>
+        <source>Next: %1 (keep scrolling down)</source>
+        <translation>下一個：%1（繼續往下捲動）</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="309"/>
+        <source>Next: %1 (%2, or keep scrolling down)</source>
+        <translation>下一個：%1（%2，或繼續往下捲動）</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="314"/>
+        <source>Keep scrolling down to go back to the first page</source>
+        <translation>繼續往下捲動回到第一頁</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="625"/>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="687"/>
+        <source>Loading…</source>
+        <translation>正在讀取…</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="655"/>
+        <source>Back to the first page</source>
+        <translation>回到第一頁</translation>
+    </message>
+</context>
+<context>
     <name>tsuzuku::SettingsDialog</name>
     <message>
         <location filename="../../src/ui/SettingsDialog.cpp" line="223"/>

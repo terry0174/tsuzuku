@@ -14,6 +14,7 @@
 
 #include "../image/TestImages.h"
 #include "../vfs/FakeBackend.h"
+#include "core/AtLastPage.h"
 #include "core/Interpolation.h"
 #include "image/ImageCache.h"
 #include "image/ImageLoader.h"
@@ -135,6 +136,13 @@ private slots:
     void chooseWidthPercent_asChosenWithinTheLimits();
     void ctrlWheel_widerAndNarrower_notScrolled();
     void animation_onlyItsFirstFrame();
+    void endBlock_belowTheLastPage_saysWhatComesNext();
+    void endBlock_lastFolder_saysSo();
+    void goingOnPastTheEnd_atRest_nextFolderAtItsFirstPage();
+    void goingOnPastTheEnd_firstPage_backToIt();
+    void goingOnPastTheEnd_stay_staysThere();
+    void goingOnBeforeTheStart_previousFolderAtItsFirstPage();
+    void nextFolder_noneBeside_toldWhy();
 
 private:
     // Navigates to folder and waits until it is listed.
@@ -145,6 +153,8 @@ private:
     // Shows the page of index and waits until the pages' sizes are read and
     // the pages in view arrive.
     bool ShowAndSettle(ReadingPanel& panel, int index);
+    // Waits until going on past an end does something (ReadingPanel::IsResting()).
+    static bool WaitUntilResting(const ReadingPanel& panel);
 
     std::unique_ptr<FakeBackend> backend_;
     std::unique_ptr<Vfs> vfs_;
@@ -170,6 +180,11 @@ void TestReadingPanel::init()
     backend_->AddFolder(kStrip, {{QStringLiteral("001.png")}});
     backend_->AddFile(JoinPath(kStrip, QStringLiteral("001.png")), Png(QSize(50, 2000), Qt::blue));
     backend_->AddFolder(kAnimation, {{QStringLiteral("001.gif")}});
+    // Side by side, in this order: the folders beside each other.
+    backend_->AddFolder(QStringLiteral("D:/"), {{QStringLiteral("animation"), NodeKind::Folder},
+                                                {QStringLiteral("book"), NodeKind::Folder},
+                                                {QStringLiteral("other"), NodeKind::Folder},
+                                                {QStringLiteral("strip"), NodeKind::Folder}});
     backend_->AddFile(JoinPath(kAnimation, QStringLiteral("001.gif")),
                       ReadTestImage(QStringLiteral("qt/animation.gif")));
     vfs_ = std::make_unique<Vfs>(*backend_);
@@ -219,6 +234,11 @@ bool TestReadingPanel::ShowAndSettle(ReadingPanel& panel, int index)
                    panel.GetLoadedPage(panel.GetCurrentPage()) != nullptr;
         },
         kTimeoutMs);
+}
+
+bool TestReadingPanel::WaitUntilResting(const ReadingPanel& panel)
+{
+    return QTest::qWaitFor([&panel] { return panel.IsResting(); }, kTimeoutMs);
 }
 
 void TestReadingPanel::showPage_listed_thatPageAtTheTopOfTheView()
@@ -334,7 +354,9 @@ void TestReadingPanel::setScroll_outOfTheColumn_clamped()
     QCOMPARE(panel->GetScroll(), 0);
     panel->SetScroll(100000);
     QCOMPARE(panel->GetScroll(), panel->GetLayout().GetMaxScroll());
-    QCOMPARE(panel->GetLayout().GetMaxScroll(), 6 * 150 - 120);
+    // The end block below the last page.
+    QCOMPARE(panel->GetLayout().GetMaxScroll(),
+             6 * 150 + panel->GetLayout().GetOptions().end_height - 120);
 }
 
 void TestReadingPanel::currentPage_scrolled_thePageAtTheMiddleOfTheView()
@@ -522,10 +544,12 @@ void TestReadingPanel::screenDown_aViewButATenth_andUpBack()
     QVERIFY(ShowAndSettle(*panel, 0));
     panel->ScreenDown();
     QCOMPARE(panel->GetScroll(), 360);
+    // The bottom: the end block below the last page in view.
+    const qint64 bottom = std::min<qint64>(720, panel->GetLayout().GetMaxScroll());
     panel->ScreenDown();
-    QCOMPARE(panel->GetScroll(), 500);  // the bottom
+    QCOMPARE(panel->GetScroll(), bottom);
     panel->ScreenUp();
-    QCOMPARE(panel->GetScroll(), 140);
+    QCOMPARE(panel->GetScroll(), bottom - 360);
 }
 
 void TestReadingPanel::scrollToTopAndBottom_theEndsOfTheColumn()
@@ -690,8 +714,8 @@ void TestReadingPanel::drag_scrollsWithTheMouseAndStopsWhenLetGo()
 
 void TestReadingPanel::cursor_columnFits_noHand()
 {
-    QVERIFY(NavigateAndWait(kOther));  // a page 100x100 in a view 120 high
-    const auto panel = MakePanel(QSize(100, 120));
+    QVERIFY(NavigateAndWait(kOther));  // a page 100x100 and the end block in a view 400 high
+    const auto panel = MakePanel(QSize(100, 400));
     QVERIFY(panel);
     panel->ShowPage(VfsPath{JoinPath(kOther, QStringLiteral("001.png")), QString()});
     QTRY_VERIFY_WITH_TIMEOUT(panel->GetLoadedPage(0) != nullptr, kTimeoutMs);
@@ -897,6 +921,135 @@ void TestReadingPanel::animation_onlyItsFirstFrame()
     const QImage first = LoadReference(QStringLiteral("reference/qt-animation-1.png"));
     QCOMPARE(page->image->image.convertToFormat(QImage::Format_ARGB32_Premultiplied),
              first.convertToFormat(QImage::Format_ARGB32_Premultiplied));
+}
+
+void TestReadingPanel::endBlock_belowTheLastPage_saysWhatComesNext()
+{
+    // The block after the last page (一本的結尾, 圖 2): the next folder's
+    // name once found, by what going on past the last page does.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 400));
+    QVERIFY(panel);
+    QVERIFY(ShowAndSettle(*panel, 0));
+    const int end = panel->GetLayout().GetOptions().end_height;
+    QVERIFY(end > 0);
+    QCOMPARE(panel->GetLayout().GetHeight(), 900 + end);
+    const QString last = QStringLiteral("This is the last page");
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetEndText(),
+                              last + QStringLiteral("\nNext: other (keep scrolling down)"),
+                              kTimeoutMs);
+    panel->SetNextFolderKey(QStringLiteral("Ctrl+Right"));
+    QCOMPARE(panel->GetEndText(),
+             last + QStringLiteral("\nNext: other (Ctrl+Right, or keep scrolling down)"));
+    panel->SetAtLastPage(AtLastPage::FirstPage);
+    QCOMPARE(panel->GetEndText(),
+             last + QStringLiteral("\nKeep scrolling down to go back to the first page"));
+    panel->SetAtLastPage(AtLastPage::Stay);
+    QCOMPARE(panel->GetEndText(), last);
+}
+
+void TestReadingPanel::endBlock_lastFolder_saysSo()
+{
+    QVERIFY(NavigateAndWait(kStrip));  // the last in D:/
+    const auto panel = MakePanel(QSize(100, 400));
+    QVERIFY(panel);
+    panel->ShowPage(VfsPath{JoinPath(kStrip, QStringLiteral("001.png")), QString()});
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetEndText(),
+                              QStringLiteral("This is the last page\nThis is the last folder"),
+                              kTimeoutMs);
+}
+
+void TestReadingPanel::goingOnPastTheEnd_atRest_nextFolderAtItsFirstPage()
+{
+    // Scrolling on at the end (the end block in view) once the view rested
+    // there: the next folder, at the top of its first page, its name told.
+    // What comes sooner (the wheel spun on, a touchpad's inertia) waits again.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 400));
+    QVERIFY(panel);
+    panel->SetSmoothScrolling(false);
+    QVERIFY(ShowAndSettle(*panel, 0));
+    QSignalSpy notices(panel.get(), &ReadingPanel::NoticeShown);
+    panel->SetScroll(panel->GetLayout().GetMaxScroll());
+    panel->ScrollDown();  // as it arrived: waits
+    QVERIFY(!navigator_->IsFindingFolder());
+    QVERIFY(WaitUntilResting(*panel));
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    panel->ScrollDown();
+    QVERIFY(ready.wait(kTimeoutMs));
+    QCOMPARE(navigator_->GetLocation().host, kOther);
+    QCOMPARE(panel->GetPageCount(), 1);
+    QCOMPARE(panel->GetScroll(), 0);
+    QCOMPARE(panel->GetCurrentPage(), 0);
+    QVERIFY(!notices.isEmpty());
+    QCOMPARE(notices.last().at(0).toString(), QStringLiteral("other"));
+}
+
+void TestReadingPanel::goingOnPastTheEnd_firstPage_backToIt()
+{
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 400));
+    QVERIFY(panel);
+    panel->SetSmoothScrolling(false);
+    panel->SetAtLastPage(AtLastPage::FirstPage);
+    QVERIFY(ShowAndSettle(*panel, 0));
+    QSignalSpy notices(panel.get(), &ReadingPanel::NoticeShown);
+    panel->SetScroll(panel->GetLayout().GetMaxScroll());
+    QVERIFY(WaitUntilResting(*panel));
+    panel->ScreenDown();
+    QCOMPARE(panel->GetScroll(), 0);
+    QVERIFY(!navigator_->IsFindingFolder());
+    QCOMPARE(notices.count(), 1);
+    QCOMPARE(notices.first().at(0).toString(), QStringLiteral("Back to the first page"));
+}
+
+void TestReadingPanel::goingOnPastTheEnd_stay_staysThere()
+{
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 400));
+    QVERIFY(panel);
+    panel->SetSmoothScrolling(false);
+    panel->SetAtLastPage(AtLastPage::Stay);
+    QVERIFY(ShowAndSettle(*panel, 0));
+    QSignalSpy notices(panel.get(), &ReadingPanel::NoticeShown);
+    const qint64 bottom = panel->GetLayout().GetMaxScroll();
+    panel->SetScroll(bottom);
+    QVERIFY(WaitUntilResting(*panel));
+    panel->NextPage();
+    QCOMPARE(panel->GetScroll(), bottom);
+    QVERIFY(!navigator_->IsFindingFolder());
+    QCOMPARE(notices.count(), 0);  // the end block says it is the last page
+}
+
+void TestReadingPanel::goingOnBeforeTheStart_previousFolderAtItsFirstPage()
+{
+    // Scrolling up at the top of the first page: the previous folder, at its
+    // first page too (as in the preview mode, M7-03).
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 400));
+    QVERIFY(panel);
+    QVERIFY(ShowAndSettle(*panel, 0));
+    QVERIFY(WaitUntilResting(*panel));
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    Wheel(*panel, 120);
+    QVERIFY(ready.wait(kTimeoutMs));
+    QCOMPARE(navigator_->GetLocation().host, kAnimation);
+    QCOMPARE(panel->GetScroll(), 0);
+    QCOMPARE(panel->GetCurrentPage(), 0);
+}
+
+void TestReadingPanel::nextFolder_noneBeside_toldWhy()
+{
+    QVERIFY(NavigateAndWait(kStrip));
+    const auto panel = MakePanel(QSize(100, 400));
+    QVERIFY(panel);
+    panel->ShowPage(VfsPath{JoinPath(kStrip, QStringLiteral("001.png")), QString()});
+    QTRY_VERIFY_WITH_TIMEOUT(panel->GetLoadedPage(0) != nullptr, kTimeoutMs);
+    QSignalSpy notices(panel.get(), &ReadingPanel::NoticeShown);
+    panel->NextFolder();
+    QTRY_VERIFY_WITH_TIMEOUT(!notices.isEmpty(), kTimeoutMs);
+    QCOMPARE(notices.last().at(0).toString(), QStringLiteral("This is the last folder"));
+    QCOMPARE(navigator_->GetLocation().host, kStrip);
 }
 
 }  // namespace tsuzuku

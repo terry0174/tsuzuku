@@ -1,7 +1,9 @@
 #include "ui/ReadingPanel.h"
 
 #include <QApplication>
+#include <QEvent>
 #include <QFont>
+#include <QFontMetricsF>
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QPaintEvent>
@@ -14,6 +16,7 @@
 #include <utility>
 
 #include "image/Resampler.h"
+#include "ui/ErrorText.h"
 #include "ui/PageErrorView.h"
 #include "vfs/ContentNavigator.h"
 
@@ -40,6 +43,12 @@ constexpr int kGlideTickMs = 16;
 constexpr qint64 kGlideViews = 2;
 // Ctrl+= and Ctrl+- change the column's width by this much of the view's.
 constexpr int kWidthStep = 10;
+// Scrolling on past an end needs the view to have rested this long.
+constexpr int kRestMs = 300;
+// The end block: this many lines of its font high.
+constexpr qreal kEndLines = 6;
+// "Loading…" when finding a folder takes this long (as in the preview mode).
+constexpr int kLoadingNoticeDelayMs = 500;
 
 }  // namespace
 
@@ -60,12 +69,17 @@ ReadingPanel::ReadingPanel(ContentNavigator& navigator, const ImageLoader& loade
     connect(&navigator_, &ContentNavigator::LocationChanged, this,
             &ReadingPanel::OnLocationChanged);
     connect(&navigator_, &ContentNavigator::ItemsReady, this, &ReadingPanel::OnItemsReady);
+    connect(&navigator_, &ContentNavigator::SiblingFound, this, &ReadingPanel::OnSiblingFound);
+    connect(&navigator_, &ContentNavigator::FolderNotFound, this, &ReadingPanel::OnFolderNotFound);
     connect(&scanner_, &PageSizeScanner::ShapesRead, this, &ReadingPanel::OnShapesRead);
     connect(&loader_, &ReadingLoader::PageLoaded, this, &ReadingPanel::OnPageLoaded);
     connect(&loader_, &ReadingLoader::BandScaled, this, &ReadingPanel::OnBandScaled);
     scroll_timer_.setTimerType(Qt::PreciseTimer);
     scroll_timer_.setInterval(kGlideTickMs);
     connect(&scroll_timer_, &QTimer::timeout, this, &ReadingPanel::OnScrollTick);
+    loading_delay_.setSingleShot(true);
+    loading_delay_.setInterval(kLoadingNoticeDelayMs);
+    connect(&loading_delay_, &QTimer::timeout, this, &ReadingPanel::OnLoadingDelayElapsed);
     pages_ = navigator_.GetImages();
     UpdateLayoutOptions();
     UpdateLayout();
@@ -83,6 +97,7 @@ void ReadingPanel::ShowPage(const VfsPath& path)
     scanner_.Scan(pages_, index, /*animated_too=*/false);
     UpdateLayout();
     GoToPage(index);
+    LookUpNextFolder();
 }
 
 void ReadingPanel::Clear()
@@ -90,6 +105,13 @@ void ReadingPanel::Clear()
     active_ = false;
     wanted_ = VfsPath();
     StopScrolling();
+    if (opening_folder_) {
+        navigator_.CancelFolderSearch();  // not to go there in another mode
+        opening_folder_ = false;
+    }
+    loading_delay_.stop();
+    EndLoadingNotice();
+    next_folder_.reset();
     loader_.Cancel();
     scanner_.Stop();
     loaded_.clear();
@@ -194,22 +216,30 @@ qint64 ReadingPanel::GetScrollTarget() const
 
 void ReadingPanel::ScrollDown()
 {
-    ScrollBy(GetScrollStep());
+    if (!GoOnPastEnd(1)) {
+        ScrollBy(GetScrollStep());
+    }
 }
 
 void ReadingPanel::ScrollUp()
 {
-    ScrollBy(-GetScrollStep());
+    if (!GoOnPastEnd(-1)) {
+        ScrollBy(-GetScrollStep());
+    }
 }
 
 void ReadingPanel::ScreenDown()
 {
-    ScrollBy(GetScreenStep());
+    if (!GoOnPastEnd(1)) {
+        ScrollBy(GetScreenStep());
+    }
 }
 
 void ReadingPanel::ScreenUp()
 {
-    ScrollBy(-GetScreenStep());
+    if (!GoOnPastEnd(-1)) {
+        ScrollBy(-GetScreenStep());
+    }
 }
 
 void ReadingPanel::ScrollToTop()
@@ -224,12 +254,16 @@ void ReadingPanel::ScrollToBottom()
 
 void ReadingPanel::NextPage()
 {
-    ScrollTo(layout_.GetNextPageScroll(GetScrollTarget()));
+    if (!GoOnPastEnd(1)) {
+        ScrollTo(layout_.GetNextPageScroll(GetScrollTarget()));
+    }
 }
 
 void ReadingPanel::PreviousPage()
 {
-    ScrollTo(layout_.GetPreviousPageScroll(GetScrollTarget()));
+    if (!GoOnPastEnd(-1)) {
+        ScrollTo(layout_.GetPreviousPageScroll(GetScrollTarget()));
+    }
 }
 
 void ReadingPanel::SetSmoothScrolling(bool smooth)
@@ -238,6 +272,66 @@ void ReadingPanel::SetSmoothScrolling(bool smooth)
     if (!smooth && scroll_timer_.isActive()) {
         SetScroll(target_);  // where it went, at once
     }
+}
+
+void ReadingPanel::SetAtLastPage(AtLastPage at_last_page)
+{
+    if (at_last_page == at_last_page_) {
+        return;
+    }
+    at_last_page_ = at_last_page;
+    if (!pages_.isEmpty()) {
+        LookUpNextFolder();
+    }
+    viewport()->update();
+}
+
+void ReadingPanel::SetNextFolderKey(const QString& key)
+{
+    next_folder_key_ = key;
+    viewport()->update();
+}
+
+QString ReadingPanel::GetEndText() const
+{
+    QString text = tr("This is the last page");
+    switch (at_last_page_) {
+        case AtLastPage::NextFolder:
+            if (!next_folder_) {
+                break;  // being found
+            }
+            text += QLatin1Char('\n');
+            if (!next_folder_->folder) {
+                text += SiblingNotFoundText(1, *next_folder_);
+            } else if (next_folder_key_.isEmpty()) {
+                text += tr("Next: %1 (keep scrolling down)").arg(next_folder_->folder->GetName());
+            } else {
+                text += tr("Next: %1 (%2, or keep scrolling down)")
+                            .arg(next_folder_->folder->GetName(), next_folder_key_);
+            }
+            break;
+        case AtLastPage::FirstPage:
+            text += QLatin1Char('\n') + tr("Keep scrolling down to go back to the first page");
+            break;
+        case AtLastPage::Stay:
+            break;
+    }
+    return text;
+}
+
+bool ReadingPanel::IsResting() const
+{
+    return !IsGliding() && (!quiet_clock_.isValid() || quiet_clock_.elapsed() >= kRestMs);
+}
+
+void ReadingPanel::NextFolder()
+{
+    GoToFolder(1);
+}
+
+void ReadingPanel::PreviousFolder()
+{
+    GoToFolder(-1);
 }
 
 const LoadedPage* ReadingPanel::GetLoadedPage(int page) const
@@ -363,7 +457,7 @@ void ReadingPanel::wheelEvent(QWheelEvent* event)
     }
     // Towards the user (a negative delta) is down; a touchpad's small steps
     // scroll a part of a step.
-    if (const int delta = event->angleDelta().y(); delta != 0) {
+    if (const int delta = event->angleDelta().y(); delta != 0 && !GoOnPastEnd(delta < 0 ? 1 : -1)) {
         constexpr double kDeltasPerStep = QWheelEvent::DefaultDeltasPerStep;
         ScrollBy(std::llround(-static_cast<double>(delta) * static_cast<double>(GetWheelStep()) /
                               kDeltasPerStep));
@@ -378,6 +472,7 @@ void ReadingPanel::paintEvent(QPaintEvent* /*event*/)
     for (int page = first; first >= 0 && page <= last; ++page) {
         DrawPage(painter, page, GetPageRect(page));
     }
+    DrawEnd(painter);
 }
 
 void ReadingPanel::resizeEvent(QResizeEvent* event)
@@ -385,6 +480,15 @@ void ReadingPanel::resizeEvent(QResizeEvent* event)
     QAbstractScrollArea::resizeEvent(event);
     UpdateLayoutOptions();
     UpdateView();
+}
+
+void ReadingPanel::changeEvent(QEvent* event)
+{
+    QAbstractScrollArea::changeEvent(event);
+    if (event->type() == QEvent::FontChange) {
+        UpdateLayoutOptions();
+        UpdateView();
+    }
 }
 
 void ReadingPanel::scrollContentsBy(int /*dx*/, int /*dy*/)
@@ -400,6 +504,7 @@ void ReadingPanel::OnLocationChanged()
     bands_.clear();
     UpdateErrorViews();
     reported_.clear();  // the errors of the location left are cleared too
+    next_folder_.reset();
     loader_.Cancel();
     scanner_.Stop();
     layout_.SetPages({});
@@ -414,6 +519,15 @@ void ReadingPanel::OnLocationChanged()
 void ReadingPanel::OnItemsReady()
 {
     StopScrolling();
+    // A folder gone to, listed: at its first page. While it is still being
+    // found, the folder listed is the one shown (refreshed, or sorted
+    // again).
+    const bool arrived = opening_folder_ && !navigator_.IsFindingFolder();
+    if (arrived) {
+        opening_folder_ = false;
+        loading_delay_.stop();
+        EndLoadingNotice();
+    }
     // The page at the top of the view, to stay there in the new list.
     const ReadingLayout::Anchor anchor = layout_.GetAnchor(scroll_);
     const VfsPath anchor_path =
@@ -432,13 +546,17 @@ void ReadingPanel::OnItemsReady()
         emit NoPages();
         return;
     }
-    const int wanted = wanted_.host.isEmpty() ? -1 : IndexOf(wanted_);
+    LookUpNextFolder();
+    const int wanted = arrived ? 0 : wanted_.host.isEmpty() ? -1 : IndexOf(wanted_);
     const int near = wanted >= 0 ? wanted : std::max(IndexOf(anchor_path), 0);
     scanner_.Scan(pages_, near, /*animated_too=*/false);
     UpdateLayout();
     if (wanted >= 0) {
         wanted_ = VfsPath();
         GoToPage(wanted);
+        if (arrived) {
+            emit NoticeShown(navigator_.GetLocation().GetName(), false);
+        }
         return;
     }
     if (const int index = IndexOf(anchor_path); index >= 0) {
@@ -479,6 +597,95 @@ void ReadingPanel::OnBandScaled(int page, int band, QSize size, const QImage& im
     }
     it->images.insert(band, image);
     viewport()->update();
+}
+
+void ReadingPanel::OnSiblingFound(int step, const SiblingResult& result)
+{
+    if (step > 0 && active_ && at_last_page_ == AtLastPage::NextFolder) {
+        next_folder_ = result;
+        viewport()->update();
+    }
+}
+
+void ReadingPanel::OnFolderNotFound(int step)
+{
+    if (!opening_folder_) {
+        return;  // the preview mode's search
+    }
+    opening_folder_ = false;
+    loading_delay_.stop();
+    EndLoadingNotice();
+    emit NoticeShown(SiblingNotFoundText(step, navigator_.GetFolderNotFound()), false);
+}
+
+void ReadingPanel::OnLoadingDelayElapsed()
+{
+    if (opening_folder_ && !loading_shown_) {
+        loading_shown_ = true;
+        emit NoticeShown(tr("Loading…"), true);
+    }
+}
+
+bool ReadingPanel::GoOnPastEnd(int direction)
+{
+    if (!active_ || pages_.isEmpty() || IsGliding()) {
+        return false;
+    }
+    const bool at_end = direction > 0 ? scroll_ >= layout_.GetMaxScroll() : scroll_ <= 0;
+    if (!at_end) {
+        return false;
+    }
+    const bool rested = IsResting();
+    quiet_clock_.start();  // what comes sooner waits again
+    if (!rested) {
+        return true;
+    }
+    if (direction < 0) {
+        if (at_last_page_ == AtLastPage::NextFolder) {
+            GoToFolder(-1);
+        }
+        return true;
+    }
+    switch (at_last_page_) {
+        case AtLastPage::NextFolder:
+            GoToFolder(1);
+            break;
+        case AtLastPage::FirstPage:
+            GoToPage(0);
+            emit NoticeShown(tr("Back to the first page"), false);
+            break;
+        case AtLastPage::Stay:
+            break;  // the end block says it is the last page
+    }
+    return true;
+}
+
+void ReadingPanel::GoToFolder(int step)
+{
+    if (!active_ || opening_folder_) {
+        return;  // on the way to a folder already: no second search
+    }
+    const bool finding = step > 0 ? navigator_.GoToNextSibling() : navigator_.GoToPreviousSibling();
+    if (finding) {
+        opening_folder_ = true;  // at its first page once listed: OnItemsReady()
+        loading_delay_.start();
+    }
+}
+
+void ReadingPanel::LookUpNextFolder()
+{
+    next_folder_.reset();
+    if (active_ && at_last_page_ == AtLastPage::NextFolder) {
+        navigator_.FindSibling(1);
+    }
+}
+
+void ReadingPanel::EndLoadingNotice()
+{
+    if (loading_shown_) {
+        loading_shown_ = false;
+        emit NoticeEnded(tr("Loading…"));
+    }
 }
 
 void ReadingPanel::OnScrollTick()
@@ -634,6 +841,7 @@ void ReadingPanel::UpdateLayoutOptions()
     options.width_percent = width_percent_;
     options.max_width = max_width_ > 0 ? std::max(1, qRound(max_width_ * ratio)) : 0;
     options.gap = qRound(gap_ * ratio);
+    options.end_height = GetEndHeight();
     const ReadingLayout::Anchor anchor = layout_.GetAnchor(scroll_);
     const ReadingLayout::Anchor target = layout_.GetAnchor(target_);
     layout_.SetViewSize(view);
@@ -659,6 +867,10 @@ void ReadingPanel::UpdateLayout()
 void ReadingPanel::UpdateView()
 {
     scroll_ = layout_.ClampScroll(scroll_);
+    if (scroll_ != last_scroll_) {
+        last_scroll_ = scroll_;
+        quiet_clock_.start();  // moved: not resting
+    }
     LoadPagesAround();
     ScaleBandsAround();
     UpdateErrorViews();
@@ -956,6 +1168,28 @@ void ReadingPanel::DrawPart(QPainter& painter, const QImage& image, const QRectF
     painter.setRenderHint(QPainter::SmoothPixmapTransform,
                           loader_.GetInterpolation() != Interpolation::NearestNeighbor);
     painter.drawImage(part, image, source);
+    painter.restore();
+}
+
+int ReadingPanel::GetEndHeight() const
+{
+    return qRound(QFontMetricsF(font()).height() * kEndLines * GetRatio());
+}
+
+void ReadingPanel::DrawEnd(QPainter& painter) const
+{
+    if (pages_.isEmpty()) {
+        return;
+    }
+    const qreal ratio = GetRatio();
+    const QRectF rect(0, static_cast<qreal>(layout_.GetEndTop() - scroll_) / ratio,
+                      viewport()->width(), layout_.GetOptions().end_height / ratio);
+    if (!rect.intersects(QRectF(viewport()->rect()))) {
+        return;
+    }
+    painter.save();
+    painter.setPen(palette().color(QPalette::Text));
+    painter.drawText(rect, Qt::AlignCenter | Qt::TextWordWrap, GetEndText());
     painter.restore();
 }
 

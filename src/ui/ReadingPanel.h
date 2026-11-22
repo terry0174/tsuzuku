@@ -11,7 +11,9 @@
 #include <QTimer>
 
 #include <memory>
+#include <optional>
 
+#include "core/AtLastPage.h"
 #include "core/Interpolation.h"
 #include "core/ReadingLayout.h"
 #include "diagnostics/LoadError.h"
@@ -19,6 +21,7 @@
 #include "image/PageLoader.h"
 #include "image/PageSizeScanner.h"
 #include "image/ReadingLoader.h"
+#include "vfs/Vfs.h"
 #include "vfs/VfsNode.h"
 #include "vfs/VfsPath.h"
 
@@ -123,6 +126,29 @@ public:
     void SetSmoothScrolling(bool smooth);
     bool GetSmoothScrolling() const { return smooth_scrolling_; }
 
+    // The end of a book (docs/milestones/M14-reading-mode.md, 一本的結尾): a
+    // block after the last page says what comes next. Scrolling on past the
+    // end (↓, Space, →, the wheel) with the view at rest there does what
+    // at_last_page says (viewer.preview_mode.at_last_page, shared with the
+    // preview mode): the next folder or archive at the top of its first page
+    // (unless set), back to the first page, or nothing. Scrolling on before
+    // the top of the first page goes to the previous folder, at its first
+    // page too (as in the preview mode), with the next folder; otherwise
+    // nothing.
+    void SetAtLastPage(AtLastPage at_last_page);
+    // The key of NextFolder(), as the end block shows it; none unless set.
+    void SetNextFolderKey(const QString& key);
+    // The end block's text.
+    QString GetEndText() const;
+    // Whether the view has rested where it is for a moment: only then does
+    // scrolling on past an end do anything. What comes sooner (the wheel
+    // spun on, a touchpad's inertia, a key held) waits again.
+    bool IsResting() const;
+    // Ctrl+→ and Ctrl+←: the next and previous folder or archive, at the top
+    // of its first page; a notice when there is none.
+    void NextFolder();
+    void PreviousFolder();
+
     const ReadingLayout& GetLayout() const { return layout_; }
     // The page as loaded for the view; null when it is not (yet). Valid
     // until the panel changes.
@@ -144,6 +170,11 @@ signals:
     // A page that failed came in view: once for each visit of its location
     // (the error list is cleared when it is left).
     void PageFailed(const tsuzuku::LoadError& error);
+    // A notice for the window to show, as the preview mode's: the folder
+    // gone to, why there is none, back to the first page; "Loading…" when
+    // finding a folder takes long (until_shown: until NoticeEnded()).
+    void NoticeShown(const QString& text, bool until_shown);
+    void NoticeEnded(const QString& text);
 
 protected:
     void keyPressEvent(QKeyEvent* event) override;
@@ -159,6 +190,8 @@ protected:
     void wheelEvent(QWheelEvent* event) override;
     void paintEvent(QPaintEvent* event) override;
     void resizeEvent(QResizeEvent* event) override;
+    // The font: the end block's height.
+    void changeEvent(QEvent* event) override;
     // Not with scroll bars: the panel scrolls itself.
     void scrollContentsBy(int dx, int dy) override;
 
@@ -170,6 +203,19 @@ private:
     void OnBandScaled(int page, int band, QSize size, const QImage& image);
     // A tick of the glide under way: a part of the rest of the way.
     void OnScrollTick();
+    void OnSiblingFound(int step, const SiblingResult& result);
+    void OnFolderNotFound(int step);
+    void OnLoadingDelayElapsed();
+    // Scrolling on towards an end (direction 1 down, -1 up) with the view
+    // there: past it once it rested (at_last_page). Whether the view is at
+    // that end: then there is nothing to scroll.
+    bool GoOnPastEnd(int direction);
+    // To the next (step 1) or previous folder, at its first page once listed.
+    void GoToFolder(int step);
+    // The next folder's name for the end block: found in the background.
+    void LookUpNextFolder();
+    void EndLoadingNotice();
+    bool IsGliding() const { return scroll_timer_.isActive(); }
     int IndexOf(const VfsPath& path) const;
     // Glides to target (or goes at once, smooth scrolling off), within the
     // column; from further than two views, most of the way at once. Whether
@@ -234,6 +280,10 @@ private:
                   const QRectF& part) const;
     // A page not loaded yet: a block with its number.
     void DrawBlock(QPainter& painter, int index, const QRectF& rect) const;
+    // The end block, in physical pixels: room for its two lines and as much
+    // again around them.
+    int GetEndHeight() const;
+    void DrawEnd(QPainter& painter) const;
 
     ContentNavigator& navigator_;
     ReadingLoader loader_;
@@ -258,6 +308,15 @@ private:
     double drag_y_ = 0;       // where the mouse was, global
     double drag_rest_ = 0;    // the part of a physical pixel not scrolled yet
     int zoom_delta_ = 0;      // a touchpad's small steps with Ctrl, until they make one
+    // Since the view last moved, or scrolling on at an end waited again.
+    QElapsedTimer quiet_clock_;
+    qint64 last_scroll_ = 0;
+    AtLastPage at_last_page_ = AtLastPage::NextFolder;
+    QString next_folder_key_;
+    std::optional<SiblingResult> next_folder_;  // beside the location, once found
+    bool opening_folder_ = false;               // a folder gone to: at its first page once listed
+    QTimer loading_delay_;                      // "Loading…" when finding it takes long
+    bool loading_shown_ = false;
     int current_ = -1;
     QHash<int, LoadedPage> loaded_;  // the pages in view and around them
     // The bands scaled of a page enlarged in bands, shown at size with
