@@ -33,6 +33,8 @@ qt_add_library(tsuzuku_core STATIC
     core/KeyboardShortcutManager.h
     core/PageGeometry.cpp
     core/PageGeometry.h
+    core/PagePairing.cpp
+    core/PagePairing.h
     core/ReadingDirection.h
     core/SettingSteps.cpp
     core/SettingSteps.h

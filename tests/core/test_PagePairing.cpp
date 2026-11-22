@@ -1,0 +1,468 @@
+#include <QList>
+#include <QSet>
+#include <QSize>
+#include <QString>
+#include <QStringList>
+#include <QTest>
+
+#include "core/PagePairing.h"
+
+namespace tsuzuku {
+
+namespace {
+
+// The pages from one letter each: p upright, W wide (a spread), S square,
+// A an upright animation, ? not known yet (no size).
+QList<PageShape> Pages(const QString& kinds)
+{
+    QList<PageShape> pages;
+    for (const QChar kind : kinds) {
+        switch (kind.unicode()) {
+            case 'p':
+                pages.append(PageShape{QSize(1000, 1500)});
+                break;
+            case 'W':
+                pages.append(PageShape{QSize(2000, 1500)});
+                break;
+            case 'S':
+                pages.append(PageShape{QSize(1500, 1500)});
+                break;
+            case 'A':
+                pages.append(PageShape{QSize(1000, 1500), true});
+                break;
+            case '?':
+                pages.append(PageShape{});
+                break;
+            default:
+                qFatal("unknown page kind %c", kind.toLatin1());
+        }
+    }
+    return pages;
+}
+
+// The pages shifted, counted from 1 as the plan does.
+QSet<int> Shifted(const QList<int>& pages_from_one)
+{
+    QSet<int> pages;
+    for (const int page : pages_from_one) {
+        pages.insert(page - 1);
+    }
+    return pages;
+}
+
+// The spreads as the plan writes them: "[1] [2 3] [_ 13]", the pages counted
+// from 1 in the reading order, _ for the blank page.
+QString Describe(const QList<Spread>& spreads)
+{
+    QStringList parts;
+    for (const Spread& spread : spreads) {
+        QStringList places;  // not "slots": a Qt macro
+        for (int slot = 0; slot < spread.GetSlotCount(); ++slot) {
+            const int page = spread.GetPageAt(slot);
+            places.append(page < 0 ? QStringLiteral("_") : QString::number(page + 1));
+        }
+        parts.append(QStringLiteral("[%1]").arg(places.join(QLatin1Char(' '))));
+    }
+    return parts.join(QLatin1Char(' '));
+}
+
+QString Pair(const QString& kinds, const PairingOptions& options = {},
+             const QList<int>& shifted = {})
+{
+    return Describe(PagePairing::Pair(Pages(kinds), options, Shifted(shifted)));
+}
+
+// What is wrong with the spreads of pages; nothing when they keep the rules
+// that hold for every book.
+const char* FindFault(const QList<PageShape>& pages, const PairingOptions& options,
+                      const QSet<int>& shifted, const QList<Spread>& spreads)
+{
+    int next_page = 0;
+    for (qsizetype s = 0; s < spreads.size(); ++s) {
+        const Spread& spread = spreads[s];
+        if (spread.page_count != 1 && spread.page_count != 2) {
+            return "a spread of neither 1 nor 2 pages";
+        }
+        if (spread.blank_slot < -1 || spread.blank_slot > 1 ||
+            (spread.blank_slot >= 0 && spread.page_count != 1)) {
+            return "a blank page in a wrong slot";
+        }
+        if (spread.first_page != next_page) {
+            return "a page missing, repeated or out of order";
+        }
+        next_page += spread.page_count;
+
+        // [_ q]: q is shifted. [p _]: the next spread begins with a shifted
+        // page, without a blank page of its own.
+        if (spread.blank_slot == 0 && !shifted.contains(spread.first_page)) {
+            return "a blank page before a page not shifted";
+        }
+        if (spread.blank_slot == 1 &&
+            (s + 1 == spreads.size() || !shifted.contains(spreads[s + 1].first_page) ||
+             spreads[s + 1].blank_slot == 0)) {
+            return "a blank page after a page not before a shifted one";
+        }
+        for (int page = spread.first_page; page <= spread.GetLastPage(); ++page) {
+            if (PagePairing::IsAlone(page, pages[page], options) && spread.GetSlotCount() != 1) {
+                return "a page that is alone shown with another";
+            }
+        }
+    }
+    if (next_page != pages.size()) {
+        return "pages missing at the end";
+    }
+    // A shifted page shown with a partner has the blank page right before it.
+    for (const int page : shifted) {
+        if (page < 0 || page >= pages.size() || PagePairing::IsAlone(page, pages[page], options)) {
+            continue;
+        }
+        const int s = PagePairing::FindSpread(spreads, page);
+        const bool blank_before =
+            spreads[s].blank_slot == 0 ||
+            (s > 0 && spreads[s - 1].blank_slot == 1 && spreads[s].first_page == page);
+        if (!blank_before) {
+            return "a shifted page without a blank page before it";
+        }
+    }
+    return nullptr;
+}
+
+}  // namespace
+
+class TestPagePairing : public QObject {
+    Q_OBJECT
+
+private slots:
+    void pair_noPages_noSpreads();
+    void pair_uprightPages_pairedInOrder_data();
+    void pair_uprightPages_pairedInOrder();
+    void pair_widePage_alone_data();
+    void pair_widePage_alone();
+    void pair_squarePage_notWide();
+    void pair_sizeNotKnown_countsAsUpright();
+    void pair_shiftedPage_blankPageGoesBeforeIt_data();
+    void pair_shiftedPage_blankPageGoesBeforeIt();
+    void pair_blankPageLeftAlone_leftOut_data();
+    void pair_blankPageLeftAlone_leftOut();
+    void pair_shiftedOutOfRange_ignored();
+    void pair_animation_aloneOnlyWhenSet_data();
+    void pair_animation_aloneOnlyWhenSet();
+    void pair_anyBook_everyPageOnceInOrder();
+
+    void isAlone_options_coverWidePageAndAnimation_data();
+    void isAlone_options_coverWidePageAndAnimation();
+
+    void spread_slots_pagesInReadingOrderWithTheBlankPage();
+
+    void findSpread_page_theSpreadHoldingIt_data();
+    void findSpread_page_theSpreadHoldingIt();
+    void findSpread_outOfRange_none();
+};
+
+void TestPagePairing::pair_noPages_noSpreads()
+{
+    QVERIFY(PagePairing::Pair({}, {}, {}).isEmpty());
+    QVERIFY(PagePairing::Pair({}, {}, {0, 3}).isEmpty());
+}
+
+void TestPagePairing::pair_uprightPages_pairedInOrder_data()
+{
+    QTest::addColumn<QString>("kinds");
+    QTest::addColumn<bool>("first_page_single");
+    QTest::addColumn<QString>("expected");
+
+    QTest::newRow("one page, cover") << "p" << true << "[1]";
+    QTest::newRow("one page") << "p" << false << "[1]";
+    QTest::newRow("even, cover") << "pppppp" << true << "[1] [2 3] [4 5] [6]";
+    QTest::newRow("odd, cover") << "ppppp" << true << "[1] [2 3] [4 5]";
+    QTest::newRow("even") << "pppppp" << false << "[1 2] [3 4] [5 6]";
+    QTest::newRow("odd") << "ppppp" << false << "[1 2] [3 4] [5]";
+}
+
+void TestPagePairing::pair_uprightPages_pairedInOrder()
+{
+    QFETCH(QString, kinds);
+    QFETCH(bool, first_page_single);
+    QFETCH(QString, expected);
+
+    QCOMPARE(Pair(kinds, {.first_page_single = first_page_single}), expected);
+}
+
+void TestPagePairing::pair_widePage_alone_data()
+{
+    QTest::addColumn<QString>("kinds");
+    QTest::addColumn<bool>("wide_page_single");
+    QTest::addColumn<QString>("expected");
+
+    // The plan's example: page 6 is a spread.
+    QTest::newRow("spread after a pair")
+        << "pppppWppppp" << true << "[1] [2 3] [4 5] [6] [7 8] [9 10] [11]";
+    QTest::newRow("spread after a page left alone")
+        << "ppppWpp" << true << "[1] [2 3] [4] [5] [6 7]";
+    QTest::newRow("two spreads") << "pWWpp" << true << "[1] [2] [3] [4 5]";
+    QTest::newRow("spread as the cover") << "Wppp" << true << "[1] [2 3] [4]";
+    QTest::newRow("spread last") << "pppW" << true << "[1] [2 3] [4]";
+    QTest::newRow("spreads paired when the setting is off")
+        << "pppWppp" << false << "[1] [2 3] [4 5] [6 7]";
+}
+
+void TestPagePairing::pair_widePage_alone()
+{
+    QFETCH(QString, kinds);
+    QFETCH(bool, wide_page_single);
+    QFETCH(QString, expected);
+
+    QCOMPARE(Pair(kinds, {.wide_page_single = wide_page_single}), expected);
+}
+
+void TestPagePairing::pair_squarePage_notWide()
+{
+    // Wide is wider than high: a square page is paired.
+    QCOMPARE(Pair(QStringLiteral("pSpp")), QStringLiteral("[1] [2 3] [4]"));
+}
+
+void TestPagePairing::pair_sizeNotKnown_countsAsUpright()
+{
+    // Until the header is read the page counts as upright: paired, also when
+    // it turns out to be a spread.
+    QCOMPARE(Pair(QStringLiteral("p??p?")), QStringLiteral("[1] [2 3] [4 5]"));
+}
+
+void TestPagePairing::pair_shiftedPage_blankPageGoesBeforeIt_data()
+{
+    QTest::addColumn<QString>("kinds");
+    QTest::addColumn<bool>("first_page_single");
+    QTest::addColumn<QList<int>>("shifted");
+    QTest::addColumn<QString>("expected");
+
+    // The plan's example: page 13 is an advert put in; shifting it puts the
+    // pages after it back in their pairs.
+    const QString book = QStringLiteral("pppppWppppppppppppppp");
+    QTest::newRow("not shifted") << book << true << QList<int>{}
+                                 << "[1] [2 3] [4 5] [6] [7 8] [9 10] [11 12] [13 14] [15 16] "
+                                    "[17 18] [19 20] [21]";
+    QTest::newRow("shifted at the first page of a pair")
+        << book << true << QList<int>{13}
+        << "[1] [2 3] [4 5] [6] [7 8] [9 10] [11 12] [_ 13] [14 15] [16 17] [18 19] [20 21]";
+    // A blank page is paired as a page: after a page left without a partner,
+    // it is that page's partner, and the shifted page begins the next pair.
+    QTest::newRow("shifted at the second page of a pair")
+        << "pppppp" << true << QList<int>{3} << "[1] [2 _] [3 4] [5 6]";
+    QTest::newRow("two pages in a row")
+        << "pppppp" << true << QList<int>{2, 3} << "[1] [_ 2] [_ 3] [4 5] [6]";
+    QTest::newRow("two places") << "pppppppp" << true << QList<int>{2, 6}
+                                << "[1] [_ 2] [3 4] [5 _] [6 7] [8]";
+    QTest::newRow("the first page, not alone")
+        << "pppp" << false << QList<int>{1} << "[_ 1] [2 3] [4]";
+    QTest::newRow("the last page, alone") << "pppp" << true << QList<int>{4} << "[1] [2 3] [_ 4]";
+    QTest::newRow("the last page of a pair")
+        << "ppppp" << true << QList<int>{5} << "[1] [2 3] [4 _] [5]";
+    // Shifted while not known yet, found to be a spread later: a page without
+    // a partner before it takes the blank page as one.
+    QTest::newRow("before a spread after a page left alone")
+        << "ppppWp" << true << QList<int>{5} << "[1] [2 3] [4 _] [5] [6]";
+}
+
+void TestPagePairing::pair_shiftedPage_blankPageGoesBeforeIt()
+{
+    QFETCH(QString, kinds);
+    QFETCH(bool, first_page_single);
+    QFETCH(QList<int>, shifted);
+    QFETCH(QString, expected);
+
+    QCOMPARE(Pair(kinds, {.first_page_single = first_page_single}, shifted), expected);
+}
+
+void TestPagePairing::pair_blankPageLeftAlone_leftOut_data()
+{
+    QTest::addColumn<QString>("kinds");
+    QTest::addColumn<QList<int>>("shifted");
+    QTest::addColumn<QString>("expected");
+
+    // A blank page is never alone in a spread: one with nothing to go with is
+    // left out.
+    QTest::newRow("before the cover") << "pppp" << QList<int>{1} << "[1] [2 3] [4]";
+    // Shifted while not known yet, found to be a spread later.
+    QTest::newRow("before a spread after a pair")
+        << "pppWpp" << QList<int>{4} << "[1] [2 3] [4] [5 6]";
+}
+
+void TestPagePairing::pair_blankPageLeftAlone_leftOut()
+{
+    QFETCH(QString, kinds);
+    QFETCH(QList<int>, shifted);
+    QFETCH(QString, expected);
+
+    QCOMPARE(Pair(kinds, {}, shifted), expected);
+}
+
+void TestPagePairing::pair_shiftedOutOfRange_ignored()
+{
+    const QList<Spread> spreads = PagePairing::Pair(Pages(QStringLiteral("ppppp")), {}, {-1, 5, 9});
+
+    QCOMPARE(Describe(spreads), QStringLiteral("[1] [2 3] [4 5]"));
+}
+
+void TestPagePairing::pair_animation_aloneOnlyWhenSet_data()
+{
+    QTest::addColumn<QString>("kinds");
+    QTest::addColumn<bool>("animation_single");
+    QTest::addColumn<QString>("expected");
+
+    QTest::newRow("played together") << "ppAApp" << false << "[1] [2 3] [4 5] [6]";
+    QTest::newRow("shown alone") << "ppAApp" << true << "[1] [2] [3] [4] [5 6]";
+    QTest::newRow("one shown alone") << "pppApp" << true << "[1] [2 3] [4] [5 6]";
+}
+
+void TestPagePairing::pair_animation_aloneOnlyWhenSet()
+{
+    QFETCH(QString, kinds);
+    QFETCH(bool, animation_single);
+    QFETCH(QString, expected);
+
+    QCOMPARE(Pair(kinds, {.animation_single = animation_single}), expected);
+}
+
+void TestPagePairing::pair_anyBook_everyPageOnceInOrder()
+{
+    // Every book of up to 5 pages, each page upright, wide or an animation,
+    // with every set of shifted pages, under every option that changes the
+    // pairing.
+    const QString kinds = QStringLiteral("pWA");
+    for (int count = 0; count <= 5; ++count) {
+        int books = 1;
+        for (int i = 0; i < count; ++i) {
+            books *= 3;
+        }
+        for (int book = 0; book < books; ++book) {
+            QString letters;
+            for (int i = 0, rest = book; i < count; ++i, rest /= 3) {
+                letters.append(kinds[rest % 3]);
+            }
+            const QList<PageShape> pages = Pages(letters);
+            for (int marks = 0; marks < (1 << count); ++marks) {
+                QSet<int> shifted;
+                for (int page = 0; page < count; ++page) {
+                    if (marks & (1 << page)) {
+                        shifted.insert(page);
+                    }
+                }
+                for (int flags = 0; flags < 4; ++flags) {
+                    const PairingOptions options{.first_page_single = (flags & 1) != 0,
+                                                 .animation_single = (flags & 2) != 0};
+                    const QList<Spread> spreads = PagePairing::Pair(pages, options, shifted);
+                    if (const char* fault = FindFault(pages, options, shifted, spreads)) {
+                        QFAIL(qPrintable(QStringLiteral("%1 (%2), shifted %3, options %4: %5")
+                                             .arg(QString::fromLatin1(fault), letters)
+                                             .arg(marks)
+                                             .arg(flags)
+                                             .arg(Describe(spreads))));
+                    }
+                }
+            }
+        }
+    }
+}
+
+void TestPagePairing::isAlone_options_coverWidePageAndAnimation_data()
+{
+    QTest::addColumn<int>("page");
+    QTest::addColumn<QString>("kind");
+    QTest::addColumn<bool>("first_page_single");
+    QTest::addColumn<bool>("wide_page_single");
+    QTest::addColumn<bool>("animation_single");
+    QTest::addColumn<bool>("expected");
+
+    QTest::newRow("cover") << 0 << "p" << true << false << false << true;
+    QTest::newRow("cover, off") << 0 << "p" << false << false << false << false;
+    QTest::newRow("upright") << 3 << "p" << true << true << true << false;
+    QTest::newRow("wide") << 3 << "W" << false << true << false << true;
+    QTest::newRow("wide, off") << 3 << "W" << true << false << true << false;
+    QTest::newRow("square") << 3 << "S" << true << true << true << false;
+    QTest::newRow("not known yet") << 3 << "?" << true << true << true << false;
+    QTest::newRow("animation") << 3 << "A" << false << false << true << true;
+    QTest::newRow("animation, off") << 3 << "A" << true << true << false << false;
+}
+
+void TestPagePairing::isAlone_options_coverWidePageAndAnimation()
+{
+    QFETCH(int, page);
+    QFETCH(QString, kind);
+    QFETCH(bool, first_page_single);
+    QFETCH(bool, wide_page_single);
+    QFETCH(bool, animation_single);
+    QFETCH(bool, expected);
+
+    const PairingOptions options{.first_page_single = first_page_single,
+                                 .wide_page_single = wide_page_single,
+                                 .animation_single = animation_single};
+    QCOMPARE(PagePairing::IsAlone(page, Pages(kind).first(), options), expected);
+}
+
+void TestPagePairing::spread_slots_pagesInReadingOrderWithTheBlankPage()
+{
+    const Spread alone{.first_page = 5, .page_count = 1};
+    QCOMPARE(alone.GetSlotCount(), 1);
+    QCOMPARE(alone.GetPageAt(0), 5);
+    QCOMPARE(alone.GetLastPage(), 5);
+
+    const Spread pair{.first_page = 6, .page_count = 2};
+    QCOMPARE(pair.GetSlotCount(), 2);
+    QCOMPARE(pair.GetPageAt(0), 6);
+    QCOMPARE(pair.GetPageAt(1), 7);
+    QCOMPARE(pair.GetLastPage(), 7);
+    QVERIFY(pair.Contains(6));
+    QVERIFY(pair.Contains(7));
+    QVERIFY(!pair.Contains(5));
+    QVERIFY(!pair.Contains(8));
+
+    const Spread blank_first{.first_page = 12, .page_count = 1, .blank_slot = 0};
+    QCOMPARE(blank_first.GetSlotCount(), 2);
+    QCOMPARE(blank_first.GetPageAt(0), -1);
+    QCOMPARE(blank_first.GetPageAt(1), 12);
+    QCOMPARE(blank_first.GetLastPage(), 12);
+
+    const Spread blank_second{.first_page = 1, .page_count = 1, .blank_slot = 1};
+    QCOMPARE(blank_second.GetSlotCount(), 2);
+    QCOMPARE(blank_second.GetPageAt(0), 1);
+    QCOMPARE(blank_second.GetPageAt(1), -1);
+}
+
+void TestPagePairing::findSpread_page_theSpreadHoldingIt_data()
+{
+    QTest::addColumn<int>("page");
+    QTest::addColumn<int>("expected");
+
+    // [1] [2 _] [3 4] [5] [6 7]: page 5 is a spread
+    QTest::newRow("cover") << 0 << 0;
+    QTest::newRow("before a blank page") << 1 << 1;
+    QTest::newRow("first of a pair") << 2 << 2;
+    QTest::newRow("second of a pair") << 3 << 2;
+    QTest::newRow("spread") << 4 << 3;
+    QTest::newRow("last") << 6 << 4;
+}
+
+void TestPagePairing::findSpread_page_theSpreadHoldingIt()
+{
+    QFETCH(int, page);
+    QFETCH(int, expected);
+
+    const QList<Spread> spreads =
+        PagePairing::Pair(Pages(QStringLiteral("ppppWpp")), {}, Shifted({3}));
+    QCOMPARE(Describe(spreads), QStringLiteral("[1] [2 _] [3 4] [5] [6 7]"));
+    QCOMPARE(PagePairing::FindSpread(spreads, page), expected);
+}
+
+void TestPagePairing::findSpread_outOfRange_none()
+{
+    const QList<Spread> spreads = PagePairing::Pair(Pages(QStringLiteral("ppp")), {}, {});
+
+    QCOMPARE(PagePairing::FindSpread(spreads, -1), -1);
+    QCOMPARE(PagePairing::FindSpread(spreads, 3), -1);
+    QCOMPARE(PagePairing::FindSpread({}, 0), -1);
+}
+
+}  // namespace tsuzuku
+
+QTEST_GUILESS_MAIN(tsuzuku::TestPagePairing)
+#include "test_PagePairing.moc"

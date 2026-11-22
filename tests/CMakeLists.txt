@@ -82,6 +82,10 @@ tsuzuku_add_test(test_PageGeometry
     SOURCES core/test_PageGeometry.cpp
     LIBRARIES tsuzuku_core
 )
+tsuzuku_add_test(test_PagePairing
+    SOURCES core/test_PagePairing.cpp
+    LIBRARIES tsuzuku_core
+)
 tsuzuku_add_test(test_Settings
     SOURCES core/test_Settings.cpp
     LIBRARIES tsuzuku_core
