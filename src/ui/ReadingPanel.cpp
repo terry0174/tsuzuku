@@ -472,6 +472,7 @@ void ReadingPanel::SetDebugOverlayVisible(bool visible)
         UpdateDebugOverlay();
     } else {
         overlay_timer_.stop();
+        frame_times_.clear();  // counted while it is shown
     }
 }
 
@@ -485,10 +486,7 @@ DebugOverlay::ReadingInfo ReadingPanel::GetDebugInfo() const
     info.scroll = scroll_;
     info.max_scroll = layout_.GetMaxScroll();
     // The frames drawn having moved, in the last second.
-    const qint64 now = frame_clock_.elapsed();
-    while (!frame_times_.isEmpty() && frame_times_.first() <= now - kFrameWindowMs) {
-        frame_times_.removeFirst();
-    }
+    DropOldFrames();
     info.frames_per_second = static_cast<int>(frame_times_.size());
     const auto [first, last] = layout_.GetPagesBetween(scroll_, scroll_ + GetViewHeight());
     for (int page = first; first >= 0 && page <= last; ++page) {
@@ -682,9 +680,13 @@ void ReadingPanel::paintEvent(QPaintEvent* /*event*/)
     QPainter painter(viewport());
     painter.fillRect(viewport()->rect(), palette().color(QPalette::Base));
     if (scroll_ != last_painted_scroll_) {
-        // Drawn having moved: a frame of the scrolling (the debug overlay).
+        // Drawn having moved: a frame of the scrolling, for the debug overlay
+        // while it is shown (code review: not kept without end meanwhile).
         last_painted_scroll_ = scroll_;
-        frame_times_.append(frame_clock_.elapsed());
+        if (overlay_visible_) {
+            frame_times_.append(frame_clock_.elapsed());
+            DropOldFrames();
+        }
     }
     painter.translate(GetViewRect().topLeft());
     const auto [first, last] = layout_.GetPagesBetween(scroll_, scroll_ + GetViewHeight());
@@ -937,6 +939,14 @@ void ReadingPanel::UpdateWidthActions()
         checked->setChecked(true);
     } else if (QAction* current = width_actions_->checkedAction()) {
         current->setChecked(false);  // a width between them
+    }
+}
+
+void ReadingPanel::DropOldFrames() const
+{
+    const qint64 now = frame_clock_.elapsed();
+    while (!frame_times_.isEmpty() && frame_times_.first() <= now - kFrameWindowMs) {
+        frame_times_.removeFirst();
     }
 }
 

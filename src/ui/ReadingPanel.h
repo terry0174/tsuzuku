@@ -280,6 +280,8 @@ private:
     void CheckLoading();
     // The debug overlay's lines and place, while it is shown.
     void UpdateDebugOverlay();
+    // Lets go of the frames drawn before the last second.
+    void DropOldFrames() const;
     int IndexOf(const VfsPath& path) const;
     // Glides to target (or goes at once, smooth scrolling off), within the
     // column; from further than two views, most of the way at once. Whether
@@ -398,8 +400,9 @@ private:
     // The pages in view taken from the cache, not read for the view (the
     // debug overlay).
     QSet<int> from_cache_;
-    // The times (ms) the view was drawn having moved, in the last second:
-    // the frames per second while it scrolls.
+    // The times (ms) the view was drawn having moved, in the last second,
+    // while the debug overlay is shown: the frames per second while it
+    // scrolls.
     QElapsedTimer frame_clock_;
     mutable QList<qint64> frame_times_;
     qint64 last_painted_scroll_ = -1;

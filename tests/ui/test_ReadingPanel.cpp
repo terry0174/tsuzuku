@@ -171,6 +171,7 @@ private slots:
     void contextMenu_asked_whereItWasAsked();
     void pageDeleted_theNextPageTakesItsPlace_putBackShownAgain();
     void debugOverlay_shown_thePagesInViewAndWhereTheyCameFrom();
+    void debugOverlay_hidden_framesNotCounted();
 
 private:
     // Navigates to folder and waits until it is listed.
@@ -1396,6 +1397,30 @@ void TestReadingPanel::debugOverlay_shown_thePagesInViewAndWhereTheyCameFrom()
     QCOMPARE(info.pages.first().source, DebugOverlay::Source::Cache);
     panel->SetDebugOverlayVisible(false);
     QVERIFY(!overlay->isVisible());
+}
+
+void TestReadingPanel::debugOverlay_hidden_framesNotCounted()
+{
+    // The frames drawn while the view moves are counted while the overlay
+    // shows them, not kept meanwhile (code review).
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 120));
+    QVERIFY(panel);
+    QVERIFY(ShowAndSettle(*panel, 0));
+    for (int scroll = 10; scroll <= 50; scroll += 10) {
+        panel->SetScroll(scroll);
+        panel->viewport()->repaint();
+    }
+    panel->SetDebugOverlayVisible(true);
+    QCOMPARE(panel->GetDebugInfo().frames_per_second, 0);
+    panel->SetScroll(60);
+    panel->viewport()->repaint();
+    QCOMPARE(panel->GetDebugInfo().frames_per_second, 1);
+    panel->SetDebugOverlayVisible(false);
+    panel->SetScroll(70);
+    panel->viewport()->repaint();
+    panel->SetDebugOverlayVisible(true);
+    QCOMPARE(panel->GetDebugInfo().frames_per_second, 0);
 }
 
 }  // namespace tsuzuku
