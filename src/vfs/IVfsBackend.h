@@ -38,6 +38,13 @@ public:
     // (VfsError::Kind::TooLarge, without reading it). Thread-safe; call it
     // from a background thread.
     virtual VfsData Read(const VfsPath& path, qint64 max_size) = 0;
+
+    // Reads the first size bytes of the file at path, or all of it when it
+    // is shorter: fewer bytes than size mean the whole file. An entry of an
+    // archive is decompressed only that far (its checksum is not checked).
+    // For the headers of images (docs/milestones/M13-double-page.md, 讀取頁面
+    // 的尺寸). Thread-safe; call it from a background thread.
+    virtual VfsData ReadHead(const VfsPath& path, qint64 size) = 0;
 };
 
 }  // namespace tsuzuku

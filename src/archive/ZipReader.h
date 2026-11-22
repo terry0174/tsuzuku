@@ -5,6 +5,7 @@
 #include <QString>
 
 #include <memory>
+#include <optional>
 
 #include "archive/ArchiveReader.h"
 
@@ -44,6 +45,7 @@ public:
     QString GetFormat() const override;
     const QList<ArchiveEntry>& GetEntries() const override { return entries_; }
     VfsData Read(qsizetype index, qint64 max_size) override;
+    VfsData ReadHead(qsizetype index, qint64 size) override;
 
     // The encoding of the names that are not UTF-8 (detected, or the
     // fallback): every entry's name_encoding is this one or Utf8.
@@ -54,6 +56,10 @@ private:
 
     // Reads the index; false (with *error) when the archive has too many entries.
     bool ReadIndex(const ArchiveOptions& options, VfsError* error);
+
+    // Why entries[index] cannot be read at all, without reading it: not
+    // there, a folder, encrypted, or compressed by an unsupported method.
+    std::optional<VfsError> CannotRead(qsizetype index) const;
 
     zip* archive_;
     QByteArray buffer_;  // the archive in memory, if opened from memory

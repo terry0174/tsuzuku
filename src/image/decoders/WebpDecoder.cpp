@@ -364,6 +364,7 @@ std::optional<ImageInfo> WebpDecoder::ReadInfo(QByteArrayView data, DecodeError*
     ImageInfo info;
     info.size = QSize(features.width, features.height);
     info.frame_count = features.has_animation ? Demuxer(data).FrameCount() : 1;
+    info.animated = features.has_animation != 0;
     return info;
 }
 

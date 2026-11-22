@@ -299,6 +299,7 @@ std::optional<ImageInfo> JpegXlDecoder::ReadInfo(QByteArrayView data, DecodeErro
     info.size = QSize(static_cast<int>(basic.xsize), static_cast<int>(basic.ysize));
     info.orientation = OrientationOf(basic);
     info.frame_count = basic.have_animation != JXL_FALSE ? CountFrames(data, basic.animation) : 1;
+    info.animated = basic.have_animation != JXL_FALSE;
     return info;
 }
 

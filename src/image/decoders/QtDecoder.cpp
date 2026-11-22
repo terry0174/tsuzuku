@@ -183,6 +183,7 @@ std::optional<ImageInfo> QtDecoder::ReadInfo(QByteArrayView data, DecodeError* e
     if (format_ == "gif") {
         // The frames it plays: of a file cut short, the whole ones (M12).
         info.frame_count = std::max(ScanGif(data).whole_frames, 1);
+        info.animated = info.frame_count > 1;
     }
     return info;
 }

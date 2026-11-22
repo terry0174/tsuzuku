@@ -74,6 +74,8 @@ private slots:
     void read_file_givesTheContent();
     void read_missingOrFolder_givesTheReason();
     void read_failure_hasThePathAskedFor();
+    void readHead_file_givesTheStart();
+    void readHead_failure_givesTheReasonAndThePathAskedFor();
     void open_sameArchive_staysOpenOnce();
     void open_moreThanTheMaximum_closesTheOldest();
     void open_changedArchive_isOpenedAgain();
@@ -393,6 +395,43 @@ void TestArchiveBackend::read_failure_hasThePathAskedFor()
     QVERIFY(data.error);
     QCOMPARE(data.error->kind, VfsError::Kind::Encrypted);
     QCOMPARE(data.error->path, path);
+}
+
+void TestArchiveBackend::readHead_file_givesTheStart()
+{
+    const QString zip = Write(
+        QStringLiteral("a.zip"),
+        {ZipEntry{.name = "第1話/001.jpg", .data = QByteArray("page").repeated(100), .method = 8}});
+    ArchiveBackend backend;
+    const VfsPath path{zip, QStringLiteral("第1話/001.jpg")};
+    VfsData data = backend.ReadHead(path, 6);
+    QVERIFY(!data.error);
+    QCOMPARE(data.bytes, QByteArray("pagepa"));
+    data = backend.ReadHead(path, 1000);
+    QVERIFY(!data.error);
+    QCOMPARE(data.bytes, QByteArray("page").repeated(100));
+}
+
+void TestArchiveBackend::readHead_failure_givesTheReasonAndThePathAskedFor()
+{
+    const QString zip = Write(QStringLiteral("a.zip"),
+                              {ZipEntry{.name = "a\\1.jpg", .data = "1", .encrypted = true}});
+    ArchiveBackend backend;
+    const VfsPath path{zip, QStringLiteral("a/1.jpg")};
+    VfsData data = backend.ReadHead(path, 100);
+    QVERIFY(data.error);
+    QCOMPARE(data.error->kind, VfsError::Kind::Encrypted);
+    QCOMPARE(data.error->path, path);
+    data = backend.ReadHead(VfsPath{zip, QStringLiteral("missing.jpg")}, 100);
+    QVERIFY(data.error);
+    QCOMPARE(data.error->kind, VfsError::Kind::NotFound);
+    data = backend.ReadHead(VfsPath{zip, QStringLiteral("a")}, 100);
+    QVERIFY(data.error);
+    QCOMPARE(data.error->kind, VfsError::Kind::NotAFile);
+    data = backend.ReadHead(
+        VfsPath{folder_->filePath(QStringLiteral("missing.zip")), QStringLiteral("1.jpg")}, 100);
+    QVERIFY(data.error);
+    QCOMPARE(data.error->kind, VfsError::Kind::NotFound);
 }
 
 void TestArchiveBackend::open_sameArchive_staysOpenOnce()

@@ -8,7 +8,9 @@
 
 #include <zip.h>
 
+#include <algorithm>
 #include <limits>
+#include <utility>
 
 #include "archive/SharedFile.h"
 #include "diagnostics/LogCategories.h"
@@ -360,29 +362,38 @@ bool ZipReader::ReadIndex(const ArchiveOptions& options, VfsError* error)
     return true;
 }
 
-VfsData ZipReader::Read(qsizetype index, qint64 max_size)
+std::optional<VfsError> ZipReader::CannotRead(qsizetype index) const
 {
     if (index < 0 || index >= entries_.size()) {
-        return VfsData{{},
-                       VfsError{VfsError::Kind::NotFound, VfsPath{path_, QString()}, QString()}};
+        return VfsError{VfsError::Kind::NotFound, VfsPath{path_, QString()}, QString()};
+    }
+    const ArchiveEntry& entry = entries_[index];
+    const VfsPath path{path_, entry.name};
+    if (entry.folder) {
+        return VfsError{VfsError::Kind::NotAFile, path, QString()};
+    }
+    if (entry.encrypted) {
+        zip_stat_t stat;
+        zip_stat_init(&stat);
+        zip_stat_index(archive_, zip_uint64_t(index), 0, &stat);
+        return VfsError{VfsError::Kind::Encrypted, path, EncryptionName(stat.encryption_method)};
+    }
+    if (zip_compression_method_supported(entry.method, 0) == 0) {
+        return VfsError{VfsError::Kind::UnsupportedMethod, path, MethodName(entry.method)};
+    }
+    return std::nullopt;
+}
+
+VfsData ZipReader::Read(qsizetype index, qint64 max_size)
+{
+    if (std::optional<VfsError> error = CannotRead(index)) {
+        return VfsData{{}, std::move(error)};
     }
     const ArchiveEntry& entry = entries_[index];
     const VfsPath path{path_, entry.name};
     const auto failure = [&path](VfsError::Kind kind, const QString& detail) {
         return VfsData{{}, VfsError{kind, path, detail}};
     };
-    if (entry.folder) {
-        return failure(VfsError::Kind::NotAFile, QString());
-    }
-    if (entry.encrypted) {
-        zip_stat_t stat;
-        zip_stat_init(&stat);
-        zip_stat_index(archive_, zip_uint64_t(index), 0, &stat);
-        return failure(VfsError::Kind::Encrypted, EncryptionName(stat.encryption_method));
-    }
-    if (zip_compression_method_supported(entry.method, 0) == 0) {
-        return failure(VfsError::Kind::UnsupportedMethod, MethodName(entry.method));
-    }
     // The declared size first: a small entry cannot claim gigabytes.
     if (entry.size > max_size) {
         return failure(VfsError::Kind::TooLarge,
@@ -419,6 +430,41 @@ VfsData ZipReader::Read(qsizetype index, qint64 max_size)
                 .arg(count > 0 ? QStringLiteral("more than %1").arg(total) : QString::number(total))
                 .arg(entry.size));
     } else {
+        data.bytes = std::move(bytes);
+    }
+    zip_fclose(file);
+    return data;
+}
+
+VfsData ZipReader::ReadHead(qsizetype index, qint64 size)
+{
+    if (std::optional<VfsError> error = CannotRead(index)) {
+        return VfsData{{}, std::move(error)};
+    }
+    const ArchiveEntry& entry = entries_[index];
+    const VfsPath path{path_, entry.name};
+    zip_file_t* file = zip_fopen_index(archive_, zip_uint64_t(index), 0);
+    if (file == nullptr) {
+        zip_error_t* error = zip_get_error(archive_);
+        const VfsData data{{}, VfsError{KindOfReadError(error), path, MessageOf(error)}};
+        zip_error_clear(archive_);
+        return data;
+    }
+    // Up to the declared size: a shorter result is the whole entry.
+    const qint64 wanted = std::clamp<qint64>(size, 0, entry.size);
+    QByteArray bytes(wanted, Qt::Uninitialized);
+    qint64 total = 0;
+    zip_int64_t count = 0;
+    while (total < wanted &&
+           (count = zip_fread(file, bytes.data() + total, zip_uint64_t(wanted - total))) > 0) {
+        total += count;
+    }
+    VfsData data;
+    if (count < 0) {
+        zip_error_t* error = zip_file_get_error(file);
+        data.error = VfsError{KindOfReadError(error), path, MessageOf(error)};
+    } else {
+        bytes.truncate(total);
         data.bytes = std::move(bytes);
     }
     zip_fclose(file);

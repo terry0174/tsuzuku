@@ -139,6 +139,19 @@ public:
         return VfsData{bytes, std::nullopt};
     }
 
+    VfsData ReadHead(const VfsPath& path, qint64 size) override
+    {
+        const QMutexLocker lock(&mutex_);
+        ++head_read_counts_[path];
+        if (throwing_.contains(path)) {
+            throw 42;
+        }
+        if (!files_.contains(path)) {
+            return VfsData{{}, VfsError{VfsError::Kind::NotFound, path, QString()}};
+        }
+        return VfsData{files_.value(path).left(size), std::nullopt};
+    }
+
     int GetListCount() const
     {
         const QMutexLocker lock(&mutex_);
@@ -152,6 +165,18 @@ public:
     {
         const QMutexLocker lock(&mutex_);
         return read_counts_.value(path);
+    }
+
+    // How many times the start of the file at path was read (ReadHead()).
+    int GetHeadReadCount(const QString& path) const
+    {
+        return GetHeadReadCount(VfsPath{path, QString()});
+    }
+
+    int GetHeadReadCount(const VfsPath& path) const
+    {
+        const QMutexLocker lock(&mutex_);
+        return head_read_counts_.value(path);
     }
 
 private:
@@ -183,6 +208,7 @@ private:
     QWaitCondition unblocked_;
     int list_count_ = 0;
     QHash<VfsPath, int> read_counts_;
+    QHash<VfsPath, int> head_read_counts_;
 };
 
 }  // namespace tsuzuku

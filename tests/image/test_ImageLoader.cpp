@@ -1,3 +1,6 @@
+#include <QFile>
+#include <QFileInfo>
+#include <QHash>
 #include <QImageReader>
 #include <QRegularExpression>
 #include <QTemporaryDir>
@@ -40,6 +43,91 @@ LoadOptions ShownWithin(QSize box)
     return options;
 }
 
+// The file system, counting how often files are read whole and in part (M13:
+// the headers of the pages).
+class CountingBackend : public IVfsBackend {
+public:
+    VfsListing List(const VfsPath& container) override { return backend_.List(container); }
+
+    VfsData Read(const VfsPath& path, qint64 max_size) override
+    {
+        ++reads;
+        return backend_.Read(path, max_size);
+    }
+
+    VfsData ReadHead(const VfsPath& path, qint64 size) override
+    {
+        ++head_reads;
+        return backend_.ReadHead(path, size);
+    }
+
+    int reads = 0;
+    int head_reads = 0;
+
+private:
+    FileSystemBackend backend_;
+};
+
+// Writes bytes to a file named name in dir: its path.
+VfsPath WriteFile(const QTemporaryDir& dir, const QString& name, const QByteArray& bytes)
+{
+    const QString path = dir.filePath(name);
+    QFile file(path);
+    if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size()) {
+        return {};
+    }
+    return VfsPath{path, QString()};
+}
+
+void AppendLittleEndian32(QByteArray& bytes, quint32 value)
+{
+    for (int i = 0; i < 4; ++i) {
+        bytes.append(static_cast<char>((value >> (8 * i)) & 0xFF));
+    }
+}
+
+// Where the first image of a GIF file ends: after its descriptor, colour
+// table and data; -1 when the blocks cannot be walked.
+qsizetype EndOfFirstGifImage(const QByteArray& gif)
+{
+    const auto byte = [&gif](qsizetype at) {
+        return at < gif.size() ? quint8(gif[at]) : 0;
+    };
+    // Skips the sub-blocks from at, up to and with their terminator.
+    const auto skip_sub_blocks = [&](qsizetype at) {
+        while (at < gif.size() && byte(at) != 0) {
+            at += 1 + byte(at);
+        }
+        return at + 1;
+    };
+    const quint8 screen = byte(10);
+    qsizetype at = 13 + ((screen & 0x80) != 0 ? 3 * (2 << (screen & 7)) : 0);
+    while (at < gif.size()) {
+        if (byte(at) == 0x21) {  // an extension: its label, then sub-blocks
+            at = skip_sub_blocks(at + 2);
+        } else if (byte(at) == 0x2C) {  // the image: its descriptor, table and data
+            const quint8 image = byte(at + 9);
+            at += 10 + ((image & 0x80) != 0 ? 3 * (2 << (image & 7)) : 0);
+            return skip_sub_blocks(at + 1);  // after the LZW code size
+        } else {
+            return -1;
+        }
+    }
+    return -1;
+}
+
+// A GIF comment extension of about size bytes.
+QByteArray GifComment(int size)
+{
+    QByteArray comment("\x21\xFE", 2);
+    for (int written = 0; written < size; written += 255) {
+        comment.append(static_cast<char>(255));
+        comment.append(QByteArray(255, 'c'));
+    }
+    comment.append('\0');
+    return comment;
+}
+
 }  // namespace
 
 class TestImageLoader : public QObject {
@@ -78,6 +166,13 @@ private slots:
     void load_shownWithin_looksAsTheWholeImageScaled();
     void read_file_givesItsContent();
     void read_missingFile_failsInTheReadStage();
+    void readHeader_testImages_sizeAndAnimationAsLoaded_data();
+    void readHeader_testImages_sizeAndAnimationAsLoaded();
+    void readHeader_largeFile_readsOnlyTheStart();
+    void readHeader_jpegFrameBeyondTheStart_readsTheWholeFile();
+    void readHeader_gifSecondFrameBeyondTheStart_readsTheWholeFileForTheAnimation();
+    void readHeader_webpAnimationBeyondTheStart_animatedFromTheStart();
+    void readHeader_failure_failsWithoutAWarning();
     void decode_thumbnailOfReadData_isTheSameAsLoad();
     void unexpected_exceptions_giveTheReasonAndAreLogged();
 
@@ -560,6 +655,193 @@ void TestImageLoader::read_missingFile_failsInTheReadStage()
     QCOMPARE(error.reason, LoadError::Reason::ReadFailed);
     QCOMPARE(error.path, path);
     QVERIFY(error.read_error.has_value());
+}
+
+void TestImageLoader::readHeader_testImages_sizeAndAnimationAsLoaded_data()
+{
+    // The size shown (upright, as the reference) and whether it is an
+    // animation (more than one frame), from the start of the file or from
+    // the whole file when the start does not tell: whatever the size read.
+    QTest::addColumn<QString>("file");
+    QTest::addColumn<qint64>("read_size");
+    QTest::addColumn<QSize>("size");
+    QTest::addColumn<bool>("animated");
+    QHash<QString, qsizetype> frames;
+    for (const TestAnimation& animation : LoadTestAnimations()) {
+        frames.insert(animation.image.file, animation.frames.size());
+    }
+    const QList<TestImage> images = LoadTestImages();
+    QVERIFY(images.size() >= 88);
+    for (const TestImage& image : images) {
+        if (image.reference.isEmpty()) {
+            continue;  // not loaded
+        }
+        const QSize size = LoadReference(image.reference).size();
+        const qint64 file_size = QFileInfo(TestImagePath(image.file)).size();
+        for (const qint64 read_size : {qint64(32), qint64(128), ImageLoader::kHeaderReadSize}) {
+            bool animated = frames.value(image.file) > 1;
+            // Its header says that it is an animation, of one frame: from
+            // the start of the file, it counts as one.
+            if (image.file == QLatin1String("webp/animated-one-frame.webp")) {
+                animated = read_size <= file_size;
+            }
+            QTest::addRow("%s, %lld bytes", qPrintable(image.file), read_size)
+                << image.file << read_size << size << animated;
+        }
+    }
+}
+
+void TestImageLoader::readHeader_testImages_sizeAndAnimationAsLoaded()
+{
+    QFETCH(QString, file);
+    QFETCH(qint64, read_size);
+    QFETCH(QSize, size);
+    QFETCH(bool, animated);
+    const ImageLoader loader(*vfs_);
+    LoadError error;
+    const std::optional<ImageHeader> header =
+        loader.ReadHeader(TestImageVfsPath(file), true, &error, read_size);
+    QVERIFY2(header.has_value(), qPrintable(error.message));
+    QCOMPARE(header->size, size);
+    QCOMPARE(header->animated, animated);
+}
+
+void TestImageLoader::readHeader_largeFile_readsOnlyTheStart()
+{
+    // A page larger than what is read: here a JPEG with data after its end.
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const VfsPath path = WriteFile(
+        dir, QStringLiteral("001.jpg"),
+        ReadTestImage(QStringLiteral("jpeg/orientation-6.jpg")) + QByteArray(200'000, '\0'));
+    QVERIFY(!path.host.isEmpty());
+    CountingBackend backend;
+    Vfs vfs(backend);
+    const ImageLoader loader(vfs);
+    LoadError error;
+    const std::optional<ImageHeader> header = loader.ReadHeader(path, true, &error);
+    QVERIFY2(header.has_value(), qPrintable(error.message));
+    QCOMPARE(header->size, QSize(64, 48));  // turned upright
+    QVERIFY(!header->animated);
+    QCOMPARE(backend.head_reads, 1);
+    QCOMPARE(backend.reads, 0);
+}
+
+void TestImageLoader::readHeader_jpegFrameBeyondTheStart_readsTheWholeFile()
+{
+    // Large segments before the frame header (a large profile, for example):
+    // the start of the file does not tell the size.
+    QByteArray jpeg = ReadTestImage(QStringLiteral("jpeg/orientation-6.jpg"));
+    QVERIFY(jpeg.startsWith("\xFF\xD8"));
+    QByteArray segments;
+    for (int i = 0; i < 2; ++i) {
+        constexpr int kPayload = 40'000;
+        segments.append("\xFF\xEF", 2);  // APP15, with its length
+        segments.append(static_cast<char>((kPayload + 2) >> 8));
+        segments.append(static_cast<char>((kPayload + 2) & 0xFF));
+        segments.append(QByteArray(kPayload, 'p'));
+    }
+    jpeg.insert(2, segments);
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const VfsPath path = WriteFile(dir, QStringLiteral("001.jpg"), jpeg);
+    QVERIFY(!path.host.isEmpty());
+    CountingBackend backend;
+    Vfs vfs(backend);
+    const ImageLoader loader(vfs);
+    LoadError error;
+    const std::optional<ImageHeader> header = loader.ReadHeader(path, false, &error);
+    QVERIFY2(header.has_value(), qPrintable(error.message));
+    QCOMPARE(header->size, QSize(64, 48));
+    QCOMPARE(backend.head_reads, 1);
+    QCOMPARE(backend.reads, 1);
+}
+
+void TestImageLoader::readHeader_gifSecondFrameBeyondTheStart_readsTheWholeFileForTheAnimation()
+{
+    // A large comment after the first frame: the start of the file tells the
+    // size, and whether a second frame follows only when it is all read.
+    const QString test_file = QStringLiteral("qt/animation.gif");
+    QByteArray gif = ReadTestImage(test_file);
+    const qsizetype end = EndOfFirstGifImage(gif);
+    QVERIFY(end > 0);
+    gif.insert(end, GifComment(100'000));
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const VfsPath path = WriteFile(dir, QStringLiteral("001.gif"), gif);
+    QVERIFY(!path.host.isEmpty());
+    LoadError error;
+    const std::optional<LoadedImage> loaded =
+        ImageLoader(*vfs_).Load(TestImageVfsPath(test_file), &error);
+    QVERIFY2(loaded.has_value(), qPrintable(error.message));
+    CountingBackend backend;
+    Vfs vfs(backend);
+    const ImageLoader loader(vfs);
+
+    std::optional<ImageHeader> header = loader.ReadHeader(path, false, &error);
+    QVERIFY2(header.has_value(), qPrintable(error.message));
+    QCOMPARE(header->size, loaded->image.size());
+    QVERIFY(!header->animated);  // not asked for
+    QCOMPARE(backend.reads, 0);
+
+    header = loader.ReadHeader(path, true, &error);
+    QVERIFY2(header.has_value(), qPrintable(error.message));
+    QCOMPARE(header->size, loaded->image.size());
+    QVERIFY(header->animated);
+    QCOMPARE(backend.reads, 1);
+}
+
+void TestImageLoader::readHeader_webpAnimationBeyondTheStart_animatedFromTheStart()
+{
+    // A large chunk before the frames: the start of the file says that it is
+    // an animation (its VP8X chunk), without its frames.
+    const QString test_file = QStringLiteral("webp/animation.webp");
+    QByteArray webp = ReadTestImage(test_file);
+    QCOMPARE(webp.mid(12, 4), QByteArray("VP8X"));
+    QByteArray chunk("XTRA");
+    AppendLittleEndian32(chunk, 100'000);
+    chunk.append(QByteArray(100'000, 'x'));
+    webp.insert(30, chunk);  // after the VP8X chunk
+    QByteArray riff_size;
+    AppendLittleEndian32(riff_size, static_cast<quint32>(webp.size() - 8));
+    webp.replace(4, 4, riff_size);
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const VfsPath path = WriteFile(dir, QStringLiteral("001.webp"), webp);
+    QVERIFY(!path.host.isEmpty());
+    LoadError error;
+    const std::optional<LoadedImage> loaded =
+        ImageLoader(*vfs_).Load(TestImageVfsPath(test_file), &error);
+    QVERIFY2(loaded.has_value(), qPrintable(error.message));
+    CountingBackend backend;
+    Vfs vfs(backend);
+    const ImageLoader loader(vfs);
+
+    const std::optional<ImageHeader> header = loader.ReadHeader(path, true, &error);
+    QVERIFY2(header.has_value(), qPrintable(error.message));
+    QCOMPARE(header->size, loaded->image.size());
+    QVERIFY(header->animated);
+    QCOMPARE(backend.head_reads, 1);
+    QCOMPARE(backend.reads, 0);
+}
+
+void TestImageLoader::readHeader_failure_failsWithoutAWarning()
+{
+    // The headers are read in the background; a page that fails fails again
+    // when it is shown, with a warning then.
+    QTest::failOnWarning(QRegularExpression(QStringLiteral(".*")));
+    const ImageLoader loader(*vfs_);
+    LoadError error;
+    const VfsPath missing = TestImageVfsPath(QStringLiteral("no such file.jpg"));
+    QVERIFY(!loader.ReadHeader(missing, false, &error));
+    QCOMPARE(error.stage, LoadError::Stage::Read);
+    QCOMPARE(error.path, missing);
+    for (const char* file : {"other/empty.jpg", "other/unknown.jpg"}) {
+        const VfsPath path = TestImageVfsPath(QLatin1String(file));
+        QVERIFY(!loader.ReadHeader(path, false, &error));
+        QCOMPARE(error.stage, LoadError::Stage::Decode);
+        QCOMPARE(error.path, path);
+    }
 }
 
 void TestImageLoader::decode_thumbnailOfReadData_isTheSameAsLoad()

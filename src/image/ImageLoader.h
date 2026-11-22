@@ -49,6 +49,13 @@ struct LoadedImage {
     double scale_ms = 0.0;   // scaling a thumbnail down to its box; 0 when it fitted already
 };
 
+// What the start of an image file tells, to lay out pages before they are
+// loaded (docs/milestones/M13-double-page.md, 讀取頁面的尺寸).
+struct ImageHeader {
+    QSize size;             // as shown: turned upright by the orientation
+    bool animated = false;  // more than one frame; only when asked for
+};
+
 // How to load an image.
 struct LoadOptions {
     // For a thumbnail: the box, in pixels and upright, that the image is
@@ -77,6 +84,7 @@ public:
     static constexpr qint64 kDefaultMaxPixels = 100'000'000;  // performance.max_image_megapixels
     static constexpr qint64 kLargestMaxPixels = 100'000'000'000;  // larger limits are lowered
     static constexpr qint64 kMaxFileSize = qint64(1) << 30;       // 1 GB: larger files are not read
+    static constexpr qint64 kHeaderReadSize = 64 * 1024;          // ReadHeader() reads this first
 
     // vfs must outlive the loader.
     explicit ImageLoader(Vfs& vfs);
@@ -106,6 +114,17 @@ public:
                                       LoadError* error) const;
     std::optional<LoadedImage> Decode(const VfsPath& path, QByteArrayView data,
                                       const LoadOptions& options, LoadError* error) const;
+
+    // What the header of the image at path tells, from its first read_size
+    // bytes; from the whole file when they do not tell it (a large profile
+    // before a JPEG's frame header, AVIF's boxes after its image data; with
+    // animated_too, a GIF whose second frame is beyond them). A WebP or JPEG
+    // XL file read in part is an animation by its header's flag, even of
+    // one frame. The pixel limit does not apply. Nothing on failure, with
+    // error filled; logged as debug messages only, as the page is loaded
+    // when shown and fails then.
+    std::optional<ImageHeader> ReadHeader(const VfsPath& path, bool animated_too, LoadError* error,
+                                          qint64 read_size = kHeaderReadSize) const;
 
     // A failure that loading did not report itself: an exception thrown in a
     // background task, for example when memory runs out while reading a large

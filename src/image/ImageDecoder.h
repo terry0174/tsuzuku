@@ -23,6 +23,10 @@ struct ImageInfo {
     QSize size;  // as stored, before the orientation is applied
     Orientation orientation = Orientation::Normal;
     int frame_count = 1;  // more than 1 for animations
+    // What the header says without the frames, from the start of a file
+    // too (M13): WebP's and JPEG XL's animation flags, more than one frame
+    // of AVIF and GIF (of the frames in the data, for GIF).
+    bool animated = false;
 };
 
 // The size of an image scaled down to fit in box, keeping its proportions

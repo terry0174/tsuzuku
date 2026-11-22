@@ -34,6 +34,10 @@ private slots:
     void read_folder_returnsNotAFile();
     void read_largerThanTheLimit_returnsTooLarge();
     void read_fileWithoutPermission_returnsAccessDenied();
+    void readHead_longFile_returnsTheStart();
+    void readHead_shortFile_returnsItAll();
+    void readHead_missingFile_returnsNotFound();
+    void readHead_folder_returnsNotAFile();
 };
 
 namespace {
@@ -368,6 +372,82 @@ void TestFileSystemBackend::read_fileWithoutPermission_returnsAccessDenied()
     QVERIFY(data.error.has_value());
     QCOMPARE(data.error->kind, VfsError::Kind::AccessDenied);
     QVERIFY(!data.error->detail.isEmpty());
+}
+
+namespace {
+
+// 1000 bytes that differ along the file, written at path.
+QByteArray WriteNumbered(const QString& path)
+{
+    QByteArray bytes;
+    for (int i = 0; i < 1000; ++i) {
+        bytes.append(static_cast<char>(i % 251));
+    }
+    QFile file(path);
+    if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size()) {
+        return {};
+    }
+    return bytes;
+}
+
+}  // namespace
+
+void TestFileSystemBackend::readHead_longFile_returnsTheStart()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath(QStringLiteral("001.jpg"));
+    const QByteArray bytes = WriteNumbered(path);
+    QVERIFY(!bytes.isEmpty());
+
+    FileSystemBackend backend;
+    const VfsData data = backend.ReadHead(VfsPath{path, QString()}, 100);
+
+    QVERIFY2(!data.error.has_value(),
+             qPrintable(data.error ? data.error->ToLogString() : QString()));
+    QCOMPARE(data.bytes, bytes.left(100));
+}
+
+void TestFileSystemBackend::readHead_shortFile_returnsItAll()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath(QStringLiteral("001.jpg"));
+    const QByteArray bytes = WriteNumbered(path);
+    QVERIFY(!bytes.isEmpty());
+
+    FileSystemBackend backend;
+    const VfsData data = backend.ReadHead(VfsPath{path, QString()}, 65536);
+
+    QVERIFY(!data.error.has_value());
+    QCOMPARE(data.bytes, bytes);
+}
+
+void TestFileSystemBackend::readHead_missingFile_returnsNotFound()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const VfsPath path{dir.filePath(QStringLiteral("missing.jpg")), QString()};
+
+    FileSystemBackend backend;
+    const VfsData data = backend.ReadHead(path, 100);
+
+    QVERIFY(data.bytes.isEmpty());
+    QVERIFY(data.error.has_value());
+    QCOMPARE(data.error->kind, VfsError::Kind::NotFound);
+    QCOMPARE(data.error->path, path);
+}
+
+void TestFileSystemBackend::readHead_folder_returnsNotAFile()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+
+    FileSystemBackend backend;
+    const VfsData data = backend.ReadHead(VfsPath{dir.path(), QString()}, 100);
+
+    QVERIFY(data.error.has_value());
+    QCOMPARE(data.error->kind, VfsError::Kind::NotAFile);
 }
 
 }  // namespace tsuzuku

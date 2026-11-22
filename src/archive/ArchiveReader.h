@@ -54,6 +54,10 @@ public:
     // The content of entries[index], unless it has more than max_size bytes
     // (VfsError::Kind::TooLarge, without reading it).
     virtual VfsData Read(qsizetype index, qint64 max_size) = 0;
+
+    // The first size bytes of entries[index], or all of it when it is
+    // shorter; decompressed only that far, so its checksum is not checked.
+    virtual VfsData ReadHead(qsizetype index, qint64 size) = 0;
 };
 
 }  // namespace tsuzuku

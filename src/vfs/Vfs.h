@@ -46,6 +46,10 @@ public:
     // Call it from a background thread.
     VfsData Read(const VfsPath& path, qint64 max_size);
 
+    // The first size bytes of the file at path, or all of it when it is
+    // shorter (IVfsBackend::ReadHead()). Call it from a background thread.
+    VfsData ReadHead(const VfsPath& path, qint64 size);
+
     // A location from a path given by the user (command line, drag and drop,
     // a file:// URL), made absolute and clean; nothing for a blank text. A
     // path that does not exist on the file system may be inside an archive,

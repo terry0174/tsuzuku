@@ -36,6 +36,29 @@ std::nullopt_t Fail(LoadError failure, LoadError* error)
     return std::nullopt;
 }
 
+// As Fail(), for a header read in the background: logged as a debug message.
+std::nullopt_t FailQuietly(LoadError failure, LoadError* error)
+{
+    failure.time = QDateTime::currentDateTime();
+    qCDebug(lcImage).noquote() << "Header:" << failure.ToLogString();
+    if (error != nullptr) {
+        *error = std::move(failure);
+    }
+    return std::nullopt;
+}
+
+// A failure to read path, in the read stage.
+LoadError ReadFailure(const VfsPath& path, const VfsError& read_error)
+{
+    LoadError failure;
+    failure.path = path;
+    failure.stage = LoadError::Stage::Read;
+    failure.reason = read_error.kind == VfsError::Kind::TooLarge ? LoadError::Reason::TooLarge
+                                                                 : LoadError::Reason::ReadFailed;
+    failure.read_error = read_error;
+    return failure;
+}
+
 // Scales image down to fit in box with Qt's smooth scaling. The size comes
 // from original, the image's own size, of which image may be a smaller
 // decoding: every format gives a thumbnail of the same size. Never enlarges.
@@ -109,14 +132,7 @@ std::optional<QByteArray> ImageLoader::Read(const VfsPath& path, LoadError* erro
 {
     VfsData data = vfs_.Read(path, kMaxFileSize);
     if (data.error) {
-        LoadError failure;
-        failure.path = path;
-        failure.stage = LoadError::Stage::Read;
-        failure.reason = data.error->kind == VfsError::Kind::TooLarge
-                             ? LoadError::Reason::TooLarge
-                             : LoadError::Reason::ReadFailed;
-        failure.read_error = data.error;
-        return Fail(failure, error);
+        return Fail(ReadFailure(path, *data.error), error);
     }
     return std::move(data.bytes);
 }
@@ -125,6 +141,77 @@ std::optional<LoadedImage> ImageLoader::Decode(const VfsPath& path, QByteArrayVi
                                                LoadError* error) const
 {
     return Decode(path, data, LoadOptions{}, error);
+}
+
+std::optional<ImageHeader> ImageLoader::ReadHeader(const VfsPath& path, bool animated_too,
+                                                   LoadError* error, qint64 read_size) const
+{
+    VfsData head = vfs_.ReadHead(path, read_size);
+    if (head.error) {
+        return FailQuietly(ReadFailure(path, *head.error), error);
+    }
+    QByteArray data = std::move(head.bytes);
+    bool whole = data.size() < read_size;  // fewer bytes than asked for: all of them
+    std::optional<VfsError> read_error;
+    // The whole file, when its start does not tell; false when it cannot be read.
+    const auto read_whole = [&]() {
+        VfsData all = vfs_.Read(path, kMaxFileSize);
+        if (all.error) {
+            read_error = all.error;
+            return false;
+        }
+        data = std::move(all.bytes);
+        whole = true;
+        return true;
+    };
+
+    LoadError failure;
+    failure.path = path;
+    failure.stage = LoadError::Stage::Decode;
+    ImageFormat format = SniffFormat(data);
+    if (format == ImageFormat::Unknown && !whole) {  // too little to tell
+        if (!read_whole()) {
+            return FailQuietly(ReadFailure(path, *read_error), error);
+        }
+        format = SniffFormat(data);
+    }
+    if (data.isEmpty()) {
+        failure.reason = LoadError::Reason::Corrupt;
+        failure.message = QStringLiteral("the file is empty");
+        return FailQuietly(failure, error);
+    }
+    failure.detected_format = FormatName(format);
+    DecodeError decode_error;
+    const ImageDecoder* decoder = FindDecoder(format, &decode_error);
+    if (decoder == nullptr) {
+        failure.reason = decode_error.reason;
+        failure.message = decode_error.message;
+        return FailQuietly(failure, error);
+    }
+    failure.decoder = decoder->GetName();
+    std::optional<ImageInfo> info = decoder->ReadInfo(data, &decode_error);
+    // The header beyond the start, or whether a GIF has a second frame.
+    const bool more_needed =
+        info ? animated_too && format == ImageFormat::Gif && !info->animated : true;
+    if (more_needed && !whole) {
+        if (!read_whole()) {
+            return FailQuietly(ReadFailure(path, *read_error), error);
+        }
+        info = decoder->ReadInfo(data, &decode_error);
+    }
+    if (!info) {
+        failure.reason = decode_error.reason;
+        failure.message = decode_error.message;
+        return FailQuietly(failure, error);
+    }
+    ImageHeader header;
+    header.size = OrientedSize(info->size, info->orientation);
+    if (animated_too) {
+        // Read in part, by what the header says: WebP's and JPEG XL's frames
+        // follow it, in what was not read.
+        header.animated = whole ? info->frame_count > 1 : info->animated;
+    }
+    return header;
 }
 
 std::optional<LoadedImage> ImageLoader::Decode(const VfsPath& path, QByteArrayView data,

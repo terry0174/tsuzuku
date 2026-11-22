@@ -284,6 +284,16 @@ VfsListing ArchiveBackend::List(const VfsPath& container)
 
 VfsData ArchiveBackend::Read(const VfsPath& path, qint64 max_size)
 {
+    return ReadEntry(path, max_size, false);
+}
+
+VfsData ArchiveBackend::ReadHead(const VfsPath& path, qint64 size)
+{
+    return ReadEntry(path, size, true);
+}
+
+VfsData ArchiveBackend::ReadEntry(const VfsPath& path, qint64 size, bool head)
+{
     VfsError error;
     const std::shared_ptr<Archive> archive = Get(path.host, &error);
     if (!archive) {
@@ -300,7 +310,7 @@ VfsData ArchiveBackend::Read(const VfsPath& path, qint64 max_size)
     VfsData data;
     {
         const std::lock_guard lock(archive->reading);
-        data = archive->reader->Read(*found, max_size);
+        data = head ? archive->reader->ReadHead(*found, size) : archive->reader->Read(*found, size);
     }
     if (data.error) {
         data.error->path = path;

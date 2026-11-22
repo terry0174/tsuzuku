@@ -50,6 +50,8 @@ private slots:
     void read_file_returnsTheBackendsBytes();
     void read_error_isPassedOn();
     void read_insideArchive_isUnsupported();
+    void readHead_file_returnsTheStartOfTheBackendsBytes();
+    void readHead_insideArchiveWithoutArchiveBackend_isUnsupported();
     void findCover_folderWithImages_isTheFirstImageInNaturalOrder();
     void findCover_noImagesHere_searchesTheFirstSubfolderTwoLevelsDown();
     void findCover_imagesThreeLevelsDown_isNotFound();
@@ -65,6 +67,7 @@ private slots:
     void list_folderNamedLikeAnArchive_isAFolder();
     void list_brokenArchive_givesTheReason();
     void read_insideArchive_goesToTheArchiveBackend();
+    void readHead_insideArchive_goesToTheArchiveBackend();
     void parse_pathInsideArchive_findsTheArchive();
     void parse_withoutArchiveBackend_keepsThePath();
     void nextSibling_insideArchive_isTheNextFolderThere();
@@ -337,6 +340,27 @@ void TestVfs::read_insideArchive_isUnsupported()
     QCOMPARE(data.error->path, path);
 }
 
+void TestVfs::readHead_file_returnsTheStartOfTheBackendsBytes()
+{
+    backend_->AddFile(work_ + QStringLiteral("/cover.jpg"), QByteArray("\xFF\xD8\xFF\xE0", 4));
+    Vfs vfs(*backend_);
+    const VfsData data = vfs.ReadHead(Host(work_ + QStringLiteral("/cover.jpg")), 3);
+    QVERIFY(!data.error.has_value());
+    QCOMPARE(data.bytes, QByteArray("\xFF\xD8\xFF", 3));
+    QCOMPARE(backend_->GetHeadReadCount(work_ + QStringLiteral("/cover.jpg")), 1);
+    QCOMPARE(backend_->GetReadCount(work_ + QStringLiteral("/cover.jpg")), 0);
+}
+
+void TestVfs::readHead_insideArchiveWithoutArchiveBackend_isUnsupported()
+{
+    Vfs vfs(*backend_);
+    const VfsPath path{work_ + QStringLiteral("/第01卷.zip"), QStringLiteral("001.jpg")};
+    const VfsData data = vfs.ReadHead(path, 100);
+    QVERIFY(data.error.has_value());
+    QCOMPARE(data.error->kind, VfsError::Kind::Unsupported);
+    QCOMPARE(data.error->path, path);
+}
+
 void TestVfs::findCover_folderWithImages_isTheFirstImageInNaturalOrder()
 {
     // 2.jpg before 10.jpg; neither the dates nor the sizes matter.
@@ -485,6 +509,17 @@ void TestVfs::read_insideArchive_goesToTheArchiveBackend()
     const VfsData data = vfs.Read(page, 100);
     QVERIFY(!data.error);
     QCOMPARE(data.bytes, QByteArray("page"));
+}
+
+void TestVfs::readHead_insideArchive_goesToTheArchiveBackend()
+{
+    const VfsPath page{work_ + QStringLiteral("/第01卷.zip"), QStringLiteral("001.jpg")};
+    archives_->AddFile(page, "page");
+    Vfs vfs(*backend_, *archives_);
+    const VfsData data = vfs.ReadHead(page, 2);
+    QVERIFY(!data.error);
+    QCOMPARE(data.bytes, QByteArray("pa"));
+    QCOMPARE(archives_->GetHeadReadCount(page), 1);
 }
 
 void TestVfs::parse_pathInsideArchive_findsTheArchive()

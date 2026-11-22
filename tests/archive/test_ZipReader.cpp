@@ -101,6 +101,9 @@ private slots:
     void read_xzWindowOverTheLimit_isTooLarge();
     void read_lzmaWindowOverTheLimit_isDataCorrupt();
     void read_folder_isNotAFile();
+    void readHead_storedAndDeflated_givesTheStart();
+    void readHead_shortEntry_givesItAll();
+    void readHead_entryThatCannotBeRead_givesTheReason();
     void open_file_readsFromDisk();
     void open_missingFile_isNotFound();
     void open_folder_isNotAFile();
@@ -412,6 +415,64 @@ void TestZipReader::read_folder_isNotAFile()
     QVERIFY(data.error);
     QCOMPARE(data.error->kind, VfsError::Kind::NotAFile);
     QVERIFY(reader->Read(5, 100).error);  // no such entry
+}
+
+void TestZipReader::readHead_storedAndDeflated_givesTheStart()
+{
+    // Only the start is decompressed: the CRC, which libzip checks at the end
+    // of the entry, is not, and the load of the whole page reports it.
+    QByteArray content;
+    for (int i = 0; i < 5000; ++i) {
+        content.append(static_cast<char>('a' + i % 26));
+    }
+    const QByteArray bytes = WriteZip({
+        ZipEntry{.name = "stored.jpg", .data = content},
+        ZipEntry{.name = "deflated.jpg", .data = content, .method = 8},
+        ZipEntry{.name = "wrong-crc.jpg", .data = content, .method = 8, .crc = 1},
+    });
+    VfsError error;
+    const std::unique_ptr<ZipReader> reader = OpenBytes(bytes, &error);
+    QVERIFY(reader);
+    for (const qsizetype index : {0, 1, 2}) {
+        const VfsData data = reader->ReadHead(index, 100);
+        QVERIFY2(!data.error, qPrintable(data.error ? data.error->ToLogString() : QString()));
+        QCOMPARE(data.bytes, content.left(100));
+    }
+}
+
+void TestZipReader::readHead_shortEntry_givesItAll()
+{
+    VfsError error;
+    const std::unique_ptr<ZipReader> reader =
+        OpenBytes(WriteZip({ZipEntry{.name = "001.jpg", .data = "page", .method = 8}}), &error);
+    QVERIFY(reader);
+    const VfsData data = reader->ReadHead(0, 65536);
+    QVERIFY(!data.error);
+    QCOMPARE(data.bytes, QByteArray("page"));
+}
+
+void TestZipReader::readHead_entryThatCannotBeRead_givesTheReason()
+{
+    VfsError error;
+    const std::unique_ptr<ZipReader> reader =
+        OpenBytes(WriteZip({
+                      ZipEntry{.name = "encrypted.jpg", .data = "x", .encrypted = true},
+                      ZipEntry{.name = "unknown.jpg", .data = "x", .method = 200},
+                      ZipEntry{.name = "a/"},
+                  }),
+                  &error);
+    QVERIFY(reader);
+    VfsData data = reader->ReadHead(0, 100);
+    QVERIFY(data.error);
+    QCOMPARE(data.error->kind, VfsError::Kind::Encrypted);
+    QCOMPARE(data.error->path, (VfsPath{kPath, QStringLiteral("encrypted.jpg")}));
+    data = reader->ReadHead(1, 100);
+    QVERIFY(data.error);
+    QCOMPARE(data.error->kind, VfsError::Kind::UnsupportedMethod);
+    data = reader->ReadHead(2, 100);
+    QVERIFY(data.error);
+    QCOMPARE(data.error->kind, VfsError::Kind::NotAFile);
+    QVERIFY(reader->ReadHead(5, 100).error);  // no such entry
 }
 
 void TestZipReader::open_file_readsFromDisk()

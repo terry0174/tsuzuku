@@ -6,6 +6,7 @@
 #include <QFileInfo>
 #include <QTimeZone>
 
+#include <algorithm>
 #include <filesystem>
 #include <system_error>
 #include <utility>
@@ -112,6 +113,25 @@ VfsData FileSystemBackend::Read(const VfsPath& path, qint64 max_size)
                                 QStringLiteral("%1 bytes, more than %2").arg(size).arg(max_size)}};
     }
     QByteArray bytes = file.readAll();
+    if (file.error() != QFileDevice::NoError) {
+        return VfsData{{}, VfsError{VfsError::Kind::Other, path, file.errorString()}};
+    }
+    return VfsData{std::move(bytes), std::nullopt};
+}
+
+VfsData FileSystemBackend::ReadHead(const VfsPath& path, qint64 size)
+{
+    const QFileInfo info(path.host);
+    if (info.isDir()) {
+        return VfsData{{}, VfsError{VfsError::Kind::NotAFile, path, QString()}};
+    }
+    QFile file(path.host);
+    if (!file.open(QIODevice::ReadOnly)) {
+        const VfsError::Kind kind =
+            info.exists() ? OpenFailureKind(path.host) : VfsError::Kind::NotFound;
+        return VfsData{{}, VfsError{kind, path, file.errorString()}};
+    }
+    QByteArray bytes = file.read(std::max<qint64>(size, 0));
     if (file.error() != QFileDevice::NoError) {
         return VfsData{{}, VfsError{VfsError::Kind::Other, path, file.errorString()}};
     }

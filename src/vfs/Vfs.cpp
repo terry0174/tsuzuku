@@ -39,6 +39,17 @@ VfsData Vfs::Read(const VfsPath& path, qint64 max_size)
     return file_system_.Read(path, max_size);
 }
 
+VfsData Vfs::ReadHead(const VfsPath& path, qint64 size)
+{
+    if (!path.inner.isEmpty()) {
+        if (archives_ == nullptr) {
+            return VfsData{{}, VfsError{VfsError::Kind::Unsupported, path, QString()}};
+        }
+        return archives_->ReadHead(path, size);
+    }
+    return file_system_.ReadHead(path, size);
+}
+
 VfsListing Vfs::List(const VfsPath& container, const SortOptions& sort)
 {
     QElapsedTimer timer;

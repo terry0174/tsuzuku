@@ -37,6 +37,7 @@ public:
 
     VfsListing List(const VfsPath& container) override;
     VfsData Read(const VfsPath& path, qint64 max_size) override;
+    VfsData ReadHead(const VfsPath& path, qint64 size) override;
 
     // How names that are not UTF-8 are decoded. The open archives are closed:
     // their names, and so their paths, may change.
@@ -56,6 +57,10 @@ private:
     // The archive at host, opened or from the open ones; nothing, with the
     // reason in *error, when it cannot be read.
     std::shared_ptr<Archive> Get(const QString& host, VfsError* error);
+
+    // Read() (size: the most it may have), or ReadHead() (size: how much of
+    // its start) when head.
+    VfsData ReadEntry(const VfsPath& path, qint64 size, bool head);
 
     ArchiveOptions options_;
     quint64 options_generation_ = 0;  // counts SetOptions()

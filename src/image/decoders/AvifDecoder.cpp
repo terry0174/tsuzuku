@@ -275,6 +275,7 @@ std::optional<ImageInfo> AvifDecoder::ReadInfo(QByteArrayView data, DecodeError*
         QSize(static_cast<int>(decoder->image->width), static_cast<int>(decoder->image->height));
     info.orientation = OrientationOf(decoder->image);
     info.frame_count = decoder->imageCount;
+    info.animated = decoder->imageCount > 1;
     return info;
 }
 
