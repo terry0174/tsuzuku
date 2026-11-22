@@ -14,6 +14,7 @@
 #include <QLineEdit>
 #include <QPushButton>
 #include <QRect>
+#include <QRegularExpression>
 #include <QSlider>
 #include <QSpinBox>
 #include <QTabWidget>
@@ -29,6 +30,7 @@
 #include "core/AnimationSpeed.h"
 #include "core/DoublePageAnimation.h"
 #include "core/KeyboardShortcutManager.h"
+#include "core/ReadingLayout.h"
 #include "core/SettingSteps.h"
 #include "core/Settings.h"
 #include "diagnostics/LogCategories.h"
@@ -48,6 +50,9 @@ constexpr int kLargestFontSize = 32;
 // the range of the zoom steps (PageGeometry::kMinScale to kMaxScale, M14).
 constexpr int kSmallestCustomScale = 10;
 constexpr int kLargestCustomScale = 800;
+// The reading mode's most pixels and gap, as the settings clamp them (M14).
+constexpr int kLargestReadingMaxWidth = 20000;
+constexpr int kLargestReadingPageGap = 100;
 
 // A number chosen among steps: a slider with the value next to it. Dragging
 // shows the value only; it is applied when the slider is released, or at
@@ -230,6 +235,7 @@ SettingsDialog::SettingsDialog(Settings& settings, const QString& running_langua
     tabs_->addTab(CreateThumbnailsPage(), tr("&Thumbnails"));
     tabs_->addTab(CreatePreviewPage(), tr("&Preview"));
     tabs_->addTab(CreateAnimationPage(), tr("A&nimation"));
+    tabs_->addTab(CreateReadingPage(), tr("&Reading"));
     tabs_->addTab(CreateFileOperationsPage(), tr("&File Operations"));
     if (shortcuts != nullptr) {
         auto* page = new ShortcutsPage(*shortcuts, tabs_);
@@ -720,6 +726,149 @@ QWidget* SettingsDialog::CreateAnimationPage()
                     too_slow->findData(defaults.GetPreviewAnimationStopWhenTooSlow()));
                 double_page->setCurrentIndex(double_page->findData(
                     static_cast<int>(defaults.GetPreviewAnimationDoublePage())));
+            });
+    return page;
+}
+
+QWidget* SettingsDialog::CreateReadingPage()
+{
+    // docs/milestones/M14-reading-mode.md, 圖 3. The interpolation is the
+    // preview mode's, on its tab.
+    QFormLayout* form = nullptr;
+    QWidget* page = Page(&form, this);
+    const auto check = [this, page, form](const char* name, const QString& text, bool on,
+                                          void (Settings::*set)(bool), const char* key) {
+        auto* box = new QCheckBox(text, page);
+        box->setObjectName(QLatin1String(name));
+        box->setChecked(on);
+        connect(box, &QCheckBox::toggled, this, [this, set, key](bool checked) {
+            (settings_.*set)(checked);
+            Changed(key, checked ? QStringLiteral("true") : QStringLiteral("false"));
+        });
+        form->addRow(QString(), box);
+        return box;
+    };
+    const auto spin = [page](const char* name, int least, int most, int value) {
+        auto* box = new QSpinBox(page);
+        box->setObjectName(QLatin1String(name));
+        box->setRange(least, most);
+        box->setKeyboardTracking(false);  // not while the digits are typed
+        box->setValue(value);
+        return box;
+    };
+
+    // The page width: of the window's in percent, and the most pixels (0: no
+    // limit; below the least, the least).
+    QSpinBox* percent = spin("readingWidthPercentSpin", ReadingLayout::kMinWidthPercent,
+                             ReadingLayout::kMaxWidthPercent, settings_.GetReadingWidthPercent());
+    percent->setSuffix(QStringLiteral("%"));
+    connect(percent, &QSpinBox::valueChanged, this, [this](int value) {
+        settings_.SetReadingWidthPercent(value);
+        Changed("viewer.reading_mode.max_width_percent", QString::number(value));
+    });
+    QSpinBox* most =
+        spin("readingMaxWidthSpin", 0, kLargestReadingMaxWidth, settings_.GetReadingMaxWidth());
+    most->setSingleStep(100);
+    most->setSuffix(tr(" pixels"));
+    most->setSpecialValueText(tr("No limit"));
+    connect(most, &QSpinBox::valueChanged, this, [this, most](int value) {
+        settings_.SetReadingMaxWidth(value);
+        if (settings_.GetReadingMaxWidth() != value) {
+            most->setValue(settings_.GetReadingMaxWidth());  // written as it is shown
+            return;
+        }
+        Changed("viewer.reading_mode.max_width_px", QString::number(value));
+    });
+    // The two boxes where the language's words put them.
+    auto* width_row = new QWidget(page);
+    width_row->setObjectName(QStringLiteral("readingWidthRow"));
+    width_row->setFocusProxy(percent);  // the label's key goes to the percentage
+    auto* width_layout = new QHBoxLayout(width_row);
+    width_layout->setContentsMargins(0, 0, 0, 0);
+    const QString pattern = tr("%1 of the window width, at most %2");
+    static const QRegularExpression places(QStringLiteral("%[12]"));
+    const auto add_text = [width_row, width_layout](const QString& text) {
+        if (!text.trimmed().isEmpty()) {
+            width_layout->addWidget(new QLabel(text.trimmed(), width_row));
+        }
+    };
+    bool percent_placed = false;
+    bool most_placed = false;
+    qsizetype from = 0;
+    for (QRegularExpressionMatchIterator it = places.globalMatch(pattern); it.hasNext();) {
+        const QRegularExpressionMatch match = it.next();
+        add_text(pattern.mid(from, match.capturedStart() - from));
+        const bool is_percent = match.captured() == QLatin1String("%1");
+        if (is_percent && !percent_placed) {
+            width_layout->addWidget(percent);
+            percent_placed = true;
+        } else if (!is_percent && !most_placed) {
+            width_layout->addWidget(most);
+            most_placed = true;
+        }
+        from = match.capturedEnd();
+    }
+    add_text(pattern.mid(from));
+    if (!percent_placed) {
+        width_layout->addWidget(percent);  // a translation without its place
+    }
+    if (!most_placed) {
+        width_layout->addWidget(most);
+    }
+    width_layout->addStretch(1);
+    form->addRow(tr("Page &width:"), width_row);
+    form->addRow(QString(), Note(tr("The pages are no wider than either. The toolbar, Ctrl+= and "
+                                    "Ctrl+- change the percentage."),
+                                 page));
+
+    QSpinBox* gap =
+        spin("readingPageGapSpin", 0, kLargestReadingPageGap, settings_.GetReadingPageGap());
+    gap->setSuffix(tr(" pixels"));
+    connect(gap, &QSpinBox::valueChanged, this, [this](int value) {
+        settings_.SetReadingPageGap(value);
+        Changed("viewer.reading_mode.page_gap", QString::number(value));
+    });
+    auto* gap_row = new QWidget(page);
+    gap_row->setObjectName(QStringLiteral("readingGapRow"));
+    gap_row->setFocusProxy(gap);
+    auto* gap_layout = new QHBoxLayout(gap_row);
+    gap_layout->setContentsMargins(0, 0, 0, 0);
+    gap_layout->addWidget(gap);
+    gap_layout->addStretch(1);
+    form->addRow(tr("&Gap between pages:"), gap_row);
+
+    QCheckBox* smooth =
+        check("readingSmoothScrollingCheck", tr("&Smooth scrolling"),
+              settings_.GetReadingSmoothScrolling(), &Settings::SetReadingSmoothScrolling,
+              "viewer.reading_mode.smooth_scrolling");
+    QCheckBox* open_images =
+        check("readingOpenImagesCheck", tr("Open &images in the reading mode"),
+              settings_.GetReadingOpenImages(), &Settings::SetReadingOpenImages,
+              "viewer.reading_mode.open_images");
+    form->addRow(QString(), Note(tr("Double-clicked or Enter in the thumbnails, and images opened "
+                                    "from the file manager, the command line or Open File"),
+                                 page));
+    // Its own, as the preview mode's are named (待確認問題 3 of M14).
+    QCheckBox* top =
+        check("readingAutoHideTopBarCheck", tr("Hide the t&op control bar automatically"),
+              settings_.GetReadingAutoHideTopBar(), &Settings::SetReadingAutoHideTopBar,
+              "viewer.reading_mode.auto_hide_top_bar");
+    QCheckBox* bottom =
+        check("readingAutoHideBottomBarCheck", tr("Hide the &bottom control bar automatically"),
+              settings_.GetReadingAutoHideBottomBar(), &Settings::SetReadingAutoHideBottomBar,
+              "viewer.reading_mode.auto_hide_bottom_bar");
+    form->addRow(QString(), Note(tr("In full screen they always hide automatically"), page));
+
+    connect(AddRestoreButton(page, QStringLiteral("readingDefaults")), &QPushButton::clicked, this,
+            [percent, most, gap, smooth, open_images, top, bottom] {
+                const Settings defaults{QString()};  // never loaded: every value is the default
+                percent->setValue(defaults.GetReadingWidthPercent());
+                most->setValue(defaults.GetReadingMaxWidth());
+                gap->setValue(defaults.GetReadingPageGap());
+                smooth->setChecked(defaults.GetReadingSmoothScrolling());
+                open_images->setChecked(defaults.GetReadingOpenImages());
+                top->setChecked(defaults.GetReadingAutoHideTopBar());
+                bottom->setChecked(defaults.GetReadingAutoHideBottomBar());
             });
     return page;
 }

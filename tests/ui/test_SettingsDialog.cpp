@@ -72,6 +72,7 @@ private slots:
     void construct_tabs_areAllInView();
     void shortcuts_list_hasTheActionsThatWorkNow();
     void shortcuts_readingMode_listedWithItsKeys();
+    void reading_tab_hasTheReadingSettingsAndAppliesThem();
     void shortcuts_columns_canBeResizedByHand();
     void shortcuts_thumbnailMode_listsTheFolderKeys();
     void shortcuts_recorded_isAppliedSavedAndSignalled();
@@ -166,8 +167,8 @@ void TestSettingsDialog::construct_withShortcuts_hasTheShortcutsTabBeforeAdvance
     QCOMPARE(names,
              (QStringList{QStringLiteral("&Appearance"), QStringLiteral("&Thumbnails"),
                           QStringLiteral("&Preview"), QStringLiteral("A&nimation"),
-                          QStringLiteral("&File Operations"), QStringLiteral("&Keyboard Shortcuts"),
-                          QStringLiteral("A&dvanced")}));
+                          QStringLiteral("&Reading"), QStringLiteral("&File Operations"),
+                          QStringLiteral("&Keyboard Shortcuts"), QStringLiteral("A&dvanced")}));
 }
 
 void TestSettingsDialog::construct_tabs_areAllInView()
@@ -180,6 +181,56 @@ void TestSettingsDialog::construct_tabs_areAllInView()
     for (int i = 0; i < bar->count(); ++i) {
         QVERIFY2(bar->rect().contains(bar->tabRect(i)), qPrintable(bar->tabText(i)));
     }
+}
+
+void TestSettingsDialog::reading_tab_hasTheReadingSettingsAndAppliesThem()
+{
+    // docs/milestones/M14-reading-mode.md, 圖 3: the page width's two numbers
+    // in a row, in the order of the language's words; written at once.
+    settings_->SetReadingWidthPercent(80);
+    settings_->SetReadingMaxWidth(1600);
+    settings_->SetReadingPageGap(4);
+    settings_->SetReadingOpenImages(true);
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+    QSignalSpy changed(&dialog, &SettingsDialog::SettingsChanged);
+    auto* percent = Find<QSpinBox>(dialog, "readingWidthPercentSpin");
+    auto* most = Find<QSpinBox>(dialog, "readingMaxWidthSpin");
+    auto* gap = Find<QSpinBox>(dialog, "readingPageGapSpin");
+    auto* smooth = Find<QCheckBox>(dialog, "readingSmoothScrollingCheck");
+    auto* open_images = Find<QCheckBox>(dialog, "readingOpenImagesCheck");
+    auto* top = Find<QCheckBox>(dialog, "readingAutoHideTopBarCheck");
+    auto* bottom = Find<QCheckBox>(dialog, "readingAutoHideBottomBarCheck");
+    QCOMPARE(percent->value(), 80);
+    QCOMPARE(most->value(), 1600);
+    QCOMPARE(gap->value(), 4);
+    QVERIFY(smooth->isChecked());
+    QVERIFY(open_images->isChecked());
+    QVERIFY(!top->isChecked());
+    QVERIFY(!bottom->isChecked());
+    const QLayout* row = Find<QWidget>(dialog, "readingWidthRow")->layout();
+    QVERIFY(row->indexOf(percent) >= 0);
+    QVERIFY(row->indexOf(percent) < row->indexOf(most));  // in English
+
+    percent->setValue(60);
+    QCOMPARE(settings_->GetReadingWidthPercent(), 60);
+    most->setValue(0);
+    QCOMPARE(settings_->GetReadingMaxWidth(), 0);
+    QCOMPARE(most->text(), QStringLiteral("No limit"));
+    most->setValue(50);  // below the least there is: the least
+    QCOMPARE(most->value(), 100);
+    QCOMPARE(settings_->GetReadingMaxWidth(), 100);
+    gap->setValue(10);
+    QCOMPARE(settings_->GetReadingPageGap(), 10);
+    smooth->setChecked(false);
+    QVERIFY(!settings_->GetReadingSmoothScrolling());
+    open_images->setChecked(false);
+    QVERIFY(!settings_->GetReadingOpenImages());
+    top->setChecked(true);
+    QVERIFY(settings_->GetReadingAutoHideTopBar());
+    bottom->setChecked(true);
+    QVERIFY(settings_->GetReadingAutoHideBottomBar());
+    QVERIFY(!settings_->GetAutoHideTopBar());  // the preview mode's apart
+    QVERIFY(changed.count() >= 8);
 }
 
 void TestSettingsDialog::shortcuts_readingMode_listedWithItsKeys()
@@ -476,9 +527,11 @@ void TestSettingsDialog::construct_tabs_areAppearanceThumbnailsFileOperationsAnd
     for (int i = 0; i < tabs->count(); ++i) {
         names << tabs->tabText(i);
     }
+    // M14: the reading mode's after the animations'.
     QCOMPARE(names, (QStringList{QStringLiteral("&Appearance"), QStringLiteral("&Thumbnails"),
                                  QStringLiteral("&Preview"), QStringLiteral("A&nimation"),
-                                 QStringLiteral("&File Operations"), QStringLiteral("A&dvanced")}));
+                                 QStringLiteral("&Reading"), QStringLiteral("&File Operations"),
+                                 QStringLiteral("A&dvanced")}));
 }
 
 void TestSettingsDialog::tabs_eachSettingIsOnTheTabOfWhatItIsFor()
@@ -507,6 +560,13 @@ void TestSettingsDialog::tabs_eachSettingIsOnTheTabOfWhatItIsFor()
         QVERIFY2(on(name, QStringLiteral("&Preview")), name);
     }
     QVERIFY(on("customScaleSpin", QStringLiteral("&Preview")));  // M14
+    // The reading mode's own tab (M14, 圖 3); its interpolation is the preview
+    // mode's.
+    for (const char* name : {"readingWidthPercentSpin", "readingMaxWidthSpin", "readingPageGapSpin",
+                             "readingSmoothScrollingCheck", "readingOpenImagesCheck",
+                             "readingAutoHideTopBarCheck", "readingAutoHideBottomBarCheck"}) {
+        QVERIFY2(on(name, QStringLiteral("&Reading")), name);
+    }
     for (const char* name : {"readThreadsSlider", "decodeThreadsSlider", "maxMegapixelsSlider",
                              "filenameEncodingCombo", "detectEncodingCheck", "logLevelCombo",
                              "maxLogFilesSlider", "debugOverlayCheck"}) {
@@ -1182,6 +1242,13 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     settings_->SetMaxImageMegapixels(500);
     settings_->SetLogLevel(LogLevel::Debug);
     settings_->SetMaxLogFiles(50);
+    settings_->SetReadingWidthPercent(70);
+    settings_->SetReadingMaxWidth(1600);
+    settings_->SetReadingPageGap(8);
+    settings_->SetReadingSmoothScrolling(false);
+    settings_->SetReadingOpenImages(true);
+    settings_->SetReadingAutoHideTopBar(true);
+    settings_->SetReadingAutoHideBottomBar(true);
     QVERIFY(shortcuts_->BindShortcut(KeyContext::ThumbnailMode, KeyAction::SelectAll,
                                      QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_A)));
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
@@ -1225,6 +1292,7 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     QCOMPARE(settings_->GetPreviewAnimationDoublePage(), DoublePageAnimation::InOrder);
     QVERIFY(!settings_->GetPreviewAnimationAutoplay());  // on the animations' tab (M12-06)
     QCOMPARE(settings_->GetPreviewAnimationSpeed(), 2.0);
+    QVERIFY(settings_->GetReadingAutoHideTopBar());  // the reading mode's own (M14)
 
     Find<QPushButton>(dialog, "animationDefaults")->click();
     QCOMPARE(settings_->GetPreviewAnimationAutoplay(), defaults.GetPreviewAnimationAutoplay());
@@ -1236,6 +1304,16 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
              defaults.GetPreviewAnimationStopWhenTooSlow());
     QCOMPARE(settings_->GetPreviewAnimationDoublePage(), defaults.GetPreviewAnimationDoublePage());
     QVERIFY(Find<QComboBox>(dialog, "animationTooSlowCombo")->isEnabled());
+    QCOMPARE(settings_->GetReadingWidthPercent(), 70);
+
+    Find<QPushButton>(dialog, "readingDefaults")->click();  // M14
+    QCOMPARE(settings_->GetReadingWidthPercent(), defaults.GetReadingWidthPercent());
+    QCOMPARE(settings_->GetReadingMaxWidth(), defaults.GetReadingMaxWidth());
+    QCOMPARE(settings_->GetReadingPageGap(), defaults.GetReadingPageGap());
+    QCOMPARE(settings_->GetReadingSmoothScrolling(), defaults.GetReadingSmoothScrolling());
+    QCOMPARE(settings_->GetReadingOpenImages(), defaults.GetReadingOpenImages());
+    QCOMPARE(settings_->GetReadingAutoHideTopBar(), defaults.GetReadingAutoHideTopBar());
+    QCOMPARE(settings_->GetReadingAutoHideBottomBar(), defaults.GetReadingAutoHideBottomBar());
     QVERIFY(!settings_->GetConfirmMoveToTrash());
     QVERIFY(!settings_->GetUseTrash());
 
@@ -1261,8 +1339,9 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     QVERIFY(changed.count() >= 28);
     // At the defaults already: nothing changes.
     changed.clear();
-    for (const char* name : {"appearanceDefaults", "thumbnailsDefaults", "previewDefaults",
-                             "animationDefaults", "fileOperationsDefaults", "advancedDefaults"}) {
+    for (const char* name :
+         {"appearanceDefaults", "thumbnailsDefaults", "previewDefaults", "animationDefaults",
+          "readingDefaults", "fileOperationsDefaults", "advancedDefaults"}) {
         Find<QPushButton>(dialog, name)->click();
     }
     QCOMPARE(changed.count(), 0);

@@ -362,7 +362,7 @@ M13 的圖 5 加上第 5 項，其餘不變：
   - 測試：`test_MainWindow`、`test_ReadingPanel`
 - [x] 9. **快速鍵**：閱讀模式的動作與新的預設鍵；`input_zoom`；設定的「快速鍵」頁簽列出「閱讀模式」
   - 測試：`test_KeyboardShortcutManager`、`test_SettingsDialog`
-- [ ] 10. **設定對話框**：「閱讀」頁簽（「預覽」頁簽的指定比例已在工作項目 3）
+- [x] 10. **設定對話框**：「閱讀」頁簽（「預覽」頁簽的指定比例已在工作項目 3）
   - 測試：`test_SettingsDialog`
 - [ ] 11. **除錯覆蓋層、翻譯與截圖檢查**
   - 測試：`test_DebugOverlay`
@@ -491,6 +491,11 @@ M13 的圖 5 加上第 5 項，其餘不變：
    - 新的預設鍵、`input_zoom` 與閱讀面板的動作在工作項目 7 之前先做（見實作時的決定 7）
    - 「快速鍵」頁簽：全域加上「閱讀模式」（3）；「閱讀模式」一組依「快速鍵」一節表格的順序，排在預覽模式之後。同一個動作在閱讀模式的名稱：符合寬度是「符合視窗寬度」、直接輸入是「輸入頁面寬度」（預覽模式是「符合視窗」「輸入比例」）
    - 改到的既有測試：`test_SettingsDialog` 的 `shortcuts_list_hasTheActionsThatWorkNow`（群組多了「閱讀模式」）
+10. **設定對話框的「閱讀」頁簽**（工作項目 10）：
+   - 數字用輸入框（同圖 3，以及「預覽」頁簽的指定比例），輸入途中不套用，按 Enter 或離開輸入框時才套用
+   - 頁面寬度的兩個數字在同一列，依語言的語序擺放（可以翻譯的範本，中文是「視窗寬度的 %1，最多 %2」）；像素的上限是 0 時顯示「不限制」，輸入 1～99 時成為 100（同設定的限制）
+   - 控制列自動隱藏的兩個選項與「預覽」頁簽同名（各自的設定），下面說明全螢幕時一律自動隱藏
+   - 改到的既有測試：`test_SettingsDialog` 的 `construct_withShortcuts_hasTheShortcutsTabBeforeAdvanced`、`construct_tabs_areAppearanceThumbnailsFileOperationsAndAdvanced`（頁簽多了「閱讀」）；`tabs_eachSettingIsOnTheTabOfWhatItIsFor`、`restoreDefaults_eachTab_resetsOnlyItsSettings`（只增加檢查）
 
 ## 驗收說明
 
@@ -522,7 +527,8 @@ M13 的圖 5 加上第 5 項，其餘不變：
 - 完成工作項目 7（主視窗）與工作項目 6 的主視窗部分（頁面滑桿、頁碼、Ctrl+G），分成幾個 commit：閱讀面板的載入狀態、模式切換與狀態列、工具列與選單、右鍵選單、控制列、直接輸入比例。實作時的決定 7
 - 完成工作項目 8：檔案操作。實作時的決定 8
 - 完成工作項目 9：「快速鍵」頁簽列出閱讀模式。實作時的決定 9
-- 下一步：工作項目 10（設定對話框的「閱讀」頁簽）
+- 完成工作項目 10：設定對話框的「閱讀」頁簽。實作時的決定 10
+- 下一步：工作項目 11（除錯覆蓋層、翻譯與截圖檢查）
 
 ## 驗收紀錄
 
