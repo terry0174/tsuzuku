@@ -85,6 +85,9 @@ public:
     // The page as loaded for the view; null when it is not (yet). Valid
     // until the panel changes.
     const LoadedPage* GetLoadedPage(int page) const;
+    // Whether the band of a page enlarged in bands (ReadingLoader) is scaled
+    // and kept for the view.
+    bool HasBand(int page, int band) const;
 
 signals:
     // The page at the middle of the view changed, or the pages did.
@@ -105,6 +108,7 @@ private:
     void OnItemsReady();
     void OnShapesRead();
     void OnPageLoaded(int page, const LoadedPage& loaded);
+    void OnBandScaled(int page, int band, QSize size, const QImage& image);
     int IndexOf(const VfsPath& path) const;
     // The view's size, and the column's options, in physical pixels; the
     // view stays on what it shows.
@@ -118,6 +122,10 @@ private:
     // Asks for the pages in view and around them, nearest first, keeping
     // them in the cache; lets go of those further.
     void LoadPagesAround();
+    // Asks for the bands of the pages enlarged in bands within a view above
+    // and below the view, those in view first; lets go of those further:
+    // what they take stays within three views.
+    void ScaleBandsAround();
     // Whether page, as loaded, can be shown as the column is now: scaled to
     // its width with the interpolation, or its image as wide or, at its full
     // size, narrower (enlarged as it is drawn); or a failure that lasts.
@@ -130,6 +138,13 @@ private:
     // The view's height in physical pixels.
     qint64 GetViewHeight() const;
     void DrawPage(QPainter& painter, int index, const QRectF& rect) const;
+    // The part in view of image, shown at rect: its bands scaled where they
+    // are, enlarged as it is drawn elsewhere.
+    void DrawImage(QPainter& painter, int index, const QImage& image, const QRectF& rect) const;
+    // The part of image within part (of rect, where it is shown), enlarged
+    // as it is drawn.
+    void DrawPart(QPainter& painter, const QImage& image, const QRectF& rect,
+                  const QRectF& part) const;
     // A page not loaded yet, or one that failed: a block with its number.
     void DrawBlock(QPainter& painter, int index, const QRectF& rect, const QString& text) const;
 
@@ -144,6 +159,14 @@ private:
     qint64 scroll_ = 0;
     int current_ = -1;
     QHash<int, LoadedPage> loaded_;  // the pages in view and around them
+    // The bands scaled of a page enlarged in bands, shown at size with
+    // interpolation.
+    struct Bands {
+        QSize size;
+        Interpolation interpolation = Interpolation::Bilinear;
+        QHash<int, QImage> images;
+    };
+    QHash<int, Bands> bands_;
     int width_percent_ = 100;
     int max_width_ = 0;
     int gap_ = 0;

@@ -8,6 +8,7 @@
 #include <memory>
 
 #include "../vfs/FakeBackend.h"
+#include "core/Interpolation.h"
 #include "image/ImageCache.h"
 #include "image/ImageLoader.h"
 #include "ui/ReadingPanel.h"
@@ -22,6 +23,8 @@ namespace {
 constexpr int kTimeoutMs = 10000;
 const QString kBook = QStringLiteral("D:/book");
 const QString kOther = QStringLiteral("D:/other");
+// A strip 50x2000: in a column 100 wide, enlarged to 100x4000, four bands.
+const QString kStrip = QStringLiteral("D:/strip");
 
 QByteArray Png(QSize size, const QColor& colour)
 {
@@ -71,6 +74,9 @@ private slots:
     void pageFailed_isAFailureNotLoadedAgain();
     void locationChanged_thePagesGo();
     void clear_stopsLoadingAndLetsThePagesGo();
+    void bands_pageEnlarged_scaledNearTheViewAndLetGoFurther();
+    void bands_bilinear_noneEnlargedAsItIsDrawn();
+    void bands_widthChanged_scaledAgainAtIt();
 
 private:
     // Navigates to folder and waits until it is listed.
@@ -103,6 +109,8 @@ void TestReadingPanel::init()
     backend_->AddFolder(kBook, entries);
     backend_->AddFolder(kOther, {{QStringLiteral("001.png")}});
     backend_->AddFile(JoinPath(kOther, QStringLiteral("001.png")), Png(QSize(100, 100), Qt::red));
+    backend_->AddFolder(kStrip, {{QStringLiteral("001.png")}});
+    backend_->AddFile(JoinPath(kStrip, QStringLiteral("001.png")), Png(QSize(50, 2000), Qt::blue));
     vfs_ = std::make_unique<Vfs>(*backend_);
     navigator_ = std::make_unique<ContentNavigator>(*vfs_);
     loader_ = std::make_unique<ImageLoader>(*vfs_);
@@ -345,6 +353,53 @@ void TestReadingPanel::clear_stopsLoadingAndLetsThePagesGo()
     QCoreApplication::sendPostedEvents();
     QVERIFY(panel->GetLoadedPage(4) == nullptr);
     QVERIFY(panel->GetLoadedPage(5) == nullptr);
+}
+
+void TestReadingPanel::bands_pageEnlarged_scaledNearTheViewAndLetGoFurther()
+{
+    // Enlarged with bicubic: its image kept, scaled a band at a time near the
+    // view (a view above and below it), those further let go.
+    QVERIFY(NavigateAndWait(kStrip));
+    const auto panel = MakePanel(QSize(100, 120));
+    QVERIFY(panel);
+    panel->SetInterpolation(Interpolation::Bicubic);
+    panel->ShowPage(VfsPath{JoinPath(kStrip, QStringLiteral("001.png")), QString()});
+    QTRY_VERIFY_WITH_TIMEOUT(panel->GetLoadedPage(0) != nullptr, kTimeoutMs);
+    const LoadedPage* page = panel->GetLoadedPage(0);
+    QVERIFY(page->scaled.isNull());
+    QCOMPARE(page->image->image.size(), QSize(50, 2000));
+    QCOMPARE(panel->GetLayout().GetPageHeight(0), 4000);
+    QTRY_VERIFY_WITH_TIMEOUT(panel->HasBand(0, 0), kTimeoutMs);
+    QVERIFY(!panel->HasBand(0, 1));  // 1024 down, more than a view below
+
+    panel->SetScroll(1500);  // band 1 in view; band 0 more than a view above
+    QTRY_VERIFY_WITH_TIMEOUT(panel->HasBand(0, 1), kTimeoutMs);
+    QVERIFY(!panel->HasBand(0, 0));
+}
+
+void TestReadingPanel::bands_bilinear_noneEnlargedAsItIsDrawn()
+{
+    QVERIFY(NavigateAndWait(kStrip));
+    const auto panel = MakePanel(QSize(100, 120));
+    QVERIFY(panel);
+    panel->ShowPage(VfsPath{JoinPath(kStrip, QStringLiteral("001.png")), QString()});
+    QTRY_VERIFY_WITH_TIMEOUT(panel->GetLoadedPage(0) != nullptr, kTimeoutMs);
+    QVERIFY(scheduler_->WaitForIdle(kTimeoutMs));
+    QCoreApplication::sendPostedEvents();
+    QVERIFY(!panel->HasBand(0, 0));
+}
+
+void TestReadingPanel::bands_widthChanged_scaledAgainAtIt()
+{
+    QVERIFY(NavigateAndWait(kStrip));
+    const auto panel = MakePanel(QSize(100, 120));
+    QVERIFY(panel);
+    panel->SetInterpolation(Interpolation::Lanczos);
+    panel->ShowPage(VfsPath{JoinPath(kStrip, QStringLiteral("001.png")), QString()});
+    QTRY_VERIFY_WITH_TIMEOUT(panel->HasBand(0, 0), kTimeoutMs);
+    panel->SetWidthPercent(80);      // 80 wide: 80x3200
+    QVERIFY(!panel->HasBand(0, 0));  // of the size before
+    QTRY_VERIFY_WITH_TIMEOUT(panel->HasBand(0, 0), kTimeoutMs);
 }
 
 }  // namespace tsuzuku

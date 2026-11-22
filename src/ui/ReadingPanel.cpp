@@ -42,6 +42,7 @@ ReadingPanel::ReadingPanel(ContentNavigator& navigator, const ImageLoader& loade
     connect(&navigator_, &ContentNavigator::ItemsReady, this, &ReadingPanel::OnItemsReady);
     connect(&scanner_, &PageSizeScanner::ShapesRead, this, &ReadingPanel::OnShapesRead);
     connect(&loader_, &ReadingLoader::PageLoaded, this, &ReadingPanel::OnPageLoaded);
+    connect(&loader_, &ReadingLoader::BandScaled, this, &ReadingPanel::OnBandScaled);
     pages_ = navigator_.GetImages();
     UpdateLayoutOptions();
     UpdateLayout();
@@ -68,6 +69,7 @@ void ReadingPanel::Clear()
     loader_.Cancel();
     scanner_.Stop();
     loaded_.clear();
+    bands_.clear();
     cache_->SetKept({});
     viewport()->update();
 }
@@ -134,6 +136,12 @@ const LoadedPage* ReadingPanel::GetLoadedPage(int page) const
     return it != loaded_.cend() ? &*it : nullptr;
 }
 
+bool ReadingPanel::HasBand(int page, int band) const
+{
+    const auto it = bands_.constFind(page);
+    return it != bands_.cend() && it->images.contains(band);
+}
+
 void ReadingPanel::paintEvent(QPaintEvent* /*event*/)
 {
     QPainter painter(viewport());
@@ -168,6 +176,7 @@ void ReadingPanel::OnLocationChanged()
 {
     pages_.clear();
     loaded_.clear();
+    bands_.clear();
     loader_.Cancel();
     scanner_.Stop();
     layout_.SetPages({});
@@ -187,6 +196,7 @@ void ReadingPanel::OnItemsReady()
         anchor.page >= 0 && anchor.page < GetPageCount() ? pages_.at(anchor.page).path : VfsPath();
     pages_ = navigator_.GetImages();
     loaded_.clear();  // their places may have changed
+    bands_.clear();
     if (!active_) {
         UpdateLayout();
         return;
@@ -231,6 +241,17 @@ void ReadingPanel::OnPageLoaded(int page, const LoadedPage& loaded)
         UpdateView();
         return;
     }
+    ScaleBandsAround();  // enlarged in bands: those near the view
+    viewport()->update();
+}
+
+void ReadingPanel::OnBandScaled(int page, int band, QSize size, const QImage& image)
+{
+    const auto it = bands_.find(page);
+    if (it == bands_.end() || it->size != size || image.isNull()) {
+        return;  // shown at another size since, or drawn from the image
+    }
+    it->images.insert(band, image);
     viewport()->update();
 }
 
@@ -281,6 +302,7 @@ void ReadingPanel::UpdateView()
 {
     scroll_ = layout_.ClampScroll(scroll_);
     LoadPagesAround();
+    ScaleBandsAround();
     viewport()->update();
     const int current = layout_.GetCurrentPage(scroll_);
     if (current != current_) {
@@ -344,6 +366,64 @@ void ReadingPanel::LoadPagesAround()
     loaded_ = std::move(keep);
     cache_->SetKept(kept);
     loader_.LoadPages(requests);
+}
+
+void ReadingPanel::ScaleBandsAround()
+{
+    if (!active_) {
+        return;
+    }
+    const qint64 view = GetViewHeight();
+    const qint64 top = scroll_ - view;
+    const qint64 bottom = scroll_ + 2 * view;
+    const int width = layout_.GetColumnWidth();
+    const Interpolation interpolation = loader_.GetInterpolation();
+    QList<ReadingLoader::BandRequest> requests;
+    QHash<int, Bands> keep;
+    const auto [first, last] = layout_.GetPagesBetween(std::max<qint64>(top, 0), bottom);
+    for (int page = first; first >= 0 && page <= last; ++page) {
+        const LoadedPage* loaded = GetLoadedPage(page);
+        if (loaded == nullptr || !loaded->scaled.isNull() || !loaded->image ||
+            loaded->image->image.isNull()) {
+            continue;
+        }
+        const QImage& image = loaded->image->image;
+        if (ReadingLoader::ScalingFor(image.width(), width, interpolation) !=
+            ReadingLoader::Scaling::Bands) {
+            continue;
+        }
+        const QSize size(width, static_cast<int>(layout_.GetPageHeight(page)));
+        Bands bands = bands_.value(page);
+        if (bands.size != size || bands.interpolation != interpolation) {
+            bands = Bands{.size = size, .interpolation = interpolation, .images = {}};
+        }
+        const qint64 page_top = layout_.GetPageTop(page);
+        for (int band = 0; band < ReadingLoader::GetBandCount(size); ++band) {
+            const QRect rect = ReadingLoader::GetBandRect(size, band);
+            const qint64 band_top = page_top + rect.top();
+            const qint64 band_bottom = band_top + rect.height();
+            if (band_bottom <= top || band_top >= bottom) {
+                bands.images.remove(band);  // beyond a view: let go
+                continue;
+            }
+            if (bands.images.contains(band)) {
+                continue;
+            }
+            requests.append(ReadingLoader::BandRequest{
+                .page = page,
+                .band = band,
+                .image = image,
+                .size = size,
+                .in_view = band_bottom > scroll_ && band_top < scroll_ + view});
+        }
+        keep.insert(page, std::move(bands));
+    }
+    bands_ = std::move(keep);
+    // In view first, as the loader takes them.
+    std::stable_partition(
+        requests.begin(), requests.end(),
+        [](const ReadingLoader::BandRequest& request) { return request.in_view; });
+    loader_.ScaleBands(requests);
 }
 
 bool ReadingPanel::IsUsable(const LoadedPage& page) const
@@ -420,24 +500,64 @@ void ReadingPanel::DrawPage(QPainter& painter, int index, const QRectF& rect) co
         return;
     }
     if (page.image && !page.image->image.isNull()) {
-        // Enlarged as it is drawn; only the part in view.
-        const QImage& image = page.image->image;
-        const QRectF shown = rect.intersected(QRectF(viewport()->rect()));
-        if (shown.isEmpty()) {
-            return;
-        }
-        const qreal sx = image.width() / rect.width();
-        const qreal sy = image.height() / rect.height();
-        const QRectF source((shown.left() - rect.left()) * sx, (shown.top() - rect.top()) * sy,
-                            shown.width() * sx, shown.height() * sy);
-        painter.save();
-        painter.setRenderHint(QPainter::SmoothPixmapTransform,
-                              loader_.GetInterpolation() != Interpolation::NearestNeighbor);
-        painter.drawImage(shown, image, source);
-        painter.restore();
+        DrawImage(painter, index, page.image->image, rect);
         return;
     }
     DrawBlock(painter, index, rect, QString());
+}
+
+void ReadingPanel::DrawImage(QPainter& painter, int index, const QImage& image,
+                             const QRectF& rect) const
+{
+    const QRectF shown = rect.intersected(QRectF(viewport()->rect()));
+    if (shown.isEmpty()) {
+        return;
+    }
+    const qreal ratio = GetRatio();
+    const auto bands = bands_.constFind(index);
+    const QSize size(qRound(rect.width() * ratio), qRound(rect.height() * ratio));
+    if (bands == bands_.cend() || bands->size != size) {
+        DrawPart(painter, image, rect, shown);  // enlarged as it is drawn
+        return;
+    }
+    // The bands in view, 1:1; one not scaled yet enlarged as it is drawn.
+    const int first =
+        static_cast<int>((shown.top() - rect.top()) * ratio) / ReadingLoader::kBandHeight;
+    const int last = static_cast<int>(std::ceil((shown.bottom() - rect.top()) * ratio) - 1) /
+                     ReadingLoader::kBandHeight;
+    for (int band = std::max(first, 0); band <= last; ++band) {
+        const QRect part = ReadingLoader::GetBandRect(size, band);
+        if (part.isEmpty()) {
+            continue;
+        }
+        const QRectF place(rect.left(), rect.top() + part.top() / ratio, rect.width(),
+                           part.height() / ratio);
+        const auto scaled = bands->images.constFind(band);
+        if (scaled != bands->images.cend()) {
+            QImage drawn = *scaled;
+            drawn.setDevicePixelRatio(ratio);
+            painter.drawImage(place.topLeft(), drawn);
+        } else {
+            DrawPart(painter, image, rect, place.intersected(shown));
+        }
+    }
+}
+
+void ReadingPanel::DrawPart(QPainter& painter, const QImage& image, const QRectF& rect,
+                            const QRectF& part) const
+{
+    if (part.isEmpty()) {
+        return;
+    }
+    const qreal sx = image.width() / rect.width();
+    const qreal sy = image.height() / rect.height();
+    const QRectF source((part.left() - rect.left()) * sx, (part.top() - rect.top()) * sy,
+                        part.width() * sx, part.height() * sy);
+    painter.save();
+    painter.setRenderHint(QPainter::SmoothPixmapTransform,
+                          loader_.GetInterpolation() != Interpolation::NearestNeighbor);
+    painter.drawImage(part, image, source);
+    painter.restore();
 }
 
 void ReadingPanel::DrawBlock(QPainter& painter, int index, const QRectF& rect,
