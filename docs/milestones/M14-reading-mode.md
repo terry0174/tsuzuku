@@ -350,8 +350,8 @@ M13 的圖 5 加上第 5 項，其餘不變：
   - 測試：`test_Settings`（預設值、讀寫、不合法的值用預設值）、`test_ReadingHistory`（模式的讀寫、舊的紀錄當作預覽模式）
 - [x] 3. **預覽模式的指定比例**（M12-R2）：`PageGeometry` 的指定比例（單頁、雙頁、捲動的起點）；選它時以目前的比例為準、Ctrl+= 與 Ctrl+- 改變並存起來、M 依序切換五種；設定對話框「預覽」頁簽的指定比例（由工作項目 10 提前）
   - 測試：`test_PageGeometry`、`test_PreviewPanel`、`test_MainWindow`、`test_SettingsDialog`、`test_Settings`
-- [ ] 4. **載入**：多頁同時載入、預載與取消、分段縮放很高的圖片
-  - 測試：載入的部分（同 `test_PageLoader` 的做法）
+- [x] 4. **載入**：多頁同時載入、預載與取消、分段縮放很高的圖片（`image/ReadingLoader`）
+  - 測試：`tests/image/test_ReadingLoader.cpp`（縮小時整頁縮放、放大時保留原圖、讀取失敗、同一頁再要求、不再要求的取消、寬度改變、分段與整頁縮放的結果相同、取消、載入器先結束）
 - [ ] 5. **`ReadingPanel`**：繪製、虛擬捲動、平滑捲動、拖曳、尺寸讀到後不跳動、錯誤佔位、動畫只有第一格、頁面寬度的改變
   - 測試：`tests/ui/test_ReadingPanel.cpp`（以 `FakeBackend` 建立各種尺寸的頁面）
 - [ ] 6. **頁碼與跳頁**：目前的頁、頁面滑桿（含 M9.5-R1）、Ctrl+G、→ ←、一本的結尾與前往下一個資料夾
@@ -437,6 +437,12 @@ M13 的圖 5 加上第 5 項，其餘不變：
      - `test_PreviewPanel` 的 `displayMode_keyM_cyclesThroughTheFourModes` 改名為 `displayMode_keyM_cyclesThroughTheFiveModes`：M 在符合視窗之後是指定比例
      - `test_MainWindow` 的 `displayModeMenu_followsAndSetsTheDisplayMode`、`previewSettings_displayModeAndDirectionChosenInThePreview_areSaved`：按 M 之後是指定比例（原本是原始大小）；`doublePage_displayModeMenu_hasTheDoublePageAndTheShift`：選單多一項，之後的位置往後一格；`menus_previewMode_showItsItemsOnly`：加上指定比例
      - `test_SettingsDialog` 的 `preview_changes_areWrittenAndSignalled`：下拉多一項、加上比例的檢查，通知的次數由 11 改為 13；`preview_interpolation_isListedWithSpeedAndQualityAndApplied`：以包含下拉與比例的那一列找位置（原本以下拉）；`restoreDefaults_eachTab_resetsOnlyItsSettings`、`tabs_eachSettingIsOnTheTabOfWhatItIsFor`：只增加檢查
+4. **載入**（工作項目 4）：
+   - 另寫 `ReadingLoader`（`image/`），不擴充 `PageLoader`：預覽模式以「一頁或一組」與 `PageGeometry` 為單位，閱讀模式同時看得到好幾頁、以頁面的寬度為準。共用 `ImageLoader`（讀取、解碼、縮小解碼）、`TaskScheduler`、`Resampler` 與預覽模式「只留畫的部分」的做法
+   - 比頁面寬度大的圖（縮小顯示）：解碼後整頁縮放到頁面寬度（內插演算法以縮小時的解析），只留縮放後的圖，一定比原圖小。縮小解碼後剛好是頁面寬度時不再縮放，以解出的圖 1:1 畫
+   - 一樣寬或比較窄的圖（放大顯示）：保留原圖。雙三次、Lanczos（自動放大時是雙三次）由面板要求看得到的段落再縮放，一段 1024 實體像素高（`Resampler::ScalePart()`，與整頁縮放的結果相同，數值最多差 1），條漫的長條不會整張放大；最近鄰、雙線性在畫的時候放大，同預覽模式
+   - 頁面的高度與 `ReadingLayout` 相同：依原圖（轉正後）的寬高比，不是縮小解碼後的，畫的時候才會 1:1
+   - 看得到的頁與段以「目前頁」的優先順序、解碼的執行緒同預覽模式的目前頁；預載的以預載的優先順序、一條執行緒。新的要求取代之前的：同一頁同寬度的繼續（還沒開始、改為看得到時提前）；不再要求的取消，已經開始讀或解碼的做完、照樣送到；寬度不同的重新載入，之前的結果不送
 
 ## 驗收說明
 
@@ -460,7 +466,8 @@ M13 的圖 5 加上第 5 項，其餘不變：
 - 完成工作項目 1：`ReadingLayout`（`core/`）與 `test_ReadingLayout`。實作時的決定 1
 - 完成工作項目 2：閱讀模式的設定、指定比例的數字、閱讀歷史的模式；project_plan 的閱讀歷史格式加上 `mode`。實作時的決定 2
 - 完成工作項目 3：預覽模式的指定比例（`DisplayMode`、`PageGeometry`、預覽面板、主視窗、設定對話框）與翻譯。截圖確認「檢視 → 顯示方式」的「指定比例（42%）」與設定的「預覽」頁簽。實作時的決定 3
-- 下一步：工作項目 4（載入：多頁同時載入、預載與取消、分段縮放很高的圖片）
+- 完成工作項目 4：`ReadingLoader`。實作時的決定 4
+- 下一步：工作項目 5（`ReadingPanel`：繪製、虛擬捲動、平滑捲動、拖曳、尺寸讀到後不跳動、錯誤佔位、動畫只有第一格、頁面寬度的改變）
 
 ## 驗收紀錄
 
