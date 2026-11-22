@@ -260,7 +260,10 @@ public:
     void SetCacheMaxBytes(qint64 bytes);
     // Lets every page kept go (refreshing; Reload() does it too).
     void ClearCache();
-    const ImageCache& GetCache() const { return cache_; }
+    const ImageCache& GetCache() const { return *cache_; }
+    // The cache itself, to share: the reading mode keeps its pages in it too,
+    // within the same limit (docs/milestones/M14-reading-mode.md, 載入與記憶體).
+    std::shared_ptr<ImageCache> GetSharedCache() const { return cache_; }
     // The pages around the page shown that the cache keeps, nearest first:
     // those preloaded (tests).
     const QList<int>& GetPreloadedPages() const { return preloaded_; }
@@ -680,9 +683,9 @@ private:
     QLabel* error_path_ = nullptr;
     QLabel* error_format_ = nullptr;
     QLabel* error_detail_ = nullptr;
-    QSet<VfsPath> reported_;           // the pages that failed at this location, reported once
-    std::optional<QRect> kept_place_;  // KeepPagePlace(), in the window's coordinates
-    ImageCache cache_;
+    QSet<VfsPath> reported_;             // the pages that failed at this location, reported once
+    std::optional<QRect> kept_place_;    // KeepPagePlace(), in the window's coordinates
+    std::shared_ptr<ImageCache> cache_;  // shared with the reading mode (M14)
     int preload_pages_ = 0;
     QList<int> preloaded_;             // the pages around the page shown that the cache keeps
     QTimer preload_delay_;             // the viewport or the display mode changed

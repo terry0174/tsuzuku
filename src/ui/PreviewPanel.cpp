@@ -82,7 +82,8 @@ PreviewPanel::PreviewPanel(ContentNavigator& navigator, const ImageLoader& loade
     : QAbstractScrollArea(parent),
       navigator_(navigator),
       loader_(loader, scheduler),
-      scanner_(loader, scheduler)
+      scanner_(loader, scheduler),
+      cache_(std::make_shared<ImageCache>())
 {
     connect(&scanner_, &PageSizeScanner::ShapesRead, this, &PreviewPanel::OnShapesRead);
     setObjectName(QStringLiteral("previewPanel"));
@@ -142,7 +143,7 @@ PreviewPanel::PreviewPanel(ContentNavigator& navigator, const ImageLoader& loade
         // The frames playing count with the pages (docs/milestones/
         // M12-animation.md, 記憶體與快取).
         connect(player.get(), &AnimationPlayer::BytesChanged, this, [this] {
-            cache_.SetReserved(GetAnimationBytes());
+            cache_->SetReserved(GetAnimationBytes());
             UpdateDebugOverlay();
         });
     }
@@ -426,7 +427,7 @@ void PreviewPanel::RestartAnimations()
     for (int slot = 0; slot < geometry_.GetSlotCount() && slot < PageLoader::kSlots; ++slot) {
         const int index = IndexOf(shown_[slot].page.path);
         if (shown_[slot].page.image && index >= 0) {
-            kept[slot] = cache_.TakeFrames(ImageCache::KeyFor(pages_.at(index)));
+            kept[slot] = cache_->TakeFrames(ImageCache::KeyFor(pages_.at(index)));
         }
     }
     OpenAnimation(std::move(kept));
@@ -903,7 +904,7 @@ Spread PreviewPanel::GetSpreadOf(int index) const
 PageShape PreviewPanel::GetKnownShape(int index) const
 {
     // Loaded: its size as decoded; else as its header says, once read.
-    if (const LoadedPage* page = cache_.Peek(ImageCache::KeyFor(pages_.at(index)));
+    if (const LoadedPage* page = cache_->Peek(ImageCache::KeyFor(pages_.at(index)));
         page != nullptr && page->image) {
         return PageShape{page->size, page->image->frame_count > 1};
     }
@@ -1208,7 +1209,7 @@ void PreviewPanel::Clear()
     shown_spread_ = Spread{-1, 0};
     scanner_.Stop();  // read on once back (Load())
     preloaded_.clear();
-    cache_.SetKept({});  // no page is shown
+    cache_->SetKept({});  // no page is shown
     geometry_.SetPage(QSize());
     error_view_->hide();
     turn_pending_ = false;
@@ -1227,7 +1228,7 @@ void PreviewPanel::SetPreloadPages(int pages)
 
 void PreviewPanel::SetCacheMaxBytes(qint64 bytes)
 {
-    cache_.SetMaxBytes(bytes);
+    cache_->SetMaxBytes(bytes);
     Preload();  // as many as fit now
     UpdateAnimationRoom();
 }
@@ -1236,7 +1237,7 @@ void PreviewPanel::ClearCache()
 {
     // Those being read too: the files may have changed.
     loader_.CancelPreloads();
-    cache_.Clear();
+    cache_->Clear();
     preloaded_.clear();
     UpdateDebugOverlay();
 }
@@ -1560,7 +1561,7 @@ void PreviewPanel::ShowPending()
         if (pending_.pages[slot]) {
             const int index = IndexOf(pending_.pages[slot]->path);
             if (index >= 0) {
-                kept[slot] = cache_.TakeFrames(ImageCache::KeyFor(pages_.at(index)));
+                kept[slot] = cache_->TakeFrames(ImageCache::KeyFor(pages_.at(index)));
             }
         }
     }
@@ -1664,7 +1665,7 @@ void PreviewPanel::OnPagePreloaded(const LoadedPage& page)
     if (!IsUsableAsShown(page, index)) {
         return;
     }
-    cache_.Insert(ImageCache::KeyFor(pages_.at(index)), page);
+    cache_->Insert(ImageCache::KeyFor(pages_.at(index)), page);
     UpdateAnimationRoom();  // what it takes, in place of the estimate (M12-02)
     UpdateDebugOverlay();
 }
@@ -1882,7 +1883,7 @@ void PreviewPanel::UpdateDebugOverlay()
     info.preload_pages = preload_pages_;
     const Spread spread = GetSpreadOf(index_);
     for (const int index : std::as_const(preloaded_)) {
-        const LoadedPage* cached = cache_.Peek(ImageCache::KeyFor(pages_.at(index)));
+        const LoadedPage* cached = cache_->Peek(ImageCache::KeyFor(pages_.at(index)));
         DebugOverlay::PreloadState state = DebugOverlay::PreloadState::Loading;
         if (cached != nullptr && IsUsableAsShown(*cached, index)) {
             state = cached->error ? DebugOverlay::PreloadState::Failed
@@ -1893,7 +1894,7 @@ void PreviewPanel::UpdateDebugOverlay()
         info.preload << DebugOverlay::PreloadSlot{offset, state};
     }
     info.page_cache =
-        DebugOverlay::CacheUsage{cache_.GetBytes(), cache_.GetMaxBytes(), cache_.GetCount()};
+        DebugOverlay::CacheUsage{cache_->GetBytes(), cache_->GetMaxBytes(), cache_->GetCount()};
     if (thumbnail_service_ != nullptr) {
         info.thumbnail_cache = DebugOverlay::CacheUsage{thumbnail_service_->GetCacheBytes(),
                                                         thumbnail_service_->GetMaxCacheBytes(), -1};
@@ -2132,7 +2133,7 @@ const LoadedPage* PreviewPanel::FindCached(int index, int slot, const PageGeomet
         return nullptr;
     }
     const ImageCache::Key key = ImageCache::KeyFor(pages_.at(index));
-    const LoadedPage* page = use ? cache_.Find(key) : cache_.Peek(key);
+    const LoadedPage* page = use ? cache_->Find(key) : cache_->Peek(key);
     return page != nullptr && IsUsable(*page, geometry, slot, interpolation_) ? page : nullptr;
 }
 
@@ -2168,7 +2169,7 @@ void PreviewPanel::CachePage(const LoadedPage& page)
         kept.scaled_part = QRect();
     }
     KeepOnlyWhatIsDrawn(kept);
-    cache_.Insert(ImageCache::KeyFor(pages_.at(index)), std::move(kept));
+    cache_->Insert(ImageCache::KeyFor(pages_.at(index)), std::move(kept));
 }
 
 void PreviewPanel::RetainCached()
@@ -2177,7 +2178,7 @@ void PreviewPanel::RetainCached()
     for (const VfsNode& page : std::as_const(pages_)) {
         keys.insert(ImageCache::KeyFor(page));
     }
-    cache_.Retain(keys);
+    cache_->Retain(keys);
 }
 
 QList<int> PreviewPanel::GetPreloadOrder() const
@@ -2262,10 +2263,10 @@ void PreviewPanel::Preload()
         // a book's pages are alike, so each takes about as much as it does.
         const QList<int> order = GetPreloadOrder();
         qint64 room = order.size();
-        if (const LoadedPage* page = cache_.Peek(shown)) {
+        if (const LoadedPage* page = cache_->Peek(shown)) {
             const qint64 each = ImageCache::BytesOf(*page);
             room = std::min(
-                room, std::max<qint64>(0, (cache_.GetMaxBytes() - each * kept.size()) / each));
+                room, std::max<qint64>(0, (cache_->GetMaxBytes() - each * kept.size()) / each));
         }
         for (qsizetype i = 0; i < order.size() && i < room; ++i) {
             const int index = order.at(i);
@@ -2273,7 +2274,7 @@ void PreviewPanel::Preload()
             const ImageCache::Key key = ImageCache::KeyFor(page);
             kept << key;
             preloaded_ << index;
-            const LoadedPage* cached = cache_.Peek(key);
+            const LoadedPage* cached = cache_->Peek(key);
             if (cached == nullptr || !IsUsableAsShown(*cached, index)) {
                 // As it will be shown: in its slot of the spread holding it.
                 const Spread holding = GetSpreadOf(index);
@@ -2282,7 +2283,7 @@ void PreviewPanel::Preload()
             }
         }
     }
-    cache_.SetKept(kept);
+    cache_->SetKept(kept);
     UpdateAnimationRoom();
     // Once the page shown is there (docs/milestones/M8-cache-and-timing.md,
     // 預載): while it is read, it has the processors to itself; the pages
@@ -2623,10 +2624,10 @@ void PreviewPanel::CloseAnimation()
         std::optional<KeptFrames> kept = player->Close();
         const int index = IndexOf(path);
         if (kept && index >= 0) {
-            cache_.SetFrames(ImageCache::KeyFor(pages_.at(index)), std::move(*kept));
+            cache_->SetFrames(ImageCache::KeyFor(pages_.at(index)), std::move(*kept));
         }
     }
-    cache_.SetReserved(0);
+    cache_->SetReserved(0);
     for (const auto& player : players_) {
         player->SetLoop(animation_loop_);  // a round each no more
     }
@@ -2675,12 +2676,12 @@ qint64 PreviewPanel::GetAnimationRoom() const
     // and animations that fit were decoded while playing).
     qint64 page = 0;
     if (index_ >= 0) {
-        if (const LoadedPage* cached = cache_.Peek(ImageCache::KeyFor(pages_.at(index_)))) {
+        if (const LoadedPage* cached = cache_->Peek(ImageCache::KeyFor(pages_.at(index_)))) {
             page = ImageCache::BytesOf(*cached);
         }
     }
     const qint64 room =
-        cache_.GetMaxBytes() - cache_.GetKeptBytes() - cache_.GetKeptMissing() * page;
+        cache_->GetMaxBytes() - cache_->GetKeptBytes() - cache_->GetKeptMissing() * page;
     return std::max<qint64>(room, 0);
 }
 
