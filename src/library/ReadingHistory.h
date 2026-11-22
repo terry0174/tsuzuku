@@ -26,12 +26,18 @@ public:
     // How long after a change it is written, unless set (SetSaveDelay()).
     static constexpr int kSaveDelayMs = 3000;
 
+    // The mode a book was read in, to open it in again (M14); "preview" or
+    // "reading" in the file, the preview mode when it says neither (written
+    // before M14).
+    enum class Mode { Preview, Reading };
+
     struct Entry {
         VfsPath location;
-        QString page_name;   // the file name of the page seen last
-        int page_index = 0;  // its index, from 0: the page when the name is gone
-        int page_count = 0;  // how many pages the location had then (total_pages)
-        QDateTime updated;   // when, in UTC
+        QString page_name;          // the file name of the page seen last
+        int page_index = 0;         // its index, from 0: the page when the name is gone
+        int page_count = 0;         // how many pages the location had then (total_pages)
+        QDateTime updated;          // when, in UTC
+        Mode mode = Mode::Preview;  // what it was read in (M14)
     };
 
     // What Load() found; the caller logs it.
@@ -57,10 +63,12 @@ public:
     const Entry* Find(const VfsPath& location) const;
 
     // The page at page_index (from 0) of the page_count pages of location,
-    // named page_name, was seen: the location's entry comes first, and the
-    // oldest goes past kMaxEntries. Written after the save delay, unless the
-    // first entry says so already. Nothing for a location without pages.
-    void Update(const VfsPath& location, const QString& page_name, int page_index, int page_count);
+    // named page_name, was seen in mode: the location's entry comes first,
+    // and the oldest goes past kMaxEntries. Written after the save delay,
+    // unless the first entry says so already. Nothing for a location without
+    // pages.
+    void Update(const VfsPath& location, const QString& page_name, int page_index, int page_count,
+                Mode mode = Mode::Preview);
 
     // Forgets every entry, and writes that at once.
     void Clear();

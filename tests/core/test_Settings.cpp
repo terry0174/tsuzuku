@@ -37,6 +37,9 @@ private slots:
     void setPreviewAnimationDoublePage_eachValue_isSavedByItsName_data();
     void setPreviewAnimationDoublePage_eachValue_isSavedByItsName();
     void setDoublePage_values_areSavedAndReadBack();
+    void setReadingMode_values_areSavedAndReadBack();
+    void setReadingMode_valuesOutOfRange_areClamped();
+    void load_readingModeInvalidValues_useDefaults();
     void load_doublePageInvalidValues_useDefaults();
     void save_writesEveryKnownKey();
     void load_archiveInvalidValues_useDefaults();
@@ -147,6 +150,14 @@ void TestSettings::load_missingFile_usesDefaults()
     QVERIFY(!settings.GetDoublePage());  // M13
     QVERIFY(settings.GetDoublePageFirstPageSingle());
     QVERIFY(settings.GetDoublePageWidePageSingle());
+    QCOMPARE(settings.GetPreviewCustomScale(), 100);  // M14
+    QCOMPARE(settings.GetReadingWidthPercent(), 100);
+    QCOMPARE(settings.GetReadingMaxWidth(), 0);
+    QCOMPARE(settings.GetReadingPageGap(), 0);
+    QVERIFY(settings.GetReadingSmoothScrolling());
+    QVERIFY(!settings.GetReadingOpenImages());
+    QVERIFY(!settings.GetReadingAutoHideTopBar());
+    QVERIFY(!settings.GetReadingAutoHideBottomBar());
     QVERIFY(!settings.GetPreviewWheelZooms());  // it turns the pages
     QVERIFY(settings.GetPreviewClickToTurn());
     QCOMPARE(settings.GetMaxImageMegapixels(), 100);
@@ -466,6 +477,98 @@ void TestSettings::setDoublePage_values_areSavedAndReadBack()
     QVERIFY(!settings.GetDoublePageWidePageSingle());
     settings.SetDoublePage(false);
     QVERIFY(!settings.GetDoublePage());
+}
+
+void TestSettings::setReadingMode_values_areSavedAndReadBack()
+{
+    // viewer.reading_mode and viewer.preview_mode.custom_scale (M14), named
+    // as in project_plan.
+    {
+        Settings settings(SettingsPath());
+        settings.Load();
+        settings.SetPreviewCustomScale(150);
+        settings.SetReadingWidthPercent(80);
+        settings.SetReadingMaxWidth(1600);
+        settings.SetReadingPageGap(8);
+        settings.SetReadingSmoothScrolling(false);
+        settings.SetReadingOpenImages(true);
+        settings.SetReadingAutoHideTopBar(true);
+        settings.SetReadingAutoHideBottomBar(true);
+        QVERIFY(settings.Save());
+    }
+    const QJsonObject viewer = ReadSettingsFile().value(QStringLiteral("viewer")).toObject();
+    QCOMPARE(viewer.value(QStringLiteral("preview_mode"))
+                 .toObject()
+                 .value(QStringLiteral("custom_scale")),
+             QJsonValue(150));
+    const QJsonObject reading = viewer.value(QStringLiteral("reading_mode")).toObject();
+    QCOMPARE(reading.value(QStringLiteral("max_width_percent")), QJsonValue(80));
+    QCOMPARE(reading.value(QStringLiteral("max_width_px")), QJsonValue(1600));
+    QCOMPARE(reading.value(QStringLiteral("page_gap")), QJsonValue(8));
+    QCOMPARE(reading.value(QStringLiteral("smooth_scrolling")), QJsonValue(false));
+    QCOMPARE(reading.value(QStringLiteral("open_images")), QJsonValue(true));
+    QCOMPARE(reading.value(QStringLiteral("auto_hide_top_bar")), QJsonValue(true));
+    QCOMPARE(reading.value(QStringLiteral("auto_hide_bottom_bar")), QJsonValue(true));
+
+    Settings settings(SettingsPath());
+    settings.Load();
+    QCOMPARE(settings.GetPreviewCustomScale(), 150);
+    QCOMPARE(settings.GetReadingWidthPercent(), 80);
+    QCOMPARE(settings.GetReadingMaxWidth(), 1600);
+    QCOMPARE(settings.GetReadingPageGap(), 8);
+    QVERIFY(!settings.GetReadingSmoothScrolling());
+    QVERIFY(settings.GetReadingOpenImages());
+    QVERIFY(settings.GetReadingAutoHideTopBar());
+    QVERIFY(settings.GetReadingAutoHideBottomBar());
+    // The preview mode's own, apart.
+    QVERIFY(!settings.GetAutoHideTopBar());
+    QVERIFY(!settings.GetAutoHideBottomBar());
+}
+
+void TestSettings::setReadingMode_valuesOutOfRange_areClamped()
+{
+    Settings settings(SettingsPath());
+    settings.Load();
+    settings.SetPreviewCustomScale(5);
+    QCOMPARE(settings.GetPreviewCustomScale(), 10);
+    settings.SetPreviewCustomScale(900);
+    QCOMPARE(settings.GetPreviewCustomScale(), 800);
+    settings.SetReadingWidthPercent(5);
+    QCOMPARE(settings.GetReadingWidthPercent(), 20);
+    settings.SetReadingWidthPercent(150);
+    QCOMPARE(settings.GetReadingWidthPercent(), 100);
+    // No limit at 0 and below; else at least 100 and at most 20000.
+    settings.SetReadingMaxWidth(-5);
+    QCOMPARE(settings.GetReadingMaxWidth(), 0);
+    settings.SetReadingMaxWidth(50);
+    QCOMPARE(settings.GetReadingMaxWidth(), 100);
+    settings.SetReadingMaxWidth(30000);
+    QCOMPARE(settings.GetReadingMaxWidth(), 20000);
+    settings.SetReadingPageGap(-1);
+    QCOMPARE(settings.GetReadingPageGap(), 0);
+    settings.SetReadingPageGap(500);
+    QCOMPARE(settings.GetReadingPageGap(), 100);
+}
+
+void TestSettings::load_readingModeInvalidValues_useDefaults()
+{
+    WriteSettingsFile(R"({ "viewer": {
+        "preview_mode": { "custom_scale": 5 },
+        "reading_mode": { "max_width_percent": 150, "max_width_px": 50, "page_gap": 2.5,
+                          "smooth_scrolling": "yes", "open_images": 1,
+                          "auto_hide_top_bar": null, "auto_hide_bottom_bar": "true" } } })");
+    Settings settings(SettingsPath());
+    const Settings::LoadResult result = settings.Load();
+
+    QCOMPARE(result.warnings.size(), 8);
+    QCOMPARE(settings.GetPreviewCustomScale(), 100);
+    QCOMPARE(settings.GetReadingWidthPercent(), 100);
+    QCOMPARE(settings.GetReadingMaxWidth(), 0);
+    QCOMPARE(settings.GetReadingPageGap(), 0);
+    QVERIFY(settings.GetReadingSmoothScrolling());
+    QVERIFY(!settings.GetReadingOpenImages());
+    QVERIFY(!settings.GetReadingAutoHideTopBar());
+    QVERIFY(!settings.GetReadingAutoHideBottomBar());
 }
 
 void TestSettings::load_doublePageInvalidValues_useDefaults()

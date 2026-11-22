@@ -186,6 +186,39 @@ public:
     bool GetDoublePageWidePageSingle() const;
     void SetDoublePageWidePageSingle(bool single);
 
+    // viewer.preview_mode.custom_scale: the scale of the display mode
+    // "custom_scale" in percent, 10-800, default 100 (M14, M12-R2). The
+    // setter clamps.
+    int GetPreviewCustomScale() const;
+    void SetPreviewCustomScale(int percent);
+
+    // viewer.reading_mode (docs/milestones/M14-reading-mode.md):
+    // max_width_percent: the pages' width in percent of the view's, 20-100,
+    // default 100; max_width_px: and no wider than this many pixels, 100 to
+    // 20000, 0 (the default) for no limit; page_gap: the pixels between two
+    // pages, 0-100, default 0. The setters clamp (a width of 0 or below is no
+    // limit).
+    int GetReadingWidthPercent() const;
+    void SetReadingWidthPercent(int percent);
+    int GetReadingMaxWidth() const;
+    void SetReadingMaxWidth(int pixels);
+    int GetReadingPageGap() const;
+    void SetReadingPageGap(int pixels);
+    // smooth_scrolling: scrolling glides to where it goes, default true
+    bool GetReadingSmoothScrolling() const;
+    void SetReadingSmoothScrolling(bool smooth);
+    // open_images: images opened (a double click or Enter in the thumbnail
+    // view, the command line, dropped, Open File) show in the reading mode
+    // instead of the preview mode, default false
+    bool GetReadingOpenImages() const;
+    void SetReadingOpenImages(bool open);
+    // auto_hide_top_bar, auto_hide_bottom_bar: as the preview mode's, for
+    // the reading mode; default false
+    bool GetReadingAutoHideTopBar() const;
+    void SetReadingAutoHideTopBar(bool hide);
+    bool GetReadingAutoHideBottomBar() const;
+    void SetReadingAutoHideBottomBar(bool hide);
+
     // mouse.preview_wheel: what the wheel does in the preview mode,
     // "turn_page" (the default) or "zoom"; Ctrl+wheel does the other
     bool GetPreviewWheelZooms() const;

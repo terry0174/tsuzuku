@@ -54,6 +54,15 @@ const QString kReadingDirection = QStringLiteral("viewer.reading_direction");
 const QString kDoublePage = QStringLiteral("viewer.double_page.enabled");
 const QString kDoublePageFirstPageSingle = QStringLiteral("viewer.double_page.first_page_single");
 const QString kDoublePageWidePageSingle = QStringLiteral("viewer.double_page.wide_page_single");
+const QString kPreviewCustomScale = QStringLiteral("viewer.preview_mode.custom_scale");
+const QString kReadingWidthPercent = QStringLiteral("viewer.reading_mode.max_width_percent");
+const QString kReadingMaxWidth = QStringLiteral("viewer.reading_mode.max_width_px");
+const QString kReadingPageGap = QStringLiteral("viewer.reading_mode.page_gap");
+const QString kReadingSmoothScrolling = QStringLiteral("viewer.reading_mode.smooth_scrolling");
+const QString kReadingOpenImages = QStringLiteral("viewer.reading_mode.open_images");
+const QString kReadingAutoHideTopBar = QStringLiteral("viewer.reading_mode.auto_hide_top_bar");
+const QString kReadingAutoHideBottomBar =
+    QStringLiteral("viewer.reading_mode.auto_hide_bottom_bar");
 const QString kPreviewWheel = QStringLiteral("mouse.preview_wheel");
 const QString kPreviewClickToTurn = QStringLiteral("mouse.preview_click_to_turn");
 
@@ -119,6 +128,16 @@ constexpr int kSmallestMemoryLimit = 64;
 constexpr int kLargestMemoryLimit = 4096;
 constexpr int kDefaultPreloadPages = 3;
 constexpr int kLargestPreloadPages = 10;
+// The reading mode (M14): the preview mode's custom scale, the width of the
+// pages and the gap between them.
+constexpr int kDefaultCustomScale = 100;
+constexpr int kSmallestCustomScale = 10;
+constexpr int kLargestCustomScale = 800;
+constexpr int kSmallestReadingWidthPercent = 20;
+constexpr int kLargestReadingWidthPercent = 100;
+constexpr int kSmallestReadingMaxWidth = 100;
+constexpr int kLargestReadingMaxWidth = 20000;
+constexpr int kLargestReadingPageGap = 100;
 
 bool IsOneOf(const QJsonValue& value, std::initializer_list<const char*> allowed)
 {
@@ -253,6 +272,28 @@ bool IsDoublePageAnimation(const QJsonValue& value)
     return IsOneOf(value, {"play_both", "in_order", "single"});
 }
 
+bool IsCustomScale(const QJsonValue& value)
+{
+    return IsWholeNumber(value, kSmallestCustomScale, kLargestCustomScale);
+}
+
+bool IsReadingWidthPercent(const QJsonValue& value)
+{
+    return IsWholeNumber(value, kSmallestReadingWidthPercent, kLargestReadingWidthPercent);
+}
+
+// 0 is no limit.
+bool IsReadingMaxWidth(const QJsonValue& value)
+{
+    return IsWholeNumber(value, 0, 0) ||
+           IsWholeNumber(value, kSmallestReadingMaxWidth, kLargestReadingMaxWidth);
+}
+
+bool IsReadingPageGap(const QJsonValue& value)
+{
+    return IsWholeNumber(value, 0, kLargestReadingPageGap);
+}
+
 bool IsPreviewWheel(const QJsonValue& value)
 {
     return IsOneOf(value, {"turn_page", "zoom"});
@@ -319,6 +360,14 @@ const QList<KnownKey>& KnownKeys()
         {kDoublePage, false, IsBool},
         {kDoublePageFirstPageSingle, true, IsBool},
         {kDoublePageWidePageSingle, true, IsBool},
+        {kPreviewCustomScale, kDefaultCustomScale, IsCustomScale},
+        {kReadingWidthPercent, kLargestReadingWidthPercent, IsReadingWidthPercent},
+        {kReadingMaxWidth, 0, IsReadingMaxWidth},
+        {kReadingPageGap, 0, IsReadingPageGap},
+        {kReadingSmoothScrolling, true, IsBool},
+        {kReadingOpenImages, false, IsBool},
+        {kReadingAutoHideTopBar, false, IsBool},
+        {kReadingAutoHideBottomBar, false, IsBool},
         {kPreviewWheel, QStringLiteral("turn_page"), IsPreviewWheel},
         {kPreviewClickToTurn, true, IsBool},
         {kMaxImageMegapixels, kDefaultMaxImageMegapixels, IsMaxImageMegapixels},
@@ -900,6 +949,90 @@ bool Settings::GetDoublePageWidePageSingle() const
 void Settings::SetDoublePageWidePageSingle(bool single)
 {
     SetValueAt(root_, kDoublePageWidePageSingle, single);
+}
+
+int Settings::GetPreviewCustomScale() const
+{
+    return ValidValue(root_, kPreviewCustomScale).toInt();
+}
+
+void Settings::SetPreviewCustomScale(int percent)
+{
+    SetValueAt(root_, kPreviewCustomScale,
+               std::clamp(percent, kSmallestCustomScale, kLargestCustomScale));
+}
+
+int Settings::GetReadingWidthPercent() const
+{
+    return ValidValue(root_, kReadingWidthPercent).toInt();
+}
+
+void Settings::SetReadingWidthPercent(int percent)
+{
+    SetValueAt(root_, kReadingWidthPercent,
+               std::clamp(percent, kSmallestReadingWidthPercent, kLargestReadingWidthPercent));
+}
+
+int Settings::GetReadingMaxWidth() const
+{
+    return ValidValue(root_, kReadingMaxWidth).toInt();
+}
+
+void Settings::SetReadingMaxWidth(int pixels)
+{
+    SetValueAt(
+        root_, kReadingMaxWidth,
+        pixels <= 0 ? 0 : std::clamp(pixels, kSmallestReadingMaxWidth, kLargestReadingMaxWidth));
+}
+
+int Settings::GetReadingPageGap() const
+{
+    return ValidValue(root_, kReadingPageGap).toInt();
+}
+
+void Settings::SetReadingPageGap(int pixels)
+{
+    SetValueAt(root_, kReadingPageGap, std::clamp(pixels, 0, kLargestReadingPageGap));
+}
+
+bool Settings::GetReadingSmoothScrolling() const
+{
+    return ValidValue(root_, kReadingSmoothScrolling).toBool();
+}
+
+void Settings::SetReadingSmoothScrolling(bool smooth)
+{
+    SetValueAt(root_, kReadingSmoothScrolling, smooth);
+}
+
+bool Settings::GetReadingOpenImages() const
+{
+    return ValidValue(root_, kReadingOpenImages).toBool();
+}
+
+void Settings::SetReadingOpenImages(bool open)
+{
+    SetValueAt(root_, kReadingOpenImages, open);
+}
+
+bool Settings::GetReadingAutoHideTopBar() const
+{
+    return ValidValue(root_, kReadingAutoHideTopBar).toBool();
+}
+
+void Settings::SetReadingAutoHideTopBar(bool hide)
+{
+    SetValueAt(root_, kReadingAutoHideTopBar, hide);
+}
+
+bool Settings::GetReadingAutoHideBottomBar() const
+{
+    return ValidValue(root_, kReadingAutoHideBottomBar).toBool();
+}
+
+void Settings::SetReadingAutoHideBottomBar(bool hide)
+{
+    SetValueAt(root_, kReadingAutoHideBottomBar, hide);
 }
 
 bool Settings::GetPreviewWheelZooms() const

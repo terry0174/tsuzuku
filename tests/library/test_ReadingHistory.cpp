@@ -70,6 +70,9 @@ private slots:
     void update_hostInAnotherCase_isTheSameLocationOnWindowsOnly();
     void update_pastTheLimit_dropsTheOldest();
     void update_samePageAgain_changesNothing();
+    void update_readingMode_isWrittenAndReadBack();
+    void update_samePageInTheOtherMode_isWritten();
+    void load_noOrUnknownMode_isThePreviewMode();
     void update_noPages_isIgnored();
     void update_indexPastTheLastPage_isTheLastPage();
     void update_pagesInARow_areWrittenOnceAfterTheDelay();
@@ -194,6 +197,72 @@ void TestReadingHistory::update_samePageAgain_changesNothing()
 
     QCOMPARE(changed.count(), 0);
     QVERIFY(!history.IsSavePending());
+}
+
+void TestReadingHistory::update_readingMode_isWrittenAndReadBack()
+{
+    // M14: the mode the book was read in, "preview" or "reading", to open it
+    // in again.
+    ReadingHistory first(HistoryFile());
+    first.Load();
+    first.Update(Book(QStringLiteral("第01卷")), QStringLiteral("045.jpg"), 44, 180);
+    first.Update(Book(QStringLiteral("第02卷")), QStringLiteral("003.jpg"), 2, 160,
+                 ReadingHistory::Mode::Reading);
+    QCOMPARE(first.GetEntries()[0].mode, ReadingHistory::Mode::Reading);
+    QCOMPARE(first.GetEntries()[1].mode, ReadingHistory::Mode::Preview);
+    QVERIFY(first.Save());
+
+    const QJsonArray entries = QJsonDocument::fromJson(ReadFile(HistoryFile()))
+                                   .object()[QStringLiteral("entries")]
+                                   .toArray();
+    QCOMPARE(entries[0].toObject()[QStringLiteral("mode")].toString(), QStringLiteral("reading"));
+    QCOMPARE(entries[1].toObject()[QStringLiteral("mode")].toString(), QStringLiteral("preview"));
+    ReadingHistory second(HistoryFile());
+    second.Load();
+    QCOMPARE(second.GetEntries()[0].mode, ReadingHistory::Mode::Reading);
+    QCOMPARE(second.GetEntries()[1].mode, ReadingHistory::Mode::Preview);
+}
+
+void TestReadingHistory::update_samePageInTheOtherMode_isWritten()
+{
+    ReadingHistory history(HistoryFile());
+    history.Load();
+    history.Update(Book(QStringLiteral("第01卷.zip")), QStringLiteral("045.jpg"), 44, 180);
+    QVERIFY(history.Save());
+    QSignalSpy changed(&history, &ReadingHistory::Changed);
+
+    // The same page, now in the reading mode (3): opened in it next time.
+    history.Update(Book(QStringLiteral("第01卷.zip")), QStringLiteral("045.jpg"), 44, 180,
+                   ReadingHistory::Mode::Reading);
+
+    QCOMPARE(changed.count(), 1);
+    QVERIFY(history.IsSavePending());
+    QCOMPARE(history.GetEntries().size(), 1);
+    QCOMPARE(history.GetEntries()[0].mode, ReadingHistory::Mode::Reading);
+}
+
+void TestReadingHistory::load_noOrUnknownMode_isThePreviewMode()
+{
+    // Entries written before M14 have no mode; one not known is the preview
+    // mode too, the entry kept.
+    QVERIFY(QDir().mkpath(QFileInfo(HistoryFile()).absolutePath()));
+    QJsonObject unknown =
+        EntryJson(QStringLiteral("D:/漫畫/作品A/第02卷"), QStringLiteral("003.jpg"), 2, 160);
+    unknown[QStringLiteral("mode")] = QStringLiteral("scroll");
+    QJsonObject reading =
+        EntryJson(QStringLiteral("D:/漫畫/作品A/第03卷"), QStringLiteral("001.jpg"), 0, 20);
+    reading[QStringLiteral("mode")] = QStringLiteral("reading");
+    WriteFile(HistoryFile(), HistoryJson({EntryJson(QStringLiteral("D:/漫畫/作品A/第01卷"),
+                                                    QStringLiteral("045.jpg"), 44, 180),
+                                          unknown, reading}));
+    ReadingHistory history(HistoryFile());
+    const ReadingHistory::LoadResult result = history.Load();
+
+    QCOMPARE(history.GetEntries().size(), 3);
+    QCOMPARE(history.GetEntries()[0].mode, ReadingHistory::Mode::Preview);
+    QCOMPARE(history.GetEntries()[1].mode, ReadingHistory::Mode::Preview);
+    QCOMPARE(history.GetEntries()[2].mode, ReadingHistory::Mode::Reading);
+    QVERIFY2(result.warnings.isEmpty(), qPrintable(result.warnings.join(u'\n')));
 }
 
 void TestReadingHistory::update_noPages_isIgnored()
