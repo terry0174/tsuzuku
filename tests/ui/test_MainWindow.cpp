@@ -4576,6 +4576,13 @@ void TestMainWindow::doublePage_contextMenuImageInfo_showsThePageClicked()
     QTRY_VERIFY(name_shown(QStringLiteral("004.png")));
     Preview(window)->PreviousPage();
     QTRY_VERIFY(name_shown(QStringLiteral("002.png")));
+
+    // Paired otherwise, the page not shown any more (the single page, D):
+    // the page shown.
+    info_from_menu(left);
+    QTRY_VERIFY(name_shown(QStringLiteral("003.png")));
+    Preview(window)->SetDoublePage(false);
+    QTRY_VERIFY(name_shown(QStringLiteral("002.png")));
 }
 
 void TestMainWindow::doublePage_pageSlider_aPositionForEachSpread()

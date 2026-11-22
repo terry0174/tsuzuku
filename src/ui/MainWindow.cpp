@@ -205,6 +205,9 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
         UpdatePreviewStatus();
     });
     connect(preview_, &PreviewPanel::SpreadsChanged, this, &MainWindow::UpdatePreviewStatus);
+    // Paired otherwise (D, the sizes read): the image information of the
+    // page shown (M13-04).
+    connect(preview_, &PreviewPanel::SpreadsChanged, this, &MainWindow::UpdateImageInfo);
     // The cover and the wide pages alone chosen there (M13-02), as in the
     // settings dialog.
     connect(preview_, &PreviewPanel::PairingOptionsChosen, this, [this] {
