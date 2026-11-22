@@ -9,6 +9,8 @@
 #include <QString>
 #include <QTimer>
 
+#include <algorithm>
+#include <array>
 #include <map>
 #include <optional>
 
@@ -227,11 +229,13 @@ public:
     // What is shown (tests): the notice on the page ("Loading…"), the page
     // loaded, the image drawn for it, and where.
     QString GetNotice() const { return notice_; }
-    const LoadedPage& GetPage() const { return page_; }
-    const QImage& GetScaledImage() const { return scaled_; }
+    // Of the page in slot (of the geometry: the double page shows two),
+    // slot 0's unless said.
+    const LoadedPage& GetPage(int slot = 0) const { return shown_[ClampedSlot(slot)].page; }
+    const QImage& GetScaledImage(int slot = 0) const { return shown_[ClampedSlot(slot)].scaled; }
     // Where the scaled image is in the page as shown: all of it, or the part
     // in view of a page enlarged beyond the view.
-    QRect GetScaledPart() const { return scaled_part_; }
+    QRect GetScaledPart(int slot = 0) const { return shown_[ClampedSlot(slot)].scaled_part; }
     const PageGeometry& GetGeometry() const { return geometry_; }
 
     // The animation of the page shown (docs/milestones/M12-animation.md):
@@ -323,11 +327,11 @@ protected:
 private:
     void OnLocationChanged();
     void OnItemsReady();
-    void OnPageLoaded(const LoadedPage& page);
+    void OnPageLoaded(const LoadedPage& page, int slot);
     void OnPagePreloaded(const LoadedPage& page);
-    void OnOriginalLoaded(const LoadedPage& page);
+    void OnOriginalLoaded(const LoadedPage& page, int slot);
     void OnPageScaled(const QImage& image, int quarter_turns, QSize size, double ms,
-                      const QRect& part);
+                      const QRect& part, int slot);
     void OnLoadingDelayElapsed();
     // A notice shown for a while is over: "Loading…" when the page asked
     // for has been loading longer than it waits for.
@@ -391,31 +395,35 @@ private:
     // as they are shown now, as many as fit in it with the page shown, and
     // keeps them in it.
     void Preload();
-    // The whole image of a page shown from the cache, scaled down, or decoded
-    // smaller: zoomed, turned or shown at another size, it is drawn from it
-    // (方案 B, 縮小解碼).
-    void RequestOriginal();
-    // Whether the image kept for the page shown is the whole image, as large
-    // as the file's.
-    bool HasWholeImage() const;
+    // The whole image of the page shown in slot from the cache, scaled down,
+    // or decoded smaller: zoomed, turned or shown at another size, it is
+    // drawn from it (方案 B, 縮小解碼).
+    void RequestOriginal(int slot);
+    // Whether the image kept for the page shown in slot is the whole image,
+    // as large as the file's.
+    bool HasWholeImage(int slot) const;
     // The viewport changed: the page is placed again, and scaled again when
     // needed.
     void UpdateViewport();
-    // Whether the page is drawn as it is shown now from an image scaled for
-    // it beforehand: shrunk, or enlarged by an interpolation that enlarges
-    // beforehand (not to the size of its image).
-    bool IsScaledBeforehand() const;
-    // Asks for the page scaled to its size on the screen with the
+    // Whether the page in slot is drawn as it is shown now from an image
+    // scaled for it beforehand: shrunk, or enlarged by an interpolation that
+    // enlarges beforehand (not to the size of its image).
+    bool IsScaledBeforehand(int slot) const;
+    // Asks for each page shown scaled to its size on the screen with the
     // interpolation (of a page enlarged beyond the view, the part in view),
     // unless the image drawn is that already, or the page is drawn from the
     // whole image. A part asked for arrives before another is asked for: the
     // view moving on meanwhile is followed once it is there.
     void ScaleIfNeeded();
+    void ScaleSlotIfNeeded(int slot);
     int IndexOf(const VfsPath& path) const;
+    // slot, within the slots.
+    static int ClampedSlot(int slot) { return std::clamp(slot, 0, PageLoader::kSlots - 1); }
     void DrawPage(QPainter& painter) const;
-    // The page from its whole image, turned by turns, in target: the part in
-    // view only is drawn.
-    void DrawWholeImage(QPainter& painter, const QRectF& target, int turns) const;
+    void DrawPage(QPainter& painter, int slot) const;
+    // The page in slot from its whole image, turned by turns, in target: the
+    // part in view only is drawn.
+    void DrawWholeImage(QPainter& painter, const QRectF& target, int turns, int slot) const;
     // image turned by turns, stretched into target.
     static void DrawTurned(QPainter& painter, const QRectF& target, int turns, const QImage& image);
     // The frame of the animation shown, prepared for target: 1:1 when for the
@@ -458,28 +466,35 @@ private:
     PageGeometry geometry_;
     QList<VfsNode> pages_;
     int index_ = -1;
-    VfsPath path_;     // the page asked for
-    LoadedPage page_;  // the page shown
-    // The page scaled for the screen, turned by scaled_turns_, with
-    // scaled_interpolation_ (resolved): the part scaled_part_ of the page
-    // scaled to scaled_size_. Until a new size arrives (the window was
-    // resized), the one before, stretched; at 100%, or enlarged as it is
-    // drawn, not drawn.
-    QImage scaled_;
-    int scaled_turns_ = 0;
-    QSize scaled_size_;
-    QRect scaled_part_;
-    Interpolation scaled_interpolation_ = Interpolation::Bilinear;
-    // The scaling asked for that has not arrived yet, not to ask for it twice.
-    QSize requested_size_;
-    int requested_turns_ = 0;
-    QRect requested_part_;
-    Interpolation requested_interpolation_ = Interpolation::Bilinear;
-    // The scaling that ran out of memory, not asked for again as the view
-    // moves (the page is drawn from its image); empty when none did.
-    QSize failed_size_;
-    int failed_turns_ = 0;
-    Interpolation failed_interpolation_ = Interpolation::Bilinear;
+    VfsPath path_;  // the page asked for
+    // What a slot of the geometry shows (two in the double page, M13).
+    struct Shown {
+        LoadedPage page;  // the page shown
+        // The page scaled for the screen, turned by scaled_turns, with
+        // scaled_interpolation (resolved): the part scaled_part of the page
+        // scaled to scaled_size. Until a new size arrives (the window was
+        // resized), the one before, stretched; at 100%, or enlarged as it is
+        // drawn, not drawn.
+        QImage scaled;
+        int scaled_turns = 0;
+        QSize scaled_size;
+        QRect scaled_part;
+        Interpolation scaled_interpolation = Interpolation::Bilinear;
+        // The scaling asked for that has not arrived yet, not to ask for it
+        // twice.
+        QSize requested_size;
+        int requested_turns = 0;
+        QRect requested_part;
+        Interpolation requested_interpolation = Interpolation::Bilinear;
+        // The scaling that ran out of memory, not asked for again as the view
+        // moves (the page is drawn from its image); empty when none did.
+        QSize failed_size;
+        int failed_turns = 0;
+        Interpolation failed_interpolation = Interpolation::Bilinear;
+        VfsPath original_path;         // the page whose whole image was asked for last
+        bool original_failed = false;  // and could not be read: not asked for again
+    };
+    std::array<Shown, PageLoader::kSlots> shown_;
     Interpolation interpolation_ = Interpolation::Bilinear;
     QTimer interpolation_delay_;  // the interpolation changed: the pages around
     QTimer loading_delay_;
@@ -524,8 +539,6 @@ private:
     QList<int> preloaded_;             // the pages around the page shown that the cache keeps
     QTimer preload_delay_;             // the viewport or the display mode changed
     QTimer rescale_delay_;             // the viewport changed (M7-R1)
-    VfsPath original_path_;            // the page whose whole image was asked for last
-    bool original_failed_ = false;     // and could not be read: not asked for again
     DebugOverlay* overlay_ = nullptr;  // over the viewport, in its top left corner
     AnimationPlayer player_;
     BufferingIndicator* indicator_ = nullptr;  // over the viewport, bottom left

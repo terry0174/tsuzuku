@@ -51,21 +51,24 @@ constexpr int kMaxPreloadPages = 10;
 // this long (M7-R1).
 constexpr int kRescaleDelayMs = 100;
 
-// Whether page, kept in the cache, is as geometry shows it with
+// Whether page, kept in the cache, is as geometry shows it in slot with
 // interpolation: scaled whole to the size it is shown at with it (shrunk, or
 // enlarged beforehand), or whole (drawn from it, or scaled from it). A
 // failure is as it is.
-bool IsUsable(const LoadedPage& page, const PageGeometry& geometry, Interpolation interpolation)
+bool IsUsable(const LoadedPage& page, const PageGeometry& geometry, int slot,
+              Interpolation interpolation)
 {
     if (!page.image || !page.image->image.isNull()) {
         return true;
     }
-    PageGeometry shown = geometry;
-    shown.SetPage(page.size);
-    const bool shrinking = shown.GetScale() < 1.0;
+    const PageGeometry shown = PageLoader::ShownAs(geometry, slot, page.size);
+    slot = PageLoader::SlotIn(shown, slot);
+    const double scale = shown.GetSlotScale(slot);
+    const bool shrinking = scale < 1.0;
     const bool beforehand =
-        shrinking || (shown.GetScale() > 1.0 && Resampler::EnlargesBeforehand(interpolation));
-    return beforehand && page.IsScaledWhole() && page.scaled_size == shown.GetScaledSize() &&
+        shrinking || (scale > 1.0 && Resampler::EnlargesBeforehand(interpolation));
+    return beforehand && page.IsScaledWhole() &&
+           page.scaled_size == shown.GetSlotScaledSize(slot) &&
            page.interpolation == Resampler::Resolve(interpolation, shrinking);
 }
 
@@ -647,14 +650,7 @@ void PreviewPanel::Clear()
     opening_folder_ = false;
     path_ = VfsPath();
     index_ = -1;
-    page_ = LoadedPage();  // its whole image goes
-    scaled_ = QImage();
-    scaled_size_ = QSize();
-    scaled_part_ = QRect();
-    requested_size_ = QSize();
-    requested_part_ = QRect();
-    failed_size_ = QSize();
-    original_path_ = VfsPath();
+    shown_.fill(Shown());  // the whole images go
     preloaded_.clear();
     cache_.SetKept({});  // no page is shown
     geometry_.SetPage(QSize());
@@ -956,7 +952,7 @@ void PreviewPanel::OnItemsReady()
     emit PageChanged();
 }
 
-void PreviewPanel::OnPageLoaded(const LoadedPage& page)
+void PreviewPanel::OnPageLoaded(const LoadedPage& page, int slot)
 {
     loading_delay_.stop();
     if (notice_until_shown_) {
@@ -965,44 +961,41 @@ void PreviewPanel::OnPageLoaded(const LoadedPage& page)
     // The page before may have been scaled again while this one loaded: that
     // is not for this one, even if of the same size. Its animation stops,
     // its frames kept with it.
-    loader_.CancelScale();
+    loader_.CancelScale(slot);
     CloseAnimation();
     // This page's frames, if kept when it was left (M12): taken before the
     // page is cached again, which would drop them.
     std::optional<KeptFrames> kept;
-    if (index_ >= 0 && pages_.at(index_).path == page.path) {
-        kept = cache_.TakeFrames(ImageCache::KeyFor(pages_.at(index_)));
+    const int index = IndexOf(page.path);
+    if (index >= 0) {
+        kept = cache_.TakeFrames(ImageCache::KeyFor(pages_.at(index)));
     }
-    page_ = page;
-    scaled_ = page_.scaled;
-    scaled_size_ = page_.scaled_size;
-    scaled_part_ = page_.scaled_part;
-    scaled_interpolation_ = page_.interpolation;
-    page_.scaled = QImage();  // kept once, in scaled_
+    Shown& shown = shown_[slot];
+    shown = Shown();
+    shown.page = page;
+    shown.scaled = page.scaled;
+    shown.scaled_size = page.scaled_size;
+    shown.scaled_part = page.scaled_part;
+    shown.scaled_interpolation = page.interpolation;
+    shown.page.scaled = QImage();  // kept once, in scaled
     // Of the screen, set once: drawn as it is, not copied for each paint.
-    scaled_.setDevicePixelRatio(devicePixelRatio());
-    scaled_turns_ = 0;
-    requested_size_ = QSize();
-    requested_part_ = QRect();
-    failed_size_ = QSize();
+    shown.scaled.setDevicePixelRatio(devicePixelRatio());
     // A page from the cache may have only its scaled image: its whole image
     // is read once it is needed (RequestOriginal()). That of the page before
     // is not needed any more.
-    loader_.CancelOriginal();
-    original_path_ = VfsPath();
-    original_failed_ = false;
+    loader_.CancelOriginal(slot);
     // Not turned, as the display mode shows it (a manual zoom ends), from its
     // start; scaled again if the window changed while it was loading.
-    geometry_.SetPage(page_.image ? page_.size : QSize());
+    geometry_.SetPage(shown.page.image ? shown.page.size : QSize());
     CachePage(page);
     OnGeometryChanged();
     OpenAnimation(std::move(kept));
-    if (page_.error) {
-        ShowError(*page_.error);
+    if (shown.page.error) {
+        ShowError(*shown.page.error);
     } else {
         error_view_->hide();
     }
-    if (turn_pending_ && page_.path == turn_path_) {
+    if (turn_pending_ && shown.page.path == turn_path_) {
         turn_page_shown_ = true;  // the turn is over once it is drawn
     }
     Preload();  // as many as fit, now that the size of a page is known
@@ -1018,7 +1011,7 @@ void PreviewPanel::OnPagePreloaded(const LoadedPage& page)
     // Preloaded as the pages were shown before (another size, another
     // interpolation) and still being read then: of no use, and it would take
     // the place of the page as it is shown (code review).
-    if (!IsUsable(page, GetLoadGeometry(), interpolation_)) {
+    if (!IsUsable(page, GetLoadGeometry(), 0, interpolation_)) {
         return;
     }
     cache_.Insert(ImageCache::KeyFor(pages_.at(index)), page);
@@ -1026,50 +1019,52 @@ void PreviewPanel::OnPagePreloaded(const LoadedPage& page)
     UpdateDebugOverlay();
 }
 
-void PreviewPanel::OnOriginalLoaded(const LoadedPage& page)
+void PreviewPanel::OnOriginalLoaded(const LoadedPage& page, int slot)
 {
     // For the page shown, still without it.
-    if (page.path != page_.path || !page_.image || HasWholeImage()) {
+    Shown& shown = shown_[slot];
+    if (page.path != shown.page.path || !shown.page.image || HasWholeImage(slot)) {
         return;
     }
-    if (!page.image || page.size != page_.size) {
+    if (!page.image || page.size != shown.page.size) {
         // Failed or changed since: the scaled image stays, stretched, and the
         // whole image is not asked for again while the page is shown.
-        original_failed_ = true;
+        shown.original_failed = true;
         qCWarning(lcUi).noquote() << "The whole image could not be read again:"
-                                  << page_.path.ToDisplayString();
+                                  << shown.page.path.ToDisplayString();
         return;
     }
-    page_.image->image = page.image->image;
+    shown.page.image->image = page.image->image;
     ScaleIfNeeded();
     viewport()->update();
 }
 
 void PreviewPanel::OnPageScaled(const QImage& image, int quarter_turns, QSize size, double ms,
-                                const QRect& part)
+                                const QRect& part, int slot)
 {
     // Only the scaling asked for last arrives: none is asked for any more,
     // even if it is not used, and at its size again the page is scaled again.
-    requested_size_ = QSize();
-    requested_part_ = QRect();
-    if (!page_.image || quarter_turns != geometry_.GetRotation() ||
-        size != geometry_.GetScaledSize()) {
+    Shown& shown = shown_[slot];
+    shown.requested_size = QSize();
+    shown.requested_part = QRect();
+    if (!shown.page.image || quarter_turns != geometry_.GetRotation() ||
+        size != geometry_.GetSlotScaledSize(slot)) {
         return;  // shown at another size since (100% or more)
     }
     // Null when memory ran out: the page is drawn from the whole image, and
     // the same scaling is not asked for again.
     if (image.isNull()) {
-        failed_size_ = size;
-        failed_turns_ = quarter_turns;
-        failed_interpolation_ = requested_interpolation_;
+        shown.failed_size = size;
+        shown.failed_turns = quarter_turns;
+        shown.failed_interpolation = shown.requested_interpolation;
     }
-    scaled_ = image;
-    scaled_.setDevicePixelRatio(devicePixelRatio());
-    scaled_turns_ = quarter_turns;
-    scaled_size_ = size;
-    scaled_part_ = part;
-    scaled_interpolation_ = requested_interpolation_;
-    page_.scale_ms = ms;  // the scaling shown (the debug overlay)
+    shown.scaled = image;
+    shown.scaled.setDevicePixelRatio(devicePixelRatio());
+    shown.scaled_turns = quarter_turns;
+    shown.scaled_size = size;
+    shown.scaled_part = part;
+    shown.scaled_interpolation = shown.requested_interpolation;
+    shown.page.scale_ms = ms;  // the scaling shown (the debug overlay)
     UpdateDebugOverlay();
     viewport()->update();
     if (!image.isNull()) {
@@ -1140,7 +1135,7 @@ void PreviewPanel::FinishTurn()
                                    .arg(page_source_ == DebugOverlay::Source::Cache
                                             ? QStringLiteral("cache")
                                             : QStringLiteral("read"),
-                                        page_.path.ToDisplayString());
+                                        shown_[0].page.path.ToDisplayString());
     if (overlay_visible_) {
         // After this paint: the overlay changes size.
         QMetaObject::invokeMethod(this, &PreviewPanel::UpdateDebugOverlay, Qt::QueuedConnection);
@@ -1153,33 +1148,36 @@ void PreviewPanel::UpdateDebugOverlay()
         return;
     }
     DebugOverlay::Info info;
-    if (!page_.path.host.isEmpty()) {
-        info.name = page_.path.GetName();
-        if (page_.image) {
-            info.image_size = page_.size;
-            info.format = FormatName(page_.image->format);
-            info.decoder = page_.image->decoder;
-            if (page_.image->decoded_size.isValid() && page_.image->decoded_size != page_.size) {
-                info.decoded_size = page_.image->decoded_size;
+    const Shown& shown = shown_[0];
+    const LoadedPage& page = shown.page;
+    if (!page.path.host.isEmpty()) {
+        info.name = page.path.GetName();
+        if (page.image) {
+            info.image_size = page.size;
+            info.format = FormatName(page.image->format);
+            info.decoder = page.image->decoder;
+            if (page.image->decoded_size.isValid() && page.image->decoded_size != page.size) {
+                info.decoded_size = page.image->decoded_size;
             }
-        } else if (page_.error) {
-            info.error = ReasonText(*page_.error);
+        } else if (page.error) {
+            info.error = ReasonText(*page.error);
         }
-        info.read_ms = page_.read_ms;
-        info.decode_ms = page_.decode_ms;
-        info.scale_ms = page_.scale_ms;
-        info.scaled = IsScaledBeforehand();
+        info.read_ms = page.read_ms;
+        info.decode_ms = page.decode_ms;
+        info.scale_ms = page.scale_ms;
+        info.scaled = IsScaledBeforehand(0);
         // With what (docs/milestones/M11-interpolation.md, 效能): not at 100%.
-        const QSize size = geometry_.GetScaledSize();
-        if (page_.image && size != PageGeometry::Rotated(page_.size, geometry_.GetRotation())) {
+        const QSize size = geometry_.GetSlotScaledSize(0);
+        if (page.image && size != PageGeometry::Rotated(page.size, geometry_.GetRotation())) {
             const Interpolation used =
-                Resampler::Resolve(interpolation_, geometry_.GetScale() < 1.0);
+                Resampler::Resolve(interpolation_, geometry_.GetSlotScale(0) < 1.0);
             info.interpolation = interpolation_ == Interpolation::Auto
                                      ? tr("Auto: %1").arg(InterpolationName(used))
                                      : InterpolationName(used);
         }
-        if (info.scaled && !scaled_.isNull() && scaled_part_ != QRect(QPoint(0, 0), scaled_size_)) {
-            info.scaled_part = scaled_part_.size();
+        if (info.scaled && !shown.scaled.isNull() &&
+            shown.scaled_part != QRect(QPoint(0, 0), shown.scaled_size)) {
+            info.scaled_part = shown.scaled_part.size();
         }
         info.turn_ms = turn_ms_;
         info.source = page_source_;
@@ -1206,7 +1204,7 @@ void PreviewPanel::UpdateDebugOverlay()
     for (const int index : std::as_const(preloaded_)) {
         const LoadedPage* cached = cache_.Peek(ImageCache::KeyFor(pages_.at(index)));
         DebugOverlay::PreloadState state = DebugOverlay::PreloadState::Loading;
-        if (cached != nullptr && IsUsable(*cached, geometry, interpolation_)) {
+        if (cached != nullptr && IsUsable(*cached, geometry, 0, interpolation_)) {
             state = cached->error ? DebugOverlay::PreloadState::Failed
                                   : DebugOverlay::PreloadState::Cached;
         }
@@ -1341,8 +1339,8 @@ void PreviewPanel::Load()
     } else {
         loader_.Load(path_, GetLoadGeometry());
     }
-    requested_size_ = QSize();
-    requested_part_ = QRect();
+    shown_[0].requested_size = QSize();
+    shown_[0].requested_part = QRect();
     loading_delay_.start();
     Preload();
 }
@@ -1364,16 +1362,18 @@ const LoadedPage* PreviewPanel::FindCached(int index, bool use)
     }
     const ImageCache::Key key = ImageCache::KeyFor(pages_.at(index));
     const LoadedPage* page = use ? cache_.Find(key) : cache_.Peek(key);
-    return page != nullptr && IsUsable(*page, GetLoadGeometry(), interpolation_) ? page : nullptr;
+    return page != nullptr && IsUsable(*page, GetLoadGeometry(), 0, interpolation_) ? page
+                                                                                    : nullptr;
 }
 
 void PreviewPanel::CachePage(const LoadedPage& page)
 {
-    if (index_ < 0 || page.path != pages_.at(index_).path) {
+    const int index = IndexOf(page.path);
+    if (index < 0 || page.path != pages_.at(index).path) {
         return;  // not listed yet: which file it is is not known
     }
     // As it is drawn: scaled whole, its whole image goes (方案 B), but stays
-    // in page_ while the page is shown. The part in view of a page enlarged
+    // in shown_ while the page is shown. The part in view of a page enlarged
     // beyond the view goes instead: the view will be elsewhere next time.
     LoadedPage kept = page;
     if (!kept.IsScaledWhole()) {
@@ -1382,7 +1382,7 @@ void PreviewPanel::CachePage(const LoadedPage& page)
         kept.scaled_part = QRect();
     }
     KeepOnlyWhatIsDrawn(kept);
-    cache_.Insert(ImageCache::KeyFor(pages_.at(index_)), std::move(kept));
+    cache_.Insert(ImageCache::KeyFor(pages_.at(index)), std::move(kept));
 }
 
 void PreviewPanel::RetainCached()
@@ -1446,7 +1446,7 @@ void PreviewPanel::Preload()
             kept << key;
             preloaded_ << order.at(i);
             const LoadedPage* cached = cache_.Peek(key);
-            if (cached == nullptr || !IsUsable(*cached, geometry, interpolation_)) {
+            if (cached == nullptr || !IsUsable(*cached, geometry, 0, interpolation_)) {
                 wanted << page.path;
             }
         }
@@ -1460,25 +1460,29 @@ void PreviewPanel::Preload()
     UpdateDebugOverlay();
 }
 
-bool PreviewPanel::HasWholeImage() const
+bool PreviewPanel::HasWholeImage(int slot) const
 {
-    return page_.image && !page_.image->image.isNull() && page_.image->image.size() == page_.size;
+    const LoadedPage& page = shown_[slot].page;
+    return page.image && !page.image->image.isNull() && page.image->image.size() == page.size;
 }
 
-void PreviewPanel::RequestOriginal()
+void PreviewPanel::RequestOriginal(int slot)
 {
-    if (original_path_ == page_.path && (loader_.IsLoadingOriginal() || original_failed_)) {
+    Shown& shown = shown_[slot];
+    if (shown.original_path == shown.page.path &&
+        (loader_.IsLoadingOriginal(slot) || shown.original_failed)) {
         return;  // asked for already, or it failed
     }
-    original_path_ = page_.path;
-    original_failed_ = false;
+    shown.original_path = shown.page.path;
+    shown.original_failed = false;
     // Shown shrunk (another interpolation, another size), decoded smaller as
     // a page loaded is, when it is much smaller (M8, 縮小解碼; code review).
     std::optional<QSize> shown_within;
-    if (geometry_.GetScale() < 1.0) {
-        shown_within = PageGeometry::Rotated(geometry_.GetScaledSize(), geometry_.GetRotation());
+    if (geometry_.GetSlotScale(slot) < 1.0) {
+        shown_within =
+            PageGeometry::Rotated(geometry_.GetSlotScaledSize(slot), geometry_.GetRotation());
     }
-    loader_.LoadOriginal(page_.path, shown_within);
+    loader_.LoadOriginal(shown.page.path, shown_within, slot);
 }
 
 void PreviewPanel::UpdateViewport()
@@ -1493,7 +1497,9 @@ void PreviewPanel::UpdateViewport()
     overlay_->move(GetViewRect().topLeft() + QPoint(margin, margin));
     const bool resized = geometry_.GetViewport() != before ||
                          !qFuzzyCompare(geometry_.GetDevicePixelRatio(), ratio_before);
-    if (resized && page_.image) {
+    const bool any_image = std::any_of(shown_.cbegin(), shown_.cend(),
+                                       [](const Shown& shown) { return shown.page.image; });
+    if (resized && any_image) {
         // Dragging the window's edge: scaled again once the size stops
         // changing, not at each step; stretched meanwhile (M7-R1).
         rescale_delay_.start();
@@ -1506,80 +1512,92 @@ void PreviewPanel::UpdateViewport()
     }
 }
 
-bool PreviewPanel::IsScaledBeforehand() const
+bool PreviewPanel::IsScaledBeforehand(int slot) const
 {
-    const double scale = geometry_.GetScale();
-    return scale < 1.0 || (scale > 1.0 && Resampler::EnlargesBeforehand(interpolation_) &&
-                           geometry_.GetScaledSize() !=
-                               PageGeometry::Rotated(page_.size, geometry_.GetRotation()));
+    const double scale = geometry_.GetSlotScale(slot);
+    return scale < 1.0 ||
+           (scale > 1.0 && Resampler::EnlargesBeforehand(interpolation_) &&
+            geometry_.GetSlotScaledSize(slot) !=
+                PageGeometry::Rotated(shown_[slot].page.size, geometry_.GetRotation()));
 }
 
 void PreviewPanel::ScaleIfNeeded()
 {
     UpdateAnimationTarget();
-    if (!page_.image) {
+    for (int slot = 0; slot < PageLoader::kSlots; ++slot) {
+        ScaleSlotIfNeeded(slot);
+    }
+}
+
+void PreviewPanel::ScaleSlotIfNeeded(int slot)
+{
+    Shown& shown = shown_[slot];
+    if (!shown.page.image || slot >= geometry_.GetSlotCount()) {
         return;  // nothing, or failed
     }
     // A page from the cache, scaled, has no whole image, and one shown much
     // smaller than it is was decoded smaller: the whole image is read when
     // the page is drawn from it, or needs more pixels (方案 B, 縮小解碼).
-    if (!IsScaledBeforehand()) {
-        if (!HasWholeImage()) {
-            RequestOriginal();  // drawn from it once it is there
+    if (!IsScaledBeforehand(slot)) {
+        if (!HasWholeImage(slot)) {
+            RequestOriginal(slot);  // drawn from it once it is there
         }
         return;
     }
-    const QSize size = geometry_.GetScaledSize();
+    const QSize size = geometry_.GetSlotScaledSize(slot);
     const int turns = geometry_.GetRotation();
-    const bool shrinking = geometry_.GetScale() < 1.0;
+    const bool shrinking = geometry_.GetSlotScale(slot) < 1.0;
     const Interpolation resolved = Resampler::Resolve(interpolation_, shrinking);
     const QRect whole(QPoint(0, 0), size);
     // What has to be scaled: the whole page, or, enlarged beyond the view,
     // the part in view.
-    const QRect needed = shrinking ? whole : geometry_.GetPartInView();
+    const QRect needed = shrinking ? whole : geometry_.GetSlotPartInView(slot);
     if (needed.isEmpty()) {
         return;  // nothing in view (code review)
     }
-    const bool drawn = !scaled_.isNull() && scaled_size_ == size && scaled_turns_ == turns &&
-                       scaled_interpolation_ == resolved && scaled_part_.contains(needed) &&
-                       qFuzzyCompare(scaled_.devicePixelRatio(), devicePixelRatio());
+    const bool drawn = !shown.scaled.isNull() && shown.scaled_size == size &&
+                       shown.scaled_turns == turns && shown.scaled_interpolation == resolved &&
+                       shown.scaled_part.contains(needed) &&
+                       qFuzzyCompare(shown.scaled.devicePixelRatio(), devicePixelRatio());
     if (drawn) {
         // A scaling asked for since is of no use: another interpolation or
         // part chosen back before it arrived (code review).
-        if (requested_size_.isValid()) {
-            loader_.CancelScale();
-            requested_size_ = QSize();
-            requested_part_ = QRect();
+        if (shown.requested_size.isValid()) {
+            loader_.CancelScale(slot);
+            shown.requested_size = QSize();
+            shown.requested_part = QRect();
         }
         return;
     }
     // A part asked for arrives first: OnPageScaled() follows the view on.
-    const bool asked = requested_size_ == size && requested_turns_ == turns &&
-                       requested_interpolation_ == resolved &&
-                       (needed != whole || requested_part_ == whole);
-    const bool failed =
-        failed_size_ == size && failed_turns_ == turns && failed_interpolation_ == resolved;
+    const bool asked = shown.requested_size == size && shown.requested_turns == turns &&
+                       shown.requested_interpolation == resolved &&
+                       (needed != whole || shown.requested_part == whole);
+    const bool failed = shown.failed_size == size && shown.failed_turns == turns &&
+                        shown.failed_interpolation == resolved;
     if (asked || failed) {
         return;
     }
-    const QRect part = shrinking ? whole : geometry_.GetPartInView(PageLoader::kPartMargin);
+    const QRect part =
+        shrinking ? whole : geometry_.GetSlotPartInView(slot, PageLoader::kPartMargin);
     // Shrunk from the image kept when it is about as large (upright): a pixel
     // short, from rounding the size it was decoded smaller at, is as large.
     // Enlarged from the whole image.
-    const QImage& image = page_.image->image;
+    const QImage& image = shown.page.image->image;
     const QSize upright = PageGeometry::Rotated(size, turns);
     const bool large_enough = shrinking ? !image.isNull() && image.width() + 1 >= upright.width() &&
                                               image.height() + 1 >= upright.height()
-                                        : HasWholeImage();
+                                        : HasWholeImage(slot);
     if (!large_enough) {
-        RequestOriginal();  // scaled once it is there
+        RequestOriginal(slot);  // scaled once it is there
         return;
     }
-    requested_size_ = size;
-    requested_turns_ = turns;
-    requested_part_ = part;
-    requested_interpolation_ = resolved;
-    loader_.Scale(image, turns, size, devicePixelRatio(), part == whole ? QRect() : part, resolved);
+    shown.requested_size = size;
+    shown.requested_turns = turns;
+    shown.requested_part = part;
+    shown.requested_interpolation = resolved;
+    loader_.Scale(image, turns, size, devicePixelRatio(), part == whole ? QRect() : part, resolved,
+                  slot);
 }
 
 int PreviewPanel::IndexOf(const VfsPath& path) const
@@ -1596,16 +1614,24 @@ int PreviewPanel::IndexOf(const VfsPath& path) const
 
 void PreviewPanel::DrawPage(QPainter& painter) const
 {
-    if (!page_.image) {
+    for (int slot = 0; slot < geometry_.GetSlotCount(); ++slot) {
+        DrawPage(painter, slot);
+    }
+}
+
+void PreviewPanel::DrawPage(QPainter& painter, int slot) const
+{
+    const Shown& shown = shown_[slot];
+    if (!shown.page.image) {
         return;  // nothing, or the error placeholder over the viewport
     }
     // The animation's frame in place of the page's image (its first frame)
     // once one is ready.
-    if (const PreparedFrame* frame = player_.GetShownFrame()) {
+    if (const PreparedFrame* frame = player_.GetShownFrame(); frame != nullptr && slot == 0) {
         DrawFrame(painter, *frame, player_.GetShownTarget());
         return;
     }
-    const QRectF target = geometry_.GetPageRect();
+    const QRectF target = geometry_.GetSlotRect(slot);
     const int turns = geometry_.GetRotation();
     painter.save();
     // Drawn from the whole image, or stretched until the image scaled for
@@ -1615,41 +1641,43 @@ void PreviewPanel::DrawPage(QPainter& painter) const
                           interpolation_ != Interpolation::NearestNeighbor);
     // The scaled image is kept at 100%, or enlarged as drawn, for that size
     // again, but not drawn: stretched, it would be blurred.
-    const bool whole_scaled = scaled_part_ == QRect(QPoint(0, 0), scaled_size_);
-    if (IsScaledBeforehand() && !scaled_.isNull() && scaled_turns_ == turns) {
-        const bool for_now = scaled_size_ == geometry_.GetScaledSize() &&
-                             qFuzzyCompare(scaled_.devicePixelRatio(), devicePixelRatio());
+    const bool whole_scaled = shown.scaled_part == QRect(QPoint(0, 0), shown.scaled_size);
+    if (IsScaledBeforehand(slot) && !shown.scaled.isNull() && shown.scaled_turns == turns) {
+        const bool for_now = shown.scaled_size == geometry_.GetSlotScaledSize(slot) &&
+                             qFuzzyCompare(shown.scaled.devicePixelRatio(), devicePixelRatio());
         if (for_now && whole_scaled) {
             // Scaled for the screen: drawn 1:1, on whole physical pixels.
-            painter.drawImage(target.topLeft(), scaled_);
+            painter.drawImage(target.topLeft(), shown.scaled);
         } else if (for_now) {
             // The part in view of a page enlarged beyond the view, 1:1; from
             // the whole image where the view has moved beyond it, until the
             // next part arrives.
-            if (!scaled_part_.contains(geometry_.GetPartInView())) {
-                DrawWholeImage(painter, target, turns);
+            if (!shown.scaled_part.contains(geometry_.GetSlotPartInView(slot))) {
+                DrawWholeImage(painter, target, turns, slot);
             }
             painter.drawImage(
-                target.topLeft() + QPointF(scaled_part_.topLeft()) / devicePixelRatio(), scaled_);
-        } else if (whole_scaled && !(geometry_.GetScale() > 1.0 && HasWholeImage())) {
+                target.topLeft() + QPointF(shown.scaled_part.topLeft()) / devicePixelRatio(),
+                shown.scaled);
+        } else if (whole_scaled && !(geometry_.GetSlotScale(slot) > 1.0 && HasWholeImage(slot))) {
             // Scaled for a size (or a screen) before, stretched until the new
             // one arrives. Enlarged, it is drawn from its whole image instead,
             // as bilinear enlarges it, not from a smaller image (code review).
-            painter.drawImage(target, scaled_);
+            painter.drawImage(target, shown.scaled);
         } else {
-            DrawWholeImage(painter, target, turns);  // a part has its whole image
+            DrawWholeImage(painter, target, turns, slot);  // a part has its whole image
         }
-    } else if (!page_.image->image.isNull()) {
+    } else if (!shown.page.image->image.isNull()) {
         // At 100%, enlarged as drawn, or turned since it was scaled.
-        DrawWholeImage(painter, target, turns);
-    } else if (!scaled_.isNull()) {
+        DrawWholeImage(painter, target, turns, slot);
+    } else if (!shown.scaled.isNull()) {
         // A page from the cache, zoomed or turned, while its whole image is
         // read: the scaled image, turned and stretched.
-        const int more = turns - scaled_turns_;
+        const int more = turns - shown.scaled_turns;
         painter.translate(target.center());
         painter.rotate(90.0 * more);
         const QSizeF size = more % 2 != 0 ? target.size().transposed() : target.size();
-        painter.drawImage(QRectF(QPointF(-size.width() / 2, -size.height() / 2), size), scaled_);
+        painter.drawImage(QRectF(QPointF(-size.width() / 2, -size.height() / 2), size),
+                          shown.scaled);
     }
     painter.restore();
 }
@@ -1668,14 +1696,14 @@ void PreviewPanel::DrawTurned(QPainter& painter, const QRectF& target, int turns
 void PreviewPanel::DrawFrame(QPainter& painter, const PreparedFrame& frame,
                              const FrameTarget& target) const
 {
-    const QRectF page = geometry_.GetPageRect();
+    const QRectF page = geometry_.GetSlotRect(0);
     const int turns = geometry_.GetRotation();
     painter.save();
     painter.setRenderHint(QPainter::SmoothPixmapTransform,
                           interpolation_ != Interpolation::NearestNeighbor);
     if (target.size.isEmpty()) {
         DrawTurned(painter, page, turns, frame.image);  // as decoded, upright
-    } else if (target.size == geometry_.GetScaledSize() && target.quarter_turns == turns &&
+    } else if (target.size == geometry_.GetSlotScaledSize(0) && target.quarter_turns == turns &&
                qFuzzyCompare(target.device_pixel_ratio, devicePixelRatio())) {
         painter.drawImage(page.topLeft(), frame.image);  // for the screen: 1:1
     } else {
@@ -1688,13 +1716,13 @@ void PreviewPanel::DrawFrame(QPainter& painter, const PreparedFrame& frame,
 FrameTarget PreviewPanel::GetFrameTarget() const
 {
     FrameTarget target;
-    const QSize size = geometry_.GetScaledSize();
-    const double scale = geometry_.GetScale();
+    const QSize size = geometry_.GetSlotScaledSize(0);
+    const double scale = geometry_.GetSlotScale(0);
     const bool shrinking = scale < 1.0;
     // Enlarged beyond the view, a frame would have to be scaled again for
     // every part in view: drawn from the frame as decoded instead.
     const bool enlarging = scale > 1.0 && Resampler::EnlargesBeforehand(interpolation_) &&
-                           geometry_.GetPartInView() == QRect(QPoint(0, 0), size);
+                           geometry_.GetSlotPartInView(0) == QRect(QPoint(0, 0), size);
     if ((shrinking || enlarging) && !size.isEmpty()) {
         target.size = size;
         target.quarter_turns = geometry_.GetRotation();
@@ -1711,12 +1739,12 @@ bool PreviewPanel::IsBufferingIndicatorShown() const
 
 void PreviewPanel::OpenAnimation(std::optional<KeptFrames> kept)
 {
-    if (!page_.image || page_.error || page_.image->frame_count < 2) {
+    const LoadedPage& page = shown_[0].page;
+    if (!page.image || page.error || page.image->frame_count < 2) {
         return;
     }
     player_.SetMemoryLimit(GetAnimationRoom());  // first: it decides how frames are kept
-    player_.Open(page_.path, page_.image->frame_count, page_.size, GetFrameTarget(),
-                 std::move(kept));
+    player_.Open(page.path, page.image->frame_count, page.size, GetFrameTarget(), std::move(kept));
     UpdateAnimationActions();
     UpdateDebugOverlay();
     emit AnimationChanged();
@@ -1815,14 +1843,15 @@ void PreviewPanel::OnWindowStateChanged()
     }
 }
 
-void PreviewPanel::DrawWholeImage(QPainter& painter, const QRectF& target, int turns) const
+void PreviewPanel::DrawWholeImage(QPainter& painter, const QRectF& target, int turns,
+                                  int slot) const
 {
     painter.save();
     painter.translate(target.center());
     painter.rotate(90.0 * turns);
     const QSizeF size = turns % 2 != 0 ? target.size().transposed() : target.size();
     painter.drawImage(QRectF(QPointF(-size.width() / 2, -size.height() / 2), size),
-                      page_.image->image);
+                      shown_[slot].page.image->image);
     painter.restore();
 }
 
