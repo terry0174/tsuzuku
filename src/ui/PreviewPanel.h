@@ -18,10 +18,12 @@
 #include "core/Interpolation.h"
 #include "core/KeyAction.h"
 #include "core/PageGeometry.h"
+#include "core/PagePairing.h"
 #include "core/ReadingDirection.h"
 #include "image/AnimationPlayer.h"
 #include "image/ImageCache.h"
 #include "image/PageLoader.h"
+#include "image/PageSizeScanner.h"
 #include "ui/DebugOverlay.h"
 #include "vfs/VfsNode.h"
 #include "vfs/VfsPath.h"
@@ -120,6 +122,30 @@ public:
     // The first page of the next or previous folder with images.
     void NextFolder();
     void PreviousFolder();
+    // The double page (docs/milestones/M13-double-page.md): the pages in
+    // spreads of one or two side by side, paired by PagePairing with their
+    // sizes read in the background (PageSizeScanner) or loaded; off unless
+    // set. The pages of a spread show together once all have arrived.
+    // Turning, the first and last pages go by spreads; the page gone to
+    // (GetPageIndex()) stays when the pairing changes, in the spread that
+    // holds it.
+    void SetDoublePage(bool double_page);
+    bool IsDoublePage() const { return double_page_; }
+    // The rules of the pairing that can be turned off: all but the
+    // animations' unless set.
+    void SetPairingOptions(const PairingOptions& options);
+    const PairingOptions& GetPairingOptions() const { return pairing_options_; }
+    // Shift+D: a blank page before the first page of the spread shown, or
+    // none any more; a notice says which. The marks last while the book is
+    // read: gone once another is opened. Only in the double page, and not
+    // before a page shown alone by the rules (the cover, a spread).
+    void ToggleShift();
+    bool CanShift() const;
+    // The spreads of the pages as paired now: one page each without the
+    // double page.
+    const QList<Spread>& GetSpreads() const { return spreads_; }
+    // The spread holding the page gone to, in GetSpreads(); -1 when none.
+    int GetSpreadIndex() const;
 
     // How the page is shown (docs/milestones/M7-preview-mode.md, 顯示方式與
     // 縮放): from its start again, ending a manual zoom.
@@ -308,6 +334,10 @@ signals:
     // another notice takes its place ("Loading…"); otherwise for its time.
     void NoticeShown(const QString& text, bool until_shown);
     void NoticeEnded(const QString& text);
+    // The pairing of the pages changed (the page slider follows).
+    void SpreadsChanged();
+    // The double page was turned on or off.
+    void DoublePageChanged();
 
 protected:
     void changeEvent(QEvent* event) override;
@@ -376,14 +406,45 @@ private:
     bool CanPan() const;
     // A hand over a page that can be dragged; closed while dragging.
     void UpdateCursor();
-    // Loads path_ for the viewport as it is, or hands it over from the cache.
+    // Loads the spread holding path_ (path_ alone without the double page)
+    // for the viewport as it is, or hands its pages over from the cache: they
+    // show together once all have arrived.
     void Load();
-    // How the pages are loaded: for the viewport as it is (none before the
+    // How a page alone is loaded: for the viewport as it is (none before the
     // panel is shown, and the pages come whole) and the display mode.
     PageGeometry GetLoadGeometry() const;
-    // The page at index from the cache, when it is there as it is shown now;
-    // used (the most recently) unless only looked at.
-    const LoadedPage* FindCached(int index, bool use);
+    // How the pages of spread are loaded: as GetLoadGeometry(), side by side
+    // with their sizes as known (GetKnownShape()); one not known yet as
+    // large as the other, or as the page shown.
+    PageGeometry GetLoadGeometry(const Spread& spread) const;
+    // The page at index from the cache, when it is there as it is shown now
+    // in slot of geometry; used (the most recently) unless only looked at.
+    const LoadedPage* FindCached(int index, int slot, const PageGeometry& geometry, bool use);
+    // Whether page, kept in the cache for the page at index, is as it would
+    // be shown now: in its slot of the spread holding it.
+    bool IsUsableAsShown(const LoadedPage& page, int index) const;
+    // The slot of the page at index in spread; 0 when it is not in it.
+    static int SlotOf(const Spread& spread, int index);
+    // The pages of the spread asked for have all arrived: shown together.
+    void ShowPending();
+    // The spread holding the page at index; a page alone without the double
+    // page, and when it is not paired (yet).
+    Spread GetSpreadOf(int index) const;
+    // What is known of the page at index, for the pairing: its size and
+    // whether it is an animation, loaded (from the cache) or read from its
+    // header; an empty size when neither.
+    PageShape GetKnownShape(int index) const;
+    // Pairs the pages again (as known, with the marks and the options); true,
+    // with SpreadsChanged(), when the spreads changed.
+    bool UpdatePairing();
+    // Reads the sizes of the pages in the background in the double page.
+    void UpdateScanner();
+    // More sizes were read: paired again, and the spread holding the page
+    // shown loaded again when it changed.
+    void OnShapesRead();
+    // Places the error placeholder over the page that failed: over the view
+    // for a page alone, over its slot beside another page.
+    void UpdateErrorView();
     // Keeps page, the page shown as loaded, in the cache as it is drawn.
     void CachePage(const LoadedPage& page);
     // The pages listed are the pages the cache may keep.
@@ -554,6 +615,25 @@ private:
     VfsPath turn_path_;
     std::optional<double> turn_ms_;
     DebugOverlay::Source page_source_ = DebugOverlay::Source::Read;
+    // The double page (M13).
+    bool double_page_ = false;
+    PairingOptions pairing_options_;
+    QList<Spread> spreads_;
+    // Shift+D's marks: the names of the pages a blank page goes before, in
+    // the book at shifted_location_.
+    QSet<QString> shifted_names_;
+    VfsPath shifted_location_;
+    PageSizeScanner scanner_;
+    // The spread asked for: its pages arrive apart (none for the blank page)
+    // and show together.
+    struct Pending {
+        bool active = false;
+        Spread spread;
+        std::array<VfsPath, PageLoader::kSlots> paths;
+        std::array<std::optional<LoadedPage>, PageLoader::kSlots> pages;
+    };
+    Pending pending_;
+    Spread shown_spread_{-1, 0};  // the spread shown
 };
 
 }  // namespace tsuzuku

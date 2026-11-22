@@ -29,7 +29,8 @@ struct PageSizeScanner::Receiver {
     PageSizeScanner* scanner = nullptr;
 };
 
-PageSizeScanner::PageSizeScanner(ImageLoader& loader, TaskScheduler& scheduler, QObject* parent)
+PageSizeScanner::PageSizeScanner(const ImageLoader& loader, TaskScheduler& scheduler,
+                                 QObject* parent)
     : QObject(parent),
       loader_(loader),
       scheduler_(scheduler),
@@ -127,7 +128,7 @@ void PageSizeScanner::ReadNext()
     }
     const quint64 generation = generation_;
     const bool animated_too = animated_too_;
-    ImageLoader* loader = &loader_;
+    const ImageLoader* loader = &loader_;
     token_ = scheduler_.Submit(
         TaskScheduler::Lane::Read, TaskScheduler::Priority::Background,
         [receiver = receiver_, loader, generation, animated_too,

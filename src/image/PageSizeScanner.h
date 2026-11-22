@@ -37,7 +37,7 @@ public:
 
     // The loader and the scheduler must outlive the scanner's tasks (destroy
     // the scheduler first).
-    PageSizeScanner(ImageLoader& loader, TaskScheduler& scheduler, QObject* parent = nullptr);
+    PageSizeScanner(const ImageLoader& loader, TaskScheduler& scheduler, QObject* parent = nullptr);
     ~PageSizeScanner() override;
     PageSizeScanner(const PageSizeScanner&) = delete;
     PageSizeScanner& operator=(const PageSizeScanner&) = delete;
@@ -95,7 +95,7 @@ private:
     void ReadNext();
     void OnBatchRead(quint64 generation, const QList<Result>& results);
 
-    ImageLoader& loader_;
+    const ImageLoader& loader_;
     TaskScheduler& scheduler_;
     std::shared_ptr<Receiver> receiver_;
     QHash<Key, Known> known_;

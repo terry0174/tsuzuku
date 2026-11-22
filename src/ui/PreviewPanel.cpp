@@ -51,6 +51,9 @@ constexpr int kMaxPreloadPages = 10;
 // this long (M7-R1).
 constexpr int kRescaleDelayMs = 100;
 
+// The size of a page not known yet beside another (M13): upright, as A4.
+constexpr QSize kAssumedPageSize(1000, 1414);
+
 // Whether page, kept in the cache, is as geometry shows it in slot with
 // interpolation: scaled whole to the size it is shown at with it (shrunk, or
 // enlarged beforehand), or whole (drawn from it, or scaled from it). A
@@ -79,8 +82,10 @@ PreviewPanel::PreviewPanel(ContentNavigator& navigator, const ImageLoader& loade
     : QAbstractScrollArea(parent),
       navigator_(navigator),
       loader_(loader, scheduler),
-      player_(loader, scheduler)
+      player_(loader, scheduler),
+      scanner_(loader, scheduler)
 {
+    connect(&scanner_, &PageSizeScanner::ShapesRead, this, &PreviewPanel::OnShapesRead);
     setObjectName(QStringLiteral("previewPanel"));
     setFrameShape(QFrame::NoFrame);
     setFocusPolicy(Qt::StrongFocus);
@@ -113,6 +118,7 @@ PreviewPanel::PreviewPanel(ContentNavigator& navigator, const ImageLoader& loade
     connect(&navigator_, &ContentNavigator::ItemsReady, this, &PreviewPanel::OnItemsReady);
     connect(&navigator_, &ContentNavigator::FolderNotFound, this, &PreviewPanel::OnFolderNotFound);
     pages_ = navigator_.GetImages();
+    UpdatePairing();
     CreateErrorView();
     overlay_ = new DebugOverlay(viewport());  // over the error placeholder
     overlay_->hide();
@@ -428,7 +434,13 @@ void PreviewPanel::NextPage()
     if (index_ < 0) {
         return;  // not listed yet
     }
-    if (index_ + 1 < GetPageCount()) {
+    if (double_page_) {
+        const int spread = GetSpreadIndex();
+        if (spread >= 0 && spread + 1 < spreads_.size()) {
+            ShowPage(pages_.at(spreads_.at(spread + 1).first_page).path);
+            return;
+        }
+    } else if (index_ + 1 < GetPageCount()) {
         ShowPage(pages_.at(index_ + 1).path);
         return;
     }
@@ -451,8 +463,9 @@ void PreviewPanel::PreviousPage()
     if (index_ < 0) {
         return;
     }
-    if (index_ > 0) {
-        ShowPage(pages_.at(index_ - 1).path);
+    const int spread = GetSpreadIndex();
+    if (double_page_ ? spread > 0 : index_ > 0) {
+        ShowPage(pages_.at(double_page_ ? spreads_.at(spread - 1).first_page : index_ - 1).path);
     } else if (at_last_page_ == AtLastPage::NextFolder) {
         GoToFolder(-1);  // at its first page too (M7-03)
     } else {
@@ -462,23 +475,170 @@ void PreviewPanel::PreviousPage()
 
 void PreviewPanel::FirstPage()
 {
-    if (index_ > 0) {
+    if (double_page_ ? GetSpreadIndex() > 0 : index_ > 0) {
         ShowPage(pages_.first().path);
     }
 }
 
 void PreviewPanel::LastPage()
 {
-    if (index_ >= 0 && index_ + 1 < GetPageCount()) {
+    if (index_ < 0) {
+        return;
+    }
+    if (double_page_) {
+        if (GetSpreadIndex() + 1 < spreads_.size()) {
+            ShowPage(pages_.at(spreads_.last().first_page).path);
+        }
+    } else if (index_ + 1 < GetPageCount()) {
         ShowPage(pages_.last().path);
     }
 }
 
 void PreviewPanel::GoToPage(int index)
 {
-    if (index >= 0 && index < GetPageCount() && index != index_) {
-        ShowPage(pages_.at(index).path);
+    if (index < 0 || index >= GetPageCount() || index == index_) {
+        return;
     }
+    // In the double page, a page of the spread shown is shown already.
+    if (double_page_ && index_ >= 0 && GetSpreadOf(index) == GetSpreadOf(index_)) {
+        return;
+    }
+    ShowPage(pages_.at(index).path);
+}
+
+void PreviewPanel::SetDoublePage(bool double_page)
+{
+    if (double_page == double_page_) {
+        return;
+    }
+    double_page_ = double_page;
+    UpdatePairing();
+    UpdateScanner();
+    if (!path_.host.isEmpty()) {
+        Load();
+    }
+    emit DoublePageChanged();
+}
+
+void PreviewPanel::SetPairingOptions(const PairingOptions& options)
+{
+    const bool animations = options.animation_single != pairing_options_.animation_single;
+    pairing_options_ = options;
+    if (animations) {
+        UpdateScanner();  // whether each page is an animation is read, or not
+    }
+    if (UpdatePairing() && index_ >= 0 && GetSpreadOf(index_) != shown_spread_) {
+        Load();
+    }
+}
+
+bool PreviewPanel::CanShift() const
+{
+    if (!double_page_ || index_ < 0) {
+        return false;
+    }
+    // Before a page alone by the rules, the blank page would be alone.
+    const int page = GetSpreadOf(index_).first_page;
+    return shifted_names_.contains(pages_.at(page).name) ||
+           !PagePairing::IsAlone(page, GetKnownShape(page), pairing_options_);
+}
+
+void PreviewPanel::ToggleShift()
+{
+    if (!CanShift()) {
+        return;
+    }
+    // Marks of another book are gone (it was left meanwhile).
+    const VfsPath location = navigator_.GetLocation();
+    if (!IsSameLocation(location, shifted_location_)) {
+        shifted_names_.clear();
+        shifted_location_ = location;
+    }
+    const int page = GetSpreadOf(index_).first_page;
+    const QString name = pages_.at(page).name;
+    const bool removed = shifted_names_.remove(name);
+    if (!removed) {
+        shifted_names_.insert(name);
+    }
+    UpdatePairing();
+    StartTurn();
+    Load();  // the spread now holding the page gone to
+    ShowNotice(removed ? tr("No blank page before page %1 any more").arg(page + 1)
+                       : tr("A blank page before page %1").arg(page + 1),
+               false);
+}
+
+int PreviewPanel::GetSpreadIndex() const
+{
+    return index_ < 0 ? -1 : PagePairing::FindSpread(spreads_, index_);
+}
+
+Spread PreviewPanel::GetSpreadOf(int index) const
+{
+    const int spread = PagePairing::FindSpread(spreads_, index);
+    return spread >= 0 ? spreads_.at(spread) : Spread{.first_page = index, .page_count = 1};
+}
+
+PageShape PreviewPanel::GetKnownShape(int index) const
+{
+    // Loaded: its size as decoded; else as its header says, once read.
+    if (const LoadedPage* page = cache_.Peek(ImageCache::KeyFor(pages_.at(index)));
+        page != nullptr && page->image) {
+        return PageShape{page->size, page->image->frame_count > 1};
+    }
+    const QList<PageShape>& shapes = scanner_.GetShapes();
+    return shapes.size() == pages_.size() ? shapes.at(index) : PageShape();
+}
+
+bool PreviewPanel::UpdatePairing()
+{
+    QList<Spread> spreads;
+    if (double_page_) {
+        QList<PageShape> shapes;
+        QSet<int> shifted;
+        shapes.reserve(GetPageCount());
+        for (int i = 0; i < GetPageCount(); ++i) {
+            shapes.append(GetKnownShape(i));
+            if (shifted_names_.contains(pages_.at(i).name)) {
+                shifted.insert(i);
+            }
+        }
+        spreads = PagePairing::Pair(shapes, pairing_options_, shifted);
+    } else {
+        spreads.reserve(GetPageCount());
+        for (int i = 0; i < GetPageCount(); ++i) {
+            spreads.append(Spread{.first_page = i, .page_count = 1});
+        }
+    }
+    if (spreads == spreads_) {
+        return false;
+    }
+    spreads_ = std::move(spreads);
+    emit SpreadsChanged();
+    return true;
+}
+
+void PreviewPanel::UpdateScanner()
+{
+    if (double_page_ && !pages_.isEmpty()) {
+        scanner_.Scan(pages_, std::max(index_, 0), pairing_options_.animation_single);
+        UpdatePairing();  // with what is known already
+    } else {
+        scanner_.Stop();
+    }
+}
+
+void PreviewPanel::OnShapesRead()
+{
+    if (!UpdatePairing()) {
+        return;
+    }
+    const Spread wanted = pending_.active ? pending_.spread : shown_spread_;
+    if (index_ >= 0 && GetSpreadOf(index_) != wanted) {
+        Load();  // the page gone to stays, in the spread now holding it
+        return;
+    }
+    Preload();
 }
 
 void PreviewPanel::NextFolder()
@@ -651,6 +811,9 @@ void PreviewPanel::Clear()
     path_ = VfsPath();
     index_ = -1;
     shown_.fill(Shown());  // the whole images go
+    pending_ = Pending();
+    shown_spread_ = Spread{-1, 0};
+    scanner_.Stop();  // read on once back (Load())
     preloaded_.clear();
     cache_.SetKept({});  // no page is shown
     geometry_.SetPage(QSize());
@@ -906,6 +1069,13 @@ void PreviewPanel::OnLocationChanged()
     reported_.clear();  // the errors of the location left are cleared too
     loader_.CancelPreloads();
     preloaded_.clear();
+    scanner_.Stop();
+    UpdatePairing();
+    // Shift+D's marks last while their book is read (M13).
+    if (!IsSameLocation(navigator_.GetLocation(), shifted_location_)) {
+        shifted_names_.clear();
+        shifted_location_ = VfsPath();
+    }
     emit PageChanged();
 }
 
@@ -913,6 +1083,8 @@ void PreviewPanel::OnItemsReady()
 {
     const int before = index_;
     pages_ = navigator_.GetImages();
+    UpdatePairing();
+    UpdateScanner();
     // The pages kept of another location, or changed or gone, go; those
     // being preloaded may be of files changed: preloaded again.
     RetainCached();
@@ -948,55 +1120,123 @@ void PreviewPanel::OnItemsReady()
         return;
     }
     path_ = pages_.at(index_).path;  // named as listed
-    Preload();
+    // Listed again, the pages may pair otherwise: the spread now holding the
+    // page shown (M13).
+    if (double_page_ && !pending_.active && GetSpreadOf(index_) != shown_spread_) {
+        Load();
+    } else {
+        Preload();
+    }
     emit PageChanged();
 }
 
 void PreviewPanel::OnPageLoaded(const LoadedPage& page, int slot)
 {
+    const int count = pending_.spread.GetSlotCount();
+    if (!pending_.active || slot >= count || page.path != pending_.paths[slot]) {
+        return;  // not asked for any more
+    }
+    pending_.pages[slot] = page;
+    for (int other = 0; other < count; ++other) {
+        if (!pending_.paths[other].host.isEmpty() && !pending_.pages[other]) {
+            return;  // the other page of the spread is to come
+        }
+    }
+    ShowPending();
+}
+
+void PreviewPanel::ShowPending()
+{
     loading_delay_.stop();
     if (notice_until_shown_) {
         ClearNotice();  // "Loading…"; a folder's name stays its time
     }
-    // The page before may have been scaled again while this one loaded: that
-    // is not for this one, even if of the same size. Its animation stops,
-    // its frames kept with it.
-    loader_.CancelScale(slot);
+    // The pages before may have been scaled again while these loaded: that
+    // is not for these, even if of the same size. Their animation stops, its
+    // frames kept with its page.
+    loader_.CancelScale();
     CloseAnimation();
-    // This page's frames, if kept when it was left (M12): taken before the
-    // page is cached again, which would drop them.
+    const Spread spread = pending_.spread;
+    const int count = spread.GetSlotCount();
+    // The frames of the animation (slot 0's), if kept when it was left
+    // (M12): taken before the page is cached again, which would drop them.
     std::optional<KeptFrames> kept;
-    const int index = IndexOf(page.path);
-    if (index >= 0) {
-        kept = cache_.TakeFrames(ImageCache::KeyFor(pages_.at(index)));
+    if (pending_.pages[0]) {
+        const int index = IndexOf(pending_.pages[0]->path);
+        if (index >= 0) {
+            kept = cache_.TakeFrames(ImageCache::KeyFor(pages_.at(index)));
+        }
     }
-    Shown& shown = shown_[slot];
-    shown = Shown();
-    shown.page = page;
-    shown.scaled = page.scaled;
-    shown.scaled_size = page.scaled_size;
-    shown.scaled_part = page.scaled_part;
-    shown.scaled_interpolation = page.interpolation;
-    shown.page.scaled = QImage();  // kept once, in scaled
-    // Of the screen, set once: drawn as it is, not copied for each paint.
-    shown.scaled.setDevicePixelRatio(devicePixelRatio());
+    QList<QSize> sizes;
+    for (int slot = 0; slot < PageLoader::kSlots; ++slot) {
+        Shown& shown = shown_[slot];
+        shown = Shown();
+        if (slot >= count) {
+            continue;
+        }
+        if (!pending_.pages[slot]) {
+            sizes.append(QSize());  // the blank page
+            continue;
+        }
+        const LoadedPage& page = *pending_.pages[slot];
+        shown.page = page;
+        shown.scaled = page.scaled;
+        shown.scaled_size = page.scaled_size;
+        shown.scaled_part = page.scaled_part;
+        shown.scaled_interpolation = page.interpolation;
+        shown.page.scaled = QImage();  // kept once, in scaled
+        // Of the screen, set once: drawn as it is, not copied for each paint.
+        shown.scaled.setDevicePixelRatio(devicePixelRatio());
+        sizes.append(page.image ? page.size : QSize());
+    }
     // A page from the cache may have only its scaled image: its whole image
-    // is read once it is needed (RequestOriginal()). That of the page before
-    // is not needed any more.
-    loader_.CancelOriginal(slot);
-    // Not turned, as the display mode shows it (a manual zoom ends), from its
-    // start; scaled again if the window changed while it was loading.
-    geometry_.SetPage(shown.page.image ? shown.page.size : QSize());
-    CachePage(page);
+    // is read once it is needed (RequestOriginal()). Those of the pages
+    // before are not needed any more.
+    loader_.CancelOriginal();
+    // Not turned, as the display mode shows them (a manual zoom ends), from
+    // their start; scaled again if the window changed while they loaded.
+    if (count < 2) {
+        geometry_.SetPage(sizes.value(0));
+    } else {
+        // A page that failed takes the place of a page beside the other, its
+        // error over it.
+        for (int slot = 0; slot < count; ++slot) {
+            if (pending_.pages[slot] && sizes[slot].isEmpty()) {
+                const QSize other = sizes[1 - slot];
+                sizes[slot] = other.isEmpty() ? kAssumedPageSize : other;
+            }
+        }
+        geometry_.SetPages(sizes);
+    }
+    for (int slot = 0; slot < count; ++slot) {
+        if (pending_.pages[slot]) {
+            CachePage(*pending_.pages[slot]);
+        }
+    }
+    shown_spread_ = spread;
+    pending_ = Pending();
     OnGeometryChanged();
     OpenAnimation(std::move(kept));
-    if (shown.page.error) {
-        ShowError(*shown.page.error);
-    } else {
+    // The pages that failed, reported; the first one's error shows.
+    bool failed = false;
+    for (int slot = count - 1; slot >= 0; --slot) {
+        if (shown_[slot].page.error) {
+            ShowError(*shown_[slot].page.error);
+            failed = true;
+        }
+    }
+    if (!failed) {
         error_view_->hide();
     }
-    if (turn_pending_ && shown.page.path == turn_path_) {
+    if (turn_pending_) {
         turn_page_shown_ = true;  // the turn is over once it is drawn
+    }
+    // Their sizes are known now: in the double page, paired again, and the
+    // spread now holding the page gone to loaded when it changed.
+    if (double_page_ && UpdatePairing() && index_ >= 0 && GetSpreadOf(index_) != shown_spread_) {
+        emit PageShown();
+        Load();
+        return;
     }
     Preload();  // as many as fit, now that the size of a page is known
     emit PageShown();
@@ -1011,7 +1251,7 @@ void PreviewPanel::OnPagePreloaded(const LoadedPage& page)
     // Preloaded as the pages were shown before (another size, another
     // interpolation) and still being read then: of no use, and it would take
     // the place of the page as it is shown (code review).
-    if (!IsUsable(page, GetLoadGeometry(), 0, interpolation_)) {
+    if (!IsUsableAsShown(page, index)) {
         return;
     }
     cache_.Insert(ImageCache::KeyFor(pages_.at(index)), page);
@@ -1200,11 +1440,10 @@ void PreviewPanel::UpdateDebugOverlay()
     // The pages around: in the cache as they are shown now, failed, or to
     // come.
     info.preload_pages = preload_pages_;
-    const PageGeometry geometry = GetLoadGeometry();
     for (const int index : std::as_const(preloaded_)) {
         const LoadedPage* cached = cache_.Peek(ImageCache::KeyFor(pages_.at(index)));
         DebugOverlay::PreloadState state = DebugOverlay::PreloadState::Loading;
-        if (cached != nullptr && IsUsable(*cached, geometry, 0, interpolation_)) {
+        if (cached != nullptr && IsUsableAsShown(*cached, index)) {
             state = cached->error ? DebugOverlay::PreloadState::Failed
                                   : DebugOverlay::PreloadState::Cached;
         }
@@ -1254,8 +1493,32 @@ void PreviewPanel::OnGeometryChanged(bool scale_now)
         ScaleIfNeeded();
     }
     UpdateCursor();
+    if (error_view_->isVisible()) {
+        UpdateErrorView();  // over the page that failed, as it moves
+    }
     viewport()->update();
     emit ViewChanged();
+}
+
+void PreviewPanel::UpdateErrorView()
+{
+    // Over the view; beside another page, over its own place.
+    QRect place = GetViewRect();
+    int failed = -1;
+    int failures = 0;
+    for (int slot = 0; slot < geometry_.GetSlotCount(); ++slot) {
+        if (shown_[slot].page.error) {
+            failed = slot;
+            ++failures;
+        }
+    }
+    if (failures == 1 && geometry_.GetSlotCount() == 2) {
+        place = geometry_.GetSlotRect(failed)
+                    .toAlignedRect()
+                    .translated(GetViewRect().topLeft())
+                    .intersected(GetViewRect());
+    }
+    error_view_->setGeometry(place);
 }
 
 void PreviewPanel::OnScrolled()
@@ -1331,16 +1594,37 @@ void PreviewPanel::Load()
     if (turn_pending_) {
         turn_path_ = path_;
     }
-    // From the cache when it has the page as it is shown now: at once.
-    // Otherwise read; a page being preloaded already is waited for.
-    if (const LoadedPage* cached = FindCached(index_, true)) {
-        page_source_ = DebugOverlay::Source::Cache;
-        loader_.Deliver(*cached, GetLoadGeometry());
-    } else {
-        loader_.Load(path_, GetLoadGeometry());
+    if (double_page_ && !scanner_.IsScanning()) {
+        UpdateScanner();  // back in the book: what is not known yet
     }
-    shown_[0].requested_size = QSize();
-    shown_[0].requested_part = QRect();
+    // The spread holding the page gone to; the page asked for alone while
+    // it is not listed yet.
+    pending_ = Pending();
+    pending_.active = true;
+    pending_.spread = index_ >= 0 ? GetSpreadOf(index_) : Spread{.first_page = -1, .page_count = 1};
+    const PageGeometry geometry =
+        index_ >= 0 ? GetLoadGeometry(pending_.spread) : GetLoadGeometry();
+    bool from_cache = index_ >= 0;
+    for (int slot = 0; slot < pending_.spread.GetSlotCount(); ++slot) {
+        shown_[slot].requested_size = QSize();
+        shown_[slot].requested_part = QRect();
+        const int page = index_ >= 0 ? pending_.spread.GetPageAt(slot) : -1;
+        if (index_ >= 0 && page < 0) {
+            continue;  // the blank page
+        }
+        pending_.paths[slot] = page >= 0 ? pages_.at(page).path : path_;
+        // From the cache when it has the page as it is shown now: at once.
+        // Otherwise read; a page being preloaded already is waited for.
+        if (const LoadedPage* cached = FindCached(page, slot, geometry, true)) {
+            loader_.Deliver(*cached, geometry, slot);
+        } else {
+            loader_.Load(pending_.paths[slot], geometry, slot);
+            from_cache = false;
+        }
+    }
+    if (from_cache) {
+        page_source_ = DebugOverlay::Source::Cache;
+    }
     loading_delay_.start();
     Preload();
 }
@@ -1351,19 +1635,63 @@ PageGeometry PreviewPanel::GetLoadGeometry() const
     // size is not known yet: the page comes whole, and is scaled once it is
     // shown.
     PageGeometry geometry = geometry_;
+    geometry.SetPages({});  // the loader sets the page's
     geometry.SetViewport(isVisible() ? GetViewRect().size() : QSize(), devicePixelRatio());
     return geometry;
 }
 
-const LoadedPage* PreviewPanel::FindCached(int index, bool use)
+PageGeometry PreviewPanel::GetLoadGeometry(const Spread& spread) const
+{
+    PageGeometry geometry = GetLoadGeometry();
+    if (spread.GetSlotCount() < 2) {
+        return geometry;  // alone, as a page is
+    }
+    QList<QSize> sizes;
+    for (int slot = 0; slot < spread.GetSlotCount(); ++slot) {
+        const int page = spread.GetPageAt(slot);
+        sizes.append(page < 0 ? QSize() : GetKnownShape(page).size);
+    }
+    // Not known yet: as large as the other page, as the page shown, or
+    // upright.
+    QSize shown = geometry_.GetSlotImageSize(0);
+    if (shown.isEmpty()) {
+        shown = geometry_.GetSlotImageSize(1);
+    }
+    for (int slot = 0; slot < sizes.size(); ++slot) {
+        if (spread.GetPageAt(slot) >= 0 && sizes[slot].isEmpty()) {
+            const QSize other = sizes[1 - slot];
+            sizes[slot] = !other.isEmpty() ? other : !shown.isEmpty() ? shown : kAssumedPageSize;
+        }
+    }
+    geometry.SetPages(sizes);
+    return geometry;
+}
+
+const LoadedPage* PreviewPanel::FindCached(int index, int slot, const PageGeometry& geometry,
+                                           bool use)
 {
     if (index < 0 || index >= GetPageCount()) {
         return nullptr;
     }
     const ImageCache::Key key = ImageCache::KeyFor(pages_.at(index));
     const LoadedPage* page = use ? cache_.Find(key) : cache_.Peek(key);
-    return page != nullptr && IsUsable(*page, GetLoadGeometry(), 0, interpolation_) ? page
-                                                                                    : nullptr;
+    return page != nullptr && IsUsable(*page, geometry, slot, interpolation_) ? page : nullptr;
+}
+
+bool PreviewPanel::IsUsableAsShown(const LoadedPage& page, int index) const
+{
+    const Spread spread = GetSpreadOf(index);
+    return IsUsable(page, GetLoadGeometry(spread), SlotOf(spread, index), interpolation_);
+}
+
+int PreviewPanel::SlotOf(const Spread& spread, int index)
+{
+    for (int slot = 0; slot < spread.GetSlotCount(); ++slot) {
+        if (spread.GetPageAt(slot) == index) {
+            return slot;
+        }
+    }
+    return 0;
 }
 
 void PreviewPanel::CachePage(const LoadedPage& page)
@@ -1402,6 +1730,41 @@ QList<int> PreviewPanel::GetPreloadOrder() const
     if (index_ < 0) {
         return order;
     }
+    if (double_page_) {
+        // By spreads (M13): the next, the one before, then the next ones and
+        // those before, as many pages as asked for on each side, rounded up
+        // to whole spreads.
+        const int shown = GetSpreadIndex();
+        const auto add_spread = [this, &order](int spread) {
+            int pages = 0;
+            for (int slot = 0; slot < spreads_.at(spread).GetSlotCount(); ++slot) {
+                const int page = spreads_.at(spread).GetPageAt(slot);
+                if (page >= 0) {
+                    order << page;
+                    ++pages;
+                }
+            }
+            return pages;
+        };
+        int ahead = 0;
+        int behind = 0;
+        if (preload_pages_ > 0 && shown >= 0) {
+            if (shown + 1 < spreads_.size()) {
+                ahead += add_spread(shown + 1);
+            }
+            if (shown > 0) {
+                behind += add_spread(shown - 1);
+            }
+            for (int spread = shown + 2; spread < spreads_.size() && ahead < preload_pages_;
+                 ++spread) {
+                ahead += add_spread(spread);
+            }
+            for (int spread = shown - 2; spread >= 0 && behind < preload_pages_; --spread) {
+                behind += add_spread(spread);
+            }
+        }
+        return order;
+    }
     const auto add = [this, &order](int index) {
         if (index >= 0 && index < GetPageCount()) {
             order << index;
@@ -1425,29 +1788,39 @@ void PreviewPanel::Preload()
     preload_delay_.stop();
     preloaded_.clear();
     QList<ImageCache::Key> kept;
-    QList<VfsPath> wanted;
+    QList<PageLoader::PreloadPage> wanted;
     // Not before the panel is shown: the size the pages are shown at is not
     // known yet.
     if (index_ >= 0 && isVisible()) {
+        // The pages shown: those of the spread holding the page gone to.
+        const Spread spread = GetSpreadOf(index_);
+        for (int slot = 0; slot < spread.GetSlotCount(); ++slot) {
+            if (const int page = spread.GetPageAt(slot); page >= 0) {
+                kept << ImageCache::KeyFor(pages_.at(page));
+            }
+        }
         const ImageCache::Key shown = ImageCache::KeyFor(pages_.at(index_));
-        kept << shown;
         // As many as fit in the cache with the page shown, the nearest first:
         // a book's pages are alike, so each takes about as much as it does.
         const QList<int> order = GetPreloadOrder();
         qint64 room = order.size();
         if (const LoadedPage* page = cache_.Peek(shown)) {
             const qint64 each = ImageCache::BytesOf(*page);
-            room = std::min(room, std::max<qint64>(0, (cache_.GetMaxBytes() - each) / each));
+            room = std::min(
+                room, std::max<qint64>(0, (cache_.GetMaxBytes() - each * kept.size()) / each));
         }
-        const PageGeometry geometry = GetLoadGeometry();
         for (qsizetype i = 0; i < order.size() && i < room; ++i) {
-            const VfsNode& page = pages_.at(order.at(i));
+            const int index = order.at(i);
+            const VfsNode& page = pages_.at(index);
             const ImageCache::Key key = ImageCache::KeyFor(page);
             kept << key;
-            preloaded_ << order.at(i);
+            preloaded_ << index;
             const LoadedPage* cached = cache_.Peek(key);
-            if (cached == nullptr || !IsUsable(*cached, geometry, 0, interpolation_)) {
-                wanted << page.path;
+            if (cached == nullptr || !IsUsableAsShown(*cached, index)) {
+                // As it will be shown: in its slot of the spread holding it.
+                const Spread holding = GetSpreadOf(index);
+                wanted << PageLoader::PreloadPage{page.path, GetLoadGeometry(holding),
+                                                  SlotOf(holding, index)};
             }
         }
     }
@@ -1456,7 +1829,7 @@ void PreviewPanel::Preload()
     // Once the page shown is there (docs/milestones/M8-cache-and-timing.md,
     // 預載): while it is read, it has the processors to itself; the pages
     // being read already finish.
-    loader_.Preload(loader_.IsLoading() ? QList<VfsPath>() : wanted, GetLoadGeometry());
+    loader_.Preload(loader_.IsLoading() ? QList<PageLoader::PreloadPage>() : wanted);
     UpdateDebugOverlay();
 }
 
@@ -1490,7 +1863,7 @@ void PreviewPanel::UpdateViewport()
     const QSize before = geometry_.GetViewport();
     const qreal ratio_before = geometry_.GetDevicePixelRatio();
     geometry_.SetViewport(GetViewRect().size(), devicePixelRatio());
-    error_view_->setGeometry(GetViewRect());
+    UpdateErrorView();
     // In the top left corner, as far from its edges as the notices' text is
     // from theirs.
     const int margin = QFontMetrics(font()).height() / 2;
@@ -1915,7 +2288,7 @@ void PreviewPanel::ShowError(const LoadError& error)
     const QString detail = Detail(error);
     error_detail_->setText(detail);
     error_detail_->setVisible(!detail.isEmpty());
-    error_view_->setGeometry(GetViewRect());
+    UpdateErrorView();
     error_view_->show();
     if (!reported_.contains(error.path)) {
         reported_.insert(error.path);

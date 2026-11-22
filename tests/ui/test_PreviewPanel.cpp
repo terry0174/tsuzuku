@@ -16,6 +16,7 @@
 
 #include <atomic>
 #include <cmath>
+#include <functional>
 #include <memory>
 #include <new>
 
@@ -65,6 +66,34 @@ VfsPath PathIn(const QString& folder, const QString& name)
 VfsPath PathOf(const QString& name)
 {
     return PathIn(kFolder, name);
+}
+
+// The double page (M13): pages 01.png and on, each in its colour
+// (NavigateToDoubleFolder()).
+const QString kDouble = QStringLiteral("D:/double");
+const QString kDoubleOther = QStringLiteral("D:/double other");
+
+QString DoublePageName(int index)
+{
+    return QStringLiteral("%1.png").arg(index + 1, 2, 10, QLatin1Char('0'));
+}
+
+VfsPath DoublePagePath(int index)
+{
+    return PathIn(kDouble, DoublePageName(index));
+}
+
+QColor DoublePageColour(int index)
+{
+    return QColor::fromHsv((index * 47) % 360, 200, 220);
+}
+
+// Whether colour is about expected (as drawn scaled).
+bool IsAbout(QColor colour, QColor expected)
+{
+    return std::abs(colour.red() - expected.red()) <= 8 &&
+           std::abs(colour.green() - expected.green()) <= 8 &&
+           std::abs(colour.blue() - expected.blue()) <= 8;
 }
 
 // Turns the mouse wheel over panel at position by delta: 120 for a step,
@@ -307,6 +336,19 @@ private slots:
     void animation_pagesAroundNotLoadedYet_areCountedAsThePreloadsKeepThem();
     void animation_pagesAroundLoaded_roomIsWorkedOutAgainFromWhatTheyTake();
 
+    // The double page (M13).
+    void doublePage_twoPages_sideBySideTheFirstOnTheRight();
+    void doublePage_leftToRight_theFirstOnTheLeft();
+    void doublePage_turning_goesBySpreads();
+    void doublePage_goToPage_showsTheSpreadHoldingIt();
+    void doublePage_widePage_shownAlone();
+    void doublePage_pageTurnsOutWide_pairedAgainThePageShownStays();
+    void doublePage_off_onePageAgain();
+    void toggleShift_doublePage_blankPageBeforeTheFirstPage();
+    void toggleShift_singlePage_nothing();
+    void toggleShift_anotherBook_marksGone();
+    void doublePage_turnToPreloadedSpread_fromTheCache();
+
 private:
     // Lists folder and waits until it is.
     bool NavigateAndWait(const QString& folder = kFolder);
@@ -321,6 +363,10 @@ private:
     // Twelve pages, 01.png to 12.png (copies of png/rgb.png, 64 x 48), in
     // kLong, listed.
     bool NavigateToLongFolder();
+    // Pages of sizes in kDouble, 01.png and on, each in its colour, listed.
+    bool NavigateToDoubleFolder(const QList<QSize>& sizes);
+    // Turns the page with turn and waits until the spread turned to is shown.
+    static bool TurnAndWait(PreviewPanel& panel, const std::function<void()>& turn);
 
     std::unique_ptr<FakeBackend> backend_;
     std::unique_ptr<Vfs> vfs_;
@@ -423,6 +469,24 @@ ImageCache::Key TestPreviewPanel::KeyOf(const QString& name) const
         }
     }
     return {};
+}
+
+bool TestPreviewPanel::NavigateToDoubleFolder(const QList<QSize>& sizes)
+{
+    QList<FakeBackend::Entry> entries;
+    for (int i = 0; i < sizes.size(); ++i) {
+        entries.append({DoublePageName(i)});
+        backend_->AddFile(DoublePagePath(i).host, Png(sizes.at(i), DoublePageColour(i)));
+    }
+    backend_->AddFolder(kDouble, entries);
+    return NavigateAndWait(kDouble);
+}
+
+bool TestPreviewPanel::TurnAndWait(PreviewPanel& panel, const std::function<void()>& turn)
+{
+    QSignalSpy shown(&panel, &PreviewPanel::PageShown);
+    turn();
+    return shown.wait(kTimeoutMs);
 }
 
 bool TestPreviewPanel::NavigateToLongFolder()
@@ -3286,6 +3350,195 @@ void TestPreviewPanel::animationAutoplayAndLoopActions_followAndSetThePlayer()
     loop->trigger();
     QVERIFY(panel->GetAnimation().GetLoop());
     QCOMPARE(saved.count(), 2);
+}
+
+void TestPreviewPanel::doublePage_twoPages_sideBySideTheFirstOnTheRight()
+{
+    // The cover alone, then 2 and 3 side by side, the first on the right: in
+    // 400×300, two pages of 30×40 are 200×267 each.
+    QVERIFY(NavigateToDoubleFolder(QList<QSize>(5, QSize(30, 40))));
+    const auto panel = MakePanel(QSize(400, 300));
+    QVERIFY(panel);
+    panel->SetDoublePage(true);
+    QVERIFY(ShowAndWait(*panel, DoublePagePath(1)));
+    QCOMPARE(panel->GetGeometry().GetSlotCount(), 2);
+    QCOMPARE(panel->GetPage(0).path, DoublePagePath(1));
+    QCOMPARE(panel->GetPage(1).path, DoublePagePath(2));
+    QCOMPARE(panel->GetPageIndex(), 1);
+    const QImage pixels = Pixels(*panel->viewport());
+    QVERIFY(IsAbout(pixels.pixelColor(300, 150), DoublePageColour(1)));
+    QVERIFY(IsAbout(pixels.pixelColor(100, 150), DoublePageColour(2)));
+}
+
+void TestPreviewPanel::doublePage_leftToRight_theFirstOnTheLeft()
+{
+    QVERIFY(NavigateToDoubleFolder(QList<QSize>(5, QSize(30, 40))));
+    const auto panel = MakePanel(QSize(400, 300));
+    QVERIFY(panel);
+    panel->SetReadingDirection(ReadingDirection::LeftToRight);
+    panel->SetDoublePage(true);
+    QVERIFY(ShowAndWait(*panel, DoublePagePath(1)));
+    const QImage pixels = Pixels(*panel->viewport());
+    QVERIFY(IsAbout(pixels.pixelColor(100, 150), DoublePageColour(1)));
+    QVERIFY(IsAbout(pixels.pixelColor(300, 150), DoublePageColour(2)));
+}
+
+void TestPreviewPanel::doublePage_turning_goesBySpreads()
+{
+    // [1] [2 3] [4 5]
+    QVERIFY(NavigateToDoubleFolder(QList<QSize>(5, QSize(30, 40))));
+    const auto panel = MakePanel(QSize(400, 300));
+    QVERIFY(panel);
+    panel->SetDoublePage(true);
+    QVERIFY(ShowAndWait(*panel, DoublePagePath(0)));
+    QCOMPARE(panel->GetGeometry().GetSlotCount(), 1);
+    QVERIFY(TurnAndWait(*panel, [&panel] { panel->NextPage(); }));
+    QCOMPARE(panel->GetPage(0).path, DoublePagePath(1));
+    QCOMPARE(panel->GetPage(1).path, DoublePagePath(2));
+    QVERIFY(TurnAndWait(*panel, [&panel] { panel->NextPage(); }));
+    QCOMPARE(panel->GetPageIndex(), 3);
+    QCOMPARE(panel->GetPage(1).path, DoublePagePath(4));
+    QVERIFY(TurnAndWait(*panel, [&panel] { panel->PreviousPage(); }));
+    QCOMPARE(panel->GetPageIndex(), 1);
+    QVERIFY(TurnAndWait(*panel, [&panel] { panel->FirstPage(); }));
+    QCOMPARE(panel->GetPageIndex(), 0);
+    QCOMPARE(panel->GetGeometry().GetSlotCount(), 1);
+    QVERIFY(TurnAndWait(*panel, [&panel] { panel->LastPage(); }));
+    QCOMPARE(panel->GetPage(0).path, DoublePagePath(3));
+}
+
+void TestPreviewPanel::doublePage_goToPage_showsTheSpreadHoldingIt()
+{
+    QVERIFY(NavigateToDoubleFolder(QList<QSize>(5, QSize(30, 40))));
+    const auto panel = MakePanel(QSize(400, 300));
+    QVERIFY(panel);
+    panel->SetDoublePage(true);
+    QVERIFY(ShowAndWait(*panel, DoublePagePath(0)));
+    QVERIFY(TurnAndWait(*panel, [&panel] { panel->GoToPage(4); }));
+    QCOMPARE(panel->GetPageIndex(), 4);  // the page gone to
+    QCOMPARE(panel->GetPage(0).path, DoublePagePath(3));
+    QCOMPARE(panel->GetPage(1).path, DoublePagePath(4));
+}
+
+void TestPreviewPanel::doublePage_widePage_shownAlone()
+{
+    // Page 3 is wide: once its header is read, [1] [2] [3] [4 5].
+    QVERIFY(NavigateToDoubleFolder(
+        {QSize(30, 40), QSize(30, 40), QSize(80, 40), QSize(30, 40), QSize(30, 40)}));
+    const auto panel = MakePanel(QSize(400, 300));
+    QVERIFY(panel);
+    panel->SetDoublePage(true);
+    QVERIFY(ShowAndWait(*panel, DoublePagePath(0)));
+    QTRY_COMPARE(panel->GetSpreads().size(), 4);
+    QVERIFY(TurnAndWait(*panel, [&panel] { panel->GoToPage(2); }));
+    QCOMPARE(panel->GetGeometry().GetSlotCount(), 1);
+    QCOMPARE(panel->GetPage(0).path, DoublePagePath(2));
+}
+
+void TestPreviewPanel::doublePage_pageTurnsOutWide_pairedAgainThePageShownStays()
+{
+    // Page 3's header not read yet: taken as upright, it goes with page 2;
+    // loaded, it is wide, and page 2 is shown alone.
+    QVERIFY(NavigateToDoubleFolder(
+        {QSize(30, 40), QSize(30, 40), QSize(80, 40), QSize(30, 40), QSize(30, 40)}));
+    backend_->BlockHeadRead(DoublePagePath(2));
+    const auto unblock = qScopeGuard([this] { backend_->UnblockHeadRead(DoublePagePath(2)); });
+    const auto panel = MakePanel(QSize(400, 300));
+    QVERIFY(panel);
+    panel->SetDoublePage(true);
+    QVERIFY(ShowAndWait(*panel, DoublePagePath(1)));
+    QTRY_COMPARE(panel->GetGeometry().GetSlotCount(), 1);
+    QCOMPARE(panel->GetPage(0).path, DoublePagePath(1));
+    QCOMPARE(panel->GetPageIndex(), 1);
+}
+
+void TestPreviewPanel::doublePage_off_onePageAgain()
+{
+    QVERIFY(NavigateToDoubleFolder(QList<QSize>(5, QSize(30, 40))));
+    const auto panel = MakePanel(QSize(400, 300));
+    QVERIFY(panel);
+    panel->SetDoublePage(true);
+    QVERIFY(ShowAndWait(*panel, DoublePagePath(2)));
+    QCOMPARE(panel->GetGeometry().GetSlotCount(), 2);
+    QVERIFY(TurnAndWait(*panel, [&panel] { panel->SetDoublePage(false); }));
+    QCOMPARE(panel->GetGeometry().GetSlotCount(), 1);
+    QCOMPARE(panel->GetPage(0).path, DoublePagePath(2));
+    QCOMPARE(panel->GetSpreads().size(), 5);
+}
+
+void TestPreviewPanel::toggleShift_doublePage_blankPageBeforeTheFirstPage()
+{
+    // [1] [2 3] [4 5] [6 7]: at [4 5], a blank page before 4, which goes on
+    // the left; then back.
+    QVERIFY(NavigateToDoubleFolder(QList<QSize>(7, QSize(30, 40))));
+    const auto panel = MakePanel(QSize(400, 300));
+    QVERIFY(panel);
+    panel->SetDoublePage(true);
+    QVERIFY(ShowAndWait(*panel, DoublePagePath(3)));
+    QVERIFY(panel->CanShift());
+    QSignalSpy notices(panel.get(), &PreviewPanel::NoticeShown);
+    QVERIFY(TurnAndWait(*panel, [&panel] { panel->ToggleShift(); }));
+    QVERIFY(panel->GetGeometry().IsSlotBlank(0));
+    QCOMPARE(panel->GetPage(1).path, DoublePagePath(3));
+    QVERIFY(!notices.isEmpty());
+    QVERIFY2(notices.last().at(0).toString().contains(QLatin1String("4")),
+             qPrintable(notices.last().at(0).toString()));
+    const QImage pixels = Pixels(*panel->viewport());
+    QVERIFY(IsAbout(pixels.pixelColor(100, 150), DoublePageColour(3)));
+    QVERIFY(TurnAndWait(*panel, [&panel] { panel->ToggleShift(); }));
+    QVERIFY(!panel->GetGeometry().IsSlotBlank(0));
+    QCOMPARE(panel->GetPage(0).path, DoublePagePath(3));
+    QCOMPARE(panel->GetPage(1).path, DoublePagePath(4));
+}
+
+void TestPreviewPanel::toggleShift_singlePage_nothing()
+{
+    QVERIFY(NavigateToDoubleFolder(QList<QSize>(7, QSize(30, 40))));
+    const auto panel = MakePanel(QSize(400, 300));
+    QVERIFY(panel);
+    QVERIFY(ShowAndWait(*panel, DoublePagePath(3)));
+    QVERIFY(!panel->CanShift());
+    QSignalSpy notices(panel.get(), &PreviewPanel::NoticeShown);
+    panel->ToggleShift();
+    QVERIFY(notices.isEmpty());
+    QCOMPARE(panel->GetSpreads().size(), 7);
+}
+
+void TestPreviewPanel::toggleShift_anotherBook_marksGone()
+{
+    // The marks are for the book being read: gone once another is opened.
+    QVERIFY(NavigateToDoubleFolder(QList<QSize>(7, QSize(30, 40))));
+    backend_->AddFolder(kDoubleOther, {{QStringLiteral("01.png")}});
+    backend_->AddFile(PathIn(kDoubleOther, QStringLiteral("01.png")).host, Png(QSize(30, 40)));
+    const auto panel = MakePanel(QSize(400, 300));
+    QVERIFY(panel);
+    panel->SetDoublePage(true);
+    QVERIFY(ShowAndWait(*panel, DoublePagePath(3)));
+    QVERIFY(TurnAndWait(*panel, [&panel] { panel->ToggleShift(); }));
+    QVERIFY(panel->GetGeometry().IsSlotBlank(0));
+
+    QVERIFY(NavigateAndWait(kDoubleOther));
+    QVERIFY(ShowAndWait(*panel, PathIn(kDoubleOther, QStringLiteral("01.png"))));
+    QVERIFY(NavigateAndWait(kDouble));
+    QVERIFY(ShowAndWait(*panel, DoublePagePath(3)));
+    QVERIFY(!panel->GetGeometry().IsSlotBlank(0));
+    QCOMPARE(panel->GetPage(1).path, DoublePagePath(4));
+}
+
+void TestPreviewPanel::doublePage_turnToPreloadedSpread_fromTheCache()
+{
+    // The next spread is preloaded as it is shown: turned to, from the cache.
+    QVERIFY(NavigateToDoubleFolder(QList<QSize>(7, QSize(30, 40))));
+    const auto panel = MakePanel(QSize(400, 300));
+    QVERIFY(panel);
+    panel->SetPreloadPages(2);
+    panel->SetDoublePage(true);
+    QVERIFY(ShowAndWait(*panel, DoublePagePath(1)));
+    QTRY_VERIFY(panel->GetCache().Contains(KeyOf(DoublePageName(3))) &&
+                panel->GetCache().Contains(KeyOf(DoublePageName(4))));
+    QVERIFY(TurnAndWait(*panel, [&panel] { panel->NextPage(); }));
+    QCOMPARE(panel->GetPage(0).path, DoublePagePath(3));
+    QCOMPARE(panel->GetPageSource(), DebugOverlay::Source::Cache);
 }
 
 }  // namespace tsuzuku
