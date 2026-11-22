@@ -118,7 +118,10 @@ private slots:
     void loadPages_askedAgain_loadedOnce();
     void loadPages_noLongerAsked_droppedUnlessStarted();
     void loadPages_anotherWidth_loadedAgainAtIt();
+    void loadPages_anotherInterpolation_loadedAgainWithIt();
     void scaleBands_band_isThatPartOfThePageScaledWhole();
+    void scaleBands_anotherInterpolation_scaledAgainWithIt();
+    void scaleBands_startedBeforeAnotherInterpolation_neverArrives();
     void scaleBand_notEnlargedBeforehand_null();
     void cancel_workAskedFor_nothingArrives();
     void destructor_workRunning_dropsTheResults();
@@ -326,6 +329,25 @@ void TestReadingLoader::loadPages_anotherWidth_loadedAgainAtIt()
     QCOMPARE(loaded.first().at(1).value<LoadedPage>().scaled.size(), QSize(16, 12));
 }
 
+void TestReadingLoader::loadPages_anotherInterpolation_loadedAgainWithIt()
+{
+    // The interpolation switched (I) before the page arrived: only the page
+    // scaled with the new one arrives (code review).
+    ReadingLoader pages(*loader_, *scheduler_);
+    QSignalSpy loaded(&pages, &ReadingLoader::PageLoaded);
+    {
+        LaneGate reading(*scheduler_, TaskScheduler::Lane::Read);
+        pages.LoadPages({Page(0, QStringLiteral("002.png"), 16)});
+        pages.SetInterpolation(Interpolation::Lanczos);
+        pages.LoadPages({Page(0, QStringLiteral("002.png"), 16)});
+    }
+    QVERIFY(Settle());
+    QCOMPARE(loaded.count(), 1);
+    const auto page = loaded.first().at(1).value<LoadedPage>();
+    QCOMPARE(page.scaled.size(), QSize(16, 12));
+    QCOMPARE(page.interpolation, Interpolation::Lanczos);
+}
+
 void TestReadingLoader::scaleBands_band_isThatPartOfThePageScaledWhole()
 {
     // A strip 30x700 shown twice as large, 60x1400: its second band, rows
@@ -349,6 +371,51 @@ void TestReadingLoader::scaleBands_band_isThatPartOfThePageScaledWhole()
     const QImage whole = Resampler::Scale(strip, size, Interpolation::Bicubic);
     QVERIFY(LargestDifference(band, whole.copy(0, 1024, 60, 376)) <= 1);
     QVERIFY(!pages.IsScaling(2, 1));
+}
+
+void TestReadingLoader::scaleBands_anotherInterpolation_scaledAgainWithIt()
+{
+    // From one interpolation that enlarges beforehand to another before the
+    // band was scaled: only the band scaled with the new one arrives (code
+    // review).
+    const QImage strip = Pattern(30, 700);
+    const QSize size(60, 1400);
+    const ReadingLoader::BandRequest request{
+        .page = 0, .band = 0, .image = strip, .size = size, .in_view = true};
+    ReadingLoader pages(*loader_, *scheduler_);
+    pages.SetInterpolation(Interpolation::Bicubic);
+    QSignalSpy scaled(&pages, &ReadingLoader::BandScaled);
+    {
+        LaneGate decoding(*scheduler_, TaskScheduler::Lane::Decode);
+        pages.ScaleBands({request});
+        pages.SetInterpolation(Interpolation::Lanczos);
+        pages.ScaleBands({request});
+    }
+    QVERIFY(Settle());
+    QCOMPARE(scaled.count(), 1);
+    const auto band = scaled.first().at(3).value<QImage>();
+    const QImage whole = Resampler::Scale(strip, size, Interpolation::Lanczos);
+    QVERIFY(LargestDifference(band, whole.copy(0, 0, 60, 1024)) <= 1);
+}
+
+void TestReadingLoader::scaleBands_startedBeforeAnotherInterpolation_neverArrives()
+{
+    // A band being scaled when it was no longer asked for finishes; with the
+    // interpolation switched meanwhile it is of no use, and never arrives
+    // (code review).
+    ReadingLoader pages(*loader_, *scheduler_);
+    pages.SetInterpolation(Interpolation::Bicubic);
+    QSignalSpy scaled(&pages, &ReadingLoader::BandScaled);
+    pages.ScaleBands({ReadingLoader::BandRequest{
+        .page = 0, .band = 0, .image = Pattern(30, 700), .size = QSize(60, 1400)}});
+    // Scaled, not arrived yet: it arrives through the event loop.
+    QVERIFY(scheduler_->WaitForIdle(kTimeoutMs));
+    pages.ScaleBands({});  // started: it goes on
+    QVERIFY(pages.IsScaling(0, 0));
+    pages.SetInterpolation(Interpolation::Lanczos);
+    QVERIFY(Settle());
+    QCOMPARE(scaled.count(), 0);
+    QVERIFY(!pages.IsScaling(0, 0));
 }
 
 void TestReadingLoader::scaleBand_notEnlargedBeforehand_null()

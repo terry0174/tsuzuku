@@ -77,7 +77,9 @@ public:
     ~ReadingLoader() override;
 
     // How the pages are scaled from now on (the preview mode's interpolation);
-    // Bilinear unless set. What is being scaled keeps its own.
+    // Bilinear unless set. What was asked for with another goes on with it
+    // until asked for again (LoadPages(), ScaleBands()); a band scaled with
+    // another never arrives.
     void SetInterpolation(Interpolation interpolation) { interpolation_ = interpolation; }
     Interpolation GetInterpolation() const { return interpolation_; }
 
@@ -86,7 +88,8 @@ public:
     // the same width goes on, at the priority asked for now if it has not
     // started; one no longer asked for is dropped, unless it is being read or
     // decoded already, which then finishes and arrives; one asked for at
-    // another width is loaded again (what it started as never arrives).
+    // another width, or with another interpolation since, is loaded again
+    // (what it started as never arrives).
     void LoadPages(const QList<PageRequest>& requests);
     // Scales the bands of requests, nearest first: BandScaled() follows for
     // each. Replaces what was asked for before, as LoadPages() does.
@@ -130,6 +133,7 @@ private:
         VfsPath path;  // pages
         int width = 0;
         QSize size;  // bands
+        Interpolation interpolation = Interpolation::Bilinear;
         bool in_view = false;
     };
     using BandKey = std::pair<int, int>;

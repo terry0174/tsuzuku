@@ -146,14 +146,15 @@ void ReadingLoader::LoadPages(const QList<PageRequest>& requests)
         asked.insert(request.page);
         const auto it = pages_.find(request.page);
         if (it != pages_.end()) {
-            const bool same = it->path == request.path && it->width == request.width;
+            const bool same = it->path == request.path && it->width == request.width &&
+                              it->interpolation == interpolation_;
             const bool started = it->started->load();
             // Going on: as asked for, or started already.
             if (same && (started || it->in_view || !request.in_view)) {
                 continue;
             }
-            // At another width (what it started as never arrives), or sooner
-            // now that it is in view.
+            // At another width or with another interpolation (what it
+            // started as never arrives), or sooner now that it is in view.
             it->token->Cancel();
             pages_.erase(it);
         }
@@ -178,7 +179,7 @@ void ReadingLoader::ScaleBands(const QList<BandRequest>& requests)
         asked.insert(key);
         const auto it = bands_.find(key);
         if (it != bands_.end()) {
-            const bool same = it->size == request.size;
+            const bool same = it->size == request.size && it->interpolation == interpolation_;
             if (same && (it->started->load() || it->in_view || !request.in_view)) {
                 continue;
             }
@@ -217,6 +218,7 @@ void ReadingLoader::SubmitPage(const PageRequest& request)
     work.started = std::make_shared<std::atomic<bool>>(false);
     work.path = request.path;
     work.width = request.width;
+    work.interpolation = interpolation_;
     work.in_view = request.in_view;
     const auto priority =
         request.in_view ? TaskScheduler::Priority::Current : TaskScheduler::Priority::Preload;
@@ -296,6 +298,7 @@ void ReadingLoader::SubmitBand(const BandRequest& request)
     work.token = std::make_shared<TaskToken>();
     work.started = std::make_shared<std::atomic<bool>>(false);
     work.size = request.size;
+    work.interpolation = interpolation_;
     work.in_view = request.in_view;
     const auto priority =
         request.in_view ? TaskScheduler::Priority::Current : TaskScheduler::Priority::Preload;
@@ -370,8 +373,11 @@ void ReadingLoader::OnBandScaled(int page, int band, int id, QSize size, const Q
     if (it == bands_.end() || it->id != id) {
         return;
     }
+    const bool current = it->interpolation == interpolation_;
     bands_.erase(it);
-    emit BandScaled(page, band, size, image);
+    if (current) {
+        emit BandScaled(page, band, size, image);
+    }  // else scaled with an interpolation no longer used: of no use
 }
 
 }  // namespace tsuzuku
