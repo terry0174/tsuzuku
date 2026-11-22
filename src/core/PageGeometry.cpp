@@ -467,7 +467,19 @@ QSize PageGeometry::GetSlotScaledUnturned(int slot) const
     const auto scaled = [](double length) {
         return std::max(1, static_cast<int>(std::lround(std::min(length, kMaxScaledLength))));
     };
-    return QSize(scaled(image.width() * GetRelativeScale(slot) * scale_), scaled(height * scale_));
+    // As wide as between its edges, each rounded once: the pages together
+    // are as wide as the spread scaled, not a pixel wider for rounding each
+    // on its own (code review: the view then scrolled a pixel).
+    double before = 0.0;
+    for (int other = 0; other < slot; ++other) {
+        before += GetShownImageSize(other).width() * GetRelativeScale(other);
+    }
+    const double width = image.width() * GetRelativeScale(slot);
+    const auto edge = [this](double length) {
+        return std::lround(std::min(length * scale_, kMaxScaledLength));
+    };
+    return QSize(std::max(1, static_cast<int>(edge(before + width) - edge(before))),
+                 scaled(height * scale_));
 }
 
 QRect PageGeometry::GetSlotRectUnturned(int slot) const

@@ -119,6 +119,8 @@ private slots:
     void setPages_zoomIn_scalesThemTogether();
     void setPages_fractionalDevicePixelRatio_onWholePhysicalPixelsWithoutAGap();
     void setPages_noPageButBlankOnes_noPage();
+    void setPages_fitWidth_thePagesTogetherNoWiderThanTheView_data();
+    void setPages_fitWidth_thePagesTogetherNoWiderThanTheView();
     void getSlotAt_points_theSlotUnderThem();
     void getPartInView_twoPagesZoomedIn_eachPartInItsPage();
     void getPartInView_noViewportOrPage_isEmpty();
@@ -741,6 +743,31 @@ void TestPageGeometry::setPages_fractionalDevicePixelRatio_onWholePhysicalPixels
         QCOMPARE(rect.size(), QSizeF(500 / ratio, 667 / ratio));
     }
     QCOMPARE(geometry.GetSlotRect(1).right(), geometry.GetSlotRect(0).left());
+}
+
+void TestPageGeometry::setPages_fitWidth_thePagesTogetherNoWiderThanTheView_data()
+{
+    QTest::addColumn<int>("view_width");
+    QTest::addRow("1001") << 1001;
+    QTest::addRow("999") << 999;
+    QTest::addRow("1003") << 1003;
+}
+
+void TestPageGeometry::setPages_fitWidth_thePagesTogetherNoWiderThanTheView()
+{
+    // Code review: each page's width rounded on its own, two pages of 1000
+    // at 0.5005 were 501 each, a pixel wider than the view, which then
+    // scrolled a pixel before the page turned.
+    QFETCH(int, view_width);
+    const PageGeometry geometry =
+        MakeGroup(QSize(view_width, 800), {QSize(1000, 1400), QSize(1000, 1400)},
+                  DisplayMode::FitWidth, ReadingDirection::RightToLeft, 1.0);
+    QCOMPARE(geometry.GetScaledSize().width(), view_width);
+    QCOMPARE(geometry.GetMaxScroll().x(), 0.0);
+    QCOMPARE(geometry.GetSlotRect(1).right(), geometry.GetSlotRect(0).left());
+    QCOMPARE(geometry.GetSlotRect(1).left() + geometry.GetSlotRect(1).width() +
+                 geometry.GetSlotRect(0).width(),
+             double(view_width));
 }
 
 void TestPageGeometry::setPages_noPageButBlankOnes_noPage()
