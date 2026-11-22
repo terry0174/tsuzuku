@@ -229,6 +229,7 @@ private slots:
     void doublePage_twoAnimations_statusBarShowsBothFramesAndPlaysBoth();
     void doublePage_settings_areAppliedAtOnce();
     void doublePage_openedAtAPage_showsItsSpreadOnceListed();
+    void doublePage_keysCAndW_switchTheRulesAndSaveThem();
     void animation_page_showsItsControlsInTheBars();
     void fullScreen_toggled_comesBackToTheWindowAsItWas();
     void fullScreen_escapeInThePreviewMode_leavesFullScreenFirst();
@@ -2570,6 +2571,8 @@ void TestMainWindow::menus_previewMode_showItsItemsOnly()
     QCOMPARE(ShownItems(Menu(window, "menuDisplayMode")),
              (QStringList{"action_preview_mode_zoom_original", "actionFitWidth", "actionFitHeight",
                           "action_preview_mode_zoom_fit", "action_preview_mode_toggle_double_page",
+                          "action_preview_mode_toggle_first_page_single",
+                          "action_preview_mode_toggle_wide_page_single",
                           "action_preview_mode_shift_page_pairing",
                           "action_preview_mode_shift_page_pairing_after",
                           "action_preview_mode_switch_display_mode"}));
@@ -4410,13 +4413,15 @@ void TestMainWindow::doublePage_displayModeMenu_hasTheDoublePageAndTheShift()
     QAction* double_page = Action(window, "action_preview_mode_toggle_double_page");
     QAction* shift = Action(window, "action_preview_mode_shift_page_pairing");
     QAction* shift_after = Action(window, "action_preview_mode_shift_page_pairing_after");
-    QCOMPARE(actions.size(), 10);
+    QCOMPARE(actions.size(), 12);
     QVERIFY(actions.at(4)->isSeparator());
     QCOMPARE(actions.at(5), double_page);
-    QCOMPARE(actions.at(6), shift);
-    QCOMPARE(actions.at(7), shift_after);  // M13-01
-    QVERIFY(actions.at(8)->isSeparator());
-    QCOMPARE(actions.at(9), Action(window, "action_preview_mode_switch_display_mode"));
+    QCOMPARE(actions.at(6), Action(window, "action_preview_mode_toggle_first_page_single"));
+    QCOMPARE(actions.at(7), Action(window, "action_preview_mode_toggle_wide_page_single"));
+    QCOMPARE(actions.at(8), shift);
+    QCOMPARE(actions.at(9), shift_after);  // M13-01
+    QVERIFY(actions.at(10)->isSeparator());
+    QCOMPARE(actions.at(11), Action(window, "action_preview_mode_switch_display_mode"));
     QVERIFY(double_page->isCheckable());
 
     EnterPreviewIn(window, album, 1);
@@ -4700,6 +4705,30 @@ void TestMainWindow::doublePage_openedAtAPage_showsItsSpreadOnceListed()
     QTRY_COMPARE_WITH_TIMEOUT(Preview(window)->GetGeometry().GetSlotCount(), 2, 5000);
     QCOMPARE(Preview(window)->GetPage(1).path.GetName(), QStringLiteral("003.gif"));
     QCOMPARE(Preview(window)->GetAnimations().size(), 2);
+}
+
+void TestMainWindow::doublePage_keysCAndW_switchTheRulesAndSaveThem()
+{
+    // M13-02: C and W switch the cover alone and the wide pages alone, as
+    // the settings dialog does: saved, and checked in the menu.
+    const QString album = Data(QStringLiteral("雙頁規則"));
+    CreateUprightImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png"),
+                                QStringLiteral("003.png"), QStringLiteral("004.png")});
+    settings_->SetDoublePage(true);
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterPreviewIn(window, album, 0);
+    QCOMPARE(Preview(window)->GetSpreadPages(), QList<int>{0});
+    QTest::keyClick(Preview(window), Qt::Key_C);
+    QVERIFY(!settings_->GetDoublePageFirstPageSingle());
+    QVERIFY(!Action(window, "action_preview_mode_toggle_first_page_single")->isChecked());
+    QTRY_COMPARE(Preview(window)->GetSpreadPages(), (QList<int>{0, 1}));
+    QTest::keyClick(Preview(window), Qt::Key_W);
+    QVERIFY(!settings_->GetDoublePageWidePageSingle());
+    QVERIFY(!Action(window, "action_preview_mode_toggle_wide_page_single")->isChecked());
+    QTest::keyClick(Preview(window), Qt::Key_C);
+    QVERIFY(settings_->GetDoublePageFirstPageSingle());
+    QTRY_COMPARE(Preview(window)->GetSpreadPages(), QList<int>{0});
 }
 
 }  // namespace tsuzuku

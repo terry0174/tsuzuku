@@ -190,6 +190,16 @@ void PreviewPanel::SetShortcuts(KeyboardShortcutManager& shortcuts)
     make(KeyAction::ToggleDoublePage, [this] { SetDoublePage(!double_page_); });
     make(KeyAction::ShiftPagePairing, [this] { ToggleShift(BlankSide::Before); });
     make(KeyAction::ShiftPagePairingAfter, [this] { ToggleShift(BlankSide::After); });
+    make(KeyAction::ToggleFirstPageSingle, [this] {
+        PairingOptions options = pairing_options_;
+        options.first_page_single = !options.first_page_single;
+        ChoosePairingOptions(options);
+    });
+    make(KeyAction::ToggleWidePageSingle, [this] {
+        PairingOptions options = pairing_options_;
+        options.wide_page_single = !options.wide_page_single;
+        ChoosePairingOptions(options);
+    });
     make(KeyAction::SwitchInterpolation, &PreviewPanel::CycleInterpolation);
     make(KeyAction::RotateClockwise, [this] { Rotate(1); });
     make(KeyAction::RotateCounterclockwise, [this] { Rotate(-1); });
@@ -226,6 +236,10 @@ void PreviewPanel::SetShortcuts(KeyboardShortcutManager& shortcuts)
     GetAction(KeyAction::ToggleDoublePage)->setCheckable(true);
     GetAction(KeyAction::ShiftPagePairing)->setText(tr("Shift Pages: Blank Page &Before"));
     GetAction(KeyAction::ShiftPagePairingAfter)->setText(tr("Shift Pages: Blank Page &After"));
+    GetAction(KeyAction::ToggleFirstPageSingle)->setText(tr("&Cover Alone"));
+    GetAction(KeyAction::ToggleFirstPageSingle)->setCheckable(true);
+    GetAction(KeyAction::ToggleWidePageSingle)->setText(tr("Wide Pages A&lone"));
+    GetAction(KeyAction::ToggleWidePageSingle)->setCheckable(true);
     UpdateDoublePageActions();
     GetAction(KeyAction::SwitchInterpolation)->setText(tr("&Switch Interpolation"));
     GetAction(KeyAction::NextFrame)->setText(tr("&Next Frame"));
@@ -737,12 +751,30 @@ void PreviewPanel::SetPairingOptions(const PairingOptions& options)
         UpdateScanner();  // whether each page is an animation is read, or not: paired
     }
     UpdatePairing();
+    UpdateDoublePageActions();  // checked as they are now
     // The spread now holding the page gone to, unless it is the one shown, or
     // being loaded (code review: paired already above, it was not loaded).
     const Spread wanted = pending_.active ? pending_.spread : shown_spread_;
     if (index_ >= 0 && GetSpreadOf(index_) != wanted) {
         Load();
     }
+}
+
+void PreviewPanel::ChoosePairingOptions(const PairingOptions& options)
+{
+    const bool cover = options.first_page_single != pairing_options_.first_page_single;
+    const bool wide = options.wide_page_single != pairing_options_.wide_page_single;
+    SetPairingOptions(options);
+    if (cover) {
+        ShowNotice(options.first_page_single ? tr("Cover alone: on") : tr("Cover alone: off"),
+                   false);
+    }
+    if (wide) {
+        ShowNotice(
+            options.wide_page_single ? tr("Wide pages alone: on") : tr("Wide pages alone: off"),
+            false);
+    }
+    emit PairingOptionsChosen();
 }
 
 bool PreviewPanel::CanShift(BlankSide side) const
@@ -833,6 +865,13 @@ void PreviewPanel::UpdateDoublePageActions()
     }
     if (QAction* action = GetAction(KeyAction::ShiftPagePairingAfter)) {
         action->setEnabled(CanShift(BlankSide::After));
+    }
+    // Checked as the rules are; also in the single page, for the double.
+    if (QAction* action = GetAction(KeyAction::ToggleFirstPageSingle)) {
+        action->setChecked(pairing_options_.first_page_single);
+    }
+    if (QAction* action = GetAction(KeyAction::ToggleWidePageSingle)) {
+        action->setChecked(pairing_options_.wide_page_single);
     }
 }
 

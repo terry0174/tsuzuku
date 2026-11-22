@@ -205,6 +205,13 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
         UpdatePreviewStatus();
     });
     connect(preview_, &PreviewPanel::SpreadsChanged, this, &MainWindow::UpdatePreviewStatus);
+    // The cover and the wide pages alone chosen there (M13-02), as in the
+    // settings dialog.
+    connect(preview_, &PreviewPanel::PairingOptionsChosen, this, [this] {
+        settings_.SetDoublePageFirstPageSingle(preview_->GetPairingOptions().first_page_single);
+        settings_.SetDoublePageWidePageSingle(preview_->GetPairingOptions().wide_page_single);
+        ScheduleSave();
+    });
     // And how animations play (docs/milestones/M12-animation.md, 設定).
     connect(preview_, &PreviewPanel::AnimationSettingsChanged, this, [this] {
         settings_.SetPreviewAnimationAutoplay(preview_->GetAnimationAutoplay());
@@ -852,6 +859,8 @@ void MainWindow::CreateMenus()
     display_mode_menu_->addActions(preview_->GetDisplayModeActions());
     display_mode_menu_->addSeparator();
     display_mode_menu_->addAction(preview_->GetAction(KeyAction::ToggleDoublePage));
+    display_mode_menu_->addAction(preview_->GetAction(KeyAction::ToggleFirstPageSingle));
+    display_mode_menu_->addAction(preview_->GetAction(KeyAction::ToggleWidePageSingle));
     display_mode_menu_->addAction(preview_->GetAction(KeyAction::ShiftPagePairing));
     display_mode_menu_->addAction(preview_->GetAction(KeyAction::ShiftPagePairingAfter));
     display_mode_menu_->addSeparator();

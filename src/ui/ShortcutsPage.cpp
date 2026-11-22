@@ -61,7 +61,8 @@ const QList<std::pair<KeyContext, QList<KeyAction>>>& ListedActions()
           KeyAction::ZoomOut, KeyAction::ZoomFit, KeyAction::ZoomOriginal,
           KeyAction::SwitchDisplayMode,
           // docs/milestones/M13-double-page.md, 圖 5.
-          KeyAction::ToggleDoublePage, KeyAction::ShiftPagePairing,
+          KeyAction::ToggleDoublePage, KeyAction::ToggleFirstPageSingle,
+          KeyAction::ToggleWidePageSingle, KeyAction::ShiftPagePairing,
           KeyAction::ShiftPagePairingAfter, KeyAction::SwitchInterpolation,
           KeyAction::RotateClockwise, KeyAction::RotateCounterclockwise,
           KeyAction::ToggleControlBars,
@@ -269,6 +270,10 @@ QString ShortcutsPage::ActionText(KeyAction action)
             return tr("Shift Pages: Blank Page Before");
         case KeyAction::ShiftPagePairingAfter:
             return tr("Shift Pages: Blank Page After");
+        case KeyAction::ToggleFirstPageSingle:
+            return tr("Cover Alone");
+        case KeyAction::ToggleWidePageSingle:
+            return tr("Wide Pages Alone");
         case KeyAction::SwitchDisplayMode:
             return tr("Switch the Display Mode");
         case KeyAction::SwitchInterpolation:

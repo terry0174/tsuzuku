@@ -63,6 +63,9 @@ constexpr DefaultShortcut kDefaults[] = {
     {KeyContext::PreviewMode, KeyAction::ToggleDoublePage, "D"},
     {KeyContext::PreviewMode, KeyAction::ShiftPagePairing, "Shift+D"},
     {KeyContext::PreviewMode, KeyAction::ShiftPagePairingAfter, "Ctrl+Shift+D"},  // M13-01
+    // The cover and the wide pages (M13-02): free here and globally.
+    {KeyContext::PreviewMode, KeyAction::ToggleFirstPageSingle, "C"},
+    {KeyContext::PreviewMode, KeyAction::ToggleWidePageSingle, "W"},
     {KeyContext::PreviewMode, KeyAction::SwitchDisplayMode, "M"},
     {KeyContext::PreviewMode, KeyAction::SwitchInterpolation, "I"},
     {KeyContext::PreviewMode, KeyAction::ToggleControlBars, "Tab"},

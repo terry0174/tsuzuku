@@ -56,6 +56,10 @@ enum class KeyAction {
     ToggleDoublePage,
     ShiftPagePairing,       // a blank page before the page (Shift+D)
     ShiftPagePairingAfter,  // after it (M13-01)
+    // The rules of the pairing (M13-02): the cover alone, the wide pages
+    // alone.
+    ToggleFirstPageSingle,
+    ToggleWidePageSingle,
     SwitchDisplayMode,
     SwitchInterpolation,
     ToggleControlBars,  // the auto-hidden bars over the page (Tab)

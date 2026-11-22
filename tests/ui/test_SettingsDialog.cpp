@@ -244,6 +244,8 @@ void TestSettingsDialog::shortcuts_list_hasTheActionsThatWorkNow()
                                    "Original Size",
                                    "Switch the Display Mode",
                                    "Double Page",
+                                   "Cover Alone",
+                                   "Wide Pages Alone",
                                    "Shift Pages: Blank Page Before",
                                    "Shift Pages: Blank Page After",
                                    "Switch the Interpolation",
@@ -285,6 +287,10 @@ void TestSettingsDialog::shortcuts_list_hasTheActionsThatWorkNow()
              Native(QKeySequence(Qt::SHIFT | Qt::Key_D)));
     QCOMPARE(ShortcutItem(dialog, QStringLiteral("Shift Pages: Blank Page After"))->text(1),
              Native(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_D)));
+    QCOMPARE(ShortcutItem(dialog, QStringLiteral("Cover Alone"))->text(1),
+             Native(QKeySequence(Qt::Key_C)));  // M13-02
+    QCOMPARE(ShortcutItem(dialog, QStringLiteral("Wide Pages Alone"))->text(1),
+             Native(QKeySequence(Qt::Key_W)));
 }
 
 void TestSettingsDialog::shortcuts_thumbnailMode_listsTheFolderKeys()

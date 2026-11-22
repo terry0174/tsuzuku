@@ -370,6 +370,7 @@ private slots:
     void doublePageAnimations_shownAloneChosen_theSpreadShownChanges();
     void doublePage_shiftAfter_blankPageAfterTheFirstPageOfTheSpread();
     void doublePage_shiftAfter_aPageAloneHasItWithTheNextPage();
+    void doublePage_coverAndWidePageActions_toggleTheRules();
 
 private:
     // Lists folder and waits until it is.
@@ -4189,6 +4190,59 @@ void TestPreviewPanel::doublePage_shiftAfter_aPageAloneHasItWithTheNextPage()
     QVERIFY(ShowAndWait(*panel, DoublePagePath(3)));  // 4, a spread, before 5, another
     QTRY_VERIFY_WITH_TIMEOUT(!panel->CanShift(PreviewPanel::BlankSide::After), kTimeoutMs);
     QVERIFY(!panel->CanShift(PreviewPanel::BlankSide::Before));
+}
+
+void TestPreviewPanel::doublePage_coverAndWidePageActions_toggleTheRules()
+{
+    // M13-02: the cover alone (C) and the wide pages alone (W), checkable,
+    // as the settings have them; chosen, the pages are paired again at once,
+    // a notice says so and the window is told (to save them). Set from the
+    // settings, nothing is said.
+    QList<QSize> sizes(6, QSize(30, 40));
+    sizes[3] = QSize(60, 40);
+    QVERIFY(NavigateToDoubleFolder(sizes));
+    const auto panel = MakePanel(QSize(400, 300));
+    QVERIFY(panel);
+    KeyboardShortcutManager shortcuts;
+    panel->SetShortcuts(shortcuts);
+    panel->SetDoublePage(true);
+    QAction* cover = panel->GetAction(KeyAction::ToggleFirstPageSingle);
+    QAction* wide = panel->GetAction(KeyAction::ToggleWidePageSingle);
+    QVERIFY(cover->isCheckable());
+    QVERIFY(wide->isCheckable());
+    QVERIFY(cover->isChecked());
+    QVERIFY(wide->isChecked());
+    QCOMPARE(cover->text(), QStringLiteral("&Cover Alone"));
+    QCOMPARE(wide->text(), QStringLiteral("Wide Pages A&lone"));
+    QVERIFY(ShowAndWait(*panel, DoublePagePath(0)));
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetSpreads().size(), 4, kTimeoutMs);  // [1] [2 3] [4] [5 6]
+    QSignalSpy notices(panel.get(), &PreviewPanel::NoticeShown);
+    QSignalSpy chosen(panel.get(), &PreviewPanel::PairingOptionsChosen);
+
+    QVERIFY(TurnAndWait(*panel, [cover] { cover->trigger(); }));
+    QVERIFY(!panel->GetPairingOptions().first_page_single);
+    QVERIFY(!cover->isChecked());
+    QCOMPARE(panel->GetSpreadPages(), (QList<int>{0, 1}));  // [1 2] [3] [4] [5 6]
+    QCOMPARE(notices.last().first().toString(), QStringLiteral("Cover alone: off"));
+    QCOMPARE(chosen.count(), 1);
+
+    wide->trigger();
+    QVERIFY(!panel->GetPairingOptions().wide_page_single);
+    QCOMPARE(panel->GetSpreads().size(), 3);  // [1 2] [3 4] [5 6]
+    QCOMPARE(notices.last().first().toString(), QStringLiteral("Wide pages alone: off"));
+    QCOMPARE(chosen.count(), 2);
+
+    // From the settings: checked as they say, nothing said or told.
+    PairingOptions options;
+    panel->SetPairingOptions(options);
+    QVERIFY(cover->isChecked());
+    QVERIFY(wide->isChecked());
+    QCOMPARE(notices.count(), 2);
+    QCOMPARE(chosen.count(), 2);
+    // Also in the single page (they apply in the double page).
+    panel->SetDoublePage(false);
+    QVERIFY(cover->isEnabled());
+    QVERIFY(wide->isEnabled());
 }
 
 }  // namespace tsuzuku

@@ -96,8 +96,13 @@ void TestKeyboardShortcutManager::defaults_noSettings_followProjectPlan()
     // M10-03: the new folder (Ctrl+Shift+N) too.
     QCOMPARE(manager.GetAllShortcuts(KeyContext::Global).size(), std::size_t{25});
     // M7 (project_plan v2.26): Space, Shift+Space, Down, Up and Tab too; M12
-    // the six of the animations; M13-01 the shift after.
-    QCOMPARE(manager.GetAllShortcuts(KeyContext::PreviewMode).size(), std::size_t{29});
+    // the six of the animations; M13-01 the shift after; M13-02 the cover
+    // and the wide pages alone.
+    QCOMPARE(manager.GetAllShortcuts(KeyContext::PreviewMode).size(), std::size_t{31});
+    QCOMPARE(manager.GetShortcut(KeyContext::PreviewMode, KeyAction::ToggleFirstPageSingle),
+             Keys("C"));
+    QCOMPARE(manager.GetShortcut(KeyContext::PreviewMode, KeyAction::ToggleWidePageSingle),
+             Keys("W"));
     QCOMPARE(manager.GetShortcut(KeyContext::PreviewMode, KeyAction::ShiftPagePairing),
              Keys("Shift+D"));
     QCOMPARE(manager.GetShortcut(KeyContext::PreviewMode, KeyAction::ShiftPagePairingAfter),

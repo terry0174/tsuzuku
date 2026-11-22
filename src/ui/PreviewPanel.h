@@ -137,6 +137,9 @@ public:
     // The rules of the pairing that can be turned off: all but the
     // animations' unless set.
     void SetPairingOptions(const PairingOptions& options);
+    // C and W (M13-02): the cover alone and the wide pages alone, chosen
+    // here: applied, said in a notice, PairingOptionsChosen().
+    void ChoosePairingOptions(const PairingOptions& options);
     const PairingOptions& GetPairingOptions() const { return pairing_options_; }
     // Where the blank page of a shift goes, beside the page marked: before
     // it (Shift+D) or after it (Ctrl+Shift+D, M13-01).
@@ -369,6 +372,9 @@ signals:
     void NoticeEnded(const QString& text);
     // The pairing of the pages changed (the page slider follows).
     void SpreadsChanged();
+    // The rules of the pairing were chosen here (C, W, the menus): to save
+    // them (M13-02).
+    void PairingOptionsChosen();
     // The double page was turned on or off.
     void DoublePageChanged();
 
