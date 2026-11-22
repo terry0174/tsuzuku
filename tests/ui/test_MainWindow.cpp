@@ -223,6 +223,7 @@ private slots:
     void doublePage_displayModeMenu_hasTheDoublePageAndTheShift();
     void doublePage_history_recordsTheFirstPageOfTheSpread();
     void doublePage_contextMenu_onThePageClicked();
+    void doublePage_contextMenuImageInfo_showsThePageClicked();
     void doublePage_pageSlider_aPositionForEachSpread();
     void doublePage_goToPage_keysMoveBySpreadsDigitsAreAPageNumber();
     void doublePage_goToPage_pairedAgainMeanwhile_goesToThePageTyped();
@@ -4521,6 +4522,60 @@ void TestMainWindow::doublePage_contextMenu_onThePageClicked()
         QCOMPARE(window.GetFileActions().GetPreviewPage()->name, QStringLiteral("003.png"));
     }
     QCOMPARE(window.GetFileActions().GetPreviewPage()->name, QStringLiteral("002.png"));
+}
+
+void TestMainWindow::doublePage_contextMenuImageInfo_showsThePageClicked()
+{
+    // M13-04: the image information chosen from the context menu over a page
+    // is that page's, also once the menu is closed, until another spread is
+    // shown; Ctrl+I's is the first page of the spread. Opening the menu does
+    // not change it.
+    const QString album = Data(QStringLiteral("雙頁"));
+    CreateUprightImages(
+        album, {QStringLiteral("001.png"), QStringLiteral("002.png"), QStringLiteral("003.png"),
+                QStringLiteral("004.png"), QStringLiteral("005.png")});  // 1 | 2 3 | 4 5
+    settings_->SetDoublePage(true);
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterPreviewIn(window, album, 1);  // 002.png on the right, 003.png on the left
+    QAction* image_info = Action(window, "action_global_show_image_info");
+    const auto name_shown = [&window](const QString& name) {
+        auto* dialog = window.findChild<ImageInfoDialog*>();
+        return dialog != nullptr && !dialog->IsLoading() &&
+               dialog->GetText().startsWith(QStringLiteral("Name: %1\n").arg(name));
+    };
+    QWidget* view = Preview(window)->viewport();
+    const QPoint left = view->mapToGlobal(QPoint(view->width() / 4, view->height() / 2));
+    const QPoint right = view->mapToGlobal(QPoint(view->width() * 3 / 4, view->height() / 2));
+    const auto info_from_menu = [&window, image_info](QPoint pos) {
+        const std::unique_ptr<QMenu> menu(window.CreatePreviewContextMenu(pos));
+        image_info->trigger();
+    };
+
+    info_from_menu(left);
+    QTRY_VERIFY(name_shown(QStringLiteral("003.png")));
+    info_from_menu(right);
+    QTRY_VERIFY(name_shown(QStringLiteral("002.png")));
+    info_from_menu(left);
+    QTRY_VERIFY(name_shown(QStringLiteral("003.png")));
+    // Another menu, for something else: still 003.png.
+    {
+        const std::unique_ptr<QMenu> menu(window.CreatePreviewContextMenu(right));
+        QVERIFY(name_shown(QStringLiteral("003.png")));
+    }
+    QVERIFY(name_shown(QStringLiteral("003.png")));
+
+    // Ctrl+I: the first page of the spread.
+    image_info->trigger();
+    QTRY_VERIFY(name_shown(QStringLiteral("002.png")));
+
+    // Another spread: its first page; back, the first page again.
+    info_from_menu(left);
+    QTRY_VERIFY(name_shown(QStringLiteral("003.png")));
+    Preview(window)->NextPage();  // the window open has the keys
+    QTRY_VERIFY(name_shown(QStringLiteral("004.png")));
+    Preview(window)->PreviousPage();
+    QTRY_VERIFY(name_shown(QStringLiteral("002.png")));
 }
 
 void TestMainWindow::doublePage_pageSlider_aPositionForEachSpread()

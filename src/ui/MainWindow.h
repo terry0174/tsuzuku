@@ -180,10 +180,16 @@ private:
     // reading history, with the page read to.
     void UpdateLastRead();
     // The image the image information is about (docs/milestones/
-    // M10-progress-diagnostics.md, 圖片資訊): the page in the preview mode,
-    // the current item of the thumbnail view; none when that is not an image.
+    // M10-progress-diagnostics.md, 圖片資訊): the page in the preview mode
+    // (in the double page, the first page of the spread), the current item of
+    // the thumbnail view; none when that is not an image.
     std::optional<VfsNode> GetCurrentImage() const;
-    // Ctrl+I: the image information about the current image, in its window.
+    // What the image information window shows: the page it was opened for
+    // from a context menu while that page is shown (M13-04), else the
+    // current image.
+    std::optional<VfsNode> GetInfoImage() const;
+    // Ctrl+I: the image information about the current image, in its window;
+    // from the context menu over a page beside another, about that page.
     void ShowImageInfo();
     // The current image may have changed: the window, while open, follows it,
     // and the action is there only for an image.
@@ -332,8 +338,11 @@ private:
     std::unique_ptr<IFileActionsUi> file_actions_ui_;
     std::unique_ptr<FileActions> file_actions_;
     // The page a context menu of the preview mode was opened over, beside
-    // another (M13): its file operations and image information, while open.
+    // another (M13): its file operations, while open.
     std::optional<int> context_page_;
+    // The page the image information was opened for from that menu
+    // (M13-04): shown there until another spread is, or Ctrl+I.
+    std::optional<VfsPath> info_page_;
     // The spreads the page slider has a position each for, in the double
     // page; none otherwise (a page each). Kept while it is operated.
     QList<Spread> slider_spreads_;

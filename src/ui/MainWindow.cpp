@@ -1768,11 +1768,8 @@ std::optional<VfsNode> MainWindow::GetCurrentImage() const
         return current != nullptr && current->kind == NodeKind::Image ? std::optional(*current)
                                                                       : std::nullopt;
     }
-    // The page a context menu is open over; in the double page, the first
-    // page of the spread (docs/milestones/M13-double-page.md, 雙頁時的對象).
-    if (context_page_ && *context_page_ < preview_->GetPageCount()) {
-        return preview_->GetPages().at(*context_page_);
-    }
+    // In the double page, the first page of the spread (docs/milestones/
+    // M13-double-page.md, 雙頁時的對象).
     if (const QList<int> spread = preview_->GetSpreadPages(); !spread.isEmpty()) {
         return preview_->GetPages().at(spread.first());
     }
@@ -1789,13 +1786,32 @@ std::optional<VfsNode> MainWindow::GetCurrentImage() const
     return node;
 }
 
+std::optional<VfsNode> MainWindow::GetInfoImage() const
+{
+    if (IsPreviewMode() && info_page_) {
+        const QList<VfsNode>& pages = preview_->GetPages();
+        for (const int page : preview_->GetSpreadPages()) {
+            if (pages.at(page).path == *info_page_) {
+                return pages.at(page);
+            }
+        }
+    }
+    return GetCurrentImage();
+}
+
 void MainWindow::ShowImageInfo()
 {
     if (image_info_ == nullptr) {
         image_info_ = new ImageInfoDialog(image_loader_, *scheduler_, this);
         image_info_->setObjectName(QStringLiteral("imageInfoDialog"));
     }
-    image_info_->SetImage(GetCurrentImage());
+    // From the context menu over a page beside another: that page, also
+    // once the menu is closed (M13-04).
+    info_page_.reset();
+    if (context_page_ && *context_page_ < preview_->GetPageCount()) {
+        info_page_ = preview_->GetPages().at(*context_page_).path;
+    }
+    image_info_->SetImage(GetInfoImage());
     image_info_->show();
     image_info_->raise();
     image_info_->activateWindow();
@@ -1806,8 +1822,11 @@ void MainWindow::UpdateImageInfo()
     if (image_info_action_ == nullptr) {
         return;  // still being made
     }
-    const std::optional<VfsNode> image = GetCurrentImage();
-    image_info_action_->setEnabled(image.has_value());
+    image_info_action_->setEnabled(GetCurrentImage().has_value());
+    const std::optional<VfsNode> image = GetInfoImage();
+    if (info_page_ && (!image || image->path != *info_page_)) {
+        info_page_.reset();  // not shown any more: the current image again
+    }
     if (image_info_ != nullptr && image_info_->isVisible()) {
         image_info_->SetImage(image);
     }
@@ -1995,16 +2014,16 @@ QMenu* MainWindow::CreateContextMenu(bool on_item)
 QMenu* MainWindow::CreatePreviewContextMenu(std::optional<QPoint> global_pos)
 {
     auto* menu = new QMenu(this);
-    // Over a page beside another, the file operations and the image
-    // information are of that page while the menu is open (docs/milestones/
-    // M13-double-page.md, 雙頁時的對象).
+    // Over a page beside another, the file operations are of that page while
+    // the menu is open, and the image information opened from it (docs/
+    // milestones/M13-double-page.md, 雙頁時的對象; M13-04). The image
+    // information open already stays as it is.
     if (global_pos && preview_->GetGeometry().GetSlotCount() == 2) {
         const int page = preview_->GetPageAt(preview_->viewport()->mapFromGlobal(*global_pos));
         if (page >= 0) {
             context_page_ = page;
             file_actions_->SetPreviewPage(preview_->GetPages().at(page));
             UpdatePreviewFrame();
-            UpdateImageInfo();
             // Not once the window is being destroyed (the views first).
             connect(menu, &QObject::destroyed, this, [this, preview = QPointer(preview_)] {
                 if (preview.isNull()) {
@@ -2012,7 +2031,6 @@ QMenu* MainWindow::CreatePreviewContextMenu(std::optional<QPoint> global_pos)
                 }
                 context_page_.reset();
                 UpdatePreviewStatus();  // back on the page shown
-                UpdateImageInfo();
             });
         }
     }
