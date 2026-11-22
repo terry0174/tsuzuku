@@ -166,6 +166,7 @@ private slots:
     void reload_readsAgainAndReportsTheFailuresAgain();
     void getPageAt_theColumnsPages_noneBeside();
     void contextMenu_asked_whereItWasAsked();
+    void pageDeleted_theNextPageTakesItsPlace_putBackShownAgain();
 
 private:
     // Navigates to folder and waits until it is listed.
@@ -1262,6 +1263,42 @@ void TestReadingPanel::contextMenu_asked_whereItWasAsked()
     QCOMPARE(asked.count(), 2);
     QCOMPARE(asked.at(0).first().toPoint(), viewport->mapToGlobal(at));
     QCOMPARE(asked.at(1).first().toPoint(), viewport->mapToGlobal(viewport->rect().center()));
+}
+
+void TestReadingPanel::pageDeleted_theNextPageTakesItsPlace_putBackShownAgain()
+{
+    // docs/milestones/M14-reading-mode.md, 檔案操作: a page deleted goes from
+    // the column, the page after it in its place, the rest where it was; put
+    // back (undone), it is shown again at its place, as the window asks.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 120));
+    QVERIFY(panel);
+    QVERIFY(ShowAndSettle(*panel, 2));
+    QCOMPARE(panel->GetScroll(), 300);
+    QList<FakeBackend::Entry> all;
+    QList<FakeBackend::Entry> without;
+    for (int i = 0; i < 6; ++i) {
+        all.append({PageName(i)});
+        if (i != 2) {
+            without.append({PageName(i)});
+        }
+    }
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    backend_->AddFolder(kBook, without);  // 003.png deleted
+    navigator_->Refresh();
+    QVERIFY(ready.wait(kTimeoutMs));
+    QCOMPARE(panel->GetPageCount(), 5);
+    QCOMPARE(panel->GetScroll(), 300);
+    QCOMPARE(panel->GetCurrentPath(), PagePath(3));
+    QCOMPARE(panel->GetLayout().GetPageTop(1), 150);  // above it, as it was
+
+    backend_->AddFolder(kBook, all);  // put back
+    panel->ShowPage(PagePath(2));     // not listed yet: once it is
+    navigator_->Refresh();
+    QVERIFY(ready.wait(kTimeoutMs));
+    QCOMPARE(panel->GetPageCount(), 6);
+    QCOMPARE(panel->GetCurrentPath(), PagePath(2));
+    QCOMPARE(panel->GetScroll(), 300);
 }
 
 }  // namespace tsuzuku

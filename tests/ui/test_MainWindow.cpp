@@ -335,6 +335,8 @@ private slots:
     void zoomInput_menusAndKeys_startIt();
     void readingMode_pageSliderPressed_showsThePagesThumbnails();
     void readingMode_goToPage_keysMoveTheSliderUntilEnter();
+    void readingMode_fileActions_onThePageAtTheMiddle();
+    void readingMode_imageRestored_goesToIt();
 #ifdef Q_OS_WIN
     void crashHandler_replacedAsTheWindowGetsTheFocus_isPutBack();
 #endif
@@ -5574,6 +5576,49 @@ void TestMainWindow::readingMode_goToPage_keysMoveTheSliderUntilEnter()
     QCOMPARE(reading->GetCurrentPage(), 4);
     QCOMPARE(reading->GetScroll(),
              reading->GetLayout().ClampScroll(reading->GetLayout().GetPageTop(4)));
+}
+
+void TestMainWindow::readingMode_fileActions_onThePageAtTheMiddle()
+{
+    // docs/milestones/M14-reading-mode.md, 檔案操作 (待確認問題 8): the
+    // preview mode's four, the keys' on the page at the middle of the view;
+    // the thumbnail mode's own ones off.
+    const QString album = Data(QStringLiteral("條漫"));
+    CreateImages(album,
+                 {QStringLiteral("001.png"), QStringLiteral("002.png"), QStringLiteral("003.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterReadingIn(window, album, 0);
+    for (const char* name : {"action_global_move_to_trash", "action_global_show_in_explorer",
+                             "action_global_copy_image"}) {
+        QVERIFY2(Action(window, name)->isEnabled(), name);
+    }
+    for (const char* name : {"action_global_rename", "action_global_cut", "action_global_copy",
+                             "action_global_open_externally"}) {
+        QVERIFY2(!Action(window, name)->isEnabled(), name);
+    }
+    QCOMPARE(window.GetFileActions().GetPreviewPage()->name, QStringLiteral("001.png"));
+    QTest::keyClick(Reading(window), Qt::Key_Right);
+    QTRY_COMPARE(window.GetFileActions().GetPreviewPage()->name, QStringLiteral("002.png"));
+    QTest::keyClick(Reading(window), Qt::Key_Escape);
+    QVERIFY(Action(window, "action_global_rename")->isEnabled());  // 002.png selected
+}
+
+void TestMainWindow::readingMode_imageRestored_goesToIt()
+{
+    // A deletion undone (FileActions::ImageRestored()): in the reading mode,
+    // the page put back, at the top of the view; the preview mode stays as
+    // it was (left).
+    const QString album = Data(QStringLiteral("條漫"));
+    CreateImages(album,
+                 {QStringLiteral("001.png"), QStringLiteral("002.png"), QStringLiteral("003.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterReadingIn(window, album, 0);
+    emit window.GetFileActions().ImageRestored(VfsPath{album + QStringLiteral("/003.png"), {}});
+    QTRY_COMPARE(Reading(window)->GetCurrentPage(), 2);
+    QVERIFY(window.IsReadingMode());
+    QVERIFY(Preview(window)->GetPagePath().host.isEmpty());
 }
 
 }  // namespace tsuzuku

@@ -269,8 +269,15 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
         ShowToast(message);
     });
     connect(file_actions_.get(), &FileActions::SettingsChanged, this, &MainWindow::ScheduleSave);
-    // An image put back by undoing its deletion, in the preview mode: shown.
-    connect(file_actions_.get(), &FileActions::ImageRestored, preview_, &PreviewPanel::ShowPage);
+    // An image put back by undoing its deletion, in the preview or the reading
+    // mode: shown (in the reading mode, at its place in the column, M14).
+    connect(file_actions_.get(), &FileActions::ImageRestored, this, [this](const VfsPath& path) {
+        if (IsReadingMode()) {
+            reading_->ShowPage(path);
+        } else {
+            preview_->ShowPage(path);
+        }
+    });
 
     CreateActions();
     CreateMenus();
