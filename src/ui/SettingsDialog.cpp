@@ -125,10 +125,12 @@ public:
     // step, or the value shown when it is between the steps. Measured as
     // QLabel measures its text for its size hint: where the font's widths
     // have fractions (Linux), that is a pixel more than the advance at times,
-    // and the value would be wider than the others.
+    // and the value would be wider than the others. In the slider's font,
+    // the value's: the style sheet gives the interface's font to the value
+    // after the slider, whose font change measures it (M15).
     int ValueWidth() const
     {
-        const QFontMetrics metrics = label_->fontMetrics();
+        const QFontMetrics metrics = fontMetrics();
         const auto width = [&metrics](const QString& text) {
             return metrics.boundingRect(QRect(0, 0, 2000, 2000), Qt::AlignLeft, text).width();
         };

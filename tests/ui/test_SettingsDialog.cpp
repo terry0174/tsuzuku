@@ -93,6 +93,7 @@ private slots:
     void slider_valueBetweenSteps_isShownUntilMoved();
     void sliders_eachPage_lineUpAlsoAfterTheFontChanges();
     void advancedSliders_lineUpWithTheFontSizeOfTheTheme();
+    void slider_aloneOnItsPage_keepsItsWidthWhileDragged();
     void labels_withAMnemonic_haveABuddy();
     void enterKey_inTheProgramBox_appliesItAndPressesNoButton();
     void restoreDefaults_eachTab_resetsOnlyItsSettings();
@@ -1928,6 +1929,35 @@ void TestSettingsDialog::advancedSliders_lineUpWithTheFontSizeOfTheTheme()
         ends << slider->mapTo(&dialog, QPoint(slider->width(), 0)).x();
     }
     QCOMPARE(ends.size(), 1);
+}
+
+void TestSettingsDialog::slider_aloneOnItsPage_keepsItsWidthWhileDragged()
+{
+    // A slider not lined up with others (the thumbnails' size since M15, the
+    // animation's frames) keeps the room of its widest value in the
+    // interface's font, which the style sheet gives its value after the
+    // slider: dragged, it does not grow and shrink under the pointer.
+    QVERIFY(QApplication::font().pointSize() < 16);
+    ApplyFontSize(16);
+    const auto restore = qScopeGuard([] { ApplyFontSize(0); });
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+    for (const auto& [tab, name] :
+         {std::pair{QStringLiteral("&Thumbnails"), "thumbnailSizeSlider"},
+          std::pair{QStringLiteral("A&nimation"), "framesAtOnceSlider"}}) {
+        ShowOnTab(dialog, tab);
+        auto* slider = Find<QSlider>(dialog, name);
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
+        const int width = slider->width();
+        const int start = slider->value();
+        slider->setSliderDown(true);
+        for (int i = slider->minimum(); i <= slider->maximum(); ++i) {
+            slider->setSliderPosition(i);
+            QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
+            QVERIFY2(slider->width() == width, name);
+        }
+        slider->setSliderPosition(start);  // released where it was: nothing applied
+        slider->setSliderDown(false);
+    }
 }
 
 void TestSettingsDialog::labels_withAMnemonic_haveABuddy()
