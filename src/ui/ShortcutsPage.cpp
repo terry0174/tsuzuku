@@ -2,8 +2,10 @@
 
 #include <QHBoxLayout>
 #include <QHeaderView>
+#include <QKeyEvent>
 #include <QKeySequenceEdit>
 #include <QLabel>
+#include <QLineEdit>
 #include <QPushButton>
 #include <QShowEvent>
 #include <QTreeWidget>
@@ -148,7 +150,16 @@ ShortcutsPage::ShortcutsPage(KeyboardShortcutManager& shortcuts, QWidget* parent
     auto* bottom_row = new QHBoxLayout;
     bottom_row->addStretch();
     bottom_row->addWidget(reset_all);
+    // Names and keys (M15, 待確認問題 7).
+    search_ = new QLineEdit(this);
+    search_->setObjectName(QStringLiteral("shortcutSearch"));
+    search_->setPlaceholderText(tr("Search actions or keys"));
+    search_->setClearButtonEnabled(true);
+    search_->installEventFilter(this);
+    connect(search_, &QLineEdit::textChanged, this, &ShortcutsPage::Filter);
+
     auto* layout = new QVBoxLayout(this);
+    layout->addWidget(search_);
     layout->addWidget(tree_, 1);
     layout->addWidget(selected_);
     layout->addLayout(edit_row);
@@ -179,6 +190,41 @@ void ShortcutsPage::showEvent(QShowEvent* event)
         // A little room before the shortcuts.
         tree_->setColumnWidth(0,
                               tree_->columnWidth(0) + 2 * tree_->fontMetrics().averageCharWidth());
+    }
+}
+
+bool ShortcutsPage::eventFilter(QObject* watched, QEvent* event)
+{
+    if (watched == search_ && event->type() == QEvent::KeyPress &&
+        static_cast<QKeyEvent*>(event)->key() == Qt::Key_Escape && !search_->text().isEmpty()) {
+        search_->clear();
+        return true;
+    }
+    return QWidget::eventFilter(watched, event);
+}
+
+void ShortcutsPage::Filter()
+{
+    const QString text = search_->text().trimmed();
+    const auto has = [&text](const QString& name) {
+        return name.contains(text, Qt::CaseInsensitive);
+    };
+    for (int i = 0; i < tree_->topLevelItemCount(); ++i) {
+        QTreeWidgetItem* group = tree_->topLevelItem(i);
+        const bool whole = text.isEmpty() || has(group->text(0));
+        bool any = false;
+        for (int j = 0; j < group->childCount(); ++j) {
+            QTreeWidgetItem* row = group->child(j);
+            const bool shown = whole || has(row->text(0)) || has(row->text(1));
+            row->setHidden(!shown);
+            any = any || shown;
+        }
+        group->setHidden(!any);
+    }
+    if (QTreeWidgetItem* current = tree_->currentItem();
+        current != nullptr &&
+        (current->isHidden() || (current->parent() != nullptr && current->parent()->isHidden()))) {
+        tree_->setCurrentItem(nullptr);
     }
 }
 

@@ -10,6 +10,7 @@
 
 class QKeySequenceEdit;
 class QLabel;
+class QLineEdit;
 class QPushButton;
 class QTreeWidget;
 class QTreeWidgetItem;
@@ -40,8 +41,14 @@ signals:
 
 protected:
     void showEvent(QShowEvent* event) override;
+    // Esc in the search: clears it first, then closes the settings.
+    bool eventFilter(QObject* watched, QEvent* event) override;
 
 private:
+    // Shows the actions whose name or key has what is searched for (M15),
+    // with their contexts; all of a context whose name has it. The selected
+    // action hidden, none is.
+    void Filter();
     void OnCurrentItemChanged();
     // Binds sequence to the selected action, or shows the conflict.
     void TryBind(const QKeySequence& sequence);
@@ -58,6 +65,7 @@ private:
     KeyAction SelectedAction() const;
 
     KeyboardShortcutManager& shortcuts_;
+    QLineEdit* search_ = nullptr;
     QTreeWidget* tree_ = nullptr;
     QLabel* selected_ = nullptr;
     QKeySequenceEdit* edit_ = nullptr;

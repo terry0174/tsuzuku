@@ -88,6 +88,9 @@ private slots:
     void shortcuts_list_hasTheActionsThatWorkNow();
     void shortcuts_global_inTheOrderOfTheMenus();
     void shortcuts_list_everyActionThatCanHaveAKey();
+    void shortcuts_search_byTheNameOrTheKey();
+    void shortcuts_searchHidesTheSelected_noneSelected();
+    void shortcuts_escapeInTheSearch_clearsItBeforeClosing();
     void shortcuts_readingMode_listedWithItsKeys();
     void reading_tab_hasTheReadingSettingsAndAppliesThem();
     void shortcuts_columns_canBeResizedByHand();
@@ -719,6 +722,81 @@ void TestSettingsDialog::shortcuts_list_everyActionThatCanHaveAKey()
         }
         QCOMPARE(listed.size(), int(shortcuts_->GetAllShortcuts(context).size()));
     }
+}
+
+void TestSettingsDialog::shortcuts_search_byTheNameOrTheKey()
+{
+    // M15 (待確認問題 7): one box for the names and the keys; only what
+    // matches is shown, with its context; a context's name shows all of it.
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+    auto* search = Find<QLineEdit>(dialog, "shortcutSearch");
+    QVERIFY(search != nullptr);
+    const QTreeWidget* tree = Find<QTreeWidget>(dialog, "shortcutTree");
+    const auto shown = [tree] {
+        QStringList names;
+        for (int i = 0; i < tree->topLevelItemCount(); ++i) {
+            const QTreeWidgetItem* group = tree->topLevelItem(i);
+            for (int j = 0; j < group->childCount(); ++j) {
+                if (!group->isHidden() && !group->child(j)->isHidden()) {
+                    names << group->text(0) + u": " + group->child(j)->text(0);
+                }
+            }
+        }
+        return names;
+    };
+    const qsizetype all = shown().size();
+    search->setText(QStringLiteral("folder"));
+    QCOMPARE(shown(), (QStringList{QStringLiteral("Global: Open Folder"),
+                                   QStringLiteral("Global: New Folder"),
+                                   QStringLiteral("Thumbnail Mode: Next Folder"),
+                                   QStringLiteral("Thumbnail Mode: Previous Folder"),
+                                   QStringLiteral("Preview Mode: Next Folder"),
+                                   QStringLiteral("Preview Mode: Previous Folder"),
+                                   QStringLiteral("Reading Mode: Next Folder"),
+                                   QStringLiteral("Reading Mode: Previous Folder")}));
+    for (int i = 0; i < tree->topLevelItemCount(); ++i) {
+        QVERIFY(!tree->topLevelItem(i)->isHidden());  // each has some
+    }
+    search->setText(Native(QKeySequence(Qt::CTRL | Qt::Key_G)).toLower());
+    QCOMPARE(shown(), (QStringList{QStringLiteral("Preview Mode: Go to Page"),
+                                   QStringLiteral("Reading Mode: Go to Page")}));
+    QVERIFY(tree->topLevelItem(0)->isHidden());  // nothing global
+    search->setText(QStringLiteral("Thumbnail Mode"));
+    const QStringList thumbnails = shown();
+    QVERIFY(thumbnails.contains(QStringLiteral("Global: Thumbnail Mode")));
+    QVERIFY(thumbnails.contains(QStringLiteral("Thumbnail Mode: Select All")));
+    QVERIFY(thumbnails.contains(QStringLiteral("Thumbnail Mode: Larger Thumbnails")));
+    search->clear();
+    QCOMPARE(shown().size(), all);
+}
+
+void TestSettingsDialog::shortcuts_searchHidesTheSelected_noneSelected()
+{
+    // A key recorded goes to the selected action: not one hidden by the
+    // search.
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+    SelectShortcut(dialog, QStringLiteral("Refresh"));
+    auto* edit = Find<QKeySequenceEdit>(dialog, "shortcutEdit");
+    QVERIFY(edit->isEnabled());
+    Find<QLineEdit>(dialog, "shortcutSearch")->setText(QStringLiteral("folder"));
+    QVERIFY(Find<QTreeWidget>(dialog, "shortcutTree")->currentItem() == nullptr);
+    QVERIFY(!edit->isEnabled());
+}
+
+void TestSettingsDialog::shortcuts_escapeInTheSearch_clearsItBeforeClosing()
+{
+    // Esc there clears what is searched for, and only then closes the
+    // settings, as anywhere in the dialog.
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+    ShowOnTab(dialog, QStringLiteral("&Keyboard Shortcuts"));
+    auto* search = Find<QLineEdit>(dialog, "shortcutSearch");
+    search->setFocus();
+    QTest::keyClicks(search, QStringLiteral("page"));
+    QTest::keyClick(search, Qt::Key_Escape);
+    QVERIFY(search->text().isEmpty());
+    QVERIFY(dialog.isVisible());
+    QTest::keyClick(search, Qt::Key_Escape);
+    QVERIFY(!dialog.isVisible());
 }
 
 void TestSettingsDialog::shortcuts_thumbnailMode_listsTheFolderKeys()
