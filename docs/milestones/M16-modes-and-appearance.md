@@ -231,6 +231,23 @@
 
 ## 實作時的決定
 
+1. **字體大小的輸入**（工作項目 1）：可以輸入的下拉選單（`NumberCombo`）
+   - 按 Enter 或離開時套用；清單中選的、按上下鍵的立即套用。關掉自動完成：輸入「1」不會變成「10 點」
+   - 從輸入的值（不在清單中，例如 13 點）按上下鍵，到清單中最近的值；QComboBox 本來會到第一項
+   - 方塊的寬度放得下最大的值（「20000 像素」），不只清單中的
+   - 「最多」輸入 1～99 像素時照舊改為設定的下限 100 像素並顯示；輸入 0 是不限制
+   - 既有測試依新的控制項修改：`test_SettingsDialog` 的 `fontSize_lowest_isTheSystemSize` 改名為 `fontSize_firstItem_isTheSystemSize`，另外 `filenameFontSize_changes_areWrittenAtOnce`、`reading_tab_hasTheReadingSettingsAndAppliesThem`、`controls_showTheSettings`、`appearance_changes_areWrittenAndSignalled`、`restoreDefaults_eachTab_resetsOnlyItsSettings`、`groups_eachTab_theSettingsOfTable1InOrder`、`tabs_eachSettingIsOnTheTabOfWhatItIsFor`；`test_MainWindow` 的 `settingsDialog_fontSize_appliesWhenItCloses`
+2. **錯誤畫面**（工作項目 2）：細節最多約 60 個平均字寬，路徑在連字號、中文字之間換行（沒有可以換行的地方時照舊依最長的一段）。雙頁時兩頁之間的線在畫面外（放大後捲動）時，照舊用那一頁的位置
+3. **字體大時的控制項**（工作項目 3）：新增 `InterfaceStyle`（包住 Fusion 的 `QProxyStyle`，由 `ApplyTheme()` 設定）
+   - 比例是控制項的字體與系統字體的行高之比，至少 1；不大於系統字體時與 Fusion 完全相同
+   - 依比例放大：勾選方塊、選項按鈕、滑桿的把手（長度與厚度）、工具按鈕的選單箭頭區；選單的勾號（Qt 畫 7 像素）、下拉選單與數字方塊的箭頭（Fusion 畫 8 像素寬）照比例自己畫，箭頭的區域跟著加寬、文字的區域變窄。數字方塊放大時由 Fusion 畫外框，按鈕的分隔線與箭頭自己畫
+   - 選單項目左邊留給勾號的空白（樣式表的 28 像素）與其他邊距，依字體大小在樣式表中放大
+   - 捲軸不變（待確認問題 3）
+   - `test_Appearance` 的 `BaseStyleName()` 改為穿過這個 proxy 看畫的樣式（仍是 Fusion）
+4. **toast**（工作項目 4）：左邊的邊線用主題的強調色（`accent`，VS Code 的 focusBorder），至少 4 像素、字體大時一行高的五分之一；文字的位置不變
+5. **全螢幕的游標**（工作項目 5）：以整個程式的游標（override cursor）隱藏，頁面自己設的游標（拖曳的手）不會蓋過它。游標移到同一個位置（畫面在它下面改變時送來的）不算移動。其他視窗在前面、回到縮圖模式、離開全螢幕時恢復
+6. **全域快速鍵**（工作項目 6）：測試沒有發現問題，不改行為
+
 ## 第四階段的階段驗收
 
 工作項目 8 準備：交付項目的對照、回歸檢查、CI、重新規劃與回顧。
@@ -247,6 +264,9 @@
 - 寫出計畫草稿與待確認問題 1–9。檢視時發現：「閱讀」的「最多」有與字體大小相同的輸入問題；縮圖模式的搜尋原訂在第四階段 M16 之後，與第四階段的階段驗收的時間要確認（待確認問題 9）
 - 下一步：等負責人回答待確認問題，畫面定案後開始實作
 - 負責人：待確認問題 1–3、5–9 照建議；4（toast）不做得太複雜，固定寬度下文字少時右邊很空，左邊的邊線加粗，強調文字由左往右（`dev-notes/tmp/004.jpg`）。畫面定案：project_plan 更新為 v2.66（7.3 的字體大小、外觀的控制項與 toast、全螢幕的游標、閱讀模式的雙擊、錯誤佔位畫面），roadmap 加上 M16 的範圍與驗收重點，縮圖模式的搜尋排為 M16.5（第四階段的階段驗收之後）
+- 完成工作項目 1（字體大小的輸入）、2（錯誤畫面）、3（字體大時的控制項，M6-R4）、4（toast 的邊線，M12-R3）、5（全螢幕的游標、閱讀模式的雙擊）、6（全域快速鍵的測試，沒有發現問題）。每一項先寫測試；以截圖確認（字體 8、16、24、32 點，深色與淺色）
+- 遇到的問題：QComboBox 是它的文字欄的焦點代理，點一下的 FocusIn 給下拉選單，不經過文字欄的事件過濾器；`QStyle::SubControl` 的值在不同的控制項之間重複（`SC_ComboBoxEditField` 就是 `SC_SpinBoxDown`），判斷時要連控制項一起看；有樣式表時 `QApplication::style()` 是樣式表的樣式，測試改看行為；Bash 的 heredoc 把 `\n` 變成換行（寫含反斜線的腳本用 Write）
+- 停在：工作項目 7（模式切換的量測）之前
 
 ## 驗收紀錄
 
