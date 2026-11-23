@@ -3,11 +3,14 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QImage>
+#include <QMenu>
 #include <QPainter>
 #include <QScopeGuard>
+#include <QSpinBox>
 #include <QStyleFactory>
 #include <QStyleOption>
 #include <QTest>
+#include <QToolButton>
 
 #include <memory>
 
@@ -70,6 +73,9 @@ private slots:
     void menuCheckMark_largerFont_drawnLarger();
     void arrows_largerFont_drawnLarger();
     void applyTheme_largerFontSize_menusMakeRoomForTheCheckMarks();
+    void sizeFromContents_largerFont_comboBoxKeepsTheRoomForItsText();
+    void applyTheme_largerFontSize_toolButtonMenuArrowGrows();
+    void spinBox_largerFontPressed_theButtonShowsIt();
 
 private:
     std::unique_ptr<QStyle> fusion_;
@@ -202,6 +208,89 @@ void TestInterfaceStyle::applyTheme_largerFontSize_menusMakeRoomForTheCheckMarks
     box.ensurePolished();  // the style sheet's font
     QVERIFY(QApplication::style()->pixelMetric(QStyle::PM_IndicatorWidth, nullptr, &box) >=
             2 * fusion_->pixelMetric(QStyle::PM_IndicatorWidth, nullptr, &box));
+}
+
+void TestInterfaceStyle::sizeFromContents_largerFont_comboBoxKeepsTheRoomForItsText()
+{
+    // M16 code review: the arrow wider and the text as much narrower, a box
+    // as wide as its size hint cut off its value at 32 points. The box as much
+    // wider: the text has the room Fusion gives it.
+    QComboBox combo;
+    combo.setEditable(true);
+    combo.addItem(QStringLiteral("20000 pixels"));
+    combo.setFont(Larger(3));
+    const auto room = [&combo](QStyle* style) {
+        combo.setStyle(style);
+        QStyleOptionComboBox option;
+        option.initFrom(&combo);
+        option.editable = true;
+        option.frame = true;
+        option.subControls = QStyle::SC_All;
+        option.rect = QRect(QPoint(), combo.sizeHint());
+        return style
+            ->subControlRect(QStyle::CC_ComboBox, &option, QStyle::SC_ComboBoxEditField, &combo)
+            .width();
+    };
+    const int fusion = room(fusion_.get());
+    QCOMPARE(room(style_.get()), fusion);
+}
+
+void TestInterfaceStyle::applyTheme_largerFontSize_toolButtonMenuArrowGrows()
+{
+    // The arrow of a tool button with a menu (the toolbar's display mode):
+    // the style sheet places it, at the system's size (M16 code review).
+    ApplyTheme(ThemePreference::Dark);
+    const auto restore = qScopeGuard([] { ApplyFontSize(0); });
+    QMenu menu;
+    const auto arrow = [&menu] {
+        QToolButton button;
+        button.setMenu(&menu);
+        button.setPopupMode(QToolButton::InstantPopup);
+        button.ensurePolished();
+        button.resize(button.sizeHint());
+        return Painted(button.grab().toImage());
+    };
+    const QRect small = arrow();
+    QVERIFY(!small.isEmpty());
+    ApplyFontSize(qRound(QApplication::font().pointSizeF()) * 3);
+    const QRect large = arrow();
+    QVERIFY2(large.width() >= small.width() * 2,
+             qPrintable(QStringLiteral("%1, %2").arg(small.width()).arg(large.width())));
+}
+
+void TestInterfaceStyle::spinBox_largerFontPressed_theButtonShowsIt()
+{
+    // With a larger font, Fusion's buttons are not drawn (the larger arrows
+    // are): pressed, the button shows it as well (M16 code review).
+    QSpinBox spin;
+    spin.setFont(Larger(3));
+    QStyleOptionSpinBox option;
+    option.initFrom(&spin);
+    option.rect = QRect(0, 0, 300, 90);
+    option.subControls = QStyle::SC_All;
+    option.buttonSymbols = QAbstractSpinBox::UpDownArrows;
+    option.stepEnabled = QAbstractSpinBox::StepUpEnabled | QAbstractSpinBox::StepDownEnabled;
+    const auto drawn = [&](bool pressed) {
+        QStyleOptionSpinBox state(option);
+        if (pressed) {
+            state.activeSubControls = QStyle::SC_SpinBoxUp;
+            state.state |= QStyle::State_Sunken;
+        }
+        QImage image(option.rect.size(), QImage::Format_ARGB32_Premultiplied);
+        image.fill(Qt::transparent);
+        QPainter painter(&image);
+        style_->drawComplexControl(QStyle::CC_SpinBox, &state, &painter, &spin);
+        painter.end();
+        return image;
+    };
+    const QImage normal = drawn(false);
+    const QImage pressed = drawn(true);
+    const QRect up =
+        style_->subControlRect(QStyle::CC_SpinBox, &option, QStyle::SC_SpinBoxUp, &spin);
+    const QRect down =
+        style_->subControlRect(QStyle::CC_SpinBox, &option, QStyle::SC_SpinBoxDown, &spin);
+    QVERIFY(normal.copy(up) != pressed.copy(up));
+    QCOMPARE(normal.copy(down), pressed.copy(down));  // the other as it was
 }
 
 }  // namespace tsuzuku

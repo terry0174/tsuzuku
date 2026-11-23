@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace tsuzuku {
 
@@ -178,6 +179,25 @@ QRect InterfaceStyle::subControlRect(ComplexControl control, const QStyleOptionC
     return Widened(fusion, width, option->direction);
 }
 
+QSize InterfaceStyle::sizeFromContents(ContentsType type, const QStyleOption* option,
+                                       const QSize& size, const QWidget* widget) const
+{
+    QSize fusion = QProxyStyle::sizeFromContents(type, option, size, widget);
+    // A list's arrow wider (subControlRect()): the list as much wider, its
+    // text with the room Fusion gives it (M16 code review: a value was cut).
+    const qreal scale = Scale(widget);
+    if (type == CT_ComboBox && scale > 1.0) {
+        if (const auto* combo = qstyleoption_cast<const QStyleOptionComboBox*>(option)) {
+            QStyleOptionComboBox sized(*combo);
+            sized.rect = QRect(QPoint(), fusion);
+            const int arrow =
+                QProxyStyle::subControlRect(CC_ComboBox, &sized, SC_ComboBoxArrow, widget).width();
+            fusion.rwidth() += std::max(0, int(std::lround(arrow * scale)) - arrow);
+        }
+    }
+    return fusion;
+}
+
 void InterfaceStyle::drawPrimitive(PrimitiveElement element, const QStyleOption* option,
                                    QPainter* painter, const QWidget* widget) const
 {
@@ -257,6 +277,15 @@ void InterfaceStyle::drawComplexControl(ComplexControl control, const QStyleOpti
             painter->setPen(option->palette.color(QPalette::Mid));
             const int x = option->direction == Qt::RightToLeft ? up.right() : up.left();
             painter->drawLine(x, up.top() + 2, x, down.bottom() - 2);
+            // Pressed, a button shows it, as Fusion's (M16 code review).
+            QColor shade = ButtonText(option);
+            shade.setAlphaF(0.15f);
+            for (const auto& [button, rect] :
+                 {std::pair{SC_SpinBoxUp, up}, std::pair{SC_SpinBoxDown, down}}) {
+                if ((spin->activeSubControls & button) && (spin->state & State_Sunken)) {
+                    painter->fillRect(rect.adjusted(1, 1, -1, -1), shade);
+                }
+            }
             painter->restore();
             QStyleOption arrow(*option);
             const auto step = [&arrow, spin](QAbstractSpinBox::StepEnabledFlag flag) {

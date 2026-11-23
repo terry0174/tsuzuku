@@ -131,6 +131,7 @@ private slots:
     void groups_eachTab_theSettingsOfTable1InOrder();
     void checkBoxes_eachTab_inARowWithALabel();
     void dependents_eachTab_indentedUnderWhatTheyBelongTo();
+    void dependents_largerFont_indentedAsFarAsTheCheckBoxText();
     void notes_eachTab_rightUnderTheirSettingWithoutRoomLeft();
     void labels_ofEachRow_levelWithTheirControl();
     void spacing_largerFont_growsWithIt();
@@ -747,6 +748,28 @@ void TestSettingsDialog::dependents_eachTab_indentedUnderWhatTheyBelongTo()
     QTRY_VERIFY(left("confirmTrashCheck") > left("deleteMethodCombo"));
     ShowOnTab(dialog, QStringLiteral("&Thumbnails"));
     QTRY_VERIFY(left("filenameFontSizeRow") > left("showFilenamesCheck"));
+}
+
+void TestSettingsDialog::dependents_largerFont_indentedAsFarAsTheCheckBoxText()
+{
+    // M16 code review: the check box grows with the font (InterfaceStyle);
+    // the indent was worked out in the system's font when the dialog was
+    // made, short of the larger check box's text.
+    ApplyTheme(ThemePreference::Dark);  // the program's style
+    ApplyFontSize(24);
+    const auto restore = qScopeGuard([] { ApplyFontSize(0); });
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+    ShowOnTab(dialog, QStringLiteral("&Preview"));
+    auto* double_page = Find<QCheckBox>(dialog, "doublePageCheck");
+    const QStyle* style = double_page->style();
+    const int text = style->pixelMetric(QStyle::PM_IndicatorWidth, nullptr, double_page) +
+                     style->pixelMetric(QStyle::PM_CheckBoxLabelSpacing, nullptr, double_page);
+    QVERIFY2(text > 30, qPrintable(QString::number(text)));  // larger than the system's
+    const auto left = [&dialog](const char* name) {
+        return Find<QWidget>(dialog, name)->mapTo(&dialog, QPoint()).x();
+    };
+    QTRY_COMPARE(left("firstPageSingleCheck") - left("doublePageCheck"), text);
+    QCOMPARE(left("widePageSingleCheck"), left("firstPageSingleCheck"));
 }
 
 void TestSettingsDialog::notes_eachTab_rightUnderTheirSettingWithoutRoomLeft()

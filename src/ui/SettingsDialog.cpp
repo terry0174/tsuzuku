@@ -627,19 +627,42 @@ QWidget* Stack(std::initializer_list<QWidget*> widgets)
 }
 
 // Indented as far as a check box's text (M15): what belongs to the setting
-// above it, only of use with that setting on.
+// above it, only of use with that setting on. Again in the interface's font,
+// which the style sheet gives after the dialog is made: the check box grows
+// with it (M16, InterfaceStyle; code review).
+class IndentHolder : public QWidget {
+public:
+    explicit IndentHolder(QWidget* widget)
+    {
+        auto* layout = new QHBoxLayout(this);
+        layout->addWidget(widget);
+        setFocusProxy(widget);
+        SetIndent();
+    }
+
+protected:
+    void changeEvent(QEvent* event) override
+    {
+        QWidget::changeEvent(event);
+        if (event->type() == QEvent::FontChange || event->type() == QEvent::StyleChange) {
+            SetIndent();
+        }
+    }
+
+private:
+    void SetIndent()
+    {
+        const QStyle* style = this->style();
+        layout()->setContentsMargins(
+            style->pixelMetric(QStyle::PM_IndicatorWidth, nullptr, this) +
+                style->pixelMetric(QStyle::PM_CheckBoxLabelSpacing, nullptr, this),
+            0, 0, 0);
+    }
+};
+
 QWidget* Indented(QWidget* widget)
 {
-    auto* holder = new QWidget;
-    auto* layout = new QHBoxLayout(holder);
-    const QStyle* style = widget->style();
-    layout->setContentsMargins(
-        style->pixelMetric(QStyle::PM_IndicatorWidth, nullptr, widget) +
-            style->pixelMetric(QStyle::PM_CheckBoxLabelSpacing, nullptr, widget),
-        0, 0, 0);
-    layout->addWidget(widget);
-    holder->setFocusProxy(widget);
-    return holder;
+    return new IndentHolder(widget);
 }
 
 // The control bars' check boxes, on the preview's and the reading's tabs:

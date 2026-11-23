@@ -55,6 +55,16 @@ QString FontRules(int point_size)
                      .arg(qRound(4 * scale))
                      .arg(qRound(20 * scale))
                      .arg(qRound(28 * scale));
+        // So does the arrow of a tool button with a menu (the toolbar's
+        // display mode): the theme places it, at the size of the system's
+        // font (QStyle::PM_MenuButtonIndicator, 12), with the room it leaves
+        // it (M16 code review).
+        rules += QStringLiteral(
+                     "QToolButton[popupMode=\"2\"] { padding-right: %1px; } "
+                     "QToolButton[popupMode=\"2\"]::menu-indicator "
+                     "{ width: %2px; height: %2px; }")
+                     .arg(qRound(16 * scale))
+                     .arg(qRound(12 * scale));
     }
     return rules;
 }
