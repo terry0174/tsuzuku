@@ -158,6 +158,7 @@ private slots:
     void locationField_whileTyping_theAutoHiddenBarsStay();
     void locationField_sideButtonsOverIt_keysStayWithTheView();
     void locationField_fileDroppedOnIt_opensAsAnywhere();
+    void locationField_clickedWhileTypingTheScale_hasTheKeys();
     void settingsAction_isInTheFileMenuWithCtrlComma();
     void applySettings_fontSize_appliesToTheWholeInterface();
     void settingsDialog_fontSize_appliesWhenItCloses();
@@ -1383,6 +1384,29 @@ void TestMainWindow::locationField_whileTyping_theAutoHiddenBarsStay()
     QCOMPARE(location->text(), QStringLiteral("abc"));
     QTest::keyClick(location, Qt::Key_Escape);
     QTRY_VERIFY(!ToolBar(window)->isVisible());
+}
+
+void TestMainWindow::locationField_clickedWhileTypingTheScale_hasTheKeys()
+{
+    // Typing the scale in the status bar (M14), a click into the location
+    // field ends that, nothing applied, and the field has the keys: they do
+    // not go back to the page.
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterPreviewIn(window, album, 0);
+    const double scale = Preview(window)->GetGeometry().GetScale();
+    auto* input = window.findChild<QLineEdit*>(QStringLiteral("zoomInput"));
+    QTest::mouseClick(window.findChild<QLabel*>(QStringLiteral("zoomLabel")), Qt::LeftButton);
+    QVERIFY(input->hasFocus());
+    QTest::keyClicks(input, QStringLiteral("150"));
+    auto* location = window.findChild<QLineEdit*>(QStringLiteral("locationEdit"));
+    QTest::mouseClick(location, Qt::LeftButton);
+    QVERIFY(!input->isVisible());
+    QCOMPARE(Preview(window)->GetGeometry().GetScale(), scale);
+    QVERIFY(location->hasFocus());
+    QCOMPARE(location->selectedText(), location->text());
 }
 
 void TestMainWindow::locationField_sideButtonsOverIt_keysStayWithTheView()

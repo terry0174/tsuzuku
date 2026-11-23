@@ -1744,6 +1744,9 @@ void MainWindow::EndZoomInput(bool apply)
         return;
     }
     zoom_input_active_ = false;  // first: hiding the field takes its focus
+    // Ended by a click into the location field: the keys stay there, to
+    // type a path (M14-10); else back to the page.
+    const bool to_location = QApplication::focusWidget() == location_;
     const QString text = zoom_input_->text();
     zoom_input_->hide();
     zoom_->show();
@@ -1754,10 +1757,12 @@ void MainWindow::EndZoomInput(bool apply)
             preview_->ChooseCustomScale(text.toInt());
         }
     }
-    if (IsReadingMode()) {
-        reading_->setFocus();
-    } else if (IsPreviewMode()) {
-        preview_->setFocus();
+    if (!to_location) {
+        if (IsReadingMode()) {
+            reading_->setFocus();
+        } else if (IsPreviewMode()) {
+            preview_->setFocus();
+        }
     }
     if (bottom_bar_.floating) {
         bottom_bar_.hide_timer.start();  // waits while the mouse is there

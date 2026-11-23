@@ -368,7 +368,7 @@ private:
     void StartZoomInput();
     // Enter (apply): the custom scale typed, or the page width, clamped to
     // its range; Esc, or the focus elsewhere: nothing. The keys back to the
-    // pages.
+    // pages, unless a click into the location field took them (M14-10).
     void EndZoomInput(bool apply);
     // Shows the bars and labels of the mode shown, hides the other mode's.
     void UpdateModeWidgets();
