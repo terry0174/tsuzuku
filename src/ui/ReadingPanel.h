@@ -13,6 +13,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <utility>
 
 #include "core/AtLastPage.h"
 #include "core/Interpolation.h"
@@ -480,8 +481,12 @@ private:
     // Over the pages that failed in view; those not needed now hidden, to be
     // used again (not deleted while the mouse may be held on one).
     QHash<int, PageErrorView*> error_views_;
-    // Never shown: measures the errors' heights (GetErrorBlocks()).
+    // Never shown: measures the errors' heights (GetErrorBlocks()), each
+    // once for a width (in logical pixels; code review: the layout is
+    // updated as each page arrives). Forgotten when the font, the screen or
+    // the listing changes.
     PageErrorView* measure_ = nullptr;
+    mutable QHash<std::pair<VfsPath, int>, int> error_heights_;
     QList<PageErrorView*> spare_error_views_;
     QSet<VfsPath> reported_;  // the pages that failed at this location, reported once
     int width_percent_ = 100;

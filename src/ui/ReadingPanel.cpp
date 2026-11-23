@@ -635,6 +635,7 @@ void ReadingPanel::KeepPagePlace(bool keep)
 void ReadingPanel::Reload()
 {
     reported_.clear();
+    error_heights_.clear();
     loader_.Cancel();
     cache_->Clear();
     loaded_.clear();
@@ -843,6 +844,7 @@ void ReadingPanel::resizeEvent(QResizeEvent* event)
 bool ReadingPanel::event(QEvent* event)
 {
     if (event->type() == QEvent::DevicePixelRatioChange) {
+        error_heights_.clear();
         UpdateLayoutOptions();  // as PreviewPanel does (code review)
         UpdateView();
     }
@@ -853,6 +855,7 @@ void ReadingPanel::changeEvent(QEvent* event)
 {
     QAbstractScrollArea::changeEvent(event);
     if (event->type() == QEvent::FontChange) {
+        error_heights_.clear();
         UpdateLayoutOptions();
         UpdateView();
     }
@@ -907,7 +910,8 @@ void ReadingPanel::OnItemsReady()
     const int jumped = IsAtJump() ? jumped_ : -1;
     const VfsPath jumped_path = jumped >= 0 ? pages_.at(jumped).path : VfsPath();
     pages_ = navigator_.GetImages();
-    loaded_.clear();  // their places may have changed
+    error_heights_.clear();  // the files may be others
+    loaded_.clear();         // their places may have changed
     asked_.clear();
     bands_.clear();
     UpdateErrorViews();
@@ -1627,12 +1631,17 @@ QHash<int, qint64> ReadingPanel::GetErrorBlocks() const
         if (page == nullptr || !page->error) {
             continue;
         }
-        measure_->SetError(*page->error);
-        int height = measure_->heightForWidth(width);
-        if (height < 0) {
-            height = measure_->sizeHint().height();
+        const auto key = std::make_pair(page->error->path, width);
+        auto height = error_heights_.constFind(key);
+        if (height == error_heights_.cend()) {
+            measure_->SetError(*page->error);
+            int measured = measure_->heightForWidth(width);
+            if (measured < 0) {
+                measured = measure_->sizeHint().height();
+            }
+            height = error_heights_.insert(key, measured);
         }
-        blocks.insert(index, std::llround((height + 2 * line) * ratio));
+        blocks.insert(index, std::llround((*height + 2 * line) * ratio));
     }
     return blocks;
 }
