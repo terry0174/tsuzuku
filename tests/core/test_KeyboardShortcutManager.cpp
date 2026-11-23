@@ -34,7 +34,8 @@ private slots:
     void loadFromSettings_invalidSequence_keepsDefault();
     void loadFromSettings_unknownNames_areReported();
     void loadFromSettings_wrongTypes_areReported();
-    void loadFromSettings_conflict_keepsDefault();
+    void loadFromSettings_conflictWithADefault_keepsTheUsersAndTheDefaultGoes();
+    void loadFromSettings_conflictBetweenChanges_oneKeepsItsDefault();
     void loadFromSettings_swap_isApplied();
     void resetContext_andResetToDefaults_restoreDefaults();
     void saveToSettings_defaults_isEmpty();
@@ -390,17 +391,50 @@ void TestKeyboardShortcutManager::loadFromSettings_wrongTypes_areReported()
     QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::GoUp), Keys("Backspace"));
 }
 
-void TestKeyboardShortcutManager::loadFromSettings_conflict_keepsDefault()
+void TestKeyboardShortcutManager::
+    loadFromSettings_conflictWithADefault_keepsTheUsersAndTheDefaultGoes()
 {
-    // F5 would work as both "refresh" (global) and "next image" (preview).
+    // A key the user chose that an action not changed has by default (a
+    // newer version gave it to that action, or the file was edited): the
+    // user's stays, that action has none and keeps having none (M15, 待處理
+    // 清單 M9.5-R3; the user's went back to its default before). F5 would
+    // work as both "refresh" (global) and "next image" (preview).
     KeyboardShortcutManager manager;
-    const QStringList warnings =
+    QStringList warnings =
         manager.LoadFromSettings(Json(R"({"preview_mode": {"next_image": "F5"}})"));
     QCOMPARE(warnings.size(), 1);
-    QVERIFY2(warnings[0].contains(QStringLiteral("keyboard_shortcuts.preview_mode.next_image")),
+    QVERIFY2(warnings[0].contains(QStringLiteral("keyboard_shortcuts.global.refresh")) &&
+                 warnings[0].contains(QStringLiteral("keyboard_shortcuts.preview_mode.next_image")),
              qPrintable(warnings[0]));
+    QCOMPARE(manager.GetShortcut(KeyContext::PreviewMode, KeyAction::NextImage), Keys("F5"));
+    QVERIFY(manager.GetShortcut(KeyContext::Global, KeyAction::Refresh).isEmpty());
+    QCOMPARE(manager.SaveToSettings().value(QStringLiteral("global")).toObject(),
+             Json(R"({"refresh": ""})"));
+
+    // C, the preview mode's "cover alone", for a global action.
+    warnings = manager.LoadFromSettings(Json(R"({"global": {"refresh": "C"}})"));
+    QCOMPARE(warnings.size(), 1);
+    QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::Refresh), Keys("C"));
+    QVERIFY(
+        manager.GetShortcut(KeyContext::PreviewMode, KeyAction::ToggleFirstPageSingle).isEmpty());
     QCOMPARE(manager.GetShortcut(KeyContext::PreviewMode, KeyAction::NextImage), Keys("Right"));
-    QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::Refresh), Keys("F5"));
+}
+
+void TestKeyboardShortcutManager::loadFromSettings_conflictBetweenChanges_oneKeepsItsDefault()
+{
+    // Two changes with the same key (the file edited by hand): one of them
+    // goes back to its default, as before.
+    KeyboardShortcutManager manager;
+    const QStringList warnings =
+        manager.LoadFromSettings(Json(R"({"global": {"go_up": "F9", "refresh": "F9"}})"));
+    QCOMPARE(warnings.size(), 1);
+    const bool up_kept = manager.GetShortcut(KeyContext::Global, KeyAction::GoUp) == Keys("F9");
+    const bool refresh_kept =
+        manager.GetShortcut(KeyContext::Global, KeyAction::Refresh) == Keys("F9");
+    QVERIFY(up_kept != refresh_kept);
+    QCOMPARE(
+        manager.GetShortcut(KeyContext::Global, up_kept ? KeyAction::Refresh : KeyAction::GoUp),
+        up_kept ? Keys("F5") : Keys("Backspace"));
 }
 
 void TestKeyboardShortcutManager::loadFromSettings_swap_isApplied()

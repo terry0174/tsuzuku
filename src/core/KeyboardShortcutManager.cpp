@@ -3,6 +3,9 @@
 #include <QAction>
 #include <QJsonValue>
 
+#include <algorithm>
+#include <utility>
+
 namespace tsuzuku {
 
 namespace {
@@ -220,8 +223,11 @@ QStringList KeyboardShortcutManager::LoadFromSettings(const QJsonObject& shortcu
         }
     }
 
-    // Changes that conflict go back to their defaults, until none conflict:
-    // checked together, so that swapping two shortcuts works.
+    // Changes that conflict with the defaults of actions not changed (a key a
+    // newer version gave to an action, or the file edited): the user's stay,
+    // those actions have none (M15, 待處理清單 M9.5-R3). Changes that
+    // conflict with each other go back to their defaults, until none
+    // conflict: checked together, so that swapping two shortcuts works.
     for (bool reverted = true; reverted;) {
         reverted = false;
         for (qsizetype i = 0; i < changed.size(); ++i) {
@@ -230,6 +236,19 @@ QStringList KeyboardShortcutManager::LoadFromSettings(const QJsonObject& shortcu
             const QList<ShortcutConflict> conflicts =
                 FindConflicts(result, context, sequence, action);
             if (conflicts.isEmpty()) {
+                continue;
+            }
+            const bool with_changes = std::any_of(
+                conflicts.cbegin(), conflicts.cend(), [&changed](const ShortcutConflict& conflict) {
+                    return changed.contains(std::pair{conflict.context, conflict.action});
+                });
+            if (!with_changes) {
+                for (const ShortcutConflict& conflict : conflicts) {
+                    warnings << QStringLiteral("%1: its default \"%2\" is taken by %3; no shortcut")
+                                    .arg(SettingPath(conflict.context, conflict.action),
+                                         ToText(sequence), SettingPath(context, action));
+                    result[conflict.context][conflict.action] = QKeySequence();
+                }
                 continue;
             }
             warnings << QStringLiteral("%1: \"%2\" is already used by %3; using the default")
