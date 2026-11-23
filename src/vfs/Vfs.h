@@ -61,7 +61,7 @@ public:
     // Copy as path) and, when relative, from base: the folder shown (inside
     // an archive too); from the current folder while none is. On Windows a
     // drive alone (D:) is its root, as in File Explorer, not its current
-    // folder as in a command prompt.
+    // folder as in a command prompt; \漫畫 is on the drive of base.
     std::optional<VfsPath> ParseTyped(const QString& text, const VfsPath& base) const;
 
     // One level up: see VfsPath::GetParent().

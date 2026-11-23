@@ -52,6 +52,7 @@ private slots:
     void parseTyped_blank_returnsNothing();
 #ifdef Q_OS_WIN
     void parseTyped_driveAlone_isItsRoot();
+    void parseTyped_fromTheRoot_onTheDriveShown();
 #endif
     void isSameLocation_caseDiffers_dependsOnPlatform();
     void read_file_returnsTheBackendsBytes();
@@ -375,6 +376,18 @@ void TestVfs::parseTyped_driveAlone_isItsRoot()
     QCOMPARE(vfs.ParseTyped(QStringLiteral("Q:漫畫"), shown), vfs.Parse(QStringLiteral("Q:/漫畫")));
     QCOMPARE(vfs.ParseTyped(QStringLiteral("Q:\\漫畫"), shown),
              vfs.Parse(QStringLiteral("Q:/漫畫")));
+}
+
+void TestVfs::parseTyped_fromTheRoot_onTheDriveShown()
+{
+    // \漫畫 is from the root of the drive of the folder shown, not of the
+    // drive the program runs on (code review); \\server\share is a network
+    // path.
+    const Vfs vfs(*backend_);
+    const VfsPath shown = Host(QStringLiteral("Q:/漫畫/作品A"));
+    QCOMPARE(vfs.ParseTyped(QStringLiteral("\\其他"), shown), vfs.Parse(QStringLiteral("Q:/其他")));
+    QCOMPARE(vfs.ParseTyped(QStringLiteral("\\\\server\\share\\漫畫"), shown),
+             vfs.Parse(QStringLiteral("//server/share/漫畫")));
 }
 #endif
 

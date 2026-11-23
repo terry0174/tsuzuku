@@ -134,10 +134,14 @@ std::optional<VfsPath> Vfs::ParseTyped(const QString& text, const VfsPath& base)
     }
     path = QDir::fromNativeSeparators(path);
 #ifdef Q_OS_WIN
-    // D: and D:漫畫: from the root of the drive.
+    // D: and D:漫畫: from the root of the drive. \漫畫: from the root of
+    // the drive shown (not \\server\share, a network path).
     if (path.size() >= 2 && path.at(1) == u':' && path.at(0).unicode() < 0x80 &&
         path.at(0).isLetter() && (path.size() == 2 || path.at(2) != u'/')) {
         path.insert(2, u'/');
+    } else if (path.startsWith(u'/') && !path.startsWith(QStringLiteral("//")) &&
+               base.host.size() >= 2 && base.host.at(1) == u':') {
+        path.prepend(base.host.left(2));
     }
 #endif
     if (QDir::isRelativePath(path) && !base.host.isEmpty()) {
