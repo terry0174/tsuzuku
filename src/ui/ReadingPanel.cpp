@@ -216,6 +216,7 @@ void ReadingPanel::Clear()
     loading_delay_.stop();
     EndLoadingNotice();
     next_folder_.reset();
+    previous_folder_.reset();
     loader_.Cancel();
     scanner_.Stop();
     loaded_.clear();
@@ -872,6 +873,7 @@ void ReadingPanel::OnLocationChanged()
     UpdateErrorViews();
     reported_.clear();  // the errors of the location left are cleared too
     next_folder_.reset();
+    previous_folder_.reset();
     jumped_ = -1;
     loader_.Cancel();
     scanner_.Stop();
@@ -995,9 +997,15 @@ void ReadingPanel::OnBandScaled(int page, int band, QSize size, const QImage& im
 
 void ReadingPanel::OnSiblingFound(int step, const SiblingResult& result)
 {
-    if (step > 0 && active_ && at_last_page_ == AtLastPage::NextFolder) {
+    if (!active_ || at_last_page_ != AtLastPage::NextFolder) {
+        return;
+    }
+    if (step > 0) {
         next_folder_ = result;
         viewport()->update();
+        navigator_.FindSibling(-1);  // then the one before (one search at a time)
+    } else {
+        previous_folder_ = result;
     }
 }
 
@@ -1069,9 +1077,14 @@ void ReadingPanel::GoToFolder(int step)
 
 void ReadingPanel::TellToRest(int direction)
 {
+    if (opening_folder_) {
+        return;  // going to a folder already
+    }
     QString text;
     if (direction < 0) {
-        if (at_last_page_ == AtLastPage::NextFolder) {
+        // None before (known): nothing to go to.
+        if (at_last_page_ == AtLastPage::NextFolder &&
+            (!previous_folder_ || previous_folder_->folder)) {
             text = tr("Pause, then scroll up again to go to the previous folder");
         }
     } else {
@@ -1098,6 +1111,7 @@ void ReadingPanel::TellToRest(int direction)
 void ReadingPanel::LookUpNextFolder()
 {
     next_folder_.reset();
+    previous_folder_.reset();
     if (active_ && at_last_page_ == AtLastPage::NextFolder) {
         navigator_.FindSibling(1);
     }

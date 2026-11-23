@@ -430,8 +430,11 @@ private:
     AtLastPage at_last_page_ = AtLastPage::NextFolder;
     QString next_folder_key_;
     std::optional<SiblingResult> next_folder_;  // beside the location, once found
-    bool opening_folder_ = false;               // a folder gone to: at its first page once listed
-    QTimer loading_delay_;                      // "Loading…" when finding it takes long
+    // Before it, looked up after next_folder_: whether scrolling up goes
+    // anywhere (TellToRest(), code review).
+    std::optional<SiblingResult> previous_folder_;
+    bool opening_folder_ = false;  // a folder gone to: at its first page once listed
+    QTimer loading_delay_;         // "Loading…" when finding it takes long
     bool loading_shown_ = false;
     bool loading_ = false;             // IsLoading() as last checked
     std::optional<QRect> kept_place_;  // KeepPagePlace(), in the window's coordinates

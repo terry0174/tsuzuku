@@ -168,6 +168,7 @@ private slots:
     void goingOnPastTheEnd_firstPage_backToIt();
     void goingOnPastTheEnd_stay_staysThere();
     void goingOnPastTheEnd_notRested_saysToPauseFirst();
+    void goingOnBeforeTheStart_noFolderBefore_nothingToSay();
     void goingOnBeforeTheStart_previousFolderAtItsFirstPage();
     void nextFolder_noneBeside_toldWhy();
     void shortcuts_keysOfTheReadingMode_scrollAndTurn();
@@ -1423,6 +1424,35 @@ void TestReadingPanel::goingOnPastTheEnd_notRested_saysToPauseFirst()
     const qsizetype before = notices.count();
     panel->ScrollDown();
     QCOMPARE(notices.count(), before);
+}
+
+void TestReadingPanel::goingOnBeforeTheStart_noFolderBefore_nothingToSay()
+{
+    // The only folder of its parent: nothing before it. Held back at the top,
+    // nothing to tell once that is known (code review); looked up after the
+    // next one.
+    backend_->AddFolder(QStringLiteral("E:/"), {{QStringLiteral("only"), NodeKind::Folder}});
+    const QString only = QStringLiteral("E:/only");
+    backend_->AddFolder(only, {{PageName(0)}, {PageName(1)}, {PageName(2)}});
+    for (int i = 0; i < 3; ++i) {
+        backend_->AddFile(JoinPath(only, PageName(i)), Png(QSize(200, 300), PageColour(i)));
+    }
+    QVERIFY(NavigateAndWait(only));
+    const auto panel = MakePanel(QSize(100, 120));
+    QVERIFY(panel);
+    panel->SetSmoothScrolling(false);
+    QSignalSpy found(navigator_.get(), &ContentNavigator::SiblingFound);
+    panel->ShowPage(VfsPath{JoinPath(only, PageName(0)), QString()});
+    QTRY_VERIFY_WITH_TIMEOUT(
+        std::any_of(found.cbegin(), found.cend(),
+                    [](const QList<QVariant>& found_one) { return found_one.at(0).toInt() < 0; }),
+        kTimeoutMs);
+    QSignalSpy notices(panel.get(), &ReadingPanel::NoticeShown);
+    panel->SetScroll(10);
+    panel->SetScroll(0);  // just arrived at the top: not resting
+    panel->ScrollUp();
+    QVERIFY(!navigator_->IsFindingFolder());
+    QCOMPARE(notices.count(), 0);
 }
 
 void TestReadingPanel::goingOnBeforeTheStart_previousFolderAtItsFirstPage()
