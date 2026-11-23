@@ -67,7 +67,8 @@
 - **原始大小**：每一頁照圖片本身的像素顯示（同預覽模式的原始大小：圖片的一個像素對應螢幕的一個實體像素），寬度各自不同、各自置中
 - 工具列的下拉與「檢視 → 頁面寬度」：原始大小、200%、150%、100%（符合視窗寬度）、90%～50%，勾選目前的；放大、縮小、輸入寬度…
 - Ctrl+=、Ctrl+-、Ctrl+滾輪：100% 以下每次 10%，100% 以上依預覽模式的縮放級距（125%、150%、200%、300%、400%）；Ctrl+0 回到 100%。原始大小時按這幾個鍵改回百分比，從目前的頁在畫面上的寬度起算
-- 頁面比視窗寬時可以左右捲動（見「捲動」），一開始置中；改變寬度、切換方式時畫面中央的那一點不動
+- 頁面比視窗寬時可以左右捲動（見「捲動」），一開始置中；改變寬度、切換方式時，畫面頂端的內容不動（同 100% 以下），左右以畫面中央為準（實作時的決定 14）
+- Ctrl+1 也是原始大小（同預覽模式）；原始大小時直接輸入寬度，從目前的頁在畫面上的寬度起算
 - 像素的上限只在設定中（例如在 4K 螢幕上最寬 1600 像素）；原始大小時不適用
 - 也可以直接輸入百分比（見「直接輸入比例」）
 - 原本待確認問題 3 的建議是「改了之後換資料夾仍保留，結束程式時不保存」，第 10 題選 A 之後改為存成設定（待確認問題 13）。原本頁面寬度是視窗寬度、視窗寬度 × 百分比（20%～100%）、像素的上限三者中最小的；M14 驗收時負責人提出要支援原始大小、放大可以超過視窗（M14-01），改為上面的做法
@@ -412,7 +413,7 @@ M13 的圖 5 加上第 5 項，其餘不變：
 | 2 | 用滾輪、↓ ↑、Space、Shift+Space、PageDown、PageUp 捲動 | 平順地捲動；頁與頁之間看不出接縫（色帶與斜線接得起來）；頁碼、檔名、頁面滑桿跟著畫面中央的那一頁改變 | |
 | 3 | 按 →、←；按 End、Home | → 下一頁的頂端對齊畫面的頂端；← 這一頁的頂端，已經在頂端時是上一頁的；End 最後一頁的底部；Home 第一頁的頂端 | |
 | 4 | 在頁面上按住滑鼠上下拖曳，放開 | 游標是手形（拖曳時是握著的手）；頁面跟著滑鼠移動，放開就停 | |
-| 5 | 工具列的頁面寬度選 70%；Ctrl+=、Ctrl+-、Ctrl+滾輪；Ctrl+0；點狀態列的「寬度 100%」，輸入 65，Enter；結束程式再開啟；（M14-01）Ctrl+= 放大到 200%，拖曳、Shift+滾輪左右捲動；按 M；在 `第02話` 捲過 2-2～2-4；再按 M | 頁面變窄、置中，兩側是背景，畫面上的內容不跳動；100% 以下每次 10%、以上 125%、150%、200%、300%、400%（20%～400%），Ctrl+0 回到 100%；狀態列那一格變成輸入框，檔名的位置說明範圍與按鍵，Enter 後 65%；重新開啟仍是 65%。超過 100% 時頁面比視窗寬，一開始置中，可以左右捲動；M 切換為原始大小：每一頁照圖片的像素（600、400 寬的頁比較窄，1200 寬的比較寬），狀態列「原始大小」；再按 M 回到百分比 | |
+| 5 | 工具列的頁面寬度選 70%；Ctrl+=、Ctrl+-、Ctrl+滾輪；Ctrl+0；點狀態列的「寬度 100%」，輸入 65，Enter；結束程式再開啟；（M14-01）Ctrl+= 放大到 200%，拖曳、Shift+滾輪左右捲動；按 M；在 `第02話` 捲過 2-2～2-4；再按 M；Ctrl+1 | 頁面變窄、置中，兩側是背景，畫面上的內容不跳動；100% 以下每次 10%、以上 125%、150%、200%、300%、400%（20%～400%），Ctrl+0 回到 100%；狀態列那一格變成輸入框，檔名的位置說明範圍與按鍵，Enter 後 65%；重新開啟仍是 65%。超過 100% 時頁面比視窗寬，一開始置中，可以左右捲動；M 切換為原始大小：每一頁照圖片的像素（600、400 寬的頁比較窄，1200 寬的比較寬），狀態列「原始大小」；再按 M 回到百分比 | |
 | 6 | 捲到第 7 張 | 在它的位置顯示錯誤畫面（無法顯示這張圖片、原因、檔名、路徑），文字可以選取、複製；區塊只比說明的文字高一些，文字跟著頁面捲動（M14-02）；其他頁照常，可以繼續捲動，在文字以外的地方拖曳也能捲動；狀態列的錯誤數是 1 | |
 | 7 | 按 End，再往下捲到底，停一下，再往下捲（滾輪、↓ 或 Space）；回到 `第01話` 的結尾，快速轉動滾輪到底；以觸控板連續滑到底 | 最後一頁之下是「這是最後一頁」與「下一個：第02話（Ctrl+右鍵，或繼續往下捲動）」；停一下再往下捲，前往 `第02話` 的第一頁頂端，右下角顯示「第02話」；快速轉動滾輪到底、觸控板連續滑到底時停在結尾，不會直接跳到下一話，右下角提示停一下再往下捲動（M14-03） | |
 | 8 | `第02話`：捲過 2-2～2-5；按 F12 | 每一頁寬度相同：600、400 寬的頁放大、1200 寬的縮小；2-5 很長，捲動仍然平順；覆蓋層列出目前的頁、每秒畫面數、畫面中每一頁的來源與時間，2-5 只縮放畫面附近的「分段」 | |
@@ -521,7 +522,7 @@ M13 的圖 5 加上第 5 項，其餘不變：
    - 往上：第一頁的頂端繼續往上捲動，「翻過最後一頁時」是下一個資料夾時，前往上一個資料夾的第一頁頂端（同預覽模式，M7-03）；其他設定時不動、不提示
    - 回到第一頁直接跳過去（不平滑），提示「回到第一頁」；停在最後一頁時不提示（結尾的區塊已經寫了）
    - 前往資料夾（繼續捲動、Ctrl+→、Ctrl+←）：找到並列出後到第一頁的頂端，提示資料夾的名稱；找超過 0.5 秒時提示「正在讀取…」；沒有時提示原因；途中離開閱讀模式時取消尋找。新的資料夾列出之前畫面是空的（預覽模式保留前一頁）
-   - M9.5-R1：拖曳頁面滑桿時改變視窗大小，縮圖依新的大小重新排列，拖曳繼續（預覽模式也一樣）。以鍵盤操作滑桿時改變視窗大小仍是取消（M9.5 的做法），交付時請負責人確認要不要也改為重新排列
+   - M9.5-R1：拖曳頁面滑桿時改變視窗大小，縮圖依新的大小重新排列，拖曳繼續（預覽模式也一樣）。以鍵盤操作滑桿時改變視窗大小仍是取消（M9.5 的做法），交付時請負責人確認要不要也改為重新排列（M14-04：驗收時負責人決定一律取消）
    - 頁面滑桿、頁碼、Ctrl+G 在主視窗，要先能切換到閱讀模式，與工作項目 7 一起做（見實作時的決定 7）
    - 改到的測試（本節點先前寫的，因為多了結尾的區塊）：`test_ReadingPanel` 的 `setScroll_outOfTheColumn_clamped`（可以捲動的範圍加上結尾的區塊）、`screenDown_aViewButATenth_andUpBack`（第二次往下一個畫面到含結尾區塊的底部）、`cursor_columnFits_noHand`（畫面改為 400 高，一頁加上結尾的區塊才放得下）
 7. **主視窗**（工作項目 7，含工作項目 6 的頁面滑桿、頁碼、Ctrl+G；工作項目 9 的預設鍵與閱讀面板的動作提前做，選單與按鍵要用）：
@@ -571,6 +572,18 @@ M13 的圖 5 加上第 5 項，其餘不變：
    9. 除錯覆蓋層隱藏時，畫面移動的時間一直累積（只在覆蓋層更新時清掉一秒以前的）→ 只在覆蓋層顯示時記錄，每次記錄時清掉一秒以前的，隱藏時清空
    10. 平滑捲動的每一步都重新整理載入與分段的要求，即使畫面中的頁沒有改變 → 不修改：每一步只處理畫面附近與預載的十幾頁（雜湊表的查詢與比對），與繪製相比可以忽略
 
+14. **驗收時的修改**（M14-01～M14-09）：
+   - 頁面寬度（M14-01）：100% 是「符合視窗寬度」：視窗的寬度，設了像素的上限、視窗又比上限寬時是上限（原本頁面寬度是視窗寬度、視窗寬度 × 百分比、上限三者中最小的）。超過 100% 時 Ctrl+= 依預覽模式的縮放級距；選單的 200%、150% 在 100% 之前，原始大小在最前
+   - 改變寬度時上下的位置照舊以畫面頂端的內容為準，只有左右以畫面中央為準：待確認問題 16 的建議寫「改變寬度時畫面中央那一點不動」，實作時保留第 5 項已驗收的做法（畫面頂端那一頁不動），→ ← 跳到的頁的頂端也不會跑掉；要改成上下也以中央為準，再告訴我
+   - 原始大小：Ctrl+1 是原始大小（同預覽模式），M 在百分比與原始大小之間切換；頁面整張解碼、不縮放（`ReadingLoader` 的寬度 0）。還不知道尺寸的頁與前一頁一樣大，讀取失敗的頁的區塊與「符合視窗寬度」一樣寬。Ctrl+= Ctrl+- 與直接輸入，從目前的頁在畫面上的寬度換算的百分比起算
+   - 左右捲動：拖曳（任何方向）、Shift+滾輪（只在頁面比視窗寬時，其他時候照舊上下捲動）、左右的滾輪或觸控板；左右不平滑捲動
+   - 讀取失敗的頁（M14-02）：區塊的高度是說明在欄寬下的高度加上上下各一行；`ReadingLayout` 加上「區塊」（自己有高度、不依欄寬換算的頁）。失敗送到時重新排列，畫面不動；說明的高度每個寬度只量一次
+   - 提示（M14-03）：被擋下的每一次捲動都重新顯示（連續滑動時一直在）。找到下一個資料夾後接著在背景找上一個，知道沒有時不提示往上；前往資料夾的途中不提示
+   - 開啟資料夾（M14-07）：列出之後才知道有沒有圖片，在那之前縮圖模式的第一個畫面不算讀取完成（`--screenshot`）。待確認問題 18 列的「網址列輸入路徑」不存在（工具列的位置只顯示、不能輸入），改為列出「開啟檔案」選擇壓縮檔。`test_MainWindow` 的設定預設改為縮圖模式（既有的開啟資料夾的測試都在測縮圖模式），新的測試指定各自的模式
+   - 開啟圖片（M14-08）：設定 `viewer.open_image_mode`；先前的 `viewer.reading_mode.open_images` 讀設定時轉過去並拿掉
+   - 設定的「通用」頁簽：「開啟資料夾」在「開啟圖片」之前；日誌寫設定檔中的值（`thumbnail`、`preview`、`reading`），不寫翻譯後的文字（待處理清單 M11-R1 的方向）
+   - 第二次程式碼審查（驗收時的修改，`/code-review`）7 項：6 項修正（Shift+滾輪、直接輸入的起點、往上的提示、`open_images` 的轉換、說明只量一次、註解的按鍵），1 項是上面「上下以畫面頂端為準」的決定
+
 ## 驗收說明
 
 **第一次交付（2026-11-23）**：
@@ -608,6 +621,32 @@ M13 的圖 5 加上第 5 項，其餘不變：
   4. → 在最後也算「繼續往下捲動」，同預覽模式在最後一頁按 → 前往下一個資料夾；文件原本只列滾輪、↓、Space（實作時的決定 6）
 - **請特別留意**：第 2 項（接縫）、第 7 項（停一下才前往下一話，快速轉動滾輪不會直接跳過去）、第 8 項（長條與分段縮放）、第 13 項（模式之間來回停在同一頁），以及第 22 項以自己的收藏試
 
+**第二次交付（2026-11-23）**：
+
+- **完成**：驗收紀錄 M14-01～M14-09。全部 78 個測試執行檔通過，建置沒有警告，格式檢查與 clang-cl 檢查（177 個檔案）通過；本機以 CI 的 Windows 設定從頭建置並執行全部測試通過。CI 仍等 12 月額度重置
+- **建置與測試資料**：同第一次交付。先關閉開著的 Tsuzuku 再建置；測試資料重新產生一次（`webtoon` 沒有改，但第 23 項要用 `webtoon` 的資料夾）
+- **要驗收的**：驗收清單第 5、6、7、12、13、15、16、23、24 項（依修改調整過內容），其他項目可以略過
+- **修改**：
+  - 第 5 項（M14-01）：頁面寬度 20%～400%，100% 是符合視窗寬度（有上限時是上限）；比視窗寬時拖曳、Shift+滾輪左右捲動，一開始置中；M 或 Ctrl+1、選單最上面的「原始大小」：每一頁照圖片的像素顯示
+  - 第 6 項（M14-02）：讀取失敗的頁只比說明高一些，說明跟著頁面捲動
+  - 第 7、9 項（M14-03）：到底還沒停下就繼續捲動時，右下角提示「停一下再往下捲動，前往下一個資料夾」等
+  - 第 12 項（M14-04）：拖曳頁面滑桿時改變視窗大小，取消跳頁
+  - 第 16 項（M14-05）：刪除、復原時總頁數立即更新
+  - 新需求（M14-06～M14-09）：「外觀」改名「通用」，加上「開啟資料夾」（預設預覽模式）、「開啟圖片」；按鍵 1 縮圖、2 預覽、3 閱讀模式。注意：開啟資料夾預設改為預覽模式，從縮圖模式雙擊有圖片的資料夾會直接開啟第一張
+- **改了既有的測試**（都是這個節點先前寫的或修改過的，因為需求改變）：
+  - M14-01：`test_ReadingLayout` 的 `columnWidth_options_theNarrowestOfTheViewThePercentAndTheMaximum` 改名為 `columnWidth_options_theWidthThatFitsTimesThePercent`（百分比與上限同時指定的兩列、150% 一列依新的算法）；`test_Settings` 的 `setReadingMode_valuesOutOfRange_areClamped`、`load_readingModeInvalidValues_useDefaults`（150% 不再超出範圍，改用 500%；不合法的 `width_mode`）；`test_ReadingPanel` 的 `zoomIn_tenPercentWiderUpToTheView` 改名為 `zoomIn_tenPercentTo100ThenTheZoomStepsTo400`、`chooseWidthPercent_asChosenWithinTheLimits`、`widthActions_checkedAsTheWidth_chooseIt`（選單 9 項）；`test_MainWindow` 的 `readingMode_menus_showItsItemsOnly`、`zoomInput_readingMode_theWidthTypedIsThePageWidth`（範圍 20–400）；`test_KeyboardShortcutManager` 的 `defaults_noSettings_followProjectPlan`（閱讀模式 17 → 19 個）；`test_SettingsDialog` 的 `shortcuts_readingMode_listedWithItsKeys`、`reading_tab_hasTheReadingSettingsAndAppliesThem`
+  - M14-02：`test_ReadingPanel` 的 `pageFailed_errorPlaceholderOverItsPartInView` 改名為 `pageFailed_errorPlaceholderOverItsBlock`；`scrollToTopAndBottom_theEndsOfTheColumn`、`smoothScrolling_far_mostOfTheWayAtOnce` 的「最後一頁的底部」改以版面計算；`goingOnPastTheEnd_atRest_nextFolderAtItsFirstPage`、`goingOnPastTheEnd_firstPage_backToIt`、`goingOnPastTheEnd_stay_staysThere` 改為等到底部的頁讀好再捲到底（測試資料的失敗頁在 100 像素寬的欄中換行很多，區塊比原本估計的高）
+  - M14-04：`test_MainWindow` 的 `previewMode_windowResizedWhileDraggingTheSlider_thumbnailsLaidOutAgain` 改名為 `previewMode_windowResizedWhileDraggingTheSlider_cancelsTheDrag`
+  - M14-06：`test_SettingsDialog` 的 `construct_tabs_areAppearanceThumbnailsFileOperationsAndAdvanced` 改名為 `construct_tabs_areGeneralThumbnailsFileOperationsAndAdvanced`，與 `construct_withShortcuts_hasTheShortcutsTabBeforeAdvanced` 的第一個頁簽
+  - M14-07：`test_MainWindow` 的設定預設改為以縮圖模式開啟資料夾
+  - M14-08：`test_Settings` 的 `load_missingFile_usesDefaults`、`setReadingMode_values_areSavedAndReadBack`、`load_readingModeInvalidValues_useDefaults`；`test_SettingsDialog` 的 `reading_tab_hasTheReadingSettingsAndAppliesThem`、`tabs_eachSettingIsOnTheTabOfWhatItIsFor`、`restoreDefaults_eachTab_resetsOnlyItsSettings`；`test_MainWindow` 的 `readingMode_openImagesSet_imagesOpenInIt`
+  - M14-09：`test_MainWindow` 的 `previewMode_key1_*`（3 個）改名為 `previewMode_key2_*`、`readingMode_key2AndEscape_*` 改名為 `readingMode_key1AndEscape_*`、`readingMode_key3FromThePreview_staysOnThePageAndKey1GoesBack` 改名為 `..._AndKey2GoesBack`、`previewMode_leaving_*` 的資料列，以及另外六個測試中切換模式的按鍵；`test_SettingsDialog` 的 `shortcuts_list_hasTheActionsThatWorkNow`
+- **程式碼審查**：交付前以 `/code-review` 審查驗收時的修改，7 項中 6 項修正、1 項是決定（實作時的決定 14）
+- **自我驗證**：截圖確認讀取失敗的頁的區塊、頁面寬度 200%（置中、可以左右捲動）、原始大小（狀態列與工具列）；其他以自動測試確認，沒有在桌面上實際操作（觸控板、F11 與拖曳滑桿要請您試）
+- **請負責人確認**：
+  1. 改變寬度時上下照舊以畫面頂端為準（實作時的決定 14 的第 2 點），還是要改為以畫面中央為準
+  2. 開啟資料夾預設是預覽模式（照您的需求）：縮圖模式中雙擊有圖片的資料夾會直接看第一張，要看縮圖按 1
+
 ## 工作紀錄
 
 ### 2026-11-22
@@ -642,20 +681,24 @@ M13 的圖 5 加上第 5 項，其餘不變：
 - clang-cl 檢查 177 個檔案沒有問題；本機以 CI 的 Windows 設定（`ci-windows`，Release）從頭建置並執行全部測試，78 個全部通過、沒有警告。CI 等 12 月額度重置後補跑
 - 交付驗收（驗收說明：第一次交付）
 - 負責人驗收回饋：第 5、6、9、12、16 項（M14-01～M14-05）與四個新需求（M14-06～M14-09）；交付時請確認的第 1、3、4 項沒有提出意見，照交付時的做法。第四輪的待確認問題（16–19）由負責人回答；project_plan 更新為 v2.61
+- 依序完成 M14-05、M14-04、M14-03、M14-02、M14-06、M14-08、M14-07、M14-09、M14-01（頁面寬度分兩個 commit：超過 100% 與左右捲動、原始大小），每一項先寫重現或新的測試。M14-02 改變失敗的頁的高度，本節點先前寫的幾個測試以固定的高度計算位置，改為以版面計算（見驗收說明）
+- 第二次 `/code-review`（驗收時的修改）7 項：6 項修正、1 項記為決定（實作時的決定 14）
+- clang-cl 檢查 177 個檔案沒有問題；本機以 CI 的 Windows 設定從頭建置並執行全部 78 個測試通過
+- 第二次交付（驗收說明：第二次交付）
 
 ## 驗收紀錄
 
 | 編號 | 類型 | 程度 | 說明 | 處理 | 狀態 |
 |------|------|------|------|------|------|
-| M14-01 | 需求變更 | — | 驗收清單第 5 項：頁面寬度要支援原始大小，放大時可以超過視窗寬度（100%） | 已更新 project_plan（v2.61）。兩種方式以 M 切換：符合視窗寬度的百分比（20%～400%）與原始大小；比視窗寬時左右捲動。見「頁面寬度」、待確認問題 16；驗收清單第 5 項 | 處理中 |
-| M14-02 | 調整 | 一般 | 驗收清單第 6 項：讀取失敗的頁，黑色的區塊太高，說明固定在畫面上看得到的部分的中央，捲動時像沒有移動；快離開時區塊變小，說明被壓扁。應改為說明加上比它高一些的區塊，說明不必固定在畫面中央 | 原因：失敗的頁不知道尺寸，以前一頁的寬高比估計高度（`第01話` 是 800 × 4000，高度是寬度的 5 倍）；說明蓋在這一頁看得到的部分、在其中置中。改為高度是說明的文字加上上下的留白，說明跟著頁面捲動。見「錯誤佔位」；驗收清單第 6 項 | 處理中 |
-| M14-03 | 調整 | 輕微 | 驗收清單第 9 項：以觸控板連續滑到底（或頂端）時，不會前往下一個、上一個資料夾；手指離開觸控板一小段時間再滑才會 | 原因：到底之後要先停 0.3 秒再捲才前往（實作時的決定 6，避免滾輪轉太快、觸控板的慣性直接跳到下一話），連續滑動時一直沒有停。負責人決定行為不變，到底之後還沒停下就繼續捲動時以 toast 提示停一下再捲動（待確認問題 17）。見「一本的結尾」；驗收清單第 7 項 | 處理中 |
-| M14-04 | 需求變更 | — | 驗收清單第 12 項：拖曳頁面滑桿時按 F11，縮圖依新的大小重新排列，但縮圖列的位置偏移；再按一次 F11，縮圖列整個消失。負責人：不需要這麼複雜，一律取消拖曳，不換頁，也不保留縮圖列 | 已更新 project_plan（v2.61）。改變視窗大小時取消跳頁（拖曳與鍵盤操作都是），預覽模式也一樣；這也回答了交付時請負責人確認的第 2 項。見「目前的頁與頁碼」；驗收清單第 12 項 | 處理中 |
-| M14-05 | 錯誤 | 一般 | 驗收清單第 16 項：刪除、復原檔案時，右下角的總頁數沒有立即更新 | 原因：刪除後下一頁接到同一個位置、復原後放回來的頁也在同一個位置，目前的頁的編號沒有改變，狀態列沒有重新整理。改為資料夾重新列出之後更新狀態列。驗收清單第 16 項 | 處理中 |
-| M14-06 | 需求變更 | — | 設定的第一個頁簽由「外觀」改名為「通用」 | 已更新 project_plan（v2.61）。見圖 7；驗收清單第 15 項 | 處理中 |
-| M14-07 | 需求變更 | — | 「通用」加上「開啟資料夾」：縮圖模式、預覽模式、閱讀模式，預設預覽模式；開啟資料夾時有圖片就直接進入這個模式，沒有圖片時進入縮圖模式 | 已更新 project_plan（v2.61，`viewer.open_folder_mode`，取代沒有實作的 `default_view_mode`）。範圍見待確認問題 18、「進入與離開」、圖 7；驗收清單第 23 項 | 處理中 |
-| M14-08 | 需求變更 | — | 「通用」加上「開啟圖片」：預覽模式、閱讀模式，預設預覽模式；拿掉「閱讀」頁簽的「開啟圖片時以閱讀模式顯示」 | 已更新 project_plan（v2.61，`viewer.open_image_mode`，取代 `reading_mode.open_images`）。見「進入與離開」、圖 7；驗收清單第 15 項 | 處理中 |
-| M14-09 | 需求變更 | — | 模式的按鍵由 1 預覽、2 縮圖、3 閱讀模式改為 1 縮圖、2 預覽、3 閱讀模式 | 已更新 project_plan（v2.61）。只存與預設不同的快速鍵，沒有自訂的使用者直接換成新的。驗收清單第 13、24 項 | 處理中 |
+| M14-01 | 需求變更 | — | 驗收清單第 5 項：頁面寬度要支援原始大小，放大時可以超過視窗寬度（100%） | 已更新 project_plan（v2.61）。兩種方式以 M 切換（Ctrl+1 是原始大小）：符合視窗寬度的百分比（20%～400%，100% 是視窗寬度，有上限時是上限）與原始大小；比視窗寬時以拖曳、Shift+滾輪、左右的滾輪或觸控板左右捲動，一開始置中。見「頁面寬度」、實作時的決定 14；驗收清單第 5 項。`02aba7a`、`bf83ecb`；審查後 `f71c957`（Shift+滾輪只在比視窗寬時）、`a1675e8`（原始大小時直接輸入的起點）。測試：`test_ReadingLayout` 的 `columnWidth_*`、`originalSize_pages_asLargeAsTheyAreEachInTheMiddle`；`test_ReadingLoader` 的 `loadPages_originalSize_wholeAndNotScaled`；`test_ReadingPanel` 的 `zoomIn_tenPercentTo100ThenTheZoomStepsTo400`、`wider_thanTheView_scrolledAcrossFromItsMiddle`、`wheel_shiftNotWiderThanTheView_scrollsAsWithoutIt`、`originalSize_*`；`test_MainWindow` 的 `readingMode_originalSize_shownAndSaved`、`zoomInput_readingModeOriginalSize_startsFromTheWidthShown` | 已完成 |
+| M14-02 | 調整 | 一般 | 驗收清單第 6 項：讀取失敗的頁，黑色的區塊太高，說明固定在畫面上看得到的部分的中央，捲動時像沒有移動；快離開時區塊變小，說明被壓扁。應改為說明加上比它高一些的區塊，說明不必固定在畫面中央 | 原因：失敗的頁不知道尺寸，以前一頁的寬高比估計高度（`第01話` 是 800 × 4000，高度是寬度的 5 倍）；說明蓋在這一頁看得到的部分、在其中置中。改為高度是說明的文字加上上下各一行，說明蓋在整個區塊上、跟著頁面捲動。見「錯誤佔位」；驗收清單第 6 項。`1fa169f`；審查後 `27df0d9`（說明只量一次）。測試：`test_ReadingLayout` 的 `blocks_anyWidth_theirOwnHeightNotEstimated`、`test_ReadingPanel` 的 `pageFailed_aBlockFittingItsErrorThatMovesWithIt`、`pageFailed_errorPlaceholderOverItsBlock` | 已完成 |
+| M14-03 | 調整 | 輕微 | 驗收清單第 9 項：以觸控板連續滑到底（或頂端）時，不會前往下一個、上一個資料夾；手指離開觸控板一小段時間再滑才會 | 原因：到底之後要先停 0.3 秒再捲才前往（實作時的決定 6，避免滾輪轉太快、觸控板的慣性直接跳到下一話），連續滑動時一直沒有停。負責人決定行為不變，到底之後還沒停下就繼續捲動時以 toast 提示停一下再捲動（待確認問題 17）。見「一本的結尾」；驗收清單第 7 項。`3fc57ca`；審查後 `db2a026`（沒有上一個資料夾、前往途中不提示）。測試：`test_ReadingPanel` 的 `goingOnPastTheEnd_notRested_saysToPauseFirst`、`goingOnBeforeTheStart_noFolderBefore_nothingToSay` | 已完成 |
+| M14-04 | 需求變更 | — | 驗收清單第 12 項：拖曳頁面滑桿時按 F11，縮圖依新的大小重新排列，但縮圖列的位置偏移；再按一次 F11，縮圖列整個消失。負責人：不需要這麼複雜，一律取消拖曳，不換頁，也不保留縮圖列 | 已更新 project_plan（v2.61）。改變視窗大小時取消跳頁（拖曳與鍵盤操作都是），預覽模式也一樣；這也回答了交付時請負責人確認的第 2 項。見「目前的頁與頁碼」；驗收清單第 12 項。`cf5f49f`。測試：`test_MainWindow` 的 `previewMode_windowResizedWhileDraggingTheSlider_cancelsTheDrag`、`readingMode_windowResizedWhileDraggingTheSlider_cancelsTheDrag` | 已完成 |
+| M14-05 | 錯誤 | 一般 | 驗收清單第 16 項：刪除、復原檔案時，右下角的總頁數沒有立即更新 | 原因：刪除後下一頁接到同一個位置、復原後放回來的頁也在同一個位置，目前的頁的編號沒有改變，狀態列沒有重新整理。改為資料夾重新列出之後更新狀態列。驗收清單第 16 項。`92dd34a`。先寫了重現的測試：`test_MainWindow` 的 `readingMode_pageDeletedOrPutBack_statusBarCountFollows` | 已完成 |
+| M14-06 | 需求變更 | — | 設定的第一個頁簽由「外觀」改名為「通用」 | 已更新 project_plan（v2.61）。見圖 7；驗收清單第 15 項。`4f8c6a4`。測試：`test_SettingsDialog` 的 `construct_tabs_areGeneralThumbnailsFileOperationsAndAdvanced` | 已完成 |
+| M14-07 | 需求變更 | — | 「通用」加上「開啟資料夾」：縮圖模式、預覽模式、閱讀模式，預設預覽模式；開啟資料夾時有圖片就直接進入這個模式，沒有圖片時進入縮圖模式 | 已更新 project_plan（v2.61，`viewer.open_folder_mode`，取代沒有實作的 `default_view_mode`）。範圍見待確認問題 18、「進入與離開」、圖 7；驗收清單第 23 項。`4a95ef1`、`c634461`（文件：拿掉不存在的「網址列輸入路徑」）。測試：`test_Settings` 的 `setOpenFolderMode_*`、`load_openFolderModeInvalid_usesThePreview`；`test_SettingsDialog` 的 `general_openFolderMode_theThreeModes`；`test_MainWindow` 的 `openFolder_*`（3 個） | 已完成 |
+| M14-08 | 需求變更 | — | 「通用」加上「開啟圖片」：預覽模式、閱讀模式，預設預覽模式；拿掉「閱讀」頁簽的「開啟圖片時以閱讀模式顯示」 | 已更新 project_plan（v2.61，`viewer.open_image_mode`，取代 `reading_mode.open_images`）。見「進入與離開」、圖 7；驗收清單第 15 項。`dbe0c5a`、`b6918b1`（CMake）；審查後 `6d5f53c`（舊設定的轉換）。測試：`test_Settings` 的 `setOpenImageMode_*`、`load_openImageModeInvalid_usesThePreview`、`load_openImagesOfBefore_takenOverAndDropped`；`test_SettingsDialog` 的 `general_openImageMode_thePreviewOrTheReadingMode`；`test_MainWindow` 的 `readingMode_openImagesSet_imagesOpenInIt` | 已完成 |
+| M14-09 | 需求變更 | — | 模式的按鍵由 1 預覽、2 縮圖、3 閱讀模式改為 1 縮圖、2 預覽、3 閱讀模式 | 已更新 project_plan（v2.61）。只存與預設不同的快速鍵，沒有自訂的使用者直接換成新的。驗收清單第 13、24 項。`c47ef46`；審查後 `77d2c4b`（註解）。測試：`test_MainWindow` 的 `previewMode_key2_*`、`readingMode_key1AndEscape_*` 等，`test_SettingsDialog` 的 `shortcuts_list_hasTheActionsThatWorkNow` | 已完成 |
 
 ## 結果
 
