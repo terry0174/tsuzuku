@@ -34,6 +34,7 @@
 #include "image/AnimationPlayer.h"
 #include "ui/Appearance.h"
 #include "ui/SettingsDialog.h"
+#include "ui/ShortcutsPage.h"
 
 namespace tsuzuku {
 
@@ -85,6 +86,8 @@ private slots:
     void dependents_indentedUnderWhatTheyBelongTo();
     void notes_rightUnderTheirSettingWithoutRoomLeft();
     void shortcuts_list_hasTheActionsThatWorkNow();
+    void shortcuts_global_inTheOrderOfTheMenus();
+    void shortcuts_list_everyActionThatCanHaveAKey();
     void shortcuts_readingMode_listedWithItsKeys();
     void reading_tab_hasTheReadingSettingsAndAppliesThem();
     void shortcuts_columns_canBeResizedByHand();
@@ -653,6 +656,69 @@ void TestSettingsDialog::shortcuts_list_hasTheActionsThatWorkNow()
              Native(QKeySequence(Qt::Key_C)));  // M13-02
     QCOMPARE(ShortcutItem(dialog, QStringLiteral("Wide Pages Alone"))->text(1),
              Native(QKeySequence(Qt::Key_W)));
+}
+
+void TestSettingsDialog::shortcuts_global_inTheOrderOfTheMenus()
+{
+    // M15: where they are found in the menus, File, Edit, View and Go; the
+    // modes 1, 2, 3 (M14-09); the debug overlay, in no menu, last.
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+    const QTreeWidgetItem* global = Find<QTreeWidget>(dialog, "shortcutTree")->topLevelItem(0);
+    QCOMPARE(global->text(0), QStringLiteral("Global"));
+    QStringList actions;
+    for (int i = 0; i < global->childCount(); ++i) {
+        actions << global->child(i)->text(0);
+    }
+    QCOMPARE(actions,
+             (QStringList{QStringLiteral("Open File"),
+                          QStringLiteral("Open Folder"),
+                          QStringLiteral("Open with External Program"),
+                          ShortcutsPage::ActionText(KeyContext::Global, KeyAction::ShowInExplorer),
+                          QStringLiteral("New Folder"),
+                          QStringLiteral("Delete"),
+                          QStringLiteral("Rename"),
+                          QStringLiteral("Image Information"),
+                          QStringLiteral("Settings"),
+                          QStringLiteral("Exit"),
+                          QStringLiteral("Undo"),
+                          QStringLiteral("Cut"),
+                          QStringLiteral("Copy"),
+                          QStringLiteral("Paste"),
+                          QStringLiteral("Copy to Clipboard"),
+                          QStringLiteral("Thumbnail Mode"),
+                          QStringLiteral("Preview Mode"),
+                          QStringLiteral("Reading Mode"),
+                          QStringLiteral("Toggle Full Screen"),
+                          QStringLiteral("Error List"),
+                          QStringLiteral("Refresh"),
+                          QStringLiteral("Back"),
+                          QStringLiteral("Forward"),
+                          QStringLiteral("Up"),
+                          QStringLiteral("Debug Overlay")}));
+}
+
+void TestSettingsDialog::shortcuts_list_everyActionThatCanHaveAKey()
+{
+    // Each action of a context, with a default key or without, is listed to
+    // be changed (M15: Image Information and Error List were left out since
+    // M10, their keys Ctrl+I and Ctrl+E not to be changed).
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+    const QTreeWidget* tree = Find<QTreeWidget>(dialog, "shortcutTree");
+    for (const KeyContext context : {KeyContext::Global, KeyContext::ThumbnailMode,
+                                     KeyContext::PreviewMode, KeyContext::ReadingMode}) {
+        const QList<QTreeWidgetItem*> groups =
+            tree->findItems(ShortcutsPage::ContextText(context), Qt::MatchExactly);
+        QCOMPARE(groups.size(), 1);
+        QStringList listed;
+        for (int i = 0; i < groups.first()->childCount(); ++i) {
+            listed << groups.first()->child(i)->text(0);
+        }
+        for (const auto& [action, key] : shortcuts_->GetAllShortcuts(context)) {
+            const QString name = ShortcutsPage::ActionText(context, action);
+            QVERIFY2(listed.contains(name), qPrintable(groups.first()->text(0) + u": " + name));
+        }
+        QCOMPARE(listed.size(), int(shortcuts_->GetAllShortcuts(context).size()));
+    }
 }
 
 void TestSettingsDialog::shortcuts_thumbnailMode_listsTheFolderKeys()

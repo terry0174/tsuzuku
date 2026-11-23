@@ -20,18 +20,23 @@ constexpr int kContextRole = Qt::UserRole;
 constexpr int kActionRole = Qt::UserRole + 1;
 
 // The actions that work in this version, by context: the others come with
-// their modes and views (the reading mode, double pages...).
+// their modes and views (the reading mode, double pages...). Each action of
+// a context is here, with a default key or without (M15: Image Information
+// and Error List were left out since M10).
 const QList<std::pair<KeyContext, QList<KeyAction>>>& ListedActions()
 {
     static const QList<std::pair<KeyContext, QList<KeyAction>>> listed{
+        // As the menus have them, File, Edit, View and Go; the debug overlay,
+        // in no menu, last (M15).
         {KeyContext::Global,
          {KeyAction::OpenFile,
           KeyAction::OpenFolder,
           KeyAction::OpenExternally,
           KeyAction::ShowInExplorer,
+          KeyAction::NewFolder,
           KeyAction::MoveToTrash,
           KeyAction::Rename,
-          KeyAction::NewFolder,
+          KeyAction::ShowImageInfo,
           KeyAction::Settings,
           KeyAction::Quit,
           KeyAction::Undo,
@@ -39,14 +44,15 @@ const QList<std::pair<KeyContext, QList<KeyAction>>>& ListedActions()
           KeyAction::Copy,
           KeyAction::Paste,
           KeyAction::CopyImage,
+          KeyAction::ToggleThumbnailMode,  // 1, 2, 3 (M14-09)
+          KeyAction::TogglePreviewMode,
+          KeyAction::ToggleReadingMode,
+          KeyAction::ToggleFullscreen,
+          KeyAction::ShowErrorList,
           KeyAction::Refresh,
           KeyAction::GoBack,
           KeyAction::GoForward,
           KeyAction::GoUp,
-          KeyAction::TogglePreviewMode,
-          KeyAction::ToggleThumbnailMode,
-          KeyAction::ToggleReadingMode,  // M14
-          KeyAction::ToggleFullscreen,
           KeyAction::ToggleDebugOverlay}},
         {KeyContext::ThumbnailMode,
          {KeyAction::OpenSelected, KeyAction::SelectAll, KeyAction::SelectNext,
