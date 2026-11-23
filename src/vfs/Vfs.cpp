@@ -120,6 +120,32 @@ std::optional<VfsPath> Vfs::Parse(const QString& text) const
     return VfsPath{path, QString()};
 }
 
+std::optional<VfsPath> Vfs::ParseTyped(const QString& text, const VfsPath& base) const
+{
+    QString path = text.trimmed();
+    if (path.size() >= 2 && path.startsWith(u'"') && path.endsWith(u'"')) {
+        path = path.mid(1, path.size() - 2).trimmed();
+    }
+    if (path.isEmpty()) {
+        return std::nullopt;
+    }
+    if (path.startsWith(QStringLiteral("file:"), Qt::CaseInsensitive)) {
+        return Parse(path);
+    }
+    path = QDir::fromNativeSeparators(path);
+#ifdef Q_OS_WIN
+    // D: and D:漫畫: from the root of the drive.
+    if (path.size() >= 2 && path.at(1) == u':' && path.at(0).unicode() < 0x80 &&
+        path.at(0).isLetter() && (path.size() == 2 || path.at(2) != u'/')) {
+        path.insert(2, u'/');
+    }
+#endif
+    if (QDir::isRelativePath(path) && !base.host.isEmpty()) {
+        path = JoinPath(base.inner.isEmpty() ? base.host : JoinPath(base.host, base.inner), path);
+    }
+    return Parse(path);
+}
+
 std::optional<VfsPath> Vfs::Parent(const VfsPath& location) const
 {
     return location.GetParent();

@@ -46,6 +46,13 @@ private slots:
     void parse_relativePath_isMadeAbsolute();
     void parse_fileUrl_isLocalPath();
     void parse_blank_returnsNothing();
+    void parseTyped_quoted_isWithoutTheQuotes();
+    void parseTyped_relative_isFromTheFolderShown();
+    void parseTyped_relativeWithoutAFolderShown_isAsParse();
+    void parseTyped_blank_returnsNothing();
+#ifdef Q_OS_WIN
+    void parseTyped_driveAlone_isItsRoot();
+#endif
     void isSameLocation_caseDiffers_dependsOnPlatform();
     void read_file_returnsTheBackendsBytes();
     void read_error_isPassedOn();
@@ -70,6 +77,7 @@ private slots:
     void readHead_insideArchive_goesToTheArchiveBackend();
     void parse_pathInsideArchive_findsTheArchive();
     void parse_withoutArchiveBackend_keepsThePath();
+    void parseTyped_relativeInsideArchive_isFromTheFolderThere();
     void nextSibling_insideArchive_isTheNextFolderThere();
     void findCover_archive_isItsFirstImage();
     void findCover_archiveWithOneFolder_looksInside();
@@ -299,6 +307,76 @@ void TestVfs::parse_blank_returnsNothing()
     QCOMPARE(vfs.Parse(QString()), std::nullopt);
     QCOMPARE(vfs.Parse(QStringLiteral("   ")), std::nullopt);
 }
+
+void TestVfs::parseTyped_quoted_isWithoutTheQuotes()
+{
+    // Typed in the location field (M14-10): File Explorer's Copy as path puts
+    // the path in quotes.
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString folder = dir.path() + QStringLiteral("/漫畫 作品");
+    const Vfs vfs(*backend_);
+    QCOMPARE(vfs.ParseTyped(QStringLiteral(" \"%1\" ").arg(QDir::toNativeSeparators(folder)),
+                            Host(dir.path())),
+             std::optional(Host(folder)));
+}
+
+void TestVfs::parseTyped_relative_isFromTheFolderShown()
+{
+    // Not from the program's current folder (as from the command line): from
+    // the one shown. An absolute path, or a file URL, is as it is.
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const VfsPath shown = Host(dir.path() + QStringLiteral("/漫畫/作品A"));
+    const Vfs vfs(*backend_);
+    QCOMPARE(vfs.ParseTyped(QStringLiteral("第03卷"), shown),
+             std::optional(Host(dir.path() + QStringLiteral("/漫畫/作品A/第03卷"))));
+    QCOMPARE(vfs.ParseTyped(QDir::toNativeSeparators(QStringLiteral("../作品B/001.jpg")), shown),
+             std::optional(Host(dir.path() + QStringLiteral("/漫畫/作品B/001.jpg"))));
+    QCOMPARE(vfs.ParseTyped(QStringLiteral(".."), shown),
+             std::optional(Host(dir.path() + QStringLiteral("/漫畫"))));
+    const QString elsewhere = dir.path() + QStringLiteral("/其他");
+    QCOMPARE(vfs.ParseTyped(QDir::toNativeSeparators(elsewhere), shown),
+             std::optional(Host(elsewhere)));
+    QCOMPARE(vfs.ParseTyped(QUrl::fromLocalFile(elsewhere).toString(), shown),
+             std::optional(Host(elsewhere)));
+}
+
+void TestVfs::parseTyped_relativeWithoutAFolderShown_isAsParse()
+{
+    // Nothing shown yet (the prompt to open something): as from the command
+    // line.
+    const Vfs vfs(*backend_);
+    QCOMPARE(vfs.ParseTyped(QStringLiteral("images/001.jpg"), VfsPath{}),
+             vfs.Parse(QStringLiteral("images/001.jpg")));
+}
+
+void TestVfs::parseTyped_blank_returnsNothing()
+{
+    const Vfs vfs(*backend_);
+    const VfsPath shown = Host(QDir::currentPath());
+    for (const QString& text :
+         {QString(), QStringLiteral("   "), QStringLiteral("\"\""), QStringLiteral(" \" \" ")}) {
+        QCOMPARE(vfs.ParseTyped(text, shown), std::nullopt);
+    }
+}
+
+#ifdef Q_OS_WIN
+void TestVfs::parseTyped_driveAlone_isItsRoot()
+{
+    // D: is the root of the drive, as in File Explorer: not its current
+    // folder, as in a command prompt (here the program's own folder, on the
+    // drive it runs on). D:漫畫 is from the root too.
+    const Vfs vfs(*backend_);
+    const VfsPath shown = Host(QDir::currentPath());
+    const QString drive = QDir::currentPath().left(2);
+    QVERIFY2(drive.at(1) == u':', qPrintable(drive));
+    QCOMPARE(vfs.ParseTyped(drive, shown), vfs.Parse(drive + u'/'));
+    QCOMPARE(vfs.ParseTyped(QStringLiteral("Q:漫畫"), shown), vfs.Parse(QStringLiteral("Q:/漫畫")));
+    QCOMPARE(vfs.ParseTyped(QStringLiteral("Q:\\漫畫"), shown),
+             vfs.Parse(QStringLiteral("Q:/漫畫")));
+}
+#endif
 
 void TestVfs::isSameLocation_caseDiffers_dependsOnPlatform()
 {
@@ -550,6 +628,27 @@ void TestVfs::parse_withoutArchiveBackend_keepsThePath()
     const Vfs vfs(*backend_);
     QCOMPARE(vfs.Parse(zip + QStringLiteral("/001.jpg")),
              std::optional(Host(zip + QStringLiteral("/001.jpg"))));
+}
+
+void TestVfs::parseTyped_relativeInsideArchive_isFromTheFolderThere()
+{
+    // Shown inside an archive (M14-10): from the folder there, and out of it.
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString zip = dir.path() + QStringLiteral("/第01卷.zip");
+    QFile file(zip);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    file.close();
+    const Vfs vfs(*backend_, *archives_);
+    const VfsPath shown{zip, QStringLiteral("第1話")};
+    QCOMPARE(vfs.ParseTyped(QStringLiteral("002.jpg"), shown),
+             std::optional(VfsPath{zip, QStringLiteral("第1話/002.jpg")}));
+    QCOMPARE(vfs.ParseTyped(QStringLiteral("../第2話"), shown),
+             std::optional(VfsPath{zip, QStringLiteral("第2話")}));
+    QCOMPARE(vfs.ParseTyped(QStringLiteral(".."), shown), std::optional(Host(zip)));
+    QCOMPARE(vfs.ParseTyped(QStringLiteral("../.."), shown), std::optional(Host(dir.path())));
+    QCOMPARE(vfs.ParseTyped(QStringLiteral("第1話"), Host(zip)),
+             std::optional(VfsPath{zip, QStringLiteral("第1話")}));
 }
 
 void TestVfs::nextSibling_insideArchive_isTheNextFolderThere()

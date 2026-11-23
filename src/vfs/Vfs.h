@@ -56,6 +56,13 @@ public:
     // e.g. D:/漫畫/第01卷.zip/001.jpg: the first file along it with an
     // archive's extension is the archive.
     std::optional<VfsPath> Parse(const QString& text) const;
+    // A path typed in the location field (docs/project_plan.md, 位置欄;
+    // M14-10), as Parse(), but without the quotes around it (File Explorer's
+    // Copy as path) and, when relative, from base: the folder shown (inside
+    // an archive too); from the current folder while none is. On Windows a
+    // drive alone (D:) is its root, as in File Explorer, not its current
+    // folder as in a command prompt.
+    std::optional<VfsPath> ParseTyped(const QString& text, const VfsPath& base) const;
 
     // One level up: see VfsPath::GetParent().
     std::optional<VfsPath> Parent(const VfsPath& location) const;
