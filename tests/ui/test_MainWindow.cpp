@@ -255,6 +255,7 @@ private slots:
     void fullScreen_mouseStill_pointerHidesAfterAWhile();
     void hideCursorIfIdle_whereThePointerIsUsed_itStays();
     void readingMode_doubleClick_togglesFullScreen();
+    void globalShortcuts_eachModeAndTheLocationField_reachTheirActions();
     void fullScreen_escapeInTheThumbnailMode_leavesIt();
     void fullScreen_doubleClickWithoutClickToTurn_togglesIt();
     void fullScreen_closed_savesTheWindowAsItWasBefore();
@@ -3364,6 +3365,74 @@ void TestMainWindow::readingMode_doubleClick_togglesFullScreen()
     QTRY_VERIFY(window.isFullScreen());
     QTest::mouseDClick(view, Qt::LeftButton, {}, view->rect().center());
     QTRY_VERIFY(!window.isFullScreen());
+}
+
+void TestMainWindow::globalShortcuts_eachModeAndTheLocationField_reachTheirActions()
+{
+    // 4.2-3 (M16): each global action, by its key, in each of the three
+    // modes with the focus on the view: triggered whenever it is enabled.
+    // In the location field each key is either the field's (editing the
+    // text, or a file operation's: M6-05, M14-10) or still its action's;
+    // never neither, nor both. The actions are cut from what they do, so
+    // that nothing opens, moves or quits.
+    QStringList missed;
+    const auto check = [&missed](MainWindow& window, const QString& where, QWidget* focus) {
+        window.activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+        int checked = 0;
+        for (QAction* action : window.findChildren<QAction*>()) {
+            if (!action->objectName().startsWith(QLatin1String("action_global_")) ||
+                action->shortcut().isEmpty() || !action->isEnabled()) {
+                continue;
+            }
+            QObject::disconnect(action, &QAction::triggered, nullptr, nullptr);
+            QObject::disconnect(action, &QAction::toggled, nullptr, nullptr);
+            bool taken = false;
+            if (qobject_cast<QLineEdit*>(focus) != nullptr) {
+                QKeyEvent override(QEvent::ShortcutOverride, action->shortcut()[0].key(),
+                                   action->shortcut()[0].keyboardModifiers());
+                override.ignore();
+                QApplication::sendEvent(focus, &override);
+                taken = override.isAccepted();
+            }
+            QSignalSpy triggered(action, &QAction::triggered);
+            focus->setFocus();
+            QTest::keySequence(focus, action->shortcut());
+            if (triggered.count() != (taken ? 0 : 1)) {
+                missed << QStringLiteral("%1: %2 (%3, %4)")
+                              .arg(where, action->objectName(), action->shortcut().toString())
+                              .arg(triggered.count());
+            }
+            ++checked;
+        }
+        QVERIFY2(checked >= 10, qPrintable(where));
+    };
+    {
+        MainWindow window(*settings_, paths_);
+        NavigateAndWait(window, Data(QStringLiteral("作品A")));
+        ShowWithFocusInList(window);
+        check(window, QStringLiteral("thumbnails"), List(window));
+    }
+    {
+        MainWindow window(*settings_, paths_);
+        EnterPreviewAt(window, 2);
+        check(window, QStringLiteral("preview"), Preview(window));
+    }
+    {
+        MainWindow window(*settings_, paths_);
+        EnterPreviewAt(window, 2);
+        Action(window, "action_global_toggle_reading_mode")->trigger();
+        QTRY_VERIFY(window.IsReadingMode());
+        check(window, QStringLiteral("reading"), Reading(window));
+    }
+    {
+        MainWindow window(*settings_, paths_);
+        NavigateAndWait(window, Data(QStringLiteral("作品A")));
+        ShowWithFocusInList(window);
+        check(window, QStringLiteral("location"),
+              window.findChild<QLineEdit*>(QStringLiteral("locationEdit")));
+    }
+    QVERIFY2(missed.isEmpty(), qPrintable(missed.join(u'\n')));
 }
 
 void TestMainWindow::fullScreen_escapeInTheThumbnailMode_leavesIt()
