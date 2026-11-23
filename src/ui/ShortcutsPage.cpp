@@ -79,8 +79,9 @@ const QList<std::pair<KeyContext, QList<KeyAction>>>& ListedActions()
           KeyAction::ScrollToTop, KeyAction::ScrollToBottom, KeyAction::NextImage,
           KeyAction::PreviousImage, KeyAction::GoToPage, KeyAction::NextFolder,
           KeyAction::PreviousFolder, KeyAction::SwitchInterpolation, KeyAction::ZoomIn,
-          KeyAction::ZoomOut, KeyAction::ZoomFit, KeyAction::InputZoom,
-          KeyAction::ToggleControlBars}},
+          KeyAction::ZoomOut, KeyAction::ZoomFit, KeyAction::ZoomOriginal,
+          KeyAction::SwitchDisplayMode,  // M14-01
+          KeyAction::InputZoom, KeyAction::ToggleControlBars}},
     };
     return listed;
 }
@@ -198,6 +199,8 @@ QString ShortcutsPage::ActionText(KeyContext context, KeyAction action)
                 return tr("Fit the Window Width");
             case KeyAction::InputZoom:
                 return tr("Type In the Page Width");
+            case KeyAction::SwitchDisplayMode:
+                return tr("Toggle the Original Size");
             default:
                 break;
         }

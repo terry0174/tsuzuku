@@ -56,6 +56,7 @@ const QString kDoublePageFirstPageSingle = QStringLiteral("viewer.double_page.fi
 const QString kDoublePageWidePageSingle = QStringLiteral("viewer.double_page.wide_page_single");
 const QString kPreviewCustomScale = QStringLiteral("viewer.preview_mode.custom_scale");
 const QString kReadingWidthPercent = QStringLiteral("viewer.reading_mode.max_width_percent");
+const QString kReadingWidthMode = QStringLiteral("viewer.reading_mode.width_mode");  // M14-01
 const QString kReadingMaxWidth = QStringLiteral("viewer.reading_mode.max_width_px");
 const QString kReadingPageGap = QStringLiteral("viewer.reading_mode.page_gap");
 const QString kReadingSmoothScrolling = QStringLiteral("viewer.reading_mode.smooth_scrolling");
@@ -244,6 +245,11 @@ bool IsDisplayMode(const QJsonValue& value)
                    {"original_size", "fit_width", "fit_height", "fit_window", "custom_scale"});
 }
 
+bool IsReadingWidthMode(const QJsonValue& value)
+{
+    return IsOneOf(value, {"fit_width", "original_size"});
+}
+
 bool IsOpenImageMode(const QJsonValue& value)
 {
     return IsOneOf(value, {"preview", "reading"});
@@ -380,6 +386,7 @@ const QList<KnownKey>& KnownKeys()
         {kDoublePageWidePageSingle, true, IsBool},
         {kPreviewCustomScale, kDefaultCustomScale, IsCustomScale},
         {kReadingWidthPercent, kDefaultReadingWidthPercent, IsReadingWidthPercent},
+        {kReadingWidthMode, QStringLiteral("fit_width"), IsReadingWidthMode},
         {kReadingMaxWidth, 0, IsReadingMaxWidth},
         {kReadingPageGap, 0, IsReadingPageGap},
         {kReadingSmoothScrolling, true, IsBool},
@@ -990,6 +997,17 @@ void Settings::SetReadingWidthPercent(int percent)
 {
     SetValueAt(root_, kReadingWidthPercent,
                std::clamp(percent, kSmallestReadingWidthPercent, kLargestReadingWidthPercent));
+}
+
+bool Settings::GetReadingOriginalSize() const
+{
+    return ValidValue(root_, kReadingWidthMode).toString() == QLatin1String("original_size");
+}
+
+void Settings::SetReadingOriginalSize(bool original)
+{
+    SetValueAt(root_, kReadingWidthMode,
+               original ? QStringLiteral("original_size") : QStringLiteral("fit_width"));
 }
 
 int Settings::GetReadingMaxWidth() const

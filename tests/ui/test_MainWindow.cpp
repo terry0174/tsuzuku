@@ -326,6 +326,7 @@ private slots:
     void readingMode_history_recordsTheModeAndOpensInIt();
     void readingMode_settings_areApplied();
     void readingMode_widthChangedInTheSettings_statusBarAndToolBarShowIt();
+    void readingMode_originalSize_shownAndSaved();
     void readingMode_failedPageSeenInBothModes_isReportedOnce();
     void readingMode_menus_showItsItemsOnly();
     void readingMode_toolBar_hasThePageWidth();
@@ -5233,6 +5234,34 @@ void TestMainWindow::readingMode_widthChangedInTheSettings_statusBarAndToolBarSh
              QStringLiteral("70%"));
 }
 
+void TestMainWindow::readingMode_originalSize_shownAndSaved()
+{
+    // M14-01: M switches to the original size and back; the status bar and
+    // the tool bar say it, and it is the setting from then on.
+    const QString album = Data(QStringLiteral("條漫"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterReadingIn(window, album, 0);
+    auto* zoom = window.findChild<QLabel*>(QStringLiteral("zoomLabel"));
+    auto* button = window.findChild<QToolButton*>(QStringLiteral("pageWidthButton"));
+    QTest::keyClick(Reading(window), Qt::Key_M);
+    QVERIFY(Reading(window)->IsOriginalSize());
+    QCOMPARE(zoom->text(), QStringLiteral("Original Size"));
+    QCOMPARE(button->text(), QStringLiteral("Original Size"));
+    QVERIFY(settings_->GetReadingOriginalSize());
+    QTest::keyClick(Reading(window), Qt::Key_M);
+    QVERIFY(!Reading(window)->IsOriginalSize());
+    QCOMPARE(zoom->text(), QStringLiteral("Width 100%"));
+    QCOMPARE(button->text(), QStringLiteral("100%"));
+    QVERIFY(!settings_->GetReadingOriginalSize());
+    // From the settings (the Reading tab).
+    settings_->SetReadingOriginalSize(true);
+    window.ApplySettings();
+    QVERIFY(Reading(window)->IsOriginalSize());
+    QCOMPARE(zoom->text(), QStringLiteral("Original Size"));
+}
+
 void TestMainWindow::readingMode_failedPageSeenInBothModes_isReportedOnce()
 {
     // Seen in the preview mode, then in the reading mode: one row of the
@@ -5285,12 +5314,12 @@ void TestMainWindow::readingMode_menus_showItsItemsOnly()
                      "action_global_toggle_reading_mode", "menuPageWidth", "menuInterpolation",
                      "action_reading_mode_toggle_control_bars", "action_global_toggle_fullscreen",
                      "menuSort", "action_global_show_error_list", "action_global_refresh"}));
-    QCOMPARE(
-        ShownItems(Menu(window, "menuPageWidth")),  // wider ones first (M14-01)
-        (QStringList{"actionPageWidth200", "actionPageWidth150", "action_reading_mode_zoom_fit",
-                     "actionPageWidth90", "actionPageWidth80", "actionPageWidth70",
-                     "actionPageWidth60", "actionPageWidth50", "action_reading_mode_zoom_in",
-                     "action_reading_mode_zoom_out", "action_reading_mode_input_zoom"}));
+    QCOMPARE(ShownItems(Menu(window, "menuPageWidth")),  // wider ones first (M14-01)
+             (QStringList{"action_reading_mode_zoom_original", "actionPageWidth200",
+                          "actionPageWidth150", "action_reading_mode_zoom_fit", "actionPageWidth90",
+                          "actionPageWidth80", "actionPageWidth70", "actionPageWidth60",
+                          "actionPageWidth50", "action_reading_mode_zoom_in",
+                          "action_reading_mode_zoom_out", "action_reading_mode_input_zoom"}));
     QCOMPARE(
         ShownItems(Menu(window, "menuGo")),
         (QStringList{"action_global_go_back", "action_global_go_forward", "action_global_go_up",

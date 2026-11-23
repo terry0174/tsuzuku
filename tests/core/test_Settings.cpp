@@ -157,6 +157,7 @@ void TestSettings::load_missingFile_usesDefaults()
     QVERIFY(settings.GetDoublePageWidePageSingle());
     QCOMPARE(settings.GetPreviewCustomScale(), 100);  // M14
     QCOMPARE(settings.GetReadingWidthPercent(), 100);
+    QVERIFY(!settings.GetReadingOriginalSize());  // M14-01
     QCOMPARE(settings.GetReadingMaxWidth(), 0);
     QCOMPARE(settings.GetReadingPageGap(), 0);
     QVERIFY(settings.GetReadingSmoothScrolling());
@@ -517,6 +518,7 @@ void TestSettings::setReadingMode_values_areSavedAndReadBack()
         settings.Load();
         settings.SetPreviewCustomScale(150);
         settings.SetReadingWidthPercent(80);
+        settings.SetReadingOriginalSize(true);
         settings.SetReadingMaxWidth(1600);
         settings.SetReadingPageGap(8);
         settings.SetReadingSmoothScrolling(false);
@@ -531,6 +533,8 @@ void TestSettings::setReadingMode_values_areSavedAndReadBack()
              QJsonValue(150));
     const QJsonObject reading = viewer.value(QStringLiteral("reading_mode")).toObject();
     QCOMPARE(reading.value(QStringLiteral("max_width_percent")), QJsonValue(80));
+    QCOMPARE(reading.value(QStringLiteral("width_mode")),
+             QJsonValue(QStringLiteral("original_size")));
     QCOMPARE(reading.value(QStringLiteral("max_width_px")), QJsonValue(1600));
     QCOMPARE(reading.value(QStringLiteral("page_gap")), QJsonValue(8));
     QCOMPARE(reading.value(QStringLiteral("smooth_scrolling")), QJsonValue(false));
@@ -541,6 +545,7 @@ void TestSettings::setReadingMode_values_areSavedAndReadBack()
     settings.Load();
     QCOMPARE(settings.GetPreviewCustomScale(), 150);
     QCOMPARE(settings.GetReadingWidthPercent(), 80);
+    QVERIFY(settings.GetReadingOriginalSize());
     QCOMPARE(settings.GetReadingMaxWidth(), 1600);
     QCOMPARE(settings.GetReadingPageGap(), 8);
     QVERIFY(!settings.GetReadingSmoothScrolling());
@@ -582,15 +587,17 @@ void TestSettings::load_readingModeInvalidValues_useDefaults()
 {
     WriteSettingsFile(R"({ "viewer": {
         "preview_mode": { "custom_scale": 5 },
-        "reading_mode": { "max_width_percent": 500, "max_width_px": 50, "page_gap": 2.5,
+        "reading_mode": { "max_width_percent": 500, "width_mode": "actual", "max_width_px": 50,
+                          "page_gap": 2.5,
                           "smooth_scrolling": "yes",
                           "auto_hide_top_bar": null, "auto_hide_bottom_bar": "true" } } })");
     Settings settings(SettingsPath());
     const Settings::LoadResult result = settings.Load();
 
-    QCOMPARE(result.warnings.size(), 7);
+    QCOMPARE(result.warnings.size(), 8);
     QCOMPARE(settings.GetPreviewCustomScale(), 100);
     QCOMPARE(settings.GetReadingWidthPercent(), 100);
+    QVERIFY(!settings.GetReadingOriginalSize());
     QCOMPARE(settings.GetReadingMaxWidth(), 0);
     QCOMPARE(settings.GetReadingPageGap(), 0);
     QVERIFY(settings.GetReadingSmoothScrolling());

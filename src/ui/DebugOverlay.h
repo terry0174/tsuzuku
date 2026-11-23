@@ -111,8 +111,9 @@ public:
         int current = -1;  // the page at the middle of the view, from 0
         int page_count = 0;
         int width_percent = 100;
-        int column_width = 0;  // in physical pixels
-        qint64 scroll = 0;     // the top of the view, in physical pixels
+        bool original_size = false;  // M14-01: column_width the widest page then
+        int column_width = 0;        // in physical pixels
+        qint64 scroll = 0;           // the top of the view, in physical pixels
         qint64 max_scroll = 0;
         // Drawn while the view moved, in the last second; 0 when it did not.
         int frames_per_second = 0;

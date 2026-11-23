@@ -797,8 +797,15 @@ QWidget* SettingsDialog::CreateReadingPage()
         return box;
     };
 
-    // The page width: of the window's in percent, and the most pixels (0: no
-    // limit; below the least, the least).
+    // The page width (M14-01): the percent of the width that fits, or the
+    // original size; the percent, and the most pixels (0: no limit; below the
+    // least, the least), only for the percent.
+    auto* mode = new QComboBox(page);
+    mode->setObjectName(QStringLiteral("readingWidthModeCombo"));
+    mode->addItem(tr("Percent of the window width"), false);
+    mode->addItem(tr("Original size"), true);
+    mode->setCurrentIndex(settings_.GetReadingOriginalSize() ? 1 : 0);
+    form->addRow(tr("Page &width:"), mode);
     QSpinBox* percent = spin("readingWidthPercentSpin", ReadingLayout::kMinWidthPercent,
                              ReadingLayout::kMaxWidthPercent, settings_.GetReadingWidthPercent());
     percent->setSuffix(QStringLiteral("%"));
@@ -856,10 +863,18 @@ QWidget* SettingsDialog::CreateReadingPage()
         width_layout->addWidget(most);
     }
     width_layout->addStretch(1);
-    form->addRow(tr("Page &width:"), width_row);
-    form->addRow(QString(), Note(tr("The pages are no wider than either. The toolbar, Ctrl+= and "
-                                    "Ctrl+- change the percentage."),
+    form->addRow(QString(), width_row);
+    form->addRow(QString(), Note(tr("100% is the window width, or the limit when the window is "
+                                    "wider. The toolbar, M, Ctrl+= and Ctrl+- change these."),
                                  page));
+    width_row->setEnabled(!settings_.GetReadingOriginalSize());
+    connect(mode, &QComboBox::currentIndexChanged, this, [this, mode, width_row] {
+        const bool original = mode->currentData().toBool();
+        settings_.SetReadingOriginalSize(original);
+        width_row->setEnabled(!original);
+        Changed("viewer.reading_mode.width_mode",
+                original ? QStringLiteral("original_size") : QStringLiteral("fit_width"));
+    });
 
     QSpinBox* gap =
         spin("readingPageGapSpin", 0, kLargestReadingPageGap, settings_.GetReadingPageGap());
@@ -893,8 +908,9 @@ QWidget* SettingsDialog::CreateReadingPage()
     form->addRow(QString(), Note(tr("In full screen they always hide automatically"), page));
 
     connect(AddRestoreButton(page, QStringLiteral("readingDefaults")), &QPushButton::clicked, this,
-            [percent, most, gap, smooth, top, bottom] {
+            [mode, percent, most, gap, smooth, top, bottom] {
                 const Settings defaults{QString()};  // never loaded: every value is the default
+                mode->setCurrentIndex(defaults.GetReadingOriginalSize() ? 1 : 0);
                 percent->setValue(defaults.GetReadingWidthPercent());
                 most->setValue(defaults.GetReadingMaxWidth());
                 gap->setValue(defaults.GetReadingPageGap());

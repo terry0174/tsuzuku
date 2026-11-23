@@ -303,6 +303,8 @@ private:
     // of the view, the page slider at it, the page width where the preview
     // mode's zoom is (docs/milestones/M14-reading-mode.md, 圖 1).
     void UpdateReadingStatus();
+    // The page width's button: the percent, or the original size (M14-01).
+    QString GetPageWidthText() const;
     // On an animation, play or pause in the toolbar and the frame in the
     // status bar (docs/milestones/M12-animation.md, 圖 1).
     void UpdateAnimationStatus();

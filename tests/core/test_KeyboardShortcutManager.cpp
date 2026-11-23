@@ -122,7 +122,10 @@ void TestKeyboardShortcutManager::defaults_noSettings_followProjectPlan()
     QCOMPARE(manager.GetShortcut(KeyContext::ReadingMode, KeyAction::ToggleControlBars),
              Keys("Tab"));
     QVERIFY(manager.GetShortcut(KeyContext::ReadingMode, KeyAction::InputZoom).isEmpty());
-    QCOMPARE(manager.GetAllShortcuts(KeyContext::ReadingMode).size(), std::size_t{17});
+    // M14-01: the original size, as in the preview mode.
+    QCOMPARE(manager.GetShortcut(KeyContext::ReadingMode, KeyAction::ZoomOriginal), Keys("Ctrl+1"));
+    QCOMPARE(manager.GetShortcut(KeyContext::ReadingMode, KeyAction::SwitchDisplayMode), Keys("M"));
+    QCOMPARE(manager.GetAllShortcuts(KeyContext::ReadingMode).size(), std::size_t{19});
 }
 
 void TestKeyboardShortcutManager::defaults_animation_playStepAndSpeed()

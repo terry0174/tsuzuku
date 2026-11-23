@@ -192,9 +192,12 @@ void DebugOverlay::SetReadingInfo(const ReadingInfo& info)
     lines_.clear();
     if (info.current >= 0) {
         // 1. The page at the middle, the column and where the view is.
-        lines_ << tr("Page %1 / %2").arg(info.current + 1).arg(info.page_count) + kGap +
-                      tr("Width %1% (%2 px)").arg(info.width_percent).arg(info.column_width) +
-                      kGap + tr("Scroll %1 / %2").arg(info.scroll).arg(info.max_scroll);
+        lines_
+            << tr("Page %1 / %2").arg(info.current + 1).arg(info.page_count) + kGap +
+                   (info.original_size
+                        ? tr("Original size (%1 px)").arg(info.column_width)
+                        : tr("Width %1% (%2 px)").arg(info.width_percent).arg(info.column_width)) +
+                   kGap + tr("Scroll %1 / %2").arg(info.scroll).arg(info.max_scroll);
         // 2. How fast it is drawn while it moves.
         lines_ << (info.frames_per_second > 0 ? tr("Frames %1 / s").arg(info.frames_per_second)
                                               : tr("Frames —"));

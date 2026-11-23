@@ -108,8 +108,11 @@ void ReadingLoader::DecodePage(const ImageLoader& loader, int width, QByteArray 
 {
     LoadOptions options;
     options.threads = threads;
-    // Shown much narrower than it is, JPEG and WebP decode smaller (縮小解碼).
-    options.shown_within = QSize(width, kUnbounded);
+    // Shown much narrower than it is, JPEG and WebP decode smaller (縮小解碼);
+    // as large as it is (a width of 0, M14-01), whole.
+    if (width > 0) {
+        options.shown_within = QSize(width, kUnbounded);
+    }
     LoadError error;
     std::optional<LoadedImage> image = loader.Decode(page.path, data, options, &error);
     data.clear();  // no longer needed while scaling
@@ -121,7 +124,7 @@ void ReadingLoader::DecodePage(const ImageLoader& loader, int width, QByteArray 
     // The size of the whole image, also when it was decoded smaller: the page
     // is as high as ReadingLayout shows it, by its width.
     page.size = OrientedSize(image->stored_size, image->orientation);
-    if (ScalingFor(image->image.width(), width, interpolation) == Scaling::Whole) {
+    if (width > 0 && ScalingFor(image->image.width(), width, interpolation) == Scaling::Whole) {
         const QSize size = ShownSize(page.size, width);
         const Interpolation shrinking = Resampler::Resolve(interpolation, /*shrinking=*/true);
         QElapsedTimer timer;

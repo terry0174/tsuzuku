@@ -59,7 +59,7 @@ public:
     struct PageRequest {
         int page = 0;  // its place in the column: what arrives says it
         VfsPath path;
-        int width = 0;         // shown, in physical pixels
+        int width = 0;         // shown, in physical pixels; 0: as large as it is (M14-01)
         bool in_view = false;  // first; else preloaded
     };
     struct BandRequest {
@@ -109,7 +109,8 @@ public:
                             int threads) noexcept;
     // Decodes data, the file read for page.path, into page, as LoadPages()
     // does on a decoding thread: decoded smaller when shown much narrower,
-    // then scaled whole to width when shrunk, keeping only that. Any thread.
+    // then scaled whole to width when shrunk, keeping only that; a width of
+    // 0 (the original size, M14-01), whole and as it is. Any thread.
     static void DecodePage(const ImageLoader& loader, int width, QByteArray data, LoadedPage& page,
                            int threads, Interpolation interpolation);
 

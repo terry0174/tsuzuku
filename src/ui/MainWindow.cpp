@@ -416,6 +416,7 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     // The page width chosen there is the setting from then on (待確認問題 13).
     connect(reading_, &ReadingPanel::WidthPercentChanged, this, [this] {
         settings_.SetReadingWidthPercent(reading_->GetWidthPercent());
+        settings_.SetReadingOriginalSize(reading_->IsOriginalSize());  // M14-01
         ScheduleSave();
         UpdatePreviewStatus();
     });
@@ -1182,7 +1183,7 @@ void MainWindow::CreateToolBar()
     page_width_button_->setPopupMode(QToolButton::InstantPopup);
     page_width_button_->setFocusPolicy(Qt::NoFocus);  // the keys stay with the pages
     page_width_button_->setToolTip(WithoutMnemonic(page_width_menu_->title()));
-    page_width_button_->setText(QStringLiteral("%1%").arg(reading_->GetWidthPercent()));
+    page_width_button_->setText(GetPageWidthText());
     auto* widths = new QMenu(page_width_button_);
     widths->addActions(page_width_menu_->actions());
     page_width_button_->setMenu(widths);
@@ -1454,10 +1455,17 @@ void MainWindow::UpdateReadingStatus()
         file_actions_->SetPreviewPage(index >= 0 ? std::optional(reading_->GetPages().at(index))
                                                  : std::nullopt);
     }
-    zoom_->setText(tr("Width %1%").arg(reading_->GetWidthPercent()));
+    zoom_->setText(reading_->IsOriginalSize() ? tr("Original Size")
+                                              : tr("Width %1%").arg(reading_->GetWidthPercent()));
     zoom_->setToolTip(tr("Click to type in the page width"));
-    page_width_button_->setText(QStringLiteral("%1%").arg(reading_->GetWidthPercent()));
+    page_width_button_->setText(GetPageWidthText());
     statusBar()->layout()->activate();
+}
+
+QString MainWindow::GetPageWidthText() const
+{
+    return reading_->IsOriginalSize() ? tr("Original Size")
+                                      : QStringLiteral("%1%").arg(reading_->GetWidthPercent());
 }
 
 void MainWindow::UpdateAnimationStatus()
@@ -1768,6 +1776,7 @@ void MainWindow::ApplyPreviewSettings()
 void MainWindow::ApplyReadingSettings()
 {
     reading_->SetWidthPercent(settings_.GetReadingWidthPercent());
+    reading_->SetOriginalSize(settings_.GetReadingOriginalSize());
     reading_->SetMaxWidth(settings_.GetReadingMaxWidth());
     reading_->SetPageGap(settings_.GetReadingPageGap());
     reading_->SetSmoothScrolling(settings_.GetReadingSmoothScrolling());

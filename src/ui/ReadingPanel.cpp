@@ -143,6 +143,12 @@ void ReadingPanel::SetShortcuts(KeyboardShortcutManager& shortcuts)
         connect(action, &QAction::triggered, this,
                 [this, percent] { ChooseWidthPercent(percent); });
     };
+    QAction* original = make(KeyAction::ZoomOriginal, &ReadingPanel::ChooseOriginalSize);
+    original->setText(tr("&Original Size"));
+    original->setCheckable(true);
+    width_actions_->addAction(original);
+    make(KeyAction::SwitchDisplayMode, &ReadingPanel::ToggleOriginalSize)
+        ->setText(tr("&Toggle the Original Size"));
     for (const int percent : kMenuWidthsWider) {
         width(percent);
     }
@@ -249,22 +255,70 @@ void ReadingPanel::SetWidthPercent(int percent)
 
 void ReadingPanel::ZoomIn()
 {
+    const int from = original_size_ ? GetOriginalPercent() : width_percent_;
     for (const int step : kWidthSteps) {
-        if (step > width_percent_) {
+        if (step > from) {
             ChooseWidthPercent(step);
             return;
         }
+    }
+    if (original_size_) {
+        ChooseWidthPercent(ReadingLayout::kMaxWidthPercent);
     }
 }
 
 void ReadingPanel::ZoomOut()
 {
+    const int from = original_size_ ? GetOriginalPercent() : width_percent_;
     for (auto step = std::rbegin(kWidthSteps); step != std::rend(kWidthSteps); ++step) {
-        if (*step < width_percent_) {
+        if (*step < from) {
             ChooseWidthPercent(*step);
             return;
         }
     }
+    if (original_size_) {
+        ChooseWidthPercent(ReadingLayout::kMinWidthPercent);
+    }
+}
+
+void ReadingPanel::SetOriginalSize(bool original)
+{
+    if (original == original_size_) {
+        return;
+    }
+    original_size_ = original;
+    UpdateLayoutOptions();
+    UpdateView();
+    UpdateWidthActions();
+}
+
+void ReadingPanel::ChooseOriginalSize()
+{
+    if (!original_size_) {
+        SetOriginalSize(true);
+        emit WidthPercentChanged();
+    }
+    UpdateWidthActions();  // checked again when chosen again
+}
+
+void ReadingPanel::ToggleOriginalSize()
+{
+    if (original_size_) {
+        ChooseWidthPercent(width_percent_);
+    } else {
+        ChooseOriginalSize();
+    }
+}
+
+int ReadingPanel::GetOriginalPercent() const
+{
+    const int page = std::max(current_, 0);
+    if (page >= GetPageCount() || layout_.GetFitWidth() <= 0) {
+        return ReadingLayout::kFitWidthPercent;
+    }
+    return std::clamp(
+        static_cast<int>(std::lround(100.0 * layout_.GetPageWidth(page) / layout_.GetFitWidth())),
+        ReadingLayout::kMinWidthPercent, ReadingLayout::kMaxWidthPercent);
 }
 
 void ReadingPanel::ZoomFit()
@@ -275,8 +329,10 @@ void ReadingPanel::ZoomFit()
 void ReadingPanel::ChooseWidthPercent(int percent)
 {
     const int before = width_percent_;
+    const bool was_original = original_size_;
+    original_size_ = false;  // a width chosen (M14-01)
     SetWidthPercent(percent);
-    if (width_percent_ != before) {
+    if (width_percent_ != before || was_original) {
         emit WidthPercentChanged();
     }
 }
@@ -521,7 +577,8 @@ DebugOverlay::ReadingInfo ReadingPanel::GetDebugInfo() const
     info.current = current_;
     info.page_count = GetPageCount();
     info.width_percent = width_percent_;
-    info.column_width = layout_.GetColumnWidth();
+    info.original_size = original_size_;
+    info.column_width = original_size_ ? layout_.GetContentWidth() : layout_.GetColumnWidth();
     info.scroll = scroll_;
     info.max_scroll = layout_.GetMaxScroll();
     // The frames drawn having moved, in the last second.
@@ -1046,14 +1103,16 @@ void ReadingPanel::UpdateWidthActions()
     if (width_actions_ == nullptr) {
         return;
     }
-    // The widths in the order of the actions (see SetShortcuts()).
-    QList<int> widths(std::cbegin(kMenuWidthsWider), std::cend(kMenuWidthsWider));
+    // The widths in the order of the actions (see SetShortcuts()), after the
+    // original size's.
+    QList<int> widths{0};
+    widths.append(QList<int>(std::cbegin(kMenuWidthsWider), std::cend(kMenuWidthsWider)));
     widths.append(ReadingLayout::kFitWidthPercent);
     widths.append(QList<int>(std::cbegin(kMenuWidths), std::cend(kMenuWidths)));
     const QList<QAction*> actions = width_actions_->actions();
     QAction* checked = nullptr;
     for (qsizetype i = 0; i < widths.size() && i < actions.size(); ++i) {
-        if (width_percent_ == widths.at(i)) {
+        if (original_size_ ? widths.at(i) == 0 : width_percent_ == widths.at(i)) {
             checked = actions.at(i);
         }
     }
@@ -1275,6 +1334,7 @@ void ReadingPanel::UpdateLayoutOptions()
                      static_cast<int>(std::floor(place.height() * ratio + kTolerance)));
     ReadingLayout::Options options;
     options.width_percent = width_percent_;
+    options.original_size = original_size_;
     options.max_width = max_width_ > 0 ? std::max(1, qRound(max_width_ * ratio)) : 0;
     options.gap = qRound(gap_ * ratio);
     options.end_height = GetEndHeight();
@@ -1302,11 +1362,13 @@ void ReadingPanel::UpdateLayout()
     }
     const ReadingLayout::Anchor anchor = layout_.GetAnchor(scroll_);
     const ReadingLayout::Anchor target = layout_.GetAnchor(target_);
+    const double across = GetMiddleAcross();
     const bool at_jump = IsAtJump();
     layout_.SetPages(sizes);
     layout_.SetBlocks(GetErrorBlocks());
     scroll_ = GetScrollOf(anchor, scroll_);
     target_ = GetScrollOf(target, target_);
+    SetMiddleAcross(across);  // the widest may be another in the original size
     if (at_jump) {
         jumped_scroll_ = GetScrollTarget();
     }
@@ -1385,7 +1447,8 @@ void ReadingPanel::LoadPagesAround()
             add(scrolling_down_ ? top - step : bottom + step);
         }
     }
-    const int width = layout_.GetColumnWidth();
+    // In the original size, as large as it is: a width of 0 (M14-01).
+    const int width = original_size_ ? 0 : layout_.GetColumnWidth();
     const Interpolation interpolation = loader_.GetInterpolation();
     QList<ReadingLoader::PageRequest> requests;
     QList<ImageCache::Key> kept;
@@ -1449,7 +1512,6 @@ void ReadingPanel::ScaleBandsAround()
     const qint64 near_bottom = destination + 2 * view;
     const qint64 way_top = std::min(scroll_, destination);
     const qint64 way_bottom = std::max(scroll_, destination) + view;
-    const int width = layout_.GetColumnWidth();
     const Interpolation interpolation = loader_.GetInterpolation();
     QList<ReadingLoader::BandRequest> requests;
     QHash<int, Bands> keep;
@@ -1462,6 +1524,7 @@ void ReadingPanel::ScaleBandsAround()
             continue;
         }
         const QImage& image = loaded->image->image;
+        const int width = layout_.GetPageWidth(page);  // its own in the original size
         if (ReadingLoader::ScalingFor(image.width(), width, interpolation) !=
             ReadingLoader::Scaling::Bands) {
             continue;
@@ -1507,6 +1570,11 @@ bool ReadingPanel::IsUsable(const LoadedPage& page) const
     if (page.error) {
         return ImageCache::IsLasting(*page.error);
     }
+    if (original_size_) {
+        // As large as it is (M14-01): decoded whole, not scaled.
+        return !page.IsScaledWhole() && page.image && !page.image->image.isNull() &&
+               page.image->image.width() == page.size.width();
+    }
     const int width = layout_.GetColumnWidth();
     if (page.IsScaledWhole()) {
         return page.scaled_size.width() == width &&
@@ -1527,7 +1595,10 @@ QHash<int, qint64> ReadingPanel::GetErrorBlocks() const
 {
     QHash<int, qint64> blocks;
     const qreal ratio = GetRatio();
-    const int width = std::max(1, static_cast<int>(layout_.GetColumnWidth() / ratio));
+    // As wide as the column; in the original size, the width that fits.
+    const int width = std::max(
+        1, static_cast<int>((original_size_ ? layout_.GetFitWidth() : layout_.GetColumnWidth()) /
+                            ratio));
     const int line = QFontMetrics(font()).height();
     for (int index = 0; index < GetPageCount(); ++index) {
         const auto loaded = loaded_.constFind(index);

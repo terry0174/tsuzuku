@@ -30,6 +30,7 @@ private slots:
     void columnWidth_options_theWidthThatFitsTimesThePercent_data();
     void columnWidth_options_theWidthThatFitsTimesThePercent();
     void columnWidth_above100Percent_widerThanTheViewScrollsAcross();
+    void originalSize_pages_asLargeAsTheyAreEachInTheMiddle();
     void yOf_anchor_thePointNotClamped();
     void columnLeft_narrowerColumn_inTheMiddle();
     void pageHeight_anyWidth_asWideAsTheColumnSmallerPagesEnlarged();
@@ -110,6 +111,33 @@ void TestReadingLayout::columnWidth_above100Percent_widerThanTheViewScrollsAcros
         Layout({QSize(800, 1200)}, QSize(1000, 700), {.width_percent = 80});
     QCOMPARE(narrower.GetMaxScrollX(), 0);
     QCOMPARE(narrower.GetContentLeft(300), 100);
+}
+
+void TestReadingLayout::originalSize_pages_asLargeAsTheyAreEachInTheMiddle()
+{
+    // M14-01: each page as large as it is; one not known yet as the nearest
+    // known page before it; a block (a page that failed) as wide as the width
+    // that fits. The content is the widest, each page in its middle.
+    ReadingLayout layout =
+        Layout({QSize(800, 1200), QSize(600, 900), QSize(1200, 1600), QSize(), QSize()},
+               QSize(1000, 700), {.width_percent = 150, .original_size = true});
+    layout.SetBlocks({{4, 300}});
+    const QList<int> widths{800, 600, 1200, 1200, 1000};
+    const QList<qint64> heights{1200, 900, 1600, 1600, 300};
+    for (int page = 0; page < 5; ++page) {
+        QCOMPARE(layout.GetPageWidth(page), widths.at(page));
+        QCOMPARE(layout.GetPageHeight(page), heights.at(page));
+        QCOMPARE(layout.GetPageLeft(page), (1200 - widths.at(page)) / 2);
+    }
+    QVERIFY(layout.IsEstimated(3));
+    QCOMPARE(layout.GetContentWidth(), 1200);
+    QCOMPARE(layout.GetMaxScrollX(), 200);
+    QCOMPARE(layout.GetPageTop(4), 1200 + 900 + 1600 + 1600);
+    QCOMPARE(layout.GetColumnWidth(), 1500);  // the percent's, kept for later
+    // Narrower than the view: in its middle.
+    layout.SetPages({QSize(800, 1200)});
+    QCOMPARE(layout.GetContentWidth(), 800);
+    QCOMPARE(layout.GetContentLeft(0), 100);
 }
 
 void TestReadingLayout::yOf_anchor_thePointNotClamped()

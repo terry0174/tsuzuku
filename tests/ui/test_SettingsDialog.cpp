@@ -196,12 +196,17 @@ void TestSettingsDialog::reading_tab_hasTheReadingSettingsAndAppliesThem()
     QSignalSpy changed(&dialog, &SettingsDialog::SettingsChanged);
     auto* percent = Find<QSpinBox>(dialog, "readingWidthPercentSpin");
     auto* most = Find<QSpinBox>(dialog, "readingMaxWidthSpin");
+    auto* mode = Find<QComboBox>(dialog, "readingWidthModeCombo");  // M14-01
     auto* gap = Find<QSpinBox>(dialog, "readingPageGapSpin");
     auto* smooth = Find<QCheckBox>(dialog, "readingSmoothScrollingCheck");
     auto* top = Find<QCheckBox>(dialog, "readingAutoHideTopBarCheck");
     auto* bottom = Find<QCheckBox>(dialog, "readingAutoHideBottomBarCheck");
     QCOMPARE(percent->value(), 80);
+    QCOMPARE(percent->maximum(), 400);
     QCOMPARE(most->value(), 1600);
+    QCOMPARE(mode->count(), 2);
+    QCOMPARE(mode->currentIndex(), 0);  // the percent
+    QVERIFY(percent->isEnabled());
     QCOMPARE(gap->value(), 4);
     QVERIFY(smooth->isChecked());
     QVERIFY(!top->isChecked());
@@ -212,6 +217,13 @@ void TestSettingsDialog::reading_tab_hasTheReadingSettingsAndAppliesThem()
 
     percent->setValue(60);
     QCOMPARE(settings_->GetReadingWidthPercent(), 60);
+    mode->setCurrentIndex(1);  // the original size: no percent, no limit
+    QVERIFY(settings_->GetReadingOriginalSize());
+    QVERIFY(!percent->isEnabled());
+    QVERIFY(!most->isEnabled());
+    mode->setCurrentIndex(0);
+    QVERIFY(!settings_->GetReadingOriginalSize());
+    QVERIFY(most->isEnabled());
     most->setValue(0);
     QCOMPARE(settings_->GetReadingMaxWidth(), 0);
     QCOMPARE(most->text(), QStringLiteral("No limit"));
@@ -227,7 +239,7 @@ void TestSettingsDialog::reading_tab_hasTheReadingSettingsAndAppliesThem()
     bottom->setChecked(true);
     QVERIFY(settings_->GetReadingAutoHideBottomBar());
     QVERIFY(!settings_->GetAutoHideTopBar());  // the preview mode's apart
-    QVERIFY(changed.count() >= 7);             // M14-08: opening images on the General tab
+    QVERIFY(changed.count() >= 9);             // M14-08: opening images on the General tab; M14-01
 }
 
 void TestSettingsDialog::shortcuts_readingMode_listedWithItsKeys()
@@ -250,14 +262,17 @@ void TestSettingsDialog::shortcuts_readingMode_listedWithItsKeys()
              (QStringList{"Scroll Down", "Scroll Up", "Page Down", "Page Up", "Scroll to the Top",
                           "Scroll to the Bottom", "Next Page", "Previous Page", "Go to Page",
                           "Next Folder", "Previous Folder", "Switch the Interpolation", "Zoom In",
-                          "Zoom Out", "Fit the Window Width", "Type In the Page Width",
+                          "Zoom Out", "Fit the Window Width", "Original Size",
+                          "Toggle the Original Size", "Type In the Page Width",
                           "Show or Hide the Control Bars"}));
     QCOMPARE(keys.at(0), Native(QKeySequence(Qt::Key_Down)));
     QCOMPARE(keys.at(2), Native(QKeySequence(Qt::Key_Space)));
     QCOMPARE(keys.at(6), Native(QKeySequence(Qt::Key_Right)));
     QCOMPARE(keys.at(14), Native(QKeySequence(Qt::CTRL | Qt::Key_0)));
-    QVERIFY(keys.at(15).isEmpty());  // the width typed in: none unless set
-    QCOMPARE(keys.at(16), Native(QKeySequence(Qt::Key_Tab)));
+    QCOMPARE(keys.at(15), Native(QKeySequence(Qt::CTRL | Qt::Key_1)));  // M14-01
+    QCOMPARE(keys.at(16), Native(QKeySequence(Qt::Key_M)));
+    QVERIFY(keys.at(17).isEmpty());  // the width typed in: none unless set
+    QCOMPARE(keys.at(18), Native(QKeySequence(Qt::Key_Tab)));
 }
 
 void TestSettingsDialog::shortcuts_list_hasTheActionsThatWorkNow()
@@ -560,9 +575,10 @@ void TestSettingsDialog::tabs_eachSettingIsOnTheTabOfWhatItIsFor()
     QVERIFY(on("customScaleSpin", QStringLiteral("&Preview")));  // M14
     // The reading mode's own tab (M14, 圖 3); its interpolation is the preview
     // mode's.
-    for (const char* name : {"readingWidthPercentSpin", "readingMaxWidthSpin", "readingPageGapSpin",
-                             "readingSmoothScrollingCheck", "readingAutoHideTopBarCheck",
-                             "readingAutoHideBottomBarCheck"}) {
+    for (const char* name :
+         {"readingWidthModeCombo", "readingWidthPercentSpin", "readingMaxWidthSpin",
+          "readingPageGapSpin", "readingSmoothScrollingCheck", "readingAutoHideTopBarCheck",
+          "readingAutoHideBottomBarCheck"}) {
         QVERIFY2(on(name, QStringLiteral("&Reading")), name);
     }
     QVERIFY(on("openImageModeCombo", QStringLiteral("&General")));   // M14-08
@@ -1287,6 +1303,7 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     settings_->SetLogLevel(LogLevel::Debug);
     settings_->SetMaxLogFiles(50);
     settings_->SetReadingWidthPercent(70);
+    settings_->SetReadingOriginalSize(true);
     settings_->SetReadingMaxWidth(1600);
     settings_->SetReadingPageGap(8);
     settings_->SetReadingSmoothScrolling(false);
@@ -1355,6 +1372,7 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
 
     Find<QPushButton>(dialog, "readingDefaults")->click();  // M14
     QCOMPARE(settings_->GetReadingWidthPercent(), defaults.GetReadingWidthPercent());
+    QCOMPARE(settings_->GetReadingOriginalSize(), defaults.GetReadingOriginalSize());
     QCOMPARE(settings_->GetReadingMaxWidth(), defaults.GetReadingMaxWidth());
     QCOMPARE(settings_->GetReadingPageGap(), defaults.GetReadingPageGap());
     QCOMPARE(settings_->GetReadingSmoothScrolling(), defaults.GetReadingSmoothScrolling());

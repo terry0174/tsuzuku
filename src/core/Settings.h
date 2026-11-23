@@ -202,6 +202,10 @@ public:
     // limit).
     int GetReadingWidthPercent() const;
     void SetReadingWidthPercent(int percent);
+    // width_mode: "original_size" shows each page as large as it is, in place
+    // of the percent; "fit_width" (the default) the percent (M14-01).
+    bool GetReadingOriginalSize() const;
+    void SetReadingOriginalSize(bool original);
     int GetReadingMaxWidth() const;
     void SetReadingMaxWidth(int pixels);
     int GetReadingPageGap() const;

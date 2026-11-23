@@ -107,6 +107,14 @@ public:
     void ZoomOut();
     void ZoomFit();
     void ChooseWidthPercent(int percent);
+    // The pages as large as they are (原始大小, M14-01): each as wide as its
+    // image in physical pixels. Set from the settings: not told; chosen (the
+    // menus, Ctrl+1; M back and forth), told (WidthPercentChanged()). A width
+    // chosen ends it, the percent kept meanwhile.
+    void SetOriginalSize(bool original);
+    bool IsOriginalSize() const { return original_size_; }
+    void ChooseOriginalSize();
+    void ToggleOriginalSize();
     void SetMaxWidth(int pixels);
     void SetPageGap(int pixels);
     // How the pages are scaled (the preview mode's interpolation, shared):
@@ -470,6 +478,11 @@ private:
     QList<PageErrorView*> spare_error_views_;
     QSet<VfsPath> reported_;  // the pages that failed at this location, reported once
     int width_percent_ = 100;
+    bool original_size_ = false;
+    // In the original size, the percent the page at the middle is shown at
+    // (its width in that of the width that fits): where Ctrl+= and Ctrl+-
+    // go on from.
+    int GetOriginalPercent() const;
     int max_width_ = 0;
     int gap_ = 0;
     int preload_pages_ = 0;

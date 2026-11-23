@@ -36,12 +36,12 @@ bool ReadingLayout::IsEstimated(int page) const
 
 int ReadingLayout::GetPageWidth(int page) const
 {
-    return page >= 0 && page < tops_.size() ? width_ : 0;
+    return page >= 0 && page < widths_.size() ? widths_.at(page) : 0;
 }
 
-int ReadingLayout::GetPageLeft(int /*page*/) const
+int ReadingLayout::GetPageLeft(int page) const
 {
-    return 0;  // as wide as the content
+    return page >= 0 && page < widths_.size() ? (content_width_ - widths_.at(page)) / 2 : 0;
 }
 
 int ReadingLayout::GetContentLeft(qint64 scroll_x) const
@@ -208,17 +208,31 @@ void ReadingLayout::Update()
 
     tops_.resize(count);
     heights_.resize(count);
+    widths_.resize(count);
+    content_width_ = options_.original_size && count > 0 ? 1 : width_;
+    if (options_.original_size && count == 0) {
+        content_width_ = fit_width_;
+    }
     qint64 top = 0;
     for (qsizetype page = 0; page < count; ++page) {
         const QSize size = shown.at(page);
         const auto block = blocks_.constFind(static_cast<int>(page));
-        const qint64 height =
-            block != blocks_.cend()
-                ? std::max<qint64>(1, *block)
-                : std::max<qint64>(1, std::llround(static_cast<double>(width_) * size.height() /
-                                                   static_cast<double>(size.width())));
+        int width = width_;
+        qint64 height = 0;
+        if (block != blocks_.cend()) {
+            width = options_.original_size ? fit_width_ : width_;
+            height = std::max<qint64>(1, *block);
+        } else if (options_.original_size) {
+            width = std::max(1, size.width());  // a pixel of the image for each of the screen
+            height = std::max(1, size.height());
+        } else {
+            height = std::max<qint64>(1, std::llround(static_cast<double>(width_) * size.height() /
+                                                      static_cast<double>(size.width())));
+        }
         tops_[page] = top;
         heights_[page] = height;
+        widths_[page] = width;
+        content_width_ = std::max(content_width_, width);
         top += height + options_.gap;
     }
 }

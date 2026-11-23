@@ -118,6 +118,7 @@ private slots:
     void loadPages_askedAgain_loadedOnce();
     void loadPages_noLongerAsked_droppedUnlessStarted();
     void loadPages_anotherWidth_loadedAgainAtIt();
+    void loadPages_originalSize_wholeAndNotScaled();
     void loadPages_anotherInterpolation_loadedAgainWithIt();
     void scaleBands_band_isThatPartOfThePageScaledWhole();
     void scaleBands_anotherInterpolation_scaledAgainWithIt();
@@ -327,6 +328,21 @@ void TestReadingLoader::loadPages_anotherWidth_loadedAgainAtIt()
     QVERIFY(Settle());
     QCOMPARE(loaded.count(), 1);
     QCOMPARE(loaded.first().at(1).value<LoadedPage>().scaled.size(), QSize(16, 12));
+}
+
+void TestReadingLoader::loadPages_originalSize_wholeAndNotScaled()
+{
+    // A width of 0, the original size (M14-01): decoded whole, as it is.
+    ReadingLoader pages(*loader_, *scheduler_);
+    QSignalSpy loaded(&pages, &ReadingLoader::PageLoaded);
+    pages.LoadPages({Page(0, QStringLiteral("001.jpg"), 0)});
+    QVERIFY(loaded.wait(kTimeoutMs));
+    const auto page = loaded.first().at(1).value<LoadedPage>();
+    QVERIFY(!page.error);
+    QVERIFY(page.scaled.isNull());
+    QVERIFY(page.image.has_value());
+    QCOMPARE(page.image->image.size(), QSize(64, 48));
+    QCOMPARE(page.size, QSize(64, 48));
 }
 
 void TestReadingLoader::loadPages_anotherInterpolation_loadedAgainWithIt()

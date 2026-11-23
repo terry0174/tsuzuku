@@ -112,6 +112,10 @@ constexpr DefaultShortcut kDefaults[] = {
     {KeyContext::ReadingMode, KeyAction::ZoomIn, "Ctrl+="},
     {KeyContext::ReadingMode, KeyAction::ZoomOut, "Ctrl+-"},
     {KeyContext::ReadingMode, KeyAction::ZoomFit, "Ctrl+0"},
+    // M14-01: the original size and back to the percent, as in the preview
+    // mode.
+    {KeyContext::ReadingMode, KeyAction::ZoomOriginal, "Ctrl+1"},
+    {KeyContext::ReadingMode, KeyAction::SwitchDisplayMode, "M"},
     {KeyContext::ReadingMode, KeyAction::InputZoom, ""},
     {KeyContext::ReadingMode, KeyAction::ToggleControlBars, "Tab"},
 };
