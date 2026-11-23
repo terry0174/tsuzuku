@@ -8,6 +8,7 @@
 #include <QFileInfo>
 #include <QFontMetrics>
 #include <QFormLayout>
+#include <QFrame>
 #include <QHBoxLayout>
 #include <QJsonDocument>
 #include <QLabel>
@@ -27,6 +28,7 @@
 
 #include <algorithm>
 #include <functional>
+#include <initializer_list>
 #include <limits>
 #include <span>
 #include <utility>
@@ -172,6 +174,9 @@ QLabel* Note(const QString& text, QWidget* parent)
     auto* note = new QLabel(text, parent);
     note->setWordWrap(true);
     note->setEnabled(false);  // the dimmed text colour
+    // At the top of the room it has: more than its lines left it centred,
+    // away from what it is about (待處理清單 M8-R3).
+    note->setAlignment(Qt::AlignLeft | Qt::AlignTop);
     return note;
 }
 
@@ -226,6 +231,87 @@ QPushButton* AddRestoreButton(QWidget* page, const QString& name)
     row->addWidget(button);
     static_cast<QVBoxLayout*>(page->layout())->addLayout(row);
     return button;
+}
+
+// The title of a group of settings (M15): bold, followed by a line across
+// the form; some space above it, but for the first.
+void AddSection(QFormLayout* form, const QString& title)
+{
+    auto* heading = new QWidget;
+    heading->setObjectName(QStringLiteral("settingsSection"));
+    auto* layout = new QHBoxLayout(heading);
+    auto* label = new QLabel(title, heading);
+    label->setObjectName(QStringLiteral("settingsSectionTitle"));
+    QFont bold = label->font();
+    bold.setBold(true);
+    label->setFont(bold);
+    const int above = form->rowCount() > 0 ? label->fontMetrics().height() * 2 / 3 : 0;
+    layout->setContentsMargins(0, above, 0, 0);
+    auto* line = new QFrame(heading);
+    line->setFrameShape(QFrame::HLine);
+    line->setFrameShadow(QFrame::Sunken);
+    layout->addWidget(label);
+    layout->addWidget(line, 1);
+    form->addRow(heading);
+}
+
+// A setting's row (M15): its label on the left, whose mnemonic's key goes to
+// buddy, and field on the right. A check box has a label as well, saying what
+// it is for: it does not sit between the lists without one, looking like a
+// part of the setting above it.
+void AddRow(QFormLayout* form, const QString& text, QWidget* buddy, QWidget* field)
+{
+    auto* label = new QLabel(text);
+    label->setBuddy(buddy);
+    form->addRow(label, field);
+}
+
+// A control with what goes under it in its row (M15): the other check boxes
+// of the row, what belongs to it (Indented()), and its note last, close to
+// it. The key of the row's label goes to the first.
+QWidget* Stack(std::initializer_list<QWidget*> widgets)
+{
+    auto* stack = new QWidget;
+    auto* layout = new QVBoxLayout(stack);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(std::max(stack->fontMetrics().height() / 4, 2));
+    for (QWidget* widget : widgets) {
+        layout->addWidget(widget);
+    }
+    stack->setFocusProxy(*widgets.begin());
+    return stack;
+}
+
+// Indented as far as a check box's text (M15): what belongs to the setting
+// above it, only of use with that setting on.
+QWidget* Indented(QWidget* widget)
+{
+    auto* holder = new QWidget;
+    auto* layout = new QHBoxLayout(holder);
+    const QStyle* style = widget->style();
+    layout->setContentsMargins(
+        style->pixelMetric(QStyle::PM_IndicatorWidth, nullptr, widget) +
+            style->pixelMetric(QStyle::PM_CheckBoxLabelSpacing, nullptr, widget),
+        0, 0, 0);
+    layout->addWidget(widget);
+    holder->setFocusProxy(widget);
+    return holder;
+}
+
+// The control bars' check boxes, on the preview's and the reading's tabs:
+// what each bar is, in the option's words (M15: a note under it before).
+QString TopBarText()
+{
+#ifdef Q_OS_MACOS
+    return SettingsDialog::tr("T&op (the toolbar)");  // the menu bar is the screen's
+#else
+    return SettingsDialog::tr("T&op (the menu bar and the toolbar)");
+#endif
+}
+
+QString BottomBarText()
+{
+    return SettingsDialog::tr("&Bottom (the page slider and the status bar)");
 }
 
 // The values of the sliders of a page as wide as the widest of them, so that
@@ -305,9 +391,12 @@ SettingsDialog::SettingsDialog(Settings& settings, const QString& running_langua
 
 QWidget* SettingsDialog::CreateGeneralPage()
 {
+    // docs/milestones/M15-shortcuts-and-settings.md, 表 1: the interface,
+    // opening, and what both page modes share.
     QFormLayout* form = nullptr;
     QWidget* page = Page(&form, this);
 
+    AddSection(form, tr("Interface"));
     auto* language = new QComboBox(page);
     language->setObjectName(QStringLiteral("languageCombo"));
     // Each language in its own words.
@@ -323,8 +412,7 @@ QWidget* SettingsDialog::CreateGeneralPage()
         language_note_->setVisible(code != running_language_);
         Changed("ui.language", code);
     });
-    form->addRow(tr("&Language:"), language);
-    form->addRow(QString(), language_note_);
+    AddRow(form, tr("&Language:"), language, Stack({language, language_note_}));
 
     auto* theme = new QComboBox(page);
     theme->setObjectName(QStringLiteral("themeCombo"));
@@ -336,7 +424,7 @@ QWidget* SettingsDialog::CreateGeneralPage()
         settings_.SetTheme(static_cast<ThemePreference>(theme->currentData().toInt()));
         Changed("ui.theme", theme->currentText());
     });
-    form->addRow(tr("&Theme:"), theme);
+    AddRow(form, tr("&Theme:"), theme, theme);
 
     // The only number typed: point sizes have no natural steps.
     auto* font = new QSpinBox(page);
@@ -350,15 +438,15 @@ QWidget* SettingsDialog::CreateGeneralPage()
         settings_.SetFontSize(value > kSystemFontSize ? value : 0);
         Changed("ui.font_size", QString::number(settings_.GetFontSize()));
     });
-    form->addRow(tr("&Font size:"), font);
     // The window applies it when the settings close (M6-02).
     QLabel* font_note = Note(tr("Takes effect when the settings are closed."), page);
     font_note->setObjectName(QStringLiteral("fontSizeNote"));
-    form->addRow(QString(), font_note);
+    AddRow(form, tr("&Font size:"), font, Stack({font, font_note}));
 
     // The mode a folder opened shows its first image in (M14-07), and the
     // mode an image opened shows in (M14-08: the Reading tab's check box
     // before).
+    AddSection(form, tr("Opening"));
     auto* open_folder = new QComboBox(page);
     open_folder->setObjectName(QStringLiteral("openFolderModeCombo"));
     open_folder->addItem(tr("Thumbnail mode"), static_cast<int>(ViewMode::Thumbnail));
@@ -373,10 +461,10 @@ QWidget* SettingsDialog::CreateGeneralPage()
                                            : mode == ViewMode::Reading ? QStringLiteral("reading")
                                                                        : QStringLiteral("preview"));
     });
-    form->addRow(tr("Open f&olders in:"), open_folder);
-    form->addRow(QString(), Note(tr("A folder or an archive with images shows its first image "
-                                    "in this mode; one without images, the thumbnails"),
-                                 page));
+    AddRow(form, tr("Open f&olders in:"), open_folder,
+           Stack({open_folder, Note(tr("A folder or an archive with images shows its first image "
+                                       "in this mode; one without images, the thumbnails"),
+                                    page)}));
     auto* open_image = new QComboBox(page);
     open_image->setObjectName(QStringLiteral("openImageModeCombo"));
     open_image->addItem(tr("Preview mode"), static_cast<int>(ViewMode::Preview));
@@ -389,12 +477,57 @@ QWidget* SettingsDialog::CreateGeneralPage()
         Changed("viewer.open_image_mode",
                 mode == ViewMode::Reading ? QStringLiteral("reading") : QStringLiteral("preview"));
     });
-    form->addRow(tr("Open &images in:"), open_image);
+    AddRow(form, tr("Open &images in:"), open_image, open_image);
+
+    // What the preview and the reading modes share (M15: on the Preview tab
+    // before). The interpolation as the menu names them (docs/milestones/
+    // M11-interpolation.md, 圖 2).
+    AddSection(form, tr("Viewing (Preview and Reading Modes)"));
+    auto* interpolation = new QComboBox(page);
+    interpolation->setObjectName(QStringLiteral("interpolationCombo"));
+    for (const Interpolation each : kInterpolations) {
+        interpolation->addItem(InterpolationLabel(each), static_cast<int>(each));
+    }
+    interpolation->setCurrentIndex(
+        interpolation->findData(static_cast<int>(settings_.GetPreviewInterpolation())));
+    connect(interpolation, &QComboBox::currentIndexChanged, this, [this, interpolation] {
+        const auto chosen = static_cast<Interpolation>(interpolation->currentData().toInt());
+        settings_.SetPreviewInterpolation(chosen);
+        Changed("viewer.preview_mode.interpolation", InterpolationName(chosen));
+    });
+    AddRow(form, tr("Interpolatio&n:"), interpolation,
+           Stack({interpolation,
+                  Note(tr("Auto: area averaging when shrinking, bicubic when enlarging"), page)}));
+
+    auto* at_last_page = new QComboBox(page);
+    at_last_page->setObjectName(QStringLiteral("atLastPageCombo"));
+    at_last_page->addItem(tr("Go to the Next Folder"), static_cast<int>(AtLastPage::NextFolder));
+    at_last_page->addItem(tr("Back to the First Page"), static_cast<int>(AtLastPage::FirstPage));
+    at_last_page->addItem(tr("Stay on the Last Page"), static_cast<int>(AtLastPage::Stay));
+    at_last_page->setCurrentIndex(
+        at_last_page->findData(static_cast<int>(settings_.GetAtLastPage())));
+    connect(at_last_page, &QComboBox::currentIndexChanged, this, [this, at_last_page] {
+        settings_.SetAtLastPage(static_cast<AtLastPage>(at_last_page->currentData().toInt()));
+        Changed("viewer.preview_mode.at_last_page", at_last_page->currentText());
+    });
+    AddRow(form, tr("&After the last page:"), at_last_page, at_last_page);
+
+    // The page slider's thumbnails, when it is dragged and when the keys
+    // operate it (docs/milestones/M9.5-keyboard.md).
+    auto* thumbnails = new QCheckBox(tr("&Show thumbnails"), page);
+    thumbnails->setObjectName(QStringLiteral("sliderThumbnailsCheck"));
+    thumbnails->setChecked(settings_.GetSliderThumbnails());
+    connect(thumbnails, &QCheckBox::toggled, this, [this](bool show) {
+        settings_.SetSliderThumbnails(show);
+        Changed("viewer.preview_mode.slider_thumbnails",
+                show ? QStringLiteral("true") : QStringLiteral("false"));
+    });
+    AddRow(form, tr("Going to a page:"), thumbnails, thumbnails);
 
     // Through the controls, which apply and log each change.
     connect(
         AddRestoreButton(page, QStringLiteral("appearanceDefaults")), &QPushButton::clicked, this,
-        [language, theme, font, open_folder, open_image] {
+        [language, theme, font, open_folder, open_image, interpolation, at_last_page, thumbnails] {
             const Settings defaults{QString()};  // never loaded: every value is the default
             language->setCurrentIndex(std::max(language->findData(defaults.GetLanguage()), 0));
             theme->setCurrentIndex(theme->findData(static_cast<int>(defaults.GetTheme())));
@@ -403,6 +536,11 @@ QWidget* SettingsDialog::CreateGeneralPage()
                 open_folder->findData(static_cast<int>(defaults.GetOpenFolderMode())));
             open_image->setCurrentIndex(
                 open_image->findData(static_cast<int>(defaults.GetOpenImageMode())));
+            interpolation->setCurrentIndex(
+                interpolation->findData(static_cast<int>(defaults.GetPreviewInterpolation())));
+            at_last_page->setCurrentIndex(
+                at_last_page->findData(static_cast<int>(defaults.GetAtLastPage())));
+            thumbnails->setChecked(defaults.GetSliderThumbnails());
         });
     return page;
 }
@@ -412,6 +550,7 @@ QWidget* SettingsDialog::CreateThumbnailsPage()
     QFormLayout* form = nullptr;
     QWidget* page = Page(&form, this);
 
+    AddSection(form, tr("Thumbnails"));
     auto* size = new StepSlider(
         QStringLiteral("thumbnailSize"), kThumbnailSizeSteps, settings_.GetThumbnailSize(),
         [](int pixels) { return tr("%1 pixels").arg(pixels); },
@@ -420,9 +559,9 @@ QWidget* SettingsDialog::CreateThumbnailsPage()
             Changed("viewer.thumbnail_mode.thumbnail_size", QString::number(pixels));
         },
         page);
-    form->addRow(tr("Thumbnail &size:"), size);
+    AddRow(form, tr("Thumbnail &size:"), size, size);
 
-    auto* names = new QCheckBox(tr("Show the &names under the thumbnails"), page);
+    auto* names = new QCheckBox(tr("Show under the &thumbnails"), page);
     names->setObjectName(QStringLiteral("showFilenamesCheck"));
     names->setChecked(settings_.GetShowFilenames());
     connect(names, &QCheckBox::toggled, this, [this](bool show) {
@@ -430,9 +569,8 @@ QWidget* SettingsDialog::CreateThumbnailsPage()
         Changed("viewer.thumbnail_mode.show_filenames",
                 show ? QStringLiteral("true") : QStringLiteral("false"));
     });
-    form->addRow(QString(), names);
-
-    // Typed as the size of the interface, but applied at once (M6-02).
+    // Typed as the size of the interface, but applied at once (M6-02); of
+    // the names, under them.
     auto* name_font = new QSpinBox(page);
     name_font->setObjectName(QStringLiteral("filenameFontSizeSpin"));
     name_font->setRange(kSystemFontSize, kLargestFontSize);
@@ -446,46 +584,49 @@ QWidget* SettingsDialog::CreateThumbnailsPage()
         Changed("viewer.thumbnail_mode.filename_font_size",
                 QString::number(settings_.GetFilenameFontSize()));
     });
-    form->addRow(tr("Name font si&ze:"), name_font);
-
-    // Their cache (docs/milestones/M8-cache-and-timing.md, 圖 2): here since
-    // M9.5, being for the thumbnails only.
-    auto* memory = new StepSlider(
-        QStringLiteral("thumbnailMemory"), kThumbnailMemoryLimitMbSteps,
-        settings_.GetThumbnailMemoryLimitMb(),
-        [](int megabytes) { return tr("%1 MB").arg(megabytes); },
-        [this](int megabytes) {
-            settings_.SetThumbnailMemoryLimitMb(megabytes);
-            Changed("cache.thumbnail_memory_limit_mb", QString::number(megabytes));
-        },
-        page);
-    form->addRow(tr("Thumbnail &memory:"), memory);
-    form->addRow(QString(),
-                 Note(tr("Thumbnails in the thumbnail mode and on the page slider."), page));
-    align_values_ << LineUp({size, memory});
+    auto* name_font_row = new QWidget(page);
+    name_font_row->setObjectName(QStringLiteral("filenameFontSizeRow"));
+    auto* name_font_layout = new QHBoxLayout(name_font_row);
+    name_font_layout->setContentsMargins(0, 0, 0, 0);
+    auto* name_font_label = new QLabel(tr("Font si&ze:"), name_font_row);
+    name_font_label->setBuddy(name_font);
+    name_font_layout->addWidget(name_font_label);
+    name_font_layout->addWidget(name_font, 1);
+    AddRow(form, tr("Names:"), names, Stack({names, Indented(name_font_row)}));
 
     connect(AddRestoreButton(page, QStringLiteral("thumbnailsDefaults")), &QPushButton::clicked,
-            this, [size, names, name_font, memory] {
+            this, [size, names, name_font] {
                 const Settings defaults{QString()};  // never loaded: every value is the default
                 size->SetValue(defaults.GetThumbnailSize());
                 names->setChecked(defaults.GetShowFilenames());
                 name_font->setValue(defaults.GetFilenameFontSize() > 0
                                         ? defaults.GetFilenameFontSize()
                                         : kSystemFontSize);
-                memory->SetValue(defaults.GetThumbnailMemoryLimitMb());
             });
     return page;
 }
 
 QWidget* SettingsDialog::CreatePreviewPage()
 {
-    // docs/milestones/M7-preview-mode.md, 圖 8.
+    // docs/milestones/M7-preview-mode.md, 圖 8; in groups (M15, 圖 1).
     QFormLayout* form = nullptr;
     QWidget* page = Page(&form, this);
     const auto on_off = [](bool on) {
         return on ? QStringLiteral("true") : QStringLiteral("false");
     };
+    const auto check = [this, page, on_off](const char* name, const QString& text, bool on,
+                                            void (Settings::*set)(bool), const char* key) {
+        auto* box = new QCheckBox(text, page);
+        box->setObjectName(QLatin1String(name));
+        box->setChecked(on);
+        connect(box, &QCheckBox::toggled, this, [this, set, key, on_off](bool checked) {
+            (settings_.*set)(checked);
+            Changed(key, on_off(checked));
+        });
+        return box;
+    };
 
+    AddSection(form, tr("Display"));
     auto* display = new QComboBox(page);
     display->setObjectName(QStringLiteral("displayModeCombo"));
     display->addItem(tr("Original Size"), static_cast<int>(DisplayMode::OriginalSize));
@@ -519,42 +660,12 @@ QWidget* SettingsDialog::CreatePreviewPage()
     });
     auto* display_row = new QWidget(page);
     display_row->setObjectName(QStringLiteral("displayModeRow"));
-    display_row->setFocusProxy(display);  // the label's key goes to the list
+    display_row->setFocusProxy(display);
     auto* display_layout = new QHBoxLayout(display_row);
     display_layout->setContentsMargins(0, 0, 0, 0);
     display_layout->addWidget(display, 1);
     display_layout->addWidget(custom_scale);
-    form->addRow(tr("&Display mode:"), display_row);
-
-    // docs/milestones/M11-interpolation.md, 圖 2: as the menu names them.
-    auto* interpolation = new QComboBox(page);
-    interpolation->setObjectName(QStringLiteral("interpolationCombo"));
-    for (const Interpolation each : kInterpolations) {
-        interpolation->addItem(InterpolationLabel(each), static_cast<int>(each));
-    }
-    interpolation->setCurrentIndex(
-        interpolation->findData(static_cast<int>(settings_.GetPreviewInterpolation())));
-    connect(interpolation, &QComboBox::currentIndexChanged, this, [this, interpolation] {
-        const auto chosen = static_cast<Interpolation>(interpolation->currentData().toInt());
-        settings_.SetPreviewInterpolation(chosen);
-        Changed("viewer.preview_mode.interpolation", InterpolationName(chosen));
-    });
-    form->addRow(tr("&Interpolation:"), interpolation);
-    form->addRow(QString(),
-                 Note(tr("Auto: area averaging when shrinking, bicubic when enlarging"), page));
-
-    const auto check = [this, page, form, on_off](const char* name, const QString& text, bool on,
-                                                  void (Settings::*set)(bool), const char* key) {
-        auto* box = new QCheckBox(text, page);
-        box->setObjectName(QLatin1String(name));
-        box->setChecked(on);
-        connect(box, &QCheckBox::toggled, this, [this, set, key, on_off](bool checked) {
-            (settings_.*set)(checked);
-            Changed(key, on_off(checked));
-        });
-        form->addRow(QString(), box);
-        return box;
-    };
+    AddRow(form, tr("&Display mode:"), display, display_row);
 
     auto* direction = new QComboBox(page);
     direction->setObjectName(QStringLiteral("readingDirectionCombo"));
@@ -567,14 +678,17 @@ QWidget* SettingsDialog::CreatePreviewPage()
             static_cast<ReadingDirection>(direction->currentData().toInt()));
         Changed("viewer.reading_direction", direction->currentText());
     });
-    form->addRow(tr("&Reading direction:"), direction);
-    form->addRow(QString(), Note(tr("Where pages wider than the window start, and on which side "
-                                    "each spread's first page is"),
-                                 page));
+    AddRow(form, tr("&Reading direction:"), direction,
+           Stack({direction, Note(tr("Where pages wider than the window start, and on which side "
+                                     "each spread's first page is"),
+                                  page)}));
+
     // The double page (docs/milestones/M13-double-page.md, 圖 6): D, and its
-    // rules, which can be set in the single page too.
-    QCheckBox* double_page = check("doublePageCheck", tr("Do&uble page"), settings_.GetDoublePage(),
-                                   &Settings::SetDoublePage, "viewer.double_page.enabled");
+    // rules under it, which can be set in the single page too (M13: not
+    // greyed out).
+    QCheckBox* double_page =
+        check("doublePageCheck", tr("Show &two pages side by side"), settings_.GetDoublePage(),
+              &Settings::SetDoublePage, "viewer.double_page.enabled");
     QCheckBox* first_page_single =
         check("firstPageSingleCheck", tr("Show the &first page alone (the cover)"),
               settings_.GetDoublePageFirstPageSingle(), &Settings::SetDoublePageFirstPageSingle,
@@ -583,21 +697,11 @@ QWidget* SettingsDialog::CreatePreviewPage()
         check("widePageSingleCheck", tr("Show wide &pages alone"),
               settings_.GetDoublePageWidePageSingle(), &Settings::SetDoublePageWidePageSingle,
               "viewer.double_page.wide_page_single");
-    form->addRow(QString(), Note(tr("These two are for the double page."), page));
+    AddRow(form, tr("Double page:"), double_page,
+           Stack({double_page, Indented(first_page_single), Indented(wide_page_single),
+                  Indented(Note(tr("These two are for the double page."), page))}));
 
-    auto* at_last_page = new QComboBox(page);
-    at_last_page->setObjectName(QStringLiteral("atLastPageCombo"));
-    at_last_page->addItem(tr("Go to the Next Folder"), static_cast<int>(AtLastPage::NextFolder));
-    at_last_page->addItem(tr("Back to the First Page"), static_cast<int>(AtLastPage::FirstPage));
-    at_last_page->addItem(tr("Stay on the Last Page"), static_cast<int>(AtLastPage::Stay));
-    at_last_page->setCurrentIndex(
-        at_last_page->findData(static_cast<int>(settings_.GetAtLastPage())));
-    connect(at_last_page, &QComboBox::currentIndexChanged, this, [this, at_last_page] {
-        settings_.SetAtLastPage(static_cast<AtLastPage>(at_last_page->currentData().toInt()));
-        Changed("viewer.preview_mode.at_last_page", at_last_page->currentText());
-    });
-    form->addRow(tr("&After the last page:"), at_last_page);
-
+    AddSection(form, tr("Mouse"));
     auto* wheel = new QComboBox(page);
     wheel->setObjectName(QStringLiteral("wheelCombo"));
     wheel->addItem(tr("Turn the Page"), false);
@@ -607,91 +711,51 @@ QWidget* SettingsDialog::CreatePreviewPage()
         settings_.SetPreviewWheelZooms(wheel->currentData().toBool());
         Changed("mouse.preview_wheel", wheel->currentText());
     });
-    form->addRow(tr("Mouse &wheel:"), wheel);
-    form->addRow(QString(), Note(tr("With Ctrl held, the wheel does the other."), page));
-
+    AddRow(form, tr("Mouse &wheel:"), wheel,
+           Stack({wheel, Note(tr("With Ctrl held, the wheel does the other."), page)}));
     QCheckBox* click =
         check("clickToTurnCheck", tr("&Click the left or right half of the page to turn it"),
               settings_.GetPreviewClickToTurn(), &Settings::SetPreviewClickToTurn,
               "mouse.preview_click_to_turn");
-    QCheckBox* thumbnails =
-        check("sliderThumbnailsCheck", tr("Show &thumbnails when going to a page"),
-              settings_.GetSliderThumbnails(), &Settings::SetSliderThumbnails,
-              "viewer.preview_mode.slider_thumbnails");
-    QCheckBox* top = check("autoHideTopBarCheck", tr("Hide the t&op control bar automatically"),
-                           settings_.GetAutoHideTopBar(), &Settings::SetAutoHideTopBar,
-                           "viewer.preview_mode.auto_hide_top_bar");
-#ifdef Q_OS_MACOS
-    form->addRow(QString(), Note(tr("The toolbar"), page));  // the menu bar is the screen's
-#else
-    form->addRow(QString(), Note(tr("The menu bar and the toolbar"), page));
-#endif
-    QCheckBox* bottom =
-        check("autoHideBottomBarCheck", tr("Hide the &bottom control bar automatically"),
-              settings_.GetAutoHideBottomBar(), &Settings::SetAutoHideBottomBar,
-              "viewer.preview_mode.auto_hide_bottom_bar");
-    form->addRow(QString(), Note(tr("The page slider and the status bar"), page));
+    AddRow(form, tr("Click:"), click, click);
 
-    // Its cache and the preloading (docs/milestones/M8-cache-and-timing.md,
-    // 圖 2): here since M9.5, being for the preview mode only.
-    auto* page_memory = new StepSlider(
-        QStringLiteral("pageMemory"), kPageMemoryLimitMbSteps, settings_.GetPageMemoryLimitMb(),
-        [](int megabytes) { return tr("%1 MB").arg(megabytes); },
-        [this](int megabytes) {
-            settings_.SetPageMemoryLimitMb(megabytes);
-            Changed("cache.memory_limit_mb", QString::number(megabytes));
-        },
-        page);
-    form->addRow(tr("Pa&ge memory:"), page_memory);
-    form->addRow(QString(), Note(tr("Pages and animation frames kept in the preview mode."), page));
-    auto* preload = new StepSlider(
-        QStringLiteral("preloadPages"), kPreloadPagesSteps, settings_.GetPreloadPages(),
-        [](int pages) { return QString::number(pages); },
-        [this](int pages) {
-            settings_.SetPreloadPages(pages);
-            Changed("cache.preload_pages", QString::number(pages));
-        },
-        page);
-    form->addRow(tr("Pages pr&eloaded:"), preload);
-    form->addRow(QString(), Note(tr("On each side of the page shown; 0 for none."), page));
-    align_values_ << LineUp({page_memory, preload});
+    // What each bar is in the option's words (M15: in a note under it before).
+    AddSection(form, tr("Control Bars"));
+    QCheckBox* top = check("autoHideTopBarCheck", TopBarText(), settings_.GetAutoHideTopBar(),
+                           &Settings::SetAutoHideTopBar, "viewer.preview_mode.auto_hide_top_bar");
+    QCheckBox* bottom =
+        check("autoHideBottomBarCheck", BottomBarText(), settings_.GetAutoHideBottomBar(),
+              &Settings::SetAutoHideBottomBar, "viewer.preview_mode.auto_hide_bottom_bar");
+    AddRow(form, tr("Hide automatically:"), top, Stack({top, bottom}));
 
     connect(AddRestoreButton(page, QStringLiteral("previewDefaults")), &QPushButton::clicked, this,
-            [display, custom_scale, interpolation, direction, double_page, first_page_single,
-             wide_page_single, at_last_page, wheel, click, thumbnails, top, bottom, page_memory,
-             preload] {
+            [display, custom_scale, direction, double_page, first_page_single, wide_page_single,
+             wheel, click, top, bottom] {
                 const Settings defaults{QString()};  // never loaded: every value is the default
                 display->setCurrentIndex(
                     display->findData(static_cast<int>(defaults.GetPreviewDisplayMode())));
                 custom_scale->setValue(defaults.GetPreviewCustomScale());
-                interpolation->setCurrentIndex(
-                    interpolation->findData(static_cast<int>(defaults.GetPreviewInterpolation())));
                 direction->setCurrentIndex(
                     direction->findData(static_cast<int>(defaults.GetReadingDirection())));
                 double_page->setChecked(defaults.GetDoublePage());
                 first_page_single->setChecked(defaults.GetDoublePageFirstPageSingle());
                 wide_page_single->setChecked(defaults.GetDoublePageWidePageSingle());
-                at_last_page->setCurrentIndex(
-                    at_last_page->findData(static_cast<int>(defaults.GetAtLastPage())));
                 wheel->setCurrentIndex(wheel->findData(defaults.GetPreviewWheelZooms()));
                 click->setChecked(defaults.GetPreviewClickToTurn());
-                thumbnails->setChecked(defaults.GetSliderThumbnails());
                 top->setChecked(defaults.GetAutoHideTopBar());
                 bottom->setChecked(defaults.GetAutoHideBottomBar());
-                page_memory->SetValue(defaults.GetPageMemoryLimitMb());
-                preload->SetValue(defaults.GetPreloadPages());
             });
     return page;
 }
 
 QWidget* SettingsDialog::CreateAnimationPage()
 {
-    // docs/milestones/M12-animation.md, 圖 4: a tab of their own (M12-06),
-    // with autoplay and looping at the bottom (M12-07); named as in the menu.
+    // docs/milestones/M12-animation.md, 圖 4: a tab of their own (M12-06);
+    // autoplay and looping first, before what autoplay decides (M15).
     QFormLayout* form = nullptr;
     QWidget* page = Page(&form, this);
-    const auto check = [this, page, form](const char* name, const QString& text, bool on,
-                                          void (Settings::*set)(bool), const char* key) {
+    const auto check = [this, page](const char* name, const QString& text, bool on,
+                                    void (Settings::*set)(bool), const char* key) {
         auto* box = new QCheckBox(text, page);
         box->setObjectName(QLatin1String(name));
         box->setChecked(on);
@@ -699,9 +763,38 @@ QWidget* SettingsDialog::CreateAnimationPage()
             (settings_.*set)(checked);
             Changed(key, checked ? QStringLiteral("true") : QStringLiteral("false"));
         });
-        form->addRow(QString(), box);
         return box;
     };
+
+    AddSection(form, tr("Playback"));
+    QCheckBox* autoplay =
+        check("animationAutoplayCheck", tr("Auto&play"), settings_.GetPreviewAnimationAutoplay(),
+              &Settings::SetPreviewAnimationAutoplay, "viewer.preview_mode.animation_autoplay");
+    QCheckBox* loop =
+        check("animationLoopCheck", tr("&Loop"), settings_.GetPreviewAnimationLoop(),
+              &Settings::SetPreviewAnimationLoop, "viewer.preview_mode.animation_loop");
+    AddRow(form, tr("Playing:"), autoplay, Stack({autoplay, loop}));
+
+    // 解碼跟不上時 (M12-08): what autoplay does then; greyed out without it.
+    auto* too_slow = new QComboBox(page);
+    too_slow->setObjectName(QStringLiteral("animationTooSlowCombo"));
+    too_slow->addItem(tr("Do Not Play by Itself, and Say So"), true);
+    too_slow->addItem(tr("Play as Usual"), false);
+    too_slow->setCurrentIndex(too_slow->findData(settings_.GetPreviewAnimationStopWhenTooSlow()));
+    connect(too_slow, &QComboBox::currentIndexChanged, this, [this, too_slow] {
+        const bool stop = too_slow->currentData().toBool();
+        settings_.SetPreviewAnimationStopWhenTooSlow(stop);
+        Changed("viewer.preview_mode.animation_too_slow",
+                stop ? QStringLiteral("stop") : QStringLiteral("play"));
+    });
+    too_slow->setEnabled(autoplay->isChecked());
+    connect(autoplay, &QCheckBox::toggled, too_slow, &QWidget::setEnabled);
+    AddRow(form, tr("When decoding &cannot keep up:"), too_slow,
+           Stack({too_slow,
+                  Note(tr("Animations whose frames do not all fit, when they decode slower than "
+                          "they play."),
+                       page)}));
+
     auto* speed = new QComboBox(page);
     speed->setObjectName(QStringLiteral("animationSpeedCombo"));
     for (const double each : kAnimationSpeeds) {
@@ -713,10 +806,33 @@ QWidget* SettingsDialog::CreateAnimationPage()
         settings_.SetPreviewAnimationSpeed(chosen);
         Changed("viewer.preview_mode.animation_speed", QString::number(chosen));
     });
-    form->addRow(tr("Playback &speed:"), speed);
+    AddRow(form, tr("Playback &speed:"), speed, speed);
+
+    // The double page's two side by side (docs/milestones/M13-double-page.md,
+    // 圖 6).
+    AddSection(form, tr("Double Page"));
+    auto* double_page = new QComboBox(page);
+    double_page->setObjectName(QStringLiteral("animationDoublePageCombo"));
+    double_page->addItem(tr("Play Both"), static_cast<int>(DoublePageAnimation::PlayBoth));
+    double_page->addItem(tr("Play in Reading Order"),
+                         static_cast<int>(DoublePageAnimation::InOrder));
+    double_page->addItem(tr("Show Each Alone"), static_cast<int>(DoublePageAnimation::Single));
+    double_page->setCurrentIndex(
+        double_page->findData(static_cast<int>(settings_.GetPreviewAnimationDoublePage())));
+    connect(double_page, &QComboBox::currentIndexChanged, this, [this, double_page] {
+        settings_.SetPreviewAnimationDoublePage(
+            static_cast<DoublePageAnimation>(double_page->currentData().toInt()));
+        Changed("viewer.preview_mode.animation_double_page", double_page->currentText());
+    });
+    AddRow(form, tr("In the &double page:"), double_page,
+           Stack({double_page,
+                  Note(tr("When both pages of a spread are animations. In reading order: each "
+                          "plays a round in turn, starting with the first page."),
+                       page)}));
 
     // 同時解碼: automatic for this computer's processors; the note says the
     // decoding threads limit it (code review: not worked out here again).
+    AddSection(form, tr("Decoding"));
     auto* frames = new StepSlider(
         QStringLiteral("framesAtOnce"), kAnimationFramesAtOnceSteps,
         settings_.GetPreviewAnimationFramesAtOnce(),
@@ -732,63 +848,14 @@ QWidget* SettingsDialog::CreateAnimationPage()
             Changed("viewer.preview_mode.animation_frames_at_once", QString::number(count));
         },
         page);
-    form->addRow(tr("Frames decoded at &once:"), frames);
-    form->addRow(
-        QString(),
-        Note(tr("For WebP animations of whole frames, at most as many as the decoding threads; "
-                "the others decode one frame at a time."),
-             page));
-    form->addRow(
-        QString(),
-        Note(tr("The frames are kept in the page cache: Page memory, on the Preview tab."), page));
-    align_values_ << LineUp({frames});
-
-    // 解碼跟不上時 (M12-08): what autoplay does then; greyed out without it.
-    auto* too_slow = new QComboBox(page);
-    too_slow->setObjectName(QStringLiteral("animationTooSlowCombo"));
-    too_slow->addItem(tr("Do Not Play by Itself, and Say So"), true);
-    too_slow->addItem(tr("Play as Usual"), false);
-    too_slow->setCurrentIndex(too_slow->findData(settings_.GetPreviewAnimationStopWhenTooSlow()));
-    connect(too_slow, &QComboBox::currentIndexChanged, this, [this, too_slow] {
-        const bool stop = too_slow->currentData().toBool();
-        settings_.SetPreviewAnimationStopWhenTooSlow(stop);
-        Changed("viewer.preview_mode.animation_too_slow",
-                stop ? QStringLiteral("stop") : QStringLiteral("play"));
-    });
-    form->addRow(tr("When decoding &cannot keep up:"), too_slow);
-    form->addRow(
-        QString(),
-        Note(tr("Animations whose frames do not all fit, when they decode slower than they play."),
-             page));
-
-    // The double page's two side by side (docs/milestones/M13-double-page.md,
-    // 圖 6).
-    auto* double_page = new QComboBox(page);
-    double_page->setObjectName(QStringLiteral("animationDoublePageCombo"));
-    double_page->addItem(tr("Play Both"), static_cast<int>(DoublePageAnimation::PlayBoth));
-    double_page->addItem(tr("Play in Reading Order"),
-                         static_cast<int>(DoublePageAnimation::InOrder));
-    double_page->addItem(tr("Show Each Alone"), static_cast<int>(DoublePageAnimation::Single));
-    double_page->setCurrentIndex(
-        double_page->findData(static_cast<int>(settings_.GetPreviewAnimationDoublePage())));
-    connect(double_page, &QComboBox::currentIndexChanged, this, [this, double_page] {
-        settings_.SetPreviewAnimationDoublePage(
-            static_cast<DoublePageAnimation>(double_page->currentData().toInt()));
-        Changed("viewer.preview_mode.animation_double_page", double_page->currentText());
-    });
-    form->addRow(tr("In the &double page:"), double_page);
-    form->addRow(QString(), Note(tr("When both pages of a spread are animations. In reading order: "
-                                    "each plays a round in turn, starting with the first page."),
-                                 page));
-
-    QCheckBox* autoplay =
-        check("animationAutoplayCheck", tr("Auto&play"), settings_.GetPreviewAnimationAutoplay(),
-              &Settings::SetPreviewAnimationAutoplay, "viewer.preview_mode.animation_autoplay");
-    QCheckBox* loop =
-        check("animationLoopCheck", tr("&Loop"), settings_.GetPreviewAnimationLoop(),
-              &Settings::SetPreviewAnimationLoop, "viewer.preview_mode.animation_loop");
-    too_slow->setEnabled(autoplay->isChecked());
-    connect(autoplay, &QCheckBox::toggled, too_slow, &QWidget::setEnabled);
+    AddRow(form, tr("Frames decoded at &once:"), frames,
+           Stack({frames,
+                  Note(tr("For WebP animations of whole frames, at most as many as the decoding "
+                          "threads; the others decode one frame at a time."),
+                       page),
+                  Note(tr("The frames are kept in the page cache: Page memory, on the Advanced "
+                          "tab."),
+                       page)}));
 
     connect(AddRestoreButton(page, QStringLiteral("animationDefaults")), &QPushButton::clicked,
             this, [autoplay, loop, speed, frames, too_slow, double_page] {
@@ -807,12 +874,12 @@ QWidget* SettingsDialog::CreateAnimationPage()
 
 QWidget* SettingsDialog::CreateReadingPage()
 {
-    // docs/milestones/M14-reading-mode.md, 圖 3. The interpolation is the
-    // preview mode's, on its tab.
+    // docs/milestones/M14-reading-mode.md, 圖 3; in groups (M15). The
+    // interpolation is shared with the preview mode, on the General tab.
     QFormLayout* form = nullptr;
     QWidget* page = Page(&form, this);
-    const auto check = [this, page, form](const char* name, const QString& text, bool on,
-                                          void (Settings::*set)(bool), const char* key) {
+    const auto check = [this, page](const char* name, const QString& text, bool on,
+                                    void (Settings::*set)(bool), const char* key) {
         auto* box = new QCheckBox(text, page);
         box->setObjectName(QLatin1String(name));
         box->setChecked(on);
@@ -820,7 +887,6 @@ QWidget* SettingsDialog::CreateReadingPage()
             (settings_.*set)(checked);
             Changed(key, checked ? QStringLiteral("true") : QStringLiteral("false"));
         });
-        form->addRow(QString(), box);
         return box;
     };
     const auto spin = [page](const char* name, int least, int most, int value) {
@@ -835,12 +901,13 @@ QWidget* SettingsDialog::CreateReadingPage()
     // The page width (M14-01): the percent of the width that fits, or the
     // original size; the percent, and the most pixels (0: no limit; below the
     // least, the least), only for the percent.
+    AddSection(form, tr("Page Width"));
     auto* mode = new QComboBox(page);
     mode->setObjectName(QStringLiteral("readingWidthModeCombo"));
     mode->addItem(tr("Percent of the window width"), false);
     mode->addItem(tr("Original size"), true);
     mode->setCurrentIndex(settings_.GetReadingOriginalSize() ? 1 : 0);
-    form->addRow(tr("Page &width:"), mode);
+    AddRow(form, tr("&Type:"), mode, mode);
     QSpinBox* percent = spin("readingWidthPercentSpin", ReadingLayout::kMinWidthPercent,
                              ReadingLayout::kMaxWidthPercent, settings_.GetReadingWidthPercent());
     percent->setSuffix(QStringLiteral("%"));
@@ -864,7 +931,7 @@ QWidget* SettingsDialog::CreateReadingPage()
     // The two boxes where the language's words put them.
     auto* width_row = new QWidget(page);
     width_row->setObjectName(QStringLiteral("readingWidthRow"));
-    width_row->setFocusProxy(percent);  // the label's key goes to the percentage
+    width_row->setFocusProxy(percent);
     auto* width_layout = new QHBoxLayout(width_row);
     width_layout->setContentsMargins(0, 0, 0, 0);
     const QString pattern = tr("%1 of the window width, at most %2");
@@ -898,10 +965,10 @@ QWidget* SettingsDialog::CreateReadingPage()
         width_layout->addWidget(most);
     }
     width_layout->addStretch(1);
-    form->addRow(QString(), width_row);
-    form->addRow(QString(), Note(tr("100% is the window width, or the limit when the window is "
-                                    "wider. The toolbar, M, Ctrl+= and Ctrl+- change these."),
-                                 page));
+    AddRow(form, tr("&Width:"), percent,
+           Stack({width_row, Note(tr("100% is the window width, or the limit when the window is "
+                                     "wider. The toolbar, M, Ctrl+= and Ctrl+- change these."),
+                                  page)}));
     width_row->setEnabled(!settings_.GetReadingOriginalSize());
     connect(mode, &QComboBox::currentIndexChanged, this, [this, mode, width_row] {
         const bool original = mode->currentData().toBool();
@@ -911,6 +978,7 @@ QWidget* SettingsDialog::CreateReadingPage()
                 original ? QStringLiteral("original_size") : QStringLiteral("fit_width"));
     });
 
+    AddSection(form, tr("Layout and Scrolling"));
     QSpinBox* gap =
         spin("readingPageGapSpin", 0, kLargestReadingPageGap, settings_.GetReadingPageGap());
     gap->setSuffix(tr(" pixels"));
@@ -925,22 +993,23 @@ QWidget* SettingsDialog::CreateReadingPage()
     gap_layout->setContentsMargins(0, 0, 0, 0);
     gap_layout->addWidget(gap);
     gap_layout->addStretch(1);
-    form->addRow(tr("&Gap between pages:"), gap_row);
-
+    AddRow(form, tr("&Gap between pages:"), gap, gap_row);
     QCheckBox* smooth =
         check("readingSmoothScrollingCheck", tr("&Smooth scrolling"),
               settings_.GetReadingSmoothScrolling(), &Settings::SetReadingSmoothScrolling,
               "viewer.reading_mode.smooth_scrolling");
+    AddRow(form, tr("Scrolling:"), smooth, smooth);
+
     // Its own, as the preview mode's are named (待確認問題 3 of M14).
+    AddSection(form, tr("Control Bars"));
     QCheckBox* top =
-        check("readingAutoHideTopBarCheck", tr("Hide the t&op control bar automatically"),
-              settings_.GetReadingAutoHideTopBar(), &Settings::SetReadingAutoHideTopBar,
-              "viewer.reading_mode.auto_hide_top_bar");
-    QCheckBox* bottom =
-        check("readingAutoHideBottomBarCheck", tr("Hide the &bottom control bar automatically"),
-              settings_.GetReadingAutoHideBottomBar(), &Settings::SetReadingAutoHideBottomBar,
-              "viewer.reading_mode.auto_hide_bottom_bar");
-    form->addRow(QString(), Note(tr("In full screen they always hide automatically"), page));
+        check("readingAutoHideTopBarCheck", TopBarText(), settings_.GetReadingAutoHideTopBar(),
+              &Settings::SetReadingAutoHideTopBar, "viewer.reading_mode.auto_hide_top_bar");
+    QCheckBox* bottom = check(
+        "readingAutoHideBottomBarCheck", BottomBarText(), settings_.GetReadingAutoHideBottomBar(),
+        &Settings::SetReadingAutoHideBottomBar, "viewer.reading_mode.auto_hide_bottom_bar");
+    AddRow(form, tr("Hide automatically:"), top,
+           Stack({top, bottom, Note(tr("In full screen they always hide automatically"), page)}));
 
     connect(AddRestoreButton(page, QStringLiteral("readingDefaults")), &QPushButton::clicked, this,
             [mode, percent, most, gap, smooth, top, bottom] {
@@ -962,8 +1031,9 @@ QWidget* SettingsDialog::CreateFileOperationsPage()
     QWidget* page = Page(&form, this);
 
     // A choice with a label as the other settings: a box without a label was
-    // easy to miss (M6-04). Here since M9.5, first: the confirmation below is
-    // of moving to the trash.
+    // easy to miss (M6-04). Here since M9.5, first, with the confirmation of
+    // moving to the trash under it, which only that method has.
+    AddSection(form, tr("Deleting"));
     auto* delete_method = new QComboBox(page);
     delete_method->setObjectName(QStringLiteral("deleteMethodCombo"));
 #ifdef Q_OS_WIN
@@ -980,10 +1050,6 @@ QWidget* SettingsDialog::CreateFileOperationsPage()
         Changed("file_operations.use_trash",
                 use ? QStringLiteral("true") : QStringLiteral("false"));
     });
-    form->addRow(tr("Delete meth&od:"), delete_method);
-    form->addRow(QString(),
-                 Note(tr("Deleting for good cannot be undone; Tsuzuku asks every time."), page));
-
 #ifdef Q_OS_WIN
     confirm_trash_ = new QCheckBox(tr("&Ask before moving items to the Recycle Bin"), page);
 #else
@@ -998,8 +1064,11 @@ QWidget* SettingsDialog::CreateFileOperationsPage()
         Changed("file_operations.confirm_move_to_trash",
                 confirm ? QStringLiteral("true") : QStringLiteral("false"));
     });
-    form->addRow(QString(), confirm_trash_);
+    AddRow(form, tr("Delete meth&od:"), delete_method,
+           Stack({delete_method, Indented(confirm_trash_),
+                  Note(tr("Deleting for good cannot be undone; Tsuzuku asks every time."), page)}));
 
+    AddSection(form, tr("Opening"));
     external_program_ = new QLineEdit(settings_.GetExternalProgram(), page);
     external_program_->setObjectName(QStringLiteral("externalProgramEdit"));
     external_program_->setClearButtonEnabled(true);
@@ -1014,17 +1083,16 @@ QWidget* SettingsDialog::CreateFileOperationsPage()
     auto* browse = new QPushButton(tr("&Browse…"), page);
     browse->setObjectName(QStringLiteral("externalProgramBrowse"));
     connect(browse, &QPushButton::clicked, this, &SettingsDialog::OnBrowseProgram);
-    auto* program_row = new QHBoxLayout;
-    program_row->addWidget(external_program_, 1);
-    program_row->addWidget(browse);
-    // QFormLayout gives no buddy to the label of a row of several controls.
-    auto* program_label = new QLabel(tr("&External program:"), page);
-    program_label->setBuddy(external_program_);
-    form->addRow(program_label, program_row);
-    form->addRow(QString(),
-                 Note(tr("Leave it empty to open files with the program the system associates "
-                         "with them."),
-                      page));
+    auto* program_row = new QWidget(page);
+    program_row->setFocusProxy(external_program_);
+    auto* program_layout = new QHBoxLayout(program_row);
+    program_layout->setContentsMargins(0, 0, 0, 0);
+    program_layout->addWidget(external_program_, 1);
+    program_layout->addWidget(browse);
+    AddRow(form, tr("&External program:"), external_program_,
+           Stack({program_row, Note(tr("Leave it empty to open files with the program the system "
+                                       "associates with them."),
+                                    page)}));
 
     connect(AddRestoreButton(page, QStringLiteral("fileOperationsDefaults")), &QPushButton::clicked,
             this, [this, delete_method] {
@@ -1039,12 +1107,14 @@ QWidget* SettingsDialog::CreateFileOperationsPage()
 
 QWidget* SettingsDialog::CreateAdvancedPage()
 {
+    // In groups (M15): what both modes share, and the diagnostics.
     QFormLayout* form = nullptr;
     QWidget* page = Page(&form, this);
     const auto number = [](int value) {
         return QString::number(value);
     };
 
+    AddSection(form, tr("Performance"));
     auto* read = new StepSlider(
         QStringLiteral("readThreads"), kReadThreadCountSteps, settings_.GetReadThreadCount(),
         number,
@@ -1053,9 +1123,9 @@ QWidget* SettingsDialog::CreateAdvancedPage()
             Changed("performance.read_thread_count", QString::number(count));
         },
         page);
-    form->addRow(tr("&Reading threads:"), read);
-    form->addRow(QString(),
-                 Note(tr("Files are read in order; on a hard disk, 1 or 2 is faster."), page));
+    AddRow(form, tr("&Reading threads:"), read,
+           Stack({read,
+                  Note(tr("Files are read in order; on a hard disk, 1 or 2 is faster."), page)}));
     auto* decode = new StepSlider(
         QStringLiteral("decodeThreads"), kThreadCountSteps, settings_.GetThreadCount(),
         [](int count) {
@@ -1067,8 +1137,7 @@ QWidget* SettingsDialog::CreateAdvancedPage()
             Changed("performance.thread_count", QString::number(count));
         },
         page);
-    form->addRow(tr("&Decoding threads:"), decode);
-
+    AddRow(form, tr("&Decoding threads:"), decode, decode);
     // For every image decoded (thumbnails, pages, copies): here, not on the
     // thumbnails' tab (M9.5-04).
     auto* pixels = new StepSlider(
@@ -1080,9 +1149,59 @@ QWidget* SettingsDialog::CreateAdvancedPage()
             Changed("performance.max_image_megapixels", QString::number(megapixels));
         },
         page);
-    form->addRow(tr("&Pixel limit:"), pixels);
+    AddRow(form, tr("&Pixel limit:"), pixels, pixels);
 
-    // Names in archives that are not UTF-8 (docs/milestones/M9-zip-cbz.md, 檔名的編碼).
+    // The caches (docs/milestones/M8-cache-and-timing.md, 圖 2) and the
+    // preloading, together (M15: on the thumbnails' and the preview's tabs
+    // before; the reading mode has the page cache and the preloading too).
+    AddSection(form, tr("Memory"));
+    auto* memory = new StepSlider(
+        QStringLiteral("thumbnailMemory"), kThumbnailMemoryLimitMbSteps,
+        settings_.GetThumbnailMemoryLimitMb(),
+        [](int megabytes) { return tr("%1 MB").arg(megabytes); },
+        [this](int megabytes) {
+            settings_.SetThumbnailMemoryLimitMb(megabytes);
+            Changed("cache.thumbnail_memory_limit_mb", QString::number(megabytes));
+        },
+        page);
+    AddRow(form, tr("Thumbnail &memory:"), memory,
+           Stack({memory,
+                  Note(tr("Thumbnails in the thumbnail mode and on the page slider."), page)}));
+    auto* page_memory = new StepSlider(
+        QStringLiteral("pageMemory"), kPageMemoryLimitMbSteps, settings_.GetPageMemoryLimitMb(),
+        [](int megabytes) { return tr("%1 MB").arg(megabytes); },
+        [this](int megabytes) {
+            settings_.SetPageMemoryLimitMb(megabytes);
+            Changed("cache.memory_limit_mb", QString::number(megabytes));
+        },
+        page);
+    AddRow(form, tr("Pa&ge memory:"), page_memory,
+           Stack({page_memory,
+                  Note(tr("Pages and animation frames kept in the preview and the reading modes."),
+                       page)}));
+    auto* preload = new StepSlider(
+        QStringLiteral("preloadPages"), kPreloadPagesSteps, settings_.GetPreloadPages(),
+        [](int pages) { return QString::number(pages); },
+        [this](int pages) {
+            settings_.SetPreloadPages(pages);
+            Changed("cache.preload_pages", QString::number(pages));
+        },
+        page);
+    AddRow(form, tr("Pages pr&eloaded:"), preload,
+           Stack({preload, Note(tr("On each side of the page shown; 0 for none."), page)}));
+
+    // Names in archives that are not UTF-8 (docs/milestones/M9-zip-cbz.md,
+    // 檔名的編碼): detected first, the encoding chosen when that cannot tell.
+    AddSection(form, tr("Archives"));
+    auto* detect = new QCheckBox(tr("Detect each archive's e&ncoding"), page);
+    detect->setObjectName(QStringLiteral("detectEncodingCheck"));
+    detect->setChecked(settings_.GetDetectFilenameEncoding());
+    connect(detect, &QCheckBox::toggled, this, [this](bool on) {
+        settings_.SetDetectFilenameEncoding(on);
+        Changed("archive.detect_filename_encoding",
+                on ? QStringLiteral("true") : QStringLiteral("false"));
+    });
+    AddRow(form, tr("Names in arc&hives:"), detect, detect);
     auto* encoding = new QComboBox(page);
     encoding->setObjectName(QStringLiteral("filenameEncodingCombo"));
     encoding->addItem(tr("Japanese (Shift-JIS)"), int(FilenameDecoder::Encoding::ShiftJis));
@@ -1095,20 +1214,12 @@ QWidget* SettingsDialog::CreateAdvancedPage()
         settings_.SetFallbackFilenameEncoding(chosen);
         Changed("archive.fallback_filename_encoding", FilenameDecoder::NameOf(chosen));
     });
-    form->addRow(tr("Names in arc&hives:"), encoding);
-    auto* detect = new QCheckBox(tr("Detect each archive's e&ncoding"), page);
-    detect->setObjectName(QStringLiteral("detectEncodingCheck"));
-    detect->setChecked(settings_.GetDetectFilenameEncoding());
-    connect(detect, &QCheckBox::toggled, this, [this](bool on) {
-        settings_.SetDetectFilenameEncoding(on);
-        Changed("archive.detect_filename_encoding",
-                on ? QStringLiteral("true") : QStringLiteral("false"));
-    });
-    form->addRow(QString(), detect);
-    form->addRow(QString(), Note(tr("For names that are not Unicode: tried first when detection "
+    AddRow(form, tr("Fallback en&coding:"), encoding,
+           Stack({encoding, Note(tr("For names that are not Unicode: tried first when detection "
                                     "cannot tell, always used without it."),
-                                 page));
+                                 page)}));
 
+    AddSection(form, tr("Diagnostics"));
     auto* level = new QComboBox(page);
     level->setObjectName(QStringLiteral("logLevelCombo"));
     level->addItem(tr("Debug"), static_cast<int>(LogLevel::Debug));
@@ -1119,7 +1230,7 @@ QWidget* SettingsDialog::CreateAdvancedPage()
         settings_.SetLogLevel(static_cast<LogLevel>(level->currentData().toInt()));
         Changed("diagnostics.log_level", level->currentText());
     });
-    form->addRow(tr("Log &level:"), level);
+    AddRow(form, tr("Log &level:"), level, level);
     auto* logs = new StepSlider(
         QStringLiteral("maxLogFiles"), kMaxLogFilesSteps, settings_.GetMaxLogFiles(), number,
         [this](int count) {
@@ -1127,14 +1238,14 @@ QWidget* SettingsDialog::CreateAdvancedPage()
             Changed("diagnostics.max_log_files", QString::number(count));
         },
         page);
-    form->addRow(tr("Log &files kept:"), logs);
-    form->addRow(QString(), Note(tr("Takes effect the next time Tsuzuku starts."), page));
+    AddRow(form, tr("Log &files kept:"), logs,
+           Stack({logs, Note(tr("Takes effect the next time Tsuzuku starts."), page)}));
 
     // A minidump when the program crashes (docs/milestones/
     // M10-progress-diagnostics.md, 當機傾印): written on Windows only.
     QCheckBox* dumps = nullptr;
 #ifdef Q_OS_WIN
-    dumps = new QCheckBox(tr("Write a crash d&ump when Tsuzuku crashes"), page);
+    dumps = new QCheckBox(tr("Write a crash d&ump"), page);
     dumps->setObjectName(QStringLiteral("crashDumpCheck"));
     dumps->setChecked(settings_.GetWriteCrashDump());
     connect(dumps, &QCheckBox::toggled, this, [this](bool write) {
@@ -1142,10 +1253,10 @@ QWidget* SettingsDialog::CreateAdvancedPage()
         Changed("diagnostics.write_crash_dump",
                 write ? QStringLiteral("true") : QStringLiteral("false"));
     });
-    form->addRow(QString(), dumps);
-    form->addRow(QString(), Note(tr("In the log folder, with the log: what was going on when it "
-                                    "crashed, to find out why."),
-                                 page));
+    AddRow(form, tr("When Tsuzuku crashes:"), dumps,
+           Stack({dumps, Note(tr("In the log folder, with the log: what was going on when it "
+                                 "crashed, to find out why."),
+                              page)}));
 #endif
 
     // The debug overlay (M8), also shown and hidden with its key.
@@ -1157,26 +1268,33 @@ QWidget* SettingsDialog::CreateAdvancedPage()
         Changed("diagnostics.show_debug_overlay",
                 show ? QStringLiteral("true") : QStringLiteral("false"));
     });
-    form->addRow(QString(), overlay);
     const QKeySequence key =
         shortcuts_ != nullptr
             ? shortcuts_->GetShortcut(KeyContext::Global, KeyAction::ToggleDebugOverlay)
             : KeyboardShortcutManager::GetDefaultShortcut(KeyContext::Global,
                                                           KeyAction::ToggleDebugOverlay);
-    form->addRow(QString(),
-                 Note(key.isEmpty() ? tr("What each page takes, in the preview mode.")
-                                    : tr("%1: what each page takes, in the preview mode.")
-                                          .arg(key.toString(QKeySequence::NativeText)),
-                      page));
+    AddRow(form, tr("Debugging:"), overlay,
+           Stack({overlay, Note(key.isEmpty() ? tr("What each page takes, in the preview mode.")
+                                              : tr("%1: what each page takes, in the preview mode.")
+                                                    .arg(key.toString(QKeySequence::NativeText)),
+                                page)}));
 
-    align_values_ << LineUp({read, decode, pixels, logs});
+    align_values_ << LineUp({read, decode, pixels, memory, page_memory, preload, logs});
 
+    // The names in archives too (M15: left out since M9).
     connect(AddRestoreButton(page, QStringLiteral("advancedDefaults")), &QPushButton::clicked, this,
-            [read, decode, pixels, level, logs, dumps, overlay] {
+            [read, decode, pixels, memory, page_memory, preload, detect, encoding, level, logs,
+             dumps, overlay] {
                 const Settings defaults{QString()};  // never loaded: every value is the default
                 read->SetValue(defaults.GetReadThreadCount());
                 decode->SetValue(defaults.GetThreadCount());
                 pixels->SetValue(defaults.GetMaxImageMegapixels());
+                memory->SetValue(defaults.GetThumbnailMemoryLimitMb());
+                page_memory->SetValue(defaults.GetPageMemoryLimitMb());
+                preload->SetValue(defaults.GetPreloadPages());
+                detect->setChecked(defaults.GetDetectFilenameEncoding());
+                encoding->setCurrentIndex(
+                    std::max(encoding->findData(int(defaults.GetFallbackFilenameEncoding())), 0));
                 level->setCurrentIndex(level->findData(static_cast<int>(defaults.GetLogLevel())));
                 logs->SetValue(defaults.GetMaxLogFiles());
                 if (dumps != nullptr) {
