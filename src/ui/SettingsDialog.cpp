@@ -217,6 +217,7 @@ public:
                 Commit(itemData(index).toInt());
             }
         });
+        lineEdit()->installEventFilter(this);  // the release of a click into it
     }
 
     int GetValue() const { return value_; }
@@ -225,10 +226,33 @@ public:
 
     std::function<void(int)> on_changed;
 
+    void showPopup() override
+    {
+        select_on_release_ = false;  // the click was on the arrow
+        QComboBox::showPopup();
+    }
+
 protected:
     void keyPressEvent(QKeyEvent* event) override
     {
-        if (!Step(event->key() == Qt::Key_Up ? -1 : event->key() == Qt::Key_Down ? 1 : 0)) {
+        // Up, down and the page keys from a value typed (Step()); with Alt or
+        // Ctrl, QComboBox's: Alt+Down opens the list (M16 code review).
+        int direction = 0;
+        if (!(event->modifiers() & (Qt::AltModifier | Qt::ControlModifier))) {
+            switch (event->key()) {
+                case Qt::Key_Up:
+                case Qt::Key_PageUp:
+                    direction = -1;
+                    break;
+                case Qt::Key_Down:
+                case Qt::Key_PageDown:
+                    direction = 1;
+                    break;
+                default:
+                    break;
+            }
+        }
+        if (!Step(direction)) {
             QComboBox::keyPressEvent(event);
         }
     }
@@ -241,29 +265,58 @@ protected:
         }
         QComboBox::wheelEvent(event);
     }
-    // The box's, its text's focus proxy (QComboBox).
+    // The box's, its text's focus proxy (QComboBox). Given by a press into
+    // the text: its whole text selected once the button is let go, unless
+    // dragged across it, which selects what it went over (M16 code review:
+    // selected while the button was held, the drag went on from its start).
     void focusInEvent(QFocusEvent* event) override
     {
         QComboBox::focusInEvent(event);
-        if (event->reason() == Qt::MouseFocusReason) {
-            // After the press that gave the focus has put the cursor.
+        select_on_release_ = event->reason() == Qt::MouseFocusReason;
+    }
+    void focusOutEvent(QFocusEvent* event) override
+    {
+        select_on_release_ = false;
+        QComboBox::focusOutEvent(event);
+    }
+    bool eventFilter(QObject* watched, QEvent* event) override
+    {
+        if (watched == lineEdit() && event->type() == QEvent::MouseButtonRelease &&
+            std::exchange(select_on_release_, false) && !lineEdit()->hasSelectedText()) {
+            // After the text has had the release.
             QTimer::singleShot(0, lineEdit(), &QLineEdit::selectAll);
         }
+        return QComboBox::eventFilter(watched, event);
     }
 
 private:
-    // The value of text: the special one, a number in the range, or none.
+    // The value of text: the special one, or a whole number in the range, as
+    // a value is shown (with its unit) or without the unit, with the
+    // locale's group separators ("1,600"); else none. Not the digits it
+    // starts with (M16 code review: "1,600" was 1, "12.5" 12).
     std::optional<int> Parse(const QString& text) const
     {
-        if (text.trimmed().compare(itemText(0), Qt::CaseInsensitive) == 0) {
+        QString number = text.trimmed();
+        if (number.compare(itemText(0), Qt::CaseInsensitive) == 0) {
             return 0;
         }
-        static const QRegularExpression number(QStringLiteral("^\\s*(\\d{1,9})(?!\\d)"));
-        const QRegularExpressionMatch match = number.match(text);
-        if (!match.hasMatch()) {
+        const QString sample = QStringLiteral("1234567");
+        const QString shown = text_(sample.toInt());
+        if (const qsizetype at = shown.indexOf(sample); at >= 0) {
+            const QString before = shown.left(at).trimmed();
+            const QString after = shown.mid(at + sample.size()).trimmed();
+            if (!before.isEmpty() && number.startsWith(before, Qt::CaseInsensitive)) {
+                number.remove(0, before.size());
+            }
+            if (!after.isEmpty() && number.endsWith(after, Qt::CaseInsensitive)) {
+                number.chop(after.size());
+            }
+        }
+        bool ok = false;
+        const int value = locale().toInt(number.trimmed(), &ok);
+        if (!ok) {
             return std::nullopt;
         }
-        const int value = match.captured(1).toInt();
         if (value == 0) {
             return minimum_ == 0 ? std::optional<int>(0) : std::nullopt;
         }
@@ -291,13 +344,15 @@ private:
         }
     }
     // From a value typed, up or down (direction -1, 1) to the nearest of the
-    // list; QComboBox would go to the first item. False: not one typed.
+    // list; QComboBox would go to the first item. Up from below the list, the
+    // first item (above it); down from above the list, nowhere (M16 code
+    // review: down to its last). False: not one typed.
     bool Step(int direction)
     {
         if (direction == 0 || currentIndex() >= 0) {
             return false;
         }
-        int target = direction < 0 ? 0 : count() - 1;
+        int target = direction < 0 ? 0 : -1;
         if (direction > 0) {
             for (int i = 1; i < count(); ++i) {
                 if (itemData(i).toInt() > value_) {
@@ -313,7 +368,9 @@ private:
                 }
             }
         }
-        Commit(itemData(target).toInt());
+        if (target >= 0) {
+            Commit(itemData(target).toInt());
+        }
         return true;
     }
 
@@ -321,6 +378,7 @@ private:
     int maximum_;
     std::function<QString(int)> text_;
     int value_ = 0;
+    bool select_on_release_ = false;  // the press into the text gave the focus
 };
 
 // A note under a setting: smaller, dimmed text that wraps.
@@ -734,7 +792,7 @@ QWidget* SettingsDialog::CreateGeneralPage()
     // Typed or chosen: point sizes have no natural steps (M16: an editable
     // list, the system's size its first item).
     const auto points = [](int size) {
-        return QString::number(size) + tr(" pt");
+        return tr("%1 pt").arg(size);
     };
     auto* font = new NumberCombo(tr("System"), kUsualFontSizes, kSmallestFontSize, kLargestFontSize,
                                  points, page);
@@ -874,7 +932,7 @@ QWidget* SettingsDialog::CreateThumbnailsPage()
     // the names, under them.
     auto* name_font = new NumberCombo(
         tr("Same as the Interface"), kUsualFontSizes, kSmallestFontSize, kLargestFontSize,
-        [](int size) { return QString::number(size) + tr(" pt"); }, page);
+        [](int size) { return tr("%1 pt").arg(size); }, page);
     name_font->setObjectName(QStringLiteral("filenameFontSizeCombo"));
     name_font->SetValue(settings_.GetFilenameFontSize());
     name_font->on_changed = [this](int size) {
@@ -1211,7 +1269,7 @@ QWidget* SettingsDialog::CreateReadingPage()
     // Typed or chosen, no limit the first of the list (M16).
     auto* most = new NumberCombo(
         tr("No limit"), kUsualReadingMaxWidths, 0, kLargestReadingMaxWidth,
-        [](int pixels) { return QString::number(pixels) + tr(" pixels"); }, page);
+        [](int pixels) { return tr("%1 pixels").arg(pixels); }, page);
     most->setObjectName(QStringLiteral("readingMaxWidthCombo"));
     most->SetValue(settings_.GetReadingMaxWidth());
     most->on_changed = [this, most](int pixels) {

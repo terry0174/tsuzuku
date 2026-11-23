@@ -1,3 +1,4 @@
+#include <QAbstractItemView>
 #include <QApplication>
 #include <QBoxLayout>
 #include <QCheckBox>
@@ -10,6 +11,7 @@
 #include <QKeySequenceEdit>
 #include <QLabel>
 #include <QLineEdit>
+#include <QLocale>
 #include <QPushButton>
 #include <QScopeGuard>
 #include <QScreen>
@@ -108,6 +110,12 @@ private slots:
     void numberBoxes_outOfRangeOrNotANumber_keepTheValue();
     void numberBoxes_clicked_selectTheTextToTypeOver();
     void numberBoxes_arrowKeysFromATypedValue_goToTheNearestInTheList();
+    void numberBoxes_numberWithGroupSeparatorOrUnit_appliesTheWholeNumber();
+    void numberBoxes_numberFollowedByMore_keepTheValue();
+    void numberBoxes_pageKeysFromATypedValue_goToTheNearestInTheList();
+    void numberBoxes_altDown_opensTheListWithoutChanging();
+    void numberBoxes_downFromAboveTheList_keepsTheValue();
+    void numberBoxes_draggedAcrossTheText_selectsWhatItWentOver();
     void filenameFontSize_changes_areWrittenAtOnce();
     void fontSize_note_saysItAppliesWhenClosed();
     void construct_withShortcuts_hasTheShortcutsTabBeforeAdvanced();
@@ -2632,6 +2640,129 @@ void TestSettingsDialog::numberBoxes_arrowKeysFromATypedValue_goToTheNearestInTh
     TypeInto(combo, QStringLiteral("8"));  // the smallest: up is the system's
     QTest::keyClick(combo, Qt::Key_Up);
     QCOMPARE(settings_->GetFontSize(), 0);
+}
+
+void TestSettingsDialog::numberBoxes_numberWithGroupSeparatorOrUnit_appliesTheWholeNumber()
+{
+    // M16 code review: "1,600" applied 1 (the least, 100 pixels). The whole
+    // number, with the locale's group separator; as shown, with its unit.
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+    auto* most = Find<QComboBox>(dialog, "readingMaxWidthCombo");
+    TypeInto(most, QLocale().toString(1600));
+    QCOMPARE(settings_->GetReadingMaxWidth(), 1600);
+    TypeInto(most, QStringLiteral("1800 pixels"));
+    QCOMPARE(settings_->GetReadingMaxWidth(), 1800);
+    TypeInto(most, QStringLiteral("1700pixels"));
+    QCOMPARE(settings_->GetReadingMaxWidth(), 1700);
+    auto* font = Find<QComboBox>(dialog, "fontSizeCombo");
+    TypeInto(font, QStringLiteral(" 15 pt "));
+    QCOMPARE(settings_->GetFontSize(), 15);
+    QCOMPARE(font->currentText(), QStringLiteral("15 pt"));
+}
+
+void TestSettingsDialog::numberBoxes_numberFollowedByMore_keepTheValue()
+{
+    // Only its digits taken before: "12.5" was 12 points, "1600x" 1600.
+    settings_->SetFontSize(14);
+    settings_->SetReadingMaxWidth(1600);
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+    QSignalSpy changed(&dialog, &SettingsDialog::SettingsChanged);
+    auto* font = Find<QComboBox>(dialog, "fontSizeCombo");
+    for (const QString& text : {QStringLiteral("12.5"), QStringLiteral("16abc"),
+                                QStringLiteral("16 px"), QStringLiteral("1 6")}) {
+        TypeInto(font, text);
+        QVERIFY2(settings_->GetFontSize() == 14, qPrintable(text));
+        QCOMPARE(font->currentText(), QStringLiteral("14 pt"));
+    }
+    auto* most = Find<QComboBox>(dialog, "readingMaxWidthCombo");
+    for (const QString& text : {QStringLiteral("1600x"), QStringLiteral("1800 pt")}) {
+        TypeInto(most, text);
+        QVERIFY2(settings_->GetReadingMaxWidth() == 1600, qPrintable(text));
+    }
+    QCOMPARE(changed.count(), 0);
+}
+
+void TestSettingsDialog::numberBoxes_pageKeysFromATypedValue_goToTheNearestInTheList()
+{
+    // As up and down (M16 code review: PageDown went to the first item, the
+    // system's size, as QComboBox does from no item).
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+    auto* combo = Find<QComboBox>(dialog, "fontSizeCombo");
+    TypeInto(combo, QStringLiteral("13"));
+    QTest::keyClick(combo, Qt::Key_PageDown);
+    QCOMPARE(settings_->GetFontSize(), 14);
+    TypeInto(combo, QStringLiteral("13"));
+    QTest::keyClick(combo, Qt::Key_PageUp);
+    QCOMPARE(settings_->GetFontSize(), 12);
+}
+
+void TestSettingsDialog::numberBoxes_altDown_opensTheListWithoutChanging()
+{
+    // Alt+Down opens the list (QComboBox), from a value typed too; it did
+    // not, and stepped to the next value.
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+    ShowOnTab(dialog, QStringLiteral("&General"));
+    auto* combo = Find<QComboBox>(dialog, "fontSizeCombo");
+    TypeInto(combo, QStringLiteral("13"));
+    QTest::keyClick(combo, Qt::Key_Down, Qt::AltModifier);
+    QCOMPARE(settings_->GetFontSize(), 13);
+    QTRY_VERIFY(combo->view()->isVisible());
+    combo->hidePopup();
+    QCOMPARE(settings_->GetFontSize(), 13);
+}
+
+void TestSettingsDialog::numberBoxes_downFromAboveTheList_keepsTheValue()
+{
+    // Down goes to a larger value: from 3000 pixels, larger than all of the
+    // list, it stays (M16 code review: it went down to 2400).
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+    auto* most = Find<QComboBox>(dialog, "readingMaxWidthCombo");
+    TypeInto(most, QStringLiteral("3000"));
+    QCOMPARE(settings_->GetReadingMaxWidth(), 3000);
+    QSignalSpy changed(&dialog, &SettingsDialog::SettingsChanged);
+    QTest::keyClick(most, Qt::Key_Down);
+    QCOMPARE(settings_->GetReadingMaxWidth(), 3000);
+    QCOMPARE(most->currentText(), QStringLiteral("3000 pixels"));
+    QCOMPARE(changed.count(), 0);
+    QTest::keyClick(most, Qt::Key_Up);  // up: the largest of the list
+    QCOMPARE(settings_->GetReadingMaxWidth(), 2400);
+}
+
+void TestSettingsDialog::numberBoxes_draggedAcrossTheText_selectsWhatItWentOver()
+{
+    // The whole text is selected for a click, once the button is let go;
+    // dragged across, what it went over (M16 code review: the whole text was
+    // selected while the button was held, and the drag went on from its
+    // start).
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+    ShowOnTab(dialog, QStringLiteral("&General"));
+    dialog.activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(&dialog));
+    QLineEdit* edit = Find<QComboBox>(dialog, "fontSizeCombo")->lineEdit();
+    const QFontMetrics metrics(edit->font());
+    const QString text = edit->text();  // "System"
+    // Just after the first character, and the fourth.
+    const auto after = [&](int characters) {
+        return QPoint(2 + metrics.horizontalAdvance(text.left(characters)) + 1, edit->height() / 2);
+    };
+    const QPoint from = after(1);
+    const QPoint to = after(4);
+    const int first = edit->cursorPositionAt(from);
+    const int last = edit->cursorPositionAt(to);
+    QVERIFY2(first > 0 && last > first, qPrintable(QStringLiteral("%1, %2").arg(first).arg(last)));
+    edit->setFocus(Qt::MouseFocusReason);  // as the press gives it
+    QTest::mousePress(edit, Qt::LeftButton, {}, from);
+    QCoreApplication::processEvents();  // the event loop between the press and the drag
+    QTest::mouseMove(edit, to);
+    QTest::mouseRelease(edit, Qt::LeftButton, {}, to);
+    QCoreApplication::processEvents();
+    QCOMPARE(edit->selectionStart(), first);
+    QCOMPARE(edit->selectionLength(), last - first);
+    // A click: the whole text.
+    edit->clearFocus();
+    edit->setFocus(Qt::MouseFocusReason);
+    QTest::mouseClick(edit, Qt::LeftButton, {}, from);
+    QTRY_COMPARE(edit->selectedText(), text);
 }
 
 }  // namespace tsuzuku
