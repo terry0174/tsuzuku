@@ -150,6 +150,7 @@ private slots:
     void locationField_folderTypedAndEnter_opensItAsSet();
     void locationField_imageTypedAndEnter_opensItAsSet();
     void locationField_enterWithNothingTyped_onlyGivesTheKeysBack();
+    void locationField_draggedOnTheClickIntoIt_selectsWhatItWentOver();
     void locationField_typing_keysEditTheText();
     void locationField_escape_showsTheLocationAgain();
     void locationField_focusElsewhere_showsTheLocationAgain();
@@ -1207,6 +1208,39 @@ void TestMainWindow::locationField_enterWithNothingTyped_onlyGivesTheKeysBack()
     QVERIFY(!window.GetNavigator().IsListing());
     QVERIFY(window.focusWidget() == Reading(window));
     QCOMPARE(location->text(), shown);
+}
+
+void TestMainWindow::locationField_draggedOnTheClickIntoIt_selectsWhatItWentOver()
+{
+    // The click that gives it the keys selects the whole path, though the
+    // mouse moved a little meanwhile; dragged, what the drag went over, as
+    // anywhere (code review: selected while the button was still down, a
+    // move made the selection start at the beginning).
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    ShowWithFocusInList(window);
+    auto* location = window.findChild<QLineEdit*>(QStringLiteral("locationEdit"));
+    const int y = location->height() / 2;
+    const QPoint pressed(location->width() / 4, y);
+
+    QTest::mousePress(location, Qt::LeftButton, Qt::NoModifier, pressed);
+    QCoreApplication::processEvents();  // the button held a moment
+    QTest::mouseMove(location, pressed + QPoint(1, 0));
+    QTest::mouseRelease(location, Qt::LeftButton, Qt::NoModifier, pressed + QPoint(1, 0));
+    QCoreApplication::processEvents();
+    QCOMPARE(location->selectedText(), location->text());
+
+    List(window)->setFocus();
+    const QPoint dragged_to(location->width() / 2, y);
+    QTest::mousePress(location, Qt::LeftButton, Qt::NoModifier, pressed);
+    QCoreApplication::processEvents();
+    QTest::mouseMove(location, dragged_to);
+    QTest::mouseRelease(location, Qt::LeftButton, Qt::NoModifier, dragged_to);
+    QCoreApplication::processEvents();
+    QVERIFY(location->hasSelectedText());
+    QVERIFY(location->selectionStart() > 0);
+    QVERIFY(location->selectedText() != location->text());
 }
 
 void TestMainWindow::locationField_typing_keysEditTheText()

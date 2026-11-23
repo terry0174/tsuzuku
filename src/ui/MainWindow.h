@@ -446,6 +446,10 @@ private:
     ReadingPanel* reading_ = nullptr;
     QToolBar* toolbar_ = nullptr;
     QLineEdit* location_ = nullptr;
+    // Clicked into, it has the keys (M14-10): where the press was, until the
+    // button is let go.
+    bool location_clicked_into_ = false;
+    QPoint location_pressed_at_;
     QAction* animation_separator_ = nullptr;
     QAction* animation_button_action_ = nullptr;  // the toolbar's, shown on animations
     // Its autoplay, loop and speed (M13-03), shown with it.

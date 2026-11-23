@@ -739,20 +739,29 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event)
     // field's own, to paste): the typing goes on after, as QLineEdit keeps
     // its selection then.
     if (watched == location_) {
-        if (event->type() == QEvent::FocusIn &&
-            static_cast<QFocusEvent*>(event)->reason() == Qt::MouseFocusReason) {
-            // After the press, which places the cursor.
-            QTimer::singleShot(0, location_, [this] {
-                if (location_->hasFocus()) {
-                    location_->selectAll();
-                }
-            });
+        if (event->type() == QEvent::FocusIn) {
+            location_clicked_into_ =
+                static_cast<QFocusEvent*>(event)->reason() == Qt::MouseFocusReason;
+        } else if (event->type() == QEvent::MouseButtonPress && location_clicked_into_) {
+            location_pressed_at_ = static_cast<QMouseEvent*>(event)->position().toPoint();
+        } else if (event->type() == QEvent::MouseButtonRelease && location_clicked_into_) {
+            // Let go: the press placed the cursor, a drag selected what it
+            // went over (code review: selected before, while the button was
+            // down, the first move made the selection start at the
+            // beginning).
+            location_clicked_into_ = false;
+            const QPoint moved =
+                static_cast<QMouseEvent*>(event)->position().toPoint() - location_pressed_at_;
+            if (moved.manhattanLength() < QApplication::startDragDistance()) {
+                location_->selectAll();
+            }
         } else if (event->type() == QEvent::KeyPress &&
                    static_cast<QKeyEvent*>(event)->key() == Qt::Key_Escape) {
             RestoreLocationField();
             FocusView();
             return true;
         } else if (event->type() == QEvent::FocusOut) {
+            location_clicked_into_ = false;
             const Qt::FocusReason reason = static_cast<QFocusEvent*>(event)->reason();
             if (reason != Qt::ActiveWindowFocusReason && reason != Qt::PopupFocusReason &&
                 reason != Qt::MenuBarFocusReason) {
