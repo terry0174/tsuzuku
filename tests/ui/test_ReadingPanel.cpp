@@ -157,6 +157,7 @@ private slots:
     void zoomFit_asWideAsTheView();
     void chooseWidthPercent_asChosenWithinTheLimits();
     void wider_thanTheView_scrolledAcrossFromItsMiddle();
+    void wheel_shiftNotWiderThanTheView_scrollsAsWithoutIt();
     void originalSize_pagesAsLargeAsTheyAre_loadedWhole();
     void originalSize_zoomInAndOut_fromThePageShown();
     void ctrlWheel_widerAndNarrower_notScrolled();
@@ -1226,6 +1227,20 @@ void TestReadingPanel::originalSize_zoomInAndOut_fromThePageShown()
     panel->ChooseOriginalSize();
     panel->ZoomOut();
     QCOMPARE(panel->GetWidthPercent(), 150);
+}
+
+void TestReadingPanel::wheel_shiftNotWiderThanTheView_scrollsAsWithoutIt()
+{
+    // Shift with the wheel scrolls across only when the pages are wider than
+    // the view (M14-01, code review); otherwise down and up, as before.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 400));
+    QVERIFY(panel);
+    panel->SetSmoothScrolling(false);
+    QVERIFY(ShowAndSettle(*panel, 0));
+    Wheel(*panel, -120, QPoint(), Qt::ShiftModifier);
+    QVERIFY(panel->GetScroll() > 0);
+    QCOMPARE(panel->GetScrollX(), 0);
 }
 
 void TestReadingPanel::ctrlWheel_widerAndNarrower_notScrolled()

@@ -768,11 +768,13 @@ void ReadingPanel::wheelEvent(QWheelEvent* event)
         }
         return;
     }
-    // Across (M14-01): a wheel, a touchpad across, or the wheel with Shift;
+    // Across (M14-01): a wheel, a touchpad across, or the wheel with Shift
+    // when the pages are wider than the view (else down, as without it);
     // at once, by the steps of the wheel.
     QPoint angle = event->angleDelta();
     QPoint pixels = event->pixelDelta();
-    if (event->modifiers().testFlag(Qt::ShiftModifier) && angle.x() == 0 && pixels.x() == 0) {
+    if (event->modifiers().testFlag(Qt::ShiftModifier) && angle.x() == 0 && pixels.x() == 0 &&
+        layout_.GetMaxScrollX() > 0) {
         angle = QPoint(angle.y(), 0);
         pixels = QPoint(pixels.y(), 0);
     }
