@@ -561,8 +561,10 @@ void TestSettings::setReadingMode_valuesOutOfRange_areClamped()
     QCOMPARE(settings.GetPreviewCustomScale(), 800);
     settings.SetReadingWidthPercent(5);
     QCOMPARE(settings.GetReadingWidthPercent(), 20);
-    settings.SetReadingWidthPercent(150);
-    QCOMPARE(settings.GetReadingWidthPercent(), 100);
+    settings.SetReadingWidthPercent(150);  // M14-01: up to 400
+    QCOMPARE(settings.GetReadingWidthPercent(), 150);
+    settings.SetReadingWidthPercent(500);
+    QCOMPARE(settings.GetReadingWidthPercent(), 400);
     // No limit at 0 and below; else at least 100 and at most 20000.
     settings.SetReadingMaxWidth(-5);
     QCOMPARE(settings.GetReadingMaxWidth(), 0);
@@ -580,7 +582,7 @@ void TestSettings::load_readingModeInvalidValues_useDefaults()
 {
     WriteSettingsFile(R"({ "viewer": {
         "preview_mode": { "custom_scale": 5 },
-        "reading_mode": { "max_width_percent": 150, "max_width_px": 50, "page_gap": 2.5,
+        "reading_mode": { "max_width_percent": 500, "max_width_px": 50, "page_gap": 2.5,
                           "smooth_scrolling": "yes",
                           "auto_hide_top_bar": null, "auto_hide_bottom_bar": "true" } } })");
     Settings settings(SettingsPath());

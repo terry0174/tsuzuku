@@ -194,9 +194,10 @@ public:
     void SetPreviewCustomScale(int percent);
 
     // viewer.reading_mode (docs/milestones/M14-reading-mode.md):
-    // max_width_percent: the pages' width in percent of the view's, 20-100,
-    // default 100; max_width_px: and no wider than this many pixels, 100 to
-    // 20000, 0 (the default) for no limit; page_gap: the pixels between two
+    // max_width_percent: the pages' width in percent of the width that fits,
+    // 20-400 (M14-01: 100 before), default 100; max_width_px: the width that
+    // fits no wider than this many pixels, 100 to 20000, 0 (the default) for
+    // no limit; page_gap: the pixels between two
     // pages, 0-100, default 0. The setters clamp (a width of 0 or below is no
     // limit).
     int GetReadingWidthPercent() const;

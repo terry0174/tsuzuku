@@ -5285,11 +5285,12 @@ void TestMainWindow::readingMode_menus_showItsItemsOnly()
                      "action_global_toggle_reading_mode", "menuPageWidth", "menuInterpolation",
                      "action_reading_mode_toggle_control_bars", "action_global_toggle_fullscreen",
                      "menuSort", "action_global_show_error_list", "action_global_refresh"}));
-    QCOMPARE(ShownItems(Menu(window, "menuPageWidth")),
-             (QStringList{"action_reading_mode_zoom_fit", "actionPageWidth90", "actionPageWidth80",
-                          "actionPageWidth70", "actionPageWidth60", "actionPageWidth50",
-                          "action_reading_mode_zoom_in", "action_reading_mode_zoom_out",
-                          "action_reading_mode_input_zoom"}));
+    QCOMPARE(
+        ShownItems(Menu(window, "menuPageWidth")),  // wider ones first (M14-01)
+        (QStringList{"actionPageWidth200", "actionPageWidth150", "action_reading_mode_zoom_fit",
+                     "actionPageWidth90", "actionPageWidth80", "actionPageWidth70",
+                     "actionPageWidth60", "actionPageWidth50", "action_reading_mode_zoom_in",
+                     "action_reading_mode_zoom_out", "action_reading_mode_input_zoom"}));
     QCOMPARE(
         ShownItems(Menu(window, "menuGo")),
         (QStringList{"action_global_go_back", "action_global_go_forward", "action_global_go_up",
@@ -5520,7 +5521,7 @@ void TestMainWindow::zoomInput_readingMode_theWidthTypedIsThePageWidth()
     QTest::mouseClick(zoom, Qt::LeftButton);
     QCOMPARE(input->text(), QStringLiteral("100"));
     QCOMPARE(name->GetFullText(),
-             QStringLiteral("Page width (20–100): Enter to apply, Esc to cancel"));
+             QStringLiteral("Page width (20–400): Enter to apply, Esc to cancel"));
     QTest::keyClicks(input, QStringLiteral("75"));
     QTest::keyClick(input, Qt::Key_Return);
     QCOMPARE(Reading(window)->GetWidthPercent(), 75);
@@ -5530,6 +5531,16 @@ void TestMainWindow::zoomInput_readingMode_theWidthTypedIsThePageWidth()
 
     QTest::mouseClick(zoom, Qt::LeftButton);
     QTest::keyClicks(input, QStringLiteral("5"));
+    QTest::keyClick(input, Qt::Key_Return);
+    QCOMPARE(Reading(window)->GetWidthPercent(), 20);
+
+    QTest::mouseClick(zoom, Qt::LeftButton);  // M14-01: wider than the window
+    QTest::keyClicks(input, QStringLiteral("250"));
+    QTest::keyClick(input, Qt::Key_Return);
+    QCOMPARE(Reading(window)->GetWidthPercent(), 250);
+    QCOMPARE(zoom->text(), QStringLiteral("Width 250%"));
+    QTest::mouseClick(zoom, Qt::LeftButton);
+    QTest::keyClicks(input, QStringLiteral("20"));
     QTest::keyClick(input, Qt::Key_Return);
     QCOMPARE(Reading(window)->GetWidthPercent(), 20);
 

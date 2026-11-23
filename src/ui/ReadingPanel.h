@@ -90,17 +90,19 @@ public:
     // Its image; empty without pages.
     VfsPath GetCurrentPath() const;
 
-    // The column (頁面寬度): width_percent of the view's width (20–100,
-    // clamped; 100 unless set), no wider than max_width logical pixels (0,
-    // the default: no limit), gap logical pixels between the pages (0 unless
-    // set). The view stays on what it shows. Set from the settings: not told
+    // The column (頁面寬度): width_percent of the width that fits (20–400,
+    // clamped; 100 unless set), the view's width no wider than max_width
+    // logical pixels (0, the default: no limit; M14-01: before, the narrowest
+    // of the view, the percent of it and the limit, 20–100), gap logical
+    // pixels between the pages (0 unless set). The top of the view stays on
+    // what it shows, across its middle. Set from the settings: not told
     // (WidthPercentChanged()).
     void SetWidthPercent(int percent);
     int GetWidthPercent() const { return width_percent_; }
-    // The column 10% of the view wider or narrower, to the steps of 10%
-    // (Ctrl+= and Ctrl+-, Ctrl+wheel); as wide as the view (Ctrl+0); chosen
-    // from the menus or typed in. WidthPercentChanged() follows when it
-    // changed.
+    // The column to the next width wider or narrower: by 10% up to 100%,
+    // then 125, 150, 200, 300 and 400% (Ctrl+= and Ctrl+-, Ctrl+wheel); the
+    // width that fits (Ctrl+0); chosen from the menus or typed in.
+    // WidthPercentChanged() follows when it changed.
     void ZoomIn();
     void ZoomOut();
     void ZoomFit();
@@ -119,6 +121,11 @@ public:
     // (ReadingLayout::ClampScroll()). Set, at once: a glide under way ends.
     qint64 GetScroll() const { return scroll_; }
     void SetScroll(qint64 scroll);
+    // Across, the pages wider than the view (M14-01): the content's left
+    // out of the view, in physical pixels (ReadingLayout::ClampScrollX()).
+    // Set, at once.
+    qint64 GetScrollX() const { return scroll_x_; }
+    void SetScrollX(qint64 scroll_x);
     // Where the view goes: the end of the glide under way, or where it is.
     qint64 GetScrollTarget() const;
 
@@ -309,6 +316,11 @@ private:
     qint64 GetWheelStep() const;
     // A hand when the column scrolls, closed while dragged.
     void UpdateCursor();
+    // Across: the point of the content at the middle of the view, as a part
+    // of its width (a half when it is no wider than the view); and the view
+    // put there again, after the layout changed.
+    double GetMiddleAcross() const;
+    void SetMiddleAcross(double fraction);
     // The pages that failed, blocks for the layout: as high as their error
     // at the column's width and a line above and below it (M14-02).
     QHash<int, qint64> GetErrorBlocks() const;
@@ -383,6 +395,7 @@ private:
     VfsPath wanted_;       // the page ShowPage() asked for, until it is listed
     ReadingLayout layout_;
     qint64 scroll_ = 0;
+    qint64 scroll_x_ = 0;  // across (GetScrollX())
     // A glide under way: where it goes, moved to at each tick of the timer by
     // a part of the rest of the way.
     qint64 target_ = 0;
@@ -396,7 +409,9 @@ private:
     QPointF press_position_;  // global
     double drag_y_ = 0;       // where the mouse was, global
     double drag_rest_ = 0;    // the part of a physical pixel not scrolled yet
-    int zoom_delta_ = 0;      // a touchpad's small steps with Ctrl, until they make one
+    double drag_x_ = 0;       // across, the same
+    double drag_rest_x_ = 0;
+    int zoom_delta_ = 0;  // a touchpad's small steps with Ctrl, until they make one
     // Since the view last moved, or scrolling on at an end waited again.
     QElapsedTimer quiet_clock_;
     qint64 last_scroll_ = 0;

@@ -27,8 +27,10 @@ class TestReadingLayout : public QObject {
     Q_OBJECT
 
 private slots:
-    void columnWidth_options_theNarrowestOfTheViewThePercentAndTheMaximum_data();
-    void columnWidth_options_theNarrowestOfTheViewThePercentAndTheMaximum();
+    void columnWidth_options_theWidthThatFitsTimesThePercent_data();
+    void columnWidth_options_theWidthThatFitsTimesThePercent();
+    void columnWidth_above100Percent_widerThanTheViewScrollsAcross();
+    void yOf_anchor_thePointNotClamped();
     void columnLeft_narrowerColumn_inTheMiddle();
     void pageHeight_anyWidth_asWideAsTheColumnSmallerPagesEnlarged();
     void pageTop_gap_betweenPagesNotAfterTheLast();
@@ -48,8 +50,11 @@ private slots:
     void blocks_anyWidth_theirOwnHeightNotEstimated();
 };
 
-void TestReadingLayout::columnWidth_options_theNarrowestOfTheViewThePercentAndTheMaximum_data()
+void TestReadingLayout::columnWidth_options_theWidthThatFitsTimesThePercent_data()
 {
+    // The width that fits is the view's, no wider than the maximum; 100% is
+    // it (M14-01: before, the narrowest of the view, the percent of it and
+    // the maximum, 20%-100%).
     QTest::addColumn<int>("view_width");
     QTest::addColumn<int>("percent");
     QTest::addColumn<int>("max_width");
@@ -58,16 +63,18 @@ void TestReadingLayout::columnWidth_options_theNarrowestOfTheViewThePercentAndTh
     QTest::newRow("the view") << 1000 << 100 << 0 << 1000;
     QTest::newRow("a percent") << 1000 << 80 << 0 << 800;
     QTest::newRow("a maximum") << 1000 << 100 << 600 << 600;
-    QTest::newRow("the maximum narrower") << 1000 << 80 << 700 << 700;
-    QTest::newRow("the percent narrower") << 1000 << 50 << 700 << 500;
+    QTest::newRow("a percent of the maximum") << 1000 << 80 << 700 << 560;
+    QTest::newRow("half the maximum") << 1000 << 50 << 700 << 350;
     QTest::newRow("the view narrower than the maximum") << 500 << 100 << 700 << 500;
     QTest::newRow("rounded down") << 999 << 50 << 0 << 499;
+    QTest::newRow("above 100%") << 1000 << 150 << 0 << 1500;
+    QTest::newRow("above 100% of the maximum") << 1000 << 200 << 600 << 1200;
     QTest::newRow("the percent at its least") << 1000 << 5 << 0 << 200;
-    QTest::newRow("the percent at its most") << 1000 << 150 << 0 << 1000;
+    QTest::newRow("the percent at its most") << 1000 << 500 << 0 << 4000;
     QTest::newRow("no view yet") << 0 << 100 << 0 << 1;
 }
 
-void TestReadingLayout::columnWidth_options_theNarrowestOfTheViewThePercentAndTheMaximum()
+void TestReadingLayout::columnWidth_options_theWidthThatFitsTimesThePercent()
 {
     QFETCH(int, view_width);
     QFETCH(int, percent);
@@ -77,6 +84,44 @@ void TestReadingLayout::columnWidth_options_theNarrowestOfTheViewThePercentAndTh
     const ReadingLayout layout = Layout({QSize(800, 1200)}, QSize(view_width, 700),
                                         {.width_percent = percent, .max_width = max_width});
     QCOMPARE(layout.GetColumnWidth(), expected);
+}
+
+void TestReadingLayout::columnWidth_above100Percent_widerThanTheViewScrollsAcross()
+{
+    // 150% of a view 1000 wide: the content 1500, scrolled across 0-500; its
+    // left in the view follows the scroll, within that (M14-01).
+    const ReadingLayout layout =
+        Layout({QSize(800, 1200)}, QSize(1000, 700), {.width_percent = 150});
+    QCOMPARE(layout.GetFitWidth(), 1000);
+    QCOMPARE(layout.GetColumnWidth(), 1500);
+    QCOMPARE(layout.GetContentWidth(), 1500);
+    QCOMPARE(layout.GetPageWidth(0), 1500);
+    QCOMPARE(layout.GetPageLeft(0), 0);
+    QCOMPARE(layout.GetPageWidth(1), 0);  // none
+    QCOMPARE(layout.GetPageHeight(0), 2250);
+    QCOMPARE(layout.GetMaxScrollX(), 500);
+    QCOMPARE(layout.ClampScrollX(-5), 0);
+    QCOMPARE(layout.ClampScrollX(900), 500);
+    QCOMPARE(layout.GetContentLeft(0), 0);
+    QCOMPARE(layout.GetContentLeft(200), -200);
+    QCOMPARE(layout.GetContentLeft(900), -500);
+    // Narrower than the view: in the middle, not scrolled.
+    const ReadingLayout narrower =
+        Layout({QSize(800, 1200)}, QSize(1000, 700), {.width_percent = 80});
+    QCOMPARE(narrower.GetMaxScrollX(), 0);
+    QCOMPARE(narrower.GetContentLeft(300), 100);
+}
+
+void TestReadingLayout::yOf_anchor_thePointNotClamped()
+{
+    // The point of an anchor, as GetScrollOf() before it is kept within the
+    // column.
+    const ReadingLayout layout =
+        Layout({QSize(400, 800), QSize(400, 800)}, QSize(400, 500), {.end_height = 100});
+    QCOMPARE(layout.GetYOf({.page = 1, .fraction = 0.5}), 1200);
+    QCOMPARE(layout.GetYOf({.page = 1, .fraction = 1.1}), 1680);
+    QCOMPARE(layout.GetScrollOf({.page = 1, .fraction = 1.1}), 1200);  // the most: 1700 - 500
+    QCOMPARE(layout.GetYOf({}), 0);
 }
 
 void TestReadingLayout::columnLeft_narrowerColumn_inTheMiddle()

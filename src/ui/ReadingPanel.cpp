@@ -46,15 +46,18 @@ constexpr double kGlideMs = 40.0;
 constexpr int kGlideTickMs = 16;
 // From further than this many views, a glide starts this many views away.
 constexpr qint64 kGlideViews = 2;
-// Ctrl+= and Ctrl+- change the column's width by this much of the view's.
-constexpr int kWidthStep = 10;
+// Ctrl+= and Ctrl+- go to the next of these widths: by 10% up to the width
+// that fits, then the preview mode's zoom steps (M14-01).
+constexpr int kWidthSteps[] = {20, 30, 40, 50, 60, 70, 80, 90, 100, 125, 150, 200, 300, 400};
 // Scrolling on past an end needs the view to have rested this long.
 constexpr int kRestMs = 300;
 // The end block: this many lines of its font high.
 constexpr qreal kEndLines = 6;
 // "Loading…" when finding a folder takes this long (as in the preview mode).
 constexpr int kLoadingNoticeDelayMs = 500;
-// The page width's menu, after 100% (docs/milestones/M14-reading-mode.md, 圖 4).
+// The page width's menu, before and after 100% (docs/milestones/
+// M14-reading-mode.md, 圖 4; those wider, M14-01).
+constexpr int kMenuWidthsWider[] = {200, 150};
 constexpr int kMenuWidths[] = {90, 80, 70, 60, 50};
 // The debug overlay's lines again this often while it is shown; the frames
 // per second over this long.
@@ -133,16 +136,22 @@ void ReadingPanel::SetShortcuts(KeyboardShortcutManager& shortcuts)
 
     // The page width's menu: fitting (Ctrl+0) is its 100%.
     width_actions_ = new QActionGroup(this);
-    QAction* fit = make(KeyAction::ZoomFit, &ReadingPanel::ZoomFit);
-    fit->setText(tr("&100% (Window Width)"));
-    fit->setCheckable(true);
-    width_actions_->addAction(fit);
-    for (const int percent : kMenuWidths) {
+    const auto width = [this](int percent) {
         auto* action = new QAction(QStringLiteral("%1%").arg(percent), width_actions_);
         action->setObjectName(QStringLiteral("actionPageWidth%1").arg(percent));
         action->setCheckable(true);
         connect(action, &QAction::triggered, this,
                 [this, percent] { ChooseWidthPercent(percent); });
+    };
+    for (const int percent : kMenuWidthsWider) {
+        width(percent);
+    }
+    QAction* fit = make(KeyAction::ZoomFit, &ReadingPanel::ZoomFit);
+    fit->setText(tr("&100% (Window Width)"));
+    fit->setCheckable(true);
+    width_actions_->addAction(fit);
+    for (const int percent : kMenuWidths) {
+        width(percent);
     }
     UpdateWidthActions();
 
@@ -240,17 +249,27 @@ void ReadingPanel::SetWidthPercent(int percent)
 
 void ReadingPanel::ZoomIn()
 {
-    ChooseWidthPercent((width_percent_ / kWidthStep + 1) * kWidthStep);
+    for (const int step : kWidthSteps) {
+        if (step > width_percent_) {
+            ChooseWidthPercent(step);
+            return;
+        }
+    }
 }
 
 void ReadingPanel::ZoomOut()
 {
-    ChooseWidthPercent(((width_percent_ + kWidthStep - 1) / kWidthStep - 1) * kWidthStep);
+    for (auto step = std::rbegin(kWidthSteps); step != std::rend(kWidthSteps); ++step) {
+        if (*step < width_percent_) {
+            ChooseWidthPercent(*step);
+            return;
+        }
+    }
 }
 
 void ReadingPanel::ZoomFit()
 {
-    ChooseWidthPercent(ReadingLayout::kMaxWidthPercent);
+    ChooseWidthPercent(ReadingLayout::kFitWidthPercent);
 }
 
 void ReadingPanel::ChooseWidthPercent(int percent)
@@ -299,6 +318,12 @@ void ReadingPanel::SetScroll(qint64 scroll)
         scrolling_down_ = scroll > scroll_;
     }
     scroll_ = scroll;
+    UpdateView();
+}
+
+void ReadingPanel::SetScrollX(qint64 scroll_x)
+{
+    scroll_x_ = layout_.ClampScrollX(scroll_x);
     UpdateView();
 }
 
@@ -604,6 +629,8 @@ void ReadingPanel::mousePressEvent(QMouseEvent* event)
     press_position_ = event->globalPosition();
     drag_y_ = press_position_.y();
     drag_rest_ = 0;
+    drag_x_ = press_position_.x();
+    drag_rest_x_ = 0;
     event->accept();
 }
 
@@ -635,6 +662,17 @@ void ReadingPanel::mouseMoveEvent(QMouseEvent* event)
         const qint64 step = std::llround(moved);
         drag_rest_ = moved - static_cast<double>(step);
         drag_y_ = position.y();
+        // Across too, when wider than the view (M14-01).
+        const double across = (drag_x_ - position.x()) * GetRatio() + drag_rest_x_;
+        const qint64 step_x = std::llround(across);
+        drag_rest_x_ = across - static_cast<double>(step_x);
+        drag_x_ = position.x();
+        if (step_x != 0 && layout_.GetMaxScrollX() > 0) {
+            scroll_x_ = layout_.ClampScrollX(scroll_x_ + step_x);
+            if (step == 0) {
+                UpdateView();
+            }
+        }
         if (step != 0) {
             SetScroll(scroll_ + step);
         }
@@ -673,8 +711,30 @@ void ReadingPanel::wheelEvent(QWheelEvent* event)
         }
         return;
     }
+    // Across (M14-01): a wheel, a touchpad across, or the wheel with Shift;
+    // at once, by the steps of the wheel.
+    QPoint angle = event->angleDelta();
+    QPoint pixels = event->pixelDelta();
+    if (event->modifiers().testFlag(Qt::ShiftModifier) && angle.x() == 0 && pixels.x() == 0) {
+        angle = QPoint(angle.y(), 0);
+        pixels = QPoint(pixels.y(), 0);
+    }
+    if (angle.x() != 0 || pixels.x() != 0) {
+        constexpr double kDeltasPerStep = QWheelEvent::DefaultDeltasPerStep;
+        const qint64 across =
+            pixels.x() != 0 ? std::llround(pixels.x() * GetRatio())
+                            : std::llround(static_cast<double>(angle.x()) *
+                                           static_cast<double>(GetWheelStep()) / kDeltasPerStep);
+        if (layout_.GetMaxScrollX() > 0) {
+            scroll_x_ = layout_.ClampScrollX(scroll_x_ - across);
+            UpdateView();
+        }
+        if (angle.y() == 0 && pixels.y() == 0) {
+            return;
+        }
+    }
     // A touchpad that scrolls by itself (macOS): its pixels, at once.
-    if (const QPoint pixels = event->pixelDelta(); !pixels.isNull()) {
+    if (!pixels.isNull()) {
         if (pixels.y() != 0) {
             SetScroll(scroll_ - std::llround(pixels.y() * GetRatio()));
         }
@@ -682,7 +742,7 @@ void ReadingPanel::wheelEvent(QWheelEvent* event)
     }
     // Towards the user (a negative delta) is down; a touchpad's small steps
     // scroll a part of a step.
-    if (const int delta = event->angleDelta().y(); delta != 0 && !GoOnPastEnd(delta < 0 ? 1 : -1)) {
+    if (const int delta = angle.y(); delta != 0 && !GoOnPastEnd(delta < 0 ? 1 : -1)) {
         constexpr double kDeltasPerStep = QWheelEvent::DefaultDeltasPerStep;
         ScrollBy(std::llround(-static_cast<double>(delta) * static_cast<double>(GetWheelStep()) /
                               kDeltasPerStep));
@@ -755,6 +815,7 @@ void ReadingPanel::OnLocationChanged()
     scanner_.Stop();
     layout_.SetPages({});
     scroll_ = 0;
+    SetMiddleAcross(0.5);
     if (current_ != -1) {
         current_ = -1;
         emit CurrentPageChanged();
@@ -985,14 +1046,15 @@ void ReadingPanel::UpdateWidthActions()
     if (width_actions_ == nullptr) {
         return;
     }
+    // The widths in the order of the actions (see SetShortcuts()).
+    QList<int> widths(std::cbegin(kMenuWidthsWider), std::cend(kMenuWidthsWider));
+    widths.append(ReadingLayout::kFitWidthPercent);
+    widths.append(QList<int>(std::cbegin(kMenuWidths), std::cend(kMenuWidths)));
     const QList<QAction*> actions = width_actions_->actions();
     QAction* checked = nullptr;
-    if (width_percent_ == ReadingLayout::kMaxWidthPercent) {
-        checked = actions.first();
-    }
-    for (qsizetype i = 0; i < std::ssize(kMenuWidths); ++i) {
-        if (width_percent_ == kMenuWidths[i]) {
-            checked = actions.at(i + 1);
+    for (qsizetype i = 0; i < widths.size() && i < actions.size(); ++i) {
+        if (width_percent_ == widths.at(i)) {
+            checked = actions.at(i);
         }
     }
     if (checked != nullptr) {
@@ -1154,7 +1216,7 @@ qint64 ReadingPanel::GetWheelStep() const
 void ReadingPanel::UpdateCursor()
 {
     QWidget* view = viewport();
-    if (!dragging_ && layout_.GetMaxScroll() <= 0) {
+    if (!dragging_ && layout_.GetMaxScroll() <= 0 && layout_.GetMaxScrollX() <= 0) {
         if (view->testAttribute(Qt::WA_SetCursor)) {
             view->unsetCursor();  // nothing to drag
         }
@@ -1218,12 +1280,14 @@ void ReadingPanel::UpdateLayoutOptions()
     options.end_height = GetEndHeight();
     const ReadingLayout::Anchor anchor = layout_.GetAnchor(scroll_);
     const ReadingLayout::Anchor target = layout_.GetAnchor(target_);
+    const double across = GetMiddleAcross();
     const bool at_jump = IsAtJump();
     layout_.SetViewSize(view);
     layout_.SetOptions(options);
     layout_.SetBlocks(GetErrorBlocks());  // the errors at the column's width
     scroll_ = GetScrollOf(anchor, scroll_);
     target_ = GetScrollOf(target, target_);
+    SetMiddleAcross(across);
     if (at_jump) {
         jumped_scroll_ = GetScrollTarget();  // the view kept on the same place
     }
@@ -1483,6 +1547,29 @@ QHash<int, qint64> ReadingPanel::GetErrorBlocks() const
     return blocks;
 }
 
+double ReadingPanel::GetMiddleAcross() const
+{
+    const qint64 most = layout_.GetMaxScrollX();
+    const qint64 content = layout_.GetContentWidth();
+    if (most <= 0 || content <= 0) {
+        return 0.5;  // no wider than the view: in its middle
+    }
+    const qint64 view = content - most;
+    return (static_cast<double>(scroll_x_) + static_cast<double>(view) / 2.0) /
+           static_cast<double>(content);
+}
+
+void ReadingPanel::SetMiddleAcross(double fraction)
+{
+    const qint64 most = layout_.GetMaxScrollX();
+    const qint64 content = layout_.GetContentWidth();
+    const qint64 view = content - most;
+    scroll_x_ = most > 0
+                    ? layout_.ClampScrollX(std::llround(fraction * static_cast<double>(content) -
+                                                        static_cast<double>(view) / 2.0))
+                    : 0;
+}
+
 QSize ReadingPanel::GetKnownSize(int index) const
 {
     if (const auto loaded = loaded_.constFind(index);
@@ -1525,9 +1612,9 @@ QRectF ReadingPanel::GetShownRect() const
 QRectF ReadingPanel::GetPageRect(int index) const
 {
     const qreal ratio = GetRatio();
-    return QRectF(layout_.GetColumnLeft() / ratio,
+    return QRectF((layout_.GetContentLeft(scroll_x_) + layout_.GetPageLeft(index)) / ratio,
                   static_cast<qreal>(layout_.GetPageTop(index) - scroll_) / ratio,
-                  layout_.GetColumnWidth() / ratio,
+                  layout_.GetPageWidth(index) / ratio,
                   static_cast<qreal>(layout_.GetPageHeight(index)) / ratio);
 }
 

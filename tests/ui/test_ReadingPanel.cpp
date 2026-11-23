@@ -151,11 +151,12 @@ private slots:
     void pageFailed_aBlockFittingItsErrorThatMovesWithIt();
     void pageFailed_locationLeftAndBack_reportedAgain();
     void pageFailed_dragBesideTheText_scrolls();
-    void zoomIn_tenPercentWiderUpToTheView();
+    void zoomIn_tenPercentTo100ThenTheZoomStepsTo400();
     void zoomOut_tenPercentNarrowerDownToTwenty();
     void zoomIn_betweenSteps_toTheStepsAround();
     void zoomFit_asWideAsTheView();
     void chooseWidthPercent_asChosenWithinTheLimits();
+    void wider_thanTheView_scrolledAcrossFromItsMiddle();
     void ctrlWheel_widerAndNarrower_notScrolled();
     void animation_onlyItsFirstFrame();
     void endBlock_belowTheLastPage_saysWhatComesNext();
@@ -1019,9 +1020,11 @@ void TestReadingPanel::pageFailed_dragBesideTheText_scrolls()
     QTest::mouseRelease(panel->viewport(), Qt::LeftButton, {}, at - QPoint(0, 30));
 }
 
-void TestReadingPanel::zoomIn_tenPercentWiderUpToTheView()
+void TestReadingPanel::zoomIn_tenPercentTo100ThenTheZoomStepsTo400()
 {
-    // Told to be kept in the settings; set from the settings, not.
+    // Told to be kept in the settings; set from the settings, not. Past the
+    // view's width, the preview mode's zoom steps (M14-01: no wider than the
+    // view before).
     QVERIFY(NavigateAndWait());
     const auto panel = MakePanel(QSize(100, 120));
     QVERIFY(panel);
@@ -1036,9 +1039,17 @@ void TestReadingPanel::zoomIn_tenPercentWiderUpToTheView()
     panel->ZoomIn();
     QCOMPARE(panel->GetWidthPercent(), 100);
     QCOMPARE(changed.count(), 3);
-    panel->ZoomIn();  // as wide as the view already
-    QCOMPARE(panel->GetWidthPercent(), 100);
-    QCOMPARE(changed.count(), 3);
+    for (const int percent : {125, 150, 200, 300, 400}) {
+        panel->ZoomIn();
+        QCOMPARE(panel->GetWidthPercent(), percent);
+    }
+    QCOMPARE(panel->GetLayout().GetColumnWidth(), 400);
+    QCOMPARE(changed.count(), 8);
+    panel->ZoomIn();  // the widest already
+    QCOMPARE(panel->GetWidthPercent(), 400);
+    QCOMPARE(changed.count(), 8);
+    panel->ZoomOut();
+    QCOMPARE(panel->GetWidthPercent(), 300);
 }
 
 void TestReadingPanel::zoomOut_tenPercentNarrowerDownToTwenty()
@@ -1072,6 +1083,12 @@ void TestReadingPanel::zoomIn_betweenSteps_toTheStepsAround()
     panel->ChooseWidthPercent(75);
     panel->ZoomOut();
     QCOMPARE(panel->GetWidthPercent(), 70);
+    panel->ChooseWidthPercent(110);  // past 100%, the zoom steps around it
+    panel->ZoomIn();
+    QCOMPARE(panel->GetWidthPercent(), 125);
+    panel->ChooseWidthPercent(110);
+    panel->ZoomOut();
+    QCOMPARE(panel->GetWidthPercent(), 100);
 }
 
 void TestReadingPanel::zoomFit_asWideAsTheView()
@@ -1104,9 +1121,54 @@ void TestReadingPanel::chooseWidthPercent_asChosenWithinTheLimits()
     QCOMPARE(changed.count(), 1);
     panel->ChooseWidthPercent(5);
     QCOMPARE(panel->GetWidthPercent(), 20);
-    panel->ChooseWidthPercent(150);
-    QCOMPARE(panel->GetWidthPercent(), 100);
-    QCOMPARE(changed.count(), 3);
+    panel->ChooseWidthPercent(150);  // M14-01: wider than the view
+    QCOMPARE(panel->GetWidthPercent(), 150);
+    panel->ChooseWidthPercent(500);
+    QCOMPARE(panel->GetWidthPercent(), 400);
+    QCOMPARE(changed.count(), 4);
+}
+
+void TestReadingPanel::wider_thanTheView_scrolledAcrossFromItsMiddle()
+{
+    // 200% of a view 100 wide: the pages 200 wide, from the middle at first;
+    // dragged or the wheel with Shift (or a wheel across), they scroll across
+    // (M14-01). Wider again: the middle of the view stays on the same point.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 400));
+    QVERIFY(panel);
+    panel->SetSmoothScrolling(false);
+    QVERIFY(ShowAndSettle(*panel, 0));
+    panel->SetWidthPercent(200);
+    const ReadingLayout& layout = panel->GetLayout();
+    QCOMPARE(layout.GetContentWidth(), 200);
+    QCOMPARE(layout.GetMaxScrollX(), 100);
+    QCOMPARE(panel->GetScrollX(), 50);
+    QCOMPARE(panel->viewport()->cursor().shape(), Qt::OpenHandCursor);
+
+    const QPoint start(50, 200);
+    QTest::mousePress(panel->viewport(), Qt::LeftButton, Qt::NoModifier, start);
+    QTest::mouseMove(panel->viewport(), start + QPoint(-30, 0));
+    QTest::mouseMove(panel->viewport(), start + QPoint(-40, -10));
+    QTest::mouseRelease(panel->viewport(), Qt::LeftButton, Qt::NoModifier,
+                        start + QPoint(-40, -10));
+    QCOMPARE(panel->GetScrollX(), 90);
+    QCOMPARE(panel->GetScroll(), 10);
+
+    Wheel(*panel, 120, QPoint(), Qt::ShiftModifier);  // a step left
+    QVERIFY(panel->GetScrollX() < 90);
+    QCOMPARE(panel->GetScroll(), 10);  // not down
+    const qint64 across = panel->GetScrollX();
+    QWheelEvent wheel(QPointF(10, 10), panel->viewport()->mapToGlobal(QPointF(10, 10)), QPoint(),
+                      QPoint(-120, 0), Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+    QApplication::sendEvent(panel->viewport(), &wheel);  // a wheel across: right
+    QVERIFY(panel->GetScrollX() > across);
+
+    panel->SetScrollX(0);         // at the left: its middle is 50 of 200
+    panel->SetWidthPercent(400);  // 400 wide: 100 of 400 in the middle
+    QCOMPARE(panel->GetScrollX(), 50);
+    panel->SetWidthPercent(100);  // as wide as the view: not across
+    QCOMPARE(panel->GetScrollX(), 0);
+    QCOMPARE(layout.GetMaxScrollX(), 0);
 }
 
 void TestReadingPanel::ctrlWheel_widerAndNarrower_notScrolled()
@@ -1415,23 +1477,29 @@ void TestReadingPanel::widthActions_checkedAsTheWidth_chooseIt()
     QVERIFY(panel);
     KeyboardShortcutManager shortcuts;
     panel->SetShortcuts(shortcuts);
+    // 200% and 150% before it (M14-01).
     const QList<QAction*> widths = panel->GetWidthActions();
-    QCOMPARE(widths.size(), 6);
-    QCOMPARE(widths.first(), panel->GetAction(KeyAction::ZoomFit));
-    QVERIFY(widths.first()->isChecked());
-    QCOMPARE(widths.at(1)->text(), QStringLiteral("90%"));
+    QCOMPARE(widths.size(), 8);
+    QCOMPARE(widths.at(0)->text(), QStringLiteral("200%"));
+    QCOMPARE(widths.at(1)->text(), QStringLiteral("150%"));
+    QCOMPARE(widths.at(2), panel->GetAction(KeyAction::ZoomFit));
+    QVERIFY(widths.at(2)->isChecked());
+    QCOMPARE(widths.at(3)->text(), QStringLiteral("90%"));
     QCOMPARE(widths.last()->text(), QStringLiteral("50%"));
     panel->SetWidthPercent(80);
-    QVERIFY(widths.at(2)->isChecked());
+    QVERIFY(widths.at(4)->isChecked());
     panel->SetWidthPercent(75);
     for (const QAction* action : widths) {
         QVERIFY(!action->isChecked());
     }
     QSignalSpy changed(panel.get(), &ReadingPanel::WidthPercentChanged);
-    widths.at(4)->trigger();
+    widths.at(6)->trigger();
     QCOMPARE(panel->GetWidthPercent(), 60);
-    QVERIFY(widths.at(4)->isChecked());
-    QCOMPARE(changed.count(), 1);
+    QVERIFY(widths.at(6)->isChecked());
+    widths.at(1)->trigger();
+    QCOMPARE(panel->GetWidthPercent(), 150);
+    QVERIFY(widths.at(1)->isChecked());
+    QCOMPARE(changed.count(), 2);
 }
 
 void TestReadingPanel::isLoading_untilThePagesInViewArrive_thenPagesShown()

@@ -11,7 +11,8 @@ namespace tsuzuku {
 
 // The pages of the reading mode one under another in a column
 // (docs/milestones/M14-reading-mode.md, 版面): every page as wide as the
-// column, narrower ones enlarged, the column in the middle of the view.
+// column, narrower ones enlarged, the column in the middle of the view;
+// wider than the view, it scrolls across (M14-01).
 // Where each page is, which ones are in view, which one is current, and
 // where to scroll to keep the view still when the layout changes. Pure
 // computation, for the reading panel, in pixels of the screen (physical),
@@ -21,13 +22,15 @@ namespace tsuzuku {
 // top of the view.
 class ReadingLayout {
 public:
-    // The least and most of Options::width_percent.
+    // The least and most of Options::width_percent (M14-01: 100 before),
+    // and the width that fits.
     static constexpr int kMinWidthPercent = 20;
-    static constexpr int kMaxWidthPercent = 100;
+    static constexpr int kMaxWidthPercent = 400;
+    static constexpr int kFitWidthPercent = 100;
 
     struct Options {
-        int width_percent = 100;  // the column: this much of the view's width (20-100)
-        int max_width = 0;        // and no wider than this; 0: no limit
+        int width_percent = 100;  // the column: this much of the width that fits (20-400)
+        int max_width = 0;        // the width that fits no wider than this; 0: no limit
         int gap = 0;              // between two pages
         int end_height = 0;       // the block after the last page (一本的結尾)
 
@@ -60,10 +63,23 @@ public:
 
     int GetPageCount() const { return static_cast<int>(sizes_.size()); }
     bool IsEstimated(int page) const;
-    // The column: as wide as the view, width_percent of it and max_width
-    // allow (at least 1), in the middle (the left edge rounded down).
+    // The width that fits: the view's, no wider than max_width (at least 1).
+    int GetFitWidth() const { return fit_width_; }
+    // The column: width_percent of the width that fits (at least 1).
     int GetColumnWidth() const { return width_; }
-    int GetColumnLeft() const;
+    // The pages' widest: the column.
+    int GetContentWidth() const { return width_; }
+    // A page's width, and its left in the content; 0 outside.
+    int GetPageWidth(int page) const;
+    int GetPageLeft(int page) const;
+    // The content's left in the view, scrolled across by scroll_x: in the
+    // middle (rounded down) when no wider than the view.
+    int GetContentLeft(qint64 scroll_x) const;
+    int GetColumnLeft() const { return GetContentLeft(0); }
+    // How far the content scrolls across: as much as it is wider than the
+    // view.
+    qint64 GetMaxScrollX() const;
+    qint64 ClampScrollX(qint64 scroll_x) const;
     // The page's top and height in the column; 0 outside.
     qint64 GetPageTop(int page) const;
     qint64 GetPageHeight(int page) const;
@@ -89,9 +105,11 @@ public:
     qint64 GetNextPageScroll(qint64 scroll) const;
     qint64 GetPreviousPageScroll(qint64 scroll) const;
 
-    // Where the top of the view is, and where it is after a change.
+    // Where the top of the view is, and where it is after a change; the
+    // point of the column there, not clamped.
     Anchor GetAnchor(qint64 scroll) const;
     qint64 GetScrollOf(const Anchor& anchor) const;
+    qint64 GetYOf(const Anchor& anchor) const;
 
 private:
     void Update();
@@ -103,6 +121,7 @@ private:
     QList<qint64> heights_;
     QSize view_;
     Options options_;
+    int fit_width_ = 1;
     int width_ = 1;
 };
 

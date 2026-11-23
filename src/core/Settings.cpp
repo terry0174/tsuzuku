@@ -140,7 +140,8 @@ constexpr int kDefaultCustomScale = 100;
 constexpr int kSmallestCustomScale = 10;
 constexpr int kLargestCustomScale = 800;
 constexpr int kSmallestReadingWidthPercent = 20;
-constexpr int kLargestReadingWidthPercent = 100;
+constexpr int kLargestReadingWidthPercent = 400;  // M14-01: 100 before
+constexpr int kDefaultReadingWidthPercent = 100;
 constexpr int kSmallestReadingMaxWidth = 100;
 constexpr int kLargestReadingMaxWidth = 20000;
 constexpr int kLargestReadingPageGap = 100;
@@ -378,7 +379,7 @@ const QList<KnownKey>& KnownKeys()
         {kDoublePageFirstPageSingle, true, IsBool},
         {kDoublePageWidePageSingle, true, IsBool},
         {kPreviewCustomScale, kDefaultCustomScale, IsCustomScale},
-        {kReadingWidthPercent, kLargestReadingWidthPercent, IsReadingWidthPercent},
+        {kReadingWidthPercent, kDefaultReadingWidthPercent, IsReadingWidthPercent},
         {kReadingMaxWidth, 0, IsReadingMaxWidth},
         {kReadingPageGap, 0, IsReadingPageGap},
         {kReadingSmoothScrolling, true, IsBool},

@@ -34,9 +34,32 @@ bool ReadingLayout::IsEstimated(int page) const
     return page >= 0 && page < estimated_.size() && estimated_.at(page);
 }
 
-int ReadingLayout::GetColumnLeft() const
+int ReadingLayout::GetPageWidth(int page) const
 {
-    return std::max(0, (view_.width() - width_) / 2);
+    return page >= 0 && page < tops_.size() ? width_ : 0;
+}
+
+int ReadingLayout::GetPageLeft(int /*page*/) const
+{
+    return 0;  // as wide as the content
+}
+
+int ReadingLayout::GetContentLeft(qint64 scroll_x) const
+{
+    if (GetContentWidth() <= view_.width()) {
+        return (view_.width() - GetContentWidth()) / 2;
+    }
+    return static_cast<int>(-ClampScrollX(scroll_x));
+}
+
+qint64 ReadingLayout::GetMaxScrollX() const
+{
+    return std::max<qint64>(0, GetContentWidth() - view_.width());
+}
+
+qint64 ReadingLayout::ClampScrollX(qint64 scroll_x) const
+{
+    return std::clamp<qint64>(scroll_x, 0, GetMaxScrollX());
 }
 
 qint64 ReadingLayout::GetPageTop(int page) const
@@ -140,22 +163,31 @@ ReadingLayout::Anchor ReadingLayout::GetAnchor(qint64 scroll) const
 
 qint64 ReadingLayout::GetScrollOf(const Anchor& anchor) const
 {
+    return ClampScroll(GetYOf(anchor));
+}
+
+qint64 ReadingLayout::GetYOf(const Anchor& anchor) const
+{
     if (anchor.page < 0 || anchor.page >= tops_.size()) {
         return 0;
     }
     const double y = static_cast<double>(tops_.at(anchor.page)) +
                      anchor.fraction * static_cast<double>(heights_.at(anchor.page));
-    return ClampScroll(std::llround(y));
+    return std::llround(y);
 }
 
 void ReadingLayout::Update()
 {
+    // 100% is the width that fits (M14-01: the view's, no wider than the
+    // limit; before, the narrowest of the view, the percent and the limit).
     const int percent = std::clamp(options_.width_percent, kMinWidthPercent, kMaxWidthPercent);
-    int width = view_.width() * percent / 100;
+    int fit = view_.width();
     if (options_.max_width > 0) {
-        width = std::min(width, options_.max_width);
+        fit = std::min(fit, options_.max_width);
     }
-    width_ = std::max(width, 1);
+    fit_width_ = std::max(fit, 1);
+    width_ =
+        std::max(1, static_cast<int>(static_cast<qint64>(fit_width_) * percent / kFitWidthPercent));
 
     // The estimates: the nearest known page before (the first known one for
     // those before it).
