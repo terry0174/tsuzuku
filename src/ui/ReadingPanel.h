@@ -115,6 +115,10 @@ public:
     bool IsOriginalSize() const { return original_size_; }
     void ChooseOriginalSize();
     void ToggleOriginalSize();
+    // The percent the pages are shown at: the width's; in the original size,
+    // the page at the middle's (its width in that of the width that fits),
+    // where Ctrl+= and Ctrl+- and the width typed in go on from.
+    int GetShownWidthPercent() const;
     void SetMaxWidth(int pixels);
     void SetPageGap(int pixels);
     // How the pages are scaled (the preview mode's interpolation, shared):
@@ -479,10 +483,6 @@ private:
     QSet<VfsPath> reported_;  // the pages that failed at this location, reported once
     int width_percent_ = 100;
     bool original_size_ = false;
-    // In the original size, the percent the page at the middle is shown at
-    // (its width in that of the width that fits): where Ctrl+= and Ctrl+-
-    // go on from.
-    int GetOriginalPercent() const;
     int max_width_ = 0;
     int gap_ = 0;
     int preload_pages_ = 0;

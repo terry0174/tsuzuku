@@ -255,7 +255,7 @@ void ReadingPanel::SetWidthPercent(int percent)
 
 void ReadingPanel::ZoomIn()
 {
-    const int from = original_size_ ? GetOriginalPercent() : width_percent_;
+    const int from = GetShownWidthPercent();
     for (const int step : kWidthSteps) {
         if (step > from) {
             ChooseWidthPercent(step);
@@ -269,7 +269,7 @@ void ReadingPanel::ZoomIn()
 
 void ReadingPanel::ZoomOut()
 {
-    const int from = original_size_ ? GetOriginalPercent() : width_percent_;
+    const int from = GetShownWidthPercent();
     for (auto step = std::rbegin(kWidthSteps); step != std::rend(kWidthSteps); ++step) {
         if (*step < from) {
             ChooseWidthPercent(*step);
@@ -310,8 +310,11 @@ void ReadingPanel::ToggleOriginalSize()
     }
 }
 
-int ReadingPanel::GetOriginalPercent() const
+int ReadingPanel::GetShownWidthPercent() const
 {
+    if (!original_size_) {
+        return width_percent_;
+    }
     const int page = std::max(current_, 0);
     if (page >= GetPageCount() || layout_.GetFitWidth() <= 0) {
         return ReadingLayout::kFitWidthPercent;

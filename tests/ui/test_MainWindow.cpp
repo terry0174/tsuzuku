@@ -327,6 +327,7 @@ private slots:
     void readingMode_settings_areApplied();
     void readingMode_widthChangedInTheSettings_statusBarAndToolBarShowIt();
     void readingMode_originalSize_shownAndSaved();
+    void zoomInput_readingModeOriginalSize_startsFromTheWidthShown();
     void readingMode_failedPageSeenInBothModes_isReportedOnce();
     void readingMode_menus_showItsItemsOnly();
     void readingMode_toolBar_hasThePageWidth();
@@ -5260,6 +5261,28 @@ void TestMainWindow::readingMode_originalSize_shownAndSaved()
     window.ApplySettings();
     QVERIFY(Reading(window)->IsOriginalSize());
     QCOMPARE(zoom->text(), QStringLiteral("Original Size"));
+}
+
+void TestMainWindow::zoomInput_readingModeOriginalSize_startsFromTheWidthShown()
+{
+    // In the original size, the width typed starts from the percent the page
+    // is shown at, not the percent kept for later (M14-01, code review).
+    const QString album = Data(QStringLiteral("大圖"));
+    QVERIFY(QDir().mkpath(album));
+    QImage page(1600, 1200, QImage::Format_RGB32);
+    page.fill(Qt::darkGreen);
+    QVERIFY(page.save(album + QStringLiteral("/001.png")));
+    settings_->SetReadingWidthPercent(65);
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterReadingIn(window, album, 0);
+    QTest::keyClick(Reading(window), Qt::Key_M);
+    QVERIFY(Reading(window)->IsOriginalSize());
+    const int shown = Reading(window)->GetShownWidthPercent();
+    QVERIFY(shown > 100);  // 1600 wide, in a window 800 wide
+    QTest::mouseClick(window.findChild<QLabel*>(QStringLiteral("zoomLabel")), Qt::LeftButton);
+    QCOMPARE(window.findChild<QLineEdit*>(QStringLiteral("zoomInput"))->text(),
+             QString::number(shown));
 }
 
 void TestMainWindow::readingMode_failedPageSeenInBothModes_isReportedOnce()

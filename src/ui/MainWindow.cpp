@@ -1664,9 +1664,10 @@ void MainWindow::StartZoomInput()
         reading ? ReadingLayout::kMinWidthPercent : qRound(PageGeometry::kMinScale * 100);
     const int max =
         reading ? ReadingLayout::kMaxWidthPercent : qRound(PageGeometry::kMaxScale * 100);
-    // The scale shown; a page that failed has none: the custom scale.
+    // The scale shown (the width of the page shown, in the original size:
+    // M14-01); a page that failed has none: the custom scale.
     const PageGeometry& geometry = preview_->GetGeometry();
-    const int value = reading              ? reading_->GetWidthPercent()
+    const int value = reading              ? reading_->GetShownWidthPercent()
                       : geometry.HasPage() ? qRound(geometry.GetScale() * 100)
                                            : preview_->GetCustomScale();
     zoom_input_active_ = true;
