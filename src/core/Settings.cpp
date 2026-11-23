@@ -60,7 +60,9 @@ const QString kReadingWidthMode = QStringLiteral("viewer.reading_mode.width_mode
 const QString kReadingMaxWidth = QStringLiteral("viewer.reading_mode.max_width_px");
 const QString kReadingPageGap = QStringLiteral("viewer.reading_mode.page_gap");
 const QString kReadingSmoothScrolling = QStringLiteral("viewer.reading_mode.smooth_scrolling");
-const QString kOpenImageMode = QStringLiteral("viewer.open_image_mode");    // M14-08
+const QString kOpenImageMode = QStringLiteral("viewer.open_image_mode");  // M14-08
+// Its place before (true: the reading mode), taken over on loading.
+const QString kReadingOpenImages = QStringLiteral("viewer.reading_mode.open_images");
 const QString kOpenFolderMode = QStringLiteral("viewer.open_folder_mode");  // M14-07
 const QString kReadingAutoHideTopBar = QStringLiteral("viewer.reading_mode.auto_hide_top_bar");
 const QString kReadingAutoHideBottomBar =
@@ -540,6 +542,15 @@ Settings::LoadResult Settings::Load()
     }
 
     root_ = document.object();
+    // viewer.reading_mode.open_images became viewer.open_image_mode (M14-08):
+    // taken over unless that is set, and not written again.
+    if (const QJsonValue open_images = ValueAt(root_, kReadingOpenImages);
+        !open_images.isUndefined()) {
+        if (open_images.toBool() && ValueAt(root_, kOpenImageMode).isUndefined()) {
+            SetValueAt(root_, kOpenImageMode, QStringLiteral("reading"));
+        }
+        SetValueAt(root_, kReadingOpenImages, QJsonValue(QJsonValue::Undefined));
+    }
     for (const KnownKey& key : KnownKeys()) {
         const QJsonValue value = ValueAt(root_, key.path);
         if (!value.isUndefined() && !key.is_valid(value)) {

@@ -43,6 +43,7 @@ private slots:
     void load_readingModeInvalidValues_useDefaults();
     void setOpenImageMode_values_areSavedAndReadBack();
     void load_openImageModeInvalid_usesThePreview();
+    void load_openImagesOfBefore_takenOverAndDropped();
     void setOpenFolderMode_values_areSavedAndReadBack();
     void load_openFolderModeInvalid_usesThePreview();
     void load_doublePageInvalidValues_useDefaults();
@@ -652,6 +653,33 @@ void TestSettings::load_openFolderModeInvalid_usesThePreview()
     const Settings::LoadResult result = settings.Load();
     QCOMPARE(result.warnings.size(), 1);
     QCOMPARE(settings.GetOpenFolderMode(), ViewMode::Preview);
+}
+
+void TestSettings::load_openImagesOfBefore_takenOverAndDropped()
+{
+    // viewer.reading_mode.open_images (true: the reading mode) became
+    // viewer.open_image_mode (M14-08): taken over, and not written again
+    // (code review). One already set wins.
+    WriteSettingsFile(R"({ "viewer": { "reading_mode": { "open_images": true } } })");
+    {
+        Settings settings(SettingsPath());
+        const Settings::LoadResult result = settings.Load();
+        QVERIFY(result.warnings.isEmpty());
+        QCOMPARE(settings.GetOpenImageMode(), ViewMode::Reading);
+        QVERIFY(settings.Save());
+    }
+    const QJsonObject viewer = ReadSettingsFile().value(QStringLiteral("viewer")).toObject();
+    QVERIFY(!viewer.value(QStringLiteral("reading_mode"))
+                 .toObject()
+                 .contains(QStringLiteral("open_images")));
+    QCOMPARE(viewer.value(QStringLiteral("open_image_mode")),
+             QJsonValue(QStringLiteral("reading")));
+
+    WriteSettingsFile(R"({ "viewer": { "open_image_mode": "preview",
+                                       "reading_mode": { "open_images": true } } })");
+    Settings settings(SettingsPath());
+    settings.Load();
+    QCOMPARE(settings.GetOpenImageMode(), ViewMode::Preview);
 }
 
 void TestSettings::load_openImageModeInvalid_usesThePreview()
