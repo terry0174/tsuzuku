@@ -37,7 +37,7 @@ class TestSettingsDialog : public QObject {
 
 private slots:
     void init();
-    void construct_tabs_areAppearanceThumbnailsFileOperationsAndAdvanced();
+    void construct_tabs_areGeneralThumbnailsFileOperationsAndAdvanced();
     void tabs_eachSettingIsOnTheTabOfWhatItIsFor();
     void controls_showTheSettings();
     void appearance_changes_areWrittenAndSignalled();
@@ -165,7 +165,7 @@ void TestSettingsDialog::construct_withShortcuts_hasTheShortcutsTabBeforeAdvance
         names << tabs->tabText(i);
     }
     QCOMPARE(names,
-             (QStringList{QStringLiteral("&Appearance"), QStringLiteral("&Thumbnails"),
+             (QStringList{QStringLiteral("&General"), QStringLiteral("&Thumbnails"),
                           QStringLiteral("&Preview"), QStringLiteral("A&nimation"),
                           QStringLiteral("&Reading"), QStringLiteral("&File Operations"),
                           QStringLiteral("&Keyboard Shortcuts"), QStringLiteral("A&dvanced")}));
@@ -518,7 +518,7 @@ void TestSettingsDialog::shortcuts_resetAll_restoresTheDefaults()
              Native(QKeySequence(Qt::CTRL | Qt::Key_A)));
 }
 
-void TestSettingsDialog::construct_tabs_areAppearanceThumbnailsFileOperationsAndAdvanced()
+void TestSettingsDialog::construct_tabs_areGeneralThumbnailsFileOperationsAndAdvanced()
 {
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
     const QTabWidget* tabs = Find<QTabWidget>(dialog, "settingsTabs");
@@ -527,8 +527,9 @@ void TestSettingsDialog::construct_tabs_areAppearanceThumbnailsFileOperationsAnd
     for (int i = 0; i < tabs->count(); ++i) {
         names << tabs->tabText(i);
     }
-    // M14: the reading mode's after the animations'.
-    QCOMPARE(names, (QStringList{QStringLiteral("&Appearance"), QStringLiteral("&Thumbnails"),
+    // M14: the reading mode's after the animations'; the first, Appearance
+    // before, named General (M14-06).
+    QCOMPARE(names, (QStringList{QStringLiteral("&General"), QStringLiteral("&Thumbnails"),
                                  QStringLiteral("&Preview"), QStringLiteral("A&nimation"),
                                  QStringLiteral("&Reading"), QStringLiteral("&File Operations"),
                                  QStringLiteral("A&dvanced")}));

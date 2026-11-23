@@ -231,7 +231,8 @@ SettingsDialog::SettingsDialog(Settings& settings, const QString& running_langua
     // Every tab in view, never behind arrows: the dialog is as wide as they
     // need (six since M7, seven since M12-06).
     tabs_->setUsesScrollButtons(false);
-    tabs_->addTab(CreateAppearancePage(), tr("&Appearance"));
+    // General: Appearance before (M14-06).
+    tabs_->addTab(CreateGeneralPage(), tr("&General"));
     tabs_->addTab(CreateThumbnailsPage(), tr("&Thumbnails"));
     tabs_->addTab(CreatePreviewPage(), tr("&Preview"));
     tabs_->addTab(CreateAnimationPage(), tr("A&nimation"));
@@ -267,7 +268,7 @@ SettingsDialog::SettingsDialog(Settings& settings, const QString& running_langua
     }
 }
 
-QWidget* SettingsDialog::CreateAppearancePage()
+QWidget* SettingsDialog::CreateGeneralPage()
 {
     QFormLayout* form = nullptr;
     QWidget* page = Page(&form, this);

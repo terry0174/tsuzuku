@@ -41,7 +41,7 @@ protected:
     void changeEvent(QEvent* event) override;
 
 private:
-    QWidget* CreateAppearancePage();
+    QWidget* CreateGeneralPage();
     QWidget* CreateThumbnailsPage();
     QWidget* CreatePreviewPage();
     QWidget* CreateAnimationPage();
