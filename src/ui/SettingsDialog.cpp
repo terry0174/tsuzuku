@@ -323,15 +323,39 @@ void AddSection(QFormLayout* form, const QString& title)
     form->addRow(heading);
 }
 
+// A setting's label (M15): as tall as the control its key goes to, the first
+// of its row, so that its text is level with the control's. A row taller for
+// a note or more check boxes gives a label up to 7/4 of its height
+// (QFormLayout), and its text, in the middle of that, was lower.
+class RowLabel : public QLabel {
+public:
+    RowLabel(const QString& text, QWidget* control) : QLabel(text), control_(control)
+    {
+        setBuddy(control);
+        // Given no more than its size hint (QFormLayout: its maximum).
+        setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
+    }
+
+    QSize sizeHint() const override { return Level(QLabel::sizeHint()); }
+    QSize minimumSizeHint() const override { return Level(QLabel::minimumSizeHint()); }
+
+private:
+    QSize Level(QSize size) const
+    {
+        size.setHeight(std::max(size.height(), control_->sizeHint().height()));
+        return size;
+    }
+
+    QWidget* control_;
+};
+
 // A setting's row (M15): its label on the left, whose mnemonic's key goes to
 // buddy, and field on the right. A check box has a label as well, saying what
 // it is for: it does not sit between the lists without one, looking like a
 // part of the setting above it.
 void AddRow(QFormLayout* form, const QString& text, QWidget* buddy, QWidget* field)
 {
-    auto* label = new QLabel(text);
-    label->setBuddy(buddy);
-    form->addRow(label, field);
+    form->addRow(new RowLabel(text, buddy), field);
 }
 
 // A control with what goes under it in its row (M15): the other check boxes

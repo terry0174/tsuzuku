@@ -119,6 +119,7 @@ private slots:
     void checkBoxes_eachInARowWithALabel();
     void dependents_indentedUnderWhatTheyBelongTo();
     void notes_rightUnderTheirSettingWithoutRoomLeft();
+    void labels_ofEachRow_levelWithTheirControl();
     void shortcuts_list_hasTheActionsThatWorkNow();
     void shortcuts_global_inTheOrderOfTheMenus();
     void shortcuts_list_everyActionThatCanHaveAKey();
@@ -165,6 +166,9 @@ private:
     {
         return sequence.toString(QKeySequence::NativeText);
     }
+
+    // labels_ofEachRow_levelWithTheirControl() for a dialog shown.
+    static void CheckLabelsLevelWithTheirControls(const SettingsDialog& dialog);
 
     // The form of the page widget is on (M15: in a scroll area).
     static QFormLayout* FormOf(const QWidget* widget)
@@ -706,6 +710,62 @@ void TestSettingsDialog::notes_rightUnderTheirSettingWithoutRoomLeft()
             QTRY_COMPARE(note->height(), note->heightForWidth(note->width()));
         }
     }
+}
+
+void TestSettingsDialog::labels_ofEachRow_levelWithTheirControl()
+{
+    // A row's label is level with the control its key goes to, the first of
+    // the row: in a row taller for a note or more check boxes, QFormLayout
+    // gives the label more height, and its text, in the middle, was lower
+    // (M15). The more, the larger the font.
+    const auto restore = qScopeGuard([] { ApplyFontSize(0); });
+    for (const int font_size : {0, 16}) {
+        ApplyFontSize(font_size);
+        SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+        ShowOnTab(dialog, QStringLiteral("&General"));
+        CheckLabelsLevelWithTheirControls(dialog);
+        if (QTest::currentTestFailed()) {
+            qWarning("font size %d", font_size);
+            return;
+        }
+    }
+}
+
+void TestSettingsDialog::CheckLabelsLevelWithTheirControls(const SettingsDialog& dialog)
+{
+    QTabWidget* tabs = Find<QTabWidget>(dialog, "settingsTabs");
+    QStringList problems;
+    int rows = 0;
+    for (int i = 0; i < tabs->count(); ++i) {
+        tabs->setCurrentIndex(i);
+        const QWidget* content =
+            tabs->widget(i)->findChild<QWidget*>(QStringLiteral("settingsPageContent"));
+        if (content == nullptr) {
+            continue;  // the shortcuts
+        }
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
+        const QFormLayout* form = FormOf(content->findChild<QLabel*>());
+        for (int row = 0; row < form->rowCount(); ++row) {
+            const QLayoutItem* item = form->itemAt(row, QFormLayout::LabelRole);
+            const auto* label =
+                item != nullptr ? qobject_cast<const QLabel*>(item->widget()) : nullptr;
+            if (label == nullptr || label->buddy() == nullptr || !label->buddy()->isVisible()) {
+                continue;
+            }
+            const QWidget* control = label->buddy();
+            const int label_middle = label->mapTo(content, label->rect().center()).y();
+            const int control_middle = control->mapTo(content, control->rect().center()).y();
+            if (std::abs(label_middle - control_middle) > 1) {
+                problems << QStringLiteral("%1 %2, %3")
+                                .arg(label->text())
+                                .arg(label_middle)
+                                .arg(control_middle);
+            }
+            ++rows;
+        }
+    }
+    QVERIFY(rows >= 30);
+    QVERIFY2(problems.isEmpty(), qPrintable(problems.join(u'\n')));
 }
 
 void TestSettingsDialog::reading_tab_hasTheReadingSettingsAndAppliesThem()
