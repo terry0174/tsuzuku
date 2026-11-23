@@ -176,9 +176,9 @@ private slots:
     void goMenu_eachMode_hasItsFolderItems();
     void previewMode_nextFolderCannotBeOpened_showsWhyInTheThumbnails();
     void previewMode_leavingAPageInAnArchive_selectsIt();
-    void previewMode_key1_showsTheCurrentImageOrTheFirst();
-    void previewMode_key1WithoutImages_saysSo();
-    void previewMode_key1WhileListing_saysNothingYet();
+    void previewMode_key2_showsTheCurrentImageOrTheFirst();
+    void previewMode_key2WithoutImages_saysSo();
+    void previewMode_key2WhileListing_saysNothingYet();
     void previewMode_fileActions_workOnThePageShown();
     void previewMode_navigationActions_backAndUpLeaveAndForwardIsOff();
     void previewMode_failedPage_isReportedToTheErrorCenter();
@@ -315,9 +315,9 @@ private slots:
     void applySettings_crashDumps_startAndStopWritingThem();
     void readingMode_key3FromThumbnails_atTheCurrentImage();
     void readingMode_key3WithoutImages_saysSo();
-    void readingMode_key2AndEscape_backToTheThumbnailsAtThePage();
+    void readingMode_key1AndEscape_backToTheThumbnailsAtThePage();
     void readingMode_escapeInFullScreen_leavesFullScreenFirst();
-    void readingMode_key3FromThePreview_staysOnThePageAndKey1GoesBack();
+    void readingMode_key3FromThePreview_staysOnThePageAndKey2GoesBack();
     void readingMode_pagesShorterThanHalfTheView_backOnThePageEntered();
     void readingMode_statusBarAndSlider_followThePageAtTheMiddle();
     void readingMode_pageSliderLetGo_goesToThatPage();
@@ -1367,7 +1367,7 @@ void TestMainWindow::previewMode_leaving_returnsToTheThumbnailsWithTheImageSelec
     QTest::newRow("Esc") << int(Qt::Key_Escape) << int(Qt::NoModifier);
     QTest::newRow("Backspace (up)") << int(Qt::Key_Backspace) << int(Qt::NoModifier);
     QTest::newRow("Alt+Left (back)") << int(Qt::Key_Left) << int(Qt::AltModifier);
-    QTest::newRow("2 (thumbnail mode)") << int(Qt::Key_2) << int(Qt::NoModifier);
+    QTest::newRow("1 (thumbnail mode)") << int(Qt::Key_1) << int(Qt::NoModifier);
 }
 
 void TestMainWindow::previewMode_leaving_returnsToTheThumbnailsWithTheImageSelected()
@@ -1652,34 +1652,34 @@ void TestMainWindow::previewMode_mouseBackButton_returnsToTheThumbnails()
     QCOMPARE(window.GetNavigator().GetLocation().host, Data(QStringLiteral("作品A")));
 }
 
-void TestMainWindow::previewMode_key1_showsTheCurrentImageOrTheFirst()
+void TestMainWindow::previewMode_key2_showsTheCurrentImageOrTheFirst()
 {
     MainWindow window(*settings_, paths_);
     NavigateAndWait(window, Data(QStringLiteral("作品A")));
     ShowWithFocusInList(window);
     List(window)->setCurrentIndex(List(window)->model()->index(0, 0));  // 第1話, a folder
-    QTest::keyClick(List(window), Qt::Key_1);
+    QTest::keyClick(List(window), Qt::Key_2);  // M14-09: 2 the preview mode
     QVERIFY(window.IsPreviewMode());
     QCOMPARE(Preview(window)->GetPagePath().host, Data(QStringLiteral("作品A/001.jpg")));
 
-    QTest::keyClick(Preview(window), Qt::Key_2);
+    QTest::keyClick(Preview(window), Qt::Key_1);                        // the thumbnails
     List(window)->setCurrentIndex(List(window)->model()->index(3, 0));  // 002.jpg
-    QTest::keyClick(List(window), Qt::Key_1);
+    QTest::keyClick(List(window), Qt::Key_2);
     QVERIFY(window.IsPreviewMode());
     QCOMPARE(Preview(window)->GetPagePath().host, Data(QStringLiteral("作品A/002.jpg")));
 }
 
-void TestMainWindow::previewMode_key1WithoutImages_saysSo()
+void TestMainWindow::previewMode_key2WithoutImages_saysSo()
 {
     MainWindow window(*settings_, paths_);
     NavigateAndWait(window, data_->path());  // only 作品A
     ShowWithFocusInList(window);
-    QTest::keyClick(List(window), Qt::Key_1);
+    QTest::keyClick(List(window), Qt::Key_2);
     QVERIFY(!window.IsPreviewMode());
     QCOMPARE(Toasts(window), QStringList{QStringLiteral("There are no images in this folder")});
 }
 
-void TestMainWindow::previewMode_key1WhileListing_saysNothingYet()
+void TestMainWindow::previewMode_key2WhileListing_saysNothingYet()
 {
     // The folder is still being listed: it may well have images.
     MainWindow window(*settings_, paths_);
@@ -1687,7 +1687,7 @@ void TestMainWindow::previewMode_key1WhileListing_saysNothingYet()
     ShowWithFocusInList(window);
     window.GetNavigator().Navigate(VfsPath{Data(QStringLiteral("作品A")), QString()});
     QVERIFY(window.GetNavigator().IsListing());
-    QTest::keyClick(List(window), Qt::Key_1);
+    QTest::keyClick(List(window), Qt::Key_2);
     QVERIFY(!window.IsPreviewMode());
     QVERIFY2(Toasts(window).isEmpty(), qPrintable(Toasts(window).join(u'|')));
 }
@@ -2032,7 +2032,7 @@ void TestMainWindow::previewMode_goToPage_keysMoveTheSliderUntilEnter()
     press(Qt::Key_A);
     QCOMPARE(slider->sliderPosition(), 1);
     QVERIFY(slider->hasFocus());
-    // Digits make a page number ("2" is not the thumbnail mode meanwhile);
+    // Digits make a page number ("2" is not the preview mode meanwhile);
     // Backspace takes the last back, and without any the handle goes back
     // where it was; past the pages, the last.
     press(Qt::Key_PageDown);
@@ -2454,7 +2454,7 @@ void TestMainWindow::previewMode_leftWhileDraggingTheSlider_endsTheDrag()
     window.resize(800, 600);
     EnterPreviewIn(window, album, 0);
     PressSliderAtTheEnd(window);
-    QTest::keyClick(Preview(window), Qt::Key_2);  // the thumbnail mode
+    QTest::keyClick(Preview(window), Qt::Key_1);  // the thumbnail mode
     QVERIFY(!window.IsPreviewMode());
     QVERIFY(!Slider(window)->isSliderDown());
     QVERIFY(!SliderThumbnails(window)->isVisible());
@@ -4987,7 +4987,7 @@ void TestMainWindow::readingMode_key3WithoutImages_saysSo()
     QCOMPARE(Toasts(window), QStringList{QStringLiteral("There are no images in this folder")});
 }
 
-void TestMainWindow::readingMode_key2AndEscape_backToTheThumbnailsAtThePage()
+void TestMainWindow::readingMode_key1AndEscape_backToTheThumbnailsAtThePage()
 {
     // With the page at the middle of the view selected.
     const QString album = Data(QStringLiteral("條漫"));
@@ -4999,7 +4999,7 @@ void TestMainWindow::readingMode_key2AndEscape_backToTheThumbnailsAtThePage()
     ReadingPanel* reading = Reading(window);
     QTest::keyClick(reading, Qt::Key_Right);
     QTRY_COMPARE(reading->GetCurrentPage(), 1);
-    QTest::keyClick(reading, Qt::Key_2);
+    QTest::keyClick(reading, Qt::Key_1);
     QVERIFY(!window.IsReadingMode());
     QVERIFY(IsShowingList(window));
     QCOMPARE(window.findChild<ThumbnailPanel*>()->GetCurrentNode()->name,
@@ -5028,7 +5028,7 @@ void TestMainWindow::readingMode_escapeInFullScreen_leavesFullScreenFirst()
     QVERIFY(!window.IsReadingMode());
 }
 
-void TestMainWindow::readingMode_key3FromThePreview_staysOnThePageAndKey1GoesBack()
+void TestMainWindow::readingMode_key3FromThePreview_staysOnThePageAndKey2GoesBack()
 {
     // From the preview mode, its page; back with 1, the page at the middle
     // of the view.
@@ -5045,7 +5045,7 @@ void TestMainWindow::readingMode_key3FromThePreview_staysOnThePageAndKey1GoesBac
     QVERIFY(Preview(window)->GetPagePath().host.isEmpty());  // the preview mode left
     QTest::keyClick(reading, Qt::Key_Right);
     QTRY_COMPARE(reading->GetCurrentPage(), 2);
-    QTest::keyClick(reading, Qt::Key_1);
+    QTest::keyClick(reading, Qt::Key_2);
     QVERIFY(window.IsPreviewMode());
     QCOMPARE(Preview(window)->GetPagePath().host, album + QStringLiteral("/003.png"));
     QVERIFY(QApplication::focusWidget() == Preview(window));
@@ -5075,7 +5075,7 @@ void TestMainWindow::readingMode_pagesShorterThanHalfTheView_backOnThePageEntere
     QCOMPARE(reading->GetCurrentPage(), 2);
     QVERIFY(reading->GetLayout().GetCurrentPage(reading->GetScroll()) > 2);
     QCOMPARE(PageNumber(window)->text(), QStringLiteral("Page 3 of 8"));
-    QTest::keyClick(reading, Qt::Key_1);
+    QTest::keyClick(reading, Qt::Key_2);
     QVERIFY(window.IsPreviewMode());
     QCOMPARE(Preview(window)->GetPagePath().host, album + QStringLiteral("/003.png"));
 }
@@ -5164,7 +5164,7 @@ void TestMainWindow::readingMode_openImagesSet_imagesOpenInIt()
     QVERIFY(window.IsReadingMode());
     QTRY_COMPARE(Reading(window)->GetCurrentPage(), 1);
 
-    QTest::keyClick(Reading(window), Qt::Key_2);
+    QTest::keyClick(Reading(window), Qt::Key_1);
     NavigateAndWait(window, data_->path());
     window.OpenPaths({album + QStringLiteral("/001.png")});
     QVERIFY(window.IsReadingMode());
@@ -5187,7 +5187,7 @@ void TestMainWindow::readingMode_history_recordsTheModeAndOpensInIt()
     QCOMPARE(entry.page_index, 1);
     QCOMPARE(entry.mode, ReadingHistory::Mode::Reading);
 
-    QTest::keyClick(Reading(window), Qt::Key_2);
+    QTest::keyClick(Reading(window), Qt::Key_1);
     NavigateAndWait(window, data_->path());
     TriggerHistoryItem(window, 0);
     QTRY_VERIFY(window.IsReadingMode());
@@ -5336,7 +5336,7 @@ void TestMainWindow::readingMode_toolBar_hasThePageWidth()
     QCOMPARE(button->text(), QStringLiteral("90%"));
     Action(window, "actionZoomOut")->trigger();
     QCOMPARE(Reading(window)->GetWidthPercent(), 80);
-    QTest::keyClick(Reading(window), Qt::Key_2);  // the thumbnails, then the preview mode
+    QTest::keyClick(Reading(window), Qt::Key_1);  // the thumbnails, then the preview mode
     EnterPreviewIn(window, album, 0);
     QVERIFY(!ShownToolBarItems(window).contains(QStringLiteral("pageWidthButton")));
 }
@@ -5417,7 +5417,7 @@ void TestMainWindow::readingMode_controlBars_autoHiddenByItsOwnSettings()
     QTest::keyClick(Reading(window), Qt::Key_Tab);
     QVERIFY(!ToolBar(window)->isVisible());
     QVERIFY(QApplication::focusWidget() == Reading(window));
-    QTest::keyClick(Reading(window), Qt::Key_1);  // the preview mode's: shown
+    QTest::keyClick(Reading(window), Qt::Key_2);  // the preview mode's: shown
     QVERIFY(window.IsPreviewMode());
     QVERIFY(IsTopBarShown(window));
     QVERIFY(IsBottomBarShown(window));

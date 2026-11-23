@@ -21,8 +21,10 @@ constexpr DefaultShortcut kDefaults[] = {
     {KeyContext::Global, KeyAction::OpenFile, "Ctrl+O"},
     {KeyContext::Global, KeyAction::OpenFolder, "Ctrl+Shift+O"},
     {KeyContext::Global, KeyAction::Settings, "Ctrl+,"},
-    {KeyContext::Global, KeyAction::TogglePreviewMode, "1"},
-    {KeyContext::Global, KeyAction::ToggleThumbnailMode, "2"},
+    // 1, 2, 3: the thumbnails, the preview, the reading mode (M14-09; 1 was
+    // the preview mode, 2 the thumbnails).
+    {KeyContext::Global, KeyAction::ToggleThumbnailMode, "1"},
+    {KeyContext::Global, KeyAction::TogglePreviewMode, "2"},
     {KeyContext::Global, KeyAction::ToggleReadingMode, "3"},
     {KeyContext::Global, KeyAction::GoBack, "Alt+Left"},
     {KeyContext::Global, KeyAction::GoForward, "Alt+Right"},
