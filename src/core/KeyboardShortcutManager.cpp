@@ -158,10 +158,15 @@ bool Overlaps(const QKeySequence& a, const QKeySequence& b)
     return a.matches(b) != QKeySequence::NoMatch || b.matches(a) != QKeySequence::NoMatch;
 }
 
+// In keyboard_shortcuts: "global.refresh".
+QString SettingName(KeyContext context, KeyAction action)
+{
+    return QStringLiteral("%1.%2").arg(KeyContextName(context), KeyActionName(action));
+}
+
 QString SettingPath(KeyContext context, KeyAction action)
 {
-    return QStringLiteral("keyboard_shortcuts.%1.%2")
-        .arg(KeyContextName(context), KeyActionName(action));
+    return QStringLiteral("keyboard_shortcuts.") + SettingName(context, action);
 }
 
 std::map<KeyContext, std::map<KeyAction, QKeySequence>> DefaultBindings()
@@ -181,41 +186,48 @@ KeyboardShortcutManager::KeyboardShortcutManager(QObject* parent) : QObject(pare
     bindings_ = DefaultBindings();
 }
 
-QStringList KeyboardShortcutManager::LoadFromSettings(const QJsonObject& shortcuts)
+QList<ShortcutLoadIssue> KeyboardShortcutManager::Load(const QJsonObject& shortcuts)
 {
-    QStringList warnings;
+    QList<ShortcutLoadIssue> issues;
+    const auto issue = [&issues](ShortcutLoadIssue::Kind kind, const QString& name,
+                                 const QString& value = {}) {
+        ShortcutLoadIssue found;
+        found.kind = kind;
+        found.name = name;
+        found.value = value;
+        issues << found;
+        return &issues.last();
+    };
     const Bindings defaults = DefaultBindings();
     Bindings result = defaults;
     QList<std::pair<KeyContext, KeyAction>> changed;  // by the user, in file order
 
     for (auto context_it = shortcuts.begin(); context_it != shortcuts.end(); ++context_it) {
-        const QString context_path = QStringLiteral("keyboard_shortcuts.") + context_it.key();
         const std::optional<KeyContext> context = KeyContextFromName(context_it.key());
         if (!context) {
-            warnings << QStringLiteral("%1: unknown context; ignored").arg(context_path);
+            issue(ShortcutLoadIssue::Kind::UnknownContext, context_it.key());
             continue;
         }
         if (!context_it.value().isObject()) {
-            warnings << QStringLiteral("%1 is not an object; ignored").arg(context_path);
+            issue(ShortcutLoadIssue::Kind::NotAnObject, context_it.key());
             continue;
         }
         const QJsonObject actions = context_it.value().toObject();
         for (auto action_it = actions.begin(); action_it != actions.end(); ++action_it) {
-            const QString path = context_path + u'.' + action_it.key();
+            const QString name = context_it.key() + u'.' + action_it.key();
             const std::optional<KeyAction> action = KeyActionFromName(action_it.key());
             if (!action || !result[*context].contains(*action)) {
-                warnings << QStringLiteral("%1: no such action in this context; ignored").arg(path);
+                issue(ShortcutLoadIssue::Kind::UnknownAction, name);
                 continue;
             }
             if (!action_it.value().isString()) {
-                warnings << QStringLiteral("%1 is not a string; using the default").arg(path);
+                issue(ShortcutLoadIssue::Kind::NotAString, name);
                 continue;
             }
             const QString text = action_it.value().toString();
             const QKeySequence sequence = FromText(text);
             if (!text.isEmpty() && !IsValid(sequence)) {
-                warnings << QStringLiteral("%1: \"%2\" is not a key sequence; using the default")
-                                .arg(path, text);
+                issue(ShortcutLoadIssue::Kind::NotAKeySequence, name, text);
                 continue;
             }
             result[*context][*action] = sequence;
@@ -244,16 +256,23 @@ QStringList KeyboardShortcutManager::LoadFromSettings(const QJsonObject& shortcu
                 });
             if (!with_changes) {
                 for (const ShortcutConflict& conflict : conflicts) {
-                    warnings << QStringLiteral("%1: its default \"%2\" is taken by %3; no shortcut")
-                                    .arg(SettingPath(conflict.context, conflict.action),
-                                         ToText(sequence), SettingPath(context, action));
+                    ShortcutLoadIssue* taken =
+                        issue(ShortcutLoadIssue::Kind::DefaultTaken,
+                              SettingName(conflict.context, conflict.action), ToText(sequence));
+                    taken->context = conflict.context;
+                    taken->action = conflict.action;
+                    taken->other_context = context;
+                    taken->other_action = action;
                     result[conflict.context][conflict.action] = QKeySequence();
                 }
                 continue;
             }
-            warnings << QStringLiteral("%1: \"%2\" is already used by %3; using the default")
-                            .arg(SettingPath(context, action), ToText(sequence),
-                                 SettingPath(conflicts[0].context, conflicts[0].action));
+            ShortcutLoadIssue* conflict = issue(ShortcutLoadIssue::Kind::Conflict,
+                                                SettingName(context, action), ToText(sequence));
+            conflict->context = context;
+            conflict->action = action;
+            conflict->other_context = conflicts[0].context;
+            conflict->other_action = conflicts[0].action;
             result[context][action] = defaults.at(context).at(action);
             changed.removeAt(i);
             reverted = true;
@@ -261,7 +280,41 @@ QStringList KeyboardShortcutManager::LoadFromSettings(const QJsonObject& shortcu
         }
     }
     Apply(result);
+    return issues;
+}
+
+QStringList KeyboardShortcutManager::LoadFromSettings(const QJsonObject& shortcuts)
+{
+    QStringList warnings;
+    for (const ShortcutLoadIssue& issue : Load(shortcuts)) {
+        warnings << Describe(issue);
+    }
     return warnings;
+}
+
+QString KeyboardShortcutManager::Describe(const ShortcutLoadIssue& issue)
+{
+    const QString path = QStringLiteral("keyboard_shortcuts.") + issue.name;
+    switch (issue.kind) {
+        case ShortcutLoadIssue::Kind::UnknownContext:
+            return QStringLiteral("%1: unknown context; ignored").arg(path);
+        case ShortcutLoadIssue::Kind::NotAnObject:
+            return QStringLiteral("%1 is not an object; ignored").arg(path);
+        case ShortcutLoadIssue::Kind::UnknownAction:
+            return QStringLiteral("%1: no such action in this context; ignored").arg(path);
+        case ShortcutLoadIssue::Kind::NotAString:
+            return QStringLiteral("%1 is not a string; using the default").arg(path);
+        case ShortcutLoadIssue::Kind::NotAKeySequence:
+            return QStringLiteral("%1: \"%2\" is not a key sequence; using the default")
+                .arg(path, issue.value);
+        case ShortcutLoadIssue::Kind::Conflict:
+            return QStringLiteral("%1: \"%2\" is already used by %3; using the default")
+                .arg(path, issue.value, SettingPath(issue.other_context, issue.other_action));
+        case ShortcutLoadIssue::Kind::DefaultTaken:
+            return QStringLiteral("%1: its default \"%2\" is taken by %3; no shortcut")
+                .arg(path, issue.value, SettingPath(issue.other_context, issue.other_action));
+    }
+    return path;
 }
 
 QJsonObject KeyboardShortcutManager::SaveToSettings(const QJsonObject& previous) const

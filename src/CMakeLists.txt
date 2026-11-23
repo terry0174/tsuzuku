@@ -43,6 +43,8 @@ qt_add_library(tsuzuku_core STATIC
     core/SettingSteps.h
     core/Settings.cpp
     core/Settings.h
+    core/ShortcutFile.cpp
+    core/ShortcutFile.h
     core/SingleInstance.cpp
     core/SingleInstance.h
     core/ThemePreference.h

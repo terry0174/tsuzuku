@@ -78,6 +78,10 @@ tsuzuku_add_test(test_KeyboardShortcutManager
     SOURCES core/test_KeyboardShortcutManager.cpp
     LIBRARIES tsuzuku_core
 )
+tsuzuku_add_test(test_ShortcutFile
+    SOURCES core/test_ShortcutFile.cpp
+    LIBRARIES tsuzuku_core
+)
 tsuzuku_add_test(test_PageGeometry
     SOURCES core/test_PageGeometry.cpp
     LIBRARIES tsuzuku_core

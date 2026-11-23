@@ -36,6 +36,7 @@ private slots:
     void loadFromSettings_wrongTypes_areReported();
     void loadFromSettings_conflictWithADefault_keepsTheUsersAndTheDefaultGoes();
     void loadFromSettings_conflictBetweenChanges_oneKeepsItsDefault();
+    void load_issues_sayWhatWasLeftOutAndWhy();
     void loadFromSettings_swap_isApplied();
     void resetContext_andResetToDefaults_restoreDefaults();
     void saveToSettings_defaults_isEmpty();
@@ -446,6 +447,38 @@ void TestKeyboardShortcutManager::loadFromSettings_swap_isApplied()
     QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join(u'\n')));
     QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::GoUp), Keys("F5"));
     QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::Refresh), Keys("Backspace"));
+}
+
+void TestKeyboardShortcutManager::load_issues_sayWhatWasLeftOutAndWhy()
+{
+    // M15: what an import tells the user, from what was left out or changed
+    // (the log says it in English, as before: LoadFromSettings()). In the
+    // order of the object, whose names are sorted.
+    KeyboardShortcutManager manager;
+    const QList<ShortcutLoadIssue> issues = manager.Load(Json(
+        R"({"globl": {}, "global": {"fly": "F", "go_up": 5, "quit": "Ctrl+Nope", "refresh": "C"},)"
+        R"( "preview_mode": "Right"})"));
+    QCOMPARE(issues.size(), 6);
+    QCOMPARE(issues[0].kind, ShortcutLoadIssue::Kind::UnknownAction);
+    QCOMPARE(issues[0].name, QStringLiteral("global.fly"));
+    QCOMPARE(issues[1].kind, ShortcutLoadIssue::Kind::NotAString);
+    QCOMPARE(issues[1].name, QStringLiteral("global.go_up"));
+    QCOMPARE(issues[2].kind, ShortcutLoadIssue::Kind::NotAKeySequence);
+    QCOMPARE(issues[2].name, QStringLiteral("global.quit"));
+    QCOMPARE(issues[2].value, QStringLiteral("Ctrl+Nope"));
+    QCOMPARE(issues[3].kind, ShortcutLoadIssue::Kind::UnknownContext);
+    QCOMPARE(issues[3].name, QStringLiteral("globl"));
+    QCOMPARE(issues[4].kind, ShortcutLoadIssue::Kind::NotAnObject);
+    QCOMPARE(issues[4].name, QStringLiteral("preview_mode"));
+    // C was the preview mode's "cover alone" (M9.5-R3).
+    QCOMPARE(issues[5].kind, ShortcutLoadIssue::Kind::DefaultTaken);
+    QCOMPARE(issues[5].name, QStringLiteral("preview_mode.toggle_first_page_single"));
+    QCOMPARE(issues[5].value, QStringLiteral("C"));
+    QCOMPARE(issues[5].context, KeyContext::PreviewMode);
+    QCOMPARE(issues[5].action, KeyAction::ToggleFirstPageSingle);
+    QCOMPARE(issues[5].other_context, KeyContext::Global);
+    QCOMPARE(issues[5].other_action, KeyAction::Refresh);
+    QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::Refresh), Keys("C"));
 }
 
 void TestKeyboardShortcutManager::resetContext_andResetToDefaults_restoreDefaults()
