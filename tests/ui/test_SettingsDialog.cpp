@@ -1,5 +1,6 @@
 #include <QCheckBox>
 #include <QComboBox>
+#include <QFile>
 #include <QFont>
 #include <QFormLayout>
 #include <QHeaderView>
@@ -31,6 +32,7 @@
 
 #include "core/KeyboardShortcutManager.h"
 #include "core/Settings.h"
+#include "core/ShortcutFile.h"
 #include "image/AnimationPlayer.h"
 #include "ui/Appearance.h"
 #include "ui/SettingsDialog.h"
@@ -91,6 +93,8 @@ private slots:
     void shortcuts_search_byTheNameOrTheKey();
     void shortcuts_searchHidesTheSelected_noneSelected();
     void shortcuts_escapeInTheSearch_clearsItBeforeClosing();
+    void shortcuts_exportThenImport_theSameShortcuts();
+    void shortcuts_import_replacesAndSaysWhatWasLeftOut();
     void shortcuts_readingMode_listedWithItsKeys();
     void reading_tab_hasTheReadingSettingsAndAppliesThem();
     void shortcuts_columns_canBeResizedByHand();
@@ -797,6 +801,70 @@ void TestSettingsDialog::shortcuts_escapeInTheSearch_clearsItBeforeClosing()
     QVERIFY(dialog.isVisible());
     QTest::keyClick(search, Qt::Key_Escape);
     QVERIFY(!dialog.isVisible());
+}
+
+void TestSettingsDialog::shortcuts_exportThenImport_theSameShortcuts()
+{
+    // M15 (待確認問題 5、6): the shortcuts changed, written to a file; read
+    // back after resetting them all, the same, saved and listed.
+    const QKeySequence select_all(Qt::CTRL | Qt::SHIFT | Qt::Key_A);
+    QVERIFY(shortcuts_->BindShortcut(KeyContext::ThumbnailMode, KeyAction::SelectAll, select_all));
+    QVERIFY(
+        shortcuts_->BindShortcut(KeyContext::Global, KeyAction::Refresh, QKeySequence(Qt::Key_F6)));
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+    auto* page = dialog.findChild<ShortcutsPage*>();
+    QVERIFY(page != nullptr);
+    QVERIFY(Find<QPushButton>(dialog, "shortcutImport") != nullptr);
+    QVERIFY(Find<QPushButton>(dialog, "shortcutExport") != nullptr);
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath(QStringLiteral("shortcuts.json"));
+    QString error;
+    QVERIFY2(page->ExportTo(path, &error), qPrintable(error));
+
+    Find<QPushButton>(dialog, "shortcutResetAll")->click();
+    QVERIFY(settings_->GetKeyboardShortcuts().isEmpty());
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    const std::optional<QJsonObject> read = ReadShortcutFile(file.readAll());
+    QVERIFY(read.has_value());
+    QSignalSpy changed(&dialog, &SettingsDialog::SettingsChanged);
+    QVERIFY(page->Import(*read).isEmpty());
+    QCOMPARE(shortcuts_->GetShortcut(KeyContext::ThumbnailMode, KeyAction::SelectAll), select_all);
+    QCOMPARE(shortcuts_->GetShortcut(KeyContext::Global, KeyAction::Refresh),
+             QKeySequence(Qt::Key_F6));
+    QCOMPARE(settings_->GetKeyboardShortcuts(), shortcuts_->SaveToSettings());
+    QCOMPARE(changed.count(), 1);
+    QCOMPARE(ShortcutItem(dialog, QStringLiteral("Select All"))->text(1), Native(select_all));
+}
+
+void TestSettingsDialog::shortcuts_import_replacesAndSaysWhatWasLeftOut()
+{
+    // In place of the current ones: an action the file does not have goes
+    // back to its default. What it left out or changed is said; the key of
+    // an action not changed goes to the file's (M9.5-R3).
+    QVERIFY(shortcuts_->BindShortcut(KeyContext::ThumbnailMode, KeyAction::SelectAll,
+                                     QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_A)));
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+    auto* page = dialog.findChild<ShortcutsPage*>();
+    const QList<ShortcutLoadIssue> issues = page->Import(
+        QJsonObject{{QStringLiteral("global"),
+                     QJsonObject{{QStringLiteral("refresh"), QStringLiteral("C")},
+                                 {QStringLiteral("no_such_action"), QStringLiteral("F9")}}}});
+    QCOMPARE(shortcuts_->GetShortcut(KeyContext::ThumbnailMode, KeyAction::SelectAll),
+             QKeySequence(Qt::CTRL | Qt::Key_A));
+    QCOMPARE(shortcuts_->GetShortcut(KeyContext::Global, KeyAction::Refresh),
+             QKeySequence(Qt::Key_C));
+    QVERIFY(shortcuts_->GetShortcut(KeyContext::PreviewMode, KeyAction::ToggleFirstPageSingle)
+                .isEmpty());
+    QCOMPARE(issues.size(), 2);
+    const QString unknown = ShortcutsPage::IssueText(issues[0]);
+    QVERIFY2(unknown.contains(QStringLiteral("global.no_such_action")), qPrintable(unknown));
+    const QString taken = ShortcutsPage::IssueText(issues[1]);
+    QVERIFY2(taken.contains(QStringLiteral("Preview Mode: Cover Alone")) &&
+                 taken.contains(QStringLiteral("Global: Refresh")),
+             qPrintable(taken));
+    QVERIFY(ShortcutItem(dialog, QStringLiteral("Cover Alone"))->text(1).isEmpty());
 }
 
 void TestSettingsDialog::shortcuts_thumbnailMode_listsTheFolderKeys()

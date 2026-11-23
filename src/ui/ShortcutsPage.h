@@ -35,6 +35,17 @@ public:
     // for it.
     static QString ActionText(KeyContext context, KeyAction action);
 
+    // Writes the shortcuts changed to a file, to import later or elsewhere
+    // (M15: ShortcutFile); false, with the reason in error, when it cannot.
+    bool ExportTo(const QString& path, QString* error) const;
+    // Replaces the shortcuts with those of a file read (ReadShortcutFile()):
+    // an action it does not have goes back to its default (M15, 待確認問題
+    // 6). Saved as any change is (ShortcutsChanged()). What it left out or
+    // changed (KeyboardShortcutManager::Load()).
+    QList<ShortcutLoadIssue> Import(const QJsonObject& shortcuts);
+    // What an import left out or changed, in the words of the interface.
+    static QString IssueText(const ShortcutLoadIssue& issue);
+
 signals:
     // A shortcut changed (in the manager).
     void ShortcutsChanged();
@@ -50,6 +61,10 @@ private:
     // action hidden, none is.
     void Filter();
     void OnCurrentItemChanged();
+    // The buttons (M15): a file chosen; an import asked about first, then
+    // what it left out or changed said.
+    void OnExport();
+    void OnImport();
     // Binds sequence to the selected action, or shows the conflict.
     void TryBind(const QKeySequence& sequence);
     void OnReplace();

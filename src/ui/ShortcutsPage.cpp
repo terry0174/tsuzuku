@@ -1,17 +1,28 @@
 #include "ui/ShortcutsPage.h"
 
+#include <QDir>
+#include <QFile>
+#include <QFileDialog>
+#include <QFileInfo>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QKeyEvent>
 #include <QKeySequenceEdit>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMessageBox>
 #include <QPushButton>
+#include <QSaveFile>
 #include <QShowEvent>
+#include <QStandardPaths>
 #include <QTreeWidget>
 #include <QVBoxLayout>
 
+#include <optional>
 #include <utility>
+
+#include "core/ShortcutFile.h"
+#include "diagnostics/LogCategories.h"
 
 namespace tsuzuku {
 
@@ -139,6 +150,11 @@ ShortcutsPage::ShortcutsPage(KeyboardShortcutManager& shortcuts, QWidget* parent
     replace_->setObjectName(QStringLiteral("shortcutReplace"));
     auto* reset_all = new QPushButton(tr("Reset &All"), this);
     reset_all->setObjectName(QStringLiteral("shortcutResetAll"));
+    // M15 (待確認問題 5、6).
+    auto* import_button = new QPushButton(tr("&Import…"), this);
+    import_button->setObjectName(QStringLiteral("shortcutImport"));
+    auto* export_button = new QPushButton(tr("&Export…"), this);
+    export_button->setObjectName(QStringLiteral("shortcutExport"));
 
     auto* edit_row = new QHBoxLayout;
     edit_row->addWidget(edit_, 1);
@@ -148,6 +164,8 @@ ShortcutsPage::ShortcutsPage(KeyboardShortcutManager& shortcuts, QWidget* parent
     conflict_row->addWidget(conflict_, 1);
     conflict_row->addWidget(replace_);
     auto* bottom_row = new QHBoxLayout;
+    bottom_row->addWidget(import_button);
+    bottom_row->addWidget(export_button);
     bottom_row->addStretch();
     bottom_row->addWidget(reset_all);
     // Names and keys (M15, 待確認問題 7).
@@ -173,6 +191,8 @@ ShortcutsPage::ShortcutsPage(KeyboardShortcutManager& shortcuts, QWidget* parent
     connect(clear_, &QPushButton::clicked, this, &ShortcutsPage::OnClear);
     connect(reset_, &QPushButton::clicked, this, &ShortcutsPage::OnReset);
     connect(reset_all, &QPushButton::clicked, this, &ShortcutsPage::OnResetAll);
+    connect(import_button, &QPushButton::clicked, this, &ShortcutsPage::OnImport);
+    connect(export_button, &QPushButton::clicked, this, &ShortcutsPage::OnExport);
 
     UpdateRows();
     HideConflict();
@@ -404,6 +424,127 @@ QString ShortcutsPage::ActionText(KeyContext context, KeyAction action)
             return tr("Scroll to the Bottom");
     }
     return {};
+}
+
+bool ShortcutsPage::ExportTo(const QString& path, QString* error) const
+{
+    QSaveFile file(path);
+    if (!file.open(QIODevice::WriteOnly) ||
+        file.write(WriteShortcutFile(shortcuts_.SaveToSettings())) < 0 || !file.commit()) {
+        if (error != nullptr) {
+            *error = file.errorString();
+        }
+        return false;
+    }
+    return true;
+}
+
+QList<ShortcutLoadIssue> ShortcutsPage::Import(const QJsonObject& shortcuts)
+{
+    HideConflict();
+    const QList<ShortcutLoadIssue> issues = shortcuts_.Load(shortcuts);
+    if (HasSelection()) {
+        edit_->setKeySequence(shortcuts_.GetShortcut(SelectedContext(), SelectedAction()));
+    }
+    UpdateRows();
+    emit ShortcutsChanged();
+    return issues;
+}
+
+QString ShortcutsPage::IssueText(const ShortcutLoadIssue& issue)
+{
+    const auto named = [](KeyContext context, KeyAction action) {
+        return tr("“%1: %2”").arg(ContextText(context), ActionText(context, action));
+    };
+    const QString key = Native(QKeySequence::fromString(issue.value, QKeySequence::PortableText));
+    switch (issue.kind) {
+        case ShortcutLoadIssue::Kind::UnknownContext:
+        case ShortcutLoadIssue::Kind::UnknownAction:
+            return tr("Not known, left out: %1").arg(issue.name);
+        case ShortcutLoadIssue::Kind::NotAnObject:
+        case ShortcutLoadIssue::Kind::NotAString:
+            return tr("Not a shortcut, left out: %1").arg(issue.name);
+        case ShortcutLoadIssue::Kind::NotAKeySequence:
+            return tr("Not a key, left out: %1 (%2)").arg(issue.name, issue.value);
+        case ShortcutLoadIssue::Kind::Conflict:
+            return tr("%1 is already used for %2: %3 keeps its default")
+                .arg(key, named(issue.other_context, issue.other_action),
+                     named(issue.context, issue.action));
+        case ShortcutLoadIssue::Kind::DefaultTaken:
+            return tr("%1 is used for %2: %3 has no shortcut now")
+                .arg(key, named(issue.other_context, issue.other_action),
+                     named(issue.context, issue.action));
+    }
+    return issue.name;
+}
+
+void ShortcutsPage::OnExport()
+{
+    const QString path = QFileDialog::getSaveFileName(
+        this, tr("Export Shortcuts"),
+        QDir(QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation))
+            .filePath(QStringLiteral("tsuzuku-shortcuts.json")),
+        tr("Shortcut files (*.json)"));
+    if (path.isEmpty()) {
+        return;
+    }
+    QString error;
+    if (!ExportTo(path, &error)) {
+        qCWarning(lcUi).noquote() << "Cannot export the shortcuts to"
+                                  << QDir::toNativeSeparators(path) << ":" << error;
+        QMessageBox::warning(this, tr("Export Shortcuts"),
+                             tr("Cannot write %1: %2").arg(QDir::toNativeSeparators(path), error));
+        return;
+    }
+    qCInfo(lcUi).noquote() << "Shortcuts exported to" << QDir::toNativeSeparators(path);
+}
+
+void ShortcutsPage::OnImport()
+{
+    const QString path = QFileDialog::getOpenFileName(
+        this, tr("Import Shortcuts"),
+        QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation),
+        tr("Shortcut files (*.json);;All files (*)"));
+    if (path.isEmpty()) {
+        return;
+    }
+    const QString name = QFileInfo(path).fileName();
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) {
+        QMessageBox::warning(
+            this, tr("Import Shortcuts"),
+            tr("Cannot read %1: %2").arg(QDir::toNativeSeparators(path), file.errorString()));
+        return;
+    }
+    ShortcutFileError error = ShortcutFileError::NotJson;
+    const std::optional<QJsonObject> shortcuts = ReadShortcutFile(file.readAll(), &error);
+    if (!shortcuts) {
+        QMessageBox::warning(this, tr("Import Shortcuts"),
+                             error == ShortcutFileError::NotJson
+                                 ? tr("%1 is not a JSON file.").arg(name)
+                                 : tr("%1 has no keyboard shortcuts.").arg(name));
+        return;
+    }
+    // Replacing them is undone only by importing what was before: asked.
+    if (QMessageBox::question(this, tr("Import Shortcuts"),
+                              tr("Replace the shortcuts with those of %1? The actions it does "
+                                 "not have go back to their defaults.")
+                                  .arg(name),
+                              QMessageBox::Yes | QMessageBox::No,
+                              QMessageBox::No) != QMessageBox::Yes) {
+        return;
+    }
+    qCInfo(lcUi).noquote() << "Importing the shortcuts of" << QDir::toNativeSeparators(path);
+    QStringList lines;
+    for (const ShortcutLoadIssue& issue : Import(*shortcuts)) {
+        qCInfo(lcUi).noquote() << KeyboardShortcutManager::Describe(issue);
+        lines << IssueText(issue);
+    }
+    if (!lines.isEmpty()) {
+        QMessageBox::information(
+            this, tr("Import Shortcuts"),
+            tr("Imported, but for these:") + QStringLiteral("\n\n") + lines.join(u'\n'));
+    }
 }
 
 bool ShortcutsPage::HasSelection() const
