@@ -107,6 +107,7 @@ private slots:
     void dialog_largeFont_withinTheScreenAndThePageScrolls();
     void dialog_roomOnTheScreen_noPageScrolls();
     void dialog_notesWrapBesideAScrollBar_noPageScrolls();
+    void dialog_fitted_everyPageInTheInterfacesFont();
     void pages_tabFromTheTabs_goesToTheFirstSetting();
     void pages_focusOnASettingOutOfView_scrollsToIt();
     void pages_wheelOverASetting_scrollsThePage();
@@ -418,6 +419,33 @@ void TestSettingsDialog::dialog_notesWrapBesideAScrollBar_noPageScrolls()
         QTRY_VERIFY2(scroll->viewport()->width() == page_width, qPrintable(tabs->tabText(i)));
         QVERIFY2(scroll->verticalScrollBar()->maximum() == 0, qPrintable(tabs->tabText(i)));
     }
+}
+
+void TestSettingsDialog::dialog_fitted_everyPageInTheInterfacesFont()
+{
+    // The interface's font comes with the style sheet when a control is
+    // polished, which those of a page never shown were not yet when the
+    // dialog was fitted (polished by the events after): the pages were
+    // measured in the system's font, and with a larger one, the tallest kept
+    // a scroll bar (M15: 12 points on Windows, its system's 9). As fitted,
+    // before those events.
+    QVERIFY(QApplication::font().pointSize() != 4);
+    ApplyFontSize(4);
+    const auto restore = qScopeGuard([] { ApplyFontSize(0); });
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+    dialog.show();
+    for (const QWidget* content :
+         dialog.findChildren<QWidget*>(QStringLiteral("settingsPageContent"))) {
+        for (const QWidget* widget : content->findChildren<QWidget*>()) {
+            if (widget->window() == &dialog) {
+                QVERIFY2(widget->font().pointSize() == 4,
+                         qPrintable(QStringLiteral("%1 %2").arg(
+                             QString::fromLatin1(widget->metaObject()->className()),
+                             widget->objectName())));
+            }
+        }
+    }
+    QVERIFY(QTest::qWaitForWindowExposed(&dialog));
 }
 
 void TestSettingsDialog::pages_tabFromTheTabs_goesToTheFirstSetting()

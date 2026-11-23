@@ -254,6 +254,36 @@ QWidget* Page(QFormLayout** form, QWidget* parent)
     return page;
 }
 
+// Every layout in layout, and it, to work their sizes out again.
+void InvalidateLayouts(QLayout* layout)
+{
+    for (int i = 0; i < layout->count(); ++i) {
+        if (QLayout* inner = layout->itemAt(i)->layout()) {
+            InvalidateLayouts(inner);
+        }
+    }
+    layout->invalidate();
+}
+
+// A page's content from Page() as it will be shown, to be measured: its
+// controls polished, with the interface's font (the style sheet gives it
+// with the polish, which those of a page never shown have not had yet), and
+// its layouts to work their sizes out again, which they kept from before.
+void PolishContent(QWidget* content)
+{
+    const QList<QWidget*> widgets = content->findChildren<QWidget*>();
+    for (QWidget* widget : widgets) {
+        widget->ensurePolished();
+    }
+    for (QWidget* widget : widgets) {
+        widget->updateGeometry();  // its size in its layout
+        if (QLayout* layout = widget->layout()) {
+            InvalidateLayouts(layout);
+        }
+    }
+    InvalidateLayouts(content->layout());
+}
+
 // "Restore Defaults" at the bottom right of a page from Page() (M6-02).
 QPushButton* AddRestoreButton(QWidget* page, const QString& name)
 {
@@ -1371,10 +1401,8 @@ void SettingsDialog::FitTheTallestPage()
             below += page->layout()->spacing() + page->layout()->itemAt(item)->sizeHint().height();
         }
         const int room = current->height() - margins.top() - margins.bottom() - below;
-        // Measured afresh: a page never shown keeps the size hint its layout
-        // worked out before the settings were in it.
-        const QWidget* content = scroll->widget();
-        content->layout()->invalidate();
+        QWidget* content = scroll->widget();
+        PolishContent(content);
         // At the width beside a scroll bar: a page's scroll bar is on until
         // the page is laid out (first shown), and QScrollArea keeps it while
         // the page does not fit beside it, its notes wrapped to more lines.
