@@ -1,3 +1,4 @@
+#include <QApplication>
 #include <QBoxLayout>
 #include <QCheckBox>
 #include <QComboBox>
@@ -106,6 +107,7 @@ private slots:
     void dialog_roomOnTheScreen_noPageScrolls();
     void dialog_notesWrapBesideAScrollBar_noPageScrolls();
     void pages_tabFromTheTabs_goesToTheFirstSetting();
+    void pages_focusOnASettingOutOfView_scrollsToIt();
     void groups_eachTab_theSettingsOfTable1InOrder();
     void checkBoxes_eachInARowWithALabel();
     void dependents_indentedUnderWhatTheyBelongTo();
@@ -221,6 +223,30 @@ private:
             }
         }
         return titles;
+    }
+
+    // The letter after the "&" of a text, in upper case; none without one.
+    static QChar MnemonicOf(const QString& text)
+    {
+        for (qsizetype i = 0; i + 1 < text.size(); ++i) {
+            if (text[i] == u'&') {
+                if (text[i + 1] != u'&') {
+                    return text[i + 1].toUpper();
+                }
+                ++i;  // "&&": an ampersand
+            }
+        }
+        return {};
+    }
+    // The label whose key gives widget the focus.
+    static const QLabel* LabelFor(const SettingsDialog& dialog, const QWidget* widget)
+    {
+        for (const QLabel* label : dialog.findChildren<QLabel*>()) {
+            if (label->buddy() == widget) {
+                return label;
+            }
+        }
+        return nullptr;
     }
 
     // The page of a tab, by its text.
@@ -402,6 +428,43 @@ void TestSettingsDialog::pages_tabFromTheTabs_goesToTheFirstSetting()
     bar->setFocus();
     QTest::keyClick(bar, Qt::Key_Tab);
     QCOMPARE(dialog.focusWidget(), Find<QComboBox>(dialog, "languageCombo"));
+}
+
+void TestSettingsDialog::pages_focusOnASettingOutOfView_scrollsToIt()
+{
+    // A key that gives a setting out of view the focus scrolls it into view,
+    // as Tab within the page does: its label's letter, Shift+Tab from
+    // "Restore Defaults" (M15: a page scrolls on a screen not tall enough).
+    ApplyFontSize(32);
+    const auto restore = qScopeGuard([] { ApplyFontSize(0); });
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+    ShowOnTab(dialog, QStringLiteral("A&dvanced"));
+    dialog.activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(&dialog));
+    auto* scroll = TabPage(dialog, QStringLiteral("A&dvanced"))->findChild<QScrollArea*>();
+    QScrollBar* bar = scroll->verticalScrollBar();
+    QTRY_VERIFY(bar->maximum() > 0);
+    const auto in_view = [scroll](const QWidget* widget) {
+        return scroll->viewport()->rect().contains(
+            QRect(widget->mapTo(scroll->viewport(), QPoint(0, 0)), widget->size()));
+    };
+
+    bar->setValue(0);
+    auto* restore_button = Find<QPushButton>(dialog, "advancedDefaults");
+    restore_button->setFocus();
+    QTest::keyClick(restore_button, Qt::Key_Backtab);
+    const QWidget* last = Find<QCheckBox>(dialog, "debugOverlayCheck");
+    QCOMPARE(QApplication::focusWidget(), last);
+    QVERIFY(in_view(last));
+
+    bar->setValue(0);
+    const QWidget* level = Find<QComboBox>(dialog, "logLevelCombo");
+    QVERIFY(!in_view(level));
+    const QLabel* label = LabelFor(dialog, level);
+    QVERIFY(label != nullptr);
+    QTest::keyClick(&dialog, Qt::Key(MnemonicOf(label->text()).unicode()), Qt::AltModifier);
+    QCOMPARE(QApplication::focusWidget(), level);
+    QVERIFY(in_view(level));
 }
 
 void TestSettingsDialog::groups_eachTab_theSettingsOfTable1InOrder()

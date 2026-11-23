@@ -1,5 +1,6 @@
 #include "ui/SettingsDialog.h"
 
+#include <QApplication>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDialogButtonBox>
@@ -221,6 +222,15 @@ QWidget* Page(QFormLayout** form, QWidget* parent)
     // The tab's background, as before (setWidget() fills the content's).
     scroll->viewport()->setAutoFillBackground(false);
     content->setAutoFillBackground(false);
+    // A setting given the focus out of view, with its label's key or
+    // Shift+Tab from "Restore Defaults", scrolls into view, as with Tab
+    // within the page.
+    QObject::connect(qApp, &QApplication::focusChanged, scroll,
+                     [scroll](QWidget* /*old*/, QWidget* now) {
+                         if (now != nullptr && scroll->widget()->isAncestorOf(now)) {
+                             scroll->ensureWidgetVisible(now);
+                         }
+                     });
     auto* layout = new QVBoxLayout(page);
     layout->addWidget(scroll, 1);
     return page;
