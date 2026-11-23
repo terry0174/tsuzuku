@@ -146,6 +146,16 @@ private slots:
     void locationField_changedDeleteShortcut_isNotTheDeleteShortcut();
     void locationField_cutCopyPaste_editTheText();
     void locationField_changedCutCopyPaste_doNotWorkOnFiles();
+    void locationField_enterAndEscape_areNotShortcuts();
+    void locationField_folderTypedAndEnter_opensItAsSet();
+    void locationField_imageTypedAndEnter_opensItAsSet();
+    void locationField_enterWithNothingTyped_onlyGivesTheKeysBack();
+    void locationField_typing_keysEditTheText();
+    void locationField_escape_showsTheLocationAgain();
+    void locationField_focusElsewhere_showsTheLocationAgain();
+    void locationField_whileTyping_theAutoHiddenBarsStay();
+    void locationField_sideButtonsOverIt_keysStayWithTheView();
+    void locationField_fileDroppedOnIt_opensAsAnywhere();
     void settingsAction_isInTheFileMenuWithCtrlComma();
     void applySettings_fontSize_appliesToTheWholeInterface();
     void settingsDialog_fontSize_appliesWhenItCloses();
@@ -1108,6 +1118,254 @@ void TestMainWindow::locationField_changedCutCopyPaste_doNotWorkOnFiles()
         QVERIFY2(override.isAccepted(),
                  qPrintable(QKeySequence(QKeyCombination(modifiers, key)).toString()));
     }
+}
+
+void TestMainWindow::locationField_enterAndEscape_areNotShortcuts()
+{
+    // M14-10: Enter opens the path typed there and Esc puts the location
+    // back, whatever keys the shortcuts have.
+    MainWindow window(*settings_, paths_);
+    QLineEdit* location = window.findChild<QLineEdit*>(QStringLiteral("locationEdit"));
+    const QList<std::pair<Qt::Key, Qt::KeyboardModifiers>> keys{{Qt::Key_Return, Qt::NoModifier},
+                                                                {Qt::Key_Enter, Qt::KeypadModifier},
+                                                                {Qt::Key_Escape, Qt::NoModifier}};
+    for (const auto& [key, modifiers] : keys) {
+        QKeyEvent override(QEvent::ShortcutOverride, key, modifiers);
+        override.ignore();
+        QApplication::sendEvent(location, &override);
+        QVERIFY2(override.isAccepted(),
+                 qPrintable(QKeySequence(QKeyCombination(modifiers, key)).toString()));
+    }
+}
+
+void TestMainWindow::locationField_folderTypedAndEnter_opensItAsSet()
+{
+    // M14-10: a path typed there opens with Enter, as from the command line:
+    // a folder with images in the mode set (M14-07). A click selects the
+    // whole path, to type over it; the path is from the folder shown. The
+    // keys go to the view, and the field shows where they are.
+    settings_->SetOpenFolderMode(ViewMode::Preview);
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    ShowWithFocusInList(window);
+    auto* location = window.findChild<QLineEdit*>(QStringLiteral("locationEdit"));
+    QTest::mouseClick(location, Qt::LeftButton);
+    QVERIFY(location->hasFocus());
+    QTRY_COMPARE(location->selectedText(), QDir::toNativeSeparators(Data(QStringLiteral("作品A"))));
+    location->insert(QStringLiteral("第1話"));  // over the path
+    QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
+    QTest::keyClick(location, Qt::Key_Return);
+    QVERIFY(ready.wait());
+    QCOMPARE(window.GetNavigator().GetLocation().host, Data(QStringLiteral("作品A/第1話")));
+    QVERIFY(window.IsPreviewMode());
+    QCOMPARE(Preview(window)->GetPagePath().host, Data(QStringLiteral("作品A/第1話/001.jpg")));
+    QVERIFY(window.focusWidget() == Preview(window));
+    QCOMPARE(location->text(),
+             QDir::toNativeSeparators(Data(QStringLiteral("作品A/第1話/001.jpg"))));
+}
+
+void TestMainWindow::locationField_imageTypedAndEnter_opensItAsSet()
+{
+    // An image in the mode set for images (M14-08), here the reading mode;
+    // pasted from File Explorer's Copy as path, in quotes.
+    settings_->SetOpenImageMode(ViewMode::Reading);
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    ShowWithFocusInList(window);
+    auto* location = window.findChild<QLineEdit*>(QStringLiteral("locationEdit"));
+    QTest::mouseClick(location, Qt::LeftButton);
+    QTRY_VERIFY(location->hasSelectedText());
+    location->insert(
+        QStringLiteral("\"%1\"").arg(QDir::toNativeSeparators(album + QStringLiteral("/002.png"))));
+    QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
+    QTest::keyClick(location, Qt::Key_Return);
+    QVERIFY(ready.wait());
+    QVERIFY(window.IsReadingMode());
+    QTRY_COMPARE(Reading(window)->GetCurrentPath().GetName(), QStringLiteral("002.png"));
+    QVERIFY(window.focusWidget() == Reading(window));
+}
+
+void TestMainWindow::locationField_enterWithNothingTyped_onlyGivesTheKeysBack()
+{
+    // The path as shown, Enter: nothing is opened again (the page would go to
+    // the preview mode, the mode for images); the keys go back to the page.
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterReadingIn(window, album, 1);
+    auto* location = window.findChild<QLineEdit*>(QStringLiteral("locationEdit"));
+    const QString shown = location->text();
+    QTest::mouseClick(location, Qt::LeftButton);
+    QTRY_VERIFY(location->hasSelectedText());
+    QTest::keyClick(location, Qt::Key_Return);
+    QVERIFY(window.IsReadingMode());
+    QVERIFY(!window.GetNavigator().IsListing());
+    QVERIFY(window.focusWidget() == Reading(window));
+    QCOMPARE(location->text(), shown);
+}
+
+void TestMainWindow::locationField_typing_keysEditTheText()
+{
+    // Typing there, 1, 2, 3 and Backspace are the text's: not the modes nor
+    // going up. What is typed stays though the location changes meanwhile;
+    // Enter with nothing typed shows the location again.
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    ShowWithFocusInList(window);
+    auto* location = window.findChild<QLineEdit*>(QStringLiteral("locationEdit"));
+    QTest::mouseClick(location, Qt::LeftButton);
+    QTRY_VERIFY(location->hasSelectedText());
+    QTest::keyClicks(location, QStringLiteral("123"));
+    QTest::keyClick(location, Qt::Key_Backspace);
+    QCOMPARE(location->text(), QStringLiteral("12"));
+    QVERIFY(IsThumbnailMode(window));
+    QCOMPARE(window.GetNavigator().GetLocation().host, Data(QStringLiteral("作品A")));
+
+    NavigateAndWait(window, Data(QStringLiteral("作品A/第1話")));  // the mouse's buttons, say
+    QCOMPARE(location->text(), QStringLiteral("12"));
+
+    location->selectAll();
+    QTest::keyClick(location, Qt::Key_Delete);
+    QVERIFY(location->text().isEmpty());
+    QTest::keyClick(location, Qt::Key_Return);
+    QCOMPARE(location->text(), QDir::toNativeSeparators(Data(QStringLiteral("作品A/第1話"))));
+    QCOMPARE(window.GetNavigator().GetLocation().host, Data(QStringLiteral("作品A/第1話")));
+    QVERIFY(List(window)->hasFocus());
+}
+
+void TestMainWindow::locationField_escape_showsTheLocationAgain()
+{
+    // Esc: the location again, the keys back to the page; the preview mode
+    // stays (a second Esc, on the page, leaves it).
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterPreviewIn(window, album, 0);
+    auto* location = window.findChild<QLineEdit*>(QStringLiteral("locationEdit"));
+    const QString page = QDir::toNativeSeparators(album + QStringLiteral("/001.png"));
+    QCOMPARE(location->text(), page);
+    QTest::mouseClick(location, Qt::LeftButton);
+    QTRY_VERIFY(location->hasSelectedText());
+    QTest::keyClicks(location, QStringLiteral("abc"));
+    QTest::keyClick(location, Qt::Key_Escape);
+    QCOMPARE(location->text(), page);
+    QVERIFY(!location->isModified());
+    QVERIFY(window.IsPreviewMode());
+    QVERIFY(window.focusWidget() == Preview(window));
+    QTest::keyClick(Preview(window), Qt::Key_Escape);
+    QVERIFY(IsThumbnailMode(window));
+}
+
+void TestMainWindow::locationField_focusElsewhere_showsTheLocationAgain()
+{
+    // A click elsewhere in the window: the location again. Not when another
+    // window takes the focus, or the field's own menu (to paste, say): the
+    // typing goes on after.
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    ShowWithFocusInList(window);
+    auto* location = window.findChild<QLineEdit*>(QStringLiteral("locationEdit"));
+    const QString shown = location->text();
+    QTest::mouseClick(location, Qt::LeftButton);
+    QTRY_VERIFY(location->hasSelectedText());
+    QTest::keyClicks(location, QStringLiteral("abc"));
+    for (const Qt::FocusReason reason : {Qt::ActiveWindowFocusReason, Qt::PopupFocusReason}) {
+        QFocusEvent out(QEvent::FocusOut, reason);
+        QApplication::sendEvent(location, &out);
+        QCOMPARE(location->text(), QStringLiteral("abc"));
+    }
+    QListView* list = List(window);
+    QTest::mouseClick(list->viewport(), Qt::LeftButton, Qt::NoModifier,
+                      QPoint(list->viewport()->width() - 5, list->viewport()->height() - 5));
+    QVERIFY(list->hasFocus());
+    QCOMPARE(location->text(), shown);
+}
+
+void TestMainWindow::locationField_whileTyping_theAutoHiddenBarsStay()
+{
+    // The bars auto-hidden in the preview mode: typing there, the top bar
+    // stays though the mouse has left it; with the keys back on the page, it
+    // hides as ever.
+    settings_->SetAutoHideTopBar(true);
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterPreviewIn(window, album, 0);
+    QWidget* page = Preview(window)->viewport();
+    QTest::mouseMove(page, QPoint(400, 2));
+    QTRY_VERIFY(IsTopBarShown(window));
+    auto* location = window.findChild<QLineEdit*>(QStringLiteral("locationEdit"));
+    QTest::mouseClick(location, Qt::LeftButton);
+    QVERIFY(location->hasFocus());
+    QTRY_VERIFY(location->hasSelectedText());
+    QTest::keyClicks(location, QStringLiteral("abc"));
+    QTest::mouseMove(page, QPoint(400, 300));
+    // Longer than the bar waits before it hides (1 s), started after it: the
+    // bar's timer has gone off by then.
+    QTimer later;
+    later.setSingleShot(true);
+    QSignalSpy passed(&later, &QTimer::timeout);
+    later.start(1500);
+    QVERIFY(passed.wait());
+    QVERIFY(IsTopBarShown(window));
+    QVERIFY(location->hasFocus());
+    QCOMPARE(location->text(), QStringLiteral("abc"));
+    QTest::keyClick(location, Qt::Key_Escape);
+    QTRY_VERIFY(!ToolBar(window)->isVisible());
+}
+
+void TestMainWindow::locationField_sideButtonsOverIt_keysStayWithTheView()
+{
+    // The mouse's side buttons over the field move back and forward (M3), and
+    // the keys do not go there to type: 1, 2, 3 are still the modes.
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    NavigateAndWait(window, Data(QStringLiteral("作品A/第1話")));
+    ShowWithFocusInList(window);
+    auto* location = window.findChild<QLineEdit*>(QStringLiteral("locationEdit"));
+    QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
+    QTest::mouseClick(location, Qt::XButton1);
+    QVERIFY(ready.wait());
+    QCOMPARE(window.GetNavigator().GetLocation().host, Data(QStringLiteral("作品A")));
+    QVERIFY(List(window)->hasFocus());
+    QVERIFY(!location->hasSelectedText());
+}
+
+void TestMainWindow::locationField_fileDroppedOnIt_opensAsAnywhere()
+{
+    // Dropped on the field, a folder opens as anywhere in the window (M3):
+    // its path is not typed in there (M14-10).
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    ShowWithFocusInList(window);
+    auto* location = window.findChild<QLineEdit*>(QStringLiteral("locationEdit"));
+    const QString folder = Data(QStringLiteral("作品A/第1話"));
+    QMimeData data;
+    data.setUrls({QUrl::fromLocalFile(folder)});
+    data.setText(QDir::toNativeSeparators(folder));
+    const QPointF pos = location->rect().center();
+    QDragEnterEvent enter(pos, Qt::CopyAction, &data, Qt::LeftButton, Qt::NoModifier);
+    enter.setAccepted(false);
+    QApplication::sendEvent(location, &enter);
+    QVERIFY(enter.isAccepted());
+    QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
+    QDropEvent drop(pos, Qt::CopyAction, &data, Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(location, &drop);
+    QVERIFY(ready.wait());
+    QCOMPARE(window.GetNavigator().GetLocation().host, folder);
+    QCOMPARE(location->text(), QDir::toNativeSeparators(folder));
+    QVERIFY(!location->isModified());
 }
 
 void TestMainWindow::settingsAction_isInTheFileMenuWithCtrlComma()

@@ -89,10 +89,9 @@ public:
     bool IsLoading() const;
 
     // Opens what the user gave (command line, drag and drop, the Open dialogs)
-    // by the rules in docs/milestones/M3-file-browsing.md (開啟路徑的規則): a
-    // folder is shown; an image in the preview mode, while its folder is
-    // listed; for another file, its folder is shown with the file selected.
-    // Only the first path is opened; the others are logged.
+    // by the rules in docs/milestones/M3-file-browsing.md (開啟路徑的規則),
+    // as they are since M14 (OpenLocation()). Only the first path is opened;
+    // the others are logged.
     void OpenPaths(const QStringList& paths);
 
     // Whether the preview mode is shown, rather than the thumbnails or the
@@ -168,6 +167,10 @@ private:
     // that fits in a line of a larger font.
     void UpdateToolBarIconSize();
     void CreateStatusBar();
+    // OpenPaths() for a path parsed: a folder or an archive opened as folders
+    // are (M14-07), an image in the mode set for images, another file
+    // selected in its folder.
+    void OpenLocation(const VfsPath& location);
     void OnLocationChanged();
     void OnItemsReady();
     void OnSelectionChanged();
@@ -255,8 +258,17 @@ private:
     // was read in; renamed or deleted since, the page now at its place.
     void ShowHistoryPage(const ReadingHistory::Entry& entry);
     // The location field: the location, or the page in the preview and the
-    // reading modes.
+    // reading modes; not while a path is typed there (M14-10).
     void UpdateLocationField();
+    // Enter in the location field: the path typed opened as one given by the
+    // user (Vfs::ParseTyped(), OpenLocation()), the keys back to the view;
+    // nothing typed, only the keys back.
+    void OnLocationEntered();
+    // Esc, or the focus elsewhere in the window: the text typed in the
+    // location field goes, and the location is shown again.
+    void RestoreLocationField();
+    // The keys to the view shown: the thumbnails, or the page.
+    void FocusView();
     // Full screen (docs/milestones/M7-preview-mode.md, 全螢幕), or back to
     // the window as it was, maximized or not.
     void ToggleFullScreen();
@@ -286,7 +298,8 @@ private:
     void OnMouseOverWindow(std::optional<QPoint> pos);
     void OnHideTimeout(ControlBar& bar);
     // A floating bar is in use: a menu is open, the slider is dragged or
-    // the keys operate it.
+    // the keys operate it, the location field has the keys (to type a path
+    // there, M14-10).
     bool IsControlBarInUse() const;
     // A hint at the bottom-right of the content (docs/milestones/
     // M9.5-keyboard.md, 提示): a toast for a few seconds, or until clicked

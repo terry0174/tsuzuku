@@ -14,6 +14,7 @@
 #include <QDropEvent>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QFocusEvent>
 #include <QHBoxLayout>
 #include <QHash>
 #include <QKeyEvent>
@@ -509,18 +510,21 @@ void MainWindow::OpenPaths(const QStringList& paths)
             << QStringLiteral("Opening only the first of %1 paths; not opened:").arg(paths.size())
             << paths.mid(1).join(QStringLiteral(", "));
     }
-    const std::optional<VfsPath> location = vfs_.Parse(paths.first());
-    if (!location) {
-        return;
+    if (const std::optional<VfsPath> location = vfs_.Parse(paths.first())) {
+        OpenLocation(*location);
     }
-    const QFileInfo info(location->host);
+}
+
+void MainWindow::OpenLocation(const VfsPath& location)
+{
+    const QFileInfo info(location.host);
     // Inside an archive, an image by its name; anything else there is taken
     // for a folder, and a file found then is selected in its folder
     // (ContentNavigator).
     NodeKind kind = NodeKind::Folder;
-    if (!location->inner.isEmpty()) {
-        kind = KindFromFileName(location->GetName()) == NodeKind::Image ? NodeKind::Image
-                                                                        : NodeKind::Folder;
+    if (!location.inner.isEmpty()) {
+        kind = KindFromFileName(location.GetName()) == NodeKind::Image ? NodeKind::Image
+                                                                       : NodeKind::Folder;
     } else if (info.isFile()) {
         kind = KindFromFileName(info.fileName());
     }
@@ -531,16 +535,16 @@ void MainWindow::OpenPaths(const QStringList& paths)
         // A file: its folder, with the file selected. An image is shown in
         // the preview mode (or the reading mode, as set) at once, while its
         // folder is listed.
-        navigator_.Navigate(*location->GetParent(), *location);
+        navigator_.Navigate(*location.GetParent(), location);
         if (kind == NodeKind::Image) {
-            EnterImage(*location);
+            EnterImage(location);
         }
         return;
     }
     // A folder or an archive, entered as folders are (M9: the thumbnails
     // show what is in it, its first image in the mode set once listed,
     // M14-07); or a path that does not exist: listing it shows the error.
-    navigator_.Navigate(*location);
+    navigator_.Navigate(location);
     opening_folder_ = true;  // after Navigate(): OnLocationChanged() resets it
 }
 
@@ -660,13 +664,19 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event)
     if (typing && event->type() == QEvent::ShortcutOverride) {
         const auto* key = static_cast<QKeyEvent*>(event);
         const bool delete_key = key->key() == Qt::Key_Delete && key->modifiers() == Qt::NoModifier;
+        // Enter opens the path typed in the location field, Esc puts the
+        // location back, whatever keys the shortcuts have (M14-10).
+        const bool ending_key = watched == location_ &&
+                                (key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter ||
+                                 key->key() == Qt::Key_Escape) &&
+                                (key->modifiers() & ~Qt::KeypadModifier) == Qt::NoModifier;
         const QKeySequence pressed(key->keyCombination());
         bool file_operation = false;
         for (const KeyAction action : file_actions_->GetActionKinds()) {
             file_operation =
                 file_operation || pressed == shortcuts_.GetShortcut(KeyContext::Global, action);
         }
-        if (delete_key || file_operation) {
+        if (delete_key || ending_key || file_operation) {
             event->accept();
             return true;
         }
@@ -723,6 +733,33 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event)
             return true;
         }
     }
+    // The location field (M14-10): a click into it selects the whole path,
+    // to type over it; Esc, or the focus elsewhere in the window, shows the
+    // location again. Not the focus to another window or to a menu (the
+    // field's own, to paste): the typing goes on after, as QLineEdit keeps
+    // its selection then.
+    if (watched == location_) {
+        if (event->type() == QEvent::FocusIn &&
+            static_cast<QFocusEvent*>(event)->reason() == Qt::MouseFocusReason) {
+            // After the press, which places the cursor.
+            QTimer::singleShot(0, location_, [this] {
+                if (location_->hasFocus()) {
+                    location_->selectAll();
+                }
+            });
+        } else if (event->type() == QEvent::KeyPress &&
+                   static_cast<QKeyEvent*>(event)->key() == Qt::Key_Escape) {
+            RestoreLocationField();
+            FocusView();
+            return true;
+        } else if (event->type() == QEvent::FocusOut) {
+            const Qt::FocusReason reason = static_cast<QFocusEvent*>(event)->reason();
+            if (reason != Qt::ActiveWindowFocusReason && reason != Qt::PopupFocusReason &&
+                reason != Qt::MenuBarFocusReason) {
+                RestoreLocationField();
+            }
+        }
+    }
     // The auto-hidden control bars of the preview mode: where the mouse is
     // over the window (the page has mouse tracking); Alt shows the top one
     // before the menu bar sees the key, so that it goes to the menus as in
@@ -762,6 +799,11 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event)
                 navigator_.GoBack();
             } else {
                 navigator_.GoForward();
+            }
+            // The press gave the location field the keys (a click does): they
+            // go back to the view, not to type there (M14-10).
+            if (watched == location_) {
+                FocusView();
             }
             return true;
         }
@@ -1123,11 +1165,13 @@ void MainWindow::CreateToolBar()
         toolbar_->addAction(action);
     }
     toolbar_->addSeparator();
-    // The location: shown, and can be selected and copied, but not typed.
+    // The location: shown, selected and copied; or a path typed, opened with
+    // Enter (M14-10; only shown before). A click gives it the keys.
     location_ = new QLineEdit(toolbar_);
     location_->setObjectName(QStringLiteral("locationEdit"));
-    location_->setReadOnly(true);
     location_->setFocusPolicy(Qt::ClickFocus);
+    location_->setAcceptDrops(false);  // a file dropped there opens, as anywhere (M3)
+    connect(location_, &QLineEdit::returnPressed, this, &MainWindow::OnLocationEntered);
     toolbar_->addWidget(location_);
     // Play or pause, on animations only (docs/milestones/M12-animation.md,
     // 圖 1): the location is wider without it. Autoplay and loop before it,
@@ -1905,7 +1949,8 @@ void MainWindow::OnHideTimeout(ControlBar& bar)
 bool MainWindow::IsControlBarInUse() const
 {
     return QApplication::activePopupWidget() != nullptr || page_slider_->isSliderDown() ||
-           page_slider_->IsKeyboardActive() || menuBar()->hasFocus() || zoom_input_active_;
+           page_slider_->IsKeyboardActive() || menuBar()->hasFocus() || zoom_input_active_ ||
+           location_->hasFocus();
 }
 
 void MainWindow::ShowToast(const QString& text, bool lasting)
@@ -2454,10 +2499,56 @@ void MainWindow::ShowHistoryPage(const ReadingHistory::Entry& entry)
 
 void MainWindow::UpdateLocationField()
 {
+    // A path being typed stays until Enter, Esc or the focus elsewhere.
+    if (location_->isModified()) {
+        return;
+    }
     const VfsPath page = IsReadingMode() ? reading_->GetCurrentPath() : preview_->GetPagePath();
     const VfsPath shown = IsViewerMode() && !page.host.isEmpty() ? page : navigator_.GetLocation();
-    location_->setText(shown.ToDisplayString());
-    location_->setCursorPosition(0);
+    const QString text = shown.ToDisplayString();
+    if (text == location_->text()) {
+        return;  // a selection made there stays
+    }
+    // Clicked into, the whole path selected to type over it: the new path
+    // too (the page changed meanwhile).
+    const bool all_selected = location_->hasFocus() && location_->hasSelectedText() &&
+                              location_->selectedText() == location_->text();
+    location_->setText(text);
+    if (all_selected) {
+        location_->selectAll();
+    } else {
+        location_->setCursorPosition(0);
+    }
+}
+
+void MainWindow::OnLocationEntered()
+{
+    // Nothing typed (the path as shown): nothing opened again, which could
+    // take the page to another mode (the mode for images).
+    const std::optional<VfsPath> location =
+        location_->isModified() ? vfs_.ParseTyped(location_->text(), navigator_.GetLocation())
+                                : std::nullopt;
+    // The keys to the view, as from a browser's address bar; the field shows
+    // where they are from now on (nothing opened: where they were).
+    location_->setModified(false);
+    FocusView();
+    if (location) {
+        OpenLocation(*location);
+    }
+    UpdateLocationField();
+}
+
+void MainWindow::RestoreLocationField()
+{
+    if (location_->isModified()) {
+        location_->setModified(false);
+        UpdateLocationField();
+    }
+}
+
+void MainWindow::FocusView()
+{
+    views_->currentWidget()->setFocus();
 }
 
 void MainWindow::OnSortChanged()
