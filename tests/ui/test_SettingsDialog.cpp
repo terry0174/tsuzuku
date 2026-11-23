@@ -1,3 +1,4 @@
+#include <QBoxLayout>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QFile>
@@ -39,6 +40,26 @@
 #include "ui/ShortcutsPage.h"
 
 namespace tsuzuku {
+
+namespace {
+
+// A note whose line is as long as a page is wide: beside a scroll bar, it
+// wraps to a second line. The notes of the dialog wrap where their fonts
+// say, which differ between the platforms of the tests.
+class NoteAsWideAsThePage : public QWidget {
+public:
+    explicit NoteAsWideAsThePage(int page_width) : page_width_(page_width) {}
+
+    bool hasHeightForWidth() const override { return true; }
+    int heightForWidth(int width) const override { return width < page_width_ ? 2 * kLine : kLine; }
+    QSize sizeHint() const override { return {0, kLine}; }
+
+private:
+    static constexpr int kLine = 20;
+    int page_width_;
+};
+
+}  // namespace
 
 class TestSettingsDialog : public QObject {
     Q_OBJECT
@@ -83,6 +104,7 @@ private slots:
     void construct_tabs_areAllInView();
     void dialog_largeFont_withinTheScreenAndThePageScrolls();
     void dialog_roomOnTheScreen_noPageScrolls();
+    void dialog_notesWrapBesideAScrollBar_noPageScrolls();
     void groups_eachTab_theSettingsOfTable1InOrder();
     void checkBoxes_eachInARowWithALabel();
     void dependents_indentedUnderWhatTheyBelongTo();
@@ -326,6 +348,45 @@ void TestSettingsDialog::dialog_roomOnTheScreen_noPageScrolls()
         }
         QTRY_COMPARE(scroll->viewport()->width(),
                      tabs->widget(0)->findChild<QScrollArea*>()->viewport()->width());
+        QVERIFY2(scroll->verticalScrollBar()->maximum() == 0, qPrintable(tabs->tabText(i)));
+    }
+}
+
+void TestSettingsDialog::dialog_notesWrapBesideAScrollBar_noPageScrolls()
+{
+    // The dialog is fitted when first shown, before most of its pages are
+    // laid out; a page's scroll bar is on until it is, and Qt keeps it while
+    // the page does not fit beside it. Beside it, the notes wrap to more
+    // lines: fitted to the page's whole width, the tallest page kept its
+    // scroll bar (M15: the advanced settings at 8 points on Windows).
+    ApplyFontSize(4);
+    const auto restore = qScopeGuard([] { ApplyFontSize(0); });
+    int page_width = 0;
+    {
+        SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+        ShowOnTab(dialog, QStringLiteral("&General"));
+        page_width = TabPage(dialog, QStringLiteral("&General"))
+                         ->findChild<QScrollArea*>()
+                         ->viewport()
+                         ->width();
+    }
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+    QTabWidget* tabs = Find<QTabWidget>(dialog, "settingsTabs");
+    for (int i = 0; i < tabs->count(); ++i) {
+        if (const auto* scroll = tabs->widget(i)->findChild<QScrollArea*>()) {
+            auto* layout = qobject_cast<QBoxLayout*>(scroll->widget()->layout());
+            QVERIFY(layout != nullptr);
+            layout->insertWidget(0, new NoteAsWideAsThePage(page_width));
+        }
+    }
+    ShowOnTab(dialog, QStringLiteral("&General"));
+    for (int i = 0; i < tabs->count(); ++i) {
+        tabs->setCurrentIndex(i);
+        const auto* scroll = tabs->widget(i)->findChild<QScrollArea*>();
+        if (scroll == nullptr) {
+            continue;  // the shortcuts' list scrolls itself
+        }
+        QTRY_VERIFY2(scroll->viewport()->width() == page_width, qPrintable(tabs->tabText(i)));
         QVERIFY2(scroll->verticalScrollBar()->maximum() == 0, qPrintable(tabs->tabText(i)));
     }
 }

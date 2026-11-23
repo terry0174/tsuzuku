@@ -18,6 +18,7 @@
 #include <QRegularExpression>
 #include <QScreen>
 #include <QScrollArea>
+#include <QScrollBar>
 #include <QShowEvent>
 #include <QSlider>
 #include <QSpinBox>
@@ -1321,7 +1322,11 @@ void SettingsDialog::FitTheTallestPage()
         // worked out before the settings were in it.
         const QWidget* content = scroll->widget();
         content->layout()->invalidate();
-        const int needed = content->hasHeightForWidth() ? content->heightForWidth(width)
+        // At the width beside a scroll bar: a page's scroll bar is on until
+        // the page is laid out (first shown), and QScrollArea keeps it while
+        // the page does not fit beside it, its notes wrapped to more lines.
+        const int beside_bar = width - scroll->verticalScrollBar()->sizeHint().width();
+        const int needed = content->hasHeightForWidth() ? content->heightForWidth(beside_bar)
                                                         : content->sizeHint().height();
         extra = std::max(extra, needed - room);
     }
