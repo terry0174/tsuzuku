@@ -84,7 +84,7 @@ private slots:
     void preview_pageMemory_hasThreeGigabytes();
     void fileOperations_changes_areWrittenAndSignalled();
     void advanced_changes_areWrittenAndSignalled();
-    void changes_loggedInTheWordsOfTheSettingsFile();
+    void changes_eachSetting_loggedInTheWordsOfTheSettingsFile();
     void advanced_filenameEncoding_showsAndWritesTheSetting();
     void advanced_crashDump_isWrittenAndRestored();
     void notes_cachesAndOverlay_sayWhatTheyAreFor();
@@ -116,9 +116,9 @@ private slots:
     void pages_focusOnASettingOutOfView_scrollsToIt();
     void pages_wheelOverASetting_scrollsThePage();
     void groups_eachTab_theSettingsOfTable1InOrder();
-    void checkBoxes_eachInARowWithALabel();
-    void dependents_indentedUnderWhatTheyBelongTo();
-    void notes_rightUnderTheirSettingWithoutRoomLeft();
+    void checkBoxes_eachTab_inARowWithALabel();
+    void dependents_eachTab_indentedUnderWhatTheyBelongTo();
+    void notes_eachTab_rightUnderTheirSettingWithoutRoomLeft();
     void labels_ofEachRow_levelWithTheirControl();
     void spacing_largerFont_growsWithIt();
     void shortcuts_list_hasTheActionsThatWorkNow();
@@ -662,7 +662,7 @@ void TestSettingsDialog::groups_eachTab_theSettingsOfTable1InOrder()
     }
 }
 
-void TestSettingsDialog::checkBoxes_eachInARowWithALabel()
+void TestSettingsDialog::checkBoxes_eachTab_inARowWithALabel()
 {
     // M15 (負責人提出): no check box without a label between the lists, where
     // it looked like a part of the setting above it, or went unseen. The
@@ -675,7 +675,7 @@ void TestSettingsDialog::checkBoxes_eachInARowWithALabel()
     }
 }
 
-void TestSettingsDialog::dependents_indentedUnderWhatTheyBelongTo()
+void TestSettingsDialog::dependents_eachTab_indentedUnderWhatTheyBelongTo()
 {
     // M15: indented under the setting they are of use with, as far as a
     // check box's text; the others in a row as far in as the lists.
@@ -694,7 +694,7 @@ void TestSettingsDialog::dependents_indentedUnderWhatTheyBelongTo()
     QTRY_VERIFY(left("filenameFontSizeRow") > left("showFilenamesCheck"));
 }
 
-void TestSettingsDialog::notes_rightUnderTheirSettingWithoutRoomLeft()
+void TestSettingsDialog::notes_eachTab_rightUnderTheirSettingWithoutRoomLeft()
 {
     // 待處理清單 M8-R3: a note was given the room of more lines than it has,
     // its text in the middle of it, away from the setting it is about. Now as
@@ -1916,7 +1916,7 @@ void TestSettingsDialog::advanced_changes_areWrittenAndSignalled()
     QCOMPARE(changed.count(), 7);
 }
 
-void TestSettingsDialog::changes_loggedInTheWordsOfTheSettingsFile()
+void TestSettingsDialog::changes_eachSetting_loggedInTheWordsOfTheSettingsFile()
 {
     // 待處理清單 M11-R1 (M15): the log says what settings.json has, not what
     // the list shows in the language of the interface.

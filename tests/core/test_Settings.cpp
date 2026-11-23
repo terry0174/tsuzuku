@@ -92,7 +92,7 @@ private slots:
     void writeCrashDump_default_isOnAndWhatIsSetIsKept();
     void setters_thenSaveAndLoad_keepTheValues();
     void setters_valuesOutOfRange_areClamped();
-    void getText_valuesAsTheFileHasThem();
+    void getText_eachKind_asTheFileHasIt();
 
 private:
     QString SettingsPath() const { return dir_->filePath(QStringLiteral("settings.json")); }
@@ -1481,7 +1481,7 @@ void TestSettings::setters_valuesOutOfRange_areClamped()
     QCOMPARE(settings.GetMaxLogFiles(), 100);
 }
 
-void TestSettings::getText_valuesAsTheFileHasThem()
+void TestSettings::getText_eachKind_asTheFileHasIt()
 {
     // For the log of a change (M15, 待處理清單 M11-R1): in the file's words,
     // not the interface's.

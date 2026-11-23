@@ -14,7 +14,7 @@ class TestShortcutFile : public QObject {
     Q_OBJECT
 
 private slots:
-    void writeShortcutFile_formatAndVersionWithTheShortcuts();
+    void writeShortcutFile_shortcuts_withTheFormatAndVersion();
     void readShortcutFile_written_theSameShortcuts();
     void readShortcutFile_settingsFile_itsShortcuts();
     void readShortcutFile_byteOrderMark_isSkipped();
@@ -28,7 +28,7 @@ private:
          QJsonObject{{QStringLiteral("next_image"), QStringLiteral("")}}}};
 };
 
-void TestShortcutFile::writeShortcutFile_formatAndVersionWithTheShortcuts()
+void TestShortcutFile::writeShortcutFile_shortcuts_withTheFormatAndVersion()
 {
     const QJsonObject file = QJsonDocument::fromJson(WriteShortcutFile(shortcuts_)).object();
     QCOMPARE(file.value(QStringLiteral("format")).toString(),
