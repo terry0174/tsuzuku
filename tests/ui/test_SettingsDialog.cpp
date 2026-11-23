@@ -125,6 +125,7 @@ private slots:
     void shortcuts_search_byTheNameOrTheKey();
     void shortcuts_searchHidesTheSelected_noneSelected();
     void shortcuts_searchThenKeysChange_listedByTheKeysNow();
+    void shortcuts_tab_fromTheTopDown();
     void shortcuts_escapeInTheSearch_clearsItBeforeClosing();
     void shortcuts_exportThenImport_theSameShortcuts();
     void shortcuts_import_replacesAndSaysWhatWasLeftOut();
@@ -1060,6 +1061,31 @@ void TestSettingsDialog::shortcuts_searchThenKeysChange_listedByTheKeysNow()
     Record(dialog, QKeySequence(Qt::Key_F7));
     QVERIFY(!refresh->isHidden());
     QCOMPARE(Find<QTreeWidget>(dialog, "shortcutTree")->currentItem(), refresh);
+}
+
+void TestSettingsDialog::shortcuts_tab_fromTheTopDown()
+{
+    // Tab goes as the controls are laid out: the search at the top first (it
+    // came last, M15), the buttons at the bottom from the left.
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+    ShowOnTab(dialog, QStringLiteral("&Keyboard Shortcuts"));
+    SelectShortcut(dialog, QStringLiteral("Refresh"));  // its buttons usable
+    QTabBar* bar = Find<QTabWidget>(dialog, "settingsTabs")->tabBar();
+    bar->setFocus();
+    QStringList order;
+    for (int step = 0; step < 8; ++step) {
+        QTest::keyClick(dialog.focusWidget(), Qt::Key_Tab);
+        const QWidget* focus = dialog.focusWidget();
+        while (focus != nullptr && !focus->objectName().startsWith(QLatin1String("shortcut"))) {
+            focus = focus->parentWidget();  // the key box's own line edit
+        }
+        order << (focus != nullptr ? focus->objectName() : QStringLiteral("(other)"));
+    }
+    QCOMPARE(order,
+             (QStringList{QStringLiteral("shortcutSearch"), QStringLiteral("shortcutTree"),
+                          QStringLiteral("shortcutEdit"), QStringLiteral("shortcutClear"),
+                          QStringLiteral("shortcutReset"), QStringLiteral("shortcutImport"),
+                          QStringLiteral("shortcutExport"), QStringLiteral("shortcutResetAll")}));
 }
 
 void TestSettingsDialog::shortcuts_escapeInTheSearch_clearsItBeforeClosing()

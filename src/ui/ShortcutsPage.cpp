@@ -115,6 +115,16 @@ QString Native(const QKeySequence& sequence)
 ShortcutsPage::ShortcutsPage(KeyboardShortcutManager& shortcuts, QWidget* parent)
     : QWidget(parent), shortcuts_(shortcuts)
 {
+    // The controls made in the order they are laid out, from the top: Tab
+    // goes in that order (M15).
+    // Names and keys (M15, 待確認問題 7).
+    search_ = new QLineEdit(this);
+    search_->setObjectName(QStringLiteral("shortcutSearch"));
+    search_->setPlaceholderText(tr("Search actions or keys"));
+    search_->setClearButtonEnabled(true);
+    search_->installEventFilter(this);
+    connect(search_, &QLineEdit::textChanged, this, [this] { Filter(nullptr); });
+
     tree_ = new QTreeWidget(this);
     tree_->setObjectName(QStringLiteral("shortcutTree"));
     tree_->setColumnCount(2);
@@ -148,13 +158,13 @@ ShortcutsPage::ShortcutsPage(KeyboardShortcutManager& shortcuts, QWidget* parent
     conflict_->setWordWrap(true);
     replace_ = new QPushButton(tr("Rep&lace"), this);
     replace_->setObjectName(QStringLiteral("shortcutReplace"));
-    auto* reset_all = new QPushButton(tr("Reset &All"), this);
-    reset_all->setObjectName(QStringLiteral("shortcutResetAll"));
     // M15 (待確認問題 5、6).
     auto* import_button = new QPushButton(tr("&Import…"), this);
     import_button->setObjectName(QStringLiteral("shortcutImport"));
     auto* export_button = new QPushButton(tr("&Export…"), this);
     export_button->setObjectName(QStringLiteral("shortcutExport"));
+    auto* reset_all = new QPushButton(tr("Reset &All"), this);
+    reset_all->setObjectName(QStringLiteral("shortcutResetAll"));
 
     auto* edit_row = new QHBoxLayout;
     edit_row->addWidget(edit_, 1);
@@ -168,13 +178,6 @@ ShortcutsPage::ShortcutsPage(KeyboardShortcutManager& shortcuts, QWidget* parent
     bottom_row->addWidget(export_button);
     bottom_row->addStretch();
     bottom_row->addWidget(reset_all);
-    // Names and keys (M15, 待確認問題 7).
-    search_ = new QLineEdit(this);
-    search_->setObjectName(QStringLiteral("shortcutSearch"));
-    search_->setPlaceholderText(tr("Search actions or keys"));
-    search_->setClearButtonEnabled(true);
-    search_->installEventFilter(this);
-    connect(search_, &QLineEdit::textChanged, this, [this] { Filter(nullptr); });
 
     auto* layout = new QVBoxLayout(this);
     layout->addWidget(search_);
