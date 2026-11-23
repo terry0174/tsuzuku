@@ -148,6 +148,7 @@ private slots:
     void drag_scrollsWithTheMouseAndStopsWhenLetGo();
     void cursor_columnFits_noHand();
     void pageFailed_errorPlaceholderOverItsBlock();
+    void doubleClick_left_asksForFullScreen();
     void pageFailed_wideColumn_detailsUnderTheTitleInTheMiddle();
     void pageFailed_aBlockFittingItsErrorThatMovesWithIt();
     void pageFailed_locationLeftAndBack_reportedAgain();
@@ -939,6 +940,20 @@ void TestReadingPanel::pageFailed_wideColumn_detailsUnderTheTitleInTheMiddle()
     QVERIFY2(std::abs(area.center().x() - view->rect().center().x()) <= 1,
              qPrintable(QStringLiteral("%1 of %2").arg(area.center().x()).arg(view->width())));
     QVERIFY(area.width() < view->width() / 2);
+}
+
+void TestReadingPanel::doubleClick_left_asksForFullScreen()
+{
+    // M16 (4.2-6): as the preview mode does with clicks not turning pages.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 400));
+    QVERIFY(panel);
+    QVERIFY(ShowAndSettle(*panel, 0));
+    QSignalSpy full_screen(panel.get(), &ReadingPanel::FullScreenRequested);
+    QTest::mouseDClick(panel->viewport(), Qt::LeftButton, {}, QPoint(50, 200));
+    QCOMPARE(full_screen.count(), 1);
+    QTest::mouseDClick(panel->viewport(), Qt::RightButton, {}, QPoint(50, 200));
+    QCOMPARE(full_screen.count(), 1);
 }
 
 void TestReadingPanel::pageFailed_errorPlaceholderOverItsBlock()

@@ -15,6 +15,7 @@
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QFocusEvent>
+#include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QHash>
 #include <QKeyEvent>
@@ -80,6 +81,8 @@ constexpr QSize kDefaultSize(1200, 800);
 // How long after a change of the settings they are saved: changes in a row,
 // such as Ctrl+wheel, are saved once.
 constexpr int kSaveDelayMs = 500;
+// The pointer still over the page in full screen this long: hidden (M16).
+constexpr int kCursorHideMs = 2000;
 
 // The toolbar icons are never smaller than this, and grow in these steps, in
 // logical pixels.
@@ -305,6 +308,9 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     save_timer_.setSingleShot(true);
     save_timer_.setInterval(kSaveDelayMs);
     connect(&save_timer_, &QTimer::timeout, this, &MainWindow::SaveSettings);
+    cursor_timer_.setSingleShot(true);
+    cursor_timer_.setInterval(kCursorHideMs);
+    connect(&cursor_timer_, &QTimer::timeout, this, &MainWindow::HideCursorIfIdle);
     connect(thumbnails_, &ThumbnailPanel::ItemActivated, this, &MainWindow::OnItemActivated);
     connect(thumbnails_, &ThumbnailPanel::ThumbnailFailed, this,
             [this](const LoadError& error) { errors_.Report(error); });
@@ -382,6 +388,7 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
             LeaveViewer();
         }
     });
+    connect(reading_, &ReadingPanel::FullScreenRequested, this, &MainWindow::ToggleFullScreen);
     connect(reading_, &ReadingPanel::ControlBarsToggleRequested, this,
             &MainWindow::ToggleControlBars);
     connect(reading_, &ReadingPanel::GoToPageRequested, this, &MainWindow::StartGoingToPage);
@@ -436,6 +443,9 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
 
 MainWindow::~MainWindow()
 {
+    if (cursor_hidden_) {
+        QGuiApplication::restoreOverrideCursor();  // not left blank for the application
+    }
     // Its keys end first, while the window is whole: hidden, it would cancel
     // them and tell this window, which is gone by then.
     page_slider_->CancelKeyboard();
@@ -582,6 +592,11 @@ void MainWindow::changeEvent(QEvent* event)
     }
     if (event->type() == QEvent::WindowStateChange && full_screen_ != nullptr) {
         full_screen_->setChecked(isFullScreen());
+    }
+    // In or out of full screen, another window in front: the pointer shown,
+    // and hidden again only in full screen (M16).
+    if (event->type() == QEvent::WindowStateChange || event->type() == QEvent::ActivationChange) {
+        WakeCursor();
     }
     if (event->type() == QEvent::WindowStateChange && page_slider_bar_ != nullptr) {
         // Auto-hidden in full screen, whatever the settings: as they come.
@@ -766,6 +781,23 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event)
             if (reason != Qt::ActiveWindowFocusReason && reason != Qt::PopupFocusReason &&
                 reason != Qt::MenuBarFocusReason) {
                 RestoreLocationField();
+            }
+        }
+    }
+    // The pointer used over this window: shown, and hidden again after a
+    // while in full screen (M16). A move to where it was is none (one sent
+    // as widgets change under it).
+    if (event->type() == QEvent::MouseMove || event->type() == QEvent::MouseButtonPress ||
+        event->type() == QEvent::Wheel) {
+        const auto* widget = qobject_cast<QWidget*>(watched);
+        if (widget != nullptr && widget->window() == this) {
+            if (event->type() != QEvent::MouseMove) {
+                WakeCursor();
+            } else if (const QPoint at =
+                           static_cast<QMouseEvent*>(event)->globalPosition().toPoint();
+                       at != cursor_position_) {
+                cursor_position_ = at;
+                WakeCursor();
             }
         }
     }
@@ -1773,6 +1805,7 @@ void MainWindow::EndZoomInput(bool apply)
 void MainWindow::UpdateModeWidgets()
 {
     UpdateImageInfo();  // the page, or the current item
+    WakeCursor();       // the pointer hidden over the pages only (M16)
     const bool preview = IsPreviewMode();
     const bool reading = IsReadingMode();
     const bool pages = preview || reading;
@@ -2227,6 +2260,31 @@ void MainWindow::LeaveViewer()
     if (opening && !IsLoading()) {
         emit LoadingFinished();
     }
+}
+
+void MainWindow::WakeCursor()
+{
+    if (cursor_hidden_) {
+        cursor_hidden_ = false;
+        QGuiApplication::restoreOverrideCursor();
+    }
+    if (isFullScreen() && IsViewerMode()) {
+        cursor_timer_.start();
+    } else {
+        cursor_timer_.stop();
+    }
+}
+
+void MainWindow::HideCursorIfIdle()
+{
+    if (cursor_hidden_ || !isFullScreen() || !IsViewerMode() || !isActiveWindow() ||
+        QApplication::activePopupWidget() != nullptr ||
+        QApplication::activeModalWidget() != nullptr || top_bar_.floating || bottom_bar_.floating ||
+        QGuiApplication::mouseButtons() != Qt::NoButton) {
+        return;
+    }
+    cursor_hidden_ = true;
+    QGuiApplication::setOverrideCursor(Qt::BlankCursor);
 }
 
 void MainWindow::ToggleFullScreen()

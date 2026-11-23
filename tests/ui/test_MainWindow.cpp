@@ -6,12 +6,14 @@
 #include <QAction>
 #include <QApplication>
 #include <QComboBox>
+#include <QCursor>
 #include <QDialog>
 #include <QDir>
 #include <QDropEvent>
 #include <QFile>
 #include <QFileInfo>
 #include <QFontMetrics>
+#include <QGuiApplication>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -250,6 +252,9 @@ private slots:
     void animation_controls_autoplayLoopPlayAndSpeedInTheToolBar();
     void fullScreen_toggled_comesBackToTheWindowAsItWas();
     void fullScreen_escapeInThePreviewMode_leavesFullScreenFirst();
+    void fullScreen_mouseStill_pointerHidesAfterAWhile();
+    void hideCursorIfIdle_whereThePointerIsUsed_itStays();
+    void readingMode_doubleClick_togglesFullScreen();
     void fullScreen_escapeInTheThumbnailMode_leavesIt();
     void fullScreen_doubleClickWithoutClickToTurn_togglesIt();
     void fullScreen_closed_savesTheWindowAsItWasBefore();
@@ -3264,6 +3269,101 @@ void TestMainWindow::fullScreen_escapeInThePreviewMode_leavesFullScreenFirst()
     QVERIFY(window.IsPreviewMode());
     QTest::keyClick(Preview(window), Qt::Key_Escape);  // then back to the thumbnails
     QVERIFY(!window.IsPreviewMode());
+}
+
+void TestMainWindow::fullScreen_mouseStill_pointerHidesAfterAWhile()
+{
+    // M16 (4.2-6): in full screen, the preview mode hides the mouse pointer
+    // once it has stood still 2 seconds over the page; moving it shows it,
+    // and so does leaving full screen.
+    const auto hidden = [] {
+        return QGuiApplication::overrideCursor() != nullptr &&
+               QGuiApplication::overrideCursor()->shape() == Qt::BlankCursor;
+    };
+    MainWindow window(*settings_, paths_);
+    EnterPreviewAt(window, 2);
+    window.activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(&window));
+    Action(window, "action_global_toggle_fullscreen")->trigger();
+    QTRY_VERIFY(window.isFullScreen());
+    QWidget* view = Preview(window)->viewport();
+    QTest::mouseMove(view, view->rect().center());
+    QTRY_VERIFY_WITH_TIMEOUT(hidden(), 5000);
+    QTest::mouseMove(view, view->rect().center() + QPoint(20, 20));
+    QVERIFY(!hidden());
+    QTRY_VERIFY_WITH_TIMEOUT(hidden(), 5000);
+    Action(window, "action_global_toggle_fullscreen")->trigger();
+    QTRY_VERIFY(!window.isFullScreen());
+    QVERIFY(!hidden());
+}
+
+void TestMainWindow::hideCursorIfIdle_whereThePointerIsUsed_itStays()
+{
+    // When the pointer has stood still: hidden in full screen over the page
+    // (the preview or the reading mode), but not in a window, with a menu
+    // open, the bars shown over the page (the pointer is on them), or in the
+    // thumbnail mode.
+    const auto hidden = [] {
+        return QGuiApplication::overrideCursor() != nullptr &&
+               QGuiApplication::overrideCursor()->shape() == Qt::BlankCursor;
+    };
+    const auto wake = [](QWidget* view) {
+        QTest::mouseMove(view, view->rect().center());
+        QTest::mouseMove(view, view->rect().center() + QPoint(10, 10));
+    };
+    MainWindow window(*settings_, paths_);
+    EnterPreviewAt(window, 2);
+    window.activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(&window));
+    QWidget* view = Preview(window)->viewport();
+    window.HideCursorIfIdle();
+    QVERIFY(!hidden());  // in a window
+    Action(window, "action_global_toggle_fullscreen")->trigger();
+    QTRY_VERIFY(window.isFullScreen());
+    window.HideCursorIfIdle();
+    QVERIFY(hidden());
+    wake(view);
+    QVERIFY(!hidden());
+
+    QMenu menu;
+    menu.addAction(QStringLiteral("An item"));
+    menu.popup(window.mapToGlobal(QPoint(10, 10)));
+    QTRY_VERIFY(QApplication::activePopupWidget() == &menu);
+    window.HideCursorIfIdle();
+    QVERIFY(!hidden());
+    menu.close();
+    QTRY_VERIFY(QApplication::activePopupWidget() == nullptr);
+
+    QTest::keyClick(Preview(window), Qt::Key_Tab);  // the bars over the page
+    QVERIFY(IsTopBarShown(window));
+    window.HideCursorIfIdle();
+    QVERIFY(!hidden());
+    QTest::keyClick(Preview(window), Qt::Key_Tab);
+
+    Action(window, "action_global_toggle_reading_mode")->trigger();
+    QTRY_VERIFY(window.IsReadingMode());
+    window.HideCursorIfIdle();
+    QVERIFY(hidden());
+    Action(window, "action_global_toggle_thumbnail_mode")->trigger();
+    QTRY_VERIFY(!window.IsPreviewMode() && !window.IsReadingMode());
+    QVERIFY(!hidden());  // shown again on leaving
+    window.HideCursorIfIdle();
+    QVERIFY(!hidden());
+}
+
+void TestMainWindow::readingMode_doubleClick_togglesFullScreen()
+{
+    // M16 (4.2-6): as in the preview mode with clicks not turning pages
+    // (the reading mode has none).
+    MainWindow window(*settings_, paths_);
+    EnterPreviewAt(window, 2);
+    Action(window, "action_global_toggle_reading_mode")->trigger();
+    QTRY_VERIFY(window.IsReadingMode());
+    QWidget* view = Reading(window)->viewport();
+    QTest::mouseDClick(view, Qt::LeftButton, {}, view->rect().center());
+    QTRY_VERIFY(window.isFullScreen());
+    QTest::mouseDClick(view, Qt::LeftButton, {}, view->rect().center());
+    QTRY_VERIFY(!window.isFullScreen());
 }
 
 void TestMainWindow::fullScreen_escapeInTheThumbnailMode_leavesIt()

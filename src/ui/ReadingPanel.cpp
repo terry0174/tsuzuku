@@ -755,6 +755,16 @@ void ReadingPanel::mouseReleaseEvent(QMouseEvent* event)
     event->accept();
 }
 
+void ReadingPanel::mouseDoubleClickEvent(QMouseEvent* event)
+{
+    if (event->button() != Qt::LeftButton) {
+        QAbstractScrollArea::mouseDoubleClickEvent(event);
+        return;
+    }
+    event->accept();
+    emit FullScreenRequested();
+}
+
 void ReadingPanel::wheelEvent(QWheelEvent* event)
 {
     event->accept();

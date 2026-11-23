@@ -230,6 +230,9 @@ signals:
     void InterpolationCycleRequested();
     void ZoomInputRequested();
     void ControlBarsToggleRequested();
+    // A double-click: in or out of full screen, as in the preview mode (M16;
+    // the reading mode turns no pages with clicks).
+    void FullScreenRequested();
     // The page at the middle of the view changed, or the pages did.
     void CurrentPageChanged();
     // The view moved, or the column changed.
@@ -264,6 +267,7 @@ protected:
     void mousePressEvent(QMouseEvent* event) override;
     void mouseMoveEvent(QMouseEvent* event) override;
     void mouseReleaseEvent(QMouseEvent* event) override;
+    void mouseDoubleClickEvent(QMouseEvent* event) override;
     // A step scrolls the system's lines (QApplication::wheelScrollLines()),
     // a line as in the web browsers on Windows: 100 logical pixels for 3; no
     // more than a screen. A touchpad's pixels at once. With Ctrl, the column

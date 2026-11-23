@@ -100,6 +100,13 @@ public:
     // Whether the reading mode is shown (docs/milestones/M14-reading-mode.md).
     bool IsReadingMode() const;
 
+    // In full screen, the preview and the reading modes hide the mouse
+    // pointer once it has stood still over the page a while (M16, 4.2-6):
+    // the timer's. Hides it now, unless the pointer may be in use: a menu or
+    // a dialog open, the bars shown over the page (it is on them), a button
+    // held. A move, a press or the wheel shows it again.
+    void HideCursorIfIdle();
+
     // At startup without a path: the location of the last session. When it
     // is gone or cannot be read (an external drive that is not connected),
     // the prompt to open something is shown instead of an error.
@@ -276,6 +283,9 @@ private:
     // Full screen (docs/milestones/M7-preview-mode.md, 全螢幕), or back to
     // the window as it was, maximized or not.
     void ToggleFullScreen();
+    // The pointer moved, pressed or turned the wheel: shown, and hidden
+    // again after a while in full screen over the page (HideCursorIfIdle()).
+    void WakeCursor();
 
     // The control bars of the preview mode (docs/milestones/
     // M7-preview-mode.md, 控制列的隱藏): the top one, the menu bar and the
@@ -545,6 +555,9 @@ private:
     ErrorListDialog* error_list_ = nullptr;  // counts while hidden
     QToolButton* error_count_ = nullptr;     // in the status bar
     QTimer save_timer_;
+    QTimer cursor_timer_;         // the pointer still: HideCursorIfIdle() (M16)
+    bool cursor_hidden_ = false;  // the blank pointer set over the application
+    QPoint cursor_position_;      // where it was last: a move that is none wakes nothing
 };
 
 }  // namespace tsuzuku
