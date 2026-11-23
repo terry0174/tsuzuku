@@ -184,7 +184,7 @@ private:
     // given): in the preview mode, or in the reading mode as the settings
     // say (viewer.open_image_mode, M14-08).
     void EnterImage(const VfsPath& path);
-    // Key 1: from the thumbnails, GetImageToEnter(); from the reading mode,
+    // Key 2 (M14-09): from the thumbnails, GetImageToEnter(); from the reading mode,
     // the page at the middle of its view.
     void SwitchToPreview();
     // Key 3: from the thumbnails, GetImageToEnter(); from the preview mode,
