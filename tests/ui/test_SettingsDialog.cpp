@@ -9,10 +9,14 @@
 #include <QLineEdit>
 #include <QPushButton>
 #include <QScopeGuard>
+#include <QScreen>
+#include <QScrollArea>
+#include <QScrollBar>
 #include <QSet>
 #include <QSignalSpy>
 #include <QSlider>
 #include <QSpinBox>
+#include <QStyle>
 #include <QTabBar>
 #include <QTabWidget>
 #include <QTemporaryDir>
@@ -72,6 +76,8 @@ private slots:
     void fontSize_note_saysItAppliesWhenClosed();
     void construct_withShortcuts_hasTheShortcutsTabBeforeAdvanced();
     void construct_tabs_areAllInView();
+    void dialog_largeFont_withinTheScreenAndThePageScrolls();
+    void dialog_roomOnTheScreen_noPageScrolls();
     void shortcuts_list_hasTheActionsThatWorkNow();
     void shortcuts_readingMode_listedWithItsKeys();
     void reading_tab_hasTheReadingSettingsAndAppliesThem();
@@ -182,6 +188,61 @@ void TestSettingsDialog::construct_tabs_areAllInView()
     const QTabBar* bar = Find<QTabWidget>(dialog, "settingsTabs")->tabBar();
     for (int i = 0; i < bar->count(); ++i) {
         QVERIFY2(bar->rect().contains(bar->tabRect(i)), qPrintable(bar->tabText(i)));
+    }
+}
+
+void TestSettingsDialog::dialog_largeFont_withinTheScreenAndThePageScrolls()
+{
+    // M15 (待處理清單 M12-R4): as tall as the tallest page, but within the
+    // screen; a page taller than that scrolls to its last setting, with its
+    // "Restore Defaults" in view all the while.
+    ApplyFontSize(32);
+    const auto restore = qScopeGuard([] { ApplyFontSize(0); });
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+    ShowOnTab(dialog, QStringLiteral("A&dvanced"));
+    const QRect available = dialog.screen()->availableGeometry();
+    QVERIFY2(dialog.frameGeometry().height() <= available.height(),
+             qPrintable(QStringLiteral("%1 > %2")
+                            .arg(dialog.frameGeometry().height())
+                            .arg(available.height())));
+    QWidget* page = TabPage(dialog, QStringLiteral("A&dvanced"));
+    auto* scroll = page->findChild<QScrollArea*>();
+    QVERIFY(scroll != nullptr);
+    QScrollBar* bar = scroll->verticalScrollBar();
+    QTRY_VERIFY(bar->maximum() > 0);
+    bar->setValue(bar->maximum());
+    const QWidget* last = Find<QCheckBox>(dialog, "debugOverlayCheck");
+    const QRect shown = scroll->viewport()->rect();
+    QVERIFY(shown.contains(QRect(last->mapTo(scroll->viewport(), QPoint(0, 0)), last->size())));
+    const QPushButton* restore_button = Find<QPushButton>(dialog, "advancedDefaults");
+    QVERIFY(!scroll->isAncestorOf(restore_button));
+    QVERIFY(restore_button->isVisible());
+}
+
+void TestSettingsDialog::dialog_roomOnTheScreen_noPageScrolls()
+{
+    // With room on the screen, the dialog is as tall as its tallest page: no
+    // page scrolls, its notes wrapped at the width it has. A tiny font, so
+    // that the screen of the tests has the room: its fonts are large boxes,
+    // and what is tested is the fitting, not the text.
+    ApplyFontSize(4);
+    const auto restore = qScopeGuard([] { ApplyFontSize(0); });
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+    ShowOnTab(dialog, QStringLiteral("&General"));
+    // Not as tall as the screen allows (its height less a title bar).
+    QVERIFY(dialog.height() +
+                dialog.style()->pixelMetric(QStyle::PM_TitleBarHeight, nullptr, &dialog) <
+            dialog.screen()->availableGeometry().height());
+    QTabWidget* tabs = Find<QTabWidget>(dialog, "settingsTabs");
+    for (int i = 0; i < tabs->count(); ++i) {
+        tabs->setCurrentIndex(i);
+        const auto* scroll = tabs->widget(i)->findChild<QScrollArea*>();
+        if (scroll == nullptr) {
+            continue;  // the shortcuts' list scrolls itself
+        }
+        QTRY_COMPARE(scroll->viewport()->width(),
+                     tabs->widget(0)->findChild<QScrollArea*>()->viewport()->width());
+        QVERIFY2(scroll->verticalScrollBar()->maximum() == 0, qPrintable(tabs->tabText(i)));
     }
 }
 

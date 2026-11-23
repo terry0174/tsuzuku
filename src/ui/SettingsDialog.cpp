@@ -15,14 +15,19 @@
 #include <QPushButton>
 #include <QRect>
 #include <QRegularExpression>
+#include <QScreen>
+#include <QScrollArea>
+#include <QShowEvent>
 #include <QSlider>
 #include <QSpinBox>
+#include <QStyle>
 #include <QTabWidget>
 #include <QThread>
 #include <QVBoxLayout>
 
 #include <algorithm>
 #include <functional>
+#include <limits>
 #include <span>
 #include <utility>
 
@@ -170,14 +175,44 @@ QLabel* Note(const QString& text, QWidget* parent)
     return note;
 }
 
+// The scroll area of a page: its size hint is the whole page's, not bounded
+// to a few lines as QScrollArea's is, so that the dialog is as tall as its
+// tallest page when the screen has the room (M15).
+class PageScrollArea : public QScrollArea {
+public:
+    explicit PageScrollArea(QWidget* parent) : QScrollArea(parent) {}
+
+    QSize sizeHint() const override
+    {
+        const int frame = 2 * frameWidth();
+        return (widget() != nullptr ? widget()->sizeHint() : QSize()) + QSize(frame, frame);
+    }
+};
+
+// A page of settings: its form scrolls when the dialog cannot be as tall as
+// the page (the screen bounds it), with "Restore Defaults" below it, in view
+// all the while (M15, 待處理清單 M12-R4).
 QWidget* Page(QFormLayout** form, QWidget* parent)
 {
     auto* page = new QWidget(parent);
-    auto* layout = new QVBoxLayout(page);
+    auto* content = new QWidget;
+    content->setObjectName(QStringLiteral("settingsPageContent"));
+    auto* content_layout = new QVBoxLayout(content);
+    content_layout->setContentsMargins(0, 0, 0, 0);
     *form = new QFormLayout;
     (*form)->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
-    layout->addLayout(*form);
-    layout->addStretch(1);
+    content_layout->addLayout(*form);
+    content_layout->addStretch(1);
+    auto* scroll = new PageScrollArea(page);
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setWidgetResizable(true);
+    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    scroll->setWidget(content);
+    // The tab's background, as before (setWidget() fills the content's).
+    scroll->viewport()->setAutoFillBackground(false);
+    content->setAutoFillBackground(false);
+    auto* layout = new QVBoxLayout(page);
+    layout->addWidget(scroll, 1);
     return page;
 }
 
@@ -1150,6 +1185,57 @@ QWidget* SettingsDialog::CreateAdvancedPage()
                 overlay->setChecked(defaults.GetShowDebugOverlay());
             });
     return page;
+}
+
+void SettingsDialog::showEvent(QShowEvent* event)
+{
+    if (!event->spontaneous() && !fitted_) {
+        fitted_ = true;
+        FitTheTallestPage();
+    }
+    QDialog::showEvent(event);  // placed on the screen as it is now
+}
+
+void SettingsDialog::FitTheTallestPage()
+{
+    // Shown, the pages have the width they will have and the fonts of the
+    // theme (its style sheet comes with the showing): the notes wrap as they
+    // will be seen. Only the page in view is laid out; the others are as
+    // wide and as tall.
+    const QWidget* current = tabs_->currentWidget();
+    int extra = std::numeric_limits<int>::min();
+    for (int i = 0; i < tabs_->count(); ++i) {
+        const QWidget* page = tabs_->widget(i);
+        const auto* scroll = page->findChild<QScrollArea*>(QString(), Qt::FindDirectChildrenOnly);
+        if (scroll == nullptr) {
+            continue;  // the shortcuts: their list scrolls itself
+        }
+        const QMargins margins = page->layout()->contentsMargins();
+        const int width = current->width() - margins.left() - margins.right();
+        int below = 0;  // "Restore Defaults"
+        for (int item = 1; item < page->layout()->count(); ++item) {
+            below += page->layout()->spacing() + page->layout()->itemAt(item)->sizeHint().height();
+        }
+        const int room = current->height() - margins.top() - margins.bottom() - below;
+        // Measured afresh: a page never shown keeps the size hint its layout
+        // worked out before the settings were in it.
+        const QWidget* content = scroll->widget();
+        content->layout()->invalidate();
+        const int needed = content->hasHeightForWidth() ? content->heightForWidth(width)
+                                                        : content->sizeHint().height();
+        extra = std::max(extra, needed - room);
+    }
+    if (extra == std::numeric_limits<int>::min()) {
+        return;
+    }
+    // Within the screen, its frame too: the main window's, or a title bar.
+    int frame = style()->pixelMetric(QStyle::PM_TitleBarHeight, nullptr, this);
+    if (const QWidget* window = parentWidget() != nullptr ? parentWidget()->window() : nullptr;
+        window != nullptr && window->isVisible()) {
+        frame = std::max(frame, window->frameGeometry().height() - window->height());
+    }
+    const int most = screen()->availableGeometry().height() - frame;
+    resize(width(), std::max(std::min(height() + extra, most), minimumSizeHint().height()));
 }
 
 void SettingsDialog::changeEvent(QEvent* event)

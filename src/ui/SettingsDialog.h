@@ -39,8 +39,13 @@ signals:
 
 protected:
     void changeEvent(QEvent* event) override;
+    void showEvent(QShowEvent* event) override;
 
 private:
+    // First shown: as tall as the tallest page needs, its notes wrapped at
+    // the width they have, but within the screen; a page that does not fit
+    // scrolls (M15, 待處理清單 M12-R4).
+    void FitTheTallestPage();
     QWidget* CreateGeneralPage();
     QWidget* CreateThumbnailsPage();
     QWidget* CreatePreviewPage();
@@ -62,6 +67,7 @@ private:
     // Give the values of the sliders of each page the same width, again
     // when the dialog's font changes.
     QList<std::function<void()>> align_values_;
+    bool fitted_ = false;  // FitTheTallestPage() done
 };
 
 }  // namespace tsuzuku
