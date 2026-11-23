@@ -92,6 +92,7 @@ private slots:
     void writeCrashDump_default_isOnAndWhatIsSetIsKept();
     void setters_thenSaveAndLoad_keepTheValues();
     void setters_valuesOutOfRange_areClamped();
+    void getText_valuesAsTheFileHasThem();
 
 private:
     QString SettingsPath() const { return dir_->filePath(QStringLiteral("settings.json")); }
@@ -1478,6 +1479,35 @@ void TestSettings::setters_valuesOutOfRange_areClamped()
     QCOMPARE(settings.GetMaxLogFiles(), 1);
     settings.SetMaxLogFiles(500);
     QCOMPARE(settings.GetMaxLogFiles(), 100);
+}
+
+void TestSettings::getText_valuesAsTheFileHasThem()
+{
+    // For the log of a change (M15, 待處理清單 M11-R1): in the file's words,
+    // not the interface's.
+    Settings settings(SettingsPath());
+    settings.Load();
+    settings.SetTheme(ThemePreference::Light);
+    QCOMPARE(settings.GetText(QStringLiteral("ui.theme")), QStringLiteral("light"));
+    settings.SetPreviewDisplayMode(DisplayMode::FitWidth);
+    QCOMPARE(settings.GetText(QStringLiteral("viewer.preview_mode.display_mode")),
+             QStringLiteral("fit_width"));
+    settings.SetPreviewWheelZooms(true);
+    QCOMPARE(settings.GetText(QStringLiteral("mouse.preview_wheel")), QStringLiteral("zoom"));
+    settings.SetPreviewAnimationSpeed(1.25);
+    QCOMPARE(settings.GetText(QStringLiteral("viewer.preview_mode.animation_speed")),
+             QStringLiteral("1.25"));
+    settings.SetMaxLogFiles(20);
+    QCOMPARE(settings.GetText(QStringLiteral("diagnostics.max_log_files")), QStringLiteral("20"));
+    settings.SetShowDebugOverlay(true);
+    QCOMPARE(settings.GetText(QStringLiteral("diagnostics.show_debug_overlay")),
+             QStringLiteral("true"));
+    settings.SetKeyboardShortcuts(
+        QJsonObject{{QStringLiteral("global"),
+                     QJsonObject{{QStringLiteral("quit"), QStringLiteral("Ctrl+W")}}}});
+    QCOMPARE(settings.GetText(QStringLiteral("keyboard_shortcuts")),
+             QStringLiteral("{\"global\":{\"quit\":\"Ctrl+W\"}}"));
+    QVERIFY(settings.GetText(QStringLiteral("no.such.setting")).isEmpty());
 }
 
 }  // namespace tsuzuku

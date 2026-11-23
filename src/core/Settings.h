@@ -308,6 +308,11 @@ public:
     QJsonObject GetKeyboardShortcuts() const;
     void SetKeyboardShortcuts(const QJsonObject& shortcuts);
 
+    // The value of a setting (its path, e.g. "ui.theme") as settings.json
+    // has it, as text: the log of a change says what the file says, not the
+    // words of the interface (M15, 待處理清單 M11-R1). Empty for none.
+    QString GetText(const QString& key) const;
+
 private:
     QString file_path_;
     QJsonObject root_;

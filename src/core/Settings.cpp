@@ -11,6 +11,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonParseError>
 #include <QJsonValue>
@@ -1248,6 +1249,26 @@ void Settings::SetExternalProgram(const QString& program)
 QJsonObject Settings::GetKeyboardShortcuts() const
 {
     return ValidValue(root_, kKeyboardShortcuts).toObject();
+}
+
+QString Settings::GetText(const QString& key) const
+{
+    const QJsonValue value = ValueAt(root_, key);
+    switch (value.type()) {
+        case QJsonValue::String:
+            return value.toString();
+        case QJsonValue::Bool:
+            return value.toBool() ? QStringLiteral("true") : QStringLiteral("false");
+        case QJsonValue::Double:
+            return QString::number(value.toDouble());
+        case QJsonValue::Object:
+            return QString::fromUtf8(
+                QJsonDocument(value.toObject()).toJson(QJsonDocument::Compact));
+        case QJsonValue::Array:
+            return QString::fromUtf8(QJsonDocument(value.toArray()).toJson(QJsonDocument::Compact));
+        default:
+            return {};
+    }
 }
 
 void Settings::SetKeyboardShortcuts(const QJsonObject& shortcuts)
