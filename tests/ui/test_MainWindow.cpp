@@ -339,6 +339,7 @@ private slots:
     void readingMode_goToPage_keysMoveTheSliderUntilEnter();
     void readingMode_fileActions_onThePageAtTheMiddle();
     void readingMode_imageRestored_goesToIt();
+    void readingMode_pageDeletedOrPutBack_statusBarCountFollows();
 #ifdef Q_OS_WIN
     void crashHandler_replacedAsTheWindowGetsTheFocus_isPutBack();
 #endif
@@ -5668,6 +5669,36 @@ void TestMainWindow::readingMode_imageRestored_goesToIt()
     QTRY_COMPARE(Reading(window)->GetCurrentPage(), 2);
     QVERIFY(window.IsReadingMode());
     QVERIFY(Preview(window)->GetPagePath().host.isEmpty());
+}
+
+void TestMainWindow::readingMode_pageDeletedOrPutBack_statusBarCountFollows()
+{
+    // A page deleted (the next one in its place) or put back (at its place
+    // again): the current page keeps its number, and the count of the status
+    // bar follows the listing (M14-05).
+    const QString album = Data(QStringLiteral("條漫"));
+    CreateImages(album,
+                 {QStringLiteral("001.png"), QStringLiteral("002.png"), QStringLiteral("003.png")});
+    const QString aside = Data(QStringLiteral("暫放"));
+    QVERIFY(QDir().mkpath(aside));
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterReadingIn(window, album, 1);
+    QCOMPARE(PageNumber(window)->text(), QStringLiteral("Page 2 of 3"));
+    QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
+
+    QVERIFY(QFile::rename(album + QStringLiteral("/002.png"), aside + QStringLiteral("/002.png")));
+    window.GetNavigator().Refresh();
+    QVERIFY(ready.wait());
+    QCOMPARE(Reading(window)->GetCurrentPath().GetName(), QStringLiteral("003.png"));
+    QCOMPARE(PageNumber(window)->text(), QStringLiteral("Page 2 of 2"));
+
+    QVERIFY(QFile::rename(aside + QStringLiteral("/002.png"), album + QStringLiteral("/002.png")));
+    emit window.GetFileActions().ImageRestored(VfsPath{album + QStringLiteral("/002.png"), {}});
+    window.GetNavigator().Refresh();
+    QVERIFY(ready.wait());
+    QCOMPARE(Reading(window)->GetCurrentPath().GetName(), QStringLiteral("002.png"));
+    QCOMPARE(PageNumber(window)->text(), QStringLiteral("Page 2 of 3"));
 }
 
 }  // namespace tsuzuku

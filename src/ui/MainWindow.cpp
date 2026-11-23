@@ -1942,7 +1942,13 @@ void MainWindow::OnItemsReady()
         }
     }
     UpdateItemCounts();
-    UpdateErrorList();      // the names that cannot be decoded, why it cannot be listed
+    UpdateErrorList();  // the names that cannot be decoded, why it cannot be listed
+    if (IsViewerMode()) {
+        // The count of the pages, also when the current page keeps its number
+        // (a page deleted or put back at its place, M14-05). The panels were
+        // listed first: they took the signal before the window.
+        UpdatePreviewStatus();
+    }
     FinishOpeningViewer();  // the page may have been shown before its folder was listed
     if (history_jump_) {
         ShowHistoryPage(*std::exchange(history_jump_, std::nullopt));
