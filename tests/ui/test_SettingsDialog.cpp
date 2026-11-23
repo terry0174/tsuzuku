@@ -105,6 +105,7 @@ private slots:
     void dialog_largeFont_withinTheScreenAndThePageScrolls();
     void dialog_roomOnTheScreen_noPageScrolls();
     void dialog_notesWrapBesideAScrollBar_noPageScrolls();
+    void pages_tabFromTheTabs_goesToTheFirstSetting();
     void groups_eachTab_theSettingsOfTable1InOrder();
     void checkBoxes_eachInARowWithALabel();
     void dependents_indentedUnderWhatTheyBelongTo();
@@ -389,6 +390,18 @@ void TestSettingsDialog::dialog_notesWrapBesideAScrollBar_noPageScrolls()
         QTRY_VERIFY2(scroll->viewport()->width() == page_width, qPrintable(tabs->tabText(i)));
         QVERIFY2(scroll->verticalScrollBar()->maximum() == 0, qPrintable(tabs->tabText(i)));
     }
+}
+
+void TestSettingsDialog::pages_tabFromTheTabs_goesToTheFirstSetting()
+{
+    // A page's scroll area (M15) takes no focus: Tab from the tabs goes to
+    // the page's first setting, not to the area, which shows no focus.
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+    ShowOnTab(dialog, QStringLiteral("&General"));
+    QTabBar* bar = Find<QTabWidget>(dialog, "settingsTabs")->tabBar();
+    bar->setFocus();
+    QTest::keyClick(bar, Qt::Key_Tab);
+    QCOMPARE(dialog.focusWidget(), Find<QComboBox>(dialog, "languageCombo"));
 }
 
 void TestSettingsDialog::groups_eachTab_theSettingsOfTable1InOrder()

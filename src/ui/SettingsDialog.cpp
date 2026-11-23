@@ -210,6 +210,10 @@ QWidget* Page(QFormLayout** form, QWidget* parent)
     content_layout->addLayout(*form);
     content_layout->addStretch(1);
     auto* scroll = new PageScrollArea(page);
+    // Tab goes from the tabs to the first setting: the area, without a
+    // frame, would take the focus without showing it. Tab still scrolls the
+    // setting it goes to into view.
+    scroll->setFocusPolicy(Qt::NoFocus);
     scroll->setFrameShape(QFrame::NoFrame);
     scroll->setWidgetResizable(true);
     scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
