@@ -508,7 +508,7 @@ QWidget* SettingsDialog::CreateGeneralPage()
         settings_.SetTheme(static_cast<ThemePreference>(theme->currentData().toInt()));
         Changed("ui.theme");
     });
-    AddRow(form, tr("&Theme:"), theme, theme);
+    AddRow(form, tr("T&heme:"), theme, theme);
 
     // The only number typed: point sizes have no natural steps.
     auto* font = new QSpinBox(page);
@@ -525,7 +525,7 @@ QWidget* SettingsDialog::CreateGeneralPage()
     // The window applies it when the settings close (M6-02).
     QLabel* font_note = Note(tr("Takes effect when the settings are closed."), page);
     font_note->setObjectName(QStringLiteral("fontSizeNote"));
-    AddRow(form, tr("&Font size:"), font, Stack({font, font_note}));
+    AddRow(form, tr("Font si&ze:"), font, Stack({font, font_note}));
 
     // The mode a folder opened shows its first image in (M14-07), and the
     // mode an image opened shows in (M14-08: the Reading tab's check box
@@ -576,7 +576,7 @@ QWidget* SettingsDialog::CreateGeneralPage()
         settings_.SetPreviewInterpolation(chosen);
         Changed("viewer.preview_mode.interpolation");
     });
-    AddRow(form, tr("Interpolatio&n:"), interpolation,
+    AddRow(form, tr("Int&erpolation:"), interpolation,
            Stack({interpolation,
                   Note(tr("Auto: area averaging when shrinking, bicubic when enlarging"), page)}));
 
@@ -641,7 +641,7 @@ QWidget* SettingsDialog::CreateThumbnailsPage()
         page);
     AddRow(form, tr("Thumbnail &size:"), size, size);
 
-    auto* names = new QCheckBox(tr("Show under the &thumbnails"), page);
+    auto* names = new QCheckBox(tr("Sho&w under the thumbnails"), page);
     names->setObjectName(QStringLiteral("showFilenamesCheck"));
     names->setChecked(settings_.GetShowFilenames());
     connect(names, &QCheckBox::toggled, this, [this](bool show) {
@@ -740,7 +740,7 @@ QWidget* SettingsDialog::CreatePreviewPage()
     display_layout->setContentsMargins(0, 0, 0, 0);
     display_layout->addWidget(display, 1);
     display_layout->addWidget(custom_scale);
-    AddRow(form, tr("&Display mode:"), display, display_row);
+    AddRow(form, tr("D&isplay mode:"), display, display_row);
 
     auto* direction = new QComboBox(page);
     direction->setObjectName(QStringLiteral("readingDirectionCombo"));
@@ -753,7 +753,7 @@ QWidget* SettingsDialog::CreatePreviewPage()
             static_cast<ReadingDirection>(direction->currentData().toInt()));
         Changed("viewer.reading_direction");
     });
-    AddRow(form, tr("&Reading direction:"), direction,
+    AddRow(form, tr("Reading dir&ection:"), direction,
            Stack({direction, Note(tr("Where pages wider than the window start, and on which side "
                                      "each spread's first page is"),
                                   page)}));
@@ -762,14 +762,14 @@ QWidget* SettingsDialog::CreatePreviewPage()
     // rules under it, which can be set in the single page too (M13: not
     // greyed out).
     QCheckBox* double_page =
-        check("doublePageCheck", tr("Show &two pages side by side"), settings_.GetDoublePage(),
+        check("doublePageCheck", tr("Show two pages &side by side"), settings_.GetDoublePage(),
               &Settings::SetDoublePage, "viewer.double_page.enabled");
     QCheckBox* first_page_single =
-        check("firstPageSingleCheck", tr("Show the &first page alone (the cover)"),
+        check("firstPageSingleCheck", tr("Show the first page &alone (the cover)"),
               settings_.GetDoublePageFirstPageSingle(), &Settings::SetDoublePageFirstPageSingle,
               "viewer.double_page.first_page_single");
     QCheckBox* wide_page_single =
-        check("widePageSingleCheck", tr("Show wide &pages alone"),
+        check("widePageSingleCheck", tr("Show wide pages a&lone"),
               settings_.GetDoublePageWidePageSingle(), &Settings::SetDoublePageWidePageSingle,
               "viewer.double_page.wide_page_single");
     AddRow(form, tr("Double page:"), double_page,
@@ -843,7 +843,7 @@ QWidget* SettingsDialog::CreateAnimationPage()
 
     AddSection(form, tr("Playback"));
     QCheckBox* autoplay =
-        check("animationAutoplayCheck", tr("Auto&play"), settings_.GetPreviewAnimationAutoplay(),
+        check("animationAutoplayCheck", tr("&Autoplay"), settings_.GetPreviewAnimationAutoplay(),
               &Settings::SetPreviewAnimationAutoplay, "viewer.preview_mode.animation_autoplay");
     QCheckBox* loop =
         check("animationLoopCheck", tr("&Loop"), settings_.GetPreviewAnimationLoop(),
@@ -898,7 +898,7 @@ QWidget* SettingsDialog::CreateAnimationPage()
             static_cast<DoublePageAnimation>(double_page->currentData().toInt()));
         Changed("viewer.preview_mode.animation_double_page");
     });
-    AddRow(form, tr("In the &double page:"), double_page,
+    AddRow(form, tr("&In the double page:"), double_page,
            Stack({double_page,
                   Note(tr("When both pages of a spread are animations. In reading order: each "
                           "plays a round in turn, starting with the first page."),
@@ -981,7 +981,7 @@ QWidget* SettingsDialog::CreateReadingPage()
     mode->addItem(tr("Percent of the window width"), false);
     mode->addItem(tr("Original size"), true);
     mode->setCurrentIndex(settings_.GetReadingOriginalSize() ? 1 : 0);
-    AddRow(form, tr("&Type:"), mode, mode);
+    AddRow(form, tr("T&ype:"), mode, mode);
     QSpinBox* percent = spin("readingWidthPercentSpin", ReadingLayout::kMinWidthPercent,
                              ReadingLayout::kMaxWidthPercent, settings_.GetReadingWidthPercent());
     percent->setSuffix(QStringLiteral("%"));
@@ -1066,7 +1066,7 @@ QWidget* SettingsDialog::CreateReadingPage()
     gap_layout->setContentsMargins(0, 0, 0, 0);
     gap_layout->addWidget(gap);
     gap_layout->addStretch(1);
-    AddRow(form, tr("&Gap between pages:"), gap, gap_row);
+    AddRow(form, tr("G&ap between pages:"), gap, gap_row);
     QCheckBox* smooth =
         check("readingSmoothScrollingCheck", tr("&Smooth scrolling"),
               settings_.GetReadingSmoothScrolling(), &Settings::SetReadingSmoothScrolling,
@@ -1194,7 +1194,7 @@ QWidget* SettingsDialog::CreateAdvancedPage()
             Changed("performance.read_thread_count");
         },
         page);
-    AddRow(form, tr("&Reading threads:"), read,
+    AddRow(form, tr("Reading t&hreads:"), read,
            Stack({read,
                   Note(tr("Files are read in order; on a hard disk, 1 or 2 is faster."), page)}));
     auto* decode = new StepSlider(
@@ -1208,7 +1208,7 @@ QWidget* SettingsDialog::CreateAdvancedPage()
             Changed("performance.thread_count");
         },
         page);
-    AddRow(form, tr("&Decoding threads:"), decode, decode);
+    AddRow(form, tr("Decod&ing threads:"), decode, decode);
     // For every image decoded (thumbnails, pages, copies): here, not on the
     // thumbnails' tab (M9.5-04).
     auto* pixels = new StepSlider(
@@ -1220,7 +1220,7 @@ QWidget* SettingsDialog::CreateAdvancedPage()
             Changed("performance.max_image_megapixels");
         },
         page);
-    AddRow(form, tr("&Pixel limit:"), pixels, pixels);
+    AddRow(form, tr("Pi&xel limit:"), pixels, pixels);
 
     // The caches (docs/milestones/M8-cache-and-timing.md, 圖 2) and the
     // preloading, together (M15: on the thumbnails' and the preview's tabs
@@ -1246,7 +1246,7 @@ QWidget* SettingsDialog::CreateAdvancedPage()
             Changed("cache.memory_limit_mb");
         },
         page);
-    AddRow(form, tr("Pa&ge memory:"), page_memory,
+    AddRow(form, tr("P&age memory:"), page_memory,
            Stack({page_memory,
                   Note(tr("Pages and animation frames kept in the preview and the reading modes."),
                        page)}));
@@ -1264,14 +1264,14 @@ QWidget* SettingsDialog::CreateAdvancedPage()
     // Names in archives that are not UTF-8 (docs/milestones/M9-zip-cbz.md,
     // 檔名的編碼): detected first, the encoding chosen when that cannot tell.
     AddSection(form, tr("Archives"));
-    auto* detect = new QCheckBox(tr("Detect each archive's e&ncoding"), page);
+    auto* detect = new QCheckBox(tr("Detect each archive's enc&oding"), page);
     detect->setObjectName(QStringLiteral("detectEncodingCheck"));
     detect->setChecked(settings_.GetDetectFilenameEncoding());
     connect(detect, &QCheckBox::toggled, this, [this](bool on) {
         settings_.SetDetectFilenameEncoding(on);
         Changed("archive.detect_filename_encoding");
     });
-    AddRow(form, tr("Names in arc&hives:"), detect, detect);
+    AddRow(form, tr("Names in archives:"), detect, detect);
     auto* encoding = new QComboBox(page);
     encoding->setObjectName(QStringLiteral("filenameEncodingCombo"));
     encoding->addItem(tr("Japanese (Shift-JIS)"), int(FilenameDecoder::Encoding::ShiftJis));
@@ -1308,14 +1308,14 @@ QWidget* SettingsDialog::CreateAdvancedPage()
             Changed("diagnostics.max_log_files");
         },
         page);
-    AddRow(form, tr("Log &files kept:"), logs,
+    AddRow(form, tr("Log file&s kept:"), logs,
            Stack({logs, Note(tr("Takes effect the next time Tsuzuku starts."), page)}));
 
     // A minidump when the program crashes (docs/milestones/
     // M10-progress-diagnostics.md, 當機傾印): written on Windows only.
     QCheckBox* dumps = nullptr;
 #ifdef Q_OS_WIN
-    dumps = new QCheckBox(tr("Write a crash d&ump"), page);
+    dumps = new QCheckBox(tr("&Write a crash dump"), page);
     dumps->setObjectName(QStringLiteral("crashDumpCheck"));
     dumps->setChecked(settings_.GetWriteCrashDump());
     connect(dumps, &QCheckBox::toggled, this, [this](bool write) {

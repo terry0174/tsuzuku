@@ -141,12 +141,12 @@ ShortcutsPage::ShortcutsPage(KeyboardShortcutManager& shortcuts, QWidget* parent
     edit_->setMaximumSequenceLength(1);  // one key combination, no chords
     clear_ = new QPushButton(tr("&Clear"), this);
     clear_->setObjectName(QStringLiteral("shortcutClear"));
-    reset_ = new QPushButton(tr("&Reset"), this);
+    reset_ = new QPushButton(tr("Re&set"), this);
     reset_->setObjectName(QStringLiteral("shortcutReset"));
     conflict_ = new QLabel(this);
     conflict_->setObjectName(QStringLiteral("shortcutConflict"));
     conflict_->setWordWrap(true);
-    replace_ = new QPushButton(tr("Re&place"), this);
+    replace_ = new QPushButton(tr("Rep&lace"), this);
     replace_->setObjectName(QStringLiteral("shortcutReplace"));
     auto* reset_all = new QPushButton(tr("Reset &All"), this);
     reset_all->setObjectName(QStringLiteral("shortcutResetAll"));

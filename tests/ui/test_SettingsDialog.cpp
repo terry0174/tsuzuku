@@ -94,6 +94,7 @@ private slots:
     void sliders_eachPage_lineUpAlsoAfterTheFontChanges();
     void advancedSliders_lineUpWithTheFontSizeOfTheTheme();
     void slider_aloneOnItsPage_keepsItsWidthWhileDragged();
+    void mnemonics_eachTab_eachLetterOnce();
     void labels_withAMnemonic_haveABuddy();
     void enterKey_inTheProgramBox_appliesItAndPressesNoButton();
     void restoreDefaults_eachTab_resetsOnlyItsSettings();
@@ -1612,10 +1613,11 @@ void TestSettingsDialog::preview_doublePage_showsAndWritesItsSettingsAfterTheRea
     QCheckBox* double_page = Find<QCheckBox>(dialog, "doublePageCheck");
     QCheckBox* first_page = Find<QCheckBox>(dialog, "firstPageSingleCheck");
     QCheckBox* wide_page = Find<QCheckBox>(dialog, "widePageSingleCheck");
-    QCOMPARE(double_page->text(), QStringLiteral("Show &two pages side by side"));
+    // M15: the letters none of a tab's.
+    QCOMPARE(double_page->text(), QStringLiteral("Show two pages &side by side"));
     QCOMPARE(LabelOf(double_page), QStringLiteral("Double page:"));  // M15
-    QCOMPARE(first_page->text(), QStringLiteral("Show the &first page alone (the cover)"));
-    QCOMPARE(wide_page->text(), QStringLiteral("Show wide &pages alone"));
+    QCOMPARE(first_page->text(), QStringLiteral("Show the first page &alone (the cover)"));
+    QCOMPARE(wide_page->text(), QStringLiteral("Show wide pages a&lone"));
     QVERIFY(!double_page->isChecked());
     QVERIFY(!first_page->isChecked());
     QVERIFY(wide_page->isChecked());
@@ -1671,7 +1673,7 @@ void TestSettingsDialog::animation_doublePage_choosesHowTwoAnimationsSideBySideP
          TabPage(dialog, QStringLiteral("A&nimation"))->findChildren<QLabel*>()) {
         notes << label->text();
     }
-    QVERIFY2(notes.contains(QStringLiteral("In the &double page:")), qPrintable(notes.join(u'\n')));
+    QVERIFY2(notes.contains(QStringLiteral("&In the double page:")), qPrintable(notes.join(u'\n')));
     QVERIFY(notes.contains(QStringLiteral(
         "When both pages of a spread are animations. In reading order: each plays a round in "
         "turn, starting with the first page.")));
@@ -1958,6 +1960,48 @@ void TestSettingsDialog::slider_aloneOnItsPage_keepsItsWidthWhileDragged()
         slider->setSliderPosition(start);  // released where it was: nothing applied
         slider->setSliderDown(false);
     }
+}
+
+void TestSettingsDialog::mnemonics_eachTab_eachLetterOnce()
+{
+    // Alt and a letter switch the tabs (M15, 待確認問題 1): on a page, a
+    // setting with a tab's letter, or another setting's, would take the key
+    // in turns with it. A check box's row has its label without one: the
+    // check box has its own, and the label's would toggle it (實作時的決定
+    // 2).
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+    QTabWidget* tabs = Find<QTabWidget>(dialog, "settingsTabs");
+    QHash<QChar, QString> tab_letters;
+    for (int i = 0; i < tabs->count(); ++i) {
+        tab_letters.insert(MnemonicOf(tabs->tabText(i)), tabs->tabText(i));
+    }
+    QStringList problems;
+    for (int i = 0; i < tabs->count(); ++i) {
+        QHash<QChar, QString> used = tab_letters;
+        for (const QWidget* widget : tabs->widget(i)->findChildren<QWidget*>()) {
+            QString text;
+            if (const auto* label = qobject_cast<const QLabel*>(widget)) {
+                text = label->text();
+                if (MnemonicOf(text).isNull()) {
+                    continue;
+                }
+                if (qobject_cast<const QCheckBox*>(label->buddy()) != nullptr) {
+                    problems << QStringLiteral("a check box's row: %1").arg(text);
+                }
+            } else if (const auto* button = qobject_cast<const QAbstractButton*>(widget)) {
+                text = button->text();
+            }
+            const QChar letter = MnemonicOf(text);
+            if (letter.isNull()) {
+                continue;
+            }
+            if (used.contains(letter)) {
+                problems << QStringLiteral("%1: %2, %3").arg(tabs->tabText(i), text, used[letter]);
+            }
+            used.insert(letter, text);
+        }
+    }
+    QVERIFY2(problems.isEmpty(), qPrintable(problems.join(u'\n')));
 }
 
 void TestSettingsDialog::labels_withAMnemonic_haveABuddy()
