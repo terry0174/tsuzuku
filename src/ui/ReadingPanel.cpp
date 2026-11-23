@@ -905,6 +905,7 @@ bool ReadingPanel::GoOnPastEnd(int direction)
     const bool rested = IsResting();
     quiet_clock_.start();  // what comes sooner waits again
     if (!rested) {
+        TellToRest(direction);
         return true;
     }
     if (direction < 0) {
@@ -936,6 +937,34 @@ void ReadingPanel::GoToFolder(int step)
     if (finding) {
         opening_folder_ = true;  // at its first page once listed: OnItemsReady()
         loading_delay_.start();
+    }
+}
+
+void ReadingPanel::TellToRest(int direction)
+{
+    QString text;
+    if (direction < 0) {
+        if (at_last_page_ == AtLastPage::NextFolder) {
+            text = tr("Pause, then scroll up again to go to the previous folder");
+        }
+    } else {
+        switch (at_last_page_) {
+            case AtLastPage::NextFolder:
+                // None next: the end block says why.
+                if (!next_folder_ || next_folder_->folder) {
+                    text = tr("Pause, then scroll down again to go to the next folder");
+                }
+                break;
+            case AtLastPage::FirstPage:
+                text = tr("Pause, then scroll down again to go back to the first page");
+                break;
+            case AtLastPage::Stay:
+                break;  // the end block says it is the last page
+        }
+    }
+    if (!text.isEmpty()) {
+        // Again at each input held back: shown while it goes on.
+        emit NoticeShown(text, false);
     }
 }
 

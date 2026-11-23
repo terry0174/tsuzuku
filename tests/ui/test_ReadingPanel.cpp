@@ -162,6 +162,7 @@ private slots:
     void goingOnPastTheEnd_atRest_nextFolderAtItsFirstPage();
     void goingOnPastTheEnd_firstPage_backToIt();
     void goingOnPastTheEnd_stay_staysThere();
+    void goingOnPastTheEnd_notRested_saysToPauseFirst();
     void goingOnBeforeTheStart_previousFolderAtItsFirstPage();
     void nextFolder_noneBeside_toldWhy();
     void shortcuts_keysOfTheReadingMode_scrollAndTurn();
@@ -1189,6 +1190,51 @@ void TestReadingPanel::goingOnPastTheEnd_stay_staysThere()
     QCOMPARE(panel->GetScroll(), bottom);
     QVERIFY(!navigator_->IsFindingFolder());
     QCOMPARE(notices.count(), 0);  // the end block says it is the last page
+}
+
+void TestReadingPanel::goingOnPastTheEnd_notRested_saysToPauseFirst()
+{
+    // Held back because the view did not rest at the end (the wheel spun
+    // on, a touchpad swiped on): told to pause and scroll again (M14-03);
+    // nothing when there is nothing to go on to.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 400));
+    QVERIFY(panel);
+    panel->SetSmoothScrolling(false);
+    QVERIFY(ShowAndSettle(*panel, 0));
+    QSignalSpy notices(panel.get(), &ReadingPanel::NoticeShown);
+    panel->SetScroll(panel->GetLayout().GetMaxScroll());
+    Wheel(*panel, -120);  // as it arrived
+    QVERIFY(!navigator_->IsFindingFolder());
+    QCOMPARE(notices.count(), 1);
+    QCOMPARE(notices.last().at(0).toString(),
+             QStringLiteral("Pause, then scroll down again to go to the next folder"));
+    QVERIFY(!notices.last().at(1).toBool());  // for a while
+    panel->SetAtLastPage(AtLastPage::FirstPage);
+    panel->ScrollDown();
+    QCOMPARE(notices.last().at(0).toString(),
+             QStringLiteral("Pause, then scroll down again to go back to the first page"));
+    panel->SetAtLastPage(AtLastPage::Stay);
+    const qsizetype count = notices.count();
+    panel->ScrollDown();
+    QCOMPARE(notices.count(), count);
+    panel->SetAtLastPage(AtLastPage::NextFolder);
+    panel->SetScroll(0);
+    panel->ScrollUp();
+    QCOMPARE(notices.last().at(0).toString(),
+             QStringLiteral("Pause, then scroll up again to go to the previous folder"));
+    QVERIFY(!navigator_->IsFindingFolder());
+
+    // The last folder: nothing next, the end block says so.
+    QVERIFY(NavigateAndWait(kStrip));
+    panel->ShowPage(VfsPath{JoinPath(kStrip, QStringLiteral("001.png")), QString()});
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetEndText(),
+                              QStringLiteral("This is the last page\nThis is the last folder"),
+                              kTimeoutMs);
+    panel->SetScroll(panel->GetLayout().GetMaxScroll());
+    const qsizetype before = notices.count();
+    panel->ScrollDown();
+    QCOMPARE(notices.count(), before);
 }
 
 void TestReadingPanel::goingOnBeforeTheStart_previousFolderAtItsFirstPage()

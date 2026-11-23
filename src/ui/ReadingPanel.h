@@ -273,6 +273,10 @@ private:
     bool GoOnPastEnd(int direction);
     // To the next (step 1) or previous folder, at its first page once listed.
     void GoToFolder(int step);
+    // Going on past an end (direction 1 down, -1 up) held back, the view
+    // not having rested: says to pause and scroll again, when it would go
+    // somewhere (M14-03).
+    void TellToRest(int direction);
     // The next folder's name for the end block: found in the background.
     void LookUpNextFolder();
     void EndLoadingNotice();
