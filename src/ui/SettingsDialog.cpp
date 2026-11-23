@@ -94,6 +94,9 @@ public:
         layout->addWidget(slider_, 1);
         layout->addWidget(label_);
         setFocusProxy(slider_);
+        // Taking it as the slider does: the key of the row's label gives the
+        // focus only to a control that takes it, not through a proxy.
+        setFocusPolicy(slider_->focusPolicy());
         connect(slider_, &QSlider::sliderMoved, this,
                 [this](int index) { label_->setText(text_(steps_[index])); });
         connect(slider_, &QSlider::valueChanged, this, [this](int index) {

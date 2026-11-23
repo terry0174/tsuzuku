@@ -95,6 +95,7 @@ private slots:
     void advancedSliders_lineUpWithTheFontSizeOfTheTheme();
     void slider_aloneOnItsPage_keepsItsWidthWhileDragged();
     void mnemonics_eachTab_eachLetterOnce();
+    void labels_withAMnemonic_giveTheirControlTheFocus();
     void labels_withAMnemonic_haveABuddy();
     void enterKey_inTheProgramBox_appliesItAndPressesNoButton();
     void restoreDefaults_eachTab_resetsOnlyItsSettings();
@@ -2001,6 +2002,42 @@ void TestSettingsDialog::mnemonics_eachTab_eachLetterOnce()
             used.insert(letter, text);
         }
     }
+    QVERIFY2(problems.isEmpty(), qPrintable(problems.join(u'\n')));
+}
+
+void TestSettingsDialog::labels_withAMnemonic_giveTheirControlTheFocus()
+{
+    // Alt and a label's letter give its control the focus. The sliders with
+    // their values (a widget around them) took none: the focus stayed where
+    // it was.
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+    ShowOnTab(dialog, QStringLiteral("&General"));
+    dialog.activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(&dialog));
+    QTabWidget* tabs = Find<QTabWidget>(dialog, "settingsTabs");
+    QStringList problems;
+    int labels = 0;
+    for (int i = 0; i < tabs->count(); ++i) {
+        tabs->setCurrentIndex(i);
+        for (const QLabel* label : tabs->widget(i)->findChildren<QLabel*>()) {
+            const QChar letter = MnemonicOf(label->text());
+            QWidget* control = label->buddy();
+            if (letter.isNull() || control == nullptr || !control->isVisible() ||
+                !control->isEnabled()) {
+                continue;
+            }
+            while (control->focusProxy() != nullptr) {
+                control = control->focusProxy();
+            }
+            tabs->tabBar()->setFocus();  // elsewhere first
+            QTest::keyClick(&dialog, Qt::Key(letter.unicode()), Qt::AltModifier);
+            if (QApplication::focusWidget() != control) {
+                problems << label->text();
+            }
+            ++labels;
+        }
+    }
+    QVERIFY(labels >= 30);
     QVERIFY2(problems.isEmpty(), qPrintable(problems.join(u'\n')));
 }
 
