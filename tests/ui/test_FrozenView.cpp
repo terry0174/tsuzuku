@@ -2,6 +2,7 @@
 #include <QPalette>
 #include <QStackedWidget>
 #include <QTest>
+#include <QVBoxLayout>
 
 #include "ui/FrozenView.h"
 
@@ -42,6 +43,7 @@ private slots:
     void freeze_parentResized_coversItWhereTheStillEndsThePageShows();
     void freeze_mouse_goesThroughToThePageUnder();
     void freeze_parentNotShown_nothing();
+    void freeze_parentMoved_theStillStaysWhereItWasInTheWindow();
 
 private:
     // A red page and a blue one, the red shown, 200 × 100.
@@ -132,6 +134,37 @@ void TestFrozenView::freeze_parentNotShown_nothing()
     stack_->hide();
     frozen_->Freeze(60000);
     QVERIFY(!frozen_->IsFrozen());
+}
+
+void TestFrozenView::freeze_parentMoved_theStillStaysWhereItWasInTheWindow()
+{
+    // M16 code review: switched while the bars floated over the page, the
+    // bars go and the views move up; the still was drawn from their new top,
+    // the page jumping up. A bar of 20 above a stack of 200 × 100 goes.
+    QWidget window;
+    auto* layout = new QVBoxLayout(&window);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(0);
+    auto* bar = new QWidget;
+    bar->setFixedHeight(20);
+    layout->addWidget(bar);
+    auto* stack = new QStackedWidget;
+    stack->addWidget(Page(Qt::red));
+    stack->addWidget(Page(Qt::blue));
+    layout->addWidget(stack);
+    auto* frozen = new FrozenView(stack);
+    window.resize(200, 120);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    QTRY_COMPARE(stack->geometry(), QRect(0, 20, 200, 100));
+    frozen->Freeze(60000);
+    stack->setCurrentIndex(1);
+    bar->hide();
+    QTRY_COMPARE(stack->geometry(), QRect(0, 0, 200, 120));
+    // The still 20 down in the stack, where it was; above it, the page.
+    QCOMPARE(ColourAt(*stack, QPoint(100, 10)), QColor(Qt::blue));
+    QCOMPARE(ColourAt(*stack, QPoint(100, 30)), QColor(Qt::red));
+    QCOMPARE(ColourAt(*stack, QPoint(100, 115)), QColor(Qt::red));
 }
 
 }  // namespace tsuzuku

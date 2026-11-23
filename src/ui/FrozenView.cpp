@@ -33,6 +33,7 @@ void FrozenView::Freeze(int timeout_ms)
     }
     if (!IsFrozen()) {
         still_ = parent->grab();
+        still_at_ = parent->mapTo(parent->window(), QPoint());
         setGeometry(parent->rect());
         raise();
         show();
@@ -53,14 +54,18 @@ bool FrozenView::eventFilter(QObject* watched, QEvent* event)
     // shows as it is.
     if (watched == parentWidget() && event->type() == QEvent::Resize) {
         setGeometry(parentWidget()->rect());
+    } else if (watched == parentWidget() && event->type() == QEvent::Move) {
+        update();
     }
     return QWidget::eventFilter(watched, event);
 }
 
 void FrozenView::paintEvent(QPaintEvent* /*event*/)
 {
+    // Where it was in the window (M16 code review: the bars over the page
+    // gone, the views moved up, and so did the page).
     QPainter painter(this);
-    painter.drawPixmap(0, 0, still_);
+    painter.drawPixmap(still_at_ - mapTo(window(), QPoint()), still_);
 }
 
 }  // namespace tsuzuku

@@ -2349,7 +2349,12 @@ void MainWindow::FinishOpeningViewer()
 
 void MainWindow::ThawViewIfShown()
 {
-    if (!IsLoading()) {
+    // The page of the mode switched to, whether its folder is listed yet or
+    // not: an image opened is shown while it is (M16 code review).
+    const bool loading = IsPreviewMode()   ? preview_->IsLoading()
+                         : IsReadingMode() ? reading_->IsLoading()
+                                           : false;
+    if (!loading) {
         frozen_view_->Thaw();
     }
 }

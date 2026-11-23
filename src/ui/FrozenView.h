@@ -10,8 +10,9 @@ namespace tsuzuku {
 // between the preview and the reading modes the page is loaded again at the
 // other mode's size, and until it is shown the view as it was stays, rather
 // than an empty one. As large as its parent and over its other children (a
-// QStackedWidget's page turned to as well, which the stack raises); the mouse
-// goes through it to what is under it.
+// QStackedWidget's page turned to as well, which the stack raises); where it
+// was in the window, if the parent moves (bars above it gone); the mouse goes
+// through it to what is under it.
 class FrozenView : public QWidget {
     Q_OBJECT
 
@@ -33,6 +34,7 @@ protected:
 
 private:
     QPixmap still_;
+    QPoint still_at_;  // where the parent was in its window
     QTimer timeout_;
 };
 

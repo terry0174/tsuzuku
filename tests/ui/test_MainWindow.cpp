@@ -259,6 +259,7 @@ private slots:
     void globalShortcuts_eachModeAndTheLocationField_reachTheirActions();
     void modeSwitch_betweenPreviewAndReading_noEmptyFrameBetween();
     void modeSwitch_toTheThumbnailsBeforeThePageIsShown_thumbnailsAtOnce();
+    void modeSwitch_imageOpenedFromTheReadingMode_thawedOnceItsPageIsShown();
     void hideCursorIfIdle_pointerOverAnotherWindowOfTheProgram_staysAndComesBack();
     void hideCursorIfIdle_pointerInUse_triesAgainAfterAWhile();
     void fullScreen_switchingBetweenThePageModes_hiddenPointerStaysHidden();
@@ -3484,11 +3485,12 @@ void TestMainWindow::modeSwitch_betweenPreviewAndReading_noEmptyFrameBetween()
         return red > 50;
     };
 
+    // The next frame: as the views are drawn right after the switch, before
+    // the page can arrive.
     QImage before = frame(views);
     QVERIFY(page_in(before));
     Action(window, "action_global_toggle_reading_mode")->trigger();
     QVERIFY(Reading(window)->IsLoading());  // scaled again
-    QCoreApplication::processEvents();      // the first frame
     QCOMPARE(frame(views), before);
     // Then the reading mode's own view, with the page.
     QTRY_VERIFY_WITH_TIMEOUT(frame(views) == frame(Reading(window)), 10000);
@@ -3497,7 +3499,6 @@ void TestMainWindow::modeSwitch_betweenPreviewAndReading_noEmptyFrameBetween()
     before = frame(views);
     Action(window, "action_global_toggle_preview_mode")->trigger();
     QVERIFY(Preview(window)->IsLoading());
-    QCoreApplication::processEvents();
     QCOMPARE(frame(views), before);
     QTRY_VERIFY_WITH_TIMEOUT(frame(views) == frame(Preview(window)), 10000);
     QVERIFY(page_in(frame(views)));
@@ -3522,6 +3523,41 @@ void TestMainWindow::modeSwitch_toTheThumbnailsBeforeThePageIsShown_thumbnailsAt
     QCoreApplication::processEvents();
     Action(window, "action_global_toggle_thumbnail_mode")->trigger();
     QVERIFY(!window.IsPreviewMode() && !window.IsReadingMode());
+    QVERIFY(!frozen->IsFrozen());
+}
+
+void TestMainWindow::modeSwitch_imageOpenedFromTheReadingMode_thawedOnceItsPageIsShown()
+{
+    // An image opened in the reading mode is shown in the preview mode while
+    // its folder is listed: the reading mode's view stayed over its page,
+    // shown, to the end of the 500 ms (M16 code review). Its page in the
+    // cache, shown before; many files, listed a while.
+    const QString first = Data(QStringLiteral("第一"));
+    CreateUprightImages(first, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    const QString many = Data(QStringLiteral("很多"));
+    QStringList names;
+    for (int i = 0; i < 300; ++i) {
+        names << QStringLiteral("%1.png").arg(i, 4, 10, QLatin1Char('0'));
+    }
+    CreateUprightImages(many, names);
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    const auto shown = [&window](const QString& name) {
+        return !Preview(window)->IsLoading() && Preview(window)->GetPage().image.has_value() &&
+               Preview(window)->GetPage().path.GetName() == name;
+    };
+    EnterPreviewIn(window, many, 0);
+    QTRY_VERIFY_WITH_TIMEOUT(shown(QStringLiteral("0000.png")), 10000);
+    window.OpenPaths({first + QStringLiteral("/001.png")});
+    QTRY_VERIFY_WITH_TIMEOUT(shown(QStringLiteral("001.png")) && !window.GetNavigator().IsListing(),
+                             10000);
+    auto* frozen = window.findChild<FrozenView*>();
+    Action(window, "action_global_toggle_reading_mode")->trigger();
+    QTRY_VERIFY_WITH_TIMEOUT(!Reading(window)->IsLoading() && !frozen->IsFrozen(), 10000);
+    window.OpenPaths({many + QStringLiteral("/0000.png")});
+    QVERIFY(window.IsPreviewMode());
+    QVERIFY(window.GetNavigator().IsListing());
+    QTRY_VERIFY_WITH_TIMEOUT(shown(QStringLiteral("0000.png")), 10000);
     QVERIFY(!frozen->IsFrozen());
 }
 
