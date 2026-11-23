@@ -8,7 +8,7 @@
 
 ## 目前進度
 
-- **進行中**：M16 模式切換與外觀（實作中，見 [M16-modes-and-appearance.md](milestones/M16-modes-and-appearance.md)）
+- **進行中**：M16 模式切換與外觀（驗收中，見 [M16-modes-and-appearance.md](milestones/M16-modes-and-appearance.md)）
 - **下一個**：M16 模式切換與外觀
 - **最近完成**：M15 快速鍵與設定介面（2026-11-24，見 [M15-shortcuts-and-settings.md](milestones/M15-shortcuts-and-settings.md)）；CI 等 12 月額度重置後補跑（`v0.3.0`、M14 與 M15）
 
@@ -34,7 +34,7 @@
 | M13 | 三 | 雙頁模式 | 完成 | 2026-11-22 |
 | M14 | 四 | 閱讀模式 | 完成 | 2026-11-23 |
 | M15 | 四 | 快速鍵與設定介面 | 完成 | 2026-11-24 |
-| M16 | 四 | 模式切換與外觀 | 實作中 | |
+| M16 | 四 | 模式切換與外觀 | 驗收中 | |
 | M16.5 | 五 | 縮圖模式的搜尋 | 未開始 | |
 | M17 | 五 | RAR、7z 與加密的 ZIP | 未開始 | |
 | M18 | 五 | 書籤 | 未開始 | |
