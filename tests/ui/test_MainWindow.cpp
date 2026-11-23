@@ -1373,14 +1373,11 @@ void TestMainWindow::locationField_whileTyping_theAutoHiddenBarsStay()
     QVERIFY(location->hasFocus());
     QTRY_VERIFY(location->hasSelectedText());
     QTest::keyClicks(location, QStringLiteral("abc"));
+    // The mouse away: the time the bar waits before it hides passes (its
+    // timer, seen after the window's own check).
+    QSignalSpy waited(&window.GetTopBarHideTimer(), &QTimer::timeout);
     QTest::mouseMove(page, QPoint(400, 300));
-    // Longer than the bar waits before it hides (1 s), started after it: the
-    // bar's timer has gone off by then.
-    QTimer later;
-    later.setSingleShot(true);
-    QSignalSpy passed(&later, &QTimer::timeout);
-    later.start(1500);
-    QVERIFY(passed.wait());
+    QVERIFY(waited.wait());
     QVERIFY(IsTopBarShown(window));
     QVERIFY(location->hasFocus());
     QCOMPARE(location->text(), QStringLiteral("abc"));
