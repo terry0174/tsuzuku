@@ -2048,7 +2048,7 @@ void MainWindow::EnterReading(const VfsPath& path)
 
 void MainWindow::EnterImage(const VfsPath& path)
 {
-    if (settings_.GetReadingOpenImages()) {
+    if (settings_.GetOpenImageMode() == ViewMode::Reading) {
         EnterReading(path);
     } else {
         EnterPreview(path);

@@ -5143,7 +5143,7 @@ void TestMainWindow::readingMode_openImagesSet_imagesOpenInIt()
     // thumbnails, and a path given.
     const QString album = Data(QStringLiteral("條漫"));
     CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
-    settings_->SetReadingOpenImages(true);
+    settings_->SetOpenImageMode(ViewMode::Reading);
     MainWindow window(*settings_, paths_);
     window.resize(800, 600);
     NavigateAndWait(window, album);

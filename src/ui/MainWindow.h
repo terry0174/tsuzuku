@@ -182,7 +182,7 @@ private:
     void EnterReading(const VfsPath& path);
     // An image opened (a double click or Enter in the thumbnails, a path
     // given): in the preview mode, or in the reading mode as the settings
-    // say (viewer.reading_mode.open_images).
+    // say (viewer.open_image_mode, M14-08).
     void EnterImage(const VfsPath& path);
     // Key 1: from the thumbnails, GetImageToEnter(); from the reading mode,
     // the page at the middle of its view.

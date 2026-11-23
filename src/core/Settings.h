@@ -12,6 +12,7 @@
 #include "core/Interpolation.h"
 #include "core/ReadingDirection.h"
 #include "core/ThemePreference.h"
+#include "core/ViewMode.h"
 #include "diagnostics/LogLevel.h"
 #include "vfs/VfsNode.h"
 #include "vfs/VfsPath.h"
@@ -207,11 +208,12 @@ public:
     // smooth_scrolling: scrolling glides to where it goes, default true
     bool GetReadingSmoothScrolling() const;
     void SetReadingSmoothScrolling(bool smooth);
-    // open_images: images opened (a double click or Enter in the thumbnail
-    // view, the command line, dropped, Open File) show in the reading mode
-    // instead of the preview mode, default false
-    bool GetReadingOpenImages() const;
-    void SetReadingOpenImages(bool open);
+    // viewer.open_image_mode: an image opened (a double click or Enter in
+    // the thumbnail mode, the command line, dropped, Open File) shows in
+    // the preview mode (the default) or the reading mode; the thumbnails
+    // are taken for the preview mode (M14-08).
+    ViewMode GetOpenImageMode() const;
+    void SetOpenImageMode(ViewMode mode);
     // auto_hide_top_bar, auto_hide_bottom_bar: as the preview mode's, for
     // the reading mode; default false
     bool GetReadingAutoHideTopBar() const;

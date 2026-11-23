@@ -59,7 +59,7 @@ const QString kReadingWidthPercent = QStringLiteral("viewer.reading_mode.max_wid
 const QString kReadingMaxWidth = QStringLiteral("viewer.reading_mode.max_width_px");
 const QString kReadingPageGap = QStringLiteral("viewer.reading_mode.page_gap");
 const QString kReadingSmoothScrolling = QStringLiteral("viewer.reading_mode.smooth_scrolling");
-const QString kReadingOpenImages = QStringLiteral("viewer.reading_mode.open_images");
+const QString kOpenImageMode = QStringLiteral("viewer.open_image_mode");  // M14-08
 const QString kReadingAutoHideTopBar = QStringLiteral("viewer.reading_mode.auto_hide_top_bar");
 const QString kReadingAutoHideBottomBar =
     QStringLiteral("viewer.reading_mode.auto_hide_bottom_bar");
@@ -74,6 +74,12 @@ constexpr std::pair<DisplayMode, const char*> kDisplayModeNames[] = {
     {DisplayMode::FitHeight, "fit_height"},       {DisplayMode::FitWindow, "fit_window"},
     {DisplayMode::CustomScale, "custom_scale"},
 };
+constexpr std::pair<ViewMode, const char*> kViewModeNames[] = {
+    {ViewMode::Thumbnail, "thumbnail"},
+    {ViewMode::Preview, "preview"},
+    {ViewMode::Reading, "reading"},
+};
+
 constexpr std::pair<AtLastPage, const char*> kAtLastPageNames[] = {
     {AtLastPage::NextFolder, "next_folder"},
     {AtLastPage::FirstPage, "first_page"},
@@ -236,6 +242,11 @@ bool IsDisplayMode(const QJsonValue& value)
                    {"original_size", "fit_width", "fit_height", "fit_window", "custom_scale"});
 }
 
+bool IsOpenImageMode(const QJsonValue& value)
+{
+    return IsOneOf(value, {"preview", "reading"});
+}
+
 bool IsAtLastPage(const QJsonValue& value)
 {
     return IsOneOf(value, {"next_folder", "first_page", "stay"});
@@ -365,9 +376,9 @@ const QList<KnownKey>& KnownKeys()
         {kReadingMaxWidth, 0, IsReadingMaxWidth},
         {kReadingPageGap, 0, IsReadingPageGap},
         {kReadingSmoothScrolling, true, IsBool},
-        {kReadingOpenImages, false, IsBool},
         {kReadingAutoHideTopBar, false, IsBool},
         {kReadingAutoHideBottomBar, false, IsBool},
+        {kOpenImageMode, QStringLiteral("preview"), IsOpenImageMode},
         {kPreviewWheel, QStringLiteral("turn_page"), IsPreviewWheel},
         {kPreviewClickToTurn, true, IsBool},
         {kMaxImageMegapixels, kDefaultMaxImageMegapixels, IsMaxImageMegapixels},
@@ -1005,14 +1016,19 @@ void Settings::SetReadingSmoothScrolling(bool smooth)
     SetValueAt(root_, kReadingSmoothScrolling, smooth);
 }
 
-bool Settings::GetReadingOpenImages() const
+ViewMode Settings::GetOpenImageMode() const
 {
-    return ValidValue(root_, kReadingOpenImages).toBool();
+    const QString name = ValidValue(root_, kOpenImageMode).toString();
+    return name == QLatin1String("reading") ? ViewMode::Reading : ViewMode::Preview;
 }
 
-void Settings::SetReadingOpenImages(bool open)
+void Settings::SetOpenImageMode(ViewMode mode)
 {
-    SetValueAt(root_, kReadingOpenImages, open);
+    for (const auto& [each, name] : kViewModeNames) {
+        if (each == (mode == ViewMode::Reading ? ViewMode::Reading : ViewMode::Preview)) {
+            SetValueAt(root_, kOpenImageMode, QLatin1String(name));
+        }
+    }
 }
 
 bool Settings::GetReadingAutoHideTopBar() const

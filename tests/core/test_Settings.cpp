@@ -41,6 +41,8 @@ private slots:
     void setReadingMode_values_areSavedAndReadBack();
     void setReadingMode_valuesOutOfRange_areClamped();
     void load_readingModeInvalidValues_useDefaults();
+    void setOpenImageMode_values_areSavedAndReadBack();
+    void load_openImageModeInvalid_usesThePreview();
     void load_doublePageInvalidValues_useDefaults();
     void save_writesEveryKnownKey();
     void load_archiveInvalidValues_useDefaults();
@@ -156,10 +158,10 @@ void TestSettings::load_missingFile_usesDefaults()
     QCOMPARE(settings.GetReadingMaxWidth(), 0);
     QCOMPARE(settings.GetReadingPageGap(), 0);
     QVERIFY(settings.GetReadingSmoothScrolling());
-    QVERIFY(!settings.GetReadingOpenImages());
     QVERIFY(!settings.GetReadingAutoHideTopBar());
     QVERIFY(!settings.GetReadingAutoHideBottomBar());
-    QVERIFY(!settings.GetPreviewWheelZooms());  // it turns the pages
+    QCOMPARE(settings.GetOpenImageMode(), ViewMode::Preview);  // M14-08
+    QVERIFY(!settings.GetPreviewWheelZooms());                 // it turns the pages
     QVERIFY(settings.GetPreviewClickToTurn());
     QCOMPARE(settings.GetMaxImageMegapixels(), 100);
     QCOMPARE(settings.GetThreadCount(), 0);
@@ -515,7 +517,6 @@ void TestSettings::setReadingMode_values_areSavedAndReadBack()
         settings.SetReadingMaxWidth(1600);
         settings.SetReadingPageGap(8);
         settings.SetReadingSmoothScrolling(false);
-        settings.SetReadingOpenImages(true);
         settings.SetReadingAutoHideTopBar(true);
         settings.SetReadingAutoHideBottomBar(true);
         QVERIFY(settings.Save());
@@ -530,7 +531,6 @@ void TestSettings::setReadingMode_values_areSavedAndReadBack()
     QCOMPARE(reading.value(QStringLiteral("max_width_px")), QJsonValue(1600));
     QCOMPARE(reading.value(QStringLiteral("page_gap")), QJsonValue(8));
     QCOMPARE(reading.value(QStringLiteral("smooth_scrolling")), QJsonValue(false));
-    QCOMPARE(reading.value(QStringLiteral("open_images")), QJsonValue(true));
     QCOMPARE(reading.value(QStringLiteral("auto_hide_top_bar")), QJsonValue(true));
     QCOMPARE(reading.value(QStringLiteral("auto_hide_bottom_bar")), QJsonValue(true));
 
@@ -541,7 +541,6 @@ void TestSettings::setReadingMode_values_areSavedAndReadBack()
     QCOMPARE(settings.GetReadingMaxWidth(), 1600);
     QCOMPARE(settings.GetReadingPageGap(), 8);
     QVERIFY(!settings.GetReadingSmoothScrolling());
-    QVERIFY(settings.GetReadingOpenImages());
     QVERIFY(settings.GetReadingAutoHideTopBar());
     QVERIFY(settings.GetReadingAutoHideBottomBar());
     // The preview mode's own, apart.
@@ -579,20 +578,48 @@ void TestSettings::load_readingModeInvalidValues_useDefaults()
     WriteSettingsFile(R"({ "viewer": {
         "preview_mode": { "custom_scale": 5 },
         "reading_mode": { "max_width_percent": 150, "max_width_px": 50, "page_gap": 2.5,
-                          "smooth_scrolling": "yes", "open_images": 1,
+                          "smooth_scrolling": "yes",
                           "auto_hide_top_bar": null, "auto_hide_bottom_bar": "true" } } })");
     Settings settings(SettingsPath());
     const Settings::LoadResult result = settings.Load();
 
-    QCOMPARE(result.warnings.size(), 8);
+    QCOMPARE(result.warnings.size(), 7);
     QCOMPARE(settings.GetPreviewCustomScale(), 100);
     QCOMPARE(settings.GetReadingWidthPercent(), 100);
     QCOMPARE(settings.GetReadingMaxWidth(), 0);
     QCOMPARE(settings.GetReadingPageGap(), 0);
     QVERIFY(settings.GetReadingSmoothScrolling());
-    QVERIFY(!settings.GetReadingOpenImages());
     QVERIFY(!settings.GetReadingAutoHideTopBar());
     QVERIFY(!settings.GetReadingAutoHideBottomBar());
+}
+
+void TestSettings::setOpenImageMode_values_areSavedAndReadBack()
+{
+    // viewer.open_image_mode (M14-08): the preview or the reading mode; the
+    // thumbnails are not a mode to show an image in, taken for the preview.
+    {
+        Settings settings(SettingsPath());
+        settings.Load();
+        settings.SetOpenImageMode(ViewMode::Reading);
+        QVERIFY(settings.Save());
+    }
+    const QJsonObject viewer = ReadSettingsFile().value(QStringLiteral("viewer")).toObject();
+    QCOMPARE(viewer.value(QStringLiteral("open_image_mode")),
+             QJsonValue(QStringLiteral("reading")));
+    Settings settings(SettingsPath());
+    settings.Load();
+    QCOMPARE(settings.GetOpenImageMode(), ViewMode::Reading);
+    settings.SetOpenImageMode(ViewMode::Thumbnail);
+    QCOMPARE(settings.GetOpenImageMode(), ViewMode::Preview);
+}
+
+void TestSettings::load_openImageModeInvalid_usesThePreview()
+{
+    WriteSettingsFile(R"({ "viewer": { "open_image_mode": "thumbnail" } })");
+    Settings settings(SettingsPath());
+    const Settings::LoadResult result = settings.Load();
+    QCOMPARE(result.warnings.size(), 1);
+    QCOMPARE(settings.GetOpenImageMode(), ViewMode::Preview);
 }
 
 void TestSettings::load_doublePageInvalidValues_useDefaults()

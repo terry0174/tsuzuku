@@ -39,6 +39,7 @@ private slots:
     void init();
     void construct_tabs_areGeneralThumbnailsFileOperationsAndAdvanced();
     void tabs_eachSettingIsOnTheTabOfWhatItIsFor();
+    void general_openImageMode_thePreviewOrTheReadingMode();
     void controls_showTheSettings();
     void appearance_changes_areWrittenAndSignalled();
     void thumbnails_changes_areWrittenAndSignalled();
@@ -190,21 +191,18 @@ void TestSettingsDialog::reading_tab_hasTheReadingSettingsAndAppliesThem()
     settings_->SetReadingWidthPercent(80);
     settings_->SetReadingMaxWidth(1600);
     settings_->SetReadingPageGap(4);
-    settings_->SetReadingOpenImages(true);
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
     QSignalSpy changed(&dialog, &SettingsDialog::SettingsChanged);
     auto* percent = Find<QSpinBox>(dialog, "readingWidthPercentSpin");
     auto* most = Find<QSpinBox>(dialog, "readingMaxWidthSpin");
     auto* gap = Find<QSpinBox>(dialog, "readingPageGapSpin");
     auto* smooth = Find<QCheckBox>(dialog, "readingSmoothScrollingCheck");
-    auto* open_images = Find<QCheckBox>(dialog, "readingOpenImagesCheck");
     auto* top = Find<QCheckBox>(dialog, "readingAutoHideTopBarCheck");
     auto* bottom = Find<QCheckBox>(dialog, "readingAutoHideBottomBarCheck");
     QCOMPARE(percent->value(), 80);
     QCOMPARE(most->value(), 1600);
     QCOMPARE(gap->value(), 4);
     QVERIFY(smooth->isChecked());
-    QVERIFY(open_images->isChecked());
     QVERIFY(!top->isChecked());
     QVERIFY(!bottom->isChecked());
     const QLayout* row = Find<QWidget>(dialog, "readingWidthRow")->layout();
@@ -223,14 +221,12 @@ void TestSettingsDialog::reading_tab_hasTheReadingSettingsAndAppliesThem()
     QCOMPARE(settings_->GetReadingPageGap(), 10);
     smooth->setChecked(false);
     QVERIFY(!settings_->GetReadingSmoothScrolling());
-    open_images->setChecked(false);
-    QVERIFY(!settings_->GetReadingOpenImages());
     top->setChecked(true);
     QVERIFY(settings_->GetReadingAutoHideTopBar());
     bottom->setChecked(true);
     QVERIFY(settings_->GetReadingAutoHideBottomBar());
     QVERIFY(!settings_->GetAutoHideTopBar());  // the preview mode's apart
-    QVERIFY(changed.count() >= 8);
+    QVERIFY(changed.count() >= 7);             // M14-08: opening images on the General tab
 }
 
 void TestSettingsDialog::shortcuts_readingMode_listedWithItsKeys()
@@ -564,15 +560,34 @@ void TestSettingsDialog::tabs_eachSettingIsOnTheTabOfWhatItIsFor()
     // The reading mode's own tab (M14, 圖 3); its interpolation is the preview
     // mode's.
     for (const char* name : {"readingWidthPercentSpin", "readingMaxWidthSpin", "readingPageGapSpin",
-                             "readingSmoothScrollingCheck", "readingOpenImagesCheck",
-                             "readingAutoHideTopBarCheck", "readingAutoHideBottomBarCheck"}) {
+                             "readingSmoothScrollingCheck", "readingAutoHideTopBarCheck",
+                             "readingAutoHideBottomBarCheck"}) {
         QVERIFY2(on(name, QStringLiteral("&Reading")), name);
     }
+    QVERIFY(on("openImageModeCombo", QStringLiteral("&General")));  // M14-08
     for (const char* name : {"readThreadsSlider", "decodeThreadsSlider", "maxMegapixelsSlider",
                              "filenameEncodingCombo", "detectEncodingCheck", "logLevelCombo",
                              "maxLogFilesSlider", "debugOverlayCheck"}) {
         QVERIFY2(on(name, QStringLiteral("A&dvanced")), name);
     }
+}
+
+void TestSettingsDialog::general_openImageMode_thePreviewOrTheReadingMode()
+{
+    // M14-08 (圖 7): on the General tab, in place of the Reading tab's check
+    // box; applied at once.
+    settings_->SetOpenImageMode(ViewMode::Reading);
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+    QSignalSpy changed(&dialog, &SettingsDialog::SettingsChanged);
+    auto* mode = Find<QComboBox>(dialog, "openImageModeCombo");
+    QCOMPARE(mode->count(), 2);
+    QCOMPARE(mode->itemText(0), QStringLiteral("Preview mode"));
+    QCOMPARE(mode->itemText(1), QStringLiteral("Reading mode"));
+    QCOMPARE(mode->currentIndex(), 1);
+    mode->setCurrentIndex(0);
+    QCOMPARE(settings_->GetOpenImageMode(), ViewMode::Preview);
+    QCOMPARE(changed.count(), 1);
+    QVERIFY(dialog.findChild<QCheckBox*>(QStringLiteral("readingOpenImagesCheck")) == nullptr);
 }
 
 void TestSettingsDialog::controls_showTheSettings()
@@ -1247,7 +1262,7 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     settings_->SetReadingMaxWidth(1600);
     settings_->SetReadingPageGap(8);
     settings_->SetReadingSmoothScrolling(false);
-    settings_->SetReadingOpenImages(true);
+    settings_->SetOpenImageMode(ViewMode::Reading);
     settings_->SetReadingAutoHideTopBar(true);
     settings_->SetReadingAutoHideBottomBar(true);
     QVERIFY(shortcuts_->BindShortcut(KeyContext::ThumbnailMode, KeyAction::SelectAll,
@@ -1261,6 +1276,7 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     QCOMPARE(settings_->GetTheme(), defaults.GetTheme());
     QCOMPARE(settings_->GetFontSize(), defaults.GetFontSize());
     QCOMPARE(Find<QSpinBox>(dialog, "fontSizeSpin")->text(), QStringLiteral("System"));
+    QCOMPARE(settings_->GetOpenImageMode(), defaults.GetOpenImageMode());  // M14-08
     QCOMPARE(settings_->GetThumbnailSize(), 210);  // the other tabs keep theirs
 
     Find<QPushButton>(dialog, "thumbnailsDefaults")->click();
@@ -1312,7 +1328,6 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     QCOMPARE(settings_->GetReadingMaxWidth(), defaults.GetReadingMaxWidth());
     QCOMPARE(settings_->GetReadingPageGap(), defaults.GetReadingPageGap());
     QCOMPARE(settings_->GetReadingSmoothScrolling(), defaults.GetReadingSmoothScrolling());
-    QCOMPARE(settings_->GetReadingOpenImages(), defaults.GetReadingOpenImages());
     QCOMPARE(settings_->GetReadingAutoHideTopBar(), defaults.GetReadingAutoHideTopBar());
     QCOMPARE(settings_->GetReadingAutoHideBottomBar(), defaults.GetReadingAutoHideBottomBar());
     QVERIFY(!settings_->GetConfirmMoveToTrash());

@@ -321,14 +321,32 @@ QWidget* SettingsDialog::CreateGeneralPage()
     font_note->setObjectName(QStringLiteral("fontSizeNote"));
     form->addRow(QString(), font_note);
 
+    // The mode an image opened shows in (M14-08: the Reading tab's check box
+    // before).
+    auto* open_image = new QComboBox(page);
+    open_image->setObjectName(QStringLiteral("openImageModeCombo"));
+    open_image->addItem(tr("Preview mode"), static_cast<int>(ViewMode::Preview));
+    open_image->addItem(tr("Reading mode"), static_cast<int>(ViewMode::Reading));
+    open_image->setCurrentIndex(
+        open_image->findData(static_cast<int>(settings_.GetOpenImageMode())));
+    connect(open_image, &QComboBox::currentIndexChanged, this, [this, open_image] {
+        const auto mode = static_cast<ViewMode>(open_image->currentData().toInt());
+        settings_.SetOpenImageMode(mode);
+        Changed("viewer.open_image_mode",
+                mode == ViewMode::Reading ? QStringLiteral("reading") : QStringLiteral("preview"));
+    });
+    form->addRow(tr("Open &images in:"), open_image);
+
     // Through the controls, which apply and log each change.
     connect(
         AddRestoreButton(page, QStringLiteral("appearanceDefaults")), &QPushButton::clicked, this,
-        [language, theme, font] {
+        [language, theme, font, open_image] {
             const Settings defaults{QString()};  // never loaded: every value is the default
             language->setCurrentIndex(std::max(language->findData(defaults.GetLanguage()), 0));
             theme->setCurrentIndex(theme->findData(static_cast<int>(defaults.GetTheme())));
             font->setValue(defaults.GetFontSize() > 0 ? defaults.GetFontSize() : kSystemFontSize);
+            open_image->setCurrentIndex(
+                open_image->findData(static_cast<int>(defaults.GetOpenImageMode())));
         });
     return page;
 }
@@ -842,13 +860,6 @@ QWidget* SettingsDialog::CreateReadingPage()
         check("readingSmoothScrollingCheck", tr("&Smooth scrolling"),
               settings_.GetReadingSmoothScrolling(), &Settings::SetReadingSmoothScrolling,
               "viewer.reading_mode.smooth_scrolling");
-    QCheckBox* open_images =
-        check("readingOpenImagesCheck", tr("Open &images in the reading mode"),
-              settings_.GetReadingOpenImages(), &Settings::SetReadingOpenImages,
-              "viewer.reading_mode.open_images");
-    form->addRow(QString(), Note(tr("Double-clicked or Enter in the thumbnails, and images opened "
-                                    "from the file manager, the command line or Open File"),
-                                 page));
     // Its own, as the preview mode's are named (待確認問題 3 of M14).
     QCheckBox* top =
         check("readingAutoHideTopBarCheck", tr("Hide the t&op control bar automatically"),
@@ -861,13 +872,12 @@ QWidget* SettingsDialog::CreateReadingPage()
     form->addRow(QString(), Note(tr("In full screen they always hide automatically"), page));
 
     connect(AddRestoreButton(page, QStringLiteral("readingDefaults")), &QPushButton::clicked, this,
-            [percent, most, gap, smooth, open_images, top, bottom] {
+            [percent, most, gap, smooth, top, bottom] {
                 const Settings defaults{QString()};  // never loaded: every value is the default
                 percent->setValue(defaults.GetReadingWidthPercent());
                 most->setValue(defaults.GetReadingMaxWidth());
                 gap->setValue(defaults.GetReadingPageGap());
                 smooth->setChecked(defaults.GetReadingSmoothScrolling());
-                open_images->setChecked(defaults.GetReadingOpenImages());
                 top->setChecked(defaults.GetReadingAutoHideTopBar());
                 bottom->setChecked(defaults.GetReadingAutoHideBottomBar());
             });
