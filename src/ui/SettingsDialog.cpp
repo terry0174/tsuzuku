@@ -7,11 +7,13 @@
 #include <QEvent>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QFocusEvent>
 #include <QFontMetrics>
 #include <QFormLayout>
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QJsonDocument>
+#include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
@@ -26,12 +28,15 @@
 #include <QStyle>
 #include <QTabWidget>
 #include <QThread>
+#include <QTimer>
 #include <QVBoxLayout>
+#include <QWheelEvent>
 
 #include <algorithm>
 #include <functional>
 #include <initializer_list>
 #include <limits>
+#include <optional>
 #include <span>
 #include <utility>
 
@@ -52,9 +57,13 @@ namespace tsuzuku {
 
 namespace {
 
-// The lowest value of the font size box, shown as "System": ui.font_size 0.
-constexpr int kSystemFontSize = 7;
+// The font sizes typed, in points, as the settings clamp them; the usual ones
+// in the list (M16: 0 is the system's, the list's first item).
+constexpr int kSmallestFontSize = 8;
 constexpr int kLargestFontSize = 32;
+constexpr std::initializer_list<int> kUsualFontSizes{8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 32};
+// The reading mode's usual most widths, in pixels (M16: 0 is no limit).
+constexpr std::initializer_list<int> kUsualReadingMaxWidths{1000, 1200, 1400, 1600, 2000, 2400};
 // The custom scale in percent, as Settings::SetPreviewCustomScale() clamps it:
 // the range of the zoom steps (PageGeometry::kMinScale to kMaxScale, M14).
 constexpr int kSmallestCustomScale = 10;
@@ -173,6 +182,145 @@ private:
     QSlider* slider_ = nullptr;
     QLabel* label_ = nullptr;
     int value_;  // shown, and in the settings
+};
+
+// A number typed or chosen (M16, the owner): an editable list, its first
+// item the special value 0 (the system's size, no limit), then the usual
+// values. A number typed in the range applies with Enter or on leaving the
+// box; anything else goes back to the value shown. A click into it selects
+// its whole text, to be typed over; up and down from a value typed go to the
+// nearest of the list. The spin box before took no digit after its special
+// text, and went back to it only step by step.
+class NumberCombo : public QComboBox {
+public:
+    // text: how a value is shown ("12 pt"); minimum, maximum: what is typed.
+    NumberCombo(const QString& special, std::initializer_list<int> usual, int minimum, int maximum,
+                std::function<QString(int)> text, QWidget* parent)
+        : QComboBox(parent), minimum_(minimum), maximum_(maximum), text_(std::move(text))
+    {
+        setEditable(true);
+        setInsertPolicy(QComboBox::NoInsert);  // a value typed is not added
+        setCompleter(nullptr);                 // "1" stays 1, not "10 pt"
+        addItem(special, 0);
+        for (const int value : usual) {
+            addItem(text_(value), value);
+        }
+        // Wide enough for the largest typed too, not only those of the list.
+        setMinimumContentsLength(int(text_(maximum).size()));
+        Show(0);
+        connect(lineEdit(), &QLineEdit::editingFinished, this,
+                [this] { Commit(Parse(lineEdit()->text())); });
+        // Chosen in the list, with the keys, or set: as any list of the
+        // settings.
+        connect(this, &QComboBox::currentIndexChanged, this, [this](int index) {
+            if (index >= 0) {
+                Commit(itemData(index).toInt());
+            }
+        });
+    }
+
+    int GetValue() const { return value_; }
+    // Shows value; applies it (on_changed) when it is another, as the user's.
+    void SetValue(int value) { Commit(value); }
+
+    std::function<void(int)> on_changed;
+
+protected:
+    void keyPressEvent(QKeyEvent* event) override
+    {
+        if (!Step(event->key() == Qt::Key_Up ? -1 : event->key() == Qt::Key_Down ? 1 : 0)) {
+            QComboBox::keyPressEvent(event);
+        }
+    }
+    void wheelEvent(QWheelEvent* event) override
+    {
+        const int delta = event->angleDelta().y();
+        if (Step(delta > 0 ? -1 : delta < 0 ? 1 : 0)) {
+            event->accept();
+            return;
+        }
+        QComboBox::wheelEvent(event);
+    }
+    // The box's, its text's focus proxy (QComboBox).
+    void focusInEvent(QFocusEvent* event) override
+    {
+        QComboBox::focusInEvent(event);
+        if (event->reason() == Qt::MouseFocusReason) {
+            // After the press that gave the focus has put the cursor.
+            QTimer::singleShot(0, lineEdit(), &QLineEdit::selectAll);
+        }
+    }
+
+private:
+    // The value of text: the special one, a number in the range, or none.
+    std::optional<int> Parse(const QString& text) const
+    {
+        if (text.trimmed().compare(itemText(0), Qt::CaseInsensitive) == 0) {
+            return 0;
+        }
+        static const QRegularExpression number(QStringLiteral("^\\s*(\\d{1,9})(?!\\d)"));
+        const QRegularExpressionMatch match = number.match(text);
+        if (!match.hasMatch()) {
+            return std::nullopt;
+        }
+        const int value = match.captured(1).toInt();
+        if (value == 0) {
+            return minimum_ == 0 ? std::optional<int>(0) : std::nullopt;
+        }
+        return value >= minimum_ && value <= maximum_ ? std::optional<int>(value) : std::nullopt;
+    }
+    // value applied, when it is another; none: the value shown again.
+    void Commit(std::optional<int> value)
+    {
+        if (!value || *value == value_) {
+            Show(value_);
+            return;
+        }
+        value_ = *value;
+        Show(value_);
+        if (on_changed) {
+            on_changed(value_);
+        }
+    }
+    void Show(int value)
+    {
+        const int index = findData(value);
+        setCurrentIndex(index);
+        if (index < 0) {
+            setEditText(text_(value));
+        }
+    }
+    // From a value typed, up or down (direction -1, 1) to the nearest of the
+    // list; QComboBox would go to the first item. False: not one typed.
+    bool Step(int direction)
+    {
+        if (direction == 0 || currentIndex() >= 0) {
+            return false;
+        }
+        int target = direction < 0 ? 0 : count() - 1;
+        if (direction > 0) {
+            for (int i = 1; i < count(); ++i) {
+                if (itemData(i).toInt() > value_) {
+                    target = i;
+                    break;
+                }
+            }
+        } else {
+            for (int i = count() - 1; i >= 1; --i) {
+                if (itemData(i).toInt() < value_) {
+                    target = i;
+                    break;
+                }
+            }
+        }
+        Commit(itemData(target).toInt());
+        return true;
+    }
+
+    int minimum_;
+    int maximum_;
+    std::function<QString(int)> text_;
+    int value_ = 0;
 };
 
 // A note under a setting: smaller, dimmed text that wraps.
@@ -583,18 +731,19 @@ QWidget* SettingsDialog::CreateGeneralPage()
     });
     AddRow(form, tr("T&heme:"), theme, theme);
 
-    // The only number typed: point sizes have no natural steps.
-    auto* font = new QSpinBox(page);
-    font->setObjectName(QStringLiteral("fontSizeSpin"));
-    font->setRange(kSystemFontSize, kLargestFontSize);
-    font->setSpecialValueText(tr("System"));
-    font->setSuffix(tr(" pt"));
-    font->setKeyboardTracking(false);  // not while the digits are typed
-    font->setValue(settings_.GetFontSize() > 0 ? settings_.GetFontSize() : kSystemFontSize);
-    connect(font, &QSpinBox::valueChanged, this, [this](int value) {
-        settings_.SetFontSize(value > kSystemFontSize ? value : 0);
+    // Typed or chosen: point sizes have no natural steps (M16: an editable
+    // list, the system's size its first item).
+    const auto points = [](int size) {
+        return QString::number(size) + tr(" pt");
+    };
+    auto* font = new NumberCombo(tr("System"), kUsualFontSizes, kSmallestFontSize, kLargestFontSize,
+                                 points, page);
+    font->setObjectName(QStringLiteral("fontSizeCombo"));
+    font->SetValue(settings_.GetFontSize());
+    font->on_changed = [this](int size) {
+        settings_.SetFontSize(size);
         Changed("ui.font_size");
-    });
+    };
     // The window applies it when the settings close (M6-02).
     QLabel* font_note = Note(tr("Takes effect when the settings are closed."), page);
     font_note->setObjectName(QStringLiteral("fontSizeNote"));
@@ -684,7 +833,7 @@ QWidget* SettingsDialog::CreateGeneralPage()
             const Settings defaults{QString()};  // never loaded: every value is the default
             language->setCurrentIndex(std::max(language->findData(defaults.GetLanguage()), 0));
             theme->setCurrentIndex(theme->findData(static_cast<int>(defaults.GetTheme())));
-            font->setValue(defaults.GetFontSize() > 0 ? defaults.GetFontSize() : kSystemFontSize);
+            font->SetValue(defaults.GetFontSize());
             open_folder->setCurrentIndex(
                 open_folder->findData(static_cast<int>(defaults.GetOpenFolderMode())));
             open_image->setCurrentIndex(
@@ -723,18 +872,15 @@ QWidget* SettingsDialog::CreateThumbnailsPage()
     });
     // Typed as the size of the interface, but applied at once (M6-02); of
     // the names, under them.
-    auto* name_font = new QSpinBox(page);
-    name_font->setObjectName(QStringLiteral("filenameFontSizeSpin"));
-    name_font->setRange(kSystemFontSize, kLargestFontSize);
-    name_font->setSpecialValueText(tr("Same as the Interface"));
-    name_font->setSuffix(tr(" pt"));
-    name_font->setKeyboardTracking(false);
-    name_font->setValue(settings_.GetFilenameFontSize() > 0 ? settings_.GetFilenameFontSize()
-                                                            : kSystemFontSize);
-    connect(name_font, &QSpinBox::valueChanged, this, [this](int value) {
-        settings_.SetFilenameFontSize(value > kSystemFontSize ? value : 0);
+    auto* name_font = new NumberCombo(
+        tr("Same as the Interface"), kUsualFontSizes, kSmallestFontSize, kLargestFontSize,
+        [](int size) { return QString::number(size) + tr(" pt"); }, page);
+    name_font->setObjectName(QStringLiteral("filenameFontSizeCombo"));
+    name_font->SetValue(settings_.GetFilenameFontSize());
+    name_font->on_changed = [this](int size) {
+        settings_.SetFilenameFontSize(size);
         Changed("viewer.thumbnail_mode.filename_font_size");
-    });
+    };
     auto* name_font_row = new QWidget(page);
     name_font_row->setObjectName(QStringLiteral("filenameFontSizeRow"));
     auto* name_font_layout = new QHBoxLayout(name_font_row);
@@ -750,9 +896,7 @@ QWidget* SettingsDialog::CreateThumbnailsPage()
                 const Settings defaults{QString()};  // never loaded: every value is the default
                 size->SetValue(defaults.GetThumbnailSize());
                 names->setChecked(defaults.GetShowFilenames());
-                name_font->setValue(defaults.GetFilenameFontSize() > 0
-                                        ? defaults.GetFilenameFontSize()
-                                        : kSystemFontSize);
+                name_font->SetValue(defaults.GetFilenameFontSize());
             });
     return page;
 }
@@ -1064,19 +1208,20 @@ QWidget* SettingsDialog::CreateReadingPage()
         settings_.SetReadingWidthPercent(value);
         Changed("viewer.reading_mode.max_width_percent");
     });
-    QSpinBox* most =
-        spin("readingMaxWidthSpin", 0, kLargestReadingMaxWidth, settings_.GetReadingMaxWidth());
-    most->setSingleStep(100);
-    most->setSuffix(tr(" pixels"));
-    most->setSpecialValueText(tr("No limit"));
-    connect(most, &QSpinBox::valueChanged, this, [this, most](int value) {
-        settings_.SetReadingMaxWidth(value);
-        if (settings_.GetReadingMaxWidth() != value) {
-            most->setValue(settings_.GetReadingMaxWidth());  // written as it is shown
+    // Typed or chosen, no limit the first of the list (M16).
+    auto* most = new NumberCombo(
+        tr("No limit"), kUsualReadingMaxWidths, 0, kLargestReadingMaxWidth,
+        [](int pixels) { return QString::number(pixels) + tr(" pixels"); }, page);
+    most->setObjectName(QStringLiteral("readingMaxWidthCombo"));
+    most->SetValue(settings_.GetReadingMaxWidth());
+    most->on_changed = [this, most](int pixels) {
+        settings_.SetReadingMaxWidth(pixels);
+        if (settings_.GetReadingMaxWidth() != pixels) {
+            most->SetValue(settings_.GetReadingMaxWidth());  // shown as it is written
             return;
         }
         Changed("viewer.reading_mode.max_width_px");
-    });
+    };
     // The two boxes where the language's words put them.
     auto* width_row = new QWidget(page);
     width_row->setObjectName(QStringLiteral("readingWidthRow"));
@@ -1164,7 +1309,7 @@ QWidget* SettingsDialog::CreateReadingPage()
                 const Settings defaults{QString()};  // never loaded: every value is the default
                 mode->setCurrentIndex(defaults.GetReadingOriginalSize() ? 1 : 0);
                 percent->setValue(defaults.GetReadingWidthPercent());
-                most->setValue(defaults.GetReadingMaxWidth());
+                most->SetValue(defaults.GetReadingMaxWidth());
                 gap->setValue(defaults.GetReadingPageGap());
                 smooth->setChecked(defaults.GetReadingSmoothScrolling());
                 top->setChecked(defaults.GetReadingAutoHideTopBar());

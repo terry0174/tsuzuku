@@ -1500,11 +1500,11 @@ void TestMainWindow::settingsDialog_fontSize_appliesWhenItCloses()
     bool found = false;
     QTimer::singleShot(0, &window, [&window, &size_while_open, &found] {
         QPointer<QWidget> dialog = QApplication::activeModalWidget();
-        auto* spin =
-            dialog ? dialog->findChild<QSpinBox*>(QStringLiteral("fontSizeSpin")) : nullptr;
-        found = spin != nullptr;
+        auto* font =
+            dialog ? dialog->findChild<QComboBox*>(QStringLiteral("fontSizeCombo")) : nullptr;
+        found = font != nullptr;
         if (found) {
-            spin->setValue(24);  // as if typed and confirmed
+            font->setCurrentIndex(font->findData(24));  // as if chosen (M16)
             size_while_open = window.menuBar()->font().pointSize();
         }
         if (dialog) {

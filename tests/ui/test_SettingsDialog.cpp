@@ -102,7 +102,12 @@ private slots:
     void useTrash_off_disablesTheConfirmation();
     void deleteMethod_isALabelledRowAboveTheConfirmation();
     void language_other_showsTheRestartNote();
-    void fontSize_lowest_isTheSystemSize();
+    void fontSize_firstItem_isTheSystemSize();
+    void numberBoxes_numberTyped_appliedOnEnter();
+    void numberBoxes_firstItem_isTheSpecialValue();
+    void numberBoxes_outOfRangeOrNotANumber_keepTheValue();
+    void numberBoxes_clicked_selectTheTextToTypeOver();
+    void numberBoxes_arrowKeysFromATypedValue_goToTheNearestInTheList();
     void filenameFontSize_changes_areWrittenAtOnce();
     void fontSize_note_saysItAppliesWhenClosed();
     void construct_withShortcuts_hasTheShortcutsTabBeforeAdvanced();
@@ -237,6 +242,48 @@ private:
             }
         }
         return titles;
+    }
+
+    // The numbers typed or chosen (M16): each box, its setting, the text of
+    // its first item, a value typed and its text, and texts it does not take.
+    struct NumberBox {
+        const char* name;
+        int (Settings::*get)() const;
+        QString special;
+        int typed;
+        QString typed_text;
+        QStringList rejected;
+    };
+    static QList<NumberBox> NumberBoxes()
+    {
+        return {
+            {"fontSizeCombo",
+             &Settings::GetFontSize,
+             QStringLiteral("System"),
+             12,
+             QStringLiteral("12 pt"),
+             {QStringLiteral("99"), QStringLiteral("5"), QStringLiteral("a")}},
+            {"filenameFontSizeCombo",
+             &Settings::GetFilenameFontSize,
+             QStringLiteral("Same as the Interface"),
+             12,
+             QStringLiteral("12 pt"),
+             {QStringLiteral("99"), QStringLiteral("5"), QStringLiteral("a")}},
+            {"readingMaxWidthCombo",
+             &Settings::GetReadingMaxWidth,
+             QStringLiteral("No limit"),
+             1650,
+             QStringLiteral("1650 pixels"),
+             {QStringLiteral("30000"), QStringLiteral("-5"), QStringLiteral("a")}},
+        };
+    }
+    // Types text over the whole text of a box, then Enter.
+    static void TypeInto(QComboBox* combo, const QString& text)
+    {
+        QLineEdit* edit = combo->lineEdit();
+        edit->selectAll();
+        QTest::keyClicks(edit, text);
+        QTest::keyClick(edit, Qt::Key_Return);
     }
 
     // The letter after the "&" of a text, in upper case; none without one.
@@ -596,13 +643,13 @@ void TestSettingsDialog::groups_eachTab_theSettingsOfTable1InOrder()
     QList<std::pair<QString, QList<Group>>> tabs
     {
         {QStringLiteral("&General"),
-         {{QStringLiteral("Interface"), {"languageCombo", "themeCombo", "fontSizeSpin"}},
+         {{QStringLiteral("Interface"), {"languageCombo", "themeCombo", "fontSizeCombo"}},
           {QStringLiteral("Opening"), {"openFolderModeCombo", "openImageModeCombo"}},
           {QStringLiteral("Viewing (Preview and Reading Modes)"),
            {"interpolationCombo", "atLastPageCombo", "sliderThumbnailsCheck"}}}},
             {QStringLiteral("&Thumbnails"),
              {{QStringLiteral("Thumbnails"),
-               {"thumbnailSizeSlider", "showFilenamesCheck", "filenameFontSizeSpin"}}}},
+               {"thumbnailSizeSlider", "showFilenamesCheck", "filenameFontSizeCombo"}}}},
             {QStringLiteral("&Preview"),
              {{QStringLiteral("Display"),
                {"displayModeCombo", "customScaleSpin", "readingDirectionCombo", "doublePageCheck",
@@ -617,7 +664,7 @@ void TestSettingsDialog::groups_eachTab_theSettingsOfTable1InOrder()
               {QStringLiteral("Decoding"), {"framesAtOnceSlider"}}}},
             {QStringLiteral("&Reading"),
              {{QStringLiteral("Page Width"),
-               {"readingWidthModeCombo", "readingWidthPercentSpin", "readingMaxWidthSpin"}},
+               {"readingWidthModeCombo", "readingWidthPercentSpin", "readingMaxWidthCombo"}},
               {QStringLiteral("Layout and Scrolling"),
                {"readingPageGapSpin", "readingSmoothScrollingCheck"}},
               {QStringLiteral("Control Bars"),
@@ -805,7 +852,7 @@ void TestSettingsDialog::reading_tab_hasTheReadingSettingsAndAppliesThem()
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
     QSignalSpy changed(&dialog, &SettingsDialog::SettingsChanged);
     auto* percent = Find<QSpinBox>(dialog, "readingWidthPercentSpin");
-    auto* most = Find<QSpinBox>(dialog, "readingMaxWidthSpin");
+    auto* most = Find<QComboBox>(dialog, "readingMaxWidthCombo");   // typed or chosen (M16)
     auto* mode = Find<QComboBox>(dialog, "readingWidthModeCombo");  // M14-01
     auto* gap = Find<QSpinBox>(dialog, "readingPageGapSpin");
     auto* smooth = Find<QCheckBox>(dialog, "readingSmoothScrollingCheck");
@@ -813,7 +860,7 @@ void TestSettingsDialog::reading_tab_hasTheReadingSettingsAndAppliesThem()
     auto* bottom = Find<QCheckBox>(dialog, "readingAutoHideBottomBarCheck");
     QCOMPARE(percent->value(), 80);
     QCOMPARE(percent->maximum(), 400);
-    QCOMPARE(most->value(), 1600);
+    QCOMPARE(most->currentText(), QStringLiteral("1600 pixels"));
     QCOMPARE(mode->count(), 2);
     QCOMPARE(mode->currentIndex(), 0);  // the percent
     QVERIFY(percent->isEnabled());
@@ -834,11 +881,11 @@ void TestSettingsDialog::reading_tab_hasTheReadingSettingsAndAppliesThem()
     mode->setCurrentIndex(0);
     QVERIFY(!settings_->GetReadingOriginalSize());
     QVERIFY(most->isEnabled());
-    most->setValue(0);
+    Choose(most, 0);  // the first of the list (M16)
     QCOMPARE(settings_->GetReadingMaxWidth(), 0);
-    QCOMPARE(most->text(), QStringLiteral("No limit"));
-    most->setValue(50);  // below the least there is: the least
-    QCOMPARE(most->value(), 100);
+    QCOMPARE(most->currentText(), QStringLiteral("No limit"));
+    TypeInto(most, QStringLiteral("50"));  // below the least there is: the least
+    QCOMPARE(most->currentText(), QStringLiteral("100 pixels"));
     QCOMPARE(settings_->GetReadingMaxWidth(), 100);
     gap->setValue(10);
     QCOMPARE(settings_->GetReadingPageGap(), 10);
@@ -1444,7 +1491,7 @@ void TestSettingsDialog::tabs_eachSettingIsOnTheTabOfWhatItIsFor()
     // The reading mode's own tab (M14, 圖 3); its interpolation is shared, on
     // General (M15).
     for (const char* name :
-         {"readingWidthModeCombo", "readingWidthPercentSpin", "readingMaxWidthSpin",
+         {"readingWidthModeCombo", "readingWidthPercentSpin", "readingMaxWidthCombo",
           "readingPageGapSpin", "readingSmoothScrollingCheck", "readingAutoHideTopBarCheck",
           "readingAutoHideBottomBarCheck"}) {
         QVERIFY2(on(name, QStringLiteral("&Reading")), name);
@@ -1527,7 +1574,7 @@ void TestSettingsDialog::controls_showTheSettings()
              QStringLiteral("en"));
     QCOMPARE(Find<QComboBox>(dialog, "themeCombo")->currentData().toInt(),
              static_cast<int>(ThemePreference::Light));
-    QCOMPARE(Find<QSpinBox>(dialog, "fontSizeSpin")->value(), 14);
+    QCOMPARE(Find<QComboBox>(dialog, "fontSizeCombo")->currentText(), QStringLiteral("14 pt"));
     QCOMPARE(Find<QLabel>(dialog, "thumbnailSizeValue")->text(), QStringLiteral("320 pixels"));
     QVERIFY(!Find<QCheckBox>(dialog, "showFilenamesCheck")->isChecked());
     QCOMPARE(Find<QComboBox>(dialog, "displayModeCombo")->currentData().toInt(),
@@ -1561,7 +1608,7 @@ void TestSettingsDialog::appearance_changes_areWrittenAndSignalled()
     QSignalSpy changed(&dialog, &SettingsDialog::SettingsChanged);
     Choose(Find<QComboBox>(dialog, "themeCombo"), static_cast<int>(ThemePreference::System));
     QCOMPARE(settings_->GetTheme(), ThemePreference::System);
-    Find<QSpinBox>(dialog, "fontSizeSpin")->setValue(20);
+    TypeInto(Find<QComboBox>(dialog, "fontSizeCombo"), QStringLiteral("20"));
     QCOMPARE(settings_->GetFontSize(), 20);
     Choose(Find<QComboBox>(dialog, "languageCombo"), QStringLiteral("en"));
     QCOMPARE(settings_->GetLanguage(), QStringLiteral("en"));
@@ -2318,7 +2365,7 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     QCOMPARE(settings_->GetLanguage(), defaults.GetLanguage());
     QCOMPARE(settings_->GetTheme(), defaults.GetTheme());
     QCOMPARE(settings_->GetFontSize(), defaults.GetFontSize());
-    QCOMPARE(Find<QSpinBox>(dialog, "fontSizeSpin")->text(), QStringLiteral("System"));
+    QCOMPARE(Find<QComboBox>(dialog, "fontSizeCombo")->currentText(), QStringLiteral("System"));
     QCOMPARE(settings_->GetOpenImageMode(), defaults.GetOpenImageMode());    // M14-08
     QCOMPARE(settings_->GetOpenFolderMode(), defaults.GetOpenFolderMode());  // M14-07
     // What both page modes share, on General since M15.
@@ -2471,28 +2518,120 @@ void TestSettingsDialog::filenameFontSize_changes_areWrittenAtOnce()
     settings_->SetFilenameFontSize(14);
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
     QSignalSpy changed(&dialog, &SettingsDialog::SettingsChanged);
-    QSpinBox* spin = Find<QSpinBox>(dialog, "filenameFontSizeSpin");
-    QVERIFY(spin != nullptr);
-    QCOMPARE(spin->value(), 14);
-    spin->setValue(20);
+    auto* combo = Find<QComboBox>(dialog, "filenameFontSizeCombo");
+    QVERIFY(combo != nullptr);
+    QCOMPARE(combo->currentText(), QStringLiteral("14 pt"));
+    TypeInto(combo, QStringLiteral("20"));
     QCOMPARE(settings_->GetFilenameFontSize(), 20);
-    // The lowest value: the size of the interface.
-    spin->setValue(spin->minimum());
+    // The first of the list: the size of the interface (M16; the lowest
+    // value of a spin box before).
+    Choose(combo, 0);
     QCOMPARE(settings_->GetFilenameFontSize(), 0);
-    QCOMPARE(spin->text(), QStringLiteral("Same as the Interface"));
+    QCOMPARE(combo->currentText(), QStringLiteral("Same as the Interface"));
     QCOMPARE(changed.count(), 2);
 }
 
-void TestSettingsDialog::fontSize_lowest_isTheSystemSize()
+void TestSettingsDialog::fontSize_firstItem_isTheSystemSize()
 {
+    // The first of the list (M16; the lowest value of a spin box before).
     settings_->SetFontSize(12);
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
-    QSpinBox* spin = Find<QSpinBox>(dialog, "fontSizeSpin");
-    spin->setValue(spin->minimum());
+    auto* combo = Find<QComboBox>(dialog, "fontSizeCombo");
+    Choose(combo, 0);
     QCOMPARE(settings_->GetFontSize(), 0);
-    QCOMPARE(spin->text(), QStringLiteral("System"));
-    spin->setValue(9);
+    QCOMPARE(combo->currentText(), QStringLiteral("System"));
+    Choose(combo, 9);
     QCOMPARE(settings_->GetFontSize(), 9);
+}
+
+void TestSettingsDialog::numberBoxes_numberTyped_appliedOnEnter()
+{
+    // M16 (the owner): a number typed over the special text applies with
+    // Enter. The spin box before took no digit after "System".
+    for (const NumberBox& box : NumberBoxes()) {
+        SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+        auto* combo = Find<QComboBox>(dialog, box.name);
+        QVERIFY2(combo != nullptr && combo->isEditable(), box.name);
+        QCOMPARE(combo->currentText(), box.special);  // the default
+        TypeInto(combo, QString::number(box.typed));
+        QCOMPARE((settings_.get()->*box.get)(), box.typed);
+        QCOMPARE(combo->currentText(), box.typed_text);
+    }
+}
+
+void TestSettingsDialog::numberBoxes_firstItem_isTheSpecialValue()
+{
+    // Back to the system's size (no limit) in one step, the first of the
+    // list. The spin box before went back step by step.
+    settings_->SetFontSize(20);
+    settings_->SetFilenameFontSize(20);
+    settings_->SetReadingMaxWidth(1600);
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+    QSignalSpy changed(&dialog, &SettingsDialog::SettingsChanged);
+    for (const NumberBox& box : NumberBoxes()) {
+        auto* combo = Find<QComboBox>(dialog, box.name);
+        QCOMPARE(combo->itemText(0), box.special);
+        Choose(combo, 0);  // the first of the list
+        QCOMPARE((settings_.get()->*box.get)(), 0);
+        QCOMPARE(combo->currentText(), box.special);
+    }
+    QCOMPARE(changed.count(), 3);
+}
+
+void TestSettingsDialog::numberBoxes_outOfRangeOrNotANumber_keepTheValue()
+{
+    settings_->SetFontSize(14);
+    settings_->SetFilenameFontSize(14);
+    settings_->SetReadingMaxWidth(1600);
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+    QSignalSpy changed(&dialog, &SettingsDialog::SettingsChanged);
+    for (const NumberBox& box : NumberBoxes()) {
+        auto* combo = Find<QComboBox>(dialog, box.name);
+        const int before = (settings_.get()->*box.get)();
+        const QString shown = combo->currentText();
+        for (const QString& text : box.rejected) {
+            TypeInto(combo, text);
+            QVERIFY2((settings_.get()->*box.get)() == before, qPrintable(text));
+            QCOMPARE(combo->currentText(), shown);
+        }
+    }
+    QCOMPARE(changed.count(), 0);
+}
+
+void TestSettingsDialog::numberBoxes_clicked_selectTheTextToTypeOver()
+{
+    // A click into the box selects its whole text: the digits typed take
+    // the place of "System".
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+    ShowOnTab(dialog, QStringLiteral("&General"));
+    dialog.activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(&dialog));
+    QLineEdit* edit = Find<QComboBox>(dialog, "fontSizeCombo")->lineEdit();
+    edit->setFocus(Qt::MouseFocusReason);  // as the press gives it
+    QTest::mouseClick(edit, Qt::LeftButton, {}, QPoint(2, edit->height() / 2));
+    QTRY_COMPARE(edit->selectedText(), QStringLiteral("System"));
+    QTest::keyClicks(edit, QStringLiteral("16"));
+    QTest::keyClick(edit, Qt::Key_Return);
+    QCOMPARE(settings_->GetFontSize(), 16);
+}
+
+void TestSettingsDialog::numberBoxes_arrowKeysFromATypedValue_goToTheNearestInTheList()
+{
+    // From a value typed between those of the list (13 points): down to the
+    // next larger, up to the next smaller; not to the first item.
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+    auto* combo = Find<QComboBox>(dialog, "fontSizeCombo");
+    TypeInto(combo, QStringLiteral("13"));
+    QCOMPARE(settings_->GetFontSize(), 13);
+    QCOMPARE(combo->currentText(), QStringLiteral("13 pt"));
+    QTest::keyClick(combo, Qt::Key_Down);
+    QCOMPARE(settings_->GetFontSize(), 14);
+    TypeInto(combo, QStringLiteral("13"));
+    QTest::keyClick(combo, Qt::Key_Up);
+    QCOMPARE(settings_->GetFontSize(), 12);
+    TypeInto(combo, QStringLiteral("8"));  // the smallest: up is the system's
+    QTest::keyClick(combo, Qt::Key_Up);
+    QCOMPARE(settings_->GetFontSize(), 0);
 }
 
 }  // namespace tsuzuku
