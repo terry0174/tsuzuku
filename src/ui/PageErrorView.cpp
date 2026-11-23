@@ -5,6 +5,8 @@
 #include <QLabel>
 #include <QVBoxLayout>
 
+#include <algorithm>
+
 #include "ui/ErrorText.h"
 #include "ui/Icons.h"
 
@@ -14,6 +16,32 @@ namespace {
 
 // The icon, in logical pixels.
 constexpr int kIconSize = 48;
+// The details at most this wide, in average characters of their font: more
+// is hard to read; longer lines wrap.
+constexpr int kMostDetailChars = 60;
+
+// The details (M16, the owner): as wide as their longest line, at most
+// kMostDetailChars, so that their text is under the title in the middle of
+// the view. A column of a part of the view put it far to the left of the
+// title in a wide view.
+class DetailsColumn : public QWidget {
+public:
+    using QWidget::QWidget;
+
+    QSize sizeHint() const override
+    {
+        int widest = 0;
+        for (const QLabel* label : findChildren<QLabel*>(Qt::FindDirectChildrenOnly)) {
+            if (!label->isHidden()) {
+                widest = std::max(widest, label->fontMetrics().horizontalAdvance(label->text()));
+            }
+        }
+        const QMargins margins = layout()->contentsMargins();
+        const int width = std::min(widest, fontMetrics().averageCharWidth() * kMostDetailChars) +
+                          margins.left() + margins.right();
+        return {width, heightForWidth(width)};
+    }
+};
 
 }  // namespace
 
@@ -41,13 +69,17 @@ PageErrorView::PageErrorView(QWidget* parent) : QWidget(parent)
     detail_ = text("errorDetail");
 
     // The details in a column, in the middle below the title.
-    auto* details = new QVBoxLayout;
+    details_ = new DetailsColumn(this);
+    details_->setObjectName(QStringLiteral("errorDetails"));
+    auto* details = new QVBoxLayout(details_);
+    details->setContentsMargins(0, 0, 0, 0);
     for (QLabel* label : {reason_, name_, path_, format_, detail_}) {
+        label->setParent(details_);
         details->addWidget(label);
     }
     auto* middle = new QHBoxLayout;
     middle->addStretch(1);
-    middle->addLayout(details, 4);
+    middle->addWidget(details_);
     middle->addStretch(1);
     auto* layout = new QVBoxLayout(this);
     layout->addStretch();
@@ -72,6 +104,7 @@ void PageErrorView::SetError(const LoadError& error)
     const QString detail = Detail(error);
     detail_->setText(detail);
     detail_->setVisible(!detail.isEmpty());
+    details_->updateGeometry();  // as wide as the new lines
 }
 
 }  // namespace tsuzuku

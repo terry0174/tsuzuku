@@ -15,7 +15,7 @@ namespace tsuzuku {
 // see-through: what is beside the text (its background, a click, a drag, the
 // wheel) is the panel's; the text takes the clicks, to be selected. Named
 // "errorView", its labels "errorTitle", "errorReason", "errorName",
-// "errorPath", "errorFormat" and "errorDetail".
+// "errorPath", "errorFormat" and "errorDetail", in "errorDetails".
 class PageErrorView : public QWidget {
     Q_OBJECT
 
@@ -35,6 +35,7 @@ private:
     QLabel* path_ = nullptr;
     QLabel* format_ = nullptr;
     QLabel* detail_ = nullptr;
+    QWidget* details_ = nullptr;  // the labels after the title (M16)
 };
 
 }  // namespace tsuzuku

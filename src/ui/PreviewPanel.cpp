@@ -1964,10 +1964,23 @@ void PreviewPanel::UpdateErrorView()
         }
     }
     if (failures == 1 && geometry_.GetSlotCount() == 2) {
-        place = geometry_.GetSlotRect(failed)
-                    .toAlignedRect()
-                    .translated(GetViewRect().topLeft())
-                    .intersected(GetViewRect());
+        // Its side of the view, from the edge to the spine (M16, the owner):
+        // its own place is as large as the other page's, a few pixels beside
+        // a strip of a webtoon.
+        const QPointF origin = GetViewRect().topLeft();
+        const QRectF failed_rect = geometry_.GetSlotRect(failed).translated(origin);
+        const QRectF other_rect = geometry_.GetSlotRect(1 - failed).translated(origin);
+        const bool on_the_left = failed_rect.center().x() < other_rect.center().x();
+        const int spine = qRound(on_the_left ? (failed_rect.right() + other_rect.left()) / 2
+                                             : (other_rect.right() + failed_rect.left()) / 2);
+        QRect side = place;
+        if (on_the_left) {
+            side.setRight(spine - 1);
+        } else {
+            side.setLeft(spine);
+        }
+        // The spine out of view (zoomed in): over its own place, as before.
+        place = side.isEmpty() ? failed_rect.toAlignedRect().intersected(place) : side;
     }
     error_view_->setGeometry(place);
 }

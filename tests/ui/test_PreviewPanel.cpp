@@ -266,6 +266,7 @@ private slots:
     void click_turningOff_doesNotTurnAndDoubleClickAsksForFullScreen();
     void doubleClick_clickToTurn_turnsTwoPages();
     void brokenPage_showsWhyItFailedInTextThatCanBeSelected();
+    void brokenPage_wideView_detailsUnderTheTitleInTheMiddle();
     void brokenPage_pagesStillTurn();
     void brokenPage_isReportedOncePerVisit();
     void reload_brokenPage_isReportedAgain();
@@ -346,6 +347,7 @@ private slots:
     void doublePage_turning_goesBySpreads();
     void doublePage_goToPage_showsTheSpreadHoldingIt();
     void doublePage_widePage_shownAlone();
+    void doublePage_brokenPageBesideANarrowOne_errorOnItsHalfOfTheView();
     void doublePage_pageTurnsOutWide_pairedAgainThePageShownStays();
     void doublePage_off_onePageAgain();
     void toggleShift_doublePage_blankPageBeforeTheFirstPage();
@@ -1951,6 +1953,37 @@ void TestPreviewPanel::brokenPage_showsWhyItFailedInTextThatCanBeSelected()
     }
 }
 
+void TestPreviewPanel::brokenPage_wideView_detailsUnderTheTitleInTheMiddle()
+{
+    // M16 (the owner): the details were a column two thirds as wide as the
+    // view, their text from its left, far from the title in the middle of a
+    // wide view. Now as wide as their longest line (at most about 60
+    // characters), in the middle under the title.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(1600, 400));
+    QVERIFY(panel);
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("Decode failed")));
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("004.jpg")));
+    const QWidget* view = panel->findChild<QWidget*>(QStringLiteral("errorView"));
+    const QWidget* details = view->findChild<QWidget*>(QStringLiteral("errorDetails"));
+    QVERIFY(details != nullptr);
+    QTRY_VERIFY(details->isVisible() && details->width() > 0);
+    const QRect area(details->mapTo(view, QPoint(0, 0)), details->size());
+    QVERIFY2(std::abs(area.center().x() - view->rect().center().x()) <= 1,
+             qPrintable(QStringLiteral("%1 of %2").arg(area.center().x()).arg(view->width())));
+    int widest = 0;
+    for (const QLabel* label : details->findChildren<QLabel*>()) {
+        if (label->isVisible()) {
+            widest = std::max(widest, label->fontMetrics().horizontalAdvance(label->text()));
+        }
+    }
+    const int most = 60 * details->fontMetrics().averageCharWidth();
+    QVERIFY2(area.width() <= std::min(widest, most) + 2,
+             qPrintable(QStringLiteral("%1, widest %2").arg(area.width()).arg(widest)));
+    const QWidget* title = view->findChild<QWidget*>(QStringLiteral("errorTitle"));
+    QVERIFY(area.top() > title->geometry().bottom());
+}
+
 void TestPreviewPanel::brokenPage_pagesStillTurn()
 {
     QVERIFY(NavigateAndWait());
@@ -3550,6 +3583,27 @@ void TestPreviewPanel::doublePage_twoPages_sideBySideTheFirstOnTheRight()
     const QImage pixels = Pixels(*panel->viewport());
     QVERIFY(IsAbout(pixels.pixelColor(300, 150), DoublePageColour(1)));
     QVERIFY(IsAbout(pixels.pixelColor(100, 150), DoublePageColour(2)));
+}
+
+void TestPreviewPanel::doublePage_brokenPageBesideANarrowOne_errorOnItsHalfOfTheView()
+{
+    // M16 (the owner): the error of a page that cannot be read takes its
+    // side of the view, from the edge to the spine. Its own place is as
+    // large as the other page's: a few pixels beside a strip of a webtoon,
+    // its path cut off. The cover, then 2 (a strip) on the right and 3, not
+    // an image, on the left.
+    QVERIFY(NavigateToDoubleFolder({QSize(30, 40), QSize(20, 400), QSize(20, 400)}));
+    backend_->AddFile(DoublePagePath(2).host, QByteArray("not an image"));
+    const auto panel = MakePanel(QSize(400, 300));
+    QVERIFY(panel);
+    panel->SetDoublePage(true);
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("Decode failed")));
+    QVERIFY(ShowAndWait(*panel, DoublePagePath(1)));
+    QCOMPARE(panel->GetGeometry().GetSlotCount(), 2);
+    QVERIFY(panel->GetPage(1).error.has_value());
+    const QWidget* view = panel->findChild<QWidget*>(QStringLiteral("errorView"));
+    QVERIFY(view->isVisible());
+    QCOMPARE(view->geometry(), QRect(0, 0, 200, 300));
 }
 
 void TestPreviewPanel::doublePage_leftToRight_theFirstOnTheLeft()

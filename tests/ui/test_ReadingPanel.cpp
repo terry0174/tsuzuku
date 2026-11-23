@@ -148,6 +148,7 @@ private slots:
     void drag_scrollsWithTheMouseAndStopsWhenLetGo();
     void cursor_columnFits_noHand();
     void pageFailed_errorPlaceholderOverItsBlock();
+    void pageFailed_wideColumn_detailsUnderTheTitleInTheMiddle();
     void pageFailed_aBlockFittingItsErrorThatMovesWithIt();
     void pageFailed_locationLeftAndBack_reportedAgain();
     void pageFailed_dragBesideTheText_scrolls();
@@ -918,6 +919,26 @@ void TestReadingPanel::cursor_columnFits_noHand()
     QTRY_VERIFY_WITH_TIMEOUT(panel->GetLoadedPage(0) != nullptr, kTimeoutMs);
     QCOMPARE(panel->GetLayout().GetMaxScroll(), 0);
     QCOMPARE(panel->viewport()->cursor().shape(), Qt::ArrowCursor);
+}
+
+void TestReadingPanel::pageFailed_wideColumn_detailsUnderTheTitleInTheMiddle()
+{
+    // M16 (the owner), as in the preview mode: the details as wide as their
+    // longest line, in the middle under the title; not from the left of a
+    // column two thirds as wide as the block.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(1600, 400));
+    QVERIFY(panel);
+    QVERIFY(ShowAndSettle(*panel, 4));  // the broken page at the top
+    QTRY_COMPARE_WITH_TIMEOUT(ErrorViews(*panel).size(), 1, kTimeoutMs);
+    const PageErrorView* view = ErrorViews(*panel).first();
+    const QWidget* details = view->findChild<QWidget*>(QStringLiteral("errorDetails"));
+    QVERIFY(details != nullptr);
+    QTRY_VERIFY(details->isVisible() && details->width() > 0);
+    const QRect area(details->mapTo(view, QPoint(0, 0)), details->size());
+    QVERIFY2(std::abs(area.center().x() - view->rect().center().x()) <= 1,
+             qPrintable(QStringLiteral("%1 of %2").arg(area.center().x()).arg(view->width())));
+    QVERIFY(area.width() < view->width() / 2);
 }
 
 void TestReadingPanel::pageFailed_errorPlaceholderOverItsBlock()
