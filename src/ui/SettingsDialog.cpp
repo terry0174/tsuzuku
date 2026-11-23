@@ -182,6 +182,24 @@ QLabel* Note(const QString& text, QWidget* parent)
     return note;
 }
 
+// The wheel over a setting without the focus goes on to its page, which
+// scrolls: scrolling the page would otherwise change each setting passing
+// under the pointer.
+class WheelNeedsFocus : public QObject {
+public:
+    using QObject::QObject;
+
+protected:
+    bool eventFilter(QObject* watched, QEvent* event) override
+    {
+        if (event->type() == QEvent::Wheel && !static_cast<QWidget*>(watched)->hasFocus()) {
+            event->ignore();  // on to the parents
+            return true;
+        }
+        return QObject::eventFilter(watched, event);
+    }
+};
+
 // The scroll area of a page: its size hint is the whole page's, not bounded
 // to a few lines as QScrollArea's is, so that the dialog is as tall as its
 // tallest page when the screen has the room (M15).
@@ -399,6 +417,27 @@ SettingsDialog::SettingsDialog(Settings& settings, const QString& running_langua
     for (QPushButton* button : findChildren<QPushButton*>()) {
         button->setAutoDefault(false);
         button->setDefault(false);
+    }
+
+    // The wheel scrolls the pages: the lists, numbers and sliders take it
+    // only with the focus, clicked or with Tab, not from the wheel itself
+    // (M15: the pages scroll).
+    auto* wheel_needs_focus = new WheelNeedsFocus(this);
+    for (const QWidget* content : findChildren<QWidget*>(QStringLiteral("settingsPageContent"))) {
+        QList<QWidget*> controls;
+        for (QComboBox* combo : content->findChildren<QComboBox*>()) {
+            controls << combo;
+        }
+        for (QAbstractSpinBox* spin : content->findChildren<QAbstractSpinBox*>()) {
+            controls << spin;
+        }
+        for (QSlider* slider : content->findChildren<QSlider*>()) {
+            controls << slider;
+        }
+        for (QWidget* control : controls) {
+            control->setFocusPolicy(Qt::StrongFocus);
+            control->installEventFilter(wheel_needs_focus);
+        }
     }
 }
 

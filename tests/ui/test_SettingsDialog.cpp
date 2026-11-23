@@ -26,6 +26,7 @@
 #include <QTest>
 #include <QThread>
 #include <QTreeWidget>
+#include <QWheelEvent>
 
 #include <algorithm>
 #include <memory>
@@ -108,6 +109,7 @@ private slots:
     void dialog_notesWrapBesideAScrollBar_noPageScrolls();
     void pages_tabFromTheTabs_goesToTheFirstSetting();
     void pages_focusOnASettingOutOfView_scrollsToIt();
+    void pages_wheelOverASetting_scrollsThePage();
     void groups_eachTab_theSettingsOfTable1InOrder();
     void checkBoxes_eachInARowWithALabel();
     void dependents_indentedUnderWhatTheyBelongTo();
@@ -465,6 +467,48 @@ void TestSettingsDialog::pages_focusOnASettingOutOfView_scrollsToIt()
     QTest::keyClick(&dialog, Qt::Key(MnemonicOf(label->text()).unicode()), Qt::AltModifier);
     QCOMPARE(QApplication::focusWidget(), level);
     QVERIFY(in_view(level));
+}
+
+void TestSettingsDialog::pages_wheelOverASetting_scrollsThePage()
+{
+    // The wheel scrolls a page (M15: a page scrolls on a screen not tall
+    // enough): a list or a slider passing under the pointer is kept as it
+    // is, not changed and saved. One given the focus, clicked or with Tab,
+    // takes the wheel.
+    ApplyFontSize(32);
+    const auto restore = qScopeGuard([] { ApplyFontSize(0); });
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+    ShowOnTab(dialog, QStringLiteral("A&dvanced"));
+    dialog.activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(&dialog));
+    QScrollBar* bar = TabPage(dialog, QStringLiteral("A&dvanced"))
+                          ->findChild<QScrollArea*>()
+                          ->verticalScrollBar();
+    QTRY_VERIFY(bar->maximum() > 0);
+    // As from the system: on to the parents while not taken.
+    const auto wheel = [](QWidget* widget, int delta) {
+        const QPointF at(widget->width() / 2.0, widget->height() / 2.0);
+        QWheelEvent event(at, widget->mapToGlobal(at), QPoint(), QPoint(0, delta), Qt::NoButton,
+                          Qt::NoModifier, Qt::NoScrollPhase, false);
+        QSpontaneKeyEvent::setSpontaneous(&event);
+        QCoreApplication::instance()->notify(widget, &event);
+    };
+    QSignalSpy changed(&dialog, &SettingsDialog::SettingsChanged);
+    auto* level = Find<QComboBox>(dialog, "logLevelCombo");
+    auto* logs = Find<QSlider>(dialog, "maxLogFilesSlider");
+    for (QWidget* setting : std::initializer_list<QWidget*>{level, logs}) {
+        bar->setValue(bar->maximum());  // the diagnostics, last, in view
+        wheel(setting, 120);            // up
+        QVERIFY2(bar->value() < bar->maximum(), qPrintable(setting->objectName()));
+        QVERIFY(!setting->hasFocus());
+    }
+    QCOMPARE(changed.count(), 0);
+
+    level->setFocus(Qt::MouseFocusReason);
+    const int index = level->currentIndex();
+    wheel(level, index + 1 < level->count() ? -120 : 120);
+    QVERIFY(level->currentIndex() != index);
+    QCOMPARE(changed.count(), 1);
 }
 
 void TestSettingsDialog::groups_eachTab_theSettingsOfTable1InOrder()
