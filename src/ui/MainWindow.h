@@ -202,6 +202,9 @@ private:
     // The image opened in the preview or the reading mode is shown and its
     // location listed.
     void FinishOpeningViewer();
+    // A folder opened, listed: its first image in the mode set, when it has
+    // images (M14-07); else the thumbnails stay.
+    void ShowOpenedFolder();
     // The page shown in the preview mode, or the page at the middle of the
     // view in the reading mode, goes into the reading history with the
     // mode, once its place among the pages is known.
@@ -464,6 +467,10 @@ private:
     // From entering the preview or the reading mode until its pages are
     // shown and its location listed: LoadingFinished() is due.
     bool opening_viewer_ = false;
+    // A folder or an archive opened (OpenPaths(), entered from the
+    // thumbnails), not yet listed: then its first image in the mode set
+    // (viewer.open_folder_mode, M14-07). The next location resets it.
+    bool opening_folder_ = false;
     // The pages that failed at this location, reported from either mode.
     QSet<VfsPath> reported_pages_;
     // What ApplySettings() compares with, to apply only what changed.

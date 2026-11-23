@@ -40,6 +40,7 @@ private slots:
     void construct_tabs_areGeneralThumbnailsFileOperationsAndAdvanced();
     void tabs_eachSettingIsOnTheTabOfWhatItIsFor();
     void general_openImageMode_thePreviewOrTheReadingMode();
+    void general_openFolderMode_theThreeModes();
     void controls_showTheSettings();
     void appearance_changes_areWrittenAndSignalled();
     void thumbnails_changes_areWrittenAndSignalled();
@@ -564,7 +565,8 @@ void TestSettingsDialog::tabs_eachSettingIsOnTheTabOfWhatItIsFor()
                              "readingAutoHideBottomBarCheck"}) {
         QVERIFY2(on(name, QStringLiteral("&Reading")), name);
     }
-    QVERIFY(on("openImageModeCombo", QStringLiteral("&General")));  // M14-08
+    QVERIFY(on("openImageModeCombo", QStringLiteral("&General")));   // M14-08
+    QVERIFY(on("openFolderModeCombo", QStringLiteral("&General")));  // M14-07
     for (const char* name : {"readThreadsSlider", "decodeThreadsSlider", "maxMegapixelsSlider",
                              "filenameEncodingCombo", "detectEncodingCheck", "logLevelCombo",
                              "maxLogFilesSlider", "debugOverlayCheck"}) {
@@ -588,6 +590,32 @@ void TestSettingsDialog::general_openImageMode_thePreviewOrTheReadingMode()
     QCOMPARE(settings_->GetOpenImageMode(), ViewMode::Preview);
     QCOMPARE(changed.count(), 1);
     QVERIFY(dialog.findChild<QCheckBox*>(QStringLiteral("readingOpenImagesCheck")) == nullptr);
+}
+
+void TestSettingsDialog::general_openFolderMode_theThreeModes()
+{
+    // M14-07 (圖 7): on the General tab, before the images'; applied at once.
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+    QSignalSpy changed(&dialog, &SettingsDialog::SettingsChanged);
+    auto* mode = Find<QComboBox>(dialog, "openFolderModeCombo");
+    QCOMPARE(mode->count(), 3);
+    QCOMPARE(mode->itemText(0), QStringLiteral("Thumbnail mode"));
+    QCOMPARE(mode->itemText(1), QStringLiteral("Preview mode"));
+    QCOMPARE(mode->itemText(2), QStringLiteral("Reading mode"));
+    QCOMPARE(mode->currentIndex(), 1);  // the preview mode, the default
+    mode->setCurrentIndex(2);
+    QCOMPARE(settings_->GetOpenFolderMode(), ViewMode::Reading);
+    mode->setCurrentIndex(0);
+    QCOMPARE(settings_->GetOpenFolderMode(), ViewMode::Thumbnail);
+    QCOMPARE(changed.count(), 2);
+    const auto* form = mode->parentWidget()->findChild<QFormLayout*>();
+    QVERIFY(form != nullptr);
+    int folder_row = -1;
+    int image_row = -1;
+    QFormLayout::ItemRole role{};
+    form->getWidgetPosition(mode, &folder_row, &role);
+    form->getWidgetPosition(Find<QComboBox>(dialog, "openImageModeCombo"), &image_row, &role);
+    QVERIFY(folder_row < image_row);
 }
 
 void TestSettingsDialog::controls_showTheSettings()
@@ -1263,6 +1291,7 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     settings_->SetReadingPageGap(8);
     settings_->SetReadingSmoothScrolling(false);
     settings_->SetOpenImageMode(ViewMode::Reading);
+    settings_->SetOpenFolderMode(ViewMode::Thumbnail);
     settings_->SetReadingAutoHideTopBar(true);
     settings_->SetReadingAutoHideBottomBar(true);
     QVERIFY(shortcuts_->BindShortcut(KeyContext::ThumbnailMode, KeyAction::SelectAll,
@@ -1276,7 +1305,8 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     QCOMPARE(settings_->GetTheme(), defaults.GetTheme());
     QCOMPARE(settings_->GetFontSize(), defaults.GetFontSize());
     QCOMPARE(Find<QSpinBox>(dialog, "fontSizeSpin")->text(), QStringLiteral("System"));
-    QCOMPARE(settings_->GetOpenImageMode(), defaults.GetOpenImageMode());  // M14-08
+    QCOMPARE(settings_->GetOpenImageMode(), defaults.GetOpenImageMode());    // M14-08
+    QCOMPARE(settings_->GetOpenFolderMode(), defaults.GetOpenFolderMode());  // M14-07
     QCOMPARE(settings_->GetThumbnailSize(), 210);  // the other tabs keep theirs
 
     Find<QPushButton>(dialog, "thumbnailsDefaults")->click();

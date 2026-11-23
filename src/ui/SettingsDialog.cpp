@@ -321,8 +321,27 @@ QWidget* SettingsDialog::CreateGeneralPage()
     font_note->setObjectName(QStringLiteral("fontSizeNote"));
     form->addRow(QString(), font_note);
 
-    // The mode an image opened shows in (M14-08: the Reading tab's check box
+    // The mode a folder opened shows its first image in (M14-07), and the
+    // mode an image opened shows in (M14-08: the Reading tab's check box
     // before).
+    auto* open_folder = new QComboBox(page);
+    open_folder->setObjectName(QStringLiteral("openFolderModeCombo"));
+    open_folder->addItem(tr("Thumbnail mode"), static_cast<int>(ViewMode::Thumbnail));
+    open_folder->addItem(tr("Preview mode"), static_cast<int>(ViewMode::Preview));
+    open_folder->addItem(tr("Reading mode"), static_cast<int>(ViewMode::Reading));
+    open_folder->setCurrentIndex(
+        open_folder->findData(static_cast<int>(settings_.GetOpenFolderMode())));
+    connect(open_folder, &QComboBox::currentIndexChanged, this, [this, open_folder] {
+        const auto mode = static_cast<ViewMode>(open_folder->currentData().toInt());
+        settings_.SetOpenFolderMode(mode);
+        Changed("viewer.open_folder_mode", mode == ViewMode::Thumbnail ? QStringLiteral("thumbnail")
+                                           : mode == ViewMode::Reading ? QStringLiteral("reading")
+                                                                       : QStringLiteral("preview"));
+    });
+    form->addRow(tr("Open f&olders in:"), open_folder);
+    form->addRow(QString(), Note(tr("A folder or an archive with images shows its first image "
+                                    "in this mode; one without images, the thumbnails"),
+                                 page));
     auto* open_image = new QComboBox(page);
     open_image->setObjectName(QStringLiteral("openImageModeCombo"));
     open_image->addItem(tr("Preview mode"), static_cast<int>(ViewMode::Preview));
@@ -340,11 +359,13 @@ QWidget* SettingsDialog::CreateGeneralPage()
     // Through the controls, which apply and log each change.
     connect(
         AddRestoreButton(page, QStringLiteral("appearanceDefaults")), &QPushButton::clicked, this,
-        [language, theme, font, open_image] {
+        [language, theme, font, open_folder, open_image] {
             const Settings defaults{QString()};  // never loaded: every value is the default
             language->setCurrentIndex(std::max(language->findData(defaults.GetLanguage()), 0));
             theme->setCurrentIndex(theme->findData(static_cast<int>(defaults.GetTheme())));
             font->setValue(defaults.GetFontSize() > 0 ? defaults.GetFontSize() : kSystemFontSize);
+            open_folder->setCurrentIndex(
+                open_folder->findData(static_cast<int>(defaults.GetOpenFolderMode())));
             open_image->setCurrentIndex(
                 open_image->findData(static_cast<int>(defaults.GetOpenImageMode())));
         });

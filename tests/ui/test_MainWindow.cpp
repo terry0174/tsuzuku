@@ -341,6 +341,9 @@ private slots:
     void readingMode_fileActions_onThePageAtTheMiddle();
     void readingMode_imageRestored_goesToIt();
     void readingMode_pageDeletedOrPutBack_statusBarCountFollows();
+    void openFolder_withImages_itsFirstImageInTheModeSet();
+    void openFolder_withoutImages_theThumbnails();
+    void openFolder_enteredInTheThumbnails_butNotGoingUp();
 #ifdef Q_OS_WIN
     void crashHandler_replacedAsTheWindowGetsTheFocus_isPutBack();
 #endif
@@ -527,6 +530,11 @@ private:
         return window.findChild<QLabel*>(QStringLiteral("messageLabel"))->text();
     }
     static bool IsShowingList(MainWindow& window) { return List(window)->isVisible(); }
+    // Neither the preview nor the reading mode.
+    static bool IsThumbnailMode(const MainWindow& window)
+    {
+        return !window.IsPreviewMode() && !window.IsReadingMode();
+    }
     static QListView* List(MainWindow& window)
     {
         return window.findChild<QListView*>(QStringLiteral("thumbnailList"));
@@ -568,6 +576,9 @@ void TestMainWindow::init()
     paths_ = AppPaths::Resolve(dir_->path());
     settings_ = std::make_unique<Settings>(paths_.GetSettingsFile());
     settings_->Load();
+    // Folders opened in the thumbnails, as the tests of the thumbnail mode
+    // take them; those of opening folders set the mode (M14-07).
+    settings_->SetOpenFolderMode(ViewMode::Thumbnail);
 
     // Test data: a folder, an archive, two images and another file.
     data_ = std::make_unique<QTemporaryDir>();
@@ -5716,6 +5727,76 @@ void TestMainWindow::readingMode_pageDeletedOrPutBack_statusBarCountFollows()
     QVERIFY(ready.wait());
     QCOMPARE(Reading(window)->GetCurrentPath().GetName(), QStringLiteral("002.png"));
     QCOMPARE(PageNumber(window)->text(), QStringLiteral("Page 2 of 3"));
+}
+
+void TestMainWindow::openFolder_withImages_itsFirstImageInTheModeSet()
+{
+    // M14-07: a folder opened (here from the command line) that has images
+    // shows its first one in the mode set, once listed.
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    {
+        settings_->SetOpenFolderMode(ViewMode::Preview);
+        MainWindow window(*settings_, paths_);
+        window.resize(800, 600);
+        OpenAndWait(window, {album});
+        QVERIFY(window.IsPreviewMode());
+        QCOMPARE(Preview(window)->GetPagePath().host, album + QStringLiteral("/001.png"));
+    }
+    {
+        settings_->SetOpenFolderMode(ViewMode::Reading);
+        MainWindow window(*settings_, paths_);
+        window.resize(800, 600);
+        OpenAndWait(window, {album});
+        QVERIFY(window.IsReadingMode());
+        QTRY_COMPARE(Reading(window)->GetCurrentPath().GetName(), QStringLiteral("001.png"));
+    }
+    {
+        settings_->SetOpenFolderMode(ViewMode::Thumbnail);
+        MainWindow window(*settings_, paths_);
+        window.resize(800, 600);
+        OpenAndWait(window, {album});
+        QVERIFY(IsThumbnailMode(window));
+    }
+}
+
+void TestMainWindow::openFolder_withoutImages_theThumbnails()
+{
+    // Only folders in it (images in its subfolders do not count): the
+    // thumbnails, whatever the mode set (M14-07).
+    settings_->SetOpenFolderMode(ViewMode::Preview);
+    const QString shelf = Data(QStringLiteral("書架"));
+    CreateImages(shelf + QStringLiteral("/第1卷"), {QStringLiteral("001.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    OpenAndWait(window, {shelf});
+    QVERIFY(IsThumbnailMode(window));
+    QCOMPARE(window.GetNavigator().GetLocation().host, shelf);
+}
+
+void TestMainWindow::openFolder_enteredInTheThumbnails_butNotGoingUp()
+{
+    // Enter on a folder in the thumbnails opens it as set (M14-07); going up
+    // (Backspace) is no opening: the thumbnails.
+    settings_->SetOpenFolderMode(ViewMode::Preview);
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    QVERIFY(IsThumbnailMode(window));
+    ShowWithFocusInList(window);
+    QListView* list = List(window);
+    list->setCurrentIndex(list->model()->index(0, 0));  // 第1話
+    QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
+    QTest::keyClick(list, Qt::Key_Return);
+    QVERIFY(ready.wait());
+    QVERIFY(window.IsPreviewMode());
+    QCOMPARE(Preview(window)->GetPagePath().host, Data(QStringLiteral("作品A/第1話/001.jpg")));
+    QTest::keyClick(Preview(window), Qt::Key_Escape);  // back to its thumbnails
+    QVERIFY(IsThumbnailMode(window));
+    QTest::keyClick(List(window), Qt::Key_Backspace);
+    QVERIFY(ready.wait());
+    QCOMPARE(window.GetNavigator().GetLocation().host, Data(QStringLiteral("作品A")));
+    QVERIFY(IsThumbnailMode(window));
 }
 
 }  // namespace tsuzuku

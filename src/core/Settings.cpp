@@ -59,7 +59,8 @@ const QString kReadingWidthPercent = QStringLiteral("viewer.reading_mode.max_wid
 const QString kReadingMaxWidth = QStringLiteral("viewer.reading_mode.max_width_px");
 const QString kReadingPageGap = QStringLiteral("viewer.reading_mode.page_gap");
 const QString kReadingSmoothScrolling = QStringLiteral("viewer.reading_mode.smooth_scrolling");
-const QString kOpenImageMode = QStringLiteral("viewer.open_image_mode");  // M14-08
+const QString kOpenImageMode = QStringLiteral("viewer.open_image_mode");    // M14-08
+const QString kOpenFolderMode = QStringLiteral("viewer.open_folder_mode");  // M14-07
 const QString kReadingAutoHideTopBar = QStringLiteral("viewer.reading_mode.auto_hide_top_bar");
 const QString kReadingAutoHideBottomBar =
     QStringLiteral("viewer.reading_mode.auto_hide_bottom_bar");
@@ -247,6 +248,11 @@ bool IsOpenImageMode(const QJsonValue& value)
     return IsOneOf(value, {"preview", "reading"});
 }
 
+bool IsViewMode(const QJsonValue& value)
+{
+    return IsOneOf(value, {"thumbnail", "preview", "reading"});
+}
+
 bool IsAtLastPage(const QJsonValue& value)
 {
     return IsOneOf(value, {"next_folder", "first_page", "stay"});
@@ -379,6 +385,7 @@ const QList<KnownKey>& KnownKeys()
         {kReadingAutoHideTopBar, false, IsBool},
         {kReadingAutoHideBottomBar, false, IsBool},
         {kOpenImageMode, QStringLiteral("preview"), IsOpenImageMode},
+        {kOpenFolderMode, QStringLiteral("preview"), IsViewMode},
         {kPreviewWheel, QStringLiteral("turn_page"), IsPreviewWheel},
         {kPreviewClickToTurn, true, IsBool},
         {kMaxImageMegapixels, kDefaultMaxImageMegapixels, IsMaxImageMegapixels},
@@ -1020,6 +1027,26 @@ ViewMode Settings::GetOpenImageMode() const
 {
     const QString name = ValidValue(root_, kOpenImageMode).toString();
     return name == QLatin1String("reading") ? ViewMode::Reading : ViewMode::Preview;
+}
+
+ViewMode Settings::GetOpenFolderMode() const
+{
+    const QString name = ValidValue(root_, kOpenFolderMode).toString();
+    for (const auto& [mode, mode_name] : kViewModeNames) {
+        if (name == QLatin1String(mode_name)) {
+            return mode;
+        }
+    }
+    return ViewMode::Preview;
+}
+
+void Settings::SetOpenFolderMode(ViewMode mode)
+{
+    for (const auto& [each, name] : kViewModeNames) {
+        if (each == mode) {
+            SetValueAt(root_, kOpenFolderMode, QLatin1String(name));
+        }
+    }
 }
 
 void Settings::SetOpenImageMode(ViewMode mode)

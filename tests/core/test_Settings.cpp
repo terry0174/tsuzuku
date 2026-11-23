@@ -43,6 +43,8 @@ private slots:
     void load_readingModeInvalidValues_useDefaults();
     void setOpenImageMode_values_areSavedAndReadBack();
     void load_openImageModeInvalid_usesThePreview();
+    void setOpenFolderMode_values_areSavedAndReadBack();
+    void load_openFolderModeInvalid_usesThePreview();
     void load_doublePageInvalidValues_useDefaults();
     void save_writesEveryKnownKey();
     void load_archiveInvalidValues_useDefaults();
@@ -160,8 +162,9 @@ void TestSettings::load_missingFile_usesDefaults()
     QVERIFY(settings.GetReadingSmoothScrolling());
     QVERIFY(!settings.GetReadingAutoHideTopBar());
     QVERIFY(!settings.GetReadingAutoHideBottomBar());
-    QCOMPARE(settings.GetOpenImageMode(), ViewMode::Preview);  // M14-08
-    QVERIFY(!settings.GetPreviewWheelZooms());                 // it turns the pages
+    QCOMPARE(settings.GetOpenImageMode(), ViewMode::Preview);   // M14-08
+    QCOMPARE(settings.GetOpenFolderMode(), ViewMode::Preview);  // M14-07
+    QVERIFY(!settings.GetPreviewWheelZooms());                  // it turns the pages
     QVERIFY(settings.GetPreviewClickToTurn());
     QCOMPARE(settings.GetMaxImageMegapixels(), 100);
     QCOMPARE(settings.GetThreadCount(), 0);
@@ -611,6 +614,35 @@ void TestSettings::setOpenImageMode_values_areSavedAndReadBack()
     QCOMPARE(settings.GetOpenImageMode(), ViewMode::Reading);
     settings.SetOpenImageMode(ViewMode::Thumbnail);
     QCOMPARE(settings.GetOpenImageMode(), ViewMode::Preview);
+}
+
+void TestSettings::setOpenFolderMode_values_areSavedAndReadBack()
+{
+    // viewer.open_folder_mode (M14-07): any of the three modes.
+    for (const auto& [mode, name] :
+         {std::pair{ViewMode::Thumbnail, "thumbnail"}, std::pair{ViewMode::Reading, "reading"}}) {
+        {
+            Settings settings(SettingsPath());
+            settings.Load();
+            settings.SetOpenFolderMode(mode);
+            QVERIFY(settings.Save());
+        }
+        const QJsonObject viewer = ReadSettingsFile().value(QStringLiteral("viewer")).toObject();
+        QCOMPARE(viewer.value(QStringLiteral("open_folder_mode")),
+                 QJsonValue(QString::fromLatin1(name)));
+        Settings settings(SettingsPath());
+        settings.Load();
+        QCOMPARE(settings.GetOpenFolderMode(), mode);
+    }
+}
+
+void TestSettings::load_openFolderModeInvalid_usesThePreview()
+{
+    WriteSettingsFile(R"({ "viewer": { "open_folder_mode": "shelf" } })");
+    Settings settings(SettingsPath());
+    const Settings::LoadResult result = settings.Load();
+    QCOMPARE(result.warnings.size(), 1);
+    QCOMPARE(settings.GetOpenFolderMode(), ViewMode::Preview);
 }
 
 void TestSettings::load_openImageModeInvalid_usesThePreview()

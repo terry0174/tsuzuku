@@ -214,6 +214,12 @@ public:
     // are taken for the preview mode (M14-08).
     ViewMode GetOpenImageMode() const;
     void SetOpenImageMode(ViewMode mode);
+    // viewer.open_folder_mode: a folder (or an archive) opened that has
+    // images shows its first one in this mode: the thumbnails, the preview
+    // (the default) or the reading mode; one without images, the thumbnails
+    // (M14-07).
+    ViewMode GetOpenFolderMode() const;
+    void SetOpenFolderMode(ViewMode mode);
     // auto_hide_top_bar, auto_hide_bottom_bar: as the preview mode's, for
     // the reading mode; default false
     bool GetReadingAutoHideTopBar() const;

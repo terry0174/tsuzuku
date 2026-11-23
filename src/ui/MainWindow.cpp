@@ -308,7 +308,8 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     connect(thumbnails_, &ThumbnailPanel::ThumbnailFailed, this,
             [this](const LoadError& error) { errors_.Report(error); });
     connect(thumbnails_, &ThumbnailPanel::FirstScreenShown, this, [this] {
-        if (!IsViewerMode()) {
+        // A folder opened is shown in its mode once listed (M14-07).
+        if (!IsViewerMode() && !opening_folder_) {
             emit LoadingFinished();
         }
     });
@@ -536,9 +537,10 @@ void MainWindow::OpenPaths(const QStringList& paths)
         return;
     }
     // A folder or an archive, entered as folders are (M9: the thumbnails
-    // show what is in it); or a path that does not exist: listing it shows
-    // the error.
+    // show what is in it, its first image in the mode set once listed,
+    // M14-07); or a path that does not exist: listing it shows the error.
     navigator_.Navigate(*location);
+    opening_folder_ = true;  // after Navigate(): OnLocationChanged() resets it
 }
 
 void MainWindow::OpenLastLocation()
@@ -1908,6 +1910,7 @@ void MainWindow::OnLocationChanged()
     page_slider_->Cancel();
     toasts_->ClearHints();
     opening_last_location_ = false;
+    opening_folder_ = false;
     errors_.Clear();  // the errors are of the location left
     reported_pages_.clear();
     history_.SaveNow();  // the page last seen there
@@ -1937,6 +1940,12 @@ void MainWindow::OnItemsReady()
     }
     UpdateItemCounts();
     UpdateErrorList();  // the names that cannot be decoded, why it cannot be listed
+    if (std::exchange(opening_folder_, false)) {
+        ShowOpenedFolder();
+        if (!IsViewerMode() && !thumbnails_->IsFirstScreenPending()) {
+            emit LoadingFinished();  // its first screen shown meanwhile
+        }
+    }
     if (IsViewerMode()) {
         // The count of the pages, also when the current page keeps its number
         // (a page deleted or put back at its place, M14-05). The panels were
@@ -1996,6 +2005,7 @@ void MainWindow::OnItemActivated(const VfsNode& node)
         case NodeKind::Folder:
         case NodeKind::Archive:
             navigator_.Navigate(node.path);
+            opening_folder_ = true;  // opened (M14-07), after OnLocationChanged()
             break;
         case NodeKind::Image:
             EnterImage(node.path);
@@ -2151,6 +2161,23 @@ void MainWindow::ToggleFullScreen()
     // Only the full screen state changes: a maximized window stays so under
     // it, and is maximized again after.
     setWindowState(windowState() ^ Qt::WindowFullScreen);
+}
+
+void MainWindow::ShowOpenedFolder()
+{
+    const ViewMode mode = settings_.GetOpenFolderMode();
+    if (mode == ViewMode::Thumbnail || navigator_.GetError() || IsViewerMode()) {
+        return;
+    }
+    const QList<VfsNode> images = navigator_.GetImages();
+    if (images.isEmpty()) {
+        return;  // folders, other files: the thumbnails show them
+    }
+    if (mode == ViewMode::Reading) {
+        EnterReading(images.first().path);
+    } else {
+        EnterPreview(images.first().path);
+    }
 }
 
 void MainWindow::FinishOpeningViewer()
