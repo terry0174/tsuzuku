@@ -120,6 +120,7 @@ private slots:
     void dependents_indentedUnderWhatTheyBelongTo();
     void notes_rightUnderTheirSettingWithoutRoomLeft();
     void labels_ofEachRow_levelWithTheirControl();
+    void spacing_largerFont_growsWithIt();
     void shortcuts_list_hasTheActionsThatWorkNow();
     void shortcuts_global_inTheOrderOfTheMenus();
     void shortcuts_list_everyActionThatCanHaveAKey();
@@ -729,6 +730,32 @@ void TestSettingsDialog::labels_ofEachRow_levelWithTheirControl()
             return;
         }
     }
+}
+
+void TestSettingsDialog::spacing_largerFont_growsWithIt()
+{
+    // The room between a control and its note, and above a group's title, in
+    // the interface's font: worked out in the system's when the dialog was
+    // made, it stayed as small at 24 points (M15).
+    const auto restore = qScopeGuard([] { ApplyFontSize(0); });
+    QList<int> under;  // between the reading direction and its note
+    QList<int> above;  // above the preview's second group
+    for (const int font_size : {0, 24}) {
+        ApplyFontSize(font_size);
+        SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+        ShowOnTab(dialog, QStringLiteral("&Preview"));
+        under << Find<QComboBox>(dialog, "readingDirectionCombo")
+                     ->parentWidget()
+                     ->layout()
+                     ->spacing();
+        const QList<QWidget*> sections =
+            TabPage(dialog, QStringLiteral("&Preview"))
+                ->findChildren<QWidget*>(QStringLiteral("settingsSection"));
+        QVERIFY(sections.size() >= 2);
+        above << sections[1]->layout()->contentsMargins().top();
+    }
+    QVERIFY2(under[1] > under[0], qPrintable(QStringLiteral("%1, %2").arg(under[0]).arg(under[1])));
+    QVERIFY2(above[1] > above[0], qPrintable(QStringLiteral("%1, %2").arg(above[0]).arg(above[1])));
 }
 
 void TestSettingsDialog::CheckLabelsLevelWithTheirControls(const SettingsDialog& dialog)

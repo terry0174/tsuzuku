@@ -302,25 +302,50 @@ QPushButton* AddRestoreButton(QWidget* page, const QString& name)
 }
 
 // The title of a group of settings (M15): bold, followed by a line across
-// the form; some space above it, but for the first.
+// the form; some space above it, but for the first. The space in the
+// interface's font, which the style sheet gives after the dialog is made.
+class SectionHeading : public QWidget {
+public:
+    SectionHeading(const QString& title, bool first) : first_(first)
+    {
+        setObjectName(QStringLiteral("settingsSection"));
+        auto* layout = new QHBoxLayout(this);
+        auto* label = new QLabel(title, this);
+        label->setObjectName(QStringLiteral("settingsSectionTitle"));
+        QFont bold = label->font();
+        bold.setBold(true);
+        label->setFont(bold);
+        auto* line = new QFrame(this);
+        line->setFrameShape(QFrame::HLine);
+        line->setFrameShadow(QFrame::Sunken);
+        layout->addWidget(label);
+        layout->addWidget(line, 1);
+        SetSpaceAbove();
+    }
+
+protected:
+    void changeEvent(QEvent* event) override
+    {
+        QWidget::changeEvent(event);
+        if (event->type() == QEvent::FontChange) {
+            SetSpaceAbove();
+        }
+    }
+
+private:
+    void SetSpaceAbove()
+    {
+        QFont bold = font();  // the title's, before the title has it
+        bold.setBold(true);
+        layout()->setContentsMargins(0, first_ ? 0 : QFontMetrics(bold).height() * 2 / 3, 0, 0);
+    }
+
+    bool first_;
+};
+
 void AddSection(QFormLayout* form, const QString& title)
 {
-    auto* heading = new QWidget;
-    heading->setObjectName(QStringLiteral("settingsSection"));
-    auto* layout = new QHBoxLayout(heading);
-    auto* label = new QLabel(title, heading);
-    label->setObjectName(QStringLiteral("settingsSectionTitle"));
-    QFont bold = label->font();
-    bold.setBold(true);
-    label->setFont(bold);
-    const int above = form->rowCount() > 0 ? label->fontMetrics().height() * 2 / 3 : 0;
-    layout->setContentsMargins(0, above, 0, 0);
-    auto* line = new QFrame(heading);
-    line->setFrameShape(QFrame::HLine);
-    line->setFrameShadow(QFrame::Sunken);
-    layout->addWidget(label);
-    layout->addWidget(line, 1);
-    form->addRow(heading);
+    form->addRow(new SectionHeading(title, form->rowCount() == 0));
 }
 
 // A setting's label (M15): as tall as the control its key goes to, the first
@@ -360,15 +385,36 @@ void AddRow(QFormLayout* form, const QString& text, QWidget* buddy, QWidget* fie
 
 // A control with what goes under it in its row (M15): the other check boxes
 // of the row, what belongs to it (Indented()), and its note last, close to
-// it. The key of the row's label goes to the first.
+// it, a quarter of a line apart in the interface's font (which the style
+// sheet gives after the dialog is made).
+class StackWidget : public QWidget {
+public:
+    StackWidget()
+    {
+        auto* layout = new QVBoxLayout(this);
+        layout->setContentsMargins(0, 0, 0, 0);
+        SetSpacing();
+    }
+
+protected:
+    void changeEvent(QEvent* event) override
+    {
+        QWidget::changeEvent(event);
+        if (event->type() == QEvent::FontChange) {
+            SetSpacing();
+        }
+    }
+
+private:
+    void SetSpacing() { layout()->setSpacing(std::max(fontMetrics().height() / 4, 2)); }
+};
+
+// A StackWidget of widgets. The key of the row's label goes to the first.
 QWidget* Stack(std::initializer_list<QWidget*> widgets)
 {
-    auto* stack = new QWidget;
-    auto* layout = new QVBoxLayout(stack);
-    layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(std::max(stack->fontMetrics().height() / 4, 2));
+    auto* stack = new StackWidget;
     for (QWidget* widget : widgets) {
-        layout->addWidget(widget);
+        stack->layout()->addWidget(widget);
     }
     stack->setFocusProxy(*widgets.begin());
     return stack;
