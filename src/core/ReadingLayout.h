@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QHash>
 #include <QList>
 #include <QSize>
 #include <QtGlobal>
@@ -49,6 +50,10 @@ public:
     // page before it that is known (after it, for the first ones), else as
     // kAssumedPageSize.
     void SetPages(const QList<QSize>& sizes);
+    // Pages shown as blocks of a height of their own (at least 1), whatever
+    // the column's width, in place of their sizes: those that failed, as
+    // high as their error (M14-02). Not estimated.
+    void SetBlocks(const QHash<int, qint64>& heights);
     void SetViewSize(QSize size);
     void SetOptions(const Options& options);
     const Options& GetOptions() const { return options_; }
@@ -92,6 +97,7 @@ private:
     void Update();
 
     QList<QSize> sizes_;
+    QHash<int, qint64> blocks_;
     QList<bool> estimated_;
     QList<qint64> tops_;
     QList<qint64> heights_;

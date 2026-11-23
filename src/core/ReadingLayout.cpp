@@ -11,6 +11,12 @@ void ReadingLayout::SetPages(const QList<QSize>& sizes)
     Update();
 }
 
+void ReadingLayout::SetBlocks(const QHash<int, qint64>& heights)
+{
+    blocks_ = heights;
+    Update();
+}
+
 void ReadingLayout::SetViewSize(QSize size)
 {
     view_ = size;
@@ -160,8 +166,9 @@ void ReadingLayout::Update()
         std::find_if(sizes_.cbegin(), sizes_.cend(), [](QSize size) { return !size.isEmpty(); });
     QSize known = first_known != sizes_.cend() ? *first_known : kAssumedPageSize;
     for (qsizetype page = 0; page < count; ++page) {
-        estimated_[page] = sizes_.at(page).isEmpty();
-        if (!estimated_.at(page)) {
+        const bool unknown = sizes_.at(page).isEmpty();
+        estimated_[page] = unknown && !blocks_.contains(page);
+        if (!unknown) {
             known = sizes_.at(page);
         }
         shown[page] = known;
@@ -172,9 +179,12 @@ void ReadingLayout::Update()
     qint64 top = 0;
     for (qsizetype page = 0; page < count; ++page) {
         const QSize size = shown.at(page);
+        const auto block = blocks_.constFind(static_cast<int>(page));
         const qint64 height =
-            std::max<qint64>(1, std::llround(static_cast<double>(width_) * size.height() /
-                                             static_cast<double>(size.width())));
+            block != blocks_.cend()
+                ? std::max<qint64>(1, *block)
+                : std::max<qint64>(1, std::llround(static_cast<double>(width_) * size.height() /
+                                                   static_cast<double>(size.width())));
         tops_[page] = top;
         heights_[page] = height;
         top += height + options_.gap;

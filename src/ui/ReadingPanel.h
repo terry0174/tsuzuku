@@ -309,8 +309,11 @@ private:
     qint64 GetWheelStep() const;
     // A hand when the column scrolls, closed while dragged.
     void UpdateCursor();
-    // The error placeholders over the part in view of each page that failed
-    // in view (its text in the middle of that part); reports them.
+    // The pages that failed, blocks for the layout: as high as their error
+    // at the column's width and a line above and below it (M14-02).
+    QHash<int, qint64> GetErrorBlocks() const;
+    // The error placeholders over each page that failed in view, over its
+    // whole block (its text moves with it, M14-02); reports them.
     void UpdateErrorViews();
     // The scroll at anchor in the layout as it is now; scroll, within it,
     // when anchor is of no page.
@@ -447,6 +450,8 @@ private:
     // Over the pages that failed in view; those not needed now hidden, to be
     // used again (not deleted while the mouse may be held on one).
     QHash<int, PageErrorView*> error_views_;
+    // Never shown: measures the errors' heights (GetErrorBlocks()).
+    PageErrorView* measure_ = nullptr;
     QList<PageErrorView*> spare_error_views_;
     QSet<VfsPath> reported_;  // the pages that failed at this location, reported once
     int width_percent_ = 100;

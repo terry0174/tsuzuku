@@ -147,7 +147,8 @@ private slots:
     void wheel_pixels_scrollAsTheyCome();
     void drag_scrollsWithTheMouseAndStopsWhenLetGo();
     void cursor_columnFits_noHand();
-    void pageFailed_errorPlaceholderOverItsPartInView();
+    void pageFailed_errorPlaceholderOverItsBlock();
+    void pageFailed_aBlockFittingItsErrorThatMovesWithIt();
     void pageFailed_locationLeftAndBack_reportedAgain();
     void pageFailed_dragBesideTheText_scrolls();
     void zoomIn_tenPercentWiderUpToTheView();
@@ -188,6 +189,10 @@ private:
     bool ShowAndSettle(ReadingPanel& panel, int index);
     // Waits until going on past an end does something (ReadingPanel::IsResting()).
     static bool WaitUntilResting(const ReadingPanel& panel);
+    // Scrolls panel to its end once the pages there arrived (the broken page
+    // a block of its own height then, M14-02), the view having just moved:
+    // not resting yet.
+    static bool ScrollToTheEnd(ReadingPanel& panel);
 
     std::unique_ptr<FakeBackend> backend_;
     std::unique_ptr<Vfs> vfs_;
@@ -272,6 +277,18 @@ bool TestReadingPanel::ShowAndSettle(ReadingPanel& panel, int index)
 bool TestReadingPanel::WaitUntilResting(const ReadingPanel& panel)
 {
     return QTest::qWaitFor([&panel] { return panel.IsResting(); }, kTimeoutMs);
+}
+
+bool TestReadingPanel::ScrollToTheEnd(ReadingPanel& panel)
+{
+    panel.SetScroll(panel.GetLayout().GetMaxScroll());
+    if (!QTest::qWaitFor([&panel] { return !panel.IsLoading(); }, kTimeoutMs)) {
+        return false;
+    }
+    const qint64 end = panel.GetLayout().GetMaxScroll();
+    panel.SetScroll(end - 1);
+    panel.SetScroll(end);
+    return panel.GetScroll() == end;
 }
 
 void TestReadingPanel::showPage_listed_thatPageAtTheTopOfTheView()
@@ -731,7 +748,9 @@ void TestReadingPanel::scrollToTopAndBottom_theEndsOfTheColumn()
     panel->SetSmoothScrolling(false);
     QVERIFY(ShowAndSettle(*panel, 2));
     panel->ScrollToBottom();
-    QCOMPARE(panel->GetScroll(), 500);  // the last page's bottom at the view's
+    // The last page's bottom at the view's (the broken page a block of its
+    // own height, M14-02).
+    QCOMPARE(panel->GetScroll(), panel->GetLayout().GetEndTop() - 400);
     panel->ScrollToTop();
     QCOMPARE(panel->GetScroll(), 0);
 }
@@ -803,7 +822,9 @@ void TestReadingPanel::smoothScrolling_far_mostOfTheWayAtOnce()
     panel->ScrollToBottom();
     QCOMPARE(panel->GetScroll(), 540);
     QCOMPARE(panel->GetScrollTarget(), 780);
-    QTRY_COMPARE_WITH_TIMEOUT(panel->GetScroll(), 780, kTimeoutMs);
+    // The broken page fails on the way, a block of its own height (M14-02):
+    // the end where the column ends then.
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetScroll(), panel->GetLayout().GetEndTop() - 120, kTimeoutMs);
 }
 
 void TestReadingPanel::smoothScrolling_columnChangesOnTheWay_endsOnTheSamePlace()
@@ -894,11 +915,11 @@ void TestReadingPanel::cursor_columnFits_noHand()
     QCOMPARE(panel->viewport()->cursor().shape(), Qt::ArrowCursor);
 }
 
-void TestReadingPanel::pageFailed_errorPlaceholderOverItsPartInView()
+void TestReadingPanel::pageFailed_errorPlaceholderOverItsBlock()
 {
-    // The broken page, 600 to 750: the preview mode's error placeholder over
-    // its part in view, in text that can be selected; reported once, for the
-    // error list.
+    // The broken page, from 600: the preview mode's error placeholder over
+    // its block (M14-02), in text that can be selected; reported once, for
+    // the error list.
     QVERIFY(NavigateAndWait());
     const auto panel = MakePanel(QSize(100, 400));
     QVERIFY(panel);
@@ -906,7 +927,8 @@ void TestReadingPanel::pageFailed_errorPlaceholderOverItsPartInView()
     QVERIFY(ShowAndSettle(*panel, 3));  // 450 to 850: pages 3 to 5
     QTRY_COMPARE_WITH_TIMEOUT(ErrorViews(*panel).size(), 1, kTimeoutMs);
     const PageErrorView* view = ErrorViews(*panel).first();
-    QCOMPARE(view->geometry(), QRect(0, 150, 100, 150));
+    const int block = static_cast<int>(panel->GetLayout().GetPageHeight(4));
+    QCOMPARE(view->geometry(), QRect(0, 150, 100, block));
     QCOMPARE(view->GetError().path, PagePath(4));
     const auto* name = view->findChild<QLabel*>(QStringLiteral("errorName"));
     QVERIFY(name != nullptr);
@@ -917,12 +939,44 @@ void TestReadingPanel::pageFailed_errorPlaceholderOverItsPartInView()
 
     panel->SetScroll(300);  // 300 to 700: its top part in view
     QCOMPARE(ErrorViews(*panel).size(), 1);
-    QCOMPARE(ErrorViews(*panel).first()->geometry(), QRect(0, 300, 100, 100));
+    QCOMPARE(ErrorViews(*panel).first()->geometry(), QRect(0, 300, 100, block));
     panel->SetScroll(0);  // out of view
     QVERIFY(ErrorViews(*panel).isEmpty());
     panel->SetScroll(450);  // back: not reported again
     QCOMPARE(ErrorViews(*panel).size(), 1);
     QCOMPARE(failed.count(), 1);
+}
+
+void TestReadingPanel::pageFailed_aBlockFittingItsErrorThatMovesWithIt()
+{
+    // The fifth page fails: a block a little higher than its error, not as
+    // high as the page before it (estimated from it until then); the error
+    // over the whole block, moving with it (M14-02).
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(300, 400));  // the pages 450 high
+    QVERIFY(panel);
+    panel->SetSmoothScrolling(false);
+    QVERIFY(ShowAndSettle(*panel, 3));
+    panel->SetScroll(panel->GetLayout().GetPageTop(4) - 100);
+    QTRY_VERIFY_WITH_TIMEOUT(ErrorViews(*panel).size() == 1, kTimeoutMs);
+    const ReadingLayout& layout = panel->GetLayout();
+    QVERIFY(!layout.IsEstimated(4));
+    const qint64 block = layout.GetPageHeight(4);
+    QVERIFY(block < layout.GetPageHeight(3));
+    const qreal ratio = panel->viewport()->devicePixelRatioF();
+    PageErrorView* view = ErrorViews(*panel).first();
+    QVERIFY(block / ratio >= view->heightForWidth(view->width()));  // the whole error fits
+    const auto expected = [&] {
+        return QRectF(layout.GetColumnLeft() / ratio,
+                      static_cast<qreal>(layout.GetPageTop(4) - panel->GetScroll()) / ratio,
+                      layout.GetColumnWidth() / ratio, static_cast<qreal>(block) / ratio)
+            .toAlignedRect();
+    };
+    QCOMPARE(view->geometry(), expected());
+    // Only its bottom in view: the error above, as the block is.
+    panel->SetScroll(layout.GetPageTop(4) + block - 10);
+    QCOMPARE(view->geometry(), expected());
+    QVERIFY(view->geometry().top() < 0);
 }
 
 void TestReadingPanel::pageFailed_locationLeftAndBack_reportedAgain()
@@ -1141,7 +1195,7 @@ void TestReadingPanel::goingOnPastTheEnd_atRest_nextFolderAtItsFirstPage()
     panel->SetSmoothScrolling(false);
     QVERIFY(ShowAndSettle(*panel, 0));
     QSignalSpy notices(panel.get(), &ReadingPanel::NoticeShown);
-    panel->SetScroll(panel->GetLayout().GetMaxScroll());
+    QVERIFY(ScrollToTheEnd(*panel));
     panel->ScrollDown();  // as it arrived: waits
     QVERIFY(!navigator_->IsFindingFolder());
     QVERIFY(WaitUntilResting(*panel));
@@ -1165,7 +1219,7 @@ void TestReadingPanel::goingOnPastTheEnd_firstPage_backToIt()
     panel->SetAtLastPage(AtLastPage::FirstPage);
     QVERIFY(ShowAndSettle(*panel, 0));
     QSignalSpy notices(panel.get(), &ReadingPanel::NoticeShown);
-    panel->SetScroll(panel->GetLayout().GetMaxScroll());
+    QVERIFY(ScrollToTheEnd(*panel));
     QVERIFY(WaitUntilResting(*panel));
     panel->ScreenDown();
     QCOMPARE(panel->GetScroll(), 0);
@@ -1183,8 +1237,8 @@ void TestReadingPanel::goingOnPastTheEnd_stay_staysThere()
     panel->SetAtLastPage(AtLastPage::Stay);
     QVERIFY(ShowAndSettle(*panel, 0));
     QSignalSpy notices(panel.get(), &ReadingPanel::NoticeShown);
-    const qint64 bottom = panel->GetLayout().GetMaxScroll();
-    panel->SetScroll(bottom);
+    QVERIFY(ScrollToTheEnd(*panel));
+    const qint64 bottom = panel->GetScroll();
     QVERIFY(WaitUntilResting(*panel));
     panel->NextPage();
     QCOMPARE(panel->GetScroll(), bottom);

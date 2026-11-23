@@ -45,6 +45,7 @@ private slots:
     void anchor_widthChanged_theSamePointOfThePage();
     void anchor_inTheGapAndPastTheEnd_keptThere();
     void noPages_nothingToShow();
+    void blocks_anyWidth_theirOwnHeightNotEstimated();
 };
 
 void TestReadingLayout::columnWidth_options_theNarrowestOfTheViewThePercentAndTheMaximum_data()
@@ -301,6 +302,27 @@ void TestReadingLayout::noPages_nothingToShow()
     QCOMPARE(layout.GetNextPageScroll(0), 0);
     QCOMPARE(layout.GetPreviousPageScroll(0), 0);
     QCOMPARE(layout.GetAnchor(0).page, -1);
+}
+
+void TestReadingLayout::blocks_anyWidth_theirOwnHeightNotEstimated()
+{
+    // A page that failed (M14-02): a block of its own height whatever the
+    // column's width, in place of the height estimated from the page before;
+    // the pages after it below it.
+    ReadingLayout layout = Layout({QSize(500, 1000), QSize(), QSize(500, 1000)}, QSize(1000, 800));
+    QVERIFY(layout.IsEstimated(1));
+    QCOMPARE(layout.GetPageHeight(1), 2000);  // as the page before
+    layout.SetBlocks({{1, 300}});
+    QVERIFY(!layout.IsEstimated(1));
+    QCOMPARE(layout.GetPageHeight(1), 300);
+    QCOMPARE(layout.GetPageTop(2), 2300);
+    ReadingLayout::Options options;
+    options.width_percent = 50;
+    layout.SetOptions(options);
+    QCOMPARE(layout.GetPageHeight(0), 1000);
+    QCOMPARE(layout.GetPageHeight(1), 300);
+    layout.SetBlocks({});
+    QCOMPARE(layout.GetPageHeight(1), 1000);
 }
 
 }  // namespace tsuzuku

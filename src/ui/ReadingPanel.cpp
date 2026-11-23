@@ -93,6 +93,8 @@ ReadingPanel::ReadingPanel(ContentNavigator& navigator, const ImageLoader& loade
     connect(&loading_delay_, &QTimer::timeout, this, &ReadingPanel::OnLoadingDelayElapsed);
     overlay_ = new DebugOverlay(viewport());
     overlay_->hide();
+    measure_ = new PageErrorView(viewport());
+    measure_->hide();
     overlay_timer_.setInterval(kOverlayIntervalMs);
     connect(&overlay_timer_, &QTimer::timeout, this, &ReadingPanel::UpdateDebugOverlay);
     frame_clock_.start();
@@ -845,8 +847,10 @@ void ReadingPanel::OnPageLoaded(int page, const LoadedPage& loaded)
         asked->arrived = true;  // as asked for last: the loader drops the others
     }
     from_cache_.remove(page);  // read for the view
-    if (!loaded.size.isEmpty() && loaded.size != before) {
-        UpdateLayout();  // its size as decoded: the view stays where it is
+    if ((!loaded.size.isEmpty() && loaded.size != before) || loaded.error) {
+        // Its size as decoded, or its error's block: the view stays where it
+        // is.
+        UpdateLayout();
         UpdateView();
         return;
     }
@@ -1179,10 +1183,8 @@ void ReadingPanel::UpdateErrorViews()
         } else if (view->GetError().path != loaded->path) {
             view->SetError(*loaded->error);
         }
-        view->setGeometry(GetPageRect(page)
-                              .translated(GetViewRect().topLeft())
-                              .toAlignedRect()
-                              .intersected(viewport()->rect()));
+        // Over the whole block (M14-02): the error moves with the page.
+        view->setGeometry(GetPageRect(page).translated(GetViewRect().topLeft()).toAlignedRect());
         view->show();
         views.insert(page, view);
         if (!reported_.contains(loaded->path)) {
@@ -1219,6 +1221,7 @@ void ReadingPanel::UpdateLayoutOptions()
     const bool at_jump = IsAtJump();
     layout_.SetViewSize(view);
     layout_.SetOptions(options);
+    layout_.SetBlocks(GetErrorBlocks());  // the errors at the column's width
     scroll_ = GetScrollOf(anchor, scroll_);
     target_ = GetScrollOf(target, target_);
     if (at_jump) {
@@ -1237,6 +1240,7 @@ void ReadingPanel::UpdateLayout()
     const ReadingLayout::Anchor target = layout_.GetAnchor(target_);
     const bool at_jump = IsAtJump();
     layout_.SetPages(sizes);
+    layout_.SetBlocks(GetErrorBlocks());
     scroll_ = GetScrollOf(anchor, scroll_);
     target_ = GetScrollOf(target, target_);
     if (at_jump) {
@@ -1453,6 +1457,30 @@ bool ReadingPanel::IsUsable(const LoadedPage& page) const
     // before, it would be blurred: loaded again.
     const int image_width = page.image->image.width();
     return image_width == width || (image_width < width && image_width == page.size.width());
+}
+
+QHash<int, qint64> ReadingPanel::GetErrorBlocks() const
+{
+    QHash<int, qint64> blocks;
+    const qreal ratio = GetRatio();
+    const int width = std::max(1, static_cast<int>(layout_.GetColumnWidth() / ratio));
+    const int line = QFontMetrics(font()).height();
+    for (int index = 0; index < GetPageCount(); ++index) {
+        const auto loaded = loaded_.constFind(index);
+        const LoadedPage* page = loaded != loaded_.cend()
+                                     ? &*loaded
+                                     : cache_->Peek(ImageCache::KeyFor(pages_.at(index)));
+        if (page == nullptr || !page->error) {
+            continue;
+        }
+        measure_->SetError(*page->error);
+        int height = measure_->heightForWidth(width);
+        if (height < 0) {
+            height = measure_->sizeHint().height();
+        }
+        blocks.insert(index, std::llround((height + 2 * line) * ratio));
+    }
+    return blocks;
 }
 
 QSize ReadingPanel::GetKnownSize(int index) const
