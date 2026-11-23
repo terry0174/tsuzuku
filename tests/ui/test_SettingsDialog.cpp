@@ -112,6 +112,7 @@ private slots:
     void dialog_notesWrapBesideAScrollBar_noPageScrolls();
     void dialog_fitted_everyPageInTheInterfacesFont();
     void pages_tabFromTheTabs_goesToTheFirstSetting();
+    void pages_tab_goesThroughEachSettingOnce();
     void pages_focusOnASettingOutOfView_scrollsToIt();
     void pages_wheelOverASetting_scrollsThePage();
     void groups_eachTab_theSettingsOfTable1InOrder();
@@ -461,6 +462,41 @@ void TestSettingsDialog::pages_tabFromTheTabs_goesToTheFirstSetting()
     bar->setFocus();
     QTest::keyClick(bar, Qt::Key_Tab);
     QCOMPARE(dialog.focusWidget(), Find<QComboBox>(dialog, "languageCombo"));
+}
+
+void TestSettingsDialog::pages_tab_goesThroughEachSettingOnce()
+{
+    // Tab goes through the settings of a page, each once, and on to
+    // "Restore Defaults": not round the parts of a row (the preview's
+    // display mode and its custom scale did, since M14).
+    settings_->SetPreviewDisplayMode(DisplayMode::CustomScale);  // the scale too
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+    ShowOnTab(dialog, QStringLiteral("&General"));
+    QTabWidget* tabs = Find<QTabWidget>(dialog, "settingsTabs");
+    for (int i = 0; i < tabs->count(); ++i) {
+        tabs->setCurrentIndex(i);
+        QWidget* page = tabs->widget(i);
+        const auto* scroll = page->findChild<QScrollArea*>();
+        if (scroll == nullptr) {
+            continue;  // the shortcuts
+        }
+        tabs->tabBar()->setFocus();
+        QList<QWidget*> passed;
+        QWidget* focus = nullptr;
+        for (int step = 0; step < 50; ++step) {
+            QTest::keyClick(dialog.focusWidget(), Qt::Key_Tab);
+            focus = dialog.focusWidget();
+            if (!scroll->widget()->isAncestorOf(focus)) {
+                break;
+            }
+            QVERIFY2(!passed.contains(focus), qPrintable(QStringLiteral("%1: %2").arg(
+                                                  tabs->tabText(i), focus->objectName())));
+            passed << focus;
+        }
+        QVERIFY2(qobject_cast<QPushButton*>(focus) != nullptr && page->isAncestorOf(focus),
+                 qPrintable(tabs->tabText(i)));
+        QVERIFY(!passed.isEmpty());
+    }
 }
 
 void TestSettingsDialog::pages_focusOnASettingOutOfView_scrollsToIt()

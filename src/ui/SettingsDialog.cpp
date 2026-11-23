@@ -736,9 +736,11 @@ QWidget* SettingsDialog::CreatePreviewPage()
         settings_.SetPreviewCustomScale(value);
         Changed("viewer.preview_mode.custom_scale");
     });
+    // No focus proxy (the label's key goes to the list): set before the
+    // controls were in the row, it was in the focus chain after them, and
+    // Tab went from the custom scale back to the list (M14).
     auto* display_row = new QWidget(page);
     display_row->setObjectName(QStringLiteral("displayModeRow"));
-    display_row->setFocusProxy(display);
     auto* display_layout = new QHBoxLayout(display_row);
     display_layout->setContentsMargins(0, 0, 0, 0);
     display_layout->addWidget(display, 1);
