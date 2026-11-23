@@ -789,18 +789,21 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event)
         }
     }
     // The pointer used over this window: shown, and hidden again after a
-    // while in full screen (M16). A move to where it was is none (one sent
-    // as widgets change under it).
+    // while in full screen (M16); hidden, used over another window of the
+    // program as well (a dialog in front, a menu: M16 code review). A move to
+    // where it was is none (one sent as widgets change under it). The window
+    // it is over: the one its last event went to.
     if (event->type() == QEvent::MouseMove || event->type() == QEvent::MouseButtonPress ||
-        event->type() == QEvent::Wheel) {
-        const auto* widget = qobject_cast<QWidget*>(watched);
-        if (widget != nullptr && widget->window() == this) {
-            if (event->type() != QEvent::MouseMove) {
-                WakeCursor();
-            } else if (const QPoint at =
-                           static_cast<QMouseEvent*>(event)->globalPosition().toPoint();
-                       at != cursor_position_) {
+        event->type() == QEvent::Wheel || event->type() == QEvent::Enter) {
+        if (auto* widget = qobject_cast<QWidget*>(watched)) {
+            pointer_window_ = widget->window();
+            bool used = event->type() == QEvent::MouseButtonPress || event->type() == QEvent::Wheel;
+            if (event->type() == QEvent::MouseMove) {
+                const QPoint at = static_cast<QMouseEvent*>(event)->globalPosition().toPoint();
+                used = at != cursor_position_;
                 cursor_position_ = at;
+            }
+            if (used && (cursor_hidden_ || widget->window() == this)) {
                 WakeCursor();
             }
         }
@@ -1809,7 +1812,12 @@ void MainWindow::EndZoomInput(bool apply)
 void MainWindow::UpdateModeWidgets()
 {
     UpdateImageInfo();  // the page, or the current item
-    WakeCursor();       // the pointer hidden over the pages only (M16)
+    // The pointer hidden over the pages only (M16): shown in the thumbnails;
+    // between the two page modes, hidden it stays, the mouse still (M16 code
+    // review).
+    if (!cursor_hidden_ || !IsViewerMode()) {
+        WakeCursor();
+    }
     const bool preview = IsPreviewMode();
     const bool reading = IsReadingMode();
     const bool pages = preview || reading;
@@ -2290,10 +2298,17 @@ void MainWindow::WakeCursor()
 
 void MainWindow::HideCursorIfIdle()
 {
-    if (cursor_hidden_ || !isFullScreen() || !IsViewerMode() || !isActiveWindow() ||
-        QApplication::activePopupWidget() != nullptr ||
+    if (cursor_hidden_ || !isFullScreen() || !IsViewerMode()) {
+        return;
+    }
+    // In use, or over another window of the program: not now; tried again
+    // after a while, the pointer may stand still once it is not (a menu
+    // closed with the keys; M16 code review).
+    if (!isActiveWindow() || QApplication::activePopupWidget() != nullptr ||
         QApplication::activeModalWidget() != nullptr || top_bar_.floating || bottom_bar_.floating ||
-        QGuiApplication::mouseButtons() != Qt::NoButton) {
+        QGuiApplication::mouseButtons() != Qt::NoButton ||
+        (pointer_window_ != nullptr && pointer_window_ != this)) {
+        cursor_timer_.start();
         return;
     }
     cursor_hidden_ = true;

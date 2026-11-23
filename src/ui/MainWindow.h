@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QMainWindow>
+#include <QPointer>
 #include <QSet>
 #include <QTimer>
 
@@ -105,7 +106,8 @@ public:
     // pointer once it has stood still over the page a while (M16, 4.2-6):
     // the timer's. Hides it now, unless the pointer may be in use: a menu or
     // a dialog open, the bars shown over the page (it is on them), a button
-    // held. A move, a press or the wheel shows it again.
+    // held, the pointer over another window of the program; then it is tried
+    // again after a while. A move, a press or the wheel shows it again.
     void HideCursorIfIdle();
 
     // At startup without a path: the location of the last session. When it
@@ -144,6 +146,8 @@ public:
     // When it goes off, the top bar floating over the page hides, unless it
     // is used (tests: what keeps it, M14-10).
     const QTimer& GetTopBarHideTimer() const { return top_bar_.hide_timer; }
+    // When it goes off, HideCursorIfIdle() (tests: when it is tried again).
+    const QTimer& GetCursorTimer() const { return cursor_timer_; }
 
     // None: Qt's menu of the toolbars would hide the toolbar, which the
     // control bars of the preview mode show and hide by the settings
@@ -566,6 +570,9 @@ private:
     QTimer cursor_timer_;         // the pointer still: HideCursorIfIdle() (M16)
     bool cursor_hidden_ = false;  // the blank pointer set over the application
     QPoint cursor_position_;      // where it was last: a move that is none wakes nothing
+    // The window of the program the pointer is over: the one its last event
+    // went to (a dialog in front, a menu; none known yet).
+    QPointer<QWidget> pointer_window_;
 };
 
 }  // namespace tsuzuku

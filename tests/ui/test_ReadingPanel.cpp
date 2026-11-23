@@ -976,8 +976,10 @@ void TestReadingPanel::doubleClick_left_asksForFullScreen()
     QVERIFY(ShowAndSettle(*panel, 0));
     QSignalSpy full_screen(panel.get(), &ReadingPanel::FullScreenRequested);
     QTest::mouseDClick(panel->viewport(), Qt::LeftButton, {}, QPoint(50, 200));
+    QTest::mouseRelease(panel->viewport(), Qt::LeftButton, {}, QPoint(50, 200));
     QCOMPARE(full_screen.count(), 1);
     QTest::mouseDClick(panel->viewport(), Qt::RightButton, {}, QPoint(50, 200));
+    QTest::mouseRelease(panel->viewport(), Qt::RightButton, {}, QPoint(50, 200));
     QCOMPARE(full_screen.count(), 1);
 }
 
