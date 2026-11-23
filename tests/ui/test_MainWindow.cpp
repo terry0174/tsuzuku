@@ -1125,12 +1125,17 @@ void TestMainWindow::locationField_changedCutCopyPaste_doNotWorkOnFiles()
 void TestMainWindow::locationField_enterAndEscape_areNotShortcuts()
 {
     // M14-10: Enter opens the path typed there and Esc puts the location
-    // back, whatever keys the shortcuts have.
+    // back, whatever keys the shortcuts have; with Ctrl or Shift too, as the
+    // field takes them all (code review: they went to shortcuts there were).
     MainWindow window(*settings_, paths_);
     QLineEdit* location = window.findChild<QLineEdit*>(QStringLiteral("locationEdit"));
-    const QList<std::pair<Qt::Key, Qt::KeyboardModifiers>> keys{{Qt::Key_Return, Qt::NoModifier},
-                                                                {Qt::Key_Enter, Qt::KeypadModifier},
-                                                                {Qt::Key_Escape, Qt::NoModifier}};
+    const QList<std::pair<Qt::Key, Qt::KeyboardModifiers>> keys{
+        {Qt::Key_Return, Qt::NoModifier},
+        {Qt::Key_Enter, Qt::KeypadModifier},
+        {Qt::Key_Escape, Qt::NoModifier},
+        {Qt::Key_Return, Qt::ControlModifier},
+        {Qt::Key_Enter, Qt::KeypadModifier | Qt::ShiftModifier},
+        {Qt::Key_Escape, Qt::ShiftModifier}};
     for (const auto& [key, modifiers] : keys) {
         QKeyEvent override(QEvent::ShortcutOverride, key, modifiers);
         override.ignore();

@@ -665,11 +665,11 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event)
         const auto* key = static_cast<QKeyEvent*>(event);
         const bool delete_key = key->key() == Qt::Key_Delete && key->modifiers() == Qt::NoModifier;
         // Enter opens the path typed in the location field, Esc puts the
-        // location back, whatever keys the shortcuts have (M14-10).
-        const bool ending_key = watched == location_ &&
-                                (key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter ||
-                                 key->key() == Qt::Key_Escape) &&
-                                (key->modifiers() & ~Qt::KeypadModifier) == Qt::NoModifier;
+        // location back, whatever keys the shortcuts have (M14-10); with
+        // Ctrl, Shift or Alt as well: the field takes them all (code review).
+        const bool ending_key =
+            watched == location_ && (key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter ||
+                                     key->key() == Qt::Key_Escape);
         const QKeySequence pressed(key->keyCombination());
         bool file_operation = false;
         for (const KeyAction action : file_actions_->GetActionKinds()) {
