@@ -200,7 +200,7 @@ QList<ShortcutLoadIssue> KeyboardShortcutManager::Load(const QJsonObject& shortc
     };
     const Bindings defaults = DefaultBindings();
     Bindings result = defaults;
-    QList<std::pair<KeyContext, KeyAction>> changed;  // by the user, in file order
+    QList<std::pair<KeyContext, KeyAction>> changes;  // by the user, in file order
 
     for (auto context_it = shortcuts.begin(); context_it != shortcuts.end(); ++context_it) {
         const std::optional<KeyContext> context = KeyContextFromName(context_it.key());
@@ -231,7 +231,7 @@ QList<ShortcutLoadIssue> KeyboardShortcutManager::Load(const QJsonObject& shortc
                 continue;
             }
             result[*context][*action] = sequence;
-            changed.append({*context, *action});
+            changes.append({*context, *action});
         }
     }
 
@@ -239,22 +239,25 @@ QList<ShortcutLoadIssue> KeyboardShortcutManager::Load(const QJsonObject& shortc
     // newer version gave to an action, or the file edited): the user's stay,
     // those actions have none (M15, 待處理清單 M9.5-R3). Changes that
     // conflict with each other go back to their defaults, until none
-    // conflict: checked together, so that swapping two shortcuts works.
+    // conflict: checked together, so that swapping two shortcuts works. One
+    // gone back is still a change: another that wants its default conflicts
+    // with a change, and does not take it.
+    const auto is_change = [&changes](const ShortcutConflict& conflict) {
+        return changes.contains(std::pair{conflict.context, conflict.action});
+    };
+    QList<std::pair<KeyContext, KeyAction>> with_their_keys = changes;
     for (bool reverted = true; reverted;) {
         reverted = false;
-        for (qsizetype i = 0; i < changed.size(); ++i) {
-            const auto [context, action] = changed[i];
+        for (qsizetype i = 0; i < with_their_keys.size(); ++i) {
+            const auto [context, action] = with_their_keys[i];
             const QKeySequence sequence = result[context][action];
             const QList<ShortcutConflict> conflicts =
                 FindConflicts(result, context, sequence, action);
             if (conflicts.isEmpty()) {
                 continue;
             }
-            const bool with_changes = std::any_of(
-                conflicts.cbegin(), conflicts.cend(), [&changed](const ShortcutConflict& conflict) {
-                    return changed.contains(std::pair{conflict.context, conflict.action});
-                });
-            if (!with_changes) {
+            const auto change = std::find_if(conflicts.cbegin(), conflicts.cend(), is_change);
+            if (change == conflicts.cend()) {
                 for (const ShortcutConflict& conflict : conflicts) {
                     ShortcutLoadIssue* taken =
                         issue(ShortcutLoadIssue::Kind::DefaultTaken,
@@ -271,10 +274,10 @@ QList<ShortcutLoadIssue> KeyboardShortcutManager::Load(const QJsonObject& shortc
                                                 SettingName(context, action), ToText(sequence));
             conflict->context = context;
             conflict->action = action;
-            conflict->other_context = conflicts[0].context;
-            conflict->other_action = conflicts[0].action;
+            conflict->other_context = change->context;
+            conflict->other_action = change->action;
             result[context][action] = defaults.at(context).at(action);
-            changed.removeAt(i);
+            with_their_keys.removeAt(i);
             reverted = true;
             break;
         }

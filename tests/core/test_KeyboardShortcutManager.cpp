@@ -36,6 +36,8 @@ private slots:
     void loadFromSettings_wrongTypes_areReported();
     void loadFromSettings_conflictWithADefault_keepsTheUsersAndTheDefaultGoes();
     void loadFromSettings_conflictBetweenChanges_oneKeepsItsDefault();
+    void load_changeBackToItsDefaultThenWanted_bothChangesSoOneKeepsItsDefault();
+    void load_conflictWithAChangeAndADefault_namesTheChange();
     void load_issues_sayWhatWasLeftOutAndWhy();
     void loadFromSettings_swap_isApplied();
     void resetContext_andResetToDefaults_restoreDefaults();
@@ -436,6 +438,48 @@ void TestKeyboardShortcutManager::loadFromSettings_conflictBetweenChanges_oneKee
     QCOMPARE(
         manager.GetShortcut(KeyContext::Global, up_kept ? KeyAction::Refresh : KeyAction::GoUp),
         up_kept ? Keys("F5") : Keys("Backspace"));
+}
+
+void TestKeyboardShortcutManager::
+    load_changeBackToItsDefaultThenWanted_bothChangesSoOneKeepsItsDefault()
+{
+    // "Up" goes back to its default (its F9 is the refresh's, a change too);
+    // the previous image's change wants that default. Both changed by the
+    // user: one keeps its default, as two changes do (M15, 實作時的決定 3).
+    // "Up" was taken for one not changed, and lost its key altogether.
+    KeyboardShortcutManager manager;
+    const QList<ShortcutLoadIssue> issues =
+        manager.Load(Json(R"({"global": {"go_up": "F9", "refresh": "F9"},)"
+                          R"( "preview_mode": {"previous_image": "Backspace"}})"));
+    QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::GoUp), Keys("Backspace"));
+    QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::Refresh), Keys("F9"));
+    QCOMPARE(manager.GetShortcut(KeyContext::PreviewMode, KeyAction::PreviousImage), Keys("Left"));
+    QCOMPARE(issues.size(), 2);
+    for (const ShortcutLoadIssue& issue : issues) {
+        QCOMPARE(issue.kind, ShortcutLoadIssue::Kind::Conflict);
+    }
+    QCOMPARE(issues[1].name, QStringLiteral("preview_mode.previous_image"));
+    QCOMPARE(issues[1].other_action, KeyAction::GoUp);
+}
+
+void TestKeyboardShortcutManager::load_conflictWithAChangeAndADefault_namesTheChange()
+{
+    // Ctrl+I for both the cut and the undo, and the image information's
+    // default: the cut keeps its default because of the undo, a change too,
+    // which then takes the key from the image information.
+    KeyboardShortcutManager manager;
+    const QList<ShortcutLoadIssue> issues =
+        manager.Load(Json(R"({"global": {"cut": "Ctrl+I", "undo": "Ctrl+I"}})"));
+    QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::Cut), Keys("Ctrl+X"));
+    QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::Undo), Keys("Ctrl+I"));
+    QVERIFY(manager.GetShortcut(KeyContext::Global, KeyAction::ShowImageInfo).isEmpty());
+    QCOMPARE(issues.size(), 2);
+    QCOMPARE(issues[0].kind, ShortcutLoadIssue::Kind::Conflict);
+    QCOMPARE(issues[0].action, KeyAction::Cut);
+    QCOMPARE(issues[0].other_action, KeyAction::Undo);
+    QCOMPARE(issues[1].kind, ShortcutLoadIssue::Kind::DefaultTaken);
+    QCOMPARE(issues[1].action, KeyAction::ShowImageInfo);
+    QCOMPARE(issues[1].other_action, KeyAction::Undo);
 }
 
 void TestKeyboardShortcutManager::loadFromSettings_swap_isApplied()
