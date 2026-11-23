@@ -34,6 +34,7 @@ class AppPaths;
 class ElidedLabel;
 class ErrorListDialog;
 class FileActions;
+class FrozenView;
 class ImageInfoDialog;
 class IFileActionsUi;
 class IFileClipboard;
@@ -215,6 +216,9 @@ private:
     // The image opened in the preview or the reading mode is shown and its
     // location listed.
     void FinishOpeningViewer();
+    // The other viewer mode switched to shows its page (or it failed): the
+    // view as it was before is no longer over it (frozen_view_).
+    void ThawViewIfShown();
     // A folder opened, listed: its first image in the mode set, when it has
     // images (M14-07); else the thumbnails stay.
     void ShowOpenedFolder();
@@ -458,6 +462,10 @@ private:
     ThumbnailPanel* thumbnails_ = nullptr;
     PreviewPanel* preview_ = nullptr;
     ReadingPanel* reading_ = nullptr;
+    // Between the preview and the reading modes, the view as it was stays over
+    // the other until its page is shown, as long as a page may take before
+    // "Loading…" shows (M16, 4.2-1): no empty view between the two.
+    FrozenView* frozen_view_ = nullptr;
     QToolBar* toolbar_ = nullptr;
     QLineEdit* location_ = nullptr;
     // Clicked into, it has the keys (M14-10): where the press was, until the

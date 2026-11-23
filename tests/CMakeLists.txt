@@ -288,6 +288,10 @@ tsuzuku_add_test(test_InterfaceStyle
     SOURCES ui/test_InterfaceStyle.cpp
     LIBRARIES tsuzuku_ui
 )
+tsuzuku_add_test(test_FrozenView
+    SOURCES ui/test_FrozenView.cpp
+    LIBRARIES tsuzuku_ui
+)
 tsuzuku_add_test(test_FileProgressDialog
     SOURCES ui/test_FileProgressDialog.cpp
     LIBRARIES tsuzuku_ui

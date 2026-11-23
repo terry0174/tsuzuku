@@ -60,6 +60,7 @@
 #include "ui/ErrorListDialog.h"
 #include "ui/ErrorText.h"
 #include "ui/FileActions.h"
+#include "ui/FrozenView.h"
 #include "ui/Icons.h"
 #include "ui/ImageInfoDialog.h"
 #include "ui/PageSlider.h"
@@ -194,6 +195,7 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     reading_->SetShortcuts(shortcuts_);
     reading_->SetDebugOverlayVisible(settings_.GetShowDebugOverlay());
     views_->addWidget(reading_);
+    frozen_view_ = new FrozenView(views_);
     ApplyReadingSettings();
     // What is chosen in the preview mode is the setting from then on: the
     // display mode (圖 8), the interpolation (docs/milestones/
@@ -370,6 +372,7 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     connect(preview_, &PreviewPanel::PageChanged, this, &MainWindow::UpdateLocationField);
     connect(preview_, &PreviewPanel::AnimationChanged, this, &MainWindow::UpdateAnimationStatus);
     connect(preview_, &PreviewPanel::PageShown, this, &MainWindow::FinishOpeningViewer);
+    connect(preview_, &PreviewPanel::PageShown, this, &MainWindow::ThawViewIfShown);
     // Shown, or its place known once the folder is listed (an image opened).
     connect(preview_, &PreviewPanel::PageShown, this, &MainWindow::RecordPage);
     connect(preview_, &PreviewPanel::PageChanged, this, &MainWindow::RecordPage);
@@ -410,6 +413,7 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     connect(reading_, &ReadingPanel::NoticeEnded, toasts_, &ToastStack::Remove);
     connect(reading_, &ReadingPanel::PageFailed, this, &MainWindow::ReportPageError);
     connect(reading_, &ReadingPanel::PagesShown, this, &MainWindow::FinishOpeningViewer);
+    connect(reading_, &ReadingPanel::PagesShown, this, &MainWindow::ThawViewIfShown);
     connect(reading_, &ReadingPanel::CurrentPageChanged, this, [this] {
         UpdatePreviewStatus();
         RecordPage();
@@ -2124,6 +2128,9 @@ void MainWindow::OnItemActivated(const VfsNode& node)
 void MainWindow::EnterPreview(const VfsPath& path)
 {
     if (IsReadingMode()) {
+        // The page is scaled again for this mode: until it is shown, the
+        // reading mode's view stays (M16).
+        frozen_view_->Freeze(PreviewPanel::kLoadingNoticeDelayMs);
         ClearViewer();
     }
     // The file operations work on the page (docs/milestones/M7-preview-mode.md,
@@ -2139,11 +2146,15 @@ void MainWindow::EnterPreview(const VfsPath& path)
     opening_viewer_ = true;
     UpdateNavigationActions();
     UpdateLocationField();
+    ThawViewIfShown();  // the page may be in the cache
 }
 
 void MainWindow::EnterReading(const VfsPath& path)
 {
     if (IsPreviewMode()) {
+        // The pages are scaled again for this mode: until they are shown, the
+        // preview mode's view stays (M16).
+        frozen_view_->Freeze(PreviewPanel::kLoadingNoticeDelayMs);
         ClearViewer();
     }
     // The file operations work on the page at the middle of the view, once
@@ -2160,6 +2171,7 @@ void MainWindow::EnterReading(const VfsPath& path)
     UpdateNavigationActions();
     UpdateLocationField();
     FinishOpeningViewer();  // its pages may all be in the cache
+    ThawViewIfShown();
 }
 
 void MainWindow::EnterImage(const VfsPath& path)
@@ -2246,6 +2258,7 @@ void MainWindow::LeaveViewer()
     const VfsPath page = ClearViewer();
     const bool opening = opening_viewer_;
     opening_viewer_ = false;
+    frozen_view_->Thaw();  // switched just before: the thumbnails at once
     views_->setCurrentWidget(thumbnails_);
     file_actions_->SetPreviewMode(false);
     if (!page.host.isEmpty()) {
@@ -2316,6 +2329,13 @@ void MainWindow::FinishOpeningViewer()
     if (opening_viewer_ && IsViewerMode() && !IsLoading()) {
         opening_viewer_ = false;
         emit LoadingFinished();
+    }
+}
+
+void MainWindow::ThawViewIfShown()
+{
+    if (!IsLoading()) {
+        frozen_view_->Thaw();
     }
 }
 

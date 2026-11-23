@@ -57,6 +57,7 @@
 #include "ui/ElidedLabel.h"
 #include "ui/ErrorListDialog.h"
 #include "ui/FileActions.h"
+#include "ui/FrozenView.h"
 #include "ui/ImageInfoDialog.h"
 #include "ui/MainWindow.h"
 #include "ui/PageSliderPreview.h"
@@ -256,6 +257,8 @@ private slots:
     void hideCursorIfIdle_whereThePointerIsUsed_itStays();
     void readingMode_doubleClick_togglesFullScreen();
     void globalShortcuts_eachModeAndTheLocationField_reachTheirActions();
+    void modeSwitch_betweenPreviewAndReading_noEmptyFrameBetween();
+    void modeSwitch_toTheThumbnailsBeforeThePageIsShown_thumbnailsAtOnce();
     void fullScreen_escapeInTheThumbnailMode_leavesIt();
     void fullScreen_doubleClickWithoutClickToTurn_togglesIt();
     void fullScreen_closed_savesTheWindowAsItWasBefore();
@@ -419,6 +422,17 @@ private:
         for (const QString& name : names) {
             QVERIFY(image.save(folder + u'/' + name, "PNG"));
         }
+    }
+    // Two large upright images (3000 × 4500, red) in folder: the preview
+    // mode shows one whole, smaller than the reading mode (as wide as its
+    // column), and scaling it again for the other mode takes a while.
+    static void CreateLargeUprightImages(const QString& folder)
+    {
+        QVERIFY(QDir().mkpath(folder));
+        QImage image(3000, 4500, QImage::Format_RGB32);
+        image.fill(QColor(220, 40, 40));
+        QVERIFY(image.save(folder + QStringLiteral("/001.jpg"), "JPEG"));
+        QVERIFY(image.save(folder + QStringLiteral("/002.jpg"), "JPEG"));
     }
     static PreviewPanel* Preview(MainWindow& window) { return window.findChild<PreviewPanel*>(); }
     static ReadingPanel* Reading(MainWindow& window) { return window.findChild<ReadingPanel*>(); }
@@ -3433,6 +3447,75 @@ void TestMainWindow::globalShortcuts_eachModeAndTheLocationField_reachTheirActio
               window.findChild<QLineEdit*>(QStringLiteral("locationEdit")));
     }
     QVERIFY2(missed.isEmpty(), qPrintable(missed.join(u'\n')));
+}
+
+void TestMainWindow::modeSwitch_betweenPreviewAndReading_noEmptyFrameBetween()
+{
+    // M16 (4.2-1): between the preview and the reading modes the page is
+    // scaled again for the other one; until then the new mode's view was
+    // empty, a flash of the background between two pages. The view as it
+    // was stays over it until the page is shown.
+    const QString album = Data(QStringLiteral("大圖"));
+    CreateLargeUprightImages(album);
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterPreviewIn(window, album, 0);
+    QTRY_VERIFY_WITH_TIMEOUT(Preview(window)->GetPage().image.has_value(), 10000);
+    QWidget* views = Preview(window)->parentWidget();
+    const auto frame = [](QWidget* widget) {
+        return widget->grab().toImage().convertToFormat(QImage::Format_RGB32);
+    };
+    // The page (red) in the middle of the views.
+    const auto page_in = [](const QImage& image) {
+        int red = 0;
+        for (int y = image.height() / 3; y < image.height() * 2 / 3; y += 4) {
+            for (int x = image.width() / 3; x < image.width() * 2 / 3; x += 4) {
+                const QColor colour = image.pixelColor(x, y);
+                red += colour.red() > 180 && colour.green() < 100 && colour.blue() < 100 ? 1 : 0;
+            }
+        }
+        return red > 50;
+    };
+
+    QImage before = frame(views);
+    QVERIFY(page_in(before));
+    Action(window, "action_global_toggle_reading_mode")->trigger();
+    QVERIFY(Reading(window)->IsLoading());  // scaled again
+    QCoreApplication::processEvents();      // the first frame
+    QCOMPARE(frame(views), before);
+    // Then the reading mode's own view, with the page.
+    QTRY_VERIFY_WITH_TIMEOUT(frame(views) == frame(Reading(window)), 10000);
+    QVERIFY(page_in(frame(views)));
+
+    before = frame(views);
+    Action(window, "action_global_toggle_preview_mode")->trigger();
+    QVERIFY(Preview(window)->IsLoading());
+    QCoreApplication::processEvents();
+    QCOMPARE(frame(views), before);
+    QTRY_VERIFY_WITH_TIMEOUT(frame(views) == frame(Preview(window)), 10000);
+    QVERIFY(page_in(frame(views)));
+}
+
+void TestMainWindow::modeSwitch_toTheThumbnailsBeforeThePageIsShown_thumbnailsAtOnce()
+{
+    // The view kept over the reading mode until its page is shown (M16) is
+    // not kept over the thumbnails gone to before that.
+    const QString album = Data(QStringLiteral("大圖"));
+    CreateLargeUprightImages(album);
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterPreviewIn(window, album, 0);
+    QTRY_VERIFY_WITH_TIMEOUT(Preview(window)->GetPage().image.has_value(), 10000);
+    auto* frozen = window.findChild<FrozenView*>();
+    QVERIFY(frozen != nullptr);
+    QVERIFY(!frozen->IsFrozen());
+    Action(window, "action_global_toggle_reading_mode")->trigger();
+    QVERIFY(Reading(window)->IsLoading());
+    QVERIFY(frozen->IsFrozen());
+    QCoreApplication::processEvents();
+    Action(window, "action_global_toggle_thumbnail_mode")->trigger();
+    QVERIFY(!window.IsPreviewMode() && !window.IsReadingMode());
+    QVERIFY(!frozen->IsFrozen());
 }
 
 void TestMainWindow::fullScreen_escapeInTheThumbnailMode_leavesIt()
