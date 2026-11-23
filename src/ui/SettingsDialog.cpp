@@ -364,9 +364,7 @@ SettingsDialog::SettingsDialog(Settings& settings, const QString& running_langua
         connect(page, &ShortcutsPage::ShortcutsChanged, this, [this, shortcuts] {
             settings_.SetKeyboardShortcuts(
                 shortcuts->SaveToSettings(settings_.GetKeyboardShortcuts()));
-            Changed("keyboard_shortcuts",
-                    QString::fromUtf8(QJsonDocument(settings_.GetKeyboardShortcuts())
-                                          .toJson(QJsonDocument::Compact)));
+            Changed("keyboard_shortcuts");
         });
         tabs_->addTab(page, tr("&Keyboard Shortcuts"));
     }
@@ -410,7 +408,7 @@ QWidget* SettingsDialog::CreateGeneralPage()
         const QString code = language->currentData().toString();
         settings_.SetLanguage(code);
         language_note_->setVisible(code != running_language_);
-        Changed("ui.language", code);
+        Changed("ui.language");
     });
     AddRow(form, tr("&Language:"), language, Stack({language, language_note_}));
 
@@ -422,7 +420,7 @@ QWidget* SettingsDialog::CreateGeneralPage()
     theme->setCurrentIndex(theme->findData(static_cast<int>(settings_.GetTheme())));
     connect(theme, &QComboBox::currentIndexChanged, this, [this, theme] {
         settings_.SetTheme(static_cast<ThemePreference>(theme->currentData().toInt()));
-        Changed("ui.theme", theme->currentText());
+        Changed("ui.theme");
     });
     AddRow(form, tr("&Theme:"), theme, theme);
 
@@ -436,7 +434,7 @@ QWidget* SettingsDialog::CreateGeneralPage()
     font->setValue(settings_.GetFontSize() > 0 ? settings_.GetFontSize() : kSystemFontSize);
     connect(font, &QSpinBox::valueChanged, this, [this](int value) {
         settings_.SetFontSize(value > kSystemFontSize ? value : 0);
-        Changed("ui.font_size", QString::number(settings_.GetFontSize()));
+        Changed("ui.font_size");
     });
     // The window applies it when the settings close (M6-02).
     QLabel* font_note = Note(tr("Takes effect when the settings are closed."), page);
@@ -457,9 +455,7 @@ QWidget* SettingsDialog::CreateGeneralPage()
     connect(open_folder, &QComboBox::currentIndexChanged, this, [this, open_folder] {
         const auto mode = static_cast<ViewMode>(open_folder->currentData().toInt());
         settings_.SetOpenFolderMode(mode);
-        Changed("viewer.open_folder_mode", mode == ViewMode::Thumbnail ? QStringLiteral("thumbnail")
-                                           : mode == ViewMode::Reading ? QStringLiteral("reading")
-                                                                       : QStringLiteral("preview"));
+        Changed("viewer.open_folder_mode");
     });
     AddRow(form, tr("Open f&olders in:"), open_folder,
            Stack({open_folder, Note(tr("A folder or an archive with images shows its first image "
@@ -474,8 +470,7 @@ QWidget* SettingsDialog::CreateGeneralPage()
     connect(open_image, &QComboBox::currentIndexChanged, this, [this, open_image] {
         const auto mode = static_cast<ViewMode>(open_image->currentData().toInt());
         settings_.SetOpenImageMode(mode);
-        Changed("viewer.open_image_mode",
-                mode == ViewMode::Reading ? QStringLiteral("reading") : QStringLiteral("preview"));
+        Changed("viewer.open_image_mode");
     });
     AddRow(form, tr("Open &images in:"), open_image, open_image);
 
@@ -493,7 +488,7 @@ QWidget* SettingsDialog::CreateGeneralPage()
     connect(interpolation, &QComboBox::currentIndexChanged, this, [this, interpolation] {
         const auto chosen = static_cast<Interpolation>(interpolation->currentData().toInt());
         settings_.SetPreviewInterpolation(chosen);
-        Changed("viewer.preview_mode.interpolation", InterpolationName(chosen));
+        Changed("viewer.preview_mode.interpolation");
     });
     AddRow(form, tr("Interpolatio&n:"), interpolation,
            Stack({interpolation,
@@ -508,7 +503,7 @@ QWidget* SettingsDialog::CreateGeneralPage()
         at_last_page->findData(static_cast<int>(settings_.GetAtLastPage())));
     connect(at_last_page, &QComboBox::currentIndexChanged, this, [this, at_last_page] {
         settings_.SetAtLastPage(static_cast<AtLastPage>(at_last_page->currentData().toInt()));
-        Changed("viewer.preview_mode.at_last_page", at_last_page->currentText());
+        Changed("viewer.preview_mode.at_last_page");
     });
     AddRow(form, tr("&After the last page:"), at_last_page, at_last_page);
 
@@ -519,8 +514,7 @@ QWidget* SettingsDialog::CreateGeneralPage()
     thumbnails->setChecked(settings_.GetSliderThumbnails());
     connect(thumbnails, &QCheckBox::toggled, this, [this](bool show) {
         settings_.SetSliderThumbnails(show);
-        Changed("viewer.preview_mode.slider_thumbnails",
-                show ? QStringLiteral("true") : QStringLiteral("false"));
+        Changed("viewer.preview_mode.slider_thumbnails");
     });
     AddRow(form, tr("Going to a page:"), thumbnails, thumbnails);
 
@@ -556,7 +550,7 @@ QWidget* SettingsDialog::CreateThumbnailsPage()
         [](int pixels) { return tr("%1 pixels").arg(pixels); },
         [this](int pixels) {
             settings_.SetThumbnailSize(pixels);
-            Changed("viewer.thumbnail_mode.thumbnail_size", QString::number(pixels));
+            Changed("viewer.thumbnail_mode.thumbnail_size");
         },
         page);
     AddRow(form, tr("Thumbnail &size:"), size, size);
@@ -566,8 +560,7 @@ QWidget* SettingsDialog::CreateThumbnailsPage()
     names->setChecked(settings_.GetShowFilenames());
     connect(names, &QCheckBox::toggled, this, [this](bool show) {
         settings_.SetShowFilenames(show);
-        Changed("viewer.thumbnail_mode.show_filenames",
-                show ? QStringLiteral("true") : QStringLiteral("false"));
+        Changed("viewer.thumbnail_mode.show_filenames");
     });
     // Typed as the size of the interface, but applied at once (M6-02); of
     // the names, under them.
@@ -581,8 +574,7 @@ QWidget* SettingsDialog::CreateThumbnailsPage()
                                                             : kSystemFontSize);
     connect(name_font, &QSpinBox::valueChanged, this, [this](int value) {
         settings_.SetFilenameFontSize(value > kSystemFontSize ? value : 0);
-        Changed("viewer.thumbnail_mode.filename_font_size",
-                QString::number(settings_.GetFilenameFontSize()));
+        Changed("viewer.thumbnail_mode.filename_font_size");
     });
     auto* name_font_row = new QWidget(page);
     name_font_row->setObjectName(QStringLiteral("filenameFontSizeRow"));
@@ -611,17 +603,14 @@ QWidget* SettingsDialog::CreatePreviewPage()
     // docs/milestones/M7-preview-mode.md, 圖 8; in groups (M15, 圖 1).
     QFormLayout* form = nullptr;
     QWidget* page = Page(&form, this);
-    const auto on_off = [](bool on) {
-        return on ? QStringLiteral("true") : QStringLiteral("false");
-    };
-    const auto check = [this, page, on_off](const char* name, const QString& text, bool on,
-                                            void (Settings::*set)(bool), const char* key) {
+    const auto check = [this, page](const char* name, const QString& text, bool on,
+                                    void (Settings::*set)(bool), const char* key) {
         auto* box = new QCheckBox(text, page);
         box->setObjectName(QLatin1String(name));
         box->setChecked(on);
-        connect(box, &QCheckBox::toggled, this, [this, set, key, on_off](bool checked) {
+        connect(box, &QCheckBox::toggled, this, [this, set, key](bool checked) {
             (settings_.*set)(checked);
-            Changed(key, on_off(checked));
+            Changed(key);
         });
         return box;
     };
@@ -651,12 +640,12 @@ QWidget* SettingsDialog::CreatePreviewPage()
     enable_custom_scale();
     connect(display, &QComboBox::currentIndexChanged, this, [this, display, enable_custom_scale] {
         settings_.SetPreviewDisplayMode(static_cast<DisplayMode>(display->currentData().toInt()));
-        Changed("viewer.preview_mode.display_mode", display->currentText());
+        Changed("viewer.preview_mode.display_mode");
         enable_custom_scale();
     });
     connect(custom_scale, &QSpinBox::valueChanged, this, [this](int value) {
         settings_.SetPreviewCustomScale(value);
-        Changed("viewer.preview_mode.custom_scale", QString::number(value));
+        Changed("viewer.preview_mode.custom_scale");
     });
     auto* display_row = new QWidget(page);
     display_row->setObjectName(QStringLiteral("displayModeRow"));
@@ -676,7 +665,7 @@ QWidget* SettingsDialog::CreatePreviewPage()
     connect(direction, &QComboBox::currentIndexChanged, this, [this, direction] {
         settings_.SetReadingDirection(
             static_cast<ReadingDirection>(direction->currentData().toInt()));
-        Changed("viewer.reading_direction", direction->currentText());
+        Changed("viewer.reading_direction");
     });
     AddRow(form, tr("&Reading direction:"), direction,
            Stack({direction, Note(tr("Where pages wider than the window start, and on which side "
@@ -709,7 +698,7 @@ QWidget* SettingsDialog::CreatePreviewPage()
     wheel->setCurrentIndex(wheel->findData(settings_.GetPreviewWheelZooms()));
     connect(wheel, &QComboBox::currentIndexChanged, this, [this, wheel] {
         settings_.SetPreviewWheelZooms(wheel->currentData().toBool());
-        Changed("mouse.preview_wheel", wheel->currentText());
+        Changed("mouse.preview_wheel");
     });
     AddRow(form, tr("Mouse &wheel:"), wheel,
            Stack({wheel, Note(tr("With Ctrl held, the wheel does the other."), page)}));
@@ -761,7 +750,7 @@ QWidget* SettingsDialog::CreateAnimationPage()
         box->setChecked(on);
         connect(box, &QCheckBox::toggled, this, [this, set, key](bool checked) {
             (settings_.*set)(checked);
-            Changed(key, checked ? QStringLiteral("true") : QStringLiteral("false"));
+            Changed(key);
         });
         return box;
     };
@@ -784,8 +773,7 @@ QWidget* SettingsDialog::CreateAnimationPage()
     connect(too_slow, &QComboBox::currentIndexChanged, this, [this, too_slow] {
         const bool stop = too_slow->currentData().toBool();
         settings_.SetPreviewAnimationStopWhenTooSlow(stop);
-        Changed("viewer.preview_mode.animation_too_slow",
-                stop ? QStringLiteral("stop") : QStringLiteral("play"));
+        Changed("viewer.preview_mode.animation_too_slow");
     });
     too_slow->setEnabled(autoplay->isChecked());
     connect(autoplay, &QCheckBox::toggled, too_slow, &QWidget::setEnabled);
@@ -804,7 +792,7 @@ QWidget* SettingsDialog::CreateAnimationPage()
     connect(speed, &QComboBox::currentIndexChanged, this, [this, speed] {
         const double chosen = speed->currentData().toDouble();
         settings_.SetPreviewAnimationSpeed(chosen);
-        Changed("viewer.preview_mode.animation_speed", QString::number(chosen));
+        Changed("viewer.preview_mode.animation_speed");
     });
     AddRow(form, tr("Playback &speed:"), speed, speed);
 
@@ -822,7 +810,7 @@ QWidget* SettingsDialog::CreateAnimationPage()
     connect(double_page, &QComboBox::currentIndexChanged, this, [this, double_page] {
         settings_.SetPreviewAnimationDoublePage(
             static_cast<DoublePageAnimation>(double_page->currentData().toInt()));
-        Changed("viewer.preview_mode.animation_double_page", double_page->currentText());
+        Changed("viewer.preview_mode.animation_double_page");
     });
     AddRow(form, tr("In the &double page:"), double_page,
            Stack({double_page,
@@ -845,7 +833,7 @@ QWidget* SettingsDialog::CreateAnimationPage()
         },
         [this](int count) {
             settings_.SetPreviewAnimationFramesAtOnce(count);
-            Changed("viewer.preview_mode.animation_frames_at_once", QString::number(count));
+            Changed("viewer.preview_mode.animation_frames_at_once");
         },
         page);
     AddRow(form, tr("Frames decoded at &once:"), frames,
@@ -885,7 +873,7 @@ QWidget* SettingsDialog::CreateReadingPage()
         box->setChecked(on);
         connect(box, &QCheckBox::toggled, this, [this, set, key](bool checked) {
             (settings_.*set)(checked);
-            Changed(key, checked ? QStringLiteral("true") : QStringLiteral("false"));
+            Changed(key);
         });
         return box;
     };
@@ -913,7 +901,7 @@ QWidget* SettingsDialog::CreateReadingPage()
     percent->setSuffix(QStringLiteral("%"));
     connect(percent, &QSpinBox::valueChanged, this, [this](int value) {
         settings_.SetReadingWidthPercent(value);
-        Changed("viewer.reading_mode.max_width_percent", QString::number(value));
+        Changed("viewer.reading_mode.max_width_percent");
     });
     QSpinBox* most =
         spin("readingMaxWidthSpin", 0, kLargestReadingMaxWidth, settings_.GetReadingMaxWidth());
@@ -926,7 +914,7 @@ QWidget* SettingsDialog::CreateReadingPage()
             most->setValue(settings_.GetReadingMaxWidth());  // written as it is shown
             return;
         }
-        Changed("viewer.reading_mode.max_width_px", QString::number(value));
+        Changed("viewer.reading_mode.max_width_px");
     });
     // The two boxes where the language's words put them.
     auto* width_row = new QWidget(page);
@@ -974,8 +962,7 @@ QWidget* SettingsDialog::CreateReadingPage()
         const bool original = mode->currentData().toBool();
         settings_.SetReadingOriginalSize(original);
         width_row->setEnabled(!original);
-        Changed("viewer.reading_mode.width_mode",
-                original ? QStringLiteral("original_size") : QStringLiteral("fit_width"));
+        Changed("viewer.reading_mode.width_mode");
     });
 
     AddSection(form, tr("Layout and Scrolling"));
@@ -984,7 +971,7 @@ QWidget* SettingsDialog::CreateReadingPage()
     gap->setSuffix(tr(" pixels"));
     connect(gap, &QSpinBox::valueChanged, this, [this](int value) {
         settings_.SetReadingPageGap(value);
-        Changed("viewer.reading_mode.page_gap", QString::number(value));
+        Changed("viewer.reading_mode.page_gap");
     });
     auto* gap_row = new QWidget(page);
     gap_row->setObjectName(QStringLiteral("readingGapRow"));
@@ -1047,8 +1034,7 @@ QWidget* SettingsDialog::CreateFileOperationsPage()
         const bool use = delete_method->currentData().toBool();
         settings_.SetUseTrash(use);
         confirm_trash_->setEnabled(use);  // deleting for good always asks
-        Changed("file_operations.use_trash",
-                use ? QStringLiteral("true") : QStringLiteral("false"));
+        Changed("file_operations.use_trash");
     });
 #ifdef Q_OS_WIN
     confirm_trash_ = new QCheckBox(tr("&Ask before moving items to the Recycle Bin"), page);
@@ -1061,8 +1047,7 @@ QWidget* SettingsDialog::CreateFileOperationsPage()
     confirm_trash_->setToolTip(tr("Deleting for good always asks."));
     connect(confirm_trash_, &QCheckBox::toggled, this, [this](bool confirm) {
         settings_.SetConfirmMoveToTrash(confirm);
-        Changed("file_operations.confirm_move_to_trash",
-                confirm ? QStringLiteral("true") : QStringLiteral("false"));
+        Changed("file_operations.confirm_move_to_trash");
     });
     AddRow(form, tr("Delete meth&od:"), delete_method,
            Stack({delete_method, Indented(confirm_trash_),
@@ -1078,7 +1063,7 @@ QWidget* SettingsDialog::CreateFileOperationsPage()
             return;
         }
         settings_.SetExternalProgram(program);
-        Changed("file_operations.external_program", program);
+        Changed("file_operations.external_program");
     });
     auto* browse = new QPushButton(tr("&Browse…"), page);
     browse->setObjectName(QStringLiteral("externalProgramBrowse"));
@@ -1120,7 +1105,7 @@ QWidget* SettingsDialog::CreateAdvancedPage()
         number,
         [this](int count) {
             settings_.SetReadThreadCount(count);
-            Changed("performance.read_thread_count", QString::number(count));
+            Changed("performance.read_thread_count");
         },
         page);
     AddRow(form, tr("&Reading threads:"), read,
@@ -1134,7 +1119,7 @@ QWidget* SettingsDialog::CreateAdvancedPage()
         },
         [this](int count) {
             settings_.SetThreadCount(count);
-            Changed("performance.thread_count", QString::number(count));
+            Changed("performance.thread_count");
         },
         page);
     AddRow(form, tr("&Decoding threads:"), decode, decode);
@@ -1146,7 +1131,7 @@ QWidget* SettingsDialog::CreateAdvancedPage()
         [](int megapixels) { return tr("%1 megapixels").arg(megapixels); },
         [this](int megapixels) {
             settings_.SetMaxImageMegapixels(megapixels);
-            Changed("performance.max_image_megapixels", QString::number(megapixels));
+            Changed("performance.max_image_megapixels");
         },
         page);
     AddRow(form, tr("&Pixel limit:"), pixels, pixels);
@@ -1161,7 +1146,7 @@ QWidget* SettingsDialog::CreateAdvancedPage()
         [](int megabytes) { return tr("%1 MB").arg(megabytes); },
         [this](int megabytes) {
             settings_.SetThumbnailMemoryLimitMb(megabytes);
-            Changed("cache.thumbnail_memory_limit_mb", QString::number(megabytes));
+            Changed("cache.thumbnail_memory_limit_mb");
         },
         page);
     AddRow(form, tr("Thumbnail &memory:"), memory,
@@ -1172,7 +1157,7 @@ QWidget* SettingsDialog::CreateAdvancedPage()
         [](int megabytes) { return tr("%1 MB").arg(megabytes); },
         [this](int megabytes) {
             settings_.SetPageMemoryLimitMb(megabytes);
-            Changed("cache.memory_limit_mb", QString::number(megabytes));
+            Changed("cache.memory_limit_mb");
         },
         page);
     AddRow(form, tr("Pa&ge memory:"), page_memory,
@@ -1184,7 +1169,7 @@ QWidget* SettingsDialog::CreateAdvancedPage()
         [](int pages) { return QString::number(pages); },
         [this](int pages) {
             settings_.SetPreloadPages(pages);
-            Changed("cache.preload_pages", QString::number(pages));
+            Changed("cache.preload_pages");
         },
         page);
     AddRow(form, tr("Pages pr&eloaded:"), preload,
@@ -1198,8 +1183,7 @@ QWidget* SettingsDialog::CreateAdvancedPage()
     detect->setChecked(settings_.GetDetectFilenameEncoding());
     connect(detect, &QCheckBox::toggled, this, [this](bool on) {
         settings_.SetDetectFilenameEncoding(on);
-        Changed("archive.detect_filename_encoding",
-                on ? QStringLiteral("true") : QStringLiteral("false"));
+        Changed("archive.detect_filename_encoding");
     });
     AddRow(form, tr("Names in arc&hives:"), detect, detect);
     auto* encoding = new QComboBox(page);
@@ -1212,7 +1196,7 @@ QWidget* SettingsDialog::CreateAdvancedPage()
     connect(encoding, &QComboBox::currentIndexChanged, this, [this, encoding] {
         const auto chosen = FilenameDecoder::Encoding(encoding->currentData().toInt());
         settings_.SetFallbackFilenameEncoding(chosen);
-        Changed("archive.fallback_filename_encoding", FilenameDecoder::NameOf(chosen));
+        Changed("archive.fallback_filename_encoding");
     });
     AddRow(form, tr("Fallback en&coding:"), encoding,
            Stack({encoding, Note(tr("For names that are not Unicode: tried first when detection "
@@ -1228,14 +1212,14 @@ QWidget* SettingsDialog::CreateAdvancedPage()
     level->setCurrentIndex(level->findData(static_cast<int>(settings_.GetLogLevel())));
     connect(level, &QComboBox::currentIndexChanged, this, [this, level] {
         settings_.SetLogLevel(static_cast<LogLevel>(level->currentData().toInt()));
-        Changed("diagnostics.log_level", level->currentText());
+        Changed("diagnostics.log_level");
     });
     AddRow(form, tr("Log &level:"), level, level);
     auto* logs = new StepSlider(
         QStringLiteral("maxLogFiles"), kMaxLogFilesSteps, settings_.GetMaxLogFiles(), number,
         [this](int count) {
             settings_.SetMaxLogFiles(count);
-            Changed("diagnostics.max_log_files", QString::number(count));
+            Changed("diagnostics.max_log_files");
         },
         page);
     AddRow(form, tr("Log &files kept:"), logs,
@@ -1250,8 +1234,7 @@ QWidget* SettingsDialog::CreateAdvancedPage()
     dumps->setChecked(settings_.GetWriteCrashDump());
     connect(dumps, &QCheckBox::toggled, this, [this](bool write) {
         settings_.SetWriteCrashDump(write);
-        Changed("diagnostics.write_crash_dump",
-                write ? QStringLiteral("true") : QStringLiteral("false"));
+        Changed("diagnostics.write_crash_dump");
     });
     AddRow(form, tr("When Tsuzuku crashes:"), dumps,
            Stack({dumps, Note(tr("In the log folder, with the log: what was going on when it "
@@ -1265,8 +1248,7 @@ QWidget* SettingsDialog::CreateAdvancedPage()
     overlay->setChecked(settings_.GetShowDebugOverlay());
     connect(overlay, &QCheckBox::toggled, this, [this](bool show) {
         settings_.SetShowDebugOverlay(show);
-        Changed("diagnostics.show_debug_overlay",
-                show ? QStringLiteral("true") : QStringLiteral("false"));
+        Changed("diagnostics.show_debug_overlay");
     });
     const QKeySequence key =
         shortcuts_ != nullptr
@@ -1367,9 +1349,10 @@ void SettingsDialog::changeEvent(QEvent* event)
     }
 }
 
-void SettingsDialog::Changed(const char* key, const QString& value)
+void SettingsDialog::Changed(const char* key)
 {
-    qCInfo(lcUi).noquote() << "Setting changed:" << key << "=" << value;
+    qCInfo(lcUi).noquote() << "Setting changed:" << key << "="
+                           << settings_.GetText(QLatin1String(key));
     emit SettingsChanged();
 }
 

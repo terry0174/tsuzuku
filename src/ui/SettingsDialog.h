@@ -53,8 +53,10 @@ private:
     QWidget* CreateReadingPage();
     QWidget* CreateFileOperationsPage();
     QWidget* CreateAdvancedPage();
-    // Logs the change of key to value and emits SettingsChanged().
-    void Changed(const char* key, const QString& value);
+    // Logs the change of key, with its value as settings.json has it (M15,
+    // 待處理清單 M11-R1: not the words of the interface), and emits
+    // SettingsChanged().
+    void Changed(const char* key);
     void OnBrowseProgram();
 
     Settings& settings_;

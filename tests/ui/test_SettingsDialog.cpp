@@ -26,6 +26,7 @@
 
 #include <algorithm>
 #include <memory>
+#include <tuple>
 #include <utility>
 
 #include "core/KeyboardShortcutManager.h"
@@ -57,6 +58,7 @@ private slots:
     void preview_pageMemory_hasThreeGigabytes();
     void fileOperations_changes_areWrittenAndSignalled();
     void advanced_changes_areWrittenAndSignalled();
+    void changes_loggedInTheWordsOfTheSettingsFile();
     void advanced_filenameEncoding_showsAndWritesTheSetting();
     void advanced_crashDump_isWrittenAndRestored();
     void notes_cachesAndOverlay_sayWhatTheyAreFor();
@@ -1311,6 +1313,32 @@ void TestSettingsDialog::advanced_changes_areWrittenAndSignalled()
     Find<QCheckBox>(dialog, "debugOverlayCheck")->setChecked(true);
     QVERIFY(settings_->GetShowDebugOverlay());
     QCOMPARE(changed.count(), 7);
+}
+
+void TestSettingsDialog::changes_loggedInTheWordsOfTheSettingsFile()
+{
+    // 待處理清單 M11-R1 (M15): the log says what settings.json has, not what
+    // the list shows in the language of the interface.
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+    const QList<std::tuple<const char*, const char*, QVariant, const char*>> changes{
+        {"themeCombo", "ui.theme", static_cast<int>(ThemePreference::System), "system"},
+        {"displayModeCombo", "viewer.preview_mode.display_mode",
+         static_cast<int>(DisplayMode::FitWidth), "fit_width"},
+        {"readingDirectionCombo", "viewer.reading_direction",
+         static_cast<int>(ReadingDirection::LeftToRight), "left_to_right"},
+        {"atLastPageCombo", "viewer.preview_mode.at_last_page", static_cast<int>(AtLastPage::Stay),
+         "stay"},
+        {"wheelCombo", "mouse.preview_wheel", true, "zoom"},
+        {"animationDoublePageCombo", "viewer.preview_mode.animation_double_page",
+         static_cast<int>(DoublePageAnimation::InOrder), "in_order"},
+        {"logLevelCombo", "diagnostics.log_level", static_cast<int>(LogLevel::Warning), "warning"},
+    };
+    for (const auto& [name, key, data, text] : changes) {
+        QTest::ignoreMessage(QtInfoMsg,
+                             qPrintable(QStringLiteral("Setting changed: %1 = %2")
+                                            .arg(QLatin1String(key), QLatin1String(text))));
+        Choose(Find<QComboBox>(dialog, name), data);
+    }
 }
 
 void TestSettingsDialog::advanced_crashDump_isWrittenAndRestored()
