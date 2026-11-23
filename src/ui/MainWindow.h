@@ -258,7 +258,8 @@ private:
     // was read in; renamed or deleted since, the page now at its place.
     void ShowHistoryPage(const ReadingHistory::Entry& entry);
     // The location field: the location, or the page in the preview and the
-    // reading modes; not while a path is typed there (M14-10).
+    // reading modes; not while a path is typed there (M14-10), until the
+    // location changes.
     void UpdateLocationField();
     // Enter in the location field: the path typed opened as one given by the
     // user (Vfs::ParseTyped(), OpenLocation()), the keys back to the view;

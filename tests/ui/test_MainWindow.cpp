@@ -152,6 +152,7 @@ private slots:
     void locationField_enterWithNothingTyped_onlyGivesTheKeysBack();
     void locationField_draggedOnTheClickIntoIt_selectsWhatItWentOver();
     void locationField_typing_keysEditTheText();
+    void locationField_goneElsewhereWhileTyping_showsWhereItIs();
     void locationField_escape_showsTheLocationAgain();
     void locationField_focusElsewhere_showsTheLocationAgain();
     void locationField_whileTyping_theAutoHiddenBarsStay();
@@ -1246,8 +1247,7 @@ void TestMainWindow::locationField_draggedOnTheClickIntoIt_selectsWhatItWentOver
 void TestMainWindow::locationField_typing_keysEditTheText()
 {
     // Typing there, 1, 2, 3 and Backspace are the text's: not the modes nor
-    // going up. What is typed stays though the location changes meanwhile;
-    // Enter with nothing typed shows the location again.
+    // going up. Enter with the text cleared shows the location again.
     MainWindow window(*settings_, paths_);
     window.resize(800, 600);
     NavigateAndWait(window, Data(QStringLiteral("作品A")));
@@ -1261,16 +1261,42 @@ void TestMainWindow::locationField_typing_keysEditTheText()
     QVERIFY(IsThumbnailMode(window));
     QCOMPARE(window.GetNavigator().GetLocation().host, Data(QStringLiteral("作品A")));
 
-    NavigateAndWait(window, Data(QStringLiteral("作品A/第1話")));  // the mouse's buttons, say
-    QCOMPARE(location->text(), QStringLiteral("12"));
-
     location->selectAll();
     QTest::keyClick(location, Qt::Key_Delete);
     QVERIFY(location->text().isEmpty());
     QTest::keyClick(location, Qt::Key_Return);
-    QCOMPARE(location->text(), QDir::toNativeSeparators(Data(QStringLiteral("作品A/第1話"))));
-    QCOMPARE(window.GetNavigator().GetLocation().host, Data(QStringLiteral("作品A/第1話")));
+    QCOMPARE(location->text(), QDir::toNativeSeparators(Data(QStringLiteral("作品A"))));
+    QCOMPARE(window.GetNavigator().GetLocation().host, Data(QStringLiteral("作品A")));
     QVERIFY(List(window)->hasFocus());
+}
+
+void TestMainWindow::locationField_goneElsewhereWhileTyping_showsWhereItIs()
+{
+    // Gone to another folder another way while a path is typed there: the
+    // toolbar's Back (its button leaves the field the keys), a folder dropped
+    // while another window has the focus. What was typed goes; the field
+    // shows where the window is (code review).
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    NavigateAndWait(window, Data(QStringLiteral("作品A/第1話")));
+    ShowWithFocusInList(window);
+    auto* location = window.findChild<QLineEdit*>(QStringLiteral("locationEdit"));
+    QTest::mouseClick(location, Qt::LeftButton);
+    QTest::keyClicks(location, QStringLiteral("abc"));
+    QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
+    Action(window, "action_global_go_back")->trigger();
+    QVERIFY(ready.wait());
+    QCOMPARE(location->text(), QDir::toNativeSeparators(Data(QStringLiteral("作品A"))));
+    QVERIFY(!location->isModified());
+
+    QTest::keyClicks(location, QStringLiteral("abc"));
+    QFocusEvent out(QEvent::FocusOut, Qt::ActiveWindowFocusReason);
+    QApplication::sendEvent(location, &out);
+    QVERIFY(location->isModified());
+    window.OpenPaths({Data(QStringLiteral("作品A/第1話"))});
+    QVERIFY(ready.wait());
+    QCOMPARE(location->text(), QDir::toNativeSeparators(Data(QStringLiteral("作品A/第1話"))));
 }
 
 void TestMainWindow::locationField_escape_showsTheLocationAgain()

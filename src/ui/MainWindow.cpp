@@ -1984,6 +1984,10 @@ void MainWindow::OnLocationChanged()
     setWindowTitle(location.host.isEmpty()
                        ? QStringLiteral("Tsuzuku")
                        : QStringLiteral("%1 - Tsuzuku").arg(location.GetName()));
+    // A path typed in the location field was for there: gone elsewhere
+    // another way (the toolbar's buttons, a folder dropped), the field shows
+    // where the window is (M14-10).
+    location_->setModified(false);
     UpdateLocationField();
     item_counts_->clear();
     UpdateNavigationActions();
