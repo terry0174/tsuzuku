@@ -1,13 +1,14 @@
 #include "ui/Appearance.h"
 
 #include <QApplication>
+#include <QFont>
 #include <QPointer>
 #include <QStyle>
-#include <QStyleFactory>
 #include <QStyleHints>
 
 #include <algorithm>
 
+#include "ui/InterfaceStyle.h"
 #include "ui/Theme.h"
 
 namespace tsuzuku {
@@ -19,8 +20,8 @@ struct ThemeState {
     const ThemeColors* colors = &DarkTheme();
     // The colours set on the application; none before ApplyTheme().
     const ThemeColors* applied = nullptr;
-    // The Fusion style set by ApplyTheme(); null until then, or after something
-    // else replaced (and so deleted) it.
+    // The Fusion style set by ApplyTheme() (InterfaceStyle, M16); null until
+    // then, or after something else replaced (and so deleted) it.
     QPointer<QStyle> fusion;
     // ui.font_size, in the style sheet; 0: the system's.
     int font_size = 0;
@@ -42,9 +43,20 @@ QString FontRules(int point_size)
     if (point_size <= 0) {
         return {};
     }
-    return QStringLiteral("QWidget { font-size: %1pt; } QLabel#title { font-size: %2pt; }")
-        .arg(point_size)
-        .arg(qRound(point_size * 1.5));
+    QString rules = QStringLiteral("QWidget { font-size: %1pt; } QLabel#title { font-size: %2pt; }")
+                        .arg(point_size)
+                        .arg(qRound(point_size * 1.5));
+    // A menu's check marks grow with the font (InterfaceStyle, M16): the
+    // room the theme leaves them on the left (MakeStyleSheet()), and the
+    // other paddings, in proportion.
+    const qreal scale = point_size / QApplication::font().pointSizeF();
+    if (scale > 1.0) {
+        rules += QStringLiteral("QMenu::item { padding: %1px %2px %1px %3px; }")
+                     .arg(qRound(4 * scale))
+                     .arg(qRound(20 * scale))
+                     .arg(qRound(28 * scale));
+    }
+    return rules;
 }
 
 // The colours of the theme (once ApplyTheme() chose them) and the font size.
@@ -102,7 +114,7 @@ void ApplyTheme(ThemePreference preference)
     // Fusion draws everything from the palette and looks the same on every
     // platform; the native Windows styles ignore a dark palette for many parts.
     if (!state.fusion) {
-        state.fusion = QStyleFactory::create(QStringLiteral("Fusion"));
+        state.fusion = new InterfaceStyle;  // Fusion, grown with the font
         QApplication::setStyle(state.fusion);
     }
     // Menus without icons, as in VS Code.

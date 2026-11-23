@@ -1,0 +1,210 @@
+#include <QAbstractSpinBox>
+#include <QApplication>
+#include <QCheckBox>
+#include <QComboBox>
+#include <QImage>
+#include <QPainter>
+#include <QScopeGuard>
+#include <QStyleFactory>
+#include <QStyleOption>
+#include <QTest>
+
+#include <memory>
+
+#include "core/ThemePreference.h"
+#include "ui/Appearance.h"
+#include "ui/InterfaceStyle.h"
+
+namespace tsuzuku {
+
+namespace {
+
+// A font times larger than the system's.
+QFont Larger(qreal times)
+{
+    QFont font = QApplication::font();
+    font.setPointSizeF(font.pointSizeF() * times);
+    return font;
+}
+
+// The bounds of what was painted (not transparent) on image.
+QRect Painted(const QImage& image)
+{
+    QRect bounds;
+    for (int y = 0; y < image.height(); ++y) {
+        for (int x = 0; x < image.width(); ++x) {
+            if (qAlpha(image.pixel(x, y)) > 64) {
+                bounds = bounds.united(QRect(x, y, 1, 1));
+            }
+        }
+    }
+    return bounds;
+}
+
+// element drawn by style for widget over a transparent square of side.
+QImage Drawn(const QStyle& style, QStyle::PrimitiveElement element, const QWidget& widget, int side)
+{
+    QImage image(side, side, QImage::Format_ARGB32_Premultiplied);
+    image.fill(Qt::transparent);
+    QStyleOption option;
+    option.initFrom(&widget);
+    option.rect = image.rect();
+    option.palette.setColor(QPalette::ButtonText, Qt::black);
+    QPainter painter(&image);
+    style.drawPrimitive(element, &option, &painter, &widget);
+    painter.end();
+    return image;
+}
+
+}  // namespace
+
+class TestInterfaceStyle : public QObject {
+    Q_OBJECT
+
+private slots:
+    void init();
+    void scale_eachFont_howMuchLargerThanTheSystems();
+    void pixelMetric_largerFont_indicatorsAndHandlesGrow();
+    void pixelMetric_systemFont_asFusion();
+    void subControlRect_largerFont_arrowsWiderTheTextNarrower();
+    void menuCheckMark_largerFont_drawnLarger();
+    void arrows_largerFont_drawnLarger();
+    void applyTheme_largerFontSize_menusMakeRoomForTheCheckMarks();
+
+private:
+    std::unique_ptr<QStyle> fusion_;
+    std::unique_ptr<InterfaceStyle> style_;
+};
+
+void TestInterfaceStyle::init()
+{
+    fusion_.reset(QStyleFactory::create(QStringLiteral("Fusion")));
+    style_ = std::make_unique<InterfaceStyle>();
+}
+
+void TestInterfaceStyle::scale_eachFont_howMuchLargerThanTheSystems()
+{
+    QWidget widget;
+    QCOMPARE(InterfaceStyle::Scale(&widget), 1.0);
+    QCOMPARE(InterfaceStyle::Scale(nullptr), 1.0);
+    widget.setFont(Larger(0.5));
+    QCOMPARE(InterfaceStyle::Scale(&widget), 1.0);  // never smaller
+    widget.setFont(Larger(3));
+    QVERIFY2(qAbs(InterfaceStyle::Scale(&widget) - 3) < 0.4,
+             qPrintable(QString::number(InterfaceStyle::Scale(&widget))));
+}
+
+void TestInterfaceStyle::pixelMetric_largerFont_indicatorsAndHandlesGrow()
+{
+    // M16 (the owner, 待處理清單 M6-R4): Fusion draws them at a fixed size,
+    // out of proportion with a large font.
+    QCheckBox box;
+    box.setFont(Larger(3));
+    const qreal scale = InterfaceStyle::Scale(&box);
+    for (const QStyle::PixelMetric metric :
+         {QStyle::PM_IndicatorWidth, QStyle::PM_IndicatorHeight, QStyle::PM_ExclusiveIndicatorWidth,
+          QStyle::PM_SliderLength, QStyle::PM_SliderControlThickness,
+          QStyle::PM_MenuButtonIndicator}) {
+        const int fusion = fusion_->pixelMetric(metric, nullptr, &box);
+        QVERIFY2(qAbs(style_->pixelMetric(metric, nullptr, &box) - fusion * scale) <= 1,
+                 qPrintable(QString::number(metric)));
+    }
+    // The scroll bars stay (M16, 待確認問題 3).
+    QCOMPARE(style_->pixelMetric(QStyle::PM_ScrollBarExtent, nullptr, &box),
+             fusion_->pixelMetric(QStyle::PM_ScrollBarExtent, nullptr, &box));
+}
+
+void TestInterfaceStyle::pixelMetric_systemFont_asFusion()
+{
+    QCheckBox box;
+    for (const QStyle::PixelMetric metric :
+         {QStyle::PM_IndicatorWidth, QStyle::PM_SliderLength, QStyle::PM_MenuButtonIndicator}) {
+        QCOMPARE(style_->pixelMetric(metric, nullptr, &box),
+                 fusion_->pixelMetric(metric, nullptr, &box));
+    }
+}
+
+void TestInterfaceStyle::subControlRect_largerFont_arrowsWiderTheTextNarrower()
+{
+    QComboBox combo;
+    combo.setFont(Larger(3));
+    const qreal scale = InterfaceStyle::Scale(&combo);
+    QStyleOptionComboBox list;
+    list.initFrom(&combo);
+    list.rect = QRect(0, 0, 400, 60);
+    list.subControls = QStyle::SC_All;
+    const auto rect = [&](const QStyle& style, const QStyleOptionComplex& option,
+                          QStyle::ComplexControl control, QStyle::SubControl sub) {
+        return style.subControlRect(control, &option, sub, &combo);
+    };
+    const QRect arrow = rect(*style_, list, QStyle::CC_ComboBox, QStyle::SC_ComboBoxArrow);
+    const QRect fusion_arrow = rect(*fusion_, list, QStyle::CC_ComboBox, QStyle::SC_ComboBoxArrow);
+    QVERIFY(qAbs(arrow.width() - fusion_arrow.width() * scale) <= 1);
+    QCOMPARE(arrow.right(), fusion_arrow.right());
+    const QRect text = rect(*style_, list, QStyle::CC_ComboBox, QStyle::SC_ComboBoxEditField);
+    const QRect fusion_text =
+        rect(*fusion_, list, QStyle::CC_ComboBox, QStyle::SC_ComboBoxEditField);
+    QCOMPARE(fusion_text.right() - text.right(), arrow.width() - fusion_arrow.width());
+
+    QStyleOptionSpinBox spin;
+    spin.initFrom(&combo);
+    spin.rect = QRect(0, 0, 400, 60);
+    spin.subControls = QStyle::SC_All;
+    spin.buttonSymbols = QAbstractSpinBox::UpDownArrows;
+    const QRect up = rect(*style_, spin, QStyle::CC_SpinBox, QStyle::SC_SpinBoxUp);
+    const QRect fusion_up = rect(*fusion_, spin, QStyle::CC_SpinBox, QStyle::SC_SpinBoxUp);
+    QVERIFY(qAbs(up.width() - fusion_up.width() * scale) <= 1);
+    QCOMPARE(rect(*style_, spin, QStyle::CC_SpinBox, QStyle::SC_SpinBoxDown).width(), up.width());
+    QVERIFY(rect(*style_, spin, QStyle::CC_SpinBox, QStyle::SC_SpinBoxEditField).right() <
+            up.left());
+}
+
+void TestInterfaceStyle::menuCheckMark_largerFont_drawnLarger()
+{
+    // The owner (M16): with the font larger, a menu's check mark stayed as
+    // small (QCommonStyle draws it 7 pixels wide).
+    QWidget menu;
+    const int small = Painted(Drawn(*style_, QStyle::PE_IndicatorMenuCheckMark, menu, 60)).width();
+    QVERIFY2(small <= 9, qPrintable(QString::number(small)));
+    menu.setFont(Larger(3));
+    const int large = Painted(Drawn(*style_, QStyle::PE_IndicatorMenuCheckMark, menu, 60)).width();
+    QVERIFY2(large >= small * 2, qPrintable(QStringLiteral("%1, %2").arg(small).arg(large)));
+}
+
+void TestInterfaceStyle::arrows_largerFont_drawnLarger()
+{
+    QWidget button;
+    button.setFont(Larger(3));
+    const qreal scale = InterfaceStyle::Scale(&button);
+    const QRect arrow = Painted(Drawn(*style_, QStyle::PE_IndicatorArrowDown, button, 80));
+    QVERIFY2(qAbs(arrow.width() - 8 * scale) <= 2, qPrintable(QString::number(arrow.width())));
+    QVERIFY(arrow.width() > arrow.height());  // pointing down
+}
+
+void TestInterfaceStyle::applyTheme_largerFontSize_menusMakeRoomForTheCheckMarks()
+{
+    // The program's style (Appearance; under the style sheet's) grows a check
+    // box with the size of the interface, and a menu's items have more room
+    // on the left for the larger check mark.
+    ApplyTheme(ThemePreference::Dark);
+    const auto restore = qScopeGuard([] { ApplyFontSize(0); });
+    const int size = qRound(QApplication::font().pointSizeF()) * 3;
+    QVERIFY(!qApp->styleSheet().contains(QLatin1String("QMenu::item { padding:")));
+    ApplyFontSize(size);
+    // The theme's 4, 20, 4 and 28 pixels, in proportion.
+    const qreal scale = size / QApplication::font().pointSizeF();
+    const QString padding = QStringLiteral("QMenu::item { padding: %1px %2px %1px %3px; }")
+                                .arg(qRound(4 * scale))
+                                .arg(qRound(20 * scale))
+                                .arg(qRound(28 * scale));
+    QVERIFY2(qApp->styleSheet().contains(padding), qPrintable(qApp->styleSheet().right(200)));
+    QCheckBox box;
+    box.ensurePolished();  // the style sheet's font
+    QVERIFY(QApplication::style()->pixelMetric(QStyle::PM_IndicatorWidth, nullptr, &box) >=
+            2 * fusion_->pixelMetric(QStyle::PM_IndicatorWidth, nullptr, &box));
+}
+
+}  // namespace tsuzuku
+
+QTEST_MAIN(tsuzuku::TestInterfaceStyle)
+#include "test_InterfaceStyle.moc"

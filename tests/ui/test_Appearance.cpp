@@ -6,6 +6,7 @@
 #include <QMenu>
 #include <QMenuBar>
 #include <QPalette>
+#include <QProxyStyle>
 #include <QScopeGuard>
 #include <QStatusBar>
 #include <QStyle>
@@ -28,7 +29,13 @@ QString BaseStyleName()
 {
     const QString sheet = qApp->styleSheet();
     qApp->setStyleSheet(QString());
-    const QString name = QApplication::style()->name();
+    // Through the program's proxy (InterfaceStyle, M16: Fusion grown with
+    // the font) to what draws.
+    const QStyle* style = QApplication::style();
+    if (const auto* proxy = qobject_cast<const QProxyStyle*>(style)) {
+        style = proxy->baseStyle();
+    }
+    const QString name = style->name();
     qApp->setStyleSheet(sheet);
     return name;
 }

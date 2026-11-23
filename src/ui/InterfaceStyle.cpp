@@ -1,0 +1,279 @@
+#include "ui/InterfaceStyle.h"
+
+#include <QAbstractSpinBox>
+#include <QApplication>
+#include <QFontMetricsF>
+#include <QPainter>
+#include <QPainterPath>
+#include <QPolygonF>
+#include <QStyleOption>
+#include <QWidget>
+
+#include <algorithm>
+#include <cmath>
+
+namespace tsuzuku {
+
+namespace {
+
+// Fusion's arrows at the system's size, in logical pixels, which grow: its
+// qt_fusion_draw_arrow() draws them 8 wide in a box of 14 x 8.
+constexpr qreal kArrowWidth = 8;
+constexpr qreal kArrowHeight = 8.0 * 8 / 14;
+// QCommonStyle's check mark of the menus, in logical pixels.
+constexpr qreal kCheckMarkSize = 7;
+
+// The metrics drawn at a fixed size, which grow.
+bool Grows(QStyle::PixelMetric metric)
+{
+    switch (metric) {
+        case QStyle::PM_IndicatorWidth:
+        case QStyle::PM_IndicatorHeight:
+        case QStyle::PM_ExclusiveIndicatorWidth:
+        case QStyle::PM_ExclusiveIndicatorHeight:
+        case QStyle::PM_SliderLength:
+        case QStyle::PM_SliderThickness:
+        case QStyle::PM_SliderControlThickness:
+        case QStyle::PM_MenuButtonIndicator:
+            return true;
+        default:
+            return false;
+    }
+}
+
+// A filled triangle pointing as type, in the middle of rect, scale times
+// Fusion's size (no larger than rect).
+void DrawArrow(QPainter* painter, Qt::ArrowType type, const QRectF& rect, qreal scale,
+               const QColor& colour)
+{
+    const bool across = type == Qt::UpArrow || type == Qt::DownArrow;
+    qreal base = kArrowWidth * scale;    // across the way it points
+    qreal depth = kArrowHeight * scale;  // the way it points
+    const qreal room_base = across ? rect.width() : rect.height();
+    const qreal room_depth = across ? rect.height() : rect.width();
+    const qreal fit = std::min({1.0, room_base / base, room_depth / depth});
+    base *= fit;
+    depth *= fit;
+    const QPointF centre = rect.center();
+    QPolygonF triangle;
+    switch (type) {
+        case Qt::UpArrow:
+            triangle << QPointF(centre.x() - base / 2, centre.y() + depth / 2)
+                     << QPointF(centre.x() + base / 2, centre.y() + depth / 2)
+                     << QPointF(centre.x(), centre.y() - depth / 2);
+            break;
+        case Qt::LeftArrow:
+            triangle << QPointF(centre.x() + depth / 2, centre.y() - base / 2)
+                     << QPointF(centre.x() + depth / 2, centre.y() + base / 2)
+                     << QPointF(centre.x() - depth / 2, centre.y());
+            break;
+        case Qt::RightArrow:
+            triangle << QPointF(centre.x() - depth / 2, centre.y() - base / 2)
+                     << QPointF(centre.x() - depth / 2, centre.y() + base / 2)
+                     << QPointF(centre.x() + depth / 2, centre.y());
+            break;
+        default:  // down
+            triangle << QPointF(centre.x() - base / 2, centre.y() - depth / 2)
+                     << QPointF(centre.x() + base / 2, centre.y() - depth / 2)
+                     << QPointF(centre.x(), centre.y() + depth / 2);
+            break;
+    }
+    painter->save();
+    painter->setRenderHint(QPainter::Antialiasing);
+    painter->setPen(Qt::NoPen);
+    painter->setBrush(colour);
+    painter->drawPolygon(triangle);
+    painter->restore();
+}
+
+// The colour of the text of a control as option is: dimmed when disabled.
+QColor ButtonText(const QStyleOption* option)
+{
+    return option->palette.color(
+        (option->state & QStyle::State_Enabled) ? QPalette::Active : QPalette::Disabled,
+        QPalette::ButtonText);
+}
+
+// widen the right part of a control (an arrow, a number box's buttons) to
+// width, at its side as the layout's direction puts it.
+QRect Widened(QRect rect, int width, Qt::LayoutDirection direction)
+{
+    if (direction == Qt::RightToLeft) {
+        rect.setRight(rect.left() + width - 1);
+    } else {
+        rect.setLeft(rect.right() - width + 1);
+    }
+    return rect;
+}
+
+// The part beside it narrowed by extra, away from it.
+QRect Narrowed(QRect rect, int extra, Qt::LayoutDirection direction)
+{
+    if (direction == Qt::RightToLeft) {
+        rect.setLeft(rect.left() + extra);
+    } else {
+        rect.setRight(rect.right() - extra);
+    }
+    return rect;
+}
+
+}  // namespace
+
+InterfaceStyle::InterfaceStyle() : QProxyStyle(QStringLiteral("Fusion")) {}
+
+qreal InterfaceStyle::Scale(const QWidget* widget)
+{
+    if (widget == nullptr) {
+        return 1.0;
+    }
+    // The system's: the application's font, which the style sheet leaves.
+    const qreal system = QFontMetricsF(QApplication::font(widget)).height();
+    const qreal own = QFontMetricsF(widget->font()).height();
+    return system > 0 ? std::max(1.0, own / system) : 1.0;
+}
+
+int InterfaceStyle::pixelMetric(PixelMetric metric, const QStyleOption* option,
+                                const QWidget* widget) const
+{
+    const int fusion = QProxyStyle::pixelMetric(metric, option, widget);
+    return Grows(metric) ? int(std::lround(fusion * Scale(widget))) : fusion;
+}
+
+QRect InterfaceStyle::subControlRect(ComplexControl control, const QStyleOptionComplex* option,
+                                     SubControl sub, const QWidget* widget) const
+{
+    const QRect fusion = QProxyStyle::subControlRect(control, option, sub, widget);
+    const qreal scale = Scale(widget);
+    if (scale <= 1.0) {
+        return fusion;
+    }
+    // The arrow of a list, the buttons of a number box: wider, the part with
+    // the text narrower by as much.
+    SubControl right = SC_None;
+    if (control == CC_ComboBox && (sub == SC_ComboBoxArrow || sub == SC_ComboBoxEditField)) {
+        right = SC_ComboBoxArrow;
+    } else if (control == CC_SpinBox &&
+               (sub == SC_SpinBoxUp || sub == SC_SpinBoxDown || sub == SC_SpinBoxEditField)) {
+        right = SC_SpinBoxUp;
+    }
+    if (right == SC_None) {
+        return fusion;
+    }
+    const QRect fusion_right = QProxyStyle::subControlRect(control, option, right, widget);
+    if (fusion_right.isEmpty()) {
+        return fusion;  // a number box without buttons
+    }
+    const int width =
+        std::min(int(std::lround(fusion_right.width() * scale)), option->rect.width() / 2);
+    const int extra = width - fusion_right.width();
+    if (extra <= 0) {
+        return fusion;
+    }
+    // (The values of the subcontrols repeat: SC_ComboBoxEditField is
+    // SC_SpinBoxDown.)
+    if ((control == CC_ComboBox && sub == SC_ComboBoxEditField) ||
+        (control == CC_SpinBox && sub == SC_SpinBoxEditField)) {
+        return Narrowed(fusion, extra, option->direction);
+    }
+    return Widened(fusion, width, option->direction);
+}
+
+void InterfaceStyle::drawPrimitive(PrimitiveElement element, const QStyleOption* option,
+                                   QPainter* painter, const QWidget* widget) const
+{
+    const qreal scale = Scale(widget);
+    if (scale > 1.0) {
+        switch (element) {
+            case PE_IndicatorMenuCheckMark: {
+                // As QCommonStyle's, scale times larger: a tick in the
+                // colour of the item's text.
+                const QColor colour = option->palette.color((option->state & State_Selected)
+                                                                ? QPalette::HighlightedText
+                                                                : QPalette::ButtonText);
+                const qreal side = kCheckMarkSize * scale;
+                const QPointF centre = QRectF(option->rect).center();
+                QPainterPath tick;
+                tick.moveTo(centre + QPointF(-side / 2, 0));
+                tick.lineTo(centre + QPointF(-side / 6, side / 3));
+                tick.lineTo(centre + QPointF(side / 2, -side / 3));
+                painter->save();
+                painter->setRenderHint(QPainter::Antialiasing);
+                QPen pen(colour, std::max(1.5, side / 6));
+                pen.setCapStyle(Qt::RoundCap);
+                pen.setJoinStyle(Qt::RoundJoin);
+                painter->setPen(pen);
+                painter->setBrush(Qt::NoBrush);
+                painter->drawPath(tick);
+                painter->restore();
+                return;
+            }
+            case PE_IndicatorArrowUp:
+            case PE_IndicatorArrowDown:
+            case PE_IndicatorArrowLeft:
+            case PE_IndicatorArrowRight: {
+                const Qt::ArrowType type = element == PE_IndicatorArrowUp     ? Qt::UpArrow
+                                           : element == PE_IndicatorArrowDown ? Qt::DownArrow
+                                           : element == PE_IndicatorArrowLeft ? Qt::LeftArrow
+                                                                              : Qt::RightArrow;
+                DrawArrow(painter, type, option->rect, scale, ButtonText(option));
+                return;
+            }
+            default:
+                break;
+        }
+    }
+    QProxyStyle::drawPrimitive(element, option, painter, widget);
+}
+
+void InterfaceStyle::drawComplexControl(ComplexControl control, const QStyleOptionComplex* option,
+                                        QPainter* painter, const QWidget* widget) const
+{
+    const qreal scale = Scale(widget);
+    if (scale > 1.0 && control == CC_ComboBox) {
+        if (const auto* combo = qstyleoption_cast<const QStyleOptionComboBox*>(option)) {
+            // Fusion's without its arrow, then a larger one.
+            QStyleOptionComboBox without(*combo);
+            without.subControls &= ~SC_ComboBoxArrow;
+            QProxyStyle::drawComplexControl(control, &without, painter, widget);
+            if (combo->subControls & SC_ComboBoxArrow) {
+                DrawArrow(painter, Qt::DownArrow,
+                          subControlRect(control, option, SC_ComboBoxArrow, widget), scale,
+                          ButtonText(option));
+            }
+            return;
+        }
+    }
+    if (scale > 1.0 && control == CC_SpinBox) {
+        if (const auto* spin = qstyleoption_cast<const QStyleOptionSpinBox*>(option);
+            spin != nullptr && spin->buttonSymbols == QAbstractSpinBox::UpDownArrows) {
+            // Fusion's frame without its buttons, then larger arrows in them,
+            // apart by a line.
+            QStyleOptionSpinBox without(*spin);
+            without.buttonSymbols = QAbstractSpinBox::NoButtons;
+            QProxyStyle::drawComplexControl(control, &without, painter, widget);
+            const QRect up = subControlRect(control, option, SC_SpinBoxUp, widget);
+            const QRect down = subControlRect(control, option, SC_SpinBoxDown, widget);
+            painter->save();
+            painter->setPen(option->palette.color(QPalette::Mid));
+            const int x = option->direction == Qt::RightToLeft ? up.right() : up.left();
+            painter->drawLine(x, up.top() + 2, x, down.bottom() - 2);
+            painter->restore();
+            QStyleOption arrow(*option);
+            const auto step = [&arrow, spin](QAbstractSpinBox::StepEnabledFlag flag) {
+                if (!(spin->stepEnabled & flag)) {
+                    arrow.state &= ~State_Enabled;
+                }
+            };
+            arrow.state = option->state;
+            step(QAbstractSpinBox::StepUpEnabled);
+            DrawArrow(painter, Qt::UpArrow, up, scale, ButtonText(&arrow));
+            arrow.state = option->state;
+            step(QAbstractSpinBox::StepDownEnabled);
+            DrawArrow(painter, Qt::DownArrow, down, scale, ButtonText(&arrow));
+            return;
+        }
+    }
+    QProxyStyle::drawComplexControl(control, option, painter, widget);
+}
+
+}  // namespace tsuzuku
