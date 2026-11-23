@@ -1966,20 +1966,38 @@ void PreviewPanel::UpdateErrorView()
     if (failures == 1 && geometry_.GetSlotCount() == 2) {
         // Its side of the view, from the edge to the spine (M16, the owner):
         // its own place is as large as the other page's, a few pixels beside
-        // a strip of a webtoon.
+        // a strip of a webtoon. Turned a quarter, the two pages are one above
+        // the other: its half above or below (M16 code review).
         const QPointF origin = GetViewRect().topLeft();
         const QRectF failed_rect = geometry_.GetSlotRect(failed).translated(origin);
         const QRectF other_rect = geometry_.GetSlotRect(1 - failed).translated(origin);
-        const bool on_the_left = failed_rect.center().x() < other_rect.center().x();
-        const int spine = qRound(on_the_left ? (failed_rect.right() + other_rect.left()) / 2
-                                             : (other_rect.right() + failed_rect.left()) / 2);
         QRect side = place;
-        if (on_the_left) {
-            side.setRight(spine - 1);
+        if (failed_rect.right() <= other_rect.left() || other_rect.right() <= failed_rect.left()) {
+            const bool left = failed_rect.center().x() < other_rect.center().x();
+            const int spine = qRound(left ? (failed_rect.right() + other_rect.left()) / 2
+                                          : (other_rect.right() + failed_rect.left()) / 2);
+            if (left) {
+                side.setRight(spine - 1);
+            } else {
+                side.setLeft(spine);
+            }
+        } else if (failed_rect.bottom() <= other_rect.top() ||
+                   other_rect.bottom() <= failed_rect.top()) {
+            const bool above = failed_rect.center().y() < other_rect.center().y();
+            const int spine = qRound(above ? (failed_rect.bottom() + other_rect.top()) / 2
+                                           : (other_rect.bottom() + failed_rect.top()) / 2);
+            if (above) {
+                side.setBottom(spine - 1);
+            } else {
+                side.setTop(spine);
+            }
         } else {
-            side.setLeft(spine);
+            side = QRect();
         }
-        // The spine out of view (zoomed in): over its own place, as before.
+        // In view (zoomed in, the spine may be out of it: on the other page's
+        // side, the whole view is its page). Its side out of view: over its
+        // own place, as before.
+        side = side.intersected(place);
         place = side.isEmpty() ? failed_rect.toAlignedRect().intersected(place) : side;
     }
     error_view_->setGeometry(place);

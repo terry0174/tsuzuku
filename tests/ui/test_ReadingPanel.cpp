@@ -150,6 +150,7 @@ private slots:
     void pageFailed_errorPlaceholderOverItsBlock();
     void doubleClick_left_asksForFullScreen();
     void pageFailed_wideColumn_detailsUnderTheTitleInTheMiddle();
+    void pageErrorView_anotherErrorNotShown_measuredWithItsOwnLines();
     void pageFailed_aBlockFittingItsErrorThatMovesWithIt();
     void pageFailed_locationLeftAndBack_reportedAgain();
     void pageFailed_dragBesideTheText_scrolls();
@@ -940,6 +941,30 @@ void TestReadingPanel::pageFailed_wideColumn_detailsUnderTheTitleInTheMiddle()
     QVERIFY2(std::abs(area.center().x() - view->rect().center().x()) <= 1,
              qPrintable(QStringLiteral("%1 of %2").arg(area.center().x()).arg(view->width())));
     QVERIFY(area.width() < view->width() / 2);
+}
+
+void TestReadingPanel::pageErrorView_anotherErrorNotShown_measuredWithItsOwnLines()
+{
+    // The blocks of the pages that failed are measured with one view that is
+    // never shown (GetErrorBlocks()); at the same width, the height of the
+    // error before stayed (M16 code review): the details of a longer one cut.
+    LoadError unknown;
+    unknown.path = VfsPath{.host = QStringLiteral("C:/漫畫/003.png")};
+    unknown.reason = LoadError::Reason::UnknownFormat;
+    LoadError corrupt;
+    corrupt.path = VfsPath{.host = QStringLiteral("C:/漫畫/007.jpg")};
+    corrupt.reason = LoadError::Reason::Corrupt;
+    corrupt.detected_format = QStringLiteral("JPEG");
+    corrupt.decoder = QStringLiteral("libjpeg-turbo 3.2.1");
+    corrupt.message = QStringLiteral("a long message of the decoder, ").repeated(12);
+    PageErrorView measure;
+    measure.SetError(unknown);
+    const int before = measure.heightForWidth(300);
+    measure.SetError(corrupt);
+    PageErrorView fresh;
+    fresh.SetError(corrupt);
+    QVERIFY(fresh.heightForWidth(300) > before);
+    QCOMPARE(measure.heightForWidth(300), fresh.heightForWidth(300));
 }
 
 void TestReadingPanel::doubleClick_left_asksForFullScreen()

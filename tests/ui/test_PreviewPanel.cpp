@@ -348,6 +348,8 @@ private slots:
     void doublePage_goToPage_showsTheSpreadHoldingIt();
     void doublePage_widePage_shownAlone();
     void doublePage_brokenPageBesideANarrowOne_errorOnItsHalfOfTheView();
+    void doublePage_brokenPageZoomedSoThatOnlyItIsInView_errorOverTheView();
+    void doublePage_brokenPageTurnedAQuarter_errorOnItsHalfAboveOrBelow();
     void doublePage_pageTurnsOutWide_pairedAgainThePageShownStays();
     void doublePage_off_onePageAgain();
     void toggleShift_doublePage_blankPageBeforeTheFirstPage();
@@ -3604,6 +3606,55 @@ void TestPreviewPanel::doublePage_brokenPageBesideANarrowOne_errorOnItsHalfOfThe
     const QWidget* view = panel->findChild<QWidget*>(QStringLiteral("errorView"));
     QVERIFY(view->isVisible());
     QCOMPARE(view->geometry(), QRect(0, 0, 200, 300));
+}
+
+void TestPreviewPanel::doublePage_brokenPageZoomedSoThatOnlyItIsInView_errorOverTheView()
+{
+    // M16 code review: zoomed in, the spine out of view, its side reached
+    // past the view, and the error was in its middle, out of view. The
+    // cover, then 2 (not an image) on the right and 3: at 800% each page is
+    // 800 wide; from the right end (right to left), only 2 is in view.
+    QVERIFY(NavigateToDoubleFolder({QSize(100, 140), QSize(100, 140), QSize(100, 140)}));
+    backend_->AddFile(DoublePagePath(1).host, QByteArray("not an image"));
+    const auto panel = MakePanel(QSize(400, 300));
+    QVERIFY(panel);
+    panel->SetDoublePage(true);
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("Decode failed")));
+    QVERIFY(ShowAndWait(*panel, DoublePagePath(1)));
+    QCOMPARE(panel->GetGeometry().GetSlotCount(), 2);
+    QVERIFY(panel->GetPage(0).error.has_value());
+    panel->SetCustomScale(800);
+    panel->SetDisplayMode(DisplayMode::CustomScale);
+    const QRectF other = panel->GetGeometry().GetSlotRect(1);
+    QVERIFY2(other.right() <= 0, qPrintable(QString::number(other.right())));  // out of view
+    const QWidget* view = panel->findChild<QWidget*>(QStringLiteral("errorView"));
+    QVERIFY(view->isVisible());
+    QCOMPARE(view->geometry(), QRect(0, 0, 400, 300));
+}
+
+void TestPreviewPanel::doublePage_brokenPageTurnedAQuarter_errorOnItsHalfAboveOrBelow()
+{
+    // Turned a quarter, the two pages are one above the other (M16 code
+    // review: the error took the right half of the view, over both).
+    QVERIFY(NavigateToDoubleFolder(QList<QSize>(3, QSize(30, 40))));
+    backend_->AddFile(DoublePagePath(2).host, QByteArray("not an image"));
+    const auto panel = MakePanel(QSize(400, 300));
+    QVERIFY(panel);
+    panel->SetDoublePage(true);
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("Decode failed")));
+    QVERIFY(ShowAndWait(*panel, DoublePagePath(1)));
+    QVERIFY(panel->GetPage(1).error.has_value());
+    panel->Rotate(1);
+    const QRectF failed = panel->GetGeometry().GetSlotRect(1);
+    const QRectF other = panel->GetGeometry().GetSlotRect(0);
+    QVERIFY(failed.bottom() <= other.top() || other.bottom() <= failed.top());
+    const int spine = qRound(failed.top() < other.top() ? (failed.bottom() + other.top()) / 2
+                                                        : (other.bottom() + failed.top()) / 2);
+    const QRect half =
+        failed.top() < other.top() ? QRect(0, 0, 400, spine) : QRect(0, spine, 400, 300 - spine);
+    const QWidget* view = panel->findChild<QWidget*>(QStringLiteral("errorView"));
+    QVERIFY(view->isVisible());
+    QCOMPARE(view->geometry(), half);
 }
 
 void TestPreviewPanel::doublePage_leftToRight_theFirstOnTheLeft()

@@ -1,11 +1,13 @@
 #include "ui/PageErrorView.h"
 
 #include <QFontMetrics>
+#include <QFontMetricsF>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <cmath>
 
 #include "ui/ErrorText.h"
 #include "ui/Icons.h"
@@ -30,10 +32,14 @@ public:
 
     QSize sizeHint() const override
     {
+        // The labels lay their text out in fractions of a pixel: rounded
+        // down, the column could be too narrow for its line, which wrapped
+        // (M16 code review).
         int widest = 0;
         for (const QLabel* label : findChildren<QLabel*>(Qt::FindDirectChildrenOnly)) {
             if (!label->isHidden()) {
-                widest = std::max(widest, label->fontMetrics().horizontalAdvance(label->text()));
+                const qreal advance = QFontMetricsF(label->font()).horizontalAdvance(label->text());
+                widest = std::max(widest, int(std::ceil(advance)));
             }
         }
         const QMargins margins = layout()->contentsMargins();
@@ -104,6 +110,14 @@ void PageErrorView::SetError(const LoadError& error)
     const QString detail = Detail(error);
     detail_->setText(detail);
     detail_->setVisible(!detail.isEmpty());
+    // The layouts inside keep the height they had at a width: measured for
+    // another error without being shown (the reading mode's measure), they
+    // gave the one before (M16 code review).
+    for (int i = 0; i < layout()->count(); ++i) {
+        if (QLayout* inner = layout()->itemAt(i)->layout()) {
+            inner->invalidate();
+        }
+    }
     details_->updateGeometry();  // as wide as the new lines
 }
 
