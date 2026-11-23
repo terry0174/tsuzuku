@@ -174,7 +174,7 @@ ShortcutsPage::ShortcutsPage(KeyboardShortcutManager& shortcuts, QWidget* parent
     search_->setPlaceholderText(tr("Search actions or keys"));
     search_->setClearButtonEnabled(true);
     search_->installEventFilter(this);
-    connect(search_, &QLineEdit::textChanged, this, &ShortcutsPage::Filter);
+    connect(search_, &QLineEdit::textChanged, this, [this] { Filter(nullptr); });
 
     auto* layout = new QVBoxLayout(this);
     layout->addWidget(search_);
@@ -223,7 +223,7 @@ bool ShortcutsPage::eventFilter(QObject* watched, QEvent* event)
     return QWidget::eventFilter(watched, event);
 }
 
-void ShortcutsPage::Filter()
+void ShortcutsPage::Filter(const QTreeWidgetItem* keep)
 {
     const QString text = search_->text().trimmed();
     const auto has = [&text](const QString& name) {
@@ -235,7 +235,7 @@ void ShortcutsPage::Filter()
         bool any = false;
         for (int j = 0; j < group->childCount(); ++j) {
             QTreeWidgetItem* row = group->child(j);
-            const bool shown = whole || has(row->text(0)) || has(row->text(1));
+            const bool shown = whole || has(row->text(0)) || has(row->text(1)) || row == keep;
             row->setHidden(!shown);
             any = any || shown;
         }
@@ -691,6 +691,9 @@ void ShortcutsPage::UpdateRows()
             row->setFont(1, font);
         }
     }
+    // What is searched for, in the keys as they are now (M15); the action
+    // changed while selected stays, its new key seen.
+    Filter(tree_->currentItem());
 }
 
 }  // namespace tsuzuku

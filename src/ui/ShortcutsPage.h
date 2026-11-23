@@ -57,9 +57,9 @@ protected:
 
 private:
     // Shows the actions whose name or key has what is searched for (M15),
-    // with their contexts; all of a context whose name has it. The selected
-    // action hidden, none is.
-    void Filter();
+    // with their contexts; all of a context whose name has it; and keep
+    // (the action just changed). The selected action hidden, none is.
+    void Filter(const QTreeWidgetItem* keep);
     void OnCurrentItemChanged();
     // The buttons (M15): a file chosen; an import asked about first, then
     // what it left out or changed said.

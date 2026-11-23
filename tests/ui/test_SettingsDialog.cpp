@@ -124,6 +124,7 @@ private slots:
     void shortcuts_list_everyActionThatCanHaveAKey();
     void shortcuts_search_byTheNameOrTheKey();
     void shortcuts_searchHidesTheSelected_noneSelected();
+    void shortcuts_searchThenKeysChange_listedByTheKeysNow();
     void shortcuts_escapeInTheSearch_clearsItBeforeClosing();
     void shortcuts_exportThenImport_theSameShortcuts();
     void shortcuts_import_replacesAndSaysWhatWasLeftOut();
@@ -1033,6 +1034,32 @@ void TestSettingsDialog::shortcuts_searchHidesTheSelected_noneSelected()
     Find<QLineEdit>(dialog, "shortcutSearch")->setText(QStringLiteral("folder"));
     QVERIFY(Find<QTreeWidget>(dialog, "shortcutTree")->currentItem() == nullptr);
     QVERIFY(!edit->isEnabled());
+}
+
+void TestSettingsDialog::shortcuts_searchThenKeysChange_listedByTheKeysNow()
+{
+    // A key searched for, then the keys changed (an import, Reset All, a
+    // key recorded): the list shows the actions with that key now. The one
+    // changed while selected stays, so that what it has now is seen.
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+    auto* page = dialog.findChild<ShortcutsPage*>();
+    auto* search = Find<QLineEdit>(dialog, "shortcutSearch");
+    const QTreeWidgetItem* refresh = ShortcutItem(dialog, QStringLiteral("Refresh"));
+    search->setText(Native(QKeySequence(Qt::Key_F6)));  // no action's
+    QVERIFY(refresh->isHidden());
+    page->Import(QJsonObject{{QStringLiteral("global"),
+                              QJsonObject{{QStringLiteral("refresh"), QStringLiteral("F6")}}}});
+    QVERIFY(!refresh->isHidden());
+    QVERIFY(!refresh->parent()->isHidden());
+    Find<QPushButton>(dialog, "shortcutResetAll")->click();
+    QVERIFY(refresh->isHidden());
+
+    search->setText(Native(QKeySequence(Qt::Key_F5)));
+    QVERIFY(!refresh->isHidden());
+    SelectShortcut(dialog, QStringLiteral("Refresh"));
+    Record(dialog, QKeySequence(Qt::Key_F7));
+    QVERIFY(!refresh->isHidden());
+    QCOMPARE(Find<QTreeWidget>(dialog, "shortcutTree")->currentItem(), refresh);
 }
 
 void TestSettingsDialog::shortcuts_escapeInTheSearch_clearsItBeforeClosing()
