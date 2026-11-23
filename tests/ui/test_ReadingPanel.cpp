@@ -949,10 +949,10 @@ void TestReadingPanel::pageErrorView_anotherErrorNotShown_measuredWithItsOwnLine
     // never shown (GetErrorBlocks()); at the same width, the height of the
     // error before stayed (M16 code review): the details of a longer one cut.
     LoadError unknown;
-    unknown.path = VfsPath{.host = QStringLiteral("C:/漫畫/003.png")};
+    unknown.path = VfsPath{QStringLiteral("C:/漫畫/003.png"), QString()};
     unknown.reason = LoadError::Reason::UnknownFormat;
     LoadError corrupt;
-    corrupt.path = VfsPath{.host = QStringLiteral("C:/漫畫/007.jpg")};
+    corrupt.path = VfsPath{QStringLiteral("C:/漫畫/007.jpg"), QString()};
     corrupt.reason = LoadError::Reason::Corrupt;
     corrupt.detected_format = QStringLiteral("JPEG");
     corrupt.decoder = QStringLiteral("libjpeg-turbo 3.2.1");
