@@ -541,6 +541,7 @@ tsuzuku/
 │   │   ├── ReadingLayout.h/cpp           # 閱讀模式各頁的位置：頁面寬度、間距、看得到的頁、目前的頁、尺寸改變時的錨點（M14）
 │   │   ├── DoublePageAnimation.h         # 雙頁時同一組的兩個動畫怎麼播（M13）
 │   │   ├── KeyboardShortcutManager.h/cpp # 快速鍵管理（QAction／QKeySequence）
+│   │   ├── ShortcutFile.h/cpp            # 匯出、匯入快速鍵的檔案（M15）
 │   │   ├── KeyAction.h/cpp               # 快速鍵動作與情境列舉，以及在設定檔中的名稱
 │   │   └── AnimationSpeed.h              # 動畫的播放速度：選項與加快、減慢（M12）
 │   ├── diagnostics/                      # 錯誤處理與診斷
@@ -1783,8 +1784,12 @@ public:
     // 不用 singleton：由主視窗建立並持有，測試各自建立
     explicit KeyboardShortcutManager(QObject* parent = nullptr);
 
-    // 套用 settings.json 中改寫的快速鍵（keyboard_shortcuts）；不合法或衝突的改回預設值，
-    // 回傳的警告寫入記錄檔。先全部套用再檢查衝突，兩個快速鍵互換也能成立
+    // 套用 settings.json 中改寫的快速鍵（keyboard_shortcuts），或匯入的檔案的（M15）：
+    // 從預設開始，不合法的略過；先全部套用再檢查衝突，兩個快速鍵互換也能成立；
+    // 與沒改過的動作的預設衝突時保留改過的，那個動作改為沒有快速鍵（M9.5-R3）。
+    // 回傳略過或改變的項目（ShortcutLoadIssue：原因、相關的動作），匯入時翻譯後告訴使用者
+    QList<ShortcutLoadIssue> Load(const QJsonObject& shortcuts);
+    // Load()，略過或改變的項目以英文寫成警告，寫入記錄檔（Describe()）
     QStringList LoadFromSettings(const QJsonObject& shortcuts);
     // 存回 settings.json：只含與預設不同的快速鍵（清除的存為空字串）；設定的快速鍵頁簽使用（M6）
     QJsonObject SaveToSettings() const;
@@ -1860,13 +1865,18 @@ public:
 
     // 情境與動作的名稱（翻譯過的）；之後的節點加入動作時在這裡加上名稱
     static QString ContextText(KeyContext context);
-    static QString ActionText(KeyAction action);
+    static QString ActionText(KeyContext context, KeyAction action);
+
+    // 匯出改過的快速鍵；匯入檔案的快速鍵，取代目前的，回傳略過或改變的項目（M15）
+    bool ExportTo(const QString& path, QString* error) const;
+    QList<ShortcutLoadIssue> Import(const QJsonObject& shortcuts);
 
 signals:
     void ShortcutsChanged();  // 設定對話框據此把改過的快速鍵寫回設定
 
 private:
-    QTreeWidget* tree_;         // 依情境分組的動作與目前的快速鍵（只列出已經有作用的動作）
+    QLineEdit* search_;         // 搜尋動作的名稱或按鍵（M15）
+    QTreeWidget* tree_;         // 依情境分組的動作與目前的快速鍵（每一個可以設定快速鍵的動作）
     QKeySequenceEdit* edit_;    // 錄製快速鍵（只接受一組按鍵）
     QLabel* conflict_;          // 衝突的說明，旁邊是「取代」按鈕
     QKeySequence pending_;      // 等待「取代」的快速鍵
@@ -1887,7 +1897,7 @@ private:
 - 改了立即生效，存回 settings.json（只存與預設不同的；這個版本不認得的項目，例如較新的版本寫入的，原樣保留）
 - 清單的順序：全域的動作依選單的順序（檔案、編輯、檢視、前往），模式依 1、2、3；其他情境依各模式的快速鍵表。每一個有預設快速鍵的動作都列出（M15：補上 M10 起漏列的圖片資訊、錯誤清單）
 - 搜尋（M15）：清單上方的搜尋框，同時比對動作的名稱與快速鍵（打「頁」或「Ctrl+G」都找得到），只顯示符合的動作與它的情境；Esc 先清除搜尋，搜尋框是空的時候才關閉設定
-- 匯出（M15）：JSON 檔，內容是 settings.json 的 `keyboard_shortcuts`（只有改過的快速鍵：之後的版本改了預設時，沒改過的動作跟著新的預設），另外註明格式與版本
+- 匯出（M15）：JSON 檔（`core/ShortcutFile`），內容是 settings.json 的 `keyboard_shortcuts`（只有改過的快速鍵：之後的版本改了預設時，沒改過的動作跟著新的預設），另外註明格式（`"format": "tsuzuku-keyboard-shortcuts"`）與版本（`"version": 1`）；預設存到「文件」資料夾的 `tsuzuku-shortcuts.json`
 - 匯入（M15）：先確認，再取代目前的快速鍵：檔案中沒有的動作回到預設；讀得了開頭有 BOM 的檔案（記事本、PowerShell 寫的），也讀得了 settings.json 本身。不認得的動作、不是按鍵的值略過，匯入後說明略過了哪些；衝突時依下面讀設定的規則
 - 讀設定時的衝突（M15，待處理清單 M9.5-R3）：使用者改過的快速鍵與另一個沒有改過的動作的預設快速鍵相同時，保留使用者的，那個動作改為沒有快速鍵（新版加入的預設快速鍵不會蓋掉使用者的），寫入記錄檔；兩個都是使用者改的（手動編輯造成）時照舊，其中一個回到預設
 
@@ -2607,13 +2617,16 @@ class TaskScheduler {
 
 ---
 
-**文件版本**：2.63
+**文件版本**：2.64
 **最後更新**：2026-11-23
 **狀態**：第四階段開發中，進度見 [roadmap.md](roadmap.md)
 
 **更新說明**：
 
-**v2.63（本次更新）**：
+**v2.64（本次更新）**：
+- 依 M15 的實作更新：目錄樹加上 `core/ShortcutFile`；`KeyboardShortcutManager` 加上 `Load()`（回傳略過或改變的項目）；`ShortcutsPage` 加上搜尋、匯入與匯出；匯出的檔案的格式欄位與預設位置；兩個都是改過的快速鍵衝突時「其中一個」回到預設（v2.63 寫成「後面的」）
+
+**v2.63**：
 - M15 規劃定案（負責人回答待確認問題 1–8，都照建議）：
   - 設定對話框（7.3）：保留頁簽，每一頁分組；每一列左邊都有標籤，勾選方塊也是；縮排表示屬於上一項；說明的位置與間距（待處理清單 M8-R3）；對話框的高度不超過螢幕，超過時那一頁可以捲動（M12-R4）。預覽、閱讀模式共用的內插演算法、翻過最後一頁時、跳頁時顯示縮圖移到「通用」的「看圖」，縮圖快取、頁面快取、預載的頁數移到「進階」的「記憶體」
   - 記錄寫設定檔中的值，不寫翻譯後的文字（M11-R1）
