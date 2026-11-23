@@ -1,11 +1,14 @@
 #include <QCursor>
 #include <QFontMetrics>
+#include <QImage>
 #include <QPointer>
 #include <QTest>
 #include <QWidget>
 
 #include <memory>
 
+#include "ui/Appearance.h"
+#include "ui/Theme.h"
 #include "ui/ToastStack.h"
 
 namespace tsuzuku {
@@ -24,6 +27,7 @@ private slots:
     void show_sameTextAnotherLifetime_keepsTheLonger();
     void show_longText_wrapsWithinTheAnchor();
     void show_textsOfAnyLength_shareOneWidth();
+    void paint_shortText_leftEdgeThickerInTheAccentColour();
     void show_timed_goesAwayAfterItsTime();
     void show_untilRemoved_staysUntilRemoved();
     void clearHints_dropsTheTimedOnes();
@@ -170,6 +174,29 @@ void TestToastStack::show_textsOfAnyLength_shareOneWidth()
     QCOMPARE(toasts[0]->geometry().left(), toasts[1]->geometry().left());
     QVERIFY(toasts[0]->height() < toasts[1]->height());
     QVERIFY(anchor_->geometry().contains(toasts[1]->geometry()));
+}
+
+void TestToastStack::paint_shortText_leftEdgeThickerInTheAccentColour()
+{
+    // M16 (the owner): in the one width, a short text leaves the right of a
+    // hint empty. Its left edge, thicker in the theme's accent colour, says
+    // the text reads from there; the other edges as before.
+    ToastStack stack(anchor_);
+    stack.Show(QStringLiteral("Vol 2"));
+    QWidget* toast = stack.GetToasts().first();
+    const QImage image = toast->grab().toImage();
+    const int middle = image.height() / 2;
+    const auto near = [](QColor colour, QColor expected) {
+        return std::abs(colour.red() - expected.red()) <= 8 &&
+               std::abs(colour.green() - expected.green()) <= 8 &&
+               std::abs(colour.blue() - expected.blue()) <= 8;
+    };
+    const ThemeColors& colours = CurrentTheme();
+    for (const int x : {1, 2, 3}) {
+        QVERIFY2(near(image.pixelColor(x, middle), colours.accent), qPrintable(QString::number(x)));
+    }
+    QVERIFY(near(image.pixelColor(image.width() - 4, middle), colours.tooltip_background));
+    QVERIFY(!near(image.pixelColor(image.width() - 1, middle), colours.accent));
 }
 
 void TestToastStack::show_timed_goesAwayAfterItsTime()

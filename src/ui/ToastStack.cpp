@@ -5,6 +5,7 @@
 #include <QGraphicsOpacityEffect>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QPainterPath>
 #include <QPropertyAnimation>
 #include <QTextLayout>
 #include <QTimer>
@@ -26,6 +27,9 @@ constexpr int kSpacing = 6;  // between two
 constexpr int kPaddingX = 12;
 constexpr int kPaddingY = 8;
 constexpr qreal kRadius = 6;
+// The left edge, in the accent colour (M16), at least this thick: a fifth
+// of a line with a larger font.
+constexpr int kAccentWidth = 4;
 constexpr int kFadeMs = 200;
 // The width of the text of each, in average characters of the font: about
 // half the room of a window, for a name to be read (the owner's choice: one
@@ -108,6 +112,15 @@ protected:
         painter.setPen(QPen(colors.tooltip_border, 1));
         painter.setBrush(colors.tooltip_background);
         painter.drawRoundedRect(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), kRadius, kRadius);
+        // The left edge thicker, in the accent colour: the text reads from
+        // there, also short in the one width (M16, the owner).
+        QPainterPath outline;
+        outline.addRoundedRect(QRectF(rect()), kRadius, kRadius);
+        painter.save();
+        painter.setClipPath(outline);
+        const int accent = std::max(kAccentWidth, QFontMetrics(font()).height() / 5);
+        painter.fillRect(QRect(0, 0, accent, height()), colors.accent);
+        painter.restore();
         QTextLayout layout;
         LayOut(layout, std::max(1, width() - 2 * kPaddingX));
         painter.setPen(colors.text);
