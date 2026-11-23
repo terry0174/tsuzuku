@@ -203,7 +203,7 @@ private slots:
     void previewMode_goToPage_windowResized_cancels();
     void previewMode_goToPage_fileOperationKeys_doNothing();
     void previewMode_pageSliderPressed_showsThumbnailsAgainstIt();
-    void previewMode_windowResizedWhileDraggingTheSlider_thumbnailsLaidOutAgain();
+    void previewMode_windowResizedWhileDraggingTheSlider_cancelsTheDrag();
     void previewMode_escapeWhileDraggingTheSlider_cancelsWithoutLeaving();
     void previewMode_sliderThumbnailsOff_areNotShown();
     void previewMode_leftWhileDraggingTheSlider_endsTheDrag();
@@ -336,6 +336,7 @@ private slots:
     void zoomInput_readingMode_theWidthTypedIsThePageWidth();
     void zoomInput_menusAndKeys_startIt();
     void readingMode_pageSliderPressed_showsThePagesThumbnails();
+    void readingMode_windowResizedWhileDraggingTheSlider_cancelsTheDrag();
     void readingMode_goToPage_keysMoveTheSliderUntilEnter();
     void readingMode_fileActions_onThePageAtTheMiddle();
     void readingMode_imageRestored_goesToIt();
@@ -2360,10 +2361,11 @@ void TestMainWindow::previewMode_pageSliderPressed_showsThumbnailsAgainstIt()
     QCOMPARE(Preview(window)->GetPageIndex(), 1);
 }
 
-void TestMainWindow::previewMode_windowResizedWhileDraggingTheSlider_thumbnailsLaidOutAgain()
+void TestMainWindow::previewMode_windowResizedWhileDraggingTheSlider_cancelsTheDrag()
 {
-    // F11 while the slider is dragged (M9.5-R1): the thumbnails for the new
-    // size, against the slider and as wide as it; the drag goes on.
+    // F11 while the slider is dragged (M14-04, M9.5-R1): the drag cancelled,
+    // as the keys' operation is (M9.5): the thumbnails go, the page stays,
+    // and letting go does nothing.
     const QString album = Data(QStringLiteral("畫冊"));
     CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png"),
                          QStringLiteral("003.png"), QStringLiteral("004.png")});
@@ -2374,22 +2376,15 @@ void TestMainWindow::previewMode_windowResizedWhileDraggingTheSlider_thumbnailsL
     PressSliderAtTheEnd(window);
     QSlider* slider = Slider(window);
     QVERIFY(thumbnails->isVisible());
+    QVERIFY(slider->isSliderDown());
 
     window.resize(1000, 1000);
-    const QWidget* bar = window.findChild<QWidget*>(QStringLiteral("pageSliderBar"));
-    QTRY_COMPARE(bar->width(), 1000);
-    QCOMPARE(thumbnails->width(), bar->width());
-    QCOMPARE(thumbnails->geometry().bottom() + 1, bar->y());
-    QCOMPARE(thumbnails->GetTargetSize(),
-             PageSliderPreview::TargetSizeFor(
-                 window.findChild<QStackedWidget*>(QStringLiteral("views"))->height()));
-    QVERIFY(thumbnails->isVisible());
-    QVERIFY(slider->isSliderDown());
-    slider->setSliderPosition(2);
-    QCOMPARE(thumbnails->GetTarget(), 1);
+    QTRY_VERIFY(!thumbnails->isVisible());
+    QVERIFY(!slider->isSliderDown());
+    QCOMPARE(slider->sliderPosition(), 1);
     QTest::mouseRelease(slider, Qt::LeftButton);
     QVERIFY(!thumbnails->isVisible());
-    QCOMPARE(Preview(window)->GetPageIndex(), 1);
+    QCOMPARE(Preview(window)->GetPageIndex(), 0);
 }
 
 void TestMainWindow::previewMode_escapeWhileDraggingTheSlider_cancelsWithoutLeaving()
@@ -5588,6 +5583,28 @@ void TestMainWindow::readingMode_pageSliderPressed_showsThePagesThumbnails()
     QTest::mouseRelease(slider, Qt::LeftButton);
     QVERIFY(!thumbnails->isVisible());
     QCOMPARE(Reading(window)->GetCurrentPage(), 1);
+}
+
+void TestMainWindow::readingMode_windowResizedWhileDraggingTheSlider_cancelsTheDrag()
+{
+    // As in the preview mode (M14-04).
+    const QString album = Data(QStringLiteral("條漫"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png"),
+                         QStringLiteral("003.png"), QStringLiteral("004.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterReadingIn(window, album, 0);
+    PageSliderPreview* thumbnails = SliderThumbnails(window);
+    PressSliderAtTheEnd(window);
+    QSlider* slider = Slider(window);
+    QVERIFY(thumbnails->isVisible());
+
+    window.resize(1000, 1000);
+    QTRY_VERIFY(!thumbnails->isVisible());
+    QVERIFY(!slider->isSliderDown());
+    QTest::mouseRelease(slider, Qt::LeftButton);
+    QCOMPARE(Reading(window)->GetCurrentPage(), 0);
+    QCOMPARE(PageNumber(window)->text(), QStringLiteral("Page 1 of 4"));
 }
 
 void TestMainWindow::readingMode_goToPage_keysMoveTheSliderUntilEnter()

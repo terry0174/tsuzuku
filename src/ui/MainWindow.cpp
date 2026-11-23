@@ -605,20 +605,14 @@ void MainWindow::resizeEvent(QResizeEvent* event)
 {
     QMainWindow::resizeEvent(event);
     // The slider's thumbnails were laid out for the window before (F11 while
-    // the keys operate it): cancelled, as with Esc.
+    // the slider is dragged or the keys operate it): cancelled, as with Esc
+    // (M9.5; the drag too, M14-04: M9.5-R1).
     if (page_slider_ != nullptr) {
-        page_slider_->CancelKeyboard();
+        page_slider_->Cancel();
     }
     // The page's place kept under floating bars is another one now.
     SetFloating(top_bar_, false);
     SetFloating(bottom_bar_, false);
-    // The slider dragged meanwhile (F11): its thumbnails laid out for the new
-    // size, the drag going on (M9.5-R1).
-    if (slider_thumbnails_ != nullptr && slider_thumbnails_->isVisible()) {
-        layout()->activate();
-        centralWidget()->layout()->activate();
-        PlaceSliderThumbnails();
-    }
 }
 
 void MainWindow::keyPressEvent(QKeyEvent* event)
