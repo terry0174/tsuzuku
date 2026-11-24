@@ -469,12 +469,20 @@ void ThumbnailPanel::SelectItems(const QStringList& paths)
 void ThumbnailPanel::SelectItems(const QList<VfsPath>& paths)
 {
     // Hidden by the search: seen once it is dropped (docs/milestones/
-    // M16.6-thumbnail-search.md, 開啟與檔案操作).
+    // M16.6-thumbnail-search.md, 開啟與檔案操作). By the paths as listed,
+    // which the window and the file operations give, gathered once: a
+    // thousand items pasted in a large folder (code review).
     if (IsFiltered()) {
-        const QList<VfsNode> items = navigator_.GetItems();
-        const QList<VfsNode>& shown = GetShownNodes();
+        QSet<VfsPath> listed;
+        for (const VfsNode& node : navigator_.GetItems()) {
+            listed.insert(node.path);
+        }
+        QSet<VfsPath> shown;
+        for (const VfsNode& node : GetShownNodes()) {
+            shown.insert(node.path);
+        }
         const bool hidden = std::any_of(paths.cbegin(), paths.cend(), [&](const VfsPath& path) {
-            return !Holds(shown, path) && Holds(items, path);
+            return !shown.contains(path) && listed.contains(path);
         });
         if (hidden) {
             DropSearch();
