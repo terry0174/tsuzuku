@@ -152,6 +152,7 @@ private slots:
     void delete_dontAskAgain_turnsTheConfirmationOff();
     void delete_forGood_alwaysAsksAndHasNoDontAskAgain();
     void delete_lastItem_selectsThePreviousOne();
+    void delete_whileSearching_selectsTheNextItemFoundAndKeepsTheSearch();
     void delete_someFail_showsTheFailuresAndKeepsThem();
     void deleteText_followsTheTrashSetting();
     void copyImage_currentImage_putsTheDecodedImageOnTheClipboard();
@@ -1211,6 +1212,21 @@ void TestFileActions::delete_lastItem_selectsThePreviousOne()
     Select({13});  // broken.jpg, the last
     DeleteAndWait();
     QCOMPARE(panel_->GetCurrentNode()->name, QStringLiteral("12.png"));
+}
+
+void TestFileActions::delete_whileSearching_selectsTheNextItemFoundAndKeepsTheSearch()
+{
+    // The next one the search shows, not the folder's next: the search stays
+    // (M16.6 code review).
+    NavigateAndWait();
+    panel_->SetFilterText(QStringLiteral("1"));  // Vol 1, 01, 10, 11 and 12.png
+    QCOMPARE(panel_->GetShownNodes().size(), 5);
+    Select({1});  // 01.png
+    DeleteAndWait();
+    QCOMPARE(shell_.trashed, QStringList{Data(QStringLiteral("01.png"))});
+    QVERIFY(panel_->IsFiltered());
+    QCOMPARE(panel_->GetShownNodes().size(), 4);
+    QCOMPARE(panel_->GetCurrentNode()->name, QStringLiteral("10.png"));
 }
 
 void TestFileActions::delete_someFail_showsTheFailuresAndKeepsThem()

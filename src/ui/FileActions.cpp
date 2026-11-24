@@ -988,7 +988,10 @@ void FileActions::OnDeleteFinished(const DeleteResult& result, bool use_trash,
 
 std::optional<VfsPath> FileActions::ItemAfter(const QStringList& deleted) const
 {
-    const QList<VfsNode> items = navigator_.GetItems();
+    // In the thumbnails, of those the search shows: one it hides would end
+    // the search (docs/milestones/M16.6-thumbnail-search.md, code review).
+    // The page shown next is of the folder's.
+    const QList<VfsNode> items = preview_ ? navigator_.GetItems() : panel_.GetShownNodes();
     const QSet<QString> gone(deleted.begin(), deleted.end());
     qsizetype first = -1;
     qsizetype last = -1;
