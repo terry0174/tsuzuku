@@ -2111,7 +2111,7 @@ void TestMainWindow::readingMode_animationSpeedOrAutoplay_sharedWithThePreviewMo
 
 void TestMainWindow::readingMode_animationPausedAndScrolledBack_copiesTheFrameShown()
 {
-    // Copied (Ctrl+C) as shown, as in the preview mode (M12): also after the
+    // Copied (Ctrl+Shift+C) as shown, as in the preview mode (M12): also after the
     // middle went to another page and back, the animation in view meanwhile
     // (code review: its first frame was copied then).
     settings_->SetPreviewAnimationAutoplay(false);

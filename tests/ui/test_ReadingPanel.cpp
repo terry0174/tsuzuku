@@ -1784,7 +1784,7 @@ void TestReadingPanel::animationActions_noAnimation_disabled()
 
 void TestReadingPanel::getAnimationFrameOf_thePagePlaying_itsFrameShown()
 {
-    // What the file operations copy (Ctrl+C): the frame shown, as in the
+    // What the file operations copy (Ctrl+Shift+C): the frame shown, as in the
     // preview mode; 0 for a page not playing.
     QVERIFY(NavigateToAnimations());
     const auto panel = MakePanel(QSize(64, 150));
