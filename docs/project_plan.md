@@ -544,6 +544,7 @@ tsuzuku/
 │   │   ├── SingleInstance.h/cpp          # 只開一個視窗（QLocalServer／QLocalSocket；Windows 另以具名 mutex 確保只有一個）
 │   │   ├── Settings.h/cpp                # 設定管理（QJsonDocument）
 │   │   ├── SettingSteps.h/cpp            # 數字設定的級距（縮圖大小的十級、設定的滑桿）與上一級、下一級
+│   │   ├── NameFilter.h/cpp              # 縮圖模式搜尋的比對：不分大小寫、全形與半形相同、以空白分開的幾個詞（M16.6）
 │   │   ├── FileOperations.h/cpp          # 檔案操作：刪除（資源回收筒或永久刪除）、從資源回收筒還原、在檔案總管中顯示、以外部程式開啟；系統的部分以 IFileSystemShell 隔開
 │   │   ├── FileTransfer.h/cpp            # 複製與移動（貼上）：計畫每個項目的去處與同名的處理，再逐一複製或移動，回報進度、可以取消
 │   │   ├── FileJob.h/cpp                 # 在背景執行緒執行長時間的檔案操作（複製、移動、刪除、復原），進度送回視窗
@@ -636,6 +637,7 @@ tsuzuku/
 │   │   ├── ThumbnailPanel.h/cpp          # 縮圖模式面板（QListView）
 │   │   ├── ThumbnailModel.h/cpp          # 縮圖資料模型（QAbstractListModel）
 │   │   ├── ThumbnailDelegate.h/cpp       # 縮圖格子繪製（QStyledItemDelegate）
+│   │   ├── SearchBar.h/cpp               # 縮圖模式的搜尋列：Ctrl+F 在縮圖的右上角出現，Esc 或 × 關閉（M16.6）
 │   │   ├── FileActions.h/cpp             # 檔案操作的動作、確認與結果（選單、右鍵選單、快速鍵共用）；對話框與剪貼簿以 IFileActionsUi 隔開
 │   │   ├── FileClipboard.h/cpp           # 剪貼簿中的檔案清單（與檔案總管互通的複製與剪下）；系統的剪貼簿以 IFileClipboard 隔開
 │   │   ├── FileProgressDialog.h/cpp      # 檔案操作的進度對話框（超過 0.5 秒才出現，可以取消）
@@ -1235,6 +1237,7 @@ iconv 的編碼名稱先試 CP932、CP950、CP936，沒有時改用 SHIFT_JIS、
 - 資料夾掃描在背景執行緒進行
 - 選取：`ExtendedSelection`，在空白處拖曳框選。「目前的項目」（有焦點框的那一個）與「選取的項目」分開：開啟與複製圖片對目前的項目，其他檔案操作對選取的項目。右鍵在沒有選取的項目上時先改為只選取它，在空白處時取消選取（與檔案總管相同）
 - 縮圖模式的動作（選取上下左右、開啟、全選、放大與縮小縮圖）由 `KeyboardShortcutManager` 建立，加到面板（`Qt::WidgetWithChildrenShortcut`）。選取上下左右把方向鍵交給清單本身處理，Shift+方向鍵與 Shift+點選延伸的起點因此正確；數字鍵盤的 Enter 固定也能開啟
+- 搜尋（M16.6）：`ThumbnailPanel` 依 `core/NameFilter`（Unicode 的相容分解加上大小寫摺疊）只把符合的項目交給 `ThumbnailModel`，導覽（`ContentNavigator`）仍有全部的項目，所以預覽、閱讀模式的頁面照舊是整個資料夾；名稱在開始搜尋時正規化，每次列出算一次。搜尋列（`ui/SearchBar`）是面板的子元件，不在版面中，浮在清單或訊息上：清單與訊息切換時被切換到的會移到最上面，所以每次放置都把搜尋列移回最上面。搜尋列取走 Enter、↓、↑、Esc；其他按鍵同位置欄，由主視窗處理（打字時檔案操作等快速鍵不作用）。關閉按鈕的圖示與工具列的同大（`ToolBarIconSide()`）
 - 縮圖大小的級距在 `core/SettingSteps`，與設定的滑桿共用。Ctrl+滾輪每一格一級，觸控板的小幅捲動累積到一格才算；改變大小後，滑鼠下的項目（以鍵盤或選單調整時是目前的項目）留在同樣的高度
 - 不顯示名稱（`viewer.thumbnail_mode.show_filenames`）時，格子只有縮圖，名稱在滑鼠停留的提示中
 
@@ -1614,7 +1617,8 @@ M10 規劃時，負責人把原本每本書的閱讀進度（`ProgressStore`：�
       "open_selected": "Return",       // Qt 中主鍵盤的 Enter 鍵是 Return，"Enter" 指數字鍵盤的 Enter
       "select_all": "Ctrl+A",
       "increase_size": "Ctrl+=",
-      "decrease_size": "Ctrl+-"
+      "decrease_size": "Ctrl+-",
+      "search": "Ctrl+F"               // 搜尋列（M16.6）
     },
     "reading_mode": {
       "scroll_down": "Down",
@@ -2652,13 +2656,16 @@ class TaskScheduler {
 
 ---
 
-**文件版本**：2.72
+**文件版本**：2.73
 **最後更新**：2026-11-24
 **狀態**：第五階段開發中，進度見 [roadmap.md](roadmap.md)
 
 **更新說明**：
 
-**v2.72（本次更新）**：
+**v2.73（本次更新）**：
+- 依 M16.6 的實作更新：目錄樹加上 `core/NameFilter`、`ui/SearchBar`；5.2 加上搜尋的做法；設定檔的範例加上縮圖模式的 `search`（Ctrl+F）
+
+**v2.72**：
 - M16.6 畫面定案（負責人：待確認問題 1 選 B，平常不顯示、按 Ctrl+F 才在右上角出現的搜尋列；2–6 照建議）：縮圖模式的搜尋，篩選目前的資料夾
 
 **v2.71**：
