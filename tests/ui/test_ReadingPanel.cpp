@@ -185,6 +185,7 @@ private slots:
     void animation_windowMinimized_pausesAndPlaysOn();
     void animation_playerWaits_panelSaysSo();
     void animation_cleared_closedWithItsFramesKept();
+    void animation_pagesArriveOrTheLimitChanges_roomFollows();
     void animationActions_keysOfTheReadingMode_workOnTheOnePlaying();
     void animationActions_noAnimation_disabled();
     void getAnimationFrameOf_thePagePlaying_itsFrameShown();
@@ -1544,6 +1545,29 @@ void TestReadingPanel::animation_cleared_closedWithItsFramesKept()
     QCOMPARE(panel->GetAnimationPage(), -1);
     QVERIFY(!panel->IsAnimated());
     QVERIFY(cache->HasFrames(ImageCache::KeyFor(navigator_->GetImages().at(3))));
+}
+
+void TestReadingPanel::animation_pagesArriveOrTheLimitChanges_roomFollows()
+{
+    // Its frames have what the page cache has left beside the pages kept
+    // (M12, 記憶體與快取): also once pages kept arrive after it opened, and
+    // once the limit changes (code review: only when it opened).
+    QVERIFY(NavigateToAnimations());
+    const auto cache = std::make_shared<ImageCache>();
+    const auto panel = MakePanel(QSize(64, 150), cache);
+    QVERIFY(panel);
+    QVERIFY(ShowAndCenter(*panel, 3));
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetAnimationPage(), 3, kTimeoutMs);
+    QVERIFY(QTest::qWaitFor([&panel] { return !panel->IsLoading(); }, kTimeoutMs));
+    const AnimationPlayer& player = panel->GetAnimation();
+    QVERIFY2(player.GetMemoryLimit() <= cache->GetMaxBytes() - cache->GetKeptBytes(),
+             qPrintable(QStringLiteral("%1 of %2, %3 kept")
+                            .arg(player.GetMemoryLimit())
+                            .arg(cache->GetMaxBytes())
+                            .arg(cache->GetKeptBytes())));
+    cache->SetMaxBytes(cache->GetKeptBytes() + 1000);
+    panel->UpdateAnimationRoom();
+    QVERIFY(player.GetMemoryLimit() <= 1000);
 }
 
 void TestReadingPanel::animationActions_keysOfTheReadingMode_workOnTheOnePlaying()

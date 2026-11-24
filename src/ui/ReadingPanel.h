@@ -149,6 +149,9 @@ public:
     void SetAnimationSpeed(double speed);
     void SetAnimationFramesAtOnce(int count);
     void SetAnimationStopWhenTooSlow(bool stop);
+    // The page cache's room for the frames again: its limit changed (the
+    // window sets it, through the preview mode, which shares it).
+    void UpdateAnimationRoom();
     bool GetAnimationAutoplay() const { return player_->GetAutoplay(); }
     bool GetAnimationLoop() const { return player_->GetLoop(); }
     double GetAnimationSpeed() const { return player_->GetSpeed(); }

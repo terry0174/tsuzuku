@@ -1039,6 +1039,7 @@ void ReadingPanel::OnPageLoaded(int page, const LoadedPage& loaded)
     }
     const QSize before = GetKnownSize(page);
     cache_->Insert(ImageCache::KeyFor(pages_.at(page)), loaded);
+    UpdateAnimationRoom();  // a page kept arrived: the frames' room is less
     loaded_.insert(page, loaded);
     if (const auto asked = asked_.find(page); asked != asked_.end()) {
         asked->arrived = true;  // as asked for last: the loader drops the others
@@ -1452,7 +1453,25 @@ FrameTarget ReadingPanel::GetFrameTarget(int page) const
 
 qint64 ReadingPanel::GetAnimationRoom() const
 {
-    return std::max<qint64>(cache_->GetMaxBytes() - cache_->GetKeptBytes(), 0);
+    // The pages kept not loaded yet, as large as the animation's page in the
+    // cache: their loading keeps what is drawn (as PreviewPanel does, M12-02).
+    qint64 page = 0;
+    if (animation_page_ >= 0) {
+        if (const LoadedPage* cached =
+                cache_->Peek(ImageCache::KeyFor(pages_.at(animation_page_)))) {
+            page = ImageCache::BytesOf(*cached);
+        }
+    }
+    const qint64 room =
+        cache_->GetMaxBytes() - cache_->GetKeptBytes() - cache_->GetKeptMissing() * page;
+    return std::max<qint64>(room, 0);
+}
+
+void ReadingPanel::UpdateAnimationRoom()
+{
+    if (IsAnimated()) {
+        player_->SetMemoryLimit(GetAnimationRoom());
+    }
 }
 
 void ReadingPanel::OnAnimationFrameChanged()
@@ -1856,6 +1875,7 @@ void ReadingPanel::LoadPagesAround()
     asked_ = std::move(asked);
     from_cache_ = std::move(from_cache);
     cache_->SetKept(kept);
+    UpdateAnimationRoom();
     loader_.LoadPages(requests);
 }
 
