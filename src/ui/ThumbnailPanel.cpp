@@ -601,6 +601,7 @@ void ThumbnailPanel::OnLocationChanged()
     // The search was in the location left (docs/milestones/
     // M16.6-thumbnail-search.md, 換位置時).
     const bool dropped = DropSearch();
+    listing_new_location_ = !navigator_.GetLocation().host.isEmpty();
     if (navigator_.GetLocation().host.isEmpty()) {
         ShowWelcome();  // the navigator was cleared
     } else {
@@ -618,6 +619,7 @@ void ThumbnailPanel::OnLocationChanged()
 
 void ThumbnailPanel::OnItemsReady()
 {
+    const bool new_location = std::exchange(listing_new_location_, false);
     if (const std::optional<VfsError> error = navigator_.GetError()) {
         model_->SetNodes({});
         const QString reason = ListingErrorText(*error);
@@ -667,11 +669,13 @@ void ThumbnailPanel::OnItemsReady()
     }
     // Listed again or sorted: the same search. The item to select is seen,
     // the search dropped when it hides it (docs/milestones/
-    // M16.6-thumbnail-search.md, 開啟與檔案操作).
+    // M16.6-thumbnail-search.md, 開啟與檔案操作); not for a new location's
+    // first listing, whose selection was not asked for (code review): a
+    // search typed meanwhile shows its first item then.
     const std::optional<VfsPath> selection = navigator_.GetSelection();
     QList<VfsNode> shown = Filter(items);
     bool dropped = false;
-    if (selection && shown.size() < items.size() && !Holds(shown, *selection) &&
+    if (selection && !new_location && shown.size() < items.size() && !Holds(shown, *selection) &&
         Holds(items, *selection)) {
         dropped = DropSearch();
         shown = items;

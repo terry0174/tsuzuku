@@ -126,6 +126,7 @@ private slots:
     void searchBar_narrowView_fitsInIt();
     void setFilterText_fromOutside_showsTheBarWithTheText();
     void refreshThumbnails_whileSearching_forgetsTheHiddenItemsToo();
+    void itemsReady_searchTypedWhileANewLocationIsListed_keepsTheSearch();
 
 private:
     // Gives the panel thumbnails (the earlier tests show system icons only).
@@ -1479,6 +1480,25 @@ void TestThumbnailPanel::refreshThumbnails_whileSearching_forgetsTheHiddenItemsT
     QCOMPARE(Model()->rowCount(), 1);
     panel_->RefreshThumbnails();
     QVERIFY(service_->Find(hidden, panel_->GetThumbnailBox()) == nullptr);
+}
+
+void TestThumbnailPanel::itemsReady_searchTypedWhileANewLocationIsListed_keepsTheSearch()
+{
+    // Gone up, the folder left is selected once listed: a search typed
+    // meanwhile that hides it stays (M16.6 code review), the first item found
+    // current instead.
+    NavigateAndWait(work_);
+    backend_->Block(root_);
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    QVERIFY(navigator_->GoUp());
+    panel_->OpenSearch();
+    SearchField()->insert(QStringLiteral("many"));
+    backend_->Unblock(root_);
+    QVERIFY(ready.wait());
+    QVERIFY(panel_->IsSearchOpen());
+    QVERIFY(panel_->IsFiltered());
+    QCOMPARE(Names(Model()->GetNodes()), QStringList{QStringLiteral("many")});
+    QCOMPARE(panel_->GetCurrentNode()->name, QStringLiteral("many"));
 }
 
 }  // namespace tsuzuku

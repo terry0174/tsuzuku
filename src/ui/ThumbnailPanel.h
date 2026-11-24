@@ -260,6 +260,10 @@ private:
     SearchBar* search_bar_ = nullptr;
     QString filter_text_;  // as typed
     NameFilter filter_;
+    // From a new location until it is listed: what the navigator selects
+    // then (the folder left, going up or back) was not asked for, and does
+    // not end a search typed meanwhile.
+    bool listing_new_location_ = false;
     // The names of normalized_of_, the navigator's items when last searched,
     // normalized for the search (NameFilter::Normalize()). The list is shared
     // with the navigator's, not copied: a new listing is a new list.
