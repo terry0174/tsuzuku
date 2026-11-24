@@ -89,9 +89,6 @@ PreviewPanel::PreviewPanel(ContentNavigator& navigator, const ImageLoader& loade
     // paintEvent() fills it all: not filled once more before.
     viewport()->setAttribute(Qt::WA_OpaquePaintEvent);
 
-    loading_delay_.setSingleShot(true);
-    loading_delay_.setInterval(kLoadingNoticeDelayMs);
-    connect(&loading_delay_, &QTimer::timeout, this, &PreviewPanel::OnLoadingDelayElapsed);
     notice_timer_.setSingleShot(true);
     notice_timer_.setInterval(kNoticeMs);
     connect(&notice_timer_, &QTimer::timeout, this, &PreviewPanel::OnNoticeElapsed);
@@ -303,7 +300,7 @@ void PreviewPanel::SetShortcuts(KeyboardShortcutManager& shortcuts)
     // the buttons too.
     autoplay_action_ = make(KeyAction::ToggleAnimationAutoplay, [this](bool checked) {
         SetAnimationAutoplay(checked);
-        ShowNotice(checked ? tr("Autoplay: on") : tr("Autoplay: off"), false);
+        ShowNotice(checked ? tr("Autoplay: on") : tr("Autoplay: off"));
         emit AnimationSettingsChanged();
     });
     autoplay_action_->setObjectName(QStringLiteral("actionAnimationAutoplay"));
@@ -311,7 +308,7 @@ void PreviewPanel::SetShortcuts(KeyboardShortcutManager& shortcuts)
     autoplay_action_->setIcon(ThemedIcon(QStringLiteral("autoplay")));
     loop_action_ = make(KeyAction::ToggleAnimationLoop, [this](bool checked) {
         SetAnimationLoop(checked);
-        ShowNotice(checked ? tr("Loop: on") : tr("Loop: off"), false);
+        ShowNotice(checked ? tr("Loop: on") : tr("Loop: off"));
         emit AnimationSettingsChanged();
     });
     loop_action_->setObjectName(QStringLiteral("actionAnimationLoop"));
@@ -536,8 +533,7 @@ void PreviewPanel::OnAnimationTooSlow(int slot, double needed_per_second, double
                        : tr("Decoding cannot keep up with this animation (%1 frames a second "
                             "needed, about %2 decoded), so it does not play by itself. Press %3 "
                             "to play it.")
-                             .arg(needed, decoded, key),
-                   false);
+                             .arg(needed, decoded, key));
         return;
     }
     // The double page's two (雙頁時的動畫): which page's; both said at once,
@@ -551,8 +547,7 @@ void PreviewPanel::OnAnimationTooSlow(int slot, double needed_per_second, double
                                  : tr("Decoding cannot keep up with the animations of pages %1 "
                                       "and %2, so they do not play by themselves. Press %3 to "
                                       "play them.")
-                                       .arg(first, second, key),
-                   false);
+                                       .arg(first, second, key));
         return;
     }
     // The key plays it only while the other does not play: else it pauses.
@@ -564,8 +559,7 @@ void PreviewPanel::OnAnimationTooSlow(int slot, double needed_per_second, double
                    : tr("Decoding cannot keep up with the animation of page %1 (%2 frames a "
                         "second needed, about %3 decoded), so it does not play by itself. "
                         "Press %4 to play it.")
-                         .arg(page, needed, decoded, key),
-               false);
+                         .arg(page, needed, decoded, key));
 }
 
 void PreviewPanel::ChangeAnimationSpeed(int steps)
@@ -576,7 +570,7 @@ void PreviewPanel::ChangeAnimationSpeed(int steps)
 void PreviewPanel::ChooseAnimationSpeed(double speed)
 {
     SetAnimationSpeed(speed);
-    ShowNotice(tr("Playback speed: %1").arg(AnimationSpeedText(animation_speed_)), false);
+    ShowNotice(tr("Playback speed: %1").arg(AnimationSpeedText(animation_speed_)));
     emit AnimationSettingsChanged();
 }
 
@@ -591,13 +585,11 @@ void PreviewPanel::OnAnimationFrameChanged()
                            .arg(players.at(0)->GetFrameIndex() + 1)
                            .arg(players.at(0)->GetFrameCount())
                            .arg(players.at(1)->GetFrameIndex() + 1)
-                           .arg(players.at(1)->GetFrameCount()),
-                       false);
+                           .arg(players.at(1)->GetFrameCount()));
         } else {
             const AnimationPlayer& player = GetAnimation();
             ShowNotice(
-                tr("Frame: %1 / %2").arg(player.GetFrameIndex() + 1).arg(player.GetFrameCount()),
-                false);
+                tr("Frame: %1 / %2").arg(player.GetFrameIndex() + 1).arg(player.GetFrameCount()));
         }
     }
     emit AnimationChanged();
@@ -691,10 +683,10 @@ void PreviewPanel::NextPage()
             break;
         case AtLastPage::FirstPage:
             FirstPage();  // nothing more when it is the only page
-            ShowNotice(tr("Back to the first page"), false);
+            ShowNotice(tr("Back to the first page"));
             break;
         case AtLastPage::Stay:
-            ShowNotice(tr("This is the last page"), false);
+            ShowNotice(tr("This is the last page"));
             break;
     }
 }
@@ -710,7 +702,7 @@ void PreviewPanel::PreviousPage()
     } else if (at_last_page_ == AtLastPage::NextFolder) {
         GoToFolder(-1);  // at its first page too (M7-03)
     } else {
-        ShowNotice(tr("This is the first page"), false);
+        ShowNotice(tr("This is the first page"));
     }
 }
 
@@ -785,13 +777,11 @@ void PreviewPanel::ChoosePairingOptions(const PairingOptions& options)
     const bool wide = options.wide_page_single != pairing_options_.wide_page_single;
     SetPairingOptions(options);
     if (cover) {
-        ShowNotice(options.first_page_single ? tr("Cover alone: on") : tr("Cover alone: off"),
-                   false);
+        ShowNotice(options.first_page_single ? tr("Cover alone: on") : tr("Cover alone: off"));
     }
     if (wide) {
-        ShowNotice(
-            options.wide_page_single ? tr("Wide pages alone: on") : tr("Wide pages alone: off"),
-            false);
+        ShowNotice(options.wide_page_single ? tr("Wide pages alone: on")
+                                            : tr("Wide pages alone: off"));
     }
     emit PairingOptionsChosen();
 }
@@ -841,7 +831,7 @@ void PreviewPanel::ToggleShift(BlankSide side)
         removed ? (before ? tr("No blank page before page %1 any more")
                           : tr("No blank page after page %1 any more"))
                 : (before ? tr("A blank page before page %1") : tr("A blank page after page %1"));
-    ShowNotice(text.arg(page + 1), false);
+    ShowNotice(text.arg(page + 1));
 }
 
 int PreviewPanel::GetSpreadIndex() const
@@ -1089,7 +1079,7 @@ void PreviewPanel::ChooseInterpolation(Interpolation interpolation)
     SetInterpolation(interpolation);
     // Which it is, when comparing them (docs/milestones/M11-interpolation.md,
     // 介面).
-    ShowNotice(tr("Interpolation: %1").arg(InterpolationName(interpolation)), false);
+    ShowNotice(tr("Interpolation: %1").arg(InterpolationName(interpolation)));
     emit InterpolationChanged();
 }
 
@@ -1198,7 +1188,6 @@ void PreviewPanel::Clear()
     // So do the frames of the animation shown, with its page (M12).
     CloseAnimation();
     loader_.Cancel();
-    loading_delay_.stop();
     preload_delay_.stop();
     rescale_delay_.stop();
     ClearNotice();
@@ -1498,7 +1487,7 @@ void PreviewPanel::OnItemsReady()
             emit NoPages();  // its images went meanwhile
             return;
         }
-        ShowNotice(navigator_.GetLocation().GetName(), false);
+        ShowNotice(navigator_.GetLocation().GetName());
         LoadPage(pages_.first().path);  // timed from the turn that asked for the folder
         return;
     }
@@ -1545,10 +1534,6 @@ void PreviewPanel::OnPageLoaded(const LoadedPage& page, int slot)
 
 void PreviewPanel::ShowPending()
 {
-    loading_delay_.stop();
-    if (notice_until_shown_) {
-        ClearNotice();  // "Loading…"; a folder's name stays its time
-    }
     // The pages before may have been scaled again while these loaded: that
     // is not for these, even if of the same size. Their animation stops, its
     // frames kept with its page.
@@ -1725,23 +1710,9 @@ void PreviewPanel::OnPageScaled(const QImage& image, int quarter_turns, QSize si
     }
 }
 
-void PreviewPanel::OnLoadingDelayElapsed()
-{
-    // A notice shown for a while (the folder gone to) stays its time:
-    // "Loading…" follows it (OnNoticeElapsed()).
-    if ((loader_.IsLoading() || navigator_.IsFindingFolder()) && !notice_timer_.isActive()) {
-        ShowNotice(tr("Loading…"), true);
-    }
-}
-
 void PreviewPanel::OnNoticeElapsed()
 {
     ClearNotice();
-    // The page asked for meanwhile is still loading (or the folder being
-    // found), past the moment "Loading…" waits for.
-    if ((loader_.IsLoading() || navigator_.IsFindingFolder()) && !loading_delay_.isActive()) {
-        ShowNotice(tr("Loading…"), true);
-    }
 }
 
 void PreviewPanel::GoToFolder(int step)
@@ -1755,7 +1726,6 @@ void PreviewPanel::GoToFolder(int step)
     }
     StartTurn();
     opening_folder_ = true;  // shown once found and listed: OnItemsReady()
-    loading_delay_.start();  // "Loading…" when finding it takes long
 }
 
 void PreviewPanel::OnFolderNotFound(int step)
@@ -1764,9 +1734,8 @@ void PreviewPanel::OnFolderNotFound(int step)
         return;
     }
     opening_folder_ = false;
-    loading_delay_.stop();
     turn_pending_ = false;  // no page comes
-    ShowNotice(SiblingNotFoundText(step, navigator_.GetFolderNotFound()), false);
+    ShowNotice(SiblingNotFoundText(step, navigator_.GetFolderNotFound()));
 }
 
 void PreviewPanel::StartTurn()
@@ -1904,32 +1873,17 @@ void PreviewPanel::UpdateDebugOverlay()
     overlay_->SetInfo(info);
 }
 
-void PreviewPanel::ShowNotice(const QString& text, bool until_shown)
+void PreviewPanel::ShowNotice(const QString& text)
 {
-    // "Loading…" ends when another notice takes its place.
-    if (notice_until_shown_ && notice_ != text) {
-        emit NoticeEnded(notice_);
-    }
     notice_ = text;
-    notice_until_shown_ = until_shown;
-    if (until_shown) {
-        notice_timer_.stop();
-    } else {
-        notice_timer_.start();
-    }
-    emit NoticeShown(text, until_shown);
+    notice_timer_.start();
+    emit NoticeShown(text);
 }
 
 void PreviewPanel::ClearNotice()
 {
-    const bool ended = notice_until_shown_;
-    const QString text = notice_;
     notice_timer_.stop();
     notice_.clear();
-    notice_until_shown_ = false;
-    if (ended) {
-        emit NoticeEnded(text);
-    }
 }
 
 void PreviewPanel::OnGeometryChanged(bool scale_now)
@@ -2117,7 +2071,6 @@ void PreviewPanel::Load()
     if (from_cache) {
         page_source_ = DebugOverlay::Source::Cache;
     }
-    loading_delay_.start();
     Preload();
 }
 

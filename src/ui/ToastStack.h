@@ -27,7 +27,7 @@ public:
     // From the shortest.
     enum class Lifetime {
         Timed,         // a few seconds, then it fades out
-        UntilRemoved,  // until Remove(): "Loading…" until the page is shown
+        UntilRemoved,  // until Remove(): while what it tells goes on
         UntilClicked,  // a notice to read
     };
 
@@ -40,8 +40,8 @@ public:
     void Show(const QString& text, Lifetime lifetime = Lifetime::Timed);
     // Nothing when it is not shown.
     void Remove(const QString& text);
-    // The hints of a location left: the timed ones. "Loading…" is removed by
-    // its page, a notice by a click.
+    // The hints of a location left: the timed ones. The others are removed by
+    // what showed them, a notice by a click.
     void ClearHints();
     // Over the other widgets in their parent again, once one is raised over
     // the content (the page slider's thumbnails).

@@ -56,14 +56,6 @@ protected:
     }
 };
 
-namespace {
-
-// "Loading…" appears only for listings that take longer than this, so that
-// quick ones do not flash it.
-constexpr int kLoadingDelayMs = 300;
-
-}  // namespace
-
 ThumbnailPanel::ThumbnailPanel(ContentNavigator& navigator, int thumbnail_size, QWidget* parent)
     : QWidget(parent), navigator_(navigator), thumbnail_size_(thumbnail_size)
 {
@@ -121,11 +113,8 @@ ThumbnailPanel::ThumbnailPanel(ContentNavigator& navigator, int thumbnail_size, 
     // Focusing the view (back from the preview mode) puts the keys in the list.
     setFocusProxy(list_);
 
-    loading_delay_.setSingleShot(true);
-    loading_delay_.setInterval(kLoadingDelayMs);
     request_timer_.setSingleShot(true);
     request_timer_.setInterval(0);
-    connect(&loading_delay_, &QTimer::timeout, this, &ThumbnailPanel::OnLoadingDelayElapsed);
     connect(&request_timer_, &QTimer::timeout, this, &ThumbnailPanel::RequestThumbnails);
     connect(&navigator_, &ContentNavigator::LocationChanged, this,
             &ThumbnailPanel::OnLocationChanged);
@@ -313,7 +302,6 @@ void ThumbnailPanel::RefreshThumbnails()
 
 void ThumbnailPanel::ShowWelcome()
 {
-    loading_delay_.stop();
     model_->SetNodes({});
     ShowMessage(tr("Drop a folder or image here, or open one from the File menu"));
     emit SelectionChanged();
@@ -566,15 +554,16 @@ void ThumbnailPanel::OnLocationChanged()
         ShowWelcome();  // the navigator was cleared
         return;
     }
+    // Empty until listed: the window's loading indicator shows the wait
+    // (docs/milestones/M16.5-loading-and-reading-animation.md; "Loading…"
+    // here before).
     model_->SetNodes({});
     ShowList();
-    loading_delay_.start();
     emit SelectionChanged();
 }
 
 void ThumbnailPanel::OnItemsReady()
 {
-    loading_delay_.stop();
     if (const std::optional<VfsError> error = navigator_.GetError()) {
         model_->SetNodes({});
         const QString reason = ListingErrorText(*error);
@@ -631,13 +620,6 @@ void ThumbnailPanel::OnItemsReady()
     list_->setCurrentIndex(index);
     list_->scrollTo(index, QAbstractItemView::PositionAtCenter);
     ScheduleRequests();
-}
-
-void ThumbnailPanel::OnLoadingDelayElapsed()
-{
-    if (navigator_.IsListing()) {
-        ShowMessage(tr("Loading…"), navigator_.GetLocation().ToDisplayString());
-    }
 }
 
 void ThumbnailPanel::ShowList()

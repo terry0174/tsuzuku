@@ -44,7 +44,7 @@ private slots:
     void itemsReady_listingFailed_showsReasonAndPath();
     void itemsReady_archiveCannotBeOpened_saysWhy_data();
     void itemsReady_archiveCannotBeOpened_saysWhy();
-    void locationChanged_slowListing_showsLoadingMessage();
+    void locationChanged_slowListing_emptyListUntilListed();
     void showWelcome_noLocation_showsPrompt();
     void doubleClick_onItem_emitsItemActivated();
     void returnKey_onItem_emitsItemActivated();
@@ -340,12 +340,16 @@ void TestThumbnailPanel::itemsReady_archiveCannotBeOpened_saysWhy()
     QVERIFY2(Detail()->text().startsWith(reason), qPrintable(Detail()->text()));
 }
 
-void TestThumbnailPanel::locationChanged_slowListing_showsLoadingMessage()
+void TestThumbnailPanel::locationChanged_slowListing_emptyListUntilListed()
 {
+    // The window's loading indicator shows the wait (docs/milestones/
+    // M16.5-loading-and-reading-animation.md; "Loading…" here before): the
+    // list stays, empty, while the navigator is busy.
     backend_->Block(work_);
     navigator_->Navigate(VfsPath{work_, QString()});
-    // After a short delay, so that quick listings do not flash it.
-    QTRY_VERIFY(!IsShowingList() && Message()->text() == QStringLiteral("Loading…"));
+    QVERIFY(navigator_->IsBusy());
+    QVERIFY(IsShowingList());
+    QCOMPARE(List()->model()->rowCount(), 0);
 
     QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
     backend_->Unblock(work_);

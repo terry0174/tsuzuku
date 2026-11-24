@@ -1462,7 +1462,6 @@ void TestReadingPanel::goingOnPastTheEnd_notRested_saysToPauseFirst()
     QCOMPARE(notices.count(), 1);
     QCOMPARE(notices.last().at(0).toString(),
              QStringLiteral("Pause, then scroll down again to go to the next folder"));
-    QVERIFY(!notices.last().at(1).toBool());  // for a while
     panel->SetAtLastPage(AtLastPage::FirstPage);
     panel->ScrollDown();
     QCOMPARE(notices.last().at(0).toString(),

@@ -202,10 +202,8 @@ private slots:
     void showPage_beforeTheLocationIsListed_findsItsPageOnceListed();
     void showPage_nameInAnotherCase_isThePageListedWhereCaseIsIgnored();
     void showPage_beforeThePanelIsShown_isScaledForTheSizeShown();
-    void showPage_slowPage_saysLoadingAfterAMoment();
+    void showPage_slowPage_waitedForWithoutANotice();
     void notices_areToldToTheWindow();
-    void loadingNotice_endsWhenThePageIsShown();
-    void loadingNotice_whileFindingAFolder_endsWithItsName();
     void showPage_anotherPage_keepsThePageBeforeUntilReady();
     void showPage_brokenImage_isShownAsFailed();
     void paint_pageAt100Percent_drawsItsPixels();
@@ -232,7 +230,7 @@ private slots:
     void showPage_whileGoingToTheNextFolder_showsThatPage();
     void previousPage_whileFindingTheNextFolder_staysInThisOne();
     void nextPage_folderListedAgainWhileFinding_staysUntilFound();
-    void nextPage_findingTheNextFolderTakesLong_saysLoading();
+    void nextPage_findingTheNextFolderTakesLong_pageStaysThenItsName();
     void clear_whileFindingTheNextFolder_staysThere();
     void nextPage_lastFolder_staysAndSaysSo();
     void nextPage_lastPageSetToFirstPage_goesBackToTheFirstPage();
@@ -700,21 +698,25 @@ void TestPreviewPanel::showPage_beforeThePanelIsShown_isScaledForTheSizeShown()
     QVERIFY(panel.GetPage().scale_ms > 0.0);
 }
 
-void TestPreviewPanel::showPage_slowPage_saysLoadingAfterAMoment()
+void TestPreviewPanel::showPage_slowPage_waitedForWithoutANotice()
 {
+    // The window's loading indicator shows the wait (docs/milestones/
+    // M16.5-loading-and-reading-animation.md, 載入提示; "Loading…" here
+    // before): the panel is loading, with no notice.
     QVERIFY(NavigateAndWait());
     const auto panel = MakePanel(QSize(320, 240));
     QVERIFY(panel);
     QSignalSpy shown(panel.get(), &PreviewPanel::PageShown);
+    QSignalSpy notices(panel.get(), &PreviewPanel::NoticeShown);
     {
         const DecodeGate gate(*scheduler_);
         panel->ShowPage(PathOf(QStringLiteral("001.jpg")));
         QVERIFY(panel->IsLoading());
         QVERIFY(panel->GetNotice().isEmpty());
-        QTRY_COMPARE_WITH_TIMEOUT(panel->GetNotice(), QStringLiteral("Loading…"), kTimeoutMs);
     }
     QVERIFY(shown.wait(kTimeoutMs));
-    QVERIFY(panel->GetNotice().isEmpty());
+    QVERIFY(!panel->IsLoading());
+    QCOMPARE(notices.count(), 0);
 }
 
 void TestPreviewPanel::notices_areToldToTheWindow()
@@ -730,50 +732,6 @@ void TestPreviewPanel::notices_areToldToTheWindow()
     panel->NextPage();
     QCOMPARE(shown.count(), 1);
     QCOMPARE(shown.at(0).at(0).toString(), QStringLiteral("This is the last page"));
-    QCOMPARE(shown.at(0).at(1).toBool(), false);  // for its time
-}
-
-void TestPreviewPanel::loadingNotice_endsWhenThePageIsShown()
-{
-    // "Loading…" is told to stay until the page is shown, and when it is.
-    QVERIFY(NavigateAndWait());
-    const auto panel = MakePanel(QSize(320, 240));
-    QVERIFY(panel);
-    QSignalSpy shown(panel.get(), &PreviewPanel::NoticeShown);
-    QSignalSpy ended(panel.get(), &PreviewPanel::NoticeEnded);
-    QSignalSpy page(panel.get(), &PreviewPanel::PageShown);
-    {
-        const DecodeGate gate(*scheduler_);
-        panel->ShowPage(PathOf(QStringLiteral("001.jpg")));
-        QTRY_COMPARE_WITH_TIMEOUT(shown.count(), 1, kTimeoutMs);
-        QCOMPARE(shown.at(0).at(0).toString(), QStringLiteral("Loading…"));
-        QCOMPARE(shown.at(0).at(1).toBool(), true);
-        QCOMPARE(ended.count(), 0);
-    }
-    QVERIFY(page.wait(kTimeoutMs));
-    QCOMPARE(ended.count(), 1);
-    QCOMPARE(ended.at(0).at(0).toString(), QStringLiteral("Loading…"));
-}
-
-void TestPreviewPanel::loadingNotice_whileFindingAFolder_endsWithItsName()
-{
-    // A slow drive: "Loading…" while the next folder is found, ended by the
-    // name of the folder.
-    QVERIFY(NavigateAndWait(kVolume2));
-    const auto panel = MakePanel(QSize(320, 240));
-    QVERIFY(panel);
-    QVERIFY(ShowAndWait(*panel, PathIn(kVolume2, QStringLiteral("002.png"))));
-    QSignalSpy shown(panel.get(), &PreviewPanel::NoticeShown);
-    QSignalSpy ended(panel.get(), &PreviewPanel::NoticeEnded);
-    backend_->Block(kSeries);
-    panel->NextPage();
-    QTRY_COMPARE_WITH_TIMEOUT(panel->GetNotice(), QStringLiteral("Loading…"), kTimeoutMs);
-    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
-    backend_->Unblock(kSeries);
-    QVERIFY(ready.wait(kTimeoutMs));
-    QCOMPARE(ended.count(), 1);
-    QCOMPARE(ended.at(0).at(0).toString(), QStringLiteral("Loading…"));
-    QCOMPARE(shown.last().at(0).toString(), QStringLiteral("Vol 4"));
 }
 
 void TestPreviewPanel::showPage_anotherPage_keepsThePageBeforeUntilReady()
@@ -1194,7 +1152,9 @@ void TestPreviewPanel::previousPage_firstPage_opensThePreviousFolderAtItsFirstPa
 void TestPreviewPanel::nextPage_nextFolderSlowToLoad_itsNameStaysItsTime()
 {
     // The name of the folder gone to stays its time though its first page
-    // takes long; "Loading…" comes after it.
+    // takes long; after it no notice ("Loading…" before), the window's
+    // loading indicator showing the wait (docs/milestones/
+    // M16.5-loading-and-reading-animation.md).
     QVERIFY(NavigateAndWait(kVolume2));
     const auto panel = MakePanel(QSize(320, 240));
     QVERIFY(panel);
@@ -1207,10 +1167,11 @@ void TestPreviewPanel::nextPage_nextFolderSlowToLoad_itsNameStaysItsTime()
     shown.start();
     QCOMPARE(panel->GetNotice(), QStringLiteral("Vol 4"));
     QTRY_VERIFY_WITH_TIMEOUT(panel->GetNotice() != QStringLiteral("Vol 4"), kTimeoutMs);
-    // Well past the half second after which "Loading…" shows.
-    QVERIFY2(shown.elapsed() >= PreviewPanel::kNoticeMs - PreviewPanel::kLoadingNoticeDelayMs,
+    // Not cut short (by "Loading…" after half a second, before M16.5).
+    QVERIFY2(shown.elapsed() >= PreviewPanel::kNoticeMs - 500,
              qPrintable(QString::number(shown.elapsed())));
-    QCOMPARE(panel->GetNotice(), QStringLiteral("Loading…"));
+    QVERIFY(panel->GetNotice().isEmpty());
+    QVERIFY(panel->IsLoading());
 }
 
 void TestPreviewPanel::showPage_whileGoingToTheNextFolder_showsThatPage()
@@ -1288,17 +1249,20 @@ void TestPreviewPanel::nextPage_folderListedAgainWhileFinding_staysUntilFound()
     QCOMPARE(panel->GetNotice(), QStringLiteral("Vol 4"));
 }
 
-void TestPreviewPanel::nextPage_findingTheNextFolderTakesLong_saysLoading()
+void TestPreviewPanel::nextPage_findingTheNextFolderTakesLong_pageStaysThenItsName()
 {
-    // A slow drive: "Loading…" while the next folder is being found, then
-    // its name.
+    // A slow drive: while the next folder is being found, the page stays and
+    // no notice is told (the navigator is busy: the window's loading
+    // indicator, docs/milestones/M16.5-loading-and-reading-animation.md;
+    // "Loading…" here before); then its name.
     QVERIFY(NavigateAndWait(kVolume2));
     const auto panel = MakePanel(QSize(320, 240));
     QVERIFY(panel);
     QVERIFY(ShowAndWait(*panel, PathIn(kVolume2, QStringLiteral("002.png"))));
     backend_->Block(kSeries);
     panel->NextPage();
-    QTRY_COMPARE_WITH_TIMEOUT(panel->GetNotice(), QStringLiteral("Loading…"), kTimeoutMs);
+    QVERIFY(navigator_->IsBusy());
+    QVERIFY(panel->GetNotice().isEmpty());
     QCOMPARE(panel->GetPage().path, PathIn(kVolume2, QStringLiteral("002.png")));  // still shown
     QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
     backend_->Unblock(kSeries);
@@ -3476,7 +3440,6 @@ void TestPreviewPanel::animationTooSlow_saysSoInANotice()
              QStringLiteral("Decoding cannot keep up with this animation (60 frames a second "
                             "needed, about 27 decoded), so it does not play by itself. Press P "
                             "to play it."));
-    QCOMPARE(notices.last().at(1).toBool(), false);  // a timed toast
 }
 
 void TestPreviewPanel::debugOverlay_framesDecodedAtOnce_sayHowMany()

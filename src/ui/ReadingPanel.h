@@ -254,10 +254,8 @@ signals:
     // (the error list is cleared when it is left).
     void PageFailed(const tsuzuku::LoadError& error);
     // A notice for the window to show, as the preview mode's: the folder
-    // gone to, why there is none, back to the first page; "Loading…" when
-    // finding a folder takes long (until_shown: until NoticeEnded()).
-    void NoticeShown(const QString& text, bool until_shown);
-    void NoticeEnded(const QString& text);
+    // gone to, why there is none, back to the first page.
+    void NoticeShown(const QString& text);
 
 protected:
     // Moved to a screen of another scale: laid out again in its physical
@@ -293,7 +291,6 @@ private:
     void OnScrollTick();
     void OnSiblingFound(int step, const SiblingResult& result);
     void OnFolderNotFound(int step);
-    void OnLoadingDelayElapsed();
     // Scrolling on towards an end (direction 1 down, -1 up) with the view
     // there: past it once it rested (at_last_page). Whether the view is at
     // that end: then there is nothing to scroll.
@@ -306,7 +303,6 @@ private:
     void TellToRest(int direction);
     // The next folder's name for the end block: found in the background.
     void LookUpNextFolder();
-    void EndLoadingNotice();
     bool IsGliding() const { return scroll_timer_.isActive(); }
     // The page width's menu checked as the column is.
     void UpdateWidthActions();
@@ -441,9 +437,7 @@ private:
     // Before it, looked up after next_folder_: whether scrolling up goes
     // anywhere (TellToRest(), code review).
     std::optional<SiblingResult> previous_folder_;
-    bool opening_folder_ = false;  // a folder gone to: at its first page once listed
-    QTimer loading_delay_;         // "Loading…" when finding it takes long
-    bool loading_shown_ = false;
+    bool opening_folder_ = false;      // a folder gone to: at its first page once listed
     bool loading_ = false;             // IsLoading() as last checked
     std::optional<QRect> kept_place_;  // KeepPagePlace(), in the window's coordinates
     DebugOverlay* overlay_ = nullptr;

@@ -85,6 +85,10 @@ constexpr QSize kDefaultSize(1200, 800);
 constexpr int kSaveDelayMs = 500;
 // The pointer still over the page in full screen this long: hidden (M16).
 constexpr int kCursorHideMs = 2000;
+// Between the preview and the reading modes, the view as it was stays at most
+// this long (M16); the loading indicator shows over it after its 0.2 s
+// (M16.5).
+constexpr int kLongestFreezeMs = 500;
 
 // The toolbar icons are never smaller than this, and grow in these steps, in
 // logical pixels.
@@ -374,14 +378,10 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
             ShowToast(tr("There are no images in this folder"));
         }
     });
-    // The page's notices (the folder gone to, the ends, "Loading…") are toasts
-    // too (docs/milestones/M9.5-keyboard.md, 圖 4).
+    // The page's notices (the folder gone to, the ends) are toasts too
+    // (docs/milestones/M9.5-keyboard.md, 圖 4).
     connect(preview_, &PreviewPanel::NoticeShown, this,
-            [this](const QString& text, bool until_shown) {
-                toasts_->Show(text, until_shown ? ToastStack::Lifetime::UntilRemoved
-                                                : ToastStack::Lifetime::Timed);
-            });
-    connect(preview_, &PreviewPanel::NoticeEnded, toasts_, &ToastStack::Remove);
+            [this](const QString& text) { ShowToast(text); });
     connect(preview_, &PreviewPanel::PageChanged, this, &MainWindow::UpdateLocationField);
     connect(preview_, &PreviewPanel::AnimationChanged, this, &MainWindow::UpdateAnimationStatus);
     // An animation waiting for its frames (M12, 緩衝): the window's indicator.
@@ -423,11 +423,7 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
         }
     });
     connect(reading_, &ReadingPanel::NoticeShown, this,
-            [this](const QString& text, bool until_shown) {
-                toasts_->Show(text, until_shown ? ToastStack::Lifetime::UntilRemoved
-                                                : ToastStack::Lifetime::Timed);
-            });
-    connect(reading_, &ReadingPanel::NoticeEnded, toasts_, &ToastStack::Remove);
+            [this](const QString& text) { ShowToast(text); });
     connect(reading_, &ReadingPanel::PageFailed, this, &MainWindow::ReportPageError);
     connect(reading_, &ReadingPanel::PagesShown, this, &MainWindow::FinishOpeningViewer);
     connect(reading_, &ReadingPanel::PagesShown, this, &MainWindow::ThawViewIfShown);
@@ -2169,7 +2165,7 @@ void MainWindow::EnterPreview(const VfsPath& path)
     if (IsReadingMode()) {
         // The page is scaled again for this mode: until it is shown, the
         // reading mode's view stays (M16).
-        frozen_view_->Freeze(PreviewPanel::kLoadingNoticeDelayMs);
+        frozen_view_->Freeze(kLongestFreezeMs);
         ClearViewer();
     }
     // The file operations work on the page (docs/milestones/M7-preview-mode.md,
@@ -2193,7 +2189,7 @@ void MainWindow::EnterReading(const VfsPath& path)
     if (IsPreviewMode()) {
         // The pages are scaled again for this mode: until they are shown, the
         // preview mode's view stays (M16).
-        frozen_view_->Freeze(PreviewPanel::kLoadingNoticeDelayMs);
+        frozen_view_->Freeze(kLongestFreezeMs);
         ClearViewer();
     }
     // The file operations work on the page at the middle of the view, once

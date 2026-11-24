@@ -51,16 +51,14 @@ class ThumbnailService;
 // interpolation (docs/milestones/M11-interpolation.md): the whole page shrunk,
 // or enlarged all in view, and of a page enlarged beyond the view the part in
 // view; at 100%, or enlarged by nearest neighbour or bilinear, from the whole
-// image. The page shown stays until the next one is ready, and "Loading…"
-// shows when that takes more than half a second.
+// image. The page shown stays until the next one is ready; the window's
+// loading indicator shows the wait (LoadingChanged()).
 class PreviewPanel : public QAbstractScrollArea {
     Q_OBJECT
 
 public:
-    // How long a page may take to load before "Loading…" shows.
-    static constexpr int kLoadingNoticeDelayMs = 500;
-    // How long a notice counts as the page's (GetNotice()): "Loading…" waits
-    // for it. The toast that shows it has a time of its own (ToastStack).
+    // How long a notice counts as the page's (GetNotice()). The toast that
+    // shows it has a time of its own (ToastStack).
     static constexpr int kNoticeMs = 1500;
     // How long the interpolation stays the same before the pages around are
     // preloaded again with it (M8, docs/milestones/M8-cache-and-timing.md,
@@ -286,8 +284,8 @@ public:
     std::optional<double> GetTurnMs() const { return turn_ms_; }
     DebugOverlay::Source GetPageSource() const { return page_source_; }
 
-    // What is shown (tests): the notice on the page ("Loading…"), the page
-    // loaded, the image drawn for it, and where.
+    // What is shown (tests): the notice on the page, the page loaded, the
+    // image drawn for it, and where.
     QString GetNotice() const { return notice_; }
     // Of the page in slot (of the geometry: the double page shows two),
     // slot 0's unless said.
@@ -395,11 +393,8 @@ signals:
     // (the window's loading indicator).
     void LoadingChanged();
     // A notice for the window to show (docs/milestones/M9.5-keyboard.md,
-    // 提示): the folder gone to, the ends, "Loading…". The page draws none.
-    // until_shown: until NoticeEnded(), when the page asked for is shown or
-    // another notice takes its place ("Loading…"); otherwise for its time.
-    void NoticeShown(const QString& text, bool until_shown);
-    void NoticeEnded(const QString& text);
+    // 提示): the folder gone to, the ends; for its time. The page draws none.
+    void NoticeShown(const QString& text);
     // The pairing of the pages changed (the page slider follows).
     void SpreadsChanged();
     // The rules of the pairing were chosen here (C, W, the menus): to save
@@ -431,9 +426,7 @@ private:
     void OnOriginalLoaded(const LoadedPage& page, int slot);
     void OnPageScaled(const QImage& image, int quarter_turns, QSize size, double ms,
                       const QRect& part, int slot);
-    void OnLoadingDelayElapsed();
-    // A notice shown for a while is over: "Loading…" when the page asked
-    // for has been loading longer than it waits for.
+    // A notice shown for a while is over.
     void OnNoticeElapsed();
     // Goes to the next (step 1) or previous folder with images, to open at
     // its first page, once the navigator has found it in the background; the
@@ -449,9 +442,8 @@ private:
     void FinishTurn();
     // What the debug overlay shows, again, while it is shown.
     void UpdateDebugOverlay();
-    // The page's notice for kNoticeMs, or until the page asked for is shown
-    // ("Loading…"); NoticeShown(), and NoticeEnded() for one it replaces.
-    void ShowNotice(const QString& text, bool until_shown);
+    // The page's notice, for kNoticeMs: NoticeShown().
+    void ShowNotice(const QString& text);
     void ClearNotice();
     // The page moved or changed size: scaled again if needed (unless not
     // now), drawn again.
@@ -657,11 +649,9 @@ private:
     std::array<Shown, PageLoader::kSlots> shown_;
     Interpolation interpolation_ = Interpolation::Bilinear;
     QTimer interpolation_delay_;  // the interpolation changed: the pages around
-    QTimer loading_delay_;
     QString notice_;
     QTimer notice_timer_;
-    bool notice_until_shown_ = false;  // "Loading…": gone when the page is shown
-    bool opening_folder_ = false;      // a folder gone to, not listed yet
+    bool opening_folder_ = false;  // a folder gone to, not listed yet
     AtLastPage at_last_page_ = AtLastPage::NextFolder;
     std::map<KeyAction, QAction*> actions_;
     QActionGroup* display_modes_ = nullptr;

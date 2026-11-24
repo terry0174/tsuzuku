@@ -476,8 +476,8 @@ private:
     PreviewPanel* preview_ = nullptr;
     ReadingPanel* reading_ = nullptr;
     // Between the preview and the reading modes, the view as it was stays over
-    // the other until its page is shown, as long as a page may take before
-    // "Loading…" shows (M16, 4.2-1): no empty view between the two.
+    // the other until its page is shown, at most kLongestFreezeMs (M16,
+    // 4.2-1): no empty view between the two.
     FrozenView* frozen_view_ = nullptr;
     QToolBar* toolbar_ = nullptr;
     QLineEdit* location_ = nullptr;

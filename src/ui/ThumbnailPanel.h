@@ -167,7 +167,6 @@ protected:
 private:
     void OnLocationChanged();
     void OnItemsReady();
-    void OnLoadingDelayElapsed();
     void ShowList();
     void ShowMessage(const QString& message, const QString& detail = QString());
     void UpdateCellSize();
@@ -198,7 +197,6 @@ private:
     QLabel* message_ = nullptr;
     QLabel* detail_ = nullptr;
     QStackedLayout* pages_ = nullptr;
-    QTimer loading_delay_;
 
     QPointer<ThumbnailService> service_;
     QTimer request_timer_;    // gathers the changes of one pass of the event loop

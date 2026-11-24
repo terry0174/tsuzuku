@@ -53,8 +53,6 @@ constexpr int kWidthSteps[] = {20, 30, 40, 50, 60, 70, 80, 90, 100, 125, 150, 20
 constexpr int kRestMs = 300;
 // The end block: this many lines of its font high.
 constexpr qreal kEndLines = 6;
-// "Loading…" when finding a folder takes this long (as in the preview mode).
-constexpr int kLoadingNoticeDelayMs = 500;
 // The page width's menu, before and after 100% (docs/milestones/
 // M14-reading-mode.md, 圖 4; those wider, M14-01).
 constexpr int kMenuWidthsWider[] = {200, 150};
@@ -91,9 +89,6 @@ ReadingPanel::ReadingPanel(ContentNavigator& navigator, const ImageLoader& loade
     scroll_timer_.setTimerType(Qt::PreciseTimer);
     scroll_timer_.setInterval(kGlideTickMs);
     connect(&scroll_timer_, &QTimer::timeout, this, &ReadingPanel::OnScrollTick);
-    loading_delay_.setSingleShot(true);
-    loading_delay_.setInterval(kLoadingNoticeDelayMs);
-    connect(&loading_delay_, &QTimer::timeout, this, &ReadingPanel::OnLoadingDelayElapsed);
     overlay_ = new DebugOverlay(viewport());
     overlay_->hide();
     measure_ = new PageErrorView(viewport());
@@ -214,8 +209,6 @@ void ReadingPanel::Clear()
         navigator_.CancelFolderSearch();  // not to go there in another mode
         opening_folder_ = false;
     }
-    loading_delay_.stop();
-    EndLoadingNotice();
     next_folder_.reset();
     previous_folder_.reset();
     loader_.Cancel();
@@ -913,8 +906,6 @@ void ReadingPanel::OnItemsReady()
     const bool arrived = opening_folder_ && !navigator_.IsFindingFolder();
     if (arrived) {
         opening_folder_ = false;
-        loading_delay_.stop();
-        EndLoadingNotice();
     }
     // The page at the top of the view, to stay there in the new list.
     const ReadingLayout::Anchor anchor = layout_.GetAnchor(scroll_);
@@ -951,7 +942,7 @@ void ReadingPanel::OnItemsReady()
     if (wanted >= 0) {
         GoToPage(wanted);
         if (arrived) {
-            emit NoticeShown(navigator_.GetLocation().GetName(), false);
+            emit NoticeShown(navigator_.GetLocation().GetName());
         }
         return;
     }
@@ -1033,17 +1024,7 @@ void ReadingPanel::OnFolderNotFound(int step)
         return;  // the preview mode's search
     }
     opening_folder_ = false;
-    loading_delay_.stop();
-    EndLoadingNotice();
-    emit NoticeShown(SiblingNotFoundText(step, navigator_.GetFolderNotFound()), false);
-}
-
-void ReadingPanel::OnLoadingDelayElapsed()
-{
-    if (opening_folder_ && !loading_shown_) {
-        loading_shown_ = true;
-        emit NoticeShown(tr("Loading…"), true);
-    }
+    emit NoticeShown(SiblingNotFoundText(step, navigator_.GetFolderNotFound()));
 }
 
 bool ReadingPanel::GoOnPastEnd(int direction)
@@ -1073,7 +1054,7 @@ bool ReadingPanel::GoOnPastEnd(int direction)
             break;
         case AtLastPage::FirstPage:
             GoToPage(0);
-            emit NoticeShown(tr("Back to the first page"), false);
+            emit NoticeShown(tr("Back to the first page"));
             break;
         case AtLastPage::Stay:
             break;  // the end block says it is the last page
@@ -1089,7 +1070,6 @@ void ReadingPanel::GoToFolder(int step)
     const bool finding = step > 0 ? navigator_.GoToNextSibling() : navigator_.GoToPreviousSibling();
     if (finding) {
         opening_folder_ = true;  // at its first page once listed: OnItemsReady()
-        loading_delay_.start();
     }
 }
 
@@ -1122,7 +1102,7 @@ void ReadingPanel::TellToRest(int direction)
     }
     if (!text.isEmpty()) {
         // Again at each input held back: shown while it goes on.
-        emit NoticeShown(text, false);
+        emit NoticeShown(text);
     }
 }
 
@@ -1191,14 +1171,6 @@ void ReadingPanel::CheckLoading()
     emit LoadingChanged();
     if (!loading) {
         emit PagesShown();
-    }
-}
-
-void ReadingPanel::EndLoadingNotice()
-{
-    if (loading_shown_) {
-        loading_shown_ = false;
-        emit NoticeEnded(tr("Loading…"));
     }
 }
 
