@@ -90,11 +90,6 @@ constexpr int kCursorHideMs = 2000;
 // (M16.5).
 constexpr int kLongestFreezeMs = 500;
 
-// The toolbar icons are never smaller than this, and grow in these steps, in
-// logical pixels.
-constexpr int kSmallestToolBarIcon = 16;
-constexpr int kToolBarIconStep = 8;
-
 // Between the ends of the page slider and the edges of the window.
 constexpr int kPageSliderMargin = 8;
 
@@ -1398,12 +1393,8 @@ void MainWindow::CreateToolBar()
 
 void MainWindow::UpdateToolBarIconSize()
 {
-    // VS Code's 16 pixels with the usual fonts. With a larger font, the largest
-    // step of 8 that fits in a line of it (24, 32...): the icons are drawn on a
-    // grid of 16 with 1-pixel lines, which become blurry at sizes such as 19.
-    const int line = fontMetrics().height();
-    const int size = std::max(kSmallestToolBarIcon, line / kToolBarIconStep * kToolBarIconStep);
-    toolbar_->setIconSize(QSize(size, size));
+    const int side = ToolBarIconSide(font());
+    toolbar_->setIconSize(QSize(side, side));
 }
 
 void MainWindow::CreateStatusBar()

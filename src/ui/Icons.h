@@ -3,7 +3,16 @@
 #include <QIcon>
 #include <QString>
 
+class QFont;
+
 namespace tsuzuku {
+
+// The side, in logical pixels, of the toolbar's icons for the interface's
+// font (M16): VS Code's 16 with the usual fonts; with a larger font, the
+// largest step of 8 that fits in a line of it (24, 32...), as the icons are
+// drawn on a grid of 16 with 1-pixel lines, blurry at sizes such as 19. Also
+// the search bar's close button (M16.6).
+int ToolBarIconSide(const QFont& font);
 
 // An icon of the interface, drawn from resources/icons/<name>.svg
 // (docs/milestones/M3.5-appearance.md, 圖示) in the text colour of the

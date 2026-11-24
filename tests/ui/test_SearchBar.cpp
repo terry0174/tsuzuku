@@ -6,6 +6,7 @@
 
 #include <memory>
 
+#include "ui/Icons.h"
 #include "ui/SearchBar.h"
 
 namespace tsuzuku {
@@ -25,6 +26,7 @@ private slots:
     void returnOrDown_accepted_notTheWindowsShortcuts();
     void escape_closeRequested_notTheWindowsShortcut();
     void closeButton_closeRequested();
+    void closeButton_largerFont_iconAsLargeAsTheToolBars();
     void close_hidesAndClearsWithoutTextChanged();
 
 private:
@@ -133,6 +135,19 @@ void TestSearchBar::closeButton_closeRequested()
     QSignalSpy close_requested(bar_, &SearchBar::CloseRequested);
     QTest::mouseClick(CloseButton(), Qt::LeftButton);
     QCOMPARE(close_requested.count(), 1);
+}
+
+void TestSearchBar::closeButton_largerFont_iconAsLargeAsTheToolBars()
+{
+    // At 32 points the × was the toolbar's 16 pixels (screenshots of M16.6).
+    const int usual = ToolBarIconSide(bar_->font());
+    QCOMPARE(CloseButton()->iconSize(), QSize(usual, usual));
+    QFont large = bar_->font();
+    large.setPixelSize(48);
+    bar_->setFont(large);
+    const int side = ToolBarIconSide(bar_->font());
+    QVERIFY(side > 16);
+    QCOMPARE(CloseButton()->iconSize(), QSize(side, side));
 }
 
 void TestSearchBar::close_hidesAndClearsWithoutTextChanged()

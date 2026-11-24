@@ -43,10 +43,14 @@ signals:
     void CloseRequested();
 
 protected:
+    void changeEvent(QEvent* event) override;
     bool eventFilter(QObject* watched, QEvent* event) override;
     void paintEvent(QPaintEvent* event) override;
 
 private:
+    // The close button's icon as large as the toolbar's for the font.
+    void UpdateIconSize();
+
     QLineEdit* field_ = nullptr;
     QToolButton* close_ = nullptr;
 };

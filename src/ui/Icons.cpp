@@ -4,6 +4,8 @@
 #include <utility>
 
 #include <QFile>
+#include <QFont>
+#include <QFontMetrics>
 #include <QGuiApplication>
 #include <QHash>
 #include <QIconEngine>
@@ -110,6 +112,14 @@ QIcon ThemedIcon(const QString& name)
         return {};
     }
     return QIcon(new ThemedIconEngine(name, file.readAll()));
+}
+
+int ToolBarIconSide(const QFont& font)
+{
+    constexpr int kSmallest = 16;
+    constexpr int kStep = 8;
+    const int line = QFontMetrics(font).height();
+    return std::max(kSmallest, line / kStep * kStep);
 }
 
 }  // namespace tsuzuku

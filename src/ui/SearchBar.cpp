@@ -64,7 +64,22 @@ SearchBar::SearchBar(QWidget* parent) : QWidget(parent)
     layout->setSpacing(kPadding);
     layout->addWidget(field_, 1);
     layout->addWidget(close_);
+    UpdateIconSize();
     hide();
+}
+
+void SearchBar::changeEvent(QEvent* event)
+{
+    if (event->type() == QEvent::FontChange) {
+        UpdateIconSize();
+    }
+    QWidget::changeEvent(event);
+}
+
+void SearchBar::UpdateIconSize()
+{
+    const int side = ToolBarIconSide(font());
+    close_->setIconSize(QSize(side, side));
 }
 
 QString SearchBar::GetText() const
