@@ -887,10 +887,10 @@ void ReadingPanel::wheelEvent(QWheelEvent* event)
     }
 }
 
-void ReadingPanel::paintEvent(QPaintEvent* /*event*/)
+void ReadingPanel::paintEvent(QPaintEvent* event)
 {
     QPainter painter(viewport());
-    painter.fillRect(viewport()->rect(), palette().color(QPalette::Base));
+    painter.fillRect(event->rect(), palette().color(QPalette::Base));
     if (scroll_ != last_painted_scroll_) {
         // Drawn having moved: a frame of the scrolling, for the debug overlay
         // while it is shown (code review: not kept without end meanwhile).
@@ -901,9 +901,15 @@ void ReadingPanel::paintEvent(QPaintEvent* /*event*/)
         }
     }
     painter.translate(GetViewRect().topLeft());
+    // The pages in what is drawn again only: a frame of an animation is its
+    // page's rectangle (code review: every page in view was drawn).
+    const QRectF exposed = QRectF(event->rect()).translated(-GetViewRect().topLeft());
     const auto [first, last] = layout_.GetPagesBetween(scroll_, scroll_ + GetViewHeight());
     for (int page = first; first >= 0 && page <= last; ++page) {
-        DrawPage(painter, page, GetPageRect(page));
+        const QRectF rect = GetPageRect(page);
+        if (rect.intersects(exposed)) {
+            DrawPage(painter, page, rect);
+        }
     }
     DrawEnd(painter);
 }
@@ -2125,16 +2131,14 @@ void ReadingPanel::DrawPage(QPainter& painter, int index, const QRectF& rect) co
     }
     const qreal ratio = GetRatio();
     if (!page.scaled.isNull()) {
-        QImage scaled = page.scaled;
-        scaled.setDevicePixelRatio(ratio);
         if (page.scaled_size ==
             QSize(qRound(rect.width() * ratio), qRound(rect.height() * ratio))) {
-            painter.drawImage(rect.topLeft(), scaled);  // 1:1
+            DrawUnscaled(painter, rect.topLeft(), page.scaled);  // 1:1
         } else {
             // Scaled for another width: stretched until it arrives again.
             painter.save();
             painter.setRenderHint(QPainter::SmoothPixmapTransform);
-            painter.drawImage(rect, scaled);
+            painter.drawImage(rect, page.scaled);
             painter.restore();
         }
         return;
@@ -2150,10 +2154,8 @@ void ReadingPanel::DrawFrame(QPainter& painter, const PreparedFrame& frame,
                              const QRectF& rect) const
 {
     const qreal ratio = GetRatio();
-    QImage image = frame.image;
-    image.setDevicePixelRatio(ratio);
     if (frame.image.size() == QSize(qRound(rect.width() * ratio), qRound(rect.height() * ratio))) {
-        painter.drawImage(rect.topLeft(), image);  // made for it: 1:1
+        DrawUnscaled(painter, rect.topLeft(), frame.image);  // made for it: 1:1
         return;
     }
     // As decoded, or made for another width until the next frame: smoothly,
@@ -2161,8 +2163,16 @@ void ReadingPanel::DrawFrame(QPainter& painter, const PreparedFrame& frame,
     painter.save();
     painter.setRenderHint(QPainter::SmoothPixmapTransform,
                           GetInterpolation() != Interpolation::NearestNeighbor);
-    painter.drawImage(rect, image);
+    painter.drawImage(rect, frame.image);
     painter.restore();
+}
+
+void ReadingPanel::DrawUnscaled(QPainter& painter, const QPointF& at, const QImage& image) const
+{
+    // As with the image's device pixel ratio set to the view's, without the
+    // copy of the whole image that setting it makes when it differs (code
+    // review: at 125 % and 150 %, on every paint).
+    painter.drawImage(QRectF(at, QSizeF(image.size()) / GetRatio()), image);
 }
 
 void ReadingPanel::DrawImage(QPainter& painter, int index, const QImage& image,
@@ -2193,9 +2203,7 @@ void ReadingPanel::DrawImage(QPainter& painter, int index, const QImage& image,
                            part.height() / ratio);
         const auto scaled = bands->images.constFind(band);
         if (scaled != bands->images.cend()) {
-            QImage drawn = *scaled;
-            drawn.setDevicePixelRatio(ratio);
-            painter.drawImage(place.topLeft(), drawn);
+            DrawUnscaled(painter, place.topLeft(), *scaled);
         } else {
             DrawPart(painter, image, rect, place.intersected(shown));
         }

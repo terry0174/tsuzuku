@@ -441,6 +441,8 @@ private:
     // The animation's frame for the page in rect: 1:1 when made for it, else
     // stretched as the page would be.
     void DrawFrame(QPainter& painter, const PreparedFrame& frame, const QRectF& rect) const;
+    // image at at, each of its pixels a device pixel (made for the view).
+    void DrawUnscaled(QPainter& painter, const QPointF& at, const QImage& image) const;
     // The page whose animation plays now (GetAnimation()); -1 for none.
     int ChooseAnimationPage() const;
     // Opens the animation of the page chosen, closing the one open, or keeps
