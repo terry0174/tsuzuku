@@ -388,6 +388,18 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
             [this](const QString& text) { ShowToast(text); });
     connect(preview_, &PreviewPanel::PageChanged, this, &MainWindow::UpdateLocationField);
     connect(preview_, &PreviewPanel::AnimationChanged, this, &MainWindow::UpdateAnimationStatus);
+    connect(reading_, &ReadingPanel::AnimationChanged, this, &MainWindow::UpdateAnimationStatus);
+    // Its autoplay, loop or speed chosen in the reading mode: the one setting
+    // of both modes (M16.5).
+    connect(reading_, &ReadingPanel::AnimationSettingsChanged, this, [this] {
+        settings_.SetPreviewAnimationAutoplay(reading_->GetAnimationAutoplay());
+        settings_.SetPreviewAnimationLoop(reading_->GetAnimationLoop());
+        settings_.SetPreviewAnimationSpeed(reading_->GetAnimationSpeed());
+        preview_->SetAnimationAutoplay(reading_->GetAnimationAutoplay());
+        preview_->SetAnimationLoop(reading_->GetAnimationLoop());
+        preview_->SetAnimationSpeed(reading_->GetAnimationSpeed());
+        ScheduleSave();
+    });
     // An animation waiting for its frames (M12, 緩衝): the window's indicator.
     connect(preview_, &PreviewPanel::AnimationWaitingChanged, this,
             &MainWindow::UpdateAnimationWait);
@@ -1128,6 +1140,27 @@ void MainWindow::CreateMenus()
     page_width_menu_->addAction(reading_->GetAction(KeyAction::ZoomOut));
     page_width_menu_->addAction(reading_->GetAction(KeyAction::InputZoom));
     reading_only_ << page_width_menu_->menuAction();
+    // The animation playing (docs/milestones/M16.5-loading-and-reading-animation.md,
+    // 閱讀模式的動畫): the reading mode's actions, the speeds shared with the
+    // preview mode.
+    QMenu* reading_animation_menu = view_menu->addMenu(tr("&Animation"));
+    reading_animation_menu->setObjectName(QStringLiteral("menuReadingAnimation"));
+    for (const KeyAction action :
+         {KeyAction::ToggleAnimation, KeyAction::NextFrame, KeyAction::PreviousFrame}) {
+        reading_animation_menu->addAction(reading_->GetAction(action));
+    }
+    reading_animation_menu->addSeparator();
+    for (const KeyAction action : {KeyAction::SpeedUpAnimation, KeyAction::SlowDownAnimation,
+                                   KeyAction::ResetAnimationSpeed}) {
+        reading_animation_menu->addAction(reading_->GetAction(action));
+    }
+    QMenu* reading_speed_menu = reading_animation_menu->addMenu(tr("Playback &Speed"));
+    reading_speed_menu->setObjectName(QStringLiteral("menuReadingAnimationSpeed"));
+    reading_speed_menu->addActions(preview_->GetAnimationSpeedActions());
+    reading_animation_menu->addSeparator();
+    reading_animation_menu->addAction(reading_->GetAction(KeyAction::ToggleAnimationAutoplay));
+    reading_animation_menu->addAction(reading_->GetAction(KeyAction::ToggleAnimationLoop));
+    reading_only_ << reading_animation_menu->menuAction();
     // docs/milestones/M11-interpolation.md, 圖 1; shared with the reading mode
     // (M14).
     QMenu* interpolation_menu = view_menu->addMenu(tr("Interpo&lation"));
@@ -1279,6 +1312,7 @@ void MainWindow::CreateToolBar()
     animation_loop_action_ = button_for("animationLoopButton", preview_->GetAnimationLoopAction());
     animation_button_action_ =
         button_for("animationButton", preview_->GetAction(KeyAction::ToggleAnimation));
+    animation_button_ = toolbar_->findChild<QToolButton*>(QStringLiteral("animationButton"));
     animation_speed_button_ = new QToolButton(toolbar_);
     animation_speed_button_->setObjectName(QStringLiteral("animationSpeedButton"));
     animation_speed_button_->setToolButtonStyle(Qt::ToolButtonTextOnly);
@@ -1600,8 +1634,22 @@ QString MainWindow::GetPageWidthText() const
 
 void MainWindow::UpdateAnimationStatus()
 {
-    const QList<const AnimationPlayer*> players = preview_->GetAnimations();
-    const bool shown = IsPreviewMode() && !players.isEmpty();
+    // The animations of the mode shown; in the reading mode the one playing
+    // (M16.5), its play button the reading mode's action.
+    const bool reading = IsReadingMode();
+    QList<const AnimationPlayer*> players;
+    if (IsPreviewMode()) {
+        players = preview_->GetAnimations();
+    } else if (reading && reading_->IsAnimated()) {
+        players << &reading_->GetAnimation();
+    }
+    QAction* play = reading ? reading_->GetAction(KeyAction::ToggleAnimation)
+                            : preview_->GetAction(KeyAction::ToggleAnimation);
+    if (QAction* before = animation_button_->defaultAction(); before != play) {
+        animation_button_->removeAction(before);
+        animation_button_->setDefaultAction(play);
+    }
+    const bool shown = !players.isEmpty();
     animation_separator_->setVisible(shown);
     for (QAction* action : {animation_autoplay_action_, animation_loop_action_,
                             animation_button_action_, animation_speed_action_}) {
@@ -1612,11 +1660,11 @@ void MainWindow::UpdateAnimationStatus()
     if (!shown) {
         return;
     }
-    animation_speed_button_->setText(AnimationSpeedText(preview_->GetAnimationSpeed()));
+    const double speed = reading ? reading_->GetAnimationSpeed() : preview_->GetAnimationSpeed();
+    animation_speed_button_->setText(AnimationSpeedText(speed));
     // "3 / 24", with the speed when it is not 1x: "3 / 24 (1.5x)"; the double
     // page's two in the order of the pages, "3 / 24  10 / 30" (docs/
     // milestones/M13-double-page.md, 雙頁時的動畫).
-    const double speed = preview_->GetAnimationSpeed();
     const bool normal_speed = qFuzzyCompare(speed, 1.0);
     const auto text = [&players, speed, normal_speed](bool widest) {
         QList<int> numbers;  // each frame shown and the frames
@@ -1653,8 +1701,13 @@ void MainWindow::UpdatePreviewFrame()
     // Of the page the file operations are on: in the double page the first
     // one, or the one a context menu is over.
     const std::optional<VfsNode>& page = file_actions_->GetPreviewPage();
-    file_actions_->SetPreviewFrame(
-        IsPreviewMode() && page ? preview_->GetAnimationFrameOf(page->path) : 0);
+    int frame = 0;
+    if (page && IsPreviewMode()) {
+        frame = preview_->GetAnimationFrameOf(page->path);
+    } else if (page && IsReadingMode()) {
+        frame = reading_->GetAnimationFrameOf(page->path);  // M16.5
+    }
+    file_actions_->SetPreviewFrame(frame);
 }
 
 void MainWindow::ShowPageNumber(int index)

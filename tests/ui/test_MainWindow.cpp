@@ -194,6 +194,8 @@ private slots:
     void loadingIndicator_folderListed_waitsUntilItIsListed();
     void loadingIndicator_pagesOfEachMode_waitUntilShown();
     void loadingIndicator_fileOperation_waitsWhileItRuns();
+    void readingMode_animation_toolBarStatusBarAndMenuOfItsOwn();
+    void readingMode_animationSpeedOrAutoplay_sharedWithThePreviewMode();
     void goMenu_eachMode_hasItsFolderItems();
     void previewMode_nextFolderCannotBeOpened_showsWhyInTheThumbnails();
     void previewMode_leavingAPageInAnArchive_selectsIt();
@@ -2014,6 +2016,63 @@ void TestMainWindow::loadingIndicator_fileOperation_waitsWhileItRuns()
     QVERIFY(indicator.IsWaiting(LoadingIndicator::Wait::FileOperation));
     emit actions->BusyChanged(false);
     QVERIFY(!indicator.IsWaiting());
+}
+
+void TestMainWindow::readingMode_animation_toolBarStatusBarAndMenuOfItsOwn()
+{
+    // docs/milestones/M16.5-loading-and-reading-animation.md, 閱讀模式的動畫
+    // (圖 2): the preview mode's controls, on the animation playing; the
+    // reading mode's own menu.
+    const QString album = Data(QStringLiteral("動畫"));
+    CreateAnimation(album);
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterReadingIn(window, album, 0);
+    ReadingPanel* reading = Reading(window);
+    QTRY_VERIFY(reading->IsAnimated());
+    auto* play = window.findChild<QToolButton*>(QStringLiteral("animationButton"));
+    QVERIFY(play);
+    QTRY_VERIFY(play->isVisible());
+    QCOMPARE(play->defaultAction(), reading->GetAction(KeyAction::ToggleAnimation));
+    auto* frame = window.findChild<QLabel*>(QStringLiteral("animationFrameLabel"));
+    QVERIFY(frame->isVisible());
+    QVERIFY2(frame->text().endsWith(QStringLiteral(" / 5")), qPrintable(frame->text()));
+    // Its menu, not the preview mode's.
+    auto* menu = window.findChild<QMenu*>(QStringLiteral("menuReadingAnimation"));
+    QVERIFY(menu);
+    QVERIFY(menu->menuAction()->isVisible());
+    QVERIFY(!window.findChild<QMenu*>(QStringLiteral("menuAnimation"))->menuAction()->isVisible());
+    QVERIFY(menu->actions().contains(reading->GetAction(KeyAction::ToggleAnimation)));
+    // The button plays and pauses the reading mode's.
+    QTRY_VERIFY(reading->GetAnimation().IsPlaying());
+    play->click();
+    QVERIFY(!reading->GetAnimation().IsPlaying());
+    // Back in the preview mode: its own again.
+    QTest::keyClick(reading, Qt::Key_2);
+    QVERIFY(window.IsPreviewMode());
+    QCOMPARE(play->defaultAction(), Preview(window)->GetAction(KeyAction::ToggleAnimation));
+}
+
+void TestMainWindow::readingMode_animationSpeedOrAutoplay_sharedWithThePreviewMode()
+{
+    // One setting for both modes (動畫 tab): chosen in the reading mode, saved
+    // and the preview mode's too; and the other way round.
+    const QString album = Data(QStringLiteral("動畫"));
+    CreateAnimation(album);
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterReadingIn(window, album, 0);
+    ReadingPanel* reading = Reading(window);
+    reading->GetAction(KeyAction::SpeedUpAnimation)->trigger();
+    QCOMPARE(settings_->GetPreviewAnimationSpeed(), 1.25);
+    QCOMPARE(Preview(window)->GetAnimationSpeed(), 1.25);
+    reading->GetAction(KeyAction::ToggleAnimationAutoplay)->trigger();
+    QVERIFY(!settings_->GetPreviewAnimationAutoplay());
+    QVERIFY(!Preview(window)->GetAnimationAutoplay());
+    QVERIFY(!Preview(window)->GetAnimationAutoplayAction()->isChecked());  // its button
+    Preview(window)->GetAnimationLoopAction()->trigger();                  // the toolbar's button
+    QVERIFY(!settings_->GetPreviewAnimationLoop());
+    QVERIFY(!reading->GetAnimationLoop());
 }
 
 void TestMainWindow::thumbnailMode_noFolderOpen_folderItemsAreDisabled()
@@ -6170,9 +6229,11 @@ void TestMainWindow::readingMode_menus_showItsItemsOnly()
     QCOMPARE(
         ShownItems(Menu(window, "menuView")),
         (QStringList{"action_global_toggle_thumbnail_mode", "action_global_toggle_preview_mode",
-                     "action_global_toggle_reading_mode", "menuPageWidth", "menuInterpolation",
-                     "action_reading_mode_toggle_control_bars", "action_global_toggle_fullscreen",
-                     "menuSort", "action_global_show_error_list", "action_global_refresh"}));
+                     "action_global_toggle_reading_mode", "menuPageWidth",
+                     "menuReadingAnimation",  // M16.5
+                     "menuInterpolation", "action_reading_mode_toggle_control_bars",
+                     "action_global_toggle_fullscreen", "menuSort", "action_global_show_error_list",
+                     "action_global_refresh"}));
     QCOMPARE(ShownItems(Menu(window, "menuPageWidth")),  // wider ones first (M14-01)
              (QStringList{"action_reading_mode_zoom_original", "actionPageWidth200",
                           "actionPageWidth150", "action_reading_mode_zoom_fit", "actionPageWidth90",

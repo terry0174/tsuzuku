@@ -489,6 +489,7 @@ private:
     QPoint location_pressed_at_;
     QAction* animation_separator_ = nullptr;
     QAction* animation_button_action_ = nullptr;  // the toolbar's, shown on animations
+    QToolButton* animation_button_ = nullptr;     // its button: the mode's action
     // Its autoplay, loop and speed (M13-03), shown with it.
     QAction* animation_autoplay_action_ = nullptr;
     QAction* animation_loop_action_ = nullptr;
