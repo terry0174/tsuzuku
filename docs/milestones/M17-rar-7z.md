@@ -163,6 +163,10 @@
 
 負責人（2026-11-25）：5–7 照建議。
 
+實作開始時發現（2026-11-25）：libarchive 不能讀 RAR 4 以前的 solid 壓縮檔（RAR5 的 solid 可以）：從第二個檔案起回報「RAR solid archive support unavailable」。另外更正待確認問題 2 的說明：RAR 的解密沒有「開放原始碼」的程式庫，但 RARLAB 公開了可以免費使用的 UnRAR 原始碼（授權允許在其他軟體中解壓縮 RAR，不能用來做 RAR 的壓縮程式，不是開放原始碼的授權）。
+
+8. **RAR 4 以前的 solid 壓縮檔**：A. 說明不支援（**建議**：不增加相依套件；WinRAR 預設不建立 solid 壓縮檔，RAR5 的 solid 可以讀）；B. 加入 UnRAR 程式庫讀取 RAR（solid 的 RAR4 也能讀；它也能解密，但依不支援密碼的決定不做）
+
 ## 實作時的決定
 
 ## 驗收說明
