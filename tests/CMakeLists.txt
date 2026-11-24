@@ -102,6 +102,10 @@ tsuzuku_add_test(test_SingleInstance
     SOURCES core/test_SingleInstance.cpp
     LIBRARIES tsuzuku_core Qt6::Network
 )
+tsuzuku_add_test(test_NameFilter
+    SOURCES core/test_NameFilter.cpp
+    LIBRARIES tsuzuku_core
+)
 tsuzuku_add_test(test_SettingSteps
     SOURCES core/test_SettingSteps.cpp
     LIBRARIES tsuzuku_core
