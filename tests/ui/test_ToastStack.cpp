@@ -27,7 +27,7 @@ private slots:
     void show_sameTextAnotherLifetime_keepsTheLonger();
     void show_longText_wrapsWithinTheAnchor();
     void show_textsOfAnyLength_shareOneWidth();
-    void paint_shortText_leftEdgeThickerInTheAccentColour();
+    void paint_shortText_leftEdgeThickerInTheBorderColour();
     void show_timed_goesAwayAfterItsTime();
     void show_untilRemoved_staysUntilRemoved();
     void clearHints_dropsTheTimedOnes();
@@ -176,11 +176,12 @@ void TestToastStack::show_textsOfAnyLength_shareOneWidth()
     QVERIFY(anchor_->geometry().contains(toasts[1]->geometry()));
 }
 
-void TestToastStack::paint_shortText_leftEdgeThickerInTheAccentColour()
+void TestToastStack::paint_shortText_leftEdgeThickerInTheBorderColour()
 {
     // M16 (the owner): in the one width, a short text leaves the right of a
-    // hint empty. Its left edge, thicker in the theme's accent colour, says
-    // the text reads from there; the other edges as before.
+    // hint empty. Its left edge, thicker, says the text reads from there; in
+    // the colour of the other edges (M16-03: the theme's accent before), which
+    // are as before.
     ToastStack stack(anchor_);
     stack.Show(QStringLiteral("Vol 2"));
     QWidget* toast = stack.GetToasts().first();
@@ -193,10 +194,13 @@ void TestToastStack::paint_shortText_leftEdgeThickerInTheAccentColour()
     };
     const ThemeColors& colours = CurrentTheme();
     for (const int x : {1, 2, 3}) {
-        QVERIFY2(near(image.pixelColor(x, middle), colours.accent), qPrintable(QString::number(x)));
+        QVERIFY2(near(image.pixelColor(x, middle), colours.tooltip_border),
+                 qPrintable(QString::number(x)));
     }
-    QVERIFY(near(image.pixelColor(image.width() - 4, middle), colours.tooltip_background));
-    QVERIFY(!near(image.pixelColor(image.width() - 1, middle), colours.accent));
+    QVERIFY(near(image.pixelColor(image.width() - 1, middle), colours.tooltip_border));
+    for (const int x : {image.width() - 3, image.width() - 4}) {  // thin there
+        QVERIFY(near(image.pixelColor(x, middle), colours.tooltip_background));
+    }
 }
 
 void TestToastStack::show_timed_goesAwayAfterItsTime()
