@@ -111,6 +111,8 @@ ThumbnailPanel::ThumbnailPanel(ContentNavigator& navigator, int thumbnail_size, 
     message_->setObjectName(QStringLiteral("messageLabel"));
     message_->setAlignment(Qt::AlignCenter);
     message_->setWordWrap(true);
+    // The text searched for is said as typed, also <b> (M16.6 code review).
+    message_->setTextFormat(Qt::PlainText);
     detail_ = new QLabel(message_page_);
     detail_->setObjectName(QStringLiteral("detailLabel"));
     detail_->setAlignment(Qt::AlignCenter);

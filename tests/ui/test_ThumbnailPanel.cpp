@@ -127,6 +127,7 @@ private slots:
     void setFilterText_fromOutside_showsTheBarWithTheText();
     void refreshThumbnails_whileSearching_forgetsTheHiddenItemsToo();
     void itemsReady_searchTypedWhileANewLocationIsListed_keepsTheSearch();
+    void setFilterText_textLikeHtml_saidAsTyped();
 
 private:
     // Gives the panel thumbnails (the earlier tests show system icons only).
@@ -1499,6 +1500,16 @@ void TestThumbnailPanel::itemsReady_searchTypedWhileANewLocationIsListed_keepsTh
     QVERIFY(panel_->IsFiltered());
     QCOMPARE(Names(Model()->GetNodes()), QStringList{QStringLiteral("many")});
     QCOMPARE(panel_->GetCurrentNode()->name, QStringLiteral("many"));
+}
+
+void TestThumbnailPanel::setFilterText_textLikeHtml_saidAsTyped()
+{
+    // In the message, the text typed as it is, not as HTML (M16.6 code review).
+    NavigateAndWait(work_);
+    panel_->SetFilterText(QStringLiteral("<b>x"));
+    QVERIFY(!IsShowingList());
+    QCOMPARE(Message()->textFormat(), Qt::PlainText);
+    QCOMPARE(Message()->text(), QStringLiteral("No names contain \"<b>x\""));
 }
 
 }  // namespace tsuzuku
