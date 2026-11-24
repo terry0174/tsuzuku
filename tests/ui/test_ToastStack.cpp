@@ -30,6 +30,7 @@ private slots:
     void show_sameTextAnotherLifetime_keepsTheLonger();
     void show_longText_wrapsWithinTheAnchor();
     void show_textsOfAnyLength_shareOneWidth();
+    void show_roomOnTheLeftKept_toastsRightOfIt();
     void paint_shortText_leftEdgeThickerInTheBorderColour();
     void paint_eachFontSize_thickLeftEdgeAndTheTextClearOfIt();
     void show_timed_goesAwayAfterItsTime();
@@ -178,6 +179,20 @@ void TestToastStack::show_textsOfAnyLength_shareOneWidth()
     QCOMPARE(toasts[0]->geometry().left(), toasts[1]->geometry().left());
     QVERIFY(toasts[0]->height() < toasts[1]->height());
     QVERIFY(anchor_->geometry().contains(toasts[1]->geometry()));
+}
+
+void TestToastStack::show_roomOnTheLeftKept_toastsRightOfIt()
+{
+    // The loading indicator's corner (docs/milestones/
+    // M16.5-loading-and-reading-animation.md): in narrow content, the toasts
+    // stay right of it instead of covering it (code review).
+    anchor_->setGeometry(0, 0, 300, 360);
+    ToastStack stack(anchor_);
+    stack.SetLeftRoom(52);
+    stack.Show(QStringLiteral("Copied \"%1\"").arg(QString(150, u'a')));
+    QWidget* toast = stack.GetToasts().first();
+    QVERIFY2(toast->geometry().left() >= 12 + 52, qPrintable(QString::number(toast->x())));
+    QVERIFY(anchor_->geometry().contains(toast->geometry()));
 }
 
 void TestToastStack::paint_shortText_leftEdgeThickerInTheBorderColour()

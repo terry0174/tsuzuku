@@ -54,6 +54,9 @@ public:
     int GetRemainingMs(const QString& text) const;
     // How long a timed one stays: kTimedMs, shorter in the tests.
     void SetTimedMs(int ms) { timed_ms_ = ms; }
+    // Room kept on the left of the content, beside the toasts: the loading
+    // indicator's corner (docs/milestones/M16.5-loading-and-reading-animation.md).
+    void SetLeftRoom(int pixels);
 
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
@@ -67,6 +70,7 @@ private:
     QPointer<QWidget> anchor_;
     QList<Toast*> toasts_;  // the oldest first
     int timed_ms_ = kTimedMs;
+    int left_room_ = 0;
 };
 
 }  // namespace tsuzuku

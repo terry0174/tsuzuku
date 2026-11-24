@@ -11,8 +11,6 @@ namespace tsuzuku {
 
 namespace {
 
-constexpr int kSize = 40;     // logical pixels, square
-constexpr int kMargin = 12;   // from the edges of the content, as the toasts
 constexpr qreal kRadius = 6;  // of the corners, as the toasts
 constexpr int kArcInset = 11;
 constexpr int kStepMs = 50;

@@ -28,6 +28,10 @@ public:
     // How long a wait goes on before the indicator shows: a quick one does
     // not flash it. As AnimationPlayer::kIndicatorDelayMs.
     static constexpr int kDelayMs = 200;
+    // Its size, square, and its distance from the content's edges (as the
+    // toasts'), in logical pixels: the toasts keep that corner (ToastStack).
+    static constexpr int kSize = 40;
+    static constexpr int kMargin = 12;
 
     // Over content's bottom left, a child of its parent (as ToastStack).
     explicit LoadingIndicator(QWidget* content);

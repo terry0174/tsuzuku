@@ -194,6 +194,7 @@ private slots:
     void loadingIndicator_folderListed_waitsUntilItIsListed();
     void loadingIndicator_pagesOfEachMode_waitUntilShown();
     void loadingIndicator_fileOperation_waitsWhileItRuns();
+    void loadingIndicator_narrowWindow_toastsRightOfIt();
     void readingMode_animation_toolBarStatusBarAndMenuOfItsOwn();
     void readingMode_animationSpeedOrAutoplay_sharedWithThePreviewMode();
     void readingMode_animationPausedAndScrolledBack_copiesTheFrameShown();
@@ -2020,6 +2021,23 @@ void TestMainWindow::loadingIndicator_fileOperation_waitsWhileItRuns()
     QVERIFY(indicator.IsWaiting(LoadingIndicator::Wait::FileOperation));
     emit actions->BusyChanged(false);
     QVERIFY(!indicator.IsWaiting());
+}
+
+void TestMainWindow::loadingIndicator_narrowWindow_toastsRightOfIt()
+{
+    // Narrow: the toasts as wide as the content would cover the indicator,
+    // or be covered (code review). They keep its corner.
+    MainWindow window(*settings_, paths_);
+    window.resize(400, 400);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    FileActions* actions = &window.GetFileActions();
+    emit actions->ProgressMessage(QStringLiteral("Copying \"%1\"…").arg(QString(120, u'a')));
+    LoadingIndicator& indicator = window.GetLoadingIndicator();
+    indicator.SetWaiting(LoadingIndicator::Wait::Animation, true);  // shown at once
+    const QWidget* toast = window.findChild<ToastStack*>()->GetToasts().first();
+    QVERIFY2(toast->geometry().left() > indicator.geometry().right(),
+             qPrintable(QStringLiteral("%1 %2").arg(toast->x()).arg(indicator.geometry().right())));
 }
 
 void TestMainWindow::readingMode_animation_toolBarStatusBarAndMenuOfItsOwn()

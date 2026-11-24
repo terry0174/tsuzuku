@@ -263,6 +263,9 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     setCentralWidget(central);
     toasts_ = new ToastStack(views_, this);
     loading_ = new LoadingIndicator(views_);
+    // In narrow content the toasts keep its corner: neither covers the other
+    // (code review).
+    toasts_->SetLeftRoom(LoadingIndicator::kSize + LoadingIndicator::kMargin);
     // What the user waits for (docs/milestones/
     // M16.5-loading-and-reading-animation.md, 載入提示): a folder listed or
     // found, the pages of the mode shown.

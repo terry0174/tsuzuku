@@ -231,6 +231,12 @@ void ToastStack::Show(const QString& text, Lifetime lifetime)
     toast->Start(lifetime, timed_ms_);
 }
 
+void ToastStack::SetLeftRoom(int pixels)
+{
+    left_room_ = pixels;
+    Layout();
+}
+
 void ToastStack::Remove(const QString& text)
 {
     if (Toast* toast = Find(text)) {
@@ -319,7 +325,7 @@ void ToastStack::Layout()
     int bottom = area.y() + area.height() - kMargin;
     for (auto it = toasts_.crbegin(); it != toasts_.crend(); ++it) {
         Toast* toast = *it;
-        toast->Fit(area.width() - 2 * kMargin);
+        toast->Fit(area.width() - 2 * kMargin - left_room_);
         toast->move(right - toast->width(), bottom - toast->height());
         bottom -= toast->height() + kSpacing;
     }
