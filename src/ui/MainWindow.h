@@ -487,6 +487,9 @@ private:
     // button is let go.
     bool location_clicked_into_ = false;
     QPoint location_pressed_at_;
+    // The thumbnail view's search field (M16.6): its keys edit the text, as
+    // the location field's.
+    QLineEdit* search_field_ = nullptr;
     QAction* animation_separator_ = nullptr;
     QAction* animation_button_action_ = nullptr;        // the toolbar's, shown on animations
     QToolButton* animation_button_ = nullptr;           // its button: the mode's action

@@ -8,6 +8,7 @@
 #include <QSignalSpy>
 #include <QStackedLayout>
 #include <QTest>
+#include <QToolButton>
 #include <QWheelEvent>
 
 #include <memory>
@@ -20,6 +21,7 @@
 #include "image/ImageLoader.h"
 #include "image/ThumbnailService.h"
 #include "ui/Appearance.h"
+#include "ui/SearchBar.h"
 #include "ui/Theme.h"
 #include "ui/ThumbnailDelegate.h"
 #include "ui/ThumbnailModel.h"
@@ -112,6 +114,17 @@ private slots:
     void locationChanged_filtered_clearsTheSearch();
     void selectItems_hiddenBySearch_clearsTheSearchAndSelectsThem();
     void selectItems_shownBySearch_keepsTheSearch();
+    void searchAction_ctrlF_opensTheBarAtTheTopRight();
+    void searchBar_typed_filtersTheItems();
+    void searchBar_enterOrDown_firstItemFoundGetsTheKeys();
+    void searchBar_enterWithNothingFound_keysStayInTheBar();
+    void searchBar_escapeOrCloseButton_closesItAndShowsEveryItem();
+    void searchBar_openedAgain_hasItsTextSelected();
+    void searchBar_locationChanged_closesIt();
+    void searchBar_itemToSelectHidden_closesIt();
+    void searchBar_nothingFound_staysOverTheMessage();
+    void searchBar_narrowView_fitsInIt();
+    void setFilterText_fromOutside_showsTheBarWithTheText();
 
 private:
     // Gives the panel thumbnails (the earlier tests show system icons only).
@@ -161,6 +174,21 @@ private:
     QLabel* Message() const { return panel_->findChild<QLabel*>(QStringLiteral("messageLabel")); }
     QLabel* Detail() const { return panel_->findChild<QLabel*>(QStringLiteral("detailLabel")); }
     bool IsShowingList() const { return List()->isVisible(); }
+    SearchBar* Bar() const { return panel_->findChild<SearchBar*>(); }
+    QLineEdit* SearchField() const { return panel_->GetSearchField(); }
+    // The list's viewport in the panel.
+    QRect ViewportArea() const
+    {
+        const QWidget* viewport = List()->viewport();
+        return QRect(viewport->mapTo(panel_.get(), QPoint(0, 0)), viewport->size());
+    }
+    // The keys to the panel, as in the window running.
+    void ActivatePanel()
+    {
+        panel_->activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(panel_.get()));
+        List()->setFocus();
+    }
 
     const QString root_ = QStringLiteral("D:/");
     const QString work_ = QStringLiteral("D:/作品A");
@@ -1264,6 +1292,176 @@ void TestThumbnailPanel::selectItems_shownBySearch_keepsTheSearch()
     QVERIFY(panel_->IsFiltered());
     QCOMPARE(Model()->rowCount(), 2);
     QCOMPARE(Names(panel_->GetSelectedNodes()), QStringList{QStringLiteral("第2卷.zip")});
+}
+
+void TestThumbnailPanel::searchAction_ctrlF_opensTheBarAtTheTopRight()
+{
+    // docs/milestones/M16.6-thumbnail-search.md, 圖 1: hidden until Ctrl+F,
+    // then over the thumbnails at their top right, left of the scroll bar,
+    // 12 pixels in (as the toasts).
+    NavigateAndWait(many_);
+    ActivatePanel();
+    QTRY_VERIFY(List()->verticalScrollBar()->isVisible());  // laid out
+    QVERIFY(!panel_->IsSearchOpen());
+    QVERIFY(!Bar()->isVisible());
+    QTest::keyClick(List(), Qt::Key_F, Qt::ControlModifier);
+    QVERIFY(panel_->IsSearchOpen());
+    QVERIFY(Bar()->isVisible());
+    QTRY_VERIFY(SearchField()->hasFocus());
+    const QRect area = ViewportArea();
+    QCOMPARE(Bar()->geometry().top(), area.top() + 12);
+    QCOMPARE(Bar()->geometry().right(), area.right() - 12);
+    QVERIFY(Bar()->geometry().right() <
+            List()->verticalScrollBar()->mapTo(panel_.get(), QPoint(0, 0)).x());
+    QCOMPARE(Bar()->width(), Bar()->GetPreferredWidth());
+}
+
+void TestThumbnailPanel::searchBar_typed_filtersTheItems()
+{
+    NavigateAndWait(many_);
+    panel_->OpenSearch();
+    QSignalSpy changed(panel_.get(), &ThumbnailPanel::FilterChanged);
+    QTest::keyClicks(SearchField(), QStringLiteral("25"));
+    QCOMPARE(changed.count(), 2);  // at each key
+    QCOMPARE(panel_->GetFilterText(), QStringLiteral("25"));
+    QCOMPARE(Model()->rowCount(), 13);
+}
+
+void TestThumbnailPanel::searchBar_enterOrDown_firstItemFoundGetsTheKeys()
+{
+    // docs/milestones/M16.6-thumbnail-search.md, 搜尋列中的按鍵: Enter opens
+    // nothing from the bar; the next one opens the item.
+    NavigateAndWait(many_, VfsPath{many_ + QStringLiteral("/300.jpg"), QString()});
+    ActivatePanel();
+    QSignalSpy activated(panel_.get(), &ThumbnailPanel::ItemActivated);
+    panel_->OpenSearch();
+    QTest::keyClicks(SearchField(), QStringLiteral("25"));
+    QTest::keyClick(SearchField(), Qt::Key_Return);
+    QTRY_VERIFY(List()->hasFocus());
+    QCOMPARE(panel_->GetCurrentNode()->name, QStringLiteral("025.jpg"));
+    QCOMPARE(Names(panel_->GetSelectedNodes()), QStringList{QStringLiteral("025.jpg")});
+    QVERIFY(panel_->IsSearchOpen());  // the bar stays, and the search
+    QVERIFY(panel_->IsFiltered());
+    QCOMPARE(activated.count(), 0);
+    // Down the same, from another item.
+    List()->setCurrentIndex(Model()->index(3));
+    panel_->OpenSearch();
+    QTRY_VERIFY(SearchField()->hasFocus());
+    QTest::keyClick(SearchField(), Qt::Key_Down);
+    QTRY_VERIFY(List()->hasFocus());
+    QCOMPARE(List()->currentIndex().row(), 0);
+    QCOMPARE(activated.count(), 0);
+}
+
+void TestThumbnailPanel::searchBar_enterWithNothingFound_keysStayInTheBar()
+{
+    NavigateAndWait(many_);
+    ActivatePanel();
+    panel_->OpenSearch();
+    QTest::keyClicks(SearchField(), QStringLiteral("xyz"));
+    QTest::keyClick(SearchField(), Qt::Key_Return);
+    QVERIFY(SearchField()->hasFocus());
+    QVERIFY(panel_->IsSearchOpen());
+}
+
+void TestThumbnailPanel::searchBar_escapeOrCloseButton_closesItAndShowsEveryItem()
+{
+    NavigateAndWait(work_);
+    ActivatePanel();
+    panel_->OpenSearch();
+    SearchField()->insert(QStringLiteral("卷"));  // as an input method commits it
+    QCOMPARE(Model()->rowCount(), 2);
+    QSignalSpy changed(panel_.get(), &ThumbnailPanel::FilterChanged);
+    QTest::keyClick(SearchField(), Qt::Key_Escape);
+    QCOMPARE(changed.count(), 1);
+    QVERIFY(!panel_->IsSearchOpen());
+    QVERIFY(!panel_->IsFiltered());
+    QVERIFY(SearchField()->text().isEmpty());
+    QCOMPARE(Model()->rowCount(), 4);
+    QTRY_VERIFY(List()->hasFocus());
+    // Its ×, the same.
+    panel_->OpenSearch();
+    SearchField()->insert(QStringLiteral("卷"));
+    QTest::mouseClick(Bar()->findChild<QToolButton*>(QStringLiteral("searchCloseButton")),
+                      Qt::LeftButton);
+    QCOMPARE(changed.count(), 3);  // typed, then closed
+    QVERIFY(!panel_->IsSearchOpen());
+    QVERIFY(!panel_->IsFiltered());
+    QCOMPARE(Model()->rowCount(), 4);
+    QTRY_VERIFY(List()->hasFocus());
+}
+
+void TestThumbnailPanel::searchBar_openedAgain_hasItsTextSelected()
+{
+    NavigateAndWait(work_);
+    ActivatePanel();
+    panel_->OpenSearch();
+    SearchField()->insert(QStringLiteral("卷"));
+    QTest::keyClick(SearchField(), Qt::Key_Return);
+    QTRY_VERIFY(List()->hasFocus());
+    QTest::keyClick(List(), Qt::Key_F, Qt::ControlModifier);
+    QTRY_VERIFY(SearchField()->hasFocus());
+    QCOMPARE(SearchField()->selectedText(), QStringLiteral("卷"));  // typed over
+    QVERIFY(panel_->IsFiltered());
+}
+
+void TestThumbnailPanel::searchBar_locationChanged_closesIt()
+{
+    // docs/milestones/M16.6-thumbnail-search.md, 換位置時: an empty bar too.
+    NavigateAndWait(work_);
+    panel_->OpenSearch();
+    SearchField()->insert(QStringLiteral("卷"));
+    NavigateAndWait(many_);
+    QVERIFY(!panel_->IsSearchOpen());
+    QVERIFY(SearchField()->text().isEmpty());
+    panel_->OpenSearch();
+    NavigateAndWait(work_);
+    QVERIFY(!panel_->IsSearchOpen());
+}
+
+void TestThumbnailPanel::searchBar_itemToSelectHidden_closesIt()
+{
+    NavigateAndWait(work_);
+    panel_->OpenSearch();
+    SearchField()->insert(QStringLiteral("卷"));
+    panel_->SelectItems(QList<VfsPath>{VfsPath{work_ + QStringLiteral("/001.jpg"), QString()}});
+    QVERIFY(!panel_->IsSearchOpen());
+    QVERIFY(SearchField()->text().isEmpty());
+    QCOMPARE(panel_->GetCurrentNode()->name, QStringLiteral("001.jpg"));
+}
+
+void TestThumbnailPanel::searchBar_nothingFound_staysOverTheMessage()
+{
+    // docs/milestones/M16.6-thumbnail-search.md, 圖 2: at the panel's top
+    // right then, with no scroll bar.
+    NavigateAndWait(many_);
+    panel_->OpenSearch();
+    QTest::keyClicks(SearchField(), QStringLiteral("xyz"));
+    QVERIFY(!IsShowingList());
+    QVERIFY(Bar()->isVisible());
+    QCOMPARE(Bar()->geometry().top(), 12);
+    QCOMPARE(Bar()->geometry().right(), panel_->rect().right() - 12);
+    QWidget* on_top = panel_->childAt(Bar()->geometry().center());
+    QVERIFY(on_top == Bar() || Bar()->isAncestorOf(on_top));
+}
+
+void TestThumbnailPanel::searchBar_narrowView_fitsInIt()
+{
+    NavigateAndWait(work_);
+    panel_->OpenSearch();
+    panel_->resize(120, 480);
+    QTRY_VERIFY(Bar()->width() <= ViewportArea().width() - 24);
+    QVERIFY(Bar()->geometry().left() >= ViewportArea().left() + 12);
+    QCOMPARE(Bar()->geometry().right(), ViewportArea().right() - 12);
+}
+
+void TestThumbnailPanel::setFilterText_fromOutside_showsTheBarWithTheText()
+{
+    // The bar shows what is searched for.
+    NavigateAndWait(work_);
+    panel_->SetFilterText(QStringLiteral("卷"));
+    QVERIFY(panel_->IsSearchOpen());
+    QCOMPARE(SearchField()->text(), QStringLiteral("卷"));
 }
 
 }  // namespace tsuzuku

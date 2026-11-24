@@ -116,7 +116,9 @@ void TestKeyboardShortcutManager::defaults_noSettings_followProjectPlan()
              Keys("Shift+D"));
     QCOMPARE(manager.GetShortcut(KeyContext::PreviewMode, KeyAction::ShiftPagePairingAfter),
              Keys("Ctrl+Shift+D"));
-    QCOMPARE(manager.GetAllShortcuts(KeyContext::ThumbnailMode).size(), std::size_t{10});
+    // M16.6: the search.
+    QCOMPARE(manager.GetAllShortcuts(KeyContext::ThumbnailMode).size(), std::size_t{11});
+    QCOMPARE(manager.GetShortcut(KeyContext::ThumbnailMode, KeyAction::Search), Keys("Ctrl+F"));
     // M14: → ←, the page width, Tab, and the width typed in without a key.
     QCOMPARE(manager.GetShortcut(KeyContext::ReadingMode, KeyAction::NextImage), Keys("Right"));
     QCOMPARE(manager.GetShortcut(KeyContext::ReadingMode, KeyAction::PreviousImage), Keys("Left"));

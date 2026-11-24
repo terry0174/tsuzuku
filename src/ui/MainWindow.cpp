@@ -331,6 +331,10 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     connect(thumbnails_, &ThumbnailPanel::SelectionChanged, this, &MainWindow::OnSelectionChanged);
     connect(thumbnails_, &ThumbnailPanel::ThumbnailSizeChanged, this,
             &MainWindow::OnThumbnailSizeChanged);
+    // The items counted are those the search shows (M16.6). Its field is
+    // only compared with in eventFilter(), which sees the views deleted.
+    connect(thumbnails_, &ThumbnailPanel::FilterChanged, this, &MainWindow::UpdateItemCounts);
+    search_field_ = thumbnails_->GetSearchField();
     save_timer_.setSingleShot(true);
     save_timer_.setInterval(kSaveDelayMs);
     connect(&save_timer_, &QTimer::timeout, this, &MainWindow::SaveSettings);
@@ -731,7 +735,10 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event)
     // (M6-05, M6.5). So does the page slider while a page number is typed
     // with its keys (跳頁, M9.5): there they do nothing, and Delete never
     // deletes the page shown.
+    // The search bar's field the same (docs/milestones/
+    // M16.6-thumbnail-search.md, 搜尋列中的按鍵).
     const bool typing = watched == location_ || watched == zoom_input_ ||
+                        watched == search_field_ ||
                         (watched == page_slider_ && page_slider_->IsKeyboardActive());
     if (typing && event->type() == QEvent::ShortcutOverride) {
         const auto* key = static_cast<QKeyEvent*>(event);
@@ -1108,10 +1115,14 @@ void MainWindow::CreateMenus()
     edit_menu->addSeparator();
     edit_menu->addAction(file_actions_->GetAction(KeyAction::CopyImage));
     edit_menu->addAction(thumbnails_->GetAction(KeyAction::SelectAll));
+    // docs/milestones/M16.6-thumbnail-search.md, 圖 1.
+    edit_menu->addSeparator();
+    edit_menu->addAction(thumbnails_->GetAction(KeyAction::Search));
     thumbnail_only_ << file_actions_->GetAction(KeyAction::Cut)
                     << file_actions_->GetAction(KeyAction::Copy)
                     << file_actions_->GetAction(KeyAction::Paste)
-                    << thumbnails_->GetAction(KeyAction::SelectAll);
+                    << thumbnails_->GetAction(KeyAction::SelectAll)
+                    << thumbnails_->GetAction(KeyAction::Search);
 
     QMenu* view_menu = menuBar()->addMenu(tr("&View"));
     view_menu->setObjectName(QStringLiteral("menuView"));
@@ -2968,11 +2979,15 @@ void MainWindow::SaveSettings()
 
 void MainWindow::UpdateItemCounts()
 {
+    // While searching, the items found, and how many there are in all
+    // (docs/milestones/M16.6-thumbnail-search.md, 圖 1).
+    const bool searching = thumbnails_->IsFiltered();
+    const QList<VfsNode> items = searching ? thumbnails_->GetShownNodes() : navigator_.GetItems();
     int folders = 0;
     int archives = 0;
     int images = 0;
     int others = 0;
-    for (const VfsNode& node : navigator_.GetItems()) {
+    for (const VfsNode& node : items) {
         switch (node.kind) {
             case NodeKind::Folder:
                 ++folders;
@@ -3003,7 +3018,13 @@ void MainWindow::UpdateItemCounts()
     if (others > 0) {
         parts << (others == 1 ? tr("%1 other file") : tr("%1 other files")).arg(others);
     }
-    item_counts_->setText(parts.join(tr(", ", "between the item counts in the status bar")));
+    QString text = parts.join(tr(", ", "between the item counts in the status bar"));
+    if (searching) {
+        const qsizetype total = navigator_.GetItems().size();
+        const QString all = total == 1 ? tr("1 item in all") : tr("%1 items in all").arg(total);
+        text = tr("Search results: %1 (%2)").arg(text.isEmpty() ? tr("no items") : text, all);
+    }
+    item_counts_->setText(text);
 }
 
 void MainWindow::UpdateNavigationActions()

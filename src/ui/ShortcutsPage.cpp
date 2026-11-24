@@ -68,7 +68,7 @@ const QList<std::pair<KeyContext, QList<KeyAction>>>& ListedActions()
           KeyAction::GoUp,
           KeyAction::ToggleDebugOverlay}},
         {KeyContext::ThumbnailMode,
-         {KeyAction::OpenSelected, KeyAction::SelectAll, KeyAction::SelectNext,
+         {KeyAction::OpenSelected, KeyAction::SelectAll, KeyAction::Search, KeyAction::SelectNext,
           KeyAction::SelectPrevious, KeyAction::SelectUp, KeyAction::SelectDown,
           KeyAction::NextFolder, KeyAction::PreviousFolder, KeyAction::IncreaseSize,
           KeyAction::DecreaseSize}},
@@ -417,6 +417,8 @@ QString ShortcutsPage::ActionText(KeyContext context, KeyAction action)
             return tr("Larger Thumbnails");
         case KeyAction::DecreaseSize:
             return tr("Smaller Thumbnails");
+        case KeyAction::Search:
+            return tr("Search");
         case KeyAction::ScrollDown:
             return tr("Scroll Down");
         case KeyAction::ScrollUp:

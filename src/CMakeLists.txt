@@ -215,6 +215,8 @@ qt_add_library(tsuzuku_ui STATIC
     ui/PreviewPanel.h
     ui/ReadingPanel.cpp
     ui/ReadingPanel.h
+    ui/SearchBar.cpp
+    ui/SearchBar.h
     ui/SettingsDialog.cpp
     ui/SettingsDialog.h
     ui/ShortcutsPage.cpp
@@ -243,6 +245,7 @@ qt_add_resources(tsuzuku_ui "icons"
         "${PROJECT_SOURCE_DIR}/resources/icons/archive.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/autoplay.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/back.svg"
+        "${PROJECT_SOURCE_DIR}/resources/icons/close.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/forward.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/full-screen.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/image.svg"

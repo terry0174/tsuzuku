@@ -97,6 +97,8 @@ constexpr DefaultShortcut kDefaults[] = {
     // The folders beside, as in the preview mode (M9.5).
     {KeyContext::ThumbnailMode, KeyAction::NextFolder, "Ctrl+Right"},
     {KeyContext::ThumbnailMode, KeyAction::PreviousFolder, "Ctrl+Left"},
+    // The search bar, as a browser's find (M16.6).
+    {KeyContext::ThumbnailMode, KeyAction::Search, "Ctrl+F"},
 
     {KeyContext::ReadingMode, KeyAction::ScrollDown, "Down"},
     {KeyContext::ReadingMode, KeyAction::ScrollUp, "Up"},

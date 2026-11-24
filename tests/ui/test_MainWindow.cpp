@@ -156,6 +156,12 @@ private slots:
     void locationField_enterWithNothingTyped_onlyGivesTheKeysBack();
     void locationField_draggedOnTheClickIntoIt_selectsWhatItWentOver();
     void locationField_typing_keysEditTheText();
+    // The search (docs/milestones/M16.6-thumbnail-search.md).
+    void searchField_typing_keysEditTheText();
+    void search_editMenuItem_opensTheSearchBar();
+    void statusBar_searching_countsTheItemsFound();
+    void search_imageOpened_previewHasTheWholeFolderAndTheSearchStays();
+    void search_pageLeftNotFound_closesTheSearchAndSelectsThePage();
     void locationField_goneElsewhereWhileTyping_showsWhereItIs();
     void locationField_escape_showsTheLocationAgain();
     void locationField_focusElsewhere_showsTheLocationAgain();
@@ -1010,11 +1016,13 @@ void TestMainWindow::menus_fileAndEdit_haveTheFileOperations()
             names << action->objectName();
         }
     }
+    // M16.6: the search after them.
     QCOMPARE(names, (QStringList{
                         QStringLiteral("action_global_undo"), QStringLiteral("action_global_cut"),
                         QStringLiteral("action_global_copy"), QStringLiteral("action_global_paste"),
                         QStringLiteral("action_global_copy_image"),
-                        QStringLiteral("action_thumbnail_mode_select_all")}));
+                        QStringLiteral("action_thumbnail_mode_select_all"),
+                        QStringLiteral("action_thumbnail_mode_search")}));
 }
 
 void TestMainWindow::contextMenu_forItems_hasTheItemActions()
@@ -1309,6 +1317,137 @@ void TestMainWindow::locationField_typing_keysEditTheText()
     QCOMPARE(location->text(), QDir::toNativeSeparators(Data(QStringLiteral("作品A"))));
     QCOMPARE(window.GetNavigator().GetLocation().host, Data(QStringLiteral("作品A")));
     QVERIFY(List(window)->hasFocus());
+}
+
+void TestMainWindow::searchField_typing_keysEditTheText()
+{
+    // docs/milestones/M16.6-thumbnail-search.md, 搜尋列中的按鍵: as in the
+    // location field, 1, 2, 3, Backspace and Delete are the text's, and the
+    // keys of the file operations whatever they are.
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    ShowWithFocusInList(window);
+    QTest::keyClick(List(window), Qt::Key_F, Qt::ControlModifier);
+    auto* field = window.findChild<QLineEdit*>(QStringLiteral("searchField"));
+    QVERIFY(field != nullptr);
+    QTRY_VERIFY(field->hasFocus());
+    QTest::keyClicks(field, QStringLiteral("123"));
+    QTest::keyClick(field, Qt::Key_Backspace);
+    QCOMPARE(field->text(), QStringLiteral("12"));
+    QVERIFY(IsThumbnailMode(window));
+    QCOMPARE(window.GetNavigator().GetLocation().host, Data(QStringLiteral("作品A")));
+    field->selectAll();
+    QTest::keyClick(field, Qt::Key_Delete);
+    QVERIFY(field->text().isEmpty());
+    for (const QKeyCombination keys :
+         {QKeyCombination(Qt::Key_Delete), QKeyCombination(Qt::ControlModifier, Qt::Key_C),
+          QKeyCombination(Qt::ControlModifier, Qt::Key_V), QKeyCombination(Qt::Key_F2)}) {
+        QKeyEvent override(QEvent::ShortcutOverride, keys.key(), keys.keyboardModifiers());
+        override.ignore();
+        QApplication::sendEvent(field, &override);
+        QVERIFY2(override.isAccepted(), qPrintable(QKeySequence(keys).toString()));
+    }
+}
+
+void TestMainWindow::search_editMenuItem_opensTheSearchBar()
+{
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    ShowWithFocusInList(window);
+    QAction* search = Action(window, "action_thumbnail_mode_search");
+    QVERIFY(Menu(window, "menuEdit")->actions().contains(search));
+    QCOMPARE(search->text(), QStringLiteral("&Search"));
+    QCOMPARE(search->shortcut(), QKeySequence(QStringLiteral("Ctrl+F")));
+    auto* panel = window.findChild<ThumbnailPanel*>();
+    QVERIFY(!panel->IsSearchOpen());
+    search->trigger();
+    QVERIFY(panel->IsSearchOpen());
+    QTRY_VERIFY(panel->GetSearchField()->hasFocus());
+}
+
+void TestMainWindow::statusBar_searching_countsTheItemsFound()
+{
+    // docs/milestones/M16.6-thumbnail-search.md, 圖 1 and 圖 2.
+    MainWindow window(*settings_, paths_);
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    auto* panel = window.findChild<ThumbnailPanel*>();
+    const auto* counts = window.findChild<QLabel*>(QStringLiteral("itemCountLabel"));
+    panel->SetFilterText(QStringLiteral("jpg"));
+    QCOMPARE(counts->text(), QStringLiteral("Search results: 2 images (5 items in all)"));
+    panel->SetFilterText(QStringLiteral("第"));
+    QCOMPARE(counts->text(),
+             QStringLiteral("Search results: 1 folder, 1 archive (5 items in all)"));
+    panel->SetFilterText(QStringLiteral("xyz"));
+    QCOMPARE(counts->text(), QStringLiteral("Search results: no items (5 items in all)"));
+    panel->CloseSearch();
+    QCOMPARE(counts->text(), QStringLiteral("1 folder, 1 archive, 2 images, 1 other file"));
+    // Listed again while searching: still the items found.
+    panel->SetFilterText(QStringLiteral("jpg"));
+    CreateFile(Data(QStringLiteral("作品A/003.jpg")));
+    QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
+    window.GetNavigator().Refresh();
+    QVERIFY(ready.wait());
+    QCOMPARE(counts->text(), QStringLiteral("Search results: 3 images (6 items in all)"));
+    // One item in all.
+    NavigateAndWait(window, Data(QStringLiteral("作品A/第1話")));
+    panel->SetFilterText(QStringLiteral("xyz"));
+    QCOMPARE(counts->text(), QStringLiteral("Search results: no items (1 item in all)"));
+}
+
+void TestMainWindow::search_imageOpened_previewHasTheWholeFolderAndTheSearchStays()
+{
+    // docs/milestones/M16.6-thumbnail-search.md, 開啟與檔案操作 and 換位置時:
+    // the folder's images in the preview mode; the search on coming back.
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    ShowWithFocusInList(window);
+    QTest::keyClick(List(window), Qt::Key_F, Qt::ControlModifier);
+    auto* panel = window.findChild<ThumbnailPanel*>();
+    QLineEdit* field = panel->GetSearchField();
+    QTRY_VERIFY(field->hasFocus());
+    QTest::keyClicks(field, QStringLiteral("001"));
+    QTest::keyClick(field, Qt::Key_Return);  // to the image found
+    QTRY_VERIFY(List(window)->hasFocus());
+    QTest::keyClick(List(window), Qt::Key_Return);  // opened
+    QVERIFY(window.IsPreviewMode());
+    QCOMPARE(Preview(window)->GetPagePath().host, Data(QStringLiteral("作品A/001.jpg")));
+    QCOMPARE(Preview(window)->GetPageCount(), 2);
+    QVERIFY(!field->isVisible());  // with the thumbnails
+    QTest::keyClick(Preview(window), Qt::Key_1);
+    QVERIFY(IsThumbnailMode(window));
+    QVERIFY(panel->IsSearchOpen());
+    QVERIFY(field->isVisible());
+    QCOMPARE(panel->GetFilterText(), QStringLiteral("001"));
+    QCOMPARE(panel->GetCurrentNode()->name, QStringLiteral("001.jpg"));
+}
+
+void TestMainWindow::search_pageLeftNotFound_closesTheSearchAndSelectsThePage()
+{
+    // The page left in the preview mode is seen: the search hiding it goes.
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    ShowWithFocusInList(window);
+    auto* panel = window.findChild<ThumbnailPanel*>();
+    panel->OpenSearch();
+    QTest::keyClicks(panel->GetSearchField(), QStringLiteral("001"));
+    QTest::keyClick(panel->GetSearchField(), Qt::Key_Return);
+    QTRY_VERIFY(List(window)->hasFocus());
+    QTest::keyClick(List(window), Qt::Key_Return);
+    QVERIFY(window.IsPreviewMode());
+    QTest::keyClick(Preview(window), Qt::Key_Right);
+    QTRY_COMPARE(Preview(window)->GetPagePath().host, Data(QStringLiteral("作品A/002.jpg")));
+    QTest::keyClick(Preview(window), Qt::Key_1);
+    QVERIFY(IsThumbnailMode(window));
+    QVERIFY(!panel->IsSearchOpen());
+    QVERIFY(!panel->IsFiltered());
+    QCOMPARE(panel->GetShownNodes().size(), 5);
+    QCOMPARE(panel->GetCurrentNode()->name, QStringLiteral("002.jpg"));
+    const auto* counts = window.findChild<QLabel*>(QStringLiteral("itemCountLabel"));
+    QCOMPARE(counts->text(), QStringLiteral("1 folder, 1 archive, 2 images, 1 other file"));
 }
 
 void TestMainWindow::locationField_goneElsewhereWhileTyping_showsWhereItIs()
@@ -3215,10 +3354,11 @@ void TestMainWindow::menus_thumbnailMode_showItsItemsOnly()
                           "action_global_new_folder", "action_global_move_to_trash",
                           "action_global_rename", "action_global_show_image_info",
                           "action_global_settings", "action_global_quit"}));
+    // The search (M16.6) in the thumbnail mode only.
     QCOMPARE(ShownItems(Menu(window, "menuEdit")),
              (QStringList{"action_global_undo", "action_global_cut", "action_global_copy",
                           "action_global_paste", "action_global_copy_image",
-                          "action_thumbnail_mode_select_all"}));
+                          "action_thumbnail_mode_select_all", "action_thumbnail_mode_search"}));
     QCOMPARE(
         ShownItems(Menu(window, "menuView")),
         (QStringList{"action_global_toggle_thumbnail_mode", "action_global_toggle_preview_mode",

@@ -87,6 +87,7 @@ enum class KeyAction {
     SelectAll,
     IncreaseSize,
     DecreaseSize,
+    Search,  // docs/milestones/M16.6-thumbnail-search.md
 
     // Reading mode
     ScrollDown,

@@ -21,11 +21,13 @@
 class QAction;
 class QContextMenuEvent;
 class QLabel;
+class QLineEdit;
 class QStackedLayout;
 
 namespace tsuzuku {
 
 class KeyboardShortcutManager;
+class SearchBar;
 class ThumbnailDelegate;
 class ThumbnailListView;
 class ThumbnailModel;
@@ -151,6 +153,18 @@ public:
     // The items shown: the location's, or those the search lets through.
     const QList<VfsNode>& GetShownNodes() const;
 
+    // The search bar (docs/milestones/M16.6-thumbnail-search.md, 搜尋列):
+    // shown over the thumbnails at their top right, the keys in it, its text
+    // selected (Ctrl+F, Edit → Search). Its text is the search
+    // (SetFilterText()); Enter and Down go to the first item found.
+    void OpenSearch();
+    // Closes it, showing every item again; the keys go to the items (Esc and
+    // its ×). Also when the search is dropped (SetFilterText()).
+    void CloseSearch();
+    bool IsSearchOpen() const;
+    // Its field, whose keys the window leaves to it (as the location's).
+    QLineEdit* GetSearchField() const;
+
 signals:
     // Double-click or Enter on an item.
     void ItemActivated(const tsuzuku::VfsNode& node);
@@ -181,6 +195,7 @@ protected:
     void changeEvent(QEvent* event) override;
     bool event(QEvent* event) override;
     bool eventFilter(QObject* watched, QEvent* event) override;
+    void resizeEvent(QResizeEvent* event) override;
 
 private:
     void OnLocationChanged();
@@ -207,10 +222,18 @@ private:
     QList<VfsNode> Filter(const QList<VfsNode>& items);
     // Shows Filter() of the navigator's items, keeping the selection.
     void ApplyFilter();
-    // Forgets the search, without showing the items again; false when there
-    // was none. FilterChanged() is for the caller to emit, once it shows them.
+    // Forgets the search and closes its bar, without showing the items again;
+    // false when there was no text. FilterChanged() is for the caller to
+    // emit, once it shows them.
     bool DropSearch();
     void ShowNoMatch();
+    // Over the thumbnails (or the message in their place) at the top right,
+    // left of the scroll bar, as far from the edges as the toasts.
+    void PlaceSearchBar();
+    // Enter or Down in the search bar: the keys to the first item found.
+    void OnSearchAccepted();
+    // The keys to the items: the list, or the message in its place.
+    void FocusItems();
 
     ContentNavigator& navigator_;
     int thumbnail_size_;
@@ -234,6 +257,7 @@ private:
     QList<VfsNode> first_screen_;
     QElapsedTimer first_screen_timer_;
 
+    SearchBar* search_bar_ = nullptr;
     QString filter_text_;  // as typed
     NameFilter filter_;
     // The names of normalized_of_, the navigator's items when last searched,

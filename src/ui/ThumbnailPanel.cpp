@@ -7,7 +7,9 @@
 #include <QItemSelection>
 #include <QKeyEvent>
 #include <QLabel>
+#include <QLineEdit>
 #include <QListView>
+#include <QResizeEvent>
 #include <QScrollBar>
 #include <QStackedLayout>
 #include <QVBoxLayout>
@@ -21,6 +23,7 @@
 #include "diagnostics/LogCategories.h"
 #include "image/ThumbnailService.h"
 #include "ui/ErrorText.h"
+#include "ui/SearchBar.h"
 #include "ui/ThumbnailDelegate.h"
 #include "ui/ThumbnailModel.h"
 
@@ -125,6 +128,12 @@ ThumbnailPanel::ThumbnailPanel(ContentNavigator& navigator, int thumbnail_size, 
     pages_->addWidget(message_page_);
     // Focusing the view (back from the preview mode) puts the keys in the list.
     setFocusProxy(list_);
+    // Over the list or the message, not in their layout; hidden until asked
+    // for (docs/milestones/M16.6-thumbnail-search.md, 搜尋列).
+    search_bar_ = new SearchBar(this);
+    connect(search_bar_, &SearchBar::TextChanged, this, &ThumbnailPanel::SetFilterText);
+    connect(search_bar_, &SearchBar::Accepted, this, &ThumbnailPanel::OnSearchAccepted);
+    connect(search_bar_, &SearchBar::CloseRequested, this, &ThumbnailPanel::CloseSearch);
 
     request_timer_.setSingleShot(true);
     request_timer_.setInterval(0);
@@ -434,6 +443,8 @@ void ThumbnailPanel::SetShortcuts(KeyboardShortcutManager& shortcuts)
     make(KeyAction::SelectAll, [this] { SelectAll(); })->setText(tr("Select &All"));
     make(KeyAction::IncreaseSize, [this] { StepThumbnailSize(1); })->setText(tr("&Larger"));
     make(KeyAction::DecreaseSize, [this] { StepThumbnailSize(-1); })->setText(tr("&Smaller"));
+    // docs/milestones/M16.6-thumbnail-search.md: in the Edit menu.
+    make(KeyAction::Search, [this] { OpenSearch(); })->setText(tr("&Search"));
 }
 
 QAction* ThumbnailPanel::GetAction(KeyAction action) const
@@ -509,8 +520,15 @@ void ThumbnailPanel::changeEvent(QEvent* event)
 {
     if (event->type() == QEvent::FontChange) {
         UpdateCellSize();
+        PlaceSearchBar();  // its height and width follow the font
     }
     QWidget::changeEvent(event);
+}
+
+void ThumbnailPanel::resizeEvent(QResizeEvent* event)
+{
+    QWidget::resizeEvent(event);
+    PlaceSearchBar();
 }
 
 bool ThumbnailPanel::event(QEvent* event)
@@ -542,6 +560,7 @@ bool ThumbnailPanel::eventFilter(QObject* watched, QEvent* event)
     }
     if (watched == list_->viewport() && event->type() == QEvent::Resize) {
         ScheduleRequests();  // more or fewer items in view
+        PlaceSearchBar();    // the scroll bar shown or hidden
     }
     // From the mouse to the viewport, from the keyboard to the list.
     if ((watched == list_ || watched == list_->viewport()) &&
@@ -680,6 +699,15 @@ void ThumbnailPanel::OnItemsReady()
 
 void ThumbnailPanel::SetFilterText(const QString& text)
 {
+    // The bar shows the search, also one set from outside.
+    if (search_bar_->GetText() != text) {
+        search_bar_->SetText(text);
+    }
+    if (!text.isEmpty() && search_bar_->isHidden()) {
+        search_bar_->show();
+        search_bar_->raise();
+        PlaceSearchBar();
+    }
     if (text == filter_text_) {
         return;
     }
@@ -765,6 +793,11 @@ void ThumbnailPanel::ApplyFilter()
 
 bool ThumbnailPanel::DropSearch()
 {
+    // The keys to the items, not where Qt would move them from the bar.
+    if (search_bar_->isAncestorOf(QApplication::focusWidget())) {
+        FocusItems();
+    }
+    search_bar_->Close();
     if (filter_text_.isEmpty()) {
         return false;
     }
@@ -779,6 +812,70 @@ void ThumbnailPanel::ShowNoMatch()
     ShowMessage(tr("No names contain \"%1\"").arg(filter_text_.trimmed()));
 }
 
+void ThumbnailPanel::OpenSearch()
+{
+    search_bar_->Open();
+    PlaceSearchBar();
+}
+
+void ThumbnailPanel::CloseSearch()
+{
+    if (DropSearch()) {
+        ApplyFilter();
+        emit FilterChanged();
+    }
+}
+
+bool ThumbnailPanel::IsSearchOpen() const
+{
+    return !search_bar_->isHidden();
+}
+
+QLineEdit* ThumbnailPanel::GetSearchField() const
+{
+    return search_bar_->GetField();
+}
+
+void ThumbnailPanel::PlaceSearchBar()
+{
+    if (search_bar_ == nullptr || search_bar_->isHidden()) {
+        return;
+    }
+    constexpr int kMargin = 12;  // as the toasts' (ToastStack)
+    QRect area = rect();
+    if (pages_->currentWidget() == list_) {
+        const QWidget* viewport = list_->viewport();
+        area = QRect(viewport->mapTo(this, QPoint(0, 0)), viewport->size());
+    }
+    search_bar_->ensurePolished();  // the font of the style sheet
+    const int width =
+        std::clamp(search_bar_->GetPreferredWidth(), 0, std::max(0, area.width() - 2 * kMargin));
+    search_bar_->setGeometry(area.x() + area.width() - kMargin - width, area.y() + kMargin, width,
+                             search_bar_->sizeHint().height());
+    // Over the page shown: the stacked layout raises the one it switches to.
+    search_bar_->raise();
+}
+
+void ThumbnailPanel::OnSearchAccepted()
+{
+    if (pages_->currentWidget() != list_ || model_->rowCount() == 0) {
+        return;  // nothing found: the keys stay in the bar
+    }
+    const QModelIndex first = model_->index(0);
+    list_->selectionModel()->setCurrentIndex(first, QItemSelectionModel::ClearAndSelect);
+    list_->scrollTo(first);
+    list_->setFocus(Qt::OtherFocusReason);
+}
+
+void ThumbnailPanel::FocusItems()
+{
+    if (pages_->currentWidget() == list_) {
+        list_->setFocus(Qt::OtherFocusReason);
+    } else {
+        message_page_->setFocus(Qt::OtherFocusReason);
+    }
+}
+
 void ThumbnailPanel::ShowList()
 {
     const bool had_focus = message_page_->isAncestorOf(QApplication::focusWidget());
@@ -786,6 +883,7 @@ void ThumbnailPanel::ShowList()
     if (had_focus || QApplication::focusWidget() == nullptr) {
         list_->setFocus();
     }
+    PlaceSearchBar();  // left of the scroll bar
 }
 
 void ThumbnailPanel::ShowMessage(const QString& message, const QString& detail)
@@ -794,6 +892,7 @@ void ThumbnailPanel::ShowMessage(const QString& message, const QString& detail)
     detail_->setText(detail);
     detail_->setVisible(!detail.isEmpty());
     pages_->setCurrentWidget(message_page_);
+    PlaceSearchBar();  // no scroll bar
 }
 
 void ThumbnailPanel::UpdateCellSize()
