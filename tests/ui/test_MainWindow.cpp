@@ -199,6 +199,7 @@ private slots:
     void readingMode_animationSpeedOrAutoplay_sharedWithThePreviewMode();
     void readingMode_animationPausedAndScrolledBack_copiesTheFrameShown();
     void readingMode_contextMenuWhileAnAnimationPlays_hasPlayOrPause();
+    void applySettings_animationSettings_theReadingModesToo();
     void goMenu_eachMode_hasItsFolderItems();
     void previewMode_nextFolderCannotBeOpened_showsWhyInTheThumbnails();
     void previewMode_leavingAPageInAnArchive_selectsIt();
@@ -2151,6 +2152,25 @@ void TestMainWindow::readingMode_contextMenuWhileAnAnimationPlays_hasPlayOrPause
     QTRY_VERIFY(reading->IsAnimated());
     const std::unique_ptr<QMenu> menu(window.CreateReadingContextMenu(std::nullopt));
     QVERIFY(menu->actions().contains(reading->GetAction(KeyAction::ToggleAnimation)));
+}
+
+void TestMainWindow::applySettings_animationSettings_theReadingModesToo()
+{
+    // The preview mode's settings (動畫 tab) are the reading mode's: when
+    // the window starts and when they are applied (code review: untested).
+    settings_->SetPreviewAnimationAutoplay(false);
+    settings_->SetPreviewAnimationLoop(false);
+    settings_->SetPreviewAnimationSpeed(2.0);
+    MainWindow window(*settings_, paths_);
+    ReadingPanel* reading = Reading(window);
+    QVERIFY(!reading->GetAnimationAutoplay());
+    QVERIFY(!reading->GetAnimationLoop());
+    QCOMPARE(reading->GetAnimationSpeed(), 2.0);
+    settings_->SetPreviewAnimationAutoplay(true);
+    settings_->SetPreviewAnimationSpeed(0.5);
+    window.ApplySettings();
+    QVERIFY(reading->GetAnimationAutoplay());
+    QCOMPARE(reading->GetAnimationSpeed(), 0.5);
 }
 
 void TestMainWindow::thumbnailMode_noFolderOpen_folderItemsAreDisabled()

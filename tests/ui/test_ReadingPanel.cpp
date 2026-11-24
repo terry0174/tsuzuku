@@ -5,6 +5,7 @@
 #include <QCoreApplication>
 #include <QImage>
 #include <QLabel>
+#include <QPainter>
 #include <QSignalSpy>
 #include <QTest>
 #include <QWheelEvent>
@@ -188,6 +189,8 @@ private slots:
     void animation_openedWhileMinimized_playsOnceRestored();
     void animation_playerWaits_panelSaysSo();
     void animation_cleared_closedWithItsFramesKept();
+    void animation_frameShown_drawnInItsPage();
+    void animationTooSlow_noticeSaysSoWithTheKey();
     void animation_pagesArriveOrTheLimitChanges_roomFollows();
     void animation_framesKeptForAnotherSize_leftInTheCache();
     void animationActions_keysOfTheReadingMode_workOnTheOnePlaying();
@@ -1661,6 +1664,66 @@ void TestReadingPanel::animation_framesKeptForAnotherSize_leftInTheCache()
     QTRY_COMPARE_WITH_TIMEOUT(panel->GetAnimationPage(), 3, kTimeoutMs);
     QVERIFY(!panel->GetAnimation().IsFromCache());
     QVERIFY(cache->HasFrames(key));
+}
+
+void TestReadingPanel::animation_frameShown_drawnInItsPage()
+{
+    // The frame shown in place of the page's first one, 1:1 at its size
+    // (code review: no test drew one).
+    QVERIFY(NavigateToAnimations());
+    const auto panel = MakePanel(QSize(64, 150));
+    QVERIFY(panel);
+    panel->SetAnimationAutoplay(false);
+    QVERIFY(ShowAndCenter(*panel, 3));
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetAnimationPage(), 3, kTimeoutMs);
+    AnimationPlayer& player = panel->GetAnimation();
+    player.NextFrame();
+    QTRY_VERIFY_WITH_TIMEOUT(player.GetShownFrame() != nullptr && player.GetFrameIndex() == 1,
+                             kTimeoutMs);
+    const QImage view = panel->viewport()->grab().toImage();
+    const ReadingLayout& layout = panel->GetLayout();
+    const QRect place(0, static_cast<int>(layout.GetPageTop(3) - panel->GetScroll()),
+                      layout.GetPageWidth(3), static_cast<int>(layout.GetPageHeight(3)));
+    QCOMPARE(place.size(), QSize(64, 48));
+    // The second frame over the view's background, within rounding.
+    const QImage second = LoadReference(QStringLiteral("reference/qt-animation-2.png"));
+    const QImage drawn = view.copy(place).convertToFormat(QImage::Format_RGB32);
+    QImage expected(second.size(), QImage::Format_RGB32);
+    expected.fill(panel->palette().color(QPalette::Base));
+    QPainter painter(&expected);
+    painter.drawImage(0, 0, second);
+    painter.end();
+    int unlike = 0;
+    for (int y = 0; y < expected.height(); ++y) {
+        for (int x = 0; x < expected.width(); ++x) {
+            const QColor a = drawn.pixelColor(x, y);
+            const QColor b = expected.pixelColor(x, y);
+            if (std::abs(a.red() - b.red()) > 2 || std::abs(a.green() - b.green()) > 2 ||
+                std::abs(a.blue() - b.blue()) > 2) {
+                ++unlike;
+            }
+        }
+    }
+    QCOMPARE(unlike, 0);
+}
+
+void TestReadingPanel::animationTooSlow_noticeSaysSoWithTheKey()
+{
+    // As in the preview mode (M12, 解碼跟不上時), with the reading mode's key.
+    QVERIFY(NavigateToAnimations());
+    const auto panel = MakePanel(QSize(64, 150));
+    QVERIFY(panel);
+    KeyboardShortcutManager shortcuts;
+    panel->SetShortcuts(shortcuts);
+    QVERIFY(ShowAndCenter(*panel, 3));
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetAnimationPage(), 3, kTimeoutMs);
+    QSignalSpy notices(panel.get(), &ReadingPanel::NoticeShown);
+    emit panel->GetAnimation().TooSlowToPlay(59.6, 27.1);
+    QCOMPARE(notices.count(), 1);
+    QCOMPARE(notices.last().at(0).toString(),
+             QStringLiteral("Decoding cannot keep up with this animation (60 frames a second "
+                            "needed, about 27 decoded), so it does not play by itself. Press P "
+                            "to play it."));
 }
 
 void TestReadingPanel::animationActions_keysOfTheReadingMode_workOnTheOnePlaying()
