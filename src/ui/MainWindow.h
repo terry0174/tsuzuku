@@ -229,6 +229,8 @@ private:
     // Whether the pages of the mode shown are waited for (the loading
     // indicator).
     void UpdatePageWait();
+    // Whether the animation of the mode shown waits for its frames.
+    void UpdateAnimationWait();
     // A folder opened, listed: its first image in the mode set, when it has
     // images (M14-07); else the thumbnails stay.
     void ShowOpenedFolder();

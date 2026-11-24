@@ -39,6 +39,17 @@ const QString kOther = QStringLiteral("D:/other");
 const QString kStrip = QStringLiteral("D:/strip");
 // An animation (qt/animation.gif: five frames of 64x48).
 const QString kAnimation = QStringLiteral("D:/animation");
+// Stills (64x48) and animations (qt/animation.gif) in turn, from 001.png:
+// 002.gif, 004.gif and 006.gif are animations. On a drive of its own: not
+// beside the other folders.
+const QString kAnimations = QStringLiteral("E:/animations");
+
+QString AnimationsPageName(int index)
+{
+    return QStringLiteral("%1.%2")
+        .arg(index + 1, 3, 10, QLatin1Char('0'))
+        .arg(index % 2 == 1 ? QStringLiteral("gif") : QStringLiteral("png"));
+}
 
 QByteArray Png(QSize size, const QColor& colour)
 {
@@ -164,7 +175,16 @@ private slots:
     void originalSize_pagesAsLargeAsTheyAre_loadedWhole();
     void originalSize_zoomInAndOut_fromThePageShown();
     void ctrlWheel_widerAndNarrower_notScrolled();
-    void animation_onlyItsFirstFrame();
+    void animation_pageLoaded_isItsFirstFrame();
+    void animation_middlePage_playsAlone();
+    void animation_middlePageStill_theNearestInViewPlays();
+    void animation_playingStillInView_keepsPlayingTillAnotherIsAtTheMiddle();
+    void animation_scrolledAwayAndBack_playsAgainFromItsKeptFrames();
+    void animation_widthChanged_framesPreparedForTheNewWidth();
+    void animation_autoplayOff_firstFrameUntilPlayed();
+    void animation_windowMinimized_pausesAndPlaysOn();
+    void animation_playerWaits_panelSaysSo();
+    void animation_cleared_closedWithItsFramesKept();
     void endBlock_belowTheLastPage_saysWhatComesNext();
     void endBlock_lastFolder_saysSo();
     void goingOnPastTheEnd_atRest_nextFolderAtItsFirstPage();
@@ -196,6 +216,13 @@ private:
     // Shows the page of index and waits until the pages' sizes are read and
     // the pages in view arrive.
     bool ShowAndSettle(ReadingPanel& panel, int index);
+    // Lists kAnimations (made here first).
+    bool NavigateToAnimations();
+    // Shows the page of index of kAnimations at the middle of panel, lower
+    // by below, and waits until the pages in view arrive.
+    static bool ShowAndCenter(ReadingPanel& panel, int index, qint64 below = 0);
+    // As ShowAndCenter(), scrolling only: the panel shows kAnimations.
+    static bool CenterAndSettle(ReadingPanel& panel, int index, qint64 below = 0);
     // Waits until going on past an end does something (ReadingPanel::IsResting()).
     static bool WaitUntilResting(const ReadingPanel& panel);
     // Scrolls panel to its end once the pages there arrived (the broken page
@@ -281,6 +308,37 @@ bool TestReadingPanel::ShowAndSettle(ReadingPanel& panel, int index)
                    panel.GetLoadedPage(panel.GetCurrentPage()) != nullptr;
         },
         kTimeoutMs);
+}
+
+bool TestReadingPanel::NavigateToAnimations()
+{
+    QList<FakeBackend::Entry> entries;
+    for (int i = 0; i < 6; ++i) {
+        entries.append({AnimationsPageName(i)});
+        backend_->AddFile(JoinPath(kAnimations, AnimationsPageName(i)),
+                          i % 2 == 1 ? ReadTestImage(QStringLiteral("qt/animation.gif"))
+                                     : Png(QSize(64, 48), Qt::darkGray));
+    }
+    backend_->AddFolder(kAnimations, entries);
+    return NavigateAndWait(kAnimations);
+}
+
+bool TestReadingPanel::ShowAndCenter(ReadingPanel& panel, int index, qint64 below)
+{
+    panel.ShowPage(VfsPath{JoinPath(kAnimations, AnimationsPageName(index)), QString()});
+    if (!QTest::qWaitFor([&panel, index] { return panel.GetLoadedPage(index) != nullptr; },
+                         kTimeoutMs)) {
+        return false;
+    }
+    return CenterAndSettle(panel, index, below);
+}
+
+bool TestReadingPanel::CenterAndSettle(ReadingPanel& panel, int index, qint64 below)
+{
+    const ReadingLayout& layout = panel.GetLayout();
+    panel.SetScroll(layout.GetPageTop(index) + layout.GetPageHeight(index) / 2 -
+                    panel.viewport()->height() / 2 + below);
+    return QTest::qWaitFor([&panel] { return !panel.IsLoading(); }, kTimeoutMs);
 }
 
 bool TestReadingPanel::WaitUntilResting(const ReadingPanel& panel)
@@ -1330,9 +1388,10 @@ void TestReadingPanel::ctrlWheel_widerAndNarrower_notScrolled()
     QCOMPARE(panel->GetScrollTarget(), 0);
 }
 
-void TestReadingPanel::animation_onlyItsFirstFrame()
+void TestReadingPanel::animation_pageLoaded_isItsFirstFrame()
 {
-    // As in the thumbnails (動畫); in a column as wide as it, as it is.
+    // As in the thumbnails: what the animations not playing show (M16.5,
+    // 閱讀模式的動畫; M14: all of them); in a column as wide as it, as it is.
     QVERIFY(NavigateAndWait(kAnimation));
     const auto panel = MakePanel(QSize(64, 100));
     QVERIFY(panel);
@@ -1345,6 +1404,142 @@ void TestReadingPanel::animation_onlyItsFirstFrame()
     const QImage first = LoadReference(QStringLiteral("reference/qt-animation-1.png"));
     QCOMPARE(page->image->image.convertToFormat(QImage::Format_ARGB32_Premultiplied),
              first.convertToFormat(QImage::Format_ARGB32_Premultiplied));
+}
+
+void TestReadingPanel::animation_middlePage_playsAlone()
+{
+    // docs/milestones/M16.5-loading-and-reading-animation.md, 閱讀模式的動畫:
+    // one at a time, the page at the middle of the view; the others in view
+    // as loaded, their first frame.
+    QVERIFY(NavigateToAnimations());
+    const auto panel = MakePanel(QSize(64, 150));
+    QVERIFY(panel);
+    QVERIFY(ShowAndCenter(*panel, 3));  // 004.gif, between 003.png and 005.png
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetAnimationPage(), 3, kTimeoutMs);
+    const AnimationPlayer& player = panel->GetAnimation();
+    QCOMPARE(player.GetPath().host, JoinPath(kAnimations, QStringLiteral("004.gif")));
+    QTRY_VERIFY_WITH_TIMEOUT(player.GetState() == AnimationPlayer::State::Playing, kTimeoutMs);
+    QVERIFY(panel->IsAnimated());
+}
+
+void TestReadingPanel::animation_middlePageStill_theNearestInViewPlays()
+{
+    // A still at the middle: the animation in view nearest to it plays.
+    QVERIFY(NavigateToAnimations());
+    const auto panel = MakePanel(QSize(64, 150));
+    QVERIFY(panel);
+    QVERIFY(ShowAndCenter(*panel, 2, 4));  // 003.png, nearer 004.gif than 002.gif
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetAnimationPage(), 3, kTimeoutMs);
+}
+
+void TestReadingPanel::animation_playingStillInView_keepsPlayingTillAnotherIsAtTheMiddle()
+{
+    // Not changed by scrolling a little: the one playing stays while it is in
+    // view and the middle is no other animation.
+    QVERIFY(NavigateToAnimations());
+    const auto panel = MakePanel(QSize(64, 150));
+    QVERIFY(panel);
+    QVERIFY(ShowAndCenter(*panel, 1));  // 002.gif
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetAnimationPage(), 1, kTimeoutMs);
+    QVERIFY(CenterAndSettle(*panel, 2, 4));  // 003.png: 004.gif nearer, 002.gif in view
+    QCOMPARE(panel->GetAnimationPage(), 1);
+    QVERIFY(CenterAndSettle(*panel, 3));  // 004.gif at the middle
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetAnimationPage(), 3, kTimeoutMs);
+}
+
+void TestReadingPanel::animation_scrolledAwayAndBack_playsAgainFromItsKeptFrames()
+{
+    // The one left goes back to its first frame, its frames kept in the page
+    // cache: back there, it plays again from them.
+    QVERIFY(NavigateToAnimations());
+    const auto panel = MakePanel(QSize(64, 100));
+    QVERIFY(panel);
+    QVERIFY(ShowAndCenter(*panel, 1));  // 002.gif
+    QTRY_VERIFY_WITH_TIMEOUT(
+        panel->GetAnimationPage() == 1 && panel->GetAnimation().GetReadyCount() == 5, kTimeoutMs);
+    QVERIFY(CenterAndSettle(*panel, 5));  // 006.gif
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetAnimationPage(), 5, kTimeoutMs);
+    QVERIFY(CenterAndSettle(*panel, 1));
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetAnimationPage(), 1, kTimeoutMs);
+    QVERIFY(panel->GetAnimation().IsFromCache());
+}
+
+void TestReadingPanel::animation_widthChanged_framesPreparedForTheNewWidth()
+{
+    // The frames are made for the page as shown: smaller with the column.
+    QVERIFY(NavigateToAnimations());
+    const auto panel = MakePanel(QSize(64, 150));
+    QVERIFY(panel);
+    QVERIFY(ShowAndCenter(*panel, 3));
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetAnimationPage(), 3, kTimeoutMs);
+    QVERIFY(panel->GetAnimation().GetTarget().size.isEmpty());  // at 100%: as decoded
+    panel->SetWidthPercent(50);
+    QVERIFY(CenterAndSettle(*panel, 3));
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetAnimationPage(), 3, kTimeoutMs);
+    QCOMPARE(panel->GetAnimation().GetTarget().size, QSize(32, 24));
+}
+
+void TestReadingPanel::animation_autoplayOff_firstFrameUntilPlayed()
+{
+    // The settings of the animations are the preview mode's (動畫 tab).
+    QVERIFY(NavigateToAnimations());
+    const auto panel = MakePanel(QSize(64, 150));
+    QVERIFY(panel);
+    panel->SetAnimationAutoplay(false);
+    QVERIFY(ShowAndCenter(*panel, 3));
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetAnimationPage(), 3, kTimeoutMs);
+    // Nothing decoded until asked (M12): the page shows its first frame.
+    AnimationPlayer& player = panel->GetAnimation();
+    QVERIFY(!player.IsPlaying());
+    QCOMPARE(player.GetFrameIndex(), 0);
+    player.Play();
+    QVERIFY(player.IsPlaying());
+    QTRY_VERIFY_WITH_TIMEOUT(player.GetShownFrame() != nullptr, kTimeoutMs);
+}
+
+void TestReadingPanel::animation_windowMinimized_pausesAndPlaysOn()
+{
+    QVERIFY(NavigateToAnimations());
+    const auto panel = MakePanel(QSize(64, 150));
+    QVERIFY(panel);
+    QVERIFY(ShowAndCenter(*panel, 3));
+    AnimationPlayer& player = panel->GetAnimation();
+    QTRY_VERIFY_WITH_TIMEOUT(player.GetState() == AnimationPlayer::State::Playing, kTimeoutMs);
+    panel->setWindowState(Qt::WindowMinimized);
+    QCOMPARE(player.GetState(), AnimationPlayer::State::Paused);
+    panel->setWindowState(Qt::WindowNoState);
+    QVERIFY(player.IsPlaying());
+}
+
+void TestReadingPanel::animation_playerWaits_panelSaysSo()
+{
+    // Waiting for its frames: the window's loading indicator (載入提示).
+    QVERIFY(NavigateToAnimations());
+    const auto panel = MakePanel(QSize(64, 150));
+    QVERIFY(panel);
+    QVERIFY(ShowAndCenter(*panel, 3));
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetAnimationPage(), 3, kTimeoutMs);
+    QSignalSpy waiting(panel.get(), &ReadingPanel::AnimationWaitingChanged);
+    emit panel->GetAnimation().IndicatorChanged();
+    QCOMPARE(waiting.count(), 1);
+    QCOMPARE(panel->IsAnimationWaiting(), panel->GetAnimation().IsIndicatorShown());
+}
+
+void TestReadingPanel::animation_cleared_closedWithItsFramesKept()
+{
+    // Another mode: the animation closes, its frames kept with its page.
+    QVERIFY(NavigateToAnimations());
+    const auto cache = std::make_shared<ImageCache>();
+    const auto panel = MakePanel(QSize(64, 150), cache);
+    QVERIFY(panel);
+    QVERIFY(ShowAndCenter(*panel, 3));
+    QTRY_VERIFY_WITH_TIMEOUT(
+        panel->GetAnimationPage() == 3 && panel->GetAnimation().GetReadyCount() == 5, kTimeoutMs);
+    panel->Clear();
+    QVERIFY(!panel->GetAnimation().IsOpen());
+    QCOMPARE(panel->GetAnimationPage(), -1);
+    QVERIFY(!panel->IsAnimated());
+    QVERIFY(cache->HasFrames(ImageCache::KeyFor(navigator_->GetImages().at(3))));
 }
 
 void TestReadingPanel::endBlock_belowTheLastPage_saysWhatComesNext()

@@ -248,6 +248,10 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
         settings_.SetPreviewAnimationAutoplay(preview_->GetAnimationAutoplay());
         settings_.SetPreviewAnimationLoop(preview_->GetAnimationLoop());
         settings_.SetPreviewAnimationSpeed(preview_->GetAnimationSpeed());
+        // The reading mode's play as the preview mode's (M16.5).
+        reading_->SetAnimationAutoplay(preview_->GetAnimationAutoplay());
+        reading_->SetAnimationLoop(preview_->GetAnimationLoop());
+        reading_->SetAnimationSpeed(preview_->GetAnimationSpeed());
         ScheduleSave();
     });
     // The views, over the preview mode's page slider (CreatePreviewBars()).
@@ -385,9 +389,10 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     connect(preview_, &PreviewPanel::PageChanged, this, &MainWindow::UpdateLocationField);
     connect(preview_, &PreviewPanel::AnimationChanged, this, &MainWindow::UpdateAnimationStatus);
     // An animation waiting for its frames (M12, 緩衝): the window's indicator.
-    connect(preview_, &PreviewPanel::AnimationWaitingChanged, this, [this] {
-        loading_->SetWaiting(LoadingIndicator::Wait::Animation, preview_->IsAnimationWaiting());
-    });
+    connect(preview_, &PreviewPanel::AnimationWaitingChanged, this,
+            &MainWindow::UpdateAnimationWait);
+    connect(reading_, &ReadingPanel::AnimationWaitingChanged, this,
+            &MainWindow::UpdateAnimationWait);
     connect(preview_, &PreviewPanel::PageShown, this, &MainWindow::FinishOpeningViewer);
     connect(preview_, &PreviewPanel::PageShown, this, &MainWindow::ThawViewIfShown);
     // Shown, or its place known once the folder is listed (an image opened).
@@ -473,6 +478,7 @@ MainWindow::~MainWindow()
     disconnect(preview_, &PreviewPanel::LoadingChanged, this, nullptr);
     disconnect(reading_, &ReadingPanel::LoadingChanged, this, nullptr);
     disconnect(preview_, &PreviewPanel::AnimationWaitingChanged, this, nullptr);
+    disconnect(reading_, &ReadingPanel::AnimationWaitingChanged, this, nullptr);
     delete views_;
     delete slider_thumbnails_;
     delete image_info_;  // its loading uses the scheduler, a member that goes first
@@ -485,6 +491,13 @@ void MainWindow::UpdatePageWait()
     const bool loading =
         (IsPreviewMode() && preview_->IsLoading()) || (IsReadingMode() && reading_->IsLoading());
     loading_->SetWaiting(LoadingIndicator::Wait::Page, loading);
+}
+
+void MainWindow::UpdateAnimationWait()
+{
+    const bool waiting = (IsPreviewMode() && preview_->IsAnimationWaiting()) ||
+                         (IsReadingMode() && reading_->IsAnimationWaiting());
+    loading_->SetWaiting(LoadingIndicator::Wait::Animation, waiting);
 }
 
 bool MainWindow::IsLoading() const
@@ -1845,6 +1858,7 @@ void MainWindow::UpdateModeWidgets()
         WakeCursor();
     }
     UpdatePageWait();
+    UpdateAnimationWait();
     const bool preview = IsPreviewMode();
     const bool reading = IsReadingMode();
     const bool pages = preview || reading;
@@ -1914,6 +1928,14 @@ void MainWindow::ApplyReadingSettings()
     reading_->SetInterpolation(settings_.GetPreviewInterpolation());
     reading_->SetPreloadPages(settings_.GetPreloadPages());
     reading_->SetAtLastPage(settings_.GetAtLastPage());
+    // The animations play as the preview mode's (M16.5, 閱讀模式的動畫).
+    reading_->SetAnimationAutoplay(settings_.GetPreviewAnimationAutoplay());
+    reading_->SetAnimationLoop(settings_.GetPreviewAnimationLoop());
+    reading_->SetAnimationSpeed(settings_.GetPreviewAnimationSpeed());
+    reading_->SetAnimationFramesAtOnce(AnimationPlayer::FramesAtOnceFor(
+        settings_.GetPreviewAnimationFramesAtOnce(), QThread::idealThreadCount(),
+        scheduler_->GetThreadCount(TaskScheduler::Lane::Decode)));
+    reading_->SetAnimationStopWhenTooSlow(settings_.GetPreviewAnimationStopWhenTooSlow());
     if (IsReadingMode()) {
         UpdateReadingStatus();  // the page width, changed in the settings
     }

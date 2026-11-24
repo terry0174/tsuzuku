@@ -12,6 +12,7 @@
 #include <QPaintEvent>
 #include <QPainter>
 #include <QResizeEvent>
+#include <QShowEvent>
 #include <QWheelEvent>
 
 #include <algorithm>
@@ -86,6 +87,17 @@ ReadingPanel::ReadingPanel(ContentNavigator& navigator, const ImageLoader& loade
     connect(&scanner_, &PageSizeScanner::ShapesRead, this, &ReadingPanel::OnShapesRead);
     connect(&loader_, &ReadingLoader::PageLoaded, this, &ReadingPanel::OnPageLoaded);
     connect(&loader_, &ReadingLoader::BandScaled, this, &ReadingPanel::OnBandScaled);
+    player_ = std::make_unique<AnimationPlayer>(loader, scheduler);
+    connect(player_.get(), &AnimationPlayer::FrameChanged, this,
+            &ReadingPanel::OnAnimationFrameChanged);
+    connect(player_.get(), &AnimationPlayer::StateChanged, this, &ReadingPanel::AnimationChanged);
+    connect(player_.get(), &AnimationPlayer::IndicatorChanged, this,
+            &ReadingPanel::AnimationWaitingChanged);
+    connect(player_.get(), &AnimationPlayer::TooSlowToPlay, this,
+            &ReadingPanel::OnAnimationTooSlow);
+    // The frames playing count with the pages (M12, 記憶體與快取).
+    connect(player_.get(), &AnimationPlayer::BytesChanged, this,
+            [this] { cache_->SetReserved(player_->GetBytes()); });
     scroll_timer_.setTimerType(Qt::PreciseTimer);
     scroll_timer_.setInterval(kGlideTickMs);
     connect(&scroll_timer_, &QTimer::timeout, this, &ReadingPanel::OnScrollTick);
@@ -199,6 +211,7 @@ void ReadingPanel::ShowPage(const VfsPath& path)
 
 void ReadingPanel::Clear()
 {
+    CloseAnimation();
     active_ = false;
     wanted_ = VfsPath();
     jumped_ = -1;
@@ -861,6 +874,9 @@ bool ReadingPanel::event(QEvent* event)
 void ReadingPanel::changeEvent(QEvent* event)
 {
     QAbstractScrollArea::changeEvent(event);
+    if (event->type() == QEvent::WindowStateChange && window() == this) {
+        OnWindowStateChanged();  // a window of its own (the tests)
+    }
     if (event->type() == QEvent::FontChange) {
         error_heights_.clear();
         UpdateLayoutOptions();
@@ -876,6 +892,7 @@ void ReadingPanel::scrollContentsBy(int /*dx*/, int /*dy*/)
 void ReadingPanel::OnLocationChanged()
 {
     StopScrolling();
+    CloseAnimation();  // its page still listed: its frames kept with it
     pages_.clear();
     loaded_.clear();
     asked_.clear();
@@ -900,6 +917,9 @@ void ReadingPanel::OnLocationChanged()
 void ReadingPanel::OnItemsReady()
 {
     StopScrolling();
+    // The pages may have moved (refreshed, a page deleted): opened again
+    // once laid out (UpdateView()).
+    CloseAnimation();
     // A folder gone to, listed: at its first page. While it is still being
     // found, the folder listed is the one shown (refreshed, or sorted
     // again).
@@ -992,6 +1012,7 @@ void ReadingPanel::OnPageLoaded(int page, const LoadedPage& loaded)
     UpdateErrorViews();
     viewport()->update();
     CheckLoading();
+    UpdateAnimation();
 }
 
 void ReadingPanel::OnBandScaled(int page, int band, QSize size, const QImage& image)
@@ -1171,6 +1192,195 @@ void ReadingPanel::CheckLoading()
     emit LoadingChanged();
     if (!loading) {
         emit PagesShown();
+    }
+}
+
+void ReadingPanel::SetAnimationAutoplay(bool autoplay)
+{
+    player_->SetAutoplay(autoplay);
+}
+
+void ReadingPanel::SetAnimationLoop(bool loop)
+{
+    player_->SetLoop(loop);
+}
+
+void ReadingPanel::SetAnimationSpeed(double speed)
+{
+    player_->SetSpeed(speed);
+    emit AnimationChanged();  // the speed shown
+}
+
+void ReadingPanel::SetAnimationFramesAtOnce(int count)
+{
+    player_->SetFramesAtOnce(count);
+}
+
+void ReadingPanel::SetAnimationStopWhenTooSlow(bool stop)
+{
+    player_->SetStopWhenTooSlow(stop);
+}
+
+int ReadingPanel::ChooseAnimationPage() const
+{
+    if (!active_ || pages_.isEmpty()) {
+        return -1;
+    }
+    const auto [first, last] = layout_.GetPagesBetween(scroll_, scroll_ + GetViewHeight());
+    if (first < 0) {
+        return -1;
+    }
+    const auto animated = [this](int page) {
+        const auto it = loaded_.constFind(page);
+        return it != loaded_.cend() && !it->error && it->image && it->image->frame_count >= 2;
+    };
+    const int middle_page = layout_.GetCurrentPage(scroll_);
+    if (middle_page >= first && middle_page <= last && animated(middle_page)) {
+        return middle_page;
+    }
+    // Not changed by scrolling a little: the one playing, while in view.
+    if (animation_page_ >= first && animation_page_ <= last && animated(animation_page_)) {
+        return animation_page_;
+    }
+    const qint64 middle = scroll_ + GetViewHeight() / 2;
+    int nearest = -1;
+    qint64 nearest_distance = 0;
+    for (int page = first; page <= last; ++page) {
+        if (!animated(page)) {
+            continue;
+        }
+        const qint64 top = layout_.GetPageTop(page);
+        const qint64 bottom = top + layout_.GetPageHeight(page);
+        const qint64 distance = middle < top ? top - middle : std::max<qint64>(middle - bottom, 0);
+        if (nearest < 0 || distance < nearest_distance) {
+            nearest = page;
+            nearest_distance = distance;
+        }
+    }
+    return nearest;
+}
+
+void ReadingPanel::UpdateAnimation()
+{
+    const int page = ChooseAnimationPage();
+    if (page == animation_page_) {
+        if (page >= 0 && !(player_->GetTarget() == GetFrameTarget(page))) {
+            player_->SetTarget(GetFrameTarget(page));  // the page shown at another size
+        }
+        return;
+    }
+    CloseAnimation();
+    if (page < 0) {
+        return;
+    }
+    const LoadedPage& loaded = *loaded_.constFind(page);
+    player_->SetMemoryLimit(GetAnimationRoom());  // first: it decides how frames are kept
+    animation_page_ = page;
+    player_->Open(loaded.path, loaded.image->frame_count, loaded.size, GetFrameTarget(page),
+                  cache_->TakeFrames(ImageCache::KeyFor(pages_.at(page))));
+    emit AnimationChanged();
+}
+
+void ReadingPanel::CloseAnimation()
+{
+    if (animation_page_ < 0) {
+        return;
+    }
+    const int page = animation_page_;
+    animation_page_ = -1;
+    paused_minimized_ = false;
+    std::optional<KeptFrames> kept = player_->Close();
+    if (kept && page < GetPageCount()) {
+        cache_->SetFrames(ImageCache::KeyFor(pages_.at(page)), std::move(*kept));
+    }
+    cache_->SetReserved(0);
+    viewport()->update();  // its first frame again
+    emit AnimationChanged();
+}
+
+FrameTarget ReadingPanel::GetFrameTarget(int page) const
+{
+    FrameTarget target;
+    const auto it = loaded_.constFind(page);
+    if (it == loaded_.cend()) {
+        return target;
+    }
+    const QSize size(layout_.GetPageWidth(page), static_cast<int>(layout_.GetPageHeight(page)));
+    const bool shrinking = size.width() < it->size.width();
+    const bool enlarging =
+        size.width() > it->size.width() && Resampler::EnlargesBeforehand(GetInterpolation());
+    if ((shrinking || enlarging) && !size.isEmpty()) {
+        target.size = size;
+        target.interpolation = Resampler::Resolve(GetInterpolation(), shrinking);
+        target.device_pixel_ratio = GetRatio();
+    }
+    return target;
+}
+
+qint64 ReadingPanel::GetAnimationRoom() const
+{
+    return std::max<qint64>(cache_->GetMaxBytes() - cache_->GetKeptBytes(), 0);
+}
+
+void ReadingPanel::OnAnimationFrameChanged()
+{
+    if (animation_page_ >= 0) {
+        const QRectF rect = GetPageRect(animation_page_).translated(GetViewRect().topLeft());
+        viewport()->update(rect.toAlignedRect());
+    }
+    emit AnimationChanged();
+}
+
+void ReadingPanel::OnAnimationTooSlow(double needed_per_second, double decoded_per_second)
+{
+    // As in the preview mode (docs/milestones/M12-animation.md, 解碼跟不上時).
+    const QString needed = QString::number(needed_per_second, 'f', 0);
+    const QString decoded = QString::number(decoded_per_second, 'f', 0);
+    const QAction* play = GetAction(KeyAction::ToggleAnimation);  // its key, if any
+    const QString key =
+        play != nullptr ? play->shortcut().toString(QKeySequence::NativeText) : QString();
+    emit NoticeShown(key.isEmpty()
+                         ? tr("Decoding cannot keep up with this animation (%1 frames a second "
+                              "needed, about %2 decoded), so it does not play by itself.")
+                               .arg(needed, decoded)
+                         : tr("Decoding cannot keep up with this animation (%1 frames a second "
+                              "needed, about %2 decoded), so it does not play by itself. Press "
+                              "%3 to play it.")
+                               .arg(needed, decoded, key));
+}
+
+bool ReadingPanel::eventFilter(QObject* watched, QEvent* event)
+{
+    if (watched == watched_window_ && event->type() == QEvent::WindowStateChange) {
+        OnWindowStateChanged();
+    }
+    return QAbstractScrollArea::eventFilter(watched, event);
+}
+
+void ReadingPanel::showEvent(QShowEvent* event)
+{
+    QAbstractScrollArea::showEvent(event);
+    // The window it is in, minimized: followed by its state changes.
+    QWidget* const top = window();
+    if (top != this && top != watched_window_) {
+        if (watched_window_ != nullptr) {
+            watched_window_->removeEventFilter(this);
+        }
+        watched_window_ = top;
+        watched_window_->installEventFilter(this);
+    }
+}
+
+void ReadingPanel::OnWindowStateChanged()
+{
+    if (window()->isMinimized()) {
+        if (player_->IsPlaying()) {
+            paused_minimized_ = true;
+            player_->Pause();  // nothing decoded meanwhile either
+        }
+    } else if (paused_minimized_) {
+        paused_minimized_ = false;
+        player_->Play();
     }
 }
 
@@ -1409,6 +1619,7 @@ void ReadingPanel::UpdateView()
     }
     emit ViewChanged();
     CheckLoading();
+    UpdateAnimation();
 }
 
 void ReadingPanel::LoadPagesAround()
@@ -1718,6 +1929,12 @@ void ReadingPanel::DrawPage(QPainter& painter, int index, const QRectF& rect) co
         painter.fillRect(rect, palette().color(QPalette::AlternateBase));
         return;
     }
+    if (index == animation_page_) {
+        if (const PreparedFrame* frame = player_->GetShownFrame(); frame != nullptr) {
+            DrawFrame(painter, *frame, rect);
+            return;
+        }
+    }
     const qreal ratio = GetRatio();
     if (!page.scaled.isNull()) {
         QImage scaled = page.scaled;
@@ -1739,6 +1956,25 @@ void ReadingPanel::DrawPage(QPainter& painter, int index, const QRectF& rect) co
         return;
     }
     DrawBlock(painter, index, rect);
+}
+
+void ReadingPanel::DrawFrame(QPainter& painter, const PreparedFrame& frame,
+                             const QRectF& rect) const
+{
+    const qreal ratio = GetRatio();
+    QImage image = frame.image;
+    image.setDevicePixelRatio(ratio);
+    if (frame.image.size() == QSize(qRound(rect.width() * ratio), qRound(rect.height() * ratio))) {
+        painter.drawImage(rect.topLeft(), image);  // made for it: 1:1
+        return;
+    }
+    // As decoded, or made for another width until the next frame: smoothly,
+    // but by nearest neighbour as blocks of pixels.
+    painter.save();
+    painter.setRenderHint(QPainter::SmoothPixmapTransform,
+                          GetInterpolation() != Interpolation::NearestNeighbor);
+    painter.drawImage(rect, image);
+    painter.restore();
 }
 
 void ReadingPanel::DrawImage(QPainter& painter, int index, const QImage& image,

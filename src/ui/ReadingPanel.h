@@ -20,6 +20,8 @@
 #include "core/KeyAction.h"
 #include "core/ReadingLayout.h"
 #include "diagnostics/LoadError.h"
+#include "image/AnimationFrames.h"
+#include "image/AnimationPlayer.h"
 #include "image/ImageCache.h"
 #include "image/PageLoader.h"
 #include "image/PageSizeScanner.h"
@@ -126,6 +128,27 @@ public:
     // Bilinear unless set. The pages in view and around are loaded again.
     void SetInterpolation(Interpolation interpolation);
     Interpolation GetInterpolation() const { return loader_.GetInterpolation(); }
+
+    // The animation playing (docs/milestones/M16.5-loading-and-reading-animation.md,
+    // 閱讀模式的動畫): one at a time, of the page at the middle of the view, or
+    // else of the one in view nearest to it; kept while it is in view and no
+    // other animation is at the middle. The others show their first frame,
+    // as loaded.
+    AnimationPlayer& GetAnimation() { return *player_; }
+    const AnimationPlayer& GetAnimation() const { return *player_; }
+    // The page of the animation open; -1 for none.
+    int GetAnimationPage() const { return animation_page_; }
+    bool IsAnimated() const { return animation_page_ >= 0; }
+    // Whether the animation has waited for its frames long enough for the
+    // window's loading indicator (AnimationPlayer::IsIndicatorShown()).
+    bool IsAnimationWaiting() const { return player_->IsIndicatorShown(); }
+    // The preview mode's settings ("動畫" tab; the double page's aside):
+    // for the animation open and the next ones.
+    void SetAnimationAutoplay(bool autoplay);
+    void SetAnimationLoop(bool loop);
+    void SetAnimationSpeed(double speed);
+    void SetAnimationFramesAtOnce(int count);
+    void SetAnimationStopWhenTooSlow(bool stop);
     // The pages loaded on each side of those in view (cache.preload_pages):
     // none unless set.
     void SetPreloadPages(int pages);
@@ -248,6 +271,11 @@ signals:
     // IsLoading() changed (the window's loading indicator, docs/milestones/
     // M16.5-loading-and-reading-animation.md): also when the mode is left.
     void LoadingChanged();
+    // The animation changed: opened or closed, played or paused, its frame,
+    // its speed (the toolbar, the status bar, the menus).
+    void AnimationChanged();
+    // IsAnimationWaiting() changed.
+    void AnimationWaitingChanged();
     // The window's context menu, at global_pos.
     void ContextMenuRequested(const QPoint& global_pos);
     // A page that failed came in view: once for each visit of its location
@@ -278,6 +306,8 @@ protected:
     void resizeEvent(QResizeEvent* event) override;
     // The font: the end block's height.
     void changeEvent(QEvent* event) override;
+    bool eventFilter(QObject* watched, QEvent* event) override;
+    void showEvent(QShowEvent* event) override;
     // Not with scroll bars: the panel scrolls itself.
     void scrollContentsBy(int dx, int dy) override;
 
@@ -389,6 +419,25 @@ private:
     // The part in view of image, shown at rect: its bands scaled where they
     // are, enlarged as it is drawn elsewhere.
     void DrawImage(QPainter& painter, int index, const QImage& image, const QRectF& rect) const;
+    // The animation's frame for the page in rect: 1:1 when made for it, else
+    // stretched as the page would be.
+    void DrawFrame(QPainter& painter, const PreparedFrame& frame, const QRectF& rect) const;
+    // The page whose animation plays now (GetAnimation()); -1 for none.
+    int ChooseAnimationPage() const;
+    // Opens the animation of the page chosen, closing the one open, or keeps
+    // it with its frames made for its page as shown now.
+    void UpdateAnimation();
+    // Closes the animation open, its frames kept with its page in the cache.
+    void CloseAnimation();
+    // How the frames are made for page as shown: its size when shrunk, or
+    // enlarged by an interpolation that enlarges beforehand; else as decoded.
+    FrameTarget GetFrameTarget(int page) const;
+    // The page cache's room left for the frames.
+    qint64 GetAnimationRoom() const;
+    void OnAnimationFrameChanged();
+    void OnAnimationTooSlow(double needed_per_second, double decoded_per_second);
+    // The window minimized: the animation pauses, and plays on once restored.
+    void OnWindowStateChanged();
     // The part of image within part (of rect, where it is shown), enlarged
     // as it is drawn.
     void DrawPart(QPainter& painter, const QImage& image, const QRectF& rect,
@@ -404,6 +453,10 @@ private:
     std::map<KeyAction, QAction*> actions_;
     QActionGroup* width_actions_ = nullptr;  // the page width's menu
     ReadingLoader loader_;
+    std::unique_ptr<AnimationPlayer> player_;
+    int animation_page_ = -1;
+    bool paused_minimized_ = false;
+    QWidget* watched_window_ = nullptr;  // its state changes: minimized
     PageSizeScanner scanner_;
     std::shared_ptr<ImageCache> cache_;
     QList<VfsNode> pages_;
