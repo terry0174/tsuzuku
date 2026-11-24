@@ -203,6 +203,7 @@ private slots:
     void widthActions_checkedAsTheWidth_chooseIt();
     void isLoading_untilThePagesInViewArrive_thenPagesShown();
     void loadingChanged_pagesAskedForThenArrivedOrLeft_toldEachTime();
+    void loadingChanged_folderSearchFindsNone_toldItEnded();
     void reload_readsAgainAndReportsTheFailuresAgain();
     void getPageAt_theColumnsPages_noneBeside();
     void contextMenu_asked_whereItWasAsked();
@@ -1993,6 +1994,25 @@ void TestReadingPanel::loadingChanged_pagesAskedForThenArrivedOrLeft_toldEachTim
     QCOMPARE(changed.count(), 4);
     QVERIFY(ready.wait(kTimeoutMs));
     QCOMPARE(changed.count(), 4);
+}
+
+void TestReadingPanel::loadingChanged_folderSearchFindsNone_toldItEnded()
+{
+    // The next folder searched for is waited for, and so is its end with
+    // none (code review: the indicator turned on after it).
+    QVERIFY(NavigateAndWait(kStrip));  // the last folder
+    const auto panel = MakePanel(QSize(100, 400));
+    QVERIFY(panel);
+    panel->ShowPage(VfsPath{JoinPath(kStrip, QStringLiteral("001.png")), QString()});
+    QTRY_VERIFY_WITH_TIMEOUT(!panel->IsLoading() && panel->GetLoadedPage(0) != nullptr, kTimeoutMs);
+    QSignalSpy changed(panel.get(), &ReadingPanel::LoadingChanged);
+    QSignalSpy not_found(navigator_.get(), &ContentNavigator::FolderNotFound);
+    panel->NextFolder();
+    QVERIFY(panel->IsLoading());
+    QCOMPARE(changed.count(), 1);
+    QVERIFY(not_found.wait(kTimeoutMs));
+    QVERIFY(!panel->IsLoading());
+    QCOMPARE(changed.count(), 2);
 }
 
 void TestReadingPanel::reload_readsAgainAndReportsTheFailuresAgain()

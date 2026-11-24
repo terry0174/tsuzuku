@@ -87,6 +87,9 @@ ReadingPanel::ReadingPanel(ContentNavigator& navigator, const ImageLoader& loade
     connect(&navigator_, &ContentNavigator::ItemsReady, this, &ReadingPanel::OnItemsReady);
     connect(&navigator_, &ContentNavigator::SiblingFound, this, &ReadingPanel::OnSiblingFound);
     connect(&navigator_, &ContentNavigator::FolderNotFound, this, &ReadingPanel::OnFolderNotFound);
+    // Its listing counts as loading (IsLoading()): told when it starts and
+    // ends, as the window asks (code review).
+    connect(&navigator_, &ContentNavigator::BusyChanged, this, &ReadingPanel::CheckLoading);
     connect(&scanner_, &PageSizeScanner::ShapesRead, this, &ReadingPanel::OnShapesRead);
     connect(&loader_, &ReadingLoader::PageLoaded, this, &ReadingPanel::OnPageLoaded);
     connect(&loader_, &ReadingLoader::BandScaled, this, &ReadingPanel::OnBandScaled);
@@ -1085,6 +1088,7 @@ void ReadingPanel::OnFolderNotFound(int step)
         return;  // the preview mode's search
     }
     opening_folder_ = false;
+    CheckLoading();
     emit NoticeShown(SiblingNotFoundText(step, navigator_.GetFolderNotFound()));
 }
 
@@ -1131,6 +1135,7 @@ void ReadingPanel::GoToFolder(int step)
     const bool finding = step > 0 ? navigator_.GoToNextSibling() : navigator_.GoToPreviousSibling();
     if (finding) {
         opening_folder_ = true;  // at its first page once listed: OnItemsReady()
+        CheckLoading();          // waited for (the window's loading indicator)
     }
 }
 
