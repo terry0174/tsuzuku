@@ -181,6 +181,7 @@ private slots:
     void animation_playingStillInView_keepsPlayingTillAnotherIsAtTheMiddle();
     void animation_scrolledAwayAndBack_playsAgainFromItsKeptFrames();
     void animation_widthChanged_framesPreparedForTheNewWidth();
+    void animation_enlarged_framesMadeLargerOnlyWhenTheWholePageIsInView();
     void animation_autoplayOff_firstFrameUntilPlayed();
     void animation_windowMinimized_pausesAndPlaysOn();
     void animation_openedWhileMinimized_playsOnceRestored();
@@ -1492,6 +1493,24 @@ void TestReadingPanel::animation_widthChanged_framesPreparedForTheNewWidth()
     QVERIFY(CenterAndSettle(*panel, 3));
     QTRY_COMPARE_WITH_TIMEOUT(panel->GetAnimationPage(), 3, kTimeoutMs);
     QCOMPARE(panel->GetAnimation().GetTarget().size, QSize(32, 24));
+}
+
+void TestReadingPanel::animation_enlarged_framesMadeLargerOnlyWhenTheWholePageIsInView()
+{
+    // Enlarged by an interpolation that enlarges beforehand: as in the
+    // preview mode, its frames are made that large only when the whole page
+    // is in view; otherwise kept as decoded and enlarged as drawn (code
+    // review: a small animation in a wide column made huge frames).
+    QVERIFY(NavigateToAnimations());
+    for (const int height : {150, 100}) {
+        const auto panel = MakePanel(QSize(160, height));  // 004.gif shown 160x120
+        QVERIFY(panel);
+        panel->SetInterpolation(Interpolation::Lanczos);
+        QVERIFY(ShowAndCenter(*panel, 3));
+        QTRY_COMPARE_WITH_TIMEOUT(panel->GetAnimationPage(), 3, kTimeoutMs);
+        const QSize target = panel->GetAnimation().GetTarget().size;
+        QCOMPARE(target, height == 150 ? QSize(160, 120) : QSize());
+    }
 }
 
 void TestReadingPanel::animation_autoplayOff_firstFrameUntilPlayed()

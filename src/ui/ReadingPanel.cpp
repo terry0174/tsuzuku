@@ -1454,8 +1454,13 @@ FrameTarget ReadingPanel::GetFrameTarget(int page) const
     }
     const QSize size(layout_.GetPageWidth(page), static_cast<int>(layout_.GetPageHeight(page)));
     const bool shrinking = size.width() < it->size.width();
-    const bool enlarging =
-        size.width() > it->size.width() && Resampler::EnlargesBeforehand(GetInterpolation());
+    // Enlarged beforehand only when all of the page is in view, as in the
+    // preview mode: else each frame would be made as large as the whole page
+    // (code review).
+    const bool fits = size.width() <= qRound(GetViewRect().width() * GetRatio()) &&
+                      size.height() <= GetViewHeight();
+    const bool enlarging = size.width() > it->size.width() && fits &&
+                           Resampler::EnlargesBeforehand(GetInterpolation());
     if ((shrinking || enlarging) && !size.isEmpty()) {
         target.size = size;
         target.interpolation = Resampler::Resolve(GetInterpolation(), shrinking);
