@@ -59,6 +59,7 @@
 #include "ui/FileActions.h"
 #include "ui/FrozenView.h"
 #include "ui/ImageInfoDialog.h"
+#include "ui/LoadingIndicator.h"
 #include "ui/MainWindow.h"
 #include "ui/PageSliderPreview.h"
 #include "ui/PreviewPanel.h"
@@ -189,6 +190,7 @@ private slots:
     void toasts_previewMode_showTheFolderGoneToAndTheEnds();
     void toasts_fileOperationGoingOn_givesWayToWhatCameOfIt();
     void toasts_sliderThumbnails_doNotCoverThem();
+    void loadingIndicator_previewMode_atTheBottomLeftOverTheSliderThumbnails();
     void goMenu_eachMode_hasItsFolderItems();
     void previewMode_nextFolderCannotBeOpened_showsWhyInTheThumbnails();
     void previewMode_leavingAPageInAnArchive_selectsIt();
@@ -1924,6 +1926,34 @@ void TestMainWindow::toasts_sliderThumbnails_doNotCoverThem()
     const QObjectList& siblings = toast->parentWidget()->children();
     QCOMPARE(SliderThumbnails(window)->parentWidget(), toast->parentWidget());
     QVERIFY(siblings.indexOf(toast) > siblings.indexOf(SliderThumbnails(window)));
+}
+
+void TestMainWindow::loadingIndicator_previewMode_atTheBottomLeftOverTheSliderThumbnails()
+{
+    // docs/milestones/M16.5-loading-and-reading-animation.md, 載入提示: one
+    // for the window, at the bottom left of the content (above the page
+    // slider), as the toasts are at its bottom right; over the thumbnails of
+    // the slider, as the toasts are.
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png"),
+                         QStringLiteral("003.png"), QStringLiteral("004.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterPreviewIn(window, album, 0);
+    QCOMPARE(window.findChildren<LoadingIndicator*>().size(), 1);
+    LoadingIndicator& indicator = window.GetLoadingIndicator();
+    indicator.SetWaiting(LoadingIndicator::Wait::Animation, true);  // shown at once
+    QVERIFY(indicator.isVisible());
+    const QWidget* views = window.findChild<QWidget*>(QStringLiteral("views"));
+    QCOMPARE(indicator.parentWidget(), views->parentWidget());
+    QCOMPARE(indicator.geometry().left(), views->geometry().left() + 12);
+    QCOMPARE(indicator.geometry().bottom(), views->geometry().bottom() - 12);
+    QVERIFY(indicator.geometry().bottom() < Slider(window)->mapTo(&window, QPoint()).y());
+    QTest::keyClick(Preview(window), Qt::Key_G, Qt::ControlModifier);
+    QVERIFY(SliderThumbnails(window)->isVisible());
+    const QObjectList& siblings = indicator.parentWidget()->children();
+    QCOMPARE(SliderThumbnails(window)->parentWidget(), indicator.parentWidget());
+    QVERIFY(siblings.indexOf(&indicator) > siblings.indexOf(SliderThumbnails(window)));
 }
 
 void TestMainWindow::thumbnailMode_noFolderOpen_folderItemsAreDisabled()

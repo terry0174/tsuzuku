@@ -37,8 +37,6 @@ class QPainter;
 
 namespace tsuzuku {
 
-class BufferingIndicator;
-
 class ContentNavigator;
 class ImageLoader;
 class KeyboardShortcutManager;
@@ -347,8 +345,10 @@ public:
     // scaled beforehand as the page is (M11), but as decoded when enlarged
     // beyond the view.
     FrameTarget GetFrameTarget(int slot = 0) const;
-    // Whether the loading indicator shows (tests).
-    bool IsBufferingIndicatorShown() const;
+    // Whether an animation shown has waited for its frames long enough for
+    // the window's loading indicator to show (AnimationPlayer::
+    // IsIndicatorShown(); docs/milestones/M16.5-loading-and-reading-animation.md).
+    bool IsAnimationWaiting() const;
 
 signals:
     // The page asked for is shown, or failed: --screenshot waits for this.
@@ -389,6 +389,8 @@ signals:
     void AnimationChanged();
     // Its autoplay, looping or speed was chosen here (to save them).
     void AnimationSettingsChanged();
+    // IsAnimationWaiting() changed.
+    void AnimationWaitingChanged();
     // A notice for the window to show (docs/milestones/M9.5-keyboard.md,
     // 提示): the folder gone to, the ends, "Loading…". The page draws none.
     // until_shown: until NoticeEnded(), when the page asked for is shown or
@@ -705,8 +707,7 @@ private:
     int turn_slot_ = -1;
     bool turns_by_itself_ = false;
     bool second_turned_ = false;
-    BufferingIndicator* indicator_ = nullptr;  // over the viewport, bottom left
-    QWidget* watched_window_ = nullptr;        // its state changes: minimized
+    QWidget* watched_window_ = nullptr;  // its state changes: minimized
     std::array<bool, PageLoader::kSlots> paused_minimized_{};
     bool overlay_visible_ = false;
     ThumbnailService* thumbnail_service_ = nullptr;

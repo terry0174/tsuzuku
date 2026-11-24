@@ -292,6 +292,10 @@ tsuzuku_add_test(test_FrozenView
     SOURCES ui/test_FrozenView.cpp
     LIBRARIES tsuzuku_ui
 )
+tsuzuku_add_test(test_LoadingIndicator
+    SOURCES ui/test_LoadingIndicator.cpp
+    LIBRARIES tsuzuku_ui
+)
 tsuzuku_add_test(test_FileProgressDialog
     SOURCES ui/test_FileProgressDialog.cpp
     LIBRARIES tsuzuku_ui

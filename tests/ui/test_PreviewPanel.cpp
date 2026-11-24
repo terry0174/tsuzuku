@@ -326,7 +326,7 @@ private slots:
     void animation_enlargedBeyondTheView_framesAreDrawnAsDecoded();
     void animation_clear_keepsTheFramesWithItsPage();
     void animation_windowMinimized_pausesAndPlaysOn();
-    void animation_framesLate_showsTheIndicatorAtTheBottomLeft();
+    void animation_framesLate_saysItWaitsForTheIndicator();
     void animation_pageCacheTooSmall_decodesWhilePlaying();
     void animationActions_stillPage_onlyPlayingAndSteppingAreDisabled();
     void keyP_playsAndPausesAndTheItemSaysWhich();
@@ -3176,10 +3176,12 @@ void TestPreviewPanel::animation_windowMinimized_pausesAndPlaysOn()
     QVERIFY(player.IsPlaying());
 }
 
-void TestPreviewPanel::animation_framesLate_showsTheIndicatorAtTheBottomLeft()
+void TestPreviewPanel::animation_framesLate_saysItWaitsForTheIndicator()
 {
-    // Waiting for frames for 0.2 s: the loading indicator at the bottom left
-    // of the view (圖 5), until the frames are there.
+    // Waiting for frames for 0.2 s: the loading indicator (圖 5), until the
+    // frames are there. The window's, at the bottom left of the content
+    // (docs/milestones/M16.5-loading-and-reading-animation.md: test_LoadingIndicator,
+    // test_MainWindow); the panel says when.
     QVERIFY(NavigateAndWait(kAnimations));
     const auto panel = MakePanel(QSize(64, 48));
     QVERIFY(panel);
@@ -3187,20 +3189,19 @@ void TestPreviewPanel::animation_framesLate_showsTheIndicatorAtTheBottomLeft()
     player.SetManualClockForTesting([this] { return now_; });
     player.SetAutoplay(false);
     QVERIFY(ShowAndWait(*panel, PathIn(kAnimations, QStringLiteral("001.gif"))));
+    QSignalSpy changed(panel.get(), &PreviewPanel::AnimationWaitingChanged);
     {
         const DecodeGate gate(*scheduler_);
         player.Play();
+        QVERIFY(!panel->IsAnimationWaiting());
         now_ = AnimationPlayer::kIndicatorDelayMs;
         player.Advance();
-        QVERIFY(panel->IsBufferingIndicatorShown());
-        const auto* indicator =
-            panel->viewport()->findChild<QWidget*>(QStringLiteral("bufferingIndicator"));
-        QVERIFY(indicator);
-        QCOMPARE(indicator->geometry().left(), 12);
-        QCOMPARE(indicator->geometry().bottom(), panel->viewport()->height() - 12 - 1);
+        QVERIFY(panel->IsAnimationWaiting());
+        QCOMPARE(changed.count(), 1);
     }
     QTRY_VERIFY_WITH_TIMEOUT(player.GetState() == AnimationPlayer::State::Playing, kTimeoutMs);
-    QVERIFY(!panel->IsBufferingIndicatorShown());
+    QVERIFY(!panel->IsAnimationWaiting());
+    QCOMPARE(changed.count(), 2);
 }
 
 void TestPreviewPanel::animation_pageCacheTooSmall_decodesWhilePlaying()

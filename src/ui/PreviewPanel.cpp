@@ -23,7 +23,6 @@
 #include "image/Resampler.h"
 #include "image/ThumbnailService.h"
 #include "ui/AnimationText.h"
-#include "ui/BufferingIndicator.h"
 #include "ui/ErrorText.h"
 #include "ui/Icons.h"
 #include "ui/InterpolationText.h"
@@ -119,7 +118,6 @@ PreviewPanel::PreviewPanel(ContentNavigator& navigator, const ImageLoader& loade
     error_view_->hide();
     overlay_ = new DebugOverlay(viewport());  // over the error placeholder
     overlay_->hide();
-    indicator_ = new BufferingIndicator(viewport());
     for (auto& player : players_) {
         player = std::make_unique<AnimationPlayer>(loader, scheduler);
         connect(player.get(), &AnimationPlayer::FrameChanged, this,
@@ -127,11 +125,8 @@ PreviewPanel::PreviewPanel(ContentNavigator& navigator, const ImageLoader& loade
         const int slot = static_cast<int>(&player - players_.data());
         connect(player.get(), &AnimationPlayer::StateChanged, this,
                 [this, slot] { OnAnimationStateChanged(slot); });
-        connect(player.get(), &AnimationPlayer::IndicatorChanged, this, [this] {
-            indicator_->SetShown(
-                std::any_of(players_.cbegin(), players_.cend(),
-                            [](const auto& each) { return each->IsIndicatorShown(); }));
-        });
+        connect(player.get(), &AnimationPlayer::IndicatorChanged, this,
+                &PreviewPanel::AnimationWaitingChanged);
         // Not played by itself (docs/milestones/M12-animation.md, 解碼跟不上時).
         connect(player.get(), &AnimationPlayer::TooSlowToPlay, this,
                 [this, slot](double needed_per_second, double decoded_per_second) {
@@ -2602,9 +2597,10 @@ FrameTarget PreviewPanel::GetFrameTarget(int slot) const
     return target;
 }
 
-bool PreviewPanel::IsBufferingIndicatorShown() const
+bool PreviewPanel::IsAnimationWaiting() const
 {
-    return indicator_->isVisible();
+    return std::any_of(players_.cbegin(), players_.cend(),
+                       [](const auto& each) { return each->IsIndicatorShown(); });
 }
 
 void PreviewPanel::OpenAnimation(std::array<std::optional<KeptFrames>, PageLoader::kSlots> kept)

@@ -63,6 +63,7 @@
 #include "ui/FrozenView.h"
 #include "ui/Icons.h"
 #include "ui/ImageInfoDialog.h"
+#include "ui/LoadingIndicator.h"
 #include "ui/PageSlider.h"
 #include "ui/PageSliderPreview.h"
 #include "ui/PreviewPanel.h"
@@ -253,6 +254,7 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     central_layout->addWidget(views_, 1);
     setCentralWidget(central);
     toasts_ = new ToastStack(views_, this);
+    loading_ = new LoadingIndicator(views_);
     error_list_ = new ErrorListDialog(errors_, this);
     error_list_->setObjectName(QStringLiteral("errorListDialog"));
 
@@ -371,6 +373,10 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     connect(preview_, &PreviewPanel::NoticeEnded, toasts_, &ToastStack::Remove);
     connect(preview_, &PreviewPanel::PageChanged, this, &MainWindow::UpdateLocationField);
     connect(preview_, &PreviewPanel::AnimationChanged, this, &MainWindow::UpdateAnimationStatus);
+    // An animation waiting for its frames (M12, 緩衝): the window's indicator.
+    connect(preview_, &PreviewPanel::AnimationWaitingChanged, this, [this] {
+        loading_->SetWaiting(LoadingIndicator::Wait::Animation, preview_->IsAnimationWaiting());
+    });
     connect(preview_, &PreviewPanel::PageShown, this, &MainWindow::FinishOpeningViewer);
     connect(preview_, &PreviewPanel::PageShown, this, &MainWindow::ThawViewIfShown);
     // Shown, or its place known once the folder is listed (an image opened).
@@ -1703,7 +1709,8 @@ void MainWindow::ShowSliderThumbnails(int position)
     slider_thumbnails_->SetPages(GetViewerPages(), position - 1);
     slider_thumbnails_->raise();
     slider_thumbnails_->show();
-    toasts_->Raise();  // the hints over them
+    toasts_->Raise();   // the hints over them
+    loading_->raise();  // and what is waited for
 }
 
 void MainWindow::PlaceSliderThumbnails()

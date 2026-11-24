@@ -40,6 +40,7 @@ class ImageInfoDialog;
 class IFileActionsUi;
 class IFileClipboard;
 class IFileSystemShell;
+class LoadingIndicator;
 class PageSlider;
 class PageSliderPreview;
 class PreviewPanel;
@@ -148,6 +149,8 @@ public:
     const QTimer& GetTopBarHideTimer() const { return top_bar_.hide_timer; }
     // When it goes off, HideCursorIfIdle() (tests: when it is tried again).
     const QTimer& GetCursorTimer() const { return cursor_timer_; }
+    // The window's loading indicator (tests).
+    LoadingIndicator& GetLoadingIndicator() { return *loading_; }
 
     // None: Qt's menu of the toolbars would hide the toolbar, which the
     // control bars of the preview mode show and hide by the settings
@@ -462,7 +465,10 @@ private:
 
     QStackedWidget* views_ = nullptr;
     ToastStack* toasts_ = nullptr;  // over the bottom-right of the views
-    QString file_progress_;         // the toast of a file operation going on
+    // Over the bottom-left of the views: what is waited for (docs/milestones/
+    // M16.5-loading-and-reading-animation.md, 載入提示).
+    LoadingIndicator* loading_ = nullptr;
+    QString file_progress_;  // the toast of a file operation going on
     ThumbnailPanel* thumbnails_ = nullptr;
     PreviewPanel* preview_ = nullptr;
     ReadingPanel* reading_ = nullptr;

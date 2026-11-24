@@ -175,8 +175,6 @@ qt_add_library(tsuzuku_ui STATIC
     ui/AnimationText.h
     ui/Appearance.cpp
     ui/Appearance.h
-    ui/BufferingIndicator.cpp
-    ui/BufferingIndicator.h
     ui/DebugOverlay.cpp
     ui/DebugOverlay.h
     ui/ElidedLabel.cpp
@@ -201,6 +199,8 @@ qt_add_library(tsuzuku_ui STATIC
     ui/InterfaceStyle.h
     ui/InterpolationText.cpp
     ui/InterpolationText.h
+    ui/LoadingIndicator.cpp
+    ui/LoadingIndicator.h
     ui/MainWindow.cpp
     ui/MainWindow.h
     ui/PageErrorView.cpp
