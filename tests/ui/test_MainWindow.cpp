@@ -160,6 +160,7 @@ private slots:
     void searchField_typing_keysEditTheText();
     void search_editMenuItem_opensTheSearchBar();
     void statusBar_searching_countsTheItemsFound();
+    void statusBar_searchingWithNothingListed_noSearchResults();
     void search_imageOpened_previewHasTheWholeFolderAndTheSearchStays();
     void search_pageLeftNotFound_closesTheSearchAndSelectsThePage();
     void locationField_goneElsewhereWhileTyping_showsWhereItIs();
@@ -1394,6 +1395,21 @@ void TestMainWindow::statusBar_searching_countsTheItemsFound()
     NavigateAndWait(window, Data(QStringLiteral("作品A/第1話")));
     panel->SetFilterText(QStringLiteral("xyz"));
     QCOMPARE(counts->text(), QStringLiteral("Search results: no items (1 item in all)"));
+}
+
+void TestMainWindow::statusBar_searchingWithNothingListed_noSearchResults()
+{
+    // The welcome, an empty folder: their messages, and no search results in
+    // the status bar (M16.6 code review).
+    MainWindow window(*settings_, paths_);
+    auto* panel = window.findChild<ThumbnailPanel*>();
+    const auto* counts = window.findChild<QLabel*>(QStringLiteral("itemCountLabel"));
+    panel->SetFilterText(QStringLiteral("a"));
+    QCOMPARE(counts->text(), QString());
+    QVERIFY(QDir(data_->path()).mkpath(QStringLiteral("空的")));
+    NavigateAndWait(window, Data(QStringLiteral("空的")));
+    panel->SetFilterText(QStringLiteral("a"));
+    QCOMPARE(counts->text(), QString());
 }
 
 void TestMainWindow::search_imageOpened_previewHasTheWholeFolderAndTheSearchStays()

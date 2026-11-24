@@ -2971,8 +2971,10 @@ void MainWindow::SaveSettings()
 void MainWindow::UpdateItemCounts()
 {
     // While searching, the items found, and how many there are in all
-    // (docs/milestones/M16.6-thumbnail-search.md, 圖 1).
-    const bool searching = thumbnails_->IsFiltered();
+    // (docs/milestones/M16.6-thumbnail-search.md, 圖 1). Not with nothing
+    // listed (the welcome, an empty folder, listing, failed), whose messages
+    // the search leaves as they are (code review).
+    const bool searching = thumbnails_->IsFiltered() && !navigator_.GetItems().isEmpty();
     const QList<VfsNode> items = searching ? thumbnails_->GetShownNodes() : navigator_.GetItems();
     int folders = 0;
     int archives = 0;
