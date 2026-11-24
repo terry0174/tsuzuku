@@ -695,9 +695,11 @@ void FileActions::StartJob(FileJob::Work work, const QString& title, const QStri
     connect(job_, &FileJob::Finished, this, [this, finished = std::move(finished)] {
         job_->deleteLater();  // once its signal has returned
         job_ = nullptr;
+        // Over before what came of it shows: a box of failures waits for its
+        // OK (code review: the loading indicator turned behind it).
+        emit BusyChanged(false);
         finished();
         UpdateActions();
-        emit BusyChanged(false);
     });
 }
 

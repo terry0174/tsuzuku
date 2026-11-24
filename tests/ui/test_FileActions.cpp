@@ -199,6 +199,7 @@ private slots:
     void undo_someFail_canBeTriedAgain();
     void paste_cutAndClipboardChangedMeanwhile_keepsTheNewContent();
     void busyChanged_pasteRuns_toldWhenItStartsAndEnds();
+    void busyChanged_someFail_endedBeforeTheFailuresAreShown();
 
 private:
     QString Data(const QString& name) const { return data_->filePath(name); }
@@ -919,6 +920,23 @@ void TestFileActions::busyChanged_pasteRuns_toldWhenItStartsAndEnds()
     QCOMPARE(busy.at(0).at(0).toBool(), true);
     QCOMPARE(busy.at(1).at(0).toBool(), false);
     QVERIFY(!actions_->IsBusy());
+}
+
+void TestFileActions::busyChanged_someFail_endedBeforeTheFailuresAreShown()
+{
+    // The failures' box waits for its OK: nothing is waited for by then
+    // (code review: the loading indicator turned behind it).
+    PutOnClipboard({Other(QStringLiteral("missing.png")), Other(QStringLiteral("a.png"))}, true);
+    NavigateAndWait();
+    qsizetype failures_then = -1;
+    connect(actions_.get(), &FileActions::BusyChanged, this, [this, &failures_then](bool busy) {
+        if (!busy) {
+            failures_then = ui_.paste_failures.size();
+        }
+    });
+    PasteAndWait();
+    QCOMPARE(ui_.paste_failures.size(), 1);
+    QCOMPARE(failures_then, 0);
 }
 
 void TestFileActions::PasteAndWait()
