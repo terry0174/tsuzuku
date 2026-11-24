@@ -22,6 +22,7 @@ private slots:
     void setWaiting_longerThanTheDelay_shownUntilNothingIsWaitedFor();
     void setWaiting_animation_shownAtOnce();
     void setWaiting_sameWaitAgain_staysOneWait();
+    void setWaiting_handedToAnotherInOnePass_staysOneWait();
     void setWaiting_contentMovesOrResizes_atItsBottomLeft();
     void setWaiting_contentCoveredAndRaised_drawnOverIt();
     void construct_clickOnIt_goesThrough();
@@ -67,7 +68,7 @@ void TestLoadingIndicator::setWaiting_shorterThanTheDelay_notShown()
     QCOMPARE(indicator->GetDelayTimer().interval(), LoadingIndicator::kDelayMs);
     indicator->SetWaiting(LoadingIndicator::Wait::Page, false);
     QVERIFY(!indicator->IsWaiting());
-    QVERIFY(!indicator->GetDelayTimer().isActive());  // nothing to show it later
+    QTRY_VERIFY(!indicator->GetDelayTimer().isActive());  // nothing to show it later
     QVERIFY(!indicator->IsShown());
 }
 
@@ -84,7 +85,7 @@ void TestLoadingIndicator::setWaiting_longerThanTheDelay_shownUntilNothingIsWait
     indicator->SetWaiting(LoadingIndicator::Wait::Navigation, false);
     QVERIFY(indicator->IsShown());  // the file operation still goes on
     indicator->SetWaiting(LoadingIndicator::Wait::FileOperation, false);
-    QVERIFY(!indicator->IsShown());
+    QTRY_VERIFY(!indicator->IsShown());  // once no other wait follows at once
     QVERIFY(!indicator->isVisible());
 }
 
@@ -97,7 +98,7 @@ void TestLoadingIndicator::setWaiting_animation_shownAtOnce()
     indicator->SetWaiting(LoadingIndicator::Wait::Animation, true);
     QVERIFY(indicator->IsShown());
     indicator->SetWaiting(LoadingIndicator::Wait::Animation, false);
-    QVERIFY(!indicator->IsShown());
+    QTRY_VERIFY(!indicator->IsShown());
 }
 
 void TestLoadingIndicator::setWaiting_sameWaitAgain_staysOneWait()
@@ -112,8 +113,30 @@ void TestLoadingIndicator::setWaiting_sameWaitAgain_staysOneWait()
     QVERIFY(indicator->GetDelayTimer().remainingTime() <= remaining);
     QTRY_VERIFY(indicator->IsShown());
     indicator->SetWaiting(LoadingIndicator::Wait::Page, false);
-    QVERIFY(!indicator->IsShown());
+    QTRY_VERIFY(!indicator->IsShown());
     QCOMPARE(window_->findChildren<LoadingIndicator*>().size(), 1);
+}
+
+void TestLoadingIndicator::setWaiting_handedToAnotherInOnePass_staysOneWait()
+{
+    // A folder listed, then its page loaded: one wait, the time counted from
+    // the first, shown on (code review: it went, and came back 0.2 s later).
+    LoadingIndicator* indicator = Indicator();
+    QVERIFY(indicator);
+    indicator->SetWaiting(LoadingIndicator::Wait::Navigation, true);
+    QTRY_VERIFY(indicator->GetDelayTimer().remainingTime() < LoadingIndicator::kDelayMs - 50);
+    const int remaining = indicator->GetDelayTimer().remainingTime();
+    indicator->SetWaiting(LoadingIndicator::Wait::Navigation, false);
+    indicator->SetWaiting(LoadingIndicator::Wait::Page, true);
+    QVERIFY(indicator->GetDelayTimer().isActive());
+    QVERIFY(indicator->GetDelayTimer().remainingTime() <= remaining);
+    QTRY_VERIFY(indicator->IsShown());
+    indicator->SetWaiting(LoadingIndicator::Wait::Page, false);
+    indicator->SetWaiting(LoadingIndicator::Wait::FileOperation, true);
+    QCoreApplication::processEvents();
+    QVERIFY(indicator->IsShown());
+    indicator->SetWaiting(LoadingIndicator::Wait::FileOperation, false);
+    QTRY_VERIFY(!indicator->IsShown());
 }
 
 void TestLoadingIndicator::setWaiting_contentMovesOrResizes_atItsBottomLeft()

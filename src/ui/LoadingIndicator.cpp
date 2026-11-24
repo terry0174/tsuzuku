@@ -32,6 +32,14 @@ LoadingIndicator::LoadingIndicator(QWidget* content)
     // end 5 % early on macOS and Linux.
     delay_.setTimerType(Qt::PreciseTimer);
     connect(&delay_, &QTimer::timeout, this, [this] { SetShown(IsWaiting()); });
+    idle_.setSingleShot(true);
+    idle_.setInterval(0);
+    connect(&idle_, &QTimer::timeout, this, [this] {
+        if (!IsWaiting()) {
+            delay_.stop();
+            SetShown(false);
+        }
+    });
     turn_.setInterval(kStepMs);
     connect(&turn_, &QTimer::timeout, this, [this] {
         angle_ = (angle_ + kStepDegrees) % 360;
@@ -43,20 +51,18 @@ LoadingIndicator::LoadingIndicator(QWidget* content)
 
 void LoadingIndicator::SetWaiting(Wait wait, bool waiting)
 {
-    const bool was_waiting = IsWaiting();
-    if (waiting) {
-        waits_ |= Bit(wait);
-    } else {
+    if (!waiting) {
         waits_ &= ~Bit(wait);
-    }
-    if (!IsWaiting()) {
-        delay_.stop();
-        SetShown(false);
+        if (!IsWaiting()) {
+            idle_.start();
+        }
         return;
     }
-    if (waiting && wait == Wait::Animation) {
+    waits_ |= Bit(wait);
+    idle_.stop();  // one wait handed to another: still waited for
+    if (wait == Wait::Animation) {
         SetShown(true);  // it has waited its 0.2 s already
-    } else if (!was_waiting && !shown_) {
+    } else if (!shown_ && !delay_.isActive()) {
         delay_.start();  // the time counts from the first wait
     }
 }

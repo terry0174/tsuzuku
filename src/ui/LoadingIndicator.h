@@ -35,7 +35,9 @@ public:
     // wait starts (waiting) or ends. Shown once a wait has gone on kDelayMs
     // since nothing was waited for; an animation's at once, as it says it
     // waits only after it has waited that long (AnimationPlayer). Hidden
-    // once nothing is waited for.
+    // once nothing is waited for, on the next pass of the event loop: a wait
+    // that hands over to another then (a folder listed, then its page) is
+    // one wait.
     void SetWaiting(Wait wait, bool waiting);
     bool IsWaiting() const { return waits_ != 0; }
     bool IsWaiting(Wait wait) const { return (waits_ & Bit(wait)) != 0; }
@@ -55,6 +57,7 @@ private:
 
     QPointer<QWidget> content_;
     QTimer delay_;  // from the first wait to the indicator
+    QTimer idle_;   // nothing waited for: over, unless a wait starts first
     QTimer turn_;   // turns the arc while shown
     int angle_ = 0;
     unsigned waits_ = 0;  // a bit for each Wait going on
