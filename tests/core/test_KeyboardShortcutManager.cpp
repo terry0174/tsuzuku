@@ -128,8 +128,20 @@ void TestKeyboardShortcutManager::defaults_noSettings_followProjectPlan()
     QVERIFY(manager.GetShortcut(KeyContext::ReadingMode, KeyAction::InputZoom).isEmpty());
     // M14-01: the original size, as in the preview mode.
     QCOMPARE(manager.GetShortcut(KeyContext::ReadingMode, KeyAction::ZoomOriginal), Keys("Ctrl+1"));
+    // The animation, as in the preview mode (M16.5, 閱讀模式的動畫).
+    QCOMPARE(manager.GetShortcut(KeyContext::ReadingMode, KeyAction::ToggleAnimation), Keys("P"));
+    QCOMPARE(manager.GetShortcut(KeyContext::ReadingMode, KeyAction::NextFrame), Keys("."));
+    QCOMPARE(manager.GetShortcut(KeyContext::ReadingMode, KeyAction::PreviousFrame), Keys(","));
+    QCOMPARE(manager.GetShortcut(KeyContext::ReadingMode, KeyAction::SpeedUpAnimation), Keys("]"));
+    QCOMPARE(manager.GetShortcut(KeyContext::ReadingMode, KeyAction::SlowDownAnimation), Keys("["));
+    QCOMPARE(manager.GetShortcut(KeyContext::ReadingMode, KeyAction::ResetAnimationSpeed),
+             Keys("\\"));
+    QVERIFY(
+        manager.GetShortcut(KeyContext::ReadingMode, KeyAction::ToggleAnimationAutoplay).isEmpty());
+    QVERIFY(manager.GetShortcut(KeyContext::ReadingMode, KeyAction::ToggleAnimationLoop).isEmpty());
     QCOMPARE(manager.GetShortcut(KeyContext::ReadingMode, KeyAction::SwitchDisplayMode), Keys("M"));
-    QCOMPARE(manager.GetAllShortcuts(KeyContext::ReadingMode).size(), std::size_t{19});
+    // 19, and the animation's 8 (M16.5).
+    QCOMPARE(manager.GetAllShortcuts(KeyContext::ReadingMode).size(), std::size_t{27});
 }
 
 void TestKeyboardShortcutManager::defaults_animation_playStepAndSpeed()

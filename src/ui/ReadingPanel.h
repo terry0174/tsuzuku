@@ -149,6 +149,19 @@ public:
     void SetAnimationSpeed(double speed);
     void SetAnimationFramesAtOnce(int count);
     void SetAnimationStopWhenTooSlow(bool stop);
+    bool GetAnimationAutoplay() const { return player_->GetAutoplay(); }
+    bool GetAnimationLoop() const { return player_->GetLoop(); }
+    double GetAnimationSpeed() const { return player_->GetSpeed(); }
+    // Its actions, as the preview mode's with keys of the reading mode (the
+    // menus, the toolbar): a notice says what a step or a speed came to.
+    void ToggleAnimation();
+    void NextAnimationFrame();
+    void PreviousAnimationFrame();
+    void ChangeAnimationSpeed(int steps);
+    void ChooseAnimationSpeed(double speed);
+    // The frame shown of the animation of the page at path; 0 when it is not
+    // the one playing (the frame the file operations copy).
+    int GetAnimationFrameOf(const VfsPath& path) const;
     // The pages loaded on each side of those in view (cache.preload_pages):
     // none unless set.
     void SetPreloadPages(int pages);
@@ -276,6 +289,9 @@ signals:
     void AnimationChanged();
     // IsAnimationWaiting() changed.
     void AnimationWaitingChanged();
+    // Its autoplay, looping or speed was chosen here: to save them, for the
+    // preview mode too.
+    void AnimationSettingsChanged();
     // The window's context menu, at global_pos.
     void ContextMenuRequested(const QPoint& global_pos);
     // A page that failed came in view: once for each visit of its location
@@ -438,6 +454,10 @@ private:
     void OnAnimationTooSlow(double needed_per_second, double decoded_per_second);
     // The window minimized: the animation pauses, and plays on once restored.
     void OnWindowStateChanged();
+    // A frame on (forward) or back, said once shown.
+    void StepAnimation(bool forward);
+    // The animation's actions: what the play action does now, which apply.
+    void UpdateAnimationActions();
     // The part of image within part (of rect, where it is shown), enlarged
     // as it is drawn.
     void DrawPart(QPainter& painter, const QImage& image, const QRectF& rect,
@@ -456,6 +476,7 @@ private:
     std::unique_ptr<AnimationPlayer> player_;
     int animation_page_ = -1;
     bool paused_minimized_ = false;
+    bool step_awaited_ = false;          // a frame stepped to, to say once shown
     QWidget* watched_window_ = nullptr;  // its state changes: minimized
     PageSizeScanner scanner_;
     std::shared_ptr<ImageCache> cache_;

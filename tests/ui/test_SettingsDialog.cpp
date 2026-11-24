@@ -934,7 +934,8 @@ void TestSettingsDialog::reading_tab_hasTheReadingSettingsAndAppliesThem()
 void TestSettingsDialog::shortcuts_readingMode_listedWithItsKeys()
 {
     // docs/milestones/M14-reading-mode.md, 快速鍵: in the order of its table,
-    // the page width's named for it; 3 among the global ones.
+    // the page width's named for it; 3 among the global ones. Then the
+    // animation's, as in the preview mode (M16.5).
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
     const QTreeWidget* tree = Find<QTreeWidget>(dialog, "shortcutTree");
     QCOMPARE(ShortcutItem(dialog, QStringLiteral("Reading Mode"))->text(1),
@@ -947,13 +948,33 @@ void TestSettingsDialog::shortcuts_readingMode_listedWithItsKeys()
         actions << reading->child(i)->text(0);
         keys << reading->child(i)->text(1);
     }
-    QCOMPARE(actions,
-             (QStringList{"Scroll Down", "Scroll Up", "Page Down", "Page Up", "Scroll to the Top",
-                          "Scroll to the Bottom", "Next Page", "Previous Page", "Go to Page",
-                          "Next Folder", "Previous Folder", "Switch the Interpolation", "Zoom In",
-                          "Zoom Out", "Fit the Window Width", "Original Size",
-                          "Toggle the Original Size", "Type In the Page Width",
-                          "Show or Hide the Control Bars"}));
+    QCOMPARE(actions, (QStringList{"Scroll Down",
+                                   "Scroll Up",
+                                   "Page Down",
+                                   "Page Up",
+                                   "Scroll to the Top",
+                                   "Scroll to the Bottom",
+                                   "Next Page",
+                                   "Previous Page",
+                                   "Go to Page",
+                                   "Next Folder",
+                                   "Previous Folder",
+                                   "Switch the Interpolation",
+                                   "Zoom In",
+                                   "Zoom Out",
+                                   "Fit the Window Width",
+                                   "Original Size",
+                                   "Toggle the Original Size",
+                                   "Type In the Page Width",
+                                   "Show or Hide the Control Bars",
+                                   "Play or Pause the Animation",
+                                   "Next Frame of the Animation",
+                                   "Previous Frame of the Animation",
+                                   "Play the Animation Faster",
+                                   "Play the Animation Slower",
+                                   "Reset the Playback Speed",
+                                   "Autoplay Animations",
+                                   "Loop Animations"}));
     QCOMPARE(keys.at(0), Native(QKeySequence(Qt::Key_Down)));
     QCOMPARE(keys.at(2), Native(QKeySequence(Qt::Key_Space)));
     QCOMPARE(keys.at(6), Native(QKeySequence(Qt::Key_Right)));
@@ -962,6 +983,8 @@ void TestSettingsDialog::shortcuts_readingMode_listedWithItsKeys()
     QCOMPARE(keys.at(16), Native(QKeySequence(Qt::Key_M)));
     QVERIFY(keys.at(17).isEmpty());  // the width typed in: none unless set
     QCOMPARE(keys.at(18), Native(QKeySequence(Qt::Key_Tab)));
+    QCOMPARE(keys.at(19), Native(QKeySequence(Qt::Key_P)));
+    QVERIFY(keys.at(26).isEmpty());  // looping: none unless set
 }
 
 void TestSettingsDialog::shortcuts_list_hasTheActionsThatWorkNow()

@@ -121,6 +121,15 @@ constexpr DefaultShortcut kDefaults[] = {
     {KeyContext::ReadingMode, KeyAction::SwitchDisplayMode, "M"},
     {KeyContext::ReadingMode, KeyAction::InputZoom, ""},
     {KeyContext::ReadingMode, KeyAction::ToggleControlBars, "Tab"},
+    // The animation playing (M16.5), as in the preview mode.
+    {KeyContext::ReadingMode, KeyAction::ToggleAnimation, "P"},
+    {KeyContext::ReadingMode, KeyAction::NextFrame, "."},
+    {KeyContext::ReadingMode, KeyAction::PreviousFrame, ","},
+    {KeyContext::ReadingMode, KeyAction::SpeedUpAnimation, "]"},
+    {KeyContext::ReadingMode, KeyAction::SlowDownAnimation, "["},
+    {KeyContext::ReadingMode, KeyAction::ResetAnimationSpeed, "\\"},
+    {KeyContext::ReadingMode, KeyAction::ToggleAnimationAutoplay, ""},
+    {KeyContext::ReadingMode, KeyAction::ToggleAnimationLoop, ""},
 };
 
 QKeySequence FromText(const QString& text)

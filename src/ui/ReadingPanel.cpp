@@ -20,9 +20,12 @@
 #include <iterator>
 #include <utility>
 
+#include "core/AnimationSpeed.h"
 #include "core/KeyboardShortcutManager.h"
 #include "image/Resampler.h"
+#include "ui/AnimationText.h"
 #include "ui/ErrorText.h"
+#include "ui/Icons.h"
 #include "ui/PageErrorView.h"
 #include "vfs/ContentNavigator.h"
 
@@ -90,7 +93,10 @@ ReadingPanel::ReadingPanel(ContentNavigator& navigator, const ImageLoader& loade
     player_ = std::make_unique<AnimationPlayer>(loader, scheduler);
     connect(player_.get(), &AnimationPlayer::FrameChanged, this,
             &ReadingPanel::OnAnimationFrameChanged);
-    connect(player_.get(), &AnimationPlayer::StateChanged, this, &ReadingPanel::AnimationChanged);
+    connect(player_.get(), &AnimationPlayer::StateChanged, this, [this] {
+        UpdateAnimationActions();
+        emit AnimationChanged();
+    });
     connect(player_.get(), &AnimationPlayer::IndicatorChanged, this,
             &ReadingPanel::AnimationWaitingChanged);
     connect(player_.get(), &AnimationPlayer::TooSlowToPlay, this,
@@ -140,6 +146,32 @@ void ReadingPanel::SetShortcuts(KeyboardShortcutManager& shortcuts)
         ->setText(tr("&Type In the Width…"));
     make(KeyAction::ToggleControlBars, &ReadingPanel::ControlBarsToggleRequested)
         ->setText(tr("Show or Hide the &Control Bars"));
+    // The animation playing (docs/milestones/M16.5-loading-and-reading-animation.md,
+    // 閱讀模式的動畫), as in the preview mode.
+    make(KeyAction::ToggleAnimation, &ReadingPanel::ToggleAnimation);
+    make(KeyAction::NextFrame, &ReadingPanel::NextAnimationFrame);
+    make(KeyAction::PreviousFrame, &ReadingPanel::PreviousAnimationFrame);
+    make(KeyAction::SpeedUpAnimation, [this] { ChangeAnimationSpeed(1); });
+    make(KeyAction::SlowDownAnimation, [this] { ChangeAnimationSpeed(-1); });
+    make(KeyAction::ResetAnimationSpeed, [this] { ChooseAnimationSpeed(1.0); });
+    QAction* autoplay = make(KeyAction::ToggleAnimationAutoplay, [this](bool checked) {
+        SetAnimationAutoplay(checked);
+        emit NoticeShown(checked ? tr("Autoplay: on") : tr("Autoplay: off"));
+        emit AnimationSettingsChanged();
+    });
+    autoplay->setText(tr("&Autoplay"));
+    autoplay->setIcon(ThemedIcon(QStringLiteral("autoplay")));
+    QAction* loop = make(KeyAction::ToggleAnimationLoop, [this](bool checked) {
+        SetAnimationLoop(checked);
+        emit NoticeShown(checked ? tr("Loop: on") : tr("Loop: off"));
+        emit AnimationSettingsChanged();
+    });
+    loop->setText(tr("L&oop"));
+    loop->setIcon(ThemedIcon(QStringLiteral("loop")));
+    for (QAction* action : {autoplay, loop}) {
+        action->setCheckable(true);
+    }
+    UpdateAnimationActions();
 
     // The page width's menu: fitting (Ctrl+0) is its 100%.
     width_actions_ = new QActionGroup(this);
@@ -175,9 +207,12 @@ void ReadingPanel::SetShortcuts(KeyboardShortcutManager& shortcuts)
     };
     show_key();
     connect(&shortcuts, &KeyboardShortcutManager::ShortcutChanged, this,
-            [show_key](KeyContext context, KeyAction action) {
+            [this, show_key](KeyContext context, KeyAction action) {
                 if (context == KeyContext::ReadingMode && action == KeyAction::NextFolder) {
                     show_key();
+                }
+                if (context == KeyContext::ReadingMode) {
+                    UpdateAnimationActions();  // the keys in the toolbar's tooltips
                 }
             });
 }
@@ -1198,17 +1233,102 @@ void ReadingPanel::CheckLoading()
 void ReadingPanel::SetAnimationAutoplay(bool autoplay)
 {
     player_->SetAutoplay(autoplay);
+    UpdateAnimationActions();
 }
 
 void ReadingPanel::SetAnimationLoop(bool loop)
 {
     player_->SetLoop(loop);
+    UpdateAnimationActions();
 }
 
 void ReadingPanel::SetAnimationSpeed(double speed)
 {
     player_->SetSpeed(speed);
+    UpdateAnimationActions();
     emit AnimationChanged();  // the speed shown
+}
+
+void ReadingPanel::ToggleAnimation()
+{
+    step_awaited_ = false;  // playing: no frame is said
+    if (IsAnimated()) {
+        player_->TogglePlay();
+    }
+}
+
+void ReadingPanel::NextAnimationFrame()
+{
+    StepAnimation(true);
+}
+
+void ReadingPanel::PreviousAnimationFrame()
+{
+    StepAnimation(false);
+}
+
+void ReadingPanel::StepAnimation(bool forward)
+{
+    if (!IsAnimated() || player_->GetFrameCount() <= 1) {
+        return;
+    }
+    step_awaited_ = true;  // said once shown (it may be decoded first)
+    if (forward) {
+        player_->NextFrame();
+    } else {
+        player_->PreviousFrame();
+    }
+}
+
+void ReadingPanel::ChangeAnimationSpeed(int steps)
+{
+    ChooseAnimationSpeed(StepAnimationSpeed(player_->GetSpeed(), steps));
+}
+
+void ReadingPanel::ChooseAnimationSpeed(double speed)
+{
+    SetAnimationSpeed(speed);
+    emit NoticeShown(tr("Playback speed: %1").arg(AnimationSpeedText(player_->GetSpeed())));
+    emit AnimationSettingsChanged();
+}
+
+int ReadingPanel::GetAnimationFrameOf(const VfsPath& path) const
+{
+    return IsAnimated() && player_->GetPath() == path ? player_->GetFrameIndex() : 0;
+}
+
+void ReadingPanel::UpdateAnimationActions()
+{
+    QAction* toggle = GetAction(KeyAction::ToggleAnimation);
+    if (toggle == nullptr) {
+        return;  // no keys yet (SetShortcuts())
+    }
+    const bool animated = IsAnimated();
+    // The toolbar buttons' tooltips: their names with their keys, as in
+    // "Pause (P)" (docs/milestones/M12-animation.md, 介面).
+    const auto set_tool_tip = [](QAction* action, const QString& name) {
+        const QString key = action->shortcut().toString(QKeySequence::NativeText);
+        action->setToolTip(key.isEmpty() ? name
+                                         : tr("%1 (%2)", "a button and its key").arg(name, key));
+    };
+    const bool playing = player_->IsPlaying();
+    toggle->setText(playing ? tr("&Pause") : tr("&Play"));
+    toggle->setIcon(ThemedIcon(playing ? QStringLiteral("pause") : QStringLiteral("play")));
+    set_tool_tip(toggle, playing ? tr("Pause") : tr("Play"));
+    toggle->setEnabled(animated);
+    GetAction(KeyAction::NextFrame)->setEnabled(animated);
+    GetAction(KeyAction::PreviousFrame)->setEnabled(animated);
+    // At the ends of the speeds: no faster, no slower.
+    const double speed = player_->GetSpeed();
+    GetAction(KeyAction::SpeedUpAnimation)->setEnabled(speed < kAnimationSpeeds.back());
+    GetAction(KeyAction::SlowDownAnimation)->setEnabled(speed > kAnimationSpeeds.front());
+    GetAction(KeyAction::ResetAnimationSpeed)->setEnabled(!qFuzzyCompare(speed, 1.0));
+    QAction* autoplay = GetAction(KeyAction::ToggleAnimationAutoplay);
+    QAction* loop = GetAction(KeyAction::ToggleAnimationLoop);
+    autoplay->setChecked(player_->GetAutoplay());
+    loop->setChecked(player_->GetLoop());
+    set_tool_tip(autoplay, tr("Autoplay"));
+    set_tool_tip(loop, tr("Loop"));
 }
 
 void ReadingPanel::SetAnimationFramesAtOnce(int count)
@@ -1278,6 +1398,7 @@ void ReadingPanel::UpdateAnimation()
     animation_page_ = page;
     player_->Open(loaded.path, loaded.image->frame_count, loaded.size, GetFrameTarget(page),
                   cache_->TakeFrames(ImageCache::KeyFor(pages_.at(page))));
+    UpdateAnimationActions();
     emit AnimationChanged();
 }
 
@@ -1289,12 +1410,14 @@ void ReadingPanel::CloseAnimation()
     const int page = animation_page_;
     animation_page_ = -1;
     paused_minimized_ = false;
+    step_awaited_ = false;
     std::optional<KeptFrames> kept = player_->Close();
     if (kept && page < GetPageCount()) {
         cache_->SetFrames(ImageCache::KeyFor(pages_.at(page)), std::move(*kept));
     }
     cache_->SetReserved(0);
     viewport()->update();  // its first frame again
+    UpdateAnimationActions();
     emit AnimationChanged();
 }
 
@@ -1327,6 +1450,11 @@ void ReadingPanel::OnAnimationFrameChanged()
     if (animation_page_ >= 0) {
         const QRectF rect = GetPageRect(animation_page_).translated(GetViewRect().topLeft());
         viewport()->update(rect.toAlignedRect());
+    }
+    if (step_awaited_) {
+        step_awaited_ = false;
+        emit NoticeShown(
+            tr("Frame: %1 / %2").arg(player_->GetFrameIndex() + 1).arg(player_->GetFrameCount()));
     }
     emit AnimationChanged();
 }

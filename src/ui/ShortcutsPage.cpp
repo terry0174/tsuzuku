@@ -100,7 +100,11 @@ const QList<std::pair<KeyContext, QList<KeyAction>>>& ListedActions()
           KeyAction::PreviousFolder, KeyAction::SwitchInterpolation, KeyAction::ZoomIn,
           KeyAction::ZoomOut, KeyAction::ZoomFit, KeyAction::ZoomOriginal,
           KeyAction::SwitchDisplayMode,  // M14-01
-          KeyAction::InputZoom, KeyAction::ToggleControlBars}},
+          KeyAction::InputZoom, KeyAction::ToggleControlBars,
+          // The animation playing (M16.5), as in the preview mode.
+          KeyAction::ToggleAnimation, KeyAction::NextFrame, KeyAction::PreviousFrame,
+          KeyAction::SpeedUpAnimation, KeyAction::SlowDownAnimation, KeyAction::ResetAnimationSpeed,
+          KeyAction::ToggleAnimationAutoplay, KeyAction::ToggleAnimationLoop}},
     };
     return listed;
 }

@@ -185,6 +185,9 @@ private slots:
     void animation_windowMinimized_pausesAndPlaysOn();
     void animation_playerWaits_panelSaysSo();
     void animation_cleared_closedWithItsFramesKept();
+    void animationActions_keysOfTheReadingMode_workOnTheOnePlaying();
+    void animationActions_noAnimation_disabled();
+    void getAnimationFrameOf_thePagePlaying_itsFrameShown();
     void endBlock_belowTheLastPage_saysWhatComesNext();
     void endBlock_lastFolder_saysSo();
     void goingOnPastTheEnd_atRest_nextFolderAtItsFirstPage();
@@ -1540,6 +1543,82 @@ void TestReadingPanel::animation_cleared_closedWithItsFramesKept()
     QCOMPARE(panel->GetAnimationPage(), -1);
     QVERIFY(!panel->IsAnimated());
     QVERIFY(cache->HasFrames(ImageCache::KeyFor(navigator_->GetImages().at(3))));
+}
+
+void TestReadingPanel::animationActions_keysOfTheReadingMode_workOnTheOnePlaying()
+{
+    // As in the preview mode (M12, M13-03), keys of the reading mode: play or
+    // pause, a frame on, the speed, autoplay; the speed, autoplay and loop
+    // shared with the preview mode (AnimationSettingsChanged()).
+    QVERIFY(NavigateToAnimations());
+    const auto panel = MakePanel(QSize(64, 150));
+    QVERIFY(panel);
+    KeyboardShortcutManager shortcuts;
+    panel->SetShortcuts(shortcuts);
+    QAction* toggle = panel->GetAction(KeyAction::ToggleAnimation);
+    QVERIFY(toggle);
+    QCOMPARE(toggle->shortcut(), QKeySequence(QStringLiteral("P")));
+    QCOMPARE(panel->GetAction(KeyAction::NextFrame)->shortcut(), QKeySequence(QStringLiteral(".")));
+    QVERIFY(ShowAndCenter(*panel, 3));
+    AnimationPlayer& player = panel->GetAnimation();
+    QTRY_VERIFY_WITH_TIMEOUT(player.GetState() == AnimationPlayer::State::Playing, kTimeoutMs);
+    QVERIFY(toggle->isEnabled());
+    QSignalSpy notices(panel.get(), &ReadingPanel::NoticeShown);
+    QSignalSpy settings(panel.get(), &ReadingPanel::AnimationSettingsChanged);
+    toggle->trigger();
+    QVERIFY(!player.IsPlaying());
+    panel->GetAction(KeyAction::NextFrame)->trigger();
+    QTRY_COMPARE_WITH_TIMEOUT(notices.count(), 1, kTimeoutMs);
+    QCOMPARE(notices.last().at(0).toString(),
+             QStringLiteral("Frame: %1 / 5").arg(player.GetFrameIndex() + 1));
+    panel->GetAction(KeyAction::SpeedUpAnimation)->trigger();
+    QCOMPARE(panel->GetAnimationSpeed(), 1.25);
+    QCOMPARE(notices.last().at(0).toString(), QStringLiteral("Playback speed: 1.25×"));
+    QCOMPARE(settings.count(), 1);
+    QAction* autoplay = panel->GetAction(KeyAction::ToggleAnimationAutoplay);
+    QVERIFY(autoplay->isCheckable() && autoplay->isChecked());
+    autoplay->trigger();
+    QVERIFY(!panel->GetAnimationAutoplay());
+    QCOMPARE(notices.last().at(0).toString(), QStringLiteral("Autoplay: off"));
+    QCOMPARE(settings.count(), 2);
+    panel->SetAnimationAutoplay(true);  // as the preview mode's: told no more
+    QVERIFY(autoplay->isChecked());
+    QCOMPARE(settings.count(), 2);
+}
+
+void TestReadingPanel::animationActions_noAnimation_disabled()
+{
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 400));
+    QVERIFY(panel);
+    KeyboardShortcutManager shortcuts;
+    panel->SetShortcuts(shortcuts);
+    QVERIFY(ShowAndSettle(*panel, 0));
+    QVERIFY(!panel->IsAnimated());
+    for (const KeyAction action :
+         {KeyAction::ToggleAnimation, KeyAction::NextFrame, KeyAction::PreviousFrame}) {
+        QVERIFY(!panel->GetAction(action)->isEnabled());
+    }
+}
+
+void TestReadingPanel::getAnimationFrameOf_thePagePlaying_itsFrameShown()
+{
+    // What the file operations copy (Ctrl+C): the frame shown, as in the
+    // preview mode; 0 for a page not playing.
+    QVERIFY(NavigateToAnimations());
+    const auto panel = MakePanel(QSize(64, 150));
+    QVERIFY(panel);
+    panel->SetAnimationAutoplay(false);
+    QVERIFY(ShowAndCenter(*panel, 3));
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetAnimationPage(), 3, kTimeoutMs);
+    AnimationPlayer& player = panel->GetAnimation();
+    QSignalSpy frames(&player, &AnimationPlayer::FrameChanged);
+    player.NextFrame();
+    QTRY_VERIFY_WITH_TIMEOUT(player.GetFrameIndex() == 1, kTimeoutMs);
+    const VfsPath playing{JoinPath(kAnimations, QStringLiteral("004.gif")), QString()};
+    QCOMPARE(panel->GetAnimationFrameOf(playing), 1);
+    const VfsPath other{JoinPath(kAnimations, QStringLiteral("002.gif")), QString()};
+    QCOMPARE(panel->GetAnimationFrameOf(other), 0);
 }
 
 void TestReadingPanel::endBlock_belowTheLastPage_saysWhatComesNext()
