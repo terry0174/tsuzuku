@@ -183,6 +183,7 @@ private slots:
     void animation_widthChanged_framesPreparedForTheNewWidth();
     void animation_autoplayOff_firstFrameUntilPlayed();
     void animation_windowMinimized_pausesAndPlaysOn();
+    void animation_openedWhileMinimized_playsOnceRestored();
     void animation_playerWaits_panelSaysSo();
     void animation_cleared_closedWithItsFramesKept();
     void animation_pagesArriveOrTheLimitChanges_roomFollows();
@@ -1521,6 +1522,22 @@ void TestReadingPanel::animation_windowMinimized_pausesAndPlaysOn()
     QTRY_VERIFY_WITH_TIMEOUT(player.GetState() == AnimationPlayer::State::Playing, kTimeoutMs);
     panel->setWindowState(Qt::WindowMinimized);
     QCOMPARE(player.GetState(), AnimationPlayer::State::Paused);
+    panel->setWindowState(Qt::WindowNoState);
+    QVERIFY(player.IsPlaying());
+}
+
+void TestReadingPanel::animation_openedWhileMinimized_playsOnceRestored()
+{
+    // Chosen while minimized (its page arrived, the folder listed again): it
+    // does not play until the window is back (code review).
+    QVERIFY(NavigateToAnimations());
+    const auto panel = MakePanel(QSize(64, 150));
+    QVERIFY(panel);
+    panel->setWindowState(Qt::WindowMinimized);
+    QVERIFY(ShowAndCenter(*panel, 3));
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetAnimationPage(), 3, kTimeoutMs);
+    AnimationPlayer& player = panel->GetAnimation();
+    QVERIFY(!player.IsPlaying());
     panel->setWindowState(Qt::WindowNoState);
     QVERIFY(player.IsPlaying());
 }
