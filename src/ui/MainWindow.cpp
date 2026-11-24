@@ -2912,6 +2912,10 @@ QMenu* MainWindow::CreateReadingContextMenu(std::optional<QPoint> global_pos)
     to_preview->setObjectName(QStringLiteral("actionToPreviewMode"));
     menu->addAction(back_to_thumbnails_);
     menu->addAction(full_screen_);
+    if (reading_->IsAnimated()) {
+        // As the preview mode's (M12, 介面), for the one playing (M16.5).
+        menu->addAction(reading_->GetAction(KeyAction::ToggleAnimation));
+    }
     menu->addSeparator();
     menu->addAction(file_actions_->GetAction(KeyAction::ShowInExplorer));
     menu->addAction(file_actions_->GetAction(KeyAction::CopyImage));

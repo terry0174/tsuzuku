@@ -197,6 +197,7 @@ private slots:
     void readingMode_animation_toolBarStatusBarAndMenuOfItsOwn();
     void readingMode_animationSpeedOrAutoplay_sharedWithThePreviewMode();
     void readingMode_animationPausedAndScrolledBack_copiesTheFrameShown();
+    void readingMode_contextMenuWhileAnAnimationPlays_hasPlayOrPause();
     void goMenu_eachMode_hasItsFolderItems();
     void previewMode_nextFolderCannotBeOpened_showsWhyInTheThumbnails();
     void previewMode_leavingAPageInAnArchive_selectsIt();
@@ -2117,6 +2118,21 @@ void TestMainWindow::readingMode_animationPausedAndScrolledBack_copiesTheFrameSh
     QTRY_COMPARE(reading->GetCurrentPage(), 0);
     QCOMPARE(player.GetFrameIndex(), 1);
     QCOMPARE(window.GetFileActions().GetPreviewFrame(), 1);
+}
+
+void TestMainWindow::readingMode_contextMenuWhileAnAnimationPlays_hasPlayOrPause()
+{
+    // As the preview mode's on an animation (M12, 介面), for the one playing
+    // (code review).
+    const QString album = Data(QStringLiteral("動畫"));
+    CreateAnimation(album);
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterReadingIn(window, album, 0);
+    ReadingPanel* reading = Reading(window);
+    QTRY_VERIFY(reading->IsAnimated());
+    const std::unique_ptr<QMenu> menu(window.CreateReadingContextMenu(std::nullopt));
+    QVERIFY(menu->actions().contains(reading->GetAction(KeyAction::ToggleAnimation)));
 }
 
 void TestMainWindow::thumbnailMode_noFolderOpen_folderItemsAreDisabled()
