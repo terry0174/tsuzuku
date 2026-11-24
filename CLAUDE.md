@@ -68,6 +68,7 @@ Tsuzuku：以 C++20 與 Qt 6（Widgets）重製 MangaMeeyaCE 的漫畫閱讀器�
 - 測試必須穩定：不連網路、不依賴本機的檔案、不用固定時間等待（用 `QSignalSpy::wait`、`QTRY_*`），檔案寫在 `QTemporaryDir`
 - 測試不依賴平台之間的差異：中文名稱的排序、字型的寬度（offscreen 沒有字型）、計時器的精確度
 - 不得刪除、略過（`QSKIP`）或放寬測試來讓它通過；認為測試寫錯時，在交付驗收時說明理由
+- 以 `QTest::mouseDClick` 模擬雙擊之後，補上 `QTest::mouseRelease`：否則 Qt 記得的滑鼠按鍵一直是按下的，同一個執行檔中之後的測試會受影響，單獨執行時卻通過（第四階段的回顧，M16）
 
 ## Git
 
