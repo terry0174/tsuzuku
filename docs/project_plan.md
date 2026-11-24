@@ -388,9 +388,9 @@ v2.2 以前規劃以 libvips 解碼與縮放。建立建置設定時才發現，
 | 格式 | 副檔名 | 函式庫 | 階段 | 備註 |
 |------|--------|--------|------|------|
 | ZIP | `.zip`、`.cbz` | libzip | 第二階段 | 非 UTF-8 檔名的處理見「壓縮檔讀取器」 |
-| ZIP（密碼保護） | `.zip`、`.cbz` | libzip | 第五階段 | |
-| RAR | `.rar`、`.cbr` | libarchive | 第五階段 | 含 RAR5；不支援加密的 RAR |
-| 7z | `.7z`、`.cb7` | libarchive | 第五階段 | solid 壓縮以循序解壓縮並快取 |
+| ZIP（密碼保護） | `.zip`、`.cbz` | — | 不支援 | M17 規劃時負責人決定不支援：加密的項目說明「不支援有密碼的 ZIP」，不詢問密碼 |
+| RAR | `.rar`、`.cbr` | libarchive | 第五階段 | 含 RAR5；不支援加密的 RAR、分割的 RAR |
+| 7z | `.7z`、`.cb7` | libarchive | 第五階段 | solid 壓縮以循序解壓縮並快取；不支援加密的 7z |
 | TAR | `.tar`、`.cbt` | libarchive | 第五階段 | |
 
 - 壓縮檔也以檔頭判斷實際格式：副檔名錯誤（例如 `.cbz` 實際上是 RAR，這種情形很常見）時仍能開啟，並在診斷資訊中標示。
@@ -782,7 +782,7 @@ struct VfsError {
         Unsupported,        // 這個版本不支援的壓縮檔格式（RAR、7z、TAR 到 M17）；detail 是格式的名稱
         Corrupt,            // 壓縮檔損毀，或根本不是壓縮檔（M9）
         DataCorrupt,        // 壓縮檔中項目的資料損毀：CRC 錯誤、無法解壓縮、比宣告的長或短（M9）
-        Encrypted,          // 加密的項目，密碼在 M17；detail 是加密的方式（M9）
+        Encrypted,          // 加密的項目：不支援解密（M17）；detail 是加密的方式（M9）
         UnsupportedMethod,  // 不支援的壓縮方式；detail 例如 "Deflate64 (method 9)"（M9）
         Other,
     };
@@ -1104,7 +1104,7 @@ public:
 };
 ```
 
-開啟：`ArchiveFactory::Open(path, options, &error)` 讀檔頭的 512 位元組選擇讀取器並開啟；RAR、7z、TAR 在 M17 之前回報不支援的格式，不認得的檔頭交給 libzip 試（例如前面接著其他資料的自解壓縮檔）。`ArchiveOptions` 是檔名編碼的兩個設定。密碼在 M17 與加密的支援一起加入。
+開啟：`ArchiveFactory::Open(path, options, &error)` 讀檔頭的 512 位元組選擇讀取器並開啟；RAR、7z、TAR 在 M17 之前回報不支援的格式，不認得的檔頭交給 libzip 試（例如前面接著其他資料的自解壓縮檔）。`ArchiveOptions` 是檔名編碼的兩個設定。加密的項目不支援解密，一律回報 `Encrypted`（M17 規劃時負責人決定不支援有密碼的 ZIP）。
 
 #### 4.1 ZipReader（libzip）
 
@@ -1112,7 +1112,7 @@ public:
 - 名稱的排序與資料夾相同（`SortNodes()`）
 - 讀取項目：先依目錄宣告的大小檢查上限，不讀取也不配置記憶體；讀完宣告的大小後再讀一個位元組，資料必須在這裡結束（比宣告的長就是資料損毀，防範解壓縮炸彈），libzip 也在這時檢查 CRC。加密與不支援的壓縮方式在讀取之前回報（M9）
 - LZMA、XZ 的視窗限制在 256 MiB（libzip 的建置選項 `LIMIT_LZMA_WINDOW`，見 v2.34）
-- 密碼保護（M17）：以 `zip_set_default_password()` 設定密碼；密碼錯誤時回報明確的原因
+- 加密的項目（傳統的 PKWARE 加密、AES）：讀取時回報 `Encrypted`，說明「不支援有密碼的 ZIP」，不詢問密碼（M17 規劃時負責人決定不支援；原本計畫以 `zip_set_default_password()` 設定密碼）
 - Windows 上自行以 `CreateFileW()` 開啟（寬字元路徑，加上 `FILE_SHARE_DELETE`），再以 `zip_source_win32handle_create()` 交給 libzip：開著的壓縮檔也能刪除、移到資源回收筒、重新命名（libzip 自己開啟時只共用讀取與寫入，M9 確認）
 - libzip 的 `zip_t` 不保證執行緒安全：同一個壓縮檔的讀取以互斥鎖序列化
 
@@ -1121,7 +1121,7 @@ public:
 - libarchive 是循序讀取的 API：開啟時掃描一次所有項目的標頭，建立索引
 - 非 solid 壓縮：讀取指定項目時重新開啟，跳過前面項目的資料
 - solid 壓縮（7z、RAR 常見）：要取得後面的項目，必須先解壓縮前面的資料。因此依閱讀順序循序解壓縮，並把解出的頁面放進快取（記憶體不足時寫到暫存資料夾）
-- 不支援加密的 RAR，遇到時明確回報「不支援加密的 RAR」
+- 不支援加密的 RAR 與 7z（libarchive 不能解密）：只加密內容時列出項目，讀取時回報 `Encrypted`；連檔名也加密時整個壓縮檔無法開啟。都說明「不支援加密的 RAR（7z）」
 
 #### 4.3 檔名編碼（FilenameDecoder）
 
@@ -1167,7 +1167,7 @@ iconv 的編碼名稱先試 CP932、CP950、CP936，沒有時改用 SHIFT_JIS、
 - 快取壓縮檔的目錄結構（`ArchiveBackend` 保留最近使用的壓縮檔）
 - 延遲解壓縮（需要時才解壓縮）
 
-**錯誤**：`VfsError` 的種類區分壓縮檔損毀（`Corrupt`）、項目的資料損毀（`DataCorrupt`）、加密的項目（`Encrypted`）、不支援的壓縮方式（`UnsupportedMethod`）、不支援的壓縮檔格式（`Unsupported`，例如改名成 .zip 的 RAR）與太大（`TooLarge`）；讀取失敗的 `LoadError` 帶著它，介面依種類說明，不使用籠統的「無法開啟」。無法開啟的壓縮檔，縮圖是錯誤圖示，提示說明原因；只有封面讀不到時，與資料夾相同顯示系統圖示，提示封面的原因。檔名無法完整解碼不算錯誤，照常顯示，提示列出原始位元組（M9）。密碼錯誤在支援密碼時（M17）加入。
+**錯誤**：`VfsError` 的種類區分壓縮檔損毀（`Corrupt`）、項目的資料損毀（`DataCorrupt`）、加密的項目（`Encrypted`）、不支援的壓縮方式（`UnsupportedMethod`）、不支援的壓縮檔格式（`Unsupported`，例如改名成 .zip 的 RAR）與太大（`TooLarge`）；讀取失敗的 `LoadError` 帶著它，介面依種類說明，不使用籠統的「無法開啟」。無法開啟的壓縮檔，縮圖是錯誤圖示，提示說明原因；只有封面讀不到時，與資料夾相同顯示系統圖示，提示封面的原因。檔名無法完整解碼不算錯誤，照常顯示，提示列出原始位元組（M9）。加密的項目與壓縮檔說明不支援的格式（有密碼的 ZIP、加密的 RAR、7z，M17）。
 
 ### 5. 三種檢視模式的實作（UI 模組）
 
@@ -2093,7 +2093,7 @@ class TaskScheduler {
 |------|----------|------|
 | libavif | dav1d | libavif 本身不含 AV1 解碼器，以 dav1d 解碼 |
 | libjpeg-turbo、libpng、libwebp、libjxl | 預設 | libwebp 的動畫解碼（demux）包含在基本功能中 |
-| libzip | 預設（bzip2、AES）＋ liblzma、zstd | 支援 ZIP 的 bzip2、xz、zstd 壓縮方式；AES 用於第五階段的密碼保護 ZIP。以 overlay（`vcpkg-ports/libzip`）更新到 1.12.1，建置時以 `LIMIT_LZMA_WINDOW` 把 LZMA、XZ 的視窗限制在 256 MiB：沒有上限時，惡意的壓縮檔可以讓 liblzma 配置到 4 GiB（M9 的模糊測試發現；vcpkg 的 port 停在 1.11.4，1.12 才有這個選項，並修正了安全公告 GHSA-m3wq-j48p-jxwh） |
+| libzip | 預設（bzip2、AES）＋ liblzma、zstd | 支援 ZIP 的 bzip2、xz、zstd 壓縮方式；AES 原本是為了第五階段的密碼保護 ZIP，M17 規劃時決定不支援有密碼的 ZIP，用不到了（移除要改相依套件，之後檢視相依套件時再決定）。以 overlay（`vcpkg-ports/libzip`）更新到 1.12.1，建置時以 `LIMIT_LZMA_WINDOW` 把 LZMA、XZ 的視窗限制在 256 MiB：沒有上限時，惡意的壓縮檔可以讓 liblzma 配置到 4 GiB（M9 的模糊測試發現；vcpkg 的 port 停在 1.11.4，1.12 才有這個選項，並修正了安全公告 GHSA-m3wq-j48p-jxwh） |
 | libarchive | bzip2、lzma、zstd（關閉預設 features） | 7z、TAR 常見的壓縮方式；RAR 的解壓縮是 libarchive 內建的。用不到的 crypto（OpenSSL）、xar、lz4 不編譯 |
 
 除了 dav1d，所有 port 都是 vcpkg 官方的版本。dav1d 1.5.4 無法以 MSVC 19.52（Build Tools 2026）編譯，上游已經修正（commit `a34e0685`）但還沒發布新版，因此暫時以 overlay port（`vcpkg-ports/dav1d/`，由 `vcpkg.json` 的 `vcpkg-configuration` 指定）套用這個修正；vcpkg 的 dav1d port 收錄修正後就移除。更新 `builtin-baseline` 後，以測試圖片集確認解碼結果沒有改變（見「品質保證」）。
@@ -2448,12 +2448,12 @@ class TaskScheduler {
 
 ### 第五階段：進階壓縮檔支援與書籤
 
-**目標**：支援密碼保護的 ZIP 與 RAR、7z，並完成書籤功能。
+**目標**：支援 RAR、7z、TAR（加密的 ZIP、RAR、7z 明確說明不支援），並完成書籤功能。
 
 **工作項目**：
 
 **5.1 進階壓縮檔支援**：
-1. 密碼保護的 ZIP（輸入密碼的對話框；密碼錯誤時明確回報）
+1. 加密的 ZIP、RAR、7z：明確說明不支援（M17 規劃時負責人決定不支援有密碼的 ZIP；原本是輸入密碼的對話框）
 2. 實作 LibarchiveReader：RAR（CBR）、7z（CB7）、TAR（CBT）
 3. solid 壓縮檔的循序解壓縮與快取策略
 4. 最佳化大型壓縮檔的效能
@@ -2470,8 +2470,8 @@ class TaskScheduler {
 4. 縮圖模式的搜尋（M16.6，待處理清單 M12-R1）
 
 **交付項目**：
-- 密碼保護的 ZIP 可正常開啟
-- 可開啟 RAR、7z、TAR（不含加密的 RAR）
+- 加密的 ZIP、RAR、7z 明確說明不支援
+- 可開啟 RAR、7z、TAR（不含加密的）
 - 書籤功能完整
 
 ---
@@ -2608,7 +2608,7 @@ class TaskScheduler {
 | 非 ASCII 檔名（路徑與壓縮檔內檔名） | 中 | 路徑一律使用 QString，圖片一律從記憶體解碼；壓縮檔檔名以 FilenameDecoder 處理 |
 | VFS 跨壓縮檔導覽的邊界情況 | 低 | 以假後端撰寫導覽情境的單元測試 |
 | solid 壓縮的 RAR／7z 隨機存取慢 | 中 | 依閱讀順序循序解壓縮並快取 |
-| libarchive 不支援加密的 RAR | 低 | 明確顯示「不支援加密的 RAR」 |
+| libarchive 不支援加密的 RAR、7z | 低 | 明確顯示「不支援加密的 RAR（7z）」 |
 | macOS、Linux 的問題較晚發現（Windows 優先） | 中 | CI 在三個平台編譯並執行單元測試；Qt 各平台行為一致；第六階段實機測試 |
 | Apple Clang 對部分 C++20 標準函式庫功能支援較晚 | 低 | 標準函式庫功能以三個平台都支援為準，CI 會及早發現 |
 | 跨平台繪製差異 | 低 | Qt 自行繪製元件，各平台行為一致 |
@@ -2656,13 +2656,16 @@ class TaskScheduler {
 
 ---
 
-**文件版本**：2.73
+**文件版本**：2.74
 **最後更新**：2026-11-24
 **狀態**：第五階段開發中，進度見 [roadmap.md](roadmap.md)
 
 **更新說明**：
 
-**v2.73（本次更新）**：
+**v2.74（本次更新）**：
+- M17 規劃時負責人改變需求：不支援有密碼的 ZIP（原本 5.1-1 是輸入密碼的對話框）。加密的 ZIP、RAR、7z 一律說明不支援（支援格式、4、4.1、4.2、4.4、第五階段的工作項目與交付項目、風險）；以其他編碼重新開啟（4.3 第 5 點）在 M17 一起做
+
+**v2.73**：
 - 依 M16.6 的實作更新：目錄樹加上 `core/NameFilter`、`ui/SearchBar`；5.2 加上搜尋的做法；設定檔的範例加上縮圖模式的 `search`（Ctrl+F）；搜尋中刪除後選取搜尋結果中的下一個（交付前的程式碼審查）
 
 **v2.72**：
