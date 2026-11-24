@@ -1618,6 +1618,7 @@ void MainWindow::UpdateReadingStatus()
     if (!context_page_) {
         file_actions_->SetPreviewPage(index >= 0 ? std::optional(reading_->GetPages().at(index))
                                                  : std::nullopt);
+        UpdatePreviewFrame();  // its frame shown, if it plays (M16.5)
     }
     zoom_->setText(reading_->IsOriginalSize() ? tr("Original Size")
                                               : tr("Width %1%").arg(reading_->GetWidthPercent()));
@@ -2876,6 +2877,7 @@ QMenu* MainWindow::CreateReadingContextMenu(std::optional<QPoint> global_pos)
         if (page >= 0) {
             context_page_ = page;
             file_actions_->SetPreviewPage(reading_->GetPages().at(page));
+            UpdatePreviewFrame();
             // Not once the window is being destroyed (the views first).
             connect(menu, &QObject::destroyed, this, [this, reading = QPointer(reading_)] {
                 if (reading.isNull()) {

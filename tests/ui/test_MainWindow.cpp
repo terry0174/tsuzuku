@@ -196,6 +196,7 @@ private slots:
     void loadingIndicator_fileOperation_waitsWhileItRuns();
     void readingMode_animation_toolBarStatusBarAndMenuOfItsOwn();
     void readingMode_animationSpeedOrAutoplay_sharedWithThePreviewMode();
+    void readingMode_animationPausedAndScrolledBack_copiesTheFrameShown();
     void goMenu_eachMode_hasItsFolderItems();
     void previewMode_nextFolderCannotBeOpened_showsWhyInTheThumbnails();
     void previewMode_leavingAPageInAnArchive_selectsIt();
@@ -2076,6 +2077,36 @@ void TestMainWindow::readingMode_animationSpeedOrAutoplay_sharedWithThePreviewMo
     Preview(window)->GetAnimationLoopAction()->trigger();                  // the toolbar's button
     QVERIFY(!settings_->GetPreviewAnimationLoop());
     QVERIFY(!reading->GetAnimationLoop());
+}
+
+void TestMainWindow::readingMode_animationPausedAndScrolledBack_copiesTheFrameShown()
+{
+    // Copied (Ctrl+C) as shown, as in the preview mode (M12): also after the
+    // middle went to another page and back, the animation in view meanwhile
+    // (code review: its first frame was copied then).
+    settings_->SetPreviewAnimationAutoplay(false);
+    const QString album = Data(QStringLiteral("動畫"));
+    CreateAnimation(album);
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterReadingIn(window, album, 0);
+    ReadingPanel* reading = Reading(window);
+    QTRY_VERIFY(reading->IsAnimated());
+    AnimationPlayer& player = reading->GetAnimation();
+    reading->GetAction(KeyAction::NextFrame)->trigger();
+    QTRY_COMPARE(player.GetFrameIndex(), 1);
+    QCOMPARE(window.GetFileActions().GetPreviewFrame(), 1);
+    // The middle just below it, on the still page: it stays in view, open.
+    const ReadingLayout& layout = reading->GetLayout();
+    const qint64 view = reading->viewport()->height();
+    const qint64 bottom = layout.GetPageTop(0) + layout.GetPageHeight(0);
+    reading->SetScroll(bottom - view / 2 + 10);
+    QTRY_COMPARE(reading->GetCurrentPage(), 1);
+    QCOMPARE(reading->GetAnimationPage(), 0);
+    reading->SetScroll(0);
+    QTRY_COMPARE(reading->GetCurrentPage(), 0);
+    QCOMPARE(player.GetFrameIndex(), 1);
+    QCOMPARE(window.GetFileActions().GetPreviewFrame(), 1);
 }
 
 void TestMainWindow::thumbnailMode_noFolderOpen_folderItemsAreDisabled()

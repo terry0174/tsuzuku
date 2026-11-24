@@ -149,6 +149,7 @@ public:
     // clipboard (docs/milestones/M12-animation.md, 介面). Another page starts
     // at the first.
     void SetPreviewFrame(int frame) { preview_frame_ = frame; }
+    int GetPreviewFrame() const { return preview_frame_; }
 
     // What the actions do; public for the tests.
     void OpenExternally();
