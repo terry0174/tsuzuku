@@ -8,7 +8,7 @@
 
 ## 目前進度
 
-- **進行中**：M16.5 載入提示與閱讀模式的動畫（實作中，見 [M16.5-loading-and-reading-animation.md](milestones/M16.5-loading-and-reading-animation.md)）
+- **進行中**：M16.5 載入提示與閱讀模式的動畫（驗收中，見 [M16.5-loading-and-reading-animation.md](milestones/M16.5-loading-and-reading-animation.md)）
 - **下一個**：M16.6 縮圖模式的搜尋
 - **最近完成**：第四階段的階段驗收（2026-11-24，tag `v0.4.0`，見 [M16-modes-and-appearance.md](milestones/M16-modes-and-appearance.md) 的「第四階段的階段驗收」）；CI 等 12 月額度重置後以 `v0.3.0`、`v0.4.0` 補跑
 
@@ -35,7 +35,7 @@
 | M14 | 四 | 閱讀模式 | 完成 | 2026-11-23 |
 | M15 | 四 | 快速鍵與設定介面 | 完成 | 2026-11-24 |
 | M16 | 四 | 模式切換與外觀 | 完成 | 2026-11-24 |
-| M16.5 | 五 | 載入提示與閱讀模式的動畫 | 實作中 | |
+| M16.5 | 五 | 載入提示與閱讀模式的動畫 | 驗收中 | |
 | M16.6 | 五 | 縮圖模式的搜尋 | 未開始 | |
 | M17 | 五 | RAR、7z 與加密的 ZIP | 未開始 | |
 | M18 | 五 | 書籤 | 未開始 | |
