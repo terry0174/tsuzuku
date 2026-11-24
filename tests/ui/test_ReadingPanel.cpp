@@ -186,6 +186,7 @@ private slots:
     void animation_playerWaits_panelSaysSo();
     void animation_cleared_closedWithItsFramesKept();
     void animation_pagesArriveOrTheLimitChanges_roomFollows();
+    void animation_framesKeptForAnotherSize_leftInTheCache();
     void animationActions_keysOfTheReadingMode_workOnTheOnePlaying();
     void animationActions_noAnimation_disabled();
     void getAnimationFrameOf_thePagePlaying_itsFrameShown();
@@ -1576,6 +1577,32 @@ void TestReadingPanel::animation_pagesArriveOrTheLimitChanges_roomFollows()
     cache->SetMaxBytes(cache->GetKeptBytes() + 1000);
     panel->UpdateAnimationRoom();
     QVERIFY(player.GetMemoryLimit() <= 1000);
+}
+
+void TestReadingPanel::animation_framesKeptForAnotherSize_leftInTheCache()
+{
+    // Frames kept for another size (the preview mode's) are of no use here:
+    // left in the page cache for it, not taken and dropped (code review: the
+    // preview mode decoded them again).
+    QVERIFY(NavigateToAnimations());
+    const auto cache = std::make_shared<ImageCache>();
+    const auto panel = MakePanel(QSize(64, 150), cache);
+    QVERIFY(panel);
+    QVERIFY(ShowAndCenter(*panel, 3));
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetAnimationPage(), 3, kTimeoutMs);
+    QVERIFY(CenterAndSettle(*panel, 5));  // its frames kept with its page
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetAnimationPage(), 5, kTimeoutMs);
+    const ImageCache::Key key = ImageCache::KeyFor(navigator_->GetImages().at(3));
+    QVERIFY(cache->Peek(key) != nullptr);
+    KeptFrames kept;  // as if for the preview mode, at another size
+    kept.target.size = QSize(13, 10);
+    kept.frames.append(PreparedFrame{QImage(13, 10, QImage::Format_RGB32), 100});
+    kept.frame_count = 5;
+    cache->SetFrames(key, std::move(kept));
+    QVERIFY(CenterAndSettle(*panel, 3));
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetAnimationPage(), 3, kTimeoutMs);
+    QVERIFY(!panel->GetAnimation().IsFromCache());
+    QVERIFY(cache->HasFrames(key));
 }
 
 void TestReadingPanel::animationActions_keysOfTheReadingMode_workOnTheOnePlaying()

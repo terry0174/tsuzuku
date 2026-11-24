@@ -1407,8 +1407,16 @@ void ReadingPanel::UpdateAnimation()
     const LoadedPage& loaded = *loaded_.constFind(page);
     player_->SetMemoryLimit(GetAnimationRoom());  // first: it decides how frames are kept
     animation_page_ = page;
-    player_->Open(loaded.path, loaded.image->frame_count, loaded.size, GetFrameTarget(page),
-                  cache_->TakeFrames(ImageCache::KeyFor(pages_.at(page))));
+    // Its frames kept, when made for its size here; those made for another
+    // (the preview mode's) are left for it (code review).
+    const ImageCache::Key key = ImageCache::KeyFor(pages_.at(page));
+    const FrameTarget target = GetFrameTarget(page);
+    std::optional<KeptFrames> kept = cache_->TakeFrames(key);
+    if (kept && !(kept->target == target)) {
+        cache_->SetFrames(key, std::move(*kept));
+        kept.reset();
+    }
+    player_->Open(loaded.path, loaded.image->frame_count, loaded.size, target, std::move(kept));
     UpdateAnimationActions();
     emit AnimationChanged();
 }
