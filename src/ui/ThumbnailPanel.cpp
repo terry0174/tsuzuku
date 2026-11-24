@@ -26,6 +26,19 @@
 
 namespace tsuzuku {
 
+namespace {
+
+// Whether nodes holds the item at path, found as ThumbnailModel::FindRow()
+// finds it.
+bool Holds(const QList<VfsNode>& nodes, const VfsPath& path)
+{
+    return std::any_of(nodes.cbegin(), nodes.cend(), [&path](const VfsNode& node) {
+        return node.path == path || IsSameLocation(node.path, path);
+    });
+}
+
+}  // namespace
+
 // The grid of the thumbnail view: a QListView whose moves with the arrow keys
 // the panel's shortcuts can make, and which leaves Ctrl+A alone, so that
 // selecting all follows its shortcut only.
@@ -440,6 +453,20 @@ void ThumbnailPanel::SelectItems(const QStringList& paths)
 
 void ThumbnailPanel::SelectItems(const QList<VfsPath>& paths)
 {
+    // Hidden by the search: seen once it is dropped (docs/milestones/
+    // M16.6-thumbnail-search.md, 開啟與檔案操作).
+    if (IsFiltered()) {
+        const QList<VfsNode> items = navigator_.GetItems();
+        const QList<VfsNode>& shown = GetShownNodes();
+        const bool hidden = std::any_of(paths.cbegin(), paths.cend(), [&](const VfsPath& path) {
+            return !Holds(shown, path) && Holds(items, path);
+        });
+        if (hidden) {
+            DropSearch();
+            ApplyFilter();
+            emit FilterChanged();
+        }
+    }
     QItemSelection selection;
     QModelIndex first;
     for (const VfsPath& path : paths) {
@@ -550,16 +577,22 @@ void ThumbnailPanel::OnLocationChanged()
     if (service_) {
         service_->Request({}, GetThumbnailBox());  // drops the previous location's
     }
+    // The search was in the location left (docs/milestones/
+    // M16.6-thumbnail-search.md, 換位置時).
+    const bool dropped = DropSearch();
     if (navigator_.GetLocation().host.isEmpty()) {
         ShowWelcome();  // the navigator was cleared
-        return;
+    } else {
+        // Empty until listed: the window's loading indicator shows the wait
+        // (docs/milestones/M16.5-loading-and-reading-animation.md; "Loading…"
+        // here before).
+        model_->SetNodes({});
+        ShowList();
+        emit SelectionChanged();
     }
-    // Empty until listed: the window's loading indicator shows the wait
-    // (docs/milestones/M16.5-loading-and-reading-animation.md; "Loading…"
-    // here before).
-    model_->SetNodes({});
-    ShowList();
-    emit SelectionChanged();
+    if (dropped) {
+        emit FilterChanged();
+    }
 }
 
 void ThumbnailPanel::OnItemsReady()
@@ -602,9 +635,29 @@ void ThumbnailPanel::OnItemsReady()
     }
 
     const QList<VfsNode> items = navigator_.GetItems();
-    model_->SetNodes(items);
     if (items.isEmpty()) {
+        model_->SetNodes({});
         ShowMessage(tr("This folder is empty"));
+        emit SelectionChanged();
+        if (first_screen_pending_) {
+            FinishFirstScreen();
+        }
+        return;
+    }
+    // Listed again or sorted: the same search. The item to select is seen,
+    // the search dropped when it hides it (docs/milestones/
+    // M16.6-thumbnail-search.md, 開啟與檔案操作).
+    const std::optional<VfsPath> selection = navigator_.GetSelection();
+    QList<VfsNode> shown = Filter(items);
+    bool dropped = false;
+    if (selection && shown.size() < items.size() && !Holds(shown, *selection) &&
+        Holds(items, *selection)) {
+        dropped = DropSearch();
+        shown = items;
+    }
+    model_->SetNodes(shown);
+    if (shown.isEmpty()) {
+        ShowNoMatch();
         emit SelectionChanged();
         if (first_screen_pending_) {
             FinishFirstScreen();
@@ -613,13 +666,117 @@ void ThumbnailPanel::OnItemsReady()
     }
     ShowList();
     int row = 0;
-    if (const std::optional<VfsPath> selection = navigator_.GetSelection()) {
+    if (selection) {
         row = std::max(model_->FindRow(*selection), 0);
     }
     const QModelIndex index = model_->index(row);
     list_->setCurrentIndex(index);
     list_->scrollTo(index, QAbstractItemView::PositionAtCenter);
     ScheduleRequests();
+    if (dropped) {
+        emit FilterChanged();
+    }
+}
+
+void ThumbnailPanel::SetFilterText(const QString& text)
+{
+    if (text == filter_text_) {
+        return;
+    }
+    filter_text_ = text;
+    filter_ = NameFilter(text);
+    ApplyFilter();
+    emit FilterChanged();
+}
+
+const QList<VfsNode>& ThumbnailPanel::GetShownNodes() const
+{
+    return model_->GetNodes();
+}
+
+QList<VfsNode> ThumbnailPanel::Filter(const QList<VfsNode>& items)
+{
+    if (filter_.IsEmpty()) {
+        return items;
+    }
+    // Normalized once per listing (or order): the names of another list are
+    // normalized again.
+    if (normalized_of_.constData() != items.constData() ||
+        normalized_names_.size() != items.size()) {
+        normalized_of_ = items;
+        normalized_names_.clear();
+        normalized_names_.reserve(items.size());
+        for (const VfsNode& node : items) {
+            normalized_names_.append(NameFilter::Normalize(node.name));
+        }
+    }
+    QList<VfsNode> shown;
+    for (qsizetype i = 0; i < items.size(); ++i) {
+        if (filter_.MatchesNormalized(normalized_names_.at(i))) {
+            shown.append(items.at(i));
+        }
+    }
+    return shown;
+}
+
+void ThumbnailPanel::ApplyFilter()
+{
+    const QList<VfsNode> items = navigator_.GetItems();
+    if (items.isEmpty()) {
+        return;  // not listed yet, empty or failed: their own messages stay
+    }
+    // The model is replaced: the selection is kept by path.
+    QSet<VfsPath> selected;
+    for (const VfsNode& node : GetSelectedNodes()) {
+        selected.insert(node.path);
+    }
+    std::optional<VfsPath> current;
+    if (const VfsNode* node = GetCurrentNode()) {
+        current = node->path;
+    }
+    const QList<VfsNode> shown = Filter(items);
+    model_->SetNodes(shown);
+    if (shown.isEmpty()) {
+        ShowNoMatch();
+        emit SelectionChanged();
+        ScheduleRequests();  // none in view: the jobs of those hidden are dropped
+        return;
+    }
+    ShowList();
+    QItemSelection selection;
+    for (int row = 0; row < int(shown.size()); ++row) {
+        if (selected.contains(shown.at(row).path)) {
+            selection.select(model_->index(row), model_->index(row));
+        }
+    }
+    const int current_row = current ? model_->FindRow(*current) : -1;
+    QItemSelectionModel* selection_model = list_->selectionModel();
+    selection_model->setCurrentIndex(model_->index(std::max(current_row, 0)),
+                                     QItemSelectionModel::NoUpdate);
+    selection_model->select(selection, QItemSelectionModel::ClearAndSelect);
+    if (current_row >= 0) {
+        list_->scrollTo(list_->currentIndex());
+    } else {
+        list_->scrollToTop();
+    }
+    emit SelectionChanged();
+    ScheduleRequests();
+}
+
+bool ThumbnailPanel::DropSearch()
+{
+    if (filter_text_.isEmpty()) {
+        return false;
+    }
+    filter_text_.clear();
+    filter_ = NameFilter();
+    return true;
+}
+
+void ThumbnailPanel::ShowNoMatch()
+{
+    // docs/milestones/M16.6-thumbnail-search.md, 圖 2.
+    ShowMessage(tr("No names contain \"%1\"").arg(filter_text_.trimmed()));
 }
 
 void ThumbnailPanel::ShowList()

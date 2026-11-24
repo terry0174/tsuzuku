@@ -98,6 +98,20 @@ private slots:
     void locationChanged_dropsTheJobsOfThePreviousLocation();
     void firstScreen_scrolledAwayBeforeItIsMade_endsWithWhatIsLeft();
     void locationCleared_dropsTheJobsOfThePreviousLocation();
+    // The search (docs/milestones/M16.6-thumbnail-search.md).
+    void setFilterText_text_showsTheMatchingItemsInOrder();
+    void setFilterText_fullWidthAndSeveralWords_matchAsTheNameFilterDoes();
+    void setFilterText_empty_showsEveryItem();
+    void setFilterText_noMatch_saysSoInPlaceOfTheList();
+    void setFilterText_currentItemStillShown_staysCurrentAndSelected();
+    void setFilterText_currentItemHidden_firstMatchCurrentAtTheTop();
+    void selectAll_filtered_selectsTheShownItemsOnly();
+    void itemsReady_sortedAgainWhileFiltered_filtersTheNewOrder();
+    void itemsReady_listedAgainWhileFiltered_filtersTheNewItems();
+    void itemsReady_selectionHiddenBySearch_clearsTheSearch();
+    void locationChanged_filtered_clearsTheSearch();
+    void selectItems_hiddenBySearch_clearsTheSearchAndSelectsThem();
+    void selectItems_shownBySearch_keepsTheSearch();
 
 private:
     // Gives the panel thumbnails (the earlier tests show system icons only).
@@ -1075,6 +1089,181 @@ void TestThumbnailPanel::locationCleared_dropsTheJobsOfThePreviousLocation()
     QTRY_COMPARE(service_->GetJobCount(), 4);
     navigator_->Clear();
     QCOMPARE(service_->GetJobCount(), 0);
+}
+
+void TestThumbnailPanel::setFilterText_text_showsTheMatchingItemsInOrder()
+{
+    NavigateAndWait(work_);
+    QSignalSpy changed(panel_.get(), &ThumbnailPanel::FilterChanged);
+    panel_->SetFilterText(QStringLiteral("卷"));
+    QCOMPARE(changed.count(), 1);
+    QVERIFY(panel_->IsFiltered());
+    QCOMPARE(panel_->GetFilterText(), QStringLiteral("卷"));
+    QVERIFY(IsShowingList());
+    const QStringList volumes{QStringLiteral("第1卷"), QStringLiteral("第2卷.zip")};
+    QCOMPARE(Names(Model()->GetNodes()), volumes);
+    QCOMPARE(Names(panel_->GetShownNodes()), volumes);
+    // The navigator keeps them all: the pages of the other modes.
+    QCOMPARE(navigator_->GetItems().size(), 4);
+}
+
+void TestThumbnailPanel::setFilterText_fullWidthAndSeveralWords_matchAsTheNameFilterDoes()
+{
+    // Case and width do not count; every word is needed (NameFilter).
+    NavigateAndWait(work_);
+    panel_->SetFilterText(QStringLiteral("１ 卷"));  // a full-width 1
+    QCOMPARE(Names(Model()->GetNodes()), QStringList{QStringLiteral("第1卷")});
+    panel_->SetFilterText(QStringLiteral(".JPG"));
+    QCOMPARE(Names(Model()->GetNodes()),
+             (QStringList{QStringLiteral("001.jpg"), QStringLiteral("002.jpg")}));
+}
+
+void TestThumbnailPanel::setFilterText_empty_showsEveryItem()
+{
+    NavigateAndWait(work_);
+    panel_->SetFilterText(QStringLiteral("卷"));
+    QSignalSpy changed(panel_.get(), &ThumbnailPanel::FilterChanged);
+    panel_->SetFilterText(QString());
+    QCOMPARE(changed.count(), 1);
+    QVERIFY(!panel_->IsFiltered());
+    QCOMPARE(Model()->rowCount(), 4);
+    // Spaces only: no words, every item.
+    panel_->SetFilterText(QStringLiteral("  "));
+    QVERIFY(!panel_->IsFiltered());
+    QCOMPARE(Model()->rowCount(), 4);
+}
+
+void TestThumbnailPanel::setFilterText_noMatch_saysSoInPlaceOfTheList()
+{
+    // docs/milestones/M16.6-thumbnail-search.md, 圖 2.
+    NavigateAndWait(work_);
+    panel_->SetFilterText(QStringLiteral(" xyz "));
+    QVERIFY(!IsShowingList());
+    QCOMPARE(Message()->text(), QStringLiteral("No names contain \"xyz\""));
+    QVERIFY(!Detail()->isVisible());
+    QVERIFY(panel_->GetCurrentNode() == nullptr);
+    QVERIFY(panel_->GetSelectedNodes().isEmpty());
+    panel_->SetFilterText(QStringLiteral("卷"));
+    QVERIFY(IsShowingList());
+    QCOMPARE(Model()->rowCount(), 2);
+}
+
+void TestThumbnailPanel::setFilterText_currentItemStillShown_staysCurrentAndSelected()
+{
+    NavigateAndWait(many_, VfsPath{many_ + QStringLiteral("/250.jpg"), QString()});
+    panel_->SetFilterText(QStringLiteral("25"));
+    QCOMPARE(Model()->rowCount(), 13);  // 025, 125, 225, 250 to 259
+    QVERIFY(panel_->GetCurrentNode() != nullptr);
+    QCOMPARE(panel_->GetCurrentNode()->name, QStringLiteral("250.jpg"));
+    QCOMPARE(Names(panel_->GetSelectedNodes()), QStringList{QStringLiteral("250.jpg")});
+    QVERIFY(IsInView(List()->currentIndex()));
+}
+
+void TestThumbnailPanel::setFilterText_currentItemHidden_firstMatchCurrentAtTheTop()
+{
+    NavigateAndWait(many_, VfsPath{many_ + QStringLiteral("/300.jpg"), QString()});
+    QVERIFY(List()->verticalScrollBar()->value() > 0);
+    panel_->SetFilterText(QStringLiteral("1"));  // more than a screen of them
+    QVERIFY(List()->verticalScrollBar()->maximum() > 0);
+    QVERIFY(panel_->GetCurrentNode() != nullptr);
+    QCOMPARE(panel_->GetCurrentNode()->name, QStringLiteral("001.jpg"));
+    QVERIFY(panel_->GetSelectedNodes().isEmpty());  // current, not selected
+    QCOMPARE(List()->verticalScrollBar()->value(), 0);
+}
+
+void TestThumbnailPanel::selectAll_filtered_selectsTheShownItemsOnly()
+{
+    NavigateAndWait(work_);
+    panel_->SetFilterText(QStringLiteral("卷"));
+    panel_->SelectAll();
+    QCOMPARE(Names(panel_->GetSelectedNodes()),
+             (QStringList{QStringLiteral("第1卷"), QStringLiteral("第2卷.zip")}));
+}
+
+void TestThumbnailPanel::itemsReady_sortedAgainWhileFiltered_filtersTheNewOrder()
+{
+    NavigateAndWait(work_);
+    panel_->SetFilterText(QStringLiteral(".jpg"));
+    navigator_->SetSortOptions(SortOptions{SortKey::Name, true});  // ItemsReady() at once
+    QVERIFY(panel_->IsFiltered());
+    QCOMPARE(Names(Model()->GetNodes()),
+             (QStringList{QStringLiteral("002.jpg"), QStringLiteral("001.jpg")}));
+}
+
+void TestThumbnailPanel::itemsReady_listedAgainWhileFiltered_filtersTheNewItems()
+{
+    // Refreshed (F5), or listed again after a file operation: the same search.
+    NavigateAndWait(work_);
+    panel_->SetFilterText(QStringLiteral("卷"));
+    backend_->AddFolder(work_, {{QStringLiteral("第1卷"), NodeKind::Folder},
+                                {QStringLiteral("第2卷.zip"), NodeKind::Archive},
+                                {QStringLiteral("第3卷"), NodeKind::Folder},
+                                {QStringLiteral("001.jpg"), NodeKind::Image}});
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    navigator_->Refresh();
+    QVERIFY(ready.wait());
+    QVERIFY(panel_->IsFiltered());
+    QCOMPARE(Names(Model()->GetNodes()),
+             (QStringList{QStringLiteral("第1卷"), QStringLiteral("第2卷.zip"),
+                          QStringLiteral("第3卷")}));
+}
+
+void TestThumbnailPanel::itemsReady_selectionHiddenBySearch_clearsTheSearch()
+{
+    // An item to select once listed again (renamed, pasted) is seen.
+    NavigateAndWait(work_);
+    panel_->SetFilterText(QStringLiteral("卷"));
+    QSignalSpy changed(panel_.get(), &ThumbnailPanel::FilterChanged);
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    navigator_->Refresh(VfsPath{work_ + QStringLiteral("/002.jpg"), QString()});
+    QVERIFY(ready.wait());
+    QCOMPARE(changed.count(), 1);
+    QVERIFY(!panel_->IsFiltered());
+    QVERIFY(panel_->GetFilterText().isEmpty());
+    QCOMPARE(Model()->rowCount(), 4);
+    QVERIFY(panel_->GetCurrentNode() != nullptr);
+    QCOMPARE(panel_->GetCurrentNode()->name, QStringLiteral("002.jpg"));
+    QCOMPARE(Names(panel_->GetSelectedNodes()), QStringList{QStringLiteral("002.jpg")});
+}
+
+void TestThumbnailPanel::locationChanged_filtered_clearsTheSearch()
+{
+    // docs/milestones/M16.6-thumbnail-search.md, 換位置時.
+    NavigateAndWait(work_);
+    panel_->SetFilterText(QStringLiteral("卷"));
+    QSignalSpy changed(panel_.get(), &ThumbnailPanel::FilterChanged);
+    NavigateAndWait(many_);
+    QCOMPARE(changed.count(), 1);
+    QVERIFY(!panel_->IsFiltered());
+    QVERIFY(panel_->GetFilterText().isEmpty());
+    QCOMPARE(Model()->rowCount(), 300);
+}
+
+void TestThumbnailPanel::selectItems_hiddenBySearch_clearsTheSearchAndSelectsThem()
+{
+    // The page left in the preview mode, what was pasted: seen.
+    NavigateAndWait(work_);
+    panel_->SetFilterText(QStringLiteral("卷"));
+    QSignalSpy changed(panel_.get(), &ThumbnailPanel::FilterChanged);
+    panel_->SelectItems(QList<VfsPath>{VfsPath{work_ + QStringLiteral("/001.jpg"), QString()}});
+    QCOMPARE(changed.count(), 1);
+    QVERIFY(!panel_->IsFiltered());
+    QCOMPARE(Model()->rowCount(), 4);
+    QVERIFY(panel_->GetCurrentNode() != nullptr);
+    QCOMPARE(panel_->GetCurrentNode()->name, QStringLiteral("001.jpg"));
+    QCOMPARE(Names(panel_->GetSelectedNodes()), QStringList{QStringLiteral("001.jpg")});
+}
+
+void TestThumbnailPanel::selectItems_shownBySearch_keepsTheSearch()
+{
+    NavigateAndWait(work_);
+    panel_->SetFilterText(QStringLiteral("卷"));
+    QSignalSpy changed(panel_.get(), &ThumbnailPanel::FilterChanged);
+    panel_->SelectItems(QList<VfsPath>{VfsPath{work_ + QStringLiteral("/第2卷.zip"), QString()}});
+    QCOMPARE(changed.count(), 0);
+    QVERIFY(panel_->IsFiltered());
+    QCOMPARE(Model()->rowCount(), 2);
+    QCOMPARE(Names(panel_->GetSelectedNodes()), QStringList{QStringLiteral("第2卷.zip")});
 }
 
 }  // namespace tsuzuku

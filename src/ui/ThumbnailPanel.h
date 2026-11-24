@@ -13,6 +13,7 @@
 #include <utility>
 
 #include "core/KeyAction.h"
+#include "core/NameFilter.h"
 #include "diagnostics/LoadError.h"
 #include "library/ReadingHistory.h"
 #include "vfs/ContentNavigator.h"
@@ -136,6 +137,20 @@ public:
     // From a new location until the thumbnails in view are made (or failed).
     bool IsFirstScreenPending() const { return first_screen_pending_; }
 
+    // The search (docs/milestones/M16.6-thumbnail-search.md): only the items
+    // whose names hold every word of text are shown, in their order
+    // (NameFilter); no words show them all. The selected items still shown
+    // stay selected and the current one current, or else the first one shown
+    // is current, not selected, at the top. The navigator keeps every item.
+    // The search stays while the location is listed again or sorted; it is
+    // dropped when the location changes, and when an item to select is hidden
+    // by it (SelectItems(), the navigator's selection), so that it is seen.
+    void SetFilterText(const QString& text);
+    const QString& GetFilterText() const { return filter_text_; }
+    bool IsFiltered() const { return !filter_.IsEmpty(); }
+    // The items shown: the location's, or those the search lets through.
+    const QList<VfsNode>& GetShownNodes() const;
+
 signals:
     // Double-click or Enter on an item.
     void ItemActivated(const tsuzuku::VfsNode& node);
@@ -158,6 +173,9 @@ signals:
     // The thumbnail of an image of the current location failed: once per
     // visit, also when it comes from the cache.
     void ThumbnailFailed(const tsuzuku::LoadError& error);
+    // The text of the search changed, or the search was dropped; the items
+    // shown follow it already.
+    void FilterChanged();
 
 protected:
     void changeEvent(QEvent* event) override;
@@ -184,6 +202,16 @@ private:
     void CheckFirstScreen();
     void FinishFirstScreen();
 
+    // The items the search lets through, in their order: all of them without
+    // one. The names are normalized once per listing.
+    QList<VfsNode> Filter(const QList<VfsNode>& items);
+    // Shows Filter() of the navigator's items, keeping the selection.
+    void ApplyFilter();
+    // Forgets the search, without showing the items again; false when there
+    // was none. FilterChanged() is for the caller to emit, once it shows them.
+    bool DropSearch();
+    void ShowNoMatch();
+
     ContentNavigator& navigator_;
     int thumbnail_size_;
     bool show_filenames_ = true;
@@ -205,6 +233,14 @@ private:
     bool first_screen_known_ = false;  // the items in view have been taken
     QList<VfsNode> first_screen_;
     QElapsedTimer first_screen_timer_;
+
+    QString filter_text_;  // as typed
+    NameFilter filter_;
+    // The names of normalized_of_, the navigator's items when last searched,
+    // normalized for the search (NameFilter::Normalize()). The list is shared
+    // with the navigator's, not copied: a new listing is a new list.
+    QList<VfsNode> normalized_of_;
+    QStringList normalized_names_;
 };
 
 }  // namespace tsuzuku
