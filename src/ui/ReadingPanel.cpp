@@ -149,11 +149,16 @@ void ReadingPanel::SetShortcuts(KeyboardShortcutManager& shortcuts)
     // The animation playing (docs/milestones/M16.5-loading-and-reading-animation.md,
     // 閱讀模式的動畫), as in the preview mode.
     make(KeyAction::ToggleAnimation, &ReadingPanel::ToggleAnimation);
-    make(KeyAction::NextFrame, &ReadingPanel::NextAnimationFrame);
-    make(KeyAction::PreviousFrame, &ReadingPanel::PreviousAnimationFrame);
-    make(KeyAction::SpeedUpAnimation, [this] { ChangeAnimationSpeed(1); });
-    make(KeyAction::SlowDownAnimation, [this] { ChangeAnimationSpeed(-1); });
-    make(KeyAction::ResetAnimationSpeed, [this] { ChooseAnimationSpeed(1.0); });
+    make(KeyAction::NextFrame, &ReadingPanel::NextAnimationFrame)->setText(tr("&Next Frame"));
+    make(KeyAction::PreviousFrame, &ReadingPanel::PreviousAnimationFrame)
+        ->setText(tr("P&revious Frame"));
+    make(KeyAction::SpeedUpAnimation, [this] { ChangeAnimationSpeed(1); })->setText(tr("&Faster"));
+    make(KeyAction::SlowDownAnimation, [this] {
+        ChangeAnimationSpeed(-1);
+    })->setText(tr("S&lower"));
+    make(KeyAction::ResetAnimationSpeed, [this] {
+        ChooseAnimationSpeed(1.0);
+    })->setText(tr("Rese&t Speed"));
     QAction* autoplay = make(KeyAction::ToggleAnimationAutoplay, [this](bool checked) {
         SetAnimationAutoplay(checked);
         emit NoticeShown(checked ? tr("Autoplay: on") : tr("Autoplay: off"));

@@ -2043,6 +2043,9 @@ void TestMainWindow::readingMode_animation_toolBarStatusBarAndMenuOfItsOwn()
     QVERIFY(menu->menuAction()->isVisible());
     QVERIFY(!window.findChild<QMenu*>(QStringLiteral("menuAnimation"))->menuAction()->isVisible());
     QVERIFY(menu->actions().contains(reading->GetAction(KeyAction::ToggleAnimation)));
+    for (const QAction* item : menu->actions()) {  // named, as the preview mode's (code review)
+        QVERIFY2(item->isSeparator() || !item->text().isEmpty(), qPrintable(item->objectName()));
+    }
     // The button plays and pauses the reading mode's.
     QTRY_VERIFY(reading->GetAnimation().IsPlaying());
     play->click();
