@@ -116,6 +116,7 @@ private slots:
     void numberBoxes_altDown_opensTheListWithoutChanging();
     void numberBoxes_downFromAboveTheList_keepsTheValue();
     void numberBoxes_draggedAcrossTheText_selectsWhatItWentOver();
+    void reading_widthNote_saysTheRangeOfTheLimit();
     void filenameFontSize_changes_areWrittenAtOnce();
     void fontSize_note_saysItAppliesWhenClosed();
     void construct_withShortcuts_hasTheShortcutsTabBeforeAdvanced();
@@ -2749,6 +2750,24 @@ void TestSettingsDialog::numberBoxes_downFromAboveTheList_keepsTheValue()
     QCOMPARE(changed.count(), 0);
     QTest::keyClick(most, Qt::Key_Up);  // up: the largest of the list
     QCOMPARE(settings_->GetReadingMaxWidth(), 2400);
+}
+
+void TestSettingsDialog::reading_widthNote_saysTheRangeOfTheLimit()
+{
+    // M16-01 (the owner): the limit can be typed from 100 to 20000 pixels,
+    // far more than the list has; below the least it is the least, which
+    // looked as if it was not taken. The note under the width says so.
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+    QWidget* stack = Find<QWidget>(dialog, "readingWidthRow")->parentWidget();
+    QLabel* note = nullptr;
+    for (QLabel* label : stack->findChildren<QLabel*>(Qt::FindDirectChildrenOnly)) {
+        if (label->wordWrap()) {
+            note = label;
+        }
+    }
+    QVERIFY(note != nullptr);
+    QVERIFY2(note->text().contains(QStringLiteral("(100 to 20000 pixels)")),
+             qPrintable(note->text()));
 }
 
 void TestSettingsDialog::numberBoxes_draggedAcrossTheText_selectsWhatItWentOver()

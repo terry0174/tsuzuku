@@ -69,6 +69,7 @@ constexpr std::initializer_list<int> kUsualReadingMaxWidths{1000, 1200, 1400, 16
 constexpr int kSmallestCustomScale = 10;
 constexpr int kLargestCustomScale = 800;
 // The reading mode's most pixels and gap, as the settings clamp them (M14).
+constexpr int kSmallestReadingMaxWidth = 100;
 constexpr int kLargestReadingMaxWidth = 20000;
 constexpr int kLargestReadingPageGap = 100;
 
@@ -1340,10 +1341,15 @@ QWidget* SettingsDialog::CreateReadingPage()
         width_layout->addWidget(most);
     }
     width_layout->addStretch(1);
+    // The range of the limit (M16-01, the owner): far more than its list,
+    // and below the least it is the least.
     AddRow(form, tr("&Width:"), percent,
-           Stack({width_row, Note(tr("100% is the window width, or the limit when the window is "
-                                     "wider. The toolbar, M, Ctrl+= and Ctrl+- change these."),
-                                  page)}));
+           Stack({width_row,
+                  Note(tr("100% is the window width, or the limit when the window is wider (%1 "
+                          "to %2 pixels). The toolbar, M, Ctrl+= and Ctrl+- change these.")
+                           .arg(kSmallestReadingMaxWidth)
+                           .arg(kLargestReadingMaxWidth),
+                       page)}));
     width_row->setEnabled(!settings_.GetReadingOriginalSize());
     connect(mode, &QComboBox::currentIndexChanged, this, [this, mode, width_row] {
         const bool original = mode->currentData().toBool();
