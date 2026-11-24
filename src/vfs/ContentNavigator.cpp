@@ -143,9 +143,23 @@ bool ContentNavigator::GoForward()
 
 void ContentNavigator::CancelFolderSearch()
 {
+    DropFolderSearch();
+    UpdateBusy();
+}
+
+void ContentNavigator::DropFolderSearch()
+{
     if (finding_) {
         finding_ = false;
         ++search_;  // the search running is dropped
+    }
+}
+
+void ContentNavigator::UpdateBusy()
+{
+    if (IsBusy() != busy_) {
+        busy_ = IsBusy();
+        emit BusyChanged();
     }
 }
 
@@ -207,7 +221,7 @@ void ContentNavigator::ResetPathsInArchives()
 
 void ContentNavigator::Clear()
 {
-    CancelFolderSearch();
+    DropFolderSearch();
     ++lookup_;
     history_.clear();
     history_index_ = -1;
@@ -216,6 +230,7 @@ void ContentNavigator::Clear()
     selection_.reset();
     listing_ = false;
     ++request_;  // drops the result of a listing still running
+    UpdateBusy();
     emit LocationChanged(VfsPath{});
 }
 
@@ -226,7 +241,7 @@ void ContentNavigator::WaitForBackgroundListing()
 
 void ContentNavigator::EnterHistoryEntry(qsizetype index)
 {
-    CancelFolderSearch();  // from where it started
+    DropFolderSearch();  // from where it started; busy listing meanwhile
     ++lookup_;
     const VfsPath left = GetLocation();
     history_index_ = index;
@@ -248,6 +263,7 @@ void ContentNavigator::StartListing(const std::optional<VfsPath>& select)
     const SortOptions sort = sort_;
     listing_ = true;
     selection_ = select;
+    UpdateBusy();
     Vfs* vfs = &vfs_;
     pool_.start([this, vfs, location, sort, request] {
         VfsListing listing = vfs->List(location, sort);
@@ -286,6 +302,7 @@ void ContentNavigator::OnListed(quint64 request, const SortOptions& sort, VfsLis
     if (!(sort == sort_)) {
         SortNodes(items_, sort_);  // the order changed while listing
     }
+    UpdateBusy();
     emit ItemsReady();
 }
 
@@ -295,6 +312,7 @@ bool ContentNavigator::GoToSibling(int step)
         return false;
     }
     finding_ = true;
+    UpdateBusy();
     const quint64 search = ++search_;
     const VfsPath location = GetLocation();
     const SortOptions sort = sort_;
@@ -316,9 +334,10 @@ void ContentNavigator::OnFolderFound(quint64 search, int step, const SiblingResu
     }
     finding_ = false;
     if (result.folder) {
-        Navigate(*result.folder);
+        Navigate(*result.folder);  // busy listing it
         return;
     }
+    UpdateBusy();
     folder_not_found_ = result;
     const QString none = QStringLiteral("No %1 folder beside %2:")
                              .arg(step > 0 ? QStringLiteral("next") : QStringLiteral("previous"),

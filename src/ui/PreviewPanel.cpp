@@ -108,6 +108,7 @@ PreviewPanel::PreviewPanel(ContentNavigator& navigator, const ImageLoader& loade
     connect(&loader_, &PageLoader::PagePreloaded, this, &PreviewPanel::OnPagePreloaded);
     connect(&loader_, &PageLoader::OriginalLoaded, this, &PreviewPanel::OnOriginalLoaded);
     connect(&loader_, &PageLoader::PageScaled, this, &PreviewPanel::OnPageScaled);
+    connect(&loader_, &PageLoader::LoadingChanged, this, &PreviewPanel::LoadingChanged);
     connect(&navigator_, &ContentNavigator::LocationChanged, this,
             &PreviewPanel::OnLocationChanged);
     connect(&navigator_, &ContentNavigator::ItemsReady, this, &PreviewPanel::OnItemsReady);

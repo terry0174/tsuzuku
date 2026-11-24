@@ -207,6 +207,7 @@ void ReadingPanel::Clear()
     active_ = false;
     wanted_ = VfsPath();
     jumped_ = -1;
+    const bool was_loading = loading_;
     loading_ = false;
     StopScrolling();
     if (opening_folder_) {
@@ -225,6 +226,9 @@ void ReadingPanel::Clear()
     UpdateErrorViews();
     cache_->SetKept({});
     viewport()->update();
+    if (was_loading) {
+        emit LoadingChanged();
+    }
 }
 
 void ReadingPanel::GoToPage(int index)
@@ -1180,12 +1184,14 @@ void ReadingPanel::UpdateDebugOverlay()
 void ReadingPanel::CheckLoading()
 {
     const bool loading = IsLoading();
-    if (loading_ && !loading) {
-        loading_ = false;
-        emit PagesShown();
+    if (loading == loading_) {
         return;
     }
     loading_ = loading;
+    emit LoadingChanged();
+    if (!loading) {
+        emit PagesShown();
+    }
 }
 
 void ReadingPanel::EndLoadingNotice()

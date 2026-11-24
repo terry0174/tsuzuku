@@ -182,6 +182,10 @@ signals:
     void ProgressMessage(const QString& message);
     // The actions changed a setting (asking before moving to the trash).
     void SettingsChanged();
+    // An operation started running in the background (busy) or ended: the
+    // window's loading indicator (docs/milestones/
+    // M16.5-loading-and-reading-animation.md).
+    void BusyChanged(bool busy);
     // In the preview mode, an image put back in the folder shown by undoing
     // its deletion: to be shown. The first, when several were; none when only
     // folders or other files were.

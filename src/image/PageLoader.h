@@ -233,6 +233,9 @@ signals:
     // The page Load() or Deliver() asked for in slot: loaded, or why it
     // failed.
     void PageLoaded(const tsuzuku::LoadedPage& page, int slot);
+    // IsLoading() changed: a page was asked for, or none is waited for any
+    // more (arrived, or cancelled); once when another is asked for instead.
+    void LoadingChanged();
     // A page Preload() asked for.
     void PagePreloaded(const tsuzuku::LoadedPage& page);
     // The whole image LoadOriginal() asked for in slot, or why it failed.
@@ -334,6 +337,8 @@ private:
     bool IsAwaited(const VfsPath& path) const;
 
     void OnLoaded(int slot, int generation, const LoadedPage& page, bool delivered);
+    // LoadingChanged() when IsLoading() is not what was told last.
+    void ReportLoading();
     void OnPreloaded(int id, const LoadedPage& page);
     void OnOriginal(int slot, int generation, const LoadedPage& page);
     void OnScaled(int slot, int generation, const QImage& image, int quarter_turns, QSize size,
@@ -347,6 +352,7 @@ private:
     TaskScheduler& scheduler_;
     std::shared_ptr<Receiver> receiver_;
     std::array<Slot, kSlots> slots_;
+    bool loading_told_ = false;  // IsLoading() as told last
     QHash<VfsPath, Preloading> preloads_;
     int last_preload_id_ = 0;
     Interpolation interpolation_ = Interpolation::Bilinear;

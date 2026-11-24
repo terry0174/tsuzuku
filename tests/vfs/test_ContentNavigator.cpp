@@ -56,6 +56,10 @@ private slots:
     void navigate_fileInArchive_selectsItInItsFolder();
     void resetPathsInArchives_history_goesToTheArchivesRoots();
     void cancelFolderSearch_whileFinding_dropsTheSearch();
+    void isBusy_navigateAndRefresh_untilListed();
+    void isBusy_goToNextSibling_untilTheFolderFoundIsListed();
+    void isBusy_findSibling_notBusy();
+    void isBusy_clearOrCancel_notBusy();
 
 private:
     // Lists location and waits until it is ready.
@@ -658,6 +662,82 @@ void TestContentNavigator::goToSibling_noneFound_saysWhy()
         QCOMPARE(result.error->path, Host(work_));
     }
     QCOMPARE(navigator_->GetLocation(), Host(location));
+}
+
+void TestContentNavigator::isBusy_navigateAndRefresh_untilListed()
+{
+    // What the user waits for (docs/milestones/
+    // M16.5-loading-and-reading-animation.md, 載入提示): a listing, told
+    // when it starts and ends.
+    QSignalSpy busy(navigator_.get(), &ContentNavigator::BusyChanged);
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    QVERIFY(!navigator_->IsBusy());
+    navigator_->Navigate(Host(work_));
+    QVERIFY(navigator_->IsBusy());
+    QCOMPARE(busy.count(), 1);
+    QVERIFY(ready.wait());
+    QVERIFY(!navigator_->IsBusy());
+    QCOMPARE(busy.count(), 2);
+    navigator_->Refresh();
+    QVERIFY(navigator_->IsBusy());
+    QCOMPARE(busy.count(), 3);
+    QVERIFY(ready.wait());
+    QVERIFY(!navigator_->IsBusy());
+    QCOMPARE(busy.count(), 4);
+}
+
+void TestContentNavigator::isBusy_goToNextSibling_untilTheFolderFoundIsListed()
+{
+    // The next volume found, then listed: one wait, not ended between.
+    NavigateAndWait(Host(volume1_));
+    QSignalSpy busy(navigator_.get(), &ContentNavigator::BusyChanged);
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    QVERIFY(navigator_->GoToNextSibling());
+    QVERIFY(navigator_->IsBusy());
+    QCOMPARE(busy.count(), 1);
+    QVERIFY(ready.wait());
+    QCOMPARE(navigator_->GetLocation(), Host(volume2_));
+    QVERIFY(!navigator_->IsBusy());
+    QCOMPARE(busy.count(), 2);
+    // None after the last: the search ends.
+    NavigateAndWait(Host(volume3_));
+    busy.clear();
+    QSignalSpy not_found(navigator_.get(), &ContentNavigator::FolderNotFound);
+    QVERIFY(navigator_->GoToNextSibling());
+    QVERIFY(not_found.wait());
+    QVERIFY(!navigator_->IsBusy());
+    QCOMPARE(busy.count(), 2);
+}
+
+void TestContentNavigator::isBusy_findSibling_notBusy()
+{
+    // The name of the next volume, looked up in the background (M14, 一本
+    // 的結尾): nothing the user waits for.
+    NavigateAndWait(Host(volume1_));
+    QSignalSpy busy(navigator_.get(), &ContentNavigator::BusyChanged);
+    QSignalSpy found(navigator_.get(), &ContentNavigator::SiblingFound);
+    navigator_->FindSibling(1);
+    QVERIFY(!navigator_->IsBusy());
+    QVERIFY(found.wait());
+    QVERIFY(!navigator_->IsBusy());
+    QCOMPARE(busy.count(), 0);
+}
+
+void TestContentNavigator::isBusy_clearOrCancel_notBusy()
+{
+    QSignalSpy busy(navigator_.get(), &ContentNavigator::BusyChanged);
+    navigator_->Navigate(Host(work_));
+    QVERIFY(navigator_->IsBusy());
+    navigator_->Clear();
+    QVERIFY(!navigator_->IsBusy());
+    QCOMPARE(busy.count(), 2);
+    NavigateAndWait(Host(volume1_));
+    busy.clear();
+    QVERIFY(navigator_->GoToNextSibling());
+    QVERIFY(navigator_->IsBusy());
+    navigator_->CancelFolderSearch();
+    QVERIFY(!navigator_->IsBusy());
+    QCOMPARE(busy.count(), 2);
 }
 
 }  // namespace tsuzuku

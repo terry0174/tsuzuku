@@ -226,6 +226,9 @@ private:
     // The other viewer mode switched to shows its page (or it failed): the
     // view as it was before is no longer over it (frozen_view_).
     void ThawViewIfShown();
+    // Whether the pages of the mode shown are waited for (the loading
+    // indicator).
+    void UpdatePageWait();
     // A folder opened, listed: its first image in the mode set, when it has
     // images (M14-07); else the thumbnails stay.
     void ShowOpenedFolder();

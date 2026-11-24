@@ -198,6 +198,7 @@ private slots:
     void undo_itemGone_saysWhyAndDropsIt();
     void undo_someFail_canBeTriedAgain();
     void paste_cutAndClipboardChangedMeanwhile_keepsTheNewContent();
+    void busyChanged_pasteRuns_toldWhenItStartsAndEnds();
 
 private:
     QString Data(const QString& name) const { return data_->filePath(name); }
@@ -904,6 +905,20 @@ void TestFileActions::DeleteAndWait()
     QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
     actions_->DeleteSelected();
     QVERIFY(ready.wait());
+}
+
+void TestFileActions::busyChanged_pasteRuns_toldWhenItStartsAndEnds()
+{
+    // The window's loading indicator waits for it (docs/milestones/
+    // M16.5-loading-and-reading-animation.md, 載入提示).
+    PutOnClipboard({Other(QStringLiteral("a.png"))}, false);
+    NavigateAndWait();
+    QSignalSpy busy(actions_.get(), &FileActions::BusyChanged);
+    PasteAndWait();
+    QCOMPARE(busy.count(), 2);
+    QCOMPARE(busy.at(0).at(0).toBool(), true);
+    QCOMPARE(busy.at(1).at(0).toBool(), false);
+    QVERIFY(!actions_->IsBusy());
 }
 
 void TestFileActions::PasteAndWait()

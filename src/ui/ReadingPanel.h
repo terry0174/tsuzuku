@@ -245,6 +245,9 @@ signals:
     // The pages in view arrived (loaded, or failed) after they were being
     // loaded (IsLoading()): what opening the reading mode waits for.
     void PagesShown();
+    // IsLoading() changed (the window's loading indicator, docs/milestones/
+    // M16.5-loading-and-reading-animation.md): also when the mode is left.
+    void LoadingChanged();
     // The window's context menu, at global_pos.
     void ContextMenuRequested(const QPoint& global_pos);
     // A page that failed came in view: once for each visit of its location

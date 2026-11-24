@@ -42,6 +42,10 @@ public:
 
     // Between LocationChanged() (or Refresh()) and ItemsReady().
     bool IsListing() const { return listing_; }
+    // Listing, or finding the folder to go to (GoToNextSibling()): what the
+    // user waits for (docs/milestones/M16.5-loading-and-reading-animation.md,
+    // 載入提示). FindSibling() looks in the background: not busy.
+    bool IsBusy() const { return listing_ || finding_; }
 
     // The item to select when ItemsReady() arrives: the folder just left after
     // going up or back, or the one given to Navigate(), Refresh() or
@@ -123,6 +127,9 @@ signals:
     // What FindSibling(step) found beside the location.
     void SiblingFound(int step, const tsuzuku::SiblingResult& result);
 
+    // IsBusy() changed: once for a folder found and then listed.
+    void BusyChanged();
+
 private:
     struct HistoryEntry {
         VfsPath location;
@@ -135,6 +142,10 @@ private:
     void OnListed(quint64 request, const SortOptions& sort, VfsListing listing);
     bool GoToSibling(int step);
     void OnFolderFound(quint64 search, int step, const SiblingResult& result);
+    // CancelFolderSearch() without telling: a listing follows.
+    void DropFolderSearch();
+    // BusyChanged() when IsBusy() is not what was told last.
+    void UpdateBusy();
 
     Vfs& vfs_;
     SortOptions sort_;
@@ -148,6 +159,7 @@ private:
     bool finding_ = false;
     quint64 search_ = 0;  // the folder search whose result is wanted
     quint64 lookup_ = 0;  // FindSibling()'s search whose result is wanted
+    bool busy_ = false;   // IsBusy() as told last
     SiblingResult folder_not_found_;
     QThreadPool pool_;
 };

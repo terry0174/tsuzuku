@@ -191,6 +191,9 @@ private slots:
     void toasts_fileOperationGoingOn_givesWayToWhatCameOfIt();
     void toasts_sliderThumbnails_doNotCoverThem();
     void loadingIndicator_previewMode_atTheBottomLeftOverTheSliderThumbnails();
+    void loadingIndicator_folderListed_waitsUntilItIsListed();
+    void loadingIndicator_pagesOfEachMode_waitUntilShown();
+    void loadingIndicator_fileOperation_waitsWhileItRuns();
     void goMenu_eachMode_hasItsFolderItems();
     void previewMode_nextFolderCannotBeOpened_showsWhyInTheThumbnails();
     void previewMode_leavingAPageInAnArchive_selectsIt();
@@ -1954,6 +1957,63 @@ void TestMainWindow::loadingIndicator_previewMode_atTheBottomLeftOverTheSliderTh
     const QObjectList& siblings = indicator.parentWidget()->children();
     QCOMPARE(SliderThumbnails(window)->parentWidget(), indicator.parentWidget());
     QVERIFY(siblings.indexOf(&indicator) > siblings.indexOf(SliderThumbnails(window)));
+}
+
+void TestMainWindow::loadingIndicator_folderListed_waitsUntilItIsListed()
+{
+    // docs/milestones/M16.5-loading-and-reading-animation.md, 載入提示: the
+    // listing of a folder is waited for, in every mode.
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png")});
+    MainWindow window(*settings_, paths_);
+    const LoadingIndicator& indicator = window.GetLoadingIndicator();
+    QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
+    window.GetNavigator().Navigate(VfsPath{album, QString()});
+    QVERIFY(indicator.IsWaiting(LoadingIndicator::Wait::Navigation));
+    QVERIFY(ready.wait());
+    QVERIFY(!indicator.IsWaiting());
+}
+
+void TestMainWindow::loadingIndicator_pagesOfEachMode_waitUntilShown()
+{
+    // The pages of the mode shown, also after a switch (M16's view as it was
+    // stays meanwhile); none once back in the thumbnails.
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    const LoadingIndicator& indicator = window.GetLoadingIndicator();
+    NavigateAndWait(window, album);
+    ShowWithFocusInList(window);
+    List(window)->setCurrentIndex(List(window)->model()->index(0, 0));
+    QSignalSpy shown(Preview(window), &PreviewPanel::PageShown);
+    QTest::keyClick(List(window), Qt::Key_Return);
+    QVERIFY(window.IsPreviewMode());
+    QVERIFY(Preview(window)->IsLoading());
+    QVERIFY(indicator.IsWaiting(LoadingIndicator::Wait::Page));
+    QVERIFY(shown.wait());
+    QVERIFY(!indicator.IsWaiting(LoadingIndicator::Wait::Page));
+    QTest::keyClick(Preview(window), Qt::Key_3);  // the reading mode
+    QVERIFY(window.IsReadingMode());
+    QCOMPARE(indicator.IsWaiting(LoadingIndicator::Wait::Page), Reading(window)->IsLoading());
+    QTRY_VERIFY(!Reading(window)->IsLoading());
+    QVERIFY(!indicator.IsWaiting(LoadingIndicator::Wait::Page));
+    QTest::keyClick(Reading(window), Qt::Key_Escape);  // the thumbnails
+    QVERIFY(!window.IsPreviewMode() && !window.IsReadingMode());
+    QVERIFY(!indicator.IsWaiting(LoadingIndicator::Wait::Page));
+}
+
+void TestMainWindow::loadingIndicator_fileOperation_waitsWhileItRuns()
+{
+    // A copy, move, deletion or undoing running in the background; its
+    // toasts and progress dialog as before.
+    MainWindow window(*settings_, paths_);
+    const LoadingIndicator& indicator = window.GetLoadingIndicator();
+    FileActions* actions = &window.GetFileActions();
+    emit actions->BusyChanged(true);
+    QVERIFY(indicator.IsWaiting(LoadingIndicator::Wait::FileOperation));
+    emit actions->BusyChanged(false);
+    QVERIFY(!indicator.IsWaiting());
 }
 
 void TestMainWindow::thumbnailMode_noFolderOpen_folderItemsAreDisabled()

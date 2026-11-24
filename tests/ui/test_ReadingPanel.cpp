@@ -179,6 +179,7 @@ private slots:
     void shortcuts_nextFolderKey_shownInTheEndBlock();
     void widthActions_checkedAsTheWidth_chooseIt();
     void isLoading_untilThePagesInViewArrive_thenPagesShown();
+    void loadingChanged_pagesAskedForThenArrivedOrLeft_toldEachTime();
     void reload_readsAgainAndReportsTheFailuresAgain();
     void getPageAt_theColumnsPages_noneBeside();
     void contextMenu_asked_whereItWasAsked();
@@ -1690,6 +1691,35 @@ void TestReadingPanel::isLoading_untilThePagesInViewArrive_thenPagesShown()
     QVERIFY(panel->GetLoadedPage(panel->GetCurrentPage()) != nullptr);
     panel->Clear();
     QVERIFY(!panel->IsLoading());
+}
+
+void TestReadingPanel::loadingChanged_pagesAskedForThenArrivedOrLeft_toldEachTime()
+{
+    // The window's loading indicator waits for the pages in view (docs/
+    // milestones/M16.5-loading-and-reading-animation.md, 載入提示): told
+    // when they are waited for, and when they are there or the mode is left.
+    const auto panel = MakePanel(QSize(100, 120));
+    QVERIFY(panel);
+    QSignalSpy changed(panel.get(), &ReadingPanel::LoadingChanged);
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    navigator_->Navigate(VfsPath{kBook, QString()});
+    panel->ShowPage(PagePath(1));
+    QVERIFY(panel->IsLoading());
+    QCOMPARE(changed.count(), 1);
+    QVERIFY(ready.wait(kTimeoutMs));
+    QTRY_VERIFY_WITH_TIMEOUT(!panel->IsLoading(), kTimeoutMs);
+    QCOMPARE(changed.count(), 2);
+    panel->Clear();
+    QCOMPARE(changed.count(), 2);  // nothing was waited for
+    navigator_->Refresh();
+    panel->ShowPage(PagePath(1));
+    QVERIFY(panel->IsLoading());  // listed again
+    QCOMPARE(changed.count(), 3);
+    panel->Clear();  // another mode
+    QVERIFY(!panel->IsLoading());
+    QCOMPARE(changed.count(), 4);
+    QVERIFY(ready.wait(kTimeoutMs));
+    QCOMPARE(changed.count(), 4);
 }
 
 void TestReadingPanel::reload_readsAgainAndReportsTheFailuresAgain()

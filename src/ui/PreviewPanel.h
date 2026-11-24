@@ -391,6 +391,9 @@ signals:
     void AnimationSettingsChanged();
     // IsAnimationWaiting() changed.
     void AnimationWaitingChanged();
+    // IsLoading() changed: the pages asked for are waited for, or no more
+    // (the window's loading indicator).
+    void LoadingChanged();
     // A notice for the window to show (docs/milestones/M9.5-keyboard.md,
     // 提示): the folder gone to, the ends, "Loading…". The page draws none.
     // until_shown: until NoticeEnded(), when the page asked for is shown or

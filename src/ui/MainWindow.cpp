@@ -255,6 +255,14 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     setCentralWidget(central);
     toasts_ = new ToastStack(views_, this);
     loading_ = new LoadingIndicator(views_);
+    // What the user waits for (docs/milestones/
+    // M16.5-loading-and-reading-animation.md, 載入提示): a folder listed or
+    // found, the pages of the mode shown.
+    connect(&navigator_, &ContentNavigator::BusyChanged, this, [this] {
+        loading_->SetWaiting(LoadingIndicator::Wait::Navigation, navigator_.IsBusy());
+    });
+    connect(preview_, &PreviewPanel::LoadingChanged, this, &MainWindow::UpdatePageWait);
+    connect(reading_, &ReadingPanel::LoadingChanged, this, &MainWindow::UpdatePageWait);
     error_list_ = new ErrorListDialog(errors_, this);
     error_list_->setObjectName(QStringLiteral("errorListDialog"));
 
@@ -278,6 +286,9 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
         ShowToast(message);
     });
     connect(file_actions_.get(), &FileActions::SettingsChanged, this, &MainWindow::ScheduleSave);
+    connect(file_actions_.get(), &FileActions::BusyChanged, this, [this](bool busy) {
+        loading_->SetWaiting(LoadingIndicator::Wait::FileOperation, busy);
+    });
     // An image put back by undoing its deletion, in the preview or the reading
     // mode: shown (in the reading mode, at its place in the column, M14).
     connect(file_actions_.get(), &FileActions::ImageRestored, this, [this](const VfsPath& path) {
@@ -462,10 +473,22 @@ MainWindow::~MainWindow()
     // The views follow the navigator and send signals to this window: delete
     // them while both are still whole. So the slider's thumbnails, which use
     // the thumbnail service when hidden (as a shown window is, when deleted).
+    // Their waits end as they go, the views half gone: not asked about then.
+    disconnect(preview_, &PreviewPanel::LoadingChanged, this, nullptr);
+    disconnect(reading_, &ReadingPanel::LoadingChanged, this, nullptr);
+    disconnect(preview_, &PreviewPanel::AnimationWaitingChanged, this, nullptr);
     delete views_;
     delete slider_thumbnails_;
     delete image_info_;  // its loading uses the scheduler, a member that goes first
     delete error_list_;  // it follows the error center, a member
+}
+
+void MainWindow::UpdatePageWait()
+{
+    // The pages of the mode shown: the other's are dropped when it is left.
+    const bool loading =
+        (IsPreviewMode() && preview_->IsLoading()) || (IsReadingMode() && reading_->IsLoading());
+    loading_->SetWaiting(LoadingIndicator::Wait::Page, loading);
 }
 
 bool MainWindow::IsLoading() const
@@ -1825,6 +1848,7 @@ void MainWindow::UpdateModeWidgets()
     if (!cursor_hidden_ || !IsViewerMode()) {
         WakeCursor();
     }
+    UpdatePageWait();
     const bool preview = IsPreviewMode();
     const bool reading = IsReadingMode();
     const bool pages = preview || reading;

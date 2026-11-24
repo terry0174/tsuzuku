@@ -239,6 +239,7 @@ private slots:
     void preload_againWithAnotherInterpolation_startsThePageAgain();
     void deliver_enlargedBeyondTheView_arrivesWithThePartInView();
     void deliver_scaledAlready_arrivesAsItIs();
+    void loadingChanged_loadDeliverAndCancel_toldWhenTheWaitStartsAndEnds();
     void deliver_wholeImageShownScaled_arrivesScaled_data();
     void deliver_wholeImageShownScaled_arrivesScaled();
     void load_decodedAPixelNarrower_isShrunkAsTheScaleSays();
@@ -761,6 +762,41 @@ void TestPageLoader::loadOriginal_givesTheWholeImageNotScaled()
     const LoadedPage page = FirstPage(original);
     QCOMPARE(page.image->image.size(), QSize(64, 48));
     QVERIFY(page.scaled.isNull());
+}
+
+void TestPageLoader::loadingChanged_loadDeliverAndCancel_toldWhenTheWaitStartsAndEnds()
+{
+    // The window's loading indicator waits for the pages shown (docs/
+    // milestones/M16.5-loading-and-reading-animation.md, 載入提示): told
+    // once when a page is asked for and once when it arrives; another asked
+    // for instead meanwhile does not end the wait.
+    PageLoader pages(*loader_, *scheduler_);
+    QSignalSpy changed(&pages, &PageLoader::LoadingChanged);
+    QSignalSpy loaded(&pages, &PageLoader::PageLoaded);
+    pages.Load(PathOf(QStringLiteral("001.jpg")), Preview(QSize(32, 32)));
+    QCOMPARE(changed.count(), 1);
+    pages.Load(PathOf(QStringLiteral("002.png")), Preview(QSize(32, 32)));
+    QCOMPARE(changed.count(), 1);
+    QVERIFY(loaded.wait(kTimeoutMs));
+    QVERIFY(!pages.IsLoading());
+    QCOMPARE(changed.count(), 2);
+    // From the cache: it arrives from the event loop, as one loaded.
+    LoadedPage page;
+    page.path = PathOf(QStringLiteral("001.jpg"));
+    page.size = QSize(64, 48);
+    page.scaled = Pattern().scaled(32, 24);
+    pages.Deliver(page);
+    QCOMPARE(changed.count(), 3);
+    QVERIFY(loaded.wait(kTimeoutMs));
+    QCOMPARE(changed.count(), 4);
+    // Cancelled: no longer waited for.
+    pages.Load(PathOf(QStringLiteral("002.png")), Preview(QSize(32, 32)));
+    QCOMPARE(changed.count(), 5);
+    pages.Cancel();
+    QVERIFY(!pages.IsLoading());
+    QCOMPARE(changed.count(), 6);
+    QVERIFY(Settle());
+    QCOMPARE(changed.count(), 6);
 }
 
 void TestPageLoader::cancel_dropsThePreloadsToo()

@@ -110,6 +110,9 @@ PageLoader::~PageLoader()
         const QMutexLocker lock(&receiver_->mutex);
         receiver_->loader = nullptr;
     }
+    // Nothing to tell while going (LoadingChanged()): what listens may be
+    // going too, as the panel that owns it.
+    blockSignals(true);
     Cancel();
 }
 
@@ -134,6 +137,7 @@ void PageLoader::Load(const VfsPath& path, const PageGeometry& geometry, int slo
             preloading->progress->keep_whole = true;
             state.awaited = path;
             state.awaited_geometry = geometry;
+            ReportLoading();
             return;
         }
         // Not decoded yet, its decoding would wait behind the other pages
@@ -151,6 +155,7 @@ void PageLoader::Load(const VfsPath& path, const PageGeometry& geometry, int slo
                    loader->OnLoaded(slot, generation, page, false);
                });
            });
+    ReportLoading();
 }
 
 void PageLoader::Deliver(const LoadedPage& page, const PageGeometry& geometry, int slot)
@@ -160,6 +165,7 @@ void PageLoader::Deliver(const LoadedPage& page, const PageGeometry& geometry, i
     DropScale(slot);
     slots_[slot].loading = true;
     const int generation = slots_[slot].load_generation;
+    ReportLoading();
     if (NeedsScaling(page, geometry, slot, interpolation_)) {
         FinishWithScaling(slot, generation, page, geometry, true);
         return;
@@ -233,6 +239,7 @@ void PageLoader::Cancel()
         DropScale(slot);
     }
     CancelPreloads();
+    ReportLoading();
 }
 
 void PageLoader::CancelLoad(int slot)
@@ -240,6 +247,15 @@ void PageLoader::CancelLoad(int slot)
     slot = Clamped(slot);
     DropLoad(slot);
     DropScale(slot);
+    ReportLoading();
+}
+
+void PageLoader::ReportLoading()
+{
+    if (IsLoading() != loading_told_) {
+        loading_told_ = IsLoading();
+        emit LoadingChanged();
+    }
 }
 
 void PageLoader::CancelScale()
@@ -702,6 +718,7 @@ void PageLoader::OnLoaded(int slot, int generation, const LoadedPage& page, bool
         LogPage("Page loaded", page);
     }
     emit PageLoaded(page, slot);
+    ReportLoading();  // what is shown with it is asked for first
 }
 
 void PageLoader::OnPreloaded(int id, const LoadedPage& page)
@@ -725,6 +742,7 @@ void PageLoader::OnPreloaded(int id, const LoadedPage& page)
         }
         state.loading = false;
         emit PageLoaded(page, slot);
+        ReportLoading();
         return;
     }
     LogPage("Page preloaded", page);

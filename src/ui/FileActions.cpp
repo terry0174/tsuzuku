@@ -687,6 +687,7 @@ void FileActions::StartJob(FileJob::Work work, const QString& title, const QStri
     job_ = new FileJob(std::move(work), this);
     job_->Start();
     UpdateActions();  // the other file operations wait
+    emit BusyChanged(true);
     // The progress first: when the job is done, it goes before the results
     // are shown (Finished() reaches the connections in the order they were
     // made; the job ends through the event loop, after this).
@@ -696,6 +697,7 @@ void FileActions::StartJob(FileJob::Work work, const QString& title, const QStri
         job_ = nullptr;
         finished();
         UpdateActions();
+        emit BusyChanged(false);
     });
 }
 

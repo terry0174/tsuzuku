@@ -198,6 +198,7 @@ private slots:
     void init();
     void cleanup();
     void showPage_listedImage_isShownWithItsPageNumber();
+    void loadingChanged_pageAskedForThenShown_toldBoth();
     void showPage_beforeTheLocationIsListed_findsItsPageOnceListed();
     void showPage_nameInAnotherCase_isThePageListedWhereCaseIsIgnored();
     void showPage_beforeThePanelIsShown_isScaledForTheSizeShown();
@@ -491,6 +492,23 @@ std::unique_ptr<PreviewPanel> TestPreviewPanel::MakePanel(QSize size)
         return nullptr;
     }
     return panel;
+}
+
+void TestPreviewPanel::loadingChanged_pageAskedForThenShown_toldBoth()
+{
+    // The window's loading indicator waits for the page shown (docs/
+    // milestones/M16.5-loading-and-reading-animation.md, 載入提示).
+    QVERIFY(NavigateAndWait(kFolder));
+    const auto panel = MakePanel(QSize(64, 48));
+    QVERIFY(panel);
+    QSignalSpy changed(panel.get(), &PreviewPanel::LoadingChanged);
+    QSignalSpy shown(panel.get(), &PreviewPanel::PageShown);
+    panel->ShowPage(PathOf(QStringLiteral("001.jpg")));
+    QVERIFY(panel->IsLoading());
+    QCOMPARE(changed.count(), 1);
+    QVERIFY(shown.wait(kTimeoutMs));
+    QVERIFY(!panel->IsLoading());
+    QCOMPARE(changed.count(), 2);
 }
 
 bool TestPreviewPanel::ShowAndWait(PreviewPanel& panel, const QString& name)
