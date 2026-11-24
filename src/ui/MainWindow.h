@@ -488,8 +488,10 @@ private:
     bool location_clicked_into_ = false;
     QPoint location_pressed_at_;
     QAction* animation_separator_ = nullptr;
-    QAction* animation_button_action_ = nullptr;  // the toolbar's, shown on animations
-    QToolButton* animation_button_ = nullptr;     // its button: the mode's action
+    QAction* animation_button_action_ = nullptr;        // the toolbar's, shown on animations
+    QToolButton* animation_button_ = nullptr;           // its button: the mode's action
+    QToolButton* animation_autoplay_button_ = nullptr;  // the mode's actions too
+    QToolButton* animation_loop_button_ = nullptr;
     // Its autoplay, loop and speed (M13-03), shown with it.
     QAction* animation_autoplay_action_ = nullptr;
     QAction* animation_loop_action_ = nullptr;

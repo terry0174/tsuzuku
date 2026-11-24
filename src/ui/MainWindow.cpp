@@ -1313,6 +1313,10 @@ void MainWindow::CreateToolBar()
     animation_button_action_ =
         button_for("animationButton", preview_->GetAction(KeyAction::ToggleAnimation));
     animation_button_ = toolbar_->findChild<QToolButton*>(QStringLiteral("animationButton"));
+    animation_autoplay_button_ =
+        toolbar_->findChild<QToolButton*>(QStringLiteral("animationAutoplayButton"));
+    animation_loop_button_ =
+        toolbar_->findChild<QToolButton*>(QStringLiteral("animationLoopButton"));
     animation_speed_button_ = new QToolButton(toolbar_);
     animation_speed_button_->setObjectName(QStringLiteral("animationSpeedButton"));
     animation_speed_button_->setToolButtonStyle(Qt::ToolButtonTextOnly);
@@ -1644,12 +1648,21 @@ void MainWindow::UpdateAnimationStatus()
     } else if (reading && reading_->IsAnimated()) {
         players << &reading_->GetAnimation();
     }
-    QAction* play = reading ? reading_->GetAction(KeyAction::ToggleAnimation)
-                            : preview_->GetAction(KeyAction::ToggleAnimation);
-    if (QAction* before = animation_button_->defaultAction(); before != play) {
-        animation_button_->removeAction(before);
-        animation_button_->setDefaultAction(play);
-    }
+    // The buttons do the mode's actions, their tooltips with its keys (code
+    // review: autoplay and loop had the preview mode's).
+    const auto use = [](QToolButton* button, QAction* action) {
+        if (QAction* before = button->defaultAction(); before != action) {
+            button->removeAction(before);
+            button->setDefaultAction(action);
+        }
+    };
+    use(animation_button_, reading ? reading_->GetAction(KeyAction::ToggleAnimation)
+                                   : preview_->GetAction(KeyAction::ToggleAnimation));
+    use(animation_autoplay_button_, reading
+                                        ? reading_->GetAction(KeyAction::ToggleAnimationAutoplay)
+                                        : preview_->GetAnimationAutoplayAction());
+    use(animation_loop_button_, reading ? reading_->GetAction(KeyAction::ToggleAnimationLoop)
+                                        : preview_->GetAnimationLoopAction());
     const bool shown = !players.isEmpty();
     animation_separator_->setVisible(shown);
     for (QAction* action : {animation_autoplay_action_, animation_loop_action_,

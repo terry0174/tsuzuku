@@ -2037,6 +2037,12 @@ void TestMainWindow::readingMode_animation_toolBarStatusBarAndMenuOfItsOwn()
     QVERIFY(play);
     QTRY_VERIFY(play->isVisible());
     QCOMPARE(play->defaultAction(), reading->GetAction(KeyAction::ToggleAnimation));
+    // Autoplay and loop too: their tooltips with the reading mode's keys
+    // (code review).
+    auto* autoplay = window.findChild<QToolButton*>(QStringLiteral("animationAutoplayButton"));
+    auto* loop = window.findChild<QToolButton*>(QStringLiteral("animationLoopButton"));
+    QCOMPARE(autoplay->defaultAction(), reading->GetAction(KeyAction::ToggleAnimationAutoplay));
+    QCOMPARE(loop->defaultAction(), reading->GetAction(KeyAction::ToggleAnimationLoop));
     auto* frame = window.findChild<QLabel*>(QStringLiteral("animationFrameLabel"));
     QVERIFY(frame->isVisible());
     QVERIFY2(frame->text().endsWith(QStringLiteral(" / 5")), qPrintable(frame->text()));
@@ -2057,6 +2063,8 @@ void TestMainWindow::readingMode_animation_toolBarStatusBarAndMenuOfItsOwn()
     QTest::keyClick(reading, Qt::Key_2);
     QVERIFY(window.IsPreviewMode());
     QCOMPARE(play->defaultAction(), Preview(window)->GetAction(KeyAction::ToggleAnimation));
+    QCOMPARE(autoplay->defaultAction(), Preview(window)->GetAnimationAutoplayAction());
+    QCOMPARE(loop->defaultAction(), Preview(window)->GetAnimationLoopAction());
 }
 
 void TestMainWindow::readingMode_animationSpeedOrAutoplay_sharedWithThePreviewMode()
