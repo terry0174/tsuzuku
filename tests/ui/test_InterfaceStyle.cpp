@@ -76,6 +76,7 @@ private slots:
     void sizeFromContents_largerFont_comboBoxKeepsTheRoomForItsText();
     void applyTheme_largerFontSize_toolButtonMenuArrowGrows();
     void spinBox_largerFontPressed_theButtonShowsIt();
+    void applyTheme_eachFontSize_menuCheckMarkInTheMiddleOfItsRoom();
 
 private:
     std::unique_ptr<QStyle> fusion_;
@@ -291,6 +292,58 @@ void TestInterfaceStyle::spinBox_largerFontPressed_theButtonShowsIt()
         style_->subControlRect(QStyle::CC_SpinBox, &option, QStyle::SC_SpinBoxDown, &spin);
     QVERIFY(normal.copy(up) != pressed.copy(up));
     QCOMPARE(normal.copy(down), pressed.copy(down));  // the other as it was
+}
+
+void TestInterfaceStyle::applyTheme_eachFontSize_menuCheckMarkInTheMiddleOfItsRoom()
+{
+    // A menu item's check mark has the room left of its text: the theme's
+    // padding and the check mark's box. The check mark in the middle of that
+    // room, between the menu's edge and the text, at the system's size and
+    // larger; it was at the left (M16-02, the owner).
+    ApplyTheme(ThemePreference::Dark);
+    const auto restore = qScopeGuard([] { ApplyFontSize(0); });
+    const int system = qRound(QApplication::font().pointSizeF());
+    for (const int size : {0, system * 3}) {
+        ApplyFontSize(size);
+        QMenu menu;
+        QAction* action = menu.addAction(QStringLiteral("Fit"));
+        action->setCheckable(true);
+        action->setChecked(true);
+        menu.ensurePolished();
+        menu.adjustSize();
+        const QImage image = menu.grab().toImage();
+        // From the menu's edge (its border is 1 pixel): the check mark, a gap,
+        // then the text.
+        const QColor background = image.pixelColor(2, 2);
+        const auto painted = [&image, &background](int x) {
+            for (int y = 1; y < image.height() - 1; ++y) {
+                if (std::abs(image.pixelColor(x, y).lightness() - background.lightness()) > 60) {
+                    return true;
+                }
+            }
+            return false;
+        };
+        int x = 1;
+        while (x < image.width() - 1 && !painted(x)) {
+            ++x;
+        }
+        const int mark_left = x;
+        while (x < image.width() - 1 && painted(x)) {
+            ++x;
+        }
+        const int mark_right = x - 1;
+        while (x < image.width() - 1 && !painted(x)) {
+            ++x;
+        }
+        const int text_left = x;
+        QVERIFY2(text_left < image.width() - 1, qPrintable(QString::number(size)));
+        QVERIFY2(std::abs((mark_left + mark_right) / 2.0 - (1 + text_left) / 2.0) <= 2.5,
+                 qPrintable(QStringLiteral("size %1: %2-%3, the text from %4")
+                                .arg(size)
+                                .arg(mark_left)
+                                .arg(mark_right)
+                                .arg(text_left)));
+    }
 }
 
 }  // namespace tsuzuku

@@ -203,6 +203,11 @@ QMenu::item {
     background: transparent;
     padding: 4px 20px 4px 28px;
 }
+QMenu::indicator {
+    width: 14px;
+    height: 14px;
+    left: 14px;
+}
 QMenu::item:selected {
     background: {menu_selection};
     color: {menu_selection_text};

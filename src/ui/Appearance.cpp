@@ -48,13 +48,17 @@ QString FontRules(int point_size)
                         .arg(qRound(point_size * 1.5));
     // A menu's check marks grow with the font (InterfaceStyle, M16): the
     // room the theme leaves them on the left (MakeStyleSheet()), and the
-    // other paddings, in proportion.
+    // other paddings, in proportion; so does their box, which the text comes
+    // after, half the padding from the left: the check mark in the middle
+    // between the menu's edge and the text (M16-02: it stayed at the left).
     const qreal scale = point_size / QApplication::font().pointSizeF();
     if (scale > 1.0) {
         rules += QStringLiteral("QMenu::item { padding: %1px %2px %1px %3px; }")
                      .arg(qRound(4 * scale))
                      .arg(qRound(20 * scale))
                      .arg(qRound(28 * scale));
+        rules += QStringLiteral("QMenu::indicator { width: %1px; height: %1px; left: %1px; }")
+                     .arg(qRound(14 * scale));
         // So does the arrow of a tool button with a menu (the toolbar's
         // display mode): the theme places it, at the size of the system's
         // font (QStyle::PM_MenuButtonIndicator, 12), with the room it leaves
