@@ -479,7 +479,9 @@ private:
     std::unique_ptr<AnimationPlayer> player_;
     int animation_page_ = -1;
     bool paused_minimized_ = false;
-    bool step_awaited_ = false;          // a frame stepped to, to say once shown
+    bool step_awaited_ = false;  // a frame stepped to, to say once shown
+    // The page shown at another size: the frames made again once it rests.
+    QTimer retarget_delay_;
     QWidget* watched_window_ = nullptr;  // its state changes: minimized
     PageSizeScanner scanner_;
     std::shared_ptr<ImageCache> cache_;

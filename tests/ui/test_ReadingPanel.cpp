@@ -182,6 +182,7 @@ private slots:
     void animation_scrolledAwayAndBack_playsAgainFromItsKeptFrames();
     void animation_widthChanged_framesPreparedForTheNewWidth();
     void animation_enlarged_framesMadeLargerOnlyWhenTheWholePageIsInView();
+    void animation_viewResized_framesMadeAgainOnceItRests();
     void animation_autoplayOff_firstFrameUntilPlayed();
     void animation_windowMinimized_pausesAndPlaysOn();
     void animation_openedWhileMinimized_playsOnceRestored();
@@ -1492,7 +1493,7 @@ void TestReadingPanel::animation_widthChanged_framesPreparedForTheNewWidth()
     panel->SetWidthPercent(50);
     QVERIFY(CenterAndSettle(*panel, 3));
     QTRY_COMPARE_WITH_TIMEOUT(panel->GetAnimationPage(), 3, kTimeoutMs);
-    QCOMPARE(panel->GetAnimation().GetTarget().size, QSize(32, 24));
+    QTRY_COMPARE(panel->GetAnimation().GetTarget().size, QSize(32, 24));
 }
 
 void TestReadingPanel::animation_enlarged_framesMadeLargerOnlyWhenTheWholePageIsInView()
@@ -1511,6 +1512,27 @@ void TestReadingPanel::animation_enlarged_framesMadeLargerOnlyWhenTheWholePageIs
         const QSize target = panel->GetAnimation().GetTarget().size;
         QCOMPARE(target, height == 150 ? QSize(160, 120) : QSize());
     }
+}
+
+void TestReadingPanel::animation_viewResized_framesMadeAgainOnceItRests()
+{
+    // The window's edge dragged: its frames are made for the new size once
+    // the size rests, as in the preview mode (M12), not at each step, which
+    // drops the frames made (code review: it stalled while dragged).
+    QVERIFY(NavigateToAnimations());
+    const auto panel = MakePanel(QSize(64, 150));
+    QVERIFY(panel);
+    panel->SetWidthPercent(50);  // shrunk: made for its size
+    QVERIFY(ShowAndCenter(*panel, 3));
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetAnimationPage(), 3, kTimeoutMs);
+    const AnimationPlayer& player = panel->GetAnimation();
+    QTRY_COMPARE(player.GetTarget().size, QSize(32, 24));
+    for (const int width : {60, 56}) {  // the same page at the middle
+        panel->resize(width, 150);
+        QCOMPARE(panel->GetAnimationPage(), 3);
+        QCOMPARE(player.GetTarget().size, QSize(32, 24));  // not at once
+    }
+    QTRY_COMPARE(player.GetTarget().size, QSize(28, 21));  // once it rests
 }
 
 void TestReadingPanel::animation_autoplayOff_firstFrameUntilPlayed()

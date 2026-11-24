@@ -55,6 +55,10 @@ constexpr qint64 kGlideViews = 2;
 constexpr int kWidthSteps[] = {20, 30, 40, 50, 60, 70, 80, 90, 100, 125, 150, 200, 300, 400};
 // Scrolling on past an end needs the view to have rested this long.
 constexpr int kRestMs = 300;
+// The animation's page at another size (the window's edge dragged): its
+// frames made again once the size has rested this long, as the preview
+// mode's pages (M12).
+constexpr int kRetargetDelayMs = 100;
 // The end block: this many lines of its font high.
 constexpr qreal kEndLines = 6;
 // The page width's menu, before and after 100% (docs/milestones/
@@ -94,6 +98,13 @@ ReadingPanel::ReadingPanel(ContentNavigator& navigator, const ImageLoader& loade
     connect(&loader_, &ReadingLoader::PageLoaded, this, &ReadingPanel::OnPageLoaded);
     connect(&loader_, &ReadingLoader::BandScaled, this, &ReadingPanel::OnBandScaled);
     player_ = std::make_unique<AnimationPlayer>(loader, scheduler);
+    retarget_delay_.setSingleShot(true);
+    retarget_delay_.setInterval(kRetargetDelayMs);
+    connect(&retarget_delay_, &QTimer::timeout, this, [this] {
+        if (IsAnimated()) {
+            player_->SetTarget(GetFrameTarget(animation_page_));
+        }
+    });
     connect(player_.get(), &AnimationPlayer::FrameChanged, this,
             &ReadingPanel::OnAnimationFrameChanged);
     connect(player_.get(), &AnimationPlayer::StateChanged, this, [this] {
@@ -1396,7 +1407,7 @@ void ReadingPanel::UpdateAnimation()
     const int page = ChooseAnimationPage();
     if (page == animation_page_) {
         if (page >= 0 && !(player_->GetTarget() == GetFrameTarget(page))) {
-            player_->SetTarget(GetFrameTarget(page));  // the page shown at another size
+            retarget_delay_.start();  // shown at another size: once it rests
         }
         return;
     }
@@ -1435,6 +1446,7 @@ void ReadingPanel::CloseAnimation()
     animation_page_ = -1;
     paused_minimized_ = false;
     step_awaited_ = false;
+    retarget_delay_.stop();
     std::optional<KeptFrames> kept = player_->Close();
     if (kept && page < GetPageCount()) {
         cache_->SetFrames(ImageCache::KeyFor(pages_.at(page)), std::move(*kept));
