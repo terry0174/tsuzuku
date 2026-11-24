@@ -1,10 +1,13 @@
+#include <QApplication>
 #include <QCursor>
 #include <QFontMetrics>
 #include <QImage>
 #include <QPointer>
+#include <QScopeGuard>
 #include <QTest>
 #include <QWidget>
 
+#include <algorithm>
 #include <memory>
 
 #include "ui/Appearance.h"
@@ -28,6 +31,7 @@ private slots:
     void show_longText_wrapsWithinTheAnchor();
     void show_textsOfAnyLength_shareOneWidth();
     void paint_shortText_leftEdgeThickerInTheBorderColour();
+    void paint_eachFontSize_thickLeftEdgeAndTheTextClearOfIt();
     void show_timed_goesAwayAfterItsTime();
     void show_untilRemoved_staysUntilRemoved();
     void clearHints_dropsTheTimedOnes();
@@ -200,6 +204,49 @@ void TestToastStack::paint_shortText_leftEdgeThickerInTheBorderColour()
     QVERIFY(near(image.pixelColor(image.width() - 1, middle), colours.tooltip_border));
     for (const int x : {image.width() - 3, image.width() - 4}) {  // thin there
         QVERIFY(near(image.pixelColor(x, middle), colours.tooltip_background));
+    }
+}
+
+void TestToastStack::paint_eachFontSize_thickLeftEdgeAndTheTextClearOfIt()
+{
+    // M16-04 (the owner): the left edge about twice as thick as at first: at
+    // least 8 pixels, two fifths of a line with a larger font. The text keeps
+    // its distance from it, also when it is that thick.
+    const auto restore = qScopeGuard([] { ApplyFontSize(0); });
+    const int system = qRound(QApplication::font().pointSizeF());
+    const auto near = [](QColor colour, QColor expected) {
+        return std::abs(colour.red() - expected.red()) <= 8 &&
+               std::abs(colour.green() - expected.green()) <= 8 &&
+               std::abs(colour.blue() - expected.blue()) <= 8;
+    };
+    const ThemeColors& colours = CurrentTheme();
+    for (const int size : {0, system * 3}) {
+        ApplyFontSize(size);
+        ToastStack stack(anchor_);
+        stack.Show(QStringLiteral("Vol 2"));
+        QWidget* toast = stack.GetToasts().first();
+        const QImage image = toast->grab().toImage();
+        const int edge = std::max(8, QFontMetrics(toast->font()).height() * 2 / 5);
+        const int middle = image.height() / 2;
+        const QString where = QStringLiteral("size %1, edge %2").arg(size).arg(edge);
+        QVERIFY2(near(image.pixelColor(edge - 1, middle), colours.tooltip_border),
+                 qPrintable(where));
+        QVERIFY2(near(image.pixelColor(edge, middle), colours.tooltip_background),
+                 qPrintable(where));
+        // Where the text starts: the first column after the edge with a pixel
+        // far from the background, between the top and bottom edges.
+        int text_left = -1;
+        for (int x = edge; x < image.width() && text_left < 0; ++x) {
+            for (int y = 2; y < image.height() - 2; ++y) {
+                const int lightness = image.pixelColor(x, y).lightness();
+                if (std::abs(lightness - colours.tooltip_background.lightness()) > 60) {
+                    text_left = x;
+                    break;
+                }
+            }
+        }
+        QVERIFY2(text_left >= edge + 8,
+                 qPrintable(QStringLiteral("%1: the text from %2").arg(where).arg(text_left)));
     }
 }
 

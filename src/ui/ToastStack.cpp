@@ -27,9 +27,11 @@ constexpr int kSpacing = 6;  // between two
 constexpr int kPaddingX = 12;
 constexpr int kPaddingY = 8;
 constexpr qreal kRadius = 6;
-// The left edge, thicker than the others (M16), at least this thick: a
-// fifth of a line with a larger font.
-constexpr int kLeftEdgeWidth = 4;
+// The left edge, thicker than the others (M16), at least this thick: two
+// fifths of a line with a larger font (M16-04, the owner: twice as thick as
+// at first). The text this far from it.
+constexpr int kLeftEdgeWidth = 8;
+constexpr int kLeftEdgeGap = 8;
 constexpr int kFadeMs = 200;
 // The width of the text of each, in average characters of the font: about
 // half the room of a window, for a name to be read (the owner's choice: one
@@ -94,10 +96,11 @@ public:
     {
         ensurePolished();  // the font of the style sheet
         const int average = QFontMetrics(font()).averageCharWidth();
-        const int width = std::clamp(max_width, average * kMinTextChars + 2 * kPaddingX,
-                                     average * kTextChars + 2 * kPaddingX);
+        const int padding = TextLeft() + kPaddingX;  // beside the text
+        const int width = std::clamp(max_width, average * kMinTextChars + padding,
+                                     average * kTextChars + padding);
         QTextLayout layout;
-        const qreal height = LayOut(layout, width - 2 * kPaddingX);
+        const qreal height = LayOut(layout, width - padding);
         setFixedSize(width, int(std::ceil(height)) + 2 * kPaddingY);
     }
 
@@ -119,13 +122,12 @@ protected:
         outline.addRoundedRect(QRectF(rect()), kRadius, kRadius);
         painter.save();
         painter.setClipPath(outline);
-        const int edge = std::max(kLeftEdgeWidth, QFontMetrics(font()).height() / 5);
-        painter.fillRect(QRect(0, 0, edge, height()), colors.tooltip_border);
+        painter.fillRect(QRect(0, 0, LeftEdge(), height()), colors.tooltip_border);
         painter.restore();
         QTextLayout layout;
-        LayOut(layout, std::max(1, width() - 2 * kPaddingX));
+        LayOut(layout, std::max(1, width() - TextLeft() - kPaddingX));
         painter.setPen(colors.text);
-        layout.draw(&painter, QPointF(kPaddingX, kPaddingY));
+        layout.draw(&painter, QPointF(TextLeft(), kPaddingY));
     }
 
     void mousePressEvent(QMouseEvent* event) override
@@ -145,6 +147,10 @@ protected:
     }
 
 private:
+    // The thickness of the left edge, and where the text starts after it.
+    int LeftEdge() const { return std::max(kLeftEdgeWidth, QFontMetrics(font()).height() * 2 / 5); }
+    int TextLeft() const { return LeftEdge() + kLeftEdgeGap; }
+
     // The text in lines of width from the top left; their height.
     qreal LayOut(QTextLayout& layout, qreal width) const
     {
