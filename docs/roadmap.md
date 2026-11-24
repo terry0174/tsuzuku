@@ -8,7 +8,7 @@
 
 ## 目前進度
 
-- **進行中**：M16.6 縮圖模式的搜尋（實作中，見 [M16.6-thumbnail-search.md](milestones/M16.6-thumbnail-search.md)）
+- **進行中**：M16.6 縮圖模式的搜尋（驗收中，見 [M16.6-thumbnail-search.md](milestones/M16.6-thumbnail-search.md)）
 - **下一個**：M17 RAR、7z 與加密的 ZIP
 - **最近完成**：M16.5 載入提示與閱讀模式的動畫（2026-11-24，見 [M16.5-loading-and-reading-animation.md](milestones/M16.5-loading-and-reading-animation.md)）；CI 等 12 月額度重置後補跑（`v0.3.0`、`v0.4.0` 與 M16.5）
 
@@ -36,7 +36,7 @@
 | M15 | 四 | 快速鍵與設定介面 | 完成 | 2026-11-24 |
 | M16 | 四 | 模式切換與外觀 | 完成 | 2026-11-24 |
 | M16.5 | 五 | 載入提示與閱讀模式的動畫 | 完成 | 2026-11-24 |
-| M16.6 | 五 | 縮圖模式的搜尋 | 實作中 | |
+| M16.6 | 五 | 縮圖模式的搜尋 | 驗收中 | |
 | M17 | 五 | RAR、7z 與加密的 ZIP | 未開始 | |
 | M18 | 五 | 書籤 | 未開始 | |
 | M19 | 六 | 跨平台測試與品質 | 未開始 | |
