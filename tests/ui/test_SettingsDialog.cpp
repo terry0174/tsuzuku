@@ -3,6 +3,7 @@
 #include <QBoxLayout>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QDialogButtonBox>
 #include <QFile>
 #include <QFont>
 #include <QFormLayout>
@@ -97,6 +98,9 @@ private slots:
     void advancedSliders_lineUpWithTheFontSizeOfTheTheme();
     void slider_aloneOnItsPage_keepsItsWidthWhileDragged();
     void mnemonics_eachTab_eachLetterOnce();
+    void restoreAll_button_besideCloseWithoutALetter();
+    void restoreAll_confirmed_everyTabAndTheShortcutsAtTheirDefaults();
+    void restoreAll_cancelled_nothingChanges();
     void labels_withAMnemonic_giveTheirControlTheFocus();
     void labels_withAMnemonic_haveABuddy();
     void enterKey_inTheProgramBox_appliesItAndPressesNoButton();
@@ -2281,6 +2285,80 @@ void TestSettingsDialog::mnemonics_eachTab_eachLetterOnce()
         }
     }
     QVERIFY2(problems.isEmpty(), qPrintable(problems.join(u'\n')));
+}
+
+void TestSettingsDialog::restoreAll_button_besideCloseWithoutALetter()
+{
+    // docs/milestones/M16.5-loading-and-reading-animation.md, 圖 3: below
+    // the tabs, on the left, away from Close; without a letter (Alt and a
+    // letter switch the tabs and the settings of each page, M15; this one
+    // asks first anyway).
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+    dialog.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&dialog));
+    auto* restore_all = Find<QPushButton>(dialog, "restoreAllDefaults");
+    QCOMPARE(restore_all->text(), QStringLiteral("Restore All"));
+    auto* box = dialog.findChild<QDialogButtonBox*>();
+    QVERIFY(box);
+    QPushButton* close = box->button(QDialogButtonBox::Close);
+    QVERIFY(close);
+    QCOMPARE(restore_all->parentWidget(), close->parentWidget());
+    QVERIFY(restore_all->geometry().right() < close->geometry().left());
+    QVERIFY(!restore_all->isDefault() && !restore_all->autoDefault());
+}
+
+void TestSettingsDialog::restoreAll_confirmed_everyTabAndTheShortcutsAtTheirDefaults()
+{
+    // As each tab's Restore Defaults and the shortcuts' Reset All, at once,
+    // once asked.
+    settings_->SetTheme(ThemePreference::Light);                  // General
+    settings_->SetFontSize(20);                                   // General
+    settings_->SetThumbnailSize(300);                             // Thumbnails
+    settings_->SetPreviewDisplayMode(DisplayMode::OriginalSize);  // Preview
+    settings_->SetPreviewAnimationSpeed(2.0);                     // Animation
+    settings_->SetReadingWidthPercent(70);                        // Reading
+    settings_->SetConfirmMoveToTrash(false);                      // File Operations
+    settings_->SetPreloadPages(7);                                // Advanced
+    QVERIFY(shortcuts_->BindShortcut(KeyContext::ThumbnailMode, KeyAction::SelectAll,
+                                     QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_A)));
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+    int asked = 0;
+    dialog.SetRestoreAllQuestion([&asked] {
+        ++asked;
+        return true;
+    });
+    QSignalSpy changed(&dialog, &SettingsDialog::SettingsChanged);
+    Find<QPushButton>(dialog, "restoreAllDefaults")->click();
+    QCOMPARE(asked, 1);
+    const Settings defaults{QString()};  // never loaded: every value is the default
+    QCOMPARE(settings_->GetTheme(), defaults.GetTheme());
+    QCOMPARE(settings_->GetFontSize(), defaults.GetFontSize());
+    QCOMPARE(settings_->GetThumbnailSize(), defaults.GetThumbnailSize());
+    QCOMPARE(settings_->GetPreviewDisplayMode(), defaults.GetPreviewDisplayMode());
+    QCOMPARE(settings_->GetPreviewAnimationSpeed(), defaults.GetPreviewAnimationSpeed());
+    QCOMPARE(settings_->GetReadingWidthPercent(), defaults.GetReadingWidthPercent());
+    QCOMPARE(settings_->GetConfirmMoveToTrash(), defaults.GetConfirmMoveToTrash());
+    QCOMPARE(settings_->GetPreloadPages(), defaults.GetPreloadPages());
+    QCOMPARE(shortcuts_->GetShortcut(KeyContext::ThumbnailMode, KeyAction::SelectAll),
+             QKeySequence(Qt::CTRL | Qt::Key_A));
+    QVERIFY(changed.count() > 0);
+}
+
+void TestSettingsDialog::restoreAll_cancelled_nothingChanges()
+{
+    settings_->SetTheme(ThemePreference::Light);
+    settings_->SetPreloadPages(7);
+    QVERIFY(shortcuts_->BindShortcut(KeyContext::ThumbnailMode, KeyAction::SelectAll,
+                                     QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_A)));
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+    dialog.SetRestoreAllQuestion([] { return false; });
+    QSignalSpy changed(&dialog, &SettingsDialog::SettingsChanged);
+    Find<QPushButton>(dialog, "restoreAllDefaults")->click();
+    QCOMPARE(settings_->GetTheme(), ThemePreference::Light);
+    QCOMPARE(settings_->GetPreloadPages(), 7);
+    QCOMPARE(shortcuts_->GetShortcut(KeyContext::ThumbnailMode, KeyAction::SelectAll),
+             QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_A));
+    QCOMPARE(changed.count(), 0);
 }
 
 void TestSettingsDialog::labels_withAMnemonic_giveTheirControlTheFocus()

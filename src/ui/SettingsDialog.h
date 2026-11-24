@@ -33,6 +33,14 @@ public:
     SettingsDialog(Settings& settings, const QString& running_language,
                    KeyboardShortcutManager* shortcuts = nullptr, QWidget* parent = nullptr);
 
+    // What Restore All asks before it restores every setting (docs/milestones/
+    // M16.5-loading-and-reading-animation.md, 全部還原): true to go on. A
+    // question box unless set (tests answer it).
+    void SetRestoreAllQuestion(std::function<bool()> ask)
+    {
+        restore_all_question_ = std::move(ask);
+    }
+
 signals:
     // A setting changed; it is in the settings already.
     void SettingsChanged();
@@ -58,6 +66,10 @@ private:
     // SettingsChanged().
     void Changed(const char* key);
     void OnBrowseProgram();
+    // Restore All: once asked, every tab's Restore Defaults and the
+    // shortcuts' Reset All, as if each were pressed.
+    void OnRestoreAll();
+    bool AskRestoreAll();
 
     Settings& settings_;
     KeyboardShortcutManager* shortcuts_;  // null without the shortcuts tab
@@ -70,6 +82,7 @@ private:
     // when the dialog's font changes.
     QList<std::function<void()>> align_values_;
     bool fitted_ = false;  // FitTheTallestPage() done
+    std::function<bool()> restore_all_question_;
 };
 
 }  // namespace tsuzuku

@@ -16,6 +16,7 @@
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMessageBox>
 #include <QPushButton>
 #include <QRect>
 #include <QRegularExpression>
@@ -501,6 +502,7 @@ QPushButton* AddRestoreButton(QWidget* page, const QString& name)
 {
     auto* button = new QPushButton(SettingsDialog::tr("Restore Defa&ults"), page);
     button->setObjectName(name);
+    button->setProperty("restoresItsPage", true);  // what Restore All presses (M16.5)
     auto* row = new QHBoxLayout;
     row->addStretch(1);
     row->addWidget(button);
@@ -738,9 +740,14 @@ SettingsDialog::SettingsDialog(Settings& settings, const QString& running_langua
     }
     tabs_->addTab(CreateAdvancedPage(), tr("A&dvanced"));
 
-    // Changes apply at once: Close only.
+    // Changes apply at once: Close only. Restore All on the left, away from
+    // it (M16.5, 圖 3); without a letter: Alt and the letters are the tabs'
+    // and their settings' (M15), and it asks first anyway.
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, this);
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
+    QPushButton* restore_all = buttons->addButton(tr("Restore All"), QDialogButtonBox::ResetRole);
+    restore_all->setObjectName(QStringLiteral("restoreAllDefaults"));
+    connect(restore_all, &QPushButton::clicked, this, &SettingsDialog::OnRestoreAll);
     auto* layout = new QVBoxLayout(this);
     layout->addWidget(tabs_, 1);
     layout->addWidget(buttons);
@@ -1749,6 +1756,34 @@ void SettingsDialog::Changed(const char* key)
     qCInfo(lcUi).noquote() << "Setting changed:" << key << "="
                            << settings_.GetText(QLatin1String(key));
     emit SettingsChanged();
+}
+
+void SettingsDialog::OnRestoreAll()
+{
+    if (!(restore_all_question_ ? restore_all_question_() : AskRestoreAll())) {
+        return;
+    }
+    // Through each page's own button: their controls apply and log each change.
+    for (QPushButton* button : findChildren<QPushButton*>()) {
+        if (button->property("restoresItsPage").toBool()) {
+            button->click();
+        }
+    }
+    if (auto* reset = findChild<QPushButton*>(QStringLiteral("shortcutResetAll"))) {
+        reset->click();
+    }
+}
+
+bool SettingsDialog::AskRestoreAll()
+{
+    QMessageBox box(QMessageBox::Question, windowTitle(),
+                    tr("Restore every setting to its default? The keyboard shortcuts are "
+                       "restored too."),
+                    QMessageBox::NoButton, this);
+    QPushButton* restore = box.addButton(tr("Restore"), QMessageBox::AcceptRole);
+    box.setDefaultButton(box.addButton(QMessageBox::Cancel));  // not by Enter
+    box.exec();
+    return box.clickedButton() == restore;
 }
 
 void SettingsDialog::OnBrowseProgram()
