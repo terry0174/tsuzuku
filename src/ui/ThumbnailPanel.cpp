@@ -814,6 +814,10 @@ bool ThumbnailPanel::DropSearch()
         FocusItems();
     }
     search_bar_->Close();
+    // The names normalized hold a listing, maybe of a location left (code
+    // review): made again when searched.
+    normalized_of_.clear();
+    normalized_names_.clear();
     if (filter_text_.isEmpty()) {
         return false;
     }
