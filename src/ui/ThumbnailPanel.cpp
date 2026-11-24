@@ -316,7 +316,9 @@ void ThumbnailPanel::RequestThumbnails()
 void ThumbnailPanel::RefreshThumbnails()
 {
     if (service_) {
-        service_->Forget(model_->GetNodes());
+        // Every item of the location, those the search hides too (M16.6 code
+        // review): they are made again once shown.
+        service_->Forget(navigator_.GetItems());
     }
     reported_.clear();
     list_->viewport()->update();

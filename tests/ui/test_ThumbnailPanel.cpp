@@ -125,6 +125,7 @@ private slots:
     void searchBar_nothingFound_staysOverTheMessage();
     void searchBar_narrowView_fitsInIt();
     void setFilterText_fromOutside_showsTheBarWithTheText();
+    void refreshThumbnails_whileSearching_forgetsTheHiddenItemsToo();
 
 private:
     // Gives the panel thumbnails (the earlier tests show system icons only).
@@ -1462,6 +1463,22 @@ void TestThumbnailPanel::setFilterText_fromOutside_showsTheBarWithTheText()
     panel_->SetFilterText(QStringLiteral("卷"));
     QVERIFY(panel_->IsSearchOpen());
     QCOMPARE(SearchField()->text(), QStringLiteral("卷"));
+}
+
+void TestThumbnailPanel::refreshThumbnails_whileSearching_forgetsTheHiddenItemsToo()
+{
+    // F5 while searching: those the search hides are made again too, once
+    // shown (M16.6 code review).
+    UseThumbnails();
+    QSignalSpy first_screen(panel_.get(), &ThumbnailPanel::FirstScreenShown);
+    NavigateAndWait(pictures_);
+    QVERIFY(first_screen.wait());
+    const VfsNode hidden = *Model()->GetNode(1);  // 02.png
+    QVERIFY(service_->Find(hidden, panel_->GetThumbnailBox()) != nullptr);
+    panel_->SetFilterText(QStringLiteral("01"));
+    QCOMPARE(Model()->rowCount(), 1);
+    panel_->RefreshThumbnails();
+    QVERIFY(service_->Find(hidden, panel_->GetThumbnailBox()) == nullptr);
 }
 
 }  // namespace tsuzuku
