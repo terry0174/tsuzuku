@@ -1954,7 +1954,9 @@ void TestMainWindow::loadingIndicator_previewMode_atTheBottomLeftOverTheSliderTh
     QCOMPARE(indicator.parentWidget(), views->parentWidget());
     QCOMPARE(indicator.geometry().left(), views->geometry().left() + 12);
     QCOMPARE(indicator.geometry().bottom(), views->geometry().bottom() - 12);
-    QVERIFY(indicator.geometry().bottom() < Slider(window)->mapTo(&window, QPoint()).y());
+    // Above the slider, both in the window's coordinates (code review).
+    QVERIFY(indicator.mapTo(&window, QPoint(0, indicator.height())).y() <=
+            Slider(window)->mapTo(&window, QPoint()).y());
     QTest::keyClick(Preview(window), Qt::Key_G, Qt::ControlModifier);
     QVERIFY(SliderThumbnails(window)->isVisible());
     const QObjectList& siblings = indicator.parentWidget()->children();

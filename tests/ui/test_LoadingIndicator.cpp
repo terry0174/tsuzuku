@@ -108,6 +108,8 @@ void TestLoadingIndicator::setWaiting_sameWaitAgain_staysOneWait()
     LoadingIndicator* indicator = Indicator();
     QVERIFY(indicator);
     indicator->SetWaiting(LoadingIndicator::Wait::Page, true);
+    // Some time gone first: a delay started again would have more left.
+    QTRY_VERIFY(indicator->GetDelayTimer().remainingTime() < LoadingIndicator::kDelayMs - 50);
     const int remaining = indicator->GetDelayTimer().remainingTime();
     indicator->SetWaiting(LoadingIndicator::Wait::Page, true);
     QVERIFY(indicator->GetDelayTimer().remainingTime() <= remaining);

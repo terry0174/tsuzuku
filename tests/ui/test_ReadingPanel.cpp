@@ -1430,11 +1430,19 @@ void TestReadingPanel::animation_middlePage_playsAlone()
 void TestReadingPanel::animation_middlePageStill_theNearestInViewPlays()
 {
     // A still at the middle: the animation in view nearest to it plays.
+    // From one playing out of view, so that it is not kept (code review: it
+    // was the one at the middle before).
     QVERIFY(NavigateToAnimations());
     const auto panel = MakePanel(QSize(64, 150));
     QVERIFY(panel);
-    QVERIFY(ShowAndCenter(*panel, 2, 4));  // 003.png, nearer 004.gif than 002.gif
+    QVERIFY(ShowAndCenter(*panel, 5));  // 006.gif
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetAnimationPage(), 5, kTimeoutMs);
+    QVERIFY(CenterAndSettle(*panel, 2, 4));  // 003.png, nearer 004.gif than 002.gif
     QTRY_COMPARE_WITH_TIMEOUT(panel->GetAnimationPage(), 3, kTimeoutMs);
+    QVERIFY(CenterAndSettle(*panel, 5));
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetAnimationPage(), 5, kTimeoutMs);
+    QVERIFY(CenterAndSettle(*panel, 2, -4));  // nearer 002.gif
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetAnimationPage(), 1, kTimeoutMs);
 }
 
 void TestReadingPanel::animation_playingStillInView_keepsPlayingTillAnotherIsAtTheMiddle()
