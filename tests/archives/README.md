@@ -65,6 +65,7 @@ libarchive 3.8.9 的測試資料（[`libarchive/test/`](https://github.com/libar
 | `not-solid.7z` | `7z a -t7z -ms=off` | 不是 solid |
 | `encrypted-data.7z` | `7z a -t7z -ptest` | 只加密內容（密碼 test） |
 | `encrypted-names.7z` | `7z a -t7z -ptest -mhe=on` | 連檔名也加密 |
+| `several-blocks.7z` | `7z a -t7z -ms=2f` | solid，兩個區塊（`01.txt`～`04.txt`，每個區塊兩個檔案）：第一個與最後一個檔案在不同的區塊（M17 的 /code-review 發現） |
 
 ## 字典大小的上限（M17）
 

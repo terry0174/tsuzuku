@@ -572,6 +572,9 @@ void TestLibarchiveReader::read_7z_foundOutWhetherSolid_data()
     QTest::addColumn<bool>("solid");
     QTest::newRow("7-Zip's default") << QStringLiteral("solid.7z") << true;
     QTest::newRow("not solid") << QStringLiteral("not-solid.7z") << false;
+    // Solid in blocks (7-Zip's -mx1, or a block size; M17's review): the
+    // first file and the last are in different blocks.
+    QTest::newRow("several blocks") << QStringLiteral("several-blocks.7z") << true;
 }
 
 void TestLibarchiveReader::read_7z_foundOutWhetherSolid()

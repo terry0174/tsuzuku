@@ -31,8 +31,9 @@ namespace tsuzuku {
 // kept there too: an archive opened again is not listed again.
 //
 // Whether a 7z is solid is found out when an entry other than the first is
-// read: from where libarchive seeks for the data of its first file and of its
-// last (in one block: solid), stopped before anything is decompressed. A 7z
+// read: from where libarchive seeks for the data of its first two files and
+// of its last two (two in one block: solid; a solid 7z can have several
+// blocks), stopped before anything is decompressed. A 7z
 // that is not solid, once a pass read data, decodes its blocks on in order:
 // going further than the next entry starts a pass again, which goes straight
 // to it.

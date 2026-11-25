@@ -676,24 +676,29 @@ void LibarchiveReader::ProbeSolid()
     if (source_->IsInMemory()) {
         return;  // taken as solid
     }
-    // The first file and the last: their data in one block, or not.
-    int first = -1;
-    int last = -1;
+    // Solid when a block holds two files: the first two files or the last
+    // two in one block. Not the first and the last: a solid 7z can have
+    // several blocks (7-Zip's -mx1, a block size, files added; M17's review).
+    QList<int> files;
     for (qsizetype index = 0; index < entries_.size(); ++index) {
         const ArchiveEntry& item = entries_.at(index);
         if (!item.folder && !item.encrypted && item.size > 0) {
-            first = first < 0 ? positions_.at(index) : first;
-            last = positions_.at(index);
+            files.append(positions_.at(index));
         }
     }
-    if (first < 0 || first == last) {
+    if (files.size() < 2) {
         return;  // one file: solid or not, the same
     }
-    const std::optional<qint64> at_first = DataOffsetOf(first);
-    const std::optional<qint64> at_last = DataOffsetOf(last);
-    // Not found out (no seek seen): taken as solid, which is never slow
-    // going back.
-    solid_ = !(at_first && at_last && *at_first != *at_last);
+    // Not found out (no seek seen): taken as one block, as solid, which is
+    // never slow going back.
+    const auto one_block = [this](int a, int b) {
+        const std::optional<qint64> at_a = DataOffsetOf(a);
+        const std::optional<qint64> at_b = DataOffsetOf(b);
+        return !(at_a && at_b && *at_a != *at_b);
+    };
+    const qsizetype count = files.size();
+    solid_ = one_block(files.at(0), files.at(1)) ||
+             (count > 2 && one_block(files.at(count - 2), files.at(count - 1)));
     qCDebug(lcArchive).noquote() << QStringLiteral("%1 is %2solid")
                                         .arg(QDir::toNativeSeparators(path_),
                                              solid_ ? QString() : QStringLiteral("not "));
