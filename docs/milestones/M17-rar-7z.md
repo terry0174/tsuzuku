@@ -303,25 +303,25 @@ RAR 的限制（libarchive）：不壓縮（stored）的項目不檢查 CRC，�
 - 工作項目 5 完成（實作時的決定 13），全部 86 個測試通過，沒有警告。反證：預覽模式不把檔案交給播放器時，動畫的檔案讀了兩次，新的測試失敗
 - 下一步：工作項目 6（Release 量測大型壓縮檔）
 - 工作項目 6：Release 量測（實作時的決定 14）。發現並修正兩個問題：非 solid 的 7z 跳頁時解壓縮途中的項目，以及雙頁讀頁面尺寸時與正在看的頁互相從頭解壓縮。新增測試：`test_LibarchiveReader` 的 solid 的判斷、非 solid 的 7z 往前跳、兩個 pass；`test_ArchiveDataCache` 的讀開頭不改變目前的位置。全部 86 個測試通過，沒有警告
-- commit 標題的類別：工作項目 5 的 commit（`9a32fcc`）用了 CLAUDE.md 沒有的 perf，應為 feat；已 push，改寫要負責人同意，已詢問
+- commit 標題的類別：工作項目 5 的 commit（`9a32fcc`，改寫後是 `8a6ebcc`）用了 CLAUDE.md 沒有的 perf，應為 feat；已 push，改寫要負責人同意，已詢問
 - 下一步：工作項目 7（測試資料、文件與截圖）
 - 工作項目 7：
   - `make-test-folders.ps1` 加上 `archives-m17` 與 `archive-pages.7z`（實作時的決定 15）。腳本寫出的 RAR 4、RAR5 以 7-Zip 檢查，CRC 都正確
   - 在 Git Bash 執行腳本時，`tar.exe` 找到 Git 的 GNU tar，把 `C:` 當成遠端主機，TAR 沒有寫出，腳本卻照樣成功結束：改為以路徑指定 Windows 的 tar.exe，7-Zip、tar.exe 都檢查結束代碼
-  - 截圖檢查時發現並修正（`cadc07f`，實作時的決定 11）：RAR 4 以前的 solid 壓縮檔的封面提示是 M9 的「尚未支援」；加密的 7z 的錯誤畫面最後一行只有「7z」。新增 `test_ErrorText` 的兩個測試，修改前失敗
+  - 截圖檢查時發現並修正（`bd22611`，實作時的決定 11）：RAR 4 以前的 solid 壓縮檔的封面提示是 M9 的「尚未支援」；加密的 7z 的錯誤畫面最後一行只有「7z」。新增 `test_ErrorText` 的兩個測試，修改前失敗
   - 發現 libarchive 不檢查不壓縮的 RAR 項目的 CRC（實作時的決定 15）：損毀的測試資料改為標頭的 CRC 錯誤與截斷；libarchive 的只加密內容的 RAR 只有文字檔，改為腳本寫出標示為加密的 RAR 4
   - project_plan v2.78：依實作更新支援格式、libarchive 的限制、4、4.1～4.4、圖片快取與預覽模式的動畫（M12-R5）、目錄樹
   - 驗收清單依實作重寫（18 項），以截圖程式（不放進 repo）確認：縮圖與提示、右鍵選單與「檔名的編碼」子選單（RAR 4 的 Shift-JIS、GBK 的 ZIP、灰色的 RAR5 與 7z）、無法開啟的訊息、加密頁的錯誤畫面、7z 中的動畫播放；Release 量測 `archive-pages.7z`（實作時的決定 15）
   - 勾選工作項目 7。下一步：/code-review，之後全部的測試、格式檢查、clang-check、本機 ci-windows，寫驗收說明後交付
 - /code-review（整個節點，`6210c28..m17-rar-7z`）：15 項（重要 13、小問題 2），另有 9 項因數量上限沒有列出的小問題，都確認是實際的問題。已修正，各自先寫能重現的測試（修改前失敗）：
-  1. 讀取項目時以非 const 的 `operator[]` 複製與索引快取共用的清單，讀到的參照可能指向另一個執行緒釋放的記憶體（`1ed5629`）
-  2. errno 留著 `ENOMEM` 時，libarchive 轉換名稱失敗就結束整個程式（`de18c3a`）
-  3. Latin-1 範圍的 Unicode 名稱（pax 的 TAR、RAR 4 的 Unicode 名稱）在 Windows 被當成位元組，解碼成亂碼（`9668da3`，測試資料 `rar4-unicode-latin1.rar`）
-  4. 名稱一律正規化為 NFC：macOS 的 libarchive 把轉換的名稱分解成 NFD，macOS 的 CI 會失敗（`833f701`）
-  5. 只加密內容的 RAR 損毀時被說成加密的檔名（`0d280ea`）
-  6. 有幾個 solid 區塊的 7z 被當成不是 solid（`2b5e0ab`，測試資料 `several-blocks.7z`）
-  7. 再開啟的讀取器讀頁面的開頭時，擠掉快取中正在看的頁附近的內容（`9509d9f`）
-  8. 列出 solid 的 RAR 5、壓縮過的 TAR 時解出的內容擠掉正在讀的壓縮檔的頁；列出失敗時移除已放進去的內容（`a343d0a`）
+  1. 讀取項目時以非 const 的 `operator[]` 複製與索引快取共用的清單，讀到的參照可能指向另一個執行緒釋放的記憶體（`1a41ca2`）
+  2. errno 留著 `ENOMEM` 時，libarchive 轉換名稱失敗就結束整個程式（`a10068b`）
+  3. Latin-1 範圍的 Unicode 名稱（pax 的 TAR、RAR 4 的 Unicode 名稱）在 Windows 被當成位元組，解碼成亂碼（`277cc05`，測試資料 `rar4-unicode-latin1.rar`）
+  4. 名稱一律正規化為 NFC：macOS 的 libarchive 把轉換的名稱分解成 NFD，macOS 的 CI 會失敗（`aeeeb3c`）
+  5. 只加密內容的 RAR 損毀時被說成加密的檔名（`ff120c6`）
+  6. 有幾個 solid 區塊的 7z 被當成不是 solid（`b1aa255`，測試資料 `several-blocks.7z`）
+  7. 再開啟的讀取器讀頁面的開頭時，擠掉快取中正在看的頁附近的內容（`23e2353`）
+  8. 列出 solid 的 RAR 5、壓縮過的 TAR 時解出的內容擠掉正在讀的壓縮檔的頁；列出失敗時移除已放進去的內容（`27b942b`）
 - 暫停（2026-11-25，負責人要切換 AI 的帳號）。下一步，還沒處理的審查項目（依嚴重程度）：
   - `ArchiveBackend::CloseIdle()` 閒置 10 秒就關閉正在讀的 solid 壓縮檔：一頁看超過 10 秒時，下一次翻頁的預載要從頭解壓縮（`archive-pages.7z` 在第 500 頁約 9 秒）。建議正在讀的 solid 壓縮檔不因閒置關閉；這與記憶體（M17-R1）有關，交付時說明
   - 雙頁讀頁面的開頭之後，`ImageLoader` 因開頭不夠判斷尺寸而改讀整頁時，重新開始另一個 pass，回到 M17 工作項目 6 修正前的互相從頭解壓縮：讀取器記住讀開頭時解出的整個項目，緊接著讀同一個項目時直接使用
@@ -333,7 +333,8 @@ RAR 的限制（libarchive）：不壓縮（stored）的項目不檢查 CRC，�
   - 沒有列出的小問題：錯誤清單中無法列出的位置那一列仍顯示 `RAR`、`RAR 4 solid` 的細節；RAR 4 的名稱無法解碼時，提示顯示整個路徑的位元組；名稱像 `x.cbz` 的資料夾中也出現「檔名的編碼」；solid 壓縮檔讀開頭時，項目的 CRC 錯誤讓開頭也讀不到；截斷的 solid RAR 5、壓縮過的 TAR 無法開啟（實際試過：截斷三分之一的 solid RAR 5 照樣列出前面的項目，要再確認哪種截斷會失敗）；測試名稱 `clear_dropsEverything`、`readHead_givesTheStart`、`sniffRarHeader_headers` 不是三段；`RefreshThumbnails()` 沒有測試；commit `7d9c1eb` 改了行為，測試在另一個 commit（`5edf2b5`，已 push，交付時說明）
   - 之後：project_plan v2.79（4.2 的 solid 判斷、名稱的取得與正規化、快取的位置與列出時的內容等審查的修改）、全部的測試、format-check、clang-check、本機 ci-windows、驗收說明後交付
   - 仍等負責人回答：commit `9a32fcc` 的類別寫成 perf（應為 feat），已 push，要不要改寫
-- 本機的狀態：全部 86 個測試在 `cadc07f` 時通過，沒有警告；之後的修正只跑了相關的測試（`test_LibarchiveReader` 53、`test_ArchiveDataCache` 20、`test_ArchiveBackend` 32、`test_ArchiveFactory` 42，都通過），全部的測試在繼續時重跑
+- 本機的狀態：全部 86 個測試在 `bd22611` 時通過，沒有警告；之後的修正只跑了相關的測試（`test_LibarchiveReader` 53、`test_ArchiveDataCache` 20、`test_ArchiveBackend` 32、`test_ArchiveFactory` 42，都通過），全部的測試在繼續時重跑
+- 繼續（2026-11-25，換了 AI 的帳號）。負責人：改寫歷史來更正 commit 的類別。`9a32fcc` 改為 `feat(image)`，成為 `8a6ebcc`，只改訊息、內容相同；之後的 16 個 commit 依序重新接上（內容與改寫前逐位元組相同），都換了雜湊值，本文件引用的已改為新的，節點分支 force push
 
 ## 驗收紀錄
 
