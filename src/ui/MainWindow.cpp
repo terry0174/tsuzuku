@@ -985,7 +985,8 @@ void MainWindow::CreateActions()
     add_bookmark_ = make(KeyAction::AddBookmark, tr("&Bookmark This Location…"));
     // The bookmarks bar (docs/milestones/M18-bookmarks.md, 圖 2), as in a
     // browser; with the top bars when they are hidden.
-    show_bookmarks_bar_ = make(KeyAction::ToggleBookmarksBar, tr("Show &Bookmarks Bar"));
+    // K: B is bookmarking it in the Bookmarks menu, which has it too.
+    show_bookmarks_bar_ = make(KeyAction::ToggleBookmarksBar, tr("Show Boo&kmarks Bar"));
     show_bookmarks_bar_->setCheckable(true);
     show_bookmarks_bar_->setChecked(settings_.GetShowBookmarksBar());
     connect(show_bookmarks_bar_, &QAction::toggled, this, [this](bool show) {
@@ -1309,6 +1310,13 @@ void MainWindow::CreateMenus()
     history_menu_->setObjectName(QStringLiteral("menuHistory"));
     history_menu_->setToolTipsVisible(true);  // the whole path of an entry
     connect(history_menu_, &QMenu::aboutToShow, this, &MainWindow::UpdateHistoryMenu);
+
+    // docs/milestones/M18-bookmarks.md, 圖 3: filled when opened, so that it
+    // follows the bookmarks.
+    bookmarks_menu_ = menuBar()->addMenu(tr("&Bookmarks"));
+    bookmarks_menu_->setObjectName(QStringLiteral("menuBookmarks"));
+    bookmarks_menu_->setToolTipsVisible(true);  // where a bookmark leads
+    connect(bookmarks_menu_, &QMenu::aboutToShow, this, &MainWindow::UpdateBookmarksMenu);
 
     QMenu* help_menu = menuBar()->addMenu(tr("&Help"));
     help_menu->setObjectName(QStringLiteral("menuHelp"));
@@ -2751,6 +2759,18 @@ void MainWindow::UpdateHistoryMenu()
         history_menu_->addAction(tr("&Clear Reading History"), &history_, &ReadingHistory::Clear);
     clear->setObjectName(QStringLiteral("actionClearHistory"));
     clear->setEnabled(!entries.isEmpty());
+}
+
+void MainWindow::UpdateBookmarksMenu()
+{
+    bookmarks_menu_->clear();
+    bookmarks_menu_->addAction(add_bookmark_);
+    bookmarks_menu_->addAction(show_bookmarks_bar_);
+    const QList<BookmarkStore::Item>& items = bookmarks_.GetBar().children;
+    if (!items.isEmpty()) {
+        bookmarks_menu_->addSeparator();
+        bookmark_bar_->FillMenu(bookmarks_menu_, items);  // opened as from the bar
+    }
 }
 
 void MainWindow::OpenHistoryEntry(const ReadingHistory::Entry& entry)

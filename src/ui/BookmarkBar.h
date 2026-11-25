@@ -37,6 +37,11 @@ public:
     // the image icon.
     QIcon IconOf(const BookmarkStore::Item& item) const;
 
+    // The items into menu: bookmarks to open (OpenRequested()), folders as
+    // submenus (filled now: an empty submenu would not open); "(Empty)"
+    // for none. A folder's menu, », and the Bookmarks menu of the window.
+    void FillMenu(QMenu* menu, const QList<BookmarkStore::Item>& items);
+
 signals:
     // Bookmark id was chosen: on the bar, in a folder's menu or in ».
     void OpenRequested(BookmarkStore::Id id);
@@ -51,9 +56,6 @@ private:
     // Which buttons fit; the others go in ».
     void LayOut();
     QToolButton* MakeButton(const BookmarkStore::Item& item);
-    // The items into menu: bookmarks to open, folders as submenus (filled
-    // now: an empty submenu would not open).
-    void FillMenu(QMenu* menu, const QList<BookmarkStore::Item>& items);
 
     BookmarkStore& store_;
     QList<QToolButton*> buttons_;      // an item of the bar each, in order

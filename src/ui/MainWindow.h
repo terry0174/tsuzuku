@@ -285,6 +285,9 @@ private:
     // 圖 4), made again each time it opens: the entries, newest first, with
     // the page read to, and the item that clears them.
     void UpdateHistoryMenu();
+    // The Bookmarks menu (docs/milestones/M18-bookmarks.md, 圖 3): its
+    // actions, then every bookmark, its folders as submenus.
+    void UpdateBookmarksMenu();
     // An entry of the menu: its location, and once listed its page in the
     // mode it was read in (ShowHistoryPage()).
     void OpenHistoryEntry(const ReadingHistory::Entry& entry);
@@ -625,6 +628,7 @@ private:
     QAction* show_filenames_ = nullptr;
     QAction* debug_overlay_ = nullptr;  // F12, shown in the preview mode
     QMenu* history_menu_ = nullptr;
+    QMenu* bookmarks_menu_ = nullptr;
     QAction* image_info_action_ = nullptr;   // Ctrl+I
     QAction* error_list_action_ = nullptr;   // Ctrl+E
     ImageInfoDialog* image_info_ = nullptr;  // made the first time

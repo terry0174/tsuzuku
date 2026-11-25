@@ -27,6 +27,7 @@
 #include <QMenuBar>
 #include <QMimeData>
 #include <QPointer>
+#include <QSet>
 #include <QSignalSpy>
 #include <QSlider>
 #include <QSpinBox>
@@ -334,6 +335,10 @@ private slots:
     void bookmarksBar_bookmarkOfAPage_opensThePageInItsMode();
     void bookmarksBar_topBarsAutoHidden_hiddenAndShownWithThem();
     void destroy_withBookmarks_theBarGoesBeforeTheBookmarks();
+    void bookmarksMenu_opened_hasItsActionsThenTheBookmarks();
+    void bookmarksMenu_noBookmarks_hasItsActionsOnly();
+    void bookmarksMenu_bookmark_opensIt();
+    void bookmarksMenu_letters_eachOnce();
     void openPaths_several_opensFirst();
     void openActions_default_haveShortcuts();
     void drop_localFiles_opensFirst();
@@ -424,6 +429,23 @@ private:
             return {QStringLiteral("(no menu)")};
         }
         emit menu->aboutToShow();
+        QStringList texts;
+        for (const QAction* action : menu->actions()) {
+            texts << (action->isSeparator() ? QStringLiteral("-") : action->text());
+        }
+        return texts;
+    }
+    // The items of the Bookmarks menu (M18), as it fills them when opened.
+    static QMenu* OpenBookmarksMenu(MainWindow& window)
+    {
+        auto* menu = window.findChild<QMenu*>(QStringLiteral("menuBookmarks"));
+        if (menu != nullptr) {
+            emit menu->aboutToShow();
+        }
+        return menu;
+    }
+    static QStringList TextsOf(const QMenu* menu)
+    {
         QStringList texts;
         for (const QAction* action : menu->actions()) {
             texts << (action->isSeparator() ? QStringLiteral("-") : action->text());
@@ -5208,6 +5230,82 @@ void TestMainWindow::destroy_withBookmarks_theBarGoesBeforeTheBookmarks()
                 [&order] { order << QStringLiteral("bar"); });
     }
     QCOMPARE(order, (QStringList{QStringLiteral("bar"), QStringLiteral("bookmarks")}));
+}
+
+void TestMainWindow::bookmarksMenu_opened_hasItsActionsThenTheBookmarks()
+{
+    // docs/milestones/M18-bookmarks.md, 圖 3: bookmarking, the bar, then
+    // every bookmark, folders as submenus; with the bar hidden too.
+    settings_->SetShowBookmarksBar(false);
+    MainWindow window(*settings_, paths_);
+    BookmarkStore& bookmarks = window.GetBookmarks();
+    bookmarks.AddBookmark(QStringLiteral("作品A"),
+                          VfsPath{Data(QStringLiteral("作品A")), QString()}, std::nullopt,
+                          BookmarkStore::kBar);
+    const BookmarkStore::Id folder =
+        bookmarks.AddFolder(QStringLiteral("連載中"), BookmarkStore::kBar);
+    bookmarks.AddBookmark(QStringLiteral("第2卷"),
+                          VfsPath{Data(QStringLiteral("作品A/第2卷.zip")), QString()}, std::nullopt,
+                          folder);
+    const QMenu* menu = OpenBookmarksMenu(window);
+    QVERIFY(menu != nullptr);
+    QCOMPARE(menu->title(), QStringLiteral("&Bookmarks"));
+    QCOMPARE(TextsOf(menu), (QStringList{QStringLiteral("&Bookmark This Location…"),
+                                         QStringLiteral("Show Boo&kmarks Bar"), QStringLiteral("-"),
+                                         QStringLiteral("作品A"), QStringLiteral("連載中")}));
+    const QMenu* submenu = menu->actions().last()->menu();
+    QVERIFY(submenu != nullptr);
+    QCOMPARE(TextsOf(submenu), QStringList{QStringLiteral("第2卷")});
+    // After the reading history, before the help.
+    const QList<QAction*> bar = window.menuBar()->actions();
+    const qsizetype at = bar.indexOf(menu->menuAction());
+    QVERIFY(at > 0 && at + 1 < bar.size());
+    QCOMPARE(bar.at(at - 1)->menu()->objectName(), QStringLiteral("menuHistory"));
+    QCOMPARE(bar.at(at + 1)->menu()->objectName(), QStringLiteral("menuHelp"));
+}
+
+void TestMainWindow::bookmarksMenu_noBookmarks_hasItsActionsOnly()
+{
+    MainWindow window(*settings_, paths_);
+    QCOMPARE(TextsOf(OpenBookmarksMenu(window)),
+             (QStringList{QStringLiteral("&Bookmark This Location…"),
+                          QStringLiteral("Show Boo&kmarks Bar")}));
+}
+
+void TestMainWindow::bookmarksMenu_bookmark_opensIt()
+{
+    MainWindow window(*settings_, paths_);
+    window.show();
+    window.GetBookmarks().AddBookmark(QStringLiteral("作品A"),
+                                      VfsPath{Data(QStringLiteral("作品A")), QString()},
+                                      std::nullopt, BookmarkStore::kBar);
+    QMenu* menu = OpenBookmarksMenu(window);
+    QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
+    menu->actions().last()->trigger();
+    QVERIFY(ready.wait());
+    QCOMPARE(window.GetNavigator().GetLocation(),
+             (VfsPath{Data(QStringLiteral("作品A")), QString()}));
+}
+
+void TestMainWindow::bookmarksMenu_letters_eachOnce()
+{
+    // Its own items, and the menu among the others of the menu bar.
+    MainWindow window(*settings_, paths_);
+    const QMenu* menu = OpenBookmarksMenu(window);
+    QSet<QChar> letters;
+    for (const QAction* action : menu->actions()) {
+        if (!action->isSeparator()) {
+            const QChar letter = MnemonicOf(action->text());
+            QVERIFY2(!letter.isNull() && !letters.contains(letter), qPrintable(action->text()));
+            letters.insert(letter);
+        }
+    }
+    QSet<QChar> titles;
+    for (const QAction* action : window.menuBar()->actions()) {
+        const QChar letter = MnemonicOf(action->text());
+        QVERIFY2(!titles.contains(letter), qPrintable(action->text()));
+        titles.insert(letter);
+    }
 }
 
 void TestMainWindow::openPaths_several_opensFirst()

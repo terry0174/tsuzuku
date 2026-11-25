@@ -225,7 +225,7 @@
 - [x] 1. **書籤的資料**：`BookmarkStore`（樹狀結構、新增、編輯、移動、刪除、依位置找書籤）、`bookmarks.json` 的讀寫（要加的測試：新的 `test_BookmarkStore`）
 - [x] 2. **星號與「已加入書籤」**：路徑欄的星號、Ctrl+D、小視窗（要加的測試：`test_MainWindow`、新的小視窗的測試）
 - [x] 3. **書籤列**：顯示、開啟書籤、資料夾的下拉選單、放不下時的 »、顯示或隱藏（設定、Ctrl+Shift+B）、與上方的控制列一起自動隱藏（要加的測試：新的書籤列的測試、`test_MainWindow`）
-- [ ] 4. **「書籤」選單**（要加的測試：`test_MainWindow`）
+- [x] 4. **「書籤」選單**（要加的測試：`test_MainWindow`）
 - [ ] 5. **整理書籤**：書籤列的右鍵選單與拖曳、書籤管理員（依待確認問題 4）
 - [ ] 6. **縮圖的右鍵選單的「加入書籤」**（依待確認問題 6）
 - [ ] 7. **文件、翻譯與截圖**：project_plan（功能需求 7、實作 6.2、設定、快速鍵）、翻譯；截圖確認各畫面；驗收清單
@@ -269,6 +269,10 @@
     - 沒有書籤時的提示不寫快速鍵（使用者可以改）：「按路徑欄右端的 ☆，把目前的位置加入書籤」
     - 開啟：資料夾、壓縮檔同在路徑欄輸入路徑、開啟資料夾（`OpenLocation()`）；頁面同閱讀歷史（`OpenHistoryEntry()`）
     - 系統的圖示要在給它的 `QFileIconProvider` 還在時使用：書籤列保留一個提供者（同縮圖模式），刪除時按鈕先刪除。主視窗關閉時先刪除書籤列，再刪除書籤：書籤列被刪除時可能收到樣式改變而重新列出書籤，順序反過來時程式結束時當掉（截圖的小程式發現；`destroy_withBookmarks_theBarGoesBeforeTheBookmarks`）
+4. **「書籤」選單**（工作項目 4）：
+    - 打開時才列出（同閱讀歷史選單），跟著書籤的改變；列出的方式與開啟同書籤列的下拉選單（共用同一段程式）
+    - 快速鍵的字母：選單是 B（書籤(&B)），「將這個位置加入書籤」是 B，「顯示書籤列」改為 K（顯示書籤列(&K)）：兩個都在這個選單中，「檢視」選單也沒有用到 K
+    - 「書籤管理員」在工作項目 5 加在「將這個位置加入書籤」之後
 
 ## 驗收說明
 
@@ -288,7 +292,8 @@
 - 負責人：待確認問題 1–6 照建議，畫面定案。project_plan 更新為 v2.84（功能需求 7 的書籤、實作 6.2、設定、快速鍵、5.2），roadmap 的 M18 改為實作中
 - 工作項目 1（`9b32582`）：`BookmarkStore` 與 `test_BookmarkStore`（22 個測試）；全部 88 個測試通過
 - 工作項目 2（`efea93f`）：星號、Ctrl+D、「已加入書籤」的小視窗；圖示可以用主題的強調色（`accentColor`）。截圖確認深色與淺色的星號與小視窗。全部 89 個測試通過
-- 工作項目 3：書籤列（`BookmarkBar`）、設定 `ui.show_bookmarks_bar`、Ctrl+Shift+B、開啟書籤。截圖確認深色與淺色、放不下時的 »、資料夾的選單、沒有書籤時的提示。截圖的小程式結束時當掉，查出兩個原因並修正（實作時的決定 3 的最後一點）。全部測試時 `readingMode_controlBars_floatOverThePagesWithoutMovingThem` 失敗，單獨執行通過：以二分法找出是新的 `bookmarksBar_topBarsAutoHidden_hiddenAndShownWithThem` 把游標留在上緣，之後的測試移到同一個位置，Qt 不當作移動。新的測試結束前把游標移回中間（同既有的浮出測試）
+- 工作項目 3（`d756220`）：書籤列（`BookmarkBar`）、設定 `ui.show_bookmarks_bar`、Ctrl+Shift+B、開啟書籤。截圖確認深色與淺色、放不下時的 »、資料夾的選單、沒有書籤時的提示。截圖的小程式結束時當掉，查出兩個原因並修正（實作時的決定 3 的最後一點）。全部測試時 `readingMode_controlBars_floatOverThePagesWithoutMovingThem` 失敗，單獨執行通過：以二分法找出是新的 `bookmarksBar_topBarsAutoHidden_hiddenAndShownWithThem` 把游標留在上緣，之後的測試移到同一個位置，Qt 不當作移動。新的測試結束前把游標移回中間（同既有的浮出測試）
+- 工作項目 4：選單列的「書籤」選單（在「閱讀歷史」與「說明」之間），列出的方式同書籤列的下拉選單。全部 90 個測試通過
 - 改了的既有測試（工作項目 3）：`test_MainWindow` 的 `menus_thumbnailMode_showItsItemsOnly`、`menus_previewMode_showItsItemsOnly`、`readingMode_menus_showItsItemsOnly`（「檢視」選單多了「顯示書籤列」）
 - 改了的既有測試（交付時列出）：`test_KeyboardShortcutManager` 的 `defaults_noSettings_followProjectPlan`（全域快速鍵 25 個變為 26 個，加上 Ctrl+D 的檢查）、`saveToSettings_loadedAgain_givesTheSameShortcuts`（原本以 Ctrl+D 當作沒有使用的鍵，改為 Ctrl+J）；`test_SettingsDialog` 的 `shortcuts_global_inTheOrderOfTheMenus`（加上「將這個位置加入書籤」；工作項目 3 再加上「顯示書籤列」）；`test_KeyboardShortcutManager` 的 `defaults_noSettings_followProjectPlan` 在工作項目 3 再變為 27 個（Ctrl+Shift+B）
 
