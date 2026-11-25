@@ -24,6 +24,7 @@
 - 不包含：
   - 有密碼的 ZIP（輸入密碼）：負責人決定不支援（2026-11-25，原本是 project_plan 5.1-1）
   - 分割的 RAR（`.part1.rar`）、自解壓縮檔（`.exe`）
+  - RAR 4 以前的 solid 壓縮檔：libarchive 不能讀，說明不支援（待確認問題 8）
   - 寫入壓縮檔（新增、刪除壓縮檔中的檔案）
 
 ## 設計重點
@@ -40,7 +41,7 @@
 ### 定案（待確認問題 1–4）
 
 **格式**（libarchive）：
-- RAR 1.5～4、RAR5；7z 的常見方法（LZMA、LZMA2、BZip2、Deflate、PPMd、BCJ、BCJ2）；TAR（POSIX、GNU，壓縮過的 TAR 也可以，libarchive 自動解開）
+- RAR 1.5～4（solid 的除外，待確認問題 8：說明「不支援 RAR 4 以前的 solid 壓縮檔」）、RAR5；7z 的常見方法（LZMA、LZMA2、BZip2、Deflate、PPMd、BCJ、BCJ2）；TAR（POSIX、GNU，壓縮過的 TAR 也可以，libarchive 自動解開）
 - 照舊依檔頭判斷格式：副檔名錯了也能開（例如實際是 RAR 的 `.cbz`）
 - 檔名：RAR5、7z 是 Unicode；舊的 RAR 與 TAR 不是 UTF-8 的檔名，同 ZIP 自動判斷 Shift-JIS、Big5、GBK（M9）
 - 名稱的排序、壓縮檔中的資料夾、封面的規則都同 ZIP（M9）
@@ -167,6 +168,8 @@
 
 8. **RAR 4 以前的 solid 壓縮檔**：A. 說明不支援（**建議**：不增加相依套件；WinRAR 預設不建立 solid 壓縮檔，RAR5 的 solid 可以讀）；B. 加入 UnRAR 程式庫讀取 RAR（solid 的 RAR4 也能讀；它也能解密，但依不支援密碼的決定不做）
 
+負責人（2026-11-25）：8 選 A，不加 UnRAR。
+
 ## 實作時的決定
 
 ## 驗收說明
@@ -183,6 +186,7 @@
 - 負責人：待確認問題 1 選 A（一個節點），但改變需求：不支援有密碼的 ZIP；2–4 照建議。改名為「RAR、7z、TAR 與檔名的編碼」；以其他編碼重新開啟（M9-R1）的畫面寫成圖 1 與待確認問題 5–7，等負責人回答，其他部分先開始實作。project_plan 更新為 v2.74（不支援有密碼的 ZIP），roadmap 加上 M17 的範圍與驗收重點
 - libzip 的 AES 是為了有密碼的 ZIP 加入的，現在用不到；移除要改相依套件，先不動，記在 dev-notes 的待辦
 - 負責人：待確認問題 5–7 照建議。畫面定案：project_plan 更新為 v2.75（4.3 第 5 點：以其他編碼重新開啟），roadmap 的 M17 改為實作中
+- 實作開始時確認 libarchive 的 RAR 讀取：RAR 4 以前的 solid 壓縮檔不能讀（待確認問題 8）。負責人：8 選 A，說明不支援，不加 UnRAR。project_plan 更新為 v2.76
 
 ## 驗收紀錄
 
