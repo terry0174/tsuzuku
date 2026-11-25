@@ -363,7 +363,7 @@ v2.2 以前規劃以 libvips 解碼與縮放。建立建置設定時才發現，
 - **配色與質感**：參考 VS Code（Dark Modern 與 Light Modern 的配色）。只改配色與質感，版面不變；預設深色，也可以選淺色或跟著系統（`ui.theme`）
 - **圖示**：使用 Qt 內建的圖示或自行繪製（SVG），不引入需要另外授權的圖示集；真的需要時再討論
 - **字型的備援**（M17-03）：介面的字型沒有的文字，Qt 另找有那種文字的字型。Windows 的韓文（Hangul）指定 Malgun Gothic：否則 Qt 取它找到的第一個有韓文的字型，可能是其他軟體裝的、小字顯示很亂的字型（M17 驗收時發現）
-- **做法**：所有平台使用 Qt 的 Fusion 樣式，由色票產生調色盤與樣式表；縮圖格子由 delegate 自己畫；圖示依調色盤的文字色繪製，換配色時跟著變。深淺色以 `QStyleHints::setColorScheme()` 告訴系統，Windows 的標題列跟著變。設計見 [M3.5-appearance.md](milestones/M3.5-appearance.md)
+- **做法**：所有平台使用 Qt 的 Fusion 樣式，由色票產生調色盤與樣式表；縮圖格子由 delegate 自己畫；圖示依調色盤的文字色繪製（SVG 的 `currentColor`；書籤的實心星號以 `accentColor` 畫強調色，M18），換配色時跟著變。深淺色以 `QStyleHints::setColorScheme()` 告訴系統，Windows 的標題列跟著變。設計見 [M3.5-appearance.md](milestones/M3.5-appearance.md)
 
 ### 11. 日後可擴充的功能
 
@@ -637,6 +637,7 @@ tsuzuku/
 │   ├── ui/                               # 使用者介面（Qt Widgets）
 │   │   ├── MainWindow.h/cpp              # 主視窗（QMainWindow + QStackedWidget，處理拖放；預覽模式的頁面滑桿、狀態列、控制列的隱藏、全螢幕）
 │   │   ├── AboutDialog.h/cpp             # 「關於」對話框（版本、環境資訊、資料位置）
+│   │   ├── BookmarkBubble.h/cpp          # 「已加入書籤」的小視窗：名稱、資料夾、移除（M18）
 │   │   ├── Appearance.h/cpp              # 套用字體大小與外觀（Fusion 樣式、調色盤、樣式表、深淺色）
 │   │   ├── InterfaceStyle.h/cpp          # 包住 Fusion 的樣式：字體大時勾選方塊、選單的勾號、箭頭與滑桿的把手跟著放大（M16）
 │   │   ├── Icons.h/cpp                   # 介面的圖示：依配色著色的 SVG（QIconEngine）

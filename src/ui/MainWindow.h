@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QIcon>
 #include <QMainWindow>
 #include <QPointer>
 #include <QSet>
@@ -14,6 +15,7 @@
 #include "diagnostics/ErrorCenter.h"
 #include "diagnostics/LogLevel.h"
 #include "image/ImageLoader.h"
+#include "library/BookmarkStore.h"
 #include "library/ReadingHistory.h"
 #include "vfs/ArchiveBackend.h"
 #include "vfs/ContentNavigator.h"
@@ -85,6 +87,9 @@ public:
     // The folders read last in the preview mode, with their pages
     // (docs/milestones/M10-progress-diagnostics.md, 閱讀歷史).
     ReadingHistory& GetReadingHistory() { return history_; }
+
+    // The bookmarks (docs/milestones/M18-bookmarks.md).
+    BookmarkStore& GetBookmarks() { return bookmarks_; }
 
     // From opening a location until it is listed and the thumbnails in view
     // are made, or in the preview mode until the page is shown too
@@ -289,6 +294,26 @@ private:
     // reading modes; not while a path is typed there (M14-10), until the
     // location changes.
     void UpdateLocationField();
+
+    // What a bookmark made now keeps (docs/milestones/M18-bookmarks.md,
+    // 書籤記什麼): the location field's location, the folder or archive in the
+    // thumbnail mode, or the page shown with its book and mode; none
+    // without a location.
+    struct BookmarkTarget {
+        VfsPath location;
+        std::optional<BookmarkStore::Page> page;
+        QString name;  // the bookmark's at first
+    };
+    std::optional<BookmarkTarget> GetBookmarkTarget() const;
+    // The star at the end of the location field: filled when the location
+    // is bookmarked; disabled, with Ctrl+D, without a location.
+    void UpdateBookmarkStar();
+    // The star or Ctrl+D: the location bookmarked in the folder chosen
+    // last, or its bookmark edited, in the bubble below the star.
+    void BookmarkCurrentLocation();
+    // The bubble of bookmark id (just added or not): below the star, or
+    // at the top right of the view when the toolbar is hidden.
+    void ShowBookmarkBubble(BookmarkStore::Id id, bool added);
     // Enter in the location field: the path typed opened as one given by the
     // user (Vfs::ParseTyped(), OpenLocation()), the keys back to the view;
     // nothing typed, only the keys back.
@@ -475,6 +500,7 @@ private:
     std::unique_ptr<ThumbnailService> thumbnail_service_;
     ErrorCenter errors_;
     ReadingHistory history_;
+    BookmarkStore bookmarks_;
     KeyboardShortcutManager shortcuts_;
 
     QStackedWidget* views_ = nullptr;
@@ -492,6 +518,9 @@ private:
     FrozenView* frozen_view_ = nullptr;
     QToolBar* toolbar_ = nullptr;
     QLineEdit* location_ = nullptr;
+    QAction* bookmark_star_ = nullptr;  // at the end of location_ (M18)
+    QIcon star_icon_;
+    QIcon filled_star_icon_;
     // Clicked into, it has the keys (M14-10): where the press was, until the
     // button is let go.
     bool location_clicked_into_ = false;
@@ -564,6 +593,7 @@ private:
     QAction* go_forward_ = nullptr;
     QAction* go_up_ = nullptr;
     QAction* refresh_ = nullptr;
+    QAction* add_bookmark_ = nullptr;
     QActionGroup* modes_ = nullptr;
     QAction* preview_mode_ = nullptr;
     QAction* reading_mode_ = nullptr;

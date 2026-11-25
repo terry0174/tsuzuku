@@ -7,6 +7,8 @@
 #include <QRegularExpression>
 #include <QTest>
 
+#include <cstdlib>
+
 #include "ui/Appearance.h"
 #include "ui/Icons.h"
 #include "ui/Theme.h"
@@ -35,6 +37,23 @@ QList<QRgb> SolidColors(const QPixmap& pixmap)
     return colors;
 }
 
+// Whether every colour is color, give or take 1 in each channel: where the
+// fill and the line of a shape meet, their edges add up to a whole pixel
+// rounded a little differently.
+bool AllNear(const QList<QRgb>& colors, const QColor& color)
+{
+    if (colors.isEmpty()) {
+        return false;
+    }
+    for (const QRgb rgb : colors) {
+        if (std::abs(qRed(rgb) - color.red()) > 1 || std::abs(qGreen(rgb) - color.green()) > 1 ||
+            std::abs(qBlue(rgb) - color.blue()) > 1) {
+            return false;
+        }
+    }
+    return true;
+}
+
 }  // namespace
 
 class TestIcons : public QObject {
@@ -50,12 +69,14 @@ private slots:
     void pixmap_themeChanged_followsTheNewColors();
     void themedIcon_failureIcons_haveColoursOfTheirOwn_data();
     void themedIcon_failureIcons_haveColoursOfTheirOwn();
+    void pixmap_accentColour_isTheAccentOfTheTheme();
+    void pixmap_accentColourDisabled_isTheDisabledTextColour();
 };
 
 void TestIcons::themedIcon_everyToolBarIcon_exists_data()
 {
     QTest::addColumn<QString>("name");
-    for (const char* name : {"back", "forward", "up", "refresh", "play", "pause"}) {
+    for (const char* name : {"back", "forward", "up", "refresh", "play", "pause", "star"}) {
         QTest::newRow(name) << QString::fromLatin1(name);
     }
 }
@@ -137,6 +158,26 @@ void TestIcons::themedIcon_failureIcons_haveColoursOfTheirOwn()
         QCOMPARE(SolidColors(icon.pixmap(kLargeSize)), QList<QRgb>{colour.rgba()});
     }
     ApplyTheme(ThemePreference::Dark);
+}
+
+void TestIcons::pixmap_accentColour_isTheAccentOfTheTheme()
+{
+    // What an SVG draws as accentColor (the filled star of a bookmark, M18):
+    // the accent of the theme, followed without the icon made again.
+    ApplyTheme(ThemePreference::Dark);
+    const QIcon icon = ThemedIcon(QStringLiteral("star-filled"));
+    QVERIFY(AllNear(SolidColors(icon.pixmap(kLargeSize)), DarkTheme().accent));
+    ApplyTheme(ThemePreference::Light);
+    QVERIFY(AllNear(SolidColors(icon.pixmap(kLargeSize)), LightTheme().accent));
+    ApplyTheme(ThemePreference::Dark);
+}
+
+void TestIcons::pixmap_accentColourDisabled_isTheDisabledTextColour()
+{
+    ApplyTheme(ThemePreference::Dark);
+    const QColor disabled = QApplication::palette().color(QPalette::Disabled, QPalette::WindowText);
+    const QIcon icon = ThemedIcon(QStringLiteral("star-filled"));
+    QVERIFY(AllNear(SolidColors(icon.pixmap(kLargeSize, QIcon::Disabled)), disabled));
 }
 
 }  // namespace tsuzuku

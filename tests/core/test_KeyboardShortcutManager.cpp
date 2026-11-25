@@ -97,8 +97,10 @@ void TestKeyboardShortcutManager::defaults_noSettings_followProjectPlan()
              Keys("Ctrl+Left"));
     QCOMPARE(manager.GetShortcut(KeyContext::ReadingMode, KeyAction::PageUp), Keys("Shift+Space"));
     QCOMPARE(manager.GetShortcut(KeyContext::ReadingMode, KeyAction::GoToPage), Keys("Ctrl+G"));
-    // M10-03: the new folder (Ctrl+Shift+N) too.
-    QCOMPARE(manager.GetAllShortcuts(KeyContext::Global).size(), std::size_t{25});
+    // M18: bookmarking the location (Ctrl+D), as a browser does.
+    QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::AddBookmark), Keys("Ctrl+D"));
+    // M10-03: the new folder (Ctrl+Shift+N) too; M18 bookmarking.
+    QCOMPARE(manager.GetAllShortcuts(KeyContext::Global).size(), std::size_t{26});
     // M7 (project_plan v2.26): Space, Shift+Space, Down, Up and Tab too; M12
     // the six of the animations; M13-01 the shift after; M13-02 the cover
     // and the wide pages alone; M13-03 autoplay and loop, without a key; M14
@@ -574,8 +576,9 @@ void TestKeyboardShortcutManager::saveToSettings_changedAndRemoved_keepsOnlyThos
 void TestKeyboardShortcutManager::saveToSettings_loadedAgain_givesTheSameShortcuts()
 {
     KeyboardShortcutManager manager;
+    // A key no action has (Ctrl+D bookmarks since M18).
     QVERIFY(manager.BindShortcut(KeyContext::Global, KeyAction::MoveToTrash,
-                                 QKeySequence(Qt::CTRL | Qt::Key_D)));
+                                 QKeySequence(Qt::CTRL | Qt::Key_J)));
     manager.UnbindShortcut(KeyContext::ThumbnailMode, KeyAction::IncreaseSize);
     KeyboardShortcutManager loaded;
     QVERIFY(loaded.LoadFromSettings(manager.SaveToSettings()).isEmpty());

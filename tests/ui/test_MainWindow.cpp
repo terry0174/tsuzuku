@@ -53,6 +53,7 @@
 #include "image/ThumbnailService.h"
 #include "library/ReadingHistory.h"
 #include "ui/Appearance.h"
+#include "ui/BookmarkBubble.h"
 #include "ui/DebugOverlay.h"
 #include "ui/ElidedLabel.h"
 #include "ui/ErrorListDialog.h"
@@ -320,6 +321,12 @@ private slots:
     void applySettings_filenameEncodingChanged_readsTheArchiveAgain();
     void applySettings_filenameEncodingChanged_pageInArchive_showsItsRoot();
     void openPaths_missingPath_showsError();
+    void bookmarkStar_thumbnailMode_bookmarksTheFolder();
+    void bookmarkStar_bookmarked_editsInsteadOfAddingAgain();
+    void bookmarkStar_previewMode_bookmarksThePageAndItsMode();
+    void bookmarkStar_lastFolderChosen_putsTheBookmarkThere();
+    void addBookmark_ctrlD_isTheStar();
+    void bookmarkStar_noLocation_isDisabled();
     void openPaths_several_opensFirst();
     void openActions_default_haveShortcuts();
     void drop_localFiles_opensFirst();
@@ -463,6 +470,25 @@ private:
         QVERIFY(image.save(folder + QStringLiteral("/002.jpg"), "JPEG"));
     }
     static PreviewPanel* Preview(MainWindow& window) { return window.findChild<PreviewPanel*>(); }
+    // The star at the end of the location field (M18).
+    static QAction* BookmarkStar(MainWindow& window)
+    {
+        return window.findChild<QAction*>(QStringLiteral("bookmarkStarAction"));
+    }
+    // The bubble of the bookmark just added or edited; closes it, as Done.
+    static QString CloseBookmarkBubble(MainWindow& window)
+    {
+        QPointer<BookmarkBubble> bubble = window.findChild<BookmarkBubble*>();
+        if (bubble.isNull() || !bubble->isVisible()) {
+            return QString();
+        }
+        const QString title = bubble->findChild<QLabel*>(QStringLiteral("bookmarkTitle"))->text();
+        bubble->close();
+        if (!QTest::qWaitFor([&bubble] { return bubble.isNull(); })) {
+            return QStringLiteral("(not closed)");
+        }
+        return title;
+    }
     static ReadingPanel* Reading(MainWindow& window) { return window.findChild<ReadingPanel*>(); }
     static QToolButton* PageNumber(MainWindow& window)
     {
@@ -4942,6 +4968,107 @@ void TestMainWindow::openPaths_missingPath_showsError()
     QCOMPARE(window.GetNavigator().GetLocation().host, Data(QStringLiteral("不存在")));
     QVERIFY(!IsShowingList(window));
     QCOMPARE(ErrorTitle(window), QStringLiteral("Cannot open this folder"));
+}
+
+void TestMainWindow::bookmarkStar_thumbnailMode_bookmarksTheFolder()
+{
+    // docs/milestones/M18-bookmarks.md, 圖 1: the star at the end of the
+    // location field bookmarks what the field shows, on the bookmarks bar at
+    // first, and shows the bubble to name it or put it in a folder.
+    MainWindow window(*settings_, paths_);
+    window.show();
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    QAction* star = BookmarkStar(window);
+    QVERIFY(star != nullptr);
+    QVERIFY(star->isEnabled());
+    QVERIFY2(star->toolTip().startsWith(QStringLiteral("Bookmark This Location")),
+             qPrintable(star->toolTip()));
+    star->trigger();
+    const BookmarkStore& bookmarks = window.GetBookmarks();
+    QCOMPARE(bookmarks.GetBar().children.size(), qsizetype(1));
+    const BookmarkStore::Item& item = bookmarks.GetBar().children.at(0);
+    QCOMPARE(item.name, QStringLiteral("作品A"));
+    QCOMPARE(item.location, (VfsPath{Data(QStringLiteral("作品A")), QString()}));
+    QVERIFY(!item.page.has_value());
+    QCOMPARE(CloseBookmarkBubble(window), QStringLiteral("Bookmark Added"));
+    // Filled now: the bookmark is edited from it.
+    QVERIFY2(star->toolTip().startsWith(QStringLiteral("Edit Bookmark")),
+             qPrintable(star->toolTip()));
+    // Written at once.
+    QVERIFY(
+        QFileInfo::exists(QDir(paths_.GetDataDir()).filePath(QStringLiteral("bookmarks.json"))));
+}
+
+void TestMainWindow::bookmarkStar_bookmarked_editsInsteadOfAddingAgain()
+{
+    MainWindow window(*settings_, paths_);
+    window.show();
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    BookmarkStar(window)->trigger();
+    CloseBookmarkBubble(window);
+    BookmarkStar(window)->trigger();
+    QCOMPARE(window.GetBookmarks().GetBar().children.size(), qsizetype(1));
+    QCOMPARE(CloseBookmarkBubble(window), QStringLiteral("Edit Bookmark"));
+}
+
+void TestMainWindow::bookmarkStar_previewMode_bookmarksThePageAndItsMode()
+{
+    // The page shown, as the reading history keeps it, and the mode to open
+    // it in; named after its book and the page (待確認問題 1).
+    MainWindow window(*settings_, paths_);
+    EnterPreviewAt(window, 2);  // 001.jpg, of two pages
+    BookmarkStar(window)->trigger();
+    const BookmarkStore& bookmarks = window.GetBookmarks();
+    QCOMPARE(bookmarks.GetBar().children.size(), qsizetype(1));
+    const BookmarkStore::Item& item = bookmarks.GetBar().children.at(0);
+    QCOMPARE(item.location, (VfsPath{Data(QStringLiteral("作品A")), QString()}));
+    QVERIFY(item.page.has_value());
+    QCOMPARE(item.page->name, QStringLiteral("001.jpg"));
+    QCOMPARE(item.page->index, 0);
+    QCOMPARE(item.page->mode, BookmarkStore::Mode::Preview);
+    QCOMPARE(item.name, QStringLiteral("作品A  1 / 2"));
+    CloseBookmarkBubble(window);
+    // The book itself is not bookmarked by it.
+    QVERIFY(bookmarks.FindBookmark(VfsPath{Data(QStringLiteral("作品A")), QString()},
+                                   std::nullopt) == nullptr);
+}
+
+void TestMainWindow::bookmarkStar_lastFolderChosen_putsTheBookmarkThere()
+{
+    // 待確認問題 5: in the folder chosen last.
+    MainWindow window(*settings_, paths_);
+    window.show();
+    BookmarkStore& bookmarks = window.GetBookmarks();
+    const BookmarkStore::Id folder =
+        bookmarks.AddFolder(QStringLiteral("連載中"), BookmarkStore::kBar);
+    bookmarks.SetLastFolder(folder);
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    BookmarkStar(window)->trigger();
+    CloseBookmarkBubble(window);
+    QCOMPARE(bookmarks.Find(folder)->children.size(), qsizetype(1));
+    QCOMPARE(bookmarks.GetBar().children.size(), qsizetype(1));  // the folder alone
+}
+
+void TestMainWindow::addBookmark_ctrlD_isTheStar()
+{
+    // As a browser: Ctrl+D (docs/milestones/M18-bookmarks.md, 快速鍵).
+    MainWindow window(*settings_, paths_);
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    ShowWithFocusInList(window);
+    const QAction* action = window.findChild<QAction*>(QStringLiteral("actionAddBookmark"));
+    QCOMPARE(action->shortcut(), QKeySequence(QStringLiteral("Ctrl+D")));
+    QTest::keyClick(List(window), Qt::Key_D, Qt::ControlModifier);
+    QCOMPARE(window.GetBookmarks().GetBar().children.size(), qsizetype(1));
+    QCOMPARE(CloseBookmarkBubble(window), QStringLiteral("Bookmark Added"));
+}
+
+void TestMainWindow::bookmarkStar_noLocation_isDisabled()
+{
+    // The prompt to open something: nothing to bookmark.
+    MainWindow window(*settings_, paths_);
+    window.show();
+    QVERIFY(!BookmarkStar(window)->isEnabled());
+    QVERIFY(!window.findChild<QAction*>(QStringLiteral("actionAddBookmark"))->isEnabled());
 }
 
 void TestMainWindow::openPaths_several_opensFirst()

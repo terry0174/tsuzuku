@@ -199,6 +199,11 @@ QMenu {
     border: 1px solid {menu_border};
     padding: 4px 0px;
 }
+/* The bubble of a bookmark (M18): a popup over the view, as a menu. */
+QFrame#bookmarkBubble {
+    background: {menu_background};
+    border: 1px solid {menu_border};
+}
 QMenu::item {
     background: transparent;
     padding: 4px 20px 4px 28px;

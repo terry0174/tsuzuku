@@ -23,8 +23,10 @@ namespace tsuzuku {
 namespace {
 
 // Draws an SVG in the colour the palette has for the mode: the SVG writes its
-// colour as currentColor. The palette is read each time, so the icon follows
-// the theme; pixmaps are kept per size and colour.
+// colour as currentColor, and the accent of the theme as accentColor (the
+// filled star of a bookmark, M18; the disabled colour when disabled). The
+// palette is read each time, so the icon follows the theme; pixmaps are kept
+// per size and colours.
 class ThemedIconEngine : public QIconEngine {
 public:
     ThemedIconEngine(QString name, QByteArray svg) : name_(std::move(name)), svg_(std::move(svg)) {}
@@ -46,20 +48,25 @@ public:
                          qreal scale) override
     {
         const QColor color = ColorFor(mode);
+        const QColor accent = mode == QIcon::Disabled ? color
+                                                      : QGuiApplication::palette().color(
+                                                            QPalette::Active, QPalette::Accent);
         const QSize pixels(qRound(size.width() * scale), qRound(size.height() * scale));
         if (pixels.isEmpty()) {
             return {};
         }
-        const QString key = QStringLiteral("%1x%2 %3")
+        const QString key = QStringLiteral("%1x%2 %3 %4")
                                 .arg(pixels.width())
                                 .arg(pixels.height())
-                                .arg(color.rgba(), 8, 16, QLatin1Char('0'));
+                                .arg(color.rgba(), 8, 16, QLatin1Char('0'))
+                                .arg(accent.rgba(), 8, 16, QLatin1Char('0'));
         if (const auto cached = pixmaps_.constFind(key); cached != pixmaps_.cend()) {
             return *cached;
         }
 
         QByteArray svg = svg_;
         svg.replace("currentColor", color.name(QColor::HexRgb).toLatin1());
+        svg.replace("accentColor", accent.name(QColor::HexRgb).toLatin1());
         QSvgRenderer renderer(svg);
         QImage image(pixels, QImage::Format_ARGB32_Premultiplied);
         image.fill(Qt::transparent);

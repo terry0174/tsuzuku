@@ -56,6 +56,7 @@
 #include "ui/AboutDialog.h"
 #include "ui/AnimationText.h"
 #include "ui/Appearance.h"
+#include "ui/BookmarkBubble.h"
 #include "ui/ElidedLabel.h"
 #include "ui/ErrorListDialog.h"
 #include "ui/ErrorText.h"
@@ -136,13 +137,17 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     : QMainWindow(parent),
       settings_(settings),
       paths_(paths),
-      history_(QDir(paths.GetDataDir()).filePath(QStringLiteral("history.json")))
+      history_(QDir(paths.GetDataDir()).filePath(QStringLiteral("history.json"))),
+      bookmarks_(QDir(paths.GetDataDir()).filePath(QStringLiteral("bookmarks.json")))
 {
     setWindowTitle(QStringLiteral("Tsuzuku"));
     setAcceptDrops(true);
 
     for (const QString& warning : history_.Load().warnings) {
         qCWarning(lcLibrary).noquote() << "Reading history:" << warning;
+    }
+    for (const QString& warning : bookmarks_.Load().warnings) {
+        qCWarning(lcLibrary).noquote() << "Bookmarks:" << warning;
     }
 
     for (const QString& warning : shortcuts_.LoadFromSettings(settings_.GetKeyboardShortcuts())) {
@@ -176,6 +181,7 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     thumbnails_->SetShowFilenames(settings_.GetShowFilenames());
     UpdateLastRead();
     connect(&history_, &ReadingHistory::Changed, this, &MainWindow::UpdateLastRead);
+    connect(&bookmarks_, &BookmarkStore::Changed, this, &MainWindow::UpdateBookmarkStar);
     thumbnails_->SetFilenameFontSize(settings_.GetFilenameFontSize());
     views_->addWidget(thumbnails_);
     preview_ = new PreviewPanel(navigator_, image_loader_, *scheduler_, views_);
@@ -308,6 +314,7 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     CreateActions();
     CreateMenus();
     CreateToolBar();
+    UpdateBookmarkStar();  // nothing opened yet
     CreateStatusBar();
     CreatePreviewBars();
     connect(error_list_, &ErrorListDialog::CountChanged, this, &MainWindow::OnErrorCountChanged);
@@ -957,6 +964,9 @@ void MainWindow::CreateActions()
             navigator_.GoUp();
         }
     });
+    add_bookmark_ = make(KeyAction::AddBookmark, tr("&Bookmark This Location…"));
+    add_bookmark_->setObjectName(QStringLiteral("actionAddBookmark"));
+    connect(add_bookmark_, &QAction::triggered, this, &MainWindow::BookmarkCurrentLocation);
     refresh_ = make(KeyAction::Refresh, tr("&Refresh"));
     refresh_->setIcon(ThemedIcon(QStringLiteral("refresh")));
     connect(refresh_, &QAction::triggered, this, [this] {
@@ -1300,6 +1310,13 @@ void MainWindow::CreateToolBar()
     location_->setFocusPolicy(Qt::ClickFocus);
     location_->setAcceptDrops(false);  // a file dropped there opens, as anywhere (M3)
     connect(location_, &QLineEdit::returnPressed, this, &MainWindow::OnLocationEntered);
+    // The star at its end, as in a browser's address bar (docs/milestones/
+    // M18-bookmarks.md, 圖 1).
+    star_icon_ = ThemedIcon(QStringLiteral("star"));
+    filled_star_icon_ = ThemedIcon(QStringLiteral("star-filled"));
+    bookmark_star_ = location_->addAction(star_icon_, QLineEdit::TrailingPosition);
+    bookmark_star_->setObjectName(QStringLiteral("bookmarkStarAction"));
+    connect(bookmark_star_, &QAction::triggered, this, &MainWindow::BookmarkCurrentLocation);
     toolbar_->addWidget(location_);
     // Play or pause, on animations only (docs/milestones/M12-animation.md,
     // 圖 1): the location is wider without it. Autoplay and loop before it,
@@ -2736,6 +2753,7 @@ void MainWindow::ShowHistoryPage(const ReadingHistory::Entry& entry)
 
 void MainWindow::UpdateLocationField()
 {
+    UpdateBookmarkStar();  // also while a path is typed
     // A path being typed stays until Enter, Esc or the focus elsewhere.
     if (location_->isModified()) {
         return;
@@ -2756,6 +2774,97 @@ void MainWindow::UpdateLocationField()
     } else {
         location_->setCursorPosition(0);
     }
+}
+
+std::optional<MainWindow::BookmarkTarget> MainWindow::GetBookmarkTarget() const
+{
+    if (!IsViewerMode()) {
+        const VfsPath location = navigator_.GetLocation();
+        if (location.host.isEmpty()) {
+            return std::nullopt;  // the prompt to open something
+        }
+        return BookmarkTarget{location, std::nullopt, location.GetName()};
+    }
+    // The page as the reading history has it (RecordPage()): the current
+    // page of the reading mode; in the double page, the first of the spread.
+    int index = -1;
+    VfsPath page;
+    int count = 0;
+    BookmarkStore::Mode mode = BookmarkStore::Mode::Preview;
+    if (IsReadingMode()) {
+        index = reading_->GetCurrentPage();
+        if (index < 0) {
+            return std::nullopt;
+        }
+        page = reading_->GetPages().at(index).path;
+        count = reading_->GetPageCount();
+        mode = BookmarkStore::Mode::Reading;
+    } else {
+        const int shown = preview_->GetPageIndex();
+        if (shown < 0) {
+            return std::nullopt;
+        }
+        const QList<int> spread = preview_->GetSpreadPages();
+        index = spread.isEmpty() ? shown : spread.first();
+        page = preview_->GetPages().at(index).path;
+        count = preview_->GetPageCount();
+    }
+    const std::optional<VfsPath> book = page.GetParent();
+    if (!book) {
+        return std::nullopt;
+    }
+    // As the menu of the reading history says it: the book and the page.
+    return BookmarkTarget{
+        *book, BookmarkStore::Page{page.GetName(), index, mode},
+        tr("%1  %2 / %3", "the bookmark of a page: its book, the page, the pages")
+            .arg(book->GetName(), QString::number(index + 1), QString::number(count))};
+}
+
+void MainWindow::UpdateBookmarkStar()
+{
+    if (bookmark_star_ == nullptr) {
+        return;  // the toolbar not made yet
+    }
+    const std::optional<BookmarkTarget> target = GetBookmarkTarget();
+    const bool bookmarked =
+        target && bookmarks_.FindBookmark(target->location,
+                                          target->page ? std::optional<QString>(target->page->name)
+                                                       : std::nullopt) != nullptr;
+    bookmark_star_->setEnabled(target.has_value());
+    add_bookmark_->setEnabled(target.has_value());
+    bookmark_star_->setIcon(bookmarked ? filled_star_icon_ : star_icon_);
+    const QString tip = bookmarked ? tr("Edit Bookmark") : tr("Bookmark This Location");
+    const QString keys = add_bookmark_->shortcut().toString(QKeySequence::NativeText);
+    bookmark_star_->setToolTip(keys.isEmpty() ? tip : QStringLiteral("%1 (%2)").arg(tip, keys));
+}
+
+void MainWindow::BookmarkCurrentLocation()
+{
+    const std::optional<BookmarkTarget> target = GetBookmarkTarget();
+    if (!target) {
+        return;
+    }
+    // Already bookmarked: edited, not bookmarked twice (as a browser does).
+    const BookmarkStore::Item* existing = bookmarks_.FindBookmark(
+        target->location, target->page ? std::optional<QString>(target->page->name) : std::nullopt);
+    const bool added = existing == nullptr;
+    const BookmarkStore::Id id =
+        added ? bookmarks_.AddBookmark(target->name, target->location, target->page,
+                                       bookmarks_.GetLastFolder())
+              : existing->id;
+    ShowBookmarkBubble(id, added);
+}
+
+void MainWindow::ShowBookmarkBubble(BookmarkStore::Id id, bool added)
+{
+    auto* bubble = new BookmarkBubble(bookmarks_, id, added, this);
+    // Below the star; the toolbar hidden (the viewer's bars hidden, full
+    // screen), at the top right of the window.
+    const QPoint corner =
+        location_->isVisible()
+            ? location_->mapToGlobal(QPoint(location_->width() - 1, location_->height()))
+            : mapToGlobal(QPoint(width() - 1, 0));
+    bubble->ShowAt(corner);
 }
 
 void MainWindow::OnLocationEntered()

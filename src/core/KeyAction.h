@@ -36,6 +36,7 @@ enum class KeyAction {
     MoveToTrash,
     Rename,
     NewFolder,
+    AddBookmark,  // the location shown, or edits its bookmark (M18)
 
     // Preview mode (some also in reading mode). The next and previous page
     // and folder, whatever the reading direction (docs/milestones/

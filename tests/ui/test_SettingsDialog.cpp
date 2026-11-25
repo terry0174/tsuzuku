@@ -1110,8 +1110,9 @@ void TestSettingsDialog::shortcuts_list_hasTheActionsThatWorkNow()
 
 void TestSettingsDialog::shortcuts_global_inTheOrderOfTheMenus()
 {
-    // M15: where they are found in the menus, File, Edit, View and Go; the
-    // modes 1, 2, 3 (M14-09); the debug overlay, in no menu, last.
+    // M15: where they are found in the menus, File, Edit, View and Go (and
+    // Bookmarks, M18); the modes 1, 2, 3 (M14-09); the debug overlay, in no
+    // menu, last.
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
     const QTreeWidgetItem* global = Find<QTreeWidget>(dialog, "shortcutTree")->topLevelItem(0);
     QCOMPARE(global->text(0), QStringLiteral("Global"));
@@ -1144,6 +1145,7 @@ void TestSettingsDialog::shortcuts_global_inTheOrderOfTheMenus()
                           QStringLiteral("Back"),
                           QStringLiteral("Forward"),
                           QStringLiteral("Up"),
+                          QStringLiteral("Bookmark This Location"),
                           QStringLiteral("Debug Overlay")}));
 }
 

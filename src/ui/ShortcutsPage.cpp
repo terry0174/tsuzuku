@@ -39,8 +39,8 @@ constexpr int kActionRole = Qt::UserRole + 1;
 const QList<std::pair<KeyContext, QList<KeyAction>>>& ListedActions()
 {
     static const QList<std::pair<KeyContext, QList<KeyAction>>> listed{
-        // As the menus have them, File, Edit, View and Go; the debug overlay,
-        // in no menu, last (M15).
+        // As the menus have them, File, Edit, View, Go and Bookmarks (M18); the
+        // debug overlay, in no menu, last (M15).
         {KeyContext::Global,
          {KeyAction::OpenFile,
           KeyAction::OpenFolder,
@@ -66,6 +66,7 @@ const QList<std::pair<KeyContext, QList<KeyAction>>>& ListedActions()
           KeyAction::GoBack,
           KeyAction::GoForward,
           KeyAction::GoUp,
+          KeyAction::AddBookmark,  // the Bookmarks menu (M18)
           KeyAction::ToggleDebugOverlay}},
         {KeyContext::ThumbnailMode,
          {KeyAction::OpenSelected, KeyAction::SelectAll, KeyAction::Search, KeyAction::SelectNext,
@@ -341,6 +342,8 @@ QString ShortcutsPage::ActionText(KeyContext context, KeyAction action)
             return tr("Rename");
         case KeyAction::NewFolder:
             return tr("New Folder");
+        case KeyAction::AddBookmark:
+            return tr("Bookmark This Location");
         case KeyAction::NextImage:
             return tr("Next Page");
         case KeyAction::PreviousImage:
