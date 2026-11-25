@@ -321,6 +321,7 @@ private slots:
     void animation_pageShown_playsItsFramesInPlaceOfThePage();
     void animation_stillPage_isNotAnimated();
     void animation_turnedAwayAndBack_playsItsFramesFromTheCache();
+    void animation_played_fileReadOnceForItsPage();
     void animation_zoomed_framesArePreparedForTheNewSize();
     void animation_enlargedBeyondTheView_framesAreDrawnAsDecoded();
     void animation_clear_keepsTheFramesWithItsPage();
@@ -3089,6 +3090,23 @@ void TestPreviewPanel::animation_turnedAwayAndBack_playsItsFramesFromTheCache()
     QCOMPARE(panel->GetCache().GetReserved(), player.GetBytes());
     QVERIFY(scheduler_->WaitForIdle(kTimeoutMs));
     QCOMPARE(backend_->GetReadCount(animation.host), reads);
+}
+
+void TestPreviewPanel::animation_played_fileReadOnceForItsPage()
+{
+    // Played from the file as read for its page, not read again: from an
+    // archive, that would decompress it again (docs/milestones/
+    // M17-rar-7z.md, M12-R5).
+    QVERIFY(NavigateAndWait(kAnimations));
+    const auto panel = MakePanel(QSize(64, 48));
+    QVERIFY(panel);
+    const VfsPath animation = PathIn(kAnimations, QStringLiteral("001.gif"));
+    QVERIFY(ShowAndWait(*panel, animation));
+    QVERIFY(panel->IsAnimated());
+    AnimationPlayer& player = panel->GetAnimation();
+    QTRY_VERIFY_WITH_TIMEOUT(player.GetReadyCount() == 5, kTimeoutMs);
+    QVERIFY(scheduler_->WaitForIdle(kTimeoutMs));
+    QCOMPARE(backend_->GetReadCount(animation.host), 1);
 }
 
 void TestPreviewPanel::animation_zoomed_framesArePreparedForTheNewSize()

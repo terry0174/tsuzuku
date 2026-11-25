@@ -36,6 +36,7 @@ private slots:
     void convertToSrgb_noProfile_keepsThePixels();
     void convertToSrgb_srgbProfile_keepsThePixels();
     void convertToSrgb_displayP3Profile_convertsToSrgb();
+    void convertToSrgb_resolvedOnce_sameAsInOneStep();
     void convertToSrgb_declaredColorSpace_convertsLikeAProfile();
     void convertToSrgb_transparentImage_keepsAlpha();
     void convertToSrgb_profileQtCannotRead_keepsThePixelsWithAWarning();
@@ -79,6 +80,33 @@ void TestColorManagement::convertToSrgb_displayP3Profile_convertsToSrgb()
     QVERIFY2(difference.max <= 2, qPrintable(QString::number(difference.max)));
     QCOMPARE(result.image.format(), QImage::Format_ARGB32_Premultiplied);
     QCOMPARE(result.image.colorSpace(), QColorSpace(QColorSpace::SRgb));
+}
+
+void TestColorManagement::convertToSrgb_resolvedOnce_sameAsInOneStep()
+{
+    // An animation's frames share the colour space resolved from their
+    // file's profile (docs/milestones/M17-rar-7z.md, M12-R5): as each
+    // converted on its own, frame after frame.
+    const QImage expected = Reference("pattern-rgb.png");
+    const QColorSpace p3(QColorSpace::DisplayP3);
+    const QImage stored = StoredIn(expected, p3);
+    const SourceColorSpace source = ResolveColorSpace(p3.iccProfile(), QColorSpace());
+    QVERIFY(source.space.isValid());
+    QVERIFY(source.has_profile);
+    QVERIFY(source.warning.isEmpty());
+    const ColorConversion each = ConvertToSrgb(stored, p3.iccProfile(), QColorSpace());
+    for (int frame = 0; frame < 2; ++frame) {
+        const ColorConversion shared = ConvertToSrgb(stored, source);
+        QVERIFY(shared.converted);
+        QCOMPARE(shared.description, each.description);
+        QCOMPARE(shared.image, each.image);
+    }
+    // A profile Qt cannot use: as before, the pixels kept with a warning.
+    const SourceColorSpace unusable = ResolveColorSpace(QByteArray("not a profile"), QColorSpace());
+    QVERIFY(!unusable.space.isValid());
+    QVERIFY(!unusable.warning.isEmpty());
+    QCOMPARE(ConvertToSrgb(stored, unusable).description,
+             QStringLiteral("unsupported ICC profile"));
 }
 
 void TestColorManagement::convertToSrgb_declaredColorSpace_convertsLikeAProfile()

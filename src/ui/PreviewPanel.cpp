@@ -2585,7 +2585,7 @@ void PreviewPanel::OpenAnimation(std::array<std::optional<KeptFrames>, PageLoade
         }
         player.SetMemoryLimit(room);  // first: it decides how frames are kept
         player.Open(page.path, page.image->frame_count, page.size, GetFrameTarget(slot),
-                    std::move(kept[slot]));
+                    std::move(kept[slot]), page.image->file);
         player.SetAutoplay(animation_autoplay_);
         room = std::max<qint64>(room - player.GetPlannedBytes(), 0);
     }

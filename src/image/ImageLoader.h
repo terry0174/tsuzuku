@@ -33,6 +33,11 @@ struct LoadedImage {
     // forever) and how long each frame is shown (DecodedImage).
     int plays = 0;
     QList<int> delays_ms;
+    // An animation's file as read for its page (PageLoader, ReadingLoader),
+    // to play it without reading it again: from an archive, that would
+    // decompress it again (docs/milestones/M17-rar-7z.md, M12-R5). Empty
+    // otherwise.
+    QByteArray file;
     QString color_space;           // the colours of the file, e.g. "sRGB" or "Display P3"
     bool color_converted = false;  // converted from color_space to sRGB
     // Where color_space comes from: an ICC profile in the file; what the

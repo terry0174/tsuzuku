@@ -4,8 +4,10 @@
 #include <QImage>
 
 #include <memory>
+#include <mutex>
 #include <optional>
 
+#include "image/ColorManagement.h"
 #include "image/ImageDecoder.h"
 
 namespace tsuzuku {
@@ -59,14 +61,31 @@ public:
     // once, also while another uses Next().
     std::optional<AnimationFrame> DecodeAt(int index, DecodeError* error) const;
 
+    // How many times the colour space of the frames was resolved from their
+    // ICC profile (tests): once for an animation, whose frames share their
+    // file's (docs/milestones/M17-rar-7z.md, M12-R5).
+    int GetColorSpaceResolutions() const;
+
 private:
     explicit AnimationDecoder(QByteArray data);
     // A frame as decoded, converted and turned upright as ImageLoader does
     // with the first.
-    static std::optional<AnimationFrame> Prepare(DecodedFrame decoded, DecodeError* error);
+    std::optional<AnimationFrame> Prepare(DecodedFrame decoded, DecodeError* error) const;
+    // The colour space of image: resolved for the first frame, and kept
+    // while the frames have the same profile and declared colour space.
+    SourceColorSpace ColorSpaceOf(const DecodedImage& image) const;
 
     QByteArray data_;                      // the file, which reader_ reads
     std::unique_ptr<FrameReader> reader_;  // declared after data_: goes first
+    // ColorSpaceOf()'s, from any thread (DecodeAt()).
+    struct Colors {
+        QByteArray icc_profile;
+        QColorSpace declared;
+        SourceColorSpace source;
+    };
+    mutable std::mutex colors_mutex_;
+    mutable std::optional<Colors> colors_;
+    mutable int resolutions_ = 0;
 };
 
 }  // namespace tsuzuku

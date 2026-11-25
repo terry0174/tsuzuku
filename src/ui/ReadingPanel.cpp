@@ -1433,7 +1433,8 @@ void ReadingPanel::UpdateAnimation()
         cache_->SetFrames(key, std::move(*kept));
         kept.reset();
     }
-    player_->Open(loaded.path, loaded.image->frame_count, loaded.size, target, std::move(kept));
+    player_->Open(loaded.path, loaded.image->frame_count, loaded.size, target, std::move(kept),
+                  loaded.image->file);
     if (window()->isMinimized() && player_->IsPlaying()) {
         // Opened while minimized: it plays once the window is back.
         paused_minimized_ = true;

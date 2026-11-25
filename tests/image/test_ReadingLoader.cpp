@@ -111,6 +111,7 @@ private slots:
     void scalingFor_widths_wholeWhenShrunkBandsWhenEnlargedBeforehand();
     void shownSize_size_asHighAsItsWidthAllows();
     void bands_size_bandHeightFromTheTop();
+    void loadPages_animation_keepsItsFileToBePlayedFrom();
     void loadPages_shrunk_arrivesScaledWholeWithoutItsImage();
     void loadPages_asWideOrWider_keepsItsImageNotScaled_data();
     void loadPages_asWideOrWider_keepsItsImageNotScaled();
@@ -223,6 +224,24 @@ void TestReadingLoader::bands_size_bandHeightFromTheTop()
     QCOMPARE(ReadingLoader::GetBandCount(QSize(100, 1024)), 1);
     QCOMPARE(ReadingLoader::GetBandCount(QSize(100, 1)), 1);
     QCOMPARE(ReadingLoader::GetBandCount(QSize()), 0);
+}
+
+void TestReadingLoader::loadPages_animation_keepsItsFileToBePlayedFrom()
+{
+    // As PageLoader (docs/milestones/M17-rar-7z.md, M12-R5): the file as read,
+    // kept with an animation; not with a still image.
+    const QByteArray gif = ReadTestImage(QStringLiteral("qt/animation.gif"));
+    backend_->AddFile(PathOf(QStringLiteral("004.gif")), gif);
+    ReadingLoader pages(*loader_, *scheduler_);
+    QSignalSpy loaded(&pages, &ReadingLoader::PageLoaded);
+    pages.LoadPages(
+        {Page(0, QStringLiteral("004.gif"), 32), Page(1, QStringLiteral("001.jpg"), 32)});
+    QTRY_COMPARE_WITH_TIMEOUT(loaded.size(), 2, kTimeoutMs);
+    for (const QList<QVariant>& arguments : std::as_const(loaded)) {
+        const auto page = arguments.at(1).value<LoadedPage>();
+        QVERIFY(page.image.has_value());
+        QCOMPARE(page.image->file, arguments.at(0).toInt() == 0 ? gif : QByteArray());
+    }
 }
 
 void TestReadingLoader::loadPages_shrunk_arrivesScaledWholeWithoutItsImage()

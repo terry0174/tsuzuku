@@ -25,4 +25,18 @@ struct ColorConversion {
 ColorConversion ConvertToSrgb(QImage image, const QByteArray& icc_profile,
                               const QColorSpace& declared);
 
+// The colour space of a file, as ConvertToSrgb() takes it: its ICC profile
+// parsed, or else what its format declares; invalid with neither.
+struct SourceColorSpace {
+    QColorSpace space;
+    bool has_profile = false;  // a profile was given, usable or not
+    QString warning;           // set when the profile cannot be used
+};
+SourceColorSpace ResolveColorSpace(const QByteArray& icc_profile, const QColorSpace& declared);
+// As ConvertToSrgb() above, from the colour space resolved already: the
+// frames of an animation share their file's, parsed once
+// (docs/milestones/M17-rar-7z.md, M12-R5). Qt keeps what it builds to convert
+// in the QColorSpace, for the next frame too.
+ColorConversion ConvertToSrgb(QImage image, const SourceColorSpace& source);
+
 }  // namespace tsuzuku

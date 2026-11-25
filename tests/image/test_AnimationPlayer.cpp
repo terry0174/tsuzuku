@@ -156,6 +156,7 @@ private slots:
     void previousFrame_atTheFirst_goesToTheLast();
     void nextFrame_noFrameShownYet_goesToTheSecond();
     void open_withoutAutoplay_readsNothingUntilPlayed();
+    void open_withTheFileAsRead_playsWithoutReadingItAgain();
     void open_framesLate_waitsWithTheIndicatorAfterAWhile();
     void advance_frameLate_waitsForAllFramesWhenTheyFit();
     void open_framesFit_keepsThemAll();
@@ -494,6 +495,22 @@ void TestAnimationPlayer::open_withoutAutoplay_readsNothingUntilPlayed()
     player->Play();
     QVERIFY(WaitPlaying(*player));
     QCOMPARE(backend_->GetReadCount(file), 1);
+    QCOMPARE(player->GetFrameIndex(), 0);
+}
+
+void TestAnimationPlayer::open_withTheFileAsRead_playsWithoutReadingItAgain()
+{
+    // The file as read for the page: decoded from, not read again, which
+    // from an archive would decompress it again (docs/milestones/
+    // M17-rar-7z.md, M12-R5).
+    const auto player = MakePlayer(false);
+    const VfsPath path = PathOf(QStringLiteral("animation.gif"));
+    player->Open(path, 5, kCanvas, AsDecoded(), std::nullopt,
+                 ReadTestImage(QStringLiteral("qt/animation.gif")));
+    player->Play();
+    QVERIFY(WaitPlaying(*player));
+    QTRY_VERIFY_WITH_TIMEOUT(player->GetReadyCount() == 5, kTimeoutMs);
+    QCOMPARE(backend_->GetReadCount(path.host), 0);
     QCOMPARE(player->GetFrameIndex(), 0);
 }
 

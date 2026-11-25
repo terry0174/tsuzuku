@@ -53,24 +53,36 @@ ColorConversion Unconverted(QImage image, const QString& description, const QStr
 ColorConversion ConvertToSrgb(QImage image, const QByteArray& icc_profile,
                               const QColorSpace& declared)
 {
-    QColorSpace source;
-    QString warning;
-    if (!icc_profile.isEmpty()) {
-        source = QColorSpace::fromIccProfile(icc_profile);
-        if (!source.isValid()) {
-            warning = QStringLiteral("the ICC profile cannot be used; colours not converted");
+    return ConvertToSrgb(std::move(image), ResolveColorSpace(icc_profile, declared));
+}
+
+SourceColorSpace ResolveColorSpace(const QByteArray& icc_profile, const QColorSpace& declared)
+{
+    SourceColorSpace source;
+    source.has_profile = !icc_profile.isEmpty();
+    if (source.has_profile) {
+        source.space = QColorSpace::fromIccProfile(icc_profile);
+        if (!source.space.isValid()) {
+            source.warning =
+                QStringLiteral("the ICC profile cannot be used; colours not converted");
         }
     }
-    if (!source.isValid() && declared.isValid()) {
-        source = declared;
+    if (!source.space.isValid() && declared.isValid()) {
+        source.space = declared;
     }
+    return source;
+}
 
+ColorConversion ConvertToSrgb(QImage image, const SourceColorSpace& resolved)
+{
+    const QColorSpace& source = resolved.space;
+    const QString& warning = resolved.warning;
     const bool cmyk = image.format() == QImage::Format_CMYK8888;
     if (!source.isValid()) {
         // CMYK without a profile: Qt's conversion uses the simple formula.
         return Unconverted(std::move(image),
-                           icc_profile.isEmpty() ? QStringLiteral("sRGB")
-                                                 : QStringLiteral("unsupported ICC profile"),
+                           resolved.has_profile ? QStringLiteral("unsupported ICC profile")
+                                                : QStringLiteral("sRGB"),
                            warning);
     }
     const QString description = Describe(source);

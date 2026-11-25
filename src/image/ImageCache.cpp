@@ -22,7 +22,7 @@ qint64 ImageCache::BytesOf(const LoadedPage& page)
 {
     qint64 bytes = kEntryBytes + page.scaled.sizeInBytes();
     if (page.image) {
-        bytes += page.image->image.sizeInBytes();
+        bytes += page.image->image.sizeInBytes() + page.image->file.size();  // an animation's file
     }
     return bytes;
 }

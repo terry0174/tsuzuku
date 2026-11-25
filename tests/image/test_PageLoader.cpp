@@ -191,6 +191,7 @@ private slots:
     void init();
     void cleanup();
     void load_image_givesTheWholeImageAndItScaledDown();
+    void load_animation_keepsItsFileToBePlayedFrom();
     void load_shownAt100PercentOrMore_isNotScaled_data();
     void load_shownAt100PercentOrMore_isNotScaled();
     void load_highDpi_scalesToPhysicalPixels();
@@ -299,6 +300,28 @@ bool TestPageLoader::Settle()
     }
     QCoreApplication::sendPostedEvents();
     return true;
+}
+
+void TestPageLoader::load_animation_keepsItsFileToBePlayedFrom()
+{
+    // The file as read, kept with an animation's first frame to be played
+    // from (docs/milestones/M17-rar-7z.md, M12-R5); not with a still image.
+    const QByteArray gif = ReadTestImage(QStringLiteral("qt/animation.gif"));
+    backend_->AddFile(PathOf(QStringLiteral("005.gif")), gif);
+    PageLoader pages(*loader_, *scheduler_);
+    QSignalSpy loaded(&pages, &PageLoader::PageLoaded);
+    pages.Load(PathOf(QStringLiteral("005.gif")), Preview(QSize(64, 48)));
+    QVERIFY(loaded.wait(kTimeoutMs));
+    const LoadedPage animation = FirstPage(loaded);
+    QVERIFY(animation.image.has_value());
+    QCOMPARE(animation.image->frame_count, 5);
+    QCOMPARE(animation.image->file, gif);
+    loaded.clear();
+    pages.Load(PathOf(QStringLiteral("001.jpg")), Preview(QSize(64, 48)));
+    QVERIFY(loaded.wait(kTimeoutMs));
+    const LoadedPage still = FirstPage(loaded);
+    QVERIFY(still.image.has_value());
+    QVERIFY(still.image->file.isEmpty());
 }
 
 void TestPageLoader::load_image_givesTheWholeImageAndItScaledDown()

@@ -105,10 +105,13 @@ public:
     // Starts the animation of the page at path: frame_count frames (its
     // decoder may find fewer) on a canvas of size (upright), for target.
     // kept: its frames kept from before, used when they are for target.
-    // Shows the first frame; plays at once with autoplay (buffering first),
-    // else decodes nothing until asked to play or step.
+    // file: the file as read for the page (LoadedImage::file), played from
+    // instead of reading it again (docs/milestones/M17-rar-7z.md, M12-R5);
+    // empty, read when it starts. Shows the first frame; plays at once with
+    // autoplay (buffering first), else decodes nothing until asked to play or
+    // step.
     void Open(const VfsPath& path, int frame_count, QSize size, const FrameTarget& target,
-              std::optional<KeptFrames> kept = std::nullopt);
+              std::optional<KeptFrames> kept = std::nullopt, QByteArray file = {});
     // Stops: decoding ends and the frames go; those to keep (when they all
     // fit), from the first, are given back for the page cache.
     std::optional<KeptFrames> Close();
@@ -295,6 +298,7 @@ private:
     // The animation, and how far it is decoded. session_ changes with every
     // animation, generation_ with every target: results of others are stale.
     VfsPath path_;
+    QByteArray file_;  // Open()'s: decoded from, instead of reading path_
     int session_ = 0;
     int generation_ = 0;
     TaskTokenPtr token_;

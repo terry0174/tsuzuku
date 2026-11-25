@@ -69,16 +69,34 @@ std::optional<AnimationFrame> AnimationDecoder::DecodeAt(int index, DecodeError*
     return Prepare(std::move(*decoded), error);
 }
 
-std::optional<AnimationFrame> AnimationDecoder::Prepare(DecodedFrame decoded, DecodeError* error)
+int AnimationDecoder::GetColorSpaceResolutions() const
 {
-    // As ImageLoader does with the first frame: to sRGB, then upright.
+    const std::lock_guard lock(colors_mutex_);
+    return resolutions_;
+}
+
+SourceColorSpace AnimationDecoder::ColorSpaceOf(const DecodedImage& image) const
+{
+    const std::lock_guard lock(colors_mutex_);
+    if (!colors_ || colors_->icc_profile != image.icc_profile ||
+        colors_->declared != image.declared_color_space) {
+        colors_ = Colors{image.icc_profile, image.declared_color_space,
+                         ResolveColorSpace(image.icc_profile, image.declared_color_space)};
+        ++resolutions_;
+    }
+    return colors_->source;
+}
+
+std::optional<AnimationFrame> AnimationDecoder::Prepare(DecodedFrame decoded,
+                                                        DecodeError* error) const
+{
+    // As ImageLoader does with the first frame: to sRGB, then upright. The
+    // profile is the file's, the same for every frame: parsed once.
     QImage image = std::move(decoded.image.image);
     if (decoded.image.srgb) {
         image.setColorSpace(QColorSpace::SRgb);
     } else {
-        image = ConvertToSrgb(std::move(image), decoded.image.icc_profile,
-                              decoded.image.declared_color_space)
-                    .image;
+        image = ConvertToSrgb(std::move(image), ColorSpaceOf(decoded.image)).image;
     }
     AnimationFrame frame;
     frame.image = image.isNull() ? image : ApplyOrientation(image, decoded.image.orientation);

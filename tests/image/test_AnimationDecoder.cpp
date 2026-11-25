@@ -22,6 +22,31 @@ std::unique_ptr<AnimationDecoder> Open(const QString& relative, DecodeError* err
     return AnimationDecoder::Open(ReadTestImage(relative), max_pixels, 1, error);
 }
 
+// An animated WebP (the extended format: RIFF, then VP8X) with profile: the
+// ICCP chunk right after VP8X, and VP8X's flag for it (libwebp's container
+// specification).
+QByteArray WithIccProfile(QByteArray webp, const QByteArray& profile)
+{
+    const auto put32 = [](QByteArray& bytes, qsizetype at, quint32 value) {
+        for (int i = 0; i < 4; ++i) {
+            bytes[at + i] = static_cast<char>((value >> (8 * i)) & 0xFF);
+        }
+    };
+    if (webp.mid(12, 4) != "VP8X") {
+        return QByteArray();
+    }
+    webp[20] = static_cast<char>(static_cast<quint8>(webp[20]) | 0x20);  // has a profile
+    QByteArray chunk("ICCP\0\0\0\0", 8);
+    put32(chunk, 4, static_cast<quint32>(profile.size()));
+    chunk += profile;
+    if (profile.size() % 2 != 0) {
+        chunk += '\0';  // chunks are padded to even sizes
+    }
+    webp.insert(30, chunk);  // after VP8X: 12 bytes, its header (8), its 10 bytes
+    put32(webp, 4, static_cast<quint32>(webp.size() - 8));
+    return webp;
+}
+
 // A frame of animation as a test image: compared with its reference as the
 // animation is, without the animation's warning (that of loading it).
 TestImage FrameTest(const TestAnimation& animation, const TestFrame& frame)
@@ -89,6 +114,7 @@ private slots:
     void decodeAt_fromSeveralThreadsAtOnce_givesTheSameFrames();
     void decodeAt_framesDecodedInOrderOnly_fails();
     void decodeAt_outOfRange_fails();
+    void next_iccProfile_resolvedOnceForAllFrames();
 };
 
 void TestAnimationDecoder::next_testAnimations_matchTheManifest_data()
@@ -297,6 +323,33 @@ void TestAnimationDecoder::decodeAt_outOfRange_fails()
         QVERIFY(!decoder->DecodeAt(index, &out_of_range));
         QVERIFY(!out_of_range.message.isEmpty());
     }
+}
+
+void TestAnimationDecoder::next_iccProfile_resolvedOnceForAllFrames()
+{
+    // The profile is the file's, the same for every frame: resolved once
+    // (docs/milestones/M17-rar-7z.md, M12-R5), the frames converted as each
+    // on its own would be.
+    const QByteArray plain = ReadTestImage(QStringLiteral("webp/animation.webp"));
+    const QByteArray profile = QColorSpace(QColorSpace::DisplayP3).iccProfile();
+    DecodeError error;
+    const std::unique_ptr<AnimationDecoder> decoder =
+        AnimationDecoder::Open(WithIccProfile(plain, profile), kMaxPixels, 1, &error);
+    QVERIFY2(decoder, qPrintable(error.message));
+    const std::unique_ptr<AnimationDecoder> original =
+        AnimationDecoder::Open(plain, kMaxPixels, 1, &error);
+    QVERIFY2(original, qPrintable(error.message));
+    int frames = 0;
+    while (const std::optional<AnimationFrame> frame = decoder->Next(&error)) {
+        const std::optional<AnimationFrame> unconverted = original->Next(&error);
+        QVERIFY(unconverted);
+        QImage pixels = unconverted->image;
+        pixels.setColorSpace(QColorSpace());  // as decoded, before the conversion
+        QCOMPARE(frame->image, ConvertToSrgb(pixels, profile, QColorSpace()).image);
+        ++frames;
+    }
+    QCOMPARE(frames, 5);
+    QCOMPARE(decoder->GetColorSpaceResolutions(), 1);
 }
 
 }  // namespace tsuzuku

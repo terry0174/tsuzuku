@@ -44,7 +44,8 @@ public:
     };
     // The key of the page of node, as listed.
     static Key KeyFor(const VfsNode& node);
-    // What a page takes: its images, and a little for the rest.
+    // What a page takes: its images, an animation's file (LoadedImage::file),
+    // and a little for the rest.
     static qint64 BytesOf(const LoadedPage& page);
 
     explicit ImageCache(qint64 max_bytes = kDefaultMaxBytes);

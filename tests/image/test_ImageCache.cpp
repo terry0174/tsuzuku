@@ -59,6 +59,7 @@ class TestImageCache : public QObject {
 private slots:
     void keyFor_node_isItsPathSizeAndDate();
     void bytesOf_page_countsItsImages();
+    void bytesOf_animation_countsItsFile();
     void insert_find_givesThePageBack();
     void insert_overTheLimit_dropsTheLeastRecentlyUsed();
     void find_pageUsedAgain_isTheMostRecentlyUsed();
@@ -104,6 +105,16 @@ void TestImageCache::bytesOf_page_countsItsImages()
     QVERIFY(ImageCache::BytesOf(page) < kPageBytes + 4096);
     page.image->image = QImage(512, 512, QImage::Format_RGB32);
     QVERIFY(ImageCache::BytesOf(page) >= kPageBytes + 512 * 512 * 4);
+}
+
+void TestImageCache::bytesOf_animation_countsItsFile()
+{
+    // An animation keeps its file to be played from (docs/milestones/
+    // M17-rar-7z.md, M12-R5): it takes room too.
+    LoadedPage page = PageOf(1);
+    const qint64 without = ImageCache::BytesOf(page);
+    page.image->file = QByteArray(100'000, 'x');
+    QCOMPARE(ImageCache::BytesOf(page), without + 100'000);
 }
 
 void TestImageCache::insert_find_givesThePageBack()

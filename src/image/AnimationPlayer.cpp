@@ -103,10 +103,12 @@ int AnimationPlayer::FramesAtOnceWithin(int count, QSize canvas)
 }
 
 void AnimationPlayer::Open(const VfsPath& path, int frame_count, QSize size,
-                           const FrameTarget& target, std::optional<KeptFrames> kept)
+                           const FrameTarget& target, std::optional<KeptFrames> kept,
+                           QByteArray file)
 {
     Reset();
     path_ = path;
+    file_ = std::move(file);
     frame_count_ = std::max(frame_count, 1);
     size_ = size;
     target_ = target;
@@ -199,6 +201,7 @@ std::optional<KeptFrames> AnimationPlayer::Close()
     }
     Reset();
     path_ = VfsPath();
+    file_.clear();
     SetState(State::Closed);
     return kept;
 }
@@ -368,7 +371,7 @@ void AnimationPlayer::Start()
     opening_ = true;
     scheduler_.Submit(
         TaskScheduler::Lane::Read, TaskScheduler::Priority::Current,
-        [receiver = receiver_, &loader = loader_, path = path_,
+        [receiver = receiver_, &loader = loader_, path = path_, file = file_,
          session = session_](const TaskToken& token) {
             if (token.IsCancelled()) {
                 return;
@@ -376,7 +379,9 @@ void AnimationPlayer::Start()
             std::shared_ptr<AnimationDecoder> decoder;
             QString error;
             LoadError load_error;
-            std::optional<QByteArray> data = loader.Read(path, &load_error);
+            // The file as read for its page; read again only without it.
+            std::optional<QByteArray> data =
+                !file.isEmpty() ? std::optional(file) : loader.Read(path, &load_error);
             if (!data) {
                 error = load_error.message;
             } else {

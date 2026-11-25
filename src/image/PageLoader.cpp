@@ -555,6 +555,9 @@ void PageLoader::DecodeAndScale(const ImageLoader& loader, const PageGeometry& g
     options.shown_within = ShownWithin(geometry);
     LoadError error;
     std::optional<LoadedImage> image = loader.Decode(page.path, data, options, &error);
+    if (image && image->frame_count >= 2) {
+        image->file = data;  // to play it from (M12-R5)
+    }
     data.clear();  // no longer needed while scaling
     if (!image) {
         page.error = std::move(error);
