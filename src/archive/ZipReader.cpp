@@ -160,6 +160,20 @@ QString EncryptionName(quint16 method)
     return QStringLiteral("encryption method %1").arg(method);
 }
 
+// The detail of VfsError::Kind::Encrypted: the format first, as
+// LibarchiveReader gives "RAR" and "7z", for the message to name it
+// (docs/milestones/M17-rar-7z.md, 加密的 ZIP、RAR、7z); then what is known.
+QString EncryptedDetail(const QString& what)
+{
+    return QStringLiteral("ZIP (%1)").arg(what);
+}
+
+// The detail of a read error of kind: libzip's message.
+QString DetailOf(VfsError::Kind kind, zip_error_t* error)
+{
+    return kind == VfsError::Kind::Encrypted ? EncryptedDetail(MessageOf(error)) : MessageOf(error);
+}
+
 #ifdef Q_OS_WIN
 
 // A source for libzip that does not keep others from renaming or deleting
@@ -376,7 +390,8 @@ std::optional<VfsError> ZipReader::CannotRead(qsizetype index) const
         zip_stat_t stat;
         zip_stat_init(&stat);
         zip_stat_index(archive_, zip_uint64_t(index), 0, &stat);
-        return VfsError{VfsError::Kind::Encrypted, path, EncryptionName(stat.encryption_method)};
+        return VfsError{VfsError::Kind::Encrypted, path,
+                        EncryptedDetail(EncryptionName(stat.encryption_method))};
     }
     if (zip_compression_method_supported(entry.method, 0) == 0) {
         return VfsError{VfsError::Kind::UnsupportedMethod, path, MethodName(entry.method)};
@@ -403,7 +418,8 @@ VfsData ZipReader::Read(qsizetype index, qint64 max_size)
     zip_file_t* file = zip_fopen_index(archive_, zip_uint64_t(index), 0);
     if (file == nullptr) {
         zip_error_t* error = zip_get_error(archive_);
-        const VfsData data = failure(KindOfReadError(error), MessageOf(error));
+        const VfsError::Kind kind = KindOfReadError(error);
+        const VfsData data = failure(kind, DetailOf(kind, error));
         zip_error_clear(archive_);
         return data;
     }
@@ -422,7 +438,8 @@ VfsData ZipReader::Read(qsizetype index, qint64 max_size)
     VfsData data;
     if (count < 0) {
         zip_error_t* error = zip_file_get_error(file);
-        data = failure(KindOfReadError(error), MessageOf(error));
+        const VfsError::Kind kind = KindOfReadError(error);
+        data = failure(kind, DetailOf(kind, error));
     } else if (count > 0 || total < entry.size) {
         data = failure(
             VfsError::Kind::DataCorrupt,
@@ -446,7 +463,8 @@ VfsData ZipReader::ReadHead(qsizetype index, qint64 size)
     zip_file_t* file = zip_fopen_index(archive_, zip_uint64_t(index), 0);
     if (file == nullptr) {
         zip_error_t* error = zip_get_error(archive_);
-        const VfsData data{{}, VfsError{KindOfReadError(error), path, MessageOf(error)}};
+        const VfsError::Kind kind = KindOfReadError(error);
+        const VfsData data{{}, VfsError{kind, path, DetailOf(kind, error)}};
         zip_error_clear(archive_);
         return data;
     }

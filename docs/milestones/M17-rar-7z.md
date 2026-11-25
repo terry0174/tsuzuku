@@ -127,7 +127,7 @@
 
 - [x] 1. **讀取 RAR、7z、TAR**：`LibarchiveReader`：開啟時建立索引（項目、大小、時間、加密）、檔名的解碼、讀取項目（非 solid 跳過前面的項目）；`ArchiveFactory` 依格式選擇（要加的測試：新的 `test_LibarchiveReader`；7z、TAR 以 libarchive 產生，RAR 用測試資料）
 - [x] 2. **solid 壓縮檔**：循序讀取（記住解壓縮到哪裡）與快取（要加的測試：往後讀不從頭解壓縮、往前讀用快取、超過上限時丟掉最遠的）
-- [ ] 3. **加密的 ZIP、RAR、7z**：錯誤的種類與文字（只加密內容、連檔名也加密）（要加的測試：`test_LibarchiveReader`、`test_ZipReader`、`test_ErrorText`；要改的既有測試：加密的 ZIP 的文字，交付時列出）
+- [x] 3. **加密的 ZIP、RAR、7z**：錯誤的種類與文字（只加密內容、連檔名也加密）（要加的測試：`test_LibarchiveReader`、`test_ZipReader`、`test_ErrorText`；要改的既有測試：加密的 ZIP 的文字，交付時列出）
 - [ ] 4. **以其他編碼重新開啟**（M9-R1，畫面定案後）：右鍵選單、重新列出（要加的測試：`test_ArchiveBackend`、`test_MainWindow`）
 - [ ] 5. **動畫**（M12-R5）：播放時沿用載入頁面時讀到的資料；ICC 描述檔解析一次（要加的測試：`test_AnimationPlayer`、`test_PreviewPanel`）
 - [ ] 6. **效能**：Release 量測大型壓縮檔（solid 與非 solid），記在實作時的決定；需要時改善
@@ -213,6 +213,11 @@
     - `vcpkg-ports/libzip`：`LIMIT_LZMA_WINDOW` 由 256 MiB 改為 257 MiB，容得下 256 MiB 的視窗
     - `LibarchiveReader` 把 libarchive 的 `ENOMEM` 對應為「太大」（`TooLarge`），不是損毀：無法開啟、無法讀取的訊息都是
     - 測試資料是真的壓縮檔，只改宣告的大小（`tests/archives` 的 README）：256 MiB 讀得出來、超過的是「太大」。修改之前執行，超過的 4 個都照樣讀出、libzip 的 256 MiB 讀取失敗，確認測試重現了問題。`dictionary-4gib.7z` 也是模糊測試的起始語料，patch 不見時模糊測試立即失敗（同 M9 的 `lzma-3gb-window.zip`）
+11. **加密的訊息**（工作項目 3，圖 2）：
+    - 讀取器的 `detail` 以格式開頭：ZIP 是「ZIP（加密方式）」，例如 `ZIP (AES-256)`；RAR、7z 是格式的名稱。訊息依格式選擇：頁面與縮圖是「已加密：不支援有密碼的 ZIP」「已加密：不支援加密的 RAR（7z）」，無法開啟的壓縮檔是「不支援加密的 RAR（7z）」
+    - 不知道格式時（例如 libzip 自己回報加密，`detail` 是它的訊息）：「已加密：不支援」「不支援加密的壓縮檔」
+    - RAR 4 以前的 solid 壓縮檔：「不支援 RAR 4 以前的 solid 壓縮檔」（待確認問題 8），原本會顯示「不支援的壓縮檔格式（RAR 4 solid）」
+    - 無法開啟的加密壓縮檔，縮圖模式不再在下一行附上程式庫的訊息：那是格式，原因已經寫了（同不支援的格式）
 
 ## 驗收說明
 
@@ -243,6 +248,12 @@
 - 以修改後的 libarchive 重新建置 `fuzz_libarchive`，起始語料加上字典的測試檔，執行 3 分鐘：172,371 次，沒有當機或記憶體錯誤，最多使用 345 MB。修改之前的建置讀 `dictionary-4gib.7z` 立即記憶體不足失敗，確認這個檔案能在 patch 不見時讓模糊測試失敗
 - 勾選工作項目 1、2
 - 下一步：工作項目 3（加密的 ZIP、RAR、7z 的訊息）
+- 工作項目 3 完成（實作時的決定 11），全部 86 個測試通過，沒有警告。修改的既有測試（交付時列出）：
+  - `test_ZipReader` 的 `read_encrypted_isEncrypted`：`detail` 由 `ZipCrypto` 改為 `ZIP (ZipCrypto)`
+  - `test_ErrorText` 的 `reasonText_readFailure_namesWhyItWasNotRead` 中 `encrypted` 那一列：不知道格式時的文字
+  - `test_DecodeCheck` 的 `run_archive_reportsEachImageInIt`：記錄中的 `Encrypted: ZIP (ZipCrypto)`
+  - `test_ThumbnailPanel` 的 `itemsReady_archiveCannotBeOpened_saysWhy`：加上「已加密」那一列，以及是否附上程式庫訊息的檢查
+- 下一步：工作項目 4（以其他編碼重新開啟）
 
 ## 驗收紀錄
 

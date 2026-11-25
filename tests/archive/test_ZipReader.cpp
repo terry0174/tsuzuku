@@ -319,7 +319,9 @@ void TestZipReader::read_encrypted_isEncrypted()
     const VfsData data = reader->Read(0, 100);
     QVERIFY(data.error);
     QCOMPARE(data.error->kind, VfsError::Kind::Encrypted);
-    QCOMPARE(data.error->detail, QStringLiteral("ZipCrypto"));
+    // The format first, as LibarchiveReader's "RAR": the message names it
+    // (docs/milestones/M17-rar-7z.md, 加密的 ZIP、RAR、7z).
+    QCOMPARE(data.error->detail, QStringLiteral("ZIP (ZipCrypto)"));
     QCOMPARE(data.error->path, (VfsPath{kPath, QStringLiteral("001.jpg")}));
 }
 

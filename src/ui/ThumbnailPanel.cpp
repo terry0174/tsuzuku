@@ -634,20 +634,21 @@ void ThumbnailPanel::OnItemsReady()
         model_->SetNodes({});
         const QString reason = ListingErrorText(*error);
         // The library's or system's message too, where the reason alone does
-        // not tell enough.
+        // not tell enough. Unsupported and Encrypted have the format there,
+        // which the reason names.
         bool with_detail = true;
         switch (error->kind) {
             case VfsError::Kind::NotFound:
             case VfsError::Kind::AccessDenied:
             case VfsError::Kind::NotAFolder:
             case VfsError::Kind::Unsupported:
+            case VfsError::Kind::Encrypted:
                 with_detail = false;
                 break;
             case VfsError::Kind::Corrupt:
             case VfsError::Kind::TooLarge:
             case VfsError::Kind::NotAFile:
             case VfsError::Kind::DataCorrupt:
-            case VfsError::Kind::Encrypted:
             case VfsError::Kind::UnsupportedMethod:
             case VfsError::Kind::Other:
                 break;

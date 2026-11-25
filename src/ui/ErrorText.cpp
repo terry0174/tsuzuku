@@ -3,7 +3,28 @@
 #include <QCoreApplication>
 #include <QStringList>
 
+#include "archive/ArchiveFactory.h"
+
 namespace tsuzuku {
+
+namespace {
+
+// The format of an encrypted archive: the first word of the detail
+// (VfsError::Kind::Encrypted), when it is a format's name. Empty otherwise,
+// as for a library's message.
+QString EncryptedFormat(const VfsError& error)
+{
+    const QString first = error.detail.section(u' ', 0, 0);
+    for (const ArchiveFormat format :
+         {ArchiveFormat::Zip, ArchiveFormat::Rar, ArchiveFormat::SevenZip, ArchiveFormat::Tar}) {
+        if (first == ArchiveFormatName(format)) {
+            return first;
+        }
+    }
+    return QString();
+}
+
+}  // namespace
 
 QString ReasonText(const LoadError& error)
 {
@@ -23,10 +44,21 @@ QString ReasonText(const LoadError& error)
                 return QCoreApplication::translate("ErrorText", "Corrupt archive");
             case VfsError::Kind::DataCorrupt:
                 return QCoreApplication::translate("ErrorText", "Corrupt data in the archive");
-            case VfsError::Kind::Encrypted:
-                // Passwords come in M17.
-                return QCoreApplication::translate("ErrorText",
-                                                   "Encrypted: passwords are not supported yet");
+            case VfsError::Kind::Encrypted: {
+                // Passwords are not supported (docs/milestones/M17-rar-7z.md,
+                // 加密的 ZIP、RAR、7z).
+                const QString format = EncryptedFormat(*error.read_error);
+                if (format == ArchiveFormatName(ArchiveFormat::Zip)) {
+                    return QCoreApplication::translate(
+                        "ErrorText", "Encrypted: password-protected ZIP files are not supported");
+                }
+                if (!format.isEmpty()) {
+                    return QCoreApplication::translate("ErrorText",
+                                                       "Encrypted: %1 encryption is not supported")
+                        .arg(format);
+                }
+                return QCoreApplication::translate("ErrorText", "Encrypted: not supported");
+            }
             case VfsError::Kind::UnsupportedMethod:
                 // The detail names the method, e.g. "Deflate64 (method 9)".
                 return QCoreApplication::translate("ErrorText", "Compression method not supported");
@@ -94,7 +126,12 @@ QString ListingErrorText(const VfsError& error)
         case VfsError::Kind::NotAFolder:
             return QCoreApplication::translate("ErrorText", "Not a folder");
         case VfsError::Kind::Unsupported:
-            // The detail is the archive's format (RAR, 7z, TAR: M17).
+            // The detail is the archive's format, or a solid RAR 4, which
+            // libarchive cannot read (docs/milestones/M17-rar-7z.md, 待確認問題 8).
+            if (error.detail == kRar4SolidDetail) {
+                return QCoreApplication::translate(
+                    "ErrorText", "Solid RAR archives older than RAR 5 are not supported");
+            }
             return error.detail.isEmpty()
                        ? QCoreApplication::translate("ErrorText", "Not supported yet")
                        : QCoreApplication::translate("ErrorText",
@@ -104,9 +141,22 @@ QString ListingErrorText(const VfsError& error)
             return QCoreApplication::translate("ErrorText", "Corrupt archive");
         case VfsError::Kind::TooLarge:
             return QCoreApplication::translate("ErrorText", "Too large");
+        case VfsError::Kind::Encrypted: {
+            // The names encrypted too (RAR, 7z): the archive cannot be listed.
+            const QString format = EncryptedFormat(error);
+            if (format == ArchiveFormatName(ArchiveFormat::Zip)) {
+                return QCoreApplication::translate(
+                    "ErrorText", "Password-protected ZIP files are not supported");
+            }
+            if (!format.isEmpty()) {
+                return QCoreApplication::translate("ErrorText",
+                                                   "Encrypted %1 archives are not supported")
+                    .arg(format);
+            }
+            return QCoreApplication::translate("ErrorText", "Encrypted archives are not supported");
+        }
         case VfsError::Kind::NotAFile:  // not from listing
         case VfsError::Kind::DataCorrupt:
-        case VfsError::Kind::Encrypted:
         case VfsError::Kind::UnsupportedMethod:
         case VfsError::Kind::Other:
             break;

@@ -678,7 +678,7 @@ void TestDecodeCheck::run_archive_reportsEachImageInIt()
     QVERIFY2(LineOf(output, QStringLiteral("book.zip/002.png")).startsWith(QLatin1String("ERROR ")),
              qPrintable(all));
     QVERIFY2(LineOf(output, QStringLiteral("book.zip/003.png"))
-                 .contains(QLatin1String("read: read failed (Encrypted: ZipCrypto)")),
+                 .contains(QLatin1String("read: read failed (Encrypted: ZIP (ZipCrypto))")),
              qPrintable(all));
     QVERIFY2(all.contains(QLatin1String("3 files: 1 OK, 0 warnings, 2 errors.")), qPrintable(all));
     QVERIFY(QFile::exists(folder.filePath(QStringLiteral("png/book.zip/第1話/001.png.png"))));

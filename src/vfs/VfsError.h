@@ -14,11 +14,13 @@ struct VfsError {
         AccessDenied,       // no permission to read it
         NotAFolder,         // a file where a folder was expected
         NotAFile,           // a folder where a file was expected
-        TooLarge,           // a file larger than the reader accepts
-        Unsupported,        // an archive format this version cannot read (RAR until M17)
+        TooLarge,           // larger than the reader accepts, or needing too much memory
+        Unsupported,        // an archive this version cannot read: detail, its format
+                            // (or kRar4SolidDetail: a solid RAR 4)
         Corrupt,            // a damaged archive, or no archive at all
         DataCorrupt,        // damaged data of an entry in an archive (checksum, decompression)
-        Encrypted,          // an encrypted entry: passwords come in M17
+        Encrypted,          // encrypted: no passwords (M17). detail starts with the
+                            // format: "ZIP (AES-256)", "RAR", "7z"
         UnsupportedMethod,  // an entry compressed with a method this version cannot read
         Other,              // any other system error: see detail
     };

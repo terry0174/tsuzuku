@@ -1,5 +1,6 @@
 #include <QTest>
 
+#include "archive/ArchiveFactory.h"
 #include "ui/ErrorText.h"
 
 namespace tsuzuku {
@@ -25,6 +26,12 @@ LoadError ReadFailure(VfsError::Kind kind, const QString& detail = QString())
     return error;
 }
 
+// An archive that could not be listed.
+VfsError ListingFailure(VfsError::Kind kind, const QString& detail)
+{
+    return VfsError{kind, VfsPath{QStringLiteral("D:/漫畫/第01卷.cbr"), QString()}, detail};
+}
+
 }  // namespace
 
 class TestErrorText : public QObject {
@@ -36,6 +43,12 @@ private slots:
     void reasonText_decodeFailure_namesTheReason();
     void reasonText_readFailure_namesWhyItWasNotRead_data();
     void reasonText_readFailure_namesWhyItWasNotRead();
+    void reasonText_encrypted_namesTheFormat_data();
+    void reasonText_encrypted_namesTheFormat();
+    void listingErrorText_encrypted_namesTheFormat_data();
+    void listingErrorText_encrypted_namesTheFormat();
+    void listingErrorText_unsupported_namesWhat_data();
+    void listingErrorText_unsupported_namesWhat();
     void formatAndDecoder_whatIsKnown_isJoined();
     void detail_failure_isTheLibrarysOrTheSystemsMessage();
     void stageText_eachStage_namesIt();
@@ -81,8 +94,9 @@ void TestErrorText::reasonText_readFailure_namesWhyItWasNotRead_data()
         << int(VfsError::Kind::Corrupt) << QStringLiteral("Corrupt archive");
     QTest::newRow("corrupt data") << int(VfsError::Kind::DataCorrupt)
                                   << QStringLiteral("Corrupt data in the archive");
+    // The format unknown: reasonText_encrypted_namesTheFormat has the others.
     QTest::newRow("encrypted") << int(VfsError::Kind::Encrypted)
-                               << QStringLiteral("Encrypted: passwords are not supported yet");
+                               << QStringLiteral("Encrypted: not supported");
     QTest::newRow("compression method") << int(VfsError::Kind::UnsupportedMethod)
                                         << QStringLiteral("Compression method not supported");
     QTest::newRow("other") << int(VfsError::Kind::Other) << QStringLiteral("Cannot read the file");
@@ -93,6 +107,76 @@ void TestErrorText::reasonText_readFailure_namesWhyItWasNotRead()
     QFETCH(int, kind);
     QFETCH(QString, expected);
     QCOMPARE(ReasonText(ReadFailure(VfsError::Kind(kind))), expected);
+}
+
+void TestErrorText::reasonText_encrypted_namesTheFormat_data()
+{
+    // Passwords are not supported (docs/milestones/M17-rar-7z.md, 加密的 ZIP、
+    // RAR、7z): the readers give the format first in the detail.
+    QTest::addColumn<QString>("detail");
+    QTest::addColumn<QString>("expected");
+    QTest::newRow("zip") << QStringLiteral("ZIP (ZipCrypto)")
+                         << QStringLiteral(
+                                "Encrypted: password-protected ZIP files are not supported");
+    QTest::newRow("zip aes") << QStringLiteral("ZIP (AES-256)")
+                             << QStringLiteral(
+                                    "Encrypted: password-protected ZIP files are not supported");
+    QTest::newRow("rar") << QStringLiteral("RAR")
+                         << QStringLiteral("Encrypted: RAR encryption is not supported");
+    QTest::newRow("7z") << QStringLiteral("7z")
+                        << QStringLiteral("Encrypted: 7z encryption is not supported");
+    // A message instead of a format: said in general.
+    QTest::newRow("no format") << QStringLiteral("No password provided")
+                               << QStringLiteral("Encrypted: not supported");
+}
+
+void TestErrorText::reasonText_encrypted_namesTheFormat()
+{
+    QFETCH(QString, detail);
+    QFETCH(QString, expected);
+    QCOMPARE(ReasonText(ReadFailure(VfsError::Kind::Encrypted, detail)), expected);
+}
+
+void TestErrorText::listingErrorText_encrypted_namesTheFormat_data()
+{
+    // Archives with encrypted names cannot be listed (RAR, 7z).
+    QTest::addColumn<QString>("detail");
+    QTest::addColumn<QString>("expected");
+    QTest::newRow("rar") << QStringLiteral("RAR")
+                         << QStringLiteral("Encrypted RAR archives are not supported");
+    QTest::newRow("7z") << QStringLiteral("7z")
+                        << QStringLiteral("Encrypted 7z archives are not supported");
+    QTest::newRow("zip") << QStringLiteral("ZIP (AES-256)")
+                         << QStringLiteral("Password-protected ZIP files are not supported");
+    QTest::newRow("no format") << QString()
+                               << QStringLiteral("Encrypted archives are not supported");
+}
+
+void TestErrorText::listingErrorText_encrypted_namesTheFormat()
+{
+    QFETCH(QString, detail);
+    QFETCH(QString, expected);
+    QCOMPARE(ListingErrorText(ListingFailure(VfsError::Kind::Encrypted, detail)), expected);
+}
+
+void TestErrorText::listingErrorText_unsupported_namesWhat_data()
+{
+    QTest::addColumn<QString>("detail");
+    QTest::addColumn<QString>("expected");
+    // libarchive cannot read them (docs/milestones/M17-rar-7z.md, 待確認問題 8).
+    QTest::newRow("solid rar 4") << kRar4SolidDetail
+                                 << QStringLiteral(
+                                        "Solid RAR archives older than RAR 5 are not supported");
+    QTest::newRow("a format") << QStringLiteral("RAR")
+                              << QStringLiteral("Archive format not supported (RAR)");
+    QTest::newRow("no detail") << QString() << QStringLiteral("Not supported yet");
+}
+
+void TestErrorText::listingErrorText_unsupported_namesWhat()
+{
+    QFETCH(QString, detail);
+    QFETCH(QString, expected);
+    QCOMPARE(ListingErrorText(ListingFailure(VfsError::Kind::Unsupported, detail)), expected);
 }
 
 void TestErrorText::formatAndDecoder_whatIsKnown_isJoined()

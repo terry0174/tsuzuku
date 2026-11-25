@@ -368,21 +368,29 @@ void TestThumbnailPanel::itemsReady_archiveCannotBeOpened_saysWhy_data()
 {
     QTest::addColumn<VfsError::Kind>("kind");
     QTest::addColumn<QString>("reason");
-    // The fake gives "fake" as the detail: the format, for Unsupported.
-    QTest::newRow("corrupt") << VfsError::Kind::Corrupt << QStringLiteral("Corrupt archive");
+    QTest::addColumn<bool>("with_detail");  // the library's message on a line of its own
+    // The fake gives "fake" as the detail: the library's message for
+    // Corrupt; the format for Unsupported and Encrypted (not a known one
+    // here), which the reason names already.
+    QTest::newRow("corrupt") << VfsError::Kind::Corrupt << QStringLiteral("Corrupt archive")
+                             << true;
     QTest::newRow("unsupported") << VfsError::Kind::Unsupported
-                                 << QStringLiteral("Archive format not supported (fake)");
+                                 << QStringLiteral("Archive format not supported (fake)") << false;
+    QTest::newRow("encrypted") << VfsError::Kind::Encrypted
+                               << QStringLiteral("Encrypted archives are not supported") << false;
 }
 
 void TestThumbnailPanel::itemsReady_archiveCannotBeOpened_saysWhy()
 {
     QFETCH(VfsError::Kind, kind);
     QFETCH(QString, reason);
+    QFETCH(bool, with_detail);
     const QString archive = work_ + QStringLiteral("/第02卷.cbz");
     backend_->SetError(archive, kind);
     NavigateAndWait(archive);
     QCOMPARE(Message()->text(), QStringLiteral("Cannot open this archive"));
     QVERIFY2(Detail()->text().startsWith(reason), qPrintable(Detail()->text()));
+    QCOMPARE(Detail()->text().endsWith(QStringLiteral("\nfake")), with_detail);
 }
 
 void TestThumbnailPanel::locationChanged_slowListing_emptyListUntilListed()
