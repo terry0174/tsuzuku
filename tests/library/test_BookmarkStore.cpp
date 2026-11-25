@@ -77,6 +77,7 @@ private slots:
     void lastFolder_notSet_isTheBar();
     void lastFolder_set_isWrittenAndReadBack();
     void lastFolder_removed_isTheBarAgain();
+    void lastFolder_itemsSkippedBeforeIt_isTheSameFolder();
     void changed_eachChange_isSignalled();
     void load_notJson_isRenamedAndStartsEmpty();
     void load_invalidItems_areSkippedWithWarnings();
@@ -458,6 +459,33 @@ void TestBookmarkStore::lastFolder_removed_isTheBarAgain()
     const Id folder = store->AddFolder(QStringLiteral("連載中"), BookmarkStore::kBar);
     store->SetLastFolder(folder);
     QVERIFY(store->Remove(folder));
+    QCOMPARE(store->GetLastFolder(), BookmarkStore::kBar);
+}
+
+void TestBookmarkStore::lastFolder_itemsSkippedBeforeIt_isTheSameFolder()
+{
+    // last_folder counts the items as written: those skipped before it (not
+    // valid, or of a newer version) do not make it another folder.
+    WriteFile(FilePath(), R"({"version": "1.0", "bar": [
+        {"type": "separator"},
+        {"type": "folder", "name": "A", "children": [
+            {"type": "bookmark"},
+            {"type": "folder", "name": "A2", "children": []},
+            {"type": "folder", "name": "A3", "children": []}]},
+        {"type": "folder", "name": "B", "children": []}],
+        "last_folder": [1, 1]})");
+    const auto store = MakeStore();
+    store->Load();
+    QCOMPARE(NamesIn(store->GetBar()), (QStringList{QStringLiteral("A"), QStringLiteral("B")}));
+    const BookmarkStore::Item& a = store->GetBar().children.at(0);
+    QCOMPARE(NamesIn(a), (QStringList{QStringLiteral("A2"), QStringLiteral("A3")}));
+    QCOMPARE(store->GetLastFolder(), a.children.at(0).id);  // A2
+    // One skipped itself: the bar.
+    WriteFile(FilePath(), R"({"version": "1.0", "bar": [
+        {"type": "separator"},
+        {"type": "folder", "name": "B", "children": []}],
+        "last_folder": [0]})");
+    store->Load();
     QCOMPARE(store->GetLastFolder(), BookmarkStore::kBar);
 }
 

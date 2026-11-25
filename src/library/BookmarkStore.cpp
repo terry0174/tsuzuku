@@ -3,6 +3,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QHash>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -34,9 +35,11 @@ const QString kBarKey = QStringLiteral("bar");
 const QString kLastFolder = QStringLiteral("last_folder");
 
 // The items of array (where: "2.1" for the first item in the second, for
-// the warnings), those that are valid; ids from next_id.
+// the warnings), those that are valid; ids from next_id. folders: the ids of
+// the folders kept, by where they are written (last_folder counts so).
 QList<BookmarkStore::Item> ParseItems(const QJsonArray& array, const QString& where,
-                                      BookmarkStore::Id& next_id, QStringList& warnings)
+                                      BookmarkStore::Id& next_id, QStringList& warnings,
+                                      QHash<QString, BookmarkStore::Id>& folders)
 {
     QList<BookmarkStore::Item> items;
     for (qsizetype i = 0; i < array.size(); ++i) {
@@ -62,7 +65,8 @@ QList<BookmarkStore::Item> ParseItems(const QJsonArray& array, const QString& wh
             }
             item.folder = true;
             item.id = next_id++;
-            item.children = ParseItems(children.toArray(), path, next_id, warnings);
+            folders.insert(path, item.id);
+            item.children = ParseItems(children.toArray(), path, next_id, warnings, folders);
             items.append(item);
             continue;
         }
@@ -214,18 +218,20 @@ BookmarkStore::LoadResult BookmarkStore::Load()
         return result;
     }
 
-    bar_.children = ParseItems(bar.toArray(), QString(), next_id_, result.warnings);
-    // The folder chosen last, by its positions from the bar.
-    const Item* folder = &bar_;
+    QHash<QString, Id> folders;
+    bar_.children = ParseItems(bar.toArray(), QString(), next_id_, result.warnings, folders);
+    // The folder chosen last, by its positions from the bar as written: those
+    // skipped before it move it not. Not a folder kept: the bar.
+    QStringList where;
     for (const QJsonValue position : document.object().value(kLastFolder).toArray()) {
         const int index = position.toInt(-1);
-        if (index < 0 || index >= folder->children.size() || !folder->children.at(index).folder) {
-            folder = &bar_;
+        if (index < 0) {
+            where.clear();
             break;
         }
-        folder = &folder->children.at(index);
+        where << QString::number(index + 1);
     }
-    last_folder_ = folder->id;
+    last_folder_ = folders.value(where.join(u'.'), kBar);
     return result;
 }
 
