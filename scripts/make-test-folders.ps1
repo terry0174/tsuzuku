@@ -14,7 +14,8 @@ Creates, under -Path (default: %TEMP%\tsuzuku-test):
   unicode       Japanese, Chinese, Korean and emoji names
   images        001.jpg to 003.jpg
   archives      ZIP archives named for what they test: names in Shift-JIS,
-                Big5, GBK and UTF-8, folders inside, an outer folder, a .cbz;
+                Big5, GBK, EUC-KR and UTF-8, folders inside, an outer folder,
+                a .cbz;
                 damaged, a RAR renamed .zip, an unsupported compression
                 method, encrypted pages, a wrong checksum, names that cannot
                 be decoded
@@ -759,6 +760,7 @@ $encodings = @{
     'shift-jis' = [System.Text.Encoding]::GetEncoding(932)
     'big5' = [System.Text.Encoding]::GetEncoding(950)
     'gbk' = [System.Text.Encoding]::GetEncoding(936)
+    'euc-kr' = [System.Text.Encoding]::GetEncoding(949)
 }
 
 # An entry of an archive: the name in $Encoding, or bytes as they are; the
@@ -896,6 +898,13 @@ Write-Zip (Join-Path $folder '簡體中文（GBK）.zip') @(
     (New-PageItem '02 第001页.jpg' 'CN-2' 'gbk'),
     (New-PageItem '03 第002页.jpg' 'CN-3' 'gbk'),
     (New-PageItem '04 后记.jpg' 'CN-4' 'gbk'))
+# Korean (M17-03): its syllables are common hanzi in GBK, so it is taken for
+# GBK unless EUC-KR is chosen for it or set as the default.
+Write-Zip (Join-Path $folder '韓文（EUC-KR）.zip') @(
+    (New-PageItem '01 표지.jpg' 'KR-1' 'euc-kr'),
+    (New-PageItem '02 제1화.jpg' 'KR-2' 'euc-kr'),
+    (New-PageItem '03 제2화.jpg' 'KR-3' 'euc-kr'),
+    (New-PageItem '04 후기.jpg' 'KR-4' 'euc-kr'))
 Write-Zip (Join-Path $folder 'UTF-8.zip') @(
     (New-PageItem '01 表紙.jpg' 'U8-1'),
     (New-PageItem '02 中文.jpg' 'U8-2'),
