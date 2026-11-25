@@ -57,6 +57,7 @@ private slots:
     void read_7zNotSolid_furtherOnStartsAgainToGoStraightThere();
     void read_twoPlaces_eachGoesOnInAPassOfItsOwn();
     void open_sameArchiveAgain_indexFromTheCache();
+    void read_indexSharedWithTheCache_entriesNotCopied();
     void open_tarNamesInShiftJis_detected();
     void hasLegacyNames_tarAnd7z_whetherAnyIsNotUtf8();
     void open_compressedTar_isSolidAndReads();
@@ -605,6 +606,24 @@ void TestLibarchiveReader::open_sameArchiveAgain_indexFromTheCache()
     QCOMPARE(again->GetPassCount(), 0);
     QCOMPARE(Names(*again), names);
     QCOMPARE(again->Read(2, 1000).bytes.size(), 100);
+}
+
+void TestLibarchiveReader::read_indexSharedWithTheCache_entriesNotCopied()
+{
+    // The index is shared with ArchiveDataCache: reading must not copy it.
+    // A copy made while reading left what the read refers to held by the
+    // cache alone, which another thread could drop (M17's review).
+    const QString path = WriteFile(QStringLiteral("pages.7z"),
+                                   WriteLibarchive(LibarchiveFormat::SevenZip, Pages(3, 100)));
+    const auto reader = OpenFile(path, ArchiveFormat::SevenZip);
+    QVERIFY(reader);
+    // Held here as the cache holds it: a copy made by the reader is another.
+    const QList<ArchiveEntry> entries = reader->GetEntries();
+    for (const qsizetype index : {2, 0, 1}) {  // the first probes whether it is solid
+        QVERIFY(!reader->Read(index, 1000).error);
+        QCOMPARE(reader->ReadHead(index, 10).bytes.size(), 10);
+    }
+    QVERIFY(reader->GetEntries().isSharedWith(entries));
 }
 
 void TestLibarchiveReader::open_tarNamesInShiftJis_detected()

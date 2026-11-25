@@ -130,6 +130,9 @@ private:
     QString cache_key_;    // ArchiveDataCache's; empty in memory
     QString options_key_;  // the index's in it
     ArchiveFormat format_;
+    // Shared with the index in the ArchiveDataCache: read through at(), not
+    // operator[], which would copy them (and leave a reference into the copy
+    // the cache holds, which another thread can drop).
     QList<ArchiveEntry> entries_;
     QList<int> positions_;  // each entry's position in libarchive's order
     FilenameDecoder::Encoding name_encoding_ = FilenameDecoder::Encoding::ShiftJis;

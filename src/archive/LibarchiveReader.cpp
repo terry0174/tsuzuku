@@ -589,7 +589,7 @@ bool LibarchiveReader::MoveTo(int position, int reading, VfsError* error)
             continue;  // a link: not listed
         }
         const qsizetype index = it - positions_.cbegin();
-        const ArchiveEntry& item = entries_[index];
+        const ArchiveEntry& item = entries_.at(index);
         if (item.folder || item.encrypted || item.size > cache.GetMaxBytes() / 4 ||
             cache.Contains(cache_key_, pass.cursor)) {
             continue;
@@ -617,10 +617,10 @@ void LibarchiveReader::ProbeSolid()
     int first = -1;
     int last = -1;
     for (qsizetype index = 0; index < entries_.size(); ++index) {
-        const ArchiveEntry& item = entries_[index];
+        const ArchiveEntry& item = entries_.at(index);
         if (!item.folder && !item.encrypted && item.size > 0) {
-            first = first < 0 ? positions_[index] : first;
-            last = positions_[index];
+            first = first < 0 ? positions_.at(index) : first;
+            last = positions_.at(index);
         }
     }
     if (first < 0 || first == last) {
@@ -673,7 +673,7 @@ std::optional<qint64> LibarchiveReader::DataOffsetOf(int position)
 
 VfsData LibarchiveReader::ReadCurrent(qsizetype index, qint64 max_size, qint64 head)
 {
-    const ArchiveEntry& item = entries_[index];
+    const ArchiveEntry& item = entries_.at(index);
     Pass& pass = Current();
     pass.read_data = true;
     QByteArray bytes;
@@ -749,14 +749,14 @@ VfsData LibarchiveReader::Read(qsizetype index, qint64 max_size)
 
 VfsData LibarchiveReader::ReadWhole(qsizetype index, qint64 max_size, bool head)
 {
-    const ArchiveEntry& item = entries_[index];
+    const ArchiveEntry& item = entries_.at(index);
     // The declared size first: a small entry cannot claim gigabytes.
     if (item.size > max_size) {
         VfsError error = ErrorOf(VfsError::Kind::TooLarge, index);
         error.detail = QStringLiteral("%1 bytes, more than %2").arg(item.size).arg(max_size);
         return VfsData{{}, error};
     }
-    const int position = positions_[index];
+    const int position = positions_.at(index);
     // Where the archive is read, for what the cache keeps: here; for a head
     // (the double page's sizes from the first page), where the page shown is.
     if (!head) {
@@ -786,7 +786,7 @@ VfsData LibarchiveReader::ReadHead(qsizetype index, qint64 size)
     if (std::optional<VfsError> error = CannotRead(index)) {
         return VfsData{{}, std::move(error)};
     }
-    const ArchiveEntry& item = entries_[index];
+    const ArchiveEntry& item = entries_.at(index);
     // In a solid archive the whole entry, kept: reading it is next when its
     // page is to be shown, and it is on the way.
     if (Caches() && item.size <= ArchiveDataCache::Instance().GetMaxBytes() / 4) {
@@ -797,7 +797,7 @@ VfsData LibarchiveReader::ReadHead(qsizetype index, qint64 size)
         return data;
     }
     VfsError error = ErrorOf(VfsError::Kind::Other, index);
-    if (!MoveTo(positions_[index], reading_ >= 0 ? reading_ : positions_[index], &error)) {
+    if (!MoveTo(positions_.at(index), reading_ >= 0 ? reading_ : positions_.at(index), &error)) {
         error.path = VfsPath{path_, item.name};
         return VfsData{{}, error};
     }
