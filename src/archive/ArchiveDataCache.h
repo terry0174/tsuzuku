@@ -64,8 +64,14 @@ public:
     // at reading: the entry read, which is position itself or further on
     // when position was on the way to it. The archive is then the one read
     // last. Not kept when larger than a quarter of the limit, or when it is
-    // the farthest from reading and there is no room.
-    void Insert(const QString& archive, int position, const QByteArray& bytes, int reading);
+    // the farthest from reading and there is no room. Not read (decompressed
+    // to list the archive, for its cover): an archive kept moves nowhere,
+    // and a new one is the one read least recently, whose contents go
+    // first, before those of the archive being read.
+    void Insert(const QString& archive, int position, const QByteArray& bytes, int reading,
+                bool read = true);
+    // Drops what is kept of archive (one that could not be listed).
+    void Remove(const QString& archive);
 
     // The index of the archive listed with options (as a string: the names
     // depend on them). The least recently used go first, past kMaxIndexes.

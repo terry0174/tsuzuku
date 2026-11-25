@@ -47,6 +47,8 @@ private slots:
     void find_notReadThere_staysWhereItIsRead();
     void readingOf_kept_isWhereTheArchiveIsRead();
     void insert_overTheLimit_dropsOtherArchivesFirst();
+    void insert_notRead_goesBeforeTheArchiveRead();
+    void remove_archive_dropsItsContents();
     void find_otherArchive_isTheArchiveReadLast();
     void keyOf_otherSizeOrTime_isAnotherArchive();
     void findIndex_sameOptions_givesTheIndex();
@@ -194,6 +196,41 @@ void TestArchiveDataCache::insert_overTheLimit_dropsOtherArchivesFirst()
     QCOMPARE(Kept(QStringLiteral("c")), (QList<int>{0, 1, 2, 9}));
     cache.Insert(QStringLiteral("c"), 3, Page(3), 3);  // its own now: 9, the farthest from 3
     QCOMPARE(Kept(QStringLiteral("c")), (QList<int>{0, 1, 2, 3}));
+}
+
+void TestArchiveDataCache::insert_notRead_goesBeforeTheArchiveRead()
+{
+    // Decompressed to list an archive (for its cover): its contents go
+    // first, the archive being read keeps its pages (M17's review).
+    ArchiveDataCache& cache = ArchiveDataCache::Instance();
+    for (int position = 3; position < 7; ++position) {
+        cache.Insert(QStringLiteral("read"), position, Page(position), 6);
+    }
+    cache.Insert(QStringLiteral("listed"), 0, Page(0), 0, false);
+    QCOMPARE(Kept(QStringLiteral("read")), (QList<int>{3, 4, 5, 6}));
+    QCOMPARE(Kept(QStringLiteral("listed")), QList<int>());
+    // Kept already: it moves nowhere, nor where it is read.
+    cache.SetMaxBytes(6 * kPage);
+    cache.Insert(QStringLiteral("listed"), 0, Page(0), 0, false);
+    cache.Insert(QStringLiteral("listed"), 9, Page(9), 9, false);
+    QCOMPARE(cache.ReadingOf(QStringLiteral("listed")), std::optional<int>(0));
+    cache.Insert(QStringLiteral("listed"), 8, Page(8), 8, false);  // over: the listed go
+    QCOMPARE(Kept(QStringLiteral("read")), (QList<int>{3, 4, 5, 6}));
+    QCOMPARE(Kept(QStringLiteral("listed")), (QList<int>{0, 8}));
+}
+
+void TestArchiveDataCache::remove_archive_dropsItsContents()
+{
+    ArchiveDataCache& cache = ArchiveDataCache::Instance();
+    cache.Insert(QStringLiteral("a"), 0, Page(0), 0);
+    cache.Insert(QStringLiteral("b"), 0, Page(0), 0);
+    cache.Insert(QStringLiteral("b"), 1, Page(1), 0);
+    cache.Remove(QStringLiteral("b"));
+    QCOMPARE(Kept(QStringLiteral("b")), QList<int>());
+    QCOMPARE(cache.GetBytes(), kPage);
+    QCOMPARE(Kept(QStringLiteral("a")), (QList<int>{0}));
+    cache.Remove(QStringLiteral("c"));  // nothing of it: nothing happens
+    QCOMPARE(cache.GetBytes(), kPage);
 }
 
 void TestArchiveDataCache::find_otherArchive_isTheArchiveReadLast()

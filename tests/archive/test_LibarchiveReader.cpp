@@ -38,6 +38,7 @@ private slots:
     void open_rar5UnicodeNames_asStored();
     void open_errnoLeftAtOutOfMemory_listsTheArchive();
     void open_rar5Solid_listingKeepsTheContents();
+    void open_rar5SolidForItsCover_keepsThePagesOfTheArchiveRead();
     void read_encryptedContent_listedButEncrypted_data();
     void read_encryptedContent_listedButEncrypted();
     void open_encryptedNames_isEncrypted_data();
@@ -299,6 +300,30 @@ void TestLibarchiveReader::open_rar5Solid_listingKeepsTheContents()
         QCOMPARE(data.bytes.size(), 4096);
     }
     QCOMPARE(reader->GetPassCount(), 1);
+}
+
+void TestLibarchiveReader::open_rar5SolidForItsCover_keepsThePagesOfTheArchiveRead()
+{
+    // Listing a solid RAR 5 decompresses all of it (for its cover, in the
+    // thumbnails): what that keeps goes before the pages of the archive being
+    // read, not after them (M17's review).
+    ArchiveDataCache::Instance().SetMaxBytes(4 * 4096);  // 4 pages
+    const QList<LibarchiveEntry> pages = Pages(10, 4096);
+    const QString path =
+        WriteFile(QStringLiteral("pages.7z"), WriteLibarchive(LibarchiveFormat::SevenZip, pages));
+    const auto reader = OpenFile(path, ArchiveFormat::SevenZip);
+    QVERIFY(reader);
+    QCOMPARE(reader->Read(6, 1 << 20).bytes, pages[6].data);  // 3 to 6 kept: full
+    const QString rar = WriteFile(QStringLiteral("solid.rar"), [] {
+        QFile file(
+            Data(QStringLiteral("libarchive/test_read_format_rar5_multiple_files_solid.rar")));
+        return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+    }());
+    QVERIFY(OpenFile(rar, ArchiveFormat::Rar));  // 4 entries of 4096 bytes
+    for (const int position : {3, 4, 5, 6}) {    // a 7z of files: positions as indexes
+        QVERIFY2(ArchiveDataCache::Instance().Contains(KeyOf(path), position),
+                 qPrintable(QString::number(position)));
+    }
 }
 
 void TestLibarchiveReader::read_encryptedContent_listedButEncrypted_data()

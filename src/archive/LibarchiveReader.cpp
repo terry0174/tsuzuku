@@ -471,6 +471,14 @@ bool LibarchiveReader::ReadIndex(const ArchiveOptions& options, VfsError* error)
             break;
     }
     ArchiveDataCache& cache = ArchiveDataCache::Instance();
+    // Not listed after all: what the listing kept is of no use.
+    const auto fail = [this, &cache] {
+        EndPass();
+        if (!cache_key_.isEmpty()) {
+            cache.Remove(cache_key_);
+        }
+        return false;
+    };
     QList<QByteArray> legacy_names;
     QList<qsizetype> to_decode;  // the entries whose names are bytes to decode
     bool backslashes = false;    // RAR 4's: their separators are '\' as stored
@@ -490,8 +498,7 @@ bool LibarchiveReader::ReadIndex(const ArchiveOptions& options, VfsError* error)
             error->kind = encrypted ? VfsError::Kind::Encrypted
                                     : FailureOf(pass.handle, VfsError::Kind::Corrupt);
             error->detail = encrypted ? GetFormat() : ErrorString(pass.handle);
-            EndPass();
-            return false;
+            return fail();
         }
         pass.cursor = ++position;
         const auto type = archive_entry_filetype(entry);
@@ -502,8 +509,7 @@ bool LibarchiveReader::ReadIndex(const ArchiveOptions& options, VfsError* error)
         if (entries_.size() >= kMaxEntries) {
             error->kind = VfsError::Kind::TooLarge;
             error->detail = QStringLiteral("more than %1 entries").arg(kMaxEntries);
-            EndPass();
-            return false;
+            return fail();
         }
         ArchiveEntry item;
         const wchar_t* wide = archive_entry_pathname_w(entry);
@@ -561,11 +567,13 @@ bool LibarchiveReader::ReadIndex(const ArchiveOptions& options, VfsError* error)
                                   ? VfsError::Kind::TooLarge
                                   : VfsError::Kind::Corrupt;
                 error->detail = data.error ? data.error->detail : QString();
-                return false;
+                return fail();
             }
             if (!data.error) {
-                // Reading starts at the beginning, usually: kept first.
-                cache.Insert(cache_key_, position, data.bytes, 0);
+                // Reading starts at the beginning, usually: kept first. Not
+                // read yet (listed for its cover, maybe): behind the archive
+                // being read, whose pages stay (M17's review).
+                cache.Insert(cache_key_, position, data.bytes, 0, false);
             }
             continue;
         }

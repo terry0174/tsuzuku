@@ -52,7 +52,7 @@ std::optional<int> ArchiveDataCache::ReadingOf(const QString& archive) const
 }
 
 void ArchiveDataCache::Insert(const QString& archive, int position, const QByteArray& bytes,
-                              int reading)
+                              int reading, bool read)
 {
     const QMutexLocker lock(&mutex_);
     if (bytes.size() > max_bytes_ / 4) {
@@ -61,16 +61,33 @@ void ArchiveDataCache::Insert(const QString& archive, int position, const QByteA
     ArchiveList::iterator it;
     if (const auto found = by_key_.constFind(archive); found != by_key_.cend()) {
         it = *found;
-        archives_.splice(archives_.begin(), archives_, it);  // read last
+        if (read) {
+            archives_.splice(archives_.begin(), archives_, it);  // read last
+            it->reading = reading;
+        }
     } else {
-        it = archives_.insert(archives_.begin(), Archive{archive, reading, {}});
+        it = archives_.insert(read ? archives_.begin() : archives_.end(),
+                              Archive{archive, reading, {}});
         by_key_.insert(archive, it);
     }
-    it->reading = reading;
     QByteArray& kept = it->contents[position];
     bytes_ += bytes.size() - kept.size();
     kept = bytes;
     Trim(max_bytes_);  // the new content too, when it is the farthest
+}
+
+void ArchiveDataCache::Remove(const QString& archive)
+{
+    const QMutexLocker lock(&mutex_);
+    const auto found = by_key_.constFind(archive);
+    if (found == by_key_.cend()) {
+        return;
+    }
+    for (const auto& content : (*found)->contents) {
+        bytes_ -= content.second.size();
+    }
+    archives_.erase(*found);
+    by_key_.erase(found);
 }
 
 std::optional<ArchiveDataCache::Index> ArchiveDataCache::FindIndex(const QString& archive,
