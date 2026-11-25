@@ -1,0 +1,514 @@
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QSignalSpy>
+#include <QTemporaryDir>
+#include <QTest>
+
+#include <memory>
+
+#include "library/BookmarkStore.h"
+
+namespace tsuzuku {
+
+namespace {
+
+using Id = BookmarkStore::Id;
+using Page = BookmarkStore::Page;
+
+VfsPath Book(const QString& name)
+{
+    return VfsPath{QStringLiteral("D:/漫畫/") + name, QString()};
+}
+
+QByteArray ReadFile(const QString& path)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) {
+        return {};
+    }
+    return file.readAll();
+}
+
+void WriteFile(const QString& path, const QByteArray& data)
+{
+    QFile file(path);
+    QVERIFY2(file.open(QIODevice::WriteOnly), qPrintable(path));
+    file.write(data);
+}
+
+// The names of a folder's items, in order.
+QStringList NamesIn(const BookmarkStore::Item& folder)
+{
+    QStringList names;
+    for (const BookmarkStore::Item& item : folder.children) {
+        names << item.name;
+    }
+    return names;
+}
+
+}  // namespace
+
+class TestBookmarkStore : public QObject {
+    Q_OBJECT
+
+private slots:
+    void init();
+
+    void load_missingFile_isEmpty();
+    void addBookmark_onTheBar_isLastAndWrittenAtOnce();
+    void addBookmark_atPosition_isPutThere();
+    void addBookmark_page_keepsItsNameIndexAndMode();
+    void addFolder_nested_isReadBackAsATree();
+    void find_id_givesTheItemAndItsFolder();
+    void findBookmark_locationAndPage_findsOnlyThatOne();
+    void findBookmark_hostInAnotherCase_isTheSameOnWindowsOnly();
+    void rename_item_changesItsName();
+    void move_withinAFolder_changesTheOrder();
+    void move_intoAnotherFolder_leavesTheFirst();
+    void move_folderIntoItself_isRefused();
+    void remove_folder_removesWhatIsInIt();
+    void unknownId_changesNothing();
+    void lastFolder_notSet_isTheBar();
+    void lastFolder_set_isWrittenAndReadBack();
+    void lastFolder_removed_isTheBarAgain();
+    void changed_eachChange_isSignalled();
+    void load_notJson_isRenamedAndStartsEmpty();
+    void load_invalidItems_areSkippedWithWarnings();
+    void load_folderInsteadOfAFile_isNotReplaced();
+    void setSaveEnabled_off_keepsTheFileAsItIs();
+
+private:
+    QString FilePath() const { return dir_->filePath(QStringLiteral("bookmarks.json")); }
+    std::unique_ptr<BookmarkStore> MakeStore() const
+    {
+        return std::make_unique<BookmarkStore>(FilePath());
+    }
+
+    std::unique_ptr<QTemporaryDir> dir_;
+};
+
+void TestBookmarkStore::init()
+{
+    dir_ = std::make_unique<QTemporaryDir>();
+    QVERIFY(dir_->isValid());
+}
+
+void TestBookmarkStore::load_missingFile_isEmpty()
+{
+    const auto store = MakeStore();
+    const BookmarkStore::LoadResult result = store->Load();
+    QVERIFY(result.warnings.isEmpty());
+    QVERIFY(result.backup_file.isEmpty());
+    QVERIFY(store->GetBar().folder);
+    QCOMPARE(store->GetBar().id, BookmarkStore::kBar);
+    QVERIFY(store->GetBar().children.isEmpty());
+    QVERIFY(!QFileInfo::exists(FilePath()));  // nothing to write
+}
+
+void TestBookmarkStore::addBookmark_onTheBar_isLastAndWrittenAtOnce()
+{
+    // Bookmarks change seldom: written as they change (docs/project_plan.md,
+    // 書籤), not later.
+    const auto store = MakeStore();
+    store->Load();
+    const Id first = store->AddBookmark(QStringLiteral("作品A"), Book(QStringLiteral("作品A")),
+                                        std::nullopt, BookmarkStore::kBar);
+    const Id second = store->AddBookmark(QStringLiteral("作品B"), Book(QStringLiteral("作品B")),
+                                         std::nullopt, BookmarkStore::kBar);
+    QVERIFY(first != second);
+    QCOMPARE(NamesIn(store->GetBar()),
+             (QStringList{QStringLiteral("作品A"), QStringLiteral("作品B")}));
+    QVERIFY(QFileInfo::exists(FilePath()));
+
+    const auto again = MakeStore();
+    again->Load();
+    QCOMPARE(NamesIn(again->GetBar()),
+             (QStringList{QStringLiteral("作品A"), QStringLiteral("作品B")}));
+    const BookmarkStore::Item& item = again->GetBar().children.at(1);
+    QVERIFY(!item.folder);
+    QCOMPARE(item.location, Book(QStringLiteral("作品B")));
+    QVERIFY(!item.page.has_value());
+    QVERIFY(item.added.isValid());
+    QVERIFY(item.added.secsTo(QDateTime::currentDateTimeUtc()) < 60);
+}
+
+void TestBookmarkStore::addBookmark_atPosition_isPutThere()
+{
+    const auto store = MakeStore();
+    store->Load();
+    for (const QString& name : {QStringLiteral("A"), QStringLiteral("C")}) {
+        store->AddBookmark(name, Book(name), std::nullopt, BookmarkStore::kBar);
+    }
+    store->AddBookmark(QStringLiteral("B"), Book(QStringLiteral("B")), std::nullopt,
+                       BookmarkStore::kBar, 1);
+    store->AddBookmark(QStringLiteral("D"), Book(QStringLiteral("D")), std::nullopt,
+                       BookmarkStore::kBar, 99);  // past the end: last
+    QCOMPARE(NamesIn(store->GetBar()), (QStringList{QStringLiteral("A"), QStringLiteral("B"),
+                                                    QStringLiteral("C"), QStringLiteral("D")}));
+}
+
+void TestBookmarkStore::addBookmark_page_keepsItsNameIndexAndMode()
+{
+    // A bookmark made in the preview or reading mode: the page, as the
+    // reading history keeps it (its name, its index when the name is gone),
+    // and the mode to open it in.
+    const auto store = MakeStore();
+    store->Load();
+    store->AddBookmark(QStringLiteral("第01卷.zip　45 / 180"), Book(QStringLiteral("第01卷.zip")),
+                       Page{QStringLiteral("045.jpg"), 44, BookmarkStore::Mode::Reading},
+                       BookmarkStore::kBar);
+    const auto again = MakeStore();
+    again->Load();
+    const BookmarkStore::Item& item = again->GetBar().children.at(0);
+    QCOMPARE(item.name, QStringLiteral("第01卷.zip　45 / 180"));
+    QVERIFY(item.page.has_value());
+    QCOMPARE(item.page->name, QStringLiteral("045.jpg"));
+    QCOMPARE(item.page->index, 44);
+    QCOMPARE(item.page->mode, BookmarkStore::Mode::Reading);
+}
+
+void TestBookmarkStore::addFolder_nested_isReadBackAsATree()
+{
+    const auto store = MakeStore();
+    store->Load();
+    const Id serial = store->AddFolder(QStringLiteral("連載中"), BookmarkStore::kBar);
+    const Id extra = store->AddFolder(QStringLiteral("番外篇"), serial);
+    store->AddBookmark(QStringLiteral("第03卷"), Book(QStringLiteral("第03卷.zip")), std::nullopt,
+                       serial);
+    store->AddBookmark(QStringLiteral("特別篇"), Book(QStringLiteral("特別篇.zip")), std::nullopt,
+                       extra);
+    store->AddBookmark(QStringLiteral("作品A"), Book(QStringLiteral("作品A")), std::nullopt,
+                       BookmarkStore::kBar);
+
+    const auto again = MakeStore();
+    again->Load();
+    const BookmarkStore::Item& bar = again->GetBar();
+    QCOMPARE(NamesIn(bar), (QStringList{QStringLiteral("連載中"), QStringLiteral("作品A")}));
+    const BookmarkStore::Item& folder = bar.children.at(0);
+    QVERIFY(folder.folder);
+    QCOMPARE(NamesIn(folder), (QStringList{QStringLiteral("番外篇"), QStringLiteral("第03卷")}));
+    QVERIFY(folder.children.at(0).folder);
+    QCOMPARE(NamesIn(folder.children.at(0)), QStringList{QStringLiteral("特別篇")});
+}
+
+void TestBookmarkStore::find_id_givesTheItemAndItsFolder()
+{
+    const auto store = MakeStore();
+    store->Load();
+    const Id folder = store->AddFolder(QStringLiteral("連載中"), BookmarkStore::kBar);
+    const Id bookmark = store->AddBookmark(
+        QStringLiteral("第03卷"), Book(QStringLiteral("第03卷.zip")), std::nullopt, folder);
+    QCOMPARE(store->Find(bookmark)->name, QStringLiteral("第03卷"));
+    QCOMPARE(store->GetParent(bookmark), std::optional<Id>(folder));
+    QCOMPARE(store->GetParent(folder), std::optional<Id>(BookmarkStore::kBar));
+    QCOMPARE(store->Find(BookmarkStore::kBar), &store->GetBar());
+    QVERIFY(!store->GetParent(BookmarkStore::kBar).has_value());
+    QVERIFY(store->Find(bookmark + 100) == nullptr);
+    QVERIFY(!store->GetParent(bookmark + 100).has_value());
+}
+
+void TestBookmarkStore::findBookmark_locationAndPage_findsOnlyThatOne()
+{
+    // What the star shows (docs/milestones/M18-bookmarks.md, 星號): the
+    // bookmark of the location bar's location; a book and a page of it are
+    // different bookmarks.
+    const auto store = MakeStore();
+    store->Load();
+    const Id folder = store->AddFolder(QStringLiteral("連載中"), BookmarkStore::kBar);
+    const Id book = store->AddBookmark(QStringLiteral("第01卷"), Book(QStringLiteral("第01卷.zip")),
+                                       std::nullopt, BookmarkStore::kBar);
+    const Id page = store->AddBookmark(
+        QStringLiteral("第01卷 45"), Book(QStringLiteral("第01卷.zip")),
+        Page{QStringLiteral("045.jpg"), 44, BookmarkStore::Mode::Preview}, folder);
+
+    const BookmarkStore::Item* found =
+        store->FindBookmark(Book(QStringLiteral("第01卷.zip")), std::nullopt);
+    QVERIFY(found != nullptr);
+    QCOMPARE(found->id, book);
+    found = store->FindBookmark(Book(QStringLiteral("第01卷.zip")), QStringLiteral("045.jpg"));
+    QVERIFY(found != nullptr);
+    QCOMPARE(found->id, page);
+    QVERIFY(store->FindBookmark(Book(QStringLiteral("第01卷.zip")), QStringLiteral("046.jpg")) ==
+            nullptr);
+    QVERIFY(store->FindBookmark(Book(QStringLiteral("第02卷.zip")), std::nullopt) == nullptr);
+}
+
+void TestBookmarkStore::findBookmark_hostInAnotherCase_isTheSameOnWindowsOnly()
+{
+    // As the reading history: file names ignore case on Windows.
+    const auto store = MakeStore();
+    store->Load();
+    store->AddBookmark(QStringLiteral("Book"), VfsPath{QStringLiteral("D:/Comics/Book"), QString()},
+                       std::nullopt, BookmarkStore::kBar);
+    const bool found = store->FindBookmark(VfsPath{QStringLiteral("d:/comics/BOOK"), QString()},
+                                           std::nullopt) != nullptr;
+#ifdef Q_OS_WIN
+    QVERIFY(found);
+#else
+    QVERIFY(!found);
+#endif
+}
+
+void TestBookmarkStore::rename_item_changesItsName()
+{
+    const auto store = MakeStore();
+    store->Load();
+    const Id folder = store->AddFolder(QStringLiteral("新增資料夾"), BookmarkStore::kBar);
+    const Id bookmark = store->AddBookmark(
+        QStringLiteral("第01卷.zip"), Book(QStringLiteral("第01卷.zip")), std::nullopt, folder);
+    QVERIFY(store->Rename(folder, QStringLiteral("連載中")));
+    QVERIFY(store->Rename(bookmark, QStringLiteral("第一卷")));
+    const auto again = MakeStore();
+    again->Load();
+    QCOMPARE(again->GetBar().children.at(0).name, QStringLiteral("連載中"));
+    QCOMPARE(again->GetBar().children.at(0).children.at(0).name, QStringLiteral("第一卷"));
+    QVERIFY(!store->Rename(BookmarkStore::kBar, QStringLiteral("書籤列")));  // not the bar
+}
+
+void TestBookmarkStore::move_withinAFolder_changesTheOrder()
+{
+    // The position is among the folder's items without the one moved:
+    // dragged on the bar, it goes where it is dropped.
+    const auto store = MakeStore();
+    store->Load();
+    QList<Id> ids;
+    for (const QString& name : {QStringLiteral("A"), QStringLiteral("B"), QStringLiteral("C")}) {
+        ids << store->AddBookmark(name, Book(name), std::nullopt, BookmarkStore::kBar);
+    }
+    QVERIFY(store->Move(ids.at(0), BookmarkStore::kBar, 2));
+    QCOMPARE(NamesIn(store->GetBar()),
+             (QStringList{QStringLiteral("B"), QStringLiteral("C"), QStringLiteral("A")}));
+    QVERIFY(store->Move(ids.at(0), BookmarkStore::kBar, 0));
+    QCOMPARE(NamesIn(store->GetBar()),
+             (QStringList{QStringLiteral("A"), QStringLiteral("B"), QStringLiteral("C")}));
+    QVERIFY(store->Move(ids.at(1), BookmarkStore::kBar, -1));  // the end
+    QCOMPARE(NamesIn(store->GetBar()),
+             (QStringList{QStringLiteral("A"), QStringLiteral("C"), QStringLiteral("B")}));
+}
+
+void TestBookmarkStore::move_intoAnotherFolder_leavesTheFirst()
+{
+    const auto store = MakeStore();
+    store->Load();
+    const Id folder = store->AddFolder(QStringLiteral("連載中"), BookmarkStore::kBar);
+    const Id bookmark = store->AddBookmark(QStringLiteral("A"), Book(QStringLiteral("A")),
+                                           std::nullopt, BookmarkStore::kBar);
+    QVERIFY(store->Move(bookmark, folder, -1));
+    QCOMPARE(NamesIn(store->GetBar()), QStringList{QStringLiteral("連載中")});
+    QCOMPARE(NamesIn(*store->Find(folder)), QStringList{QStringLiteral("A")});
+    QCOMPARE(store->GetParent(bookmark), std::optional<Id>(folder));
+    const auto again = MakeStore();
+    again->Load();
+    QCOMPARE(NamesIn(again->GetBar().children.at(0)), QStringList{QStringLiteral("A")});
+}
+
+void TestBookmarkStore::move_folderIntoItself_isRefused()
+{
+    const auto store = MakeStore();
+    store->Load();
+    const Id outer = store->AddFolder(QStringLiteral("外"), BookmarkStore::kBar);
+    const Id inner = store->AddFolder(QStringLiteral("內"), outer);
+    QSignalSpy changed(store.get(), &BookmarkStore::Changed);
+    QVERIFY(!store->Move(outer, outer, 0));
+    QVERIFY(!store->Move(outer, inner, 0));  // into what is in it
+    QVERIFY(!store->Move(BookmarkStore::kBar, outer, 0));
+    QVERIFY(!store->Move(inner, inner + 100, 0));  // no such folder
+    const Id bookmark = store->AddBookmark(QStringLiteral("A"), Book(QStringLiteral("A")),
+                                           std::nullopt, BookmarkStore::kBar);
+    QVERIFY(!store->Move(inner, bookmark, 0));  // not a folder
+    QCOMPARE(changed.count(), 1);               // the bookmark added
+    QCOMPARE(store->GetParent(inner), std::optional<Id>(outer));
+}
+
+void TestBookmarkStore::remove_folder_removesWhatIsInIt()
+{
+    const auto store = MakeStore();
+    store->Load();
+    const Id folder = store->AddFolder(QStringLiteral("連載中"), BookmarkStore::kBar);
+    const Id inside =
+        store->AddBookmark(QStringLiteral("A"), Book(QStringLiteral("A")), std::nullopt, folder);
+    const Id kept = store->AddBookmark(QStringLiteral("B"), Book(QStringLiteral("B")), std::nullopt,
+                                       BookmarkStore::kBar);
+    QVERIFY(store->Remove(folder));
+    QVERIFY(store->Find(folder) == nullptr);
+    QVERIFY(store->Find(inside) == nullptr);
+    QVERIFY(store->Find(kept) != nullptr);
+    QVERIFY(!store->Remove(BookmarkStore::kBar));
+    const auto again = MakeStore();
+    again->Load();
+    QCOMPARE(NamesIn(again->GetBar()), QStringList{QStringLiteral("B")});
+}
+
+void TestBookmarkStore::unknownId_changesNothing()
+{
+    const auto store = MakeStore();
+    store->Load();
+    const Id bookmark = store->AddBookmark(QStringLiteral("A"), Book(QStringLiteral("A")),
+                                           std::nullopt, BookmarkStore::kBar);
+    QSignalSpy changed(store.get(), &BookmarkStore::Changed);
+    const Id unknown = bookmark + 100;
+    QVERIFY(!store->Rename(unknown, QStringLiteral("X")));
+    QVERIFY(!store->Remove(unknown));
+    QVERIFY(!store->Move(unknown, BookmarkStore::kBar, 0));
+    QCOMPARE(changed.count(), 0);
+    // Added into an unknown folder: on the bar.
+    store->AddBookmark(QStringLiteral("B"), Book(QStringLiteral("B")), std::nullopt, unknown);
+    QCOMPARE(NamesIn(store->GetBar()), (QStringList{QStringLiteral("A"), QStringLiteral("B")}));
+}
+
+void TestBookmarkStore::lastFolder_notSet_isTheBar()
+{
+    const auto store = MakeStore();
+    store->Load();
+    QCOMPARE(store->GetLastFolder(), BookmarkStore::kBar);
+}
+
+void TestBookmarkStore::lastFolder_set_isWrittenAndReadBack()
+{
+    // Where the next bookmark goes (docs/milestones/M18-bookmarks.md, 待確認
+    // 問題 5): the folder chosen last, also after the program starts again.
+    const auto store = MakeStore();
+    store->Load();
+    store->AddBookmark(QStringLiteral("A"), Book(QStringLiteral("A")), std::nullopt,
+                       BookmarkStore::kBar);
+    const Id folder = store->AddFolder(QStringLiteral("連載中"), BookmarkStore::kBar);
+    const Id inner = store->AddFolder(QStringLiteral("番外篇"), folder);
+    store->SetLastFolder(inner);
+    QCOMPARE(store->GetLastFolder(), inner);
+
+    const auto again = MakeStore();
+    again->Load();
+    const BookmarkStore::Item* last = again->Find(again->GetLastFolder());
+    QVERIFY(last != nullptr);
+    QCOMPARE(last->name, QStringLiteral("番外篇"));
+    // Not a folder: unchanged.
+    const Id bookmark = again->GetBar().children.at(0).id;
+    again->SetLastFolder(bookmark);
+    QCOMPARE(again->Find(again->GetLastFolder())->name, QStringLiteral("番外篇"));
+}
+
+void TestBookmarkStore::lastFolder_removed_isTheBarAgain()
+{
+    const auto store = MakeStore();
+    store->Load();
+    const Id folder = store->AddFolder(QStringLiteral("連載中"), BookmarkStore::kBar);
+    store->SetLastFolder(folder);
+    QVERIFY(store->Remove(folder));
+    QCOMPARE(store->GetLastFolder(), BookmarkStore::kBar);
+}
+
+void TestBookmarkStore::changed_eachChange_isSignalled()
+{
+    const auto store = MakeStore();
+    store->Load();
+    QSignalSpy changed(store.get(), &BookmarkStore::Changed);
+    const Id folder = store->AddFolder(QStringLiteral("連載中"), BookmarkStore::kBar);
+    const Id bookmark = store->AddBookmark(QStringLiteral("A"), Book(QStringLiteral("A")),
+                                           std::nullopt, BookmarkStore::kBar);
+    store->Rename(bookmark, QStringLiteral("B"));
+    store->Move(bookmark, folder, 0);
+    store->Remove(bookmark);
+    QCOMPARE(changed.count(), 5);
+    store->Rename(folder, QStringLiteral("連載中"));  // the same name: no change
+    QCOMPARE(changed.count(), 5);
+}
+
+void TestBookmarkStore::load_notJson_isRenamedAndStartsEmpty()
+{
+    // As the reading history and settings.json: kept aside for a look later.
+    WriteFile(FilePath(), "{ not json");
+    const auto store = MakeStore();
+    const BookmarkStore::LoadResult result = store->Load();
+    QVERIFY(!result.backup_file.isEmpty());
+    QVERIFY(QFileInfo::exists(result.backup_file));
+    QCOMPARE(ReadFile(result.backup_file), QByteArray("{ not json"));
+    QVERIFY(!result.warnings.isEmpty());
+    QVERIFY(store->GetBar().children.isEmpty());
+    // Written again from scratch.
+    store->AddBookmark(QStringLiteral("A"), Book(QStringLiteral("A")), std::nullopt,
+                       BookmarkStore::kBar);
+    const auto again = MakeStore();
+    QVERIFY(again->Load().warnings.isEmpty());
+    QCOMPARE(NamesIn(again->GetBar()), QStringList{QStringLiteral("A")});
+}
+
+void TestBookmarkStore::load_invalidItems_areSkippedWithWarnings()
+{
+    const QJsonObject good{
+        {QStringLiteral("type"), QStringLiteral("bookmark")},
+        {QStringLiteral("name"), QStringLiteral("好的")},
+        {QStringLiteral("location"),
+         QJsonObject{{QStringLiteral("host"), QStringLiteral("D:/漫畫/好的")},
+                     {QStringLiteral("inner"), QString()}}},
+    };
+    const QJsonObject no_location{
+        {QStringLiteral("type"), QStringLiteral("bookmark")},
+        {QStringLiteral("name"), QStringLiteral("沒有位置")},
+    };
+    const QJsonObject unknown_type{
+        {QStringLiteral("type"), QStringLiteral("separator")},
+        {QStringLiteral("name"), QStringLiteral("不認得")},
+    };
+    QJsonObject bad_page = good;
+    bad_page.insert(QStringLiteral("name"), QStringLiteral("頁面不對"));
+    bad_page.insert(QStringLiteral("page_name"), QStringLiteral("045.jpg"));
+    bad_page.insert(QStringLiteral("page_index"), -3);
+    const QJsonObject folder{
+        {QStringLiteral("type"), QStringLiteral("folder")},
+        {QStringLiteral("name"), QStringLiteral("資料夾")},
+        {QStringLiteral("children"), QJsonArray{no_location, good}},
+    };
+    WriteFile(FilePath(),
+              QJsonDocument(QJsonObject{{QStringLiteral("version"), QStringLiteral("1.0")},
+                                        {QStringLiteral("bar"),
+                                         QJsonArray{good, no_location, unknown_type, bad_page,
+                                                    folder, QStringLiteral("text")}}})
+                  .toJson());
+    const auto store = MakeStore();
+    const BookmarkStore::LoadResult result = store->Load();
+    QVERIFY(result.backup_file.isEmpty());
+    QCOMPARE(result.warnings.size(), 5);  // four on the bar, one in the folder
+    QCOMPARE(NamesIn(store->GetBar()),
+             (QStringList{QStringLiteral("好的"), QStringLiteral("資料夾")}));
+    QCOMPARE(NamesIn(store->GetBar().children.at(1)), QStringList{QStringLiteral("好的")});
+}
+
+void TestBookmarkStore::load_folderInsteadOfAFile_isNotReplaced()
+{
+    // Cannot be read: starts empty, and nothing is written over it.
+    QVERIFY(QDir().mkpath(FilePath()));
+    const auto store = MakeStore();
+    const BookmarkStore::LoadResult result = store->Load();
+    QVERIFY(!result.warnings.isEmpty());
+    store->AddBookmark(QStringLiteral("A"), Book(QStringLiteral("A")), std::nullopt,
+                       BookmarkStore::kBar);
+    QCOMPARE(NamesIn(store->GetBar()), QStringList{QStringLiteral("A")});  // in memory
+    QVERIFY(QFileInfo(FilePath()).isDir());
+    QString error;
+    QVERIFY(!store->Save(&error));
+    QVERIFY(!error.isEmpty());
+}
+
+void TestBookmarkStore::setSaveEnabled_off_keepsTheFileAsItIs()
+{
+    // --screenshot: the user's bookmarks are not changed.
+    const auto store = MakeStore();
+    store->Load();
+    store->AddBookmark(QStringLiteral("A"), Book(QStringLiteral("A")), std::nullopt,
+                       BookmarkStore::kBar);
+    const QByteArray before = ReadFile(FilePath());
+    store->SetSaveEnabled(false);
+    store->AddBookmark(QStringLiteral("B"), Book(QStringLiteral("B")), std::nullopt,
+                       BookmarkStore::kBar);
+    QCOMPARE(NamesIn(store->GetBar()), (QStringList{QStringLiteral("A"), QStringLiteral("B")}));
+    QCOMPARE(ReadFile(FilePath()), before);
+}
+
+}  // namespace tsuzuku
+
+QTEST_GUILESS_MAIN(tsuzuku::TestBookmarkStore)
+#include "test_BookmarkStore.moc"

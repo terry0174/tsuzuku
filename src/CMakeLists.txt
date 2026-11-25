@@ -115,6 +115,8 @@ qt_add_library(tsuzuku_core STATIC
     image/StbImageResize.cpp
     image/ThumbnailService.cpp
     image/ThumbnailService.h
+    library/BookmarkStore.cpp
+    library/BookmarkStore.h
     library/ReadingHistory.cpp
     library/ReadingHistory.h
     utils/NaturalSort.cpp

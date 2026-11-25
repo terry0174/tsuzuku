@@ -225,6 +225,10 @@ tsuzuku_add_test(test_ReadingHistory
     SOURCES library/test_ReadingHistory.cpp
     LIBRARIES tsuzuku_core
 )
+tsuzuku_add_test(test_BookmarkStore
+    SOURCES library/test_BookmarkStore.cpp
+    LIBRARIES tsuzuku_core
+)
 tsuzuku_add_test(test_NaturalSort
     SOURCES utils/test_NaturalSort.cpp
     LIBRARIES tsuzuku_core

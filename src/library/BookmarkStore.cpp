@@ -1,0 +1,444 @@
+#include "library/BookmarkStore.h"
+
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonParseError>
+#include <QSaveFile>
+
+#include <algorithm>
+#include <functional>
+
+#include "diagnostics/LogCategories.h"
+
+namespace tsuzuku {
+
+namespace {
+
+const QString kType = QStringLiteral("type");
+const QString kBookmark = QStringLiteral("bookmark");
+const QString kFolder = QStringLiteral("folder");
+const QString kName = QStringLiteral("name");
+const QString kAdded = QStringLiteral("added");
+const QString kLocation = QStringLiteral("location");
+const QString kHost = QStringLiteral("host");
+const QString kInner = QStringLiteral("inner");
+const QString kPageName = QStringLiteral("page_name");
+const QString kPageIndex = QStringLiteral("page_index");
+const QString kMode = QStringLiteral("mode");
+const QString kChildren = QStringLiteral("children");
+const QString kBarKey = QStringLiteral("bar");
+const QString kLastFolder = QStringLiteral("last_folder");
+
+// The items of array (where: "2.1" for the first item in the second, for
+// the warnings), those that are valid; ids from next_id.
+QList<BookmarkStore::Item> ParseItems(const QJsonArray& array, const QString& where,
+                                      BookmarkStore::Id& next_id, QStringList& warnings)
+{
+    QList<BookmarkStore::Item> items;
+    for (qsizetype i = 0; i < array.size(); ++i) {
+        const QString path = where.isEmpty() ? QString::number(i + 1)
+                                             : QStringLiteral("%1.%2").arg(where).arg(i + 1);
+        const auto skip = [&](const QString& why) {
+            warnings << QStringLiteral("bookmark item %1 is skipped: %2").arg(path, why);
+        };
+        if (!array[i].isObject()) {
+            skip(QStringLiteral("not an object"));
+            continue;
+        }
+        const QJsonObject object = array[i].toObject();
+        const QString type = object.value(kType).toString();
+        BookmarkStore::Item item;
+        item.name = object.value(kName).toString();
+        item.added = QDateTime::fromString(object.value(kAdded).toString(), Qt::ISODate);
+        if (type == kFolder) {
+            const QJsonValue children = object.value(kChildren);
+            if (!(children.isUndefined() || children.isArray())) {
+                skip(QStringLiteral("its items are not a list"));
+                continue;
+            }
+            item.folder = true;
+            item.id = next_id++;
+            item.children = ParseItems(children.toArray(), path, next_id, warnings);
+            items.append(item);
+            continue;
+        }
+        if (type != kBookmark) {
+            skip(QStringLiteral("unknown type \"%1\"").arg(type));
+            continue;
+        }
+        const QJsonObject location = object.value(kLocation).toObject();
+        const QJsonValue host = location.value(kHost);
+        const QJsonValue inner = location.value(kInner);
+        if (!host.isString() || host.toString().isEmpty() ||
+            !(inner.isUndefined() || inner.isString())) {
+            skip(QStringLiteral("no location"));
+            continue;
+        }
+        item.location = VfsPath{host.toString(), inner.toString()};
+        if (object.contains(kPageName)) {
+            const QJsonValue name = object.value(kPageName);
+            // Not a whole number counts as missing (-1).
+            const int index = object.value(kPageIndex).toInt(-1);
+            if (!name.isString() || name.toString().isEmpty() || index < 0) {
+                skip(QStringLiteral("no valid page"));
+                continue;
+            }
+            item.page =
+                BookmarkStore::Page{name.toString(), index,
+                                    object.value(kMode).toString() == QLatin1String("reading")
+                                        ? BookmarkStore::Mode::Reading
+                                        : BookmarkStore::Mode::Preview};
+        }
+        item.id = next_id++;
+        items.append(item);
+    }
+    return items;
+}
+
+QJsonArray ToJson(const QList<BookmarkStore::Item>& items)
+{
+    QJsonArray array;
+    for (const BookmarkStore::Item& item : items) {
+        QJsonObject object{{kType, item.folder ? kFolder : kBookmark}, {kName, item.name}};
+        if (item.added.isValid()) {
+            object.insert(kAdded, item.added.toUTC().toString(Qt::ISODate));
+        }
+        if (item.folder) {
+            object.insert(kChildren, ToJson(item.children));
+        } else {
+            object.insert(kLocation,
+                          QJsonObject{{kHost, item.location.host}, {kInner, item.location.inner}});
+            if (item.page) {
+                object.insert(kPageName, item.page->name);
+                object.insert(kPageIndex, item.page->index);
+                object.insert(kMode, item.page->mode == BookmarkStore::Mode::Reading
+                                         ? QStringLiteral("reading")
+                                         : QStringLiteral("preview"));
+            }
+        }
+        array.append(object);
+    }
+    return array;
+}
+
+// The positions leading from folder to id, or none when id is not in it.
+std::optional<QList<int>> PathTo(const BookmarkStore::Item& folder, BookmarkStore::Id id)
+{
+    for (qsizetype i = 0; i < folder.children.size(); ++i) {
+        const BookmarkStore::Item& child = folder.children.at(i);
+        if (child.id == id) {
+            return QList<int>{int(i)};
+        }
+        if (child.folder) {
+            if (std::optional<QList<int>> path = PathTo(child, id)) {
+                path->prepend(int(i));
+                return path;
+            }
+        }
+    }
+    return std::nullopt;
+}
+
+// Whether id is folder or one of the items under it.
+bool IsWithin(const BookmarkStore::Item& folder, BookmarkStore::Id id)
+{
+    return folder.id == id || PathTo(folder, id).has_value();
+}
+
+}  // namespace
+
+BookmarkStore::BookmarkStore(QString file_path, QObject* parent)
+    : QObject(parent), file_path_(std::move(file_path))
+{
+    bar_.folder = true;
+}
+
+BookmarkStore::LoadResult BookmarkStore::Load()
+{
+    LoadResult result;
+    bar_.children.clear();
+    last_folder_ = kBar;
+    save_refused_ = false;
+
+    const QFileInfo info(file_path_);
+    if (!info.exists()) {
+        return result;
+    }
+    const QString native_path = QDir::toNativeSeparators(file_path_);
+    QFile file(file_path_);
+    if (info.isDir() || !file.open(QIODevice::ReadOnly)) {
+        result.warnings << QStringLiteral(
+                               "cannot read the bookmarks %1 (%2); they start empty and are not "
+                               "saved, so that the file is not replaced")
+                               .arg(native_path, info.isDir() ? QStringLiteral("it is a folder")
+                                                              : file.errorString());
+        save_refused_ = true;
+        return result;
+    }
+
+    QJsonParseError parse_error;
+    const QJsonDocument document = QJsonDocument::fromJson(file.readAll(), &parse_error);
+    file.close();
+    const QJsonValue bar = document.object().value(kBarKey);
+    if (parse_error.error != QJsonParseError::NoError || !bar.isArray()) {
+        const QString reason = parse_error.error != QJsonParseError::NoError
+                                   ? QStringLiteral("%1 at offset %2")
+                                         .arg(parse_error.errorString())
+                                         .arg(parse_error.offset)
+                                   : QStringLiteral("no bookmarks bar");
+        // Kept aside as settings.json is (Settings::Load()), for a look later.
+        const QString stamp =
+            QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss"));
+        QString backup = file_path_ + QStringLiteral(".bad-") + stamp;
+        for (int n = 2; QFileInfo::exists(backup); ++n) {
+            backup = file_path_ + QStringLiteral(".bad-") + stamp + QStringLiteral("-%1").arg(n);
+        }
+        if (QFile::rename(file_path_, backup)) {
+            result.backup_file = backup;
+            result.warnings << QStringLiteral(
+                                   "the bookmarks %1 are not valid (%2); the file was renamed to "
+                                   "%3 and the bookmarks start empty")
+                                   .arg(native_path, reason, QDir::toNativeSeparators(backup));
+        } else {
+            result.warnings << QStringLiteral(
+                                   "the bookmarks %1 are not valid (%2) and cannot be renamed; "
+                                   "they start empty and are not saved, so that the file is not "
+                                   "replaced")
+                                   .arg(native_path, reason);
+            save_refused_ = true;
+        }
+        return result;
+    }
+
+    bar_.children = ParseItems(bar.toArray(), QString(), next_id_, result.warnings);
+    // The folder chosen last, by its positions from the bar.
+    const Item* folder = &bar_;
+    for (const QJsonValue position : document.object().value(kLastFolder).toArray()) {
+        const int index = position.toInt(-1);
+        if (index < 0 || index >= folder->children.size() || !folder->children.at(index).folder) {
+            folder = &bar_;
+            break;
+        }
+        folder = &folder->children.at(index);
+    }
+    last_folder_ = folder->id;
+    return result;
+}
+
+const BookmarkStore::Item* BookmarkStore::Find(Id id) const
+{
+    return const_cast<BookmarkStore*>(this)->FindItem(id);
+}
+
+std::optional<BookmarkStore::Id> BookmarkStore::GetParent(Id id) const
+{
+    int position = 0;
+    const Item* parent = const_cast<BookmarkStore*>(this)->FindParent(id, &position);
+    return parent != nullptr ? std::optional<Id>(parent->id) : std::nullopt;
+}
+
+const BookmarkStore::Item* BookmarkStore::FindBookmark(
+    const VfsPath& location, const std::optional<QString>& page_name) const
+{
+    const std::function<const Item*(const Item&)> search = [&](const Item& folder) -> const Item* {
+        for (const Item& item : folder.children) {
+            if (item.folder) {
+                if (const Item* found = search(item)) {
+                    return found;
+                }
+                continue;
+            }
+            // Pages are named as listed: the same case.
+            const bool same_page =
+                page_name ? item.page && item.page->name == *page_name : !item.page.has_value();
+            if (same_page && IsSameLocation(item.location, location)) {
+                return &item;
+            }
+        }
+        return nullptr;
+    };
+    return search(bar_);
+}
+
+BookmarkStore::Id BookmarkStore::AddBookmark(const QString& name, const VfsPath& location,
+                                             std::optional<Page> page, Id folder, int position)
+{
+    Item item;
+    item.id = NextId();
+    item.name = name;
+    item.added = QDateTime::currentDateTimeUtc();
+    item.location = location;
+    item.page = std::move(page);
+    Item* into = FindItem(folder);
+    if (into == nullptr || !into->folder) {
+        into = &bar_;
+    }
+    const qsizetype at =
+        position < 0 ? into->children.size() : std::min<qsizetype>(position, into->children.size());
+    into->children.insert(at, item);
+    OnChanged();
+    return item.id;
+}
+
+BookmarkStore::Id BookmarkStore::AddFolder(const QString& name, Id folder, int position)
+{
+    Item item;
+    item.id = NextId();
+    item.folder = true;
+    item.name = name;
+    item.added = QDateTime::currentDateTimeUtc();
+    Item* into = FindItem(folder);
+    if (into == nullptr || !into->folder) {
+        into = &bar_;
+    }
+    const qsizetype at =
+        position < 0 ? into->children.size() : std::min<qsizetype>(position, into->children.size());
+    into->children.insert(at, item);
+    OnChanged();
+    return item.id;
+}
+
+bool BookmarkStore::Rename(Id id, const QString& name)
+{
+    Item* item = id == kBar ? nullptr : FindItem(id);
+    if (item == nullptr) {
+        return false;
+    }
+    if (item->name != name) {
+        item->name = name;
+        OnChanged();
+    }
+    return true;
+}
+
+bool BookmarkStore::Move(Id id, Id folder, int position)
+{
+    int from = 0;
+    Item* parent = id == kBar ? nullptr : FindParent(id, &from);
+    const Item* into = FindItem(folder);
+    if (parent == nullptr || into == nullptr || !into->folder ||
+        IsWithin(parent->children.at(from), folder)) {
+        return false;
+    }
+    Item item = parent->children.takeAt(from);
+    // Found again: taking the item out may have moved the folder in the list.
+    Item* target = FindItem(folder);
+    const qsizetype at = position < 0 ? target->children.size()
+                                      : std::min<qsizetype>(position, target->children.size());
+    target->children.insert(at, std::move(item));
+    OnChanged();
+    return true;
+}
+
+bool BookmarkStore::Remove(Id id)
+{
+    int position = 0;
+    Item* parent = id == kBar ? nullptr : FindParent(id, &position);
+    if (parent == nullptr) {
+        return false;
+    }
+    parent->children.removeAt(position);
+    OnChanged();
+    return true;
+}
+
+BookmarkStore::Id BookmarkStore::GetLastFolder() const
+{
+    const Item* folder = Find(last_folder_);
+    return folder != nullptr && folder->folder ? last_folder_ : kBar;
+}
+
+void BookmarkStore::SetLastFolder(Id folder)
+{
+    const Item* item = Find(folder);
+    if (item == nullptr || !item->folder || folder == GetLastFolder()) {
+        return;
+    }
+    last_folder_ = folder;
+    OnChanged();
+}
+
+bool BookmarkStore::Save(QString* error)
+{
+    const auto fail = [error](const QString& message) {
+        if (error != nullptr) {
+            *error = message;
+        }
+        return false;
+    };
+
+    if (save_refused_) {
+        return fail(QStringLiteral("the bookmarks %1 could not be read, so they are not replaced")
+                        .arg(QDir::toNativeSeparators(file_path_)));
+    }
+    const QString folder = QFileInfo(file_path_).absolutePath();
+    if (!QDir().mkpath(folder)) {
+        return fail(
+            QStringLiteral("cannot create the folder %1").arg(QDir::toNativeSeparators(folder)));
+    }
+    QJsonObject root{{QStringLiteral("version"), QStringLiteral("1.0")},
+                     {kBarKey, ToJson(bar_.children)}};
+    if (const std::optional<QList<int>> path = PathTo(bar_, GetLastFolder())) {
+        QJsonArray positions;
+        for (const int position : *path) {
+            positions.append(position);
+        }
+        root.insert(kLastFolder, positions);
+    }
+    QSaveFile file(file_path_);
+    if (!file.open(QIODevice::WriteOnly)) {
+        return fail(file.errorString());
+    }
+    file.write(QJsonDocument(root).toJson(QJsonDocument::Indented));
+    if (!file.commit()) {
+        return fail(file.errorString());
+    }
+    return true;
+}
+
+BookmarkStore::Item* BookmarkStore::FindItem(Id id)
+{
+    if (id == kBar) {
+        return &bar_;
+    }
+    const std::optional<QList<int>> path = PathTo(bar_, id);
+    if (!path) {
+        return nullptr;
+    }
+    Item* item = &bar_;
+    for (const int position : *path) {
+        item = &item->children[position];
+    }
+    return item;
+}
+
+BookmarkStore::Item* BookmarkStore::FindParent(Id id, int* position)
+{
+    const std::optional<QList<int>> path = id == kBar ? std::nullopt : PathTo(bar_, id);
+    if (!path) {
+        return nullptr;
+    }
+    Item* parent = &bar_;
+    for (qsizetype i = 0; i + 1 < path->size(); ++i) {
+        parent = &parent->children[path->at(i)];
+    }
+    *position = path->last();
+    return parent;
+}
+
+void BookmarkStore::OnChanged()
+{
+    if (save_enabled_ && !save_refused_) {
+        QString error;
+        if (!Save(&error)) {
+            qCWarning(lcLibrary).noquote() << "Cannot write the bookmarks:" << error;
+        }
+    }
+    emit Changed();
+}
+
+}  // namespace tsuzuku
