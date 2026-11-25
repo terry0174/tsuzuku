@@ -131,23 +131,34 @@
 - [x] 4. **以其他編碼重新開啟**（M9-R1，畫面定案後）：右鍵選單、重新列出（要加的測試：`test_ArchiveBackend`、`test_MainWindow`）
 - [x] 5. **動畫**（M12-R5）：播放時沿用載入頁面時讀到的資料；ICC 描述檔解析一次（要加的測試：`test_AnimationPlayer`、`test_PreviewPanel`）
 - [x] 6. **效能**：Release 量測大型壓縮檔（solid 與非 solid），記在實作時的決定；需要時改善
-- [ ] 7. **測試資料、文件與截圖**：`make-test-folders.ps1` 加上 RAR、7z、TAR 與加密的 ZIP 的測試資料；project_plan（支援格式、4、4.1、4.2、4.3、4.4）、翻譯；截圖確認錯誤的提示與右鍵選單；驗收清單依實作補上細節
+- [x] 7. **測試資料、文件與截圖**：`make-test-folders.ps1` 加上 RAR、7z、TAR 與加密的 ZIP 的測試資料；project_plan（支援格式、4、4.1、4.2、4.3、4.4）、翻譯；截圖確認錯誤的提示與右鍵選單；驗收清單依實作補上細節
 
 ## 驗收清單
 
-建置：先關閉開著的 Tsuzuku，以 Debug 建置（`scripts\build.cmd build`）；第 9 項用 Release（`scripts\build.cmd build dev-release`）。測試資料：重新產生（`powershell -ExecutionPolicy Bypass -File scripts\make-test-folders.ps1`，M17 加上 `archives-m17`）。
+建置：先關閉開著的 Tsuzuku，以 Debug 建置（`scripts\build.cmd build`）；第 15–17 項用 Release（`scripts\build.cmd build dev-release`，程式是 `build\dev-release\tsuzuku.exe`）。測試資料：建置之後重新產生（`powershell -ExecutionPolicy Bypass -File scripts\make-test-folders.ps1`）。M17 加上 `archives-m17` 與 `archive-pages.7z`：RAR 由腳本寫出（不壓縮），solid 的 RAR5 與加密檔名的 RAR 取自 libarchive 的測試資料（只有文字檔）；7z 以 7-Zip 建立（沒有安裝 7-Zip 時沒有 7z）；TAR 以 Windows 的 tar.exe 建立。
 
 | # | 操作 | 預期結果 | 結果 |
 |---|------|----------|------|
-| 1 | 縮圖模式開啟 `$env:TEMP\tsuzuku-test\archives-m17` | RAR4、RAR5、7z（solid 與非 solid）、TAR 的封面都出現 | |
-| 2 | 逐一開啟各壓縮檔，從第一頁翻到最後一頁 | 每一頁正常顯示，頁碼與內容相符 | |
-| 3 | 開啟 solid 的 7z，按 End 到最後一頁，再按 Home 回到第一頁 | 到最後一頁時左下角可能出現載入中的圖樣；回到第一頁很快 | |
-| 4 | 開啟副檔名錯了的壓縮檔（實際是 RAR 的 `.cbz`） | 照常開啟 | |
-| 5 | 開啟加密的 ZIP、RAR、7z（只加密內容、連檔名也加密） | 只加密內容：列得出頁，每頁說明「不支援有密碼的 ZIP」「不支援加密的 RAR（7z）」；連檔名也加密：無法開啟，說明原因 | |
-| 6 | 開啟損毀的 RAR、7z | 說明壓縮檔損毀，不會當掉 | |
-| 7 | 在 `archives` 中，對檔名是簡體中文（GBK）的 ZIP 按右鍵 →「檔名的編碼」→ Shift-JIS，再改回 GBK | 改成 Shift-JIS 時名稱變成亂碼，改回 GBK 時恢復；子選單中目前的編碼打勾 | |
-| 8 | 對 RAR5 或 7z 按右鍵 | 「檔名的編碼」是灰色的 | |
-| 9 | Release：開啟 1,000 頁的 solid 7z，按住 → 連續翻頁；7z 中的動畫播放 | 翻頁流暢；動畫照常播放 | |
+| 1 | 縮圖模式開啟 `$env:TEMP\tsuzuku-test\archives-m17` | 有圖片的壓縮檔顯示封面：RAR4.cbr、RAR4 Shift-JIS.rar、RAR5.cbr、RAR 截斷.cbr、其實是 RAR.cbz、TAR.cbt、TAR gzip.cbt、7z solid.cb7、7z 非 solid.7z、7z 動畫.7z。`RAR5 solid（文字檔）.rar` 沒有圖片，是系統圖示。其他的滑鼠停在上面時，提示說明原因（第 5–8 項）。狀態列是「18 個壓縮檔」，錯誤的數目是 5（無法開啟的 5 個） | |
+| 2 | 逐一開啟 RAR4.cbr、RAR5.cbr、TAR.cbt、TAR gzip.cbt、7z solid.cb7、7z 非 solid.7z，從第一頁翻到最後一頁 | 每一頁正常顯示，頁上的標示依序是 RAR4-1～RAR4-5、RAR5-1～RAR5-5；TAR 與 7z 是 M17-1～M17-10 | |
+| 3 | 開啟 `RAR4 Shift-JIS.rar`（名稱是 Shift-JIS 的位元組，沒有 RAR 的 Unicode 名稱） | 列出資料夾「ソ」、`ページ.jpg`、`表紙.jpg`，資料夾中是 `能.jpg`（建立時的名稱是 `ソ\能.jpg`，`\` 是 RAR 4 的資料夾分隔）。名稱沒有亂碼，沒有多出其他資料夾（表、ソ、能的第二個位元組與 `\` 相同，實作時的決定 4） | |
+| 4 | 開啟 `其實是 RAR.cbz` | 照常開啟（依檔頭是 RAR5），3 頁：CBZ-1～CBZ-3 | |
+| 5 | 只加密內容：開啟 `RAR 加密內容.cbr`、`7z 加密內容.7z`，與 `archives` 中的 `加密.zip` | 列得出頁。加密的頁（ZIP 是 001、002）的錯誤畫面與縮圖的提示：「已加密：不支援加密的 RAR」「已加密：不支援加密的 7z」「已加密：不支援有密碼的 ZIP」（ZIP 的下一行是加密方式 `ZIP (ZipCrypto)`）。在 archives-m17 中，前兩個的封面是系統圖示，提示「無法讀取封面 001.jpg：已加密：…」 | |
+| 6 | 連檔名也加密：開啟 `RAR 加密檔名.rar`、`7z 加密檔名.7z` | 「無法開啟這個壓縮檔」，下面是「不支援加密的 RAR：路徑」「不支援加密的 7z：路徑」 | |
+| 7 | 開啟 `RAR4 solid.rar` | 「無法開啟這個壓縮檔」，下面是「不支援 RAR 4 以前的 solid 壓縮檔：路徑」；縮圖的提示也是 | |
+| 8 | 損毀：開啟 `RAR 損毀.rar`（標頭的 CRC 不對）、`7z 損毀.7z`（只有前半）、`RAR 截斷.cbr`（RAR5 只有前半，像下載到一半） | 前兩個：「無法開啟這個壓縮檔」，下面是「壓縮檔損毀：路徑」與程式庫的訊息（`Header CRC error`、`Seek error`）。RAR 截斷：列出 001～003，第 1、2 頁正常，第 3 頁「壓縮檔中的資料損毀」，004、005 不列出（libarchive 把截斷的地方當作結尾，實作時的決定 7）。都不會當掉 | |
+| 9 | `archives` 中對 `簡體中文（GBK）.zip` 按右鍵 →「檔名的編碼」 | 子選單：自動判斷（GBK）、Shift-JIS（日文）、Big5（正體中文）、GBK（簡體中文）、UTF-8；「自動判斷（GBK）」打勾 | |
+| 10 | 選「Shift-JIS（日文）」，再開啟這個壓縮檔 | 名稱變成亂碼；在其中的空白處按右鍵 →「檔名的編碼」：「Shift-JIS（日文）」打勾，「自動判斷」的括號中仍是 GBK | |
+| 11 | 在其中的空白處按右鍵 →「檔名的編碼」→「自動判斷（GBK）」 | 回到壓縮檔的最上層，名稱恢復 | |
+| 12 | 回到 `archives`，對 `簡體中文（GBK）.zip` 再選「Shift-JIS（日文）」；關閉 Tsuzuku 再開啟，開啟這個壓縮檔 | 名稱正常：選的編碼只在程式開著的期間有效，再開啟時回到自動判斷 | |
+| 13 | `archives-m17` 中，對 `RAR4 Shift-JIS.rar` 按右鍵；再對 `RAR5.cbr`、`7z solid.cb7` 按右鍵 | RAR4 Shift-JIS：「檔名的編碼」可以選，「自動判斷（Shift-JIS）」打勾。RAR5、7z：「檔名的編碼」是灰色的（名稱都是 Unicode） | |
+| 14 | 開啟 `7z 動畫.7z`，看 `01 counter.gif` 與 `03 counter.webp` | 動畫照常播放（數字依序增加） | |
+| 15 | Release：開啟 `$env:TEMP\tsuzuku-test\archive-pages.7z`（1,000 頁的 solid 7z），按住 → 連續翻頁 | 翻頁流暢 | |
+| 16 | Release：按 End 到最後一頁，再按 Home 回到第一頁，再按 End | 第一次 End 要等約 18 秒（solid 的 7z 要從頭解壓縮到最後；libarchive 以單執行緒解壓縮，待處理清單 M17-R2），等待時左下角有載入中的圖樣。Home 很快。再按 End 又要等約 18 秒：解出的頁面共 1.2 GB，快取（256 MB）放不下，回到第一頁時丟掉了離它最遠的最後面的頁（實作時的決定 3） | |
+| 17 | Release：按 D 切換成雙頁，從第一頁連續翻頁 | 翻頁流暢（修正前，雙頁讀頁面尺寸與正在看的頁互相讓對方從頭解壓縮，實作時的決定 14） | |
+| 18 | （有的話）開啟自己收藏中的 RAR（CBR）與 7z，翻頁、跳到最後一頁 | 照常開啟、翻頁。這台電腦沒有 WinRAR，大型的 RAR 只能在驗收時確認（實作時的決定 14）；RAR 4 以前的 solid 壓縮檔說明不支援 | |
+
+RAR 的限制（libarchive）：不壓縮（stored）的項目不檢查 CRC，資料損毀時照樣交給解碼器（圖片可能有雜訊或無法解碼）；壓縮過的項目、7z 會檢查。這是程式庫的行為（工作項目 7 發現），所以損毀的測試資料改為標頭的 CRC 錯誤與截斷。
 
 ## 待確認問題
 
@@ -246,6 +257,11 @@
     - libarchive 的限制：solid 7z 的解壓縮約 14～16 MB/s（liblzma 單執行緒）。同一個檔案讀完：libarchive 56 秒、7-Zip 單執行緒 34 秒、7-Zip 多執行緒 7 秒。所以大型 solid 7z 跳到很後面的頁要等（790 MB 約 1 分鐘，左下角有載入中的圖樣；一般 100 MB 的一本約 6 秒）。改善要換解壓縮的程式庫，記在待處理清單 M17-R2
     - RAR：這台電腦沒有 WinRAR，無法建立大型的 RAR 量測；驗收時以實際的檔案確認
     - 兩個 pass 的記憶體：solid 壓縮檔的兩個 pass 都在讀時，各有一份解壓縮器（7z 的字典 32～256 MB），記在 M17-R1
+15. **手動驗收的測試資料**（工作項目 7，`make-test-folders.ps1` 的 `archives-m17`）：
+    - RAR 由腳本寫出（不壓縮）：RAR 4、RAR5、副檔名錯了的、Shift-JIS 名稱的 RAR 4。libarchive 的測試資料中，只加密內容與損毀的 RAR 只有文字檔，不是頁面，畫面上看不到訊息，所以改由腳本寫出：標示為加密的 RAR 4（檔案標頭的加密旗標，內容沒有真的加密；libarchive 依旗標判斷，與真的加密的 RAR 一樣）、標頭的 CRC 錯誤、截斷一半的 RAR5。solid 的 RAR5 與加密檔名的 RAR 仍取自 libarchive（只有 WinRAR 能建立）
+    - libarchive 3.8.9 不檢查不壓縮（stored）的 RAR 項目的 CRC：RAR 4 讀完資料就回報結尾，跳過檢查；RAR5 不壓縮的項目不走到檢查。壓縮過的項目與 7z 會檢查。所以資料損毀的 RAR 看不出來（腳本寫出的都不壓縮），不做這種測試資料；交付時說明，建議回報 libarchive
+    - 7z 以 7-Zip 建立；TAR 以 Windows 的 tar.exe，以路徑指定（Git 的 GNU tar 排在 PATH 前面時會把 `C:` 當成遠端主機，TAR 沒有寫出）。7-Zip、tar.exe 失敗時腳本停止，不會默默少了測試資料
+    - `archive-pages.7z`：1000-images 的 1,000 頁，7-Zip 預設的 solid（一個區塊），232 MB，解出 1.2 GB；驗收大型 solid 7z 的翻頁。Release 量測（工作項目 6 的量測程式）：列出 11 ms，循序每頁 17.5 ms（最多 28 ms），跳到最後一頁 18 秒，回到第一頁 26 ms，再跳到最後一頁 17 秒（快取放不下整本，回到第一頁時丟掉了最後面的頁），雙頁讀頁面尺寸與翻頁交錯 30 次 1.1 秒
 
 ## 驗收說明
 
@@ -289,6 +305,14 @@
 - 工作項目 6：Release 量測（實作時的決定 14）。發現並修正兩個問題：非 solid 的 7z 跳頁時解壓縮途中的項目，以及雙頁讀頁面尺寸時與正在看的頁互相從頭解壓縮。新增測試：`test_LibarchiveReader` 的 solid 的判斷、非 solid 的 7z 往前跳、兩個 pass；`test_ArchiveDataCache` 的讀開頭不改變目前的位置。全部 86 個測試通過，沒有警告
 - commit 標題的類別：工作項目 5 的 commit（`9a32fcc`）用了 CLAUDE.md 沒有的 perf，應為 feat；已 push，改寫要負責人同意，已詢問
 - 下一步：工作項目 7（測試資料、文件與截圖）
+- 工作項目 7：
+  - `make-test-folders.ps1` 加上 `archives-m17` 與 `archive-pages.7z`（實作時的決定 15）。腳本寫出的 RAR 4、RAR5 以 7-Zip 檢查，CRC 都正確
+  - 在 Git Bash 執行腳本時，`tar.exe` 找到 Git 的 GNU tar，把 `C:` 當成遠端主機，TAR 沒有寫出，腳本卻照樣成功結束：改為以路徑指定 Windows 的 tar.exe，7-Zip、tar.exe 都檢查結束代碼
+  - 截圖檢查時發現並修正（`cadc07f`，實作時的決定 11）：RAR 4 以前的 solid 壓縮檔的封面提示是 M9 的「尚未支援」；加密的 7z 的錯誤畫面最後一行只有「7z」。新增 `test_ErrorText` 的兩個測試，修改前失敗
+  - 發現 libarchive 不檢查不壓縮的 RAR 項目的 CRC（實作時的決定 15）：損毀的測試資料改為標頭的 CRC 錯誤與截斷；libarchive 的只加密內容的 RAR 只有文字檔，改為腳本寫出標示為加密的 RAR 4
+  - project_plan v2.78：依實作更新支援格式、libarchive 的限制、4、4.1～4.4、圖片快取與預覽模式的動畫（M12-R5）、目錄樹
+  - 驗收清單依實作重寫（18 項），以截圖程式（不放進 repo）確認：縮圖與提示、右鍵選單與「檔名的編碼」子選單（RAR 4 的 Shift-JIS、GBK 的 ZIP、灰色的 RAR5 與 7z）、無法開啟的訊息、加密頁的錯誤畫面、7z 中的動畫播放；Release 量測 `archive-pages.7z`（實作時的決定 15）
+  - 勾選工作項目 7。下一步：/code-review，之後全部的測試、格式檢查、clang-check、本機 ci-windows，寫驗收說明後交付
 
 ## 驗收紀錄
 

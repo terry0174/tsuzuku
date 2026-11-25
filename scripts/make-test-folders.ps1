@@ -4,7 +4,8 @@ Creates the test folders for the acceptance of M3 (docs/milestones/M3-file-brows
 M5 (docs/milestones/M5-thumbnails.md), M7 (docs/milestones/M7-preview-mode.md), M9
 (docs/milestones/M9-zip-cbz.md), M10 (docs/milestones/M10-progress-diagnostics.md),
 M11 (docs/milestones/M11-interpolation.md), M12 (docs/milestones/M12-animation.md),
-M13 (docs/milestones/M13-double-page.md) and M14 (docs/milestones/M14-reading-mode.md).
+M13 (docs/milestones/M13-double-page.md), M14 (docs/milestones/M14-reading-mode.md)
+and M17 (docs/milestones/M17-rar-7z.md).
 
 .DESCRIPTION
 Creates, under -Path (default: %TEMP%\tsuzuku-test):
@@ -63,6 +64,17 @@ Creates, under -Path (default: %TEMP%\tsuzuku-test):
                 of turning pages in an archive
   100-archives  100 archives of 5 pages from 1000-images, for the speed of
                 the archives' covers
+  archives-m17  RAR, 7z and TAR (M17): RAR4.cbr, RAR5.cbr and 其實是 RAR.cbz
+                (stored, written here); RAR4 Shift-JIS.rar, names without RAR's
+                Unicode names (表紙, ソ\能: their second bytes are 0x5C); pages
+                marked encrypted, a damaged header, a RAR cut in half;
+                libarchive's test RAR files (solid RAR 5, encrypted names) and
+                a RAR 4 solid one; 7z made by 7-Zip (solid, not solid,
+                encrypted, damaged, animations) and TAR made by Windows'
+                tar.exe (plain, gzip)
+  archive-pages.7z  the 1,000 pages of 1000-images in a solid 7z (7-Zip's
+                default), for the speed of a solid archive (M17). The 7z
+                archives are made only when 7-Zip is installed
   history       books to read for the reading history (M10): 作品A (第01卷,
                 第02卷 of 20 pages, 第03卷.zip, 第04卷.zip with an outer folder),
                 作品B (another 第01卷), 作品C (8 volumes of 3 pages: more than
@@ -78,9 +90,9 @@ Creates, under -Path (default: %TEMP%\tsuzuku-test):
                 one shrunk) and a strip of 800 x 20000; 第03話, two strips,
                 the last folder
 The files of the M3 folders are placeholders, not real images: their
-thumbnails fail, as empty files. The archives take about 0.8 GB besides the
-1.2 GB of 1000-images. -PagesOnly creates 1000-images only, for timing on
-another drive (for example a hard disk).
+thumbnails fail, as empty files. The archives take about 1.1 GB besides the
+1.2 GB of 1000-images (0.8 GB without 7-Zip). -PagesOnly creates 1000-images
+only, for timing on another drive (for example a hard disk).
 Running it again replaces the folders. -Remove deletes everything it created.
 The script only deletes a folder that has its marker file, so a mistyped
 -Path cannot delete anything else.
@@ -487,8 +499,8 @@ namespace TsuzukuTest
         static readonly uint[] crcTable = MakeCrcTable();
 
         // 2024-05-06 07:08:10 in MS-DOS format.
-        const ushort DosTime = (7 << 11) | (8 << 5) | (10 / 2);
-        const ushort DosDate = ((2024 - 1980) << 9) | (5 << 5) | 6;
+        internal const ushort DosTime = (7 << 11) | (8 << 5) | (10 / 2);
+        internal const ushort DosDate = ((2024 - 1980) << 9) | (5 << 5) | 6;
 
         static uint[] MakeCrcTable()
         {
@@ -505,7 +517,7 @@ namespace TsuzukuTest
             return table;
         }
 
-        static uint Crc32(byte[] data)
+        internal static uint Crc32(byte[] data)
         {
             uint crc = 0xFFFFFFFFu;
             for (int i = 0; i < data.Length; i++)
@@ -607,6 +619,135 @@ namespace TsuzukuTest
                 writer.Write((ushort)0);
                 writer.Flush();
             }
+        }
+    }
+
+    // An entry of a RAR archive (M17).
+    public class RarItem
+    {
+        public byte[] Name;  // RAR 4: as stored, without RAR's Unicode name; RAR 5: UTF-8
+        public byte[] Data;
+        // RAR 4: marked encrypted (FHD_PASSWORD), the data as it is. Readers
+        // that cannot decrypt (libarchive) say so from the mark.
+        public bool Encrypted;
+    }
+
+    // RAR archives, stored (RAR's technical notes): only WinRAR compresses
+    // RAR. The readers decompress libarchive's test files in the unit tests
+    // (tests/archives).
+    public static class Rar
+    {
+        // RAR 1.5 to 4: the marker, the main header, a file header and its
+        // data for each entry, the end of the archive.
+        public static void Write4(string path, RarItem[] items)
+        {
+            using (FileStream file = new FileStream(path, FileMode.Create, FileAccess.Write))
+            {
+                BinaryWriter writer = new BinaryWriter(file);
+                writer.Write(new byte[] { 0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x00 });
+                WriteHeader4(writer, 0x73, 0, new byte[6]);  // the main header: 6 bytes reserved
+                foreach (RarItem item in items)
+                {
+                    MemoryStream bytes = new MemoryStream();
+                    BinaryWriter fields = new BinaryWriter(bytes);
+                    fields.Write((uint)item.Data.Length);  // packed
+                    fields.Write((uint)item.Data.Length);  // unpacked
+                    fields.Write((byte)2);                 // made on Windows
+                    fields.Write(Zip.Crc32(item.Data));
+                    fields.Write(((uint)Zip.DosDate << 16) | Zip.DosTime);
+                    fields.Write((byte)29);    // the version to extract it: 2.9
+                    fields.Write((byte)0x30);  // stored
+                    fields.Write((ushort)item.Name.Length);
+                    fields.Write(0x20u);       // attributes: archive
+                    fields.Write(item.Name);
+                    fields.Flush();
+                    // 0x8000: the data follows; 0x0004: encrypted
+                    ushort flags = (ushort)(0x8000 | (item.Encrypted ? 0x0004 : 0));
+                    WriteHeader4(writer, 0x74, flags, bytes.ToArray());
+                    writer.Write(item.Data);
+                }
+                WriteHeader4(writer, 0x7B, 0x4000, new byte[0]);  // the end of the archive
+                writer.Flush();
+            }
+        }
+
+        // A RAR 4 header: the low 16 bits of the CRC-32 of the rest, its
+        // type, flags and size, then fields.
+        static void WriteHeader4(BinaryWriter writer, byte type, ushort flags, byte[] fields)
+        {
+            MemoryStream bytes = new MemoryStream();
+            BinaryWriter header = new BinaryWriter(bytes);
+            header.Write(type);
+            header.Write(flags);
+            header.Write((ushort)(7 + fields.Length));
+            header.Write(fields);
+            header.Flush();
+            byte[] rest = bytes.ToArray();
+            writer.Write((ushort)(Zip.Crc32(rest) & 0xFFFF));
+            writer.Write(rest);
+        }
+
+        // RAR 5: the signature, the main header, a file header and its data
+        // for each entry, the end of the archive.
+        public static void Write5(string path, RarItem[] items)
+        {
+            using (FileStream file = new FileStream(path, FileMode.Create, FileAccess.Write))
+            {
+                BinaryWriter writer = new BinaryWriter(file);
+                writer.Write(new byte[] { 0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x01, 0x00 });
+                WriteHeader5(writer, 1, 0, Vint(0));  // the main header: no archive flags
+                foreach (RarItem item in items)
+                {
+                    MemoryStream bytes = new MemoryStream();
+                    BinaryWriter fields = new BinaryWriter(bytes);
+                    fields.Write(Vint((ulong)item.Data.Length));  // the data's size
+                    fields.Write(Vint(0x0002 | 0x0004));          // file flags: a time, a CRC-32
+                    fields.Write(Vint((ulong)item.Data.Length));  // unpacked
+                    fields.Write(Vint(0x20));                     // attributes: archive
+                    fields.Write(1714979290u);                    // 2024-05-06 07:08:10 UTC
+                    fields.Write(Zip.Crc32(item.Data));
+                    fields.Write(Vint(0));  // compression: stored, the smallest dictionary
+                    fields.Write(Vint(0));  // made on Windows
+                    fields.Write(Vint((ulong)item.Name.Length));
+                    fields.Write(item.Name);
+                    fields.Flush();
+                    WriteHeader5(writer, 2, 0x0002, bytes.ToArray());  // 0x0002: the data follows
+                    writer.Write(item.Data);
+                }
+                WriteHeader5(writer, 5, 0, Vint(0));  // the end of the archive
+                writer.Flush();
+            }
+        }
+
+        // A RAR 5 header: the CRC-32 of the rest, its size (from its type on),
+        // type and flags, then fields.
+        static void WriteHeader5(BinaryWriter writer, ulong type, ulong flags, byte[] fields)
+        {
+            MemoryStream body = new MemoryStream();
+            body.Write(Vint(type), 0, Vint(type).Length);
+            body.Write(Vint(flags), 0, Vint(flags).Length);
+            body.Write(fields, 0, fields.Length);
+            byte[] size = Vint((ulong)body.Length);
+            MemoryStream rest = new MemoryStream();
+            rest.Write(size, 0, size.Length);
+            body.Position = 0;
+            body.CopyTo(rest);
+            byte[] covered = rest.ToArray();
+            writer.Write(Zip.Crc32(covered));
+            writer.Write(covered);
+        }
+
+        // A number of 7 bits a byte, the lowest first; the high bit: more follow.
+        static byte[] Vint(ulong value)
+        {
+            MemoryStream bytes = new MemoryStream();
+            do
+            {
+                byte low = (byte)(value & 0x7F);
+                value >>= 7;
+                bytes.WriteByte(value != 0 ? (byte)(low | 0x80) : low);
+            } while (value != 0);
+            return bytes.ToArray();
         }
     }
 }
@@ -1041,6 +1182,141 @@ for ($i = 1; $i -le 100; $i++) {
     Write-Zip (Join-Path $folder ('第{0:D3}卷.zip' -f $i)) @(1..5 | ForEach-Object {
         New-ZipItem ('{0:D3}.jpg' -f $_) -File (Join-Path $pages ('{0:D4}.jpg' -f (10 * ($i - 1) + $_))) })
 }
+
+# archives-m17 (M17): RAR, 7z and TAR. RAR stored by TsuzukuTest.Rar, with
+# libarchive's test files (tests\archives) for what only WinRAR makes: a
+# solid RAR 5, encrypted names. 7z by 7-Zip when it is installed; TAR by the
+# tar.exe of Windows (libarchive's bsdtar).
+Write-Host 'Writing archives-m17'
+$m17 = New-Folder 'archives-m17'
+$archiveData = Join-Path $PSScriptRoot '..\tests\archives'
+
+# $Count pages labelled $Label-1 on, named 001.jpg on, or by $Names.
+function New-ArchivePages([string]$Label, [int]$Count, [string[]]$Names = @()) {
+    for ($i = 1; $i -le $Count; $i++) {
+        $script:pageNumber++
+        $name = if ($i -le $Names.Count) { $Names[$i - 1] } else { '{0:D3}.jpg' -f $i }
+        [pscustomobject]@{ Name = $name; Data = (Get-PageBytes $script:pageNumber "$Label-$i") }
+    }
+}
+
+# A stored RAR archive: RAR 4, the names in $Encoding as they are (without
+# RAR's Unicode names), or RAR 5 (UTF-8). -Encrypted (RAR 4): the pages
+# marked encrypted.
+function Write-Rar([string]$File, [int]$Version, [object[]]$Pages, [string]$Encoding = 'utf-8',
+                   [switch]$Encrypted) {
+    $items = foreach ($page in $Pages) {
+        $item = New-Object TsuzukuTest.RarItem
+        $item.Name = $encodings[$Encoding].GetBytes($page.Name)
+        $item.Data = $page.Data
+        $item.Encrypted = [bool]$Encrypted
+        $item
+    }
+    if ($Version -eq 4) {
+        [TsuzukuTest.Rar]::Write4($File, [TsuzukuTest.RarItem[]]$items)
+    } else {
+        [TsuzukuTest.Rar]::Write5($File, [TsuzukuTest.RarItem[]]$items)
+    }
+}
+
+Write-Rar (Join-Path $m17 'RAR4.cbr') 4 (New-ArchivePages 'RAR4' 5)
+# 表, ソ and 能 end with byte 0x5C, RAR 4's folder separator.
+Write-Rar (Join-Path $m17 'RAR4 Shift-JIS.rar') 4 `
+    (New-ArchivePages 'SJIS' 3 @('表紙.jpg', 'ソ\能.jpg', 'ページ.jpg')) 'shift-jis'
+Write-Rar (Join-Path $m17 'RAR5.cbr') 5 (New-ArchivePages 'RAR5' 5)
+Write-Rar (Join-Path $m17 '其實是 RAR.cbz') 5 (New-ArchivePages 'CBZ' 3)
+# Pages marked encrypted: libarchive's encrypted test files hold text files,
+# not pages.
+Write-Rar (Join-Path $m17 'RAR 加密內容.cbr') 4 (New-ArchivePages 'ENC' 3) -Encrypted
+# Damaged: the CRC of RAR4.cbr's first file header changed (after the marker,
+# 7 bytes, and the main header, 13): it cannot be opened. libarchive checks
+# no CRC of stored data, so a page's data changed would not be noticed.
+$bytes = [System.IO.File]::ReadAllBytes((Join-Path $m17 'RAR4.cbr'))
+$bytes[20] = $bytes[20] -bxor 0xFF
+[System.IO.File]::WriteAllBytes((Join-Path $m17 'RAR 損毀.rar'), $bytes)
+# RAR5.cbr cut in half, as an unfinished download: the pages before the cut
+# are read, the one cut is damaged, the rest are not listed.
+$cut = Join-Path $m17 'RAR 截斷.cbr'
+Copy-Item -LiteralPath (Join-Path $m17 'RAR5.cbr') -Destination $cut
+$stream = [System.IO.File]::Open($cut, [System.IO.FileMode]::Open)
+try {
+    $stream.SetLength([long][math]::Floor($stream.Length / 2))
+} finally {
+    $stream.Dispose()
+}
+foreach ($copy in @(
+        @('libarchive\test_read_format_rar5_multiple_files_solid.rar', 'RAR5 solid（文字檔）.rar'),
+        @('libarchive\test_read_format_rar5_encrypted_filenames.rar', 'RAR 加密檔名.rar'),
+        @('rar4-solid-flag.rar', 'RAR4 solid.rar'))) {
+    Copy-Item -LiteralPath (Join-Path $archiveData $copy[0]) -Destination (Join-Path $m17 $copy[1])
+}
+
+$m17Pages = Join-Path $Path '.archives-m17-pages'
+New-Item -ItemType Directory -Path $m17Pages | Out-Null
+foreach ($page in New-ArchivePages 'M17' 10) {
+    [System.IO.File]::WriteAllBytes((Join-Path $m17Pages $page.Name), $page.Data)
+}
+$m17Names = @(Get-ChildItem -LiteralPath $m17Pages -Name)
+
+# Stops when the archiver run last (tar.exe or 7-Zip) could not write $File.
+function Assert-Archived([string]$File) {
+    if ($LASTEXITCODE -ne 0) {
+        throw "Could not write $File (exit code $LASTEXITCODE)"
+    }
+}
+
+# Windows' own tar.exe by its path: a GNU tar found first on PATH (Git's)
+# takes the C: of a path for a remote host.
+$tar = Join-Path $env:SystemRoot 'System32\tar.exe'
+if (Test-Path -LiteralPath $tar) {
+    $file = Join-Path $m17 'TAR.cbt'
+    & $tar -cf $file -C $m17Pages @m17Names
+    Assert-Archived $file
+    $file = Join-Path $m17 'TAR gzip.cbt'
+    & $tar -czf $file -C $m17Pages @m17Names
+    Assert-Archived $file
+} else {
+    Write-Host "Windows' tar.exe was not found: no TAR archives in archives-m17"
+}
+$sevenZip = Join-Path $env:ProgramFiles '7-Zip\7z.exe'
+if (Test-Path -LiteralPath $sevenZip) {
+    $source = Join-Path $m17Pages '*.jpg'
+    $file = Join-Path $m17 '7z solid.cb7'
+    & $sevenZip a -t7z $file $source | Out-Null
+    Assert-Archived $file
+    $file = Join-Path $m17 '7z 非 solid.7z'
+    & $sevenZip a -t7z '-ms=off' $file $source | Out-Null
+    Assert-Archived $file
+    $file = Join-Path $m17 '7z 加密內容.7z'
+    & $sevenZip a -t7z '-ptest' $file $source | Out-Null
+    Assert-Archived $file
+    $file = Join-Path $m17 '7z 加密檔名.7z'
+    & $sevenZip a -t7z '-ptest' '-mhe=on' $file $source | Out-Null
+    Assert-Archived $file
+    # Animations played from the data read for their page (M12-R5).
+    $file = Join-Path $m17 '7z 動畫.7z'
+    & $sevenZip a -t7z $file (Join-Path $Path 'animation\01 counter.gif') `
+        (Join-Path $Path 'animation\03 counter.webp') | Out-Null
+    Assert-Archived $file
+    # A damaged 7z: its first half, without its header (at its end).
+    $damaged = Join-Path $m17 '7z 損毀.7z'
+    Copy-Item -LiteralPath (Join-Path $m17 '7z solid.cb7') -Destination $damaged
+    $stream = [System.IO.File]::Open($damaged, [System.IO.FileMode]::Open)
+    try {
+        $stream.SetLength([long][math]::Floor($stream.Length / 2))
+    } finally {
+        $stream.Dispose()
+    }
+    # archive-pages.7z: the pages of 1000-images as a solid 7z (7-Zip's
+    # default), for the speed of turning pages in a solid archive.
+    Write-Host 'Writing archive-pages.7z (a few minutes)'
+    $file = Join-Path $Path 'archive-pages.7z'
+    & $sevenZip a -t7z $file (Join-Path $pages '*.jpg') | Out-Null
+    Assert-Archived $file
+} else {
+    Write-Host '7-Zip is not installed: no 7z archives in archives-m17, no archive-pages.7z'
+}
+Remove-Item -LiteralPath $m17Pages -Recurse
 
 # webtoon (M14): the reading mode. 第01話: strips of the same width whose
 # patterns go on across the seams, one of them not an image (its error
