@@ -2,6 +2,7 @@
 
 #include <QApplication>
 #include <QFont>
+#include <QFontDatabase>
 #include <QPointer>
 #include <QStyle>
 #include <QStyleHints>
@@ -163,6 +164,18 @@ Qt::ColorScheme RequestedColorScheme(ThemePreference preference)
             break;
     }
     return Qt::ColorScheme::Unknown;
+}
+
+void ApplyFontFallbacks()
+{
+#ifdef Q_OS_WIN
+    // Installed with every Windows since Vista. On a Traditional Chinese
+    // Windows Qt found Ami R first, installed with other software (M17-03).
+    const QString korean = QStringLiteral("Malgun Gothic");
+    if (!QFontDatabase::applicationFallbackFontFamilies(QChar::Script_Hangul).contains(korean)) {
+        QFontDatabase::addApplicationFallbackFontFamily(QChar::Script_Hangul, korean);
+    }
+#endif
 }
 
 }  // namespace tsuzuku

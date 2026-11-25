@@ -24,6 +24,13 @@ void ApplyFontSize(int point_size);
 // platform gives some classes.
 void ApplyTheme(ThemePreference preference);
 
+// Fonts for scripts the system's fonts do not cover (M17-03): on Windows,
+// Hangul in Malgun Gothic, Windows' Korean font. Qt otherwise takes the
+// first font with Hangul it finds, which can be one installed with other
+// software that draws names badly at small sizes. Call it before showing
+// text; again, it changes nothing.
+void ApplyFontFallbacks();
+
 // The colours in use, for widgets that draw with them directly (the thumbnail
 // cells). The dark theme until ApplyTheme() is called.
 const ThemeColors& CurrentTheme();

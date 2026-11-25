@@ -1,6 +1,7 @@
 #include <initializer_list>
 
 #include <QApplication>
+#include <QFontDatabase>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
@@ -111,6 +112,7 @@ private slots:
     void applyTheme_styleSheet_keepsTheFontSize();
     void applyTheme_menus_showNoIcons();
     void applyTheme_sameThemeAgain_leavesTheWidgetsAlone();
+    void applyFontFallbacks_hangul_malgunGothicOnWindows();
 };
 
 void TestAppearance::applyFontSize_zeroWithoutChange_keepsTheFontsOfClasses()
@@ -385,6 +387,22 @@ void TestAppearance::applyTheme_sameThemeAgain_leavesTheWidgetsAlone()
     ApplyTheme(ThemePreference::Light);
     QVERIFY(restyled.count > 0);
     ApplyTheme(ThemePreference::Dark);
+}
+
+void TestAppearance::applyFontFallbacks_hangul_malgunGothicOnWindows()
+{
+    // Korean names (M17-03): Qt took the first font with Hangul it found, on
+    // the owner's Traditional Chinese Windows one installed with other
+    // software (Ami R), poor at small sizes. Once, however often it is called.
+    ApplyFontFallbacks();
+    ApplyFontFallbacks();
+    const QStringList fallbacks =
+        QFontDatabase::applicationFallbackFontFamilies(QChar::Script_Hangul);
+#ifdef Q_OS_WIN
+    QCOMPARE(fallbacks, QStringList{QStringLiteral("Malgun Gothic")});
+#else
+    QVERIFY(fallbacks.isEmpty());  // the system's fallback draws Hangul well
+#endif
 }
 
 }  // namespace tsuzuku

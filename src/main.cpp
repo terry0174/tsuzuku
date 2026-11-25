@@ -118,6 +118,7 @@ int main(int argc, char* argv[])
     // The theme first: setting the style resets the fonts of some classes.
     tsuzuku::ApplyTheme(application.GetSettings().GetTheme());
     tsuzuku::ApplyFontSize(application.GetSettings().GetFontSize());
+    tsuzuku::ApplyFontFallbacks();
 
     if (!command_line.error.isEmpty()) {
         // Parse again now that the translations are loaded, for a translated message.
