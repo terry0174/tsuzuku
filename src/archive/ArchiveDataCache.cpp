@@ -17,7 +17,8 @@ QString ArchiveDataCache::KeyOf(const QString& path, qint64 size, qint64 modifie
     return QStringLiteral("%1|%2|%3").arg(path).arg(size).arg(modified_ms);
 }
 
-std::optional<QByteArray> ArchiveDataCache::Find(const QString& archive, int position)
+std::optional<QByteArray> ArchiveDataCache::Find(const QString& archive, int position,
+                                                 bool read_there)
 {
     const QMutexLocker lock(&mutex_);
     const auto found = by_key_.constFind(archive);
@@ -29,8 +30,10 @@ std::optional<QByteArray> ArchiveDataCache::Find(const QString& archive, int pos
     if (content == it->contents.end()) {
         return std::nullopt;
     }
-    archives_.splice(archives_.begin(), archives_, it);  // read last
-    it->reading = position;
+    if (read_there) {
+        archives_.splice(archives_.begin(), archives_, it);  // read last
+        it->reading = position;
+    }
     return content->second;
 }
 

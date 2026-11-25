@@ -64,9 +64,21 @@ QString OptionsKey(const ArchiveOptions& options)
 }  // namespace
 
 // The archive's bytes for libarchive: the file, opened as SharedFile opens
-// archives, read from its start for each pass; or bytes in memory.
+// archives, or bytes in memory. Each pass reads the file at a position of
+// its own (Cursor), so that two passes read on in turn.
 class LibarchiveReader::Source {
 public:
+    // What one pass reads: libarchive's callbacks get it.
+    struct Cursor {
+        Source* source = nullptr;
+        qint64 position = 0;
+        // For ProbeSolid(): the next seek is noted, and it and what follows
+        // fail.
+        bool stop_at_seek = false;
+        std::optional<qint64> seeked;
+        QByteArray block;  // what libarchive was given last
+    };
+
     static std::unique_ptr<Source> OpenFile(const QString& path, VfsError* error)
     {
         auto source = std::make_unique<Source>();
@@ -76,6 +88,8 @@ public:
             return nullptr;
         }
         source->handle_ = *handle;
+        LARGE_INTEGER size{};
+        source->size_ = GetFileSizeEx(source->handle_, &size) ? size.QuadPart : 0;
 #else
         source->file_.setFileName(path);
         if (!source->file_.open(QIODevice::ReadOnly)) {
@@ -86,6 +100,7 @@ public:
             error->detail = source->file_.errorString();
             return nullptr;
         }
+        source->size_ = source->file_.size();
 #endif
         return source;
     }
@@ -110,107 +125,98 @@ public:
     Source(const Source&) = delete;
     Source& operator=(const Source&) = delete;
 
+    bool IsInMemory() const { return in_memory_; }
+
     // The first size bytes (all of a shorter archive).
     QByteArray ReadStart(qsizetype size)
     {
         if (in_memory_) {
             return memory_.left(size);
         }
-        QByteArray start;
-        if (Rewind()) {
-            start.resize(size);
-#ifdef Q_OS_WIN
-            DWORD read = 0;
-            if (!ReadFile(handle_, start.data(), DWORD(size), &read, nullptr)) {
-                read = 0;
-            }
-            start.truncate(qsizetype(read));
-#else
-            start.truncate(std::max<qint64>(file_.read(start.data(), size), 0));
-#endif
-        }
+        QByteArray start(size, Qt::Uninitialized);
+        start.truncate(std::max<qint64>(ReadAt(0, start.data(), size), 0));
         return start;
     }
 
-    // Gives a, made by archive_read_new(), the archive from its start.
-    int Open(archive* a)
+    // Gives a, made by NewArchive(), the archive from its start, read
+    // through cursor.
+    int Open(archive* a, Cursor* cursor)
     {
         if (in_memory_) {
             return archive_read_open_memory(a, memory_.constData(), std::size_t(memory_.size()));
         }
-        if (!Rewind()) {
-            archive_set_error(a, kOtherError, "Cannot seek in the file");
-            return ARCHIVE_FATAL;
-        }
+        cursor->source = this;
+        cursor->position = 0;
         archive_read_set_read_callback(a, &Source::ReadBlock);
         archive_read_set_seek_callback(a, &Source::Seek);
         archive_read_set_skip_callback(a, &Source::Skip);
-        archive_read_set_callback_data(a, this);
+        archive_read_set_callback_data(a, cursor);
         return archive_read_open1(a);
     }
 
 private:
-    bool Rewind()
+    // Up to size bytes at position into data: how many there were; -1 when
+    // they cannot be read.
+    qint64 ReadAt(qint64 position, char* data, qint64 size)
     {
 #ifdef Q_OS_WIN
-        LARGE_INTEGER start{};
-        return SetFilePointerEx(handle_, start, nullptr, FILE_BEGIN) != 0;
+        OVERLAPPED at{};
+        at.Offset = DWORD(quint64(position) & 0xFFFFFFFFU);
+        at.OffsetHigh = DWORD(quint64(position) >> 32);
+        DWORD read = 0;
+        if (!ReadFile(handle_, data, DWORD(size), &read, &at)) {
+            return GetLastError() == ERROR_HANDLE_EOF ? 0 : -1;
+        }
+        return qint64(read);
 #else
-        return file_.seek(0);
+        if (!file_.seek(position)) {
+            return -1;
+        }
+        return file_.read(data, size);
 #endif
     }
 
     static la_ssize_t ReadBlock(archive* a, void* data, const void** buffer)
     {
-        auto* source = static_cast<Source*>(data);
-        source->block_.resize(kBlockSize);
-#ifdef Q_OS_WIN
-        DWORD read = 0;
-        if (!ReadFile(source->handle_, source->block_.data(), DWORD(kBlockSize), &read, nullptr)) {
-            archive_set_error(a, int(GetLastError()), "Cannot read the file");
+        auto* cursor = static_cast<Cursor*>(data);
+        if (cursor->seeked && cursor->stop_at_seek) {
+            archive_set_error(a, kOtherError, "Stopped for the probe");
             return ARCHIVE_FATAL;
         }
-        *buffer = source->block_.constData();
-        return la_ssize_t(read);
-#else
-        const qint64 read = source->file_.read(source->block_.data(), kBlockSize);
+        cursor->block.resize(kBlockSize);
+        const qint64 read =
+            cursor->source->ReadAt(cursor->position, cursor->block.data(), kBlockSize);
         if (read < 0) {
             archive_set_error(a, kOtherError, "Cannot read the file");
             return ARCHIVE_FATAL;
         }
-        *buffer = source->block_.constData();
+        cursor->position += read;
+        *buffer = cursor->block.constData();
         return la_ssize_t(read);
-#endif
     }
 
     static la_int64_t Seek(archive* a, void* data, la_int64_t offset, int whence)
     {
-        auto* source = static_cast<Source*>(data);
-#ifdef Q_OS_WIN
-        LARGE_INTEGER distance{};
-        distance.QuadPart = offset;
-        LARGE_INTEGER moved{};
-        const DWORD method = whence == SEEK_CUR   ? FILE_CURRENT
-                             : whence == SEEK_END ? FILE_END
-                                                  : FILE_BEGIN;
-        if (!SetFilePointerEx(source->handle_, distance, &moved, method)) {
-            archive_set_error(a, int(GetLastError()), "Cannot seek in the file");
-            return ARCHIVE_FATAL;
-        }
-        return moved.QuadPart;
-#else
+        auto* cursor = static_cast<Cursor*>(data);
         qint64 position = offset;
         if (whence == SEEK_CUR) {
-            position += source->file_.pos();
+            position += cursor->position;
         } else if (whence == SEEK_END) {
-            position += source->file_.size();
+            position += cursor->source->size_;
         }
-        if (position < 0 || !source->file_.seek(position)) {
+        if (position < 0) {
             archive_set_error(a, kOtherError, "Cannot seek in the file");
             return ARCHIVE_FATAL;
         }
+        cursor->position = position;
+        // libarchive asks for the size first (SEEK_END): the seek to the data
+        // is the one after.
+        if (cursor->stop_at_seek && whence != SEEK_END) {
+            cursor->seeked = position;
+            archive_set_error(a, kOtherError, "Stopped for the probe");
+            return ARCHIVE_FATAL;
+        }
         return position;
-#endif
     }
 
     static la_int64_t Skip(archive* a, void* data, la_int64_t request)
@@ -220,12 +226,21 @@ private:
 
     QByteArray memory_;
     bool in_memory_ = false;
+    qint64 size_ = 0;
 #ifdef Q_OS_WIN
     HANDLE handle_ = INVALID_HANDLE_VALUE;
 #else
     QFile file_;
 #endif
-    QByteArray block_;  // what libarchive was given last
+};
+
+// A pass through the archive: libarchive reading it, at cursor, the position
+// of the header read last (-1 before any).
+struct LibarchiveReader::Pass {
+    archive* handle = nullptr;
+    Source::Cursor input;
+    int cursor = -1;
+    bool read_data = false;  // a 7z decodes its blocks on in order since
 };
 
 std::unique_ptr<LibarchiveReader> LibarchiveReader::Open(const QFileInfo& file,
@@ -249,7 +264,7 @@ std::unique_ptr<LibarchiveReader> LibarchiveReader::Open(const QFileInfo& file,
         ArchiveDataCache::KeyOf(file.absoluteFilePath(), file.size(),
                                 file.lastModified(QTimeZone::UTC).toMSecsSinceEpoch());
     std::unique_ptr<LibarchiveReader> reader(
-        new LibarchiveReader(std::move(source), path, key, format));
+        new LibarchiveReader(std::move(source), path, key, OptionsKey(options), format));
     // Listed before: some archives decompress all of themselves to be listed.
     ArchiveDataCache& cache = ArchiveDataCache::Instance();
     if (std::optional<ArchiveDataCache::Index> index = cache.FindIndex(key, OptionsKey(options))) {
@@ -258,6 +273,7 @@ std::unique_ptr<LibarchiveReader> LibarchiveReader::Open(const QFileInfo& file,
         reader->name_encoding_ = index->name_encoding;
         reader->legacy_names_ = index->legacy_names;
         reader->solid_ = index->solid;
+        reader->solid_known_ = index->solid_known;
         return reader;
     }
     if (!reader->ReadIndex(options, error)) {
@@ -266,7 +282,7 @@ std::unique_ptr<LibarchiveReader> LibarchiveReader::Open(const QFileInfo& file,
     cache.InsertIndex(
         key, OptionsKey(options),
         ArchiveDataCache::Index{reader->entries_, reader->positions_, reader->name_encoding_,
-                                reader->legacy_names_, reader->solid_});
+                                reader->legacy_names_, reader->solid_, reader->solid_known_});
     qCDebug(lcArchive).noquote() << QStringLiteral("Opened %1 (%2%3): %4 entries in %5 ms")
                                         .arg(QDir::toNativeSeparators(path), reader->GetFormat(),
                                              reader->solid_ ? QStringLiteral(", solid") : QString())
@@ -282,25 +298,32 @@ std::unique_ptr<LibarchiveReader> LibarchiveReader::Open(const QByteArray& bytes
 {
     *error = VfsError{VfsError::Kind::Other, VfsPath{path, QString()}, QString()};
     std::unique_ptr<LibarchiveReader> reader(
-        new LibarchiveReader(Source::InMemory(bytes), path, QString(), format));
+        new LibarchiveReader(Source::InMemory(bytes), path, QString(), QString(), format));
     if (!reader->ReadIndex(options, error)) {
         return nullptr;
     }
+    reader->solid_known_ = true;  // not probed in memory: as solid
     return reader;
 }
 
 LibarchiveReader::LibarchiveReader(std::unique_ptr<Source> source, QString path, QString cache_key,
-                                   ArchiveFormat format)
+                                   QString options_key, ArchiveFormat format)
     : source_(std::move(source)),
       path_(std::move(path)),
       cache_key_(std::move(cache_key)),
-      format_(format)
+      options_key_(std::move(options_key)),
+      format_(format),
+      passes_{std::make_unique<Pass>(), std::make_unique<Pass>()}
 {
 }
 
 LibarchiveReader::~LibarchiveReader()
 {
-    EndPass();
+    for (const std::unique_ptr<Pass>& pass : passes_) {
+        if (pass->handle != nullptr) {
+            archive_read_free(pass->handle);
+        }
+    }
 }
 
 QString LibarchiveReader::GetFormat() const
@@ -308,9 +331,8 @@ QString LibarchiveReader::GetFormat() const
     return ArchiveFormatName(format_);
 }
 
-bool LibarchiveReader::StartPass(VfsError* error)
+archive* LibarchiveReader::NewArchive() const
 {
-    EndPass();
     archive* a = archive_read_new();
     switch (format_) {
         case ArchiveFormat::Rar:
@@ -333,25 +355,34 @@ bool LibarchiveReader::StartPass(VfsError* error)
         case ArchiveFormat::Unknown:
             break;
     }
-    if (source_->Open(a) != ARCHIVE_OK) {
+    return a;
+}
+
+bool LibarchiveReader::StartPass(VfsError* error)
+{
+    EndPass();
+    Pass& pass = Current();
+    archive* a = NewArchive();
+    if (source_->Open(a, &pass.input) != ARCHIVE_OK) {
         error->kind = FailureOf(a, VfsError::Kind::Corrupt);
         error->detail = ErrorString(a);
         archive_read_free(a);
         return false;
     }
-    pass_ = a;
-    cursor_ = -1;
-    ++passes_;
+    pass.handle = a;
+    ++pass_count_;
     return true;
 }
 
 void LibarchiveReader::EndPass()
 {
-    if (pass_ != nullptr) {
-        archive_read_free(pass_);
-        pass_ = nullptr;
+    Pass& pass = Current();
+    if (pass.handle != nullptr) {
+        archive_read_free(pass.handle);
+        pass.handle = nullptr;
     }
-    cursor_ = -1;
+    pass.cursor = -1;
+    pass.read_data = false;
 }
 
 bool LibarchiveReader::ReadIndex(const ArchiveOptions& options, VfsError* error)
@@ -365,17 +396,20 @@ bool LibarchiveReader::ReadIndex(const ArchiveOptions& options, VfsError* error)
     if (!StartPass(error)) {
         return false;
     }
+    Pass& pass = Current();
     bool listing_reads = false;
     switch (format_) {
         case ArchiveFormat::SevenZip:
-            solid_ = true;  // 7-Zip's default; 7z skips without decompressing
+            // 7-Zip's default; found out when needed (ProbeSolid()).
+            solid_ = true;
+            solid_known_ = false;
             break;
         case ArchiveFormat::Rar:
             solid_ = rar && rar->version == 5 && rar->solid;
             listing_reads = solid_;
             break;
         case ArchiveFormat::Tar:
-            solid_ = archive_filter_code(pass_, 0) != ARCHIVE_FILTER_NONE;
+            solid_ = archive_filter_code(pass.handle, 0) != ARCHIVE_FILTER_NONE;
             listing_reads = solid_;
             break;
         case ArchiveFormat::Zip:
@@ -388,20 +422,20 @@ bool LibarchiveReader::ReadIndex(const ArchiveOptions& options, VfsError* error)
     archive_entry* entry = nullptr;
     int position = -1;
     while (true) {
-        const int result = archive_read_next_header(pass_, &entry);
+        const int result = archive_read_next_header(pass.handle, &entry);
         if (result == ARCHIVE_EOF) {
             break;
         }
         if (result < ARCHIVE_WARN) {
             // Encrypted names, or a damaged archive.
-            const bool encrypted = archive_read_has_encrypted_entries(pass_) == 1;
-            error->kind =
-                encrypted ? VfsError::Kind::Encrypted : FailureOf(pass_, VfsError::Kind::Corrupt);
-            error->detail = encrypted ? GetFormat() : ErrorString(pass_);
+            const bool encrypted = archive_read_has_encrypted_entries(pass.handle) == 1;
+            error->kind = encrypted ? VfsError::Kind::Encrypted
+                                    : FailureOf(pass.handle, VfsError::Kind::Corrupt);
+            error->detail = encrypted ? GetFormat() : ErrorString(pass.handle);
             EndPass();
             return false;
         }
-        cursor_ = ++position;
+        pass.cursor = ++position;
         const auto type = archive_entry_filetype(entry);
         const bool folder = type == AE_IFDIR;
         if (!folder && (type != AE_IFREG || archive_entry_hardlink(entry) != nullptr)) {
@@ -419,7 +453,8 @@ bool LibarchiveReader::ReadIndex(const ArchiveOptions& options, VfsError* error)
         const QString unicode = wide != nullptr ? QString::fromWCharArray(wide) : QString();
         // Bytes as stored, unless the format or the name itself is Unicode
         // (beyond the 256 characters the bytes would read as).
-        const bool stored_bytes = bytes != nullptr && !HasUnicodeNames(archive_format(pass_)) &&
+        const bool stored_bytes = bytes != nullptr &&
+                                  !HasUnicodeNames(archive_format(pass.handle)) &&
                                   std::none_of(unicode.cbegin(), unicode.cend(),
                                                [](QChar c) { return c.unicode() > 0xFF; });
         if (stored_bytes) {
@@ -447,7 +482,7 @@ bool LibarchiveReader::ReadIndex(const ArchiveOptions& options, VfsError* error)
             entries_.append(item);
             positions_.append(position);
             const VfsData data = ReadCurrent(entries_.size() - 1, item.size, -1);
-            if (pass_ == nullptr) {
+            if (pass.handle == nullptr) {
                 // The pass could not go on: the archive cannot be listed.
                 error->kind = data.error && data.error->kind == VfsError::Kind::TooLarge
                                   ? VfsError::Kind::TooLarge
@@ -497,73 +532,156 @@ bool LibarchiveReader::ReadIndex(const ArchiveOptions& options, VfsError* error)
     return true;
 }
 
-bool LibarchiveReader::MoveTo(int position, VfsError* error)
+bool LibarchiveReader::MoveTo(int position, int reading, VfsError* error)
 {
-    if (pass_ == nullptr || position <= cursor_) {
+    if (!solid_known_ && position > 0) {
+        ProbeSolid();
+    }
+    // Whether a pass gets to position going on: a 7z that is not solid,
+    // once it read data, decodes every block on the way.
+    const auto reaches = [this, position](const Pass& pass) {
+        return pass.handle != nullptr && pass.cursor < position &&
+               !(format_ == ArchiveFormat::SevenZip && !solid_ && pass.read_data &&
+                 position > pass.cursor + 1);
+    };
+    const Pass& other = *passes_[1 - current_];
+    if (reaches(other) && (!reaches(Current()) || other.cursor > Current().cursor)) {
+        current_ = 1 - current_;
+    } else if (!reaches(Current())) {
+        current_ = 1 - current_;  // the one used least recently starts again
         if (!StartPass(error)) {
             return false;
         }
     }
+    Pass& pass = Current();
     ArchiveDataCache& cache = ArchiveDataCache::Instance();
     archive_entry* entry = nullptr;
-    while (cursor_ < position) {
-        const int result = archive_read_next_header(pass_, &entry);
+    while (pass.cursor < position) {
+        const int result = archive_read_next_header(pass.handle, &entry);
         if (result == ARCHIVE_EOF || result < ARCHIVE_WARN) {
             error->kind = result == ARCHIVE_EOF ? VfsError::Kind::Corrupt
-                                                : FailureOf(pass_, VfsError::Kind::Corrupt);
+                                                : FailureOf(pass.handle, VfsError::Kind::Corrupt);
             error->detail = result == ARCHIVE_EOF ? QStringLiteral("the archive ends early")
-                                                  : ErrorString(pass_);
+                                                  : ErrorString(pass.handle);
             EndPass();
             return false;
         }
-        ++cursor_;
-        if (cursor_ == position || !Caches()) {
+        ++pass.cursor;
+        if (pass.cursor == position || !Caches()) {
             continue;  // a non-solid archive skips what is in between
         }
         // Decompressed anyway on the way: kept (docs/milestones/M17-rar-7z.md,
         // solid 壓縮檔).
-        const auto it = std::lower_bound(positions_.cbegin(), positions_.cend(), cursor_);
-        if (it == positions_.cend() || *it != cursor_) {
+        const auto it = std::lower_bound(positions_.cbegin(), positions_.cend(), pass.cursor);
+        if (it == positions_.cend() || *it != pass.cursor) {
             continue;  // a link: not listed
         }
         const qsizetype index = it - positions_.cbegin();
         const ArchiveEntry& item = entries_[index];
         if (item.folder || item.encrypted || item.size > cache.GetMaxBytes() / 4 ||
-            cache.Contains(cache_key_, cursor_)) {
+            cache.Contains(cache_key_, pass.cursor)) {
             continue;
         }
-        const int at = cursor_;
+        const int at = pass.cursor;
         const VfsData data = ReadCurrent(index, item.size, -1);
-        if (pass_ == nullptr) {
+        if (pass.handle == nullptr) {
             *error = data.error.value_or(VfsError{VfsError::Kind::Corrupt, {}, QString()});
             return false;
         }
         if (!data.error) {
-            cache.Insert(cache_key_, at, data.bytes, position);
+            cache.Insert(cache_key_, at, data.bytes, reading);
         }
     }
     return true;
 }
 
+void LibarchiveReader::ProbeSolid()
+{
+    solid_known_ = true;
+    if (source_->IsInMemory()) {
+        return;  // taken as solid
+    }
+    // The first file and the last: their data in one block, or not.
+    int first = -1;
+    int last = -1;
+    for (qsizetype index = 0; index < entries_.size(); ++index) {
+        const ArchiveEntry& item = entries_[index];
+        if (!item.folder && !item.encrypted && item.size > 0) {
+            first = first < 0 ? positions_[index] : first;
+            last = positions_[index];
+        }
+    }
+    if (first < 0 || first == last) {
+        return;  // one file: solid or not, the same
+    }
+    const std::optional<qint64> at_first = DataOffsetOf(first);
+    const std::optional<qint64> at_last = DataOffsetOf(last);
+    // Not found out (no seek seen): taken as solid, which is never slow
+    // going back.
+    solid_ = !(at_first && at_last && *at_first != *at_last);
+    qCDebug(lcArchive).noquote() << QStringLiteral("%1 is %2solid")
+                                        .arg(QDir::toNativeSeparators(path_),
+                                             solid_ ? QString() : QStringLiteral("not "));
+    if (!cache_key_.isEmpty()) {
+        // Kept with the index: opened again, the archive is not probed again.
+        ArchiveDataCache::Instance().InsertIndex(
+            cache_key_, options_key_,
+            ArchiveDataCache::Index{entries_, positions_, name_encoding_, legacy_names_, solid_,
+                                    solid_known_});
+    }
+}
+
+std::optional<qint64> LibarchiveReader::DataOffsetOf(int position)
+{
+    // In a pass of its own, in which nothing was read: 7z decodes nothing
+    // before it seeks to the block of the entry read (libarchive's list mode).
+    Source::Cursor input;
+    archive* a = NewArchive();
+    std::optional<qint64> offset;
+    if (source_->Open(a, &input) == ARCHIVE_OK) {
+        archive_entry* entry = nullptr;
+        int cursor = -1;
+        while (cursor < position) {
+            const int result = archive_read_next_header(a, &entry);
+            if (result != ARCHIVE_OK && result != ARCHIVE_WARN) {
+                break;
+            }
+            ++cursor;
+        }
+        if (cursor == position) {
+            input.stop_at_seek = true;
+            char byte = 0;
+            archive_read_data(a, &byte, 1);  // fails at the seek, as it should
+            offset = input.seeked;
+        }
+    }
+    archive_read_free(a);
+    return offset;
+}
+
 VfsData LibarchiveReader::ReadCurrent(qsizetype index, qint64 max_size, qint64 head)
 {
     const ArchiveEntry& item = entries_[index];
+    Pass& pass = Current();
+    pass.read_data = true;
     QByteArray bytes;
     bytes.reserve(head >= 0 ? std::min(head, item.size) : std::min(item.size, max_size));
     QByteArray block(kBlockSize, Qt::Uninitialized);
     // One byte more than max_size: more tells that it is too large.
     const qint64 limit = head >= 0 ? head : max_size + 1;
     while (bytes.size() < limit) {
-        const la_ssize_t read = archive_read_data(
-            pass_, block.data(), std::size_t(std::min<qint64>(limit - bytes.size(), kBlockSize)));
+        const la_ssize_t read =
+            archive_read_data(pass.handle, block.data(),
+                              std::size_t(std::min<qint64>(limit - bytes.size(), kBlockSize)));
         if (read == 0) {
             break;
         }
         if (read < 0) {
-            VfsError error = ErrorOf(item.encrypted ? VfsError::Kind::Encrypted
-                                                    : FailureOf(pass_, VfsError::Kind::DataCorrupt),
-                                     index);
-            error.detail = ErrorString(pass_);
+            VfsError error =
+                ErrorOf(item.encrypted ? VfsError::Kind::Encrypted
+                                       : FailureOf(pass.handle, VfsError::Kind::DataCorrupt),
+                        index);
+            error.detail = ErrorString(pass.handle);
             if (read == ARCHIVE_FATAL) {
                 EndPass();  // the pass cannot go on
             }
@@ -614,6 +732,11 @@ VfsData LibarchiveReader::Read(qsizetype index, qint64 max_size)
     if (std::optional<VfsError> error = CannotRead(index)) {
         return VfsData{{}, std::move(error)};
     }
+    return ReadWhole(index, max_size, false);
+}
+
+VfsData LibarchiveReader::ReadWhole(qsizetype index, qint64 max_size, bool head)
+{
     const ArchiveEntry& item = entries_[index];
     // The declared size first: a small entry cannot claim gigabytes.
     if (item.size > max_size) {
@@ -622,20 +745,26 @@ VfsData LibarchiveReader::Read(qsizetype index, qint64 max_size)
         return VfsData{{}, error};
     }
     const int position = positions_[index];
+    // Where the archive is read, for what the cache keeps: here; for a head
+    // (the double page's sizes from the first page), where the page shown is.
+    if (!head) {
+        reading_ = position;
+    }
+    const int reading = reading_ >= 0 ? reading_ : position;
     ArchiveDataCache& cache = ArchiveDataCache::Instance();
     if (Caches()) {
-        if (std::optional<QByteArray> kept = cache.Find(cache_key_, position)) {
+        if (std::optional<QByteArray> kept = cache.Find(cache_key_, position, !head)) {
             return VfsData{std::move(*kept), std::nullopt};
         }
     }
     VfsError error = ErrorOf(VfsError::Kind::Other, index);
-    if (!MoveTo(position, &error)) {
+    if (!MoveTo(position, reading, &error)) {
         error.path = VfsPath{path_, item.name};
         return VfsData{{}, error};
     }
     VfsData data = ReadCurrent(index, max_size, -1);
     if (!data.error && Caches()) {
-        cache.Insert(cache_key_, position, data.bytes, position);
+        cache.Insert(cache_key_, position, data.bytes, reading);
     }
     return data;
 }
@@ -646,23 +775,17 @@ VfsData LibarchiveReader::ReadHead(qsizetype index, qint64 size)
         return VfsData{{}, std::move(error)};
     }
     const ArchiveEntry& item = entries_[index];
-    const int position = positions_[index];
-    ArchiveDataCache& cache = ArchiveDataCache::Instance();
-    if (Caches()) {
-        // The whole entry, kept: reading it is next, and it is on the way.
-        if (std::optional<QByteArray> kept = cache.Find(cache_key_, position)) {
-            return VfsData{kept->left(size), std::nullopt};
+    // In a solid archive the whole entry, kept: reading it is next when its
+    // page is to be shown, and it is on the way.
+    if (Caches() && item.size <= ArchiveDataCache::Instance().GetMaxBytes() / 4) {
+        VfsData data = ReadWhole(index, item.size, true);
+        if (!data.error) {
+            data.bytes.truncate(size);
         }
-        if (item.size <= cache.GetMaxBytes() / 4) {
-            VfsData data = Read(index, item.size);
-            if (!data.error) {
-                data.bytes.truncate(size);
-            }
-            return data;
-        }
+        return data;
     }
     VfsError error = ErrorOf(VfsError::Kind::Other, index);
-    if (!MoveTo(position, &error)) {
+    if (!MoveTo(positions_[index], reading_ >= 0 ? reading_ : positions_[index], &error)) {
         error.path = VfsPath{path_, item.name};
         return VfsData{{}, error};
     }

@@ -43,6 +43,7 @@ public:
         FilenameDecoder::Encoding name_encoding = FilenameDecoder::Encoding::ShiftJis;
         bool legacy_names = false;
         bool solid = false;
+        bool solid_known = true;  // false: a 7z not probed yet (LibarchiveReader)
     };
 
     static ArchiveDataCache& Instance();
@@ -50,9 +51,11 @@ public:
     // The key of the archive file at path: its path, size and time.
     static QString KeyOf(const QString& path, qint64 size, qint64 modified_ms);
 
-    // The content of the entry at position in the archive. When it is kept,
-    // the archive is the one read last, read at position.
-    std::optional<QByteArray> Find(const QString& archive, int position);
+    // The content of the entry at position in the archive. When it is kept
+    // and read_there, the archive is the one read last, read at position;
+    // else where it is read stays (a page's head read for the double page's
+    // sizes, away from the page shown).
+    std::optional<QByteArray> Find(const QString& archive, int position, bool read_there = true);
     bool Contains(const QString& archive, int position) const;
     // Keeps bytes, the content of the entry at position, reading the archive
     // at reading: the entry read, which is position itself or further on

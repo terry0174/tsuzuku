@@ -51,6 +51,10 @@ private slots:
     void read_7zCacheTooSmall_dropsTheFarthest();
     void read_7zBy7Zip_anyEntry();
     void read_7zNotSolid_anyEntry();
+    void read_7z_foundOutWhetherSolid_data();
+    void read_7z_foundOutWhetherSolid();
+    void read_7zNotSolid_furtherOnStartsAgainToGoStraightThere();
+    void read_twoPlaces_eachGoesOnInAPassOfItsOwn();
     void open_sameArchiveAgain_indexFromTheCache();
     void open_tarNamesInShiftJis_detected();
     void hasLegacyNames_tarAnd7z_whetherAnyIsNotUtf8();
@@ -502,6 +506,73 @@ void TestLibarchiveReader::read_7zNotSolid_anyEntry()
         QCOMPARE(reader->Read(index, 1000).bytes,
                  QStringLiteral("page %1 content\n").arg(index + 1).toLatin1());
     }
+}
+
+void TestLibarchiveReader::read_7z_foundOutWhetherSolid_data()
+{
+    // Taken as solid until an entry other than the first is read; then found
+    // out from where libarchive seeks for the first file's data and the
+    // last's (docs/milestones/M17-rar-7z.md, 效能).
+    QTest::addColumn<QString>("file");
+    QTest::addColumn<bool>("solid");
+    QTest::newRow("7-Zip's default") << QStringLiteral("solid.7z") << true;
+    QTest::newRow("not solid") << QStringLiteral("not-solid.7z") << false;
+}
+
+void TestLibarchiveReader::read_7z_foundOutWhetherSolid()
+{
+    QFETCH(QString, file);
+    QFETCH(bool, solid);
+    const auto reader = OpenFile(Data(file), ArchiveFormat::SevenZip);
+    QVERIFY(reader);
+    QVERIFY(reader->IsSolid());
+    QCOMPARE(reader->Read(2, 1000).bytes, QByteArray("page 3 content\n"));
+    QCOMPARE(reader->IsSolid(), solid);
+    // Not solid: nothing kept, every entry read on its own.
+    QCOMPARE(ArchiveDataCache::Instance().GetBytes() > 0, solid);
+    // Kept with the index: opened again, it is known at once.
+    const auto again = OpenFile(Data(file), ArchiveFormat::SevenZip);
+    QVERIFY(again);
+    QCOMPARE(again->GetPassCount(), 0);
+    QCOMPARE(again->IsSolid(), solid);
+}
+
+void TestLibarchiveReader::read_7zNotSolid_furtherOnStartsAgainToGoStraightThere()
+{
+    // Once a pass read data, 7z decodes every block on the way: further on
+    // than the next entry, a pass starts again and goes straight there.
+    const auto reader = OpenFile(Data(QStringLiteral("not-solid.7z")), ArchiveFormat::SevenZip);
+    QVERIFY(reader);
+    QCOMPARE(reader->Read(2, 1000).bytes, QByteArray("page 3 content\n"));  // found out
+    QCOMPARE(reader->Read(0, 1000).bytes, QByteArray("page 1 content\n"));
+    const int passes = reader->GetPassCount();
+    QCOMPARE(reader->Read(2, 1000).bytes, QByteArray("page 3 content\n"));  // over 1
+    QCOMPARE(reader->GetPassCount(), passes + 1);
+    // The next entry of the pass at 0: on.
+    QCOMPARE(reader->Read(1, 1000).bytes, QByteArray("page 2 content\n"));
+    QCOMPARE(reader->GetPassCount(), passes + 1);
+}
+
+void TestLibarchiveReader::read_twoPlaces_eachGoesOnInAPassOfItsOwn()
+{
+    // The page shown, and the double page's sizes read from the first page
+    // (heads): two passes, neither starting again for the other; the heads
+    // do not push the pages near the one shown out of the cache.
+    ArchiveDataCache::Instance().SetMaxBytes(4 * 2000);  // 4 pages
+    const QList<LibarchiveEntry> pages = Pages(10, 2000);
+    const QString path =
+        WriteFile(QStringLiteral("pages.7z"), WriteLibarchive(LibarchiveFormat::SevenZip, pages));
+    const auto reader = OpenFile(path, ArchiveFormat::SevenZip);
+    QVERIFY(reader);
+    QCOMPARE(reader->Read(6, 1 << 20).bytes, pages[6].data);  // 3 to 6 kept
+    const int passes = reader->GetPassCount();
+    QCOMPARE(reader->ReadHead(0, 10).bytes, pages[0].data.left(10));  // the other pass
+    QCOMPARE(reader->Read(7, 1 << 20).bytes, pages[7].data);
+    QCOMPARE(reader->ReadHead(1, 10).bytes, pages[1].data.left(10));
+    QCOMPARE(reader->Read(8, 1 << 20).bytes, pages[8].data);
+    QCOMPARE(reader->GetPassCount(), passes + 1);
+    QCOMPARE(reader->Read(5, 1 << 20).bytes, pages[5].data);  // kept, not decoded again
+    QCOMPARE(reader->GetPassCount(), passes + 1);
 }
 
 void TestLibarchiveReader::open_sameArchiveAgain_indexFromTheCache()

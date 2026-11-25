@@ -5,7 +5,9 @@
 #include <QList>
 #include <QString>
 
+#include <array>
 #include <memory>
+#include <optional>
 
 #include "archive/ArchiveFactory.h"
 #include "archive/ArchiveReader.h"
@@ -19,12 +21,21 @@ namespace tsuzuku {
 //
 // libarchive reads an archive from its start to its end: opening goes
 // through every header into the index; reading an entry goes on from where
-// the last read stopped when the entry is further on, and starts again from
-// the beginning otherwise. Non-solid archives skip what is in between. In a
-// solid archive (7z, solid RAR 5, compressed TAR) the entries before have to
-// be decompressed anyway: they are read into the ArchiveDataCache, so that
-// going back reads them from memory. The index is kept there too: an archive
-// opened again is not listed again.
+// a pass stopped when the entry is further on, and starts a pass again from
+// the beginning otherwise. There are two passes, used in turn: reading in
+// two places, the page shown and the double page's sizes from the first
+// page, does not start again each time. Non-solid archives skip what is in
+// between. In a solid archive (solid 7z, solid RAR 5, compressed TAR) the
+// entries before have to be decompressed anyway: they are read into the
+// ArchiveDataCache, so that going back reads them from memory. The index is
+// kept there too: an archive opened again is not listed again.
+//
+// Whether a 7z is solid is found out when an entry other than the first is
+// read: from where libarchive seeks for the data of its first file and of its
+// last (in one block: solid), stopped before anything is decompressed. A 7z
+// that is not solid, once a pass read data, decodes its blocks on in order:
+// going further than the next entry starts a pass again, which goes straight
+// to it.
 //
 // Names: 7z and RAR 5 store them in Unicode. The other names that are not
 // UTF-8 (RAR 4 without its Unicode names, TAR) are decoded as ZIP's are: in
@@ -50,7 +61,7 @@ public:
     static std::unique_ptr<LibarchiveReader> Open(const QFileInfo& file, ArchiveFormat format,
                                                   const ArchiveOptions& options, VfsError* error);
     // An archive in memory, for tests and fuzzing. Errors name path; nothing
-    // is kept in the ArchiveDataCache for it.
+    // is kept in the ArchiveDataCache for it, and a 7z is taken as solid.
     static std::unique_ptr<LibarchiveReader> Open(const QByteArray& bytes, const QString& path,
                                                   ArchiveFormat format,
                                                   const ArchiveOptions& options, VfsError* error);
@@ -66,30 +77,48 @@ public:
 
     FilenameDecoder::Encoding GetNameEncoding() const override { return name_encoding_; }
     bool HasLegacyNames() const override { return legacy_names_; }
-    // Whether the entries before one have to be decompressed to read it.
+    // Whether the entries before one have to be decompressed to read it: a 7z
+    // is taken as solid until found out.
     bool IsSolid() const { return solid_; }
-    // How many times the archive was read from its start, its listing
+    // How many times a pass started from the archive's start, its listing
     // included (tests): reading on does not start again.
-    int GetPassCount() const { return passes_; }
+    int GetPassCount() const { return pass_count_; }
 
 private:
     class Source;
+    struct Pass;
 
     LibarchiveReader(std::unique_ptr<Source> source, QString path, QString cache_key,
-                     ArchiveFormat format);
+                     QString options_key, ArchiveFormat format);
 
     // Lists the archive into the index; false, with *error, when it cannot
     // be listed.
     bool ReadIndex(const ArchiveOptions& options, VfsError* error);
-    // Starts reading the archive from its beginning; false, with *error.
+    // A new libarchive reader for the format, not opened yet.
+    archive* NewArchive() const;
+    // The pass used last.
+    Pass& Current() { return *passes_[current_]; }
+    // Starts the current pass from the archive's beginning; false, with
+    // *error.
     bool StartPass(VfsError* error);
     void EndPass();
-    // Goes on to the header at position, reading the entries in between
-    // into the cache in a solid archive; false, with *error.
-    bool MoveTo(int position, VfsError* error);
-    // The content of the entry the pass is at: at most max_size bytes, or
-    // only the first head bytes when head is not negative.
+    // Goes on to the header at position with the pass that gets there
+    // passing fewest entries, or starts the one used least recently again;
+    // in a solid archive the entries in between are read into the cache for
+    // reading at reading. False, with *error.
+    bool MoveTo(int position, int reading, VfsError* error);
+    // The content of the entry the current pass is at: at most max_size
+    // bytes, or only the first head bytes when head is not negative.
     VfsData ReadCurrent(qsizetype index, qint64 max_size, qint64 head);
+    // The whole content of entries[index], from the cache or a pass. head:
+    // read for ReadHead(), which keeps the cache around where reading_ is.
+    VfsData ReadWhole(qsizetype index, qint64 max_size, bool head);
+    // Finds out whether a 7z is solid (the class comment), and keeps it
+    // with the index.
+    void ProbeSolid();
+    // Where libarchive seeks in the file to read the data at position, in a
+    // pass of its own stopped there; nothing when it does not.
+    std::optional<qint64> DataOffsetOf(int position);
     // Why entries[index] cannot be read at all: not there, a folder, or
     // encrypted.
     std::optional<VfsError> CannotRead(qsizetype index) const;
@@ -98,16 +127,19 @@ private:
 
     std::unique_ptr<Source> source_;
     QString path_;
-    QString cache_key_;  // ArchiveDataCache's; empty in memory
+    QString cache_key_;    // ArchiveDataCache's; empty in memory
+    QString options_key_;  // the index's in it
     ArchiveFormat format_;
     QList<ArchiveEntry> entries_;
     QList<int> positions_;  // each entry's position in libarchive's order
     FilenameDecoder::Encoding name_encoding_ = FilenameDecoder::Encoding::ShiftJis;
     bool legacy_names_ = false;
     bool solid_ = false;
-    archive* pass_ = nullptr;  // reading the archive, at cursor_
-    int cursor_ = -1;          // the position of the header read last; -1 before any
-    int passes_ = 0;
+    bool solid_known_ = true;  // false for a 7z until ProbeSolid()
+    std::array<std::unique_ptr<Pass>, 2> passes_;
+    int current_ = 0;  // passes_'s, used last
+    int pass_count_ = 0;
+    int reading_ = -1;  // the entry Read() read last: the page shown
 };
 
 }  // namespace tsuzuku

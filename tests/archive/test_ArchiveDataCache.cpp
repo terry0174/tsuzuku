@@ -44,6 +44,7 @@ private slots:
     void insert_readElsewhere_dropsTheFarthestFromThere();
     void insert_theFarthestItself_isNotKept();
     void find_kept_isWhereTheArchiveIsRead();
+    void find_notReadThere_staysWhereItIsRead();
     void insert_overTheLimit_dropsOtherArchivesFirst();
     void find_otherArchive_isTheArchiveReadLast();
     void keyOf_otherSizeOrTime_isAnotherArchive();
@@ -145,6 +146,19 @@ void TestArchiveDataCache::find_kept_isWhereTheArchiveIsRead()
     QVERIFY(cache.Find(QStringLiteral("a"), 6));
     cache.SetMaxBytes(3 * kPage);  // one page goes: the farthest from 6
     QCOMPARE(Kept(QStringLiteral("a")), (QList<int>{6, 7, 8}));
+}
+
+void TestArchiveDataCache::find_notReadThere_staysWhereItIsRead()
+{
+    // A page's head read for the double page's sizes, away from the page
+    // shown: what is near the page shown stays.
+    ArchiveDataCache& cache = ArchiveDataCache::Instance();
+    for (int position = 6; position < 10; ++position) {
+        cache.Insert(QStringLiteral("a"), position, Page(position), 9);
+    }
+    QCOMPARE(cache.Find(QStringLiteral("a"), 6, false).value_or(QByteArray()), Page(6));
+    cache.SetMaxBytes(3 * kPage);  // one page goes: the farthest from 9
+    QCOMPARE(Kept(QStringLiteral("a")), (QList<int>{7, 8, 9}));
 }
 
 void TestArchiveDataCache::insert_overTheLimit_dropsOtherArchivesFirst()
