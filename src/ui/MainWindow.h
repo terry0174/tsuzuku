@@ -82,6 +82,8 @@ public:
 
     ContentNavigator& GetNavigator() { return navigator_; }
     FileActions& GetFileActions() { return *file_actions_; }
+    // The keyboard shortcuts (the settings change them).
+    KeyboardShortcutManager& GetShortcuts() { return shortcuts_; }
 
     // The load errors of the current location: the images whose thumbnails
     // failed. Cleared when the location changes or is refreshed.

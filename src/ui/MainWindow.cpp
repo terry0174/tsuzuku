@@ -416,6 +416,17 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     connect(preview_, &PreviewPanel::NoticeShown, this,
             [this](const QString& text) { ShowToast(text); });
     connect(preview_, &PreviewPanel::PageChanged, this, &MainWindow::UpdateLocationField);
+    // The star is of the first page of the spread (GetBookmarkTarget()): it
+    // follows the pairing too, the page staying (D, the sizes read).
+    connect(preview_, &PreviewPanel::SpreadsChanged, this, &MainWindow::UpdateBookmarkStar);
+    connect(preview_, &PreviewPanel::DoublePageChanged, this, &MainWindow::UpdateBookmarkStar);
+    // Its tooltip names the key of bookmarking, as set.
+    connect(&shortcuts_, &KeyboardShortcutManager::ShortcutChanged, this,
+            [this](KeyContext context, KeyAction action) {
+                if (context == KeyContext::Global && action == KeyAction::AddBookmark) {
+                    UpdateBookmarkStar();
+                }
+            });
     connect(preview_, &PreviewPanel::AnimationChanged, this, &MainWindow::UpdateAnimationStatus);
     connect(reading_, &ReadingPanel::AnimationChanged, this, &MainWindow::UpdateAnimationStatus);
     // Its autoplay, loop or speed chosen in the reading mode: the one setting

@@ -346,6 +346,8 @@ private slots:
     void bookmarkManager_menu_opensItNotModal();
     void contextMenu_onAFolderOrArchive_bookmarksIt();
     void contextMenu_onAnImage_noBookmark();
+    void bookmarkStar_doublePageTurnedOn_followsTheFirstOfTheSpread();
+    void bookmarkStar_shortcutChanged_tooltipSaysTheNewKey();
     void bookmarksBar_tabInTheThumbnails_keysStayOffTheBar();
     void bookmarkManager_openABookmark_closesAndGoesThere();
     void destroy_withTheBookmarkManager_itGoesBeforeTheBar();
@@ -5449,6 +5451,44 @@ void TestMainWindow::bookmarksBar_tabInTheThumbnails_keysStayOffTheBar()
     for (const QToolButton* button : bar->findChildren<QToolButton*>()) {
         QCOMPARE(button->focusPolicy(), Qt::NoFocus);
     }
+}
+
+void TestMainWindow::bookmarkStar_doublePageTurnedOn_followsTheFirstOfTheSpread()
+{
+    // The page bookmarked is the first of the spread: the star says so for
+    // it as the pairing changes, the page staying.
+    const QString album = Data(QStringLiteral("雙頁"));
+    CreateUprightImages(
+        album, {QStringLiteral("001.png"), QStringLiteral("002.png"), QStringLiteral("003.png"),
+                QStringLiteral("004.png"), QStringLiteral("005.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterPreviewIn(window, album, 2);  // 003.png alone
+    BookmarkStar(window)->trigger();
+    QCOMPARE(CloseBookmarkBubble(window), QStringLiteral("Bookmark Added"));
+    QVERIFY(BookmarkStar(window)->toolTip().startsWith(QStringLiteral("Edit Bookmark")));
+    // 002.png and 003.png together (the cover alone): 002.png is not.
+    Preview(window)->SetDoublePage(true);
+    QTRY_VERIFY(
+        BookmarkStar(window)->toolTip().startsWith(QStringLiteral("Bookmark This Location")));
+    QCOMPARE(Preview(window)->GetSpreadPages(), (QList<int>{1, 2}));
+}
+
+void TestMainWindow::bookmarkStar_shortcutChanged_tooltipSaysTheNewKey()
+{
+    MainWindow window(*settings_, paths_);
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    const QAction* star = BookmarkStar(window);
+    const auto tip = [](const char* keys) {
+        return QStringLiteral("Bookmark This Location (%1)")
+            .arg(QKeySequence(QLatin1String(keys)).toString(QKeySequence::NativeText));
+    };
+    QCOMPARE(star->toolTip(), tip("Ctrl+D"));
+    QVERIFY(window.GetShortcuts().BindShortcut(KeyContext::Global, KeyAction::AddBookmark,
+                                               QKeySequence(QStringLiteral("Ctrl+J"))));
+    QCOMPARE(star->toolTip(), tip("Ctrl+J"));
+    window.GetShortcuts().UnbindShortcut(KeyContext::Global, KeyAction::AddBookmark);
+    QCOMPARE(star->toolTip(), QStringLiteral("Bookmark This Location"));
 }
 
 void TestMainWindow::contextMenu_onAnImage_noBookmark()
