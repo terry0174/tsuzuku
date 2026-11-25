@@ -1,6 +1,8 @@
 #include "ui/BookmarkBar.h"
 
 #include <QAction>
+#include <QApplication>
+#include <QContextMenuEvent>
 #include <QDir>
 #include <QEvent>
 #include <QFileIconProvider>
@@ -9,10 +11,14 @@
 #include <QLabel>
 #include <QMenu>
 #include <QResizeEvent>
+#include <QTimer>
 #include <QToolButton>
 
 #include <algorithm>
+#include <functional>
 
+#include "ui/BookmarkBubble.h"
+#include "ui/BookmarkPrompts.h"
 #include "ui/BookmarkTreeModel.h"
 #include "ui/Icons.h"
 #include "vfs/VfsNode.h"
@@ -40,11 +46,25 @@ QString Escaped(QString name)
     return name.replace(u'&', QStringLiteral("&&"));
 }
 
+// The menus open (a folder's, », the window's Bookmarks menu), closed.
+void ClosePopups()
+{
+    // At most a few: a popup that would not close is not waited for.
+    for (int i = 0; i < 16; ++i) {
+        QWidget* popup = QApplication::activePopupWidget();
+        if (popup == nullptr) {
+            return;
+        }
+        popup->close();
+    }
+}
+
 }  // namespace
 
-BookmarkBar::BookmarkBar(BookmarkStore& store, QWidget* parent)
+BookmarkBar::BookmarkBar(BookmarkStore& store, IBookmarkPrompts& prompts, QWidget* parent)
     : QWidget(parent),
       store_(store),
+      prompts_(prompts),
       folder_icon_(ThemedIcon(QStringLiteral("folder"))),
       page_icon_(ThemedIcon(QStringLiteral("image")))
 {
@@ -239,6 +259,7 @@ QToolButton* BookmarkBar::MakeButton(const BookmarkStore::Item& item)
 
 void BookmarkBar::FillMenu(QMenu* menu, const QList<BookmarkStore::Item>& items)
 {
+    menu->installEventFilter(this);  // the context menus of its items (once)
     if (items.isEmpty()) {
         menu->addAction(tr("(Empty)"))->setEnabled(false);
         return;
@@ -248,14 +269,158 @@ void BookmarkBar::FillMenu(QMenu* menu, const QList<BookmarkStore::Item>& items)
             // Filled now: an empty submenu would not open.
             QMenu* submenu = menu->addMenu(IconOf(item), Escaped(item.name));
             submenu->setToolTipsVisible(true);
+            submenu->menuAction()->setProperty("bookmarkId", QVariant::fromValue(item.id));
             FillMenu(submenu, item.children);
             continue;
         }
         QAction* action = menu->addAction(IconOf(item), Escaped(item.name));
         action->setToolTip(TipOf(item));
+        action->setProperty("bookmarkId", QVariant::fromValue(item.id));
         const BookmarkStore::Id id = item.id;
         connect(action, &QAction::triggered, this, [this, id] { emit OpenRequested(id); });
     }
+}
+
+void BookmarkBar::contextMenuEvent(QContextMenuEvent* event)
+{
+    // On an item's button: its menu; elsewhere (between them, », the hint):
+    // the bar's.
+    std::optional<BookmarkStore::Id> id;
+    auto* button = qobject_cast<QToolButton*>(childAt(event->pos()));
+    if (button != nullptr && buttons_.contains(button)) {
+        id = button->property("bookmarkId").value<BookmarkStore::Id>();
+    }
+    ShowContextMenu(id, event->globalPos(), false);
+    event->accept();
+}
+
+bool BookmarkBar::eventFilter(QObject* watched, QEvent* event)
+{
+    // An item of a menu filled here (not the window's own actions).
+    if (event->type() == QEvent::ContextMenu) {
+        if (const auto* menu = qobject_cast<QMenu*>(watched)) {
+            const auto* context = static_cast<const QContextMenuEvent*>(event);
+            const QAction* action = menu->actionAt(context->pos());
+            const QVariant id = action != nullptr ? action->property("bookmarkId") : QVariant();
+            if (id.isValid()) {
+                ShowContextMenu(id.value<BookmarkStore::Id>(), context->globalPos(), true);
+                return true;
+            }
+        }
+    }
+    return QWidget::eventFilter(watched, event);
+}
+
+void BookmarkBar::ShowContextMenu(std::optional<BookmarkStore::Id> id, const QPoint& global_pos,
+                                  bool in_menu)
+{
+    auto* menu = new QMenu(this);
+    menu->setObjectName(QStringLiteral("bookmarkBarMenu"));
+    menu->setAttribute(Qt::WA_DeleteOnClose);
+    const auto add = [this, menu, in_menu](const QString& text, std::function<void()> act) {
+        menu->addAction(text, this, [in_menu, act = std::move(act)] {
+            if (in_menu) {
+                ClosePopups();  // before what it does: a bubble, a prompt
+            }
+            act();
+        });
+    };
+    if (const BookmarkStore::Item* item = id ? store_.Find(*id) : nullptr) {
+        const BookmarkStore::Id item_id = item->id;
+        if (item->folder) {
+            // On the bar: its menu, once this one is gone (in a menu it opens
+            // as a submenu).
+            if (!in_menu) {
+                add(tr("&Open"), [this, item_id] {
+                    if (QToolButton* button = ShownButtonOf(item_id)) {
+                        QTimer::singleShot(0, button, &QToolButton::showMenu);
+                    }
+                });
+            }
+            add(tr("&Rename…"), [this, item_id] { RenameFolder(item_id); });
+        } else {
+            add(tr("&Open"), [this, item_id] { emit OpenRequested(item_id); });
+            add(tr("&Edit…"), [this, item_id, global_pos] { EditBookmark(item_id, global_pos); });
+        }
+        add(tr("&Delete"), [this, item_id] { DeleteAsked(store_, prompts_, window(), item_id); });
+        menu->addSeparator();
+    }
+    add(tr("&New Folder…"), [this, id] { NewFolder(id); });
+    if (!menu_actions_.isEmpty()) {
+        menu->addSeparator();
+        menu->addActions(menu_actions_);
+        if (in_menu) {
+            // After the window's (the bookmark manager shown, the bar hidden);
+            // not after the others, which closed them first (an Edit bubble
+            // is a popup too).
+            connect(menu, &QMenu::triggered, this, [this](QAction* action) {
+                if (menu_actions_.contains(action)) {
+                    ClosePopups();
+                }
+            });
+        }
+    }
+    menu->popup(global_pos);
+}
+
+void BookmarkBar::EditBookmark(BookmarkStore::Id id, const QPoint& at)
+{
+    if (store_.Find(id) == nullptr) {
+        return;
+    }
+    auto* bubble = new BookmarkBubble(store_, id, false, window());
+    bubble->adjustSize();
+    // Its left edge at the button's, or at the mouse (ShowAt() takes the top
+    // right corner).
+    const QToolButton* button = ShownButtonOf(id);
+    const QPoint left = button != nullptr ? button->mapToGlobal(QPoint(0, button->height())) : at;
+    bubble->ShowAt(left + QPoint(bubble->width() - 1, 0));
+}
+
+void BookmarkBar::RenameFolder(BookmarkStore::Id id)
+{
+    const BookmarkStore::Item* folder = store_.Find(id);
+    if (folder == nullptr) {
+        return;
+    }
+    const QString initial = folder->name;  // the item is the store's while asked
+    if (const std::optional<QString> name =
+            prompts_.AskFolderName(window(), tr("Rename Folder"), initial)) {
+        store_.Rename(id, *name);
+    }
+}
+
+void BookmarkBar::NewFolder(std::optional<BookmarkStore::Id> after)
+{
+    const std::optional<QString> name = AskNewFolderName(prompts_, window());
+    if (!name) {
+        return;
+    }
+    BookmarkStore::Id folder = BookmarkStore::kBar;
+    int position = -1;
+    if (const std::optional<BookmarkStore::Id> parent =
+            after ? store_.GetParent(*after) : std::nullopt) {
+        const QList<BookmarkStore::Item>& items = store_.Find(*parent)->children;
+        for (int i = 0; i < items.size(); ++i) {
+            if (items.at(i).id == *after) {
+                folder = *parent;
+                position = i + 1;
+                break;
+            }
+        }
+    }
+    store_.AddFolder(*name, folder, position);
+}
+
+QToolButton* BookmarkBar::ShownButtonOf(BookmarkStore::Id id) const
+{
+    for (QToolButton* button : buttons_) {
+        if (!button->isHidden() &&
+            button->property("bookmarkId").value<BookmarkStore::Id>() == id) {
+            return button;
+        }
+    }
+    return nullptr;
 }
 
 }  // namespace tsuzuku

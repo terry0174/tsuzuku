@@ -327,8 +327,10 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     // Shown or not by its own setting (show_bookmarks_bar_), not by the
     // menu of the tool bars.
     bookmarks_toolbar_->toggleViewAction()->setVisible(false);
-    bookmark_bar_ = new BookmarkBar(bookmarks_, bookmarks_toolbar_);
+    bookmark_bar_ = new BookmarkBar(bookmarks_, *bookmark_prompts_, bookmarks_toolbar_);
     bookmark_bar_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    // At the end of its context menus, as in Chrome.
+    bookmark_bar_->SetMenuActions({bookmark_manager_action_, show_bookmarks_bar_});
     bookmarks_toolbar_->addWidget(bookmark_bar_);
     connect(bookmark_bar_, &BookmarkBar::OpenRequested, this, &MainWindow::OpenBookmark);
     bookmarks_toolbar_->setVisible(show_bookmarks_bar_->isChecked());

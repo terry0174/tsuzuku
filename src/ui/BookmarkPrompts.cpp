@@ -35,4 +35,27 @@ bool BookmarkPrompts::ConfirmDeleteFolder(QWidget* parent, const QString& name)
     return box.clickedButton() == yes;
 }
 
+std::optional<QString> AskNewFolderName(IBookmarkPrompts& prompts, QWidget* parent)
+{
+    return prompts.AskFolderName(
+        parent, BookmarkPrompts::tr("New Folder"),
+        BookmarkPrompts::tr("New Folder", "the name a new folder of bookmarks starts with"));
+}
+
+bool DeleteAsked(BookmarkStore& store, IBookmarkPrompts& prompts, QWidget* parent,
+                 BookmarkStore::Id id)
+{
+    const BookmarkStore::Item* item = store.Find(id);
+    if (item == nullptr || id == BookmarkStore::kBar) {
+        return false;
+    }
+    if (item->folder && !item->children.isEmpty()) {
+        const QString name = item->name;  // the item is the store's while asked
+        if (!prompts.ConfirmDeleteFolder(parent, name)) {
+            return false;
+        }
+    }
+    return store.Remove(id);  // false when it went while asked
+}
+
 }  // namespace tsuzuku

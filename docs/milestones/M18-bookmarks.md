@@ -285,6 +285,12 @@
     - 「關閉」是預設的按鈕（同圖片資訊）：Qt 原本會選上方的第一個按鈕「新增資料夾」（截圖時發現）
     - 其他地方改變書籤時（星號、書籤列），管理員跟著更新，展開的資料夾與選取的項目保留；選取的項目被刪除時選取書籤列
     - 書籤管理員的快速鍵預設沒有（Chrome 的 Ctrl+Shift+O 在 Tsuzuku 是「開啟資料夾」），可以在設定中指定
+6. **書籤列的右鍵選單**（工作項目 5）：
+    - 在書籤上：開啟、編輯…、刪除；在資料夾上：開啟、重新命名…、刪除；都有「新增資料夾…」，最後是「書籤管理員…」與「顯示書籤列」（同 Chrome）。書籤列的空白處、»、沒有書籤時的提示上，只有「新增資料夾…」與最後兩項
+    - 下拉選單（資料夾的選單、»、「書籤」選單）中的書籤與資料夾也有同樣的右鍵選單（同 Chrome）；其中的資料夾沒有「開啟」（滑過就展開）。選了之後下拉選單關閉：列出的內容可能已經改變
+    - 「編輯…」：「編輯書籤」的小視窗，在按鈕的下方、左邊對齊按鈕；下拉選單中的書籤在滑鼠的位置
+    - 「重新命名…」（資料夾）：以小視窗詢問名稱。「新增資料夾…」：放在按右鍵的項目之後（同一個資料夾中），在空白處時放在書籤列的最後面
+    - 「刪除」：書籤立即刪除；有內容的資料夾先確認（同書籤管理員）
 
 ## 驗收說明
 
@@ -308,8 +314,10 @@
 - 工作項目 4（`c9fa6d7`）：選單列的「書籤」選單（在「閱讀歷史」與「說明」之間），列出的方式同書籤列的下拉選單。全部 90 個測試通過
 - 工作項目 5 分三次 commit：書籤管理員、書籤列的右鍵選單、書籤列的拖曳
 - 工作項目 5 之一：書籤管理員（`BookmarkManagerDialog`、樹狀的模型 `BookmarkTreeModel`、詢問名稱與確認刪除 `BookmarkPrompts`）、「書籤」選單的「書籤管理員…」與它的快速鍵（預設沒有）。截圖確認深色與淺色、改名、確認刪除與新增資料夾的小視窗
+- 工作項目 5 之一（`d06cc4b`）完成，全部 92 個測試通過
+- 工作項目 5 之二：書籤列與下拉選單的右鍵選單。截圖確認深色與淺色的四種選單（書籤、資料夾、空白處、下拉選單中的書籤）。新增資料夾與刪除的詢問改為書籤管理員與書籤列共用；測試用的詢問介面移到共用的 `tests/ui/FakeBookmarkPrompts.h`
 - 改了的既有測試（工作項目 3）：`test_MainWindow` 的 `menus_thumbnailMode_showItsItemsOnly`、`menus_previewMode_showItsItemsOnly`、`readingMode_menus_showItsItemsOnly`（「檢視」選單多了「顯示書籤列」）
-- 改了的既有測試（交付時列出）：`test_KeyboardShortcutManager` 的 `defaults_noSettings_followProjectPlan`（全域快速鍵 25 個變為 26 個，加上 Ctrl+D 的檢查）、`saveToSettings_loadedAgain_givesTheSameShortcuts`（原本以 Ctrl+D 當作沒有使用的鍵，改為 Ctrl+J）；`test_SettingsDialog` 的 `shortcuts_global_inTheOrderOfTheMenus`（加上「將這個位置加入書籤」；工作項目 3 再加上「顯示書籤列」）；`test_KeyboardShortcutManager` 的 `defaults_noSettings_followProjectPlan` 在工作項目 3 再變為 27 個（Ctrl+Shift+B），工作項目 5 再變為 28 個（書籤管理員，沒有預設的鍵；加上這個檢查）；`test_SettingsDialog` 的 `shortcuts_global_inTheOrderOfTheMenus` 在工作項目 5 再加上「書籤管理員」；`test_MainWindow` 的 `bookmarksMenu_opened_hasItsActionsThenTheBookmarks`、`bookmarksMenu_noBookmarks_hasItsActionsOnly`（工作項目 4 新增的，工作項目 5 多了「書籤管理員…」）
+- 改了的既有測試（交付時列出）：`test_KeyboardShortcutManager` 的 `defaults_noSettings_followProjectPlan`（全域快速鍵 25 個變為 26 個，加上 Ctrl+D 的檢查）、`saveToSettings_loadedAgain_givesTheSameShortcuts`（原本以 Ctrl+D 當作沒有使用的鍵，改為 Ctrl+J）；`test_SettingsDialog` 的 `shortcuts_global_inTheOrderOfTheMenus`（加上「將這個位置加入書籤」；工作項目 3 再加上「顯示書籤列」）；`test_KeyboardShortcutManager` 的 `defaults_noSettings_followProjectPlan` 在工作項目 3 再變為 27 個（Ctrl+Shift+B），工作項目 5 再變為 28 個（書籤管理員，沒有預設的鍵；加上這個檢查）；`test_SettingsDialog` 的 `shortcuts_global_inTheOrderOfTheMenus` 在工作項目 5 再加上「書籤管理員」；`test_MainWindow` 的 `bookmarksMenu_opened_hasItsActionsThenTheBookmarks`、`bookmarksMenu_noBookmarks_hasItsActionsOnly`（工作項目 4 新增的，工作項目 5 多了「書籤管理員…」）；`test_BookmarkBar` 的建立書籤列（`ShowBar()`）多了詢問的介面，既有的測試內容不變（工作項目 5）
 
 ## 驗收紀錄
 

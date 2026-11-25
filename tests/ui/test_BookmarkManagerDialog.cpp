@@ -12,6 +12,7 @@
 
 #include <memory>
 
+#include "FakeBookmarkPrompts.h"
 #include "library/BookmarkStore.h"
 #include "ui/BookmarkManagerDialog.h"
 #include "ui/BookmarkPrompts.h"
@@ -28,29 +29,6 @@ VfsPath Book(const QString& name)
 {
     return VfsPath{QStringLiteral("D:/漫畫/") + name, QString()};
 }
-
-// Answers as set, and remembers what was asked.
-class FakePrompts : public IBookmarkPrompts {
-public:
-    std::optional<QString> AskFolderName(QWidget* /*parent*/, const QString& title,
-                                         const QString& initial) override
-    {
-        titles << title;
-        initials << initial;
-        return name;
-    }
-    bool ConfirmDeleteFolder(QWidget* /*parent*/, const QString& folder) override
-    {
-        asked_to_delete << folder;
-        return confirm;
-    }
-
-    std::optional<QString> name;
-    bool confirm = false;
-    QStringList titles;
-    QStringList initials;
-    QStringList asked_to_delete;
-};
 
 }  // namespace
 
@@ -98,7 +76,7 @@ private:
 
     std::unique_ptr<QTemporaryDir> dir_;
     std::unique_ptr<BookmarkStore> store_;
-    std::unique_ptr<FakePrompts> prompts_;
+    std::unique_ptr<FakeBookmarkPrompts> prompts_;
     std::unique_ptr<BookmarkManagerDialog> dialog_;
     // The bar: A, B (a folder: C, D (a folder: E)), F.
     Id a_ = kBar;
@@ -121,7 +99,7 @@ void TestBookmarkManagerDialog::init()
     d_ = store_->AddFolder(QStringLiteral("D"), b_);
     e_ = store_->AddBookmark(QStringLiteral("E"), Book(QStringLiteral("E")), std::nullopt, d_);
     f_ = store_->AddBookmark(QStringLiteral("F"), Book(QStringLiteral("F")), std::nullopt, kBar);
-    prompts_ = std::make_unique<FakePrompts>();
+    prompts_ = std::make_unique<FakeBookmarkPrompts>();
     dialog_ =
         std::make_unique<BookmarkManagerDialog>(*store_, *prompts_, BookmarkTreeModel::IconOf{});
     dialog_->show();

@@ -151,8 +151,7 @@ bool BookmarkManagerDialog::eventFilter(QObject* watched, QEvent* event)
 
 void BookmarkManagerDialog::NewFolder()
 {
-    const std::optional<QString> name = prompts_.AskFolderName(
-        this, tr("New Folder"), tr("New Folder", "the name a new folder of bookmarks starts with"));
+    const std::optional<QString> name = AskNewFolderName(prompts_, this);
     if (!name) {
         return;
     }
@@ -178,15 +177,10 @@ void BookmarkManagerDialog::RenameCurrent()
 
 void BookmarkManagerDialog::DeleteCurrent()
 {
-    const BookmarkStore::Item* item = store_.Find(current_);
-    if (item == nullptr || current_ == BookmarkStore::kBar) {
+    if (current_ == BookmarkStore::kBar || store_.Find(current_) == nullptr) {
         return;
     }
     const BookmarkStore::Id id = current_;
-    if (item->folder && !item->children.isEmpty() &&
-        (!prompts_.ConfirmDeleteFolder(this, item->name) || store_.Find(id) == nullptr)) {
-        return;
-    }
     // Chosen next: the row after it, else the one before it, else its folder.
     const QModelIndex index = model_->IndexOf(id);
     QModelIndex next = index.siblingAtRow(index.row() + 1);
@@ -196,8 +190,10 @@ void BookmarkManagerDialog::DeleteCurrent()
     if (!next.isValid()) {
         next = index.parent();
     }
-    current_ = model_->IdOf(next);
-    store_.Remove(id);  // Restore() chooses it
+    current_ = model_->IdOf(next);  // Restore() chooses it once deleted
+    if (!DeleteAsked(store_, prompts_, this, id)) {
+        current_ = id;  // kept
+    }
 }
 
 void BookmarkManagerDialog::OpenCurrent()

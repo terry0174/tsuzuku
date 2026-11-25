@@ -6,6 +6,7 @@
 #include <QAction>
 #include <QApplication>
 #include <QComboBox>
+#include <QContextMenuEvent>
 #include <QCursor>
 #include <QDialog>
 #include <QDir>
@@ -340,6 +341,8 @@ private slots:
     void bookmarksMenu_noBookmarks_hasItsActionsOnly();
     void bookmarksMenu_bookmark_opensIt();
     void bookmarksMenu_letters_eachOnce();
+    void bookmarksBar_contextMenu_endsWithTheManagerAndTheBar();
+    void bookmarksMenu_rightClickABookmark_itsContextMenu();
     void bookmarkManager_menu_opensItNotModal();
     void bookmarkManager_openABookmark_closesAndGoesThere();
     void destroy_withTheBookmarkManager_itGoesBeforeTheBar();
@@ -5312,6 +5315,57 @@ void TestMainWindow::bookmarksMenu_letters_eachOnce()
         QVERIFY2(!titles.contains(letter), qPrintable(action->text()));
         titles.insert(letter);
     }
+}
+
+void TestMainWindow::bookmarksBar_contextMenu_endsWithTheManagerAndTheBar()
+{
+    // docs/milestones/M18-bookmarks.md, 書籤列: as in Chrome.
+    MainWindow window(*settings_, paths_);
+    window.show();
+    window.GetBookmarks().AddBookmark(QStringLiteral("作品A"),
+                                      VfsPath{Data(QStringLiteral("作品A")), QString()},
+                                      std::nullopt, BookmarkStore::kBar);
+    QToolButton* button = FirstBookmarkButton(window);
+    QTRY_VERIFY(button != nullptr && button->isVisible());
+    const QPoint at = button->rect().center();
+    QContextMenuEvent event(QContextMenuEvent::Mouse, at, button->mapToGlobal(at));
+    QApplication::sendEvent(button, &event);
+    QMenu* menu = nullptr;
+    QTRY_VERIFY((menu = qobject_cast<QMenu*>(QApplication::activePopupWidget())) != nullptr);
+    QCOMPARE(menu->objectName(), QStringLiteral("bookmarkBarMenu"));
+    const QList<QAction*> actions = menu->actions();
+    QVERIFY(actions.size() > 2);
+    QCOMPARE(actions.at(actions.size() - 2), Action(window, "action_global_bookmark_manager"));
+    QCOMPARE(actions.last(), Action(window, "action_global_toggle_bookmarks_bar"));
+    menu->close();
+    QTRY_VERIFY(QApplication::activePopupWidget() == nullptr);
+}
+
+void TestMainWindow::bookmarksMenu_rightClickABookmark_itsContextMenu()
+{
+    // As on the bar; not on the menu's own actions.
+    MainWindow window(*settings_, paths_);
+    window.show();
+    window.GetBookmarks().AddBookmark(QStringLiteral("作品A"),
+                                      VfsPath{Data(QStringLiteral("作品A")), QString()},
+                                      std::nullopt, BookmarkStore::kBar);
+    QMenu* bookmarks = OpenBookmarksMenu(window);
+    bookmarks->adjustSize();
+    const auto right_click = [bookmarks](QAction* action) {
+        const QPoint at = bookmarks->actionGeometry(action).center();
+        QContextMenuEvent event(QContextMenuEvent::Mouse, at, bookmarks->mapToGlobal(at));
+        QApplication::sendEvent(bookmarks, &event);
+    };
+    right_click(Action(window, "action_global_add_bookmark"));
+    QTest::qWait(50);
+    QVERIFY(QApplication::activePopupWidget() == nullptr);
+    right_click(bookmarks->actions().last());
+    QMenu* menu = nullptr;
+    QTRY_VERIFY((menu = qobject_cast<QMenu*>(QApplication::activePopupWidget())) != nullptr);
+    QCOMPARE(menu->objectName(), QStringLiteral("bookmarkBarMenu"));
+    QCOMPARE(menu->actions().constFirst()->text(), QStringLiteral("&Open"));
+    menu->close();
+    QTRY_VERIFY(QApplication::activePopupWidget() == nullptr);
 }
 
 void TestMainWindow::bookmarkManager_menu_opensItNotModal()

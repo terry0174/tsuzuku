@@ -1,17 +1,22 @@
 #include <QAction>
+#include <QApplication>
+#include <QContextMenuEvent>
 #include <QDir>
 #include <QLabel>
 #include <QMenu>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QTimer>
 #include <QToolButton>
 
 #include <algorithm>
 #include <memory>
 
+#include "FakeBookmarkPrompts.h"
 #include "library/BookmarkStore.h"
 #include "ui/BookmarkBar.h"
+#include "ui/BookmarkBubble.h"
 
 namespace tsuzuku {
 
@@ -43,6 +48,17 @@ private slots:
     void storeChanged_buttonsFollow();
     void longName_isCutAndTheTooltipHasItAll();
     void ampersand_isNotAnAccelerator();
+    void contextMenu_onBookmark_openEditDeleteThenTheWindows();
+    void contextMenu_open_asksToOpenTheBookmark();
+    void contextMenu_edit_showsTheBubbleBelowTheButton();
+    void contextMenu_delete_removesTheBookmarkAtOnce();
+    void contextMenu_onFolder_openRenameDelete();
+    void contextMenu_openFolder_dropsItsMenuDown();
+    void contextMenu_renameFolder_asksTheName();
+    void contextMenu_deleteFolder_askedWhenNotEmpty();
+    void contextMenu_newFolder_afterTheItemOrAtTheEnd();
+    void contextMenu_outsideTheButtons_theBarsMenu();
+    void contextMenu_inAFolderMenu_itsItemsMenu();
 
 private:
     // The visible buttons' texts, left to right.
@@ -66,9 +82,24 @@ private:
     }
     // A bar of width, shown off screen.
     void ShowBar(int width);
+    // The context menu of a right click at pos of widget, open (closed by
+    // the caller); null when none opened.
+    QMenu* RightClick(QWidget* widget, const QPoint& pos);
+    // The action called text of the context menu at pos of widget, as a
+    // click does: the menu closed, then the action.
+    void Choose(QWidget* widget, const QPoint& pos, const QString& text);
+    void Choose(QWidget* widget, const QString& text)
+    {
+        Choose(widget, widget->rect().center(), text);
+    }
+    static QStringList TextsOf(const QMenu* menu);
+    static QAction* ActionOf(const QMenu* menu, const QString& text);
+    // The names of the items in folder, in order.
+    QStringList StoreNames(Id folder) const;
 
     std::unique_ptr<QTemporaryDir> dir_;
     std::unique_ptr<BookmarkStore> store_;
+    std::unique_ptr<FakeBookmarkPrompts> prompts_;
     std::unique_ptr<BookmarkBar> bar_;
 };
 
@@ -78,18 +109,20 @@ void TestBookmarkBar::init()
     QVERIFY(dir_->isValid());
     store_ = std::make_unique<BookmarkStore>(dir_->filePath(QStringLiteral("bookmarks.json")));
     store_->Load();
+    prompts_ = std::make_unique<FakeBookmarkPrompts>();
 }
 
 void TestBookmarkBar::cleanup()
 {
     bar_.reset();
+    prompts_.reset();
     store_.reset();
     dir_.reset();
 }
 
 void TestBookmarkBar::ShowBar(int width)
 {
-    bar_ = std::make_unique<BookmarkBar>(*store_);
+    bar_ = std::make_unique<BookmarkBar>(*store_, *prompts_);
     bar_->setAttribute(Qt::WA_DontShowOnScreen);
     bar_->resize(width, bar_->sizeHint().height());
     bar_->show();
@@ -267,6 +300,279 @@ void TestBookmarkBar::ampersand_isNotAnAccelerator()
                         BookmarkStore::kBar);
     ShowBar(800);
     QCOMPARE(Buttons().at(0)->text(), QStringLiteral("A&&B"));
+}
+
+QMenu* TestBookmarkBar::RightClick(QWidget* widget, const QPoint& pos)
+{
+    QContextMenuEvent event(QContextMenuEvent::Mouse, pos, widget->mapToGlobal(pos));
+    QApplication::sendEvent(widget, &event);
+    QMenu* menu = nullptr;
+    if (!QTest::qWaitFor([&menu] {
+            menu = qobject_cast<QMenu*>(QApplication::activePopupWidget());
+            return menu != nullptr && menu->objectName() == QLatin1String("bookmarkBarMenu");
+        })) {
+        return nullptr;
+    }
+    return menu;
+}
+
+void TestBookmarkBar::Choose(QWidget* widget, const QPoint& pos, const QString& text)
+{
+    QMenu* menu = RightClick(widget, pos);
+    QVERIFY(menu != nullptr);
+    QAction* action = ActionOf(menu, text);
+    QVERIFY2(action != nullptr, qPrintable(TextsOf(menu).join(u',')));
+    // Deleted later, once closed: the action still there.
+    menu->close();
+    action->trigger();
+}
+
+QStringList TestBookmarkBar::TextsOf(const QMenu* menu)
+{
+    QStringList texts;
+    for (const QAction* action : menu->actions()) {
+        texts << (action->isSeparator() ? QStringLiteral("-") : action->text());
+    }
+    return texts;
+}
+
+QAction* TestBookmarkBar::ActionOf(const QMenu* menu, const QString& text)
+{
+    for (QAction* action : menu->actions()) {
+        if (action->text() == text) {
+            return action;
+        }
+    }
+    return nullptr;
+}
+
+QStringList TestBookmarkBar::StoreNames(Id folder) const
+{
+    QStringList names;
+    for (const BookmarkStore::Item& item : store_->Find(folder)->children) {
+        names << item.name;
+    }
+    return names;
+}
+
+void TestBookmarkBar::contextMenu_onBookmark_openEditDeleteThenTheWindows()
+{
+    // docs/milestones/M18-bookmarks.md, 書籤列: as in Chrome; the window's
+    // actions at the end (the bookmark manager, showing the bar).
+    store_->AddBookmark(QStringLiteral("A"), Book(QStringLiteral("A")), std::nullopt,
+                        BookmarkStore::kBar);
+    ShowBar(800);
+    bar_->SetMenuActions({new QAction(QStringLiteral("Manager"), bar_.get()),
+                          new QAction(QStringLiteral("Show"), bar_.get())});
+    QToolButton* button = Buttons().at(0);
+    QMenu* menu = RightClick(button, button->rect().center());
+    QVERIFY(menu != nullptr);
+    QCOMPARE(TextsOf(menu), (QStringList{QStringLiteral("&Open"), QStringLiteral("&Edit…"),
+                                         QStringLiteral("&Delete"), QStringLiteral("-"),
+                                         QStringLiteral("&New Folder…"), QStringLiteral("-"),
+                                         QStringLiteral("Manager"), QStringLiteral("Show")}));
+    menu->close();
+    QTRY_VERIFY(QApplication::activePopupWidget() == nullptr);
+}
+
+void TestBookmarkBar::contextMenu_open_asksToOpenTheBookmark()
+{
+    const Id a = store_->AddBookmark(QStringLiteral("A"), Book(QStringLiteral("A")), std::nullopt,
+                                     BookmarkStore::kBar);
+    ShowBar(800);
+    QSignalSpy open(bar_.get(), &BookmarkBar::OpenRequested);
+    Choose(Buttons().at(0), QStringLiteral("&Open"));
+    QCOMPARE(open.count(), 1);
+    QCOMPARE(open[0][0].value<Id>(), a);
+}
+
+void TestBookmarkBar::contextMenu_edit_showsTheBubbleBelowTheButton()
+{
+    store_->AddBookmark(QStringLiteral("A"), Book(QStringLiteral("A")), std::nullopt,
+                        BookmarkStore::kBar);
+    ShowBar(800);
+    const QToolButton* button = Buttons().at(0);
+    const QPoint below = button->mapToGlobal(QPoint(0, button->height()));
+    Choose(Buttons().at(0), QStringLiteral("&Edit…"));
+    auto* bubble = bar_->findChild<BookmarkBubble*>();
+    QVERIFY(bubble != nullptr);
+    QTRY_VERIFY(bubble->isVisible());
+    QCOMPARE(bubble->findChild<QLabel*>(QStringLiteral("bookmarkTitle"))->text(),
+             QStringLiteral("Edit Bookmark"));
+    // Its left edge at the button's, below it (not at the mouse, the middle
+    // of the button). Within the frame of 2 pixels that the offscreen
+    // platform puts around a window placed before it is shown.
+    const QPoint off = bubble->pos() - below;
+    QVERIFY2(off.x() >= 0 && off.x() <= 2 && off.y() >= 0 && off.y() <= 2,
+             qPrintable(QStringLiteral("%1,%2 for %3,%4")
+                            .arg(bubble->x())
+                            .arg(bubble->y())
+                            .arg(below.x())
+                            .arg(below.y())));
+    bubble->close();
+    QTRY_VERIFY(QApplication::activePopupWidget() == nullptr);
+}
+
+void TestBookmarkBar::contextMenu_delete_removesTheBookmarkAtOnce()
+{
+    const Id a = store_->AddBookmark(QStringLiteral("A"), Book(QStringLiteral("A")), std::nullopt,
+                                     BookmarkStore::kBar);
+    store_->AddBookmark(QStringLiteral("B"), Book(QStringLiteral("B")), std::nullopt,
+                        BookmarkStore::kBar);
+    ShowBar(800);
+    Choose(Buttons().at(0), QStringLiteral("&Delete"));
+    QVERIFY(store_->Find(a) == nullptr);
+    QVERIFY(prompts_->asked_to_delete.isEmpty());
+    QCOMPARE(ShownTexts(), QStringList{QStringLiteral("B")});
+}
+
+void TestBookmarkBar::contextMenu_onFolder_openRenameDelete()
+{
+    store_->AddFolder(QStringLiteral("F"), BookmarkStore::kBar);
+    ShowBar(800);
+    QToolButton* button = Buttons().at(0);
+    QMenu* menu = RightClick(button, button->rect().center());
+    QVERIFY(menu != nullptr);
+    QCOMPARE(TextsOf(menu), (QStringList{QStringLiteral("&Open"), QStringLiteral("&Rename…"),
+                                         QStringLiteral("&Delete"), QStringLiteral("-"),
+                                         QStringLiteral("&New Folder…")}));
+    menu->close();
+    QTRY_VERIFY(QApplication::activePopupWidget() == nullptr);
+}
+
+void TestBookmarkBar::contextMenu_openFolder_dropsItsMenuDown()
+{
+    const Id folder = store_->AddFolder(QStringLiteral("F"), BookmarkStore::kBar);
+    store_->AddBookmark(QStringLiteral("C"), Book(QStringLiteral("C")), std::nullopt, folder);
+    ShowBar(800);
+    QToolButton* button = Buttons().at(0);
+    // The menu waits in a loop of its own until it closes: closed from there.
+    QMenu* dropped = nullptr;
+    QTimer closer;
+    closer.setInterval(10);
+    connect(&closer, &QTimer::timeout, this, [&dropped, &closer] {
+        if (auto* popup = qobject_cast<QMenu*>(QApplication::activePopupWidget())) {
+            dropped = popup;
+            closer.stop();
+            popup->close();
+        }
+    });
+    Choose(button, QStringLiteral("&Open"));
+    closer.start();
+    QTRY_VERIFY(dropped != nullptr);
+    QCOMPARE(dropped, button->menu());
+    QCOMPARE(TextsOf(dropped), QStringList{QStringLiteral("C")});
+}
+
+void TestBookmarkBar::contextMenu_renameFolder_asksTheName()
+{
+    const Id folder = store_->AddFolder(QStringLiteral("F"), BookmarkStore::kBar);
+    ShowBar(800);
+    prompts_->name = QStringLiteral("新名稱");
+    Choose(Buttons().at(0), QStringLiteral("&Rename…"));
+    QCOMPARE(prompts_->titles, QStringList{QStringLiteral("Rename Folder")});
+    QCOMPARE(prompts_->initials, QStringList{QStringLiteral("F")});
+    QCOMPARE(store_->Find(folder)->name, QStringLiteral("新名稱"));
+    // Cancelled: as it was.
+    prompts_->name.reset();
+    Choose(Buttons().at(0), QStringLiteral("&Rename…"));
+    QCOMPARE(prompts_->initials.last(), QStringLiteral("新名稱"));
+    QCOMPARE(store_->Find(folder)->name, QStringLiteral("新名稱"));
+}
+
+void TestBookmarkBar::contextMenu_deleteFolder_askedWhenNotEmpty()
+{
+    const Id folder = store_->AddFolder(QStringLiteral("F"), BookmarkStore::kBar);
+    store_->AddBookmark(QStringLiteral("C"), Book(QStringLiteral("C")), std::nullopt, folder);
+    const Id empty = store_->AddFolder(QStringLiteral("E"), BookmarkStore::kBar);
+    ShowBar(800);
+    Choose(Buttons().at(0), QStringLiteral("&Delete"));
+    QCOMPARE(prompts_->asked_to_delete, QStringList{QStringLiteral("F")});
+    QVERIFY(store_->Find(folder) != nullptr);
+    prompts_->confirm = true;
+    Choose(Buttons().at(0), QStringLiteral("&Delete"));
+    QVERIFY(store_->Find(folder) == nullptr);
+    // An empty one: not asked.
+    QCOMPARE(ShownTexts(), QStringList{QStringLiteral("E")});
+    Choose(Buttons().at(0), QStringLiteral("&Delete"));
+    QCOMPARE(prompts_->asked_to_delete.size(), 2);
+    QVERIFY(store_->Find(empty) == nullptr);
+}
+
+void TestBookmarkBar::contextMenu_newFolder_afterTheItemOrAtTheEnd()
+{
+    store_->AddBookmark(QStringLiteral("A"), Book(QStringLiteral("A")), std::nullopt,
+                        BookmarkStore::kBar);
+    store_->AddBookmark(QStringLiteral("B"), Book(QStringLiteral("B")), std::nullopt,
+                        BookmarkStore::kBar);
+    ShowBar(800);
+    prompts_->name = QStringLiteral("X");
+    Choose(Buttons().at(0), QStringLiteral("&New Folder…"));
+    QCOMPARE(prompts_->titles, QStringList{QStringLiteral("New Folder")});
+    QCOMPARE(prompts_->initials, QStringList{QStringLiteral("New Folder")});
+    QCOMPARE(StoreNames(BookmarkStore::kBar),
+             (QStringList{QStringLiteral("A"), QStringLiteral("X"), QStringLiteral("B")}));
+    // Beside the buttons: at the end.
+    prompts_->name = QStringLiteral("Y");
+    const QPoint beside(bar_->width() - 10, bar_->height() / 2);
+    QVERIFY(bar_->childAt(beside) == nullptr);
+    Choose(bar_.get(), beside, QStringLiteral("&New Folder…"));
+    QCOMPARE(StoreNames(BookmarkStore::kBar),
+             (QStringList{QStringLiteral("A"), QStringLiteral("X"), QStringLiteral("B"),
+                          QStringLiteral("Y")}));
+}
+
+void TestBookmarkBar::contextMenu_outsideTheButtons_theBarsMenu()
+{
+    // No bookmarks: on the hint.
+    ShowBar(800);
+    bar_->SetMenuActions({new QAction(QStringLiteral("Manager"), bar_.get())});
+    auto* hint = bar_->findChild<QLabel*>(QStringLiteral("bookmarkHint"));
+    QVERIFY(hint->isVisible());
+    QMenu* menu = RightClick(hint, hint->rect().center());
+    QVERIFY(menu != nullptr);
+    QCOMPARE(TextsOf(menu), (QStringList{QStringLiteral("&New Folder…"), QStringLiteral("-"),
+                                         QStringLiteral("Manager")}));
+    menu->close();
+    QTRY_VERIFY(QApplication::activePopupWidget() == nullptr);
+}
+
+void TestBookmarkBar::contextMenu_inAFolderMenu_itsItemsMenu()
+{
+    // As in Chrome: an item in a folder's menu too.
+    const Id folder = store_->AddFolder(QStringLiteral("F"), BookmarkStore::kBar);
+    const Id c =
+        store_->AddBookmark(QStringLiteral("C"), Book(QStringLiteral("C")), std::nullopt, folder);
+    store_->AddFolder(QStringLiteral("G"), folder);
+    ShowBar(800);
+    QMenu* dropped = Buttons().at(0)->menu();
+    emit dropped->aboutToShow();  // filled, as when it drops down
+    dropped->adjustSize();
+    const QList<QAction*> items = dropped->actions();
+    QCOMPARE(items.size(), 2);
+    QMenu* menu = RightClick(dropped, dropped->actionGeometry(items.at(0)).center());
+    QVERIFY(menu != nullptr);
+    QCOMPARE(TextsOf(menu), (QStringList{QStringLiteral("&Open"), QStringLiteral("&Edit…"),
+                                         QStringLiteral("&Delete"), QStringLiteral("-"),
+                                         QStringLiteral("&New Folder…")}));
+    QSignalSpy open(bar_.get(), &BookmarkBar::OpenRequested);
+    QAction* open_action = ActionOf(menu, QStringLiteral("&Open"));
+    menu->close();
+    open_action->trigger();
+    QCOMPARE(open.count(), 1);
+    QCOMPARE(open[0][0].value<Id>(), c);
+    // A folder in it: no Open (it opens as a submenu); a new folder goes
+    // after it, in the folder. Last: the bar made again, the menu goes.
+    menu = RightClick(dropped, dropped->actionGeometry(items.at(1)).center());
+    QVERIFY(menu != nullptr);
+    QCOMPARE(TextsOf(menu), (QStringList{QStringLiteral("&Rename…"), QStringLiteral("&Delete"),
+                                         QStringLiteral("-"), QStringLiteral("&New Folder…")}));
+    prompts_->name = QStringLiteral("X");
+    QAction* new_folder = ActionOf(menu, QStringLiteral("&New Folder…"));
+    menu->close();
+    new_folder->trigger();
+    QCOMPARE(StoreNames(folder),
+             (QStringList{QStringLiteral("C"), QStringLiteral("G"), QStringLiteral("X")}));
 }
 
 }  // namespace tsuzuku

@@ -5,6 +5,8 @@
 
 #include <optional>
 
+#include "library/BookmarkStore.h"
+
 class QWidget;
 
 namespace tsuzuku {
@@ -34,5 +36,14 @@ public:
                                          const QString& initial) override;
     bool ConfirmDeleteFolder(QWidget* parent, const QString& name) override;
 };
+
+// What the bookmark manager and the bookmarks bar do alike:
+// The name of a new folder of bookmarks, asked (starting from "New
+// Folder"); none when cancelled.
+std::optional<QString> AskNewFolderName(IBookmarkPrompts& prompts, QWidget* parent);
+// Deletes item id, a folder with what is in it: asked first when there is
+// something in it. False when it is kept (or there is none, or the bar).
+bool DeleteAsked(BookmarkStore& store, IBookmarkPrompts& prompts, QWidget* parent,
+                 BookmarkStore::Id id);
 
 }  // namespace tsuzuku

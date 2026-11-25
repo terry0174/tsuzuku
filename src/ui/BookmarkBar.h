@@ -6,13 +6,18 @@
 #include <QList>
 #include <QWidget>
 
+#include <optional>
+
 #include "library/BookmarkStore.h"
 
+class QAction;
 class QLabel;
 class QMenu;
 class QToolButton;
 
 namespace tsuzuku {
+
+class IBookmarkPrompts;
 
 // The bookmarks bar (docs/milestones/M18-bookmarks.md, 圖 2): below the
 // toolbar, the items at the top of the bookmarks left to right, each a flat
@@ -21,11 +26,15 @@ namespace tsuzuku {
 // at the right end. Without bookmarks it says how to add one. It follows the
 // store. Named "bookmarkBar", its buttons "bookmarkButton" and
 // "bookmarkMoreButton", the hint "bookmarkHint".
+//
+// Right-clicked, as in Chrome (書籤列): an item's button, or an item in the
+// menus, has its context menu (open, edit or rename, delete, a new folder);
+// elsewhere the bar's (a new folder). Named "bookmarkBarMenu".
 class BookmarkBar : public QWidget {
     Q_OBJECT
 
 public:
-    explicit BookmarkBar(BookmarkStore& store, QWidget* parent = nullptr);
+    BookmarkBar(BookmarkStore& store, IBookmarkPrompts& prompts, QWidget* parent = nullptr);
     // The buttons go first: their icons may be the provider's.
     ~BookmarkBar() override;
 
@@ -42,6 +51,10 @@ public:
     // for none. A folder's menu, », and the Bookmarks menu of the window.
     void FillMenu(QMenu* menu, const QList<BookmarkStore::Item>& items);
 
+    // The window's actions at the end of the context menus (the bookmark
+    // manager, showing the bar).
+    void SetMenuActions(const QList<QAction*>& actions) { menu_actions_ = actions; }
+
 signals:
     // Bookmark id was chosen: on the bar, in a folder's menu or in ».
     void OpenRequested(BookmarkStore::Id id);
@@ -49,6 +62,9 @@ signals:
 protected:
     void resizeEvent(QResizeEvent* event) override;
     void changeEvent(QEvent* event) override;
+    void contextMenuEvent(QContextMenuEvent* event) override;
+    // The context menu of an item in a menu FillMenu() filled.
+    bool eventFilter(QObject* watched, QEvent* event) override;
 
 private:
     // The buttons again, from the store.
@@ -56,8 +72,23 @@ private:
     // Which buttons fit; the others go in ».
     void LayOut();
     QToolButton* MakeButton(const BookmarkStore::Item& item);
+    // The context menu at global_pos of item id, or the bar's without one.
+    // Opened in a menu (in_menu): the menus open are closed when it is used,
+    // as what they list may change.
+    void ShowContextMenu(std::optional<BookmarkStore::Id> id, const QPoint& global_pos,
+                         bool in_menu);
+    // The bubble of bookmark id below its button; at at for one in a menu.
+    void EditBookmark(BookmarkStore::Id id, const QPoint& at);
+    void RenameFolder(BookmarkStore::Id id);
+    // A new folder after item after, in its folder; at the end of the bar
+    // without one.
+    void NewFolder(std::optional<BookmarkStore::Id> after);
+    // The button of item id shown on the bar; null when there is none.
+    QToolButton* ShownButtonOf(BookmarkStore::Id id) const;
 
     BookmarkStore& store_;
+    IBookmarkPrompts& prompts_;
+    QList<QAction*> menu_actions_;
     QList<QToolButton*> buttons_;      // an item of the bar each, in order
     QList<BookmarkStore::Id> hidden_;  // the items in » (what did not fit)
     QToolButton* more_ = nullptr;
