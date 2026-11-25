@@ -80,6 +80,9 @@ public:
 
     FilenameDecoder::Encoding GetNameEncoding() const override { return name_encoding_; }
     bool HasLegacyNames() const override { return legacy_names_; }
+    // Solid, with a pass that decompressed data: going on from there is cheap,
+    // starting again is not.
+    bool IsCostlyToReopen() const override;
     // Whether the entries before one have to be decompressed to read it: a 7z
     // is taken as solid until found out.
     bool IsSolid() const { return solid_; }

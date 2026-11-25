@@ -30,9 +30,14 @@ class ArchiveBackend : public IVfsBackend {
 public:
     static constexpr int kDefaultMaxOpen = 8;
     static constexpr std::chrono::milliseconds kDefaultMaxIdle{10'000};
+    // For the archive whose page was read last, when opening it again costs
+    // much (ArchiveReader::IsCostlyToReopen()): a page is read longer than
+    // kDefaultMaxIdle.
+    static constexpr std::chrono::milliseconds kDefaultReadingMaxIdle{600'000};
 
     explicit ArchiveBackend(const ArchiveOptions& options = {}, int max_open = kDefaultMaxOpen,
-                            std::chrono::milliseconds max_idle = kDefaultMaxIdle);
+                            std::chrono::milliseconds max_idle = kDefaultMaxIdle,
+                            std::chrono::milliseconds reading_max_idle = kDefaultReadingMaxIdle);
     ~ArchiveBackend() override;
     ArchiveBackend(const ArchiveBackend&) = delete;
     ArchiveBackend& operator=(const ArchiveBackend&) = delete;
@@ -65,7 +70,10 @@ public:
     NameEncoding GetNameEncoding(const QString& host) const;
 
     // Closes the archives not used for longer than max_idle (the timer calls
-    // it); archives being read stay open.
+    // it); archives being read stay open. The archive whose page was read
+    // last, when opening it again costs much, is closed after
+    // reading_max_idle instead: a solid one read part of the way would be
+    // decompressed again from its start for the next page (M17's review).
     void CloseIdle();
 
     // How many archives are open, for tests.
@@ -89,11 +97,13 @@ private:
     quint64 options_generation_ = 0;  // counts SetOptions()
     const int max_open_;
     const std::chrono::milliseconds max_idle_;
-    // Guards options_, options_generation_, names_, open_ and the archives'
-    // last use.
+    const std::chrono::milliseconds reading_max_idle_;
+    // Guards options_, options_generation_, names_, open_, read_last_ and the
+    // archives' last use.
     mutable QMutex mutex_;
     QHash<QString, NameEncoding> names_;    // by host
     QList<std::shared_ptr<Archive>> open_;  // the most recently used first
+    QString read_last_;                     // the host whose page Read() read last
     QTimer idle_timer_;
 };
 

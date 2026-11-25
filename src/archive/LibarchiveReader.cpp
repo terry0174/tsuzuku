@@ -385,6 +385,13 @@ QString LibarchiveReader::GetFormat() const
     return ArchiveFormatName(format_);
 }
 
+bool LibarchiveReader::IsCostlyToReopen() const
+{
+    return solid_ && std::any_of(passes_.cbegin(), passes_.cend(), [](const auto& pass) {
+               return pass->handle != nullptr && pass->read_data;
+           });
+}
+
 archive* LibarchiveReader::NewArchive() const
 {
     archive* a = archive_read_new();

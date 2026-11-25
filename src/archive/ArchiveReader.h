@@ -66,6 +66,11 @@ public:
     // Unicode or UTF-8 need no encoding to be chosen
     // (docs/milestones/M17-rar-7z.md, 以其他編碼重新開啟).
     virtual bool HasLegacyNames() const = 0;
+
+    // Whether opening the archive again would cost much: a solid archive
+    // decompressed part of the way would be decompressed from its start
+    // (ArchiveBackend keeps the one being read open longer).
+    virtual bool IsCostlyToReopen() const { return false; }
 };
 
 }  // namespace tsuzuku

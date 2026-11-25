@@ -254,8 +254,12 @@ void ArchiveBackend::Archive::Build()
 }
 
 ArchiveBackend::ArchiveBackend(const ArchiveOptions& options, int max_open,
-                               std::chrono::milliseconds max_idle)
-    : options_(options), max_open_(std::max(1, max_open)), max_idle_(max_idle)
+                               std::chrono::milliseconds max_idle,
+                               std::chrono::milliseconds reading_max_idle)
+    : options_(options),
+      max_open_(std::max(1, max_open)),
+      max_idle_(max_idle),
+      reading_max_idle_(reading_max_idle)
 {
     idle_timer_.setInterval(std::max(std::chrono::milliseconds(1000), max_idle_ / 2));
     QObject::connect(&idle_timer_, &QTimer::timeout, [this] { CloseIdle(); });
@@ -306,6 +310,12 @@ VfsData ArchiveBackend::ReadEntry(const VfsPath& path, qint64 size, bool head)
         const VfsError::Kind kind =
             archive->folders.contains(inner) ? VfsError::Kind::NotAFile : VfsError::Kind::NotFound;
         return VfsData{{}, VfsError{kind, path, QString()}};
+    }
+    if (!head) {
+        // A page read, not a head for the double page's sizes: the archive
+        // being read (CloseIdle()).
+        const QMutexLocker lock(&mutex_);
+        read_last_ = archive->host;
     }
     VfsData data;
     {
@@ -377,8 +387,14 @@ void ArchiveBackend::CloseIdle()
         const QMutexLocker lock(&mutex_);
         const Clock::time_point now = Clock::now();
         for (qsizetype i = open_.size() - 1; i >= 0; --i) {
-            // In use when another thread holds it too.
-            if (open_[i].use_count() == 1 && now - open_[i]->last_used >= max_idle_) {
+            // In use when another thread holds it too: then its reader is
+            // not asked either.
+            if (open_[i].use_count() != 1) {
+                continue;
+            }
+            const bool reading =
+                open_[i]->host == read_last_ && open_[i]->reader->IsCostlyToReopen();
+            if (now - open_[i]->last_used >= (reading ? reading_max_idle_ : max_idle_)) {
                 closing.append(open_.takeAt(i));
             }
         }

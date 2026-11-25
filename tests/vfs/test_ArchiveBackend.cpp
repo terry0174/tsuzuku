@@ -88,6 +88,7 @@ private slots:
     void open_moreThanTheMaximum_closesTheOldest();
     void open_changedArchive_isOpenedAgain();
     void closeIdle_closesTheArchives();
+    void closeIdle_solidArchiveReadPartOfTheWay_staysOpenLonger();
     void setOptions_decodesTheNamesAgain();
     void setNameEncoding_oneArchive_listsItsNamesInThatEncoding();
     void getNameEncoding_opened_knowsTheEncodingsAndWhetherOneIsNeeded();
@@ -490,6 +491,28 @@ void TestArchiveBackend::closeIdle_closesTheArchives()
     QCOMPARE(backend.GetOpenCount(), 0);
     // Opened again when needed.
     QCOMPARE(backend.Read(VfsPath{zip, QStringLiteral("1.jpg")}, 100).bytes, QByteArray("1"));
+}
+
+void TestArchiveBackend::closeIdle_solidArchiveReadPartOfTheWay_staysOpenLonger()
+{
+    // Opened again, a solid archive read part of the way is decompressed
+    // from its start: the one whose page was read last stays open for
+    // longer, for pages read at a reader's pace (M17's review). The others
+    // close as before, and so does it once another's page is read.
+    QTemporaryDir folder;
+    const QString solid = folder.filePath(QStringLiteral("solid.7z"));
+    QVERIFY(QFile::copy(QStringLiteral(TSUZUKU_SOURCE_DIR "/tests/archives/solid.7z"), solid));
+    const QString zip = Write(QStringLiteral("a.zip"), {ZipEntry{.name = "1.jpg", .data = "1"}});
+    ArchiveBackend backend({}, ArchiveBackend::kDefaultMaxOpen, std::chrono::milliseconds(0),
+                           std::chrono::hours(1));
+    QCOMPARE(backend.Read(VfsPath{solid, QStringLiteral("02.txt")}, 100).bytes,
+             QByteArray("page 2 content\n"));
+    backend.List(VfsPath{zip, QString()});
+    backend.CloseIdle();
+    QCOMPARE(backend.GetOpenCount(), 1);  // the 7z
+    QCOMPARE(backend.Read(VfsPath{zip, QStringLiteral("1.jpg")}, 100).bytes, QByteArray("1"));
+    backend.CloseIdle();
+    QCOMPARE(backend.GetOpenCount(), 0);  // a ZIP costs little to open again
 }
 
 void TestArchiveBackend::setOptions_decodesTheNamesAgain()
