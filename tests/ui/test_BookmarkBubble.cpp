@@ -1,9 +1,11 @@
 #include <QComboBox>
+#include <QGuiApplication>
 #include <QImage>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPointer>
 #include <QPushButton>
+#include <QScreen>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -45,6 +47,9 @@ private slots:
     void remove_removesTheBookmark();
     void bookmarkRemovedMeanwhile_changesNothing();
     void paint_eachTheme_isFramedAsAMenu();
+    void showAt_topLeftCorner_itsLeftEdgeThere();
+    void showAt_pastTheRightEdge_keptOnTheScreen();
+    void mousePress_inTheNoReplayArea_closesWithoutPassingItOn();
 
 private:
     // A bubble for bookmark_, shown; deleted when it closes.
@@ -214,6 +219,58 @@ void TestBookmarkBubble::paint_eachTheme_isFramedAsAMenu()
         delete bubble;
     }
     ApplyTheme(ThemePreference::Dark);
+}
+
+void TestBookmarkBubble::showAt_topLeftCorner_itsLeftEdgeThere()
+{
+    // Below a button of the bookmarks bar, at the mouse. Within the frame of
+    // 2 pixels that the offscreen platform puts around a window placed
+    // before it is shown.
+    QPointer<BookmarkBubble> bubble = new BookmarkBubble(*store_, bookmark_, false);
+    bubble->ShowAt(QPoint(100, 120), Qt::TopLeftCorner);
+    const QPoint off = bubble->pos() - QPoint(100, 120);
+    QVERIFY2(off.x() >= 0 && off.x() <= 2 && off.y() >= 0 && off.y() <= 2,
+             qPrintable(QStringLiteral("%1,%2").arg(bubble->x()).arg(bubble->y())));
+    bubble->close();
+    QTRY_VERIFY(bubble.isNull());
+}
+
+void TestBookmarkBubble::showAt_pastTheRightEdge_keptOnTheScreen()
+{
+    // Its left edge near the right of the screen: the screen is that of the
+    // point given, not of the right edge past it.
+    const QRect area = QGuiApplication::primaryScreen()->availableGeometry();
+    QPointer<BookmarkBubble> bubble = new BookmarkBubble(*store_, bookmark_, false);
+    bubble->ShowAt(QPoint(area.right() - 10, area.top() + 50), Qt::TopLeftCorner);
+    QVERIFY2(
+        bubble->geometry().right() <= area.right() + 2,
+        qPrintable(QStringLiteral("%1 for %2").arg(bubble->geometry().right()).arg(area.right())));
+    QVERIFY(bubble->x() < area.right() - 10);
+    bubble->close();
+    QTRY_VERIFY(bubble.isNull());
+}
+
+void TestBookmarkBubble::mousePress_inTheNoReplayArea_closesWithoutPassingItOn()
+{
+    // The star that opened it: a click there closes it only (Qt would give
+    // the click to the star on Windows, which opened it again).
+    QPointer<BookmarkBubble> bubble = Show();
+    const QRect star(QPoint(560, 60), QSize(30, 30));  // above it, outside
+    QVERIFY(!bubble->geometry().intersects(star));
+    bubble->SetNoReplayArea(QRegion(star));
+    QTest::mousePress(bubble, Qt::LeftButton, {}, bubble->mapFromGlobal(star.center()));
+    QVERIFY(!bubble.isNull());
+    QVERIFY(bubble->isHidden());
+    QVERIFY(bubble->testAttribute(Qt::WA_NoMouseReplay));
+    QTRY_VERIFY(bubble.isNull());
+    // Elsewhere: passed on as usual.
+    bubble = Show();
+    bubble->SetNoReplayArea(QRegion(star));
+    QTest::mousePress(bubble, Qt::LeftButton, {}, bubble->mapFromGlobal(QPoint(20, 20)));
+    QVERIFY(!bubble.isNull());
+    QVERIFY(bubble->isHidden());
+    QVERIFY(!bubble->testAttribute(Qt::WA_NoMouseReplay));
+    QTRY_VERIFY(bubble.isNull());
 }
 
 }  // namespace tsuzuku

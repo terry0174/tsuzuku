@@ -348,6 +348,7 @@ private slots:
     void contextMenu_onAnImage_noBookmark();
     void bookmarkStar_doublePageTurnedOn_followsTheFirstOfTheSpread();
     void bookmarkStar_shortcutChanged_tooltipSaysTheNewKey();
+    void bookmarkStar_clickedWithTheBubbleOpen_closesItOnly();
     void bookmarksBar_tabInTheThumbnails_keysStayOffTheBar();
     void bookmarkManager_openABookmark_closesAndGoesThere();
     void destroy_withTheBookmarkManager_itGoesBeforeTheBar();
@@ -5489,6 +5490,33 @@ void TestMainWindow::bookmarkStar_shortcutChanged_tooltipSaysTheNewKey()
     QCOMPARE(star->toolTip(), tip("Ctrl+J"));
     window.GetShortcuts().UnbindShortcut(KeyContext::Global, KeyAction::AddBookmark);
     QCOMPARE(star->toolTip(), QStringLiteral("Bookmark This Location"));
+}
+
+void TestMainWindow::bookmarkStar_clickedWithTheBubbleOpen_closesItOnly()
+{
+    // As Chrome's: the click is not given to the star after (Qt does so on
+    // Windows), which would open it again; nor to the bookmarks bar.
+    MainWindow window(*settings_, paths_);
+    window.show();
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    BookmarkStar(window)->trigger();
+    QPointer<BookmarkBubble> bubble = window.findChild<BookmarkBubble*>();
+    QVERIFY(!bubble.isNull());
+    QTRY_VERIFY(bubble->isVisible());
+    const QToolButton* star = nullptr;
+    for (const QToolButton* button : window.findChild<QLineEdit*>(QStringLiteral("locationEdit"))
+                                         ->findChildren<QToolButton*>()) {
+        if (button->defaultAction() == BookmarkStar(window)) {
+            star = button;
+        }
+    }
+    QVERIFY(star != nullptr);
+    const QPoint on_star = star->mapToGlobal(star->rect().center());
+    QTest::mousePress(bubble, Qt::LeftButton, {}, bubble->mapFromGlobal(on_star));
+    QVERIFY(!bubble.isNull());
+    QVERIFY(bubble->isHidden());
+    QVERIFY(bubble->testAttribute(Qt::WA_NoMouseReplay));
+    QTRY_VERIFY(bubble.isNull());
 }
 
 void TestMainWindow::contextMenu_onAnImage_noBookmark()

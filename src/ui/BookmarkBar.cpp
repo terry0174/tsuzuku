@@ -376,7 +376,11 @@ void BookmarkBar::ShowContextMenu(std::optional<BookmarkStore::Id> id, const QPo
             add(tr("&Rename…"), [this, item_id] { RenameFolder(item_id); });
         } else {
             add(tr("&Open"), [this, item_id] { emit OpenRequested(item_id); });
-            add(tr("&Edit…"), [this, item_id, global_pos] { EditBookmark(item_id, global_pos); });
+            // From a menu (also the window's Bookmarks menu, its buttons
+            // there or not): at the mouse.
+            add(tr("&Edit…"), [this, item_id, global_pos, in_menu] {
+                EditBookmark(item_id, in_menu ? std::optional<QPoint>(global_pos) : std::nullopt);
+            });
         }
         add(tr("&Delete"), [this, item_id] { DeleteAsked(store_, prompts_, window(), item_id); });
         menu->addSeparator();
@@ -399,18 +403,16 @@ void BookmarkBar::ShowContextMenu(std::optional<BookmarkStore::Id> id, const QPo
     menu->popup(global_pos);
 }
 
-void BookmarkBar::EditBookmark(BookmarkStore::Id id, const QPoint& at)
+void BookmarkBar::EditBookmark(BookmarkStore::Id id, std::optional<QPoint> at)
 {
-    if (store_.Find(id) == nullptr) {
+    const QToolButton* button = ShownButtonOf(id);
+    if (store_.Find(id) == nullptr || (!at && button == nullptr)) {
         return;
     }
     auto* bubble = new BookmarkBubble(store_, id, false, window());
-    bubble->adjustSize();
-    // Its left edge at the button's, or at the mouse (ShowAt() takes the top
-    // right corner).
-    const QToolButton* button = ShownButtonOf(id);
-    const QPoint left = button != nullptr ? button->mapToGlobal(QPoint(0, button->height())) : at;
-    bubble->ShowAt(left + QPoint(bubble->width() - 1, 0));
+    // A click on the bar closes it only: as it applies, the buttons may move.
+    bubble->SetNoReplayArea(QRegion(QRect(mapToGlobal(QPoint(0, 0)), size())));
+    bubble->ShowAt(at ? *at : button->mapToGlobal(QPoint(0, button->height())), Qt::TopLeftCorner);
 }
 
 void BookmarkBar::RenameFolder(BookmarkStore::Id id)

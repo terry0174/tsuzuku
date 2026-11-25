@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QFrame>
+#include <QRegion>
 
 #include "library/BookmarkStore.h"
 
@@ -26,12 +27,20 @@ public:
     BookmarkBubble(BookmarkStore& store, BookmarkStore::Id id, bool added,
                    QWidget* parent = nullptr);
 
-    // Shows it with its top right corner at top_right (global): below the
-    // star, at the right end of the location field.
-    void ShowAt(const QPoint& top_right);
+    // Shows it with its corner at point (global): the top right below the
+    // star, at the right end of the location field; the top left below a
+    // button of the bookmarks bar or at the mouse. Kept on the screen of
+    // point (the window's when it is on none).
+    void ShowAt(const QPoint& point, Qt::Corner corner = Qt::TopRightCorner);
+    // A click in area (global) closes it and is not passed on to what is
+    // there, as Qt does on Windows: the star that opened it (it would open
+    // again, as Chrome's does not), the bookmarks bar (its buttons may move
+    // as the bubble's changes are applied, and another be clicked).
+    void SetNoReplayArea(const QRegion& area) { no_replay_ = area; }
 
 protected:
     void keyPressEvent(QKeyEvent* event) override;
+    void mousePressEvent(QMouseEvent* event) override;
     void hideEvent(QHideEvent* event) override;
 
 private:
@@ -43,6 +52,7 @@ private:
     QLineEdit* name_ = nullptr;
     QComboBox* folder_ = nullptr;
     bool done_ = false;  // applied, cancelled or removed: nothing more to do
+    QRegion no_replay_;
 };
 
 }  // namespace tsuzuku

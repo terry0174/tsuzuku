@@ -80,6 +80,7 @@ private slots:
     void folder_menuOpenedAgain_keepsOneSubmenuEach();
     void contextMenu_menuKeyInAFolderMenu_isTheChosenItems();
     void dragEnter_anotherProgram_isRefused();
+    void contextMenu_editInTheWindowsMenu_atTheMouse();
 
 private:
     // The visible buttons' texts, left to right.
@@ -912,6 +913,34 @@ void TestBookmarkBar::dragEnter_anotherProgram_isRefused()
                           Qt::NoModifier);
     QApplication::sendEvent(bar_.get(), &enter);
     QVERIFY(!enter.isAccepted());
+}
+
+void TestBookmarkBar::contextMenu_editInTheWindowsMenu_atTheMouse()
+{
+    // The window's Bookmarks menu lists the bar's items, which have buttons:
+    // from a menu the bubble is at the mouse all the same, not below them.
+    store_->AddBookmark(QStringLiteral("A"), Book(QStringLiteral("A")), std::nullopt,
+                        BookmarkStore::kBar);
+    ShowBar(800);
+    QMenu bookmarks;
+    bar_->FillMenu(&bookmarks, store_->GetBar().children);
+    bookmarks.adjustSize();
+    const QPoint item = bookmarks.actionGeometry(bookmarks.actions().at(0)).center();
+    const QPoint mouse = bookmarks.mapToGlobal(item);
+    Choose(&bookmarks, item, QStringLiteral("&Edit…"));
+    auto* bubble = bar_->findChild<BookmarkBubble*>();
+    QVERIFY(bubble != nullptr);
+    QTRY_VERIFY(bubble->isVisible());
+    // Its top left at the mouse (within the offscreen frame of 2 pixels).
+    const QPoint off = bubble->pos() - mouse;
+    QVERIFY2(off.x() >= 0 && off.x() <= 2 && off.y() >= 0 && off.y() <= 2,
+             qPrintable(QStringLiteral("%1,%2 for %3,%4")
+                            .arg(bubble->x())
+                            .arg(bubble->y())
+                            .arg(mouse.x())
+                            .arg(mouse.y())));
+    bubble->close();
+    QTRY_VERIFY(QApplication::activePopupWidget() == nullptr);
 }
 
 }  // namespace tsuzuku

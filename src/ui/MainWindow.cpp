@@ -29,6 +29,7 @@
 #include <QMouseEvent>
 #include <QPointer>
 #include <QPushButton>
+#include <QRegion>
 #include <QRegularExpression>
 #include <QRegularExpressionValidator>
 #include <QSignalBlocker>
@@ -2938,9 +2939,22 @@ void MainWindow::ShowBookmarkBubble(BookmarkStore::Id id, bool added,
                                     std::optional<QPoint> top_left)
 {
     auto* bubble = new BookmarkBubble(bookmarks_, id, added, this);
+    // A click on the star closes it only (it would open again; Chrome's
+    // closes so), and on the bookmarks bar, whose buttons may move as the
+    // bubble's changes are applied.
+    QRegion no_replay;
+    for (const QToolButton* button : location_->findChildren<QToolButton*>()) {
+        if (button->defaultAction() == bookmark_star_ && button->isVisible()) {
+            no_replay += QRect(button->mapToGlobal(QPoint(0, 0)), button->size());
+        }
+    }
+    if (bookmarks_toolbar_->isVisible()) {
+        no_replay +=
+            QRect(bookmarks_toolbar_->mapToGlobal(QPoint(0, 0)), bookmarks_toolbar_->size());
+    }
+    bubble->SetNoReplayArea(no_replay);
     if (top_left) {
-        bubble->adjustSize();
-        bubble->ShowAt(*top_left + QPoint(bubble->width() - 1, 0));  // takes the top right
+        bubble->ShowAt(*top_left, Qt::TopLeftCorner);
         return;
     }
     // Below the star; the toolbar hidden (the viewer's bars hidden, full

@@ -7,6 +7,7 @@
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMouseEvent>
 #include <QPushButton>
 #include <QScreen>
 #include <QVBoxLayout>
@@ -91,12 +92,20 @@ BookmarkBubble::BookmarkBubble(BookmarkStore& store, BookmarkStore::Id id, bool 
     layout->addLayout(buttons);
 }
 
-void BookmarkBubble::ShowAt(const QPoint& top_right)
+void BookmarkBubble::ShowAt(const QPoint& point, Qt::Corner corner)
 {
     adjustSize();
-    QPoint at(top_right.x() - width() + 1, top_right.y());
-    // Kept on the screen of the star.
-    if (const QScreen* screen = QGuiApplication::screenAt(top_right)) {
+    const bool right = corner == Qt::TopRightCorner || corner == Qt::BottomRightCorner;
+    const bool bottom = corner == Qt::BottomLeftCorner || corner == Qt::BottomRightCorner;
+    QPoint at(right ? point.x() - width() + 1 : point.x(),
+              bottom ? point.y() - height() + 1 : point.y());
+    // Kept on the screen of point (not of its other corners: past the edge,
+    // or on the screen beside).
+    const QScreen* screen = QGuiApplication::screenAt(point);
+    if (screen == nullptr && parentWidget() != nullptr) {
+        screen = parentWidget()->screen();
+    }
+    if (screen != nullptr) {
         const QRect area = screen->availableGeometry();
         at.setX(std::clamp(at.x(), area.left(), std::max(area.left(), area.right() - width() + 1)));
         at.setY(std::clamp(at.y(), area.top(), std::max(area.top(), area.bottom() - height() + 1)));
@@ -123,6 +132,17 @@ void BookmarkBubble::keyPressEvent(QKeyEvent* event)
             break;
     }
     QFrame::keyPressEvent(event);
+}
+
+void BookmarkBubble::mousePressEvent(QMouseEvent* event)
+{
+    // Outside, it closes (QWidget's, for a popup); there the click is not
+    // passed on.
+    if (!rect().contains(event->position().toPoint()) &&
+        no_replay_.contains(event->globalPosition().toPoint())) {
+        setAttribute(Qt::WA_NoMouseReplay);
+    }
+    QFrame::mousePressEvent(event);
 }
 
 void BookmarkBubble::hideEvent(QHideEvent* event)

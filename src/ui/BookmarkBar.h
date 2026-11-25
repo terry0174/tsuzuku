@@ -110,8 +110,9 @@ private:
     // as what they list may change.
     void ShowContextMenu(std::optional<BookmarkStore::Id> id, const QPoint& global_pos,
                          bool in_menu);
-    // The bubble of bookmark id below its button; at at for one in a menu.
-    void EditBookmark(BookmarkStore::Id id, const QPoint& at);
+    // The bubble of bookmark id with its top left at at (a menu's item, at
+    // the mouse); without it, below its button.
+    void EditBookmark(BookmarkStore::Id id, std::optional<QPoint> at);
     void RenameFolder(BookmarkStore::Id id);
     // A new folder after item after, in its folder; at the end of the bar
     // without one.
