@@ -3,9 +3,11 @@
 # which has libzip 1.11.4. Changes (docs/milestones/M9-zip-cbz.md):
 # - libzip 1.12.1: it adds the LIMIT_LZMA_WINDOW option, and fixes advisory
 #   GHSA-m3wq-j48p-jxwh (archives with crafted names open in quadratic time).
-# - LIMIT_LZMA_WINDOW=256 MiB: without it, liblzma allocates whatever window
+# - LIMIT_LZMA_WINDOW=257 MiB: without it, liblzma allocates whatever window
 #   an entry's header asks for, up to 4 GiB (found by fuzz_zip). Valid
-#   archives use 64 MiB at most (7-Zip's and xz's largest presets).
+#   archives use 256 MiB at most (7-Zip 26's largest preset, Ultra); the
+#   limit is on all of the decoder, a little more than the window
+#   (docs/milestones/M17-rar-7z.md, 待確認問題 9; 256 MiB until then).
 # - The patches rebased onto 1.12.1: config-vars.diff is upstream now; of
 #   dependencies.diff only the Findzstd.cmake part is left (Mbed TLS support
 #   is gone in 1.12); use-requires.patch is unchanged in what it does.
@@ -58,7 +60,7 @@ vcpkg_cmake_configure(
         -DBUILD_REGRESS=OFF
         -DBUILD_TOOLS=OFF
         -DENABLE_GNUTLS=OFF
-        -DLIMIT_LZMA_WINDOW=268435456
+        -DLIMIT_LZMA_WINDOW=269484032
     MAYBE_UNUSED_VARIABLES
         VCPKG_LOCK_FIND_PACKAGE_OpenSSL
         LIMIT_LZMA_WINDOW
