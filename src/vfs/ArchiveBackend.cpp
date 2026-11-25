@@ -326,6 +326,9 @@ void ArchiveBackend::SetOptions(const ArchiveOptions& options)
         options_ = options;
         ++options_generation_;
         closing.swap(open_);
+        for (NameEncoding& names : names_) {
+            names.automatic.reset();  // the options gave it
+        }
     }
 }
 
@@ -333,6 +336,38 @@ ArchiveOptions ArchiveBackend::GetOptions() const
 {
     const QMutexLocker lock(&mutex_);
     return options_;
+}
+
+void ArchiveBackend::SetNameEncoding(const QString& host,
+                                     std::optional<FilenameDecoder::Encoding> encoding)
+{
+    std::shared_ptr<Archive> closing;  // closed outside the lock
+    {
+        const QMutexLocker lock(&mutex_);
+        names_[host].chosen = encoding;
+        ++options_generation_;  // opened meanwhile: not kept
+        for (qsizetype i = 0; i < open_.size(); ++i) {
+            if (open_[i]->host == host) {
+                closing = open_.takeAt(i);
+                break;
+            }
+        }
+    }
+}
+
+ArchiveBackend::NameEncoding ArchiveBackend::GetNameEncoding(const QString& host) const
+{
+    const QMutexLocker lock(&mutex_);
+    return names_.value(host);
+}
+
+ArchiveOptions ArchiveBackend::OptionsFor(const QString& host) const
+{
+    const auto it = names_.constFind(host);
+    if (it == names_.cend() || !it->chosen) {
+        return options_;
+    }
+    return ArchiveOptions{.detect_name_encoding = false, .fallback_name_encoding = *it->chosen};
 }
 
 void ArchiveBackend::CloseIdle()
@@ -395,7 +430,7 @@ std::shared_ptr<ArchiveBackend::Archive> ArchiveBackend::Get(const QString& host
             closing.append(open_.takeAt(i));  // the file changed
             break;
         }
-        options = options_;
+        options = OptionsFor(host);
         generation = options_generation_;
     }
 
@@ -415,6 +450,12 @@ std::shared_ptr<ArchiveBackend::Archive> ArchiveBackend::Get(const QString& host
     archive->last_used = Clock::now();
     if (generation != options_generation_) {
         return archive;  // made with options changed meanwhile: not kept
+    }
+    // What is known of its names, for choosing another encoding.
+    NameEncoding& names = names_[host];
+    names.legacy_names = archive->reader->HasLegacyNames();
+    if (!names.chosen) {
+        names.automatic = archive->reader->GetNameEncoding();
     }
     for (const std::shared_ptr<Archive>& other : open_) {
         if (is_it(other)) {

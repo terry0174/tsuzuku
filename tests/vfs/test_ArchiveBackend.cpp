@@ -89,6 +89,9 @@ private slots:
     void open_changedArchive_isOpenedAgain();
     void closeIdle_closesTheArchives();
     void setOptions_decodesTheNamesAgain();
+    void setNameEncoding_oneArchive_listsItsNamesInThatEncoding();
+    void getNameEncoding_opened_knowsTheEncodingsAndWhetherOneIsNeeded();
+    void setOptions_changed_automaticEncodingUnknownUntilOpened();
     void open_archiveKeptOpen_canBeDeleted();
     void read_fromTwoThreads_givesTheContent();
 
@@ -502,6 +505,74 @@ void TestArchiveBackend::setOptions_decodesTheNamesAgain()
     QCOMPARE(backend.GetOpenCount(), 0);
     QCOMPARE(backend.GetOptions().detect_name_encoding, true);
     QCOMPARE(NamesOf(backend.List(VfsPath{zip, QString()}).nodes), QStringList({"表紙.jpg"}));
+}
+
+void TestArchiveBackend::setNameEncoding_oneArchive_listsItsNamesInThatEncoding()
+{
+    // For this run of the program, one archive in the encoding chosen
+    // (docs/milestones/M17-rar-7z.md, 以其他編碼重新開啟); the others as the
+    // options say.
+    const QString zip =
+        Write(QStringLiteral("a.zip"), {ZipEntry{.name = kShiftJisCover, .data = "1"}});
+    const QString other =
+        Write(QStringLiteral("b.zip"), {ZipEntry{.name = kShiftJisCover, .data = "1"}});
+    ArchiveBackend backend;
+    QCOMPARE(NamesOf(backend.List(VfsPath{zip, QString()}).nodes), QStringList({"表紙.jpg"}));
+    QCOMPARE(backend.GetOpenCount(), 1);
+
+    backend.SetNameEncoding(zip, FilenameDecoder::Encoding::Gbk);
+    QCOMPARE(backend.GetOpenCount(), 0);  // closed: its names change
+    const QString gbk = FilenameDecoder(FilenameDecoder::Encoding::Gbk).Decode(kShiftJisCover);
+    QVERIFY(gbk != QStringLiteral("表紙.jpg"));
+    QCOMPARE(NamesOf(backend.List(VfsPath{zip, QString()}).nodes), QStringList({gbk}));
+    QCOMPARE(NamesOf(backend.List(VfsPath{other, QString()}).nodes), QStringList({"表紙.jpg"}));
+
+    backend.SetNameEncoding(zip, std::nullopt);  // the options' again
+    QCOMPARE(NamesOf(backend.List(VfsPath{zip, QString()}).nodes), QStringList({"表紙.jpg"}));
+}
+
+void TestArchiveBackend::getNameEncoding_opened_knowsTheEncodingsAndWhetherOneIsNeeded()
+{
+    const QString zip =
+        Write(QStringLiteral("a.zip"), {ZipEntry{.name = kShiftJisCover, .data = "1"}});
+    const QString utf8 =
+        Write(QStringLiteral("b.zip"), {ZipEntry{.name = "表紙.jpg", .data = "1", .utf8 = true}});
+    ArchiveBackend backend;
+    ArchiveBackend::NameEncoding known = backend.GetNameEncoding(zip);
+    QVERIFY(!known.chosen && !known.automatic && !known.legacy_names);  // not opened yet
+
+    backend.List(VfsPath{zip, QString()});
+    known = backend.GetNameEncoding(zip);
+    QVERIFY(!known.chosen);
+    QVERIFY(known.automatic == FilenameDecoder::Encoding::ShiftJis);
+    QVERIFY(known.legacy_names == true);
+
+    // Another chosen: the options' is still known, for the menu.
+    backend.SetNameEncoding(zip, FilenameDecoder::Encoding::Big5);
+    backend.List(VfsPath{zip, QString()});
+    known = backend.GetNameEncoding(zip);
+    QVERIFY(known.chosen == FilenameDecoder::Encoding::Big5);
+    QVERIFY(known.automatic == FilenameDecoder::Encoding::ShiftJis);
+    QVERIFY(known.legacy_names == true);
+
+    // Names in UTF-8 need no encoding.
+    backend.List(VfsPath{utf8, QString()});
+    QVERIFY(backend.GetNameEncoding(utf8).legacy_names == false);
+}
+
+void TestArchiveBackend::setOptions_changed_automaticEncodingUnknownUntilOpened()
+{
+    const QString zip =
+        Write(QStringLiteral("a.zip"), {ZipEntry{.name = kShiftJisCover, .data = "1"}});
+    ArchiveBackend backend;
+    backend.List(VfsPath{zip, QString()});
+    QVERIFY(backend.GetNameEncoding(zip).automatic == FilenameDecoder::Encoding::ShiftJis);
+    backend.SetOptions(ArchiveOptions{.detect_name_encoding = false,
+                                      .fallback_name_encoding = FilenameDecoder::Encoding::Big5});
+    QVERIFY(!backend.GetNameEncoding(zip).automatic);
+    QVERIFY(backend.GetNameEncoding(zip).legacy_names == true);  // whatever the options
+    backend.List(VfsPath{zip, QString()});
+    QVERIFY(backend.GetNameEncoding(zip).automatic == FilenameDecoder::Encoding::Big5);
 }
 
 void TestArchiveBackend::open_archiveKeptOpen_canBeDeleted()

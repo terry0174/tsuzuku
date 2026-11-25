@@ -122,7 +122,9 @@ public:
 
     // The context menu of the thumbnail view (docs/milestones/
     // M6-thumbnail-mode.md, 圖 2 and 3): for the selected items, or for the
-    // empty space. The caller owns it.
+    // empty space. The caller owns it. On an archive, and on the empty space
+    // in one, the encoding of its names too (docs/milestones/M17-rar-7z.md,
+    // 圖 1): the submenu "menuNameEncoding".
     QMenu* CreateContextMenu(bool on_item);
     // The context menu of the preview mode (docs/milestones/M7-preview-mode.md,
     // 圖 7). The caller owns it. Opened at global_pos over a page beside
@@ -413,6 +415,13 @@ private:
     bool IsViewerMode() const;
     void OnSortChanged();
     void OnContextMenuRequested(const QPoint& global_pos, bool on_item);
+    // The submenu of the encodings of the names of the archive at host, as
+    // far as they are known (ArchiveBackend::GetNameEncoding()).
+    void AddNameEncodingMenu(QMenu* menu, const QString& host);
+    // The names of the archive at host in encoding (nothing: the settings')
+    // for this run: listed again from its top when it is the location, its
+    // cover made again.
+    void SetNameEncoding(const QString& host, std::optional<FilenameDecoder::Encoding> encoding);
     // The view's thumbnail size changed: saved, and checked in the menu.
     void OnThumbnailSizeChanged(int size);
     // Saves the settings shortly after they change; changes in a row are

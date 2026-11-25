@@ -2818,6 +2818,11 @@ QMenu* MainWindow::CreateContextMenu(bool on_item)
         menu->addAction(file_actions_->GetAction(KeyAction::Rename));
         menu->addSeparator();
         menu->addAction(image_info_action_);
+        if (const VfsNode* node = thumbnails_->GetCurrentNode();
+            node != nullptr && node->kind == NodeKind::Archive && node->path.inner.isEmpty()) {
+            menu->addSeparator();
+            AddNameEncodingMenu(menu, node->path.host);
+        }
         return menu;
     }
     menu->addAction(file_actions_->GetAction(KeyAction::Paste));
@@ -2836,9 +2841,55 @@ QMenu* MainWindow::CreateContextMenu(bool on_item)
     sort->addSeparator();
     sort->addAction(sort_descending_);
     menu->addSeparator();
+    // In an archive: the encoding of its names.
+    if (const QString host = navigator_.GetLocation().host;
+        !host.isEmpty() && KindFromFileName(QFileInfo(host).fileName()) == NodeKind::Archive) {
+        AddNameEncodingMenu(menu, host);
+    }
     menu->addAction(refresh_);
     menu->addAction(show_in_file_manager);  // nothing selected: the folder itself
     return menu;
+}
+
+void MainWindow::AddNameEncodingMenu(QMenu* menu, const QString& host)
+{
+    using Encoding = FilenameDecoder::Encoding;
+    const ArchiveBackend::NameEncoding known = archives_.GetNameEncoding(host);
+    QMenu* encodings = menu->addMenu(tr("File Name &Encoding"));
+    encodings->setObjectName(QStringLiteral("menuNameEncoding"));
+    // Names all in Unicode or UTF-8 need none. Until the archive is opened
+    // (for its cover, or entered) that is not known: one can be chosen.
+    encodings->menuAction()->setEnabled(known.legacy_names.value_or(true));
+    auto* group = new QActionGroup(encodings);
+    const auto add = [&](const QString& text, std::optional<Encoding> encoding) {
+        QAction* action = encodings->addAction(text);
+        action->setCheckable(true);
+        action->setChecked(known.chosen == encoding);
+        group->addAction(action);
+        connect(action, &QAction::triggered, this,
+                [this, host, encoding] { SetNameEncoding(host, encoding); });
+    };
+    add(known.automatic ? tr("Automatic (%1)").arg(FilenameDecoder::DisplayNameOf(*known.automatic))
+                        : tr("Automatic"),
+        std::nullopt);
+    add(tr("Shift-JIS (Japanese)"), Encoding::ShiftJis);
+    add(tr("Big5 (Traditional Chinese)"), Encoding::Big5);
+    add(tr("GBK (Simplified Chinese)"), Encoding::Gbk);
+    add(QStringLiteral("UTF-8"), Encoding::Utf8);
+}
+
+void MainWindow::SetNameEncoding(const QString& host,
+                                 std::optional<FilenameDecoder::Encoding> encoding)
+{
+    archives_.SetNameEncoding(host, encoding);
+    // Its cover may be another image now: its names sort differently.
+    VfsNode archive;
+    archive.path = VfsPath{host, QString()};
+    thumbnails_->RefreshThumbnails({archive});
+    if (navigator_.GetLocation().host == host) {
+        // In it: the paths in it may change, from its top again.
+        navigator_.Navigate(VfsPath{host, QString()});
+    }
 }
 
 QMenu* MainWindow::CreatePreviewContextMenu(std::optional<QPoint> global_pos)

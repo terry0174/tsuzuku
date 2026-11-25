@@ -112,6 +112,8 @@ private slots:
     void read_xzWindowAtTheLimit_isRead();
     void read_xzWindowOverTheLimit_isTooLarge();
     void read_lzmaWindowOverTheLimit_isDataCorrupt();
+    void hasLegacyNames_names_whetherAnyIsNotUtf8_data();
+    void hasLegacyNames_names_whetherAnyIsNotUtf8();
     void read_folder_isNotAFile();
     void readHead_storedAndDeflated_givesTheStart();
     void readHead_shortEntry_givesItAll();
@@ -437,6 +439,42 @@ void TestZipReader::read_lzmaWindowOverTheLimit_isDataCorrupt()
     const VfsData read = reader->Read(0, 1 << 20);
     QVERIFY(read.error);
     QCOMPARE(read.error->kind, VfsError::Kind::DataCorrupt);
+}
+
+void TestZipReader::hasLegacyNames_names_whetherAnyIsNotUtf8_data()
+{
+    // Whatever they were decoded with (docs/milestones/M17-rar-7z.md, 以其他
+    // 編碼重新開啟): forcing UTF-8 on them keeps them names to choose for.
+    QTest::addColumn<QList<ZipEntry>>("entries");
+    QTest::addColumn<ArchiveOptions>("options");
+    QTest::addColumn<bool>("legacy");
+    const ArchiveOptions utf8{.detect_name_encoding = false,
+                              .fallback_name_encoding = FilenameDecoder::Encoding::Utf8};
+    QTest::newRow("shift-jis") << QList<ZipEntry>{ZipEntry{.name = kShiftJisCover, .data = "x"}}
+                               << ArchiveOptions{} << true;
+    QTest::newRow("shift-jis read as utf-8")
+        << QList<ZipEntry>{ZipEntry{.name = kShiftJisCover, .data = "x"}} << utf8 << true;
+    QTest::newRow("one of two") << QList<ZipEntry>{ZipEntry{.name = "001.jpg", .data = "x"},
+                                                   ZipEntry{.name = kBig5Name, .data = "x"}}
+                                << ArchiveOptions{} << true;
+    QTest::newRow("utf-8 flag") << QList<ZipEntry>{ZipEntry{
+                                       .name = "表紙.jpg", .data = "x", .utf8 = true}}
+                                << ArchiveOptions{} << false;
+    QTest::newRow("utf-8 without the flag")
+        << QList<ZipEntry>{ZipEntry{.name = "表紙.jpg", .data = "x"}} << ArchiveOptions{} << false;
+    QTest::newRow("ascii") << QList<ZipEntry>{ZipEntry{.name = "001.jpg", .data = "x"}}
+                           << ArchiveOptions{} << false;
+}
+
+void TestZipReader::hasLegacyNames_names_whetherAnyIsNotUtf8()
+{
+    QFETCH(QList<ZipEntry>, entries);
+    QFETCH(ArchiveOptions, options);
+    QFETCH(bool, legacy);
+    VfsError error;
+    const std::unique_ptr<ZipReader> reader = OpenBytes(WriteZip(entries), &error, options);
+    QVERIFY2(reader, qPrintable(error.ToLogString()));
+    QCOMPARE(reader->HasLegacyNames(), legacy);
 }
 
 void TestZipReader::read_folder_isNotAFile()

@@ -64,9 +64,8 @@ public:
     VfsData Read(qsizetype index, qint64 max_size) override;
     VfsData ReadHead(qsizetype index, qint64 size) override;
 
-    // The encoding of the names that are not UTF-8 (detected, or the
-    // fallback), as ZipReader::GetNameEncoding().
-    FilenameDecoder::Encoding GetNameEncoding() const { return name_encoding_; }
+    FilenameDecoder::Encoding GetNameEncoding() const override { return name_encoding_; }
+    bool HasLegacyNames() const override { return legacy_names_; }
     // Whether the entries before one have to be decompressed to read it.
     bool IsSolid() const { return solid_; }
     // How many times the archive was read from its start, its listing
@@ -104,6 +103,7 @@ private:
     QList<ArchiveEntry> entries_;
     QList<int> positions_;  // each entry's position in libarchive's order
     FilenameDecoder::Encoding name_encoding_ = FilenameDecoder::Encoding::ShiftJis;
+    bool legacy_names_ = false;
     bool solid_ = false;
     archive* pass_ = nullptr;  // reading the archive, at cursor_
     int cursor_ = -1;          // the position of the header read last; -1 before any

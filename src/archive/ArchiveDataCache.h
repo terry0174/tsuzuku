@@ -36,11 +36,12 @@ public:
 
     // What listing an archive gave: its entries and, for each, its position
     // in the archive's order (libarchive's), with the encoding of the names
-    // that are not UTF-8.
+    // that are not UTF-8 and whether there are any.
     struct Index {
         QList<ArchiveEntry> entries;
         QList<int> positions;
         FilenameDecoder::Encoding name_encoding = FilenameDecoder::Encoding::ShiftJis;
+        bool legacy_names = false;
         bool solid = false;
     };
 

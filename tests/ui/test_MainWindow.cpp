@@ -146,6 +146,9 @@ private slots:
     void contextMenu_forItems_hasTheItemActions();
     void contextMenu_forEmptySpace_hasTheViewActions();
     void contextMenu_forEmptySpace_makesANewFolder();
+    void contextMenu_archive_hasTheEncodingsOfItsNames();
+    void contextMenu_nameEncodingChosen_listsTheArchiveFromItsTop();
+    void contextMenu_namesInUnicode_noEncodingToChoose();
     void locationField_deleteKey_isNotTheDeleteShortcut();
     void locationField_changedDeleteShortcut_isNotTheDeleteShortcut();
     void locationField_cutCopyPaste_editTheText();
@@ -620,6 +623,18 @@ void CreateFile(const QString& path, qint64 size = 1)
     file.write(QByteArray(size, 'x'));
 }
 
+// "表紙.jpg" in Shift-JIS, without ZIP's UTF-8 flag: its encoding is detected.
+const QByteArray kShiftJisCover("\x95\x5C\x8E\x86\x2E\x6A\x70\x67");
+
+// A ZIP archive at path, its folder made if needed.
+void CreateZip(const QString& path, const QList<test::ZipEntry>& entries)
+{
+    QVERIFY(QDir().mkpath(QFileInfo(path).path()));
+    QFile file(path);
+    QVERIFY2(file.open(QIODevice::WriteOnly), qPrintable(path));
+    file.write(test::WriteZip(entries));
+}
+
 }  // namespace
 
 void TestMainWindow::init()
@@ -1081,6 +1096,106 @@ void TestMainWindow::contextMenu_forEmptySpace_makesANewFolder()
     new_folder->trigger();
 
     QTRY_VERIFY(QFileInfo(album + QStringLiteral("/New folder")).isDir());
+}
+
+void TestMainWindow::contextMenu_archive_hasTheEncodingsOfItsNames()
+{
+    // docs/milestones/M17-rar-7z.md, 圖 1: on the empty space in an archive,
+    // before Refresh, and on an archive; the encoding detected in brackets.
+    const QString folder = Data(QStringLiteral("編碼"));
+    const QString zip = folder + QStringLiteral("/第1卷.zip");
+    CreateZip(zip, {test::ZipEntry{.name = kShiftJisCover, .data = "1"}});
+    MainWindow window(*settings_, paths_);
+    NavigateAndWait(window, zip);  // opened: what its names need is known
+    const std::unique_ptr<QMenu> inside(window.CreateContextMenu(false));
+    const QMenu* encodings = inside->findChild<QMenu*>(QStringLiteral("menuNameEncoding"));
+    QVERIFY(encodings != nullptr);
+    QVERIFY(encodings->menuAction()->isEnabled());
+    QStringList texts;
+    for (const QAction* action : encodings->actions()) {
+        texts << action->text();
+    }
+    QCOMPARE(texts,
+             (QStringList{QStringLiteral("Automatic (Shift-JIS)"),
+                          QStringLiteral("Shift-JIS (Japanese)"),
+                          QStringLiteral("Big5 (Traditional Chinese)"),
+                          QStringLiteral("GBK (Simplified Chinese)"), QStringLiteral("UTF-8")}));
+    QVERIFY(encodings->actions().at(0)->isChecked());
+    const QList<QAction*> actions = inside->actions();
+    QCOMPARE(actions.indexOf(encodings->menuAction()) + 1,
+             actions.indexOf(Action(window, "action_global_refresh")));
+
+    NavigateAndWait(window, folder);
+    QListView* list = List(window);
+    list->setCurrentIndex(list->model()->index(0, 0));  // the archive
+    const std::unique_ptr<QMenu> on_item(window.CreateContextMenu(true));
+    QVERIFY(on_item->findChild<QMenu*>(QStringLiteral("menuNameEncoding")) != nullptr);
+}
+
+void TestMainWindow::contextMenu_nameEncodingChosen_listsTheArchiveFromItsTop()
+{
+    // In the encoding chosen, while the program runs: the paths in it may
+    // change, so it is listed again from its top.
+    const QString folder = Data(QStringLiteral("編碼"));
+    const QString zip = folder + QStringLiteral("/第1卷.zip");
+    CreateZip(zip, {test::ZipEntry{.name = kShiftJisCover, .data = "1"},
+                    test::ZipEntry{.name = "chapter/001.jpg", .data = "2"}});
+    MainWindow window(*settings_, paths_);
+    {
+        QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
+        window.GetNavigator().Navigate(VfsPath{zip, QStringLiteral("chapter")});
+        QVERIFY(ready.wait());
+    }
+    {
+        const std::unique_ptr<QMenu> menu(window.CreateContextMenu(false));
+        QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
+        menu->findChild<QMenu*>(QStringLiteral("menuNameEncoding"))->actions().at(3)->trigger();
+        QVERIFY(ready.wait());  // GBK
+    }
+    QCOMPARE(window.GetNavigator().GetLocation(), (VfsPath{zip, QString()}));
+    const QString gbk = FilenameDecoder(FilenameDecoder::Encoding::Gbk).Decode(kShiftJisCover);
+    QStringList names;
+    for (const VfsNode& node : window.GetNavigator().GetItems()) {
+        names << node.name;
+    }
+    QVERIFY2(names.contains(gbk), qPrintable(names.join(u'\n')));
+
+    // Remembered: the folder beside, then in it again.
+    NavigateAndWait(window, folder);
+    NavigateAndWait(window, zip);
+    names.clear();
+    for (const VfsNode& node : window.GetNavigator().GetItems()) {
+        names << node.name;
+    }
+    QVERIFY2(names.contains(gbk), qPrintable(names.join(u'\n')));
+    const std::unique_ptr<QMenu> menu(window.CreateContextMenu(false));
+    const QMenu* encodings = menu->findChild<QMenu*>(QStringLiteral("menuNameEncoding"));
+    QVERIFY(encodings->actions().at(3)->isChecked());
+    QCOMPARE(encodings->actions().at(0)->text(), QStringLiteral("Automatic (Shift-JIS)"));
+}
+
+void TestMainWindow::contextMenu_namesInUnicode_noEncodingToChoose()
+{
+    // Names all in UTF-8 need no encoding: greyed out. In a folder, and on
+    // what is not an archive, there is none.
+    const QString folder = Data(QStringLiteral("編碼"));
+    const QString zip = folder + QStringLiteral("/第1卷.zip");
+    CreateZip(zip, {test::ZipEntry{.name = "表紙.jpg", .data = "1", .utf8 = true}});
+    CreateFile(folder + QStringLiteral("/001.jpg"));
+    MainWindow window(*settings_, paths_);
+    NavigateAndWait(window, zip);
+    const std::unique_ptr<QMenu> inside(window.CreateContextMenu(false));
+    const QMenu* encodings = inside->findChild<QMenu*>(QStringLiteral("menuNameEncoding"));
+    QVERIFY(encodings != nullptr);
+    QVERIFY(!encodings->menuAction()->isEnabled());
+
+    NavigateAndWait(window, folder);
+    const std::unique_ptr<QMenu> empty_space(window.CreateContextMenu(false));
+    QVERIFY(empty_space->findChild<QMenu*>(QStringLiteral("menuNameEncoding")) == nullptr);
+    QListView* list = List(window);
+    list->setCurrentIndex(list->model()->index(1, 0));  // the image, after the archive
+    const std::unique_ptr<QMenu> on_image(window.CreateContextMenu(true));
+    QVERIFY(on_image->findChild<QMenu*>(QStringLiteral("menuNameEncoding")) == nullptr);
 }
 
 void TestMainWindow::locationField_deleteKey_isNotTheDeleteShortcut()

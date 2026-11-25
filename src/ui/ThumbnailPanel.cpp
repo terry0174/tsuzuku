@@ -326,6 +326,18 @@ void ThumbnailPanel::RefreshThumbnails()
     list_->viewport()->update();
 }
 
+void ThumbnailPanel::RefreshThumbnails(const QList<VfsNode>& nodes)
+{
+    if (service_) {
+        service_->Forget(nodes);
+    }
+    for (const VfsNode& node : nodes) {
+        reported_.remove(node.path);
+    }
+    list_->viewport()->update();
+    ScheduleRequests();
+}
+
 void ThumbnailPanel::ShowWelcome()
 {
     model_->SetNodes({});

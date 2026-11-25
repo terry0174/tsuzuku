@@ -92,6 +92,9 @@ public:
     // Drops the thumbnails of the items, so that they are made again with the
     // next listing (refresh, F5).
     void RefreshThumbnails();
+    // The same for nodes only, by their paths: made again once shown (an
+    // archive's cover, after another encoding of its names).
+    void RefreshThumbnails(const QList<VfsNode>& nodes);
 
     // The prompt to open something: there is no location yet.
     void ShowWelcome();

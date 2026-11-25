@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QHash>
 #include <QList>
 #include <QMutex>
 #include <QString>
@@ -7,6 +8,7 @@
 
 #include <chrono>
 #include <memory>
+#include <optional>
 
 #include "archive/ArchiveReader.h"
 #include "vfs/IVfsBackend.h"
@@ -44,6 +46,24 @@ public:
     void SetOptions(const ArchiveOptions& options);
     ArchiveOptions GetOptions() const;
 
+    // What is known of the names of an archive, from when it was opened last
+    // (docs/milestones/M17-rar-7z.md, 以其他編碼重新開啟).
+    struct NameEncoding {
+        // SetNameEncoding()'s; nothing for the options'.
+        std::optional<FilenameDecoder::Encoding> chosen;
+        // The one the options give, detected or the fallback: unknown until
+        // opened with the options.
+        std::optional<FilenameDecoder::Encoding> automatic;
+        // Whether any name is not UTF-8 (ArchiveReader::HasLegacyNames()):
+        // unknown until opened.
+        std::optional<bool> legacy_names;
+    };
+    // The encoding of the names of the archive at host that are not UTF-8,
+    // for this run of the program; nothing for the options'. The archive is
+    // closed: its names, and so its paths, may change.
+    void SetNameEncoding(const QString& host, std::optional<FilenameDecoder::Encoding> encoding);
+    NameEncoding GetNameEncoding(const QString& host) const;
+
     // Closes the archives not used for longer than max_idle (the timer calls
     // it); archives being read stay open.
     void CloseIdle();
@@ -61,13 +81,18 @@ private:
     // Read() (size: the most it may have), or ReadHead() (size: how much of
     // its start) when head.
     VfsData ReadEntry(const VfsPath& path, qint64 size, bool head);
+    // The options for the archive at host: SetNameEncoding()'s encoding, or
+    // options_. The mutex is held.
+    ArchiveOptions OptionsFor(const QString& host) const;
 
     ArchiveOptions options_;
     quint64 options_generation_ = 0;  // counts SetOptions()
     const int max_open_;
     const std::chrono::milliseconds max_idle_;
-    // Guards options_, options_generation_, open_ and the archives' last use.
+    // Guards options_, options_generation_, names_, open_ and the archives'
+    // last use.
     mutable QMutex mutex_;
+    QHash<QString, NameEncoding> names_;    // by host
     QList<std::shared_ptr<Archive>> open_;  // the most recently used first
     QTimer idle_timer_;
 };

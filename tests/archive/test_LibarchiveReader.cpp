@@ -53,6 +53,7 @@ private slots:
     void read_7zNotSolid_anyEntry();
     void open_sameArchiveAgain_indexFromTheCache();
     void open_tarNamesInShiftJis_detected();
+    void hasLegacyNames_tarAnd7z_whetherAnyIsNotUtf8();
     void open_compressedTar_isSolidAndReads();
     void read_largerThanTheLimit_isTooLarge();
     void readHead_givesTheStart();
@@ -537,6 +538,28 @@ void TestLibarchiveReader::open_tarNamesInShiftJis_detected()
              qPrintable(Names(*reader).join(u'\n')));
     QCOMPARE(reader->Read(IndexOf(*reader, QStringLiteral("第１巻/ページ.jpg")), 10).bytes,
              QByteArray("p"));
+}
+
+void TestLibarchiveReader::hasLegacyNames_tarAnd7z_whetherAnyIsNotUtf8()
+{
+    // TAR stores bytes, 7z Unicode (docs/milestones/M17-rar-7z.md, 以其他編碼
+    // 重新開啟). Kept with the index: an archive opened again knows it too.
+    const QByteArray page("\x83\x79\x81\x5B\x83\x57.jpg");  // ページ.jpg in Shift-JIS
+    const QString tar = WriteFile(
+        QStringLiteral("pages.tar"),
+        WriteLibarchive(LibarchiveFormat::Tar, {LibarchiveEntry{.raw_name = page, .data = "p"}}));
+    auto first = OpenFile(tar, ArchiveFormat::Tar);
+    QVERIFY(first);
+    QVERIFY(first->HasLegacyNames());
+    first.reset();
+    const auto again = OpenFile(tar, ArchiveFormat::Tar);
+    QVERIFY(again);
+    QCOMPARE(again->GetPassCount(), 0);  // the index from the cache
+    QVERIFY(again->HasLegacyNames());
+    const auto unicode = OpenBytes(WriteLibarchive(LibarchiveFormat::SevenZip, Pages(1, 10)),
+                                   ArchiveFormat::SevenZip);
+    QVERIFY(unicode);
+    QVERIFY(!unicode->HasLegacyNames());
 }
 
 void TestLibarchiveReader::open_compressedTar_isSolidAndReads()

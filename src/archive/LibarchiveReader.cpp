@@ -256,15 +256,17 @@ std::unique_ptr<LibarchiveReader> LibarchiveReader::Open(const QFileInfo& file,
         reader->entries_ = std::move(index->entries);
         reader->positions_ = std::move(index->positions);
         reader->name_encoding_ = index->name_encoding;
+        reader->legacy_names_ = index->legacy_names;
         reader->solid_ = index->solid;
         return reader;
     }
     if (!reader->ReadIndex(options, error)) {
         return nullptr;
     }
-    cache.InsertIndex(key, OptionsKey(options),
-                      ArchiveDataCache::Index{reader->entries_, reader->positions_,
-                                              reader->name_encoding_, reader->solid_});
+    cache.InsertIndex(
+        key, OptionsKey(options),
+        ArchiveDataCache::Index{reader->entries_, reader->positions_, reader->name_encoding_,
+                                reader->legacy_names_, reader->solid_});
     qCDebug(lcArchive).noquote() << QStringLiteral("Opened %1 (%2%3): %4 entries in %5 ms")
                                         .arg(QDir::toNativeSeparators(path), reader->GetFormat(),
                                              reader->solid_ ? QStringLiteral(", solid") : QString())
@@ -473,6 +475,7 @@ bool LibarchiveReader::ReadIndex(const ArchiveOptions& options, VfsError* error)
 
     // As ZipReader::ReadIndex(): the names that are not UTF-8 in the
     // encoding they suggest, or the fallback.
+    legacy_names_ = !legacy_names.isEmpty();
     name_encoding_ = options.fallback_name_encoding;
     if (options.detect_name_encoding && !legacy_names.isEmpty()) {
         name_encoding_ = FilenameDecoder::Detect(legacy_names, options.fallback_name_encoding);

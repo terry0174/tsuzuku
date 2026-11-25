@@ -58,6 +58,14 @@ public:
     // The first size bytes of entries[index], or all of it when it is
     // shorter; decompressed only that far, so its checksum is not checked.
     virtual VfsData ReadHead(qsizetype index, qint64 size) = 0;
+
+    // The encoding the names that are not UTF-8 were decoded with: detected,
+    // or the ArchiveOptions' fallback.
+    virtual FilenameDecoder::Encoding GetNameEncoding() const = 0;
+    // Whether any name is not UTF-8, whatever it was decoded with: names in
+    // Unicode or UTF-8 need no encoding to be chosen
+    // (docs/milestones/M17-rar-7z.md, 以其他編碼重新開啟).
+    virtual bool HasLegacyNames() const = 0;
 };
 
 }  // namespace tsuzuku

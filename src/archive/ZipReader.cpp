@@ -353,6 +353,7 @@ bool ZipReader::ReadIndex(const ArchiveOptions& options, VfsError* error)
     // Names in UTF-8 (by the flag, the Info-ZIP Unicode Path field that libzip
     // applies, or by being valid UTF-8) are taken as they are; the others are
     // decoded in the encoding the archive's names suggest.
+    legacy_names_ = !legacy_names.isEmpty();
     name_encoding_ = options.fallback_name_encoding;
     if (options.detect_name_encoding && !legacy_names.isEmpty()) {
         name_encoding_ = FilenameDecoder::Detect(legacy_names, options.fallback_name_encoding);

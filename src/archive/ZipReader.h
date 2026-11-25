@@ -47,9 +47,9 @@ public:
     VfsData Read(qsizetype index, qint64 max_size) override;
     VfsData ReadHead(qsizetype index, qint64 size) override;
 
-    // The encoding of the names that are not UTF-8 (detected, or the
-    // fallback): every entry's name_encoding is this one or Utf8.
-    FilenameDecoder::Encoding GetNameEncoding() const { return name_encoding_; }
+    // Every entry's name_encoding is this one or Utf8.
+    FilenameDecoder::Encoding GetNameEncoding() const override { return name_encoding_; }
+    bool HasLegacyNames() const override { return legacy_names_; }
 
 private:
     ZipReader(zip* archive, QByteArray buffer, QString path);
@@ -66,6 +66,7 @@ private:
     QString path_;
     QList<ArchiveEntry> entries_;
     FilenameDecoder::Encoding name_encoding_ = FilenameDecoder::Encoding::ShiftJis;
+    bool legacy_names_ = false;
 };
 
 }  // namespace tsuzuku
