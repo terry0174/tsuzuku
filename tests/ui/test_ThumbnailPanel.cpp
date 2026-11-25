@@ -96,6 +96,7 @@ private slots:
     void failedThumbnail_archiveThatCannotBeOpened_isReported();
     void failedThumbnail_folderThatCannotBeListed_isReportedAndSaysWhy();
     void refreshThumbnails_forgetsThemAndTheyAreMadeAgain();
+    void refreshThumbnails_someItems_onlyTheyAreMadeAgain();
     void setThumbnailSize_otherSize_makesThumbnailsOfThatSize();
     void locationChanged_dropsTheJobsOfThePreviousLocation();
     void firstScreen_scrolledAwayBeforeItIsMade_endsWithWhatIsLeft();
@@ -1073,6 +1074,24 @@ void TestThumbnailPanel::refreshThumbnails_forgetsThemAndTheyAreMadeAgain()
     QVERIFY(service_->Find(node, panel_->GetThumbnailBox()) == nullptr);
     QCOMPARE(StateOf(0), int(ThumbnailModel::ThumbnailState::Loading));
     navigator_->Refresh();
+    QTRY_COMPARE(StateOf(0), int(ThumbnailModel::ThumbnailState::Ready));
+}
+
+void TestThumbnailPanel::refreshThumbnails_someItems_onlyTheyAreMadeAgain()
+{
+    // An archive's cover after another encoding of its names (M17): its
+    // thumbnail is made again without listing the folder again; the others
+    // are kept.
+    UseThumbnails();
+    QSignalSpy first_screen(panel_.get(), &ThumbnailPanel::FirstScreenShown);
+    NavigateAndWait(pictures_);
+    QVERIFY(first_screen.wait());
+    QTRY_COMPARE(StateOf(1), int(ThumbnailModel::ThumbnailState::Ready));
+    const VfsNode first = *Model()->GetNode(0);
+    const VfsNode second = *Model()->GetNode(1);
+    panel_->RefreshThumbnails({first});
+    QVERIFY(service_->Find(first, panel_->GetThumbnailBox()) == nullptr);
+    QVERIFY(service_->Find(second, panel_->GetThumbnailBox()) != nullptr);
     QTRY_COMPARE(StateOf(0), int(ThumbnailModel::ThumbnailState::Ready));
 }
 
