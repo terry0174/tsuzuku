@@ -324,6 +324,10 @@ std::unique_ptr<LibarchiveReader> LibarchiveReader::Open(const QFileInfo& file,
         reader->legacy_names_ = index->legacy_names;
         reader->solid_ = index->solid;
         reader->solid_known_ = index->solid_known;
+        // Opened again: read where it was read, until a page is read. Not the
+        // place of a head read for the double page, which would push the
+        // pages near that out of the cache (M17's review).
+        reader->reading_ = cache.ReadingOf(key).value_or(-1);
         return reader;
     }
     if (!reader->ReadIndex(options, error)) {

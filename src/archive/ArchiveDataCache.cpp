@@ -44,6 +44,13 @@ bool ArchiveDataCache::Contains(const QString& archive, int position) const
     return found != by_key_.cend() && (*found)->contents.contains(position);
 }
 
+std::optional<int> ArchiveDataCache::ReadingOf(const QString& archive) const
+{
+    const QMutexLocker lock(&mutex_);
+    const auto found = by_key_.constFind(archive);
+    return found != by_key_.cend() ? std::optional<int>((*found)->reading) : std::nullopt;
+}
+
 void ArchiveDataCache::Insert(const QString& archive, int position, const QByteArray& bytes,
                               int reading)
 {

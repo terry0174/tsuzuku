@@ -45,6 +45,7 @@ private slots:
     void insert_theFarthestItself_isNotKept();
     void find_kept_isWhereTheArchiveIsRead();
     void find_notReadThere_staysWhereItIsRead();
+    void readingOf_kept_isWhereTheArchiveIsRead();
     void insert_overTheLimit_dropsOtherArchivesFirst();
     void find_otherArchive_isTheArchiveReadLast();
     void keyOf_otherSizeOrTime_isAnotherArchive();
@@ -159,6 +160,19 @@ void TestArchiveDataCache::find_notReadThere_staysWhereItIsRead()
     QCOMPARE(cache.Find(QStringLiteral("a"), 6, false).value_or(QByteArray()), Page(6));
     cache.SetMaxBytes(3 * kPage);  // one page goes: the farthest from 9
     QCOMPARE(Kept(QStringLiteral("a")), (QList<int>{7, 8, 9}));
+}
+
+void TestArchiveDataCache::readingOf_kept_isWhereTheArchiveIsRead()
+{
+    // For a reader opened again (LibarchiveReader), which read nothing yet.
+    ArchiveDataCache& cache = ArchiveDataCache::Instance();
+    QCOMPARE(cache.ReadingOf(QStringLiteral("a")), std::nullopt);
+    cache.Insert(QStringLiteral("a"), 5, Page(5), 6);
+    QCOMPARE(cache.ReadingOf(QStringLiteral("a")), std::optional<int>(6));
+    QVERIFY(cache.Find(QStringLiteral("a"), 5));
+    QCOMPARE(cache.ReadingOf(QStringLiteral("a")), std::optional<int>(5));
+    cache.Clear();
+    QCOMPARE(cache.ReadingOf(QStringLiteral("a")), std::nullopt);
 }
 
 void TestArchiveDataCache::insert_overTheLimit_dropsOtherArchivesFirst()

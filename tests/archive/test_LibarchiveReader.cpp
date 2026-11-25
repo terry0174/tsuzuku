@@ -3,6 +3,7 @@
 #include <QRandomGenerator>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QTimeZone>
 
 #include <cerrno>
 #include <memory>
@@ -59,6 +60,7 @@ private slots:
     void read_7z_foundOutWhetherSolid();
     void read_7zNotSolid_furtherOnStartsAgainToGoStraightThere();
     void read_twoPlaces_eachGoesOnInAPassOfItsOwn();
+    void readHead_openedAgain_keepsThePagesNearTheOneRead();
     void open_sameArchiveAgain_indexFromTheCache();
     void read_indexSharedWithTheCache_entriesNotCopied();
     void open_tarNamesInShiftJis_detected();
@@ -115,6 +117,13 @@ private:
                 .name = QStringLiteral("%1.jpg").arg(i, 2, 10, QLatin1Char('0')), .data = data});
         }
         return pages;
+    }
+    // The archive at path in the ArchiveDataCache, as LibarchiveReader keys it.
+    static QString KeyOf(const QString& path)
+    {
+        const QFileInfo file(path);
+        return ArchiveDataCache::KeyOf(file.absoluteFilePath(), file.size(),
+                                       file.lastModified(QTimeZone::UTC).toMSecsSinceEpoch());
     }
     QString WriteFile(const QString& name, const QByteArray& bytes)
     {
@@ -631,6 +640,30 @@ void TestLibarchiveReader::read_twoPlaces_eachGoesOnInAPassOfItsOwn()
     QCOMPARE(reader->GetPassCount(), passes + 1);
     QCOMPARE(reader->Read(5, 1 << 20).bytes, pages[5].data);  // kept, not decoded again
     QCOMPARE(reader->GetPassCount(), passes + 1);
+}
+
+void TestLibarchiveReader::readHead_openedAgain_keepsThePagesNearTheOneRead()
+{
+    // Opened again (closed while idle), the heads read from the first page
+    // for the double page do not push the pages near the one read before
+    // out of the cache: the new reader did not know where that was, and
+    // took the head's place for it (M17's review).
+    ArchiveDataCache::Instance().SetMaxBytes(4 * 2000);  // 4 pages
+    const QList<LibarchiveEntry> pages = Pages(10, 2000);
+    const QString path =
+        WriteFile(QStringLiteral("pages.7z"), WriteLibarchive(LibarchiveFormat::SevenZip, pages));
+    {
+        const auto first = OpenFile(path, ArchiveFormat::SevenZip);
+        QVERIFY(first);
+        QCOMPARE(first->Read(6, 1 << 20).bytes, pages[6].data);  // 3 to 6 kept
+    }
+    const auto again = OpenFile(path, ArchiveFormat::SevenZip);
+    QVERIFY(again);
+    QCOMPARE(again->ReadHead(0, 10).bytes, pages[0].data.left(10));
+    for (const int position : {3, 4, 5, 6}) {  // a 7z of files: positions as indexes
+        QVERIFY2(ArchiveDataCache::Instance().Contains(KeyOf(path), position),
+                 qPrintable(QString::number(position)));
+    }
 }
 
 void TestLibarchiveReader::open_sameArchiveAgain_indexFromTheCache()

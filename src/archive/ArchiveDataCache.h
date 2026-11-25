@@ -57,6 +57,9 @@ public:
     // sizes, away from the page shown).
     std::optional<QByteArray> Find(const QString& archive, int position, bool read_there = true);
     bool Contains(const QString& archive, int position) const;
+    // Where the archive is read (Insert(), Find()), while any of it is kept:
+    // for a reader opened again, which did not read it yet.
+    std::optional<int> ReadingOf(const QString& archive) const;
     // Keeps bytes, the content of the entry at position, reading the archive
     // at reading: the entry read, which is position itself or further on
     // when position was on the way to it. The archive is then the one read
