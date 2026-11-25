@@ -529,8 +529,9 @@ bool LibarchiveReader::ReadIndex(const ArchiveOptions& options, VfsError* error)
             }
             to_decode.append(entries_.size());
         } else {
-            item.name = unicode;
-            item.raw_name = unicode.toUtf8();
+            // Composed: libarchive decomposes what it converts on macOS (NFD).
+            item.name = unicode.normalized(QString::NormalizationForm_C);
+            item.raw_name = item.name.toUtf8();
         }
         item.folder = folder;
         // A damaged header can give a negative size: unknown, as none.
@@ -586,7 +587,10 @@ bool LibarchiveReader::ReadIndex(const ArchiveOptions& options, VfsError* error)
         ArchiveEntry& item = entries_[index];
         const FilenameDecoder& decoder = FilenameDecoder::IsUtf8(item.raw_name) ? utf8 : legacy;
         item.name_encoding = decoder.GetEncoding();
-        item.name = decoder.Decode(item.raw_name, &item.name_complete);
+        // Composed, as Unicode names: archives made on macOS can store them
+        // decomposed.
+        item.name = decoder.Decode(item.raw_name, &item.name_complete)
+                        .normalized(QString::NormalizationForm_C);
         if (backslashes) {
             item.name.replace(u'\\', u'/');
         }

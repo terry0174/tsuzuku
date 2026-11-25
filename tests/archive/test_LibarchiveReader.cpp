@@ -62,6 +62,7 @@ private slots:
     void read_indexSharedWithTheCache_entriesNotCopied();
     void open_tarNamesInShiftJis_detected();
     void open_unicodeNamesInLatin1_asStored();
+    void open_decomposedNames_composed();
     void hasLegacyNames_tarAnd7z_whetherAnyIsNotUtf8();
     void open_compressedTar_isSolidAndReads();
     void read_largerThanTheLimit_isTooLarge();
@@ -691,6 +692,32 @@ void TestLibarchiveReader::open_unicodeNamesInLatin1_asStored()
     QCOMPARE(Names(*rar4), (QStringList{QStringLiteral("表紙.txt"), QStringLiteral("Café.txt")}));
     QCOMPARE(rar4->GetNameEncoding(), FilenameDecoder::Encoding::ShiftJis);
     QCOMPARE(rar4->Read(1, 100).bytes, QByteArray("cafe\n"));
+}
+
+void TestLibarchiveReader::open_decomposedNames_composed()
+{
+    // Names come composed (NFC) on every system: libarchive decomposes the
+    // names it converts on macOS (NFD: が as か and U+3099, M17's review), and
+    // archives made on macOS can store them so.
+    const QString decomposed = QStringLiteral("が.jpg");
+    const QStringList composed{QStringLiteral("が.jpg")};
+    const auto seven_zip =
+        OpenBytes(WriteLibarchive(LibarchiveFormat::SevenZip,
+                                  {LibarchiveEntry{.name = decomposed, .data = "p"}}),
+                  ArchiveFormat::SevenZip);
+    QVERIFY(seven_zip);
+    QCOMPARE(Names(*seven_zip), composed);
+    const auto pax = OpenBytes(WriteLibarchive(LibarchiveFormat::TarPax,
+                                               {LibarchiveEntry{.name = decomposed, .data = "p"}}),
+                               ArchiveFormat::Tar);
+    QVERIFY(pax);
+    QCOMPARE(Names(*pax), composed);
+    const auto bytes =
+        OpenBytes(WriteLibarchive(LibarchiveFormat::Tar,
+                                  {LibarchiveEntry{.raw_name = decomposed.toUtf8(), .data = "p"}}),
+                  ArchiveFormat::Tar);
+    QVERIFY(bytes);
+    QCOMPARE(Names(*bytes), composed);
 }
 
 void TestLibarchiveReader::hasLegacyNames_tarAnd7z_whetherAnyIsNotUtf8()
