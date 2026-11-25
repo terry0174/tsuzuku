@@ -1,6 +1,6 @@
 # M17 RAR、7z、TAR 與檔名的編碼
 
-- 狀態：實作中。畫面在 2026-11-25 定案（待確認問題 1 選 A 並改變需求：不支援有密碼的 ZIP；2–7 照建議），寫進 project_plan（v2.75）
+- 狀態：驗收中。畫面在 2026-11-25 定案（待確認問題 1 選 A 並改變需求：不支援有密碼的 ZIP；2–7 照建議），寫進 project_plan（v2.75）
 - 分支：`m17-rar-7z`
 - 對應的工作項目：project_plan 5.1（進階壓縮檔支援；負責人決定不支援有密碼的 ZIP）；roadmap 待處理清單的 M12-R5（壓縮檔中的動畫再解壓縮一次）、M9-R1（以其他編碼重新開啟）
 
@@ -135,7 +135,7 @@
 
 ## 驗收清單
 
-建置：先關閉開著的 Tsuzuku，以 Debug 建置（`scripts\build.cmd build`）；第 15–17 項用 Release（`scripts\build.cmd build dev-release`，程式是 `build\dev-release\tsuzuku.exe`）。測試資料：建置之後重新產生（`powershell -ExecutionPolicy Bypass -File scripts\make-test-folders.ps1`）。M17 加上 `archives-m17` 與 `archive-pages.7z`：RAR 由腳本寫出（不壓縮），solid 的 RAR5 與加密檔名的 RAR 取自 libarchive 的測試資料（只有文字檔）；7z 以 7-Zip 建立（沒有安裝 7-Zip 時沒有 7z）；TAR 以 Windows 的 tar.exe 建立。
+建置：先關閉開著的 Tsuzuku，以 Debug 建置（`scripts\build.cmd build`）；第 15–18 項用 Release（`scripts\build.cmd build dev-release`，程式是 `build\dev-release\tsuzuku.exe`）。測試資料：建置之後重新產生（`powershell -ExecutionPolicy Bypass -File scripts\make-test-folders.ps1`）。M17 加上 `archives-m17` 與 `archive-pages.7z`：RAR 由腳本寫出（不壓縮），solid 的 RAR5 與加密檔名的 RAR 取自 libarchive 的測試資料（只有文字檔）；7z 以 7-Zip 建立（沒有安裝 7-Zip 時沒有 7z）；TAR 以 Windows 的 tar.exe 建立。
 
 | # | 操作 | 預期結果 | 結果 |
 |---|------|----------|------|
@@ -156,7 +156,8 @@
 | 15 | Release：開啟 `$env:TEMP\tsuzuku-test\archive-pages.7z`（1,000 頁的 solid 7z），按住 → 連續翻頁 | 翻頁流暢 | |
 | 16 | Release：按 End 到最後一頁，再按 Home 回到第一頁，再按 End | 第一次 End 要等約 18 秒（solid 的 7z 要從頭解壓縮到最後；libarchive 以單執行緒解壓縮，待處理清單 M17-R2），等待時左下角有載入中的圖樣。Home 很快。再按 End 又要等約 18 秒：解出的頁面共 1.2 GB，快取（256 MB）放不下，回到第一頁時丟掉了離它最遠的最後面的頁（實作時的決定 3） | |
 | 17 | Release：按 D 切換成雙頁，從第一頁連續翻頁 | 翻頁流暢（修正前，雙頁讀頁面尺寸與正在看的頁互相讓對方從頭解壓縮，實作時的決定 14） | |
-| 18 | （有的話）開啟自己收藏中的 RAR（CBR）與 7z，翻頁、跳到最後一頁 | 照常開啟、翻頁。這台電腦沒有 WinRAR，大型的 RAR 只能在驗收時確認（實作時的決定 14）；RAR 4 以前的 solid 壓縮檔說明不支援 | |
+| 18 | Release：在 `archive-pages.7z` 的第 500 頁附近停 15 秒以上，再按 → | 很快翻到下一頁：正在讀的 solid 壓縮檔閒置 10 分鐘才關閉（修正前閒置 10 秒就關閉，再翻頁要從頭解壓縮約 9 秒；實作時的決定 16） | |
+| 19 | （有的話）開啟自己收藏中的 RAR（CBR）與 7z，翻頁、跳到最後一頁 | 照常開啟、翻頁。這台電腦沒有 WinRAR，大型的 RAR 只能在驗收時確認（實作時的決定 14）；RAR 4 以前的 solid 壓縮檔說明不支援 | |
 
 RAR 的限制（libarchive）：不壓縮（stored）的項目不檢查 CRC，資料損毀時照樣交給解碼器（圖片可能有雜訊或無法解碼）；壓縮過的項目、7z 會檢查。這是程式庫的行為（工作項目 7 發現），所以損毀的測試資料改為標頭的 CRC 錯誤與截斷。
 
@@ -262,8 +263,51 @@ RAR 的限制（libarchive）：不壓縮（stored）的項目不檢查 CRC，�
     - libarchive 3.8.9 不檢查不壓縮（stored）的 RAR 項目的 CRC：RAR 4 讀完資料就回報結尾，跳過檢查；RAR5 不壓縮的項目不走到檢查。壓縮過的項目與 7z 會檢查。所以資料損毀的 RAR 看不出來（腳本寫出的都不壓縮），不做這種測試資料；交付時說明，建議回報 libarchive
     - 7z 以 7-Zip 建立；TAR 以 Windows 的 tar.exe，以路徑指定（Git 的 GNU tar 排在 PATH 前面時會把 `C:` 當成遠端主機，TAR 沒有寫出）。7-Zip、tar.exe 失敗時腳本停止，不會默默少了測試資料
     - `archive-pages.7z`：1000-images 的 1,000 頁，7-Zip 預設的 solid（一個區塊），232 MB，解出 1.2 GB；驗收大型 solid 7z 的翻頁。Release 量測（工作項目 6 的量測程式）：列出 11 ms，循序每頁 17.5 ms（最多 28 ms），跳到最後一頁 18 秒，回到第一頁 26 ms，再跳到最後一頁 17 秒（快取放不下整本，回到第一頁時丟掉了最後面的頁），雙頁讀頁面尺寸與翻頁交錯 30 次 1.1 秒
+16. **程式碼審查的修正**（交付前的 /code-review，工作紀錄有各項的 commit）。行為與設計上的改變：
+    - 正在讀的 solid 壓縮檔（最後讀取頁面的那一個，解壓縮到一半）閒置 10 分鐘才關閉，其他照舊 10 秒（M9）：一頁看超過 10 秒時，關閉後再開啟要從頭解壓縮到正在看的頁（`archive-pages.7z` 第 500 頁約 9 秒）。只多留一個解壓縮器（7z 的字典 32～256 MB），記憶體在 M17-R1 一起討論
+    - 7z 是否 solid：前兩個或最後兩個檔案在同一個區塊（原本比較第一個與最後一個，幾個區塊的 solid 7z 會判斷錯）
+    - 快取：列出時解出的內容（solid 的 RAR 5、壓縮過的 TAR，例如為了封面）不當作「最近讀的」，先丟它們的；閒置關閉後再開啟的讀取器沿用快取中讀到的位置；讀頁面的開頭之後緊接著讀整頁時，沿用讀開頭時解出的內容；資料損毀的項目記住，再讀時直接回報
+    - 截斷或損毀：列出時就要解壓縮的 solid 壓縮檔，列出項目之後串流結束時，列出之前的項目（同實作時的決定 7 的不是 solid 的壓縮檔）；只加密內容的項目之後損毀的，說明損毀而不是加密的檔名
+    - 名稱：pax 的 TAR 項目是 UTF-8，依項目的格式當作 Unicode；RAR 4 的 Unicode 名稱取得位元組時暫時把執行緒的 locale 設為 UTF-8（Windows 的 C locale 把 Café 的 é 變成一個位元組 E9）；名稱一律 NFC；讀標頭之前清除 errno（libarchive 轉換名稱失敗時，errno 若是之前留下的 `ENOMEM` 就結束程式）
+    - lzma 壓縮的 TAR：比照 libarchive 依第一個位元組與字典大小判斷（沒有魔術數字）
+    - 介面：「檔名的編碼」的快速鍵由 E 改為 M（與「在檔案總管中顯示」重複）；名稱像壓縮檔的資料夾中沒有這個子選單；選了編碼之後，瀏覽記錄與錯誤清單不留那個壓縮檔的舊路徑（比照設定中的編碼）；錯誤清單中無法列出的位置，訊息不重複原因已有的格式
+    - 圖片快取：預載的頁數與動畫可用的記憶體以正在看的頁估計其他頁時，不算動畫的檔案（M12-R5 之後，正在看大的動畫檔時預載變少）
+    - 沒有修改：solid 壓縮檔中 CRC 錯誤的頁，讀開頭也失敗（雙頁不知道它的尺寸）。那一頁本身就顯示不了，只影響錯誤頁的配對；只讀開頭要再從頭解壓縮一次，不值得
 
 ## 驗收說明
+
+**第一次交付（2026-11-25）**：
+
+- **完成**：工作項目 1–7。全部 86 個測試執行檔通過，建置沒有警告，格式檢查與 clang-cl 檢查（192 個檔案）通過
+- **CI 沒有執行**：GitHub 的免費額度到 12 月才重置，依負責人的決定不重試，重置後補跑（`v0.3.0`、`v0.4.0`、main 的 M16.5、M16.6，與本節點）。替代：在本機以 CI 的 Windows 設定（`ci-windows`，Release）建置並執行全部測試，86 個全部通過、沒有警告（libarchive、libzip 的 overlay 也以 CI 的 Release triplet 重新建置）；macOS、Linux 只以 clang-cl 檢查過（程式碼審查發現 macOS 的名稱會是 NFD，已修正）
+- **建置**：先關閉開著的 Tsuzuku，以 Debug 建置（`scripts\build.cmd build`）；第 15–18 項用 Release（`scripts\build.cmd build dev-release`）。測試資料要重新產生（`powershell -ExecutionPolicy Bypass -File scripts\make-test-folders.ps1`，要先建置；M17 加上 `archives-m17` 與 `archive-pages.7z`，7z 要有安裝 7-Zip；全部約 2.9 GB）
+- **要驗收的**：驗收清單第 1–19 項（第 19 項是您收藏中的 RAR、7z，有的話）
+- **新的功能**：
+  - RAR（RAR 1.5～4、RAR5、CBR）、7z（CB7）、TAR（CBT，也可以是 gzip、bzip2、xz、lzma、zstd 壓縮過的）與 ZIP 一樣可以看：縮圖模式的封面、開啟、翻頁；照舊依檔頭判斷格式
+  - solid 壓縮檔：往後翻接著解壓縮，途中解出的頁留在記憶體（全部的壓縮檔共用 256 MB），往回翻不用重新解壓縮；跳到很後面的頁要等
+  - 加密：有密碼的 ZIP、加密的 RAR、7z 都說明不支援（不詢問密碼）；連檔名也加密的無法開啟，說明原因
+  - 縮圖模式的右鍵選單「檔名的編碼(M)」：針對單一壓縮檔改用其他編碼（M9-R1），程式開著的期間有效
+  - 壓縮檔中的動畫，播放時沿用載入頁面時讀到的資料，不再解壓縮一次；ICC 描述檔只解析一次（M12-R5）
+- **改了既有的測試**（請確認）：
+  - `test_ArchiveFactory`、`test_ArchiveBackend`、`test_DecodeCheck`：原本預期 RAR 不支援，改為讀得出來、損毀，與 RAR 4 以前的 solid 壓縮檔不支援
+  - `test_ZipReader` 的 `read_encrypted_isEncrypted`：`detail` 由 `ZipCrypto` 改為 `ZIP (ZipCrypto)`（訊息依格式選擇）
+  - `test_ErrorText` 的 `reasonText_readFailure_namesWhyItWasNotRead` 中 `encrypted` 那一列：不知道格式時的文字
+  - `test_DecodeCheck` 的 `run_archive_reportsEachImageInIt`：記錄中的 `Encrypted: ZIP (ZipCrypto)`
+  - `test_ThumbnailPanel` 的 `itemsReady_archiveCannotBeOpened_saysWhy`：加上「已加密」那一列，以及是否附上程式庫訊息的檢查
+- **程式碼審查**：交付前以 `/code-review` 審查整個節點，15 項（重要 13、小問題 2），另有 9 項因數量上限沒有列出的小問題。修正 22 項，各自先寫能重現的測試（修改前失敗）；不修改 1 項（solid 壓縮檔中 CRC 錯誤的頁讀開頭也失敗，理由見實作時的決定 16）；1 項是已 push 的 commit 的問題，無法修正（`7d9c1eb` 改了行為，測試在下一個 commit `5edf2b5`）。比較嚴重的：讀取時可能讀到已釋放的記憶體；errno 留著 `ENOMEM` 時 libarchive 會結束整個程式；Windows 上 Latin-1 範圍的 Unicode 名稱（Café）變成亂碼；macOS 上的名稱是 NFD；正在讀的 solid 壓縮檔閒置 10 秒就關閉，下一次翻頁從頭解壓縮。行為上的改變見實作時的決定 16
+- **自我驗證**：截圖確認縮圖與提示、右鍵選單與「檔名的編碼」子選單（RAR 4 的 Shift-JIS、GBK 的 ZIP、灰色的 RAR5 與 7z）、無法開啟的訊息、加密頁的錯誤畫面、7z 中的動畫播放；Release 量測 `archive-pages.7z`（實作時的決定 15）。截圖時發現並修正 RAR 4 solid 的提示（M9 的「尚未支援」）與錯誤畫面多一行格式名稱
+- **已知的限制**：
+  - libarchive 以單執行緒解壓縮 solid 7z，約 15 MB/s：大型的跳到很後面的頁要等（`archive-pages.7z` 約 18 秒），待處理清單 M17-R2
+  - 不支援 RAR 4 以前的 solid 壓縮檔、加密的 RAR 與 7z、有密碼的 ZIP、分割的 RAR、自解壓縮檔
+  - libarchive 3.8.9 不檢查不壓縮（stored）的 RAR 項目的 CRC：資料損毀時照樣交給解碼器（實作時的決定 15）
+  - 測試資料：「RAR 加密內容.cbr」是腳本寫出、只標示為加密的 RAR 4（內容沒有加密；libarchive 依標示判斷）；solid 的 RAR5 與加密檔名的 RAR 取自 libarchive 的測試資料，只有文字檔。這台電腦沒有 WinRAR，大型 RAR 的速度只能以您收藏的檔案確認（第 19 項）
+- **請負責人留意**：
+  - **目前修改了其他套件的程式碼**：`vcpkg-ports/libarchive`（patch 把 7z、xz 的字典限制在 256 MiB）與 `vcpkg-ports/libzip`（上限調整，待確認問題 9）。M17 通過後討論記憶體的優化（待處理清單 M17-R1）時，有不必修改套件的方案就優先改掉
+  - 正在讀的 solid 壓縮檔閒置 10 分鐘才關閉（審查的修正）：多留一個解壓縮器（7z 的字典 32～256 MB），也在 M17-R1 一起討論
+  - commit `9a32fcc` 依您的決定改寫為 `feat(image)`（現在是 `8a6ebcc`），節點分支 force push 過
+- **審查時看到的既有問題**（不在本節點的範圍）：macOS、Linux 的縮圖右鍵選單中「剪下」與「移到垃圾桶」的快速鍵都是 T（Windows 沒有重複）；`.gitattributes` 中 `tests/images` 的說明與 manifest 無法 diff（建議 M19）
+- **請負責人確認**：改了的既有測試（上面的清單）；要不要把不壓縮的 RAR 項目不檢查 CRC 的問題回報給 libarchive（回報會公開在 GitHub 上）
+- **請特別留意**：第 3 項（RAR 4 的 Shift-JIS 名稱）、第 5–8 項（加密與損毀的訊息）、第 9–13 項（檔名的編碼）、第 15–18 項（Release 的速度）、第 19 項（您收藏中的 RAR、7z）
 
 ## 工作紀錄
 
@@ -335,6 +379,19 @@ RAR 的限制（libarchive）：不壓縮（stored）的項目不檢查 CRC，�
   - 仍等負責人回答：commit `9a32fcc` 的類別寫成 perf（應為 feat），已 push，要不要改寫
 - 本機的狀態：全部 86 個測試在 `bd22611` 時通過，沒有警告；之後的修正只跑了相關的測試（`test_LibarchiveReader` 53、`test_ArchiveDataCache` 20、`test_ArchiveBackend` 32、`test_ArchiveFactory` 42，都通過），全部的測試在繼續時重跑
 - 繼續（2026-11-25，換了 AI 的帳號）。負責人：改寫歷史來更正 commit 的類別。`9a32fcc` 改為 `feat(image)`，成為 `8a6ebcc`，只改訊息、內容相同；之後的 16 個 commit 依序重新接上（內容與改寫前逐位元組相同），都換了雜湊值，本文件引用的已改為新的，節點分支 force push
+- 起點：重新建置並執行全部 86 個測試，通過、沒有警告
+- 審查其餘的項目都修正，各自先寫重現的測試（修改前失敗）；設計上的改變記在實作時的決定 16：
+  9. 正在讀的 solid 壓縮檔閒置 10 秒就關閉，下一次翻頁從頭解壓縮：閒置 10 分鐘才關閉（`8616713`）
+  10. lzma 壓縮的 TAR 認不出來（`0ddde02`）
+  11. 估計其他頁的記憶體時算進正在看的動畫的檔案，預載變少（`ea69181`）
+  12. 「檔名的編碼」與「在檔案總管中顯示」的快速鍵都是 E：改為 M（`62c90ca`）
+  13. 選了檔名的編碼之後，上一頁回到舊的路徑、錯誤清單留著舊路徑的錯誤（`d533233`）
+  14. 損毀的項目每次讀取都從頭解壓縮（`4a5254b`）
+  15. 讀頁面的開頭之後讀整頁時，重新開始正在看的頁的 pass（`0a66784`）
+- 數量上限之外的小問題也修正：名稱像壓縮檔的資料夾中有「檔名的編碼」（`f50aa24`）、錯誤清單的訊息重複原因已有的格式（`4162190`）、三個測試名稱不是三段（`a4bec8f`）、`RefreshThumbnails(nodes)` 沒有測試（`4f0e132`）、截斷的 solid RAR 5 與壓縮過的 TAR 無法開啟（`94633b5`；先前試的截斷三分之一，libarchive 在讀第一個標頭時就發現，照舊無法開啟，是正確的）、RAR 4 無法解碼的資料夾名稱顯示整個路徑的位元組（`3ceebd0`）。沒有修改的：solid 壓縮檔中 CRC 錯誤的頁讀開頭也失敗（實作時的決定 16）；commit `7d9c1eb` 改了行為，測試在 `5edf2b5`（已 push，交付時說明）
+- 審查時看到的既有問題（不在本節點的範圍）：macOS、Linux 的縮圖右鍵選單中，「剪下」與「移到垃圾桶」的快速鍵都是 T（英文 Cu&t、Move to &Trash；正體中文 剪下(&T)、移到垃圾桶(&T)）。Windows 是「移到資源回收筒(&R)」，沒有重複。交付時說明，建議之後修改介面文字時一起改
+- project_plan v2.79（`7028e1d`）；驗收清單加上第 18 項（在大型 solid 7z 中閒置之後翻頁），共 19 項
+- 交付前的檢查：全部 86 個測試通過，建置沒有警告；格式檢查、clang-cl 檢查（192 個檔案）通過；本機的 ci-windows（Release）86 個全部通過、沒有警告。GitHub CI 因額度到 12 月才重置沒有執行。寫好驗收說明，交付第一次驗收。下一步：等負責人驗收；M17 通過之後討論記憶體與速度（M17-R1、M17-R2），討論時提醒負責人目前以 `vcpkg-ports` 修改了 libarchive 與 libzip
 
 ## 驗收紀錄
 
