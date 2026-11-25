@@ -38,6 +38,10 @@ public:
         // QString: the page read to of the book read last (SetLastRead()),
         // e.g. "45 / 180"; empty for the other items.
         ReadingRole,
+        // bool: the thumbnail failed (Failed, CannotOpen) on what is not
+        // supported (IsUnsupported()), drawn with its own icon, not the error
+        // icon (docs/milestones/M17-rar-7z.md, M17-02).
+        UnsupportedRole,
     };
 
     enum class ThumbnailState {

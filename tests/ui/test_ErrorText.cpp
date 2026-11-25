@@ -57,6 +57,10 @@ private slots:
     void detail_onlyWhatTheReasonSays_isLeftOut();
     void listingDetail_onlyWhatTheReasonSays_isLeftOut_data();
     void listingDetail_onlyWhatTheReasonSays_isLeftOut();
+    void isUnsupported_kind_onlyWhatThisVersionCannotRead_data();
+    void isUnsupported_kind_onlyWhatThisVersionCannotRead();
+    void isUnsupported_decodeFailure_onlyAFormatWithoutDecoder_data();
+    void isUnsupported_decodeFailure_onlyAFormatWithoutDecoder();
     void stageText_eachStage_namesIt();
 };
 
@@ -283,6 +287,55 @@ void TestErrorText::listingDetail_onlyWhatTheReasonSays_isLeftOut()
     QFETCH(QString, detail);
     QFETCH(QString, expected);
     QCOMPARE(ListingDetail(ListingFailure(kind, detail)), expected);
+}
+
+void TestErrorText::isUnsupported_kind_onlyWhatThisVersionCannotRead_data()
+{
+    // Not supported rather than an error: an icon of its own (docs/milestones/
+    // M17-rar-7z.md, M17-02).
+    QTest::addColumn<VfsError::Kind>("kind");
+    QTest::addColumn<bool>("expected");
+    QTest::newRow("encrypted") << VfsError::Kind::Encrypted << true;
+    QTest::newRow("archive format") << VfsError::Kind::Unsupported << true;
+    QTest::newRow("compression method") << VfsError::Kind::UnsupportedMethod << true;
+    QTest::newRow("not found") << VfsError::Kind::NotFound << false;
+    QTest::newRow("access denied") << VfsError::Kind::AccessDenied << false;
+    QTest::newRow("not a folder") << VfsError::Kind::NotAFolder << false;
+    QTest::newRow("not a file") << VfsError::Kind::NotAFile << false;
+    QTest::newRow("too large") << VfsError::Kind::TooLarge << false;
+    QTest::newRow("corrupt archive") << VfsError::Kind::Corrupt << false;
+    QTest::newRow("corrupt data") << VfsError::Kind::DataCorrupt << false;
+    QTest::newRow("other") << VfsError::Kind::Other << false;
+}
+
+void TestErrorText::isUnsupported_kind_onlyWhatThisVersionCannotRead()
+{
+    QFETCH(VfsError::Kind, kind);
+    QFETCH(bool, expected);
+    // An archive that cannot be listed, and a page that cannot be read.
+    QCOMPARE(IsUnsupported(ListingFailure(kind, QStringLiteral("RAR"))), expected);
+    QCOMPARE(IsUnsupported(ReadFailure(kind, QStringLiteral("RAR"))), expected);
+}
+
+void TestErrorText::isUnsupported_decodeFailure_onlyAFormatWithoutDecoder_data()
+{
+    QTest::addColumn<int>("reason");
+    QTest::addColumn<bool>("expected");
+    QTest::newRow("unsupported format")  // HEIC, a feature the decoder lacks
+        << int(LoadError::Reason::UnsupportedFormat) << true;
+    // Not an image, or a damaged one.
+    QTest::newRow("unknown format") << int(LoadError::Reason::UnknownFormat) << false;
+    QTest::newRow("too large") << int(LoadError::Reason::TooLarge) << false;
+    QTest::newRow("corrupt") << int(LoadError::Reason::Corrupt) << false;
+    QTest::newRow("memory") << int(LoadError::Reason::OutOfMemory) << false;
+    QTest::newRow("other") << int(LoadError::Reason::Other) << false;
+}
+
+void TestErrorText::isUnsupported_decodeFailure_onlyAFormatWithoutDecoder()
+{
+    QFETCH(int, reason);
+    QFETCH(bool, expected);
+    QCOMPARE(IsUnsupported(Failure(LoadError::Reason(reason))), expected);
 }
 
 void TestErrorText::stageText_eachStage_namesIt()

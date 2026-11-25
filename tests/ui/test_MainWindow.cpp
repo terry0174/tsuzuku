@@ -592,6 +592,14 @@ private:
     {
         return window.findChild<QLabel*>(QStringLiteral("messageLabel"))->text();
     }
+    // The title of the error in place of the thumbnails (a location that
+    // cannot be opened, M17-01); empty when none is shown.
+    static QString ErrorTitle(MainWindow& window)
+    {
+        const auto* title =
+            window.findChild<ThumbnailPanel*>()->findChild<QLabel*>(QStringLiteral("errorTitle"));
+        return title != nullptr && title->isVisible() ? title->text() : QString();
+    }
     static bool IsShowingList(MainWindow& window) { return List(window)->isVisible(); }
     // Neither the preview nor the reading mode.
     static bool IsThumbnailMode(const MainWindow& window)
@@ -2078,7 +2086,7 @@ void TestMainWindow::activate_archive_entersIt()
     QVERIFY(ready.wait());
     QCOMPARE(window.GetNavigator().GetLocation(),
              (VfsPath{Data(QStringLiteral("作品A/第2卷.zip")), QString()}));
-    QCOMPARE(MessageText(window), QStringLiteral("Cannot open this archive"));
+    QCOMPARE(ErrorTitle(window), QStringLiteral("Cannot open this archive"));
 }
 
 void TestMainWindow::EnterPreviewAt(MainWindow& window, int row)
@@ -4933,7 +4941,7 @@ void TestMainWindow::openPaths_missingPath_showsError()
     OpenAndWait(window, {Data(QStringLiteral("不存在"))});
     QCOMPARE(window.GetNavigator().GetLocation().host, Data(QStringLiteral("不存在")));
     QVERIFY(!IsShowingList(window));
-    QCOMPARE(MessageText(window), QStringLiteral("Cannot open this folder"));
+    QCOMPARE(ErrorTitle(window), QStringLiteral("Cannot open this folder"));
 }
 
 void TestMainWindow::openPaths_several_opensFirst()

@@ -12,6 +12,7 @@
 #include "core/SettingSteps.h"
 #include "image/ThumbnailService.h"
 #include "ui/Appearance.h"
+#include "ui/ErrorText.h"
 #include "ui/Icons.h"
 #include "ui/Theme.h"
 
@@ -97,7 +98,8 @@ void DrawFrame(QPainter& painter, const QRectF& rect, double width, const QColor
 PageSliderPreview::PageSliderPreview(QWidget* parent)
     : QWidget(parent),
       loading_icon_(ThemedIcon(QStringLiteral("image"))),
-      error_icon_(ThemedIcon(QStringLiteral("image-error")))
+      error_icon_(ThemedIcon(QStringLiteral("image-error"))),
+      unsupported_icon_(ThemedIcon(QStringLiteral("unsupported")))
 {
     setObjectName(QStringLiteral("pageSliderPreview"));
     // Only shown: the mouse stays with the page slider being dragged.
@@ -443,11 +445,10 @@ void PageSliderPreview::DrawSpread(QPainter& painter, int place, int index) cons
             const bool failed = thumbnail != nullptr;
             const QRect cell = logical.toAlignedRect();
             const int side = std::clamp(cell.height() / 4, kSmallestIcon, kLargestIcon);
-            (failed ? error_icon_ : loading_icon_)
-                .paint(
-                    &painter,
-                    QStyle::alignedRect(Qt::LeftToRight, Qt::AlignCenter, QSize(side, side), cell),
-                    Qt::AlignCenter, failed ? QIcon::Normal : QIcon::Disabled);
+            IconOf(thumbnail).paint(
+                &painter,
+                QStyle::alignedRect(Qt::LeftToRight, Qt::AlignCenter, QSize(side, side), cell),
+                Qt::AlignCenter, failed ? QIcon::Normal : QIcon::Disabled);
         }
     }
     if (!all.isNull()) {
@@ -490,15 +491,23 @@ void PageSliderPreview::DrawPlace(QPainter& painter, const QRect& cell, int page
         // is framed all the same.
         const bool failed = thumbnail != nullptr;
         const int side = std::clamp(cell.height() / 4, kSmallestIcon, kLargestIcon);
-        (failed ? error_icon_ : loading_icon_)
-            .paint(&painter,
-                   QStyle::alignedRect(Qt::LeftToRight, Qt::AlignCenter, QSize(side, side), cell),
-                   Qt::AlignCenter, failed ? QIcon::Normal : QIcon::Disabled);
+        IconOf(thumbnail).paint(
+            &painter,
+            QStyle::alignedRect(Qt::LeftToRight, Qt::AlignCenter, QSize(side, side), cell),
+            Qt::AlignCenter, failed ? QIcon::Normal : QIcon::Disabled);
         if (is_target) {
             DrawFrame(painter, cell, std::round(kTargetFrame * scale), colors.accent);
         }
     }
     DrawNumber(painter, cell, QString::number(page + 1), is_target);
+}
+
+const QIcon& PageSliderPreview::IconOf(const Thumbnail* thumbnail) const
+{
+    if (thumbnail == nullptr) {
+        return loading_icon_;
+    }
+    return thumbnail->error && IsUnsupported(*thumbnail->error) ? unsupported_icon_ : error_icon_;
 }
 
 int PageSliderPreview::GetNumberTop() const

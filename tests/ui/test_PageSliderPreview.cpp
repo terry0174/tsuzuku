@@ -1,5 +1,7 @@
 #include <QBuffer>
+#include <QColor>
 #include <QImage>
+#include <QRegularExpression>
 #include <QSignalSpy>
 #include <QTest>
 
@@ -32,6 +34,7 @@ private slots:
     void sizeHint_isAsHighAsTheTargetAndItsNumber();
     void setTarget_asksTheServiceForThePlacesOnly();
     void thumbnailMade_isDrawn();
+    void thumbnailFailed_drawsTheIconOfWhy();
     void setSpreads_eachPlaceIsASpreadAsWideAsTwoPages();
     void pageRects_eachSlotAsHighAsTheOtherInTheReadingDirection();
     void pageRects_pageAlone_asHighAsThePagesWider();
@@ -60,8 +63,10 @@ private:
 
     // 300 pages whose files are missing (their thumbnails fail at once), and
     // 9 real images; and 8 pages of 30 x 40 but the sixth, of 56 x 40, each
-    // of its own colour.
+    // of its own colour; and a page of a format without a decoder (HEIC)
+    // before a damaged one.
     const QString many_ = QStringLiteral("D:/many");
+    const QString failing_ = QStringLiteral("D:/failing");
     const QString pictures_ = QStringLiteral("D:/pictures");
     const QString spreads_folder_ = QStringLiteral("D:/spreads");
     std::unique_ptr<FakeBackend> backend_;
@@ -100,6 +105,11 @@ void TestPageSliderPreview::init()
         backend_->AddFile(spreads_folder_ + u'/' + name, bytes);
     }
     backend_->AddFolder(spreads_folder_, spread_pages);
+    backend_->AddFile(failing_ + QStringLiteral("/01.jpg"),
+                      ReadTestImage(QStringLiteral("other/heic-header.heic")));
+    backend_->AddFile(failing_ + QStringLiteral("/02.jpg"),
+                      ReadTestImage(QStringLiteral("broken/jpeg-corrupt.jpg")));
+    backend_->AddFolder(failing_, {{QStringLiteral("01.jpg")}, {QStringLiteral("02.jpg")}});
     vfs_ = std::make_unique<Vfs>(*backend_);
     loader_ = std::make_unique<ImageLoader>(*vfs_);
     scheduler_ = std::make_unique<TaskScheduler>(2);
@@ -290,6 +300,39 @@ void TestPageSliderPreview::thumbnailMade_isDrawn()
     for (const QPoint point : {QPoint(16, 12), QPoint(48, 12), QPoint(16, 36), QPoint(48, 36)}) {
         QCOMPARE(grab.pixelColor(corner + point).rgb(), reference.pixelColor(point).rgb());
     }
+}
+
+void TestPageSliderPreview::thumbnailFailed_drawsTheIconOfWhy()
+{
+    // A page not supported has its own icon, not the error icon
+    // (docs/milestones/M17-rar-7z.md, M17-02).
+    const QColor unsupported(0xBF, 0x88, 0x03);
+    const QColor error(0xF8, 0x51, 0x49);
+    QSignalSpy changed(service_.get(), &ThumbnailService::ThumbnailChanged);
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("Decode failed")));
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("Decode failed")));
+    ShowWith(1000, failing_, 0);
+    QTRY_COMPARE(changed.count(), 2);
+    const QImage grab = strip_->grab().toImage();
+    const auto has = [this, &grab](int place, const QColor& colour) {
+        // The place in the grab's physical pixels.
+        const QRectF logical = strip_->GetPlaceRect(place);
+        const qreal scale = grab.devicePixelRatio();
+        const QRect rect(QRectF(logical.topLeft() * scale, logical.size() * scale).toRect());
+        for (int y = rect.top(); y <= rect.bottom(); ++y) {
+            for (int x = rect.left(); x <= rect.right(); ++x) {
+                if (grab.pixelColor(x, y) == colour) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    };
+    const int middle = int(strip_->GetPlaces().size() / 2);  // page 1, then page 2
+    QVERIFY(has(middle, unsupported));
+    QVERIFY(!has(middle, error));
+    QVERIFY(has(middle + 1, error));
+    QVERIFY(!has(middle + 1, unsupported));
 }
 
 void TestPageSliderPreview::setSpreads_eachPlaceIsASpreadAsWideAsTwoPages()

@@ -16,6 +16,7 @@ class QPainter;
 namespace tsuzuku {
 
 class ThumbnailService;
+struct Thumbnail;
 
 // The thumbnails shown while the page slider is dragged
 // (docs/milestones/M7-preview-mode.md, 頁面滑桿的縮圖預覽 and 圖 9): in the
@@ -113,6 +114,9 @@ private:
     void Request();
     void OnThumbnailChanged(const VfsPath& path);
     void DrawPlace(QPainter& painter, const QRect& cell, int page) const;
+    // The icon of a page without its thumbnail (null: not made yet): the
+    // loading icon, the error icon, or what is not supported's (M17-02).
+    const QIcon& IconOf(const Thumbnail* thumbnail) const;
     int GetNumberTop() const;
 
     ThumbnailService* service_ = nullptr;
@@ -123,6 +127,7 @@ private:
     int target_size_ = kMinTargetSize;
     QIcon loading_icon_;
     QIcon error_icon_;
+    QIcon unsupported_icon_;  // failed on what is not supported (M17-02)
 };
 
 }  // namespace tsuzuku

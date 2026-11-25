@@ -22,7 +22,7 @@
 #include "core/SettingSteps.h"
 #include "diagnostics/LogCategories.h"
 #include "image/ThumbnailService.h"
-#include "ui/ErrorText.h"
+#include "ui/PageErrorView.h"
 #include "ui/SearchBar.h"
 #include "ui/ThumbnailDelegate.h"
 #include "ui/ThumbnailModel.h"
@@ -113,16 +113,14 @@ ThumbnailPanel::ThumbnailPanel(ContentNavigator& navigator, int thumbnail_size, 
     message_->setWordWrap(true);
     // The text searched for is said as typed, also <b> (M16.6 code review).
     message_->setTextFormat(Qt::PlainText);
-    detail_ = new QLabel(message_page_);
-    detail_->setObjectName(QStringLiteral("detailLabel"));
-    detail_->setAlignment(Qt::AlignCenter);
-    detail_->setWordWrap(true);
-    detail_->setTextFormat(Qt::PlainText);
-    detail_->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    // A folder or archive that cannot be opened: as a page that cannot be
+    // shown (docs/milestones/M17-rar-7z.md, M17-01), over all the page.
+    error_view_ = new PageErrorView(message_page_);
+    error_view_->hide();
     auto* message_layout = new QVBoxLayout(message_page_);
     message_layout->addStretch();
     message_layout->addWidget(message_);
-    message_layout->addWidget(detail_);
+    message_layout->addWidget(error_view_, 1);
     message_layout->addStretch();
 
     pages_ = new QStackedLayout(this);
@@ -644,7 +642,6 @@ void ThumbnailPanel::OnItemsReady()
     const bool new_location = std::exchange(listing_new_location_, false);
     if (const std::optional<VfsError> error = navigator_.GetError()) {
         model_->SetNodes({});
-        const QString reason = ListingErrorText(*error);
         // The library's or system's message too, where the reason alone does
         // not tell enough. Unsupported and Encrypted have the format there,
         // which the reason names.
@@ -665,14 +662,10 @@ void ThumbnailPanel::OnItemsReady()
             case VfsError::Kind::Other:
                 break;
         }
-        QString detail = tr("%1: %2").arg(reason, error->path.ToDisplayString());
-        if (with_detail && !error->detail.isEmpty()) {
-            detail += u'\n' + error->detail;
-        }
         const bool archive = error->path.inner.isEmpty() &&
                              KindFromFileName(error->path.GetName()) == NodeKind::Archive;
-        ShowMessage(archive ? tr("Cannot open this archive") : tr("Cannot open this folder"),
-                    detail);
+        ShowError(archive ? tr("Cannot open this archive") : tr("Cannot open this folder"), *error,
+                  with_detail ? error->detail : QString());
         emit SelectionChanged();
         if (first_screen_pending_) {
             FinishFirstScreen();
@@ -919,11 +912,20 @@ void ThumbnailPanel::ShowList()
     PlaceSearchBar();  // left of the scroll bar
 }
 
-void ThumbnailPanel::ShowMessage(const QString& message, const QString& detail)
+void ThumbnailPanel::ShowMessage(const QString& message)
 {
     message_->setText(message);
-    detail_->setText(detail);
-    detail_->setVisible(!detail.isEmpty());
+    message_->show();
+    error_view_->hide();
+    pages_->setCurrentWidget(message_page_);
+    PlaceSearchBar();  // no scroll bar
+}
+
+void ThumbnailPanel::ShowError(const QString& title, const VfsError& error, const QString& detail)
+{
+    error_view_->SetListingError(title, error, detail);
+    error_view_->show();
+    message_->hide();
     pages_->setCurrentWidget(message_page_);
     PlaceSearchBar();  // no scroll bar
 }

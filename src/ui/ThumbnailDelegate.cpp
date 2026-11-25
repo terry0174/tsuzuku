@@ -289,6 +289,7 @@ ThumbnailDelegate::ThumbnailDelegate(QObject* parent)
     : QStyledItemDelegate(parent),
       loading_icon_(ThemedIcon(QStringLiteral("image"))),
       error_icon_(ThemedIcon(QStringLiteral("image-error"))),
+      unsupported_icon_(ThemedIcon(QStringLiteral("unsupported"))),
       archive_icon_(ThemedIcon(QStringLiteral("archive")))
 {
 }
@@ -344,7 +345,9 @@ void ThumbnailDelegate::paint(QPainter* painter, const QStyleOptionViewItem& opt
     } else if (kind == NodeKind::Image && state == State::Loading) {
         DrawSmallIcon(painter, square, layout.small_icon, loading_icon_, QIcon::Disabled);
     } else if ((kind == NodeKind::Image && state == State::Failed) || state == State::CannotOpen) {
-        DrawSmallIcon(painter, square, layout.small_icon, error_icon_, QIcon::Normal);
+        const bool unsupported = index.data(ThumbnailModel::UnsupportedRole).toBool();
+        DrawSmallIcon(painter, square, layout.small_icon,
+                      unsupported ? unsupported_icon_ : error_icon_, QIcon::Normal);
     } else if (const QPixmap corner = SmallImageInCorner(item.icon, layout.icon,
                                                          painter->device()->devicePixelRatioF());
                !corner.isNull()) {

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <!-- Tsuzuku icon, drawn for this project: what this version does not
+       support (an encrypted page or archive, a format or compression method
+       it cannot read), a circle crossed out. In the warning colour of VS Code
+       (editorWarning.foreground of its light themes) in both themes: not the
+       error icon, nor its colour (docs/milestones/M17-rar-7z.md, M17-02). -->
+  <g fill="none" stroke="#BF8803" stroke-width="1.5" stroke-linecap="round">
+    <circle cx="8" cy="8" r="6.25"/>
+    <path d="M3.58 3.58l8.84 8.84"/>
+  </g>
+</svg>

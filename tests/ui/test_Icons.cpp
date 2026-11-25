@@ -1,4 +1,5 @@
 #include <QApplication>
+#include <QColor>
 #include <QIcon>
 #include <QImage>
 #include <QPalette>
@@ -47,6 +48,8 @@ private slots:
     void pixmap_disabled_isFainter();
     void pixmap_scale2_hasTwiceThePixels();
     void pixmap_themeChanged_followsTheNewColors();
+    void themedIcon_failureIcons_haveColoursOfTheirOwn_data();
+    void themedIcon_failureIcons_haveColoursOfTheirOwn();
 };
 
 void TestIcons::themedIcon_everyToolBarIcon_exists_data()
@@ -110,6 +113,29 @@ void TestIcons::pixmap_themeChanged_followsTheNewColors()
     // The same icon, without being created again.
     ApplyTheme(ThemePreference::Light);
     QCOMPARE(SolidColors(icon.pixmap(kLargeSize)), QList<QRgb>{LightTheme().text.rgba()});
+    ApplyTheme(ThemePreference::Dark);
+}
+
+void TestIcons::themedIcon_failureIcons_haveColoursOfTheirOwn_data()
+{
+    // In both themes, not the text colour: VS Code's error colour for an
+    // error; its warning colour for what is not supported (docs/milestones/
+    // M17-rar-7z.md, M17-02), so that the two are told apart.
+    QTest::addColumn<QString>("name");
+    QTest::addColumn<QColor>("colour");
+    QTest::newRow("error") << QStringLiteral("image-error") << QColor(0xF8, 0x51, 0x49);
+    QTest::newRow("unsupported") << QStringLiteral("unsupported") << QColor(0xBF, 0x88, 0x03);
+}
+
+void TestIcons::themedIcon_failureIcons_haveColoursOfTheirOwn()
+{
+    QFETCH(QString, name);
+    QFETCH(QColor, colour);
+    const QIcon icon = ThemedIcon(name);
+    for (const ThemePreference theme : {ThemePreference::Dark, ThemePreference::Light}) {
+        ApplyTheme(theme);
+        QCOMPARE(SolidColors(icon.pixmap(kLargeSize)), QList<QRgb>{colour.rgba()});
+    }
     ApplyTheme(ThemePreference::Dark);
 }
 

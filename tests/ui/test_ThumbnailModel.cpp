@@ -39,6 +39,7 @@ private slots:
     void thumbnailState_otherKinds_isNone();
     void thumbnail_archive_isItsCover();
     void thumbnailState_archiveThatCannotBeOpened_isCannotOpen();
+    void unsupported_failedOnWhatIsNotSupported_isTrue();
     void toolTip_brokenImage_saysWhyAndWhatFormat();
     void toolTip_folderWithBrokenCover_namesTheCover();
     void toolTip_warnings_areListed();
@@ -99,6 +100,7 @@ public:
         add(QStringLiteral("001.jpg"), QStringLiteral("jpeg/baseline.jpg"));
         add(QStringLiteral("broken.jpg"), QStringLiteral("broken/jpeg-corrupt.jpg"));
         add(QStringLiteral("cut.webp"), QStringLiteral("broken/webp-truncated.webp"));
+        add(QStringLiteral("heic.jpg"), QStringLiteral("other/heic-header.heic"));
         add(QStringLiteral("第1卷/001.png"), QStringLiteral("png/rgb.png"));
         add(QStringLiteral("壞的/001.jpg"), QStringLiteral("broken/jpeg-corrupt.jpg"));
         backend_.AddFolder(QStringLiteral("D:/漫畫/第1卷"), {{QStringLiteral("001.png")}});
@@ -110,6 +112,8 @@ public:
                           ReadTestImage(QStringLiteral("png/rgb.png")));
         archives_.SetError(VfsPath{QStringLiteral("D:/漫畫/壞的.zip"), QString()},
                            VfsError::Kind::Corrupt);
+        archives_.SetError(VfsPath{QStringLiteral("D:/漫畫/加密.7z"), QString()},
+                           VfsError::Kind::Encrypted);
     }
 
     ~Thumbnails()
@@ -437,6 +441,39 @@ void TestThumbnailModel::thumbnailState_archiveThatCannotBeOpened_isCannotOpen()
     QCOMPARE(StateOf(model, 0), int(ThumbnailModel::ThumbnailState::CannotOpen));
     const QString tip = model.data(model.index(0), Qt::ToolTipRole).toString();
     QVERIFY2(tip.startsWith(QStringLiteral("壞的.zip\nCannot open: ")), qPrintable(tip));
+}
+
+void TestThumbnailModel::unsupported_failedOnWhatIsNotSupported_isTrue()
+{
+    // Drawn with an icon of its own, not the error icon (docs/milestones/
+    // M17-rar-7z.md, M17-02): an archive that cannot be opened as it is
+    // encrypted, an image of a format without a decoder; not a damaged one.
+    Thumbnails thumbnails;
+    ThumbnailModel model;
+    model.SetThumbnailService(&thumbnails.GetService());
+    model.SetThumbnailBox(kBox);
+    model.SetNodes({Node(QStringLiteral("加密.7z"), NodeKind::Archive),
+                    Node(QStringLiteral("壞的.zip"), NodeKind::Archive),
+                    Node(QStringLiteral("heic.jpg"), NodeKind::Image),
+                    Node(QStringLiteral("broken.jpg"), NodeKind::Image),
+                    Node(QStringLiteral("001.jpg"), NodeKind::Image)});
+    const auto unsupported = [&model](int row) {
+        return model.data(model.index(row), ThumbnailModel::UnsupportedRole).toBool();
+    };
+    QVERIFY(!unsupported(0));  // not made yet
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("Decode failed")));
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("Decode failed")));
+    QVERIFY(thumbnails.Make(model, kBox));
+    QCOMPARE(StateOf(model, 0), int(ThumbnailModel::ThumbnailState::CannotOpen));
+    QVERIFY(unsupported(0));
+    QCOMPARE(StateOf(model, 1), int(ThumbnailModel::ThumbnailState::CannotOpen));
+    QVERIFY(!unsupported(1));
+    QCOMPARE(StateOf(model, 2), int(ThumbnailModel::ThumbnailState::Failed));
+    QVERIFY(unsupported(2));
+    QCOMPARE(StateOf(model, 3), int(ThumbnailModel::ThumbnailState::Failed));
+    QVERIFY(!unsupported(3));
+    QCOMPARE(StateOf(model, 4), int(ThumbnailModel::ThumbnailState::Ready));
+    QVERIFY(!unsupported(4));
 }
 
 void TestThumbnailModel::toolTip_brokenImage_saysWhyAndWhatFormat()

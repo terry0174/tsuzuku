@@ -10,6 +10,8 @@
 #include <QStyleOptionViewItem>
 #include <QTest>
 
+#include <utility>
+
 #include "ui/Appearance.h"
 #include "ui/Theme.h"
 #include "ui/ThumbnailDelegate.h"
@@ -67,6 +69,20 @@ bool AllOf(const QImage& image, const QRect& rect, const QColor& color)
     return true;
 }
 
+// Whether a pixel of image in rect has the colour, as the lines of an icon
+// drawn in it have (their edges mix with the background).
+bool AnyOf(const QImage& image, const QRect& rect, const QColor& color)
+{
+    for (int y = rect.top(); y <= rect.bottom(); ++y) {
+        for (int x = rect.left(); x <= rect.right(); ++x) {
+            if (image.pixelColor(x, y) == color) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 }  // namespace
 
 class TestThumbnailDelegate : public QObject {
@@ -89,6 +105,7 @@ private slots:
     void paint_archive_drawsTheSystemIcon();
     void paint_archiveWithCover_drawsTheArchiveMarkInTheCorner();
     void paint_archiveThatCannotBeOpened_drawsTheErrorIcon();
+    void paint_failedOnWhatIsNotSupported_drawsTheUnsupportedIcon();
     void paint_largeIconWithOnlyASmallImageInTheCorner_drawsTheSmallImageCentred();
     void paint_largeIconFilled_isScaledToTheIconArea();
     void paint_cutItem_isFaint();
@@ -429,6 +446,26 @@ void TestThumbnailDelegate::paint_archiveThatCannotBeOpened_drawsTheErrorIcon()
         }
     }
     QVERIFY(error_colour);
+}
+
+void TestThumbnailDelegate::paint_failedOnWhatIsNotSupported_drawsTheUnsupportedIcon()
+{
+    // Not the error icon (docs/milestones/M17-rar-7z.md, M17-02): a circle
+    // crossed out in VS Code's warning colour (#BF8803), for an image of a
+    // format without a decoder or encrypted, and for an archive encrypted.
+    ApplyTheme(ThemePreference::Dark);
+    const QColor unsupported(0xBF, 0x88, 0x03);
+    const QColor error(0xF8, 0x51, 0x49);
+    const QRect icon(30, 30, 16, 16);
+    for (const auto& [kind, state] : {std::pair{NodeKind::Image, State::Failed},
+                                      std::pair{NodeKind::Archive, State::CannotOpen}}) {
+        QMap<int, QVariant> roles = Roles(kind, state);
+        QVERIFY(AnyOf(PaintItem(roles), icon, error));
+        roles.insert(ThumbnailModel::UnsupportedRole, true);
+        const QImage image = PaintItem(roles);
+        QVERIFY(AnyOf(image, icon, unsupported));
+        QVERIFY(!AnyOf(image, kSquare, error));
+    }
 }
 
 void TestThumbnailDelegate::paint_archive_drawsTheSystemIcon()

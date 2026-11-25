@@ -146,6 +146,46 @@ QString ListingDetail(const VfsError& error)
     return in_reason ? QString() : error.detail;
 }
 
+bool IsUnsupported(const LoadError& error)
+{
+    if (error.read_error) {
+        return IsUnsupported(*error.read_error);
+    }
+    switch (error.reason) {
+        case LoadError::Reason::UnsupportedFormat:
+            return true;
+        // Not an image, or a damaged one; a limit of the settings.
+        case LoadError::Reason::ReadFailed:
+        case LoadError::Reason::UnknownFormat:
+        case LoadError::Reason::TooLarge:
+        case LoadError::Reason::Corrupt:
+        case LoadError::Reason::OutOfMemory:
+        case LoadError::Reason::Other:
+            break;
+    }
+    return false;
+}
+
+bool IsUnsupported(const VfsError& error)
+{
+    switch (error.kind) {
+        case VfsError::Kind::Encrypted:  // passwords are not supported
+        case VfsError::Kind::Unsupported:
+        case VfsError::Kind::UnsupportedMethod:
+            return true;
+        case VfsError::Kind::NotFound:
+        case VfsError::Kind::AccessDenied:
+        case VfsError::Kind::NotAFolder:
+        case VfsError::Kind::NotAFile:
+        case VfsError::Kind::TooLarge:
+        case VfsError::Kind::Corrupt:
+        case VfsError::Kind::DataCorrupt:
+        case VfsError::Kind::Other:
+            break;
+    }
+    return false;
+}
+
 QString StageText(LoadError::Stage stage)
 {
     switch (stage) {

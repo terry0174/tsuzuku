@@ -27,6 +27,7 @@ class QStackedLayout;
 namespace tsuzuku {
 
 class KeyboardShortcutManager;
+class PageErrorView;
 class SearchBar;
 class ThumbnailDelegate;
 class ThumbnailListView;
@@ -204,7 +205,11 @@ private:
     void OnLocationChanged();
     void OnItemsReady();
     void ShowList();
-    void ShowMessage(const QString& message, const QString& detail = QString());
+    void ShowMessage(const QString& message);
+    // Why the location cannot be listed, under title, as a page's error
+    // (PageErrorView): detail is the library's or system's message, empty
+    // when the reason says it.
+    void ShowError(const QString& title, const VfsError& error, const QString& detail);
     void UpdateCellSize();
     void OnContextMenu(const QContextMenuEvent& event);
     // Goes steps sizes up, or down when negative, keeping the item under
@@ -249,7 +254,7 @@ private:
     std::map<KeyAction, QAction*> actions_;  // the shortcuts' actions, children of this panel
     QWidget* message_page_ = nullptr;
     QLabel* message_ = nullptr;
-    QLabel* detail_ = nullptr;
+    PageErrorView* error_view_ = nullptr;  // in place of message_ (M17-01)
     QStackedLayout* pages_ = nullptr;
 
     QPointer<ThumbnailService> service_;

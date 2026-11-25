@@ -24,7 +24,8 @@ struct ThemeColors;
 //
 // In the square (docs/milestones/M5-thumbnails.md, 畫面): an image's thumbnail
 // pixel for pixel in a 1-pixel frame, a faint image icon while it loads, an
-// error icon when it failed; a folder's cover with the folder's icon on its
+// error icon when it failed (an icon of its own when on what is not
+// supported, M17-02); a folder's cover with the folder's icon on its
 // bottom left corner, or the folder's icon alone; the system's icon for the
 // rest (ThumbnailModel's roles).
 class ThumbnailDelegate : public QStyledItemDelegate {
@@ -102,7 +103,8 @@ private:
     mutable QHash<QString, QPixmap> corner_images_;
     QIcon loading_icon_;
     QIcon error_icon_;
-    QIcon archive_icon_;  // on an archive's cover
+    QIcon unsupported_icon_;  // failed on what is not supported (M17-02)
+    QIcon archive_icon_;      // on an archive's cover
 };
 
 }  // namespace tsuzuku

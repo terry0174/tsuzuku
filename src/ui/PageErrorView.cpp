@@ -62,12 +62,13 @@ PageErrorView::PageErrorView(QWidget* parent) : QWidget(parent)
         return label;
     };
     icon_ = new QLabel(this);
+    icon_->setObjectName(QStringLiteral("errorIcon"));
     icon_->setAlignment(Qt::AlignCenter);
-    QLabel* title = text("errorTitle");
-    title->setText(tr("This image cannot be shown"));
-    title->setAlignment(Qt::AlignCenter);
+    title_ = text("errorTitle");
+    title_->setText(tr("This image cannot be shown"));
+    title_->setAlignment(Qt::AlignCenter);
     // In the style sheet: the application's sets the fonts (ui.font_size).
-    title->setStyleSheet(QStringLiteral("font-weight: bold;"));
+    title_->setStyleSheet(QStringLiteral("font-weight: bold;"));
     reason_ = text("errorReason");
     name_ = text("errorName");
     path_ = text("errorPath");
@@ -90,7 +91,7 @@ PageErrorView::PageErrorView(QWidget* parent) : QWidget(parent)
     auto* layout = new QVBoxLayout(this);
     layout->addStretch();
     layout->addWidget(icon_);
-    layout->addWidget(title);
+    layout->addWidget(title_);
     layout->addSpacing(QFontMetrics(font()).height());
     layout->addLayout(middle);
     layout->addStretch();
@@ -99,15 +100,31 @@ PageErrorView::PageErrorView(QWidget* parent) : QWidget(parent)
 void PageErrorView::SetError(const LoadError& error)
 {
     error_ = error;
-    icon_->setPixmap(ThemedIcon(QStringLiteral("image-error"))
-                         .pixmap(QSize(kIconSize, kIconSize), devicePixelRatio()));
-    reason_->setText(ReasonText(error));
-    name_->setText(error.path.GetName());
-    path_->setText(error.path.ToDisplayString());
-    const QString format = FormatAndDecoder(error);
+    title_->setText(tr("This image cannot be shown"));
+    SetLines(IsUnsupported(error), ReasonText(error), error.path, FormatAndDecoder(error),
+             Detail(error));
+}
+
+void PageErrorView::SetListingError(const QString& title, const VfsError& error,
+                                    const QString& detail)
+{
+    error_ = LoadError();
+    title_->setText(title);
+    SetLines(IsUnsupported(error), ListingErrorText(error), error.path, QString(), detail);
+}
+
+void PageErrorView::SetLines(bool unsupported, const QString& reason, const VfsPath& path,
+                             const QString& format, const QString& detail)
+{
+    // Not supported: not the error icon (M17-02).
+    icon_->setPixmap(
+        ThemedIcon(unsupported ? QStringLiteral("unsupported") : QStringLiteral("image-error"))
+            .pixmap(QSize(kIconSize, kIconSize), devicePixelRatio()));
+    reason_->setText(reason);
+    name_->setText(path.GetName());
+    path_->setText(path.ToDisplayString());
     format_->setText(format);
     format_->setVisible(!format.isEmpty());
-    const QString detail = Detail(error);
     detail_->setText(detail);
     detail_->setVisible(!detail.isEmpty());
     // The layouts inside keep the height they had at a width: measured for

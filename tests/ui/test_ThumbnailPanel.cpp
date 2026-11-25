@@ -1,5 +1,7 @@
 #include <QApplication>
+#include <QColor>
 #include <QContextMenuEvent>
+#include <QImage>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListView>
@@ -46,6 +48,7 @@ private slots:
     void itemsReady_listingFailed_showsReasonAndPath();
     void itemsReady_archiveCannotBeOpened_saysWhy_data();
     void itemsReady_archiveCannotBeOpened_saysWhy();
+    void itemsReady_afterAnError_showsTheMessageAlone();
     void locationChanged_slowListing_emptyListUntilListed();
     void showWelcome_noLocation_showsPrompt();
     void doubleClick_onItem_emitsItemActivated();
@@ -176,7 +179,31 @@ private:
         return panel_->findChild<QListView*>(QStringLiteral("thumbnailList"));
     }
     QLabel* Message() const { return panel_->findChild<QLabel*>(QStringLiteral("messageLabel")); }
-    QLabel* Detail() const { return panel_->findChild<QLabel*>(QStringLiteral("detailLabel")); }
+    // The error shown in place of the list, as a page's (PageErrorView).
+    QWidget* ErrorView() const { return panel_->findChild<QWidget*>(QStringLiteral("errorView")); }
+    // The text of the error's label called name; empty when it is not shown.
+    QString ErrorText(const char* name) const
+    {
+        const auto* label = panel_->findChild<QLabel*>(QLatin1String(name));
+        return label != nullptr && label->isVisible() ? label->text() : QString();
+    }
+    // Whether the error's icon has a pixel of colour, its lines'.
+    bool ErrorIconHas(const QColor& colour) const
+    {
+        const auto* icon = panel_->findChild<QLabel*>(QStringLiteral("errorIcon"));
+        if (icon == nullptr || !icon->isVisible()) {
+            return false;
+        }
+        const QImage image = icon->pixmap().toImage().convertToFormat(QImage::Format_ARGB32);
+        for (int y = 0; y < image.height(); ++y) {
+            for (int x = 0; x < image.width(); ++x) {
+                if (image.pixel(x, y) == colour.rgba()) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
     bool IsShowingList() const { return List()->isVisible(); }
     SearchBar* Bar() const { return panel_->findChild<SearchBar*>(); }
     QLineEdit* SearchField() const { return panel_->GetSearchField(); }
@@ -353,16 +380,23 @@ void TestThumbnailPanel::itemsReady_emptyFolder_showsEmptyMessage()
 
 void TestThumbnailPanel::itemsReady_listingFailed_showsReasonAndPath()
 {
+    // As a page that cannot be shown (docs/milestones/M17-rar-7z.md, M17-01):
+    // the error icon and a title, then the reason, the name and the path on
+    // lines of their own.
     backend_->SetError(work_, VfsError::Kind::AccessDenied);
     NavigateAndWait(work_);
     QVERIFY(!IsShowingList());
-    QCOMPARE(Message()->text(), QStringLiteral("Cannot open this folder"));
-    QVERIFY2(Detail()->text().contains(QStringLiteral("Access denied")),
-             qPrintable(Detail()->text()));
-    QVERIFY2(Detail()->text().contains(VfsPath{work_, QString()}.ToDisplayString()),
-             qPrintable(Detail()->text()));
+    QVERIFY(!Message()->isVisible());
+    QVERIFY(ErrorView()->isVisible());
+    QCOMPARE(ErrorText("errorTitle"), QStringLiteral("Cannot open this folder"));
+    QCOMPARE(ErrorText("errorReason"), QStringLiteral("Access denied"));
+    QCOMPARE(ErrorText("errorName"), QStringLiteral("作品A"));
+    QCOMPARE(ErrorText("errorPath"), (VfsPath{work_, QString()}.ToDisplayString()));
+    QCOMPARE(ErrorText("errorDetail"), QString());  // the system's message: the reason says it
+    QVERIFY(ErrorIconHas(QColor(0xF8, 0x51, 0x49)));
     // The reason can be selected and copied.
-    QVERIFY(Detail()->textInteractionFlags() & Qt::TextSelectableByMouse);
+    QVERIFY(panel_->findChild<QLabel*>(QStringLiteral("errorReason"))->textInteractionFlags() &
+            Qt::TextSelectableByMouse);
 }
 
 void TestThumbnailPanel::itemsReady_archiveCannotBeOpened_saysWhy_data()
@@ -370,15 +404,19 @@ void TestThumbnailPanel::itemsReady_archiveCannotBeOpened_saysWhy_data()
     QTest::addColumn<VfsError::Kind>("kind");
     QTest::addColumn<QString>("reason");
     QTest::addColumn<bool>("with_detail");  // the library's message on a line of its own
+    // Not supported: its own icon, not the error icon (M17-02).
+    QTest::addColumn<bool>("unsupported");
     // The fake gives "fake" as the detail: the library's message for
     // Corrupt; the format for Unsupported and Encrypted (not a known one
     // here), which the reason names already.
-    QTest::newRow("corrupt") << VfsError::Kind::Corrupt << QStringLiteral("Corrupt archive")
-                             << true;
+    QTest::newRow("corrupt") << VfsError::Kind::Corrupt << QStringLiteral("Corrupt archive") << true
+                             << false;
     QTest::newRow("unsupported") << VfsError::Kind::Unsupported
-                                 << QStringLiteral("Archive format not supported (fake)") << false;
+                                 << QStringLiteral("Archive format not supported (fake)") << false
+                                 << true;
     QTest::newRow("encrypted") << VfsError::Kind::Encrypted
-                               << QStringLiteral("Encrypted archives are not supported") << false;
+                               << QStringLiteral("Encrypted archives are not supported") << false
+                               << true;
 }
 
 void TestThumbnailPanel::itemsReady_archiveCannotBeOpened_saysWhy()
@@ -386,12 +424,28 @@ void TestThumbnailPanel::itemsReady_archiveCannotBeOpened_saysWhy()
     QFETCH(VfsError::Kind, kind);
     QFETCH(QString, reason);
     QFETCH(bool, with_detail);
+    QFETCH(bool, unsupported);
     const QString archive = work_ + QStringLiteral("/第02卷.cbz");
     backend_->SetError(archive, kind);
     NavigateAndWait(archive);
-    QCOMPARE(Message()->text(), QStringLiteral("Cannot open this archive"));
-    QVERIFY2(Detail()->text().startsWith(reason), qPrintable(Detail()->text()));
-    QCOMPARE(Detail()->text().endsWith(QStringLiteral("\nfake")), with_detail);
+    QCOMPARE(ErrorText("errorTitle"), QStringLiteral("Cannot open this archive"));
+    QCOMPARE(ErrorText("errorReason"), reason);
+    QCOMPARE(ErrorText("errorName"), QStringLiteral("第02卷.cbz"));
+    QCOMPARE(ErrorText("errorPath"), (VfsPath{archive, QString()}.ToDisplayString()));
+    QCOMPARE(ErrorText("errorDetail"), with_detail ? QStringLiteral("fake") : QString());
+    QCOMPARE(ErrorIconHas(QColor(0xBF, 0x88, 0x03)), unsupported);
+    QCOMPARE(ErrorIconHas(QColor(0xF8, 0x51, 0x49)), !unsupported);
+}
+
+void TestThumbnailPanel::itemsReady_afterAnError_showsTheMessageAlone()
+{
+    backend_->SetError(work_, VfsError::Kind::AccessDenied);
+    NavigateAndWait(work_);
+    QVERIFY(ErrorView()->isVisible());
+    NavigateAndWait(empty_);
+    QCOMPARE(Message()->text(), QStringLiteral("This folder is empty"));
+    QVERIFY(Message()->isVisible());
+    QVERIFY(!ErrorView()->isVisible());
 }
 
 void TestThumbnailPanel::locationChanged_slowListing_emptyListUntilListed()
@@ -1198,7 +1252,7 @@ void TestThumbnailPanel::setFilterText_noMatch_saysSoInPlaceOfTheList()
     panel_->SetFilterText(QStringLiteral(" xyz "));
     QVERIFY(!IsShowingList());
     QCOMPARE(Message()->text(), QStringLiteral("No names contain \"xyz\""));
-    QVERIFY(!Detail()->isVisible());
+    QVERIFY(!ErrorView()->isVisible());
     QVERIFY(panel_->GetCurrentNode() == nullptr);
     QVERIFY(panel_->GetSelectedNodes().isEmpty());
     panel_->SetFilterText(QStringLiteral("卷"));

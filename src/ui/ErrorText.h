@@ -29,6 +29,14 @@ QString Detail(const LoadError& error);
 // supported, a solid RAR 4).
 QString ListingDetail(const VfsError& error);
 
+// Whether it failed on what this version does not support rather than on an
+// error (docs/milestones/M17-rar-7z.md, M17-02): an encrypted page or
+// archive, an archive format or compression method it cannot read, a solid
+// RAR 4, an image format without a decoder (HEIC). They are drawn with an
+// icon of their own ("unsupported"), not the error icon.
+bool IsUnsupported(const LoadError& error);
+bool IsUnsupported(const VfsError& error);
+
 // The stage it failed in, e.g. "Decoding".
 QString StageText(LoadError::Stage stage);
 
