@@ -43,6 +43,7 @@ private slots:
     void open_encryptedNames_isEncrypted();
     void open_damaged_isCorrupt_data();
     void open_damaged_isCorrupt();
+    void open_damagedAfterEncryptedContent_isCorrupt();
     void read_dictionaryAtTheLimit_isRead_data();
     void read_dictionaryAtTheLimit_isRead();
     void read_dictionaryOverTheLimit_isTooLarge_data();
@@ -377,6 +378,20 @@ void TestLibarchiveReader::open_damaged_isCorrupt()
     }
     QCOMPARE(error.kind, VfsError::Kind::Corrupt);
     QVERIFY(!error.detail.isEmpty());  // libarchive's message
+}
+
+void TestLibarchiveReader::open_damagedAfterEncryptedContent_isCorrupt()
+{
+    // Content encrypted is not names encrypted: a damaged header after such
+    // an entry is damage (M17's review: it was taken for encrypted names).
+    QFile file(Data(QStringLiteral("libarchive/test_read_format_rar_encryption_data.rar")));
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    QByteArray bytes = file.readAll();
+    bytes[0x63] = char(bytes[0x63] ^ 0xFF);  // the CRC of the second file's header
+    VfsError error;
+    QVERIFY(!OpenBytes(bytes, ArchiveFormat::Rar, &error));
+    QCOMPARE(error.kind, VfsError::Kind::Corrupt);
+    QCOMPARE(error.detail, QStringLiteral("Header CRC error"));
 }
 
 void TestLibarchiveReader::read_dictionaryAtTheLimit_isRead_data()

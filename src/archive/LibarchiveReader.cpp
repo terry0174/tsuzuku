@@ -478,8 +478,11 @@ bool LibarchiveReader::ReadIndex(const ArchiveOptions& options, VfsError* error)
             break;
         }
         if (result < ARCHIVE_WARN) {
-            // Encrypted names, or a damaged archive.
-            const bool encrypted = archive_read_has_encrypted_entries(pass.handle) == 1;
+            // Encrypted names (libarchive marks the header it could not read
+            // so), or a damaged archive, which entries with only their
+            // content encrypted before do not make the first.
+            const bool encrypted =
+                entry != nullptr && archive_entry_is_metadata_encrypted(entry) != 0;
             error->kind = encrypted ? VfsError::Kind::Encrypted
                                     : FailureOf(pass.handle, VfsError::Kind::Corrupt);
             error->detail = encrypted ? GetFormat() : ErrorString(pass.handle);
