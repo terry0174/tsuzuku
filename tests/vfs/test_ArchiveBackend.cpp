@@ -75,6 +75,7 @@ private slots:
     void list_fileThenFolderOfOnePath_numbersTheFolder();
     void list_undecodableName_keepsTheBytes();
     void list_undecodableFolder_keepsTheBytesOfItsName();
+    void list_undecodableRar4Folder_keepsTheBytesOfItsName();
     void list_missingFolder_isNotFound();
     void list_file_isNotAFolder();
     void list_brokenArchive_givesTheReason_data();
@@ -296,6 +297,22 @@ void TestArchiveBackend::list_undecodableName_keepsTheBytes()
     QCOMPARE(broken->undecoded_name, kBrokenName);
     QCOMPARE(broken->name_encoding, QStringLiteral("Shift-JIS"));
     QCOMPARE(backend.Read(broken->path, 100).bytes, QByteArray("2"));
+}
+
+void TestArchiveBackend::list_undecodableRar4Folder_keepsTheBytesOfItsName()
+{
+    // RAR 4's separators are '\' as stored, '/' once decoded: the folder's
+    // own bytes, not those of the whole path (M17's review;
+    // tests/archives/README.md).
+    QTemporaryDir folder;
+    const QString rar = folder.filePath(QStringLiteral("a.rar"));
+    QVERIFY(QFile::copy(
+        QStringLiteral(TSUZUKU_SOURCE_DIR "/tests/archives/rar4-undecodable-folder.rar"), rar));
+    ArchiveBackend backend;
+    const VfsListing root = backend.List(VfsPath{rar, QString()});
+    QCOMPARE(root.nodes.size(), 1);
+    QCOMPARE(root.nodes.first().kind, NodeKind::Folder);
+    QCOMPARE(root.nodes.first().undecoded_name, QByteArray("\x81\x20", 2));
 }
 
 void TestArchiveBackend::list_undecodableFolder_keepsTheBytesOfItsName()

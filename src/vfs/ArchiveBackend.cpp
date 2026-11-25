@@ -57,7 +57,8 @@ QString CleanPath(const QString& name)
 // decoded name: an item whose name cannot be decoded completely shows the
 // bytes of its own name. A '/' or '\' byte separates parts where the name
 // decodes the same split there: in Shift-JIS, Big5 and GBK, '\' can also be
-// the second byte of a character. Empty if the parts do not match.
+// the second byte of a character. RAR 4's '\' separators are '/' in the
+// name decoded (LibarchiveReader). Empty if the parts do not match.
 QList<QByteArray> RawSegments(const ArchiveEntry& entry)
 {
     const FilenameDecoder decoder(entry.name_encoding);
@@ -68,9 +69,13 @@ QList<QByteArray> RawSegments(const ArchiveEntry& entry)
     for (qsizetype at = 0; at <= raw.size(); ++at) {
         if (at < raw.size()) {
             const char byte = raw[at];
-            if ((byte != '/' && byte != '\\') || decoder.Decode(raw.first(at)) + QLatin1Char(byte) +
-                                                         decoder.Decode(raw.sliced(at + 1)) !=
-                                                     entry.name) {
+            if (byte != '/' && byte != '\\') {
+                continue;
+            }
+            const QString before = decoder.Decode(raw.first(at));
+            const QString after = decoder.Decode(raw.sliced(at + 1));
+            if (before + QLatin1Char(byte) + after != entry.name &&
+                before + u'/' + after != entry.name) {
                 continue;
             }
         }
