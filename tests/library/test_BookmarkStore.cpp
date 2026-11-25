@@ -73,7 +73,7 @@ private slots:
     void moveBefore_row_landsWhereDropped();
     void moveBefore_several_keepTheirOrderAndSkipTheRefused();
     void remove_folder_removesWhatIsInIt();
-    void unknownId_changesNothing();
+    void changes_unknownId_changeNothing();
     void lastFolder_notSet_isTheBar();
     void lastFolder_set_isWrittenAndReadBack();
     void lastFolder_removed_isTheBarAgain();
@@ -404,7 +404,7 @@ void TestBookmarkStore::remove_folder_removesWhatIsInIt()
     QCOMPARE(NamesIn(again->GetBar()), QStringList{QStringLiteral("B")});
 }
 
-void TestBookmarkStore::unknownId_changesNothing()
+void TestBookmarkStore::changes_unknownId_changeNothing()
 {
     const auto store = MakeStore();
     store->Load();

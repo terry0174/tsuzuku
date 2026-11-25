@@ -42,10 +42,10 @@ private slots:
     void done_emptyName_keepsTheName();
     void done_otherFolder_movesItAndRemembersTheFolder();
     void enter_inTheName_isDone();
-    void escape_closesWithoutTheChanges();
-    void closedElsewhere_appliesTheChanges();
-    void remove_removesTheBookmark();
-    void bookmarkRemovedMeanwhile_changesNothing();
+    void escape_nameEdited_closesWithoutTheChanges();
+    void close_clickedElsewhere_appliesTheChanges();
+    void remove_clicked_removesTheBookmark();
+    void done_bookmarkRemovedMeanwhile_changesNothing();
     void paint_eachTheme_isFramedAsAMenu();
     void showAt_topLeftCorner_itsLeftEdgeThere();
     void showAt_pastTheRightEdge_keptOnTheScreen();
@@ -159,7 +159,7 @@ void TestBookmarkBubble::enter_inTheName_isDone()
     QCOMPARE(store_->Find(bookmark_)->name, QStringLiteral("第一卷"));
 }
 
-void TestBookmarkBubble::escape_closesWithoutTheChanges()
+void TestBookmarkBubble::escape_nameEdited_closesWithoutTheChanges()
 {
     // The bookmark stays as it was added: Esc leaves what was typed.
     QPointer<BookmarkBubble> bubble = Show();
@@ -173,7 +173,7 @@ void TestBookmarkBubble::escape_closesWithoutTheChanges()
     QCOMPARE(store_->GetParent(bookmark_), std::optional<Id>(BookmarkStore::kBar));
 }
 
-void TestBookmarkBubble::closedElsewhere_appliesTheChanges()
+void TestBookmarkBubble::close_clickedElsewhere_appliesTheChanges()
 {
     // A click elsewhere closes the popup, as Done does.
     QPointer<BookmarkBubble> bubble = Show();
@@ -183,7 +183,7 @@ void TestBookmarkBubble::closedElsewhere_appliesTheChanges()
     QCOMPARE(store_->Find(bookmark_)->name, QStringLiteral("第一卷"));
 }
 
-void TestBookmarkBubble::remove_removesTheBookmark()
+void TestBookmarkBubble::remove_clicked_removesTheBookmark()
 {
     QPointer<BookmarkBubble> bubble = Show();
     Child<QLineEdit>(bubble, "bookmarkName")->setText(QStringLiteral("第一卷"));
@@ -193,7 +193,7 @@ void TestBookmarkBubble::remove_removesTheBookmark()
     QVERIFY(store_->GetBar().children.size() == 1);  // the folder stays
 }
 
-void TestBookmarkBubble::bookmarkRemovedMeanwhile_changesNothing()
+void TestBookmarkBubble::done_bookmarkRemovedMeanwhile_changesNothing()
 {
     QPointer<BookmarkBubble> bubble = Show();
     Child<QLineEdit>(bubble, "bookmarkName")->setText(QStringLiteral("第一卷"));

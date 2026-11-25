@@ -5375,8 +5375,8 @@ void TestMainWindow::bookmarksMenu_rightClickABookmark_itsContextMenu()
         QContextMenuEvent event(QContextMenuEvent::Mouse, at, bookmarks->mapToGlobal(at));
         QApplication::sendEvent(bookmarks, &event);
     };
+    // The menu's own actions: none (it would open in sendEvent()).
     right_click(Action(window, "action_global_add_bookmark"));
-    QTest::qWait(50);
     QVERIFY(QApplication::activePopupWidget() == nullptr);
     right_click(bookmarks->actions().last());
     QMenu* menu = nullptr;

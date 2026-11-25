@@ -54,7 +54,7 @@ private slots:
     void delete_emptyFolder_notAsked();
     void doubleClick_bookmark_asksToOpenIt();
     void enter_bookmarkOrFolder_opensItOrOpensTheFolder();
-    void storeChanged_foldersStayOpenAndTheChoiceStays();
+    void storeChanged_elsewhere_foldersStayOpenAndTheChoiceStays();
     void storeChanged_chosenRemoved_theBarChosen();
     void drop_fromTheBookmarksBar_movesIntoTheFolder();
     void drop_anotherProgram_isRefused();
@@ -371,7 +371,7 @@ void TestBookmarkManagerDialog::enter_bookmarkOrFolder_opensItOrOpensTheFolder()
     QCOMPARE(open.count(), 1);
 }
 
-void TestBookmarkManagerDialog::storeChanged_foldersStayOpenAndTheChoiceStays()
+void TestBookmarkManagerDialog::storeChanged_elsewhere_foldersStayOpenAndTheChoiceStays()
 {
     dialog_->SetCurrent(e_);  // B and D opened
     Tree()->collapse(IndexOf(d_));

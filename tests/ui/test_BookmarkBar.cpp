@@ -50,10 +50,10 @@ private slots:
     void folder_emptyMenu_saysSo();
     void narrow_whatDoesNotFit_isInMore();
     void wide_everythingFits_noMore();
-    void empty_showsTheHint();
-    void storeChanged_buttonsFollow();
-    void longName_isCutAndTheTooltipHasItAll();
-    void ampersand_isNotAnAccelerator();
+    void construct_noBookmarks_showsTheHint();
+    void storeChanged_addedRenamedMovedRemoved_buttonsFollow();
+    void button_longName_isCutAndTheTooltipHasItAll();
+    void button_nameWithAmpersand_isNotAnAccelerator();
     void contextMenu_onBookmark_openEditDeleteThenTheWindows();
     void contextMenu_open_asksToOpenTheBookmark();
     void contextMenu_edit_showsTheBubbleBelowTheButton();
@@ -67,8 +67,8 @@ private slots:
     void contextMenu_inAFolderMenu_itsItemsMenu();
     void click_folder_dropsItsMenuDown();
     void doubleClick_bookmark_opensItOnce();
-    void pressMovedALittle_isAClick();
-    void releasedOffTheButton_isNoClick();
+    void button_pressMovedALittle_isAClick();
+    void button_releasedOffIt_isNoClick();
     void drag_movedFarEnough_startsADragNotAClick();
     void drop_betweenButtons_goesThere();
     void drop_afterTheButtons_goesAfterTheLast();
@@ -76,7 +76,7 @@ private slots:
     void drop_aFolderOntoItself_isRefused();
     void drop_fromAFolder_comesOntoTheBar();
     void dragEnter_otherData_isRefused();
-    void dragMove_showsWhereItGoes();
+    void dragMove_overAFolderOrBetween_showsWhereItGoes();
     void folder_menuOpenedAgain_keepsOneSubmenuEach();
     void contextMenu_menuKeyInAFolderMenu_isTheChosenItems();
     void dragEnter_anotherProgram_isRefused();
@@ -276,7 +276,7 @@ void TestBookmarkBar::wide_everythingFits_noMore()
     QVERIFY(!More()->isVisible());
 }
 
-void TestBookmarkBar::empty_showsTheHint()
+void TestBookmarkBar::construct_noBookmarks_showsTheHint()
 {
     // How to add a bookmark, where the bookmarks will be.
     ShowBar(800);
@@ -287,7 +287,7 @@ void TestBookmarkBar::empty_showsTheHint()
     QVERIFY(bar_->sizeHint().height() > 0);
 }
 
-void TestBookmarkBar::storeChanged_buttonsFollow()
+void TestBookmarkBar::storeChanged_addedRenamedMovedRemoved_buttonsFollow()
 {
     const Id a = store_->AddBookmark(QStringLiteral("A"), Book(QStringLiteral("A")), std::nullopt,
                                      BookmarkStore::kBar);
@@ -303,7 +303,7 @@ void TestBookmarkBar::storeChanged_buttonsFollow()
     QTRY_COMPARE(ShownTexts(), QStringList{QStringLiteral("B")});
 }
 
-void TestBookmarkBar::longName_isCutAndTheTooltipHasItAll()
+void TestBookmarkBar::button_longName_isCutAndTheTooltipHasItAll()
 {
     const QString name = QStringLiteral("とても長いタイトルの漫画 第01巻 (完全版) 特装版");
     store_->AddBookmark(
@@ -321,7 +321,7 @@ void TestBookmarkBar::longName_isCutAndTheTooltipHasItAll()
              qPrintable(button->toolTip()));
 }
 
-void TestBookmarkBar::ampersand_isNotAnAccelerator()
+void TestBookmarkBar::button_nameWithAmpersand_isNotAnAccelerator()
 {
     store_->AddBookmark(QStringLiteral("A&B"), Book(QStringLiteral("A&B")), std::nullopt,
                         BookmarkStore::kBar);
@@ -662,7 +662,7 @@ void TestBookmarkBar::doubleClick_bookmark_opensItOnce()
     QCOMPARE(open.count(), 1);
 }
 
-void TestBookmarkBar::pressMovedALittle_isAClick()
+void TestBookmarkBar::button_pressMovedALittle_isAClick()
 {
     const Id a = store_->AddBookmark(QStringLiteral("A"), Book(QStringLiteral("A")), std::nullopt,
                                      BookmarkStore::kBar);
@@ -679,7 +679,7 @@ void TestBookmarkBar::pressMovedALittle_isAClick()
     QVERIFY(!button->isDown());
 }
 
-void TestBookmarkBar::releasedOffTheButton_isNoClick()
+void TestBookmarkBar::button_releasedOffIt_isNoClick()
 {
     store_->AddBookmark(QStringLiteral("A"), Book(QStringLiteral("A")), std::nullopt,
                         BookmarkStore::kBar);
@@ -824,7 +824,7 @@ void TestBookmarkBar::dragEnter_otherData_isRefused()
     QVERIFY(!enter.isAccepted());
 }
 
-void TestBookmarkBar::dragMove_showsWhereItGoes()
+void TestBookmarkBar::dragMove_overAFolderOrBetween_showsWhereItGoes()
 {
     // A folder pressed to go into it; a line in the gap before a button.
     const Id a = store_->AddBookmark(QStringLiteral("A"), Book(QStringLiteral("A")), std::nullopt,
