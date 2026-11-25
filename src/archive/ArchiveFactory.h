@@ -16,7 +16,7 @@ enum class ArchiveFormat { Unknown, Zip, Rar, SevenZip, Tar };
 
 // The format of an archive from its first kArchiveHeaderSize bytes (or all of
 // them, when it is shorter), whatever its extension: a .cbz is often a RAR.
-// A file compressed with gzip, bzip2, xz or Zstandard is taken for a
+// A file compressed with gzip, bzip2, xz, lzma or Zstandard is taken for a
 // compressed TAR (only the files named as archives are opened as archives).
 inline constexpr qsizetype kArchiveHeaderSize = 512;
 ArchiveFormat SniffArchiveFormat(QByteArrayView header);

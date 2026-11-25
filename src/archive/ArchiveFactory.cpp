@@ -8,6 +8,43 @@
 
 namespace tsuzuku {
 
+namespace {
+
+// Whether header starts an lzma stream (LZMA_Alone, `tar --lzma`), which has
+// no magic number: as libarchive tells it (its lzma filter's bid), from its
+// properties (at most 224) and its dictionary size, 2^12 to 2^27 bytes, or
+// whole MiB from 3 to 63 when XZ Utils lowered it for want of memory
+// (properties 0x5D or 0x5E, the size unknown).
+bool IsLzmaAlone(QByteArrayView header)
+{
+    if (header.size() < 13) {
+        return false;
+    }
+    const auto byte = [&header](qsizetype at) {
+        return quint8(header[at]);
+    };
+    const unsigned properties = byte(0);
+    if (properties > (4 * 5 + 4) * 9 + 8) {
+        return false;
+    }
+    quint32 dictionary = 0;
+    for (qsizetype at = 4; at >= 1; --at) {
+        dictionary = (dictionary << 8) | byte(at);
+    }
+    if (dictionary >= (1U << 12) && dictionary <= (1U << 27) &&
+        (dictionary & (dictionary - 1)) == 0) {
+        return true;
+    }
+    quint64 size = 0;
+    for (qsizetype at = 12; at >= 5; --at) {
+        size = (size << 8) | byte(at);
+    }
+    return (properties == 0x5D || properties == 0x5E) && size == ~quint64(0) &&
+           dictionary >= 0x00300000U && dictionary <= 0x03F00000U && (dictionary & 0xFFFFFU) == 0;
+}
+
+}  // namespace
+
 ArchiveFormat SniffArchiveFormat(QByteArrayView header)
 {
     // ZIP: a local file header, the end of an empty archive, or the marker of
@@ -37,6 +74,11 @@ ArchiveFormat SniffArchiveFormat(QByteArrayView header)
         if (header.startsWith(compressed)) {
             return ArchiveFormat::Tar;
         }
+    }
+    // Compressed with lzma, which has no magic number: last (M17's review: it
+    // went to libzip, which said it was damaged).
+    if (IsLzmaAlone(header)) {
+        return ArchiveFormat::Tar;
     }
     return ArchiveFormat::Unknown;
 }

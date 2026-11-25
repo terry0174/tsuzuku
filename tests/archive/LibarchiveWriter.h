@@ -25,6 +25,7 @@ enum class LibarchiveFormat {
     SevenZip,  // solid: libarchive writes every entry into one block
     Tar,       // GNU tar: the names as they are
     TarGzip,   // the same, compressed with gzip
+    TarLzma,   // the same, compressed with lzma (LZMA_Alone: no magic number)
     TarPax,    // pax: names that are not ASCII in UTF-8 (as tar.exe of Windows)
 };
 
@@ -49,6 +50,10 @@ inline QByteArray WriteLibarchive(LibarchiveFormat format, const QList<Libarchiv
         case LibarchiveFormat::TarGzip:
             archive_write_set_format_gnutar(a);
             archive_write_add_filter_gzip(a);
+            break;
+        case LibarchiveFormat::TarLzma:
+            archive_write_set_format_gnutar(a);
+            archive_write_add_filter_lzma(a);
             break;
         case LibarchiveFormat::TarPax:
             archive_write_set_format_pax_restricted(a);

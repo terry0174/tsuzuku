@@ -105,6 +105,12 @@ void TestArchiveFactory::sniff_headers_data()
                                8)
                         << ArchiveFormat::Tar;
     QTest::newRow("zstd") << QByteArray("\x28\xB5\x2F\xFD\x24\x00", 6) << ArchiveFormat::Tar;
+    // lzma (LZMA_Alone) has no magic number: its properties and dictionary
+    // size as libarchive tells it (M17's review: it was taken for a ZIP).
+    QTest::newRow("tar.lzma") << OnePage(LibarchiveFormat::TarLzma) << ArchiveFormat::Tar;
+    QTest::newRow("lzma, odd dictionary")
+        << QByteArray("\x5D\x01\x02\x03\x04\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF", 13)
+        << ArchiveFormat::Unknown;
     QTest::newRow("jpeg") << QByteArray("\xFF\xD8\xFF\xE0") << ArchiveFormat::Unknown;
     QTest::newRow("short") << QByteArray("PK") << ArchiveFormat::Unknown;
     QTest::newRow("empty") << QByteArray() << ArchiveFormat::Unknown;
@@ -220,6 +226,8 @@ void TestArchiveFactory::open_libarchiveFormat_givesItsReader_data()
                          << QStringLiteral("001.jpg") << QByteArray("page");
     QTest::newRow("tar.gz") << OnePage(LibarchiveFormat::TarGzip) << QStringLiteral("TAR")
                             << QStringLiteral("001.jpg") << QByteArray("page");
+    QTest::newRow("tar.lzma") << OnePage(LibarchiveFormat::TarLzma) << QStringLiteral("TAR")
+                              << QStringLiteral("001.jpg") << QByteArray("page");
 }
 
 void TestArchiveFactory::open_libarchiveFormat_givesItsReader()
