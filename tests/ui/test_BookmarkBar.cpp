@@ -76,6 +76,8 @@ private slots:
     void drop_fromAFolder_comesOntoTheBar();
     void dragEnter_otherData_isRefused();
     void dragMove_showsWhereItGoes();
+    void folder_menuOpenedAgain_keepsOneSubmenuEach();
+    void contextMenu_menuKeyInAFolderMenu_isTheChosenItems();
 
 private:
     // The visible buttons' texts, left to right.
@@ -850,6 +852,48 @@ void TestBookmarkBar::dragMove_showsWhereItGoes()
     QApplication::sendEvent(bar_.get(), &leave);
     QVERIFY(!line_shown());
     QVERIFY(!folder->isDown());
+}
+
+void TestBookmarkBar::folder_menuOpenedAgain_keepsOneSubmenuEach()
+{
+    // The submenus of the times before go (QMenu::clear() leaves them).
+    const Id folder = store_->AddFolder(QStringLiteral("F"), BookmarkStore::kBar);
+    store_->AddFolder(QStringLiteral("G"), folder);
+    store_->AddFolder(QStringLiteral("H"), folder);
+    ShowBar(800);
+    QMenu* menu = Buttons().at(0)->menu();
+    for (int i = 0; i < 3; ++i) {
+        emit menu->aboutToShow();
+    }
+    QCOMPARE(menu->findChildren<QMenu*>(Qt::FindDirectChildrenOnly).size(), qsizetype(2));
+    QCOMPARE(TextsOf(menu), (QStringList{QStringLiteral("G"), QStringLiteral("H")}));
+}
+
+void TestBookmarkBar::contextMenu_menuKeyInAFolderMenu_isTheChosenItems()
+{
+    // The menu key in a folder's menu: the item chosen with the keys, not the
+    // one in the middle of the menu.
+    const Id folder = store_->AddFolder(QStringLiteral("F"), BookmarkStore::kBar);
+    const Id c =
+        store_->AddBookmark(QStringLiteral("C"), Book(QStringLiteral("C")), std::nullopt, folder);
+    store_->AddBookmark(QStringLiteral("D"), Book(QStringLiteral("D")), std::nullopt, folder);
+    store_->AddBookmark(QStringLiteral("E"), Book(QStringLiteral("E")), std::nullopt, folder);
+    ShowBar(800);
+    QMenu* dropped = Buttons().at(0)->menu();
+    emit dropped->aboutToShow();
+    dropped->adjustSize();
+    dropped->setActiveAction(dropped->actions().at(0));  // C
+    const QPoint middle = dropped->rect().center();      // where Qt says a key's event is
+    QContextMenuEvent event(QContextMenuEvent::Keyboard, middle, dropped->mapToGlobal(middle));
+    QApplication::sendEvent(dropped, &event);
+    QMenu* menu = nullptr;
+    QTRY_VERIFY((menu = qobject_cast<QMenu*>(QApplication::activePopupWidget())) != nullptr);
+    QSignalSpy open(bar_.get(), &BookmarkBar::OpenRequested);
+    QAction* open_action = ActionOf(menu, QStringLiteral("&Open"));
+    menu->close();
+    open_action->trigger();
+    QCOMPARE(open.count(), 1);
+    QCOMPARE(open[0][0].value<Id>(), c);
 }
 
 }  // namespace tsuzuku

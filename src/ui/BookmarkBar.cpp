@@ -267,6 +267,10 @@ QToolButton* BookmarkBar::MakeButton(const BookmarkStore::Item& item)
 
 void BookmarkBar::FillMenu(QMenu* menu, const QList<BookmarkStore::Item>& items)
 {
+    // The folders' submenus of the last time: QMenu::clear() leaves them, as
+    // their actions are theirs (one more of each each time it opens).
+    qDeleteAll(menu->findChildren<QMenu*>(QStringLiteral("bookmarkFolderMenu"),
+                                          Qt::FindDirectChildrenOnly));
     menu->installEventFilter(this);  // the context menus of its items (once)
     if (items.isEmpty()) {
         menu->addAction(tr("(Empty)"))->setEnabled(false);
@@ -276,6 +280,7 @@ void BookmarkBar::FillMenu(QMenu* menu, const QList<BookmarkStore::Item>& items)
         if (item.folder) {
             // Filled now: an empty submenu would not open.
             QMenu* submenu = menu->addMenu(IconOf(item), Escaped(item.name));
+            submenu->setObjectName(QStringLiteral("bookmarkFolderMenu"));
             submenu->setToolTipsVisible(true);
             submenu->menuAction()->setProperty("bookmarkId", QVariant::fromValue(item.id));
             FillMenu(submenu, item.children);
@@ -319,12 +324,17 @@ bool BookmarkBar::eventFilter(QObject* watched, QEvent* event)
     }
     // An item of a menu filled here (not the window's own actions).
     if (event->type() == QEvent::ContextMenu) {
-        if (const auto* menu = qobject_cast<QMenu*>(watched)) {
+        if (auto* menu = qobject_cast<QMenu*>(watched)) {
             const auto* context = static_cast<const QContextMenuEvent*>(event);
-            const QAction* action = menu->actionAt(context->pos());
+            // With the menu key: the item chosen, not the one in the middle
+            // of the menu, where Qt says the event is.
+            const bool keys = context->reason() == QContextMenuEvent::Keyboard;
+            QAction* action = keys ? menu->activeAction() : menu->actionAt(context->pos());
             const QVariant id = action != nullptr ? action->property("bookmarkId") : QVariant();
             if (id.isValid()) {
-                ShowContextMenu(id.value<BookmarkStore::Id>(), context->globalPos(), true);
+                const QPoint at = keys ? menu->mapToGlobal(menu->actionGeometry(action).center())
+                                       : context->globalPos();
+                ShowContextMenu(id.value<BookmarkStore::Id>(), at, true);
                 return true;
             }
         }
