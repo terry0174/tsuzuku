@@ -93,6 +93,11 @@ public:
     // when negative or past it. Refused (false) for the bar, an unknown id
     // or folder, and a folder into itself or a folder in it.
     bool Move(Id id, Id folder, int position);
+    // Moves ids into folder, in their order, before the item now at row of
+    // it (counted with those moved: where a drop between rows lands); at the
+    // end when row is negative or past it. Each as Move(), those refused
+    // left where they are; true when one moved.
+    bool MoveBefore(const QList<Id>& ids, Id folder, int row);
     // Removes an item, a folder with all in it; not the bar.
     bool Remove(Id id);
 

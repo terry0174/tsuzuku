@@ -226,7 +226,7 @@
 - [x] 2. **星號與「已加入書籤」**：路徑欄的星號、Ctrl+D、小視窗（要加的測試：`test_MainWindow`、新的小視窗的測試）
 - [x] 3. **書籤列**：顯示、開啟書籤、資料夾的下拉選單、放不下時的 »、顯示或隱藏（設定、Ctrl+Shift+B）、與上方的控制列一起自動隱藏（要加的測試：新的書籤列的測試、`test_MainWindow`）
 - [x] 4. **「書籤」選單**（要加的測試：`test_MainWindow`）
-- [ ] 5. **整理書籤**：書籤列的右鍵選單與拖曳、書籤管理員（依待確認問題 4）
+- [x] 5. **整理書籤**：書籤列的右鍵選單與拖曳、書籤管理員（依待確認問題 4）
 - [ ] 6. **縮圖的右鍵選單的「加入書籤」**（依待確認問題 6）
 - [ ] 7. **文件、翻譯與截圖**：project_plan（功能需求 7、實作 6.2、設定、快速鍵）、翻譯；截圖確認各畫面；驗收清單
 
@@ -291,6 +291,11 @@
     - 「編輯…」：「編輯書籤」的小視窗，在按鈕的下方、左邊對齊按鈕；下拉選單中的書籤在滑鼠的位置
     - 「重新命名…」（資料夾）：以小視窗詢問名稱。「新增資料夾…」：放在按右鍵的項目之後（同一個資料夾中），在空白處時放在書籤列的最後面
     - 「刪除」：書籤立即刪除；有內容的資料夾先確認（同書籤管理員）
+7. **書籤列的拖曳**（工作項目 5）：
+    - 拖曳書籤列上的按鈕：放在兩個按鈕之間（滑鼠在按鈕的左半邊時放在它之前，右半邊時之後），以強調色的直線標示位置；放在資料夾按鈕的中間（寬度中間的一半）時放進那個資料夾的最後面，那個按鈕顯示為按下。資料夾不能放進自己。放在最後一個按鈕之後或 » 上時，放在顯示的按鈕之後
+    - 書籤管理員中的項目也可以拖到書籤列上，書籤列的按鈕也可以拖到書籤管理員中
+    - 按鈕在放開時開啟（按住移動才是拖曳）：資料夾的下拉選單也改為放開時展開（原本是按下時）；在按鈕外放開不開啟；雙擊只開啟一次
+    - 下拉選單中的項目不能拖曳（Qt 的選單不支援），在書籤管理員中整理
 
 ## 驗收說明
 
@@ -316,6 +321,8 @@
 - 工作項目 5 之一：書籤管理員（`BookmarkManagerDialog`、樹狀的模型 `BookmarkTreeModel`、詢問名稱與確認刪除 `BookmarkPrompts`）、「書籤」選單的「書籤管理員…」與它的快速鍵（預設沒有）。截圖確認深色與淺色、改名、確認刪除與新增資料夾的小視窗
 - 工作項目 5 之一（`d06cc4b`）完成，全部 92 個測試通過
 - 工作項目 5 之二：書籤列與下拉選單的右鍵選單。截圖確認深色與淺色的四種選單（書籤、資料夾、空白處、下拉選單中的書籤）。新增資料夾與刪除的詢問改為書籤管理員與書籤列共用；測試用的詢問介面移到共用的 `tests/ui/FakeBookmarkPrompts.h`
+- 工作項目 5 之二（`aceaafc`）完成，全部 92 個測試通過
+- 工作項目 5 之三：書籤列的拖曳。拖放的位置換算（放在第幾列之前）移到 `BookmarkStore::MoveBefore()`，書籤管理員與書籤列共用
 - 改了的既有測試（工作項目 3）：`test_MainWindow` 的 `menus_thumbnailMode_showItsItemsOnly`、`menus_previewMode_showItsItemsOnly`、`readingMode_menus_showItsItemsOnly`（「檢視」選單多了「顯示書籤列」）
 - 改了的既有測試（交付時列出）：`test_KeyboardShortcutManager` 的 `defaults_noSettings_followProjectPlan`（全域快速鍵 25 個變為 26 個，加上 Ctrl+D 的檢查）、`saveToSettings_loadedAgain_givesTheSameShortcuts`（原本以 Ctrl+D 當作沒有使用的鍵，改為 Ctrl+J）；`test_SettingsDialog` 的 `shortcuts_global_inTheOrderOfTheMenus`（加上「將這個位置加入書籤」；工作項目 3 再加上「顯示書籤列」）；`test_KeyboardShortcutManager` 的 `defaults_noSettings_followProjectPlan` 在工作項目 3 再變為 27 個（Ctrl+Shift+B），工作項目 5 再變為 28 個（書籤管理員，沒有預設的鍵；加上這個檢查）；`test_SettingsDialog` 的 `shortcuts_global_inTheOrderOfTheMenus` 在工作項目 5 再加上「書籤管理員」；`test_MainWindow` 的 `bookmarksMenu_opened_hasItsActionsThenTheBookmarks`、`bookmarksMenu_noBookmarks_hasItsActionsOnly`（工作項目 4 新增的，工作項目 5 多了「書籤管理員…」）；`test_BookmarkBar` 的建立書籤列（`ShowBar()`）多了詢問的介面，既有的測試內容不變（工作項目 5）
 

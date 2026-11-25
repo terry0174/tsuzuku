@@ -334,6 +334,28 @@ bool BookmarkStore::Move(Id id, Id folder, int position)
     return true;
 }
 
+bool BookmarkStore::MoveBefore(const QList<Id>& ids, Id folder, int row)
+{
+    bool moved = false;
+    for (const Id id : ids) {
+        // Among the items without it, as Move() counts.
+        int position = row;
+        int from = 0;
+        const Item* parent = id == kBar ? nullptr : FindParent(id, &from);
+        if (row >= 0 && parent != nullptr && parent->id == folder && from < row) {
+            --position;
+        }
+        if (!Move(id, folder, position)) {
+            continue;
+        }
+        moved = true;
+        if (row >= 0) {
+            row = position + 1;  // the next after it
+        }
+    }
+    return moved;
+}
+
 bool BookmarkStore::Remove(Id id)
 {
     int position = 0;

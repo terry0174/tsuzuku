@@ -474,48 +474,48 @@
 <context>
     <name>tsuzuku::BookmarkBar</name>
     <message>
-        <location filename="../../src/ui/BookmarkBar.cpp" line="75"/>
+        <location filename="../../src/ui/BookmarkBar.cpp" line="80"/>
         <source>More Bookmarks</source>
         <translation>其他書籤</translation>
     </message>
     <message>
-        <location filename="../../src/ui/BookmarkBar.cpp" line="95"/>
+        <location filename="../../src/ui/BookmarkBar.cpp" line="100"/>
         <source>Bookmark the location with the star at the end of the location field</source>
         <translation>按路徑欄右端的 ☆，把目前的位置加入書籤</translation>
     </message>
     <message>
-        <location filename="../../src/ui/BookmarkBar.cpp" line="264"/>
+        <location filename="../../src/ui/BookmarkBar.cpp" line="272"/>
         <source>(Empty)</source>
         <translation>（空的）</translation>
     </message>
     <message>
-        <location filename="../../src/ui/BookmarkBar.cpp" line="334"/>
-        <location filename="../../src/ui/BookmarkBar.cpp" line="342"/>
+        <location filename="../../src/ui/BookmarkBar.cpp" line="355"/>
+        <location filename="../../src/ui/BookmarkBar.cpp" line="363"/>
         <source>&amp;Open</source>
         <translation>開啟(&amp;O)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/BookmarkBar.cpp" line="340"/>
+        <location filename="../../src/ui/BookmarkBar.cpp" line="361"/>
         <source>&amp;Rename…</source>
         <translation>重新命名(&amp;R)…</translation>
     </message>
     <message>
-        <location filename="../../src/ui/BookmarkBar.cpp" line="343"/>
+        <location filename="../../src/ui/BookmarkBar.cpp" line="364"/>
         <source>&amp;Edit…</source>
         <translation>編輯(&amp;E)…</translation>
     </message>
     <message>
-        <location filename="../../src/ui/BookmarkBar.cpp" line="345"/>
+        <location filename="../../src/ui/BookmarkBar.cpp" line="366"/>
         <source>&amp;Delete</source>
         <translation>刪除(&amp;D)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/BookmarkBar.cpp" line="348"/>
+        <location filename="../../src/ui/BookmarkBar.cpp" line="369"/>
         <source>&amp;New Folder…</source>
         <translation>新增資料夾(&amp;N)…</translation>
     </message>
     <message>
-        <location filename="../../src/ui/BookmarkBar.cpp" line="388"/>
+        <location filename="../../src/ui/BookmarkBar.cpp" line="409"/>
         <source>Rename Folder</source>
         <translation>重新命名資料夾</translation>
     </message>
@@ -604,7 +604,7 @@
         <translation>位置</translation>
     </message>
     <message>
-        <location filename="../../src/ui/BookmarkTreeModel.cpp" line="263"/>
+        <location filename="../../src/ui/BookmarkTreeModel.cpp" line="246"/>
         <source>Bookmarks Bar</source>
         <translation>書籤列</translation>
     </message>

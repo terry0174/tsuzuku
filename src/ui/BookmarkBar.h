@@ -4,6 +4,8 @@
 #include <QHash>
 #include <QIcon>
 #include <QList>
+#include <QPointF>
+#include <QPointer>
 #include <QWidget>
 
 #include <optional>
@@ -13,6 +15,7 @@
 class QAction;
 class QLabel;
 class QMenu;
+class QMouseEvent;
 class QToolButton;
 
 namespace tsuzuku {
@@ -30,6 +33,11 @@ class IBookmarkPrompts;
 // Right-clicked, as in Chrome (書籤列): an item's button, or an item in the
 // menus, has its context menu (open, edit or rename, delete, a new folder);
 // elsewhere the bar's (a new folder). Named "bookmarkBarMenu".
+//
+// A button dragged goes where it is dropped: between the buttons (a line
+// shows where), or into a folder dropped on the middle of its button (shown
+// pressed). Items dragged from the bookmark manager too. A button opens when
+// let go, so that it can be dragged (a folder's menu too).
 class BookmarkBar : public QWidget {
     Q_OBJECT
 
@@ -63,10 +71,35 @@ protected:
     void resizeEvent(QResizeEvent* event) override;
     void changeEvent(QEvent* event) override;
     void contextMenuEvent(QContextMenuEvent* event) override;
-    // The context menu of an item in a menu FillMenu() filled.
+    // The buttons' mouse (a click, or a drag); the context menu of an item in
+    // a menu FillMenu() filled.
     bool eventFilter(QObject* watched, QEvent* event) override;
+    void dragEnterEvent(QDragEnterEvent* event) override;
+    void dragMoveEvent(QDragMoveEvent* event) override;
+    void dragLeaveEvent(QDragLeaveEvent* event) override;
+    void dropEvent(QDropEvent* event) override;
+    void paintEvent(QPaintEvent* event) override;
 
 private:
+    // Where items dropped at a point go.
+    struct DropTarget {
+        BookmarkStore::Id folder = BookmarkStore::kBar;
+        int row = -1;                 // before the bar's item at row; -1: the folder's end
+        QToolButton* into = nullptr;  // the button of the folder they go into
+        int line_x = -1;              // the line between the buttons, if not into one
+    };
+    // Into a folder's button dropped on its middle half, else between the
+    // buttons shown (before those in »).
+    DropTarget DropTargetAt(const QPoint& pos) const;
+    // Not a folder into itself.
+    static bool CanDrop(const QList<BookmarkStore::Id>& ids, const DropTarget& target);
+    // Shows where a drop goes; nothing for none.
+    void ShowDropTarget(const std::optional<DropTarget>& target);
+    // The left button on a button: a drag once moved far enough, else a
+    // click when let go on it. True when the event is taken.
+    bool OnButtonMouse(QToolButton* button, QMouseEvent* event);
+    void StartDrag(QToolButton* button);
+
     // The buttons again, from the store.
     void Rebuild();
     // Which buttons fit; the others go in ».
@@ -93,6 +126,10 @@ private:
     QList<BookmarkStore::Id> hidden_;  // the items in » (what did not fit)
     QToolButton* more_ = nullptr;
     QLabel* hint_ = nullptr;
+    QPointer<QToolButton> pressed_;    // pressed with the left button, not dragged yet
+    QPointF press_pos_;                // where, in it
+    int drop_line_x_ = -1;             // the line of a drop between buttons; -1: none
+    QPointer<QToolButton> drop_into_;  // the folder's button a drop goes into
     QIcon folder_icon_;
     QIcon page_icon_;
     // The system's icons are drawn by the provider that gave them: kept as

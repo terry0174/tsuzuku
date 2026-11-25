@@ -221,24 +221,7 @@ bool BookmarkTreeModel::dropMimeData(const QMimeData* data, Qt::DropAction actio
     if (action != Qt::MoveAction || target == nullptr || !target->folder) {
         return false;
     }
-    bool moved = false;
-    int before = row;  // among the folder's items as they are; -1: the end
-    for (const BookmarkStore::Id id : IdsOf(data)) {
-        // Among the items without it, as BookmarkStore::Move() counts.
-        int position = before;
-        const Node* node = NodeOf(id);
-        if (node != nullptr && position >= 0 && node->parent == folder && node->row < position) {
-            --position;
-        }
-        if (!store_.Move(id, folder, position)) {
-            continue;  // into itself, or gone
-        }
-        moved = true;
-        if (before >= 0) {
-            before = position + 1;  // the next after it
-        }
-    }
-    return moved;
+    return store_.MoveBefore(IdsOf(data), folder, row);  // row as the view counts it
 }
 
 void BookmarkTreeModel::Reload()

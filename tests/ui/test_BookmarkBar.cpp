@@ -2,13 +2,17 @@
 #include <QApplication>
 #include <QContextMenuEvent>
 #include <QDir>
+#include <QDrag>
+#include <QDropEvent>
 #include <QLabel>
 #include <QMenu>
+#include <QMimeData>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTimer>
 #include <QToolButton>
+#include <QUrl>
 
 #include <algorithm>
 #include <memory>
@@ -17,6 +21,7 @@
 #include "library/BookmarkStore.h"
 #include "ui/BookmarkBar.h"
 #include "ui/BookmarkBubble.h"
+#include "ui/BookmarkTreeModel.h"
 
 namespace tsuzuku {
 
@@ -59,6 +64,18 @@ private slots:
     void contextMenu_newFolder_afterTheItemOrAtTheEnd();
     void contextMenu_outsideTheButtons_theBarsMenu();
     void contextMenu_inAFolderMenu_itsItemsMenu();
+    void click_folder_dropsItsMenuDown();
+    void doubleClick_bookmark_opensItOnce();
+    void pressMovedALittle_isAClick();
+    void releasedOffTheButton_isNoClick();
+    void drag_movedFarEnough_startsADragNotAClick();
+    void drop_betweenButtons_goesThere();
+    void drop_afterTheButtons_goesAfterTheLast();
+    void drop_ontoAFolder_goesIntoIt();
+    void drop_aFolderOntoItself_isRefused();
+    void drop_fromAFolder_comesOntoTheBar();
+    void dragEnter_otherData_isRefused();
+    void dragMove_showsWhereItGoes();
 
 private:
     // The visible buttons' texts, left to right.
@@ -96,6 +113,11 @@ private:
     static QAction* ActionOf(const QMenu* menu, const QString& text);
     // The names of the items in folder, in order.
     QStringList StoreNames(Id folder) const;
+    // Items ids dragged into the bar to pos (in it): entered, moved, and
+    // dropped; whether the drop was taken there.
+    bool DragTo(const QList<Id>& ids, const QPoint& pos);
+    // The middle of the bar's button of row, in the bar.
+    QPoint MiddleOf(int row) const { return Buttons().at(row)->geometry().center(); }
 
     std::unique_ptr<QTemporaryDir> dir_;
     std::unique_ptr<BookmarkStore> store_;
@@ -573,6 +595,261 @@ void TestBookmarkBar::contextMenu_inAFolderMenu_itsItemsMenu()
     new_folder->trigger();
     QCOMPARE(StoreNames(folder),
              (QStringList{QStringLiteral("C"), QStringLiteral("G"), QStringLiteral("X")}));
+}
+
+bool TestBookmarkBar::DragTo(const QList<Id>& ids, const QPoint& pos)
+{
+    const std::unique_ptr<QMimeData> data(BookmarkTreeModel::MimeOf(ids));
+    QDragEnterEvent enter(QPointF(pos), Qt::MoveAction, data.get(), Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(bar_.get(), &enter);
+    if (!enter.isAccepted()) {
+        return false;
+    }
+    QDragMoveEvent move(QPointF(pos), Qt::MoveAction, data.get(), Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(bar_.get(), &move);
+    if (!move.isAccepted()) {
+        QDragLeaveEvent leave;
+        QApplication::sendEvent(bar_.get(), &leave);
+        return false;
+    }
+    QDropEvent drop(QPointF(pos), Qt::MoveAction, data.get(), Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(bar_.get(), &drop);
+    return drop.isAccepted();
+}
+
+void TestBookmarkBar::click_folder_dropsItsMenuDown()
+{
+    // When let go (a press may be a drag).
+    const Id folder = store_->AddFolder(QStringLiteral("F"), BookmarkStore::kBar);
+    store_->AddBookmark(QStringLiteral("C"), Book(QStringLiteral("C")), std::nullopt, folder);
+    ShowBar(800);
+    QToolButton* button = Buttons().at(0);
+    // The menu waits in a loop of its own until it closes: closed from there.
+    QMenu* dropped = nullptr;
+    QTimer closer;
+    closer.setInterval(10);
+    connect(&closer, &QTimer::timeout, this, [&dropped, &closer] {
+        if (auto* popup = qobject_cast<QMenu*>(QApplication::activePopupWidget())) {
+            dropped = popup;
+            closer.stop();
+            popup->close();
+        }
+    });
+    closer.start();
+    QTest::mouseClick(button, Qt::LeftButton);
+    QCOMPARE(dropped, button->menu());
+    QCOMPARE(TextsOf(dropped), QStringList{QStringLiteral("C")});
+    QVERIFY(!button->isDown());
+}
+
+void TestBookmarkBar::doubleClick_bookmark_opensItOnce()
+{
+    store_->AddBookmark(QStringLiteral("A"), Book(QStringLiteral("A")), std::nullopt,
+                        BookmarkStore::kBar);
+    ShowBar(800);
+    QSignalSpy open(bar_.get(), &BookmarkBar::OpenRequested);
+    QToolButton* button = Buttons().at(0);
+    // A double click is a click, the double click and a release; QTest
+    // sends the double click only.
+    QTest::mouseClick(button, Qt::LeftButton);
+    QTest::mouseDClick(button, Qt::LeftButton);
+    QTest::mouseRelease(button, Qt::LeftButton);
+    QCOMPARE(open.count(), 1);
+}
+
+void TestBookmarkBar::pressMovedALittle_isAClick()
+{
+    const Id a = store_->AddBookmark(QStringLiteral("A"), Book(QStringLiteral("A")), std::nullopt,
+                                     BookmarkStore::kBar);
+    ShowBar(800);
+    QSignalSpy open(bar_.get(), &BookmarkBar::OpenRequested);
+    QToolButton* button = Buttons().at(0);
+    const QPoint from = button->rect().center();
+    QTest::mousePress(button, Qt::LeftButton, {}, from);
+    QVERIFY(button->isDown());  // looks pressed
+    QTest::mouseMove(button, from + QPoint(1, 1));
+    QTest::mouseRelease(button, Qt::LeftButton, {}, from + QPoint(1, 1));
+    QCOMPARE(open.count(), 1);
+    QCOMPARE(open[0][0].value<Id>(), a);
+    QVERIFY(!button->isDown());
+}
+
+void TestBookmarkBar::releasedOffTheButton_isNoClick()
+{
+    store_->AddBookmark(QStringLiteral("A"), Book(QStringLiteral("A")), std::nullopt,
+                        BookmarkStore::kBar);
+    ShowBar(800);
+    QSignalSpy open(bar_.get(), &BookmarkBar::OpenRequested);
+    QToolButton* button = Buttons().at(0);
+    QTest::mousePress(button, Qt::LeftButton, {}, button->rect().center());
+    QTest::mouseRelease(button, Qt::LeftButton, {}, QPoint(-5, button->height() / 2));
+    QCOMPARE(open.count(), 0);
+    QVERIFY(!button->isDown());
+}
+
+void TestBookmarkBar::drag_movedFarEnough_startsADragNotAClick()
+{
+    const Id a = store_->AddBookmark(QStringLiteral("A"), Book(QStringLiteral("A")), std::nullopt,
+                                     BookmarkStore::kBar);
+    store_->AddBookmark(QStringLiteral("B"), Book(QStringLiteral("B")), std::nullopt,
+                        BookmarkStore::kBar);
+    ShowBar(800);
+    QSignalSpy open(bar_.get(), &BookmarkBar::OpenRequested);
+    QToolButton* button = Buttons().at(0);
+    // A drag may wait in a loop of its own: looked at and cancelled from
+    // there; else looked at once it is over (deleted later).
+    QList<Id> dragged;
+    QTimer watcher;
+    watcher.setInterval(10);
+    connect(&watcher, &QTimer::timeout, this, [this, &dragged, &watcher] {
+        if (const auto* drag = bar_->findChild<QDrag*>()) {
+            dragged = BookmarkTreeModel::IdsOf(drag->mimeData());
+            watcher.stop();
+            QDrag::cancel();
+        }
+    });
+    watcher.start();
+    const QPoint from = button->rect().center();
+    QTest::mousePress(button, Qt::LeftButton, {}, from);
+    QTest::mouseMove(button, from + QPoint(QApplication::startDragDistance() + 2, 0));
+    watcher.stop();
+    if (const auto* drag = bar_->findChild<QDrag*>(); drag != nullptr && dragged.isEmpty()) {
+        dragged = BookmarkTreeModel::IdsOf(drag->mimeData());
+    }
+    QCOMPARE(dragged, QList<Id>{a});
+    QTest::mouseRelease(button, Qt::LeftButton, {}, from);
+    QCOMPARE(open.count(), 0);
+    QVERIFY(!button->isDown());
+    QCOMPARE(StoreNames(BookmarkStore::kBar),
+             (QStringList{QStringLiteral("A"), QStringLiteral("B")}));
+}
+
+void TestBookmarkBar::drop_betweenButtons_goesThere()
+{
+    store_->AddBookmark(QStringLiteral("A"), Book(QStringLiteral("A")), std::nullopt,
+                        BookmarkStore::kBar);
+    store_->AddBookmark(QStringLiteral("B"), Book(QStringLiteral("B")), std::nullopt,
+                        BookmarkStore::kBar);
+    const Id c = store_->AddBookmark(QStringLiteral("C"), Book(QStringLiteral("C")), std::nullopt,
+                                     BookmarkStore::kBar);
+    ShowBar(800);
+    // On the left half of B: before it.
+    const QRect b = Buttons().at(1)->geometry();
+    QVERIFY(DragTo({c}, QPoint(b.left() + 2, b.center().y())));
+    QCOMPARE(StoreNames(BookmarkStore::kBar),
+             (QStringList{QStringLiteral("A"), QStringLiteral("C"), QStringLiteral("B")}));
+    // On the right half of C: after it, A from before it.
+    const Id a = store_->GetBar().children.at(0).id;
+    const QRect after_c = Buttons().at(1)->geometry();
+    QVERIFY(DragTo({a}, QPoint(after_c.right() - 2, after_c.center().y())));
+    QCOMPARE(StoreNames(BookmarkStore::kBar),
+             (QStringList{QStringLiteral("C"), QStringLiteral("A"), QStringLiteral("B")}));
+}
+
+void TestBookmarkBar::drop_afterTheButtons_goesAfterTheLast()
+{
+    const Id a = store_->AddBookmark(QStringLiteral("A"), Book(QStringLiteral("A")), std::nullopt,
+                                     BookmarkStore::kBar);
+    store_->AddBookmark(QStringLiteral("B"), Book(QStringLiteral("B")), std::nullopt,
+                        BookmarkStore::kBar);
+    ShowBar(800);
+    const QRect b = Buttons().at(1)->geometry();
+    QVERIFY(DragTo({a}, QPoint(b.right() + 30, b.center().y())));
+    QCOMPARE(StoreNames(BookmarkStore::kBar),
+             (QStringList{QStringLiteral("B"), QStringLiteral("A")}));
+}
+
+void TestBookmarkBar::drop_ontoAFolder_goesIntoIt()
+{
+    // On the middle half of its button: at its end.
+    const Id a = store_->AddBookmark(QStringLiteral("A"), Book(QStringLiteral("A")), std::nullopt,
+                                     BookmarkStore::kBar);
+    const Id folder = store_->AddFolder(QStringLiteral("F"), BookmarkStore::kBar);
+    store_->AddBookmark(QStringLiteral("C"), Book(QStringLiteral("C")), std::nullopt, folder);
+    ShowBar(800);
+    QVERIFY(DragTo({a}, MiddleOf(1)));
+    QCOMPARE(StoreNames(BookmarkStore::kBar), QStringList{QStringLiteral("F")});
+    QCOMPARE(StoreNames(folder), (QStringList{QStringLiteral("C"), QStringLiteral("A")}));
+}
+
+void TestBookmarkBar::drop_aFolderOntoItself_isRefused()
+{
+    store_->AddBookmark(QStringLiteral("A"), Book(QStringLiteral("A")), std::nullopt,
+                        BookmarkStore::kBar);
+    const Id folder = store_->AddFolder(QStringLiteral("F"), BookmarkStore::kBar);
+    ShowBar(800);
+    QVERIFY(!DragTo({folder}, MiddleOf(1)));
+    QCOMPARE(StoreNames(BookmarkStore::kBar),
+             (QStringList{QStringLiteral("A"), QStringLiteral("F")}));
+    // Beside a button it goes.
+    const QRect a = Buttons().at(0)->geometry();
+    QVERIFY(DragTo({folder}, QPoint(a.left() + 1, a.center().y())));
+    QCOMPARE(StoreNames(BookmarkStore::kBar),
+             (QStringList{QStringLiteral("F"), QStringLiteral("A")}));
+}
+
+void TestBookmarkBar::drop_fromAFolder_comesOntoTheBar()
+{
+    // As from the bookmark manager, or a folder's item.
+    store_->AddBookmark(QStringLiteral("A"), Book(QStringLiteral("A")), std::nullopt,
+                        BookmarkStore::kBar);
+    const Id folder = store_->AddFolder(QStringLiteral("F"), BookmarkStore::kBar);
+    const Id c =
+        store_->AddBookmark(QStringLiteral("C"), Book(QStringLiteral("C")), std::nullopt, folder);
+    ShowBar(800);
+    const QRect a = Buttons().at(0)->geometry();
+    QVERIFY(DragTo({c}, QPoint(a.left() + 1, a.center().y())));
+    QCOMPARE(StoreNames(BookmarkStore::kBar),
+             (QStringList{QStringLiteral("C"), QStringLiteral("A"), QStringLiteral("F")}));
+    QVERIFY(StoreNames(folder).isEmpty());
+}
+
+void TestBookmarkBar::dragEnter_otherData_isRefused()
+{
+    // Files, text: not bookmarks.
+    store_->AddBookmark(QStringLiteral("A"), Book(QStringLiteral("A")), std::nullopt,
+                        BookmarkStore::kBar);
+    ShowBar(800);
+    QMimeData data;
+    data.setText(QStringLiteral("A"));
+    data.setUrls({QUrl::fromLocalFile(QDir::tempPath())});
+    QDragEnterEvent enter(QPointF(MiddleOf(0)), Qt::CopyAction | Qt::MoveAction, &data,
+                          Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(bar_.get(), &enter);
+    QVERIFY(!enter.isAccepted());
+}
+
+void TestBookmarkBar::dragMove_showsWhereItGoes()
+{
+    // A folder pressed to go into it; a line in the gap before a button.
+    const Id a = store_->AddBookmark(QStringLiteral("A"), Book(QStringLiteral("A")), std::nullopt,
+                                     BookmarkStore::kBar);
+    store_->AddFolder(QStringLiteral("F"), BookmarkStore::kBar);
+    ShowBar(800);
+    QToolButton* folder = Buttons().at(1);
+    const QRect area = folder->geometry();
+    const QColor line = bar_->palette().color(QPalette::Highlight);
+    const auto line_shown = [this, &area, &line] {
+        // The gap before F, between A and it.
+        return bar_->grab().toImage().pixelColor(area.left() - 1, area.center().y()) == line;
+    };
+    QVERIFY(!line_shown());
+    const std::unique_ptr<QMimeData> data(BookmarkTreeModel::MimeOf({a}));
+    QDragEnterEvent enter(QPointF(area.center()), Qt::MoveAction, data.get(), Qt::LeftButton,
+                          Qt::NoModifier);
+    QApplication::sendEvent(bar_.get(), &enter);
+    QVERIFY(enter.isAccepted());
+    QVERIFY(folder->isDown());
+    QDragMoveEvent move(QPointF(area.left() + 1, area.center().y()), Qt::MoveAction, data.get(),
+                        Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(bar_.get(), &move);
+    QVERIFY(move.isAccepted());
+    QVERIFY(!folder->isDown());
+    QVERIFY(line_shown());
+    QDragLeaveEvent leave;
+    QApplication::sendEvent(bar_.get(), &leave);
+    QVERIFY(!line_shown());
+    QVERIFY(!folder->isDown());
 }
 
 }  // namespace tsuzuku

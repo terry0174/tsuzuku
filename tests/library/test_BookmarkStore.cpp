@@ -70,6 +70,8 @@ private slots:
     void move_withinAFolder_changesTheOrder();
     void move_intoAnotherFolder_leavesTheFirst();
     void move_folderIntoItself_isRefused();
+    void moveBefore_row_landsWhereDropped();
+    void moveBefore_several_keepTheirOrderAndSkipTheRefused();
     void remove_folder_removesWhatIsInIt();
     void unknownId_changesNothing();
     void lastFolder_notSet_isTheBar();
@@ -322,6 +324,64 @@ void TestBookmarkStore::move_folderIntoItself_isRefused()
     QVERIFY(!store->Move(inner, bookmark, 0));  // not a folder
     QCOMPARE(changed.count(), 1);               // the bookmark added
     QCOMPARE(store->GetParent(inner), std::optional<Id>(outer));
+}
+
+void TestBookmarkStore::moveBefore_row_landsWhereDropped()
+{
+    // The row as a view counts it while dragging: the items as they are, the
+    // one dragged too (the bookmark manager, the bookmarks bar).
+    const auto store = MakeStore();
+    store->Load();
+    QList<Id> ids;
+    for (const QString& name : {QStringLiteral("A"), QStringLiteral("B"), QStringLiteral("C")}) {
+        ids << store->AddBookmark(name, Book(name), std::nullopt, BookmarkStore::kBar);
+    }
+    // Down: before C, after B.
+    QVERIFY(store->MoveBefore({ids.at(0)}, BookmarkStore::kBar, 2));
+    QCOMPARE(NamesIn(store->GetBar()),
+             (QStringList{QStringLiteral("B"), QStringLiteral("A"), QStringLiteral("C")}));
+    // Up: before the first.
+    QVERIFY(store->MoveBefore({ids.at(2)}, BookmarkStore::kBar, 0));
+    QCOMPARE(NamesIn(store->GetBar()),
+             (QStringList{QStringLiteral("C"), QStringLiteral("B"), QStringLiteral("A")}));
+    // Past the end, or negative: at the end.
+    QVERIFY(store->MoveBefore({ids.at(2)}, BookmarkStore::kBar, 3));
+    QCOMPARE(NamesIn(store->GetBar()),
+             (QStringList{QStringLiteral("B"), QStringLiteral("A"), QStringLiteral("C")}));
+    QVERIFY(store->MoveBefore({ids.at(1)}, BookmarkStore::kBar, -1));
+    QCOMPARE(NamesIn(store->GetBar()),
+             (QStringList{QStringLiteral("A"), QStringLiteral("C"), QStringLiteral("B")}));
+    // From another folder: before the row of this one.
+    const Id folder = store->AddFolder(QStringLiteral("F"), BookmarkStore::kBar);
+    const Id inside =
+        store->AddBookmark(QStringLiteral("D"), Book(QStringLiteral("D")), std::nullopt, folder);
+    QVERIFY(store->MoveBefore({inside}, BookmarkStore::kBar, 1));
+    QCOMPARE(NamesIn(store->GetBar()),
+             (QStringList{QStringLiteral("A"), QStringLiteral("D"), QStringLiteral("C"),
+                          QStringLiteral("B"), QStringLiteral("F")}));
+}
+
+void TestBookmarkStore::moveBefore_several_keepTheirOrderAndSkipTheRefused()
+{
+    const auto store = MakeStore();
+    store->Load();
+    QList<Id> ids;
+    for (const QString& name :
+         {QStringLiteral("A"), QStringLiteral("B"), QStringLiteral("C"), QStringLiteral("D")}) {
+        ids << store->AddBookmark(name, Book(name), std::nullopt, BookmarkStore::kBar);
+    }
+    // D and A before B.
+    QVERIFY(store->MoveBefore({ids.at(3), ids.at(0)}, BookmarkStore::kBar, 1));
+    QCOMPARE(NamesIn(store->GetBar()), (QStringList{QStringLiteral("D"), QStringLiteral("A"),
+                                                    QStringLiteral("B"), QStringLiteral("C")}));
+    // A folder into itself is left, the others go.
+    const Id folder = store->AddFolder(QStringLiteral("F"), BookmarkStore::kBar);
+    QVERIFY(store->MoveBefore({folder, ids.at(2)}, folder, -1));
+    QCOMPARE(NamesIn(store->GetBar()), (QStringList{QStringLiteral("D"), QStringLiteral("A"),
+                                                    QStringLiteral("B"), QStringLiteral("F")}));
+    QCOMPARE(NamesIn(*store->Find(folder)), QStringList{QStringLiteral("C")});
+    QVERIFY(!store->MoveBefore({folder}, folder, 0));
+    QVERIFY(!store->MoveBefore({}, BookmarkStore::kBar, 0));
 }
 
 void TestBookmarkStore::remove_folder_removesWhatIsInIt()
