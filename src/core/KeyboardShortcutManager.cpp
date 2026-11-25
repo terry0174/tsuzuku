@@ -45,8 +45,9 @@ constexpr DefaultShortcut kDefaults[] = {
     {KeyContext::Global, KeyAction::OpenExternally, ""},
     {KeyContext::Global, KeyAction::MoveToTrash, "Delete"},
     {KeyContext::Global, KeyAction::Rename, "F2"},
-    {KeyContext::Global, KeyAction::NewFolder, "Ctrl+Shift+N"},  // as Explorer (M10-03)
-    {KeyContext::Global, KeyAction::AddBookmark, "Ctrl+D"},      // as Chrome (M18)
+    {KeyContext::Global, KeyAction::NewFolder, "Ctrl+Shift+N"},           // as Explorer (M10-03)
+    {KeyContext::Global, KeyAction::AddBookmark, "Ctrl+D"},               // as Chrome (M18)
+    {KeyContext::Global, KeyAction::ToggleBookmarksBar, "Ctrl+Shift+B"},  // as Chrome (M18)
 
     {KeyContext::PreviewMode, KeyAction::NextImage, "Right"},
     {KeyContext::PreviewMode, KeyAction::PreviousImage, "Left"},

@@ -19,6 +19,7 @@ class TestSettings : public QObject {
 private slots:
     void init();
     void load_missingFile_usesDefaults();
+    void showBookmarksBar_default_isShownAndWrittenBack();
     void save_thenLoad_keepsValues();
     void setAtLastPage_eachValue_isSavedByItsName_data();
     void setAtLastPage_eachValue_isSavedByItsName();
@@ -122,6 +123,24 @@ QJsonObject TestSettings::ReadSettingsFile() const
         return {};
     }
     return QJsonDocument::fromJson(file.readAll()).object();
+}
+
+void TestSettings::showBookmarksBar_default_isShownAndWrittenBack()
+{
+    // docs/milestones/M18-bookmarks.md, 待確認問題 2: shown at first.
+    {
+        Settings settings(SettingsPath());
+        settings.Load();
+        QVERIFY(settings.GetShowBookmarksBar());
+        settings.SetShowBookmarksBar(false);
+        QString error;
+        QVERIFY2(settings.Save(&error), qPrintable(error));
+    }
+    const QJsonObject ui = ReadSettingsFile().value(QStringLiteral("ui")).toObject();
+    QCOMPARE(ui.value(QStringLiteral("show_bookmarks_bar")), QJsonValue(false));
+    Settings settings(SettingsPath());
+    settings.Load();
+    QVERIFY(!settings.GetShowBookmarksBar());
 }
 
 void TestSettings::load_missingFile_usesDefaults()

@@ -53,6 +53,7 @@
 #include "image/ThumbnailService.h"
 #include "library/ReadingHistory.h"
 #include "ui/Appearance.h"
+#include "ui/BookmarkBar.h"
 #include "ui/BookmarkBubble.h"
 #include "ui/DebugOverlay.h"
 #include "ui/ElidedLabel.h"
@@ -327,6 +328,12 @@ private slots:
     void bookmarkStar_lastFolderChosen_putsTheBookmarkThere();
     void addBookmark_ctrlD_isTheStar();
     void bookmarkStar_noLocation_isDisabled();
+    void bookmarksBar_default_isShownBelowTheToolbar();
+    void showBookmarksBar_toggled_hidesItAndRemembers();
+    void bookmarksBar_bookmarkOfAFolder_opensIt();
+    void bookmarksBar_bookmarkOfAPage_opensThePageInItsMode();
+    void bookmarksBar_topBarsAutoHidden_hiddenAndShownWithThem();
+    void destroy_withBookmarks_theBarGoesBeforeTheBookmarks();
     void openPaths_several_opensFirst();
     void openActions_default_haveShortcuts();
     void drop_localFiles_opensFirst();
@@ -470,6 +477,17 @@ private:
         QVERIFY(image.save(folder + QStringLiteral("/002.jpg"), "JPEG"));
     }
     static PreviewPanel* Preview(MainWindow& window) { return window.findChild<PreviewPanel*>(); }
+    // The row of the bookmarks bar, below the toolbar (M18).
+    static QToolBar* BookmarksToolBar(MainWindow& window)
+    {
+        return window.findChild<QToolBar*>(QStringLiteral("bookmarksToolBar"));
+    }
+    // The first button of the bookmarks bar.
+    static QToolButton* FirstBookmarkButton(MainWindow& window)
+    {
+        return window.findChild<BookmarkBar*>()->findChild<QToolButton*>(
+            QStringLiteral("bookmarkButton"));
+    }
     // The star at the end of the location field (M18).
     static QAction* BookmarkStar(MainWindow& window)
     {
@@ -3619,12 +3637,12 @@ void TestMainWindow::menus_thumbnailMode_showItsItemsOnly()
              (QStringList{"action_global_undo", "action_global_cut", "action_global_copy",
                           "action_global_paste", "action_global_copy_image",
                           "action_thumbnail_mode_select_all", "action_thumbnail_mode_search"}));
-    QCOMPARE(
-        ShownItems(Menu(window, "menuView")),
-        (QStringList{"action_global_toggle_thumbnail_mode", "action_global_toggle_preview_mode",
-                     "action_global_toggle_reading_mode", "menuThumbnailSize",
-                     "actionShowFilenames", "action_global_toggle_fullscreen", "menuSort",
-                     "action_global_show_error_list", "action_global_refresh"}));
+    QCOMPARE(ShownItems(Menu(window, "menuView")),
+             (QStringList{"action_global_toggle_thumbnail_mode",
+                          "action_global_toggle_preview_mode", "action_global_toggle_reading_mode",
+                          "menuThumbnailSize", "actionShowFilenames",
+                          "action_global_toggle_bookmarks_bar", "action_global_toggle_fullscreen",
+                          "menuSort", "action_global_show_error_list", "action_global_refresh"}));
     QCOMPARE(ShownItems(Menu(window, "menuGo")),
              (QStringList{"action_global_go_back", "action_global_go_forward",
                           "action_global_go_up", "action_thumbnail_mode_next_folder",
@@ -3649,8 +3667,8 @@ void TestMainWindow::menus_previewMode_showItsItemsOnly()
                      "menuAnimation", "action_preview_mode_zoom_in", "action_preview_mode_zoom_out",
                      "action_preview_mode_rotate_clockwise",
                      "action_preview_mode_rotate_counterclockwise", "menuReadingDirection",
-                     "action_global_toggle_fullscreen", "menuSort", "action_global_show_error_list",
-                     "action_global_refresh"}));
+                     "action_global_toggle_bookmarks_bar", "action_global_toggle_fullscreen",
+                     "menuSort", "action_global_show_error_list", "action_global_refresh"}));
     // docs/milestones/M12-animation.md, 圖 3: also on a page that is no
     // animation, playing and the steps grey then.
     QCOMPARE(
@@ -5055,7 +5073,8 @@ void TestMainWindow::addBookmark_ctrlD_isTheStar()
     MainWindow window(*settings_, paths_);
     NavigateAndWait(window, Data(QStringLiteral("作品A")));
     ShowWithFocusInList(window);
-    const QAction* action = window.findChild<QAction*>(QStringLiteral("actionAddBookmark"));
+    const QAction* action =
+        window.findChild<QAction*>(QStringLiteral("action_global_add_bookmark"));
     QCOMPARE(action->shortcut(), QKeySequence(QStringLiteral("Ctrl+D")));
     QTest::keyClick(List(window), Qt::Key_D, Qt::ControlModifier);
     QCOMPARE(window.GetBookmarks().GetBar().children.size(), qsizetype(1));
@@ -5068,7 +5087,127 @@ void TestMainWindow::bookmarkStar_noLocation_isDisabled()
     MainWindow window(*settings_, paths_);
     window.show();
     QVERIFY(!BookmarkStar(window)->isEnabled());
-    QVERIFY(!window.findChild<QAction*>(QStringLiteral("actionAddBookmark"))->isEnabled());
+    QVERIFY(!window.findChild<QAction*>(QStringLiteral("action_global_add_bookmark"))->isEnabled());
+}
+
+void TestMainWindow::bookmarksBar_default_isShownBelowTheToolbar()
+{
+    // docs/milestones/M18-bookmarks.md, 圖 2 and 待確認問題 2: below the
+    // toolbar, shown at first; Ctrl+Shift+B, as a browser.
+    MainWindow window(*settings_, paths_);
+    window.show();
+    const QToolBar* bar = BookmarksToolBar(window);
+    QVERIFY(bar != nullptr);
+    QTRY_VERIFY(bar->isVisible());
+    const auto* navigation = window.findChild<QToolBar*>(QStringLiteral("navigationToolBar"));
+    QVERIFY2(bar->geometry().top() > navigation->geometry().top(),
+             qPrintable(QStringLiteral("%1, %2").arg(bar->y()).arg(navigation->y())));
+    QVERIFY(bar->geometry().top() >= navigation->geometry().bottom());
+    const QAction* show =
+        window.findChild<QAction*>(QStringLiteral("action_global_toggle_bookmarks_bar"));
+    QVERIFY(show->isChecked());
+    QCOMPARE(show->shortcut(), QKeySequence(QStringLiteral("Ctrl+Shift+B")));
+}
+
+void TestMainWindow::showBookmarksBar_toggled_hidesItAndRemembers()
+{
+    {
+        MainWindow window(*settings_, paths_);
+        window.show();
+        window.findChild<QAction*>(QStringLiteral("action_global_toggle_bookmarks_bar"))->trigger();
+        QVERIFY(!BookmarksToolBar(window)->isVisible());
+        QVERIFY(!settings_->GetShowBookmarksBar());
+    }
+    // Hidden when the window is made again.
+    MainWindow window(*settings_, paths_);
+    window.show();
+    QVERIFY(!BookmarksToolBar(window)->isVisible());
+    QVERIFY(!window.findChild<QAction*>(QStringLiteral("action_global_toggle_bookmarks_bar"))
+                 ->isChecked());
+}
+
+void TestMainWindow::bookmarksBar_bookmarkOfAFolder_opensIt()
+{
+    // As 檔案 → 開啟資料夾: in the mode set for folders (the thumbnails here).
+    MainWindow window(*settings_, paths_);
+    window.show();
+    window.GetBookmarks().AddBookmark(QStringLiteral("作品A"),
+                                      VfsPath{Data(QStringLiteral("作品A")), QString()},
+                                      std::nullopt, BookmarkStore::kBar);
+    QToolButton* button = FirstBookmarkButton(window);
+    QVERIFY(button != nullptr);
+    QTRY_VERIFY(button->isVisible());
+    QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
+    QTest::mouseClick(button, Qt::LeftButton);
+    QVERIFY(ready.wait());
+    QCOMPARE(window.GetNavigator().GetLocation(),
+             (VfsPath{Data(QStringLiteral("作品A")), QString()}));
+    QVERIFY(IsThumbnailMode(window));
+}
+
+void TestMainWindow::bookmarksBar_bookmarkOfAPage_opensThePageInItsMode()
+{
+    // As a book of the reading history: its page, in the mode it was seen in.
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album,
+                 {QStringLiteral("001.png"), QStringLiteral("002.png"), QStringLiteral("003.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    window.show();
+    window.GetBookmarks().AddBookmark(
+        QStringLiteral("畫冊 2 / 3"), VfsPath{album, QString()},
+        BookmarkStore::Page{QStringLiteral("002.png"), 1, BookmarkStore::Mode::Reading},
+        BookmarkStore::kBar);
+    QToolButton* button = FirstBookmarkButton(window);
+    QTRY_VERIFY(button != nullptr && button->isVisible());
+    QSignalSpy finished(&window, &MainWindow::LoadingFinished);
+    QTest::mouseClick(button, Qt::LeftButton);
+    QVERIFY(finished.wait());
+    QVERIFY(window.IsReadingMode());
+    QCOMPARE(window.GetNavigator().GetLocation(), (VfsPath{album, QString()}));
+    QTRY_COMPARE(Reading(window)->GetCurrentPath().GetName(), QStringLiteral("002.png"));
+}
+
+void TestMainWindow::bookmarksBar_topBarsAutoHidden_hiddenAndShownWithThem()
+{
+    // 待確認問題 3: a part of the top bars. With them hidden in the preview
+    // mode, hidden too; shown with them at the top edge.
+    settings_->SetAutoHideTopBar(true);
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterPreviewIn(window, album, 0);
+    QTRY_VERIFY(!IsTopBarShown(window));
+    QVERIFY(!BookmarksToolBar(window)->isVisible());
+    QTest::mouseMove(Preview(window)->viewport(), QPoint(400, 2));
+    QTRY_VERIFY(IsTopBarShown(window));
+    QVERIFY(BookmarksToolBar(window)->isVisible());
+    // Hidden again with them; the mouse left where the other tests do not
+    // move it to (a move to where it is is no move).
+    QTest::mouseMove(Preview(window)->viewport(), QPoint(400, 300));
+    QTRY_VERIFY(!IsTopBarShown(window));
+    QVERIFY(!BookmarksToolBar(window)->isVisible());
+}
+
+void TestMainWindow::destroy_withBookmarks_theBarGoesBeforeTheBookmarks()
+{
+    // As it is deleted, the bar may be told its style changed and list the
+    // bookmarks again: deleted while they are whole. Deleted after them, the
+    // program crashed as it ended (found in M18).
+    QStringList order;
+    {
+        MainWindow window(*settings_, paths_);
+        window.show();
+        window.GetBookmarks().AddBookmark(QStringLiteral("作品A"),
+                                          VfsPath{Data(QStringLiteral("作品A")), QString()},
+                                          std::nullopt, BookmarkStore::kBar);
+        connect(&window.GetBookmarks(), &QObject::destroyed, this,
+                [&order] { order << QStringLiteral("bookmarks"); });
+        connect(window.findChild<BookmarkBar*>(), &QObject::destroyed, this,
+                [&order] { order << QStringLiteral("bar"); });
+    }
+    QCOMPARE(order, (QStringList{QStringLiteral("bar"), QStringLiteral("bookmarks")}));
 }
 
 void TestMainWindow::openPaths_several_opensFirst()
@@ -6831,8 +6970,8 @@ void TestMainWindow::readingMode_menus_showItsItemsOnly()
                      "action_global_toggle_reading_mode", "menuPageWidth",
                      "menuReadingAnimation",  // M16.5
                      "menuInterpolation", "action_reading_mode_toggle_control_bars",
-                     "action_global_toggle_fullscreen", "menuSort", "action_global_show_error_list",
-                     "action_global_refresh"}));
+                     "action_global_toggle_bookmarks_bar", "action_global_toggle_fullscreen",
+                     "menuSort", "action_global_show_error_list", "action_global_refresh"}));
     QCOMPARE(ShownItems(Menu(window, "menuPageWidth")),  // wider ones first (M14-01)
              (QStringList{"action_reading_mode_zoom_original", "actionPageWidth200",
                           "actionPageWidth150", "action_reading_mode_zoom_fit", "actionPageWidth90",

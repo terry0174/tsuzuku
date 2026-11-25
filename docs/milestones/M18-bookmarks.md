@@ -63,7 +63,7 @@
   - 書籤：圖示與名稱，點一下開啟；名稱太長時截斷（滑鼠停留時提示完整的名稱與路徑）
   - 資料夾：資料夾的圖示與名稱，點一下展開下拉選單，子資料夾是子選單
   - 放不下的項目收在最右邊的 » 中
-  - 沒有書籤時顯示提示：「按路徑欄的 ☆ 或 Ctrl+D，把目前的位置加入書籤」
+  - 沒有書籤時顯示提示：「按路徑欄右端的 ☆，把目前的位置加入書籤」（實作時的決定 3）
 - 右鍵選單（同 Chrome）：
   - 在書籤上：開啟、編輯…（名稱與資料夾）、刪除
   - 在資料夾上：開啟資料夾（下拉選單）、重新命名…、刪除（連同其中的書籤，先確認）
@@ -177,7 +177,7 @@
 3. 書籤的資料夾：點一下展開下拉選單，子資料夾是子選單
 4. 放不下的項目收在 » 的選單中
 
-沒有書籤時，書籤列顯示提示「按路徑欄的 ☆ 或 Ctrl+D，把目前的位置加入書籤」。
+沒有書籤時，書籤列顯示提示「按路徑欄右端的 ☆，把目前的位置加入書籤」。
 
 ### 圖 3：「書籤」選單
 
@@ -224,7 +224,7 @@
 
 - [x] 1. **書籤的資料**：`BookmarkStore`（樹狀結構、新增、編輯、移動、刪除、依位置找書籤）、`bookmarks.json` 的讀寫（要加的測試：新的 `test_BookmarkStore`）
 - [x] 2. **星號與「已加入書籤」**：路徑欄的星號、Ctrl+D、小視窗（要加的測試：`test_MainWindow`、新的小視窗的測試）
-- [ ] 3. **書籤列**：顯示、開啟書籤、資料夾的下拉選單、放不下時的 »、顯示或隱藏（設定、Ctrl+Shift+B）、與上方的控制列一起自動隱藏（要加的測試：新的書籤列的測試、`test_MainWindow`）
+- [x] 3. **書籤列**：顯示、開啟書籤、資料夾的下拉選單、放不下時的 »、顯示或隱藏（設定、Ctrl+Shift+B）、與上方的控制列一起自動隱藏（要加的測試：新的書籤列的測試、`test_MainWindow`）
 - [ ] 4. **「書籤」選單**（要加的測試：`test_MainWindow`）
 - [ ] 5. **整理書籤**：書籤列的右鍵選單與拖曳、書籤管理員（依待確認問題 4）
 - [ ] 6. **縮圖的右鍵選單的「加入書籤」**（依待確認問題 6）
@@ -260,6 +260,15 @@
     - 小視窗：「完成」、Enter 與點其他地方都套用名稱與資料夾；Esc 關閉、不套用（書籤保留加入時的樣子）。名稱留空時保留原本的名稱。在小視窗中換了資料夾，才記為「上次選的資料夾」（只是打開編輯再關閉，不改變下一個書籤的位置）
     - 工具列隱藏時（預覽、閱讀模式的自動隱藏、全螢幕）按 Ctrl+D：小視窗在視窗的右上角
     - 小視窗的底色與邊框同選單（樣式表）：深色主題中沒有邊框時，與縮圖的背景分不開（截圖時發現）
+3. **書籤列**（工作項目 3）：
+    - 書籤列是工具列下方的第二列工具列（Qt 的 `QToolBar`，其中是書籤列元件），所以屬於上方的控制列：自動隱藏、浮出與全螢幕時都跟著工具列。顯示與否只由「顯示書籤列」決定（工具列區域預設的右鍵選單中沒有它）
+    - 「顯示書籤列」（Ctrl+Shift+B）在「檢視」選單的「全螢幕」之前；「書籤」選單（工作項目 4）也會有
+    - 圖示：書籤的資料夾是外框的資料夾圖示（文字色，新畫的 `folder.svg`）；資料夾或壓縮檔的書籤是系統的圖示（同縮圖模式）；頁面的書籤是圖片的圖示。兩種資料夾一看就分得出來。下拉選單與 » 照程式其他選單，不顯示圖示
+    - 資料夾的按鈕有下拉的箭頭（Fusion 樣式），點一下展開選單；空的資料夾的選單是灰色的「（空的）」
+    - 名稱最多約 20 個字寬，更長的以「…」截斷；滑鼠停留時提示完整的名稱與路徑（頁面是書的路徑加上頁的檔名）。名稱中的 & 照樣顯示，不當作快速鍵
+    - 沒有書籤時的提示不寫快速鍵（使用者可以改）：「按路徑欄右端的 ☆，把目前的位置加入書籤」
+    - 開啟：資料夾、壓縮檔同在路徑欄輸入路徑、開啟資料夾（`OpenLocation()`）；頁面同閱讀歷史（`OpenHistoryEntry()`）
+    - 系統的圖示要在給它的 `QFileIconProvider` 還在時使用：書籤列保留一個提供者（同縮圖模式），刪除時按鈕先刪除。主視窗關閉時先刪除書籤列，再刪除書籤：書籤列被刪除時可能收到樣式改變而重新列出書籤，順序反過來時程式結束時當掉（截圖的小程式發現；`destroy_withBookmarks_theBarGoesBeforeTheBookmarks`）
 
 ## 驗收說明
 
@@ -278,8 +287,10 @@
 
 - 負責人：待確認問題 1–6 照建議，畫面定案。project_plan 更新為 v2.84（功能需求 7 的書籤、實作 6.2、設定、快速鍵、5.2），roadmap 的 M18 改為實作中
 - 工作項目 1（`9b32582`）：`BookmarkStore` 與 `test_BookmarkStore`（22 個測試）；全部 88 個測試通過
-- 工作項目 2：星號、Ctrl+D、「已加入書籤」的小視窗；圖示可以用主題的強調色（`accentColor`）。截圖確認深色與淺色的星號與小視窗。全部 89 個測試通過
-- 改了的既有測試（交付時列出）：`test_KeyboardShortcutManager` 的 `defaults_noSettings_followProjectPlan`（全域快速鍵 25 個變為 26 個，加上 Ctrl+D 的檢查）、`saveToSettings_loadedAgain_givesTheSameShortcuts`（原本以 Ctrl+D 當作沒有使用的鍵，改為 Ctrl+J）；`test_SettingsDialog` 的 `shortcuts_global_inTheOrderOfTheMenus`（加上「將這個位置加入書籤」）
+- 工作項目 2（`efea93f`）：星號、Ctrl+D、「已加入書籤」的小視窗；圖示可以用主題的強調色（`accentColor`）。截圖確認深色與淺色的星號與小視窗。全部 89 個測試通過
+- 工作項目 3：書籤列（`BookmarkBar`）、設定 `ui.show_bookmarks_bar`、Ctrl+Shift+B、開啟書籤。截圖確認深色與淺色、放不下時的 »、資料夾的選單、沒有書籤時的提示。截圖的小程式結束時當掉，查出兩個原因並修正（實作時的決定 3 的最後一點）。全部測試時 `readingMode_controlBars_floatOverThePagesWithoutMovingThem` 失敗，單獨執行通過：以二分法找出是新的 `bookmarksBar_topBarsAutoHidden_hiddenAndShownWithThem` 把游標留在上緣，之後的測試移到同一個位置，Qt 不當作移動。新的測試結束前把游標移回中間（同既有的浮出測試）
+- 改了的既有測試（工作項目 3）：`test_MainWindow` 的 `menus_thumbnailMode_showItsItemsOnly`、`menus_previewMode_showItsItemsOnly`、`readingMode_menus_showItsItemsOnly`（「檢視」選單多了「顯示書籤列」）
+- 改了的既有測試（交付時列出）：`test_KeyboardShortcutManager` 的 `defaults_noSettings_followProjectPlan`（全域快速鍵 25 個變為 26 個，加上 Ctrl+D 的檢查）、`saveToSettings_loadedAgain_givesTheSameShortcuts`（原本以 Ctrl+D 當作沒有使用的鍵，改為 Ctrl+J）；`test_SettingsDialog` 的 `shortcuts_global_inTheOrderOfTheMenus`（加上「將這個位置加入書籤」；工作項目 3 再加上「顯示書籤列」）；`test_KeyboardShortcutManager` 的 `defaults_noSettings_followProjectPlan` 在工作項目 3 再變為 27 個（Ctrl+Shift+B）
 
 ## 驗收紀錄
 

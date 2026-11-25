@@ -183,6 +183,8 @@ qt_add_library(tsuzuku_ui STATIC
     ui/AnimationText.h
     ui/Appearance.cpp
     ui/Appearance.h
+    ui/BookmarkBar.cpp
+    ui/BookmarkBar.h
     ui/BookmarkBubble.cpp
     ui/BookmarkBubble.h
     ui/DebugOverlay.cpp
@@ -254,6 +256,7 @@ qt_add_resources(tsuzuku_ui "icons"
         "${PROJECT_SOURCE_DIR}/resources/icons/autoplay.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/back.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/close.svg"
+        "${PROJECT_SOURCE_DIR}/resources/icons/folder.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/forward.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/full-screen.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/image.svg"

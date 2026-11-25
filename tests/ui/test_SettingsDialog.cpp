@@ -1139,6 +1139,7 @@ void TestSettingsDialog::shortcuts_global_inTheOrderOfTheMenus()
                           QStringLiteral("Thumbnail Mode"),
                           QStringLiteral("Preview Mode"),
                           QStringLiteral("Reading Mode"),
+                          QStringLiteral("Show Bookmarks Bar"),
                           QStringLiteral("Toggle Full Screen"),
                           QStringLiteral("Error List"),
                           QStringLiteral("Refresh"),

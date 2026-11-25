@@ -34,6 +34,7 @@ class QToolButton;
 namespace tsuzuku {
 
 class AppPaths;
+class BookmarkBar;
 class ElidedLabel;
 class ErrorListDialog;
 class FileActions;
@@ -314,6 +315,10 @@ private:
     // The bubble of bookmark id (just added or not): below the star, or
     // at the top right of the view when the toolbar is hidden.
     void ShowBookmarkBubble(BookmarkStore::Id id, bool added);
+    // Bookmark id chosen (the bar, its menus): a folder or an archive as
+    // when opened (OpenLocation()), a page in its mode once its folder is
+    // listed (as the reading history's).
+    void OpenBookmark(BookmarkStore::Id id);
     // Enter in the location field: the path typed opened as one given by the
     // user (Vfs::ParseTyped(), OpenLocation()), the keys back to the view;
     // nothing typed, only the keys back.
@@ -518,7 +523,9 @@ private:
     FrozenView* frozen_view_ = nullptr;
     QToolBar* toolbar_ = nullptr;
     QLineEdit* location_ = nullptr;
-    QAction* bookmark_star_ = nullptr;  // at the end of location_ (M18)
+    QAction* bookmark_star_ = nullptr;       // at the end of location_ (M18)
+    QToolBar* bookmarks_toolbar_ = nullptr;  // the row of the bookmarks bar
+    BookmarkBar* bookmark_bar_ = nullptr;
     QIcon star_icon_;
     QIcon filled_star_icon_;
     // Clicked into, it has the keys (M14-10): where the press was, until the
@@ -594,6 +601,7 @@ private:
     QAction* go_up_ = nullptr;
     QAction* refresh_ = nullptr;
     QAction* add_bookmark_ = nullptr;
+    QAction* show_bookmarks_bar_ = nullptr;
     QActionGroup* modes_ = nullptr;
     QAction* preview_mode_ = nullptr;
     QAction* reading_mode_ = nullptr;

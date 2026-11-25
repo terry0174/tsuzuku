@@ -100,6 +100,11 @@ public:
     int GetThumbnailSize() const;
     void SetThumbnailSize(int size);
 
+    // ui.show_bookmarks_bar: the bookmarks bar below the toolbar
+    // (docs/milestones/M18-bookmarks.md), default true
+    bool GetShowBookmarksBar() const;
+    void SetShowBookmarksBar(bool show);
+
     // viewer.thumbnail_mode.show_filenames: the names under the thumbnails,
     // default true
     bool GetShowFilenames() const;

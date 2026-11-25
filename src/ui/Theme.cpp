@@ -199,6 +199,10 @@ QMenu {
     border: 1px solid {menu_border};
     padding: 4px 0px;
 }
+/* How to add a bookmark, on the empty bookmarks bar (M18). */
+QLabel#bookmarkHint {
+    color: {text_secondary};
+}
 /* The bubble of a bookmark (M18): a popup over the view, as a menu. */
 QFrame#bookmarkBubble {
     background: {menu_background};

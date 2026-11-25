@@ -30,6 +30,7 @@ const QString kShowDebugOverlay = QStringLiteral("diagnostics.show_debug_overlay
 const QString kWriteCrashDump = QStringLiteral("diagnostics.write_crash_dump");
 const QString kFontSize = QStringLiteral("ui.font_size");
 const QString kTheme = QStringLiteral("ui.theme");
+const QString kShowBookmarksBar = QStringLiteral("ui.show_bookmarks_bar");
 const QString kSortKey = QStringLiteral("viewer.sort.key");
 const QString kSortDescending = QStringLiteral("viewer.sort.descending");
 const QString kLastLocationHost = QStringLiteral("viewer.last_location.host");
@@ -364,6 +365,7 @@ const QList<KnownKey>& KnownKeys()
         {kWriteCrashDump, true, IsBool},
         {kFontSize, 0, IsFontSize},
         {kTheme, QStringLiteral("dark"), IsTheme},
+        {kShowBookmarksBar, true, IsBool},
         {kSortKey, QStringLiteral("name"), IsSortKey},
         {kSortDescending, false, IsBool},
         {kLastLocationHost, QString(), IsString},
@@ -752,6 +754,16 @@ void Settings::SetThumbnailSize(int size)
 {
     SetValueAt(root_, kThumbnailSize,
                std::clamp(size, kSmallestThumbnailSize, kLargestThumbnailSize));
+}
+
+bool Settings::GetShowBookmarksBar() const
+{
+    return ValidValue(root_, kShowBookmarksBar).toBool();
+}
+
+void Settings::SetShowBookmarksBar(bool show)
+{
+    SetValueAt(root_, kShowBookmarksBar, show);
 }
 
 bool Settings::GetShowFilenames() const

@@ -56,6 +56,7 @@
 #include "ui/AboutDialog.h"
 #include "ui/AnimationText.h"
 #include "ui/Appearance.h"
+#include "ui/BookmarkBar.h"
 #include "ui/BookmarkBubble.h"
 #include "ui/ElidedLabel.h"
 #include "ui/ErrorListDialog.h"
@@ -314,6 +315,20 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     CreateActions();
     CreateMenus();
     CreateToolBar();
+    // The bookmarks bar on a row of its own below the toolbar
+    // (docs/milestones/M18-bookmarks.md, 圖 2).
+    addToolBarBreak(Qt::TopToolBarArea);
+    bookmarks_toolbar_ = addToolBar(tr("Bookmarks"));
+    bookmarks_toolbar_->setObjectName(QStringLiteral("bookmarksToolBar"));
+    bookmarks_toolbar_->setMovable(false);
+    // Shown or not by its own setting (show_bookmarks_bar_), not by the
+    // menu of the tool bars.
+    bookmarks_toolbar_->toggleViewAction()->setVisible(false);
+    bookmark_bar_ = new BookmarkBar(bookmarks_, bookmarks_toolbar_);
+    bookmark_bar_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    bookmarks_toolbar_->addWidget(bookmark_bar_);
+    connect(bookmark_bar_, &BookmarkBar::OpenRequested, this, &MainWindow::OpenBookmark);
+    bookmarks_toolbar_->setVisible(show_bookmarks_bar_->isChecked());
     UpdateBookmarkStar();  // nothing opened yet
     CreateStatusBar();
     CreatePreviewBars();
@@ -504,6 +519,9 @@ MainWindow::~MainWindow()
     delete slider_thumbnails_;
     delete image_info_;  // its loading uses the scheduler, a member that goes first
     delete error_list_;  // it follows the error center, a member
+    // The bookmarks bar follows the bookmarks, a member: as it is deleted, it
+    // may be told its style changed and list them again (M18).
+    delete bookmarks_toolbar_;
 }
 
 void MainWindow::UpdatePageWait()
@@ -965,7 +983,16 @@ void MainWindow::CreateActions()
         }
     });
     add_bookmark_ = make(KeyAction::AddBookmark, tr("&Bookmark This Location…"));
-    add_bookmark_->setObjectName(QStringLiteral("actionAddBookmark"));
+    // The bookmarks bar (docs/milestones/M18-bookmarks.md, 圖 2), as in a
+    // browser; with the top bars when they are hidden.
+    show_bookmarks_bar_ = make(KeyAction::ToggleBookmarksBar, tr("Show &Bookmarks Bar"));
+    show_bookmarks_bar_->setCheckable(true);
+    show_bookmarks_bar_->setChecked(settings_.GetShowBookmarksBar());
+    connect(show_bookmarks_bar_, &QAction::toggled, this, [this](bool show) {
+        settings_.SetShowBookmarksBar(show);
+        ScheduleSave();
+        UpdateControlBars();
+    });
     connect(add_bookmark_, &QAction::triggered, this, &MainWindow::BookmarkCurrentLocation);
     refresh_ = make(KeyAction::Refresh, tr("&Refresh"));
     refresh_->setIcon(ThemedIcon(QStringLiteral("refresh")));
@@ -1228,6 +1255,7 @@ void MainWindow::CreateMenus()
     view_menu->addAction(reading_->GetAction(KeyAction::ToggleControlBars));
     reading_only_ << reading_->GetAction(KeyAction::ToggleControlBars);
     view_menu->addSeparator();
+    view_menu->addAction(show_bookmarks_bar_);
     view_menu->addAction(full_screen_);
     view_menu->addSeparator();
     QMenu* sort_menu = view_menu->addMenu(tr("&Sort By"));
@@ -2059,7 +2087,10 @@ bool MainWindow::IsAtPlaceOf(const ControlBar& bar, QPoint pos) const
     // the menu bar is at the top of the screen.
     if (&bar == &top_bar_) {
         const int menu_bar = menuBar()->isNativeMenuBar() ? 0 : menuBar()->sizeHint().height();
-        return pos.y() < menu_bar + toolbar_->sizeHint().height();
+        const int bookmarks = bookmarks_toolbar_ != nullptr && show_bookmarks_bar_->isChecked()
+                                  ? bookmarks_toolbar_->sizeHint().height()
+                                  : 0;
+        return pos.y() < menu_bar + toolbar_->sizeHint().height() + bookmarks;
     }
     const int bottom = page_slider_bar_->sizeHint().height() + statusBar()->sizeHint().height();
     return pos.y() >= height() - bottom;
@@ -2084,6 +2115,9 @@ void MainWindow::UpdateControlBars()
         menuBar()->setVisible(top);
     }
     toolbar_->setVisible(top);
+    if (bookmarks_toolbar_ != nullptr) {  // made after the toolbar
+        bookmarks_toolbar_->setVisible(top && show_bookmarks_bar_->isChecked());
+    }
     page_slider_bar_->setVisible(IsViewerMode() && bottom);
     statusBar()->setVisible(bottom);
     if (!floating) {
@@ -2865,6 +2899,26 @@ void MainWindow::ShowBookmarkBubble(BookmarkStore::Id id, bool added)
             ? location_->mapToGlobal(QPoint(location_->width() - 1, location_->height()))
             : mapToGlobal(QPoint(width() - 1, 0));
     bubble->ShowAt(corner);
+}
+
+void MainWindow::OpenBookmark(BookmarkStore::Id id)
+{
+    const BookmarkStore::Item* item = bookmarks_.Find(id);
+    if (item == nullptr || item->folder) {
+        return;
+    }
+    if (!item->page) {
+        OpenLocation(item->location);  // as 檔案 → 開啟資料夾
+        return;
+    }
+    // As a book of the reading history: its page, by its name (or its
+    // index when renamed), in the mode it was seen in.
+    ReadingHistory::Entry entry;
+    entry.location = item->location;
+    entry.page_name = item->page->name;
+    entry.page_index = item->page->index;
+    entry.mode = item->page->mode;
+    OpenHistoryEntry(entry);
 }
 
 void MainWindow::OnLocationEntered()

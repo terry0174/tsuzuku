@@ -272,6 +272,10 @@ tsuzuku_add_test(test_AboutDialog
     SOURCES ui/test_AboutDialog.cpp
     LIBRARIES tsuzuku_ui
 )
+tsuzuku_add_test(test_BookmarkBar
+    SOURCES ui/test_BookmarkBar.cpp
+    LIBRARIES tsuzuku_ui
+)
 tsuzuku_add_test(test_BookmarkBubble
     SOURCES ui/test_BookmarkBubble.cpp
     LIBRARIES tsuzuku_ui

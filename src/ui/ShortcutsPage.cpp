@@ -60,6 +60,7 @@ const QList<std::pair<KeyContext, QList<KeyAction>>>& ListedActions()
           KeyAction::ToggleThumbnailMode,  // 1, 2, 3 (M14-09)
           KeyAction::TogglePreviewMode,
           KeyAction::ToggleReadingMode,
+          KeyAction::ToggleBookmarksBar,  // View, before full screen (M18)
           KeyAction::ToggleFullscreen,
           KeyAction::ShowErrorList,
           KeyAction::Refresh,
@@ -344,6 +345,8 @@ QString ShortcutsPage::ActionText(KeyContext context, KeyAction action)
             return tr("New Folder");
         case KeyAction::AddBookmark:
             return tr("Bookmark This Location");
+        case KeyAction::ToggleBookmarksBar:
+            return tr("Show Bookmarks Bar");
         case KeyAction::NextImage:
             return tr("Next Page");
         case KeyAction::PreviousImage:
