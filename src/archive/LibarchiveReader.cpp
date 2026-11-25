@@ -46,6 +46,16 @@ QString ErrorString(archive* a)
     return message != nullptr ? QString::fromUtf8(message) : QString();
 }
 
+// archive_read_next_header() with errno cleared: libarchive ends the process
+// (exit(1)) when it cannot convert a name while errno is ENOMEM, as an
+// allocation that failed before on the thread may have left it. RAR 5's names
+// beyond Latin-1 cannot be converted in Windows' C locale (M17's review).
+int NextHeader(archive* a, archive_entry** entry)
+{
+    errno = 0;
+    return archive_read_next_header(a, entry);
+}
+
 // Formats whose names are Unicode: 7z and RAR 5 (RAR 4 stores Unicode names
 // beside others; TAR stores bytes).
 bool HasUnicodeNames(int format)
@@ -423,7 +433,7 @@ bool LibarchiveReader::ReadIndex(const ArchiveOptions& options, VfsError* error)
     archive_entry* entry = nullptr;
     int position = -1;
     while (true) {
-        const int result = archive_read_next_header(pass.handle, &entry);
+        const int result = NextHeader(pass.handle, &entry);
         if (result == ARCHIVE_EOF) {
             break;
         }
@@ -450,14 +460,21 @@ bool LibarchiveReader::ReadIndex(const ArchiveOptions& options, VfsError* error)
         }
         ArchiveEntry item;
         const wchar_t* wide = archive_entry_pathname_w(entry);
-        const char* bytes = archive_entry_pathname(entry);
         const QString unicode = wide != nullptr ? QString::fromWCharArray(wide) : QString();
-        // Bytes as stored, unless the format or the name itself is Unicode
-        // (beyond the 256 characters the bytes would read as).
-        const bool stored_bytes = bytes != nullptr &&
-                                  !HasUnicodeNames(archive_format(pass.handle)) &&
-                                  std::none_of(unicode.cbegin(), unicode.cend(),
-                                               [](QChar c) { return c.unicode() > 0xFF; });
+        const bool unicode_format = HasUnicodeNames(archive_format(pass.handle));
+        // Bytes only where the format stores bytes: converting a Unicode name
+        // to them can fail, which with errno at ENOMEM ends the process
+        // (NextHeader()).
+        const char* bytes = nullptr;
+        if (!unicode_format) {
+            errno = 0;
+            bytes = archive_entry_pathname(entry);
+        }
+        // Bytes as stored, unless the name itself is Unicode (beyond the 256
+        // characters the bytes would read as).
+        const bool stored_bytes =
+            bytes != nullptr && std::none_of(unicode.cbegin(), unicode.cend(),
+                                             [](QChar c) { return c.unicode() > 0xFF; });
         if (stored_bytes) {
             item.raw_name = QByteArray(bytes);
             if ((archive_format(pass.handle) & ARCHIVE_FORMAT_BASE_MASK) == ARCHIVE_FORMAT_RAR) {
@@ -569,7 +586,7 @@ bool LibarchiveReader::MoveTo(int position, int reading, VfsError* error)
     ArchiveDataCache& cache = ArchiveDataCache::Instance();
     archive_entry* entry = nullptr;
     while (pass.cursor < position) {
-        const int result = archive_read_next_header(pass.handle, &entry);
+        const int result = NextHeader(pass.handle, &entry);
         if (result == ARCHIVE_EOF || result < ARCHIVE_WARN) {
             error->kind = result == ARCHIVE_EOF ? VfsError::Kind::Corrupt
                                                 : FailureOf(pass.handle, VfsError::Kind::Corrupt);
@@ -654,7 +671,7 @@ std::optional<qint64> LibarchiveReader::DataOffsetOf(int position)
         archive_entry* entry = nullptr;
         int cursor = -1;
         while (cursor < position) {
-            const int result = archive_read_next_header(a, &entry);
+            const int result = NextHeader(a, &entry);
             if (result != ARCHIVE_OK && result != ARCHIVE_WARN) {
                 break;
             }

@@ -4,6 +4,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 
+#include <cerrno>
 #include <memory>
 
 #include "LibarchiveWriter.h"
@@ -34,6 +35,7 @@ private slots:
     void open_rar4ShiftJisNames_secondBytes5cKept();
     void open_rar5_listsAndReadsEveryEntry();
     void open_rar5UnicodeNames_asStored();
+    void open_errnoLeftAtOutOfMemory_listsTheArchive();
     void open_rar5Solid_listingKeepsTheContents();
     void read_encryptedContent_listedButEncrypted_data();
     void read_encryptedContent_listedButEncrypted();
@@ -244,6 +246,26 @@ void TestLibarchiveReader::open_rar5UnicodeNames_asStored()
     QVERIFY(reader);
     QVERIFY2(Names(*reader).contains(QStringLiteral("\U0001F44B\U0001F30E.txt")),
              qPrintable(Names(*reader).join(u'\n')));
+}
+
+void TestLibarchiveReader::open_errnoLeftAtOutOfMemory_listsTheArchive()
+{
+    // An allocation that failed before on the thread leaves errno at
+    // ENOMEM. libarchive ends the process (exit(1)) when a name it converts
+    // cannot be converted while errno is ENOMEM: in Windows' C locale, RAR 5's
+    // and 7z's names beyond Latin-1 (M17's review).
+    errno = ENOMEM;
+    const auto rar5 = OpenFile(Data(QStringLiteral("libarchive/test_read_format_rar5_unicode.rar")),
+                               ArchiveFormat::Rar);
+    QVERIFY(rar5);
+    QVERIFY(Names(*rar5).contains(QStringLiteral("\U0001F44B\U0001F30E.txt")));
+    errno = ENOMEM;
+    const auto seven_zip = OpenBytes(
+        WriteLibarchive(LibarchiveFormat::SevenZip,
+                        {LibarchiveEntry{.name = QStringLiteral("表紙.jpg"), .data = "p"}}),
+        ArchiveFormat::SevenZip);
+    QVERIFY(seven_zip);
+    QCOMPARE(Names(*seven_zip), QStringList{QStringLiteral("表紙.jpg")});
 }
 
 void TestLibarchiveReader::open_rar5Solid_listingKeepsTheContents()
