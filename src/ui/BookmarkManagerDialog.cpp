@@ -60,7 +60,10 @@ BookmarkManagerDialog::BookmarkManagerDialog(BookmarkStore& store, IBookmarkProm
     tree_->setSelectionMode(QAbstractItemView::SingleSelection);
     tree_->setSelectionBehavior(QAbstractItemView::SelectRows);
     tree_->setEditTriggers(QAbstractItemView::EditKeyPressed);
-    tree_->setDragDropMode(QAbstractItemView::InternalMove);
+    // Not InternalMove, which takes its own rows only: the bookmarks bar's
+    // buttons are dropped here too. Moved only (the model's actions), and the
+    // view removes nothing after (no removeRows()).
+    tree_->setDragDropMode(QAbstractItemView::DragDrop);
     tree_->setDefaultDropAction(Qt::MoveAction);
     tree_->setDropIndicatorShown(true);
     tree_->setContextMenuPolicy(Qt::CustomContextMenu);

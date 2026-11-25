@@ -39,7 +39,9 @@ public:
     // Where a bookmark leads, as the location field shows it: the folder or
     // archive, or the page in it; empty for a folder.
     static QString WhereOf(const BookmarkStore::Item& item);
-    // Dragged items as kMimeType, and back; none for other data.
+    // Dragged items as kMimeType, and back (the bookmark manager, the
+    // bookmarks bar); none for other data, or another program's (the ids
+    // are this one's while it runs).
     static QMimeData* MimeOf(const QList<BookmarkStore::Id>& ids);
     static QList<BookmarkStore::Id> IdsOf(const QMimeData* data);
 
@@ -58,6 +60,10 @@ public:
     Qt::DropActions supportedDropActions() const override;
     QStringList mimeTypes() const override;
     QMimeData* mimeData(const QModelIndexList& indexes) const override;
+    // This program's items, moved into a folder (as a view asks while
+    // dragging).
+    bool canDropMimeData(const QMimeData* data, Qt::DropAction action, int row, int column,
+                         const QModelIndex& parent) const override;
     // Moves the items dropped into the folder at parent (the bar outside the
     // rows) before row (the end when -1). The store moves them: a view that
     // dragged them removes nothing, as removeRows() is not there.

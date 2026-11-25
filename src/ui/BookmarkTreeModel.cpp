@@ -1,5 +1,6 @@
 #include "ui/BookmarkTreeModel.h"
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QMimeData>
 #include <QScopedValueRollback>
@@ -48,12 +49,15 @@ QString BookmarkTreeModel::WhereOf(const BookmarkStore::Item& item)
 
 QMimeData* BookmarkTreeModel::MimeOf(const QList<BookmarkStore::Id>& ids)
 {
+    // "<process>:<id>,<id>": the ids are this program's while it runs; with
+    // its process, another Tsuzuku running takes none of them as its own.
     QByteArrayList texts;
     for (const BookmarkStore::Id id : ids) {
         texts.append(QByteArray::number(id));
     }
     auto* data = new QMimeData;
-    data->setData(QString::fromLatin1(kMimeType), texts.join(','));
+    data->setData(QString::fromLatin1(kMimeType),
+                  QByteArray::number(QCoreApplication::applicationPid()) + ':' + texts.join(','));
     return data;
 }
 
@@ -63,9 +67,15 @@ QList<BookmarkStore::Id> BookmarkTreeModel::IdsOf(const QMimeData* data)
     if (data == nullptr || !data->hasFormat(QString::fromLatin1(kMimeType))) {
         return ids;
     }
-    for (const QByteArray& text : data->data(QString::fromLatin1(kMimeType)).split(',')) {
-        bool ok = false;
-        const BookmarkStore::Id id = text.toULongLong(&ok);
+    const QByteArray text = data->data(QString::fromLatin1(kMimeType));
+    const qsizetype colon = text.indexOf(':');
+    bool ok = false;
+    const qint64 process = colon < 0 ? 0 : text.left(colon).toLongLong(&ok);
+    if (!ok || process != QCoreApplication::applicationPid()) {
+        return ids;  // another program's
+    }
+    for (const QByteArray& part : text.mid(colon + 1).split(',')) {
+        const BookmarkStore::Id id = part.toULongLong(&ok);
         if (ok) {
             ids.append(id);
         }
@@ -208,6 +218,14 @@ QMimeData* BookmarkTreeModel::mimeData(const QModelIndexList& indexes) const
         }
     }
     return ids.isEmpty() ? nullptr : MimeOf(ids);
+}
+
+bool BookmarkTreeModel::canDropMimeData(const QMimeData* data, Qt::DropAction action, int /*row*/,
+                                        int /*column*/, const QModelIndex& parent) const
+{
+    const Node* target = NodeOf(IdOf(parent));
+    return action == Qt::MoveAction && target != nullptr && target->folder &&
+           !IdsOf(data).isEmpty();
 }
 
 bool BookmarkTreeModel::dropMimeData(const QMimeData* data, Qt::DropAction action, int row,

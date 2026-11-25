@@ -1,6 +1,8 @@
 #include <QAction>
 #include <QApplication>
 #include <QContextMenuEvent>
+#include <QCoreApplication>
+#include <QDropEvent>
 #include <QLineEdit>
 #include <QMenu>
 #include <QMimeData>
@@ -54,6 +56,8 @@ private slots:
     void enter_bookmarkOrFolder_opensItOrOpensTheFolder();
     void storeChanged_foldersStayOpenAndTheChoiceStays();
     void storeChanged_chosenRemoved_theBarChosen();
+    void drop_fromTheBookmarksBar_movesIntoTheFolder();
+    void drop_anotherProgram_isRefused();
     void contextMenu_onBookmark_openAndTheActions();
     void contextMenu_outsideTheRows_theBarChosen();
 
@@ -67,6 +71,9 @@ private:
     QPushButton* Button(const QString& text) const;
     // The names of the items in folder of the store, in order.
     QStringList StoreNames(Id folder) const;
+    // data dragged from elsewhere onto the tree's viewport at pos: entered,
+    // moved, and dropped; whether the drop was taken.
+    bool DropOnTree(const QMimeData* data, const QPoint& pos);
     // The editor of a name being edited; null when there is none.
     QLineEdit* Editor() const;
     // The context menu at pos of the tree's viewport, opened (closed by the
@@ -175,7 +182,9 @@ void TestBookmarkManagerDialog::construct_bookmarks_theBarOpenAndChosen()
     QCOMPARE(Tree()->currentIndex(), IndexOf(kBar));
     QVERIFY(Tree()->isExpanded(IndexOf(kBar)));
     QVERIFY(!Tree()->isExpanded(IndexOf(b_)));
-    QCOMPARE(Tree()->dragDropMode(), QAbstractItemView::InternalMove);
+    // Not only its own rows: the bookmarks bar's buttons too.
+    QCOMPARE(Tree()->dragDropMode(), QAbstractItemView::DragDrop);
+    QCOMPARE(Tree()->defaultDropAction(), Qt::MoveAction);
     QVERIFY(Button(QStringLiteral("&New Folder…"))->isEnabled());
     // Not the first button above: Close.
     QVERIFY(Button(QStringLiteral("Close"))->isDefault());
@@ -435,6 +444,49 @@ void TestBookmarkManagerDialog::contextMenu_outsideTheRows_theBarChosen()
     QVERIFY(!actions.at(2)->isEnabled());
     menu->close();
     QTRY_VERIFY(QApplication::activePopupWidget() == nullptr);
+}
+
+bool TestBookmarkManagerDialog::DropOnTree(const QMimeData* data, const QPoint& pos)
+{
+    QWidget* viewport = Tree()->viewport();
+    QDragEnterEvent enter(QPointF(pos), Qt::MoveAction, data, Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(viewport, &enter);
+    if (!enter.isAccepted()) {
+        return false;
+    }
+    QDragMoveEvent move(QPointF(pos), Qt::MoveAction, data, Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(viewport, &move);
+    if (!move.isAccepted()) {
+        QDragLeaveEvent leave;
+        QApplication::sendEvent(viewport, &leave);
+        return false;
+    }
+    QDropEvent drop(QPointF(pos), Qt::MoveAction, data, Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(viewport, &drop);
+    return drop.isAccepted();
+}
+
+void TestBookmarkManagerDialog::drop_fromTheBookmarksBar_movesIntoTheFolder()
+{
+    // A drag from another widget (as the bookmarks bar's): onto the middle
+    // of a folder's row, into it.
+    dialog_->SetCurrent(e_);  // D shown
+    const std::unique_ptr<QMimeData> data(BookmarkTreeModel::MimeOf({a_}));
+    QVERIFY(DropOnTree(data.get(), Tree()->visualRect(IndexOf(d_)).center()));
+    QCOMPARE(StoreNames(d_), (QStringList{QStringLiteral("E"), QStringLiteral("A")}));
+    QCOMPARE(StoreNames(kBar), (QStringList{QStringLiteral("B"), QStringLiteral("F")}));
+}
+
+void TestBookmarkManagerDialog::drop_anotherProgram_isRefused()
+{
+    // Another Tsuzuku's: its ids are not these.
+    dialog_->SetCurrent(e_);
+    QMimeData other;
+    other.setData(
+        QString::fromLatin1(BookmarkTreeModel::kMimeType),
+        QByteArray::number(QCoreApplication::applicationPid() + 1) + ':' + QByteArray::number(a_));
+    QVERIFY(!DropOnTree(&other, Tree()->visualRect(IndexOf(d_)).center()));
+    QCOMPARE(StoreNames(d_), QStringList{QStringLiteral("E")});
 }
 
 }  // namespace tsuzuku

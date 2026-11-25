@@ -1,4 +1,5 @@
 #include <QAbstractItemModelTester>
+#include <QCoreApplication>
 #include <QDir>
 #include <QIcon>
 #include <QMimeData>
@@ -47,6 +48,7 @@ private slots:
     void dropMimeData_betweenRows_movesItThere();
     void dropMimeData_aFolderIntoItself_refused();
     void dropMimeData_otherDataOrCopy_refused();
+    void mimeData_anotherProgram_carriesNoIds();
 
 private:
     // The names of the rows in folder, in order.
@@ -324,6 +326,24 @@ void TestBookmarkTreeModel::dropMimeData_otherDataOrCopy_refused()
     QCOMPARE(StoreNames(kBar),
              (QStringList{QStringLiteral("A"), QStringLiteral("B"), QStringLiteral("F")}));
     QCOMPARE(model_->supportedDropActions(), Qt::MoveAction);
+}
+
+void TestBookmarkTreeModel::mimeData_anotherProgram_carriesNoIds()
+{
+    // Another Tsuzuku's items: its ids are not this one's.
+    QMimeData other;
+    other.setData(
+        QString::fromLatin1(BookmarkTreeModel::kMimeType),
+        QByteArray::number(QCoreApplication::applicationPid() + 1) + ':' + QByteArray::number(a_));
+    QVERIFY(BookmarkTreeModel::IdsOf(&other).isEmpty());
+    QVERIFY(!model_->canDropMimeData(&other, Qt::MoveAction, -1, -1, model_->IndexOf(d_)));
+    QVERIFY(!model_->dropMimeData(&other, Qt::MoveAction, -1, -1, model_->IndexOf(d_)));
+    QCOMPARE(StoreNames(d_), QStringList{QStringLiteral("E")});
+    // This program's: into a folder only.
+    const std::unique_ptr<QMimeData> own(BookmarkTreeModel::MimeOf({a_}));
+    QVERIFY(model_->canDropMimeData(own.get(), Qt::MoveAction, -1, -1, model_->IndexOf(d_)));
+    QVERIFY(!model_->canDropMimeData(own.get(), Qt::MoveAction, -1, -1, model_->IndexOf(a_)));
+    QVERIFY(!model_->canDropMimeData(own.get(), Qt::CopyAction, -1, -1, model_->IndexOf(d_)));
 }
 
 }  // namespace tsuzuku

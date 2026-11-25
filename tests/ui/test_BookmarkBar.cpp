@@ -1,6 +1,7 @@
 #include <QAction>
 #include <QApplication>
 #include <QContextMenuEvent>
+#include <QCoreApplication>
 #include <QDir>
 #include <QDrag>
 #include <QDropEvent>
@@ -78,6 +79,7 @@ private slots:
     void dragMove_showsWhereItGoes();
     void folder_menuOpenedAgain_keepsOneSubmenuEach();
     void contextMenu_menuKeyInAFolderMenu_isTheChosenItems();
+    void dragEnter_anotherProgram_isRefused();
 
 private:
     // The visible buttons' texts, left to right.
@@ -894,6 +896,22 @@ void TestBookmarkBar::contextMenu_menuKeyInAFolderMenu_isTheChosenItems()
     open_action->trigger();
     QCOMPARE(open.count(), 1);
     QCOMPARE(open[0][0].value<Id>(), c);
+}
+
+void TestBookmarkBar::dragEnter_anotherProgram_isRefused()
+{
+    // Another Tsuzuku's bookmark: its id is not one of these.
+    const Id a = store_->AddBookmark(QStringLiteral("A"), Book(QStringLiteral("A")), std::nullopt,
+                                     BookmarkStore::kBar);
+    ShowBar(800);
+    QMimeData other;
+    other.setData(
+        QString::fromLatin1(BookmarkTreeModel::kMimeType),
+        QByteArray::number(QCoreApplication::applicationPid() + 1) + ':' + QByteArray::number(a));
+    QDragEnterEvent enter(QPointF(MiddleOf(0)), Qt::MoveAction, &other, Qt::LeftButton,
+                          Qt::NoModifier);
+    QApplication::sendEvent(bar_.get(), &enter);
+    QVERIFY(!enter.isAccepted());
 }
 
 }  // namespace tsuzuku
