@@ -1591,6 +1591,7 @@ QWidget* SettingsDialog::CreateAdvancedPage()
     encoding->addItem(tr("Japanese (Shift-JIS)"), int(FilenameDecoder::Encoding::ShiftJis));
     encoding->addItem(tr("Traditional Chinese (Big5)"), int(FilenameDecoder::Encoding::Big5));
     encoding->addItem(tr("Simplified Chinese (GBK)"), int(FilenameDecoder::Encoding::Gbk));
+    encoding->addItem(tr("Korean (EUC-KR)"), int(FilenameDecoder::Encoding::EucKr));
     encoding->setCurrentIndex(
         std::max(encoding->findData(int(settings_.GetFallbackFilenameEncoding())), 0));
     connect(encoding, &QComboBox::currentIndexChanged, this, [this, encoding] {

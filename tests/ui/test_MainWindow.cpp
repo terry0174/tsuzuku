@@ -1131,11 +1131,11 @@ void TestMainWindow::contextMenu_archive_hasTheEncodingsOfItsNames()
     for (const QAction* action : encodings->actions()) {
         texts << action->text();
     }
-    QCOMPARE(texts,
-             (QStringList{QStringLiteral("Automatic (Shift-JIS)"),
-                          QStringLiteral("Shift-JIS (Japanese)"),
-                          QStringLiteral("Big5 (Traditional Chinese)"),
-                          QStringLiteral("GBK (Simplified Chinese)"), QStringLiteral("UTF-8")}));
+    QCOMPARE(texts, (QStringList{QStringLiteral("Automatic (Shift-JIS)"),
+                                 QStringLiteral("Shift-JIS (Japanese)"),
+                                 QStringLiteral("Big5 (Traditional Chinese)"),
+                                 QStringLiteral("GBK (Simplified Chinese)"),
+                                 QStringLiteral("EUC-KR (Korean)"), QStringLiteral("UTF-8")}));
     QVERIFY(encodings->actions().at(0)->isChecked());
     const QList<QAction*> actions = inside->actions();
     QCOMPARE(actions.indexOf(encodings->menuAction()) + 1,

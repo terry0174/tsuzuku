@@ -29,6 +29,14 @@ const QByteArray kGbkOnePiece(
 const QByteArray kGbkTitan("\xBD\xF8\xBB\xF7\xB5\xC4\xBE\xDE\xC8\xCB\x20\xB5\xDA\x30\x31\xBE\xED");
 // 封面.jpg in GBK, which is 猾醱.jpg in Big5: common characters in both.
 const QByteArray kGbkOrBig5("\xB7\xE2\xC3\xE6\x2E\x6A\x70\x67");
+// Korean (M17-03), in code page 949: 원피스 제01권.jpg, 진격의 거인 제01권,
+// 표지.jpg; 똠 of 똠방각하.jpg is only in Windows' extension of EUC-KR.
+const QByteArray kEucKrOnePiece(
+    "\xBF\xF8\xC7\xC7\xBD\xBA\x20\xC1\xA6\x30\x31\xB1\xC7\x2E\x6A\x70\x67");
+const QByteArray kEucKrTitan(
+    "\xC1\xF8\xB0\xDD\xC0\xC7\x20\xB0\xC5\xC0\xCE\x20\xC1\xA6\x30\x31\xB1\xC7");
+const QByteArray kEucKrCover("\xC7\xA5\xC1\xF6\x2E\x6A\x70\x67");
+const QByteArray kEucKrExtension("\x8C\x63\xB9\xE6\xB0\xA2\xC7\xCF\x2E\x6A\x70\x67");
 
 const QChar kReplacement = QChar::ReplacementCharacter;
 
@@ -52,6 +60,7 @@ private slots:
     void detect_namesInOneEncoding_findsIt();
     void detect_big5OrGbk_followsThePreference_data();
     void detect_big5OrGbk_followsThePreference();
+    void detect_koreanNotPreferred_takenForGbk();
     void detect_utf8AndAsciiNames_areNotCounted();
     void detect_noLegacyNames_isThePreference();
     void fromName_settingNames_mapToEncodings();
@@ -98,6 +107,10 @@ void TestFilenameDecoder::decode_legacyEncodings_giveTheName_data()
     QTest::newRow("big5 trail byte 0x5c")
         << Encoding::Big5 << kBig5KungFu << QStringLiteral("功夫/封面.jpg");
     QTest::newRow("gbk") << Encoding::Gbk << kGbkOnePiece << QStringLiteral("海贼王 第01卷.jpg");
+    QTest::newRow("euc-kr") << Encoding::EucKr << kEucKrOnePiece
+                            << QStringLiteral("원피스 제01권.jpg");
+    QTest::newRow("euc-kr, windows' extension")
+        << Encoding::EucKr << kEucKrExtension << QStringLiteral("똠방각하.jpg");
     QTest::newRow("ascii") << Encoding::Gbk << QByteArray("001.jpg") << QStringLiteral("001.jpg");
     QTest::newRow("empty") << Encoding::ShiftJis << QByteArray() << QString();
 }
@@ -198,13 +211,18 @@ void TestFilenameDecoder::detect_namesInOneEncoding_findsIt_data()
                                          kShiftJisIndex};
     const QList<QByteArray> big5 = {kBig5OnePiece, kBig5KungFu, kBig5Kimetsu};
     const QList<QByteArray> gbk = {kGbkOnePiece, kGbkTitan};
-    for (const Encoding preferred : {Encoding::ShiftJis, Encoding::Big5, Encoding::Gbk}) {
+    // Preferring Korean (M17-03) does not take Japanese or Chinese names for it.
+    for (const Encoding preferred :
+         {Encoding::ShiftJis, Encoding::Big5, Encoding::Gbk, Encoding::EucKr}) {
         const QByteArray suffix = " preferring " + FilenameDecoder::NameOf(preferred).toLatin1();
         QTest::newRow(("shift-jis" + suffix).constData())
             << shift_jis << preferred << Encoding::ShiftJis;
         QTest::newRow(("big5" + suffix).constData()) << big5 << preferred << Encoding::Big5;
         QTest::newRow(("gbk" + suffix).constData()) << gbk << preferred << Encoding::Gbk;
     }
+    QTest::newRow("euc-kr preferring cp949")
+        << QList<QByteArray>{kEucKrOnePiece, kEucKrTitan, kEucKrCover, kEucKrExtension}
+        << Encoding::EucKr << Encoding::EucKr;
     // One name is enough when it is clear.
     QTest::newRow("one shift-jis name")
         << QList<QByteArray>{kShiftJisCover} << Encoding::Big5 << Encoding::ShiftJis;
@@ -237,6 +255,17 @@ void TestFilenameDecoder::detect_big5OrGbk_followsThePreference()
     QCOMPARE(FilenameDecoder::Detect({kGbkOrBig5}, preferred), expected);
 }
 
+void TestFilenameDecoder::detect_koreanNotPreferred_takenForGbk()
+{
+    // EUC-KR's syllables are bytes of common hanzi in GBK (GB 2312's first
+    // level): the same cost, and ties go to Korean last. Korean names are
+    // found when EUC-KR is preferred (the setting), or chosen for the
+    // archive (M17-03).
+    const QList<QByteArray> korean = {kEucKrOnePiece, kEucKrTitan, kEucKrCover};
+    QCOMPARE(FilenameDecoder::Detect(korean, Encoding::ShiftJis), Encoding::Gbk);
+    QCOMPARE(FilenameDecoder::Detect(korean, Encoding::EucKr), Encoding::EucKr);
+}
+
 void TestFilenameDecoder::detect_utf8AndAsciiNames_areNotCounted()
 {
     // Many plain names, one in Shift-JIS: still Shift-JIS, whatever is preferred.
@@ -260,6 +289,7 @@ void TestFilenameDecoder::fromName_settingNames_mapToEncodings()
     QCOMPARE(FilenameDecoder::FromName(u"cp932").value_or(Encoding::Utf8), Encoding::ShiftJis);
     QCOMPARE(FilenameDecoder::FromName(u"CP950").value_or(Encoding::Utf8), Encoding::Big5);
     QCOMPARE(FilenameDecoder::FromName(u"cp936").value_or(Encoding::Utf8), Encoding::Gbk);
+    QCOMPARE(FilenameDecoder::FromName(u"cp949").value_or(Encoding::Utf8), Encoding::EucKr);
     QVERIFY(!FilenameDecoder::FromName(u"utf-8"));
     QVERIFY(!FilenameDecoder::FromName(u"shift_jis"));
     QVERIFY(!FilenameDecoder::FromName(QStringView()));
@@ -267,7 +297,8 @@ void TestFilenameDecoder::fromName_settingNames_mapToEncodings()
 
 void TestFilenameDecoder::nameOf_encodings_roundTrip()
 {
-    for (const Encoding encoding : {Encoding::ShiftJis, Encoding::Big5, Encoding::Gbk}) {
+    for (const Encoding encoding :
+         {Encoding::ShiftJis, Encoding::Big5, Encoding::Gbk, Encoding::EucKr}) {
         QCOMPARE(
             FilenameDecoder::FromName(FilenameDecoder::NameOf(encoding)).value_or(Encoding::Utf8),
             encoding);
@@ -280,6 +311,7 @@ void TestFilenameDecoder::displayNameOf_encodings_areTheirCommonNames()
     QCOMPARE(FilenameDecoder::DisplayNameOf(Encoding::ShiftJis), QStringLiteral("Shift-JIS"));
     QCOMPARE(FilenameDecoder::DisplayNameOf(Encoding::Big5), QStringLiteral("Big5"));
     QCOMPARE(FilenameDecoder::DisplayNameOf(Encoding::Gbk), QStringLiteral("GBK"));
+    QCOMPARE(FilenameDecoder::DisplayNameOf(Encoding::EucKr), QStringLiteral("EUC-KR"));
     QCOMPARE(FilenameDecoder::DisplayNameOf(Encoding::Utf8), QStringLiteral("UTF-8"));
 }
 

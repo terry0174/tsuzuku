@@ -2084,6 +2084,9 @@ void TestSettingsDialog::advanced_filenameEncoding_showsAndWritesTheSetting()
     Find<QCheckBox>(dialog, "detectEncodingCheck")->setChecked(false);
     QVERIFY(!settings_->GetDetectFilenameEncoding());
     QCOMPARE(changed.count(), 2);
+    // Korean too (M17-03).
+    Choose(Find<QComboBox>(dialog, "filenameEncodingCombo"), int(FilenameDecoder::Encoding::EucKr));
+    QCOMPARE(settings_->GetFallbackFilenameEncoding(), FilenameDecoder::Encoding::EucKr);
 }
 
 void TestSettingsDialog::notes_cachesAndOverlay_sayWhatTheyAreFor()

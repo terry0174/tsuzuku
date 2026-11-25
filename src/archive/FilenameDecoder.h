@@ -12,10 +12,10 @@
 namespace tsuzuku {
 
 // Decodes the file names in archives (docs/project_plan.md, 檔名編碼). ZIP
-// archives made on Japanese or Chinese Windows store the names in the system's
-// code page without saying which one; Detect() guesses it from all the names
-// of an archive. Windows converts with MultiByteToWideChar(), macOS and Linux
-// with iconv. A decoder is not thread-safe: use one per thread.
+// archives made on Japanese, Chinese or Korean Windows store the names in the
+// system's code page without saying which one; Detect() guesses it from all
+// the names of an archive. Windows converts with MultiByteToWideChar(), macOS
+// and Linux with iconv. A decoder is not thread-safe: use one per thread.
 class FilenameDecoder {
 public:
     enum class Encoding {
@@ -23,6 +23,9 @@ public:
         ShiftJis,  // code page 932: Japanese
         Big5,      // code page 950: traditional Chinese
         Gbk,       // code page 936: simplified Chinese
+        // Code page 949: Korean, EUC-KR with Windows' extension, which
+        // browsers read for EUC-KR too (M17-03).
+        EucKr,
     };
 
     explicit FilenameDecoder(Encoding encoding);
@@ -44,17 +47,19 @@ public:
     // file names hardly ever have (undecodable bytes, private use characters,
     // control characters, half-width katakana) and the fewest rarely used
     // ones. Names in UTF-8 are not counted. Ties go to preferred, then to Big5,
-    // GBK and Shift-JIS, in this order: names that decode equally well as
-    // Big5 and GBK are taken as Big5 unless GBK is preferred.
+    // GBK, Shift-JIS and EUC-KR, in this order: names that decode equally
+    // well as Big5 and GBK are taken as Big5 unless GBK is preferred. Korean
+    // names in EUC-KR are as common hanzi in GBK (the same bytes): they are
+    // taken for GBK unless EUC-KR is preferred.
     static Encoding Detect(const QList<QByteArray>& names, Encoding preferred);
 
     // The names in settings.json (archive.fallback_filename_encoding):
-    // "cp932", "cp950" and "cp936", ignoring case; nothing for others.
-    // NameOf() gives "utf-8" for Utf8, which is not a setting.
+    // "cp932", "cp950", "cp936" and "cp949", ignoring case; nothing for
+    // others. NameOf() gives "utf-8" for Utf8, which is not a setting.
     static std::optional<Encoding> FromName(QStringView name);
     static QString NameOf(Encoding encoding);
 
-    // The name for the user: "Shift-JIS", "Big5", "GBK" or "UTF-8".
+    // The name for the user: "Shift-JIS", "Big5", "GBK", "EUC-KR" or "UTF-8".
     static QString DisplayNameOf(Encoding encoding);
 
 private:

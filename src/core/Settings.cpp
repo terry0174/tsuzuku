@@ -328,7 +328,7 @@ bool IsPreviewWheel(const QJsonValue& value)
 
 bool IsFilenameEncoding(const QJsonValue& value)
 {
-    return IsOneOf(value, {"cp932", "cp950", "cp936"});
+    return IsOneOf(value, {"cp932", "cp950", "cp936", "cp949"});
 }
 
 bool IsBool(const QJsonValue& value)

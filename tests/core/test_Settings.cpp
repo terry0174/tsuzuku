@@ -814,6 +814,7 @@ void TestSettings::setFallbackFilenameEncoding_eachValue_isSavedByItsName_data()
     QTest::newRow("shift-jis") << FilenameDecoder::Encoding::ShiftJis << QStringLiteral("cp932");
     QTest::newRow("big5") << FilenameDecoder::Encoding::Big5 << QStringLiteral("cp950");
     QTest::newRow("gbk") << FilenameDecoder::Encoding::Gbk << QStringLiteral("cp936");
+    QTest::newRow("euc-kr") << FilenameDecoder::Encoding::EucKr << QStringLiteral("cp949");
 }
 
 void TestSettings::setFallbackFilenameEncoding_eachValue_isSavedByItsName()

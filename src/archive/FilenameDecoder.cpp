@@ -55,6 +55,7 @@ bool IsLeadByte(FilenameDecoder::Encoding encoding, uchar byte)
             return (byte >= 0x81 && byte <= 0x9F) || (byte >= 0xE0 && byte <= 0xFC);
         case FilenameDecoder::Encoding::Big5:
         case FilenameDecoder::Encoding::Gbk:
+        case FilenameDecoder::Encoding::EucKr:
             return byte >= 0x81 && byte <= 0xFE;
         case FilenameDecoder::Encoding::Utf8:
             break;
@@ -71,6 +72,9 @@ bool IsTrailByte(FilenameDecoder::Encoding encoding, uchar byte)
             return (byte >= 0x40 && byte <= 0x7E) || (byte >= 0xA1 && byte <= 0xFE);
         case FilenameDecoder::Encoding::Gbk:
             return (byte >= 0x40 && byte <= 0x7E) || (byte >= 0x80 && byte <= 0xFE);
+        case FilenameDecoder::Encoding::EucKr:  // with Windows' extension
+            return (byte >= 0x41 && byte <= 0x5A) || (byte >= 0x61 && byte <= 0x7A) ||
+                   (byte >= 0x81 && byte <= 0xFE);
         case FilenameDecoder::Encoding::Utf8:
             break;
     }
@@ -81,7 +85,9 @@ bool IsTrailByte(FilenameDecoder::Encoding encoding, uchar byte)
 // encoding, from the layout of its standard: punctuation, kana and the first
 // level of kanji in Shift-JIS (JIS X 0208), punctuation and the frequently
 // used characters in Big5, punctuation and the first level of hanzi in GBK
-// (GB 2312). Text read in a wrong encoding lands mostly elsewhere.
+// (GB 2312), symbols and the Hangul syllables of EUC-KR (KS X 1001; not its
+// hanja, nor Windows' extension of rarer syllables). Text read in a wrong
+// encoding lands mostly elsewhere.
 bool IsCommon(FilenameDecoder::Encoding encoding, uint code)
 {
     switch (encoding) {
@@ -94,6 +100,11 @@ bool IsCommon(FilenameDecoder::Encoding encoding, uint code)
                 return false;  // the extensions of GBK beyond GB 2312
             }
             return (code >= 0xA1A1 && code <= 0xA3FE) || (code >= 0xB0A1 && code <= 0xD7F9);
+        case FilenameDecoder::Encoding::EucKr:
+            if ((code & 0xFF) < 0xA1) {
+                return false;  // Windows' extension beyond KS X 1001
+            }
+            return (code >= 0xA1A1 && code <= 0xACFE) || (code >= 0xB0A1 && code <= 0xC8FE);
         case FilenameDecoder::Encoding::Utf8:
             break;
     }
@@ -160,6 +171,8 @@ UINT CodePageOf(FilenameDecoder::Encoding encoding)
             return 950;
         case FilenameDecoder::Encoding::Gbk:
             return 936;
+        case FilenameDecoder::Encoding::EucKr:
+            return 949;
         case FilenameDecoder::Encoding::Utf8:
             break;
     }
@@ -268,6 +281,8 @@ std::array<const char*, 2> IconvNamesOf(FilenameDecoder::Encoding encoding)
             return {"CP950", "BIG5"};
         case FilenameDecoder::Encoding::Gbk:
             return {"CP936", "GBK"};
+        case FilenameDecoder::Encoding::EucKr:
+            return {"CP949", "UHC"};
         case FilenameDecoder::Encoding::Utf8:
             break;
     }
@@ -385,10 +400,12 @@ bool FilenameDecoder::IsUtf8(QByteArrayView raw)
 FilenameDecoder::Encoding FilenameDecoder::Detect(const QList<QByteArray>& names,
                                                   Encoding preferred)
 {
-    std::array<Encoding, 3> order = {Encoding::Big5, Encoding::Gbk, Encoding::ShiftJis};
+    // Korean last: its syllables are common hanzi in GBK (M17-03).
+    std::array<Encoding, 4> order = {Encoding::Big5, Encoding::Gbk, Encoding::ShiftJis,
+                                     Encoding::EucKr};
     if (preferred != Encoding::Utf8) {
         // preferred first, the others after it in their order.
-        std::array<Encoding, 3> reordered = {preferred, preferred, preferred};
+        std::array<Encoding, 4> reordered = {preferred, preferred, preferred, preferred};
         std::size_t next = 1;
         for (const Encoding encoding : order) {
             if (encoding != preferred) {
@@ -429,7 +446,8 @@ FilenameDecoder::Encoding FilenameDecoder::Detect(const QList<QByteArray>& names
 
 std::optional<FilenameDecoder::Encoding> FilenameDecoder::FromName(QStringView name)
 {
-    for (const Encoding encoding : {Encoding::ShiftJis, Encoding::Big5, Encoding::Gbk}) {
+    for (const Encoding encoding :
+         {Encoding::ShiftJis, Encoding::Big5, Encoding::Gbk, Encoding::EucKr}) {
         if (name.compare(NameOf(encoding), Qt::CaseInsensitive) == 0) {
             return encoding;
         }
@@ -446,6 +464,8 @@ QString FilenameDecoder::NameOf(Encoding encoding)
             return QStringLiteral("cp950");
         case Encoding::Gbk:
             return QStringLiteral("cp936");
+        case Encoding::EucKr:
+            return QStringLiteral("cp949");
         case Encoding::Utf8:
             break;
     }
@@ -461,6 +481,8 @@ QString FilenameDecoder::DisplayNameOf(Encoding encoding)
             return QStringLiteral("Big5");
         case Encoding::Gbk:
             return QStringLiteral("GBK");
+        case Encoding::EucKr:
+            return QStringLiteral("EUC-KR");
         case Encoding::Utf8:
             break;
     }

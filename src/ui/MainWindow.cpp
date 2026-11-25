@@ -2877,6 +2877,7 @@ void MainWindow::AddNameEncodingMenu(QMenu* menu, const QString& host)
     add(tr("Shift-JIS (Japanese)"), Encoding::ShiftJis);
     add(tr("Big5 (Traditional Chinese)"), Encoding::Big5);
     add(tr("GBK (Simplified Chinese)"), Encoding::Gbk);
+    add(tr("EUC-KR (Korean)"), Encoding::EucKr);
     add(QStringLiteral("UTF-8"), Encoding::Utf8);
 }
 
