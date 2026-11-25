@@ -31,6 +31,7 @@ private slots:
     void read_rar4_givesTheContent();
     void open_rar4UnicodeNames_asStored();
     void open_rar4NameAsBytes_decodedAsUtf8();
+    void open_rar4ShiftJisNames_secondBytes5cKept();
     void open_rar5_listsAndReadsEveryEntry();
     void open_rar5UnicodeNames_asStored();
     void open_rar5Solid_listingKeepsTheContents();
@@ -197,6 +198,20 @@ void TestLibarchiveReader::open_rar4NameAsBytes_decodedAsUtf8()
     QCOMPARE(reader->GetEntries()[index].name_encoding, FilenameDecoder::Encoding::Utf8);
     QCOMPARE(reader->GetEntries()[index].raw_name,
              QByteArray("abcdefghijklmnopqrs\xE3\x83\x86\xE3\x82\xB9\xE3\x83\x88.txt"));
+}
+
+void TestLibarchiveReader::open_rar4ShiftJisNames_secondBytes5cKept()
+{
+    // RAR 4 without its Unicode names: libarchive turns the separators ('\')
+    // into '/', and with them the second bytes of 表 (95 5C), ソ and 能. Back
+    // as stored, then decoded; the separator '/' again
+    // (tests/archives/README.md).
+    const auto reader = OpenFile(Data(QStringLiteral("rar4-shift-jis.rar")), ArchiveFormat::Rar);
+    QVERIFY(reader);
+    QCOMPARE(reader->GetNameEncoding(), FilenameDecoder::Encoding::ShiftJis);
+    QCOMPARE(Names(*reader),
+             (QStringList{QStringLiteral("表紙.txt"), QStringLiteral("ソ/能.txt")}));
+    QCOMPARE(reader->Read(1, 100).bytes, QByteArray("page\n"));
 }
 
 void TestLibarchiveReader::open_rar5_listsAndReadsEveryEntry()

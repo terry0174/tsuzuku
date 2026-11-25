@@ -419,6 +419,7 @@ bool LibarchiveReader::ReadIndex(const ArchiveOptions& options, VfsError* error)
     ArchiveDataCache& cache = ArchiveDataCache::Instance();
     QList<QByteArray> legacy_names;
     QList<qsizetype> to_decode;  // the entries whose names are bytes to decode
+    bool backslashes = false;    // RAR 4's: their separators are '\' as stored
     archive_entry* entry = nullptr;
     int position = -1;
     while (true) {
@@ -459,6 +460,14 @@ bool LibarchiveReader::ReadIndex(const ArchiveOptions& options, VfsError* error)
                                                [](QChar c) { return c.unicode() > 0xFF; });
         if (stored_bytes) {
             item.raw_name = QByteArray(bytes);
+            if ((archive_format(pass.handle) & ARCHIVE_FORMAT_BASE_MASK) == ARCHIVE_FORMAT_RAR) {
+                // libarchive turns RAR 4's separators ('\') into '/', and the
+                // second bytes of double-byte characters with them (表 is 95 5C
+                // in Shift-JIS): back as stored, to be decoded; the separators
+                // '/' again after. A Windows name has no '/'.
+                item.raw_name.replace('/', '\\');
+                backslashes = true;
+            }
             if (!FilenameDecoder::IsUtf8(item.raw_name)) {
                 legacy_names.append(item.raw_name);
             }
@@ -522,6 +531,9 @@ bool LibarchiveReader::ReadIndex(const ArchiveOptions& options, VfsError* error)
         const FilenameDecoder& decoder = FilenameDecoder::IsUtf8(item.raw_name) ? utf8 : legacy;
         item.name_encoding = decoder.GetEncoding();
         item.name = decoder.Decode(item.raw_name, &item.name_complete);
+        if (backslashes) {
+            item.name.replace(u'\\', u'/');
+        }
     }
     if (!legacy_names.isEmpty()) {
         qCDebug(lcArchive).noquote() << QStringLiteral("%1 names of %2 are not UTF-8: read as %3")
