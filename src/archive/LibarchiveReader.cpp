@@ -17,6 +17,7 @@
 #include <archive_entry.h>
 
 #include <algorithm>
+#include <cerrno>
 #include <utility>
 
 #include "archive/ArchiveDataCache.h"
@@ -30,6 +31,14 @@ namespace {
 constexpr int kBlockSize = 64 * 1024;  // read from the file, and decompressed, at a time
 // libarchive's kOtherError, private to it.
 constexpr int kOtherError = -1;
+
+// The kind of a failure libarchive reported: too large when the archive asks
+// for more memory than there is, or than allowed (vcpkg-ports/libarchive:
+// dictionaries up to 256 MiB); otherwise as given.
+VfsError::Kind FailureOf(archive* a, VfsError::Kind otherwise)
+{
+    return archive_errno(a) == ENOMEM ? VfsError::Kind::TooLarge : otherwise;
+}
 
 QString ErrorString(archive* a)
 {
@@ -323,7 +332,7 @@ bool LibarchiveReader::StartPass(VfsError* error)
             break;
     }
     if (source_->Open(a) != ARCHIVE_OK) {
-        error->kind = VfsError::Kind::Corrupt;
+        error->kind = FailureOf(a, VfsError::Kind::Corrupt);
         error->detail = ErrorString(a);
         archive_read_free(a);
         return false;
@@ -384,7 +393,8 @@ bool LibarchiveReader::ReadIndex(const ArchiveOptions& options, VfsError* error)
         if (result < ARCHIVE_WARN) {
             // Encrypted names, or a damaged archive.
             const bool encrypted = archive_read_has_encrypted_entries(pass_) == 1;
-            error->kind = encrypted ? VfsError::Kind::Encrypted : VfsError::Kind::Corrupt;
+            error->kind =
+                encrypted ? VfsError::Kind::Encrypted : FailureOf(pass_, VfsError::Kind::Corrupt);
             error->detail = encrypted ? GetFormat() : ErrorString(pass_);
             EndPass();
             return false;
@@ -437,7 +447,9 @@ bool LibarchiveReader::ReadIndex(const ArchiveOptions& options, VfsError* error)
             const VfsData data = ReadCurrent(entries_.size() - 1, item.size, -1);
             if (pass_ == nullptr) {
                 // The pass could not go on: the archive cannot be listed.
-                error->kind = VfsError::Kind::Corrupt;
+                error->kind = data.error && data.error->kind == VfsError::Kind::TooLarge
+                                  ? VfsError::Kind::TooLarge
+                                  : VfsError::Kind::Corrupt;
                 error->detail = data.error ? data.error->detail : QString();
                 return false;
             }
@@ -494,7 +506,8 @@ bool LibarchiveReader::MoveTo(int position, VfsError* error)
     while (cursor_ < position) {
         const int result = archive_read_next_header(pass_, &entry);
         if (result == ARCHIVE_EOF || result < ARCHIVE_WARN) {
-            error->kind = VfsError::Kind::Corrupt;
+            error->kind = result == ARCHIVE_EOF ? VfsError::Kind::Corrupt
+                                                : FailureOf(pass_, VfsError::Kind::Corrupt);
             error->detail = result == ARCHIVE_EOF ? QStringLiteral("the archive ends early")
                                                   : ErrorString(pass_);
             EndPass();
@@ -544,8 +557,9 @@ VfsData LibarchiveReader::ReadCurrent(qsizetype index, qint64 max_size, qint64 h
             break;
         }
         if (read < 0) {
-            VfsError error = ErrorOf(
-                item.encrypted ? VfsError::Kind::Encrypted : VfsError::Kind::DataCorrupt, index);
+            VfsError error = ErrorOf(item.encrypted ? VfsError::Kind::Encrypted
+                                                    : FailureOf(pass_, VfsError::Kind::DataCorrupt),
+                                     index);
             error.detail = ErrorString(pass_);
             if (read == ARCHIVE_FATAL) {
                 EndPass();  // the pass cannot go on

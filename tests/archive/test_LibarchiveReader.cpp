@@ -40,6 +40,10 @@ private slots:
     void open_encryptedNames_isEncrypted();
     void open_damaged_isCorrupt_data();
     void open_damaged_isCorrupt();
+    void read_dictionaryAtTheLimit_isRead_data();
+    void read_dictionaryAtTheLimit_isRead();
+    void read_dictionaryOverTheLimit_isTooLarge_data();
+    void read_dictionaryOverTheLimit_isTooLarge();
     void open_rarWithoutEntries_isCorrupt_data();
     void open_rarWithoutEntries_isCorrupt();
     void read_7zInOrder_onePassAfterTheListing();
@@ -328,6 +332,69 @@ void TestLibarchiveReader::open_damaged_isCorrupt()
     }
     QCOMPARE(error.kind, VfsError::Kind::Corrupt);
     QVERIFY(!error.detail.isEmpty());  // libarchive's message
+}
+
+void TestLibarchiveReader::read_dictionaryAtTheLimit_isRead_data()
+{
+    // 7-Zip's largest preset (Ultra) asks for 256 MiB: read
+    // (vcpkg-ports/libarchive; the files: tests/archives/README.md).
+    QTest::addColumn<QString>("file");
+    QTest::addColumn<ArchiveFormat>("format");
+    QTest::newRow("7z LZMA2") << QStringLiteral("dictionary-256mib.7z") << ArchiveFormat::SevenZip;
+    QTest::newRow("7z PPMd") << QStringLiteral("ppmd-256mib.7z") << ArchiveFormat::SevenZip;
+    QTest::newRow("tar.xz") << QStringLiteral("dictionary-256mib.tar.xz") << ArchiveFormat::Tar;
+}
+
+void TestLibarchiveReader::read_dictionaryAtTheLimit_isRead()
+{
+    QFETCH(QString, file);
+    QFETCH(ArchiveFormat, format);
+    VfsError error;
+    const auto reader = OpenFile(Data(file), format, &error);
+    QVERIFY2(reader, qPrintable(error.ToLogString()));
+    QCOMPARE(Names(*reader), (QStringList{QStringLiteral("01.txt"), QStringLiteral("02.txt"),
+                                          QStringLiteral("03.txt")}));
+    for (const qsizetype index : {0, 1, 2}) {
+        const VfsData data = reader->Read(index, 1000);
+        QVERIFY2(!data.error, qPrintable(data.error ? data.error->ToLogString() : QString()));
+        QCOMPARE(data.bytes, QStringLiteral("page %1 content\n").arg(index + 1).toLatin1());
+    }
+}
+
+void TestLibarchiveReader::read_dictionaryOverTheLimit_isTooLarge_data()
+{
+    // Larger ones are refused before they are allocated, instead of up to
+    // 4 GiB kept while the archive is read (vcpkg-ports/libarchive). A
+    // compressed TAR is decompressed to be listed: it cannot be opened.
+    QTest::addColumn<QString>("file");
+    QTest::addColumn<ArchiveFormat>("format");
+    QTest::addColumn<bool>("listed");
+    QTest::newRow("7z LZMA2 384 MiB")
+        << QStringLiteral("dictionary-384mib.7z") << ArchiveFormat::SevenZip << true;
+    QTest::newRow("7z LZMA2 4 GiB")
+        << QStringLiteral("dictionary-4gib.7z") << ArchiveFormat::SevenZip << true;
+    QTest::newRow("7z PPMd 257 MiB")
+        << QStringLiteral("ppmd-257mib.7z") << ArchiveFormat::SevenZip << true;
+    QTest::newRow("tar.xz 384 MiB")
+        << QStringLiteral("dictionary-384mib.tar.xz") << ArchiveFormat::Tar << false;
+}
+
+void TestLibarchiveReader::read_dictionaryOverTheLimit_isTooLarge()
+{
+    QFETCH(QString, file);
+    QFETCH(ArchiveFormat, format);
+    QFETCH(bool, listed);
+    VfsError error;
+    const auto reader = OpenFile(Data(file), format, &error);
+    if (!listed) {
+        QVERIFY(!reader);
+        QCOMPARE(error.kind, VfsError::Kind::TooLarge);
+        return;
+    }
+    QVERIFY2(reader, qPrintable(error.ToLogString()));
+    const VfsData data = reader->Read(0, 1000);
+    QVERIFY(data.error);
+    QCOMPARE(data.error->kind, VfsError::Kind::TooLarge);
 }
 
 void TestLibarchiveReader::open_rarWithoutEntries_isCorrupt_data()

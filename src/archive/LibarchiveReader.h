@@ -34,6 +34,10 @@ namespace tsuzuku {
 // the format in the detail); an archive with encrypted names cannot be
 // opened (the same). libarchive decrypts none of them.
 //
+// A dictionary larger than 256 MiB (7z, xz: vcpkg-ports/libarchive) is
+// refused before it is allocated: VfsError::Kind::TooLarge, as is memory
+// libarchive cannot get.
+//
 // On Windows the file is opened so that it can still be renamed, moved or
 // deleted while open (SharedFile), as ZIP archives are.
 class LibarchiveReader : public ArchiveReader {

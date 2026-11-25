@@ -58,6 +58,24 @@ libarchive 3.8.9 的測試資料（[`libarchive/test/`](https://github.com/libar
 | `encrypted-data.7z` | `7z a -t7z -ptest` | 只加密內容（密碼 test） |
 | `encrypted-names.7z` | `7z a -t7z -ptest -mhe=on` | 連檔名也加密 |
 
+## 字典大小的上限（M17）
+
+libarchive 照壓縮檔的宣告配置字典，最多約 4 GiB；Tsuzuku 以 `vcpkg-ports/libarchive` 的 patch 限制在 256 MiB（7-Zip 最大壓縮的大小，[M17-rar-7z.md](../../docs/milestones/M17-rar-7z.md) 的待確認問題 9）。這些是真的壓縮檔，內容同上面的 7z（`01.txt`～`03.txt`），只改了宣告的大小：解壓縮時給比壓縮時大的字典，結果不變。
+
+| 檔案 | 宣告 | 預期 |
+|------|------|------|
+| `dictionary-256mib.7z` | LZMA2 的字典 256 MiB | 讀得出來 |
+| `dictionary-384mib.7z` | LZMA2 的字典 384 MiB | 太大 |
+| `dictionary-4gib.7z` | LZMA2 的字典約 4 GiB | 太大。也是 `fuzz_libarchive` 的起始語料：patch 不見時，模糊測試配置 4 GiB 立即失敗 |
+| `ppmd-256mib.7z` | PPMd 的記憶體 256 MiB | 讀得出來 |
+| `ppmd-257mib.7z` | PPMd 的記憶體 257 MiB | 太大 |
+| `dictionary-256mib.tar.xz` | xz 的 LZMA2 字典 256 MiB | 讀得出來 |
+| `dictionary-384mib.tar.xz` | xz 的 LZMA2 字典 384 MiB | 太大 |
+
+產生的方式（2026-11-25）：
+- 7z：以 7-Zip 26.06 建立、標頭不壓縮（`7z a -t7z -mhc=off`，PPMd 加上 `-m0=PPMd`），再改標頭中編碼器的屬性（LZMA2 的字典是一個位元組，PPMd 的記憶體是四個位元組），重新計算標頭的兩個 CRC
+- tar.xz：以 Python 的 `tarfile` 與 `lzma`（字典 1 MiB）產生，再改區塊標頭中 LZMA2 的屬性，重新計算區塊標頭的 CRC32
+
 ## TAR（M17）
 
 以 Python 的 `tarfile` 產生（2026-11-25，GNU 格式），內容同 ZIP：JPEG 的檔頭加上固定的位元組，不是真的圖片。

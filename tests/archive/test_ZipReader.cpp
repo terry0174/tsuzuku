@@ -72,6 +72,17 @@ QByteArray XzAskingFor512MiB()
     return data;
 }
 
+// An XZ stream (method 95) of "page" whose block asks for a 256 MiB LZMA2
+// window, as 7-Zip's largest preset (Ultra) does: made by Python's lzma with
+// a 1 MiB window, then the window's byte set to 32 (2^(32 / 2 + 12) bytes)
+// and the block header's CRC32 recomputed.
+QByteArray XzOfPageAskingFor256MiB()
+{
+    return QByteArray::fromHex(
+        "fd377a585a0000016922de3602002101200000000988a576010003706167650020b60a14000118046be9f0a5"
+        "9042990d010000000001595a");
+}
+
 }  // namespace
 
 // Reading ZIP archives with libzip (docs/milestones/M9-zip-cbz.md, 工作項目 2),
@@ -98,6 +109,7 @@ private slots:
     void read_wrongCrc_isDataCorrupt();
     void read_declaredSizeOverTheLimit_isTooLarge();
     void read_longerThanDeclared_isDataCorrupt();
+    void read_xzWindowAtTheLimit_isRead();
     void read_xzWindowOverTheLimit_isTooLarge();
     void read_lzmaWindowOverTheLimit_isDataCorrupt();
     void read_folder_isNotAFile();
@@ -375,11 +387,30 @@ void TestZipReader::read_longerThanDeclared_isDataCorrupt()
     QCOMPARE(data.error->kind, VfsError::Kind::DataCorrupt);
 }
 
+void TestZipReader::read_xzWindowAtTheLimit_isRead()
+{
+    // The limit is on all of the decoder (vcpkg-ports/libzip): a 256 MiB
+    // window and the rest of the decoder fit (docs/milestones/M17-rar-7z.md,
+    // 待確認問題 9).
+    const QByteArray bytes = WriteZip({ZipEntry{.name = "a.jpg",
+                                                .data = XzOfPageAskingFor256MiB(),
+                                                .method = 95,
+                                                .crc = test::Crc32("page"),
+                                                .size = 4}});
+    VfsError error;
+    const std::unique_ptr<ZipReader> reader = OpenBytes(bytes, &error);
+    QVERIFY(reader);
+    const VfsData read = reader->Read(0, 1 << 20);
+    QVERIFY2(!read.error, qPrintable(read.error ? read.error->ToLogString() : QString()));
+    QCOMPARE(read.bytes, QByteArray("page"));
+}
+
 void TestZipReader::read_xzWindowOverTheLimit_isTooLarge()
 {
-    // libzip is built with a 256 MiB limit (vcpkg-ports/libzip): an entry
-    // asking for more fails before the window is allocated, instead of
-    // getting whatever its header asks for, up to 4 GiB.
+    // libzip is built with a limit for windows up to 256 MiB
+    // (vcpkg-ports/libzip): an entry asking for more fails before the window
+    // is allocated, instead of getting whatever its header asks for, up to
+    // 4 GiB.
     const QByteArray bytes = WriteZip(
         {ZipEntry{.name = "a.jpg", .data = XzAskingFor512MiB(), .method = 95, .size = 1000}});
     VfsError error;
