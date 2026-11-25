@@ -31,8 +31,8 @@ tsuzuku_add_test(test_ArchiveDataCache
     LIBRARIES tsuzuku_core
 )
 tsuzuku_add_test(test_ArchiveFactory
-    SOURCES archive/test_ArchiveFactory.cpp archive/ZipWriter.h
-    LIBRARIES tsuzuku_core
+    SOURCES archive/test_ArchiveFactory.cpp archive/LibarchiveWriter.h archive/ZipWriter.h
+    LIBRARIES tsuzuku_core LibArchive::LibArchive
 )
 tsuzuku_add_test(test_FilenameDecoder
     SOURCES archive/test_FilenameDecoder.cpp
@@ -45,6 +45,10 @@ tsuzuku_add_test(test_SharedFile
 tsuzuku_add_test(test_ZipReader
     SOURCES archive/test_ZipReader.cpp archive/ZipWriter.h
     LIBRARIES tsuzuku_core
+)
+tsuzuku_add_test(test_LibarchiveReader
+    SOURCES archive/test_LibarchiveReader.cpp archive/LibarchiveWriter.h
+    LIBRARIES tsuzuku_core LibArchive::LibArchive
 )
 tsuzuku_add_test(test_ZipWriter
     SOURCES archive/test_ZipWriter.cpp archive/ZipWriter.h

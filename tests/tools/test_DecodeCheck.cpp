@@ -71,6 +71,14 @@ bool WriteFile(const QString& path, const QByteArray& content)
     return file.open(QIODevice::WriteOnly) && file.write(content) == content.size();
 }
 
+// The start of a solid RAR 4 archive: the signature, and the main header with
+// the solid flag (0x0008). libarchive cannot read them, so they are not
+// supported (docs/milestones/M17-rar-7z.md, 待確認問題 8).
+QByteArray SolidRar4()
+{
+    return QByteArray("Rar!\x1A\x07\x00", 7) + QByteArray::fromHex("00007308000d00000000000000");
+}
+
 QByteArray ReadTestImage(const QString& file)
 {
     QFile image(TestImagePath(file));
@@ -678,13 +686,12 @@ void TestDecodeCheck::run_archive_reportsEachImageInIt()
 
 void TestDecodeCheck::run_archivesThatCannotBeOpened_sayWhy()
 {
-    // Each has its line, with the reason: a damaged archive, and a format
-    // this version cannot read.
+    // Each has its line, with the reason: a damaged archive, and one this
+    // version cannot read.
     QTemporaryDir folder;
     QVERIFY(folder.isValid());
     QVERIFY(WriteFile(folder.filePath(QStringLiteral("broken.cbz")), "not an archive"));
-    QVERIFY(WriteFile(folder.filePath(QStringLiteral("book.rar")),
-                      QByteArray("Rar!\x1A\x07\x01\x00", 8)));
+    QVERIFY(WriteFile(folder.filePath(QStringLiteral("book.rar")), SolidRar4()));
     Options options;
     options.input = folder.path();
     options.recursive = true;
@@ -695,7 +702,7 @@ void TestDecodeCheck::run_archivesThatCannotBeOpened_sayWhy()
                  .contains(QLatin1String("read: read failed (Corrupt archive")),
              qPrintable(all));
     QVERIFY2(LineOf(output, QStringLiteral("book.rar"))
-                 .contains(QLatin1String("read: read failed (Not supported: RAR)")),
+                 .contains(QLatin1String("read: read failed (Not supported: RAR 4 solid)")),
              qPrintable(all));
     QVERIFY2(all.contains(QLatin1String("2 files: 0 OK, 0 warnings, 2 errors.")), qPrintable(all));
 }

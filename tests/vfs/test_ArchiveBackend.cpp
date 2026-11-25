@@ -28,6 +28,14 @@ bool WriteFile(const QString& path, const QByteArray& bytes)
     return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size();
 }
 
+// The start of a solid RAR 4 archive: the signature, and the main header with
+// the solid flag (0x0008). libarchive cannot read them, so they are not
+// supported (docs/milestones/M17-rar-7z.md, 待確認問題 8).
+QByteArray SolidRar4()
+{
+    return QByteArray("Rar!\x1A\x07\x00", 7) + QByteArray::fromHex("00007308000d00000000000000");
+}
+
 QStringList NamesOf(const QList<VfsNode>& nodes)
 {
     QStringList names;
@@ -340,8 +348,9 @@ void TestArchiveBackend::list_brokenArchive_givesTheReason_data()
     QTest::addColumn<VfsError::Kind>("kind");
     QTest::newRow("corrupt") << QByteArray("not an archive").repeated(20)
                              << VfsError::Kind::Corrupt;
-    QTest::newRow("rar") << QByteArray("Rar!\x1A\x07\x01\x00 data", 13)
-                         << VfsError::Kind::Unsupported;
+    QTest::newRow("damaged rar") << QByteArray("Rar!\x1A\x07\x01\x00 data", 13)
+                                 << VfsError::Kind::Corrupt;
+    QTest::newRow("solid rar 4") << SolidRar4() << VfsError::Kind::Unsupported;
 }
 
 void TestArchiveBackend::list_brokenArchive_givesTheReason()

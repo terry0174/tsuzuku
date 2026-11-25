@@ -2,6 +2,7 @@
 
 #include <QFileInfo>
 
+#include "archive/LibarchiveReader.h"
 #include "archive/SharedFile.h"
 #include "archive/ZipReader.h"
 
@@ -27,7 +28,74 @@ ArchiveFormat SniffArchiveFormat(QByteArrayView header)
     if (header.size() >= 262 && header.sliced(257, 5) == QByteArrayView("ustar")) {
         return ArchiveFormat::Tar;
     }
+    // A compressed TAR: gzip, bzip2, xz, Zstandard.
+    for (const QByteArrayView compressed : {QByteArrayView("\x1F\x8B", 2), QByteArrayView("BZh"),
+                                            QByteArrayView("\xFD"
+                                                           "7zXZ\x00",
+                                                           6),
+                                            QByteArrayView("\x28\xB5\x2F\xFD", 4)}) {
+        if (header.startsWith(compressed)) {
+            return ArchiveFormat::Tar;
+        }
+    }
     return ArchiveFormat::Unknown;
+}
+
+std::optional<RarHeaderInfo> SniffRarHeader(QByteArrayView header)
+{
+    static constexpr QByteArrayView kRar4("Rar!\x1A\x07\x00", 7);
+    static constexpr QByteArrayView kRar5("Rar!\x1A\x07\x01\x00", 8);
+    const auto byte = [&header](qsizetype at) {
+        return quint8(header[at]);
+    };
+    if (header.startsWith(kRar4)) {
+        // The main header after the signature: its CRC (2 bytes), its type
+        // 0x73 and its flags (2, little-endian): 0x0008 solid, 0x0080 the
+        // headers encrypted (RAR's technical note).
+        const qsizetype at = kRar4.size();
+        if (header.size() < at + 5 || byte(at + 2) != 0x73) {
+            return std::nullopt;
+        }
+        const unsigned flags = byte(at + 3) | (unsigned(byte(at + 4)) << 8);
+        return RarHeaderInfo{4, (flags & 0x0008U) != 0, (flags & 0x0080U) != 0};
+    }
+    if (header.startsWith(kRar5)) {
+        // After the signature, a header: its CRC32, then numbers of 7 bits a
+        // byte (the high bit: more follow): its size, its type and its flags.
+        // Type 4 encrypts the headers; type 1, the main header, has its
+        // extra area and data sizes if its flags say so, then the archive's
+        // flags: 0x0004 solid.
+        qsizetype at = kRar5.size() + 4;
+        const auto number = [&](quint64* value) {
+            *value = 0;
+            for (int shift = 0; shift < 64 && at < header.size(); shift += 7) {
+                const quint8 next = byte(at++);
+                *value |= quint64(next & 0x7FU) << shift;
+                if ((next & 0x80U) == 0) {
+                    return true;
+                }
+            }
+            return false;
+        };
+        quint64 size = 0;
+        quint64 type = 0;
+        if (!number(&size) || !number(&type)) {
+            return std::nullopt;
+        }
+        if (type == 4) {
+            return RarHeaderInfo{5, false, true};
+        }
+        quint64 header_flags = 0;
+        quint64 skipped = 0;
+        quint64 archive_flags = 0;
+        if (type != 1 || !number(&header_flags) ||
+            ((header_flags & 0x0001U) != 0 && !number(&skipped)) ||
+            ((header_flags & 0x0002U) != 0 && !number(&skipped)) || !number(&archive_flags)) {
+            return std::nullopt;
+        }
+        return RarHeaderInfo{5, (archive_flags & 0x0004U) != 0, false};
+    }
+    return std::nullopt;
 }
 
 QString ArchiveFormatName(ArchiveFormat format)
@@ -69,11 +137,19 @@ std::unique_ptr<ArchiveReader> ArchiveFactory::Open(const QFileInfo& file,
     const ArchiveFormat format = SniffArchiveFormat(*header);
     switch (format) {
         case ArchiveFormat::Rar:
+            // libarchive reads no solid RAR 4 past its first entry: said
+            // before trying (docs/milestones/M17-rar-7z.md, 待確認問題 8).
+            // Encrypted names are libarchive's to find, as for 7z.
+            if (const std::optional<RarHeaderInfo> rar = SniffRarHeader(*header);
+                rar && rar->version == 4 && rar->solid && !rar->headers_encrypted) {
+                error->kind = VfsError::Kind::Unsupported;
+                error->detail = kRar4SolidDetail;
+                return nullptr;
+            }
+            [[fallthrough]];
         case ArchiveFormat::SevenZip:
         case ArchiveFormat::Tar:
-            error->kind = VfsError::Kind::Unsupported;
-            error->detail = ArchiveFormatName(format);
-            return nullptr;
+            return LibarchiveReader::Open(file, format, options, error);
         case ArchiveFormat::Zip:
         case ArchiveFormat::Unknown:
             break;

@@ -14,3 +14,8 @@ tests/images/manifest.json text
 # 第三方的原始檔照原樣保存、不轉換換行：與上游逐位元組相同，更新時可以直接比對
 third_party/stb_image_resize2/stb_image_resize2.h -text
 third_party/stb_image_resize2/LICENSE -text
+
+# 壓縮檔的測試資料照原樣保存、不轉換換行（說明除外）；libarchive 的授權與上游逐位元組相同
+tests/archives/** binary
+tests/archives/README.md text diff merge
+tests/archives/libarchive/COPYING -text diff

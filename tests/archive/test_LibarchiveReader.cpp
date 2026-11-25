@@ -1,0 +1,526 @@
+#include <QFile>
+#include <QFileInfo>
+#include <QRandomGenerator>
+#include <QTemporaryDir>
+#include <QTest>
+
+#include <memory>
+
+#include "LibarchiveWriter.h"
+#include "archive/ArchiveDataCache.h"
+#include "archive/ArchiveFactory.h"
+#include "archive/LibarchiveReader.h"
+
+namespace tsuzuku {
+
+using test::LibarchiveEntry;
+using test::LibarchiveFormat;
+using test::WriteLibarchive;
+
+// RAR, 7z and TAR with libarchive (docs/milestones/M17-rar-7z.md). RAR files
+// are libarchive's own test files (tests/archives/README.md); 7z and TAR
+// are written by libarchive here.
+class TestLibarchiveReader : public QObject {
+    Q_OBJECT
+
+private slots:
+    void init();
+    void cleanup();
+
+    void open_rar4_listsFilesAndFoldersWithoutLinks();
+    void read_rar4_givesTheContent();
+    void open_rar4UnicodeNames_asStored();
+    void open_rar4NameAsBytes_decodedAsUtf8();
+    void open_rar5_listsAndReadsEveryEntry();
+    void open_rar5UnicodeNames_asStored();
+    void open_rar5Solid_listingKeepsTheContents();
+    void read_encryptedContent_listedButEncrypted_data();
+    void read_encryptedContent_listedButEncrypted();
+    void open_encryptedNames_isEncrypted_data();
+    void open_encryptedNames_isEncrypted();
+    void open_damaged_isCorrupt_data();
+    void open_damaged_isCorrupt();
+    void open_rarWithoutEntries_isCorrupt_data();
+    void open_rarWithoutEntries_isCorrupt();
+    void read_7zInOrder_onePassAfterTheListing();
+    void read_7zBackwards_fromTheCache();
+    void read_7zCacheTooSmall_dropsTheFarthest();
+    void read_7zBy7Zip_anyEntry();
+    void read_7zNotSolid_anyEntry();
+    void open_sameArchiveAgain_indexFromTheCache();
+    void open_tarNamesInShiftJis_detected();
+    void open_compressedTar_isSolidAndReads();
+    void read_largerThanTheLimit_isTooLarge();
+    void readHead_givesTheStart();
+    void read_folder_isNotAFile();
+
+private:
+    static QString Data(const QString& name)
+    {
+        return QStringLiteral(TSUZUKU_SOURCE_DIR "/tests/archives/") + name;
+    }
+    static std::unique_ptr<LibarchiveReader> OpenFile(const QString& path, ArchiveFormat format,
+                                                      VfsError* error = nullptr)
+    {
+        VfsError ignored;
+        return LibarchiveReader::Open(QFileInfo(path), format, {}, error ? error : &ignored);
+    }
+    static std::unique_ptr<LibarchiveReader> OpenBytes(const QByteArray& bytes,
+                                                       ArchiveFormat format,
+                                                       VfsError* error = nullptr)
+    {
+        VfsError ignored;
+        return LibarchiveReader::Open(bytes, QStringLiteral("D:/test"), format, {},
+                                      error ? error : &ignored);
+    }
+    static QStringList Names(const LibarchiveReader& reader)
+    {
+        QStringList names;
+        for (const ArchiveEntry& entry : reader.GetEntries()) {
+            names << entry.name;
+        }
+        return names;
+    }
+    static qsizetype IndexOf(const LibarchiveReader& reader, const QString& name)
+    {
+        return Names(reader).indexOf(name);
+    }
+    // count pages of size bytes, named 01.jpg on, of random bytes: 7z cannot
+    // shrink them, as it cannot shrink scanned pages.
+    static QList<LibarchiveEntry> Pages(int count, int size)
+    {
+        QList<LibarchiveEntry> pages;
+        for (int i = 1; i <= count; ++i) {
+            QByteArray data(size, Qt::Uninitialized);
+            for (char& byte : data) {
+                byte = char(QRandomGenerator::global()->bounded(256));
+            }
+            pages.append(LibarchiveEntry{
+                .name = QStringLiteral("%1.jpg").arg(i, 2, 10, QLatin1Char('0')), .data = data});
+        }
+        return pages;
+    }
+    QString WriteFile(const QString& name, const QByteArray& bytes)
+    {
+        const QString path = folder_->filePath(name);
+        QFile file(path);
+        if (!file.open(QIODevice::WriteOnly)) {
+            return QString();
+        }
+        file.write(bytes);
+        return path;
+    }
+
+    std::unique_ptr<QTemporaryDir> folder_;
+};
+
+void TestLibarchiveReader::init()
+{
+    folder_ = std::make_unique<QTemporaryDir>();
+    QVERIFY(folder_->isValid());
+    ArchiveDataCache::Instance().Clear();
+    ArchiveDataCache::Instance().SetMaxBytes(ArchiveDataCache::kDefaultMaxBytes);
+}
+
+void TestLibarchiveReader::cleanup()
+{
+    ArchiveDataCache::Instance().Clear();
+    ArchiveDataCache::Instance().SetMaxBytes(ArchiveDataCache::kDefaultMaxBytes);
+    folder_.reset();
+}
+
+void TestLibarchiveReader::open_rar4_listsFilesAndFoldersWithoutLinks()
+{
+    VfsError error;
+    const auto reader = OpenFile(Data(QStringLiteral("libarchive/test_read_format_rar.rar")),
+                                 ArchiveFormat::Rar, &error);
+    QVERIFY2(reader, qPrintable(error.detail));
+    QCOMPARE(reader->GetFormat(), QStringLiteral("RAR"));
+    QVERIFY(!reader->IsSolid());
+    // The link testlink is not a page: left out.
+    QCOMPARE(Names(*reader),
+             (QStringList{QStringLiteral("test.txt"), QStringLiteral("testdir/test.txt"),
+                          QStringLiteral("testdir"), QStringLiteral("testemptydir")}));
+    const QList<ArchiveEntry>& entries = reader->GetEntries();
+    QVERIFY(!entries[0].folder);
+    QCOMPARE(entries[0].size, 20);
+    QVERIFY(entries[0].modified.isValid());
+    QVERIFY(entries[2].folder);
+    QVERIFY(entries[3].folder);
+}
+
+void TestLibarchiveReader::read_rar4_givesTheContent()
+{
+    const auto reader =
+        OpenFile(Data(QStringLiteral("libarchive/test_read_format_rar.rar")), ArchiveFormat::Rar);
+    QVERIFY(reader);
+    for (const QString& name : {QStringLiteral("test.txt"), QStringLiteral("testdir/test.txt")}) {
+        const VfsData data = reader->Read(IndexOf(*reader, name), 1000);
+        QVERIFY2(!data.error, qPrintable(data.error ? data.error->detail : QString()));
+        QCOMPARE(data.bytes, QByteArray("test text document\r\n"));
+    }
+}
+
+void TestLibarchiveReader::open_rar4UnicodeNames_asStored()
+{
+    const auto reader = OpenFile(
+        Data(QStringLiteral("libarchive/test_read_format_rar_unicode.rar")), ArchiveFormat::Rar);
+    QVERIFY(reader);
+    const QStringList names = Names(*reader);
+    QVERIFY2(names.contains(QStringLiteral("表だよ/新しいフォルダ/新規テキスト ドキュメント.txt")),
+             qPrintable(names.join(u'\n')));
+    QVERIFY(names.contains(QStringLiteral("表だよ")));
+    const ArchiveEntry& entry = reader->GetEntries()[IndexOf(
+        *reader, QStringLiteral("表だよ/漢字長いファイル名long-filename-in-漢字.txt"))];
+    QVERIFY(entry.name_complete);
+    QCOMPARE(entry.size, 5);
+}
+
+void TestLibarchiveReader::open_rar4NameAsBytes_decodedAsUtf8()
+{
+    // One name is stored as bytes (UTF-8), not in RAR's Unicode: decoded as
+    // ZIP names are.
+    const auto reader = OpenFile(
+        Data(QStringLiteral("libarchive/test_read_format_rar_unicode.rar")), ArchiveFormat::Rar);
+    QVERIFY(reader);
+    const qsizetype index = IndexOf(*reader, QStringLiteral("abcdefghijklmnopqrsテスト.txt"));
+    QVERIFY2(index >= 0, qPrintable(Names(*reader).join(u'\n')));
+    QCOMPARE(reader->GetEntries()[index].name_encoding, FilenameDecoder::Encoding::Utf8);
+    QCOMPARE(reader->GetEntries()[index].raw_name,
+             QByteArray("abcdefghijklmnopqrs\xE3\x83\x86\xE3\x82\xB9\xE3\x83\x88.txt"));
+}
+
+void TestLibarchiveReader::open_rar5_listsAndReadsEveryEntry()
+{
+    const auto reader =
+        OpenFile(Data(QStringLiteral("libarchive/test_read_format_rar5_multiple_files.rar")),
+                 ArchiveFormat::Rar);
+    QVERIFY(reader);
+    QVERIFY(!reader->IsSolid());
+    QCOMPARE(Names(*reader),
+             (QStringList{QStringLiteral("test1.bin"), QStringLiteral("test2.bin"),
+                          QStringLiteral("test3.bin"), QStringLiteral("test4.bin")}));
+    // Backwards: a non-solid archive starts again and skips what is before.
+    for (const qsizetype index : {3, 0, 2, 1}) {
+        const VfsData data = reader->Read(index, 1 << 20);
+        QVERIFY2(!data.error, qPrintable(data.error ? data.error->detail : QString()));
+        QCOMPARE(data.bytes.size(), 4096);
+    }
+    const auto stored = OpenFile(
+        Data(QStringLiteral("libarchive/test_read_format_rar5_stored.rar")), ArchiveFormat::Rar);
+    QVERIFY(stored);
+    QCOMPARE(stored->Read(0, 1000).bytes, QByteArray("hello libarchive test suite!\n"));
+}
+
+void TestLibarchiveReader::open_rar5UnicodeNames_asStored()
+{
+    const auto reader = OpenFile(
+        Data(QStringLiteral("libarchive/test_read_format_rar5_unicode.rar")), ArchiveFormat::Rar);
+    QVERIFY(reader);
+    QVERIFY2(Names(*reader).contains(QStringLiteral("\U0001F44B\U0001F30E.txt")),
+             qPrintable(Names(*reader).join(u'\n')));
+}
+
+void TestLibarchiveReader::open_rar5Solid_listingKeepsTheContents()
+{
+    // A solid RAR 5 decompresses what it skips: the listing keeps it, and
+    // reading after starts no other pass.
+    const QString path = WriteFile(QStringLiteral("solid.rar"), [] {
+        QFile file(
+            Data(QStringLiteral("libarchive/test_read_format_rar5_multiple_files_solid.rar")));
+        return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+    }());
+    const auto reader = OpenFile(path, ArchiveFormat::Rar);
+    QVERIFY(reader);
+    QVERIFY(reader->IsSolid());
+    QCOMPARE(reader->GetPassCount(), 1);
+    for (const qsizetype index : {3, 1, 0, 2}) {
+        const VfsData data = reader->Read(index, 1 << 20);
+        QVERIFY2(!data.error, qPrintable(data.error ? data.error->detail : QString()));
+        QCOMPARE(data.bytes.size(), 4096);
+    }
+    QCOMPARE(reader->GetPassCount(), 1);
+}
+
+void TestLibarchiveReader::read_encryptedContent_listedButEncrypted_data()
+{
+    QTest::addColumn<QString>("file");
+    QTest::addColumn<ArchiveFormat>("format");
+    QTest::addColumn<QString>("name");
+    QTest::addColumn<QString>("detail");
+    QTest::newRow("rar 4") << QStringLiteral("libarchive/test_read_format_rar_encryption_data.rar")
+                           << ArchiveFormat::Rar << QStringLiteral("foo.txt")
+                           << QStringLiteral("RAR");
+    QTest::newRow("rar 5") << QStringLiteral("libarchive/test_read_format_rar5_encrypted.rar")
+                           << ArchiveFormat::Rar << QStringLiteral("b.txt")
+                           << QStringLiteral("RAR");
+    QTest::newRow("7z") << QStringLiteral("encrypted-data.7z") << ArchiveFormat::SevenZip
+                        << QStringLiteral("01.txt") << QStringLiteral("7z");
+}
+
+void TestLibarchiveReader::read_encryptedContent_listedButEncrypted()
+{
+    QFETCH(QString, file);
+    QFETCH(ArchiveFormat, format);
+    QFETCH(QString, name);
+    QFETCH(QString, detail);
+    const auto reader = OpenFile(Data(file), format);
+    QVERIFY(reader);
+    const qsizetype index = IndexOf(*reader, name);
+    QVERIFY(index >= 0);
+    QVERIFY(reader->GetEntries()[index].encrypted);
+    const VfsData data = reader->Read(index, 1 << 20);
+    QVERIFY(data.error);
+    QCOMPARE(data.error->kind, VfsError::Kind::Encrypted);
+    QCOMPARE(data.error->detail, detail);  // the format, for the message
+    QCOMPARE(data.error->path.inner, name);
+}
+
+void TestLibarchiveReader::open_encryptedNames_isEncrypted_data()
+{
+    QTest::addColumn<QString>("file");
+    QTest::addColumn<ArchiveFormat>("format");
+    QTest::addColumn<QString>("detail");
+    QTest::newRow("rar 4") << QStringLiteral(
+                                  "libarchive/test_read_format_rar_encryption_header.rar")
+                           << ArchiveFormat::Rar << QStringLiteral("RAR");
+    QTest::newRow("rar 5") << QStringLiteral(
+                                  "libarchive/test_read_format_rar5_encrypted_filenames.rar")
+                           << ArchiveFormat::Rar << QStringLiteral("RAR");
+    QTest::newRow("7z") << QStringLiteral("encrypted-names.7z") << ArchiveFormat::SevenZip
+                        << QStringLiteral("7z");
+}
+
+void TestLibarchiveReader::open_encryptedNames_isEncrypted()
+{
+    QFETCH(QString, file);
+    QFETCH(ArchiveFormat, format);
+    QFETCH(QString, detail);
+    VfsError error;
+    QVERIFY(!OpenFile(Data(file), format, &error));
+    QCOMPARE(error.kind, VfsError::Kind::Encrypted);
+    QCOMPARE(error.detail, detail);
+    QCOMPARE(error.path, (VfsPath{Data(file), QString()}));
+}
+
+void TestLibarchiveReader::open_damaged_isCorrupt_data()
+{
+    QTest::addColumn<QString>("file");
+    QTest::newRow("rar 4") << QStringLiteral("libarchive/test_read_format_rar_invalid1.rar");
+    QTest::newRow("rar 5") << QStringLiteral("libarchive/test_read_format_rar5_truncated_huff.rar");
+}
+
+void TestLibarchiveReader::open_damaged_isCorrupt()
+{
+    QFETCH(QString, file);
+    VfsError error;
+    const auto reader = OpenFile(Data(file), ArchiveFormat::Rar, &error);
+    if (reader) {
+        // Listed: reading what it lists says it is damaged.
+        bool damaged = false;
+        for (qsizetype i = 0; i < reader->GetEntries().size(); ++i) {
+            const VfsData data = reader->Read(i, 1 << 20);
+            damaged = damaged || (data.error && (data.error->kind == VfsError::Kind::Corrupt ||
+                                                 data.error->kind == VfsError::Kind::DataCorrupt));
+        }
+        QVERIFY(damaged);
+        return;
+    }
+    QCOMPARE(error.kind, VfsError::Kind::Corrupt);
+    QVERIFY(!error.detail.isEmpty());  // libarchive's message
+}
+
+void TestLibarchiveReader::open_rarWithoutEntries_isCorrupt_data()
+{
+    // libarchive takes a RAR 5 cut short in its first header for an archive
+    // without entries: damaged, not empty.
+    QTest::addColumn<QByteArray>("bytes");
+    QFile file(Data(QStringLiteral("libarchive/test_read_format_rar5_multiple_files.rar")));
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    QTest::newRow("rar 5 cut short") << file.read(40);
+    QTest::newRow("rar 5 signature only") << QByteArray("Rar!\x1A\x07\x01\x00", 8);
+    QTest::newRow("rar 5 then other bytes") << QByteArray("Rar!\x1A\x07\x01\x00 and more", 17);
+    QTest::newRow("rar 4 signature only") << QByteArray("Rar!\x1A\x07\x00", 7);
+}
+
+void TestLibarchiveReader::open_rarWithoutEntries_isCorrupt()
+{
+    QFETCH(QByteArray, bytes);
+    VfsError error;
+    QVERIFY(!OpenBytes(bytes, ArchiveFormat::Rar, &error));
+    QCOMPARE(error.kind, VfsError::Kind::Corrupt);
+}
+
+void TestLibarchiveReader::read_7zInOrder_onePassAfterTheListing()
+{
+    const auto reader = OpenBytes(WriteLibarchive(LibarchiveFormat::SevenZip, Pages(10, 2000)),
+                                  ArchiveFormat::SevenZip);
+    QVERIFY(reader);
+    QVERIFY(reader->IsSolid());
+    QCOMPARE(reader->GetPassCount(), 1);  // the listing
+    for (qsizetype index = 0; index < 10; ++index) {
+        const VfsData data = reader->Read(index, 1 << 20);
+        QVERIFY2(!data.error, qPrintable(data.error ? data.error->detail : QString()));
+        QCOMPARE(data.bytes.size(), 2000);
+    }
+    QCOMPARE(reader->GetPassCount(), 2);  // reading went on
+}
+
+void TestLibarchiveReader::read_7zBackwards_fromTheCache()
+{
+    // Going to the last page decompresses those before it: kept, going back
+    // reads them from memory (docs/milestones/M17-rar-7z.md, solid 壓縮檔).
+    const QList<LibarchiveEntry> pages = Pages(10, 2000);
+    const QString path =
+        WriteFile(QStringLiteral("pages.7z"), WriteLibarchive(LibarchiveFormat::SevenZip, pages));
+    const auto reader = OpenFile(path, ArchiveFormat::SevenZip);
+    QVERIFY(reader);
+    QCOMPARE(reader->Read(9, 1 << 20).bytes, pages[9].data);
+    const int passes = reader->GetPassCount();
+    for (const qsizetype index : {3, 0, 8}) {
+        QCOMPARE(reader->Read(index, 1 << 20).bytes, pages[index].data);
+    }
+    QCOMPARE(reader->GetPassCount(), passes);
+    QVERIFY(ArchiveDataCache::Instance().GetBytes() >= 10 * 2000);
+}
+
+void TestLibarchiveReader::read_7zCacheTooSmall_dropsTheFarthest()
+{
+    // What does not fit is dropped, the farthest from the page read first
+    // (docs/milestones/M17-rar-7z.md, solid 壓縮檔): reading the last page
+    // keeps those just before it; going back to the first decompresses it
+    // again from the start, and drops the last page.
+    ArchiveDataCache::Instance().SetMaxBytes(4 * 2000);  // 4 pages: a page is a quarter
+    const QList<LibarchiveEntry> pages = Pages(10, 2000);
+    const QString path =
+        WriteFile(QStringLiteral("pages.7z"), WriteLibarchive(LibarchiveFormat::SevenZip, pages));
+    const auto reader = OpenFile(path, ArchiveFormat::SevenZip);
+    QVERIFY(reader);
+    QCOMPARE(reader->Read(9, 1 << 20).bytes, pages[9].data);
+    QCOMPARE(ArchiveDataCache::Instance().GetBytes(), 4 * 2000);  // 6 to 9
+    const int passes = reader->GetPassCount();
+    QCOMPARE(reader->Read(0, 1 << 20).bytes, pages[0].data);  // dropped: decompressed again
+    QCOMPARE(reader->GetPassCount(), passes + 1);
+    // Opened again: what is kept is read without decompressing.
+    const auto again = OpenFile(path, ArchiveFormat::SevenZip);
+    QVERIFY(again);
+    QCOMPARE(again->Read(6, 1 << 20).bytes, pages[6].data);
+    QCOMPARE(again->GetPassCount(), 0);  // 0 and 6 to 8 kept
+    QCOMPARE(again->Read(9, 1 << 20).bytes, pages[9].data);
+    QCOMPARE(again->GetPassCount(), 1);  // 9 dropped
+}
+
+void TestLibarchiveReader::read_7zBy7Zip_anyEntry()
+{
+    // 7-Zip's default: LZMA2, solid, one block (tests/archives/README.md).
+    const auto reader = OpenFile(Data(QStringLiteral("solid.7z")), ArchiveFormat::SevenZip);
+    QVERIFY(reader);
+    QVERIFY(reader->IsSolid());
+    QCOMPARE(Names(*reader), (QStringList{QStringLiteral("01.txt"), QStringLiteral("02.txt"),
+                                          QStringLiteral("03.txt")}));
+    for (const qsizetype index : {2, 0, 1}) {
+        QCOMPARE(reader->Read(index, 1000).bytes,
+                 QStringLiteral("page %1 content\n").arg(index + 1).toLatin1());
+    }
+}
+
+void TestLibarchiveReader::read_7zNotSolid_anyEntry()
+{
+    const auto reader = OpenFile(Data(QStringLiteral("not-solid.7z")), ArchiveFormat::SevenZip);
+    QVERIFY(reader);
+    QCOMPARE(Names(*reader), (QStringList{QStringLiteral("01.txt"), QStringLiteral("02.txt"),
+                                          QStringLiteral("03.txt")}));
+    for (const qsizetype index : {2, 0, 1}) {
+        QCOMPARE(reader->Read(index, 1000).bytes,
+                 QStringLiteral("page %1 content\n").arg(index + 1).toLatin1());
+    }
+}
+
+void TestLibarchiveReader::open_sameArchiveAgain_indexFromTheCache()
+{
+    // Closed while idle and opened again (ArchiveBackend): not listed again.
+    const QString path = WriteFile(QStringLiteral("pages.7z"),
+                                   WriteLibarchive(LibarchiveFormat::SevenZip, Pages(3, 100)));
+    auto first = OpenFile(path, ArchiveFormat::SevenZip);
+    QVERIFY(first);
+    QCOMPARE(first->GetPassCount(), 1);
+    const QStringList names = Names(*first);
+    first.reset();
+    const auto again = OpenFile(path, ArchiveFormat::SevenZip);
+    QVERIFY(again);
+    QCOMPARE(again->GetPassCount(), 0);
+    QCOMPARE(Names(*again), names);
+    QCOMPARE(again->Read(2, 1000).bytes.size(), 100);
+}
+
+void TestLibarchiveReader::open_tarNamesInShiftJis_detected()
+{
+    // TAR stores bytes: names that are not UTF-8 are detected as ZIP's are.
+    const QByteArray volume("\x91\xE6\x82\x50\x8A\xAA");    // 第１巻 in Shift-JIS
+    const QByteArray page("\x83\x79\x81\x5B\x83\x57.jpg");  // ページ.jpg
+    const auto reader =
+        OpenBytes(WriteLibarchive(LibarchiveFormat::Tar,
+                                  {LibarchiveEntry{.raw_name = volume + "/", .folder = true},
+                                   LibarchiveEntry{.raw_name = volume + "/" + page, .data = "p"}}),
+                  ArchiveFormat::Tar);
+    QVERIFY(reader);
+    QVERIFY(!reader->IsSolid());
+    QCOMPARE(reader->GetNameEncoding(), FilenameDecoder::Encoding::ShiftJis);
+    QVERIFY2(Names(*reader).contains(QStringLiteral("第１巻/ページ.jpg")),
+             qPrintable(Names(*reader).join(u'\n')));
+    QCOMPARE(reader->Read(IndexOf(*reader, QStringLiteral("第１巻/ページ.jpg")), 10).bytes,
+             QByteArray("p"));
+}
+
+void TestLibarchiveReader::open_compressedTar_isSolidAndReads()
+{
+    const QList<LibarchiveEntry> pages = Pages(5, 1000);
+    const QByteArray bytes = WriteLibarchive(LibarchiveFormat::TarGzip, pages);
+    QCOMPARE(SniffArchiveFormat(bytes), ArchiveFormat::Tar);
+    const auto reader = OpenBytes(bytes, ArchiveFormat::Tar);
+    QVERIFY(reader);
+    QVERIFY(reader->IsSolid());  // one stream
+    for (const qsizetype index : {4, 1}) {
+        QCOMPARE(reader->Read(index, 1 << 20).bytes, pages[index].data);
+    }
+}
+
+void TestLibarchiveReader::read_largerThanTheLimit_isTooLarge()
+{
+    const auto reader = OpenBytes(WriteLibarchive(LibarchiveFormat::SevenZip, Pages(2, 5000)),
+                                  ArchiveFormat::SevenZip);
+    QVERIFY(reader);
+    const VfsData data = reader->Read(1, 4999);
+    QVERIFY(data.error);
+    QCOMPARE(data.error->kind, VfsError::Kind::TooLarge);
+    QCOMPARE(data.error->path.inner, QStringLiteral("02.jpg"));
+}
+
+void TestLibarchiveReader::readHead_givesTheStart()
+{
+    const QList<LibarchiveEntry> pages = Pages(3, 3000);
+    for (const LibarchiveFormat format : {LibarchiveFormat::SevenZip, LibarchiveFormat::Tar}) {
+        const auto reader = OpenBytes(
+            WriteLibarchive(format, pages),
+            format == LibarchiveFormat::Tar ? ArchiveFormat::Tar : ArchiveFormat::SevenZip);
+        QVERIFY(reader);
+        QCOMPARE(reader->ReadHead(2, 100).bytes, pages[2].data.left(100));
+        QCOMPARE(reader->ReadHead(0, 10'000).bytes, pages[0].data);  // all of a shorter one
+        QCOMPARE(reader->Read(1, 1 << 20).bytes, pages[1].data);     // reading goes on
+    }
+}
+
+void TestLibarchiveReader::read_folder_isNotAFile()
+{
+    const auto reader =
+        OpenFile(Data(QStringLiteral("libarchive/test_read_format_rar.rar")), ArchiveFormat::Rar);
+    QVERIFY(reader);
+    const VfsData data = reader->Read(IndexOf(*reader, QStringLiteral("testdir")), 1000);
+    QVERIFY(data.error);
+    QCOMPARE(data.error->kind, VfsError::Kind::NotAFile);
+}
+
+}  // namespace tsuzuku
+
+QTEST_GUILESS_MAIN(tsuzuku::TestLibarchiveReader)
+#include "test_LibarchiveReader.moc"
