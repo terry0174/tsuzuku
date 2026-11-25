@@ -313,6 +313,27 @@ RAR 的限制（libarchive）：不壓縮（stored）的項目不檢查 CRC，�
   - project_plan v2.78：依實作更新支援格式、libarchive 的限制、4、4.1～4.4、圖片快取與預覽模式的動畫（M12-R5）、目錄樹
   - 驗收清單依實作重寫（18 項），以截圖程式（不放進 repo）確認：縮圖與提示、右鍵選單與「檔名的編碼」子選單（RAR 4 的 Shift-JIS、GBK 的 ZIP、灰色的 RAR5 與 7z）、無法開啟的訊息、加密頁的錯誤畫面、7z 中的動畫播放；Release 量測 `archive-pages.7z`（實作時的決定 15）
   - 勾選工作項目 7。下一步：/code-review，之後全部的測試、格式檢查、clang-check、本機 ci-windows，寫驗收說明後交付
+- /code-review（整個節點，`6210c28..m17-rar-7z`）：15 項（重要 13、小問題 2），另有 9 項因數量上限沒有列出的小問題，都確認是實際的問題。已修正，各自先寫能重現的測試（修改前失敗）：
+  1. 讀取項目時以非 const 的 `operator[]` 複製與索引快取共用的清單，讀到的參照可能指向另一個執行緒釋放的記憶體（`1ed5629`）
+  2. errno 留著 `ENOMEM` 時，libarchive 轉換名稱失敗就結束整個程式（`de18c3a`）
+  3. Latin-1 範圍的 Unicode 名稱（pax 的 TAR、RAR 4 的 Unicode 名稱）在 Windows 被當成位元組，解碼成亂碼（`9668da3`，測試資料 `rar4-unicode-latin1.rar`）
+  4. 名稱一律正規化為 NFC：macOS 的 libarchive 把轉換的名稱分解成 NFD，macOS 的 CI 會失敗（`833f701`）
+  5. 只加密內容的 RAR 損毀時被說成加密的檔名（`0d280ea`）
+  6. 有幾個 solid 區塊的 7z 被當成不是 solid（`2b5e0ab`，測試資料 `several-blocks.7z`）
+  7. 再開啟的讀取器讀頁面的開頭時，擠掉快取中正在看的頁附近的內容（`9509d9f`）
+  8. 列出 solid 的 RAR 5、壓縮過的 TAR 時解出的內容擠掉正在讀的壓縮檔的頁；列出失敗時移除已放進去的內容（`a343d0a`）
+- 暫停（2026-11-25，負責人要切換 AI 的帳號）。下一步，還沒處理的審查項目（依嚴重程度）：
+  - `ArchiveBackend::CloseIdle()` 閒置 10 秒就關閉正在讀的 solid 壓縮檔：一頁看超過 10 秒時，下一次翻頁的預載要從頭解壓縮（`archive-pages.7z` 在第 500 頁約 9 秒）。建議正在讀的 solid 壓縮檔不因閒置關閉；這與記憶體（M17-R1）有關，交付時說明
+  - 雙頁讀頁面的開頭之後，`ImageLoader` 因開頭不夠判斷尺寸而改讀整頁時，重新開始另一個 pass，回到 M17 工作項目 6 修正前的互相從頭解壓縮：讀取器記住讀開頭時解出的整個項目，緊接著讀同一個項目時直接使用
+  - 損毀的項目每次讀取（預載會重試）都從頭解壓縮：讀取器記住失敗的位置
+  - lzma 壓縮的 TAR 認不出來（沒有檔頭的魔術數字，交給 libzip 後說「損毀」）：比照 libarchive 的判斷方式認得，或從文件與 `NewArchive()` 拿掉 lzma
+  - `ImageCache::BytesOf()` 加上動畫的檔案（M12-R5）之後，預覽模式與閱讀模式把正在看的頁的大小當作每一頁的估計：預載的頁數與動畫可用的記憶體變少。估計其他頁時不算檔案
+  - 在壓縮檔的最上層選了檔名的編碼之後，錯誤清單留著舊路徑的錯誤；在其中的資料夾選了之後，上一頁回到舊的路徑：比照 `ResetPathsInArchives()`
+  - 「檔名的編碼(&E)」與「在檔案總管中顯示(&E)」的快速鍵重複，按 E 不再直接開啟檔案總管
+  - 沒有列出的小問題：錯誤清單中無法列出的位置那一列仍顯示 `RAR`、`RAR 4 solid` 的細節；RAR 4 的名稱無法解碼時，提示顯示整個路徑的位元組；名稱像 `x.cbz` 的資料夾中也出現「檔名的編碼」；solid 壓縮檔讀開頭時，項目的 CRC 錯誤讓開頭也讀不到；截斷的 solid RAR 5、壓縮過的 TAR 無法開啟（實際試過：截斷三分之一的 solid RAR 5 照樣列出前面的項目，要再確認哪種截斷會失敗）；測試名稱 `clear_dropsEverything`、`readHead_givesTheStart`、`sniffRarHeader_headers` 不是三段；`RefreshThumbnails()` 沒有測試；commit `7d9c1eb` 改了行為，測試在另一個 commit（`5edf2b5`，已 push，交付時說明）
+  - 之後：project_plan v2.79（4.2 的 solid 判斷、名稱的取得與正規化、快取的位置與列出時的內容等審查的修改）、全部的測試、format-check、clang-check、本機 ci-windows、驗收說明後交付
+  - 仍等負責人回答：commit `9a32fcc` 的類別寫成 perf（應為 feat），已 push，要不要改寫
+- 本機的狀態：全部 86 個測試在 `cadc07f` 時通過，沒有警告；之後的修正只跑了相關的測試（`test_LibarchiveReader` 53、`test_ArchiveDataCache` 20、`test_ArchiveBackend` 32、`test_ArchiveFactory` 42，都通過），全部的測試在繼續時重跑
 
 ## 驗收紀錄
 
