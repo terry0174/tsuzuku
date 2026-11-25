@@ -1861,11 +1861,6 @@
         <translation>這裡有 %1 個錯誤：點一下開啟錯誤清單</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="2858"/>
-        <source>File Name &amp;Encoding</source>
-        <translation>檔名的編碼(&amp;E)</translation>
-    </message>
-    <message>
         <location filename="../../src/ui/MainWindow.cpp" line="2872"/>
         <source>Automatic (%1)</source>
         <translation>自動判斷（%1）</translation>
@@ -1974,6 +1969,11 @@
         <location filename="../../src/ui/MainWindow.cpp" line="3054"/>
         <source>%1 folder</source>
         <translation>%1 個資料夾</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/MainWindow.cpp" line="2858"/>
+        <source>File Na&amp;me Encoding</source>
+        <translation>檔名的編碼(&amp;M)</translation>
     </message>
     <message>
         <location filename="../../src/ui/MainWindow.cpp" line="3054"/>
@@ -2218,7 +2218,7 @@
         <translation>播放</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="2755"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="2759"/>
         <source>C&amp;ustom Scale (%1%)</source>
         <translation>指定比例（%1%）(&amp;U)</translation>
     </message>

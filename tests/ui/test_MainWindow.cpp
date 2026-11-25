@@ -149,6 +149,7 @@ private slots:
     void contextMenu_archive_hasTheEncodingsOfItsNames();
     void contextMenu_nameEncodingChosen_listsTheArchiveFromItsTop();
     void contextMenu_namesInUnicode_noEncodingToChoose();
+    void contextMenu_archive_encodingsLetterOfItsOwn();
     void locationField_deleteKey_isNotTheDeleteShortcut();
     void locationField_changedDeleteShortcut_isNotTheDeleteShortcut();
     void locationField_cutCopyPaste_editTheText();
@@ -594,6 +595,19 @@ private:
     static bool IsThumbnailMode(const MainWindow& window)
     {
         return !window.IsPreviewMode() && !window.IsReadingMode();
+    }
+    // The letter after the "&" of a text, in upper case; none without one.
+    static QChar MnemonicOf(const QString& text)
+    {
+        for (qsizetype i = 0; i + 1 < text.size(); ++i) {
+            if (text[i] == u'&') {
+                if (text[i + 1] != u'&') {
+                    return text[i + 1].toUpper();
+                }
+                ++i;  // "&&": an ampersand
+            }
+        }
+        return {};
     }
     static QListView* List(MainWindow& window)
     {
@@ -1130,6 +1144,34 @@ void TestMainWindow::contextMenu_archive_hasTheEncodingsOfItsNames()
     list->setCurrentIndex(list->model()->index(0, 0));  // the archive
     const std::unique_ptr<QMenu> on_item(window.CreateContextMenu(true));
     QVERIFY(on_item->findChild<QMenu*>(QStringLiteral("menuNameEncoding")) != nullptr);
+}
+
+void TestMainWindow::contextMenu_archive_encodingsLetterOfItsOwn()
+{
+    // In the menus with the encodings of the names (on an archive, on the
+    // empty space in one), their letter is no other item's: pressing it opens
+    // them. Their &E was Show in Explorer's too, which then needed Enter
+    // (M17's review).
+    const QString folder = Data(QStringLiteral("字母"));
+    const QString zip = folder + QStringLiteral("/第1卷.zip");
+    CreateZip(zip, {test::ZipEntry{.name = kShiftJisCover, .data = "1"}});
+    MainWindow window(*settings_, paths_);
+    NavigateAndWait(window, zip);
+    const std::unique_ptr<QMenu> inside(window.CreateContextMenu(false));
+    NavigateAndWait(window, folder);
+    QListView* list = List(window);
+    list->setCurrentIndex(list->model()->index(0, 0));  // the archive
+    const std::unique_ptr<QMenu> on_item(window.CreateContextMenu(true));
+    for (const QMenu* menu : {inside.get(), on_item.get()}) {
+        const QMenu* encodings = menu->findChild<QMenu*>(QStringLiteral("menuNameEncoding"));
+        QVERIFY(encodings != nullptr);
+        const QChar letter = MnemonicOf(encodings->menuAction()->text());
+        QVERIFY(!letter.isNull());
+        for (const QAction* action : menu->actions()) {
+            QVERIFY2(action == encodings->menuAction() || MnemonicOf(action->text()) != letter,
+                     qPrintable(QStringLiteral("%1: %2").arg(letter).arg(action->text())));
+        }
+    }
 }
 
 void TestMainWindow::contextMenu_nameEncodingChosen_listsTheArchiveFromItsTop()

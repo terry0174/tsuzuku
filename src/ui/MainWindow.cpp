@@ -2855,7 +2855,7 @@ void MainWindow::AddNameEncodingMenu(QMenu* menu, const QString& host)
 {
     using Encoding = FilenameDecoder::Encoding;
     const ArchiveBackend::NameEncoding known = archives_.GetNameEncoding(host);
-    QMenu* encodings = menu->addMenu(tr("File Name &Encoding"));
+    QMenu* encodings = menu->addMenu(tr("File Na&me Encoding"));
     encodings->setObjectName(QStringLiteral("menuNameEncoding"));
     // Names all in Unicode or UTF-8 need none. Until the archive is opened
     // (for its cover, or entered) that is not known: one can be chosen.
