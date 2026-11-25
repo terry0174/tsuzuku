@@ -1,6 +1,6 @@
 # M18 書籤
 
-- 狀態：實作中。開始時負責人改變需求（2026-11-25）：Chrome 風格，工具列下方的書籤列（可以選擇是否顯示）、以資料夾分類、路徑旁的圖示快速加入書籤。畫面在 2026-11-26 定案（待確認問題 1–6 照建議），寫進 project_plan（v2.84）
+- 狀態：驗收中（2026-11-26 交付）。開始時負責人改變需求（2026-11-25）：Chrome 風格，工具列下方的書籤列（可以選擇是否顯示）、以資料夾分類、路徑旁的圖示快速加入書籤。畫面在 2026-11-26 定案（待確認問題 1–6 照建議），寫進 project_plan（v2.84）
 - 分支：`m18-bookmarks`
 - 對應的工作項目：project_plan 5.2（書籤）
 
@@ -340,6 +340,35 @@
 
 ## 驗收說明
 
+**第一次交付（2026-11-26）**：
+
+- **完成**：工作項目 1–7。全部 92 個測試執行檔通過（新增 `test_BookmarkStore`、`test_BookmarkBar`、`test_BookmarkBubble`、`test_BookmarkManagerDialog`、`test_BookmarkTreeModel`），建置沒有警告，格式檢查與 clang-cl 檢查（204 個檔案）通過
+- **CI 沒有執行**：GitHub 的免費額度到 12 月才重置，依負責人的決定重置後補跑（加上本節點）。替代：在本機以 CI 的 Windows 設定（`ci-windows`，Release）建置並執行全部測試，92 個全部通過、沒有警告；macOS、Linux 只以 clang-cl 檢查過
+- **建置**：先關閉開著的 Tsuzuku，以 Debug 建置（`scripts\build.cmd build`）。測試資料：`$env:TEMP\tsuzuku-test`（M18 沒有新的；沒有的話以 `powershell -ExecutionPolicy Bypass -File scripts\make-test-folders.ps1` 產生）。書籤存在資料位置的 `bookmarks.json`，驗收時加入的書籤會留著，不要的話在書籤管理員中刪除
+- **要驗收的**：驗收清單第 1–29 項
+- **新的功能**（Chrome 風格，畫面見圖 1–4）：
+  - 路徑欄右端的星號（Ctrl+D）：加入目前的位置（縮圖模式是資料夾或壓縮檔，預覽、閱讀模式是那一頁與模式），「已加入書籤」的小視窗可以改名稱、換資料夾、移除；已經加入時是編輯
+  - 工具列下方的書籤列（Ctrl+Shift+B 顯示或隱藏，預設顯示）：書籤與資料夾的按鈕，資料夾展開下拉選單，放不下的在 »；與上方的控制列一起自動隱藏
+  - 選單列的「書籤」選單；書籤管理員（樹狀結構，新增資料夾、重新命名、刪除、拖曳；快速鍵預設沒有）
+  - 書籤列與下拉選單的右鍵選單（同 Chrome）、書籤列的拖曳
+  - 縮圖的右鍵選單在資料夾或壓縮檔上「加入書籤…」
+- **改了的既有測試**（請確認；也在工作紀錄的最後）：
+  - `test_KeyboardShortcutManager` 的 `defaults_noSettings_followProjectPlan`：全域快速鍵 25 個變為 28 個（加入書籤、顯示書籤列、書籤管理員），加上它們的檢查；`saveToSettings_loadedAgain_givesTheSameShortcuts`：原本以 Ctrl+D 當作沒有使用的鍵，改為 Ctrl+J
+  - `test_SettingsDialog` 的 `shortcuts_global_inTheOrderOfTheMenus`：加上「將這個位置加入書籤」「書籤管理員」「顯示書籤列」
+  - `test_MainWindow` 的 `menus_thumbnailMode_showItsItemsOnly`、`menus_previewMode_showItsItemsOnly`、`readingMode_menus_showItsItemsOnly`：「檢視」選單多了「顯示書籤列」
+  - `test_Icons` 的 `themedIcon_everyToolBarIcon_exists`：多了星號（`star`）那一列
+- **程式碼審查**：交付前以 `/code-review` 審查整個節點，15 個問題全部處理（6 個修正的 commit 與測試、測試的名稱與固定等待、macOS 的限制記在實作時的決定 6），見工作紀錄。比較嚴重的：下拉選單每打開一次就多一份子選單（記憶體一直增加）；縮圖模式按 Tab 後縮圖的快速鍵失效；另一個執行中的 Tsuzuku 拖來的書籤會移動這邊的另一個書籤；選單鍵的右鍵選單是另一個書籤的（選刪除會刪錯）
+- **自我驗證**：截圖確認深色與淺色的星號與小視窗、書籤列（» 與下拉選單、沒有書籤時的提示）、「書籤」選單、書籤管理員（改名、確認刪除、新增資料夾的小視窗）、四種右鍵選單、縮圖的右鍵選單、拖曳時的直線與按下的資料夾。截圖時發現並修正：深色主題的小視窗沒有邊框、書籤管理員的預設按鈕是「新增資料夾」
+- **已知的限制**：
+  - 下拉選單中的項目不能拖曳（Qt 的選單不支援），在書籤管理員中整理（實作時的決定 7）
+  - macOS 系統的選單列中，「書籤」選單的項目沒有右鍵選單（實作時的決定 6）
+  - 書籤列的按鈕不取得鍵盤的焦點：以鍵盤使用書籤在「書籤」選單（Alt+B）
+- **請特別留意**（offscreen 的測試無法確認，要在 Windows 上實際操作）：
+  - 拖曳（第 7、8、19、28 項）：測試以模擬的拖放事件確認，實際的拖曳由 Windows 處理
+  - 小視窗開著時按星號或書籤列（第 26、27 項）：Qt 在 Windows 上會把關閉小視窗的那次按下再交給下面的元件，offscreen 不會；測試確認不再交給下面的元件
+  - 下拉選單中的右鍵選單（第 14、22 項）：Windows 在放開右鍵時才送出右鍵的事件
+- **請負責人確認**：改了的既有測試（上面的清單）；實作時的決定 1–8（特別是：按鈕在放開時開啟、從書籤管理員開啟書籤時管理員關閉、縮圖的右鍵選單在已經加入時是「編輯書籤…」）
+
 ## 工作紀錄
 
 ### 2026-11-25
@@ -373,9 +402,11 @@
   - 測試：拿掉一個固定的等待；13 個測試改為「函式_情境_預期結果」的名稱
   - 記為平台的限制：macOS 系統的選單列中，「書籤」選單的項目沒有右鍵選單（實作時的決定 6）
   - 驗收清單加上第 26–29 項（按星號關閉小視窗、按書籤列關閉小視窗、從書籤列拖到書籤管理員、Tab 的焦點）
+- 審查的修正之後：全部 92 個測試通過、建置沒有警告，格式檢查與 clang-check（204 個檔案）通過；本機的 ci-windows（Release）92 個全部通過、沒有警告。GitHub CI 等 12 月的額度重置
+- 第一次交付（驗收說明）；roadmap v1.88，M18 改為驗收中
   - 其中兩個（按星號又開啟、按書籤列開啟另一個）是 Qt 在 Windows 上把關閉 popup 的按下再交給下面的元件，offscreen 不會這樣，無法在測試中重現：測試確認不再交給下面的元件（`WA_NoMouseReplay`），驗收時請在 Windows 上確認（驗收清單第 26、27 項）
 - 改了的既有測試（工作項目 3）：`test_MainWindow` 的 `menus_thumbnailMode_showItsItemsOnly`、`menus_previewMode_showItsItemsOnly`、`readingMode_menus_showItsItemsOnly`（「檢視」選單多了「顯示書籤列」）
-- 改了的既有測試（交付時列出）：`test_KeyboardShortcutManager` 的 `defaults_noSettings_followProjectPlan`（全域快速鍵 25 個變為 26 個，加上 Ctrl+D 的檢查）、`saveToSettings_loadedAgain_givesTheSameShortcuts`（原本以 Ctrl+D 當作沒有使用的鍵，改為 Ctrl+J）；`test_SettingsDialog` 的 `shortcuts_global_inTheOrderOfTheMenus`（加上「將這個位置加入書籤」；工作項目 3 再加上「顯示書籤列」）；`test_KeyboardShortcutManager` 的 `defaults_noSettings_followProjectPlan` 在工作項目 3 再變為 27 個（Ctrl+Shift+B），工作項目 5 再變為 28 個（書籤管理員，沒有預設的鍵；加上這個檢查）；`test_SettingsDialog` 的 `shortcuts_global_inTheOrderOfTheMenus` 在工作項目 5 再加上「書籤管理員」；`test_MainWindow` 的 `bookmarksMenu_opened_hasItsActionsThenTheBookmarks`、`bookmarksMenu_noBookmarks_hasItsActionsOnly`（工作項目 4 新增的，工作項目 5 多了「書籤管理員…」）；`test_BookmarkBar` 的建立書籤列（`ShowBar()`）多了詢問的介面，既有的測試內容不變（工作項目 5）；審查後：`test_BookmarkManagerDialog` 的 `construct_bookmarks_theBarOpenAndChosen` 改為檢查 DragDrop、`test_MainWindow` 的 `bookmarksMenu_rightClickABookmark_itsContextMenu` 拿掉固定的等待，M18 新增的 13 個測試改為三段的名稱（內容不變）
+- 改了的既有測試（交付時列出）：`test_KeyboardShortcutManager` 的 `defaults_noSettings_followProjectPlan`（全域快速鍵 25 個變為 26 個，加上 Ctrl+D 的檢查）、`saveToSettings_loadedAgain_givesTheSameShortcuts`（原本以 Ctrl+D 當作沒有使用的鍵，改為 Ctrl+J）；`test_SettingsDialog` 的 `shortcuts_global_inTheOrderOfTheMenus`（加上「將這個位置加入書籤」；工作項目 3 再加上「顯示書籤列」）；`test_KeyboardShortcutManager` 的 `defaults_noSettings_followProjectPlan` 在工作項目 3 再變為 27 個（Ctrl+Shift+B），工作項目 5 再變為 28 個（書籤管理員，沒有預設的鍵；加上這個檢查）；`test_SettingsDialog` 的 `shortcuts_global_inTheOrderOfTheMenus` 在工作項目 5 再加上「書籤管理員」；`test_MainWindow` 的 `bookmarksMenu_opened_hasItsActionsThenTheBookmarks`、`bookmarksMenu_noBookmarks_hasItsActionsOnly`（工作項目 4 新增的，工作項目 5 多了「書籤管理員…」）；`test_BookmarkBar` 的建立書籤列（`ShowBar()`）多了詢問的介面，既有的測試內容不變（工作項目 5）；審查後：`test_BookmarkManagerDialog` 的 `construct_bookmarks_theBarOpenAndChosen` 改為檢查 DragDrop、`test_MainWindow` 的 `bookmarksMenu_rightClickABookmark_itsContextMenu` 拿掉固定的等待，M18 新增的 13 個測試改為三段的名稱（內容不變）；`test_Icons` 的 `themedIcon_everyToolBarIcon_exists` 多了 star 那一列（工作項目 2）
 
 ## 驗收紀錄
 
