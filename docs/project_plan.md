@@ -1123,6 +1123,7 @@ public:
 - solid 壓縮（7z、RAR 常見）：要取得後面的項目，必須先解壓縮前面的資料。因此依閱讀順序循序解壓縮，並把解出的頁面放進快取（記憶體不足時寫到暫存資料夾）
 - 不支援 RAR 4 以前的 solid 壓縮檔：libarchive 3.8 從第二個檔案起回報不支援（RAR5 的 solid 可以）。開啟時依壓縮檔的標頭判斷，說明「不支援 RAR 4 以前的 solid 壓縮檔」（M17 負責人決定，不加 UnRAR 程式庫）
 - 不支援加密的 RAR 與 7z（libarchive 不能解密）：只加密內容時列出項目，讀取時回報 `Encrypted`；連檔名也加密時整個壓縮檔無法開啟。都說明「不支援加密的 RAR（7z）」
+- 解壓縮的記憶體：7z 的 LZMA、LZMA2 的字典與 PPMd 的記憶體、xz 的字典以 256 MiB 為上限（7-Zip 最大壓縮的大小；以 overlay 修改 libarchive，M17 待確認問題 9），超過的回報 `TooLarge`
 
 #### 4.3 檔名編碼（FilenameDecoder）
 
@@ -2094,10 +2095,10 @@ class TaskScheduler {
 |------|----------|------|
 | libavif | dav1d | libavif 本身不含 AV1 解碼器，以 dav1d 解碼 |
 | libjpeg-turbo、libpng、libwebp、libjxl | 預設 | libwebp 的動畫解碼（demux）包含在基本功能中 |
-| libzip | 預設（bzip2、AES）＋ liblzma、zstd | 支援 ZIP 的 bzip2、xz、zstd 壓縮方式；AES 原本是為了第五階段的密碼保護 ZIP，M17 規劃時決定不支援有密碼的 ZIP，用不到了（移除要改相依套件，之後檢視相依套件時再決定）。以 overlay（`vcpkg-ports/libzip`）更新到 1.12.1，建置時以 `LIMIT_LZMA_WINDOW` 把 LZMA、XZ 的視窗限制在 256 MiB：沒有上限時，惡意的壓縮檔可以讓 liblzma 配置到 4 GiB（M9 的模糊測試發現；vcpkg 的 port 停在 1.11.4，1.12 才有這個選項，並修正了安全公告 GHSA-m3wq-j48p-jxwh） |
-| libarchive | bzip2、lzma、zstd（關閉預設 features） | 7z、TAR 常見的壓縮方式；RAR 的解壓縮是 libarchive 內建的。用不到的 crypto（OpenSSL）、xar、lz4 不編譯 |
+| libzip | 預設（bzip2、AES）＋ liblzma、zstd | 支援 ZIP 的 bzip2、xz、zstd 壓縮方式；AES 原本是為了第五階段的密碼保護 ZIP，M17 規劃時決定不支援有密碼的 ZIP，用不到了（移除要改相依套件，之後檢視相依套件時再決定）。以 overlay（`vcpkg-ports/libzip`）更新到 1.12.1，建置時以 `LIMIT_LZMA_WINDOW` 把 LZMA、XZ 的視窗限制在 256 MiB（這個上限比較的是整個解壓縮器，設為 257 MiB 才容得下 7-Zip 最大壓縮的 256 MiB 視窗，M17 調整）：沒有上限時，惡意的壓縮檔可以讓 liblzma 配置到 4 GiB（M9 的模糊測試發現；vcpkg 的 port 停在 1.11.4，1.12 才有這個選項，並修正了安全公告 GHSA-m3wq-j48p-jxwh） |
+| libarchive | bzip2、lzma、zstd（關閉預設 features） | 7z、TAR 常見的壓縮方式；RAR 的解壓縮是 libarchive 內建的。用不到的 crypto（OpenSSL）、xar、lz4 不編譯。以 overlay（`vcpkg-ports/libarchive`）加上 patch，7z 的 LZMA、LZMA2 的字典與 PPMd 的記憶體、xz 與 lzma 的字典限制在 256 MiB：沒有上限時，惡意的壓縮檔可以讓 libarchive 配置到約 4 GiB，壓縮檔開著時一直留著（M17 發現，負責人同意；記憶體的優化在 M17 之後討論，有不必修改套件的方案時優先改掉） |
 
-除了 dav1d，所有 port 都是 vcpkg 官方的版本。dav1d 1.5.4 無法以 MSVC 19.52（Build Tools 2026）編譯，上游已經修正（commit `a34e0685`）但還沒發布新版，因此暫時以 overlay port（`vcpkg-ports/dav1d/`，由 `vcpkg.json` 的 `vcpkg-configuration` 指定）套用這個修正；vcpkg 的 dav1d port 收錄修正後就移除。更新 `builtin-baseline` 後，以測試圖片集確認解碼結果沒有改變（見「品質保證」）。
+除了 dav1d、libzip、libarchive（見上表），所有 port 都是 vcpkg 官方的版本。dav1d 1.5.4 無法以 MSVC 19.52（Build Tools 2026）編譯，上游已經修正（commit `a34e0685`）但還沒發布新版，因此暫時以 overlay port（`vcpkg-ports/dav1d/`，由 `vcpkg.json` 的 `vcpkg-configuration` 指定）套用這個修正；vcpkg 的 dav1d port 收錄修正後就移除。更新 `builtin-baseline` 後，以測試圖片集確認解碼結果沒有改變（見「品質保證」）。
 
 ### 共通 CMake 設定
 
@@ -2180,7 +2181,7 @@ class TaskScheduler {
 | libzip | 1.12.1 | ZIP 壓縮檔 | BSD-3-Clause |
 | libarchive | 3.8.9 | RAR、7z、TAR 壓縮檔 | BSD-2-Clause |
 
-除了 Qt 與 stb_image_resize2，版本都由 vcpkg 的 `builtin-baseline` 固定，表中是目前的版本；libzip 例外，由 overlay port 固定（見「相依套件管理」）。TIFF 需要 Qt Image Formats 模組。
+除了 Qt 與 stb_image_resize2，版本都由 vcpkg 的 `builtin-baseline` 固定，表中是目前的版本；libzip、libarchive 例外，由 overlay port 固定（見「相依套件管理」）。TIFF 需要 Qt Image Formats 模組。
 
 ### 開發用
 
@@ -2657,13 +2658,16 @@ class TaskScheduler {
 
 ---
 
-**文件版本**：2.76
-**最後更新**：2026-11-24
+**文件版本**：2.77
+**最後更新**：2026-11-25
 **狀態**：第五階段開發中，進度見 [roadmap.md](roadmap.md)
 
 **更新說明**：
 
-**v2.76（本次更新）**：
+**v2.77（本次更新）**：
+- M17 待確認問題 9（負責人：照建議）：libarchive 以 overlay 加上 patch，7z、xz 的字典與 PPMd 限制在 256 MiB；libzip 的上限調整為容得下 7-Zip 最大壓縮的 256 MiB 視窗（4.2、相依套件管理）
+
+**v2.76**：
 - M17 實作開始時確認：libarchive 不能讀 RAR 4 以前的 solid 壓縮檔，負責人決定說明不支援（支援格式、4.2）
 
 **v2.75**：

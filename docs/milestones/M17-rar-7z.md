@@ -180,6 +180,8 @@
 
 9. **7z、xz 的字典大小的上限**：A. 比照 M9 的 libzip：加上 libarchive 的 overlay port（`vcpkg-ports/libarchive`，以 patch 修改），7z 的 LZMA、LZMA2 的字典與 PPMd 的記憶體、xz 與 lzma 的字典都以 256 MiB 為上限（包含 256 MiB 本身），超過的無法讀取，說明「太大」；M9 的 libzip 的上限也改為容得下 256 MiB 的字典（**建議**：正常的壓縮檔最大是 7-Zip 最大壓縮的 256 MB，都不受影響；要修改相依套件，之後更新 libarchive 時 patch 要跟著維護）；B. 不修改 libarchive，接受這個風險；C. 自己解析 7z 的標頭，先檢查字典大小再交給 libarchive（7z 的標頭通常也壓縮過，要自己解壓縮再解析，等於另寫一個 7z 標頭的解析器；xz 也要另外處理）
 
+負責人（2026-11-25）：9 照建議（A），優先完成 M17 的程式。M17 完成後再討論記憶體的優化；優化時提醒負責人：這部分目前修改了其他套件的程式碼（`vcpkg-ports`），有更好的方案時優先改掉（roadmap 待處理清單 M17-R1）。
+
 ## 實作時的決定
 
 1. **工作項目 1、2 一起完成**：libarchive 寫出的 7z 都是 solid，讀取器一開始就要能循序讀 solid 壓縮檔，所以 solid 的循序讀取與快取（工作項目 2）和讀取 RAR、7z、TAR（工作項目 1）一起完成；快取（`ArchiveDataCache`）先單獨 commit，有自己的測試
@@ -228,7 +230,7 @@
   - 修改的既有測試（交付時列出）：`test_ArchiveFactory`、`test_ArchiveBackend`、`test_DecodeCheck` 原本預期 RAR 不支援，改為讀得出來、損毀，與 RAR 4 以前的 solid 壓縮檔不支援（`9f4d660` 的說明）
 - 發現：libarchive 讀 7z 的字典大小沒有上限（待確認問題 9）。等負責人決定，修正後才勾選工作項目 1、2（同 M9 的做法）
 - 注意（工作項目 6 要量測）：雙頁的頁面尺寸讀取（`PageSizeScanner`，M13）在背景讀每一頁的開頭；solid 壓縮檔中它與正在看的頁共用解壓縮的位置，兩者相距很遠時，可能互相讓對方從頭解壓縮
-- 注意（工作項目 6 要改善）：縮圖模式讀封面時，開著的 RAR、7z 在閒置 10 秒關閉之前都留著解壓縮器（正常的 7z 每個 32～256 MB 的先答應的量，最多 8 個）。建議只有正在閱讀的壓縮檔保留，讀完封面就釋放
+- 縮圖模式讀封面時，開著的 RAR、7z 在閒置 10 秒關閉之前都留著解壓縮器（正常的 7z 每個 32～256 MB 的先答應的量，最多 8 個）。建議只有正在閱讀的壓縮檔保留，讀完封面就釋放；負責人決定記憶體的優化在 M17 完成後再討論（roadmap 待處理清單 M17-R1）
 - 發現的既有問題（不在本節點的範圍）：`.gitattributes` 中 `tests/images/README.md`、`manifest.json` 在 `tests/images/** binary` 之後設為 `text`，但 `binary` 關閉的 `diff` 沒有打開，git diff 仍把它們當成二進位檔；建議在 M19 補上 `diff`。新加的 `tests/archives` 已寫成可以 diff
 - 下一步：等待確認問題 9 的答覆；照答覆修正後勾選工作項目 1、2，再做工作項目 3（加密的訊息）
 
