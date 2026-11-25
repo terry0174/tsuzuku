@@ -37,8 +37,10 @@ namespace tsuzuku {
 // going further than the next entry starts a pass again, which goes straight
 // to it.
 //
-// Names: 7z and RAR 5 store them in Unicode. The other names that are not
-// UTF-8 (RAR 4 without its Unicode names, TAR) are decoded as ZIP's are: in
+// Names: 7z, RAR 5 and pax's TAR entries store them in Unicode, and RAR 4
+// beside its others (read in UTF-8: libarchive narrows them in Windows' C
+// locale to Latin-1, as if they were bytes). The other names that are not
+// UTF-8 (RAR 4's without a Unicode name, TAR's) are decoded as ZIP's are: in
 // the encoding FilenameDecoder::Detect() finds, or the fallback.
 //
 // Encrypted entries are listed and cannot be read (VfsError::Kind::Encrypted,

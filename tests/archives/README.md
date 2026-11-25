@@ -42,6 +42,10 @@ libarchive 3.8.9 的測試資料（[`libarchive/test/`](https://github.com/libar
 
 以 Python 寫出的 RAR 4（不壓縮，寫法同 `scripts/make-test-folders.ps1` 的 `TsuzukuTest.Rar`）。名稱以 Shift-JIS 存放，沒有 RAR 的 Unicode 名稱：`表紙.txt`、`ソ\能.txt`。表、ソ、能的第二個位元組都是 0x5C，與 RAR 4 的資料夾分隔相同，libarchive 會把它們換成 `/`（[M17-rar-7z.md](../../docs/milestones/M17-rar-7z.md) 的實作時的決定 4）。
 
+### `rar4-unicode-latin1.rar`
+
+以 Python 寫出的 RAR 4（不壓縮，寫法同上）：`表紙.txt` 的名稱是 Shift-JIS 的位元組（沒有 Unicode 名稱），`Café.txt` 有 RAR 的 Unicode 名稱（檔案標頭的旗標 0x0200），其中的字都在 Latin-1 的範圍。libarchive 在 Windows 的 C locale 把這種 Unicode 名稱轉成位元組時，é 變成一個位元組 E9，與存成位元組的名稱分不出來（M17 的 /code-review 發現）。
+
 ### `rar4-solid-flag.rar`、`rar4-solid-encrypted-names.rar`
 
 由 `libarchive/` 的檔案改成：主標頭加上 solid 的旗標（0x0008），並重新計算標頭的 CRC（從標頭的類型到結尾的 CRC32，取低 16 位元）。用來測試 RAR 4 以前的 solid 壓縮檔的判斷（libarchive 不能讀，見 [M17-rar-7z.md](../../docs/milestones/M17-rar-7z.md) 的待確認問題 8）：

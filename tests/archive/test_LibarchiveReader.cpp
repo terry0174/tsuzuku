@@ -61,6 +61,7 @@ private slots:
     void open_sameArchiveAgain_indexFromTheCache();
     void read_indexSharedWithTheCache_entriesNotCopied();
     void open_tarNamesInShiftJis_detected();
+    void open_unicodeNamesInLatin1_asStored();
     void hasLegacyNames_tarAnd7z_whetherAnyIsNotUtf8();
     void open_compressedTar_isSolidAndReads();
     void read_largerThanTheLimit_isTooLarge();
@@ -665,6 +666,31 @@ void TestLibarchiveReader::open_tarNamesInShiftJis_detected()
              qPrintable(Names(*reader).join(u'\n')));
     QCOMPARE(reader->Read(IndexOf(*reader, QStringLiteral("第１巻/ページ.jpg")), 10).bytes,
              QByteArray("p"));
+}
+
+void TestLibarchiveReader::open_unicodeNamesInLatin1_asStored()
+{
+    // Unicode names whose characters are all Latin-1 (pax's, RAR 4's Unicode
+    // names) are not bytes to decode: in Windows' C locale libarchive gave
+    // é as the byte E9, read as Shift-JIS (M17's review). Names stored as
+    // bytes beside them are still detected.
+    const auto pax = OpenBytes(
+        WriteLibarchive(LibarchiveFormat::TarPax,
+                        {LibarchiveEntry{.name = QStringLiteral("Café.jpg"), .data = "1"},
+                         LibarchiveEntry{.name = QStringLiteral("表紙.jpg"), .data = "2"},
+                         LibarchiveEntry{.name = QStringLiteral("plain.jpg"), .data = "3"}}),
+        ArchiveFormat::Tar);
+    QVERIFY(pax);
+    QCOMPARE(Names(*pax), (QStringList{QStringLiteral("Café.jpg"), QStringLiteral("表紙.jpg"),
+                                       QStringLiteral("plain.jpg")}));
+    QVERIFY(!pax->HasLegacyNames());
+    // 表紙.txt as Shift-JIS bytes, Café.txt with RAR's Unicode name
+    // (tests/archives/README.md).
+    const auto rar4 = OpenFile(Data(QStringLiteral("rar4-unicode-latin1.rar")), ArchiveFormat::Rar);
+    QVERIFY(rar4);
+    QCOMPARE(Names(*rar4), (QStringList{QStringLiteral("表紙.txt"), QStringLiteral("Café.txt")}));
+    QCOMPARE(rar4->GetNameEncoding(), FilenameDecoder::Encoding::ShiftJis);
+    QCOMPARE(rar4->Read(1, 100).bytes, QByteArray("cafe\n"));
 }
 
 void TestLibarchiveReader::hasLegacyNames_tarAnd7z_whetherAnyIsNotUtf8()
