@@ -391,7 +391,7 @@ v2.2 以前規劃以 libvips 解碼與縮放。建立建置設定時才發現，
 | ZIP（密碼保護） | `.zip`、`.cbz` | — | 不支援 | M17 規劃時負責人決定不支援：加密的項目說明「不支援有密碼的 ZIP」，不詢問密碼 |
 | RAR | `.rar`、`.cbr` | libarchive | 第五階段 | 含 RAR5；不支援加密的 RAR、分割的 RAR、RAR 4 以前的 solid 壓縮檔 |
 | 7z | `.7z`、`.cb7` | libarchive | 第五階段 | solid 壓縮以循序解壓縮並快取；不支援加密的 7z |
-| TAR | `.tar`、`.cbt` | libarchive | 第五階段 | |
+| TAR | `.tar`、`.cbt` | libarchive | 第五階段 | 壓縮過的 TAR（gzip、bzip2、xz、lzma、zstd）依檔頭判斷，副檔名照舊 |
 
 - 壓縮檔也以檔頭判斷實際格式：副檔名錯誤（例如 `.cbz` 實際上是 RAR，這種情形很常見）時仍能開啟，並在診斷資訊中標示。
 - 目前不支援巢狀壓縮檔（壓縮檔中的壓縮檔），列為不支援的檔案；日後可擴充，見「日後可擴充的功能」。
@@ -499,7 +499,7 @@ stb_image_resize2 是單一標頭檔，授權為 public domain 或 MIT，可以�
 - RAR 讀取為獨立實作，不需要 unrar 的授權
 - BSD 授權
 
-**限制**：循序讀取的 API，隨機跳頁較慢（solid 壓縮尤其明顯）；不支援加密的 RAR。處理方式見「壓縮檔讀取器」。
+**限制**：循序讀取的 API，隨機跳頁較慢（solid 壓縮尤其明顯，solid 7z 以單執行緒解壓縮）；不支援加密的 RAR、7z，與 RAR 4 以前的 solid 壓縮檔。處理方式見「壓縮檔讀取器」。
 
 ### 資料儲存：JSON
 
@@ -583,6 +583,7 @@ tsuzuku/
 │   │   ├── ArchiveReader.h               # 壓縮檔讀取介面
 │   │   ├── ZipReader.h/cpp               # ZIP（libzip）
 │   │   ├── LibarchiveReader.h/cpp        # RAR、7z、TAR（libarchive）
+│   │   ├── ArchiveDataCache.h/cpp        # solid 壓縮檔解出的項目與索引的快取（全部的壓縮檔共用，M17）
 │   │   ├── FilenameDecoder.h/cpp         # 壓縮檔內檔名的編碼判斷與轉換
 │   │   ├── SharedFile.h/cpp              # 開啟壓縮檔時不妨礙改名與刪除（Windows 的 FILE_SHARE_DELETE）
 │   │   └── ArchiveFactory.h/cpp          # 依檔頭建立對應的讀取器
@@ -669,11 +670,12 @@ tsuzuku/
 │   ├── ui/                               # 例如 test_MainWindow.cpp；FakeClipboard.h 為記憶體中的剪貼簿
 │   ├── resources/                        # test_Translations.cpp：翻譯檔沒有漏翻
 │   ├── tools/                            # test_DecodeCheck.cpp
+│   ├── archives/                         # 測試用的壓縮檔：寫不出來的 RAR、加密的 7z、字典大小的上限等，也是壓縮檔的模糊測試的起始語料（README 說明來源）
 │   └── images/                           # 測試圖片集（各格式、特殊情況與損毀檔案，含參考圖與 manifest.json）
 ├── tools/                                # 工具（CMake 選項 TSUZUKU_BUILD_TOOLS）
 │   ├── decode-check/                     # 解碼檢查工具 tsuzuku-decode-check
 │   └── make-test-images/                 # 產生測試圖片集（開發用）；驗收與量測用的動畫（M12）；雙頁的驗收頁面（M13）
-├── fuzz/                                 # 模糊測試（libFuzzer：格式判斷、EXIF 與檔案結構、各解碼器；之後加上壓縮檔讀取）
+├── fuzz/                                 # 模糊測試（libFuzzer：格式判斷、EXIF 與檔案結構、各解碼器、壓縮檔讀取：ZIP 與 RAR、7z、TAR）
 ├── third_party/                          # 直接放進專案的函式庫：stb_image_resize2（標頭檔、授權與來源說明，M11）
 ├── docs/                                 # 文件
 │   ├── project_plan.md                   # 本文件
@@ -688,7 +690,7 @@ tsuzuku/
 ├── scripts/                              # 開發用的腳本
 │   ├── build.cmd                         # 在任何命令列建置、測試、格式化、clang-cl 檢查（Windows）
 │   ├── clang-check.ps1                   # CI 之前以 clang-cl 檢查全部原始碼（build.cmd clang-check）
-│   └── make-test-folders.ps1             # 產生驗收用的測試資料夾（M3、M5、M7）
+│   └── make-test-folders.ps1             # 產生驗收用的測試資料夾（M3 起各節點；M17 的 RAR 由腳本寫出、不壓縮，7z 以 7-Zip、TAR 以 Windows 的 tar.exe 建立）
 ├── .clang-format                         # 程式碼格式
 ├── CLAUDE.md                             # AI 每次對話自動讀取的開發規則與指令
 ├── CMakeLists.txt                        # 主要 CMake 設定
@@ -696,6 +698,7 @@ tsuzuku/
 ├── vcpkg.json                            # 相依套件清單（vcpkg manifest）
 ├── vcpkg-ports/                          # vcpkg overlay port
 │   ├── dav1d/                            # 暫時套用上游修正（MSVC 19.52），vcpkg 更新後移除
+│   ├── libarchive/                       # 以 patch 限制 7z、xz 的字典大小（M17），有不必修改套件的方案時改掉（待處理清單 M17-R1）
 │   └── libzip/                           # 更新到 1.12.1 並限制 LZMA 的視窗（M9），vcpkg 更新後改以其他方式設定上限
 ├── vcpkg-triplets/                       # CI 用的 vcpkg triplet：相依套件只編譯 Release 版
 ├── README.md                             # 專案說明
@@ -987,6 +990,7 @@ class ImageCache {
 };
 ```
 - 動畫的影格（M12，負責人決定）：也放在頁面快取中，與頁面共用上限。全部的影格放得下（上限扣掉目前這一頁與預載的頁面之後）時全部保留，翻走後留在快取，翻回來大小相同時不必再解碼；放不下時邊播邊解碼，只保留接下來約 2 秒的影格。超過上限時先擠掉其他動畫的影格（保留第一格），再擠掉最久沒看的頁面；目前這一頁與預載的頁面不擠掉
+- 動畫的檔案（M17，M12-R5）：載入動畫的頁面時把讀到的檔案留在快取的那一頁，計入用量；播放時從它解碼，不再讀一次（壓縮檔中的不再解壓縮一次）
 - 預載：目前這一頁顯示之後，依序預載下 1、上 1、下 2、下 3、上 2、上 3 頁（`cache.preload_pages`，預設前後各 3 頁，0 為不預載）；優先順序為目前這一頁 > 預載 > 縮圖；不跨資料夾預載
 
 **效能最佳化**：
@@ -1101,36 +1105,45 @@ public:
     virtual const QList<ArchiveEntry>& GetEntries() const = 0;  // 開啟時建立的索引
     // entries[index] 的內容；超過 max_size 位元組時不讀取，回報 TooLarge
     virtual VfsData Read(qsizetype index, qint64 max_size) = 0;
+    virtual VfsData ReadHead(qsizetype index, qint64 size) = 0;  // 開頭的 size 位元組
+    // 不是 UTF-8 的名稱以哪個編碼解碼，以及有沒有這樣的名稱（以其他編碼重新開啟，M17）
+    virtual FilenameDecoder::Encoding GetNameEncoding() const = 0;
+    virtual bool HasLegacyNames() const = 0;
 };
 ```
 
-開啟：`ArchiveFactory::Open(path, options, &error)` 讀檔頭的 512 位元組選擇讀取器並開啟；RAR、7z、TAR 在 M17 之前回報不支援的格式，不認得的檔頭交給 libzip 試（例如前面接著其他資料的自解壓縮檔）。`ArchiveOptions` 是檔名編碼的兩個設定。加密的項目不支援解密，一律回報 `Encrypted`（M17 規劃時負責人決定不支援有密碼的 ZIP）。
+開啟：`ArchiveFactory::Open(path, options, &error)` 讀檔頭的 512 位元組選擇讀取器並開啟：ZIP 交給 `ZipReader`，RAR、7z、TAR（含壓縮過的 TAR）交給 `LibarchiveReader`（M17），RAR 4 以前的 solid 壓縮檔回報不支援；不認得的檔頭交給 libzip 試（例如前面接著其他資料的自解壓縮檔）。`ArchiveOptions` 是檔名編碼的兩個設定。加密的項目不支援解密，一律回報 `Encrypted`（M17 規劃時負責人決定不支援有密碼的 ZIP）。
 
 #### 4.1 ZipReader（libzip）
 
 - 開啟時讀取中央目錄建立索引，可以隨機存取任一項目；不用 `ZIP_CHECKCONS`（它一次讀取每個項目的本機標頭，大的壓縮檔很慢），libzip 讀取每個項目時仍會檢查它的本機標頭。項目數上限 100,000
 - 名稱的排序與資料夾相同（`SortNodes()`）
 - 讀取項目：先依目錄宣告的大小檢查上限，不讀取也不配置記憶體；讀完宣告的大小後再讀一個位元組，資料必須在這裡結束（比宣告的長就是資料損毀，防範解壓縮炸彈），libzip 也在這時檢查 CRC。加密與不支援的壓縮方式在讀取之前回報（M9）
-- LZMA、XZ 的視窗限制在 256 MiB（libzip 的建置選項 `LIMIT_LZMA_WINDOW`，見 v2.34）
+- LZMA、XZ 的視窗限制在 256 MiB（libzip 的建置選項 `LIMIT_LZMA_WINDOW`，見 v2.34；M17 調整為容得下 256 MiB 的視窗）
 - 加密的項目（傳統的 PKWARE 加密、AES）：讀取時回報 `Encrypted`，說明「不支援有密碼的 ZIP」，不詢問密碼（M17 規劃時負責人決定不支援；原本計畫以 `zip_set_default_password()` 設定密碼）
 - Windows 上自行以 `CreateFileW()` 開啟（寬字元路徑，加上 `FILE_SHARE_DELETE`），再以 `zip_source_win32handle_create()` 交給 libzip：開著的壓縮檔也能刪除、移到資源回收筒、重新命名（libzip 自己開啟時只共用讀取與寫入，M9 確認）
 - libzip 的 `zip_t` 不保證執行緒安全：同一個壓縮檔的讀取以互斥鎖序列化
 
 #### 4.2 LibarchiveReader（libarchive）
 
-- libarchive 是循序讀取的 API：開啟時掃描一次所有項目的標頭，建立索引
-- 非 solid 壓縮：讀取指定項目時重新開啟，跳過前面項目的資料
-- solid 壓縮（7z、RAR 常見）：要取得後面的項目，必須先解壓縮前面的資料。因此依閱讀順序循序解壓縮，並把解出的頁面放進快取（記憶體不足時寫到暫存資料夾）
+- libarchive 是循序讀取的 API：開啟時掃描一次所有項目的標頭，建立索引。索引留在記憶體中（最多 32 個壓縮檔），閒置關閉後再開啟時不用重新列出
+- 讀取項目時，要讀的在目前的位置之後就接著往後讀，否則從頭開始。保留兩個讀取的位置（pass）輪流使用：正在看的頁與雙頁讀頁面尺寸（從第一頁讀起）不會互相讓對方從頭解壓縮（M17 的量測）。兩個 pass 共用檔案，各以自己的位置讀取
+- 非 solid 壓縮：跳過中間的項目（RAR、TAR 以 seek 跳過）。7z 讀過資料之後會依序解壓縮途中的區塊，往前跳過項目時重新開始一個 pass，直接 seek 過去
+- solid 壓縮（solid 的 7z、RAR5，壓縮過的 TAR）：要取得後面的項目，必須先解壓縮前面的資料。途中解出的項目放進快取：只放在記憶體，全部的壓縮檔共用 256 MB，大於 64 MB 的項目不留；超過時先丟其他壓縮檔的，再丟離目前讀到的位置最遠的（讀頁面的開頭時不改變這個位置）。solid 的 RAR5 與壓縮過的 TAR 列出時就要解壓縮，順便放進快取
+- 判斷 solid：RAR5 看主標頭，TAR 看有沒有壓縮；7z 在讀第一個以外的項目時，看 libarchive 為第一個與最後一個檔案的資料 seek 到哪裡（同一個區塊就是 solid），在解壓縮之前停止，結果隨索引保留
+- 速度：libarchive 以單執行緒解壓縮 solid 7z，約 14～16 MB/s，大型的跳到很後面的頁要等（790 MB 約 1 分鐘，待處理清單 M17-R2）
 - 不支援 RAR 4 以前的 solid 壓縮檔：libarchive 3.8 從第二個檔案起回報不支援（RAR5 的 solid 可以）。開啟時依壓縮檔的標頭判斷，說明「不支援 RAR 4 以前的 solid 壓縮檔」（M17 負責人決定，不加 UnRAR 程式庫）
 - 不支援加密的 RAR 與 7z（libarchive 不能解密）：只加密內容時列出項目，讀取時回報 `Encrypted`；連檔名也加密時整個壓縮檔無法開啟。都說明「不支援加密的 RAR（7z）」
 - 解壓縮的記憶體：7z 的 LZMA、LZMA2 的字典與 PPMd 的記憶體、xz 的字典以 256 MiB 為上限（7-Zip 最大壓縮的大小；以 overlay 修改 libarchive，M17 待確認問題 9），超過的回報 `TooLarge`
+- 檔名：7z、RAR5 是 Unicode；RAR4 沒有 Unicode 名稱的項目與 TAR 是位元組，同 ZIP 判斷編碼（4.3）。RAR 4 的位元組名稱中，libarchive 把資料夾的分隔 `\` 換成 `/`，第二個位元組是 0x5C 的雙位元組文字（Shift-JIS 的表、ソ、能等）也一起被換掉：先換回再解碼
+- 損毀：沒有任何項目的 RAR 當作損毀（libarchive 把標頭被截斷的 RAR5 當作在那裡結束）；截斷在中間時只列出前面的項目
 
 #### 4.3 檔名編碼（FilenameDecoder）
 
-許多日文 ZIP 沒有設定 UTF-8 旗標，檔名是 Shift-JIS（CP932）；中文 ZIP 則可能是 Big5 或 GBK。libzip 預設只在 UTF-8 與 CP437 之間判斷，其他編碼會變成亂碼，排序也會跟著出錯。RAR5 與 7z 規定使用 Unicode 檔名，這個問題主要出現在 ZIP。
+許多日文 ZIP 沒有設定 UTF-8 旗標，檔名是 Shift-JIS（CP932）；中文 ZIP 則可能是 Big5 或 GBK。libzip 預設只在 UTF-8 與 CP437 之間判斷，其他編碼會變成亂碼，排序也會跟著出錯。RAR5 與 7z 規定使用 Unicode 檔名，這個問題主要出現在 ZIP；舊的 RAR（沒有 Unicode 名稱的項目）與 TAR 的檔名也是位元組，同樣處理（M17）。
 
 **處理方式**：
-1. 以 `ZIP_FL_ENC_RAW` 取得檔名的原始位元組
+1. 取得檔名的原始位元組：ZIP 以 `ZIP_FL_ENC_RAW`；RAR 4、TAR 以 libarchive 的 `archive_entry_pathname()`（RAR 4 的資料夾分隔見 4.2）
 2. 設定了 UTF-8 旗標、帶有 Info-ZIP 的 Unicode 路徑欄位，或本身是合法的 UTF-8 的檔名，直接採用
 3. 否則自動判斷：把一個壓縮檔中不是 UTF-8 的檔名（最多 1,000 個）分別以 Shift-JIS（cp932）、Big5（cp950）、GBK（cp936）解碼，加總每個字元的代價，選代價最小的編碼。代價：無法解碼的位元組 10、私用區的字元 5、控制字元 5、半形片假名 3、不常用的雙位元組字元 1；「常用」依各編碼標準的配置判斷（Shift-JIS 的符號、假名與第一水準漢字，Big5 的符號與常用字，GBK 的符號與 GB 2312 的一級漢字），不需要字頻表。分不出來時依序取設定的編碼 `archive.fallback_filename_encoding`（預設 `cp932`）、Big5、GBK、Shift-JIS。關閉自動判斷（`archive.detect_filename_encoding`）時一律以設定的編碼解碼（M9 負責人決定；原本一律以備援編碼解碼）
 4. 解碼失敗的位元組以「�」顯示（每個位元組一個，各平台相同），並保留原始位元組，在錯誤清單中以十六進位顯示，方便追查（M9 先在縮圖的提示與記錄檔中顯示）
@@ -1168,8 +1181,9 @@ iconv 的編碼名稱先試 CP932、CP950、CP936，沒有時改用 SHIFT_JIS、
 - 第一次開啟時建立檔案索引
 - 快取壓縮檔的目錄結構（`ArchiveBackend` 保留最近使用的壓縮檔）
 - 延遲解壓縮（需要時才解壓縮）
+- solid 壓縮檔途中解出的項目放在記憶體中的快取（4.2）；壓縮檔中的動畫播放時沿用載入頁面時讀到的資料，不再解壓縮一次（M17）
 
-**錯誤**：`VfsError` 的種類區分壓縮檔損毀（`Corrupt`）、項目的資料損毀（`DataCorrupt`）、加密的項目（`Encrypted`）、不支援的壓縮方式（`UnsupportedMethod`）、不支援的壓縮檔格式（`Unsupported`，例如改名成 .zip 的 RAR）與太大（`TooLarge`）；讀取失敗的 `LoadError` 帶著它，介面依種類說明，不使用籠統的「無法開啟」。無法開啟的壓縮檔，縮圖是錯誤圖示，提示說明原因；只有封面讀不到時，與資料夾相同顯示系統圖示，提示封面的原因。檔名無法完整解碼不算錯誤，照常顯示，提示列出原始位元組（M9）。加密的項目與壓縮檔說明不支援的格式（有密碼的 ZIP、加密的 RAR、7z，M17）。
+**錯誤**：`VfsError` 的種類區分壓縮檔損毀（`Corrupt`）、項目的資料損毀（`DataCorrupt`）、加密的項目（`Encrypted`）、不支援的壓縮方式（`UnsupportedMethod`）、不支援的壓縮檔（`Unsupported`，例如 RAR 4 以前的 solid 壓縮檔）與太大（`TooLarge`，也用在字典超過上限）；讀取失敗的 `LoadError` 帶著它，介面依種類說明，不使用籠統的「無法開啟」。無法開啟的壓縮檔，縮圖是錯誤圖示，提示說明原因；只有封面讀不到時，與資料夾相同顯示系統圖示，提示封面的原因。檔名無法完整解碼不算錯誤，照常顯示，提示列出原始位元組（M9）。加密的項目與壓縮檔說明不支援的格式（有密碼的 ZIP、加密的 RAR、7z，M17）。
 
 ### 5. 三種檢視模式的實作（UI 模組）
 
@@ -1195,7 +1209,7 @@ iconv 的編碼名稱先試 CP932、CP950、CP936，沒有時改用 SHIFT_JIS、
 - 頁面的大小與位置由 `PageGeometry` 計算：縮放比例以實體像素計算，頁面的左上角對齊實體像素，高解析度螢幕上也以 1:1 繪製
 - 背景執行緒（`PageLoader`）讀取、解碼並以選擇的內插演算法（`Resampler`，M11）縮放到畫面上的大小，主執行緒只做 1:1 繪製，不在 `paintEvent` 中縮放。100% 以上時，最近鄰、雙線性由原圖繪製看得到的部分，雙三次、Lanczos 在背景縮放看得到的部分（見「縮放」）
 - 切換內插演算法（M11）：目前這一頁先重畫，需要時讀取原圖並保留，之後連續切換只要重新縮放；前後頁在切換停下 0.5 秒後重新預載。頁面快取記下每張圖用的演算法
-- 動畫（M12）：`AnimationPlayer` 在背景逐格解碼，依畫面上的大小與內插演算法縮放，依每一格的顯示時間換格；開始前與跟不上時先緩衝。每一格都能單獨解碼的 WebP 同時解碼幾格（`animation_frames_at_once`，M12 驗收時負責人選擇），其他動畫一次一格、依序。影格放在頁面快取中（見「圖片快取」）
+- 動畫（M12）：`AnimationPlayer` 在背景逐格解碼，依畫面上的大小與內插演算法縮放，依每一格的顯示時間換格；開始前與跟不上時先緩衝。每一格都能單獨解碼的 WebP 同時解碼幾格（`animation_frames_at_once`，M12 驗收時負責人選擇），其他動畫一次一格、依序。影格放在頁面快取中（見「圖片快取」）。播放時從載入頁面時讀到的檔案解碼；有 ICC 描述檔的動畫只在第一格解析描述檔，之後的格子沿用（M17，M12-R5）
 - 控制列浮動顯示時，頁面依浮動之前的位置與大小排版與繪製，圖片不移動、不重新縮放
 - 頁面快取與預載（M8）：在背景預載前後各 3 頁，翻到時直接從快取繪製（見「圖片快取」）；預載在目前這一頁顯示之後才開始，不與它搶處理器
 - 縮小解碼（M8）：以符合視窗、寬度、高度顯示，畫面上的大小小於原圖的一半時，JPEG、WebP 直接解出較小的圖（不小於畫面上的大小）再縮放；放大到需要更多像素、以 100% 以上顯示時才讀取原圖
@@ -2658,13 +2672,16 @@ class TaskScheduler {
 
 ---
 
-**文件版本**：2.77
+**文件版本**：2.78
 **最後更新**：2026-11-25
 **狀態**：第五階段開發中，進度見 [roadmap.md](roadmap.md)
 
 **更新說明**：
 
-**v2.77（本次更新）**：
+**v2.78（本次更新）**：
+- 依 M17 的實作更新：支援格式（壓縮過的 TAR）、libarchive 的限制、4（`ArchiveReader` 的介面、開啟）、4.1（libzip 的上限）、4.2（索引的快取、兩個 pass、7z 是否 solid 的判斷、快取的方式，原本寫「記憶體不足時寫到暫存資料夾」，待確認問題 3 決定只放在記憶體；RAR 4 的位元組名稱、損毀、速度）、4.3（RAR 4、TAR 的位元組名稱也判斷編碼）、4.4（效能、錯誤的例子）；圖片快取與預覽模式的動畫（M12-R5：播放時沿用讀到的檔案、ICC 描述檔只解析一次）；目錄樹（`ArchiveDataCache`、`tests/archives`、壓縮檔的模糊測試、`vcpkg-ports/libarchive`、測試資料腳本）
+
+**v2.77**：
 - M17 待確認問題 9（負責人：照建議）：libarchive 以 overlay 加上 patch，7z、xz 的字典與 PPMd 限制在 256 MiB；libzip 的上限調整為容得下 7-Zip 最大壓縮的 256 MiB 視窗（4.2、相依套件管理）
 
 **v2.76**：
