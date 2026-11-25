@@ -20,9 +20,14 @@ ImageCache::Key ImageCache::KeyFor(const VfsNode& node)
 
 qint64 ImageCache::BytesOf(const LoadedPage& page)
 {
+    return EstimateOf(page) + (page.image ? page.image->file.size() : 0);  // an animation's file
+}
+
+qint64 ImageCache::EstimateOf(const LoadedPage& page)
+{
     qint64 bytes = kEntryBytes + page.scaled.sizeInBytes();
     if (page.image) {
-        bytes += page.image->image.sizeInBytes() + page.image->file.size();  // an animation's file
+        bytes += page.image->image.sizeInBytes();
     }
     return bytes;
 }

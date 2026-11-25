@@ -2250,9 +2250,13 @@ void PreviewPanel::Preload()
         const QList<int> order = GetPreloadOrder();
         qint64 room = order.size();
         if (const LoadedPage* page = cache_->Peek(shown)) {
-            const qint64 each = ImageCache::BytesOf(*page);
+            // Not with an animation's file, which is the page shown's own
+            // (M17's review: a large one cut the preloading).
+            const qint64 each = ImageCache::EstimateOf(*page);
+            const qint64 own = ImageCache::BytesOf(*page) - each;
             room = std::min(
-                room, std::max<qint64>(0, (cache_->GetMaxBytes() - each * kept.size()) / each));
+                room,
+                std::max<qint64>(0, (cache_->GetMaxBytes() - own - each * kept.size()) / each));
         }
         for (qsizetype i = 0; i < order.size() && i < room; ++i) {
             const int index = order.at(i);
@@ -2664,7 +2668,7 @@ qint64 PreviewPanel::GetAnimationRoom() const
     qint64 page = 0;
     if (index_ >= 0) {
         if (const LoadedPage* cached = cache_->Peek(ImageCache::KeyFor(pages_.at(index_)))) {
-            page = ImageCache::BytesOf(*cached);
+            page = ImageCache::EstimateOf(*cached);  // not with the animation's own file
         }
     }
     const qint64 room =

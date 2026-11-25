@@ -60,6 +60,7 @@ private slots:
     void keyFor_node_isItsPathSizeAndDate();
     void bytesOf_page_countsItsImages();
     void bytesOf_animation_countsItsFile();
+    void estimateOf_animation_leavesItsFileOut();
     void insert_find_givesThePageBack();
     void insert_overTheLimit_dropsTheLeastRecentlyUsed();
     void find_pageUsedAgain_isTheMostRecentlyUsed();
@@ -115,6 +116,17 @@ void TestImageCache::bytesOf_animation_countsItsFile()
     const qint64 without = ImageCache::BytesOf(page);
     page.image->file = QByteArray(100'000, 'x');
     QCOMPARE(ImageCache::BytesOf(page), without + 100'000);
+}
+
+void TestImageCache::estimateOf_animation_leavesItsFileOut()
+{
+    // Another page of the book is taken to be as large as this one, but
+    // not with this one's file (M17's review: a large animation's file cut
+    // the preloading).
+    LoadedPage page = PageOf(1);
+    QCOMPARE(ImageCache::EstimateOf(page), ImageCache::BytesOf(page));
+    page.image->file = QByteArray(100'000, 'x');
+    QCOMPARE(ImageCache::EstimateOf(page), ImageCache::BytesOf(page) - 100'000);
 }
 
 void TestImageCache::insert_find_givesThePageBack()

@@ -47,6 +47,10 @@ public:
     // What a page takes: its images, an animation's file (LoadedImage::file),
     // and a little for the rest.
     static qint64 BytesOf(const LoadedPage& page);
+    // What another page of the book is taken to take, from page (the pages
+    // of a book are alike): BytesOf() without an animation's file, which is
+    // page's own.
+    static qint64 EstimateOf(const LoadedPage& page);
 
     explicit ImageCache(qint64 max_bytes = kDefaultMaxBytes);
 

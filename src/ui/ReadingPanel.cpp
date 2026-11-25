@@ -1496,7 +1496,7 @@ qint64 ReadingPanel::GetAnimationRoom() const
     if (animation_page_ >= 0) {
         if (const LoadedPage* cached =
                 cache_->Peek(ImageCache::KeyFor(pages_.at(animation_page_)))) {
-            page = ImageCache::BytesOf(*cached);
+            page = ImageCache::EstimateOf(*cached);  // not with the animation's own file
         }
     }
     const qint64 room =

@@ -281,6 +281,7 @@ private slots:
     void preload_order_theNextPageFirstThenThoseBefore();
     void preload_goToAPageFarOn_preloadsAroundIt();
     void preload_noRoomInTheCache_preloadsAsManyAsFit();
+    void preload_animationShown_itsFileNotCountedForThePagesAround();
     void turn_toAPagePreloaded_isShownFromTheCacheWithoutReading();
     void turn_pageBefore_keepsOnlyWhatIsDrawn();
     void resize_preloadsThePagesAgainAtTheNewSize();
@@ -2239,6 +2240,43 @@ void TestPreviewPanel::preload_noRoomInTheCache_preloadsAsManyAsFit()
     QCOMPARE(panel->GetPreloadedPages(), (QList<int>{6, 4}));
     QTRY_VERIFY(panel->GetCache().Contains(KeyOf(QStringLiteral("07.png"))) &&
                 panel->GetCache().Contains(KeyOf(QStringLiteral("05.png"))));
+}
+
+void TestPreviewPanel::preload_animationShown_itsFileNotCountedForThePagesAround()
+{
+    // How many pages around are preloaded counts each as large as the page
+    // shown (a book's pages are alike). An animation's file, kept with its
+    // page to play it (M12-R5), is its own: a large one cut the preloading
+    // (M17's review). The same folder with the animation's file 1 MiB longer
+    // (after the GIF's end: read, not decoded) preloads the same pages.
+    const QByteArray gif = ReadTestImage(QStringLiteral("qt/animation.gif"));
+    const QByteArray png = ReadTestImage(QStringLiteral("png/rgb.png"));
+    QList<int> preloaded[2];
+    for (int padded = 0; padded < 2; ++padded) {
+        const QString folder = QStringLiteral("D:/padded/%1").arg(padded);
+        QList<FakeBackend::Entry> entries;
+        for (int page = 1; page <= 9; ++page) {
+            const bool animation = page == 5;
+            const QString name =
+                QStringLiteral("%1.%2")
+                    .arg(page, 2, 10, QLatin1Char('0'))
+                    .arg(animation ? QStringLiteral("gif") : QStringLiteral("png"));
+            entries.append({name});
+            backend_->AddFile(JoinPath(folder, name), !animation ? png
+                                                      : padded   ? gif + QByteArray(1 << 20, '\0')
+                                                                 : gif);
+        }
+        backend_->AddFolder(folder, entries);
+        QVERIFY(NavigateAndWait(folder));
+        const auto panel = MakePanel(QSize(32, 32));
+        QVERIFY(panel);
+        panel->SetPreloadPages(3);
+        panel->SetCacheMaxBytes(qint64(4) << 20);
+        QVERIFY(ShowAndWait(*panel, PathIn(folder, QStringLiteral("05.gif"))));
+        preloaded[padded] = panel->GetPreloadedPages();
+    }
+    QCOMPARE(preloaded[0].size(), 6);
+    QCOMPARE(preloaded[1], preloaded[0]);
 }
 
 void TestPreviewPanel::turn_toAPagePreloaded_isShownFromTheCacheWithoutReading()
