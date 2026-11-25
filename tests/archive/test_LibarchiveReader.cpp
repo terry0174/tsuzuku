@@ -53,6 +53,7 @@ private slots:
     void open_rarWithoutEntries_isCorrupt_data();
     void open_rarWithoutEntries_isCorrupt();
     void read_7zInOrder_onePassAfterTheListing();
+    void read_damagedEntryAgain_failsWithoutDecompressingAgain();
     void read_7zBackwards_fromTheCache();
     void read_7zCacheTooSmall_dropsTheFarthest();
     void read_7zBy7Zip_anyEntry();
@@ -525,6 +526,31 @@ void TestLibarchiveReader::read_7zInOrder_onePassAfterTheListing()
         QCOMPARE(data.bytes.size(), 2000);
     }
     QCOMPARE(reader->GetPassCount(), 2);  // reading went on
+}
+
+void TestLibarchiveReader::read_damagedEntryAgain_failsWithoutDecompressingAgain()
+{
+    // A damaged entry fails again at once: asked for again (the preloading
+    // asks again), it was decompressed from the archive's start each time,
+    // seconds in a large solid archive (M17's review).
+    const QList<LibarchiveEntry> pages = Pages(5, 100'000);
+    QByteArray bytes = WriteLibarchive(LibarchiveFormat::SevenZip, pages);
+    // Near the end of the third page: after the 7z's start header (32 bytes),
+    // the pages of random bytes are as large compressed. libarchive decodes
+    // ahead by 64 KiB: the pages before stay whole.
+    const qsizetype damage = 32 + 2 * 100'000 + 90'000;
+    bytes[damage] = char(bytes[damage] ^ 0xFF);
+    const auto reader = OpenBytes(bytes, ArchiveFormat::SevenZip);
+    QVERIFY(reader);
+    QCOMPARE(reader->Read(0, 1 << 20).bytes, pages[0].data);  // before the damage
+    const VfsData first = reader->Read(2, 1 << 20);
+    QVERIFY(first.error);
+    QCOMPARE(first.error->kind, VfsError::Kind::DataCorrupt);
+    const int passes = reader->GetPassCount();
+    const VfsData again = reader->Read(2, 1 << 20);
+    QVERIFY(again.error);
+    QCOMPARE(again.error->kind, VfsError::Kind::DataCorrupt);
+    QCOMPARE(reader->GetPassCount(), passes);
 }
 
 void TestLibarchiveReader::read_7zBackwards_fromTheCache()

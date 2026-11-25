@@ -6,6 +6,7 @@
 #include <QString>
 
 #include <array>
+#include <map>
 #include <memory>
 #include <optional>
 
@@ -149,6 +150,10 @@ private:
     int current_ = 0;  // passes_'s, used last
     int pass_count_ = 0;
     int reading_ = -1;  // the entry Read() read last: the page shown
+    // The entries found damaged (VfsError::Kind::DataCorrupt), by position:
+    // read again (the preloading asks again), they fail at once instead of
+    // decompressing a solid archive from its start (M17's review).
+    std::map<int, VfsError> damaged_;
 };
 
 }  // namespace tsuzuku

@@ -678,6 +678,9 @@ bool LibarchiveReader::MoveTo(int position, int reading, VfsError* error)
         }
         const int at = pass.cursor;
         const VfsData data = ReadCurrent(index, item.size, -1);
+        if (data.error && data.error->kind == VfsError::Kind::DataCorrupt) {
+            damaged_.insert_or_assign(at, *data.error);
+        }
         if (pass.handle == nullptr) {
             *error = data.error.value_or(VfsError{VfsError::Kind::Corrupt, {}, QString()});
             return false;
@@ -850,6 +853,9 @@ VfsData LibarchiveReader::ReadWhole(qsizetype index, qint64 max_size, bool head)
         reading_ = position;
     }
     const int reading = reading_ >= 0 ? reading_ : position;
+    if (const auto damaged = damaged_.find(position); damaged != damaged_.end()) {
+        return VfsData{{}, damaged->second};  // not decompressed from the start again
+    }
     ArchiveDataCache& cache = ArchiveDataCache::Instance();
     if (Caches()) {
         if (std::optional<QByteArray> kept = cache.Find(cache_key_, position, !head)) {
@@ -862,7 +868,9 @@ VfsData LibarchiveReader::ReadWhole(qsizetype index, qint64 max_size, bool head)
         return VfsData{{}, error};
     }
     VfsData data = ReadCurrent(index, max_size, -1);
-    if (!data.error && Caches()) {
+    if (data.error && data.error->kind == VfsError::Kind::DataCorrupt) {
+        damaged_.insert_or_assign(position, *data.error);
+    } else if (!data.error && Caches()) {
         cache.Insert(cache_key_, position, data.bytes, reading);
     }
     return data;
