@@ -344,6 +344,8 @@ private slots:
     void bookmarksBar_contextMenu_endsWithTheManagerAndTheBar();
     void bookmarksMenu_rightClickABookmark_itsContextMenu();
     void bookmarkManager_menu_opensItNotModal();
+    void contextMenu_onAFolderOrArchive_bookmarksIt();
+    void contextMenu_onAnImage_noBookmark();
     void bookmarkManager_openABookmark_closesAndGoesThere();
     void destroy_withTheBookmarkManager_itGoesBeforeTheBar();
     void openPaths_several_opensFirst();
@@ -695,6 +697,19 @@ private:
     static QListView* List(MainWindow& window)
     {
         return window.findChild<QListView*>(QStringLiteral("thumbnailList"));
+    }
+    // The thumbnail called name made the current one.
+    static void MakeCurrent(MainWindow& window, const QString& name)
+    {
+        QListView* list = List(window);
+        for (int row = 0; row < list->model()->rowCount(); ++row) {
+            const QModelIndex index = list->model()->index(row, 0);
+            if (index.data().toString() == name) {
+                list->setCurrentIndex(index);
+                return;
+            }
+        }
+        QFAIL(qPrintable(name));
     }
     // Keyboard shortcuts need the window shown and active, with the focus in
     // the view, as when the program runs.
@@ -5366,6 +5381,61 @@ void TestMainWindow::bookmarksMenu_rightClickABookmark_itsContextMenu()
     QCOMPARE(menu->actions().constFirst()->text(), QStringLiteral("&Open"));
     menu->close();
     QTRY_VERIFY(QApplication::activePopupWidget() == nullptr);
+}
+
+void TestMainWindow::contextMenu_onAFolderOrArchive_bookmarksIt()
+{
+    // docs/milestones/M18-bookmarks.md, 待確認問題 6: without opening it, in
+    // the bubble; bookmarked, edited as with the star.
+    MainWindow window(*settings_, paths_);
+    window.show();
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    MakeCurrent(window, QStringLiteral("第1話"));
+    {
+        const std::unique_ptr<QMenu> menu(window.CreateContextMenu(true));
+        QAction* bookmark = menu->findChild<QAction*>(QStringLiteral("actionBookmarkItem"));
+        QVERIFY(bookmark != nullptr);
+        QCOMPARE(bookmark->text(), QStringLiteral("&Add Bookmark…"));
+        // With the actions of where it is: after Show in Explorer.
+        const QList<QAction*> actions = menu->actions();
+        QCOMPARE(actions.indexOf(bookmark),
+                 actions.indexOf(Action(window, "action_global_show_in_explorer")) + 1);
+        bookmark->trigger();
+    }
+    const VfsPath episode{Data(QStringLiteral("作品A/第1話")), QString()};
+    const BookmarkStore::Item* added = window.GetBookmarks().FindBookmark(episode, std::nullopt);
+    QVERIFY(added != nullptr);
+    QCOMPARE(added->name, QStringLiteral("第1話"));
+    QCOMPARE(CloseBookmarkBubble(window), QStringLiteral("Bookmark Added"));
+    // Again: edited, not added twice.
+    {
+        const std::unique_ptr<QMenu> menu(window.CreateContextMenu(true));
+        QAction* bookmark = menu->findChild<QAction*>(QStringLiteral("actionBookmarkItem"));
+        QCOMPARE(bookmark->text(), QStringLiteral("Edit Boo&kmark…"));
+        bookmark->trigger();
+    }
+    QCOMPARE(CloseBookmarkBubble(window), QStringLiteral("Edit Bookmark"));
+    QCOMPARE(window.GetBookmarks().GetBar().children.size(), qsizetype(1));
+    // An archive too.
+    MakeCurrent(window, QStringLiteral("第2卷.zip"));
+    {
+        const std::unique_ptr<QMenu> menu(window.CreateContextMenu(true));
+        menu->findChild<QAction*>(QStringLiteral("actionBookmarkItem"))->trigger();
+    }
+    QCOMPARE(CloseBookmarkBubble(window), QStringLiteral("Bookmark Added"));
+    QVERIFY(window.GetBookmarks().FindBookmark(
+                VfsPath{Data(QStringLiteral("作品A/第2卷.zip")), QString()}, std::nullopt) !=
+            nullptr);
+}
+
+void TestMainWindow::contextMenu_onAnImage_noBookmark()
+{
+    // Its book is bookmarked from the page with the star.
+    MainWindow window(*settings_, paths_);
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    MakeCurrent(window, QStringLiteral("001.jpg"));
+    const std::unique_ptr<QMenu> menu(window.CreateContextMenu(true));
+    QVERIFY(menu->findChild<QAction*>(QStringLiteral("actionBookmarkItem")) == nullptr);
 }
 
 void TestMainWindow::bookmarkManager_menu_opensItNotModal()

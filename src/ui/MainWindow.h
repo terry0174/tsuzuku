@@ -314,12 +314,18 @@ private:
     // The star at the end of the location field: filled when the location
     // is bookmarked; disabled, with Ctrl+D, without a location.
     void UpdateBookmarkStar();
-    // The star or Ctrl+D: the location bookmarked in the folder chosen
-    // last, or its bookmark edited, in the bubble below the star.
+    // The star or Ctrl+D: the location bookmarked, in the bubble below the
+    // star (Bookmark()).
     void BookmarkCurrentLocation();
-    // The bubble of bookmark id (just added or not): below the star, or
-    // at the top right of the view when the toolbar is hidden.
-    void ShowBookmarkBubble(BookmarkStore::Id id, bool added);
+    // target bookmarked in the folder chosen last, or its bookmark edited
+    // (not bookmarked twice); in the bubble below the star, or with its top
+    // left at top_left (the thumbnails' context menu).
+    void Bookmark(const BookmarkTarget& target, std::optional<QPoint> top_left);
+    // The bubble of bookmark id (just added or not): with its top left at
+    // top_left; else below the star, or at the top right of the view when the
+    // toolbar is hidden.
+    void ShowBookmarkBubble(BookmarkStore::Id id, bool added,
+                            std::optional<QPoint> top_left = std::nullopt);
     // Bookmark id chosen (the bar, its menus): a folder or an archive as
     // when opened (OpenLocation()), a page in its mode once its folder is
     // listed (as the reading history's).
@@ -454,6 +460,10 @@ private:
     bool IsViewerMode() const;
     void OnSortChanged();
     void OnContextMenuRequested(const QPoint& global_pos, bool on_item);
+    // On a folder or an archive (docs/milestones/M18-bookmarks.md, 待確認問題
+    // 6): bookmarked without being opened, the bubble where the menu was
+    // opened; "actionBookmarkItem".
+    void AddBookmarkItemAction(QMenu* menu);
     // The submenu of the encodings of the names of the archive at host, as
     // far as they are known (ArchiveBackend::GetNameEncoding()).
     void AddNameEncodingMenu(QMenu* menu, const QString& host);

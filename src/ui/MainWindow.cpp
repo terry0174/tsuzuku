@@ -2905,24 +2905,33 @@ void MainWindow::UpdateBookmarkStar()
 
 void MainWindow::BookmarkCurrentLocation()
 {
-    const std::optional<BookmarkTarget> target = GetBookmarkTarget();
-    if (!target) {
-        return;
+    if (const std::optional<BookmarkTarget> target = GetBookmarkTarget()) {
+        Bookmark(*target, std::nullopt);
     }
-    // Already bookmarked: edited, not bookmarked twice (as a browser does).
-    const BookmarkStore::Item* existing = bookmarks_.FindBookmark(
-        target->location, target->page ? std::optional<QString>(target->page->name) : std::nullopt);
-    const bool added = existing == nullptr;
-    const BookmarkStore::Id id =
-        added ? bookmarks_.AddBookmark(target->name, target->location, target->page,
-                                       bookmarks_.GetLastFolder())
-              : existing->id;
-    ShowBookmarkBubble(id, added);
 }
 
-void MainWindow::ShowBookmarkBubble(BookmarkStore::Id id, bool added)
+void MainWindow::Bookmark(const BookmarkTarget& target, std::optional<QPoint> top_left)
+{
+    // Already bookmarked: edited, not bookmarked twice (as a browser does).
+    const BookmarkStore::Item* existing = bookmarks_.FindBookmark(
+        target.location, target.page ? std::optional<QString>(target.page->name) : std::nullopt);
+    const bool added = existing == nullptr;
+    const BookmarkStore::Id id =
+        added ? bookmarks_.AddBookmark(target.name, target.location, target.page,
+                                       bookmarks_.GetLastFolder())
+              : existing->id;
+    ShowBookmarkBubble(id, added, top_left);
+}
+
+void MainWindow::ShowBookmarkBubble(BookmarkStore::Id id, bool added,
+                                    std::optional<QPoint> top_left)
 {
     auto* bubble = new BookmarkBubble(bookmarks_, id, added, this);
+    if (top_left) {
+        bubble->adjustSize();
+        bubble->ShowAt(*top_left + QPoint(bubble->width() - 1, 0));  // takes the top right
+        return;
+    }
     // Below the star; the toolbar hidden (the viewer's bars hidden, full
     // screen), at the top right of the window.
     const QPoint corner =
@@ -3021,6 +3030,7 @@ QMenu* MainWindow::CreateContextMenu(bool on_item)
         menu->addAction(thumbnails_->GetAction(KeyAction::OpenSelected));
         menu->addAction(file_actions_->GetAction(KeyAction::OpenExternally));
         menu->addAction(show_in_file_manager);
+        AddBookmarkItemAction(menu);
         menu->addSeparator();
         menu->addAction(file_actions_->GetAction(KeyAction::Cut));
         menu->addAction(file_actions_->GetAction(KeyAction::Copy));
@@ -3063,6 +3073,22 @@ QMenu* MainWindow::CreateContextMenu(bool on_item)
     menu->addAction(refresh_);
     menu->addAction(show_in_file_manager);  // nothing selected: the folder itself
     return menu;
+}
+
+void MainWindow::AddBookmarkItemAction(QMenu* menu)
+{
+    const VfsNode* node = thumbnails_->GetCurrentNode();
+    if (node == nullptr || (node->kind != NodeKind::Folder && node->kind != NodeKind::Archive)) {
+        return;
+    }
+    // As the star says it (UpdateBookmarkStar()).
+    const bool bookmarked = bookmarks_.FindBookmark(node->path, std::nullopt) != nullptr;
+    QAction* action = menu->addAction(bookmarked ? tr("Edit Boo&kmark…") : tr("&Add Bookmark…"));
+    action->setObjectName(QStringLiteral("actionBookmarkItem"));
+    const BookmarkTarget target{node->path, std::nullopt, node->name};
+    // The bubble where the menu was opened (the mouse), once it is gone.
+    connect(action, &QAction::triggered, this,
+            [this, target, menu] { Bookmark(target, menu->pos()); });
 }
 
 void MainWindow::AddNameEncodingMenu(QMenu* menu, const QString& host)
