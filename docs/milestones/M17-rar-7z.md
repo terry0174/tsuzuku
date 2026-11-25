@@ -170,6 +170,10 @@
 
 負責人（2026-11-25）：8 選 A，不加 UnRAR。
 
+實作時發現（2026-11-25）：libarchive 讀 7z 時，LZMA、LZMA2 的字典與 PPMd 的記憶體照標頭的宣告配置，沒有上限（libarchive 把 liblzma 的上限設為無限）。把 7-Zip 建立的 7z 改了標頭中的一個位元組，219 位元組的檔案讀取時就配置約 4 GB。實際寫入的記憶體很少，但系統的「認可的記憶體」（commit）增加 4 GB；同時讀幾個這樣的檔案時，可能用完系統的上限，Tsuzuku 或其他程式配置記憶體失敗。壓縮過的 TAR 的 xz、lzma 也一樣（xz 最多約 1.5 GB，lzma 約 4 GB）。這是 M9 的 libzip 同樣的問題，當時負責人同意以 overlay port 把上限設為 256 MiB。RAR（RAR5 最多 64 MB、RAR4 最多 256 MB）與 zstd（預設最多 128 MB）有上限。
+
+9. **7z、xz 的字典大小的上限**：A. 比照 M9 的 libzip：加上 libarchive 的 overlay port（`vcpkg-ports/libarchive`，以 patch 修改），7z 的 LZMA、LZMA2 的字典與 PPMd 的記憶體、xz 與 lzma 的記憶體都以 256 MiB 為上限；超過的無法讀取，說明「太大」（**建議**：7-Zip、xz 最大的預設是 64 MiB，正常的壓縮檔不受影響；要修改相依套件，之後更新 libarchive 時 patch 要跟著維護）；B. 不修改 libarchive，接受這個風險；C. 自己解析 7z 的標頭，先檢查字典大小再交給 libarchive（7z 的標頭通常也壓縮過，要自己解壓縮再解析，等於另寫一個 7z 標頭的解析器；xz 也要另外處理）
+
 ## 實作時的決定
 
 1. **工作項目 1、2 一起完成**：libarchive 寫出的 7z 都是 solid，讀取器一開始就要能循序讀 solid 壓縮檔，所以 solid 的循序讀取與快取（工作項目 2）和讀取 RAR、7z、TAR（工作項目 1）一起完成；快取（`ArchiveDataCache`）先單獨 commit，有自己的測試
@@ -211,6 +215,14 @@
 - libzip 的 AES 是為了有密碼的 ZIP 加入的，現在用不到；移除要改相依套件，先不動，記在 dev-notes 的待辦
 - 負責人：待確認問題 5–7 照建議。畫面定案：project_plan 更新為 v2.75（4.3 第 5 點：以其他編碼重新開啟），roadmap 的 M17 改為實作中
 - 實作開始時確認 libarchive 的 RAR 讀取：RAR 4 以前的 solid 壓縮檔不能讀（待確認問題 8）。負責人：8 選 A，說明不支援，不加 UnRAR。project_plan 更新為 v2.76
+- 工作項目 1、2 的程式與測試完成：`ArchiveDataCache`（`33dffe3`）、`LibarchiveReader` 與 `ArchiveFactory`（`9f4d660`）、`fuzz_libarchive`（`993e580`）；全部 86 個測試通過，沒有警告
+  - 快取的淘汰：寫程式時先做成「最久沒用到的先丟」，對照定案改為「離目前讀到的位置最遠的先丟」（實作時的決定 3）
+  - 測試資料改放到 M9 的 `tests/archives`（實作時的決定 8）
+  - 修改的既有測試（交付時列出）：`test_ArchiveFactory`、`test_ArchiveBackend`、`test_DecodeCheck` 原本預期 RAR 不支援，改為讀得出來、損毀，與 RAR 4 以前的 solid 壓縮檔不支援（`9f4d660` 的說明）
+- 發現：libarchive 讀 7z 的字典大小沒有上限（待確認問題 9）。等負責人決定，修正後才勾選工作項目 1、2（同 M9 的做法）
+- 注意（工作項目 6 要量測）：雙頁的頁面尺寸讀取（`PageSizeScanner`，M13）在背景讀每一頁的開頭；solid 壓縮檔中它與正在看的頁共用解壓縮的位置，兩者相距很遠時，可能互相讓對方從頭解壓縮
+- 發現的既有問題（不在本節點的範圍）：`.gitattributes` 中 `tests/images/README.md`、`manifest.json` 在 `tests/images/** binary` 之後設為 `text`，但 `binary` 關閉的 `diff` 沒有打開，git diff 仍把它們當成二進位檔；建議在 M19 補上 `diff`。新加的 `tests/archives` 已寫成可以 diff
+- 下一步：等待確認問題 9 的答覆；照答覆修正後勾選工作項目 1、2，再做工作項目 3（加密的訊息）
 
 ## 驗收紀錄
 
