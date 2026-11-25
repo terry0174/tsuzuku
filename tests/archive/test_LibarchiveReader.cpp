@@ -71,6 +71,7 @@ private slots:
     void open_decomposedNames_composed();
     void hasLegacyNames_tarAnd7z_whetherAnyIsNotUtf8();
     void open_compressedTar_isSolidAndReads();
+    void open_compressedTarCutShort_listsWhatIsBefore();
     void read_largerThanTheLimit_isTooLarge();
     void readHead_entry_givesTheStart();
     void read_folder_isNotAFile();
@@ -880,6 +881,28 @@ void TestLibarchiveReader::open_compressedTar_isSolidAndReads()
     for (const qsizetype index : {4, 1}) {
         QCOMPARE(reader->Read(index, 1 << 20).bytes, pages[index].data);
     }
+}
+
+void TestLibarchiveReader::open_compressedTarCutShort_listsWhatIsBefore()
+{
+    // A compressed TAR (as a solid RAR 5) is decompressed to be listed. Cut
+    // short, as an unfinished download, it could not be opened at all (M17's
+    // review): the pages before the cut are listed, as in an archive that is
+    // not solid, and the one cut is damaged.
+    // Pages larger than what libarchive decompresses at a time (64 KiB), so
+    // that the first are read before the cut.
+    const QList<LibarchiveEntry> pages = Pages(5, 100'000);
+    const QByteArray whole = WriteLibarchive(LibarchiveFormat::TarGzip, pages);
+    const QString path = WriteFile(QStringLiteral("cut.cbt"), whole.left(whole.size() * 3 / 5));
+    VfsError error;
+    const auto reader = OpenFile(path, ArchiveFormat::Tar, &error);
+    QVERIFY2(reader, qPrintable(error.detail));
+    const qsizetype listed = reader->GetEntries().size();
+    QVERIFY2(listed >= 2 && listed < 5, qPrintable(QString::number(listed)));
+    QCOMPARE(reader->Read(0, 1 << 20).bytes, pages[0].data);
+    const VfsData cut = reader->Read(listed - 1, 1 << 20);
+    QVERIFY(cut.error);
+    QCOMPARE(cut.error->kind, VfsError::Kind::DataCorrupt);
 }
 
 void TestLibarchiveReader::read_largerThanTheLimit_isTooLarge()

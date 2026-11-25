@@ -505,6 +505,15 @@ bool LibarchiveReader::ReadIndex(const ArchiveOptions& options, VfsError* error)
             error->kind = encrypted ? VfsError::Kind::Encrypted
                                     : FailureOf(pass.handle, VfsError::Kind::Corrupt);
             error->detail = encrypted ? GetFormat() : ErrorString(pass.handle);
+            if (listing_reads && error->kind == VfsError::Kind::Corrupt && !entries_.isEmpty()) {
+                // A stream decompressed to be listed ends here, cut short or
+                // damaged: what is before is listed (as below).
+                qCInfo(lcArchive).noquote() << QStringLiteral("%1 ends after entry %2: %3")
+                                                   .arg(QDir::toNativeSeparators(path_))
+                                                   .arg(entries_.size())
+                                                   .arg(error->detail);
+                break;
+            }
             return fail();
         }
         pass.cursor = ++position;
@@ -569,12 +578,25 @@ bool LibarchiveReader::ReadIndex(const ArchiveOptions& options, VfsError* error)
             positions_.append(position);
             const VfsData data = ReadCurrent(entries_.size() - 1, item.size, -1);
             if (pass.handle == nullptr) {
-                // The pass could not go on: the archive cannot be listed.
-                error->kind = data.error && data.error->kind == VfsError::Kind::TooLarge
-                                  ? VfsError::Kind::TooLarge
-                                  : VfsError::Kind::Corrupt;
-                error->detail = data.error ? data.error->detail : QString();
-                return fail();
+                // The pass could not go on. Too large: the archive cannot be
+                // listed. Otherwise the stream ends here, cut short (an
+                // unfinished download) or damaged: what is before is listed,
+                // as in an archive that is not solid, and this entry is
+                // damaged (M17's review: the archive could not be opened).
+                if (data.error && data.error->kind == VfsError::Kind::TooLarge) {
+                    error->kind = VfsError::Kind::TooLarge;
+                    error->detail = data.error->detail;
+                    return fail();
+                }
+                if (data.error) {
+                    damaged_.insert_or_assign(position, *data.error);
+                }
+                qCInfo(lcArchive).noquote()
+                    << QStringLiteral("%1 ends at entry %2: %3")
+                           .arg(QDir::toNativeSeparators(path_))
+                           .arg(entries_.size())
+                           .arg(data.error ? data.error->detail : QString());
+                break;
             }
             if (!data.error) {
                 // Reading starts at the beginning, usually: kept first. Not

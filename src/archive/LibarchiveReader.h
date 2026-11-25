@@ -50,6 +50,10 @@ namespace tsuzuku {
 // the format in the detail); an archive with encrypted names cannot be
 // opened (the same). libarchive decrypts none of them.
 //
+// An archive cut short (an unfinished download) lists the entries before
+// the cut; the one cut is damaged when read. For a solid RAR 5 and a
+// compressed TAR, decompressed to be listed, so does one damaged on the way.
+//
 // A dictionary larger than 256 MiB (7z, xz: vcpkg-ports/libarchive) is
 // refused before it is allocated: VfsError::Kind::TooLarge, as is memory
 // libarchive cannot get.
