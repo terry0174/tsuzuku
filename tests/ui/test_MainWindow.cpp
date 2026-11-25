@@ -56,6 +56,7 @@
 #include "ui/Appearance.h"
 #include "ui/BookmarkBar.h"
 #include "ui/BookmarkBubble.h"
+#include "ui/BookmarkManagerDialog.h"
 #include "ui/DebugOverlay.h"
 #include "ui/ElidedLabel.h"
 #include "ui/ErrorListDialog.h"
@@ -339,6 +340,9 @@ private slots:
     void bookmarksMenu_noBookmarks_hasItsActionsOnly();
     void bookmarksMenu_bookmark_opensIt();
     void bookmarksMenu_letters_eachOnce();
+    void bookmarkManager_menu_opensItNotModal();
+    void bookmarkManager_openABookmark_closesAndGoesThere();
+    void destroy_withTheBookmarkManager_itGoesBeforeTheBar();
     void openPaths_several_opensFirst();
     void openActions_default_haveShortcuts();
     void drop_localFiles_opensFirst();
@@ -5251,6 +5255,7 @@ void TestMainWindow::bookmarksMenu_opened_hasItsActionsThenTheBookmarks()
     QVERIFY(menu != nullptr);
     QCOMPARE(menu->title(), QStringLiteral("&Bookmarks"));
     QCOMPARE(TextsOf(menu), (QStringList{QStringLiteral("&Bookmark This Location…"),
+                                         QStringLiteral("Bookmark &Manager…"),
                                          QStringLiteral("Show Boo&kmarks Bar"), QStringLiteral("-"),
                                          QStringLiteral("作品A"), QStringLiteral("連載中")}));
     const QMenu* submenu = menu->actions().last()->menu();
@@ -5267,9 +5272,10 @@ void TestMainWindow::bookmarksMenu_opened_hasItsActionsThenTheBookmarks()
 void TestMainWindow::bookmarksMenu_noBookmarks_hasItsActionsOnly()
 {
     MainWindow window(*settings_, paths_);
-    QCOMPARE(TextsOf(OpenBookmarksMenu(window)),
-             (QStringList{QStringLiteral("&Bookmark This Location…"),
-                          QStringLiteral("Show Boo&kmarks Bar")}));
+    QCOMPARE(
+        TextsOf(OpenBookmarksMenu(window)),
+        (QStringList{QStringLiteral("&Bookmark This Location…"),
+                     QStringLiteral("Bookmark &Manager…"), QStringLiteral("Show Boo&kmarks Bar")}));
 }
 
 void TestMainWindow::bookmarksMenu_bookmark_opensIt()
@@ -5306,6 +5312,65 @@ void TestMainWindow::bookmarksMenu_letters_eachOnce()
         QVERIFY2(!titles.contains(letter), qPrintable(action->text()));
         titles.insert(letter);
     }
+}
+
+void TestMainWindow::bookmarkManager_menu_opensItNotModal()
+{
+    // docs/milestones/M18-bookmarks.md, 圖 4: from the Bookmarks menu; the
+    // window can be used while it is open. Without a key at first.
+    MainWindow window(*settings_, paths_);
+    window.show();
+    QAction* action = Action(window, "action_global_bookmark_manager");
+    QVERIFY(action->shortcut().isEmpty());
+    QVERIFY(OpenBookmarksMenu(window)->actions().contains(action));
+    QVERIFY(window.findChild<BookmarkManagerDialog*>() == nullptr);  // made when wanted
+    action->trigger();
+    auto* manager = window.findChild<BookmarkManagerDialog*>();
+    QVERIFY(manager != nullptr);
+    QVERIFY(manager->isVisible());
+    QVERIFY(!manager->isModal());
+    // Closed and shown again: the same one.
+    manager->close();
+    action->trigger();
+    QCOMPARE(window.findChildren<BookmarkManagerDialog*>().size(), qsizetype(1));
+    QVERIFY(manager->isVisible());
+}
+
+void TestMainWindow::bookmarkManager_openABookmark_closesAndGoesThere()
+{
+    // In front of the window, it would hide what is opened.
+    MainWindow window(*settings_, paths_);
+    window.show();
+    const BookmarkStore::Id id = window.GetBookmarks().AddBookmark(
+        QStringLiteral("作品A"), VfsPath{Data(QStringLiteral("作品A")), QString()}, std::nullopt,
+        BookmarkStore::kBar);
+    Action(window, "action_global_bookmark_manager")->trigger();
+    auto* manager = window.findChild<BookmarkManagerDialog*>();
+    QVERIFY(manager != nullptr);
+    manager->SetCurrent(id);
+    QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
+    auto* tree = manager->findChild<QAbstractItemView*>(QStringLiteral("bookmarkTree"));
+    QTest::keyClick(tree, Qt::Key_Return);
+    QVERIFY(!manager->isVisible());
+    QVERIFY(ready.wait());
+    QCOMPARE(window.GetNavigator().GetLocation(),
+             (VfsPath{Data(QStringLiteral("作品A")), QString()}));
+}
+
+void TestMainWindow::destroy_withTheBookmarkManager_itGoesBeforeTheBar()
+{
+    // Its icons are the bar's.
+    QStringList order;
+    {
+        MainWindow window(*settings_, paths_);
+        window.show();
+        Action(window, "action_global_bookmark_manager")->trigger();
+        connect(window.findChild<BookmarkManagerDialog*>(), &QObject::destroyed, this,
+                [&order] { order << QStringLiteral("manager"); });
+        connect(window.findChild<BookmarkBar*>(), &QObject::destroyed, this,
+                [&order] { order << QStringLiteral("bar"); });
+    }
+    QCOMPARE(order, (QStringList{QStringLiteral("manager"), QStringLiteral("bar")}));
 }
 
 void TestMainWindow::openPaths_several_opensFirst()

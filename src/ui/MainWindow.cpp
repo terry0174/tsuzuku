@@ -58,6 +58,8 @@
 #include "ui/Appearance.h"
 #include "ui/BookmarkBar.h"
 #include "ui/BookmarkBubble.h"
+#include "ui/BookmarkManagerDialog.h"
+#include "ui/BookmarkPrompts.h"
 #include "ui/ElidedLabel.h"
 #include "ui/ErrorListDialog.h"
 #include "ui/ErrorText.h"
@@ -315,6 +317,7 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     CreateActions();
     CreateMenus();
     CreateToolBar();
+    bookmark_prompts_ = std::make_unique<BookmarkPrompts>();
     // The bookmarks bar on a row of its own below the toolbar
     // (docs/milestones/M18-bookmarks.md, 圖 2).
     addToolBarBreak(Qt::TopToolBarArea);
@@ -519,6 +522,8 @@ MainWindow::~MainWindow()
     delete slider_thumbnails_;
     delete image_info_;  // its loading uses the scheduler, a member that goes first
     delete error_list_;  // it follows the error center, a member
+    // The bookmark manager before the bar: its icons are the bar's.
+    delete bookmark_manager_;
     // The bookmarks bar follows the bookmarks, a member: as it is deleted, it
     // may be told its style changed and list them again (M18).
     delete bookmarks_toolbar_;
@@ -983,6 +988,9 @@ void MainWindow::CreateActions()
         }
     });
     add_bookmark_ = make(KeyAction::AddBookmark, tr("&Bookmark This Location…"));
+    // No key at first: Chrome's Ctrl+Shift+O opens a folder here.
+    bookmark_manager_action_ = make(KeyAction::BookmarkManager, tr("Bookmark &Manager…"));
+    connect(bookmark_manager_action_, &QAction::triggered, this, &MainWindow::ShowBookmarkManager);
     // The bookmarks bar (docs/milestones/M18-bookmarks.md, 圖 2), as in a
     // browser; with the top bars when they are hidden.
     // K: B is bookmarking it in the Bookmarks menu, which has it too.
@@ -2765,6 +2773,7 @@ void MainWindow::UpdateBookmarksMenu()
 {
     bookmarks_menu_->clear();
     bookmarks_menu_->addAction(add_bookmark_);
+    bookmarks_menu_->addAction(bookmark_manager_action_);
     bookmarks_menu_->addAction(show_bookmarks_bar_);
     const QList<BookmarkStore::Item>& items = bookmarks_.GetBar().children;
     if (!items.isEmpty()) {
@@ -2939,6 +2948,24 @@ void MainWindow::OpenBookmark(BookmarkStore::Id id)
     entry.page_index = item->page->index;
     entry.mode = item->page->mode;
     OpenHistoryEntry(entry);
+}
+
+void MainWindow::ShowBookmarkManager()
+{
+    if (bookmark_manager_ == nullptr) {
+        bookmark_manager_ = new BookmarkManagerDialog(
+            bookmarks_, *bookmark_prompts_,
+            [this](const BookmarkStore::Item& item) { return bookmark_bar_->IconOf(item); }, this);
+        bookmark_manager_->setObjectName(QStringLiteral("bookmarkManager"));
+        connect(bookmark_manager_, &BookmarkManagerDialog::OpenRequested, this,
+                [this](BookmarkStore::Id id) {
+                    bookmark_manager_->close();
+                    OpenBookmark(id);
+                });
+    }
+    bookmark_manager_->show();
+    bookmark_manager_->raise();
+    bookmark_manager_->activateWindow();
 }
 
 void MainWindow::OnLocationEntered()

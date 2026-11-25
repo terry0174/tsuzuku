@@ -1147,6 +1147,7 @@ void TestSettingsDialog::shortcuts_global_inTheOrderOfTheMenus()
                           QStringLiteral("Forward"),
                           QStringLiteral("Up"),
                           QStringLiteral("Bookmark This Location"),
+                          QStringLiteral("Bookmark Manager"),
                           QStringLiteral("Debug Overlay")}));
 }
 

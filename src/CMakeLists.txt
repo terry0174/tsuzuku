@@ -187,6 +187,12 @@ qt_add_library(tsuzuku_ui STATIC
     ui/BookmarkBar.h
     ui/BookmarkBubble.cpp
     ui/BookmarkBubble.h
+    ui/BookmarkManagerDialog.cpp
+    ui/BookmarkManagerDialog.h
+    ui/BookmarkPrompts.cpp
+    ui/BookmarkPrompts.h
+    ui/BookmarkTreeModel.cpp
+    ui/BookmarkTreeModel.h
     ui/DebugOverlay.cpp
     ui/DebugOverlay.h
     ui/ElidedLabel.cpp

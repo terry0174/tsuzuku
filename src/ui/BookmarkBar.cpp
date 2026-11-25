@@ -13,6 +13,7 @@
 
 #include <algorithm>
 
+#include "ui/BookmarkTreeModel.h"
 #include "ui/Icons.h"
 #include "vfs/VfsNode.h"
 
@@ -27,21 +28,10 @@ constexpr int kMaxNameChars = 20;
 constexpr int kSpacing = 2;
 constexpr int kMargin = 4;
 
-// Where an item leads, for its tooltip: the folder or archive, or the page
-// in it, as the location field shows it.
+// An item's tooltip: its whole name, and where a bookmark leads.
 QString TipOf(const BookmarkStore::Item& item)
 {
-    if (item.folder) {
-        return item.name;
-    }
-    QString where = item.location.ToDisplayString();
-    if (item.page) {
-        if (!where.endsWith(QDir::separator())) {
-            where += QDir::separator();
-        }
-        where += item.page->name;
-    }
-    return item.name + u'\n' + where;
+    return item.folder ? item.name : item.name + u'\n' + BookmarkTreeModel::WhereOf(item);
 }
 
 // The name as a button or menu shows it: '&' is not an accelerator.

@@ -68,6 +68,7 @@ const QList<std::pair<KeyContext, QList<KeyAction>>>& ListedActions()
           KeyAction::GoForward,
           KeyAction::GoUp,
           KeyAction::AddBookmark,  // the Bookmarks menu (M18)
+          KeyAction::BookmarkManager,
           KeyAction::ToggleDebugOverlay}},
         {KeyContext::ThumbnailMode,
          {KeyAction::OpenSelected, KeyAction::SelectAll, KeyAction::Search, KeyAction::SelectNext,
@@ -345,6 +346,8 @@ QString ShortcutsPage::ActionText(KeyContext context, KeyAction action)
             return tr("New Folder");
         case KeyAction::AddBookmark:
             return tr("Bookmark This Location");
+        case KeyAction::BookmarkManager:
+            return tr("Bookmark Manager");
         case KeyAction::ToggleBookmarksBar:
             return tr("Show Bookmarks Bar");
         case KeyAction::NextImage:

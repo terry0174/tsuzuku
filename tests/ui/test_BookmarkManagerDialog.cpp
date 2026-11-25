@@ -1,0 +1,465 @@
+#include <QAction>
+#include <QApplication>
+#include <QContextMenuEvent>
+#include <QLineEdit>
+#include <QMenu>
+#include <QMimeData>
+#include <QPushButton>
+#include <QSignalSpy>
+#include <QTemporaryDir>
+#include <QTest>
+#include <QTreeView>
+
+#include <memory>
+
+#include "library/BookmarkStore.h"
+#include "ui/BookmarkManagerDialog.h"
+#include "ui/BookmarkPrompts.h"
+#include "ui/BookmarkTreeModel.h"
+
+namespace tsuzuku {
+
+namespace {
+
+using Id = BookmarkStore::Id;
+constexpr Id kBar = BookmarkStore::kBar;
+
+VfsPath Book(const QString& name)
+{
+    return VfsPath{QStringLiteral("D:/漫畫/") + name, QString()};
+}
+
+// Answers as set, and remembers what was asked.
+class FakePrompts : public IBookmarkPrompts {
+public:
+    std::optional<QString> AskFolderName(QWidget* /*parent*/, const QString& title,
+                                         const QString& initial) override
+    {
+        titles << title;
+        initials << initial;
+        return name;
+    }
+    bool ConfirmDeleteFolder(QWidget* /*parent*/, const QString& folder) override
+    {
+        asked_to_delete << folder;
+        return confirm;
+    }
+
+    std::optional<QString> name;
+    bool confirm = false;
+    QStringList titles;
+    QStringList initials;
+    QStringList asked_to_delete;
+};
+
+}  // namespace
+
+class TestBookmarkManagerDialog : public QObject {
+    Q_OBJECT
+
+private slots:
+    void init();
+    void cleanup();
+
+    void construct_bookmarks_theBarOpenAndChosen();
+    void setCurrent_inAFolder_itsFoldersOpened();
+    void newFolder_folderChosen_addedAtItsEnd();
+    void newFolder_bookmarkChosen_addedAfterIt();
+    void newFolder_cancelled_nothingAdded();
+    void rename_f2_editsTheNameWhereItIs();
+    void rename_button_editsTheName();
+    void rename_theBar_notPossible();
+    void delete_bookmark_removedAndTheNextChosen();
+    void delete_folderWithItems_askedFirst();
+    void delete_emptyFolder_notAsked();
+    void doubleClick_bookmark_asksToOpenIt();
+    void enter_bookmarkOrFolder_opensItOrOpensTheFolder();
+    void storeChanged_foldersStayOpenAndTheChoiceStays();
+    void storeChanged_chosenRemoved_theBarChosen();
+    void contextMenu_onBookmark_openAndTheActions();
+    void contextMenu_outsideTheRows_theBarChosen();
+
+private:
+    QTreeView* Tree() const
+    {
+        return dialog_->findChild<QTreeView*>(QStringLiteral("bookmarkTree"));
+    }
+    BookmarkTreeModel* Model() const { return static_cast<BookmarkTreeModel*>(Tree()->model()); }
+    QModelIndex IndexOf(Id id) const { return Model()->IndexOf(id); }
+    QPushButton* Button(const QString& text) const;
+    // The names of the items in folder of the store, in order.
+    QStringList StoreNames(Id folder) const;
+    // The editor of a name being edited; null when there is none.
+    QLineEdit* Editor() const;
+    // The context menu at pos of the tree's viewport, opened (closed by the
+    // caller).
+    QMenu* OpenContextMenu(const QPoint& pos);
+    static QStringList TextsOf(const QMenu* menu);
+
+    std::unique_ptr<QTemporaryDir> dir_;
+    std::unique_ptr<BookmarkStore> store_;
+    std::unique_ptr<FakePrompts> prompts_;
+    std::unique_ptr<BookmarkManagerDialog> dialog_;
+    // The bar: A, B (a folder: C, D (a folder: E)), F.
+    Id a_ = kBar;
+    Id b_ = kBar;
+    Id c_ = kBar;
+    Id d_ = kBar;
+    Id e_ = kBar;
+    Id f_ = kBar;
+};
+
+void TestBookmarkManagerDialog::init()
+{
+    dir_ = std::make_unique<QTemporaryDir>();
+    QVERIFY(dir_->isValid());
+    store_ = std::make_unique<BookmarkStore>(dir_->filePath(QStringLiteral("bookmarks.json")));
+    store_->Load();
+    a_ = store_->AddBookmark(QStringLiteral("A"), Book(QStringLiteral("A")), std::nullopt, kBar);
+    b_ = store_->AddFolder(QStringLiteral("B"), kBar);
+    c_ = store_->AddBookmark(QStringLiteral("C"), Book(QStringLiteral("C")), std::nullopt, b_);
+    d_ = store_->AddFolder(QStringLiteral("D"), b_);
+    e_ = store_->AddBookmark(QStringLiteral("E"), Book(QStringLiteral("E")), std::nullopt, d_);
+    f_ = store_->AddBookmark(QStringLiteral("F"), Book(QStringLiteral("F")), std::nullopt, kBar);
+    prompts_ = std::make_unique<FakePrompts>();
+    dialog_ =
+        std::make_unique<BookmarkManagerDialog>(*store_, *prompts_, BookmarkTreeModel::IconOf{});
+    dialog_->show();
+    dialog_->activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(dialog_.get()));
+}
+
+void TestBookmarkManagerDialog::cleanup()
+{
+    dialog_.reset();
+    prompts_.reset();
+    store_.reset();
+    dir_.reset();
+}
+
+QPushButton* TestBookmarkManagerDialog::Button(const QString& text) const
+{
+    for (QPushButton* button : dialog_->findChildren<QPushButton*>()) {
+        if (button->text() == text) {
+            return button;
+        }
+    }
+    return nullptr;
+}
+
+QStringList TestBookmarkManagerDialog::StoreNames(Id folder) const
+{
+    QStringList names;
+    for (const BookmarkStore::Item& item : store_->Find(folder)->children) {
+        names << item.name;
+    }
+    return names;
+}
+
+QLineEdit* TestBookmarkManagerDialog::Editor() const
+{
+    for (QLineEdit* editor : Tree()->findChildren<QLineEdit*>()) {
+        if (editor->isVisible()) {
+            return editor;
+        }
+    }
+    return nullptr;
+}
+
+QMenu* TestBookmarkManagerDialog::OpenContextMenu(const QPoint& pos)
+{
+    QContextMenuEvent event(QContextMenuEvent::Mouse, pos, Tree()->viewport()->mapToGlobal(pos));
+    QApplication::sendEvent(Tree()->viewport(), &event);
+    QMenu* menu = nullptr;
+    if (!QTest::qWaitFor([&menu] {
+            menu = qobject_cast<QMenu*>(QApplication::activePopupWidget());
+            return menu != nullptr;
+        })) {
+        return nullptr;
+    }
+    return menu;
+}
+
+QStringList TestBookmarkManagerDialog::TextsOf(const QMenu* menu)
+{
+    QStringList texts;
+    for (const QAction* action : menu->actions()) {
+        texts << (action->isSeparator() ? QStringLiteral("-") : action->text());
+    }
+    return texts;
+}
+
+void TestBookmarkManagerDialog::construct_bookmarks_theBarOpenAndChosen()
+{
+    QCOMPARE(dialog_->windowTitle(), QStringLiteral("Bookmark Manager"));
+    QVERIFY(!dialog_->isModal());
+    QCOMPARE(dialog_->GetCurrent(), kBar);
+    QCOMPARE(Tree()->currentIndex(), IndexOf(kBar));
+    QVERIFY(Tree()->isExpanded(IndexOf(kBar)));
+    QVERIFY(!Tree()->isExpanded(IndexOf(b_)));
+    QCOMPARE(Tree()->dragDropMode(), QAbstractItemView::InternalMove);
+    QVERIFY(Button(QStringLiteral("&New Folder…"))->isEnabled());
+    // Not the first button above: Close.
+    QVERIFY(Button(QStringLiteral("Close"))->isDefault());
+    QVERIFY(!Button(QStringLiteral("&New Folder…"))->isDefault());
+    // The bar is not renamed nor deleted.
+    QVERIFY(!Button(QStringLiteral("&Rename"))->isEnabled());
+    QVERIFY(!Button(QStringLiteral("&Delete"))->isEnabled());
+    dialog_->SetCurrent(a_);
+    QVERIFY(Button(QStringLiteral("&Rename"))->isEnabled());
+    QVERIFY(Button(QStringLiteral("&Delete"))->isEnabled());
+}
+
+void TestBookmarkManagerDialog::setCurrent_inAFolder_itsFoldersOpened()
+{
+    dialog_->SetCurrent(e_);
+    QCOMPARE(dialog_->GetCurrent(), e_);
+    QCOMPARE(Tree()->currentIndex(), IndexOf(e_));
+    QVERIFY(Tree()->selectionModel()->isSelected(IndexOf(e_)));
+    QVERIFY(Tree()->isExpanded(IndexOf(b_)));
+    QVERIFY(Tree()->isExpanded(IndexOf(d_)));
+    // One that is not there: the bar.
+    dialog_->SetCurrent(Id(9999));
+    QCOMPARE(dialog_->GetCurrent(), kBar);
+}
+
+void TestBookmarkManagerDialog::newFolder_folderChosen_addedAtItsEnd()
+{
+    prompts_->name = QStringLiteral("新資料夾");
+    dialog_->SetCurrent(b_);
+    Button(QStringLiteral("&New Folder…"))->click();
+    QCOMPARE(prompts_->titles, QStringList{QStringLiteral("New Folder")});
+    QCOMPARE(prompts_->initials, QStringList{QStringLiteral("New Folder")});
+    QCOMPARE(StoreNames(b_),
+             (QStringList{QStringLiteral("C"), QStringLiteral("D"), QStringLiteral("新資料夾")}));
+    const BookmarkStore::Item& added = store_->Find(b_)->children.last();
+    QVERIFY(added.folder);
+    QCOMPARE(dialog_->GetCurrent(), added.id);
+    QCOMPARE(Tree()->currentIndex(), IndexOf(added.id));
+    QVERIFY(Tree()->isExpanded(IndexOf(b_)));
+}
+
+void TestBookmarkManagerDialog::newFolder_bookmarkChosen_addedAfterIt()
+{
+    prompts_->name = QStringLiteral("X");
+    dialog_->SetCurrent(a_);
+    Button(QStringLiteral("&New Folder…"))->click();
+    QCOMPARE(StoreNames(kBar), (QStringList{QStringLiteral("A"), QStringLiteral("X"),
+                                            QStringLiteral("B"), QStringLiteral("F")}));
+    QCOMPARE(dialog_->GetCurrent(), store_->Find(kBar)->children.at(1).id);
+}
+
+void TestBookmarkManagerDialog::newFolder_cancelled_nothingAdded()
+{
+    dialog_->SetCurrent(c_);
+    Button(QStringLiteral("&New Folder…"))->click();
+    QCOMPARE(prompts_->titles.size(), 1);
+    QCOMPARE(StoreNames(b_), (QStringList{QStringLiteral("C"), QStringLiteral("D")}));
+    QCOMPARE(dialog_->GetCurrent(), c_);
+}
+
+void TestBookmarkManagerDialog::rename_f2_editsTheNameWhereItIs()
+{
+    dialog_->SetCurrent(c_);
+    QTest::keyClick(Tree(), Qt::Key_F2);
+    QLineEdit* editor = Editor();
+    QVERIFY(editor != nullptr);
+    QCOMPARE(editor->text(), QStringLiteral("C"));
+    editor->setText(QStringLiteral("新名稱"));  // keyClicks() types ASCII only
+    QTest::keyClick(editor, Qt::Key_Return);
+    // Committed later (queued by the delegate).
+    QTRY_COMPARE(store_->Find(c_)->name, QStringLiteral("新名稱"));
+    QTRY_VERIFY(Editor() == nullptr);
+    // Enter went no further: no button pressed.
+    QVERIFY(dialog_->isVisible());
+    QVERIFY(prompts_->titles.isEmpty());
+    // Where it was, the focus back on the tree.
+    QCOMPARE(dialog_->GetCurrent(), c_);
+    QCOMPARE(Tree()->currentIndex(), IndexOf(c_));
+    QTRY_COMPARE(QApplication::focusWidget(), static_cast<QWidget*>(Tree()));
+}
+
+void TestBookmarkManagerDialog::rename_button_editsTheName()
+{
+    dialog_->SetCurrent(d_);
+    Button(QStringLiteral("&Rename"))->click();
+    QLineEdit* editor = Editor();
+    QVERIFY(editor != nullptr);
+    QCOMPARE(editor->text(), QStringLiteral("D"));
+    // Esc: as it was, the dialog still open.
+    QTest::keyClick(editor, Qt::Key_Escape);
+    QVERIFY(Editor() == nullptr);
+    QCOMPARE(store_->Find(d_)->name, QStringLiteral("D"));
+    QVERIFY(dialog_->isVisible());
+}
+
+void TestBookmarkManagerDialog::rename_theBar_notPossible()
+{
+    dialog_->SetCurrent(kBar);
+    QTest::keyClick(Tree(), Qt::Key_F2);
+    QVERIFY(Editor() == nullptr);
+}
+
+void TestBookmarkManagerDialog::delete_bookmark_removedAndTheNextChosen()
+{
+    // The row after it.
+    dialog_->SetCurrent(a_);
+    QTest::keyClick(Tree(), Qt::Key_Delete);
+    QVERIFY(store_->Find(a_) == nullptr);
+    QCOMPARE(dialog_->GetCurrent(), b_);
+    QCOMPARE(Tree()->currentIndex(), IndexOf(b_));
+    // The last: the one before it.
+    dialog_->SetCurrent(f_);
+    Button(QStringLiteral("&Delete"))->click();
+    QVERIFY(store_->Find(f_) == nullptr);
+    QCOMPARE(dialog_->GetCurrent(), b_);
+    // The only one: its folder.
+    dialog_->SetCurrent(e_);
+    Button(QStringLiteral("&Delete"))->click();
+    QVERIFY(store_->Find(e_) == nullptr);
+    QCOMPARE(dialog_->GetCurrent(), d_);
+    QVERIFY(prompts_->asked_to_delete.isEmpty());
+}
+
+void TestBookmarkManagerDialog::delete_folderWithItems_askedFirst()
+{
+    dialog_->SetCurrent(b_);
+    Button(QStringLiteral("&Delete"))->click();
+    QCOMPARE(prompts_->asked_to_delete, QStringList{QStringLiteral("B")});
+    QVERIFY(store_->Find(b_) != nullptr);
+    QCOMPARE(dialog_->GetCurrent(), b_);
+    prompts_->confirm = true;
+    Button(QStringLiteral("&Delete"))->click();
+    QVERIFY(store_->Find(b_) == nullptr);
+    QVERIFY(store_->Find(c_) == nullptr);
+    QVERIFY(store_->Find(e_) == nullptr);
+    QCOMPARE(StoreNames(kBar), (QStringList{QStringLiteral("A"), QStringLiteral("F")}));
+    QCOMPARE(dialog_->GetCurrent(), f_);
+}
+
+void TestBookmarkManagerDialog::delete_emptyFolder_notAsked()
+{
+    const Id empty = store_->AddFolder(QStringLiteral("空"), kBar);
+    dialog_->SetCurrent(empty);
+    Button(QStringLiteral("&Delete"))->click();
+    QVERIFY(prompts_->asked_to_delete.isEmpty());
+    QVERIFY(store_->Find(empty) == nullptr);
+}
+
+void TestBookmarkManagerDialog::doubleClick_bookmark_asksToOpenIt()
+{
+    QSignalSpy open(dialog_.get(), &BookmarkManagerDialog::OpenRequested);
+    // A double click is a click, the double click and a release; QTest
+    // sends the double click only.
+    const QPoint f = Tree()->visualRect(IndexOf(f_)).center();
+    QTest::mouseClick(Tree()->viewport(), Qt::LeftButton, {}, f);
+    QTest::mouseDClick(Tree()->viewport(), Qt::LeftButton, {}, f);
+    QTest::mouseRelease(Tree()->viewport(), Qt::LeftButton, {}, f);
+    QCOMPARE(open.count(), 1);
+    QCOMPARE(open[0][0].value<Id>(), f_);
+    QVERIFY(dialog_->isVisible());
+    // A folder opens, and nothing is asked.
+    const QPoint b = Tree()->visualRect(IndexOf(b_)).center();
+    QTest::mouseClick(Tree()->viewport(), Qt::LeftButton, {}, b);
+    QTest::mouseDClick(Tree()->viewport(), Qt::LeftButton, {}, b);
+    QTest::mouseRelease(Tree()->viewport(), Qt::LeftButton, {}, b);
+    QVERIFY(Tree()->isExpanded(IndexOf(b_)));
+    QCOMPARE(open.count(), 1);
+}
+
+void TestBookmarkManagerDialog::enter_bookmarkOrFolder_opensItOrOpensTheFolder()
+{
+    QSignalSpy open(dialog_.get(), &BookmarkManagerDialog::OpenRequested);
+    dialog_->SetCurrent(a_);
+    QTest::keyClick(Tree(), Qt::Key_Return);
+    QCOMPARE(open.count(), 1);
+    QCOMPARE(open[0][0].value<Id>(), a_);
+    QVERIFY(dialog_->isVisible());
+    QVERIFY(Editor() == nullptr);
+    dialog_->SetCurrent(b_);
+    QTest::keyClick(Tree(), Qt::Key_Enter, Qt::KeypadModifier);
+    QVERIFY(Tree()->isExpanded(IndexOf(b_)));
+    QTest::keyClick(Tree(), Qt::Key_Return);
+    QVERIFY(!Tree()->isExpanded(IndexOf(b_)));
+    QCOMPARE(open.count(), 1);
+}
+
+void TestBookmarkManagerDialog::storeChanged_foldersStayOpenAndTheChoiceStays()
+{
+    dialog_->SetCurrent(e_);  // B and D opened
+    Tree()->collapse(IndexOf(d_));
+    dialog_->SetCurrent(c_);
+    // Added elsewhere (the star).
+    store_->AddBookmark(QStringLiteral("G"), Book(QStringLiteral("G")), std::nullopt, kBar, 0);
+    QVERIFY(Tree()->isExpanded(IndexOf(kBar)));
+    QVERIFY(Tree()->isExpanded(IndexOf(b_)));
+    QVERIFY(!Tree()->isExpanded(IndexOf(d_)));
+    QCOMPARE(dialog_->GetCurrent(), c_);
+    QCOMPARE(Tree()->currentIndex(), IndexOf(c_));
+    QVERIFY(Tree()->selectionModel()->isSelected(IndexOf(c_)));
+    // Dragged elsewhere: still chosen.
+    const std::unique_ptr<QMimeData> c(BookmarkTreeModel::MimeOf({c_}));
+    QVERIFY(Model()->dropMimeData(c.get(), Qt::MoveAction, -1, -1, IndexOf(kBar)));
+    QCOMPARE(StoreNames(kBar),
+             (QStringList{QStringLiteral("G"), QStringLiteral("A"), QStringLiteral("B"),
+                          QStringLiteral("F"), QStringLiteral("C")}));
+    QCOMPARE(dialog_->GetCurrent(), c_);
+    QCOMPARE(Tree()->currentIndex(), IndexOf(c_));
+    QVERIFY(Tree()->isExpanded(IndexOf(b_)));
+}
+
+void TestBookmarkManagerDialog::storeChanged_chosenRemoved_theBarChosen()
+{
+    dialog_->SetCurrent(c_);
+    store_->Remove(c_);  // elsewhere (the bookmark's bubble)
+    QCOMPARE(dialog_->GetCurrent(), kBar);
+    QCOMPARE(Tree()->currentIndex(), IndexOf(kBar));
+    QVERIFY(!Button(QStringLiteral("&Delete"))->isEnabled());
+}
+
+void TestBookmarkManagerDialog::contextMenu_onBookmark_openAndTheActions()
+{
+    QSignalSpy open(dialog_.get(), &BookmarkManagerDialog::OpenRequested);
+    QMenu* menu = OpenContextMenu(Tree()->visualRect(IndexOf(f_)).center());
+    QVERIFY(menu != nullptr);
+    QCOMPARE(dialog_->GetCurrent(), f_);
+    QCOMPARE(TextsOf(menu), (QStringList{QStringLiteral("&Open"), QStringLiteral("-"),
+                                         QStringLiteral("&New Folder…"), QStringLiteral("&Rename"),
+                                         QStringLiteral("&Delete")}));
+    menu->actions().constFirst()->trigger();
+    QCOMPARE(open.count(), 1);
+    QCOMPARE(open[0][0].value<Id>(), f_);
+    menu->close();
+    QTRY_VERIFY(QApplication::activePopupWidget() == nullptr);
+    // On a folder: no Open.
+    menu = OpenContextMenu(Tree()->visualRect(IndexOf(b_)).center());
+    QVERIFY(menu != nullptr);
+    QCOMPARE(dialog_->GetCurrent(), b_);
+    QCOMPARE(TextsOf(menu), (QStringList{QStringLiteral("&New Folder…"), QStringLiteral("&Rename"),
+                                         QStringLiteral("&Delete")}));
+    menu->close();
+    QTRY_VERIFY(QApplication::activePopupWidget() == nullptr);
+}
+
+void TestBookmarkManagerDialog::contextMenu_outsideTheRows_theBarChosen()
+{
+    dialog_->SetCurrent(a_);
+    const QPoint below = Tree()->viewport()->rect().bottomLeft() + QPoint(5, -5);
+    QVERIFY(!Tree()->indexAt(below).isValid());
+    QMenu* menu = OpenContextMenu(below);
+    QVERIFY(menu != nullptr);
+    QCOMPARE(dialog_->GetCurrent(), kBar);
+    const QList<QAction*> actions = menu->actions();
+    QCOMPARE(TextsOf(menu), (QStringList{QStringLiteral("&New Folder…"), QStringLiteral("&Rename"),
+                                         QStringLiteral("&Delete")}));
+    QVERIFY(actions.at(0)->isEnabled());
+    QVERIFY(!actions.at(1)->isEnabled());
+    QVERIFY(!actions.at(2)->isEnabled());
+    menu->close();
+    QTRY_VERIFY(QApplication::activePopupWidget() == nullptr);
+}
+
+}  // namespace tsuzuku
+
+QTEST_MAIN(tsuzuku::TestBookmarkManagerDialog)
+#include "test_BookmarkManagerDialog.moc"

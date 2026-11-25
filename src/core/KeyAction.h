@@ -37,6 +37,7 @@ enum class KeyAction {
     Rename,
     NewFolder,
     AddBookmark,  // the location shown, or edits its bookmark (M18)
+    BookmarkManager,
     ToggleBookmarksBar,
 
     // Preview mode (some also in reading mode). The next and previous page

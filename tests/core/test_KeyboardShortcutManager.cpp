@@ -101,8 +101,10 @@ void TestKeyboardShortcutManager::defaults_noSettings_followProjectPlan()
     QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::AddBookmark), Keys("Ctrl+D"));
     QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::ToggleBookmarksBar),
              Keys("Ctrl+Shift+B"));
+    // Chrome's Ctrl+Shift+O opens a folder: none.
+    QVERIFY(manager.GetShortcut(KeyContext::Global, KeyAction::BookmarkManager).isEmpty());
     // M10-03: the new folder (Ctrl+Shift+N) too; M18 the bookmarks.
-    QCOMPARE(manager.GetAllShortcuts(KeyContext::Global).size(), std::size_t{27});
+    QCOMPARE(manager.GetAllShortcuts(KeyContext::Global).size(), std::size_t{28});
     // M7 (project_plan v2.26): Space, Shift+Space, Down, Up and Tab too; M12
     // the six of the animations; M13-01 the shift after; M13-02 the cover
     // and the wide pages alone; M13-03 autoplay and loop, without a key; M14

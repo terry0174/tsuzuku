@@ -35,11 +35,13 @@ namespace tsuzuku {
 
 class AppPaths;
 class BookmarkBar;
+class BookmarkManagerDialog;
 class ElidedLabel;
 class ErrorListDialog;
 class FileActions;
 class FrozenView;
 class ImageInfoDialog;
+class IBookmarkPrompts;
 class IFileActionsUi;
 class IFileClipboard;
 class IFileSystemShell;
@@ -322,6 +324,10 @@ private:
     // when opened (OpenLocation()), a page in its mode once its folder is
     // listed (as the reading history's).
     void OpenBookmark(BookmarkStore::Id id);
+    // The bookmark manager (docs/milestones/M18-bookmarks.md, 圖 4): made
+    // the first time, then shown as it was left. Closed as it opens a
+    // bookmark: in front of the window, it would hide what is opened.
+    void ShowBookmarkManager();
     // Enter in the location field: the path typed opened as one given by the
     // user (Vfs::ParseTyped(), OpenLocation()), the keys back to the view;
     // nothing typed, only the keys back.
@@ -529,6 +535,9 @@ private:
     QAction* bookmark_star_ = nullptr;       // at the end of location_ (M18)
     QToolBar* bookmarks_toolbar_ = nullptr;  // the row of the bookmarks bar
     BookmarkBar* bookmark_bar_ = nullptr;
+    // What organizing the bookmarks asks (the manager; the bar's menu).
+    std::unique_ptr<IBookmarkPrompts> bookmark_prompts_;
+    BookmarkManagerDialog* bookmark_manager_ = nullptr;  // made the first time
     QIcon star_icon_;
     QIcon filled_star_icon_;
     // Clicked into, it has the keys (M14-10): where the press was, until the
@@ -604,6 +613,7 @@ private:
     QAction* go_up_ = nullptr;
     QAction* refresh_ = nullptr;
     QAction* add_bookmark_ = nullptr;
+    QAction* bookmark_manager_action_ = nullptr;
     QAction* show_bookmarks_bar_ = nullptr;
     QActionGroup* modes_ = nullptr;
     QAction* preview_mode_ = nullptr;
