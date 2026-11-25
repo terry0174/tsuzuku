@@ -24,6 +24,10 @@ QString FormatAndDecoder(const LoadError& error);
 // English as in the log; empty when there is none, or when it says no more
 // than ReasonText() (the format of an encrypted RAR or 7z, a solid RAR 4).
 QString Detail(const LoadError& error);
+// The same for a folder or archive that cannot be listed: empty when it says
+// no more than ListingErrorText() (the format of an archive encrypted or not
+// supported, a solid RAR 4).
+QString ListingDetail(const VfsError& error);
 
 // The stage it failed in, e.g. "Decoding".
 QString StageText(LoadError::Stage stage);

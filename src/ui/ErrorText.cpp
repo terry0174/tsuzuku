@@ -139,6 +139,13 @@ QString Detail(const LoadError& error)
     return DetailInReason(*error.read_error) ? QString() : error.read_error->detail;
 }
 
+QString ListingDetail(const VfsError& error)
+{
+    // ListingErrorText() names an unsupported archive's format.
+    const bool in_reason = DetailInReason(error) || error.kind == VfsError::Kind::Unsupported;
+    return in_reason ? QString() : error.detail;
+}
+
 QString StageText(LoadError::Stage stage)
 {
     switch (stage) {

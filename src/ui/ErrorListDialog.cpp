@@ -117,12 +117,14 @@ void ErrorListDialog::SetLocation(const VfsPath& location, const QList<VfsNode>&
         row.path = location;
         row.name = location.GetName();
         row.reason = ListingErrorText(*error);
-        row.message = error->detail;
+        row.message = ListingDetail(*error);  // not what the reason says already
         row.order = -1;
-        row.details =
-            QStringList{tr("Path: %1").arg(location.ToDisplayString()),
-                        tr("Reason: %1").arg(row.reason), tr("Message: %1").arg(row.message)}
-                .join(u'\n');
+        QStringList details{tr("Path: %1").arg(location.ToDisplayString()),
+                            tr("Reason: %1").arg(row.reason)};
+        if (!row.message.isEmpty()) {
+            details << tr("Message: %1").arg(row.message);
+        }
+        row.details = details.join(u'\n');
         rows_ << row;
     }
     for (const VfsNode& node : items) {

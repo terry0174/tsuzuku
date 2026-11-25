@@ -55,6 +55,8 @@ private slots:
     void detail_failure_isTheLibrarysOrTheSystemsMessage();
     void detail_onlyWhatTheReasonSays_isLeftOut_data();
     void detail_onlyWhatTheReasonSays_isLeftOut();
+    void listingDetail_onlyWhatTheReasonSays_isLeftOut_data();
+    void listingDetail_onlyWhatTheReasonSays_isLeftOut();
     void stageText_eachStage_namesIt();
 };
 
@@ -251,6 +253,36 @@ void TestErrorText::detail_onlyWhatTheReasonSays_isLeftOut()
     QFETCH(QString, detail);
     QFETCH(QString, expected);
     QCOMPARE(Detail(ReadFailure(kind, detail)), expected);
+}
+
+void TestErrorText::listingDetail_onlyWhatTheReasonSays_isLeftOut_data()
+{
+    // An archive that cannot be listed, in the error list: not "RAR" again
+    // under "Encrypted RAR archives are not supported" (M17's review).
+    QTest::addColumn<VfsError::Kind>("kind");
+    QTest::addColumn<QString>("detail");
+    QTest::addColumn<QString>("expected");
+    QTest::newRow("encrypted rar")
+        << VfsError::Kind::Encrypted << QStringLiteral("RAR") << QString();
+    QTest::newRow("solid rar 4") << VfsError::Kind::Unsupported << kRar4SolidDetail << QString();
+    QTest::newRow("unsupported format")  // "Archive format not supported (RAR)"
+        << VfsError::Kind::Unsupported << QStringLiteral("RAR") << QString();
+    // More than the reason: kept.
+    QTest::newRow("zip and its method")
+        << VfsError::Kind::Encrypted << QStringLiteral("ZIP (AES-256)")
+        << QStringLiteral("ZIP (AES-256)");
+    QTest::newRow("corrupt") << VfsError::Kind::Corrupt << QStringLiteral("Header CRC error")
+                             << QStringLiteral("Header CRC error");
+    QTest::newRow("not found") << VfsError::Kind::NotFound << QStringLiteral("detail")
+                               << QStringLiteral("detail");
+}
+
+void TestErrorText::listingDetail_onlyWhatTheReasonSays_isLeftOut()
+{
+    QFETCH(VfsError::Kind, kind);
+    QFETCH(QString, detail);
+    QFETCH(QString, expected);
+    QCOMPARE(ListingDetail(ListingFailure(kind, detail)), expected);
 }
 
 void TestErrorText::stageText_eachStage_namesIt()

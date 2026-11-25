@@ -64,6 +64,7 @@ private slots:
     void errorReported_anotherLocation_isNotListed();
     void setLocation_namesThatCannotBeDecoded_areListedWithTheirBytes();
     void setLocation_cannotBeListed_saysWhy();
+    void setLocation_encryptedArchive_formatNotRepeated();
     void setLocation_another_startsAgain();
     void select_row_showsEverythingAboutIt();
     void copyAll_givesRowsWithTabs();
@@ -216,6 +217,19 @@ void TestErrorListDialog::setLocation_cannotBeListed_saysWhy()
     QCOMPARE(Tree()->topLevelItem(0)->text(0), QStringLiteral("作品A"));
     QCOMPARE(Tree()->topLevelItem(0)->text(1), QStringLiteral("Not found"));
     QCOMPARE(Tree()->topLevelItem(0)->text(3), QStringLiteral("detail"));
+}
+
+void TestErrorListDialog::setLocation_encryptedArchive_formatNotRepeated()
+{
+    // The reason names the format already: not "7z" again as the message
+    // (M17's review).
+    const VfsPath location{QStringLiteral("D:/漫畫/作品A/第1卷.7z"), QString()};
+    dialog_->SetLocation(location, {},
+                         VfsError{VfsError::Kind::Encrypted, location, QStringLiteral("7z")});
+    QCOMPARE(dialog_->GetCount(), 1);
+    QCOMPARE(Tree()->topLevelItem(0)->text(1),
+             QStringLiteral("Encrypted 7z archives are not supported"));
+    QCOMPARE(Tree()->topLevelItem(0)->text(3), QString());
 }
 
 void TestErrorListDialog::setLocation_another_startsAgain()
