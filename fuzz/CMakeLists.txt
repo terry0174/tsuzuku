@@ -28,6 +28,9 @@ tsuzuku_add_fuzzer(fuzz_parsers SOURCES ParsersFuzzer.cpp)
 # ZIP archives: the index, the names' encoding and the entries.
 tsuzuku_add_fuzzer(fuzz_zip SOURCES ArchiveFuzzer.cpp)
 
+# RAR, 7z and TAR archives (libarchive): the same.
+tsuzuku_add_fuzzer(fuzz_libarchive SOURCES LibarchiveFuzzer.cpp)
+
 # One target per decoder, each with its own corpus.
 foreach(format IN ITEMS Jpeg Png WebP Avif JpegXl Gif Bmp Tiff)
     string(TOLOWER "${format}" lower)

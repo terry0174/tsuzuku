@@ -236,8 +236,8 @@ jobs:
         run: cmake --build --preset "$PRESET"
 
       # Each target starts from the test images of its format (and the broken
-      # ones), fuzz_zip from the seed archives; a crash or a memory error
-      # fails the job after all have run.
+      # ones), fuzz_zip and fuzz_libarchive from the seed archives; a crash or
+      # a memory error fails the job after all have run.
       - name: Fuzz
         run: |
           mkdir -p fuzz-artifacts
@@ -263,6 +263,7 @@ jobs:
           run fuzz_bmp tests/images/qt tests/images/broken
           run fuzz_tiff tests/images/qt tests/images/broken
           run fuzz_zip tests/archives
+          run fuzz_libarchive tests/archives
           exit $status
 
       - name: Upload what the fuzzers found

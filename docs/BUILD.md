@@ -225,7 +225,7 @@ build\dev-release\tsuzuku-make-test-images.exe --measure-animations "$env:TEMP\m
 
 ## 模糊測試
 
-以 libFuzzer 與 AddressSanitizer 測試圖片的格式判斷、EXIF 與檔案結構的解析，以及各格式的解碼器（[fuzz/](../fuzz)），以測試圖片集作為起始的語料。CMake 選項 `TSUZUKU_BUILD_FUZZERS` 會以 AddressSanitizer 與 libFuzzer 的涵蓋率編譯整個程式（第三方函式庫除外），因此另外使用一個建置資料夾：
+以 libFuzzer 與 AddressSanitizer 測試圖片的格式判斷、EXIF 與檔案結構的解析、各格式的解碼器，以及壓縮檔的讀取（[fuzz/](../fuzz)），以測試圖片集與測試用的壓縮檔（`tests/archives`）作為起始的語料。CMake 選項 `TSUZUKU_BUILD_FUZZERS` 會以 AddressSanitizer 與 libFuzzer 的涵蓋率編譯整個程式（第三方函式庫除外），因此另外使用一個建置資料夾：
 
 | 平台 | preset | 編譯器 |
 |------|--------|--------|
@@ -250,7 +250,7 @@ New-Item -ItemType Directory -Force "$env:TEMP\fuzz\jpeg"
 build\dev-fuzz\fuzz_jpeg.exe -max_total_time=300 -timeout=10 "$env:TEMP\fuzz\jpeg" tests\images\jpeg tests\images\broken
 ```
 
-第一個資料夾存放 libFuzzer 找到的新輸入，之後的資料夾是起始的語料。目標有 `fuzz_parsers`（格式判斷、EXIF、GIF／BMP／TIFF 的結構）與各解碼器的 `fuzz_jpeg`、`fuzz_png`、`fuzz_webp`、`fuzz_avif`、`fuzz_jpegxl`、`fuzz_gif`、`fuzz_bmp`、`fuzz_tiff`。發現當機或記憶體錯誤時，libFuzzer 停下並把該輸入存成 `crash-…` 檔案；以 `fuzz_jpeg.exe crash-…` 可以重現。發現的問題先寫成能重現的單元測試再修正。
+第一個資料夾存放 libFuzzer 找到的新輸入，之後的資料夾是起始的語料。目標有 `fuzz_parsers`（格式判斷、EXIF、GIF／BMP／TIFF 的結構）、各解碼器的 `fuzz_jpeg`、`fuzz_png`、`fuzz_webp`、`fuzz_avif`、`fuzz_jpegxl`、`fuzz_gif`、`fuzz_bmp`、`fuzz_tiff`，與壓縮檔的 `fuzz_zip`（ZIP）、`fuzz_libarchive`（RAR、7z、TAR）。發現當機或記憶體錯誤時，libFuzzer 停下並把該輸入存成 `crash-…` 檔案；以 `fuzz_jpeg.exe crash-…` 可以重現。發現的問題先寫成能重現的單元測試再修正。
 
 CI 的模糊測試工作在 Linux 上以 Clang 建置，每個目標執行 `fuzz_seconds` 秒（執行 CI 時可以指定，預設 120）。
 

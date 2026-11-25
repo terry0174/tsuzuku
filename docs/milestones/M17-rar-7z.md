@@ -194,6 +194,7 @@
    - RAR 取自 libarchive 的測試資料
    - 另外修改主標頭，做了兩個 solid 的 RAR 4：`rar4-solid-flag.rar`、`rar4-solid-encrypted-names.rar`
    - 7z 以 7-Zip 建立；TAR 以 Python 產生
+9. **模糊測試**：比照 M9 的 `fuzz_zip` 加上 `fuzz_libarchive`（RAR、7z、TAR：列出、依序讀取項目），起始語料是 `tests/archives`，CI 的模糊測試工作也執行它。本機執行 3 分鐘（同 CI 的 `-rss_limit_mb=2048`）：247,736 次，沒有當機或記憶體錯誤，最多使用 331 MB。只在記憶體中的壓縮檔不用快取，快取的部分由單元測試確認
 
 ## 驗收說明
 
