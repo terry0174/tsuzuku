@@ -55,6 +55,7 @@ private slots:
     void goToSibling_noneFound_saysWhy();
     void navigate_fileInArchive_selectsItInItsFolder();
     void resetPathsInArchives_history_goesToTheArchivesRoots();
+    void resetPathsInArchives_oneArchive_othersStay();
     void cancelFolderSearch_whileFinding_dropsTheSearch();
     void isBusy_navigateAndRefresh_untilListed();
     void isBusy_goToNextSibling_untilTheFolderFoundIsListed();
@@ -560,6 +561,38 @@ void TestContentNavigator::resetPathsInArchives_history_goesToTheArchivesRoots()
     QCOMPARE(navigator.GetLocation(), Host(manga_));
     QCOMPARE(navigator.GetSelection(), std::optional(VfsPath{zip, QString()}));
     QVERIFY(!navigator.CanGoBack());
+}
+
+void TestContentNavigator::resetPathsInArchives_oneArchive_othersStay()
+{
+    // An encoding chosen for one archive (M17): its paths go, another
+    // archive's stay; elsewhere the location stays, not listed again.
+    const QString first = QStringLiteral("D:/漫畫/第1卷.zip");
+    const QString second = QStringLiteral("D:/漫畫/第2卷.zip");
+    FakeBackend archives;
+    for (const QString& zip : {first, second}) {
+        archives.AddArchiveFolder(VfsPath{zip, QString()},
+                                  {{QStringLiteral("第1話"), NodeKind::Folder}});
+        archives.AddArchiveFolder(VfsPath{zip, QStringLiteral("第1話")},
+                                  {{QStringLiteral("001.jpg")}});
+    }
+    Vfs vfs(*backend_, archives);
+    ContentNavigator navigator(vfs);
+    QSignalSpy ready(&navigator, &ContentNavigator::ItemsReady);
+    for (const VfsPath& location : {VfsPath{first, QStringLiteral("第1話")},
+                                    VfsPath{second, QStringLiteral("第1話")}, Host(manga_)}) {
+        navigator.Navigate(location);
+        QVERIFY(ready.wait());
+    }
+    QSignalSpy location_changed(&navigator, &ContentNavigator::LocationChanged);
+    navigator.ResetPathsInArchives(first);
+    QCOMPARE(location_changed.count(), 0);  // not in it
+    QVERIFY(navigator.GoBack());
+    QVERIFY(ready.wait());
+    QCOMPARE(navigator.GetLocation(), (VfsPath{second, QStringLiteral("第1話")}));
+    QVERIFY(navigator.GoBack());
+    QVERIFY(ready.wait());
+    QCOMPARE(navigator.GetLocation(), (VfsPath{first, QString()}));
 }
 
 void TestContentNavigator::clear_whileListing_forgetsLocationAndHistory()

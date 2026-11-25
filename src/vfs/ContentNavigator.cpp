@@ -186,19 +186,24 @@ void ContentNavigator::FindSibling(int step)
     });
 }
 
-void ContentNavigator::ResetPathsInArchives()
+void ContentNavigator::ResetPathsInArchives(const QString& host)
 {
     if (history_index_ < 0) {
         return;
     }
     CancelFolderSearch();
     const VfsPath before = GetLocation();
+    const auto reset = [&host](const VfsPath& path) {
+        return host.isEmpty() || path.host == host;
+    };
     QList<HistoryEntry> history;
     qsizetype index = 0;
     for (qsizetype i = 0; i < history_.size(); ++i) {
         HistoryEntry entry = history_[i];
-        entry.location.inner.clear();
-        if (entry.selection && !entry.selection->inner.isEmpty()) {
+        if (reset(entry.location)) {
+            entry.location.inner.clear();
+        }
+        if (entry.selection && !entry.selection->inner.isEmpty() && reset(*entry.selection)) {
             entry.selection.reset();
         }
         if (history.isEmpty() || !IsSameLocation(history.last().location, entry.location)) {
@@ -210,8 +215,10 @@ void ContentNavigator::ResetPathsInArchives()
     }
     history_ = history;
     history_index_ = index;
-    if (before.inner.isEmpty() && KindFromFileName(before.GetName()) != NodeKind::Archive) {
-        return;  // not in an archive
+    const bool in_archive =
+        !before.inner.isEmpty() || KindFromFileName(before.GetName()) == NodeKind::Archive;
+    if (!in_archive || !reset(before)) {
+        return;  // not in an archive reset
     }
     items_.clear();
     error_.reset();

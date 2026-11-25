@@ -2886,10 +2886,10 @@ void MainWindow::SetNameEncoding(const QString& host,
     VfsNode archive;
     archive.path = VfsPath{host, QString()};
     thumbnails_->RefreshThumbnails({archive});
-    if (navigator_.GetLocation().host == host) {
-        // In it: the paths in it may change, from its top again.
-        navigator_.Navigate(VfsPath{host, QString()});
-    }
+    // The paths in it may change: in it, from its top again, its errors
+    // gone with the location (LocationChanged()); no old path of it stays in
+    // the history (M17's review: Back went to one, not found).
+    navigator_.ResetPathsInArchives(host);
 }
 
 QMenu* MainWindow::CreatePreviewContextMenu(std::optional<QPoint> global_pos)

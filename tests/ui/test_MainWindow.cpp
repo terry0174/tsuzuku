@@ -148,6 +148,7 @@ private slots:
     void contextMenu_forEmptySpace_makesANewFolder();
     void contextMenu_archive_hasTheEncodingsOfItsNames();
     void contextMenu_nameEncodingChosen_listsTheArchiveFromItsTop();
+    void contextMenu_nameEncodingChosen_backDoesNotGoToItsOldPaths();
     void contextMenu_namesInUnicode_noEncodingToChoose();
     void contextMenu_archive_encodingsLetterOfItsOwn();
     void locationField_deleteKey_isNotTheDeleteShortcut();
@@ -1214,6 +1215,41 @@ void TestMainWindow::contextMenu_nameEncodingChosen_listsTheArchiveFromItsTop()
     const QMenu* encodings = menu->findChild<QMenu*>(QStringLiteral("menuNameEncoding"));
     QVERIFY(encodings->actions().at(3)->isChecked());
     QCOMPARE(encodings->actions().at(0)->text(), QStringLiteral("Automatic (Shift-JIS)"));
+}
+
+void TestMainWindow::contextMenu_nameEncodingChosen_backDoesNotGoToItsOldPaths()
+{
+    // The paths in the archive change with the encoding of its names: none
+    // of the old ones stays in the history (M17's review: Back went to the
+    // folder's old path, which was not found), as for the encoding in the
+    // settings (ResetPathsInArchives()).
+    const QString folder = Data(QStringLiteral("編碼與上一頁"));
+    const QString zip = folder + QStringLiteral("/第1卷.zip");
+    const QByteArray chapter("\x91\xE6\x31\x98\x62");  // 第1話 in Shift-JIS
+    CreateZip(zip, {test::ZipEntry{.name = chapter + "/001.jpg", .data = "1"}});
+    MainWindow window(*settings_, paths_);
+    ContentNavigator& navigator = window.GetNavigator();
+    NavigateAndWait(window, folder);
+    {
+        QSignalSpy ready(&navigator, &ContentNavigator::ItemsReady);
+        navigator.Navigate(VfsPath{zip, QStringLiteral("第1話")});
+        QVERIFY(ready.wait());
+    }
+    QVERIFY(!navigator.GetError());
+    {
+        const std::unique_ptr<QMenu> menu(window.CreateContextMenu(false));
+        QSignalSpy ready(&navigator, &ContentNavigator::ItemsReady);
+        menu->findChild<QMenu*>(QStringLiteral("menuNameEncoding"))->actions().at(3)->trigger();
+        QVERIFY(ready.wait());  // GBK: the folder has another name
+    }
+    QCOMPARE(navigator.GetLocation(), (VfsPath{zip, QString()}));
+    {
+        QSignalSpy ready(&navigator, &ContentNavigator::ItemsReady);
+        QVERIFY(navigator.GoBack());
+        QVERIFY(ready.wait());
+    }
+    QVERIFY2(!navigator.GetError(), qPrintable(navigator.GetLocation().ToDisplayString()));
+    QCOMPARE(navigator.GetLocation(), (VfsPath{folder, QString()}));
 }
 
 void TestMainWindow::contextMenu_namesInUnicode_noEncodingToChoose()

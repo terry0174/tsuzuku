@@ -93,8 +93,9 @@ public:
     // paths in them may not be found. The locations in archives in the
     // history go to the archives' roots (merged when they are then the same
     // step), and what to select in archives is forgotten. In an archive, its
-    // root is listed (LocationChanged()); elsewhere the location stays.
-    void ResetPathsInArchives();
+    // root is listed (LocationChanged()); elsewhere the location stays. With
+    // host, only in that archive (an encoding chosen for it, M17).
+    void ResetPathsInArchives(const QString& host = QString());
 
     // The history of locations, like a web browser's.
     bool CanGoBack() const;
