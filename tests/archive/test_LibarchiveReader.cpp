@@ -72,7 +72,7 @@ private slots:
     void hasLegacyNames_tarAnd7z_whetherAnyIsNotUtf8();
     void open_compressedTar_isSolidAndReads();
     void read_largerThanTheLimit_isTooLarge();
-    void readHead_givesTheStart();
+    void readHead_entry_givesTheStart();
     void read_folder_isNotAFile();
 
 private:
@@ -893,7 +893,7 @@ void TestLibarchiveReader::read_largerThanTheLimit_isTooLarge()
     QCOMPARE(data.error->path.inner, QStringLiteral("02.jpg"));
 }
 
-void TestLibarchiveReader::readHead_givesTheStart()
+void TestLibarchiveReader::readHead_entry_givesTheStart()
 {
     const QList<LibarchiveEntry> pages = Pages(3, 3000);
     for (const LibarchiveFormat format : {LibarchiveFormat::SevenZip, LibarchiveFormat::Tar}) {

@@ -53,7 +53,7 @@ private slots:
     void keyOf_otherSizeOrTime_isAnotherArchive();
     void findIndex_sameOptions_givesTheIndex();
     void insertIndex_overTheLimit_dropsTheLeastRecentlyUsed();
-    void clear_dropsEverything();
+    void clear_kept_dropsEverything();
 };
 
 void TestArchiveDataCache::init()
@@ -294,7 +294,7 @@ void TestArchiveDataCache::insertIndex_overTheLimit_dropsTheLeastRecentlyUsed()
     QVERIFY(cache.FindIndex(name(ArchiveDataCache::kMaxIndexes), QString()));
 }
 
-void TestArchiveDataCache::clear_dropsEverything()
+void TestArchiveDataCache::clear_kept_dropsEverything()
 {
     ArchiveDataCache& cache = ArchiveDataCache::Instance();
     cache.Insert(QStringLiteral("a"), 0, Page(0), 0);

@@ -68,8 +68,8 @@ class TestArchiveFactory : public QObject {
 private slots:
     void sniff_headers_data();
     void sniff_headers();
-    void sniffRarHeader_headers_data();
-    void sniffRarHeader_headers();
+    void sniffRarHeader_headers_giveVersionAndFlags_data();
+    void sniffRarHeader_headers_giveVersionAndFlags();
     void archiveFormatName_formats_areTheirNames();
     void open_zip_givesAZipReader();
     void open_zipNamedCbr_isStillZip();
@@ -123,7 +123,7 @@ void TestArchiveFactory::sniff_headers()
     QCOMPARE(SniffArchiveFormat(header), expected);
 }
 
-void TestArchiveFactory::sniffRarHeader_headers_data()
+void TestArchiveFactory::sniffRarHeader_headers_giveVersionAndFlags_data()
 {
     // tests/archives/README.md: libarchive's files, and two made solid.
     QTest::addColumn<QByteArray>("header");
@@ -161,7 +161,7 @@ void TestArchiveFactory::sniffRarHeader_headers_data()
         << QByteArray("Rar!\x1A\x07\x01\x00", 8) << false << 0 << false << false;
 }
 
-void TestArchiveFactory::sniffRarHeader_headers()
+void TestArchiveFactory::sniffRarHeader_headers_giveVersionAndFlags()
 {
     QFETCH(QByteArray, header);
     QFETCH(bool, rar);
