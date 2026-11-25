@@ -151,6 +151,7 @@ private slots:
     void contextMenu_nameEncodingChosen_backDoesNotGoToItsOldPaths();
     void contextMenu_namesInUnicode_noEncodingToChoose();
     void contextMenu_archive_encodingsLetterOfItsOwn();
+    void contextMenu_folderNamedAsAnArchive_noEncodingsOfNames();
     void locationField_deleteKey_isNotTheDeleteShortcut();
     void locationField_changedDeleteShortcut_isNotTheDeleteShortcut();
     void locationField_cutCopyPaste_editTheText();
@@ -1145,6 +1146,22 @@ void TestMainWindow::contextMenu_archive_hasTheEncodingsOfItsNames()
     list->setCurrentIndex(list->model()->index(0, 0));  // the archive
     const std::unique_ptr<QMenu> on_item(window.CreateContextMenu(true));
     QVERIFY(on_item->findChild<QMenu*>(QStringLiteral("menuNameEncoding")) != nullptr);
+}
+
+void TestMainWindow::contextMenu_folderNamedAsAnArchive_noEncodingsOfNames()
+{
+    // A folder named like an archive is listed as a folder (M9): its names
+    // are the system's, with no encoding to choose (M17's review).
+    const QString folder = Data(QStringLiteral("像壓縮檔的資料夾.cbz"));
+    QVERIFY(QDir().mkpath(folder));
+    QFile page(folder + QStringLiteral("/001.jpg"));
+    QVERIFY(page.open(QIODevice::WriteOnly));
+    page.close();
+    MainWindow window(*settings_, paths_);
+    NavigateAndWait(window, folder);
+    QVERIFY(!window.GetNavigator().GetError());
+    const std::unique_ptr<QMenu> menu(window.CreateContextMenu(false));
+    QVERIFY(menu->findChild<QMenu*>(QStringLiteral("menuNameEncoding")) == nullptr);
 }
 
 void TestMainWindow::contextMenu_archive_encodingsLetterOfItsOwn()

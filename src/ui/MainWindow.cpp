@@ -2841,9 +2841,11 @@ QMenu* MainWindow::CreateContextMenu(bool on_item)
     sort->addSeparator();
     sort->addAction(sort_descending_);
     menu->addSeparator();
-    // In an archive: the encoding of its names.
+    // In an archive: the encoding of its names. Not in a folder named like
+    // one, listed as a folder (M17's review).
     if (const QString host = navigator_.GetLocation().host;
-        !host.isEmpty() && KindFromFileName(QFileInfo(host).fileName()) == NodeKind::Archive) {
+        !host.isEmpty() && KindFromFileName(QFileInfo(host).fileName()) == NodeKind::Archive &&
+        QFileInfo(host).isFile()) {
         AddNameEncodingMenu(menu, host);
     }
     menu->addAction(refresh_);
