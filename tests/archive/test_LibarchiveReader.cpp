@@ -63,6 +63,7 @@ private slots:
     void read_7zNotSolid_furtherOnStartsAgainToGoStraightThere();
     void read_twoPlaces_eachGoesOnInAPassOfItsOwn();
     void readHead_openedAgain_keepsThePagesNearTheOneRead();
+    void read_justAfterItsHead_noPassStartsAgain();
     void open_sameArchiveAgain_indexFromTheCache();
     void read_indexSharedWithTheCache_entriesNotCopied();
     void open_tarNamesInShiftJis_detected();
@@ -712,6 +713,30 @@ void TestLibarchiveReader::readHead_openedAgain_keepsThePagesNearTheOneRead()
     QVERIFY(again);
     QCOMPARE(again->ReadHead(0, 10).bytes, pages[0].data.left(10));
     for (const int position : {3, 4, 5, 6}) {  // a 7z of files: positions as indexes
+        QVERIFY2(ArchiveDataCache::Instance().Contains(KeyOf(path), position),
+                 qPrintable(QString::number(position)));
+    }
+}
+
+void TestLibarchiveReader::read_justAfterItsHead_noPassStartsAgain()
+{
+    // When a page's head does not tell its size (for the double page), the
+    // whole page is read next (ImageLoader). That read started again from the
+    // beginning in the pass of the page shown, and moved where the archive is
+    // read there, pushing the pages near the one shown out (M17's review).
+    ArchiveDataCache::Instance().SetMaxBytes(4 * 2000);  // 4 pages
+    const QList<LibarchiveEntry> pages = Pages(10, 2000);
+    const QString path =
+        WriteFile(QStringLiteral("pages.7z"), WriteLibarchive(LibarchiveFormat::SevenZip, pages));
+    const auto reader = OpenFile(path, ArchiveFormat::SevenZip);
+    QVERIFY(reader);
+    QCOMPARE(reader->Read(6, 1 << 20).bytes, pages[6].data);  // shown: 3 to 6 kept
+    const int passes = reader->GetPassCount();
+    QCOMPARE(reader->ReadHead(0, 10).bytes, pages[0].data.left(10));  // the other pass
+    QCOMPARE(reader->Read(0, 1 << 20).bytes, pages[0].data);          // the head did not tell
+    QCOMPARE(reader->Read(7, 1 << 20).bytes, pages[7].data);          // on from the one shown
+    QCOMPARE(reader->GetPassCount(), passes + 1);                     // the head's only
+    for (const int position : {4, 5, 6, 7}) {
         QVERIFY2(ArchiveDataCache::Instance().Contains(KeyOf(path), position),
                  qPrintable(QString::number(position)));
     }

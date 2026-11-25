@@ -9,6 +9,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <utility>
 
 #include "archive/ArchiveFactory.h"
 #include "archive/ArchiveReader.h"
@@ -154,6 +155,9 @@ private:
     // read again (the preloading asks again), they fail at once instead of
     // decompressing a solid archive from its start (M17's review).
     std::map<int, VfsError> damaged_;
+    // The whole entry ReadHead() decompressed last in a solid archive, by
+    // position: a Read() of it just after takes it (ReadWhole()).
+    std::optional<std::pair<int, QByteArray>> last_head_;
 };
 
 }  // namespace tsuzuku

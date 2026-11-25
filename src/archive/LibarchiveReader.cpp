@@ -847,6 +847,14 @@ VfsData LibarchiveReader::ReadWhole(qsizetype index, qint64 max_size, bool head)
         return VfsData{{}, error};
     }
     const int position = positions_.at(index);
+    if (!head) {
+        // Just after its head (ReadHead()): what that decompressed, without
+        // a pass going there again nor moving where the archive is read.
+        std::optional<std::pair<int, QByteArray>> last_head = std::exchange(last_head_, {});
+        if (last_head && last_head->first == position) {
+            return VfsData{std::move(last_head->second), std::nullopt};
+        }
+    }
     // Where the archive is read, for what the cache keeps: here; for a head
     // (the double page's sizes from the first page), where the page shown is.
     if (!head) {
@@ -887,6 +895,10 @@ VfsData LibarchiveReader::ReadHead(qsizetype index, qint64 size)
     if (Caches() && item.size <= ArchiveDataCache::Instance().GetMaxBytes() / 4) {
         VfsData data = ReadWhole(index, item.size, true);
         if (!data.error) {
+            // Kept here too, as the cache may not keep it (far from where it
+            // is read): when the head does not tell the page's size, the
+            // whole page is read next (ImageLoader; M17's review).
+            last_head_ = std::make_pair(positions_.at(index), data.bytes);
             data.bytes.truncate(size);
         }
         return data;
