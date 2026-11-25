@@ -346,6 +346,7 @@ private slots:
     void bookmarkManager_menu_opensItNotModal();
     void contextMenu_onAFolderOrArchive_bookmarksIt();
     void contextMenu_onAnImage_noBookmark();
+    void bookmarksBar_tabInTheThumbnails_keysStayOffTheBar();
     void bookmarkManager_openABookmark_closesAndGoesThere();
     void destroy_withTheBookmarkManager_itGoesBeforeTheBar();
     void openPaths_several_opensFirst();
@@ -5426,6 +5427,28 @@ void TestMainWindow::contextMenu_onAFolderOrArchive_bookmarksIt()
     QVERIFY(window.GetBookmarks().FindBookmark(
                 VfsPath{Data(QStringLiteral("作品A/第2卷.zip")), QString()}, std::nullopt) !=
             nullptr);
+}
+
+void TestMainWindow::bookmarksBar_tabInTheThumbnails_keysStayOffTheBar()
+{
+    // As with the toolbar's buttons: the keys of the thumbnails would stop
+    // working on a bookmark's button (the Bookmarks menu has the bookmarks
+    // for the keys).
+    MainWindow window(*settings_, paths_);
+    window.GetBookmarks().AddBookmark(QStringLiteral("作品A"),
+                                      VfsPath{Data(QStringLiteral("作品A")), QString()},
+                                      std::nullopt, BookmarkStore::kBar);
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    ShowWithFocusInList(window);
+    const auto* bar = window.findChild<BookmarkBar*>();
+    for (int i = 0; i < 6; ++i) {
+        QTest::keyClick(QApplication::focusWidget(), Qt::Key_Tab);
+        QWidget* focus = QApplication::focusWidget();
+        QVERIFY2(focus == nullptr || !bar->isAncestorOf(focus), qPrintable(focus->objectName()));
+    }
+    for (const QToolButton* button : bar->findChildren<QToolButton*>()) {
+        QCOMPARE(button->focusPolicy(), Qt::NoFocus);
+    }
 }
 
 void TestMainWindow::contextMenu_onAnImage_noBookmark()

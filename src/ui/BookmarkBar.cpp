@@ -79,6 +79,7 @@ BookmarkBar::BookmarkBar(BookmarkStore& store, IBookmarkPrompts& prompts, QWidge
     more_->setText(QStringLiteral("»"));
     more_->setToolTip(tr("More Bookmarks"));
     more_->setAutoRaise(true);
+    more_->setFocusPolicy(Qt::NoFocus);  // as the buttons
     more_->setPopupMode(QToolButton::InstantPopup);
     auto* more_menu = new QMenu(more_);
     more_menu->setToolTipsVisible(true);
@@ -235,6 +236,9 @@ QToolButton* BookmarkBar::MakeButton(const BookmarkStore::Item& item)
     auto* button = new QToolButton(this);
     button->setObjectName(QStringLiteral("bookmarkButton"));
     button->setAutoRaise(true);
+    // The keys stay with the view, as with the toolbar's buttons (Tab would
+    // take them here); the Bookmarks menu has the bookmarks for the keys.
+    button->setFocusPolicy(Qt::NoFocus);
     button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     const int side = ToolBarIconSide(font());
     button->setIconSize(QSize(side, side));
@@ -247,7 +251,7 @@ QToolButton* BookmarkBar::MakeButton(const BookmarkStore::Item& item)
     button->installEventFilter(this);  // OnButtonMouse(): a click or a drag
     const BookmarkStore::Id id = item.id;
     if (item.folder) {
-        // Its menu as it is when opened (by OnButtonMouse(), or the keys).
+        // Its menu as it is when opened (by OnButtonMouse()).
         button->setPopupMode(QToolButton::InstantPopup);
         auto* menu = new QMenu(button);
         menu->setToolTipsVisible(true);
@@ -259,7 +263,8 @@ QToolButton* BookmarkBar::MakeButton(const BookmarkStore::Item& item)
         });
         button->setMenu(menu);
     } else {
-        // The keys (the mouse is OnButtonMouse()'s).
+        // A click not by the mouse (accessibility tools); the mouse's is
+        // OnButtonMouse()'s.
         connect(button, &QToolButton::clicked, this, [this, id] { emit OpenRequested(id); });
     }
     return button;
