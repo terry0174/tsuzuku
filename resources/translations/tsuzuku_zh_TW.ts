@@ -22,182 +22,182 @@
 <context>
     <name>ErrorText</name>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="34"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="64"/>
         <source>File not found</source>
         <translation>找不到檔案</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="36"/>
-        <location filename="../../src/ui/ErrorText.cpp" line="125"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="66"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="161"/>
         <source>Access denied</source>
         <translation>拒絕存取</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="38"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="68"/>
         <source>Not a file</source>
         <translation>不是檔案</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="40"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="70"/>
         <source>The file is too large</source>
         <translation>檔案太大</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="42"/>
-        <location filename="../../src/ui/ErrorText.cpp" line="136"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="75"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="170"/>
         <source>Not supported yet</source>
         <translation>尚未支援</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="44"/>
-        <location filename="../../src/ui/ErrorText.cpp" line="141"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="77"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="175"/>
         <source>Corrupt archive</source>
         <translation>壓縮檔損毀</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="46"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="79"/>
         <source>Corrupt data in the archive</source>
         <translation>壓縮檔中的資料損毀</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="52"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="85"/>
         <source>Encrypted: password-protected ZIP files are not supported</source>
         <translation>已加密：不支援有密碼的 ZIP</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="56"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="89"/>
         <source>Encrypted: %1 encryption is not supported</source>
         <translation>已加密：不支援加密的 %1</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="60"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="93"/>
         <source>Encrypted: not supported</source>
         <translation>已加密：不支援</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="64"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="97"/>
         <source>Compression method not supported</source>
         <translation>不支援的壓縮方式</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="69"/>
-        <location filename="../../src/ui/ErrorText.cpp" line="73"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="102"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="106"/>
         <source>Cannot read the file</source>
         <translation>無法讀取檔案</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="75"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="108"/>
         <source>Unknown format</source>
         <translation>無法辨識的格式</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="77"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="110"/>
         <source>Format not supported</source>
         <translation>不支援的格式</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="79"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="112"/>
         <source>More pixels than the limit</source>
         <translation>超過像素上限</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="81"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="114"/>
         <source>Corrupt file</source>
         <translation>檔案損毀</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="83"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="116"/>
         <source>Out of memory</source>
         <translation>記憶體不足</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="87"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="120"/>
         <source>Other error</source>
         <translation>其他錯誤</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="110"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="146"/>
         <source>Reading</source>
         <translation>讀取</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="112"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="148"/>
         <source>Decoding</source>
         <translation>解碼</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="114"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="150"/>
         <source>Scaling</source>
         <translation>縮放</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="123"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="159"/>
         <source>Not found</source>
         <translation>找不到</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="127"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="163"/>
         <source>Not a folder</source>
         <translation>不是資料夾</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="132"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="30"/>
         <source>Solid RAR archives older than RAR 5 are not supported</source>
         <translation>不支援 RAR 4 以前的 solid 壓縮檔</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="137"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="171"/>
         <source>Archive format not supported (%1)</source>
         <translation>不支援的壓縮檔格式（%1）</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="143"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="177"/>
         <source>Too large</source>
         <translation>太大</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="148"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="182"/>
         <source>Password-protected ZIP files are not supported</source>
         <translation>不支援有密碼的 ZIP</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="152"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="186"/>
         <source>Encrypted %1 archives are not supported</source>
         <translation>不支援加密的 %1</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="156"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="190"/>
         <source>Encrypted archives are not supported</source>
         <translation>不支援加密的壓縮檔</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="164"/>
-        <location filename="../../src/ui/ErrorText.cpp" line="178"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="198"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="212"/>
         <source>Cannot read</source>
         <translation>無法讀取</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="173"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="207"/>
         <source>This is the top level: there are no folders beside it</source>
         <translation>這是最上層，沒有同一層的資料夾</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="176"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="210"/>
         <source>Cannot list the folder above: %1</source>
         <translation>無法列出上一層：%1</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="180"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="214"/>
         <source>This folder is no longer in the folder above</source>
         <translation>目前的資料夾已不在上一層</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="183"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="217"/>
         <source>This is the last folder</source>
         <translation>這是最後一個資料夾</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="184"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="218"/>
         <source>This is the first folder</source>
         <translation>這是第一個資料夾</translation>
     </message>
@@ -1866,152 +1866,152 @@
         <translation>檔名的編碼(&amp;E)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="2873"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="2872"/>
         <source>Automatic (%1)</source>
         <translation>自動判斷（%1）</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="2874"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="2873"/>
         <source>Automatic</source>
         <translation>自動判斷</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="2876"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="2875"/>
         <source>Shift-JIS (Japanese)</source>
         <translation>Shift-JIS（日文）</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="2877"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="2876"/>
         <source>Big5 (Traditional Chinese)</source>
         <translation>Big5（正體中文）</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="2878"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="2877"/>
         <source>GBK (Simplified Chinese)</source>
         <translation>GBK（簡體中文）</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="3069"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="3068"/>
         <source>1 item in all</source>
         <translation>全部 1 個項目</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="3069"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="3068"/>
         <source>%1 items in all</source>
         <translation>全部 %1 個項目</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="3070"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="3069"/>
         <source>Search results: %1 (%2)</source>
         <translation>搜尋結果：%1（%2）</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="3070"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="3069"/>
         <source>no items</source>
         <translation>0 個項目</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="3102"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="3101"/>
         <source>Images and archives (%1)</source>
         <translation>圖片與壓縮檔 (%1)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="3103"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="3102"/>
         <source>All files (*)</source>
         <translation>所有檔案 (*)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="3105"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="3104"/>
         <source>Open File</source>
         <translation>開啟檔案</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="3114"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="3113"/>
         <source>Open Folder</source>
         <translation>開啟資料夾</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="3144"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="3143"/>
         <source>Restart Tsuzuku</source>
         <translation>重新啟動 Tsuzuku</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="3149"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="3148"/>
         <source>Restart Tsuzuku now?</source>
         <translation>要現在重新啟動 Tsuzuku 嗎？</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="3152"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="3151"/>
         <source>These settings take effect after a restart:</source>
         <translation>這些設定要重新啟動後才會生效：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="3153"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="3152"/>
         <source>, </source>
         <translation>、</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="3154"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="3153"/>
         <source>&amp;Restart Now</source>
         <translation>立即重新啟動(&amp;R)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="3155"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="3154"/>
         <source>&amp;Later</source>
         <translation>稍後(&amp;L)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="3180"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="3179"/>
         <source>Language</source>
         <translation>語言</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="3183"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="3182"/>
         <source>Log files kept</source>
         <translation>保留的記錄檔數量</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="3055"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="3054"/>
         <source>%1 folder</source>
         <translation>%1 個資料夾</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="3055"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="3054"/>
         <source>%1 folders</source>
         <translation>%1 個資料夾</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="3058"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="3057"/>
         <source>%1 archive</source>
         <translation>%1 個壓縮檔</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="3058"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="3057"/>
         <source>%1 archives</source>
         <translation>%1 個壓縮檔</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="3061"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="3060"/>
         <source>%1 image</source>
         <translation>%1 張圖片</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="3061"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="3060"/>
         <source>%1 images</source>
         <translation>%1 張圖片</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="3064"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="3063"/>
         <source>%1 other file</source>
         <translation>%1 個其他檔案</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="3064"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="3063"/>
         <source>%1 other files</source>
         <translation>%1 個其他檔案</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="3066"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="3065"/>
         <source>, </source>
         <comment>between the item counts in the status bar</comment>
         <translation>、</translation>
@@ -2568,17 +2568,17 @@
         <translation>循環播放</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingPanel.cpp" line="1522"/>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="1523"/>
         <source>Frame: %1 / %2</source>
         <translation>影格：%1 / %2</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingPanel.cpp" line="1536"/>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="1537"/>
         <source>Decoding cannot keep up with this animation (%1 frames a second needed, about %2 decoded), so it does not play by itself.</source>
         <translation>這台電腦解碼跟不上這個動畫（每秒要 %1 格，約解得出 %2 格），停止自動播放</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingPanel.cpp" line="1539"/>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="1540"/>
         <source>Decoding cannot keep up with this animation (%1 frames a second needed, about %2 decoded), so it does not play by itself. Press %3 to play it.</source>
         <translation>這台電腦解碼跟不上這個動畫（每秒要 %1 格，約解得出 %2 格），停止自動播放；按 %3 播放</translation>
     </message>

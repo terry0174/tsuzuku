@@ -21,7 +21,8 @@ QString ReasonText(const LoadError& error);
 QString FormatAndDecoder(const LoadError& error);
 
 // The library's message, or the system's when the file could not be read, in
-// English as in the log; empty when there is none.
+// English as in the log; empty when there is none, or when it says no more
+// than ReasonText() (the format of an encrypted RAR or 7z, a solid RAR 4).
 QString Detail(const LoadError& error);
 
 // The stage it failed in, e.g. "Decoding".

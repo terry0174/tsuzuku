@@ -24,6 +24,36 @@ QString EncryptedFormat(const VfsError& error)
     return QString();
 }
 
+QString Rar4SolidText()
+{
+    // libarchive cannot read them (docs/milestones/M17-rar-7z.md, 待確認問題 8).
+    return QCoreApplication::translate("ErrorText",
+                                       "Solid RAR archives older than RAR 5 are not supported");
+}
+
+// Whether the detail says no more than the reason: an encrypted RAR's or
+// 7z's format, a solid RAR 4 (docs/milestones/M17-rar-7z.md, 實作時的決定 11).
+bool DetailInReason(const VfsError& error)
+{
+    switch (error.kind) {
+        case VfsError::Kind::Encrypted:
+            return !error.detail.isEmpty() && error.detail == EncryptedFormat(error);
+        case VfsError::Kind::Unsupported:
+            return error.detail == kRar4SolidDetail;
+        case VfsError::Kind::NotFound:
+        case VfsError::Kind::AccessDenied:
+        case VfsError::Kind::NotAFolder:
+        case VfsError::Kind::NotAFile:
+        case VfsError::Kind::TooLarge:
+        case VfsError::Kind::Corrupt:
+        case VfsError::Kind::DataCorrupt:
+        case VfsError::Kind::UnsupportedMethod:
+        case VfsError::Kind::Other:
+            break;
+    }
+    return false;
+}
+
 }  // namespace
 
 QString ReasonText(const LoadError& error)
@@ -39,6 +69,9 @@ QString ReasonText(const LoadError& error)
             case VfsError::Kind::TooLarge:
                 return QCoreApplication::translate("ErrorText", "The file is too large");
             case VfsError::Kind::Unsupported:
+                if (error.read_error->detail == kRar4SolidDetail) {
+                    return Rar4SolidText();  // its pages, its cover
+                }
                 return QCoreApplication::translate("ErrorText", "Not supported yet");
             case VfsError::Kind::Corrupt:
                 return QCoreApplication::translate("ErrorText", "Corrupt archive");
@@ -100,7 +133,10 @@ QString FormatAndDecoder(const LoadError& error)
 
 QString Detail(const LoadError& error)
 {
-    return error.read_error ? error.read_error->detail : error.message;
+    if (!error.read_error) {
+        return error.message;
+    }
+    return DetailInReason(*error.read_error) ? QString() : error.read_error->detail;
 }
 
 QString StageText(LoadError::Stage stage)
@@ -126,11 +162,9 @@ QString ListingErrorText(const VfsError& error)
         case VfsError::Kind::NotAFolder:
             return QCoreApplication::translate("ErrorText", "Not a folder");
         case VfsError::Kind::Unsupported:
-            // The detail is the archive's format, or a solid RAR 4, which
-            // libarchive cannot read (docs/milestones/M17-rar-7z.md, 待確認問題 8).
+            // The detail is the archive's format, or a solid RAR 4.
             if (error.detail == kRar4SolidDetail) {
-                return QCoreApplication::translate(
-                    "ErrorText", "Solid RAR archives older than RAR 5 are not supported");
+                return Rar4SolidText();
             }
             return error.detail.isEmpty()
                        ? QCoreApplication::translate("ErrorText", "Not supported yet")
