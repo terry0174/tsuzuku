@@ -174,8 +174,11 @@
 - ZIP：256 MiB（M9），讀完一頁就釋放
 - RAR5：64 MB（libarchive 的上限）；RAR4：256 MB（PPMd，格式本身的上限）；zstd：128 MiB（zstd 的預設）
 - RAR、7z、TAR 的解壓縮器在壓縮檔開著時留著（最多同時開著 8 個，閒置 10 秒關閉）。7z 實測：內容 3 MB、改過標頭的 7z 讀完第一頁、壓縮檔還開著時配置 4,105 MB，關閉後釋放。資料夾中都是這樣的檔案時，最多約 32 GB
+- 正常的壓縮檔：7-Zip 26.06 的字典是預設 32 MB、最大（Maximum）128 MB、最大壓縮（Ultra）256 MB（內容較小時配合縮小）；xz 最大的預設 64 MiB；WinRAR 預設 32 MB。實測內容 70 MB 的 7z 開著時，預設的配置 33 MB，最大壓縮的 97 MB
 
-9. **7z、xz 的字典大小的上限**：A. 比照 M9 的 libzip：加上 libarchive 的 overlay port（`vcpkg-ports/libarchive`，以 patch 修改），7z 的 LZMA、LZMA2 的字典與 PPMd 的記憶體、xz 與 lzma 的記憶體都以 256 MiB 為上限；超過的無法讀取，說明「太大」（**建議**：7-Zip、xz 最大的預設是 64 MiB，正常的壓縮檔不受影響；要修改相依套件，之後更新 libarchive 時 patch 要跟著維護）；B. 不修改 libarchive，接受這個風險；C. 自己解析 7z 的標頭，先檢查字典大小再交給 libarchive（7z 的標頭通常也壓縮過，要自己解壓縮再解析，等於另寫一個 7z 標頭的解析器；xz 也要另外處理）
+另外發現 M9 的既有問題：libzip 的上限是 liblzma 的記憶體上限，比較的是字典加上解壓縮器本身，所以字典剛好 256 MiB 時就超過。7-Zip 26.06 以最大壓縮建立 LZMA 的 ZIP（內容 300 MB）時，Tsuzuku 讀取失敗（「太大」）。漫畫的 ZIP 幾乎都是不壓縮或 Deflate，影響很小。M9 寫的「正常的壓縮檔最多用 64 MiB」是舊版 7-Zip 的數字。
+
+9. **7z、xz 的字典大小的上限**：A. 比照 M9 的 libzip：加上 libarchive 的 overlay port（`vcpkg-ports/libarchive`，以 patch 修改），7z 的 LZMA、LZMA2 的字典與 PPMd 的記憶體、xz 與 lzma 的字典都以 256 MiB 為上限（包含 256 MiB 本身），超過的無法讀取，說明「太大」；M9 的 libzip 的上限也改為容得下 256 MiB 的字典（**建議**：正常的壓縮檔最大是 7-Zip 最大壓縮的 256 MB，都不受影響；要修改相依套件，之後更新 libarchive 時 patch 要跟著維護）；B. 不修改 libarchive，接受這個風險；C. 自己解析 7z 的標頭，先檢查字典大小再交給 libarchive（7z 的標頭通常也壓縮過，要自己解壓縮再解析，等於另寫一個 7z 標頭的解析器；xz 也要另外處理）
 
 ## 實作時的決定
 
@@ -225,6 +228,7 @@
   - 修改的既有測試（交付時列出）：`test_ArchiveFactory`、`test_ArchiveBackend`、`test_DecodeCheck` 原本預期 RAR 不支援，改為讀得出來、損毀，與 RAR 4 以前的 solid 壓縮檔不支援（`9f4d660` 的說明）
 - 發現：libarchive 讀 7z 的字典大小沒有上限（待確認問題 9）。等負責人決定，修正後才勾選工作項目 1、2（同 M9 的做法）
 - 注意（工作項目 6 要量測）：雙頁的頁面尺寸讀取（`PageSizeScanner`，M13）在背景讀每一頁的開頭；solid 壓縮檔中它與正在看的頁共用解壓縮的位置，兩者相距很遠時，可能互相讓對方從頭解壓縮
+- 注意（工作項目 6 要改善）：縮圖模式讀封面時，開著的 RAR、7z 在閒置 10 秒關閉之前都留著解壓縮器（正常的 7z 每個 32～256 MB 的先答應的量，最多 8 個）。建議只有正在閱讀的壓縮檔保留，讀完封面就釋放
 - 發現的既有問題（不在本節點的範圍）：`.gitattributes` 中 `tests/images/README.md`、`manifest.json` 在 `tests/images/** binary` 之後設為 `text`，但 `binary` 關閉的 `diff` 沒有打開，git diff 仍把它們當成二進位檔；建議在 M19 補上 `diff`。新加的 `tests/archives` 已寫成可以 diff
 - 下一步：等待確認問題 9 的答覆；照答覆修正後勾選工作項目 1、2，再做工作項目 3（加密的訊息）
 
