@@ -170,7 +170,10 @@
 
 負責人（2026-11-25）：8 選 A，不加 UnRAR。
 
-實作時發現（2026-11-25）：libarchive 讀 7z 時，LZMA、LZMA2 的字典與 PPMd 的記憶體照標頭的宣告配置，沒有上限（libarchive 把 liblzma 的上限設為無限）。把 7-Zip 建立的 7z 改了標頭中的一個位元組，219 位元組的檔案讀取時就配置約 4 GB。實際寫入的記憶體很少，但系統的「認可的記憶體」（commit）增加 4 GB；同時讀幾個這樣的檔案時，可能用完系統的上限，Tsuzuku 或其他程式配置記憶體失敗。壓縮過的 TAR 的 xz、lzma 也一樣（xz 最多約 1.5 GB，lzma 約 4 GB）。這是 M9 的 libzip 同樣的問題，當時負責人同意以 overlay port 把上限設為 256 MiB。RAR（RAR5 最多 64 MB、RAR4 最多 256 MB）與 zstd（預設最多 128 MB）有上限。
+實作時發現（2026-11-25）：libarchive 讀 7z 時，LZMA、LZMA2 的字典與 PPMd 的記憶體照標頭的宣告配置，沒有上限（libarchive 把 liblzma 的上限設為無限）。把 7-Zip 建立的 7z 改了標頭中的一個位元組，219 位元組的檔案讀取時就配置約 4 GB。實際寫入的記憶體很少，但系統的「認可的記憶體」（commit）增加 4 GB；同時讀幾個這樣的檔案時，可能用完系統的上限，Tsuzuku 或其他程式配置記憶體失敗。壓縮過的 TAR 的 xz、lzma 也一樣（都可以宣告約 4 GB）。這是 M9 的 libzip 同樣的問題，當時負責人同意以 overlay port 把上限設為 256 MiB。其他的有上限：
+- ZIP：256 MiB（M9），讀完一頁就釋放
+- RAR5：64 MB（libarchive 的上限）；RAR4：256 MB（PPMd，格式本身的上限）；zstd：128 MiB（zstd 的預設）
+- RAR、7z、TAR 的解壓縮器在壓縮檔開著時留著（最多同時開著 8 個，閒置 10 秒關閉）。7z 實測：內容 3 MB、改過標頭的 7z 讀完第一頁、壓縮檔還開著時配置 4,105 MB，關閉後釋放。資料夾中都是這樣的檔案時，最多約 32 GB
 
 9. **7z、xz 的字典大小的上限**：A. 比照 M9 的 libzip：加上 libarchive 的 overlay port（`vcpkg-ports/libarchive`，以 patch 修改），7z 的 LZMA、LZMA2 的字典與 PPMd 的記憶體、xz 與 lzma 的記憶體都以 256 MiB 為上限；超過的無法讀取，說明「太大」（**建議**：7-Zip、xz 最大的預設是 64 MiB，正常的壓縮檔不受影響；要修改相依套件，之後更新 libarchive 時 patch 要跟著維護）；B. 不修改 libarchive，接受這個風險；C. 自己解析 7z 的標頭，先檢查字典大小再交給 libarchive（7z 的標頭通常也壓縮過，要自己解壓縮再解析，等於另寫一個 7z 標頭的解析器；xz 也要另外處理）
 
@@ -194,6 +197,7 @@
    - 沒有任何項目的 RAR 當作損毀（WinRAR 不會建立沒有項目的 RAR）
    - 截斷在中間時只列出前面的項目，是 libarchive 的限制
    - 標頭中的大小是負數時，當作不知道大小
+   - RAR5 的字典大於 64 MB 時，libarchive 拒絕讀取（「Declared dictionary size is not supported」），顯示壓縮檔損毀。WinRAR 預設 32 MB，很少遇到
 8. **測試資料**：放在 M9 的 `tests/archives`，測試用的壓縮檔集中在同一個資料夾，說明合併到那裡的 README。
    - RAR 取自 libarchive 的測試資料
    - 另外修改主標頭，做了兩個 solid 的 RAR 4：`rar4-solid-flag.rar`、`rar4-solid-encrypted-names.rar`
