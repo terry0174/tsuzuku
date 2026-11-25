@@ -26,6 +26,10 @@ function(tsuzuku_add_test name)
     )
 endfunction()
 
+tsuzuku_add_test(test_ArchiveDataCache
+    SOURCES archive/test_ArchiveDataCache.cpp
+    LIBRARIES tsuzuku_core
+)
 tsuzuku_add_test(test_ArchiveFactory
     SOURCES archive/test_ArchiveFactory.cpp archive/ZipWriter.h
     LIBRARIES tsuzuku_core

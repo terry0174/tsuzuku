@@ -1,0 +1,246 @@
+#include <QTest>
+
+#include "archive/ArchiveDataCache.h"
+
+namespace tsuzuku {
+
+namespace {
+
+constexpr qint64 kPage = 100;  // bytes; the tests' limit holds 4 pages
+
+QByteArray Page(int position)
+{
+    return QByteArray(kPage, char('a' + position));
+}
+
+// The positions of archive kept, of those from 0 to 9.
+QList<int> Kept(const QString& archive)
+{
+    QList<int> kept;
+    for (int position = 0; position < 10; ++position) {
+        if (ArchiveDataCache::Instance().Contains(archive, position)) {
+            kept.append(position);
+        }
+    }
+    return kept;
+}
+
+}  // namespace
+
+// The contents of solid archives and the indexes of archives, kept between
+// readers (docs/milestones/M17-rar-7z.md, solid 壓縮檔).
+class TestArchiveDataCache : public QObject {
+    Q_OBJECT
+
+private slots:
+    void init();
+    void cleanup();
+
+    void find_kept_givesTheContent();
+    void find_otherArchiveOrPosition_isNothing();
+    void insert_largerThanAQuarter_isNotKept();
+    void insert_samePosition_replaces();
+    void insert_overTheLimit_dropsTheFarthestFromWhereItIsRead();
+    void insert_readElsewhere_dropsTheFarthestFromThere();
+    void insert_theFarthestItself_isNotKept();
+    void find_kept_isWhereTheArchiveIsRead();
+    void insert_overTheLimit_dropsOtherArchivesFirst();
+    void find_otherArchive_isTheArchiveReadLast();
+    void keyOf_otherSizeOrTime_isAnotherArchive();
+    void findIndex_sameOptions_givesTheIndex();
+    void insertIndex_overTheLimit_dropsTheLeastRecentlyUsed();
+    void clear_dropsEverything();
+};
+
+void TestArchiveDataCache::init()
+{
+    ArchiveDataCache::Instance().Clear();
+    ArchiveDataCache::Instance().SetMaxBytes(4 * kPage);
+}
+
+void TestArchiveDataCache::cleanup()
+{
+    ArchiveDataCache::Instance().Clear();
+    ArchiveDataCache::Instance().SetMaxBytes(ArchiveDataCache::kDefaultMaxBytes);
+}
+
+void TestArchiveDataCache::find_kept_givesTheContent()
+{
+    ArchiveDataCache& cache = ArchiveDataCache::Instance();
+    cache.Insert(QStringLiteral("a"), 3, Page(3), 3);
+    QCOMPARE(cache.Find(QStringLiteral("a"), 3).value_or(QByteArray()), Page(3));
+    QVERIFY(cache.Contains(QStringLiteral("a"), 3));
+    QCOMPARE(cache.GetBytes(), kPage);
+}
+
+void TestArchiveDataCache::find_otherArchiveOrPosition_isNothing()
+{
+    ArchiveDataCache& cache = ArchiveDataCache::Instance();
+    cache.Insert(QStringLiteral("a"), 3, Page(3), 3);
+    QVERIFY(!cache.Find(QStringLiteral("a"), 4));
+    QVERIFY(!cache.Find(QStringLiteral("b"), 3));
+    QVERIFY(!cache.Contains(QStringLiteral("b"), 3));
+}
+
+void TestArchiveDataCache::insert_largerThanAQuarter_isNotKept()
+{
+    ArchiveDataCache& cache = ArchiveDataCache::Instance();
+    cache.Insert(QStringLiteral("a"), 0, QByteArray(kPage + 1, 'x'), 0);
+    cache.Insert(QStringLiteral("a"), 1, QByteArray(kPage, 'x'), 1);  // a quarter: kept
+    QCOMPARE(Kept(QStringLiteral("a")), (QList<int>{1}));
+    QCOMPARE(cache.GetBytes(), kPage);
+}
+
+void TestArchiveDataCache::insert_samePosition_replaces()
+{
+    ArchiveDataCache& cache = ArchiveDataCache::Instance();
+    cache.Insert(QStringLiteral("a"), 0, QByteArray("old"), 0);
+    cache.Insert(QStringLiteral("a"), 0, QByteArray("newer"), 0);
+    QCOMPARE(cache.Find(QStringLiteral("a"), 0).value_or(QByteArray()), QByteArray("newer"));
+    QCOMPARE(cache.GetBytes(), 5);
+}
+
+void TestArchiveDataCache::insert_overTheLimit_dropsTheFarthestFromWhereItIsRead()
+{
+    // Reading the last page decompresses those before it: those just before
+    // it stay.
+    ArchiveDataCache& cache = ArchiveDataCache::Instance();
+    for (int position = 0; position < 10; ++position) {
+        cache.Insert(QStringLiteral("a"), position, Page(position), 9);
+    }
+    QCOMPARE(Kept(QStringLiteral("a")), (QList<int>{6, 7, 8, 9}));
+    QCOMPARE(cache.GetBytes(), 4 * kPage);
+}
+
+void TestArchiveDataCache::insert_readElsewhere_dropsTheFarthestFromThere()
+{
+    // Going back to the first page: the last goes, not those read least
+    // recently.
+    ArchiveDataCache& cache = ArchiveDataCache::Instance();
+    for (int position = 6; position < 10; ++position) {
+        cache.Insert(QStringLiteral("a"), position, Page(position), 9);
+    }
+    cache.Insert(QStringLiteral("a"), 0, Page(0), 0);
+    QCOMPARE(Kept(QStringLiteral("a")), (QList<int>{0, 6, 7, 8}));
+}
+
+void TestArchiveDataCache::insert_theFarthestItself_isNotKept()
+{
+    // On the way to the last page again: an early page would push out those
+    // nearer to it.
+    ArchiveDataCache& cache = ArchiveDataCache::Instance();
+    for (int position = 6; position < 10; ++position) {
+        cache.Insert(QStringLiteral("a"), position, Page(position), 9);
+    }
+    cache.Insert(QStringLiteral("a"), 2, Page(2), 9);
+    QCOMPARE(Kept(QStringLiteral("a")), (QList<int>{6, 7, 8, 9}));
+}
+
+void TestArchiveDataCache::find_kept_isWhereTheArchiveIsRead()
+{
+    ArchiveDataCache& cache = ArchiveDataCache::Instance();
+    for (int position = 6; position < 10; ++position) {
+        cache.Insert(QStringLiteral("a"), position, Page(position), 9);
+    }
+    QVERIFY(cache.Find(QStringLiteral("a"), 6));
+    cache.SetMaxBytes(3 * kPage);  // one page goes: the farthest from 6
+    QCOMPARE(Kept(QStringLiteral("a")), (QList<int>{6, 7, 8}));
+}
+
+void TestArchiveDataCache::insert_overTheLimit_dropsOtherArchivesFirst()
+{
+    // The other archives go first, the one read least recently first: an
+    // archive closed for the next keeps nothing of its far pages over the
+    // pages of the next.
+    ArchiveDataCache& cache = ArchiveDataCache::Instance();
+    cache.Insert(QStringLiteral("a"), 0, Page(0), 0);
+    cache.Insert(QStringLiteral("b"), 0, Page(0), 0);
+    cache.Insert(QStringLiteral("c"), 0, Page(0), 0);
+    cache.Insert(QStringLiteral("c"), 1, Page(1), 0);
+    cache.Insert(QStringLiteral("c"), 9, Page(9), 0);  // the farthest of c: kept still
+    QCOMPARE(Kept(QStringLiteral("a")), QList<int>());
+    QCOMPARE(Kept(QStringLiteral("b")), (QList<int>{0}));
+    QCOMPARE(Kept(QStringLiteral("c")), (QList<int>{0, 1, 9}));
+    cache.Insert(QStringLiteral("c"), 2, Page(2), 2);
+    QCOMPARE(Kept(QStringLiteral("b")), QList<int>());
+    QCOMPARE(Kept(QStringLiteral("c")), (QList<int>{0, 1, 2, 9}));
+    cache.Insert(QStringLiteral("c"), 3, Page(3), 3);  // its own now: 9, the farthest from 3
+    QCOMPARE(Kept(QStringLiteral("c")), (QList<int>{0, 1, 2, 3}));
+}
+
+void TestArchiveDataCache::find_otherArchive_isTheArchiveReadLast()
+{
+    ArchiveDataCache& cache = ArchiveDataCache::Instance();
+    cache.Insert(QStringLiteral("a"), 0, Page(0), 0);
+    cache.Insert(QStringLiteral("a"), 1, Page(1), 0);
+    cache.Insert(QStringLiteral("b"), 0, Page(0), 0);
+    cache.Insert(QStringLiteral("b"), 1, Page(1), 0);
+    QVERIFY(cache.Find(QStringLiteral("a"), 0));  // read again: b is now read least recently
+    cache.Insert(QStringLiteral("a"), 2, Page(2), 2);
+    QCOMPARE(Kept(QStringLiteral("a")), (QList<int>{0, 1, 2}));
+    QCOMPARE(Kept(QStringLiteral("b")), (QList<int>{0}));
+}
+
+void TestArchiveDataCache::keyOf_otherSizeOrTime_isAnotherArchive()
+{
+    const QString path = QStringLiteral("C:/漫畫/第01卷.7z");
+    QCOMPARE(ArchiveDataCache::KeyOf(path, 10, 20), ArchiveDataCache::KeyOf(path, 10, 20));
+    QVERIFY(ArchiveDataCache::KeyOf(path, 10, 20) != ArchiveDataCache::KeyOf(path, 11, 20));
+    QVERIFY(ArchiveDataCache::KeyOf(path, 10, 20) != ArchiveDataCache::KeyOf(path, 10, 21));
+    QVERIFY(ArchiveDataCache::KeyOf(path, 10, 20) !=
+            ArchiveDataCache::KeyOf(QStringLiteral("C:/漫畫/第02卷.7z"), 10, 20));
+}
+
+void TestArchiveDataCache::findIndex_sameOptions_givesTheIndex()
+{
+    ArchiveDataCache& cache = ArchiveDataCache::Instance();
+    ArchiveEntry entry;
+    entry.name = QStringLiteral("001.jpg");
+    ArchiveDataCache::Index index;
+    index.entries.append(entry);
+    index.positions.append(0);
+    index.solid = true;
+    cache.InsertIndex(QStringLiteral("a"), QStringLiteral("1/Shift-JIS"), index);
+    const std::optional<ArchiveDataCache::Index> found =
+        cache.FindIndex(QStringLiteral("a"), QStringLiteral("1/Shift-JIS"));
+    QVERIFY(found);
+    QCOMPARE(found->entries.size(), 1);
+    QCOMPARE(found->entries[0].name, QStringLiteral("001.jpg"));
+    QCOMPARE(found->positions, (QList<int>{0}));
+    QVERIFY(found->solid);
+    // The names depend on the options: listed again with others.
+    QVERIFY(!cache.FindIndex(QStringLiteral("a"), QStringLiteral("0/Big5")));
+    QVERIFY(!cache.FindIndex(QStringLiteral("b"), QStringLiteral("1/Shift-JIS")));
+}
+
+void TestArchiveDataCache::insertIndex_overTheLimit_dropsTheLeastRecentlyUsed()
+{
+    ArchiveDataCache& cache = ArchiveDataCache::Instance();
+    const auto name = [](int number) {
+        return QStringLiteral("a%1").arg(number);
+    };
+    for (int number = 0; number < ArchiveDataCache::kMaxIndexes; ++number) {
+        cache.InsertIndex(name(number), QString(), ArchiveDataCache::Index{});
+    }
+    QVERIFY(cache.FindIndex(name(0), QString()));  // used again
+    cache.InsertIndex(name(ArchiveDataCache::kMaxIndexes), QString(), ArchiveDataCache::Index{});
+    QVERIFY(cache.FindIndex(name(0), QString()));
+    QVERIFY(!cache.FindIndex(name(1), QString()));
+    QVERIFY(cache.FindIndex(name(ArchiveDataCache::kMaxIndexes), QString()));
+}
+
+void TestArchiveDataCache::clear_dropsEverything()
+{
+    ArchiveDataCache& cache = ArchiveDataCache::Instance();
+    cache.Insert(QStringLiteral("a"), 0, Page(0), 0);
+    cache.InsertIndex(QStringLiteral("a"), QString(), ArchiveDataCache::Index{});
+    cache.Clear();
+    QCOMPARE(cache.GetBytes(), 0);
+    QVERIFY(!cache.Find(QStringLiteral("a"), 0));
+    QVERIFY(!cache.FindIndex(QStringLiteral("a"), QString()));
+}
+
+}  // namespace tsuzuku
+
+QTEST_GUILESS_MAIN(tsuzuku::TestArchiveDataCache)
+#include "test_ArchiveDataCache.moc"
