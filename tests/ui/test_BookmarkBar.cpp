@@ -14,6 +14,7 @@
 #include <QTimer>
 #include <QToolButton>
 #include <QUrl>
+#include <QWindow>
 
 #include <algorithm>
 #include <memory>
@@ -98,6 +99,7 @@ private slots:
     void menuDragMove_betweenItems_showsALine();
     void menuDrag_movedFarEnough_dragsTheItemAndClosesTheMenus();
     void menuDrag_pressMovedALittle_isAClick();
+    void menuDrag_fromASubmenu_itAndItsMenuStayOpenUntilItEnds();
 
 private:
     // The visible buttons' texts, left to right.
@@ -1554,6 +1556,77 @@ void TestBookmarkBar::contextMenu_editWithTheBarHidden_aClickWhereItWasPassesOn(
     QTest::mouseRelease(bubble, Qt::LeftButton, {}, pos);
     QTRY_VERIFY(QApplication::activePopupWidget() == nullptr);
     QVERIFY(passed_on);
+}
+
+void TestBookmarkBar::menuDrag_fromASubmenu_itAndItsMenuStayOpenUntilItEnds()
+{
+    // M18-09: Qt on Windows ends a drag with a mouse release sent to the
+    // window the mouse was over as it started, the menu the item came from;
+    // a menu closed has no window (QWindow::handle()), and the program
+    // crashed. Over the menu it is in, the drag closes nothing: a folder
+    // there that would open in its place is framed.
+    const Id g = store_->AddFolder(QStringLiteral("G"), BookmarkStore::kBar);
+    store_->AddBookmark(QStringLiteral("P"), Book(QStringLiteral("P")), std::nullopt, g);
+    const Id s = store_->AddFolder(QStringLiteral("S"), g);
+    const Id x =
+        store_->AddBookmark(QStringLiteral("X"), Book(QStringLiteral("X")), std::nullopt, s);
+    store_->AddFolder(QStringLiteral("H"), g);
+    ShowBar(800);
+    QMenu* menu = OpenMenuOf(0);
+    QVERIFY(menu != nullptr);
+    menu->setActiveAction(menu->actions().at(1));  // S opened
+    QMenu* submenu = menu->actions().at(1)->menu();
+    QTRY_VERIFY(submenu->isVisible());
+    const auto open = [submenu] {
+        return submenu->isVisible() && submenu->windowHandle() != nullptr &&
+               submenu->windowHandle()->handle() != nullptr;
+    };
+    const auto drag_over = [x](QMenu* over, const QPoint& pos) {
+        const std::unique_ptr<QMimeData> data(BookmarkTreeModel::MimeOf({x}));
+        QDragEnterEvent enter(QPointF(pos), Qt::MoveAction, data.get(), Qt::LeftButton,
+                              Qt::NoModifier);
+        QApplication::sendEvent(over, &enter);
+        QDragMoveEvent move(QPointF(pos), Qt::MoveAction, data.get(), Qt::LeftButton,
+                            Qt::NoModifier);
+        QApplication::sendEvent(over, &move);
+    };
+    bool dragged = false;
+    bool open_between = false;
+    bool chosen_between = false;  // the folder of the submenu still chosen
+    bool open_on_folder = false;
+    bool open_once_closed = false;
+    QRect frame;
+    // As the drag goes on (the offscreen platform's ends at once).
+    bar_->SetDragRunner([&](QDrag* drag) {
+        dragged = BookmarkTreeModel::IdsOf(drag->mimeData()) == QList<Id>{x};
+        drag_over(menu, UpperOf(menu, 0));  // before P
+        open_between = open();
+        // Else QMenu closes the submenu a moment later.
+        chosen_between = menu->activeAction() == menu->actions().at(1);
+        drag_over(menu, MiddleOf(menu, 2));  // into H
+        open_on_folder = open();
+        const auto* line = menu->findChild<QWidget*>(QStringLiteral("bookmarkDropLine"));
+        frame = line != nullptr && line->isVisible() ? line->geometry() : QRect();
+        QDragLeaveEvent leave;
+        QApplication::sendEvent(menu, &leave);
+        submenu->close();  // as Qt may do meanwhile
+        open_once_closed = open();
+        return Qt::IgnoreAction;
+    });
+    const QPoint from = MiddleOf(submenu, 0);
+    QTest::mousePress(submenu, Qt::LeftButton, {}, from);
+    QTest::mouseMove(submenu, from + QPoint(0, QApplication::startDragDistance() + 2));
+    QTest::mouseRelease(submenu, Qt::LeftButton, {}, from);
+    QVERIFY(dragged);
+    QVERIFY(open_between);
+    QVERIFY(chosen_between);
+    QVERIFY(open_on_folder);
+    QCOMPARE(frame, menu->actionGeometry(menu->actions().at(2)));
+    QVERIFY(open_once_closed);
+    // Closed once it is over.
+    QTRY_VERIFY(!submenu->isVisible());
+    QTRY_VERIFY(!menu->isVisible());
+    QCOMPARE(StoreNames(s), QStringList{QStringLiteral("X")});
 }
 
 }  // namespace tsuzuku
