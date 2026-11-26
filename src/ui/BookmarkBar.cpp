@@ -26,7 +26,6 @@
 #include <functional>
 #include <utility>
 
-#include "diagnostics/LogCategories.h"  // TEMPORARY (M18-10): the drag's log
 #include "ui/BookmarkBubble.h"
 #include "ui/BookmarkPrompts.h"
 #include "ui/BookmarkTreeModel.h"
@@ -114,39 +113,6 @@ void ClosePopups()
         }
         popup->close();
     }
-}
-
-// TEMPORARY (M18-10): the drag's log, until the owner confirms the fix;
-// the bookmarks by their ids, not their names.
-QString DragLogName(const QObject* object)
-{
-    if (object == nullptr) {
-        return QStringLiteral("none");
-    }
-    if (const QVariant folder = object->property(kMenuFolder); folder.isValid()) {
-        return QStringLiteral("menu of folder %1").arg(folder.value<BookmarkStore::Id>());
-    }
-    if (const QVariant id = object->property("bookmarkId"); id.isValid()) {
-        return QStringLiteral("button of %1").arg(id.value<BookmarkStore::Id>());
-    }
-    QString name = QString::fromLatin1(object->metaObject()->className());
-    if (!object->objectName().isEmpty()) {
-        name += QStringLiteral(" \"%1\"").arg(object->objectName());
-    }
-    return name;
-}
-
-// TEMPORARY (M18-10): what the log said last, to say it again only once
-// it changes.
-struct DragLog {
-    QPointer<QObject> receiver;  // the widget the mouse went to
-    QString over;                // what the drag was over
-};
-
-DragLog& TheDragLog()
-{
-    static DragLog log;
-    return log;
 }
 
 }  // namespace
@@ -856,8 +822,6 @@ void BookmarkBar::ShowMenuDropTarget(QMenu* menu, const std::optional<MenuDropTa
         for (QMenu* open : menu->findChildren<QMenu*>(QStringLiteral("bookmarkFolderMenu"),
                                                       Qt::FindDirectChildrenOnly)) {
             if (open->isVisible()) {
-                qCInfo(lcUi).noquote()
-                    << "[drag] closing" << DragLogName(open) << "left open";  // TEMPORARY (M18-10)
                 open->close();
             }
         }
@@ -962,10 +926,6 @@ void BookmarkBar::StartDrag(const QList<BookmarkStore::Id>& ids, const QPixmap& 
         grabMouse();
         drag_->grabbed = true;
     }
-    TheDragLog() = DragLog();  // TEMPORARY (M18-10)
-    qCInfo(lcUi).noquote() << "[drag] start" << ids << "at" << global
-                           << "popup:" << DragLogName(QApplication::activePopupWidget())
-                           << "grabbed:" << drag_->grabbed;
     QGuiApplication::setOverrideCursor(Qt::DragMoveCursor);
     if (drag_image_ == nullptr) {
         drag_image_ =
@@ -1008,18 +968,11 @@ void BookmarkBar::MoveDrag(const QPoint& global)
         drag_->other_takes = other != nullptr && SendDragEvent(other, QEvent::DragEnter, global);
     }
     bool can = false;
-    QString over = QStringLiteral("nowhere");  // TEMPORARY (M18-10)
     if (menu != nullptr) {
         std::optional<MenuDropTarget> target = MenuDropTargetAt(menu, menu->mapFromGlobal(global));
         if (target && !CanDropInto(drag_->ids, target->folder)) {
             target.reset();
         }
-        over = DragLogName(menu) +
-               (target ? QStringLiteral(": folder %1 row %2%3")
-                             .arg(target->folder)
-                             .arg(target->row)
-                             .arg(target->into != nullptr ? QStringLiteral(" (into)") : QString())
-                       : QStringLiteral(": no drop"));
         ShowMenuDropTarget(menu, target);
         can = target.has_value();
     }
@@ -1029,12 +982,6 @@ void BookmarkBar::MoveDrag(const QPoint& global)
         if (CanDrop(drag_->ids, target) && CanDropInto(drag_->ids, target.folder)) {
             bar_target = target;
         }
-        over = bar_target
-                   ? QStringLiteral("bar: folder %1 row %2%3")
-                         .arg(bar_target->folder)
-                         .arg(bar_target->row)
-                         .arg(bar_target->into != nullptr ? QStringLiteral(" (into)") : QString())
-                   : QStringLiteral("bar: no drop");
         // A folder's button (or »): its menu opens in a moment (M18-11), as
         // Chrome's; elsewhere on the bar, the one so opened closes.
         QToolButton* opens = nullptr;
@@ -1050,8 +997,6 @@ void BookmarkBar::MoveDrag(const QPoint& global)
             drag_->opening = opens;
             if (opens != nullptr && opens != drag_->opened) {
                 open_timer_->start();
-                qCInfo(lcUi).noquote() << "[drag] opening in a moment: the menu of"
-                                       << DragLogName(opens);  // TEMPORARY (M18-10)
             } else {
                 open_timer_->stop();
             }
@@ -1065,15 +1010,8 @@ void BookmarkBar::MoveDrag(const QPoint& global)
     if (other != nullptr) {
         drag_->other_takes = SendDragEvent(other, QEvent::DragMove, global);
         can = drag_->other_takes;
-        over = QStringLiteral("%1, takes it: %2")
-                   .arg(DragLogName(other))
-                   .arg(drag_->other_takes ? QStringLiteral("yes") : QStringLiteral("no"));
     }
     QGuiApplication::changeOverrideCursor(can ? Qt::DragMoveCursor : Qt::ForbiddenCursor);
-    if (TheDragLog().over != over) {  // TEMPORARY (M18-10)
-        TheDragLog().over = over;
-        qCInfo(lcUi).noquote() << "[drag] over" << over << "at" << global;
-    }
 }
 
 void BookmarkBar::DropDrag(const QPoint& global)
@@ -1104,16 +1042,12 @@ void BookmarkBar::DropDrag(const QPoint& global)
         SendDragEvent(other, QEvent::Drop, global);
     }
     const QList<BookmarkStore::Id> ids = drag_->ids;
-    qCInfo(lcUi).noquote() << "[drag] dropped at" << global << "on"
-                           << TheDragLog().over;  // TEMPORARY (M18-10)
     EndDrag();
     if (into) {
         store_.MoveBefore(ids, into->first, into->second);  // the buttons made again
     }
     // What they list may have changed: they close, as Chrome's.
     ClosePopups();
-    qCInfo(lcUi).noquote() << "[drag] menus closed; popup:"
-                           << DragLogName(QApplication::activePopupWidget());  // TEMPORARY
 }
 
 void BookmarkBar::EndDrag()
@@ -1138,16 +1072,12 @@ void BookmarkBar::EndDrag()
     }
     qApp->removeEventFilter(this);
     drag_.reset();
-    qCInfo(lcUi).noquote() << "[drag] end; popup:" << DragLogName(QApplication::activePopupWidget())
-                           << "mouse grabber:"
-                           << DragLogName(QWidget::mouseGrabber());  // TEMPORARY (M18-10)
 }
 
 bool BookmarkBar::OnDragEvent(QObject* watched, QEvent* event)
 {
     switch (event->type()) {
         case QEvent::ApplicationDeactivate:
-            qCInfo(lcUi).noquote() << "[drag] cancelled: the application is not active";
             EndDrag();  // the mouse is another program's
             return false;
         case QEvent::ShortcutOverride:
@@ -1160,19 +1090,7 @@ bool BookmarkBar::OnDragEvent(QObject* watched, QEvent* event)
     // window: there Qt keeps account of them (the widget pressed on, until
     // let go; the popups'), which a release taken there would leave stale.
     if (!watched->isWidgetType()) {
-        if (event->type() == QEvent::MouseButtonRelease) {  // TEMPORARY (M18-10)
-            qCInfo(lcUi).noquote() << "[drag] let go, to the window" << DragLogName(watched);
-        }
         return false;
-    }
-    // TEMPORARY (M18-10): the widget the mouse goes to, when it changes.
-    if ((event->type() == QEvent::MouseMove || event->type() == QEvent::MouseButtonRelease) &&
-        TheDragLog().receiver != watched) {
-        TheDragLog().receiver = watched;
-        const auto* widget = static_cast<QWidget*>(watched);
-        qCInfo(lcUi).noquote() << "[drag] the mouse goes to" << DragLogName(widget) << "in"
-                               << DragLogName(widget->window())
-                               << "buttons:" << static_cast<QMouseEvent*>(event)->buttons();
     }
     switch (event->type()) {
         case QEvent::MouseMove:
@@ -1180,8 +1098,6 @@ bool BookmarkBar::OnDragEvent(QObject* watched, QEvent* event)
             return true;
         case QEvent::MouseButtonRelease: {
             const auto* mouse = static_cast<QMouseEvent*>(event);
-            qCInfo(lcUi).noquote() << "[drag] let go:" << mouse->button() << "to"
-                                   << DragLogName(watched);  // TEMPORARY (M18-10)
             if (mouse->button() == Qt::LeftButton) {
                 DropDrag(mouse->globalPosition().toPoint());
             }
@@ -1204,7 +1120,6 @@ bool BookmarkBar::OnDragEvent(QObject* watched, QEvent* event)
             if (static_cast<QKeyEvent*>(event)->key() == Qt::Key_Escape) {
                 // Cancelled: nothing moves; the menus close, as a click
                 // elsewhere would.
-                qCInfo(lcUi).noquote() << "[drag] cancelled: Esc";  // TEMPORARY (M18-10)
                 EndDrag();
                 ClosePopups();
             }
@@ -1280,8 +1195,6 @@ void BookmarkBar::CloseOpenedMenu()
     if (drag_ == nullptr || drag_->opened == nullptr) {
         return;
     }
-    qCInfo(lcUi).noquote() << "[drag] closing the menu of"
-                           << DragLogName(drag_->opened);  // TEMPORARY (M18-10)
     drag_->opened = nullptr;
     if (drag_->menu != nullptr) {
         ShowMenuDropTarget(drag_->menu, std::nullopt);
@@ -1314,9 +1227,6 @@ void BookmarkBar::OpenMenuOfButton()
     // loop of its own until the menu closes (Qt 6.12), the drag going on in
     // there; a press does not wait.
     button->click();
-    qCInfo(lcUi).noquote() << "[drag] opened the menu of" << DragLogName(button)
-                           << "popup:" << DragLogName(QApplication::activePopupWidget())
-                           << "grabbed:" << drag_->grabbed;  // TEMPORARY (M18-10)
 }
 
 void BookmarkBar::paintEvent(QPaintEvent* event)
