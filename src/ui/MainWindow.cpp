@@ -2891,10 +2891,11 @@ std::optional<MainWindow::BookmarkTarget> MainWindow::GetBookmarkTarget() const
     if (!book) {
         return std::nullopt;
     }
-    // As the menu of the reading history says it: the book and the page.
+    // The book and the page: "第01卷 (3/10)" (M18-13; the menu of the reading
+    // history writes them as before).
     return BookmarkTarget{
         *book, BookmarkStore::Page{page.GetName(), index, mode},
-        tr("%1  %2 / %3", "the bookmark of a page: its book, the page, the pages")
+        tr("%1 (%2/%3)", "the bookmark of a page: its book, the page, the pages")
             .arg(book->GetName(), QString::number(index + 1), QString::number(count))};
 }
 

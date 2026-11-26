@@ -5083,7 +5083,8 @@ void TestMainWindow::bookmarkStar_bookmarked_editsInsteadOfAddingAgain()
 void TestMainWindow::bookmarkStar_previewMode_bookmarksThePageAndItsMode()
 {
     // The page shown, as the reading history keeps it, and the mode to open
-    // it in; named after its book and the page (待確認問題 1).
+    // it in; named after its book and the page (待確認問題 1), as
+    // "name (page/pages)" (M18-13).
     MainWindow window(*settings_, paths_);
     EnterPreviewAt(window, 2);  // 001.jpg, of two pages
     BookmarkStar(window)->trigger();
@@ -5095,7 +5096,7 @@ void TestMainWindow::bookmarkStar_previewMode_bookmarksThePageAndItsMode()
     QCOMPARE(item.page->name, QStringLiteral("001.jpg"));
     QCOMPARE(item.page->index, 0);
     QCOMPARE(item.page->mode, BookmarkStore::Mode::Preview);
-    QCOMPARE(item.name, QStringLiteral("作品A  1 / 2"));
+    QCOMPARE(item.name, QStringLiteral("作品A (1/2)"));
     CloseBookmarkBubble(window);
     // The book itself is not bookmarked by it.
     QVERIFY(bookmarks.FindBookmark(VfsPath{Data(QStringLiteral("作品A")), QString()},
