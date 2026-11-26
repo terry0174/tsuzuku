@@ -184,9 +184,11 @@ public:
     // (ThumbnailModel::kMimeType) go into a folder of the file system shown
     // here (MoveRequested() when let go), framed while the drag is over it;
     // not into one of them, an archive or a folder in one, and items in an
-    // archive go nowhere. Near the top and bottom edges the view scrolls.
+    // archive go nowhere. Over one of them, or the empty space, there is
+    // nothing for them; the other items refuse them (M18.3-02). Near the top
+    // and bottom edges the view scrolls.
     QWidget* GetDropArea() const override;
-    bool DragOver(const QMimeData& payload, const QPoint& global) override;
+    DropAnswer DragOver(const QMimeData& payload, const QPoint& global) override;
     void DragLeft() override;
     void Drop(const QMimeData& payload, const QPoint& global) override;
     // Whether a drag near the top or bottom edge scrolls the view now (for

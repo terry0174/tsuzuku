@@ -354,6 +354,7 @@ private slots:
     void itemDrag_ontoAFolderOfTheThumbnails_movesThemThere();
     void itemDrag_ontoTheBookmarksBar_addsThemThere();
     void itemDrag_fileOperationRunning_theFoldersTakeNone();
+    void itemDrag_overItselfOrElsewhere_forbiddenOnlyWhereItCannotGo();
     void emptyFolder_pathTypedOrMiddleClicked_backspaceGoesUp();
     void bookmarksBar_tabInTheThumbnails_keysStayOffTheBar();
     void bookmarkManager_openABookmark_closesAndGoesThere();
@@ -5631,12 +5632,53 @@ void TestMainWindow::itemDrag_fileOperationRunning_theFoldersTakeNone()
         list->viewport()->mapToGlobal(ThumbnailCenter(list, QStringLiteral("第1話")));
     const std::unique_ptr<QMimeData> data(
         ThumbnailModel::MimeOf({VfsPath{Data(QStringLiteral("作品A/001.jpg")), QString()}}));
-    QVERIFY(panel->DragOver(*data, onto));
+    QCOMPARE(panel->DragOver(*data, onto), DropAnswer::Take);
     emit window.GetFileActions().BusyChanged(true);
-    QVERIFY(!panel->DragOver(*data, onto));
+    QCOMPARE(panel->DragOver(*data, onto), DropAnswer::Refuse);
     emit window.GetFileActions().BusyChanged(false);
-    QVERIFY(panel->DragOver(*data, onto));
+    QCOMPARE(panel->DragOver(*data, onto), DropAnswer::Take);
     panel->DragLeft();
+}
+
+void TestMainWindow::itemDrag_overItselfOrElsewhere_forbiddenOnlyWhereItCannotGo()
+{
+    // M18.3-02: the forbidden cursor only over what cannot take the items
+    // (an image); over themselves, the empty space, or what takes no such
+    // drops (the toolbar, the window), the arrow; a folder, the move cursor.
+    MainWindow window(*settings_, paths_);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    auto* list =
+        window.findChild<ThumbnailPanel*>()->findChild<QListView*>(QStringLiteral("thumbnailList"));
+    QWidget* viewport = list->viewport();
+    const QPoint from = ThumbnailCenter(list, QStringLiteral("002.jpg"));
+    const QPoint image = ThumbnailCenter(list, QStringLiteral("001.jpg"));
+    const QPoint folder = ThumbnailCenter(list, QStringLiteral("第1話"));
+    const QPoint empty(viewport->width() - 5, viewport->height() - 5);
+    QVERIFY(!from.isNull() && !image.isNull() && !folder.isNull());
+    QVERIFY(!list->indexAt(empty).isValid());
+    const auto cursor_over = [](QWidget* widget, const QPoint& pos) {
+        QCursor::setPos(widget->mapToGlobal(pos));  // offscreen: the widget under the mouse
+        QTest::mouseMove(widget, pos);
+        const QCursor* cursor = QGuiApplication::overrideCursor();
+        return cursor != nullptr ? cursor->shape() : Qt::BitmapCursor;
+    };
+    QTest::mousePress(viewport, Qt::LeftButton, {}, from);
+    QTest::mouseMove(viewport, from + QPoint(QApplication::startDragDistance() + 2, 0));
+    QVERIFY(QGuiApplication::overrideCursor() != nullptr);
+    QCOMPARE(cursor_over(viewport, from), Qt::ArrowCursor);
+    QCOMPARE(cursor_over(viewport, empty), Qt::ArrowCursor);
+    QCOMPARE(cursor_over(viewport, image), Qt::ForbiddenCursor);
+    QCOMPARE(cursor_over(viewport, folder), Qt::DragMoveCursor);
+    auto* toolbar = window.findChild<QToolBar*>();
+    QVERIFY(toolbar != nullptr && toolbar->isVisible());
+    QCOMPARE(cursor_over(toolbar, QPoint(toolbar->width() - 5, toolbar->height() / 2)),
+             Qt::ArrowCursor);
+    QTest::keyClick(viewport, Qt::Key_Escape);  // cancelled
+    QVERIFY(QGuiApplication::overrideCursor() == nullptr);
+    QTest::mouseRelease(viewport, Qt::LeftButton, {}, from);
+    QVERIFY(QFileInfo::exists(Data(QStringLiteral("作品A/002.jpg"))));
 }
 
 void TestMainWindow::bookmarkStar_clickedWithTheBubbleOpen_closesItOnly()

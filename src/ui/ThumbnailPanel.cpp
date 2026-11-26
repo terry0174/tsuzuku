@@ -45,6 +45,13 @@ bool Holds(const QList<VfsNode>& nodes, const VfsPath& path)
     });
 }
 
+// Whether path is one of the items dragged.
+bool IsOneOf(const QList<VfsPath>& items, const VfsPath& path)
+{
+    return std::any_of(items.cbegin(), items.cend(),
+                       [&path](const VfsPath& item) { return IsSameLocation(item, path); });
+}
+
 }  // namespace
 
 // While a drag is near the top or bottom edge of the thumbnails, a step is
@@ -597,12 +604,12 @@ QWidget* ThumbnailPanel::GetDropArea() const
     return list_->viewport();
 }
 
-bool ThumbnailPanel::DragOver(const QMimeData& payload, const QPoint& global)
+DropAnswer ThumbnailPanel::DragOver(const QMimeData& payload, const QPoint& global)
 {
     drag_items_ = ThumbnailModel::PathsOf(&payload);
     if (drag_items_.isEmpty()) {
         DragLeft();  // not items: the bookmarks' drags
-        return false;
+        return DropAnswer::None;
     }
     drag_pos_ = list_->viewport()->mapFromGlobal(global);
     const int margin = list_->autoScrollMargin();
@@ -617,7 +624,17 @@ bool ThumbnailPanel::DragOver(const QMimeData& payload, const QPoint& global)
     }
     const int row = DropRowAt(drag_items_, drag_pos_);
     model_->SetDropTargetRow(row);
-    return row >= 0;
+    if (row >= 0) {
+        return DropAnswer::Take;
+    }
+    // One of them, or the empty space: nothing there for them, which is not
+    // refusing them (M18.3-02: the arrow, not the forbidden cursor).
+    const QModelIndex index = list_->indexAt(drag_pos_);
+    const VfsNode* node = index.isValid() ? model_->GetNode(index.row()) : nullptr;
+    if (node == nullptr || IsOneOf(drag_items_, node->path)) {
+        return DropAnswer::None;
+    }
+    return DropAnswer::Refuse;
 }
 
 void ThumbnailPanel::DragLeft()
@@ -663,8 +680,7 @@ int ThumbnailPanel::DropRowAt(const QList<VfsPath>& items, const QPoint& pos) co
         return -1;
     }
     // Not into one of them.
-    if (std::any_of(items.cbegin(), items.cend(),
-                    [node](const VfsPath& item) { return IsSameLocation(item, node->path); })) {
+    if (IsOneOf(items, node->path)) {
         return -1;
     }
     return index.row();

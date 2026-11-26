@@ -149,6 +149,7 @@ private slots:
     void drag_ctrlPressTookTheItemOut_movingSelectsNothingElse();
     void dragOver_nothingToMoveNearTheEdge_doesNotScroll();
     void drag_endedElsewhere_theMouseIsTheListsAgain();
+    void dragOver_theDraggedItemsThemselves_nothingThere();
 
 private:
     // The row of the item called name; -1 when none.
@@ -1761,31 +1762,36 @@ void TestThumbnailPanel::dragOver_aFolder_takesItAndShowsItAsTheTarget()
         return Model()->index(row).data(ThumbnailModel::DropTargetRole).toBool();
     };
     const auto data = ItemsData({VfsPath{work_ + QStringLiteral("/001.jpg"), QString()}});
-    QVERIFY(panel_->DragOver(*data, GlobalOf(folder)));
+    QCOMPARE(panel_->DragOver(*data, GlobalOf(folder)), DropAnswer::Take);
     QVERIFY(is_target(folder));
-    QVERIFY(!panel_->DragOver(*data, GlobalOf(RowOf(QStringLiteral("002.jpg")))));
+    QCOMPARE(panel_->DragOver(*data, GlobalOf(RowOf(QStringLiteral("002.jpg")))),
+             DropAnswer::Refuse);
     QVERIFY(!is_target(folder));
-    QVERIFY(panel_->DragOver(*data, GlobalOf(folder)));
+    QCOMPARE(panel_->DragOver(*data, GlobalOf(folder)), DropAnswer::Take);
     panel_->DragLeft();
     QVERIFY(!is_target(folder));
 }
 
 void TestThumbnailPanel::dragOver_notAFolderOfTheFileSystem_takesNothing()
 {
-    // Not an image, an archive (it cannot be written to), the empty space,
-    // nor a folder dragged itself; other data neither.
+    // Not an image, an archive (it cannot be written to): they refuse them.
+    // The empty space, a folder dragged itself, and other data: nothing there
+    // for them (M18.3-02: the arrow, not the forbidden cursor).
     NavigateAndWait(work_);
     const auto data = ItemsData({VfsPath{work_ + QStringLiteral("/001.jpg"), QString()}});
-    QVERIFY(!panel_->DragOver(*data, GlobalOf(RowOf(QStringLiteral("002.jpg")))));
-    QVERIFY(!panel_->DragOver(*data, GlobalOf(RowOf(QStringLiteral("第2卷.zip")))));
+    QCOMPARE(panel_->DragOver(*data, GlobalOf(RowOf(QStringLiteral("002.jpg")))),
+             DropAnswer::Refuse);
+    QCOMPARE(panel_->DragOver(*data, GlobalOf(RowOf(QStringLiteral("第2卷.zip")))),
+             DropAnswer::Refuse);
     QWidget* viewport = List()->viewport();
-    QVERIFY(!panel_->DragOver(
-        *data, viewport->mapToGlobal(QPoint(viewport->width() - 5, viewport->height() - 5))));
+    QCOMPARE(panel_->DragOver(*data, viewport->mapToGlobal(
+                                         QPoint(viewport->width() - 5, viewport->height() - 5))),
+             DropAnswer::None);
     const auto itself = ItemsData({VfsPath{work_ + QStringLiteral("/第1卷"), QString()}});
-    QVERIFY(!panel_->DragOver(*itself, GlobalOf(RowOf(QStringLiteral("第1卷")))));
+    QCOMPARE(panel_->DragOver(*itself, GlobalOf(RowOf(QStringLiteral("第1卷")))), DropAnswer::None);
     QMimeData other;
     other.setData(QStringLiteral("application/x-tsuzuku-bookmark"), QByteArrayLiteral("1:2"));
-    QVERIFY(!panel_->DragOver(other, GlobalOf(RowOf(QStringLiteral("第1卷")))));
+    QCOMPARE(panel_->DragOver(other, GlobalOf(RowOf(QStringLiteral("第1卷")))), DropAnswer::None);
     panel_->DragLeft();
 }
 
@@ -1797,12 +1803,12 @@ void TestThumbnailPanel::dragOver_itemsInAnArchiveOrMovingOff_takesNothing()
     const QPoint on_folder = GlobalOf(RowOf(QStringLiteral("第1卷")));
     const auto in_archive =
         ItemsData({VfsPath{work_ + QStringLiteral("/第2卷.zip"), QStringLiteral("001.jpg")}});
-    QVERIFY(!panel_->DragOver(*in_archive, on_folder));
+    QCOMPARE(panel_->DragOver(*in_archive, on_folder), DropAnswer::Refuse);
     const auto data = ItemsData({VfsPath{work_ + QStringLiteral("/001.jpg"), QString()}});
     panel_->SetMoveEnabled(false);
-    QVERIFY(!panel_->DragOver(*data, on_folder));
+    QCOMPARE(panel_->DragOver(*data, on_folder), DropAnswer::Refuse);
     panel_->SetMoveEnabled(true);
-    QVERIFY(panel_->DragOver(*data, on_folder));
+    QCOMPARE(panel_->DragOver(*data, on_folder), DropAnswer::Take);
     panel_->DragLeft();
 }
 
@@ -1814,7 +1820,7 @@ void TestThumbnailPanel::drop_onAFolder_asksToMoveTheItemsThere()
                                {work_ + QStringLiteral("/002.jpg"), QString()}};
     const auto data = ItemsData(items);
     const int folder = RowOf(QStringLiteral("第1卷"));
-    QVERIFY(panel_->DragOver(*data, GlobalOf(folder)));
+    QCOMPARE(panel_->DragOver(*data, GlobalOf(folder)), DropAnswer::Take);
     panel_->Drop(*data, GlobalOf(folder));
     QCOMPARE(move.count(), 1);
     QCOMPARE(move.at(0).at(0).value<QList<VfsPath>>(), items);
@@ -1927,6 +1933,23 @@ void TestThumbnailPanel::drag_endedElsewhere_theMouseIsTheListsAgain()
     QVERIFY(!entered.isEmpty());
     QCOMPARE(entered.constLast().at(0).toModelIndex().row(), b);
     QTest::mouseRelease(viewport, Qt::LeftButton, {}, CenterOf(b));  // QTest's state
+}
+
+void TestThumbnailPanel::dragOver_theDraggedItemsThemselves_nothingThere()
+{
+    // M18.3-02: over one of the items dragged, whatever it is, nothing goes
+    // there and nothing refuses them (the arrow, not the forbidden cursor);
+    // over the others as before.
+    NavigateAndWait(work_);
+    const auto data = ItemsData({VfsPath{work_ + QStringLiteral("/001.jpg"), QString()},
+                                 VfsPath{work_ + QStringLiteral("/第2卷.zip"), QString()}});
+    QCOMPARE(panel_->DragOver(*data, GlobalOf(RowOf(QStringLiteral("001.jpg")))), DropAnswer::None);
+    QCOMPARE(panel_->DragOver(*data, GlobalOf(RowOf(QStringLiteral("第2卷.zip")))),
+             DropAnswer::None);
+    QCOMPARE(panel_->DragOver(*data, GlobalOf(RowOf(QStringLiteral("002.jpg")))),
+             DropAnswer::Refuse);
+    QCOMPARE(panel_->DragOver(*data, GlobalOf(RowOf(QStringLiteral("第1卷")))), DropAnswer::Take);
+    panel_->DragLeft();
 }
 
 }  // namespace tsuzuku

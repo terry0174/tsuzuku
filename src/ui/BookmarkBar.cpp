@@ -21,6 +21,7 @@
 #include <QStyleOptionToolButton>
 #include <QTimer>
 #include <QToolButton>
+#include <QWindow>
 
 #include <algorithm>
 #include <functional>
@@ -80,9 +81,64 @@ protected:
     }
 };
 
-// The item dragged, beside the mouse: not under it, where the widget it is
-// over is looked up.
-constexpr QPoint kDragImageOffset(12, 16);
+// Where the mouse is in a drag's image (M18.3-01): in its middle, a little
+// below the center, as the drags of Windows.
+QPoint HotSpotOf(const QSize& image)
+{
+    return {image.width() / 2, image.height() * 2 / 3};
+}
+
+// The cursor of a drag over a place that answered so (M18.3-02).
+Qt::CursorShape CursorOf(DropAnswer answer)
+{
+    switch (answer) {
+        case DropAnswer::Take:
+            return Qt::DragMoveCursor;
+        case DropAnswer::Refuse:
+            return Qt::ForbiddenCursor;
+        case DropAnswer::None:
+            break;
+    }
+    return Qt::ArrowCursor;
+}
+
+// The widget at global, as QApplication::widgetAt() finds it, but not in a
+// window the mouse goes through: the drag's image, over the mouse
+// (M18.3-01). The system's window there, unless the system finds one of
+// those: on Windows it finds the program's own windows first, those too
+// (the image has a hole under the mouse to be seen past); offscreen it sees
+// no holes. Then the last made of the others there, as Qt's own drags
+// (QSimpleDrag) find it.
+QWidget* WidgetAt(const QPoint& global)
+{
+    const auto goes_through = [](const QWindow* window) {
+        return window->flags().testFlag(Qt::WindowTransparentForInput);
+    };
+    QWindow* window = QGuiApplication::topLevelAt(global);
+    if (window != nullptr && goes_through(window)) {
+        window = nullptr;
+        const QWindowList windows = QGuiApplication::topLevelWindows();  // the first made first
+        for (auto it = windows.crbegin(); it != windows.crend(); ++it) {
+            // With its frame: its title bar is over what is under it too.
+            if ((*it)->isVisible() && !goes_through(*it) &&
+                (*it)->frameGeometry().contains(global)) {
+                window = *it;
+                break;
+            }
+        }
+    }
+    if (window == nullptr) {
+        return nullptr;
+    }
+    for (QWidget* top : QApplication::topLevelWidgets()) {
+        if (top->windowHandle() == window) {
+            QWidget* child = top->childAt(top->mapFromGlobal(global));
+            return child != nullptr ? child : top;
+        }
+    }
+    return nullptr;
+}
+
 // How long a drag stays on a folder's button before its menu opens (M18-11).
 constexpr int kOpenMenuDelay = 400;  // milliseconds
 
@@ -945,6 +1001,17 @@ bool BookmarkBar::DragGoesInto(BookmarkStore::Id folder) const
     return !drag_->adds.isEmpty();
 }
 
+DropAnswer BookmarkBar::DragAnswerFor(BookmarkStore::Id folder) const
+{
+    if (DragGoesInto(folder)) {
+        return DropAnswer::Take;
+    }
+    if (drag_ != nullptr && drag_->ids.contains(folder)) {
+        return DropAnswer::None;  // itself
+    }
+    return DropAnswer::Refuse;
+}
+
 void BookmarkBar::BeginDrag(std::unique_ptr<Drag> drag, const QPixmap& image, const QPoint& global)
 {
     if (drag_ != nullptr) {
@@ -960,7 +1027,7 @@ void BookmarkBar::BeginDrag(std::unique_ptr<Drag> drag, const QPixmap& image, co
         grabMouse();
         drag_->grabbed = true;
     }
-    QGuiApplication::setOverrideCursor(Qt::DragMoveCursor);
+    QGuiApplication::setOverrideCursor(CursorOf(DropAnswer::None));  // MoveDrag() tells
     if (drag_image_ == nullptr) {
         drag_image_ =
             new QLabel(this, Qt::ToolTip | Qt::FramelessWindowHint | Qt::WindowTransparentForInput |
@@ -972,7 +1039,13 @@ void BookmarkBar::BeginDrag(std::unique_ptr<Drag> drag, const QPixmap& image, co
     }
     drag_image_->setPixmap(image);
     drag_image_->adjustSize();
-    drag_image_->move(global + kDragImageOffset);
+    // Over the mouse (M18.3-01), with a hole under it: the system sees what
+    // the drag is over through it (WidgetAt()). 3 pixels square, as on a
+    // scaled screen Qt rounds the hole and the mouse to the screen's pixels.
+    const QPoint hot_spot = HotSpotOf(drag_image_->size());
+    drag_image_->setMask(QRegion(drag_image_->rect()) -
+                         QRegion(QRect(hot_spot - QPoint(1, 1), QSize(3, 3))));
+    drag_image_->move(global - hot_spot);
     drag_image_->show();
     MoveDrag(global);
 }
@@ -983,7 +1056,7 @@ void BookmarkBar::MoveDrag(const QPoint& global)
         return;
     }
     if (drag_image_ != nullptr) {
-        drag_image_->move(global + kDragImageOffset);
+        drag_image_->move(global - HotSpotOf(drag_image_->size()));
     }
     QMenu* menu = OpenMenuAt(global);
     const QPoint pos = mapFromGlobal(global);
@@ -1001,28 +1074,33 @@ void BookmarkBar::MoveDrag(const QPoint& global)
         }
         drag_->target = place;
         drag_->target_area = place != nullptr ? place->GetDropArea() : nullptr;
-        drag_->target_takes = false;
+        drag_->target_answer = DropAnswer::None;
     }
     if (drag_->other != other) {
         if (drag_->other != nullptr) {
             SendDragEvent(drag_->other, QEvent::DragLeave, global);
         }
         drag_->other = other;
-        drag_->other_takes = other != nullptr && SendDragEvent(other, QEvent::DragEnter, global);
+        drag_->other_entered = other != nullptr && SendDragEvent(other, QEvent::DragEnter, global);
+        drag_->other_takes = false;
     }
-    bool can = false;
+    // What it would do there, which the cursor says (M18.3-02).
+    DropAnswer answer = DropAnswer::None;
     if (menu != nullptr) {
         std::optional<MenuDropTarget> target = MenuDropTargetAt(menu, menu->mapFromGlobal(global));
-        if (target && !DragGoesInto(target->folder)) {
-            target.reset();
+        if (target) {
+            answer = DragAnswerFor(target->folder);
+            if (answer != DropAnswer::Take) {
+                target.reset();
+            }
         }
         ShowMenuDropTarget(menu, target);
-        can = target.has_value();
     }
     std::optional<DropTarget> bar_target;
     if (on_bar) {
         const DropTarget target = DropTargetAt(pos);
-        if (DragGoesInto(target.folder)) {
+        answer = DragAnswerFor(target.folder);
+        if (answer == DropAnswer::Take) {
             bar_target = target;
         }
         // A folder's button (or »): its menu opens in a moment (M18-11), as
@@ -1049,16 +1127,19 @@ void BookmarkBar::MoveDrag(const QPoint& global)
         open_timer_->stop();
     }
     ShowDropTarget(bar_target);
-    can = can || bar_target.has_value();
     if (place != nullptr) {
-        drag_->target_takes = place->DragOver(*drag_->data, global);
-        can = drag_->target_takes;
+        drag_->target_answer = place->DragOver(*drag_->data, global);
+        answer = drag_->target_answer;
     }
     if (other != nullptr) {
+        // Taking no such drops, it is nothing for the drag: the window takes
+        // the files dropped from other programs only.
         drag_->other_takes = SendDragEvent(other, QEvent::DragMove, global);
-        can = drag_->other_takes;
+        answer = drag_->other_takes     ? DropAnswer::Take
+                 : drag_->other_entered ? DropAnswer::Refuse
+                                        : DropAnswer::None;
     }
-    QGuiApplication::changeOverrideCursor(can ? Qt::DragMoveCursor : Qt::ForbiddenCursor);
+    QGuiApplication::changeOverrideCursor(CursorOf(answer));
 }
 
 void BookmarkBar::DropDrag(const QPoint& global)
@@ -1085,7 +1166,7 @@ void BookmarkBar::DropDrag(const QPoint& global)
         if (DragGoesInto(target.folder)) {
             into.emplace(target.folder, target.row);
         }
-    } else if (drag_->target != nullptr && drag_->target_takes) {
+    } else if (drag_->target != nullptr && drag_->target_answer == DropAnswer::Take) {
         // Given to the place once the drag is over (moving files, it may ask
         // first, as the drag would take the mouse and the keys).
         given = drag_->target;
@@ -1220,8 +1301,8 @@ QMenu* BookmarkBar::OpenMenuAt(const QPoint& global)
 
 QWidget* BookmarkBar::OtherAt(const QPoint& global) const
 {
-    for (QWidget* at = QApplication::widgetAt(global); at != nullptr; at = at->parentWidget()) {
-        if (at == this || at == drag_image_ || qobject_cast<QMenu*>(at) != nullptr) {
+    for (QWidget* at = WidgetAt(global); at != nullptr; at = at->parentWidget()) {
+        if (at == this || qobject_cast<QMenu*>(at) != nullptr) {
             return nullptr;
         }
         if (at->acceptDrops()) {
@@ -1236,7 +1317,7 @@ QWidget* BookmarkBar::OtherAt(const QPoint& global) const
 
 IDropTarget* BookmarkBar::TargetAt(const QPoint& global) const
 {
-    QWidget* at = QApplication::widgetAt(global);
+    QWidget* at = WidgetAt(global);
     if (at == nullptr) {
         return nullptr;
     }

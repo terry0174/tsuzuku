@@ -15,6 +15,7 @@
 #include <optional>
 
 #include "library/BookmarkStore.h"
+#include "ui/DropTarget.h"
 
 class QAction;
 class QLabel;
@@ -27,7 +28,6 @@ class QToolButton;
 namespace tsuzuku {
 
 class IBookmarkPrompts;
-class IDropTarget;
 
 // The bookmarks bar (docs/milestones/M18-bookmarks.md, 圖 2): below the
 // toolbar, the items at the top of the bookmarks left to right, each a flat
@@ -56,7 +56,10 @@ class IDropTarget;
 // of the application); Esc cancels it. Over another widget that takes
 // drops (the bookmark manager's list), drag events with the bookmarks' data
 // are sent to it. Items dragged from the bookmark manager (the system's
-// drag) are dropped on the bar and in the menus as well.
+// drag) are dropped on the bar and in the menus as well. The image of the
+// item dragged is over the mouse, the mouse in its middle a little low, and
+// the cursor says what it would do there (DropAnswer): forbidden only where
+// something cannot take it (M18.3-01, M18.3-02).
 class BookmarkBar : public QWidget {
     Q_OBJECT
 
@@ -94,8 +97,8 @@ public:
         std::optional<BookmarkStore::Page> page;
     };
     // Starts a drag of new bookmarks, as the bar's own drags go (M18.3: from
-    // the thumbnails, the left button held there): image beside the mouse
-    // at global. Let go on the bar or in its menus, adds are added there in
+    // the thumbnails, the left button held there): image over the mouse at
+    // global. Let go on the bar or in its menus, adds are added there in
     // order (those bookmarked already too, as Chrome's); none to add, they
     // take nothing. Over another widget that takes drops, payload is sent
     // to it (the thumbnails' folders, which move the items there).
@@ -170,25 +173,31 @@ private:
     // or of new bookmarks (StartAddDrag()).
     struct Drag {
         QList<BookmarkStore::Id> ids;
-        QList<NewBookmark> adds;          // to add, when not ids
-        std::unique_ptr<QMimeData> data;  // as other widgets take them
-        QPointer<QMenu> menu;             // the menu it is over
-        QPointer<QWidget> other;          // another widget taking drops it is over
-        bool other_takes = false;         // and would take it there
-        IDropTarget* target = nullptr;    // a place of AddDropTarget() it is over
-        QPointer<QWidget> target_area;    // its area, while there
-        bool target_takes = false;        // and would take it there
-        QPointer<QToolButton> opening;    // a button whose menu opens in a moment
-        QPointer<QToolButton> opened;     // the button whose menu it opened
-        bool grabbed = false;             // the mouse grabbed by the bar
+        QList<NewBookmark> adds;                      // to add, when not ids
+        std::unique_ptr<QMimeData> data;              // as other widgets take them
+        QPointer<QMenu> menu;                         // the menu it is over
+        QPointer<QWidget> other;                      // another widget taking drops it is over
+        bool other_entered = false;                   // which takes such drops (DragEnter)
+        bool other_takes = false;                     // and would take it there (DragMove)
+        IDropTarget* target = nullptr;                // a place of AddDropTarget() it is over
+        QPointer<QWidget> target_area;                // its area, while there
+        DropAnswer target_answer = DropAnswer::None;  // what it would do there
+        QPointer<QToolButton> opening;                // a button whose menu opens in a moment
+        QPointer<QToolButton> opened;                 // the button whose menu it opened
+        bool grabbed = false;                         // the mouse grabbed by the bar
     };
-    // Starts a drag of ids, image beside the mouse; global: where it is.
+    // Starts a drag of ids, image over the mouse; global: where it is.
     void StartDrag(const QList<BookmarkStore::Id>& ids, const QPixmap& image, const QPoint& global);
     // Starts drag, as StartDrag() does.
     void BeginDrag(std::unique_ptr<Drag> drag, const QPixmap& image, const QPoint& global);
     // Whether the drag goes into folder: the bar's own not into themselves
     // (CanDropInto()), new bookmarks anywhere (but none).
     bool DragGoesInto(BookmarkStore::Id folder) const;
+    // What the drag would do going into folder (the bar's, a menu's): taken
+    // where it goes; one of the bookmarks dragged (a folder over itself) is
+    // nothing for it, as the empty space; else refused (a folder into one in
+    // it, or nothing to add).
+    DropAnswer DragAnswerFor(BookmarkStore::Id folder) const;
     // The mouse at global: where a drop would go, shown.
     void MoveDrag(const QPoint& global);
     // Let go at global: dropped where it is, the menus closed.
@@ -203,7 +212,8 @@ private:
     // overlap (the menus open are a chain).
     static QMenu* OpenMenuAt(const QPoint& global);
     // Another widget at global that takes drops, as the bookmark manager's
-    // list; not the bar or a menu.
+    // list; not the bar or a menu. The drag's image, over the mouse, is not
+    // looked at.
     QWidget* OtherAt(const QPoint& global) const;
     // The place of AddDropTarget() under global; none when another widget
     // (a window over it) is.

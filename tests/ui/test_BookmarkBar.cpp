@@ -87,13 +87,15 @@ protected:
 // The widgets the mouse's moves go to, as an event filter of the
 // application.
 // Takes the drops of data in kSinkFormat, as the thumbnails' folders take
-// their items (M18.3): what it was sent, and the data dropped.
+// their items (M18.3): what it was sent, and the data dropped. Not where it
+// is, unless takes_there.
 constexpr char kSinkFormat[] = "application/x-tsuzuku-test";
 
 class FormatSink : public QWidget {
 public:
     FormatSink() { setAcceptDrops(true); }
 
+    bool takes_there = true;
     QList<QEvent::Type> types;
     QByteArray dropped;
 
@@ -106,7 +108,11 @@ protected:
     void dragMoveEvent(QDragMoveEvent* event) override
     {
         types << event->type();
-        event->acceptProposedAction();
+        if (takes_there) {
+            event->acceptProposedAction();
+        } else {
+            event->ignore();
+        }
     }
     void dropEvent(QDropEvent* event) override
     {
@@ -117,15 +123,15 @@ protected:
 };
 
 // A place registered for the program's drags (IDropTarget, M18.3), as the
-// thumbnails' folders: data in kSinkFormat taken anywhere on it, unless
-// takes is false; what it was asked and given.
+// thumbnails' folders: data in kSinkFormat answered with answer anywhere on
+// it, other data with nothing there; what it was asked and given.
 class FakeTarget : public QWidget, public IDropTarget {
 public:
     QWidget* GetDropArea() const override { return const_cast<FakeTarget*>(this); }
-    bool DragOver(const QMimeData& payload, const QPoint& /*global*/) override
+    DropAnswer DragOver(const QMimeData& payload, const QPoint& /*global*/) override
     {
         ++over;
-        return takes && payload.hasFormat(QString::fromLatin1(kSinkFormat));
+        return payload.hasFormat(QString::fromLatin1(kSinkFormat)) ? answer : DropAnswer::None;
     }
     void DragLeft() override { ++left; }
     void Drop(const QMimeData& payload, const QPoint& /*global*/) override
@@ -133,7 +139,7 @@ public:
         dropped = payload.data(QString::fromLatin1(kSinkFormat));
     }
 
-    bool takes = true;
+    DropAnswer answer = DropAnswer::Take;
     int over = 0;
     int left = 0;
     QByteArray dropped;
@@ -234,6 +240,12 @@ private slots:
     void addDrag_escape_addsNothing();
     void addDrag_overADropTarget_itTakesItThere();
     void addDrag_leavingADropTarget_itIsTold();
+    void drag_image_theMouseInItsMiddleALittleLow();
+    void addDrag_image_theMouseInItsMiddleALittleLow();
+    void drag_overItselfOrNothing_theArrowNotForbidden();
+    void drag_overAWidgetNotTakingItsData_theArrow();
+    void addDrag_overAWidgetRefusingItThere_forbidden();
+    void addDrag_overADropTargetWithNothingThere_theArrow();
 
 private:
     // The visible buttons' texts, left to right.
@@ -305,12 +317,19 @@ private:
         source->show();
         return source;
     }
-    // Whether a drag of the bar's goes on: its cursor.
-    static bool Dragging()
+    // Whether a drag of the bar's goes on: its cursor (where it goes, where
+    // it cannot go, or the arrow over nothing for it: M18.3-02).
+    static bool Dragging() { return QGuiApplication::overrideCursor() != nullptr; }
+    // The drag's cursor; BitmapCursor for none.
+    static Qt::CursorShape DragCursor()
     {
         const QCursor* cursor = QGuiApplication::overrideCursor();
-        return cursor != nullptr &&
-               (cursor->shape() == Qt::DragMoveCursor || cursor->shape() == Qt::ForbiddenCursor);
+        return cursor != nullptr ? cursor->shape() : Qt::BitmapCursor;
+    }
+    // The image beside the mouse while a drag goes on.
+    QLabel* DragImage() const
+    {
+        return bar_->findChild<QLabel*>(QStringLiteral("bookmarkDragImage"));
     }
 
     std::unique_ptr<QTemporaryDir> dir_;
@@ -2197,7 +2216,7 @@ void TestBookmarkBar::addDrag_leavingADropTarget_itIsTold()
                         BookmarkStore::kBar);
     ShowBar(800);
     FakeTarget target;
-    target.takes = false;
+    target.answer = DropAnswer::Refuse;
     target.setGeometry(QRect(bar_->mapToGlobal(QPoint(0, bar_->height() + 80)), QSize(200, 120)));
     target.show();
     QVERIFY(QTest::qWaitForWindowExposed(&target));
@@ -2217,6 +2236,159 @@ void TestBookmarkBar::addDrag_leavingADropTarget_itIsTold()
     QCOMPARE(target.left, 1);
     QCOMPARE(StoreNames(BookmarkStore::kBar),
              (QStringList{QStringLiteral("A"), QStringLiteral("X")}));
+}
+
+void TestBookmarkBar::drag_image_theMouseInItsMiddleALittleLow()
+{
+    // M18.3-01: as the drags of Windows, the image over the mouse: the mouse
+    // in its middle, a little below the center (two thirds down).
+    store_->AddBookmark(QStringLiteral("A"), Book(QStringLiteral("A")), std::nullopt,
+                        BookmarkStore::kBar);
+    store_->AddBookmark(QStringLiteral("B"), Book(QStringLiteral("B")), std::nullopt,
+                        BookmarkStore::kBar);
+    ShowBar(800);
+    QToolButton* button = Buttons().at(0);
+    const QPoint from = button->rect().center();
+    QTest::mousePress(button, Qt::LeftButton, {}, from);
+    const QPoint at = from + QPoint(QApplication::startDragDistance() + 2, 0);
+    QTest::mouseMove(button, at);
+    QLabel* image = DragImage();
+    QVERIFY(image != nullptr && image->isVisible());
+    QVERIFY(image->width() > 0 && image->height() > 0);
+    const QPoint hot_spot(image->width() / 2, image->height() * 2 / 3);
+    QCOMPARE(button->mapToGlobal(at) - image->pos(), hot_spot);
+    // So as it moves.
+    QToolButton* other = Buttons().at(1);
+    QTest::mouseMove(other, other->rect().center());
+    QCOMPARE(other->mapToGlobal(other->rect().center()) - image->pos(), hot_spot);
+    QTest::keyClick(other, Qt::Key_Escape);
+    QVERIFY(!Dragging());
+    QTest::mouseRelease(other, Qt::LeftButton, {}, other->rect().center());
+}
+
+void TestBookmarkBar::addDrag_image_theMouseInItsMiddleALittleLow()
+{
+    // M18.3-01: the thumbnails' drags so too.
+    ShowBar(800);
+    const auto source = MakeSource();
+    const QPoint at(5, 5);
+    QTest::mousePress(source.get(), Qt::LeftButton, {}, at);
+    QPixmap picture(90, 60);
+    picture.fill(Qt::darkGreen);
+    bar_->StartAddDrag({{QStringLiteral("X"), Book(QStringLiteral("X")), std::nullopt}},
+                       std::make_unique<QMimeData>(), picture, source->mapToGlobal(at));
+    QLabel* image = DragImage();
+    QVERIFY(image != nullptr && image->isVisible());
+    QCOMPARE(image->geometry(), QRect(source->mapToGlobal(at) - QPoint(45, 40), QSize(90, 60)));
+    const QPoint later(20, 30);
+    QTest::mouseMove(source.get(), later);
+    QCOMPARE(image->pos(), source->mapToGlobal(later) - QPoint(45, 40));
+    QTest::keyClick(source.get(), Qt::Key_Escape);
+    QVERIFY(!Dragging());
+    QTest::mouseRelease(source.get(), Qt::LeftButton, {}, later);
+}
+
+void TestBookmarkBar::drag_overItselfOrNothing_theArrowNotForbidden()
+{
+    // M18.3-02: a folder over itself, or over nothing taking drops, is not
+    // where it cannot go: the arrow, not the forbidden cursor (which looks
+    // as if the drag would not work at all); where it goes, the move cursor.
+    store_->AddFolder(QStringLiteral("F"), BookmarkStore::kBar);
+    store_->AddBookmark(QStringLiteral("B"), Book(QStringLiteral("B")), std::nullopt,
+                        BookmarkStore::kBar);
+    ShowBar(800);
+    QToolButton* folder = Buttons().at(0);
+    QToolButton* other = Buttons().at(1);
+    const QPoint from = folder->rect().center();
+    QTest::mousePress(folder, Qt::LeftButton, {}, from);
+    QTest::mouseMove(folder, from + QPoint(QApplication::startDragDistance() + 2, 0));
+    QVERIFY(Dragging());
+    QTest::mouseMove(folder, from);  // into itself
+    QCOMPARE(DragCursor(), Qt::ArrowCursor);
+    QVERIFY(!folder->isDown());
+    QTest::mouseMove(other, other->rect().center());  // beside B
+    QCOMPARE(DragCursor(), Qt::DragMoveCursor);
+    const QPoint nowhere(bar_->width() / 2, bar_->height() + 100);
+    QTest::mouseMove(bar_.get(), nowhere);
+    QCOMPARE(DragCursor(), Qt::ArrowCursor);
+    QTest::mouseRelease(bar_.get(), Qt::LeftButton, {}, nowhere);
+    QVERIFY(!Dragging());
+    QCOMPARE(StoreNames(BookmarkStore::kBar),
+             (QStringList{QStringLiteral("F"), QStringLiteral("B")}));
+}
+
+void TestBookmarkBar::drag_overAWidgetNotTakingItsData_theArrow()
+{
+    // M18.3-02: a widget taking drops, but not bookmarks (as the window,
+    // which opens the files dropped from the file explorer), is no place for
+    // them rather than one refusing them: the arrow; nothing dropped there.
+    store_->AddBookmark(QStringLiteral("A"), Book(QStringLiteral("A")), std::nullopt,
+                        BookmarkStore::kBar);
+    ShowBar(800);
+    FormatSink sink;
+    sink.setGeometry(QRect(bar_->mapToGlobal(QPoint(0, bar_->height() + 80)), QSize(200, 120)));
+    sink.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&sink));
+    QToolButton* button = Buttons().at(0);
+    const QPoint from = button->rect().center();
+    QTest::mousePress(button, Qt::LeftButton, {}, from);
+    QTest::mouseMove(button, from + QPoint(QApplication::startDragDistance() + 2, 0));
+    const QPoint on = sink.rect().center();
+    QCursor::setPos(sink.mapToGlobal(on));  // offscreen: the window under the mouse
+    QTest::mouseMove(&sink, on);
+    QVERIFY(sink.types.contains(QEvent::DragEnter));
+    QCOMPARE(DragCursor(), Qt::ArrowCursor);
+    QTest::mouseRelease(&sink, Qt::LeftButton, {}, on);
+    QVERIFY(!Dragging());
+    QVERIFY(!sink.types.contains(QEvent::Drop));
+    QCOMPARE(StoreNames(BookmarkStore::kBar), QStringList{QStringLiteral("A")});
+}
+
+void TestBookmarkBar::addDrag_overAWidgetRefusingItThere_forbidden()
+{
+    // M18.3-02: a widget taking such drops, but not where the mouse is: the
+    // forbidden cursor; let go there, nothing is dropped.
+    ShowBar(800);
+    FormatSink sink;
+    sink.takes_there = false;
+    sink.setGeometry(QRect(bar_->mapToGlobal(QPoint(0, bar_->height() + 80)), QSize(200, 120)));
+    sink.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&sink));
+    const auto source = MakeSource();
+    StartAddDrag(source.get(), {{QStringLiteral("X"), Book(QStringLiteral("X")), std::nullopt}});
+    const QPoint on = sink.rect().center();
+    QCursor::setPos(sink.mapToGlobal(on));  // offscreen: the window under the mouse
+    QTest::mouseMove(&sink, on);
+    QCOMPARE(DragCursor(), Qt::ForbiddenCursor);
+    QTest::mouseRelease(&sink, Qt::LeftButton, {}, on);
+    QVERIFY(!Dragging());
+    QVERIFY(!sink.types.contains(QEvent::Drop));
+    QVERIFY(sink.dropped.isEmpty());
+}
+
+void TestBookmarkBar::addDrag_overADropTargetWithNothingThere_theArrow()
+{
+    // M18.3-02: a place of AddDropTarget() with nothing there for the drag
+    // (the thumbnails' empty space, or an item dragged): the arrow; let go
+    // there, it is not given it, only told the drag left.
+    ShowBar(800);
+    FakeTarget target;
+    target.answer = DropAnswer::None;
+    target.setGeometry(QRect(bar_->mapToGlobal(QPoint(0, bar_->height() + 80)), QSize(200, 120)));
+    target.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&target));
+    bar_->AddDropTarget(&target);
+    const auto source = MakeSource();
+    StartAddDrag(source.get(), {{QStringLiteral("X"), Book(QStringLiteral("X")), std::nullopt}});
+    const QPoint on = target.rect().center();
+    QCursor::setPos(target.mapToGlobal(on));  // offscreen: the window under the mouse
+    QTest::mouseMove(&target, on);
+    QVERIFY(target.over > 0);
+    QCOMPARE(DragCursor(), Qt::ArrowCursor);
+    QTest::mouseRelease(&target, Qt::LeftButton, {}, on);
+    QVERIFY(!Dragging());
+    QVERIFY(target.dropped.isEmpty());
+    QCOMPARE(target.left, 1);
 }
 
 }  // namespace tsuzuku
