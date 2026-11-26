@@ -19,10 +19,12 @@ namespace tsuzuku {
 
 namespace {
 
-// A button doing what action does, enabled with it.
+// A button doing what action does, enabled with it. Clicked, it leaves the
+// focus with the item chosen (M18-06: Delete, F2, the arrows); Tab reaches it.
 QPushButton* ButtonOf(QAction* action, QWidget* parent)
 {
     auto* button = new QPushButton(action->text(), parent);
+    button->setFocusPolicy(Qt::TabFocus);
     button->setEnabled(action->isEnabled());
     QObject::connect(button, &QPushButton::clicked, action, &QAction::trigger);
     QObject::connect(action, &QAction::enabledChanged, button, &QPushButton::setEnabled);
@@ -155,6 +157,7 @@ bool BookmarkManagerDialog::eventFilter(QObject* watched, QEvent* event)
 void BookmarkManagerDialog::NewFolder()
 {
     const std::optional<QString> name = AskNewFolderName(prompts_, this);
+    tree_->setFocus();  // after the prompt, the keys on the item chosen
     if (!name) {
         return;
     }
@@ -197,6 +200,7 @@ void BookmarkManagerDialog::DeleteCurrent()
     if (!DeleteAsked(store_, prompts_, this, id)) {
         current_ = id;  // kept
     }
+    tree_->setFocus();  // after the prompt, the keys on the item chosen
 }
 
 void BookmarkManagerDialog::OpenCurrent()

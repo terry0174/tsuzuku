@@ -52,6 +52,7 @@ private slots:
     void delete_bookmark_removedAndTheNextChosen();
     void delete_folderWithItems_askedFirst();
     void delete_emptyFolder_notAsked();
+    void buttons_clickedAndCancelled_theFocusStaysInTheTree();
     void doubleClick_bookmark_asksToOpenIt();
     void enter_bookmarkOrFolder_opensItOrOpensTheFolder();
     void storeChanged_elsewhere_foldersStayOpenAndTheChoiceStays();
@@ -331,6 +332,22 @@ void TestBookmarkManagerDialog::delete_emptyFolder_notAsked()
     Button(QStringLiteral("&Delete"))->click();
     QVERIFY(prompts_->asked_to_delete.isEmpty());
     QVERIFY(store_->Find(empty) == nullptr);
+}
+
+void TestBookmarkManagerDialog::buttons_clickedAndCancelled_theFocusStaysInTheTree()
+{
+    // M18-06: the keys stay with the item chosen (Delete, F2, the arrows),
+    // not with the button clicked.
+    dialog_->SetCurrent(b_);
+    Tree()->setFocus();
+    QTRY_COMPARE(QApplication::focusWidget(), static_cast<QWidget*>(Tree()));
+    QTest::mouseClick(Button(QStringLiteral("&Delete")), Qt::LeftButton);
+    QCOMPARE(prompts_->asked_to_delete, QStringList{QStringLiteral("B")});  // cancelled
+    QCOMPARE(QApplication::focusWidget(), static_cast<QWidget*>(Tree()));
+    QCOMPARE(dialog_->GetCurrent(), b_);
+    QTest::mouseClick(Button(QStringLiteral("&New Folder…")), Qt::LeftButton);
+    QCOMPARE(prompts_->titles.size(), 1);  // cancelled
+    QCOMPARE(QApplication::focusWidget(), static_cast<QWidget*>(Tree()));
 }
 
 void TestBookmarkManagerDialog::doubleClick_bookmark_asksToOpenIt()
