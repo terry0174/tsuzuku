@@ -2,6 +2,8 @@
 
 #include <QElapsedTimer>
 #include <QList>
+#include <QPersistentModelIndex>
+#include <QPixmap>
 #include <QPointer>
 #include <QSet>
 #include <QSize>
@@ -16,12 +18,14 @@
 #include "core/NameFilter.h"
 #include "diagnostics/LoadError.h"
 #include "library/ReadingHistory.h"
+#include "ui/DropTarget.h"
 #include "vfs/ContentNavigator.h"
 
 class QAction;
 class QContextMenuEvent;
 class QLabel;
 class QLineEdit;
+class QMouseEvent;
 class QStackedLayout;
 
 namespace tsuzuku {
@@ -43,7 +47,7 @@ class ThumbnailService;
 // M5-thumbnails.md, 延遲載入與取消): those in view first, left to right and top
 // to bottom, then the next page and the previous one. Each new request drops
 // the jobs that have not started for what scrolled away.
-class ThumbnailPanel : public QWidget {
+class ThumbnailPanel : public QWidget, public IDropTarget {
     Q_OBJECT
 
 public:
@@ -169,6 +173,23 @@ public:
     // Its field, whose keys the window leaves to it (as the location's).
     QLineEdit* GetSearchField() const;
 
+    // Dragging items (docs/milestones/M18.3-thumbnail-drag.md): an item
+    // pressed and moved far enough starts a drag of the selected items
+    // (DragRequested()); a press on the empty space still selects with a
+    // rubber band. Whether those dragged can be let go on a folder here, to
+    // move them there: not while another file operation runs.
+    void SetMoveEnabled(bool enabled);
+
+    // A place of the program's drags (IDropTarget, M18.3): the items dragged
+    // (ThumbnailModel::kMimeType) go into a folder of the file system shown
+    // here (MoveRequested() when let go), framed while the drag is over it;
+    // not into one of them, an archive or a folder in one, and items in an
+    // archive go nowhere. Near the top and bottom edges the view scrolls.
+    QWidget* GetDropArea() const override;
+    bool DragOver(const QMimeData& payload, const QPoint& global) override;
+    void DragLeft() override;
+    void Drop(const QMimeData& payload, const QPoint& global) override;
+
 signals:
     // Double-click or Enter on an item.
     void ItemActivated(const tsuzuku::VfsNode& node);
@@ -194,6 +215,16 @@ signals:
     // The text of the search changed, or the search was dropped; the items
     // shown follow it already.
     void FilterChanged();
+    // An item was pressed and moved far enough (M18.3): a drag of nodes,
+    // the selected items in the order of the view (the one pressed, when it
+    // was not selected, is selected alone first), is to start, image beside
+    // the mouse at global. The program's drag goes on from there (the main
+    // window starts it); the moves and the release are its own.
+    void DragRequested(const QList<tsuzuku::VfsNode>& nodes, const QPixmap& image,
+                       const QPoint& global);
+    // Items dragged were let go on folder, a folder of the file system shown
+    // here: to move them there.
+    void MoveRequested(const QList<tsuzuku::VfsPath>& items, const tsuzuku::VfsPath& folder);
 
 protected:
     void changeEvent(QEvent* event) override;
@@ -245,6 +276,19 @@ private:
     // The keys to the items: the list, or the message in its place.
     void FocusItems();
 
+    // The left button on the viewport: pressed on an item and moved far
+    // enough, a drag (DragRequested()); its moves until then are taken, so
+    // that the selection stays. True when the event is taken.
+    bool OnViewportMouse(QMouseEvent* event);
+    // The image of a drag: first's cell, with how many when count > 1.
+    QPixmap DragImageOf(const QModelIndex& first, qsizetype count) const;
+    // The row of the folder at pos (in the viewport) that items would go
+    // into; -1 when none.
+    int DropRowAt(const QList<VfsPath>& items, const QPoint& pos) const;
+    // A drag near the top or bottom edge: a step scrolled, the folder under
+    // it again.
+    void ScrollForDrag();
+
     ContentNavigator& navigator_;
     int thumbnail_size_;
     bool show_filenames_ = true;
@@ -266,6 +310,14 @@ private:
     bool first_screen_known_ = false;  // the items in view have been taken
     QList<VfsNode> first_screen_;
     QElapsedTimer first_screen_timer_;
+
+    QPersistentModelIndex press_index_;  // the item pressed on, while the button is held
+    QPoint press_pos_;                   // where, in the viewport
+    bool drag_requested_ = false;        // DragRequested() until the button is let go
+    bool move_enabled_ = true;           // SetMoveEnabled()
+    QList<VfsPath> drag_items_;          // what the drag over it carries
+    QPoint drag_pos_;                    // where it is, in the viewport
+    QTimer drag_scroll_timer_;           // ScrollForDrag()
 
     SearchBar* search_bar_ = nullptr;
     QString filter_text_;  // as typed

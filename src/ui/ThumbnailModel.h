@@ -17,6 +17,8 @@
 #include "library/ReadingHistory.h"
 #include "vfs/VfsNode.h"
 
+class QMimeData;
+
 namespace tsuzuku {
 
 // The items of the current location for the thumbnail view: name, icon,
@@ -42,7 +44,17 @@ public:
         // supported (IsUnsupported()), drawn with its own icon, not the error
         // icon (docs/milestones/M17-rar-7z.md, M17-02).
         UnsupportedRole,
+        // bool: the folder where items dragged would go (SetDropTargetRow(),
+        // M18.3), drawn framed.
+        DropTargetRole,
     };
+
+    // The items dragged (M18.3): their paths, as this format, and back. With
+    // the process: another Tsuzuku running takes none of them (as the
+    // bookmarks' drags).
+    static constexpr char kMimeType[] = "application/x-tsuzuku-items";
+    static QMimeData* MimeOf(const QList<VfsPath>& paths);
+    static QList<VfsPath> PathsOf(const QMimeData* data);
 
     enum class ThumbnailState {
         None,        // no thumbnail: other files, or no service
@@ -87,6 +99,8 @@ public:
     // from the clipboard: their paths in the file system. They stay marked
     // while other folders are listed.
     void SetCutPaths(const QStringList& paths);
+    // The row of DropTargetRole; -1: none. Forgotten with the items.
+    void SetDropTargetRow(int row);
 
     int rowCount(const QModelIndex& parent = QModelIndex()) const override;
     QVariant data(const QModelIndex& index, int role = Qt::DisplayRole) const override;
@@ -124,6 +138,7 @@ private:
     QPointer<ThumbnailService> service_;
     QSize box_;
     QSet<QString> cut_;  // the cut items, by CutKey() of their paths
+    int drop_target_row_ = -1;
     std::optional<ReadingHistory::Entry> last_read_;
 };
 

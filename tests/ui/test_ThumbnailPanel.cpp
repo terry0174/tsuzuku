@@ -5,6 +5,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListView>
+#include <QMimeData>
 #include <QRegularExpression>
 #include <QScrollBar>
 #include <QSignalSpy>
@@ -136,7 +137,42 @@ private slots:
     void itemsReady_searchTypedWhileANewLocationIsListed_keepsTheSearch();
     void setFilterText_textLikeHtml_saidAsTyped();
 
+    void drag_onASelectedItem_asksToDragTheSelection();
+    void drag_onAnUnselectedItem_selectsItAloneAndAsksToDragIt();
+    void drag_onTheEmptySpace_selectsWithABandAsBefore();
+    void dragOver_aFolder_takesItAndShowsItAsTheTarget();
+    void dragOver_notAFolderOfTheFileSystem_takesNothing();
+    void dragOver_itemsInAnArchiveOrMovingOff_takesNothing();
+    void drop_onAFolder_asksToMoveTheItemsThere();
+    void dragOver_nearTheBottomEdge_scrollsDown();
+
 private:
+    // The row of the item called name; -1 when none.
+    int RowOf(const QString& name) const
+    {
+        for (int row = 0; row < Model()->rowCount(); ++row) {
+            if (Model()->index(row).data().toString() == name) {
+                return row;
+            }
+        }
+        return -1;
+    }
+    // The middle of row's cell, in the viewport and on the screen.
+    QPoint CenterOf(int row) const { return List()->visualRect(Model()->index(row)).center(); }
+    QPoint GlobalOf(int row) const { return List()->viewport()->mapToGlobal(CenterOf(row)); }
+    // The thumbnails' drag data of paths (M18.3).
+    static std::unique_ptr<QMimeData> ItemsData(const QList<VfsPath>& paths)
+    {
+        return std::unique_ptr<QMimeData>(ThumbnailModel::MimeOf(paths));
+    }
+    QStringList SelectedNames() const
+    {
+        QStringList names;
+        for (const VfsNode& node : panel_->GetSelectedNodes()) {
+            names << node.name;
+        }
+        return names;
+    }
     // Gives the panel thumbnails (the earlier tests show system icons only).
     void UseThumbnails();
     const ThumbnailModel* Model() const
@@ -1653,6 +1689,148 @@ void TestThumbnailPanel::setFilterText_textLikeHtml_saidAsTyped()
     QVERIFY(!IsShowingList());
     QCOMPARE(Message()->textFormat(), Qt::PlainText);
     QCOMPARE(Message()->text(), QStringLiteral("No names contain \"<b>x\""));
+}
+
+void TestThumbnailPanel::drag_onASelectedItem_asksToDragTheSelection()
+{
+    // M18.3: pressed on a selected item and moved, the selected items are
+    // dragged (the main window starts the program's drag), not a band.
+    NavigateAndWait(work_);
+    QSignalSpy drag(panel_.get(), &ThumbnailPanel::DragRequested);
+    QWidget* viewport = List()->viewport();
+    const int a = RowOf(QStringLiteral("001.jpg"));
+    const int b = RowOf(QStringLiteral("002.jpg"));
+    QTest::mouseClick(viewport, Qt::LeftButton, {}, CenterOf(a));
+    QTest::mouseClick(viewport, Qt::LeftButton, Qt::ControlModifier, CenterOf(b));
+    QTest::mousePress(viewport, Qt::LeftButton, {}, CenterOf(b));
+    const QPoint moved = CenterOf(b) + QPoint(QApplication::startDragDistance() + 2, 0);
+    QTest::mouseMove(viewport, moved);
+    QCOMPARE(drag.count(), 1);
+    QCOMPARE(Names(drag.at(0).at(0).value<QList<VfsNode>>()),
+             (QStringList{QStringLiteral("001.jpg"), QStringLiteral("002.jpg")}));
+    QVERIFY(!drag.at(0).at(1).value<QPixmap>().isNull());
+    QCOMPARE(drag.at(0).at(2).toPoint(), viewport->mapToGlobal(moved));
+    // On and let go: the drag's, the selection kept.
+    QTest::mouseMove(viewport, CenterOf(a));
+    QTest::mouseRelease(viewport, Qt::LeftButton, {}, CenterOf(a));
+    QCOMPARE(drag.count(), 1);
+    QCOMPARE(SelectedNames(), (QStringList{QStringLiteral("001.jpg"), QStringLiteral("002.jpg")}));
+}
+
+void TestThumbnailPanel::drag_onAnUnselectedItem_selectsItAloneAndAsksToDragIt()
+{
+    NavigateAndWait(work_);
+    QSignalSpy drag(panel_.get(), &ThumbnailPanel::DragRequested);
+    QWidget* viewport = List()->viewport();
+    const int a = RowOf(QStringLiteral("001.jpg"));
+    const int b = RowOf(QStringLiteral("002.jpg"));
+    QTest::mouseClick(viewport, Qt::LeftButton, {}, CenterOf(a));
+    QTest::mousePress(viewport, Qt::LeftButton, {}, CenterOf(b));
+    QTest::mouseMove(viewport, CenterOf(b) + QPoint(QApplication::startDragDistance() + 2, 0));
+    QCOMPARE(drag.count(), 1);
+    QCOMPARE(Names(drag.at(0).at(0).value<QList<VfsNode>>()),
+             QStringList{QStringLiteral("002.jpg")});
+    QCOMPARE(SelectedNames(), QStringList{QStringLiteral("002.jpg")});
+    QTest::mouseRelease(viewport, Qt::LeftButton, {}, CenterOf(b));
+}
+
+void TestThumbnailPanel::drag_onTheEmptySpace_selectsWithABandAsBefore()
+{
+    NavigateAndWait(work_);
+    QSignalSpy drag(panel_.get(), &ThumbnailPanel::DragRequested);
+    QWidget* viewport = List()->viewport();
+    const QPoint empty(viewport->width() - 5, viewport->height() - 5);
+    QVERIFY(!List()->indexAt(empty).isValid());
+    QTest::mousePress(viewport, Qt::LeftButton, {}, empty);
+    QTest::mouseMove(viewport, CenterOf(0));
+    QTest::mouseRelease(viewport, Qt::LeftButton, {}, CenterOf(0));
+    QCOMPARE(drag.count(), 0);
+    QVERIFY(panel_->HasSelection());
+}
+
+void TestThumbnailPanel::dragOver_aFolder_takesItAndShowsItAsTheTarget()
+{
+    // A folder of the file system: framed while the drag is over it.
+    NavigateAndWait(work_);
+    const int folder = RowOf(QStringLiteral("第1卷"));
+    const auto is_target = [this](int row) {
+        return Model()->index(row).data(ThumbnailModel::DropTargetRole).toBool();
+    };
+    const auto data = ItemsData({VfsPath{work_ + QStringLiteral("/001.jpg"), QString()}});
+    QVERIFY(panel_->DragOver(*data, GlobalOf(folder)));
+    QVERIFY(is_target(folder));
+    QVERIFY(!panel_->DragOver(*data, GlobalOf(RowOf(QStringLiteral("002.jpg")))));
+    QVERIFY(!is_target(folder));
+    QVERIFY(panel_->DragOver(*data, GlobalOf(folder)));
+    panel_->DragLeft();
+    QVERIFY(!is_target(folder));
+}
+
+void TestThumbnailPanel::dragOver_notAFolderOfTheFileSystem_takesNothing()
+{
+    // Not an image, an archive (it cannot be written to), the empty space,
+    // nor a folder dragged itself; other data neither.
+    NavigateAndWait(work_);
+    const auto data = ItemsData({VfsPath{work_ + QStringLiteral("/001.jpg"), QString()}});
+    QVERIFY(!panel_->DragOver(*data, GlobalOf(RowOf(QStringLiteral("002.jpg")))));
+    QVERIFY(!panel_->DragOver(*data, GlobalOf(RowOf(QStringLiteral("第2卷.zip")))));
+    QWidget* viewport = List()->viewport();
+    QVERIFY(!panel_->DragOver(
+        *data, viewport->mapToGlobal(QPoint(viewport->width() - 5, viewport->height() - 5))));
+    const auto itself = ItemsData({VfsPath{work_ + QStringLiteral("/第1卷"), QString()}});
+    QVERIFY(!panel_->DragOver(*itself, GlobalOf(RowOf(QStringLiteral("第1卷")))));
+    QMimeData other;
+    other.setData(QStringLiteral("application/x-tsuzuku-bookmark"), QByteArrayLiteral("1:2"));
+    QVERIFY(!panel_->DragOver(other, GlobalOf(RowOf(QStringLiteral("第1卷")))));
+    panel_->DragLeft();
+}
+
+void TestThumbnailPanel::dragOver_itemsInAnArchiveOrMovingOff_takesNothing()
+{
+    // Items in an archive cannot be moved; while another file operation
+    // runs, nothing is (SetMoveEnabled()).
+    NavigateAndWait(work_);
+    const QPoint on_folder = GlobalOf(RowOf(QStringLiteral("第1卷")));
+    const auto in_archive =
+        ItemsData({VfsPath{work_ + QStringLiteral("/第2卷.zip"), QStringLiteral("001.jpg")}});
+    QVERIFY(!panel_->DragOver(*in_archive, on_folder));
+    const auto data = ItemsData({VfsPath{work_ + QStringLiteral("/001.jpg"), QString()}});
+    panel_->SetMoveEnabled(false);
+    QVERIFY(!panel_->DragOver(*data, on_folder));
+    panel_->SetMoveEnabled(true);
+    QVERIFY(panel_->DragOver(*data, on_folder));
+    panel_->DragLeft();
+}
+
+void TestThumbnailPanel::drop_onAFolder_asksToMoveTheItemsThere()
+{
+    NavigateAndWait(work_);
+    QSignalSpy move(panel_.get(), &ThumbnailPanel::MoveRequested);
+    const QList<VfsPath> items{{work_ + QStringLiteral("/001.jpg"), QString()},
+                               {work_ + QStringLiteral("/002.jpg"), QString()}};
+    const auto data = ItemsData(items);
+    const int folder = RowOf(QStringLiteral("第1卷"));
+    QVERIFY(panel_->DragOver(*data, GlobalOf(folder)));
+    panel_->Drop(*data, GlobalOf(folder));
+    QCOMPARE(move.count(), 1);
+    QCOMPARE(move.at(0).at(0).value<QList<VfsPath>>(), items);
+    QCOMPARE(move.at(0).at(1).value<VfsPath>(),
+             (VfsPath{work_ + QStringLiteral("/第1卷"), QString()}));
+    QVERIFY(!Model()->index(folder).data(ThumbnailModel::DropTargetRole).toBool());
+}
+
+void TestThumbnailPanel::dragOver_nearTheBottomEdge_scrollsDown()
+{
+    // To reach the folders further down, as the file explorer.
+    NavigateAndWait(many_);
+    QScrollBar* bar = List()->verticalScrollBar();
+    QCOMPARE(bar->value(), 0);
+    const auto data = ItemsData({VfsPath{many_ + QStringLiteral("/001.jpg"), QString()}});
+    QWidget* viewport = List()->viewport();
+    panel_->DragOver(*data,
+                     viewport->mapToGlobal(QPoint(viewport->width() / 2, viewport->height() - 2)));
+    QTRY_VERIFY(bar->value() > 0);
+    panel_->DragLeft();
 }
 
 }  // namespace tsuzuku

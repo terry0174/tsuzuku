@@ -29,6 +29,7 @@
 #include "ui/BookmarkBubble.h"
 #include "ui/BookmarkPrompts.h"
 #include "ui/BookmarkTreeModel.h"
+#include "ui/DropTarget.h"
 #include "ui/Icons.h"
 #include "vfs/VfsNode.h"
 
@@ -926,6 +927,13 @@ void BookmarkBar::StartAddDrag(const QList<NewBookmark>& adds, std::unique_ptr<Q
     BeginDrag(std::move(drag), image, global);
 }
 
+void BookmarkBar::AddDropTarget(IDropTarget* target)
+{
+    if (target != nullptr && !targets_.contains(target)) {
+        targets_ << target;
+    }
+}
+
 bool BookmarkBar::DragGoesInto(BookmarkStore::Id folder) const
 {
     if (drag_ == nullptr) {
@@ -980,12 +988,21 @@ void BookmarkBar::MoveDrag(const QPoint& global)
     QMenu* menu = OpenMenuAt(global);
     const QPoint pos = mapFromGlobal(global);
     const bool on_bar = menu == nullptr && isVisible() && rect().contains(pos);
-    QWidget* other = menu == nullptr && !on_bar ? OtherAt(global) : nullptr;
+    IDropTarget* place = menu == nullptr && !on_bar ? TargetAt(global) : nullptr;
+    QWidget* other = menu == nullptr && !on_bar && place == nullptr ? OtherAt(global) : nullptr;
     // Left: what it showed there.
     if (drag_->menu != nullptr && drag_->menu != menu) {
         ShowMenuDropTarget(drag_->menu, std::nullopt);
     }
     drag_->menu = menu;
+    if (drag_->target != place) {
+        if (drag_->target != nullptr && drag_->target_area != nullptr) {
+            drag_->target->DragLeft();
+        }
+        drag_->target = place;
+        drag_->target_area = place != nullptr ? place->GetDropArea() : nullptr;
+        drag_->target_takes = false;
+    }
     if (drag_->other != other) {
         if (drag_->other != nullptr) {
             SendDragEvent(drag_->other, QEvent::DragLeave, global);
@@ -1033,6 +1050,10 @@ void BookmarkBar::MoveDrag(const QPoint& global)
     }
     ShowDropTarget(bar_target);
     can = can || bar_target.has_value();
+    if (place != nullptr) {
+        drag_->target_takes = place->DragOver(*drag_->data, global);
+        can = drag_->target_takes;
+    }
     if (other != nullptr) {
         drag_->other_takes = SendDragEvent(other, QEvent::DragMove, global);
         can = drag_->other_takes;
@@ -1049,6 +1070,9 @@ void BookmarkBar::DropDrag(const QPoint& global)
     // Where it goes, from what it is over now (as the drag ends, the items
     // of the menus and the buttons may change).
     std::optional<std::pair<BookmarkStore::Id, int>> into;  // the folder, the row
+    IDropTarget* given = nullptr;  // or the place of AddDropTarget() given it
+    QPointer<QWidget> given_area;
+    std::unique_ptr<QMimeData> given_data;
     const QPoint pos = mapFromGlobal(global);
     if (QMenu* menu = drag_->menu) {
         const std::optional<MenuDropTarget> target =
@@ -1061,9 +1085,15 @@ void BookmarkBar::DropDrag(const QPoint& global)
         if (DragGoesInto(target.folder)) {
             into.emplace(target.folder, target.row);
         }
+    } else if (drag_->target != nullptr && drag_->target_takes) {
+        // Given to the place once the drag is over (moving files, it may ask
+        // first, as the drag would take the mouse and the keys).
+        given = drag_->target;
+        given_area = drag_->target_area;
+        given_data = std::move(drag_->data);
+        drag_->target = nullptr;  // given it, not left
     } else if (drag_->other != nullptr && drag_->other_takes) {
-        // The other widget does it itself (the bookmark manager moves them;
-        // the thumbnails' folder takes the items).
+        // The other widget does it itself (the bookmark manager moves them).
         QWidget* other = drag_->other;
         drag_->other = nullptr;  // dropped, not left
         SendDragEvent(other, QEvent::Drop, global);
@@ -1071,6 +1101,9 @@ void BookmarkBar::DropDrag(const QPoint& global)
     const QList<BookmarkStore::Id> ids = drag_->ids;
     const QList<NewBookmark> adds = drag_->adds;
     EndDrag();
+    if (given != nullptr && given_area != nullptr) {
+        given->Drop(*given_data, global);
+    }
     if (into && !ids.isEmpty()) {
         store_.MoveBefore(ids, into->first, into->second);  // the buttons made again
     } else if (into) {
@@ -1099,6 +1132,9 @@ void BookmarkBar::EndDrag()
     ShowDropTarget(std::nullopt);
     if (drag_->other != nullptr) {
         SendDragEvent(drag_->other, QEvent::DragLeave, QPoint());
+    }
+    if (drag_->target != nullptr && drag_->target_area != nullptr) {
+        drag_->target->DragLeft();
     }
     if (drag_image_ != nullptr) {
         drag_image_->hide();
@@ -1193,6 +1229,21 @@ QWidget* BookmarkBar::OtherAt(const QPoint& global) const
         }
         if (at->isWindow()) {
             break;
+        }
+    }
+    return nullptr;
+}
+
+IDropTarget* BookmarkBar::TargetAt(const QPoint& global) const
+{
+    QWidget* at = QApplication::widgetAt(global);
+    if (at == nullptr) {
+        return nullptr;
+    }
+    for (IDropTarget* target : targets_) {
+        QWidget* area = target->GetDropArea();
+        if (area != nullptr && area->isVisible() && (at == area || area->isAncestorOf(at))) {
+            return target;
         }
     }
     return nullptr;

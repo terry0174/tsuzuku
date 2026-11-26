@@ -9,6 +9,9 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListView>
+#include <QMimeData>
+#include <QMouseEvent>
+#include <QPainter>
 #include <QResizeEvent>
 #include <QScrollBar>
 #include <QStackedLayout>
@@ -22,8 +25,10 @@
 #include "core/SettingSteps.h"
 #include "diagnostics/LogCategories.h"
 #include "image/ThumbnailService.h"
+#include "ui/Appearance.h"
 #include "ui/PageErrorView.h"
 #include "ui/SearchBar.h"
+#include "ui/Theme.h"
 #include "ui/ThumbnailDelegate.h"
 #include "ui/ThumbnailModel.h"
 
@@ -41,6 +46,12 @@ bool Holds(const QList<VfsNode>& nodes, const VfsPath& path)
 }
 
 }  // namespace
+
+// While a drag is near the top or bottom edge of the thumbnails, a step is
+// scrolled this often (M18.3).
+constexpr int kDragScrollInterval = 50;  // milliseconds
+// The drag's image is at most this large, the cell scaled down.
+constexpr int kLargestDragImage = 160;  // logical pixels
 
 // The grid of the thumbnail view: a QListView whose moves with the arrow keys
 // the panel's shortcuts can make, and which leaves Ctrl+A alone, so that
@@ -151,6 +162,8 @@ ThumbnailPanel::ThumbnailPanel(ContentNavigator& navigator, int thumbnail_size, 
             &ThumbnailPanel::SelectionChanged);
     connect(list_->verticalScrollBar(), &QScrollBar::valueChanged, this,
             &ThumbnailPanel::ScheduleRequests);
+    drag_scroll_timer_.setInterval(kDragScrollInterval);
+    connect(&drag_scroll_timer_, &QTimer::timeout, this, &ThumbnailPanel::ScrollForDrag);
 
     UpdateCellSize();
 }
@@ -571,8 +584,203 @@ bool ThumbnailPanel::event(QEvent* event)
     return QWidget::event(event);
 }
 
+void ThumbnailPanel::SetMoveEnabled(bool enabled)
+{
+    move_enabled_ = enabled;
+    if (!enabled) {
+        model_->SetDropTargetRow(-1);
+    }
+}
+
+QWidget* ThumbnailPanel::GetDropArea() const
+{
+    return list_->viewport();
+}
+
+bool ThumbnailPanel::DragOver(const QMimeData& payload, const QPoint& global)
+{
+    drag_items_ = ThumbnailModel::PathsOf(&payload);
+    if (drag_items_.isEmpty()) {
+        DragLeft();  // not items: the bookmarks' drags
+        return false;
+    }
+    drag_pos_ = list_->viewport()->mapFromGlobal(global);
+    const int margin = list_->autoScrollMargin();
+    if (drag_pos_.y() < margin || drag_pos_.y() >= list_->viewport()->height() - margin) {
+        if (!drag_scroll_timer_.isActive()) {
+            drag_scroll_timer_.start();
+        }
+    } else {
+        drag_scroll_timer_.stop();
+    }
+    const int row = DropRowAt(drag_items_, drag_pos_);
+    model_->SetDropTargetRow(row);
+    return row >= 0;
+}
+
+void ThumbnailPanel::DragLeft()
+{
+    drag_scroll_timer_.stop();
+    drag_items_.clear();
+    model_->SetDropTargetRow(-1);
+}
+
+void ThumbnailPanel::Drop(const QMimeData& payload, const QPoint& global)
+{
+    const QList<VfsPath> items = ThumbnailModel::PathsOf(&payload);
+    const int row = DropRowAt(items, list_->viewport()->mapFromGlobal(global));
+    const VfsNode* folder = model_->GetNode(row);
+    const std::optional<VfsPath> into =
+        folder != nullptr ? std::optional<VfsPath>(folder->path) : std::nullopt;
+    DragLeft();
+    if (into) {
+        emit MoveRequested(items, *into);
+    }
+}
+
+int ThumbnailPanel::DropRowAt(const QList<VfsPath>& items, const QPoint& pos) const
+{
+    if (!move_enabled_ || items.isEmpty() || pages_->currentWidget() != list_) {
+        return -1;
+    }
+    // Items in an archive cannot be moved.
+    if (std::any_of(items.cbegin(), items.cend(),
+                    [](const VfsPath& item) { return !item.inner.isEmpty(); })) {
+        return -1;
+    }
+    const QModelIndex index = list_->indexAt(pos);
+    const VfsNode* node = index.isValid() ? model_->GetNode(index.row()) : nullptr;
+    // A folder of the file system: an archive, or a folder in one, cannot be
+    // written to.
+    if (node == nullptr || node->kind != NodeKind::Folder || !node->path.inner.isEmpty()) {
+        return -1;
+    }
+    // Not into one of them.
+    if (std::any_of(items.cbegin(), items.cend(),
+                    [node](const VfsPath& item) { return IsSameLocation(item, node->path); })) {
+        return -1;
+    }
+    return index.row();
+}
+
+void ThumbnailPanel::ScrollForDrag()
+{
+    const int margin = list_->autoScrollMargin();
+    const int height = list_->viewport()->height();
+    int direction = 0;
+    if (drag_pos_.y() < margin) {
+        direction = -1;
+    } else if (drag_pos_.y() >= height - margin) {
+        direction = 1;
+    }
+    QScrollBar* bar = list_->verticalScrollBar();
+    const int before = bar->value();
+    // About a screen a second.
+    bar->setValue(before + direction * std::max(8, height / 20));
+    if (direction == 0 || bar->value() == before) {
+        drag_scroll_timer_.stop();  // away from the edges, or at the end
+        return;
+    }
+    // Another item under the mouse.
+    model_->SetDropTargetRow(DropRowAt(drag_items_, drag_pos_));
+}
+
+bool ThumbnailPanel::OnViewportMouse(QMouseEvent* event)
+{
+    switch (event->type()) {
+        case QEvent::MouseButtonPress:
+            drag_requested_ = false;
+            press_index_ = QPersistentModelIndex();
+            if (event->button() == Qt::LeftButton) {
+                const QModelIndex index = list_->indexAt(event->position().toPoint());
+                if (index.isValid()) {
+                    press_index_ = index;
+                    press_pos_ = event->position().toPoint();
+                }
+            }
+            return false;  // the list selects as it does
+        case QEvent::MouseMove: {
+            if (drag_requested_) {
+                return true;  // the drag's
+            }
+            if (!press_index_.isValid() || !event->buttons().testFlag(Qt::LeftButton)) {
+                return false;  // a rubber band from the empty space, or hovering
+            }
+            // Not a rubber band from an item, which would change the
+            // selection to drag; nothing until far enough.
+            if ((event->position().toPoint() - press_pos_).manhattanLength() <
+                QApplication::startDragDistance()) {
+                return true;
+            }
+            const QModelIndex pressed = press_index_;
+            press_index_ = QPersistentModelIndex();
+            if (!list_->selectionModel()->isSelected(pressed)) {
+                return true;  // taken out with Ctrl: nothing to drag
+            }
+            const QList<VfsNode> nodes = GetSelectedNodes();
+            QModelIndexList selected = list_->selectionModel()->selectedIndexes();
+            std::sort(selected.begin(), selected.end(),
+                      [](const QModelIndex& a, const QModelIndex& b) { return a.row() < b.row(); });
+            if (nodes.isEmpty() || selected.isEmpty()) {
+                return true;
+            }
+            drag_requested_ = true;
+            emit DragRequested(nodes, DragImageOf(selected.constFirst(), nodes.size()),
+                               event->globalPosition().toPoint());
+            return true;
+        }
+        case QEvent::MouseButtonRelease:
+            press_index_ = QPersistentModelIndex();
+            if (drag_requested_) {
+                drag_requested_ = false;
+                return true;  // the drag's
+            }
+            return false;
+        default:
+            return false;
+    }
+}
+
+QPixmap ThumbnailPanel::DragImageOf(const QModelIndex& first, qsizetype count) const
+{
+    QPixmap image = list_->viewport()->grab(list_->visualRect(first));
+    const qreal ratio = image.devicePixelRatio();
+    if (image.width() > kLargestDragImage * ratio || image.height() > kLargestDragImage * ratio) {
+        image = image.scaled(QSize(kLargestDragImage, kLargestDragImage) * ratio,
+                             Qt::KeepAspectRatio, Qt::SmoothTransformation);
+        image.setDevicePixelRatio(ratio);
+    }
+    if (count > 1 && !image.isNull()) {
+        // How many, at the bottom right (as the file explorer's).
+        QPainter painter(&image);
+        painter.setRenderHint(QPainter::Antialiasing);
+        QFont bold = font();
+        bold.setBold(true);
+        painter.setFont(bold);
+        const QFontMetrics metrics(bold);
+        const QString text = QString::number(count);
+        const int height = metrics.height();
+        const int width = std::max(height, metrics.horizontalAdvance(text) + height / 2);
+        const QSize size = image.deviceIndependentSize().toSize();
+        const QRect badge(size.width() - width - 2, size.height() - height - 2, width, height);
+        const ThemeColors& theme = CurrentTheme();
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(theme.accent);
+        painter.drawRoundedRect(badge, height / 2.0, height / 2.0);
+        painter.setPen(theme.list_selection_text);
+        painter.drawText(badge, Qt::AlignCenter, text);
+    }
+    return image;
+}
+
 bool ThumbnailPanel::eventFilter(QObject* watched, QEvent* event)
 {
+    if (watched == list_->viewport() &&
+        (event->type() == QEvent::MouseButtonPress || event->type() == QEvent::MouseMove ||
+         event->type() == QEvent::MouseButtonRelease) &&
+        OnViewportMouse(static_cast<QMouseEvent*>(event))) {
+        return true;
+    }
     if (watched == list_ && event->type() == QEvent::KeyPress) {
         // Enter on the keypad opens as Return does (the shortcut of opening,
         // which Qt keeps apart from it): a fixed second key.

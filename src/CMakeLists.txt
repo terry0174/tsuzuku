@@ -197,6 +197,7 @@ qt_add_library(tsuzuku_ui STATIC
     ui/BookmarkTreeModel.h
     ui/DebugOverlay.cpp
     ui/DebugOverlay.h
+    ui/DropTarget.h
     ui/ElidedLabel.cpp
     ui/ElidedLabel.h
     ui/ErrorListDialog.cpp

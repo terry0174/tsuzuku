@@ -1,8 +1,11 @@
 #include "ui/ThumbnailModel.h"
 
+#include <QCoreApplication>
+#include <QDataStream>
 #include <QDir>
 #include <QFileInfo>
 #include <QImage>
+#include <QMimeData>
 #include <QStringList>
 
 #include "ui/ErrorText.h"
@@ -74,10 +77,50 @@ void ThumbnailModel::SetThumbnailBox(QSize box)
     }
 }
 
+QMimeData* ThumbnailModel::MimeOf(const QList<VfsPath>& paths)
+{
+    QByteArray bytes;
+    QDataStream stream(&bytes, QIODevice::WriteOnly);
+    stream << qint64(QCoreApplication::applicationPid()) << qint32(paths.size());
+    for (const VfsPath& path : paths) {
+        stream << path.host << path.inner;
+    }
+    auto* data = new QMimeData;
+    data->setData(QString::fromLatin1(kMimeType), bytes);
+    return data;
+}
+
+QList<VfsPath> ThumbnailModel::PathsOf(const QMimeData* data)
+{
+    if (data == nullptr || !data->hasFormat(QString::fromLatin1(kMimeType))) {
+        return {};
+    }
+    const QByteArray bytes = data->data(QString::fromLatin1(kMimeType));
+    QDataStream stream(bytes);
+    qint64 process = 0;
+    qint32 count = 0;
+    stream >> process >> count;
+    if (stream.status() != QDataStream::Ok || process != QCoreApplication::applicationPid() ||
+        count < 0) {
+        return {};  // another program's
+    }
+    QList<VfsPath> paths;
+    for (qint32 i = 0; i < count; ++i) {
+        VfsPath path;
+        stream >> path.host >> path.inner;
+        if (stream.status() != QDataStream::Ok) {
+            return {};
+        }
+        paths << path;
+    }
+    return paths;
+}
+
 void ThumbnailModel::SetNodes(QList<VfsNode> nodes)
 {
     beginResetModel();
     nodes_ = std::move(nodes);
+    drop_target_row_ = -1;
     rows_.clear();
     rows_.reserve(nodes_.size());
     for (qsizetype row = 0; row < nodes_.size(); ++row) {
@@ -146,6 +189,23 @@ void ThumbnailModel::SetCutPaths(const QStringList& paths)
     }
 }
 
+void ThumbnailModel::SetDropTargetRow(int row)
+{
+    if (row < 0 || row >= nodes_.size()) {
+        row = -1;
+    }
+    if (row == drop_target_row_) {
+        return;
+    }
+    const int before = drop_target_row_;
+    drop_target_row_ = row;
+    for (const int changed : {before, row}) {
+        if (changed >= 0) {
+            emit dataChanged(index(changed), index(changed), {DropTargetRole});
+        }
+    }
+}
+
 QVariant ThumbnailModel::data(const QModelIndex& index, int role) const
 {
     const VfsNode* node = index.isValid() ? GetNode(index.row()) : nullptr;
@@ -161,6 +221,8 @@ QVariant ThumbnailModel::data(const QModelIndex& index, int role) const
                                            .arg(last_read_->page_index + 1)
                                            .arg(last_read_->page_count)
                                      : QString();
+        case DropTargetRole:
+            return index.row() == drop_target_row_;
         case CutRole:  // items in the file system only (not inside archives)
             return node->path.inner.isEmpty() && !cut_.isEmpty() &&
                    cut_.contains(CutKey(node->path.host));

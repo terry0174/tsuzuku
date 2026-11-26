@@ -26,6 +26,7 @@
 #include "ui/BookmarkBar.h"
 #include "ui/BookmarkBubble.h"
 #include "ui/BookmarkTreeModel.h"
+#include "ui/DropTarget.h"
 
 namespace tsuzuku {
 
@@ -113,6 +114,29 @@ protected:
         dropped = event->mimeData()->data(QString::fromLatin1(kSinkFormat));
         event->acceptProposedAction();
     }
+};
+
+// A place registered for the program's drags (IDropTarget, M18.3), as the
+// thumbnails' folders: data in kSinkFormat taken anywhere on it, unless
+// takes is false; what it was asked and given.
+class FakeTarget : public QWidget, public IDropTarget {
+public:
+    QWidget* GetDropArea() const override { return const_cast<FakeTarget*>(this); }
+    bool DragOver(const QMimeData& payload, const QPoint& /*global*/) override
+    {
+        ++over;
+        return takes && payload.hasFormat(QString::fromLatin1(kSinkFormat));
+    }
+    void DragLeft() override { ++left; }
+    void Drop(const QMimeData& payload, const QPoint& /*global*/) override
+    {
+        dropped = payload.data(QString::fromLatin1(kSinkFormat));
+    }
+
+    bool takes = true;
+    int over = 0;
+    int left = 0;
+    QByteArray dropped;
 };
 
 class MouseMoves : public QObject {
@@ -208,6 +232,8 @@ private slots:
     void addDrag_noneToAdd_theBarTakesNothing();
     void addDrag_overAnotherWidget_itsDataIsSentThere();
     void addDrag_escape_addsNothing();
+    void addDrag_overADropTarget_itTakesItThere();
+    void addDrag_leavingADropTarget_itIsTold();
 
 private:
     // The visible buttons' texts, left to right.
@@ -2137,6 +2163,60 @@ void TestBookmarkBar::addDrag_escape_addsNothing()
     QVERIFY(!Dragging());
     QTest::mouseRelease(bar_.get(), Qt::LeftButton, {}, after_a);
     QCOMPARE(StoreNames(BookmarkStore::kBar), QStringList{QStringLiteral("A")});
+}
+
+void TestBookmarkBar::addDrag_overADropTarget_itTakesItThere()
+{
+    // M18.3: a place registered for the program's drags (the thumbnails'
+    // folders): asked as the drag goes over it, and given it there.
+    ShowBar(800);
+    FakeTarget target;
+    target.setGeometry(QRect(bar_->mapToGlobal(QPoint(0, bar_->height() + 80)), QSize(200, 120)));
+    target.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&target));
+    bar_->AddDropTarget(&target);
+    const auto source = MakeSource();
+    StartAddDrag(source.get(), {{QStringLiteral("X"), Book(QStringLiteral("X")), std::nullopt}});
+    const QPoint on = target.rect().center();
+    QCursor::setPos(target.mapToGlobal(on));  // offscreen: the window under the mouse
+    QTest::mouseMove(&target, on);
+    QVERIFY(target.over > 0);
+    QCOMPARE(QGuiApplication::overrideCursor()->shape(), Qt::DragMoveCursor);
+    QTest::mouseRelease(&target, Qt::LeftButton, {}, on);
+    QVERIFY(!Dragging());
+    QCOMPARE(target.dropped, QByteArrayLiteral("items"));
+    QCOMPARE(target.left, 0);  // given it, not left
+    QVERIFY(store_->GetBar().children.isEmpty());
+}
+
+void TestBookmarkBar::addDrag_leavingADropTarget_itIsTold()
+{
+    // Not taken there: the forbidden cursor; gone on to the bar, it is told
+    // (what it showed is hidden), and the bar takes it.
+    store_->AddBookmark(QStringLiteral("A"), Book(QStringLiteral("A")), std::nullopt,
+                        BookmarkStore::kBar);
+    ShowBar(800);
+    FakeTarget target;
+    target.takes = false;
+    target.setGeometry(QRect(bar_->mapToGlobal(QPoint(0, bar_->height() + 80)), QSize(200, 120)));
+    target.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&target));
+    bar_->AddDropTarget(&target);
+    const auto source = MakeSource();
+    StartAddDrag(source.get(), {{QStringLiteral("X"), Book(QStringLiteral("X")), std::nullopt}});
+    const QPoint on = target.rect().center();
+    QCursor::setPos(target.mapToGlobal(on));
+    QTest::mouseMove(&target, on);
+    QCOMPARE(QGuiApplication::overrideCursor()->shape(), Qt::ForbiddenCursor);
+    QCOMPARE(target.left, 0);
+    const QPoint after_a(bar_->width() - 10, bar_->height() / 2);
+    QTest::mouseMove(bar_.get(), after_a);
+    QCOMPARE(target.left, 1);
+    QTest::mouseRelease(bar_.get(), Qt::LeftButton, {}, after_a);
+    QVERIFY(target.dropped.isEmpty());
+    QCOMPARE(target.left, 1);
+    QCOMPARE(StoreNames(BookmarkStore::kBar),
+             (QStringList{QStringLiteral("A"), QStringLiteral("X")}));
 }
 
 }  // namespace tsuzuku

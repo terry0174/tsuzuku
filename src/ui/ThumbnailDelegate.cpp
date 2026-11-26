@@ -299,7 +299,17 @@ void ThumbnailDelegate::paint(QPainter* painter, const QStyleOptionViewItem& opt
 {
     QStyleOptionViewItem item = option;
     initStyleOption(&item, index);
-    const CellColors colors = ColorsFor(item.state, CurrentTheme());
+    const ThemeColors& theme = CurrentTheme();
+    CellColors colors = ColorsFor(item.state, theme);
+    // Where a drag of items goes (M18.3): the hover's background, framed in
+    // the accent, thicker than the focus's line.
+    const bool drop_target = index.data(ThumbnailModel::DropTargetRole).toBool();
+    if (drop_target) {
+        if (!colors.background.isValid()) {
+            colors.background = theme.list_hover;
+        }
+        colors.outline = theme.accent;
+    }
     const QRect& cell = item.rect;
 
     // Hover, selection and focus: a rounded box a little inside the cell.
@@ -312,11 +322,13 @@ void ThumbnailDelegate::paint(QPainter* painter, const QStyleOptionViewItem& opt
         painter->drawRoundedRect(box, kBoxRadius, kBoxRadius);
     }
     if (colors.outline.isValid()) {
-        // A 1-pixel line just inside the box.
-        painter->setPen(QPen(colors.outline, 1.0));
+        // A line just inside the box: 1 pixel; 2 for where a drag goes.
+        const qreal width = drop_target ? 2.0 : 1.0;
+        const qreal inset = width / 2;
+        painter->setPen(QPen(colors.outline, width));
         painter->setBrush(Qt::NoBrush);
-        painter->drawRoundedRect(box.adjusted(0.5, 0.5, -0.5, -0.5), kBoxRadius - 0.5,
-                                 kBoxRadius - 0.5);
+        painter->drawRoundedRect(box.adjusted(inset, inset, -inset, -inset), kBoxRadius - inset,
+                                 kBoxRadius - inset);
     }
     painter->restore();
 

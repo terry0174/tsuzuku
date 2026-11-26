@@ -27,6 +27,7 @@ class QToolButton;
 namespace tsuzuku {
 
 class IBookmarkPrompts;
+class IDropTarget;
 
 // The bookmarks bar (docs/milestones/M18-bookmarks.md, 圖 2): below the
 // toolbar, the items at the top of the bookmarks left to right, each a flat
@@ -100,6 +101,9 @@ public:
     // to it (the thumbnails' folders, which move the items there).
     void StartAddDrag(const QList<NewBookmark>& adds, std::unique_ptr<QMimeData> payload,
                       const QPixmap& image, const QPoint& global);
+    // A place where its drags are let go too, asked while one is over it
+    // (M18.3: the thumbnails' folders); ahead of the widgets taking drops.
+    void AddDropTarget(IDropTarget* target);
 
 signals:
     // Bookmark id was chosen: on the bar, in a folder's menu or in ».
@@ -171,6 +175,9 @@ private:
         QPointer<QMenu> menu;             // the menu it is over
         QPointer<QWidget> other;          // another widget taking drops it is over
         bool other_takes = false;         // and would take it there
+        IDropTarget* target = nullptr;    // a place of AddDropTarget() it is over
+        QPointer<QWidget> target_area;    // its area, while there
+        bool target_takes = false;        // and would take it there
         QPointer<QToolButton> opening;    // a button whose menu opens in a moment
         QPointer<QToolButton> opened;     // the button whose menu it opened
         bool grabbed = false;             // the mouse grabbed by the bar
@@ -198,6 +205,9 @@ private:
     // Another widget at global that takes drops, as the bookmark manager's
     // list; not the bar or a menu.
     QWidget* OtherAt(const QPoint& global) const;
+    // The place of AddDropTarget() under global; none when another widget
+    // (a window over it) is.
+    IDropTarget* TargetAt(const QPoint& global) const;
     // A drag event of the drag's data sent to the other widget at global;
     // whether it takes it.
     bool SendDragEvent(QWidget* other, QEvent::Type type, const QPoint& global);
@@ -239,6 +249,7 @@ private:
     QPointer<QAction> menu_press_item_;
     QPointF menu_press_pos_;           // where, in the menu
     std::unique_ptr<Drag> drag_;       // the drag going on, if any
+    QList<IDropTarget*> targets_;      // AddDropTarget()'s
     QTimer* open_timer_ = nullptr;     // a folder's menu opening (Drag::opening)
     QLabel* drag_image_ = nullptr;     // the item dragged, beside the mouse
     int drop_line_x_ = -1;             // the line of a drop between buttons; -1: none
