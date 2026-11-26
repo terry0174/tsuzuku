@@ -109,6 +109,7 @@ private slots:
     void recentFolders_save_writtenAndReadBack();
     void recentFolders_goneOrNotAFolder_leftOut();
     void recentFolders_lastFolderOfTheFirstDelivery_isRead();
+    void recentFolders_largestPosition_leftOut();
     void changed_eachChange_isSignalled();
     void load_notJson_isRenamedAndStartsEmpty();
     void load_invalidItems_areSkippedWithWarnings();
@@ -620,6 +621,18 @@ void TestBookmarkStore::recentFolders_lastFolderOfTheFirstDelivery_isRead()
     const auto store = MakeStore();
     store->Load();
     QCOMPARE(store->GetRecentFolders(), QList<Id>{store->GetBar().children.at(1).id});
+}
+
+void TestBookmarkStore::recentFolders_largestPosition_leftOut()
+{
+    // Counted from 1 as the items are: the largest int is no overflow
+    // (review; MSVC wrapped it around, so nothing showed).
+    WriteFile(FilePath(), R"({"version": "1.0",
+        "bar": [{"type": "folder", "name": "F", "children": []}],
+        "recent_folders": [[2147483647], [0]]})");
+    const auto store = MakeStore();
+    store->Load();
+    QCOMPARE(store->GetRecentFolders(), QList<Id>{store->GetBar().children.at(0).id});
 }
 
 void TestBookmarkStore::changed_eachChange_isSignalled()

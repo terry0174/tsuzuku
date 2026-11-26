@@ -272,7 +272,7 @@ BookmarkStore::LoadResult BookmarkStore::Load()
         for (const QJsonValue position : value.toArray()) {
             const int index = position.toInt(-1);
             valid = valid && index >= 0;
-            where << QString::number(index + 1);
+            where << QString::number(qint64(index) + 1);  // the largest int too
         }
         if (!valid) {
             continue;
