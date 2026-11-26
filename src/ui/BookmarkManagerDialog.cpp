@@ -239,13 +239,14 @@ void BookmarkManagerDialog::Import()
     QString reason;
     const std::optional<QJsonArray> bar = BookmarkStore::ReadBookmarksFile(*path, &error, &reason);
     if (!bar) {
-        qCWarning(lcUi).noquote() << "Cannot import the bookmarks of" << native << ":"
-                                  << (reason.isEmpty() ? QStringLiteral("no bookmarks bar")
-                                                       : reason);
+        qCWarning(lcUi).noquote() << "Cannot import the bookmarks of" << native << ":" << reason;
         QString text;
         switch (error) {
             case BookmarkStore::FileError::CannotRead:
                 text = tr("Cannot read %1: %2").arg(native, reason);
+                break;
+            case BookmarkStore::FileError::TooLarge:
+                text = tr("%1 is too large to be a file of bookmarks.").arg(name);
                 break;
             case BookmarkStore::FileError::NotJson:
                 text = tr("%1 is not a JSON file.").arg(name);

@@ -515,8 +515,13 @@ std::optional<QJsonArray> BookmarkStore::ReadBookmarksFile(const QString& path, 
         return std::nullopt;
     };
     QFile file(path);
-    if (QFileInfo(path).isDir()) {
+    const QFileInfo info(path);
+    if (info.isDir()) {
         return refuse(FileError::CannotRead, QStringLiteral("it is a folder"));
+    }
+    if (info.size() > kMaxFileSize) {
+        return refuse(FileError::TooLarge,
+                      QStringLiteral("%1 bytes, more than %2").arg(info.size()).arg(kMaxFileSize));
     }
     if (!file.open(QIODevice::ReadOnly)) {
         return refuse(FileError::CannotRead, file.errorString());
@@ -534,7 +539,7 @@ std::optional<QJsonArray> BookmarkStore::ReadBookmarksFile(const QString& path, 
     }
     const QJsonValue bar = document.object().value(kBarKey);
     if (!bar.isArray()) {
-        return refuse(FileError::NoBookmarks, QString());
+        return refuse(FileError::NoBookmarks, QStringLiteral("no bookmarks bar"));
     }
     return bar.toArray();
 }

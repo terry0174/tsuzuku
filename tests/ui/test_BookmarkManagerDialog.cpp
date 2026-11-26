@@ -632,7 +632,14 @@ void TestBookmarkManagerDialog::import_notBookmarks_warnsWithoutAskingTheFolder(
     const QString missing = dir_->filePath(QStringLiteral("沒有.json"));
     QVERIFY(import(missing).startsWith(QStringLiteral("Import Bookmarks: Cannot read %1: ")
                                            .arg(QDir::toNativeSeparators(missing))));
-    QCOMPARE(prompts_->warned.size(), 4);
+    const QString big = dir_->filePath(QStringLiteral("big.json"));
+    QFile file(big);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    QVERIFY(file.resize(BookmarkStore::kMaxFileSize + 1));
+    file.close();
+    QCOMPARE(import(big),
+             QStringLiteral("Import Bookmarks: big.json is too large to be a file of bookmarks."));
+    QCOMPARE(prompts_->warned.size(), 5);
     QVERIFY(prompts_->folder_titles.isEmpty());
     QCOMPARE(StoreNames(kBar),
              (QStringList{QStringLiteral("A"), QStringLiteral("B"), QStringLiteral("F")}));

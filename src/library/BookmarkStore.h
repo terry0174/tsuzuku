@@ -68,7 +68,11 @@ public:
     };
 
     // Why ReadBookmarksFile() refused a file.
-    enum class FileError { CannotRead, NotJson, NoBookmarks };
+    enum class FileError { CannotRead, TooLarge, NotJson, NoBookmarks };
+    // A file of bookmarks to import is at most this large (some tens of
+    // thousands of bookmarks): a larger one, chosen by mistake (a video),
+    // is not read into memory.
+    static constexpr qint64 kMaxFileSize = 16 * 1024 * 1024;
 
     // What Import() added; the caller tells the user and logs the warnings.
     struct ImportResult {
@@ -140,9 +144,9 @@ public:
     bool Export(const QString& path, QString* error = nullptr) const;
     // The bookmarks bar of the file path, to import: as Export() writes it,
     // or a bookmarks.json (a byte order mark at the start is skipped, as an
-    // editor may write it). None when it cannot be read, is not JSON, or has
-    // no bookmarks bar; then error is set, and reason to the system's or the
-    // parser's message (in English) for the first two.
+    // editor may write it). None when it cannot be read, is larger than
+    // kMaxFileSize, is not JSON, or has no bookmarks bar; then error is set,
+    // and reason to why in English (for the log).
     static std::optional<QJsonArray> ReadBookmarksFile(const QString& path,
                                                        FileError* error = nullptr,
                                                        QString* reason = nullptr);

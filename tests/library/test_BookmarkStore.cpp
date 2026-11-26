@@ -119,6 +119,7 @@ private slots:
     void readBookmarksFile_exported_givesItsBar();
     void readBookmarksFile_byteOrderMark_isSkipped();
     void readBookmarksFile_notBookmarks_isRefusedWithTheReason();
+    void readBookmarksFile_tooLarge_isRefusedUnread();
     void import_items_addedAtTheEndOfTheFolderWithNewIds();
     void import_invalidItems_areSkippedWithWarnings();
     void import_notAFolder_addedOnTheBar();
@@ -811,6 +812,21 @@ void TestBookmarkStore::readBookmarksFile_notBookmarks_isRefusedWithTheReason()
     const QString array = dir_->filePath(QStringLiteral("array.json"));
     WriteFile(array, "[]");
     QVERIFY(refused(array, FileError::NoBookmarks));
+}
+
+void TestBookmarkStore::readBookmarksFile_tooLarge_isRefusedUnread()
+{
+    // A video chosen by mistake is not read into memory (review of M18-07).
+    const QString path = dir_->filePath(QStringLiteral("big.json"));
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    QVERIFY(file.resize(BookmarkStore::kMaxFileSize + 1));
+    file.close();
+    BookmarkStore::FileError error = BookmarkStore::FileError::NotJson;
+    QString reason;
+    QVERIFY(!BookmarkStore::ReadBookmarksFile(path, &error, &reason).has_value());
+    QCOMPARE(error, BookmarkStore::FileError::TooLarge);
+    QVERIFY(!reason.isEmpty());
 }
 
 void TestBookmarkStore::import_items_addedAtTheEndOfTheFolderWithNewIds()
