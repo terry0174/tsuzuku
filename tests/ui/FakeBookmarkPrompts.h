@@ -25,12 +25,23 @@ public:
         asked_to_delete << folder;
         return confirm;
     }
+    std::optional<BookmarkStore::Id> AskFolder(QWidget* /*parent*/, BookmarkStore& /*store*/,
+                                               const QString& title,
+                                               BookmarkStore::Id initial) override
+    {
+        folder_titles << title;
+        folder_initials << initial;
+        return chosen_folder;
+    }
 
-    std::optional<QString> name;  // AskFolderName()'s answer; none: cancelled
-    bool confirm = false;         // ConfirmDeleteFolder()'s
+    std::optional<QString> name;                     // AskFolderName()'s answer; none: cancelled
+    bool confirm = false;                            // ConfirmDeleteFolder()'s
+    std::optional<BookmarkStore::Id> chosen_folder;  // AskFolder()'s; none: cancelled
     QStringList titles;
     QStringList initials;
     QStringList asked_to_delete;
+    QStringList folder_titles;
+    QList<BookmarkStore::Id> folder_initials;
 };
 
 }  // namespace tsuzuku

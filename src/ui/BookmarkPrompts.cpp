@@ -5,6 +5,8 @@
 #include <QMessageBox>
 #include <QPushButton>
 
+#include "ui/BookmarkFolderDialog.h"
+
 namespace tsuzuku {
 
 std::optional<QString> BookmarkPrompts::AskFolderName(QWidget* parent, const QString& title,
@@ -33,6 +35,17 @@ bool BookmarkPrompts::ConfirmDeleteFolder(QWidget* parent, const QString& name)
     box.setDefaultButton(no);
     box.exec();
     return box.clickedButton() == yes;
+}
+
+std::optional<BookmarkStore::Id> BookmarkPrompts::AskFolder(QWidget* parent, BookmarkStore& store,
+                                                            const QString& title,
+                                                            BookmarkStore::Id initial)
+{
+    BookmarkFolderDialog dialog(store, *this, title, initial, parent);
+    if (dialog.exec() != QDialog::Accepted) {
+        return std::nullopt;
+    }
+    return dialog.GetFolder();
 }
 
 std::optional<QString> AskNewFolderName(IBookmarkPrompts& prompts, QWidget* parent)

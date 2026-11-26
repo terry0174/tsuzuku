@@ -25,9 +25,15 @@ public:
     // Before deleting the folder called name and what is in it (not asked
     // for an empty one): true to delete.
     virtual bool ConfirmDeleteFolder(QWidget* parent, const QString& name) = 0;
+    // A folder of store chosen in a dialog called title, from initial (M18-04,
+    // M18-07; BookmarkFolderDialog, which can make new folders); none when
+    // cancelled.
+    virtual std::optional<BookmarkStore::Id> AskFolder(QWidget* parent, BookmarkStore& store,
+                                                       const QString& title,
+                                                       BookmarkStore::Id initial) = 0;
 };
 
-// The dialogs of the program: an input dialog, and a question.
+// The dialogs of the program: an input dialog, a question, the folders.
 class BookmarkPrompts : public IBookmarkPrompts {
     Q_DECLARE_TR_FUNCTIONS(BookmarkPrompts)
 
@@ -35,6 +41,9 @@ public:
     std::optional<QString> AskFolderName(QWidget* parent, const QString& title,
                                          const QString& initial) override;
     bool ConfirmDeleteFolder(QWidget* parent, const QString& name) override;
+    std::optional<BookmarkStore::Id> AskFolder(QWidget* parent, BookmarkStore& store,
+                                               const QString& title,
+                                               BookmarkStore::Id initial) override;
 };
 
 // What the bookmark manager and the bookmarks bar do alike:

@@ -280,6 +280,10 @@ tsuzuku_add_test(test_BookmarkBubble
     SOURCES ui/test_BookmarkBubble.cpp
     LIBRARIES tsuzuku_ui
 )
+tsuzuku_add_test(test_BookmarkFolderDialog
+    SOURCES ui/test_BookmarkFolderDialog.cpp ui/FakeBookmarkPrompts.h
+    LIBRARIES tsuzuku_ui
+)
 tsuzuku_add_test(test_BookmarkManagerDialog
     SOURCES ui/test_BookmarkManagerDialog.cpp ui/FakeBookmarkPrompts.h
     LIBRARIES tsuzuku_ui
