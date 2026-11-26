@@ -29,6 +29,11 @@ public:
     using Id = quint64;
     // The bookmarks bar, the folder at the top of the tree.
     static constexpr Id kBar = 0;
+    // How deep folders go, those on the bar 1: deeper ones read or
+    // imported are skipped. Far more than anyone makes, and far below
+    // what the JSON parser reads (1024 levels, two a folder): the file is
+    // always read again.
+    static constexpr int kMaxDepth = 100;
 
     // The mode a page was seen in, to open it in again; as the reading
     // history's.
@@ -143,7 +148,8 @@ public:
                                                        QString* reason = nullptr);
     // Adds the items of bar (ReadBookmarksFile()'s) at the end of folder,
     // the bar when it is not a folder (M18-07): read as Load() reads them,
-    // those not valid skipped, with new ids.
+    // those not valid skipped (folders deeper than kMaxDepth there too),
+    // with new ids.
     ImportResult Import(const QJsonArray& bar, Id folder);
 
     // Whether changes are written (on unless set): off, the bookmarks are

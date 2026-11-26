@@ -38,9 +38,10 @@ const QString kVersion = QStringLiteral("version");
 constexpr char kByteOrderMark[] = "\xEF\xBB\xBF";
 
 // The items of array (where: "2.1" for the first item in the second, for
-// the warnings), those that are valid; ids from next_id. folders: the ids of
-// the folders kept, by where they are written (recent_folders count so).
-QList<BookmarkStore::Item> ParseItems(const QJsonArray& array, const QString& where,
+// the warnings), those that are valid, in a folder depth deep (the bar 0);
+// ids from next_id. folders: the ids of the folders kept, by where they are
+// written (recent_folders count so).
+QList<BookmarkStore::Item> ParseItems(const QJsonArray& array, const QString& where, int depth,
                                       BookmarkStore::Id& next_id, QStringList& warnings,
                                       QHash<QString, BookmarkStore::Id>& folders)
 {
@@ -66,10 +67,15 @@ QList<BookmarkStore::Item> ParseItems(const QJsonArray& array, const QString& wh
                 skip(QStringLiteral("its items are not a list"));
                 continue;
             }
+            if (depth >= BookmarkStore::kMaxDepth) {
+                skip(QStringLiteral("folders go %1 deep at most").arg(BookmarkStore::kMaxDepth));
+                continue;
+            }
             item.folder = true;
             item.id = next_id++;
             folders.insert(path, item.id);
-            item.children = ParseItems(children.toArray(), path, next_id, warnings, folders);
+            item.children =
+                ParseItems(children.toArray(), path, depth + 1, next_id, warnings, folders);
             items.append(item);
             continue;
         }
@@ -249,7 +255,7 @@ BookmarkStore::LoadResult BookmarkStore::Load()
     }
 
     QHash<QString, Id> folders;
-    bar_.children = ParseItems(bar.toArray(), QString(), next_id_, result.warnings, folders);
+    bar_.children = ParseItems(bar.toArray(), QString(), 0, next_id_, result.warnings, folders);
     // The folders chosen last, by their positions from the bar as written:
     // those skipped before them move them not. Not folders kept: left out
     // (GetRecentFolders()). The first delivery's files have one, last_folder.
@@ -536,12 +542,17 @@ std::optional<QJsonArray> BookmarkStore::ReadBookmarksFile(const QString& path, 
 BookmarkStore::ImportResult BookmarkStore::Import(const QJsonArray& bar, Id folder)
 {
     ImportResult result;
-    QHash<QString, Id> folders;  // for recent_folders, which are not taken
-    const QList<Item> items = ParseItems(bar, QString(), next_id_, result.warnings, folders);
     Item* into = FindItem(folder);
     if (into == nullptr || !into->folder) {
         into = &bar_;
     }
+    // As deep as the folder they go into.
+    int depth = 0;
+    for (std::optional<Id> at = into->id; at && *at != kBar; at = GetParent(*at)) {
+        ++depth;
+    }
+    QHash<QString, Id> folders;  // for recent_folders, which are not taken
+    const QList<Item> items = ParseItems(bar, QString(), depth, next_id_, result.warnings, folders);
     result.folder = into->id;
     if (items.isEmpty()) {
         return result;

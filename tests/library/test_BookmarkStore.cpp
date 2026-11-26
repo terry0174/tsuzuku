@@ -8,6 +8,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 
+#include <algorithm>
 #include <memory>
 
 #include "library/BookmarkStore.h"
@@ -38,6 +39,32 @@ void WriteFile(const QString& path, const QByteArray& data)
     QFile file(path);
     QVERIFY2(file.open(QIODevice::WriteOnly), qPrintable(path));
     file.write(data);
+}
+
+// levels folders, each in the one before, as a file has them.
+QJsonObject Nested(int levels)
+{
+    QJsonObject folder{{QStringLiteral("type"), QStringLiteral("folder")},
+                       {QStringLiteral("name"), QStringLiteral("L%1").arg(levels)},
+                       {QStringLiteral("children"), QJsonArray()}};
+    for (int level = levels - 1; level >= 1; --level) {
+        folder = QJsonObject{{QStringLiteral("type"), QStringLiteral("folder")},
+                             {QStringLiteral("name"), QStringLiteral("L%1").arg(level)},
+                             {QStringLiteral("children"), QJsonArray{folder}}};
+    }
+    return folder;
+}
+
+// How many folders deep the items of folder go.
+int DepthOf(const BookmarkStore::Item& folder)
+{
+    int depth = 0;
+    for (const BookmarkStore::Item& item : folder.children) {
+        if (item.folder) {
+            depth = std::max(depth, 1 + DepthOf(item));
+        }
+    }
+    return depth;
 }
 
 // The names of a folder's items, in order.
@@ -96,6 +123,8 @@ private slots:
     void import_invalidItems_areSkippedWithWarnings();
     void import_notAFolder_addedOnTheBar();
     void import_nothing_changesNothing();
+    void load_deeperThanTheLimit_theDeepFoldersSkipped();
+    void import_deeperThanTheLimit_theDeepFoldersSkipped();
 
 private:
     QString FilePath() const { return dir_->filePath(QStringLiteral("bookmarks.json")); }
@@ -888,6 +917,41 @@ void TestBookmarkStore::import_nothing_changesNothing()
     QVERIFY(result.items.isEmpty());
     QCOMPARE(changed.count(), 0);
     QVERIFY(!QFileInfo::exists(FilePath()));
+}
+
+void TestBookmarkStore::load_deeperThanTheLimit_theDeepFoldersSkipped()
+{
+    // The JSON parser reads files at most 1024 levels deep, each folder
+    // takes two: deeper folders are skipped (review of M18-07), so that
+    // bookmarks.json can always be read again.
+    WriteFile(FilePath(),
+              QJsonDocument(QJsonObject{{QStringLiteral("version"), QStringLiteral("1.0")},
+                                        {QStringLiteral("bar"),
+                                         QJsonArray{Nested(BookmarkStore::kMaxDepth + 1)}}})
+                  .toJson());
+    const auto store = MakeStore();
+    const BookmarkStore::LoadResult result = store->Load();
+    QVERIFY(result.backup_file.isEmpty());
+    QCOMPARE(result.warnings.size(), 1);  // the first too deep, with what is in it
+    QCOMPARE(DepthOf(store->GetBar()), BookmarkStore::kMaxDepth);
+}
+
+void TestBookmarkStore::import_deeperThanTheLimit_theDeepFoldersSkipped()
+{
+    // From the folder they go into: in one on the bar, one level less.
+    const auto store = MakeStore();
+    store->Load();
+    const Id folder = store->AddFolder(QStringLiteral("F"), BookmarkStore::kBar);
+    const BookmarkStore::ImportResult result =
+        store->Import(QJsonArray{Nested(BookmarkStore::kMaxDepth)}, folder);
+    QCOMPARE(result.folders, BookmarkStore::kMaxDepth - 1);
+    QCOMPARE(result.warnings.size(), 1);
+    QCOMPARE(DepthOf(store->GetBar()), BookmarkStore::kMaxDepth);
+    // Written as it can be read again.
+    const auto again = MakeStore();
+    const BookmarkStore::LoadResult loaded = again->Load();
+    QVERIFY(loaded.warnings.isEmpty());
+    QCOMPARE(DepthOf(again->GetBar()), BookmarkStore::kMaxDepth);
 }
 
 }  // namespace tsuzuku
