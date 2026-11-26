@@ -344,6 +344,14 @@ bool BookmarkBar::eventFilter(QObject* watched, QEvent* event)
             // of the menu, where Qt says the event is.
             const bool keys = context->reason() == QContextMenuEvent::Keyboard;
             QAction* action = keys ? menu->activeAction() : menu->actionAt(context->pos());
+            // A right press on a folder opens its submenu first, which then
+            // gets the event (Windows sends it on the release; M18-02): the
+            // item under the mouse is in a menu it came from.
+            for (auto* from = qobject_cast<QMenu*>(menu->parentWidget());
+                 !keys && action == nullptr && from != nullptr;
+                 from = qobject_cast<QMenu*>(from->parentWidget())) {
+                action = from->actionAt(from->mapFromGlobal(context->globalPos()));
+            }
             const QVariant id = action != nullptr ? action->property("bookmarkId") : QVariant();
             if (id.isValid()) {
                 const QPoint at = keys ? menu->mapToGlobal(menu->actionGeometry(action).center())

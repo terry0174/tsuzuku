@@ -80,6 +80,7 @@ private slots:
     void dragMove_overAFolderOrBetween_showsWhereItGoes();
     void folder_menuOpenedAgain_keepsOneSubmenuEach();
     void contextMenu_menuKeyInAFolderMenu_isTheChosenItems();
+    void contextMenu_folderInAMenuWithItsSubmenuOpen_isTheFoldersMenu();
     void dragEnter_anotherProgram_isRefused();
     void contextMenu_editInTheWindowsMenu_atTheMouse();
 
@@ -984,6 +985,44 @@ void TestBookmarkBar::contextMenu_editInTheWindowsMenu_atTheMouse()
                             .arg(mouse.y())));
     bubble->close();
     QTRY_VERIFY(QApplication::activePopupWidget() == nullptr);
+}
+
+void TestBookmarkBar::contextMenu_folderInAMenuWithItsSubmenuOpen_isTheFoldersMenu()
+{
+    // M18-02: a right press on a folder in a menu opens its submenu first;
+    // Windows then sends the event (on the release) to the submenu, while
+    // the mouse is over the folder in the menu before it.
+    const Id folder = store_->AddFolder(QStringLiteral("F"), BookmarkStore::kBar);
+    store_->AddBookmark(QStringLiteral("C"), Book(QStringLiteral("C")), std::nullopt, folder);
+    const Id g = store_->AddFolder(QStringLiteral("G"), folder);
+    store_->AddBookmark(QStringLiteral("H"), Book(QStringLiteral("H")), std::nullopt, g);
+    ShowBar(800);
+    QMenu* dropped = Buttons().at(0)->menu();
+    emit dropped->aboutToShow();
+    dropped->popup(bar_->mapToGlobal(QPoint(0, bar_->height())));
+    QTRY_VERIFY(dropped->isVisible());
+    QAction* g_action = dropped->actions().at(1);
+    QMenu* submenu = g_action->menu();
+    QVERIFY(submenu != nullptr);
+    submenu->popup(dropped->mapToGlobal(dropped->actionGeometry(g_action).topRight()));
+    QTRY_VERIFY(submenu->isVisible());
+    const QPoint on_g = dropped->mapToGlobal(dropped->actionGeometry(g_action).center());
+    QVERIFY(!submenu->geometry().contains(on_g));
+    QContextMenuEvent event(QContextMenuEvent::Mouse, submenu->mapFromGlobal(on_g), on_g);
+    QApplication::sendEvent(submenu, &event);
+    QMenu* menu = nullptr;
+    QTRY_VERIFY((menu = qobject_cast<QMenu*>(QApplication::activePopupWidget())) != nullptr &&
+                menu->objectName() == QLatin1String("bookmarkBarMenu"));
+    QCOMPARE(TextsOf(menu), (QStringList{QStringLiteral("&Rename…"), QStringLiteral("&Delete"),
+                                         QStringLiteral("-"), QStringLiteral("&New Folder…")}));
+    // Deleting it from there.
+    prompts_->confirm = true;
+    QAction* remove = ActionOf(menu, QStringLiteral("&Delete"));
+    menu->close();
+    remove->trigger();
+    QCOMPARE(prompts_->asked_to_delete, QStringList{QStringLiteral("G")});
+    QVERIFY(store_->Find(g) == nullptr);
+    QTRY_VERIFY(QApplication::activePopupWidget() == nullptr);  // the menus closed
 }
 
 }  // namespace tsuzuku
