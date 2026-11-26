@@ -762,6 +762,29 @@ void FileActions::OnMoveFinished(const TransferResult& result, const VfsPath& fo
                                  const VfsPath& shown)
 {
     undo_.AddTransfer(result);
+    // Cut, then moved: they cannot be pasted any more (as after pasting
+    // them); what else is cut stays.
+    const ClipboardFiles clipboard = clipboard_.GetFiles();
+    if (clipboard.cut && !result.done.isEmpty()) {
+        QSet<QString> moved;
+        for (const TransferredItem& item : result.done) {
+            moved.insert(item.source);
+        }
+        QStringList left;
+        for (const QString& path : clipboard.paths) {
+            if (!moved.contains(path)) {
+                left << path;
+            }
+        }
+        if (left.size() != clipboard.paths.size()) {
+            if (left.isEmpty()) {
+                clipboard_.Clear();
+            } else {
+                clipboard_.SetFiles(left, true);
+            }
+            OnClipboardChanged();
+        }
+    }
     if (!result.failed.isEmpty()) {
         ui_.ShowPasteFailures(result.failed, true);
     }

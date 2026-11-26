@@ -219,6 +219,7 @@ private slots:
     void moveInto_undo_movesThemBack();
     void moveInto_itemsInAnArchive_movesNothing();
     void moveInto_whileAnotherRuns_movesNothing();
+    void moveInto_itemsCutBefore_theClipboardIsEmptied();
 
 private:
     QString Data(const QString& name) const { return data_->filePath(name); }
@@ -1555,6 +1556,20 @@ void TestFileActions::moveInto_whileAnotherRuns_movesNothing()
     QCOMPARE(ui_.progress_titles, QStringList{QStringLiteral("Copying")});
     QVERIFY(QFileInfo::exists(Data(QStringLiteral("05.png"))));
     QVERIFY(!QFileInfo::exists(Data(QStringLiteral("Vol 1/05.png"))));
+}
+
+void TestFileActions::moveInto_itemsCutBefore_theClipboardIsEmptied()
+{
+    // Cut, then dragged into a folder: moved, they cannot be pasted any more
+    // (as after pasting them; review of M18.3).
+    NavigateAndWait();
+    PutOnClipboard({Data(QStringLiteral("06.png"))}, true);
+    MoveIntoAndWait({QStringLiteral("06.png")}, QStringLiteral("Vol 1"));
+    QVERIFY(clipboard_.files.paths.isEmpty());
+    // What else is cut stays.
+    PutOnClipboard({Data(QStringLiteral("07.png"))}, true);
+    MoveIntoAndWait({QStringLiteral("08.png")}, QStringLiteral("Vol 1"));
+    QCOMPARE(clipboard_.files.paths, QStringList{Data(QStringLiteral("07.png"))});
 }
 
 }  // namespace tsuzuku
