@@ -767,7 +767,7 @@ QPixmap ThumbnailPanel::DragImageOf(const QModelIndex& first, qsizetype count) c
         painter.setPen(Qt::NoPen);
         painter.setBrush(theme.accent);
         painter.drawRoundedRect(badge, height / 2.0, height / 2.0);
-        painter.setPen(theme.list_selection_text);
+        painter.setPen(theme.menu_selection_text);  // on the accent, as Highlight's text
         painter.drawText(badge, Qt::AlignCenter, text);
     }
     return image;

@@ -665,8 +665,8 @@ tsuzuku/
 │   │   ├── PageSlider.h/cpp              # 預覽模式的頁面滑桿（點一下跳到那裡、拖曳或以鍵盤操作時只更新頁碼）
 │   │   ├── PageSliderPreview.h/cpp       # 跳頁時的縮圖（拖曳或以鍵盤操作頁面滑桿；向 ThumbnailService 要）
 │   │   ├── ElidedLabel.h/cpp             # 太長時在中間以「…」省略的標籤（狀態列的檔名）
-│   │   ├── ThumbnailPanel.h/cpp          # 縮圖模式面板（QListView）
-│   │   ├── ThumbnailModel.h/cpp          # 縮圖資料模型（QAbstractListModel）
+│   │   ├── ThumbnailPanel.h/cpp          # 縮圖模式面板（QListView）；縮圖的拖曳的開始與放進資料夾的目標（M18.3）
+│   │   ├── ThumbnailModel.h/cpp          # 縮圖資料模型（QAbstractListModel）；拖曳的資料（M18.3）
 │   │   ├── ThumbnailDelegate.h/cpp       # 縮圖格子繪製（QStyledItemDelegate）
 │   │   ├── SearchBar.h/cpp               # 縮圖模式的搜尋列：Ctrl+F 在縮圖的右上角出現，Esc 或 × 關閉（M16.6）
 │   │   ├── FileActions.h/cpp             # 檔案操作的動作、確認與結果（選單、右鍵選單、快速鍵共用）；對話框與剪貼簿以 IFileActionsUi 隔開
@@ -679,6 +679,7 @@ tsuzuku/
 │   │   ├── ShortcutsPage.h/cpp           # 設定對話框的快速鍵頁簽
 │   │   ├── ImageInfoDialog.h/cpp         # 圖片資訊（不擋住主視窗的對話框，跟著目前的圖片）
 │   │   ├── ErrorListDialog.h/cpp         # 錯誤清單（不擋住主視窗的對話框，跟著目前的位置）
+│   │   ├── DropTarget.h                  # 程式的拖曳的放置目標（IDropTarget：縮圖中的資料夾，M18.3）
 │   │   └── DebugOverlay.h/cpp            # 除錯覆蓋層
 │   └── utils/                            # 工具類別
 │       ├── NaturalSort.h/cpp             # 自然排序（數字依數值，其他文字以 QCollator）
@@ -1393,6 +1394,8 @@ const auto spreads = PagePairing::Pair(pages,
   - 壓縮檔內的項目（M9）：只能複製到剪貼簿、在檔案總管中顯示壓縮檔本身，其他動作停用；檔案操作只交出項目的 `path.host`，不停用的話會變成操作整個壓縮檔（M6-R2）
   - 複製到剪貼簿（圖片，Ctrl+Shift+C）：在讀取的執行緒讀檔、解碼的執行緒以完整大小解碼（與縮圖相同的轉正與色彩管理，像素上限也相同），優先於縮圖；連續複製時只有最後一次的結果放進剪貼簿
   - 名稱依系統：Windows 是「資源回收筒」「在檔案總管中顯示」，macOS 是「垃圾桶」「在 Finder 中顯示」，Linux 是「垃圾桶」「在檔案管理程式中顯示」；不使用資源回收筒時，「移到資源回收筒」改名為「刪除」
+  - 拖到縮圖中的資料夾（M18.3）：`MoveInto()` 以同剪下後貼上的規劃與執行移進那個資料夾，同名的詢問以移動的說法（「移入的：」）；完成後重新列出，選取那個資料夾並重新產生它的封面
+- 縮圖的拖曳（M18.3）：書籤列的拖曳（程式自己處理，M18-10）擴充為也能拖縮圖的項目（`BookmarkBar::StartAddDrag()`，放在書籤列與下拉選單時加入書籤）；縮圖中的資料夾以 `IDropTarget` 登記為放置的目標（不用系統的「接受放下」：從檔案總管拖進來的檔案照舊交給主視窗開啟）。主視窗把縮圖的拖曳接到書籤列，放在資料夾上時交給 `FileActions::MoveInto()`
 
 ### 6. 書架、書籤與閱讀歷史的實作
 
@@ -2753,13 +2756,16 @@ class TaskScheduler {
 
 ---
 
-**文件版本**：2.91
+**文件版本**：2.92
 **最後更新**：2026-11-26
 **狀態**：第五階段開發中，進度見 [roadmap.md](roadmap.md)
 
 **更新說明**：
 
-**v2.91（本次更新）**：
+**v2.92（本次更新）**：
+- M18.3 實作完成時同步：目錄結構（`DropTarget.h`、縮圖面板與模型）、實作 5.5（拖到資料夾時移動、縮圖的拖曳的結構）
+
+**v2.91**：
 - M18.3 計畫定案（負責人：待確認問題 1 A、2 A、3 B、4 B、5 B、6 A）：功能需求 9 之後的縮圖的拖曳（只在 Tsuzuku 中、程式自己處理、只有移動、不確認；拖到書籤列與下拉選單，圖片加入那一頁，已經加入的也另外加入）、功能需求 7 的書籤列、5.6
 
 **v2.90**：
