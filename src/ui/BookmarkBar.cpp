@@ -16,6 +16,7 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QResizeEvent>
+#include <QStyleOptionToolButton>
 #include <QTimer>
 #include <QToolButton>
 
@@ -75,6 +76,23 @@ protected:
     }
 };
 
+// » (M18-05): one icon, as large as the buttons'. Its menu opens as a
+// button's (on Windows a right click in a menu opened by no widget is a
+// click; a press on the button closes the menu only; the button is let up
+// as the menu closes), without the arrow styles draw on a button with a
+// menu.
+class MoreButton : public QToolButton {
+public:
+    using QToolButton::QToolButton;
+
+protected:
+    void initStyleOption(QStyleOptionToolButton* option) const override
+    {
+        QToolButton::initStyleOption(option);
+        option->features &= ~QStyleOptionToolButton::HasMenu;
+    }
+};
+
 // The menus open (a folder's, », the window's Bookmarks menu), closed.
 void ClosePopups()
 {
@@ -98,23 +116,18 @@ BookmarkBar::BookmarkBar(BookmarkStore& store, IBookmarkPrompts& prompts, QWidge
       page_icon_(ThemedIcon(QStringLiteral("image")))
 {
     setObjectName(QStringLiteral("bookmarkBar"));
-    more_ = new QToolButton(this);
+    more_ = new MoreButton(this);
     more_->setObjectName(QStringLiteral("bookmarkMoreButton"));
-    // One icon as large as the buttons' (M18-05): no menu set, which
-    // would draw an arrow beside it; it opens its menu itself.
     more_->setIcon(ThemedIcon(QStringLiteral("chevrons-right")));
     more_->setToolButtonStyle(Qt::ToolButtonIconOnly);
     more_->setToolTip(tr("More Bookmarks"));
     more_->setAutoRaise(true);
     more_->setFocusPolicy(Qt::NoFocus);  // as the buttons
+    more_->setPopupMode(QToolButton::InstantPopup);
     auto* more_menu = new QMenu(more_);
     more_menu->setObjectName(QStringLiteral("bookmarkMoreMenu"));
     more_menu->setToolTipsVisible(true);
-    connect(more_, &QToolButton::clicked, this, [this, more_menu] {
-        more_->setDown(true);  // while its menu is open
-        more_menu->exec(more_->mapToGlobal(QPoint(0, more_->height())));
-        more_->setDown(false);
-    });
+    more_->setMenu(more_menu);
     connect(more_menu, &QMenu::aboutToShow, this, [this, more_menu] {
         more_menu->clear();
         QList<BookmarkStore::Item> items;
@@ -568,7 +581,7 @@ bool BookmarkBar::OnButtonMouse(QToolButton* button, QMouseEvent* event)
             // Let go on it: a click.
             if (button->rect().contains(event->position().toPoint())) {
                 if (button->menu() != nullptr) {
-                    button->showMenu();  // waits until its menu closes
+                    button->showMenu();  // as the button would (Qt 6.12: not waiting)
                 } else {
                     emit OpenRequested(button->property("bookmarkId").value<BookmarkStore::Id>());
                 }

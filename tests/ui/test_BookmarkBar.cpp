@@ -51,6 +51,9 @@ private slots:
     void narrow_whatDoesNotFit_isInMore();
     void wide_everythingFits_noMore();
     void more_narrow_oneIconThatOpensItsMenu();
+    void more_rightClickInItsMenu_opensNoBookmark();
+    void more_clickedWithItsMenuOpen_closesItOnly();
+    void more_menuClosed_notShownPressed();
     void construct_noBookmarks_showsTheHint();
     void storeChanged_addedRenamedMovedRemoved_buttonsFollow();
     void button_longName_isCutAndTheTooltipHasItAll();
@@ -287,18 +290,29 @@ void TestBookmarkBar::narrow_whatDoesNotFit_isInMore()
 void TestBookmarkBar::more_narrow_oneIconThatOpensItsMenu()
 {
     // M18-05: one icon as large as the buttons', no arrow of a menu beside
-    // it; opens its menu when clicked.
+    // it; opens its menu when clicked, as a button's.
     for (int i = 0; i < 6; ++i) {
         const QString name = QStringLiteral("作品%1").arg(i);
         store_->AddBookmark(name, Book(name), std::nullopt, BookmarkStore::kBar);
     }
     ShowBar(250);
     QVERIFY(More()->isVisible());
-    QVERIFY(More()->menu() == nullptr);  // which would draw the arrow
+    QCOMPARE(More()->menu(), MoreMenu());
     QVERIFY(More()->text().isEmpty() || More()->toolButtonStyle() == Qt::ToolButtonIconOnly);
     QVERIFY(!More()->icon().isNull());
     QCOMPARE(More()->iconSize(), Buttons().at(0)->iconSize());
-    // Its menu waits in a loop of its own until it closes: closed from there.
+    // Drawn as the same button without a menu: no arrow.
+    QToolButton plain(bar_.get());
+    plain.setAutoRaise(true);
+    plain.setFocusPolicy(Qt::NoFocus);
+    plain.setToolButtonStyle(Qt::ToolButtonIconOnly);
+    plain.setIcon(More()->icon());
+    plain.setIconSize(More()->iconSize());
+    plain.setGeometry(More()->geometry());
+    QCOMPARE(More()->sizeHint(), plain.sizeHint());
+    QCOMPARE(More()->grab().toImage(), plain.grab().toImage());
+    // Closed from a timer: Qt may wait in a loop of its own while it is
+    // open, or not.
     QMenu* opened = nullptr;
     QTimer closer;
     closer.setInterval(10);
@@ -311,7 +325,7 @@ void TestBookmarkBar::more_narrow_oneIconThatOpensItsMenu()
     });
     closer.start();
     QTest::mouseClick(More(), Qt::LeftButton);
-    QCOMPARE(opened, MoreMenu());
+    QTRY_COMPARE(opened, MoreMenu());
     QVERIFY(!TextsOf(opened).isEmpty());
     QVERIFY(!More()->isDown());
 }
@@ -1326,6 +1340,100 @@ void TestBookmarkBar::menuDrag_pressMovedALittle_isAClick()
     QCOMPARE(open.count(), 1);
     QCOMPARE(open.at(0).at(0).value<Id>(), p);
     QTRY_VERIFY(!menu->isVisible());
+}
+
+void TestBookmarkBar::more_rightClickInItsMenu_opensNoBookmark()
+{
+    // On Windows a menu opened by no widget takes a right click as a click
+    // (QMenu); » opens its menu as its button's (review of M18-05).
+    for (int i = 0; i < 6; ++i) {
+        const QString name = QStringLiteral("作品%1").arg(i);
+        store_->AddBookmark(name, Book(name), std::nullopt, BookmarkStore::kBar);
+    }
+    ShowBar(250);
+    QSignalSpy open(bar_.get(), &BookmarkBar::OpenRequested);
+    bool clicked = false;
+    QTimer clicker;
+    clicker.setInterval(10);
+    connect(&clicker, &QTimer::timeout, this, [this, &clicked, &clicker] {
+        QMenu* menu = MoreMenu();
+        if (QApplication::activePopupWidget() != menu) {
+            return;
+        }
+        clicker.stop();
+        const QPoint item = menu->actionGeometry(menu->actions().at(0)).center();
+        QTest::mousePress(menu, Qt::RightButton, {}, item);
+        QTest::mouseRelease(menu, Qt::RightButton, {}, item);
+        clicked = true;
+        menu->close();
+    });
+    clicker.start();
+    QTest::mouseClick(More(), Qt::LeftButton);
+    QTRY_VERIFY(clicked);
+    QCOMPARE(open.count(), 0);
+}
+
+void TestBookmarkBar::more_clickedWithItsMenuOpen_closesItOnly()
+{
+    // The press on » that closes its menu is not passed on to »: on Windows
+    // it would open the menu again (review of M18-05).
+    for (int i = 0; i < 6; ++i) {
+        const QString name = QStringLiteral("作品%1").arg(i);
+        store_->AddBookmark(name, Book(name), std::nullopt, BookmarkStore::kBar);
+    }
+    ShowBar(250);
+    bool pressed = false;
+    bool no_replay = false;
+    QTimer presser;
+    presser.setInterval(10);
+    connect(&presser, &QTimer::timeout, this, [this, &pressed, &no_replay, &presser] {
+        QMenu* menu = MoreMenu();
+        if (QApplication::activePopupWidget() != menu) {
+            return;
+        }
+        presser.stop();
+        const QPoint on_more = menu->mapFromGlobal(More()->mapToGlobal(More()->rect().center()));
+        QVERIFY(!menu->rect().contains(on_more));
+        QTest::mousePress(menu, Qt::LeftButton, {}, on_more);
+        no_replay = menu->testAttribute(Qt::WA_NoMouseReplay);
+        QTest::mouseRelease(menu, Qt::LeftButton, {}, on_more);
+        pressed = true;
+        menu->close();
+    });
+    presser.start();
+    QTest::mouseClick(More(), Qt::LeftButton);
+    QTRY_VERIFY(pressed);
+    QVERIFY(no_replay);
+}
+
+void TestBookmarkBar::more_menuClosed_notShownPressed()
+{
+    // Not pressed once its menu closes: a prompt from the menu's context
+    // menu (a new folder's name) waits while it is still being shown.
+    for (int i = 0; i < 6; ++i) {
+        const QString name = QStringLiteral("作品%1").arg(i);
+        store_->AddBookmark(name, Book(name), std::nullopt, BookmarkStore::kBar);
+    }
+    ShowBar(250);
+    bool closed = false;
+    bool down_once_closed = true;
+    QTimer closer;
+    closer.setInterval(10);
+    connect(&closer, &QTimer::timeout, this, [this, &closed, &down_once_closed, &closer] {
+        QMenu* menu = MoreMenu();
+        if (QApplication::activePopupWidget() != menu) {
+            return;
+        }
+        closer.stop();
+        menu->close();
+        down_once_closed = More()->isDown();
+        closed = true;
+    });
+    closer.start();
+    QTest::mouseClick(More(), Qt::LeftButton);
+    QTRY_VERIFY(closed);
+    QVERIFY(!down_once_closed);
+    QVERIFY(!More()->isDown());
 }
 
 }  // namespace tsuzuku
