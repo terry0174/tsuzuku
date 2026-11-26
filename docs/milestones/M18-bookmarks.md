@@ -1,6 +1,6 @@
 # M18 書籤
 
-- 狀態：驗收中（2026-11-26 第一次交付；驗收紀錄 M18-01～M18-08 已完成，M18-07 新增匯入、匯出；同日第二次交付。第二次驗收的 M18-09（從子選單拖曳時當機）已修正，同日第三次交付。第三次驗收的 M18-10（第三層的拖曳放開後停住）、M18-11（拖到資料夾按鈕上時自動展開）：書籤列與下拉選單的拖曳改由程式自己處理，同日第四次交付，含暫時的偵查記錄。第四次驗收：M18-10、M18-11 確認，偵查記錄已移除；負責人追加 M18-12（重複的書籤）、M18-13（頁面的書籤的名稱），先排入文件，下次開始時實作）。開始時負責人改變需求（2026-11-25）：Chrome 風格，工具列下方的書籤列（可以選擇是否顯示）、以資料夾分類、路徑旁的圖示快速加入書籤。畫面在 2026-11-26 定案（待確認問題 1–6 照建議），寫進 project_plan（v2.84）
+- 狀態：驗收中（2026-11-26 第一次交付；驗收紀錄 M18-01～M18-08 已完成，M18-07 新增匯入、匯出；同日第二次交付。第二次驗收的 M18-09（從子選單拖曳時當機）已修正，同日第三次交付。第三次驗收的 M18-10（第三層的拖曳放開後停住）、M18-11（拖到資料夾按鈕上時自動展開）：書籤列與下拉選單的拖曳改由程式自己處理，同日第四次交付，含暫時的偵查記錄。第四次驗收：M18-10、M18-11 確認，偵查記錄已移除；負責人追加 M18-12（重複的書籤）、M18-13（頁面的書籤的名稱），同日接續時完成，第五次交付）。開始時負責人改變需求（2026-11-25）：Chrome 風格，工具列下方的書籤列（可以選擇是否顯示）、以資料夾分類、路徑旁的圖示快速加入書籤。畫面在 2026-11-26 定案（待確認問題 1–6 照建議），寫進 project_plan（v2.84）
 - 分支：`m18-bookmarks`
 - 對應的工作項目：project_plan 5.2（書籤）
 
@@ -481,6 +481,19 @@
 - **請特別留意**：offscreen 的測試以模擬的滑鼠事件確認，實際的滑鼠擷取由 Windows 處理：請在 Windows 上確認第 37–39 項，特別是放開後是否立即完成
 - **請負責人確認**：拖曳的外觀（滑鼠旁的半透明的圖、禁止的游標）；停留 0.4 秒展開；拖曳中切換到其他程式時拖曳取消
 
+**第五次交付（2026-11-26）**：
+
+- **完成**：驗收紀錄 M18-12（重複的書籤：匯入時可以勾選略過，星號的「移除」移除同一個位置的全部書籤）、M18-13（頁面的書籤的名稱「名稱 (頁/總頁數)」），待確認問題 7、8 照建議。全部 94 個測試執行檔通過，建置沒有警告，格式檢查與 clang-cl 檢查（207 個檔案）通過；本機的 ci-windows（Release）94 個全部通過、沒有警告。GitHub CI 仍等 12 月額度重置
+- **修改**：
+  - 匯入：選擇放置的資料夾的對話框中，樹的下方多了「略過已經有的書籤」，每次預設不勾選。勾選時位置與現有的書籤相同的不匯入（名稱不同、在其他資料夾也算；頁面的書籤要是同一頁），檔案中重複的只匯入一個，沒有書籤要匯入的資料夾不建立；結果的訊息說明略過了幾個，全部都已經有時說明「都已經有了」
+  - 從星號（Ctrl+D、縮圖的「編輯書籤…」）開啟的小視窗按「移除」：同一個位置的書籤全部移除，星號變成空心（同 Chrome）。書籤列與下拉選單的「編輯…」開啟的只移除那一個
+  - 預覽、閱讀模式加入的書籤，名稱是「第01卷 (3/10)」；已經有的書籤的名稱不變，閱讀歷史的選單不變
+- **要驗收的**：驗收清單第 4、5、7 項（名稱改了）、新的第 40、41 項，以及之前還沒有驗收的項目
+- **改了的既有測試**（請確認）：`test_MainWindow` 的 `bookmarkStar_previewMode_bookmarksThePageAndItsMode`：名稱由「作品A  1 / 2」改為「作品A (1/2)」（M18-13）
+- **新增的測試**：`test_BookmarkStore` 8 個、`test_BookmarkFolderDialog`、`test_BookmarkPrompts`、`test_BookmarkManagerDialog` 2 個、`test_BookmarkBubble` 2 個、`test_MainWindow` 1 個（見驗收紀錄 M18-12）
+- **程式碼審查**：以 `/code-review` 審查這次的修改（`a0e8c90..c3ec2ac`），3 個小問題，沒有錯誤：2 個註解的修正（`ed8d79a`）；1 個是一個 commit 含兩個行為（匯入的略過與星號的移除），兩者同屬工作項目 9（M18-12），維持一個工作項目一個 commit
+- **請負責人確認**：從書籤列的「編輯…」移除時只移除那一個（實作時的決定 2）；勾選略過時，原本就是空的資料夾也不建立（實作時的決定 9）
+
 ## 工作紀錄
 
 ### 2026-11-25
@@ -556,6 +569,9 @@
 - 接續（同日）：負責人回答「好，幫我繼續」，待確認問題 7、8 照建議進行。起點：`642a78e`，全部 94 個測試通過、建置沒有警告
 - 工作項目 9（M18-12）：`BookmarkStore::Import()` 可以略過已經有的書籤（`ImportResult::existing`），`RemoveBookmarks()` 移除同一個位置的全部書籤；選擇資料夾的對話框的勾選框（`ShowSkipExisting()`），匯入改以 `IBookmarkPrompts::AskImportPlace()` 詢問（測試用的假介面沿用原本的欄位，既有的匯入測試不必改）；小視窗的 `SetRemoveAllOfTheLocation()`，只有主視窗（星號）開啟的設定。測試先寫（修正前無法編譯）：`test_BookmarkStore` 8 個、`test_BookmarkFolderDialog`、`test_BookmarkPrompts`、`test_BookmarkManagerDialog` 2 個、`test_BookmarkBubble` 2 個、`test_MainWindow` 1 個。截圖確認深色與淺色的勾選框
 - 工作項目 10（M18-13）：頁面的書籤的預設名稱改為「名稱 (頁/總頁數)」（英文與正體中文相同）；閱讀歷史的選單不變。改了既有的測試：`test_MainWindow` 的 `bookmarkStar_previewMode_bookmarksThePageAndItsMode`（名稱由「作品A  1 / 2」改為「作品A (1/2)」，先確認它失敗）
+- `/code-review` 審查 `a0e8c90..c3ec2ac`：3 個小問題，沒有錯誤。修正 2 個註解（`ed8d79a`：`Count()` 的註解被新的函式隔開；匯入後沒有加入任何項目的警告也可能是勾選略過時只剩空的資料夾）；一個 commit 含兩個行為的建議（匯入的略過、星號的移除）：同屬工作項目 9，維持一個工作項目一個 commit
+- 交付前的檢查：全部 94 個測試通過、建置沒有警告；格式檢查、clang-check（207 個檔案）通過；本機的 ci-windows（Release）94 個全部通過、沒有警告
+- 第五次交付（驗收說明）；roadmap v1.93、project_plan v2.90。下一步：等負責人驗收；M18 通過後開始 M18.3 縮圖的拖曳
 - 改了的既有測試（交付時列出）：`test_KeyboardShortcutManager` 的 `defaults_noSettings_followProjectPlan`（全域快速鍵 25 個變為 26 個，加上 Ctrl+D 的檢查）、`saveToSettings_loadedAgain_givesTheSameShortcuts`（原本以 Ctrl+D 當作沒有使用的鍵，改為 Ctrl+J）；`test_SettingsDialog` 的 `shortcuts_global_inTheOrderOfTheMenus`（加上「將這個位置加入書籤」；工作項目 3 再加上「顯示書籤列」）；`test_KeyboardShortcutManager` 的 `defaults_noSettings_followProjectPlan` 在工作項目 3 再變為 27 個（Ctrl+Shift+B），工作項目 5 再變為 28 個（書籤管理員，沒有預設的鍵；加上這個檢查）；`test_SettingsDialog` 的 `shortcuts_global_inTheOrderOfTheMenus` 在工作項目 5 再加上「書籤管理員」；`test_MainWindow` 的 `bookmarksMenu_opened_hasItsActionsThenTheBookmarks`、`bookmarksMenu_noBookmarks_hasItsActionsOnly`（工作項目 4 新增的，工作項目 5 多了「書籤管理員…」）；`test_BookmarkBar` 的建立書籤列（`ShowBar()`）多了詢問的介面，既有的測試內容不變（工作項目 5）；審查後：`test_BookmarkManagerDialog` 的 `construct_bookmarks_theBarOpenAndChosen` 改為檢查 DragDrop、`test_MainWindow` 的 `bookmarksMenu_rightClickABookmark_itsContextMenu` 拿掉固定的等待，M18 新增的 13 個測試改為三段的名稱（內容不變）；`test_Icons` 的 `themedIcon_everyToolBarIcon_exists` 多了 star 那一列（工作項目 2）
 
 ## 驗收紀錄
@@ -573,8 +589,8 @@
 | M18-09 | 錯誤 | 嚴重 | 第二次交付：書籤列的下拉選單中，從第二層起拖曳項目時程式當掉 | Windows 上 Qt 在拖曳結束時把滑鼠放開的事件送給開始拖曳時滑鼠下的視窗（拖曳開始的子選單），拖曳經過上一層的選單時這個子選單被關閉、視窗已經銷毀，因此當掉。拖曳結束前不關閉拖曳開始的選單與它上層的選單，經過上一層的選單時要放進的資料夾以外框標示。見實作時的決定 7；驗收清單第 32、37 項；工作紀錄。`b2ecc6d`。測試：`test_BookmarkBar` 的 `menuDrag_fromASubmenu_itAndItsMenuStayOpenUntilItEnds`；截圖確認深色與淺色的外框 | 已完成 |
 | M18-10 | 錯誤 | 嚴重 | 第三次交付：下拉選單中有第三層的拖曳（到其他層、同一層），放開後畫面停住，切換視窗再切回才恢復（移動已經完成） | 書籤列與下拉選單的拖曳改由程式自己處理，不使用系統的拖放；M18-09 的保護移除。拖曳的過程暫時寫入偵查記錄（`91e41b4`；負責人確認後移除）。見實作時的決定 7；驗收清單第 8、37、39 項；第四次交付的驗收說明。`2a0e959`。測試：`test_BookmarkBar` 的 `drag_fromAThirdLevelMenu_goesAcrossTheMenusAndOntoTheBar`、`drag_fromAThirdLevelMenuAsTheSystemSendsIt_goesOntoTheBar`、`drag_letGoInTheWindow_theMouseGoesOnToWhatIsUnderIt`、`drag_mouseComesAndGoesOverAMenu_itIsNotTold`、`drag_escape_cancelsIt`、`drag_overAnotherWidgetTakingBookmarks_isSentThere`、`drag_fromASubmenuOverItsMenu_aFolderThereOpensAndTakesIt` | 已完成 |
 | M18-11 | 調整 | 輕微 | 從書籤列拖到書籤列的資料夾按鈕上時，希望它的選單自動展開（同 Chrome） | 在資料夾按鈕（或 »）上停留 0.4 秒時展開它的選單，可以放進其中；移到書籤列的其他位置時關閉。見實作時的決定 7；驗收清單第 38 項。`2a0e959`。測試：`test_BookmarkBar` 的 `drag_overAFolderButton_itsMenuOpensToDropIn`、`drag_overMore_itsMenuOpensToDropIn` | 已完成 |
-| M18-12 | 需求變更 | 一般 | 第四次驗收：匯入時遇到重複的書籤會怎樣、重複對操作的影響（匯入不檢查重複；星號只認得第一個，「移除」後仍是實心的）。負責人選 A＋C 並追加：匯入時可以勾選遇到重複時是否略過；星號的小視窗按「移除」時，移除同一個位置的全部書籤（同 Chrome） | 工作項目 9（待確認問題 7） | 待處理 |
-| M18-13 | 需求變更 | 輕微 | 預覽、閱讀模式加入書籤時，名稱的格式改為「XXXX (11/100)」 | 工作項目 10（待確認問題 8） | 待處理 |
+| M18-12 | 需求變更 | 一般 | 第四次驗收：匯入時遇到重複的書籤會怎樣、重複對操作的影響（匯入不檢查重複；星號只認得第一個，「移除」後仍是實心的）。負責人選 A＋C 並追加：匯入時可以勾選遇到重複時是否略過；星號的小視窗按「移除」時，移除同一個位置的全部書籤（同 Chrome） | 工作項目 9（待確認問題 7 照建議）：匯入時選擇資料夾的對話框中的「略過已經有的書籤」（預設不勾選；判斷同星號，檔案中重複的只匯入一個，沒有書籤的資料夾不建立）；從星號開啟的小視窗的「移除」移除同一個位置的全部書籤，星號變成空心。見實作時的決定 2、9；驗收清單第 40、41 項。`15e151d`、`ed8d79a`。測試：`test_BookmarkStore` 的 `import_skipExisting*`（5 個）、`import_notSkipping_addsThoseBookmarkedAlreadyToo`、`removeBookmarks_*`（2 個），`test_BookmarkFolderDialog` 的 `showSkipExisting_forImporting_aBoxUnderTheTreeNotTicked`，`test_BookmarkPrompts` 的 `askImportPlace_boxTicked_givesTheFolderAndSkipping`，`test_BookmarkManagerDialog` 的 `import_skipExisting*`（2 個），`test_BookmarkBubble` 的 `remove_allOfTheLocation_removesEveryBookmarkOfIt`、`remove_notAllOfTheLocation_removesItOnly`，`test_MainWindow` 的 `bookmarkStar_removedWithTheLocationTwice_takesBothAway`；截圖確認深色與淺色的勾選框 | 已完成 |
+| M18-13 | 需求變更 | 輕微 | 預覽、閱讀模式加入書籤時，名稱的格式改為「XXXX (11/100)」 | 工作項目 10（待確認問題 8 照建議：閱讀歷史的選單不變）：頁面的書籤的預設名稱「第01卷 (3/10)」。見實作時的決定 2；驗收清單第 4、5、7 項。`c3ec2ac`。測試：`test_MainWindow` 的 `bookmarkStar_previewMode_bookmarksThePageAndItsMode`（改了名稱） | 已完成 |
 
 ## 結果
 
