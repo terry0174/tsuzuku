@@ -107,6 +107,9 @@ ThumbnailPanel::ThumbnailPanel(ContentNavigator& navigator, int thumbnail_size, 
     list_->viewport()->installEventFilter(this);
 
     message_page_ = new QWidget(this);
+    // A click on it takes the keys, as one on the list does (M18-01): from the
+    // location field, Backspace then goes up.
+    message_page_->setFocusPolicy(Qt::ClickFocus);
     message_ = new QLabel(message_page_);
     message_->setObjectName(QStringLiteral("messageLabel"));
     message_->setAlignment(Qt::AlignCenter);
@@ -904,12 +907,30 @@ void ThumbnailPanel::FocusItems()
 
 void ThumbnailPanel::ShowList()
 {
-    const bool had_focus = message_page_->isAncestorOf(QApplication::focusWidget());
+    // The message page itself too (FocusItems(), a click: M18-01).
+    const QWidget* focus = QApplication::focusWidget();
+    const bool had_focus = focus == message_page_ || message_page_->isAncestorOf(focus);
     pages_->setCurrentWidget(list_);
+    setFocusProxy(list_);  // the view given the keys: the list
     if (had_focus || QApplication::focusWidget() == nullptr) {
         list_->setFocus();
     }
     PlaceSearchBar();  // left of the scroll bar
+}
+
+void ThumbnailPanel::ShowMessagePage()
+{
+    // The keys stay in the panel as the list goes, not on to the next widget;
+    // and the view given the keys gives them to the message: the hidden list
+    // would leave them where they were, the location field (M18-01).
+    const QWidget* focus = QApplication::focusWidget();
+    const bool had_focus = focus == list_ || list_->isAncestorOf(focus);
+    pages_->setCurrentWidget(message_page_);
+    setFocusProxy(message_page_);
+    if (had_focus || QApplication::focusWidget() == nullptr) {
+        message_page_->setFocus(Qt::OtherFocusReason);
+    }
+    PlaceSearchBar();  // no scroll bar
 }
 
 void ThumbnailPanel::ShowMessage(const QString& message)
@@ -917,8 +938,7 @@ void ThumbnailPanel::ShowMessage(const QString& message)
     message_->setText(message);
     message_->show();
     error_view_->hide();
-    pages_->setCurrentWidget(message_page_);
-    PlaceSearchBar();  // no scroll bar
+    ShowMessagePage();
 }
 
 void ThumbnailPanel::ShowError(const QString& title, const VfsError& error, const QString& detail)
@@ -926,8 +946,7 @@ void ThumbnailPanel::ShowError(const QString& title, const VfsError& error, cons
     error_view_->SetListingError(title, error, detail);
     error_view_->show();
     message_->hide();
-    pages_->setCurrentWidget(message_page_);
-    PlaceSearchBar();  // no scroll bar
+    ShowMessagePage();
 }
 
 void ThumbnailPanel::UpdateCellSize()

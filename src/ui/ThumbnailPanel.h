@@ -205,6 +205,8 @@ private:
     void OnLocationChanged();
     void OnItemsReady();
     void ShowList();
+    // The message page in place of the list, the keys with it (M18-01).
+    void ShowMessagePage();
     void ShowMessage(const QString& message);
     // Why the location cannot be listed, under title, as a page's error
     // (PageErrorView): detail is the library's or system's message, empty

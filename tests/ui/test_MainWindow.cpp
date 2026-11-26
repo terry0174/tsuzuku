@@ -349,6 +349,7 @@ private slots:
     void bookmarkStar_doublePageTurnedOn_followsTheFirstOfTheSpread();
     void bookmarkStar_shortcutChanged_tooltipSaysTheNewKey();
     void bookmarkStar_clickedWithTheBubbleOpen_closesItOnly();
+    void emptyFolder_pathTypedOrMiddleClicked_backspaceGoesUp();
     void bookmarksBar_tabInTheThumbnails_keysStayOffTheBar();
     void bookmarkManager_openABookmark_closesAndGoesThere();
     void destroy_withTheBookmarkManager_itGoesBeforeTheBar();
@@ -5526,6 +5527,41 @@ void TestMainWindow::bookmarkStar_clickedWithTheBubbleOpen_closesItOnly()
     QVERIFY(bubble->isHidden());
     QVERIFY(bubble->testAttribute(Qt::WA_NoMouseReplay));
     QTRY_VERIFY(bubble.isNull());
+}
+
+void TestMainWindow::emptyFolder_pathTypedOrMiddleClicked_backspaceGoesUp()
+{
+    // M18-01: the path of an empty folder typed in the location field: the
+    // keys go to the view, as for any folder, so that Backspace goes up and
+    // does not edit the path; also a click on the middle, the keys in the
+    // location field (after the star's bubble, there).
+    QVERIFY(QDir(Data(QStringLiteral("作品A"))).mkdir(QStringLiteral("空")));
+    MainWindow window(*settings_, paths_);
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    ShowWithFocusInList(window);
+    auto* location = window.findChild<QLineEdit*>(QStringLiteral("locationEdit"));
+    const auto* view = window.findChild<ThumbnailPanel*>();
+    const auto go_up = [&] {
+        QTest::keyClick(QApplication::focusWidget(), Qt::Key_Backspace);
+        QTRY_COMPARE(window.GetNavigator().GetLocation(),
+                     (VfsPath{Data(QStringLiteral("作品A")), QString()}));
+    };
+    location->setFocus();
+    location->setText(QDir::toNativeSeparators(Data(QStringLiteral("作品A/空"))));
+    location->setModified(true);  // typed (keyClicks() types ASCII only)
+    QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
+    QTest::keyClick(location, Qt::Key_Return);
+    QVERIFY(ready.wait());
+    QTRY_VERIFY(view->isAncestorOf(QApplication::focusWidget()));
+    go_up();
+    // Back in it, the keys in the location field: a click on the middle.
+    NavigateAndWait(window, Data(QStringLiteral("作品A/空")));
+    location->setFocus();
+    QTRY_COMPARE(QApplication::focusWidget(), static_cast<QWidget*>(location));
+    auto* message = view->findChild<QLabel*>(QStringLiteral("messageLabel"));
+    QTest::mouseClick(message, Qt::LeftButton, {}, message->rect().center());
+    QVERIFY(view->isAncestorOf(QApplication::focusWidget()));
+    go_up();
 }
 
 void TestMainWindow::contextMenu_onAnImage_noBookmark()

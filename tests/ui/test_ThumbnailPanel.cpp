@@ -45,6 +45,9 @@ private slots:
     void itemsReady_withoutSelection_selectsFirstItem();
     void itemsReady_withSelection_selectsAndScrollsToIt();
     void itemsReady_emptyFolder_showsEmptyMessage();
+    void itemsReady_emptyFolderFromTheList_theKeysStayInThePanel();
+    void message_clicked_takesTheKeys();
+    void setFocus_messageShown_theKeysGoToIt();
     void itemsReady_listingFailed_showsReasonAndPath();
     void itemsReady_archiveCannotBeOpened_saysWhy_data();
     void itemsReady_archiveCannotBeOpened_saysWhy();
@@ -367,6 +370,65 @@ void TestThumbnailPanel::itemsReady_withSelection_selectsAndScrollsToIt()
     QVERIFY(List()->selectionModel()->isSelected(current));
     // Scrolled so that the item can be seen.
     QVERIFY(List()->viewport()->rect().intersects(List()->visualRect(current)));
+}
+
+void TestThumbnailPanel::itemsReady_emptyFolderFromTheList_theKeysStayInThePanel()
+{
+    // M18-01: the list hidden for the message, the keys stay in the panel
+    // (the window's Backspace goes up), not on to the next widget, which
+    // in the window is the location field.
+    auto* next = new QLineEdit(panel_.get());  // as the location field
+    next->show();
+    NavigateAndWait(work_);
+    ActivatePanel();
+    QTRY_VERIFY(List()->hasFocus());
+    NavigateAndWait(empty_);
+    QVERIFY(!IsShowingList());
+    QWidget* focus = QApplication::focusWidget();
+    QVERIFY2(focus != next && focus != nullptr && panel_->isAncestorOf(focus),
+             focus != nullptr ? focus->metaObject()->className() : "none");
+}
+
+void TestThumbnailPanel::message_clicked_takesTheKeys()
+{
+    // Clicking the message (an empty folder) takes the keys from where they
+    // were (the location field), as clicking the list does.
+    auto* elsewhere = new QLineEdit(panel_.get());  // as the location field
+    elsewhere->show();
+    NavigateAndWait(empty_);
+    panel_->activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(panel_.get()));
+    elsewhere->setFocus();
+    QTRY_COMPARE(QApplication::focusWidget(), static_cast<QWidget*>(elsewhere));
+    QTest::mouseClick(Message(), Qt::LeftButton, {}, Message()->rect().center());
+    QWidget* focus = QApplication::focusWidget();
+    QVERIFY2(focus != elsewhere && focus != nullptr && panel_->isAncestorOf(focus),
+             focus != nullptr ? focus->metaObject()->className() : "none");
+}
+
+void TestThumbnailPanel::setFocus_messageShown_theKeysGoToIt()
+{
+    // As the window gives its view the keys after a path typed (M18-01):
+    // with the message in place of the list (empty, cannot be opened),
+    // the message takes them; not the hidden list, which leaves them where
+    // they were (the location field).
+    auto* elsewhere = new QLineEdit(panel_.get());  // as the location field
+    elsewhere->show();
+    NavigateAndWait(empty_);
+    panel_->activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(panel_.get()));
+    elsewhere->setFocus();
+    QTRY_COMPARE(QApplication::focusWidget(), static_cast<QWidget*>(elsewhere));
+    panel_->setFocus();
+    QWidget* focus = QApplication::focusWidget();
+    QVERIFY2(focus != elsewhere && focus != nullptr && panel_->isAncestorOf(focus),
+             focus != nullptr ? focus->metaObject()->className() : "none");
+    // The list back: it has them again.
+    NavigateAndWait(work_);
+    QTRY_VERIFY(List()->hasFocus());
+    elsewhere->setFocus();
+    panel_->setFocus();
+    QVERIFY(List()->hasFocus());
 }
 
 void TestThumbnailPanel::itemsReady_emptyFolder_showsEmptyMessage()
