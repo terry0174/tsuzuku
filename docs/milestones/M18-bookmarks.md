@@ -1,6 +1,6 @@
 # M18 書籤
 
-- 狀態：驗收中（2026-11-26 第一次交付；驗收紀錄 M18-01～M18-08 已完成，M18-07 新增匯入、匯出；同日第二次交付）。開始時負責人改變需求（2026-11-25）：Chrome 風格，工具列下方的書籤列（可以選擇是否顯示）、以資料夾分類、路徑旁的圖示快速加入書籤。畫面在 2026-11-26 定案（待確認問題 1–6 照建議），寫進 project_plan（v2.84）
+- 狀態：驗收中（2026-11-26 第一次交付；驗收紀錄 M18-01～M18-08 已完成，M18-07 新增匯入、匯出；同日第二次交付。第二次驗收的 M18-09（從子選單拖曳時當機）已修正，同日第三次交付）。開始時負責人改變需求（2026-11-25）：Chrome 風格，工具列下方的書籤列（可以選擇是否顯示）、以資料夾分類、路徑旁的圖示快速加入書籤。畫面在 2026-11-26 定案（待確認問題 1–6 照建議），寫進 project_plan（v2.84）
 - 分支：`m18-bookmarks`
 - 對應的工作項目：project_plan 5.2（書籤）
 
@@ -278,6 +278,7 @@
 | 34 | 書籤管理員：選有內容的資料夾按「刪除」，確認時按「取消」；再按 ↓ | 焦點回到原本選取的資料夾，↓ 移到下一列，不在「刪除」按鈕上（M18-06）；「新增資料夾…」「重新命名」之後也是 | |
 | 35 | 書籤管理員 →「匯出…」 | 存檔的對話框，預設是「文件」中的 `tsuzuku-bookmarks.json`；存好後以記事本打開，內容同 `bookmarks.json`，沒有 `recent_folders`（M18-07） | |
 | 36 | 書籤管理員 →「匯入…」選剛才匯出的檔案，選「連載中」按「確定」；再「匯入…」選資料位置的 `settings.json` | 先選檔案再選資料夾（預設書籤列）；全部的書籤加在「連載中」的最後面，選取第一個，並說明匯入了幾個書籤、資料夾。`settings.json`：說明「不是書籤檔案」，不問資料夾 | |
+| 37 | 點「連載中」展開選單，再展開「番外篇」：把其中的項目拖到「連載中」的選單中的其他位置；再試著拖到「連載中」中的另一個資料夾（例如「完結篇」）上；最後拖回「番外篇」的選單中放開 | 不會當掉（M18-09）。拖曳中「番外篇」的選單一直開著；經過「連載中」中的另一個資料夾時那一項有外框（不展開），放開時放進那裡；放開後選單都關閉 | |
 
 ## 待確認問題
 
@@ -355,6 +356,7 @@
     - 按鈕在放開時開啟（按住移動才是拖曳）：資料夾的下拉選單也改為放開時展開（原本是按下時）；在按鈕外放開不開啟；雙擊只開啟一次
     - 書籤列的按鈕不取得鍵盤的焦點（同工具列的按鈕）：原本縮圖模式按 Tab 會移到書籤，縮圖的快速鍵就失效（審查發現）。以鍵盤使用書籤在「書籤」選單
     - 下拉選單中的項目也可以拖曳（M18-02；第一次交付時沒有）：按住移動才是拖曳，放開照常開啟。放在兩個項目之間（上半邊在它之前，下半邊在它之後），以強調色的橫線標示；放在資料夾的項目中間（高度中間的一半）時放進它的最後面，那一項反白並展開它的選單，可以再拖進去（同 Chrome）。資料夾不能放進自己或其中的資料夾。「（空的）」的選單也可以放。» 的選單接在顯示的按鈕之後；「書籤」選單放在它自己的項目上時，放在第一個書籤之前。拖曳結束後下拉選單都關閉：列出的內容可能已經改變（同 Chrome）。下拉選單中的項目也可以拖到書籤列與書籤管理員。選單比螢幕高時 Qt 分成多欄，位置以滑鼠所在的那一欄計算（審查發現）
+    - 從子選單（第二層起）拖曳時，拖曳結束前不關閉拖曳開始的選單與它上層的選單（M18-09）：Windows 上 Qt 在放開時把滑鼠放開的事件送給「開始拖曳時滑鼠下的視窗」，Qt 6 關閉選單時銷毀它的視窗，程式因此當掉。經過上一層的選單時不改變其中選取的項目（選取的是拖曳開始的子選單的資料夾），要放進那裡的另一個資料夾時以外框標示（不展開）；Qt 自己要關閉這些選單時（例如延遲關閉的計時器）也不接受，拖曳結束後才關閉
 8. **縮圖的右鍵選單的「加入書籤」**（工作項目 6）：
     - 在資料夾或壓縮檔上（也包括壓縮檔中的資料夾），在「在檔案總管中顯示」之後；已經加入時是「編輯書籤…」，不重複加入（同星號）
     - 同星號：放在上次選的資料夾，名稱是資料夾或壓縮檔的名稱；小視窗的左上角在選單開啟的地方（按右鍵的位置）
@@ -429,6 +431,15 @@
 - **請特別留意**（offscreen 的測試無法確認，要在 Windows 上實際操作）：下拉選單中的拖曳（第 32 項）：測試以模擬的拖放事件與 Qt 的拖曳確認，實際在選單上的拖曳由 Windows 處理
 - **請負責人確認**：改了的既有測試（上面的清單）；實作時的決定 9（匯入後一律說明結果、不檢查重複）；下拉選單的拖曳結束後選單關閉（實作時的決定 7）
 
+**第三次交付（2026-11-26）**：
+
+- **完成**：驗收紀錄 M18-09（第二次驗收時發現：書籤列的下拉選單中，從第二層起拖曳項目時程式當掉）。全部 94 個測試執行檔通過，建置沒有警告，格式檢查與 clang-cl 檢查（207 個檔案）通過；本機的 ci-windows（Release）94 個全部通過、沒有警告。GitHub CI 仍等 12 月額度重置
+- **原因**：Windows 上 Qt 在拖曳結束（放開）時，把滑鼠放開的事件送給開始拖曳時滑鼠下的視窗，也就是拖曳開始的子選單。拖曳經過上一層的選單時，選取其中的其他項目會關閉這個子選單，Qt 6 關閉時銷毀它的視窗，放開時就當掉（由傾印檔與 Qt 6.12 的原始碼查出，見工作紀錄）。只有從第二層起才會：第一層的選單在拖曳中不會被關閉
+- **修改**：拖曳結束前不關閉拖曳開始的選單與它上層的選單；經過上一層的選單時不展開其中其他的資料夾，要放進的資料夾以外框標示（實作時的決定 7）
+- **要驗收的**：驗收清單第 32 項與新的第 37 項，以及第二次交付還沒有驗收的項目
+- **改了的既有測試**：沒有。新增 `test_BookmarkBar` 的 `menuDrag_fromASubmenu_itAndItsMenuStayOpenUntilItEnds`；書籤列多了替換拖曳的執行方式（`SetDragRunner()`，預設是 `QDrag::exec()`）：offscreen 的拖曳立即結束，測試以它模擬拖曳的進行
+- **請特別留意**：這個當機只在 Windows 實際的拖曳中發生（offscreen 的測試看不到），請在 Windows 上確認第 32、37 項
+
 ## 工作紀錄
 
 ### 2026-11-25
@@ -479,6 +490,12 @@
 - project_plan 更新為 v2.87（目錄結構、6.2）
 - 交付前的檢查：全部 94 個測試通過、建置沒有警告；格式檢查、clang-check（207 個檔案）通過；本機的 ci-windows（Release）94 個全部通過、沒有警告（連結時三次出現 LNK1235，每次是不同的測試執行檔，平行連結很多個時發生；以 4 個工作建置後通過）。GitHub CI 等 12 月的額度重置
 - 第二次交付（驗收說明）；roadmap v1.89。下一步：等負責人驗收
+- 負責人：第二次驗收時，書籤列的下拉選單中從第二層起拖曳項目，程式當掉（驗收紀錄 M18-09；附截圖，負責人執行的是 `dev-release` 的建置）
+- 查原因：記錄檔是 qwindows.dll+0x77A55 的存取違規（讀位址 0）。這台電腦沒有 cdb，Qt 也沒有安裝除錯符號：在暫存資料夾寫了讀傾印檔的小程式（dbghelp），傾印檔中當機點以上的堆疊已被寫傾印檔的程式自己的資料覆寫，看不到呼叫堆疊；改以 dumpbin（/pdata、/disasm、/imports）找出當機的函式：先呼叫 `QCoreApplication::processEvents()`，再對 `QWindow::handle()` 的結果（空的）呼叫虛擬函式，對照 Qt 6.12 的原始碼是 `QWindowsOleDropSource::QueryContinueDrag`（放開時把滑鼠放開的事件送給開始拖曳時滑鼠下的視窗，以它的 `handle()` 換算座標）
+- 拖曳經過上一層的選單時，`ShowMenuDropTarget()` 改變其中選取的項目，關閉拖曳開始的子選單（經過資料夾時立即，經過項目之間時由 QMenu 的延遲關閉計時器），Qt 6 關閉視窗時銷毀原生視窗，`QWindow` 還在而 `handle()` 是空的
+- 修正（`b2ecc6d`）：拖曳中不改變會關閉拖曳開始的選單的選取，改以外框標示要放進的資料夾；拖曳結束前拒絕關閉拖曳開始的選單與它上層的選單。測試：offscreen 的 `QDrag::exec()` 立即結束（不進入拖曳的迴圈），加上替換拖曳的執行方式（`SetDragRunner()`），以它在「拖曳中」送出拖放事件，確認修正前失敗（經過資料夾時子選單被關閉）。截圖確認深色與淺色的外框
+- 交付前的檢查：全部 94 個測試通過、建置沒有警告；格式檢查、clang-check（207 個檔案）通過；本機的 ci-windows（Release）94 個全部通過、沒有警告
+- 第三次交付（驗收說明）。下一步：等負責人驗收
 - 改了的既有測試（交付時列出）：`test_KeyboardShortcutManager` 的 `defaults_noSettings_followProjectPlan`（全域快速鍵 25 個變為 26 個，加上 Ctrl+D 的檢查）、`saveToSettings_loadedAgain_givesTheSameShortcuts`（原本以 Ctrl+D 當作沒有使用的鍵，改為 Ctrl+J）；`test_SettingsDialog` 的 `shortcuts_global_inTheOrderOfTheMenus`（加上「將這個位置加入書籤」；工作項目 3 再加上「顯示書籤列」）；`test_KeyboardShortcutManager` 的 `defaults_noSettings_followProjectPlan` 在工作項目 3 再變為 27 個（Ctrl+Shift+B），工作項目 5 再變為 28 個（書籤管理員，沒有預設的鍵；加上這個檢查）；`test_SettingsDialog` 的 `shortcuts_global_inTheOrderOfTheMenus` 在工作項目 5 再加上「書籤管理員」；`test_MainWindow` 的 `bookmarksMenu_opened_hasItsActionsThenTheBookmarks`、`bookmarksMenu_noBookmarks_hasItsActionsOnly`（工作項目 4 新增的，工作項目 5 多了「書籤管理員…」）；`test_BookmarkBar` 的建立書籤列（`ShowBar()`）多了詢問的介面，既有的測試內容不變（工作項目 5）；審查後：`test_BookmarkManagerDialog` 的 `construct_bookmarks_theBarOpenAndChosen` 改為檢查 DragDrop、`test_MainWindow` 的 `bookmarksMenu_rightClickABookmark_itsContextMenu` 拿掉固定的等待，M18 新增的 13 個測試改為三段的名稱（內容不變）；`test_Icons` 的 `themedIcon_everyToolBarIcon_exists` 多了 star 那一列（工作項目 2）
 
 ## 驗收紀錄
@@ -493,6 +510,7 @@
 | M18-06 | 錯誤 | 輕微 | 書籤管理員：刪除資料夾的確認按「取消」後，焦點留在「刪除」按鈕，不在原本選取的資料夾 | 按鈕不以滑鼠取得焦點（Tab 仍可以），按了按鈕或回答詢問之後焦點回到樹中選取的項目。見實作時的決定 5；驗收清單第 34 項。`8e06fe6`。測試：`test_BookmarkManagerDialog` 的 `buttons_clickedAndCancelled_theFocusStaysInTheTree` | 已完成 |
 | M18-07 | 需求變更 | 一般 | 新增書籤的匯入、匯出。負責人選：Tsuzuku 自己的格式；匯入時可以選擇放置的位置，預設書籤列；在 M18 做（工作項目 8） | 工作項目 8：`BookmarkStore` 的 `Export()`、`ReadBookmarksFile()`、`Import()`（`b03a643`），書籤管理員的「匯入…」「匯出…」（`e5a3d6a`）。審查後：資料夾最多 100 層（`dd87769`）、檔案最大 16 MB（`6debd69`）、沒有可以讀取的書籤時不問資料夾（`75ddb78`）、訊息以純文字顯示（`cdd7063`）。見實作時的決定 9；圖 4；驗收清單第 35、36 項。測試：`test_BookmarkStore` 的 `export_*`、`readBookmarksFile_*`、`import_*`、`preview_*`、`load_deeperThanTheLimit_*`，`test_BookmarkManagerDialog` 的 `export_*`、`import_*`，`test_BookmarkPrompts`（新的）；截圖確認深色與淺色的按鈕與結果的訊息 | 已完成 |
 | M18-08 | 調整 | 輕微 | 書籤列改為預設隱藏（待確認問題 2 改為 B） | `ui.show_bookmarks_bar` 預設 false（`5d386ed`）；審查後：書籤列隱藏時「編輯書籤」的小視窗不擋下點按（`79197ec`）。見實作時的決定 3；驗收清單第 1 項；第二次交付的驗收說明（負責人的設定已經寫入 true）。測試：`test_Settings` 的 `showBookmarksBar_default_isHiddenAndWrittenBack`（原本是 `..._isShownAndWrittenBack`）、`test_MainWindow` 的 `bookmarksBar_default_isHiddenAndShownBelowTheToolbar`（原本是 `bookmarksBar_default_isShownBelowTheToolbar`）、`test_BookmarkBar` 的 `contextMenu_editWithTheBarHidden_aClickWhereItWasPassesOn` | 已完成 |
+| M18-09 | 錯誤 | 嚴重 | 第二次交付：書籤列的下拉選單中，從第二層起拖曳項目時程式當掉 | Windows 上 Qt 在拖曳結束時把滑鼠放開的事件送給開始拖曳時滑鼠下的視窗（拖曳開始的子選單），拖曳經過上一層的選單時這個子選單被關閉、視窗已經銷毀，因此當掉。拖曳結束前不關閉拖曳開始的選單與它上層的選單，經過上一層的選單時要放進的資料夾以外框標示。見實作時的決定 7；驗收清單第 32、37 項；工作紀錄。`b2ecc6d`。測試：`test_BookmarkBar` 的 `menuDrag_fromASubmenu_itAndItsMenuStayOpenUntilItEnds`；截圖確認深色與淺色的外框 | 已完成 |
 
 ## 結果
 
