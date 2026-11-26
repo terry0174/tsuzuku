@@ -62,7 +62,7 @@ private slots:
     void contextMenu_openFolder_dropsItsMenuDown();
     void contextMenu_renameFolder_asksTheName();
     void contextMenu_deleteFolder_askedWhenNotEmpty();
-    void contextMenu_newFolder_afterTheItemOrAtTheEnd();
+    void contextMenu_newFolder_inTheFolderAfterTheBookmarkOrAtTheEnd();
     void contextMenu_outsideTheButtons_theBarsMenu();
     void contextMenu_inAFolderMenu_itsItemsMenu();
     void click_folder_dropsItsMenuDown();
@@ -526,8 +526,10 @@ void TestBookmarkBar::contextMenu_deleteFolder_askedWhenNotEmpty()
     QVERIFY(store_->Find(empty) == nullptr);
 }
 
-void TestBookmarkBar::contextMenu_newFolder_afterTheItemOrAtTheEnd()
+void TestBookmarkBar::contextMenu_newFolder_inTheFolderAfterTheBookmarkOrAtTheEnd()
 {
+    // On a bookmark: after it, beside it. On a folder: in it, at its end
+    // (M18-03; as Chrome's). Beside the buttons: at the end of the bar.
     store_->AddBookmark(QStringLiteral("A"), Book(QStringLiteral("A")), std::nullopt,
                         BookmarkStore::kBar);
     store_->AddBookmark(QStringLiteral("B"), Book(QStringLiteral("B")), std::nullopt,
@@ -547,6 +549,13 @@ void TestBookmarkBar::contextMenu_newFolder_afterTheItemOrAtTheEnd()
     QCOMPARE(StoreNames(BookmarkStore::kBar),
              (QStringList{QStringLiteral("A"), QStringLiteral("X"), QStringLiteral("B"),
                           QStringLiteral("Y")}));
+    // On the folder X: in it.
+    prompts_->name = QStringLiteral("Z");
+    Choose(Buttons().at(1), QStringLiteral("&New Folder…"));
+    QCOMPARE(StoreNames(BookmarkStore::kBar),
+             (QStringList{QStringLiteral("A"), QStringLiteral("X"), QStringLiteral("B"),
+                          QStringLiteral("Y")}));
+    QCOMPARE(StoreNames(store_->GetBar().children.at(1).id), QStringList{QStringLiteral("Z")});
 }
 
 void TestBookmarkBar::contextMenu_outsideTheButtons_theBarsMenu()
@@ -589,7 +598,7 @@ void TestBookmarkBar::contextMenu_inAFolderMenu_itsItemsMenu()
     QCOMPARE(open.count(), 1);
     QCOMPARE(open[0][0].value<Id>(), c);
     // A folder in it: no Open (it opens as a submenu); a new folder goes
-    // after it, in the folder. Last: the bar made again, the menu goes.
+    // in it (M18-03). Last: the bar made again, the menu goes.
     menu = RightClick(dropped, dropped->actionGeometry(items.at(1)).center());
     QVERIFY(menu != nullptr);
     QCOMPARE(TextsOf(menu), (QStringList{QStringLiteral("&Rename…"), QStringLiteral("&Delete"),
@@ -598,8 +607,8 @@ void TestBookmarkBar::contextMenu_inAFolderMenu_itsItemsMenu()
     QAction* new_folder = ActionOf(menu, QStringLiteral("&New Folder…"));
     menu->close();
     new_folder->trigger();
-    QCOMPARE(StoreNames(folder),
-             (QStringList{QStringLiteral("C"), QStringLiteral("G"), QStringLiteral("X")}));
+    QCOMPARE(StoreNames(folder), (QStringList{QStringLiteral("C"), QStringLiteral("G")}));
+    QCOMPARE(StoreNames(store_->Find(folder)->children.at(1).id), QStringList{QStringLiteral("X")});
 }
 
 bool TestBookmarkBar::DragTo(const QList<Id>& ids, const QPoint& pos)

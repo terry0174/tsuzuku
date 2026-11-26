@@ -428,7 +428,7 @@ void BookmarkBar::RenameFolder(BookmarkStore::Id id)
     }
 }
 
-void BookmarkBar::NewFolder(std::optional<BookmarkStore::Id> after)
+void BookmarkBar::NewFolder(std::optional<BookmarkStore::Id> on)
 {
     const std::optional<QString> name = AskNewFolderName(prompts_, window());
     if (!name) {
@@ -436,11 +436,14 @@ void BookmarkBar::NewFolder(std::optional<BookmarkStore::Id> after)
     }
     BookmarkStore::Id folder = BookmarkStore::kBar;
     int position = -1;
-    if (const std::optional<BookmarkStore::Id> parent =
-            after ? store_.GetParent(*after) : std::nullopt) {
+    if (const BookmarkStore::Item* item = on ? store_.Find(*on) : nullptr; item && item->folder) {
+        folder = item->id;  // in it, at its end (M18-03, as Chrome's)
+    } else if (const std::optional<BookmarkStore::Id> parent =
+                   item != nullptr ? store_.GetParent(item->id) : std::nullopt) {
+        // After the bookmark, beside it.
         const QList<BookmarkStore::Item>& items = store_.Find(*parent)->children;
         for (int i = 0; i < items.size(); ++i) {
-            if (items.at(i).id == *after) {
+            if (items.at(i).id == item->id) {
                 folder = *parent;
                 position = i + 1;
                 break;

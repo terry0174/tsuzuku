@@ -114,9 +114,9 @@ private:
     // the mouse); without it, below its button.
     void EditBookmark(BookmarkStore::Id id, std::optional<QPoint> at);
     void RenameFolder(BookmarkStore::Id id);
-    // A new folder after item after, in its folder; at the end of the bar
-    // without one.
-    void NewFolder(std::optional<BookmarkStore::Id> after);
+    // A new folder: in folder on, at its end; after bookmark on, beside it;
+    // at the end of the bar without one.
+    void NewFolder(std::optional<BookmarkStore::Id> on);
     // The button of item id shown on the bar; null when there is none.
     QToolButton* ShownButtonOf(BookmarkStore::Id id) const;
 
