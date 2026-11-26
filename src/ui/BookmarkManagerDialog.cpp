@@ -259,8 +259,20 @@ void BookmarkManagerDialog::Import()
         return;
     }
     const QString none = tr("There are no bookmarks to import in %1.").arg(name);
-    if (bar->isEmpty()) {
-        prompts_.ShowWarning(this, title, none);
+    // The items not valid: logged, and how many told.
+    const auto left_out = [](const QStringList& warnings) {
+        for (const QString& warning : warnings) {
+            qCWarning(lcUi).noquote() << "Imported bookmarks:" << warning;
+        }
+        return warnings.isEmpty()
+                   ? QString()
+                   : u'\n' + tr("Left out, as they could not be read: %1 (see the log)")
+                                 .arg(warnings.size());
+    };
+    // None to import: no folder to choose (one made there would stay empty).
+    if (const BookmarkStore::ImportResult readable = BookmarkStore::Preview(*bar);
+        readable.bookmarks + readable.folders == 0) {
+        prompts_.ShowWarning(this, title, none + left_out(readable.warnings));
         return;
     }
     const std::optional<BookmarkStore::Id> folder =
@@ -270,17 +282,9 @@ void BookmarkManagerDialog::Import()
     }
     qCInfo(lcUi).noquote() << "Importing the bookmarks of" << native;
     const BookmarkStore::ImportResult result = store_.Import(*bar, *folder);
-    for (const QString& warning : result.warnings) {
-        qCWarning(lcUi).noquote() << "Imported bookmarks:" << warning;
-    }
-    QString left_out;
-    if (!result.warnings.isEmpty()) {
-        left_out =
-            u'\n' +
-            tr("Left out, as they could not be read: %1 (see the log)").arg(result.warnings.size());
-    }
+    const QString skipped = left_out(result.warnings);
     if (result.items.isEmpty()) {
-        prompts_.ShowWarning(this, title, none + left_out);
+        prompts_.ShowWarning(this, title, none + skipped);  // all too deep there
         return;
     }
     SetCurrent(result.items.constFirst());
@@ -290,7 +294,7 @@ void BookmarkManagerDialog::Import()
         tr("Imported from %1 into “%2”.\n\nBookmarks: %3\nFolders: %4")
                 .arg(name, model_->IndexOf(result.folder).data().toString(),
                      QString::number(result.bookmarks), QString::number(result.folders)) +
-            left_out);
+            skipped);
 }
 
 void BookmarkManagerDialog::Export()

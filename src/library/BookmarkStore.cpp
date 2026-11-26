@@ -544,6 +544,16 @@ std::optional<QJsonArray> BookmarkStore::ReadBookmarksFile(const QString& path, 
     return bar.toArray();
 }
 
+BookmarkStore::ImportResult BookmarkStore::Preview(const QJsonArray& bar)
+{
+    ImportResult result;
+    Id next_id = kBar + 1;  // ids of items not kept
+    QHash<QString, Id> folders;
+    Count(ParseItems(bar, QString(), 0, next_id, result.warnings, folders), result.bookmarks,
+          result.folders);
+    return result;
+}
+
 BookmarkStore::ImportResult BookmarkStore::Import(const QJsonArray& bar, Id folder)
 {
     ImportResult result;

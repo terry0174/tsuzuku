@@ -125,6 +125,7 @@ private slots:
     void import_invalidItems_areSkippedWithWarnings();
     void import_notAFolder_addedOnTheBar();
     void import_nothing_changesNothing();
+    void preview_items_countedNothingAdded();
     void load_deeperThanTheLimit_theDeepFoldersSkipped();
     void import_deeperThanTheLimit_theDeepFoldersSkipped();
 
@@ -946,6 +947,29 @@ void TestBookmarkStore::import_nothing_changesNothing()
     QVERIFY(result.items.isEmpty());
     QCOMPARE(changed.count(), 0);
     QVERIFY(!QFileInfo::exists(FilePath()));
+}
+
+void TestBookmarkStore::preview_items_countedNothingAdded()
+{
+    // Whether a file has bookmarks to import, before asking where they go.
+    const QJsonObject good{
+        {QStringLiteral("type"), QStringLiteral("bookmark")},
+        {QStringLiteral("name"), QStringLiteral("好的")},
+        {QStringLiteral("location"),
+         QJsonObject{{QStringLiteral("host"), QStringLiteral("D:/漫畫/好的")}}},
+    };
+    const QJsonObject folder{{QStringLiteral("type"), QStringLiteral("folder")},
+                             {QStringLiteral("name"), QStringLiteral("資料夾")},
+                             {QStringLiteral("children"), QJsonArray{good}}};
+    const QJsonObject no_location{{QStringLiteral("type"), QStringLiteral("bookmark")},
+                                  {QStringLiteral("name"), QStringLiteral("沒有位置")}};
+    const BookmarkStore::ImportResult result =
+        BookmarkStore::Preview(QJsonArray{good, folder, no_location});
+    QCOMPARE(result.bookmarks, 2);
+    QCOMPARE(result.folders, 1);
+    QCOMPARE(result.warnings.size(), 1);
+    QVERIFY(result.items.isEmpty());  // nothing added
+    QCOMPARE(BookmarkStore::Preview(QJsonArray{no_location}).bookmarks, 0);
 }
 
 void TestBookmarkStore::load_deeperThanTheLimit_theDeepFoldersSkipped()

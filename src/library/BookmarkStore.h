@@ -155,6 +155,9 @@ public:
     // those not valid skipped (folders deeper than kMaxDepth there too),
     // with new ids.
     ImportResult Import(const QJsonArray& bar, Id folder);
+    // What Import() would add of bar on the bar, adding nothing (no items):
+    // whether there is something to import, before asking where it goes.
+    static ImportResult Preview(const QJsonArray& bar);
 
     // Whether changes are written (on unless set): off, the bookmarks are
     // kept in memory only, and the file stays as it is (--screenshot, which

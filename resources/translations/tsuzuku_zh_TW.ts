@@ -670,17 +670,17 @@
         <translation>%1 中沒有可以匯入的書籤。</translation>
     </message>
     <message>
-        <location filename="../../src/ui/BookmarkManagerDialog.cpp" line="267"/>
+        <location filename="../../src/ui/BookmarkManagerDialog.cpp" line="279"/>
         <source>Import Bookmarks Into</source>
         <translation>將書籤匯入到</translation>
     </message>
     <message>
-        <location filename="../../src/ui/BookmarkManagerDialog.cpp" line="280"/>
+        <location filename="../../src/ui/BookmarkManagerDialog.cpp" line="269"/>
         <source>Left out, as they could not be read: %1 (see the log)</source>
         <translation>無法讀取而略過的項目：%1（詳見記錄檔）</translation>
     </message>
     <message>
-        <location filename="../../src/ui/BookmarkManagerDialog.cpp" line="290"/>
+        <location filename="../../src/ui/BookmarkManagerDialog.cpp" line="294"/>
         <source>Imported from %1 into “%2”.
 
 Bookmarks: %3
@@ -691,12 +691,12 @@ Folders: %4</source>
 資料夾：%4</translation>
     </message>
     <message>
-        <location filename="../../src/ui/BookmarkManagerDialog.cpp" line="309"/>
+        <location filename="../../src/ui/BookmarkManagerDialog.cpp" line="313"/>
         <source>Export Bookmarks</source>
         <translation>匯出書籤</translation>
     </message>
     <message>
-        <location filename="../../src/ui/BookmarkManagerDialog.cpp" line="310"/>
+        <location filename="../../src/ui/BookmarkManagerDialog.cpp" line="314"/>
         <source>Cannot write %1: %2</source>
         <translation>無法寫入 %1：%2</translation>
     </message>
