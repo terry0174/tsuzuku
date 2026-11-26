@@ -911,12 +911,38 @@ bool BookmarkBar::OnMenuMouse(QMenu* menu, QMouseEvent* event)
 void BookmarkBar::StartDrag(const QList<BookmarkStore::Id>& ids, const QPixmap& image,
                             const QPoint& global)
 {
+    auto drag = std::make_unique<Drag>();
+    drag->ids = ids;
+    drag->data.reset(BookmarkTreeModel::MimeOf(ids));
+    BeginDrag(std::move(drag), image, global);
+}
+
+void BookmarkBar::StartAddDrag(const QList<NewBookmark>& adds, std::unique_ptr<QMimeData> payload,
+                               const QPixmap& image, const QPoint& global)
+{
+    auto drag = std::make_unique<Drag>();
+    drag->adds = adds;
+    drag->data = payload != nullptr ? std::move(payload) : std::make_unique<QMimeData>();
+    BeginDrag(std::move(drag), image, global);
+}
+
+bool BookmarkBar::DragGoesInto(BookmarkStore::Id folder) const
+{
+    if (drag_ == nullptr) {
+        return false;
+    }
+    if (!drag_->ids.isEmpty()) {
+        return CanDropInto(drag_->ids, folder);
+    }
+    return !drag_->adds.isEmpty();
+}
+
+void BookmarkBar::BeginDrag(std::unique_ptr<Drag> drag, const QPixmap& image, const QPoint& global)
+{
     if (drag_ != nullptr) {
         return;
     }
-    drag_ = std::make_unique<Drag>();
-    drag_->ids = ids;
-    drag_->data.reset(BookmarkTreeModel::MimeOf(ids));
+    drag_ = std::move(drag);
     // The mouse and the keys, wherever they go: a menu, the bar, the window,
     // the bookmark manager.
     qApp->installEventFilter(this);
@@ -970,7 +996,7 @@ void BookmarkBar::MoveDrag(const QPoint& global)
     bool can = false;
     if (menu != nullptr) {
         std::optional<MenuDropTarget> target = MenuDropTargetAt(menu, menu->mapFromGlobal(global));
-        if (target && !CanDropInto(drag_->ids, target->folder)) {
+        if (target && !DragGoesInto(target->folder)) {
             target.reset();
         }
         ShowMenuDropTarget(menu, target);
@@ -979,7 +1005,7 @@ void BookmarkBar::MoveDrag(const QPoint& global)
     std::optional<DropTarget> bar_target;
     if (on_bar) {
         const DropTarget target = DropTargetAt(pos);
-        if (CanDrop(drag_->ids, target) && CanDropInto(drag_->ids, target.folder)) {
+        if (DragGoesInto(target.folder)) {
             bar_target = target;
         }
         // A folder's button (or »): its menu opens in a moment (M18-11), as
@@ -1027,24 +1053,35 @@ void BookmarkBar::DropDrag(const QPoint& global)
     if (QMenu* menu = drag_->menu) {
         const std::optional<MenuDropTarget> target =
             MenuDropTargetAt(menu, menu->mapFromGlobal(global));
-        if (target && CanDropInto(drag_->ids, target->folder)) {
+        if (target && DragGoesInto(target->folder)) {
             into.emplace(target->folder, target->row);
         }
     } else if (isVisible() && rect().contains(pos)) {
         const DropTarget target = DropTargetAt(pos);
-        if (CanDrop(drag_->ids, target) && CanDropInto(drag_->ids, target.folder)) {
+        if (DragGoesInto(target.folder)) {
             into.emplace(target.folder, target.row);
         }
     } else if (drag_->other != nullptr && drag_->other_takes) {
-        // The other widget moves them itself (the bookmark manager).
+        // The other widget does it itself (the bookmark manager moves them;
+        // the thumbnails' folder takes the items).
         QWidget* other = drag_->other;
         drag_->other = nullptr;  // dropped, not left
         SendDragEvent(other, QEvent::Drop, global);
     }
     const QList<BookmarkStore::Id> ids = drag_->ids;
+    const QList<NewBookmark> adds = drag_->adds;
     EndDrag();
-    if (into) {
+    if (into && !ids.isEmpty()) {
         store_.MoveBefore(ids, into->first, into->second);  // the buttons made again
+    } else if (into) {
+        // New ones there, in order.
+        int position = into->second;
+        for (const NewBookmark& add : adds) {
+            store_.AddBookmark(add.name, add.location, add.page, into->first, position);
+            if (position >= 0) {
+                ++position;
+            }
+        }
     }
     // What they list may have changed: they close, as Chrome's.
     ClosePopups();

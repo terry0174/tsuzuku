@@ -85,6 +85,36 @@ protected:
 
 // The widgets the mouse's moves go to, as an event filter of the
 // application.
+// Takes the drops of data in kSinkFormat, as the thumbnails' folders take
+// their items (M18.3): what it was sent, and the data dropped.
+constexpr char kSinkFormat[] = "application/x-tsuzuku-test";
+
+class FormatSink : public QWidget {
+public:
+    FormatSink() { setAcceptDrops(true); }
+
+    QList<QEvent::Type> types;
+    QByteArray dropped;
+
+protected:
+    void dragEnterEvent(QDragEnterEvent* event) override
+    {
+        types << event->type();
+        event->setAccepted(event->mimeData()->hasFormat(QString::fromLatin1(kSinkFormat)));
+    }
+    void dragMoveEvent(QDragMoveEvent* event) override
+    {
+        types << event->type();
+        event->acceptProposedAction();
+    }
+    void dropEvent(QDropEvent* event) override
+    {
+        types << event->type();
+        dropped = event->mimeData()->data(QString::fromLatin1(kSinkFormat));
+        event->acceptProposedAction();
+    }
+};
+
 class MouseMoves : public QObject {
 public:
     QList<QObject*> receivers;
@@ -171,6 +201,13 @@ private slots:
     void drag_letGoInTheWindow_theMouseGoesOnToWhatIsUnderIt();
     void drag_fromAThirdLevelMenuAsTheSystemSendsIt_goesOntoTheBar();
     void drag_mouseComesAndGoesOverAMenu_itIsNotTold();
+    void addDrag_betweenButtons_addsThemThereInOrder();
+    void addDrag_intoAFolderButton_addsThemAtItsEnd();
+    void addDrag_overAFolderButton_itsMenuOpensToDropIn();
+    void addDrag_bookmarkedAlready_addsAnotherOne();
+    void addDrag_noneToAdd_theBarTakesNothing();
+    void addDrag_overAnotherWidget_itsDataIsSentThere();
+    void addDrag_escape_addsNothing();
 
 private:
     // The visible buttons' texts, left to right.
@@ -223,6 +260,25 @@ private:
     static QPoint UpperOf(const QMenu* menu, int index);
     static QPoint MiddleOf(const QMenu* menu, int index);
     static QPoint LowerOf(const QMenu* menu, int index);
+    // A drag of new bookmarks (M18.3), as the thumbnails start one: the left
+    // button pressed on source (out of the bar), the data in kSinkFormat.
+    void StartAddDrag(QWidget* source, const QList<BookmarkBar::NewBookmark>& adds)
+    {
+        const QPoint at(5, 5);
+        QTest::mousePress(source, Qt::LeftButton, {}, at);
+        auto data = std::make_unique<QMimeData>();
+        data->setData(QString::fromLatin1(kSinkFormat), QByteArrayLiteral("items"));
+        bar_->StartAddDrag(adds, std::move(data), QPixmap(), source->mapToGlobal(at));
+    }
+    // A widget to press on, below the bar.
+    static std::unique_ptr<QWidget> MakeSource()
+    {
+        auto source = std::make_unique<QWidget>();
+        source->setAttribute(Qt::WA_DontShowOnScreen);
+        source->setGeometry(0, 300, 50, 50);
+        source->show();
+        return source;
+    }
     // Whether a drag of the bar's goes on: its cursor.
     static bool Dragging()
     {
@@ -1947,6 +2003,140 @@ void TestBookmarkBar::drag_mouseComesAndGoesOverAMenu_itIsNotTold()
     QApplication::sendEvent(menu, &leave);
     QCOMPARE(told.types, QList<QEvent::Type>{QEvent::Leave});
     menu->removeEventFilter(&told);
+}
+
+void TestBookmarkBar::addDrag_betweenButtons_addsThemThereInOrder()
+{
+    // M18.3: the thumbnails' items, where they are let go, in order; no
+    // bubble (as Chrome's).
+    store_->AddBookmark(QStringLiteral("A"), Book(QStringLiteral("A")), std::nullopt,
+                        BookmarkStore::kBar);
+    store_->AddBookmark(QStringLiteral("B"), Book(QStringLiteral("B")), std::nullopt,
+                        BookmarkStore::kBar);
+    ShowBar(800);
+    const auto source = MakeSource();
+    const BookmarkStore::Page page{QStringLiteral("003.jpg"), 2, BookmarkStore::Mode::Reading};
+    StartAddDrag(source.get(), {{QStringLiteral("X"), Book(QStringLiteral("X")), std::nullopt},
+                                {QStringLiteral("Y (3/10)"), Book(QStringLiteral("Y")), page}});
+    QVERIFY(Dragging());
+    const QPoint before_b = Buttons().at(1)->geometry().topLeft() + QPoint(2, 4);
+    QTest::mouseMove(bar_.get(), before_b);
+    QCOMPARE(QGuiApplication::overrideCursor()->shape(), Qt::DragMoveCursor);
+    QTest::mouseRelease(bar_.get(), Qt::LeftButton, {}, before_b);
+    QVERIFY(!Dragging());
+    QCOMPARE(StoreNames(BookmarkStore::kBar),
+             (QStringList{QStringLiteral("A"), QStringLiteral("X"), QStringLiteral("Y (3/10)"),
+                          QStringLiteral("B")}));
+    const BookmarkStore::Item& x = store_->GetBar().children.at(1);
+    QCOMPARE(x.location, Book(QStringLiteral("X")));
+    QVERIFY(!x.page.has_value());
+    const BookmarkStore::Item& y = store_->GetBar().children.at(2);
+    QCOMPARE(y.location, Book(QStringLiteral("Y")));
+    QCOMPARE(y.page, std::optional<BookmarkStore::Page>(page));
+    QVERIFY(bar_->findChild<BookmarkBubble*>() == nullptr);
+}
+
+void TestBookmarkBar::addDrag_intoAFolderButton_addsThemAtItsEnd()
+{
+    const Id f = store_->AddFolder(QStringLiteral("F"), BookmarkStore::kBar);
+    store_->AddBookmark(QStringLiteral("C"), Book(QStringLiteral("C")), std::nullopt, f);
+    ShowBar(800);
+    const auto source = MakeSource();
+    StartAddDrag(source.get(), {{QStringLiteral("X"), Book(QStringLiteral("X")), std::nullopt}});
+    QToolButton* folder = Buttons().at(0);
+    QTest::mouseMove(folder, folder->rect().center());
+    QVERIFY(folder->isDown());  // shown pressed: into it
+    QTest::mouseRelease(folder, Qt::LeftButton, {}, folder->rect().center());
+    QCOMPARE(StoreNames(f), (QStringList{QStringLiteral("C"), QStringLiteral("X")}));
+    QCOMPARE(StoreNames(BookmarkStore::kBar), QStringList{QStringLiteral("F")});
+}
+
+void TestBookmarkBar::addDrag_overAFolderButton_itsMenuOpensToDropIn()
+{
+    // A moment there opens its menu (M18-11), as for the bar's own drags.
+    const Id f = store_->AddFolder(QStringLiteral("F"), BookmarkStore::kBar);
+    store_->AddBookmark(QStringLiteral("C"), Book(QStringLiteral("C")), std::nullopt, f);
+    ShowBar(800);
+    const auto source = MakeSource();
+    StartAddDrag(source.get(), {{QStringLiteral("X"), Book(QStringLiteral("X")), std::nullopt}});
+    QToolButton* folder = Buttons().at(0);
+    QTest::mouseMove(folder, folder->rect().center());
+    QMenu* menu = folder->menu();
+    QTRY_VERIFY(menu->isVisible());
+    QTest::mouseMove(menu, UpperOf(menu, 0));  // before C
+    QTest::mouseRelease(menu, Qt::LeftButton, {}, UpperOf(menu, 0));
+    QVERIFY(!Dragging());
+    QCOMPARE(StoreNames(f), (QStringList{QStringLiteral("X"), QStringLiteral("C")}));
+    QTRY_VERIFY(!menu->isVisible());
+}
+
+void TestBookmarkBar::addDrag_bookmarkedAlready_addsAnotherOne()
+{
+    // M18.3, 待確認問題 4: as Chrome's.
+    store_->AddBookmark(QStringLiteral("A"), Book(QStringLiteral("A")), std::nullopt,
+                        BookmarkStore::kBar);
+    ShowBar(800);
+    const auto source = MakeSource();
+    StartAddDrag(source.get(), {{QStringLiteral("A2"), Book(QStringLiteral("A")), std::nullopt}});
+    const QPoint after_a(bar_->width() - 10, bar_->height() / 2);
+    QTest::mouseMove(bar_.get(), after_a);
+    QTest::mouseRelease(bar_.get(), Qt::LeftButton, {}, after_a);
+    QCOMPARE(StoreNames(BookmarkStore::kBar),
+             (QStringList{QStringLiteral("A"), QStringLiteral("A2")}));
+}
+
+void TestBookmarkBar::addDrag_noneToAdd_theBarTakesNothing()
+{
+    // Nothing to bookmark (other files): not taken on the bar.
+    store_->AddBookmark(QStringLiteral("A"), Book(QStringLiteral("A")), std::nullopt,
+                        BookmarkStore::kBar);
+    ShowBar(800);
+    const auto source = MakeSource();
+    StartAddDrag(source.get(), {});
+    const QPoint after_a(bar_->width() - 10, bar_->height() / 2);
+    QTest::mouseMove(bar_.get(), after_a);
+    QCOMPARE(QGuiApplication::overrideCursor()->shape(), Qt::ForbiddenCursor);
+    QTest::mouseRelease(bar_.get(), Qt::LeftButton, {}, after_a);
+    QVERIFY(!Dragging());
+    QCOMPARE(StoreNames(BookmarkStore::kBar), QStringList{QStringLiteral("A")});
+}
+
+void TestBookmarkBar::addDrag_overAnotherWidget_itsDataIsSentThere()
+{
+    // The thumbnails' folders take their items so, to move them.
+    ShowBar(800);
+    FormatSink sink;
+    sink.setGeometry(QRect(bar_->mapToGlobal(QPoint(0, bar_->height() + 80)), QSize(200, 120)));
+    sink.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&sink));
+    const auto source = MakeSource();
+    StartAddDrag(source.get(), {{QStringLiteral("X"), Book(QStringLiteral("X")), std::nullopt}});
+    const QPoint on = sink.rect().center();
+    QCursor::setPos(sink.mapToGlobal(on));  // offscreen: the window under the mouse
+    QTest::mouseMove(&sink, on);
+    QCOMPARE(QGuiApplication::overrideCursor()->shape(), Qt::DragMoveCursor);
+    QTest::mouseRelease(&sink, Qt::LeftButton, {}, on);
+    QVERIFY(!Dragging());
+    QVERIFY2(!sink.types.isEmpty() && sink.types.constFirst() == QEvent::DragEnter &&
+                 sink.types.constLast() == QEvent::Drop,
+             qPrintable(QString::number(sink.types.size())));
+    QCOMPARE(sink.dropped, QByteArrayLiteral("items"));
+    QVERIFY(store_->GetBar().children.isEmpty());  // nothing added
+}
+
+void TestBookmarkBar::addDrag_escape_addsNothing()
+{
+    store_->AddBookmark(QStringLiteral("A"), Book(QStringLiteral("A")), std::nullopt,
+                        BookmarkStore::kBar);
+    ShowBar(800);
+    const auto source = MakeSource();
+    StartAddDrag(source.get(), {{QStringLiteral("X"), Book(QStringLiteral("X")), std::nullopt}});
+    const QPoint after_a(bar_->width() - 10, bar_->height() / 2);
+    QTest::mouseMove(bar_.get(), after_a);
+    QTest::keyClick(bar_.get(), Qt::Key_Escape);
+    QVERIFY(!Dragging());
+    QTest::mouseRelease(bar_.get(), Qt::LeftButton, {}, after_a);
+    QCOMPARE(StoreNames(BookmarkStore::kBar), QStringList{QStringLiteral("A")});
 }
 
 }  // namespace tsuzuku
