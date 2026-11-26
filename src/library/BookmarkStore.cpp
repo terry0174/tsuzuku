@@ -156,7 +156,6 @@ std::optional<QList<int>> PathTo(const BookmarkStore::Item& folder, BookmarkStor
     return std::nullopt;
 }
 
-// The bookmarks and the folders among items, those in the folders too.
 // Whether item is a bookmark of location and of the page named page_name,
 // or of the folder or archive itself without one (FindBookmark()).
 bool IsBookmarkOf(const BookmarkStore::Item& item, const VfsPath& location,
@@ -246,6 +245,7 @@ QList<BookmarkStore::Item> WithoutExisting(const QList<BookmarkStore::Item>& ite
     return kept;
 }
 
+// The bookmarks and the folders among items, those in the folders too.
 void Count(const QList<BookmarkStore::Item>& items, int& bookmarks, int& folders)
 {
     for (const BookmarkStore::Item& item : items) {

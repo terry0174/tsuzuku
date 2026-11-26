@@ -293,7 +293,9 @@ void BookmarkManagerDialog::Import()
                 tr("The bookmarks in %1 are all bookmarked already.").arg(name) + skipped);
             return;
         }
-        prompts_.ShowWarning(this, title, none + skipped);  // all too deep there
+        // All too deep there, or (those there already left out) no bookmark
+        // but in empty folders, which are not made.
+        prompts_.ShowWarning(this, title, none + skipped);
         return;
     }
     SetCurrent(result.items.constFirst());
