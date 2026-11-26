@@ -313,6 +313,14 @@ private:
         QString name;  // the bookmark's at first
     };
     std::optional<BookmarkTarget> GetBookmarkTarget() const;
+    // The name of a page's bookmark: the book's and the page, index of
+    // count (M18-13: "第01卷 (3/10)").
+    static QString PageBookmarkName(const VfsPath& book, qsizetype index, qsizetype count);
+    // The thumbnails' items dragged (docs/milestones/M18.3-thumbnail-drag.md):
+    // the bookmarks bar's drag of them, as new bookmarks (folders, archives
+    // and folders in them; an image, its page, in the mode images open in)
+    // and their paths for the thumbnails' folders.
+    void StartItemDrag(const QList<VfsNode>& nodes, const QPixmap& image, const QPoint& global);
     // The star at the end of the location field: filled when the location
     // is bookmarked; disabled, with Ctrl+D, without a location.
     void UpdateBookmarkStar();

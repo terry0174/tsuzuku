@@ -351,6 +351,9 @@ private slots:
     void bookmarkStar_shortcutChanged_tooltipSaysTheNewKey();
     void bookmarkStar_clickedWithTheBubbleOpen_closesItOnly();
     void bookmarkStar_removedWithTheLocationTwice_takesBothAway();
+    void itemDrag_ontoAFolderOfTheThumbnails_movesThemThere();
+    void itemDrag_ontoTheBookmarksBar_addsThemThere();
+    void itemDrag_fileOperationRunning_theFoldersTakeNone();
     void emptyFolder_pathTypedOrMiddleClicked_backspaceGoesUp();
     void bookmarksBar_tabInTheThumbnails_keysStayOffTheBar();
     void bookmarkManager_openABookmark_closesAndGoesThere();
@@ -5529,6 +5532,111 @@ void TestMainWindow::bookmarkStar_removedWithTheLocationTwice_takesBothAway()
     QVERIFY(bookmarks.FindBookmark(location, std::nullopt) == nullptr);
     QCOMPARE(bookmarks.GetBar().children.size(), qsizetype(1));  // F stays
     QTRY_VERIFY(star->toolTip().startsWith(QStringLiteral("Bookmark This Location")));
+}
+
+// The middle of the thumbnail called name, in the viewport of list.
+static QPoint ThumbnailCenter(const QListView* list, const QString& name)
+{
+    const QAbstractItemModel* model = list->model();
+    for (int row = 0; row < model->rowCount(); ++row) {
+        if (model->index(row, 0).data().toString() == name) {
+            return list->visualRect(model->index(row, 0)).center();
+        }
+    }
+    return {};
+}
+
+void TestMainWindow::itemDrag_ontoAFolderOfTheThumbnails_movesThemThere()
+{
+    // docs/milestones/M18.3-thumbnail-drag.md: dragged onto a folder of the
+    // thumbnails, moved into it (as pasting what was cut), the folder then
+    // selected.
+    MainWindow window(*settings_, paths_);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    auto* list =
+        window.findChild<ThumbnailPanel*>()->findChild<QListView*>(QStringLiteral("thumbnailList"));
+    QWidget* viewport = list->viewport();
+    const QPoint from = ThumbnailCenter(list, QStringLiteral("002.jpg"));
+    const QPoint onto = ThumbnailCenter(list, QStringLiteral("第1話"));
+    QVERIFY(!from.isNull() && !onto.isNull());
+    QTest::mousePress(viewport, Qt::LeftButton, {}, from);
+    QTest::mouseMove(viewport, from + QPoint(QApplication::startDragDistance() + 2, 0));
+    QCursor::setPos(viewport->mapToGlobal(onto));  // offscreen: the widget under the mouse
+    QTest::mouseMove(viewport, onto);
+    QVERIFY(QGuiApplication::overrideCursor() != nullptr);
+    QCOMPARE(QGuiApplication::overrideCursor()->shape(), Qt::DragMoveCursor);
+    QTest::mouseRelease(viewport, Qt::LeftButton, {}, onto);
+    QVERIFY(QGuiApplication::overrideCursor() == nullptr);
+    QTRY_VERIFY(QFileInfo::exists(Data(QStringLiteral("作品A/第1話/002.jpg"))));
+    QVERIFY(!QFileInfo::exists(Data(QStringLiteral("作品A/002.jpg"))));
+    // The folder listed again, selected (002.jpg, dragged, was before).
+    const auto* panel = window.findChild<ThumbnailPanel*>();
+    QTRY_VERIFY(panel->GetSelectedNodes().size() == 1 &&
+                panel->GetSelectedNodes().at(0).name == QStringLiteral("第1話"));
+}
+
+void TestMainWindow::itemDrag_ontoTheBookmarksBar_addsThemThere()
+{
+    // Onto the bookmarks bar: bookmarks added, where let go; an image's is
+    // its page's, opened in the mode images open in; other files none.
+    settings_->SetShowBookmarksBar(true);  // hidden at first (M18-08)
+    settings_->SetOpenImageMode(ViewMode::Reading);
+    MainWindow window(*settings_, paths_);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    auto* list =
+        window.findChild<ThumbnailPanel*>()->findChild<QListView*>(QStringLiteral("thumbnailList"));
+    QWidget* viewport = list->viewport();
+    const QPoint folder = ThumbnailCenter(list, QStringLiteral("第1話"));
+    const QPoint image = ThumbnailCenter(list, QStringLiteral("001.jpg"));
+    const QPoint other = ThumbnailCenter(list, QStringLiteral("notes.txt"));
+    QTest::mouseClick(viewport, Qt::LeftButton, {}, folder);
+    QTest::mouseClick(viewport, Qt::LeftButton, Qt::ControlModifier, image);
+    QTest::mouseClick(viewport, Qt::LeftButton, Qt::ControlModifier, other);
+    QTest::mousePress(viewport, Qt::LeftButton, {}, image);
+    QTest::mouseMove(viewport, image + QPoint(QApplication::startDragDistance() + 2, 0));
+    auto* bar = window.findChild<BookmarkBar*>();
+    QVERIFY(bar->isVisible());
+    const QPoint on_bar(bar->width() / 2, bar->height() / 2);
+    QTest::mouseMove(bar, on_bar);
+    QTest::mouseRelease(bar, Qt::LeftButton, {}, on_bar);
+    const BookmarkStore& bookmarks = window.GetBookmarks();
+    QCOMPARE(bookmarks.GetBar().children.size(), qsizetype(2));
+    const BookmarkStore::Item& first = bookmarks.GetBar().children.at(0);
+    QCOMPARE(first.name, QStringLiteral("第1話"));
+    QCOMPARE(first.location, (VfsPath{Data(QStringLiteral("作品A/第1話")), QString()}));
+    QVERIFY(!first.page.has_value());
+    const BookmarkStore::Item& page = bookmarks.GetBar().children.at(1);
+    QCOMPARE(page.name, QStringLiteral("作品A (1/2)"));
+    QCOMPARE(page.location, (VfsPath{Data(QStringLiteral("作品A")), QString()}));
+    QCOMPARE(page.page, (std::optional<BookmarkStore::Page>(BookmarkStore::Page{
+                            QStringLiteral("001.jpg"), 0, BookmarkStore::Mode::Reading})));
+    // Nothing moved.
+    QVERIFY(QFileInfo::exists(Data(QStringLiteral("作品A/001.jpg"))));
+}
+
+void TestMainWindow::itemDrag_fileOperationRunning_theFoldersTakeNone()
+{
+    // One file operation at a time: while one runs, the thumbnails' folders
+    // take no items.
+    MainWindow window(*settings_, paths_);
+    window.show();
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    auto* panel = window.findChild<ThumbnailPanel*>();
+    auto* list = panel->findChild<QListView*>(QStringLiteral("thumbnailList"));
+    const QPoint onto =
+        list->viewport()->mapToGlobal(ThumbnailCenter(list, QStringLiteral("第1話")));
+    const std::unique_ptr<QMimeData> data(
+        ThumbnailModel::MimeOf({VfsPath{Data(QStringLiteral("作品A/001.jpg")), QString()}}));
+    QVERIFY(panel->DragOver(*data, onto));
+    emit window.GetFileActions().BusyChanged(true);
+    QVERIFY(!panel->DragOver(*data, onto));
+    emit window.GetFileActions().BusyChanged(false);
+    QVERIFY(panel->DragOver(*data, onto));
+    panel->DragLeft();
 }
 
 void TestMainWindow::bookmarkStar_clickedWithTheBubbleOpen_closesItOnly()

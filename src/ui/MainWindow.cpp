@@ -74,6 +74,7 @@
 #include "ui/PreviewPanel.h"
 #include "ui/ReadingPanel.h"
 #include "ui/SettingsDialog.h"
+#include "ui/ThumbnailModel.h"
 #include "ui/ThumbnailPanel.h"
 #include "ui/ToastStack.h"
 #include "utils/TaskScheduler.h"
@@ -304,6 +305,8 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     connect(file_actions_.get(), &FileActions::SettingsChanged, this, &MainWindow::ScheduleSave);
     connect(file_actions_.get(), &FileActions::BusyChanged, this, [this](bool busy) {
         loading_->SetWaiting(LoadingIndicator::Wait::FileOperation, busy);
+        // One at a time: items dragged onto a folder wait (M18.3).
+        thumbnails_->SetMoveEnabled(!busy);
     });
     // An image put back by undoing its deletion, in the preview or the reading
     // mode: shown (in the reading mode, at its place in the column, M14).
@@ -334,6 +337,13 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     bookmark_bar_->SetMenuActions({bookmark_manager_action_, show_bookmarks_bar_});
     bookmarks_toolbar_->addWidget(bookmark_bar_);
     connect(bookmark_bar_, &BookmarkBar::OpenRequested, this, &MainWindow::OpenBookmark);
+    // Dragging the thumbnails' items (docs/milestones/M18.3-thumbnail-drag.md):
+    // the bar's drag goes on from there, onto the bar and its menus (bookmarks
+    // added) or onto a folder of the thumbnails (moved into it).
+    bookmark_bar_->AddDropTarget(thumbnails_);
+    connect(thumbnails_, &ThumbnailPanel::DragRequested, this, &MainWindow::StartItemDrag);
+    connect(thumbnails_, &ThumbnailPanel::MoveRequested, file_actions_.get(),
+            &FileActions::MoveInto);
     bookmarks_toolbar_->setVisible(show_bookmarks_bar_->isChecked());
     UpdateBookmarkStar();  // nothing opened yet
     CreateStatusBar();
@@ -2891,12 +2901,50 @@ std::optional<MainWindow::BookmarkTarget> MainWindow::GetBookmarkTarget() const
     if (!book) {
         return std::nullopt;
     }
+    return BookmarkTarget{*book, BookmarkStore::Page{page.GetName(), index, mode},
+                          PageBookmarkName(*book, index, count)};
+}
+
+QString MainWindow::PageBookmarkName(const VfsPath& book, qsizetype index, qsizetype count)
+{
     // The book and the page: "第01卷 (3/10)" (M18-13; the menu of the reading
     // history writes them as before).
-    return BookmarkTarget{
-        *book, BookmarkStore::Page{page.GetName(), index, mode},
-        tr("%1 (%2/%3)", "the bookmark of a page: its book, the page, the pages")
-            .arg(book->GetName(), QString::number(index + 1), QString::number(count))};
+    return tr("%1 (%2/%3)", "the bookmark of a page: its book, the page, the pages")
+        .arg(book.GetName(), QString::number(index + 1), QString::number(count));
+}
+
+void MainWindow::StartItemDrag(const QList<VfsNode>& nodes, const QPixmap& image,
+                               const QPoint& global)
+{
+    QList<BookmarkBar::NewBookmark> adds;
+    QList<VfsPath> paths;
+    // An image's page: as the preview mode counts them (the search aside).
+    const QList<VfsNode> pages = navigator_.GetImages();
+    const BookmarkStore::Mode mode = settings_.GetOpenImageMode() == ViewMode::Reading
+                                         ? BookmarkStore::Mode::Reading
+                                         : BookmarkStore::Mode::Preview;
+    for (const VfsNode& node : nodes) {
+        paths << node.path;
+        if (node.kind == NodeKind::Folder || node.kind == NodeKind::Archive) {
+            adds.append({node.name, node.path, std::nullopt});  // as the context menu's
+            continue;
+        }
+        if (node.kind != NodeKind::Image) {
+            continue;  // other files: nothing to open
+        }
+        const auto page = std::find_if(pages.cbegin(), pages.cend(), [&node](const VfsNode& at) {
+            return IsSameLocation(at.path, node.path);
+        });
+        const std::optional<VfsPath> book = node.path.GetParent();
+        if (page == pages.cend() || !book) {
+            continue;
+        }
+        const qsizetype index = page - pages.cbegin();
+        adds.append({PageBookmarkName(*book, index, pages.size()), *book,
+                     BookmarkStore::Page{node.name, int(index), mode}});
+    }
+    bookmark_bar_->StartAddDrag(adds, std::unique_ptr<QMimeData>(ThumbnailModel::MimeOf(paths)),
+                                image, global);
 }
 
 void MainWindow::UpdateBookmarkStar()
