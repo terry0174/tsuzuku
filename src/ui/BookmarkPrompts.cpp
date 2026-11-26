@@ -11,6 +11,19 @@
 
 namespace tsuzuku {
 
+namespace {
+
+// A message with the user's names in it (folders, files): shown as written,
+// not as rich text ("<b>連載</b>" in bold).
+void ShowMessage(QWidget* parent, QMessageBox::Icon icon, const QString& title, const QString& text)
+{
+    QMessageBox box(icon, title, text, QMessageBox::Ok, parent);
+    box.setTextFormat(Qt::PlainText);
+    box.exec();
+}
+
+}  // namespace
+
 std::optional<QString> BookmarkPrompts::AskFolderName(QWidget* parent, const QString& title,
                                                       const QString& initial)
 {
@@ -29,6 +42,7 @@ bool BookmarkPrompts::ConfirmDeleteFolder(QWidget* parent, const QString& name)
     QMessageBox box(parent);
     box.setIcon(QMessageBox::Question);
     box.setWindowTitle(tr("Delete Folder"));
+    box.setTextFormat(Qt::PlainText);  // the name as written (ShowMessage())
     box.setText(tr("Delete the folder \"%1\" and everything in it?").arg(name));
     box.setInformativeText(tr("This cannot be undone."));
     QPushButton* yes = box.addButton(tr("&Delete"), QMessageBox::AcceptRole);
@@ -68,12 +82,12 @@ std::optional<QString> BookmarkPrompts::AskExportFile(QWidget* parent, const QSt
 
 void BookmarkPrompts::ShowInformation(QWidget* parent, const QString& title, const QString& text)
 {
-    QMessageBox::information(parent, title, text);
+    ShowMessage(parent, QMessageBox::Information, title, text);
 }
 
 void BookmarkPrompts::ShowWarning(QWidget* parent, const QString& title, const QString& text)
 {
-    QMessageBox::warning(parent, title, text);
+    ShowMessage(parent, QMessageBox::Warning, title, text);
 }
 
 std::optional<QString> AskNewFolderName(IBookmarkPrompts& prompts, QWidget* parent)

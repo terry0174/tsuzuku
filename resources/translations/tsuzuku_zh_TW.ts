@@ -4,57 +4,57 @@
 <context>
     <name>BookmarkPrompts</name>
     <message>
-        <location filename="../../src/ui/BookmarkPrompts.cpp" line="19"/>
+        <location filename="../../src/ui/BookmarkPrompts.cpp" line="33"/>
         <source>&amp;Name:</source>
         <translation>名稱(&amp;N)：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/BookmarkPrompts.cpp" line="31"/>
+        <location filename="../../src/ui/BookmarkPrompts.cpp" line="45"/>
         <source>Delete Folder</source>
         <translation>刪除資料夾</translation>
     </message>
     <message>
-        <location filename="../../src/ui/BookmarkPrompts.cpp" line="32"/>
+        <location filename="../../src/ui/BookmarkPrompts.cpp" line="47"/>
         <source>Delete the folder &quot;%1&quot; and everything in it?</source>
         <translation>要刪除資料夾「%1」與其中的全部內容嗎？</translation>
     </message>
     <message>
-        <location filename="../../src/ui/BookmarkPrompts.cpp" line="33"/>
+        <location filename="../../src/ui/BookmarkPrompts.cpp" line="48"/>
         <source>This cannot be undone.</source>
         <translation>此動作無法還原。</translation>
     </message>
     <message>
-        <location filename="../../src/ui/BookmarkPrompts.cpp" line="34"/>
+        <location filename="../../src/ui/BookmarkPrompts.cpp" line="49"/>
         <source>&amp;Delete</source>
         <translation>刪除(&amp;D)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/BookmarkPrompts.cpp" line="56"/>
+        <location filename="../../src/ui/BookmarkPrompts.cpp" line="71"/>
         <source>Import Bookmarks</source>
         <translation>匯入書籤</translation>
     </message>
     <message>
-        <location filename="../../src/ui/BookmarkPrompts.cpp" line="58"/>
+        <location filename="../../src/ui/BookmarkPrompts.cpp" line="73"/>
         <source>Bookmark files (*.json);;All files (*)</source>
         <translation>書籤檔案 (*.json);;所有檔案 (*)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/BookmarkPrompts.cpp" line="64"/>
+        <location filename="../../src/ui/BookmarkPrompts.cpp" line="79"/>
         <source>Export Bookmarks</source>
         <translation>匯出書籤</translation>
     </message>
     <message>
-        <location filename="../../src/ui/BookmarkPrompts.cpp" line="65"/>
+        <location filename="../../src/ui/BookmarkPrompts.cpp" line="80"/>
         <source>Bookmark files (*.json)</source>
         <translation>書籤檔案 (*.json)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/BookmarkPrompts.cpp" line="82"/>
+        <location filename="../../src/ui/BookmarkPrompts.cpp" line="97"/>
         <source>New Folder</source>
         <translation>新增資料夾</translation>
     </message>
     <message>
-        <location filename="../../src/ui/BookmarkPrompts.cpp" line="83"/>
+        <location filename="../../src/ui/BookmarkPrompts.cpp" line="98"/>
         <source>New Folder</source>
         <comment>the name a new folder of bookmarks starts with</comment>
         <translation>新資料夾</translation>
