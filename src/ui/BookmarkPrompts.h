@@ -31,6 +31,16 @@ public:
     virtual std::optional<BookmarkStore::Id> AskFolder(QWidget* parent, BookmarkStore& store,
                                                        const QString& title,
                                                        BookmarkStore::Id initial) = 0;
+    // Where imported bookmarks go (M18-07): a folder of store chosen as
+    // AskFolder() does, from the bar; and whether those bookmarked already
+    // are left out (M18-12: a box to tick there, not ticked). None when
+    // cancelled.
+    struct ImportPlace {
+        BookmarkStore::Id folder = BookmarkStore::kBar;
+        bool skip_existing = false;
+    };
+    virtual std::optional<ImportPlace> AskImportPlace(QWidget* parent, BookmarkStore& store,
+                                                      const QString& title) = 0;
     // The file to import bookmarks from (M18-07); none when cancelled.
     virtual std::optional<QString> AskImportFile(QWidget* parent) = 0;
     // The file to export them to, starting from initial; none when
@@ -53,6 +63,8 @@ public:
     std::optional<BookmarkStore::Id> AskFolder(QWidget* parent, BookmarkStore& store,
                                                const QString& title,
                                                BookmarkStore::Id initial) override;
+    std::optional<ImportPlace> AskImportPlace(QWidget* parent, BookmarkStore& store,
+                                              const QString& title) override;
     std::optional<QString> AskImportFile(QWidget* parent) override;
     std::optional<QString> AskExportFile(QWidget* parent, const QString& initial) override;
     void ShowInformation(QWidget* parent, const QString& title, const QString& text) override;

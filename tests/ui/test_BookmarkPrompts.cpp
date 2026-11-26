@@ -1,11 +1,14 @@
 #include <QApplication>
+#include <QCheckBox>
 #include <QMessageBox>
+#include <QTemporaryDir>
 #include <QTest>
 #include <QTimer>
 
 #include <functional>
 #include <utility>
 
+#include "ui/BookmarkFolderDialog.h"
 #include "ui/BookmarkPrompts.h"
 
 namespace tsuzuku {
@@ -17,6 +20,7 @@ private slots:
     void showInformation_htmlInTheText_shownAsWritten();
     void showWarning_htmlInTheText_shownAsWritten();
     void confirmDeleteFolder_htmlInTheName_shownAsWritten();
+    void askImportPlace_boxTicked_givesTheFolderAndSkipping();
 
 private:
     // The message box show opens, as it is shown: its text format and its
@@ -79,6 +83,45 @@ void TestBookmarkPrompts::confirmDeleteFolder_htmlInTheName_shownAsWritten()
     QVERIFY(!deleted);  // cancelled
     QCOMPARE(format, Qt::PlainText);
     QVERIFY2(shown.contains(QStringLiteral("<b>連載</b>")), qPrintable(shown));
+}
+
+void TestBookmarkPrompts::askImportPlace_boxTicked_givesTheFolderAndSkipping()
+{
+    // M18-12: the folder dialog with the box to tick, not ticked at first.
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    BookmarkStore store(dir.filePath(QStringLiteral("bookmarks.json")));
+    store.Load();
+    const BookmarkStore::Id folder = store.AddFolder(QStringLiteral("F"), BookmarkStore::kBar);
+    BookmarkPrompts prompts;
+    bool shown = false;
+    bool ticked = false;
+    // It waits in a loop of its own: answered from there.
+    QTimer chooser;
+    chooser.setInterval(10);
+    QObject::connect(&chooser, &QTimer::timeout, [&] {
+        auto* dialog = qobject_cast<BookmarkFolderDialog*>(QApplication::activeModalWidget());
+        if (dialog == nullptr) {
+            return;
+        }
+        chooser.stop();
+        auto* box = dialog->findChild<QCheckBox*>(QStringLiteral("bookmarkSkipExisting"));
+        shown = box != nullptr;
+        if (box != nullptr) {
+            ticked = box->isChecked();
+            box->setChecked(true);
+        }
+        dialog->SetFolder(folder);
+        dialog->accept();
+    });
+    chooser.start();
+    const std::optional<IBookmarkPrompts::ImportPlace> place =
+        prompts.AskImportPlace(nullptr, store, QStringLiteral("Import Bookmarks Into"));
+    QVERIFY(shown);
+    QVERIFY(!ticked);
+    QVERIFY(place.has_value());
+    QCOMPARE(place->folder, folder);
+    QVERIFY(place->skip_existing);
 }
 
 }  // namespace tsuzuku

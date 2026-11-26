@@ -1,5 +1,6 @@
 #include "ui/BookmarkFolderDialog.h"
 
+#include <QCheckBox>
 #include <QDialogButtonBox>
 #include <QHBoxLayout>
 #include <QHeaderView>
@@ -95,6 +96,27 @@ void BookmarkFolderDialog::SetFolder(BookmarkStore::Id folder)
     current_ = BookmarkTreeModel::IdOf(folders_->mapToSource(index));
     tree_->setCurrentIndex(index);  // selected too
     tree_->scrollTo(index);
+}
+
+void BookmarkFolderDialog::ShowSkipExisting()
+{
+    if (skip_existing_ != nullptr) {
+        return;
+    }
+    skip_existing_ = new QCheckBox(tr("&Skip bookmarks already added"), this);
+    skip_existing_->setObjectName(QStringLiteral("bookmarkSkipExisting"));
+    skip_existing_->setToolTip(
+        tr("A bookmark whose location is bookmarked already (a page's: the same page) is not "
+           "imported."));
+    skip_existing_->setFocusPolicy(Qt::TabFocus);  // the keys stay in the tree (M18-06)
+    // Under the tree, above the buttons; next to it for Tab.
+    static_cast<QVBoxLayout*>(layout())->insertWidget(1, skip_existing_);
+    setTabOrder(tree_, skip_existing_);
+}
+
+bool BookmarkFolderDialog::GetSkipExisting() const
+{
+    return skip_existing_ != nullptr && skip_existing_->isChecked();
 }
 
 void BookmarkFolderDialog::NewFolder()

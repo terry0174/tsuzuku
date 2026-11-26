@@ -1,4 +1,6 @@
 #include <QAbstractItemModel>
+#include <QApplication>
+#include <QCheckBox>
 #include <QPushButton>
 #include <QTemporaryDir>
 #include <QTest>
@@ -38,6 +40,7 @@ private slots:
     void accept_anotherChosen_isTheFolder();
     void reject_foldersMadeHere_goAgainWhenEmpty();
     void accept_foldersMadeHere_stay();
+    void showSkipExisting_forImporting_aBoxUnderTheTreeNotTicked();
 
 private:
     QTreeView* Tree() const
@@ -51,7 +54,8 @@ private:
     QStringList StoreNames(Id folder) const;
     // A new folder called name made with the dialog's button.
     void NewFolder(const QString& name);
-    void MakeDialog(Id initial);
+    // skip_existing: with the box of an import (ShowSkipExisting()).
+    void MakeDialog(Id initial, bool skip_existing = false);
 
     std::unique_ptr<QTemporaryDir> dir_;
     std::unique_ptr<BookmarkStore> store_;
@@ -86,10 +90,13 @@ void TestBookmarkFolderDialog::cleanup()
     dir_.reset();
 }
 
-void TestBookmarkFolderDialog::MakeDialog(Id initial)
+void TestBookmarkFolderDialog::MakeDialog(Id initial, bool skip_existing)
 {
     dialog_ = std::make_unique<BookmarkFolderDialog>(*store_, *prompts_,
                                                      QStringLiteral("Choose Folder"), initial);
+    if (skip_existing) {
+        dialog_->ShowSkipExisting();
+    }
     dialog_->show();
     QVERIFY(QTest::qWaitForWindowExposed(dialog_.get()));
 }
@@ -207,6 +214,32 @@ void TestBookmarkFolderDialog::accept_foldersMadeHere_stay()
     dialog_->SetFolder(f_);  // another chosen: X stays all the same
     dialog_->accept();
     QCOMPARE(StoreNames(h_), QStringList{QStringLiteral("X")});
+}
+
+void TestBookmarkFolderDialog::showSkipExisting_forImporting_aBoxUnderTheTreeNotTicked()
+{
+    // M18-12: importing, whether the bookmarks there already are left out;
+    // not ticked. Choosing a folder for a bookmark (the bubble's) has none.
+    MakeDialog(kBar);
+    QVERIFY(dialog_->findChild<QCheckBox*>() == nullptr);
+    QVERIFY(!dialog_->GetSkipExisting());
+    MakeDialog(kBar, true);
+    auto* box = dialog_->findChild<QCheckBox*>(QStringLiteral("bookmarkSkipExisting"));
+    QVERIFY(box != nullptr);
+    QVERIFY(box->isVisible());
+    QVERIFY(!box->isChecked());
+    QVERIFY(!dialog_->GetSkipExisting());
+    QVERIFY(box->geometry().top() > Tree()->geometry().bottom());
+    // Ticked by the mouse: the keys stay in the tree (M18-06); Tab goes
+    // there from the tree.
+    Tree()->setFocus();
+    QTRY_COMPARE(QApplication::focusWidget(), static_cast<QWidget*>(Tree()));
+    QTest::mouseClick(box, Qt::LeftButton, {}, QPoint(5, box->height() / 2));
+    QVERIFY(box->isChecked());
+    QVERIFY(dialog_->GetSkipExisting());
+    QCOMPARE(QApplication::focusWidget(), static_cast<QWidget*>(Tree()));
+    QTest::keyClick(Tree(), Qt::Key_Tab);
+    QCOMPARE(QApplication::focusWidget(), static_cast<QWidget*>(box));
 }
 
 }  // namespace tsuzuku

@@ -28,6 +28,7 @@
 #include <QMenuBar>
 #include <QMimeData>
 #include <QPointer>
+#include <QPushButton>
 #include <QSet>
 #include <QSignalSpy>
 #include <QSlider>
@@ -349,6 +350,7 @@ private slots:
     void bookmarkStar_doublePageTurnedOn_followsTheFirstOfTheSpread();
     void bookmarkStar_shortcutChanged_tooltipSaysTheNewKey();
     void bookmarkStar_clickedWithTheBubbleOpen_closesItOnly();
+    void bookmarkStar_removedWithTheLocationTwice_takesBothAway();
     void emptyFolder_pathTypedOrMiddleClicked_backspaceGoesUp();
     void bookmarksBar_tabInTheThumbnails_keysStayOffTheBar();
     void bookmarkManager_openABookmark_closesAndGoesThere();
@@ -5500,6 +5502,32 @@ void TestMainWindow::bookmarkStar_shortcutChanged_tooltipSaysTheNewKey()
     QCOMPARE(star->toolTip(), tip("Ctrl+J"));
     window.GetShortcuts().UnbindShortcut(KeyContext::Global, KeyAction::AddBookmark);
     QCOMPARE(star->toolTip(), QStringLiteral("Bookmark This Location"));
+}
+
+void TestMainWindow::bookmarkStar_removedWithTheLocationTwice_takesBothAway()
+{
+    // M18-12: the same location twice (imported): Remove in the star's
+    // bubble takes both away, as Chrome's, and the star is empty again.
+    MainWindow window(*settings_, paths_);
+    window.show();
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    BookmarkStore& bookmarks = window.GetBookmarks();
+    const VfsPath location{Data(QStringLiteral("作品A")), QString()};
+    bookmarks.AddBookmark(QStringLiteral("A1"), location, std::nullopt, BookmarkStore::kBar);
+    const BookmarkStore::Id folder = bookmarks.AddFolder(QStringLiteral("F"), BookmarkStore::kBar);
+    bookmarks.AddBookmark(QStringLiteral("A2"), location, std::nullopt, folder);
+    QAction* star = BookmarkStar(window);
+    QTRY_VERIFY(star->toolTip().startsWith(QStringLiteral("Edit Bookmark")));
+    star->trigger();
+    QPointer<BookmarkBubble> bubble = window.findChild<BookmarkBubble*>();
+    QVERIFY(!bubble.isNull());
+    QTRY_VERIFY(bubble->isVisible());
+    QTest::mouseClick(bubble->findChild<QPushButton*>(QStringLiteral("bookmarkRemove")),
+                      Qt::LeftButton);
+    QTRY_VERIFY(bubble.isNull());
+    QVERIFY(bookmarks.FindBookmark(location, std::nullopt) == nullptr);
+    QCOMPARE(bookmarks.GetBar().children.size(), qsizetype(1));  // F stays
+    QTRY_VERIFY(star->toolTip().startsWith(QStringLiteral("Bookmark This Location")));
 }
 
 void TestMainWindow::bookmarkStar_clickedWithTheBubbleOpen_closesItOnly()

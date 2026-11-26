@@ -41,6 +41,30 @@ void WriteFile(const QString& path, const QByteArray& data)
     file.write(data);
 }
 
+// A bookmark as a file has it: of Book(book), of its page page when that
+// is not empty.
+QJsonObject BookmarkJson(const QString& name, const QString& book, const QString& page = QString())
+{
+    QJsonObject object{
+        {QStringLiteral("type"), QStringLiteral("bookmark")},
+        {QStringLiteral("name"), name},
+        {QStringLiteral("location"), QJsonObject{{QStringLiteral("host"), Book(book).host},
+                                                 {QStringLiteral("inner"), QString()}}}};
+    if (!page.isEmpty()) {
+        object.insert(QStringLiteral("page_name"), page);
+        object.insert(QStringLiteral("page_index"), 0);
+    }
+    return object;
+}
+
+// A folder as a file has it.
+QJsonObject FolderJson(const QString& name, const QJsonArray& children)
+{
+    return QJsonObject{{QStringLiteral("type"), QStringLiteral("folder")},
+                       {QStringLiteral("name"), name},
+                       {QStringLiteral("children"), children}};
+}
+
 // levels folders, each in the one before, as a file has them.
 QJsonObject Nested(int levels)
 {
@@ -100,6 +124,8 @@ private slots:
     void moveBefore_row_landsWhereDropped();
     void moveBefore_several_keepTheirOrderAndSkipTheRefused();
     void remove_folder_removesWhatIsInIt();
+    void removeBookmarks_ofALocation_removesItsBookmarksWhereverTheyAre();
+    void removeBookmarks_noneThere_changesNothing();
     void changes_unknownId_changeNothing();
     void lastFolder_notSet_isTheBar();
     void lastFolder_set_isWrittenAndReadBack();
@@ -128,6 +154,12 @@ private slots:
     void preview_items_countedNothingAdded();
     void load_deeperThanTheLimit_theDeepFoldersSkipped();
     void import_deeperThanTheLimit_theDeepFoldersSkipped();
+    void import_notSkipping_addsThoseBookmarkedAlreadyToo();
+    void import_skipExisting_leavesOutThoseBookmarkedAlready();
+    void import_skipExisting_onlyTheFirstOfThoseTwiceInTheFile();
+    void import_skipExisting_foldersWithNoBookmarkLeftAreNotMade();
+    void import_skipExistingAllThere_addsNothing();
+    void import_skipExistingHostInAnotherCase_isTheSameOnWindowsOnly();
 
 private:
     QString FilePath() const { return dir_->filePath(QStringLiteral("bookmarks.json")); }
@@ -1005,6 +1037,185 @@ void TestBookmarkStore::import_deeperThanTheLimit_theDeepFoldersSkipped()
     const BookmarkStore::LoadResult loaded = again->Load();
     QVERIFY(loaded.warnings.isEmpty());
     QCOMPARE(DepthOf(again->GetBar()), BookmarkStore::kMaxDepth);
+}
+
+void TestBookmarkStore::removeBookmarks_ofALocation_removesItsBookmarksWhereverTheyAre()
+{
+    // M18-12: the star's Remove, as Chrome's: every bookmark of the location
+    // (twice there after an import), not those of its pages or of others.
+    const auto store = MakeStore();
+    store->Load();
+    store->AddBookmark(QStringLiteral("A"), Book(QStringLiteral("A")), std::nullopt,
+                       BookmarkStore::kBar);
+    const Id f = store->AddFolder(QStringLiteral("F"), BookmarkStore::kBar);
+    store->AddBookmark(QStringLiteral("A again"), Book(QStringLiteral("A")), std::nullopt, f);
+    store->AddBookmark(QStringLiteral("A p3"), Book(QStringLiteral("A")),
+                       Page{QStringLiteral("003.jpg"), 2, BookmarkStore::Mode::Preview}, f);
+    store->AddBookmark(QStringLiteral("B"), Book(QStringLiteral("B")), std::nullopt, f);
+
+    QSignalSpy changed(store.get(), &BookmarkStore::Changed);
+    QCOMPARE(store->RemoveBookmarks(Book(QStringLiteral("A")), std::nullopt), 2);
+    QCOMPARE(changed.count(), 1);
+    QCOMPARE(NamesIn(store->GetBar()), QStringList{QStringLiteral("F")});
+    QCOMPARE(NamesIn(*store->Find(f)), (QStringList{QStringLiteral("A p3"), QStringLiteral("B")}));
+    QVERIFY(store->FindBookmark(Book(QStringLiteral("A")), std::nullopt) == nullptr);
+    // A page's: that page only.
+    QCOMPARE(store->RemoveBookmarks(Book(QStringLiteral("A")), QStringLiteral("003.jpg")), 1);
+    QCOMPARE(NamesIn(*store->Find(f)), QStringList{QStringLiteral("B")});
+    // Written at once.
+    const auto again = MakeStore();
+    again->Load();
+    QCOMPARE(NamesIn(again->GetBar()), QStringList{QStringLiteral("F")});
+    QCOMPARE(NamesIn(again->GetBar().children.constFirst()), QStringList{QStringLiteral("B")});
+}
+
+void TestBookmarkStore::removeBookmarks_noneThere_changesNothing()
+{
+    const auto store = MakeStore();
+    store->Load();
+    store->AddBookmark(QStringLiteral("B"), Book(QStringLiteral("B")), std::nullopt,
+                       BookmarkStore::kBar);
+    QSignalSpy changed(store.get(), &BookmarkStore::Changed);
+    QCOMPARE(store->RemoveBookmarks(Book(QStringLiteral("A")), std::nullopt), 0);
+    QCOMPARE(changed.count(), 0);
+    QCOMPARE(NamesIn(store->GetBar()), QStringList{QStringLiteral("B")});
+}
+
+void TestBookmarkStore::import_notSkipping_addsThoseBookmarkedAlreadyToo()
+{
+    // M18-12: unless asked, all of them (as Chrome's import).
+    const auto store = MakeStore();
+    store->Load();
+    store->AddBookmark(QStringLiteral("A"), Book(QStringLiteral("A")), std::nullopt,
+                       BookmarkStore::kBar);
+    const BookmarkStore::ImportResult result = store->Import(
+        QJsonArray{BookmarkJson(QStringLiteral("A2"), QStringLiteral("A"))}, BookmarkStore::kBar);
+    QCOMPARE(result.bookmarks, 1);
+    QCOMPARE(result.existing, 0);
+    QCOMPARE(NamesIn(store->GetBar()), (QStringList{QStringLiteral("A"), QStringLiteral("A2")}));
+}
+
+void TestBookmarkStore::import_skipExisting_leavesOutThoseBookmarkedAlready()
+{
+    // M18-12: a location bookmarked already (wherever; by another name too)
+    // is not imported, and the bookmark there stays as it is; a page's, the
+    // same page only.
+    const auto store = MakeStore();
+    store->Load();
+    const Id f = store->AddFolder(QStringLiteral("F"), BookmarkStore::kBar);
+    const Id a =
+        store->AddBookmark(QStringLiteral("A"), Book(QStringLiteral("A")), std::nullopt, f);
+    store->AddBookmark(QStringLiteral("B p3"), Book(QStringLiteral("B")),
+                       Page{QStringLiteral("003.jpg"), 2, BookmarkStore::Mode::Reading},
+                       BookmarkStore::kBar);
+    const QJsonArray bar{
+        BookmarkJson(QStringLiteral("A by another name"), QStringLiteral("A")),
+        BookmarkJson(QStringLiteral("B p3 again"), QStringLiteral("B"), QStringLiteral("003.jpg")),
+        BookmarkJson(QStringLiteral("B p4"), QStringLiteral("B"), QStringLiteral("004.jpg")),
+        BookmarkJson(QStringLiteral("B"), QStringLiteral("B")),
+        BookmarkJson(QStringLiteral("C"), QStringLiteral("C"))};
+
+    QSignalSpy changed(store.get(), &BookmarkStore::Changed);
+    const BookmarkStore::ImportResult result = store->Import(bar, BookmarkStore::kBar, true);
+    QCOMPARE(changed.count(), 1);
+    QCOMPARE(result.existing, 2);
+    QCOMPARE(result.bookmarks, 3);
+    QCOMPARE(result.folders, 0);
+    QCOMPARE(result.items.size(), 3);
+    QCOMPARE(NamesIn(store->GetBar()),
+             (QStringList{QStringLiteral("F"), QStringLiteral("B p3"), QStringLiteral("B p4"),
+                          QStringLiteral("B"), QStringLiteral("C")}));
+    QCOMPARE(store->Find(a)->name, QStringLiteral("A"));
+    QCOMPARE(store->GetParent(a), std::optional<Id>(f));
+}
+
+void TestBookmarkStore::import_skipExisting_onlyTheFirstOfThoseTwiceInTheFile()
+{
+    const auto store = MakeStore();
+    store->Load();
+    const QJsonArray bar{
+        BookmarkJson(QStringLiteral("D"), QStringLiteral("D")),
+        FolderJson(QStringLiteral("G"),
+                   QJsonArray{BookmarkJson(QStringLiteral("D2"), QStringLiteral("D")),
+                              BookmarkJson(QStringLiteral("E"), QStringLiteral("E"))})};
+    const BookmarkStore::ImportResult result = store->Import(bar, BookmarkStore::kBar, true);
+    QCOMPARE(result.existing, 1);
+    QCOMPARE(result.bookmarks, 2);
+    QCOMPARE(result.folders, 1);
+    QCOMPARE(NamesIn(store->GetBar()), (QStringList{QStringLiteral("D"), QStringLiteral("G")}));
+    QCOMPARE(NamesIn(store->GetBar().children.at(1)), QStringList{QStringLiteral("E")});
+}
+
+void TestBookmarkStore::import_skipExisting_foldersWithNoBookmarkLeftAreNotMade()
+{
+    // Those emptied by the bookmarks left out, and those empty in the file
+    // too: importing a file again adds no empty folders.
+    const auto store = MakeStore();
+    store->Load();
+    store->AddBookmark(QStringLiteral("A"), Book(QStringLiteral("A")), std::nullopt,
+                       BookmarkStore::kBar);
+    const QJsonArray bar{
+        FolderJson(QStringLiteral("F"),
+                   QJsonArray{BookmarkJson(QStringLiteral("A"), QStringLiteral("A")),
+                              FolderJson(QStringLiteral("F1"), QJsonArray())}),
+        FolderJson(QStringLiteral("G"), QJsonArray()),
+        FolderJson(QStringLiteral("H"),
+                   QJsonArray{FolderJson(
+                       QStringLiteral("H1"),
+                       QJsonArray{BookmarkJson(QStringLiteral("E"), QStringLiteral("E"))})})};
+    const BookmarkStore::ImportResult result = store->Import(bar, BookmarkStore::kBar, true);
+    QCOMPARE(result.existing, 1);
+    QCOMPARE(result.bookmarks, 1);
+    QCOMPARE(result.folders, 2);  // H, and H1 in it
+    QCOMPARE(NamesIn(store->GetBar()), (QStringList{QStringLiteral("A"), QStringLiteral("H")}));
+    QCOMPARE(NamesIn(store->GetBar().children.at(1)), QStringList{QStringLiteral("H1")});
+}
+
+void TestBookmarkStore::import_skipExistingAllThere_addsNothing()
+{
+    // The same file again: nothing to add, nothing changes.
+    const auto store = MakeStore();
+    store->Load();
+    const Id f = store->AddFolder(QStringLiteral("F"), BookmarkStore::kBar);
+    store->AddBookmark(QStringLiteral("A"), Book(QStringLiteral("A")), std::nullopt, f);
+    store->AddFolder(QStringLiteral("Empty"), BookmarkStore::kBar);
+    const QString out = dir_->filePath(QStringLiteral("匯出.json"));
+    QVERIFY(store->Export(out));
+    const std::optional<QJsonArray> bar = BookmarkStore::ReadBookmarksFile(out);
+    QVERIFY(bar.has_value());
+
+    QSignalSpy changed(store.get(), &BookmarkStore::Changed);
+    const BookmarkStore::ImportResult result = store->Import(*bar, f, true);
+    QCOMPARE(changed.count(), 0);
+    QVERIFY(result.items.isEmpty());
+    QCOMPARE(result.existing, 1);
+    QCOMPARE(result.bookmarks, 0);
+    QCOMPARE(result.folders, 0);
+    QCOMPARE(NamesIn(store->GetBar()), (QStringList{QStringLiteral("F"), QStringLiteral("Empty")}));
+    QCOMPARE(NamesIn(*store->Find(f)), QStringList{QStringLiteral("A")});
+}
+
+void TestBookmarkStore::import_skipExistingHostInAnotherCase_isTheSameOnWindowsOnly()
+{
+    // As the star finds it (findBookmark_hostInAnotherCase_isTheSameOnWindowsOnly).
+    const auto store = MakeStore();
+    store->Load();
+    store->AddBookmark(QStringLiteral("Book"), VfsPath{QStringLiteral("D:/Comics/Book"), QString()},
+                       std::nullopt, BookmarkStore::kBar);
+    const QJsonObject other{{QStringLiteral("type"), QStringLiteral("bookmark")},
+                            {QStringLiteral("name"), QStringLiteral("book")},
+                            {QStringLiteral("location"),
+                             QJsonObject{{QStringLiteral("host"), QStringLiteral("d:/comics/BOOK")},
+                                         {QStringLiteral("inner"), QString()}}}};
+    const BookmarkStore::ImportResult result =
+        store->Import(QJsonArray{other}, BookmarkStore::kBar, true);
+#ifdef Q_OS_WIN
+    QCOMPARE(result.existing, 1);
+    QVERIFY(result.items.isEmpty());
+#else
+    QCOMPARE(result.existing, 0);
+    QCOMPARE(result.items.size(), 1);
+#endif
 }
 
 }  // namespace tsuzuku

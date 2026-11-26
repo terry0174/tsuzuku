@@ -34,6 +34,17 @@ public:
         folder_initials << initial;
         return chosen_folder;
     }
+    std::optional<ImportPlace> AskImportPlace(QWidget* /*parent*/, BookmarkStore& /*store*/,
+                                              const QString& title) override
+    {
+        // As AskFolder() from the bar; the box as set.
+        folder_titles << title;
+        folder_initials << BookmarkStore::kBar;
+        if (!chosen_folder) {
+            return std::nullopt;
+        }
+        return ImportPlace{*chosen_folder, skip_existing};
+    }
     std::optional<QString> AskImportFile(QWidget* /*parent*/) override
     {
         ++import_files_asked;
@@ -56,6 +67,7 @@ public:
     std::optional<QString> name;                     // AskFolderName()'s answer; none: cancelled
     bool confirm = false;                            // ConfirmDeleteFolder()'s
     std::optional<BookmarkStore::Id> chosen_folder;  // AskFolder()'s; none: cancelled
+    bool skip_existing = false;                      // AskImportPlace()'s box
     std::optional<QString> import_file;              // AskImportFile()'s; none: cancelled
     std::optional<QString> export_file;              // AskExportFile()'s; none: cancelled
     QStringList titles;

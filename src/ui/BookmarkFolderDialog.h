@@ -4,6 +4,7 @@
 
 #include "library/BookmarkStore.h"
 
+class QCheckBox;
 class QSortFilterProxyModel;
 class QTreeView;
 
@@ -29,6 +30,11 @@ public:
     BookmarkStore::Id GetFolder() const { return current_; }
     // Chooses folder (the bar when it is none).
     void SetFolder(BookmarkStore::Id folder);
+    // Importing (M18-12): a box to tick under the tree, not ticked, whether
+    // the bookmarks there already are left out. Named "bookmarkSkipExisting".
+    void ShowSkipExisting();
+    // Whether it is ticked; false without it.
+    bool GetSkipExisting() const;
 
     // The folders made here removed again, those still empty.
     void reject() override;
@@ -44,6 +50,7 @@ private:
     BookmarkTreeModel* model_ = nullptr;
     QSortFilterProxyModel* folders_ = nullptr;  // the folders, their names only
     QTreeView* tree_ = nullptr;
+    QCheckBox* skip_existing_ = nullptr;  // ShowSkipExisting()'s
     BookmarkStore::Id current_ = BookmarkStore::kBar;
     QList<BookmarkStore::Id> made_;  // the folders made here, in order
 };

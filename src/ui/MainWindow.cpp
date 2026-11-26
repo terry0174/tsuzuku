@@ -2954,6 +2954,9 @@ void MainWindow::ShowBookmarkBubble(BookmarkStore::Id id, bool added,
             QRect(bookmarks_toolbar_->mapToGlobal(QPoint(0, 0)), bookmarks_toolbar_->size());
     }
     bubble->SetNoReplayArea(no_replay);
+    // The star stands for the location: its Remove takes away all of its
+    // bookmarks (M18-12, as Chrome's), the star empty again.
+    bubble->SetRemoveAllOfTheLocation(true);
     if (top_left) {
         bubble->ShowAt(*top_left, Qt::TopLeftCorner);
         return;

@@ -64,6 +64,18 @@ std::optional<BookmarkStore::Id> BookmarkPrompts::AskFolder(QWidget* parent, Boo
     return dialog.GetFolder();
 }
 
+std::optional<IBookmarkPrompts::ImportPlace> BookmarkPrompts::AskImportPlace(QWidget* parent,
+                                                                             BookmarkStore& store,
+                                                                             const QString& title)
+{
+    BookmarkFolderDialog dialog(store, *this, title, BookmarkStore::kBar, parent);
+    dialog.ShowSkipExisting();
+    if (dialog.exec() != QDialog::Accepted) {
+        return std::nullopt;
+    }
+    return ImportPlace{dialog.GetFolder(), dialog.GetSkipExisting()};
+}
+
 std::optional<QString> BookmarkPrompts::AskImportFile(QWidget* parent)
 {
     const QString path = QFileDialog::getOpenFileName(

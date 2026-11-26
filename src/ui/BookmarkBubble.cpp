@@ -65,7 +65,15 @@ BookmarkBubble::BookmarkBubble(BookmarkStore& store, IBookmarkPrompts& prompts,
     remove->setObjectName(QStringLiteral("bookmarkRemove"));
     connect(remove, &QPushButton::clicked, this, [this] {
         done_ = true;
-        store_.Remove(id_);
+        const BookmarkStore::Item* bookmark = store_.Find(id_);
+        if (remove_all_ && bookmark != nullptr) {
+            const VfsPath location = bookmark->location;  // copied: it goes
+            const std::optional<QString> page =
+                bookmark->page ? std::optional<QString>(bookmark->page->name) : std::nullopt;
+            store_.RemoveBookmarks(location, page);
+        } else {
+            store_.Remove(id_);
+        }
         close();
     });
     auto* done = new QPushButton(tr("&Done"), this);

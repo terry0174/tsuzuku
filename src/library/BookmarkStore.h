@@ -80,6 +80,7 @@ public:
         QList<Id> items;       // the items added there, in order
         int bookmarks = 0;     // the bookmarks added, those in the folders too
         int folders = 0;       // the folders added, those in the folders too
+        int existing = 0;      // the bookmarks left out as bookmarked already
         QStringList warnings;  // the items skipped, in English (for the log)
     };
 
@@ -122,6 +123,10 @@ public:
     bool MoveBefore(const QList<Id>& ids, Id folder, int row);
     // Removes an item, a folder with all in it; not the bar.
     bool Remove(Id id);
+    // Removes every bookmark FindBookmark() takes for location and
+    // page_name, wherever it is (M18-12: the star's Remove, as Chrome's);
+    // how many.
+    int RemoveBookmarks(const VfsPath& location, const std::optional<QString>& page_name);
 
     // The folders chosen last, the most recent first, at most
     // kRecentFolders (M18-04: the bubble lists them, as Chrome's); those gone
@@ -153,8 +158,11 @@ public:
     // Adds the items of bar (ReadBookmarksFile()'s) at the end of folder,
     // the bar when it is not a folder (M18-07): read as Load() reads them,
     // those not valid skipped (folders deeper than kMaxDepth there too),
-    // with new ids.
-    ImportResult Import(const QJsonArray& bar, Id folder);
+    // with new ids. skip_existing (M18-12): a bookmark FindBookmark() finds
+    // already is left out, and one twice in bar the second time; then the
+    // folders with no bookmark left are left out too (those empty in bar
+    // as well: the same file imported again adds nothing).
+    ImportResult Import(const QJsonArray& bar, Id folder, bool skip_existing = false);
     // What Import() would add of bar on the bar, adding nothing (no items):
     // whether there is something to import, before asking where it goes.
     static ImportResult Preview(const QJsonArray& bar);

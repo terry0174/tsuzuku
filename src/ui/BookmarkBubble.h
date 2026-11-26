@@ -44,6 +44,10 @@ public:
     // again, as Chrome's does not), the bookmarks bar (its buttons may move
     // as the bubble's changes are applied, and another be clicked).
     void SetNoReplayArea(const QRegion& area) { no_replay_ = area; }
+    // Remove takes away every bookmark of its location (M18-12: opened by
+    // the star, which stands for the location, as Chrome's), not this one
+    // only (opened for it: the bookmarks bar's Edit…).
+    void SetRemoveAllOfTheLocation(bool all) { remove_all_ = all; }
 
 protected:
     // The wheel over the folders: not taken (they change by their list or
@@ -69,9 +73,10 @@ private:
     BookmarkStore::Id id_;
     QLineEdit* name_ = nullptr;
     QComboBox* folder_ = nullptr;
-    int current_ = 0;    // the item of the folder it is in
-    int choose_ = -1;    // the item "Choose Another Folder…"
-    bool done_ = false;  // applied, cancelled or removed: nothing more to do
+    int current_ = 0;          // the item of the folder it is in
+    int choose_ = -1;          // the item "Choose Another Folder…"
+    bool done_ = false;        // applied, cancelled or removed: nothing more to do
+    bool remove_all_ = false;  // SetRemoveAllOfTheLocation()
     QRegion no_replay_;
 };
 

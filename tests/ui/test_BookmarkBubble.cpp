@@ -47,6 +47,8 @@ private slots:
     void escape_nameEdited_closesWithoutTheChanges();
     void close_clickedElsewhere_appliesTheChanges();
     void remove_clicked_removesTheBookmark();
+    void remove_allOfTheLocation_removesEveryBookmarkOfIt();
+    void remove_notAllOfTheLocation_removesItOnly();
     void done_bookmarkRemovedMeanwhile_changesNothing();
     void paint_eachTheme_isFramedAsAMenu();
     void construct_inAFolder_itAndTheRecentOnesThenTheBar();
@@ -237,6 +239,36 @@ void TestBookmarkBubble::remove_clicked_removesTheBookmark()
     QTRY_VERIFY(bubble.isNull());
     QVERIFY(store_->Find(bookmark_) == nullptr);
     QVERIFY(store_->GetBar().children.size() == 1);  // the folder stays
+}
+
+void TestBookmarkBubble::remove_allOfTheLocation_removesEveryBookmarkOfIt()
+{
+    // M18-12: opened by the star, as Chrome's: the location twice (imported)
+    // goes all at once; a page of it stays.
+    const BookmarkStore::Id twice = store_->AddBookmark(
+        QStringLiteral("第01卷 again"), Book(QStringLiteral("第01卷.zip")), std::nullopt, serial_);
+    const BookmarkStore::Id page = store_->AddBookmark(
+        QStringLiteral("第01卷 (3/10)"), Book(QStringLiteral("第01卷.zip")),
+        BookmarkStore::Page{QStringLiteral("003.jpg"), 2, BookmarkStore::Mode::Preview}, serial_);
+    QPointer<BookmarkBubble> bubble = Show(false);
+    bubble->SetRemoveAllOfTheLocation(true);
+    QTest::mouseClick(Child<QPushButton>(bubble, "bookmarkRemove"), Qt::LeftButton);
+    QTRY_VERIFY(bubble.isNull());
+    QVERIFY(store_->Find(bookmark_) == nullptr);
+    QVERIFY(store_->Find(twice) == nullptr);
+    QVERIFY(store_->Find(page) != nullptr);
+}
+
+void TestBookmarkBubble::remove_notAllOfTheLocation_removesItOnly()
+{
+    // Opened for one of them (the bookmarks bar's Edit…): that one.
+    const BookmarkStore::Id twice = store_->AddBookmark(
+        QStringLiteral("第01卷 again"), Book(QStringLiteral("第01卷.zip")), std::nullopt, serial_);
+    QPointer<BookmarkBubble> bubble = Show(false);
+    QTest::mouseClick(Child<QPushButton>(bubble, "bookmarkRemove"), Qt::LeftButton);
+    QTRY_VERIFY(bubble.isNull());
+    QVERIFY(store_->Find(bookmark_) == nullptr);
+    QVERIFY(store_->Find(twice) != nullptr);
 }
 
 void TestBookmarkBubble::done_bookmarkRemovedMeanwhile_changesNothing()

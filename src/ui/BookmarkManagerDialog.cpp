@@ -275,26 +275,39 @@ void BookmarkManagerDialog::Import()
         prompts_.ShowWarning(this, title, none + left_out(readable.warnings));
         return;
     }
-    const std::optional<BookmarkStore::Id> folder =
-        prompts_.AskFolder(this, store_, tr("Import Bookmarks Into"), BookmarkStore::kBar);
-    if (!folder) {
+    const std::optional<IBookmarkPrompts::ImportPlace> place =
+        prompts_.AskImportPlace(this, store_, tr("Import Bookmarks Into"));
+    if (!place) {
         return;
     }
-    qCInfo(lcUi).noquote() << "Importing the bookmarks of" << native;
-    const BookmarkStore::ImportResult result = store_.Import(*bar, *folder);
+    qCInfo(lcUi).noquote() << "Importing the bookmarks of" << native
+                           << (place->skip_existing ? "(skipping those bookmarked already)" : "");
+    const BookmarkStore::ImportResult result =
+        store_.Import(*bar, place->folder, place->skip_existing);
     const QString skipped = left_out(result.warnings);
     if (result.items.isEmpty()) {
+        if (result.existing > 0) {
+            // Nothing wrong: all there (the same file again).
+            prompts_.ShowInformation(
+                this, title,
+                tr("The bookmarks in %1 are all bookmarked already.").arg(name) + skipped);
+            return;
+        }
         prompts_.ShowWarning(this, title, none + skipped);  // all too deep there
         return;
     }
     SetCurrent(result.items.constFirst());
+    const QString existing =
+        result.existing > 0
+            ? u'\n' + tr("Left out, as they are bookmarked already: %1").arg(result.existing)
+            : QString();
     // In one arg(): a name with "%3" in it is not replaced.
     prompts_.ShowInformation(
         this, title,
         tr("Imported from %1 into “%2”.\n\nBookmarks: %3\nFolders: %4")
                 .arg(name, model_->IndexOf(result.folder).data().toString(),
                      QString::number(result.bookmarks), QString::number(result.folders)) +
-            skipped);
+            existing + skipped);
 }
 
 void BookmarkManagerDialog::Export()

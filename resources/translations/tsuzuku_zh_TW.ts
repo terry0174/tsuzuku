@@ -4,57 +4,57 @@
 <context>
     <name>BookmarkPrompts</name>
     <message>
-        <location filename="../../src/ui/BookmarkPrompts.cpp" line="33"/>
+        <location filename="../../src/ui/BookmarkPrompts.cpp" line="32"/>
         <source>&amp;Name:</source>
         <translation>名稱(&amp;N)：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/BookmarkPrompts.cpp" line="45"/>
+        <location filename="../../src/ui/BookmarkPrompts.cpp" line="44"/>
         <source>Delete Folder</source>
         <translation>刪除資料夾</translation>
     </message>
     <message>
-        <location filename="../../src/ui/BookmarkPrompts.cpp" line="47"/>
+        <location filename="../../src/ui/BookmarkPrompts.cpp" line="46"/>
         <source>Delete the folder &quot;%1&quot; and everything in it?</source>
         <translation>要刪除資料夾「%1」與其中的全部內容嗎？</translation>
     </message>
     <message>
-        <location filename="../../src/ui/BookmarkPrompts.cpp" line="48"/>
+        <location filename="../../src/ui/BookmarkPrompts.cpp" line="47"/>
         <source>This cannot be undone.</source>
         <translation>此動作無法還原。</translation>
     </message>
     <message>
-        <location filename="../../src/ui/BookmarkPrompts.cpp" line="49"/>
+        <location filename="../../src/ui/BookmarkPrompts.cpp" line="48"/>
         <source>&amp;Delete</source>
         <translation>刪除(&amp;D)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/BookmarkPrompts.cpp" line="71"/>
+        <location filename="../../src/ui/BookmarkPrompts.cpp" line="82"/>
         <source>Import Bookmarks</source>
         <translation>匯入書籤</translation>
     </message>
     <message>
-        <location filename="../../src/ui/BookmarkPrompts.cpp" line="73"/>
+        <location filename="../../src/ui/BookmarkPrompts.cpp" line="84"/>
         <source>Bookmark files (*.json);;All files (*)</source>
         <translation>書籤檔案 (*.json);;所有檔案 (*)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/BookmarkPrompts.cpp" line="79"/>
+        <location filename="../../src/ui/BookmarkPrompts.cpp" line="90"/>
         <source>Export Bookmarks</source>
         <translation>匯出書籤</translation>
     </message>
     <message>
-        <location filename="../../src/ui/BookmarkPrompts.cpp" line="80"/>
+        <location filename="../../src/ui/BookmarkPrompts.cpp" line="91"/>
         <source>Bookmark files (*.json)</source>
         <translation>書籤檔案 (*.json)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/BookmarkPrompts.cpp" line="97"/>
+        <location filename="../../src/ui/BookmarkPrompts.cpp" line="108"/>
         <source>New Folder</source>
         <translation>新增資料夾</translation>
     </message>
     <message>
-        <location filename="../../src/ui/BookmarkPrompts.cpp" line="98"/>
+        <location filename="../../src/ui/BookmarkPrompts.cpp" line="109"/>
         <source>New Folder</source>
         <comment>the name a new folder of bookmarks starts with</comment>
         <translation>新資料夾</translation>
@@ -494,48 +494,48 @@
 <context>
     <name>tsuzuku::BookmarkBar</name>
     <message>
-        <location filename="../../src/ui/BookmarkBar.cpp" line="123"/>
+        <location filename="../../src/ui/BookmarkBar.cpp" line="132"/>
         <source>More Bookmarks</source>
         <translation>其他書籤</translation>
     </message>
     <message>
-        <location filename="../../src/ui/BookmarkBar.cpp" line="146"/>
+        <location filename="../../src/ui/BookmarkBar.cpp" line="155"/>
         <source>Bookmark the location with the star at the end of the location field</source>
         <translation>按路徑欄右端的 ☆，把目前的位置加入書籤</translation>
     </message>
     <message>
-        <location filename="../../src/ui/BookmarkBar.cpp" line="333"/>
+        <location filename="../../src/ui/BookmarkBar.cpp" line="347"/>
         <source>(Empty)</source>
         <translation>（空的）</translation>
     </message>
     <message>
-        <location filename="../../src/ui/BookmarkBar.cpp" line="453"/>
-        <location filename="../../src/ui/BookmarkBar.cpp" line="461"/>
+        <location filename="../../src/ui/BookmarkBar.cpp" line="471"/>
+        <location filename="../../src/ui/BookmarkBar.cpp" line="479"/>
         <source>&amp;Open</source>
         <translation>開啟(&amp;O)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/BookmarkBar.cpp" line="459"/>
+        <location filename="../../src/ui/BookmarkBar.cpp" line="477"/>
         <source>&amp;Rename…</source>
         <translation>重新命名(&amp;R)…</translation>
     </message>
     <message>
-        <location filename="../../src/ui/BookmarkBar.cpp" line="464"/>
+        <location filename="../../src/ui/BookmarkBar.cpp" line="482"/>
         <source>&amp;Edit…</source>
         <translation>編輯(&amp;E)…</translation>
     </message>
     <message>
-        <location filename="../../src/ui/BookmarkBar.cpp" line="468"/>
+        <location filename="../../src/ui/BookmarkBar.cpp" line="486"/>
         <source>&amp;Delete</source>
         <translation>刪除(&amp;D)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/BookmarkBar.cpp" line="471"/>
+        <location filename="../../src/ui/BookmarkBar.cpp" line="489"/>
         <source>&amp;New Folder…</source>
         <translation>新增資料夾(&amp;N)…</translation>
     </message>
     <message>
-        <location filename="../../src/ui/BookmarkBar.cpp" line="512"/>
+        <location filename="../../src/ui/BookmarkBar.cpp" line="530"/>
         <source>Rename Folder</source>
         <translation>重新命名資料夾</translation>
     </message>
@@ -553,8 +553,8 @@
         <translation>編輯書籤</translation>
     </message>
     <message>
-        <location filename="../../src/ui/BookmarkBubble.cpp" line="112"/>
-        <location filename="../../src/ui/BookmarkBubble.cpp" line="131"/>
+        <location filename="../../src/ui/BookmarkBubble.cpp" line="120"/>
+        <location filename="../../src/ui/BookmarkBubble.cpp" line="139"/>
         <source>Bookmarks Bar</source>
         <translation>書籤列</translation>
     </message>
@@ -574,17 +574,17 @@
         <translation>移除(&amp;R)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/BookmarkBubble.cpp" line="71"/>
+        <location filename="../../src/ui/BookmarkBubble.cpp" line="79"/>
         <source>&amp;Done</source>
         <translation>完成(&amp;D)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/BookmarkBubble.cpp" line="115"/>
+        <location filename="../../src/ui/BookmarkBubble.cpp" line="123"/>
         <source>Choose Another Folder…</source>
         <translation>選擇其他資料夾…</translation>
     </message>
     <message>
-        <location filename="../../src/ui/BookmarkBubble.cpp" line="152"/>
+        <location filename="../../src/ui/BookmarkBubble.cpp" line="160"/>
         <source>Choose Folder</source>
         <translation>選擇資料夾</translation>
     </message>
@@ -592,9 +592,19 @@
 <context>
     <name>tsuzuku::BookmarkFolderDialog</name>
     <message>
-        <location filename="../../src/ui/BookmarkFolderDialog.cpp" line="69"/>
+        <location filename="../../src/ui/BookmarkFolderDialog.cpp" line="70"/>
         <source>&amp;New Folder…</source>
         <translation>新增資料夾(&amp;N)…</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/BookmarkFolderDialog.cpp" line="106"/>
+        <source>&amp;Skip bookmarks already added</source>
+        <translation>略過已經有的書籤(&amp;S)</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/BookmarkFolderDialog.cpp" line="109"/>
+        <source>A bookmark whose location is bookmarked already (a page&apos;s: the same page) is not imported.</source>
+        <translation>位置已經有書籤的不匯入（頁面的書籤是同一頁的）。</translation>
     </message>
 </context>
 <context>
@@ -680,7 +690,17 @@
         <translation>無法讀取而略過的項目：%1（詳見記錄檔）</translation>
     </message>
     <message>
-        <location filename="../../src/ui/BookmarkManagerDialog.cpp" line="294"/>
+        <location filename="../../src/ui/BookmarkManagerDialog.cpp" line="293"/>
+        <source>The bookmarks in %1 are all bookmarked already.</source>
+        <translation>%1 中的書籤都已經有了。</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/BookmarkManagerDialog.cpp" line="302"/>
+        <source>Left out, as they are bookmarked already: %1</source>
+        <translation>已經有而略過的書籤：%1</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/BookmarkManagerDialog.cpp" line="307"/>
         <source>Imported from %1 into “%2”.
 
 Bookmarks: %3
@@ -691,12 +711,12 @@ Folders: %4</source>
 資料夾：%4</translation>
     </message>
     <message>
-        <location filename="../../src/ui/BookmarkManagerDialog.cpp" line="313"/>
+        <location filename="../../src/ui/BookmarkManagerDialog.cpp" line="326"/>
         <source>Export Bookmarks</source>
         <translation>匯出書籤</translation>
     </message>
     <message>
-        <location filename="../../src/ui/BookmarkManagerDialog.cpp" line="314"/>
+        <location filename="../../src/ui/BookmarkManagerDialog.cpp" line="327"/>
         <source>Cannot write %1: %2</source>
         <translation>無法寫入 %1：%2</translation>
     </message>
@@ -2053,13 +2073,13 @@ Folders: %4</source>
         <translation>清除閱讀歷史(&amp;C)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="3081"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="3084"/>
         <source>&amp;Thumbnail Size</source>
         <translation>縮圖大小(&amp;T)</translation>
     </message>
     <message>
         <location filename="../../src/ui/MainWindow.cpp" line="1284"/>
-        <location filename="../../src/ui/MainWindow.cpp" line="3087"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="3090"/>
         <source>&amp;Sort By</source>
         <translation>排序方式(&amp;S)</translation>
     </message>
@@ -2189,172 +2209,172 @@ Folders: %4</source>
         <translation>將這個位置加入書籤</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="3112"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="3115"/>
         <source>Edit Boo&amp;kmark…</source>
         <translation>編輯書籤(&amp;K)…</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="3112"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="3115"/>
         <source>&amp;Add Bookmark…</source>
         <translation>加入書籤(&amp;A)…</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="3138"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="3141"/>
         <source>Automatic (%1)</source>
         <translation>自動判斷（%1）</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="3139"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="3142"/>
         <source>Automatic</source>
         <translation>自動判斷</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="3141"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="3144"/>
         <source>Shift-JIS (Japanese)</source>
         <translation>Shift-JIS（日文）</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="3142"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="3145"/>
         <source>Big5 (Traditional Chinese)</source>
         <translation>Big5（正體中文）</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="3143"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="3146"/>
         <source>GBK (Simplified Chinese)</source>
         <translation>GBK（簡體中文）</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="3144"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="3147"/>
         <source>EUC-KR (Korean)</source>
         <translation>EUC-KR（韓文）</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="3335"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="3338"/>
         <source>1 item in all</source>
         <translation>全部 1 個項目</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="3335"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="3338"/>
         <source>%1 items in all</source>
         <translation>全部 %1 個項目</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="3336"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="3339"/>
         <source>Search results: %1 (%2)</source>
         <translation>搜尋結果：%1（%2）</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="3336"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="3339"/>
         <source>no items</source>
         <translation>0 個項目</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="3368"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="3371"/>
         <source>Images and archives (%1)</source>
         <translation>圖片與壓縮檔 (%1)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="3369"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="3372"/>
         <source>All files (*)</source>
         <translation>所有檔案 (*)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="3371"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="3374"/>
         <source>Open File</source>
         <translation>開啟檔案</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="3380"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="3383"/>
         <source>Open Folder</source>
         <translation>開啟資料夾</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="3410"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="3413"/>
         <source>Restart Tsuzuku</source>
         <translation>重新啟動 Tsuzuku</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="3415"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="3418"/>
         <source>Restart Tsuzuku now?</source>
         <translation>要現在重新啟動 Tsuzuku 嗎？</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="3418"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="3421"/>
         <source>These settings take effect after a restart:</source>
         <translation>這些設定要重新啟動後才會生效：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="3419"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="3422"/>
         <source>, </source>
         <translation>、</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="3420"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="3423"/>
         <source>&amp;Restart Now</source>
         <translation>立即重新啟動(&amp;R)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="3421"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="3424"/>
         <source>&amp;Later</source>
         <translation>稍後(&amp;L)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="3446"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="3449"/>
         <source>Language</source>
         <translation>語言</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="3449"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="3452"/>
         <source>Log files kept</source>
         <translation>保留的記錄檔數量</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="3321"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="3324"/>
         <source>%1 folder</source>
         <translation>%1 個資料夾</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="3124"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="3127"/>
         <source>File Na&amp;me Encoding</source>
         <translation>檔名的編碼(&amp;M)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="3321"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="3324"/>
         <source>%1 folders</source>
         <translation>%1 個資料夾</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="3324"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="3327"/>
         <source>%1 archive</source>
         <translation>%1 個壓縮檔</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="3324"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="3327"/>
         <source>%1 archives</source>
         <translation>%1 個壓縮檔</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="3327"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="3330"/>
         <source>%1 image</source>
         <translation>%1 張圖片</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="3327"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="3330"/>
         <source>%1 images</source>
         <translation>%1 張圖片</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="3330"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="3333"/>
         <source>%1 other file</source>
         <translation>%1 個其他檔案</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="3330"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="3333"/>
         <source>%1 other files</source>
         <translation>%1 個其他檔案</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="3332"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="3335"/>
         <source>, </source>
         <comment>between the item counts in the status bar</comment>
         <translation>、</translation>

@@ -78,6 +78,8 @@ private slots:
     void import_folderCancelled_addsNothing();
     void import_notBookmarks_warnsWithoutAskingTheFolder();
     void import_itemsLeftOut_toldHowMany();
+    void import_skipExistingTicked_leavesThemOutAndToldHowMany();
+    void import_skipExistingAllThere_toldNothingAdded();
 
 private:
     QTreeView* Tree() const
@@ -675,6 +677,51 @@ void TestBookmarkManagerDialog::import_itemsLeftOut_toldHowMany()
     QCOMPARE(prompts_->informed.size(), 1);
     QCOMPARE(prompts_->folder_titles.size(), 1);  // for x.json
     QCOMPARE(store_->GetBar().children.size(), qsizetype(4));
+}
+
+void TestBookmarkManagerDialog::import_skipExistingTicked_leavesThemOutAndToldHowMany()
+{
+    // M18-12: ticked, the bookmarks there already (A, and C in B, by other
+    // names) are left out, and so their folder; told how many.
+    const QString file = dir_->filePath(QStringLiteral("x.json"));
+    WriteFile(file, R"({"version": "1.0", "bar": [
+        {"type": "bookmark", "name": "A again", "location": {"host": "D:/漫畫/A"}},
+        {"type": "folder", "name": "G", "children": [
+            {"type": "bookmark", "name": "C again", "location": {"host": "D:/漫畫/C"}}]},
+        {"type": "bookmark", "name": "X", "location": {"host": "D:/漫畫/X"}},
+        {"type": "bookmark", "name": "沒有位置"}]})");
+    prompts_->import_file = file;
+    prompts_->chosen_folder = kBar;
+    prompts_->skip_existing = true;
+    Button(QStringLiteral("&Import…"))->click();
+    QCOMPARE(StoreNames(kBar), (QStringList{QStringLiteral("A"), QStringLiteral("B"),
+                                            QStringLiteral("F"), QStringLiteral("X")}));
+    QCOMPARE(prompts_->informed,
+             QStringList{
+                 QStringLiteral("Import Bookmarks: Imported from x.json into “Bookmarks Bar”.\n\n"
+                                "Bookmarks: 1\nFolders: 0\n"
+                                "Left out, as they are bookmarked already: 2\n"
+                                "Left out, as they could not be read: 1 (see the log)")});
+    QVERIFY(prompts_->warned.isEmpty());
+}
+
+void TestBookmarkManagerDialog::import_skipExistingAllThere_toldNothingAdded()
+{
+    // The same bookmarks again: nothing added, and told so (nothing is
+    // wrong: not a warning).
+    const QString file = dir_->filePath(QStringLiteral("匯出.json"));
+    QVERIFY(store_->Export(file));
+    prompts_->import_file = file;
+    prompts_->chosen_folder = b_;
+    prompts_->skip_existing = true;
+    Button(QStringLiteral("&Import…"))->click();
+    QCOMPARE(StoreNames(kBar),
+             (QStringList{QStringLiteral("A"), QStringLiteral("B"), QStringLiteral("F")}));
+    QCOMPARE(StoreNames(b_), (QStringList{QStringLiteral("C"), QStringLiteral("D")}));
+    QCOMPARE(prompts_->informed,
+             QStringList{QStringLiteral(
+                 "Import Bookmarks: The bookmarks in 匯出.json are all bookmarked already.")});
+    QVERIFY(prompts_->warned.isEmpty());
 }
 
 }  // namespace tsuzuku

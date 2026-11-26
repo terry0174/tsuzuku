@@ -157,6 +157,95 @@ std::optional<QList<int>> PathTo(const BookmarkStore::Item& folder, BookmarkStor
 }
 
 // The bookmarks and the folders among items, those in the folders too.
+// Whether item is a bookmark of location and of the page named page_name,
+// or of the folder or archive itself without one (FindBookmark()).
+bool IsBookmarkOf(const BookmarkStore::Item& item, const VfsPath& location,
+                  const std::optional<QString>& page_name)
+{
+    if (item.folder) {
+        return false;
+    }
+    // Pages are named as listed: the same case.
+    const bool same_page =
+        page_name ? item.page && item.page->name == *page_name : !item.page.has_value();
+    return same_page && IsSameLocation(item.location, location);
+}
+
+std::optional<QString> PageNameOf(const BookmarkStore::Item& bookmark)
+{
+    return bookmark.page ? std::optional<QString>(bookmark.page->name) : std::nullopt;
+}
+
+// Bookmarks to find again as IsBookmarkOf() does (M18-12: those bookmarked
+// already, when importing), by a key the same for those it takes for the
+// same: the host folded on Windows, as IsSameLocation() compares it there.
+class BookmarkSet {
+public:
+    void Add(const BookmarkStore::Item& bookmark) { by_key_[KeyOf(bookmark)] << bookmark; }
+    // Of folder, those in its folders too.
+    void AddAll(const BookmarkStore::Item& folder)
+    {
+        for (const BookmarkStore::Item& item : folder.children) {
+            if (item.folder) {
+                AddAll(item);
+            } else {
+                Add(item);
+            }
+        }
+    }
+    bool Contains(const BookmarkStore::Item& bookmark) const
+    {
+        const auto same = by_key_.constFind(KeyOf(bookmark));
+        if (same == by_key_.cend()) {
+            return false;
+        }
+        return std::any_of(same->cbegin(), same->cend(), [&](const BookmarkStore::Item& other) {
+            return IsBookmarkOf(other, bookmark.location, PageNameOf(bookmark));
+        });
+    }
+
+private:
+    static QString KeyOf(const BookmarkStore::Item& bookmark)
+    {
+#ifdef Q_OS_WIN
+        const QString host = bookmark.location.host.toCaseFolded();
+#else
+        const QString host = bookmark.location.host;
+#endif
+        // A page's name after a mark: none apart from an empty name.
+        return host + u'\n' + bookmark.location.inner + u'\n' +
+               (bookmark.page ? u'\1' + bookmark.page->name : QString());
+    }
+
+    QHash<QString, QList<BookmarkStore::Item>> by_key_;
+};
+
+// items without the bookmarks in seen (those there already, and those kept
+// before, added to it as they are kept), counted in left; then without the
+// folders left with no bookmark (M18-12).
+QList<BookmarkStore::Item> WithoutExisting(const QList<BookmarkStore::Item>& items,
+                                           BookmarkSet& seen, int& left)
+{
+    QList<BookmarkStore::Item> kept;
+    for (const BookmarkStore::Item& item : items) {
+        if (item.folder) {
+            BookmarkStore::Item folder = item;
+            folder.children = WithoutExisting(item.children, seen, left);
+            if (!folder.children.isEmpty()) {  // its folders kept have bookmarks
+                kept << folder;
+            }
+            continue;
+        }
+        if (seen.Contains(item)) {
+            ++left;
+            continue;
+        }
+        seen.Add(item);
+        kept << item;
+    }
+    return kept;
+}
+
 void Count(const QList<BookmarkStore::Item>& items, int& bookmarks, int& folders)
 {
     for (const BookmarkStore::Item& item : items) {
@@ -310,10 +399,7 @@ const BookmarkStore::Item* BookmarkStore::FindBookmark(
                 }
                 continue;
             }
-            // Pages are named as listed: the same case.
-            const bool same_page =
-                page_name ? item.page && item.page->name == *page_name : !item.page.has_value();
-            if (same_page && IsSameLocation(item.location, location)) {
+            if (IsBookmarkOf(item, location, page_name)) {
                 return &item;
             }
         }
@@ -424,6 +510,28 @@ bool BookmarkStore::Remove(Id id)
     parent->children.removeAt(position);
     OnChanged();
     return true;
+}
+
+int BookmarkStore::RemoveBookmarks(const VfsPath& location, const std::optional<QString>& page_name)
+{
+    const std::function<int(Item&)> remove = [&](Item& folder) {
+        int removed = 0;
+        for (qsizetype i = folder.children.size() - 1; i >= 0; --i) {
+            Item& item = folder.children[i];
+            if (item.folder) {
+                removed += remove(item);
+            } else if (IsBookmarkOf(item, location, page_name)) {
+                folder.children.removeAt(i);
+                ++removed;
+            }
+        }
+        return removed;
+    };
+    const int removed = remove(bar_);
+    if (removed > 0) {
+        OnChanged();
+    }
+    return removed;
 }
 
 QList<BookmarkStore::Id> BookmarkStore::GetRecentFolders() const
@@ -554,7 +662,8 @@ BookmarkStore::ImportResult BookmarkStore::Preview(const QJsonArray& bar)
     return result;
 }
 
-BookmarkStore::ImportResult BookmarkStore::Import(const QJsonArray& bar, Id folder)
+BookmarkStore::ImportResult BookmarkStore::Import(const QJsonArray& bar, Id folder,
+                                                  bool skip_existing)
 {
     ImportResult result;
     Item* into = FindItem(folder);
@@ -567,7 +676,12 @@ BookmarkStore::ImportResult BookmarkStore::Import(const QJsonArray& bar, Id fold
         ++depth;
     }
     QHash<QString, Id> folders;  // for recent_folders, which are not taken
-    const QList<Item> items = ParseItems(bar, QString(), depth, next_id_, result.warnings, folders);
+    QList<Item> items = ParseItems(bar, QString(), depth, next_id_, result.warnings, folders);
+    if (skip_existing) {
+        BookmarkSet seen;
+        seen.AddAll(bar_);
+        items = WithoutExisting(items, seen, result.existing);
+    }
     result.folder = into->id;
     if (items.isEmpty()) {
         return result;
