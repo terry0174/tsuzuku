@@ -208,6 +208,9 @@ private:
     // The mouse and the keys are taken as they reach a widget, not before
     // in its window.
     bool OnDragEvent(QObject* watched, QEvent* event);
+    // The drag's image on top of the windows while a drag goes on: a menu
+    // shown later is over it (M18.3-03).
+    void RaiseDragImage();
     // The open menu filled here at global: the last opened when they
     // overlap (the menus open are a chain).
     static QMenu* OpenMenuAt(const QPoint& global);

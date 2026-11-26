@@ -20,6 +20,7 @@
 
 #include <algorithm>
 #include <memory>
+#include <utility>
 
 #include "FakeBookmarkPrompts.h"
 #include "library/BookmarkStore.h"
@@ -145,6 +146,45 @@ public:
     QByteArray dropped;
 };
 
+// The windows shown and the drag's image raised, in order, as an event
+// filter of the application (M18.3-03).
+class ShownAndRaised : public QObject {
+public:
+    // Whether the drag's image was raised after window was last shown.
+    bool RaisedAfterShown(const QObject* window) const
+    {
+        qsizetype shown = -1;
+        qsizetype raised = -1;
+        for (qsizetype i = 0; i < events_.size(); ++i) {
+            if (events_.at(i).first == window && events_.at(i).second == QEvent::Show) {
+                shown = i;
+            } else if (events_.at(i).second == QEvent::ZOrderChange) {
+                raised = i;
+            }
+        }
+        return shown >= 0 && raised > shown;
+    }
+
+protected:
+    bool eventFilter(QObject* watched, QEvent* event) override
+    {
+        if (!watched->isWidgetType()) {
+            return false;
+        }
+        const auto* widget = static_cast<QWidget*>(watched);
+        if (event->type() == QEvent::Show && widget->isWindow()) {
+            events_.append({watched, QEvent::Show});
+        } else if (event->type() == QEvent::ZOrderChange &&
+                   widget->objectName() == QStringLiteral("bookmarkDragImage")) {
+            events_.append({watched, QEvent::ZOrderChange});
+        }
+        return false;
+    }
+
+private:
+    QList<std::pair<const QObject*, QEvent::Type>> events_;
+};
+
 class MouseMoves : public QObject {
 public:
     QList<QObject*> receivers;
@@ -246,6 +286,7 @@ private slots:
     void drag_overAWidgetNotTakingItsData_theArrow();
     void addDrag_overAWidgetRefusingItThere_forbidden();
     void addDrag_overADropTargetWithNothingThere_theArrow();
+    void drag_aMenuOpensOverTheImage_theImageGoesOnTop();
 
 private:
     // The visible buttons' texts, left to right.
@@ -2389,6 +2430,38 @@ void TestBookmarkBar::addDrag_overADropTargetWithNothingThere_theArrow()
     QVERIFY(!Dragging());
     QVERIFY(target.dropped.isEmpty());
     QCOMPARE(target.left, 1);
+}
+
+void TestBookmarkBar::drag_aMenuOpensOverTheImage_theImageGoesOnTop()
+{
+    // M18.3-03: a folder's menu opening as the drag stays on its button
+    // (M18-11), or a submenu in it, shows over the drag's image: the image
+    // goes on top again, as the system's drags have theirs.
+    store_->AddBookmark(QStringLiteral("A"), Book(QStringLiteral("A")), std::nullopt,
+                        BookmarkStore::kBar);
+    const Id f = store_->AddFolder(QStringLiteral("F"), BookmarkStore::kBar);
+    const Id s = store_->AddFolder(QStringLiteral("S"), f);
+    store_->AddBookmark(QStringLiteral("X"), Book(QStringLiteral("X")), std::nullopt, s);
+    ShowBar(800);
+    ShownAndRaised order;
+    qApp->installEventFilter(&order);
+    QToolButton* button = Buttons().at(0);
+    QToolButton* folder = Buttons().at(1);
+    const QPoint from = button->rect().center();
+    QTest::mousePress(button, Qt::LeftButton, {}, from);
+    QTest::mouseMove(button, from + QPoint(QApplication::startDragDistance() + 2, 0));
+    QTest::mouseMove(folder, folder->rect().center());
+    QMenu* menu = folder->menu();
+    QTRY_VERIFY(menu->isVisible());
+    QTRY_VERIFY(order.RaisedAfterShown(menu));
+    QTest::mouseMove(menu, MiddleOf(menu, 0));  // on S: its menu opens
+    QMenu* submenu = menu->actions().at(0)->menu();
+    QTRY_VERIFY(submenu->isVisible());
+    QTRY_VERIFY(order.RaisedAfterShown(submenu));
+    qApp->removeEventFilter(&order);
+    QTest::keyClick(submenu, Qt::Key_Escape);  // cancelled
+    QVERIFY(!Dragging());
+    QTest::mouseRelease(menu, Qt::LeftButton, {}, MiddleOf(menu, 0));
 }
 
 }  // namespace tsuzuku

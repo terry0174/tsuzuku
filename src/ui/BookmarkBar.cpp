@@ -1278,8 +1278,25 @@ bool BookmarkBar::OnDragEvent(QObject* watched, QEvent* event)
                 ClosePopups();
             }
             return true;
+        case QEvent::Show:
+            // A window shown over the image, as a folder's menu opening
+            // (M18-11): Qt raises a menu as it shows it. The image goes on
+            // top again (M18.3-03): now, before the system shows the window,
+            // and once it has.
+            if (watched != drag_image_ && static_cast<QWidget*>(watched)->isWindow()) {
+                RaiseDragImage();
+                QTimer::singleShot(0, this, &BookmarkBar::RaiseDragImage);
+            }
+            return false;
         default:
             return false;
+    }
+}
+
+void BookmarkBar::RaiseDragImage()
+{
+    if (drag_ != nullptr && drag_image_ != nullptr && drag_image_->isVisible()) {
+        drag_image_->raise();
     }
 }
 
