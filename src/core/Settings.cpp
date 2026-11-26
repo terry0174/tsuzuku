@@ -365,7 +365,7 @@ const QList<KnownKey>& KnownKeys()
         {kWriteCrashDump, true, IsBool},
         {kFontSize, 0, IsFontSize},
         {kTheme, QStringLiteral("dark"), IsTheme},
-        {kShowBookmarksBar, true, IsBool},
+        {kShowBookmarksBar, false, IsBool},  // hidden at first, as Chrome's (M18-08)
         {kSortKey, QStringLiteral("name"), IsSortKey},
         {kSortDescending, false, IsBool},
         {kLastLocationHost, QString(), IsString},

@@ -331,7 +331,7 @@ private slots:
     void bookmarkStar_lastFolderChosen_putsTheBookmarkThere();
     void addBookmark_ctrlD_isTheStar();
     void bookmarkStar_noLocation_isDisabled();
-    void bookmarksBar_default_isShownBelowTheToolbar();
+    void bookmarksBar_default_isHiddenAndShownBelowTheToolbar();
     void showBookmarksBar_toggled_hidesItAndRemembers();
     void bookmarksBar_bookmarkOfAFolder_opensIt();
     void bookmarksBar_bookmarkOfAPage_opensThePageInItsMode();
@@ -5138,27 +5138,31 @@ void TestMainWindow::bookmarkStar_noLocation_isDisabled()
     QVERIFY(!window.findChild<QAction*>(QStringLiteral("action_global_add_bookmark"))->isEnabled());
 }
 
-void TestMainWindow::bookmarksBar_default_isShownBelowTheToolbar()
+void TestMainWindow::bookmarksBar_default_isHiddenAndShownBelowTheToolbar()
 {
     // docs/milestones/M18-bookmarks.md, 圖 2 and 待確認問題 2: below the
-    // toolbar, shown at first; Ctrl+Shift+B, as a browser.
+    // toolbar, hidden at first (M18-08); Ctrl+Shift+B, as a browser.
     MainWindow window(*settings_, paths_);
     window.show();
     const QToolBar* bar = BookmarksToolBar(window);
     QVERIFY(bar != nullptr);
+    QAction* show =
+        window.findChild<QAction*>(QStringLiteral("action_global_toggle_bookmarks_bar"));
+    QVERIFY(!bar->isVisible());
+    QVERIFY(!show->isChecked());
+    show->trigger();
     QTRY_VERIFY(bar->isVisible());
     const auto* navigation = window.findChild<QToolBar*>(QStringLiteral("navigationToolBar"));
     QVERIFY2(bar->geometry().top() > navigation->geometry().top(),
              qPrintable(QStringLiteral("%1, %2").arg(bar->y()).arg(navigation->y())));
     QVERIFY(bar->geometry().top() >= navigation->geometry().bottom());
-    const QAction* show =
-        window.findChild<QAction*>(QStringLiteral("action_global_toggle_bookmarks_bar"));
     QVERIFY(show->isChecked());
     QCOMPARE(show->shortcut(), QKeySequence(QStringLiteral("Ctrl+Shift+B")));
 }
 
 void TestMainWindow::showBookmarksBar_toggled_hidesItAndRemembers()
 {
+    settings_->SetShowBookmarksBar(true);  // hidden at first (M18-08)
     {
         MainWindow window(*settings_, paths_);
         window.show();
@@ -5177,6 +5181,7 @@ void TestMainWindow::showBookmarksBar_toggled_hidesItAndRemembers()
 void TestMainWindow::bookmarksBar_bookmarkOfAFolder_opensIt()
 {
     // As 檔案 → 開啟資料夾: in the mode set for folders (the thumbnails here).
+    settings_->SetShowBookmarksBar(true);  // hidden at first (M18-08)
     MainWindow window(*settings_, paths_);
     window.show();
     window.GetBookmarks().AddBookmark(QStringLiteral("作品A"),
@@ -5196,6 +5201,7 @@ void TestMainWindow::bookmarksBar_bookmarkOfAFolder_opensIt()
 void TestMainWindow::bookmarksBar_bookmarkOfAPage_opensThePageInItsMode()
 {
     // As a book of the reading history: its page, in the mode it was seen in.
+    settings_->SetShowBookmarksBar(true);  // hidden at first (M18-08)
     const QString album = Data(QStringLiteral("畫冊"));
     CreateImages(album,
                  {QStringLiteral("001.png"), QStringLiteral("002.png"), QStringLiteral("003.png")});
@@ -5220,6 +5226,7 @@ void TestMainWindow::bookmarksBar_topBarsAutoHidden_hiddenAndShownWithThem()
 {
     // 待確認問題 3: a part of the top bars. With them hidden in the preview
     // mode, hidden too; shown with them at the top edge.
+    settings_->SetShowBookmarksBar(true);  // hidden at first (M18-08)
     settings_->SetAutoHideTopBar(true);
     const QString album = Data(QStringLiteral("畫冊"));
     CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
@@ -5339,6 +5346,7 @@ void TestMainWindow::bookmarksMenu_letters_eachOnce()
 void TestMainWindow::bookmarksBar_contextMenu_endsWithTheManagerAndTheBar()
 {
     // docs/milestones/M18-bookmarks.md, 書籤列: as in Chrome.
+    settings_->SetShowBookmarksBar(true);  // hidden at first (M18-08)
     MainWindow window(*settings_, paths_);
     window.show();
     window.GetBookmarks().AddBookmark(QStringLiteral("作品A"),
@@ -5437,6 +5445,7 @@ void TestMainWindow::bookmarksBar_tabInTheThumbnails_keysStayOffTheBar()
     // As with the toolbar's buttons: the keys of the thumbnails would stop
     // working on a bookmark's button (the Bookmarks menu has the bookmarks
     // for the keys).
+    settings_->SetShowBookmarksBar(true);  // hidden at first (M18-08)
     MainWindow window(*settings_, paths_);
     window.GetBookmarks().AddBookmark(QStringLiteral("作品A"),
                                       VfsPath{Data(QStringLiteral("作品A")), QString()},

@@ -19,7 +19,7 @@ class TestSettings : public QObject {
 private slots:
     void init();
     void load_missingFile_usesDefaults();
-    void showBookmarksBar_default_isShownAndWrittenBack();
+    void showBookmarksBar_default_isHiddenAndWrittenBack();
     void save_thenLoad_keepsValues();
     void setAtLastPage_eachValue_isSavedByItsName_data();
     void setAtLastPage_eachValue_isSavedByItsName();
@@ -125,22 +125,23 @@ QJsonObject TestSettings::ReadSettingsFile() const
     return QJsonDocument::fromJson(file.readAll()).object();
 }
 
-void TestSettings::showBookmarksBar_default_isShownAndWrittenBack()
+void TestSettings::showBookmarksBar_default_isHiddenAndWrittenBack()
 {
-    // docs/milestones/M18-bookmarks.md, 待確認問題 2: shown at first.
+    // docs/milestones/M18-bookmarks.md, 待確認問題 2: hidden at first, as
+    // Chrome's (M18-08; shown in the first delivery).
     {
         Settings settings(SettingsPath());
         settings.Load();
-        QVERIFY(settings.GetShowBookmarksBar());
-        settings.SetShowBookmarksBar(false);
+        QVERIFY(!settings.GetShowBookmarksBar());
+        settings.SetShowBookmarksBar(true);
         QString error;
         QVERIFY2(settings.Save(&error), qPrintable(error));
     }
     const QJsonObject ui = ReadSettingsFile().value(QStringLiteral("ui")).toObject();
-    QCOMPARE(ui.value(QStringLiteral("show_bookmarks_bar")), QJsonValue(false));
+    QCOMPARE(ui.value(QStringLiteral("show_bookmarks_bar")), QJsonValue(true));
     Settings settings(SettingsPath());
     settings.Load();
-    QVERIFY(!settings.GetShowBookmarksBar());
+    QVERIFY(settings.GetShowBookmarksBar());
 }
 
 void TestSettings::load_missingFile_usesDefaults()

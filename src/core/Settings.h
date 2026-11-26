@@ -101,7 +101,7 @@ public:
     void SetThumbnailSize(int size);
 
     // ui.show_bookmarks_bar: the bookmarks bar below the toolbar
-    // (docs/milestones/M18-bookmarks.md), default true
+    // (docs/milestones/M18-bookmarks.md), default false (M18-08)
     bool GetShowBookmarksBar() const;
     void SetShowBookmarksBar(bool show);
 
