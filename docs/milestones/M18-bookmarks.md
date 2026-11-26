@@ -1,6 +1,6 @@
 # M18 書籤
 
-- 狀態：驗收中（2026-11-26 第一次交付；驗收紀錄 M18-01～M18-08 已完成，M18-07 新增匯入、匯出；同日第二次交付。第二次驗收的 M18-09（從子選單拖曳時當機）已修正，同日第三次交付。第三次驗收的 M18-10（第三層的拖曳放開後停住）、M18-11（拖到資料夾按鈕上時自動展開）：書籤列與下拉選單的拖曳改由程式自己處理，同日第四次交付，含暫時的偵查記錄。第四次驗收：M18-10、M18-11 確認，偵查記錄已移除；負責人追加 M18-12（重複的書籤）、M18-13（頁面的書籤的名稱），同日接續時完成，第五次交付）。開始時負責人改變需求（2026-11-25）：Chrome 風格，工具列下方的書籤列（可以選擇是否顯示）、以資料夾分類、路徑旁的圖示快速加入書籤。畫面在 2026-11-26 定案（待確認問題 1–6 照建議），寫進 project_plan（v2.84）
+- 狀態：完成（2026-11-26 通過，第五次交付之後；驗收時的 M18-01～M18-13 都已完成）。開始時負責人改變需求（2026-11-25）：Chrome 風格，工具列下方的書籤列（可以選擇是否顯示）、以資料夾分類、路徑旁的圖示快速加入書籤。畫面在 2026-11-26 定案（待確認問題 1–6 照建議），寫進 project_plan（v2.84）
 - 分支：`m18-bookmarks`
 - 對應的工作項目：project_plan 5.2（書籤）
 
@@ -572,6 +572,7 @@
 - `/code-review` 審查 `a0e8c90..c3ec2ac`：3 個小問題，沒有錯誤。修正 2 個註解（`ed8d79a`：`Count()` 的註解被新的函式隔開；匯入後沒有加入任何項目的警告也可能是勾選略過時只剩空的資料夾）；一個 commit 含兩個行為的建議（匯入的略過、星號的移除）：同屬工作項目 9，維持一個工作項目一個 commit
 - 交付前的檢查：全部 94 個測試通過、建置沒有警告；格式檢查、clang-check（207 個檔案）通過；本機的 ci-windows（Release）94 個全部通過、沒有警告
 - 第五次交付（驗收說明）；roadmap v1.93、project_plan v2.90。下一步：等負責人驗收；M18 通過後開始 M18.3 縮圖的拖曳
+- 負責人：M18 驗收通過（2026-11-26，第五次交付之後）。以 fast-forward 合併到 main 並 push；roadmap v1.94。M18.3 縮圖的拖曳等負責人指示開始
 - 改了的既有測試（交付時列出）：`test_KeyboardShortcutManager` 的 `defaults_noSettings_followProjectPlan`（全域快速鍵 25 個變為 26 個，加上 Ctrl+D 的檢查）、`saveToSettings_loadedAgain_givesTheSameShortcuts`（原本以 Ctrl+D 當作沒有使用的鍵，改為 Ctrl+J）；`test_SettingsDialog` 的 `shortcuts_global_inTheOrderOfTheMenus`（加上「將這個位置加入書籤」；工作項目 3 再加上「顯示書籤列」）；`test_KeyboardShortcutManager` 的 `defaults_noSettings_followProjectPlan` 在工作項目 3 再變為 27 個（Ctrl+Shift+B），工作項目 5 再變為 28 個（書籤管理員，沒有預設的鍵；加上這個檢查）；`test_SettingsDialog` 的 `shortcuts_global_inTheOrderOfTheMenus` 在工作項目 5 再加上「書籤管理員」；`test_MainWindow` 的 `bookmarksMenu_opened_hasItsActionsThenTheBookmarks`、`bookmarksMenu_noBookmarks_hasItsActionsOnly`（工作項目 4 新增的，工作項目 5 多了「書籤管理員…」）；`test_BookmarkBar` 的建立書籤列（`ShowBar()`）多了詢問的介面，既有的測試內容不變（工作項目 5）；審查後：`test_BookmarkManagerDialog` 的 `construct_bookmarks_theBarOpenAndChosen` 改為檢查 DragDrop、`test_MainWindow` 的 `bookmarksMenu_rightClickABookmark_itsContextMenu` 拿掉固定的等待，M18 新增的 13 個測試改為三段的名稱（內容不變）；`test_Icons` 的 `themedIcon_everyToolBarIcon_exists` 多了 star 那一列（工作項目 2）
 
 ## 驗收紀錄
@@ -594,5 +595,9 @@
 
 ## 結果
 
-- 通過日期：
+- 通過日期：2026-11-26（第五次交付之後）
+- 延後的項目：沒有。驗收時的 M18-01～M18-13 都已完成（M18-07 新增匯入、匯出，M18-12、M18-13 是第四次驗收時追加的）。待處理清單的 M18-R1（快速鍵的匯入沒有檔案大小的上限）預定在 M18.5
+- 請確認的（各次交付列出的改了的既有測試；實作時的決定，特別是按鈕在放開時開啟、拖曳由程式自己處理、停留 0.4 秒展開、從書籤列的「編輯…」只移除那一個、勾選略過時空的資料夾不建立）：沒有異議，照交付時
+- 驗收時負責人提出的新需求：縮圖模式的檔案、資料夾的拖曳（拖到資料夾時移動，拖到書籤列時加入書籤），排為新的節點 M18.3（M18 之後、M18.4 之前）
+- CI：GitHub 的免費額度到 12 月才重置，沒有執行；以本機的 `ci-windows` 與 clang-check 代替，額度重置後在 main 補跑（與 `v0.3.0`、`v0.4.0`、M16.5、M16.6、M17 一起）
 - 延後的項目：
