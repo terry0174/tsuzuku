@@ -76,14 +76,21 @@ BookmarkBar::BookmarkBar(BookmarkStore& store, IBookmarkPrompts& prompts, QWidge
     setObjectName(QStringLiteral("bookmarkBar"));
     more_ = new QToolButton(this);
     more_->setObjectName(QStringLiteral("bookmarkMoreButton"));
-    more_->setText(QStringLiteral("»"));
+    // One icon as large as the buttons' (M18-05): no menu set, which
+    // would draw an arrow beside it; it opens its menu itself.
+    more_->setIcon(ThemedIcon(QStringLiteral("chevrons-right")));
+    more_->setToolButtonStyle(Qt::ToolButtonIconOnly);
     more_->setToolTip(tr("More Bookmarks"));
     more_->setAutoRaise(true);
     more_->setFocusPolicy(Qt::NoFocus);  // as the buttons
-    more_->setPopupMode(QToolButton::InstantPopup);
     auto* more_menu = new QMenu(more_);
+    more_menu->setObjectName(QStringLiteral("bookmarkMoreMenu"));
     more_menu->setToolTipsVisible(true);
-    more_->setMenu(more_menu);
+    connect(more_, &QToolButton::clicked, this, [this, more_menu] {
+        more_->setDown(true);  // while its menu is open
+        more_menu->exec(more_->mapToGlobal(QPoint(0, more_->height())));
+        more_->setDown(false);
+    });
     connect(more_menu, &QMenu::aboutToShow, this, [this, more_menu] {
         more_menu->clear();
         QList<BookmarkStore::Item> items;
@@ -186,6 +193,8 @@ void BookmarkBar::Rebuild()
         button->deleteLater();
     }
     buttons_.clear();
+    const int side = ToolBarIconSide(font());
+    more_->setIconSize(QSize(side, side));  // as the buttons' (the font may change)
     for (const BookmarkStore::Item& item : store_.GetBar().children) {
         buttons_.append(MakeButton(item));
     }

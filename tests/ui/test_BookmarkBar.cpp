@@ -50,6 +50,7 @@ private slots:
     void folder_emptyMenu_saysSo();
     void narrow_whatDoesNotFit_isInMore();
     void wide_everythingFits_noMore();
+    void more_narrow_oneIconThatOpensItsMenu();
     void construct_noBookmarks_showsTheHint();
     void storeChanged_addedRenamedMovedRemoved_buttonsFollow();
     void button_longName_isCutAndTheTooltipHasItAll();
@@ -102,6 +103,7 @@ private:
     {
         return bar_->findChild<QToolButton*>(QStringLiteral("bookmarkMoreButton"));
     }
+    QMenu* MoreMenu() const { return bar_->findChild<QMenu*>(QStringLiteral("bookmarkMoreMenu")); }
     // A bar of width, shown off screen.
     void ShowBar(int width);
     // The context menu of a right click at pos of widget, open (closed by
@@ -254,13 +256,45 @@ void TestBookmarkBar::narrow_whatDoesNotFit_isInMore()
     QVERIFY(More()->isVisible());
     // Nothing under ».
     QVERIFY(Buttons().last()->geometry().right() < More()->geometry().left());
-    QMenu* menu = More()->menu();
+    QMenu* menu = MoreMenu();
     emit menu->aboutToShow();
     QStringList hidden;
     for (const QAction* action : menu->actions()) {
         hidden << action->text();
     }
     QCOMPARE(hidden, names.mid(shown.size()));
+}
+
+void TestBookmarkBar::more_narrow_oneIconThatOpensItsMenu()
+{
+    // M18-05: one icon as large as the buttons', no arrow of a menu beside
+    // it; opens its menu when clicked.
+    for (int i = 0; i < 6; ++i) {
+        const QString name = QStringLiteral("作品%1").arg(i);
+        store_->AddBookmark(name, Book(name), std::nullopt, BookmarkStore::kBar);
+    }
+    ShowBar(250);
+    QVERIFY(More()->isVisible());
+    QVERIFY(More()->menu() == nullptr);  // which would draw the arrow
+    QVERIFY(More()->text().isEmpty() || More()->toolButtonStyle() == Qt::ToolButtonIconOnly);
+    QVERIFY(!More()->icon().isNull());
+    QCOMPARE(More()->iconSize(), Buttons().at(0)->iconSize());
+    // Its menu waits in a loop of its own until it closes: closed from there.
+    QMenu* opened = nullptr;
+    QTimer closer;
+    closer.setInterval(10);
+    connect(&closer, &QTimer::timeout, this, [&opened, &closer] {
+        if (auto* popup = qobject_cast<QMenu*>(QApplication::activePopupWidget())) {
+            opened = popup;
+            closer.stop();
+            popup->close();
+        }
+    });
+    closer.start();
+    QTest::mouseClick(More(), Qt::LeftButton);
+    QCOMPARE(opened, MoreMenu());
+    QVERIFY(!TextsOf(opened).isEmpty());
+    QVERIFY(!More()->isDown());
 }
 
 void TestBookmarkBar::wide_everythingFits_noMore()
