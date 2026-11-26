@@ -51,6 +51,30 @@ QString Escaped(QString name)
     return name.replace(u'&', QStringLiteral("&&"));
 }
 
+// The properties of a menu FillMenu() filled: the folder whose items it
+// lists, and the row of the first (», the bar's that do not fit).
+constexpr char kMenuFolder[] = "bookmarkFolder";
+constexpr char kMenuFirstRow[] = "bookmarkFirstRow";
+// The name of the line in a menu where a drop goes.
+const QString kDropLine = QStringLiteral("bookmarkDropLine");
+
+// The line in a menu where a drop goes (M18-02): over its items, as the
+// bar's between the buttons.
+class DropLine : public QWidget {
+public:
+    explicit DropLine(QWidget* parent) : QWidget(parent)
+    {
+        setObjectName(kDropLine);
+        setAttribute(Qt::WA_TransparentForMouseEvents);
+    }
+
+protected:
+    void paintEvent(QPaintEvent* /*event*/) override
+    {
+        QPainter(this).fillRect(rect(), palette().color(QPalette::Highlight));
+    }
+};
+
 // The menus open (a folder's, », the window's Bookmarks menu), closed.
 void ClosePopups()
 {
@@ -99,7 +123,8 @@ BookmarkBar::BookmarkBar(BookmarkStore& store, IBookmarkPrompts& prompts, QWidge
                 items.append(*item);
             }
         }
-        FillMenu(more_menu, items);
+        // After those shown (LayOut()).
+        FillMenu(more_menu, BookmarkStore::kBar, items, int(buttons_.size() - hidden_.size()));
     });
     more_->hide();
 
@@ -267,7 +292,7 @@ QToolButton* BookmarkBar::MakeButton(const BookmarkStore::Item& item)
         connect(menu, &QMenu::aboutToShow, this, [this, menu, id] {
             menu->clear();
             if (const BookmarkStore::Item* folder = store_.Find(id)) {
-                FillMenu(menu, folder->children);
+                FillMenu(menu, id, folder->children);
             }
         });
         button->setMenu(menu);
@@ -279,13 +304,18 @@ QToolButton* BookmarkBar::MakeButton(const BookmarkStore::Item& item)
     return button;
 }
 
-void BookmarkBar::FillMenu(QMenu* menu, const QList<BookmarkStore::Item>& items)
+void BookmarkBar::FillMenu(QMenu* menu, BookmarkStore::Id folder,
+                           const QList<BookmarkStore::Item>& items, int first_row)
 {
     // The folders' submenus of the last time: QMenu::clear() leaves them, as
     // their actions are theirs (one more of each each time it opens).
     qDeleteAll(menu->findChildren<QMenu*>(QStringLiteral("bookmarkFolderMenu"),
                                           Qt::FindDirectChildrenOnly));
-    menu->installEventFilter(this);  // the context menus of its items (once)
+    // The context menus of its items, dragging them, drops (once).
+    menu->installEventFilter(this);
+    menu->setProperty(kMenuFolder, QVariant::fromValue(folder));
+    menu->setProperty(kMenuFirstRow, first_row);
+    menu->setAcceptDrops(true);
     if (items.isEmpty()) {
         menu->addAction(tr("(Empty)"))->setEnabled(false);
         return;
@@ -297,7 +327,7 @@ void BookmarkBar::FillMenu(QMenu* menu, const QList<BookmarkStore::Item>& items)
             submenu->setObjectName(QStringLiteral("bookmarkFolderMenu"));
             submenu->setToolTipsVisible(true);
             submenu->menuAction()->setProperty("bookmarkId", QVariant::fromValue(item.id));
-            FillMenu(submenu, item.children);
+            FillMenu(submenu, item.id, item.children);
             continue;
         }
         QAction* action = menu->addAction(IconOf(item), Escaped(item.name));
@@ -335,6 +365,26 @@ bool BookmarkBar::eventFilter(QObject* watched, QEvent* event)
             break;
         default:
             break;
+    }
+    // A menu filled here: dragging its items, drops (M18-02).
+    if (auto* menu = qobject_cast<QMenu*>(watched);
+        menu != nullptr && menu->property(kMenuFolder).isValid()) {
+        switch (event->type()) {
+            case QEvent::MouseButtonPress:
+            case QEvent::MouseMove:
+            case QEvent::MouseButtonRelease:
+                if (OnMenuMouse(menu, static_cast<QMouseEvent*>(event))) {
+                    return true;
+                }
+                break;
+            case QEvent::DragEnter:
+            case QEvent::DragMove:
+            case QEvent::DragLeave:
+            case QEvent::Drop:
+                return OnMenuDrag(menu, event);
+            default:
+                break;
+        }
     }
     // An item of a menu filled here (not the window's own actions).
     if (event->type() == QEvent::ContextMenu) {
@@ -642,6 +692,181 @@ void BookmarkBar::dropEvent(QDropEvent* event)
     event->setDropAction(Qt::MoveAction);
     event->accept();
     store_.MoveBefore(ids, target.folder, target.row);  // the buttons made again
+}
+
+std::optional<BookmarkBar::MenuDropTarget> BookmarkBar::MenuDropTargetAt(const QMenu* menu,
+                                                                         const QPoint& pos)
+{
+    const QVariant folder = menu->property(kMenuFolder);
+    if (!folder.isValid()) {
+        return std::nullopt;
+    }
+    MenuDropTarget target;
+    target.folder = folder.value<BookmarkStore::Id>();
+    const int first_row = menu->property(kMenuFirstRow).toInt();
+    // Across an item, in the gap above y.
+    const auto line_at = [](const QRect& item, int y) {
+        return QRect(item.left(), y - 1, item.width(), 2);
+    };
+    QList<QAction*> items;
+    for (QAction* action : menu->actions()) {
+        if (action->property("bookmarkId").isValid()) {
+            items << action;
+        }
+    }
+    if (items.isEmpty()) {
+        // "(Empty)": into the folder all the same.
+        target.row = first_row;
+        if (!menu->actions().isEmpty()) {
+            const QRect area = menu->actionGeometry(menu->actions().constLast());
+            target.line = line_at(area, area.top());
+        }
+        return target;
+    }
+    for (qsizetype i = 0; i < items.size(); ++i) {
+        const QRect area = menu->actionGeometry(items.at(i));
+        if (pos.y() > area.bottom()) {
+            continue;
+        }
+        const int quarter = area.height() / 4;
+        if (items.at(i)->menu() != nullptr && pos.y() >= area.top() + quarter &&
+            pos.y() <= area.bottom() - quarter) {
+            target.folder = items.at(i)->property("bookmarkId").value<BookmarkStore::Id>();
+            target.into = items.at(i);
+            return target;
+        }
+        const bool before = pos.y() < area.center().y();
+        target.row = first_row + int(i) + (before ? 0 : 1);
+        target.line = line_at(area, before ? area.top() : area.bottom() + 1);
+        return target;
+    }
+    const QRect last = menu->actionGeometry(items.constLast());
+    target.row = first_row + int(items.size());
+    target.line = line_at(last, last.bottom() + 1);
+    return target;
+}
+
+bool BookmarkBar::CanDropInto(const QList<BookmarkStore::Id>& ids, BookmarkStore::Id folder) const
+{
+    if (ids.isEmpty()) {
+        return false;
+    }
+    // The folder and those it is in, up to the bar.
+    for (std::optional<BookmarkStore::Id> at = folder; at; at = store_.GetParent(*at)) {
+        if (ids.contains(*at)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+void BookmarkBar::ShowMenuDropTarget(QMenu* menu, const std::optional<MenuDropTarget>& target)
+{
+    auto* line = menu->findChild<QWidget*>(kDropLine, Qt::FindDirectChildrenOnly);
+    if (target && target->into == nullptr && target->line.isValid()) {
+        if (line == nullptr) {
+            line = new DropLine(menu);
+        }
+        line->setGeometry(target->line);
+        line->show();
+        line->raise();
+    } else if (line != nullptr) {
+        line->hide();
+    }
+    // Over a folder: chosen, its menu open, as Chrome's; elsewhere none.
+    if (target && menu->activeAction() != target->into) {
+        menu->setActiveAction(target->into);
+    }
+}
+
+bool BookmarkBar::OnMenuDrag(QMenu* menu, QEvent* event)
+{
+    if (event->type() == QEvent::DragLeave) {
+        // The line only: a folder's menu opened stays, the drag may go in.
+        ShowMenuDropTarget(menu, std::nullopt);
+        return true;
+    }
+    // QDragEnterEvent is a QDragMoveEvent; QDragMoveEvent, a QDropEvent.
+    auto* drop = static_cast<QDropEvent*>(event);
+    const QList<BookmarkStore::Id> ids = BookmarkTreeModel::IdsOf(drop->mimeData());
+    if (ids.isEmpty()) {
+        drop->ignore();  // bookmarks only
+        return true;
+    }
+    std::optional<MenuDropTarget> target = MenuDropTargetAt(menu, drop->position().toPoint());
+    if (target && !CanDropInto(ids, target->folder)) {
+        target.reset();
+    }
+    if (event->type() == QEvent::Drop) {
+        ShowMenuDropTarget(menu, std::nullopt);
+        if (!target) {
+            drop->ignore();
+            return true;
+        }
+        drop->setDropAction(Qt::MoveAction);
+        drop->accept();
+        // The menus are as they were: they close as the drag ends.
+        store_.MoveBefore(ids, target->folder, target->row);
+        return true;
+    }
+    ShowMenuDropTarget(menu, target);
+    // Entering, taken for the whole menu, as the bar: where they may go is
+    // told as they move.
+    if (event->type() == QEvent::DragEnter || target) {
+        drop->setDropAction(Qt::MoveAction);
+        drop->accept();
+    } else {
+        drop->ignore();
+    }
+    return true;
+}
+
+bool BookmarkBar::OnMenuMouse(QMenu* menu, QMouseEvent* event)
+{
+    switch (event->type()) {
+        case QEvent::MouseButtonPress: {
+            menu_pressed_ = nullptr;
+            QAction* item = event->button() == Qt::LeftButton
+                                ? menu->actionAt(event->position().toPoint())
+                                : nullptr;
+            if (item != nullptr && item->property("bookmarkId").isValid()) {
+                menu_pressed_ = menu;
+                menu_press_item_ = item;
+                menu_press_pos_ = event->position();
+            }
+            return false;  // the menu's own too: a folder's item opens its menu
+        }
+        case QEvent::MouseMove:
+            if (menu_pressed_ != menu || menu_press_item_ == nullptr ||
+                !event->buttons().testFlag(Qt::LeftButton) ||
+                (event->position() - menu_press_pos_).manhattanLength() <
+                    QApplication::startDragDistance()) {
+                return false;
+            }
+            StartMenuDrag(menu, menu_press_item_);
+            return true;
+        case QEvent::MouseButtonRelease:
+            menu_pressed_ = nullptr;
+            return false;
+        default:
+            return false;
+    }
+}
+
+void BookmarkBar::StartMenuDrag(QMenu* menu, QAction* item)
+{
+    menu_pressed_ = nullptr;
+    const BookmarkStore::Id id = item->property("bookmarkId").value<BookmarkStore::Id>();
+    // The bar's, as a button's drag.
+    auto* drag = new QDrag(this);
+    drag->setMimeData(BookmarkTreeModel::MimeOf({id}));
+    const QRect area = menu->actionGeometry(item);
+    drag->setPixmap(menu->grab(area));
+    drag->setHotSpot(menu_press_pos_.toPoint() - area.topLeft());
+    drag->exec(Qt::MoveAction);  // until dropped (deleted by Qt)
+    ShowDropTarget(std::nullopt);
+    // What they list may have changed: they close, as Chrome's.
+    ClosePopups();
 }
 
 void BookmarkBar::paintEvent(QPaintEvent* event)

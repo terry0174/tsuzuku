@@ -6,6 +6,7 @@
 #include <QList>
 #include <QPointF>
 #include <QPointer>
+#include <QRect>
 #include <QWidget>
 
 #include <optional>
@@ -37,7 +38,11 @@ class IBookmarkPrompts;
 // A button dragged goes where it is dropped: between the buttons (a line
 // shows where), or into a folder dropped on the middle of its button (shown
 // pressed). Items dragged from the bookmark manager too. A button opens when
-// let go, so that it can be dragged (a folder's menu too).
+// let go, so that it can be dragged (a folder's menu too). In the menus
+// FillMenu() filled likewise (M18-02): an item dragged goes between the
+// items (a line shows where), or into a folder dropped on the middle of its
+// item (chosen, its menu open to go further in); the menus close once a
+// drag from them is over.
 class BookmarkBar : public QWidget {
     Q_OBJECT
 
@@ -54,10 +59,14 @@ public:
     // the image icon.
     QIcon IconOf(const BookmarkStore::Item& item) const;
 
-    // The items into menu: bookmarks to open (OpenRequested()), folders as
-    // submenus (filled now: an empty submenu would not open); "(Empty)"
-    // for none. A folder's menu, », and the Bookmarks menu of the window.
-    void FillMenu(QMenu* menu, const QList<BookmarkStore::Item>& items);
+    // The items into menu, those of folder from its row first_row on (»:
+    // the bar's that do not fit): bookmarks to open (OpenRequested()),
+    // folders as submenus (filled now: an empty submenu would not open);
+    // "(Empty)" for none. A folder's menu, », and the Bookmarks menu of the
+    // window (its own actions before them). Its items can be dragged, and
+    // dropped there (M18-02).
+    void FillMenu(QMenu* menu, BookmarkStore::Id folder, const QList<BookmarkStore::Item>& items,
+                  int first_row = 0);
 
     // The window's actions at the end of the context menus (the bookmark
     // manager, showing the bar).
@@ -71,8 +80,8 @@ protected:
     void resizeEvent(QResizeEvent* event) override;
     void changeEvent(QEvent* event) override;
     void contextMenuEvent(QContextMenuEvent* event) override;
-    // The buttons' mouse (a click, or a drag); the context menu of an item in
-    // a menu FillMenu() filled.
+    // The buttons' mouse (a click, or a drag); in a menu FillMenu() filled,
+    // the context menu of an item, dragging an item, and drops.
     bool eventFilter(QObject* watched, QEvent* event) override;
     void dragEnterEvent(QDragEnterEvent* event) override;
     void dragMoveEvent(QDragMoveEvent* event) override;
@@ -99,6 +108,30 @@ private:
     // click when let go on it. True when the event is taken.
     bool OnButtonMouse(QToolButton* button, QMouseEvent* event);
     void StartDrag(QToolButton* button);
+
+    // Where items dropped at a point of a menu FillMenu() filled go.
+    struct MenuDropTarget {
+        BookmarkStore::Id folder = BookmarkStore::kBar;
+        int row = -1;             // before the folder's item at row; -1: its end
+        QAction* into = nullptr;  // the folder's item they go into
+        QRect line;               // where the line shows, if not into one
+    };
+    // Into a folder's item dropped on its middle half, else before the item
+    // there (after it on its lower half); before the first item when above
+    // it (the window's own actions). None for a menu not filled there.
+    static std::optional<MenuDropTarget> MenuDropTargetAt(const QMenu* menu, const QPoint& pos);
+    // Not into one of ids, nor into a folder in one.
+    bool CanDropInto(const QList<BookmarkStore::Id>& ids, BookmarkStore::Id folder) const;
+    // Shows in menu where a drop goes: a line between the items, or the
+    // folder's item chosen and its menu open (a folder's menu opened before
+    // closes); for none, the line hidden only.
+    static void ShowMenuDropTarget(QMenu* menu, const std::optional<MenuDropTarget>& target);
+    // Items dragged over menu, or dropped; always taken.
+    bool OnMenuDrag(QMenu* menu, QEvent* event);
+    // The left button on an item of menu: a drag once moved far enough,
+    // else what the menu does. True when the event is taken.
+    bool OnMenuMouse(QMenu* menu, QMouseEvent* event);
+    void StartMenuDrag(QMenu* menu, QAction* item);
 
     // The buttons again, from the store.
     void Rebuild();
@@ -127,8 +160,11 @@ private:
     QList<BookmarkStore::Id> hidden_;  // the items in » (what did not fit)
     QToolButton* more_ = nullptr;
     QLabel* hint_ = nullptr;
-    QPointer<QToolButton> pressed_;    // pressed with the left button, not dragged yet
-    QPointF press_pos_;                // where, in it
+    QPointer<QToolButton> pressed_;  // pressed with the left button, not dragged yet
+    QPointF press_pos_;              // where, in it
+    QPointer<QMenu> menu_pressed_;   // a menu's item pressed so, not dragged yet
+    QPointer<QAction> menu_press_item_;
+    QPointF menu_press_pos_;           // where, in the menu
     int drop_line_x_ = -1;             // the line of a drop between buttons; -1: none
     QPointer<QToolButton> drop_into_;  // the folder's button a drop goes into
     QIcon folder_icon_;

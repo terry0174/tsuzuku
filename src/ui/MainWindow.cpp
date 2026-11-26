@@ -2792,7 +2792,8 @@ void MainWindow::UpdateBookmarksMenu()
     const QList<BookmarkStore::Item>& items = bookmarks_.GetBar().children;
     if (!items.isEmpty()) {
         bookmarks_menu_->addSeparator();
-        bookmark_bar_->FillMenu(bookmarks_menu_, items);  // opened as from the bar
+        // Opened, dragged and dropped as from the bar.
+        bookmark_bar_->FillMenu(bookmarks_menu_, BookmarkStore::kBar, items);
     }
 }
 
