@@ -101,10 +101,16 @@ public:
     // Removes an item, a folder with all in it; not the bar.
     bool Remove(Id id);
 
+    // The folders chosen last, the most recent first, at most
+    // kRecentFolders (M18-04: the bubble lists them, as Chrome's); those gone
+    // are left out. The bar may be one of them.
+    static constexpr int kRecentFolders = 5;
+    QList<Id> GetRecentFolders() const;
     // The folder chosen last, where a new bookmark goes (docs/milestones/
-    // M18-bookmarks.md, 待確認問題 5); the bar when none was or it is gone.
+    // M18-bookmarks.md, 待確認問題 5): the first of GetRecentFolders(); the
+    // bar when none was or they are gone.
     Id GetLastFolder() const;
-    // Not a folder: unchanged.
+    // folder first among the recent ones. Not a folder: unchanged.
     void SetLastFolder(Id folder);
 
     // Writes the bookmarks now. Refused, without replacing the file, when
@@ -134,7 +140,7 @@ private:
     QString file_path_;
     Item bar_;
     Id next_id_ = kBar + 1;
-    Id last_folder_ = kBar;
+    QList<Id> recent_folders_;   // the most recent first; maybe gone since
     bool save_refused_ = false;  // the file could not be read or moved aside
     bool save_enabled_ = true;
 };

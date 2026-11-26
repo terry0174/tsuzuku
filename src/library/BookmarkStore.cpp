@@ -32,11 +32,12 @@ const QString kPageIndex = QStringLiteral("page_index");
 const QString kMode = QStringLiteral("mode");
 const QString kChildren = QStringLiteral("children");
 const QString kBarKey = QStringLiteral("bar");
-const QString kLastFolder = QStringLiteral("last_folder");
+const QString kLastFolder = QStringLiteral("last_folder");  // the first delivery's, read only
+const QString kRecentFoldersKey = QStringLiteral("recent_folders");
 
 // The items of array (where: "2.1" for the first item in the second, for
 // the warnings), those that are valid; ids from next_id. folders: the ids of
-// the folders kept, by where they are written (last_folder counts so).
+// the folders kept, by where they are written (recent_folders count so).
 QList<BookmarkStore::Item> ParseItems(const QJsonArray& array, const QString& where,
                                       BookmarkStore::Id& next_id, QStringList& warnings,
                                       QHash<QString, BookmarkStore::Id>& folders)
@@ -165,7 +166,7 @@ BookmarkStore::LoadResult BookmarkStore::Load()
 {
     LoadResult result;
     bar_.children.clear();
-    last_folder_ = kBar;
+    recent_folders_.clear();
     save_refused_ = false;
 
     const QFileInfo info(file_path_);
@@ -220,18 +221,34 @@ BookmarkStore::LoadResult BookmarkStore::Load()
 
     QHash<QString, Id> folders;
     bar_.children = ParseItems(bar.toArray(), QString(), next_id_, result.warnings, folders);
-    // The folder chosen last, by its positions from the bar as written: those
-    // skipped before it move it not. Not a folder kept: the bar.
-    QStringList where;
-    for (const QJsonValue position : document.object().value(kLastFolder).toArray()) {
-        const int index = position.toInt(-1);
-        if (index < 0) {
-            where.clear();
-            break;
+    // The folders chosen last, by their positions from the bar as written:
+    // those skipped before them move them not. Not folders kept: left out
+    // (GetRecentFolders()). The first delivery's files have one, last_folder.
+    const QJsonObject root = document.object();
+    const QJsonArray recent = root.contains(kRecentFoldersKey)
+                                  ? root.value(kRecentFoldersKey).toArray()
+                                  : QJsonArray{root.value(kLastFolder)};
+    for (const QJsonValue value : recent) {
+        if (!value.isArray()) {
+            continue;
         }
-        where << QString::number(index + 1);
+        QStringList where;
+        bool valid = true;
+        for (const QJsonValue position : value.toArray()) {
+            const int index = position.toInt(-1);
+            valid = valid && index >= 0;
+            where << QString::number(index + 1);
+        }
+        if (!valid) {
+            continue;
+        }
+        if (where.isEmpty()) {
+            recent_folders_ << kBar;
+        } else if (const auto folder = folders.constFind(where.join(u'.'));
+                   folder != folders.cend()) {
+            recent_folders_ << *folder;
+        }
     }
-    last_folder_ = folders.value(where.join(u'.'), kBar);
     return result;
 }
 
@@ -374,19 +391,38 @@ bool BookmarkStore::Remove(Id id)
     return true;
 }
 
+QList<BookmarkStore::Id> BookmarkStore::GetRecentFolders() const
+{
+    QList<Id> folders;
+    for (const Id id : recent_folders_) {
+        const Item* folder = Find(id);
+        if (folder != nullptr && folder->folder && !folders.contains(id)) {
+            folders << id;
+            if (folders.size() == kRecentFolders) {
+                break;
+            }
+        }
+    }
+    return folders;
+}
+
 BookmarkStore::Id BookmarkStore::GetLastFolder() const
 {
-    const Item* folder = Find(last_folder_);
-    return folder != nullptr && folder->folder ? last_folder_ : kBar;
+    const QList<Id> folders = GetRecentFolders();
+    return folders.isEmpty() ? kBar : folders.constFirst();
 }
 
 void BookmarkStore::SetLastFolder(Id folder)
 {
     const Item* item = Find(folder);
-    if (item == nullptr || !item->folder || folder == GetLastFolder()) {
+    QList<Id> folders = GetRecentFolders();
+    if (item == nullptr || !item->folder ||
+        (!folders.isEmpty() && folders.constFirst() == folder)) {
         return;
     }
-    last_folder_ = folder;
+    folders.removeAll(folder);
+    folders.prepend(folder);
+    recent_folders_ = folders.mid(0, kRecentFolders);
     OnChanged();
 }
 
@@ -410,12 +446,17 @@ bool BookmarkStore::Save(QString* error)
     }
     QJsonObject root{{QStringLiteral("version"), QStringLiteral("1.0")},
                      {kBarKey, ToJson(bar_.children)}};
-    if (const std::optional<QList<int>> path = PathTo(bar_, GetLastFolder())) {
+    // By their positions from the bar; the bar's: none ([]).
+    QJsonArray recent;
+    for (const Id id : GetRecentFolders()) {
         QJsonArray positions;
-        for (const int position : *path) {
+        for (const int position : PathTo(bar_, id).value_or(QList<int>())) {
             positions.append(position);
         }
-        root.insert(kLastFolder, positions);
+        recent.append(positions);
+    }
+    if (!recent.isEmpty()) {
+        root.insert(kRecentFoldersKey, recent);
     }
     QSaveFile file(file_path_);
     if (!file.open(QIODevice::WriteOnly)) {

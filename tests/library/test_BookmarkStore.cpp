@@ -78,6 +78,10 @@ private slots:
     void lastFolder_set_isWrittenAndReadBack();
     void lastFolder_removed_isTheBarAgain();
     void lastFolder_itemsSkippedBeforeIt_isTheSameFolder();
+    void recentFolders_chosen_mostRecentFirstAtMostFive();
+    void recentFolders_save_writtenAndReadBack();
+    void recentFolders_goneOrNotAFolder_leftOut();
+    void recentFolders_lastFolderOfTheFirstDelivery_isRead();
     void changed_eachChange_isSignalled();
     void load_notJson_isRenamedAndStartsEmpty();
     void load_invalidItems_areSkippedWithWarnings();
@@ -487,6 +491,96 @@ void TestBookmarkStore::lastFolder_itemsSkippedBeforeIt_isTheSameFolder()
         "last_folder": [0]})");
     store->Load();
     QCOMPARE(store->GetLastFolder(), BookmarkStore::kBar);
+}
+
+void TestBookmarkStore::recentFolders_chosen_mostRecentFirstAtMostFive()
+{
+    // M18-04: the folders the bubble lists, as Chrome's; the first is where
+    // the next bookmark goes.
+    const auto store = MakeStore();
+    store->Load();
+    QVERIFY(store->GetRecentFolders().isEmpty());
+    QList<Id> folders;
+    for (int i = 1; i <= 7; ++i) {
+        folders << store->AddFolder(QStringLiteral("F%1").arg(i), BookmarkStore::kBar);
+    }
+    for (const Id folder : folders) {
+        store->SetLastFolder(folder);
+    }
+    QCOMPARE(store->GetRecentFolders(), (QList<Id>{folders.at(6), folders.at(5), folders.at(4),
+                                                   folders.at(3), folders.at(2)}));
+    // Chosen again: first, not twice.
+    QSignalSpy changed(store.get(), &BookmarkStore::Changed);
+    store->SetLastFolder(folders.at(3));
+    QCOMPARE(store->GetRecentFolders(), (QList<Id>{folders.at(3), folders.at(6), folders.at(5),
+                                                   folders.at(4), folders.at(2)}));
+    QCOMPARE(store->GetLastFolder(), folders.at(3));
+    QCOMPARE(changed.count(), 1);
+    store->SetLastFolder(folders.at(3));  // first already: no change
+    QCOMPARE(changed.count(), 1);
+    // The bar is one of them too.
+    store->SetLastFolder(BookmarkStore::kBar);
+    QCOMPARE(store->GetRecentFolders().constFirst(), BookmarkStore::kBar);
+    QCOMPARE(store->GetLastFolder(), BookmarkStore::kBar);
+}
+
+void TestBookmarkStore::recentFolders_save_writtenAndReadBack()
+{
+    // By their positions from the bar ([] the bar), as last_folder was.
+    const auto store = MakeStore();
+    store->Load();
+    const Id serial = store->AddFolder(QStringLiteral("連載中"), BookmarkStore::kBar);
+    const Id extra = store->AddFolder(QStringLiteral("番外篇"), serial);
+    store->SetLastFolder(serial);
+    store->SetLastFolder(BookmarkStore::kBar);
+    store->SetLastFolder(extra);
+    const QJsonObject root = QJsonDocument::fromJson(ReadFile(FilePath())).object();
+    QCOMPARE(root.value(QStringLiteral("recent_folders")).toArray(),
+             (QJsonArray{QJsonArray{0, 0}, QJsonArray{}, QJsonArray{0}}));
+    QVERIFY(!root.contains(QStringLiteral("last_folder")));
+    const auto again = MakeStore();
+    again->Load();
+    const QList<Id> recent = again->GetRecentFolders();
+    QCOMPARE(recent.size(), 3);
+    QCOMPARE(again->Find(recent.at(0))->name, QStringLiteral("番外篇"));
+    QCOMPARE(recent.at(1), BookmarkStore::kBar);
+    QCOMPARE(again->Find(recent.at(2))->name, QStringLiteral("連載中"));
+}
+
+void TestBookmarkStore::recentFolders_goneOrNotAFolder_leftOut()
+{
+    const auto store = MakeStore();
+    store->Load();
+    const Id a = store->AddFolder(QStringLiteral("A"), BookmarkStore::kBar);
+    const Id b = store->AddFolder(QStringLiteral("B"), BookmarkStore::kBar);
+    const Id bookmark = store->AddBookmark(QStringLiteral("C"), Book(QStringLiteral("C")),
+                                           std::nullopt, BookmarkStore::kBar);
+    store->SetLastFolder(a);
+    store->SetLastFolder(b);
+    store->SetLastFolder(bookmark);  // not a folder: unchanged
+    QCOMPARE(store->GetRecentFolders(), (QList<Id>{b, a}));
+    QVERIFY(store->Remove(b));
+    QCOMPARE(store->GetRecentFolders(), QList<Id>{a});
+    QCOMPARE(store->GetLastFolder(), a);
+    // In the file: those not folders kept are left out.
+    WriteFile(FilePath(), R"({"version": "1.0", "bar": [
+        {"type": "folder", "name": "A", "children": []},
+        {"type": "bookmark", "name": "C", "location": {"host": "D:/C", "inner": ""}}],
+        "recent_folders": [[1], [5], "x", [0], [0]]})");
+    store->Load();
+    QCOMPARE(store->GetRecentFolders(), QList<Id>{store->GetBar().children.at(0).id});
+}
+
+void TestBookmarkStore::recentFolders_lastFolderOfTheFirstDelivery_isRead()
+{
+    // The files written before M18-04 have one folder only.
+    WriteFile(FilePath(), R"({"version": "1.0", "bar": [
+        {"type": "folder", "name": "A", "children": []},
+        {"type": "folder", "name": "B", "children": []}],
+        "last_folder": [1]})");
+    const auto store = MakeStore();
+    store->Load();
+    QCOMPARE(store->GetRecentFolders(), QList<Id>{store->GetBar().children.at(1).id});
 }
 
 void TestBookmarkStore::changed_eachChange_isSignalled()
