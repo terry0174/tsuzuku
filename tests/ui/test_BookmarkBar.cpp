@@ -84,6 +84,7 @@ private slots:
     void folder_menuOpenedAgain_keepsOneSubmenuEach();
     void contextMenu_menuKeyInAFolderMenu_isTheChosenItems();
     void contextMenu_folderInAMenuWithItsSubmenuOpen_isTheFoldersMenu();
+    void contextMenu_blankOfASubmenuOverItsMenu_noItemsMenu();
     void dragEnter_anotherProgram_isRefused();
     void contextMenu_editInTheWindowsMenu_atTheMouse();
     void menuDrop_betweenItems_goesThere();
@@ -1434,6 +1435,46 @@ void TestBookmarkBar::more_menuClosed_notShownPressed()
     QTRY_VERIFY(closed);
     QVERIFY(!down_once_closed);
     QVERIFY(!More()->isDown());
+}
+
+void TestBookmarkBar::contextMenu_blankOfASubmenuOverItsMenu_noItemsMenu()
+{
+    // A right click on a submenu's border or padding, which may lie over an
+    // item of the menu it came from (Fusion overlaps them by a pixel; a wide
+    // one may cover it): not that item's context menu, whose Delete would
+    // remove the other bookmark at once (review of M18-02).
+    const Id f = store_->AddFolder(QStringLiteral("F"), BookmarkStore::kBar);
+    const Id sub = store_->AddFolder(QStringLiteral("Sub"), f);
+    store_->AddBookmark(QStringLiteral("S1"), Book(QStringLiteral("S1")), std::nullopt, sub);
+    store_->AddBookmark(QStringLiteral("B1"), Book(QStringLiteral("B1")), std::nullopt, f);
+    store_->AddBookmark(QStringLiteral("B2"), Book(QStringLiteral("B2")), std::nullopt, f);
+    ShowBar(800);
+    QMenu* menu = OpenMenuOf(0);
+    QVERIFY(menu != nullptr);
+    QAction* folder = menu->actions().at(0);
+    menu->setActiveAction(folder);  // its submenu opened
+    QMenu* submenu = folder->menu();
+    QTRY_VERIFY(submenu->isVisible());
+    // Room below its items (as its border and padding with the style
+    // sheet), over the middle of B1.
+    submenu->resize(submenu->width(), submenu->height() + 20);
+    const QRect b1 = menu->actionGeometry(menu->actions().at(1));
+    const QPoint blank(5, submenu->height() - 5);
+    submenu->move(menu->mapToGlobal(b1.center()) - blank);
+    QTRY_COMPARE(submenu->mapToGlobal(blank), menu->mapToGlobal(b1.center()));
+    QVERIFY(submenu->actionAt(blank) == nullptr);
+    QCOMPARE(menu->actionAt(menu->mapFromGlobal(submenu->mapToGlobal(blank))),
+             menu->actions().at(1));
+    QContextMenuEvent event(QContextMenuEvent::Mouse, blank, submenu->mapToGlobal(blank));
+    QApplication::sendEvent(submenu, &event);
+    QCoreApplication::processEvents();
+    const auto* popup = qobject_cast<QMenu*>(QApplication::activePopupWidget());
+    const bool items_menu =
+        popup != nullptr && popup->objectName() == QLatin1String("bookmarkBarMenu");
+    while (QWidget* open = QApplication::activePopupWidget()) {
+        open->close();
+    }
+    QVERIFY(!items_menu);
 }
 
 }  // namespace tsuzuku

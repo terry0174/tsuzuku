@@ -409,9 +409,12 @@ bool BookmarkBar::eventFilter(QObject* watched, QEvent* event)
             QAction* action = keys ? menu->activeAction() : menu->actionAt(context->pos());
             // A right press on a folder opens its submenu first, which then
             // gets the event (Windows sends it on the release; M18-02): the
-            // item under the mouse is in a menu it came from.
+            // item under the mouse is in a menu it came from. Only outside
+            // the submenu: its border or padding may lie over another item
+            // there (as QMenu passes on the mouse).
+            const bool outside = !menu->rect().contains(context->pos());
             for (auto* from = qobject_cast<QMenu*>(menu->parentWidget());
-                 !keys && action == nullptr && from != nullptr;
+                 !keys && outside && action == nullptr && from != nullptr;
                  from = qobject_cast<QMenu*>(from->parentWidget())) {
                 action = from->actionAt(from->mapFromGlobal(context->globalPos()));
             }
