@@ -1,24 +1,27 @@
 #pragma once
 
+#include <QEvent>
 #include <QFileIconProvider>
 #include <QHash>
 #include <QIcon>
 #include <QList>
+#include <QPixmap>
 #include <QPointF>
 #include <QPointer>
 #include <QRect>
 #include <QWidget>
 
-#include <functional>
+#include <memory>
 #include <optional>
 
 #include "library/BookmarkStore.h"
 
 class QAction;
-class QDrag;
 class QLabel;
 class QMenu;
+class QMimeData;
 class QMouseEvent;
+class QTimer;
 class QToolButton;
 
 namespace tsuzuku {
@@ -39,12 +42,20 @@ class IBookmarkPrompts;
 //
 // A button dragged goes where it is dropped: between the buttons (a line
 // shows where), or into a folder dropped on the middle of its button (shown
-// pressed). Items dragged from the bookmark manager too. A button opens when
-// let go, so that it can be dragged (a folder's menu too). In the menus
-// FillMenu() filled likewise (M18-02): an item dragged goes between the
-// items (a line shows where), or into a folder dropped on the middle of its
-// item (chosen, its menu open to go further in); the menus close once a
-// drag from them is over.
+// pressed; a moment there opens its menu, to go further in: M18-11; » too).
+// A button opens when let go, so that it can be dragged (a folder's menu
+// too). In the menus FillMenu() filled likewise (M18-02): an item dragged
+// goes between the items (a line shows where), or into a folder dropped on
+// the middle of its item (chosen, its menu open to go further in); the
+// menus close once a drag from or through them is over.
+//
+// These drags are the program's own, not the system's: on Windows the
+// system's crashed (M18-09) and stopped (M18-10) with the menus open. While
+// one goes on, the mouse and the keys go to the bar first (an event filter
+// of the application); Esc cancels it. Over another widget that takes
+// drops (the bookmark manager's list), drag events with the bookmarks' data
+// are sent to it. Items dragged from the bookmark manager (the system's
+// drag) are dropped on the bar and in the menus as well.
 class BookmarkBar : public QWidget {
     Q_OBJECT
 
@@ -74,12 +85,6 @@ public:
     // manager, showing the bar).
     void SetMenuActions(const QList<QAction*>& actions) { menu_actions_ = actions; }
 
-    // How a drag from the bar or its menus goes on until it ends:
-    // QDrag::exec() (on Windows, a loop of its own until the mouse is let
-    // go). For the tests, whose platform's drag ends at once.
-    using DragRunner = std::function<Qt::DropAction(QDrag*)>;
-    void SetDragRunner(DragRunner runner) { drag_runner_ = std::move(runner); }
-
 signals:
     // Bookmark id was chosen: on the bar, in a folder's menu or in ».
     void OpenRequested(BookmarkStore::Id id);
@@ -89,7 +94,8 @@ protected:
     void changeEvent(QEvent* event) override;
     void contextMenuEvent(QContextMenuEvent* event) override;
     // The buttons' mouse (a click, or a drag); in a menu FillMenu() filled,
-    // the context menu of an item, dragging an item, and drops.
+    // the context menu of an item, dragging an item, and drops. While a
+    // drag of the bar's goes on, the mouse and the keys of the application.
     bool eventFilter(QObject* watched, QEvent* event) override;
     void dragEnterEvent(QDragEnterEvent* event) override;
     void dragMoveEvent(QDragMoveEvent* event) override;
@@ -115,7 +121,6 @@ private:
     // The left button on a button: a drag once moved far enough, else a
     // click when let go on it. True when the event is taken.
     bool OnButtonMouse(QToolButton* button, QMouseEvent* event);
-    void StartDrag(QToolButton* button);
 
     // Where items dropped at a point of a menu FillMenu() filled go.
     struct MenuDropTarget {
@@ -132,25 +137,51 @@ private:
     bool CanDropInto(const QList<BookmarkStore::Id>& ids, BookmarkStore::Id folder) const;
     // Shows in menu where a drop goes: a line between the items, or the
     // folder's item chosen and its menu open (a folder's menu opened before
-    // closes); for none, the line hidden only. While that would close the
-    // menu a drag goes from, or one it is in, nothing is chosen there: a
-    // folder is framed instead (M18-09).
-    void ShowMenuDropTarget(QMenu* menu, const std::optional<MenuDropTarget>& target);
-    // Whether menu is the menu a drag goes from, or one it is in. Not
-    // closed until the drag ends: Qt on Windows sends a mouse release to
-    // the window the mouse was over as the drag started, and crashed once
-    // that window was gone, as a menu's is when it closes (M18-09).
-    bool HoldsTheDragSource(const QMenu* menu) const;
-    // Whether the menu open from menu's chosen item is one of those.
-    bool OpensTheDragSource(const QMenu* menu) const;
-    // Items dragged over menu, or dropped; always taken.
+    // closes); for none, the line hidden only.
+    static void ShowMenuDropTarget(QMenu* menu, const std::optional<MenuDropTarget>& target);
+    // Items dragged over menu, or dropped (the system's drag, from the
+    // bookmark manager); always taken.
     bool OnMenuDrag(QMenu* menu, QEvent* event);
     // The left button on an item of menu: a drag once moved far enough,
     // else what the menu does. True when the event is taken.
     bool OnMenuMouse(QMenu* menu, QMouseEvent* event);
-    void StartMenuDrag(QMenu* menu, QAction* item);
-    // The drag, until it ends (SetDragRunner()).
-    Qt::DropAction RunDrag(QDrag* drag);
+
+    // A drag of the bar's (a button, or an item of a menu FillMenu() filled).
+    struct Drag {
+        QList<BookmarkStore::Id> ids;
+        std::unique_ptr<QMimeData> data;  // as the bookmark manager takes them
+        QPointer<QMenu> menu;             // the menu it is over
+        QPointer<QWidget> other;          // another widget taking drops it is over
+        bool other_takes = false;         // and would take it there
+        QPointer<QToolButton> opening;    // a button whose menu opens in a moment
+        QPointer<QToolButton> opened;     // the button whose menu it opened
+        bool grabbed = false;             // the mouse grabbed by the bar
+    };
+    // Starts a drag of ids, image beside the mouse; global: where it is.
+    void StartDrag(const QList<BookmarkStore::Id>& ids, const QPixmap& image, const QPoint& global);
+    // The mouse at global: where a drop would go, shown.
+    void MoveDrag(const QPoint& global);
+    // Let go at global: dropped where it is, the menus closed.
+    void DropDrag(const QPoint& global);
+    // What it showed hidden; the mouse and the keys as before.
+    void EndDrag();
+    // An event of the application while a drag goes on; true when taken.
+    // The mouse and the keys are taken as they reach a widget, not before
+    // in its window.
+    bool OnDragEvent(QObject* watched, QEvent* event);
+    // The open menu filled here at global: the last opened when they
+    // overlap (the menus open are a chain).
+    static QMenu* OpenMenuAt(const QPoint& global);
+    // Another widget at global that takes drops, as the bookmark manager's
+    // list; not the bar or a menu.
+    QWidget* OtherAt(const QPoint& global) const;
+    // A drag event of the drag's data sent to the other widget at global;
+    // whether it takes it.
+    bool SendDragEvent(QWidget* other, QEvent::Type type, const QPoint& global);
+    // The menu the drag opened over its button, closed.
+    void CloseOpenedMenu();
+    // A moment over a folder's button (or »): its menu opens.
+    void OpenMenuOfButton();
 
     // The buttons again, from the store.
     void Rebuild();
@@ -183,12 +214,12 @@ private:
     QPointF press_pos_;              // where, in it
     QPointer<QMenu> menu_pressed_;   // a menu's item pressed so, not dragged yet
     QPointer<QAction> menu_press_item_;
-    QPointF menu_press_pos_;            // where, in the menu
-    DragRunner drag_runner_;            // none: QDrag::exec()
-    QPointer<QMenu> menu_drag_source_;  // the menu a drag goes from, while it does
-    QPointer<QWidget> menu_drop_line_;  // the line (or frame) shown last in a menu
-    int drop_line_x_ = -1;              // the line of a drop between buttons; -1: none
-    QPointer<QToolButton> drop_into_;   // the folder's button a drop goes into
+    QPointF menu_press_pos_;           // where, in the menu
+    std::unique_ptr<Drag> drag_;       // the drag going on, if any
+    QTimer* open_timer_ = nullptr;     // a folder's menu opening (Drag::opening)
+    QLabel* drag_image_ = nullptr;     // the item dragged, beside the mouse
+    int drop_line_x_ = -1;             // the line of a drop between buttons; -1: none
+    QPointer<QToolButton> drop_into_;  // the folder's button a drop goes into
     QIcon folder_icon_;
     QIcon page_icon_;
     // The system's icons are drawn by the provider that gave them: kept as
