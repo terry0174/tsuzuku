@@ -47,6 +47,7 @@ BookmarkBubble::BookmarkBubble(BookmarkStore& store, IBookmarkPrompts& prompts,
     name_->setMinimumWidth(fontMetrics().averageCharWidth() * kNameChars);
     folder_ = new QComboBox(this);
     folder_->setObjectName(QStringLiteral("bookmarkFolder"));
+    folder_->installEventFilter(this);  // the wheel
     FillFolders();
     connect(folder_, &QComboBox::activated, this, [this](int index) {
         if (index == choose_) {
@@ -179,6 +180,17 @@ void BookmarkBubble::ShowAt(const QPoint& point, Qt::Corner corner)
     show();
     name_->setFocus(Qt::PopupFocusReason);
     name_->selectAll();
+}
+
+bool BookmarkBubble::eventFilter(QObject* watched, QEvent* event)
+{
+    // It would choose the items in turn, and at "Choose Another Folder…"
+    // close the bubble for the dialog: a turn of the wheel over the bubble
+    // is no choice.
+    if (watched == folder_ && event->type() == QEvent::Wheel) {
+        return true;
+    }
+    return QFrame::eventFilter(watched, event);
 }
 
 void BookmarkBubble::keyPressEvent(QKeyEvent* event)

@@ -46,6 +46,9 @@ public:
     void SetNoReplayArea(const QRegion& area) { no_replay_ = area; }
 
 protected:
+    // The wheel over the folders: not taken (they change by their list or
+    // the keys).
+    bool eventFilter(QObject* watched, QEvent* event) override;
     void keyPressEvent(QKeyEvent* event) override;
     void mousePressEvent(QMouseEvent* event) override;
     void hideEvent(QHideEvent* event) override;

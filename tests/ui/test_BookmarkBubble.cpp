@@ -8,6 +8,7 @@
 #include <QScreen>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QWheelEvent>
 
 #include <memory>
 
@@ -51,6 +52,7 @@ private slots:
     void construct_inAFolder_itAndTheRecentOnesThenTheBar();
     void chooseAnotherFolder_chosen_movesItThereAndClosesFirst();
     void chooseAnotherFolder_cancelled_staysWhereItWas();
+    void wheel_overTheFolders_changesNothing();
     void showAt_topLeftCorner_itsLeftEdgeThere();
     void showAt_pastTheRightEdge_keptOnTheScreen();
     void mousePress_inTheNoReplayArea_closesWithoutPassingItOn();
@@ -349,6 +351,28 @@ void TestBookmarkBubble::chooseAnotherFolder_cancelled_staysWhereItWas()
     QTRY_COMPARE(prompts_->folder_initials, QList<Id>{serial_});
     QCOMPARE(store_->GetParent(bookmark_), std::optional<Id>(serial_));
     QVERIFY(store_->GetRecentFolders().isEmpty());
+}
+
+void TestBookmarkBubble::wheel_overTheFolders_changesNothing()
+{
+    // The wheel would choose the items in turn, and at "Choose Another
+    // Folder…" close the bubble for the dialog (review of M18-04): the
+    // folders change by their list or the keys.
+    QPointer<BookmarkBubble> bubble = Show();
+    QComboBox* folders = Child<QComboBox>(bubble, "bookmarkFolder");
+    const int before = folders->currentIndex();
+    const QPointF at = folders->rect().center();
+    for (int i = 0; i < 2; ++i) {
+        QWheelEvent wheel(at, folders->mapToGlobal(at), QPoint(), QPoint(0, -120), Qt::NoButton,
+                          Qt::NoModifier, Qt::NoScrollPhase, false);
+        QApplication::sendEvent(folders, &wheel);
+    }
+    QCoreApplication::processEvents();  // what a choice would do next
+    QVERIFY(prompts_->folder_titles.isEmpty());
+    QVERIFY(!bubble.isNull());  // closed, it is deleted
+    QVERIFY(bubble->isVisible());
+    QCOMPARE(folders->currentIndex(), before);
+    delete bubble;
 }
 
 }  // namespace tsuzuku
