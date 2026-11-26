@@ -229,6 +229,13 @@ QMenu::separator {
     background: {menu_separator};
     margin: 4px 0px;
 }
+/* A combo box's list, as a menu (M18-04: the bubble's folders): Fusion's
+   separator is all but unseen in the dark theme. */
+QComboBox::separator {
+    height: 1px;
+    background: {menu_separator};
+    margin: 4px 0px;
+}
 
 QToolBar {
     background: {chrome};

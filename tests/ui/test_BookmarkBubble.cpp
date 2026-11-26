@@ -11,6 +11,7 @@
 
 #include <memory>
 
+#include "FakeBookmarkPrompts.h"
 #include "library/BookmarkStore.h"
 #include "ui/Appearance.h"
 #include "ui/BookmarkBubble.h"
@@ -47,6 +48,9 @@ private slots:
     void remove_clicked_removesTheBookmark();
     void done_bookmarkRemovedMeanwhile_changesNothing();
     void paint_eachTheme_isFramedAsAMenu();
+    void construct_inAFolder_itAndTheRecentOnesThenTheBar();
+    void chooseAnotherFolder_chosen_movesItThereAndClosesFirst();
+    void chooseAnotherFolder_cancelled_staysWhereItWas();
     void showAt_topLeftCorner_itsLeftEdgeThere();
     void showAt_pastTheRightEdge_keptOnTheScreen();
     void mousePress_inTheNoReplayArea_closesWithoutPassingItOn();
@@ -54,6 +58,17 @@ private slots:
 private:
     // A bubble for bookmark_, shown; deleted when it closes.
     BookmarkBubble* Show(bool added = true);
+    // The texts of the folders' items; "-" for a separator.
+    static QStringList FolderTexts(const QComboBox* folders)
+    {
+        QStringList texts;
+        for (int i = 0; i < folders->count(); ++i) {
+            const bool separator = folders->itemData(i, Qt::AccessibleDescriptionRole).toString() ==
+                                   QLatin1String("separator");
+            texts << (separator ? QStringLiteral("-") : folders->itemText(i));
+        }
+        return texts;
+    }
     template <typename T>
     static T* Child(BookmarkBubble* bubble, const char* name)
     {
@@ -62,6 +77,7 @@ private:
 
     std::unique_ptr<QTemporaryDir> dir_;
     std::unique_ptr<BookmarkStore> store_;
+    std::unique_ptr<FakeBookmarkPrompts> prompts_;
     Id serial_ = 0;  // 連載中, with 番外篇 in it
     Id extra_ = 0;
     Id bookmark_ = 0;  // 第01卷, on the bar
@@ -77,38 +93,60 @@ void TestBookmarkBubble::init()
                                     std::nullopt, BookmarkStore::kBar);
     serial_ = store_->AddFolder(QStringLiteral("連載中"), BookmarkStore::kBar);
     extra_ = store_->AddFolder(QStringLiteral("番外篇"), serial_);
+    prompts_ = std::make_unique<FakeBookmarkPrompts>();
 }
 
 void TestBookmarkBubble::cleanup()
 {
+    prompts_.reset();
     store_.reset();
     dir_.reset();
 }
 
 BookmarkBubble* TestBookmarkBubble::Show(bool added)
 {
-    auto* bubble = new BookmarkBubble(*store_, bookmark_, added);
+    auto* bubble = new BookmarkBubble(*store_, *prompts_, bookmark_, added);
     bubble->ShowAt(QPoint(600, 100));
     return bubble;
 }
 
 void TestBookmarkBubble::construct_added_showsTheBookmarkAndItsFolder()
 {
-    // docs/milestones/M18-bookmarks.md, 圖 1: the name to change, and every
-    // folder to put it in, as in the tree.
+    // docs/milestones/M18-bookmarks.md, 圖 1: the name to change, and the
+    // folders as Chrome's (M18-04): none chosen yet, the bar, then the
+    // dialog for the others.
     QPointer<BookmarkBubble> bubble = Show();
     QCOMPARE(Child<QLabel>(bubble, "bookmarkTitle")->text(), QStringLiteral("Bookmark Added"));
     QCOMPARE(Child<QLineEdit>(bubble, "bookmarkName")->text(), QStringLiteral("第01卷"));
     const QComboBox* folders = Child<QComboBox>(bubble, "bookmarkFolder");
-    QCOMPARE(folders->count(), 3);
-    QCOMPARE(folders->itemText(0), QStringLiteral("Bookmarks Bar"));
-    QCOMPARE(folders->itemText(1).trimmed(), QStringLiteral("連載中"));
-    QCOMPARE(folders->itemText(2).trimmed(), QStringLiteral("番外篇"));
-    // Indented as deep as it is.
-    QVERIFY(folders->itemText(2).indexOf(QStringLiteral("番外篇")) >
-            folders->itemText(1).indexOf(QStringLiteral("連載中")));
+    QCOMPARE(FolderTexts(folders),
+             (QStringList{QStringLiteral("Bookmarks Bar"), QStringLiteral("-"),
+                          QStringLiteral("Choose Another Folder…")}));
     QCOMPARE(folders->currentData().value<Id>(), BookmarkStore::kBar);
     QVERIFY(bubble->isVisible());
+    delete bubble;
+}
+
+void TestBookmarkBubble::construct_inAFolder_itAndTheRecentOnesThenTheBar()
+{
+    // Its folder first, then those chosen last (names, not indented; where
+    // they are in the tooltip), the bar, and the dialog.
+    const Id other = store_->AddFolder(QStringLiteral("完結"), BookmarkStore::kBar);
+    store_->SetLastFolder(other);
+    store_->SetLastFolder(BookmarkStore::kBar);
+    store_->SetLastFolder(extra_);
+    store_->Move(bookmark_, serial_, -1);
+    QPointer<BookmarkBubble> bubble = Show(false);
+    const QComboBox* folders = Child<QComboBox>(bubble, "bookmarkFolder");
+    QCOMPARE(
+        FolderTexts(folders),
+        (QStringList{QStringLiteral("連載中"), QStringLiteral("番外篇"), QStringLiteral("完結"),
+                     QStringLiteral("-"), QStringLiteral("Bookmarks Bar"), QStringLiteral("-"),
+                     QStringLiteral("Choose Another Folder…")}));
+    QCOMPARE(folders->currentIndex(), 0);
+    QCOMPARE(folders->currentData().value<Id>(), serial_);
+    QCOMPARE(folders->itemData(1, Qt::ToolTipRole).toString(),
+             QStringLiteral("Bookmarks Bar › 連載中 › 番外篇"));
     delete bubble;
 }
 
@@ -140,9 +178,12 @@ void TestBookmarkBubble::done_emptyName_keepsTheName()
 void TestBookmarkBubble::done_otherFolder_movesItAndRemembersTheFolder()
 {
     // The folder chosen is where the next bookmark goes (待確認問題 5).
+    store_->SetLastFolder(extra_);  // listed
+    store_->SetLastFolder(BookmarkStore::kBar);
     QPointer<BookmarkBubble> bubble = Show();
     QComboBox* folders = Child<QComboBox>(bubble, "bookmarkFolder");
     folders->setCurrentIndex(folders->findData(QVariant::fromValue(extra_)));
+    QCOMPARE(folders->currentData().value<Id>(), extra_);
     QTest::mouseClick(Child<QPushButton>(bubble, "bookmarkDone"), Qt::LeftButton);
     QTRY_VERIFY(bubble.isNull());
     QCOMPARE(store_->GetParent(bookmark_), std::optional<Id>(extra_));
@@ -162,11 +203,14 @@ void TestBookmarkBubble::enter_inTheName_isDone()
 void TestBookmarkBubble::escape_nameEdited_closesWithoutTheChanges()
 {
     // The bookmark stays as it was added: Esc leaves what was typed.
+    store_->SetLastFolder(serial_);  // listed
+    store_->SetLastFolder(BookmarkStore::kBar);
     QPointer<BookmarkBubble> bubble = Show();
     QLineEdit* name = Child<QLineEdit>(bubble, "bookmarkName");
     name->setText(QStringLiteral("第一卷"));
     QComboBox* folders = Child<QComboBox>(bubble, "bookmarkFolder");
     folders->setCurrentIndex(folders->findData(QVariant::fromValue(serial_)));
+    QCOMPARE(folders->currentData().value<Id>(), serial_);
     QTest::keyClick(name, Qt::Key_Escape);
     QTRY_VERIFY(bubble.isNull());
     QCOMPARE(store_->Find(bookmark_)->name, QStringLiteral("第01卷"));
@@ -226,7 +270,7 @@ void TestBookmarkBubble::showAt_topLeftCorner_itsLeftEdgeThere()
     // Below a button of the bookmarks bar, at the mouse. Within the frame of
     // 2 pixels that the offscreen platform puts around a window placed
     // before it is shown.
-    QPointer<BookmarkBubble> bubble = new BookmarkBubble(*store_, bookmark_, false);
+    QPointer<BookmarkBubble> bubble = new BookmarkBubble(*store_, *prompts_, bookmark_, false);
     bubble->ShowAt(QPoint(100, 120), Qt::TopLeftCorner);
     const QPoint off = bubble->pos() - QPoint(100, 120);
     QVERIFY2(off.x() >= 0 && off.x() <= 2 && off.y() >= 0 && off.y() <= 2,
@@ -240,7 +284,7 @@ void TestBookmarkBubble::showAt_pastTheRightEdge_keptOnTheScreen()
     // Its left edge near the right of the screen: the screen is that of the
     // point given, not of the right edge past it.
     const QRect area = QGuiApplication::primaryScreen()->availableGeometry();
-    QPointer<BookmarkBubble> bubble = new BookmarkBubble(*store_, bookmark_, false);
+    QPointer<BookmarkBubble> bubble = new BookmarkBubble(*store_, *prompts_, bookmark_, false);
     bubble->ShowAt(QPoint(area.right() - 10, area.top() + 50), Qt::TopLeftCorner);
     QVERIFY2(
         bubble->geometry().right() <= area.right() + 2,
@@ -271,6 +315,40 @@ void TestBookmarkBubble::mousePress_inTheNoReplayArea_closesWithoutPassingItOn()
     QVERIFY(bubble->isHidden());
     QVERIFY(!bubble->testAttribute(Qt::WA_NoMouseReplay));
     QTRY_VERIFY(bubble.isNull());
+}
+
+void TestBookmarkBubble::chooseAnotherFolder_chosen_movesItThereAndClosesFirst()
+{
+    // As Chrome's: the bubble goes (the name applied), then the dialog of the
+    // folders; the one chosen there is where it goes, and is remembered.
+    prompts_->chosen_folder = extra_;
+    QPointer<BookmarkBubble> bubble = Show();
+    Child<QLineEdit>(bubble, "bookmarkName")->setText(QStringLiteral("新名稱"));
+    QComboBox* folders = Child<QComboBox>(bubble, "bookmarkFolder");
+    const int choose = folders->count() - 1;
+    QCOMPARE(folders->itemText(choose), QStringLiteral("Choose Another Folder…"));
+    folders->setCurrentIndex(choose);
+    emit folders->activated(choose);
+    QTRY_VERIFY(bubble.isNull());
+    QCOMPARE(store_->Find(bookmark_)->name, QStringLiteral("新名稱"));
+    QTRY_COMPARE(prompts_->folder_titles, QStringList{QStringLiteral("Choose Folder")});
+    QCOMPARE(prompts_->folder_initials, QList<Id>{BookmarkStore::kBar});
+    QCOMPARE(store_->GetParent(bookmark_), std::optional<Id>(extra_));
+    QCOMPARE(store_->GetLastFolder(), extra_);
+}
+
+void TestBookmarkBubble::chooseAnotherFolder_cancelled_staysWhereItWas()
+{
+    store_->Move(bookmark_, serial_, -1);
+    QPointer<BookmarkBubble> bubble = Show(false);
+    QComboBox* folders = Child<QComboBox>(bubble, "bookmarkFolder");
+    const int choose = folders->count() - 1;
+    folders->setCurrentIndex(choose);
+    emit folders->activated(choose);
+    QTRY_VERIFY(bubble.isNull());
+    QTRY_COMPARE(prompts_->folder_initials, QList<Id>{serial_});
+    QCOMPARE(store_->GetParent(bookmark_), std::optional<Id>(serial_));
+    QVERIFY(store_->GetRecentFolders().isEmpty());
 }
 
 }  // namespace tsuzuku

@@ -2938,7 +2938,7 @@ void MainWindow::Bookmark(const BookmarkTarget& target, std::optional<QPoint> to
 void MainWindow::ShowBookmarkBubble(BookmarkStore::Id id, bool added,
                                     std::optional<QPoint> top_left)
 {
-    auto* bubble = new BookmarkBubble(bookmarks_, id, added, this);
+    auto* bubble = new BookmarkBubble(bookmarks_, *bookmark_prompts_, id, added, this);
     // A click on the star closes it only (it would open again; Chrome's
     // closes so), and on the bookmarks bar, whose buttons may move as the
     // bubble's changes are applied.

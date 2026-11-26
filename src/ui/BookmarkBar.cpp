@@ -426,7 +426,7 @@ void BookmarkBar::EditBookmark(BookmarkStore::Id id, std::optional<QPoint> at)
     if (store_.Find(id) == nullptr || (!at && button == nullptr)) {
         return;
     }
-    auto* bubble = new BookmarkBubble(store_, id, false, window());
+    auto* bubble = new BookmarkBubble(store_, prompts_, id, false, window());
     // A click on the bar closes it only: as it applies, the buttons may move.
     bubble->SetNoReplayArea(QRegion(QRect(mapToGlobal(QPoint(0, 0)), size())));
     bubble->ShowAt(at ? *at : button->mapToGlobal(QPoint(0, button->height())), Qt::TopLeftCorner);

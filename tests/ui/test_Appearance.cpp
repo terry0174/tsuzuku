@@ -1,6 +1,8 @@
 #include <initializer_list>
 
+#include <QAbstractItemView>
 #include <QApplication>
+#include <QComboBox>
 #include <QFontDatabase>
 #include <QLabel>
 #include <QLineEdit>
@@ -109,6 +111,8 @@ private slots:
     void applyTheme_styleSheet_paintsTheBarsAndFields();
     void applyTheme_styleSheet_paintsMenus_data();
     void applyTheme_styleSheet_paintsMenus();
+    void applyTheme_styleSheet_comboBoxSeparatorAsAMenus_data();
+    void applyTheme_styleSheet_comboBoxSeparatorAsAMenus();
     void applyTheme_styleSheet_keepsTheFontSize();
     void applyTheme_menus_showNoIcons();
     void applyTheme_sameThemeAgain_leavesTheWidgetsAlone();
@@ -341,6 +345,36 @@ void TestAppearance::applyTheme_styleSheet_paintsMenus()
     QCOMPARE(PixelAt(menu, QPoint(middle, 0)), colors.menu_border);
     // The space below the last item.
     QCOMPARE(PixelAt(menu, QPoint(middle, menu.height() - 3)), colors.menu_background);
+}
+
+void TestAppearance::applyTheme_styleSheet_comboBoxSeparatorAsAMenus_data()
+{
+    applyTheme_styleSheet_paintsTheBarsAndFields_data();
+}
+
+void TestAppearance::applyTheme_styleSheet_comboBoxSeparatorAsAMenus()
+{
+    QFETCH(QByteArray, theme);
+    ApplyTheme(PreferenceByName(theme));
+    const ThemeColors& colors = ThemeByName(theme);
+
+    // M18-04: the folders of the bookmark's bubble, in groups. A line with
+    // space above and below, as in a menu (Fusion's is all but unseen in
+    // the dark theme).
+    QComboBox combo;
+    combo.addItems({QStringLiteral("A"), QStringLiteral("B")});
+    combo.insertSeparator(1);
+    combo.showPopup();
+    QAbstractItemView* view = combo.view();
+    QTRY_VERIFY(view->isVisible());
+    const QRect separator = view->visualRect(combo.model()->index(1, 0));
+    QVERIFY2(separator.height() >= 9, qPrintable(QString::number(separator.height())));
+    const QImage image = view->viewport()->grab().toImage();
+    const int x = separator.center().x();
+    QCOMPARE(image.pixelColor(x, separator.top() + 4), colors.menu_separator);
+    QCOMPARE(image.pixelColor(x, separator.top() + 1), colors.menu_background);
+    QCOMPARE(image.pixelColor(x, separator.bottom() - 1), colors.menu_background);
+    combo.hidePopup();
 }
 
 void TestAppearance::applyTheme_styleSheet_keepsTheFontSize()

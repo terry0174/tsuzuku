@@ -29,12 +29,12 @@
         <translation>刪除(&amp;D)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/BookmarkPrompts.cpp" line="55"/>
+        <location filename="../../src/ui/BookmarkPrompts.cpp" line="54"/>
         <source>New Folder</source>
         <translation>新增資料夾</translation>
     </message>
     <message>
-        <location filename="../../src/ui/BookmarkPrompts.cpp" line="56"/>
+        <location filename="../../src/ui/BookmarkPrompts.cpp" line="55"/>
         <source>New Folder</source>
         <comment>the name a new folder of bookmarks starts with</comment>
         <translation>新資料夾</translation>
@@ -523,39 +523,50 @@
 <context>
     <name>tsuzuku::BookmarkBubble</name>
     <message>
-        <location filename="../../src/ui/BookmarkBubble.cpp" line="49"/>
+        <location filename="../../src/ui/BookmarkBubble.cpp" line="40"/>
         <source>Bookmark Added</source>
         <translation>已加入書籤</translation>
     </message>
     <message>
-        <location filename="../../src/ui/BookmarkBubble.cpp" line="49"/>
+        <location filename="../../src/ui/BookmarkBubble.cpp" line="40"/>
         <source>Edit Bookmark</source>
         <translation>編輯書籤</translation>
     </message>
     <message>
-        <location filename="../../src/ui/BookmarkBubble.cpp" line="59"/>
+        <location filename="../../src/ui/BookmarkBubble.cpp" line="111"/>
+        <location filename="../../src/ui/BookmarkBubble.cpp" line="130"/>
         <source>Bookmarks Bar</source>
         <translation>書籤列</translation>
     </message>
     <message>
-        <location filename="../../src/ui/BookmarkBubble.cpp" line="67"/>
+        <location filename="../../src/ui/BookmarkBubble.cpp" line="60"/>
         <source>&amp;Name:</source>
         <translation>名稱(&amp;N)：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/BookmarkBubble.cpp" line="68"/>
+        <location filename="../../src/ui/BookmarkBubble.cpp" line="61"/>
         <source>&amp;Folder:</source>
         <translation>資料夾(&amp;F)：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/BookmarkBubble.cpp" line="70"/>
+        <location filename="../../src/ui/BookmarkBubble.cpp" line="63"/>
         <source>&amp;Remove</source>
         <translation>移除(&amp;R)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/BookmarkBubble.cpp" line="77"/>
+        <location filename="../../src/ui/BookmarkBubble.cpp" line="70"/>
         <source>&amp;Done</source>
         <translation>完成(&amp;D)</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/BookmarkBubble.cpp" line="114"/>
+        <source>Choose Another Folder…</source>
+        <translation>選擇其他資料夾…</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/BookmarkBubble.cpp" line="151"/>
+        <source>Choose Folder</source>
+        <translation>選擇資料夾</translation>
     </message>
 </context>
 <context>
