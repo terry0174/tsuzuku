@@ -87,6 +87,7 @@ private slots:
     void contextMenu_blankOfASubmenuOverItsMenu_noItemsMenu();
     void dragEnter_anotherProgram_isRefused();
     void contextMenu_editInTheWindowsMenu_atTheMouse();
+    void contextMenu_editWithTheBarHidden_aClickWhereItWasPassesOn();
     void menuDrop_betweenItems_goesThere();
     void menuDrop_ontoAFolderItem_goesIntoItAndOpensIt();
     void menuDrop_aFolderIntoItselfOrItsFolders_isRefused();
@@ -1527,6 +1528,32 @@ void TestBookmarkBar::menuDrop_secondColumn_goesAmongItsItems()
         QCOMPARE(StoreNames(g).at(last), QStringLiteral("b1"));
     }
     menu->close();
+}
+
+void TestBookmarkBar::contextMenu_editWithTheBarHidden_aClickWhereItWasPassesOn()
+{
+    // The bar hidden (the default, M18-08): a click where it was closes the
+    // bubble and goes on to what is there now, as elsewhere (review).
+    store_->AddBookmark(QStringLiteral("A"), Book(QStringLiteral("A")), std::nullopt,
+                        BookmarkStore::kBar);
+    ShowBar(800);
+    const QPoint where_it_was = bar_->mapToGlobal(QPoint(bar_->width() - 5, bar_->height() / 2));
+    bar_->hide();
+    QMenu bookmarks;
+    bar_->FillMenu(&bookmarks, BookmarkStore::kBar, store_->GetBar().children);
+    bookmarks.adjustSize();
+    Choose(&bookmarks, bookmarks.actionGeometry(bookmarks.actions().at(0)).center(),
+           QStringLiteral("&Edit…"));
+    QPointer<BookmarkBubble> bubble = bar_->findChild<BookmarkBubble*>();
+    QVERIFY(!bubble.isNull());
+    QTRY_VERIFY(bubble->isVisible());
+    QVERIFY(!bubble->geometry().contains(where_it_was));
+    const QPoint pos = bubble->mapFromGlobal(where_it_was);
+    QTest::mousePress(bubble, Qt::LeftButton, {}, pos);
+    const bool passed_on = !bubble->testAttribute(Qt::WA_NoMouseReplay);
+    QTest::mouseRelease(bubble, Qt::LeftButton, {}, pos);
+    QTRY_VERIFY(QApplication::activePopupWidget() == nullptr);
+    QVERIFY(passed_on);
 }
 
 }  // namespace tsuzuku
