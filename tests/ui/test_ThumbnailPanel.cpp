@@ -145,6 +145,10 @@ private slots:
     void dragOver_itemsInAnArchiveOrMovingOff_takesNothing();
     void drop_onAFolder_asksToMoveTheItemsThere();
     void dragOver_nearTheBottomEdge_scrollsDown();
+    void drag_firstSelectedScrolledAway_theImageIsThePressedItems();
+    void drag_ctrlPressTookTheItemOut_movingSelectsNothingElse();
+    void dragOver_nothingToMoveNearTheEdge_doesNotScroll();
+    void drag_endedElsewhere_theMouseIsTheListsAgain();
 
 private:
     // The row of the item called name; -1 when none.
@@ -1831,6 +1835,98 @@ void TestThumbnailPanel::dragOver_nearTheBottomEdge_scrollsDown()
                      viewport->mapToGlobal(QPoint(viewport->width() / 2, viewport->height() - 2)));
     QTRY_VERIFY(bar->value() > 0);
     panel_->DragLeft();
+}
+
+void TestThumbnailPanel::drag_firstSelectedScrolledAway_theImageIsThePressedItems()
+{
+    // All selected, the first scrolled out of view: the image is the item
+    // pressed, in view (review of M18.3).
+    NavigateAndWait(many_);
+    panel_->SelectAll();
+    QScrollBar* bar = List()->verticalScrollBar();
+    bar->setValue(bar->maximum());
+    QVERIFY(!List()->viewport()->rect().intersects(List()->visualRect(Model()->index(0))));
+    QSignalSpy drag(panel_.get(), &ThumbnailPanel::DragRequested);
+    QWidget* viewport = List()->viewport();
+    const int last = Model()->rowCount() - 1;
+    QTest::mousePress(viewport, Qt::LeftButton, {}, CenterOf(last));
+    QTest::mouseMove(viewport,
+                     CenterOf(last) + QPoint(0, -(QApplication::startDragDistance() + 2)));
+    QCOMPARE(drag.count(), 1);
+    QCOMPARE(drag.at(0).at(0).value<QList<VfsNode>>().size(), qsizetype(300));
+    QVERIFY(!drag.at(0).at(1).value<QPixmap>().isNull());
+    QTest::mouseRelease(viewport, Qt::LeftButton, {}, CenterOf(last));
+}
+
+void TestThumbnailPanel::drag_ctrlPressTookTheItemOut_movingSelectsNothingElse()
+{
+    // Ctrl and pressed on a selected item takes it out: moved then, nothing
+    // is dragged, and no rubber band selects as it goes (review of M18.3).
+    NavigateAndWait(work_);
+    QSignalSpy drag(panel_.get(), &ThumbnailPanel::DragRequested);
+    QWidget* viewport = List()->viewport();
+    const int a = RowOf(QStringLiteral("001.jpg"));
+    const int b = RowOf(QStringLiteral("002.jpg"));
+    QTest::mouseClick(viewport, Qt::LeftButton, {}, CenterOf(a));
+    QTest::mouseClick(viewport, Qt::LeftButton, Qt::ControlModifier, CenterOf(b));
+    QTest::mousePress(viewport, Qt::LeftButton, Qt::ControlModifier, CenterOf(b));
+    QCOMPARE(SelectedNames(), QStringList{QStringLiteral("001.jpg")});
+    QTest::mouseMove(viewport, CenterOf(b) + QPoint(QApplication::startDragDistance() + 2, 0));
+    QTest::mouseMove(viewport, CenterOf(RowOf(QStringLiteral("第1卷"))));
+    QTest::mouseMove(viewport, CenterOf(RowOf(QStringLiteral("第2卷.zip"))));
+    QCOMPARE(drag.count(), 0);
+    QCOMPARE(SelectedNames(), QStringList{QStringLiteral("001.jpg")});
+    QTest::mouseRelease(viewport, Qt::LeftButton, Qt::ControlModifier,
+                        CenterOf(RowOf(QStringLiteral("第2卷.zip"))));
+}
+
+void TestThumbnailPanel::dragOver_nothingToMoveNearTheEdge_doesNotScroll()
+{
+    // Items in an archive, or another file operation running: no folder here
+    // takes them, so the view does not scroll for them (review of M18.3).
+    NavigateAndWait(many_);
+    QWidget* viewport = List()->viewport();
+    const QPoint near_bottom =
+        viewport->mapToGlobal(QPoint(viewport->width() / 2, viewport->height() - 2));
+    const auto in_archive =
+        ItemsData({VfsPath{many_ + QStringLiteral("/a.zip"), QStringLiteral("001.jpg")}});
+    panel_->DragOver(*in_archive, near_bottom);
+    QVERIFY(!panel_->IsDragScrolling());
+    const auto data = ItemsData({VfsPath{many_ + QStringLiteral("/001.jpg"), QString()}});
+    panel_->SetMoveEnabled(false);
+    panel_->DragOver(*data, near_bottom);
+    QVERIFY(!panel_->IsDragScrolling());
+    panel_->SetMoveEnabled(true);
+    panel_->DragOver(*data, near_bottom);
+    QVERIFY(panel_->IsDragScrolling());
+    panel_->DragLeft();
+    QVERIFY(!panel_->IsDragScrolling());
+}
+
+void TestThumbnailPanel::drag_endedElsewhere_theMouseIsTheListsAgain()
+{
+    // The drag ended where the release did not reach the list (Alt+Tab):
+    // the list's moves without the button are its own again, not taken
+    // until the next press (review of M18.3).
+    NavigateAndWait(work_);
+    List()->setMouseTracking(true);
+    QWidget* viewport = List()->viewport();
+    viewport->setMouseTracking(true);
+    QSignalSpy drag(panel_.get(), &ThumbnailPanel::DragRequested);
+    QSignalSpy entered(List(), &QAbstractItemView::entered);
+    const int a = RowOf(QStringLiteral("001.jpg"));
+    const int b = RowOf(QStringLiteral("002.jpg"));
+    QTest::mousePress(viewport, Qt::LeftButton, {}, CenterOf(a));
+    QTest::mouseMove(viewport, CenterOf(a) + QPoint(QApplication::startDragDistance() + 2, 0));
+    QCOMPARE(drag.count(), 1);
+    // No release here; the mouse moves on without the button.
+    QMouseEvent move(QEvent::MouseMove, QPointF(CenterOf(b)),
+                     QPointF(viewport->mapToGlobal(CenterOf(b))), Qt::NoButton, Qt::NoButton,
+                     Qt::NoModifier);
+    QApplication::sendEvent(viewport, &move);
+    QVERIFY(!entered.isEmpty());
+    QCOMPARE(entered.constLast().at(0).toModelIndex().row(), b);
+    QTest::mouseRelease(viewport, Qt::LeftButton, {}, CenterOf(b));  // QTest's state
 }
 
 }  // namespace tsuzuku

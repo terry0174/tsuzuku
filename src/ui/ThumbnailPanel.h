@@ -189,6 +189,9 @@ public:
     bool DragOver(const QMimeData& payload, const QPoint& global) override;
     void DragLeft() override;
     void Drop(const QMimeData& payload, const QPoint& global) override;
+    // Whether a drag near the top or bottom edge scrolls the view now (for
+    // the tests).
+    bool IsDragScrolling() const { return drag_scroll_timer_.isActive(); }
 
 signals:
     // Double-click or Enter on an item.
@@ -280,8 +283,12 @@ private:
     // enough, a drag (DragRequested()); its moves until then are taken, so
     // that the selection stays. True when the event is taken.
     bool OnViewportMouse(QMouseEvent* event);
-    // The image of a drag: first's cell, with how many when count > 1.
-    QPixmap DragImageOf(const QModelIndex& first, qsizetype count) const;
+    // The image of a drag: the cell of pressed (in view, which the first
+    // selected may not be), with how many when count > 1.
+    QPixmap DragImageOf(const QModelIndex& pressed, qsizetype count) const;
+    // Whether items can be moved into a folder here: moving on, the items
+    // shown, none in an archive.
+    bool CanMove(const QList<VfsPath>& items) const;
     // The row of the folder at pos (in the viewport) that items would go
     // into; -1 when none.
     int DropRowAt(const QList<VfsPath>& items, const QPoint& pos) const;
@@ -314,6 +321,7 @@ private:
     QPersistentModelIndex press_index_;  // the item pressed on, while the button is held
     QPoint press_pos_;                   // where, in the viewport
     bool drag_requested_ = false;        // DragRequested() until the button is let go
+    bool ignoring_press_ = false;        // moved from an item taken out with Ctrl: no drag
     bool move_enabled_ = true;           // SetMoveEnabled()
     QList<VfsPath> drag_items_;          // what the drag over it carries
     QPoint drag_pos_;                    // where it is, in the viewport

@@ -606,7 +606,9 @@ bool ThumbnailPanel::DragOver(const QMimeData& payload, const QPoint& global)
     }
     drag_pos_ = list_->viewport()->mapFromGlobal(global);
     const int margin = list_->autoScrollMargin();
-    if (drag_pos_.y() < margin || drag_pos_.y() >= list_->viewport()->height() - margin) {
+    // Scrolled to the folders further down, when one could take them.
+    if (CanMove(drag_items_) &&
+        (drag_pos_.y() < margin || drag_pos_.y() >= list_->viewport()->height() - margin)) {
         if (!drag_scroll_timer_.isActive()) {
             drag_scroll_timer_.start();
         }
@@ -638,14 +640,19 @@ void ThumbnailPanel::Drop(const QMimeData& payload, const QPoint& global)
     }
 }
 
-int ThumbnailPanel::DropRowAt(const QList<VfsPath>& items, const QPoint& pos) const
+bool ThumbnailPanel::CanMove(const QList<VfsPath>& items) const
 {
     if (!move_enabled_ || items.isEmpty() || pages_->currentWidget() != list_) {
-        return -1;
+        return false;
     }
     // Items in an archive cannot be moved.
-    if (std::any_of(items.cbegin(), items.cend(),
-                    [](const VfsPath& item) { return !item.inner.isEmpty(); })) {
+    return std::none_of(items.cbegin(), items.cend(),
+                        [](const VfsPath& item) { return !item.inner.isEmpty(); });
+}
+
+int ThumbnailPanel::DropRowAt(const QList<VfsPath>& items, const QPoint& pos) const
+{
+    if (!CanMove(items)) {
         return -1;
     }
     const QModelIndex index = list_->indexAt(pos);
@@ -690,6 +697,7 @@ bool ThumbnailPanel::OnViewportMouse(QMouseEvent* event)
     switch (event->type()) {
         case QEvent::MouseButtonPress:
             drag_requested_ = false;
+            ignoring_press_ = false;
             press_index_ = QPersistentModelIndex();
             if (event->button() == Qt::LeftButton) {
                 const QModelIndex index = list_->indexAt(event->position().toPoint());
@@ -700,8 +708,15 @@ bool ThumbnailPanel::OnViewportMouse(QMouseEvent* event)
             }
             return false;  // the list selects as it does
         case QEvent::MouseMove: {
-            if (drag_requested_) {
-                return true;  // the drag's
+            if (drag_requested_ || ignoring_press_) {
+                if (event->buttons().testFlag(Qt::LeftButton)) {
+                    return true;  // the drag's, or nothing to drag until let go
+                }
+                // Let go where the list did not see it (the drag ended in
+                // another program): the moves are the list's again.
+                drag_requested_ = false;
+                ignoring_press_ = false;
+                return false;
             }
             if (!press_index_.isValid() || !event->buttons().testFlag(Qt::LeftButton)) {
                 return false;  // a rubber band from the empty space, or hovering
@@ -715,22 +730,23 @@ bool ThumbnailPanel::OnViewportMouse(QMouseEvent* event)
             const QModelIndex pressed = press_index_;
             press_index_ = QPersistentModelIndex();
             if (!list_->selectionModel()->isSelected(pressed)) {
-                return true;  // taken out with Ctrl: nothing to drag
+                // Taken out with Ctrl: nothing to drag, and no rubber band
+                // from it either, until let go.
+                ignoring_press_ = true;
+                return true;
             }
             const QList<VfsNode> nodes = GetSelectedNodes();
-            QModelIndexList selected = list_->selectionModel()->selectedIndexes();
-            std::sort(selected.begin(), selected.end(),
-                      [](const QModelIndex& a, const QModelIndex& b) { return a.row() < b.row(); });
-            if (nodes.isEmpty() || selected.isEmpty()) {
+            if (nodes.isEmpty()) {
                 return true;
             }
             drag_requested_ = true;
-            emit DragRequested(nodes, DragImageOf(selected.constFirst(), nodes.size()),
+            emit DragRequested(nodes, DragImageOf(pressed, nodes.size()),
                                event->globalPosition().toPoint());
             return true;
         }
         case QEvent::MouseButtonRelease:
             press_index_ = QPersistentModelIndex();
+            ignoring_press_ = false;
             if (drag_requested_) {
                 drag_requested_ = false;
                 return true;  // the drag's
@@ -741,9 +757,9 @@ bool ThumbnailPanel::OnViewportMouse(QMouseEvent* event)
     }
 }
 
-QPixmap ThumbnailPanel::DragImageOf(const QModelIndex& first, qsizetype count) const
+QPixmap ThumbnailPanel::DragImageOf(const QModelIndex& pressed, qsizetype count) const
 {
-    QPixmap image = list_->viewport()->grab(list_->visualRect(first));
+    QPixmap image = list_->viewport()->grab(list_->visualRect(pressed));
     const qreal ratio = image.devicePixelRatio();
     if (image.width() > kLargestDragImage * ratio || image.height() > kLargestDragImage * ratio) {
         image = image.scaled(QSize(kLargestDragImage, kLargestDragImage) * ratio,
