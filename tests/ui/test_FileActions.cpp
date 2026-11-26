@@ -83,6 +83,17 @@ public:
         }
     }
     void ShowCannotPaste(const QString& reason) override { cannot_paste << reason; }
+    std::optional<ConflictChoice> AskMoveConflict(const TransferItem& item, int others,
+                                                  bool* for_all) override
+    {
+        move_conflicts.append({QFileInfo(item.target).fileName(), others});
+        *for_all = answer_for_all;
+        if (conflict_answers.isEmpty()) {
+            return std::nullopt;  // cancel
+        }
+        return conflict_answers.takeFirst();
+    }
+    void ShowCannotMove(const QString& reason) override { cannot_move << reason; }
     void ShowCannotUndo(const QString& reason) override { cannot_undo << reason; }
     void ShowUndoFailures(const QList<FileOperationFailure>& failures) override
     {
@@ -111,6 +122,8 @@ public:
     QStringList progress_doing;  // with %1 for the item
     std::function<void(FileJob&)> on_progress;
     QStringList cannot_paste;
+    QList<std::pair<QString, int>> move_conflicts;  // AskMoveConflict()'s, as conflicts
+    QStringList cannot_move;
     QList<FileOperationFailure> paste_failures;
     bool paste_failures_moved = false;
     QStringList cannot_undo;
@@ -201,6 +214,11 @@ private slots:
     void paste_cutAndClipboardChangedMeanwhile_keepsTheNewContent();
     void busyChanged_pasteRuns_toldWhenItStartsAndEnds();
     void busyChanged_someFail_endedBeforeTheFailuresAreShown();
+    void moveInto_aFolderShown_movesThemThereAndSelectsIt();
+    void moveInto_nameTaken_asksAsMovingAndFollowsTheAnswer();
+    void moveInto_undo_movesThemBack();
+    void moveInto_itemsInAnArchive_movesNothing();
+    void moveInto_whileAnotherRuns_movesNothing();
 
 private:
     QString Data(const QString& name) const { return data_->filePath(name); }
@@ -231,6 +249,9 @@ private:
     }
     // Pastes and waits for the folder to be listed again.
     void PasteAndWait();
+    // Moves the items called names into the folder called folder (dragged
+    // there, M18.3) and waits for the folder to be listed again.
+    void MoveIntoAndWait(const QStringList& names, const QString& folder);
     // Renames the item at row, as the name editor does, and waits.
     void RenameAndWait(int row, const QString& name);
     // Undoes and waits for the folder to be listed again.
@@ -947,6 +968,17 @@ void TestFileActions::PasteAndWait()
     QVERIFY(ready.wait());
 }
 
+void TestFileActions::MoveIntoAndWait(const QStringList& names, const QString& folder)
+{
+    QList<VfsPath> items;
+    for (const QString& name : names) {
+        items << VfsPath{Data(name), QString()};
+    }
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    actions_->MoveInto(items, VfsPath{Data(folder), QString()});
+    QVERIFY(ready.wait());
+}
+
 void TestFileActions::RenameAndWait(int row, const QString& name)
 {
     Select({row});
@@ -1449,6 +1481,80 @@ void TestFileActions::showInFileManager_givesTheFolderAndTheSelectedItems()
              (QStringList{Data(QStringLiteral("01.png")), Data(QStringLiteral("03.png"))}));
     QCOMPARE(shell_.shown[1].first, data_->path());
     QVERIFY(shell_.shown[1].second.isEmpty());
+}
+
+void TestFileActions::moveInto_aFolderShown_movesThemThereAndSelectsIt()
+{
+    // M18.3: items dragged onto a folder of the thumbnails go in, as
+    // pasting what was cut; then the folder is selected.
+    NavigateAndWait();
+    MoveIntoAndWait({QStringLiteral("01.png"), QStringLiteral("02.png")}, QStringLiteral("Vol 1"));
+    QVERIFY(QFileInfo::exists(Data(QStringLiteral("Vol 1/01.png"))));
+    QVERIFY(QFileInfo::exists(Data(QStringLiteral("Vol 1/02.png"))));
+    QVERIFY(!QFileInfo::exists(Data(QStringLiteral("01.png"))));
+    QVERIFY(!QFileInfo::exists(Data(QStringLiteral("02.png"))));
+    QTRY_COMPARE(SelectedNames(), QStringList{QStringLiteral("Vol 1")});
+    QCOMPARE(ui_.progress_titles, QStringList{QStringLiteral("Moving")});
+    QVERIFY(ui_.move_conflicts.isEmpty());
+    QVERIFY(ui_.conflicts.isEmpty());
+}
+
+void TestFileActions::moveInto_nameTaken_asksAsMovingAndFollowsTheAnswer()
+{
+    // As pasting, said as moving (the dialog's words); keeping both.
+    WriteFile(Data(QStringLiteral("Vol 1/01.png")), "there");
+    NavigateAndWait();
+    ui_.conflict_answers = {ConflictChoice::KeepBoth};
+    MoveIntoAndWait({QStringLiteral("01.png")}, QStringLiteral("Vol 1"));
+    QCOMPARE(ui_.move_conflicts.size(), qsizetype(1));
+    QCOMPARE(ui_.move_conflicts.at(0).first, QStringLiteral("01.png"));
+    QVERIFY(ui_.conflicts.isEmpty());  // not the paste's
+    QVERIFY(QFileInfo::exists(Data(QStringLiteral("Vol 1/01.png"))));
+    QVERIFY(QFileInfo::exists(Data(QStringLiteral("Vol 1/01 (2).png"))));
+    QVERIFY(!QFileInfo::exists(Data(QStringLiteral("01.png"))));
+}
+
+void TestFileActions::moveInto_undo_movesThemBack()
+{
+    NavigateAndWait();
+    MoveIntoAndWait({QStringLiteral("03.png")}, QStringLiteral("Vol 1"));
+    QCOMPARE(Action("action_global_undo")->text(), QStringLiteral("&Undo Move"));
+    UndoAndWait();
+    QVERIFY(QFileInfo::exists(Data(QStringLiteral("03.png"))));
+    QVERIFY(!QFileInfo::exists(Data(QStringLiteral("Vol 1/03.png"))));
+}
+
+void TestFileActions::moveInto_itemsInAnArchive_movesNothing()
+{
+    // They cannot be moved; nor into a folder in an archive.
+    NavigateAndWait();
+    const QString archive = WriteArchive();
+    actions_->MoveInto({VfsPath{archive, QStringLiteral("001.png")}},
+                       VfsPath{Data(QStringLiteral("Vol 1")), QString()});
+    actions_->MoveInto({VfsPath{Data(QStringLiteral("04.png")), QString()}},
+                       VfsPath{archive, QStringLiteral("sub")});
+    QVERIFY(!actions_->IsBusy());
+    QVERIFY(ui_.progress_titles.isEmpty());
+    QVERIFY(QFileInfo::exists(Data(QStringLiteral("04.png"))));
+}
+
+void TestFileActions::moveInto_whileAnotherRuns_movesNothing()
+{
+    // One file operation at a time (the thumbnails do not take the drag
+    // then, SetMoveEnabled()).
+    PutOnClipboard({Other(QStringLiteral("a.png"))}, false);
+    NavigateAndWait();
+    bool tried = false;
+    ui_.on_progress = [this, &tried](FileJob& /*job*/) {
+        tried = true;
+        actions_->MoveInto({VfsPath{Data(QStringLiteral("05.png")), QString()}},
+                           VfsPath{Data(QStringLiteral("Vol 1")), QString()});
+    };
+    PasteAndWait();
+    QVERIFY(tried);
+    QCOMPARE(ui_.progress_titles, QStringList{QStringLiteral("Copying")});
+    QVERIFY(QFileInfo::exists(Data(QStringLiteral("05.png"))));
+    QVERIFY(!QFileInfo::exists(Data(QStringLiteral("Vol 1/05.png"))));
 }
 
 }  // namespace tsuzuku

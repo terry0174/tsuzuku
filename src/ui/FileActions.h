@@ -66,6 +66,12 @@ public:
     virtual void ShowProgress(FileJob& job, const QString& title, const QString& doing) = 0;
     // Why nothing was pasted.
     virtual void ShowCannotPaste(const QString& reason) = 0;
+    // AskConflict() for items dragged into a folder (docs/milestones/
+    // M18.3-thumbnail-drag.md), said as moving them there; why nothing was
+    // moved there.
+    virtual std::optional<ConflictChoice> AskMoveConflict(const TransferItem& item, int others,
+                                                          bool* for_all) = 0;
+    virtual void ShowCannotMove(const QString& reason) = 0;
     // The items that could not be pasted (moved, or copied), and why.
     virtual void ShowPasteFailures(const QList<FileOperationFailure>& failures, bool move) = 0;
     // Why the last operation cannot be undone; it is taken off the list.
@@ -88,11 +94,18 @@ public:
                                               bool* for_all) override;
     void ShowProgress(FileJob& job, const QString& title, const QString& doing) override;
     void ShowCannotPaste(const QString& reason) override;
+    std::optional<ConflictChoice> AskMoveConflict(const TransferItem& item, int others,
+                                                  bool* for_all) override;
+    void ShowCannotMove(const QString& reason) override;
     void ShowPasteFailures(const QList<FileOperationFailure>& failures, bool move) override;
     void ShowCannotUndo(const QString& reason) override;
     void ShowUndoFailures(const QList<FileOperationFailure>& failures) override;
 
 private:
+    // AskConflict()'s question: incoming names the row of the item coming.
+    std::optional<ConflictChoice> AskSameName(const TransferItem& item, int others, bool* for_all,
+                                              const QString& incoming);
+
     QWidget* parent_;
 };
 
@@ -168,6 +181,13 @@ public:
     void CopySelected();
     // Pastes the files on the clipboard into the folder shown.
     void Paste();
+    // Moves items into folder (dragged onto it in the thumbnails, docs/
+    // milestones/M18.3-thumbnail-drag.md), as pasting what was cut: names
+    // taken asked (AskMoveConflict()), in the background, undone by Undo().
+    // Then, the folder shown still, it is listed again with folder selected,
+    // whose cover is made again. Nothing while another operation runs, nor
+    // for items in an archive or into a folder in one.
+    void MoveInto(const QList<VfsPath>& items, const VfsPath& folder);
     // Undoes the last operation that can be (docs/milestones/
     // M6.5-file-management.md, 復原).
     void Undo();
@@ -215,9 +235,14 @@ private:
     // is done or canceled.
     void StartJob(FileJob::Work work, const QString& title, const QString& doing,
                   std::function<void()> finished);
+    // Asks what to do with the names taken in plan (moved: items dragged,
+    // said as moving); false when canceled.
+    bool ResolveConflicts(TransferPlan& plan, bool moved);
     // from_clipboard: what the clipboard had, the files pasted.
     void OnPasteFinished(const TransferResult& result, const ClipboardFiles& from_clipboard,
                          const QString& folder);
+    // MoveInto()'s; shown: the location shown as it started.
+    void OnMoveFinished(const TransferResult& result, const VfsPath& folder, const VfsPath& shown);
     // Lists the folder again, then selects the items at paths.
     void RefreshSelecting(const QStringList& paths);
     // Renames the item at path, called old_name, to name; or says why not.

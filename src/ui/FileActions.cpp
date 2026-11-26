@@ -275,6 +275,19 @@ void DialogFileActionsUi::ShowRenameFailure(const QString& name, const QString& 
 std::optional<ConflictChoice> DialogFileActionsUi::AskConflict(const TransferItem& item, int others,
                                                                bool* for_all)
 {
+    return AskSameName(item, others, for_all, FileActions::tr("Pasted:"));
+}
+
+std::optional<ConflictChoice> DialogFileActionsUi::AskMoveConflict(const TransferItem& item,
+                                                                   int others, bool* for_all)
+{
+    return AskSameName(item, others, for_all, FileActions::tr("Moved in:"));
+}
+
+std::optional<ConflictChoice> DialogFileActionsUi::AskSameName(const TransferItem& item, int others,
+                                                               bool* for_all,
+                                                               const QString& incoming)
+{
     const QFileInfo there(item.target);
     const QFileInfo pasted(item.source);
     const QLocale locale;
@@ -296,9 +309,9 @@ std::optional<ConflictChoice> DialogFileActionsUi::AskConflict(const TransferIte
     box.setTextFormat(Qt::RichText);
     box.setText(
         FileActions::tr("This folder already has \"%1\".").arg(there.fileName()).toHtmlEscaped());
-    box.setInformativeText(QStringLiteral("<table style=\"white-space: nowrap\">%1%2</table>")
-                               .arg(row(FileActions::tr("In this folder:"), there),
-                                    row(FileActions::tr("Pasted:"), pasted)));
+    box.setInformativeText(
+        QStringLiteral("<table style=\"white-space: nowrap\">%1%2</table>")
+            .arg(row(FileActions::tr("In this folder:"), there), row(incoming, pasted)));
     QPushButton* replace = box.addButton(FileActions::tr("&Replace"), QMessageBox::AcceptRole);
     QPushButton* skip = box.addButton(FileActions::tr("&Skip"), QMessageBox::AcceptRole);
     QPushButton* keep_both = box.addButton(FileActions::tr("&Keep Both"), QMessageBox::AcceptRole);
@@ -352,6 +365,13 @@ void DialogFileActionsUi::ShowUndoFailures(const QList<FileOperationFailure>& fa
 void DialogFileActionsUi::ShowCannotPaste(const QString& reason)
 {
     QMessageBox box(QMessageBox::Warning, FileActions::tr("Cannot Paste"), reason, QMessageBox::Ok,
+                    parent_);
+    box.exec();
+}
+
+void DialogFileActionsUi::ShowCannotMove(const QString& reason)
+{
+    QMessageBox box(QMessageBox::Warning, FileActions::tr("Cannot Move"), reason, QMessageBox::Ok,
                     parent_);
     box.exec();
 }
@@ -597,21 +617,7 @@ void FileActions::Paste()
                                 .arg(QFileInfo(plan.problem_path).fileName()));
         return;
     }
-    std::optional<ConflictChoice> for_all;
-    const bool go_on = FileTransfer::ResolveConflicts(
-        plan, [this, &for_all](const TransferItem& item, int others) {
-            if (for_all) {
-                return for_all;
-            }
-            bool apply_to_all = false;
-            const std::optional<ConflictChoice> choice =
-                ui_.AskConflict(item, others, &apply_to_all);
-            if (choice && apply_to_all) {
-                for_all = choice;
-            }
-            return choice;
-        });
-    if (!go_on || plan.items.isEmpty()) {
+    if (!ResolveConflicts(plan, false) || plan.items.isEmpty()) {
         return;  // canceled; or skipped all, or cut and pasted where they are
     }
     auto result = std::make_shared<TransferResult>();
@@ -701,6 +707,78 @@ void FileActions::StartJob(FileJob::Work work, const QString& title, const QStri
         finished();
         UpdateActions();
     });
+}
+
+void FileActions::MoveInto(const QList<VfsPath>& items, const VfsPath& folder)
+{
+    if (preview_ || IsBusy() || items.isEmpty() || !folder.inner.isEmpty()) {
+        return;
+    }
+    QStringList sources;
+    for (const VfsPath& item : items) {
+        if (!item.inner.isEmpty()) {
+            return;  // in an archive: they cannot be moved
+        }
+        sources << item.host;
+    }
+    TransferPlan plan = FileTransfer::Plan(sources, folder.host, TransferMode::Move);
+    if (plan.problem == TransferProblem::IntoItself) {
+        ui_.ShowCannotMove(tr("\"%1\" cannot be moved into itself, or into a folder inside it.")
+                               .arg(QFileInfo(plan.problem_path).fileName()));
+        return;
+    }
+    if (!ResolveConflicts(plan, true) || plan.items.isEmpty()) {
+        return;  // canceled, or skipped all
+    }
+    auto result = std::make_shared<TransferResult>();
+    IFileSystemShell& shell = shell_;
+    const VfsPath shown = navigator_.GetLocation();
+    StartJob([plan, result,
+              &shell](IJobControl& control) { *result = FileTransfer(shell).Run(plan, control); },
+             tr("Moving"), tr("Moving %1"),
+             [this, result, folder, shown] { OnMoveFinished(*result, folder, shown); });
+}
+
+bool FileActions::ResolveConflicts(TransferPlan& plan, bool moved)
+{
+    std::optional<ConflictChoice> for_all;
+    return FileTransfer::ResolveConflicts(
+        plan, [this, moved, &for_all](const TransferItem& item, int others) {
+            if (for_all) {
+                return for_all;
+            }
+            bool apply_to_all = false;
+            const std::optional<ConflictChoice> choice =
+                moved ? ui_.AskMoveConflict(item, others, &apply_to_all)
+                      : ui_.AskConflict(item, others, &apply_to_all);
+            if (choice && apply_to_all) {
+                for_all = choice;
+            }
+            return choice;
+        });
+}
+
+void FileActions::OnMoveFinished(const TransferResult& result, const VfsPath& folder,
+                                 const VfsPath& shown)
+{
+    undo_.AddTransfer(result);
+    if (!result.failed.isEmpty()) {
+        ui_.ShowPasteFailures(result.failed, true);
+    }
+    if (result.canceled) {
+        emit StatusMessage(tr("Moving was canceled"));
+    }
+    if (navigator_.GetLocation() != shown) {
+        return;  // another folder is shown since
+    }
+    // Its cover may be another now (images moved in): made again.
+    for (const VfsNode& node : panel_.GetShownNodes()) {
+        if (IsSameLocation(node.path, folder)) {
+            panel_.RefreshThumbnails(QList<VfsNode>{node});
+            break;
+        }
+    }
+    RefreshSelecting({folder.host});
 }
 
 void FileActions::OnPasteFinished(const TransferResult& result,
