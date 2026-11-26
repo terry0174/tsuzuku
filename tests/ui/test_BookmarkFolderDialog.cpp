@@ -36,6 +36,8 @@ private slots:
     void newFolder_inTheOneChosen_madeAndChosen();
     void newFolder_cancelled_nothingMade();
     void accept_anotherChosen_isTheFolder();
+    void reject_foldersMadeHere_goAgainWhenEmpty();
+    void accept_foldersMadeHere_stay();
 
 private:
     QTreeView* Tree() const
@@ -45,6 +47,10 @@ private:
     // The names under index of the tree, in order.
     QStringList NamesUnder(const QModelIndex& index) const;
     QString CurrentName() const { return Tree()->currentIndex().data().toString(); }
+    // The names of the items in folder of the store, in order.
+    QStringList StoreNames(Id folder) const;
+    // A new folder called name made with the dialog's button.
+    void NewFolder(const QString& name);
     void MakeDialog(Id initial);
 
     std::unique_ptr<QTemporaryDir> dir_;
@@ -96,6 +102,21 @@ QStringList TestBookmarkFolderDialog::NamesUnder(const QModelIndex& index) const
         names << model->index(row, 0, index).data().toString();
     }
     return names;
+}
+
+QStringList TestBookmarkFolderDialog::StoreNames(Id folder) const
+{
+    QStringList names;
+    for (const BookmarkStore::Item& item : store_->Find(folder)->children) {
+        names << item.name;
+    }
+    return names;
+}
+
+void TestBookmarkFolderDialog::NewFolder(const QString& name)
+{
+    prompts_->name = name;
+    dialog_->findChild<QPushButton*>(QStringLiteral("newFolderButton"))->click();
 }
 
 void TestBookmarkFolderDialog::construct_tree_theFoldersOnlyTheBarOnTopAllOpen()
@@ -158,6 +179,34 @@ void TestBookmarkFolderDialog::accept_anotherChosen_isTheFolder()
     dialog_->accept();
     QCOMPARE(dialog_->result(), int(QDialog::Accepted));
     QCOMPARE(dialog_->GetFolder(), h_);
+}
+
+void TestBookmarkFolderDialog::reject_foldersMadeHere_goAgainWhenEmpty()
+{
+    // Cancelled, as Chrome's editor: the folders made in it go again (review
+    // of M18-04), one made in another too; one something went into stays.
+    MakeDialog(f_);
+    NewFolder(QStringLiteral("X"));
+    NewFolder(QStringLiteral("Y"));  // in X, chosen
+    QCOMPARE(StoreNames(f_),
+             (QStringList{QStringLiteral("C"), QStringLiteral("G"), QStringLiteral("X")}));
+    dialog_->reject();
+    QCOMPARE(StoreNames(f_), (QStringList{QStringLiteral("C"), QStringLiteral("G")}));
+    MakeDialog(h_);
+    NewFolder(QStringLiteral("Z"));
+    const Id z = dialog_->GetFolder();
+    store_->AddBookmark(QStringLiteral("D"), Book(QStringLiteral("D")), std::nullopt, z);
+    dialog_->reject();
+    QCOMPARE(StoreNames(h_), QStringList{QStringLiteral("Z")});
+}
+
+void TestBookmarkFolderDialog::accept_foldersMadeHere_stay()
+{
+    MakeDialog(h_);
+    NewFolder(QStringLiteral("X"));
+    dialog_->SetFolder(f_);  // another chosen: X stays all the same
+    dialog_->accept();
+    QCOMPARE(StoreNames(h_), QStringList{QStringLiteral("X")});
 }
 
 }  // namespace tsuzuku

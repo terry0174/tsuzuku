@@ -102,8 +102,22 @@ void BookmarkFolderDialog::NewFolder()
     const std::optional<QString> name = AskNewFolderName(prompts_, this);
     tree_->setFocus();
     if (name) {
-        SetFolder(store_.AddFolder(*name, current_));
+        made_ << store_.AddFolder(*name, current_);
+        SetFolder(made_.constLast());
     }
+}
+
+void BookmarkFolderDialog::reject()
+{
+    // The last made first: one made in another, then that one.
+    for (auto made = made_.crbegin(); made != made_.crend(); ++made) {
+        const BookmarkStore::Item* folder = store_.Find(*made);
+        if (folder != nullptr && folder->children.isEmpty()) {
+            store_.Remove(*made);
+        }
+    }
+    made_.clear();
+    QDialog::reject();
 }
 
 void BookmarkFolderDialog::Restore()
