@@ -4,37 +4,57 @@
 <context>
     <name>BookmarkPrompts</name>
     <message>
-        <location filename="../../src/ui/BookmarkPrompts.cpp" line="17"/>
+        <location filename="../../src/ui/BookmarkPrompts.cpp" line="19"/>
         <source>&amp;Name:</source>
         <translation>名稱(&amp;N)：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/BookmarkPrompts.cpp" line="29"/>
+        <location filename="../../src/ui/BookmarkPrompts.cpp" line="31"/>
         <source>Delete Folder</source>
         <translation>刪除資料夾</translation>
     </message>
     <message>
-        <location filename="../../src/ui/BookmarkPrompts.cpp" line="30"/>
+        <location filename="../../src/ui/BookmarkPrompts.cpp" line="32"/>
         <source>Delete the folder &quot;%1&quot; and everything in it?</source>
         <translation>要刪除資料夾「%1」與其中的全部內容嗎？</translation>
     </message>
     <message>
-        <location filename="../../src/ui/BookmarkPrompts.cpp" line="31"/>
+        <location filename="../../src/ui/BookmarkPrompts.cpp" line="33"/>
         <source>This cannot be undone.</source>
         <translation>此動作無法還原。</translation>
     </message>
     <message>
-        <location filename="../../src/ui/BookmarkPrompts.cpp" line="32"/>
+        <location filename="../../src/ui/BookmarkPrompts.cpp" line="34"/>
         <source>&amp;Delete</source>
         <translation>刪除(&amp;D)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/BookmarkPrompts.cpp" line="54"/>
+        <location filename="../../src/ui/BookmarkPrompts.cpp" line="56"/>
+        <source>Import Bookmarks</source>
+        <translation>匯入書籤</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/BookmarkPrompts.cpp" line="58"/>
+        <source>Bookmark files (*.json);;All files (*)</source>
+        <translation>書籤檔案 (*.json);;所有檔案 (*)</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/BookmarkPrompts.cpp" line="64"/>
+        <source>Export Bookmarks</source>
+        <translation>匯出書籤</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/BookmarkPrompts.cpp" line="65"/>
+        <source>Bookmark files (*.json)</source>
+        <translation>書籤檔案 (*.json)</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/BookmarkPrompts.cpp" line="82"/>
         <source>New Folder</source>
         <translation>新增資料夾</translation>
     </message>
     <message>
-        <location filename="../../src/ui/BookmarkPrompts.cpp" line="55"/>
+        <location filename="../../src/ui/BookmarkPrompts.cpp" line="83"/>
         <source>New Folder</source>
         <comment>the name a new folder of bookmarks starts with</comment>
         <translation>新資料夾</translation>
@@ -580,34 +600,100 @@
 <context>
     <name>tsuzuku::BookmarkManagerDialog</name>
     <message>
-        <location filename="../../src/ui/BookmarkManagerDialog.cpp" line="40"/>
+        <location filename="../../src/ui/BookmarkManagerDialog.cpp" line="46"/>
         <source>Bookmark Manager</source>
         <translation>書籤管理員</translation>
     </message>
     <message>
-        <location filename="../../src/ui/BookmarkManagerDialog.cpp" line="43"/>
+        <location filename="../../src/ui/BookmarkManagerDialog.cpp" line="49"/>
         <source>&amp;Open</source>
         <translation>開啟(&amp;O)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/BookmarkManagerDialog.cpp" line="44"/>
+        <location filename="../../src/ui/BookmarkManagerDialog.cpp" line="50"/>
         <source>&amp;New Folder…</source>
         <translation>新增資料夾(&amp;N)…</translation>
     </message>
     <message>
-        <location filename="../../src/ui/BookmarkManagerDialog.cpp" line="45"/>
+        <location filename="../../src/ui/BookmarkManagerDialog.cpp" line="51"/>
         <source>&amp;Rename</source>
         <translation>重新命名(&amp;R)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/BookmarkManagerDialog.cpp" line="47"/>
+        <location filename="../../src/ui/BookmarkManagerDialog.cpp" line="53"/>
         <source>&amp;Delete</source>
         <translation>刪除(&amp;D)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/BookmarkManagerDialog.cpp" line="105"/>
+        <location filename="../../src/ui/BookmarkManagerDialog.cpp" line="62"/>
+        <source>&amp;Import…</source>
+        <translation>匯入(&amp;I)…</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/BookmarkManagerDialog.cpp" line="63"/>
+        <source>&amp;Export…</source>
+        <translation>匯出(&amp;E)…</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/BookmarkManagerDialog.cpp" line="117"/>
         <source>Close</source>
         <translation>關閉</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/BookmarkManagerDialog.cpp" line="230"/>
+        <source>Import Bookmarks</source>
+        <translation>匯入書籤</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/BookmarkManagerDialog.cpp" line="247"/>
+        <source>Cannot read %1: %2</source>
+        <translation>無法讀取 %1：%2</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/BookmarkManagerDialog.cpp" line="250"/>
+        <source>%1 is not a JSON file.</source>
+        <translation>%1 不是 JSON 檔案。</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/BookmarkManagerDialog.cpp" line="253"/>
+        <source>%1 is not a file of bookmarks.</source>
+        <translation>%1 不是書籤檔案。</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/BookmarkManagerDialog.cpp" line="259"/>
+        <source>There are no bookmarks to import in %1.</source>
+        <translation>%1 中沒有可以匯入的書籤。</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/BookmarkManagerDialog.cpp" line="265"/>
+        <source>Import Bookmarks Into</source>
+        <translation>將書籤匯入到</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/BookmarkManagerDialog.cpp" line="276"/>
+        <source>Left out, as they could not be read: %1 (see the log)</source>
+        <translation>無法讀取而略過的項目：%1（詳見記錄檔）</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/BookmarkManagerDialog.cpp" line="287"/>
+        <source>Imported from %1 into “%2”.
+
+Bookmarks: %3
+Folders: %4</source>
+        <translation>已將 %1 匯入到「%2」。
+
+書籤：%3
+資料夾：%4</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/BookmarkManagerDialog.cpp" line="306"/>
+        <source>Export Bookmarks</source>
+        <translation>匯出書籤</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/BookmarkManagerDialog.cpp" line="307"/>
+        <source>Cannot write %1: %2</source>
+        <translation>無法寫入 %1：%2</translation>
     </message>
 </context>
 <context>

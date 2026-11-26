@@ -2,7 +2,11 @@
 #include <QApplication>
 #include <QContextMenuEvent>
 #include <QCoreApplication>
+#include <QDir>
 #include <QDropEvent>
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonArray>
 #include <QLineEdit>
 #include <QMenu>
 #include <QMimeData>
@@ -30,6 +34,13 @@ constexpr Id kBar = BookmarkStore::kBar;
 VfsPath Book(const QString& name)
 {
     return VfsPath{QStringLiteral("D:/漫畫/") + name, QString()};
+}
+
+void WriteFile(const QString& path, const QByteArray& data)
+{
+    QFile file(path);
+    QVERIFY2(file.open(QIODevice::WriteOnly), qPrintable(path));
+    file.write(data);
 }
 
 }  // namespace
@@ -61,6 +72,12 @@ private slots:
     void drop_anotherProgram_isRefused();
     void contextMenu_onBookmark_openAndTheActions();
     void contextMenu_outsideTheRows_theBarChosen();
+    void export_clicked_writesTheFileChosen();
+    void export_cannotWrite_warns();
+    void import_clicked_addedAtTheEndOfTheFolderChosen();
+    void import_folderCancelled_addsNothing();
+    void import_notBookmarks_warnsWithoutAskingTheFolder();
+    void import_itemsLeftOut_toldHowMany();
 
 private:
     QTreeView* Tree() const
@@ -504,6 +521,151 @@ void TestBookmarkManagerDialog::drop_anotherProgram_isRefused()
         QByteArray::number(QCoreApplication::applicationPid() + 1) + ':' + QByteArray::number(a_));
     QVERIFY(!DropOnTree(&other, Tree()->visualRect(IndexOf(d_)).center()));
     QCOMPARE(StoreNames(d_), QStringList{QStringLiteral("E")});
+}
+
+void TestBookmarkManagerDialog::export_clicked_writesTheFileChosen()
+{
+    // M18-07: every bookmark, to the file chosen (at first
+    // tsuzuku-bookmarks.json in the documents folder); the keys stay with
+    // the item chosen.
+    Tree()->setFocus();
+    QTRY_COMPARE(QApplication::focusWidget(), static_cast<QWidget*>(Tree()));
+    const QString out = dir_->filePath(QStringLiteral("匯出.json"));
+    prompts_->export_file = out;
+    QTest::mouseClick(Button(QStringLiteral("&Export…")), Qt::LeftButton);
+    QCOMPARE(prompts_->export_initials.size(), 1);
+    QCOMPARE(QFileInfo(prompts_->export_initials.first()).fileName(),
+             QStringLiteral("tsuzuku-bookmarks.json"));
+    const std::optional<QJsonArray> bar = BookmarkStore::ReadBookmarksFile(out);
+    QVERIFY(bar.has_value());
+    QCOMPARE(bar->size(), qsizetype(3));  // A, B, F
+    QVERIFY(prompts_->warned.isEmpty());
+    QVERIFY(prompts_->informed.isEmpty());
+    QCOMPARE(QApplication::focusWidget(), static_cast<QWidget*>(Tree()));
+    // Cancelled: nothing written.
+    QVERIFY(QFile::remove(out));
+    prompts_->export_file.reset();
+    QTest::mouseClick(Button(QStringLiteral("&Export…")), Qt::LeftButton);
+    QCOMPARE(prompts_->export_initials.size(), 2);
+    QVERIFY(!QFileInfo::exists(out));
+}
+
+void TestBookmarkManagerDialog::export_cannotWrite_warns()
+{
+    const QString out = dir_->filePath(QStringLiteral("沒有/匯出.json"));
+    prompts_->export_file = out;
+    Button(QStringLiteral("&Export…"))->click();
+    QCOMPARE(prompts_->warned.size(), 1);
+    QVERIFY2(
+        prompts_->warned.first().startsWith(QStringLiteral("Export Bookmarks: Cannot write %1: ")
+                                                .arg(QDir::toNativeSeparators(out))),
+        qPrintable(prompts_->warned.first()));
+}
+
+void TestBookmarkManagerDialog::import_clicked_addedAtTheEndOfTheFolderChosen()
+{
+    // M18-07: the file, then the folder (the bar at first); at its end, the
+    // first of them chosen; told how many.
+    BookmarkStore other(dir_->filePath(QStringLiteral("other.json")));
+    other.Load();
+    other.AddBookmark(QStringLiteral("X"), Book(QStringLiteral("X")), std::nullopt, kBar);
+    const Id y = other.AddFolder(QStringLiteral("Y"), kBar);
+    other.AddBookmark(QStringLiteral("Z"), Book(QStringLiteral("Z")), std::nullopt, y);
+    const QString file = dir_->filePath(QStringLiteral("匯入.json"));
+    QVERIFY(other.Export(file));
+    Tree()->setFocus();
+    QTRY_COMPARE(QApplication::focusWidget(), static_cast<QWidget*>(Tree()));
+    prompts_->import_file = file;
+    prompts_->chosen_folder = b_;
+    QTest::mouseClick(Button(QStringLiteral("&Import…")), Qt::LeftButton);
+    QCOMPARE(prompts_->import_files_asked, 1);
+    QCOMPARE(prompts_->folder_titles, QStringList{QStringLiteral("Import Bookmarks Into")});
+    QCOMPARE(prompts_->folder_initials, QList<Id>{kBar});
+    QCOMPARE(StoreNames(b_), (QStringList{QStringLiteral("C"), QStringLiteral("D"),
+                                          QStringLiteral("X"), QStringLiteral("Y")}));
+    const Id x = store_->Find(b_)->children.at(2).id;
+    QCOMPARE(dialog_->GetCurrent(), x);
+    QCOMPARE(Tree()->currentIndex(), IndexOf(x));
+    QCOMPARE(prompts_->informed,
+             QStringList{QStringLiteral("Import Bookmarks: Imported from 匯入.json into “B”.\n\n"
+                                        "Bookmarks: 2\nFolders: 1")});
+    QVERIFY(prompts_->warned.isEmpty());
+    QCOMPARE(QApplication::focusWidget(), static_cast<QWidget*>(Tree()));
+}
+
+void TestBookmarkManagerDialog::import_folderCancelled_addsNothing()
+{
+    const QString file = dir_->filePath(QStringLiteral("匯入.json"));
+    QVERIFY(store_->Export(file));
+    prompts_->import_file = file;
+    Button(QStringLiteral("&Import…"))->click();
+    QCOMPARE(prompts_->folder_titles.size(), 1);  // cancelled
+    QCOMPARE(StoreNames(kBar),
+             (QStringList{QStringLiteral("A"), QStringLiteral("B"), QStringLiteral("F")}));
+    QVERIFY(prompts_->informed.isEmpty());
+    QVERIFY(prompts_->warned.isEmpty());
+    // The file not chosen either: nothing asked after.
+    prompts_->import_file.reset();
+    Button(QStringLiteral("&Import…"))->click();
+    QCOMPARE(prompts_->import_files_asked, 2);
+    QCOMPARE(prompts_->folder_titles.size(), 1);
+}
+
+void TestBookmarkManagerDialog::import_notBookmarks_warnsWithoutAskingTheFolder()
+{
+    const auto import = [this](const QString& path) {
+        prompts_->import_file = path;
+        Button(QStringLiteral("&Import…"))->click();
+        return prompts_->warned.isEmpty() ? QString() : prompts_->warned.last();
+    };
+    const QString text = dir_->filePath(QStringLiteral("text.json"));
+    WriteFile(text, "not json");
+    QCOMPARE(import(text), QStringLiteral("Import Bookmarks: text.json is not a JSON file."));
+    const QString shortcuts = dir_->filePath(QStringLiteral("shortcuts.json"));
+    WriteFile(shortcuts, R"({"format": "tsuzuku-keyboard-shortcuts", "version": 1})");
+    QCOMPARE(import(shortcuts),
+             QStringLiteral("Import Bookmarks: shortcuts.json is not a file of bookmarks."));
+    const QString empty = dir_->filePath(QStringLiteral("empty.json"));
+    WriteFile(empty, R"({"version": "1.0", "bar": []})");
+    QCOMPARE(import(empty),
+             QStringLiteral("Import Bookmarks: There are no bookmarks to import in empty.json."));
+    const QString missing = dir_->filePath(QStringLiteral("沒有.json"));
+    QVERIFY(import(missing).startsWith(QStringLiteral("Import Bookmarks: Cannot read %1: ")
+                                           .arg(QDir::toNativeSeparators(missing))));
+    QCOMPARE(prompts_->warned.size(), 4);
+    QVERIFY(prompts_->folder_titles.isEmpty());
+    QCOMPARE(StoreNames(kBar),
+             (QStringList{QStringLiteral("A"), QStringLiteral("B"), QStringLiteral("F")}));
+}
+
+void TestBookmarkManagerDialog::import_itemsLeftOut_toldHowMany()
+{
+    // As in bookmarks.json, those not valid are skipped (and logged).
+    const QString file = dir_->filePath(QStringLiteral("x.json"));
+    WriteFile(file, R"({"version": "1.0", "bar": [
+        {"type": "bookmark", "name": "X", "location": {"host": "D:/漫畫/X"}},
+        {"type": "bookmark", "name": "沒有位置"}]})");
+    prompts_->import_file = file;
+    prompts_->chosen_folder = kBar;
+    Button(QStringLiteral("&Import…"))->click();
+    QCOMPARE(StoreNames(kBar), (QStringList{QStringLiteral("A"), QStringLiteral("B"),
+                                            QStringLiteral("F"), QStringLiteral("X")}));
+    QCOMPARE(prompts_->informed,
+             QStringList{
+                 QStringLiteral("Import Bookmarks: Imported from x.json into “Bookmarks Bar”.\n\n"
+                                "Bookmarks: 1\nFolders: 0\n"
+                                "Left out, as they could not be read: 1 (see the log)")});
+    // None could be read: a warning.
+    const QString bad = dir_->filePath(QStringLiteral("bad.json"));
+    WriteFile(bad, R"({"version": "1.0", "bar": [{"type": "bookmark", "name": "沒有位置"}]})");
+    prompts_->import_file = bad;
+    Button(QStringLiteral("&Import…"))->click();
+    QCOMPARE(prompts_->warned,
+             QStringList{
+                 QStringLiteral("Import Bookmarks: There are no bookmarks to import in bad.json.\n"
+                                "Left out, as they could not be read: 1 (see the log)")});
+    QCOMPARE(prompts_->informed.size(), 1);
+    QCOMPARE(store_->GetBar().children.size(), qsizetype(4));
 }
 
 }  // namespace tsuzuku

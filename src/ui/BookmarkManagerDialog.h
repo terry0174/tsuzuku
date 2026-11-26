@@ -17,8 +17,9 @@ class IBookmarkPrompts;
 // The bookmark manager (docs/milestones/M18-bookmarks.md, 圖 4): every
 // bookmark and folder as a tree, to organize them where the bookmarks bar
 // has no room: new folders, renaming (F2), deleting, dragging to move; a
-// bookmark opened with a double click or Enter. Not modal: the window can be
-// used while it is open.
+// bookmark opened with a double click or Enter. Importing and exporting
+// them (M18-07): Tsuzuku's own file, as bookmarks.json. Not modal: the
+// window can be used while it is open.
 class BookmarkManagerDialog : public QDialog {
     Q_OBJECT
 
@@ -50,6 +51,11 @@ private:
     // the row after it chosen next.
     void DeleteCurrent();
     void OpenCurrent();
+    // The bookmarks of a file chosen, added at the end of a folder chosen
+    // (the bar at first); the first of them chosen, the user told how many.
+    void Import();
+    // Every bookmark written to a file chosen.
+    void Export();
     void UpdateActions();
     // After a reset: the folders open again, the item chosen again.
     void Restore();
@@ -63,6 +69,8 @@ private:
     QAction* new_folder_ = nullptr;
     QAction* rename_ = nullptr;
     QAction* delete_ = nullptr;
+    QAction* import_ = nullptr;
+    QAction* export_ = nullptr;
     QSet<BookmarkStore::Id> expanded_;  // the folders opened, kept over resets
     BookmarkStore::Id current_ = BookmarkStore::kBar;
 };

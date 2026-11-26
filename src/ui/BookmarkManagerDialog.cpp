@@ -2,17 +2,23 @@
 
 #include <QAction>
 #include <QDialogButtonBox>
+#include <QDir>
+#include <QFileInfo>
 #include <QHBoxLayout>
 #include <QHeaderView>
+#include <QJsonArray>
 #include <QKeyEvent>
 #include <QKeySequence>
 #include <QMenu>
 #include <QPushButton>
+#include <QScopeGuard>
+#include <QStandardPaths>
 #include <QTreeView>
 #include <QVBoxLayout>
 
 #include <utility>
 
+#include "diagnostics/LogCategories.h"
 #include "ui/BookmarkPrompts.h"
 
 namespace tsuzuku {
@@ -53,6 +59,10 @@ BookmarkManagerDialog::BookmarkManagerDialog(BookmarkStore& store, IBookmarkProm
     connect(new_folder_, &QAction::triggered, this, &BookmarkManagerDialog::NewFolder);
     connect(rename_, &QAction::triggered, this, &BookmarkManagerDialog::RenameCurrent);
     connect(delete_, &QAction::triggered, this, &BookmarkManagerDialog::DeleteCurrent);
+    import_ = new QAction(tr("&Import…"), this);
+    export_ = new QAction(tr("&Export…"), this);
+    connect(import_, &QAction::triggered, this, &BookmarkManagerDialog::Import);
+    connect(export_, &QAction::triggered, this, &BookmarkManagerDialog::Export);
 
     model_ = new BookmarkTreeModel(store_, std::move(icon_of), this);
     tree_ = new QTreeView(this);
@@ -101,6 +111,8 @@ BookmarkManagerDialog::BookmarkManagerDialog(BookmarkStore& store, IBookmarkProm
     buttons->addWidget(ButtonOf(rename_, this));
     buttons->addWidget(ButtonOf(delete_, this));
     buttons->addStretch();
+    buttons->addWidget(ButtonOf(import_, this));
+    buttons->addWidget(ButtonOf(export_, this));
     auto* bottom = new QDialogButtonBox(this);
     QPushButton* close = bottom->addButton(tr("Close"), QDialogButtonBox::RejectRole);
     close->setObjectName(QStringLiteral("closeButton"));
@@ -209,6 +221,95 @@ void BookmarkManagerDialog::OpenCurrent()
     if (item != nullptr && !item->folder) {
         emit OpenRequested(item->id);
     }
+}
+
+void BookmarkManagerDialog::Import()
+{
+    // After each prompt, the keys on the item chosen (M18-06).
+    const auto refocus = qScopeGuard([this] { tree_->setFocus(); });
+    const QString title = tr("Import Bookmarks");
+    const std::optional<QString> path = prompts_.AskImportFile(this);
+    if (!path) {
+        return;
+    }
+    const QString native = QDir::toNativeSeparators(*path);
+    const QString name = QFileInfo(*path).fileName();
+    // The file first: nothing to choose a folder for when it is not right.
+    BookmarkStore::FileError error = BookmarkStore::FileError::CannotRead;
+    QString reason;
+    const std::optional<QJsonArray> bar = BookmarkStore::ReadBookmarksFile(*path, &error, &reason);
+    if (!bar) {
+        qCWarning(lcUi).noquote() << "Cannot import the bookmarks of" << native << ":"
+                                  << (reason.isEmpty() ? QStringLiteral("no bookmarks bar")
+                                                       : reason);
+        QString text;
+        switch (error) {
+            case BookmarkStore::FileError::CannotRead:
+                text = tr("Cannot read %1: %2").arg(native, reason);
+                break;
+            case BookmarkStore::FileError::NotJson:
+                text = tr("%1 is not a JSON file.").arg(name);
+                break;
+            case BookmarkStore::FileError::NoBookmarks:
+                text = tr("%1 is not a file of bookmarks.").arg(name);
+                break;
+        }
+        prompts_.ShowWarning(this, title, text);
+        return;
+    }
+    const QString none = tr("There are no bookmarks to import in %1.").arg(name);
+    if (bar->isEmpty()) {
+        prompts_.ShowWarning(this, title, none);
+        return;
+    }
+    const std::optional<BookmarkStore::Id> folder =
+        prompts_.AskFolder(this, store_, tr("Import Bookmarks Into"), BookmarkStore::kBar);
+    if (!folder) {
+        return;
+    }
+    qCInfo(lcUi).noquote() << "Importing the bookmarks of" << native;
+    const BookmarkStore::ImportResult result = store_.Import(*bar, *folder);
+    for (const QString& warning : result.warnings) {
+        qCWarning(lcUi).noquote() << "Imported bookmarks:" << warning;
+    }
+    QString left_out;
+    if (!result.warnings.isEmpty()) {
+        left_out =
+            u'\n' +
+            tr("Left out, as they could not be read: %1 (see the log)").arg(result.warnings.size());
+    }
+    if (result.items.isEmpty()) {
+        prompts_.ShowWarning(this, title, none + left_out);
+        return;
+    }
+    SetCurrent(result.items.constFirst());
+    // In one arg(): a name with "%3" in it is not replaced.
+    prompts_.ShowInformation(
+        this, title,
+        tr("Imported from %1 into “%2”.\n\nBookmarks: %3\nFolders: %4")
+                .arg(name, model_->IndexOf(result.folder).data().toString(),
+                     QString::number(result.bookmarks), QString::number(result.folders)) +
+            left_out);
+}
+
+void BookmarkManagerDialog::Export()
+{
+    const auto refocus = qScopeGuard([this] { tree_->setFocus(); });
+    const std::optional<QString> path = prompts_.AskExportFile(
+        this, QDir(QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation))
+                  .filePath(QStringLiteral("tsuzuku-bookmarks.json")));
+    if (!path) {
+        return;
+    }
+    const QString native = QDir::toNativeSeparators(*path);
+    QString error;
+    if (!store_.Export(*path, &error)) {
+        qCWarning(lcUi).noquote() << "Cannot export the bookmarks to" << native << ":" << error;
+        prompts_.ShowWarning(this, tr("Export Bookmarks"),
+                             tr("Cannot write %1: %2").arg(native, error));
+        return;
+    }
+    qCInfo(lcUi).noquote() << "Bookmarks exported to" << native;
 }
 
 void BookmarkManagerDialog::UpdateActions()

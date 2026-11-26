@@ -1,9 +1,11 @@
 #include "ui/BookmarkPrompts.h"
 
+#include <QFileDialog>
 #include <QInputDialog>
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QStandardPaths>
 
 #include "ui/BookmarkFolderDialog.h"
 
@@ -46,6 +48,32 @@ std::optional<BookmarkStore::Id> BookmarkPrompts::AskFolder(QWidget* parent, Boo
         return std::nullopt;
     }
     return dialog.GetFolder();
+}
+
+std::optional<QString> BookmarkPrompts::AskImportFile(QWidget* parent)
+{
+    const QString path = QFileDialog::getOpenFileName(
+        parent, tr("Import Bookmarks"),
+        QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation),
+        tr("Bookmark files (*.json);;All files (*)"));
+    return path.isEmpty() ? std::nullopt : std::optional<QString>(path);
+}
+
+std::optional<QString> BookmarkPrompts::AskExportFile(QWidget* parent, const QString& initial)
+{
+    const QString path = QFileDialog::getSaveFileName(parent, tr("Export Bookmarks"), initial,
+                                                      tr("Bookmark files (*.json)"));
+    return path.isEmpty() ? std::nullopt : std::optional<QString>(path);
+}
+
+void BookmarkPrompts::ShowInformation(QWidget* parent, const QString& title, const QString& text)
+{
+    QMessageBox::information(parent, title, text);
+}
+
+void BookmarkPrompts::ShowWarning(QWidget* parent, const QString& title, const QString& text)
+{
+    QMessageBox::warning(parent, title, text);
 }
 
 std::optional<QString> AskNewFolderName(IBookmarkPrompts& prompts, QWidget* parent)
