@@ -87,6 +87,15 @@ private slots:
     void load_invalidItems_areSkippedWithWarnings();
     void load_folderInsteadOfAFile_isNotReplaced();
     void setSaveEnabled_off_keepsTheFileAsItIs();
+    void export_all_theSameFormatWithoutTheRecentFolders();
+    void export_cannotWrite_givesTheError();
+    void readBookmarksFile_exported_givesItsBar();
+    void readBookmarksFile_byteOrderMark_isSkipped();
+    void readBookmarksFile_notBookmarks_isRefusedWithTheReason();
+    void import_items_addedAtTheEndOfTheFolderWithNewIds();
+    void import_invalidItems_areSkippedWithWarnings();
+    void import_notAFolder_addedOnTheBar();
+    void import_nothing_changesNothing();
 
 private:
     QString FilePath() const { return dir_->filePath(QStringLiteral("bookmarks.json")); }
@@ -688,6 +697,197 @@ void TestBookmarkStore::setSaveEnabled_off_keepsTheFileAsItIs()
                        BookmarkStore::kBar);
     QCOMPARE(NamesIn(store->GetBar()), (QStringList{QStringLiteral("A"), QStringLiteral("B")}));
     QCOMPARE(ReadFile(FilePath()), before);
+}
+
+void TestBookmarkStore::export_all_theSameFormatWithoutTheRecentFolders()
+{
+    // M18-07: what bookmarks.json has, but the folders chosen last (they are
+    // this program's, not the bookmarks').
+    const auto store = MakeStore();
+    store->Load();
+    store->AddBookmark(QStringLiteral("第01卷"), Book(QStringLiteral("第01卷.zip")),
+                       Page{QStringLiteral("045.jpg"), 44, BookmarkStore::Mode::Reading},
+                       BookmarkStore::kBar);
+    const Id folder = store->AddFolder(QStringLiteral("連載中"), BookmarkStore::kBar);
+    store->AddBookmark(QStringLiteral("第02卷"), Book(QStringLiteral("第02卷")), std::nullopt,
+                       folder);
+    store->SetLastFolder(folder);
+    const QString out = dir_->filePath(QStringLiteral("匯出.json"));
+    QString error;
+    QVERIFY2(store->Export(out, &error), qPrintable(error));
+    const QJsonObject saved = QJsonDocument::fromJson(ReadFile(FilePath())).object();
+    const QJsonObject exported = QJsonDocument::fromJson(ReadFile(out)).object();
+    QVERIFY(saved.contains(QStringLiteral("recent_folders")));
+    QCOMPARE(exported.keys(), (QStringList{QStringLiteral("bar"), QStringLiteral("version")}));
+    QCOMPARE(exported.value(QStringLiteral("version")), saved.value(QStringLiteral("version")));
+    QCOMPARE(exported.value(QStringLiteral("bar")), saved.value(QStringLiteral("bar")));
+}
+
+void TestBookmarkStore::export_cannotWrite_givesTheError()
+{
+    const auto store = MakeStore();
+    store->Load();
+    QString error;
+    QVERIFY(!store->Export(dir_->filePath(QStringLiteral("沒有/匯出.json")), &error));
+    QVERIFY(!error.isEmpty());
+}
+
+void TestBookmarkStore::readBookmarksFile_exported_givesItsBar()
+{
+    const auto store = MakeStore();
+    store->Load();
+    const Id folder = store->AddFolder(QStringLiteral("連載中"), BookmarkStore::kBar);
+    store->AddBookmark(QStringLiteral("第02卷"), Book(QStringLiteral("第02卷")), std::nullopt,
+                       folder);
+    const QString out = dir_->filePath(QStringLiteral("匯出.json"));
+    QVERIFY(store->Export(out));
+    BookmarkStore::FileError error = BookmarkStore::FileError::CannotRead;
+    const std::optional<QJsonArray> bar = BookmarkStore::ReadBookmarksFile(out, &error);
+    QVERIFY(bar.has_value());
+    QCOMPARE(QJsonValue(*bar),
+             QJsonDocument::fromJson(ReadFile(out)).object().value(QStringLiteral("bar")));
+    // bookmarks.json itself too.
+    QVERIFY(BookmarkStore::ReadBookmarksFile(FilePath()).has_value());
+}
+
+void TestBookmarkStore::readBookmarksFile_byteOrderMark_isSkipped()
+{
+    // As Notepad may write it, edited.
+    const QString path = dir_->filePath(QStringLiteral("bom.json"));
+    WriteFile(path, QByteArray("\xEF\xBB\xBF") + R"({"version": "1.0", "bar": []})");
+    const std::optional<QJsonArray> bar = BookmarkStore::ReadBookmarksFile(path);
+    QVERIFY(bar.has_value());
+    QVERIFY(bar->isEmpty());
+}
+
+void TestBookmarkStore::readBookmarksFile_notBookmarks_isRefusedWithTheReason()
+{
+    using FileError = BookmarkStore::FileError;
+    const auto refused = [](const QString& path, FileError expected) {
+        FileError error =
+            expected == FileError::NotJson ? FileError::CannotRead : FileError::NotJson;
+        QString reason;
+        const bool read = BookmarkStore::ReadBookmarksFile(path, &error, &reason).has_value();
+        return !read && error == expected &&
+               (expected == FileError::NoBookmarks || !reason.isEmpty());
+    };
+    QVERIFY(refused(dir_->filePath(QStringLiteral("沒有.json")), FileError::CannotRead));
+    QVERIFY(refused(dir_->path(), FileError::CannotRead));  // a folder
+    const QString text = dir_->filePath(QStringLiteral("text.json"));
+    WriteFile(text, "not json");
+    QVERIFY(refused(text, FileError::NotJson));
+    const QString shortcuts = dir_->filePath(QStringLiteral("shortcuts.json"));
+    WriteFile(shortcuts, R"({"format": "tsuzuku-keyboard-shortcuts", "version": 1})");
+    QVERIFY(refused(shortcuts, FileError::NoBookmarks));
+    const QString array = dir_->filePath(QStringLiteral("array.json"));
+    WriteFile(array, "[]");
+    QVERIFY(refused(array, FileError::NoBookmarks));
+}
+
+void TestBookmarkStore::import_items_addedAtTheEndOfTheFolderWithNewIds()
+{
+    // M18-07: at the end of the folder chosen, as copies: the file's own
+    // recent folders are not taken.
+    const auto store = MakeStore();
+    store->Load();
+    const Id a = store->AddBookmark(
+        QStringLiteral("A"), Book(QStringLiteral("A")),
+        Page{QStringLiteral("012.jpg"), 11, BookmarkStore::Mode::Reading}, BookmarkStore::kBar);
+    const Id f = store->AddFolder(QStringLiteral("F"), BookmarkStore::kBar);
+    store->AddBookmark(QStringLiteral("C"), Book(QStringLiteral("C")), std::nullopt, f);
+    store->AddFolder(QStringLiteral("G"), f);
+    store->SetLastFolder(f);
+    const QString out = dir_->filePath(QStringLiteral("匯出.json"));
+    QVERIFY(store->Export(out));
+    const std::optional<QJsonArray> bar = BookmarkStore::ReadBookmarksFile(out);
+    QVERIFY(bar.has_value());
+
+    QSignalSpy changed(store.get(), &BookmarkStore::Changed);
+    const BookmarkStore::ImportResult result = store->Import(*bar, f);
+    QCOMPARE(changed.count(), 1);
+    QCOMPARE(result.folder, f);
+    QCOMPARE(result.bookmarks, 2);  // A, and C in F
+    QCOMPARE(result.folders, 2);    // F, and G in it
+    QVERIFY(result.warnings.isEmpty());
+    const BookmarkStore::Item* into = store->Find(f);
+    QCOMPARE(NamesIn(*into), (QStringList{QStringLiteral("C"), QStringLiteral("G"),
+                                          QStringLiteral("A"), QStringLiteral("F")}));
+    QCOMPARE(result.items, (QList<Id>{into->children.at(2).id, into->children.at(3).id}));
+    // New ids, each once.
+    QVERIFY(!result.items.contains(a) && !result.items.contains(f));
+    QVERIFY(result.items.at(0) != result.items.at(1));
+    QCOMPARE(store->GetParent(result.items.at(0)), std::optional<Id>(f));
+    const BookmarkStore::Item* copy = store->Find(result.items.at(0));
+    QCOMPARE(copy->location, Book(QStringLiteral("A")));
+    QCOMPARE(
+        copy->page,
+        (std::optional<Page>(Page{QStringLiteral("012.jpg"), 11, BookmarkStore::Mode::Reading})));
+    QCOMPARE(NamesIn(*store->Find(result.items.at(1))),
+             (QStringList{QStringLiteral("C"), QStringLiteral("G")}));
+    QCOMPARE(store->GetRecentFolders(), QList<Id>{f});
+    // Written.
+    const auto again = MakeStore();
+    again->Load();
+    QCOMPARE(NamesIn(again->GetBar().children.at(1)),
+             (QStringList{QStringLiteral("C"), QStringLiteral("G"), QStringLiteral("A"),
+                          QStringLiteral("F")}));
+}
+
+void TestBookmarkStore::import_invalidItems_areSkippedWithWarnings()
+{
+    // Read as bookmarks.json is.
+    const QJsonObject good{
+        {QStringLiteral("type"), QStringLiteral("bookmark")},
+        {QStringLiteral("name"), QStringLiteral("好的")},
+        {QStringLiteral("location"),
+         QJsonObject{{QStringLiteral("host"), QStringLiteral("D:/漫畫/好的")}}},
+    };
+    const QJsonObject no_location{
+        {QStringLiteral("type"), QStringLiteral("bookmark")},
+        {QStringLiteral("name"), QStringLiteral("沒有位置")},
+    };
+    const QJsonObject folder{
+        {QStringLiteral("type"), QStringLiteral("folder")},
+        {QStringLiteral("name"), QStringLiteral("資料夾")},
+        {QStringLiteral("children"), QJsonArray{no_location, good}},
+    };
+    const auto store = MakeStore();
+    store->Load();
+    const BookmarkStore::ImportResult result =
+        store->Import(QJsonArray{good, no_location, folder, 3}, BookmarkStore::kBar);
+    QCOMPARE(result.warnings.size(), 3);
+    QCOMPARE(result.bookmarks, 2);
+    QCOMPARE(result.folders, 1);
+    QCOMPARE(NamesIn(store->GetBar()),
+             (QStringList{QStringLiteral("好的"), QStringLiteral("資料夾")}));
+    QCOMPARE(NamesIn(store->GetBar().children.at(1)), QStringList{QStringLiteral("好的")});
+}
+
+void TestBookmarkStore::import_notAFolder_addedOnTheBar()
+{
+    // As AddBookmark() does.
+    const auto store = MakeStore();
+    store->Load();
+    const Id a = store->AddBookmark(QStringLiteral("A"), Book(QStringLiteral("A")), std::nullopt,
+                                    BookmarkStore::kBar);
+    const QJsonArray bar{QJsonObject{{QStringLiteral("type"), QStringLiteral("folder")},
+                                     {QStringLiteral("name"), QStringLiteral("F")}}};
+    const BookmarkStore::ImportResult result = store->Import(bar, a);
+    QCOMPARE(result.folder, BookmarkStore::kBar);
+    QCOMPARE(NamesIn(store->GetBar()), (QStringList{QStringLiteral("A"), QStringLiteral("F")}));
+    QCOMPARE(result.folders, 1);
+    QCOMPARE(result.bookmarks, 0);
+}
+
+void TestBookmarkStore::import_nothing_changesNothing()
+{
+    const auto store = MakeStore();
+    store->Load();
+    QSignalSpy changed(store.get(), &BookmarkStore::Changed);
+    const BookmarkStore::ImportResult result = store->Import(QJsonArray{}, BookmarkStore::kBar);
+    QVERIFY(result.items.isEmpty());
+    QCOMPARE(changed.count(), 0);
+    QVERIFY(!QFileInfo::exists(FilePath()));
 }
 
 }  // namespace tsuzuku

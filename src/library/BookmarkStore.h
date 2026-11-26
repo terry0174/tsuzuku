@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QDateTime>
+#include <QJsonArray>
 #include <QList>
 #include <QObject>
 #include <QString>
@@ -61,6 +62,18 @@ public:
         QStringList warnings;  // problems found, in English (for the log)
     };
 
+    // Why ReadBookmarksFile() refused a file.
+    enum class FileError { CannotRead, NotJson, NoBookmarks };
+
+    // What Import() added; the caller tells the user and logs the warnings.
+    struct ImportResult {
+        Id folder = kBar;      // where they were added, at its end
+        QList<Id> items;       // the items added there, in order
+        int bookmarks = 0;     // the bookmarks added, those in the folders too
+        int folders = 0;       // the folders added, those in the folders too
+        QStringList warnings;  // the items skipped, in English (for the log)
+    };
+
     explicit BookmarkStore(QString file_path, QObject* parent = nullptr);
 
     // Reads the file; a missing one is no bookmarks. A file that cannot be
@@ -116,6 +129,22 @@ public:
     // Writes the bookmarks now. Refused, without replacing the file, when
     // the file could not be read or moved aside, as settings.json is.
     bool Save(QString* error = nullptr);
+
+    // Writes every bookmark to path as bookmarks.json is written, but the
+    // folders chosen last (M18-07: the bookmark manager's Export…).
+    bool Export(const QString& path, QString* error = nullptr) const;
+    // The bookmarks bar of the file path, to import: as Export() writes it,
+    // or a bookmarks.json (a byte order mark at the start is skipped, as an
+    // editor may write it). None when it cannot be read, is not JSON, or has
+    // no bookmarks bar; then error is set, and reason to the system's or the
+    // parser's message (in English) for the first two.
+    static std::optional<QJsonArray> ReadBookmarksFile(const QString& path,
+                                                       FileError* error = nullptr,
+                                                       QString* reason = nullptr);
+    // Adds the items of bar (ReadBookmarksFile()'s) at the end of folder,
+    // the bar when it is not a folder (M18-07): read as Load() reads them,
+    // those not valid skipped, with new ids.
+    ImportResult Import(const QJsonArray& bar, Id folder);
 
     // Whether changes are written (on unless set): off, the bookmarks are
     // kept in memory only, and the file stays as it is (--screenshot, which

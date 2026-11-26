@@ -34,6 +34,8 @@ const QString kChildren = QStringLiteral("children");
 const QString kBarKey = QStringLiteral("bar");
 const QString kLastFolder = QStringLiteral("last_folder");  // the first delivery's, read only
 const QString kRecentFoldersKey = QStringLiteral("recent_folders");
+const QString kVersion = QStringLiteral("version");
+constexpr char kByteOrderMark[] = "\xEF\xBB\xBF";
 
 // The items of array (where: "2.1" for the first item in the second, for
 // the warnings), those that are valid; ids from next_id. folders: the ids of
@@ -146,6 +148,33 @@ std::optional<QList<int>> PathTo(const BookmarkStore::Item& folder, BookmarkStor
         }
     }
     return std::nullopt;
+}
+
+// The bookmarks and the folders among items, those in the folders too.
+void Count(const QList<BookmarkStore::Item>& items, int& bookmarks, int& folders)
+{
+    for (const BookmarkStore::Item& item : items) {
+        if (item.folder) {
+            ++folders;
+            Count(item.children, bookmarks, folders);
+        } else {
+            ++bookmarks;
+        }
+    }
+}
+
+// Writes root to path at once (QSaveFile: the old file stays until then).
+bool WriteJson(const QString& path, const QJsonObject& root, QString* error)
+{
+    QSaveFile file(path);
+    if (!file.open(QIODevice::WriteOnly) ||
+        file.write(QJsonDocument(root).toJson(QJsonDocument::Indented)) < 0 || !file.commit()) {
+        if (error != nullptr) {
+            *error = file.errorString();
+        }
+        return false;
+    }
+    return true;
 }
 
 // Whether id is folder or one of the items under it.
@@ -444,8 +473,7 @@ bool BookmarkStore::Save(QString* error)
         return fail(
             QStringLiteral("cannot create the folder %1").arg(QDir::toNativeSeparators(folder)));
     }
-    QJsonObject root{{QStringLiteral("version"), QStringLiteral("1.0")},
-                     {kBarKey, ToJson(bar_.children)}};
+    QJsonObject root{{kVersion, QStringLiteral("1.0")}, {kBarKey, ToJson(bar_.children)}};
     // By their positions from the bar; the bar's: none ([]).
     QJsonArray recent;
     for (const Id id : GetRecentFolders()) {
@@ -458,15 +486,73 @@ bool BookmarkStore::Save(QString* error)
     if (!recent.isEmpty()) {
         root.insert(kRecentFoldersKey, recent);
     }
-    QSaveFile file(file_path_);
-    if (!file.open(QIODevice::WriteOnly)) {
-        return fail(file.errorString());
+    return WriteJson(file_path_, root, error);
+}
+
+bool BookmarkStore::Export(const QString& path, QString* error) const
+{
+    return WriteJson(
+        path, QJsonObject{{kVersion, QStringLiteral("1.0")}, {kBarKey, ToJson(bar_.children)}},
+        error);
+}
+
+std::optional<QJsonArray> BookmarkStore::ReadBookmarksFile(const QString& path, FileError* error,
+                                                           QString* reason)
+{
+    const auto refuse = [error, reason](FileError why, const QString& message) {
+        if (error != nullptr) {
+            *error = why;
+        }
+        if (reason != nullptr) {
+            *reason = message;
+        }
+        return std::nullopt;
+    };
+    QFile file(path);
+    if (QFileInfo(path).isDir()) {
+        return refuse(FileError::CannotRead, QStringLiteral("it is a folder"));
     }
-    file.write(QJsonDocument(root).toJson(QJsonDocument::Indented));
-    if (!file.commit()) {
-        return fail(file.errorString());
+    if (!file.open(QIODevice::ReadOnly)) {
+        return refuse(FileError::CannotRead, file.errorString());
     }
-    return true;
+    QByteArray content = file.readAll();
+    if (content.startsWith(kByteOrderMark)) {
+        content.remove(0, qsizetype(sizeof(kByteOrderMark)) - 1);
+    }
+    QJsonParseError parse_error;
+    const QJsonDocument document = QJsonDocument::fromJson(content, &parse_error);
+    if (parse_error.error != QJsonParseError::NoError) {
+        return refuse(FileError::NotJson, QStringLiteral("%1 at offset %2")
+                                              .arg(parse_error.errorString())
+                                              .arg(parse_error.offset));
+    }
+    const QJsonValue bar = document.object().value(kBarKey);
+    if (!bar.isArray()) {
+        return refuse(FileError::NoBookmarks, QString());
+    }
+    return bar.toArray();
+}
+
+BookmarkStore::ImportResult BookmarkStore::Import(const QJsonArray& bar, Id folder)
+{
+    ImportResult result;
+    QHash<QString, Id> folders;  // for recent_folders, which are not taken
+    const QList<Item> items = ParseItems(bar, QString(), next_id_, result.warnings, folders);
+    Item* into = FindItem(folder);
+    if (into == nullptr || !into->folder) {
+        into = &bar_;
+    }
+    result.folder = into->id;
+    if (items.isEmpty()) {
+        return result;
+    }
+    for (const Item& item : items) {
+        result.items << item.id;
+    }
+    Count(items, result.bookmarks, result.folders);
+    into->children.append(items);
+    OnChanged();
+    return result;
 }
 
 BookmarkStore::Item* BookmarkStore::FindItem(Id id)
