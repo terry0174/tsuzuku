@@ -93,6 +93,7 @@ private slots:
     void menuDrop_emptyFolder_goesIntoIt();
     void menuDrop_inMore_countsFromTheFirstHidden();
     void menuDrop_windowsBookmarksMenu_countsItsBookmarksOnly();
+    void menuDrop_secondColumn_goesAmongItsItems();
     void menuDragMove_betweenItems_showsALine();
     void menuDrag_movedFarEnough_dragsTheItemAndClosesTheMenus();
     void menuDrag_pressMovedALittle_isAClick();
@@ -1475,6 +1476,57 @@ void TestBookmarkBar::contextMenu_blankOfASubmenuOverItsMenu_noItemsMenu()
         open->close();
     }
     QVERIFY(!items_menu);
+}
+
+void TestBookmarkBar::menuDrop_secondColumn_goesAmongItsItems()
+{
+    // A menu too tall for the screen has columns: a drop in the second goes
+    // among its items, not by those at the same height in the first (review
+    // of M18-02).
+    const Id g = store_->AddFolder(QStringLiteral("G"), BookmarkStore::kBar);
+    QStringList names;
+    QList<Id> ids;
+    for (int i = 0; i < 80; ++i) {
+        const QString name = QStringLiteral("b%1").arg(i);
+        names << name;
+        ids << store_->AddBookmark(name, Book(name), std::nullopt, g);
+    }
+    ShowBar(800);
+    QMenu* menu = OpenMenuOf(0);
+    QVERIFY(menu != nullptr);
+    const QRect first = menu->actionGeometry(menu->actions().at(0));
+    int second = -1;  // the first item of the second column
+    for (int i = 1; i < menu->actions().size(); ++i) {
+        if (menu->actionGeometry(menu->actions().at(i)).left() > first.right()) {
+            second = i;
+            break;
+        }
+    }
+    QVERIFY2(second > 1, "one column");
+    // Before the second item of the second column.
+    QVERIFY(DragToMenu(menu, {ids.at(0)}, UpperOf(menu, second + 1)));
+    QStringList expected = names;
+    expected.move(0, second);
+    QCOMPARE(StoreNames(g), expected);
+    // Below the last item of the second column (no more items): after it.
+    menu->close();
+    QTRY_VERIFY(!menu->isVisible());
+    menu = OpenMenuOf(0);
+    QVERIFY(menu != nullptr);
+    int last = second;
+    while (last + 1 < menu->actions().size() &&
+           menu->actionGeometry(menu->actions().at(last + 1)).left() ==
+               menu->actionGeometry(menu->actions().at(second)).left()) {
+        ++last;
+    }
+    const QRect bottom = menu->actionGeometry(menu->actions().at(last));
+    if (bottom.bottom() + 3 < menu->height()) {
+        const QPoint below(bottom.center().x(), bottom.bottom() + 2);
+        const Id moved = store_->Find(g)->children.at(0).id;  // b1
+        QVERIFY(DragToMenu(menu, {moved}, below));
+        QCOMPARE(StoreNames(g).at(last), QStringLiteral("b1"));
+    }
+    menu->close();
 }
 
 }  // namespace tsuzuku

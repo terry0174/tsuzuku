@@ -739,8 +739,21 @@ std::optional<BookmarkBar::MenuDropTarget> BookmarkBar::MenuDropTargetAt(const Q
         }
         return target;
     }
+    // Among the items of the column at pos: a menu too tall for the screen
+    // has several (all of them between the columns).
+    const auto in_column = [&pos](const QRect& area) {
+        return pos.x() >= area.left() && pos.x() <= area.right();
+    };
+    const bool in_one = std::any_of(items.cbegin(), items.cend(), [&](QAction* item) {
+        return in_column(menu->actionGeometry(item));
+    });
+    qsizetype last = items.size() - 1;  // the column's last item
     for (qsizetype i = 0; i < items.size(); ++i) {
         const QRect area = menu->actionGeometry(items.at(i));
+        if (in_one && !in_column(area)) {
+            continue;
+        }
+        last = i;
         if (pos.y() > area.bottom()) {
             continue;
         }
@@ -756,9 +769,10 @@ std::optional<BookmarkBar::MenuDropTarget> BookmarkBar::MenuDropTargetAt(const Q
         target.line = line_at(area, before ? area.top() : area.bottom() + 1);
         return target;
     }
-    const QRect last = menu->actionGeometry(items.constLast());
-    target.row = first_row + int(items.size());
-    target.line = line_at(last, last.bottom() + 1);
+    // Below the column's last item: after it.
+    const QRect area = menu->actionGeometry(items.at(last));
+    target.row = first_row + int(last) + 1;
+    target.line = line_at(area, area.bottom() + 1);
     return target;
 }
 
