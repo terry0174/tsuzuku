@@ -537,6 +537,9 @@ void ShortcutsPage::OnImport()
             case ShortcutFileError::CannotRead:
                 text = tr("Cannot read %1: %2").arg(native, reason);
                 break;
+            case ShortcutFileError::Folder:
+                text = tr("%1 is a folder, not a file.").arg(name);
+                break;
             case ShortcutFileError::TooLarge:
                 text = tr("%1 is too large to be a file of shortcuts.").arg(name);
                 break;

@@ -16,7 +16,8 @@ QByteArray WriteShortcutFile(const QJsonObject& shortcuts);
 
 // What is wrong with a file that has no shortcuts to import.
 enum class ShortcutFileError {
-    CannotRead,   // not opened, or a folder
+    CannotRead,   // not opened
+    Folder,       // a folder, not a file
     TooLarge,     // larger than kMaxShortcutFileSize: not read
     NotJson,      // not read as JSON
     NoShortcuts,  // no keyboard_shortcuts object in it

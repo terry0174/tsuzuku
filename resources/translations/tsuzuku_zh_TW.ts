@@ -2717,7 +2717,7 @@ Folders: %4</source>
         <translation>播放</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="2803"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="2804"/>
         <source>C&amp;ustom Scale (%1%)</source>
         <translation>指定比例（%1%）(&amp;U)</translation>
     </message>
@@ -2798,7 +2798,7 @@ Folders: %4</source>
         <translation>內插演算法：%1</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="1806"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="1807"/>
         <source>Auto: %1</source>
         <translation>自動：%1</translation>
     </message>
@@ -4418,9 +4418,9 @@ Folders: %4</source>
     </message>
     <message>
         <location filename="../../src/ui/ShortcutsPage.cpp" line="522"/>
-        <location filename="../../src/ui/ShortcutsPage.cpp" line="550"/>
-        <location filename="../../src/ui/ShortcutsPage.cpp" line="554"/>
-        <location filename="../../src/ui/ShortcutsPage.cpp" line="570"/>
+        <location filename="../../src/ui/ShortcutsPage.cpp" line="553"/>
+        <location filename="../../src/ui/ShortcutsPage.cpp" line="557"/>
+        <location filename="../../src/ui/ShortcutsPage.cpp" line="573"/>
         <source>Import Shortcuts</source>
         <translation>匯入快速鍵</translation>
     </message>
@@ -4436,52 +4436,57 @@ Folders: %4</source>
     </message>
     <message>
         <location filename="../../src/ui/ShortcutsPage.cpp" line="541"/>
+        <source>%1 is a folder, not a file.</source>
+        <translation>%1 是資料夾，不是檔案。</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/ShortcutsPage.cpp" line="544"/>
         <source>%1 is too large to be a file of shortcuts.</source>
         <translation>%1 太大了，不是快速鍵檔案。</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ShortcutsPage.cpp" line="544"/>
+        <location filename="../../src/ui/ShortcutsPage.cpp" line="547"/>
         <source>%1 is not a JSON file.</source>
         <translation>%1 不是 JSON 檔案。</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ShortcutsPage.cpp" line="547"/>
+        <location filename="../../src/ui/ShortcutsPage.cpp" line="550"/>
         <source>%1 has no keyboard shortcuts.</source>
         <translation>%1 中沒有快速鍵。</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ShortcutsPage.cpp" line="555"/>
+        <location filename="../../src/ui/ShortcutsPage.cpp" line="558"/>
         <source>Replace the shortcuts with those of %1? The actions it does not have go back to their defaults.</source>
         <translation>以 %1 中的快速鍵取代目前的快速鍵？檔案中沒有的動作會回到預設。</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ShortcutsPage.cpp" line="571"/>
+        <location filename="../../src/ui/ShortcutsPage.cpp" line="574"/>
         <source>Imported, but for these:</source>
         <translation>已匯入，但以下的項目除外：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ShortcutsPage.cpp" line="599"/>
+        <location filename="../../src/ui/ShortcutsPage.cpp" line="602"/>
         <source>Choose an action, then press the new shortcut.</source>
         <translation>選擇一個動作，再按下新的快速鍵。</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ShortcutsPage.cpp" line="603"/>
+        <location filename="../../src/ui/ShortcutsPage.cpp" line="606"/>
         <source>%1: %2</source>
         <translation>%1：%2</translation>
     </message>
     <message>
         <location filename="../../src/ui/ShortcutsPage.cpp" line="474"/>
-        <location filename="../../src/ui/ShortcutsPage.cpp" line="686"/>
+        <location filename="../../src/ui/ShortcutsPage.cpp" line="689"/>
         <source>“%1: %2”</source>
         <translation>「%1：%2」</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ShortcutsPage.cpp" line="691"/>
+        <location filename="../../src/ui/ShortcutsPage.cpp" line="694"/>
         <source>%1 is already used for %2. Replace takes it from there.</source>
         <translation>%1 已用於%2。按「取代」改由這個動作使用。</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ShortcutsPage.cpp" line="692"/>
+        <location filename="../../src/ui/ShortcutsPage.cpp" line="695"/>
         <source>, </source>
         <translation>、</translation>
     </message>

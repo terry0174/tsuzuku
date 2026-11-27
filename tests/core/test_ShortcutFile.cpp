@@ -123,7 +123,11 @@ void TestShortcutFile::readShortcutFileAt_cannotBeRead_isAnErrorWithTheReason()
                error == ShortcutFileError::CannotRead && !reason.isEmpty();
     };
     QVERIFY(cannot_read(dir.filePath(QStringLiteral("沒有.json"))));
-    QVERIFY(cannot_read(dir.path()));  // a folder
+    // A folder: an error of its own, for a message in the interface's
+    // language (M18.5's review: the English reason was put in it).
+    ShortcutFileError error = ShortcutFileError::NotJson;
+    QVERIFY(!ReadShortcutFileAt(dir.path(), &error).has_value());
+    QCOMPARE(error, ShortcutFileError::Folder);
 }
 
 void TestShortcutFile::readShortcutFileAt_tooLarge_isRefusedUnread()

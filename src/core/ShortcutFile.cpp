@@ -61,7 +61,7 @@ std::optional<QJsonObject> ReadShortcutFileAt(const QString& path, ShortcutFileE
         return std::nullopt;
     };
     if (QFileInfo(path).isDir()) {
-        return refuse(ShortcutFileError::CannotRead, QStringLiteral("it is a folder"));
+        return refuse(ShortcutFileError::Folder, QStringLiteral("it is a folder"));
     }
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly)) {
