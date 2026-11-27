@@ -44,6 +44,11 @@ void WriteLine(FILE* stream, const QString& line)
 
 int main(int argc, char* argv[])
 {
+#ifdef Q_OS_WIN
+    // Run unattended, made to run out of memory (--limit-mb): should a crash
+    // get past the crash handler, no window of Windows' error reporting waits.
+    SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
+#endif
     // As the program: the name decides the standard locations (unused here:
     // the data is portable, in a temporary folder).
     QApplication::setApplicationName(QStringLiteral("Tsuzuku"));
