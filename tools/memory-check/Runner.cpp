@@ -33,6 +33,7 @@
 #include "ui/MainWindow.h"
 #include "ui/PreviewPanel.h"
 #include "ui/ReadingPanel.h"
+#include "utils/TaskScheduler.h"
 
 namespace tsuzuku::memory_check {
 
@@ -622,6 +623,9 @@ int Run(const Options& options, const Write& write)
     if (options.thumbnail_mb > 0) {
         settings.SetThumbnailMemoryLimitMb(options.thumbnail_mb);
     }
+    if (options.decode_mb > 0) {
+        settings.SetDecodeMemoryLimitMb(options.decode_mb);
+    }
     const int count = options.count > 0 ? options.count : DefaultCount(scenario);
 
     QString head = ScenarioName(scenario);
@@ -632,10 +636,11 @@ int Run(const Options& options, const Write& write)
         head += QStringLiteral(" %1").arg(count);
     }
     write(QStringLiteral("tsuzuku-memory-check: %1").arg(head));
-    write(QStringLiteral("page cache %1 MiB, thumbnail cache %2 MiB, decoding threads %3, window "
-                         "%4x%5%6")
+    write(QStringLiteral("page cache %1 MiB, thumbnail cache %2 MiB, decoding %3 MiB on %4 "
+                         "threads, window %5x%6%7")
               .arg(settings.GetPageMemoryLimitMb())
               .arg(settings.GetThumbnailMemoryLimitMb())
+              .arg(settings.GetDecodeMemoryLimitMb())
               .arg(settings.GetThreadCount() > 0 ? QString::number(settings.GetThreadCount())
                                                  : QStringLiteral("automatic"))
               .arg(options.window.width())
@@ -668,6 +673,12 @@ int Run(const Options& options, const Write& write)
     for (const QString& line : FormatSummary(Summarize(meter.GetSamples()), run)) {
         write(line);
     }
+    // What the decoding tasks were estimated to need, against what was
+    // measured: for the estimates' factors (docs/milestones/M18.5-memory.md).
+    write(QStringLiteral("Decoding: at most %1 MiB estimated at once (the budget %2 MiB)")
+              .arg(QString::number(
+                  double(window.GetScheduler().GetPeakMemoryInUse()) / kBytesPerMib, 'f', 0))
+              .arg(settings.GetDecodeMemoryLimitMb()));
     if (!done) {
         return 3;
     }

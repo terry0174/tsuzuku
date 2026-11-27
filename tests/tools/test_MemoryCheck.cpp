@@ -82,15 +82,16 @@ private slots:
         const auto options = Parse(
             {QStringLiteral("browse"), QStringLiteral("pages"), QStringLiteral("400"),
              QStringLiteral("--page-mb"), QStringLiteral("4096"), QStringLiteral("--thumbnail-mb"),
-             QStringLiteral("512"), QStringLiteral("--threads"), QStringLiteral("4"),
-             QStringLiteral("--limit-mb"), QStringLiteral("600"), QStringLiteral("--timeline"),
-             QStringLiteral("t.csv"), QStringLiteral("--window"), QStringLiteral("1280x720"),
-             QStringLiteral("--keep")});
+             QStringLiteral("512"), QStringLiteral("--decode-mb"), QStringLiteral("256"),
+             QStringLiteral("--threads"), QStringLiteral("4"), QStringLiteral("--limit-mb"),
+             QStringLiteral("600"), QStringLiteral("--timeline"), QStringLiteral("t.csv"),
+             QStringLiteral("--window"), QStringLiteral("1280x720"), QStringLiteral("--keep")});
         QVERIFY(options.has_value());
         QCOMPARE(options->scenario, Scenario::Browse);
         QCOMPARE(options->count, 400);
         QCOMPARE(options->page_mb, 4096);
         QCOMPARE(options->thumbnail_mb, 512);
+        QCOMPARE(options->decode_mb, 256);
         QCOMPARE(options->threads, 4);
         QCOMPARE(options->limit_mb, 600);
         QCOMPARE(options->timeline, QStringLiteral("t.csv"));
@@ -105,6 +106,7 @@ private slots:
         QCOMPARE(options->limit_mb, 0);
         QCOMPARE(options->page_mb, 0);
         QCOMPARE(options->thumbnail_mb, 0);
+        QCOMPARE(options->decode_mb, 0);
         QCOMPARE(options->threads, -1);
         QCOMPARE(options->window, QSize(1920, 1040));
         QVERIFY(options->timeline.isEmpty());

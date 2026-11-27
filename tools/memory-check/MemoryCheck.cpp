@@ -129,6 +129,7 @@ QString Usage()
         "                             job object), to see what running out does\n"
         "  --page-mb <n>              the page cache's limit (default: the settings')\n"
         "  --thumbnail-mb <n>         the thumbnail cache's limit\n"
+        "  --decode-mb <n>            the decoding memory budget (default: the settings')\n"
         "  --threads <n>              decoding threads (0: one per processor)\n"
         "  --window <width>x<height>  the window's size (1920x1040)\n"
         "  --keep                     keep the data folder: settings, log, crash dumps\n"
@@ -168,9 +169,10 @@ std::optional<Options> ParseArguments(const QStringList& arguments, QString* err
             continue;
         }
         static const QStringList with_value{
-            QStringLiteral("--timeline"), QStringLiteral("--limit-mb"),
-            QStringLiteral("--page-mb"),  QStringLiteral("--thumbnail-mb"),
-            QStringLiteral("--threads"),  QStringLiteral("--window")};
+            QStringLiteral("--timeline"),  QStringLiteral("--limit-mb"),
+            QStringLiteral("--page-mb"),   QStringLiteral("--thumbnail-mb"),
+            QStringLiteral("--decode-mb"), QStringLiteral("--threads"),
+            QStringLiteral("--window")};
         if (!with_value.contains(argument)) {
             *error = QStringLiteral("unknown option %1").arg(argument);
             return std::nullopt;
@@ -211,6 +213,8 @@ std::optional<Options> ParseArguments(const QStringList& arguments, QString* err
             options.page_mb = *number;
         } else if (argument == QLatin1String("--thumbnail-mb")) {
             options.thumbnail_mb = *number;
+        } else if (argument == QLatin1String("--decode-mb")) {
+            options.decode_mb = *number;
         } else {
             options.threads = *number;
         }

@@ -48,6 +48,7 @@ struct Options {
     int limit_mb = 0;      // the most the process may commit (Windows); 0: no limit
     int page_mb = 0;       // the page cache's limit; 0: the settings' default
     int thumbnail_mb = 0;  // the thumbnail cache's limit; 0: the default
+    int decode_mb = 0;     // the decoding memory budget; 0: the default
     int threads = -1;      // decoding threads; 0: automatic; -1: the default
     QSize window{1920, 1040};
     bool keep = false;  // keep the data folder (settings, log, crash dumps)
