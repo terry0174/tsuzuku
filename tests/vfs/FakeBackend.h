@@ -87,6 +87,12 @@ public:
         errors_.insert(folder, kind);
     }
 
+    void ClearError(const QString& folder)
+    {
+        const QMutexLocker lock(&mutex_);
+        errors_.remove(VfsPath{folder, QString()});
+    }
+
     void Remove(const QString& folder)
     {
         const QMutexLocker lock(&mutex_);

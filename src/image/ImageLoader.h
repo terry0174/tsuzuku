@@ -148,6 +148,11 @@ public:
     // failures loading reports.
     static LoadError Unexpected(const VfsPath& path, LoadError::Stage stage,
                                 const std::exception* exception);
+    // A failure to read path, in the read stage, by what the reader told:
+    // too large, memory running out (an archive's decompressor, M18.5), or
+    // otherwise a read failure. Covers too (ThumbnailService), for a folder
+    // or an archive that cannot be listed.
+    static LoadError ReadFailure(const VfsPath& path, const VfsError& read_error);
 
 private:
     Vfs& vfs_;

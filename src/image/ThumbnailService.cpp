@@ -264,13 +264,9 @@ void ThumbnailService::Start(const VfsNode& node, const Key& key, TaskScheduler:
                         // or a folder that cannot be listed, why (the
                         // error list, M10).
                         if (cannot_list) {
-                            LoadError error;
-                            error.path = node.path;
-                            error.stage = LoadError::Stage::Read;
-                            error.reason = cannot_list->kind == VfsError::Kind::TooLarge
-                                               ? LoadError::Reason::TooLarge
-                                               : LoadError::Reason::ReadFailed;
-                            error.read_error = cannot_list;
+                            // As an image's: memory running out is not
+                            // kept (M18.5's review).
+                            LoadError error = ImageLoader::ReadFailure(node.path, *cannot_list);
                             error.time = QDateTime::currentDateTime();
                             if (node.kind == NodeKind::Archive) {
                                 qCInfo(lcArchive).noquote()

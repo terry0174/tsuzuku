@@ -86,6 +86,7 @@ private slots:
     void request_brokenImage_keepsTheError();
     void request_unreadableImage_failsInTheReadStage();
     void request_outOfMemory_madeAgainOnceShownAgain();
+    void request_containerOutOfMemory_madeAgainOnceShownAgain();
     void request_truncatedImage_keepsTheWarnings();
     void request_otherKinds_areIgnored();
     void request_archive_usesItsCover();
@@ -538,6 +539,36 @@ void TestThumbnailService::request_outOfMemory_madeAgainOnceShownAgain()
     QVERIFY(WaitForJobs(service));
     QCOMPARE(backend_->GetReadCount(node.path.host), 2);
     const Thumbnail* made = service.Find(node, kBox);
+    QVERIFY(made != nullptr && !made->image.isNull());
+}
+
+void TestThumbnailService::request_containerOutOfMemory_madeAgainOnceShownAgain()
+{
+    // A folder or an archive listed for its cover, memory running out (an
+    // archive's decompressor): as an image's
+    // (request_outOfMemory_madeAgainOnceShownAgain), made again once in view
+    // again. It was kept as a read failure (M18.5's review).
+    ThumbnailService service(*vfs_, *loader_, *scheduler_);
+    const VfsNode folder = Node(QStringLiteral("Vol 1"), NodeKind::Folder);
+    const VfsNode other = Node(QStringLiteral("002.png"), NodeKind::Image);
+    backend_->SetError(folder.path.host, VfsError::Kind::OutOfMemory);
+    service.Request({folder}, kBox);
+    QVERIFY(WaitForJobs(service));
+    const Thumbnail* failed = service.Find(folder, kBox);
+    QVERIFY(failed != nullptr && failed->error.has_value());
+    QCOMPARE(failed->error->reason, LoadError::Reason::OutOfMemory);
+    // In view still: not tried again.
+    const int listed = backend_->GetListCount();
+    service.Request({folder}, kBox);
+    QVERIFY(WaitForJobs(service));
+    QCOMPARE(backend_->GetListCount(), listed);
+    // Out of view, then back, the memory free again: made.
+    backend_->ClearError(folder.path.host);
+    service.Request({other}, kBox);
+    QVERIFY(WaitForJobs(service));
+    service.Request({folder}, kBox);
+    QVERIFY(WaitForJobs(service));
+    const Thumbnail* made = service.Find(folder, kBox);
     QVERIFY(made != nullptr && !made->image.isNull());
 }
 

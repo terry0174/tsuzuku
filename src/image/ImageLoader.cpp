@@ -47,27 +47,6 @@ std::nullopt_t FailQuietly(LoadError failure, LoadError* error)
     return std::nullopt;
 }
 
-// A failure to read path, in the read stage.
-LoadError ReadFailure(const VfsPath& path, const VfsError& read_error)
-{
-    LoadError failure;
-    failure.path = path;
-    failure.stage = LoadError::Stage::Read;
-    switch (read_error.kind) {
-        case VfsError::Kind::TooLarge:
-            failure.reason = LoadError::Reason::TooLarge;
-            break;
-        case VfsError::Kind::OutOfMemory:  // an archive's decompressor (M18.5)
-            failure.reason = LoadError::Reason::OutOfMemory;
-            break;
-        default:
-            failure.reason = LoadError::Reason::ReadFailed;
-            break;
-    }
-    failure.read_error = read_error;
-    return failure;
-}
-
 // Scales image down to fit in box with Qt's smooth scaling. The size comes
 // from original, the image's own size, of which image may be a smaller
 // decoding: every format gives a thumbnail of the same size. Never enlarges.
@@ -409,6 +388,26 @@ LoadError ImageLoader::Unexpected(const VfsPath& path, LoadError::Stage stage,
     error.time = QDateTime::currentDateTime();
     qCWarning(lcImage).noquote() << error.ToLogString();
     return error;
+}
+
+LoadError ImageLoader::ReadFailure(const VfsPath& path, const VfsError& read_error)
+{
+    LoadError failure;
+    failure.path = path;
+    failure.stage = LoadError::Stage::Read;
+    switch (read_error.kind) {
+        case VfsError::Kind::TooLarge:
+            failure.reason = LoadError::Reason::TooLarge;
+            break;
+        case VfsError::Kind::OutOfMemory:  // an archive's decompressor (M18.5)
+            failure.reason = LoadError::Reason::OutOfMemory;
+            break;
+        default:
+            failure.reason = LoadError::Reason::ReadFailed;
+            break;
+    }
+    failure.read_error = read_error;
+    return failure;
 }
 
 }  // namespace tsuzuku
