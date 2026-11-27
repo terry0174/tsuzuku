@@ -137,6 +137,7 @@ private slots:
     void submit_noMemory_isNotLimited();
     void submit_heldWhileWaiting_countsAgainstTheRoom();
     void setMemoryBudget_raised_startsTheWaiting();
+    void submit_cancelledHoldersDropped_everyWaitingThatFitsStarts();
     void submit_readAhead_thumbnailReadsWaitForDecoding();
     void cancel_queuedHolding_freesTheReadAhead();
     void submit_tinyBudgetNothingWaiting_thumbnailReadsRun();
@@ -599,6 +600,34 @@ void TestTaskScheduler::submit_heldWhileWaiting_countsAgainstTheRoom()
     QCOMPARE(gate.GetMostAtOnce(), 1);
     QCOMPARE(order.GetNames(), (QStringList{QStringLiteral("running"), QStringLiteral("page"),
                                             QStringLiteral("thumbnail")}));
+}
+
+void TestTaskScheduler::submit_cancelledHoldersDropped_everyWaitingThatFitsStarts()
+{
+    // Files held by tasks cancelled before they ran (the preloads of pages
+    // turned away) are dropped when a decoding thread looks next: every task
+    // waiting that fits then starts, not only the one that thread takes
+    // (M18.5's review).
+    TaskScheduler scheduler(4);
+    scheduler.SetMemoryBudget(100);
+    Gate gate;
+    scheduler.Submit(Lane::Decode, Priority::Current, gate.Hold(), nullptr, Needs(30));
+    QVERIFY(gate.WaitForStarted(1));
+    // Holding 50 while it waits; needing 80, it cannot start yet.
+    const TaskTokenPtr cancelled =
+        scheduler.Submit(Lane::Decode, Priority::Background, gate.Hold(), nullptr, Needs(80, 50));
+    // Two waiting for the room it holds: 30 + 50 + 30 is more than 100.
+    for (int i = 0; i < 2; ++i) {
+        scheduler.Submit(Lane::Decode, Priority::Preload, gate.Hold(), nullptr, Needs(30));
+    }
+    QTRY_COMPARE_WITH_TIMEOUT(scheduler.GetWaitingForMemory(Lane::Decode), 3, kTimeoutMs);
+    cancelled->Cancel();
+    // The next task looks: the two, and it, fit now (30 + 30 + 30 + 10),
+    // while the first still runs.
+    scheduler.Submit(Lane::Decode, Priority::Background, gate.Hold(), nullptr, Needs(10));
+    QTRY_COMPARE_WITH_TIMEOUT(gate.GetMostAtOnce(), 4, kTimeoutMs / 2);
+    gate.Release(4);
+    QVERIFY(scheduler.WaitForIdle(kTimeoutMs));
 }
 
 void TestTaskScheduler::setMemoryBudget_raised_startsTheWaiting()

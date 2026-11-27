@@ -202,6 +202,9 @@ void TaskScheduler::DropCancelled(Lane lane)
     if (freed > 0) {
         memory_held_ -= freed;
         RetryWaiting(Lane::Read);
+        // And every decoding task waiting for the room they held, not only
+        // the one this thread takes (M18.5's review).
+        RetryWaiting(Lane::Decode);
     }
 }
 
