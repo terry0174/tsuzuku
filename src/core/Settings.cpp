@@ -108,6 +108,7 @@ constexpr std::pair<DoublePageAnimation, const char*> kDoublePageAnimationNames[
 const QString kMaxImageMegapixels = QStringLiteral("performance.max_image_megapixels");
 const QString kThreadCount = QStringLiteral("performance.thread_count");
 const QString kReadThreadCount = QStringLiteral("performance.read_thread_count");
+const QString kDecodeMemoryLimit = QStringLiteral("performance.decode_memory_limit_mb");
 const QString kThumbnailMemoryLimit = QStringLiteral("cache.thumbnail_memory_limit_mb");
 const QString kPageMemoryLimit = QStringLiteral("cache.memory_limit_mb");
 const QString kPreloadPages = QStringLiteral("cache.preload_pages");
@@ -131,6 +132,10 @@ constexpr int kLargestMaxImageMegapixels = 1000;
 constexpr int kLargestThreadCount = 64;
 constexpr int kDefaultReadThreadCount = 2;
 constexpr int kLargestReadThreadCount = 8;
+// The decoding memory budget, in MB (M18.5).
+constexpr int kDefaultDecodeMemoryLimit = 128;
+constexpr int kSmallestDecodeMemoryLimit = 64;
+constexpr int kLargestDecodeMemoryLimit = 1024;
 constexpr int kLargestAnimationFramesAtOnce = 8;
 // The memory limits of the caches, in MB: the same range for both.
 constexpr int kDefaultThumbnailMemoryLimit = 128;
@@ -231,6 +236,11 @@ bool IsReadThreadCount(const QJsonValue& value)
 bool IsMemoryLimit(const QJsonValue& value)
 {
     return IsWholeNumber(value, kSmallestMemoryLimit, kLargestMemoryLimit);
+}
+
+bool IsDecodeMemoryLimit(const QJsonValue& value)
+{
+    return IsWholeNumber(value, kSmallestDecodeMemoryLimit, kLargestDecodeMemoryLimit);
 }
 
 bool IsPreloadPages(const QJsonValue& value)
@@ -404,6 +414,7 @@ const QList<KnownKey>& KnownKeys()
         {kMaxImageMegapixels, kDefaultMaxImageMegapixels, IsMaxImageMegapixels},
         {kThreadCount, 0, IsThreadCount},
         {kReadThreadCount, kDefaultReadThreadCount, IsReadThreadCount},
+        {kDecodeMemoryLimit, kDefaultDecodeMemoryLimit, IsDecodeMemoryLimit},
         {kThumbnailMemoryLimit, kDefaultThumbnailMemoryLimit, IsMemoryLimit},
         {kPageMemoryLimit, kDefaultPageMemoryLimit, IsMemoryLimit},
         {kPreloadPages, kDefaultPreloadPages, IsPreloadPages},
@@ -1170,6 +1181,17 @@ int Settings::GetReadThreadCount() const
 void Settings::SetReadThreadCount(int count)
 {
     SetValueAt(root_, kReadThreadCount, std::clamp(count, 1, kLargestReadThreadCount));
+}
+
+int Settings::GetDecodeMemoryLimitMb() const
+{
+    return ValidValue(root_, kDecodeMemoryLimit).toInt();
+}
+
+void Settings::SetDecodeMemoryLimitMb(int megabytes)
+{
+    SetValueAt(root_, kDecodeMemoryLimit,
+               std::clamp(megabytes, kSmallestDecodeMemoryLimit, kLargestDecodeMemoryLimit));
 }
 
 int Settings::GetThumbnailMemoryLimitMb() const

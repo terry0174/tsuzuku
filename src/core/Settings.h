@@ -264,6 +264,13 @@ public:
     int GetReadThreadCount() const;
     void SetReadThreadCount(int count);
 
+    // performance.decode_memory_limit_mb: how much memory the images being
+    // decoded and the files waiting to be decoded may take together
+    // (docs/milestones/M18.5-memory.md, 解碼的記憶體預算), 64-1024 MB,
+    // default 128; an image larger than that decodes alone
+    int GetDecodeMemoryLimitMb() const;
+    void SetDecodeMemoryLimitMb(int megabytes);
+
     // cache.thumbnail_memory_limit_mb: how much memory the thumbnails kept in
     // memory may take, 64-4096 MB, default 128 (256 until M8)
     int GetThumbnailMemoryLimitMb() const;

@@ -25,6 +25,8 @@ inline constexpr std::array kPageMemoryLimitMbSteps{64, 128, 256, 512, 1024, 204
 inline constexpr std::array kAnimationFramesAtOnceSteps{0, 1, 2, 3, 4, 6, 8};
 // cache.preload_pages; 0 is none
 inline constexpr std::array kPreloadPagesSteps{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10};
+// performance.decode_memory_limit_mb (M18.5)
+inline constexpr std::array kDecodeMemoryLimitMbSteps{64, 128, 256, 512, 1024};
 // performance.max_image_megapixels
 inline constexpr std::array kMaxImageMegapixelsSteps{10, 20, 50, 100, 200, 500, 1000};
 // diagnostics.max_log_files

@@ -169,6 +169,7 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     image_loader_.SetMaxPixels(qint64(settings_.GetMaxImageMegapixels()) * 1'000'000);
     scheduler_ =
         std::make_unique<TaskScheduler>(settings_.GetThreadCount(), settings_.GetReadThreadCount());
+    scheduler_->SetMemoryBudget(qint64(settings_.GetDecodeMemoryLimitMb()) << 20);
     thumbnail_service_ = std::make_unique<ThumbnailService>(
         vfs_, image_loader_, *scheduler_, qint64(settings_.GetThumbnailMemoryLimitMb()) << 20);
 
@@ -3525,6 +3526,7 @@ void MainWindow::ApplySettings()
     file_actions_->OnSettingsChanged();
     scheduler_->SetThreadCount(TaskScheduler::Lane::Read, settings_.GetReadThreadCount());
     scheduler_->SetThreadCount(TaskScheduler::Lane::Decode, settings_.GetThreadCount());
+    scheduler_->SetMemoryBudget(qint64(settings_.GetDecodeMemoryLimitMb()) << 20);
     thumbnail_service_->SetMaxCacheBytes(qint64(settings_.GetThumbnailMemoryLimitMb()) << 20);
     preview_->SetCacheMaxBytes(qint64(settings_.GetPageMemoryLimitMb()) << 20);
     reading_->UpdateAnimationRoom();  // the cache is shared (M16.5)

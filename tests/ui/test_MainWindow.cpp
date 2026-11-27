@@ -2076,13 +2076,17 @@ void TestMainWindow::settingsDialog_logFilesToo_areNamedWithTheLanguage()
 void TestMainWindow::applySettings_advanced_reachTheSchedulerServiceAndLoader()
 {
     MainWindow window(*settings_, paths_);
+    // The decoding memory budget from the start (M18.5).
+    QCOMPARE(window.GetScheduler().GetMemoryBudget(), qint64(128) << 20);
     settings_->SetReadThreadCount(1);
     settings_->SetThreadCount(3);
+    settings_->SetDecodeMemoryLimitMb(256);
     settings_->SetThumbnailMemoryLimitMb(64);
     settings_->SetMaxImageMegapixels(20);
     window.ApplySettings();
     QCOMPARE(window.GetScheduler().GetThreadCount(TaskScheduler::Lane::Read), 1);
     QCOMPARE(window.GetScheduler().GetThreadCount(TaskScheduler::Lane::Decode), 3);
+    QCOMPARE(window.GetScheduler().GetMemoryBudget(), qint64(256) << 20);
     QCOMPARE(window.GetThumbnailService().GetMaxCacheBytes(), qint64(64) << 20);
     QCOMPARE(window.GetImageLoader().GetMaxPixels(), qint64(20'000'000));
 }

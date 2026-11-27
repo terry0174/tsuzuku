@@ -86,6 +86,8 @@ private slots:
     void load_thumbnailMemoryLimit_checksRange();
     void load_pageMemoryLimit_checksRange_data();
     void load_pageMemoryLimit_checksRange();
+    void load_decodeMemoryLimit_checksRange_data();
+    void load_decodeMemoryLimit_checksRange();
     void load_preloadPages_checksRange_data();
     void load_preloadPages_checksRange();
     void load_fileOperationsAndNamesInvalidValues_useDefaults();
@@ -192,6 +194,7 @@ void TestSettings::load_missingFile_usesDefaults()
     QCOMPARE(settings.GetMaxImageMegapixels(), 100);
     QCOMPARE(settings.GetThreadCount(), 0);
     QCOMPARE(settings.GetReadThreadCount(), 2);
+    QCOMPARE(settings.GetDecodeMemoryLimitMb(), 128);     // M18.5
     QCOMPARE(settings.GetThumbnailMemoryLimitMb(), 128);  // 256 until M8
     QCOMPARE(settings.GetPageMemoryLimitMb(), 256);
     QCOMPARE(settings.GetPreloadPages(), 3);
@@ -800,6 +803,7 @@ void TestSettings::save_writesEveryKnownKey()
     QCOMPARE(performance.value(QStringLiteral("max_image_megapixels")).toInt(), 100);
     QCOMPARE(performance.value(QStringLiteral("thread_count")).toInt(-1), 0);
     QCOMPARE(performance.value(QStringLiteral("read_thread_count")).toInt(), 2);
+    QCOMPARE(performance.value(QStringLiteral("decode_memory_limit_mb")).toInt(), 128);
     const QJsonObject cache = root.value(QStringLiteral("cache")).toObject();
     QCOMPARE(cache.value(QStringLiteral("thumbnail_memory_limit_mb")).toInt(), 128);
     QCOMPARE(cache.value(QStringLiteral("memory_limit_mb")).toInt(), 256);
@@ -1316,6 +1320,29 @@ void TestSettings::load_pageMemoryLimit_checksRange()
     QCOMPARE(settings.GetPageMemoryLimitMb(), expected);
 }
 
+void TestSettings::load_decodeMemoryLimit_checksRange_data()
+{
+    QTest::addColumn<QByteArray>("value");
+    QTest::addColumn<int>("expected");
+    QTest::newRow("smallest") << QByteArray("64") << 64;
+    QTest::newRow("between steps") << QByteArray("300") << 300;
+    QTest::newRow("largest") << QByteArray("1024") << 1024;
+    QTest::newRow("too small") << QByteArray("63") << 128;
+    QTest::newRow("too large") << QByteArray("1025") << 128;
+    QTest::newRow("fraction") << QByteArray("100.5") << 128;
+}
+
+void TestSettings::load_decodeMemoryLimit_checksRange()
+{
+    // performance.decode_memory_limit_mb (M18.5): the decoding memory budget.
+    QFETCH(QByteArray, value);
+    QFETCH(int, expected);
+    WriteSettingsFile(R"({ "performance": { "decode_memory_limit_mb": )" + value + "} }");
+    Settings settings(SettingsPath());
+    settings.Load();
+    QCOMPARE(settings.GetDecodeMemoryLimitMb(), expected);
+}
+
 void TestSettings::load_preloadPages_checksRange_data()
 {
     QTest::addColumn<QByteArray>("value");
@@ -1410,6 +1437,7 @@ void TestSettings::setters_thenSaveAndLoad_keepTheValues()
         settings.SetExternalProgram(program);
         settings.SetReadThreadCount(1);
         settings.SetThreadCount(6);
+        settings.SetDecodeMemoryLimitMb(512);
         settings.SetThumbnailMemoryLimitMb(1024);
         settings.SetPageMemoryLimitMb(512);
         settings.SetPreloadPages(5);
@@ -1442,6 +1470,7 @@ void TestSettings::setters_thenSaveAndLoad_keepTheValues()
     QCOMPARE(settings.GetExternalProgram(), program);
     QCOMPARE(settings.GetReadThreadCount(), 1);
     QCOMPARE(settings.GetThreadCount(), 6);
+    QCOMPARE(settings.GetDecodeMemoryLimitMb(), 512);
     QCOMPARE(settings.GetThumbnailMemoryLimitMb(), 1024);
     QCOMPARE(settings.GetPageMemoryLimitMb(), 512);
     QCOMPARE(settings.GetPreloadPages(), 5);
@@ -1492,6 +1521,10 @@ void TestSettings::setters_valuesOutOfRange_areClamped()
     QCOMPARE(settings.GetPreloadPages(), 0);
     settings.SetPreloadPages(99);
     QCOMPARE(settings.GetPreloadPages(), 10);
+    settings.SetDecodeMemoryLimitMb(1);
+    QCOMPARE(settings.GetDecodeMemoryLimitMb(), 64);
+    settings.SetDecodeMemoryLimitMb(100000);
+    QCOMPARE(settings.GetDecodeMemoryLimitMb(), 1024);
     settings.SetMaxImageMegapixels(1);
     QCOMPARE(settings.GetMaxImageMegapixels(), 10);
     settings.SetMaxImageMegapixels(5000);
