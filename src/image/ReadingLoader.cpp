@@ -103,8 +103,7 @@ QImage ReadingLoader::ScaleBand(const QImage& image, QSize size, int band,
     }
 }
 
-void ReadingLoader::DecodePage(const ImageLoader& loader, int width, QByteArray data,
-                               LoadedPage& page, int threads, Interpolation interpolation)
+LoadOptions ReadingLoader::DecodeOptionsFor(int width, int threads)
 {
     LoadOptions options;
     options.threads = threads;
@@ -113,8 +112,15 @@ void ReadingLoader::DecodePage(const ImageLoader& loader, int width, QByteArray 
     if (width > 0) {
         options.shown_within = QSize(width, kUnbounded);
     }
+    return options;
+}
+
+void ReadingLoader::DecodePage(const ImageLoader& loader, int width, QByteArray data,
+                               LoadedPage& page, int threads, Interpolation interpolation)
+{
     LoadError error;
-    std::optional<LoadedImage> image = loader.Decode(page.path, data, options, &error);
+    std::optional<LoadedImage> image =
+        loader.Decode(page.path, data, DecodeOptionsFor(width, threads), &error);
     if (image && image->frame_count >= 2) {
         image->file = data;  // to play it from (M12-R5)
     }
@@ -264,7 +270,11 @@ void ReadingLoader::SubmitPage(const PageRequest& request)
                 if (reading.IsCancelled()) {
                     return;
                 }
-                // Decoding on a decoding thread: this one reads the next file.
+                // Decoding on a decoding thread: this one reads the next
+                // file. It waits there until the decoding memory budget has
+                // room for it (docs/milestones/M18.5-memory.md).
+                const TaskScheduler::Memory memory{
+                    loader.EstimateMemory(*data, DecodeOptionsFor(width, threads)), data->size()};
                 scheduler.Submit(
                     TaskScheduler::Lane::Decode, priority,
                     [&loader, path, width, threads, interpolation, done, data = std::move(*data),
@@ -286,7 +296,7 @@ void ReadingLoader::SubmitPage(const PageRequest& request)
                             done(std::move(page));
                         }
                     },
-                    token);
+                    token, memory);
             } catch (const std::exception& exception) {
                 Fail(done, path, LoadError::Stage::Read, &exception);
             } catch (...) {

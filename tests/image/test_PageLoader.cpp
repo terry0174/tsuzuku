@@ -208,6 +208,7 @@ private slots:
     void cancelScale_whileLoading_dropsOnlyTheScaling();
     void destructor_workRunning_dropsTheResults();
     void preload_scaledDown_arrivesWithoutTheWholeImage();
+    void preload_memoryBudget_decodesWithinIt();
     void preload_shownWhole_keepsTheWholeImage();
     void preload_brokenImage_arrivesFailed();
     void preload_again_dropsThePagesWaitingNoLongerAskedFor();
@@ -572,6 +573,24 @@ void TestPageLoader::preload_scaledDown_arrivesWithoutTheWholeImage()
         QVERIFY(page.decode_ms > 0.0);
     }
     QVERIFY(!pages.IsPreloading(PathOf(QStringLiteral("001.jpg"))));
+}
+
+void TestPageLoader::preload_memoryBudget_decodesWithinIt()
+{
+    // The decoding tasks say what they need (docs/milestones/M18.5-memory.md):
+    // with no room for two, the pages decode one at a time.
+    scheduler_->SetMemoryBudget(1);
+    PageLoader pages(*loader_, *scheduler_);
+    QSignalSpy preloaded(&pages, &PageLoader::PagePreloaded);
+    const PageGeometry geometry = Preview(QSize(32, 32));
+    pages.Preload({PathOf(QStringLiteral("001.jpg")), PathOf(QStringLiteral("002.png"))}, geometry);
+    QVERIFY(Settle());
+    QCOMPARE(preloaded.count(), 2);
+    const LoadOptions options = PageLoader::DecodeOptionsFor(geometry, 1);
+    const qint64 largest = std::max(
+        loader_->EstimateMemory(ReadTestImage(QStringLiteral("jpeg/baseline.jpg")), options),
+        loader_->EstimateMemory(ReadTestImage(QStringLiteral("png/rgba.png")), options));
+    QCOMPARE(scheduler_->GetPeakMemoryInUse(), largest);
 }
 
 void TestPageLoader::preload_shownWhole_keepsTheWholeImage()

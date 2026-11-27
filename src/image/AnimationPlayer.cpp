@@ -516,6 +516,10 @@ void AnimationPlayer::DecodeAlone()
 
 void AnimationPlayer::SubmitDecode(int index, bool rewind, bool prepare, bool alone)
 {
+    // The frame on its whole canvas and, prepared, as shown: within the
+    // decoding memory budget (docs/milestones/M18.5-memory.md).
+    const TaskScheduler::Memory memory{ImageBytes(size_) + (prepare ? ImageBytes(target_.size) : 0),
+                                       0};
     scheduler_.Submit(
         TaskScheduler::Lane::Decode, TaskScheduler::Priority::Current,
         [receiver = receiver_, decoder = decoder_, target = target_, index, rewind, prepare, alone,
@@ -571,7 +575,7 @@ void AnimationPlayer::SubmitDecode(int index, bool rewind, bool prepare, bool al
                      player->OnDecoded(session, generation, decoded);
                  });
         },
-        token_);
+        token_, memory);
 }
 
 void AnimationPlayer::OnDecoded(int session, int generation, const Decoded& decoded)

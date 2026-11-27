@@ -915,6 +915,10 @@ void FileActions::CopyImage()
                 PostCopy(generation, name, std::nullopt, error);
                 return;
             }
+            // The whole image, or a frame on the whole canvas: within the
+            // decoding memory budget (docs/milestones/M18.5-memory.md).
+            const TaskScheduler::Memory memory{loader.EstimateMemory(*data, LoadOptions{}),
+                                               data->size()};
             scheduler.Submit(
                 TaskScheduler::Lane::Decode, TaskScheduler::Priority::Current,
                 [this, &loader, path, name, frame, generation,
@@ -931,7 +935,8 @@ void FileActions::CopyImage()
                     PostCopy(generation, name,
                              loaded ? std::optional(std::move(loaded->image)) : std::nullopt,
                              decode_error);
-                });
+                },
+                nullptr, memory);
         });
 }
 

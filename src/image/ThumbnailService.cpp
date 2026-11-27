@@ -286,19 +286,23 @@ void ThumbnailService::Start(const VfsNode& node, const Key& key, TaskScheduler:
                 if (token.IsCancelled()) {
                     return;
                 }
-                // Decoding on the decoding threads: this thread reads the next file.
+                // Decoding on the decoding threads: this thread reads the next
+                // file. It waits there until the decoding memory budget has
+                // room for it (docs/milestones/M18.5-memory.md).
                 job->stage = JobStage::Read;
+                LoadOptions options;
+                options.fit_within = key.box;
+                const TaskScheduler::Memory memory{loader.EstimateMemory(*data, options),
+                                                   data->size()};
                 scheduler.Submit(
                     TaskScheduler::Lane::Decode, priority,
-                    [&loader, receiver, job, key, image, data = std::move(*data),
+                    [&loader, receiver, job, key, image, options, data = std::move(*data),
                      result = std::move(result)](const TaskToken& decoding) mutable {
                         if (decoding.IsCancelled()) {
                             return;
                         }
                         job->stage = JobStage::Decoding;
                         try {
-                            LoadOptions options;
-                            options.fit_within = key.box;
                             LoadError error;
                             std::optional<LoadedImage> loaded =
                                 loader.Decode(image, data, options, &error);
@@ -322,7 +326,7 @@ void ThumbnailService::Start(const VfsNode& node, const Key& key, TaskScheduler:
                                         nullptr);
                         }
                     },
-                    job->token);
+                    job->token, memory);
             } catch (const std::exception& exception) {
                 PostFailure(receiver, key, job, image, LoadError::Stage::Read, &exception);
             } catch (...) {

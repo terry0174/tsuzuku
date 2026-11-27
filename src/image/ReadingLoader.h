@@ -113,6 +113,10 @@ public:
     // 0 (the original size, M14-01), whole and as it is. Any thread.
     static void DecodePage(const ImageLoader& loader, int width, QByteArray data, LoadedPage& page,
                            int threads, Interpolation interpolation);
+    // How DecodePage() decodes a page shown width wide, with threads decoder
+    // threads: what its memory is estimated for (docs/milestones/
+    // M18.5-memory.md, 解碼的記憶體預算); scaled, it is smaller than decoded.
+    static LoadOptions DecodeOptionsFor(int width, int threads);
 
 signals:
     // A page LoadPages() asked for: scaled whole (LoadedPage::scaled, the

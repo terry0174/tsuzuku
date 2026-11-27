@@ -199,6 +199,11 @@ public:
     // decoding it smaller (LoadOptions::shown_within); none when it is not
     // fitted (original size) or the viewport is not known.
     static std::optional<QSize> ShownWithin(const PageGeometry& geometry);
+    // How DecodeAndScale() decodes a page as geometry shows it, with threads
+    // decoder threads: what its memory is estimated for (docs/milestones/
+    // M18.5-memory.md, 解碼的記憶體預算). Scaled, the page is not larger
+    // than the image decoded, except a small one enlarged.
+    static LoadOptions DecodeOptionsFor(const PageGeometry& geometry, int threads);
 
     // Decodes data, the file read for page.path, into page with threads
     // decoder threads (smaller when geometry shows it much smaller), then

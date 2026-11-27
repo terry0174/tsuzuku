@@ -5,6 +5,7 @@
 #include <QThread>
 #include <QTimeZone>
 
+#include <algorithm>
 #include <memory>
 
 #include "../vfs/FakeBackend.h"
@@ -96,6 +97,7 @@ private slots:
     void request_newRequest_keepsReadJobsStillWanted();
     void request_newRequest_dropsReadJobsNoLongerWanted();
     void request_eachForItsOwnBox_makesEachForItsBox();
+    void request_memoryBudget_decodesWithinIt();
     void forget_jobInProgress_isDroppedAndMadeAgain();
     void find_changedFile_isNotTheOldThumbnail();
     void find_otherBox_isNotTheSameThumbnail();
@@ -167,6 +169,32 @@ void TestThumbnailService::cleanup()
     vfs_.reset();
     archives_.reset();
     backend_.reset();
+}
+
+void TestThumbnailService::request_memoryBudget_decodesWithinIt()
+{
+    // The decoding tasks say what they need (docs/milestones/M18.5-memory.md):
+    // with no room for two, the thumbnails decode one at a time.
+    scheduler_->SetMemoryBudget(1);
+    ThumbnailService service(*vfs_, *loader_, *scheduler_);
+    const QList<VfsNode> nodes{Node(QStringLiteral("001.jpg"), NodeKind::Image),
+                               Node(QStringLiteral("002.png"), NodeKind::Image),
+                               Node(QStringLiteral("Vol 1"), NodeKind::Folder)};
+    service.Request(nodes, kBox);
+    QVERIFY(WaitForJobs(service));
+    qint64 largest = 0;
+    LoadOptions options;
+    options.fit_within = kBox;
+    for (const QString& file : {QStringLiteral("jpeg/baseline.jpg"), QStringLiteral("png/rgba.png"),
+                                QStringLiteral("webp/lossy.webp")}) {
+        largest = std::max(largest, loader_->EstimateMemory(ReadTestImage(file), options));
+    }
+    QCOMPARE(scheduler_->GetPeakMemoryInUse(), largest);
+    for (const VfsNode& node : nodes) {
+        const Thumbnail* thumbnail = service.Find(node, kBox);
+        QVERIFY(thumbnail != nullptr);
+        QVERIFY(!thumbnail->image.isNull());
+    }
 }
 
 void TestThumbnailService::check_items_makesTheirThumbnailsAndSaysHowFar()

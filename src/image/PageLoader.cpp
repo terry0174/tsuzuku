@@ -545,16 +545,22 @@ std::optional<QSize> PageLoader::ShownWithin(const PageGeometry& geometry)
     return std::nullopt;
 }
 
-void PageLoader::DecodeAndScale(const ImageLoader& loader, const PageGeometry& geometry,
-                                QByteArray data, LoadedPage& page, int threads,
-                                Interpolation interpolation, Scaling scaling, int slot)
+LoadOptions PageLoader::DecodeOptionsFor(const PageGeometry& geometry, int threads)
 {
     LoadOptions options;
     options.threads = threads;
     // Shown much smaller than it is, JPEG and WebP decode smaller (縮小解碼).
     options.shown_within = ShownWithin(geometry);
+    return options;
+}
+
+void PageLoader::DecodeAndScale(const ImageLoader& loader, const PageGeometry& geometry,
+                                QByteArray data, LoadedPage& page, int threads,
+                                Interpolation interpolation, Scaling scaling, int slot)
+{
     LoadError error;
-    std::optional<LoadedImage> image = loader.Decode(page.path, data, options, &error);
+    std::optional<LoadedImage> image =
+        loader.Decode(page.path, data, DecodeOptionsFor(geometry, threads), &error);
     if (image && image->frame_count >= 2) {
         image->file = data;  // to play it from (M12-R5)
     }
@@ -606,7 +612,12 @@ void PageLoader::Submit(TaskScheduler::Priority priority, const TaskTokenPtr& to
                 if (reading.IsCancelled()) {
                     return;
                 }
-                // Decoding on a decoding thread: this one reads the next file.
+                // Decoding on a decoding thread: this one reads the next
+                // file. It waits there until the decoding memory budget has
+                // room for it (docs/milestones/M18.5-memory.md).
+                const TaskScheduler::Memory memory{
+                    loader.EstimateMemory(*data, DecodeOptionsFor(geometry, threads)),
+                    data->size()};
                 scheduler.Submit(
                     TaskScheduler::Lane::Decode, priority,
                     [&loader, path, geometry, slot, interpolation, scaling, threads, progress, done,
@@ -632,7 +643,7 @@ void PageLoader::Submit(TaskScheduler::Priority priority, const TaskTokenPtr& to
                             done(std::move(page));
                         }
                     },
-                    token);
+                    token, memory);
             } catch (const std::exception& exception) {
                 Fail(done, path, LoadError::Stage::Read, &exception);
             } catch (...) {
