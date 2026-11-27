@@ -197,6 +197,7 @@ private slots:
     void navigationActions_afterNavigating_followTheHistory();
     void activate_folder_entersIt();
     void activate_archive_entersIt();
+    void navigate_archive_isTheOneBeingRead();
     void activate_image_showsItInThePreviewMode();
     void previewMode_leaving_returnsToTheThumbnailsWithTheImageSelected_data();
     void previewMode_leaving_returnsToTheThumbnailsWithTheImageSelected();
@@ -2190,6 +2191,19 @@ void TestMainWindow::activate_archive_entersIt()
     QCOMPARE(window.GetNavigator().GetLocation(),
              (VfsPath{Data(QStringLiteral("作品A/第2卷.zip")), QString()}));
     QCOMPARE(ErrorTitle(window), QStringLiteral("Cannot open this archive"));
+}
+
+void TestMainWindow::navigate_archive_isTheOneBeingRead()
+{
+    // docs/milestones/M18.5-memory.md, 工作項目 4: the archive the location
+    // is in is the one being read, which alone keeps its decompressor
+    // between reads; in a folder, none is (the covers let go of theirs).
+    MainWindow window(*settings_, paths_);
+    const QString archive = Data(QStringLiteral("作品A/第2卷.zip"));
+    NavigateAndWait(window, archive);
+    QCOMPARE(window.GetArchiveBackend().GetReading(), archive);
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    QCOMPARE(window.GetArchiveBackend().GetReading(), Data(QStringLiteral("作品A")));
 }
 
 void TestMainWindow::EnterPreviewAt(MainWindow& window, int row)

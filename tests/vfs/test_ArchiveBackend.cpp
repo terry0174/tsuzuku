@@ -6,11 +6,16 @@
 #include <atomic>
 #include <thread>
 
+#include "../archive/LibarchiveWriter.h"
 #include "../archive/ZipWriter.h"
+#include "archive/ArchiveDataCache.h"
 #include "vfs/ArchiveBackend.h"
 
 namespace tsuzuku {
 
+using test::LibarchiveEntry;
+using test::LibarchiveFormat;
+using test::WriteLibarchive;
 using test::WriteZip;
 using test::ZipEntry;
 
@@ -65,6 +70,7 @@ class TestArchiveBackend : public QObject {
 
 private slots:
     void init();
+    void cleanup();
     void list_root_givesFoldersAndFiles();
     void list_folder_givesItsItems();
     void list_folderEntries_haveTheirDates();
@@ -90,6 +96,10 @@ private slots:
     void open_changedArchive_isOpenedAgain();
     void closeIdle_closesTheArchives();
     void closeIdle_solidArchiveReadPartOfTheWay_staysOpenLonger();
+    void setReading_anotherArchive_theOneBeforeLetsGoOfItsDecompressor();
+    void read_archiveNotBeingRead_letsGoOfItsDecompressorWhenDone();
+    void read_archivesNotBeingReadOnTwoThreads_oneAtATime();
+    void closeIdle_archiveBeingRead_letsGoOfTheUnusedPass();
     void setOptions_decodesTheNamesAgain();
     void setNameEncoding_oneArchive_listsItsNamesInThatEncoding();
     void getNameEncoding_opened_knowsTheEncodingsAndWhetherOneIsNeeded();
@@ -107,6 +117,14 @@ void TestArchiveBackend::init()
 {
     folder_ = std::make_unique<QTemporaryDir>();
     QVERIFY(folder_->isValid());
+}
+
+void TestArchiveBackend::cleanup()
+{
+    // The solid archives' cache is the program's: back to its default size,
+    // without what the tests' archives left in it.
+    ArchiveDataCache::Instance().Clear();
+    ArchiveDataCache::Instance().SetMaxBytes(ArchiveDataCache::kDefaultMaxBytes);
 }
 
 QString TestArchiveBackend::Write(const QString& name, const QList<ZipEntry>& entries)
@@ -513,23 +531,126 @@ void TestArchiveBackend::closeIdle_closesTheArchives()
 void TestArchiveBackend::closeIdle_solidArchiveReadPartOfTheWay_staysOpenLonger()
 {
     // Opened again, a solid archive read part of the way is decompressed
-    // from its start: the one whose page was read last stays open for
-    // longer, for pages read at a reader's pace (M17's review). The others
-    // close as before, and so does it once another's page is read.
+    // from its start: the one being read stays open for longer, for pages
+    // read at a reader's pace (M17's review). The others close as before,
+    // and so does it once another is being read (SetReading(), M18.5).
     QTemporaryDir folder;
     const QString solid = folder.filePath(QStringLiteral("solid.7z"));
     QVERIFY(QFile::copy(QStringLiteral(TSUZUKU_SOURCE_DIR "/tests/archives/solid.7z"), solid));
     const QString zip = Write(QStringLiteral("a.zip"), {ZipEntry{.name = "1.jpg", .data = "1"}});
     ArchiveBackend backend({}, ArchiveBackend::kDefaultMaxOpen, std::chrono::milliseconds(0),
                            std::chrono::hours(1));
+    backend.SetReading(solid);
     QCOMPARE(backend.Read(VfsPath{solid, QStringLiteral("02.txt")}, 100).bytes,
              QByteArray("page 2 content\n"));
     backend.List(VfsPath{zip, QString()});
     backend.CloseIdle();
     QCOMPARE(backend.GetOpenCount(), 1);  // the 7z
+    backend.SetReading(zip);
     QCOMPARE(backend.Read(VfsPath{zip, QStringLiteral("1.jpg")}, 100).bytes, QByteArray("1"));
     backend.CloseIdle();
     QCOMPARE(backend.GetOpenCount(), 0);  // a ZIP costs little to open again
+}
+
+void TestArchiveBackend::setReading_anotherArchive_theOneBeforeLetsGoOfItsDecompressor()
+{
+    // docs/milestones/M18.5-memory.md, 工作項目 4: only the archive being
+    // read keeps its decompressor (a 7z's dictionary) between reads; another
+    // being read, the one before lets go of it, its index kept.
+    QTemporaryDir folder;
+    const QString a = folder.filePath(QStringLiteral("a.7z"));
+    const QString b = folder.filePath(QStringLiteral("b.7z"));
+    QVERIFY(QFile::copy(QStringLiteral(TSUZUKU_SOURCE_DIR "/tests/archives/solid.7z"), a));
+    QVERIFY(QFile::copy(QStringLiteral(TSUZUKU_SOURCE_DIR "/tests/archives/solid.7z"), b));
+    ArchiveBackend backend;
+    backend.SetReading(a);
+    QCOMPARE(backend.GetReading(), a);
+    QCOMPARE(backend.Read(VfsPath{a, QStringLiteral("02.txt")}, 100).bytes,
+             QByteArray("page 2 content\n"));
+    QCOMPARE(backend.GetDecompressorCount(), 1);
+    backend.SetReading(b);
+    QCOMPARE(backend.GetDecompressorCount(), 0);
+    QCOMPARE(backend.GetOpenCount(), 1);
+}
+
+void TestArchiveBackend::read_archiveNotBeingRead_letsGoOfItsDecompressorWhenDone()
+{
+    // A cover, the thumbnails of a folder being shown: the archive is read,
+    // then lets go of its decompressor; it stays open with its index.
+    QTemporaryDir folder;
+    const QString archive = folder.filePath(QStringLiteral("a.7z"));
+    QVERIFY(QFile::copy(QStringLiteral(TSUZUKU_SOURCE_DIR "/tests/archives/solid.7z"), archive));
+    ArchiveBackend backend;
+    backend.SetReading(folder.path());  // a folder: no archive is being read
+    QCOMPARE(backend.Read(VfsPath{archive, QStringLiteral("02.txt")}, 100).bytes,
+             QByteArray("page 2 content\n"));
+    QCOMPARE(backend.GetDecompressorCount(), 0);
+    QCOMPARE(backend.GetOpenCount(), 1);
+}
+
+void TestArchiveBackend::read_archivesNotBeingReadOnTwoThreads_oneAtATime()
+{
+    // Covers read on several threads: the archives other than the one being
+    // read take turns, so that one decompressor at a time is made for them,
+    // however many threads read (performance.read_thread_count).
+    QTemporaryDir folder;
+    QStringList archives;
+    for (int i = 0; i < 4; ++i) {
+        archives << folder.filePath(QStringLiteral("%1.7z").arg(i));
+        QVERIFY(QFile::copy(QStringLiteral(TSUZUKU_SOURCE_DIR "/tests/archives/solid.7z"),
+                            archives.last()));
+    }
+    ArchiveBackend backend;
+    backend.SetReading(folder.path());
+    std::atomic<int> wrong = 0;
+    const auto read_all = [&](int first) {
+        for (int round = 0; round < 20; ++round) {
+            for (int i = 0; i < archives.size(); ++i) {
+                const VfsData data = backend.Read(
+                    VfsPath{archives[(first + i) % archives.size()], QStringLiteral("02.txt")},
+                    100);
+                if (data.error || data.bytes != QByteArray("page 2 content\n")) {
+                    ++wrong;
+                }
+            }
+        }
+    };
+    std::thread other(read_all, 2);
+    read_all(0);
+    other.join();
+    QCOMPARE(wrong.load(), 0);
+    QCOMPARE(backend.GetPeakOtherReads(), 1);
+    QCOMPARE(backend.GetDecompressorCount(), 0);
+}
+
+void TestArchiveBackend::closeIdle_archiveBeingRead_letsGoOfTheUnusedPass()
+{
+    // 用完就放 (the owner, 2026-11-27): the archive being read keeps the
+    // decompressor of the page read last; the other pass's (the double
+    // page's sizes, from the first page) goes once unused for max_idle,
+    // the archive staying open.
+    ArchiveDataCache::Instance().SetMaxBytes(4 * 2000);  // 4 pages: not the first
+    QList<LibarchiveEntry> pages;
+    for (int i = 1; i <= 10; ++i) {
+        QByteArray data(2000, Qt::Uninitialized);
+        for (qsizetype at = 0; at < data.size(); ++at) {
+            data[at] = char((at * 7 + i * 13 + (at >> 3) * at) % 251);  // hardly compressible
+        }
+        pages << LibarchiveEntry{.name = QStringLiteral("%1.jpg").arg(i, 2, 10, QLatin1Char('0')),
+                                 .data = data};
+    }
+    const QString path = folder_->filePath(QStringLiteral("pages.7z"));
+    QVERIFY(WriteFile(path, WriteLibarchive(LibarchiveFormat::SevenZip, pages)));
+    ArchiveBackend backend({}, ArchiveBackend::kDefaultMaxOpen, std::chrono::milliseconds(0),
+                           std::chrono::hours(1));
+    backend.SetReading(path);
+    QCOMPARE(backend.Read(VfsPath{path, QStringLiteral("07.jpg")}, 1 << 20).bytes, pages[6].data);
+    QCOMPARE(backend.ReadHead(VfsPath{path, QStringLiteral("01.jpg")}, 10).bytes,
+             pages[0].data.left(10));
+    QCOMPARE(backend.GetDecompressorCount(), 2);
+    backend.CloseIdle();
+    QCOMPARE(backend.GetOpenCount(), 1);
+    QCOMPARE(backend.GetDecompressorCount(), 1);
 }
 
 void TestArchiveBackend::setOptions_decodesTheNamesAgain()

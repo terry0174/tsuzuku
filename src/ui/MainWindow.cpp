@@ -2244,6 +2244,9 @@ void MainWindow::OnLocationChanged()
     history_jump_.reset();
     UpdateErrorList();
     const VfsPath location = navigator_.GetLocation();
+    // The archive it is in, if any, is the one being read: only it keeps its
+    // decompressors (docs/milestones/M18.5-memory.md, 工作項目 4).
+    archives_.SetReading(location.host);
     setWindowTitle(location.host.isEmpty()
                        ? QStringLiteral("Tsuzuku")
                        : QStringLiteral("%1 - Tsuzuku").arg(location.GetName()));

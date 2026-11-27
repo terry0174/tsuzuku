@@ -316,16 +316,25 @@ VfsData ArchiveBackend::ReadEntry(const VfsPath& path, qint64 size, bool head)
             archive->folders.contains(inner) ? VfsError::Kind::NotAFile : VfsError::Kind::NotFound;
         return VfsData{{}, VfsError{kind, path, QString()}};
     }
-    if (!head) {
-        // A page read, not a head for the double page's sizes: the archive
-        // being read (CloseIdle()).
+    // The archives other than the one being read (covers) take turns, so that
+    // one decompressor at a time is made for them, and let go of it when done.
+    std::unique_lock<std::mutex> turn(others_, std::defer_lock);
+    if (!IsReading(archive->host) && archive->reader->KeepsDecompressors()) {
+        turn.lock();
         const QMutexLocker lock(&mutex_);
-        read_last_ = archive->host;
+        peak_other_reads_ = std::max(peak_other_reads_, ++other_reads_);
     }
     VfsData data;
     {
         const std::lock_guard lock(archive->reading);
         data = head ? archive->reader->ReadHead(*found, size) : archive->reader->Read(*found, size);
+        if (!IsReading(archive->host)) {
+            archive->reader->ReleaseDecompressors();
+        }
+    }
+    if (turn.owns_lock()) {
+        const QMutexLocker lock(&mutex_);
+        --other_reads_;
     }
     if (data.error) {
         data.error->path = path;
@@ -376,6 +385,45 @@ ArchiveBackend::NameEncoding ArchiveBackend::GetNameEncoding(const QString& host
     return names_.value(host);
 }
 
+void ArchiveBackend::SetReading(const QString& host)
+{
+    std::shared_ptr<Archive> before;
+    {
+        const QMutexLocker lock(&mutex_);
+        if (host == reading_) {
+            return;
+        }
+        for (const std::shared_ptr<Archive>& archive : open_) {
+            if (archive->host == reading_) {
+                before = archive;
+                break;
+            }
+        }
+        reading_ = host;
+    }
+    // Not waiting for a read in progress (on the UI's thread): that read
+    // lets go of the decompressors when it ends, the archive no longer
+    // being read.
+    if (before) {
+        const std::unique_lock lock(before->reading, std::try_to_lock);
+        if (lock.owns_lock()) {
+            before->reader->ReleaseDecompressors();
+        }
+    }
+}
+
+QString ArchiveBackend::GetReading() const
+{
+    const QMutexLocker lock(&mutex_);
+    return reading_;
+}
+
+bool ArchiveBackend::IsReading(const QString& host) const
+{
+    const QMutexLocker lock(&mutex_);
+    return host == reading_;
+}
+
 ArchiveOptions ArchiveBackend::OptionsFor(const QString& host) const
 {
     const auto it = names_.constFind(host);
@@ -397,10 +445,15 @@ void ArchiveBackend::CloseIdle()
             if (open_[i].use_count() != 1) {
                 continue;
             }
-            const bool reading =
-                open_[i]->host == read_last_ && open_[i]->reader->IsCostlyToReopen();
-            if (now - open_[i]->last_used >= (reading ? reading_max_idle_ : max_idle_)) {
+            const bool reading = open_[i]->host == reading_;
+            const bool costly = reading && open_[i]->reader->IsCostlyToReopen();
+            if (now - open_[i]->last_used >= (costly ? reading_max_idle_ : max_idle_)) {
                 closing.append(open_.takeAt(i));
+            } else if (reading) {
+                // Its other pass, once unused (用完就放). No thread has the
+                // archive, nor can get it meanwhile: its mutex is free.
+                const std::lock_guard read_lock(open_[i]->reading);
+                open_[i]->reader->ReleaseIdleDecompressors(max_idle_);
             }
         }
     }
@@ -413,6 +466,27 @@ int ArchiveBackend::GetOpenCount() const
 {
     const QMutexLocker lock(&mutex_);
     return static_cast<int>(open_.size());
+}
+
+int ArchiveBackend::GetDecompressorCount() const
+{
+    QList<std::shared_ptr<Archive>> open;
+    {
+        const QMutexLocker lock(&mutex_);
+        open = open_;
+    }
+    int count = 0;
+    for (const std::shared_ptr<Archive>& archive : open) {
+        const std::lock_guard lock(archive->reading);
+        count += archive->reader->GetDecompressorCount();
+    }
+    return count;
+}
+
+int ArchiveBackend::GetPeakOtherReads() const
+{
+    const QMutexLocker lock(&mutex_);
+    return peak_other_reads_;
 }
 
 std::shared_ptr<ArchiveBackend::Archive> ArchiveBackend::Get(const QString& host, VfsError* error)

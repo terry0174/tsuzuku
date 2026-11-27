@@ -8,6 +8,7 @@
 
 #include <chrono>
 #include <memory>
+#include <mutex>
 #include <optional>
 
 #include "archive/ArchiveReader.h"
@@ -26,12 +27,17 @@ namespace tsuzuku {
 // not used for a while are closed (by a timer of the thread that made the
 // backend), so that they do not hold their drive. Thread-safe: one archive is
 // read by one thread at a time, different archives at the same time.
+//
+// Decompressors (docs/milestones/M18.5-memory.md, 工作項目 4): only the
+// archive being read (SetReading()) keeps them between reads, as a 7z's
+// dictionary can be 256 MiB; the others (covers) let go of them after each
+// read, and are read one at a time, whatever the number of threads.
 class ArchiveBackend : public IVfsBackend {
 public:
     static constexpr int kDefaultMaxOpen = 8;
     static constexpr std::chrono::milliseconds kDefaultMaxIdle{10'000};
-    // For the archive whose page was read last, when opening it again costs
-    // much (ArchiveReader::IsCostlyToReopen()): a page is read longer than
+    // For the archive being read, when opening it again costs much
+    // (ArchiveReader::IsCostlyToReopen()): a page is read longer than
     // kDefaultMaxIdle.
     static constexpr std::chrono::milliseconds kDefaultReadingMaxIdle{600'000};
 
@@ -69,15 +75,30 @@ public:
     void SetNameEncoding(const QString& host, std::optional<FilenameDecoder::Encoding> encoding);
     NameEncoding GetNameEncoding(const QString& host) const;
 
+    // The host of the location shown: the archive being read, when it is in
+    // one (a folder: none is). Only that archive keeps its decompressors
+    // between reads; the one before lets go of them, now or when the read in
+    // progress ends.
+    void SetReading(const QString& host);
+    QString GetReading() const;
+
     // Closes the archives not used for longer than max_idle (the timer calls
-    // it); archives being read stay open. The archive whose page was read
-    // last, when opening it again costs much, is closed after
+    // it); archives being read by a thread stay open. The archive being
+    // read, when opening it again costs much, is closed after
     // reading_max_idle instead: a solid one read part of the way would be
     // decompressed again from its start for the next page (M17's review).
+    // It lets go of the decompressor it did not use for max_idle, but the
+    // one of the page read last (the double page's sizes read: 用完就放).
     void CloseIdle();
 
     // How many archives are open, for tests.
     int GetOpenCount() const;
+    // How many decompressors the open archives keep, for tests (with no
+    // archive being read by a thread).
+    int GetDecompressorCount() const;
+    // The most reads of archives other than the one being read that kept
+    // decompressors at once, for tests: one, as they take turns.
+    int GetPeakOtherReads() const;
 
 private:
     struct Archive;
@@ -92,18 +113,25 @@ private:
     // The options for the archive at host: SetNameEncoding()'s encoding, or
     // options_. The mutex is held.
     ArchiveOptions OptionsFor(const QString& host) const;
+    // Whether host is the archive being read.
+    bool IsReading(const QString& host) const;
 
     ArchiveOptions options_;
     quint64 options_generation_ = 0;  // counts SetOptions()
     const int max_open_;
     const std::chrono::milliseconds max_idle_;
     const std::chrono::milliseconds reading_max_idle_;
-    // Guards options_, options_generation_, names_, open_, read_last_ and the
-    // archives' last use.
+    // Guards options_, options_generation_, names_, open_, reading_, the
+    // counts of other reads and the archives' last use.
     mutable QMutex mutex_;
     QHash<QString, NameEncoding> names_;    // by host
     QList<std::shared_ptr<Archive>> open_;  // the most recently used first
-    QString read_last_;                     // the host whose page Read() read last
+    QString reading_;                       // SetReading()'s
+    // Taken by the reads of archives other than the one being read that keep
+    // decompressors: one at a time. Before an archive's reading mutex.
+    std::mutex others_;
+    int other_reads_ = 0;
+    int peak_other_reads_ = 0;
     QTimer idle_timer_;
 };
 

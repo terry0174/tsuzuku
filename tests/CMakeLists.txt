@@ -238,8 +238,8 @@ tsuzuku_add_test(test_TaskScheduler
     LIBRARIES tsuzuku_core
 )
 tsuzuku_add_test(test_ArchiveBackend
-    SOURCES vfs/test_ArchiveBackend.cpp archive/ZipWriter.h
-    LIBRARIES tsuzuku_core
+    SOURCES vfs/test_ArchiveBackend.cpp archive/LibarchiveWriter.h archive/ZipWriter.h
+    LIBRARIES tsuzuku_core LibArchive::LibArchive
 )
 tsuzuku_add_test(test_ContentNavigator
     SOURCES vfs/test_ContentNavigator.cpp vfs/FakeBackend.h

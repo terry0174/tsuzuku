@@ -156,6 +156,7 @@ public:
     const TaskScheduler& GetScheduler() const;
     const ThumbnailService& GetThumbnailService() const;
     const ImageLoader& GetImageLoader() const { return image_loader_; }
+    const ArchiveBackend& GetArchiveBackend() const { return archives_; }
     // When it goes off, the top bar floating over the page hides, unless it
     // is used (tests: what keeps it, M14-10).
     const QTimer& GetTopBarHideTimer() const { return top_bar_.hide_timer; }

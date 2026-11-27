@@ -819,7 +819,17 @@ int Run(const Options& options, const std::function<void(const QString&)>& write
     QThreadPool pool;
     const int threads = options.threads > 0 ? options.threads : QThread::idealThreadCount();
     pool.setMaxThreadCount(threads);
+    // The archives one at a time, each the one being read, as the program
+    // reads them (docs/milestones/M18.5-memory.md, 工作項目 4): it keeps its
+    // decompressors, so that a solid one is read on in order, not
+    // decompressed from its start again for each file.
+    QString reading;
     for (qsizetype i = 0; i < files.size(); ++i) {
+        if (!files[i].inner.isEmpty() && files[i].host != reading) {
+            pool.waitForDone();  // the archive before, read through
+            reading = files[i].host;
+            archives.SetReading(reading);
+        }
         pool.start([&, i] {
             Row row = Check(vfs, loader, root, files[i], options);
             const QMutexLocker lock(&mutex);
