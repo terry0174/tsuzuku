@@ -114,6 +114,10 @@ tsuzuku_add_test(test_NameFilter
     SOURCES core/test_NameFilter.cpp
     LIBRARIES tsuzuku_core
 )
+tsuzuku_add_test(test_MemoryEstimate
+    SOURCES core/test_MemoryEstimate.cpp
+    LIBRARIES tsuzuku_core
+)
 tsuzuku_add_test(test_SettingSteps
     SOURCES core/test_SettingSteps.cpp
     LIBRARIES tsuzuku_core
