@@ -329,9 +329,20 @@ VfsData ArchiveBackend::ReadEntry(const VfsPath& path, qint64 size, bool head)
         }
     });
     VfsData data;
+    bool reading = true;  // being read when the read ended
     {
         const std::lock_guard lock(archive->reading);
         data = head ? archive->reader->ReadHead(*found, size) : archive->reader->Read(*found, size);
+        reading = IsReading(archive->host);
+        if (!reading) {
+            archive->reader->ReleaseDecompressors();
+        }
+    }
+    // No longer being read since asked above: SetReading() could not take
+    // the lock, which this read had, and left the decompressors to it
+    // (M18.5's review). Asked again under the lock: being read again, kept.
+    if (reading && !IsReading(archive->host)) {
+        const std::lock_guard lock(archive->reading);
         if (!IsReading(archive->host)) {
             archive->reader->ReleaseDecompressors();
         }
