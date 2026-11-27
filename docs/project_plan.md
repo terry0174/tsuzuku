@@ -2174,11 +2174,12 @@ class TaskScheduler {
 | port | features | 說明 |
 |------|----------|------|
 | libavif | dav1d | libavif 本身不含 AV1 解碼器，以 dav1d 解碼 |
-| libjpeg-turbo、libpng、libwebp、libjxl | 預設 | libwebp 的動畫解碼（demux）包含在基本功能中 |
-| libzip | 預設（bzip2、AES）＋ liblzma、zstd | 支援 ZIP 的 bzip2、xz、zstd 壓縮方式；AES 原本是為了第五階段的密碼保護 ZIP，M17 規劃時決定不支援有密碼的 ZIP，用不到了（移除要改相依套件，之後檢視相依套件時再決定）。以 overlay（`vcpkg-ports/libzip`）更新到 1.12.1，建置時以 `LIMIT_LZMA_WINDOW` 把 LZMA、XZ 的視窗限制在 256 MiB（這個上限比較的是整個解壓縮器，設為 257 MiB 才容得下 7-Zip 最大壓縮的 256 MiB 視窗，M17 調整）：沒有上限時，惡意的壓縮檔可以讓 liblzma 配置到 4 GiB（M9 的模糊測試發現；vcpkg 的 port 停在 1.11.4，1.12 才有這個選項，並修正了安全公告 GHSA-m3wq-j48p-jxwh） |
-| libarchive | bzip2、lzma、zstd（關閉預設 features） | 7z、TAR 常見的壓縮方式；RAR 的解壓縮是 libarchive 內建的。用不到的 crypto（OpenSSL）、xar、lz4 不編譯。以 overlay（`vcpkg-ports/libarchive`）加上 patch，7z 的 LZMA、LZMA2 的字典與 PPMd 的記憶體、xz 與 lzma 的字典限制在 256 MiB：沒有上限時，惡意的壓縮檔可以讓 libarchive 配置到約 4 GiB，壓縮檔開著時一直留著（M17 發現，負責人同意；記憶體的優化在 M17 之後討論，有不必修改套件的方案時優先改掉） |
+| libjpeg-turbo | turbojpeg | JPEG 解碼器用的 TurboJPEG API；vcpkg 的 port 從 2026-11 起沒有預設的 feature，要明確指定（M18.4） |
+| libpng、libwebp、libjxl | 預設 | libwebp 的動畫解碼（demux）包含在基本功能中 |
+| libzip | bzip2、liblzma、zstd（關閉預設 features） | 支援 ZIP 的 bzip2、xz、zstd 壓縮方式。不編入 AES（M18.4）：M17 決定不支援有密碼的 ZIP，有密碼的項目在讀取目錄時就說明有密碼、從不解密；Linux 上預設的 AES 還要編譯 OpenSSL。以 overlay（`vcpkg-ports/libzip`）更新到 1.12.1，建置時以 `LIMIT_LZMA_WINDOW` 把 LZMA、XZ 的視窗限制在 256 MiB（這個上限比較的是整個解壓縮器，設為 257 MiB 才容得下 7-Zip 最大壓縮的 256 MiB 視窗，M17 調整）：沒有上限時，惡意的壓縮檔可以讓 liblzma 配置到 4 GiB（M9 的模糊測試發現；vcpkg 的 port 停在 1.11.4，1.12 才有這個選項，並修正了安全公告 GHSA-m3wq-j48p-jxwh） |
+| libarchive | bzip2、lzma、zstd（關閉預設 features） | 7z、TAR 常見的壓縮方式；RAR 的解壓縮是 libarchive 內建的。用不到的 crypto（OpenSSL）、xar、lz4 不編譯。以 overlay（`vcpkg-ports/libarchive`）更新到 3.8.11（M18.4：3.8.10、3.8.11 修正許多 RAR、RAR5、7z、ISO 讀取的問題，vcpkg 的 port 停在 3.8.9），並加上 patch：7z 的 LZMA、LZMA2 的字典與 PPMd 的記憶體、xz 與 lzma 的字典限制在 256 MiB：沒有上限時，惡意的壓縮檔可以讓 libarchive 配置到約 4 GiB，壓縮檔開著時一直留著（M17 發現，負責人同意；記憶體的優化在 M17 之後討論，有不必修改套件的方案時優先改掉） |
 
-除了 dav1d、libzip、libarchive（見上表），所有 port 都是 vcpkg 官方的版本。dav1d 1.5.4 無法以 MSVC 19.52（Build Tools 2026）編譯，上游已經修正（commit `a34e0685`）但還沒發布新版，因此暫時以 overlay port（`vcpkg-ports/dav1d/`，由 `vcpkg.json` 的 `vcpkg-configuration` 指定）套用這個修正；vcpkg 的 dav1d port 收錄修正後就移除。更新 `builtin-baseline` 後，以測試圖片集確認解碼結果沒有改變（見「品質保證」）。
+除了 libzip、libarchive（見上表），所有 port 都是 vcpkg 官方的版本。dav1d 原本也以 overlay 套用 MSVC 19.52（Build Tools 2026）需要的修正，M18.4 更新到含修正的 1.5.5 後拿掉。更新 `builtin-baseline` 後，以解碼檢查工具比對更新前後的解碼結果：測試的參考圖有容許誤差，通過不代表結果相同（步驟見 BUILD.md 的「更新相依套件」；M18.4 的比對：613 個檔案、1135 張 PNG 完全相同）。
 
 ### 共通 CMake 設定
 
@@ -2255,13 +2256,15 @@ class TaskScheduler {
 | libjpeg-turbo | 3.2.1 | JPEG 解碼 | IJG、BSD-3-Clause、zlib |
 | libpng | 1.6.59 | PNG 解碼 | libpng License |
 | libwebp | 1.6.0 | WebP 解碼（含動畫） | BSD-3-Clause |
-| libavif、dav1d | 1.4.2、1.5.4 | AVIF 解碼 | BSD-2-Clause |
-| libjxl | 0.12.0 | JPEG XL 解碼 | BSD-3-Clause |
+| libavif、dav1d | 1.4.2、1.5.5 | AVIF 解碼 | BSD-2-Clause |
+| libjxl | 0.13.0 | JPEG XL 解碼 | BSD-3-Clause |
 | stb_image_resize2 | 2.51（`third_party/`，M11 加入） | 雙三次與 Lanczos 縮放 | public domain 或 MIT |
 | libzip | 1.12.1 | ZIP 壓縮檔 | BSD-3-Clause |
-| libarchive | 3.8.9 | RAR、7z、TAR 壓縮檔 | BSD-2-Clause |
+| libarchive | 3.8.11 | RAR、7z、TAR 壓縮檔 | BSD-2-Clause |
 
 除了 Qt 與 stb_image_resize2，版本都由 vcpkg 的 `builtin-baseline` 固定，表中是目前的版本；libzip、libarchive 例外，由 overlay port 固定（見「相依套件管理」）。TIFF 需要 Qt Image Formats 模組。
+
+處理不受信任資料的函式庫（上表與它們用到的 zlib、bzip2、liblzma、zstd、brotli、lcms2、libyuv），更新版本基準時比對上游的最新版本與安全公告（M18.4，2026-11-27：表中的版本沒有影響它們的安全公告；libyuv 的 3 個 CVE 在我們的用法中不會發生、lcms2 2.20 的修正我們用不到，等 vcpkg 更新；詳見 [M18.4-dependency-update.md](milestones/M18.4-dependency-update.md)）。
 
 ### 開發用
 
@@ -2756,13 +2759,16 @@ class TaskScheduler {
 
 ---
 
-**文件版本**：2.93
+**文件版本**：2.94
 **最後更新**：2026-11-27
 **狀態**：第五階段開發中，進度見 [roadmap.md](roadmap.md)
 
 **更新說明**：
 
-**v2.93（本次更新）**：
+**v2.94（本次更新）**：
+- M18.4 相依套件的更新：相依套件管理（libjpeg-turbo 指定 turbojpeg、libzip 不編入 AES、libarchive 3.8.11、拿掉 dav1d 的 overlay、更新後以解碼檢查工具比對）、相依套件清單（dav1d 1.5.5、libjxl 0.13.0、libarchive 3.8.11；處理不受信任資料的函式庫的安全公告的比對）
+
+**v2.93**：
 - M18.3 驗收紀錄 M18.3-01、M18.3-02：功能需求 9 之後的縮圖的拖曳（拖曳圖在滑鼠下、游標分三種；拖曳圖是按下的項目）、實作 5.5（`DropAnswer`、找滑鼠下的元件時略過拖曳圖）
 
 **v2.92**：

@@ -16,7 +16,7 @@ Tsuzuku 以 CMake 建置，相依套件由 vcpkg 編譯，Qt 另外安裝。本�
 - Qt 6.8 以上（建議 6.12），含 Qt Image Formats 模組（TIFF 要用到）與 Qt SVG 模組（介面的圖示）
 - [vcpkg](https://github.com/microsoft/vcpkg)：以 git clone 取得，並把環境變數 `VCPKG_ROOT` 設為它的路徑
 
-雙三次與 Lanczos 的縮放使用 stb_image_resize2，放在 [third_party/stb_image_resize2](../third_party/stb_image_resize2)，隨專案一起編譯，不需要另外安裝（來源與更新的步驟見其中的 README）。圖片解碼函式庫（libjpeg-turbo、libpng、libwebp、libavif、libjxl）與壓縮檔函式庫（libzip、libarchive）由 vcpkg 依 [vcpkg.json](../vcpkg.json) 自動編譯，版本由其中的 `builtin-baseline` 固定；[vcpkg-ports](../vcpkg-ports) 中的 overlay 例外（dav1d 加上 MSVC 的修正，libzip 更新到 1.12.1 並限制 LZMA 的視窗，libarchive 加上 patch 限制 7z、xz 的字典）。第一次設定時要從原始碼編譯所有相依套件，視電腦效能需要 5–20 分鐘；之後使用 vcpkg 的快取。
+雙三次與 Lanczos 的縮放使用 stb_image_resize2，放在 [third_party/stb_image_resize2](../third_party/stb_image_resize2)，隨專案一起編譯，不需要另外安裝（來源與更新的步驟見其中的 README）。圖片解碼函式庫（libjpeg-turbo、libpng、libwebp、libavif、libjxl）與壓縮檔函式庫（libzip、libarchive）由 vcpkg 依 [vcpkg.json](../vcpkg.json) 自動編譯，版本由其中的 `builtin-baseline` 固定；[vcpkg-ports](../vcpkg-ports) 中的 overlay 例外（libzip 更新到 1.12.1 並限制 LZMA 的視窗，libarchive 更新到 3.8.11 並加上 patch 限制 7z、xz 的字典）。第一次設定時要從原始碼編譯所有相依套件，視電腦效能需要 5–20 分鐘；之後使用 vcpkg 的快取。
 
 Qt 以 [Qt 的線上安裝程式](https://www.qt.io/download-qt-installer)安裝（需要 Qt 帳號），選擇對應平台的 Qt 6.12，並勾選「Qt Image Formats」；Qt SVG 包含在預設的安裝中。CI 改用 [aqtinstall](https://github.com/miurahr/aqtinstall) 安裝，不需要帳號；Windows 版的 Qt 6.11 以後要用 3.3.0 之後的版本，見 ci.yml 中的說明。
 
@@ -155,6 +155,26 @@ ctest --preset dev
 | Linux | `linux-debug`、`linux-release` | `$env{HOME}/Qt/6.12.0/gcc_64` |
 
 `test-defaults` 讓失敗的測試印出完整的輸出。測試以 Qt 的 offscreen 模式執行，不會開出視窗（設定在 [tests/CMakeLists.txt](../tests/CMakeLists.txt)）。
+
+## 更新相依套件
+
+更新 vcpkg 的版本基準（[vcpkg.json](../vcpkg.json) 的 `builtin-baseline`；CI 的 `VCPKG_COMMIT` 要相同）或 [vcpkg-ports](../vcpkg-ports) 中的 overlay 之後（M18.4）：
+
+1. 本機的 vcpkg 更新到含新版本基準的 commit：port 會用到 vcpkg 本身的 scripts。`scripts\vcpkg-tool-metadata.txt` 的工具版本改變時，再執行一次 bootstrap
+
+   ```powershell
+   git -C $env:VCPKG_ROOT pull
+   ```
+
+2. 更新前就設定過的建置資料夾，刪除其中的 `CMakeCache.txt` 再建置：相依套件改了函式庫的檔名時（例如 zlib 1.4 在 Windows 上改為 `libz.lib`），CMake 的快取還記著舊的路徑，連結時找不到。vcpkg 的套件不會因此重新編譯
+
+   ```powershell
+   Remove-Item build\dev\CMakeCache.txt
+   scripts\build.cmd build
+   ```
+
+3. 只改了 overlay 時，先執行 `scripts\build.cmd configure`：建置時只有 `vcpkg.json` 改變才會重新設定、執行 vcpkg
+4. 以解碼檢查工具比對更新前後的解碼結果：測試的參考圖有容許誤差，通過不代表結果相同。更新前、後各對測試圖片集（`tests\images`）與測試資料夾（壓縮檔、動畫）執行一次 `tsuzuku-decode-check -r --frames --png <資料夾> --csv <檔案>`，比較兩次的 PNG（以 Qt 寫出，不受相依套件影響，結果相同時逐位元組相同）與 CSV（排除耗時的欄位與解碼器名稱中的版本）。比對的範圍與方式見 [M18.4-dependency-update.md](milestones/M18.4-dependency-update.md)
 
 ## 工具
 
