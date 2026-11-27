@@ -9,7 +9,9 @@
 #   (the private libraries of the pkg-config file) moved with the code
 #   around them; fix-buildsystem.patch and limit-dictionary.patch apply as
 #   they were. ENABLE_BSDXML=OFF: 3.8.11's new option for another XML
-#   library, which only xar would use, as EXPAT is off.
+#   library, which only xar would use, as EXPAT is off. ENABLE_MD, its new
+#   option for libmd, is left as the port has it: with crypto off,
+#   LIBMD_FOUND=FALSE skips the lookup (as with 3.8.9).
 # - limit-dictionary.patch: 7z's LZMA and LZMA2 dictionaries and PPMd memory,
 #   and the xz and lzma filters' dictionaries, at most 256 MiB, 7-Zip's
 #   largest preset (Ultra). Without it, libarchive allocates whatever an
