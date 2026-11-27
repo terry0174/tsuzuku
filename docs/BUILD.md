@@ -240,6 +240,7 @@ build\dev-release\tsuzuku-memory-check.exe thumbs "$env:TEMP\tsuzuku-test\10000-
 | `--timeline <檔案>` | 每一筆記錄寫成 CSV：毫秒、哪一段、認可大小、工作集、三個快取、程式（MiB）；程式當掉時也留著 |
 | `--limit-mb <數值>` | 讓程式最多只能要這麼多記憶體（Windows 的 Job Object），模擬記憶體不足 |
 | `--page-mb <數值>`、`--thumbnail-mb <數值>` | 頁面快取、縮圖快取的上限 |
+| `--decode-mb <數值>` | 解碼的記憶體（同時解碼的圖片合計的預算，預設 128） |
 | `--threads <數值>` | 解碼的執行緒數（0：每個處理器一個） |
 | `--window <寬>x<高>` | 視窗的大小（預設 1920x1040） |
 | `--keep` | 保留資料夾（設定、記錄檔、當機的傾印檔），開始時印出位置 |
