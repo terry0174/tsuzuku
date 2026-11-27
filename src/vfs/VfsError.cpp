@@ -15,6 +15,8 @@ QString VfsError::KindName(Kind kind)
             return QStringLiteral("Not a file");
         case VfsError::Kind::TooLarge:
             return QStringLiteral("Too large");
+        case VfsError::Kind::OutOfMemory:
+            return QStringLiteral("Out of memory");
         case VfsError::Kind::Unsupported:
             return QStringLiteral("Not supported");
         case VfsError::Kind::Corrupt:

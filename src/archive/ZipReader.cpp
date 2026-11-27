@@ -64,8 +64,8 @@ VfsError::Kind KindOfOpenError(zip_error_t* error)
     return VfsError::Kind::Other;
 }
 
-// Why an entry could not be read.
-VfsError::Kind KindOfReadError(zip_error_t* error)
+// Why an entry compressed with method could not be read.
+VfsError::Kind KindOfReadError(zip_error_t* error, quint16 method)
 {
     switch (zip_error_code_zip(error)) {
         case ZIP_ER_COMPNOTSUPP:
@@ -74,8 +74,8 @@ VfsError::Kind KindOfReadError(zip_error_t* error)
         case ZIP_ER_NOPASSWD:
         case ZIP_ER_WRONGPASSWD:
             return VfsError::Kind::Encrypted;
-        case ZIP_ER_MEMORY:  // also an LZMA window over the limit (vcpkg-ports/libzip)
-            return VfsError::Kind::TooLarge;
+        case ZIP_ER_MEMORY:  // also an XZ window over the limit (vcpkg-ports/libzip)
+            return ZipReader::KindOfMemoryError(method);
         case ZIP_ER_CRC:
         case ZIP_ER_INCONS:
         case ZIP_ER_COMPRESSED_DATA:
@@ -234,6 +234,11 @@ zip_t* OpenArchive(zip_source_t* source, VfsError* error)
 }
 
 }  // namespace
+
+VfsError::Kind ZipReader::KindOfMemoryError(quint16 method)
+{
+    return method == ZIP_CM_XZ ? VfsError::Kind::TooLarge : VfsError::Kind::OutOfMemory;
+}
 
 std::unique_ptr<ZipReader> ZipReader::Open(const QString& path, const ArchiveOptions& options,
                                            VfsError* error)
@@ -419,7 +424,7 @@ VfsData ZipReader::Read(qsizetype index, qint64 max_size)
     zip_file_t* file = zip_fopen_index(archive_, zip_uint64_t(index), 0);
     if (file == nullptr) {
         zip_error_t* error = zip_get_error(archive_);
-        const VfsError::Kind kind = KindOfReadError(error);
+        const VfsError::Kind kind = KindOfReadError(error, entry.method);
         const VfsData data = failure(kind, DetailOf(kind, error));
         zip_error_clear(archive_);
         return data;
@@ -439,7 +444,7 @@ VfsData ZipReader::Read(qsizetype index, qint64 max_size)
     VfsData data;
     if (count < 0) {
         zip_error_t* error = zip_file_get_error(file);
-        const VfsError::Kind kind = KindOfReadError(error);
+        const VfsError::Kind kind = KindOfReadError(error, entry.method);
         data = failure(kind, DetailOf(kind, error));
     } else if (count > 0 || total < entry.size) {
         data = failure(
@@ -464,7 +469,7 @@ VfsData ZipReader::ReadHead(qsizetype index, qint64 size)
     zip_file_t* file = zip_fopen_index(archive_, zip_uint64_t(index), 0);
     if (file == nullptr) {
         zip_error_t* error = zip_get_error(archive_);
-        const VfsError::Kind kind = KindOfReadError(error);
+        const VfsError::Kind kind = KindOfReadError(error, entry.method);
         const VfsData data{{}, VfsError{kind, path, DetailOf(kind, error)}};
         zip_error_clear(archive_);
         return data;
@@ -481,7 +486,7 @@ VfsData ZipReader::ReadHead(qsizetype index, qint64 size)
     VfsData data;
     if (count < 0) {
         zip_error_t* error = zip_file_get_error(file);
-        data.error = VfsError{KindOfReadError(error), path, MessageOf(error)};
+        data.error = VfsError{KindOfReadError(error, entry.method), path, MessageOf(error)};
     } else {
         bytes.truncate(total);
         data.bytes = std::move(bytes);

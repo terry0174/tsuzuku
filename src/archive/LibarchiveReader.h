@@ -55,8 +55,8 @@ namespace tsuzuku {
 // compressed TAR, decompressed to be listed, so does one damaged on the way.
 //
 // A dictionary larger than 256 MiB (7z, xz: vcpkg-ports/libarchive) is
-// refused before it is allocated: VfsError::Kind::TooLarge, as is memory
-// libarchive cannot get.
+// refused before it is allocated: VfsError::Kind::TooLarge. Memory libarchive
+// cannot get is VfsError::Kind::OutOfMemory (KindOfMemoryError()).
 //
 // On Windows the file is opened so that it can still be renamed, moved or
 // deleted while open (SharedFile), as ZIP archives are.
@@ -86,6 +86,13 @@ public:
 
     FilenameDecoder::Encoding GetNameEncoding() const override { return name_encoding_; }
     bool HasLegacyNames() const override { return legacy_names_; }
+    // What libarchive's ENOMEM is, as its message tells (docs/milestones/
+    // M18.5-memory.md, 工作項目 6): TooLarge for the limits of
+    // vcpkg-ports/libarchive (a 7z's dictionary or PPMd memory over 256 MiB,
+    // an xz stream over its memory limit), OutOfMemory for memory that could
+    // not be allocated.
+    static VfsError::Kind KindOfMemoryError(const QString& message);
+
     // Solid, with a pass that decompressed data: going on from there is cheap,
     // starting again is not.
     bool IsCostlyToReopen() const override;

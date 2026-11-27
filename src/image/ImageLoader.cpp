@@ -53,8 +53,17 @@ LoadError ReadFailure(const VfsPath& path, const VfsError& read_error)
     LoadError failure;
     failure.path = path;
     failure.stage = LoadError::Stage::Read;
-    failure.reason = read_error.kind == VfsError::Kind::TooLarge ? LoadError::Reason::TooLarge
-                                                                 : LoadError::Reason::ReadFailed;
+    switch (read_error.kind) {
+        case VfsError::Kind::TooLarge:
+            failure.reason = LoadError::Reason::TooLarge;
+            break;
+        case VfsError::Kind::OutOfMemory:  // an archive's decompressor (M18.5)
+            failure.reason = LoadError::Reason::OutOfMemory;
+            break;
+        default:
+            failure.reason = LoadError::Reason::ReadFailed;
+            break;
+    }
     failure.read_error = read_error;
     return failure;
 }

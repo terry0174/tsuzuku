@@ -45,6 +45,7 @@ bool DetailInReason(const VfsError& error)
         case VfsError::Kind::NotAFolder:
         case VfsError::Kind::NotAFile:
         case VfsError::Kind::TooLarge:
+        case VfsError::Kind::OutOfMemory:
         case VfsError::Kind::Corrupt:
         case VfsError::Kind::DataCorrupt:
         case VfsError::Kind::UnsupportedMethod:
@@ -68,6 +69,8 @@ QString ReasonText(const LoadError& error)
                 return QCoreApplication::translate("ErrorText", "Not a file");
             case VfsError::Kind::TooLarge:
                 return QCoreApplication::translate("ErrorText", "The file is too large");
+            case VfsError::Kind::OutOfMemory:
+                return QCoreApplication::translate("ErrorText", "Out of memory");
             case VfsError::Kind::Unsupported:
                 if (error.read_error->detail == kRar4SolidDetail) {
                     return Rar4SolidText();  // its pages, its cover
@@ -178,6 +181,7 @@ bool IsUnsupported(const VfsError& error)
         case VfsError::Kind::NotAFolder:
         case VfsError::Kind::NotAFile:
         case VfsError::Kind::TooLarge:
+        case VfsError::Kind::OutOfMemory:
         case VfsError::Kind::Corrupt:
         case VfsError::Kind::DataCorrupt:
         case VfsError::Kind::Other:
@@ -222,6 +226,8 @@ QString ListingErrorText(const VfsError& error)
             return QCoreApplication::translate("ErrorText", "Corrupt archive");
         case VfsError::Kind::TooLarge:
             return QCoreApplication::translate("ErrorText", "Too large");
+        case VfsError::Kind::OutOfMemory:
+            return QCoreApplication::translate("ErrorText", "Out of memory");
         case VfsError::Kind::Encrypted: {
             // The names encrypted too (RAR, 7z): the archive cannot be listed.
             const QString format = EncryptedFormat(error);

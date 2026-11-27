@@ -97,6 +97,9 @@ void TestErrorText::reasonText_readFailure_namesWhyItWasNotRead_data()
     QTest::newRow("a folder") << int(VfsError::Kind::NotAFile) << QStringLiteral("Not a file");
     QTest::newRow("too large") << int(VfsError::Kind::TooLarge)
                                << QStringLiteral("The file is too large");
+    // An archive's decompressor not allocated (M18.5).
+    QTest::newRow("out of memory")
+        << int(VfsError::Kind::OutOfMemory) << QStringLiteral("Out of memory");
     QTest::newRow("archive format")
         << int(VfsError::Kind::Unsupported) << QStringLiteral("Not supported yet");
     // Entries of archives (docs/milestones/M9-zip-cbz.md, 錯誤).
@@ -303,6 +306,7 @@ void TestErrorText::isUnsupported_kind_onlyWhatThisVersionCannotRead_data()
     QTest::newRow("not a folder") << VfsError::Kind::NotAFolder << false;
     QTest::newRow("not a file") << VfsError::Kind::NotAFile << false;
     QTest::newRow("too large") << VfsError::Kind::TooLarge << false;
+    QTest::newRow("out of memory") << VfsError::Kind::OutOfMemory << false;
     QTest::newRow("corrupt archive") << VfsError::Kind::Corrupt << false;
     QTest::newRow("corrupt data") << VfsError::Kind::DataCorrupt << false;
     QTest::newRow("other") << VfsError::Kind::Other << false;

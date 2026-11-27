@@ -899,6 +899,7 @@ void ThumbnailPanel::OnItemsReady()
                 break;
             case VfsError::Kind::Corrupt:
             case VfsError::Kind::TooLarge:
+            case VfsError::Kind::OutOfMemory:
             case VfsError::Kind::NotAFile:
             case VfsError::Kind::DataCorrupt:
             case VfsError::Kind::UnsupportedMethod:

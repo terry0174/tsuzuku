@@ -51,6 +51,8 @@ private slots:
     void read_dictionaryAtTheLimit_isRead();
     void read_dictionaryOverTheLimit_isTooLarge_data();
     void read_dictionaryOverTheLimit_isTooLarge();
+    void kindOfMemoryError_message_limitOrNoMemory_data();
+    void kindOfMemoryError_message_limitOrNoMemory();
     void open_rarWithoutEntries_isCorrupt_data();
     void open_rarWithoutEntries_isCorrupt();
     void read_7zInOrder_onePassAfterTheListing();
@@ -497,6 +499,34 @@ void TestLibarchiveReader::read_dictionaryOverTheLimit_isTooLarge()
     const VfsData data = reader->Read(0, 1000);
     QVERIFY(data.error);
     QCOMPARE(data.error->kind, VfsError::Kind::TooLarge);
+}
+
+void TestLibarchiveReader::kindOfMemoryError_message_limitOrNoMemory_data()
+{
+    // docs/milestones/M18.5-memory.md, 工作項目 6: libarchive says ENOMEM for
+    // both; only the limits of vcpkg-ports/libarchive are "too large" (8 7z
+    // archives' covers in 1 GB said so, as if the archives were at fault).
+    QTest::addColumn<QString>("message");
+    QTest::addColumn<VfsError::Kind>("kind");
+    QTest::newRow("7z's dictionary")
+        << QStringLiteral("LZMA dictionary larger than 256 MiB") << VfsError::Kind::TooLarge;
+    QTest::newRow("PPMd") << QStringLiteral("PPMd memory larger than 256 MiB")
+                          << VfsError::Kind::TooLarge;
+    QTest::newRow("xz's memory limit")
+        << QStringLiteral("Lzma library error: Out of memory") << VfsError::Kind::TooLarge;
+    QTest::newRow("liblzma could not allocate")
+        << QStringLiteral("Lzma library error: Cannot allocate memory")
+        << VfsError::Kind::OutOfMemory;
+    QTest::newRow("libarchive could not allocate")
+        << QStringLiteral("Can't allocate data for decompression") << VfsError::Kind::OutOfMemory;
+    QTest::newRow("no message") << QString() << VfsError::Kind::OutOfMemory;
+}
+
+void TestLibarchiveReader::kindOfMemoryError_message_limitOrNoMemory()
+{
+    QFETCH(QString, message);
+    QFETCH(VfsError::Kind, kind);
+    QCOMPARE(LibarchiveReader::KindOfMemoryError(message), kind);
 }
 
 void TestLibarchiveReader::open_rarWithoutEntries_isCorrupt_data()

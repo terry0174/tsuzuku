@@ -15,6 +15,8 @@ struct VfsError {
         NotAFolder,         // a file where a folder was expected
         NotAFile,           // a folder where a file was expected
         TooLarge,           // larger than the reader accepts, or needing too much memory
+        OutOfMemory,        // memory ran out reading it: an archive's decompressor could
+                            // not be allocated (docs/milestones/M18.5-memory.md)
         Unsupported,        // an archive this version cannot read: detail, its format
                             // (or kRar4SolidDetail: a solid RAR 4)
         Corrupt,            // a damaged archive, or no archive at all

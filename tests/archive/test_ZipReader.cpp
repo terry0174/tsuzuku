@@ -129,6 +129,8 @@ private slots:
     void read_xzWindowAtTheLimit_isRead();
     void read_xzWindowOverTheLimit_isTooLarge();
     void read_lzmaWindowOverTheLimit_isDataCorrupt();
+    void kindOfMemoryError_method_limitOrNoMemory_data();
+    void kindOfMemoryError_method_limitOrNoMemory();
     void hasLegacyNames_names_whetherAnyIsNotUtf8_data();
     void hasLegacyNames_names_whetherAnyIsNotUtf8();
     void read_folder_isNotAFile();
@@ -500,6 +502,29 @@ void TestZipReader::read_lzmaWindowOverTheLimit_isDataCorrupt()
     const VfsData read = reader->Read(0, 1 << 20);
     QVERIFY(read.error);
     QCOMPARE(read.error->kind, VfsError::Kind::DataCorrupt);
+}
+
+void TestZipReader::kindOfMemoryError_method_limitOrNoMemory_data()
+{
+    // docs/milestones/M18.5-memory.md, 工作項目 6: libzip says ZIP_ER_MEMORY
+    // both when memory cannot be allocated and when an XZ entry's window is
+    // over the limit (read_xzWindowOverTheLimit_isTooLarge). LZMA's over the
+    // limit is invalid data to it (read_lzmaWindowOverTheLimit_isDataCorrupt).
+    QTest::addColumn<int>("method");
+    QTest::addColumn<VfsError::Kind>("kind");
+    QTest::newRow("stored") << 0 << VfsError::Kind::OutOfMemory;
+    QTest::newRow("deflate") << 8 << VfsError::Kind::OutOfMemory;
+    QTest::newRow("bzip2") << 12 << VfsError::Kind::OutOfMemory;
+    QTest::newRow("LZMA") << 14 << VfsError::Kind::OutOfMemory;
+    QTest::newRow("Zstandard") << 93 << VfsError::Kind::OutOfMemory;
+    QTest::newRow("XZ") << 95 << VfsError::Kind::TooLarge;
+}
+
+void TestZipReader::kindOfMemoryError_method_limitOrNoMemory()
+{
+    QFETCH(int, method);
+    QFETCH(VfsError::Kind, kind);
+    QCOMPARE(ZipReader::KindOfMemoryError(quint16(method)), kind);
 }
 
 void TestZipReader::hasLegacyNames_names_whetherAnyIsNotUtf8_data()

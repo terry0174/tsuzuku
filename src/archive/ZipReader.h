@@ -26,6 +26,12 @@ public:
     // At most this many entries: an index larger than any comic book.
     static constexpr qsizetype kMaxEntries = 100'000;
 
+    // What libzip's ZIP_ER_MEMORY is, reading an entry compressed with method
+    // (docs/milestones/M18.5-memory.md, 工作項目 6): TooLarge for XZ, whose
+    // window over the limit of vcpkg-ports/libzip it is too (LZMA's is
+    // invalid data to libzip); OutOfMemory for the others.
+    static VfsError::Kind KindOfMemoryError(quint16 method);
+
     // The archive at path on the file system; nothing, with the reason in
     // *error, when it cannot be opened. With a QFileInfo the caller has
     // looked at already, the disk is not looked at again.

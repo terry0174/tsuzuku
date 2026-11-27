@@ -36,15 +36,16 @@ constexpr int kOtherError = -1;
 // The kind of a failure libarchive reported: too large when the archive asks
 // for more memory than there is, or than allowed (vcpkg-ports/libarchive:
 // dictionaries up to 256 MiB); otherwise as given.
-VfsError::Kind FailureOf(archive* a, VfsError::Kind otherwise)
-{
-    return archive_errno(a) == ENOMEM ? VfsError::Kind::TooLarge : otherwise;
-}
-
 QString ErrorString(archive* a)
 {
     const char* message = archive_error_string(a);
     return message != nullptr ? QString::fromUtf8(message) : QString();
+}
+
+VfsError::Kind FailureOf(archive* a, VfsError::Kind otherwise)
+{
+    return archive_errno(a) == ENOMEM ? LibarchiveReader::KindOfMemoryError(ErrorString(a))
+                                      : otherwise;
 }
 
 // archive_read_next_header() with errno cleared: libarchive ends the process
@@ -384,6 +385,17 @@ LibarchiveReader::~LibarchiveReader()
 QString LibarchiveReader::GetFormat() const
 {
     return ArchiveFormatName(format_);
+}
+
+VfsError::Kind LibarchiveReader::KindOfMemoryError(const QString& message)
+{
+    // The overlay's messages, and liblzma's LZMA_MEMLIMIT_ERROR as
+    // libarchive words it ("Cannot allocate memory" is LZMA_MEM_ERROR).
+    if (message.contains(QLatin1String("larger than 256 MiB")) ||
+        message == QLatin1String("Lzma library error: Out of memory")) {
+        return VfsError::Kind::TooLarge;
+    }
+    return VfsError::Kind::OutOfMemory;
 }
 
 bool LibarchiveReader::IsCostlyToReopen() const
