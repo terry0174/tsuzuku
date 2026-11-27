@@ -86,6 +86,13 @@ tjscalingfactor ScalingFor(const Header& header, QSize box)
     return best;
 }
 
+// The size a JPEG of header decodes to for box (ScalingFor()), as stored.
+QSize ScaledSize(const Header& header, QSize box)
+{
+    const tjscalingfactor scaling = ScalingFor(header, box);
+    return QSize(TJSCALED(header.width, scaling), TJSCALED(header.height, scaling));
+}
+
 Handle MakeDecompressor(DecodeError* error)
 {
     Handle handle(tj3Init(TJINIT_DECOMPRESS));
@@ -129,21 +136,23 @@ QSize JpegDecoder::DecodedSize(QByteArrayView data, const ImageInfo& info,
     const Handle handle = MakeDecompressor(nullptr);
     const std::optional<Header> header =
         handle ? ReadHeader(handle.get(), data, nullptr) : std::nullopt;
-    if (!header) {
-        return info.size;
-    }
-    const tjscalingfactor scaling = ScalingFor(*header, *options.target_size);
-    return QSize(TJSCALED(header->width, scaling), TJSCALED(header->height, scaling));
+    return header ? ScaledSize(*header, *options.target_size) : info.size;
 }
 
 qint64 JpegDecoder::DecodeMemory(QByteArrayView data, const ImageInfo& info,
                                  const DecodeOptions& options) const
 {
-    const qint64 image = ImageBytes(DecodedSize(data, info, options));
+    // The header read once, for the size and the coefficients (M18.5's
+    // review: DecodedSize() read it again).
     const Handle handle = MakeDecompressor(nullptr);
     const std::optional<Header> header =
         handle ? ReadHeader(handle.get(), data, nullptr) : std::nullopt;
-    if (!header || !header->progressive) {
+    if (!header) {
+        return ImageBytes(info.size);
+    }
+    const qint64 image =
+        ImageBytes(options.target_size ? ScaledSize(*header, *options.target_size) : info.size);
+    if (!header->progressive) {
         return image;  // a baseline JPEG decodes a few rows at a time
     }
     // The coefficients of the whole image, 2 bytes each, for every sample.
