@@ -13,7 +13,9 @@ namespace tsuzuku {
 // stack overflows, C++ exceptions nothing catches), abort() (Qt's qFatal()
 // too), std::terminate(), pure virtual calls and the C runtime's invalid
 // parameters. The dump is written by a thread made when installing: the
-// thread that crashed may have no stack left. Then the program ends at once,
+// thread that crashed may have no stack left; and with memory kept aside
+// when installing, let go of first: the program may have run out of it
+// (docs/milestones/M18.5-memory.md, 工作項目 6). Then the program ends at once,
 // without Windows' "stopped working" window. Use it from the main thread.
 class CrashHandler {
 public:

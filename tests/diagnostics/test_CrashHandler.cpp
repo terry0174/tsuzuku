@@ -15,6 +15,8 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+// After windows.h.
+#include <psapi.h>
 // After windows.h, which it needs.
 #include <dbghelp.h>
 #endif
@@ -68,8 +70,8 @@ namespace {
 
 // The child process of the tests: crashes as asked, with the handler
 // installed, its dumps and log in dir; "at-exit" while the process ends,
-// "replaced" by an access violation once another module has set its filter
-// (Windows).
+// "replaced" by an access violation once another module has set its filter,
+// "out-of-memory" by one once memory ran out (Windows).
 int CrashChild(const QString& kind, const QString& dir)
 {
 #ifdef Q_OS_WIN
@@ -79,13 +81,15 @@ int CrashChild(const QString& kind, const QString& dir)
 #ifdef Q_OS_WIN
     const bool at_exit = kind == QLatin1String("at-exit");
     const bool replaced = kind == QLatin1String("replaced");
+    const bool out_of_memory = kind == QLatin1String("out-of-memory");
 #else
     const bool at_exit = false;
     const bool replaced = false;
+    const bool out_of_memory = false;
 #endif
     const std::optional<CrashHandler::CrashKind> crash =
-        replaced ? std::optional(CrashHandler::CrashKind::AccessViolation)
-                 : CrashHandler::ParseKind(kind);
+        replaced || out_of_memory ? std::optional(CrashHandler::CrashKind::AccessViolation)
+                                  : CrashHandler::ParseKind(kind);
     if (!crash && !at_exit) {
         return 2;
     }
@@ -102,6 +106,30 @@ int CrashChild(const QString& kind, const QString& dir)
     if (at_exit) {
         g_crash_at_exit = true;
         ExitProcess(0);
+    }
+    if (out_of_memory) {
+        // A job lets this process take 64 MB more than it has, and it takes
+        // all of them: memory runs out for it alone, as at the system's
+        // limit (docs/milestones/M18.5-memory.md, 工作項目 6).
+        PROCESS_MEMORY_COUNTERS_EX counters{};
+        GetProcessMemoryInfo(GetCurrentProcess(),
+                             reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&counters),
+                             sizeof counters);
+        JOBOBJECT_EXTENDED_LIMIT_INFORMATION limit{};
+        limit.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_PROCESS_MEMORY;
+        limit.ProcessMemoryLimit = counters.PrivateUsage + (SIZE_T(64) << 20);
+        const HANDLE job = CreateJobObjectW(nullptr, nullptr);
+        if (job == nullptr ||
+            !SetInformationJobObject(job, JobObjectExtendedLimitInformation, &limit,
+                                     sizeof limit) ||
+            !AssignProcessToJobObject(job, GetCurrentProcess())) {
+            return 5;
+        }
+        for (SIZE_T size = SIZE_T(16) << 20; size >= 4096; size /= 2) {
+            while (VirtualAlloc(nullptr, size, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE) !=
+                   nullptr) {
+            }
+        }
     }
     if (replaced) {
         SetUnhandledExceptionFilter(EndQuietly);
@@ -133,6 +161,7 @@ private slots:
     void crash_eachKind_leavesADumpAndALastLogLine();
     void crash_whileTheProcessEnds_endsAtOnce();
     void crash_afterAnotherModuleSetItsFilter_stillWritesTheDump();
+    void crash_memoryRanOut_stillWritesTheDump();
     void reinstall_replacedByAnotherModule_putsItBackAndNamesIt();
     void install_moreDumpsThanKept_deletesTheOldest();
     void install_again_isFineAndUninstallUndoesIt();
@@ -260,6 +289,30 @@ void TestCrashHandler::crash_afterAnotherModuleSetItsFilter_stillWritesTheDump()
 
     QCOMPARE(quint32(child.exitCode()), quint32(0xC0000005));  // not 77, EndQuietly()'s
     QCOMPARE(QDir(dir.path()).entryList({QStringLiteral("tsuzuku-*.dmp")}, QDir::Files).size(), 1);
+}
+
+void TestCrashHandler::crash_memoryRanOut_stillWritesTheDump()
+{
+    // docs/milestones/M18.5-memory.md, 工作項目 6: crashed for memory running
+    // out (the thumbnail cache of 4096 MB in 512, a 2026-11-27 test), the
+    // dump could not be written either. Memory kept aside for it is let go
+    // first.
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    QProcess child;
+    child.start(QCoreApplication::applicationFilePath(),
+                {QStringLiteral("--crash-child"), QStringLiteral("out-of-memory"), dir.path()});
+    QVERIFY(child.waitForFinished(60'000));
+
+    QCOMPARE(quint32(child.exitCode()), quint32(0xC0000005));
+    const QStringList dumps =
+        QDir(dir.path()).entryList({QStringLiteral("tsuzuku-*.dmp")}, QDir::Files);
+    QCOMPARE(dumps.size(), 1);
+    QFile log(dir.filePath(QStringLiteral("test.log")));
+    QVERIFY(log.open(QIODevice::ReadOnly));
+    const QString last = QString::fromUtf8(log.readAll()).trimmed().section(u'\n', -1);
+    QVERIFY2(last.endsWith(QStringLiteral("minidump written to ") + dumps.first()),
+             qPrintable(last));
 }
 
 void TestCrashHandler::reinstall_replacedByAnotherModule_putsItBackAndNamesIt()

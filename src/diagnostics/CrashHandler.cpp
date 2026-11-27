@@ -62,6 +62,10 @@ constexpr DWORD kCppExceptionCode = 0xE06D7363;  // what MSVC throws C++ excepti
 // How often the dump thread puts the handler back where another module
 // replaced it (CrashHandler::Reinstall()).
 constexpr DWORD kKeepInstalledMs = 1000;
+// Committed when installing, and let go of first when crashing: memory for
+// writing the dump when the program ran out of it (docs/milestones/
+// M18.5-memory.md, 工作項目 6). Committed only, it takes no RAM until used.
+constexpr SIZE_T kDumpReserveBytes = SIZE_T(4) << 20;
 
 // Everything the crash needs, made before it: nothing is allocated then.
 struct State {
@@ -70,6 +74,7 @@ struct State {
     HANDLE request = nullptr;  // the crashed thread asks for the dump
     HANDLE done = nullptr;     // the dump thread wrote it
     HANDLE thread = nullptr;
+    void* reserve = nullptr;  // kDumpReserveBytes
     EXCEPTION_POINTERS* exception = nullptr;
     DWORD thread_id = 0;
     const char* reason = "";
@@ -113,9 +118,19 @@ const char* DescribeCode(DWORD code)
     }
 }
 
+// Lets go of the memory kept for the dump.
+void ReleaseReserve()
+{
+    if (g_state.reserve != nullptr) {
+        VirtualFree(g_state.reserve, 0, MEM_RELEASE);
+        g_state.reserve = nullptr;
+    }
+}
+
 // The dump, the last line of the log and the marker; on the dump thread.
 void WriteDumpAndLog()
 {
+    ReleaseReserve();  // for MiniDumpWriteDump() when memory ran out
     SYSTEMTIME now;
     GetLocalTime(&now);
     wchar_t name[64];
@@ -334,6 +349,9 @@ bool CrashHandler::Install(const QString& dump_dir, const QString& log_file, int
         Uninstall();
         return fail(QStringLiteral("cannot start the thread that writes the dumps"));
     }
+    // Without it, the dump may not be written when memory ran out.
+    g_state.reserve =
+        VirtualAlloc(nullptr, kDumpReserveBytes, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
     // Room on this thread for the handler after a stack overflow.
     ULONG guarantee = 64 * 1024;
     SetThreadStackGuarantee(&guarantee);
@@ -381,6 +399,7 @@ void CrashHandler::Uninstall()
             *event = nullptr;
         }
     }
+    ReleaseReserve();
 #endif
 }
 
