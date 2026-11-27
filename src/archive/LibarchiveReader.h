@@ -89,6 +89,12 @@ public:
     // Solid, with a pass that decompressed data: going on from there is cheap,
     // starting again is not.
     bool IsCostlyToReopen() const override;
+    // Each pass keeps libarchive's reader, and its decompressor once it read
+    // data: the passes open count.
+    bool KeepsDecompressors() const override { return true; }
+    int GetDecompressorCount() const override;
+    void ReleaseDecompressors() override;
+    void ReleaseIdleDecompressors(std::chrono::milliseconds idle) override;
     // Whether the entries before one have to be decompressed to read it: a 7z
     // is taken as solid until found out.
     bool IsSolid() const { return solid_; }
@@ -113,7 +119,9 @@ private:
     // Starts the current pass from the archive's beginning; false, with
     // *error.
     bool StartPass(VfsError* error);
-    void EndPass();
+    void EndPass() { End(Current()); }
+    // Frees libarchive's reader of pass, with its decompressor.
+    static void End(Pass& pass);
     // Goes on to the header at position with the pass that gets there
     // passing fewest entries, or starts the one used least recently again;
     // in a solid archive the entries in between are read into the cache for
@@ -153,6 +161,9 @@ private:
     bool solid_known_ = true;  // false for a 7z until ProbeSolid()
     std::array<std::unique_ptr<Pass>, 2> passes_;
     int current_ = 0;  // passes_'s, used last
+    // passes_'s that read the page read last (Read(), not ReadHead()): kept
+    // by ReleaseIdleDecompressors(); -1 before any.
+    int page_pass_ = -1;
     int pass_count_ = 0;
     int reading_ = -1;  // the entry Read() read last: the page shown
     // The entries found damaged (VfsError::Kind::DataCorrupt), by position:

@@ -290,7 +290,8 @@ struct LibarchiveReader::Pass {
     archive* handle = nullptr;
     Source::Cursor input;
     int cursor = -1;
-    bool read_data = false;  // a 7z decodes its blocks on in order since
+    bool read_data = false;                      // a 7z decodes its blocks on in order since
+    std::chrono::steady_clock::time_point used;  // when it read last
 };
 
 std::unique_ptr<LibarchiveReader> LibarchiveReader::Open(const QFileInfo& file,
@@ -392,6 +393,30 @@ bool LibarchiveReader::IsCostlyToReopen() const
            });
 }
 
+int LibarchiveReader::GetDecompressorCount() const
+{
+    return int(std::count_if(passes_.cbegin(), passes_.cend(),
+                             [](const auto& pass) { return pass->handle != nullptr; }));
+}
+
+void LibarchiveReader::ReleaseDecompressors()
+{
+    for (const std::unique_ptr<Pass>& pass : passes_) {
+        End(*pass);
+    }
+}
+
+void LibarchiveReader::ReleaseIdleDecompressors(std::chrono::milliseconds idle)
+{
+    const auto now = std::chrono::steady_clock::now();
+    for (int index = 0; index < int(passes_.size()); ++index) {
+        Pass& pass = *passes_[index];
+        if (index != page_pass_ && pass.handle != nullptr && now - pass.used >= idle) {
+            End(pass);
+        }
+    }
+}
+
 archive* LibarchiveReader::NewArchive() const
 {
     archive* a = archive_read_new();
@@ -435,9 +460,8 @@ bool LibarchiveReader::StartPass(VfsError* error)
     return true;
 }
 
-void LibarchiveReader::EndPass()
+void LibarchiveReader::End(Pass& pass)
 {
-    Pass& pass = Current();
     if (pass.handle != nullptr) {
         archive_read_free(pass.handle);
         pass.handle = nullptr;
@@ -670,6 +694,7 @@ bool LibarchiveReader::MoveTo(int position, int reading, VfsError* error)
         }
     }
     Pass& pass = Current();
+    pass.used = std::chrono::steady_clock::now();
     ArchiveDataCache& cache = ArchiveDataCache::Instance();
     archive_entry* entry = nullptr;
     while (pass.cursor < position) {
@@ -896,6 +921,9 @@ VfsData LibarchiveReader::ReadWhole(qsizetype index, qint64 max_size, bool head)
     if (!MoveTo(position, reading, &error)) {
         error.path = VfsPath{path_, item.name};
         return VfsData{{}, error};
+    }
+    if (!head) {
+        page_pass_ = current_;
     }
     VfsData data = ReadCurrent(index, max_size, -1);
     if (data.error && data.error->kind == VfsError::Kind::DataCorrupt) {

@@ -6,6 +6,8 @@
 #include <QString>
 #include <QtGlobal>
 
+#include <chrono>
+
 #include "archive/FilenameDecoder.h"
 #include "vfs/IVfsBackend.h"
 
@@ -71,6 +73,23 @@ public:
     // decompressed part of the way would be decompressed from its start
     // (ArchiveBackend keeps the one being read open longer).
     virtual bool IsCostlyToReopen() const { return false; }
+
+    // Whether reading keeps decompressors between entries (docs/milestones/
+    // M18.5-memory.md, 工作項目 4): libarchive's passes, with a 7z's
+    // dictionary of up to 256 MiB. ArchiveBackend lets go of them for the
+    // archives other than the one being read. ZIP makes one for each entry
+    // read and keeps none.
+    virtual bool KeepsDecompressors() const { return false; }
+    // How many it keeps now (tests).
+    virtual int GetDecompressorCount() const { return 0; }
+    // Lets go of them, keeping the index: the next read starts again from
+    // the archive's start, a solid archive decompressing up to the entry
+    // (unless the ArchiveDataCache has it).
+    virtual void ReleaseDecompressors() {}
+    // Lets go of those not used for idle, but the one that read the page
+    // read last (Read(), not ReadHead()): once the double page's sizes are
+    // read elsewhere, theirs goes (用完就放, the owner, 2026-11-27).
+    virtual void ReleaseIdleDecompressors(std::chrono::milliseconds idle) { Q_UNUSED(idle); }
 };
 
 }  // namespace tsuzuku

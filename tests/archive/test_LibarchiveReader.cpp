@@ -6,6 +6,7 @@
 #include <QTimeZone>
 
 #include <cerrno>
+#include <chrono>
 #include <memory>
 
 #include "LibarchiveWriter.h"
@@ -64,6 +65,8 @@ private slots:
     void read_twoPlaces_eachGoesOnInAPassOfItsOwn();
     void readHead_openedAgain_keepsThePagesNearTheOneRead();
     void read_justAfterItsHead_noPassStartsAgain();
+    void releaseDecompressors_read_indexKeptAndAPassStartsAgain();
+    void releaseIdleDecompressors_passElsewhereUnused_letGo();
     void open_sameArchiveAgain_indexFromTheCache();
     void read_indexSharedWithTheCache_entriesNotCopied();
     void open_tarNamesInShiftJis_detected();
@@ -743,6 +746,53 @@ void TestLibarchiveReader::read_justAfterItsHead_noPassStartsAgain()
         QVERIFY2(ArchiveDataCache::Instance().Contains(KeyOf(path), position),
                  qPrintable(QString::number(position)));
     }
+}
+
+void TestLibarchiveReader::releaseDecompressors_read_indexKeptAndAPassStartsAgain()
+{
+    // docs/milestones/M18.5-memory.md, 工作項目 4: an archive not being read
+    // lets go of its decompressor (a 7z's dictionary) after a read; the
+    // index stays, and the next read starts a pass again. Listed, it keeps
+    // none.
+    const QList<LibarchiveEntry> pages = Pages(3, 2000);
+    const QString path =
+        WriteFile(QStringLiteral("pages.7z"), WriteLibarchive(LibarchiveFormat::SevenZip, pages));
+    const auto reader = OpenFile(path, ArchiveFormat::SevenZip);
+    QVERIFY(reader);
+    QVERIFY(reader->KeepsDecompressors());
+    QCOMPARE(reader->GetDecompressorCount(), 0);
+    QCOMPARE(reader->Read(0, 1 << 20).bytes, pages[0].data);
+    QCOMPARE(reader->GetDecompressorCount(), 1);
+    reader->ReleaseDecompressors();
+    QCOMPARE(reader->GetDecompressorCount(), 0);
+    QCOMPARE(reader->GetEntries().size(), 3);
+    const int passes = reader->GetPassCount();
+    QCOMPARE(reader->Read(2, 1 << 20).bytes, pages[2].data);
+    QCOMPARE(reader->GetPassCount(), passes + 1);
+}
+
+void TestLibarchiveReader::releaseIdleDecompressors_passElsewhereUnused_letGo()
+{
+    // 用完就放 (the owner, 2026-11-27): of the two passes, the one reading
+    // elsewhere than the page read last (the double page's sizes) lets go of
+    // its decompressor once unused for the time given; the page's stays, and
+    // the next page goes on in it.
+    ArchiveDataCache::Instance().SetMaxBytes(4 * 2000);  // 4 pages
+    const QList<LibarchiveEntry> pages = Pages(10, 2000);
+    const QString path =
+        WriteFile(QStringLiteral("pages.7z"), WriteLibarchive(LibarchiveFormat::SevenZip, pages));
+    const auto reader = OpenFile(path, ArchiveFormat::SevenZip);
+    QVERIFY(reader);
+    QCOMPARE(reader->Read(6, 1 << 20).bytes, pages[6].data);          // 3 to 6 kept
+    QCOMPARE(reader->ReadHead(0, 10).bytes, pages[0].data.left(10));  // the other pass
+    QCOMPARE(reader->GetDecompressorCount(), 2);
+    reader->ReleaseIdleDecompressors(std::chrono::hours(1));
+    QCOMPARE(reader->GetDecompressorCount(), 2);  // both used just now
+    reader->ReleaseIdleDecompressors(std::chrono::milliseconds(0));
+    QCOMPARE(reader->GetDecompressorCount(), 1);
+    const int passes = reader->GetPassCount();
+    QCOMPARE(reader->Read(7, 1 << 20).bytes, pages[7].data);
+    QCOMPARE(reader->GetPassCount(), passes);  // went on in the page's pass
 }
 
 void TestLibarchiveReader::open_sameArchiveAgain_indexFromTheCache()
