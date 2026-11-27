@@ -1,5 +1,5 @@
 {
-  "$comment": "Overlay of microsoft/vcpkg ports/libzip at commit 177e8175121536d414f405ed8b3099b325a42638 (MIT License, see LICENSE-vcpkg.txt), updated from 1.11.4 to 1.12.1 for the LZMA window limit and the fix for advisory GHSA-m3wq-j48p-jxwh; see portfile.cmake. The mbedtls feature is gone: libzip 1.12 removed Mbed TLS support.",
+  "$comment": "Overlay of microsoft/vcpkg ports/libzip at commit 177e8175121536d414f405ed8b3099b325a42638 (MIT License, see LICENSE-vcpkg.txt; the same at 9fa95bf687fa6ae7f2da0673a8067e5fc1515c27, the baseline since M18.4), updated from 1.11.4 to 1.12.1 for the LZMA window limit and the fix for advisory GHSA-m3wq-j48p-jxwh; see portfile.cmake. The mbedtls feature is gone: libzip 1.12 removed Mbed TLS support.",
   "name": "libzip",
   "version": "1.12.1",
   "description": "A C library for reading, creating, and modifying zip archives.",

@@ -1,6 +1,7 @@
 # Overlay of the upstream libzip port: microsoft/vcpkg ports/libzip at commit
 # 177e8175121536d414f405ed8b3099b325a42638 (MIT License, see LICENSE-vcpkg.txt),
-# which has libzip 1.11.4. Changes (docs/milestones/M9-zip-cbz.md):
+# which has libzip 1.11.4; the port is the same at 9fa95bf687fa6ae7f2da0673a8067e5fc1515c27,
+# the baseline since M18.4. Changes (docs/milestones/M9-zip-cbz.md):
 # - libzip 1.12.1: it adds the LIMIT_LZMA_WINDOW option, and fixes advisory
 #   GHSA-m3wq-j48p-jxwh (archives with crafted names open in quadratic time).
 # - LIMIT_LZMA_WINDOW=257 MiB: without it, liblzma allocates whatever window

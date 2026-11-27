@@ -23,7 +23,7 @@ permissions:
 env:
   QT_VERSION: '6.12.0'
   # The same commit as builtin-baseline in vcpkg.json.
-  VCPKG_COMMIT: 177e8175121536d414f405ed8b3099b325a42638
+  VCPKG_COMMIT: 9fa95bf687fa6ae7f2da0673a8067e5fc1515c27
 
 jobs:
   build:
