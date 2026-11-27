@@ -7,8 +7,10 @@ Tsuzuku 以 CMake 建置，相依套件由 vcpkg 編譯，Qt 另外安裝。本�
 | 平台 | 處理器 | 編譯器 |
 |------|--------|--------|
 | Windows 10（1809 以上）、Windows 11 | x64 | MSVC：Visual Studio 2022 以上，或 Build Tools for Visual Studio |
-| macOS 13 以上 | Apple Silicon（arm64） | Xcode 15 以上 |
+| macOS 13 以上（不保證支援） | Apple Silicon（arm64） | Xcode 15 以上 |
 | Linux（Ubuntu 22.04 以上；CI 使用 24.04） | x64 | GCC 11 以上，或 Clang 14 以上 |
+
+macOS 不保證支援：只確保可以建置、CI 的單元測試通過，不做實機測試，也不發布（2026-11-27 負責人）。
 
 三個平台都需要：
 
@@ -65,6 +67,8 @@ ctest --preset dev
 程式開著時再次執行 `tsuzuku.exe`，路徑會交給開著的程式，不會開新視窗（只開一個視窗；資料位置不同的程式，例如可攜版，各自一個）。`--screenshot`、`--help`、`--version` 不會交給開著的程式。
 
 ## macOS
+
+不保證支援，只確保可以建置、測試通過（見「支援的平台與需要的工具」）。
 
 1. **安裝 Xcode**（App Store），或只安裝命令列工具：`xcode-select --install`
 2. **安裝 CMake 與 Ninja**，例如以 [Homebrew](https://brew.sh)：`brew install cmake ninja`

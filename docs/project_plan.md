@@ -22,7 +22,7 @@
 1. **效能優先**：快速載入圖片、流暢切換、智慧記憶體快取
 2. **新圖片格式**：除了常見格式（JPG、PNG、GIF、WebP），也支援 AVIF、JPEG XL 等新格式；壓縮檔支援 ZIP（CBZ）、RAR（CBR）、7z（CB7）
 3. **可偵錯性**：讀取失敗時，使用者看得到是哪個檔案、在哪個階段、什麼原因，並留下可追查的記錄
-4. **跨平台支援**：Windows 10/11、macOS（Apple Silicon）、Linux；以 Windows 優先開發
+4. **跨平台支援**：Windows 10/11、Linux；以 Windows 優先開發。macOS（Apple Silicon）不保證支援：只確保程式碼可以編譯、CI 的測試通過，不做實機測試，也不發布（2026-11-27 負責人）
 5. **記憶體管理**：智慧快取機制，快取大小可設定。記憶體的預算（2026-11-25 負責人，M18.5 實作）：
    - 一般運行時，不含可以設定的快取：平常 128 MB 以內，峰值 256 MB 以內
    - 特例（壓縮檔、大圖）需要時可以放寬那一項的記憶體，但一定要有上限：縮減功能，或可以設定的上限
@@ -60,7 +60,7 @@
 | 次要的圖片格式 | stb_image | `QImageReader`（GIF、BMP、TIFF） |
 | 自然排序 | 只提到壓縮檔內 | `QCollator`（numeric mode），檔案系統與壓縮檔共用 |
 | 多語系 | 未指定 | Qt Linguist（`tr()`、`.ts`／`.qm`） |
-| 部署 | 未指定 | windeployqt、macdeployqt、linuxdeploy |
+| 部署 | 未指定 | windeployqt、linuxdeploy（macOS 不發布） |
 
 ### 採納的建議（v2.1）
 
@@ -70,7 +70,7 @@ v2.0 提出的建議已全部採納並寫入本文：
 
 - **A1 統一的虛擬路徑（VFS）**：位置以「實體路徑 + 壓縮檔內路徑」表示。資料夾與壓縮檔之間的導覽（例如從一卷直接翻到下一卷）不再受限於「一次只持有一個 Provider」。原 `IContentProvider` 精簡為只負責列出與讀取的 `IVfsBackend`。見「虛擬檔案系統（VFS）與導覽」。
 - **A2 相依套件管理**：以 vcpkg manifest 固定各解碼函式庫與 libzip、libarchive 的版本，並加入 `CMakePresets.json`。見「跨平台編譯設定」。
-- **A3 Windows 優先**：第一到第五階段以 Windows 開發與測試；macOS、Linux 由 CI 確保可編譯並通過單元測試，實機測試與打包在第六階段。macOS 只出 Apple Silicon（arm64）版。
+- **A3 Windows 優先**：第一到第五階段以 Windows 開發與測試；macOS、Linux 由 CI 確保可編譯並通過單元測試。Linux 的實際執行測試與打包在第六階段；macOS 不保證支援，一直只由 CI 確保可編譯並通過單元測試（Apple Silicon），不打包、不發布（2026-11-27 負責人）。
 - **A4 C++20**：見「技術選型」。
 
 **功能**
@@ -2217,13 +2217,13 @@ class TaskScheduler {
 
 ### macOS
 
-**目標**：只出 Apple Silicon（arm64）版。Homebrew 的相依套件只有單一架構，做 Universal Binary 必須自行編譯兩份相依套件；Apple 也已宣布 macOS 26 是最後支援 Intel Mac 的版本。
+**目標**：不保證支援，也不發布（2026-11-27 負責人）：只確保程式碼可以編譯、CI 的單元測試通過，不做實機測試。CI 以 Apple Silicon（arm64）建置：Homebrew 的相依套件只有單一架構，做 Universal Binary 必須自行編譯兩份相依套件；Apple 也已宣布 macOS 26 是最後支援 Intel Mac 的版本。
 
 **最低版本**：macOS 13（Qt 6.11 的需求；採用 Qt 6.12 時以官方文件為準）
 
-**部署**：以 `macdeployqt` 產生 .app 與 DMG
+**部署**：不打包。之後若改為發布，以 `macdeployqt` 產生 .app 與 DMG
 
-**相依套件的最低版本**：vcpkg 的 `arm64-osx` triplet 沒有指定最低 macOS 版本，相依套件會以建置環境的 macOS 版本為準。發布前（第六階段）要改用自訂 triplet，將 `VCPKG_OSX_DEPLOYMENT_TARGET` 設為 13.0，否則在較舊的 macOS 上可能無法執行。
+**相依套件的最低版本**：vcpkg 的 `arm64-osx` triplet 沒有指定最低 macOS 版本，相依套件會以建置環境的 macOS 版本為準。不發布就不需要處理；之後若改為發布，要改用自訂 triplet，將 `VCPKG_OSX_DEPLOYMENT_TARGET` 設為 13.0，否則在較舊的 macOS 上可能無法執行。
 
 ### Linux
 
@@ -2240,7 +2240,7 @@ class TaskScheduler {
 
 ### CI（GitHub Actions）
 
-- 在 Windows、macOS、Linux 上編譯並執行單元測試，另外檢查程式碼格式；第一到第五階段只在 Windows 實機測試，其他平台靠 CI 及早發現問題
+- 在 Windows、macOS、Linux 上編譯並執行單元測試，另外檢查程式碼格式；第一到第五階段只在 Windows 實機測試，其他平台靠 CI 及早發現問題。macOS 一直只靠 CI（不保證支援）
 - repo 為私有時只能手動執行，在每個階段驗收時執行一次：私有 repo 的免費額度有限，macOS 又以 10 倍計算。repo 公開後再評估是否改為每次推送都執行
 - 以 RelWithDebInfo 建置，相依套件以自訂的 triplet（`vcpkg-triplets/`）只編譯 Release 版，從頭編譯的時間大約減半
 - Qt 以 install-qt-action 安裝；vcpkg 的二進位快取以 actions/cache 保存，縮短建置時間
@@ -2291,7 +2291,7 @@ class TaskScheduler {
 - 使用 VS Code 時：CMake Tools 與 C/C++ 擴充套件
 - Qt 線上安裝程式或 aqtinstall（MSVC 版）
 
-**macOS**：
+**macOS**（不保證支援，只確保可以編譯、CI 的測試通過）：
 - Xcode 15 以上（Apple Silicon）
 - Ninja（例如 `brew install ninja`）
 - Qt 線上安裝程式或 aqtinstall
@@ -2303,7 +2303,7 @@ class TaskScheduler {
 
 ## 開發階段規劃
 
-第一到第五階段以 Windows 開發與實機測試，macOS、Linux 由 CI 確保可以編譯並通過單元測試；兩者的實機測試與打包在第六階段。
+第一到第五階段以 Windows 開發與實機測試，macOS、Linux 由 CI 確保可以編譯並通過單元測試；Linux 的實際執行測試與打包在第六階段。macOS 不保證支援：一直只由 CI 確保可以編譯並通過單元測試，不打包、不發布（2026-11-27 負責人）。
 
 每個階段再分成數個驗收節點（M1、M2…），由 AI 撰寫程式、負責人驗收：各節點的範圍與目前進度見 [roadmap.md](roadmap.md)，開發與驗收的流程見 [development_process.md](development_process.md)。
 
@@ -2581,13 +2581,13 @@ class TaskScheduler {
 
 ### 第六階段：測試與發布
 
-**目標**：跨平台實機測試、最佳化與打包發布。
+**目標**：Linux 的實際執行測試、最佳化，打包並發布 Windows 與 Linux 版（macOS 不發布）。
 
 **工作項目**：
 
 **6.1 測試與最佳化**：
 1. 提高單元測試覆蓋率
-2. macOS、Linux 實機測試（第一到第五階段只在 CI 上編譯並執行單元測試）
+2. Linux 的實際執行測試（第一到第五階段只在 CI 上編譯並執行單元測試）。負責人沒有 Linux 的實機，方式在 M19 規劃時決定（例如 WSL2、虛擬機）。macOS 不做實機測試，只維持 CI 的建置與測試通過
 3. 記憶體洩漏檢測
 4. 效能瓶頸分析與最佳化（與 MangaMeeyaCE、Honeyview 對照）
 5. 使用者測試與回饋
@@ -2597,12 +2597,12 @@ class TaskScheduler {
 1. 撰寫使用者文件
 2. 製作安裝檔與可攜版：
    - Windows：windeployqt + NSIS／WiX 安裝程式（可勾選要關聯的副檔名，`.zip` 預設不勾）；另提供可攜版 ZIP（內含 `portable.ini`）
-   - macOS（arm64）：macdeployqt + DMG
+   - macOS：不打包（不保證支援，2026-11-27 負責人）
    - Linux：AppImage／Flatpak
 3. 準備 GitHub Release
 4. 撰寫 README 與貢獻指南
 5. 設定自動打包與發布（GitHub Actions）
-6. 保存每個發布版本的除錯符號（PDB／dSYM）
+6. 保存每個發布版本的除錯符號（Windows 的 PDB、Linux 的除錯符號檔）
 
 **6.3 其他**：
 1. 完善多語系支援
@@ -2614,7 +2614,7 @@ class TaskScheduler {
 **交付項目**：
 - 測試覆蓋率 >80%
 - 效能達標
-- 各平台的安裝檔，以及 Windows 可攜版
+- Windows、Linux 的安裝檔，以及 Windows 可攜版（macOS 不發布）
 - 完整文件
 - 開源儲存庫
 - 穩定的 1.0 版
@@ -2712,7 +2712,8 @@ class TaskScheduler {
 | VFS 跨壓縮檔導覽的邊界情況 | 低 | 以假後端撰寫導覽情境的單元測試 |
 | solid 壓縮的 RAR／7z 隨機存取慢 | 中 | 依閱讀順序循序解壓縮並快取 |
 | libarchive 不支援加密的 RAR、7z | 低 | 明確顯示「不支援加密的 RAR（7z）」 |
-| macOS、Linux 的問題較晚發現（Windows 優先） | 中 | CI 在三個平台編譯並執行單元測試；Qt 各平台行為一致；第六階段實機測試 |
+| Linux 的問題較晚發現（Windows 優先） | 中 | CI 在三個平台編譯並執行單元測試；Qt 各平台行為一致；第六階段實際執行測試 |
+| macOS 只有 CI，實際執行時的問題不會發現 | 低 | 不保證支援、不發布 macOS 版（2026-11-27 負責人）；README、BUILD.md 註明 |
 | Apple Clang 對部分 C++20 標準函式庫功能支援較晚 | 低 | 標準函式庫功能以三個平台都支援為準，CI 會及早發現 |
 | 跨平台繪製差異 | 低 | Qt 自行繪製元件，各平台行為一致 |
 | 大型壓縮檔效能 | 低 | 建立索引、延遲解壓縮 |
@@ -2731,7 +2732,7 @@ class TaskScheduler {
    - 以 MangaMeeyaCE、Honeyview 為對照建立效能基準，相同測試資料下各項不慢於兩者
 
 2. **相容性**：
-   - 通過所有目標平台的測試
+   - 通過所有目標平台（Windows、Linux）的測試；macOS 的 CI 建置與單元測試通過
    - 支援 95% 常見的 ZIP／CBZ、RAR／CBR、7z／CB7 檔案
    - 日文（Shift-JIS）與中文（Big5、GBK）檔名的 ZIP 能正確顯示檔名；韓文（EUC-KR）選了編碼也能正確顯示（M17）
    - 「支援格式」中標為必要的圖片格式全部可正常開啟
@@ -2759,13 +2760,16 @@ class TaskScheduler {
 
 ---
 
-**文件版本**：2.94
+**文件版本**：2.95
 **最後更新**：2026-11-27
 **狀態**：第五階段開發中，進度見 [roadmap.md](roadmap.md)
 
 **更新說明**：
 
-**v2.94（本次更新）**：
+**v2.95（本次更新）**：
+- 不保證支援 macOS（負責人 2026-11-27：沒有 macOS 的實機）：只確保程式碼可以編譯、CI 的測試通過，不做實機測試，也不發布；發布時只打包 Windows 與 Linux。核心需求 4、技術選型的部署、A3、跨平台編譯設定的 macOS 與 CI、開發環境、開發階段規劃、第六階段（Linux 的實際執行測試；只打包 Windows、Linux；除錯符號）、成功指標的相容性、風險
+
+**v2.94**：
 - M18.4 相依套件的更新：相依套件管理（libjpeg-turbo 指定 turbojpeg、libzip 不編入 AES、libarchive 3.8.11、拿掉 dav1d 的 overlay、更新後以解碼檢查工具比對）、相依套件清單（dav1d 1.5.5、libjxl 0.13.0、libarchive 3.8.11；處理不受信任資料的函式庫的安全公告的比對）
 
 **v2.93**：

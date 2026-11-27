@@ -6,7 +6,7 @@
 
 ## 建置
 
-需要 CMake 3.22 以上與 Ninja、支援 C++20 的編譯器（Windows 為 MSVC，macOS 為 Xcode，Linux 為 GCC 或 Clang）、Qt 6.8 以上（建議 6.12）與 [vcpkg](https://github.com/microsoft/vcpkg)；圖片解碼與壓縮檔的函式庫由 vcpkg 自動編譯。三個平台的步驟見 [docs/BUILD.md](docs/BUILD.md)。
+需要 CMake 3.22 以上與 Ninja、支援 C++20 的編譯器（Windows 為 MSVC，macOS 為 Xcode，Linux 為 GCC 或 Clang）、Qt 6.8 以上（建議 6.12）與 [vcpkg](https://github.com/microsoft/vcpkg)；圖片解碼與壓縮檔的函式庫由 vcpkg 自動編譯。三個平台的步驟見 [docs/BUILD.md](docs/BUILD.md)。支援 Windows 與 Linux；macOS 只確保可以建置、測試通過，不保證支援，也不發布。
 
 Windows 上依說明建立 `CMakeUserPresets.json` 後，在專案的根目錄執行：
 
