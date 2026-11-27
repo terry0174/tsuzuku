@@ -48,6 +48,7 @@
 
 #include "../archive/ZipWriter.h"
 #include "../image/TestImages.h"
+#include "archive/ArchiveDataCache.h"
 #include "core/AppPaths.h"
 #include "core/Settings.h"
 #include "diagnostics/CrashHandler.h"
@@ -190,6 +191,7 @@ private slots:
     void settingsDialog_changedAndBack_doesNotAsk();
     void settingsDialog_logFilesToo_areNamedWithTheLanguage();
     void applySettings_advanced_reachTheSchedulerServiceAndLoader();
+    void applySettings_archiveMemoryLimit_reachesTheSolidArchiveCache();
     void applySettings_useTrashOff_renamesDelete();
     void applySettings_thumbnailSizeAndNames_followTheSettings();
     void applySettings_filenameFontSize_appliesAtOnce();
@@ -2090,6 +2092,21 @@ void TestMainWindow::applySettings_advanced_reachTheSchedulerServiceAndLoader()
     QCOMPARE(window.GetScheduler().GetMemoryBudget(), qint64(256) << 20);
     QCOMPARE(window.GetThumbnailService().GetMaxCacheBytes(), qint64(64) << 20);
     QCOMPARE(window.GetImageLoader().GetMaxPixels(), qint64(20'000'000));
+}
+
+void TestMainWindow::applySettings_archiveMemoryLimit_reachesTheSolidArchiveCache()
+{
+    // docs/milestones/M18.5-memory.md, 工作項目 5: the solid archives' cache,
+    // the program's one, from the start and when the settings change.
+    settings_->SetArchiveMemoryLimitMb(512);
+    {
+        MainWindow window(*settings_, paths_);
+        QCOMPARE(ArchiveDataCache::Instance().GetMaxBytes(), qint64(512) << 20);
+        settings_->SetArchiveMemoryLimitMb(1024);
+        window.ApplySettings();
+        QCOMPARE(ArchiveDataCache::Instance().GetMaxBytes(), qint64(1024) << 20);
+    }
+    ArchiveDataCache::Instance().SetMaxBytes(ArchiveDataCache::kDefaultMaxBytes);
 }
 
 void TestMainWindow::applySettings_useTrashOff_renamesDelete()

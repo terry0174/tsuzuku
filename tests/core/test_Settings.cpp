@@ -88,6 +88,8 @@ private slots:
     void load_pageMemoryLimit_checksRange();
     void load_decodeMemoryLimit_checksRange_data();
     void load_decodeMemoryLimit_checksRange();
+    void load_archiveMemoryLimit_checksRange_data();
+    void load_archiveMemoryLimit_checksRange();
     void load_preloadPages_checksRange_data();
     void load_preloadPages_checksRange();
     void load_fileOperationsAndNamesInvalidValues_useDefaults();
@@ -197,6 +199,7 @@ void TestSettings::load_missingFile_usesDefaults()
     QCOMPARE(settings.GetDecodeMemoryLimitMb(), 128);     // M18.5
     QCOMPARE(settings.GetThumbnailMemoryLimitMb(), 128);  // 256 until M8
     QCOMPARE(settings.GetPageMemoryLimitMb(), 256);
+    QCOMPARE(settings.GetArchiveMemoryLimitMb(), 256);  // M18.5
     QCOMPARE(settings.GetPreloadPages(), 3);
     QVERIFY(settings.GetConfirmMoveToTrash());
     QVERIFY(settings.GetUseTrash());
@@ -807,6 +810,7 @@ void TestSettings::save_writesEveryKnownKey()
     const QJsonObject cache = root.value(QStringLiteral("cache")).toObject();
     QCOMPARE(cache.value(QStringLiteral("thumbnail_memory_limit_mb")).toInt(), 128);
     QCOMPARE(cache.value(QStringLiteral("memory_limit_mb")).toInt(), 256);
+    QCOMPARE(cache.value(QStringLiteral("archive_memory_limit_mb")).toInt(), 256);
     QCOMPARE(cache.value(QStringLiteral("preload_pages")).toInt(), 3);
     const QJsonObject files = root.value(QStringLiteral("file_operations")).toObject();
     QCOMPARE(files.value(QStringLiteral("confirm_move_to_trash")), QJsonValue(true));
@@ -1343,6 +1347,30 @@ void TestSettings::load_decodeMemoryLimit_checksRange()
     QCOMPARE(settings.GetDecodeMemoryLimitMb(), expected);
 }
 
+void TestSettings::load_archiveMemoryLimit_checksRange_data()
+{
+    QTest::addColumn<QByteArray>("value");
+    QTest::addColumn<int>("expected");
+    QTest::newRow("smallest") << QByteArray("64") << 64;
+    QTest::newRow("between steps") << QByteArray("300") << 300;
+    QTest::newRow("largest") << QByteArray("4096") << 4096;
+    QTest::newRow("too small") << QByteArray("63") << 256;
+    QTest::newRow("too large") << QByteArray("4097") << 256;
+    QTest::newRow("fraction") << QByteArray("100.5") << 256;
+}
+
+void TestSettings::load_archiveMemoryLimit_checksRange()
+{
+    // cache.archive_memory_limit_mb (M18.5): what solid archives keep of what
+    // they decompressed on the way, as the page cache's.
+    QFETCH(QByteArray, value);
+    QFETCH(int, expected);
+    WriteSettingsFile(R"({ "cache": { "archive_memory_limit_mb": )" + value + "} }");
+    Settings settings(SettingsPath());
+    settings.Load();
+    QCOMPARE(settings.GetArchiveMemoryLimitMb(), expected);
+}
+
 void TestSettings::load_preloadPages_checksRange_data()
 {
     QTest::addColumn<QByteArray>("value");
@@ -1440,6 +1468,7 @@ void TestSettings::setters_thenSaveAndLoad_keepTheValues()
         settings.SetDecodeMemoryLimitMb(512);
         settings.SetThumbnailMemoryLimitMb(1024);
         settings.SetPageMemoryLimitMb(512);
+        settings.SetArchiveMemoryLimitMb(1024);
         settings.SetPreloadPages(5);
         settings.SetMaxImageMegapixels(200);
         settings.SetLogLevel(LogLevel::Debug);
@@ -1473,6 +1502,7 @@ void TestSettings::setters_thenSaveAndLoad_keepTheValues()
     QCOMPARE(settings.GetDecodeMemoryLimitMb(), 512);
     QCOMPARE(settings.GetThumbnailMemoryLimitMb(), 1024);
     QCOMPARE(settings.GetPageMemoryLimitMb(), 512);
+    QCOMPARE(settings.GetArchiveMemoryLimitMb(), 1024);
     QCOMPARE(settings.GetPreloadPages(), 5);
     QCOMPARE(settings.GetMaxImageMegapixels(), 200);
     QCOMPARE(settings.GetLogLevel(), LogLevel::Debug);
@@ -1517,6 +1547,10 @@ void TestSettings::setters_valuesOutOfRange_areClamped()
     QCOMPARE(settings.GetPageMemoryLimitMb(), 64);
     settings.SetPageMemoryLimitMb(100000);
     QCOMPARE(settings.GetPageMemoryLimitMb(), 4096);
+    settings.SetArchiveMemoryLimitMb(1);
+    QCOMPARE(settings.GetArchiveMemoryLimitMb(), 64);
+    settings.SetArchiveMemoryLimitMb(100000);
+    QCOMPARE(settings.GetArchiveMemoryLimitMb(), 4096);
     settings.SetPreloadPages(-1);
     QCOMPARE(settings.GetPreloadPages(), 0);
     settings.SetPreloadPages(99);

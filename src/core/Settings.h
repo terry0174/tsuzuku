@@ -282,6 +282,13 @@ public:
     int GetPageMemoryLimitMb() const;
     void SetPageMemoryLimitMb(int megabytes);
 
+    // cache.archive_memory_limit_mb: how much memory what solid archives
+    // decompressed on the way may take (the ArchiveDataCache, docs/
+    // milestones/M17-rar-7z.md, solid 壓縮檔; configurable since
+    // M18.5-memory.md), 64-4096 MB, default 256
+    int GetArchiveMemoryLimitMb() const;
+    void SetArchiveMemoryLimitMb(int megabytes);
+
     // cache.preload_pages: the pages preloaded on each side of the page
     // shown, 0-10, default 3; 0 for none
     int GetPreloadPages() const;

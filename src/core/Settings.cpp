@@ -111,6 +111,7 @@ const QString kReadThreadCount = QStringLiteral("performance.read_thread_count")
 const QString kDecodeMemoryLimit = QStringLiteral("performance.decode_memory_limit_mb");
 const QString kThumbnailMemoryLimit = QStringLiteral("cache.thumbnail_memory_limit_mb");
 const QString kPageMemoryLimit = QStringLiteral("cache.memory_limit_mb");
+const QString kArchiveMemoryLimit = QStringLiteral("cache.archive_memory_limit_mb");
 const QString kPreloadPages = QStringLiteral("cache.preload_pages");
 const QString kDetectFilenameEncoding = QStringLiteral("archive.detect_filename_encoding");
 const QString kFallbackFilenameEncoding = QStringLiteral("archive.fallback_filename_encoding");
@@ -137,9 +138,10 @@ constexpr int kDefaultDecodeMemoryLimit = 128;
 constexpr int kSmallestDecodeMemoryLimit = 64;
 constexpr int kLargestDecodeMemoryLimit = 1024;
 constexpr int kLargestAnimationFramesAtOnce = 8;
-// The memory limits of the caches, in MB: the same range for both.
+// The memory limits of the caches, in MB: the same range for all.
 constexpr int kDefaultThumbnailMemoryLimit = 128;
 constexpr int kDefaultPageMemoryLimit = 256;
+constexpr int kDefaultArchiveMemoryLimit = 256;  // ArchiveDataCache's before M18.5
 constexpr int kSmallestMemoryLimit = 64;
 constexpr int kLargestMemoryLimit = 4096;
 constexpr int kDefaultPreloadPages = 3;
@@ -417,6 +419,7 @@ const QList<KnownKey>& KnownKeys()
         {kDecodeMemoryLimit, kDefaultDecodeMemoryLimit, IsDecodeMemoryLimit},
         {kThumbnailMemoryLimit, kDefaultThumbnailMemoryLimit, IsMemoryLimit},
         {kPageMemoryLimit, kDefaultPageMemoryLimit, IsMemoryLimit},
+        {kArchiveMemoryLimit, kDefaultArchiveMemoryLimit, IsMemoryLimit},
         {kPreloadPages, kDefaultPreloadPages, IsPreloadPages},
         {kDetectFilenameEncoding, true, IsBool},
         {kFallbackFilenameEncoding, QStringLiteral("cp932"), IsFilenameEncoding},
@@ -1213,6 +1216,17 @@ int Settings::GetPageMemoryLimitMb() const
 void Settings::SetPageMemoryLimitMb(int megabytes)
 {
     SetValueAt(root_, kPageMemoryLimit,
+               std::clamp(megabytes, kSmallestMemoryLimit, kLargestMemoryLimit));
+}
+
+int Settings::GetArchiveMemoryLimitMb() const
+{
+    return ValidValue(root_, kArchiveMemoryLimit).toInt();
+}
+
+void Settings::SetArchiveMemoryLimitMb(int megabytes)
+{
+    SetValueAt(root_, kArchiveMemoryLimit,
                std::clamp(megabytes, kSmallestMemoryLimit, kLargestMemoryLimit));
 }
 
