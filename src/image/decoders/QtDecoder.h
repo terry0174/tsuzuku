@@ -21,6 +21,9 @@ public:
     std::optional<ImageInfo> ReadInfo(QByteArrayView data, DecodeError* error) const override;
     std::optional<DecodedImage> Decode(QByteArrayView data, const DecodeOptions& options,
                                        DecodeError* error) const override;
+    // What Qt reads into, then the copy converted to the image's format.
+    qint64 DecodeMemory(QByteArrayView data, const ImageInfo& info,
+                        const DecodeOptions& options) const override;
     // GIF animations, composed by Qt; up to the last whole frame of a file
     // cut short (FileStructure). Other formats have none.
     std::unique_ptr<FrameReader> OpenFrames(QByteArrayView data, const DecodeOptions& options,

@@ -14,6 +14,13 @@ public:
     std::optional<ImageInfo> ReadInfo(QByteArrayView data, DecodeError* error) const override;
     std::optional<DecodedImage> Decode(QByteArrayView data, const DecodeOptions& options,
                                        DecodeError* error) const override;
+    // A still image decodes straight to the size fitted in the target; the
+    // first frame of an animation to the canvas, the animation decoder
+    // keeping a canvas of its own.
+    QSize DecodedSize(QByteArrayView data, const ImageInfo& info,
+                      const DecodeOptions& options) const override;
+    qint64 DecodeMemory(QByteArrayView data, const ImageInfo& info,
+                        const DecodeOptions& options) const override;
     // Animated WebP files, composed by libwebp's animation decoder.
     std::unique_ptr<FrameReader> OpenFrames(QByteArrayView data, const DecodeOptions& options,
                                             DecodeError* error) const override;

@@ -410,6 +410,23 @@ std::unique_ptr<FrameReader> WebpDecoder::OpenFrames(QByteArrayView data,
     return std::make_unique<WebpFrames>(decoder, info, WebPDemux(&webp));
 }
 
+QSize WebpDecoder::DecodedSize(QByteArrayView data, const ImageInfo& info,
+                               const DecodeOptions& options) const
+{
+    Q_UNUSED(data);
+    if (!options.target_size || info.animated || info.frame_count > 1) {
+        return info.size;
+    }
+    return FitWithin(info.size, *options.target_size);
+}
+
+qint64 WebpDecoder::DecodeMemory(QByteArrayView data, const ImageInfo& info,
+                                 const DecodeOptions& options) const
+{
+    const qint64 image = ImageBytes(DecodedSize(data, info, options));
+    return info.animated || info.frame_count > 1 ? 2 * image : image;
+}
+
 std::optional<DecodedImage> WebpDecoder::Decode(QByteArrayView data, const DecodeOptions& options,
                                                 DecodeError* error) const
 {

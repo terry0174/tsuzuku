@@ -14,6 +14,12 @@ public:
     std::optional<ImageInfo> ReadInfo(QByteArrayView data, DecodeError* error) const override;
     std::optional<DecodedImage> Decode(QByteArrayView data, const DecodeOptions& options,
                                        DecodeError* error) const override;
+    // The scaling of Decode(); a progressive JPEG keeps the coefficients of
+    // the whole image besides, at any scaling.
+    QSize DecodedSize(QByteArrayView data, const ImageInfo& info,
+                      const DecodeOptions& options) const override;
+    qint64 DecodeMemory(QByteArrayView data, const ImageInfo& info,
+                        const DecodeOptions& options) const override;
 };
 
 // The segments of a JPEG file before its image data that TurboJPEG does not

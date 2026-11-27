@@ -16,6 +16,9 @@ public:
     std::optional<ImageInfo> ReadInfo(QByteArrayView data, DecodeError* error) const override;
     std::optional<DecodedImage> Decode(QByteArrayView data, const DecodeOptions& options,
                                        DecodeError* error) const override;
+    // libjxl's frame, in floats, besides the image.
+    qint64 DecodeMemory(QByteArrayView data, const ImageInfo& info,
+                        const DecodeOptions& options) const override;
     // Animations, composed and turned upright by libjxl (M12).
     std::unique_ptr<FrameReader> OpenFrames(QByteArrayView data, const DecodeOptions& options,
                                             DecodeError* error) const override;

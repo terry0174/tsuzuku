@@ -279,6 +279,15 @@ std::optional<ImageInfo> AvifDecoder::ReadInfo(QByteArrayView data, DecodeError*
     return info;
 }
 
+qint64 AvifDecoder::DecodeMemory(QByteArrayView data, const ImageInfo& info,
+                                 const DecodeOptions& options) const
+{
+    // Three planes of up to 16 bits a sample besides the 8-bit image: one
+    // and a half times as much.
+    const qint64 image = ImageBytes(DecodedSize(data, info, options));
+    return image + image * 3 / 2;
+}
+
 std::optional<DecodedImage> AvifDecoder::Decode(QByteArrayView data, const DecodeOptions& options,
                                                 DecodeError* error) const
 {

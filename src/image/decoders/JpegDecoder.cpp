@@ -38,6 +38,8 @@ struct Header {
     int colorspace = TJCS_RGB;
     int precision = 8;
     bool lossless = false;  // lossless JPEG (SOF3), which cannot be decoded smaller
+    bool progressive = false;
+    int subsampling = TJSAMP_UNKNOWN;
 };
 
 std::optional<Header> ReadHeader(tjhandle handle, QByteArrayView data, DecodeError* error)
@@ -46,9 +48,10 @@ std::optional<Header> ReadHeader(tjhandle handle, QByteArrayView data, DecodeErr
         SetDecodeError(error, LoadError::Reason::Corrupt, ErrorText(handle));
         return std::nullopt;
     }
-    Header header{tj3Get(handle, TJPARAM_JPEGWIDTH), tj3Get(handle, TJPARAM_JPEGHEIGHT),
-                  tj3Get(handle, TJPARAM_COLORSPACE), tj3Get(handle, TJPARAM_PRECISION),
-                  tj3Get(handle, TJPARAM_LOSSLESS) == 1};
+    Header header{tj3Get(handle, TJPARAM_JPEGWIDTH),     tj3Get(handle, TJPARAM_JPEGHEIGHT),
+                  tj3Get(handle, TJPARAM_COLORSPACE),    tj3Get(handle, TJPARAM_PRECISION),
+                  tj3Get(handle, TJPARAM_LOSSLESS) == 1, tj3Get(handle, TJPARAM_PROGRESSIVE) == 1,
+                  tj3Get(handle, TJPARAM_SUBSAMP)};
     if (header.width <= 0 || header.height <= 0) {
         SetDecodeError(error, LoadError::Reason::Corrupt, QStringLiteral("invalid image size"));
         return std::nullopt;
@@ -115,6 +118,48 @@ std::optional<ImageInfo> JpegDecoder::ReadInfo(QByteArrayView data, DecodeError*
     info.orientation =
         ReadExifOrientation(ScanJpegMetadata(data).exif).value_or(Orientation::Normal);
     return info;
+}
+
+QSize JpegDecoder::DecodedSize(QByteArrayView data, const ImageInfo& info,
+                               const DecodeOptions& options) const
+{
+    if (!options.target_size) {
+        return info.size;
+    }
+    const Handle handle = MakeDecompressor(nullptr);
+    const std::optional<Header> header =
+        handle ? ReadHeader(handle.get(), data, nullptr) : std::nullopt;
+    if (!header) {
+        return info.size;
+    }
+    const tjscalingfactor scaling = ScalingFor(*header, *options.target_size);
+    return QSize(TJSCALED(header->width, scaling), TJSCALED(header->height, scaling));
+}
+
+qint64 JpegDecoder::DecodeMemory(QByteArrayView data, const ImageInfo& info,
+                                 const DecodeOptions& options) const
+{
+    const qint64 image = ImageBytes(DecodedSize(data, info, options));
+    const Handle handle = MakeDecompressor(nullptr);
+    const std::optional<Header> header =
+        handle ? ReadHeader(handle.get(), data, nullptr) : std::nullopt;
+    if (!header || !header->progressive) {
+        return image;  // a baseline JPEG decodes a few rows at a time
+    }
+    // The coefficients of the whole image, 2 bytes each, for every sample.
+    double samples = 3.0;  // 4:4:4, or not known
+    if (header->colorspace == TJCS_CMYK || header->colorspace == TJCS_YCCK) {
+        samples = 4.0;
+    } else if (header->subsampling == TJSAMP_GRAY) {
+        samples = 1.0;
+    } else if (header->subsampling == TJSAMP_420 || header->subsampling == TJSAMP_411 ||
+               header->subsampling == TJSAMP_441) {
+        samples = 1.5;
+    } else if (header->subsampling == TJSAMP_422 || header->subsampling == TJSAMP_440) {
+        samples = 2.0;
+    }
+    const qint64 pixels = qint64(header->width) * header->height;
+    return image + qint64(double(pixels) * samples * 2.0);
 }
 
 std::optional<DecodedImage> JpegDecoder::Decode(QByteArrayView data, const DecodeOptions& options,

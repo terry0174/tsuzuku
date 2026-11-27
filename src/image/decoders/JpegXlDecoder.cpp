@@ -303,6 +303,15 @@ std::optional<ImageInfo> JpegXlDecoder::ReadInfo(QByteArrayView data, DecodeErro
     return info;
 }
 
+qint64 JpegXlDecoder::DecodeMemory(QByteArrayView data, const ImageInfo& info,
+                                   const DecodeOptions& options) const
+{
+    // A frame of three floats a pixel besides the 8-bit image: three times
+    // as much.
+    const qint64 image = ImageBytes(DecodedSize(data, info, options));
+    return 4 * image;
+}
+
 std::optional<DecodedImage> JpegXlDecoder::Decode(QByteArrayView data, const DecodeOptions& options,
                                                   DecodeError* error) const
 {

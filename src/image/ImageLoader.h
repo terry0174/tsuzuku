@@ -120,6 +120,17 @@ public:
     std::optional<LoadedImage> Decode(const VfsPath& path, QByteArrayView data,
                                       const LoadOptions& options, LoadError* error) const;
 
+    // What decoding data with options (Decode()) takes in memory at the most,
+    // in bytes, for the decoding memory budget (docs/milestones/
+    // M18.5-memory.md, 解碼的記憶體預算): from the header, what the decoder
+    // allocates (ImageDecoder::DecodeMemory()); a copy of the decoded image
+    // while its colours are converted or it is turned upright, of a
+    // thumbnail only the small image it is scaled to first; and the file
+    // itself, which the decoding task holds. The file's size alone when it
+    // will not be decoded (not an image, over the pixel limit): it fails
+    // before allocating.
+    qint64 EstimateMemory(QByteArrayView data, const LoadOptions& options) const;
+
     // What the header of the image at path tells, from its first read_size
     // bytes; from the whole file when they do not tell it (a large profile
     // before a JPEG's frame header, AVIF's boxes after its image data; with

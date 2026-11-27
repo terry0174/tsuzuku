@@ -162,6 +162,14 @@ private slots:
     void load_thumbnailOverThePixelLimit_isRefused();
     void load_shownLessThanHalf_decodesSmallerNotScaled();
     void load_shownHalfOrMore_decodesTheWholeImage();
+    // The decoding memory budget (docs/milestones/M18.5-memory.md).
+    void estimateMemory_wholeImage_isItsPixelsACopyAndTheFile();
+    void estimateMemory_thumbnail_isTheDecodedTheSmallImageAndTheFile();
+    void estimateMemory_shownLessThanHalf_isTheSmallerDecode();
+    void estimateMemory_progressiveJpeg_addsTheWholeImagesCoefficients();
+    void estimateMemory_webpThumbnail_decodesStraightToTheBox();
+    void estimateMemory_overThePixelLimit_isTheFileOnly();
+    void estimateMemory_notAnImage_isTheFileOnly();
     void load_shownWithin_looksAsTheWholeImageScaled_data();
     void load_shownWithin_looksAsTheWholeImageScaled();
     void read_file_givesItsContent();
@@ -631,6 +639,95 @@ void TestImageLoader::load_thumbnailOverThePixelLimit_isRefused()
     QVERIFY(!loader.Load(TestImageVfsPath(QStringLiteral("jpeg/baseline.jpg")),
                          Thumbnail(QSize(8, 8)), &error));
     QCOMPARE(error.reason, LoadError::Reason::TooLarge);
+}
+
+void TestImageLoader::estimateMemory_wholeImage_isItsPixelsACopyAndTheFile()
+{
+    // The decoded image, a copy while its colours are converted or it is
+    // turned upright, and the file, which the decoding task holds.
+    const ImageLoader loader(*vfs_);
+    for (const QString& file :
+         {QStringLiteral("jpeg/baseline.jpg"), QStringLiteral("png/rgb.png")}) {
+        const QByteArray data = ReadTestImage(file);
+        LoadError error;
+        const std::optional<LoadedImage> loaded =
+            loader.Decode(TestImageVfsPath(file), data, &error);
+        QVERIFY2(loaded.has_value(), qPrintable(error.message));
+        QCOMPARE(loader.EstimateMemory(data, LoadOptions{}),
+                 data.size() + 2 * ImageBytes(loaded->stored_size));
+    }
+}
+
+void TestImageLoader::estimateMemory_thumbnail_isTheDecodedTheSmallImageAndTheFile()
+{
+    // 64 x 48 in 8 x 8: libjpeg-turbo decodes an eighth, 8 x 6, which is
+    // already the size of the thumbnail; its colours are converted after
+    // it is scaled down, on the small image.
+    const ImageLoader loader(*vfs_);
+    const QByteArray data = ReadTestImage(QStringLiteral("jpeg/baseline.jpg"));
+    LoadOptions options;
+    options.fit_within = QSize(8, 8);
+    QCOMPARE(loader.EstimateMemory(data, options), data.size() + 2 * ImageBytes(QSize(8, 6)));
+}
+
+void TestImageLoader::estimateMemory_shownLessThanHalf_isTheSmallerDecode()
+{
+    // Shown at 16 x 12, a quarter: decoded at a quarter, then converted.
+    const ImageLoader loader(*vfs_);
+    const QByteArray data = ReadTestImage(QStringLiteral("jpeg/baseline.jpg"));
+    QCOMPARE(loader.EstimateMemory(data, ShownWithin(QSize(16, 16))),
+             data.size() + 2 * ImageBytes(QSize(16, 12)));
+}
+
+void TestImageLoader::estimateMemory_progressiveJpeg_addsTheWholeImagesCoefficients()
+{
+    // A progressive JPEG keeps the coefficients of the whole image while it
+    // decodes, a thumbnail too: more than the same image from a baseline one.
+    const ImageLoader loader(*vfs_);
+    const QByteArray baseline = ReadTestImage(QStringLiteral("jpeg/baseline.jpg"));
+    const QByteArray progressive = ReadTestImage(QStringLiteral("jpeg/progressive.jpg"));
+    LoadOptions thumbnail;
+    thumbnail.fit_within = QSize(8, 8);
+    for (const LoadOptions& options : {LoadOptions{}, thumbnail}) {
+        const qint64 without_file =
+            loader.EstimateMemory(progressive, options) - progressive.size();
+        const qint64 baseline_without_file =
+            loader.EstimateMemory(baseline, options) - baseline.size();
+        QVERIFY(baseline_without_file > 0);
+        QVERIFY(without_file > baseline_without_file);
+        // 2 bytes a coefficient, at most 3 samples a pixel.
+        QVERIFY(without_file - baseline_without_file <= 64 * 48 * 3 * 2);
+    }
+}
+
+void TestImageLoader::estimateMemory_webpThumbnail_decodesStraightToTheBox()
+{
+    const ImageLoader loader(*vfs_);
+    const QString file = QStringLiteral("webp/lossy.webp");
+    const QByteArray data = ReadTestImage(file);
+    LoadError error;
+    const std::optional<LoadedImage> loaded = loader.Decode(TestImageVfsPath(file), data, &error);
+    QVERIFY2(loaded.has_value(), qPrintable(error.message));
+    LoadOptions options;
+    options.fit_within = QSize(8, 8);
+    const QSize fitted = FitWithin(loaded->stored_size, QSize(8, 8));
+    QCOMPARE(loader.EstimateMemory(data, options), data.size() + 2 * ImageBytes(fitted));
+}
+
+void TestImageLoader::estimateMemory_overThePixelLimit_isTheFileOnly()
+{
+    // Refused before anything is allocated.
+    ImageLoader loader(*vfs_);
+    loader.SetMaxPixels(100);
+    const QByteArray data = ReadTestImage(QStringLiteral("jpeg/baseline.jpg"));
+    QCOMPARE(loader.EstimateMemory(data, LoadOptions{}), qint64(data.size()));
+}
+
+void TestImageLoader::estimateMemory_notAnImage_isTheFileOnly()
+{
+    const ImageLoader loader(*vfs_);
+    const QByteArray data("not an image at all");
+    QCOMPARE(loader.EstimateMemory(data, LoadOptions{}), qint64(data.size()));
 }
 
 void TestImageLoader::read_file_givesItsContent()

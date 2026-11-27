@@ -49,6 +49,13 @@ inline QSize FitWithin(QSize image, QSize box)
     return QSize(int(std::max<qint64>(1, width * box.height() / height)), box.height());
 }
 
+// The bytes of an 8-bit image of size, as Format_RGB32 and
+// Format_ARGB32_Premultiplied store it.
+inline qint64 ImageBytes(QSize size)
+{
+    return size.isEmpty() ? 0 : qint64(size.width()) * size.height() * 4;
+}
+
 struct DecodeOptions {
     qint64 max_pixels = 0;  // width x height above this is refused; 0 for no limit
     // The box the image is shown in, for a thumbnail, in the orientation the
@@ -162,6 +169,27 @@ public:
     // options.max_pixels are refused before memory is allocated.
     virtual std::optional<DecodedImage> Decode(QByteArrayView data, const DecodeOptions& options,
                                                DecodeError* error) const = 0;
+
+    // For the decoding memory budget (docs/milestones/M18.5-memory.md,
+    // 解碼的記憶體預算), from the header; info is what ReadInfo() gave for
+    // data. The size Decode() decodes data to with options, as stored
+    // (before the orientation): the stored size, or a smaller one where the
+    // decoder decodes smaller for options.target_size (JPEG, WebP).
+    virtual QSize DecodedSize(QByteArrayView data, const ImageInfo& info,
+                              const DecodeOptions& options) const
+    {
+        Q_UNUSED(data);
+        Q_UNUSED(options);
+        return info.size;
+    }
+
+    // What Decode() allocates at the most, in bytes: the image it decodes
+    // into, and what the library keeps besides while it decodes.
+    virtual qint64 DecodeMemory(QByteArrayView data, const ImageInfo& info,
+                                const DecodeOptions& options) const
+    {
+        return ImageBytes(DecodedSize(data, info, options));
+    }
 
     // Opens data as an animation, to read its frames one after another
     // (M12): nothing, with error filled, for formats without animations

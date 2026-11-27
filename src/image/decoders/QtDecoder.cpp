@@ -188,6 +188,13 @@ std::optional<ImageInfo> QtDecoder::ReadInfo(QByteArrayView data, DecodeError* e
     return info;
 }
 
+qint64 QtDecoder::DecodeMemory(QByteArrayView data, const ImageInfo& info,
+                               const DecodeOptions& options) const
+{
+    const qint64 image = ImageBytes(DecodedSize(data, info, options));
+    return 2 * image;
+}
+
 std::optional<DecodedImage> QtDecoder::Decode(QByteArrayView data, const DecodeOptions& options,
                                               DecodeError* error) const
 {

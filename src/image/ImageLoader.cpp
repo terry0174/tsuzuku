@@ -85,6 +85,26 @@ bool ScaleToFit(QImage& image, QSize original, QSize box, QSize* size, double* m
     return true;
 }
 
+// The box the decoders that decode smaller get, in the orientation the image
+// is stored in: a thumbnail's, or the size a page is shown at when it is
+// less than half of the image. Not shown larger: then a step that is not a
+// halving (5/8, 3/4 of JPEG's) may be slower than decoding the whole image.
+std::optional<QSize> StoredBox(const ImageInfo& info, const LoadOptions& options)
+{
+    if (options.fit_within) {
+        return OrientedSize(*options.fit_within, info.orientation);
+    }
+    if (options.shown_within) {
+        const QSize upright = OrientedSize(info.size, info.orientation);
+        const QSize shown = FitWithin(upright, *options.shown_within);
+        if (2 * qint64(shown.width()) < upright.width() &&
+            2 * qint64(shown.height()) < upright.height()) {
+            return OrientedSize(*options.shown_within, info.orientation);
+        }
+    }
+    return std::nullopt;
+}
+
 }  // namespace
 
 ImageLoader::ImageLoader(Vfs& vfs) : vfs_(vfs)
@@ -251,24 +271,8 @@ std::optional<LoadedImage> ImageLoader::Decode(const VfsPath& path, QByteArrayVi
                         .arg(info->size.height())
                         .arg(static_cast<double>(max_pixels) / 1e6));
     }
-    // For a thumbnail, the decoders that decode smaller get the box in the
-    // orientation the image is stored in.
-    std::optional<QSize> stored_box;
-    if (options.fit_within) {
-        stored_box = OrientedSize(*options.fit_within, info->orientation);
-    } else if (options.shown_within) {
-        // A page shown less than half as large as the image: decoded
-        // smaller. Not shown larger: then a step that is not a halving (5/8,
-        // 3/4 of JPEG's) may be slower than decoding the whole image.
-        const QSize upright = OrientedSize(info->size, info->orientation);
-        const QSize shown = FitWithin(upright, *options.shown_within);
-        if (2 * qint64(shown.width()) < upright.width() &&
-            2 * qint64(shown.height()) < upright.height()) {
-            stored_box = OrientedSize(*options.shown_within, info->orientation);
-        }
-    }
     std::optional<DecodedImage> decoded = decoder->Decode(
-        data, DecodeOptions{max_pixels, stored_box, options.threads}, &decode_error);
+        data, DecodeOptions{max_pixels, StoredBox(*info, options), options.threads}, &decode_error);
     if (!decoded) {
         return fail(decode_error.reason, decode_error.message);
     }
@@ -360,6 +364,26 @@ std::optional<LoadedImage> ImageLoader::Decode(const VfsPath& path, QByteArrayVi
                         loaded.warnings.join(QStringLiteral("; ")));
     }
     return loaded;
+}
+
+qint64 ImageLoader::EstimateMemory(QByteArrayView data, const LoadOptions& options) const
+{
+    const qint64 file = data.size();
+    const ImageDecoder* decoder = FindDecoder(SniffFormat(data), nullptr);
+    if (decoder == nullptr) {
+        return file;
+    }
+    const std::optional<ImageInfo> info = decoder->ReadInfo(data, nullptr);
+    const qint64 max_pixels = max_pixels_;
+    if (!info || qint64(info->size.width()) * info->size.height() > max_pixels) {
+        return file;
+    }
+    const DecodeOptions decode{max_pixels, StoredBox(*info, options), options.threads};
+    // A thumbnail is scaled down first (Decode()): the copies are small.
+    const QSize copy = options.fit_within ? FitWithin(OrientedSize(info->size, info->orientation),
+                                                      *options.fit_within)
+                                          : decoder->DecodedSize(data, *info, decode);
+    return file + decoder->DecodeMemory(data, *info, decode) + ImageBytes(copy);
 }
 
 LoadError ImageLoader::Unexpected(const VfsPath& path, LoadError::Stage stage,
