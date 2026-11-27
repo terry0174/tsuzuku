@@ -12,6 +12,7 @@
 #include <QStyleOption>
 #include <QTest>
 #include <QToolButton>
+#include <QTreeView>
 
 #include <algorithm>
 #include <memory>
@@ -73,6 +74,7 @@ private slots:
     void pixelMetric_largerFont_indicatorsAndHandlesGrow();
     void pixelMetric_systemFont_asFusion();
     void pixelMetric_largerFont_lineEditIconsAsTheToolBars();
+    void pixelMetric_largerFont_smallIconsAsTheToolBars();
     void subControlRect_largerFont_arrowsWiderTheTextNarrower();
     void menuCheckMark_largerFont_drawnLarger();
     void arrows_largerFont_drawnLarger();
@@ -150,6 +152,26 @@ void TestInterfaceStyle::pixelMetric_largerFont_lineEditIconsAsTheToolBars()
     // The room around them with them.
     QVERIFY(style_->pixelMetric(QStyle::PM_LineEditIconMargin, nullptr, &edit) >
             fusion_->pixelMetric(QStyle::PM_LineEditIconMargin, nullptr, &edit));
+}
+
+void TestInterfaceStyle::pixelMetric_largerFont_smallIconsAsTheToolBars()
+{
+    // The icons of lists and trees (the bookmark manager's) and lists of
+    // choices: as the bookmark star (M18.5-01, the owner: all of them). As
+    // Fusion's with the system's font. Not the menus': they show no icons
+    // (as VS Code's, Appearance), and the room kept for them would only move
+    // the text.
+    QTreeView tree;
+    const int fusion = fusion_->pixelMetric(QStyle::PM_SmallIconSize, nullptr, &tree);
+    QCOMPARE(style_->pixelMetric(QStyle::PM_SmallIconSize, nullptr, &tree), fusion);
+    tree.setFont(Larger(3));
+    const int side = style_->pixelMetric(QStyle::PM_SmallIconSize, nullptr, &tree);
+    QCOMPARE(side, std::max(fusion, ToolBarIconSide(tree.font())));
+    QVERIFY2(side > fusion, qPrintable(QString::number(side)));
+    QMenu menu;
+    menu.setFont(Larger(3));
+    QCOMPARE(style_->pixelMetric(QStyle::PM_SmallIconSize, nullptr, &menu),
+             fusion_->pixelMetric(QStyle::PM_SmallIconSize, nullptr, &menu));
 }
 
 void TestInterfaceStyle::subControlRect_largerFont_arrowsWiderTheTextNarrower()

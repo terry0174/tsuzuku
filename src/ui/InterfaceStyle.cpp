@@ -3,6 +3,7 @@
 #include <QAbstractSpinBox>
 #include <QApplication>
 #include <QFontMetricsF>
+#include <QMenu>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPolygonF>
@@ -139,10 +140,14 @@ int InterfaceStyle::pixelMetric(PixelMetric metric, const QStyleOption* option,
                                 const QWidget* widget) const
 {
     const int fusion = QProxyStyle::pixelMetric(metric, option, widget);
-    if (metric == PM_LineEditIconSize && Scale(widget) > 1.0) {
-        // As large as the toolbar's for the font, in its steps: the bookmark
-        // star at the end of the location (M18.5-01). Fusion's margin is a
-        // quarter of it.
+    if ((metric == PM_SmallIconSize || metric == PM_LineEditIconSize) && Scale(widget) > 1.0 &&
+        qobject_cast<const QMenu*>(widget) == nullptr) {
+        // Icons beside text as large as the toolbar's for the font, in its
+        // steps: of lists and trees (the bookmark manager's), lists of
+        // choices, and the bookmark star at the end of the location
+        // (M18.5-01). Fusion's margin around a line edit's is a quarter of
+        // it. Not the menus': they show no icons (Appearance), and a larger
+        // room kept for them would only move their text.
         return std::max(fusion, ToolBarIconSide(widget->font()));
     }
     return Grows(metric) ? int(std::lround(fusion * Scale(widget))) : fusion;
