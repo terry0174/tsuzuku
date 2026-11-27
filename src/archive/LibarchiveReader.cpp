@@ -614,13 +614,19 @@ bool LibarchiveReader::ReadIndex(const ArchiveOptions& options, VfsError* error)
             positions_.append(position);
             const VfsData data = ReadCurrent(entries_.size() - 1, item.size, -1);
             if (pass.handle == nullptr) {
-                // The pass could not go on. Too large: the archive cannot be
-                // listed. Otherwise the stream ends here, cut short (an
+                // The pass could not go on. Too large, or memory ran out: the
+                // archive cannot be listed, and is tried again when opened
+                // again (M18.5's review). libarchive tells memory running out
+                // only for a RAR 5's filters; for its window, and in a
+                // compressed TAR's decompressor, it tells a damaged or cut
+                // short archive (docs/milestones/M18.5-memory.md, 實作時的
+                // 決定 47). Otherwise the stream ends here, cut short (an
                 // unfinished download) or damaged: what is before is listed,
                 // as in an archive that is not solid, and this entry is
                 // damaged (M17's review: the archive could not be opened).
-                if (data.error && data.error->kind == VfsError::Kind::TooLarge) {
-                    error->kind = VfsError::Kind::TooLarge;
+                if (data.error && (data.error->kind == VfsError::Kind::TooLarge ||
+                                   data.error->kind == VfsError::Kind::OutOfMemory)) {
+                    error->kind = data.error->kind;
                     error->detail = data.error->detail;
                     return fail();
                 }
