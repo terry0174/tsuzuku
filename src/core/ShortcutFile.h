@@ -2,6 +2,7 @@
 
 #include <QByteArray>
 #include <QJsonObject>
+#include <QString>
 
 #include <optional>
 
@@ -15,9 +16,16 @@ QByteArray WriteShortcutFile(const QJsonObject& shortcuts);
 
 // What is wrong with a file that has no shortcuts to import.
 enum class ShortcutFileError {
+    CannotRead,   // not opened, or a folder
+    TooLarge,     // larger than kMaxShortcutFileSize: not read
     NotJson,      // not read as JSON
     NoShortcuts,  // no keyboard_shortcuts object in it
 };
+
+// The largest file of shortcuts read, as the bookmarks' (M18-R1): a video
+// chosen by mistake is refused unread, not read into memory to be found no
+// JSON.
+inline constexpr qint64 kMaxShortcutFileSize = qint64(16) << 20;
 
 // The shortcuts of such a file, or of settings.json itself (its
 // keyboard_shortcuts). A byte order mark at its start is skipped (Notepad,
@@ -25,5 +33,11 @@ enum class ShortcutFileError {
 // error, when it has none.
 std::optional<QJsonObject> ReadShortcutFile(const QByteArray& content,
                                             ShortcutFileError* error = nullptr);
+// The same of the file at path, unless it cannot be read or is larger than
+// kMaxShortcutFileSize. When it has none, reason says why (in English, for
+// the log; when it cannot be read, as the system says it).
+std::optional<QJsonObject> ReadShortcutFileAt(const QString& path,
+                                              ShortcutFileError* error = nullptr,
+                                              QString* reason = nullptr);
 
 }  // namespace tsuzuku

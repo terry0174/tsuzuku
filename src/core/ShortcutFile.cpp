@@ -1,5 +1,7 @@
 #include "core/ShortcutFile.h"
 
+#include <QFile>
+#include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonParseError>
 #include <QJsonValue>
@@ -44,6 +46,45 @@ std::optional<QJsonObject> ReadShortcutFile(const QByteArray& content, ShortcutF
         return std::nullopt;
     }
     return shortcuts.toObject();
+}
+
+std::optional<QJsonObject> ReadShortcutFileAt(const QString& path, ShortcutFileError* error,
+                                              QString* reason)
+{
+    const auto refuse = [error, reason](ShortcutFileError why, const QString& message) {
+        if (error != nullptr) {
+            *error = why;
+        }
+        if (reason != nullptr) {
+            *reason = message;
+        }
+        return std::nullopt;
+    };
+    if (QFileInfo(path).isDir()) {
+        return refuse(ShortcutFileError::CannotRead, QStringLiteral("it is a folder"));
+    }
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) {
+        return refuse(ShortcutFileError::CannotRead, file.errorString());
+    }
+    const qint64 size = file.size();
+    if (size > kMaxShortcutFileSize) {
+        return refuse(ShortcutFileError::TooLarge,
+                      QStringLiteral("%1 bytes, more than %2").arg(size).arg(kMaxShortcutFileSize));
+    }
+    // As much as it had then, not more if it grows meanwhile.
+    const QByteArray content = file.read(size);
+    if (file.error() != QFileDevice::NoError) {
+        return refuse(ShortcutFileError::CannotRead, file.errorString());
+    }
+    ShortcutFileError content_error = ShortcutFileError::NotJson;
+    std::optional<QJsonObject> shortcuts = ReadShortcutFile(content, &content_error);
+    if (!shortcuts) {
+        return refuse(content_error, content_error == ShortcutFileError::NotJson
+                                         ? QStringLiteral("not JSON")
+                                         : QStringLiteral("no keyboard_shortcuts in it"));
+    }
+    return shortcuts;
 }
 
 }  // namespace tsuzuku

@@ -1,5 +1,7 @@
+#include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QTemporaryDir>
 #include <QTest>
 
 #include <optional>
@@ -20,8 +22,17 @@ private slots:
     void readShortcutFile_byteOrderMark_isSkipped();
     void readShortcutFile_notJson_isAnError();
     void readShortcutFile_withoutShortcuts_isAnError();
+    void readShortcutFileAt_file_itsShortcuts();
+    void readShortcutFileAt_cannotBeRead_isAnErrorWithTheReason();
+    void readShortcutFileAt_tooLarge_isRefusedUnread();
 
 private:
+    static bool WriteFile(const QString& path, const QByteArray& content)
+    {
+        QFile file(path);
+        return file.open(QIODevice::WriteOnly) && file.write(content) == content.size();
+    }
+
     const QJsonObject shortcuts_{
         {QStringLiteral("global"), QJsonObject{{QStringLiteral("refresh"), QStringLiteral("C")}}},
         {QStringLiteral("preview_mode"),
@@ -82,6 +93,63 @@ void TestShortcutFile::readShortcutFile_withoutShortcuts_isAnError()
     error = ShortcutFileError::NotJson;
     QVERIFY(!ReadShortcutFile("[1, 2]", &error).has_value());
     QCOMPARE(error, ShortcutFileError::NoShortcuts);
+}
+
+void TestShortcutFile::readShortcutFileAt_file_itsShortcuts()
+{
+    // What the settings' Import... reads: the file's content, checked as
+    // above.
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath(QStringLiteral("快速鍵.json"));
+    QVERIFY(WriteFile(path, WriteShortcutFile(shortcuts_)));
+    const std::optional<QJsonObject> read = ReadShortcutFileAt(path);
+    QVERIFY(read.has_value());
+    QCOMPARE(*read, shortcuts_);
+    QVERIFY(WriteFile(path, "not json"));
+    ShortcutFileError error = ShortcutFileError::CannotRead;
+    QVERIFY(!ReadShortcutFileAt(path, &error).has_value());
+    QCOMPARE(error, ShortcutFileError::NotJson);
+}
+
+void TestShortcutFile::readShortcutFileAt_cannotBeRead_isAnErrorWithTheReason()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const auto cannot_read = [](const QString& path) {
+        ShortcutFileError error = ShortcutFileError::NotJson;
+        QString reason;
+        return !ReadShortcutFileAt(path, &error, &reason).has_value() &&
+               error == ShortcutFileError::CannotRead && !reason.isEmpty();
+    };
+    QVERIFY(cannot_read(dir.filePath(QStringLiteral("沒有.json"))));
+    QVERIFY(cannot_read(dir.path()));  // a folder
+}
+
+void TestShortcutFile::readShortcutFileAt_tooLarge_isRefusedUnread()
+{
+    // A video chosen by mistake is not read into memory to be found no JSON
+    // (M18-R1; the bookmarks' import since M18).
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath(QStringLiteral("big.json"));
+    {
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QVERIFY(file.resize(kMaxShortcutFileSize + 1));
+    }
+    ShortcutFileError error = ShortcutFileError::NotJson;
+    QString reason;
+    QVERIFY(!ReadShortcutFileAt(path, &error, &reason).has_value());
+    QCOMPARE(error, ShortcutFileError::TooLarge);
+    QVERIFY(!reason.isEmpty());
+    // As large as the limit, read: the shortcuts, and spaces after them.
+    QByteArray content = WriteShortcutFile(shortcuts_);
+    content.append(kMaxShortcutFileSize - content.size(), ' ');
+    QVERIFY(WriteFile(path, content));
+    const std::optional<QJsonObject> read = ReadShortcutFileAt(path);
+    QVERIFY(read.has_value());
+    QCOMPARE(*read, shortcuts_);
 }
 
 }  // namespace tsuzuku

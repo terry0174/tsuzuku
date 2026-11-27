@@ -1,7 +1,6 @@
 #include "ui/ShortcutsPage.h"
 
 #include <QDir>
-#include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QHBoxLayout>
@@ -526,21 +525,29 @@ void ShortcutsPage::OnImport()
     if (path.isEmpty()) {
         return;
     }
+    const QString native = QDir::toNativeSeparators(path);
     const QString name = QFileInfo(path).fileName();
-    QFile file(path);
-    if (!file.open(QIODevice::ReadOnly)) {
-        QMessageBox::warning(
-            this, tr("Import Shortcuts"),
-            tr("Cannot read %1: %2").arg(QDir::toNativeSeparators(path), file.errorString()));
-        return;
-    }
-    ShortcutFileError error = ShortcutFileError::NotJson;
-    const std::optional<QJsonObject> shortcuts = ReadShortcutFile(file.readAll(), &error);
+    ShortcutFileError error = ShortcutFileError::CannotRead;
+    QString reason;
+    const std::optional<QJsonObject> shortcuts = ReadShortcutFileAt(path, &error, &reason);
     if (!shortcuts) {
-        QMessageBox::warning(this, tr("Import Shortcuts"),
-                             error == ShortcutFileError::NotJson
-                                 ? tr("%1 is not a JSON file.").arg(name)
-                                 : tr("%1 has no keyboard shortcuts.").arg(name));
+        qCWarning(lcUi).noquote() << "Cannot import the shortcuts of" << native << ":" << reason;
+        QString text;
+        switch (error) {
+            case ShortcutFileError::CannotRead:
+                text = tr("Cannot read %1: %2").arg(native, reason);
+                break;
+            case ShortcutFileError::TooLarge:
+                text = tr("%1 is too large to be a file of shortcuts.").arg(name);
+                break;
+            case ShortcutFileError::NotJson:
+                text = tr("%1 is not a JSON file.").arg(name);
+                break;
+            case ShortcutFileError::NoShortcuts:
+                text = tr("%1 has no keyboard shortcuts.").arg(name);
+                break;
+        }
+        QMessageBox::warning(this, tr("Import Shortcuts"), text);
         return;
     }
     // Replacing them is undone only by importing what was before: asked.
@@ -552,7 +559,7 @@ void ShortcutsPage::OnImport()
                               QMessageBox::No) != QMessageBox::Yes) {
         return;
     }
-    qCInfo(lcUi).noquote() << "Importing the shortcuts of" << QDir::toNativeSeparators(path);
+    qCInfo(lcUi).noquote() << "Importing the shortcuts of" << native;
     QStringList lines;
     for (const ShortcutLoadIssue& issue : Import(*shortcuts)) {
         qCInfo(lcUi).noquote() << KeyboardShortcutManager::Describe(issue);
