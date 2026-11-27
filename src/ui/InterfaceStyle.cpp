@@ -10,8 +10,10 @@
 #include <QWidget>
 
 #include <algorithm>
+
 #include <cmath>
 #include <utility>
+#include "ui/Icons.h"
 
 namespace tsuzuku {
 
@@ -137,6 +139,12 @@ int InterfaceStyle::pixelMetric(PixelMetric metric, const QStyleOption* option,
                                 const QWidget* widget) const
 {
     const int fusion = QProxyStyle::pixelMetric(metric, option, widget);
+    if (metric == PM_LineEditIconSize && Scale(widget) > 1.0) {
+        // As large as the toolbar's for the font, in its steps: the bookmark
+        // star at the end of the location (M18.5-01). Fusion's margin is a
+        // quarter of it.
+        return std::max(fusion, ToolBarIconSide(widget->font()));
+    }
     return Grows(metric) ? int(std::lround(fusion * Scale(widget))) : fusion;
 }
 

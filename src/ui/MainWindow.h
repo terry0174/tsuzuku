@@ -195,8 +195,9 @@ private:
     void CreateMenus();
     void CreateToolBar();
     // The toolbar icons follow the font: 16 pixels, or the largest step of 8
-    // that fits in a line of a larger font.
-    void UpdateToolBarIconSize();
+    // that fits in a line of a larger font; the number of errors' in the
+    // status bar too (M18.5-01).
+    void UpdateIconSizes();
     void CreateStatusBar();
     // OpenPaths() for a path parsed: a folder or an archive opened as folders
     // are (M14-07), an image in the mode set for images, another file

@@ -697,7 +697,7 @@ void MainWindow::BringToFront()
 void MainWindow::changeEvent(QEvent* event)
 {
     if (event->type() == QEvent::FontChange && toolbar_ != nullptr) {
-        UpdateToolBarIconSize();
+        UpdateIconSizes();
     }
     if (event->type() == QEvent::FontChange && animation_frame_ != nullptr) {
         animation_widest_.clear();  // measured again in the new font
@@ -1476,13 +1476,16 @@ void MainWindow::CreateToolBar()
     full_screen_->setIcon(ThemedIcon(QStringLiteral("full-screen")));
     full_screen_->setToolTip(WithoutMnemonic(full_screen_->text()));
     toolbar_->addAction(full_screen_);
-    UpdateToolBarIconSize();
+    UpdateIconSizes();
 }
 
-void MainWindow::UpdateToolBarIconSize()
+void MainWindow::UpdateIconSizes()
 {
     const int side = ToolBarIconSide(font());
     toolbar_->setIconSize(QSize(side, side));
+    if (error_count_ != nullptr) {
+        error_count_->setIconSize(QSize(side, side));
+    }
 }
 
 void MainWindow::CreateStatusBar()
@@ -1515,6 +1518,7 @@ void MainWindow::CreateStatusBar()
     error_count_->setObjectName(QStringLiteral("errorCountButton"));
     error_count_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     error_count_->setIcon(ThemedIcon(QStringLiteral("image-error")));
+    error_count_->setIconSize(toolbar_->iconSize());  // as the toolbar's (UpdateIconSizes())
     error_count_->setFocusPolicy(Qt::NoFocus);
     error_count_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Ignored);
     error_count_->hide();

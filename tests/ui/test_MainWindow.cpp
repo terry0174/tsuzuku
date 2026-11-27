@@ -131,6 +131,7 @@ private slots:
     void statusBar_default_hasNoSizeGrip();
     void toolBar_navigationActions_useTheThemedIcons();
     void toolBar_fontSizes_growTheIconsInStepsOfEight();
+    void statusBar_fontSizes_errorIconAsTheToolBars();
     void toolBar_viewingButtons_followTheMode();
     void toolBar_zoomInTheThumbnailMode_changesTheThumbnailSize();
     void toolBar_zoomInThePreviewMode_zoomsThePage();
@@ -920,6 +921,27 @@ void TestMainWindow::toolBar_displayModeButton_showsAndSetsTheMode()
     QCOMPARE(button->text(), QStringLiteral("Fit Width"));
     QTest::keyClick(Preview(window), Qt::Key_M);  // the next one
     QCOMPARE(button->text(), QStringLiteral("Fit Height"));
+}
+
+void TestMainWindow::statusBar_fontSizes_errorIconAsTheToolBars()
+{
+    // The number of errors in the status bar: its icon as large as the
+    // toolbar's for the font, as the bookmark bar's and the search bar's
+    // (M18.5-01: 16 beside a large font).
+    MainWindow window(*settings_, paths_);
+    const auto* toolbar = window.findChild<QToolBar*>(QStringLiteral("navigationToolBar"));
+    const auto* errors = window.findChild<QToolButton*>(QStringLiteral("errorCountButton"));
+    QVERIFY(toolbar != nullptr && errors != nullptr);
+    QFont font = window.font();
+    for (const int points : {9, 24, 40}) {
+        font.setPointSize(points);
+        window.setFont(font);
+        QVERIFY2(errors->iconSize() == toolbar->iconSize(),
+                 qPrintable(QStringLiteral("%1 pt: %2, the toolbar's %3")
+                                .arg(points)
+                                .arg(errors->iconSize().height())
+                                .arg(toolbar->iconSize().height())));
+    }
 }
 
 void TestMainWindow::toolBar_fontSizes_growTheIconsInStepsOfEight()

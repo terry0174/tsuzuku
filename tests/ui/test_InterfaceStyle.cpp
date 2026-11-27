@@ -3,6 +3,7 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QImage>
+#include <QLineEdit>
 #include <QMenu>
 #include <QPainter>
 #include <QScopeGuard>
@@ -12,10 +13,12 @@
 #include <QTest>
 #include <QToolButton>
 
+#include <algorithm>
 #include <memory>
 
 #include "core/ThemePreference.h"
 #include "ui/Appearance.h"
+#include "ui/Icons.h"
 #include "ui/InterfaceStyle.h"
 
 namespace tsuzuku {
@@ -69,6 +72,7 @@ private slots:
     void scale_eachFont_howMuchLargerThanTheSystems();
     void pixelMetric_largerFont_indicatorsAndHandlesGrow();
     void pixelMetric_systemFont_asFusion();
+    void pixelMetric_largerFont_lineEditIconsAsTheToolBars();
     void subControlRect_largerFont_arrowsWiderTheTextNarrower();
     void menuCheckMark_largerFont_drawnLarger();
     void arrows_largerFont_drawnLarger();
@@ -129,6 +133,23 @@ void TestInterfaceStyle::pixelMetric_systemFont_asFusion()
         QCOMPARE(style_->pixelMetric(metric, nullptr, &box),
                  fusion_->pixelMetric(metric, nullptr, &box));
     }
+}
+
+void TestInterfaceStyle::pixelMetric_largerFont_lineEditIconsAsTheToolBars()
+{
+    // The icons of a line edit (the bookmark star at the end of the
+    // location, M18) as large as the toolbar's for its font: Fusion's 16
+    // beside a large font (M18.5-01). As Fusion's with the system's font.
+    QLineEdit edit;
+    const int fusion = fusion_->pixelMetric(QStyle::PM_LineEditIconSize, nullptr, &edit);
+    QCOMPARE(style_->pixelMetric(QStyle::PM_LineEditIconSize, nullptr, &edit), fusion);
+    edit.setFont(Larger(3));
+    const int side = style_->pixelMetric(QStyle::PM_LineEditIconSize, nullptr, &edit);
+    QCOMPARE(side, std::max(fusion, ToolBarIconSide(edit.font())));
+    QVERIFY2(side > fusion, qPrintable(QString::number(side)));
+    // The room around them with them.
+    QVERIFY(style_->pixelMetric(QStyle::PM_LineEditIconMargin, nullptr, &edit) >
+            fusion_->pixelMetric(QStyle::PM_LineEditIconMargin, nullptr, &edit));
 }
 
 void TestInterfaceStyle::subControlRect_largerFont_arrowsWiderTheTextNarrower()
