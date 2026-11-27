@@ -150,7 +150,7 @@ inline QByteArray WriteZip(const QList<ZipEntry>& entries, const QByteArray& com
 
         // The local file header and the data.
         Put32(out, 0x04034B50);
-        Put16(out, 20);  // version needed: 2.0
+        Put16(out, aes ? 51 : 20);  // version needed: 5.1 for AES, else 2.0
         Put16(out, flags);
         Put16(out, method);
         Put16(out, DosTime(entry.modified));
@@ -168,7 +168,7 @@ inline QByteArray WriteZip(const QList<ZipEntry>& entries, const QByteArray& com
         const bool folder = entry.name.endsWith('/');
         Put32(directory, 0x02014B50);
         Put16(directory, 20);  // made by: MS-DOS, 2.0
-        Put16(directory, 20);
+        Put16(directory, aes ? 51 : 20);
         Put16(directory, flags);
         Put16(directory, method);
         Put16(directory, DosTime(entry.modified));

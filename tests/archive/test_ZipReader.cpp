@@ -372,7 +372,8 @@ void TestZipReader::read_compressionMethods_giveTheData_data()
 void TestZipReader::read_compressionMethods_giveTheData()
 {
     // Each method libzip is built with gives the content back (M18.4: zlib,
-    // zstd and the others it decompresses with are updated).
+    // zstd and the others it decompresses with are updated). XZ, which
+    // Python's zipfile cannot write: read_xzWindowAtTheLimit_isRead.
     QFETCH(QString, name);
     VfsError error;
     const std::unique_ptr<ZipReader> reader = ZipReader::Open(
