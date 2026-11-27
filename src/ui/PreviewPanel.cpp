@@ -1232,6 +1232,7 @@ void PreviewPanel::ClearCache()
     loader_.CancelPreloads();
     cache_->Clear();
     preloaded_.clear();
+    UpdateShownBytes();  // what the pages shown shared with the cache: theirs alone now
     UpdateDebugOverlay();
 }
 

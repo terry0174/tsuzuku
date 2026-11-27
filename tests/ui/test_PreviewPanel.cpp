@@ -293,6 +293,7 @@ private slots:
     void clear_backToTheThumbnails_keepsThePages();
     void zoom_pageFromTheCache_isDrawnFromTheWholeImageOnceRead();
     void zoom_wholeImageReadAgain_countsInTheCache();
+    void clearCache_pageShown_countsItsImagesAsShown();
     void rotate_pageFromTheCache_isScaledFromTheWholeImage();
     void debugOverlay_preload_showsThePagesAroundAndTheCache();
     void resize_dragged_scalesThePageOnceItStops();
@@ -2489,6 +2490,24 @@ void TestPreviewPanel::zoom_wholeImageReadAgain_countsInTheCache()
     panel->PreviousPage();
     QTRY_COMPARE(panel->GetPage().path, PathOf(QStringLiteral("001.jpg")));
     QTRY_COMPARE(panel->GetCache().GetShownBytes(), qint64(0));
+}
+
+void TestPreviewPanel::clearCache_pageShown_countsItsImagesAsShown()
+{
+    // The cache emptied (the pixel limit changed), the images of the page
+    // shown are held by the panel alone: counted as shown at once, for the
+    // room of the preloading (M18.5's review: counted nowhere until another
+    // page showed).
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(32, 32));
+    QVERIFY(panel);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("001.jpg")));
+    // Its whole image, which the cache does not keep (方案 B); its scaled
+    // image is the cache's.
+    QCOMPARE(panel->GetCache().GetShownBytes(), ImageBytes(QSize(64, 48)));
+    panel->ClearCache();
+    QCOMPARE(panel->GetCache().GetShownBytes(),
+             ImageBytes(QSize(64, 48)) + ImageBytes(QSize(32, 24)));
 }
 
 void TestPreviewPanel::rotate_pageFromTheCache_isScaledFromTheWholeImage()
