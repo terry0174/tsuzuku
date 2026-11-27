@@ -95,6 +95,7 @@ private slots:
     void advanced_mostOverTheComputersMemory_warns();
     void advanced_newMemorySliders_writeTheSettings();
     void advanced_pixelLimit_isInTheMemorySection();
+    void page_rowGrows_everyRowAsTallAsItNeeds();
     void notes_cachesAndOverlay_sayWhatTheyAreFor();
     void slider_dragging_appliesOnlyOnRelease();
     void slider_keyboard_appliesAtOnce();
@@ -2154,6 +2155,54 @@ void TestSettingsDialog::advanced_pixelLimit_isInTheMemorySection()
     QVERIFY(top("memoryBar") < top("thumbnailMemorySlider"));
     QVERIFY(top("decodeMemorySlider") < top("maxMegapixelsSlider"));
     QVERIFY(top("maxMegapixelsSlider") < top("preloadPagesSlider"));
+}
+
+void TestSettingsDialog::page_rowGrows_everyRowAsTallAsItNeeds()
+{
+    // QFormLayout keeps the rows' heights for two widths in one list: the
+    // width it has, and its size hint's. Asked for its size hint (the
+    // dialog's layout asks), it has the other width's; when only the page's
+    // height changed after, the rows were placed at those heights: the
+    // expected use of memory, taller with its warning, was cut off, a note
+    // below it too tall (M18.5, Qt 6.12). The page is not as wide as its
+    // form would be (the dialog is wider or narrower): the two widths differ.
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+    ShowOnTab(dialog, QStringLiteral("A&dvanced"));
+    QWidget* content =
+        TabPage(dialog, QStringLiteral("A&dvanced"))->findChild<QScrollArea*>()->widget();
+    const auto* form = qobject_cast<const QFormLayout*>(content->layout()->itemAt(0)->layout());
+    QVERIFY(form != nullptr);
+    QVERIFY(content->width() != form->sizeHint().width());
+    // The first item, by its row, with less height than it needs at its
+    // width; none, empty.
+    const auto short_row = [form] {
+        for (int row = 0; row < form->rowCount(); ++row) {
+            for (const auto role :
+                 {QFormLayout::LabelRole, QFormLayout::FieldRole, QFormLayout::SpanningRole}) {
+                const QLayoutItem* item = form->itemAt(row, role);
+                if (item == nullptr || item->isEmpty()) {
+                    continue;
+                }
+                const QRect geometry = item->geometry();
+                const int needed = item->hasHeightForWidth()
+                                       ? item->heightForWidth(geometry.width())
+                                       : item->minimumSize().height();
+                if (geometry.height() < needed) {
+                    return QStringLiteral("row %1: %2 < %3")
+                        .arg(row)
+                        .arg(geometry.height())
+                        .arg(needed);
+                }
+            }
+        }
+        return QString();
+    };
+    QVERIFY2(short_row().isEmpty(), qPrintable(short_row()));
+    auto* view = dialog.findChild<MemoryUsageView*>();
+    QVERIFY(view != nullptr);
+    view->SetComputerMemory(qint64(1) << 30);  // 1.4 GB at most
+    QVERIFY(Find<QWidget>(dialog, "memoryWarning")->isVisible());
+    QTRY_VERIFY2(short_row().isEmpty(), qPrintable(short_row()));
 }
 
 void TestSettingsDialog::advanced_filenameEncoding_showsAndWritesTheSetting()

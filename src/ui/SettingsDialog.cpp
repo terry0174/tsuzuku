@@ -429,13 +429,31 @@ public:
     }
 };
 
+// The settings of a page, laid out from scratch when the scroll area makes
+// them another size. QFormLayout keeps the rows' heights for two widths in
+// one list, the width it has and its size hint's (Qt 6.12, qformlayout.cpp:
+// recalcHFW()): asked for its size hint (the dialog's layout asks), it has
+// the other width's; when only the height changed after, the rows were
+// placed at those heights: the expected use of memory, taller with its
+// warning, was cut off (M18.5).
+class PageContent : public QWidget {
+protected:
+    void resizeEvent(QResizeEvent* event) override
+    {
+        QWidget::resizeEvent(event);
+        // After the layout's own: it had the event first.
+        layout()->invalidate();
+        layout()->activate();
+    }
+};
+
 // A page of settings: its form scrolls when the dialog cannot be as tall as
 // the page (the screen bounds it), with "Restore Defaults" below it, in view
 // all the while (M15, 待處理清單 M12-R4).
 QWidget* Page(QFormLayout** form, QWidget* parent)
 {
     auto* page = new QWidget(parent);
-    auto* content = new QWidget;
+    auto* content = new PageContent;
     content->setObjectName(QStringLiteral("settingsPageContent"));
     auto* content_layout = new QVBoxLayout(content);
     content_layout->setContentsMargins(0, 0, 0, 0);
