@@ -32,7 +32,10 @@ namespace tsuzuku {
 // archive being read (SetReading()) keeps them between reads, as a 7z's
 // dictionary can be 256 MiB; the others (covers) let go of them after each
 // read, and are read one at a time, whatever the number of threads, as are
-// those decompressed to be listed (a solid RAR 5, a compressed TAR).
+// those decompressed to be listed (a solid RAR 5, a compressed TAR). What
+// was decompressed (the solid archives' cache, ArchiveDataCache) is kept for
+// the archive being read alone (M18.5-02): the others drop theirs once read
+// or listed, and the one before when another is read.
 class ArchiveBackend : public IVfsBackend {
 public:
     static constexpr int kDefaultMaxOpen = 8;

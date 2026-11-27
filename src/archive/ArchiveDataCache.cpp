@@ -90,6 +90,23 @@ void ArchiveDataCache::Remove(const QString& archive)
     by_key_.erase(found);
 }
 
+void ArchiveDataCache::RemoveFile(const QString& path)
+{
+    const QMutexLocker lock(&mutex_);
+    const QString prefix = path + u'|';  // KeyOf()'s
+    for (auto archive = archives_.begin(); archive != archives_.end();) {
+        if (!archive->key.startsWith(prefix)) {
+            ++archive;
+            continue;
+        }
+        for (const auto& content : archive->contents) {
+            bytes_ -= content.second.size();
+        }
+        by_key_.remove(archive->key);
+        archive = archives_.erase(archive);
+    }
+}
+
 std::optional<ArchiveDataCache::Index> ArchiveDataCache::FindIndex(const QString& archive,
                                                                    const QString& options)
 {

@@ -100,6 +100,9 @@ private slots:
     void read_archiveNotBeingRead_letsGoOfItsDecompressorWhenDone();
     void read_archivesNotBeingReadOnTwoThreads_oneAtATime();
     void list_archivesNotBeingReadOnTwoThreads_oneAtATime();
+    void setReading_anotherArchive_theOneBeforeLetsGoOfWhatItDecompressed();
+    void read_archiveNotBeingRead_keepsNothingDecompressed();
+    void list_compressedTarNotBeingRead_keepsNothingDecompressed();
     void closeIdle_archiveBeingRead_letsGoOfTheUnusedPass();
     void setOptions_decodesTheNamesAgain();
     void setNameEncoding_oneArchive_listsItsNamesInThatEncoding();
@@ -664,6 +667,69 @@ void TestArchiveBackend::list_archivesNotBeingReadOnTwoThreads_oneAtATime()
     other.join();
     QCOMPARE(wrong.load(), 0);
     QCOMPARE(backend.GetPeakOtherReads(), 1);
+}
+
+void TestArchiveBackend::setReading_anotherArchive_theOneBeforeLetsGoOfWhatItDecompressed()
+{
+    // M18.5-02 (the owner: A): the solid archives' cache keeps what the
+    // archive being read decompressed; left, as the pages of a folder left,
+    // that goes, its index staying. It stayed until other archives needed
+    // the room: 255 MiB after a 7z of 1,000 pages read through.
+    QTemporaryDir folder;
+    const QString archive = folder.filePath(QStringLiteral("a.7z"));
+    QVERIFY(QFile::copy(QStringLiteral(TSUZUKU_SOURCE_DIR "/tests/archives/solid.7z"), archive));
+    ArchiveBackend backend;
+    backend.SetReading(archive);
+    QCOMPARE(backend.Read(VfsPath{archive, QStringLiteral("02.txt")}, 100).bytes,
+             QByteArray("page 2 content\n"));
+    QVERIFY(ArchiveDataCache::Instance().GetBytes() > 0);
+    backend.SetReading(folder.path());
+    QCOMPARE(ArchiveDataCache::Instance().GetBytes(), qint64(0));
+    // Back in it: decompressed again.
+    backend.SetReading(archive);
+    QCOMPARE(backend.Read(VfsPath{archive, QStringLiteral("02.txt")}, 100).bytes,
+             QByteArray("page 2 content\n"));
+}
+
+void TestArchiveBackend::read_archiveNotBeingRead_keepsNothingDecompressed()
+{
+    // A cover: what was decompressed to read it goes with the decompressor
+    // (M18.5-02).
+    QTemporaryDir folder;
+    const QString archive = folder.filePath(QStringLiteral("a.7z"));
+    QVERIFY(QFile::copy(QStringLiteral(TSUZUKU_SOURCE_DIR "/tests/archives/solid.7z"), archive));
+    ArchiveBackend backend;
+    backend.SetReading(folder.path());
+    QCOMPARE(backend.Read(VfsPath{archive, QStringLiteral("02.txt")}, 100).bytes,
+             QByteArray("page 2 content\n"));
+    QCOMPARE(ArchiveDataCache::Instance().GetBytes(), qint64(0));
+}
+
+void TestArchiveBackend::list_compressedTarNotBeingRead_keepsNothingDecompressed()
+{
+    // A compressed TAR is decompressed to be listed: what that gave is kept
+    // for the archive being read only (M18.5-02), not for a cover.
+    QList<LibarchiveEntry> pages;
+    for (int i = 1; i <= 3; ++i) {
+        pages << LibarchiveEntry{.name = QStringLiteral("%1.jpg").arg(i),
+                                 .data = QByteArray(2000, char('a' + i))};
+    }
+    const QByteArray tar = WriteLibarchive(LibarchiveFormat::TarGzip, pages);
+    QTemporaryDir folder;
+    const QString cover = folder.filePath(QStringLiteral("a.tar.gz"));
+    const QString read = folder.filePath(QStringLiteral("b.tar.gz"));
+    for (const QString& path : {cover, read}) {
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QCOMPARE(file.write(tar), tar.size());
+    }
+    ArchiveBackend backend;
+    backend.SetReading(folder.path());
+    QCOMPARE(backend.List(VfsPath{cover, QString()}).nodes.size(), 3);
+    QCOMPARE(ArchiveDataCache::Instance().GetBytes(), qint64(0));
+    backend.SetReading(read);
+    QCOMPARE(backend.List(VfsPath{read, QString()}).nodes.size(), 3);
+    QVERIFY(ArchiveDataCache::Instance().GetBytes() > 0);
 }
 
 void TestArchiveBackend::closeIdle_archiveBeingRead_letsGoOfTheUnusedPass()

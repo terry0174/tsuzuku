@@ -72,6 +72,10 @@ public:
                 bool read = true);
     // Drops what is kept of archive (one that could not be listed).
     void Remove(const QString& archive);
+    // Drops the contents kept of the archive file at path (its absolute
+    // path), whatever its size and time: one no longer being read
+    // (ArchiveBackend, M18.5-02). Its index stays.
+    void RemoveFile(const QString& path);
 
     // The index of the archive listed with options (as a string: the names
     // depend on them). The least recently used go first, past kMaxIndexes.

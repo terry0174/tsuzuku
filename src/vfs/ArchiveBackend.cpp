@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <mutex>
 
+#include "archive/ArchiveDataCache.h"
 #include "archive/ArchiveFactory.h"
 #include "diagnostics/LogCategories.h"
 
@@ -124,6 +125,13 @@ QString UniqueName(const QString& folder, const QString& name, const QSet<QStrin
             return candidate;
         }
     }
+}
+
+// Drops what the solid archives' cache keeps of the archive at host: only the
+// archive being read keeps it (M18.5-02).
+void ForgetDecompressed(const QString& host)
+{
+    ArchiveDataCache::Instance().RemoveFile(QFileInfo(host).absoluteFilePath());
 }
 
 }  // namespace
@@ -336,6 +344,7 @@ VfsData ArchiveBackend::ReadEntry(const VfsPath& path, qint64 size, bool head)
         reading = IsReading(archive->host);
         if (!reading) {
             archive->reader->ReleaseDecompressors();
+            ForgetDecompressed(archive->host);
         }
     }
     // No longer being read since asked above: SetReading() could not take
@@ -345,6 +354,7 @@ VfsData ArchiveBackend::ReadEntry(const VfsPath& path, qint64 size, bool head)
         const std::lock_guard lock(archive->reading);
         if (!IsReading(archive->host)) {
             archive->reader->ReleaseDecompressors();
+            ForgetDecompressed(archive->host);
         }
     }
     if (data.error) {
@@ -415,6 +425,7 @@ ArchiveBackend::NameEncoding ArchiveBackend::GetNameEncoding(const QString& host
 void ArchiveBackend::SetReading(const QString& host)
 {
     std::shared_ptr<Archive> before;
+    QString before_host;
     {
         const QMutexLocker lock(&mutex_);
         if (host == reading_) {
@@ -426,7 +437,13 @@ void ArchiveBackend::SetReading(const QString& host)
                 break;
             }
         }
+        before_host = reading_;
         reading_ = host;
+    }
+    // What it decompressed goes at once, as the pages of a folder left
+    // (M18.5-02); a read in progress drops what it adds when it ends.
+    if (!before_host.isEmpty()) {
+        ForgetDecompressed(before_host);
     }
     // Not waiting for a read in progress (on the UI's thread): that read
     // lets go of the decompressors when it ends, the archive no longer
@@ -576,6 +593,9 @@ std::shared_ptr<ArchiveBackend::Archive> ArchiveBackend::Get(const QString& host
     archive->reader = ArchiveFactory::Open(info, options, error, turn);  // looked at already
     if (!archive->reader) {
         return nullptr;
+    }
+    if (!IsReading(host)) {
+        ForgetDecompressed(host);  // what listing it decompressed (M18.5-02)
     }
     archive->Build();
 
