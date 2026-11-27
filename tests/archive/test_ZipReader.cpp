@@ -83,6 +83,20 @@ QByteArray XzOfPageAskingFor256MiB()
         "9042990d010000000001595a");
 }
 
+// The content of each entry of tests/archives/methods.zip (written by
+// Python's zipfile, see the README there): text, then bytes of no pattern.
+QByteArray MethodsPage()
+{
+    QByteArray page("\xFF\xD8\xFF\xE0", 4);
+    page += QByteArray("page of a comic ").repeated(512);
+    quint32 x = 20261127;
+    for (int i = 0; i < 8192; ++i) {
+        x = (x * 1103515245U + 12345U) & 0x7FFFFFFFU;
+        page += static_cast<char>((x >> 16) & 0xFF);
+    }
+    return page;
+}
+
 }  // namespace
 
 // Reading ZIP archives with libzip (docs/milestones/M9-zip-cbz.md, 工作項目 2),
@@ -105,6 +119,9 @@ private slots:
     void open_truncated_isCorrupt();
     void open_utf8FlagOnInvalidName_isCorrupt();
     void read_encrypted_isEncrypted();
+    void read_aesEncrypted_isEncrypted();
+    void read_compressionMethods_giveTheData_data();
+    void read_compressionMethods_giveTheData();
     void read_unsupportedMethod_namesTheMethod();
     void read_wrongCrc_isDataCorrupt();
     void read_declaredSizeOverTheLimit_isTooLarge();
@@ -325,6 +342,49 @@ void TestZipReader::read_encrypted_isEncrypted()
     // (docs/milestones/M17-rar-7z.md, 加密的 ZIP、RAR、7z).
     QCOMPARE(data.error->detail, QStringLiteral("ZIP (ZipCrypto)"));
     QCOMPARE(data.error->path, (VfsPath{kPath, QStringLiteral("001.jpg")}));
+}
+
+void TestZipReader::read_aesEncrypted_isEncrypted()
+{
+    // libzip is built without AES (M18.4): an entry is never decrypted, as
+    // passwords are not asked for (M17). One of WinZip's AES is still told
+    // encrypted, the method from its extra field.
+    const QByteArray bytes = WriteZip(
+        {ZipEntry{.name = "001.jpg", .data = "x", .method = 8, .encrypted = true, .aes = 3}});
+    VfsError error;
+    const std::unique_ptr<ZipReader> reader = OpenBytes(bytes, &error);
+    QVERIFY2(reader, qPrintable(error.ToLogString()));
+    QVERIFY(reader->GetEntries()[0].encrypted);
+    const VfsData data = reader->Read(0, 100);
+    QVERIFY(data.error);
+    QCOMPARE(data.error->kind, VfsError::Kind::Encrypted);
+    QCOMPARE(data.error->detail, QStringLiteral("ZIP (AES-256)"));
+}
+
+void TestZipReader::read_compressionMethods_giveTheData_data()
+{
+    QTest::addColumn<QString>("name");
+    for (const char* name : {"stored.bin", "deflated.bin", "bzip2.bin", "lzma.bin", "zstd.bin"}) {
+        QTest::newRow(name) << QString::fromLatin1(name);
+    }
+}
+
+void TestZipReader::read_compressionMethods_giveTheData()
+{
+    // Each method libzip is built with gives the content back (M18.4: zlib,
+    // zstd and the others it decompresses with are updated).
+    QFETCH(QString, name);
+    VfsError error;
+    const std::unique_ptr<ZipReader> reader = ZipReader::Open(
+        QStringLiteral(TSUZUKU_SOURCE_DIR "/tests/archives/methods.zip"), {}, &error);
+    QVERIFY2(reader, qPrintable(error.ToLogString()));
+    const qsizetype index = NamesOf(*reader).indexOf(name);
+    QVERIFY(index >= 0);
+    const VfsData data = reader->Read(index, 1 << 20);
+    if (data.error) {
+        QFAIL(qPrintable(data.error->ToLogString()));
+    }
+    QCOMPARE(data.bytes, MethodsPage());
 }
 
 void TestZipReader::read_unsupportedMethod_namesTheMethod()

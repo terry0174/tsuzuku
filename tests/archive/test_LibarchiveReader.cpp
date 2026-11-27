@@ -71,6 +71,8 @@ private slots:
     void open_decomposedNames_composed();
     void hasLegacyNames_tarAnd7z_whetherAnyIsNotUtf8();
     void open_compressedTar_isSolidAndReads();
+    void read_tarCompressions_giveThePages_data();
+    void read_tarCompressions_giveThePages();
     void open_compressedTarCutShort_listsWhatIsBefore();
     void read_largerThanTheLimit_isTooLarge();
     void readHead_entry_givesTheStart();
@@ -880,6 +882,37 @@ void TestLibarchiveReader::open_compressedTar_isSolidAndReads()
     QVERIFY(reader->IsSolid());  // one stream
     for (const qsizetype index : {4, 1}) {
         QCOMPARE(reader->Read(index, 1 << 20).bytes, pages[index].data);
+    }
+}
+
+void TestLibarchiveReader::read_tarCompressions_giveThePages_data()
+{
+    QTest::addColumn<int>("format");  // LibarchiveFormat
+    QTest::newRow("gzip") << int(LibarchiveFormat::TarGzip);
+    QTest::newRow("bzip2") << int(LibarchiveFormat::TarBzip2);
+    QTest::newRow("xz") << int(LibarchiveFormat::TarXz);
+    QTest::newRow("lzma") << int(LibarchiveFormat::TarLzma);
+    QTest::newRow("zstd") << int(LibarchiveFormat::TarZstd);
+}
+
+void TestLibarchiveReader::read_tarCompressions_giveThePages()
+{
+    // Each compression libarchive is built with gives the pages back (M18.4:
+    // zlib, zstd and the others it decompresses with are updated). A page
+    // of text too: random bytes, the compressors store mostly as they are.
+    QFETCH(int, format);
+    QList<LibarchiveEntry> pages = Pages(3, 20'000);
+    pages.append(LibarchiveEntry{.name = QStringLiteral("04.jpg"),
+                                 .data = QByteArray("page of a comic ").repeated(4000)});
+    const QByteArray bytes = WriteLibarchive(LibarchiveFormat(format), pages);
+    QCOMPARE(SniffArchiveFormat(bytes), ArchiveFormat::Tar);
+    const auto reader = OpenBytes(bytes, ArchiveFormat::Tar);
+    QVERIFY(reader);
+    QCOMPARE(reader->GetEntries().size(), pages.size());
+    for (qsizetype index = 0; index < pages.size(); ++index) {
+        const VfsData data = reader->Read(index, 1 << 20);
+        QVERIFY2(!data.error, qPrintable(pages[index].name));
+        QCOMPARE(data.bytes, pages[index].data);
     }
 }
 

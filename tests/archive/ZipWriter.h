@@ -17,8 +17,8 @@ namespace tsuzuku::test {
 // Writes ZIP archives in memory for the tests, byte by byte, so that they can
 // hold what other tools would not write: names in any encoding with or
 // without the UTF-8 flag, compression methods no reader supports, the
-// encryption flag on data that is not encrypted, wrong checksums and sizes.
-// No ZIP64, no data descriptors.
+// encryption flag (traditional or WinZip's AES) on data that is not
+// encrypted, wrong checksums and sizes. No ZIP64, no data descriptors.
 
 // Every member has a default, so that designated initializers can leave any
 // of them out: GCC and Clang warn about members without one
@@ -33,6 +33,11 @@ struct ZipEntry {
     // General purpose bit 0. The data is not really encrypted: it only gets
     // the 12 bytes of the encryption header in front, which readers expect.
     bool encrypted = false;
+    // With encrypted: WinZip's AES of this strength (1: 128 bits, 2: 192,
+    // 3: 256) instead: method 99, the method in its extra field (AE-2: no
+    // CRC), the salt, the password check and the authentication code around
+    // the data. Not really encrypted either.
+    int aes = 0;
     std::optional<quint32> crc{};   // instead of the data's CRC-32
     std::optional<quint32> size{};  // instead of the data's size (uncompressed)
     // When not empty, an Info-ZIP Unicode Path extra field with this name.
@@ -101,6 +106,14 @@ inline quint32 DosDate(const QDateTime& time)
 inline QByteArray ExtraOf(const ZipEntry& entry)
 {
     QByteArray extra;
+    if (entry.encrypted && entry.aes > 0) {
+        Put16(extra, 0x9901);
+        Put16(extra, 7);
+        Put16(extra, 2);  // AE-2
+        extra += "AE";
+        extra += static_cast<char>(entry.aes);
+        Put16(extra, entry.method);
+    }
     if (!entry.unicode_path.isEmpty()) {
         const QByteArray path = entry.unicode_path.toUtf8();
         Put16(extra, 0x7075);
@@ -121,11 +134,15 @@ inline QByteArray WriteZip(const QList<ZipEntry>& entries, const QByteArray& com
     QByteArray out;
     QByteArray directory;
     for (const ZipEntry& entry : entries) {
+        const bool aes = entry.encrypted && entry.aes > 0;
         QByteArray stored = entry.method == 8 ? Deflate(entry.data) : entry.data;
-        if (entry.encrypted) {
+        if (aes) {
+            stored = QByteArray(4 + 4 * entry.aes + 2, '\0') + stored + QByteArray(10, '\0');
+        } else if (entry.encrypted) {
             stored.prepend(QByteArray(12, '\0'));  // the traditional encryption header
         }
-        const quint32 crc = entry.crc.value_or(Crc32(entry.data));
+        const quint32 method = aes ? 99U : entry.method;
+        const quint32 crc = entry.crc.value_or(aes ? 0U : Crc32(entry.data));
         const quint32 size = entry.size.value_or(static_cast<quint32>(entry.data.size()));
         const quint32 flags = (entry.encrypted ? 0x0001U : 0U) | (entry.utf8 ? 0x0800U : 0U);
         const QByteArray extra = ExtraOf(entry);
@@ -135,7 +152,7 @@ inline QByteArray WriteZip(const QList<ZipEntry>& entries, const QByteArray& com
         Put32(out, 0x04034B50);
         Put16(out, 20);  // version needed: 2.0
         Put16(out, flags);
-        Put16(out, entry.method);
+        Put16(out, method);
         Put16(out, DosTime(entry.modified));
         Put16(out, DosDate(entry.modified));
         Put32(out, crc);
@@ -153,7 +170,7 @@ inline QByteArray WriteZip(const QList<ZipEntry>& entries, const QByteArray& com
         Put16(directory, 20);  // made by: MS-DOS, 2.0
         Put16(directory, 20);
         Put16(directory, flags);
-        Put16(directory, entry.method);
+        Put16(directory, method);
         Put16(directory, DosTime(entry.modified));
         Put16(directory, DosDate(entry.modified));
         Put32(directory, crc);
