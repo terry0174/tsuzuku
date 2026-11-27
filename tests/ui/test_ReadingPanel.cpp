@@ -74,6 +74,16 @@ QString PageName(int index)
     return QStringLiteral("%1.png").arg(index + 1, 3, 10, QLatin1Char('0'));
 }
 
+// The size page is drawn at: scaled to it, or decoded at it (a PNG shown at
+// a quarter of its width, M18.5, 工作項目 3).
+QSize DrawnSize(const LoadedPage& page)
+{
+    if (!page.scaled.isNull()) {
+        return page.scaled.size();
+    }
+    return page.image ? page.image->image.size() : QSize();
+}
+
 VfsPath PagePath(int index)
 {
     return VfsPath{JoinPath(kBook, PageName(index)), QString()};
@@ -489,8 +499,8 @@ void TestReadingPanel::setWidthPercent_narrower_theViewStaysOnThePage()
     QCOMPARE(panel->GetLayout().GetColumnLeft(), 25);
     QCOMPARE(panel->GetScroll(), 150);  // page 3's top, 2 x 75
     QVERIFY(view_changed.count() > 0);
-    // Loaded again at the new width.
-    QTRY_COMPARE_WITH_TIMEOUT(panel->GetLoadedPage(2)->scaled.size(), QSize(50, 75), kTimeoutMs);
+    // Loaded again at the new width: a quarter of the page's 200, decoded at it.
+    QTRY_COMPARE_WITH_TIMEOUT(DrawnSize(*panel->GetLoadedPage(2)), QSize(50, 75), kTimeoutMs);
 }
 
 void TestReadingPanel::setScroll_outOfTheColumn_clamped()

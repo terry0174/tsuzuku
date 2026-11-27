@@ -162,6 +162,14 @@ private slots:
     void load_thumbnailOverThePixelLimit_isRefused();
     void load_shownLessThanHalf_decodesSmallerNotScaled();
     void load_shownHalfOrMore_decodesTheWholeImage();
+    // PNG decoded smaller (docs/milestones/M18.5-memory.md, 工作項目 3).
+    void load_pngThumbnail_decodesSmallerThenScales();
+    void load_pngThumbnail_looksAsTheWholeImageScaled_data();
+    void load_pngThumbnail_looksAsTheWholeImageScaled();
+    void load_interlacedPngThumbnail_decodesTheWholeImage();
+    void load_pngShownLessThanHalf_decodesSmallerNotScaled();
+    void load_truncatedPngThumbnail_keepsWhatWasRead();
+    void estimateMemory_pngThumbnail_isTheSmallerDecode();
     // The decoding memory budget (docs/milestones/M18.5-memory.md).
     void estimateMemory_wholeImage_isItsPixelsACopyAndTheFile();
     void estimateMemory_thumbnail_isTheDecodedTheSmallImageAndTheFile();
@@ -639,6 +647,123 @@ void TestImageLoader::load_thumbnailOverThePixelLimit_isRefused()
     QVERIFY(!loader.Load(TestImageVfsPath(QStringLiteral("jpeg/baseline.jpg")),
                          Thumbnail(QSize(8, 8)), &error));
     QCOMPARE(error.reason, LoadError::Reason::TooLarge);
+}
+
+void TestImageLoader::load_pngThumbnail_decodesSmallerThenScales()
+{
+    // 64 x 48 in 8 x 8: the rows averaged 8 x 8 while libpng reads them, to
+    // 8 x 6, already the thumbnail's size; the whole image is never in memory.
+    const ImageLoader loader(*vfs_);
+    LoadError error;
+    const std::optional<LoadedImage> loaded = loader.Load(
+        TestImageVfsPath(QStringLiteral("png/rgb.png")), Thumbnail(QSize(8, 8)), &error);
+    QVERIFY2(loaded.has_value(), qPrintable(error.message));
+    QCOMPARE(loaded->stored_size, QSize(64, 48));
+    QCOMPARE(loaded->decoded_size, QSize(8, 6));
+    QCOMPARE(loaded->image.size(), QSize(8, 6));
+}
+
+void TestImageLoader::load_pngThumbnail_looksAsTheWholeImageScaled_data()
+{
+    QTest::addColumn<QString>("file");
+    QTest::addColumn<QSize>("box");
+    // Not png/icc-display-p3.png: a thumbnail's colours are converted after
+    // it is scaled down, which differs from the whole image converted, then
+    // scaled, where saturated colours meet (by up to 18 in 20 x 20), also
+    // when decoded whole. test_PngDecoder compares it before the conversion.
+    const char* const files[] = {
+        "png/rgb.png",  "png/rgba.png",  "png/palette.png",   "png/palette-transparent.png",
+        "png/gray.png", "png/16bit.png", "png/16bit-rgba.png"};
+    for (const char* file : files) {
+        // Halved; by 8; halved, then scaled to 20 x 15.
+        QTest::addRow("%s in 32", file) << QString::fromLatin1(file) << QSize(32, 32);
+        QTest::addRow("%s in 8", file) << QString::fromLatin1(file) << QSize(8, 8);
+        QTest::addRow("%s in 20", file) << QString::fromLatin1(file) << QSize(20, 20);
+    }
+}
+
+void TestImageLoader::load_pngThumbnail_looksAsTheWholeImageScaled()
+{
+    // Averaged while read (premultiplied, where there is transparency), then
+    // scaled to the thumbnail's size: about as the whole image scaled down.
+    QFETCH(QString, file);
+    QFETCH(QSize, box);
+    const ImageLoader loader(*vfs_);
+    LoadError error;
+    const std::optional<LoadedImage> thumbnail =
+        loader.Load(TestImageVfsPath(file), Thumbnail(box), &error);
+    QVERIFY2(thumbnail.has_value(), qPrintable(error.message));
+    QVERIFY(thumbnail->decoded_size.width() < 64);  // decoded smaller
+    const std::optional<LoadedImage> whole = loader.Load(TestImageVfsPath(file), &error);
+    QVERIFY2(whole.has_value(), qPrintable(error.message));
+    const QImage expected = whole->image.scaled(thumbnail->image.size(), Qt::IgnoreAspectRatio,
+                                                Qt::SmoothTransformation);
+    const ImageDifference difference = CompareImages(thumbnail->image, expected);
+    QVERIFY(difference.same_size);
+    QVERIFY2(
+        difference.max <= 8 && difference.mean <= 2.0,
+        qPrintable(QStringLiteral("max %1, mean %2").arg(difference.max).arg(difference.mean)));
+}
+
+void TestImageLoader::load_interlacedPngThumbnail_decodesTheWholeImage()
+{
+    // Adam7's passes each go over the whole image: decoded whole, then scaled.
+    const ImageLoader loader(*vfs_);
+    LoadError error;
+    const std::optional<LoadedImage> loaded = loader.Load(
+        TestImageVfsPath(QStringLiteral("png/interlaced.png")), Thumbnail(QSize(8, 8)), &error);
+    QVERIFY2(loaded.has_value(), qPrintable(error.message));
+    QCOMPARE(loaded->decoded_size, QSize(64, 48));
+    QCOMPARE(loaded->image.size(), QSize(8, 6));
+}
+
+void TestImageLoader::load_pngShownLessThanHalf_decodesSmallerNotScaled()
+{
+    // A page shown at a quarter: decoded at a quarter, as JPEG; its loader
+    // scales it as shown.
+    const ImageLoader loader(*vfs_);
+    LoadError error;
+    const std::optional<LoadedImage> loaded = loader.Load(
+        TestImageVfsPath(QStringLiteral("png/rgb.png")), ShownWithin(QSize(16, 16)), &error);
+    QVERIFY2(loaded.has_value(), qPrintable(error.message));
+    QCOMPARE(loaded->decoded_size, QSize(16, 12));
+    QCOMPARE(loaded->image.size(), QSize(16, 12));
+}
+
+void TestImageLoader::load_truncatedPngThumbnail_keepsWhatWasRead()
+{
+    // The rows read are kept, those missing grey, as when decoded whole: the
+    // thumbnail looks as the whole truncated image scaled down.
+    const ImageLoader loader(*vfs_);
+    const QString file = QStringLiteral("broken/png-truncated.png");
+    LoadError error;
+    const std::optional<LoadedImage> thumbnail =
+        loader.Load(TestImageVfsPath(file), Thumbnail(QSize(16, 16)), &error);
+    QVERIFY2(thumbnail.has_value(), qPrintable(error.message));
+    QVERIFY2(thumbnail->warnings.join(u' ').contains(QStringLiteral("truncated")),
+             qPrintable(thumbnail->warnings.join(u' ')));
+    QCOMPARE(thumbnail->decoded_size, QSize(16, 12));
+    const std::optional<LoadedImage> whole = loader.Load(TestImageVfsPath(file), &error);
+    QVERIFY2(whole.has_value(), qPrintable(error.message));
+    const QImage expected =
+        whole->image.scaled(QSize(16, 12), Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+    const ImageDifference difference = CompareImages(thumbnail->image, expected);
+    QVERIFY2(
+        difference.max <= 8 && difference.mean <= 2.0,
+        qPrintable(QStringLiteral("max %1, mean %2").arg(difference.max).arg(difference.mean)));
+}
+
+void TestImageLoader::estimateMemory_pngThumbnail_isTheSmallerDecode()
+{
+    const ImageLoader loader(*vfs_);
+    const QByteArray data = ReadTestImage(QStringLiteral("png/rgb.png"));
+    const qint64 thumbnail = loader.EstimateMemory(data, Thumbnail(QSize(8, 8)));
+    QVERIFY(thumbnail >= data.size() + 2 * ImageBytes(QSize(8, 6)));
+    QVERIFY(thumbnail < data.size() + ImageBytes(QSize(64, 48)));
+    // Interlaced: the whole image.
+    const QByteArray interlaced = ReadTestImage(QStringLiteral("png/interlaced.png"));
+    QVERIFY(loader.EstimateMemory(interlaced, Thumbnail(QSize(8, 8))) >=
+            interlaced.size() + ImageBytes(QSize(64, 48)));
 }
 
 void TestImageLoader::estimateMemory_wholeImage_isItsPixelsACopyAndTheFile()

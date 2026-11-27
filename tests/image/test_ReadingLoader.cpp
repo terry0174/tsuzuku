@@ -336,17 +336,18 @@ void TestReadingLoader::loadPages_noLongerAsked_droppedUnlessStarted()
 void TestReadingLoader::loadPages_anotherWidth_loadedAgainAtIt()
 {
     // The window narrower before the page arrived: only the page at the new
-    // width arrives (a PNG: a JPEG a quarter as wide is decoded that wide).
+    // width arrives. 20 wide, decoded at 32 (halved), then scaled; a quarter,
+    // 16, is decoded that wide, with nothing to scale (M18.5, 工作項目 3).
     ReadingLoader pages(*loader_, *scheduler_);
     QSignalSpy loaded(&pages, &ReadingLoader::PageLoaded);
     {
         LaneGate reading(*scheduler_, TaskScheduler::Lane::Read);
         pages.LoadPages({Page(0, QStringLiteral("002.png"), 32)});
-        pages.LoadPages({Page(0, QStringLiteral("002.png"), 16)});
+        pages.LoadPages({Page(0, QStringLiteral("002.png"), 20)});
     }
     QVERIFY(Settle());
     QCOMPARE(loaded.count(), 1);
-    QCOMPARE(loaded.first().at(1).value<LoadedPage>().scaled.size(), QSize(16, 12));
+    QCOMPARE(loaded.first().at(1).value<LoadedPage>().scaled.size(), QSize(20, 15));
 }
 
 void TestReadingLoader::loadPages_originalSize_wholeAndNotScaled()
@@ -367,19 +368,20 @@ void TestReadingLoader::loadPages_originalSize_wholeAndNotScaled()
 void TestReadingLoader::loadPages_anotherInterpolation_loadedAgainWithIt()
 {
     // The interpolation switched (I) before the page arrived: only the page
-    // scaled with the new one arrives (code review).
+    // scaled with the new one arrives (code review). 20 wide: decoded at 32,
+    // then scaled (as in loadPages_anotherWidth_loadedAgainAtIt).
     ReadingLoader pages(*loader_, *scheduler_);
     QSignalSpy loaded(&pages, &ReadingLoader::PageLoaded);
     {
         LaneGate reading(*scheduler_, TaskScheduler::Lane::Read);
-        pages.LoadPages({Page(0, QStringLiteral("002.png"), 16)});
+        pages.LoadPages({Page(0, QStringLiteral("002.png"), 20)});
         pages.SetInterpolation(Interpolation::Lanczos);
-        pages.LoadPages({Page(0, QStringLiteral("002.png"), 16)});
+        pages.LoadPages({Page(0, QStringLiteral("002.png"), 20)});
     }
     QVERIFY(Settle());
     QCOMPARE(loaded.count(), 1);
     const auto page = loaded.first().at(1).value<LoadedPage>();
-    QCOMPARE(page.scaled.size(), QSize(16, 12));
+    QCOMPARE(page.scaled.size(), QSize(20, 15));
     QCOMPARE(page.interpolation, Interpolation::Lanczos);
 }
 

@@ -5,8 +5,10 @@
 #include <QByteArray>
 #include <QColor>
 
+#include <algorithm>
 #include <csetjmp>
 #include <cstring>
+#include <vector>
 
 #include <png.h>
 
@@ -39,8 +41,114 @@ struct PngReader {
 
     int rows_read = 0;  // complete rows (of all passes)
 
+    // Decoding smaller (docs/milestones/M18.5-memory.md, 工作項目 3): each
+    // factor x factor block of the file is a pixel of the image, out_width
+    // wide; the byte of alpha in the 4 of a pixel.
+    int factor = 1;
+    int out_width = 0;
+    int alpha_index = 3;
+
     ~PngReader() { png_destroy_read_struct(&png, &info, nullptr); }
 };
+
+// Whether the header says interlaced (Adam7), which is decoded whole: the
+// signature (8 bytes), then IHDR, its length and type (8), width and height
+// (8), bit depth, colour type, compression, filter, interlace.
+bool IsInterlaced(QByteArrayView data)
+{
+    return data.size() > 28 && data[28] != 0;
+}
+
+// The most an image of stored size is decoded smaller to be fitted in box:
+// 8, 4 or 2, the largest that still covers the fitted size, so that scaling
+// down to it keeps the quality (as JPEG's); 1 for not at all.
+int ReductionFor(QSize stored, QSize box)
+{
+    const QSize fitted = FitWithin(stored, box);
+    for (const int factor : {8, 4, 2}) {
+        if ((stored.width() + factor - 1) / factor >= fitted.width() &&
+            (stored.height() + factor - 1) / factor >= fitted.height()) {
+            return factor;
+        }
+    }
+    return 1;
+}
+
+QSize Reduced(QSize stored, int factor)
+{
+    return QSize((stored.width() + factor - 1) / factor, (stored.height() + factor - 1) / factor);
+}
+
+// Adds a row of the file as libpng gives it (4 bytes a pixel) to sums: for
+// each pixel of the smaller image, the 4 sums of the reader.factor columns
+// it covers. Premultiplied with transparency, as Qt scales images down, so
+// that the colour of what is transparent does not show.
+void AddRow(const PngReader& reader, const uchar* row, quint32* sums)
+{
+    const int width = int(reader.width);
+    const uchar* pixel = row;
+    for (int x = 0; x < reader.out_width; ++x) {
+        quint32* sum = sums + qsizetype(x) * 4;
+        const int columns = std::min(reader.factor, width - x * reader.factor);
+        for (int column = 0; column < columns; ++column, pixel += 4) {
+            if (reader.has_alpha) {
+                const quint32 alpha = pixel[reader.alpha_index];
+                for (int channel = 0; channel < 4; ++channel) {
+                    sum[channel] += channel == reader.alpha_index
+                                        ? alpha
+                                        : (quint32(pixel[channel]) * alpha + 127) / 255;
+                }
+            } else {
+                for (int channel = 0; channel < 4; ++channel) {
+                    sum[channel] += pixel[channel];
+                }
+            }
+        }
+    }
+}
+
+// Writes the averages of sums, of blocks rows rows high, into out (a row of
+// the smaller image), and clears sums for the next blocks.
+void WriteRow(const PngReader& reader, int rows, quint32* sums, uchar* out)
+{
+    const int width = int(reader.width);
+    for (int x = 0; x < reader.out_width; ++x) {
+        const int columns = std::min(reader.factor, width - x * reader.factor);
+        const quint32 count = quint32(columns) * quint32(rows);
+        quint32* sum = sums + qsizetype(x) * 4;
+        uchar* pixel = out + qsizetype(x) * 4;
+        for (int channel = 0; channel < 4; ++channel) {
+            pixel[channel] = uchar((sum[channel] + count / 2) / count);
+            sum[channel] = 0;
+        }
+    }
+}
+
+// Ends the blocks a file cut short ends in, the rows missing in them taken
+// as the colour the image was filled with (as when decoded whole): row is
+// overwritten. Nothing to do when the file ends between two blocks.
+void EndBlocks(const PngReader& reader, uchar* row, quint32* sums, QImage* image)
+{
+    const int factor = reader.factor;
+    const int read = reader.rows_read % factor;
+    if (read == 0) {
+        return;
+    }
+    const int block = reader.rows_read / factor;
+    const int rows = std::min(factor, int(reader.height) - block * factor);
+    // Neutral grey, or transparent (premultiplied, all 0).
+    for (png_uint_32 x = 0; x < reader.width; ++x) {
+        for (int channel = 0; channel < 4; ++channel) {
+            row[qsizetype(x) * 4 + channel] = reader.has_alpha                ? 0
+                                              : channel == reader.alpha_index ? 255
+                                                                              : 128;
+        }
+    }
+    for (int missing = read; missing < rows; ++missing) {
+        AddRow(reader, row, sums);
+    }
+    WriteRow(reader, rows, sums, image->bits() + qsizetype(block) * image->bytesPerLine());
+}
 
 void OnError(png_structp png, png_const_charp message)
 {
@@ -126,6 +234,28 @@ bool ReadRows(PngReader* reader, uchar* pixels, qsizetype bytes_per_line)
     return true;
 }
 
+// Reads the rows (not interlaced) one by one into row, and averages each
+// block of reader->factor of them into a row of pixels; rows_read counts
+// them. False on error, with the rows of the blocks cut short in sums.
+bool ReadRowsReduced(PngReader* reader, uchar* row, quint32* sums, uchar* pixels,
+                     qsizetype bytes_per_line)
+{
+    if (setjmp(png_jmpbuf(reader->png))) {
+        return false;
+    }
+    const png_uint_32 factor = png_uint_32(reader->factor);
+    for (png_uint_32 y = 0; y < reader->height; ++y) {
+        png_read_row(reader->png, row, nullptr);
+        ++reader->rows_read;
+        AddRow(*reader, row, sums);
+        if ((y + 1) % factor == 0 || y + 1 == reader->height) {
+            WriteRow(*reader, int(y % factor) + 1, sums,
+                     pixels + qsizetype(y / factor) * bytes_per_line);
+        }
+    }
+    return true;
+}
+
 #ifdef _MSC_VER
 #pragma warning(pop)
 #endif
@@ -185,17 +315,41 @@ std::optional<DecodedImage> PngDecoder::Decode(QByteArrayView data, const Decode
                        QStringLiteral("%1 x %2 pixels").arg(reader.width).arg(reader.height));
         return std::nullopt;
     }
-    QImage image(static_cast<int>(reader.width), static_cast<int>(reader.height),
-                 reader.has_alpha ? QImage::Format_ARGB32 : QImage::Format_RGB32);
+    const QSize stored(static_cast<int>(reader.width), static_cast<int>(reader.height));
+    // Adam7's passes each go over the whole image: interlaced, decoded whole.
+    if (options.target_size && reader.passes == 1) {
+        reader.factor = ReductionFor(stored, *options.target_size);
+    }
+    const QSize size = Reduced(stored, reader.factor);
+    // Averaged premultiplied while read; or premultiplied once read whole.
+    const QImage::Format format = !reader.has_alpha   ? QImage::Format_RGB32
+                                  : reader.factor > 1 ? QImage::Format_ARGB32_Premultiplied
+                                                      : QImage::Format_ARGB32;
+    QImage image(size, format);
     if (image.isNull()) {
         SetDecodeError(
             error, LoadError::Reason::OutOfMemory,
-            QStringLiteral("cannot allocate %1 x %2 pixels").arg(reader.width).arg(reader.height));
+            QStringLiteral("cannot allocate %1 x %2 pixels").arg(size.width()).arg(size.height()));
         return std::nullopt;
     }
     // Rows a file cut short does not reach stay neutral grey, or transparent.
     image.fill(reader.has_alpha ? QColor(Qt::transparent) : QColor(128, 128, 128));
-    if (!ReadRows(&reader, image.bits(), image.bytesPerLine())) {
+    bool read = false;
+    if (reader.factor > 1) {
+        reader.out_width = size.width();
+        reader.alpha_index = QSysInfo::ByteOrder == QSysInfo::LittleEndian ? 3 : 0;
+        std::vector<uchar> row(
+            std::max<size_t>(png_get_rowbytes(reader.png, reader.info), size_t(reader.width) * 4));
+        std::vector<quint32> sums(size_t(size.width()) * 4);
+        read =
+            ReadRowsReduced(&reader, row.data(), sums.data(), image.bits(), image.bytesPerLine());
+        if (!read) {
+            EndBlocks(reader, row.data(), sums.data(), &image);
+        }
+    } else {
+        read = ReadRows(&reader, image.bits(), image.bytesPerLine());
+    }
+    if (!read) {
         if (reader.rows_read == 0) {
             SetDecodeError(error, LoadError::Reason::Corrupt, QString::fromUtf8(reader.error));
             return std::nullopt;
@@ -210,10 +364,33 @@ std::optional<DecodedImage> PngDecoder::Decode(QByteArrayView data, const Decode
         decoded.icc_profile = QByteArray(reinterpret_cast<const char*>(reader.icc_profile),
                                          static_cast<qsizetype>(reader.icc_length));
     }
-    decoded.image =
-        reader.has_alpha ? image.convertToFormat(QImage::Format_ARGB32_Premultiplied) : image;
+    if (image.format() == QImage::Format_ARGB32) {
+        image.convertTo(QImage::Format_ARGB32_Premultiplied);  // in place: no copy
+    }
+    decoded.image = std::move(image);
     decoded.bit_depth = reader.bit_depth;
     return decoded;
+}
+
+QSize PngDecoder::DecodedSize(QByteArrayView data, const ImageInfo& info,
+                              const DecodeOptions& options) const
+{
+    if (!options.target_size || IsInterlaced(data)) {
+        return info.size;
+    }
+    return Reduced(info.size, ReductionFor(info.size, *options.target_size));
+}
+
+qint64 PngDecoder::DecodeMemory(QByteArrayView data, const ImageInfo& info,
+                                const DecodeOptions& options) const
+{
+    const QSize size = DecodedSize(data, info, options);
+    if (size == info.size) {
+        return ImageBytes(size);
+    }
+    // A row of the file as libpng gives it, and the sums of a row of blocks.
+    return ImageBytes(size) + qint64(info.size.width()) * 4 +
+           qint64(size.width()) * 4 * qint64(sizeof(quint32));
 }
 
 }  // namespace tsuzuku
