@@ -211,12 +211,48 @@ build\dev-release\tsuzuku-decode-check.exe "$env:TEMP\tsuzuku-test\animation" --
 
 每個檔案一列：結果（OK、WARNING、ERROR）、依檔頭判斷的格式、尺寸（圖片本身的，加上 `--thumbnail` 時也是）、方向、色彩、解碼耗時、檔名，以及警告或錯誤的原因；最後列出統計。結束代碼：全部解碼成功為 0，有檔案失敗為 1，輸入或輸出無法使用為 2。只檢查副檔名屬於支援格式的檔案。壓縮檔內的圖片把壓縮檔當成資料夾，例如 `第01卷.zip\第1話\001.jpg`（`--png` 也存在這個位置）；無法開啟的壓縮檔自己一列，說明原因。量測速度時用 Release 建置（`build\dev-release`），Debug 建置的解碼慢數倍。
 
+### 記憶體的量測工具
+
+以程式本身的視窗跑一段操作（情境），每 20 毫秒記錄記憶體，與記憶體的預算比較（[M18.5-memory.md](milestones/M18.5-memory.md)）。視窗只在記憶體中繪製，不會出現在桌面；設定是預設值，放在暫存資料夾（可攜版），不會讀寫使用者的設定與資料。量的是「程式」：認可大小（程式向系統要的記憶體，Windows 的 private bytes）減去三個可以設定的快取（頁面、縮圖、solid 壓縮檔）。預算是平常（每一段的中位數）128 MB 以內、峰值 256 MB 以內。量測時用 Release 建置。
+
+```powershell
+build\dev-release\tsuzuku-memory-check.exe session "$env:TEMP\tsuzuku-test"
+build\dev-release\tsuzuku-memory-check.exe thumbs "$env:TEMP\tsuzuku-test\memory\large-png"
+build\dev-release\tsuzuku-memory-check.exe original "$env:TEMP\tsuzuku-test\memory\large-png\01.png" --timeline "$env:TEMP\large.csv"
+build\dev-release\tsuzuku-memory-check.exe thumbs "$env:TEMP\tsuzuku-test\10000-images" --thumbnail-mb 4096 --limit-mb 512 --keep
+```
+
+| 情境 | 操作 |
+|------|------|
+| `idle` | 開著視窗，沒有開啟任何位置 |
+| `thumbs <資料夾> [秒]` | 縮圖模式，捲到最後，再等幾秒（預設 12） |
+| `preview <路徑> [頁數]` | 預覽模式，一頁一頁翻（預設 40） |
+| `jump <路徑>` | 預覽模式：翻 5 頁、跳到最後一頁、再回第一頁 |
+| `double <路徑> [頁數]` | 預覽模式的雙頁，一頁一頁翻（預設 20） |
+| `reading <路徑> [頁數]` | 閱讀模式，往下讀（預設 40） |
+| `original <圖片>` | 預覽模式，先符合視窗，再以 100% 顯示 |
+| `animation <檔案> [毫秒]` | 預覽模式播放動畫（預設 8000） |
+| `browse <路徑> [頁數]` | 預覽模式，快速連續翻頁（預設 400） |
+| `session <測試資料夾>` | 一段典型的操作：縮圖、預覽翻頁、閱讀模式、回到縮圖、ZIP、solid 7z、動畫、閒置（測試資料夾見下一節） |
+
+| 選項 | 作用 |
+|------|------|
+| `--timeline <檔案>` | 每一筆記錄寫成 CSV：毫秒、哪一段、認可大小、工作集、三個快取、程式（MiB）；程式當掉時也留著 |
+| `--limit-mb <數值>` | 讓程式最多只能要這麼多記憶體（Windows 的 Job Object），模擬記憶體不足 |
+| `--page-mb <數值>`、`--thumbnail-mb <數值>` | 頁面快取、縮圖快取的上限 |
+| `--threads <數值>` | 解碼的執行緒數（0：每個處理器一個） |
+| `--window <寬>x<高>` | 視窗的大小（預設 1920x1040） |
+| `--keep` | 保留資料夾（設定、記錄檔、當機的傾印檔），開始時印出位置 |
+
+每到一個檢查點印一列：程式與認可大小的現在值與峰值、工作集、三個快取。最後是每一段的摘要：秒數、程式的中位數、90 百分位與峰值、超過 128 與 256 MB 的秒數、認可大小的峰值、結束時的快取，以及預算的判斷。結束代碼：符合預算為 0，超過為 1，參數錯誤為 2，情境無法完成（路徑不存在、等待逾時）為 3；程式在 `--limit-mb` 之下當掉時是 Windows 的例外代碼，記錄檔與傾印檔在 `--keep` 印出的資料夾。Linux 量的是使用中的私人記憶體（`/proc/self/status` 的 RssAnon 加 VmSwap：Linux 不預先認可）；macOS 不支援；`--limit-mb` 只有 Windows。
+
 ### 驗收用的測試資料
 
-[scripts/make-test-folders.ps1](../scripts/make-test-folders.ps1) 在 `$env:TEMP\tsuzuku-test` 建立各節點驗收用的資料夾（M3 的排序、Unicode 檔名、無法存取、一萬個檔案；M5 的 1,000 張漫畫頁、一萬張的硬連結與資料夾封面的各種情況；M9 的壓縮檔；M10 的閱讀歷史與錯誤清單；M11 的內插演算法測試圖；M12 的動畫），內容見腳本開頭的說明。產生約 7 分鐘、2 GB；M12 的動畫由建置出的測試圖片產生工具寫出，要先建置（`scripts\build.cmd build`）；`-Remove` 刪除，`-PagesOnly -Path <資料夾>` 只產生 1,000 張頁面（例如在 HDD 上量測）。
+[scripts/make-test-folders.ps1](../scripts/make-test-folders.ps1) 在 `$env:TEMP\tsuzuku-test` 建立各節點驗收用的資料夾（M3 的排序、Unicode 檔名、無法存取、一萬個檔案；M5 的 1,000 張漫畫頁、一萬張的硬連結與資料夾封面的各種情況；M9 的壓縮檔；M10 的閱讀歷史與錯誤清單；M11 的內插演算法測試圖；M12 的動畫），內容見腳本開頭的說明。產生約 7 分鐘、2 GB；M12 的動畫由建置出的測試圖片產生工具寫出，要先建置（`scripts\build.cmd build`）；`-Remove` 刪除，`-PagesOnly -Path <資料夾>` 只產生 1,000 張頁面（例如在 HDD 上量測）。`-Memory` 另外產生記憶體量測的極端情境（`memory`：12 張 6000×9000 的 PNG、800×80000 的長條圖，以及預設壓縮與字典 256 MB 的 solid 7z 各 8 個；7z 要安裝 7-Zip）。
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\make-test-folders.ps1
+powershell -ExecutionPolicy Bypass -File scripts\make-test-folders.ps1 -Memory
 powershell -ExecutionPolicy Bypass -File scripts\make-test-folders.ps1 -Remove
 ```
 

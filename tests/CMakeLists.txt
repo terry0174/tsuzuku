@@ -409,3 +409,9 @@ if(TARGET tsuzuku_decode_check)
         LIBRARIES tsuzuku_decode_check
     )
 endif()
+if(TARGET tsuzuku_memory_check)
+    tsuzuku_add_test(test_MemoryCheck
+        SOURCES tools/test_MemoryCheck.cpp
+        LIBRARIES tsuzuku_memory_check
+    )
+endif()
