@@ -203,6 +203,9 @@ private:
     std::deque<Key> check_queue_;   // those to start, in order; some may be done
     QSet<Key> checked_;             // made by a check, not kept: fine
     QSet<Key> failed_;              // the failures kept, maybe dropped from the cache since
+    // Of those, the failures for memory running out: kept while in view only
+    // (docs/milestones/M18.5-memory.md, 工作項目 6).
+    QSet<Key> out_of_memory_;
     int check_done_ = 0;
     int check_total_ = 0;
     std::shared_ptr<Receiver> receiver_;

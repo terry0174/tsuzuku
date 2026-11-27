@@ -60,6 +60,21 @@ public:
         throwing_.insert(VfsPath{path, QString()});
     }
 
+    // Reading path fails with kind from now on, until ClearReadError() (for
+    // example VfsError::Kind::OutOfMemory, an archive's decompressor that
+    // cannot be allocated).
+    void SetReadError(const QString& path, VfsError::Kind kind)
+    {
+        const QMutexLocker lock(&mutex_);
+        read_errors_.insert(VfsPath{path, QString()}, kind);
+    }
+
+    void ClearReadError(const QString& path)
+    {
+        const QMutexLocker lock(&mutex_);
+        read_errors_.remove(VfsPath{path, QString()});
+    }
+
     // Listing folder fails with kind from now on.
     void SetError(const QString& folder, VfsError::Kind kind)
     {
@@ -131,6 +146,9 @@ public:
         }
         if (throwing_.contains(path)) {
             throw 42;
+        }
+        if (read_errors_.contains(path)) {
+            return VfsData{{}, VfsError{read_errors_.value(path), path, QStringLiteral("fake")}};
         }
         if (!files_.contains(path)) {
             return VfsData{{}, VfsError{VfsError::Kind::NotFound, path, QString()}};
@@ -243,6 +261,7 @@ private:
     mutable QMutex mutex_;
     QHash<VfsPath, QList<VfsNode>> folders_;
     QHash<VfsPath, VfsError::Kind> errors_;
+    QHash<VfsPath, VfsError::Kind> read_errors_;
     QHash<VfsPath, QByteArray> files_;
     QSet<VfsPath> throwing_;
     QSet<QString> blocked_;

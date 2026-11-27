@@ -87,6 +87,18 @@ void ThumbnailService::Request(const QList<ThumbnailRequest>& requests)
     for (const ThumbnailRequest& request : requests) {
         wanted.insert(KeyFor(request.node, request.box));
     }
+    // A failure for memory running out shows while in view, not tried again
+    // at each request; out of view, it is forgotten, to be made again once
+    // in view again, the memory maybe free by then (M18.5, 工作項目 6).
+    for (auto it = out_of_memory_.begin(); it != out_of_memory_.end();) {
+        if (wanted.contains(*it)) {
+            ++it;
+            continue;
+        }
+        cache_.remove(*it);
+        failed_.remove(*it);
+        it = out_of_memory_.erase(it);
+    }
     QList<Key> dropped;
     for (auto it = jobs_.begin(); it != jobs_.end();) {
         Job& job = *it.value();
@@ -191,6 +203,7 @@ void ThumbnailService::Forget(const QList<VfsNode>& nodes)
     }
     checked_.removeIf([&paths](const Key& key) { return paths.contains(key.path); });
     failed_.removeIf([&paths](const Key& key) { return paths.contains(key.path); });
+    out_of_memory_.removeIf([&paths](const Key& key) { return paths.contains(key.path); });
     for (auto it = jobs_.begin(); it != jobs_.end();) {
         if (paths.contains(it.key().path)) {
             it.value()->token->Cancel();
@@ -385,6 +398,9 @@ void ThumbnailService::OnJobDone(const Key& key, const std::shared_ptr<Job>& job
     } else {
         if (thumbnail.error) {
             failed_.insert(key);
+            if (thumbnail.error->reason == LoadError::Reason::OutOfMemory) {
+                out_of_memory_.insert(key);
+            }
         }
         cache_.insert(key, new Thumbnail(std::move(result.thumbnail)), cost);
         emit ThumbnailChanged(key.path);
@@ -456,6 +472,7 @@ void ThumbnailService::FinishBatchIfIdle()
     // The failures pushed out of the cache meanwhile: forgotten, once a
     // batch, so that they do not pile up while nothing is checked.
     failed_.removeIf([this](const Key& key) { return !cache_.contains(key); });
+    out_of_memory_.removeIf([this](const Key& key) { return !cache_.contains(key); });
 }
 
 }  // namespace tsuzuku

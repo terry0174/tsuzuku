@@ -85,6 +85,7 @@ private slots:
     void request_folderWithBrokenCover_keepsTheCoversError();
     void request_brokenImage_keepsTheError();
     void request_unreadableImage_failsInTheReadStage();
+    void request_outOfMemory_madeAgainOnceShownAgain();
     void request_truncatedImage_keepsTheWarnings();
     void request_otherKinds_areIgnored();
     void request_archive_usesItsCover();
@@ -506,6 +507,38 @@ void TestThumbnailService::request_unreadableImage_failsInTheReadStage()
     QVERIFY(thumbnail != nullptr && thumbnail->error.has_value());
     QCOMPARE(thumbnail->error->stage, LoadError::Stage::Read);
     QCOMPARE(thumbnail->error->reason, LoadError::Reason::ReadFailed);
+}
+
+void TestThumbnailService::request_outOfMemory_madeAgainOnceShownAgain()
+{
+    // docs/milestones/M18.5-memory.md, 工作項目 6: a failure for memory
+    // running out (here an archive's decompressor) is not kept for good: it
+    // shows while in view, not tried again at each request, and is made
+    // again once in view again, the memory maybe free by then. The others
+    // stay: the file is at fault (request_brokenImage_keepsTheError).
+    ThumbnailService service(*vfs_, *loader_, *scheduler_);
+    const VfsNode node = Node(QStringLiteral("001.jpg"), NodeKind::Image);
+    const VfsNode other = Node(QStringLiteral("002.png"), NodeKind::Image);
+    backend_->SetReadError(node.path.host, VfsError::Kind::OutOfMemory);
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("Read failed")));
+    service.Request({node}, kBox);
+    QVERIFY(WaitForJobs(service));
+    const Thumbnail* failed = service.Find(node, kBox);
+    QVERIFY(failed != nullptr && failed->error.has_value());
+    QCOMPARE(failed->error->reason, LoadError::Reason::OutOfMemory);
+    // In view still: not tried again.
+    service.Request({node}, kBox);
+    QVERIFY(WaitForJobs(service));
+    QCOMPARE(backend_->GetReadCount(node.path.host), 1);
+    // Out of view, then back, the memory free again: made.
+    backend_->ClearReadError(node.path.host);
+    service.Request({other}, kBox);
+    QVERIFY(WaitForJobs(service));
+    service.Request({node}, kBox);
+    QVERIFY(WaitForJobs(service));
+    QCOMPARE(backend_->GetReadCount(node.path.host), 2);
+    const Thumbnail* made = service.Find(node, kBox);
+    QVERIFY(made != nullptr && !made->image.isNull());
 }
 
 void TestThumbnailService::request_truncatedImage_keepsTheWarnings()
