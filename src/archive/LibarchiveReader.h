@@ -66,9 +66,11 @@ public:
     static constexpr qsizetype kMaxEntries = 100'000;
 
     // The archive at file, of format (Rar, SevenZip or Tar); nothing, with
-    // the reason in *error, when it cannot be opened.
+    // the reason in *error, when it cannot be opened. turn: taken while it is
+    // decompressed to be listed.
     static std::unique_ptr<LibarchiveReader> Open(const QFileInfo& file, ArchiveFormat format,
-                                                  const ArchiveOptions& options, VfsError* error);
+                                                  const ArchiveOptions& options, VfsError* error,
+                                                  const ListingTurn& turn = {});
     // An archive in memory, for tests and fuzzing. Errors name path; nothing
     // is kept in the ArchiveDataCache for it, and a 7z is taken as solid.
     static std::unique_ptr<LibarchiveReader> Open(const QByteArray& bytes, const QString& path,
@@ -117,8 +119,8 @@ private:
                      QString options_key, ArchiveFormat format);
 
     // Lists the archive into the index; false, with *error, when it cannot
-    // be listed.
-    bool ReadIndex(const ArchiveOptions& options, VfsError* error);
+    // be listed. In turn when it is decompressed to be listed.
+    bool ReadIndex(const ArchiveOptions& options, VfsError* error, const ListingTurn& turn = {});
     // A new libarchive reader for the format, not opened yet.
     archive* NewArchive() const;
     // The pass used last.

@@ -31,7 +31,8 @@ namespace tsuzuku {
 // Decompressors (docs/milestones/M18.5-memory.md, 工作項目 4): only the
 // archive being read (SetReading()) keeps them between reads, as a 7z's
 // dictionary can be 256 MiB; the others (covers) let go of them after each
-// read, and are read one at a time, whatever the number of threads.
+// read, and are read one at a time, whatever the number of threads, as are
+// those decompressed to be listed (a solid RAR 5, a compressed TAR).
 class ArchiveBackend : public IVfsBackend {
 public:
     static constexpr int kDefaultMaxOpen = 8;
@@ -97,7 +98,8 @@ public:
     // archive being read by a thread).
     int GetDecompressorCount() const;
     // The most reads of archives other than the one being read that kept
-    // decompressors at once, for tests: one, as they take turns.
+    // decompressors, and listings of those decompressed to be listed, at
+    // once, for tests: one, as they take turns.
     int GetPeakOtherReads() const;
 
 private:
@@ -115,6 +117,10 @@ private:
     ArchiveOptions OptionsFor(const QString& host) const;
     // Whether host is the archive being read.
     bool IsReading(const QString& host) const;
+    // The turn of the archives other than the one being read (others_), to
+    // read one or to list one decompressed to be listed, counted.
+    void TakeTurn();
+    void GiveBackTurn();
 
     ArchiveOptions options_;
     quint64 options_generation_ = 0;  // counts SetOptions()
@@ -128,7 +134,8 @@ private:
     QList<std::shared_ptr<Archive>> open_;  // the most recently used first
     QString reading_;                       // SetReading()'s
     // Taken by the reads of archives other than the one being read that keep
-    // decompressors: one at a time. Before an archive's reading mutex.
+    // decompressors, and by their listings that decompress: one at a time.
+    // Before an archive's reading mutex.
     std::mutex others_;
     int other_reads_ = 0;
     int peak_other_reads_ = 0;

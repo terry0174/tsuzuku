@@ -3,6 +3,7 @@
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QScopeGuard>
 #include <QTimeZone>
 
 // Before archive.h, which includes it on Windows without NOMINMAX.
@@ -298,7 +299,7 @@ struct LibarchiveReader::Pass {
 std::unique_ptr<LibarchiveReader> LibarchiveReader::Open(const QFileInfo& file,
                                                          ArchiveFormat format,
                                                          const ArchiveOptions& options,
-                                                         VfsError* error)
+                                                         VfsError* error, const ListingTurn& turn)
 {
     const QString path = file.filePath();
     *error = VfsError{VfsError::Kind::Other, VfsPath{path, QString()}, QString()};
@@ -332,7 +333,7 @@ std::unique_ptr<LibarchiveReader> LibarchiveReader::Open(const QFileInfo& file,
         reader->reading_ = cache.ReadingOf(key).value_or(-1);
         return reader;
     }
-    if (!reader->ReadIndex(options, error)) {
+    if (!reader->ReadIndex(options, error, turn)) {
         return nullptr;
     }
     cache.InsertIndex(
@@ -482,7 +483,8 @@ void LibarchiveReader::End(Pass& pass)
     pass.read_data = false;
 }
 
-bool LibarchiveReader::ReadIndex(const ArchiveOptions& options, VfsError* error)
+bool LibarchiveReader::ReadIndex(const ArchiveOptions& options, VfsError* error,
+                                 const ListingTurn& turn)
 {
     // Solid: 7z, and RAR 5 by its main header; a compressed TAR is one
     // stream. RAR 5 decompresses what it skips, and so does a compressed
@@ -490,6 +492,20 @@ bool LibarchiveReader::ReadIndex(const ArchiveOptions& options, VfsError* error)
     const std::optional<RarHeaderInfo> rar =
         format_ == ArchiveFormat::Rar ? SniffRarHeader(source_->ReadStart(kArchiveHeaderSize))
                                       : std::nullopt;
+    // Decompressed to be listed, in turn: a solid RAR 5, and a TAR if it is
+    // compressed, which it tells only once opened (opening decompresses its
+    // start already).
+    const bool in_turn =
+        (format_ == ArchiveFormat::Tar || (rar && rar->version == 5 && rar->solid)) && turn.take &&
+        turn.give_back;
+    if (in_turn) {
+        turn.take();
+    }
+    const auto give_back = qScopeGuard([&turn, in_turn] {
+        if (in_turn) {
+            turn.give_back();
+        }
+    });
     if (!StartPass(error)) {
         return false;
     }

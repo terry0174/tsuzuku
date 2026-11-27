@@ -48,11 +48,12 @@ public:
     // archive behind other data (self-extracting archives). A QFileInfo the
     // caller has looked at already (ArchiveBackend) is not looked up on the
     // disk again; the header is read as the readers read (SharedFile), so
-    // that the file can still be renamed and deleted meanwhile.
+    // that the file can still be renamed and deleted meanwhile. turn: taken
+    // while it is decompressed to be listed.
     static std::unique_ptr<ArchiveReader> Open(const QString& path, const ArchiveOptions& options,
                                                VfsError* error);
     static std::unique_ptr<ArchiveReader> Open(const QFileInfo& file, const ArchiveOptions& options,
-                                               VfsError* error);
+                                               VfsError* error, const ListingTurn& turn = {});
 };
 
 }  // namespace tsuzuku

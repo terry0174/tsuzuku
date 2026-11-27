@@ -164,7 +164,8 @@ std::unique_ptr<ArchiveReader> ArchiveFactory::Open(const QString& path,
 }
 
 std::unique_ptr<ArchiveReader> ArchiveFactory::Open(const QFileInfo& file,
-                                                    const ArchiveOptions& options, VfsError* error)
+                                                    const ArchiveOptions& options, VfsError* error,
+                                                    const ListingTurn& turn)
 {
     const QString path = file.filePath();
     *error = VfsError{VfsError::Kind::Other, VfsPath{path, QString()}, QString()};
@@ -191,7 +192,7 @@ std::unique_ptr<ArchiveReader> ArchiveFactory::Open(const QFileInfo& file,
             [[fallthrough]];
         case ArchiveFormat::SevenZip:
         case ArchiveFormat::Tar:
-            return LibarchiveReader::Open(file, format, options, error);
+            return LibarchiveReader::Open(file, format, options, error, turn);
         case ArchiveFormat::Zip:
         case ArchiveFormat::Unknown:
             break;

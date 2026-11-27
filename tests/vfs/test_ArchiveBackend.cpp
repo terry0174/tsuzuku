@@ -99,6 +99,7 @@ private slots:
     void setReading_anotherArchive_theOneBeforeLetsGoOfItsDecompressor();
     void read_archiveNotBeingRead_letsGoOfItsDecompressorWhenDone();
     void read_archivesNotBeingReadOnTwoThreads_oneAtATime();
+    void list_archivesNotBeingReadOnTwoThreads_oneAtATime();
     void closeIdle_archiveBeingRead_letsGoOfTheUnusedPass();
     void setOptions_decodesTheNamesAgain();
     void setNameEncoding_oneArchive_listsItsNamesInThatEncoding();
@@ -621,6 +622,48 @@ void TestArchiveBackend::read_archivesNotBeingReadOnTwoThreads_oneAtATime()
     QCOMPARE(wrong.load(), 0);
     QCOMPARE(backend.GetPeakOtherReads(), 1);
     QCOMPARE(backend.GetDecompressorCount(), 0);
+}
+
+void TestArchiveBackend::list_archivesNotBeingReadOnTwoThreads_oneAtATime()
+{
+    // A compressed TAR (and a solid RAR 5) is decompressed to be listed: the
+    // archives other than the one being read take turns for it too, as for
+    // their reads (M18.5's review: opened for their covers on several
+    // threads, each made its decompressor). The one being read does not wait
+    // for a turn.
+    QList<LibarchiveEntry> pages;
+    for (int i = 1; i <= 3; ++i) {
+        pages << LibarchiveEntry{.name = QStringLiteral("%1.jpg").arg(i),
+                                 .data = QByteArray(2000, char('a' + i))};
+    }
+    const QByteArray tar = WriteLibarchive(LibarchiveFormat::TarGzip, pages);
+    QTemporaryDir folder;
+    QStringList archives;
+    for (int i = 0; i < 8; ++i) {
+        archives << folder.filePath(QStringLiteral("%1.tar.gz").arg(i));
+        QFile file(archives.last());
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QCOMPARE(file.write(tar), tar.size());
+    }
+    ArchiveBackend backend;
+    backend.SetReading(archives[0]);
+    QCOMPARE(backend.List(VfsPath{archives[0], QString()}).nodes.size(), 3);
+    QCOMPARE(backend.GetPeakOtherReads(), 0);
+    std::atomic<int> wrong = 0;
+    const auto list_others = [&](int first) {
+        for (int i = 0; i < 7; ++i) {
+            const VfsListing listing =
+                backend.List(VfsPath{archives[1 + (first + i) % 7], QString()});
+            if (listing.error || listing.nodes.size() != 3) {
+                ++wrong;
+            }
+        }
+    };
+    std::thread other(list_others, 3);
+    list_others(0);
+    other.join();
+    QCOMPARE(wrong.load(), 0);
+    QCOMPARE(backend.GetPeakOtherReads(), 1);
 }
 
 void TestArchiveBackend::closeIdle_archiveBeingRead_letsGoOfTheUnusedPass()

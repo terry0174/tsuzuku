@@ -3,6 +3,7 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QHash>
+#include <QScopeGuard>
 #include <QSet>
 #include <QTimeZone>
 
@@ -318,12 +319,15 @@ VfsData ArchiveBackend::ReadEntry(const VfsPath& path, qint64 size, bool head)
     }
     // The archives other than the one being read (covers) take turns, so that
     // one decompressor at a time is made for them, and let go of it when done.
-    std::unique_lock<std::mutex> turn(others_, std::defer_lock);
-    if (!IsReading(archive->host) && archive->reader->KeepsDecompressors()) {
-        turn.lock();
-        const QMutexLocker lock(&mutex_);
-        peak_other_reads_ = std::max(peak_other_reads_, ++other_reads_);
+    const bool in_turn = !IsReading(archive->host) && archive->reader->KeepsDecompressors();
+    if (in_turn) {
+        TakeTurn();
     }
+    const auto give_back = qScopeGuard([this, in_turn] {
+        if (in_turn) {
+            GiveBackTurn();
+        }
+    });
     VfsData data;
     {
         const std::lock_guard lock(archive->reading);
@@ -332,14 +336,26 @@ VfsData ArchiveBackend::ReadEntry(const VfsPath& path, qint64 size, bool head)
             archive->reader->ReleaseDecompressors();
         }
     }
-    if (turn.owns_lock()) {
-        const QMutexLocker lock(&mutex_);
-        --other_reads_;
-    }
     if (data.error) {
         data.error->path = path;
     }
     return data;
+}
+
+void ArchiveBackend::TakeTurn()
+{
+    others_.lock();
+    const QMutexLocker lock(&mutex_);
+    peak_other_reads_ = std::max(peak_other_reads_, ++other_reads_);
+}
+
+void ArchiveBackend::GiveBackTurn()
+{
+    {
+        const QMutexLocker lock(&mutex_);
+        --other_reads_;
+    }
+    others_.unlock();
 }
 
 void ArchiveBackend::SetOptions(const ArchiveOptions& options)
@@ -535,7 +551,18 @@ std::shared_ptr<ArchiveBackend::Archive> ArchiveBackend::Get(const QString& host
     archive->host = host;
     archive->file_size = size;
     archive->file_modified = modified;
-    archive->reader = ArchiveFactory::Open(info, options, error);  // looked at already
+    // One decompressed to be listed (a solid RAR 5, a compressed TAR) takes
+    // the others' turn, unless it is the one being read (M18.5's review).
+    ListingTurn turn;
+    if (!IsReading(host)) {
+        turn.take = [this] {
+            TakeTurn();
+        };
+        turn.give_back = [this] {
+            GiveBackTurn();
+        };
+    }
+    archive->reader = ArchiveFactory::Open(info, options, error, turn);  // looked at already
     if (!archive->reader) {
         return nullptr;
     }

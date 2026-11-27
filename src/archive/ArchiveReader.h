@@ -7,11 +7,22 @@
 #include <QtGlobal>
 
 #include <chrono>
+#include <functional>
 
 #include "archive/FilenameDecoder.h"
 #include "vfs/IVfsBackend.h"
 
 namespace tsuzuku {
+
+// A turn a reader takes while it decompresses an archive to list it (a solid
+// RAR 5, a compressed TAR), and gives back after: ArchiveBackend has the
+// archives other than the one being read take turns for it, as for their
+// reads (docs/milestones/M18.5-memory.md, 工作項目 4). Without functions, no
+// turn is taken.
+struct ListingTurn {
+    std::function<void()> take;
+    std::function<void()> give_back;
+};
 
 // How names that are not UTF-8 are decoded (docs/project_plan.md, 檔名編碼):
 // archive.detect_filename_encoding and archive.fallback_filename_encoding.
