@@ -1,7 +1,7 @@
 {
-  "$comment": "Overlay of microsoft/vcpkg ports/libarchive at commit 177e8175121536d414f405ed8b3099b325a42638 (MIT License, see LICENSE-vcpkg.txt), with limit-dictionary.patch: 7z and xz dictionaries at most 256 MiB; see portfile.cmake.",
+  "$comment": "Overlay of microsoft/vcpkg ports/libarchive at commit 177e8175121536d414f405ed8b3099b325a42638 (MIT License, see LICENSE-vcpkg.txt; the same at 9fa95bf687fa6ae7f2da0673a8067e5fc1515c27), updated to libarchive 3.8.11 (M18.4), with limit-dictionary.patch: 7z and xz dictionaries at most 256 MiB; see portfile.cmake.",
   "name": "libarchive",
-  "version": "3.8.9",
+  "version": "3.8.11",
   "description": "Library for reading and writing streaming archives",
   "homepage": "https://www.libarchive.org",
   "license": null,

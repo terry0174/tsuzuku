@@ -1,7 +1,15 @@
 # Overlay of the upstream libarchive port: microsoft/vcpkg ports/libarchive at
 # commit 177e8175121536d414f405ed8b3099b325a42638 (MIT License, see
-# LICENSE-vcpkg.txt), which has libarchive 3.8.9. Change
-# (docs/milestones/M17-rar-7z.md, 待確認問題 9):
+# LICENSE-vcpkg.txt), which has libarchive 3.8.9; the port is the same at
+# 9fa95bf687fa6ae7f2da0673a8067e5fc1515c27, the baseline since M18.4.
+# Changes:
+# - libarchive 3.8.11 (docs/milestones/M18.4-dependency-update.md, 待確認問題
+#   4): 3.8.10 and 3.8.11 fix many bugs of the RAR, RAR 5, 7z and ISO
+#   readers (no CVE assigned). fix-deps.patch rebased onto it: five lines
+#   (the private libraries of the pkg-config file) moved with the code
+#   around them; fix-buildsystem.patch and limit-dictionary.patch apply as
+#   they were. ENABLE_BSDXML=OFF: 3.8.11's new option for another XML
+#   library, which only xar would use, as EXPAT is off.
 # - limit-dictionary.patch: 7z's LZMA and LZMA2 dictionaries and PPMd memory,
 #   and the xz and lzma filters' dictionaries, at most 256 MiB, 7-Zip's
 #   largest preset (Ultra). Without it, libarchive allocates whatever an
@@ -14,7 +22,7 @@ vcpkg_from_github(
     OUT_SOURCE_PATH SOURCE_PATH
     REPO libarchive/libarchive
     REF "v${VERSION}"
-    SHA512 c5d85564b70e3af24edc69f34829c70ba3abcaf042ba444e9344e54e594ac88a9cc22dcd21c806e2650f1ffde71e16aeaf70e9748d7ba124207ee832938656da
+    SHA512 6dba1d8899865304dc848b1ed43cfd2ee0d546084e6bb9ab1d6f693b048e54886e7323e92f19e164ef183afc785f7696c4010b81e63fe951ea9f07a267079d2f
     HEAD_REF master
     PATCHES
         fix-buildsystem.patch
@@ -85,6 +93,7 @@ vcpkg_cmake_configure(
         -DENABLE_MBEDTLS=OFF
         -DENABLE_NETTLE=OFF
         -DENABLE_EXPAT=OFF
+        -DENABLE_BSDXML=OFF
         -DENABLE_LibGCC=OFF
         -DENABLE_CNG=${ENABLE_CNG}
         -DENABLE_UNZIP=OFF
