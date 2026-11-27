@@ -522,8 +522,16 @@ private:
     QList<int> GetPreloadOrder() const;
     // Asks for the pages around the page shown that the cache does not have
     // as they are shown now, as many as fit in it with the page shown, and
-    // keeps them in it.
+    // keeps them in it (within its limit, docs/milestones/M18.5-memory.md,
+    // 工作項目 5).
     void Preload();
+    // What the page shown in slot takes as it is drawn now, as the cache
+    // keeps a page (KeepOnlyWhatIsDrawn()): scaled down, its image scaled
+    // whole; else its whole image.
+    qint64 GetDrawnBytes(int slot) const;
+    // Tells the cache what the pages shown hold besides what it keeps for
+    // them (方案 B), for them to count in its limit (工作項目 5).
+    void UpdateShownBytes();
     // The whole image of the page shown in slot from the cache, scaled down,
     // or decoded smaller: zoomed, turned or shown at another size, it is
     // drawn from it (方案 B, 縮小解碼).

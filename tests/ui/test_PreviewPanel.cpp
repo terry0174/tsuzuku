@@ -25,6 +25,7 @@
 #include "core/KeyAction.h"
 #include "core/KeyboardShortcutManager.h"
 #include "image/ImageCache.h"
+#include "image/ImageDecoder.h"
 #include "image/ImageLoader.h"
 #include "image/Resampler.h"
 #include "image/ThumbnailService.h"
@@ -281,6 +282,7 @@ private slots:
     void preload_order_theNextPageFirstThenThoseBefore();
     void preload_goToAPageFarOn_preloadsAroundIt();
     void preload_noRoomInTheCache_preloadsAsManyAsFit();
+    void preload_originalSize_asManyAsFitWhole();
     void preload_animationShown_itsFileNotCountedForThePagesAround();
     void turn_toAPagePreloaded_isShownFromTheCacheWithoutReading();
     void turn_pageBefore_keepsOnlyWhatIsDrawn();
@@ -290,6 +292,7 @@ private slots:
     void navigate_anotherFolder_letsThePagesGo();
     void clear_backToTheThumbnails_keepsThePages();
     void zoom_pageFromTheCache_isDrawnFromTheWholeImageOnceRead();
+    void zoom_wholeImageReadAgain_countsInTheCache();
     void rotate_pageFromTheCache_isScaledFromTheWholeImage();
     void debugOverlay_preload_showsThePagesAroundAndTheCache();
     void resize_dragged_scalesThePageOnceItStops();
@@ -2227,7 +2230,9 @@ void TestPreviewPanel::preload_goToAPageFarOn_preloadsAroundIt()
 
 void TestPreviewPanel::preload_noRoomInTheCache_preloadsAsManyAsFit()
 {
-    // Large pages: as many as fit with the page shown, the nearest first.
+    // Large pages: as many as fit with the page shown, the nearest first. The
+    // page shown holds its whole image of 64 x 48 too, counted with the
+    // pages (M18.5, 工作項目 5).
     QVERIFY(NavigateToLongFolder());
     const auto panel = MakePanel(QSize(32, 32));
     QVERIFY(panel);
@@ -2235,11 +2240,36 @@ void TestPreviewPanel::preload_noRoomInTheCache_preloadsAsManyAsFit()
     LoadedPage sample;
     sample.scaled = QImage(32, 24, QImage::Format_RGB32);
     const qint64 page_bytes = ImageCache::BytesOf(sample);
-    panel->SetCacheMaxBytes(3 * page_bytes + page_bytes / 2);  // the page shown and two more
+    // The page shown and two more.
+    panel->SetCacheMaxBytes(3 * page_bytes + page_bytes / 2 + ImageBytes(QSize(64, 48)));
     QVERIFY(ShowAndWait(*panel, PathIn(kLong, QStringLiteral("06.png"))));
     QCOMPARE(panel->GetPreloadedPages(), (QList<int>{6, 4}));
     QTRY_VERIFY(panel->GetCache().Contains(KeyOf(QStringLiteral("07.png"))) &&
                 panel->GetCache().Contains(KeyOf(QStringLiteral("05.png"))));
+}
+
+void TestPreviewPanel::preload_originalSize_asManyAsFitWhole()
+{
+    // docs/milestones/M18.5-memory.md, 工作項目 5: shown at 100%, a page is
+    // drawn from its whole image, and so are the pages preloaded around it:
+    // as many as fit whole with it, not as many as fit scaled down, as the
+    // page kept from before says (the cache grew to 620 MB in 256 so).
+    QVERIFY(NavigateToLongFolder());
+    const auto panel = MakePanel(QSize(32, 32));
+    QVERIFY(panel);
+    panel->SetPreloadPages(3);
+    // Scaled down to 32 x 24, all six fit beside the page shown, which holds
+    // its whole image too (方案 B); whole, one does.
+    const qint64 whole = ImageBytes(QSize(64, 48));
+    panel->SetCacheMaxBytes(3 * whole + whole / 2);
+    QVERIFY(ShowAndWait(*panel, PathIn(kLong, QStringLiteral("06.png"))));
+    QCOMPARE(panel->GetPreloadedPages().size(), 6);
+    panel->SetDisplayMode(DisplayMode::OriginalSize);
+    QTRY_COMPARE(panel->GetPreloadedPages(), (QList<int>{6}));
+    QTRY_VERIFY(panel->GetCache().Contains(KeyOf(QStringLiteral("07.png"))) &&
+                panel->GetCache().Peek(KeyOf(QStringLiteral("07.png")))->image->image.size() ==
+                    QSize(64, 48));
+    QVERIFY(panel->GetCache().GetBytes() <= panel->GetCache().GetMaxBytes());
 }
 
 void TestPreviewPanel::preload_animationShown_itsFileNotCountedForThePagesAround()
@@ -2433,6 +2463,32 @@ void TestPreviewPanel::zoom_pageFromTheCache_isDrawnFromTheWholeImageOnceRead()
     // go right to left.
     const QImage part = panel->GetPage().image->image.copy(QRect(32, 0, 32, 32));
     QTRY_COMPARE(PixelDifference(Pixels(*panel->viewport()), part), QString());
+}
+
+void TestPreviewPanel::zoom_wholeImageReadAgain_countsInTheCache()
+{
+    // A page from the cache has only its scaled image (方案 B); at 100% its
+    // whole image is read again, for the page shown: counted with the pages
+    // of the cache, so that the others make room for it (docs/milestones/
+    // M18.5-memory.md, 工作項目 5; 206 MB were left out for a page of
+    // 6000 x 9000).
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(32, 32));
+    QVERIFY(panel);
+    panel->SetPreloadPages(1);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("001.jpg")));
+    QTRY_VERIFY(panel->GetCache().Contains(KeyOf(QStringLiteral("002.png"))));
+    QSignalSpy shown(panel.get(), &PreviewPanel::PageShown);
+    panel->NextPage();
+    QVERIFY(shown.wait(kTimeoutMs));
+    QCOMPARE(panel->GetCache().GetShownBytes(), qint64(0));  // its scaled image, kept
+    panel->SetDisplayMode(DisplayMode::OriginalSize);
+    QTRY_COMPARE(panel->GetPage().image->image.size(), QSize(64, 48));
+    QCOMPARE(panel->GetCache().GetShownBytes(), ImageBytes(QSize(64, 48)));
+    // Another page shown: no more.
+    panel->PreviousPage();
+    QTRY_COMPARE(panel->GetPage().path, PathOf(QStringLiteral("001.jpg")));
+    QTRY_COMPARE(panel->GetCache().GetShownBytes(), qint64(0));
 }
 
 void TestPreviewPanel::rotate_pageFromTheCache_isScaledFromTheWholeImage()
@@ -3539,10 +3595,12 @@ void TestPreviewPanel::animation_pagesAroundNotLoadedYet_areCountedAsThePreloads
     QTRY_VERIFY_WITH_TIMEOUT(player.GetReadyCount() == 5, kTimeoutMs);
     // The page around, of the same size, will take what the page shown takes
     // in the cache (what is drawn). Room for it and the frames, but not if
-    // it were counted with a whole image of 64 x 48 too.
+    // it were counted with a whole image of 64 x 48 too. The page shown's
+    // own whole image, which it holds, counts once (M18.5, 工作項目 5).
     const qint64 page = panel->GetCache().GetKeptBytes();
     const qint64 frames = player.GetBytes();
-    panel->SetCacheMaxBytes(page + page + frames + 64 * 48 * 4 / 2);
+    QCOMPARE(panel->GetCache().GetShownBytes(), qint64(64 * 48 * 4));
+    panel->SetCacheMaxBytes(page + page + frames + 64 * 48 * 4 + 64 * 48 * 4 / 2);
     QVERIFY(!player.IsStreaming());
     {
         const DecodeGate gate(*scheduler_);  // the page around stays to come
@@ -3576,7 +3634,8 @@ void TestPreviewPanel::animation_pagesAroundLoaded_roomIsWorkedOutAgainFromWhatT
     QVERIFY(ShowAndWait(*panel, PathIn(folder, QStringLiteral("001.gif"))));
     QTRY_COMPARE_WITH_TIMEOUT(panel->GetCache().GetKeptMissing(), 0, kTimeoutMs);
     QCOMPARE(panel->GetAnimation().GetMemoryLimit(),
-             panel->GetCache().GetMaxBytes() - panel->GetCache().GetKeptBytes());
+             panel->GetCache().GetMaxBytes() - panel->GetCache().GetKeptBytes() -
+                 panel->GetCache().GetShownBytes());  // M18.5
 }
 
 void TestPreviewPanel::animationAutoplayAndLoopActions_followAndSetThePlayer()
