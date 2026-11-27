@@ -86,9 +86,10 @@ const LoadedPage* ImageCache::Peek(const Key& key) const
     return found != index_.end() ? &found.value()->page : nullptr;
 }
 
-void ImageCache::SetKept(const QList<Key>& keys)
+void ImageCache::SetKept(const QList<Key>& shown, const QList<Key>& preloaded)
 {
-    kept_ = QSet<Key>(keys.begin(), keys.end());
+    shown_ = QSet<Key>(shown.begin(), shown.end());
+    preloaded_ = preloaded;
     Trim();
 }
 
@@ -101,7 +102,8 @@ void ImageCache::Retain(const QSet<Key>& keys)
         }
         entry = next;
     }
-    kept_.intersect(keys);
+    shown_.intersect(keys);
+    preloaded_.removeIf([&keys](const Key& key) { return !keys.contains(key); });
 }
 
 void ImageCache::Remove(const Key& key)
@@ -116,7 +118,8 @@ void ImageCache::Clear()
 {
     entries_.clear();
     index_.clear();
-    kept_.clear();
+    shown_.clear();
+    preloaded_.clear();
     bytes_ = 0;
 }
 
@@ -159,14 +162,26 @@ void ImageCache::SetReserved(qint64 bytes)
     Trim();
 }
 
+void ImageCache::SetShownBytes(qint64 bytes)
+{
+    shown_bytes_ = std::max<qint64>(bytes, 0);
+    Trim();
+}
+
 qint64 ImageCache::GetKeptBytes() const
 {
     qint64 bytes = 0;
-    for (const Key& key : kept_) {
+    const auto add = [this, &bytes](const Key& key) {
         const auto found = index_.find(key);
         if (found != index_.end()) {
             bytes += found.value()->bytes - found.value()->frame_bytes;
         }
+    };
+    for (const Key& key : shown_) {
+        add(key);
+    }
+    for (const Key& key : preloaded_) {
+        add(key);
     }
     return bytes;
 }
@@ -174,7 +189,10 @@ qint64 ImageCache::GetKeptBytes() const
 int ImageCache::GetKeptMissing() const
 {
     int missing = 0;
-    for (const Key& key : kept_) {
+    for (const Key& key : shown_) {
+        missing += index_.contains(key) ? 0 : 1;
+    }
+    for (const Key& key : preloaded_) {
         missing += index_.contains(key) ? 0 : 1;
     }
     return missing;
@@ -216,11 +234,16 @@ void ImageCache::Trim()
     auto kept = entries_.end();
     while (GetBytes() > max_bytes_ && kept != entries_.begin()) {
         const auto older = std::prev(kept);
-        if (kept_.contains(older->key)) {
+        if (IsKept(older->key)) {
             kept = older;
         } else {
             Erase(older);  // kept stays valid
         }
+    }
+    // Then the pages preloaded, the farthest first, loaded or not: only the
+    // pages shown stay past the limit.
+    while (GetBytes() > max_bytes_ && !preloaded_.isEmpty()) {
+        Remove(preloaded_.takeLast());
     }
 }
 

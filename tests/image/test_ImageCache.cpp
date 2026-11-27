@@ -69,6 +69,9 @@ private slots:
     void find_changedFile_isNotThePageBefore();
     void setKept_pagesKept_stayPastTheLimit();
     void setKept_pageShownAloneOverTheLimit_staysUntilNotKept();
+    void setKept_preloadedPastTheLimit_theFarthestGoFirst();
+    void setKept_pageShownPastTheLimit_thePreloadedGo();
+    void setShownBytes_pagesShownHoldMore_otherPagesMakeRoom();
     void setMaxBytes_smaller_dropsAtOnce();
     void retain_otherKeys_areDropped();
     void clear_dropsEveryPage();
@@ -234,6 +237,61 @@ void TestImageCache::setKept_pageShownAloneOverTheLimit_staysUntilNotKept()
     cache.SetKept({KeyOf(2)});
     QVERIFY(!cache.Contains(KeyOf(1)));
     QCOMPARE(cache.GetBytes(), qint64(0));
+}
+
+void TestImageCache::setKept_preloadedPastTheLimit_theFarthestGoFirst()
+{
+    // docs/milestones/M18.5-memory.md, 工作項目 5: only the pages shown stay
+    // past the limit. The pages preloaded stay before the others, but within
+    // it: the farthest go first, fewer preloaded.
+    ImageCache cache(RoomFor(3));
+    cache.SetKept({KeyOf(1)}, {KeyOf(2), KeyOf(3), KeyOf(4)});
+    for (const int number : {1, 2, 3, 4}) {
+        cache.Insert(KeyOf(number), PageOf(number));
+    }
+    QVERIFY(cache.Contains(KeyOf(1)));
+    QVERIFY(cache.Contains(KeyOf(2)));
+    QVERIFY(cache.Contains(KeyOf(3)));
+    QVERIFY(!cache.Contains(KeyOf(4)));  // the farthest
+    QVERIFY(cache.GetBytes() <= cache.GetMaxBytes());
+    QCOMPARE(cache.GetKeptMissing(), 0);  // not awaited any more
+    // The other pages go before them.
+    cache.Insert(KeyOf(5), PageOf(5));
+    QVERIFY(!cache.Contains(KeyOf(5)));
+    QVERIFY(cache.Contains(KeyOf(3)));
+}
+
+void TestImageCache::setKept_pageShownPastTheLimit_thePreloadedGo()
+{
+    // A page shown larger than the whole cache (a huge image at 100%): none
+    // preloaded stays beside it (M18.5: they stayed, up to 620 MB in 256).
+    ImageCache cache(RoomFor(2));
+    cache.SetKept({KeyOf(1)}, {KeyOf(2)});
+    cache.Insert(KeyOf(2), PageOf(2));
+    cache.Insert(KeyOf(1), PageOf(1, QSize(1024, 1024)));
+    QVERIFY(cache.Contains(KeyOf(1)));
+    QVERIFY(!cache.Contains(KeyOf(2)));
+    QCOMPARE(cache.GetKeptMissing(), 0);
+}
+
+void TestImageCache::setShownBytes_pagesShownHoldMore_otherPagesMakeRoom()
+{
+    // What the pages shown hold besides what is kept for them (the whole
+    // image of a page kept scaled down, read again to show it at 100%)
+    // counts with the pages, never dropped: the others make room for it.
+    const qint64 page = ImageCache::BytesOf(PageOf(0));
+    ImageCache cache(RoomFor(3));
+    for (const int number : {1, 2, 3}) {
+        cache.Insert(KeyOf(number), PageOf(number));
+    }
+    cache.SetKept({KeyOf(3)});
+    cache.SetShownBytes(page);
+    QCOMPARE(cache.GetShownBytes(), page);
+    QVERIFY(!cache.Contains(KeyOf(1)));  // the least recently used
+    QVERIFY(cache.Contains(KeyOf(2)));
+    QCOMPARE(cache.GetBytes(), 3 * page);
+    cache.SetShownBytes(0);
+    QCOMPARE(cache.GetBytes(), 2 * page);
 }
 
 void TestImageCache::setMaxBytes_smaller_dropsAtOnce()

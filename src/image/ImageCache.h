@@ -21,11 +21,12 @@ namespace tsuzuku {
 // image scaled down for the screen, or the whole image when it is shown at
 // 100% or more, with what was learned loading it; failures too. Keyed by the
 // file's path, size and date, so that a changed file is read again. Past the
-// limit the pages used least recently go, except those kept: the page shown
-// and those preloaded around it, which stay even past it. The frames of
-// animations are kept with their pages, counted with them, and go first
-// (docs/milestones/M12-animation.md, 記憶體與快取). Use it from one thread
-// (the main thread).
+// limit the pages used least recently go, except those kept: the pages
+// preloaded around the page shown go after the others, the farthest first,
+// and only the pages shown stay even past it (docs/milestones/
+// M18.5-memory.md, 工作項目 5). The frames of animations are kept with their
+// pages, counted with them, and go first (docs/milestones/M12-animation.md,
+// 記憶體與快取). Use it from one thread (the main thread).
 class ImageCache {
 public:
     // cache.memory_limit_mb, as the settings have it unless changed.
@@ -71,9 +72,11 @@ public:
     const LoadedPage* Peek(const Key& key) const;
     bool Contains(const Key& key) const { return index_.contains(key); }
 
-    // The pages that stay past the limit (the page shown and those preloaded
-    // around it), in place of those kept before, which go then if past it.
-    void SetKept(const QList<Key>& keys);
+    // The pages kept, in place of those kept before, which go then if past
+    // the limit: shown, those that stay even past it (the pages shown);
+    // preloaded, those that go after the others, the nearest first: past the
+    // limit, the farthest go, and are not kept any more.
+    void SetKept(const QList<Key>& shown, const QList<Key>& preloaded = {});
     // Drops the pages not of keys: the location was listed again, and those
     // of another location, or changed or gone, are of no use.
     void Retain(const QSet<Key>& keys);
@@ -84,9 +87,9 @@ public:
     // A smaller limit drops the pages used least recently at once.
     void SetMaxBytes(qint64 bytes);
     qint64 GetMaxBytes() const { return max_bytes_; }
-    // What the pages, the frames and the animation playing take: within the
-    // limit, but for the pages kept.
-    qint64 GetBytes() const { return bytes_ + reserved_; }
+    // What the pages, the frames, the animation playing and the pages shown
+    // take: within the limit, but for the pages shown.
+    qint64 GetBytes() const { return bytes_ + reserved_ + shown_bytes_; }
     int GetCount() const { return static_cast<int>(index_.size()); }
 
     // Keeps the frames of the animation of the page at key while it is not
@@ -101,6 +104,11 @@ public:
     // with the pages, so that pages and frames together keep within the limit.
     void SetReserved(qint64 bytes);
     qint64 GetReserved() const { return reserved_; }
+    // What the pages shown hold besides what is kept for them (a page kept
+    // scaled down, its whole image read to show it at 100%; 方案 B): counted
+    // with the pages, never dropped, so that the others make room for it.
+    void SetShownBytes(qint64 bytes);
+    qint64 GetShownBytes() const { return shown_bytes_; }
     // What the pages kept take, without frames, and how many of them are not
     // loaded yet: what is left of the limit is the animation's room.
     qint64 GetKeptBytes() const;
@@ -119,15 +127,19 @@ private:
     void Erase(Entries::iterator entry);
     void DropFrames(Entry& entry);
     // While past the limit: drops the frames of animations, the least
-    // recently used first, then the pages used least recently, not kept.
+    // recently used first, then the pages used least recently, not kept,
+    // then the pages preloaded, the farthest first.
     void Trim();
+    bool IsKept(const Key& key) const { return shown_.contains(key) || preloaded_.contains(key); }
 
     Entries entries_;  // the most recently used first
     QHash<Key, Entries::iterator> index_;
-    QSet<Key> kept_;
+    QSet<Key> shown_;
+    QList<Key> preloaded_;  // the nearest first
     qint64 max_bytes_;
     qint64 bytes_ = 0;
     qint64 reserved_ = 0;
+    qint64 shown_bytes_ = 0;
 };
 
 }  // namespace tsuzuku
