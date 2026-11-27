@@ -4,8 +4,8 @@ Creates the test folders for the acceptance of M3 (docs/milestones/M3-file-brows
 M5 (docs/milestones/M5-thumbnails.md), M7 (docs/milestones/M7-preview-mode.md), M9
 (docs/milestones/M9-zip-cbz.md), M10 (docs/milestones/M10-progress-diagnostics.md),
 M11 (docs/milestones/M11-interpolation.md), M12 (docs/milestones/M12-animation.md),
-M13 (docs/milestones/M13-double-page.md), M14 (docs/milestones/M14-reading-mode.md)
-and M17 (docs/milestones/M17-rar-7z.md).
+M13 (docs/milestones/M13-double-page.md), M14 (docs/milestones/M14-reading-mode.md),
+M17 (docs/milestones/M17-rar-7z.md) and M18.5 (docs/milestones/M18.5-memory.md).
 
 .DESCRIPTION
 Creates, under -Path (default: %TEMP%\tsuzuku-test):
@@ -90,10 +90,19 @@ Creates, under -Path (default: %TEMP%\tsuzuku-test):
                 第02話, pages of other widths (a narrower one enlarged, a wider
                 one shrunk) and a strip of 800 x 20000; 第03話, two strips,
                 the last folder
+  memory        only with -Memory: the extreme cases of the memory
+                measurements (M18.5, tsuzuku-memory-check). large-png, 12 PNG
+                pages of 6000 x 9000, and webtoon, a strip of 800 x 80000
+                (written by the test image tool of the build); 7z-default, 8
+                solid 7z of 10 pages of 1000-images (7-Zip's default), and
+                7z-256m, the same whose headers declare a dictionary of
+                256 MiB, the most Tsuzuku reads (made only when 7-Zip is
+                installed)
 The files of the M3 folders are placeholders, not real images: their
 thumbnails fail, as empty files. The archives take about 1.1 GB besides the
-1.2 GB of 1000-images (0.8 GB without 7-Zip). -PagesOnly creates 1000-images
-only, for timing on another drive (for example a hard disk).
+1.2 GB of 1000-images (0.8 GB without 7-Zip); memory about 80 MB more.
+-PagesOnly creates 1000-images only, for timing on another drive (for example
+a hard disk).
 Running it again replaces the folders. -Remove deletes everything it created.
 The script only deletes a folder that has its marker file, so a mistyped
 -Path cannot delete anything else.
@@ -101,11 +110,13 @@ The script only deletes a folder that has its marker file, so a mistyped
 .EXAMPLE
 powershell -ExecutionPolicy Bypass -File scripts\make-test-folders.ps1
 powershell -ExecutionPolicy Bypass -File scripts\make-test-folders.ps1 -Path E:\tsuzuku-test -PagesOnly
+powershell -ExecutionPolicy Bypass -File scripts\make-test-folders.ps1 -Memory
 powershell -ExecutionPolicy Bypass -File scripts\make-test-folders.ps1 -Remove
 #>
 param(
     [string]$Path = (Join-Path $env:TEMP 'tsuzuku-test'),
     [switch]$PagesOnly,
+    [switch]$Memory,
     [switch]$Remove
 )
 
@@ -751,6 +762,57 @@ namespace TsuzukuTest
             return bytes.ToArray();
         }
     }
+
+    // 7z archives that 7-Zip would not write (M18.5, -Memory).
+    public static class SevenZip
+    {
+        // Declares in the header of a 7z written by 7-Zip with -mhc=off (an
+        // uncompressed header) an LZMA2 dictionary of the size property
+        // encodes (32: 256 MiB), and puts the header's checksums right, as
+        // tests/archives' dictionary-256mib.7z (M17). 7-Zip makes the
+        // dictionary no larger than the content; a larger one decompresses
+        // the same content all the same, but a reader allocates it.
+        public static void SetLzma2Dictionary(string path, byte property)
+        {
+            byte[] data = System.IO.File.ReadAllBytes(path);
+            byte[] signature = { 0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C };
+            for (int i = 0; i < signature.Length; i++)
+            {
+                if (data.Length < 32 || data[i] != signature[i])
+                {
+                    throw new InvalidDataException(path + " is not a 7z archive");
+                }
+            }
+            int start = checked((int)(32 + BitConverter.ToInt64(data, 12)));
+            int length = checked((int)BitConverter.ToInt64(data, 20));
+            // The coder: flags 0x21 (an ID of one byte, with properties), the
+            // ID 0x21 (LZMA2), one byte of properties.
+            int at = -1;
+            for (int i = start; i + 3 < start + length; i++)
+            {
+                if (data[i] == 0x21 && data[i + 1] == 0x21 && data[i + 2] == 0x01)
+                {
+                    if (at >= 0)
+                    {
+                        throw new InvalidDataException(path + ": more than one LZMA2 coder");
+                    }
+                    at = i;
+                }
+            }
+            if (at < 0)
+            {
+                throw new InvalidDataException(path + ": no LZMA2 coder in an uncompressed header");
+            }
+            data[at + 3] = property;
+            byte[] header = new byte[length];
+            Array.Copy(data, start, header, 0, length);
+            BitConverter.GetBytes(Zip.Crc32(header)).CopyTo(data, 28);
+            byte[] startHeader = new byte[20];
+            Array.Copy(data, 12, startHeader, 0, 20);
+            BitConverter.GetBytes(Zip.Crc32(startHeader)).CopyTo(data, 8);
+            System.IO.File.WriteAllBytes(path, data);
+        }
+    }
 }
 '@
 
@@ -1357,6 +1419,42 @@ $episode = Join-Path $webtoon '第03話'
 New-Item -ItemType Directory -Path $episode | Out-Null
 for ($i = 1; $i -le 2; $i++) {
     New-Strip (Join-Path $episode ('{0:D3}.png' -f $i)) 800 4000 (($i - 1) * 4000) "3-$i"
+}
+
+# memory (M18.5), only with -Memory: the extreme cases of the memory
+# measurements (tsuzuku-memory-check). The large images by the test image
+# tool; 8 solid 7z of 10 pages of 1000-images in each set, by 7-Zip:
+# 7z-default with its default compression, 7z-256m with its best and an
+# uncompressed header, in which the dictionary is then declared 256 MiB.
+if ($Memory) {
+    Write-Host 'Writing memory'
+    # Not $memory: PowerShell's names ignore case, and that is the switch.
+    $memoryFolder = New-Folder 'memory'
+    & $tool --memory $memoryFolder | Out-Null
+    if ($LASTEXITCODE -ne 0) {
+        throw "tsuzuku-make-test-images could not write the large images (exit code $LASTEXITCODE)"
+    }
+    if (Test-Path -LiteralPath $sevenZip) {
+        $all = @(Get-ChildItem -LiteralPath $pages -Filter '*.jpg' | Sort-Object Name)
+        $sets = [ordered]@{ '7z-default' = @('-mx5'); '7z-256m' = @('-mx9', '-mhc=off') }
+        foreach ($name in $sets.Keys) {
+            $folder = Join-Path $memoryFolder $name
+            New-Item -ItemType Directory -Path $folder | Out-Null
+            for ($i = 0; $i -lt 8; $i++) {
+                $file = Join-Path $folder ('{0:D2}.cb7' -f ($i + 1))
+                $files = @($all[($i * 10)..($i * 10 + 9)] | ForEach-Object { $_.FullName })
+                & $sevenZip a -t7z '-ms=on' $sets[$name] $file $files | Out-Null
+                Assert-Archived $file
+                if ($name -eq '7z-256m') {
+                    [TsuzukuTest.SevenZip]::SetLzma2Dictionary($file, 32)
+                    & $sevenZip t $file | Out-Null
+                    Assert-Archived $file
+                }
+            }
+        }
+    } else {
+        Write-Host '7-Zip is not installed: no 7z archives in memory'
+    }
 }
 
 Write-Host "Created the test folders in $Path"

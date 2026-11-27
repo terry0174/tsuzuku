@@ -7,6 +7,7 @@
 //   tsuzuku-make-test-images --animations <folder>
 //   tsuzuku-make-test-images --measure-animations <folder>
 //   tsuzuku-make-test-images --double-page <folder>
+//   tsuzuku-make-test-images --memory <folder>
 //
 // The AVIF images need libavif's avifenc (the project's libavif only decodes):
 // without --avifenc, the AVIF files already in the folder are kept.
@@ -14,7 +15,9 @@
 // --animations writes the animations of the acceptance data of M12 (docs/
 // milestones/M12-animation.md, 驗收清單; scripts/make-test-folders.ps1 calls
 // it), --measure-animations those to time decoding with; --double-page the
-// pages of the acceptance data of M13 (docs/milestones/M13-double-page.md).
+// pages of the acceptance data of M13 (docs/milestones/M13-double-page.md);
+// --memory the large images of the memory measurements (docs/milestones/
+// M18.5-memory.md, 量測工具).
 
 #include <QCoreApplication>
 #include <QDir>
@@ -59,6 +62,17 @@ int main(int argc, char* argv[])
         err << "Failed: " << error << '\n';
         return 1;
     }
+    if (arguments.size() == 2 && arguments.first() == QLatin1String("--memory")) {
+        const QString folder = QDir(arguments.at(1)).absolutePath();
+        QString error;
+        if (WriteMemoryImages(folder, &error)) {
+            QTextStream(stdout) << "Large images written to " << QDir::toNativeSeparators(folder)
+                                << '\n';
+            return 0;
+        }
+        err << "Failed: " << error << '\n';
+        return 1;
+    }
     QString avifenc;
     const qsizetype option = arguments.indexOf(QStringLiteral("--avifenc"));
     if (option >= 0 && option + 1 < arguments.size()) {
@@ -69,7 +83,8 @@ int main(int argc, char* argv[])
         err << "Usage: tsuzuku-make-test-images <tests/images folder> [--avifenc <avifenc>]\n"
                "       tsuzuku-make-test-images --animations <folder>\n"
                "       tsuzuku-make-test-images --measure-animations <folder>\n"
-               "       tsuzuku-make-test-images --double-page <folder>\n";
+               "       tsuzuku-make-test-images --double-page <folder>\n"
+               "       tsuzuku-make-test-images --memory <folder>\n";
         return 2;
     }
 

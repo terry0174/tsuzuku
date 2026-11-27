@@ -35,6 +35,12 @@ bool WriteJxlAnimations(const QString& folder, QString* error);
 // on failure, with why in error.
 bool WriteDoublePage(const QString& folder, QString* error);
 
+// The large images of the memory measurements (docs/milestones/
+// M18.5-memory.md, 量測工具), written into folder by main() (--memory):
+// large-png/01.png to 12.png, 6000 x 9000, and webtoon/001.png, 800 x 80000;
+// false on failure, with why in error.
+bool WriteMemoryImages(const QString& folder, QString* error);
+
 // The encoders it uses. A JPEG of upright (Format_RGB32), stored turned for
 // an EXIF orientation, written with it unless 1; empty when it cannot be
 // encoded. An animated GIF of frames in the colours of palette only (one of
