@@ -86,6 +86,23 @@ private:
     std::atomic<int> most_{0};
 };
 
+// A task that records its name in order, then waits for gate.
+TaskScheduler::Work NamedHold(RunOrder& order, Gate& gate, const QString& name)
+{
+    TaskScheduler::Work record = order.Record(name);
+    TaskScheduler::Work hold = gate.Hold();
+    return [record, hold](const TaskToken& token) {
+        record(token);
+        hold(token);
+    };
+}
+
+// What a decoding task needs while it runs, and holds while it waits.
+TaskScheduler::Memory Needs(qint64 needs, qint64 holds = 0)
+{
+    return TaskScheduler::Memory{needs, holds};
+}
+
 }  // namespace
 
 class TestTaskScheduler : public QObject {
@@ -111,6 +128,19 @@ private slots:
     void submit_workThrows_laterTasksStillRun();
     void destructor_runningAndQueued_cancelsAndWaits();
     void destructor_submitWhileStopping_isRefused();
+    // The decoding memory budget (docs/milestones/M18.5-memory.md).
+    void constructor_memoryBudget_noneByDefault();
+    void submit_memoryWithinBudget_runsTogether();
+    void submit_memoryOverBudget_waitsForTheRunning();
+    void submit_memoryLargerThanBudget_runsAlone();
+    void submit_memoryHigherPriority_getsTheRoomFirst();
+    void submit_noMemory_isNotLimited();
+    void submit_heldWhileWaiting_countsAgainstTheRoom();
+    void setMemoryBudget_raised_startsTheWaiting();
+    void submit_readAhead_thumbnailReadsWaitForDecoding();
+    void cancel_queuedHolding_freesTheReadAhead();
+    void submit_tinyBudgetNothingWaiting_thumbnailReadsRun();
+    void getPeakMemoryInUse_mostTheRunningNeeded();
 };
 
 void TestTaskScheduler::submit_task_runsOnBackgroundThread()
@@ -419,6 +449,262 @@ void TestTaskScheduler::destructor_submitWhileStopping_isRefused()
     }
     QVERIFY(refused_cancelled.load());
     QVERIFY(!continuation_ran.load());
+}
+
+void TestTaskScheduler::constructor_memoryBudget_noneByDefault()
+{
+    TaskScheduler scheduler(2);
+    QCOMPARE(scheduler.GetMemoryBudget(), qint64(0));
+    Gate gate;
+    for (int i = 0; i < 2; ++i) {
+        scheduler.Submit(Lane::Decode, Priority::Thumbnail, gate.Hold(), nullptr, Needs(1000));
+    }
+    QVERIFY(gate.WaitForStarted(2));  // no budget: both at once
+    gate.Release(2);
+    QVERIFY(scheduler.WaitForIdle(kTimeoutMs));
+}
+
+void TestTaskScheduler::submit_memoryWithinBudget_runsTogether()
+{
+    TaskScheduler scheduler(4);
+    scheduler.SetMemoryBudget(100);
+    QCOMPARE(scheduler.GetMemoryBudget(), qint64(100));
+    Gate gate;
+    scheduler.Submit(Lane::Decode, Priority::Thumbnail, gate.Hold(), nullptr, Needs(40));
+    scheduler.Submit(Lane::Decode, Priority::Thumbnail, gate.Hold(), nullptr, Needs(60));
+    QVERIFY(gate.WaitForStarted(2));
+    gate.Release(2);
+    QVERIFY(scheduler.WaitForIdle(kTimeoutMs));
+    QCOMPARE(gate.GetMostAtOnce(), 2);
+}
+
+void TestTaskScheduler::submit_memoryOverBudget_waitsForTheRunning()
+{
+    // Two large pictures do not decode at once: the second waits, its thread free.
+    TaskScheduler scheduler(4);
+    scheduler.SetMemoryBudget(100);
+    Gate gate;
+    scheduler.Submit(Lane::Decode, Priority::Thumbnail, gate.Hold(), nullptr, Needs(60));
+    QVERIFY(gate.WaitForStarted(1));
+    for (int i = 0; i < 2; ++i) {
+        scheduler.Submit(Lane::Decode, Priority::Thumbnail, gate.Hold(), nullptr, Needs(60));
+    }
+    QTRY_COMPARE_WITH_TIMEOUT(scheduler.GetWaitingForMemory(Lane::Decode), 2, kTimeoutMs);
+    for (int i = 0; i < 2; ++i) {
+        gate.Release(1);
+        QVERIFY(gate.WaitForStarted(1));
+        QTRY_COMPARE_WITH_TIMEOUT(scheduler.GetWaitingForMemory(Lane::Decode), 1 - i, kTimeoutMs);
+    }
+    gate.Release(1);
+    QVERIFY(scheduler.WaitForIdle(kTimeoutMs));
+    QCOMPARE(gate.GetMostAtOnce(), 1);
+}
+
+void TestTaskScheduler::submit_memoryLargerThanBudget_runsAlone()
+{
+    // A picture larger than the whole budget waits for the others to end,
+    // then decodes alone; those after it wait for it, even small ones.
+    TaskScheduler scheduler(4);
+    scheduler.SetMemoryBudget(100);
+    Gate gate;
+    RunOrder order;
+    scheduler.Submit(Lane::Decode, Priority::Thumbnail,
+                     NamedHold(order, gate, QStringLiteral("small 1")), nullptr, Needs(40));
+    QVERIFY(gate.WaitForStarted(1));
+    scheduler.Submit(Lane::Decode, Priority::Thumbnail,
+                     NamedHold(order, gate, QStringLiteral("large")), nullptr, Needs(150));
+    scheduler.Submit(Lane::Decode, Priority::Thumbnail,
+                     NamedHold(order, gate, QStringLiteral("small 2")), nullptr, Needs(40));
+    QTRY_COMPARE_WITH_TIMEOUT(scheduler.GetWaitingForMemory(Lane::Decode), 2, kTimeoutMs);
+    gate.Release(1);
+    QVERIFY(gate.WaitForStarted(1));  // the large one, alone
+    QTRY_COMPARE_WITH_TIMEOUT(scheduler.GetWaitingForMemory(Lane::Decode), 1, kTimeoutMs);
+    gate.Release(1);
+    QVERIFY(gate.WaitForStarted(1));
+    gate.Release(1);
+    QVERIFY(scheduler.WaitForIdle(kTimeoutMs));
+    QCOMPARE(gate.GetMostAtOnce(), 1);
+    QCOMPARE(order.GetNames(), (QStringList{QStringLiteral("small 1"), QStringLiteral("large"),
+                                            QStringLiteral("small 2")}));
+}
+
+void TestTaskScheduler::submit_memoryHigherPriority_getsTheRoomFirst()
+{
+    // The page on screen before the thumbnails that waited longer.
+    TaskScheduler scheduler(4);
+    scheduler.SetMemoryBudget(100);
+    Gate gate;
+    RunOrder order;
+    scheduler.Submit(Lane::Decode, Priority::Thumbnail,
+                     NamedHold(order, gate, QStringLiteral("running")), nullptr, Needs(60));
+    QVERIFY(gate.WaitForStarted(1));
+    scheduler.Submit(Lane::Decode, Priority::Thumbnail,
+                     NamedHold(order, gate, QStringLiteral("thumbnail")), nullptr, Needs(60));
+    scheduler.Submit(Lane::Decode, Priority::Current,
+                     NamedHold(order, gate, QStringLiteral("current")), nullptr, Needs(60));
+    QTRY_COMPARE_WITH_TIMEOUT(scheduler.GetWaitingForMemory(Lane::Decode), 2, kTimeoutMs);
+    for (int i = 0; i < 2; ++i) {
+        gate.Release(1);
+        QVERIFY(gate.WaitForStarted(1));
+    }
+    gate.Release(1);
+    QVERIFY(scheduler.WaitForIdle(kTimeoutMs));
+    QCOMPARE(gate.GetMostAtOnce(), 1);
+    QCOMPARE(order.GetNames(), (QStringList{QStringLiteral("running"), QStringLiteral("current"),
+                                            QStringLiteral("thumbnail")}));
+}
+
+void TestTaskScheduler::submit_noMemory_isNotLimited()
+{
+    // Tasks that do not say what they need (scaling to the size shown) run
+    // as the threads allow.
+    TaskScheduler scheduler(3);
+    scheduler.SetMemoryBudget(1);
+    Gate gate;
+    for (int i = 0; i < 6; ++i) {
+        scheduler.Submit(Lane::Decode, Priority::Thumbnail, gate.Hold());
+    }
+    QVERIFY(gate.WaitForStarted(3));
+    gate.Release(6);
+    QVERIFY(scheduler.WaitForIdle(kTimeoutMs));
+    QCOMPARE(gate.GetMostAtOnce(), 3);
+    QCOMPARE(scheduler.GetWaitingForMemory(Lane::Decode), 0);
+}
+
+void TestTaskScheduler::submit_heldWhileWaiting_countsAgainstTheRoom()
+{
+    // A file read and waiting to be decoded holds its content: less room is
+    // left for the others.
+    TaskScheduler scheduler(4);
+    scheduler.SetMemoryBudget(100);
+    Gate gate;
+    RunOrder order;
+    scheduler.Submit(Lane::Decode, Priority::Current,
+                     NamedHold(order, gate, QStringLiteral("running")), nullptr, Needs(40));
+    QVERIFY(gate.WaitForStarted(1));
+    // Waits (40 + 70 > 100), holding 30.
+    scheduler.Submit(Lane::Decode, Priority::Thumbnail,
+                     NamedHold(order, gate, QStringLiteral("thumbnail")), nullptr, Needs(70, 30));
+    QTRY_COMPARE_WITH_TIMEOUT(scheduler.GetWaitingForMemory(Lane::Decode), 1, kTimeoutMs);
+    // 40 + 40 would fit, but not with the 30 held.
+    scheduler.Submit(Lane::Decode, Priority::Current,
+                     NamedHold(order, gate, QStringLiteral("page")), nullptr, Needs(40));
+    QTRY_COMPARE_WITH_TIMEOUT(scheduler.GetWaitingForMemory(Lane::Decode), 2, kTimeoutMs);
+    for (int i = 0; i < 2; ++i) {
+        gate.Release(1);
+        QVERIFY(gate.WaitForStarted(1));
+    }
+    gate.Release(1);
+    QVERIFY(scheduler.WaitForIdle(kTimeoutMs));
+    QCOMPARE(gate.GetMostAtOnce(), 1);
+    QCOMPARE(order.GetNames(), (QStringList{QStringLiteral("running"), QStringLiteral("page"),
+                                            QStringLiteral("thumbnail")}));
+}
+
+void TestTaskScheduler::setMemoryBudget_raised_startsTheWaiting()
+{
+    TaskScheduler scheduler(4);
+    scheduler.SetMemoryBudget(100);
+    Gate gate;
+    scheduler.Submit(Lane::Decode, Priority::Thumbnail, gate.Hold(), nullptr, Needs(60));
+    QVERIFY(gate.WaitForStarted(1));
+    scheduler.Submit(Lane::Decode, Priority::Thumbnail, gate.Hold(), nullptr, Needs(60));
+    QTRY_COMPARE_WITH_TIMEOUT(scheduler.GetWaitingForMemory(Lane::Decode), 1, kTimeoutMs);
+    scheduler.SetMemoryBudget(200);   // the settings changed
+    QVERIFY(gate.WaitForStarted(1));  // while the first still runs
+    gate.Release(2);
+    QVERIFY(scheduler.WaitForIdle(kTimeoutMs));
+    QCOMPARE(gate.GetMostAtOnce(), 2);
+}
+
+void TestTaskScheduler::submit_readAhead_thumbnailReadsWaitForDecoding()
+{
+    // Files read and waiting to be decoded count in the budget: past a
+    // quarter of it, no more thumbnails are read until decoding takes them;
+    // the page on screen still is.
+    TaskScheduler scheduler(1);
+    scheduler.SetMemoryBudget(100);
+    Gate decode;
+    scheduler.Submit(Lane::Decode, Priority::Thumbnail, decode.Hold(), nullptr, Needs(10));
+    QVERIFY(decode.WaitForStarted(1));  // the only decoding thread is busy
+    std::atomic<bool> decoded{false};
+    scheduler.Submit(
+        Lane::Decode, Priority::Thumbnail, [&decoded](const TaskToken&) { decoded = true; },
+        nullptr, Needs(40, 30));
+    std::atomic<bool> thumbnail_read{false};
+    scheduler.Submit(Lane::Read, Priority::Thumbnail,
+                     [&thumbnail_read](const TaskToken&) { thumbnail_read = true; });
+    QTRY_COMPARE_WITH_TIMEOUT(scheduler.GetWaitingForMemory(Lane::Read), 1, kTimeoutMs);
+    std::atomic<bool> page_read{false};
+    scheduler.Submit(Lane::Read, Priority::Current,
+                     [&page_read](const TaskToken&) { page_read = true; });
+    QTRY_VERIFY_WITH_TIMEOUT(page_read.load(), kTimeoutMs);
+    QVERIFY(!thumbnail_read.load());
+    decode.Release(1);  // the waiting file is decoded: its content no longer waits
+    QTRY_VERIFY_WITH_TIMEOUT(thumbnail_read.load(), kTimeoutMs);
+    QVERIFY(scheduler.WaitForIdle(kTimeoutMs));
+    QVERIFY(decoded.load());
+    QCOMPARE(scheduler.GetWaitingForMemory(Lane::Read), 0);
+}
+
+void TestTaskScheduler::cancel_queuedHolding_freesTheReadAhead()
+{
+    // A waiting file whose job is cancelled (scrolled away) is dropped
+    // without decoding: reading goes on.
+    TaskScheduler scheduler(1);
+    scheduler.SetMemoryBudget(100);
+    Gate decode;
+    scheduler.Submit(Lane::Decode, Priority::Thumbnail, decode.Hold(), nullptr, Needs(10));
+    QVERIFY(decode.WaitForStarted(1));
+    std::atomic<bool> dropped_ran{false};
+    const TaskTokenPtr dropped = scheduler.Submit(
+        Lane::Decode, Priority::Thumbnail, [&dropped_ran](const TaskToken&) { dropped_ran = true; },
+        nullptr, Needs(40, 30));
+    std::atomic<bool> thumbnail_read{false};
+    scheduler.Submit(Lane::Read, Priority::Thumbnail,
+                     [&thumbnail_read](const TaskToken&) { thumbnail_read = true; });
+    QTRY_COMPARE_WITH_TIMEOUT(scheduler.GetWaitingForMemory(Lane::Read), 1, kTimeoutMs);
+    dropped->Cancel();
+    decode.Release(1);
+    QTRY_VERIFY_WITH_TIMEOUT(thumbnail_read.load(), kTimeoutMs);
+    QVERIFY(scheduler.WaitForIdle(kTimeoutMs));
+    QVERIFY(!dropped_ran.load());
+}
+
+void TestTaskScheduler::submit_tinyBudgetNothingWaiting_thumbnailReadsRun()
+{
+    // A budget too small for any file (a quarter of it is nothing): with no
+    // file waiting to be decoded, thumbnails are still read, one after the
+    // other being decoded.
+    TaskScheduler scheduler(2);
+    scheduler.SetMemoryBudget(1);
+    std::atomic<int> read{0};
+    for (int i = 0; i < 3; ++i) {
+        scheduler.Submit(Lane::Read, Priority::Thumbnail, [&](const TaskToken&) {
+            ++read;
+            scheduler.Submit(
+                Lane::Decode, Priority::Thumbnail, [](const TaskToken&) {}, nullptr,
+                Needs(100, 10));
+        });
+    }
+    QVERIFY(scheduler.WaitForIdle(kTimeoutMs));
+    QCOMPARE(read.load(), 3);
+}
+
+void TestTaskScheduler::getPeakMemoryInUse_mostTheRunningNeeded()
+{
+    TaskScheduler scheduler(4);
+    scheduler.SetMemoryBudget(100);
+    QCOMPARE(scheduler.GetPeakMemoryInUse(), qint64(0));
+    Gate gate;
+    scheduler.Submit(Lane::Decode, Priority::Thumbnail, gate.Hold(), nullptr, Needs(60));
+    scheduler.Submit(Lane::Decode, Priority::Thumbnail, gate.Hold(), nullptr, Needs(30));
+    QVERIFY(gate.WaitForStarted(2));
+    gate.Release(2);
+    QVERIFY(scheduler.WaitForIdle(kTimeoutMs));
+    QCOMPARE(scheduler.GetPeakMemoryInUse(), qint64(90));
+    scheduler.ResetPeakMemoryInUse();
+    QCOMPARE(scheduler.GetPeakMemoryInUse(), qint64(0));
 }
 
 }  // namespace tsuzuku
