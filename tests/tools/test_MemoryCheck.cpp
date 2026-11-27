@@ -260,35 +260,58 @@ private slots:
         QCOMPARE(steps.at(0).last.page, 0.0);
     }
 
-    void withinBudget_mediansAndPeaksWithin_isTrue()
+    void summarizeRun_samples_isOneSummaryOfTheWholeRun()
     {
-        StepSummary step;
-        step.median = kUsualBudgetMb;
-        step.peak = kPeakBudgetMb;
-        QVERIFY(WithinBudget({step, step}));
-        QVERIFY(WithinBudget({}));
+        // A short burst is not what the program usually uses: the median of
+        // the whole run is, not the median of its burst's step.
+        QList<Sample> samples;
+        qint64 ms = 0;
+        for (int i = 0; i < 10; ++i) {
+            samples << At(ms, QStringLiteral("idle"), 20);
+            ms += kSampleMs;
+        }
+        samples << At(ms, QStringLiteral("burst"), 300)
+                << At(ms + kSampleMs, QStringLiteral("burst"), 280);
+        const StepSummary run = SummarizeRun(samples);
+        QCOMPARE(run.step, kRunStep);
+        QCOMPARE(run.median, 20.0);
+        QCOMPARE(run.peak, 300.0);
+        QCOMPARE(run.seconds, 12 * kSampleMs / 1000.0);
+        QCOMPARE(Summarize(samples).at(1).median, 300.0);
     }
 
-    void withinBudget_aMedianOver_isFalse()
+    void summarizeRun_noSamples_isEmpty()
     {
-        StepSummary within;
-        within.median = 20;
-        within.peak = 40;
-        StepSummary over = within;
-        over.median = kUsualBudgetMb + 1;
-        over.peak = kUsualBudgetMb + 1;
-        QVERIFY(!WithinBudget({within, over}));
+        const StepSummary run = SummarizeRun({});
+        QCOMPARE(run.seconds, 0.0);
+        QCOMPARE(run.peak, 0.0);
     }
 
-    void withinBudget_aPeakOver_isFalse()
+    void withinBudget_medianAndPeakWithin_isTrue()
     {
-        StepSummary over;
-        over.median = 20;
-        over.peak = kPeakBudgetMb + 1;
-        QVERIFY(!WithinBudget({over}));
+        StepSummary run;
+        run.median = kUsualBudgetMb;
+        run.peak = kPeakBudgetMb;
+        QVERIFY(WithinBudget(run));
     }
 
-    void formatSummary_aLinePerStepAndTheVerdict()
+    void withinBudget_medianOver_isFalse()
+    {
+        StepSummary run;
+        run.median = kUsualBudgetMb + 1;
+        run.peak = kUsualBudgetMb + 1;
+        QVERIFY(!WithinBudget(run));
+    }
+
+    void withinBudget_peakOver_isFalse()
+    {
+        StepSummary run;
+        run.median = 20;
+        run.peak = kPeakBudgetMb + 1;
+        QVERIFY(!WithinBudget(run));
+    }
+
+    void formatSummary_linesForTheStepsTheRunAndTheVerdict()
     {
         StepSummary thumbnails;
         thumbnails.step = QStringLiteral("thumbnails");
@@ -297,14 +320,19 @@ private slots:
         StepSummary large = thumbnails;
         large.step = QStringLiteral("large images");
         large.peak = 2545;
-        const QStringList within = FormatSummary({thumbnails});
-        const QStringList over = FormatSummary({thumbnails, large});
-        QVERIFY(within.join(QLatin1Char('\n')).contains(QStringLiteral("thumbnails")));
-        QVERIFY(over.join(QLatin1Char('\n')).contains(QStringLiteral("large images")));
-        QVERIFY(over.join(QLatin1Char('\n')).contains(QStringLiteral("2545")));
+        StepSummary run = thumbnails;
+        run.step = kRunStep;
+        const QStringList within = FormatSummary({thumbnails}, run);
+        run.peak = 2545;
+        const QStringList over = FormatSummary({thumbnails, large}, run);
+        const QString all = over.join(QLatin1Char('\n'));
+        QVERIFY(all.contains(QStringLiteral("thumbnails")));
+        QVERIFY(all.contains(QStringLiteral("large images")));
+        QVERIFY(all.contains(kRunStep));
         QVERIFY(within.last().contains(QStringLiteral("within the budget")));
         QVERIFY(over.last().contains(QStringLiteral("over the budget")));
-        QVERIFY(over.last().contains(QStringLiteral("large images")));
+        QVERIFY(over.last().contains(QStringLiteral("2545")));
+        QVERIFY(!over.last().contains(QStringLiteral("the median")));  // it was within
     }
 
     void timeline_header_namesTheColumns()

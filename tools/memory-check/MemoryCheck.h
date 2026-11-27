@@ -101,12 +101,21 @@ struct StepSummary {
 // the last for kSampleMs.
 QList<StepSummary> Summarize(const QList<Sample>& samples);
 
-// Whether every step's median is within kUsualBudgetMb and its peak within
-// kPeakBudgetMb.
-bool WithinBudget(const QList<StepSummary>& steps);
+// The step of SummarizeRun().
+inline const QString kRunStep = QStringLiteral("whole run");
 
-// The report: a line per step, then the verdict against the budget.
-QStringList FormatSummary(const QList<StepSummary>& steps);
+// All the samples as one step, kRunStep: what the program usually uses is
+// the median of the whole run. A step's median is not: a short step (the
+// first screen of thumbnails, a fraction of a second) is all burst.
+StepSummary SummarizeRun(const QList<Sample>& samples);
+
+// Whether the run's median is within kUsualBudgetMb and its peak within
+// kPeakBudgetMb.
+bool WithinBudget(const StepSummary& run);
+
+// The report: a line per step and one for the whole run, then the verdict
+// against the budget.
+QStringList FormatSummary(const QList<StepSummary>& steps, const StepSummary& run);
 
 // The timeline's CSV: the header, and a sample's line.
 QString TimelineHeader();

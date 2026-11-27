@@ -95,7 +95,8 @@ QString Usage()
             "Runs a scenario with the program's window, drawn off screen, with the default\n"
             "settings in a temporary folder. Measures what the program commits apart from\n"
             "the caches the settings limit (page, thumbnail, solid archive) every %1 ms, in\n"
-            "MiB, against the budget: usually (a step's median) %2, at most (its peak) %3.\n"
+            "MiB, against the budget: usually (the whole run's median) %2, at most (its\n"
+            "peak) %3.\n"
             "\n"
             "Scenarios:\n")
             .arg(kSampleMs)
@@ -289,14 +290,27 @@ QList<StepSummary> Summarize(const QList<Sample>& samples)
     return steps;
 }
 
-bool WithinBudget(const QList<StepSummary>& steps)
+StepSummary SummarizeRun(const QList<Sample>& samples)
 {
-    return std::all_of(steps.begin(), steps.end(), [](const StepSummary& step) {
-        return step.median <= kUsualBudgetMb && step.peak <= kPeakBudgetMb;
-    });
+    QList<Sample> all = samples;
+    for (Sample& sample : all) {
+        sample.step = kRunStep;
+    }
+    const QList<StepSummary> run = Summarize(all);
+    if (run.isEmpty()) {
+        StepSummary empty;
+        empty.step = kRunStep;
+        return empty;
+    }
+    return run.first();
 }
 
-QStringList FormatSummary(const QList<StepSummary>& steps)
+bool WithinBudget(const StepSummary& run)
+{
+    return run.median <= kUsualBudgetMb && run.peak <= kPeakBudgetMb;
+}
+
+QStringList FormatSummary(const QList<StepSummary>& steps, const StepSummary& run)
 {
     QStringList lines;
     lines << QStringLiteral("Summary (MiB; the program is the commit apart from the caches):");
@@ -306,8 +320,9 @@ QStringList FormatSummary(const QList<StepSummary>& steps)
                  .arg(QStringLiteral("step"), -20)
                  .arg(kUsualBudgetMb)
                  .arg(kPeakBudgetMb);
-    QStringList over;
-    for (const StepSummary& step : steps) {
+    QList<StepSummary> rows = steps;
+    rows << run;
+    for (const StepSummary& step : rows) {
         lines << QStringLiteral("%1 %2 %3 %4 %5 %6 %7 %8 | %9 %10 %11")
                      .arg(step.step, -20)
                      .arg(Seconds(step.seconds, 7))
@@ -320,17 +335,23 @@ QStringList FormatSummary(const QList<StepSummary>& steps)
                      .arg(Mib(step.last.page, 4))
                      .arg(Mib(step.last.thumbnails, 6))
                      .arg(Mib(step.last.archive, 7));
-        if (!WithinBudget({step})) {
-            over << QStringLiteral("%1 (median %2, peak %3)")
-                        .arg(step.step, Mib(step.median, 0), Mib(step.peak, 0));
-        }
     }
-    const QString budget = QStringLiteral("Budget (usually %1, at most %2 MiB): ")
-                               .arg(kUsualBudgetMb)
-                               .arg(kPeakBudgetMb);
-    lines << (over.isEmpty() ? budget + QStringLiteral("within the budget")
-                             : budget + QStringLiteral("over the budget in ") +
-                                   over.join(QStringLiteral(", ")));
+    QStringList over;
+    if (run.median > kUsualBudgetMb) {
+        over << QStringLiteral("the median %1 is over %2")
+                    .arg(Mib(run.median, 0))
+                    .arg(kUsualBudgetMb);
+    }
+    if (run.peak > kPeakBudgetMb) {
+        over << QStringLiteral("the peak %1 is over %2").arg(Mib(run.peak, 0)).arg(kPeakBudgetMb);
+    }
+    const QString budget =
+        QStringLiteral("Budget (the whole run's median within %1, its peak within %2 MiB): ")
+            .arg(kUsualBudgetMb)
+            .arg(kPeakBudgetMb);
+    lines << (over.isEmpty()
+                  ? budget + QStringLiteral("within the budget")
+                  : budget + QStringLiteral("over the budget: ") + over.join(QStringLiteral("; ")));
     return lines;
 }
 

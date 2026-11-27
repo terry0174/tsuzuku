@@ -213,7 +213,7 @@ build\dev-release\tsuzuku-decode-check.exe "$env:TEMP\tsuzuku-test\animation" --
 
 ### 記憶體的量測工具
 
-以程式本身的視窗跑一段操作（情境），每 20 毫秒記錄記憶體，與記憶體的預算比較（[M18.5-memory.md](milestones/M18.5-memory.md)）。視窗只在記憶體中繪製，不會出現在桌面；設定是預設值，放在暫存資料夾（可攜版），不會讀寫使用者的設定與資料。量的是「程式」：認可大小（程式向系統要的記憶體，Windows 的 private bytes）減去三個可以設定的快取（頁面、縮圖、solid 壓縮檔）。預算是平常（每一段的中位數）128 MB 以內、峰值 256 MB 以內。量測時用 Release 建置。
+以程式本身的視窗跑一段操作（情境），每 20 毫秒記錄記憶體，與記憶體的預算比較（[M18.5-memory.md](milestones/M18.5-memory.md)）。視窗只在記憶體中繪製，不會出現在桌面；設定是預設值，放在暫存資料夾（可攜版），不會讀寫使用者的設定與資料。量的是「程式」：認可大小（程式向系統要的記憶體，Windows 的 private bytes）減去三個可以設定的快取（頁面、縮圖、solid 壓縮檔）。預算是平常（整段操作的中位數）128 MB 以內、峰值 256 MB 以內：剛開啟資料夾的一瞬間這類短暫的高峰算峰值，不算平常。量測時用 Release 建置。
 
 ```powershell
 build\dev-release\tsuzuku-memory-check.exe session "$env:TEMP\tsuzuku-test"
@@ -244,7 +244,7 @@ build\dev-release\tsuzuku-memory-check.exe thumbs "$env:TEMP\tsuzuku-test\10000-
 | `--window <寬>x<高>` | 視窗的大小（預設 1920x1040） |
 | `--keep` | 保留資料夾（設定、記錄檔、當機的傾印檔），開始時印出位置 |
 
-每到一個檢查點印一列：程式與認可大小的現在值與峰值、工作集、三個快取。最後是每一段的摘要：秒數、程式的中位數、90 百分位與峰值、超過 128 與 256 MB 的秒數、認可大小的峰值、結束時的快取，以及預算的判斷。結束代碼：符合預算為 0，超過為 1，參數錯誤為 2，情境無法完成（路徑不存在、等待逾時）為 3；程式在 `--limit-mb` 之下當掉時是 Windows 的例外代碼，記錄檔與傾印檔在 `--keep` 印出的資料夾。Linux 量的是使用中的私人記憶體（`/proc/self/status` 的 RssAnon 加 VmSwap：Linux 不預先認可）；macOS 不支援；`--limit-mb` 只有 Windows。
+每到一個檢查點印一列：程式與認可大小的現在值與峰值、工作集、三個快取。最後是每一段與整段的摘要：秒數、程式的中位數、90 百分位與峰值、超過 128 與 256 MB 的秒數、認可大小的峰值、結束時的快取，以及以整段判斷的預算。結束代碼：符合預算為 0，超過為 1，參數錯誤為 2，情境無法完成（路徑不存在、等待逾時）為 3；程式在 `--limit-mb` 之下當掉時是 Windows 的例外代碼，記錄檔與傾印檔在 `--keep` 印出的資料夾。Linux 量的是使用中的私人記憶體（`/proc/self/status` 的 RssAnon 加 VmSwap：Linux 不預先認可）；macOS 不支援；`--limit-mb` 只有 Windows。
 
 ### 驗收用的測試資料
 

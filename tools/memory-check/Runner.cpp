@@ -663,15 +663,15 @@ int Run(const Options& options, const Write& write)
                   .arg(context.failure.isEmpty() ? QStringLiteral("no preview") : context.failure));
     }
 
-    const QList<StepSummary> steps = Summarize(meter.GetSamples());
+    const StepSummary run = SummarizeRun(meter.GetSamples());
     write(QString());
-    for (const QString& line : FormatSummary(steps)) {
+    for (const QString& line : FormatSummary(Summarize(meter.GetSamples()), run)) {
         write(line);
     }
     if (!done) {
         return 3;
     }
-    return WithinBudget(steps) ? 0 : 1;
+    return WithinBudget(run) ? 0 : 1;
 }
 
 }  // namespace tsuzuku::memory_check
