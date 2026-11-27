@@ -45,6 +45,7 @@
 #include "core/AnimationSpeed.h"
 #include "core/DoublePageAnimation.h"
 #include "core/KeyboardShortcutManager.h"
+#include "core/MemoryEstimate.h"
 #include "core/ReadingLayout.h"
 #include "core/SettingSteps.h"
 #include "core/Settings.h"
@@ -52,6 +53,7 @@
 #include "image/AnimationPlayer.h"
 #include "ui/AnimationText.h"
 #include "ui/InterpolationText.h"
+#include "ui/MemoryUsageView.h"
 #include "ui/ShortcutsPage.h"
 
 namespace tsuzuku {
@@ -1523,30 +1525,27 @@ QWidget* SettingsDialog::CreateAdvancedPage()
         },
         page);
     AddRow(form, tr("Decod&ing threads:"), decode, decode);
-    // For every image decoded (thumbnails, pages, copies): here, not on the
-    // thumbnails' tab (M9.5-04).
-    auto* pixels = new StepSlider(
-        QStringLiteral("maxMegapixels"), kMaxImageMegapixelsSteps,
-        settings_.GetMaxImageMegapixels(),
-        [](int megapixels) { return tr("%1 megapixels").arg(megapixels); },
-        [this](int megapixels) {
-            settings_.SetMaxImageMegapixels(megapixels);
-            Changed("performance.max_image_megapixels");
-        },
-        page);
-    AddRow(form, tr("Pi&xel limit:"), pixels, pixels);
 
     // The caches (docs/milestones/M8-cache-and-timing.md, 圖 2) and the
     // preloading, together (M15: on the thumbnails' and the preview's tabs
     // before; the reading mode has the page cache and the preloading too).
+    // Above them, what they make the program take, as they are moved
+    // (docs/milestones/M18.5-memory.md, 設定畫面, 圖 1).
     AddSection(form, tr("Memory"));
+    auto* usage = new MemoryUsageView(page);
+    usage->SetEstimate(MemoryEstimate::Of(settings_));
+    form->addRow(usage);
+    const auto update_usage = [this, usage] {
+        usage->SetEstimate(MemoryEstimate::Of(settings_));
+    };
     auto* memory = new StepSlider(
         QStringLiteral("thumbnailMemory"), kThumbnailMemoryLimitMbSteps,
         settings_.GetThumbnailMemoryLimitMb(),
         [](int megabytes) { return tr("%1 MB").arg(megabytes); },
-        [this](int megabytes) {
+        [this, update_usage](int megabytes) {
             settings_.SetThumbnailMemoryLimitMb(megabytes);
             Changed("cache.thumbnail_memory_limit_mb");
+            update_usage();
         },
         page);
     AddRow(form, tr("Thumbnail &memory:"), memory,
@@ -1555,15 +1554,63 @@ QWidget* SettingsDialog::CreateAdvancedPage()
     auto* page_memory = new StepSlider(
         QStringLiteral("pageMemory"), kPageMemoryLimitMbSteps, settings_.GetPageMemoryLimitMb(),
         [](int megabytes) { return tr("%1 MB").arg(megabytes); },
-        [this](int megabytes) {
+        [this, update_usage](int megabytes) {
             settings_.SetPageMemoryLimitMb(megabytes);
             Changed("cache.memory_limit_mb");
+            update_usage();
         },
         page);
     AddRow(form, tr("P&age memory:"), page_memory,
            Stack({page_memory,
                   Note(tr("Pages and animation frames kept in the preview and the reading modes."),
                        page)}));
+    // M18.5: a setting, 256 MB before.
+    auto* archive_memory = new StepSlider(
+        QStringLiteral("archiveMemory"), kArchiveMemoryLimitMbSteps,
+        settings_.GetArchiveMemoryLimitMb(),
+        [](int megabytes) { return tr("%1 MB").arg(megabytes); },
+        [this, update_usage](int megabytes) {
+            settings_.SetArchiveMemoryLimitMb(megabytes);
+            Changed("cache.archive_memory_limit_mb");
+            update_usage();
+        },
+        page);
+    AddRow(form, tr("Solid archive memor&y:"), archive_memory,
+           Stack({archive_memory, Note(tr("Pages solid 7z and RAR archives decompressed on the "
+                                          "way: turning back needs no decompressing again."),
+                                       page)}));
+    auto* decode_memory = new StepSlider(
+        QStringLiteral("decodeMemory"), kDecodeMemoryLimitMbSteps,
+        settings_.GetDecodeMemoryLimitMb(),
+        [](int megabytes) { return tr("%1 MB").arg(megabytes); },
+        [this, update_usage](int megabytes) {
+            settings_.SetDecodeMemoryLimitMb(megabytes);
+            Changed("performance.decode_memory_limit_mb");
+            update_usage();
+        },
+        page);
+    AddRow(form, tr("Decoding &budget:"), decode_memory,
+           Stack({decode_memory,
+                  Note(tr("The images decoded at once, together; a larger image is decoded "
+                          "alone."),
+                       page)}));
+    // For every image decoded (thumbnails, pages, copies): here, not on the
+    // thumbnails' tab (M9.5-04); with the memory since M18.5 (待確認問題 14):
+    // it decides how much a large image takes.
+    auto* pixels = new StepSlider(
+        QStringLiteral("maxMegapixels"), kMaxImageMegapixelsSteps,
+        settings_.GetMaxImageMegapixels(),
+        [](int megapixels) { return tr("%1 megapixels").arg(megapixels); },
+        [this, update_usage](int megapixels) {
+            settings_.SetMaxImageMegapixels(megapixels);
+            Changed("performance.max_image_megapixels");
+            update_usage();
+        },
+        page);
+    AddRow(form, tr("Pi&xel limit:"), pixels,
+           Stack({pixels, Note(tr("Larger images are not opened; also how much memory a large "
+                                  "image may take."),
+                               page)}));
     auto* preload = new StepSlider(
         QStringLiteral("preloadPages"), kPreloadPagesSteps, settings_.GetPreloadPages(),
         [](int pages) { return QString::number(pages); },
@@ -1662,18 +1709,21 @@ QWidget* SettingsDialog::CreateAdvancedPage()
                                                     .arg(key.toString(QKeySequence::NativeText)),
                                 page)}));
 
-    align_values_ << LineUp({read, decode, pixels, memory, page_memory, preload, logs});
+    align_values_ << LineUp(
+        {read, decode, memory, page_memory, archive_memory, decode_memory, pixels, preload, logs});
 
     // The names in archives too (M15: left out since M9).
     connect(AddRestoreButton(page, QStringLiteral("advancedDefaults")), &QPushButton::clicked, this,
-            [read, decode, pixels, memory, page_memory, preload, detect, encoding, level, logs,
-             dumps, overlay] {
+            [read, decode, pixels, memory, page_memory, archive_memory, decode_memory, preload,
+             detect, encoding, level, logs, dumps, overlay] {
                 const Settings defaults{QString()};  // never loaded: every value is the default
                 read->SetValue(defaults.GetReadThreadCount());
                 decode->SetValue(defaults.GetThreadCount());
                 pixels->SetValue(defaults.GetMaxImageMegapixels());
                 memory->SetValue(defaults.GetThumbnailMemoryLimitMb());
                 page_memory->SetValue(defaults.GetPageMemoryLimitMb());
+                archive_memory->SetValue(defaults.GetArchiveMemoryLimitMb());
+                decode_memory->SetValue(defaults.GetDecodeMemoryLimitMb());
                 preload->SetValue(defaults.GetPreloadPages());
                 detect->setChecked(defaults.GetDetectFilenameEncoding());
                 encoding->setCurrentIndex(

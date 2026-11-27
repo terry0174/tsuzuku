@@ -41,6 +41,7 @@
 #include "core/ShortcutFile.h"
 #include "image/AnimationPlayer.h"
 #include "ui/Appearance.h"
+#include "ui/MemoryUsageView.h"
 #include "ui/SettingsDialog.h"
 #include "ui/ShortcutsPage.h"
 
@@ -90,6 +91,10 @@ private slots:
     void changes_eachSetting_loggedInTheWordsOfTheSettingsFile();
     void advanced_filenameEncoding_showsAndWritesTheSetting();
     void advanced_crashDump_isWrittenAndRestored();
+    void advanced_memoryEstimate_followsTheSliders();
+    void advanced_mostOverTheComputersMemory_warns();
+    void advanced_newMemorySliders_writeTheSettings();
+    void advanced_pixelLimit_isInTheMemorySection();
     void notes_cachesAndOverlay_sayWhatTheyAreFor();
     void slider_dragging_appliesOnlyOnRelease();
     void slider_keyboard_appliesAtOnce();
@@ -687,10 +692,11 @@ void TestSettingsDialog::groups_eachTab_theSettingsOfTable1InOrder()
              {{QStringLiteral("Deleting"), {"deleteMethodCombo", "confirmTrashCheck"}},
               {QStringLiteral("Opening"), {"externalProgramEdit"}}}},
             {QStringLiteral("A&dvanced"),
-             {{QStringLiteral("Performance"),
-               {"readThreadsSlider", "decodeThreadsSlider", "maxMegapixelsSlider"}},
+             {{QStringLiteral("Performance"), {"readThreadsSlider", "decodeThreadsSlider"}},
+              // The pixel limit with the memory since M18.5 (待確認問題 14).
               {QStringLiteral("Memory"),
-               {"thumbnailMemorySlider", "pageMemorySlider", "preloadPagesSlider"}},
+               {"thumbnailMemorySlider", "pageMemorySlider", "archiveMemorySlider",
+                "decodeMemorySlider", "maxMegapixelsSlider", "preloadPagesSlider"}},
               {QStringLiteral("Archives"), {"detectEncodingCheck", "filenameEncodingCombo"}},
               {QStringLiteral("Diagnostics"),
 #ifdef Q_OS_WIN
@@ -2074,6 +2080,82 @@ void TestSettingsDialog::advanced_crashDump_isWrittenAndRestored()
 #endif
 }
 
+void TestSettingsDialog::advanced_memoryEstimate_followsTheSliders()
+{
+    // docs/milestones/M18.5-memory.md, 設定畫面: the expected use, usually and
+    // at most, at once as the sliders move.
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+    ShowOnTab(dialog, QStringLiteral("A&dvanced"));
+    const auto shown = [&dialog](const char* name) {
+        const QByteArray prefix = QByteArray("memory") + name;
+        return Find<QLabel>(dialog, (prefix + "Number").constData())->text() + u' ' +
+               Find<QLabel>(dialog, (prefix + "Unit").constData())->text();
+    };
+    QCOMPARE(shown("Usual"), QStringLiteral("448 MB"));
+    QCOMPARE(shown("Most"), QStringLiteral("1.4 GB"));
+    Find<QSlider>(dialog, "pageMemorySlider")->setValue(3);  // 512
+    QCOMPARE(shown("Usual"), QStringLiteral("704 MB"));
+    // The large images' part goes: one at the limit fits in the budget and
+    // the page cache now.
+    Find<QSlider>(dialog, "decodeMemorySlider")->setValue(4);  // 1024
+    QCOMPARE(shown("Most"), QStringLiteral("2.2 GB"));         // 2,240 MB
+}
+
+void TestSettingsDialog::advanced_mostOverTheComputersMemory_warns()
+{
+    // Only when at most is more than the computer has (待確認問題 15).
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+    ShowOnTab(dialog, QStringLiteral("A&dvanced"));
+    auto* view = dialog.findChild<MemoryUsageView*>();
+    QVERIFY(view != nullptr);
+    view->SetComputerMemory(qint64(2) << 30);
+    QCOMPARE(Find<QLabel>(dialog, "memoryComputerNumber")->text(), QStringLiteral("2"));
+    QVERIFY(!Find<QWidget>(dialog, "memoryWarning")->isVisible());  // 1.4 GB at most
+    Find<QSlider>(dialog, "pageMemorySlider")->setValue(7);         // 4096
+    QVERIFY(Find<QWidget>(dialog, "memoryWarning")->isVisible());
+    // Taller with it: the rows below move down (its legend went over its
+    // note, the box over the next row).
+    const auto bottom = [&dialog](const QWidget* widget) {
+        return widget->mapTo(&dialog, QPoint(0, widget->height())).y();
+    };
+    QTRY_VERIFY(view->height() >= view->heightForWidth(view->width()));
+    QTRY_VERIFY(bottom(view) <=
+                Find<QWidget>(dialog, "thumbnailMemorySlider")->mapTo(&dialog, QPoint()).y());
+    QVERIFY2(Find<QLabel>(dialog, "memoryWarningText")->text().contains(QStringLiteral("2 GB")),
+             qPrintable(Find<QLabel>(dialog, "memoryWarningText")->text()));
+    Find<QSlider>(dialog, "pageMemorySlider")->setValue(2);  // 256
+    QVERIFY(!Find<QWidget>(dialog, "memoryWarning")->isVisible());
+}
+
+void TestSettingsDialog::advanced_newMemorySliders_writeTheSettings()
+{
+    // The solid archives' cache and the decoding memory (M18.5).
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+    QSignalSpy changed(&dialog, &SettingsDialog::SettingsChanged);
+    QCOMPARE(Find<QLabel>(dialog, "archiveMemoryValue")->text(), QStringLiteral("256 MB"));
+    QCOMPARE(Find<QLabel>(dialog, "decodeMemoryValue")->text(), QStringLiteral("128 MB"));
+    Find<QSlider>(dialog, "archiveMemorySlider")->setValue(4);  // 1024
+    QCOMPARE(settings_->GetArchiveMemoryLimitMb(), 1024);
+    Find<QSlider>(dialog, "decodeMemorySlider")->setValue(0);  // 64
+    QCOMPARE(settings_->GetDecodeMemoryLimitMb(), 64);
+    QCOMPARE(changed.count(), 2);
+}
+
+void TestSettingsDialog::advanced_pixelLimit_isInTheMemorySection()
+{
+    // With the other memory settings (待確認問題 14): it decides the large
+    // images' part of the statistics.
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+    ShowOnTab(dialog, QStringLiteral("A&dvanced"));
+    const auto top = [&dialog](const char* name) {
+        return Find<QWidget>(dialog, name)->mapTo(&dialog, QPoint()).y();
+    };
+    QVERIFY(top("decodeThreadsSlider") < top("memoryBar"));
+    QVERIFY(top("memoryBar") < top("thumbnailMemorySlider"));
+    QVERIFY(top("decodeMemorySlider") < top("maxMegapixelsSlider"));
+    QVERIFY(top("maxMegapixelsSlider") < top("preloadPagesSlider"));
+}
+
 void TestSettingsDialog::advanced_filenameEncoding_showsAndWritesTheSetting()
 {
     // Names in archives (docs/milestones/M9-zip-cbz.md, 檔名的編碼).
@@ -2165,7 +2247,8 @@ void TestSettingsDialog::sliders_eachPage_lineUpAlsoAfterTheFontChanges()
         {QStringLiteral("A&nimation"), {"framesAtOnce"}},
         {QStringLiteral("A&dvanced"),
          {"readThreads", "decodeThreads", "maxMegapixels", "thumbnailMemory", "pageMemory",
-          "preloadPages", "maxLogFiles"}},  // the memory's here since M15
+          "archiveMemory", "decodeMemory", "preloadPages",
+          "maxLogFiles"}},  // the memory's here since M15; two more in M18.5
     };
     for (const auto& [tab, names] : pages) {
         SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
@@ -2478,6 +2561,8 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     settings_->SetThreadCount(8);
     settings_->SetThumbnailMemoryLimitMb(1024);
     settings_->SetPageMemoryLimitMb(1024);
+    settings_->SetArchiveMemoryLimitMb(1024);  // M18.5
+    settings_->SetDecodeMemoryLimitMb(512);
     settings_->SetPreloadPages(7);
     settings_->SetShowDebugOverlay(true);
     settings_->SetUseTrash(false);
@@ -2577,6 +2662,8 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     QCOMPARE(settings_->GetThreadCount(), defaults.GetThreadCount());
     QCOMPARE(settings_->GetThumbnailMemoryLimitMb(), defaults.GetThumbnailMemoryLimitMb());
     QCOMPARE(settings_->GetPageMemoryLimitMb(), defaults.GetPageMemoryLimitMb());
+    QCOMPARE(settings_->GetArchiveMemoryLimitMb(), defaults.GetArchiveMemoryLimitMb());
+    QCOMPARE(settings_->GetDecodeMemoryLimitMb(), defaults.GetDecodeMemoryLimitMb());
     QCOMPARE(settings_->GetPreloadPages(), defaults.GetPreloadPages());
     // The names in archives too (M15: left out since M9).
     QCOMPARE(settings_->GetDetectFilenameEncoding(), defaults.GetDetectFilenameEncoding());

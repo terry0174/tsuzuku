@@ -36,6 +36,10 @@ const SteppedSetting& SettingAt(int index)
          QStringLiteral("cache.thumbnail_memory_limit_mb"), &Settings::GetThumbnailMemoryLimitMb},
         {"page memory", kPageMemoryLimitMbSteps, QStringLiteral("cache.memory_limit_mb"),
          &Settings::GetPageMemoryLimitMb},
+        {"archive memory", kArchiveMemoryLimitMbSteps,
+         QStringLiteral("cache.archive_memory_limit_mb"), &Settings::GetArchiveMemoryLimitMb},
+        {"decode memory", kDecodeMemoryLimitMbSteps,
+         QStringLiteral("performance.decode_memory_limit_mb"), &Settings::GetDecodeMemoryLimitMb},
         {"preload pages", kPreloadPagesSteps, QStringLiteral("cache.preload_pages"),
          &Settings::GetPreloadPages},
         {"pixel limit", kMaxImageMegapixelsSteps,
@@ -49,7 +53,7 @@ const SteppedSetting& SettingAt(int index)
     return settings[index];
 }
 
-constexpr int kSteppedSettingCount = 9;
+constexpr int kSteppedSettingCount = 11;
 
 // A settings.json with value at a dotted path.
 QByteArray JsonWith(const QString& path, int value)
