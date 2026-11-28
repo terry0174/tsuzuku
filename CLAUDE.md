@@ -11,6 +11,7 @@ Tsuzuku：以 C++20 與 Qt 6（Widgets）重製 MangaMeeyaCE 的漫畫閱讀器�
 - **開始**：讀 [docs/roadmap.md](docs/roadmap.md) → 進行中節點的 `docs/milestones/M*.md`（工作項目與最近的工作紀錄）→ `git status`、`git log --oneline -10` → 建置並執行全部測試，確認起點正常
 - **工作項目**：一次只做一項。先寫測試 → 實作 → 建置（不能有警告）→ 全部測試通過 → 格式化 → 勾選節點文件 → 與程式一起 commit
 - **結束或暫停**：在節點文件寫工作紀錄（完成了什麼、停在哪裡、下一步、遇到的問題），跟著 commit
+- **向負責人說明現況或做法**（例如請負責人選 A、B 時）：先以程式、截圖或函式庫的原始碼確認，不憑印象（第五階段的回顧：M18.5-01 說選單的圖示也是 16、M18.5-07 說箭頭在兩端，都說錯了）
 - **遇到問題**：
   - 規格沒寫到的小細節：自行決定，記在節點文件的「實作時的決定」
   - 會影響需求、畫面結構或架構：停下來問負責人
@@ -35,16 +36,19 @@ Tsuzuku：以 C++20 與 Qt 6（Widgets）重製 MangaMeeyaCE 的漫畫閱讀器�
 - 程式在 `build/dev/tsuzuku.exe`；測試執行檔在 `build/dev/tests/`
 - **負責人可能開著 `build/dev/tsuzuku.exe`**：不要關閉它。這時連結 `tsuzuku.exe` 會失敗（LNK1168），改以 `cmd //c "scripts\build.cmd build dev -- -k 0"` 建置其他目標，再直接執行 ctest（見 BUILD.md 的「Windows」）
 - **截圖檢查畫面**：`build/dev/tsuzuku.exe --screenshot <檔案.png>`，再用 Read 看圖。視窗只在記憶體中繪製，不會出現在桌面；程式照常寫入設定與記錄檔（標準位置）。不要用 `QT_QPA_PLATFORM=offscreen`，那樣找不到字型，文字會變成方框
-- **只開一個視窗**：不加 `--screenshot`（或 `--help`、`--version`）執行 `tsuzuku.exe` 時，負責人開著程式的話，路徑會交給負責人的視窗。要實際執行程式確認時，用暫存資料夾中的可攜版複本（有 `portable.ini`，資料位置不同）；複本沒有 offscreen 外掛，要以 offscreen 執行時指定 `QT_QPA_PLATFORM_PLUGIN_PATH=C:/Qt/6.12.0/msvc2022_64/plugins/platforms`，否則 Qt 的錯誤對話框會出現在負責人的桌面
+- **改了介面時**：截圖除了系統的字體，也看最大的字體（32 點）與英文的介面（文字較長）；版面改變時，量對話框與每一頁的大小，與修改前比較（第五階段的回顧：M18.5-01、03、04 是負責人在回歸檢查時發現的）
+- **只開一個視窗**：不加 `--screenshot` 執行 `tsuzuku.exe` 時，負責人開著程式的話，路徑會交給負責人的視窗。不要執行 `--version`、`--help`：Windows 上以對話框顯示，出現在負責人的桌面並停住（第五階段的回顧，M18.5）。要實際執行程式確認時，用 `build/scratch` 中的可攜版複本（有 `portable.ini`，資料位置不同）；複本沒有 offscreen 外掛，要以 offscreen 執行時指定 `QT_QPA_PLATFORM_PLUGIN_PATH=C:/Qt/6.12.0/msvc2022_64/plugins/platforms`，否則 Qt 的錯誤對話框會出現在負責人的桌面
+- **自己寫的小程式**（截圖、量測、重現問題）的執行檔與可攜版複本放在 `build/scratch`（不進版控；負責人在 Avast 排除了 `build/`）。放在暫存資料夾等其他位置時，Avast 會把每個新的程式放進沙箱分析，在負責人的桌面跳出視窗（第五階段的回顧：11-17～11-28 跳出的都是暫存資料夾的小程式）
 - **直接執行測試執行檔**（例如只跑一個測試函式）：從 repo 的根目錄執行，指定 `QT_QPA_PLATFORM=offscreen` 與 `QT_QPA_PLATFORM_PLUGIN_PATH=C:/Qt/6.12.0/msvc2022_64/plugins/platforms`，並設逾時。在 `build/dev` 資料夾中執行時，會載入那裡為程式部署的 Qt DLL，找不到 offscreen 外掛，Debug 的錯誤對話框出現在負責人的桌面、測試停住（第三階段的回顧，M13）
 - **與系統整合的功能**（輸入法、焦點、當機處理等）：offscreen 或不取得焦點的視窗不會載入輸入法等模組（M10-02），要以真正的環境確認；不在負責人的桌面開視窗時，以小程式重現（例如以 `ITfThreadMgr::Activate()` 載入輸入法）
 - 第一次 configure 時，vcpkg 會編譯相依套件（約 15 分鐘），之後使用快取
+- **連結出損毀的檔案**（LNK1235、LNK1236，或測試執行檔一執行就當掉、沒有輸出）：多在剛寫出 `tsuzuku_core.lib` 之後，不是程式的錯。刪掉那幾個輸出（`.exe`、`.ilk`、`.pdb`），以 `cmd //c "scripts\build.cmd build dev -- -j 2"` 重新建置；同一次建置出現的警告（例如 LNK4075）也不算數，重新建置後再看（第五階段的回顧：M18.3 一次、M18.5 五次）
 
 ## CI
 
 - GitHub Actions（`.github/workflows/ci.yml`）在 Windows、macOS、Linux 建置並執行全部測試，另外檢查格式；只能手動執行
 - 每個節點交付驗收前、階段驗收時各執行一次（AI 自行執行）；其他時候執行要先問負責人（會消耗免費額度，macOS 以 10 倍計算）
-- 免費額度（每月 2,000 分鐘）用完時，工作幾秒內就失敗、註記提到 payments 或 spending limit：不重試、不設定付費，等下個月重置後補跑，記在節點文件；交付時以本機的 `ci-windows` 與 clang-check 代替（負責人決定）。repo 在 M20 完成後轉為公開
+- 免費額度（每月 2,000 分鐘）用完時，工作幾秒內就失敗、註記提到 payments 或 spending limit：不重試、不設定付費，等下個月重置後補跑，記在節點文件；有幾個 tag 要補跑時，先只跑最新的，通過就不必補跑較舊的，失敗時才跑較舊的找出是哪個階段造成的（2026-11-28 負責人決定）；交付時以本機的 `ci-windows` 與 clang-check 代替（負責人決定）。repo 在 M20 完成後轉為公開
 - 執行 CI 之前先跑 `scripts\build.cmd clang-check`，在本機抓出一部分 macOS、Linux 才會發現的錯誤
 - 以 GitHub CLI 操作：`gh workflow run ci.yml` 觸發（預設在 main 執行，其他分支加 `--ref <分支>`）、`gh run watch <執行編號>` 等待結果、`gh run view <執行編號> --log-failed` 看失敗的記錄
 - 在本機重現 Windows 的 CI：見 [docs/BUILD.md](docs/BUILD.md) 的「CI」
