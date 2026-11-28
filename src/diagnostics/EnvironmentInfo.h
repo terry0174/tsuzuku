@@ -19,6 +19,7 @@ struct EnvironmentInfo {
     QString app_version;
     QString qt_version;  // Qt at run time
     QString os;          // for example "Windows 10 Version 22H2 (10.0.19045, x86_64)"
+    QString platform;    // Qt's platform plugin: "windows", on Linux "xcb" or "wayland" (M19)
     QList<LibraryVersion> libraries;
     QString av1_decoder;           // AV1 decoder libavif uses; empty when there is none
     bool turbojpeg_ready = false;  // a TurboJPEG decompressor can be created

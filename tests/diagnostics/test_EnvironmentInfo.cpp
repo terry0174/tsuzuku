@@ -2,6 +2,7 @@
 // A failure here usually means a broken build or deployment rather than a bug
 // in EnvironmentInfo itself.
 
+#include <QGuiApplication>
 #include <QRegularExpression>
 #include <QStringList>
 #include <QTest>
@@ -15,6 +16,7 @@ class TestEnvironmentInfo : public QObject {
 
 private slots:
     void collect_reportsAppAndQtVersions();
+    void collect_reportsThePlatform();
     void collect_reportsEveryLinkedLibrary();
     void collect_usesDav1dForAv1();
     void collect_turboJpegIsReady();
@@ -28,6 +30,16 @@ void TestEnvironmentInfo::collect_reportsAppAndQtVersions()
     QCOMPARE(info.app_version, QStringLiteral(TSUZUKU_VERSION));
     QCOMPARE(info.qt_version, QString::fromLatin1(qVersion()));
     QVERIFY(!info.os.isEmpty());
+}
+
+void TestEnvironmentInfo::collect_reportsThePlatform()
+{
+    // Qt's platform: on Linux X11 or Wayland, which behave apart (M19,
+    // 待確認問題 4); in the tests offscreen.
+    const EnvironmentInfo info = EnvironmentInfo::Collect();
+    QCOMPARE(info.platform, QGuiApplication::platformName());
+    QVERIFY(!info.platform.isEmpty());
+    QVERIFY(info.ToText().contains(QStringLiteral("Platform: ") + info.platform));
 }
 
 void TestEnvironmentInfo::collect_reportsEveryLinkedLibrary()

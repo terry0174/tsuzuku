@@ -12,6 +12,7 @@
 
 #include "core/Application.h"
 #include "core/CommandLine.h"
+#include "core/QtPlatform.h"
 #include "core/SingleInstance.h"
 #include "diagnostics/CrashHandler.h"
 #include "diagnostics/LogCategories.h"
@@ -62,6 +63,7 @@ int main(int argc, char* argv[])
     // The application name decides the standard data locations.
     QApplication::setApplicationName(QStringLiteral("Tsuzuku"));
     QApplication::setApplicationVersion(QStringLiteral(TSUZUKU_VERSION));
+    tsuzuku::ChooseQtPlatform();  // before the application: on Linux X11 first (M19)
     QApplication app(argc, argv);
 
     tsuzuku::Application application(QCoreApplication::arguments(),

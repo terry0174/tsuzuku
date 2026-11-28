@@ -1,6 +1,7 @@
 #include "diagnostics/EnvironmentInfo.h"
 
 #include <QByteArray>
+#include <QGuiApplication>
 #include <QImageReader>
 #include <QSysInfo>
 
@@ -48,6 +49,7 @@ EnvironmentInfo EnvironmentInfo::Collect()
     const char* av1_decoder = avifCodecName(AVIF_CODEC_CHOICE_AUTO, AVIF_CODEC_FLAG_CAN_DECODE);
     info.av1_decoder = av1_decoder != nullptr ? QString::fromLatin1(av1_decoder) : QString();
     info.turbojpeg_ready = TurboJpegReady();
+    info.platform = QGuiApplication::platformName();
 
     for (const QByteArray& format : QImageReader::supportedImageFormats()) {
         info.qt_image_formats << QString::fromLatin1(format);
@@ -61,6 +63,7 @@ QString EnvironmentInfo::ToText() const
         QStringLiteral("Tsuzuku %1").arg(app_version),
         QStringLiteral("Qt %1").arg(qt_version),
         QStringLiteral("OS: %1").arg(os),
+        QStringLiteral("Platform: %1").arg(platform.isEmpty() ? QStringLiteral("none") : platform),
     };
     for (const LibraryVersion& library : libraries) {
         lines << QStringLiteral("%1 %2").arg(library.name, library.version);
