@@ -1,3 +1,4 @@
+#include <QBuffer>
 #include <QFile>
 #include <QFileInfo>
 #include <QHash>
@@ -17,6 +18,19 @@
 #include "image/ImageLoader.h"
 #include "vfs/FileSystemBackend.h"
 #include "vfs/Vfs.h"
+
+#ifdef Q_OS_WIN
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+// Not the RPC headers: their small, a macro, is a loader's name below.
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+// windows.h first
+#include <psapi.h>
+#endif
 
 namespace tsuzuku {
 
@@ -191,6 +205,11 @@ private slots:
     void readHeader_failure_failsWithoutAWarning();
     void decode_thumbnailOfReadData_isTheSameAsLoad();
     void unexpected_exceptions_giveTheReasonAndAreLogged();
+    void decode_otherFailure_noRelief();
+#ifdef Q_OS_WIN
+    void decode_memoryRanOutThenRelieved_decodedOnceMore();
+    void decode_memoryRanOutStill_outOfMemoryAfterOneRelief();
+#endif
 
 private:
     FileSystemBackend backend_;
@@ -1105,6 +1124,129 @@ void TestImageLoader::unexpected_exceptions_giveTheReasonAndAreLogged()
     QCOMPARE(error.stage, LoadError::Stage::Scale);
     QCOMPARE(error.message, QStringLiteral("unknown exception"));
 }
+
+namespace {
+
+#ifdef Q_OS_WIN
+// A PNG small to read, large to decode: 8000 x 8000 pixels of one colour,
+// 244 MiB decoded.
+QByteArray LargePng()
+{
+    QImage image(8000, 8000, QImage::Format_RGB32);
+    image.fill(Qt::white);
+    QByteArray png;
+    QBuffer buffer(&png);
+    buffer.open(QIODevice::WriteOnly);
+    image.save(&buffer, "PNG");
+    return png;
+}
+
+// This process in a job that lets it have only more bytes than it has now
+// (as the memory check's --limit-mb, M18.5), until lifted: a process cannot
+// leave its job.
+class MemoryLimit {
+public:
+    explicit MemoryLimit(qint64 more)
+    {
+        PROCESS_MEMORY_COUNTERS_EX counters{};
+        counters.cb = sizeof counters;
+        job_ = CreateJobObjectW(nullptr, nullptr);
+        if (job_ == nullptr ||
+            !GetProcessMemoryInfo(GetCurrentProcess(),
+                                  reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&counters),
+                                  sizeof counters)) {
+            return;
+        }
+        JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
+        limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_PROCESS_MEMORY;
+        limits.ProcessMemoryLimit = SIZE_T(counters.PrivateUsage) + SIZE_T(more);
+        set_ = SetInformationJobObject(job_, JobObjectExtendedLimitInformation, &limits,
+                                       sizeof limits) &&
+               AssignProcessToJobObject(job_, GetCurrentProcess());
+    }
+    ~MemoryLimit()
+    {
+        Lift();
+        if (job_ != nullptr) {
+            CloseHandle(job_);
+        }
+    }
+    MemoryLimit(const MemoryLimit&) = delete;
+    MemoryLimit& operator=(const MemoryLimit&) = delete;
+
+    bool IsSet() const { return set_; }
+    void Lift()
+    {
+        if (job_ != nullptr) {
+            JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
+            SetInformationJobObject(job_, JobObjectExtendedLimitInformation, &limits,
+                                    sizeof limits);
+        }
+    }
+
+private:
+    HANDLE job_ = nullptr;
+    bool set_ = false;
+};
+#endif
+
+}  // namespace
+
+void TestImageLoader::decode_otherFailure_noRelief()
+{
+    // Only memory running out is decoded once more (docs/milestones/
+    // M19-linux-cross-platform.md, 系統記憶體不足時).
+    ImageLoader loader(*vfs_);
+    int relieved = 0;
+    loader.SetOutOfMemoryRelief([&relieved] { ++relieved; });
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("Decode failed")));
+    LoadError error;
+    QVERIFY(!loader.Decode(VfsPath{QStringLiteral("D:/notes.png"), QString()},
+                           QByteArray("not an image at all"), &error));
+    QCOMPARE(relieved, 0);
+}
+
+#ifdef Q_OS_WIN
+void TestImageLoader::decode_memoryRanOutThenRelieved_decodedOnceMore()
+{
+    // Memory running out decoding: the caches let go (the relief, which
+    // here lifts the limit), then the image is decoded once more.
+    const QByteArray png = LargePng();
+    ImageLoader loader(*vfs_);
+    MemoryLimit limit(qint64(64) << 20);
+    QVERIFY(limit.IsSet());
+    int relieved = 0;
+    loader.SetOutOfMemoryRelief([&limit, &relieved] {
+        ++relieved;
+        limit.Lift();
+    });
+    QTest::ignoreMessage(QtWarningMsg,
+                         QRegularExpression(QStringLiteral("Decode failed \\(out of memory\\)")));
+    LoadError error;
+    const std::optional<LoadedImage> image =
+        loader.Decode(VfsPath{QStringLiteral("D:/large.png"), QString()}, png, &error);
+    QCOMPARE(relieved, 1);
+    QVERIFY2(image.has_value(), qPrintable(error.ToLogString()));
+    QCOMPARE(image->image.size(), QSize(8000, 8000));
+}
+
+void TestImageLoader::decode_memoryRanOutStill_outOfMemoryAfterOneRelief()
+{
+    const QByteArray png = LargePng();
+    ImageLoader loader(*vfs_);
+    MemoryLimit limit(qint64(64) << 20);
+    QVERIFY(limit.IsSet());
+    int relieved = 0;
+    loader.SetOutOfMemoryRelief([&relieved] { ++relieved; });
+    const QRegularExpression failed(QStringLiteral("Decode failed \\(out of memory\\)"));
+    QTest::ignoreMessage(QtWarningMsg, failed);
+    QTest::ignoreMessage(QtWarningMsg, failed);
+    LoadError error;
+    QVERIFY(!loader.Decode(VfsPath{QStringLiteral("D:/large.png"), QString()}, png, &error));
+    QCOMPARE(relieved, 1);
+    QCOMPARE(error.reason, LoadError::Reason::OutOfMemory);
+}
+#endif
 
 }  // namespace tsuzuku
 

@@ -219,6 +219,8 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
         thumbnail_service_->SetLowMemory(low);
         ArchiveDataCache::Instance().SetLowMemory(low);
     });
+    // Memory running out decoding: the caches let go, then once more.
+    image_loader_.SetOutOfMemoryRelief(memory_watch_->Relief());
     frozen_view_ = new FrozenView(views_);
     ApplyReadingSettings();
     // What is chosen in the preview mode is the setting from then on: the

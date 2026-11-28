@@ -225,6 +225,24 @@ std::optional<ImageHeader> ImageLoader::ReadHeader(const VfsPath& path, bool ani
 std::optional<LoadedImage> ImageLoader::Decode(const VfsPath& path, QByteArrayView data,
                                                const LoadOptions& options, LoadError* error) const
 {
+    LoadError failure;
+    std::optional<LoadedImage> image = DecodeOnce(path, data, options, &failure);
+    if (!image && failure.reason == LoadError::Reason::OutOfMemory && relieve_) {
+        // Memory ran out: once more, once the caches let go (M19).
+        relieve_();
+        failure = LoadError{};
+        image = DecodeOnce(path, data, options, &failure);
+    }
+    if (!image && error != nullptr) {
+        *error = std::move(failure);
+    }
+    return image;
+}
+
+std::optional<LoadedImage> ImageLoader::DecodeOnce(const VfsPath& path, QByteArrayView data,
+                                                   const LoadOptions& options,
+                                                   LoadError* error) const
+{
     QElapsedTimer timer;
     timer.start();
     LoadError failure;

@@ -1,7 +1,10 @@
 #include <QSignalSpy>
 #include <QTest>
 
+#include <atomic>
+#include <functional>
 #include <optional>
+#include <thread>
 
 #include "core/MemoryWatch.h"
 
@@ -43,6 +46,8 @@ private slots:
     void check_sameState_notSignalledAgain();
     void reportOutOfMemory_lowAtOnce_untilACheckFindsEnoughRoom();
     void constructor_checksEveryInterval();
+    void relief_anotherThread_theCachesLetGoBeforeItReturns();
+    void relief_theWatchsThread_atOnce();
 };
 
 void TestMemoryWatch::check_roomBelowTheThreshold_low()
@@ -142,6 +147,35 @@ void TestMemoryWatch::constructor_checksEveryInterval()
     MemoryWatch watch(system.Query(), 10);
     QSignalSpy changed(&watch, &MemoryWatch::LowChanged);
     QVERIFY(changed.wait());
+    QVERIFY(watch.IsLow());
+}
+
+void TestMemoryWatch::relief_anotherThread_theCachesLetGoBeforeItReturns()
+{
+    // A decoding thread whose memory ran out (ImageLoader): the caches let
+    // go on the watch's thread, then the thread decodes once more.
+    FakeSystem system;
+    system.SetRoom(4096);
+    MemoryWatch watch(system.Query());
+    QSignalSpy changed(&watch, &MemoryWatch::LowChanged);
+    const std::function<void()> relief = watch.Relief();
+    std::atomic<bool> returned{false};
+    std::thread thread([&relief, &returned] {
+        relief();
+        returned = true;
+    });
+    QTRY_VERIFY(returned.load());
+    thread.join();
+    QCOMPARE(changed.count(), 1);
+    QVERIFY(watch.IsLow());
+}
+
+void TestMemoryWatch::relief_theWatchsThread_atOnce()
+{
+    FakeSystem system;
+    system.SetRoom(4096);
+    MemoryWatch watch(system.Query());
+    watch.Relief()();
     QVERIFY(watch.IsLow());
 }
 

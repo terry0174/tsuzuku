@@ -8,7 +8,9 @@
 
 #include <atomic>
 #include <exception>
+#include <functional>
 #include <optional>
+#include <utility>
 
 #include "diagnostics/LoadError.h"
 #include "image/FormatSniffer.h"
@@ -114,7 +116,8 @@ public:
     std::optional<QByteArray> Read(const VfsPath& path, LoadError* error) const;
 
     // Loads the content of a file already read. path names it in errors and
-    // the log, and its extension is checked against the format.
+    // the log, and its extension is checked against the format. Memory
+    // running out, once more after the relief (SetOutOfMemoryRelief()).
     std::optional<LoadedImage> Decode(const VfsPath& path, QByteArrayView data,
                                       LoadError* error) const;
     std::optional<LoadedImage> Decode(const VfsPath& path, QByteArrayView data,
@@ -130,6 +133,13 @@ public:
     // will not be decoded (not an image, over the pixel limit): it fails
     // before allocating.
     qint64 EstimateMemory(QByteArrayView data, const LoadOptions& options) const;
+
+    // Called on the decoding thread when memory ran out decoding
+    // (LoadError::Reason::OutOfMemory), before decoding once more: the
+    // caches let go, and it returns once they did (MemoryWatch::Relief();
+    // docs/milestones/M19-linux-cross-platform.md, 系統記憶體不足時). Set it
+    // before loading starts.
+    void SetOutOfMemoryRelief(std::function<void()> relieve) { relieve_ = std::move(relieve); }
 
     // What the header of the image at path tells, from its first read_size
     // bytes; from the whole file when they do not tell it (a large profile
@@ -155,8 +165,13 @@ public:
     static LoadError ReadFailure(const VfsPath& path, const VfsError& read_error);
 
 private:
+    // Decode(), once.
+    std::optional<LoadedImage> DecodeOnce(const VfsPath& path, QByteArrayView data,
+                                          const LoadOptions& options, LoadError* error) const;
+
     Vfs& vfs_;
     std::atomic<qint64> max_pixels_{kDefaultMaxPixels};
+    std::function<void()> relieve_;
 };
 
 }  // namespace tsuzuku

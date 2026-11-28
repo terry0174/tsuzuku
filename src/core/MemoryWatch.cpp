@@ -1,5 +1,11 @@
 #include "core/MemoryWatch.h"
 
+#include <QMetaObject>
+#include <QPointer>
+#include <QSemaphore>
+#include <QThread>
+
+#include <memory>
 #include <utility>
 
 #include "diagnostics/LogCategories.h"
@@ -29,6 +35,33 @@ void MemoryWatch::ReportOutOfMemory()
         qCInfo(lcCache) << "Memory ran out loading: the caches let go";
     }
     SetLow(true, std::nullopt);
+}
+
+std::function<void()> MemoryWatch::Relief()
+{
+    return [watch = QPointer<MemoryWatch>(this)] {
+        if (watch.isNull()) {
+            return;
+        }
+        if (QThread::currentThread() == watch->thread()) {
+            watch->ReportOutOfMemory();
+            return;
+        }
+        // The window's watch outlives the decoding threads: the scheduler
+        // waits for them first. Gone meanwhile, the call is dropped: the
+        // wait ends at its limit.
+        const auto done = std::make_shared<QSemaphore>();
+        QMetaObject::invokeMethod(
+            watch.data(),
+            [watch, done] {
+                if (!watch.isNull()) {
+                    watch->ReportOutOfMemory();
+                }
+                done->release();
+            },
+            Qt::QueuedConnection);
+        done->tryAcquire(1, kReliefWaitMs);
+    };
 }
 
 void MemoryWatch::SetLow(bool low, std::optional<qint64> room)

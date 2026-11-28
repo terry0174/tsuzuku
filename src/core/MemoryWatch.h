@@ -24,6 +24,7 @@ public:
     static constexpr qint64 kLowRoomBytes = qint64(512) << 20;
     static constexpr qint64 kEnoughRoomBytes = qint64(768) << 20;
     static constexpr int kIntervalMs = 1000;
+    static constexpr int kReliefWaitMs = 2000;
     using Query = std::function<SystemMemory::State()>;
 
     // Checks first after interval_ms: connect LowChanged() before.
@@ -35,6 +36,11 @@ public:
     void Check();
     // An allocation failed: low at once, until a check finds enough room.
     void ReportOutOfMemory();
+    // For a thread whose memory ran out loading (ImageLoader::
+    // SetOutOfMemoryRelief()): ReportOutOfMemory() on the watch's thread,
+    // the caches letting go, returning once that is done, or after
+    // kReliefWaitMs when that thread is busy. On the watch's thread, at once.
+    std::function<void()> Relief();
 
 signals:
     void LowChanged(bool low);
