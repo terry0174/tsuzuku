@@ -88,6 +88,9 @@ void ThumbnailService::Request(const QList<ThumbnailRequest>& requests)
         wanted.insert(KeyFor(request.node, request.box));
     }
     wanted_ = wanted;
+    if (low_memory_) {
+        DropOutOfView();  // scrolled away
+    }
     // A failure for memory running out shows while in view, not tried again
     // at each request; out of view, it is forgotten, to be made again once
     // in view again, the memory maybe free by then (M18.5, 工作項目 6).
@@ -417,9 +420,13 @@ void ThumbnailService::OnJobDone(const Key& key, const std::shared_ptr<Job>& job
 void ThumbnailService::SetLowMemory(bool low)
 {
     low_memory_ = low;
-    if (!low) {
-        return;
+    if (low) {
+        DropOutOfView();
     }
+}
+
+void ThumbnailService::DropOutOfView()
+{
     const QList<Key> keys = cache_.keys();
     for (const Key& key : keys) {
         if (const Thumbnail* thumbnail = cache_.object(key);

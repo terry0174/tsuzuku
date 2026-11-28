@@ -133,8 +133,9 @@ public:
     void SetMaxCacheBytes(qint64 bytes) { cache_.setMaxCost(bytes); }
     // Memory low (MemoryWatch; docs/milestones/M19-linux-cross-platform.md,
     // 系統記憶體不足時): the thumbnails not asked for by the last Request()
-    // (out of view) go, and are not kept until it is not low; failures,
-    // which take little room, stay.
+    // (out of view) go, at once and at each request until it is not low,
+    // and those made out of view are not kept; failures, which take little
+    // room, stay.
     void SetLowMemory(bool low);
     qint64 GetMaxCacheBytes() const { return cache_.maxCost(); }
     // How much memory the kept thumbnails take (the debug overlay).
@@ -196,6 +197,8 @@ private:
     void OnJobDone(const Key& key, const std::shared_ptr<Job>& job, Result result);
     // Starts the jobs of the check, up to the limit.
     void StartChecks();
+    // Drops the thumbnails made that the last Request() did not ask for.
+    void DropOutOfView();
     // Logs the statistics of the batch and starts a new one when no job is left.
     void FinishBatchIfIdle();
 

@@ -126,6 +126,7 @@ private slots:
     void forget_nodesBeingChecked_areNoLongerWaitedFor();
     void setLowMemory_low_keepsOnlyTheThumbnailsInView();
     void check_lowMemory_keepsNoThumbnailMade();
+    void request_lowMemory_thumbnailsScrolledAwayGo();
 
 private:
     // Waits until the jobs finish and their results are handed over.
@@ -317,6 +318,26 @@ void TestThumbnailService::check_lowMemory_keepsNoThumbnailMade()
     service.Request({nodes[0]}, kBox);
     QVERIFY(WaitForJobs(service));
     QVERIFY(service.Find(nodes[0], kBox) != nullptr);
+}
+
+void TestThumbnailService::request_lowMemory_thumbnailsScrolledAwayGo()
+{
+    // While memory is low, not only when it becomes low: scrolling, the
+    // thumbnails out of view go at each request, or the cache would grow
+    // to its limit (M19's measurement: 4096 MB within 512, out of memory
+    // after about 3,600 thumbnails).
+    ThumbnailService service(*vfs_, *loader_, *scheduler_);
+    service.SetLowMemory(true);
+    const VfsNode first = Node(QStringLiteral("001.jpg"), NodeKind::Image);
+    const VfsNode second = Node(QStringLiteral("002.png"), NodeKind::Image);
+    service.Request({first}, kBox);
+    QVERIFY(WaitForJobs(service));
+    QVERIFY(service.Find(first, kBox) != nullptr);
+
+    service.Request({second}, kBox);
+    QVERIFY(WaitForJobs(service));
+    QVERIFY(service.Find(first, kBox) == nullptr);
+    QVERIFY(service.Find(second, kBox) != nullptr);
 }
 
 void TestThumbnailService::cancelCheck_dropsItsJobs()
