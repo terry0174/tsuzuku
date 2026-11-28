@@ -55,6 +55,8 @@ qt_add_library(tsuzuku_core STATIC
     core/ShortcutFile.h
     core/SingleInstance.cpp
     core/SingleInstance.h
+    core/SystemMemory.cpp
+    core/SystemMemory.h
     core/ThemePreference.h
     core/UndoHistory.cpp
     core/UndoHistory.h
