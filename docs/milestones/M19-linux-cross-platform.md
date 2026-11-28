@@ -93,8 +93,8 @@ M18.5 的實測：快取不讓出空間，之後的頁、縮圖「記憶體不�
 
 - [x] 1. **Linux 的環境**：WSL2 安裝 Ubuntu 24.04（不開視窗）、工具、Qt 與 vcpkg；在 WSL 建置並執行全部測試；BUILD.md 加上 WSL 的做法，CLAUDE.md 加上在 WSL 建置與測試的指令（要加的測試：無；全部測試在 Linux 的結果記在工作紀錄）
 - [x] 2. **Linux 的建置與測試**：修正 M12 以後的程式在 Linux 上的建置錯誤、警告與測試失敗（要加的測試：程式的錯誤先寫能在 Linux 重現的測試；測試依賴平台差異的，照 CLAUDE.md 的規則修改測試，交付時說明）
-- [ ] 3. **測試的閘門**（M12-R6）：四個測試的閘門（要加的測試：修改的是測試本身；在 Windows、Linux 各重複執行確認穩定）
-- [ ] 4. **剩下多少記憶體**：Windows（認可量、Job Object、系統的通知）、Linux（MemAvailable、cgroup v2）（要加的測試：解析 `/proc/meminfo` 與 cgroup 的檔案；查到的值在合理的範圍）
+- [x] 3. **測試的閘門**（M12-R6）：四個測試的閘門（要加的測試：修改的是測試本身；在 Windows、Linux 各重複執行確認穩定）
+- [x] 4. **剩下多少記憶體**：Windows（認可量、Job Object、系統的通知）、Linux（MemAvailable、cgroup v2）（要加的測試：解析 `/proc/meminfo` 與 cgroup 的檔案；查到的值在合理的範圍）
 - [ ] 5. **快取在記憶體不足時讓出**：低於門檻或收到通知時釋放保留的頁以外的項目；快取長大之前檢查；配置失敗時讓出後重試一次（要加的測試：以假的「剩下多少」測試三個快取；配置失敗的重試）
 - [ ] 6. **記憶體不足的實測**：量測工具以 Job Object（Windows）與 cgroup（Linux）限制記憶體，重跑 M18.5 的情境（要加的測試：視量測工具的修改而定）
 - [ ] 7. **Linux 的實際執行測試**：AI 先以自動測試與 Xvfb 的截圖確認驗收清單的 Linux 部分，再交給你以 WSLg 操作；發現的問題修正（要加的測試：修正錯誤時先寫重現的測試）
@@ -144,6 +144,8 @@ M18.5 的實測：快取不讓出空間，之後的頁、縮圖「記憶體不�
 4. **Linux 的建置**（工作項目 2）：GCC 13 只有一個錯誤，`-Werror=unused-parameter`：`LibarchiveReader.cpp` 的 `NameBytes()` 的 `utf8` 只在 Windows 用到。其他平台的語系由 QCoreApplication 依環境設定（現在的系統是 UTF-8），不必切換，以 `Q_UNUSED` 標記（`ce1547d`）
 5. **書籤列的選單只以左鍵選擇項目**（工作項目 2）：Windows 以外，QMenu 把右鍵的放開也當成點一下（Windows 只有右鍵選單這樣），`test_BookmarkBar` 的 `more_rightClickInItsMenu_opensNoBookmark` 在 Linux 上失敗：書籤被開啟。書籤列填的選單（「更多」、資料夾、「書籤」選單）放開左鍵以外的按鍵時不交給 QMenu，各平台都照 Windows 的行為；右鍵選單的事件由 Qt 另外送，不受影響（`88f40c7`）
 6. **修改的既有測試**（工作項目 2）：`test_MainWindow` 的 `doublePage_contextMenuImageInfo_showsThePageClicked` 在 Linux 上平行執行全部測試時失敗，單獨跑 5 次都通過。翻頁後圖片資訊立刻跟著換頁（`PageChanged`），那一組要等兩頁讀好才顯示；負載高時右鍵選單還在上一組上，得到的是那一組的頁。測試改為先等那一組顯示出來（`GetPageAt()` 是 003.png）再開選單（`285d021`）。程式的行為照舊：右鍵選單對的是看得到的頁
+7. **測試的閘門**（工作項目 3，M12-R6）：`test_PreviewPanel`、`test_ThumbnailService` 的 `DecodeGate`、`test_PageLoader` 的 `LaneGate`、`test_TaskScheduler` 的 `Gate`，號誌（與 `Gate` 的計數）改放在與工作共用的 `shared_ptr` 中，同 M12 的 `test_AnimationPlayer`；`test_ReadingLoader` 的 `LaneGate`（M14）本來就是這樣寫。競態很少發生，沒有能穩定重現的測試；修改後在 Windows、Linux 各把這四個測試重複執行 10 次都通過（`b53f724`）
+8. **剩下多少記憶體**（工作項目 4）：`SystemMemory::Query()`（core）。Windows：系統剩餘的認可量（`ullAvailPageFile`）與程式所在的 Job Object 的限制減去程式的認可量（`PrivateUsage`）取小的；整個 Job 的限制（`JOB_OBJECT_LIMIT_JOB_MEMORY`）也以程式本身的認可量估計：Windows SDK 公開的標頭檔沒有查整個 Job 目前用量的結構，程式也不另外啟動程式。系統的記憶體不足通知（`CreateMemoryResourceNotification`，建立一次一直留著）以查詢的方式讀，不另開執行緒等它。Linux：`/proc/meminfo` 的 MemAvailable，與 `/proc/self/cgroup` 的 cgroup（version 2）和它上層的 `memory.max` 減 `memory.current` 取最小的（限制可能在上層，例如 scope 外面的 slice）；cgroup version 1 不看。macOS 不知道。解析的部分以固定的字串與暫存資料夾中的假 cgroup 測試；Windows 另外把測試程式放進有記憶體限制的 Job Object，確認查到的不超過限制留下的。WSL 中從 `wsl --` 開的程式在 `/non-systemd`，沒有限制（`4c81385`）
 
 ## 驗收說明
 
@@ -161,6 +163,9 @@ M18.5 的實測：快取不讓出空間，之後的頁、縮圖「記憶體不�
 - 工作項目 1：WSL 安裝 Ubuntu 24.04（`--no-launch --web-download`，沒有開視窗），建立使用者、安裝套件、Qt 6.12.0（aqtinstall）、vcpkg（`9fa95bf`），clone 到 `~/tsuzuku`。第一次設定時 vcpkg 編譯相依套件約 14 分半；環境全部約 5 GB。整理成 `scripts/wsl-setup.sh`（重跑一次確認只補缺的部分）；`.gitattributes` 讓 `.sh` 以 LF checkout；BUILD.md 的「在 Windows 的 WSL 中」、CLAUDE.md 的 Linux 指令（決定 1–3）
 - 第一次在 Linux 建置：只有一個錯誤，`LibarchiveReader.cpp` 的 `NameBytes()` 的 `utf8` 只在 Windows 用到，GCC 的 `-Werror=unused-parameter`。tsuzuku_core 連結不了，測試都沒有執行：工作項目 2
 - 工作項目 2：修正後 Linux 的建置沒有錯誤與警告，全部 96 個測試中兩個失敗：書籤列的「更多」選單按右鍵開啟了書籤（決定 5）、雙頁的圖片資訊的測試沒有等那一組顯示（決定 6）。未 commit 的修改以 patch 帶到 WSL 試，再分別 commit（`ce1547d`、`88f40c7`、`285d021`）。Windows 建置沒有警告、全部 96 個通過；Linux 全部 96 個通過，再連續跑兩次也全部通過
+- 工作項目 3（M12-R6）：四個測試的閘門改為與工作共用狀態（決定 7）。Windows、Linux 全部 96 個通過，這四個測試各重複 10 次都通過（`b53f724`）
+- 工作項目 4：`SystemMemory`（決定 8）。測試先寫，修改前連結失敗（還沒有實作）；Windows、Linux 全部 97 個通過（`4c81385`）
+- 失誤：工作項目 3、4 的文件紀錄以 heredoc 把 Python 腳本傳給 Python，中文被以系統的編碼（cp950）讀錯，對不到原文而沒有寫入；commit 時沒有把編輯與 commit 串在一起，`b53f724`、`4c81385` 的訊息說包含文件，其實沒有。補在下一個 commit；之後腳本一律寫成檔案再執行，編輯失敗時不 commit
 
 ## 驗收紀錄
 
