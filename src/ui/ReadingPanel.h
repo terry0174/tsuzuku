@@ -42,6 +42,7 @@ class ImageLoader;
 class KeyboardShortcutManager;
 class PageErrorView;
 class TaskScheduler;
+class WindowSight;
 
 // The reading mode (docs/milestones/M14-reading-mode.md): the pages of the
 // current location one under another in a column (ReadingLayout), scrolled
@@ -325,8 +326,6 @@ protected:
     void resizeEvent(QResizeEvent* event) override;
     // The font: the end block's height.
     void changeEvent(QEvent* event) override;
-    bool eventFilter(QObject* watched, QEvent* event) override;
-    void showEvent(QShowEvent* event) override;
     // Not with scroll bars: the panel scrolls itself.
     void scrollContentsBy(int dx, int dy) override;
 
@@ -457,8 +456,9 @@ private:
     qint64 GetAnimationRoom() const;
     void OnAnimationFrameChanged();
     void OnAnimationTooSlow(double needed_per_second, double decoded_per_second);
-    // The window minimized: the animation pauses, and plays on once restored.
-    void OnWindowStateChanged();
+    // The window out of sight (minimized, or not shown by the system: M19):
+    // the animation pauses, and plays on once it is in sight again.
+    void OnSightChanged();
     // A frame on (forward) or back, said once shown.
     void StepAnimation(bool forward);
     // The animation's actions: what the play action does now, which apply.
@@ -480,11 +480,11 @@ private:
     ReadingLoader loader_;
     std::unique_ptr<AnimationPlayer> player_;
     int animation_page_ = -1;
-    bool paused_minimized_ = false;
+    bool paused_out_of_sight_ = false;
     bool step_awaited_ = false;  // a frame stepped to, to say once shown
     // The page shown at another size: the frames made again once it rests.
     QTimer retarget_delay_;
-    QWidget* watched_window_ = nullptr;  // its state changes: minimized
+    WindowSight* sight_ = nullptr;  // the window out of sight: OnSightChanged()
     PageSizeScanner scanner_;
     std::shared_ptr<ImageCache> cache_;
     QList<VfsNode> pages_;

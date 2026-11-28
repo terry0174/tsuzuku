@@ -158,6 +158,7 @@ macOS 上最小化（`isMinimized()`）、視窗的位置、拖曳（決定 16 �
 | 11 | Windows：`build\dev-release\tsuzuku-memory-check.exe session "$env:TEMP\tsuzuku-test" --limit-mb 300`；`build\dev-release\tsuzuku-memory-check.exe thumbs "$env:TEMP\tsuzuku-test\10000-images" --thumbnail-mb 4096 --limit-mb 512`（M18.5 時會當掉的兩個情境，各約 1 分鐘） | 不會當掉，最後一行是 `within the budget` | |
 | 12 | Linux（WSL）以 cgroup 限制記憶體、不准用 swap：`wsl -d Ubuntu-24.04 --cd "$env:TEMP\tsuzuku-test" -- sudo systemd-run --quiet --scope -p MemoryMax=300M -p MemorySwapMax=0 sudo -u tsuzuku env QT_QPA_PLATFORM=offscreen /home/tsuzuku/tsuzuku/build/dev-release/tools/memory-check/tsuzuku-memory-check session .` | 不會被系統結束；最後一行是 `within the budget` | |
 | 13 | Windows 版與 Linux 版：縮圖模式按住一卷拖曳，在縮圖上移動；移到書籤列，停在書籤的資料夾上等選單展開，移進選單；再移回縮圖；按 Esc | 拖曳圖在滑鼠下、半透明，跟著移動；在書籤列與選單上不顯示（以插入的橫線、反白表示位置），回到縮圖再出現；Esc 後沒有移動（M19-03） | 通過（2026-11-28） |
+| 14 | Windows 版與 Linux 版：開啟 `animation` 中的 `01 counter.gif`，播放中最小化，等 5 秒再還原 | 數字從最小化時繼續，沒有在最小化時往前跑（決定 20）。Linux（WSLg）上要看桌面是否在最小化時停止畫面更新，不停止時照常往前跑，記下結果即可 | |
 
 ## 待確認問題
 
@@ -214,6 +215,7 @@ macOS 上最小化（`isMinimized()`）、視窗的位置、拖曳（決定 16 �
 17. **Linux 回到 Wayland，外框用 GNOME 樣式**（待確認問題 4，負責人決定；M19-01；取代決定 15）：`ChooseQtPlatform()` 不再設定 `QT_QPA_PLATFORM`，照 Qt 的選擇：有 `WAYLAND_DISPLAY` 或 `XDG_SESSION_TYPE=wayland` 時優先用 Wayland，否則 X11（Qt 6.12 的 `qguiapplication.cpp`；WSLg 兩者都有，用 Wayland）；拖曳在兩者上都能用（決定 16）。使用者沒有設定 `QT_WAYLAND_DECORATION` 時設為 `adwaita`：Wayland 上由 Qt 畫外框的桌面（GNOME、WSLg）用 GNOME 樣式，有細框線與陰影。Qt 只在 GNOME（`XDG_CURRENT_DESKTOP`）自己選它，其他桌面選陽春的樣式（沒有框線與陰影，M19-01）；KDE 這類由桌面畫外框的不受影響。GNOME 樣式的淺色、深色照桌面的設定（桌面的設定服務 xdg-desktop-portal 的 `color-scheme`），不看程式自己的外觀；WSL 沒有這個服務，一律淺色（Qt 6.12 的 `qwaylandadwaitadecoration.cpp`）。發布時（M20）外框的外掛要一起打包（它用到 Qt SVG 與 Qt D-Bus）。測試：`test_QtPlatform` 改寫為四個（平台照 Qt 的選擇、外框；修改前在 Linux 失敗）
 18. **Wayland 上拖曳只看書籤列所在的視窗**（M19-03）：Wayland 不讓程式知道自己的視窗在哪裡，Qt 把每個主視窗當成在螢幕的左上角（Qt 6.12 的 `qwaylandwindow.cpp`），找滑鼠下的視窗（`QApplication::widgetAt()`）時，後開的視窗（書籤管理員、圖片資訊）會被當成蓋在主視窗的左上方，拖曳在那裡找不到縮圖的資料夾；而且放開之前滑鼠的事件只交給按下的視窗。所以 Wayland 上拖曳只在書籤列所在的視窗（主視窗）中找滑鼠下的元件，選單照舊。限制：Wayland 上把書籤列、選單的書籤拖到書籤管理員的視窗不會有反應（M18 的功能，其他平台照舊；書籤管理員的項目拖到書籤列是系統的拖曳，照常）；書籤管理員蓋在主視窗上時，放在它上面等於放在下面的主視窗（調查的 W5）。測試：`test_BookmarkBar` 的 `addDrag_onWayland_onlyTheBarsWindowIsLookedAt`（以 `SetWaylandForTesting()` 模擬；修改前失敗）
 19. **再開一次時，Wayland 上把啟動權杖交給執行中的程式**（待確認問題 5 選 A；調查的 P2）：Wayland 只在程式有桌面發的啟動權杖時才讓它的視窗跳到前面；在背景的程式只能用舊的輸入序號要權杖，桌面可以拒絕（Qt 6.12 的 `qwaylandxdgshell.cpp`）。桌面啟動程式時給的權杖在環境變數 `XDG_ACTIVATION_TOKEN`：再開一次的程式（不顯示視窗）把它連同路徑交給執行中的程式（要求多一個 `activation_token`，沒有時不加；舊的程式略過它，協定版本不變），執行中的程式在 Wayland 上帶到前面之前把它放進自己的環境變數（`PassActivationToken()`），Qt 用掉後刪除；其他平台不用（Windows 照舊以 `AllowSetForegroundWindow()`）。Qt 沒有公開的 API 設定權杖，只能經由環境變數。從終端機執行時通常沒有權杖，照舊（WSLg 中從 PowerShell 執行也是），所以以自動測試確認：`test_SingleInstance` 的 `forward_activationTokenOfThisStart_handedOverWithThePaths`、`forward_noActivationToken_noneHandedOver`（修改前失敗），`test_QtPlatform` 的 `passActivationToken_onWayland_setForQt`、`passActivationToken_elsewhereOrWithoutOne_nothing`（修改前編譯失敗）
+20. **視窗看不到時暫停動畫**（待確認問題 5 選 A；調查的 P3）：原本只在視窗最小化時暫停（M12），Wayland 不告訴程式視窗最小化了（協定沒有這個狀態，`isMinimized()` 永遠是否）。改為「最小化，或系統沒有顯示視窗（`QWindow::isExposed()`）」時暫停：桌面暫停視窗（xdg-shell 的 suspended）或停止畫面更新時，Qt 把視窗標為沒有顯示；macOS 上完全被遮住的視窗也是（Qt 6.12 的 `qcocoawindow.mm`），一併省下解碼。在記憶體中繪製的視窗（`WA_DontShowOnScreen`，截圖）系統不會顯示，不算看不到。新增 `WindowSight`（監看元件所在的視窗：狀態改變，以及系統的視窗是否顯示），預覽模式與閱讀模式原本各自監看最小化的程式改用它。WSLg 的桌面是否在最小化時停止畫面更新不確定（不是的話照舊播放）。測試：`test_WindowSight`（新增 5 個），`test_PreviewPanel`、`test_ReadingPanel` 的 `animation_windowNotShownBySystem_pausesAndPlaysOn`（以隱藏視窗模擬，修改前失敗）
 
 ## 驗收說明
 
@@ -248,6 +250,7 @@ macOS 上最小化（`isMinimized()`）、視窗的位置、拖曳（決定 16 �
 - 決定 16–18 在 Linux：`37ea707` 的 Debug、Release 建置都沒有警告，99 個全部通過；WSLg 的環境中以 `--screenshot` 開啟，記錄檔是 `Platform: wayland`。WSL 中的 Debug 與 Release 版已更新。停在：等負責人回答待確認問題 5（含 P5 是否接受）、以 WSLg 重試 M19-01、M19-03 與驗收清單第 13 項；下一步依回答處理 P2、P3，再做工作項目 7 的其餘部分
 - 負責人：M19-01、M19-03 與驗收清單第 13 項通過；待確認問題 5 選 A，P5 接受為已知的差異。roadmap 新增待處理 M19-R2（Linux 的打包，M20）、M19-R3（macOS 的已知差異），project_plan 的「顯示」加上已知的差異。下一步：P2、P3
 - P2（決定 19）：測試先寫，修改前失敗或編譯失敗；Windows 99 個全部通過
+- P3（決定 20）：測試先寫，兩個面板的新測試修改前失敗，`test_WindowSight` 修改前編譯失敗；`test_WindowSight` 的最後一個測試一度卡住：測試把 `WindowSight` 放在堆疊上又以子元件為父物件，元件被別的視窗刪除時連帶刪掉堆疊上的物件，改為與面板相同以 `new` 建立。Windows 100 個全部通過
 
 ## 驗收紀錄
 

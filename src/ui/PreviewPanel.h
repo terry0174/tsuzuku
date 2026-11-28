@@ -43,6 +43,7 @@ class KeyboardShortcutManager;
 class PageErrorView;
 class TaskScheduler;
 class ThumbnailService;
+class WindowSight;
 
 // The view of the preview mode (docs/milestones/M7-preview-mode.md): one page
 // at a time, of the images of the current location in the order of the
@@ -409,9 +410,6 @@ signals:
     void DoublePageChanged();
 
 protected:
-    void changeEvent(QEvent* event) override;
-    bool eventFilter(QObject* watched, QEvent* event) override;
-    void showEvent(QShowEvent* event) override;
     void contextMenuEvent(QContextMenuEvent* event) override;
     bool event(QEvent* event) override;
     void keyPressEvent(QKeyEvent* event) override;
@@ -602,8 +600,9 @@ private:
     DebugOverlay::Page GetOverlayPage(int slot) const;
     // The first slot with an animation open; 0 when none is.
     int GetFirstAnimationSlot() const;
-    // The window minimized: the animation pauses, and plays on once restored.
-    void OnWindowStateChanged();
+    // The window out of sight (minimized, or not shown by the system: M19):
+    // the animations pause, and play on once it is in sight again.
+    void OnSightChanged();
     // The error placeholder (docs/milestones/M7-preview-mode.md, 圖 5): in
     // place of a page that could not be shown, why, in text that can be
     // selected and copied; reported once.
@@ -713,8 +712,8 @@ private:
     int turn_slot_ = -1;
     bool turns_by_itself_ = false;
     bool second_turned_ = false;
-    QWidget* watched_window_ = nullptr;  // its state changes: minimized
-    std::array<bool, PageLoader::kSlots> paused_minimized_{};
+    WindowSight* sight_ = nullptr;  // the window out of sight: OnSightChanged()
+    std::array<bool, PageLoader::kSlots> paused_out_of_sight_{};
     bool overlay_visible_ = false;
     ThumbnailService* thumbnail_service_ = nullptr;
     // The turn: timed until the page loaded for it (turn_path_, empty until

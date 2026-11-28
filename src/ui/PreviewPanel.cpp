@@ -28,6 +28,7 @@
 #include "ui/Icons.h"
 #include "ui/InterpolationText.h"
 #include "ui/PageErrorView.h"
+#include "ui/WindowSight.h"
 #include "vfs/ContentNavigator.h"
 
 namespace tsuzuku {
@@ -82,6 +83,8 @@ PreviewPanel::PreviewPanel(ContentNavigator& navigator, const ImageLoader& loade
       scanner_(loader, scheduler)
 {
     connect(&scanner_, &PageSizeScanner::ShapesRead, this, &PreviewPanel::OnShapesRead);
+    sight_ = new WindowSight(this);
+    connect(sight_, &WindowSight::Changed, this, &PreviewPanel::OnSightChanged);
     setObjectName(QStringLiteral("previewPanel"));
     setFrameShape(QFrame::NoFrame);
     setFocusPolicy(Qt::StrongFocus);
@@ -2673,7 +2676,7 @@ void PreviewPanel::CloseAnimation()
     for (const auto& player : players_) {
         player->SetLoop(animation_loop_);  // a round each no more
     }
-    paused_minimized_ = {};
+    paused_out_of_sight_ = {};
     too_slow_ = {};
     steps_awaited_ = 0;
     UpdateAnimationActions();
@@ -2730,47 +2733,18 @@ qint64 PreviewPanel::GetAnimationRoom() const
     return std::max<qint64>(room, 0);
 }
 
-void PreviewPanel::changeEvent(QEvent* event)
+void PreviewPanel::OnSightChanged()
 {
-    QAbstractScrollArea::changeEvent(event);
-    if (event->type() == QEvent::WindowStateChange && window() == this) {
-        OnWindowStateChanged();
-    }
-}
-
-bool PreviewPanel::eventFilter(QObject* watched, QEvent* event)
-{
-    if (watched == watched_window_ && event->type() == QEvent::WindowStateChange) {
-        OnWindowStateChanged();
-    }
-    return QAbstractScrollArea::eventFilter(watched, event);
-}
-
-void PreviewPanel::showEvent(QShowEvent* event)
-{
-    QAbstractScrollArea::showEvent(event);
-    // The window it is in, minimized: followed by its state changes.
-    QWidget* const top = window();
-    if (top != this && top != watched_window_) {
-        if (watched_window_ != nullptr) {
-            watched_window_->removeEventFilter(this);
-        }
-        watched_window_ = top;
-        watched_window_->installEventFilter(this);
-    }
-}
-
-void PreviewPanel::OnWindowStateChanged()
-{
+    const bool out_of_sight = sight_->IsOutOfSight();
     for (int slot = 0; slot < PageLoader::kSlots; ++slot) {
         AnimationPlayer& player = *players_[slot];
-        if (window()->isMinimized()) {
+        if (out_of_sight) {
             if (player.IsPlaying()) {
-                paused_minimized_[slot] = true;
+                paused_out_of_sight_[slot] = true;
                 player.Pause();  // nothing decoded meanwhile either
             }
-        } else if (paused_minimized_[slot]) {
-            paused_minimized_[slot] = false;
+        } else if (paused_out_of_sight_[slot]) {
+            paused_out_of_sight_[slot] = false;
             player.Play();
         }
     }

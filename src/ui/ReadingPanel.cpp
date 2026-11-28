@@ -27,6 +27,7 @@
 #include "ui/ErrorText.h"
 #include "ui/Icons.h"
 #include "ui/PageErrorView.h"
+#include "ui/WindowSight.h"
 #include "vfs/ContentNavigator.h"
 
 namespace tsuzuku {
@@ -97,6 +98,8 @@ ReadingPanel::ReadingPanel(ContentNavigator& navigator, const ImageLoader& loade
     connect(&scanner_, &PageSizeScanner::ShapesRead, this, &ReadingPanel::OnShapesRead);
     connect(&loader_, &ReadingLoader::PageLoaded, this, &ReadingPanel::OnPageLoaded);
     connect(&loader_, &ReadingLoader::BandScaled, this, &ReadingPanel::OnBandScaled);
+    sight_ = new WindowSight(this);
+    connect(sight_, &WindowSight::Changed, this, &ReadingPanel::OnSightChanged);
     player_ = std::make_unique<AnimationPlayer>(loader, scheduler);
     retarget_delay_.setSingleShot(true);
     retarget_delay_.setInterval(kRetargetDelayMs);
@@ -937,9 +940,6 @@ bool ReadingPanel::event(QEvent* event)
 void ReadingPanel::changeEvent(QEvent* event)
 {
     QAbstractScrollArea::changeEvent(event);
-    if (event->type() == QEvent::WindowStateChange && window() == this) {
-        OnWindowStateChanged();  // a window of its own (the tests)
-    }
     if (event->type() == QEvent::FontChange) {
         error_heights_.clear();
         UpdateLayoutOptions();
@@ -1438,9 +1438,9 @@ void ReadingPanel::UpdateAnimation()
     }
     player_->Open(loaded.path, loaded.image->frame_count, loaded.size, target, std::move(kept),
                   loaded.image->file);
-    if (window()->isMinimized() && player_->IsPlaying()) {
-        // Opened while minimized: it plays once the window is back.
-        paused_minimized_ = true;
+    if (sight_->IsOutOfSight() && player_->IsPlaying()) {
+        // Opened out of sight (minimized): it plays once the window is back.
+        paused_out_of_sight_ = true;
         player_->Pause();
     }
     UpdateAnimationActions();
@@ -1454,7 +1454,7 @@ void ReadingPanel::CloseAnimation()
     }
     const int page = animation_page_;
     animation_page_ = -1;
-    paused_minimized_ = false;
+    paused_out_of_sight_ = false;
     step_awaited_ = false;
     retarget_delay_.stop();
     std::optional<KeptFrames> kept = player_->Close();
@@ -1547,37 +1547,15 @@ void ReadingPanel::OnAnimationTooSlow(double needed_per_second, double decoded_p
                                .arg(needed, decoded, key));
 }
 
-bool ReadingPanel::eventFilter(QObject* watched, QEvent* event)
+void ReadingPanel::OnSightChanged()
 {
-    if (watched == watched_window_ && event->type() == QEvent::WindowStateChange) {
-        OnWindowStateChanged();
-    }
-    return QAbstractScrollArea::eventFilter(watched, event);
-}
-
-void ReadingPanel::showEvent(QShowEvent* event)
-{
-    QAbstractScrollArea::showEvent(event);
-    // The window it is in, minimized: followed by its state changes.
-    QWidget* const top = window();
-    if (top != this && top != watched_window_) {
-        if (watched_window_ != nullptr) {
-            watched_window_->removeEventFilter(this);
-        }
-        watched_window_ = top;
-        watched_window_->installEventFilter(this);
-    }
-}
-
-void ReadingPanel::OnWindowStateChanged()
-{
-    if (window()->isMinimized()) {
+    if (sight_->IsOutOfSight()) {
         if (player_->IsPlaying()) {
-            paused_minimized_ = true;
+            paused_out_of_sight_ = true;
             player_->Pause();  // nothing decoded meanwhile either
         }
-    } else if (paused_minimized_) {
-        paused_minimized_ = false;
+    } else if (paused_out_of_sight_) {
+        paused_out_of_sight_ = false;
         player_->Play();
     }
 }

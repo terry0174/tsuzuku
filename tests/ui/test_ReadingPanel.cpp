@@ -200,6 +200,7 @@ private slots:
     void animation_viewResized_framesMadeAgainOnceItRests();
     void animation_autoplayOff_firstFrameUntilPlayed();
     void animation_windowMinimized_pausesAndPlaysOn();
+    void animation_windowNotShownBySystem_pausesAndPlaysOn();
     void animation_openedWhileMinimized_playsOnceRestored();
     void animation_playerWaits_panelSaysSo();
     void animation_cleared_closedWithItsFramesKept();
@@ -1624,6 +1625,24 @@ void TestReadingPanel::animation_windowMinimized_pausesAndPlaysOn()
     QCOMPARE(player.GetState(), AnimationPlayer::State::Paused);
     panel->setWindowState(Qt::WindowNoState);
     QVERIFY(player.IsPlaying());
+}
+
+void TestReadingPanel::animation_windowNotShownBySystem_pausesAndPlaysOn()
+{
+    // M19 (P3): Wayland does not tell the program it was minimized, but the
+    // desktop stops showing the window (QWindow::isExposed()): paused so too.
+    // Here the window hidden.
+    QVERIFY(NavigateToAnimations());
+    const auto panel = MakePanel(QSize(64, 150));
+    QVERIFY(panel);
+    QVERIFY(ShowAndCenter(*panel, 3));
+    AnimationPlayer& player = panel->GetAnimation();
+    QTRY_VERIFY_WITH_TIMEOUT(player.GetState() == AnimationPlayer::State::Playing, kTimeoutMs);
+    panel->hide();
+    QTRY_COMPARE(player.GetState(), AnimationPlayer::State::Paused);
+    panel->show();
+    QVERIFY(QTest::qWaitForWindowExposed(panel.get()));
+    QTRY_VERIFY(player.IsPlaying());
 }
 
 void TestReadingPanel::animation_openedWhileMinimized_playsOnceRestored()
