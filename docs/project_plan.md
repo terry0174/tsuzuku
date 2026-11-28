@@ -653,7 +653,7 @@ tsuzuku/
 │   │   ├── BookmarkTreeModel.h/cpp       # 書籤管理員的樹狀模型（名稱、位置兩欄，拖放交給 BookmarkStore）（M18）
 │   │   ├── BookmarkPrompts.h/cpp         # 整理書籤時的詢問與訊息：資料夾的名稱、刪除的確認、選擇資料夾、匯入與匯出的檔案（測試時替換）（M18）
 │   │   ├── Appearance.h/cpp              # 套用字體大小與外觀（Fusion 樣式、調色盤、樣式表、深淺色）
-│   │   ├── InterfaceStyle.h/cpp          # 包住 Fusion 的樣式：字體大時勾選方塊、選單的勾號、箭頭與滑桿的把手跟著放大（M16）；清單與樹的圖示、路徑欄的星星與工具列的圖示一樣大（M18.5）；樹的展開箭頭與縮排跟著放大（M18.5-04）
+│   │   ├── InterfaceStyle.h/cpp          # 包住 Fusion 的樣式：字體大時勾選方塊、選單的勾號、箭頭與滑桿的把手跟著放大（M16）；清單與樹的圖示、路徑欄的星星與工具列的圖示一樣大（M18.5）；勾選方塊的深淺看調色盤，不看平台回報的（M19）；樹的展開箭頭與縮排跟著放大（M18.5-04）
 │   │   ├── Icons.h/cpp                   # 介面的圖示：依配色著色的 SVG（QIconEngine）
 │   │   ├── Screenshot.h/cpp              # 把視窗存成 PNG（--screenshot，供 AI 檢查畫面）
 │   │   ├── Theme.h/cpp                   # 色票（VS Code 的 Dark Modern、Light Modern）、調色盤與樣式表
@@ -2799,6 +2799,7 @@ class TaskScheduler {
 **更新說明**：
 
 **v3.02（本次更新）**：
+- M19：勾選方塊的深淺看調色盤，不看平台回報的（目錄樹的 `InterfaceStyle`）
 - M19：動畫在視窗看不到時暫停：最小化，或系統沒有顯示視窗（功能需求的動畫）
 - M19：只開一個視窗，Wayland 上把新啟動的程式得到的啟動權杖交給執行中的程式（7.4）
 - M19：Linux 的「顯示」加上 Wayland 上已知的差異（平台差異的調查，負責人接受）

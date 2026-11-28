@@ -158,7 +158,7 @@ macOS 上最小化（`isMinimized()`）、視窗的位置、拖曳（決定 16 �
 | 11 | Windows：`build\dev-release\tsuzuku-memory-check.exe session "$env:TEMP\tsuzuku-test" --limit-mb 300`；`build\dev-release\tsuzuku-memory-check.exe thumbs "$env:TEMP\tsuzuku-test\10000-images" --thumbnail-mb 4096 --limit-mb 512`（M18.5 時會當掉的兩個情境，各約 1 分鐘） | 不會當掉，最後一行是 `within the budget` | |
 | 12 | Linux（WSL）以 cgroup 限制記憶體、不准用 swap：`wsl -d Ubuntu-24.04 --cd "$env:TEMP\tsuzuku-test" -- sudo systemd-run --quiet --scope -p MemoryMax=300M -p MemorySwapMax=0 sudo -u tsuzuku env QT_QPA_PLATFORM=offscreen /home/tsuzuku/tsuzuku/build/dev-release/tools/memory-check/tsuzuku-memory-check session .` | 不會被系統結束；最後一行是 `within the budget` | |
 | 13 | Windows 版與 Linux 版：縮圖模式按住一卷拖曳，在縮圖上移動；移到書籤列，停在書籤的資料夾上等選單展開，移進選單；再移回縮圖；按 Esc | 拖曳圖在滑鼠下、半透明，跟著移動；在書籤列與選單上不顯示（以插入的橫線、反白表示位置），回到縮圖再出現；Esc 後沒有移動（M19-03） | 通過（2026-11-28） |
-| 14 | Windows 版與 Linux 版：開啟 `animation` 中的 `01 counter.gif`，播放中最小化，等 5 秒再還原 | 數字從最小化時繼續，沒有在最小化時往前跑（決定 20）。Linux（WSLg）上要看桌面是否在最小化時停止畫面更新，不停止時照常往前跑，記下結果即可 | |
+| 14 | Windows 版與 Linux 版：開啟 `animation` 中的 `01 counter.gif`，播放中最小化，等 5 秒再還原 | 數字從最小化時繼續，沒有在最小化時往前跑（決定 20）。Linux（WSLg）上要看桌面是否在最小化時停止畫面更新，不停止時照常往前跑，記下結果即可 | 通過（2026-11-29） |
 
 ## 待確認問題
 
@@ -216,6 +216,7 @@ macOS 上最小化（`isMinimized()`）、視窗的位置、拖曳（決定 16 �
 18. **Wayland 上拖曳只看書籤列所在的視窗**（M19-03）：Wayland 不讓程式知道自己的視窗在哪裡，Qt 把每個主視窗當成在螢幕的左上角（Qt 6.12 的 `qwaylandwindow.cpp`），找滑鼠下的視窗（`QApplication::widgetAt()`）時，後開的視窗（書籤管理員、圖片資訊）會被當成蓋在主視窗的左上方，拖曳在那裡找不到縮圖的資料夾；而且放開之前滑鼠的事件只交給按下的視窗。所以 Wayland 上拖曳只在書籤列所在的視窗（主視窗）中找滑鼠下的元件，選單照舊。限制：Wayland 上把書籤列、選單的書籤拖到書籤管理員的視窗不會有反應（M18 的功能，其他平台照舊；書籤管理員的項目拖到書籤列是系統的拖曳，照常）；書籤管理員蓋在主視窗上時，放在它上面等於放在下面的主視窗（調查的 W5）。測試：`test_BookmarkBar` 的 `addDrag_onWayland_onlyTheBarsWindowIsLookedAt`（以 `SetWaylandForTesting()` 模擬；修改前失敗）
 19. **再開一次時，Wayland 上把啟動權杖交給執行中的程式**（待確認問題 5 選 A；調查的 P2）：Wayland 只在程式有桌面發的啟動權杖時才讓它的視窗跳到前面；在背景的程式只能用舊的輸入序號要權杖，桌面可以拒絕（Qt 6.12 的 `qwaylandxdgshell.cpp`）。桌面啟動程式時給的權杖在環境變數 `XDG_ACTIVATION_TOKEN`：再開一次的程式（不顯示視窗）把它連同路徑交給執行中的程式（要求多一個 `activation_token`，沒有時不加；舊的程式略過它，協定版本不變），執行中的程式在 Wayland 上帶到前面之前把它放進自己的環境變數（`PassActivationToken()`），Qt 用掉後刪除；其他平台不用（Windows 照舊以 `AllowSetForegroundWindow()`）。Qt 沒有公開的 API 設定權杖，只能經由環境變數。從終端機執行時通常沒有權杖，照舊（WSLg 中從 PowerShell 執行也是），所以以自動測試確認：`test_SingleInstance` 的 `forward_activationTokenOfThisStart_handedOverWithThePaths`、`forward_noActivationToken_noneHandedOver`（修改前失敗），`test_QtPlatform` 的 `passActivationToken_onWayland_setForQt`、`passActivationToken_elsewhereOrWithoutOne_nothing`（修改前編譯失敗）
 20. **視窗看不到時暫停動畫**（待確認問題 5 選 A；調查的 P3）：原本只在視窗最小化時暫停（M12），Wayland 不告訴程式視窗最小化了（協定沒有這個狀態，`isMinimized()` 永遠是否）。改為「最小化，或系統沒有顯示視窗（`QWindow::isExposed()`）」時暫停：桌面暫停視窗（xdg-shell 的 suspended）或停止畫面更新時，Qt 把視窗標為沒有顯示；macOS 上完全被遮住的視窗也是（Qt 6.12 的 `qcocoawindow.mm`），一併省下解碼。在記憶體中繪製的視窗（`WA_DontShowOnScreen`，截圖）系統不會顯示，不算看不到。新增 `WindowSight`（監看元件所在的視窗：狀態改變，以及系統的視窗是否顯示），預覽模式與閱讀模式原本各自監看最小化的程式改用它。WSLg 的桌面是否在最小化時停止畫面更新不確定（不是的話照舊播放）。測試：`test_WindowSight`（新增 5 個），`test_PreviewPanel`、`test_ReadingPanel` 的 `animation_windowNotShownBySystem_pausesAndPlaysOn`（以隱藏視窗模擬，修改前失敗）
+21. **勾選方框的深淺看調色盤，不看平台**（M19-06）：Fusion 畫勾選方框時，外框是視窗色調暗再調亮，平台說是深色時調亮得多（Qt 6.12 的 `qfusionstyle.cpp`：`outline.lighter(240)`，否則 `lighter(110)`）。Windows 會回報深色；WSL 的 Linux 沒有桌面的設定，回報未知，我們的外觀照樣是深色，外框就成了 `#181818` 疊在 `#1F1F1F` 上，看起來方框消失了。`InterfaceStyle` 改為自己畫勾選方框：與 Fusion 相同的顏色與形狀，深淺由調色盤（視窗色的亮度）決定。Windows 上改動前後的截圖逐像素比對：深色 0 個像素不同，淺色 204 個像素差 1 級（混色的進位）。曾試過 VS Code 的畫法（輸入欄的底色與框線），訊息框中較明顯，但設定對話框的分頁（`#3D3D3D`）比輸入欄的底色（`#313131`）亮，方框反而看不見，所以維持 Fusion 的樣子。測試：`test_InterfaceStyle` 的 `checkBox_eachTheme_frameStandsOut`（修改前失敗）、`checkBox_checkedOrPartly_aMarkInside`（自己畫之後的記號）
 
 ## 驗收說明
 
@@ -252,6 +253,7 @@ macOS 上最小化（`isMinimized()`）、視窗的位置、拖曳（決定 16 �
 - P2（決定 19）：測試先寫，修改前失敗或編譯失敗；Windows 99 個全部通過
 - P3（決定 20）：測試先寫，兩個面板的新測試修改前失敗，`test_WindowSight` 修改前編譯失敗；`test_WindowSight` 的最後一個測試一度卡住：測試把 `WindowSight` 放在堆疊上又以子元件為父物件，元件被別的視窗刪除時連帶刪掉堆疊上的物件，改為與面板相同以 `new` 建立。Windows 100 個全部通過
 - P2、P3 在 Linux：`ddfb311` 的 Debug、Release 建置都沒有警告，100 個全部通過，WSLg 的環境中是 `Platform: wayland`；clang-cl 檢查 224 個檔案沒有問題。WSL 中的 Debug 與 Release 版已更新。停在：請負責人看驗收清單第 14 項（P3），P2 從 PowerShell 執行時沒有權杖，以自動測試確認；下一步是工作項目 7 的其餘部分（負責人以 WSLg 操作驗收清單第 1–12 項，現在是 Wayland），再來是工作項目 8（12 月補跑 CI）、9（文件）
+- 負責人（2026-11-29）：驗收清單第 14 項通過；重跑驗收清單時提出兩點（驗收紀錄 M19-05、M19-06）。M19-05 是 WSLg 與小狼毫：WSL 的套件中有 `msrdc.exe`，小狼毫預設的 `app_options` 已對 `cmd.exe` 設英文，可以同樣設定，等負責人決定。M19-06：以截圖小程式在 Windows 截取同一個對話框，深色時方框淡但看得到，Fusion 的原始碼顯示外框的亮度看平台回報的深淺；先試 VS Code 的畫法，設定對話框的分頁上方框反而看不見，改為 Fusion 的畫法但深淺看調色盤（決定 21）。測試先寫，修改前失敗；Windows 100 個全部通過
 
 ## 驗收紀錄
 
@@ -263,6 +265,8 @@ macOS 上最小化（`isMinimized()`）、視窗的位置、拖曳（決定 16 �
 | M19-02 | 錯誤 | 輕微 | 許多按鈕前面多了圖示 | Linux 的佈景讓對話框的標準按鈕帶圖示；我們的樣式改為一律不帶（決定 14，`4128349`）。測試：`test_InterfaceStyle` 的 `styleHint_dialogButtons_noIcons`（修改前失敗） | 已完成 |
 | M19-03 | 錯誤 | 一般 | 縮圖模式拖曳圖片、資料夾時沒有拖曳圖，或拖曳圖卡住（放手後有移動或加入書籤） | Wayland 不讓程式擺放視窗，也只讓彈出式選單抓住滑鼠；我們的拖曳圖是跟著滑鼠移動的小視窗。負責人先選 A（Linux 上優先用 X11，決定 15）；以 WSLg 比較 X11（白色粗框、拖曳圖不透明，拖曳圖與選單殘留約 1 秒）與 Wayland（試用 GNOME 樣式的外框、只表示拖曳中的做法 c，沒有殘留）後，改為拖曳圖畫在主視窗內，各平台一致（決定 16）。測試：`test_BookmarkBar` 的 `drag_image_theMouseInItsMiddleALittleLow`、`addDrag_image_theMouseInItsMiddleALittleLow`（改為在視窗中、書籤列下方，加上半透明的檢查）、`drag_overTheBarOrItsMenusOrOutOfTheWindow_theImageHidden`（取代 M18.3-03 的測試），`test_MainWindow` 的 `itemDrag_image_inTheWindowOverTheThumbnailsNotOverTheBookmarksBar`（修改前失敗）。Wayland 上拖曳只看書籤列所在的視窗（決定 18）：`addDrag_onWayland_onlyTheBarsWindowIsLookedAt`（修改前失敗） | 已完成 |
 | M19-04 | 錯誤 | 一般 | 閱讀模式捲動不像 Windows 順暢；最後一頁捲動時不會前往下一個資料夾 | 滾輪的事件帶像素量（Wayland）時被當成觸控板：不平滑、不前往下一個資料夾。改為只有觸控板的手勢才按像素捲（決定 13，`f40b1d3`）。測試：`test_ReadingPanel` 的三個（修改前失敗）。另外負責人開的是 Debug 版，WSLg 的畫面又經過遠端桌面傳送，順暢度本來就不如 Windows：比較時用 Release 版 | 已完成 |
+| M19-05 | 環境 | 輕微 | 小狼毫開著（中文模式）時，在 Linux 版按 D 切換雙頁被輸入法攔截；微軟注音沒有這個問題 | WSLg 的 Linux 視窗由 Windows 的遠端桌面程式（`C:\Program Files\WSL\msrdc.exe`）顯示，按鍵先經過 Windows 的輸入法，Linux 的程式管不到；Windows 版中 Qt 在焦點不是文字欄位時替視窗關掉輸入法，所以沒有問題。真正的 Linux 桌面上輸入法在 Linux 中，照理不會（未實測）。不改程式；小狼毫可以指定這個程式預設英文（`weasel.custom.yaml` 的 `app_options/msrdc.exe` 設 `ascii_mode: true`，它預設的設定對 `cmd.exe` 就是這樣；WSLg 本來就打不了中文），要不要設定由負責人決定 | 待負責人決定 |
+| M19-06 | 錯誤 | 輕微 | 刪除時的「不要再詢問」，前面的勾選方框消失了 | 深色外觀下 Fusion 依平台回報的深淺畫外框，WSL 回報未知，外框幾乎與背景同色；Windows 上同一個對話框看得到（截圖確認）。改為依調色盤決定（決定 21），Windows 的樣子不變。測試：`test_InterfaceStyle` 的 `checkBox_eachTheme_frameStandsOut`（修改前失敗） | 已完成 |
 
 ## 結果
 

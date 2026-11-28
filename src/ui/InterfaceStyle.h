@@ -15,7 +15,9 @@ namespace tsuzuku {
 // the icons beside text (M18.5-01) and the indentation of the trees
 // (M18.5-04). The size of the interface comes with the style sheet
 // (Appearance); a widget's own font against the system's gives how much
-// larger. With a font not larger than the system's, Fusion's as it is.
+// larger. With a font not larger than the system's, Fusion's as it is. A
+// check box's box dark or light as the palette is, not as the platform
+// says the scheme is (M19-06).
 class InterfaceStyle : public QProxyStyle {
 public:
     InterfaceStyle();

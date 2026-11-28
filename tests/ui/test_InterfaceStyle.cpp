@@ -27,6 +27,7 @@
 #include "ui/Appearance.h"
 #include "ui/Icons.h"
 #include "ui/InterfaceStyle.h"
+#include "ui/Theme.h"
 
 namespace tsuzuku {
 
@@ -69,6 +70,22 @@ QImage Drawn(const QStyle& style, QStyle::PrimitiveElement element, const QWidge
     return image;
 }
 
+// A check box's box drawn by style, state, in palette, in a square of 20 at
+// (10, 10) of an image of 40 filled with the window's colour.
+QImage CheckBoxDrawn(const QStyle& style, const QPalette& palette, QStyle::State state)
+{
+    QImage image(40, 40, QImage::Format_ARGB32_Premultiplied);
+    image.fill(palette.color(QPalette::Window));
+    QStyleOptionButton option;
+    option.palette = palette;
+    option.rect = QRect(10, 10, 20, 20);
+    option.state = QStyle::State_Enabled | state;
+    QPainter painter(&image);
+    style.drawPrimitive(QStyle::PE_IndicatorCheckBox, &option, &painter, nullptr);
+    painter.end();
+    return image;
+}
+
 }  // namespace
 
 class TestInterfaceStyle : public QObject {
@@ -93,6 +110,8 @@ private slots:
     void applyTheme_largerFontSize_toolButtonMenuArrowGrows();
     void spinBox_largerFontPressed_theButtonShowsIt();
     void applyTheme_eachFontSize_menuCheckMarkInTheMiddleOfItsRoom();
+    void checkBox_eachTheme_frameStandsOut();
+    void checkBox_checkedOrPartly_aMarkInside();
 
 private:
     std::unique_ptr<QStyle> fusion_;
@@ -515,6 +534,49 @@ void TestInterfaceStyle::applyTheme_eachFontSize_menuCheckMarkInTheMiddleOfItsRo
                                 .arg(mark_right)
                                 .arg(text_left)));
     }
+}
+
+void TestInterfaceStyle::checkBox_eachTheme_frameStandsOut()
+{
+    // M19-06 (the owner, WSLg): in the dark theme the box of a check box was
+    // all but gone. Fusion lightens its frame on a dark window only where the
+    // platform says the scheme is dark: Windows does, a Linux without the
+    // desktop's settings (WSL) does not, nor offscreen. Drawn as Fusion's
+    // own, dark or light as the palette is.
+    for (const ThemeColors* colors : {&DarkTheme(), &LightTheme()}) {
+        const QPalette palette = MakePalette(*colors);
+        const QColor window = palette.color(QPalette::Window);
+        const QImage image = CheckBoxDrawn(*style_, palette, QStyle::State_Off);
+        const QColor frame = image.pixelColor(10, 20);  // the left side, halfway down
+        const QColor inside = image.pixelColor(20, 20);
+        const QString what =
+            QStringLiteral("%1: frame %2, inside %3, window %4")
+                .arg(colors->dark ? QStringLiteral("dark") : QStringLiteral("light"), frame.name(),
+                     inside.name(), window.name());
+        QVERIFY2(inside == palette.color(QPalette::Base), qPrintable(what));
+        QVERIFY2(std::abs(frame.lightness() - window.lightness()) >= 15, qPrintable(what));
+    }
+}
+
+void TestInterfaceStyle::checkBox_checkedOrPartly_aMarkInside()
+{
+    const QPalette palette = MakePalette(DarkTheme());
+    // The lightest inside the frame.
+    const auto lightest = [](const QImage& image) {
+        int most = 0;
+        for (int y = 13; y < 27; ++y) {
+            for (int x = 13; x < 27; ++x) {
+                most = std::max(most, image.pixelColor(x, y).lightness());
+            }
+        }
+        return most;
+    };
+    const int off = lightest(CheckBoxDrawn(*style_, palette, QStyle::State_Off));
+    const int on = lightest(CheckBoxDrawn(*style_, palette, QStyle::State_On));
+    const int partly = lightest(CheckBoxDrawn(*style_, palette, QStyle::State_NoChange));
+    const QString what = QStringLiteral("off %1, on %2, partly %3").arg(off).arg(on).arg(partly);
+    QVERIFY2(on >= off + 80, qPrintable(what));
+    QVERIFY2(partly >= off + 30, qPrintable(what));
 }
 
 }  // namespace tsuzuku

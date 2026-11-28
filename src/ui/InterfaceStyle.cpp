@@ -29,6 +29,74 @@ constexpr qreal kArrowHeight = 8.0 * 8 / 14;
 // QCommonStyle's check mark of the menus, in logical pixels.
 constexpr qreal kCheckMarkSize = 7;
 
+// a over b, a by share (0 to 1).
+QColor Mixed(const QColor& a, const QColor& b, qreal share)
+{
+    return QColor::fromRgbF(static_cast<float>(a.redF() * share + b.redF() * (1 - share)),
+                            static_cast<float>(a.greenF() * share + b.greenF() * (1 - share)),
+                            static_cast<float>(a.blueF() * share + b.blueF() * (1 - share)));
+}
+
+// A check box's box in option->rect, as Fusion draws it, but dark or light
+// as the palette is (M19-06). Fusion lightens the frame on a dark window
+// only where the platform says the scheme is dark: Windows does; a Linux
+// without the desktop's settings (WSL) does not, and there the frame was
+// all but gone on the dark theme's window (#181818 on #1F1F1F).
+void DrawCheckBox(QPainter* painter, const QStyleOption* option)
+{
+    const QPalette& palette = option->palette;
+    const QStyle::State state = option->state;
+    const QColor window = palette.color(QPalette::Window);
+    const QColor base = palette.color(QPalette::Base);
+    painter->save();
+    painter->setRenderHint(QPainter::Antialiasing);
+    painter->translate(0.5, 0.5);
+    const QRectF rect(option->rect.adjusted(0, 0, -1, -1));
+    if (state & QStyle::State_Sunken) {
+        painter->setBrush(Mixed(base, palette.color(QPalette::WindowText), 0.85));
+    } else {
+        QLinearGradient gradient(rect.topLeft(), rect.bottomLeft());
+        gradient.setColorAt(0, base.darker(115));
+        gradient.setColorAt(0.15, base);
+        gradient.setColorAt(1, base);
+        painter->setBrush(gradient);
+    }
+    const QColor outline = window.darker(140);
+    QColor frame = window.lightness() < 128 ? outline.lighter(240) : outline.lighter(110);
+    if ((state & QStyle::State_HasFocus) && (state & QStyle::State_KeyboardFocusChange)) {
+        frame = palette.color(QPalette::Highlight).darker(125);
+        if (frame.value() > 160) {
+            frame.setHsl(frame.hue(), frame.saturation(), 160);
+        }
+    }
+    painter->setPen(frame);
+    painter->drawRect(rect);
+    QColor mark = palette.color(QPalette::Text).darker(120);
+    const qreal padding = 1 + rect.width() * 0.13;
+    if (state & QStyle::State_NoChange) {
+        QLinearGradient gradient(rect.topLeft(), rect.bottomLeft());
+        mark.setAlpha(80);
+        gradient.setColorAt(0, mark);
+        mark.setAlpha(140);
+        gradient.setColorAt(1, mark);
+        mark.setAlpha(180);
+        painter->setPen(mark);
+        painter->setBrush(gradient);
+        painter->drawRect(rect.adjusted(padding, padding, -padding, -padding));
+    } else if (state & QStyle::State_On) {
+        const qreal side = rect.height();
+        painter->setPen(QPen(mark, std::clamp<qreal>(1.5, side * 0.13, side * 0.2)));
+        painter->setBrush(Qt::NoBrush);
+        painter->translate(-0.8, 0.5);
+        QPainterPath tick;
+        tick.moveTo(padding + side * 0.11, side * 0.47);
+        tick.lineTo(side * 0.5, side - padding);
+        tick.lineTo(side - padding, padding);
+        painter->drawPath(tick.translated(rect.topLeft()));
+    }
+    painter->restore();
+}
+
 // The metrics drawn at a fixed size, which grow.
 bool Grows(QStyle::PixelMetric metric)
 {
@@ -264,6 +332,10 @@ QSize InterfaceStyle::sizeFromContents(ContentsType type, const QStyleOption* op
 void InterfaceStyle::drawPrimitive(PrimitiveElement element, const QStyleOption* option,
                                    QPainter* painter, const QWidget* widget) const
 {
+    if (element == PE_IndicatorCheckBox) {
+        DrawCheckBox(painter, option);  // at any size (the views' too, through it)
+        return;
+    }
     const qreal scale = Scale(widget);
     if (scale > 1.0) {
         switch (element) {
