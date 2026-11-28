@@ -262,7 +262,7 @@ build\dev-release\tsuzuku-memory-check.exe thumbs "$env:TEMP\tsuzuku-test\10000-
 | 選項 | 作用 |
 |------|------|
 | `--timeline <檔案>` | 每一筆記錄寫成 CSV：毫秒、哪一段、認可大小、工作集、三個快取、程式（MiB）；程式當掉時也留著 |
-| `--limit-mb <數值>` | 讓程式最多只能要這麼多記憶體（Windows 的 Job Object），模擬記憶體不足 |
+| `--limit-mb <數值>` | 讓程式最多只能要這麼多記憶體（Windows 的 Job Object），模擬記憶體不足；Linux 上沒有作用，見下面的 cgroup |
 | `--page-mb <數值>`、`--thumbnail-mb <數值>` | 頁面快取、縮圖快取的上限 |
 | `--decode-mb <數值>` | 解碼的記憶體（同時解碼的圖片合計的預算，預設 128） |
 | `--threads <數值>` | 解碼的執行緒數（0：每個處理器一個） |
@@ -270,6 +270,14 @@ build\dev-release\tsuzuku-memory-check.exe thumbs "$env:TEMP\tsuzuku-test\10000-
 | `--keep` | 保留資料夾（設定、記錄檔、當機的傾印檔），開始時印出位置 |
 
 每到一個檢查點印一列：程式與認可大小的現在值與峰值、工作集、三個快取。最後是每一段與整段的摘要：秒數、程式的中位數、90 百分位與峰值、超過 128 與 256 MB 的秒數、認可大小的峰值、結束時的快取，以及以整段判斷的預算。結束代碼：符合預算為 0，超過為 1，參數錯誤為 2，情境無法完成（路徑不存在、等待逾時）為 3；程式在 `--limit-mb` 之下當掉時是 Windows 的例外代碼，記錄檔與傾印檔在 `--keep` 印出的資料夾。Linux 量的是使用中的私人記憶體（`/proc/self/status` 的 RssAnon 加 VmSwap：Linux 不預先認可）；macOS 不支援；`--limit-mb` 只有 Windows。
+
+Linux 上以 cgroup 限制記憶體，不准用 swap（超過時系統結束程式，M19）。在 WSL 中從 repo 的資料夾執行：
+
+```bash
+sudo systemd-run --quiet --scope -p MemoryMax=300M -p MemorySwapMax=0 \
+    sudo -u "$USER" env QT_QPA_PLATFORM=offscreen \
+    build/dev-release/tools/memory-check/tsuzuku-memory-check session <測試資料夾>
+```
 
 ### 驗收用的測試資料
 
