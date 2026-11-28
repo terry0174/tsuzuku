@@ -188,6 +188,7 @@ private slots:
     void ctrlWheel_widerAndNarrower_notScrolled();
     void animation_pageLoaded_isItsFirstFrame();
     void animation_middlePage_playsAlone();
+    void animation_lowMemory_decodedWhilePlaying();
     void animation_middlePageStill_theNearestInViewPlays();
     void animation_playingStillInView_keepsPlayingTillAnotherIsAtTheMiddle();
     void animation_scrolledAwayAndBack_playsAgainFromItsKeptFrames();
@@ -1442,6 +1443,29 @@ void TestReadingPanel::animation_middlePage_playsAlone()
     QCOMPARE(player.GetPath().host, JoinPath(kAnimations, QStringLiteral("004.gif")));
     QTRY_VERIFY_WITH_TIMEOUT(player.GetState() == AnimationPlayer::State::Playing, kTimeoutMs);
     QVERIFY(panel->IsAnimated());
+}
+
+void TestReadingPanel::animation_lowMemory_decodedWhilePlaying()
+{
+    // docs/milestones/M19-linux-cross-platform.md, 系統記憶體不足時: memory
+    // low on the cache shared with the preview mode (the window sets it,
+    // then tells the reading mode), the frames take no room beyond the pages
+    // kept: decoded while the animation plays (M12).
+    QVERIFY(NavigateToAnimations());
+    const auto cache = std::make_shared<ImageCache>();
+    const auto panel = MakePanel(QSize(64, 150), cache);
+    QVERIFY(panel);
+    QVERIFY(ShowAndCenter(*panel, 3));  // 004.gif
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetAnimationPage(), 3, kTimeoutMs);
+    const AnimationPlayer& player = panel->GetAnimation();
+    QVERIFY(player.GetMemoryLimit() > 0);
+
+    cache->SetLowMemory(true);
+    panel->UpdateAnimationRoom();
+    QCOMPARE(player.GetMemoryLimit(), 0);
+    cache->SetLowMemory(false);
+    panel->UpdateAnimationRoom();
+    QVERIFY(player.GetMemoryLimit() > 0);
 }
 
 void TestReadingPanel::animation_middlePageStill_theNearestInViewPlays()

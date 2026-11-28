@@ -90,6 +90,7 @@ public:
     // 系統記憶體不足時): only the pages kept stay, without frames, whatever
     // the limit, and the cache does not grow, until it is not low.
     void SetLowMemory(bool low);
+    bool IsLowMemory() const { return low_memory_; }
     qint64 GetMaxBytes() const { return max_bytes_; }
     // What the pages, the frames, the animation playing and the pages shown
     // take: within the limit, but for the pages shown.

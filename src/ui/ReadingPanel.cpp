@@ -1501,7 +1501,8 @@ qint64 ReadingPanel::GetAnimationRoom() const
     }
     const qint64 room =
         cache_->GetMaxBytes() - cache_->GetKeptBytes() - cache_->GetKeptMissing() * page;
-    return std::max<qint64>(room, 0);
+    // Memory low: decoded while it plays (M19).
+    return cache_->IsLowMemory() ? 0 : std::max<qint64>(room, 0);
 }
 
 void ReadingPanel::UpdateAnimationRoom()

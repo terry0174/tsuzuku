@@ -261,6 +261,11 @@ public:
     // Lets every page kept go (refreshing; Reload() does it too).
     void ClearCache();
     const ImageCache& GetCache() const { return *cache_; }
+    // Memory low (MemoryWatch; docs/milestones/M19-linux-cross-platform.md,
+    // 系統記憶體不足時): the cache keeps only the pages kept, and the
+    // animations' frames have no room beyond them, decoded while they play.
+    // The reading mode, which shares the cache, is told apart.
+    void SetCacheLowMemory(bool low);
     // The cache itself, to share: the reading mode keeps its pages in it too,
     // within the same limit (docs/milestones/M14-reading-mode.md, 載入與記憶體).
     std::shared_ptr<ImageCache> GetSharedCache() const { return cache_; }

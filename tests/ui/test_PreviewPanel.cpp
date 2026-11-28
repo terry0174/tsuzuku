@@ -352,6 +352,7 @@ private slots:
     void animationTooSlow_saysSoInANotice();
     void animation_pagesAroundNotLoadedYet_areCountedAsThePreloadsKeepThem();
     void animation_pagesAroundLoaded_roomIsWorkedOutAgainFromWhatTheyTake();
+    void animation_lowMemory_decodedWhilePlaying();
 
     // The double page (M13).
     void doublePage_twoPages_sideBySideTheFirstOnTheRight();
@@ -3662,6 +3663,28 @@ void TestPreviewPanel::animation_pagesAroundLoaded_roomIsWorkedOutAgainFromWhatT
     QCOMPARE(panel->GetAnimation().GetMemoryLimit(),
              panel->GetCache().GetMaxBytes() - panel->GetCache().GetKeptBytes() -
                  panel->GetCache().GetShownBytes());  // M18.5
+}
+
+void TestPreviewPanel::animation_lowMemory_decodedWhilePlaying()
+{
+    // docs/milestones/M19-linux-cross-platform.md, 系統記憶體不足時: memory
+    // low, the frames take no room beyond the pages kept, decoded while the
+    // animation plays (M12); all kept again once it is not low. The
+    // measurement: an animation's frames kept within a limit near 300 MB.
+    QVERIFY(NavigateAndWait(kAnimations));
+    const auto panel = MakePanel(QSize(32, 24));
+    QVERIFY(panel);
+    QVERIFY(ShowAndWait(*panel, PathIn(kAnimations, QStringLiteral("001.gif"))));
+    const AnimationPlayer& player = panel->GetAnimation();
+    QTRY_VERIFY_WITH_TIMEOUT(player.GetReadyCount() == 5, kTimeoutMs);
+    QVERIFY(!player.IsStreaming());
+
+    panel->SetCacheLowMemory(true);
+    QCOMPARE(player.GetMemoryLimit(), 0);
+    QVERIFY(player.IsStreaming());
+    panel->SetCacheLowMemory(false);
+    QVERIFY(player.GetMemoryLimit() > 0);
+    QVERIFY(!player.IsStreaming());
 }
 
 void TestPreviewPanel::animationAutoplayAndLoopActions_followAndSetThePlayer()

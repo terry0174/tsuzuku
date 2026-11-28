@@ -1226,6 +1226,12 @@ void PreviewPanel::SetCacheMaxBytes(qint64 bytes)
     UpdateAnimationRoom();
 }
 
+void PreviewPanel::SetCacheLowMemory(bool low)
+{
+    cache_->SetLowMemory(low);
+    UpdateAnimationRoom();
+}
+
 void PreviewPanel::ClearCache()
 {
     // Those being read too: the files may have changed.
@@ -2706,6 +2712,9 @@ qint64 PreviewPanel::GetAnimationBytes() const
 
 qint64 PreviewPanel::GetAnimationRoom() const
 {
+    if (cache_->IsLowMemory()) {
+        return 0;  // decoded while it plays (M19)
+    }
     // The pages around not loaded yet, as large as the page shown in the
     // cache: their preloads keep what is drawn, as the cache keeps it (M12-02:
     // counted with its whole image too, they seemed several times larger,

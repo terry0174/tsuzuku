@@ -215,7 +215,8 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     // they must, the page cache the reading mode's too.
     memory_watch_ = new MemoryWatch(&SystemMemory::Query, MemoryWatch::kIntervalMs, this);
     connect(memory_watch_, &MemoryWatch::LowChanged, this, [this](bool low) {
-        preview_->GetSharedCache()->SetLowMemory(low);
+        preview_->SetCacheLowMemory(low);
+        reading_->UpdateAnimationRoom();  // the cache is shared
         thumbnail_service_->SetLowMemory(low);
         ArchiveDataCache::Instance().SetLowMemory(low);
     });
