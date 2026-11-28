@@ -63,7 +63,7 @@ int main(int argc, char* argv[])
     // The application name decides the standard data locations.
     QApplication::setApplicationName(QStringLiteral("Tsuzuku"));
     QApplication::setApplicationVersion(QStringLiteral(TSUZUKU_VERSION));
-    tsuzuku::ChooseQtPlatform();  // before the application: on Linux X11 first (M19)
+    tsuzuku::ChooseQtPlatform();  // before the application: on Linux GNOME's frame (M19)
     QApplication app(argc, argv);
 
     tsuzuku::Application application(QCoreApplication::arguments(),

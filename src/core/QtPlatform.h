@@ -3,11 +3,11 @@
 namespace tsuzuku {
 
 // The Qt platform the program starts with; call before the QApplication is
-// made. On Linux X11 first (XWayland on a Wayland desktop), then Wayland,
-// unless the user set QT_QPA_PLATFORM: the drags of the thumbnails and the
-// bookmarks move a window of their own and grab the mouse, which Wayland does
-// not let a program do (docs/milestones/M19-linux-cross-platform.md, 待確認
-// 問題 4). Elsewhere Qt's own.
+// made. X11 or Wayland as Qt chooses: Wayland first where there is one (a
+// Wayland desktop, WSLg), else X11; the drags work on both (docs/milestones/
+// M19-linux-cross-platform.md, 決定 16, 17). On Linux the window's frame Qt
+// draws on Wayland is GNOME's style, unless the user set
+// QT_WAYLAND_DECORATION (M19-01). Elsewhere nothing.
 void ChooseQtPlatform();
 
 }  // namespace tsuzuku

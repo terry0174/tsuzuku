@@ -118,7 +118,7 @@ ctest --preset dev
 
 程式在 `build/dev/src/tsuzuku`，工具在 `build/dev/tools/` 下各自的資料夾（例如 `build/dev/tools/memory-check/tsuzuku-memory-check`；Windows 的都在 `build/dev/` 下）。
 
-程式優先以 X11 顯示（Wayland 的桌面上經由 XWayland），沒有 X11 時才用 Wayland：拖曳的圖示要能跟著滑鼠移動（M19）。要用 Wayland 時設 `QT_QPA_PLATFORM=wayland`，拖曳圖不會跟著滑鼠。
+程式照 Qt 的選擇：有 Wayland 時優先用 Wayland（WSLg 也是），否則 X11；要用 X11 時設 `QT_QPA_PLATFORM=xcb`。Wayland 上的外框是 GNOME 的樣式（M19）。在 WSL 中以 Xvfb 截圖時要用 X11：`env -u WAYLAND_DISPLAY QT_QPA_PLATFORM=xcb xvfb-run -a ...`，否則程式連上 WSLg 的 Wayland，視窗出現在 Windows 的桌面上。
 
 ### 在 Windows 的 WSL 中
 

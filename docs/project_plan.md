@@ -2266,7 +2266,7 @@ class TaskScheduler {
 - 解碼函式庫、libzip、libarchive 使用 vcpkg，與其他平台相同的版本
 - 以 AppImage（linuxdeploy 與 linuxdeploy-plugin-qt）或 Flatpak（KDE Runtime）發布，內含 Qt，不依賴系統的 Qt 版本
 
-**顯示**：優先用 X11，Wayland 的桌面上經由 XWayland；沒有 X11 時才用 Wayland（M19）。縮圖與書籤的拖曳以跟著滑鼠移動的小視窗當拖曳圖、拖曳時抓住滑鼠，Wayland 都不允許。使用者設定了 `QT_QPA_PLATFORM` 時照它的。直接支援 Wayland 在 1.0 之後評估（roadmap 待處理 M19-R1）
+**顯示**：X11 或 Wayland 照 Qt 的選擇：有 Wayland 時（Wayland 的桌面、WSLg）優先用 Wayland，否則 X11（M19）。拖曳圖畫在主視窗內，兩者都能用。Wayland 上由 Qt 畫外框的桌面（GNOME、WSLg）用 GNOME 樣式（有細框線與陰影），淺色、深色照桌面的設定。使用者設定了 `QT_QPA_PLATFORM`、`QT_WAYLAND_DECORATION` 時照它的
 
 ### CI（GitHub Actions）
 
@@ -2791,13 +2791,16 @@ class TaskScheduler {
 
 ---
 
-**文件版本**：3.00
+**文件版本**：3.01
 **最後更新**：2026-11-28
 **狀態**：第六階段開發中，進度見 [roadmap.md](roadmap.md)
 
 **更新說明**：
 
-**v3.00（本次更新）**：
+**v3.01（本次更新）**：
+- M19：Linux 照 Qt 的選擇優先用 Wayland，Wayland 上的外框用 GNOME 樣式（跨平台編譯設定的 Linux，負責人決定；取代 v2.99 的優先用 X11）
+
+**v3.00**：
 - M19：縮圖與書籤的拖曳圖畫在主視窗內，在書籤列、書籤選單上與主視窗外不顯示，各平台一致（功能需求的縮圖拖曳、實作 5.5；負責人決定，取代 M18.3-03 的「拖曳圖在選單上面」）
 
 **v2.99**：

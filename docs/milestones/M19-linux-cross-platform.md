@@ -103,7 +103,7 @@ M18.5 的實測：快取不讓出空間，之後的頁、縮圖「記憶體不�
 
 ## 驗收清單
 
-命令以 PowerShell 的寫法。第 1–10 項是 Linux 版（WSL 中的 Debug 建置，AI 已建置好），以 WSLg 開啟：視窗像一般的視窗出現在桌面，標題列是 WSLg 的樣式；關閉視窗就結束。測試資料在 Linux 的檔案系統（`~/tsuzuku-test`，AI 從測試資料複製的一部分，加上 `case`）。
+命令以 PowerShell 的寫法。第 1–10 項是 Linux 版（WSL 中的 Debug 建置，AI 已建置好），以 WSLg 開啟：視窗像一般的視窗出現在桌面，標題列是 GNOME 的樣式（淺色：WSL 沒有桌面的深色設定）；關閉視窗就結束。測試資料在 Linux 的檔案系統（`~/tsuzuku-test`，AI 從測試資料複製的一部分，加上 `case`）。
 
 注意：
 - 只操作 `~/tsuzuku-test` 中的檔案：在 Linux 版中刪除 `/mnt/c` 下的檔案，會在 C 槽的最上層建立 Linux 的資源回收筒（`.Trash-1000`）
@@ -173,6 +173,7 @@ M18.5 的實測：快取不讓出空間，之後的頁、縮圖「記憶體不�
 14. **對話框的按鈕不帶圖示**（M19-02）：Linux 的佈景讓對話框的標準按鈕（關閉、確定、取消）帶圖示，Windows 的不帶；`InterfaceStyle` 一律不帶，各平台一致。測試的 offscreen 平台不給圖示，測試以會給圖示的底層樣式代替 Linux 的佈景（`4128349`）
 15. **Linux 上優先用 X11**（待確認問題 4，負責人選 A；M19-01、M19-03）：建立 `QApplication` 之前（`ChooseQtPlatform()`），使用者沒有設定 `QT_QPA_PLATFORM` 時設為 `xcb;wayland`：先用 X11（Wayland 的桌面上是 XWayland），沒有 X11 時才用 Wayland；使用者自己設定的照舊。其他平台不動。啟動時的環境資訊（記錄檔、「關於」）加上 Qt 的平台（`Platform: xcb`），回報問題時看得出來。確認：WSLg 的環境中（`DISPLAY` 與 `WAYLAND_DISPLAY` 都有）以 `--screenshot` 開啟，記錄檔是 `Platform: xcb`（修改前是 Wayland）。實作時 Linux 的建置發現 `qputenv()` 要 `QByteArrayView` 的完整定義（GCC；MSVC 沒有報錯）。直接支援 Wayland 記進待處理清單 M19-R1
 16. **拖曳圖畫在主視窗內**（待確認問題 4，負責人決定；M19-03）：拖曳圖不再是跟著滑鼠移動的小視窗，改為書籤列所在的視窗（主視窗）裡的元件，由程式移動，各平台一致（Wayland 不讓程式移動自己的視窗）。滑鼠在書籤列、書籤選單上或主視窗外時隱藏：選單是另外的視窗，視窗裡的圖畫不到它上面；書籤列的資料夾選單在它下方展開，圖會被蓋住一半。那裡以游標、插入的橫線與資料夾反白表示放在哪裡；回到主視窗再出現。取代 M18.3-03（選單展開後拖曳圖仍在上面）。半透明（70%）改為畫的時候淡化，不用視窗的透明度（X11 要有合成器才有）。拖曳圖不擋找滑鼠下的元件：`WA_TransparentForMouseEvents` 的子元件 `QWidget::childAt()` 會略過（Qt 6.12 的原始碼），M18.3-01 在浮動視窗挖洞、自己找滑鼠下的視窗（`WidgetAt()`）與 M18.3-03 把圖拉回最上層的處理都拿掉，改用 `QApplication::widgetAt()`。拖曳中抓住滑鼠（`grabMouse()`）在 Wayland 上不做：只有彈出式選單能抓，Qt 會警告；按下的視窗本來就收到滑鼠直到放開（試用版 c 在 WSLg 確認過）。程式的另一個視窗（書籤管理員）蓋在主視窗上時，圖在它下面，不另外判斷（Wayland 上不知道視窗的位置）
+17. **Linux 回到 Wayland，外框用 GNOME 樣式**（待確認問題 4，負責人決定；M19-01；取代決定 15）：`ChooseQtPlatform()` 不再設定 `QT_QPA_PLATFORM`，照 Qt 的選擇：有 `WAYLAND_DISPLAY` 或 `XDG_SESSION_TYPE=wayland` 時優先用 Wayland，否則 X11（Qt 6.12 的 `qguiapplication.cpp`；WSLg 兩者都有，用 Wayland）；拖曳在兩者上都能用（決定 16）。使用者沒有設定 `QT_WAYLAND_DECORATION` 時設為 `adwaita`：Wayland 上由 Qt 畫外框的桌面（GNOME、WSLg）用 GNOME 樣式，有細框線與陰影。Qt 只在 GNOME（`XDG_CURRENT_DESKTOP`）自己選它，其他桌面選陽春的樣式（沒有框線與陰影，M19-01）；KDE 這類由桌面畫外框的不受影響。GNOME 樣式的淺色、深色照桌面的設定（桌面的設定服務 xdg-desktop-portal 的 `color-scheme`），不看程式自己的外觀；WSL 沒有這個服務，一律淺色（Qt 6.12 的 `qwaylandadwaitadecoration.cpp`）。發布時（M20）外框的外掛要一起打包（它用到 Qt SVG 與 Qt D-Bus）。測試：`test_QtPlatform` 改寫為四個（平台照 Qt 的選擇、外框；修改前在 Linux 失敗）
 
 ## 驗收說明
 
@@ -201,6 +202,7 @@ M18.5 的實測：快取不讓出空間，之後的頁、縮圖「記憶體不�
 - 負責人：待確認問題 4 選 A。`ChooseQtPlatform()`：Linux 上優先用 X11（決定 15），環境資訊加上 Qt 的平台；測試先寫、修改前編譯失敗。Linux 的建置發現少了 include（GCC）；Windows 99 個、Linux 99 個全部通過，WSLg 中的記錄檔是 `Platform: xcb`。WSL 中的 Debug 與 Release 版更新，請負責人重試 M19-01～M19-04（roadmap v2.17：待處理清單 M19-R1）
 - 失誤：工作項目 3、4 的文件紀錄以 heredoc 把 Python 腳本傳給 Python，中文被以系統的編碼（cp950）讀錯，對不到原文而沒有寫入；commit 時沒有把編輯與 commit 串在一起，`b53f724`、`4c81385` 的訊息說包含文件，其實沒有。補在下一個 commit；之後腳本一律寫成檔案再執行，編輯失敗時不 commit
 - 負責人以 WSLg 比較：X11 是白色粗框、拖曳圖不透明，拖曳圖與選單殘留約 1 秒；Wayland 試用 GNOME 樣式的外框與只表示拖曳中的做法 c（試用版，未 commit）時沒有殘留。負責人決定：拖曳圖畫在主視窗內、各平台一致（決定 16），Linux 回到 Wayland 並用 GNOME 樣式的外框（決定 17）；試用版還原。決定 16：測試先寫（`test_BookmarkBar` 改兩個、取代一個，`test_MainWindow` 新增一個），修改前失敗；Windows 99 個全部通過
+- 決定 17：`ChooseQtPlatform()` 不再指定 X11，外框設為 GNOME 樣式；測試先寫，修改前在 Linux 失敗（Windows 不受影響）。`927951b`（決定 16）在 Linux 建置沒有警告、99 個全部通過
 
 ## 驗收紀錄
 
@@ -208,7 +210,7 @@ M18.5 的實測：快取不讓出空間，之後的頁、縮圖「記憶體不�
 
 | 編號 | 類型 | 程度 | 說明 | 處理 | 狀態 |
 |------|------|------|------|------|------|
-| M19-01 | 調整 | 輕微 | 視窗的外框線不見了 | WSLg 中 Qt 以 Wayland 執行，標題列與外框由 Qt 自己畫，沒有 Windows 的細框線。負責人選 A（待確認問題 4）：Linux 上優先用 X11，外框由 X11 的視窗管理員畫（決定 15）。測試：`test_QtPlatform`、`test_EnvironmentInfo` 的 `collect_reportsThePlatform`（修改前編譯失敗）；WSLg 中的記錄檔是 `Platform: xcb`。負責人重試 | 已完成 |
+| M19-01 | 調整 | 輕微 | 視窗的外框線不見了 | WSLg 中 Qt 以 Wayland 執行，外框由 Qt 自己畫，選了陽春的樣式（沒有框線與陰影）。負責人先選 A（Linux 上優先用 X11，決定 15），以 WSLg 比較後改回 Wayland，外框用 GNOME 樣式（決定 17；WSL 中是淺色，照桌面的設定）。測試：`test_QtPlatform` 的四個（修改前在 Linux 失敗）；`test_EnvironmentInfo` 的 `collect_reportsThePlatform`（決定 15 時加的，記錄檔看得出 Qt 的平台） | 已完成 |
 | M19-02 | 錯誤 | 輕微 | 許多按鈕前面多了圖示 | Linux 的佈景讓對話框的標準按鈕帶圖示；我們的樣式改為一律不帶（決定 14，`4128349`）。測試：`test_InterfaceStyle` 的 `styleHint_dialogButtons_noIcons`（修改前失敗） | 已完成 |
 | M19-03 | 錯誤 | 一般 | 縮圖模式拖曳圖片、資料夾時沒有拖曳圖，或拖曳圖卡住（放手後有移動或加入書籤） | Wayland 不讓程式擺放視窗，也只讓彈出式選單抓住滑鼠；我們的拖曳圖是跟著滑鼠移動的小視窗。負責人先選 A（Linux 上優先用 X11，決定 15）；以 WSLg 比較 X11（白色粗框、拖曳圖不透明，拖曳圖與選單殘留約 1 秒）與 Wayland（試用 GNOME 樣式的外框、只表示拖曳中的做法 c，沒有殘留）後，改為拖曳圖畫在主視窗內，各平台一致（決定 16）。測試：`test_BookmarkBar` 的 `drag_image_theMouseInItsMiddleALittleLow`、`addDrag_image_theMouseInItsMiddleALittleLow`（改為在視窗中、書籤列下方，加上半透明的檢查）、`drag_overTheBarOrItsMenusOrOutOfTheWindow_theImageHidden`（取代 M18.3-03 的測試），`test_MainWindow` 的 `itemDrag_image_inTheWindowOverTheThumbnailsNotOverTheBookmarksBar`（修改前失敗） | 已完成 |
 | M19-04 | 錯誤 | 一般 | 閱讀模式捲動不像 Windows 順暢；最後一頁捲動時不會前往下一個資料夾 | 滾輪的事件帶像素量（Wayland）時被當成觸控板：不平滑、不前往下一個資料夾。改為只有觸控板的手勢才按像素捲（決定 13，`f40b1d3`）。測試：`test_ReadingPanel` 的三個（修改前失敗）。另外負責人開的是 Debug 版，WSLg 的畫面又經過遠端桌面傳送，順暢度本來就不如 Windows：比較時用 Release 版 | 已完成 |
