@@ -106,12 +106,19 @@ QPixmap Faded(const QPixmap& image)
     return faded;
 }
 
-// Whether the bar can take the mouse in a drag (QWidget::grabMouse()), as
-// the menus open and close: Wayland lets only popups take it (Qt warns);
-// there the window pressed on keeps the mouse until it is let go (M19).
-bool CanGrabMouse()
+// BookmarkBar::SetWaylandForTesting().
+std::optional<bool> wayland_for_testing;
+
+// Whether the program runs on Wayland (or the tests say so), which lets only
+// popups take the mouse (Qt warns), keeps the mouse with the window pressed
+// on until it is let go, and does not tell the program where its windows
+// are: Qt has each at the top left of its screen (M19).
+bool OnWayland()
 {
-    return !QGuiApplication::platformName().startsWith(QLatin1String("wayland"));
+    if (wayland_for_testing) {
+        return *wayland_for_testing;
+    }
+    return QGuiApplication::platformName().startsWith(QLatin1String("wayland"));
 }
 
 // The cursor of a drag over a place that answered so (M18.3-02).
@@ -982,6 +989,11 @@ void BookmarkBar::AddDropTarget(IDropTarget* target)
     }
 }
 
+void BookmarkBar::SetWaylandForTesting(std::optional<bool> wayland)
+{
+    wayland_for_testing = wayland;
+}
+
 bool BookmarkBar::DragGoesInto(BookmarkStore::Id folder) const
 {
     if (drag_ == nullptr) {
@@ -1014,8 +1026,9 @@ void BookmarkBar::BeginDrag(std::unique_ptr<Drag> drag, const QPixmap& image, co
     // the bookmark manager.
     qApp->installEventFilter(this);
     // From the bar (no menu open): the mouse the bar's, as menus open and
-    // close over it. From a menu, the menus keep it.
-    if (CanGrabMouse() && QApplication::activePopupWidget() == nullptr && isVisible()) {
+    // close over it. From a menu, the menus keep it. Not on Wayland: the
+    // window pressed on keeps it.
+    if (!OnWayland() && QApplication::activePopupWidget() == nullptr && isVisible()) {
         grabMouse();
         drag_->grabbed = true;
     }
@@ -1298,9 +1311,23 @@ QMenu* BookmarkBar::OpenMenuAt(const QPoint& global)
     return nullptr;
 }
 
+QWidget* BookmarkBar::WidgetAt(const QPoint& global) const
+{
+    if (!OnWayland()) {
+        return QApplication::widgetAt(global);
+    }
+    QWidget* top = window();
+    const QPoint pos = top->mapFromGlobal(global);
+    if (!top->rect().contains(pos)) {
+        return nullptr;
+    }
+    QWidget* child = top->childAt(pos);
+    return child != nullptr ? child : top;
+}
+
 QWidget* BookmarkBar::OtherAt(const QPoint& global) const
 {
-    for (QWidget* at = QApplication::widgetAt(global); at != nullptr; at = at->parentWidget()) {
+    for (QWidget* at = WidgetAt(global); at != nullptr; at = at->parentWidget()) {
         if (at == this || qobject_cast<QMenu*>(at) != nullptr) {
             return nullptr;
         }
@@ -1316,7 +1343,7 @@ QWidget* BookmarkBar::OtherAt(const QPoint& global) const
 
 IDropTarget* BookmarkBar::TargetAt(const QPoint& global) const
 {
-    QWidget* at = QApplication::widgetAt(global);
+    QWidget* at = WidgetAt(global);
     if (at == nullptr) {
         return nullptr;
     }
@@ -1385,8 +1412,8 @@ void BookmarkBar::OpenMenuOfButton()
         drag_->menu = nullptr;
     }
     ClosePopups();
-    // The mouse the bar's as the menus close and open (where it can be).
-    if (!drag_->grabbed && isVisible() && CanGrabMouse()) {
+    // The mouse the bar's as the menus close and open (not on Wayland).
+    if (!drag_->grabbed && isVisible() && !OnWayland()) {
         grabMouse();
         drag_->grabbed = true;
     }

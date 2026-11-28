@@ -248,6 +248,7 @@ private slots:
     void addDrag_overAWidgetRefusingItThere_forbidden();
     void addDrag_overADropTargetWithNothingThere_theArrow();
     void drag_overTheBarOrItsMenusOrOutOfTheWindow_theImageHidden();
+    void addDrag_onWayland_onlyTheBarsWindowIsLookedAt();
 
 private:
     // The visible buttons' texts, left to right.
@@ -2429,6 +2430,44 @@ void TestBookmarkBar::addDrag_overADropTargetWithNothingThere_theArrow()
     QVERIFY(!Dragging());
     QVERIFY(target.dropped.isEmpty());
     QCOMPARE(target.left, 1);
+}
+
+void TestBookmarkBar::addDrag_onWayland_onlyTheBarsWindowIsLookedAt()
+{
+    // M19: Wayland does not tell the program where its windows are (Qt has
+    // each at the top left of its screen, so another window of the program,
+    // as the bookmark manager, seems over the bar's), and the mouse stays
+    // with the window pressed on until it is let go. A drag looks for what
+    // is under the mouse in the bar's window only; it does not take the
+    // mouse either (only popups can).
+    BookmarkBar::SetWaylandForTesting(true);
+    const auto restore = qScopeGuard([] { BookmarkBar::SetWaylandForTesting(std::nullopt); });
+    ShowBarInWindow(800, 400);
+    FakeTarget target;
+    target.setParent(window_.get());
+    target.setGeometry(0, 100, 400, 200);
+    target.show();
+    bar_->AddDropTarget(&target);
+    FormatSink other;  // where Qt has another window of the program
+    other.setGeometry(QRect(target.mapToGlobal(QPoint(0, 0)), target.size()));
+    other.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&other));
+    QWidget source(window_.get());
+    source.setGeometry(500, 300, 50, 50);
+    source.show();
+    StartAddDrag(&source, {{QStringLiteral("X"), Book(QStringLiteral("X")), std::nullopt}});
+    QVERIFY(Dragging());
+    QVERIFY(QWidget::mouseGrabber() == nullptr);
+    const QPoint on = source.mapFrom(window_.get(), target.geometry().center());
+    QCursor::setPos(source.mapToGlobal(on));  // offscreen: the other window is under it
+    QTest::mouseMove(&source, on);
+    QVERIFY(target.over > 0);
+    QVERIFY(!other.types.contains(QEvent::DragEnter));
+    QCOMPARE(DragCursor(), Qt::DragMoveCursor);
+    QTest::mouseRelease(&source, Qt::LeftButton, {}, on);
+    QVERIFY(!Dragging());
+    QCOMPARE(target.dropped, QByteArrayLiteral("items"));
+    QVERIFY(other.dropped.isEmpty());
 }
 
 void TestBookmarkBar::drag_overTheBarOrItsMenusOrOutOfTheWindow_theImageHidden()

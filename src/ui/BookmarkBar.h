@@ -111,6 +111,10 @@ public:
     // (M18.3: the thumbnails' folders); ahead of the widgets taking drops.
     void AddDropTarget(IDropTarget* target);
 
+    // For the tests: a drag as on Wayland (true) or not (false); none: as
+    // the platform is (M19).
+    static void SetWaylandForTesting(std::optional<bool> wayland);
+
 signals:
     // Bookmark id was chosen: on the bar, in a folder's menu or in ».
     void OpenRequested(BookmarkStore::Id id);
@@ -218,6 +222,10 @@ private:
     // The open menu filled here at global: the last opened when they
     // overlap (the menus open are a chain).
     static QMenu* OpenMenuAt(const QPoint& global);
+    // The widget at global. On Wayland the bar's window only (OnWayland():
+    // where the windows are is not known, and the mouse stays with the
+    // window pressed on until let go).
+    QWidget* WidgetAt(const QPoint& global) const;
     // Another widget at global that takes drops, as the bookmark manager's
     // list; not the bar or a menu. The drag's image, over the mouse, is not
     // looked at.
