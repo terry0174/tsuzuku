@@ -251,6 +251,7 @@ macOS 上最小化（`isMinimized()`）、視窗的位置、拖曳（決定 16 �
 - 負責人：M19-01、M19-03 與驗收清單第 13 項通過；待確認問題 5 選 A，P5 接受為已知的差異。roadmap 新增待處理 M19-R2（Linux 的打包，M20）、M19-R3（macOS 的已知差異），project_plan 的「顯示」加上已知的差異。下一步：P2、P3
 - P2（決定 19）：測試先寫，修改前失敗或編譯失敗；Windows 99 個全部通過
 - P3（決定 20）：測試先寫，兩個面板的新測試修改前失敗，`test_WindowSight` 修改前編譯失敗；`test_WindowSight` 的最後一個測試一度卡住：測試把 `WindowSight` 放在堆疊上又以子元件為父物件，元件被別的視窗刪除時連帶刪掉堆疊上的物件，改為與面板相同以 `new` 建立。Windows 100 個全部通過
+- P2、P3 在 Linux：`ddfb311` 的 Debug、Release 建置都沒有警告，100 個全部通過，WSLg 的環境中是 `Platform: wayland`；clang-cl 檢查 224 個檔案沒有問題。WSL 中的 Debug 與 Release 版已更新。停在：請負責人看驗收清單第 14 項（P3），P2 從 PowerShell 執行時沒有權杖，以自動測試確認；下一步是工作項目 7 的其餘部分（負責人以 WSLg 操作驗收清單第 1–12 項，現在是 Wayland），再來是工作項目 8（12 月補跑 CI）、9（文件）
 
 ## 驗收紀錄
 
