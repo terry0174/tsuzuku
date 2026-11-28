@@ -87,6 +87,7 @@ void ThumbnailService::Request(const QList<ThumbnailRequest>& requests)
     for (const ThumbnailRequest& request : requests) {
         wanted.insert(KeyFor(request.node, request.box));
     }
+    wanted_ = wanted;
     // A failure for memory running out shows while in view, not tried again
     // at each request; out of view, it is forgotten, to be made again once
     // in view again, the memory maybe free by then (M18.5, 工作項目 6).
@@ -386,11 +387,14 @@ void ThumbnailService::OnJobDone(const Key& key, const std::shared_ptr<Job>& job
     statistics_.scale_ms += result.scale_ms;
 
     const qint64 cost = thumbnail.image.sizeInBytes() + kEntryBytes;
-    if (job->checking && !thumbnail.image.isNull() &&
-        cache_.totalCost() + cost > cache_.maxCost()) {
-        // Made only to be checked: not kept where it would push out what is
-        // in view.
-        checked_.insert(key);
+    // Made only to be checked, not kept where it would push out what is in
+    // view; out of view while memory is low, not kept (MemoryWatch).
+    const bool room = !(job->checking && cache_.totalCost() + cost > cache_.maxCost()) &&
+                      !(low_memory_ && !wanted_.contains(key));
+    if (!thumbnail.image.isNull() && !room) {
+        if (job->checking) {
+            checked_.insert(key);
+        }
     } else {
         if (thumbnail.error) {
             failed_.insert(key);
@@ -408,6 +412,21 @@ void ThumbnailService::OnJobDone(const Key& key, const std::shared_ptr<Job>& job
 
     StartChecks();
     FinishBatchIfIdle();
+}
+
+void ThumbnailService::SetLowMemory(bool low)
+{
+    low_memory_ = low;
+    if (!low) {
+        return;
+    }
+    const QList<Key> keys = cache_.keys();
+    for (const Key& key : keys) {
+        if (const Thumbnail* thumbnail = cache_.object(key);
+            thumbnail != nullptr && !thumbnail->image.isNull() && !wanted_.contains(key)) {
+            cache_.remove(key);
+        }
+    }
 }
 
 void ThumbnailService::StartChecks()

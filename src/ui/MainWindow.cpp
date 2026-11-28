@@ -45,6 +45,7 @@
 #include "archive/ArchiveDataCache.h"
 #include "core/AppPaths.h"
 #include "core/FileOperations.h"
+#include "core/MemoryWatch.h"
 #include "core/PageGeometry.h"
 #include "core/PagePairing.h"
 #include "core/ReadingLayout.h"
@@ -209,6 +210,15 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     reading_->SetShortcuts(shortcuts_);
     reading_->SetDebugOverlayVisible(settings_.GetShowDebugOverlay());
     views_->addWidget(reading_);
+    // The system low on memory (docs/milestones/M19-linux-cross-platform.md,
+    // 系統記憶體不足時; 待處理清單 M18.5-R1): the three caches keep only what
+    // they must, the page cache the reading mode's too.
+    memory_watch_ = new MemoryWatch(&SystemMemory::Query, MemoryWatch::kIntervalMs, this);
+    connect(memory_watch_, &MemoryWatch::LowChanged, this, [this](bool low) {
+        preview_->GetSharedCache()->SetLowMemory(low);
+        thumbnail_service_->SetLowMemory(low);
+        ArchiveDataCache::Instance().SetLowMemory(low);
+    });
     frozen_view_ = new FrozenView(views_);
     ApplyReadingSettings();
     // What is chosen in the preview mode is the setting from then on: the

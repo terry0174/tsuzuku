@@ -86,6 +86,10 @@ public:
 
     // A smaller limit drops the pages used least recently at once.
     void SetMaxBytes(qint64 bytes);
+    // Memory low (MemoryWatch; docs/milestones/M19-linux-cross-platform.md,
+    // 系統記憶體不足時): only the pages kept stay, without frames, whatever
+    // the limit, and the cache does not grow, until it is not low.
+    void SetLowMemory(bool low);
     qint64 GetMaxBytes() const { return max_bytes_; }
     // What the pages, the frames, the animation playing and the pages shown
     // take: within the limit, but for the pages shown.
@@ -137,6 +141,7 @@ private:
     QSet<Key> shown_;
     QList<Key> preloaded_;  // the nearest first
     qint64 max_bytes_;
+    bool low_memory_ = false;
     qint64 bytes_ = 0;
     qint64 reserved_ = 0;
     qint64 shown_bytes_ = 0;

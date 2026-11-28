@@ -219,12 +219,19 @@ void ImageCache::Erase(Entries::iterator entry)
     entries_.erase(entry);
 }
 
+void ImageCache::SetLowMemory(bool low)
+{
+    low_memory_ = low;
+    Trim();
+}
+
 void ImageCache::Trim()
 {
+    // Memory low: no frames, no page not kept, whatever the limit.
+    const qint64 most = low_memory_ ? 0 : max_bytes_;
     // The frames first, from the least recently used: their pages stay, and
     // show at once when turned back to.
-    for (auto entry = entries_.rbegin(); entry != entries_.rend() && GetBytes() > max_bytes_;
-         ++entry) {
+    for (auto entry = entries_.rbegin(); entry != entries_.rend() && GetBytes() > most; ++entry) {
         if (entry->frames) {
             DropFrames(*entry);
         }
@@ -232,7 +239,7 @@ void ImageCache::Trim()
     // Then the pages, from the least recently used: the entries from kept on
     // are those kept, passed over.
     auto kept = entries_.end();
-    while (GetBytes() > max_bytes_ && kept != entries_.begin()) {
+    while (GetBytes() > most && kept != entries_.begin()) {
         const auto older = std::prev(kept);
         if (IsKept(older->key)) {
             kept = older;

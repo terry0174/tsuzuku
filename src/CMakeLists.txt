@@ -38,6 +38,8 @@ qt_add_library(tsuzuku_core STATIC
     core/KeyboardShortcutManager.h
     core/MemoryEstimate.cpp
     core/MemoryEstimate.h
+    core/MemoryWatch.cpp
+    core/MemoryWatch.h
     core/NameFilter.cpp
     core/NameFilter.h
     core/PageGeometry.cpp

@@ -131,6 +131,11 @@ public:
     // (cache.thumbnail_memory_limit_mb); a smaller limit drops the least
     // recently used at once.
     void SetMaxCacheBytes(qint64 bytes) { cache_.setMaxCost(bytes); }
+    // Memory low (MemoryWatch; docs/milestones/M19-linux-cross-platform.md,
+    // 系統記憶體不足時): the thumbnails not asked for by the last Request()
+    // (out of view) go, and are not kept until it is not low; failures,
+    // which take little room, stay.
+    void SetLowMemory(bool low);
     qint64 GetMaxCacheBytes() const { return cache_.maxCost(); }
     // How much memory the kept thumbnails take (the debug overlay).
     qint64 GetCacheBytes() const { return cache_.totalCost(); }
@@ -206,6 +211,8 @@ private:
     // Of those, the failures for memory running out: kept while in view only
     // (docs/milestones/M18.5-memory.md, 工作項目 6).
     QSet<Key> out_of_memory_;
+    QSet<Key> wanted_;  // by the last Request(): in view
+    bool low_memory_ = false;
     int check_done_ = 0;
     int check_total_ = 0;
     std::shared_ptr<Receiver> receiver_;

@@ -38,6 +38,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 #include <QThread>
+#include <QTimeZone>
 #include <QTimer>
 #include <QToolBar>
 #include <QToolButton>
@@ -50,6 +51,7 @@
 #include "../image/TestImages.h"
 #include "archive/ArchiveDataCache.h"
 #include "core/AppPaths.h"
+#include "core/MemoryWatch.h"
 #include "core/Settings.h"
 #include "diagnostics/CrashHandler.h"
 #include "diagnostics/ErrorCenter.h"
@@ -439,6 +441,7 @@ private slots:
     void openFolder_withImages_itsFirstImageInTheModeSet();
     void openFolder_withoutImages_theThumbnails();
     void openFolder_enteredInTheThumbnails_butNotGoingUp();
+    void memoryLow_theCachesLetGo();
 #ifdef Q_OS_WIN
     void crashHandler_replacedAsTheWindowGetsTheFocus_isPutBack();
 #endif
@@ -8158,6 +8161,30 @@ void TestMainWindow::openFolder_enteredInTheThumbnails_butNotGoingUp()
     QVERIFY(ready.wait());
     QCOMPARE(window.GetNavigator().GetLocation().host, Data(QStringLiteral("作品A")));
     QVERIFY(IsThumbnailMode(window));
+}
+
+void TestMainWindow::memoryLow_theCachesLetGo()
+{
+    // docs/milestones/M19-linux-cross-platform.md, 系統記憶體不足時: memory
+    // low (here an allocation that failed), the page cache keeps only the
+    // pages kept, the reading mode's too, and the contents of solid archives
+    // go (the thumbnails: test_ThumbnailService).
+    const auto restore = qScopeGuard([] { ArchiveDataCache::Instance().SetLowMemory(false); });
+    MainWindow window(*settings_, paths_);
+    ImageCache& cache = *Preview(window)->GetSharedCache();
+    const ImageCache::Key key{VfsPath{QStringLiteral("D:/manga/001.jpg"), QString()}, 1000,
+                              QDateTime(QDate(2026, 11, 28), QTime(12, 0), QTimeZone::UTC)};
+    LoadedPage page;
+    page.path = key.path;
+    page.image = LoadedImage{};
+    page.scaled = QImage(64, 64, QImage::Format_RGB32);
+    cache.Insert(key, page);
+    ArchiveDataCache::Instance().Insert(QStringLiteral("solid.7z"), 0, QByteArray(100, 'a'), 0);
+    QVERIFY(cache.Contains(key));
+
+    window.GetMemoryWatch().ReportOutOfMemory();
+    QVERIFY(!cache.Contains(key));
+    QVERIFY(!ArchiveDataCache::Instance().Contains(QStringLiteral("solid.7z"), 0));
 }
 
 }  // namespace tsuzuku

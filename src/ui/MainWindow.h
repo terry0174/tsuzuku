@@ -54,6 +54,7 @@ class Settings;
 class TaskScheduler;
 class ToastStack;
 class ThumbnailPanel;
+class MemoryWatch;
 class ThumbnailService;
 
 // The main window (docs/milestones/M3-file-browsing.md, figure 1): menus, the
@@ -155,6 +156,9 @@ public:
     // What the settings reach (tests).
     const TaskScheduler& GetScheduler() const;
     const ThumbnailService& GetThumbnailService() const;
+    // When memory is low, the caches let go (docs/milestones/
+    // M19-linux-cross-platform.md, 系統記憶體不足時).
+    MemoryWatch& GetMemoryWatch() { return *memory_watch_; }
     const ImageLoader& GetImageLoader() const { return image_loader_; }
     const ArchiveBackend& GetArchiveBackend() const { return archives_; }
     // When it goes off, the top bar floating over the page hides, unless it
@@ -534,6 +538,7 @@ private:
     std::optional<TypedPage> slider_typed_;
     std::unique_ptr<TaskScheduler> scheduler_;
     std::unique_ptr<ThumbnailService> thumbnail_service_;
+    MemoryWatch* memory_watch_ = nullptr;
     ErrorCenter errors_;
     ReadingHistory history_;
     BookmarkStore bookmarks_;

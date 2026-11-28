@@ -86,6 +86,9 @@ private slots:
     void trim_framesOfAPageKept_goBeforeOtherPages();
     void setReserved_animationPlaying_countsWithThePages();
     void getKeptBytes_pagesKept_countsThemWithoutFrames();
+    void setLowMemory_low_onlyThePagesKeptStay();
+    void insert_lowMemory_keepsOnlyPagesKept();
+    void setLowMemory_lowNoLonger_keepsPagesAgain();
 };
 
 void TestImageCache::keyFor_node_isItsPathSizeAndDate()
@@ -500,6 +503,55 @@ void TestImageCache::getKeptBytes_pagesKept_countsThemWithoutFrames()
     cache.SetKept({KeyOf(1), KeyOf(2), KeyOf(3)});
     QCOMPARE(cache.GetKeptBytes(), 2 * ImageCache::BytesOf(PageOf(1)));
     QCOMPARE(cache.GetKeptMissing(), 1);
+}
+
+void TestImageCache::setLowMemory_low_onlyThePagesKeptStay()
+{
+    // The system low on memory (MemoryWatch; docs/milestones/
+    // M19-linux-cross-platform.md, 系統記憶體不足時): within the limit, the
+    // pages not kept and the frames go at once; the page shown and those
+    // preloaded stay.
+    ImageCache cache(RoomFor(10));
+    for (int i = 1; i <= 4; ++i) {
+        cache.Insert(KeyOf(i), PageOf(i));
+    }
+    cache.SetFrames(KeyOf(2), FramesOf(1));
+    cache.SetKept({KeyOf(1)}, {KeyOf(2)});
+    cache.SetLowMemory(true);
+    QVERIFY(cache.Contains(KeyOf(1)));
+    QVERIFY(cache.Contains(KeyOf(2)));
+    QVERIFY(!cache.HasFrames(KeyOf(2)));
+    QVERIFY(!cache.Contains(KeyOf(3)));
+    QVERIFY(!cache.Contains(KeyOf(4)));
+    QCOMPARE(cache.GetBytes(), 2 * ImageCache::BytesOf(PageOf(1)));
+}
+
+void TestImageCache::insert_lowMemory_keepsOnlyPagesKept()
+{
+    // While memory is low the cache does not grow: a page not kept is not
+    // kept; one preloaded is.
+    ImageCache cache(RoomFor(10));
+    cache.SetKept({KeyOf(1)}, {KeyOf(2)});
+    cache.SetLowMemory(true);
+    cache.Insert(KeyOf(1), PageOf(1));
+    cache.Insert(KeyOf(2), PageOf(2));
+    cache.Insert(KeyOf(3), PageOf(3));
+    QVERIFY(cache.Contains(KeyOf(1)));
+    QVERIFY(cache.Contains(KeyOf(2)));
+    QVERIFY(!cache.Contains(KeyOf(3)));
+}
+
+void TestImageCache::setLowMemory_lowNoLonger_keepsPagesAgain()
+{
+    ImageCache cache(RoomFor(10));
+    cache.SetLowMemory(true);
+    cache.Insert(KeyOf(1), PageOf(1));
+    QVERIFY(!cache.Contains(KeyOf(1)));
+    cache.SetLowMemory(false);
+    cache.Insert(KeyOf(1), PageOf(1));
+    cache.Insert(KeyOf(2), PageOf(2));
+    QVERIFY(cache.Contains(KeyOf(1)));
+    QVERIFY(cache.Contains(KeyOf(2)));
 }
 
 }  // namespace tsuzuku

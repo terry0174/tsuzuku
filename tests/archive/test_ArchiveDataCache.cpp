@@ -54,6 +54,8 @@ private slots:
     void findIndex_sameOptions_givesTheIndex();
     void insertIndex_overTheLimit_dropsTheLeastRecentlyUsed();
     void clear_kept_dropsEverything();
+    void setLowMemory_low_dropsTheContentsNotTheIndexes();
+    void insert_lowMemory_keepsNothingUntilItIsNot();
 };
 
 void TestArchiveDataCache::init()
@@ -64,6 +66,7 @@ void TestArchiveDataCache::init()
 
 void TestArchiveDataCache::cleanup()
 {
+    ArchiveDataCache::Instance().SetLowMemory(false);
     ArchiveDataCache::Instance().Clear();
     ArchiveDataCache::Instance().SetMaxBytes(ArchiveDataCache::kDefaultMaxBytes);
 }
@@ -303,6 +306,33 @@ void TestArchiveDataCache::clear_kept_dropsEverything()
     QCOMPARE(cache.GetBytes(), 0);
     QVERIFY(!cache.Find(QStringLiteral("a"), 0));
     QVERIFY(!cache.FindIndex(QStringLiteral("a"), QString()));
+}
+
+void TestArchiveDataCache::setLowMemory_low_dropsTheContentsNotTheIndexes()
+{
+    // The system low on memory (MemoryWatch; docs/milestones/
+    // M19-linux-cross-platform.md, 系統記憶體不足時): the contents go, read
+    // from the archive again when needed; the indexes, small, stay.
+    ArchiveDataCache& cache = ArchiveDataCache::Instance();
+    cache.Insert(QStringLiteral("a"), 0, Page(0), 0);
+    cache.Insert(QStringLiteral("a"), 1, Page(1), 1);
+    cache.InsertIndex(QStringLiteral("a"), QString(), ArchiveDataCache::Index{});
+    cache.SetLowMemory(true);
+    QCOMPARE(cache.GetBytes(), 0);
+    QVERIFY(!cache.Contains(QStringLiteral("a"), 0));
+    QVERIFY(!cache.Contains(QStringLiteral("a"), 1));
+    QVERIFY(cache.FindIndex(QStringLiteral("a"), QString()));
+}
+
+void TestArchiveDataCache::insert_lowMemory_keepsNothingUntilItIsNot()
+{
+    ArchiveDataCache& cache = ArchiveDataCache::Instance();
+    cache.SetLowMemory(true);
+    cache.Insert(QStringLiteral("a"), 0, Page(0), 0);
+    QVERIFY(!cache.Contains(QStringLiteral("a"), 0));
+    cache.SetLowMemory(false);
+    cache.Insert(QStringLiteral("a"), 0, Page(0), 0);
+    QVERIFY(cache.Contains(QStringLiteral("a"), 0));
 }
 
 }  // namespace tsuzuku

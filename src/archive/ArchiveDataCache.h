@@ -84,6 +84,10 @@ public:
 
     qint64 GetBytes() const;
     qint64 GetMaxBytes() const;
+    // Memory low (MemoryWatch; docs/milestones/M19-linux-cross-platform.md,
+    // 系統記憶體不足時): the contents go, read from the archive again when
+    // needed, and none is kept until it is not low; the indexes, small, stay.
+    void SetLowMemory(bool low);
     // For tests: another limit (contents go as the class comment says), or
     // nothing kept.
     void SetMaxBytes(qint64 bytes);
@@ -106,6 +110,7 @@ private:
 
     mutable QMutex mutex_;
     qint64 max_bytes_ = kDefaultMaxBytes;
+    bool low_memory_ = false;
     qint64 bytes_ = 0;
     ArchiveList archives_;  // the one read last first
     QHash<QString, ArchiveList::iterator> by_key_;

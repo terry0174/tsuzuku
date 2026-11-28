@@ -55,7 +55,7 @@ void ArchiveDataCache::Insert(const QString& archive, int position, const QByteA
                               int reading, bool read)
 {
     const QMutexLocker lock(&mutex_);
-    if (bytes.size() > max_bytes_ / 4) {
+    if (low_memory_ || bytes.size() > max_bytes_ / 4) {
         return;  // one page of a comic book is far smaller
     }
     ArchiveList::iterator it;
@@ -158,6 +158,15 @@ void ArchiveDataCache::Clear()
     by_key_.clear();
     indexes_.clear();
     bytes_ = 0;
+}
+
+void ArchiveDataCache::SetLowMemory(bool low)
+{
+    const QMutexLocker lock(&mutex_);
+    low_memory_ = low;
+    if (low) {
+        Trim(0);
+    }
 }
 
 void ArchiveDataCache::Trim(qint64 max)

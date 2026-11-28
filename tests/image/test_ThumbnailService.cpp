@@ -124,6 +124,8 @@ private slots:
     void cancelCheck_jobTakenOverByARequest_isKept();
     void check_failuresKnownAlready_areSignalledAgain();
     void forget_nodesBeingChecked_areNoLongerWaitedFor();
+    void setLowMemory_low_keepsOnlyTheThumbnailsInView();
+    void check_lowMemory_keepsNoThumbnailMade();
 
 private:
     // Waits until the jobs finish and their results are handed over.
@@ -274,6 +276,47 @@ void TestThumbnailService::check_cacheFull_keepsTheFailuresOnly()
     QCOMPARE(progress.last().at(0).toInt(), 2);
     QVERIFY(service.Find(nodes[0], kBox) == nullptr);
     QVERIFY(service.Find(nodes[1], kBox) != nullptr);
+}
+
+void TestThumbnailService::setLowMemory_low_keepsOnlyTheThumbnailsInView()
+{
+    // The system low on memory (MemoryWatch; docs/milestones/
+    // M19-linux-cross-platform.md, 系統記憶體不足時): the thumbnails out of
+    // view go at once; those in view (the last request) stay, and failures,
+    // which take little room.
+    ThumbnailService service(*vfs_, *loader_, *scheduler_);
+    const VfsNode first = Node(QStringLiteral("001.jpg"), NodeKind::Image);
+    const VfsNode broken = Node(QStringLiteral("003.jpg"), NodeKind::Image);
+    const VfsNode second = Node(QStringLiteral("002.png"), NodeKind::Image);
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("Decode failed")));
+    service.Request({first, broken}, kBox);
+    QVERIFY(WaitForJobs(service));
+    service.Request({second}, kBox);
+    QVERIFY(WaitForJobs(service));
+
+    service.SetLowMemory(true);
+    QVERIFY(service.Find(first, kBox) == nullptr);
+    QVERIFY(service.Find(broken, kBox) != nullptr);
+    QVERIFY(service.Find(second, kBox) != nullptr);
+}
+
+void TestThumbnailService::check_lowMemory_keepsNoThumbnailMade()
+{
+    // While memory is low, a thumbnail a check makes is not kept, as when the
+    // cache is full; its failures are. One in view is kept.
+    ThumbnailService service(*vfs_, *loader_, *scheduler_);
+    service.SetLowMemory(true);
+    const QList<VfsNode> nodes{Node(QStringLiteral("001.jpg"), NodeKind::Image),
+                               Node(QStringLiteral("003.jpg"), NodeKind::Image)};
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("Decode failed")));
+    service.Check(nodes, kBox);
+    QVERIFY(WaitForJobs(service));
+    QVERIFY(service.Find(nodes[0], kBox) == nullptr);
+    QVERIFY(service.Find(nodes[1], kBox) != nullptr);
+
+    service.Request({nodes[0]}, kBox);
+    QVERIFY(WaitForJobs(service));
+    QVERIFY(service.Find(nodes[0], kBox) != nullptr);
 }
 
 void TestThumbnailService::cancelCheck_dropsItsJobs()

@@ -146,6 +146,7 @@ M18.5 的實測：快取不讓出空間，之後的頁、縮圖「記憶體不�
 6. **修改的既有測試**（工作項目 2）：`test_MainWindow` 的 `doublePage_contextMenuImageInfo_showsThePageClicked` 在 Linux 上平行執行全部測試時失敗，單獨跑 5 次都通過。翻頁後圖片資訊立刻跟著換頁（`PageChanged`），那一組要等兩頁讀好才顯示；負載高時右鍵選單還在上一組上，得到的是那一組的頁。測試改為先等那一組顯示出來（`GetPageAt()` 是 003.png）再開選單（`285d021`）。程式的行為照舊：右鍵選單對的是看得到的頁
 7. **測試的閘門**（工作項目 3，M12-R6）：`test_PreviewPanel`、`test_ThumbnailService` 的 `DecodeGate`、`test_PageLoader` 的 `LaneGate`、`test_TaskScheduler` 的 `Gate`，號誌（與 `Gate` 的計數）改放在與工作共用的 `shared_ptr` 中，同 M12 的 `test_AnimationPlayer`；`test_ReadingLoader` 的 `LaneGate`（M14）本來就是這樣寫。競態很少發生，沒有能穩定重現的測試；修改後在 Windows、Linux 各把這四個測試重複執行 10 次都通過（`b53f724`）
 8. **剩下多少記憶體**（工作項目 4）：`SystemMemory::Query()`（core）。Windows：系統剩餘的認可量（`ullAvailPageFile`）與程式所在的 Job Object 的限制減去程式的認可量（`PrivateUsage`）取小的；整個 Job 的限制（`JOB_OBJECT_LIMIT_JOB_MEMORY`）也以程式本身的認可量估計：Windows SDK 公開的標頭檔沒有查整個 Job 目前用量的結構，程式也不另外啟動程式。系統的記憶體不足通知（`CreateMemoryResourceNotification`，建立一次一直留著）以查詢的方式讀，不另開執行緒等它。Linux：`/proc/meminfo` 的 MemAvailable，與 `/proc/self/cgroup` 的 cgroup（version 2）和它上層的 `memory.max` 減 `memory.current` 取最小的（限制可能在上層，例如 scope 外面的 slice）；cgroup version 1 不看。macOS 不知道。解析的部分以固定的字串與暫存資料夾中的假 cgroup 測試；Windows 另外把測試程式放進有記憶體限制的 Job Object，確認查到的不超過限制留下的。WSL 中從 `wsl --` 開的程式在 `/non-systemd`，沒有限制（`4c81385`）
+9. **快取在記憶體不足時讓出**（工作項目 5）：`MemoryWatch`（core）每秒查一次 `SystemMemory`：剩下的少於 512 MB，或系統發出記憶體不足的通知時「不足」；剩下 768 MB 以上才解除（快取一讓出就解除的話，快取長回來又馬上不足）。狀態改變時通知（`LowChanged`），主視窗把它交給三個快取：頁面快取（閱讀模式共用）只留顯示中與預先載入的頁，丟掉影格，不足的期間不再長大；縮圖服務只留最近一次要求的（畫面中的）縮圖，失敗的佔的空間小、照樣保留，背景檢查做出來的不留；solid 壓縮檔的快取放掉解出的內容（需要時再從壓縮檔讀），不足的期間不保留，索引照樣保留。「快取長大之前檢查」做成：不足的期間快取不長大；兩次查詢之間配置失敗時，立刻視為不足（`ReportOutOfMemory()`，下一項的重試）。不足與解除寫進記錄檔（`tsuzuku.cache`）
 
 ## 驗收說明
 
@@ -165,6 +166,7 @@ M18.5 的實測：快取不讓出空間，之後的頁、縮圖「記憶體不�
 - 工作項目 2：修正後 Linux 的建置沒有錯誤與警告，全部 96 個測試中兩個失敗：書籤列的「更多」選單按右鍵開啟了書籤（決定 5）、雙頁的圖片資訊的測試沒有等那一組顯示（決定 6）。未 commit 的修改以 patch 帶到 WSL 試，再分別 commit（`ce1547d`、`88f40c7`、`285d021`）。Windows 建置沒有警告、全部 96 個通過；Linux 全部 96 個通過，再連續跑兩次也全部通過
 - 工作項目 3（M12-R6）：四個測試的閘門改為與工作共用狀態（決定 7）。Windows、Linux 全部 96 個通過，這四個測試各重複 10 次都通過（`b53f724`）
 - 工作項目 4：`SystemMemory`（決定 8）。測試先寫，修改前連結失敗（還沒有實作）；Windows、Linux 全部 97 個通過（`4c81385`）
+- 工作項目 5 的前半：`MemoryWatch` 與三個快取的 `SetLowMemory()`（決定 9）。測試先寫，修改前編譯失敗（還沒有這些介面）：`test_MemoryWatch`（新）、`test_ImageCache`、`test_ThumbnailService`、`test_ArchiveDataCache` 各兩、三個，`test_MainWindow` 的 `memoryLow_theCachesLetGo`。Windows、Linux 全部 98 個通過。後半是載入時配置失敗的重試
 - 失誤：工作項目 3、4 的文件紀錄以 heredoc 把 Python 腳本傳給 Python，中文被以系統的編碼（cp950）讀錯，對不到原文而沒有寫入；commit 時沒有把編輯與 commit 串在一起，`b53f724`、`4c81385` 的訊息說包含文件，其實沒有。補在下一個 commit；之後腳本一律寫成檔案再執行，編輯失敗時不 commit
 
 ## 驗收紀錄
