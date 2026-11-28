@@ -496,12 +496,14 @@ bool LibarchiveReader::ReadIndex(const ArchiveOptions& options, VfsError* error,
     const std::optional<RarHeaderInfo> rar =
         format_ == ArchiveFormat::Rar ? SniffRarHeader(source_->ReadStart(kArchiveHeaderSize))
                                       : std::nullopt;
+    // Once, here: GCC's optimizer took the header as maybe not set further
+    // on (-Wmaybe-uninitialized, M19's Linux release build).
+    const bool solid_rar5 = rar && rar->version == 5 && rar->solid;
     // Decompressed to be listed, in turn: a solid RAR 5, and a TAR if it is
     // compressed, which it tells only once opened (opening decompresses its
     // start already).
     const bool in_turn =
-        (format_ == ArchiveFormat::Tar || (rar && rar->version == 5 && rar->solid)) && turn.take &&
-        turn.give_back;
+        (format_ == ArchiveFormat::Tar || solid_rar5) && turn.take && turn.give_back;
     if (in_turn) {
         turn.take();
     }
@@ -522,7 +524,7 @@ bool LibarchiveReader::ReadIndex(const ArchiveOptions& options, VfsError* error,
             solid_known_ = false;
             break;
         case ArchiveFormat::Rar:
-            solid_ = rar && rar->version == 5 && rar->solid;
+            solid_ = solid_rar5;
             listing_reads = solid_;
             break;
         case ArchiveFormat::Tar:
