@@ -959,7 +959,10 @@ bool BookmarkBar::OnMenuMouse(QMenu* menu, QMouseEvent* event)
             return true;
         case QEvent::MouseButtonRelease:
             menu_pressed_ = nullptr;
-            return false;
+            // Only the left button chooses an item. Outside Windows QMenu
+            // takes a right button's release as a click too: a right click in
+            // a menu here opened the bookmark (M19, Linux).
+            return event->button() != Qt::LeftButton;
         default:
             return false;
     }
