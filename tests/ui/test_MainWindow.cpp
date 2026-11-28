@@ -6987,6 +6987,10 @@ void TestMainWindow::doublePage_contextMenuImageInfo_showsThePageClicked()
 
     // Paired otherwise, the page not shown any more (the single page, D):
     // the page shown.
+    // The spread shown, not only gone to: the image information follows the
+    // page gone to at once, the spread is shown once its pages are read; on a
+    // busy machine the menu was still over the spread before (M19, Linux).
+    QTRY_COMPARE(Preview(window)->GetPageAt(view->mapFromGlobal(left)), 2);  // 003.png
     info_from_menu(left);
     QTRY_VERIFY(name_shown(QStringLiteral("003.png")));
     Preview(window)->SetDoublePage(false);
