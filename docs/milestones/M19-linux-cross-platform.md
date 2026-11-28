@@ -222,6 +222,22 @@ macOS 上最小化（`isMinimized()`）、視窗的位置、拖曳（決定 16 �
 
 ## 驗收說明
 
+**第一次交付（2026-11-29）**：
+
+- **完成**：工作項目 1–9。驗收清單第 1–14 項在工作項目 7 中負責人已以 WSLg 與 Windows 版驗收通過；驗收紀錄 M19-01～M19-04、M19-06 已完成，M19-05（WSLg 與小狼毫）負責人決定不處理
+- **測試與建置**：全部 100 個測試執行檔通過（新增 `test_SystemMemory`、`test_MemoryWatch`、`test_QtPlatform`、`test_WindowSight`），Windows 與 Linux（WSL 的 Debug、Release）建置沒有警告，格式與 clang-cl 檢查（224 個檔案）沒有問題。CI：repo 轉為公開後補跑，節點分支在 Windows、macOS、Linux、模糊測試與格式全部通過（見工作紀錄的最後一筆）
+- **改了的既有測試**（M19 以前就有的）：
+  - `test_MainWindow`：`doublePage_contextMenuImageInfo_showsThePageClicked`（先等那一組顯示，決定 6）、`hideCursorIfIdle_pointerInUse_triesAgainAfterAWhile` 與 `bookmarkManager_openABookmark_closesAndGoesThere`（macOS，決定 22）、`init()`（假的記憶體查詢，決定 23）
+  - `test_ReadingPanel`：`wheel_pixels_scrollAsTheyCome`（觸控板的事件加上捲動的階段，決定 13）
+  - `test_BookmarkBar`：`drag_image_theMouseInItsMiddleALittleLow`、`addDrag_image_theMouseInItsMiddleALittleLow`（拖曳圖在視窗中、書籤列下方，加上半透明的檢查）；M18.3-03 的 `drag_aMenuOpensOverTheImage_theImageGoesOnTop` 換成 `drag_overTheBarOrItsMenusOrOutOfTheWindow_theImageHidden`（負責人決定的行為改變，決定 16）
+  - `test_SettingsDialog`：`labels_withAMnemonic_giveTheirControlTheFocus`、`pages_focusOnASettingOutOfView_scrollsToIt`（macOS 沒有字母鍵）、`groups_eachTab_theSettingsOfTable1InOrder`（同一列的設定高度不同），決定 22
+  - `test_PreviewPanel`、`test_ThumbnailService`、`test_PageLoader`、`test_TaskScheduler` 的測試閘門（M12-R6，決定 7）
+- **程式碼審查**：交付前以 `/code-review` 審查這個節點的全部修改，九項：修正五項，說明不修四項（決定 23）
+- **請負責人決定**：審查的 (1)：Windows 的剩餘認可量以目前的認可上限計算，分頁檔由系統管理大小時，程式會比必要的早讓出快取（你的電腦就是：目前上限 17,374 MB）。只影響效能，那時整台電腦的記憶體也吃緊，建議維持
+- **已知的限制**：Wayland 上的差異（project_plan 的 Linux「顯示」：視窗的位置不還原、書籤不能拖到書籤管理員等）；macOS 的已知差異（roadmap 的 M19-R3，含沒有字母鍵）；WSLg 中小狼毫會攔截單鍵快速鍵（M19-05）
+- **請負責人確認**：實作時的決定 1–23，特別是：拖曳圖畫在主視窗內（決定 16，取代 M18.3-03）、Linux 照 Qt 的選擇優先用 Wayland 與 GNOME 樣式的外框（決定 17）、Wayland 上拖曳只看書籤列所在的視窗（決定 18）、勾選方框的畫法（決定 21）、macOS 的測試修改（決定 22）
+- **通過後**：以 fast-forward 合併到 main；下一個節點是 M19.5 品質（覆蓋率、記憶體洩漏與效能）；待處理清單的 M12-R6、M18.5-R1、M19-R1 在 M19 完成，移出清單
+
 ## 工作紀錄
 
 ### 2026-11-28
@@ -263,6 +279,7 @@ macOS 上最小化（`isMinimized()`）、視窗的位置、拖曳（決定 16 �
 - 工作項目 8：`v0.5.0` 的 CI（46164131638）：格式、Windows 通過；macOS、Linux、模糊測試在 `LibarchiveReader.cpp` 的編譯錯誤失敗（M17 加入，M19 的決定 4、11 已修正），測試沒有執行。`LibarchiveReader.cpp` 在 `v0.3.0`、`v0.4.0` 還沒有，造成的階段已知，較舊的 tag 不補跑。節點分支 `17fc6f7` 的 CI（46166441093）：格式、Windows、Linux、模糊測試通過；macOS 100 個中 98 個通過，`test_MainWindow` 兩個、`test_SettingsDialog` 三個函式失敗，都是平台的差異（決定 22），改測試；Windows 100 個全部通過。中途網路斷線、負責人重開電腦，CI 沒有受影響
 - 修正後在節點分支 `d05f90c` 再跑一次 CI（46170248834）：Windows、macOS、Linux、模糊測試、格式全部通過。工作項目 8 完成；M12～M18.5 各節點文件「結果」中待補跑的 CI，以及第三、四、五階段驗收的 CI 表格，記上補跑的結果。下一步：交付前的檢查（程式碼審查、本機的 `ci-windows`、WSL 的 Debug 與 Release 建置和測試）
 - 交付前的檢查：WSL 的 Release 建置沒有警告、100 個全部通過；程式碼審查九項，修正五項、說明不修四項（決定 23）。Windows 100 個全部通過
+- 交付前的 CI（審查的修正之後，`cdcee59`，46174849563）：Windows、macOS、Linux、模糊測試、格式全部通過；clang-cl 檢查 224 個檔案沒有問題。交付驗收（驗收說明：第一次交付）
 
 ## 驗收紀錄
 
