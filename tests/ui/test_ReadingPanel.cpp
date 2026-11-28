@@ -114,13 +114,15 @@ QList<PageErrorView*> ErrorViews(const ReadingPanel& panel)
 }
 
 // Turns the mouse wheel over panel by delta: 120 for a step, negative towards
-// the user (down); with pixels, as a touchpad that scrolls by itself does.
+// the user (down); with pixels, as Wayland gives them for a wheel too (M19).
+// With a phase, a touchpad's gesture, which scrolls by itself (macOS,
+// Wayland).
 void Wheel(QAbstractScrollArea& panel, int delta, QPoint pixels = QPoint(),
-           Qt::KeyboardModifiers modifiers = {})
+           Qt::KeyboardModifiers modifiers = {}, Qt::ScrollPhase phase = Qt::NoScrollPhase)
 {
     const QPointF position(10, 10);
     QWheelEvent event(position, panel.viewport()->mapToGlobal(position), pixels, QPoint(0, delta),
-                      Qt::NoButton, modifiers, Qt::NoScrollPhase, false);
+                      Qt::NoButton, modifiers, phase, false);
     QApplication::sendEvent(panel.viewport(), &event);
 }
 
@@ -167,6 +169,7 @@ private slots:
     void smoothScrolling_turnedOff_theGlideEndsThereAtOnce();
     void wheel_aStep_theLinesOfTheSystem();
     void wheel_pixels_scrollAsTheyCome();
+    void wheel_wheelWithPixels_byItsSteps();
     void drag_scrollsWithTheMouseAndStopsWhenLetGo();
     void cursor_columnFits_noHand();
     void pageFailed_errorPlaceholderOverItsBlock();
@@ -210,6 +213,8 @@ private slots:
     void endBlock_belowTheLastPage_saysWhatComesNext();
     void endBlock_lastFolder_saysSo();
     void goingOnPastTheEnd_atRest_nextFolderAtItsFirstPage();
+    void goingOnPastTheEnd_wheelWithPixels_nextFolder();
+    void goingOnPastTheEnd_touchpad_nextFolder();
     void goingOnPastTheEnd_firstPage_backToIt();
     void goingOnPastTheEnd_stay_staysThere();
     void goingOnPastTheEnd_notRested_saysToPauseFirst();
@@ -968,9 +973,26 @@ void TestReadingPanel::wheel_pixels_scrollAsTheyCome()
     const auto panel = MakePanel(QSize(100, 400));
     QVERIFY(panel);
     QVERIFY(ShowAndSettle(*panel, 0));
-    Wheel(*panel, -15, QPoint(0, -30));
+    Wheel(*panel, -15, QPoint(0, -30), {}, Qt::ScrollUpdate);
     QCOMPARE(panel->GetScroll(), 30);
     QCOMPARE(panel->GetScrollTarget(), 30);
+}
+
+void TestReadingPanel::wheel_wheelWithPixels_byItsSteps()
+{
+    // A wheel whose events have pixels too (Wayland, M19): by its steps, as
+    // on Windows, not by its pixels.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 400));
+    QVERIFY(panel);
+    panel->SetSmoothScrolling(false);
+    QVERIFY(ShowAndSettle(*panel, 0));
+    Wheel(*panel, -120);
+    const qint64 step = panel->GetScroll();
+    QVERIFY(step > 15);
+    Wheel(*panel, 120);
+    Wheel(*panel, -120, QPoint(0, -15));
+    QCOMPARE(panel->GetScroll(), step);
 }
 
 void TestReadingPanel::drag_scrollsWithTheMouseAndStopsWhenLetGo()
@@ -1896,6 +1918,43 @@ void TestReadingPanel::goingOnPastTheEnd_atRest_nextFolderAtItsFirstPage()
     QCOMPARE(panel->GetCurrentPage(), 0);
     QVERIFY(!notices.isEmpty());
     QCOMPARE(notices.last().at(0).toString(), QStringLiteral("other"));
+}
+
+void TestReadingPanel::goingOnPastTheEnd_wheelWithPixels_nextFolder()
+{
+    // The wheel spun on at the end, its events with pixels (Wayland, M19):
+    // the next folder, as without them.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 400));
+    QVERIFY(panel);
+    panel->SetSmoothScrolling(false);
+    QVERIFY(ShowAndSettle(*panel, 0));
+    QVERIFY(ScrollToTheEnd(*panel));
+    QVERIFY(WaitUntilResting(*panel));
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    Wheel(*panel, -120, QPoint(0, -15));
+    QVERIFY(ready.wait(kTimeoutMs));
+    QCOMPARE(navigator_->GetLocation().host, kOther);
+}
+
+void TestReadingPanel::goingOnPastTheEnd_touchpad_nextFolder()
+{
+    // A touchpad's gesture at the end (macOS, Wayland): the next folder once
+    // the view rested there, as the wheel; what comes sooner (its inertia)
+    // waits again.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 400));
+    QVERIFY(panel);
+    panel->SetSmoothScrolling(false);
+    QVERIFY(ShowAndSettle(*panel, 0));
+    QVERIFY(ScrollToTheEnd(*panel));
+    Wheel(*panel, -15, QPoint(0, -30), {}, Qt::ScrollUpdate);  // as it arrived: waits
+    QVERIFY(!navigator_->IsFindingFolder());
+    QVERIFY(WaitUntilResting(*panel));
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    Wheel(*panel, -15, QPoint(0, -30), {}, Qt::ScrollUpdate);
+    QVERIFY(ready.wait(kTimeoutMs));
+    QCOMPARE(navigator_->GetLocation().host, kOther);
 }
 
 void TestReadingPanel::goingOnPastTheEnd_firstPage_backToIt()

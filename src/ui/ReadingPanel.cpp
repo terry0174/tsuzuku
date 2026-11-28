@@ -871,9 +871,12 @@ void ReadingPanel::wheelEvent(QWheelEvent* event)
             return;
         }
     }
-    // A touchpad that scrolls by itself (macOS): its pixels, at once.
-    if (!pixels.isNull()) {
-        if (pixels.y() != 0) {
+    // A touchpad that scrolls by itself (macOS, Wayland), its gesture's
+    // events with a phase: its pixels, at once; at the end, on as the wheel
+    // goes on. A wheel's pixels (Wayland gives them too, M19) go by its
+    // steps below, as on Windows.
+    if (!pixels.isNull() && (event->phase() != Qt::NoScrollPhase || angle.y() == 0)) {
+        if (pixels.y() != 0 && !GoOnPastEnd(pixels.y() < 0 ? 1 : -1)) {
             SetScroll(scroll_ - std::llround(pixels.y() * GetRatio()));
         }
         return;
