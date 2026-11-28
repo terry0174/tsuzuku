@@ -47,7 +47,7 @@
 - **AI 的建置與測試**：在 WSL 中建置，以 offscreen 執行全部測試；要看畫面時以 Xvfb（虛擬的 X 伺服器）截圖，不在你的桌面開視窗。之後 GitHub 的額度用完時，交付前也在這裡跑 Linux 的建置與測試（寫進 CLAUDE.md）
 - **你的實際執行**：WSLg 讓 Linux 程式的視窗像一般的視窗出現在桌面，以 PowerShell 的一行指令開啟
 - **限制**：WSLg 不是完整的桌面。沒有檔案管理員（無法從檔案管理員拖曳檔案進來、看資源回收筒的畫面），輸入法要另外安裝與設定（fcitx5），縮放跟著 Windows。這些以自動測試與指令確認（例如資源回收筒的資料夾），需要時另用 Hyper-V 的虛擬機
-- **空間與時間**（估計）：約 15 GB（發行版、Qt、vcpkg 的套件與建置）；第一次編譯相依套件約 30 分鐘
+- **空間與時間**：約 5 GB（發行版、Qt、vcpkg 的套件與建置；規劃時估計 15 GB）；第一次編譯相依套件約 15 分鐘
 
 ### Linux 的實際執行測試：與平台有關的部分
 
@@ -91,7 +91,7 @@ M18.5 的實測：快取不讓出空間，之後的頁、縮圖「記憶體不�
 
 ## 工作項目
 
-- [ ] 1. **Linux 的環境**：WSL2 安裝 Ubuntu 24.04（不開視窗）、工具、Qt 與 vcpkg；在 WSL 建置並執行全部測試；BUILD.md 加上 WSL 的做法，CLAUDE.md 加上在 WSL 建置與測試的指令（要加的測試：無；全部測試在 Linux 的結果記在工作紀錄）
+- [x] 1. **Linux 的環境**：WSL2 安裝 Ubuntu 24.04（不開視窗）、工具、Qt 與 vcpkg；在 WSL 建置並執行全部測試；BUILD.md 加上 WSL 的做法，CLAUDE.md 加上在 WSL 建置與測試的指令（要加的測試：無；全部測試在 Linux 的結果記在工作紀錄）
 - [ ] 2. **Linux 的建置與測試**：修正 M12 以後的程式在 Linux 上的建置錯誤、警告與測試失敗（要加的測試：程式的錯誤先寫能在 Linux 重現的測試；測試依賴平台差異的，照 CLAUDE.md 的規則修改測試，交付時說明）
 - [ ] 3. **測試的閘門**（M12-R6）：四個測試的閘門（要加的測試：修改的是測試本身；在 Windows、Linux 各重複執行確認穩定）
 - [ ] 4. **剩下多少記憶體**：Windows（認可量、Job Object、系統的通知）、Linux（MemAvailable、cgroup v2）（要加的測試：解析 `/proc/meminfo` 與 cgroup 的檔案；查到的值在合理的範圍）
@@ -107,7 +107,7 @@ M18.5 的實測：快取不讓出空間，之後的頁、縮圖「記憶體不�
 
 | # | 操作 | 預期結果 | 結果 |
 |---|------|----------|------|
-| 1 | `wsl -d Ubuntu-24.04 -- ~/tsuzuku/build/linux-debug/tsuzuku ~/tsuzuku-test/volumes/第01卷` | Linux 版的視窗出現，中文正常顯示；以預覽模式顯示第一張，翻頁正常 | |
+| 1 | `wsl -d Ubuntu-24.04 -- ~/tsuzuku/build/dev/tsuzuku ~/tsuzuku-test/volumes/第01卷` | Linux 版的視窗出現，中文正常顯示；以預覽模式顯示第一張，翻頁正常 | |
 | 2 | 縮圖模式、閱讀模式、雙頁（D）各操作一下 | 與 Windows 版相同 | |
 | 3 | 開啟 `archives` 的 `日文（Shift-JIS）.zip`；`archives-m17` 的 `RAR5.cbr`、`7z solid.cb7`、`TAR gzip.cbt` | 檔名正確，每一頁正常顯示 | |
 | 4 | 開啟 `animation` 中的 `01 counter.gif` | 照常播放 | |
@@ -138,6 +138,10 @@ M18.5 的實測：快取不讓出空間，之後的頁、縮圖「記憶體不�
 
 ## 實作時的決定
 
+1. **WSL 的環境**（工作項目 1）：`scripts/wsl-setup.sh`，從 Windows 的 repo 以 root 執行，重跑時只補缺的部分。使用者 `tsuzuku`（不需密碼的 sudo）；套件是 BUILD.md 的 Linux 一節，加上 Qt 的 xcb 外掛執行時需要的函式庫（WSLg、Xvfb 都經過 X11）、Xvfb 與中日文字型（`fonts-noto-cjk`）；Qt 以 aqtinstall 安裝，commit 與模組同 CI；vcpkg 取 `vcpkg.json` 的 builtin-baseline；原始碼 clone 到 `~/tsuzuku`，`origin` 是 Windows 的 repo，以 git 同步；`CMakeUserPresets.json` 用只有 Release 的 triplet（同 CI，相依套件只編一次；Debug 的 Tsuzuku 在 Linux 連結 Release 的相依套件沒有問題），並帶 `VCPKG_ROOT`（`wsl -- cmake …` 不經登入的 shell，讀不到 `~/.profile`）
+2. **shell 腳本以 LF checkout**（`.gitattributes` 的 `*.sh text eol=lf`）：Windows 的 checkout 依 `core.autocrlf` 轉成 CRLF，從 WSL 以 bash 執行時 bash 不認得 `\r`
+3. **`wsl` 的 `--` 之後的指令會再經過 Linux 的 shell**：引號重組、`$` 被展開。第一次建置時記錄檔的路徑因此變成空的；含變數的指令寫成腳本檔再執行（CLAUDE.md）
+
 ## 驗收說明
 
 ## 工作紀錄
@@ -151,6 +155,8 @@ M18.5 的實測：快取不讓出空間，之後的頁、縮圖「記憶體不�
 - 起點的建置與測試：版本號改為 0.6.0 後全部重新編譯，建置成功；`test_ErrorText` 一執行就當掉、沒有任何輸出（連結損毀，同 M18.5），照 CLAUDE.md 刪掉它的輸出、以 `-j 2` 重新連結後 68 項通過；全部 96 個測試通過
 - 負責人：待確認問題 1–3 都照建議；舊分支可以刪除。計畫定案：拆成 M19 Linux 與跨平台、M19.5 品質；Linux 以 WSL2 的 Ubuntu 24.04；記憶體剩不到 512 MB 時快取讓出。節點文件改名為 `M19-linux-cross-platform.md`，狀態改為進行中（roadmap v2.16、project_plan v2.98）
 - 刪除已合併的 `m18.5-memory` 分支（本機與 GitHub）
+- 工作項目 1：WSL 安裝 Ubuntu 24.04（`--no-launch --web-download`，沒有開視窗），建立使用者、安裝套件、Qt 6.12.0（aqtinstall）、vcpkg（`9fa95bf`），clone 到 `~/tsuzuku`。第一次設定時 vcpkg 編譯相依套件約 14 分半；環境全部約 5 GB。整理成 `scripts/wsl-setup.sh`（重跑一次確認只補缺的部分）；`.gitattributes` 讓 `.sh` 以 LF checkout；BUILD.md 的「在 Windows 的 WSL 中」、CLAUDE.md 的 Linux 指令（決定 1–3）
+- 第一次在 Linux 建置：只有一個錯誤，`LibarchiveReader.cpp` 的 `NameBytes()` 的 `utf8` 只在 Windows 用到，GCC 的 `-Werror=unused-parameter`。tsuzuku_core 連結不了，測試都沒有執行：工作項目 2
 
 ## 驗收紀錄
 

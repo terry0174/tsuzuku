@@ -5,6 +5,9 @@
 *.cmd text eol=crlf
 *.bat text eol=crlf
 
+# shell 腳本一律以 LF checkout：在 Windows 上也會從 WSL 以 bash 執行（scripts/wsl-setup.sh），CRLF 的行尾 bash 不認得
+*.sh text eol=lf
+
 # 測試圖片集照原樣保存、不轉換換行：有些損毀或未知格式的檔案看起來像文字，
 # 轉換後內容就變了（說明與 manifest 除外）
 tests/images/** binary

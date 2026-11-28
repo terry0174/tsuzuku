@@ -118,6 +118,28 @@ ctest --preset dev
 
 程式在 `build/dev/tsuzuku`。
 
+### 在 Windows 的 WSL 中
+
+沒有 Linux 的電腦時，可以在 Windows 的 WSL2 中以 Ubuntu 24.04 建置與測試，以 WSLg 把程式的視窗顯示在 Windows 的桌面（M19；需要從 Microsoft Store 安裝的 WSL）。[scripts/wsl-setup.sh](../scripts/wsl-setup.sh) 照上面的步驟準備環境：建立使用者、安裝工具與中日文字型、以 aqtinstall 安裝 Qt（與 CI 相同）、取得 vcpkg（`vcpkg.json` 的 builtin-baseline），把這個 repo clone 到 Linux 的檔案系統（`~/tsuzuku`；在 `/mnt/c` 上建置很慢），並寫好 `CMakeUserPresets.json`（vcpkg 以只有 Release 的 triplet，同 CI）。重跑時只補缺的部分。在 repo 的資料夾以 PowerShell 執行：
+
+```powershell
+wsl --install Ubuntu-24.04 --no-launch --web-download
+wsl -d Ubuntu-24.04 -u root -- bash scripts/wsl-setup.sh
+wsl --manage Ubuntu-24.04 --set-default-user tsuzuku
+```
+
+建置與測試（第一次設定時 vcpkg 編譯相依套件，約 15 分鐘；環境全部約 5 GB）：
+
+```powershell
+wsl -d Ubuntu-24.04 --cd "~/tsuzuku" -- cmake --preset dev
+wsl -d Ubuntu-24.04 --cd "~/tsuzuku" -- cmake --build --preset dev
+wsl -d Ubuntu-24.04 --cd "~/tsuzuku" -- ctest --preset dev
+```
+
+- Windows 這邊 commit 之後同步：`wsl -d Ubuntu-24.04 --cd "~/tsuzuku" -- git pull --ff-only`（`origin` 是 Windows 的 repo）
+- 執行：`wsl -d Ubuntu-24.04 -- ~/tsuzuku/build/dev/tsuzuku`
+- `wsl` 的 `--` 之後的指令會再經過 Linux 的 shell：`$` 會被展開，含變數的指令寫成腳本檔再執行
+
 ## 個人的 preset
 
 各平台的建置設定（產生器、建置資料夾、vcpkg、triplet）定義在 [CMakePresets.json](../CMakePresets.json)。Qt 的安裝路徑因人而異，放在專案根目錄的 `CMakeUserPresets.json`；這個檔案只放個人設定，不進版控。

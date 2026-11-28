@@ -42,13 +42,15 @@ Tsuzuku：以 C++20 與 Qt 6（Widgets）重製 MangaMeeyaCE 的漫畫閱讀器�
 - **直接執行測試執行檔**（例如只跑一個測試函式）：從 repo 的根目錄執行，指定 `QT_QPA_PLATFORM=offscreen` 與 `QT_QPA_PLATFORM_PLUGIN_PATH=C:/Qt/6.12.0/msvc2022_64/plugins/platforms`，並設逾時。在 `build/dev` 資料夾中執行時，會載入那裡為程式部署的 Qt DLL，找不到 offscreen 外掛，Debug 的錯誤對話框出現在負責人的桌面、測試停住（第三階段的回顧，M13）
 - **與系統整合的功能**（輸入法、焦點、當機處理等）：offscreen 或不取得焦點的視窗不會載入輸入法等模組（M10-02），要以真正的環境確認；不在負責人的桌面開視窗時，以小程式重現（例如以 `ITfThreadMgr::Activate()` 載入輸入法）
 - 第一次 configure 時，vcpkg 會編譯相依套件（約 15 分鐘），之後使用快取
+- **Linux（WSL2 的 `Ubuntu-24.04`，M19）**：原始碼在 Linux 的 `~/tsuzuku`（`origin` 是 Windows 的 repo），環境由 `scripts/wsl-setup.sh` 準備（BUILD.md 的「在 Windows 的 WSL 中」）。在 Windows commit 之後同步：`wsl -d Ubuntu-24.04 --cd "~/tsuzuku" -- git pull --ff-only`；建置與測試：`wsl -d Ubuntu-24.04 --cd "~/tsuzuku" -- cmake --build --preset dev`、同樣的 `-- ctest --preset dev`。Git Bash 中在前面加 `MSYS_NO_PATHCONV=1`，否則 `/mnt/c` 這類路徑會被改成 Windows 的路徑。`--` 之後的指令會再經過 Linux 的 shell（`$` 被展開），含變數的寫成腳本檔再執行
+- **不要在 WSL 中直接開啟 `tsuzuku`**：WSLg 會把視窗開在負責人的桌面；要看畫面時以 `xvfb-run -a` 執行（虛擬的 X 伺服器），測試本來就以 offscreen 執行
 - **連結出損毀的檔案**（LNK1235、LNK1236，或測試執行檔一執行就當掉、沒有輸出）：多在剛寫出 `tsuzuku_core.lib` 之後，不是程式的錯。刪掉那幾個輸出（`.exe`、`.ilk`、`.pdb`），以 `cmd //c "scripts\build.cmd build dev -- -j 2"` 重新建置；同一次建置出現的警告（例如 LNK4075）也不算數，重新建置後再看（第五階段的回顧：M18.3 一次、M18.5 五次）
 
 ## CI
 
 - GitHub Actions（`.github/workflows/ci.yml`）在 Windows、macOS、Linux 建置並執行全部測試，另外檢查格式；只能手動執行
 - 每個節點交付驗收前、階段驗收時各執行一次（AI 自行執行）；其他時候執行要先問負責人（會消耗免費額度，macOS 以 10 倍計算）
-- 免費額度（每月 2,000 分鐘）用完時，工作幾秒內就失敗、註記提到 payments 或 spending limit：不重試、不設定付費，等下個月重置後補跑，記在節點文件；有幾個 tag 要補跑時，先只跑最新的，通過就不必補跑較舊的，失敗時才跑較舊的找出是哪個階段造成的（2026-11-28 負責人決定）；交付時以本機的 `ci-windows` 與 clang-check 代替（負責人決定）。repo 在 M20 完成後轉為公開
+- 免費額度（每月 2,000 分鐘）用完時，工作幾秒內就失敗、註記提到 payments 或 spending limit：不重試、不設定付費，等下個月重置後補跑，記在節點文件；有幾個 tag 要補跑時，先只跑最新的，通過就不必補跑較舊的，失敗時才跑較舊的找出是哪個階段造成的（2026-11-28 負責人決定）；交付時以本機的 `ci-windows`、clang-check 與 WSL 的 Linux 建置與測試代替（負責人決定；WSL 在 M19 加入）。repo 在 M20 完成後轉為公開
 - 執行 CI 之前先跑 `scripts\build.cmd clang-check`，在本機抓出一部分 macOS、Linux 才會發現的錯誤
 - 以 GitHub CLI 操作：`gh workflow run ci.yml` 觸發（預設在 main 執行，其他分支加 `--ref <分支>`）、`gh run watch <執行編號>` 等待結果、`gh run view <執行編號> --log-failed` 看失敗的記錄
 - 在本機重現 Windows 的 CI：見 [docs/BUILD.md](docs/BUILD.md) 的「CI」
