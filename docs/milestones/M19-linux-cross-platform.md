@@ -130,7 +130,7 @@ macOS 上最小化（`isMinimized()`）、視窗的位置、拖曳（決定 16 �
 - [x] 4. **剩下多少記憶體**：Windows（認可量、Job Object、系統的通知）、Linux（MemAvailable、cgroup v2）（要加的測試：解析 `/proc/meminfo` 與 cgroup 的檔案；查到的值在合理的範圍）
 - [x] 5. **快取在記憶體不足時讓出**：低於門檻或收到通知時釋放保留的頁以外的項目；快取長大之前檢查；配置失敗時讓出後重試一次（要加的測試：以假的「剩下多少」測試三個快取；配置失敗的重試）
 - [x] 6. **記憶體不足的實測**：量測工具以 Job Object（Windows）與 cgroup（Linux）限制記憶體，重跑 M18.5 的情境（要加的測試：視量測工具的修改而定）
-- [ ] 7. **Linux 的實際執行測試**：AI 先以自動測試與 Xvfb 的截圖確認驗收清單的 Linux 部分，再交給你以 WSLg 操作；發現的問題修正（要加的測試：修正錯誤時先寫重現的測試）
+- [x] 7. **Linux 的實際執行測試**：AI 先以自動測試與 Xvfb 的截圖確認驗收清單的 Linux 部分，再交給你以 WSLg 操作；發現的問題修正（要加的測試：修正錯誤時先寫重現的測試）
 - [ ] 8. **CI 的補跑**：12 月額度重置後以 `v0.5.0` 執行，修正 macOS、Linux 的問題；交付前在節點分支再執行一次
 - [ ] 9. **文件**：project_plan（6.1、記憶體不足時、Linux 的測試方式）、BUILD.md、roadmap；驗收清單
 
@@ -145,18 +145,18 @@ macOS 上最小化（`isMinimized()`）、視窗的位置、拖曳（決定 16 �
 
 | # | 操作 | 預期結果 | 結果 |
 |---|------|----------|------|
-| 1 | `wsl -d Ubuntu-24.04 -- ~/tsuzuku/build/dev/src/tsuzuku ~/tsuzuku-test/volumes/第01卷` | Linux 版的視窗出現，中文正常顯示；以預覽模式顯示第一張，翻頁正常 | |
-| 2 | Esc 回到縮圖模式；開啟 `double-page`，按 D；按 3 到閱讀模式捲動 | 縮圖、雙頁、閱讀模式與 Windows 版相同 | |
-| 3 | 開啟 `archives` 的 `日文（Shift-JIS）.zip`，按 1 看檔名；`archives-m17` 的 `RAR5.cbr`、`7z solid.cb7`、`TAR gzip.cbt` 翻到最後 | 檔名正確，每一頁正常顯示 | |
-| 4 | 開啟 `animation` 中的 `01 counter.gif` | 照常播放 | |
-| 5 | 在 `delete` 中刪除一張圖片（Delete），再按 Ctrl+Z | 移到資源回收筒，復原後回來 | |
-| 6 | 在 `images` 選兩張圖片按 Ctrl+C，到 `covers` 中的一個資料夾按 Ctrl+V | 複製過去 | |
-| 7 | 程式開著時，在 PowerShell 再執行一次第 1 項的指令，把 `第01卷` 換成 `第02卷` | 不會開第二個視窗，原本的視窗切換到第02卷 | |
-| 8 | 在閱讀模式按 Ctrl+D 加入書籤，從書籤列開啟；縮圖模式把 `volumes` 中的一卷拖到另一卷上，再按 Ctrl+Z | 與 Windows 版相同 | |
-| 9 | 設定：「通用」的字體大小改為 24 點、外觀改為淺色再改回；看「記憶體」的電腦記憶體 | 版面正常；記憶體是 WSL 的量（約 8 GB） | |
-| 10 | 開啟 `case`（同一資料夾中有 `a.jpg` 與 `A.jpg`） | 兩張都列出（第 1 / 2 頁），各自顯示 | |
-| 11 | Windows：`build\dev-release\tsuzuku-memory-check.exe session "$env:TEMP\tsuzuku-test" --limit-mb 300`；`build\dev-release\tsuzuku-memory-check.exe thumbs "$env:TEMP\tsuzuku-test\10000-images" --thumbnail-mb 4096 --limit-mb 512`（M18.5 時會當掉的兩個情境，各約 1 分鐘） | 不會當掉，最後一行是 `within the budget` | |
-| 12 | Linux（WSL）以 cgroup 限制記憶體、不准用 swap：`wsl -d Ubuntu-24.04 --cd "$env:TEMP\tsuzuku-test" -- sudo systemd-run --quiet --scope -p MemoryMax=300M -p MemorySwapMax=0 sudo -u tsuzuku env QT_QPA_PLATFORM=offscreen /home/tsuzuku/tsuzuku/build/dev-release/tools/memory-check/tsuzuku-memory-check session .` | 不會被系統結束；最後一行是 `within the budget` | |
+| 1 | `wsl -d Ubuntu-24.04 -- ~/tsuzuku/build/dev/src/tsuzuku ~/tsuzuku-test/volumes/第01卷` | Linux 版的視窗出現，中文正常顯示；以預覽模式顯示第一張，翻頁正常 | 通過（2026-11-29） |
+| 2 | Esc 回到縮圖模式；開啟 `double-page`，按 D；按 3 到閱讀模式捲動 | 縮圖、雙頁、閱讀模式與 Windows 版相同 | 通過（2026-11-29） |
+| 3 | 開啟 `archives` 的 `日文（Shift-JIS）.zip`，按 1 看檔名；`archives-m17` 的 `RAR5.cbr`、`7z solid.cb7`、`TAR gzip.cbt` 翻到最後 | 檔名正確，每一頁正常顯示 | 通過（2026-11-29） |
+| 4 | 開啟 `animation` 中的 `01 counter.gif` | 照常播放 | 通過（2026-11-29） |
+| 5 | 在 `delete` 中刪除一張圖片（Delete），再按 Ctrl+Z | 移到資源回收筒，復原後回來 | 通過（2026-11-29） |
+| 6 | 在 `images` 選兩張圖片按 Ctrl+C，到 `covers` 中的一個資料夾按 Ctrl+V | 複製過去 | 通過（2026-11-29） |
+| 7 | 程式開著時，在 PowerShell 再執行一次第 1 項的指令，把 `第01卷` 換成 `第02卷` | 不會開第二個視窗，原本的視窗切換到第02卷 | 通過（2026-11-29） |
+| 8 | 在閱讀模式按 Ctrl+D 加入書籤，從書籤列開啟；縮圖模式把 `volumes` 中的一卷拖到另一卷上，再按 Ctrl+Z | 與 Windows 版相同 | 通過（2026-11-29） |
+| 9 | 設定：「通用」的字體大小改為 24 點、外觀改為淺色再改回；看「記憶體」的電腦記憶體 | 版面正常；記憶體是 WSL 的量（約 8 GB） | 通過（2026-11-29） |
+| 10 | 開啟 `case`（同一資料夾中有 `a.jpg` 與 `A.jpg`） | 兩張都列出（第 1 / 2 頁），各自顯示 | 通過（2026-11-29） |
+| 11 | Windows：`build\dev-release\tsuzuku-memory-check.exe session "$env:TEMP\tsuzuku-test" --limit-mb 300`；`build\dev-release\tsuzuku-memory-check.exe thumbs "$env:TEMP\tsuzuku-test\10000-images" --thumbnail-mb 4096 --limit-mb 512`（M18.5 時會當掉的兩個情境，各約 1 分鐘） | 不會當掉，最後一行是 `within the budget` | 通過（2026-11-29） |
+| 12 | Linux（WSL）以 cgroup 限制記憶體、不准用 swap：`wsl -d Ubuntu-24.04 --cd "$env:TEMP\tsuzuku-test" -- sudo systemd-run --quiet --scope -p MemoryMax=300M -p MemorySwapMax=0 sudo -u tsuzuku env QT_QPA_PLATFORM=offscreen /home/tsuzuku/tsuzuku/build/dev-release/tools/memory-check/tsuzuku-memory-check session .` | 不會被系統結束；最後一行是 `within the budget` | 通過（2026-11-29） |
 | 13 | Windows 版與 Linux 版：縮圖模式按住一卷拖曳，在縮圖上移動；移到書籤列，停在書籤的資料夾上等選單展開，移進選單；再移回縮圖；按 Esc | 拖曳圖在滑鼠下、半透明，跟著移動；在書籤列與選單上不顯示（以插入的橫線、反白表示位置），回到縮圖再出現；Esc 後沒有移動（M19-03） | 通過（2026-11-28） |
 | 14 | Windows 版與 Linux 版：開啟 `animation` 中的 `01 counter.gif`，播放中最小化，等 5 秒再還原 | 數字從最小化時繼續，沒有在最小化時往前跑（決定 20）。Linux（WSLg）上要看桌面是否在最小化時停止畫面更新，不停止時照常往前跑，記下結果即可 | 通過（2026-11-29） |
 
@@ -255,6 +255,7 @@ macOS 上最小化（`isMinimized()`）、視窗的位置、拖曳（決定 16 �
 - P2、P3 在 Linux：`ddfb311` 的 Debug、Release 建置都沒有警告，100 個全部通過，WSLg 的環境中是 `Platform: wayland`；clang-cl 檢查 224 個檔案沒有問題。WSL 中的 Debug 與 Release 版已更新。停在：請負責人看驗收清單第 14 項（P3），P2 從 PowerShell 執行時沒有權杖，以自動測試確認；下一步是工作項目 7 的其餘部分（負責人以 WSLg 操作驗收清單第 1–12 項，現在是 Wayland），再來是工作項目 8（12 月補跑 CI）、9（文件）
 - 負責人（2026-11-29）：驗收清單第 14 項通過；重跑驗收清單時提出兩點（驗收紀錄 M19-05、M19-06）。M19-05 是 WSLg 與小狼毫：WSL 的套件中有 `msrdc.exe`，小狼毫預設的 `app_options` 已對 `cmd.exe` 設英文，可以同樣設定，等負責人決定。M19-06：以截圖小程式在 Windows 截取同一個對話框，深色時方框淡但看得到，Fusion 的原始碼顯示外框的亮度看平台回報的深淺；先試 VS Code 的畫法，設定對話框的分頁上方框反而看不見，改為 Fusion 的畫法但深淺看調色盤（決定 21）。測試先寫，修改前失敗；Windows 100 個全部通過
 - M19-06 在 Linux：`c2fae88` 的 Debug、Release 建置都沒有警告，100 個全部通過；WSL 中的 Debug 與 Release 版已更新。停在：請負責人以 WSLg 重看刪除時的「不要再詢問」（M19-06），回答 M19-05 是否設定小狼毫；之後繼續驗收清單第 1–12 項
+- 負責人（2026-11-29）：M19-06 確認通過；M19-05 先不用理會（不設定小狼毫）；驗收清單第 1–12 項通過（Linux 版以 Wayland 執行）。工作項目 7 完成。工作項目 8 等 12 月額度重置；先做工作項目 9（文件）
 
 ## 驗收紀錄
 
@@ -266,8 +267,8 @@ macOS 上最小化（`isMinimized()`）、視窗的位置、拖曳（決定 16 �
 | M19-02 | 錯誤 | 輕微 | 許多按鈕前面多了圖示 | Linux 的佈景讓對話框的標準按鈕帶圖示；我們的樣式改為一律不帶（決定 14，`4128349`）。測試：`test_InterfaceStyle` 的 `styleHint_dialogButtons_noIcons`（修改前失敗） | 已完成 |
 | M19-03 | 錯誤 | 一般 | 縮圖模式拖曳圖片、資料夾時沒有拖曳圖，或拖曳圖卡住（放手後有移動或加入書籤） | Wayland 不讓程式擺放視窗，也只讓彈出式選單抓住滑鼠；我們的拖曳圖是跟著滑鼠移動的小視窗。負責人先選 A（Linux 上優先用 X11，決定 15）；以 WSLg 比較 X11（白色粗框、拖曳圖不透明，拖曳圖與選單殘留約 1 秒）與 Wayland（試用 GNOME 樣式的外框、只表示拖曳中的做法 c，沒有殘留）後，改為拖曳圖畫在主視窗內，各平台一致（決定 16）。測試：`test_BookmarkBar` 的 `drag_image_theMouseInItsMiddleALittleLow`、`addDrag_image_theMouseInItsMiddleALittleLow`（改為在視窗中、書籤列下方，加上半透明的檢查）、`drag_overTheBarOrItsMenusOrOutOfTheWindow_theImageHidden`（取代 M18.3-03 的測試），`test_MainWindow` 的 `itemDrag_image_inTheWindowOverTheThumbnailsNotOverTheBookmarksBar`（修改前失敗）。Wayland 上拖曳只看書籤列所在的視窗（決定 18）：`addDrag_onWayland_onlyTheBarsWindowIsLookedAt`（修改前失敗） | 已完成 |
 | M19-04 | 錯誤 | 一般 | 閱讀模式捲動不像 Windows 順暢；最後一頁捲動時不會前往下一個資料夾 | 滾輪的事件帶像素量（Wayland）時被當成觸控板：不平滑、不前往下一個資料夾。改為只有觸控板的手勢才按像素捲（決定 13，`f40b1d3`）。測試：`test_ReadingPanel` 的三個（修改前失敗）。另外負責人開的是 Debug 版，WSLg 的畫面又經過遠端桌面傳送，順暢度本來就不如 Windows：比較時用 Release 版 | 已完成 |
-| M19-05 | 環境 | 輕微 | 小狼毫開著（中文模式）時，在 Linux 版按 D 切換雙頁被輸入法攔截；微軟注音沒有這個問題 | WSLg 的 Linux 視窗由 Windows 的遠端桌面程式（`C:\Program Files\WSL\msrdc.exe`）顯示，按鍵先經過 Windows 的輸入法，Linux 的程式管不到；Windows 版中 Qt 在焦點不是文字欄位時替視窗關掉輸入法，所以沒有問題。真正的 Linux 桌面上輸入法在 Linux 中，照理不會（未實測）。不改程式；小狼毫可以指定這個程式預設英文（`weasel.custom.yaml` 的 `app_options/msrdc.exe` 設 `ascii_mode: true`，它預設的設定對 `cmd.exe` 就是這樣；WSLg 本來就打不了中文），要不要設定由負責人決定 | 待負責人決定 |
-| M19-06 | 錯誤 | 輕微 | 刪除時的「不要再詢問」，前面的勾選方框消失了 | 深色外觀下 Fusion 依平台回報的深淺畫外框，WSL 回報未知，外框幾乎與背景同色；Windows 上同一個對話框看得到（截圖確認）。改為依調色盤決定（決定 21），Windows 的樣子不變。測試：`test_InterfaceStyle` 的 `checkBox_eachTheme_frameStandsOut`（修改前失敗） | 已完成 |
+| M19-05 | 環境 | 輕微 | 小狼毫開著（中文模式）時，在 Linux 版按 D 切換雙頁被輸入法攔截；微軟注音沒有這個問題 | WSLg 的 Linux 視窗由 Windows 的遠端桌面程式（`C:\Program Files\WSL\msrdc.exe`）顯示，按鍵先經過 Windows 的輸入法，Linux 的程式管不到；Windows 版中 Qt 在焦點不是文字欄位時替視窗關掉輸入法，所以沒有問題。真正的 Linux 桌面上輸入法在 Linux 中，照理不會（未實測）。不改程式；小狼毫可以指定這個程式預設英文（`weasel.custom.yaml` 的 `app_options/msrdc.exe` 設 `ascii_mode: true`，它預設的設定對 `cmd.exe` 就是這樣；WSLg 本來就打不了中文），負責人：先不用理會（2026-11-29） | 不處理 |
+| M19-06 | 錯誤 | 輕微 | 刪除時的「不要再詢問」，前面的勾選方框消失了 | 深色外觀下 Fusion 依平台回報的深淺畫外框，WSL 回報未知，外框幾乎與背景同色；Windows 上同一個對話框看得到（截圖確認）。改為依調色盤決定（決定 21），Windows 的樣子不變。測試：`test_InterfaceStyle` 的 `checkBox_eachTheme_frameStandsOut`（修改前失敗）。負責人以 WSLg 確認（2026-11-29） | 已完成 |
 
 ## 結果
 
