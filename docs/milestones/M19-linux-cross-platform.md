@@ -103,21 +103,26 @@ M18.5 的實測：快取不讓出空間，之後的頁、縮圖「記憶體不�
 
 ## 驗收清單
 
-草稿，實作後依結果修改。命令以 PowerShell 的寫法。Linux 的部分由 AI 先建置好 WSL 中的 Linux 版，並把 M18.5 的測試資料複製到 Linux 的檔案系統（`~/tsuzuku-test`）。
+命令以 PowerShell 的寫法。第 1–10 項是 Linux 版（WSL 中的 Debug 建置，AI 已建置好），以 WSLg 開啟：視窗像一般的視窗出現在桌面，標題列是 WSLg 的樣式；關閉視窗就結束。測試資料在 Linux 的檔案系統（`~/tsuzuku-test`，AI 從測試資料複製的一部分，加上 `case`）。
+
+注意：
+- 只操作 `~/tsuzuku-test` 中的檔案：在 Linux 版中刪除 `/mnt/c` 下的檔案，會在 C 槽的最上層建立 Linux 的資源回收筒（`.Trash-1000`）
+- WSL 中沒有輸入法，打不了中文；從 Windows 的檔案總管拖進來也不支援（WSLg 的限制）
+- Linux 版的設定、閱讀歷史與書籤在 Linux 中（`~/.config`、`~/.local/share`），與 Windows 版的分開
 
 | # | 操作 | 預期結果 | 結果 |
 |---|------|----------|------|
 | 1 | `wsl -d Ubuntu-24.04 -- ~/tsuzuku/build/dev/src/tsuzuku ~/tsuzuku-test/volumes/第01卷` | Linux 版的視窗出現，中文正常顯示；以預覽模式顯示第一張，翻頁正常 | |
-| 2 | 縮圖模式、閱讀模式、雙頁（D）各操作一下 | 與 Windows 版相同 | |
-| 3 | 開啟 `archives` 的 `日文（Shift-JIS）.zip`；`archives-m17` 的 `RAR5.cbr`、`7z solid.cb7`、`TAR gzip.cbt` | 檔名正確，每一頁正常顯示 | |
+| 2 | Esc 回到縮圖模式；開啟 `double-page`，按 D；按 3 到閱讀模式捲動 | 縮圖、雙頁、閱讀模式與 Windows 版相同 | |
+| 3 | 開啟 `archives` 的 `日文（Shift-JIS）.zip`，按 1 看檔名；`archives-m17` 的 `RAR5.cbr`、`7z solid.cb7`、`TAR gzip.cbt` 翻到最後 | 檔名正確，每一頁正常顯示 | |
 | 4 | 開啟 `animation` 中的 `01 counter.gif` | 照常播放 | |
-| 5 | 在 `delete` 中刪除一張圖片，再按 Ctrl+Z | 移到資源回收筒，復原後回來 | |
-| 6 | 選兩張圖片按 Ctrl+C，到另一個資料夾按 Ctrl+V | 複製過去 | |
-| 7 | 程式開著時，再執行一次第 1 項的指令，換成另一個資料夾 | 不會開第二個視窗，原本的視窗切換到那個資料夾 | |
-| 8 | 加入書籤、從書籤列開啟；把縮圖拖到資料夾上 | 與 Windows 版相同 | |
-| 9 | 設定：字體大小 24 點、深色模式；看「記憶體」的電腦記憶體 | 版面正常；記憶體是 WSL 的量 | |
-| 10 | 開啟 `case`（AI 準備：同一資料夾中有 `a.jpg` 與 `A.jpg`） | 兩張都列出，各自顯示 | |
-| 11 | Windows：`build\dev-release\tsuzuku-memory-check.exe session "$env:TEMP\tsuzuku-test" --limit-mb 300`；`build\dev-release\tsuzuku-memory-check.exe thumbs "$env:TEMP\tsuzuku-test\10000-images" --thumbnail-mb 4096 --limit-mb 512`（M18.5 時會當掉的兩個情境） | 不會當掉；快取讓出空間，不再出現不必要的「記憶體不足」 | |
+| 5 | 在 `delete` 中刪除一張圖片（Delete），再按 Ctrl+Z | 移到資源回收筒，復原後回來 | |
+| 6 | 在 `images` 選兩張圖片按 Ctrl+C，到 `covers` 中的一個資料夾按 Ctrl+V | 複製過去 | |
+| 7 | 程式開著時，在 PowerShell 再執行一次第 1 項的指令，把 `第01卷` 換成 `第02卷` | 不會開第二個視窗，原本的視窗切換到第02卷 | |
+| 8 | 在閱讀模式按 Ctrl+D 加入書籤，從書籤列開啟；縮圖模式把 `volumes` 中的一卷拖到另一卷上，再按 Ctrl+Z | 與 Windows 版相同 | |
+| 9 | 設定：「通用」的字體大小改為 24 點、外觀改為淺色再改回；看「記憶體」的電腦記憶體 | 版面正常；記憶體是 WSL 的量（約 8 GB） | |
+| 10 | 開啟 `case`（同一資料夾中有 `a.jpg` 與 `A.jpg`） | 兩張都列出（第 1 / 2 頁），各自顯示 | |
+| 11 | Windows：`build\dev-release\tsuzuku-memory-check.exe session "$env:TEMP\tsuzuku-test" --limit-mb 300`；`build\dev-release\tsuzuku-memory-check.exe thumbs "$env:TEMP\tsuzuku-test\10000-images" --thumbnail-mb 4096 --limit-mb 512`（M18.5 時會當掉的兩個情境，各約 1 分鐘） | 不會當掉，最後一行是 `within the budget` | |
 | 12 | Linux（WSL）以 cgroup 限制記憶體、不准用 swap：`wsl -d Ubuntu-24.04 --cd "$env:TEMP\tsuzuku-test" -- sudo systemd-run --quiet --scope -p MemoryMax=300M -p MemorySwapMax=0 sudo -u tsuzuku env QT_QPA_PLATFORM=offscreen /home/tsuzuku/tsuzuku/build/dev-release/tools/memory-check/tsuzuku-memory-check session .` | 不會被系統結束；最後一行是 `within the budget` | |
 
 ## 待確認問題
@@ -180,6 +185,7 @@ M18.5 的實測：快取不讓出空間，之後的頁、縮圖「記憶體不�
 - 工作項目 5 的後半：配置失敗時讓出後重試一次（決定 10）。測試先寫，修改前編譯失敗：`test_ImageLoader` 三個（兩個只在 Windows）、`test_MemoryWatch` 兩個。`test_ImageLoader` include `windows.h` 時，RPC 標頭檔的巨集 `small` 換掉了測試中的變數名稱：定義 `WIN32_LEAN_AND_MEAN`。建置時 `tsuzuku-memory-check.exe` 又一次連結損毀（LNK1163），照 CLAUDE.md 刪掉重新以 `-j 2` 建置。Windows、Linux 全部 98 個通過
 - 工作項目 6：記憶體限制下重跑 M18.5 會當掉的兩個情境（決定 12）。第一次在 Windows 量時，縮圖的情境照樣當掉（記錄檔：約 3,600 張後讀檔記憶體不足，主執行緒配置失敗），整段操作最後播放動畫時影格約 220 MB：都是工作項目 5 沒做完整，各自先寫重現的測試再修正（`e1a8e5d`、`0845c4d`）。我的量測腳本一開始找不到記錄檔、Linux 的工具路徑寫錯（Linux 的程式在 `build/dev/src/`，BUILD.md 原本也寫錯，`cc3141e`），重跑
 - 建置 Linux 的 Release 量測工具時，GCC 最佳化時的 `-Wmaybe-uninitialized`（決定 11，`c1eea51`）：CI 的 Linux 也會失敗。修正後 Linux 的 Release 建置沒有警告，全部 98 個通過
+- 工作項目 7（AI 的部分）：WSL 中的 Linux 版（Debug，目前的分支）全部 98 個通過。Linux 的檔案系統準備測試資料 `~/tsuzuku-test`（測試資料的一部分，加上 `case`：`a.jpg`、`A.jpg`）。以 Xvfb 截圖（不在負責人的桌面）：預覽模式（中文字型、路徑、頁碼）、縮圖模式（資料夾的封面）、壓縮檔（日文、中文、韓文檔名的 ZIP 的封面，損毀與加密的圖示，狀態列的錯誤數）、大小寫不同的兩個檔案（第 1 / 2 頁）都正常；`images`、`sizes` 沒有封面是測試資料故意的（第一張是空檔案、損毀的圖片）。資源回收筒、剪貼簿中的檔案、只開一個視窗由 Linux 上的自動測試涵蓋。驗收清單第 1–10 項改為負責人以 WSLg 操作的指令與注意事項
 - 失誤：工作項目 3、4 的文件紀錄以 heredoc 把 Python 腳本傳給 Python，中文被以系統的編碼（cp950）讀錯，對不到原文而沒有寫入；commit 時沒有把編輯與 commit 串在一起，`b53f724`、`4c81385` 的訊息說包含文件，其實沒有。補在下一個 commit；之後腳本一律寫成檔案再執行，編輯失敗時不 commit
 
 ## 驗收紀錄
