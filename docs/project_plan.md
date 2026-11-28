@@ -2266,6 +2266,8 @@ class TaskScheduler {
 - 解碼函式庫、libzip、libarchive 使用 vcpkg，與其他平台相同的版本
 - 以 AppImage（linuxdeploy 與 linuxdeploy-plugin-qt）或 Flatpak（KDE Runtime）發布，內含 Qt，不依賴系統的 Qt 版本
 
+**顯示**：優先用 X11，Wayland 的桌面上經由 XWayland；沒有 X11 時才用 Wayland（M19）。縮圖與書籤的拖曳以跟著滑鼠移動的小視窗當拖曳圖、拖曳時抓住滑鼠，Wayland 都不允許。使用者設定了 `QT_QPA_PLATFORM` 時照它的。直接支援 Wayland 在 1.0 之後評估（roadmap 待處理 M19-R1）
+
 ### CI（GitHub Actions）
 
 - 在 Windows、macOS、Linux 上編譯並執行單元測試，另外檢查程式碼格式；第一到第五階段只在 Windows 實機測試，其他平台靠 CI 及早發現問題。macOS 一直只靠 CI（不保證支援）
@@ -2789,13 +2791,16 @@ class TaskScheduler {
 
 ---
 
-**文件版本**：2.98
+**文件版本**：2.99
 **最後更新**：2026-11-28
 **狀態**：第六階段開發中，進度見 [roadmap.md](roadmap.md)
 
 **更新說明**：
 
-**v2.98（本次更新）**：
+**v2.99（本次更新）**：
+- M19：Linux 上優先以 X11 顯示，Wayland 的桌面上經由 XWayland（跨平台編譯設定的 Linux，負責人決定）
+
+**v2.98**：
 - M19 規劃：Linux 的實際執行測試以 WSL2 的 Ubuntu 24.04 與 WSLg（6.1-2）
 
 **v2.97**：

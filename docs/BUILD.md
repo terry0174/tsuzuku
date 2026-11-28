@@ -118,6 +118,8 @@ ctest --preset dev
 
 程式在 `build/dev/src/tsuzuku`，工具在 `build/dev/tools/` 下各自的資料夾（例如 `build/dev/tools/memory-check/tsuzuku-memory-check`；Windows 的都在 `build/dev/` 下）。
 
+程式優先以 X11 顯示（Wayland 的桌面上經由 XWayland），沒有 X11 時才用 Wayland：拖曳的圖示要能跟著滑鼠移動（M19）。要用 Wayland 時設 `QT_QPA_PLATFORM=wayland`，拖曳圖不會跟著滑鼠。
+
 ### 在 Windows 的 WSL 中
 
 沒有 Linux 的電腦時，可以在 Windows 的 WSL2 中以 Ubuntu 24.04 建置與測試，以 WSLg 把程式的視窗顯示在 Windows 的桌面（M19；需要從 Microsoft Store 安裝的 WSL）。[scripts/wsl-setup.sh](../scripts/wsl-setup.sh) 照上面的步驟準備環境：建立使用者、安裝工具與中日文字型、以 aqtinstall 安裝 Qt（與 CI 相同）、取得 vcpkg（`vcpkg.json` 的 builtin-baseline），把這個 repo clone 到 Linux 的檔案系統（`~/tsuzuku`；在 `/mnt/c` 上建置很慢），並寫好 `CMakeUserPresets.json`（vcpkg 以只有 Release 的 triplet，同 CI）。重跑時只補缺的部分。在 repo 的資料夾以 PowerShell 執行：

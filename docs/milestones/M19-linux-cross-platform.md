@@ -144,6 +144,7 @@ M18.5 的實測：快取不讓出空間，之後的頁、縮圖「記憶體不�
 4. **Linux 上用 X11 還是 Wayland**（2026-11-28，M19-01、M19-03）：WSLg 中 Qt 以 Wayland 執行（記錄檔中 Wayland 外掛的警告）。Wayland 不讓程式擺放自己的視窗，也只讓彈出式選單抓住滑鼠：我們自己做的拖曳（M18.3，Windows 的系統拖曳會當掉）的拖曳圖是跟著滑鼠移動的小視窗，又抓住滑鼠，所以拖曳圖卡住或不出現（放下照常有效：放手時以游標的位置找目標）。視窗的外框由 Qt 自己畫（Wayland 的做法），沒有 Windows 的細框線
    - A. Linux 上優先用 X11（XWayland），沒有 X11 時才用 Wayland（**建議**）：WSLg 與 GNOME、KDE 等桌面都有 XWayland；拖曳與視窗位置同 Windows，外框由 X11 的視窗管理員畫。缺點：Wayland 的桌面開了非整數的縮放時，X11 的程式可能較模糊；使用者可以自己設 `QT_QPA_PLATFORM=wayland`。直接支援 Wayland 記進待處理清單
    - B. 現在就直接支援 Wayland：拖曳改成 Wayland 也能用的做法（系統的拖曳，或拖曳圖畫在視窗內、蓋不到選單），工作量較大，效果要再試
+   - 負責人（2026-11-28）：A（實作時的決定 15）
 
 ## 實作時的決定
 
@@ -168,6 +169,7 @@ M18.5 的實測：快取不讓出空間，之後的頁、縮圖「記憶體不�
     都沒有記憶體不足的失敗，在預算內；一開始就進入不足（限制比 512 MB 小）。Linux 的私人記憶體（RssAnon＋VmSwap）比 Windows 的認可大小多，是 glibc 放掉的記憶體不一定馬上還給系統
 13. **閱讀模式的滾輪**（M19-04）：原本滾輪的事件只要帶像素量，就當成會自己捲的觸控板（macOS），按像素直接捲，不平滑，也不判斷到最後一頁要前往下一個資料夾。Windows 的滾輪沒有像素量；Wayland 的有。改為事件帶捲動的階段（觸控板的手勢，macOS 與 Wayland 都有）或只有像素量時才按像素捲，按像素捲到最後也前往下一個資料夾（同滾輪，等畫面停下來，慣性的不算）；其他的照 Windows 依段數平滑捲動。修改的既有測試：`test_ReadingPanel` 的 `wheel_pixels_scrollAsTheyCome`，觸控板的事件加上捲動的階段（原本沒有階段，現在那是 Wayland 的滾輪）（`f40b1d3`）
 14. **對話框的按鈕不帶圖示**（M19-02）：Linux 的佈景讓對話框的標準按鈕（關閉、確定、取消）帶圖示，Windows 的不帶；`InterfaceStyle` 一律不帶，各平台一致。測試的 offscreen 平台不給圖示，測試以會給圖示的底層樣式代替 Linux 的佈景（`4128349`）
+15. **Linux 上優先用 X11**（待確認問題 4，負責人選 A；M19-01、M19-03）：建立 `QApplication` 之前（`ChooseQtPlatform()`），使用者沒有設定 `QT_QPA_PLATFORM` 時設為 `xcb;wayland`：先用 X11（Wayland 的桌面上是 XWayland），沒有 X11 時才用 Wayland；使用者自己設定的照舊。其他平台不動。啟動時的環境資訊（記錄檔、「關於」）加上 Qt 的平台（`Platform: xcb`），回報問題時看得出來。確認：WSLg 的環境中（`DISPLAY` 與 `WAYLAND_DISPLAY` 都有）以 `--screenshot` 開啟，記錄檔是 `Platform: xcb`（修改前是 Wayland）。實作時 Linux 的建置發現 `qputenv()` 要 `QByteArrayView` 的完整定義（GCC；MSVC 沒有報錯）。直接支援 Wayland 記進待處理清單 M19-R1
 
 ## 驗收說明
 
@@ -193,6 +195,7 @@ M18.5 的實測：快取不讓出空間，之後的頁、縮圖「記憶體不�
 - 建置 Linux 的 Release 量測工具時，GCC 最佳化時的 `-Wmaybe-uninitialized`（決定 11，`c1eea51`）：CI 的 Linux 也會失敗。修正後 Linux 的 Release 建置沒有警告，全部 98 個通過
 - 工作項目 7（AI 的部分）：WSL 中的 Linux 版（Debug，目前的分支）全部 98 個通過。Linux 的檔案系統準備測試資料 `~/tsuzuku-test`（測試資料的一部分，加上 `case`：`a.jpg`、`A.jpg`）。以 Xvfb 截圖（不在負責人的桌面）：預覽模式（中文字型、路徑、頁碼）、縮圖模式（資料夾的封面）、壓縮檔（日文、中文、韓文檔名的 ZIP 的封面，損毀與加密的圖示，狀態列的錯誤數）、大小寫不同的兩個檔案（第 1 / 2 頁）都正常；`images`、`sizes` 沒有封面是測試資料故意的（第一張是空檔案、損毀的圖片）。資源回收筒、剪貼簿中的檔案、只開一個視窗由 Linux 上的自動測試涵蓋。驗收清單第 1–10 項改為負責人以 WSLg 操作的指令與注意事項
 - 負責人以 WSLg 開啟 Linux 版，提出四點（驗收紀錄 M19-01～M19-04）。查 Linux 版的記錄檔：Qt 以 Wayland 執行（Wayland 外掛的警告「This plugin supports grabbing the mouse only for popup windows」）。M19-02、M19-04 是我們的程式，測試先寫、修改前失敗，修正後 Windows、Linux 全部 98 個通過；M19-01、M19-03 是 Wayland 的限制，問負責人（待確認問題 4）
+- 負責人：待確認問題 4 選 A。`ChooseQtPlatform()`：Linux 上優先用 X11（決定 15），環境資訊加上 Qt 的平台；測試先寫、修改前編譯失敗。Linux 的建置發現少了 include（GCC）；Windows 99 個、Linux 99 個全部通過，WSLg 中的記錄檔是 `Platform: xcb`。WSL 中的 Debug 與 Release 版更新，請負責人重試 M19-01～M19-04（roadmap v2.17：待處理清單 M19-R1）
 - 失誤：工作項目 3、4 的文件紀錄以 heredoc 把 Python 腳本傳給 Python，中文被以系統的編碼（cp950）讀錯，對不到原文而沒有寫入；commit 時沒有把編輯與 commit 串在一起，`b53f724`、`4c81385` 的訊息說包含文件，其實沒有。補在下一個 commit；之後腳本一律寫成檔案再執行，編輯失敗時不 commit
 
 ## 驗收紀錄
@@ -201,9 +204,9 @@ M18.5 的實測：快取不讓出空間，之後的頁、縮圖「記憶體不�
 
 | 編號 | 類型 | 程度 | 說明 | 處理 | 狀態 |
 |------|------|------|------|------|------|
-| M19-01 | 調整 | 輕微 | 視窗的外框線不見了 | WSLg 中 Qt 以 Wayland 執行，標題列與外框由 Qt 自己畫，沒有 Windows 的細框線。待確認問題 4 | 待決定 |
+| M19-01 | 調整 | 輕微 | 視窗的外框線不見了 | WSLg 中 Qt 以 Wayland 執行，標題列與外框由 Qt 自己畫，沒有 Windows 的細框線。負責人選 A（待確認問題 4）：Linux 上優先用 X11，外框由 X11 的視窗管理員畫（決定 15）。測試：`test_QtPlatform`、`test_EnvironmentInfo` 的 `collect_reportsThePlatform`（修改前編譯失敗）；WSLg 中的記錄檔是 `Platform: xcb`。負責人重試 | 已完成 |
 | M19-02 | 錯誤 | 輕微 | 許多按鈕前面多了圖示 | Linux 的佈景讓對話框的標準按鈕帶圖示；我們的樣式改為一律不帶（決定 14，`4128349`）。測試：`test_InterfaceStyle` 的 `styleHint_dialogButtons_noIcons`（修改前失敗） | 已完成 |
-| M19-03 | 錯誤 | 一般 | 縮圖模式拖曳圖片、資料夾時沒有拖曳圖，或拖曳圖卡住（放手後有移動或加入書籤） | Wayland 不讓程式擺放視窗，也只讓彈出式選單抓住滑鼠；我們的拖曳圖是跟著滑鼠移動的小視窗。待確認問題 4 | 待決定 |
+| M19-03 | 錯誤 | 一般 | 縮圖模式拖曳圖片、資料夾時沒有拖曳圖，或拖曳圖卡住（放手後有移動或加入書籤） | Wayland 不讓程式擺放視窗，也只讓彈出式選單抓住滑鼠；我們的拖曳圖是跟著滑鼠移動的小視窗。負責人選 A：Linux 上優先用 X11（決定 15），拖曳同 Windows。直接支援 Wayland 記進待處理清單 M19-R1。負責人重試 | 已完成 |
 | M19-04 | 錯誤 | 一般 | 閱讀模式捲動不像 Windows 順暢；最後一頁捲動時不會前往下一個資料夾 | 滾輪的事件帶像素量（Wayland）時被當成觸控板：不平滑、不前往下一個資料夾。改為只有觸控板的手勢才按像素捲（決定 13，`f40b1d3`）。測試：`test_ReadingPanel` 的三個（修改前失敗）。另外負責人開的是 Debug 版，WSLg 的畫面又經過遠端桌面傳送，順暢度本來就不如 Windows：比較時用 Release 版 | 已完成 |
 
 ## 結果
