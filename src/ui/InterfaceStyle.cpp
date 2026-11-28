@@ -2,12 +2,14 @@
 
 #include <QAbstractSpinBox>
 #include <QApplication>
+#include <QEvent>
 #include <QFontMetricsF>
 #include <QMenu>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPolygonF>
 #include <QStyleOption>
+#include <QTreeView>
 #include <QWidget>
 
 #include <algorithm>
@@ -39,6 +41,7 @@ bool Grows(QStyle::PixelMetric metric)
         case QStyle::PM_SliderThickness:
         case QStyle::PM_SliderControlThickness:
         case QStyle::PM_MenuButtonIndicator:
+        case QStyle::PM_TreeViewIndentation:  // with the branches' arrows (M18.5-04)
             return true;
         default:
             return false;
@@ -121,6 +124,15 @@ QRect Narrowed(QRect rect, int extra, Qt::LayoutDirection direction)
     return rect;
 }
 
+// tree's indentation from the style for its font now (M18.5-04): QTreeView
+// takes it again only when the style changes, and resetIndentation() only
+// after setIndentation(), so set, then reset. No tree has one of its own.
+void IndentForItsFont(QTreeView* tree)
+{
+    tree->setIndentation(tree->indentation());
+    tree->resetIndentation();
+}
+
 }  // namespace
 
 InterfaceStyle::InterfaceStyle() : QProxyStyle(QStringLiteral("Fusion")) {}
@@ -134,6 +146,34 @@ qreal InterfaceStyle::Scale(const QWidget* widget)
     const qreal system = QFontMetricsF(QApplication::font(widget)).height();
     const qreal own = QFontMetricsF(widget->font()).height();
     return system > 0 ? std::max(1.0, own / system) : 1.0;
+}
+
+void InterfaceStyle::polish(QWidget* widget)
+{
+    QProxyStyle::polish(widget);
+    if (auto* tree = qobject_cast<QTreeView*>(widget)) {
+        // Made in the system's font: the style sheet gives the interface's
+        // as it polishes the tree, after this, or the tree has it from its
+        // window already (M18.5-04).
+        IndentForItsFont(tree);
+        tree->installEventFilter(this);
+    }
+}
+
+void InterfaceStyle::unpolish(QWidget* widget)
+{
+    widget->removeEventFilter(this);  // a tree's
+    QProxyStyle::unpolish(widget);
+}
+
+bool InterfaceStyle::eventFilter(QObject* watched, QEvent* event)
+{
+    if (event->type() == QEvent::FontChange) {
+        if (auto* tree = qobject_cast<QTreeView*>(watched)) {
+            IndentForItsFont(tree);
+        }
+    }
+    return QProxyStyle::eventFilter(watched, event);
 }
 
 int InterfaceStyle::pixelMetric(PixelMetric metric, const QStyleOption* option,
@@ -249,6 +289,20 @@ void InterfaceStyle::drawPrimitive(PrimitiveElement element, const QStyleOption*
                                            : element == PE_IndicatorArrowLeft ? Qt::LeftArrow
                                                                               : Qt::RightArrow;
                 DrawArrow(painter, type, option->rect, scale, ButtonText(option));
+                return;
+            }
+            case PE_IndicatorBranch: {
+                // Fusion draws a branch's arrow with its own, not the proxy's
+                // (M18.5-04): one in its colour, scale times larger.
+                if (option->state & State_Children) {
+                    QColor colour = option->palette.windowText().color();
+                    colour.setAlpha(160);
+                    const Qt::ArrowType type = (option->state & State_Open) ? Qt::DownArrow
+                                               : option->direction == Qt::RightToLeft
+                                                   ? Qt::LeftArrow
+                                                   : Qt::RightArrow;
+                    DrawArrow(painter, type, option->rect, scale, colour);
+                }
                 return;
             }
             default:

@@ -2,6 +2,7 @@
 #include <QApplication>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QDialog>
 #include <QImage>
 #include <QLineEdit>
 #include <QMenu>
@@ -15,6 +16,7 @@
 #include <QTreeView>
 
 #include <algorithm>
+#include <cmath>
 #include <memory>
 
 #include "core/ThemePreference.h"
@@ -78,6 +80,8 @@ private slots:
     void subControlRect_largerFont_arrowsWiderTheTextNarrower();
     void menuCheckMark_largerFont_drawnLarger();
     void arrows_largerFont_drawnLarger();
+    void branch_largerFont_arrowsDrawnLarger();
+    void applyTheme_largerFontSize_treesIndentedInProportion();
     void applyTheme_largerFontSize_menusMakeRoomForTheCheckMarks();
     void sizeFromContents_largerFont_comboBoxKeepsTheRoomForItsText();
     void applyTheme_largerFontSize_toolButtonMenuArrowGrows();
@@ -229,6 +233,82 @@ void TestInterfaceStyle::arrows_largerFont_drawnLarger()
     const QRect arrow = Painted(Drawn(*style_, QStyle::PE_IndicatorArrowDown, button, 80));
     QVERIFY2(qAbs(arrow.width() - 8 * scale) <= 2, qPrintable(QString::number(arrow.width())));
     QVERIFY(arrow.width() > arrow.height());  // pointing down
+}
+
+void TestInterfaceStyle::branch_largerFont_arrowsDrawnLarger()
+{
+    // M18.5-04 (the owner): the arrows of a tree's branches (the bookmark
+    // manager's) stayed at Fusion's size beside a large font: Fusion draws
+    // them with its own arrows, not with the proxy's.
+    QTreeView tree;
+    const auto drawn = [this, &tree](QStyle::State state) {
+        QImage image(80, 80, QImage::Format_ARGB32_Premultiplied);
+        image.fill(Qt::transparent);
+        QStyleOption option;
+        option.initFrom(&tree);
+        option.rect = image.rect();
+        option.state |= state;
+        QPainter painter(&image);
+        style_->drawPrimitive(QStyle::PE_IndicatorBranch, &option, &painter, &tree);
+        painter.end();
+        return Painted(image);
+    };
+    const QStyle::State open = QStyle::State_Children | QStyle::State_Open;
+    const QRect small = drawn(open);
+    QVERIFY2(!small.isEmpty() && small.width() <= 9, qPrintable(QString::number(small.width())));
+    tree.setFont(Larger(3));
+    const qreal scale = InterfaceStyle::Scale(&tree);
+    const QRect large = drawn(open);
+    QVERIFY2(qAbs(large.width() - 8 * scale) <= 2, qPrintable(QString::number(large.width())));
+    QVERIFY(large.width() > large.height());  // pointing down
+    const QRect closed = drawn(QStyle::State_Children);
+    QVERIFY2(qAbs(closed.height() - 8 * scale) <= 2, qPrintable(QString::number(closed.height())));
+    QVERIFY(closed.height() > closed.width());     // pointing to the side
+    QVERIFY(drawn(QStyle::State_None).isEmpty());  // without children, none
+}
+
+void TestInterfaceStyle::applyTheme_largerFontSize_treesIndentedInProportion()
+{
+    // M18.5-04: with the arrows larger, the levels of a tree (the bookmark
+    // manager's) apart in proportion, as Fusion's at the system's size. A
+    // tree takes its indentation from the style when it is made, in the
+    // system's font, and when the style changes; the style sheet gives the
+    // interface's font after: when the tree is polished, alone or in a
+    // dialog, and when the size changes with the tree shown.
+    ApplyTheme(ThemePreference::Dark);
+    const auto restore = qScopeGuard([] { ApplyFontSize(0); });
+    const int fusion = fusion_->pixelMetric(QStyle::PM_TreeViewIndentation);
+    const auto expected = [fusion](const QTreeView& tree) {
+        return int(std::lround(fusion * InterfaceStyle::Scale(&tree)));
+    };
+    {
+        QTreeView tree;
+        tree.ensurePolished();
+        QCOMPARE(tree.indentation(), fusion);
+    }
+    const int size = qRound(QApplication::font().pointSizeF()) * 3;
+    ApplyFontSize(size);
+    {
+        QTreeView tree;
+        tree.ensurePolished();
+        QVERIFY(InterfaceStyle::Scale(&tree) > 2);
+        QCOMPARE(tree.indentation(), expected(tree));
+    }
+    {
+        QDialog dialog;
+        auto* tree = new QTreeView(&dialog);
+        dialog.ensurePolished();
+        QVERIFY(InterfaceStyle::Scale(tree) > 2);
+        QCOMPARE(tree->indentation(), expected(*tree));
+    }
+    QTreeView shown;
+    shown.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&shown));
+    QCOMPARE(shown.indentation(), expected(shown));
+    ApplyFontSize(0);
+    QTRY_COMPARE(shown.indentation(), fusion);
+    ApplyFontSize(size);
+    QTRY_COMPARE(shown.indentation(), expected(shown));
 }
 
 void TestInterfaceStyle::applyTheme_largerFontSize_menusMakeRoomForTheCheckMarks()
