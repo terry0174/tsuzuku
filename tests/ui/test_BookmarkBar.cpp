@@ -146,45 +146,6 @@ public:
     QByteArray dropped;
 };
 
-// The windows shown and the drag's image raised, in order, as an event
-// filter of the application (M18.3-03).
-class ShownAndRaised : public QObject {
-public:
-    // Whether the drag's image was raised after window was last shown.
-    bool RaisedAfterShown(const QObject* window) const
-    {
-        qsizetype shown = -1;
-        qsizetype raised = -1;
-        for (qsizetype i = 0; i < events_.size(); ++i) {
-            if (events_.at(i).first == window && events_.at(i).second == QEvent::Show) {
-                shown = i;
-            } else if (events_.at(i).second == QEvent::ZOrderChange) {
-                raised = i;
-            }
-        }
-        return shown >= 0 && raised > shown;
-    }
-
-protected:
-    bool eventFilter(QObject* watched, QEvent* event) override
-    {
-        if (!watched->isWidgetType()) {
-            return false;
-        }
-        const auto* widget = static_cast<QWidget*>(watched);
-        if (event->type() == QEvent::Show && widget->isWindow()) {
-            events_.append({watched, QEvent::Show});
-        } else if (event->type() == QEvent::ZOrderChange &&
-                   widget->objectName() == QStringLiteral("bookmarkDragImage")) {
-            events_.append({watched, QEvent::ZOrderChange});
-        }
-        return false;
-    }
-
-private:
-    QList<std::pair<const QObject*, QEvent::Type>> events_;
-};
-
 class MouseMoves : public QObject {
 public:
     QList<QObject*> receivers;
@@ -286,7 +247,7 @@ private slots:
     void drag_overAWidgetNotTakingItsData_theArrow();
     void addDrag_overAWidgetRefusingItThere_forbidden();
     void addDrag_overADropTargetWithNothingThere_theArrow();
-    void drag_aMenuOpensOverTheImage_theImageGoesOnTop();
+    void drag_overTheBarOrItsMenusOrOutOfTheWindow_theImageHidden();
 
 private:
     // The visible buttons' texts, left to right.
@@ -311,6 +272,10 @@ private:
     QMenu* MoreMenu() const { return bar_->findChild<QMenu*>(QStringLiteral("bookmarkMoreMenu")); }
     // A bar of width, shown off screen.
     void ShowBar(int width);
+    // The bar at the top of a window (window_) of width and height, as in
+    // the main window: the drag's image is drawn in the bar's window, below
+    // the bar (M19-03).
+    void ShowBarInWindow(int width, int height);
     // The context menu of a right click at pos of widget, open (closed by
     // the caller); null when none opened.
     QMenu* RightClick(QWidget* widget, const QPoint& pos);
@@ -367,15 +332,22 @@ private:
         const QCursor* cursor = QGuiApplication::overrideCursor();
         return cursor != nullptr ? cursor->shape() : Qt::BitmapCursor;
     }
-    // The image beside the mouse while a drag goes on.
+    // The image under the mouse while a drag goes on, in the bar's window.
     QLabel* DragImage() const
     {
-        return bar_->findChild<QLabel*>(QStringLiteral("bookmarkDragImage"));
+        return bar_->window()->findChild<QLabel*>(QStringLiteral("bookmarkDragImage"));
+    }
+    // Whether it is shown.
+    bool ImageShown() const
+    {
+        const QLabel* image = DragImage();
+        return image != nullptr && image->isVisible();
     }
 
     std::unique_ptr<QTemporaryDir> dir_;
     std::unique_ptr<BookmarkStore> store_;
     std::unique_ptr<FakeBookmarkPrompts> prompts_;
+    std::unique_ptr<QWidget> window_;  // ShowBarInWindow()'s, the bar in it
     std::unique_ptr<BookmarkBar> bar_;
 };
 
@@ -391,6 +363,7 @@ void TestBookmarkBar::init()
 void TestBookmarkBar::cleanup()
 {
     bar_.reset();
+    window_.reset();  // after the bar in it
     prompts_.reset();
     store_.reset();
     dir_.reset();
@@ -402,6 +375,16 @@ void TestBookmarkBar::ShowBar(int width)
     bar_->setAttribute(Qt::WA_DontShowOnScreen);
     bar_->resize(width, bar_->sizeHint().height());
     bar_->show();
+}
+
+void TestBookmarkBar::ShowBarInWindow(int width, int height)
+{
+    window_ = std::make_unique<QWidget>();
+    window_->setAttribute(Qt::WA_DontShowOnScreen);
+    window_->resize(width, height);
+    bar_ = std::make_unique<BookmarkBar>(*store_, *prompts_, window_.get());
+    bar_->setGeometry(0, 0, width, bar_->sizeHint().height());
+    window_->show();
 }
 
 QStringList TestBookmarkBar::ShownTexts() const
@@ -2282,51 +2265,67 @@ void TestBookmarkBar::addDrag_leavingADropTarget_itIsTold()
 void TestBookmarkBar::drag_image_theMouseInItsMiddleALittleLow()
 {
     // M18.3-01: as the drags of Windows, the image over the mouse: the mouse
-    // in its middle, a little below the center (two thirds down).
+    // in its middle, a little below the center (two thirds down). M19-03:
+    // drawn in the bar's window (no window of its own, which Wayland would
+    // not let follow the mouse), below the bar.
     store_->AddBookmark(QStringLiteral("A"), Book(QStringLiteral("A")), std::nullopt,
                         BookmarkStore::kBar);
     store_->AddBookmark(QStringLiteral("B"), Book(QStringLiteral("B")), std::nullopt,
                         BookmarkStore::kBar);
-    ShowBar(800);
+    ShowBarInWindow(800, 400);
     QToolButton* button = Buttons().at(0);
     const QPoint from = button->rect().center();
     QTest::mousePress(button, Qt::LeftButton, {}, from);
-    const QPoint at = from + QPoint(QApplication::startDragDistance() + 2, 0);
-    QTest::mouseMove(button, at);
+    QTest::mouseMove(button, from + QPoint(QApplication::startDragDistance() + 2, 0));
+    QVERIFY(Dragging());
+    const QPoint below(200, 250);  // in the window, below the bar
+    QTest::mouseMove(window_.get(), below);
     QLabel* image = DragImage();
     QVERIFY(image != nullptr && image->isVisible());
+    QVERIFY(!image->isWindow());
+    QCOMPARE(image->parentWidget(), window_.get());
     QVERIFY(image->width() > 0 && image->height() > 0);
     const QPoint hot_spot(image->width() / 2, image->height() * 2 / 3);
-    QCOMPARE(button->mapToGlobal(at) - image->pos(), hot_spot);
+    QCOMPARE(below - image->pos(), hot_spot);
     // So as it moves.
-    QToolButton* other = Buttons().at(1);
-    QTest::mouseMove(other, other->rect().center());
-    QCOMPARE(other->mapToGlobal(other->rect().center()) - image->pos(), hot_spot);
-    QTest::keyClick(other, Qt::Key_Escape);
+    const QPoint later(300, 300);
+    QTest::mouseMove(window_.get(), later);
+    QCOMPARE(later - image->pos(), hot_spot);
+    QTest::keyClick(window_.get(), Qt::Key_Escape);
     QVERIFY(!Dragging());
-    QTest::mouseRelease(other, Qt::LeftButton, {}, other->rect().center());
+    QVERIFY(!image->isVisible());
+    QTest::mouseRelease(window_.get(), Qt::LeftButton, {}, later);
 }
 
 void TestBookmarkBar::addDrag_image_theMouseInItsMiddleALittleLow()
 {
-    // M18.3-01: the thumbnails' drags so too.
-    ShowBar(800);
-    const auto source = MakeSource();
+    // M18.3-01: the thumbnails' drags so too, from below the bar in its
+    // window (M19-03).
+    ShowBarInWindow(800, 400);
+    QWidget source(window_.get());
+    source.setGeometry(0, 300, 50, 50);
+    source.show();
     const QPoint at(5, 5);
-    QTest::mousePress(source.get(), Qt::LeftButton, {}, at);
+    QTest::mousePress(&source, Qt::LeftButton, {}, at);
     QPixmap picture(90, 60);
     picture.fill(Qt::darkGreen);
     bar_->StartAddDrag({{QStringLiteral("X"), Book(QStringLiteral("X")), std::nullopt}},
-                       std::make_unique<QMimeData>(), picture, source->mapToGlobal(at));
+                       std::make_unique<QMimeData>(), picture, source.mapToGlobal(at));
     QLabel* image = DragImage();
     QVERIFY(image != nullptr && image->isVisible());
-    QCOMPARE(image->geometry(), QRect(source->mapToGlobal(at) - QPoint(45, 40), QSize(90, 60)));
+    QCOMPARE(image->geometry(),
+             QRect(source.mapTo(window_.get(), at) - QPoint(45, 40), QSize(90, 60)));
+    // Half seen through, as the drags of Windows: the window under it shows.
+    const QColor shown = window_->grab().toImage().pixelColor(image->geometry().center());
+    QVERIFY(shown != QColor(Qt::darkGreen));
+    QVERIFY(shown != window_->palette().color(QPalette::Window));
+    QVERIFY(shown.green() > shown.red());  // the picture's colour in it
     const QPoint later(20, 30);
-    QTest::mouseMove(source.get(), later);
-    QCOMPARE(image->pos(), source->mapToGlobal(later) - QPoint(45, 40));
-    QTest::keyClick(source.get(), Qt::Key_Escape);
+    QTest::mouseMove(&source, later);
+    QCOMPARE(image->pos(), source.mapTo(window_.get(), later) - QPoint(45, 40));
+    QTest::keyClick(&source, Qt::Key_Escape);
     QVERIFY(!Dragging());
-    QTest::mouseRelease(source.get(), Qt::LeftButton, {}, later);
+    QTest::mouseRelease(&source, Qt::LeftButton, {}, later);
 }
 
 void TestBookmarkBar::drag_overItselfOrNothing_theArrowNotForbidden()
@@ -2432,36 +2431,49 @@ void TestBookmarkBar::addDrag_overADropTargetWithNothingThere_theArrow()
     QCOMPARE(target.left, 1);
 }
 
-void TestBookmarkBar::drag_aMenuOpensOverTheImage_theImageGoesOnTop()
+void TestBookmarkBar::drag_overTheBarOrItsMenusOrOutOfTheWindow_theImageHidden()
 {
-    // M18.3-03: a folder's menu opening as the drag stays on its button
-    // (M18-11), or a submenu in it, shows over the drag's image: the image
-    // goes on top again, as the system's drags have theirs.
+    // M19-03 (M18.3-03 had it over the menus): drawn in the bar's window,
+    // the image would be under the menus, which open below the bar: hidden
+    // over the bar and the menus, the cursor and the lines showing where the
+    // drag goes; out of the window too. Back in the window, shown again.
     store_->AddBookmark(QStringLiteral("A"), Book(QStringLiteral("A")), std::nullopt,
                         BookmarkStore::kBar);
     const Id f = store_->AddFolder(QStringLiteral("F"), BookmarkStore::kBar);
     const Id s = store_->AddFolder(QStringLiteral("S"), f);
     store_->AddBookmark(QStringLiteral("X"), Book(QStringLiteral("X")), std::nullopt, s);
-    ShowBar(800);
-    ShownAndRaised order;
-    qApp->installEventFilter(&order);
+    ShowBarInWindow(800, 400);
     QToolButton* button = Buttons().at(0);
     QToolButton* folder = Buttons().at(1);
     const QPoint from = button->rect().center();
     QTest::mousePress(button, Qt::LeftButton, {}, from);
     QTest::mouseMove(button, from + QPoint(QApplication::startDragDistance() + 2, 0));
+    QVERIFY(Dragging());
+    QVERIFY(!ImageShown());          // over the bar
+    const QPoint in_window(5, 390);  // left of the menus, below the bar
+    QTest::mouseMove(window_.get(), in_window);
+    QVERIFY(ImageShown());
+    QTest::mouseMove(window_.get(), QPoint(400, 450));  // below the window
+    QVERIFY(!ImageShown());
+    QTest::mouseMove(window_.get(), in_window);
+    QVERIFY(ImageShown());
     QTest::mouseMove(folder, folder->rect().center());
+    QVERIFY(!ImageShown());
     QMenu* menu = folder->menu();
     QTRY_VERIFY(menu->isVisible());
-    QTRY_VERIFY(order.RaisedAfterShown(menu));
     QTest::mouseMove(menu, MiddleOf(menu, 0));  // on S: its menu opens
+    QVERIFY(!ImageShown());
     QMenu* submenu = menu->actions().at(0)->menu();
     QTRY_VERIFY(submenu->isVisible());
-    QTRY_VERIFY(order.RaisedAfterShown(submenu));
-    qApp->removeEventFilter(&order);
-    QTest::keyClick(submenu, Qt::Key_Escape);  // cancelled
+    QTest::mouseMove(submenu, MiddleOf(submenu, 0));
+    QVERIFY(!ImageShown());
+    // Below the menus, in the window again.
+    QTest::mouseMove(window_.get(), in_window);
+    QVERIFY(ImageShown());
+    QTest::keyClick(window_.get(), Qt::Key_Escape);  // cancelled
     QVERIFY(!Dragging());
-    QTest::mouseRelease(menu, Qt::LeftButton, {}, MiddleOf(menu, 0));
+    QVERIFY(!ImageShown());
+    QTest::mouseRelease(window_.get(), Qt::LeftButton, {}, in_window);
 }
 
 }  // namespace tsuzuku

@@ -57,9 +57,12 @@ class IBookmarkPrompts;
 // drops (the bookmark manager's list), drag events with the bookmarks' data
 // are sent to it. Items dragged from the bookmark manager (the system's
 // drag) are dropped on the bar and in the menus as well. The image of the
-// item dragged is over the mouse, the mouse in its middle a little low, and
-// the cursor says what it would do there (DropAnswer): forbidden only where
-// something cannot take it (M18.3-01, M18.3-02).
+// item dragged is over the mouse, the mouse in its middle a little low
+// (M18.3-01), drawn in the bar's window: no window of its own, which
+// Wayland would not let follow the mouse (M19-03). The menus open below the
+// bar, over the window: over the bar and the menus it is hidden, out of
+// the window too. The cursor says what the drag would do there
+// (DropAnswer): forbidden only where something cannot take it (M18.3-02).
 class BookmarkBar : public QWidget {
     Q_OBJECT
 
@@ -208,9 +211,10 @@ private:
     // The mouse and the keys are taken as they reach a widget, not before
     // in its window.
     bool OnDragEvent(QObject* watched, QEvent* event);
-    // The drag's image on top of the windows while a drag goes on: a menu
-    // shown later is over it (M18.3-03).
-    void RaiseDragImage();
+    // The drag's image where the mouse is, at global: in the bar's window,
+    // but not over the bar or a menu (over_bar_or_menu), nor out of the
+    // window (M19-03).
+    void PlaceDragImage(const QPoint& global, bool over_bar_or_menu);
     // The open menu filled here at global: the last opened when they
     // overlap (the menus open are a chain).
     static QMenu* OpenMenuAt(const QPoint& global);
@@ -264,7 +268,7 @@ private:
     std::unique_ptr<Drag> drag_;       // the drag going on, if any
     QList<IDropTarget*> targets_;      // AddDropTarget()'s
     QTimer* open_timer_ = nullptr;     // a folder's menu opening (Drag::opening)
-    QLabel* drag_image_ = nullptr;     // the item dragged, beside the mouse
+    QPointer<QLabel> drag_image_;      // the item dragged, in the bar's window
     int drop_line_x_ = -1;             // the line of a drop between buttons; -1: none
     QPointer<QToolButton> drop_into_;  // the folder's button a drop goes into
     QIcon folder_icon_;

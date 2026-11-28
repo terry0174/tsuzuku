@@ -21,7 +21,6 @@
 #include <QStyleOptionToolButton>
 #include <QTimer>
 #include <QToolButton>
-#include <QWindow>
 
 #include <algorithm>
 #include <functional>
@@ -88,6 +87,33 @@ QPoint HotSpotOf(const QSize& image)
     return {image.width() / 2, image.height() * 2 / 3};
 }
 
+// The drag's image is half seen through, as the drags of Windows.
+constexpr qreal kDragImageOpacity = 0.7;
+
+// image, half seen through: what the drag's image shows. Drawn so, not as a
+// window half seen through, which on X11 needs a compositor.
+QPixmap Faded(const QPixmap& image)
+{
+    if (image.isNull()) {
+        return image;
+    }
+    QPixmap faded(image.size());
+    faded.setDevicePixelRatio(image.devicePixelRatio());
+    faded.fill(Qt::transparent);
+    QPainter painter(&faded);
+    painter.setOpacity(kDragImageOpacity);
+    painter.drawPixmap(0, 0, image);
+    return faded;
+}
+
+// Whether the bar can take the mouse in a drag (QWidget::grabMouse()), as
+// the menus open and close: Wayland lets only popups take it (Qt warns);
+// there the window pressed on keeps the mouse until it is let go (M19).
+bool CanGrabMouse()
+{
+    return !QGuiApplication::platformName().startsWith(QLatin1String("wayland"));
+}
+
 // The cursor of a drag over a place that answered so (M18.3-02).
 Qt::CursorShape CursorOf(DropAnswer answer)
 {
@@ -100,43 +126,6 @@ Qt::CursorShape CursorOf(DropAnswer answer)
             break;
     }
     return Qt::ArrowCursor;
-}
-
-// The widget at global, as QApplication::widgetAt() finds it, but not in a
-// window the mouse goes through: the drag's image, over the mouse
-// (M18.3-01). The system's window there, unless the system finds one of
-// those: on Windows it finds the program's own windows first, those too
-// (the image has a hole under the mouse to be seen past); offscreen it sees
-// no holes. Then the last made of the others there, as Qt's own drags
-// (QSimpleDrag) find it.
-QWidget* WidgetAt(const QPoint& global)
-{
-    const auto goes_through = [](const QWindow* window) {
-        return window->flags().testFlag(Qt::WindowTransparentForInput);
-    };
-    QWindow* window = QGuiApplication::topLevelAt(global);
-    if (window != nullptr && goes_through(window)) {
-        window = nullptr;
-        const QWindowList windows = QGuiApplication::topLevelWindows();  // the first made first
-        for (auto it = windows.crbegin(); it != windows.crend(); ++it) {
-            // With its frame: its title bar is over what is under it too.
-            if ((*it)->isVisible() && !goes_through(*it) &&
-                (*it)->frameGeometry().contains(global)) {
-                window = *it;
-                break;
-            }
-        }
-    }
-    if (window == nullptr) {
-        return nullptr;
-    }
-    for (QWidget* top : QApplication::topLevelWidgets()) {
-        if (top->windowHandle() == window) {
-            QWidget* child = top->childAt(top->mapFromGlobal(global));
-            return child != nullptr ? child : top;
-        }
-    }
-    return nullptr;
 }
 
 // How long a drag stays on a folder's button before its menu opens (M18-11).
@@ -1026,31 +1015,25 @@ void BookmarkBar::BeginDrag(std::unique_ptr<Drag> drag, const QPixmap& image, co
     qApp->installEventFilter(this);
     // From the bar (no menu open): the mouse the bar's, as menus open and
     // close over it. From a menu, the menus keep it.
-    if (QApplication::activePopupWidget() == nullptr && isVisible()) {
+    if (CanGrabMouse() && QApplication::activePopupWidget() == nullptr && isVisible()) {
         grabMouse();
         drag_->grabbed = true;
     }
     QGuiApplication::setOverrideCursor(CursorOf(DropAnswer::None));  // MoveDrag() tells
-    if (drag_image_ == nullptr) {
-        drag_image_ =
-            new QLabel(this, Qt::ToolTip | Qt::FramelessWindowHint | Qt::WindowTransparentForInput |
-                                 Qt::WindowDoesNotAcceptFocus);
+    // The image in the bar's window, over its other widgets (M19-03).
+    QWidget* top = window();
+    if (drag_image_ == nullptr || drag_image_->parentWidget() != top) {
+        delete drag_image_;
+        drag_image_ = new QLabel(top);
         drag_image_->setObjectName(QStringLiteral("bookmarkDragImage"));
+        // Passed by, looking for what is under the mouse (QWidget::childAt()).
         drag_image_->setAttribute(Qt::WA_TransparentForMouseEvents);
-        drag_image_->setAttribute(Qt::WA_ShowWithoutActivating);
-        drag_image_->setWindowOpacity(0.7);
     }
-    drag_image_->setPixmap(image);
+    drag_image_->setPixmap(Faded(image));
     drag_image_->adjustSize();
-    // Over the mouse (M18.3-01), with a hole under it: the system sees what
-    // the drag is over through it (WidgetAt()). 3 pixels square, as on a
-    // scaled screen Qt rounds the hole and the mouse to the screen's pixels.
-    const QPoint hot_spot = HotSpotOf(drag_image_->size());
-    drag_image_->setMask(QRegion(drag_image_->rect()) -
-                         QRegion(QRect(hot_spot - QPoint(1, 1), QSize(3, 3))));
-    drag_image_->move(global - hot_spot);
-    drag_image_->show();
-    MoveDrag(global);
+    drag_image_->hide();
+    drag_image_->raise();
+    MoveDrag(global);  // shown there, where it can be seen
 }
 
 void BookmarkBar::MoveDrag(const QPoint& global)
@@ -1058,12 +1041,10 @@ void BookmarkBar::MoveDrag(const QPoint& global)
     if (drag_ == nullptr) {
         return;
     }
-    if (drag_image_ != nullptr) {
-        drag_image_->move(global - HotSpotOf(drag_image_->size()));
-    }
     QMenu* menu = OpenMenuAt(global);
     const QPoint pos = mapFromGlobal(global);
     const bool on_bar = menu == nullptr && isVisible() && rect().contains(pos);
+    PlaceDragImage(global, menu != nullptr || on_bar);
     IDropTarget* place = menu == nullptr && !on_bar ? TargetAt(global) : nullptr;
     QWidget* other = menu == nullptr && !on_bar && place == nullptr ? OtherAt(global) : nullptr;
     // Left: what it showed there.
@@ -1281,26 +1262,24 @@ bool BookmarkBar::OnDragEvent(QObject* watched, QEvent* event)
                 ClosePopups();
             }
             return true;
-        case QEvent::Show:
-            // A window shown over the image, as a folder's menu opening
-            // (M18-11): Qt raises a menu as it shows it. The image goes on
-            // top again (M18.3-03): now, before the system shows the window,
-            // and once it has.
-            if (watched != drag_image_ && static_cast<QWidget*>(watched)->isWindow()) {
-                RaiseDragImage();
-                QTimer::singleShot(0, this, &BookmarkBar::RaiseDragImage);
-            }
-            return false;
         default:
             return false;
     }
 }
 
-void BookmarkBar::RaiseDragImage()
+void BookmarkBar::PlaceDragImage(const QPoint& global, bool over_bar_or_menu)
 {
-    if (drag_ != nullptr && drag_image_ != nullptr && drag_image_->isVisible()) {
-        drag_image_->raise();
+    if (drag_image_ == nullptr) {
+        return;
     }
+    const QWidget* top = drag_image_->parentWidget();
+    const QPoint pos = top->mapFromGlobal(global);
+    if (over_bar_or_menu || !top->rect().contains(pos)) {
+        drag_image_->hide();
+        return;
+    }
+    drag_image_->move(pos - HotSpotOf(drag_image_->size()));
+    drag_image_->show();
 }
 
 QMenu* BookmarkBar::OpenMenuAt(const QPoint& global)
@@ -1321,7 +1300,7 @@ QMenu* BookmarkBar::OpenMenuAt(const QPoint& global)
 
 QWidget* BookmarkBar::OtherAt(const QPoint& global) const
 {
-    for (QWidget* at = WidgetAt(global); at != nullptr; at = at->parentWidget()) {
+    for (QWidget* at = QApplication::widgetAt(global); at != nullptr; at = at->parentWidget()) {
         if (at == this || qobject_cast<QMenu*>(at) != nullptr) {
             return nullptr;
         }
@@ -1337,7 +1316,7 @@ QWidget* BookmarkBar::OtherAt(const QPoint& global) const
 
 IDropTarget* BookmarkBar::TargetAt(const QPoint& global) const
 {
-    QWidget* at = WidgetAt(global);
+    QWidget* at = QApplication::widgetAt(global);
     if (at == nullptr) {
         return nullptr;
     }
@@ -1406,8 +1385,8 @@ void BookmarkBar::OpenMenuOfButton()
         drag_->menu = nullptr;
     }
     ClosePopups();
-    // The mouse the bar's as the menus close and open.
-    if (!drag_->grabbed && isVisible()) {
+    // The mouse the bar's as the menus close and open (where it can be).
+    if (!drag_->grabbed && isVisible() && CanGrabMouse()) {
         grabMouse();
         drag_->grabbed = true;
     }

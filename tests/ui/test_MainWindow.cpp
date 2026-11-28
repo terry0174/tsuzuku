@@ -361,6 +361,7 @@ private slots:
     void itemDrag_ontoTheBookmarksBar_addsThemThere();
     void itemDrag_fileOperationRunning_theFoldersTakeNone();
     void itemDrag_overItselfOrElsewhere_forbiddenOnlyWhereItCannotGo();
+    void itemDrag_image_inTheWindowOverTheThumbnailsNotOverTheBookmarksBar();
     void emptyFolder_pathTypedOrMiddleClicked_backspaceGoesUp();
     void bookmarksBar_tabInTheThumbnails_keysStayOffTheBar();
     void bookmarkManager_openABookmark_closesAndGoesThere();
@@ -5737,6 +5738,56 @@ void TestMainWindow::itemDrag_overItselfOrElsewhere_forbiddenOnlyWhereItCannotGo
              Qt::ArrowCursor);
     QTest::keyClick(viewport, Qt::Key_Escape);  // cancelled
     QVERIFY(QGuiApplication::overrideCursor() == nullptr);
+    QTest::mouseRelease(viewport, Qt::LeftButton, {}, from);
+    QVERIFY(QFileInfo::exists(Data(QStringLiteral("作品A/002.jpg"))));
+}
+
+void TestMainWindow::itemDrag_image_inTheWindowOverTheThumbnailsNotOverTheBookmarksBar()
+{
+    // M19-03: the drag's image is drawn in the window (no window of its own,
+    // which Wayland would not let follow the mouse), over the thumbnails
+    // under the mouse; over the bookmarks bar hidden, the bar showing where
+    // the items go.
+    settings_->SetShowBookmarksBar(true);  // hidden at first (M18-08)
+    MainWindow window(*settings_, paths_);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    auto* list =
+        window.findChild<ThumbnailPanel*>()->findChild<QListView*>(QStringLiteral("thumbnailList"));
+    QWidget* viewport = list->viewport();
+    const QPoint from = ThumbnailCenter(list, QStringLiteral("002.jpg"));
+    const QPoint onto = ThumbnailCenter(list, QStringLiteral("第1話"));
+    QVERIFY(!from.isNull() && !onto.isNull());
+    QTest::mousePress(viewport, Qt::LeftButton, {}, from);
+    QTest::mouseMove(viewport, from + QPoint(QApplication::startDragDistance() + 2, 0));
+    auto* image = window.findChild<QLabel*>(QStringLiteral("bookmarkDragImage"));
+    QVERIFY(image != nullptr && image->isVisible());
+    QVERIFY(!image->isWindow());
+    QCOMPARE(image->parentWidget(), &window);
+    QCursor::setPos(viewport->mapToGlobal(onto));  // offscreen: the widget under the mouse
+    QTest::mouseMove(viewport, onto);
+    QVERIFY(image->geometry().contains(viewport->mapTo(&window, onto)));
+    // Over the other widgets of the window: the last of them.
+    const QWidget* top = nullptr;
+    for (QObject* child : window.children()) {
+        auto* widget = qobject_cast<QWidget*>(child);
+        if (widget != nullptr && !widget->isWindow() && widget->isVisible()) {
+            top = widget;
+        }
+    }
+    QCOMPARE(top, image);
+    // Over the folder, it still goes there: the image is not in the way.
+    QVERIFY(QGuiApplication::overrideCursor() != nullptr);
+    QCOMPARE(QGuiApplication::overrideCursor()->shape(), Qt::DragMoveCursor);
+    auto* bar = window.findChild<BookmarkBar*>();
+    QVERIFY(bar->isVisible());
+    const QPoint on_bar(bar->width() / 2, bar->height() / 2);
+    QCursor::setPos(bar->mapToGlobal(on_bar));
+    QTest::mouseMove(bar, on_bar);
+    QVERIFY(!image->isVisible());
+    QTest::keyClick(viewport, Qt::Key_Escape);  // cancelled
+    QVERIFY(!image->isVisible());
     QTest::mouseRelease(viewport, Qt::LeftButton, {}, from);
     QVERIFY(QFileInfo::exists(Data(QStringLiteral("作品A/002.jpg"))));
 }
