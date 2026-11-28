@@ -339,6 +339,7 @@ private slots:
     void animation_clear_keepsTheFramesWithItsPage();
     void animation_windowMinimized_pausesAndPlaysOn();
     void animation_windowNotShownBySystem_pausesAndPlaysOn();
+    void animation_openedWhileMinimized_playsOnceRestored();
     void animation_framesLate_saysItWaitsForTheIndicator();
     void animation_pageCacheTooSmall_decodesWhilePlaying();
     void animationActions_stillPage_onlyPlayingAndSteppingAreDisabled();
@@ -3314,6 +3315,23 @@ void TestPreviewPanel::animation_windowNotShownBySystem_pausesAndPlaysOn()
     panel->show();
     QVERIFY(QTest::qWaitForWindowExposed(panel.get()));
     QTRY_VERIFY(player.IsPlaying());
+}
+
+void TestPreviewPanel::animation_openedWhileMinimized_playsOnceRestored()
+{
+    // Opened out of sight (minimized; on Wayland not shown by the system):
+    // it does not play until the window is back, as the reading mode's (M19
+    // code review: the preview's played and decoded meanwhile).
+    QVERIFY(NavigateAndWait(kAnimations));
+    const auto panel = MakePanel(QSize(64, 48));
+    QVERIFY(panel);
+    panel->setWindowState(Qt::WindowMinimized);
+    QVERIFY(ShowAndWait(*panel, PathIn(kAnimations, QStringLiteral("001.gif"))));
+    QTRY_VERIFY_WITH_TIMEOUT(panel->IsAnimated(), kTimeoutMs);
+    AnimationPlayer& player = panel->GetAnimation();
+    QVERIFY(!player.IsPlaying());
+    panel->setWindowState(Qt::WindowNoState);
+    QVERIFY(player.IsPlaying());
 }
 
 void TestPreviewPanel::animation_framesLate_saysItWaitsForTheIndicator()

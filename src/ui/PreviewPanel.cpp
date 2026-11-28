@@ -2646,6 +2646,12 @@ void PreviewPanel::OpenAnimation(std::array<std::optional<KeptFrames>, PageLoade
                     std::move(kept[slot]), page.image->file);
         player.SetAutoplay(animation_autoplay_);
         room = std::max<qint64>(room - player.GetPlannedBytes(), 0);
+        if (sight_->IsOutOfSight() && player.IsPlaying()) {
+            // Opened out of sight (minimized): it plays once the window is
+            // back, as the reading mode's (M19 code review).
+            paused_out_of_sight_[slot] = true;
+            player.Pause();
+        }
     }
     turn_slot_ = in_turn ? animated.first() : -1;
     turns_by_itself_ = in_turn && animation_autoplay_;
