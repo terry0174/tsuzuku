@@ -91,17 +91,17 @@ private slots:
     void changes_eachSetting_loggedInTheWordsOfTheSettingsFile();
     void advanced_filenameEncoding_showsAndWritesTheSetting();
     void advanced_crashDump_isWrittenAndRestored();
-    void advanced_memoryEstimate_followsTheSliders();
-    void advanced_mostOverTheComputersMemory_warns();
-    void advanced_newMemorySliders_writeTheSettings();
-    void advanced_pixelLimit_isInTheMemorySection();
+    void memory_estimate_followsTheSliders();
+    void memory_mostOverTheComputersMemory_warns();
+    void memory_newSliders_writeTheSettings();
+    void memory_pixelLimit_isInTheMemorySection();
     void page_rowGrows_everyRowAsTallAsItNeeds();
     void notes_cachesAndOverlay_sayWhatTheyAreFor();
     void slider_dragging_appliesOnlyOnRelease();
     void slider_keyboard_appliesAtOnce();
     void slider_valueBetweenSteps_isShownUntilMoved();
     void sliders_eachPage_lineUpAlsoAfterTheFontChanges();
-    void advancedSliders_lineUpWithTheFontSizeOfTheTheme();
+    void memoryAndAdvancedSliders_lineUpWithTheFontSizeOfTheTheme();
     void slider_aloneOnItsPage_keepsItsWidthWhileDragged();
     void mnemonics_eachTab_eachLetterOnce();
     void restoreAll_button_besideCloseWithoutALetter();
@@ -386,11 +386,11 @@ void TestSettingsDialog::construct_withShortcuts_hasTheShortcutsTabBeforeAdvance
     for (int i = 0; i < tabs->count(); ++i) {
         names << tabs->tabText(i);
     }
-    QCOMPARE(names,
-             (QStringList{QStringLiteral("&General"), QStringLiteral("&Thumbnails"),
-                          QStringLiteral("&Preview"), QStringLiteral("A&nimation"),
-                          QStringLiteral("&Reading"), QStringLiteral("&File Operations"),
-                          QStringLiteral("&Keyboard Shortcuts"), QStringLiteral("A&dvanced")}));
+    QCOMPARE(names, (QStringList{QStringLiteral("&General"), QStringLiteral("&Thumbnails"),
+                                 QStringLiteral("&Preview"), QStringLiteral("A&nimation"),
+                                 QStringLiteral("&Reading"), QStringLiteral("&File Operations"),
+                                 QStringLiteral("&Keyboard Shortcuts"), QStringLiteral("&Memory"),
+                                 QStringLiteral("A&dvanced")}));
 }
 
 void TestSettingsDialog::construct_tabs_areAllInView()
@@ -692,12 +692,14 @@ void TestSettingsDialog::groups_eachTab_theSettingsOfTable1InOrder()
             {QStringLiteral("&File Operations"),
              {{QStringLiteral("Deleting"), {"deleteMethodCombo", "confirmTrashCheck"}},
               {QStringLiteral("Opening"), {"externalProgramEdit"}}}},
+            // The pixel limit with the memory since M18.5 (待確認問題 14); the
+            // memory on its own tab since M18.5-03.
+            {QStringLiteral("&Memory"),
+             {{QStringLiteral("Memory"),
+               {"thumbnailMemorySlider", "pageMemorySlider", "archiveMemorySlider",
+                "decodeMemorySlider", "maxMegapixelsSlider", "preloadPagesSlider"}}}},
             {QStringLiteral("A&dvanced"),
              {{QStringLiteral("Performance"), {"readThreadsSlider", "decodeThreadsSlider"}},
-              // The pixel limit with the memory since M18.5 (待確認問題 14).
-              {QStringLiteral("Memory"),
-               {"thumbnailMemorySlider", "pageMemorySlider", "archiveMemorySlider",
-                "decodeMemorySlider", "maxMegapixelsSlider", "preloadPagesSlider"}},
               {QStringLiteral("Archives"), {"detectEncodingCheck", "filenameEncodingCombo"}},
               {QStringLiteral("Diagnostics"),
 #ifdef Q_OS_WIN
@@ -1524,7 +1526,7 @@ void TestSettingsDialog::construct_tabs_areGeneralThumbnailsFileOperationsAndAdv
     QCOMPARE(names, (QStringList{QStringLiteral("&General"), QStringLiteral("&Thumbnails"),
                                  QStringLiteral("&Preview"), QStringLiteral("A&nimation"),
                                  QStringLiteral("&Reading"), QStringLiteral("&File Operations"),
-                                 QStringLiteral("A&dvanced")}));
+                                 QStringLiteral("&Memory"), QStringLiteral("A&dvanced")}));
 }
 
 void TestSettingsDialog::tabs_eachSettingIsOnTheTabOfWhatItIsFor()
@@ -1539,9 +1541,13 @@ void TestSettingsDialog::tabs_eachSettingIsOnTheTabOfWhatItIsFor()
         return widget != nullptr && page != nullptr && page->isAncestorOf(widget);
     };
     // M15 (待確認問題 3、4): the memory together on Advanced, and what both
-    // page modes share on General.
-    for (const char* name : {"thumbnailMemorySlider", "pageMemorySlider", "preloadPagesSlider"}) {
-        QVERIFY2(on(name, QStringLiteral("A&dvanced")), name);
+    // page modes share on General. The memory on its own tab since M18.5-03
+    // (Advanced, with its expected use, was taller than the screen), the
+    // pixel limit with it (M18.5, 待確認問題 14).
+    for (const char* name :
+         {"memoryBar", "thumbnailMemorySlider", "pageMemorySlider", "archiveMemorySlider",
+          "decodeMemorySlider", "maxMegapixelsSlider", "preloadPagesSlider"}) {
+        QVERIFY2(on(name, QStringLiteral("&Memory")), name);
     }
     for (const char* name : {"interpolationCombo", "atLastPageCombo", "sliderThumbnailsCheck"}) {
         QVERIFY2(on(name, QStringLiteral("&General")), name);
@@ -1568,9 +1574,9 @@ void TestSettingsDialog::tabs_eachSettingIsOnTheTabOfWhatItIsFor()
     }
     QVERIFY(on("openImageModeCombo", QStringLiteral("&General")));   // M14-08
     QVERIFY(on("openFolderModeCombo", QStringLiteral("&General")));  // M14-07
-    for (const char* name : {"readThreadsSlider", "decodeThreadsSlider", "maxMegapixelsSlider",
-                             "filenameEncodingCombo", "detectEncodingCheck", "logLevelCombo",
-                             "maxLogFilesSlider", "debugOverlayCheck"}) {
+    for (const char* name :
+         {"readThreadsSlider", "decodeThreadsSlider", "filenameEncodingCombo",
+          "detectEncodingCheck", "logLevelCombo", "maxLogFilesSlider", "debugOverlayCheck"}) {
         QVERIFY2(on(name, QStringLiteral("A&dvanced")), name);
     }
 }
@@ -1863,8 +1869,8 @@ void TestSettingsDialog::animation_tab_hasTheAnimationSettingsAndAppliesThem()
                                            "as the decoding threads; the others decode one frame "
                                            "at a time.")),
              qPrintable(notes.join(u'\n')));
-    QVERIFY(notes.contains(QStringLiteral(
-        "The frames are kept in the page cache: Page memory, on the Advanced tab.")));
+    QVERIFY(notes.contains(
+        QStringLiteral("The frames are kept in the page cache: Page memory, on the Memory tab.")));
     QVERIFY(notes.contains(QStringLiteral(
         "Animations whose frames do not all fit, when they decode slower than they play.")));
     // Nothing of them left on the preview's tab.
@@ -2081,12 +2087,12 @@ void TestSettingsDialog::advanced_crashDump_isWrittenAndRestored()
 #endif
 }
 
-void TestSettingsDialog::advanced_memoryEstimate_followsTheSliders()
+void TestSettingsDialog::memory_estimate_followsTheSliders()
 {
     // docs/milestones/M18.5-memory.md, 設定畫面: the expected use, usually and
     // at most, at once as the sliders move.
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
-    ShowOnTab(dialog, QStringLiteral("A&dvanced"));
+    ShowOnTab(dialog, QStringLiteral("&Memory"));
     const auto shown = [&dialog](const char* name) {
         const QByteArray prefix = QByteArray("memory") + name;
         return Find<QLabel>(dialog, (prefix + "Number").constData())->text() + u' ' +
@@ -2102,11 +2108,11 @@ void TestSettingsDialog::advanced_memoryEstimate_followsTheSliders()
     QCOMPARE(shown("Most"), QStringLiteral("2.2 GB"));         // 2,240 MB
 }
 
-void TestSettingsDialog::advanced_mostOverTheComputersMemory_warns()
+void TestSettingsDialog::memory_mostOverTheComputersMemory_warns()
 {
     // Only when at most is more than the computer has (待確認問題 15).
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
-    ShowOnTab(dialog, QStringLiteral("A&dvanced"));
+    ShowOnTab(dialog, QStringLiteral("&Memory"));
     auto* view = dialog.findChild<MemoryUsageView*>();
     QVERIFY(view != nullptr);
     view->SetComputerMemory(qint64(2) << 30);
@@ -2128,7 +2134,7 @@ void TestSettingsDialog::advanced_mostOverTheComputersMemory_warns()
     QVERIFY(!Find<QWidget>(dialog, "memoryWarning")->isVisible());
 }
 
-void TestSettingsDialog::advanced_newMemorySliders_writeTheSettings()
+void TestSettingsDialog::memory_newSliders_writeTheSettings()
 {
     // The solid archives' cache and the decoding memory (M18.5).
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
@@ -2142,16 +2148,17 @@ void TestSettingsDialog::advanced_newMemorySliders_writeTheSettings()
     QCOMPARE(changed.count(), 2);
 }
 
-void TestSettingsDialog::advanced_pixelLimit_isInTheMemorySection()
+void TestSettingsDialog::memory_pixelLimit_isInTheMemorySection()
 {
     // With the other memory settings (待確認問題 14): it decides the large
-    // images' part of the statistics.
+    // images' part of the statistics. Under the expected use, on the
+    // memory's own tab since M18.5-03 (the performance, above it before, on
+    // Advanced: tabs_eachSettingIsOnTheTabOfWhatItIsFor()).
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
-    ShowOnTab(dialog, QStringLiteral("A&dvanced"));
+    ShowOnTab(dialog, QStringLiteral("&Memory"));
     const auto top = [&dialog](const char* name) {
         return Find<QWidget>(dialog, name)->mapTo(&dialog, QPoint()).y();
     };
-    QVERIFY(top("decodeThreadsSlider") < top("memoryBar"));
     QVERIFY(top("memoryBar") < top("thumbnailMemorySlider"));
     QVERIFY(top("decodeMemorySlider") < top("maxMegapixelsSlider"));
     QVERIFY(top("maxMegapixelsSlider") < top("preloadPagesSlider"));
@@ -2167,9 +2174,9 @@ void TestSettingsDialog::page_rowGrows_everyRowAsTallAsItNeeds()
     // below it too tall (M18.5, Qt 6.12). The page is not as wide as its
     // form would be (the dialog is wider or narrower): the two widths differ.
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
-    ShowOnTab(dialog, QStringLiteral("A&dvanced"));
+    ShowOnTab(dialog, QStringLiteral("&Memory"));  // on Advanced until M18.5-03
     QWidget* content =
-        TabPage(dialog, QStringLiteral("A&dvanced"))->findChild<QScrollArea*>()->widget();
+        TabPage(dialog, QStringLiteral("&Memory"))->findChild<QScrollArea*>()->widget();
     const auto* form = qobject_cast<const QFormLayout*>(content->layout()->itemAt(0)->layout());
     QVERIFY(form != nullptr);
     QVERIFY(content->width() != form->sizeHint().width());
@@ -2226,8 +2233,9 @@ void TestSettingsDialog::advanced_filenameEncoding_showsAndWritesTheSetting()
 
 void TestSettingsDialog::notes_cachesAndOverlay_sayWhatTheyAreFor()
 {
-    // M8, 圖 2: the two caches told apart (together on Advanced since M15;
-    // the reading mode keeps pages too), and the overlay's key.
+    // M8, 圖 2: the two caches told apart (together on Advanced since M15, on
+    // the memory's own tab since M18.5-03; the reading mode keeps pages too),
+    // and the overlay's key.
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
     QCOMPARE(Find<QSlider>(dialog, "thumbnailMemorySlider")->value(), 1);  // 128, the default
     QCOMPARE(Find<QLabel>(dialog, "pageMemoryValue")->text(), QStringLiteral("256 MB"));
@@ -2294,10 +2302,12 @@ void TestSettingsDialog::sliders_eachPage_lineUpAlsoAfterTheFontChanges()
     const QList<std::pair<QString, QList<const char*>>> pages{
         {QStringLiteral("&Thumbnails"), {"thumbnailSize"}},
         {QStringLiteral("A&nimation"), {"framesAtOnce"}},
-        {QStringLiteral("A&dvanced"),
-         {"readThreads", "decodeThreads", "maxMegapixels", "thumbnailMemory", "pageMemory",
-          "archiveMemory", "decodeMemory", "preloadPages",
-          "maxLogFiles"}},  // the memory's here since M15; two more in M18.5
+        // The memory's on Advanced since M15, two more in M18.5, on their own
+        // tab since M18.5-03.
+        {QStringLiteral("&Memory"),
+         {"thumbnailMemory", "pageMemory", "archiveMemory", "decodeMemory", "maxMegapixels",
+          "preloadPages"}},
+        {QStringLiteral("A&dvanced"), {"readThreads", "decodeThreads", "maxLogFiles"}},
     };
     for (const auto& [tab, names] : pages) {
         SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
@@ -2327,32 +2337,33 @@ void TestSettingsDialog::sliders_eachPage_lineUpAlsoAfterTheFontChanges()
         }
     }
 }
-void TestSettingsDialog::advancedSliders_lineUpWithTheFontSizeOfTheTheme()
+void TestSettingsDialog::memoryAndAdvancedSliders_lineUpWithTheFontSizeOfTheTheme()
 {
     // As the program opens the dialog: the size of the interface is in the
     // style sheet, which reaches the controls when they are shown, the
-    // dialog first and its children after.
+    // dialog first and its children after. The memory's on their own tab
+    // since M18.5-03, on Advanced before.
     ApplyTheme(ThemePreference::Dark);
     ApplyFontSize(24);
     const auto restore = qScopeGuard([] { ApplyFontSize(0); });
-    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
-    QTabWidget* tabs = Find<QTabWidget>(dialog, "settingsTabs");
-    for (int i = 0; i < tabs->count(); ++i) {
-        if (tabs->tabText(i) == QLatin1String("A&dvanced")) {
-            tabs->setCurrentIndex(i);
+    const QList<std::pair<QString, QList<const char*>>> pages{
+        {QStringLiteral("&Memory"),
+         {"thumbnailMemorySlider", "pageMemorySlider", "archiveMemorySlider", "decodeMemorySlider",
+          "maxMegapixelsSlider", "preloadPagesSlider"}},
+        {QStringLiteral("A&dvanced"),
+         {"readThreadsSlider", "decodeThreadsSlider", "maxLogFilesSlider"}},
+    };
+    for (const auto& [tab, names] : pages) {
+        SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+        ShowOnTab(dialog, tab);
+        QSet<int> ends;
+        for (const char* name : names) {
+            const QSlider* slider = Find<QSlider>(dialog, name);
+            QCOMPARE(slider->font().pointSize(), 24);
+            ends << slider->mapTo(&dialog, QPoint(slider->width(), 0)).x();
         }
+        QVERIFY2(ends.size() == 1, qPrintable(tab));
     }
-    dialog.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&dialog));
-    QSet<int> ends;
-    for (const char* name :
-         {"readThreadsSlider", "decodeThreadsSlider", "maxMegapixelsSlider",
-          "thumbnailMemorySlider", "pageMemorySlider", "preloadPagesSlider", "maxLogFilesSlider"}) {
-        const QSlider* slider = Find<QSlider>(dialog, name);
-        QCOMPARE(slider->font().pointSize(), 24);
-        ends << slider->mapTo(&dialog, QPoint(slider->width(), 0)).x();
-    }
-    QCOMPARE(ends.size(), 1);
 }
 
 void TestSettingsDialog::slider_aloneOnItsPage_keepsItsWidthWhileDragged()
@@ -2457,7 +2468,8 @@ void TestSettingsDialog::restoreAll_confirmed_everyTabAndTheShortcutsAtTheirDefa
     settings_->SetPreviewAnimationSpeed(2.0);                     // Animation
     settings_->SetReadingWidthPercent(70);                        // Reading
     settings_->SetConfirmMoveToTrash(false);                      // File Operations
-    settings_->SetPreloadPages(7);                                // Advanced
+    settings_->SetPreloadPages(7);                                // Memory
+    settings_->SetLogLevel(LogLevel::Debug);                      // Advanced
     QVERIFY(shortcuts_->BindShortcut(KeyContext::ThumbnailMode, KeyAction::SelectAll,
                                      QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_A)));
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
@@ -2478,6 +2490,7 @@ void TestSettingsDialog::restoreAll_confirmed_everyTabAndTheShortcutsAtTheirDefa
     QCOMPARE(settings_->GetReadingWidthPercent(), defaults.GetReadingWidthPercent());
     QCOMPARE(settings_->GetConfirmMoveToTrash(), defaults.GetConfirmMoveToTrash());
     QCOMPARE(settings_->GetPreloadPages(), defaults.GetPreloadPages());
+    QCOMPARE(settings_->GetLogLevel(), defaults.GetLogLevel());
     QCOMPARE(shortcuts_->GetShortcut(KeyContext::ThumbnailMode, KeyAction::SelectAll),
              QKeySequence(Qt::CTRL | Qt::Key_A));
     QVERIFY(changed.count() > 0);
@@ -2653,7 +2666,7 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     QCOMPARE(Find<QLabel>(dialog, "thumbnailSizeValue")->text(), QStringLiteral("200 pixels"));
     QCOMPARE(settings_->GetShowFilenames(), defaults.GetShowFilenames());
     QCOMPARE(settings_->GetFilenameFontSize(), defaults.GetFilenameFontSize());
-    QCOMPARE(settings_->GetThumbnailMemoryLimitMb(), 1024);  // on Advanced since M15
+    QCOMPARE(settings_->GetThumbnailMemoryLimitMb(), 1024);  // on Memory since M18.5-03
     QCOMPARE(settings_->GetPreviewDisplayMode(), DisplayMode::OriginalSize);
 
     QCOMPARE(settings_->GetPreviewAnimationSpeed(), 2.0);
@@ -2665,7 +2678,7 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     QCOMPARE(settings_->GetPreviewClickToTurn(), defaults.GetPreviewClickToTurn());
     QCOMPARE(settings_->GetAutoHideTopBar(), defaults.GetAutoHideTopBar());
     QCOMPARE(settings_->GetAutoHideBottomBar(), defaults.GetAutoHideBottomBar());
-    QCOMPARE(settings_->GetPageMemoryLimitMb(), 1024);  // on Advanced since M15
+    QCOMPARE(settings_->GetPageMemoryLimitMb(), 1024);  // on Memory since M18.5-03
     QCOMPARE(settings_->GetPreloadPages(), 7);
     QCOMPARE(settings_->GetDoublePage(), defaults.GetDoublePage());
     QCOMPARE(settings_->GetDoublePageFirstPageSingle(), defaults.GetDoublePageFirstPageSingle());
@@ -2705,20 +2718,27 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     QCOMPARE(settings_->GetExternalProgram(), defaults.GetExternalProgram());
     QVERIFY(Find<QLineEdit>(dialog, "externalProgramEdit")->text().isEmpty());
     QCOMPARE(settings_->GetReadThreadCount(), 4);
+    QCOMPARE(settings_->GetPreloadPages(), 7);
 
-    Find<QPushButton>(dialog, "advancedDefaults")->click();
-    QCOMPARE(settings_->GetReadThreadCount(), defaults.GetReadThreadCount());
-    QCOMPARE(settings_->GetThreadCount(), defaults.GetThreadCount());
+    // The memory's own tab since M18.5-03 (Advanced's before), the pixel
+    // limit with it (M18.5).
+    Find<QPushButton>(dialog, "memoryDefaults")->click();
     QCOMPARE(settings_->GetThumbnailMemoryLimitMb(), defaults.GetThumbnailMemoryLimitMb());
     QCOMPARE(settings_->GetPageMemoryLimitMb(), defaults.GetPageMemoryLimitMb());
     QCOMPARE(settings_->GetArchiveMemoryLimitMb(), defaults.GetArchiveMemoryLimitMb());
     QCOMPARE(settings_->GetDecodeMemoryLimitMb(), defaults.GetDecodeMemoryLimitMb());
+    QCOMPARE(settings_->GetMaxImageMegapixels(), defaults.GetMaxImageMegapixels());
     QCOMPARE(settings_->GetPreloadPages(), defaults.GetPreloadPages());
+    QCOMPARE(settings_->GetReadThreadCount(), 4);  // Advanced's
+    QCOMPARE(settings_->GetLogLevel(), LogLevel::Debug);
+
+    Find<QPushButton>(dialog, "advancedDefaults")->click();
+    QCOMPARE(settings_->GetReadThreadCount(), defaults.GetReadThreadCount());
+    QCOMPARE(settings_->GetThreadCount(), defaults.GetThreadCount());
     // The names in archives too (M15: left out since M9).
     QCOMPARE(settings_->GetDetectFilenameEncoding(), defaults.GetDetectFilenameEncoding());
     QCOMPARE(settings_->GetFallbackFilenameEncoding(), defaults.GetFallbackFilenameEncoding());
     QCOMPARE(settings_->GetShowDebugOverlay(), defaults.GetShowDebugOverlay());
-    QCOMPARE(settings_->GetMaxImageMegapixels(), defaults.GetMaxImageMegapixels());
     QCOMPARE(settings_->GetLogLevel(), defaults.GetLogLevel());
     QCOMPARE(settings_->GetMaxLogFiles(), defaults.GetMaxLogFiles());
 
@@ -2730,7 +2750,7 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     changed.clear();
     for (const char* name :
          {"appearanceDefaults", "thumbnailsDefaults", "previewDefaults", "animationDefaults",
-          "readingDefaults", "fileOperationsDefaults", "advancedDefaults"}) {
+          "readingDefaults", "fileOperationsDefaults", "memoryDefaults", "advancedDefaults"}) {
         Find<QPushButton>(dialog, name)->click();
     }
     QCOMPARE(changed.count(), 0);

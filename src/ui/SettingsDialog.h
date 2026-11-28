@@ -17,8 +17,8 @@ class KeyboardShortcutManager;
 class Settings;
 
 // The settings (docs/milestones/M6-thumbnail-mode.md, 設定介面, 圖 4): tabs for
-// the appearance, the thumbnails, the file operations and the advanced
-// settings. A change is written to settings at once and SettingsChanged()
+// the appearance, the thumbnails, the file operations, the memory and the
+// advanced settings. A change is written to settings at once and SettingsChanged()
 // tells the window to apply it and save; there is only a Close button. The
 // numbers but the font size are chosen among steps with sliders, whose value
 // applies when the slider is released.
@@ -60,6 +60,7 @@ private:
     QWidget* CreateAnimationPage();
     QWidget* CreateReadingPage();
     QWidget* CreateFileOperationsPage();
+    QWidget* CreateMemoryPage();
     QWidget* CreateAdvancedPage();
     // Logs the change of key, with its value as settings.json has it (M15,
     // 待處理清單 M11-R1: not the words of the interface), and emits

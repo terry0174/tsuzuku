@@ -740,7 +740,8 @@ SettingsDialog::SettingsDialog(Settings& settings, const QString& running_langua
     tabs_ = new QTabWidget(this);
     tabs_->setObjectName(QStringLiteral("settingsTabs"));
     // Every tab in view, never behind arrows: the dialog is as wide as they
-    // need (six since M7, seven since M12-06).
+    // need (six since M7, seven since M12-06, nine with the shortcuts' since
+    // M18.5-03).
     tabs_->setUsesScrollButtons(false);
     // General: Appearance before (M14-06).
     tabs_->addTab(CreateGeneralPage(), tr("&General"));
@@ -758,6 +759,7 @@ SettingsDialog::SettingsDialog(Settings& settings, const QString& running_langua
         });
         tabs_->addTab(page, tr("&Keyboard Shortcuts"));
     }
+    tabs_->addTab(CreateMemoryPage(), tr("&Memory"));  // M18.5-03: on Advanced before
     tabs_->addTab(CreateAdvancedPage(), tr("A&dvanced"));
 
     // Changes apply at once: Close only. Restore All on the left, away from
@@ -1255,7 +1257,7 @@ QWidget* SettingsDialog::CreateAnimationPage()
                   Note(tr("For WebP animations of whole frames, at most as many as the decoding "
                           "threads; the others decode one frame at a time."),
                        page),
-                  Note(tr("The frames are kept in the page cache: Page memory, on the Advanced "
+                  Note(tr("The frames are kept in the page cache: Page memory, on the Memory "
                           "tab."),
                        page)}));
 
@@ -1510,45 +1512,18 @@ QWidget* SettingsDialog::CreateFileOperationsPage()
     return page;
 }
 
-QWidget* SettingsDialog::CreateAdvancedPage()
+QWidget* SettingsDialog::CreateMemoryPage()
 {
-    // In groups (M15): what both modes share, and the diagnostics.
     QFormLayout* form = nullptr;
     QWidget* page = Page(&form, this);
-    const auto number = [](int value) {
-        return QString::number(value);
-    };
-
-    AddSection(form, tr("Performance"));
-    auto* read = new StepSlider(
-        QStringLiteral("readThreads"), kReadThreadCountSteps, settings_.GetReadThreadCount(),
-        number,
-        [this](int count) {
-            settings_.SetReadThreadCount(count);
-            Changed("performance.read_thread_count");
-        },
-        page);
-    AddRow(form, tr("Reading t&hreads:"), read,
-           Stack({read,
-                  Note(tr("Files are read in order; on a hard disk, 1 or 2 is faster."), page)}));
-    auto* decode = new StepSlider(
-        QStringLiteral("decodeThreads"), kThreadCountSteps, settings_.GetThreadCount(),
-        [](int count) {
-            return count > 0 ? QString::number(count)
-                             : tr("Automatic (%1)").arg(std::max(QThread::idealThreadCount(), 1));
-        },
-        [this](int count) {
-            settings_.SetThreadCount(count);
-            Changed("performance.thread_count");
-        },
-        page);
-    AddRow(form, tr("Decod&ing threads:"), decode, decode);
 
     // The caches (docs/milestones/M8-cache-and-timing.md, 圖 2) and the
     // preloading, together (M15: on the thumbnails' and the preview's tabs
     // before; the reading mode has the page cache and the preloading too).
     // Above them, what they make the program take, as they are moved
-    // (docs/milestones/M18.5-memory.md, 設定畫面, 圖 1).
+    // (docs/milestones/M18.5-memory.md, 設定畫面, 圖 1). On Advanced until
+    // M18.5-03: with the expected use, that page was taller than the screen,
+    // and the dialog, as tall as its tallest page, as tall as the screen.
     AddSection(form, tr("Memory"));
     auto* usage = new MemoryUsageView(page);
     usage->SetEstimate(MemoryEstimate::Of(settings_));
@@ -1566,7 +1541,8 @@ QWidget* SettingsDialog::CreateAdvancedPage()
             update_usage();
         },
         page);
-    AddRow(form, tr("Thumbnail &memory:"), memory,
+    // Not "&memory": the tab's letter (M18.5-03).
+    AddRow(form, tr("T&humbnail memory:"), memory,
            Stack({memory,
                   Note(tr("Thumbnails in the thumbnail mode and on the page slider."), page)}));
     auto* page_memory = new StepSlider(
@@ -1639,6 +1615,56 @@ QWidget* SettingsDialog::CreateAdvancedPage()
         page);
     AddRow(form, tr("Pages pr&eloaded:"), preload,
            Stack({preload, Note(tr("On each side of the page shown; 0 for none."), page)}));
+
+    align_values_ << LineUp({memory, page_memory, archive_memory, decode_memory, pixels, preload});
+
+    connect(AddRestoreButton(page, QStringLiteral("memoryDefaults")), &QPushButton::clicked, this,
+            [memory, page_memory, archive_memory, decode_memory, pixels, preload] {
+                const Settings defaults{QString()};  // never loaded: every value is the default
+                memory->SetValue(defaults.GetThumbnailMemoryLimitMb());
+                page_memory->SetValue(defaults.GetPageMemoryLimitMb());
+                archive_memory->SetValue(defaults.GetArchiveMemoryLimitMb());
+                decode_memory->SetValue(defaults.GetDecodeMemoryLimitMb());
+                pixels->SetValue(defaults.GetMaxImageMegapixels());
+                preload->SetValue(defaults.GetPreloadPages());
+            });
+    return page;
+}
+
+QWidget* SettingsDialog::CreateAdvancedPage()
+{
+    // In groups (M15): what both modes share, and the diagnostics. The memory
+    // on its own tab since M18.5-03.
+    QFormLayout* form = nullptr;
+    QWidget* page = Page(&form, this);
+    const auto number = [](int value) {
+        return QString::number(value);
+    };
+
+    AddSection(form, tr("Performance"));
+    auto* read = new StepSlider(
+        QStringLiteral("readThreads"), kReadThreadCountSteps, settings_.GetReadThreadCount(),
+        number,
+        [this](int count) {
+            settings_.SetReadThreadCount(count);
+            Changed("performance.read_thread_count");
+        },
+        page);
+    AddRow(form, tr("Reading t&hreads:"), read,
+           Stack({read,
+                  Note(tr("Files are read in order; on a hard disk, 1 or 2 is faster."), page)}));
+    auto* decode = new StepSlider(
+        QStringLiteral("decodeThreads"), kThreadCountSteps, settings_.GetThreadCount(),
+        [](int count) {
+            return count > 0 ? QString::number(count)
+                             : tr("Automatic (%1)").arg(std::max(QThread::idealThreadCount(), 1));
+        },
+        [this](int count) {
+            settings_.SetThreadCount(count);
+            Changed("performance.thread_count");
+        },
+        page);
+    AddRow(form, tr("Decod&ing threads:"), decode, decode);
 
     // Names in archives that are not UTF-8 (docs/milestones/M9-zip-cbz.md,
     // 檔名的編碼): detected first, the encoding chosen when that cannot tell.
@@ -1727,22 +1753,14 @@ QWidget* SettingsDialog::CreateAdvancedPage()
                                                     .arg(key.toString(QKeySequence::NativeText)),
                                 page)}));
 
-    align_values_ << LineUp(
-        {read, decode, memory, page_memory, archive_memory, decode_memory, pixels, preload, logs});
+    align_values_ << LineUp({read, decode, logs});
 
     // The names in archives too (M15: left out since M9).
     connect(AddRestoreButton(page, QStringLiteral("advancedDefaults")), &QPushButton::clicked, this,
-            [read, decode, pixels, memory, page_memory, archive_memory, decode_memory, preload,
-             detect, encoding, level, logs, dumps, overlay] {
+            [read, decode, detect, encoding, level, logs, dumps, overlay] {
                 const Settings defaults{QString()};  // never loaded: every value is the default
                 read->SetValue(defaults.GetReadThreadCount());
                 decode->SetValue(defaults.GetThreadCount());
-                pixels->SetValue(defaults.GetMaxImageMegapixels());
-                memory->SetValue(defaults.GetThumbnailMemoryLimitMb());
-                page_memory->SetValue(defaults.GetPageMemoryLimitMb());
-                archive_memory->SetValue(defaults.GetArchiveMemoryLimitMb());
-                decode_memory->SetValue(defaults.GetDecodeMemoryLimitMb());
-                preload->SetValue(defaults.GetPreloadPages());
                 detect->setChecked(defaults.GetDetectFilenameEncoding());
                 encoding->setCurrentIndex(
                     std::max(encoding->findData(int(defaults.GetFallbackFilenameEncoding())), 0));
