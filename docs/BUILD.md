@@ -116,7 +116,7 @@ ctest --preset dev
 4. **建立 `CMakeUserPresets.json`**：見[個人的 preset](#個人的-preset)。
 5. **建置與測試**：與 macOS 相同（`cmake --preset dev`、`cmake --build --preset dev`、`ctest --preset dev`）。
 
-程式在 `build/dev/tsuzuku`。
+程式在 `build/dev/src/tsuzuku`，工具在 `build/dev/tools/` 下各自的資料夾（例如 `build/dev/tools/memory-check/tsuzuku-memory-check`；Windows 的都在 `build/dev/` 下）。
 
 ### 在 Windows 的 WSL 中
 
@@ -137,7 +137,7 @@ wsl -d Ubuntu-24.04 --cd "~/tsuzuku" -- ctest --preset dev
 ```
 
 - Windows 這邊 commit 之後同步：`wsl -d Ubuntu-24.04 --cd "~/tsuzuku" -- git pull --ff-only`（`origin` 是 Windows 的 repo）
-- 執行：`wsl -d Ubuntu-24.04 -- ~/tsuzuku/build/dev/tsuzuku`
+- 執行：`wsl -d Ubuntu-24.04 -- ~/tsuzuku/build/dev/src/tsuzuku`
 - `wsl` 的 `--` 之後的指令會再經過 Linux 的 shell：`$` 會被展開，含變數的指令寫成腳本檔再執行
 
 ## 個人的 preset

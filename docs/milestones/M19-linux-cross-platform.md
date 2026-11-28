@@ -107,7 +107,7 @@ M18.5 的實測：快取不讓出空間，之後的頁、縮圖「記憶體不�
 
 | # | 操作 | 預期結果 | 結果 |
 |---|------|----------|------|
-| 1 | `wsl -d Ubuntu-24.04 -- ~/tsuzuku/build/dev/tsuzuku ~/tsuzuku-test/volumes/第01卷` | Linux 版的視窗出現，中文正常顯示；以預覽模式顯示第一張，翻頁正常 | |
+| 1 | `wsl -d Ubuntu-24.04 -- ~/tsuzuku/build/dev/src/tsuzuku ~/tsuzuku-test/volumes/第01卷` | Linux 版的視窗出現，中文正常顯示；以預覽模式顯示第一張，翻頁正常 | |
 | 2 | 縮圖模式、閱讀模式、雙頁（D）各操作一下 | 與 Windows 版相同 | |
 | 3 | 開啟 `archives` 的 `日文（Shift-JIS）.zip`；`archives-m17` 的 `RAR5.cbr`、`7z solid.cb7`、`TAR gzip.cbt` | 檔名正確，每一頁正常顯示 | |
 | 4 | 開啟 `animation` 中的 `01 counter.gif` | 照常播放 | |
