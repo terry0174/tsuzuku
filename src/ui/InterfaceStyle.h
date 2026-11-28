@@ -26,6 +26,10 @@ public:
 
     using QProxyStyle::polish;
     using QProxyStyle::unpolish;
+    // The dialogs' buttons (Close, OK, Cancel) without icons, as on Windows,
+    // whatever the platform's theme (Linux's gives them icons, M19).
+    int styleHint(StyleHint hint, const QStyleOption* option = nullptr,
+                  const QWidget* widget = nullptr, QStyleHintReturn* data = nullptr) const override;
     // A tree: its indentation for its font, again when that changes (M18.5-04).
     void polish(QWidget* widget) override;
     void unpolish(QWidget* widget) override;

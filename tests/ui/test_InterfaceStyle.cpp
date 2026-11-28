@@ -1,12 +1,15 @@
+#include <QAbstractButton>
 #include <QAbstractSpinBox>
 #include <QApplication>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDialog>
+#include <QDialogButtonBox>
 #include <QImage>
 #include <QLineEdit>
 #include <QMenu>
 #include <QPainter>
+#include <QProxyStyle>
 #include <QScopeGuard>
 #include <QSpinBox>
 #include <QStyleFactory>
@@ -79,6 +82,7 @@ private slots:
     void pixelMetric_largerFont_lineEditIconsAsTheToolBars();
     void pixelMetric_largerFont_smallIconsAsTheToolBars();
     void pixelMetric_largerFont_tabScrollButtonsGrow();
+    void styleHint_dialogButtons_noIcons();
     void subControlRect_largerFont_arrowsWiderTheTextNarrower();
     void menuCheckMark_largerFont_drawnLarger();
     void arrows_largerFont_drawnLarger();
@@ -192,6 +196,34 @@ void TestInterfaceStyle::pixelMetric_largerFont_tabScrollButtonsGrow()
     const qreal scale = InterfaceStyle::Scale(&bar);
     const int width = style_->pixelMetric(QStyle::PM_TabBarScrollButtonWidth, nullptr, &bar);
     QVERIFY2(qAbs(width - fusion * scale) <= 1, qPrintable(QString::number(width)));
+}
+
+void TestInterfaceStyle::styleHint_dialogButtons_noIcons()
+{
+    // The dialogs' buttons (Close, OK, Cancel) without icons, as on Windows:
+    // Linux's themes give them icons (M19, the owner's Linux run). Here a
+    // base style that gives them icons, as those themes do (the tests'
+    // platform does not).
+    class WithIcons : public QProxyStyle {
+    public:
+        WithIcons() : QProxyStyle(QStringLiteral("Fusion")) {}
+        int styleHint(StyleHint hint, const QStyleOption* option, const QWidget* widget,
+                      QStyleHintReturn* data) const override
+        {
+            return hint == SH_DialogButtonBox_ButtonsHaveIcons
+                       ? 1
+                       : QProxyStyle::styleHint(hint, option, widget, data);
+        }
+    };
+    InterfaceStyle style;
+    style.setBaseStyle(new WithIcons);  // the style's
+    QCOMPARE(style.styleHint(QStyle::SH_DialogButtonBox_ButtonsHaveIcons), 0);
+    QDialogButtonBox buttons;
+    buttons.setStyle(&style);  // before its buttons: they are given icons when made
+    buttons.setStandardButtons(QDialogButtonBox::Close | QDialogButtonBox::Ok);
+    for (const QAbstractButton* button : buttons.buttons()) {
+        QVERIFY2(button->icon().isNull(), qPrintable(button->text()));
+    }
 }
 
 void TestInterfaceStyle::subControlRect_largerFont_arrowsWiderTheTextNarrower()

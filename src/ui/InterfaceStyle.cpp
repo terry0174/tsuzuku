@@ -138,6 +138,15 @@ void IndentForItsFont(QTreeView* tree)
 
 InterfaceStyle::InterfaceStyle() : QProxyStyle(QStringLiteral("Fusion")) {}
 
+int InterfaceStyle::styleHint(StyleHint hint, const QStyleOption* option, const QWidget* widget,
+                              QStyleHintReturn* data) const
+{
+    if (hint == SH_DialogButtonBox_ButtonsHaveIcons) {
+        return 0;
+    }
+    return QProxyStyle::styleHint(hint, option, widget, data);
+}
+
 qreal InterfaceStyle::Scale(const QWidget* widget)
 {
     if (widget == nullptr) {
