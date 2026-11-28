@@ -49,8 +49,9 @@ Tsuzuku：以 C++20 與 Qt 6（Widgets）重製 MangaMeeyaCE 的漫畫閱讀器�
 ## CI
 
 - GitHub Actions（`.github/workflows/ci.yml`）在 Windows、macOS、Linux 建置並執行全部測試，另外檢查格式；只能手動執行
-- 每個節點交付驗收前、階段驗收時各執行一次（AI 自行執行）；其他時候執行要先問負責人（會消耗免費額度，macOS 以 10 倍計算）
-- 免費額度（每月 2,000 分鐘）用完時，工作幾秒內就失敗、註記提到 payments 或 spending limit：不重試、不設定付費，等下個月重置後補跑，記在節點文件；有幾個 tag 要補跑時，先只跑最新的，通過就不必補跑較舊的，失敗時才跑較舊的找出是哪個階段造成的（2026-11-28 負責人決定）；交付時以本機的 `ci-windows`、clang-check 與 WSL 的 Linux 建置與測試代替（負責人決定；WSL 在 M19 加入）。repo 在 M20 完成後轉為公開
+- AI 自行執行，不必先問負責人：repo 在 2026-11-29 轉為公開（原定 M20 之後），GitHub 的標準執行環境不計費
+- 但不要每改一次就跑（太費時間，負責人）：節點交付驗收前、階段驗收時各一次，修正 CI 找到的問題時修完一批再跑一次。改了只有其他平台才編譯的程式（`#ifdef` 的 macOS、Linux 部分、建置設定）也等到交付前一起確認，平常先以 clang-check 與 WSL 的 Linux 建置抓問題
+- CI 無法執行時（例如 GitHub 的問題）：交付時以本機的 `ci-windows`、clang-check 與 WSL 的 Linux 建置與測試代替，恢復後補跑，記在節點文件；有幾個 tag 要補跑時，先只跑最新的，通過就不必補跑較舊的，失敗時才跑較舊的找出是哪個階段造成的（2026-11-28 負責人決定；私有期間的 2026-11-21～11-28 免費額度用完，工作幾秒內就失敗、註記提到 payments 或 spending limit）
 - 執行 CI 之前先跑 `scripts\build.cmd clang-check`，在本機抓出一部分 macOS、Linux 才會發現的錯誤
 - 以 GitHub CLI 操作：`gh workflow run ci.yml` 觸發（預設在 main 執行，其他分支加 `--ref <分支>`）、`gh run watch <執行編號>` 等待結果、`gh run view <執行編號> --log-failed` 看失敗的記錄
 - 在本機重現 Windows 的 CI：見 [docs/BUILD.md](docs/BUILD.md) 的「CI」

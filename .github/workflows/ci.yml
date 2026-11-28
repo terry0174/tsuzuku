@@ -2,10 +2,10 @@ name: CI
 
 # Builds and tests Tsuzuku on Windows, macOS and Linux, and checks the format.
 #
-# The repository is private, so CI runs on demand only: the free minutes are
-# limited and macOS minutes count ten times. Run it from the Actions page
-# (CI -> Run workflow) or with `gh workflow run ci.yml`; it is run at every
-# phase acceptance (docs/development_process.md).
+# CI runs on demand only, not on every push: a run takes long. It is run
+# before a milestone is handed over, at every phase acceptance, and after
+# fixing what it found (docs/development_process.md). Run it from the
+# Actions page (CI -> Run workflow) or with `gh workflow run ci.yml`.
 on:
   workflow_dispatch:
     inputs:
