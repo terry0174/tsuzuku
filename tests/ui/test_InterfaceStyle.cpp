@@ -11,6 +11,7 @@
 #include <QSpinBox>
 #include <QStyleFactory>
 #include <QStyleOption>
+#include <QTabBar>
 #include <QTest>
 #include <QToolButton>
 #include <QTreeView>
@@ -77,6 +78,7 @@ private slots:
     void pixelMetric_systemFont_asFusion();
     void pixelMetric_largerFont_lineEditIconsAsTheToolBars();
     void pixelMetric_largerFont_smallIconsAsTheToolBars();
+    void pixelMetric_largerFont_tabScrollButtonsGrow();
     void subControlRect_largerFont_arrowsWiderTheTextNarrower();
     void menuCheckMark_largerFont_drawnLarger();
     void arrows_largerFont_drawnLarger();
@@ -176,6 +178,20 @@ void TestInterfaceStyle::pixelMetric_largerFont_smallIconsAsTheToolBars()
     menu.setFont(Larger(3));
     QCOMPARE(style_->pixelMetric(QStyle::PM_SmallIconSize, nullptr, &menu),
              fusion_->pixelMetric(QStyle::PM_SmallIconSize, nullptr, &menu));
+}
+
+void TestInterfaceStyle::pixelMetric_largerFont_tabScrollButtonsGrow()
+{
+    // The arrows of a tab bar whose tabs do not fit (the settings' at the
+    // largest fonts, M18.5-07): their buttons as wide in proportion, as
+    // Fusion's with the system's font.
+    QTabBar bar;
+    const int fusion = fusion_->pixelMetric(QStyle::PM_TabBarScrollButtonWidth, nullptr, &bar);
+    QCOMPARE(style_->pixelMetric(QStyle::PM_TabBarScrollButtonWidth, nullptr, &bar), fusion);
+    bar.setFont(Larger(3));
+    const qreal scale = InterfaceStyle::Scale(&bar);
+    const int width = style_->pixelMetric(QStyle::PM_TabBarScrollButtonWidth, nullptr, &bar);
+    QVERIFY2(qAbs(width - fusion * scale) <= 1, qPrintable(QString::number(width)));
 }
 
 void TestInterfaceStyle::subControlRect_largerFont_arrowsWiderTheTextNarrower()

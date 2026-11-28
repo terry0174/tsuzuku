@@ -41,7 +41,8 @@ bool Grows(QStyle::PixelMetric metric)
         case QStyle::PM_SliderThickness:
         case QStyle::PM_SliderControlThickness:
         case QStyle::PM_MenuButtonIndicator:
-        case QStyle::PM_TreeViewIndentation:  // with the branches' arrows (M18.5-04)
+        case QStyle::PM_TreeViewIndentation:      // with the branches' arrows (M18.5-04)
+        case QStyle::PM_TabBarScrollButtonWidth:  // the settings' tabs (M18.5-07)
             return true;
         default:
             return false;

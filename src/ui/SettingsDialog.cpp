@@ -27,9 +27,11 @@
 #include <QSlider>
 #include <QSpinBox>
 #include <QStyle>
+#include <QTabBar>
 #include <QTabWidget>
 #include <QThread>
 #include <QTimer>
+#include <QToolButton>
 #include <QVBoxLayout>
 #include <QWheelEvent>
 
@@ -427,6 +429,20 @@ public:
         const int frame = 2 * frameWidth();
         return (widget() != nullptr ? widget()->sizeHint() : QSize()) + QSize(frame, frame);
     }
+
+    // At least as wide as its settings need beside the scroll bar: narrower,
+    // they would be cut off, without a scroll bar across. The dialog narrower
+    // than its tabs when the screen is (M18.5-07) is no narrower than that.
+    QSize minimumSizeHint() const override
+    {
+        QSize size = QScrollArea::minimumSizeHint();
+        if (widget() != nullptr) {
+            size.setWidth(std::max(size.width(), widget()->minimumSizeHint().width() +
+                                                     2 * frameWidth() +
+                                                     verticalScrollBar()->sizeHint().width()));
+        }
+        return size;
+    }
 };
 
 // The settings of a page, laid out from scratch when the scroll area makes
@@ -741,8 +757,10 @@ SettingsDialog::SettingsDialog(Settings& settings, const QString& running_langua
     tabs_->setObjectName(QStringLiteral("settingsTabs"));
     // Every tab in view, never behind arrows: the dialog is as wide as they
     // need (six since M7, seven since M12-06, nine with the shortcuts' since
-    // M18.5-03).
+    // M18.5-03), but for a screen not as wide (FitTheScreensWidth()). Their
+    // names whole, not cut short.
     tabs_->setUsesScrollButtons(false);
+    tabs_->setElideMode(Qt::ElideNone);
     // General: Appearance before (M14-06). The modes' named as the modes, the
     // animations' after the reading mode's (M18.5-05, -06, the owner).
     tabs_->addTab(CreateGeneralPage(), tr("&General"));
@@ -1779,9 +1797,40 @@ void SettingsDialog::showEvent(QShowEvent* event)
 {
     if (!event->spontaneous() && !fitted_) {
         fitted_ = true;
+        FitTheScreensWidth();  // first: the pages are measured at the width
         FitTheTallestPage();
     }
     QDialog::showEvent(event);  // placed on the screen as it is now
+}
+
+QSize SettingsDialog::FrameSize() const
+{
+    // The main window's, or a title bar.
+    QSize frame(0, style()->pixelMetric(QStyle::PM_TitleBarHeight, nullptr, this));
+    if (const QWidget* window = parentWidget() != nullptr ? parentWidget()->window() : nullptr;
+        window != nullptr && window->isVisible()) {
+        frame = frame.expandedTo(window->frameGeometry().size() - window->size());
+    }
+    return frame;
+}
+
+void SettingsDialog::FitTheScreensWidth()
+{
+    const int most = screen()->availableGeometry().width() - FrameSize().width();
+    if (width() <= most) {
+        return;  // every tab in view
+    }
+    // The tabs behind the tab bar's arrows (M18.5-07, the owner: A): at the
+    // largest fonts, or with the longer names in English. No narrower than
+    // the pages need (PageScrollArea). The arrows take no focus: Tab goes
+    // from the tabs to the page's first setting (M15).
+    tabs_->setUsesScrollButtons(true);
+    for (QToolButton* arrow : tabs_->tabBar()->findChildren<QToolButton*>()) {
+        arrow->setFocusPolicy(Qt::NoFocus);
+    }
+    tabs_->updateGeometry();  // its minimum, no longer every tab
+    layout()->activate();     // the dialog's with it
+    resize(most, height());
 }
 
 void SettingsDialog::FitTheTallestPage()
@@ -1818,13 +1867,8 @@ void SettingsDialog::FitTheTallestPage()
     if (extra == std::numeric_limits<int>::min()) {
         return;
     }
-    // Within the screen, its frame too: the main window's, or a title bar.
-    int frame = style()->pixelMetric(QStyle::PM_TitleBarHeight, nullptr, this);
-    if (const QWidget* window = parentWidget() != nullptr ? parentWidget()->window() : nullptr;
-        window != nullptr && window->isVisible()) {
-        frame = std::max(frame, window->frameGeometry().height() - window->height());
-    }
-    const int most = screen()->availableGeometry().height() - frame;
+    // Within the screen, its frame too.
+    const int most = screen()->availableGeometry().height() - FrameSize().height();
     resize(width(), std::max(std::min(height() + extra, most), minimumSizeHint().height()));
 }
 

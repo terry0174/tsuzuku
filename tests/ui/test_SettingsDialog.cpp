@@ -28,6 +28,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 #include <QThread>
+#include <QToolButton>
 #include <QTreeWidget>
 #include <QWheelEvent>
 
@@ -131,6 +132,7 @@ private slots:
     void fontSize_note_saysItAppliesWhenClosed();
     void construct_withShortcuts_hasTheShortcutsTabBeforeAdvanced();
     void construct_tabs_areAllInView();
+    void dialog_tabsWiderThanTheScreen_withinItTheTabsBehindArrows();
     void dialog_largeFont_withinTheScreenAndThePageScrolls();
     void dialog_roomOnTheScreen_noPageScrolls();
     void dialog_notesWrapBesideAScrollBar_noPageScrolls();
@@ -395,7 +397,11 @@ void TestSettingsDialog::construct_withShortcuts_hasTheShortcutsTabBeforeAdvance
 
 void TestSettingsDialog::construct_tabs_areAllInView()
 {
-    // Six tabs since M7, seven since M12-06: none behind the tab bar's arrows.
+    // Six tabs since M7, seven since M12-06: none behind the tab bar's arrows,
+    // with room on the screen (M18.5-07). A tiny font, so that the screen of
+    // the tests has the room: its fonts are large boxes.
+    ApplyFontSize(4);
+    const auto restore = qScopeGuard([] { ApplyFontSize(0); });
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
     dialog.show();
     QVERIFY(QTest::qWaitForWindowExposed(&dialog));
@@ -403,6 +409,62 @@ void TestSettingsDialog::construct_tabs_areAllInView()
     for (int i = 0; i < bar->count(); ++i) {
         QVERIFY2(bar->rect().contains(bar->tabRect(i)), qPrintable(bar->tabText(i)));
     }
+    for (const QToolButton* arrow : bar->findChildren<QToolButton*>()) {
+        QVERIFY(!arrow->isVisible());
+    }
+}
+
+void TestSettingsDialog::dialog_tabsWiderThanTheScreen_withinItTheTabsBehindArrows()
+{
+    // M18.5-07 (the owner: A): every tab in view since M7, the dialog as
+    // wide as they need, wider than the screen at the largest fonts or with
+    // the longer names in English. Then as wide as the screen, the tab bar
+    // with its arrows: each tab chosen comes into view, beside them, and Tab
+    // still goes from the tabs to the page's first setting (M15). No
+    // narrower than a page needs, which would cut it off: the fonts of the
+    // tests are large boxes, the pages wider than the screen at this size.
+    ApplyFontSize(32);
+    const auto restore = qScopeGuard([] { ApplyFontSize(0); });
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+    ShowOnTab(dialog, QStringLiteral("&General"));
+    QTabWidget* tabs = Find<QTabWidget>(dialog, "settingsTabs");
+    QTabBar* bar = tabs->tabBar();
+    const QRect available = dialog.screen()->availableGeometry();
+    QVERIFY2(bar->sizeHint().width() > available.width(),
+             qPrintable(QString::number(bar->sizeHint().width())));  // not as wide
+    // Within the screen, or as narrow as its pages let it be.
+    QVERIFY2(dialog.frameGeometry().width() <= available.width() ||
+                 dialog.width() == dialog.minimumSizeHint().width(),
+             qPrintable(QStringLiteral("%1, at least %2")
+                            .arg(dialog.frameGeometry().width())
+                            .arg(dialog.minimumSizeHint().width())));
+    QVERIFY(dialog.width() < bar->sizeHint().width());
+    for (int i = 0; i < tabs->count(); ++i) {
+        tabs->setCurrentIndex(i);
+        if (const auto* scroll = tabs->widget(i)->findChild<QScrollArea*>()) {
+            QTRY_VERIFY2(scroll->widget()->width() <= scroll->viewport()->width(),
+                         qPrintable(tabs->tabText(i)));  // not cut off
+        }
+    }
+    const QList<QToolButton*> arrows = bar->findChildren<QToolButton*>();
+    QCOMPARE(arrows.size(), 2);
+    for (int i = 0; i < bar->count(); ++i) {
+        bar->setCurrentIndex(i);
+        const auto beside_the_arrows = [bar, &arrows, i] {
+            const QRect tab = bar->tabRect(i);
+            return bar->rect().contains(tab) &&
+                   std::none_of(arrows.cbegin(), arrows.cend(), [&tab](const QToolButton* arrow) {
+                       return arrow->isVisible() && arrow->geometry().intersects(tab);
+                   });
+        };
+        QTRY_VERIFY2(beside_the_arrows(), qPrintable(bar->tabText(i)));
+    }
+    QVERIFY(std::any_of(arrows.cbegin(), arrows.cend(),
+                        [](const QToolButton* arrow) { return arrow->isVisible(); }));
+    bar->setCurrentIndex(0);
+    bar->setFocus();
+    QTest::keyClick(bar, Qt::Key_Tab);
+    QCOMPARE(dialog.focusWidget(), Find<QComboBox>(dialog, "languageCombo"));
 }
 
 void TestSettingsDialog::dialog_largeFont_withinTheScreenAndThePageScrolls()

@@ -50,10 +50,16 @@ protected:
     void showEvent(QShowEvent* event) override;
 
 private:
+    // First shown, before FitTheTallestPage(): within the width of the
+    // screen; the tabs behind the tab bar's arrows when they are wider
+    // (M18.5-07).
+    void FitTheScreensWidth();
     // First shown: as tall as the tallest page needs, its notes wrapped at
     // the width they have beside a scroll bar, but within the screen; a page
     // that does not fit scrolls (M15, 待處理清單 M12-R4).
     void FitTheTallestPage();
+    // What the window system puts around the dialog, its title bar too.
+    QSize FrameSize() const;
     QWidget* CreateGeneralPage();
     QWidget* CreateThumbnailsPage();
     QWidget* CreatePreviewPage();
