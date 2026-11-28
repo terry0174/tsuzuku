@@ -12,11 +12,33 @@
 
 namespace tsuzuku {
 
+namespace {
+
+// MemoryWatch::SetProgramQueryForTesting().
+MemoryWatch::Query& ProgramQueryForTesting()
+{
+    static MemoryWatch::Query query;
+    return query;
+}
+
+}  // namespace
+
 MemoryWatch::MemoryWatch(Query query, int interval_ms, QObject* parent)
     : QObject(parent), query_(std::move(query))
 {
     connect(&timer_, &QTimer::timeout, this, &MemoryWatch::Check);
     timer_.start(interval_ms);
+}
+
+MemoryWatch::Query MemoryWatch::ProgramQuery()
+{
+    const Query& query = ProgramQueryForTesting();
+    return query ? query : Query(&SystemMemory::Query);
+}
+
+void MemoryWatch::SetProgramQueryForTesting(Query query)
+{
+    ProgramQueryForTesting() = std::move(query);
 }
 
 void MemoryWatch::Check()

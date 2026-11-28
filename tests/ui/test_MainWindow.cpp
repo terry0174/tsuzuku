@@ -442,7 +442,7 @@ private slots:
     void openFolder_withImages_itsFirstImageInTheModeSet();
     void openFolder_withoutImages_theThumbnails();
     void openFolder_enteredInTheThumbnails_butNotGoingUp();
-    void memoryLow_theCachesLetGo();
+    void reportOutOfMemory_pagesAndArchiveContentsCached_theCachesLetGo();
 #ifdef Q_OS_WIN
     void crashHandler_replacedAsTheWindowGetsTheFocus_isPutBack();
 #endif
@@ -770,6 +770,10 @@ void CreateZip(const QString& path, const QList<test::ZipEntry>& entries)
 
 void TestMainWindow::init()
 {
+    // The machine's memory unseen: plenty of room (M19 code review: with
+    // less than 512 MiB free the caches let go in the middle of a test).
+    MemoryWatch::SetProgramQueryForTesting(
+        [] { return SystemMemory::State{qint64(64) << 30, false}; });
     // A portable installation in a temporary folder.
     dir_ = std::make_unique<QTemporaryDir>();
     QVERIFY(dir_->isValid());
@@ -8224,7 +8228,7 @@ void TestMainWindow::openFolder_enteredInTheThumbnails_butNotGoingUp()
     QVERIFY(IsThumbnailMode(window));
 }
 
-void TestMainWindow::memoryLow_theCachesLetGo()
+void TestMainWindow::reportOutOfMemory_pagesAndArchiveContentsCached_theCachesLetGo()
 {
     // docs/milestones/M19-linux-cross-platform.md, 系統記憶體不足時: memory
     // low (here an allocation that failed), the page cache keeps only the

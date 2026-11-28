@@ -213,7 +213,7 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     // The system low on memory (docs/milestones/M19-linux-cross-platform.md,
     // 系統記憶體不足時; 待處理清單 M18.5-R1): the three caches keep only what
     // they must, the page cache the reading mode's too.
-    memory_watch_ = new MemoryWatch(&SystemMemory::Query, MemoryWatch::kIntervalMs, this);
+    memory_watch_ = new MemoryWatch(MemoryWatch::ProgramQuery(), MemoryWatch::kIntervalMs, this);
     connect(memory_watch_, &MemoryWatch::LowChanged, this, [this](bool low) {
         preview_->SetCacheLowMemory(low);
         reading_->UpdateAnimationRoom();  // the cache is shared

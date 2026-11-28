@@ -45,7 +45,8 @@ private slots:
     void check_roomNotKnown_notLow();
     void check_sameState_notSignalledAgain();
     void reportOutOfMemory_lowAtOnce_untilACheckFindsEnoughRoom();
-    void constructor_checksEveryInterval();
+    void constructor_intervalGiven_checksEveryInterval();
+    void programQuery_setForTesting_usedInsteadOfTheSystems();
     void relief_anotherThread_theCachesLetGoBeforeItReturns();
     void relief_theWatchsThread_atOnce();
 };
@@ -140,7 +141,19 @@ void TestMemoryWatch::reportOutOfMemory_lowAtOnce_untilACheckFindsEnoughRoom()
     QCOMPARE(changed.count(), 2);
 }
 
-void TestMemoryWatch::constructor_checksEveryInterval()
+void TestMemoryWatch::programQuery_setForTesting_usedInsteadOfTheSystems()
+{
+    // The program's own watch (MainWindow's) takes the query the tests give:
+    // its tests do not see the machine's memory (M19 code review).
+    MemoryWatch::SetProgramQueryForTesting([] { return SystemMemory::State{qint64(12345), true}; });
+    const SystemMemory::State given = MemoryWatch::ProgramQuery()();
+    QCOMPARE(given.room, std::optional<qint64>(12345));
+    QVERIFY(given.low);
+    MemoryWatch::SetProgramQueryForTesting(nullptr);  // the system's again
+    QVERIFY(MemoryWatch::ProgramQuery()().room != std::optional<qint64>(12345));
+}
+
+void TestMemoryWatch::constructor_intervalGiven_checksEveryInterval()
 {
     FakeSystem system;
     system.SetRoom(400);

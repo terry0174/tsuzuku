@@ -31,6 +31,13 @@ public:
     explicit MemoryWatch(Query query = &SystemMemory::Query, int interval_ms = kIntervalMs,
                          QObject* parent = nullptr);
 
+    // The query of the program's own watch (MainWindow's): the system's
+    // (SystemMemory::Query()), or the one the tests set, so that they do not
+    // depend on the machine's memory (M19 code review).
+    static Query ProgramQuery();
+    // For the tests: query for ProgramQuery(); none: the system's again.
+    static void SetProgramQueryForTesting(Query query);
+
     bool IsLow() const { return low_; }
     // Checks now; also every interval.
     void Check();

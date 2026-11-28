@@ -16,7 +16,7 @@ class TestEnvironmentInfo : public QObject {
 
 private slots:
     void collect_reportsAppAndQtVersions();
-    void collect_reportsThePlatform();
+    void collect_withAGuiApplication_reportsThePlatform();
     void collect_reportsEveryLinkedLibrary();
     void collect_usesDav1dForAv1();
     void collect_turboJpegIsReady();
@@ -32,7 +32,7 @@ void TestEnvironmentInfo::collect_reportsAppAndQtVersions()
     QVERIFY(!info.os.isEmpty());
 }
 
-void TestEnvironmentInfo::collect_reportsThePlatform()
+void TestEnvironmentInfo::collect_withAGuiApplication_reportsThePlatform()
 {
     // Qt's platform: on Linux X11 or Wayland, which behave apart (M19,
     // 待確認問題 4); in the tests offscreen.
