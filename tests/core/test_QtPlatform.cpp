@@ -91,7 +91,7 @@ void TestQtPlatform::passActivationToken_onWayland_setForQt()
     // brings the window to the front, and drops it once used.
     const auto restore = Restored(kToken);
     qunsetenv(kToken);
-    PassActivationToken(QStringLiteral("token-1234"), QStringLiteral("wayland"));
+    QVERIFY(PassActivationToken(QStringLiteral("token-1234"), QStringLiteral("wayland")));
     QCOMPARE(qgetenv(kToken), QByteArray("token-1234"));
 }
 
@@ -99,9 +99,9 @@ void TestQtPlatform::passActivationToken_elsewhereOrWithoutOne_nothing()
 {
     const auto restore = Restored(kToken);
     qunsetenv(kToken);
-    PassActivationToken(QStringLiteral("token-1234"), QStringLiteral("xcb"));
-    PassActivationToken(QStringLiteral("token-1234"), QStringLiteral("windows"));
-    PassActivationToken(QString(), QStringLiteral("wayland"));
+    QVERIFY(!PassActivationToken(QStringLiteral("token-1234"), QStringLiteral("xcb")));
+    QVERIFY(!PassActivationToken(QStringLiteral("token-1234"), QStringLiteral("windows")));
+    QVERIFY(!PassActivationToken(QString(), QStringLiteral("wayland")));
     QVERIFY(!qEnvironmentVariableIsSet(kToken));
 }
 

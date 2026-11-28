@@ -193,9 +193,14 @@ int main(int argc, char* argv[])
                                  << (paths.isEmpty() ? QStringLiteral("(no path)")
                                                      : paths.join(QStringLiteral("; ")));
                              window.OpenPaths(paths);
-                             tsuzuku::PassActivationToken(activation_token,
-                                                          QGuiApplication::platformName());
+                             const bool passed = tsuzuku::PassActivationToken(
+                                 activation_token, QGuiApplication::platformName());
                              window.BringToFront();
+                             if (passed) {
+                                 // Used, or not of use now: not for the programs
+                                 // started later (M19 code review).
+                                 qunsetenv("XDG_ACTIVATION_TOKEN");
+                             }
                          });
     }
 

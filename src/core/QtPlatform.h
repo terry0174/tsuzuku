@@ -18,7 +18,8 @@ void ChooseQtPlatform();
 // desktop asks for before it lets a program in the background come to the
 // front. Qt takes it from XDG_ACTIVATION_TOKEN as it brings the window to
 // the front, and drops it once used (M19, P2). Elsewhere, or without one,
-// nothing.
-void PassActivationToken(const QString& token, const QString& platform_name);
+// nothing. Whether it was passed: then unset it once the window was brought
+// to the front, so that programs started later do not inherit it.
+bool PassActivationToken(const QString& token, const QString& platform_name);
 
 }  // namespace tsuzuku

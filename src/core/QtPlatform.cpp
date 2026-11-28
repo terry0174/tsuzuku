@@ -18,12 +18,13 @@ void ChooseQtPlatform()
 #endif
 }
 
-void PassActivationToken(const QString& token, const QString& platform_name)
+bool PassActivationToken(const QString& token, const QString& platform_name)
 {
     if (token.isEmpty() || !platform_name.startsWith(QLatin1String("wayland"))) {
-        return;
+        return false;
     }
     qputenv("XDG_ACTIVATION_TOKEN", token.toUtf8());
+    return true;
 }
 
 }  // namespace tsuzuku
