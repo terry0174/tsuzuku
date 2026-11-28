@@ -743,12 +743,13 @@ SettingsDialog::SettingsDialog(Settings& settings, const QString& running_langua
     // need (six since M7, seven since M12-06, nine with the shortcuts' since
     // M18.5-03).
     tabs_->setUsesScrollButtons(false);
-    // General: Appearance before (M14-06).
+    // General: Appearance before (M14-06). The modes' named as the modes, the
+    // animations' after the reading mode's (M18.5-05, -06, the owner).
     tabs_->addTab(CreateGeneralPage(), tr("&General"));
-    tabs_->addTab(CreateThumbnailsPage(), tr("&Thumbnails"));
-    tabs_->addTab(CreatePreviewPage(), tr("&Preview"));
+    tabs_->addTab(CreateThumbnailsPage(), tr("&Thumbnail Mode"));
+    tabs_->addTab(CreatePreviewPage(), tr("&Preview Mode"));
+    tabs_->addTab(CreateReadingPage(), tr("&Reading Mode"));
     tabs_->addTab(CreateAnimationPage(), tr("A&nimation"));
-    tabs_->addTab(CreateReadingPage(), tr("&Reading"));
     tabs_->addTab(CreateFileOperationsPage(), tr("&File Operations"));
     if (shortcuts != nullptr) {
         auto* page = new ShortcutsPage(*shortcuts, tabs_);

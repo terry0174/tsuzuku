@@ -386,9 +386,9 @@ void TestSettingsDialog::construct_withShortcuts_hasTheShortcutsTabBeforeAdvance
     for (int i = 0; i < tabs->count(); ++i) {
         names << tabs->tabText(i);
     }
-    QCOMPARE(names, (QStringList{QStringLiteral("&General"), QStringLiteral("&Thumbnails"),
-                                 QStringLiteral("&Preview"), QStringLiteral("A&nimation"),
-                                 QStringLiteral("&Reading"), QStringLiteral("&File Operations"),
+    QCOMPARE(names, (QStringList{QStringLiteral("&General"), QStringLiteral("&Thumbnail Mode"),
+                                 QStringLiteral("&Preview Mode"), QStringLiteral("&Reading Mode"),
+                                 QStringLiteral("A&nimation"), QStringLiteral("&File Operations"),
                                  QStringLiteral("&Keyboard Shortcuts"), QStringLiteral("&Memory"),
                                  QStringLiteral("A&dvanced")}));
 }
@@ -667,28 +667,28 @@ void TestSettingsDialog::groups_eachTab_theSettingsOfTable1InOrder()
           {QStringLiteral("Opening"), {"openFolderModeCombo", "openImageModeCombo"}},
           {QStringLiteral("Viewing (Preview and Reading Modes)"),
            {"interpolationCombo", "atLastPageCombo", "sliderThumbnailsCheck"}}}},
-            {QStringLiteral("&Thumbnails"),
+            {QStringLiteral("&Thumbnail Mode"),
              {{QStringLiteral("Thumbnails"),
                {"thumbnailSizeSlider", "showFilenamesCheck", "filenameFontSizeCombo"}}}},
-            {QStringLiteral("&Preview"),
+            {QStringLiteral("&Preview Mode"),
              {{QStringLiteral("Display"),
                {"displayModeCombo", "customScaleSpin", "readingDirectionCombo", "doublePageCheck",
                 "firstPageSingleCheck", "widePageSingleCheck"}},
               {QStringLiteral("Mouse"), {"wheelCombo", "clickToTurnCheck"}},
               {QStringLiteral("Control Bars"), {"autoHideTopBarCheck", "autoHideBottomBarCheck"}}}},
-            {QStringLiteral("A&nimation"),
-             {{QStringLiteral("Playback"),
-               {"animationAutoplayCheck", "animationLoopCheck", "animationTooSlowCombo",
-                "animationSpeedCombo"}},
-              {QStringLiteral("Double Page"), {"animationDoublePageCombo"}},
-              {QStringLiteral("Decoding"), {"framesAtOnceSlider"}}}},
-            {QStringLiteral("&Reading"),
+            {QStringLiteral("&Reading Mode"),
              {{QStringLiteral("Page Width"),
                {"readingWidthModeCombo", "readingWidthPercentSpin", "readingMaxWidthCombo"}},
               {QStringLiteral("Layout and Scrolling"),
                {"readingPageGapSpin", "readingSmoothScrollingCheck"}},
               {QStringLiteral("Control Bars"),
                {"readingAutoHideTopBarCheck", "readingAutoHideBottomBarCheck"}}}},
+            {QStringLiteral("A&nimation"),
+             {{QStringLiteral("Playback"),
+               {"animationAutoplayCheck", "animationLoopCheck", "animationTooSlowCombo",
+                "animationSpeedCombo"}},
+              {QStringLiteral("Double Page"), {"animationDoublePageCombo"}},
+              {QStringLiteral("Decoding"), {"framesAtOnceSlider"}}}},
             {QStringLiteral("&File Operations"),
              {{QStringLiteral("Deleting"), {"deleteMethodCombo", "confirmTrashCheck"}},
               {QStringLiteral("Opening"), {"externalProgramEdit"}}}},
@@ -753,14 +753,14 @@ void TestSettingsDialog::dependents_eachTab_indentedUnderWhatTheyBelongTo()
     const auto left = [&dialog](const char* name) {
         return Find<QWidget>(dialog, name)->mapTo(&dialog, QPoint()).x();
     };
-    ShowOnTab(dialog, QStringLiteral("&Preview"));
+    ShowOnTab(dialog, QStringLiteral("&Preview Mode"));
     QTRY_VERIFY(left("firstPageSingleCheck") > left("doublePageCheck"));
     QCOMPARE(left("widePageSingleCheck"), left("firstPageSingleCheck"));
     QCOMPARE(left("doublePageCheck"), left("displayModeCombo"));  // with the lists
     QCOMPARE(left("clickToTurnCheck"), left("wheelCombo"));
     ShowOnTab(dialog, QStringLiteral("&File Operations"));
     QTRY_VERIFY(left("confirmTrashCheck") > left("deleteMethodCombo"));
-    ShowOnTab(dialog, QStringLiteral("&Thumbnails"));
+    ShowOnTab(dialog, QStringLiteral("&Thumbnail Mode"));
     QTRY_VERIFY(left("filenameFontSizeRow") > left("showFilenamesCheck"));
 }
 
@@ -773,7 +773,7 @@ void TestSettingsDialog::dependents_largerFont_indentedAsFarAsTheCheckBoxText()
     ApplyFontSize(24);
     const auto restore = qScopeGuard([] { ApplyFontSize(0); });
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
-    ShowOnTab(dialog, QStringLiteral("&Preview"));
+    ShowOnTab(dialog, QStringLiteral("&Preview Mode"));
     auto* double_page = Find<QCheckBox>(dialog, "doublePageCheck");
     const QStyle* style = double_page->style();
     const int text = style->pixelMetric(QStyle::PM_IndicatorWidth, nullptr, double_page) +
@@ -835,13 +835,13 @@ void TestSettingsDialog::spacing_largerFont_growsWithIt()
     for (const int font_size : {0, 24}) {
         ApplyFontSize(font_size);
         SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
-        ShowOnTab(dialog, QStringLiteral("&Preview"));
+        ShowOnTab(dialog, QStringLiteral("&Preview Mode"));
         under << Find<QComboBox>(dialog, "readingDirectionCombo")
                      ->parentWidget()
                      ->layout()
                      ->spacing();
         const QList<QWidget*> sections =
-            TabPage(dialog, QStringLiteral("&Preview"))
+            TabPage(dialog, QStringLiteral("&Preview Mode"))
                 ->findChildren<QWidget*>(QStringLiteral("settingsSection"));
         QVERIFY(sections.size() >= 2);
         above << sections[1]->layout()->contentsMargins().top();
@@ -1522,10 +1522,11 @@ void TestSettingsDialog::construct_tabs_areGeneralThumbnailsFileOperationsAndAdv
         names << tabs->tabText(i);
     }
     // M14: the reading mode's after the animations'; the first, Appearance
-    // before, named General (M14-06).
-    QCOMPARE(names, (QStringList{QStringLiteral("&General"), QStringLiteral("&Thumbnails"),
-                                 QStringLiteral("&Preview"), QStringLiteral("A&nimation"),
-                                 QStringLiteral("&Reading"), QStringLiteral("&File Operations"),
+    // before, named General (M14-06). The modes' named as the modes, the
+    // animations' after the reading mode's (M18.5-05, -06, the owner).
+    QCOMPARE(names, (QStringList{QStringLiteral("&General"), QStringLiteral("&Thumbnail Mode"),
+                                 QStringLiteral("&Preview Mode"), QStringLiteral("&Reading Mode"),
+                                 QStringLiteral("A&nimation"), QStringLiteral("&File Operations"),
                                  QStringLiteral("&Memory"), QStringLiteral("A&dvanced")}));
 }
 
@@ -1561,16 +1562,16 @@ void TestSettingsDialog::tabs_eachSettingIsOnTheTabOfWhatItIsFor()
     }
     // The double page's (M13, 圖 6).
     for (const char* name : {"doublePageCheck", "firstPageSingleCheck", "widePageSingleCheck"}) {
-        QVERIFY2(on(name, QStringLiteral("&Preview")), name);
+        QVERIFY2(on(name, QStringLiteral("&Preview Mode")), name);
     }
-    QVERIFY(on("customScaleSpin", QStringLiteral("&Preview")));  // M14
+    QVERIFY(on("customScaleSpin", QStringLiteral("&Preview Mode")));  // M14
     // The reading mode's own tab (M14, 圖 3); its interpolation is shared, on
     // General (M15).
     for (const char* name :
          {"readingWidthModeCombo", "readingWidthPercentSpin", "readingMaxWidthCombo",
           "readingPageGapSpin", "readingSmoothScrollingCheck", "readingAutoHideTopBarCheck",
           "readingAutoHideBottomBarCheck"}) {
-        QVERIFY2(on(name, QStringLiteral("&Reading")), name);
+        QVERIFY2(on(name, QStringLiteral("&Reading Mode")), name);
     }
     QVERIFY(on("openImageModeCombo", QStringLiteral("&General")));   // M14-08
     QVERIFY(on("openFolderModeCombo", QStringLiteral("&General")));  // M14-07
@@ -1874,7 +1875,7 @@ void TestSettingsDialog::animation_tab_hasTheAnimationSettingsAndAppliesThem()
     QVERIFY(notes.contains(QStringLiteral(
         "Animations whose frames do not all fit, when they decode slower than they play.")));
     // Nothing of them left on the preview's tab.
-    const QWidget* preview = TabPage(dialog, QStringLiteral("&Preview"));
+    const QWidget* preview = TabPage(dialog, QStringLiteral("&Preview Mode"));
     QVERIFY(!preview->isAncestorOf(speed));
     for (const QLabel* label : preview->findChildren<QLabel*>()) {
         QVERIFY2(label->text() != QLatin1String("Animation:"), "a row left on the preview's tab");
@@ -2300,7 +2301,7 @@ void TestSettingsDialog::sliders_eachPage_lineUpAlsoAfterTheFontChanges()
     // sliders end at the same place; the font changes it. Each page with
     // sliders lines up its own (M9.5-04).
     const QList<std::pair<QString, QList<const char*>>> pages{
-        {QStringLiteral("&Thumbnails"), {"thumbnailSize"}},
+        {QStringLiteral("&Thumbnail Mode"), {"thumbnailSize"}},
         {QStringLiteral("A&nimation"), {"framesAtOnce"}},
         // The memory's on Advanced since M15, two more in M18.5, on their own
         // tab since M18.5-03.
@@ -2377,7 +2378,7 @@ void TestSettingsDialog::slider_aloneOnItsPage_keepsItsWidthWhileDragged()
     const auto restore = qScopeGuard([] { ApplyFontSize(0); });
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
     for (const auto& [tab, name] :
-         {std::pair{QStringLiteral("&Thumbnails"), "thumbnailSizeSlider"},
+         {std::pair{QStringLiteral("&Thumbnail Mode"), "thumbnailSizeSlider"},
           std::pair{QStringLiteral("A&nimation"), "framesAtOnceSlider"}}) {
         ShowOnTab(dialog, tab);
         auto* slider = Find<QSlider>(dialog, name);
