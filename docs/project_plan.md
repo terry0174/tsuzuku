@@ -2266,7 +2266,7 @@ class TaskScheduler {
 - 解碼函式庫、libzip、libarchive 使用 vcpkg，與其他平台相同的版本
 - 以 AppImage（linuxdeploy 與 linuxdeploy-plugin-qt）或 Flatpak（KDE Runtime）發布，內含 Qt，不依賴系統的 Qt 版本
 
-**顯示**：X11 或 Wayland 照 Qt 的選擇：有 Wayland 時（Wayland 的桌面、WSLg）優先用 Wayland，否則 X11（M19）。拖曳圖畫在主視窗內，兩者都能用。Wayland 上由 Qt 畫外框的桌面（GNOME、WSLg）用 GNOME 樣式（有細框線與陰影），淺色、深色照桌面的設定。使用者設定了 `QT_QPA_PLATFORM`、`QT_WAYLAND_DECORATION` 時照它的
+**顯示**：X11 或 Wayland 照 Qt 的選擇：有 Wayland 時（Wayland 的桌面、WSLg）優先用 Wayland，否則 X11（M19）。拖曳圖畫在主視窗內，兩者都能用。Wayland 上由 Qt 畫外框的桌面（GNOME、WSLg）用 GNOME 樣式（有細框線與陰影），淺色、深色照桌面的設定。使用者設定了 `QT_QPA_PLATFORM`、`QT_WAYLAND_DECORATION` 時照它的。Wayland 上已知的差異（M19 的調查，負責人接受）：視窗的位置由桌面決定，不會還原（大小會）；書籤列與選單的書籤不能拖到書籤管理員的視窗（放開滑鼠前事件只交給按下的視窗）；已顯示的提示移到新位置時，桌面不支援時停在原處；別的程式複製之後，「剪下」的標記要回到程式才更新；GNOME 樣式外框的淺色、深色照桌面的設定
 
 ### CI（GitHub Actions）
 
@@ -2791,13 +2791,16 @@ class TaskScheduler {
 
 ---
 
-**文件版本**：3.01
+**文件版本**：3.02
 **最後更新**：2026-11-28
 **狀態**：第六階段開發中，進度見 [roadmap.md](roadmap.md)
 
 **更新說明**：
 
-**v3.01（本次更新）**：
+**v3.02（本次更新）**：
+- M19：Linux 的「顯示」加上 Wayland 上已知的差異（平台差異的調查，負責人接受）
+
+**v3.01**：
 - M19：Wayland 上拖曳時只在書籤列所在的視窗找滑鼠下的元件（實作 5.5）
 - M19：Linux 照 Qt 的選擇優先用 Wayland，Wayland 上的外框用 GNOME 樣式（跨平台編譯設定的 Linux，負責人決定；取代 v2.99 的優先用 X11）
 

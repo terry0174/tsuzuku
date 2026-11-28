@@ -157,7 +157,7 @@ macOS 上最小化（`isMinimized()`）、視窗的位置、拖曳（決定 16 �
 | 10 | 開啟 `case`（同一資料夾中有 `a.jpg` 與 `A.jpg`） | 兩張都列出（第 1 / 2 頁），各自顯示 | |
 | 11 | Windows：`build\dev-release\tsuzuku-memory-check.exe session "$env:TEMP\tsuzuku-test" --limit-mb 300`；`build\dev-release\tsuzuku-memory-check.exe thumbs "$env:TEMP\tsuzuku-test\10000-images" --thumbnail-mb 4096 --limit-mb 512`（M18.5 時會當掉的兩個情境，各約 1 分鐘） | 不會當掉，最後一行是 `within the budget` | |
 | 12 | Linux（WSL）以 cgroup 限制記憶體、不准用 swap：`wsl -d Ubuntu-24.04 --cd "$env:TEMP\tsuzuku-test" -- sudo systemd-run --quiet --scope -p MemoryMax=300M -p MemorySwapMax=0 sudo -u tsuzuku env QT_QPA_PLATFORM=offscreen /home/tsuzuku/tsuzuku/build/dev-release/tools/memory-check/tsuzuku-memory-check session .` | 不會被系統結束；最後一行是 `within the budget` | |
-| 13 | Windows 版與 Linux 版：縮圖模式按住一卷拖曳，在縮圖上移動；移到書籤列，停在書籤的資料夾上等選單展開，移進選單；再移回縮圖；按 Esc | 拖曳圖在滑鼠下、半透明，跟著移動；在書籤列與選單上不顯示（以插入的橫線、反白表示位置），回到縮圖再出現；Esc 後沒有移動（M19-03） | |
+| 13 | Windows 版與 Linux 版：縮圖模式按住一卷拖曳，在縮圖上移動；移到書籤列，停在書籤的資料夾上等選單展開，移進選單；再移回縮圖；按 Esc | 拖曳圖在滑鼠下、半透明，跟著移動；在書籤列與選單上不顯示（以插入的橫線、反白表示位置），回到縮圖再出現；Esc 後沒有移動（M19-03） | 通過（2026-11-28） |
 
 ## 待確認問題
 
@@ -184,6 +184,7 @@ macOS 上最小化（`isMinimized()`）、視窗的位置、拖曳（決定 16 �
 5. **平台差異的調查結果，哪些在 M19 處理**（2026-11-28，見「平台差異的調查」）：
    - A. M19 處理 Wayland 的 P2（再開一次時把視窗帶到前面）、P3（最小化或沒有顯示時暫停動畫）；P8 記進 M20（打包）；macOS 的記進待處理清單；其他記為已知的差異（**建議**：Linux 是發布的平台，P2、P3 是 Linux 使用者每天會遇到的；各要一兩個測試，工作量小到中）
    - B. M19 都不處理，全部記進待處理清單
+   - 負責人（2026-11-28）：A；P5 接受為已知的差異。P8 記進 roadmap 的待處理 M19-R2（M20），macOS 的記為 M19-R3；已知的差異寫進 project_plan 的「顯示」
 
 ## 實作時的決定
 
@@ -244,6 +245,7 @@ macOS 上最小化（`isMinimized()`）、視窗的位置、拖曳（決定 16 �
 - 決定 18：Wayland 上 Qt 把每個主視窗當成在螢幕左上角（代理查 Qt 6.12 的原始碼，抽查屬實），書籤管理員開著時拖曳會找錯視窗；改為只看書籤列所在的視窗。測試先寫，修改前編譯失敗，加上測試用的切換後失敗；Windows 99 個全部通過
 - 平台差異的調查（負責人要求）：程式中依賴視窗系統的用法，對照 Qt 6.12 的原始碼（一個代理查找、附行號，抽查兩點屬實）。Wayland 9 項（P1 已處理）、macOS 6 項，記在「平台差異的調查」；哪些在 M19 處理請負責人決定（待確認問題 5）
 - 決定 16–18 在 Linux：`37ea707` 的 Debug、Release 建置都沒有警告，99 個全部通過；WSLg 的環境中以 `--screenshot` 開啟，記錄檔是 `Platform: wayland`。WSL 中的 Debug 與 Release 版已更新。停在：等負責人回答待確認問題 5（含 P5 是否接受）、以 WSLg 重試 M19-01、M19-03 與驗收清單第 13 項；下一步依回答處理 P2、P3，再做工作項目 7 的其餘部分
+- 負責人：M19-01、M19-03 與驗收清單第 13 項通過；待確認問題 5 選 A，P5 接受為已知的差異。roadmap 新增待處理 M19-R2（Linux 的打包，M20）、M19-R3（macOS 的已知差異），project_plan 的「顯示」加上已知的差異。下一步：P2、P3
 
 ## 驗收紀錄
 
