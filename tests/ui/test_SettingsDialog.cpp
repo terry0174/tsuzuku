@@ -9,6 +9,7 @@
 #include <QFormLayout>
 #include <QHeaderView>
 #include <QJsonObject>
+#include <QKeySequence>
 #include <QKeySequenceEdit>
 #include <QLabel>
 #include <QLineEdit>
@@ -663,11 +664,17 @@ void TestSettingsDialog::pages_focusOnASettingOutOfView_scrollsToIt()
     QVERIFY(in_view(last));
 
     bar->setValue(0);
-    const QWidget* level = Find<QComboBox>(dialog, "logLevelCombo");
+    QWidget* level = Find<QComboBox>(dialog, "logLevelCombo");
     QVERIFY(!in_view(level));
+#ifdef Q_OS_APPLE
+    // No letters there (Qt gives none on Apple's platforms, M19 CI): the
+    // focus as one would give it.
+    level->setFocus(Qt::ShortcutFocusReason);
+#else
     const QLabel* label = LabelFor(dialog, level);
     QVERIFY(label != nullptr);
     QTest::keyClick(&dialog, Qt::Key(MnemonicOf(label->text()).unicode()), Qt::AltModifier);
+#endif
     QCOMPARE(QApplication::focusWidget(), level);
     QVERIFY(in_view(level));
 }
@@ -780,14 +787,19 @@ void TestSettingsDialog::groups_eachTab_theSettingsOfTable1InOrder()
         ShowOnTab(dialog, tab);
         const QWidget* content =
             TabPage(dialog, tab)->findChild<QWidget*>(QStringLiteral("settingsPageContent"));
-        int above = -1;  // where the setting before is
+        int above = -1;  // the top of the setting before
         for (const Group& group : groups) {
             for (const char* name : group.names) {
                 QWidget* widget = Find<QWidget>(dialog, name);
                 QVERIFY2(widget != nullptr, name);
                 QVERIFY2(TabPage(dialog, tab)->isAncestorOf(widget), name);
                 QCOMPARE(GroupOf(widget), group.title);
-                QTRY_VERIFY2(widget->mapTo(content, QPoint()).y() >= above, name);
+                // Not wholly above it: in a row below, or beside it in its
+                // row. A row's widgets are centred: one taller than the one
+                // before starts higher (the custom scale beside the display
+                // mode with macOS's fonts, M19 CI).
+                QTRY_VERIFY2(widget->mapTo(content, QPoint(0, widget->height() - 1)).y() >= above,
+                             name);
                 above = widget->mapTo(content, QPoint()).y();
             }
         }
@@ -2581,6 +2593,12 @@ void TestSettingsDialog::labels_withAMnemonic_giveTheirControlTheFocus()
     // Alt and a label's letter give its control the focus. The sliders with
     // their values (a widget around them) took none: the focus stayed where
     // it was.
+#ifdef Q_OS_APPLE
+    // Qt gives no letters on Apple's platforms, as their programs have none
+    // (qkeysequence.cpp, qt_sequence_no_mnemonics): a label's letter does
+    // nothing there (M19, CI; the roadmap's M19-R3).
+    QVERIFY(QKeySequence::mnemonic(QStringLiteral("&Language:")).isEmpty());
+#else
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
     ShowOnTab(dialog, QStringLiteral("&General"));
     dialog.activateWindow();
@@ -2610,6 +2628,7 @@ void TestSettingsDialog::labels_withAMnemonic_giveTheirControlTheFocus()
     }
     QVERIFY(labels >= 30);
     QVERIFY2(problems.isEmpty(), qPrintable(problems.join(u'\n')));
+#endif
 }
 
 void TestSettingsDialog::labels_withAMnemonic_haveABuddy()

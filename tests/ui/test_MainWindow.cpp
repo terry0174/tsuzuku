@@ -4420,6 +4420,12 @@ void TestMainWindow::hideCursorIfIdle_pointerInUse_triesAgainAfterAWhile()
     QVERIFY(window.GetCursorTimer().isActive());  // again after a while
     menu.close();
     QTRY_VERIFY(QApplication::activePopupWidget() == nullptr);
+    // The window active again, as the system has it once a menu closes.
+    // Offscreen on macOS it is not: Qt takes the menu for the active window
+    // there (QApplicationPrivate::notifyActiveWindowChange()), and the
+    // offscreen platform gives the focus back to no window (M19, CI).
+    window.activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(&window));
     QTRY_VERIFY_WITH_TIMEOUT(hidden(), 5000);
 }
 
@@ -5897,6 +5903,10 @@ void TestMainWindow::bookmarkManager_openABookmark_closesAndGoesThere()
     Action(window, "action_global_bookmark_manager")->trigger();
     auto* manager = window.findChild<BookmarkManagerDialog*>();
     QVERIFY(manager != nullptr);
+    // Active, its tree with the keys: Enter is the manager's then. Pressed
+    // before, it went to the tree's own handling, which opens an item on
+    // Windows and Linux but renames it on macOS (M19, CI).
+    QVERIFY(QTest::qWaitForWindowActive(manager));
     manager->SetCurrent(id);
     QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
     auto* tree = manager->findChild<QAbstractItemView*>(QStringLiteral("bookmarkTree"));
