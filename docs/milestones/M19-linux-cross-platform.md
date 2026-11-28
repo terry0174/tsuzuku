@@ -96,7 +96,7 @@ M18.5 的實測：快取不讓出空間，之後的頁、縮圖「記憶體不�
 - [x] 3. **測試的閘門**（M12-R6）：四個測試的閘門（要加的測試：修改的是測試本身；在 Windows、Linux 各重複執行確認穩定）
 - [x] 4. **剩下多少記憶體**：Windows（認可量、Job Object、系統的通知）、Linux（MemAvailable、cgroup v2）（要加的測試：解析 `/proc/meminfo` 與 cgroup 的檔案；查到的值在合理的範圍）
 - [x] 5. **快取在記憶體不足時讓出**：低於門檻或收到通知時釋放保留的頁以外的項目；快取長大之前檢查；配置失敗時讓出後重試一次（要加的測試：以假的「剩下多少」測試三個快取；配置失敗的重試）
-- [ ] 6. **記憶體不足的實測**：量測工具以 Job Object（Windows）與 cgroup（Linux）限制記憶體，重跑 M18.5 的情境（要加的測試：視量測工具的修改而定）
+- [x] 6. **記憶體不足的實測**：量測工具以 Job Object（Windows）與 cgroup（Linux）限制記憶體，重跑 M18.5 的情境（要加的測試：視量測工具的修改而定）
 - [ ] 7. **Linux 的實際執行測試**：AI 先以自動測試與 Xvfb 的截圖確認驗收清單的 Linux 部分，再交給你以 WSLg 操作；發現的問題修正（要加的測試：修正錯誤時先寫重現的測試）
 - [ ] 8. **CI 的補跑**：12 月額度重置後以 `v0.5.0` 執行，修正 macOS、Linux 的問題；交付前在節點分支再執行一次
 - [ ] 9. **文件**：project_plan（6.1、記憶體不足時、Linux 的測試方式）、BUILD.md、roadmap；驗收清單
@@ -118,7 +118,7 @@ M18.5 的實測：快取不讓出空間，之後的頁、縮圖「記憶體不�
 | 9 | 設定：字體大小 24 點、深色模式；看「記憶體」的電腦記憶體 | 版面正常；記憶體是 WSL 的量 | |
 | 10 | 開啟 `case`（AI 準備：同一資料夾中有 `a.jpg` 與 `A.jpg`） | 兩張都列出，各自顯示 | |
 | 11 | Windows：`build\dev-release\tsuzuku-memory-check.exe session "$env:TEMP\tsuzuku-test" --limit-mb 300`；`build\dev-release\tsuzuku-memory-check.exe thumbs "$env:TEMP\tsuzuku-test\10000-images" --thumbnail-mb 4096 --limit-mb 512`（M18.5 時會當掉的兩個情境） | 不會當掉；快取讓出空間，不再出現不必要的「記憶體不足」 | |
-| 12 | Linux 的記憶體限制（AI 提供指令） | 同第 11 項 | |
+| 12 | Linux（WSL）以 cgroup 限制記憶體、不准用 swap：`wsl -d Ubuntu-24.04 --cd "$env:TEMP\tsuzuku-test" -- sudo systemd-run --quiet --scope -p MemoryMax=300M -p MemorySwapMax=0 sudo -u tsuzuku env QT_QPA_PLATFORM=offscreen /home/tsuzuku/tsuzuku/build/dev-release/tools/memory-check/tsuzuku-memory-check session .` | 不會被系統結束；最後一行是 `within the budget` | |
 
 ## 待確認問題
 
@@ -149,6 +149,14 @@ M18.5 的實測：快取不讓出空間，之後的頁、縮圖「記憶體不�
 9. **快取在記憶體不足時讓出**（工作項目 5）：`MemoryWatch`（core）每秒查一次 `SystemMemory`：剩下的少於 512 MB，或系統發出記憶體不足的通知時「不足」；剩下 768 MB 以上才解除（快取一讓出就解除的話，快取長回來又馬上不足）。狀態改變時通知（`LowChanged`），主視窗把它交給三個快取：頁面快取（閱讀模式共用）只留顯示中與預先載入的頁，丟掉影格，不足的期間不再長大；縮圖服務只留最近一次要求的（畫面中的）縮圖，失敗的佔的空間小、照樣保留，背景檢查做出來的不留；solid 壓縮檔的快取放掉解出的內容（需要時再從壓縮檔讀），不足的期間不保留，索引照樣保留。「快取長大之前檢查」做成：不足的期間快取不長大；兩次查詢之間配置失敗時，立刻視為不足（`ReportOutOfMemory()`，下一項的重試）。不足與解除寫進記錄檔（`tsuzuku.cache`）（`10fb178`）
 10. **配置失敗時讓出後重試一次**（工作項目 5）：放在 `ImageLoader::Decode()`：預覽、閱讀模式、縮圖的解碼都經過它，一處涵蓋。解碼回報「記憶體不足」時，呼叫主視窗交給它的 `MemoryWatch::Relief()`，再解一次；仍失敗才回報「記憶體不足」。`Relief()` 在解碼的執行緒上呼叫：把 `ReportOutOfMemory()` 排進主執行緒（三個快取讓出），等它做完才返回，主執行緒忙的時候最多等 2 秒；在主執行緒上直接做。結束程式時排程器先等解碼的執行緒，`MemoryWatch` 那時還在；萬一不在，排進去的呼叫被丟掉，等到 2 秒為止。只看解碼器回報的失敗：深處的程式庫丟出 `std::bad_alloc` 時照舊由工作的例外處理回報（少見），動畫的影格另有自己的處理（M12）。測試：Windows 把測試程式放進有記憶體限制的 Job Object（多 64 MB），解一張解開後 244 MB 的 PNG：讓出時解除限制，第二次成功；不解除時，讓出一次後回報記憶體不足；其他失敗不讓出（各平台）
 11. **Linux 的 Release 建置**（工作項目 2，工作項目 6 時發現）：GCC 最佳化時（`dev-release`，CI 的 Linux 是 Release）在 `LibarchiveReader::ReadIndex()` 報 `-Wmaybe-uninitialized`：RAR 的檔頭（`std::optional`）在 `switch` 中第二次用到時被當成可能沒有設定，GCC 對 `std::optional` 的已知誤判。改成一開始就算出是否是 solid 的 RAR 5，兩處都用它；不關掉警告。Debug 不做這項分析，所以工作項目 2 沒有發現。CLAUDE.md：交付前在 WSL 也建置並測試 `dev-release`
+12. **記憶體不足的實測**（工作項目 6）：量測工具（Release）重跑 M18.5 會當掉的兩個情境。Windows 以 Job Object（`--limit-mb`）；Linux 以 cgroup（`systemd-run --scope -p MemoryMax=… -p MemorySwapMax=0`：不准用 swap，超過時系統結束程式），測試資料從 `/mnt/c` 讀。第一次量測找到工作項目 5 的兩個漏洞：不足的期間捲走的縮圖沒有丟，縮圖的情境照樣當掉（`e1a8e5d`）；動畫照樣緩衝約 220 MB 的影格，認可大小到 286～291 MB（`0845c4d`）。修正後（單位 MiB）：
+
+    | 情境 | M18.5 | Windows（4 次） | Linux（2 次） |
+    |------|-------|-----------------|---------------|
+    | 縮圖：快取 4096 MB，限制 512 MB | 當掉 | 都完成；程式的峰值 123–125，認可大小 131–134 | 都完成；程式的峰值 49，私人記憶體 58–61 |
+    | 整段操作：限制 300 MB | 4 次中當掉 1 次 | 都完成；程式的峰值 112–122，認可大小約 150 | 都完成；程式的峰值 132–165，私人記憶體 211–238 |
+
+    都沒有記憶體不足的失敗，在預算內；一開始就進入不足（限制比 512 MB 小）。Linux 的私人記憶體（RssAnon＋VmSwap）比 Windows 的認可大小多，是 glibc 放掉的記憶體不一定馬上還給系統
 
 ## 驗收說明
 
@@ -170,6 +178,8 @@ M18.5 的實測：快取不讓出空間，之後的頁、縮圖「記憶體不�
 - 工作項目 4：`SystemMemory`（決定 8）。測試先寫，修改前連結失敗（還沒有實作）；Windows、Linux 全部 97 個通過（`4c81385`）
 - 工作項目 5 的前半：`MemoryWatch` 與三個快取的 `SetLowMemory()`（決定 9）。測試先寫，修改前編譯失敗（還沒有這些介面）：`test_MemoryWatch`（新）、`test_ImageCache`、`test_ThumbnailService`、`test_ArchiveDataCache` 各兩、三個，`test_MainWindow` 的 `memoryLow_theCachesLetGo`。Windows、Linux 全部 98 個通過。後半是載入時配置失敗的重試
 - 工作項目 5 的後半：配置失敗時讓出後重試一次（決定 10）。測試先寫，修改前編譯失敗：`test_ImageLoader` 三個（兩個只在 Windows）、`test_MemoryWatch` 兩個。`test_ImageLoader` include `windows.h` 時，RPC 標頭檔的巨集 `small` 換掉了測試中的變數名稱：定義 `WIN32_LEAN_AND_MEAN`。建置時 `tsuzuku-memory-check.exe` 又一次連結損毀（LNK1163），照 CLAUDE.md 刪掉重新以 `-j 2` 建置。Windows、Linux 全部 98 個通過
+- 工作項目 6：記憶體限制下重跑 M18.5 會當掉的兩個情境（決定 12）。第一次在 Windows 量時，縮圖的情境照樣當掉（記錄檔：約 3,600 張後讀檔記憶體不足，主執行緒配置失敗），整段操作最後播放動畫時影格約 220 MB：都是工作項目 5 沒做完整，各自先寫重現的測試再修正（`e1a8e5d`、`0845c4d`）。我的量測腳本一開始找不到記錄檔、Linux 的工具路徑寫錯（Linux 的程式在 `build/dev/src/`，BUILD.md 原本也寫錯，`cc3141e`），重跑
+- 建置 Linux 的 Release 量測工具時，GCC 最佳化時的 `-Wmaybe-uninitialized`（決定 11，`c1eea51`）：CI 的 Linux 也會失敗。修正後 Linux 的 Release 建置沒有警告，全部 98 個通過
 - 失誤：工作項目 3、4 的文件紀錄以 heredoc 把 Python 腳本傳給 Python，中文被以系統的編碼（cp950）讀錯，對不到原文而沒有寫入；commit 時沒有把編輯與 commit 串在一起，`b53f724`、`4c81385` 的訊息說包含文件，其實沒有。補在下一個 commit；之後腳本一律寫成檔案再執行，編輯失敗時不 commit
 
 ## 驗收紀錄
