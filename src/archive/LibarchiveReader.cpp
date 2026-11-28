@@ -78,6 +78,10 @@ std::optional<QByteArray> NameBytes(archive_entry* entry, bool utf8)
         saved = current != nullptr ? QByteArray(current) : QByteArrayLiteral("C");
         utf8 = setlocale(LC_CTYPE, ".UTF-8") != nullptr;
     }
+#else
+    // Elsewhere the locale is the environment's (QCoreApplication sets it),
+    // UTF-8 on today's systems.
+    Q_UNUSED(utf8);
 #endif
     errno = 0;  // as NextHeader()
     const char* bytes = archive_entry_pathname(entry);
