@@ -1,6 +1,6 @@
 # M19 Linux 與跨平台
 
-- 狀態：進行中
+- 狀態：完成（2026-11-29 通過，第一次交付之後）
 - 分支：`m19-cross-platform-quality`
 - 對應的工作項目：project_plan.md 的 6.1（測試與最佳化）的 2（Linux 的實際執行測試）、6（修正錯誤）；待處理清單 M12-R6、M18.5-R1；第五階段的重新規劃（CI 先只以 `v0.5.0` 補跑）。6.1 的 1、3、4（覆蓋率、記憶體洩漏、效能）與 M16.6-R1、M18.5-R2 在 M19.5
 
@@ -218,7 +218,7 @@ macOS 上最小化（`isMinimized()`）、視窗的位置、拖曳（決定 16 �
 20. **視窗看不到時暫停動畫**（待確認問題 5 選 A；調查的 P3）：原本只在視窗最小化時暫停（M12），Wayland 不告訴程式視窗最小化了（協定沒有這個狀態，`isMinimized()` 永遠是否）。改為「最小化，或系統沒有顯示視窗（`QWindow::isExposed()`）」時暫停：桌面暫停視窗（xdg-shell 的 suspended）或停止畫面更新時，Qt 把視窗標為沒有顯示；macOS 上完全被遮住的視窗也是（Qt 6.12 的 `qcocoawindow.mm`），一併省下解碼。在記憶體中繪製的視窗（`WA_DontShowOnScreen`，截圖）系統不會顯示，不算看不到。新增 `WindowSight`（監看元件所在的視窗：狀態改變，以及系統的視窗是否顯示），預覽模式與閱讀模式原本各自監看最小化的程式改用它。WSLg 的桌面是否在最小化時停止畫面更新不確定（不是的話照舊播放）。測試：`test_WindowSight`（新增 5 個），`test_PreviewPanel`、`test_ReadingPanel` 的 `animation_windowNotShownBySystem_pausesAndPlaysOn`（以隱藏視窗模擬，修改前失敗）
 21. **勾選方框的深淺看調色盤，不看平台**（M19-06）：Fusion 畫勾選方框時，外框是視窗色調暗再調亮，平台說是深色時調亮得多（Qt 6.12 的 `qfusionstyle.cpp`：`outline.lighter(240)`，否則 `lighter(110)`）。Windows 會回報深色；WSL 的 Linux 沒有桌面的設定，回報未知，我們的外觀照樣是深色，外框就成了 `#181818` 疊在 `#1F1F1F` 上，看起來方框消失了。`InterfaceStyle` 改為自己畫勾選方框：與 Fusion 相同的顏色與形狀，深淺由調色盤（視窗色的亮度）決定。Windows 上改動前後的截圖逐像素比對：深色 0 個像素不同，淺色 204 個像素差 1 級（混色的進位）。曾試過 VS Code 的畫法（輸入欄的底色與框線），訊息框中較明顯，但設定對話框的分頁（`#3D3D3D`）比輸入欄的底色（`#313131`）亮，方框反而看不見，所以維持 Fusion 的樣子。測試：`test_InterfaceStyle` 的 `checkBox_eachTheme_frameStandsOut`（修改前失敗）、`checkBox_checkedOrPartly_aMarkInside`（自己畫之後的記號）
 22. **CI 在 macOS 上找到的五個測試失敗：都是平台的差異，改測試**（工作項目 8）：程式本身不改，五個既有的測試改為不依賴平台的差異（交付時列出）。`test_MainWindow` 的 `hideCursorIfIdle_pointerInUse_triesAgainAfterAWhile`：offscreen 在彈出式選單出現時把系統的作用中視窗換成選單、關閉時不換回（Qt 6.12 的 `qoffscreenwindow.cpp`）；macOS 以外 Qt 在選單開著時忽略這個改變，macOS 上照做（`QApplicationPrivate::notifyActiveWindowChange()` 的 `#ifndef Q_OS_MACOS`），選單關掉後沒有作用中的視窗，游標一直不隱藏。真正的 macOS 在選單關掉時把作用中的視窗還給主視窗，測試在選單關掉後照樣啟用主視窗。`bookmarkManager_openABookmark_closesAndGoesThere`：觸發書籤管理員後沒等它成為作用中的視窗就按 Enter，清單沒有焦點，Enter 不是管理員處理（`eventFilter()` 要清單有焦點），交給清單自己的處理：Windows、Linux 是開啟，macOS 是重新命名（`QAbstractItemView::keyPressEvent()`）；改為等它成為作用中的視窗再按。`test_SettingsDialog` 的 `labels_withAMnemonic_giveTheirControlTheFocus` 與 `pages_focusOnASettingOutOfView_scrollsToIt`：Qt 在 Apple 的平台上不提供字母鍵（`qkeysequence.cpp` 的 `qt_sequence_no_mnemonics`，照 macOS 的慣例），macOS 上前者改為確認沒有字母鍵，後者改以設定焦點代替按字母鍵（捲動看的是焦點的改變）；字母鍵記為 macOS 的已知差異（roadmap 的 M19-R3、project_plan 7.3 的鍵盤）。`groups_eachTab_theSettingsOfTable1InOrder`：「自訂比例」與「顯示方式」在同一列、垂直置中，macOS 的字型下數字框比清單高，上緣比前一個設定高；改為檢查每個設定不整個在前一個的上方（下緣不在前一個的上緣之上），列的先後照樣檢查
-23. **交付前的程式碼審查**（M19 分支對 main，九項）：修正五項，測試先寫：預覽模式在視窗看不到時才開啟的動畫照樣播放與解碼（閱讀模式會先暫停；P3 之後 Wayland 上最小化也算），改為同閱讀模式（`test_PreviewPanel` 的 `animation_openedWhileMinimized_playsOnceRestored`，修改前失敗）；主視窗一定以系統的記憶體查詢，測試機剩不到 512 MB 時無關的測試會失敗，加上 `MemoryWatch::SetProgramQueryForTesting()`，`test_MainWindow` 一律給足夠的記憶體（`test_MemoryWatch` 的 `programQuery_setForTesting_usedInsteadOfTheSystems`）；交給 Qt 的啟動權杖若沒有用掉，會留給之後從 Tsuzuku 啟動的程式，帶到前面之後清掉（`PassActivationToken()` 回報是否交出）；`SingleInstance::Forward()` 的註解（權杖沒有路徑時也交出）；三個測試的名稱改為「函式_情境_結果」。說明不修：(1) Windows 的剩餘認可量（`ullAvailPageFile`）以目前的認可上限計算，分頁檔由系統管理大小時，接近上限 Windows 會加大分頁檔，程式卻已讓出快取（負責人的電腦就是：目前上限 17,374 MB）。只影響效能，那時整台電腦的記憶體也吃緊，先讓出快取不算壞事，建議維持（交付時請負責人決定）；(2) macOS 查不到剩多少，配置失敗讓出後下一秒就解除不足，快取長回來又可能失敗（macOS 不保證支援）；(3) 結束程式時若解碼剛好配置失敗，讓出最多等 2 秒（決定 10 已記）；(4) 記憶體不足的期間縮圖快取的淘汰順序被打亂，只在畫面中的那幾張之間，影響可以忽略
+23. **交付前的程式碼審查**（M19 分支對 main，九項）：修正五項，測試先寫：預覽模式在視窗看不到時才開啟的動畫照樣播放與解碼（閱讀模式會先暫停；P3 之後 Wayland 上最小化也算），改為同閱讀模式（`test_PreviewPanel` 的 `animation_openedWhileMinimized_playsOnceRestored`，修改前失敗）；主視窗一定以系統的記憶體查詢，測試機剩不到 512 MB 時無關的測試會失敗，加上 `MemoryWatch::SetProgramQueryForTesting()`，`test_MainWindow` 一律給足夠的記憶體（`test_MemoryWatch` 的 `programQuery_setForTesting_usedInsteadOfTheSystems`）；交給 Qt 的啟動權杖若沒有用掉，會留給之後從 Tsuzuku 啟動的程式，帶到前面之後清掉（`PassActivationToken()` 回報是否交出）；`SingleInstance::Forward()` 的註解（權杖沒有路徑時也交出）；三個測試的名稱改為「函式_情境_結果」。說明不修：(1) Windows 的剩餘認可量（`ullAvailPageFile`）以目前的認可上限計算，分頁檔由系統管理大小時，接近上限 Windows 會加大分頁檔，程式卻已讓出快取（負責人的電腦就是：目前上限 17,374 MB）。只影響效能，那時整台電腦的記憶體也吃緊，先讓出快取不算壞事，建議維持（負責人 2026-11-29：照建議維持）；(2) macOS 查不到剩多少，配置失敗讓出後下一秒就解除不足，快取長回來又可能失敗（macOS 不保證支援）；(3) 結束程式時若解碼剛好配置失敗，讓出最多等 2 秒（決定 10 已記）；(4) 記憶體不足的期間縮圖快取的淘汰順序被打亂，只在畫面中的那幾張之間，影響可以忽略
 
 ## 驗收說明
 
@@ -280,6 +280,7 @@ macOS 上最小化（`isMinimized()`）、視窗的位置、拖曳（決定 16 �
 - 修正後在節點分支 `d05f90c` 再跑一次 CI（46170248834）：Windows、macOS、Linux、模糊測試、格式全部通過。工作項目 8 完成；M12～M18.5 各節點文件「結果」中待補跑的 CI，以及第三、四、五階段驗收的 CI 表格，記上補跑的結果。下一步：交付前的檢查（程式碼審查、本機的 `ci-windows`、WSL 的 Debug 與 Release 建置和測試）
 - 交付前的檢查：WSL 的 Release 建置沒有警告、100 個全部通過；程式碼審查九項，修正五項、說明不修四項（決定 23）。Windows 100 個全部通過
 - 交付前的 CI（審查的修正之後，`cdcee59`，46174849563）：Windows、macOS、Linux、模糊測試、格式全部通過；clang-cl 檢查 224 個檔案沒有問題。交付驗收（驗收說明：第一次交付）
+- 負責人（2026-11-29）：M19 驗收通過；審查的 (1)（Windows 的剩餘認可量）照建議維持（決定 23）。以 fast-forward 合併到 main，刪除節點分支
 
 ## 驗收紀錄
 
@@ -296,5 +297,8 @@ macOS 上最小化（`isMinimized()`）、視窗的位置、拖曳（決定 16 �
 
 ## 結果
 
-- 通過日期：
-- 延後的項目：
+- 通過日期：2026-11-29（第一次交付即通過；驗收紀錄 M19-01～M19-06 是工作項目 7 中負責人以 WSLg 操作時提出，都在節點內處理，M19-05 負責人決定不處理）
+- 延後的項目：沒有。待處理清單的 M12-R6（測試的閘門）、M18.5-R1（系統記憶體不足時縮小快取）、M19-R1（直接支援 Wayland）在 M19 完成，從清單移除
+- 請負責人決定的（第一次交付）：審查的 (1)（Windows 的剩餘認可量以目前的認可上限計算）照建議維持（決定 23）
+- 新的待處理：M19-R2（Linux 的打包，M20）、M19-R3（macOS 的已知差異，要支援 macOS 時），見 roadmap 的待處理清單
+- CI：交付前的 `cdcee59`（46174849563）在 Windows、macOS、Linux、模糊測試與格式全部通過；之後只有文件的修改
