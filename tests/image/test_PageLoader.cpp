@@ -77,15 +77,16 @@ QHash<int, QList<VfsPath>> PathsBySlot(const QSignalSpy& spy)
 class LaneGate {
 public:
     LaneGate(TaskScheduler& scheduler, TaskScheduler::Lane lane)
-        : count_(scheduler.GetThreadCount(lane))
+        : count_(scheduler.GetThreadCount(lane)), state_(std::make_shared<State>())
     {
         for (int i = 0; i < count_; ++i) {
-            scheduler.Submit(lane, TaskScheduler::Priority::Current, [this](const TaskToken&) {
-                started_.release();
-                gate_.tryAcquire(1, kTimeoutMs);
-            });
+            scheduler.Submit(lane, TaskScheduler::Priority::Current,
+                             [state = state_](const TaskToken&) {
+                                 state->started.release();
+                                 state->gate.tryAcquire(1, kTimeoutMs);
+                             });
         }
-        started_.tryAcquire(count_, kTimeoutMs);
+        state_->started.tryAcquire(count_, kTimeoutMs);
     }
 
     ~LaneGate() { Release(); }
@@ -94,15 +95,21 @@ public:
     {
         if (!released_) {
             released_ = true;
-            gate_.release(count_);
+            state_->gate.release(count_);
         }
     }
 
 private:
+    // Shared with the tasks held: released, they may still be leaving the
+    // semaphore when the gate is gone (M12-R6, as M12 did for
+    // test_AnimationPlayer).
+    struct State {
+        QSemaphore started;
+        QSemaphore gate;
+    };
     const int count_;
     bool released_ = false;
-    QSemaphore started_;
-    QSemaphore gate_;
+    std::shared_ptr<State> state_;
 };
 
 // Holds the pages being scaled down (PageLoader::SetScaler) until released:

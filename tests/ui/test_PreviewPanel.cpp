@@ -125,24 +125,31 @@ bool Focus(QWidget& panel)
 class DecodeGate {
 public:
     explicit DecodeGate(TaskScheduler& scheduler)
-        : count_(scheduler.GetThreadCount(TaskScheduler::Lane::Decode))
+        : count_(scheduler.GetThreadCount(TaskScheduler::Lane::Decode)),
+          state_(std::make_shared<State>())
     {
         for (int i = 0; i < count_; ++i) {
             scheduler.Submit(TaskScheduler::Lane::Decode, TaskScheduler::Priority::Current,
-                             [this](const TaskToken&) {
-                                 started_.release();
-                                 gate_.tryAcquire(1, kTimeoutMs);
+                             [state = state_](const TaskToken&) {
+                                 state->started.release();
+                                 state->gate.tryAcquire(1, kTimeoutMs);
                              });
         }
-        started_.tryAcquire(count_, kTimeoutMs);
+        state_->started.tryAcquire(count_, kTimeoutMs);
     }
 
-    ~DecodeGate() { gate_.release(count_); }
+    ~DecodeGate() { state_->gate.release(count_); }
 
 private:
+    // Shared with the tasks held: released, they may still be leaving the
+    // semaphore when the gate is gone (M12-R6, as M12 did for
+    // test_AnimationPlayer).
+    struct State {
+        QSemaphore started;
+        QSemaphore gate;
+    };
     const int count_;
-    QSemaphore started_;
-    QSemaphore gate_;
+    std::shared_ptr<State> state_;
 };
 
 // A PNG file of an image of size, in one colour.

@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <memory>
 #include <stdexcept>
 
 #include "utils/TaskScheduler.h"
@@ -61,29 +62,35 @@ class Gate {
 public:
     TaskScheduler::Work Hold()
     {
-        return [this](const TaskToken&) {
-            const int now = ++running_;
-            int seen = most_.load();
-            while (now > seen && !most_.compare_exchange_weak(seen, now)) {
+        return [state = state_](const TaskToken&) {
+            const int now = ++state->running;
+            int seen = state->most.load();
+            while (now > seen && !state->most.compare_exchange_weak(seen, now)) {
             }
-            started_.release();
-            gate_.tryAcquire(1, kTimeoutMs);
-            --running_;
+            state->started.release();
+            state->gate.tryAcquire(1, kTimeoutMs);
+            --state->running;
         };
     }
 
     // Waits until count held tasks are running.
-    bool WaitForStarted(int count) { return started_.tryAcquire(count, kTimeoutMs); }
+    bool WaitForStarted(int count) { return state_->started.tryAcquire(count, kTimeoutMs); }
 
-    void Release(int count) { gate_.release(count); }
+    void Release(int count) { state_->gate.release(count); }
 
-    int GetMostAtOnce() const { return most_.load(); }
+    int GetMostAtOnce() const { return state_->most.load(); }
 
 private:
-    QSemaphore started_;
-    QSemaphore gate_;
-    std::atomic<int> running_{0};
-    std::atomic<int> most_{0};
+    // Shared with the tasks held: released, they may still be leaving the
+    // semaphore, or counting themselves out, when the gate is gone (M12-R6,
+    // as M12 did for test_AnimationPlayer).
+    struct State {
+        QSemaphore started;
+        QSemaphore gate;
+        std::atomic<int> running{0};
+        std::atomic<int> most{0};
+    };
+    std::shared_ptr<State> state_ = std::make_shared<State>();
 };
 
 // A task that records its name in order, then waits for gate.
