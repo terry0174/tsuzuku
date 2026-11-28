@@ -60,15 +60,19 @@ public:
 
     // Hands paths (made absolute here) to the program that listens and waits
     // for its answer, at most timeout_ms. Without paths it only comes to the
-    // front. Blocks; it uses no event loop.
+    // front. With them the token this start was given to bring a window to
+    // the front with, if any (XDG_ACTIVATION_TOKEN, Wayland: M19). Blocks; it
+    // uses no event loop.
     ForwardResult Forward(const QStringList& paths, int timeout_ms = kAnswerTimeoutMs);
     // Takes the requests of later starts (OpenRequested()), from this user
     // only; false when another program holds the name already.
     bool Listen();
 
 signals:
-    // A later start asked to open paths (absolute); none: just come to the front.
-    void OpenRequested(const QStringList& paths);
+    // A later start asked to open paths (absolute); none: just come to the
+    // front. activation_token: the one that start was given, to come to the
+    // front with (PassActivationToken()); empty when it had none.
+    void OpenRequested(const QStringList& paths, const QString& activation_token);
 
 protected:
     // Between two attempts of Start().

@@ -9,6 +9,7 @@ namespace {
 
 constexpr char kPlatform[] = "QT_QPA_PLATFORM";
 constexpr char kDecoration[] = "QT_WAYLAND_DECORATION";
+constexpr char kToken[] = "XDG_ACTIVATION_TOKEN";
 
 // Puts the variable back as it was (the tests run with offscreen).
 auto Restored(const char* variable)
@@ -36,6 +37,8 @@ private slots:
     void choose_platformSetByTheUser_kept();
     void choose_decorationNotSet_gnomeStyleOnLinux();
     void choose_decorationSetByTheUser_kept();
+    void passActivationToken_onWayland_setForQt();
+    void passActivationToken_elsewhereOrWithoutOne_nothing();
 };
 
 void TestQtPlatform::choose_platformNotSet_leftToQt()
@@ -79,6 +82,27 @@ void TestQtPlatform::choose_decorationSetByTheUser_kept()
     qputenv(kDecoration, "bradient");
     ChooseQtPlatform();
     QCOMPARE(qgetenv(kDecoration), QByteArray("bradient"));
+}
+
+void TestQtPlatform::passActivationToken_onWayland_setForQt()
+{
+    // M19 (P2): the token another start was given, before the window comes
+    // to the front at its request; Qt takes it from the environment as it
+    // brings the window to the front, and drops it once used.
+    const auto restore = Restored(kToken);
+    qunsetenv(kToken);
+    PassActivationToken(QStringLiteral("token-1234"), QStringLiteral("wayland"));
+    QCOMPARE(qgetenv(kToken), QByteArray("token-1234"));
+}
+
+void TestQtPlatform::passActivationToken_elsewhereOrWithoutOne_nothing()
+{
+    const auto restore = Restored(kToken);
+    qunsetenv(kToken);
+    PassActivationToken(QStringLiteral("token-1234"), QStringLiteral("xcb"));
+    PassActivationToken(QStringLiteral("token-1234"), QStringLiteral("windows"));
+    PassActivationToken(QString(), QStringLiteral("wayland"));
+    QVERIFY(!qEnvironmentVariableIsSet(kToken));
 }
 
 }  // namespace tsuzuku

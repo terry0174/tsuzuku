@@ -1,6 +1,7 @@
 #include "core/QtPlatform.h"
 
 #include <QByteArray>
+#include <QString>
 #include <QtGlobal>
 
 namespace tsuzuku {
@@ -15,6 +16,14 @@ void ChooseQtPlatform()
         qputenv("QT_WAYLAND_DECORATION", "adwaita");
     }
 #endif
+}
+
+void PassActivationToken(const QString& token, const QString& platform_name)
+{
+    if (token.isEmpty() || !platform_name.startsWith(QLatin1String("wayland"))) {
+        return;
+    }
+    qputenv("XDG_ACTIVATION_TOKEN", token.toUtf8());
 }
 
 }  // namespace tsuzuku

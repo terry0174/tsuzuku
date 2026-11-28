@@ -2,6 +2,7 @@
 #include <QFileInfo>
 #include <QLocalServer>
 #include <QLocalSocket>
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QTest>
 #include <QUuid>
@@ -52,6 +53,20 @@ std::future<ForwardResult> ForwardLater(const QString& name, const QStringList& 
     return std::async(std::launch::async, [name, paths, timeout_ms] {
         SingleInstance client(name);
         return client.Forward(paths, timeout_ms);
+    });
+}
+
+// Puts XDG_ACTIVATION_TOKEN back as it was.
+auto RestoredToken()
+{
+    const bool was_set = qEnvironmentVariableIsSet("XDG_ACTIVATION_TOKEN");
+    const QByteArray value = qgetenv("XDG_ACTIVATION_TOKEN");
+    return qScopeGuard([was_set, value] {
+        if (was_set) {
+            qputenv("XDG_ACTIVATION_TOKEN", value);
+        } else {
+            qunsetenv("XDG_ACTIVATION_TOKEN");
+        }
     });
 }
 
@@ -139,6 +154,8 @@ class TestSingleInstance : public QObject {
 private slots:
     void forward_toTheRunningOne_handsOverAbsolutePathsAndIsAnswered();
     void forward_withoutPaths_asksToComeToTheFront();
+    void forward_activationTokenOfThisStart_handedOverWithThePaths();
+    void forward_noActivationToken_noneHandedOver();
     void forward_noneRunning_isNotListening();
     void forward_noAnswer_isNoAnswerAfterTheTimeout();
     void forward_closedWithoutAnswer_isNotListening();
@@ -176,6 +193,43 @@ void TestSingleInstance::forward_withoutPaths_asksToComeToTheFront()
     QCOMPARE(forwarded.get(), ForwardResult::Answered);
     QCOMPARE(requested.count(), 1);
     QVERIFY(requested[0][0].toStringList().isEmpty());
+}
+
+void TestSingleInstance::forward_activationTokenOfThisStart_handedOverWithThePaths()
+{
+    // M19 (P2): on Wayland the desktop gives the start it launches a token
+    // to bring a window to the front with (XDG_ACTIVATION_TOKEN); the
+    // running program, in the background, needs it to come to the front.
+    const auto restore = RestoredToken();
+    qputenv("XDG_ACTIVATION_TOKEN", "token-1234");
+    const QString name = TestName();
+    SingleInstance server(name);
+    QVERIFY(server.Listen());
+    QSignalSpy requested(&server, &SingleInstance::OpenRequested);
+    std::future<ForwardResult> forwarded = ForwardLater(name, {QStringLiteral("a.jpg")});
+    QVERIFY(WaitFor(forwarded));
+    QCOMPARE(forwarded.get(), ForwardResult::Answered);
+    QCOMPARE(requested.count(), 1);
+    QCOMPARE(requested[0].size(), 2);
+    QCOMPARE(requested[0][0].toStringList(), Absolute({QStringLiteral("a.jpg")}));
+    QCOMPARE(requested[0][1].toString(), QStringLiteral("token-1234"));
+}
+
+void TestSingleInstance::forward_noActivationToken_noneHandedOver()
+{
+    // Launched from a terminal, as a rule: none.
+    const auto restore = RestoredToken();
+    qunsetenv("XDG_ACTIVATION_TOKEN");
+    const QString name = TestName();
+    SingleInstance server(name);
+    QVERIFY(server.Listen());
+    QSignalSpy requested(&server, &SingleInstance::OpenRequested);
+    std::future<ForwardResult> forwarded = ForwardLater(name, {});
+    QVERIFY(WaitFor(forwarded));
+    QCOMPARE(forwarded.get(), ForwardResult::Answered);
+    QCOMPARE(requested.count(), 1);
+    QCOMPARE(requested[0].size(), 2);
+    QVERIFY(requested[0][1].toString().isEmpty());
 }
 
 void TestSingleInstance::forward_noneRunning_isNotListening()

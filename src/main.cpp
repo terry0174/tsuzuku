@@ -187,12 +187,14 @@ int main(int argc, char* argv[])
         // The requests that came while the window was being made wait in
         // the event loop until now.
         QObject::connect(instance.get(), &tsuzuku::SingleInstance::OpenRequested, &window,
-                         [&window](const QStringList& paths) {
+                         [&window](const QStringList& paths, const QString& activation_token) {
                              qCInfo(tsuzuku::lcApp).noquote()
                                  << "Opened from another start:"
                                  << (paths.isEmpty() ? QStringLiteral("(no path)")
                                                      : paths.join(QStringLiteral("; ")));
                              window.OpenPaths(paths);
+                             tsuzuku::PassActivationToken(activation_token,
+                                                          QGuiApplication::platformName());
                              window.BringToFront();
                          });
     }

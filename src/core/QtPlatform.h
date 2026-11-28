@@ -1,5 +1,7 @@
 #pragma once
 
+class QString;
+
 namespace tsuzuku {
 
 // The Qt platform the program starts with; call before the QApplication is
@@ -9,5 +11,14 @@ namespace tsuzuku {
 // draws on Wayland is GNOME's style, unless the user set
 // QT_WAYLAND_DECORATION (M19-01). Elsewhere nothing.
 void ChooseQtPlatform();
+
+// Before the window comes to the front at another start's request (only one
+// program): on Wayland (platform_name, QGuiApplication::platformName()) the
+// token that start was given (SingleInstance::OpenRequested()), which the
+// desktop asks for before it lets a program in the background come to the
+// front. Qt takes it from XDG_ACTIVATION_TOKEN as it brings the window to
+// the front, and drops it once used (M19, P2). Elsewhere, or without one,
+// nothing.
+void PassActivationToken(const QString& token, const QString& platform_name);
 
 }  // namespace tsuzuku

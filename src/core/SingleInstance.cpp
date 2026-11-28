@@ -27,9 +27,13 @@ namespace tsuzuku {
 
 namespace {
 
-// A request is {"version": 1, "paths": [...]} and a newline; the answer is
-// "ok" and a newline, given before the paths are opened.
+// A request is {"version": 1, "paths": [...]} and a newline, with
+// "activation_token" when the start has one; the answer is "ok" and a
+// newline, given before the paths are opened.
 constexpr int kProtocolVersion = 1;
+// The token a desktop gives a program it launches, to bring a window to the
+// front with (Wayland's xdg-activation).
+constexpr char kActivationToken[] = "XDG_ACTIVATION_TOKEN";
 constexpr char kAnswer[] = "ok\n";
 // How long the answer may take to get to a start that waits for it.
 constexpr int kAnswerWriteMs = 1000;
@@ -43,17 +47,24 @@ QString LockFilePath(const QString& name)
 }
 #endif
 
-// The paths of a request; none when it has none, or is not one.
-QStringList PathsOf(const QByteArray& line)
-{
-    const QJsonObject request = QJsonDocument::fromJson(line).object();
+// What a request asks: its paths, none when it has none (or is not a
+// request), and the token of the start that sent it.
+struct Request {
     QStringList paths;
-    for (const QJsonValue& path : request.value(QStringLiteral("paths")).toArray()) {
+    QString activation_token;
+};
+
+Request RequestOf(const QByteArray& line)
+{
+    const QJsonObject object = QJsonDocument::fromJson(line).object();
+    Request request;
+    for (const QJsonValue& path : object.value(QStringLiteral("paths")).toArray()) {
         if (path.isString()) {
-            paths << path.toString();
+            request.paths << path.toString();
         }
     }
-    return paths;
+    request.activation_token = object.value(QStringLiteral("activation_token")).toString();
+    return request;
 }
 
 }  // namespace
@@ -130,8 +141,13 @@ SingleInstance::ForwardResult SingleInstance::Forward(const QStringList& paths, 
     for (const QString& path : paths) {
         absolute.append(QFileInfo(path).absoluteFilePath());  // from this start's folder
     }
-    const QJsonObject request{{QStringLiteral("version"), kProtocolVersion},
-                              {QStringLiteral("paths"), absolute}};
+    QJsonObject request{{QStringLiteral("version"), kProtocolVersion},
+                        {QStringLiteral("paths"), absolute}};
+    // The running program, in the background, needs it to come to the
+    // front on Wayland (M19); this start shows no window of its own.
+    if (const QString token = qEnvironmentVariable(kActivationToken); !token.isEmpty()) {
+        request.insert(QStringLiteral("activation_token"), token);
+    }
     socket.write(QJsonDocument(request).toJson(QJsonDocument::Compact) + '\n');
     // Closed without an answer: a program that is closing.
     const auto failed = [&socket] {
@@ -213,7 +229,8 @@ void SingleInstance::OnReadyRead(QLocalSocket* socket)
     if (!socket->canReadLine()) {
         return;  // the rest is on its way
     }
-    const QStringList paths = PathsOf(socket->readLine());
+    const Request request = RequestOf(socket->readLine());
+    const QStringList& paths = request.paths;
     // Answered first, so that the other start does not wait for the opening.
     // A start that gave up waiting has closed its end and opens its own
     // window: the answer does not get there, and the paths are not opened
@@ -228,7 +245,7 @@ void SingleInstance::OnReadyRead(QLocalSocket* socket)
         return;
     }
     socket->disconnectFromServer();
-    emit OpenRequested(paths);
+    emit OpenRequested(paths, request.activation_token);
 }
 
 }  // namespace tsuzuku
