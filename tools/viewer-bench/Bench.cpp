@@ -289,6 +289,16 @@ HWND Bench::MakeFullScreen(ViewerProcess& process, const ViewerSetup& setup, HWN
 
 std::optional<Signature> Bench::GoToFirstPage(ViewerProcess& process, Measurement* measurement)
 {
+    // At the first page already, as its title says: not pressed, for Home
+    // there may go elsewhere (Honeyview, in a folder: to the last image).
+    if (PageFromTitle(WindowTitle(process.FindMainWindow())) == 1) {
+        QString error;
+        if (!capture_.CatchUp(&error)) {
+            error_ = QStringLiteral("watching the screen failed: %1").arg(error);
+            return std::nullopt;
+        }
+        return capture_.GetLast();
+    }
     Signature before;
     qint64 t0 = 0;
     if (!SendKeys(process.FindMainWindow(), FirstPageKeys(), &before, &t0)) {
@@ -302,6 +312,11 @@ std::optional<Signature> Bench::GoToFirstPage(ViewerProcess& process, Measuremen
         if (!IsHalted()) {
             measurement->notes << QStringLiteral("the first page (Home) kept changing");
         }
+        return std::nullopt;
+    }
+    const std::optional<int> page = PageFromTitle(WindowTitle(process.FindMainWindow()));
+    if (page && *page != 1) {
+        measurement->notes << QStringLiteral("Home showed page %1, as its title says").arg(*page);
         return std::nullopt;
     }
     return capture_.GetLast();
@@ -331,9 +346,8 @@ void Bench::RunStarts(const ViewerSetup& setup, Data data, Test test)
         measurements_ << measurement;
         return;
     }
-    const QStringList arguments =
-        thumbnails ? ThumbnailArguments(setup.viewer, ThumbnailFolder(), PathOf(Data::Folder))
-                   : OpenArguments(setup.viewer, PathOf(data));
+    const QStringList arguments = thumbnails ? ThumbnailArguments(setup.viewer, ThumbnailFolder())
+                                             : OpenArguments(setup.viewer, PathOf(data));
     // The first run reads the files into the system's cache and is not
     // counted; it leaves the window as the later runs start: maximized,
     // unless full screen.

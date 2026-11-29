@@ -2,6 +2,7 @@
 
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QRegularExpression>
 
 #include <algorithm>
 #include <cmath>
@@ -369,6 +370,16 @@ std::optional<int> PageTable::Find(const Signature& signature, const Thresholds&
         }
     }
     return found;
+}
+
+std::optional<int> PageFromTitle(const QString& title)
+{
+    static const QRegularExpression page(QStringLiteral("\\[(\\d+)(?:,\\d+)?/\\d+\\]"));
+    const QRegularExpressionMatch match = page.match(title);
+    if (!match.hasMatch()) {
+        return std::nullopt;
+    }
+    return match.captured(1).toInt();
 }
 
 // ---------------------------------------------------------------------------

@@ -291,15 +291,11 @@ QStringList OpenArguments(Viewer /*viewer*/, const QString& path)
 
 bool HasThumbnailMode(Viewer viewer)
 {
-    return viewer != Viewer::Honeyview;
+    return viewer == Viewer::Tsuzuku;
 }
 
-QStringList ThumbnailArguments(Viewer viewer, const QString& folder, const QString& first_image)
+QStringList ThumbnailArguments(Viewer /*viewer*/, const QString& folder)
 {
-    if (viewer == Viewer::MangaMeeya) {
-        return {QStringLiteral("/viewmode"), QStringLiteral("1"),
-                QDir::toNativeSeparators(first_image)};
-    }
     return {QDir::toNativeSeparators(folder)};
 }
 

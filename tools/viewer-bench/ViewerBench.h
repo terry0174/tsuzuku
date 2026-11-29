@@ -178,6 +178,10 @@ private:
     QList<Signature> pages_;
 };
 
+// The page a viewer's window title shows, as Honeyview's "0005.jpg [5/1000]"
+// or "[5,6/1000]" (two pages: the first); nothing when it shows none.
+std::optional<int> PageFromTitle(const QString& title);
+
 // ---------------------------------------------------------------------------
 // Statistics
 

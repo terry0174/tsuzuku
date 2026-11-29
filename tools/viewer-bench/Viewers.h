@@ -55,10 +55,12 @@ QStringList ProgramNames(Viewer viewer);
 // then show the folder's other images too) or the ZIP.
 QStringList OpenArguments(Viewer viewer, const QString& path);
 
+// Whether the viewer can be started in its thumbnail mode: Tsuzuku only.
+// Honeyview has none; MangaMeeyaCE's /viewmode 1 showed no thumbnails, given
+// the folder or its first image, and the owner chose to leave it out.
 bool HasThumbnailMode(Viewer viewer);
-// The arguments that start in the thumbnail mode on a folder: Tsuzuku takes
-// the folder, MangaMeeyaCE its first image (given the folder, it shows none).
-QStringList ThumbnailArguments(Viewer viewer, const QString& folder, const QString& first_image);
+// The arguments that start in the thumbnail mode on a folder.
+QStringList ThumbnailArguments(Viewer viewer, const QString& folder);
 // Whether folders open in the thumbnail mode, or as usual (Tsuzuku's
 // settings; the others take arguments).
 bool SetThumbnailStart(const ViewerSetup& setup, bool thumbnails, QString* error);

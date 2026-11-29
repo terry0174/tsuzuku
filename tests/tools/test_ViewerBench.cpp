@@ -422,6 +422,23 @@ private slots:
         QCOMPARE(pages.Find(Page(true).Of(), Thresholds()), std::optional<int>(0));
     }
 
+    void pageFromTitle_honeyviewsTitle_isItsPage()
+    {
+        QCOMPARE(PageFromTitle(QStringLiteral("1000-images \u2029> 0005.jpg [5/1000] - Honeyview")),
+                 std::optional<int>(5));
+        QCOMPARE(PageFromTitle(QStringLiteral("1000-images > 0005.jpg [5,6/1000] - Honeyview")),
+                 std::optional<int>(5));
+        QCOMPARE(PageFromTitle(QStringLiteral("archive-pages.zip > 1000.jpg [1000/1000]")),
+                 std::optional<int>(1000));
+    }
+
+    void pageFromTitle_noPage_isNothing()
+    {
+        QCOMPARE(PageFromTitle(QStringLiteral("1000-images - Tsuzuku")), std::optional<int>());
+        QCOMPARE(PageFromTitle(QStringLiteral("MangaMeeyaCE v2.4Beta")), std::optional<int>());
+        QCOMPARE(PageFromTitle(QString()), std::optional<int>());
+    }
+
     // --- Statistics
 
     void statsOf_tenValues_hasTheMedianAndP90()
