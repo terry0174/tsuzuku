@@ -54,6 +54,8 @@ public:
     // thumbnail_size: the side of the square in logical pixels
     // (viewer.thumbnail_mode.thumbnail_size).
     ThumbnailPanel(ContentNavigator& navigator, int thumbnail_size, QWidget* parent = nullptr);
+    // A name still edited is not asked for: see the definition.
+    ~ThumbnailPanel() override;
 
     // Where the thumbnails come from; null shows the system's icons only.
     void SetThumbnailService(ThumbnailService* service);

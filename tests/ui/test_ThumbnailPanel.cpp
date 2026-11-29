@@ -68,6 +68,8 @@ private slots:
     void editSelectedName_folder_hasTheWholeNameSelected();
     void editSelectedName_enter_asksForTheRename();
     void editSelectedName_escape_asksForNothing();
+    void editSelectedName_hiddenWhileEditing_asksForTheRename();
+    void editSelectedName_destroyedWhileEditing_asksForNothing();
     void editSelectedName_keys_stayInTheEditor();
     void editSelectedName_severalSelected_doesNothing();
     void selectAll_shortcut_selectsEveryItem();
@@ -756,6 +758,45 @@ void TestThumbnailPanel::editSelectedName_escape_asksForNothing()
     QTest::keyClicks(editor, QStringLiteral("cover"));
     QTest::keyClick(editor, Qt::Key_Escape);
     QTRY_VERIFY(NameEditor() == nullptr);
+    QCOMPARE(requested.count(), 0);
+}
+
+void TestThumbnailPanel::editSelectedName_hiddenWhileEditing_asksForTheRename()
+{
+    // Closing the window hides it first: the editor loses the focus and the
+    // name typed is kept, as when another window is clicked (M6-05).
+    NavigateAndWait(work_);
+    QVERIFY(QTest::qWaitForWindowActive(panel_.get()));
+    List()->selectionModel()->setCurrentIndex(Model()->index(2),
+                                              QItemSelectionModel::ClearAndSelect);
+    QSignalSpy requested(panel_.get(), &ThumbnailPanel::RenameRequested);
+    QVERIFY(panel_->EditSelectedName());
+    QLineEdit* editor = NameEditor();
+    QVERIFY(editor != nullptr);
+    QTRY_VERIFY(editor->hasFocus());
+    QTest::keyClicks(editor, QStringLiteral("cover"));
+    panel_->hide();
+    QTRY_COMPARE(requested.count(), 1);
+    QCOMPARE(requested[0][1].toString(), QStringLiteral("cover.jpg"));
+}
+
+void TestThumbnailPanel::editSelectedName_destroyedWhileEditing_asksForNothing()
+{
+    // Destroyed with the editor still open (not hidden first): the editor
+    // commits as it goes with the panel's children, when the panel is half
+    // destroyed already. Nothing is asked then (M19.5: the sanitizers caught
+    // the call into the half destroyed panel).
+    NavigateAndWait(work_);
+    QVERIFY(QTest::qWaitForWindowActive(panel_.get()));
+    List()->selectionModel()->setCurrentIndex(Model()->index(2),
+                                              QItemSelectionModel::ClearAndSelect);
+    QSignalSpy requested(panel_.get(), &ThumbnailPanel::RenameRequested);
+    QVERIFY(panel_->EditSelectedName());
+    QLineEdit* editor = NameEditor();
+    QVERIFY(editor != nullptr);
+    QTRY_VERIFY(editor->hasFocus());
+    QTest::keyClicks(editor, QStringLiteral("cover"));
+    panel_.reset();
     QCOMPARE(requested.count(), 0);
 }
 

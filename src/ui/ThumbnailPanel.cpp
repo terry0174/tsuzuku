@@ -175,6 +175,15 @@ ThumbnailPanel::ThumbnailPanel(ContentNavigator& navigator, int thumbnail_size, 
     UpdateCellSize();
 }
 
+ThumbnailPanel::~ThumbnailPanel()
+{
+    // A name editor still open commits as it goes with the children, after
+    // this destructor: the panel is half destroyed then (M19.5, the
+    // sanitizers). Nothing is asked from here on. Closing the window hides
+    // it first, which commits the name while the panel is whole.
+    disconnect(model_, &ThumbnailModel::NameEdited, this, nullptr);
+}
+
 void ThumbnailPanel::SetThumbnailService(ThumbnailService* service)
 {
     if (service_) {
