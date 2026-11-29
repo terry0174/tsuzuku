@@ -5,6 +5,7 @@
 #include <QApplication>
 #include <QColor>
 #include <QContextMenuEvent>
+#include <QElapsedTimer>
 #include <QEvent>
 #include <QFontMetrics>
 #include <QKeyEvent>
@@ -2207,7 +2208,21 @@ void PreviewPanel::RetainCached()
     for (const VfsNode& page : std::as_const(pages_)) {
         keys.insert(ImageCache::KeyFor(page));
     }
+    // How long letting the pages go takes, on this thread, before the next
+    // location's first page (M18.5-R3, measured in M19.5).
+    QElapsedTimer timer;
+    timer.start();
+    const int count = cache_->GetCount();
+    const qint64 bytes = cache_->GetBytes();
     cache_->Retain(keys);
+    if (const int released = count - cache_->GetCount(); released > 0) {
+        qCDebug(lcCache).noquote()
+            << QStringLiteral("Released %1 pages (%2 MiB) of the page cache in %3 ms")
+                   .arg(released)
+                   .arg(static_cast<double>(bytes - cache_->GetBytes()) / (1024.0 * 1024.0), 0, 'f',
+                        0)
+                   .arg(static_cast<double>(timer.nsecsElapsed()) / 1e6, 0, 'f', 1);
+    }
 }
 
 QList<int> PreviewPanel::GetPreloadOrder() const
