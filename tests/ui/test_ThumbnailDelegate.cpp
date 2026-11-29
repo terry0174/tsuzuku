@@ -1,6 +1,7 @@
 #include <QApplication>
 #include <QFontMetrics>
 #include <QIcon>
+#include <QIconEngine>
 #include <QImage>
 #include <QMap>
 #include <QPainter>
@@ -56,6 +57,88 @@ QMap<int, QVariant> Roles(NodeKind kind, State state, const QImage& thumbnail = 
             {Qt::DecorationRole, RedIcon()}};
 }
 
+// An item named "name" with roles.
+QStandardItem* ItemWith(const QMap<int, QVariant>& roles)
+{
+    auto* item = new QStandardItem(QStringLiteral("name"));
+    for (auto it = roles.cbegin(); it != roles.cend(); ++it) {
+        item->setData(it.value(), it.key());
+    }
+    return item;
+}
+
+// The item at index drawn over the content colour by delegate, whose
+// thumbnail size is thumbnail_size, on a screen of scale (device pixels per
+// pixel).
+QImage PaintIndex(const ThumbnailDelegate& delegate, const QModelIndex& index, qreal scale,
+                  int thumbnail_size)
+{
+    QStyleOptionViewItem option;
+    option.font = QApplication::font();
+    option.fontMetrics = QFontMetrics(option.font);
+    option.palette = QApplication::palette();
+    option.state = QStyle::State_Enabled | QStyle::State_Active;
+    const QSize cell = ThumbnailDelegate::ComputeLayout(thumbnail_size, option.fontMetrics).cell;
+    option.rect = QRect(QPoint(0, 0), cell);
+
+    QImage image(cell * scale, QImage::Format_ARGB32_Premultiplied);
+    image.setDevicePixelRatio(scale);
+    image.fill(CurrentTheme().content);
+    QPainter painter(&image);
+    delegate.paint(&painter, option, index);
+    painter.end();
+    return image;
+}
+
+// An icon whose image is red, counting how many times the image is made:
+// QIcon::pixmap() and QIcon::paint() both come here.
+class CountingIconEngine : public QIconEngine {
+public:
+    explicit CountingIconEngine(int* made) : made_(made) {}
+
+    void paint(QPainter* painter, const QRect& rect, QIcon::Mode /*mode*/,
+               QIcon::State /*state*/) override
+    {
+        ++*made_;
+        painter->fillRect(rect, Qt::red);
+    }
+    QIconEngine* clone() const override { return new CountingIconEngine(made_); }
+
+private:
+    int* made_;
+};
+
+// An icon with a large image only, which it gives for every size and scale
+// to be scaled down as it is drawn, as Qt's engine for Windows' file icons
+// does (QAbstractFileIconEngine).
+class LargeImageEngine : public QIconEngine {
+public:
+    explicit LargeImageEngine(QPixmap image) : image_(std::move(image)) {}
+
+    void paint(QPainter* painter, const QRect& rect, QIcon::Mode mode, QIcon::State state) override
+    {
+        painter->drawPixmap(
+            rect, scaledPixmap(rect.size(), mode, state, painter->device()->devicePixelRatio()));
+    }
+    QPixmap pixmap(const QSize& size, QIcon::Mode mode, QIcon::State state) override
+    {
+        return scaledPixmap(size, mode, state, 1.0);
+    }
+    QPixmap scaledPixmap(const QSize& /*size*/, QIcon::Mode /*mode*/, QIcon::State /*state*/,
+                         qreal /*scale*/) override
+    {
+        return image_;
+    }
+    QList<QSize> availableSizes(QIcon::Mode /*mode*/, QIcon::State /*state*/) override
+    {
+        return {image_.size()};
+    }
+    QIconEngine* clone() const override { return new LargeImageEngine(image_); }
+
+private:
+    QPixmap image_;
+};
+
 // Whether every pixel of image in rect has the colour.
 bool AllOf(const QImage& image, const QRect& rect, const QColor& color)
 {
@@ -108,6 +191,9 @@ private slots:
     void paint_failedOnWhatIsNotSupported_drawsTheUnsupportedIcon();
     void paint_largeIconWithOnlyASmallImageInTheCorner_drawsTheSmallImageCentred();
     void paint_largeIconFilled_isScaledToTheIconArea();
+    void paint_systemIcon_isMadeOncePerIconSizeAndScale();
+    void paint_systemIcon_looksAsTheIconDrawsItself();
+    void paint_manySystemIcons_keepsTheirImagesWithinABound();
     void paint_cutItem_isFaint();
     void paint_bookReadLast_drawsItsPageAtTheTopRightOfTheCover();
     void paint_bookReadLastOnASmallCover_drawsTheLabelAlone();
@@ -168,29 +254,10 @@ QImage TestThumbnailDelegate::PaintItem(const QMap<int, QVariant>& roles, qreal 
                                         int thumbnail_size) const
 {
     QStandardItemModel model;
-    auto* item = new QStandardItem(QStringLiteral("name"));
-    for (auto it = roles.cbegin(); it != roles.cend(); ++it) {
-        item->setData(it.value(), it.key());
-    }
-    model.appendRow(item);
+    model.appendRow(ItemWith(roles));
     ThumbnailDelegate delegate;
     delegate.SetThumbnailSize(thumbnail_size);
-
-    QStyleOptionViewItem option;
-    option.font = QApplication::font();
-    option.fontMetrics = QFontMetrics(option.font);
-    option.palette = QApplication::palette();
-    option.state = QStyle::State_Enabled | QStyle::State_Active;
-    const QSize cell = ThumbnailDelegate::ComputeLayout(thumbnail_size, option.fontMetrics).cell;
-    option.rect = QRect(QPoint(0, 0), cell);
-
-    QImage image(cell * scale, QImage::Format_ARGB32_Premultiplied);
-    image.setDevicePixelRatio(scale);
-    image.fill(CurrentTheme().content);
-    QPainter painter(&image);
-    delegate.paint(&painter, option, model.index(0, 0));
-    painter.end();
-    return image;
+    return PaintIndex(delegate, model.index(0, 0), scale, thumbnail_size);
 }
 
 void TestThumbnailDelegate::colorsFor_state_followsVsCodeLists_data()
@@ -516,6 +583,119 @@ void TestThumbnailDelegate::paint_largeIconFilled_isScaledToTheIconArea()
     roles[Qt::DecorationRole] = QIcon(large);
     const QImage image = PaintItem(roles, 1.0, 200);
     QVERIFY(AllOf(image, QRect(56, 56, 100, 100), Qt::red));
+}
+
+void TestThumbnailDelegate::paint_systemIcon_isMadeOncePerIconSizeAndScale()
+{
+    // Making a system icon's image asks the system each time (on Windows, Qt
+    // keeps no copy of the icon of a file name that does not exist, as the
+    // model asks for: ThumbnailModel::IconFor()) and scales its largest image
+    // down: about 5 ms a cell (M16.6-R1). Made once for every cell of the
+    // same icon at the same size.
+    ApplyTheme(ThemePreference::Dark);
+    int made = 0;
+    QMap<int, QVariant> roles = Roles(NodeKind::Other, State::None);
+    roles[Qt::DecorationRole] = QIcon(new CountingIconEngine(&made));
+    QStandardItemModel model;
+    for (int row = 0; row < 3; ++row) {
+        model.appendRow(ItemWith(roles));
+    }
+    ThumbnailDelegate delegate;
+    constexpr int kSize = 200;  // the icon area: 100 x 100 in the middle of the square
+    delegate.SetThumbnailSize(kSize);
+    for (int row = 0; row < 3; ++row) {
+        const QImage image = PaintIndex(delegate, model.index(row, 0), 1.0, kSize);
+        QVERIFY(AllOf(image, QRect(56, 56, 100, 100), Qt::red));
+    }
+    QCOMPARE(made, 1);
+    // Another size, and the same size on a screen of another scale: made
+    // again for it, as sharp as before.
+    delegate.SetThumbnailSize(kThumbnailSize);
+    for (int row = 0; row < 3; ++row) {
+        const QImage image = PaintIndex(delegate, model.index(row, 0), 1.0, kThumbnailSize);
+        QVERIFY(AllOf(image, QRect(22, 22, 32, 32), Qt::red));
+    }
+    QCOMPARE(made, 2);
+    for (int row = 0; row < 3; ++row) {
+        const QImage image = PaintIndex(delegate, model.index(row, 0), 2.0, kThumbnailSize);
+        QVERIFY(AllOf(image, QRect(44, 44, 64, 64), Qt::red));
+    }
+    QCOMPARE(made, 3);
+}
+
+void TestThumbnailDelegate::paint_systemIcon_looksAsTheIconDrawsItself()
+{
+    // Drawn from the image made once (paint_systemIcon_isMadeOnce...): the
+    // same pixels as QIcon::paint() draws, also on a screen of a fractional
+    // scale. Fine lines, which a smoother or shifted copy would change; in
+    // an icon that scales its image itself (Qt's), and in one whose large
+    // image is scaled down as it is drawn (Windows' file icons).
+    ApplyTheme(ThemePreference::Dark);
+    QImage lines(256, 256, QImage::Format_ARGB32_Premultiplied);
+    for (int y = 0; y < lines.height(); ++y) {
+        for (int x = 0; x < lines.width(); ++x) {
+            lines.setPixelColor(x, y, (x + y) % 3 == 0 ? QColor(Qt::white) : QColor(x, y, 128));
+        }
+    }
+    const QPixmap large = QPixmap::fromImage(lines);
+    constexpr int kSize = 200;
+    const QRect square(6, 6, kSize, kSize);
+    for (const QIcon& icon : {QIcon(large), QIcon(new LargeImageEngine(large))}) {
+        QMap<int, QVariant> roles = Roles(NodeKind::Other, State::None);
+        roles[Qt::DecorationRole] = icon;
+        for (const qreal scale : {1.0, 1.25, 1.5, 2.0}) {
+            const QImage image = PaintItem(roles, scale, kSize);
+            QImage expected(image.size(), image.format());
+            expected.setDevicePixelRatio(scale);
+            expected.fill(CurrentTheme().content);
+            {
+                QPainter painter(&expected);
+                icon.paint(
+                    &painter,
+                    QStyle::alignedRect(Qt::LeftToRight, Qt::AlignCenter, QSize(100, 100), square),
+                    Qt::AlignCenter, QIcon::Normal);
+            }
+            const QRect device(square.topLeft() * scale, square.size() * scale);
+            QCOMPARE(image.copy(device), expected.copy(device));
+        }
+    }
+}
+
+void TestThumbnailDelegate::paint_manySystemIcons_keepsTheirImagesWithinABound()
+{
+    // A folder of programs or shortcuts: an icon of its own for each item
+    // (ThumbnailModel::IconFor()). The images made are kept up to a bound;
+    // past it, the one not drawn for the longest is let go, and made again
+    // when it is drawn again.
+    ApplyTheme(ThemePreference::Dark);
+    int first_made = 0;
+    int others_made = 0;
+    QMap<int, QVariant> roles = Roles(NodeKind::Other, State::None);
+    roles[Qt::DecorationRole] = QIcon(new CountingIconEngine(&first_made));
+    QStandardItemModel model;
+    model.appendRow(ItemWith(roles));
+    // The largest icon area, 128 x 128, on a screen of scale 2: an image of
+    // 256 x 256 pixels, 256 KiB.
+    constexpr int kSize = 256;
+    constexpr qreal kScale = 2.0;
+    constexpr qint64 kImageBytes = 256 * 256 * 4;
+    const int others = int(ThumbnailDelegate::kIconImagesBytes / kImageBytes) + 1;
+    for (int i = 0; i < others; ++i) {
+        roles[Qt::DecorationRole] = QIcon(new CountingIconEngine(&others_made));
+        model.appendRow(ItemWith(roles));
+    }
+    ThumbnailDelegate delegate;
+    delegate.SetThumbnailSize(kSize);
+    PaintIndex(delegate, model.index(0, 0), kScale, kSize);
+    PaintIndex(delegate, model.index(0, 0), kScale, kSize);
+    QCOMPARE(first_made, 1);
+    for (int row = 1; row < model.rowCount(); ++row) {
+        PaintIndex(delegate, model.index(row, 0), kScale, kSize);
+    }
+    QCOMPARE(others_made, others);
+    const QImage image = PaintIndex(delegate, model.index(0, 0), kScale, kSize);
+    QCOMPARE(first_made, 2);
+    QVERIFY(AllOf(image, QRect(QPoint(70, 70) * kScale, QSize(128, 128) * kScale), Qt::red));
 }
 
 void TestThumbnailDelegate::paint_bookReadLast_drawsItsPageAtTheTopRightOfTheCover()

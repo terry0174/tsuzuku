@@ -1,8 +1,8 @@
 #pragma once
 
+#include <QCache>
 #include <QColor>
 #include <QFont>
-#include <QHash>
 #include <QIcon>
 #include <QPixmap>
 #include <QSize>
@@ -65,6 +65,12 @@ public:
     static Layout ComputeLayout(int thumbnail_size, const QFontMetrics& metrics,
                                 bool show_names = true);
 
+    // How much the images of the system icons drawn for the cells may take
+    // (SystemIconImage()): at the thumbnail size 200 (an icon area of 100 x
+    // 100 pixels), about 400 images on a screen of scale 1, 100 of scale 2;
+    // 64 at the largest area on a screen of scale 2.
+    static constexpr qint64 kIconImagesBytes = 16 * 1024 * 1024;
+
     explicit ThumbnailDelegate(QObject* parent = nullptr);
 
     void SetThumbnailSize(int size) { thumbnail_size_ = size; }
@@ -91,16 +97,23 @@ public:
                               const QModelIndex& index) const override;
 
 private:
-    // Windows gives the large image of an icon that has none as its small
-    // image in the top-left corner of an otherwise transparent image (M5-01):
-    // that small image, cut from the icon's largest image; null for the
-    // icons whose image at size fills it. Kept per icon and size.
-    QPixmap SmallImageInCorner(const QIcon& icon, QSize size, qreal scale) const;
+    // A system icon drawn in an icon area of size on a screen of scale: an
+    // image of the area, to be drawn pixel for pixel, made once per icon,
+    // size and scale (M16.6-R1). Drawing the icon asks the system each time
+    // (on Windows, Qt keeps no copy of the icon of a file name that does not
+    // exist, which ThumbnailModel asks for) and scales its largest image
+    // down, about 5 ms a cell. In the image, the icon as QIcon::paint() draws
+    // it; but Windows gives the large image of an icon that has none as its
+    // small image in the top-left corner of an otherwise transparent image
+    // (M5-01): then that small image, cut from the icon's largest image.
+    // Kept up to kIconImagesBytes, the one not drawn for the longest let go
+    // first.
+    QPixmap SystemIconImage(const QIcon& icon, QSize size, qreal scale) const;
 
     int thumbnail_size_ = 200;
     bool show_names_ = true;
     int name_font_size_ = 0;
-    mutable QHash<QString, QPixmap> corner_images_;
+    mutable QCache<QString, QPixmap> icon_images_;  // costs in KiB
     QIcon loading_icon_;
     QIcon error_icon_;
     QIcon unsupported_icon_;  // failed on what is not supported (M17-02)

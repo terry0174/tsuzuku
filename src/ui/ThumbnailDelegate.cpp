@@ -137,6 +137,15 @@ QRectF DrawThumbnail(QPainter* painter, const QRect& square, const QImage& image
     return target;
 }
 
+// A transparent image of size on a screen of scale.
+QPixmap TransparentImage(QSize size, qreal scale)
+{
+    QPixmap image(size * scale);
+    image.setDevicePixelRatio(scale);
+    image.fill(Qt::transparent);
+    return image;
+}
+
 // A small icon centred in square.
 void DrawSmallIcon(QPainter* painter, const QRect& square, int side, const QIcon& icon,
                    QIcon::Mode mode)
@@ -292,6 +301,7 @@ ThumbnailDelegate::ThumbnailDelegate(QObject* parent)
       unsupported_icon_(ThemedIcon(QStringLiteral("unsupported"))),
       archive_icon_(ThemedIcon(QStringLiteral("archive")))
 {
+    icon_images_.setMaxCost(kIconImagesBytes / 1024);
 }
 
 void ThumbnailDelegate::paint(QPainter* painter, const QStyleOptionViewItem& option,
@@ -360,25 +370,10 @@ void ThumbnailDelegate::paint(QPainter* painter, const QStyleOptionViewItem& opt
         const bool unsupported = index.data(ThumbnailModel::UnsupportedRole).toBool();
         DrawSmallIcon(painter, square, layout.small_icon,
                       unsupported ? unsupported_icon_ : error_icon_, QIcon::Normal);
-    } else if (const QPixmap corner = SmallImageInCorner(item.icon, layout.icon,
-                                                         painter->device()->devicePixelRatioF());
-               !corner.isNull()) {
-        // In the middle, at the size of its image in logical pixels, as the
-        // icon is drawn at 100 % (M3: system icons are not enlarged to the
-        // square). On a high-DPI screen it is scaled with the screen, as is
-        // any icon without a larger image.
-        const QSize size = corner.size().boundedTo(layout.icon);
-        painter->save();
-        painter->setRenderHint(QPainter::SmoothPixmapTransform);
-        painter->drawPixmap(QStyle::alignedRect(Qt::LeftToRight, Qt::AlignCenter, size, square),
-                            corner);
-        painter->restore();
     } else {
-        // Always the normal icon: the selected mode tints it with the
-        // highlight colour, and the box already shows the selection.
-        item.icon.paint(painter,
-                        QStyle::alignedRect(Qt::LeftToRight, Qt::AlignCenter, layout.icon, square),
-                        Qt::AlignCenter, QIcon::Normal);
+        painter->drawPixmap(
+            QStyle::alignedRect(Qt::LeftToRight, Qt::AlignCenter, layout.icon, square).topLeft(),
+            SystemIconImage(item.icon, layout.icon, painter->device()->devicePixelRatioF()));
     }
     if (const QString reading = index.data(ThumbnailModel::ReadingRole).toString();
         !reading.isEmpty()) {
@@ -411,20 +406,26 @@ QFont ThumbnailDelegate::NameFont(const QFont& view_font) const
     return font;
 }
 
-QPixmap ThumbnailDelegate::SmallImageInCorner(const QIcon& icon, QSize size, qreal scale) const
+QPixmap ThumbnailDelegate::SystemIconImage(const QIcon& icon, QSize size, qreal scale) const
 {
     const QString key = QStringLiteral("%1/%2x%3/%4")
                             .arg(icon.cacheKey())
                             .arg(size.width())
                             .arg(size.height())
                             .arg(scale);
-    if (const auto it = corner_images_.constFind(key); it != corner_images_.cend()) {
-        return *it;
+    if (const QPixmap* kept = icon_images_.object(key)) {
+        return *kept;
     }
-    QPixmap small_image;
+    const QRect area(QPoint(0, 0), size);
+    QPixmap image = TransparentImage(size, scale);
+    {
+        // Always the normal icon: the selected mode tints it with the
+        // highlight colour, and the box already shows the selection.
+        QPainter painter(&image);
+        icon.paint(&painter, area, Qt::AlignCenter, QIcon::Normal);
+    }
     // All its pixels in the top-left quarter: a small image in the corner.
-    const QImage image = icon.pixmap(size, scale).toImage();
-    const QRect content = ContentBounds(image);
+    const QRect content = ContentBounds(image.toImage());
     if (!content.isEmpty() && content.right() < image.width() / 2 &&
         content.bottom() < image.height() / 2) {
         // Cut from the largest image, so that it is not a scaled-down copy.
@@ -437,11 +438,22 @@ QPixmap ThumbnailDelegate::SmallImageInCorner(const QIcon& icon, QSize size, qre
         const QImage large = icon.pixmap(largest, 1.0).toImage();
         const QRect large_content = ContentBounds(large);
         if (!large_content.isEmpty()) {
-            small_image = QPixmap::fromImage(large.copy(large_content));
+            // In the middle, at the size of its image in logical pixels, as
+            // the icon is drawn at 100 % (M3: system icons are not enlarged to
+            // the square). On a high-DPI screen it is scaled with the screen,
+            // as is any icon without a larger image.
+            const QImage small_image = large.copy(large_content);
+            image = TransparentImage(size, scale);
+            QPainter painter(&image);
+            painter.setRenderHint(QPainter::SmoothPixmapTransform);
+            painter.drawImage(QStyle::alignedRect(Qt::LeftToRight, Qt::AlignCenter,
+                                                  small_image.size().boundedTo(size), area),
+                              small_image);
         }
     }
-    corner_images_.insert(key, small_image);
-    return small_image;
+    const qint64 bytes = qint64(image.width()) * image.height() * image.depth() / 8;
+    icon_images_.insert(key, new QPixmap(image), std::max<qint64>(1, bytes / 1024));
+    return image;
 }
 
 QWidget* ThumbnailDelegate::createEditor(QWidget* parent, const QStyleOptionViewItem& option,
