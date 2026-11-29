@@ -275,6 +275,90 @@ jobs:
           retention-days: 14
           if-no-files-found: ignore
 
+  # How much of src/ the tests run (scripts/coverage.sh): a Debug build with
+  # GCC's --coverage, every test, then gcovr; fails under 80 % of the lines.
+  # The HTML report is kept with the run. The vcpkg packages are the Linux
+  # build's.
+  coverage:
+    name: Coverage (Linux, GCC)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      PRESET: ci-linux-coverage
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set paths
+        run: |
+          mkdir -p "$RUNNER_TEMP/vcpkg-cache"
+          {
+            echo "VCPKG_ROOT=$RUNNER_TEMP/vcpkg"
+            echo "VCPKG_DEFAULT_BINARY_CACHE=$RUNNER_TEMP/vcpkg-cache"
+            echo "RUNNER_IMAGE=${ImageOS}-${ImageVersion}"
+          } >> "$GITHUB_ENV"
+
+      - name: Install packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build nasm gcovr \
+            libgl1-mesa-dev libegl1-mesa-dev libxkbcommon-dev libfontconfig1-dev
+
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.QT_VERSION }}
+          arch: linux_gcc_64
+          modules: qtimageformats
+          cache: true
+          aqtsource: git+https://github.com/miurahr/aqtinstall.git@5a49f2b391ae8ee1d3c0dd87f8b33c1d49a4deb7
+
+      - name: Set up vcpkg
+        run: |
+          git clone --quiet https://github.com/microsoft/vcpkg "$VCPKG_ROOT"
+          git -C "$VCPKG_ROOT" checkout --quiet "$VCPKG_COMMIT"
+          "$VCPKG_ROOT/bootstrap-vcpkg.sh" -disableMetrics
+
+      - name: Restore the vcpkg binary cache
+        id: vcpkg-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
+          key: vcpkg-${{ env.PRESET }}-${{ env.RUNNER_IMAGE }}-${{ hashFiles('vcpkg.json', 'vcpkg-ports/**', 'vcpkg-triplets/**', 'CMakePresets.json') }}-${{ env.VCPKG_COMMIT }}
+          restore-keys: |
+            vcpkg-${{ env.PRESET }}-${{ env.RUNNER_IMAGE }}-
+            vcpkg-ci-linux-${{ env.RUNNER_IMAGE }}-
+
+      - name: Configure
+        run: cmake --preset "$PRESET"
+
+      - name: Save the vcpkg binary cache
+        if: steps.vcpkg-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
+          key: ${{ steps.vcpkg-cache.outputs.cache-primary-key }}
+
+      - name: Build, test and measure
+        run: bash scripts/coverage.sh "$PRESET"
+
+      - name: Upload the report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-report
+          path: build/${{ env.PRESET }}/coverage/
+          retention-days: 14
+          if-no-files-found: ignore
+
+      - name: Upload the test logs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-logs-coverage
+          path: build/${{ env.PRESET }}/Testing/Temporary/
+          retention-days: 7
+          if-no-files-found: ignore
+
   format:
     name: Format
     runs-on: ubuntu-24.04

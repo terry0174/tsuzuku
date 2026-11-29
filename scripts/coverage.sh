@@ -27,10 +27,16 @@ find "$BUILD" -name '*.gcda' -delete
 ctest --preset "$PRESET"
 
 mkdir -p "$BUILD/coverage"
-gcovr --root . --object-directory "$BUILD" --filter 'src/' \
-    --gcov-ignore-parse-errors=negative_hits.warn \
-    -j "$(nproc)" \
-    --txt - --print-summary \
+# The counts of this build only; the files of src/ only (not the tests, the
+# tools, nor what the build makes, such as moc's).
+status=0
+gcovr --root . --filter 'src/' -j "$(nproc)" \
+    --txt --print-summary \
     --html-details "$BUILD/coverage/index.html" --html-title "Tsuzuku: test coverage" \
-    --fail-under-line "$MINIMUM"
+    --fail-under-line "$MINIMUM" \
+    "$BUILD" || status=$?
 echo "Report: $BUILD/coverage/index.html"
+if [ "$status" -eq 2 ]; then
+    echo "The line coverage is under $MINIMUM %." >&2
+fi
+exit "$status"

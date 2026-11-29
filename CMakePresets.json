@@ -123,6 +123,22 @@
       }
     },
     {
+      "name": "coverage",
+      "hidden": true,
+      "description": "Test coverage with GCC's gcov (scripts/coverage.sh, docs/BUILD.md): the counters updated atomically, as the tests run threads",
+      "cacheVariables": {
+        "CMAKE_C_FLAGS": "--coverage -fprofile-update=atomic",
+        "CMAKE_CXX_FLAGS": "--coverage -fprofile-update=atomic",
+        "CMAKE_EXE_LINKER_FLAGS": "--coverage",
+        "CMAKE_SHARED_LINKER_FLAGS": "--coverage"
+      }
+    },
+    {
+      "name": "linux-coverage",
+      "displayName": "Linux test coverage (GCC, Debug)",
+      "inherits": ["linux", "debug", "coverage"]
+    },
+    {
       "name": "windows-fuzz",
       "displayName": "Windows fuzz targets (MSVC)",
       "inherits": ["windows", "fuzz"]
@@ -160,6 +176,12 @@
       "cacheVariables": { "VCPKG_TARGET_TRIPLET": "x64-linux-release" }
     },
     {
+      "name": "ci-linux-coverage",
+      "displayName": "CI Linux test coverage",
+      "inherits": ["ci", "linux-coverage"],
+      "cacheVariables": { "VCPKG_TARGET_TRIPLET": "x64-linux-release" }
+    },
+    {
       "name": "ci-linux-fuzz",
       "displayName": "CI Linux fuzz targets",
       "inherits": ["ci", "linux-fuzz"],
@@ -173,11 +195,13 @@
     { "name": "macos-release", "configurePreset": "macos-release" },
     { "name": "linux-debug", "configurePreset": "linux-debug" },
     { "name": "linux-release", "configurePreset": "linux-release" },
+    { "name": "linux-coverage", "configurePreset": "linux-coverage" },
     { "name": "windows-fuzz", "configurePreset": "windows-fuzz" },
     { "name": "linux-fuzz", "configurePreset": "linux-fuzz" },
     { "name": "ci-windows", "configurePreset": "ci-windows" },
     { "name": "ci-macos", "configurePreset": "ci-macos" },
     { "name": "ci-linux", "configurePreset": "ci-linux" },
+    { "name": "ci-linux-coverage", "configurePreset": "ci-linux-coverage" },
     { "name": "ci-linux-fuzz", "configurePreset": "ci-linux-fuzz", "targets": ["fuzzers"] }
   ],
   "testPresets": [
@@ -192,8 +216,10 @@
     { "name": "macos-release", "inherits": "test-defaults", "configurePreset": "macos-release" },
     { "name": "linux-debug", "inherits": "test-defaults", "configurePreset": "linux-debug" },
     { "name": "linux-release", "inherits": "test-defaults", "configurePreset": "linux-release" },
+    { "name": "linux-coverage", "inherits": "test-defaults", "configurePreset": "linux-coverage" },
     { "name": "ci-windows", "inherits": "test-defaults", "configurePreset": "ci-windows" },
     { "name": "ci-macos", "inherits": "test-defaults", "configurePreset": "ci-macos" },
-    { "name": "ci-linux", "inherits": "test-defaults", "configurePreset": "ci-linux" }
+    { "name": "ci-linux", "inherits": "test-defaults", "configurePreset": "ci-linux" },
+    { "name": "ci-linux-coverage", "inherits": "test-defaults", "configurePreset": "ci-linux-coverage" }
   ]
 }

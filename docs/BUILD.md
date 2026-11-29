@@ -382,6 +382,19 @@ build\dev-fuzz\fuzz_jpeg.exe -max_total_time=300 -timeout=10 "$env:TEMP\fuzz\jpe
 
 CI 的模糊測試工作在 Linux 上以 Clang 建置，每個目標執行 `fuzz_seconds` 秒（執行 CI 時可以指定，預設 120）。
 
+## 測試覆蓋率
+
+以 Linux 的 GCC 量測試執行到 `src/` 的多少行與函式（M19.5）：以 `--coverage` 建置（Debug，preset `linux-coverage`）、執行全部測試，再以 gcovr 統計。只算 `src/` 的程式，不算測試、工具、模糊測試與建置時自動產生的程式（moc）；Windows 專用的程式（約 800 行）不在統計中。行覆蓋率低於 80% 或有測試失敗時，腳本以失敗結束。
+
+在 WSL 中（[scripts/wsl-setup.sh](../scripts/wsl-setup.sh) 裝好 gcovr，寫好 `dev-coverage` 的 preset）：
+
+```powershell
+wsl -d Ubuntu-24.04 --cd "~/tsuzuku" -- bash scripts/coverage.sh
+Start-Process "\\wsl.localhost\Ubuntu-24.04\home\tsuzuku\tsuzuku\build\dev-coverage\coverage\index.html"
+```
+
+終端機印出每個檔案的行覆蓋率與整體的摘要；HTML 的報告可以點進每個檔案，看哪些行沒有執行到。其他 Linux 電腦在 `CMakeUserPresets.json` 加上繼承 `linux-coverage` 的 preset（設定同 `dev`），執行 `bash scripts/coverage.sh <preset 的名稱>`。CI 的覆蓋率工作以 `ci-linux-coverage` 執行同一個腳本，報告上傳成 artifact（`coverage-report`，保留 14 天）。
+
 ## 程式碼格式
 
 格式由 [.clang-format](../.clang-format) 決定，以 clang-format 22.1.3 整理（Visual Studio 2026 Build Tools 內附的版本，CI 也使用同一版；修正版之間的排版也可能不同）：
@@ -395,7 +408,7 @@ CI 的模糊測試工作在 Linux 上以 Clang 建置，每個目標執行 `fuzz
 
 ## CI
 
-CI 在 Windows、macOS、Linux 上建置並執行全部單元測試，另外檢查程式碼格式，並在 Linux 上執行模糊測試（見[模糊測試](#模糊測試)）。
+CI 在 Windows、macOS、Linux 上建置並執行全部單元測試，另外檢查程式碼格式，並在 Linux 上執行模糊測試（見[模糊測試](#模糊測試)）、量測試覆蓋率（見[測試覆蓋率](#測試覆蓋率)，低於 80% 時失敗）。
 
 - **只能手動執行**：repo 是私有的，GitHub Actions 的免費額度有限（每月 2,000 分鐘，Windows 以 2 倍、macOS 以 10 倍計算），因此只在每個節點交付驗收前與階段驗收時執行（見 [development_process.md](development_process.md)）；額度用完時等下個月重置，不設定付費。repo 在 M20 完成後轉為公開。在 GitHub 的「Actions」頁面選「CI」→「Run workflow」，或執行 `gh workflow run ci.yml`
 - **設定**：使用 `ci-windows`、`ci-macos`、`ci-linux` 三個 preset，以 RelWithDebInfo 建置；相依套件以 [vcpkg-triplets/](../vcpkg-triplets) 中自訂的 triplet 只編譯 Release 版，從頭編譯的時間大約減半。Qt 的位置由環境變數 `QT_ROOT_DIR` 提供
