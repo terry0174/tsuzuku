@@ -29,6 +29,14 @@ if(MSVC)
     add_compile_options(/utf-8)
 endif()
 
+# Linux: OpenGL as Qt's libraries use it, through libGL.so.1. Otherwise Qt's
+# CMake files link GLVND's libOpenGL.so.0 and libGLX.so.0 into the programs:
+# they use no OpenGL themselves, but the linker keeps both, as they resolve
+# Qt6Gui's GL symbols, and libOpenGL.so.0 is missing on some systems (the
+# AppImage did not start on Ubuntu 24.04 without libopengl0, M20).
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    set(OpenGL_GL_PREFERENCE LEGACY)
+endif()
 find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Widgets Svg Network LinguistTools)
 qt_standard_project_setup(REQUIRES 6.8)
 

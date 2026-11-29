@@ -203,6 +203,12 @@ for file in usr/plugins/tls usr/plugins/networkinformation usr/plugins/generic; 
     [ ! -e "$APPDIR/$file" ] || fail "should not be in the AppImage: $file"
 done
 ! grep -rq "export QT_QPA_PLATFORMTHEME" "$APPDIR/apprun-hooks" || fail "a start hook still sets the platform theme"
+# OpenGL through libGL.so.1, as Qt's libraries: GLVND's libOpenGL.so.0 is
+# missing on some systems, and the AppImage does not bring it (CMakeLists.txt,
+# OpenGL_GL_PREFERENCE).
+if readelf -d "$APPDIR/usr/bin/tsuzuku" | grep -qE 'NEEDED.*\[lib(OpenGL|GLX)\.so'; then
+    fail "the program needs libOpenGL.so.0 or libGLX.so.0"
+fi
 # The newest glibc anything in it needs: the oldest systems it runs on.
 # objdump fails on the files that are not ELF: not an error here.
 glibc="$( (find "$APPDIR/usr" -type f \( -name '*.so*' -o -path '*/bin/*' \) \
