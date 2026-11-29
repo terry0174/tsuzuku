@@ -848,7 +848,7 @@ void TestBookmarkStore::readBookmarksFile_notBookmarks_isRefusedWithTheReason()
                (expected == FileError::NoBookmarks || !reason.isEmpty());
     };
     QVERIFY(refused(dir_->filePath(QStringLiteral("沒有.json")), FileError::CannotRead));
-    QVERIFY(refused(dir_->path(), FileError::CannotRead));  // a folder
+    QVERIFY(refused(dir_->path(), FileError::Folder));  // its own error (M18.5-R2)
     const QString text = dir_->filePath(QStringLiteral("text.json"));
     WriteFile(text, "not json");
     QVERIFY(refused(text, FileError::NotJson));

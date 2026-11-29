@@ -245,6 +245,9 @@ void BookmarkManagerDialog::Import()
             case BookmarkStore::FileError::CannotRead:
                 text = tr("Cannot read %1: %2").arg(native, reason);
                 break;
+            case BookmarkStore::FileError::Folder:
+                text = tr("%1 is a folder, not a file.").arg(name);
+                break;
             case BookmarkStore::FileError::TooLarge:
                 text = tr("%1 is too large to be a file of bookmarks.").arg(name);
                 break;

@@ -641,7 +641,12 @@ void TestBookmarkManagerDialog::import_notBookmarks_warnsWithoutAskingTheFolder(
     file.close();
     QCOMPARE(import(big),
              QStringLiteral("Import Bookmarks: big.json is too large to be a file of bookmarks."));
-    QCOMPARE(prompts_->warned.size(), 5);
+    // A folder: told so, without the log's English (M18.5-R2).
+    const QString folder = dir_->filePath(QStringLiteral("書籤.json"));
+    QVERIFY(QDir().mkpath(folder));
+    QCOMPARE(import(folder),
+             QStringLiteral("Import Bookmarks: 書籤.json is a folder, not a file."));
+    QCOMPARE(prompts_->warned.size(), 6);
     QVERIFY(prompts_->folder_titles.isEmpty());
     QCOMPARE(StoreNames(kBar),
              (QStringList{QStringLiteral("A"), QStringLiteral("B"), QStringLiteral("F")}));

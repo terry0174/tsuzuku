@@ -625,7 +625,7 @@ std::optional<QJsonArray> BookmarkStore::ReadBookmarksFile(const QString& path, 
     QFile file(path);
     const QFileInfo info(path);
     if (info.isDir()) {
-        return refuse(FileError::CannotRead, QStringLiteral("it is a folder"));
+        return refuse(FileError::Folder, QStringLiteral("it is a folder"));
     }
     if (info.size() > kMaxFileSize) {
         return refuse(FileError::TooLarge,

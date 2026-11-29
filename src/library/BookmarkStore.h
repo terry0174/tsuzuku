@@ -67,8 +67,9 @@ public:
         QStringList warnings;  // problems found, in English (for the log)
     };
 
-    // Why ReadBookmarksFile() refused a file.
-    enum class FileError { CannotRead, TooLarge, NotJson, NoBookmarks };
+    // Why ReadBookmarksFile() refused a file. A folder has its own, to be
+    // told as such, not with the log's reason (M18.5-R2, as the shortcuts).
+    enum class FileError { CannotRead, Folder, TooLarge, NotJson, NoBookmarks };
     // A file of bookmarks to import is at most this large (some tens of
     // thousands of bookmarks): a larger one, chosen by mistake (a video),
     // is not read into memory.
