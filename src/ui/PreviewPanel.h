@@ -273,9 +273,15 @@ public:
     // The pages around the page shown that the cache keeps, nearest first:
     // those preloaded (tests).
     const QList<int>& GetPreloadedPages() const { return preloaded_; }
-    // Resizing the window: the page waits to be scaled again until the size
-    // stops changing, stretched meanwhile (M7-R1; tests).
+    // Resizing the window: the first change of a steady size is scaled at
+    // once; changes within the delay after it wait until the size stops
+    // changing, stretched meanwhile (M7-R1, M19.5; tests).
     bool IsWaitingToScale() const { return rescale_delay_.isActive(); }
+    // The size the page is being scaled to; invalid when none is asked (tests).
+    QSize GetRequestedScaleSize(int slot = 0) const
+    {
+        return shown_[ClampedSlot(slot)].requested_size;
+    }
     // The whole image of the page shown is being read (tests).
     bool IsLoadingOriginal() const { return loader_.IsLoadingOriginal(); }
 

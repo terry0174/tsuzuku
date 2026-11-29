@@ -2380,9 +2380,18 @@ void PreviewPanel::UpdateViewport()
                                        [](const Shown& shown) { return shown.page.image; });
     if (resized && any_image) {
         // Dragging the window's edge: scaled again once the size stops
-        // changing, not at each step; stretched meanwhile (M7-R1).
-        rescale_delay_.start();
-        OnGeometryChanged(false);
+        // changing, not at each step; stretched meanwhile (M7-R1). The first
+        // change after a steady size is scaled at once: the window maximized
+        // or made full screen, or shown at the start, where waiting made the
+        // first page 0.1 s later (M19.5).
+        const bool steady = !rescale_delay_.isActive();
+        qCDebug(lcUi).noquote() << QStringLiteral("View resized to %1x%2: %3")
+                                       .arg(geometry_.GetViewport().width())
+                                       .arg(geometry_.GetViewport().height())
+                                       .arg(steady ? QStringLiteral("scaled at once")
+                                                   : QStringLiteral("scaled once it stops"));
+        OnGeometryChanged(steady);
+        rescale_delay_.start();  // the changes within it wait until it ends
     } else {
         OnGeometryChanged();
     }

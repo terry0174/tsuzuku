@@ -304,6 +304,7 @@ private slots:
     void rotate_pageFromTheCache_isScaledFromTheWholeImage();
     void debugOverlay_preload_showsThePagesAroundAndTheCache();
     void resize_dragged_scalesThePageOnceItStops();
+    void resize_afterASteadySize_scalesThePageAtOnce();
     void zoom_pageDecodedSmaller_readsTheWholeImageWhenItNeedsMore();
     void turn_whileTheWholeImageIsRead_dropsIt();
     void zoom_wholeImageCannotBeRead_isNotReadAgain();
@@ -2556,7 +2557,8 @@ void TestPreviewPanel::debugOverlay_preload_showsThePagesAroundAndTheCache()
 void TestPreviewPanel::resize_dragged_scalesThePageOnceItStops()
 {
     // M7-R1: dragging the window's edge, the page is not scaled again at each
-    // step, but stretched until the size stops changing.
+    // step, but stretched until the size stops changing. The first step,
+    // after a steady size, is scaled at once (M19.5).
     QVERIFY(NavigateAndWait());
     const auto panel = MakePanel(QSize(32, 32));
     QVERIFY(panel);
@@ -2565,15 +2567,33 @@ void TestPreviewPanel::resize_dragged_scalesThePageOnceItStops()
     QVERIFY(!panel->IsWaitingToScale());
     panel->resize(30, 30);
     QVERIFY(panel->IsWaitingToScale());
+    const QSize first = panel->GetRequestedScaleSize();
+    QVERIFY(first.isValid());
     panel->resize(28, 28);
     panel->resize(24, 24);
     QVERIFY(panel->IsWaitingToScale());
+    QCOMPARE(panel->GetRequestedScaleSize(), first);          // not at each step
     QCOMPARE(panel->GetScaledImage().size(), QSize(32, 24));  // stretched meanwhile
     QTRY_COMPARE(panel->GetScaledImage().size(), QSize(24, 18));
     QVERIFY(!panel->IsWaitingToScale());
     // Zooming is not resizing: scaled at once.
     panel->ZoomOut();
     QVERIFY(!panel->IsWaitingToScale());
+}
+
+void TestPreviewPanel::resize_afterASteadySize_scalesThePageAtOnce()
+{
+    // The window maximized, made full screen, or shown at the start: one
+    // change of the size, scaled at once, not stretched until the delay of
+    // M7-R1 ends (M19.5: the start was 0.1 s slower).
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(32, 32));
+    QVERIFY(panel);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
+    QCOMPARE(panel->GetScaledImage().size(), QSize(32, 24));
+    panel->resize(24, 24);
+    QCOMPARE(panel->GetRequestedScaleSize(), QSize(24, 18));  // asked for at once
+    QTRY_COMPARE(panel->GetScaledImage().size(), QSize(24, 18));
 }
 
 void TestPreviewPanel::zoom_pageDecodedSmaller_readsTheWholeImageWhenItNeedsMore()
