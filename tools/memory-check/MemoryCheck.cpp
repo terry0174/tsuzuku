@@ -41,6 +41,10 @@ constexpr ScenarioInfo kScenarios[] = {
      "the preview turning pages, the reading\n"
      "mode, back to the thumbnails, a ZIP, a\n"
      "solid 7z, an animation, idle"},
+    {Scenario::Soak, "soak", true, true, 20,
+     "the session's steps, shorter, [rounds]\n"
+     "times (20); at rest at the end of each\n"
+     "round, the program should not keep growing"},
 };
 
 const ScenarioInfo& InfoOf(Scenario scenario)
@@ -105,7 +109,9 @@ QString Usage()
     for (const ScenarioInfo& info : kScenarios) {
         QString head = QLatin1String(info.name);
         if (info.needs_path) {
-            head += info.scenario == Scenario::Session      ? QStringLiteral(" <test folder>")
+            const bool test_folder =
+                info.scenario == Scenario::Session || info.scenario == Scenario::Soak;
+            head += test_folder                             ? QStringLiteral(" <test folder>")
                     : info.scenario == Scenario::Original   ? QStringLiteral(" <image>")
                     : info.scenario == Scenario::Thumbnails ? QStringLiteral(" <folder>")
                                                             : QStringLiteral(" <path>");
@@ -113,6 +119,7 @@ QString Usage()
         if (info.takes_count) {
             head += info.scenario == Scenario::Thumbnails  ? QStringLiteral(" [s]")
                     : info.scenario == Scenario::Animation ? QStringLiteral(" [ms]")
+                    : info.scenario == Scenario::Soak      ? QStringLiteral(" [rounds]")
                                                            : QStringLiteral(" [pages]");
         }
         const QStringList lines = QString::fromLatin1(info.usage).split(QLatin1Char('\n'));
@@ -135,8 +142,8 @@ QString Usage()
         "  --keep                     keep the data folder: settings, log, crash dumps\n"
         "  --help                     this text\n"
         "\n"
-        "Exit code: 0 within the budget, 1 over it, 2 wrong arguments, 3 the scenario\n"
-        "could not run.\n");
+        "Exit code: 0 within the budget, 1 over it (soak: or growing), 2 wrong\n"
+        "arguments, 3 the scenario could not run.\n");
     return usage;
 }
 
@@ -356,6 +363,62 @@ QStringList FormatSummary(const QList<StepSummary>& steps, const StepSummary& ru
     lines << (over.isEmpty()
                   ? budget + QStringLiteral("within the budget")
                   : budget + QStringLiteral("over the budget: ") + over.join(QStringLiteral("; ")));
+    return lines;
+}
+
+std::optional<Growth> GrowthOf(const QList<double>& round_ends)
+{
+    if (round_ends.size() < 3) {
+        return std::nullopt;
+    }
+    const QList<double> counted = round_ends.mid(1);
+    QList<double> slopes;
+    for (qsizetype i = 0; i < counted.size(); ++i) {
+        for (qsizetype j = i + 1; j < counted.size(); ++j) {
+            slopes << (counted.at(j) - counted.at(i)) / double(j - i);
+        }
+    }
+    std::sort(slopes.begin(), slopes.end());
+    const qsizetype middle = slopes.size() / 2;
+    Growth growth;
+    growth.rounds = int(counted.size());
+    growth.from = counted.first();
+    growth.to = counted.last();
+    growth.per_round = slopes.size() % 2 == 1 ? slopes.at(middle)
+                                              : (slopes.at(middle - 1) + slopes.at(middle)) / 2;
+    return growth;
+}
+
+bool KeepsGrowing(const Growth& growth)
+{
+    return growth.per_round > kGrowthPerRoundMb;
+}
+
+QStringList FormatGrowth(const QList<double>& round_ends)
+{
+    QStringList ends;
+    for (const double end : round_ends) {
+        ends << Mib(end, 0);
+    }
+    QStringList lines;
+    lines << QStringLiteral("Rounds (the program at rest at the end of each, MiB): %1")
+                 .arg(ends.join(QLatin1Char(' ')));
+    const std::optional<Growth> growth = GrowthOf(round_ends);
+    if (!growth) {
+        lines << QStringLiteral("Growth: needs 3 rounds or more (the first is a warm-up)");
+        return lines;
+    }
+    lines << QStringLiteral(
+                 "Growth after the first round (a warm-up): %1 to %2 MiB over %3 rounds, "
+                 "%4%5 MiB a round")
+                 .arg(Mib(growth->from, 0), Mib(growth->to, 0))
+                 .arg(growth->rounds)
+                 .arg(growth->per_round >= 0 ? QStringLiteral("+") : QString())
+                 .arg(growth->per_round, 0, 'f', 2);
+    lines << QStringLiteral("Growth (at most %1 MiB a round): %2")
+                 .arg(kGrowthPerRoundMb)
+                 .arg(KeepsGrowing(*growth) ? QStringLiteral("keeps growing")
+                                            : QStringLiteral("not growing"));
     return lines;
 }
 

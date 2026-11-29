@@ -241,6 +241,7 @@ build\dev-release\tsuzuku-decode-check.exe "$env:TEMP\tsuzuku-test\animation" --
 
 ```powershell
 build\dev-release\tsuzuku-memory-check.exe session "$env:TEMP\tsuzuku-test"
+build\dev-release\tsuzuku-memory-check.exe soak "$env:TEMP\tsuzuku-test"
 build\dev-release\tsuzuku-memory-check.exe thumbs "$env:TEMP\tsuzuku-test\memory\large-png"
 build\dev-release\tsuzuku-memory-check.exe original "$env:TEMP\tsuzuku-test\memory\large-png\01.png" --timeline "$env:TEMP\large.csv"
 build\dev-release\tsuzuku-memory-check.exe thumbs "$env:TEMP\tsuzuku-test\10000-images" --thumbnail-mb 4096 --limit-mb 512 --keep
@@ -258,6 +259,7 @@ build\dev-release\tsuzuku-memory-check.exe thumbs "$env:TEMP\tsuzuku-test\10000-
 | `animation <檔案> [毫秒]` | 預覽模式播放動畫（預設 8000） |
 | `browse <路徑> [頁數]` | 預覽模式，快速連續翻頁（預設 400） |
 | `session <測試資料夾>` | 一段典型的操作：縮圖、預覽翻頁、閱讀模式、回到縮圖、ZIP、solid 7z、動畫、閒置（測試資料夾見下一節） |
+| `soak <測試資料夾> [輪數]` | 長時間操作：`session` 的步驟縮短（每段 10 頁、動畫 2 秒），反覆幾輪（預設 20，每輪約 18 秒）；每一輪從 `history` 的縮圖開始，回到它、休息 3 秒時記下程式用的量。第一輪是暖身（字型、圖示、Qt 自己的快取在這時候建立），之後每一輪結束時的量不應一直增加 |
 
 | 選項 | 作用 |
 |------|------|
@@ -269,7 +271,7 @@ build\dev-release\tsuzuku-memory-check.exe thumbs "$env:TEMP\tsuzuku-test\10000-
 | `--window <寬>x<高>` | 視窗的大小（預設 1920x1040） |
 | `--keep` | 保留資料夾（設定、記錄檔、當機的傾印檔），開始時印出位置 |
 
-每到一個檢查點印一列：程式與認可大小的現在值與峰值、工作集、三個快取。最後是每一段與整段的摘要：秒數、程式的中位數、90 百分位與峰值、超過 128 與 256 MB 的秒數、認可大小的峰值、結束時的快取，以及以整段判斷的預算。結束代碼：符合預算為 0，超過為 1，參數錯誤為 2，情境無法完成（路徑不存在、等待逾時）為 3；程式在 `--limit-mb` 之下當掉時是 Windows 的例外代碼，記錄檔與傾印檔在 `--keep` 印出的資料夾。Linux 量的是使用中的私人記憶體（`/proc/self/status` 的 RssAnon 加 VmSwap：Linux 不預先認可）；macOS 不支援；`--limit-mb` 只有 Windows。
+每到一個檢查點印一列：程式與認可大小的現在值與峰值、工作集、三個快取。最後是每一段與整段的摘要：秒數、程式的中位數、90 百分位與峰值、超過 128 與 256 MB 的秒數、認可大小的峰值、結束時的快取，以及以整段判斷的預算。`soak` 另外列出每一輪結束時程式用的量、第二輪到最後一輪的增加，以及判斷：每兩輪之間增加的斜率取中位數（Theil–Sen，單獨一輪偏高或偏低不影響），每一輪超過 0.5 MiB 時為「一直增加」（keeps growing）。結束代碼：符合預算（`soak` 也沒有一直增加）為 0，超過為 1，參數錯誤為 2，情境無法完成（路徑不存在、等待逾時）為 3；程式在 `--limit-mb` 之下當掉時是 Windows 的例外代碼，記錄檔與傾印檔在 `--keep` 印出的資料夾。Linux 量的是使用中的私人記憶體（`/proc/self/status` 的 RssAnon 加 VmSwap：Linux 不預先認可）；macOS 不支援；`--limit-mb` 只有 Windows。
 
 Linux 上以 cgroup 限制記憶體，不准用 swap（超過時系統結束程式，M19）。在 WSL 中從 repo 的資料夾執行：
 

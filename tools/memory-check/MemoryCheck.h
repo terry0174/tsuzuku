@@ -35,14 +35,15 @@ enum class Scenario {
     Animation,   // the preview mode, an animation playing
     Browse,      // the preview mode, many pages one after another
     Session,     // a typical session over the test folders
+    Soak,        // the session's steps, shorter, again and again
 };
 
 struct Options {
     Scenario scenario = Scenario::Idle;
     QString path;  // what the scenario opens; for Session, the test folder
     // Pages to turn (Preview, Double, Reading, Browse), seconds to wait at
-    // the end (Thumbnails) or milliseconds to play (Animation); 0: the
-    // scenario's default.
+    // the end (Thumbnails), milliseconds to play (Animation) or rounds
+    // (Soak); 0: the scenario's default.
     int count = 0;
     QString timeline;      // every sample as a CSV line; empty for none
     int limit_mb = 0;      // the most the process may commit (Windows); 0: no limit
@@ -117,6 +118,31 @@ bool WithinBudget(const StepSummary& run);
 // The report: a line per step and one for the whole run, then the verdict
 // against the budget.
 QStringList FormatSummary(const QList<StepSummary>& steps, const StepSummary& run);
+
+// The soak scenario (Scenario::Soak): what the program uses at rest at the
+// end of each round should not keep growing (docs/milestones/
+// M19.5-quality.md). The first round is a warm-up, left out: what the
+// program keeps once (fonts, icons, Qt's caches) comes then.
+inline constexpr double kGrowthPerRoundMb = 0.5;
+
+struct Growth {
+    int rounds = 0;   // those counted: after the first
+    double from = 0;  // the program at the end of the second round, MiB
+    double to = 0;    // at the end of the last
+    // MiB a round: the median of the slopes between every two of them
+    // (Theil-Sen), which one round that ends high or low does not tip.
+    double per_round = 0;
+};
+
+// The growth from the program at the end of each round (MiB, in order);
+// nothing with fewer than 3 rounds.
+std::optional<Growth> GrowthOf(const QList<double>& round_ends);
+
+// Whether it keeps growing: over kGrowthPerRoundMb a round.
+bool KeepsGrowing(const Growth& growth);
+
+// The report: the end of each round, the growth and the verdict.
+QStringList FormatGrowth(const QList<double>& round_ends);
 
 // The timeline's CSV: the header, and a sample's line.
 QString TimelineHeader();

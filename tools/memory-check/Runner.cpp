@@ -194,6 +194,7 @@ struct Context {
     QString path;
     int count = 0;
     QString failure;
+    QList<double> round_ends;  // the soak scenario's: the program at rest, MiB
 
     bool Fail(const QString& why)
     {
@@ -539,6 +540,67 @@ bool RunSession(Context& context)
     return true;
 }
 
+// The session's steps, shorter, count times, from the thumbnails of the
+// history folder back to them: what the program uses at rest at the end of
+// each round should not keep growing.
+bool RunSoak(Context& context)
+{
+    Meter& meter = context.meter;
+    Settings& settings = context.settings;
+    const QDir root(context.path);
+    const QString history = root.filePath(QStringLiteral("history"));
+    // Made only when 7-Zip is installed.
+    const QString seven = root.filePath(QStringLiteral("archive-pages.7z"));
+    const ThumbnailService& service = context.window.GetThumbnailService();
+    meter.Step(QStringLiteral("start"));
+    if (!Open(context, history) || !WaitThumbnails(context)) {
+        return false;
+    }
+    for (int round = 1; round <= context.count; ++round) {
+        const QString name = QStringLiteral("round %1").arg(round);
+        meter.Step(name);
+        settings.SetOpenFolderMode(ViewMode::Preview);
+        if (!Open(context, root.filePath(QStringLiteral("1000-images"))) || !WaitShown(context) ||
+            !TurnPages(context, 10)) {
+            return false;
+        }
+        if (!Trigger(context, KeyAction::ToggleReadingMode) || !WaitReading(context)) {
+            return false;
+        }
+        ReadPages(context, context.preview->GetPageIndex() + 1, 10);
+        if (!Trigger(context, KeyAction::ToggleThumbnailMode)) {
+            return false;
+        }
+        Wait(300);
+        if (!WaitFor([&service] { return service.GetJobCount() == 0; })) {
+            return context.Fail(QStringLiteral("the thumbnails were not made"));
+        }
+        if (!Open(context, root.filePath(QStringLiteral("archive-pages.zip"))) ||
+            !WaitShown(context) || !TurnPages(context, 10)) {
+            return false;
+        }
+        if (QFileInfo::exists(seven) &&
+            (!Open(context, seven) || !WaitShown(context) || !TurnPages(context, 10))) {
+            return false;
+        }
+        if (!Open(context, root.filePath(QStringLiteral("animation/10 large.webp"))) ||
+            !WaitShown(context)) {
+            return false;
+        }
+        Wait(2000);
+        settings.SetOpenFolderMode(ViewMode::Thumbnail);
+        if (!Open(context, history) || !WaitThumbnails(context)) {
+            return false;
+        }
+        Wait(3000);  // at rest
+        meter.Report(name);
+        if (!meter.GetSamples().isEmpty()) {
+            context.round_ends << meter.GetSamples().last().Program();
+        }
+    }
+    return true;
+}
+
 bool RunScenario(Scenario scenario, Context& context)
 {
     switch (scenario) {
@@ -562,6 +624,8 @@ bool RunScenario(Scenario scenario, Context& context)
             return RunBrowse(context);
         case Scenario::Session:
             return RunSession(context);
+        case Scenario::Soak:
+            return RunSoak(context);
     }
     return context.Fail(QStringLiteral("unknown scenario"));
 }
@@ -610,7 +674,7 @@ int Run(const Options& options, const Write& write)
     // or the reading mode for its scenario.
     const Scenario scenario = options.scenario;
     const bool thumbnails = scenario == Scenario::Idle || scenario == Scenario::Thumbnails ||
-                            scenario == Scenario::Session;
+                            scenario == Scenario::Session || scenario == Scenario::Soak;
     const ViewMode mode = thumbnails                      ? ViewMode::Thumbnail
                           : scenario == Scenario::Reading ? ViewMode::Reading
                                                           : ViewMode::Preview;
@@ -681,10 +745,19 @@ int Run(const Options& options, const Write& write)
               .arg(QString::number(
                   double(window.GetScheduler().GetPeakMemoryInUse()) / kBytesPerMib, 'f', 0))
               .arg(settings.GetDecodeMemoryLimitMb()));
+    bool growing = false;
+    if (scenario == Scenario::Soak) {
+        write(QString());
+        for (const QString& line : FormatGrowth(context.round_ends)) {
+            write(line);
+        }
+        const std::optional<Growth> growth = GrowthOf(context.round_ends);
+        growing = growth && KeepsGrowing(*growth);
+    }
     if (!done) {
         return 3;
     }
-    return WithinBudget(run) ? 0 : 1;
+    return WithinBudget(run) && !growing ? 0 : 1;
 }
 
 }  // namespace tsuzuku::memory_check

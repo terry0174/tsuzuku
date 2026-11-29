@@ -65,7 +65,7 @@ private slots:
         const Scenario scenarios[] = {Scenario::Idle,     Scenario::Thumbnails, Scenario::Preview,
                                       Scenario::Jump,     Scenario::Double,     Scenario::Reading,
                                       Scenario::Original, Scenario::Animation,  Scenario::Browse,
-                                      Scenario::Session};
+                                      Scenario::Session,  Scenario::Soak};
         for (const Scenario scenario : scenarios) {
             QStringList arguments{ScenarioName(scenario)};
             if (scenario != Scenario::Idle) {
@@ -75,6 +75,16 @@ private slots:
             QVERIFY2(options.has_value(), qPrintable(ScenarioName(scenario)));
             QCOMPARE(options->scenario, scenario);
         }
+    }
+
+    void parseArguments_soak_takesTheTestFolderAndRounds()
+    {
+        const auto options =
+            Parse({QStringLiteral("soak"), QStringLiteral("tsuzuku-test"), QStringLiteral("30")});
+        QVERIFY(options.has_value());
+        QCOMPARE(options->scenario, Scenario::Soak);
+        QCOMPARE(options->path, QStringLiteral("tsuzuku-test"));
+        QCOMPARE(options->count, 30);
     }
 
     void parseArguments_options_areRead()
@@ -176,6 +186,7 @@ private slots:
         QCOMPARE(DefaultCount(Scenario::Animation), 8000);  // milliseconds
         QCOMPARE(DefaultCount(Scenario::Idle), 0);
         QCOMPARE(DefaultCount(Scenario::Session), 0);
+        QCOMPARE(DefaultCount(Scenario::Soak), 20);  // rounds
     }
 
     void usage_namesEveryScenario()
@@ -184,7 +195,7 @@ private slots:
         const Scenario scenarios[] = {Scenario::Idle,     Scenario::Thumbnails, Scenario::Preview,
                                       Scenario::Jump,     Scenario::Double,     Scenario::Reading,
                                       Scenario::Original, Scenario::Animation,  Scenario::Browse,
-                                      Scenario::Session};
+                                      Scenario::Session,  Scenario::Soak};
         for (const Scenario scenario : scenarios) {
             QVERIFY2(usage.contains(ScenarioName(scenario)), qPrintable(ScenarioName(scenario)));
         }
@@ -335,6 +346,72 @@ private slots:
         QVERIFY(over.last().contains(QStringLiteral("over the budget")));
         QVERIFY(over.last().contains(QStringLiteral("2545")));
         QVERIFY(!over.last().contains(QStringLiteral("the median")));  // it was within
+    }
+
+    void growthOf_flatAfterTheFirstRound_isNotGrowing()
+    {
+        // The first round is a warm-up: what the program keeps once (fonts,
+        // icons, Qt's caches) comes then.
+        const auto growth = GrowthOf({40, 60, 61, 60, 61, 60});
+        QVERIFY(growth.has_value());
+        QCOMPARE(growth->rounds, 5);
+        QCOMPARE(growth->from, 60.0);
+        QCOMPARE(growth->to, 60.0);
+        QVERIFY(qAbs(growth->per_round) < 0.1);
+        QVERIFY(!KeepsGrowing(*growth));
+    }
+
+    void growthOf_steadyRise_isItsSlope()
+    {
+        const auto growth = GrowthOf({50, 60, 61, 62, 63});
+        QVERIFY(growth.has_value());
+        QCOMPARE(growth->rounds, 4);
+        QCOMPARE(growth->from, 60.0);
+        QCOMPARE(growth->to, 63.0);
+        QCOMPARE(growth->per_round, 1.0);
+        QVERIFY(KeepsGrowing(*growth));
+    }
+
+    void growthOf_oneHighRound_isNotAGrowth()
+    {
+        // Not the last round against the first, nor a line that one round
+        // pulls: a round that ends while something is still being freed
+        // does not make a leak.
+        const auto growth = GrowthOf({50, 60, 60, 60, 60, 60, 60, 60, 60, 70});
+        QVERIFY(growth.has_value());
+        QVERIFY(growth->per_round < kGrowthPerRoundMb);
+        QVERIFY(!KeepsGrowing(*growth));
+    }
+
+    void growthOf_fewerThanThreeRounds_isNothing()
+    {
+        QVERIFY(!GrowthOf({}).has_value());
+        QVERIFY(!GrowthOf({60}).has_value());
+        QVERIFY(!GrowthOf({60, 61}).has_value());
+    }
+
+    void keepsGrowing_atTheLimit_isNot()
+    {
+        Growth growth;
+        growth.per_round = kGrowthPerRoundMb;
+        QVERIFY(!KeepsGrowing(growth));
+        growth.per_round = kGrowthPerRoundMb + 0.01;
+        QVERIFY(KeepsGrowing(growth));
+    }
+
+    void formatGrowth_linesForTheRoundsTheGrowthAndTheVerdict()
+    {
+        const QStringList flat = FormatGrowth({40, 60, 61, 60});
+        QCOMPARE(flat.size(), 3);
+        QVERIFY(flat.at(0).contains(QStringLiteral("40 60 61 60")));
+        QVERIFY(flat.at(1).contains(QStringLiteral("60 to 60")));
+        QVERIFY(flat.last().contains(QStringLiteral("not growing")));
+        const QStringList growing = FormatGrowth({50, 60, 61, 62, 63});
+        QVERIFY(growing.at(1).contains(QStringLiteral("+1.00 MiB a round")));
+        QVERIFY(growing.last().contains(QStringLiteral("keeps growing")));
+        const QStringList too_few = FormatGrowth({60, 61});
+        QCOMPARE(too_few.size(), 2);
+        QVERIFY(too_few.last().contains(QStringLiteral("3 rounds")));
     }
 
     void timeline_header_namesTheColumns()
