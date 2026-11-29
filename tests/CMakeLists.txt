@@ -416,6 +416,10 @@ tsuzuku_add_test(test_InterpolationText
     SOURCES ui/test_InterpolationText.cpp
     LIBRARIES tsuzuku_ui
 )
+tsuzuku_add_test(test_ShowAnimation
+    SOURCES ui/test_ShowAnimation.cpp
+    LIBRARIES tsuzuku_ui
+)
 tsuzuku_add_test(test_ErrorListDialog
     SOURCES ui/test_ErrorListDialog.cpp
     LIBRARIES tsuzuku_ui

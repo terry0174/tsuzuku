@@ -20,6 +20,7 @@
 #include "ui/Appearance.h"
 #include "ui/MainWindow.h"
 #include "ui/Screenshot.h"
+#include "ui/ShowAnimation.h"
 
 namespace {
 
@@ -171,7 +172,9 @@ int main(int argc, char* argv[])
         window.OpenLastLocation();
     }
     tsuzuku::StartupTimeline::Mark(QStringLiteral("opening started"));
-    window.show();
+    // At once, without the system's animation of a window appearing: the
+    // first page is ready before it would end (M19.5, the owner).
+    tsuzuku::ShowWithoutAnimation(&window);
     tsuzuku::StartupTimeline::Mark(QStringLiteral("window shown"));
     QObject::connect(&window, &tsuzuku::MainWindow::LoadingFinished, &window, [] {
         tsuzuku::StartupTimeline::MarkOnce(QStringLiteral("loading finished"));

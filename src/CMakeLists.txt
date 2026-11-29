@@ -254,6 +254,8 @@ qt_add_library(tsuzuku_ui STATIC
     ui/ShortcutsPage.h
     ui/Screenshot.cpp
     ui/Screenshot.h
+    ui/ShowAnimation.cpp
+    ui/ShowAnimation.h
     ui/Theme.cpp
     ui/Theme.h
     ui/ThumbnailDelegate.cpp
@@ -268,6 +270,10 @@ qt_add_library(tsuzuku_ui STATIC
     ui/WindowSight.h
 )
 target_link_libraries(tsuzuku_ui PUBLIC tsuzuku_core Qt6::Widgets PRIVATE Qt6::Svg)
+if(WIN32)
+    # The window shown without the system's animation (ui/ShowAnimation.cpp).
+    target_link_libraries(tsuzuku_ui PRIVATE dwmapi)
+endif()
 tsuzuku_enable_warnings(tsuzuku_ui)
 
 # The interface icons (docs/milestones/M3.5-appearance.md, 圖示), under :/icons.
