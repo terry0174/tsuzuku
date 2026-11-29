@@ -279,6 +279,38 @@ sudo systemd-run --quiet --scope -p MemoryMax=300M -p MemorySwapMax=0 \
     build/dev-release/tools/memory-check/tsuzuku-memory-check session <測試資料夾>
 ```
 
+### 效能對照的工具
+
+在這台電腦的畫面上，以相同的測試資料比較 Tsuzuku、MangaMeeyaCE 與 Honeyview 顯示頁面的速度（[M19.5-quality.md](milestones/M19.5-quality.md)）：依序啟動每個程式、按下它的鍵，以 Windows 的桌面複製（Desktop Duplication）取得畫面的每一次更新與時間，判斷每一頁何時畫完，同時記錄程式的記憶體。畫面只在記憶體中比對，不存檔。只有 Windows。量測時程式的視窗會出現在桌面、按鍵自動送出，期間不能操作滑鼠與鍵盤：一操作就停止，已量到的仍寫出。
+
+```powershell
+build\dev-release\tsuzuku-viewer-bench.exe --data "$env:TEMP\tsuzuku-test" --mangameeya "<MangaMeeyaCE 的資料夾>" --honeyview "<Honeyview Portable 的資料夾>"
+build\dev-release\tsuzuku-viewer-bench.exe --data "$env:TEMP\tsuzuku-test" --quick
+```
+
+- **以複本執行**（`build\scratch\viewer-bench`），程式原本的資料夾與設定不會改變。Tsuzuku 是工具旁邊的（同一次建置），可攜版、預設設定，開著的 Tsuzuku 不受影響；MangaMeeyaCE 用它的設定，只改為單頁；Honeyview 用 `Data\Honeyview` 的設定，直接執行 `App\Honeyview` 中的程式（可攜版的啟動程式要求系統管理員的權限，一般權限的程式不能送按鍵給它）。MangaMeeyaCE、Honeyview 要先關閉
+- **測試資料**：`make-test-folders.ps1` 的 `1000-images`（從 `0001.jpg` 開啟，三個程式都會一起讀入同資料夾的其他圖片）與 `archive-pages.zip`
+- **項目**：開啟（啟動到第一頁畫完，5 次；先跑一次，讓檔案進入系統的快取，不算）、翻頁（→，100 頁；按下後至少 0.5 秒才按下一次）、按住（依 Windows 的鍵盤重複速度按住 → 10 秒，3 次）、最後一頁（從第一頁按 End，5 次）、縮圖（以縮圖模式開啟資料夾；Honeyview 沒有縮圖模式）。翻頁、按住、最後一頁在全螢幕量（F11；Alt+Enter），開啟與縮圖照各自啟動時的狀態（第一次之後是最大化或全螢幕）
+- **畫完**：畫面切成 40 像素的格子，比對每一格。按鍵之後畫面不再改變（容許 2% 的格子變化，例如頁碼、游標）達 0.5 秒時結束（開啟與縮圖是 1.5 秒），畫完的時間是畫面開始保持不變的那一次更新。翻頁要換成另一頁才算：以約畫面高度九分之一的區塊比較亮度，3 個以上的區塊差超過 10（同一頁換一種濾鏡重畫不算）。按住時以同樣的方式數畫面換了幾頁
+- **結果**在 `build\scratch\viewer-bench\results\<日期時間>`：`summary.txt`（環境、各項的中位數與 90 百分位、記憶體、附註）與 `results.json`（每一次的數字）
+
+| 選項 | 作用 |
+|------|------|
+| `--data <資料夾>` | 測試資料夾（必要） |
+| `--tsuzuku <資料夾>` | `tsuzuku.exe` 所在的資料夾（預設：工具所在的資料夾） |
+| `--mangameeya <資料夾>` | `MangaMeeyaCE.exe` 所在的資料夾；沒有時不量 |
+| `--honeyview <資料夾>` | Honeyview Portable 的資料夾（有 `App\Honeyview\Honeyview32.exe`）；沒有時不量 |
+| `--work <資料夾>` | 複本與結果的位置（預設：工具所在資料夾的 `..\scratch\viewer-bench`） |
+| `--tests <項目,...>` | 要量的項目：`open`、`turn`、`hold`、`last`、`thumbs`（預設全部） |
+| `--turns <數值>` | 翻頁的頁數（預設 100） |
+| `--repeat <數值>` | 開啟、最後一頁與縮圖的次數（預設 5） |
+| `--holds <數值>`、`--hold-s <數值>` | 按住的次數（預設 3）與秒數（預設 10） |
+| `--start-s <數值>` | 開始前等待的秒數（預設 10） |
+| `--quick` | 試跑用：20 頁、2 次、按住 1 次 5 秒 |
+| `--prepare-only` | 只建立複本，列出會執行的命令，不啟動程式 |
+
+結束代碼：完成為 0，有項目沒有完成為 1，參數錯誤為 2，無法執行（找不到測試資料或程式、無法擷取畫面）為 3，因為操作了滑鼠或鍵盤而停止為 4。
+
 ### 驗收用的測試資料
 
 [scripts/make-test-folders.ps1](../scripts/make-test-folders.ps1) 在 `$env:TEMP\tsuzuku-test` 建立各節點驗收用的資料夾（M3 的排序、Unicode 檔名、無法存取、一萬個檔案；M5 的 1,000 張漫畫頁、一萬張的硬連結與資料夾封面的各種情況；M9 的壓縮檔；M10 的閱讀歷史與錯誤清單；M11 的內插演算法測試圖；M12 的動畫），內容見腳本開頭的說明。產生約 7 分鐘、2 GB；M12 的動畫由建置出的測試圖片產生工具寫出，要先建置（`scripts\build.cmd build`）；`-Remove` 刪除，`-PagesOnly -Path <資料夾>` 只產生 1,000 張頁面（例如在 HDD 上量測）。`-Memory` 另外產生記憶體量測的極端情境（`memory`：12 張 6000×9000 的 PNG、800×80000 的長條圖，以及預設壓縮與字典 256 MB 的 solid 7z 各 8 個；7z 要安裝 7-Zip）。

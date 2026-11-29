@@ -435,3 +435,9 @@ if(TARGET tsuzuku_memory_check)
         LIBRARIES tsuzuku_memory_check
     )
 endif()
+if(TARGET tsuzuku_viewer_bench)
+    tsuzuku_add_test(test_ViewerBench
+        SOURCES tools/test_ViewerBench.cpp
+        LIBRARIES tsuzuku_viewer_bench
+    )
+endif()
