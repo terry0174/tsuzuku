@@ -266,30 +266,32 @@ bool ThumbnailModel::setData(const QModelIndex& index, const QVariant& value, in
 QIcon ThumbnailModel::IconFor(const VfsNode& node) const
 {
     const bool folder = node.kind == NodeKind::Folder;
-    QString key = kFolderIconKey;
-    QString lookup;  // the file the system is asked about
-    if (!folder) {
-        const QString extension = QFileInfo(node.name).suffix().toLower();
-        if (HasOwnIcon(extension) && node.path.inner.isEmpty()) {
-            key = node.path.host;  // a path: never equal to an extension
-            lookup = node.path.host;
-        } else {
-            // By type, through a file name that does not exist: a real file
-            // may get the marks that version control or cloud storage tools
-            // add (TortoiseGit, OneDrive), drawn at the wrong size when the
-            // icon is enlarged. An item in an archive has no file of its own
-            // (the host is the archive).
-            key = extension;
-            lookup = QDir::temp().filePath(QStringLiteral("tsuzuku-file-type") +
-                                           (extension.isEmpty() ? QString() : u'.' + extension));
-        }
-    }
+    const QString extension = folder ? QString() : QFileInfo(node.name).suffix().toLower();
+    const bool own_icon = !folder && HasOwnIcon(extension) && node.path.inner.isEmpty();
+    // A path: never equal to an extension.
+    const QString key = folder ? kFolderIconKey : (own_icon ? node.path.host : extension);
+    // Looked up first: the item views ask for every item each time they
+    // draw it, and the name below takes about 0.3 ms to make (QDir::temp()
+    // reads the long name of the temporary folder from the disk, M19.5).
     const auto cached = icons_.constFind(key);
     if (cached != icons_.cend()) {
         return *cached;
     }
-    QIcon icon = folder ? icon_provider_->icon(QAbstractFileIconProvider::Folder)
-                        : icon_provider_->icon(QFileInfo(lookup));
+    QIcon icon;
+    if (folder) {
+        icon = icon_provider_->icon(QAbstractFileIconProvider::Folder);
+    } else if (own_icon) {
+        icon = icon_provider_->icon(QFileInfo(node.path.host));
+    } else {
+        // By type, through a file name that does not exist: a real file may
+        // get the marks that version control or cloud storage tools add
+        // (TortoiseGit, OneDrive), drawn at the wrong size when the icon is
+        // enlarged. An item in an archive has no file of its own (the host
+        // is the archive).
+        icon = icon_provider_->icon(
+            QFileInfo(QDir::temp().filePath(QStringLiteral("tsuzuku-file-type") +
+                                            (extension.isEmpty() ? QString() : u'.' + extension))));
+    }
     if (icon.isNull()) {
         icon = icon_provider_->icon(QAbstractFileIconProvider::File);
     }
