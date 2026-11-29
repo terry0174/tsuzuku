@@ -447,7 +447,7 @@ CI 的 ASan 工作以 `ci-linux-asan` 執行同一個腳本。
 
 ## 打包
 
-正式發布的檔案由 CI 建置（M20）；在本機做出相同的檔案，可以先檢查。
+正式發布的檔案由 CI 的發布流程建置（M20，見「CI」的「發布流程」）；在本機做出相同的檔案，可以先檢查。
 
 ### Windows
 
@@ -494,5 +494,6 @@ CI 在 Windows、macOS、Linux 上建置並執行全部單元測試，另外檢�
 - **設定**：使用 `ci-windows`、`ci-macos`、`ci-linux` 三個 preset，以 RelWithDebInfo 建置；模糊測試、覆蓋率與 ASan 的工作另外用 `ci-linux-fuzz`、`ci-linux-coverage`、`ci-linux-asan`（後兩個是 Debug）；相依套件以 [vcpkg-triplets/](../vcpkg-triplets) 中自訂的 triplet 只編譯 Release 版，從頭編譯的時間大約減半。Qt 的位置由環境變數 `QT_ROOT_DIR` 提供
 - **快取**：Qt 的下載與 vcpkg 編譯好的套件存在 GitHub 的快取中。GitHub 會刪除 7 天沒用到的快取，所以隔一段時間才執行時，要從頭編譯相依套件
 - **失敗時**：在該次執行的頁面查看失敗的步驟；測試的記錄會上傳成 artifact，保留 7 天。覆蓋率的 HTML 報告每次都上傳（`coverage-report`，保留 14 天）
+- **發布流程**（[.github/workflows/release.yml](../.github/workflows/release.yml)，M20）：做出 Windows 的安裝檔、可攜版、除錯符號與 Linux 的 AppImage、除錯符號，並各自檢查：安裝檔在 CI 中安裝、開啟、解除安裝；AppImage 在 Ubuntu 22.04 以 GCC 12 建置（`MAX_GLIBC=2.35`），在 22.04 與 24.04 開啟。手動執行（`gh workflow run release.yml --ref <分支>`）時，檔案是該次執行的 artifact，給驗收；推送 `v<版本>` 的 tag 時，另外建立 GitHub Release 的草稿，附上各檔案的 SHA-256（`SHA256SUMS.txt`）與 CHANGELOG.md 中該版本的說明，tag 與 `CMakeLists.txt` 的版本不同時失敗；草稿由負責人確認後發布
 - **在本機重現 Windows 的 CI**：在 PowerShell 中執行 `$env:QT_ROOT_DIR = 'C:\Qt\6.12.0\msvc2022_64'`，再執行 `scripts\build.cmd test ci-windows`；第一次要另外編譯一份只有 Release 版的相依套件
 - **執行 CI 之前先在本機檢查**：`scripts\build.cmd clang-check` 先建置，再以 Build Tools 的 clang-cl 對 src、tests、tools 的每一個原始檔做語法檢查（[scripts/clang-check.ps1](../scripts/clang-check.ps1)，與 MSVC 相同的定義、include 與警告），找出 MSVC 接受、但 macOS 與 Linux 的編譯器不接受的一部分寫法，例如以值取用的 range-for（`-Wrange-loop-construct`）。它找不到全部：Clang 在 MSVC 模式下接受放在使用之後的 `Q_DECLARE_METATYPE`，GCC 也有自己的警告，所以仍以 CI 為準。需要 Visual Studio Installer 的「C++ Clang Compiler for Windows」元件（與 clang-format 相同）
