@@ -288,6 +288,12 @@ tsuzuku_add_test(test_VfsTypes
 tsuzuku_add_test(test_Translations
     SOURCES resources/test_Translations.cpp
 )
+# The installer's script against the types the program reads (docs/milestones/
+# M20-packaging-release.md); a text file, checked on every platform.
+tsuzuku_add_test(test_WindowsInstaller
+    SOURCES resources/test_WindowsInstaller.cpp
+    LIBRARIES tsuzuku_core
+)
 # The executable's icon and version (docs/milestones/M20-packaging-release.md).
 if(WIN32)
     tsuzuku_add_test(test_WindowsResources

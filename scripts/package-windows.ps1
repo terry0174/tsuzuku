@@ -1,12 +1,15 @@
 # Makes the Windows packages of Tsuzuku from a release build
 # (docs/milestones/M20-packaging-release.md): the folder "cmake --install"
-# makes, with the third-party notices; the portable ZIP. Then checks what they
-# hold and opens pictures with the packaged program in portable mode (drawn in
+# makes, with the third-party notices; the portable ZIP; the installer (Inno
+# Setup 7: winget install JRSoftware.InnoSetup.7). Checks what the folder holds
+# and opens pictures with the packaged program in portable mode (drawn in
 # memory, not on the screen), with nothing but Windows' own folders on PATH.
+# The installer itself is tried in CI (scripts/test-windows-installer.ps1).
 #
 # Run it through: scripts\build.cmd package <release preset>
 #   (dev-release here, ci-windows in CI), which builds the preset first.
-# The packages are written to <build folder>\package.
+# Each run writes to a folder of its own, <build folder>\package\<time>; or to
+# -OutDir, which must not exist yet (CI).
 
 param(
     [Parameter(Mandatory = $true)] [string] $BuildDir,
@@ -18,8 +21,46 @@ Set-StrictMode -Version Latest
 
 $Root = Split-Path -Parent $PSScriptRoot
 $BuildDir = (Resolve-Path $BuildDir).Path
-if (-not $OutDir) {
-    $OutDir = Join-Path $BuildDir 'package'
+if ($OutDir) {
+    if (Test-Path $OutDir) {
+        throw "$OutDir is there already"
+    }
+} else {
+    # The packages of earlier runs go, as far as they can: a file of them can
+    # be held open for minutes (an indexer or antivirus reading new text files,
+    # seen on the development computer), which must not stop this run.
+    $packages = Join-Path $BuildDir 'package'
+    if (Test-Path $packages) {
+        foreach ($old in Get-ChildItem $packages) {
+            try {
+                if ($old.PSIsContainer) {
+                    [System.IO.Directory]::Delete($old.FullName, $true)
+                } else {
+                    [System.IO.File]::Delete($old.FullName)
+                }
+            } catch {
+                Write-Host "(left for now: $($old.FullName))"
+            }
+        }
+    }
+    $OutDir = Join-Path $packages (Get-Date -Format 'yyyyMMdd-HHmmss')
+}
+
+# Inno Setup's compiler: on PATH, or where its installer puts it.
+function Find-Iscc {
+    $onPath = Get-Command ISCC.exe -ErrorAction SilentlyContinue
+    if ($onPath) {
+        return $onPath.Source
+    }
+    foreach ($folder in "$env:LOCALAPPDATA\Programs", $env:ProgramFiles, ${env:ProgramFiles(x86)}) {
+        if ($folder) {
+            $candidate = Join-Path $folder 'Inno Setup 7\ISCC.exe'
+            if (Test-Path $candidate) {
+                return $candidate
+            }
+        }
+    }
+    throw 'Inno Setup 7 is missing: winget install --id JRSoftware.InnoSetup.7 --source winget --scope user'
 }
 
 function Invoke-Native([string] $What, [scriptblock] $Command) {
@@ -39,9 +80,6 @@ if ($info.build_type -eq 'Debug') {
 }
 $name = "Tsuzuku-$($info.version)-windows-x64"
 
-if (Test-Path $OutDir) {
-    Remove-Item -Recurse -Force $OutDir
-}
 New-Item -ItemType Directory -Force $OutDir | Out-Null
 $stage = Join-Path $OutDir 'Tsuzuku'
 
@@ -124,7 +162,19 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 [System.IO.Compression.ZipFile]::CreateFromDirectory(
     $portable, $zip, [System.IO.Compression.CompressionLevel]::Optimal, $true)
 
+Write-Host '== The installer'
+$iscc = Find-Iscc
+Invoke-Native 'ISCC' {
+    & $iscc /Q "/DVersion=$($info.version)" "/DSourceDir=$stage" "/DOutputDir=$OutDir" `
+        (Join-Path $Root 'resources\windows\installer.iss')
+}
+$setup = Join-Path $OutDir "$name-setup.exe"
+if (-not (Test-Path $setup)) {
+    throw "the installer was not made: $setup"
+}
+
 $folderSize = (Get-ChildItem $stage -Recurse -File | Measure-Object Length -Sum).Sum
 Write-Host ''
 Write-Host ('Folder: {0} ({1:N1} MB)' -f $stage, ($folderSize / 1MB))
 Write-Host ('Portable: {0} ({1:N1} MB)' -f $zip, ((Get-Item $zip).Length / 1MB))
+Write-Host ('Installer: {0} ({1:N1} MB)' -f $setup, ((Get-Item $setup).Length / 1MB))

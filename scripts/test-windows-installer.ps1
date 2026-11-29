@@ -1,0 +1,81 @@
+# Installs the Windows installer without asking, checks what it did, opens
+# pictures with the installed program, removes it and checks that nothing is
+# left (docs/milestones/M20-packaging-release.md). For CI only: it changes the
+# current user's file types, Start menu and list of installed programs, so it
+# refuses to run outside GitHub Actions.
+#
+#   pwsh scripts/test-windows-installer.ps1 -Setup <Tsuzuku-...-setup.exe>
+
+param(
+    [Parameter(Mandatory = $true)] [string] $Setup
+)
+
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+
+if ($env:GITHUB_ACTIONS -ne 'true') {
+    throw 'this test installs Tsuzuku for the current user: run it in CI only'
+}
+
+$Root = Split-Path -Parent $PSScriptRoot
+$dir = Join-Path ([System.IO.Path]::GetTempPath()) 'tsuzuku-installed'
+$log = Join-Path ([System.IO.Path]::GetTempPath()) 'tsuzuku-setup.log'
+$classes = 'HKCU:\Software\Classes'
+
+function Assert([bool] $Condition, [string] $Message) {
+    if (-not $Condition) {
+        throw $Message
+    }
+}
+
+function Get-OpenWith([string] $Extension) {
+    $key = "$classes\$Extension\OpenWithProgids"
+    if (-not (Test-Path $key)) {
+        return @()
+    }
+    return @((Get-Item $key).GetValueNames())
+}
+
+Write-Host "== Installing $Setup for the current user"
+$process = Start-Process -FilePath $Setup -PassThru -Wait -ArgumentList @(
+    '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CURRENTUSER',
+    "/DIR=`"$dir`"", '/TASKS="folders,images,comics"', "/LOG=`"$log`"")
+Assert ($process.ExitCode -eq 0) "the installer failed (exit code $($process.ExitCode)); see $log"
+
+Write-Host '== Checking the installation'
+Assert (Test-Path "$dir\tsuzuku.exe") 'tsuzuku.exe is not installed'
+Assert (Test-Path "$dir\THIRD-PARTY-NOTICES.txt") 'the third-party notices are not installed'
+Assert (-not (Test-Path "$dir\portable.ini")) 'the installed program is in portable mode'
+$shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'Tsuzuku.lnk'
+Assert (Test-Path $shortcut) "no shortcut in the Start menu ($shortcut)"
+Assert ((Get-OpenWith '.jpg') -contains 'Tsuzuku.Image') '.jpg is not registered'
+Assert ((Get-OpenWith '.cbz') -contains 'Tsuzuku.Comic') '.cbz is not registered'
+Assert (-not ((Get-OpenWith '.zip') -contains 'Tsuzuku.Archive')) '.zip is registered, but its task was not ticked'
+Assert (Test-Path "$classes\Directory\shell\Tsuzuku\command") 'no "Open with Tsuzuku" for folders'
+$command = (Get-Item "$classes\Tsuzuku.Comic\shell\open\command").GetValue('')
+Assert ($command -eq "`"$dir\tsuzuku.exe`" `"%1`"") "the comic archives open with: $command"
+$registered = (Get-Item 'HKCU:\Software\RegisteredApplications').GetValue('Tsuzuku')
+Assert ($registered -eq 'Software\Tsuzuku\Capabilities') 'not in Default apps'
+
+Write-Host '== Opening pictures with the installed program'
+$shot = Join-Path ([System.IO.Path]::GetTempPath()) 'tsuzuku-installed.png'
+$opened = Start-Process -FilePath "$dir\tsuzuku.exe" -PassThru -Wait -ArgumentList @(
+    '--screenshot', "`"$shot`"", "`"$(Join-Path $Root 'tests\images\jpeg')`"")
+Assert ($opened.ExitCode -eq 0 -and (Test-Path $shot)) "the installed program failed (exit code $($opened.ExitCode))"
+
+Write-Host '== Removing it'
+$removed = Start-Process -FilePath "$dir\unins000.exe" -PassThru -Wait -ArgumentList @(
+    '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART')
+Assert ($removed.ExitCode -eq 0) "the uninstaller failed (exit code $($removed.ExitCode))"
+# The uninstaller runs on from a copy of itself: wait for it to finish.
+$deadline = (Get-Date).AddMinutes(2)
+while ((Test-Path "$dir\tsuzuku.exe") -and (Get-Date) -lt $deadline) {
+    Start-Sleep -Milliseconds 500
+}
+Assert (-not (Test-Path "$dir\tsuzuku.exe")) 'the program is still there after removing it'
+Assert (-not (Test-Path $shortcut)) 'the Start menu shortcut is still there'
+Assert (-not ((Get-OpenWith '.cbz') -contains 'Tsuzuku.Comic')) '.cbz is still registered'
+Assert (-not (Test-Path "$classes\Tsuzuku.Comic")) 'the comic archives kind is still there'
+Assert (-not (Test-Path "$classes\Directory\shell\Tsuzuku")) '"Open with Tsuzuku" is still on folders'
+Assert ($null -eq (Get-Item 'HKCU:\Software\RegisteredApplications').GetValue('Tsuzuku')) 'still in Default apps'
+Write-Host 'The installer installs, opens and removes Tsuzuku.'

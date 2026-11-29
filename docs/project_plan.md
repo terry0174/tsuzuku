@@ -2628,7 +2628,7 @@ class TaskScheduler {
 **6.2 打包發布**：
 1. 撰寫使用者文件
 2. 製作安裝檔與可攜版：
-   - Windows：windeployqt + Inno Setup 7 的安裝程式（M20 決定，原本是 NSIS／WiX：免費、腳本簡單、「只為我安裝」不需要系統管理員；可勾選要關聯的副檔名，見「開啟方式」）；另提供可攜版 ZIP（內含 `portable.ini`）。1.0 不簽章（SmartScreen 會警告，使用手冊說明），之後申請 SignPath Foundation（開源專案免費）
+   - Windows：windeployqt + Inno Setup 7 的安裝程式（M20 決定，原本是 NSIS／WiX：免費、腳本簡單、「只為我安裝」不需要系統管理員；可勾選要關聯的副檔名，見「開啟方式」）。預設只為目前的使用者安裝（`%LOCALAPPDATA%\Programs\Tsuzuku`），開始時可以改為所有使用者（`Program Files`）；開始功能表的捷徑，桌面捷徑預設不勾；升級、解除安裝時先關閉執行中的 Tsuzuku；解除安裝時保留設定、書籤與記錄；另提供可攜版 ZIP（內含 `portable.ini`）。1.0 不簽章（SmartScreen 會警告，使用手冊說明），之後申請 SignPath Foundation（開源專案免費）
    - macOS：不打包（不保證支援，2026-11-27 負責人）
    - Linux：AppImage（在 Ubuntu 22.04 建置，見「跨平台編譯設定」的 Linux；Flatpak 在 1.0 之後視需要）
 3. 準備 GitHub Release
@@ -2805,13 +2805,16 @@ class TaskScheduler {
 
 ---
 
-**文件版本**：3.10
+**文件版本**：3.11
 **最後更新**：2026-11-29
 **狀態**：第六階段開發中，進度見 [roadmap.md](roadmap.md)
 
 **更新說明**：
 
-**v3.10（本次更新）**：
+**v3.11（本次更新）**：
+- M20 工作項目 4：Windows 的安裝檔（安裝的位置、捷徑、升級與解除安裝）
+
+**v3.10**：
 - M20 工作項目 3：Windows 的部署（不放的外掛與檔案、VC++ 執行階段放在程式旁）
 
 **v3.09**：

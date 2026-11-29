@@ -454,15 +454,18 @@ CI 的 ASan 工作以 `ci-linux-asan` 執行同一個腳本。
 scripts\build.cmd package dev-release
 ```
 
-先建置 preset（Release；CI 用 `ci-windows`），再由 [scripts/package-windows.ps1](../scripts/package-windows.ps1) 在 `build\<preset>\package`：
+先建置 preset（Release；CI 用 `ci-windows`），再由 [scripts/package-windows.ps1](../scripts/package-windows.ps1) 在 `build\<preset>\package\<時間>`（每次一個資料夾；之前的嘗試刪除，有檔案被其他程式開著時先留著，下次再刪）：
 
 1. `cmake --install` 到 `Tsuzuku` 資料夾（[cmake/Install.cmake](../cmake/Install.cmake)）：程式、vcpkg 的 DLL（不含建置用的 pkgconf）、VC++ 執行階段（放在程式旁，不必另外安裝）、windeployqt 加上 Qt（Qt 的翻譯只有正體中文；不含 TLS 與網路資訊、觸控、軟體算繪的 OpenGL 與著色器編譯器）、`LICENSE.txt`
 2. 產生 `THIRD-PARTY-NOTICES.txt`（見「第三方授權說明」）
 3. 檢查：必要的檔案都在，排除的與除錯檔（`.pdb`）都不在
 4. 在可攜模式下以 `--screenshot` 開啟 `tests\images\jpeg`，PATH 只有 Windows 的系統資料夾：打包的程式能執行，資料寫在程式旁（`smoke-test`）
 5. 可攜版：同一份檔案加上 [resources/windows/portable.ini](../resources/windows/portable.ini)，壓縮成 `Tsuzuku-<版本>-windows-x64-portable.zip`（ZIP 中是 `Tsuzuku` 資料夾）
+6. 安裝檔：以 Inno Setup 7 編譯 [resources/windows/installer.iss](../resources/windows/installer.iss)，成為 `Tsuzuku-<版本>-windows-x64-setup.exe`。需要先安裝 Inno Setup 7（`winget install --id JRSoftware.InnoSetup.7 --source winget --scope user`，只為目前的使用者安裝，不需要系統管理員）
 
-M20 時資料夾約 50 MB，可攜版約 20 MB。
+M20 時資料夾約 50 MB，可攜版約 20 MB，安裝檔約 16 MB。
+
+安裝檔的試裝只在 CI 進行（[scripts/test-windows-installer.ps1](../scripts/test-windows-installer.ps1)：無人值守地安裝、檢查檔案與登錄、開啟測試圖片、解除安裝並確認清乾淨），不在開發的電腦上：它會改動使用者的檔案類型、開始功能表與已安裝的程式清單。安裝檔支援的副檔名與程式讀得了的，由 `test_WindowsInstaller` 對照。
 
 ## CI
 
