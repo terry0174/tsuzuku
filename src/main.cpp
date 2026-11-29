@@ -11,6 +11,7 @@
 #include <memory>
 
 #include "core/Allocator.h"
+#include "core/AppIdentity.h"
 #include "core/Application.h"
 #include "core/CommandLine.h"
 #include "core/QtPlatform.h"
@@ -68,9 +69,9 @@ int main(int argc, char* argv[])
     // time the libraries took to load before.
     tsuzuku::StartupTimeline::Mark(QStringLiteral("main()"));
     tsuzuku::TuneAllocator();  // before anything allocates much
-    // The application name decides the standard data locations.
-    QApplication::setApplicationName(QStringLiteral("Tsuzuku"));
-    QApplication::setApplicationVersion(QStringLiteral(TSUZUKU_VERSION));
+    // The application name decides the standard data locations; on Wayland
+    // the desktop file name is the windows' app_id.
+    tsuzuku::SetAppIdentity();
     tsuzuku::ChooseQtPlatform();  // before the application: on Linux GNOME's frame (M19)
     QApplication app(argc, argv);
     tsuzuku::StartupTimeline::Mark(QStringLiteral("Qt"));

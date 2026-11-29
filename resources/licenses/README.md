@@ -4,6 +4,7 @@
 
 - `LGPL-3.0-only.txt`：Qt 本身的授權，GNU 的 [lgpl-3.0.txt](https://www.gnu.org/licenses/lgpl-3.0.txt)
 - 其他：Qt 內含的第三方程式碼（Qt 的 SBOM 列出）用到的授權，檔名是 SPDX 的識別碼。取自 [SPDX License List](https://spdx.org/licenses/) 的資料（[spdx/license-list-data](https://github.com/spdx/license-list-data) 的 `text/`）
+- `ICU-73.txt`：Qt 的 Linux 版附帶的 ICU 73 的授權（[unicode-org/icu](https://github.com/unicode-org/icu) 的 `release-73-2` 的 `icu4c/LICENSE`），AppImage 的授權說明用。Qt 換了 ICU 的主版本時，`scripts/package-linux.sh` 找不到對應的檔案就失敗，補上新版本的
 
 vcpkg 的套件不需要這裡的全文：各套件的 `copyright` 檔已經包含授權。
 

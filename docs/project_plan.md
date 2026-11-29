@@ -2266,7 +2266,7 @@ class TaskScheduler {
 **相依套件**：
 - 發行版套件庫中的 Qt 可能太舊（例如 Ubuntu 24.04 為 Qt 6.4），開發時使用 Qt 官方安裝程式或 aqtinstall
 - 解碼函式庫、libzip、libarchive 使用 vcpkg，與其他平台相同的版本
-- 以 AppImage 發布，內含 Qt，不依賴系統的 Qt 版本（M20：linuxdeploy 與 linuxdeploy-plugin-qt 收集 Qt，appimagetool 以靜態的 runtime 包裝，不需要 libfuse2；Flatpak 在 1.0 之後視需要）。在支援的發行版中最舊的 Ubuntu 22.04 建置（CI）：新的 glibc 能執行在舊的環境建置的程式，反過來不行（在 Ubuntu 24.04 建置的需要 glibc 2.36，22.04 只有 2.35）。app ID 為 `io.github.terry0174.Tsuzuku`（.desktop 檔的名稱與 Wayland 的 app_id）
+- 以 AppImage 發布，內含 Qt，不依賴系統的 Qt 版本（M20：linuxdeploy 與 linuxdeploy-plugin-qt 收集 Qt，appimagetool 以靜態的 runtime 包裝，不需要 libfuse2；Flatpak 在 1.0 之後視需要）。在支援的發行版中最舊的 Ubuntu 22.04 建置（CI）：新的 glibc 能執行在舊的環境建置的程式，反過來不行（在 Ubuntu 24.04 建置的需要 glibc 2.36，22.04 只有 2.35）。app ID 為 `io.github.terry0174.Tsuzuku`（.desktop 檔的名稱與 Wayland 的 app_id；程式以 `setDesktopFileName()` 設定，M19-R2）。AppImage 內含 Qt（X11 與 Wayland，Wayland 的殼層、GNOME 樣式外框與圖形的外掛）、Qt 附帶的 ICU 與系統可能沒有的函式庫（xcb、xkbcommon、Wayland、D-Bus、Kerberos 等），授權說明另外加上 ICU 與這些系統函式庫的 Debian 授權檔；不保留 linuxdeploy 的 Qt 外掛把平台主題設為 gtk2 的啟動設定（M20）
 
 **顯示**：X11 或 Wayland 照 Qt 的選擇：有 Wayland 時（Wayland 的桌面、WSLg）優先用 Wayland，否則 X11（M19）。拖曳圖畫在主視窗內，兩者都能用。Wayland 上由 Qt 畫外框的桌面（GNOME、WSLg）用 GNOME 樣式（有細框線與陰影），淺色、深色照桌面的設定。使用者設定了 `QT_QPA_PLATFORM`、`QT_WAYLAND_DECORATION` 時照它的。Wayland 上已知的差異（M19 的調查，負責人接受）：視窗的位置由桌面決定，不會還原（大小會）；書籤列與選單的書籤不能拖到書籤管理員的視窗（放開滑鼠前事件只交給按下的視窗）；已顯示的提示移到新位置時，桌面不支援時停在原處；別的程式複製之後，「剪下」的標記要回到程式才更新；GNOME 樣式外框的淺色、深色照桌面的設定
 
@@ -2805,13 +2805,16 @@ class TaskScheduler {
 
 ---
 
-**文件版本**：3.11
+**文件版本**：3.12
 **最後更新**：2026-11-29
 **狀態**：第六階段開發中，進度見 [roadmap.md](roadmap.md)
 
 **更新說明**：
 
-**v3.11（本次更新）**：
+**v3.12（本次更新）**：
+- M20 工作項目 5：Linux 的 AppImage 的內容（app ID 的設定、Qt 與 Wayland 的外掛、ICU 與系統函式庫的授權、不保留的啟動設定）
+
+**v3.11**：
 - M20 工作項目 4：Windows 的安裝檔（安裝的位置、捷徑、升級與解除安裝）
 
 **v3.10**：

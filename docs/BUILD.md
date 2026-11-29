@@ -467,6 +467,24 @@ M20 時資料夾約 50 MB，可攜版約 20 MB，安裝檔約 16 MB。
 
 安裝檔的試裝只在 CI 進行（[scripts/test-windows-installer.ps1](../scripts/test-windows-installer.ps1)：無人值守地安裝、檢查檔案與登錄、開啟測試圖片、解除安裝並確認清乾淨），不在開發的電腦上：它會改動使用者的檔案類型、開始功能表與已安裝的程式清單。安裝檔支援的副檔名與程式讀得了的，由 `test_WindowsInstaller` 對照。
 
+### Linux（AppImage）
+
+在 WSL（或 Linux）中，從 Release 的建置：
+
+```bash
+bash scripts/package-linux.sh build/dev-release
+```
+
+[scripts/package-linux.sh](../scripts/package-linux.sh) 在 `build/<preset>/package/<時間>`：
+
+1. `cmake --install` 到 `AppDir/usr`：程式、.desktop 檔與圖示（以 app ID `io.github.terry0174.Tsuzuku` 命名）、`share/doc/tsuzuku/LICENSE.txt`
+2. linuxdeploy 與它的 Qt 外掛加上 Qt（X11 與 Wayland 的平台外掛，Wayland 的殼層、GNOME 樣式外框與圖形的外掛）和系統可能沒有的函式庫。不放 TLS 等用不到的外掛；Qt 的翻譯只有正體中文，做成程式載入的 `qt_zh_TW.qm`；清空 Qt 外掛在啟動時把平台主題設為 gtk2 的 hook（Qt 6 沒有這個主題，會讓深淺色不照桌面）
+3. 第三方授權說明：另外加上 Qt 附帶的 ICU（[resources/licenses/ICU-73.txt](../resources/licenses/ICU-73.txt)）與 linuxdeploy 加入的系統函式庫（各自的 Debian 套件的 `copyright` 檔）
+4. appimagetool 以靜態的 runtime 包裝：系統不必安裝 libfuse2
+5. 檢查內容與需要的 glibc 的版本（設 `MAX_GLIBC=2.35` 時，超過就失敗），在 Xvfb 上以中文開啟 `tests/images/jpeg`（資料寫在 `smoke-test`），確認也找得到 Qt 的翻譯
+
+工具（linuxdeploy、它的 Qt 外掛、appimagetool、runtime）第一次下載到 `~/.cache/tsuzuku-appimage-tools`，版本與 SHA-256 固定在腳本中。正式的 AppImage 在 CI 的 Ubuntu 22.04 建置：在 24.04 做的需要 glibc 2.38（加入的系統函式庫來自 24.04），22.04 不能執行。M20 時約 63 MB。
+
 ## CI
 
 CI 在 Windows、macOS、Linux 上建置並執行全部單元測試，另外檢查程式碼格式，並在 Linux 上執行模糊測試（見[模糊測試](#模糊測試)）、量測試覆蓋率（見[測試覆蓋率](#測試覆蓋率)，低於 80% 時失敗），以及在 AddressSanitizer 等之下執行全部測試（見[記憶體錯誤與洩漏](#記憶體錯誤與洩漏)）。

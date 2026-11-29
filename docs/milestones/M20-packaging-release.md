@@ -64,7 +64,7 @@
 - [x] 2. **授權**：LICENSE、第三方的授權說明（打包時產生）、「關於」的授權連結（測試：說明中有每個連結的 vcpkg 套件與 Qt；連結開啟對的檔案）
 - [x] 3. **Windows 的部署與可攜版**：`install()` 規則、windeployqt 的選項（排除 TLS 等，M6-R3）、VC++ 執行階段、可攜版 ZIP、打包的腳本（測試：打包的資料夾中沒有 TLS 外掛、有授權檔；從打包的資料夾以 `--screenshot` 開啟測試資料）
 - [x] 4. **Windows 的安裝檔**：安裝位置、開始功能表、檔案關聯、資料夾的右鍵選單、桌面捷徑、升級時處理執行中的程式、解除安裝（測試：CI 中無人值守地安裝、檢查登錄、解除安裝後清乾淨）
-- [ ] 5. **Linux 的 AppImage**：`install()` 規則、.desktop 檔、圖示、`setDesktopFileName()`（M19-R2）、linuxdeploy 與 appimagetool（靜態的 runtime，不需要 libfuse2）、打包的腳本（測試：app_id 與 .desktop 檔一致的單元測試；在 WSL 與 CI 以 Xvfb 試開 AppImage）
+- [x] 5. **Linux 的 AppImage**：`install()` 規則、.desktop 檔、圖示、`setDesktopFileName()`（M19-R2）、linuxdeploy 與 appimagetool（靜態的 runtime，不需要 libfuse2）、打包的腳本（測試：app_id 與 .desktop 檔一致的單元測試；在 WSL 與 CI 以 Xvfb 試開 AppImage）
 - [ ] 6. **除錯符號**：Windows 的 PDB、Linux 的 `.debug`；BUILD.md 的當機傾印分析（確認：以 `--crash` 產生的傾印，用保存的 PDB 看得到函式名稱與行號）
 - [ ] 7. **自動打包與發布**：`release.yml`（手動執行時的檔案、tag 時的 Release 草稿、SHA-256）；手動執行一次，給驗收
 - [ ] 8. **使用者文件**：README、使用手冊、貢獻指南、更新說明（1.0.0）、issue 的範本；截圖以測試資料產生
@@ -141,6 +141,8 @@
 6. **Windows 的部署**（工作項目 3）：`cmake --install`（`cmake/Install.cmake`）就做出完整的資料夾：程式、vcpkg 的 DLL（不含建置用的 pkgconf）、VC++ 執行階段（CMake 的 `InstallRequiredSystemLibraries`，放在程式旁；Windows 10 起內建 UCRT）、windeployqt 加上 Qt、`LICENSE.txt`。windeployqt 不放：TLS 與網路資訊（M6-R3）、觸控（`generic`）、軟體算繪的 OpenGL 與 D3D、DXC 的著色器編譯器（程式只用 Qt Widgets 的一般繪製；共約 41 MB）；Qt 的翻譯只有正體中文。打包的腳本（`scripts\build.cmd package`，`scripts/package-windows.ps1`）接著產生授權說明，再自我檢查：必要的檔案、排除的與除錯檔，並在可攜模式下以 `--screenshot` 開啟測試圖片，PATH 只有 Windows 的系統資料夾，確認在沒有開發環境的電腦也能執行。只接受 Release 的建置。計畫寫的「打包的資料夾中沒有 TLS 外掛、有授權檔」「從打包的資料夾以 `--screenshot` 開啟」的測試，因此做在腳本中（打包時與 CI 都會執行），不是單元測試
 7. **Windows 的安裝檔**（工作項目 4）：Inno Setup 7（負責人的電腦以 winget 只為目前的使用者安裝 7.1.1，沒有 UAC；官方的正體中文已有 `ChineseTraditional.isl`，確認了待確認問題 3 的說法）。`resources/windows/installer.iss`：AppId 固定（`4DADED65-…`）；預設只為目前的使用者，開始時可以改為所有使用者（登錄寫在 `HKA`：所有使用者時是 HKLM）；只有一個開始功能表的捷徑，不建資料夾；最低 Windows 10 1809（Qt 6）；安裝畫面的語言照 Windows 的顯示語言（英文、正體中文）；最後可以勾選「啟動 Tsuzuku」。檔案關聯：每一種登記在 `OpenWithProgids` 與「預設應用程式」（`Capabilities`、`RegisteredApplications`），分成圖片（`Tsuzuku.Image`）、漫畫的壓縮檔（`Tsuzuku.Comic`）、其他壓縮檔（`Tsuzuku.Archive`）三類，程式讀得了的類型另外全部列在「開啟檔案」的 `Applications\tsuzuku.exe\SupportedTypes`（不論勾選）。資料夾的右鍵選單是 `Directory\shell`（只在資料夾上，不在資料夾的空白處）。升級與解除安裝時以 Restart Manager 關閉執行中的 Tsuzuku（`CloseApplications`），解除安裝時刪除程式與登錄，保留設定、書籤與記錄（在使用者的資料夾，安裝檔不碰）。不顯示授權（GPL 不需要同意）
 8. **打包的輸出每次一個資料夾**（工作項目 4）：`build\<preset>\package\<時間>`。開發的電腦上，上一次輸出的文字檔、截圖與 ZIP 會被其他程式（應該是索引服務或防毒軟體）開著幾分鐘，刪不掉時不能讓打包失敗；之前的輸出只嘗試刪除，刪不掉的留到下次。CI 以 `-OutDir` 指定固定的位置
+9. **程式的 app ID**（工作項目 5，M19-R2）：`core/AppIdentity`：`kAppId`（`io.github.terry0174.Tsuzuku`）與 `SetAppIdentity()`（程式名稱、版本、`setDesktopFileName()`），取代 `main()` 中原本的兩行。.desktop 檔（`resources/linux`）：名稱、分類（Graphics、Viewer）、正體中文的說明，`Exec=tsuzuku %F`；類型列出程式讀得了的全部（圖片、漫畫與一般的壓縮檔）與資料夾（`inode/directory`：漫畫常是資料夾）。`test_AppIdentity` 以副檔名與 MIME 類型的對照表檢查（Windows 上 Qt 內建的 MIME 資料庫不認得漫畫的壓縮檔，不能用它判斷）
+10. **Linux 的 AppImage**（工作項目 5）：`scripts/package-linux.sh`。工具固定版本並檢查 SHA-256：linuxdeploy `1-alpha-20251107-1`、linuxdeploy-plugin-qt `1-alpha-20250213-1`、appimagetool `1.9.1`、靜態的 runtime `20251108`（系統不必有 libfuse2；工具本身以 `APPIMAGE_EXTRACT_AND_RUN` 執行，CI 的容器、WSL 不必有 FUSE）。Qt 6.10 起 Wayland 只有一個平台外掛（`libqwayland.so`，`EXTRA_PLATFORM_PLUGINS`）；Wayland 的殼層、外框（GNOME 樣式，M19 決定 17）與圖形的外掛 linuxdeploy 不會自己放，複製進去再補上它們需要的函式庫（Qt D-Bus 等）。不保留：TLS、網路資訊、觸控的外掛（同 Windows）；Qt 外掛的啟動設定把 GNOME、Xfce 上的平台主題設為 gtk2（Qt 6 沒有，深淺色就不照桌面），內容清空（AppRun 指名執行它，刪掉會無法啟動）。Qt 的翻譯：只留正體中文，`qtbase_zh_TW.qm` 做成程式載入的 `qt_zh_TW.qm`（windeployqt 在 Windows 上也是合成一個）。授權說明另外加上 Qt 附帶的 ICU 73.2（`resources/licenses/ICU-73.txt`）與 linuxdeploy 加入的系統函式庫（以 `dpkg -S` 找到套件，附上它的 `copyright` 檔與版本）。開啟測試在 Xvfb 上以中文執行，檢查記錄中有中文介面、沒有「找不到 Qt 的翻譯」
 
 ## 驗收說明
 
@@ -164,7 +166,8 @@
 - 工作項目 4 完成：`resources/windows/installer.iss`（登錄的部分以小程式產生一次，之後照一般的檔案維護）、`package-windows.ps1` 加上安裝檔、`scripts/test-windows-installer.ps1`（CI 中的試裝，不在 GitHub Actions 之外執行）。以 dev-release 打包：安裝檔 15.6 MB。測試：`test_WindowsInstaller`（新增 3 個：每一種類型都登記在對的類別與勾選項目、只有程式讀得了的類型、勾選的預設）。試裝在工作項目 7 的 CI 中第一次執行
 - 打包時刪除上一次的輸出失敗：每次都是文字檔、截圖與 ZIP 被其他程式開著（DLL、exe 都刪得掉；沒有檔案總管的視窗開著，也沒有遺留的 tsuzuku.exe；稍後單獨刪除又可以），重試半分鐘仍然如此，應該是索引服務或防毒軟體在讀新的檔案。改為每次寫到自己的資料夾（`package\<時間>`），之前的只嘗試刪除；CI 以 `-OutDir` 指定還不存在的位置（實作時的決定 8）
 - 失誤：`05cd120` 的 commit 前，格式檢查失敗（新的 `test_WindowsInstaller.cpp` 沒有格式化），但指令以 `;` 串接，照樣 commit 並 push；已經 push，不改寫歷史，下一個 commit 補上格式。之後 commit 前的檢查一律以 `&&` 串接
-- 下一步：工作項目 5（Linux 的 AppImage）
+- 工作項目 5 完成：`core/AppIdentity`、`resources/linux` 的 .desktop 檔、`cmake/Install.cmake` 的 Linux 規則、`scripts/package-linux.sh`、`resources/licenses/ICU-73.txt`。在 WSL 以 dev-release 打包：AppImage 63 MB（程式本身還帶著除錯資訊 93 MB，工作項目 6 分出）；Qt 的第三方程式碼 70 個、套件 59 個（含系統函式庫）；在 24.04 做的需要 glibc 2.38（加入的系統函式庫來自 24.04），正式的在 CI 的 22.04 做。過程中發現並修正：`objdump` 對非 ELF 檔回傳錯誤，在 `pipefail` 下腳本靜默結束；AppImage 中沒有程式載入的 `qt_zh_TW.qm`；啟動時的 gtk2 設定。測試：`test_AppIdentity`（新增 3 個：名稱與 app ID、.desktop 檔的名稱與圖示、類型涵蓋讀得了的全部：以 Windows 的 MIME 資料庫判斷時 `.cbz` 失敗，改為對照表）。Linux（WSL）的 Debug 建置沒有警告，108 個測試全部通過
+- 下一步：工作項目 6（除錯符號）
 
 ## 驗收紀錄
 

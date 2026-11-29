@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Tsuzuku
+GenericName=Manga Viewer
+GenericName[zh_TW]=漫畫閱讀器
+Comment=Read manga and pictures in folders and archives
+Comment[zh_TW]=看資料夾與壓縮檔中的漫畫與圖片
+Exec=tsuzuku %F
+Icon=io.github.terry0174.Tsuzuku
+Terminal=false
+Categories=Graphics;Viewer;
+Keywords=manga;comic;viewer;reader;
+MimeType=image/jpeg;image/png;image/gif;image/webp;image/avif;image/jxl;image/tiff;image/bmp;application/zip;application/vnd.comicbook+zip;application/x-cbz;application/vnd.rar;application/x-rar;application/vnd.comicbook-rar;application/x-cbr;application/x-7z-compressed;application/x-cb7;application/x-tar;application/x-cbt;inode/directory;

@@ -34,6 +34,22 @@ if(WIN32)
     ]])
 
     install(FILES "${PROJECT_SOURCE_DIR}/LICENSE" DESTINATION . RENAME LICENSE.txt)
+elseif(UNIX AND NOT APPLE)
+    # The usual layout, installed into the AppImage's AppDir/usr
+    # (scripts/package-linux.sh adds Qt): the program; its .desktop file and
+    # icon under the application ID (core/AppIdentity.h), by which the
+    # desktop finds them for the program's windows; the license, where the
+    # About dialog looks for it.
+    include(GNUInstallDirs)
+    set(app_id "io.github.terry0174.Tsuzuku")
+    install(TARGETS tsuzuku RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
+    install(FILES "${PROJECT_SOURCE_DIR}/resources/linux/${app_id}.desktop"
+            DESTINATION "${CMAKE_INSTALL_DATADIR}/applications")
+    install(FILES "${PROJECT_SOURCE_DIR}/resources/icons/tsuzuku.svg"
+            DESTINATION "${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps"
+            RENAME "${app_id}.svg")
+    install(FILES "${PROJECT_SOURCE_DIR}/LICENSE"
+            DESTINATION "${CMAKE_INSTALL_DATADIR}/doc/tsuzuku" RENAME LICENSE.txt)
 endif()
 
 # For the packaging scripts: the version, the type of the build and where its
