@@ -277,6 +277,13 @@ public:
     // once; changes within the delay after it wait until the size stops
     // changing, stretched meanwhile (M7-R1, M19.5; tests).
     bool IsWaitingToScale() const { return rescale_delay_.isActive(); }
+    // Whether a window in state, of window_size, on a screen of available
+    // (and screen) geometry, is still to get the size of its state: shown
+    // maximized or full screen at the start, it is told that size after it is
+    // shown. A page is loaded whole meanwhile, not for the size before, which
+    // made an archive opened at the start read its first page twice (M19.5).
+    static bool IsWindowSizePending(Qt::WindowStates state, QSize window_size,
+                                    const QRect& available, const QRect& screen);
     // The size the page is being scaled to; invalid when none is asked (tests).
     QSize GetRequestedScaleSize(int slot = 0) const
     {
@@ -481,7 +488,8 @@ private:
     // show together once all have arrived.
     void Load();
     // How a page alone is loaded: for the viewport as it is (none before the
-    // panel is shown, and the pages come whole) and the display mode.
+    // panel is shown or while its window's size is still to come,
+    // IsWindowSizePending(), and the pages come whole) and the display mode.
     PageGeometry GetLoadGeometry() const;
     // How the pages of spread are loaded: as GetLoadGeometry(), side by side
     // with their sizes as known (GetKnownShape()); one not known yet as

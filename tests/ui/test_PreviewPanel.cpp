@@ -305,6 +305,7 @@ private slots:
     void debugOverlay_preload_showsThePagesAroundAndTheCache();
     void resize_dragged_scalesThePageOnceItStops();
     void resize_afterASteadySize_scalesThePageAtOnce();
+    void isWindowSizePending_states_tellWhetherTheSizeIsToCome();
     void zoom_pageDecodedSmaller_readsTheWholeImageWhenItNeedsMore();
     void turn_whileTheWholeImageIsRead_dropsIt();
     void zoom_wholeImageCannotBeRead_isNotReadAgain();
@@ -2594,6 +2595,27 @@ void TestPreviewPanel::resize_afterASteadySize_scalesThePageAtOnce()
     panel->resize(24, 24);
     QCOMPARE(panel->GetRequestedScaleSize(), QSize(24, 18));  // asked for at once
     QTRY_COMPARE(panel->GetScaledImage().size(), QSize(24, 18));
+}
+
+void TestPreviewPanel::isWindowSizePending_states_tellWhetherTheSizeIsToCome()
+{
+    // Shown maximized at the start, the window is told its size after it is
+    // shown: meanwhile pages are loaded whole (M19.5).
+    const QRect screen(0, 0, 1920, 1080);
+    const QRect available(0, 0, 1920, 1040);  // without the taskbar
+    QVERIFY(
+        !PreviewPanel::IsWindowSizePending(Qt::WindowNoState, QSize(800, 600), available, screen));
+    QVERIFY(PreviewPanel::IsWindowSizePending(Qt::WindowMaximized, QSize(1280, 800), available,
+                                              screen));
+    // Maximized: as large as the screen without the taskbar, less the title.
+    QVERIFY(!PreviewPanel::IsWindowSizePending(Qt::WindowMaximized, QSize(1920, 1009), available,
+                                               screen));
+    QVERIFY(PreviewPanel::IsWindowSizePending(Qt::WindowFullScreen, QSize(1280, 800), available,
+                                              screen));
+    QVERIFY(!PreviewPanel::IsWindowSizePending(Qt::WindowFullScreen, QSize(1920, 1080), available,
+                                               screen));
+    QVERIFY(PreviewPanel::IsWindowSizePending(Qt::WindowMaximized | Qt::WindowFullScreen,
+                                              QSize(1920, 900), available, screen));
 }
 
 void TestPreviewPanel::zoom_pageDecodedSmaller_readsTheWholeImageWhenItNeedsMore()

@@ -11,6 +11,7 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QResizeEvent>
+#include <QScreen>
 #include <QWheelEvent>
 
 #include <algorithm>
@@ -2092,14 +2093,38 @@ void PreviewPanel::Load()
     Preload();
 }
 
+bool PreviewPanel::IsWindowSizePending(Qt::WindowStates state, QSize window_size,
+                                       const QRect& available, const QRect& screen)
+{
+    QRect target;
+    if (state & Qt::WindowFullScreen) {
+        target = screen;
+    } else if (state & Qt::WindowMaximized) {
+        target = available;
+    } else {
+        return false;
+    }
+    // Not about as large as that (a little smaller for the frame and the
+    // title): still the size it had before.
+    return window_size.width() * 10 < target.width() * 9 ||
+           window_size.height() * 10 < target.height() * 9;
+}
+
 PageGeometry PreviewPanel::GetLoadGeometry() const
 {
     // Before the panel is shown (an image opened from the command line), its
     // size is not known yet: the page comes whole, and is scaled once it is
-    // shown.
+    // shown. So while its window, shown maximized at the start, is not that
+    // large yet (M19.5).
+    const QWidget* top = window();
+    const QScreen* screen = top->screen();
+    const bool pending =
+        screen != nullptr && IsWindowSizePending(top->windowState(), top->size(),
+                                                 screen->availableGeometry(), screen->geometry());
     PageGeometry geometry = geometry_;
     geometry.SetPages({});  // the loader sets the page's
-    geometry.SetViewport(isVisible() ? GetViewRect().size() : QSize(), devicePixelRatio());
+    geometry.SetViewport(isVisible() && !pending ? GetViewRect().size() : QSize(),
+                         devicePixelRatio());
     return geometry;
 }
 
