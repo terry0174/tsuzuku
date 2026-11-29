@@ -277,13 +277,14 @@ public:
     // once; changes within the delay after it wait until the size stops
     // changing, stretched meanwhile (M7-R1, M19.5; tests).
     bool IsWaitingToScale() const { return rescale_delay_.isActive(); }
-    // Whether a window in state, of window_size, on a screen of available
-    // (and screen) geometry, is still to get the size of its state: shown
-    // maximized or full screen at the start, it is told that size after it is
-    // shown. A page is loaded whole meanwhile, not for the size before, which
-    // made an archive opened at the start read its first page twice (M19.5).
-    static bool IsWindowSizePending(Qt::WindowStates state, QSize window_size,
-                                    const QRect& available, const QRect& screen);
+    // Whether a window in state, of window_size, is still to get the size of
+    // its state: shown maximized or full screen at the start, it is told that
+    // size after it is shown, and has its size when normal (normal_size)
+    // until then. A page is loaded whole meanwhile, not for the size before,
+    // which made an archive opened at the start read its first page twice
+    // (M19.5). Not a share of the screen: on Wayland the screen's available
+    // geometry includes the panels (code review).
+    static bool IsWindowSizePending(Qt::WindowStates state, QSize window_size, QSize normal_size);
     // The size the page is being scaled to; invalid when none is asked (tests).
     QSize GetRequestedScaleSize(int slot = 0) const
     {

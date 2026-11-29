@@ -2600,22 +2600,20 @@ void TestPreviewPanel::resize_afterASteadySize_scalesThePageAtOnce()
 void TestPreviewPanel::isWindowSizePending_states_tellWhetherTheSizeIsToCome()
 {
     // Shown maximized at the start, the window is told its size after it is
-    // shown: meanwhile pages are loaded whole (M19.5).
-    const QRect screen(0, 0, 1920, 1080);
-    const QRect available(0, 0, 1920, 1040);  // without the taskbar
-    QVERIFY(
-        !PreviewPanel::IsWindowSizePending(Qt::WindowNoState, QSize(800, 600), available, screen));
-    QVERIFY(PreviewPanel::IsWindowSizePending(Qt::WindowMaximized, QSize(1280, 800), available,
-                                              screen));
-    // Maximized: as large as the screen without the taskbar, less the title.
-    QVERIFY(!PreviewPanel::IsWindowSizePending(Qt::WindowMaximized, QSize(1920, 1009), available,
-                                               screen));
-    QVERIFY(PreviewPanel::IsWindowSizePending(Qt::WindowFullScreen, QSize(1280, 800), available,
-                                              screen));
-    QVERIFY(!PreviewPanel::IsWindowSizePending(Qt::WindowFullScreen, QSize(1920, 1080), available,
-                                               screen));
-    QVERIFY(PreviewPanel::IsWindowSizePending(Qt::WindowMaximized | Qt::WindowFullScreen,
-                                              QSize(1920, 900), available, screen));
+    // shown, keeping meanwhile its size when normal: pages are loaded whole
+    // until then (M19.5).
+    const QSize normal(1280, 800);
+    QVERIFY(!PreviewPanel::IsWindowSizePending(Qt::WindowNoState, normal, normal));
+    QVERIFY(PreviewPanel::IsWindowSizePending(Qt::WindowMaximized, normal, normal));
+    QVERIFY(!PreviewPanel::IsWindowSizePending(Qt::WindowMaximized, QSize(1920, 1009), normal));
+    QVERIFY(PreviewPanel::IsWindowSizePending(Qt::WindowFullScreen, normal, normal));
+    QVERIFY(!PreviewPanel::IsWindowSizePending(Qt::WindowFullScreen, QSize(1920, 1080), normal));
+    QVERIFY(PreviewPanel::IsWindowSizePending(Qt::WindowMaximized | Qt::WindowFullScreen, normal,
+                                              normal));
+    // Not a share of the screen: a Wayland compositor's available geometry
+    // includes its panels, and a maximized window under a top bar, a title
+    // and a dock can be under 90 % of it, once it has its size (code review).
+    QVERIFY(!PreviewPanel::IsWindowSizePending(Qt::WindowMaximized, QSize(1920, 947), normal));
 }
 
 void TestPreviewPanel::zoom_pageDecodedSmaller_readsTheWholeImageWhenItNeedsMore()
