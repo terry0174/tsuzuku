@@ -726,8 +726,8 @@ int Run(const Options& options, const Write& write)
     Wait(1500);
     meter.Report(QStringLiteral("started"));
 
-    Context context{window,       settings, meter,    window.findChild<PreviewPanel*>(),
-                    options.path, count,    QString()};
+    Context context{window,       settings, meter,     window.findChild<PreviewPanel*>(),
+                    options.path, count,    QString(), {}};
     const bool done = context.preview != nullptr && RunScenario(scenario, context);
     if (!done) {
         write(QStringLiteral("The scenario stopped: %1")
