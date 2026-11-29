@@ -16,6 +16,7 @@
 #include "core/SingleInstance.h"
 #include "diagnostics/CrashHandler.h"
 #include "diagnostics/LogCategories.h"
+#include "diagnostics/StartupTimeline.h"
 #include "ui/Appearance.h"
 #include "ui/MainWindow.h"
 #include "ui/Screenshot.h"
@@ -60,11 +61,15 @@ void ShowHelp(const QString& prefix)
 
 int main(int argc, char* argv[])
 {
+    // The steps of the start, in the debug log (M19.5): from here, with the
+    // time the libraries took to load before.
+    tsuzuku::StartupTimeline::Mark(QStringLiteral("main()"));
     // The application name decides the standard data locations.
     QApplication::setApplicationName(QStringLiteral("Tsuzuku"));
     QApplication::setApplicationVersion(QStringLiteral(TSUZUKU_VERSION));
     tsuzuku::ChooseQtPlatform();  // before the application: on Linux GNOME's frame (M19)
     QApplication app(argc, argv);
+    tsuzuku::StartupTimeline::Mark(QStringLiteral("Qt"));
 
     tsuzuku::Application application(QCoreApplication::arguments(),
                                      QCoreApplication::applicationDirPath());
@@ -96,6 +101,8 @@ int main(int argc, char* argv[])
     }
 
     application.Start();
+    tsuzuku::StartupTimeline::Mark(QStringLiteral("settings and log"));
+    tsuzuku::StartupTimeline::LogStarted();
     if (!instance_warning.isEmpty()) {
         qCWarning(tsuzuku::lcApp).noquote() << instance_warning;
     }
@@ -121,6 +128,7 @@ int main(int argc, char* argv[])
     tsuzuku::ApplyTheme(application.GetSettings().GetTheme());
     tsuzuku::ApplyFontSize(application.GetSettings().GetFontSize());
     tsuzuku::ApplyFontFallbacks();
+    tsuzuku::StartupTimeline::Mark(QStringLiteral("theme and fonts"));
 
     if (!command_line.error.isEmpty()) {
         // Parse again now that the translations are loaded, for a translated message.
@@ -139,6 +147,7 @@ int main(int argc, char* argv[])
     }
 
     tsuzuku::MainWindow window(application.GetSettings(), application.GetPaths());
+    tsuzuku::StartupTimeline::Mark(QStringLiteral("window made"));
     if (!command_line.options.screenshot_path.isEmpty()) {
         // The pages shown for a screenshot are not the user's reading, nor
         // are the bookmarks changed.
@@ -161,7 +170,12 @@ int main(int argc, char* argv[])
     } else {
         window.OpenLastLocation();
     }
+    tsuzuku::StartupTimeline::Mark(QStringLiteral("opening started"));
     window.show();
+    tsuzuku::StartupTimeline::Mark(QStringLiteral("window shown"));
+    QObject::connect(&window, &tsuzuku::MainWindow::LoadingFinished, &window, [] {
+        tsuzuku::StartupTimeline::MarkOnce(QStringLiteral("loading finished"));
+    });
     if (!command_line.options.crash.isEmpty()) {
         // Checking the crash dumps: a crash once the window is shown.
         if (const std::optional<tsuzuku::CrashHandler::CrashKind> kind =

@@ -19,6 +19,7 @@
 #include "core/AnimationSpeed.h"
 #include "core/KeyboardShortcutManager.h"
 #include "diagnostics/LogCategories.h"
+#include "diagnostics/StartupTimeline.h"
 #include "image/FormatSniffer.h"
 #include "image/ImageDecoder.h"
 #include "image/Resampler.h"
@@ -1443,6 +1444,7 @@ void PreviewPanel::paintEvent(QPaintEvent* /*event*/)
     painter.fillRect(viewport()->rect(), palette().color(QPalette::Base));
     painter.translate(GetViewRect().topLeft());
     DrawPage(painter);
+    StartupTimeline::MarkOnce(QStringLiteral("page view painted"));
     if (turn_pending_ && turn_page_shown_) {
         FinishTurn();
     }
@@ -1768,6 +1770,7 @@ void PreviewPanel::FinishTurn()
 {
     turn_pending_ = false;
     turn_ms_ = static_cast<double>(turn_timer_.nsecsElapsed()) / 1e6;
+    StartupTimeline::MarkOnce(QStringLiteral("first page shown"));
     // The pages shown: the double page's blank page has none (code review).
     QStringList pages;
     for (const Shown& shown : shown_) {

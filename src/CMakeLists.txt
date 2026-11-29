@@ -80,6 +80,8 @@ qt_add_library(tsuzuku_core STATIC
     diagnostics/Logger.cpp
     diagnostics/Logger.h
     diagnostics/LogLevel.h
+    diagnostics/StartupTimeline.cpp
+    diagnostics/StartupTimeline.h
     image/AnimationDecoder.cpp
     image/AnimationDecoder.h
     image/AnimationFrames.h
