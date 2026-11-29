@@ -41,6 +41,12 @@ bool WriteDoublePage(const QString& folder, QString* error);
 // false on failure, with why in error.
 bool WriteMemoryImages(const QString& folder, QString* error);
 
+// The pages of the README's screenshots (scripts/make-screenshots.sh),
+// written into folder by main() (--demo): fifteen volumes of a manga that
+// does not exist, 01/001.jpg to 15/0nn.jpg, 20 to 28 pages each, the first a
+// cover; false on failure, with why in error.
+bool WriteDemo(const QString& folder, QString* error);
+
 // The encoders it uses. A JPEG of upright (Format_RGB32), stored turned for
 // an EXIF orientation, written with it unless 1; empty when it cannot be
 // encoded. An animated GIF of frames in the colours of palette only (one of

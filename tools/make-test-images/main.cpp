@@ -8,6 +8,7 @@
 //   tsuzuku-make-test-images --measure-animations <folder>
 //   tsuzuku-make-test-images --double-page <folder>
 //   tsuzuku-make-test-images --memory <folder>
+//   tsuzuku-make-test-images --demo <folder>
 //
 // The AVIF images need libavif's avifenc (the project's libavif only decodes):
 // without --avifenc, the AVIF files already in the folder are kept.
@@ -17,7 +18,8 @@
 // it), --measure-animations those to time decoding with; --double-page the
 // pages of the acceptance data of M13 (docs/milestones/M13-double-page.md);
 // --memory the large images of the memory measurements (docs/milestones/
-// M18.5-memory.md, 量測工具).
+// M18.5-memory.md, 量測工具); --demo the pages of the README's screenshots
+// (scripts/make-screenshots.sh).
 
 #include <QCoreApplication>
 #include <QDir>
@@ -62,6 +64,17 @@ int main(int argc, char* argv[])
         err << "Failed: " << error << '\n';
         return 1;
     }
+    if (arguments.size() == 2 && arguments.first() == QLatin1String("--demo")) {
+        const QString folder = QDir(arguments.at(1)).absolutePath();
+        QString error;
+        if (WriteDemo(folder, &error)) {
+            QTextStream(stdout) << "Demo pages written to " << QDir::toNativeSeparators(folder)
+                                << '\n';
+            return 0;
+        }
+        err << "Failed: " << error << '\n';
+        return 1;
+    }
     if (arguments.size() == 2 && arguments.first() == QLatin1String("--memory")) {
         const QString folder = QDir(arguments.at(1)).absolutePath();
         QString error;
@@ -84,7 +97,8 @@ int main(int argc, char* argv[])
                "       tsuzuku-make-test-images --animations <folder>\n"
                "       tsuzuku-make-test-images --measure-animations <folder>\n"
                "       tsuzuku-make-test-images --double-page <folder>\n"
-               "       tsuzuku-make-test-images --memory <folder>\n";
+               "       tsuzuku-make-test-images --memory <folder>\n"
+               "       tsuzuku-make-test-images --demo <folder>\n";
         return 2;
     }
 

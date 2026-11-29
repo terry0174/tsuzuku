@@ -352,6 +352,17 @@ build\dev-release\tsuzuku-make-test-images.exe --measure-animations "$env:TEMP\m
 
 `--animations` 寫出驗收用的動畫（`make-test-folders.ps1` 建立 `animation` 時呼叫，內容見 [M12](milestones/M12-animation.md) 的驗收清單）；`--measure-animations` 寫出量測用的 500 × 500、60 格的 GIF 與 1280 × 720、120 格的 WebP。號碼以筆畫畫出，不用字型，每次產生的檔案相同。Debug 建置寫出驗收用的動畫約 2 分鐘，Release 約 7 秒。
 
+### README 的截圖
+
+README 的截圖（[docs/images](images)，M20）由 [scripts/make-screenshots.sh](../scripts/make-screenshots.sh) 在 Linux 或 WSL 中產生：`tsuzuku-make-test-images --demo` 畫出 15 卷示範用的漫畫（不存在的漫畫，只用圖形，每次相同），放在 `~/Manga` 與 `~/漫畫`（位址列顯示這個路徑；已經存在時腳本拒絕執行，結束時刪除），以虛擬的 X 伺服器截取英文與中文的縮圖模式與預覽模式。設定、閱讀歷史與快取寫在暫存資料夾，不動到自己的。介面改變時重新產生並 commit：
+
+```bash
+cmake --build --preset dev-release --target tsuzuku tsuzuku-make-test-images
+bash scripts/make-screenshots.sh build/dev-release
+```
+
+位址列顯示家目錄的路徑，使用者名稱會出現在截圖中：以 `wsl-setup.sh` 建立的使用者是 `tsuzuku`，不含個人的名稱。
+
 ### 程式的圖示
 
 視窗的圖示是 [resources/icons/tsuzuku.svg](../resources/icons/tsuzuku.svg)；Windows 執行檔的圖示 [resources/windows/tsuzuku.ico](../resources/windows/tsuzuku.ico) 由它產生（16、20、24、32、40、48、64 像素的點陣圖與 256 像素的 PNG，M20），版本資訊在 [resources/windows/tsuzuku.rc.in](../resources/windows/tsuzuku.rc.in)。改了 SVG 之後重新產生並 commit，`test_MakeIcons` 會檢查兩者一致：
