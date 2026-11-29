@@ -2683,7 +2683,9 @@ class TaskScheduler {
 
 **建議**：採用 **GPLv3**，維持開源精神，與原版 MangaMeeyaCE 一致
 
-**決定**（2026-11-29 負責人，M20）：GPLv3，第 3 版或之後的版本（GPL-3.0-or-later）
+**決定**（2026-11-29 負責人，M20）：GPLv3，第 3 版或之後的版本（GPL-3.0-or-later）。全文在 repo 根目錄的 `LICENSE`，著作權寫「Copyright (C) 2026 terry0174」（Windows 執行檔的版本資訊、README）。「關於」的標題下有一行授權，打包的版本另有授權條款與第三方授權的連結
+
+**第三方的授權說明**（M20）：安裝檔與可攜版附上 `LICENSE.txt` 與 `THIRD-PARTY-NOTICES.txt`，後者在打包時由 `tsuzuku-make-notices` 產生，不手抄：Qt 以 LGPLv3 使用（全文與原始碼的下載位置）；Qt 內含的第三方程式碼（zlib、libpng、PCRE2、HarfBuzz 等）取自 Qt 安裝的 SBOM，略過不在程式中的（Qt 建置用的工具、Qt Test、SQLite 外掛），授權有選擇時取第一個，全文放在 `resources/licenses`（GNU 與 SPDX 的原文）；vcpkg 的套件取自各套件的 `copyright` 檔，略過建置用的工具（`vcpkg-*`、pkgconf）；`third_party/` 的列在 `third_party/notices.json`
 
 **相依套件授權**：Qt（LGPLv3）以動態連結使用。解碼函式庫（libjpeg-turbo、libpng、libwebp、libavif、dav1d、libjxl）、libzip、libarchive 以及它們的相依套件都是 BSD 類的寬鬆授權，stb_image_resize2 為 public domain 或 MIT，所以 macOS、Linux 上的靜態連結也沒有限制，GPLv3 與 MIT 都可以選擇。
 
@@ -2803,13 +2805,16 @@ class TaskScheduler {
 
 ---
 
-**文件版本**：3.08
+**文件版本**：3.09
 **最後更新**：2026-11-29
 **狀態**：第六階段開發中，進度見 [roadmap.md](roadmap.md)
 
 **更新說明**：
 
-**v3.08（本次更新）**：
+**v3.09（本次更新）**：
+- M20 工作項目 2：授權的決定加上 LICENSE、著作權與「關於」的授權；第三方的授權說明的做法
+
+**v3.08**：
 - M20 工作項目 1：外觀加上程式的圖示（負責人選定紅色圓角方塊中白色的「つ」）
 
 **v3.07**：

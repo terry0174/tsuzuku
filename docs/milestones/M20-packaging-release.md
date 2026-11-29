@@ -61,7 +61,7 @@
 ## 工作項目
 
 - [x] 1. **程式的圖示與版本資訊**：候選的圖示（計畫確認後先請你選）；Windows 的 .ico、版本資源（檔案內容的「詳細資料」）與視窗的圖示；Linux 的圖示（測試：視窗有圖示、資源中有各個尺寸）
-- [ ] 2. **授權**：LICENSE、第三方的授權說明（打包時產生）、「關於」的授權連結（測試：說明中有每個連結的 vcpkg 套件與 Qt；連結開啟對的檔案）
+- [x] 2. **授權**：LICENSE、第三方的授權說明（打包時產生）、「關於」的授權連結（測試：說明中有每個連結的 vcpkg 套件與 Qt；連結開啟對的檔案）
 - [ ] 3. **Windows 的部署與可攜版**：`install()` 規則、windeployqt 的選項（排除 TLS 等，M6-R3）、VC++ 執行階段、可攜版 ZIP、打包的腳本（測試：打包的資料夾中沒有 TLS 外掛、有授權檔；從打包的資料夾以 `--screenshot` 開啟測試資料）
 - [ ] 4. **Windows 的安裝檔**：安裝位置、開始功能表、檔案關聯、資料夾的右鍵選單、桌面捷徑、升級時處理執行中的程式、解除安裝（測試：CI 中無人值守地安裝、檢查登錄、解除安裝後清乾淨）
 - [ ] 5. **Linux 的 AppImage**：`install()` 規則、.desktop 檔、圖示、`setDesktopFileName()`（M19-R2）、linuxdeploy 與 appimagetool（靜態的 runtime，不需要 libfuse2）、打包的腳本（測試：app_id 與 .desktop 檔一致的單元測試；在 WSL 與 CI 以 Xvfb 試開 AppImage）
@@ -136,6 +136,9 @@
 1. **程式的圖示**（工作項目 1，負責人從三個候選選 A）：紅色圓角方塊（上下漸層 `#E8573A`–`#C83C22`）中白色的「つ」，以線條畫成，不用字型。一份 SVG（`resources/icons/tsuzuku.svg`）用在所有大小：16 像素也看得出來，不另畫簡化的版本。視窗的圖示以畫介面圖示的同一個方式畫（`AppIcon()`，SVG 中沒有 `currentColor` 時保持自己的顏色），每個大小各畫一次，不必多部署 Qt 的 SVG 圖示外掛
 2. **Windows 的 .ico 由 SVG 產生並 commit**：同測試圖片集的做法，以開發工具 `tsuzuku-make-icons`（`tools/make-icons`）產生，建置時不必執行工具；`test_MakeIcons` 檢查 .ico 的每個大小與 SVG 畫出來的相同（容許邊緣差 4，其他平台的繪製可能有些微差異）。大小：16、20、24、32、40、48、64（100%–200% 的小圖示與大圖示）以 32 位元的點陣圖存，256（檔案總管最大的檢視）以 PNG 存，與 Windows 本身的圖示相同
 3. **版本資訊**：檔案描述與產品名稱都是「Tsuzuku」（工作管理員顯示檔案描述）；版本取自 CMake 的 `project()`；著作權寫「Copyright (C) 2026 terry0174」（repo 的擁有者在 GitHub 的名稱，交付時請負責人確認）。`.rc` 只用 ASCII：rc.exe 以系統的字碼頁讀取
+4. **第三方的授權說明由 Qt 的 SBOM 與 vcpkg 產生**（工作項目 2）：開發工具 `tsuzuku-make-notices` 在打包時產生 `THIRD-PARTY-NOTICES.txt`。Qt 以 LGPLv3 使用：附上全文與這個版本的原始碼的下載位置（`download.qt.io/archive/qt/6.12/6.12.0/single/`，確認存在）。Qt 內含的第三方程式碼（Windows 51 個：zlib、libpng、libjpeg、PCRE2、HarfBuzz、FreeType、libtiff 等）取自 Qt 6.12 安裝的 SBOM（`<Qt>/sbom/<模組>-6.12.0.spdx.json`，官方安裝程式與 aqtinstall 都有）中 qtbase、qtsvg、qtimageformats（Linux 加上 qtwayland）的附帶與內建的程式碼，略過 Qt 建置用的工具、Qt Test 與 SQLite 外掛；SBOM 只寫授權的識別碼，全文放在 `resources/licenses`（GNU 的 LGPLv3 與 SPDX License List 的 19 種），授權有選擇時（FTL OR GPL-2.0-only）取第一個；Qt 自訂的授權（`LicenseRef-`）用 SBOM 中的全文。vcpkg 的套件取自各套件的 `copyright` 檔（已含授權的全文），略過建置用的工具（`vcpkg-*`、pkgconf）；版本去掉 port 的修訂（`3.2.1#1`）。`third_party/` 的 stb_image_resize2 列在 `third_party/notices.json`。缺少全文時工具失敗，不會產生不完整的說明；`test_MakeNotices` 以這次建置的 Qt 與 vcpkg 產生一次，更新 Qt 之後缺的會在測試中發現。產生的說明約 480 KB（多是各套件的授權全文）
+5. **「關於」的授權**（工作項目 2）：標題下一行「以 GNU GPL 第 3 版或之後的版本授權」，打包的版本接著「授權條款」「第三方軟體」兩個連結，以系統的文字編輯器開啟隨程式的檔案（Windows 在執行檔旁，Linux 的 AppImage 在 `../share/doc/tsuzuku`）；沒有打包的建置沒有這兩個檔案，只有文字。一行放不下時換行，對話框的高度加上這一行的高度，報告的空間不變：系統的字體 640×440 → 640×461，32 點 640×556（中文 2 行）、640×611（英文 3 行），報告仍有 5 行。原本計畫寫「第三方授權」，連結改為「第三方軟體」：說明的內容是軟體與它們的授權
+
 ## 驗收說明
 
 ## 工作紀錄
@@ -152,7 +155,8 @@
 - 工作項目 1：畫了三個方向的候選（SVG）：A「つ」（紅色的圓角方塊中白色的「つ」）、B 翻開的漫畫（藍色的封面、白色的頁與分格）、C 折起一角的漫畫頁（黑色的分格、斜的一格，由右往左讀，折起左下角，黃色）。以小程式用 Qt 的 SVG 繪製（同程式中 `QIcon` 的畫法）畫出 16、20、24、32、48、64、256 像素，淺色與深色的背景，16 與 32 另外放大 4 倍；比較圖在 `build/scratch/icons/M20-icon-candidates.png`（不進版控）
 - 負責人選 A（「つ」）
 - 工作項目 1 完成：`resources/icons/tsuzuku.svg`（候選 A）；`AppIcon()` 與 `main()` 設定所有視窗的圖示；開發工具 `tsuzuku-make-icons` 產生 `resources/windows/tsuzuku.ico`；`resources/windows/tsuzuku.rc.in`（圖示 `IDI_ICON1`、版本資訊）。測試：`test_MakeIcons`（新增 8 個：繪製、.ico 的目錄與遮罩、讀回、拒絕不是正方形或太大的、程式的 .ico 與 SVG 一致：產生 .ico 之前失敗）、`test_WindowsResources`（Windows，新增 3 個：版本、名稱、圖示的各個大小：加入 .rc 之前全部失敗）、`test_Icons` 加上 2 個（兩種主題下顏色相同、每個大小各畫一次）。以 PowerShell 從建好的 `tsuzuku.exe` 取出檔案總管看到的圖示與版本資訊確認
-- 下一步：工作項目 2（授權）
+- 工作項目 2 完成：`LICENSE`（GNU 的 gpl-3.0.txt，SHA-256 與官方相同）；開發工具 `tsuzuku-make-notices`（`tools/make-notices`）、`resources/licenses`（20 種授權的全文與說明）、`third_party/notices.json`；「關於」的授權與連結；README 的授權；BUILD.md 的「第三方授權說明」。測試：`test_MakeNotices`（新增 10 個：vcpkg 的套件與略過的工具、Qt 的 SBOM 與略過的部分、順序與內容、缺少全文時失敗、這次建置的 Qt 與套件都有全文：暫時拿掉 `FTL.txt` 時失敗）；`test_AboutDialog` 加上 4 個（兩種位置的連結、沒有檔案時只有文字、32 點時不截斷且報告仍有空間：修正前失敗，標籤 215 < 300）。截圖：系統的字體與 32 點、中文與英文、深淺色
+- 下一步：工作項目 3（Windows 的部署與可攜版）
 
 ## 驗收紀錄
 

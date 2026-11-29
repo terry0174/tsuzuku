@@ -19,3 +19,11 @@ scripts\build.cmd test    # 建置並執行單元測試
 ## 開發
 
 程式由 AI（Claude Code）撰寫、負責人驗收，流程見 [docs/development_process.md](docs/development_process.md)；給 AI 的規則與指令在 [CLAUDE.md](CLAUDE.md)。
+
+## 授權
+
+Copyright (C) 2026 terry0174
+
+Tsuzuku 是自由軟體：你可以依自由軟體基金會發布的 GNU 通用公共授權條款（GNU General Public License）第 3 版，或（依你的選擇）之後的任何版本，再散布或修改它。全文見 [LICENSE](LICENSE)。
+
+安裝檔與可攜版內含的第三方軟體（Qt 與圖片、壓縮檔的函式庫）各有自己的授權，列在隨程式的 `THIRD-PARTY-NOTICES.txt`，由 [tools/make-notices](tools/make-notices) 在打包時產生。

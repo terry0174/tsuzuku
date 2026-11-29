@@ -459,6 +459,18 @@ if(TARGET tsuzuku_make_icons)
         LIBRARIES tsuzuku_make_icons
     )
 endif()
+if(TARGET tsuzuku_make_notices)
+    tsuzuku_add_test(test_MakeNotices
+        SOURCES tools/test_MakeNotices.cpp
+        LIBRARIES tsuzuku_make_notices
+    )
+    # This build's Qt and ports: every license text they need is there.
+    target_compile_definitions(test_MakeNotices PRIVATE
+        TSUZUKU_VCPKG_INSTALLED_DIR="${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}"
+        TSUZUKU_QT_SBOM_DIR="${QT6_INSTALL_PREFIX}/sbom"
+        TSUZUKU_QT_VERSION="${Qt6_VERSION}"
+    )
+endif()
 if(TARGET tsuzuku_memory_check)
     tsuzuku_add_test(test_MemoryCheck
         SOURCES tools/test_MemoryCheck.cpp

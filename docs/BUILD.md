@@ -359,6 +359,16 @@ build\dev-release\tsuzuku-make-test-images.exe --measure-animations "$env:TEMP\m
 build\dev\tsuzuku-make-icons.exe resources\icons\tsuzuku.svg resources\windows\tsuzuku.ico
 ```
 
+### 第三方授權說明
+
+安裝檔與可攜版內含的 `THIRD-PARTY-NOTICES.txt`（M20）由 `tsuzuku-make-notices` 產生，打包的腳本會執行它：Qt 與它內含的第三方程式碼取自 Qt 安裝的 SBOM（`<Qt>/sbom`），vcpkg 的套件取自各套件的 `copyright` 檔，另外加上 [third_party/notices.json](../third_party/notices.json) 列的；Qt 的第三方程式碼用到的授權全文在 [resources/licenses](../resources/licenses)。單獨產生：
+
+```powershell
+build\dev\tsuzuku-make-notices.exe --output "$env:TEMP\THIRD-PARTY-NOTICES.txt" --vcpkg build\dev\vcpkg_installed\x64-windows --qt-sbom C:\Qt\6.12.0\msvc2022_64\sbom --qt-version 6.12.0 --licenses resources\licenses --components third_party\notices.json
+```
+
+更新 Qt 或相依套件之後，`test_MakeNotices` 以這次建置的 Qt 與 vcpkg 產生一次，缺少授權的全文時失敗（補法見 resources/licenses 的 README）。
+
 ## 模糊測試
 
 以 libFuzzer 與 AddressSanitizer 測試圖片的格式判斷、EXIF 與檔案結構的解析、各格式的解碼器，以及壓縮檔的讀取（[fuzz/](../fuzz)），以測試圖片集與測試用的壓縮檔（`tests/archives`）作為起始的語料。CMake 選項 `TSUZUKU_BUILD_FUZZERS` 會以 AddressSanitizer 與 libFuzzer 的涵蓋率編譯整個程式（第三方函式庫除外），因此另外使用一個建置資料夾：

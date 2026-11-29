@@ -25,3 +25,7 @@ tests/archives/libarchive/COPYING -text diff
 
 # 程式的圖示（Windows 的 .ico，由 tools/make-icons 產生）照原樣保存
 *.ico binary
+
+# 授權的全文照原樣保存、不轉換換行：與 GNU、SPDX 的來源逐位元組相同
+LICENSE -text
+resources/licenses/*.txt -text

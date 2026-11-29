@@ -9,14 +9,20 @@ namespace tsuzuku {
 class AppPaths;
 struct EnvironmentInfo;
 
-// The About dialog: the version, the versions of Qt and the libraries, and
-// where the data is stored. The Copy button puts the report on the clipboard
-// for bug reports.
+// The About dialog: the version, the license, the versions of Qt and the
+// libraries, and where the data is stored. The Copy button puts the report on
+// the clipboard for bug reports.
 class AboutDialog : public QDialog {
     Q_OBJECT
 
 public:
+    // The license and the third-party notices are looked for beside the
+    // program's executable.
     AboutDialog(const EnvironmentInfo& environment, const AppPaths& paths,
+                QWidget* parent = nullptr);
+    // app_dir: the folder of the executable, where the packages put the
+    // license files (docs/milestones/M20-packaging-release.md).
+    AboutDialog(const EnvironmentInfo& environment, const AppPaths& paths, const QString& app_dir,
                 QWidget* parent = nullptr);
 
     // The report shown in the dialog and copied by the Copy button.
@@ -24,6 +30,11 @@ public:
 
 private:
     static QString BuildReport(const EnvironmentInfo& environment, const AppPaths& paths);
+    // The program's license, with links to LICENSE.txt and
+    // THIRD-PARTY-NOTICES.txt where the packages put them: beside the
+    // executable (Windows), or in ../share/doc/tsuzuku (the Linux AppImage).
+    // A build that was not packaged has neither: no links.
+    static QString BuildLicenseText(const QString& app_dir);
     void OnCopy();
 
     QPlainTextEdit* report_ = nullptr;

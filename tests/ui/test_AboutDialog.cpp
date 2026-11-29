@@ -3,15 +3,19 @@
 #include <QClipboard>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QGuiApplication>
 #include <QLabel>
+#include <QPlainTextEdit>
 #include <QPushButton>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QUrl>
 
 #include "core/AppPaths.h"
 #include "diagnostics/EnvironmentInfo.h"
 #include "ui/AboutDialog.h"
+#include "ui/Appearance.h"
 
 namespace tsuzuku {
 
@@ -23,9 +27,15 @@ private slots:
     void report_listsVersionsModeAndFolders();
     void title_showsVersion();
     void copy_putsReportOnClipboard();
+    void license_filesBesideTheProgram_areLinked();
+    void license_filesInShareDoc_areLinked();
+    void license_noFiles_isTheSentenceOnly();
+    void license_largeFont_leavesTheReportItsRoom();
 
 private:
     static EnvironmentInfo FakeEnvironment();
+    static void WriteFile(const QString& path);
+    static QString Href(const QString& path);
 
     std::unique_ptr<QTemporaryDir> dir_;
     AppPaths paths_;
@@ -51,6 +61,19 @@ EnvironmentInfo TestAboutDialog::FakeEnvironment()
     environment.av1_decoder = QStringLiteral("dav1d");
     environment.qt_image_formats = {QStringLiteral("gif"), QStringLiteral("bmp")};
     return environment;
+}
+
+void TestAboutDialog::WriteFile(const QString& path)
+{
+    QDir().mkpath(QFileInfo(path).absolutePath());
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+}
+
+QString TestAboutDialog::Href(const QString& path)
+{
+    return QStringLiteral("href=\"%1\"")
+        .arg(QUrl::fromLocalFile(path).toString(QUrl::FullyEncoded));
 }
 
 void TestAboutDialog::report_listsVersionsModeAndFolders()
@@ -84,6 +107,70 @@ void TestAboutDialog::copy_putsReportOnClipboard()
     QGuiApplication::clipboard()->clear();
     dialog.findChild<QPushButton*>(QStringLiteral("copyButton"))->click();
     QCOMPARE(QGuiApplication::clipboard()->text(), dialog.GetReport());
+}
+
+void TestAboutDialog::license_filesBesideTheProgram_areLinked()
+{
+    // The Windows packages (docs/milestones/M20-packaging-release.md): the
+    // license and the third-party notices beside the executable.
+    const QString license = dir_->filePath(QStringLiteral("LICENSE.txt"));
+    const QString notices = dir_->filePath(QStringLiteral("THIRD-PARTY-NOTICES.txt"));
+    WriteFile(license);
+    WriteFile(notices);
+    const AboutDialog dialog(FakeEnvironment(), paths_, dir_->path());
+    const auto* label = dialog.findChild<QLabel*>(QStringLiteral("license"));
+    QVERIFY(label != nullptr);
+    QVERIFY(label->text().contains(QStringLiteral("GNU GPL, version 3 or later")));
+    QVERIFY2(label->text().contains(Href(license)), qPrintable(label->text()));
+    QVERIFY2(label->text().contains(Href(notices)), qPrintable(label->text()));
+    QVERIFY(label->openExternalLinks());  // opened by the system, in its text editor
+}
+
+void TestAboutDialog::license_filesInShareDoc_areLinked()
+{
+    // The Linux package: the executable in usr/bin, the files in
+    // usr/share/doc/tsuzuku.
+    const QString bin = dir_->filePath(QStringLiteral("usr/bin"));
+    QVERIFY(QDir().mkpath(bin));
+    const QString notices =
+        dir_->filePath(QStringLiteral("usr/share/doc/tsuzuku/THIRD-PARTY-NOTICES.txt"));
+    WriteFile(notices);
+    const AboutDialog dialog(FakeEnvironment(), paths_, bin);
+    const QString text = dialog.findChild<QLabel*>(QStringLiteral("license"))->text();
+    QVERIFY2(text.contains(Href(notices)), qPrintable(text));
+    QCOMPARE(text.count(QStringLiteral("<a ")), 1);  // no LICENSE.txt there: no link to it
+}
+
+void TestAboutDialog::license_noFiles_isTheSentenceOnly()
+{
+    // A build that was not packaged.
+    const AboutDialog dialog(FakeEnvironment(), paths_, dir_->path());
+    const QString text = dialog.findChild<QLabel*>(QStringLiteral("license"))->text();
+    QVERIFY(text.contains(QStringLiteral("version 3 or later")));
+    QVERIFY(!text.contains(QStringLiteral("<a ")));
+}
+
+void TestAboutDialog::license_largeFont_leavesTheReportItsRoom()
+{
+    // At the largest font the license line wraps: it is shown whole, and the
+    // report keeps room for several lines.
+    WriteFile(dir_->filePath(QStringLiteral("LICENSE.txt")));
+    WriteFile(dir_->filePath(QStringLiteral("THIRD-PARTY-NOTICES.txt")));
+    ApplyFontSize(32);
+    {
+        AboutDialog dialog(FakeEnvironment(), paths_, dir_->path());
+        dialog.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&dialog));
+        const auto* label = dialog.findChild<QLabel*>(QStringLiteral("license"));
+        QVERIFY2(label->height() >= label->heightForWidth(label->width()),
+                 qPrintable(QStringLiteral("%1 < %2")
+                                .arg(label->height())
+                                .arg(label->heightForWidth(label->width()))));
+        const auto* report = dialog.findChild<QPlainTextEdit*>(QStringLiteral("report"));
+        QVERIFY2(report->viewport()->height() >= 4 * report->fontMetrics().height(),
+                 qPrintable(QString::number(report->viewport()->height())));
+    }
+    ApplyFontSize(0);
 }
 
 }  // namespace tsuzuku

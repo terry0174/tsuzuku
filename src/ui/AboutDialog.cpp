@@ -1,13 +1,19 @@
 #include "ui/AboutDialog.h"
 
+#include <algorithm>
+
 #include <QClipboard>
+#include <QCoreApplication>
 #include <QDialogButtonBox>
 #include <QDir>
+#include <QFileInfo>
 #include <QFontDatabase>
 #include <QGuiApplication>
 #include <QLabel>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QStringList>
+#include <QUrl>
 #include <QVBoxLayout>
 
 #include "core/AppPaths.h"
@@ -15,11 +21,33 @@
 
 namespace tsuzuku {
 
+namespace {
+
+// A file the packages put beside the executable, or in ../share/doc/tsuzuku;
+// empty when there is none.
+QString PackagedFile(const QString& app_dir, const QString& name)
+{
+    for (const QString& folder : {app_dir, app_dir + QStringLiteral("/../share/doc/tsuzuku")}) {
+        const QString path = QDir::cleanPath(QDir(folder).filePath(name));
+        if (QFileInfo(path).isFile()) {
+            return path;
+        }
+    }
+    return {};
+}
+
+}  // namespace
+
 AboutDialog::AboutDialog(const EnvironmentInfo& environment, const AppPaths& paths, QWidget* parent)
+    : AboutDialog(environment, paths, QCoreApplication::applicationDirPath(), parent)
+{
+}
+
+AboutDialog::AboutDialog(const EnvironmentInfo& environment, const AppPaths& paths,
+                         const QString& app_dir, QWidget* parent)
     : QDialog(parent)
 {
     setWindowTitle(tr("About Tsuzuku"));
-    resize(640, 440);
 
     auto* title = new QLabel(QStringLiteral("Tsuzuku %1").arg(environment.app_version), this);
     title->setObjectName(QStringLiteral("title"));
@@ -27,6 +55,12 @@ AboutDialog::AboutDialog(const EnvironmentInfo& environment, const AppPaths& pat
     title_font.setPointSizeF(title_font.pointSizeF() * 1.5);
     title_font.setBold(true);
     title->setFont(title_font);
+
+    auto* license = new QLabel(BuildLicenseText(app_dir), this);
+    license->setObjectName(QStringLiteral("license"));
+    license->setTextFormat(Qt::RichText);
+    license->setWordWrap(true);
+    license->setOpenExternalLinks(true);  // in the system's text editor
 
     report_ = new QPlainTextEdit(BuildReport(environment, paths), this);
     report_->setObjectName(QStringLiteral("report"));
@@ -45,8 +79,19 @@ AboutDialog::AboutDialog(const EnvironmentInfo& environment, const AppPaths& pat
 
     auto* layout = new QVBoxLayout(this);
     layout->addWidget(title);
+    layout->addWidget(license);
     layout->addWidget(report_, 1);
     layout->addWidget(buttons);
+    // The license line, wrapped at the dialog's width, adds to its height:
+    // at a large font the report keeps its room (M20). Measured in the fonts
+    // of the theme, which polishing gives; at least what the layout needs.
+    constexpr int kWidth = 640;
+    constexpr int kHeight = 440;
+    ensurePolished();
+    const QMargins margins = layout->contentsMargins();
+    const int license_height = license->heightForWidth(kWidth - margins.left() - margins.right());
+    resize(kWidth, std::max(kHeight + layout->spacing() + license_height,
+                            layout->totalHeightForWidth(kWidth)));
 }
 
 QString AboutDialog::GetReport() const
@@ -86,6 +131,24 @@ QString AboutDialog::BuildReport(const EnvironmentInfo& environment, const AppPa
     lines << tr("Cache folder: %1").arg(QDir::toNativeSeparators(paths.GetCacheDir()));
     lines << tr("Log folder: %1").arg(QDir::toNativeSeparators(paths.GetLogDir()));
     return lines.join(QLatin1Char('\n'));
+}
+
+QString AboutDialog::BuildLicenseText(const QString& app_dir)
+{
+    QStringList parts{tr("Licensed under the GNU GPL, version 3 or later").toHtmlEscaped()};
+    const QString license = PackagedFile(app_dir, QStringLiteral("LICENSE.txt"));
+    if (!license.isEmpty()) {
+        parts << QStringLiteral("<a href=\"%1\">%2</a>")
+                     .arg(QUrl::fromLocalFile(license).toString(QUrl::FullyEncoded),
+                          tr("License").toHtmlEscaped());
+    }
+    const QString notices = PackagedFile(app_dir, QStringLiteral("THIRD-PARTY-NOTICES.txt"));
+    if (!notices.isEmpty()) {
+        parts << QStringLiteral("<a href=\"%1\">%2</a>")
+                     .arg(QUrl::fromLocalFile(notices).toString(QUrl::FullyEncoded),
+                          tr("Third-party software").toHtmlEscaped());
+    }
+    return parts.join(QStringLiteral(" \u00B7 "));
 }
 
 void AboutDialog::OnCopy()

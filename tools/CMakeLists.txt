@@ -3,6 +3,7 @@
 # use the Qt DLLs deployed there.
 add_subdirectory(decode-check)
 add_subdirectory(make-icons)
+add_subdirectory(make-notices)
 add_subdirectory(make-test-images)
 add_subdirectory(memory-check)
 add_subdirectory(viewer-bench)
