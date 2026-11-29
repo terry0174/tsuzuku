@@ -48,12 +48,10 @@ if ($OutDir) {
     $OutDir = Join-Path $packages (Get-Date -Format 'yyyyMMdd-HHmmss')
 }
 
-# Inno Setup's compiler: on PATH, or where its installer puts it.
+# Inno Setup 7's compiler, where its installer puts it (for the current user
+# or for all). Not an ISCC.exe on PATH: GitHub's Windows machines have Inno
+# Setup 6 there, which has no Traditional Chinese (M20).
 function Find-Iscc {
-    $onPath = Get-Command ISCC.exe -ErrorAction SilentlyContinue
-    if ($onPath) {
-        return $onPath.Source
-    }
     foreach ($folder in "$env:LOCALAPPDATA\Programs", $env:ProgramFiles, ${env:ProgramFiles(x86)}) {
         if ($folder) {
             $candidate = Join-Path $folder 'Inno Setup 7\ISCC.exe'
