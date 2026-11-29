@@ -10,6 +10,7 @@
 
 #include <memory>
 
+#include "core/Allocator.h"
 #include "core/Application.h"
 #include "core/CommandLine.h"
 #include "core/QtPlatform.h"
@@ -65,6 +66,7 @@ int main(int argc, char* argv[])
     // The steps of the start, in the debug log (M19.5): from here, with the
     // time the libraries took to load before.
     tsuzuku::StartupTimeline::Mark(QStringLiteral("main()"));
+    tsuzuku::TuneAllocator();  // before anything allocates much
     // The application name decides the standard data locations.
     QApplication::setApplicationName(QStringLiteral("Tsuzuku"));
     QApplication::setApplicationVersion(QStringLiteral(TSUZUKU_VERSION));

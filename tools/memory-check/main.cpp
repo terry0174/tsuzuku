@@ -16,6 +16,7 @@
 #include "MemoryCheck.h"
 #include "ProcessMemory.h"
 #include "Runner.h"
+#include "core/Allocator.h"
 
 namespace {
 
@@ -44,6 +45,7 @@ void WriteLine(FILE* stream, const QString& line)
 
 int main(int argc, char* argv[])
 {
+    tsuzuku::TuneAllocator();  // as the program
 #ifdef Q_OS_WIN
     // Run unattended, made to run out of memory (--limit-mb): should a crash
     // get past the crash handler, no window of Windows' error reporting waits.

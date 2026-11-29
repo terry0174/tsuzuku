@@ -122,6 +122,10 @@ tsuzuku_add_test(test_SystemMemory
     SOURCES core/test_SystemMemory.cpp
     LIBRARIES tsuzuku_core
 )
+tsuzuku_add_test(test_Allocator
+    SOURCES core/test_Allocator.cpp
+    LIBRARIES tsuzuku_core
+)
 tsuzuku_add_test(test_MemoryWatch
     SOURCES core/test_MemoryWatch.cpp
     LIBRARIES tsuzuku_core

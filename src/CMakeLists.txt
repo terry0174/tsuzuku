@@ -15,6 +15,8 @@ qt_add_library(tsuzuku_core STATIC
     archive/SharedFile.h
     archive/ZipReader.cpp
     archive/ZipReader.h
+    core/Allocator.cpp
+    core/Allocator.h
     core/AppPaths.cpp
     core/AppPaths.h
     core/AtLastPage.h
