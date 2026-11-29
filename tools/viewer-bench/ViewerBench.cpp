@@ -197,6 +197,27 @@ bool IsOtherPage(const Signature& a, const Signature& b, const Thresholds& thres
     return ChangedBlocks(a, b, thresholds.page_levels) >= thresholds.page_blocks;
 }
 
+QRect ChangedCells(const Signature& a, const Signature& b)
+{
+    if (!SameGrid(a, b)) {
+        return {};
+    }
+    QRect box;
+    for (int row = 0; row < a.rows; ++row) {
+        for (int column = 0; column < a.columns; ++column) {
+            const size_t i = static_cast<size_t>(row) * static_cast<size_t>(a.columns) +
+                             static_cast<size_t>(column);
+            if (a.hashes[i] != b.hashes[i]) {
+                const int left = column * kCellPixels;
+                const int top = row * kCellPixels;
+                box = box.united(QRect(left, top, std::min(kCellPixels, a.width - left),
+                                       std::min(kCellPixels, a.height - top)));
+            }
+        }
+    }
+    return box;
+}
+
 // ---------------------------------------------------------------------------
 // Waiting for a viewer to finish drawing
 
@@ -246,6 +267,17 @@ WatchResult ScreenWatch::Result(qint64 now_ms, bool ready) const
     WatchResult result;
     result.frames = static_cast<int>(frames_.size());
     result.last = frames_.isEmpty() ? before_ : frames_.last().signature;
+    if (anchor_ >= 0) {
+        result.changed_ms = frames_.at(anchor_).ms;
+    }
+    result.changed_share = ChangedShare(result.last, before_);
+    result.changed_blocks = ChangedBlocks(result.last, before_, thresholds_.page_levels);
+    for (qsizetype i = 1; i < frames_.size(); ++i) {
+        if (frames_.at(i).ms >= now_ms - 1000) {
+            result.changing = result.changing.united(
+                ChangedCells(frames_.at(i - 1).signature, frames_.at(i).signature));
+        }
+    }
     qsizetype first_change = -1;
     for (qsizetype i = 0; i < frames_.size(); ++i) {
         if (!IsSame(frames_.at(i).signature, before_, thresholds_)) {
@@ -270,6 +302,37 @@ WatchResult ScreenWatch::Result(qint64 now_ms, bool ready) const
     return result;
 }
 
+QString DescribeFailure(const WatchResult& result)
+{
+    QString text;
+    switch (result.outcome) {
+        case WatchResult::Outcome::Done:
+            return QStringLiteral("drawn in %1 ms").arg(result.done_ms);
+        case WatchResult::Outcome::NoChange:
+            text = QStringLiteral("nothing changed");
+            break;
+        case WatchResult::Outcome::TimedOut:
+            text = QStringLiteral("the last change at %1 ms (%2 frames)")
+                       .arg(result.changed_ms)
+                       .arg(result.frames);
+            break;
+    }
+    text += QStringLiteral("; the end against before: %1 % of the cells, %2 blocks")
+                .arg(qRound(result.changed_share * 100))
+                .arg(result.changed_blocks);
+    const int width = result.last.width;
+    const int height = result.last.height;
+    if (!result.changing.isEmpty() && width > 0 && height > 0) {
+        const QRect& box = result.changing;
+        text += QStringLiteral("; changing in the last second at x %1-%2 %, y %3-%4 %")
+                    .arg(box.left() * 100 / width)
+                    .arg((box.right() + 1) * 100 / width)
+                    .arg(box.top() * 100 / height)
+                    .arg((box.bottom() + 1) * 100 / height);
+    }
+    return text;
+}
+
 PageCounter::PageCounter(Signature first, Thresholds thresholds)
     : current_(std::move(first)), thresholds_(thresholds)
 {
@@ -281,6 +344,25 @@ void PageCounter::Add(const Signature& signature)
         ++count_;
         current_ = signature;
     }
+}
+
+void PageTable::Add(Signature signature)
+{
+    pages_.append(std::move(signature));
+}
+
+std::optional<int> PageTable::Find(const Signature& signature, const Thresholds& thresholds) const
+{
+    std::optional<int> found;
+    double fewest = 2;
+    for (qsizetype i = 0; i < pages_.size(); ++i) {
+        const double share = ChangedShare(pages_.at(i), signature);
+        if (share <= thresholds.same_share && share < fewest) {
+            found = static_cast<int>(i);
+            fewest = share;
+        }
+    }
+    return found;
 }
 
 // ---------------------------------------------------------------------------
@@ -418,6 +500,18 @@ QByteArray WithIniValue(const QByteArray& file, const QString& section, const QS
     return result.toUtf8();
 }
 
+QByteArray IniFromValues(const QString& section, const QList<std::pair<QString, QString>>& values)
+{
+    QStringList lines{QLatin1Char('[') + section + QLatin1Char(']')};
+    for (const auto& [name, value] : values) {
+        lines << name + QStringLiteral(" = ") + value;
+    }
+    const QString text = lines.join(QStringLiteral("\r\n")) + QStringLiteral("\r\n");
+    QByteArray bytes("\xFF\xFE", 2);
+    bytes.append(reinterpret_cast<const char*>(text.utf16()), text.size() * 2);
+    return bytes;
+}
+
 QByteArray WithJsonValue(const QByteArray& file, const QString& dotted_key, const QString& value)
 {
     const QJsonObject root = QJsonDocument::fromJson(file).object();  // broken: empty
@@ -485,17 +579,18 @@ QString Usage()
         "  --data <folder>        the test folder (required)\n"
         "  --tsuzuku <folder>     tsuzuku.exe's folder (default: this tool's)\n"
         "  --mangameeya <folder>  MangaMeeyaCE.exe's folder (not measured without it)\n"
-        "  --honeyview <folder>   the Honeyview Portable folder, with\n"
-        "                         App\\Honeyview\\Honeyview32.exe (not measured without it)\n"
+        "  --honeyview <folder>   Honeyview's folder: the Portable one (with\n"
+        "                         App\\Honeyview) or the installed one; again for another\n"
+        "                         version (not measured without it)\n"
         "  --work <folder>        the copies and the results (default:\n"
         "                         ..\\scratch\\viewer-bench from this tool's folder)\n"
         "  --tests <a,b,...>      the tests to run (default: all)\n"
         "  --turns <n>            pages to turn (100)\n"
         "  --repeat <n>           runs of open, last and thumbs (5)\n"
         "  --holds <n>            runs of hold (3)\n"
-        "  --hold-s <n>           seconds to hold the key (10)\n"
+        "  --hold-s <n>           seconds to hold the key (3: within the pages turned)\n"
         "  --start-s <n>          seconds to wait before starting (10)\n"
-        "  --quick                fewer runs, to try it: 20 pages, 2 runs, 1 hold of 5 s\n"
+        "  --quick                fewer runs, to try it: 20 pages, 2 runs, 1 hold of 1 s\n"
         "  --prepare-only         make the copies and stop\n"
         "  --help                 this text\n"
         "\n"
@@ -553,7 +648,7 @@ std::optional<Options> ParseArguments(const QStringList& arguments, QString* err
         } else if (argument == QLatin1String("--mangameeya")) {
             options.mangameeya = value;
         } else if (argument == QLatin1String("--honeyview")) {
-            options.honeyview = value;
+            options.honeyview.append(value);
         } else if (argument == QLatin1String("--work")) {
             options.work = value;
         } else if (argument == QLatin1String("--tests")) {
@@ -612,7 +707,7 @@ std::optional<Options> ParseArguments(const QStringList& arguments, QString* err
         options.turns = 20;
         options.repeat = 2;
         options.holds = 1;
-        options.hold_s = 5;
+        options.hold_s = 1;
     }
     options.turns = turns.value_or(options.turns);
     options.repeat = repeat.value_or(options.repeat);
@@ -650,22 +745,31 @@ int EstimatedMinutes(const Options& options, int viewers)
 // ---------------------------------------------------------------------------
 // The report
 
+QString NameOf(const Measurement& measurement)
+{
+    return measurement.name.isEmpty() ? NameOf(measurement.viewer) : measurement.name;
+}
+
 QStringList FormatSummary(const QList<Measurement>& measurements)
 {
+    const QString row = QStringLiteral("%1 %2 %3 %4  %5  %6  %7");
     QStringList lines;
-    lines << QStringLiteral("%1 %2 %3 %4  %5  %6  %7")
-                 .arg(QStringLiteral("Viewer"), -12)
+    lines << row.arg(QStringLiteral("Viewer"), -16)
                  .arg(QStringLiteral("Data"), -6)
                  .arg(QStringLiteral("Test"), -6)
                  .arg(QStringLiteral("Runs"), 4)
                  .arg(QStringLiteral("First change ms"), -15)
                  .arg(QStringLiteral("Drawn ms"), -15)
                  .arg(QStringLiteral("Other"));
-    lines << QStringLiteral("%1 %2  %3  %4")
-                 .arg(QString(), 29)
-                 .arg(QStringLiteral("median    p90"), -15)
-                 .arg(QStringLiteral("median    p90"), -15)
-                 .arg(QString());
+    lines << row.arg(QString(), -16)
+                 .arg(QString(), -6)
+                 .arg(QString(), -6)
+                 .arg(QString(), 4)
+                 .arg(QStringLiteral("median   p90"), -15)
+                 .arg(QStringLiteral("median   p90"), -15)
+                 .arg(QString())
+                 .trimmed()
+                 .prepend(QString(16 + 1 + 6 + 1 + 6 + 1 + 4 + 2, QLatin1Char(' ')));
     QStringList notes;
     for (const Measurement& measurement : measurements) {
         const Stats first = StatsOf(measurement.first_ms);
@@ -685,11 +789,19 @@ QStringList FormatSummary(const QList<Measurement>& measurements)
             for (const int count : measurement.pages) {
                 pages.append(count);
             }
-            other << QStringLiteral("pages shown while held: %1 (of %2 key-downs)")
-                         .arg(Ms(StatsOf(pages).median, 0))
-                         .arg(measurement.key_downs);
+            QList<double> advanced;
+            for (const int count : measurement.advanced) {
+                if (count >= 0) {
+                    advanced.append(count);
+                }
+            }
+            other << QStringLiteral("went on %1 pages for %2 key-downs, showed %3")
+                         .arg(advanced.isEmpty() ? QStringLiteral("?")
+                                                 : Ms(StatsOf(advanced).median, 0))
+                         .arg(measurement.key_downs)
+                         .arg(Ms(StatsOf(pages).median, 0));
             if (!measurement.after_ms.isEmpty()) {
-                other << QStringLiteral("still changing %1 ms after letting go")
+                other << QStringLiteral("settled %1 ms after letting go")
                              .arg(Ms(StatsOf(measurement.after_ms).median, 0));
             }
         }
@@ -706,8 +818,7 @@ QStringList FormatSummary(const QList<Measurement>& measurements)
                          .arg(measurement.failures)
                          .arg(runs);
         }
-        lines << QStringLiteral("%1 %2 %3 %4  %5  %6  %7")
-                     .arg(NameOf(measurement.viewer), -12)
+        lines << row.arg(NameOf(measurement), -16)
                      .arg(NameOf(measurement.data), -6)
                      .arg(NameOf(measurement.test), -6)
                      .arg(runs, 4)
@@ -723,7 +834,7 @@ QStringList FormatSummary(const QList<Measurement>& measurements)
             seen << note;
             const qsizetype times = measurement.notes.count(note);
             notes << QStringLiteral("%1 %2 %3: %4%5")
-                         .arg(NameOf(measurement.viewer), NameOf(measurement.data),
+                         .arg(NameOf(measurement), NameOf(measurement.data),
                               NameOf(measurement.test), note,
                               times > 1 ? QStringLiteral(" (%1 times)").arg(times) : QString());
         }
@@ -743,7 +854,7 @@ QJsonObject ToJson(const QList<Measurement>& measurements, const QJsonObject& en
             pages.append(count);
         }
         QJsonObject object{
-            {QStringLiteral("viewer"), NameOf(measurement.viewer)},
+            {QStringLiteral("viewer"), NameOf(measurement)},
             {QStringLiteral("data"), NameOf(measurement.data)},
             {QStringLiteral("test"), NameOf(measurement.test)},
             {QStringLiteral("first_ms"), ToArray(measurement.first_ms)},
@@ -755,6 +866,11 @@ QJsonObject ToJson(const QList<Measurement>& measurements, const QJsonObject& en
         };
         if (measurement.test == Test::Hold) {
             object.insert(QStringLiteral("pages"), pages);
+            QJsonArray advanced;
+            for (const int count : measurement.advanced) {
+                advanced.append(count);
+            }
+            object.insert(QStringLiteral("advanced"), advanced);
             object.insert(QStringLiteral("after_ms"), ToArray(measurement.after_ms));
             object.insert(QStringLiteral("key_downs"), measurement.key_downs);
         }

@@ -48,6 +48,43 @@ bool WriteFile(const QString& path, const QByteArray& bytes)
     return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size();
 }
 
+// A viewer's name in the report: its kind's, with the version (5.53) when
+// another of the same kind is measured too (and its place among them when
+// the versions are the same).
+QString NameFor(Viewer viewer, const QString& source,
+                const QList<std::pair<Viewer, QString>>& sources)
+{
+    const QString version = FileVersion(SourceProgram(viewer, source));
+    int same_kind = 0;
+    int same_version = 0;
+    int place = 0;
+    for (const auto& [kind, folder] : sources) {
+        if (kind != viewer) {
+            continue;
+        }
+        ++same_kind;
+        if (FileVersion(SourceProgram(kind, folder)) == version) {
+            ++same_version;
+        }
+        if (folder == source) {
+            place = same_kind;
+        }
+    }
+    if (same_kind < 2) {
+        return NameOf(viewer);
+    }
+    QStringList parts = version.split(QLatin1Char('.'), Qt::SkipEmptyParts);
+    while (parts.size() > 2 && parts.last() == QLatin1String("0")) {
+        parts.removeLast();
+    }
+    QString name = NameOf(viewer) + QLatin1Char(' ') +
+                   (parts.isEmpty() ? QString::number(place) : parts.join(QLatin1Char('.')));
+    if (!parts.isEmpty() && same_version > 1) {
+        name += QStringLiteral(" (%1)").arg(place);
+    }
+    return name;
+}
+
 // The environment as lines for summary.txt.
 QStringList Describe(const QJsonObject& environment)
 {
@@ -121,8 +158,8 @@ int main(int argc, char* argv[])
     if (!options->mangameeya.isEmpty()) {
         sources.append({Viewer::MangaMeeya, options->mangameeya});
     }
-    if (!options->honeyview.isEmpty()) {
-        sources.append({Viewer::Honeyview, options->honeyview});
+    for (const QString& honeyview : options->honeyview) {
+        sources.append({Viewer::Honeyview, honeyview});
     }
     if (!options->prepare_only) {
         QStringList running;
@@ -142,7 +179,8 @@ int main(int argc, char* argv[])
         QStringLiteral("Copying the viewers into %1").arg(QDir::toNativeSeparators(options->work)));
     QList<ViewerSetup> setups;
     for (const auto& [viewer, source] : sources) {
-        std::optional<ViewerSetup> setup = PrepareCopy(viewer, source, options->work, &error);
+        const QString name = NameFor(viewer, source, sources);
+        std::optional<ViewerSetup> setup = PrepareCopy(viewer, source, options->work, name, &error);
         if (!setup) {
             WriteLine(stderr, error);
             return 3;
@@ -151,10 +189,9 @@ int main(int argc, char* argv[])
             QDir(source) == QDir(tool_folder)) {
             setup->version = QStringLiteral(TSUZUKU_VERSION);  // built with this tool
         }
-        WriteLine(stdout,
-                  QStringLiteral("  %1 %2").arg(NameOf(viewer), setup->version.isEmpty()
-                                                                    ? QStringLiteral("(no version)")
-                                                                    : setup->version));
+        WriteLine(stdout, QStringLiteral("  %1 %2").arg(name, setup->version.isEmpty()
+                                                                  ? QStringLiteral("(no version)")
+                                                                  : setup->version));
         setups << *setup;
     }
     if (options->prepare_only) {

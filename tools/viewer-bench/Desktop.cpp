@@ -10,6 +10,7 @@
 #include <tlhelp32.h>
 
 #include <atomic>
+#include <cstring>
 #include <memory>
 #include <string>
 #include <vector>
@@ -344,6 +345,50 @@ QStringList RunningPrograms(const QStringList& names)
     return running;
 }
 
+QList<std::pair<QString, QString>> RegistryValues(const QString& key)
+{
+    QList<std::pair<QString, QString>> values;
+    HKEY handle = nullptr;
+    if (RegOpenKeyExW(HKEY_CURRENT_USER, reinterpret_cast<const wchar_t*>(key.utf16()), 0, KEY_READ,
+                      &handle) != ERROR_SUCCESS) {
+        return values;
+    }
+    std::vector<wchar_t> name(16384);
+    for (DWORD index = 0;; ++index) {
+        DWORD name_size = static_cast<DWORD>(name.size());
+        DWORD type = 0;
+        DWORD size = 0;
+        LONG result =
+            RegEnumValueW(handle, index, name.data(), &name_size, nullptr, &type, nullptr, &size);
+        if (result == ERROR_NO_MORE_ITEMS) {
+            break;
+        }
+        if (result != ERROR_SUCCESS) {
+            continue;
+        }
+        std::vector<BYTE> data(static_cast<size_t>(size) + sizeof(wchar_t));
+        name_size = static_cast<DWORD>(name.size());
+        result = RegEnumValueW(handle, index, name.data(), &name_size, nullptr, &type, data.data(),
+                               &size);
+        if (result != ERROR_SUCCESS) {
+            continue;
+        }
+        const QString value_name = QString::fromWCharArray(name.data(), name_size);
+        if (type == REG_DWORD && size >= sizeof(DWORD)) {
+            DWORD number = 0;
+            std::memcpy(&number, data.data(), sizeof(number));
+            values.append({value_name, QString::number(static_cast<qint32>(number))});
+        } else if (type == REG_SZ || type == REG_EXPAND_SZ) {
+            QString text = QString::fromWCharArray(reinterpret_cast<const wchar_t*>(data.data()),
+                                                   static_cast<qsizetype>(size / sizeof(wchar_t)));
+            const qsizetype end = text.indexOf(QChar(u'\0'));
+            values.append({value_name, end < 0 ? text : text.left(end)});
+        }
+    }
+    RegCloseKey(handle);
+    return values;
+}
+
 // ---------------------------------------------------------------------------
 // Windows and the screen
 
@@ -375,6 +420,13 @@ QRect WindowRect(HWND window)
         return {};
     }
     return QRect(rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top);
+}
+
+QString WindowTitle(HWND window)
+{
+    wchar_t title[512] = {};
+    const int length = window != nullptr ? GetWindowTextW(window, title, 512) : 0;
+    return QString::fromWCharArray(title, length);
 }
 
 bool CoversMonitor(HWND window)

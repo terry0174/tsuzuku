@@ -200,6 +200,25 @@ private slots:
         QCOMPARE(ChangedShare(small, large), 1.0);
     }
 
+    void changedCells_cellsThatDiffer_areInTheBox()
+    {
+        Pixels page = Page(true);
+        const Signature before = page.Of();
+        page.Set(100, 50, 3);   // cell (2, 1)
+        page.Set(300, 500, 3);  // cell (7, 12)
+        QCOMPARE(ChangedCells(before, page.Of()), QRect(80, 40, 240, 480));
+        QVERIFY(ChangedCells(before, before).isEmpty());
+        QVERIFY(ChangedCells(before, Pixels(240, 240).Of()).isEmpty());  // another size
+    }
+
+    void changedCells_partCell_endsAtTheEdge()
+    {
+        Pixels pixels(100, 50);
+        const Signature before = pixels.Of();
+        pixels.Set(99, 49, 0);
+        QCOMPARE(ChangedCells(before, pixels.Of()), QRect(80, 40, 20, 10));
+    }
+
     // --- Waiting for a viewer to finish drawing
 
     void screenWatch_changeThenQuiet_isDrawnAtTheChange()
@@ -287,6 +306,45 @@ private slots:
         QCOMPARE(watch.Result(3000).outcome, WatchResult::Outcome::TimedOut);
     }
 
+    void screenWatch_keepsChanging_tellsWhenAndWhere()
+    {
+        ScreenWatch watch(Page(true).Of(), Thresholds(), WatchSettings{500, 3000, true});
+        for (qint64 ms = 0; ms < 3000; ms += 400) {
+            watch.Add(ms, Page((ms / 400) % 2 == 0).Of());  // back and forth
+        }
+        const WatchResult result = watch.Result(3000);
+        QCOMPARE(result.outcome, WatchResult::Outcome::TimedOut);
+        QCOMPARE(result.frames, 8);
+        QCOMPARE(result.changed_ms, qint64(2800));
+        QCOMPARE(result.changing, QRect(0, 0, 480, 1080));  // the frames of 2000-2800
+        QCOMPARE(result.changed_share, 1.0);
+        QCOMPARE(result.changed_blocks, 36);
+        QCOMPARE(DescribeFailure(result),
+                 QStringLiteral("the last change at 2800 ms (8 frames); the end against before: "
+                                "100 % of the cells, 36 blocks; changing in the last second at "
+                                "x 0-100 %, y 0-100 %"));
+    }
+
+    void screenWatch_markInACorner_tellsWhere()
+    {
+        ScreenWatch watch(Page(true).Of(), Thresholds(), WatchSettings{500, 3000, true});
+        watch.Add(100, WithMark(Page(true)).Of());  // a message in the corner, no page
+        watch.Add(2500, Page(true).Of());           // and gone
+        const WatchResult result = watch.Result(3000);
+        QCOMPARE(result.outcome, WatchResult::Outcome::NoChange);
+        QCOMPARE(result.changing, QRect(440, 1040, 40, 40));
+        QCOMPARE(DescribeFailure(result),
+                 QStringLiteral("nothing changed; the end against before: 0 % of the cells, 0 "
+                                "blocks; changing in the last second at x 91-100 %, y 96-100 %"));
+    }
+
+    void describeFailure_drawn_saysWhen()
+    {
+        ScreenWatch watch(Page(true).Of(), Thresholds(), WatchSettings{500, 3000, true});
+        watch.Add(30, Page(false).Of());
+        QCOMPARE(DescribeFailure(watch.Result(600)), QStringLiteral("drawn in 30 ms"));
+    }
+
     void screenWatch_frameBeforeTheAction_isTheScreenBefore()
     {
         ScreenWatch watch(Page(true).Of(), Thresholds(), WatchSettings{500, 3000, true});
@@ -315,6 +373,33 @@ private slots:
         counter.Add(WithMark(Page(false)).Of());
         counter.Add(Page(true).Of());
         QCOMPARE(counter.GetCount(), 2);
+    }
+
+    void pageTable_screens_findTheirPages()
+    {
+        PageTable pages;
+        Pixels third(480, 1080);
+        third.Fill(QRect(0, 400, 480, 300), 40);
+        pages.Add(Page(true).Of());
+        pages.Add(Page(false).Of());
+        pages.Add(third.Of());
+        QCOMPARE(pages.GetSize(), 3);
+        QCOMPARE(pages.Find(Page(true).Of(), Thresholds()), std::optional<int>(0));
+        QCOMPARE(pages.Find(third.Of(), Thresholds()), std::optional<int>(2));
+        // A message over a page is still that page.
+        QCOMPARE(pages.Find(WithMark(Page(false)).Of(), Thresholds()), std::optional<int>(1));
+        // Every cell different: none of them.
+        QCOMPARE(pages.Find(Redrawn(Page(true)).Of(), Thresholds()), std::optional<int>());
+        QCOMPARE(PageTable().Find(Page(true).Of(), Thresholds()), std::optional<int>());
+    }
+
+    void pageTable_twoAlike_findsTheCloser()
+    {
+        PageTable pages;
+        pages.Add(Page(true).Of());
+        pages.Add(WithMark(Page(true)).Of());
+        QCOMPARE(pages.Find(WithMark(Page(true)).Of(), Thresholds()), std::optional<int>(1));
+        QCOMPARE(pages.Find(Page(true).Of(), Thresholds()), std::optional<int>(0));
     }
 
     // --- Statistics
@@ -423,6 +508,23 @@ private slots:
                  QByteArray("[A]\nPageMode=2\n[B]\nPageMode=0\n"));
     }
 
+    void iniFromValues_values_areWrittenAsHoneyviewDoes()
+    {
+        const QByteArray file = IniFromValues(
+            QStringLiteral("setting"),
+            {{QStringLiteral("bIsFirst"), QStringLiteral("0")},
+             {QStringLiteral("langFileName"), QStringLiteral("Traditional_Chinese.ini")},
+             {QStringLiteral("nColor"), QStringLiteral("-1")}});
+        QVERIFY(file.startsWith("\xFF\xFE"));
+        QCOMPARE(FromUtf16(file), QStringLiteral("[setting]\r\nbIsFirst = 0\r\nlangFileName = "
+                                                 "Traditional_Chinese.ini\r\nnColor = -1\r\n"));
+        // Read again as it is written.
+        QCOMPARE(FromUtf16(WithIniValue(file, QStringLiteral("setting"), QStringLiteral("bIsFirst"),
+                                        QStringLiteral("1")))
+                     .section(QStringLiteral("\r\n"), 1, 1),
+                 QStringLiteral("bIsFirst = 1"));
+    }
+
     void withJsonValue_dottedKey_isSetAmongTheOthers()
     {
         const QByteArray file(R"({"viewer": {"sort": {"key": "name"}}, "ui": {"theme": "dark"}})");
@@ -465,7 +567,7 @@ private slots:
         QVERIFY(options.has_value());
         QCOMPARE(options->data, QStringLiteral("T:/test"));
         QCOMPARE(options->mangameeya, QStringLiteral("D:/MangaMeeya CE"));
-        QCOMPARE(options->honeyview, QStringLiteral("D:/HoneyviewPortable"));
+        QCOMPARE(options->honeyview, QStringList{QStringLiteral("D:/HoneyviewPortable")});
         QVERIFY(options->tsuzuku.isEmpty());
         QVERIFY(options->work.isEmpty());
         QCOMPARE(options->tests,
@@ -473,10 +575,21 @@ private slots:
         QCOMPARE(options->turns, 100);
         QCOMPARE(options->repeat, 5);
         QCOMPARE(options->holds, 3);
-        QCOMPARE(options->hold_s, 10);
+        QCOMPARE(options->hold_s, 3);
         QCOMPARE(options->start_s, 10);
         QVERIFY(!options->prepare_only);
         QVERIFY(!options->help);
+    }
+
+    void parseArguments_twoHoneyviews_areBoth()
+    {
+        const auto options =
+            Parse({QStringLiteral("--honeyview"), QStringLiteral("D:/HoneyviewPortable"),
+                   QStringLiteral("--data"), QStringLiteral("t"), QStringLiteral("--honeyview"),
+                   QStringLiteral("C:/Program Files/Honeyview")});
+        QVERIFY(options.has_value());
+        QCOMPARE(options->honeyview, (QStringList{QStringLiteral("D:/HoneyviewPortable"),
+                                                  QStringLiteral("C:/Program Files/Honeyview")}));
     }
 
     void parseArguments_withoutData_isWrong()
@@ -499,7 +612,7 @@ private slots:
         QCOMPARE(options->turns, 20);
         QCOMPARE(options->repeat, 2);
         QCOMPARE(options->holds, 1);
-        QCOMPARE(options->hold_s, 5);
+        QCOMPARE(options->hold_s, 1);
         options = Parse({QStringLiteral("--turns"), QStringLiteral("30"), QStringLiteral("--quick"),
                          QStringLiteral("--data"), QStringLiteral("t")});
         QVERIFY(options.has_value());
@@ -557,6 +670,7 @@ private slots:
     {
         Measurement turn;
         turn.viewer = Viewer::Honeyview;
+        turn.name = QStringLiteral("Honeyview 5.53");
         turn.data = Data::Zip;
         turn.test = Test::Turn;
         turn.first_ms = {10, 20, 30};
@@ -572,29 +686,32 @@ private slots:
         Measurement hold;
         hold.test = Test::Hold;
         hold.pages = {200, 210};
+        hold.advanced = {76, -1, 70};
         hold.after_ms = {100, 300};
         hold.key_downs = 290;
         const QStringList lines = FormatSummary({turn, hold});
         const QString text = lines.join(QLatin1Char('\n'));
         QVERIFY2(lines.size() == 8, qPrintable(text));
-        QVERIFY2(lines.at(2).startsWith(QStringLiteral("Honeyview    zip    turn      4")),
+        // The medians and p90s under their heads.
+        QCOMPARE(lines.at(1),
+                 QString(37, QLatin1Char(' ')) + QStringLiteral("median   p90     median   p90"));
+        QVERIFY2(lines.at(2).startsWith(QStringLiteral("Honeyview 5.53   zip    turn      4")),
                  qPrintable(text));
-        QVERIFY2(lines.at(2).contains(QStringLiteral("    20    30")), qPrintable(text));
-        QVERIFY2(lines.at(2).contains(QStringLiteral("    25    35")), qPrintable(text));
+        QCOMPARE(lines.at(2).mid(37, 12), QStringLiteral("    20    30"));
+        QCOMPARE(lines.at(2).mid(37 + 17, 12), QStringLiteral("    25    35"));
         QVERIFY2(lines.at(2).contains(QStringLiteral("400 at most, 300 after turning")),
                  qPrintable(text));
         QVERIFY2(lines.at(2).contains(QStringLiteral("1 of 4 runs did not finish")),
                  qPrintable(text));
-        QVERIFY2(lines.at(3).startsWith(QStringLiteral("Tsuzuku      folder hold      2")),
+        QVERIFY2(lines.at(3).startsWith(QStringLiteral("Tsuzuku          folder hold      2")),
                  qPrintable(text));
-        QVERIFY2(lines.at(3).contains(QStringLiteral("pages shown while held: 205 (of 290")),
-                 qPrintable(text));
-        QVERIFY2(lines.at(3).contains(QStringLiteral("still changing 200 ms after")),
+        QVERIFY2(lines.at(3).contains(QStringLiteral(
+                     "went on 73 pages for 290 key-downs, showed 205; settled 200 ms after")),
                  qPrintable(text));
         QVERIFY2(text.endsWith(QStringLiteral("\n\nNotes:\n"
-                                              "Honeyview zip turn: Home did not show the first "
-                                              "page (2 times)\n"
-                                              "Honeyview zip turn: no window within 30 s")),
+                                              "Honeyview 5.53 zip turn: Home did not show the "
+                                              "first page (2 times)\n"
+                                              "Honeyview 5.53 zip turn: no window within 30 s")),
                  qPrintable(text));
     }
 
@@ -625,6 +742,25 @@ private slots:
                  200.0);
         QVERIFY(!measurement.contains(QStringLiteral("memory_mib")));
         QVERIFY(!measurement.contains(QStringLiteral("pages")));
+    }
+
+    void toJson_hold_hasThePagesShownAndReached()
+    {
+        Measurement hold;
+        hold.test = Test::Hold;
+        hold.name = QStringLiteral("Honeyview 5.32");
+        hold.pages = {30, 31};
+        hold.advanced = {76, -1};
+        const QJsonObject measurement = ToJson({hold}, QJsonObject())
+                                            .value(QStringLiteral("measurements"))
+                                            .toArray()
+                                            .at(0)
+                                            .toObject();
+        QCOMPARE(measurement.value(QStringLiteral("viewer")).toString(),
+                 QStringLiteral("Honeyview 5.32"));
+        QCOMPARE(measurement.value(QStringLiteral("pages")).toArray().size(), 2);
+        QCOMPARE(measurement.value(QStringLiteral("advanced")).toArray().at(0).toInt(), 76);
+        QCOMPARE(measurement.value(QStringLiteral("advanced")).toArray().at(1).toInt(), -1);
     }
 };
 

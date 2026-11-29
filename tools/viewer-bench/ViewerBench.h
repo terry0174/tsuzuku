@@ -3,10 +3,12 @@
 #include <QByteArray>
 #include <QJsonObject>
 #include <QList>
+#include <QRect>
 #include <QString>
 #include <QStringList>
 
 #include <optional>
+#include <utility>
 #include <vector>
 
 namespace tsuzuku::viewer_bench {
@@ -71,6 +73,10 @@ struct Thresholds {
 bool IsSame(const Signature& a, const Signature& b, const Thresholds& thresholds);
 bool IsOtherPage(const Signature& a, const Signature& b, const Thresholds& thresholds);
 
+// Where two frames of the same screen differ: the box around the cells that
+// do, in pixels; empty when none does (or the sizes differ).
+QRect ChangedCells(const Signature& a, const Signature& b);
+
 // ---------------------------------------------------------------------------
 // Waiting for a viewer to finish drawing
 
@@ -93,6 +99,11 @@ struct WatchResult {
     qint64 done_ms = -1;          // the first frame from which the screen stays as at the end
     int frames = 0;
     Signature last;  // the screen at the end (before, when nothing changed)
+    // Where it stood at the end, to tell why it did not finish:
+    qint64 changed_ms = -1;    // the last change, more than the small ones
+    double changed_share = 0;  // the screen at the end against before: the cells that differ
+    int changed_blocks = 0;    // and the blocks of another brightness
+    QRect changing;            // where it changed from frame to frame in the last second
 };
 
 // Watches the frames after an action (a key, starting a viewer). Times are
@@ -127,6 +138,10 @@ private:
     qsizetype anchor_ = -1;  // the frame the screen has stayed the same as since
 };
 
+// Why a watch did not finish, for the notes: when it last changed and
+// where, and how the screen at the end differs from before.
+QString DescribeFailure(const WatchResult& result);
+
 // Counts the pages a run of frames shows: a frame counts when it shows
 // another page than the last one counted, so that a page drawn again (more
 // smoothly) does not count twice.
@@ -140,6 +155,21 @@ private:
     Signature current_;
     Thresholds thresholds_;
     int count_ = 0;
+};
+
+// The screens of the pages turned, in order from the first page, to tell
+// which page a screen shows: the one it is the same as (the fewest cells
+// differ). The pages differ in most of their cells, a page number or a
+// message in a few.
+class PageTable {
+public:
+    void Add(Signature signature);
+    int GetSize() const { return static_cast<int>(pages_.size()); }
+    // The page's index (0: the first page); nothing when it is none of them.
+    std::optional<int> Find(const Signature& signature, const Thresholds& thresholds) const;
+
+private:
+    QList<Signature> pages_;
 };
 
 // ---------------------------------------------------------------------------
@@ -178,6 +208,10 @@ QList<qint64> RepeatTimes(int delay_ms, double interval_ms, int duration_ms);
 QByteArray WithIniValue(const QByteArray& file, const QString& section, const QString& key,
                         const QString& value);
 
+// An INI file of the values in a section, as Honeyview writes its settings:
+// UTF-16 LE with its byte order mark, "name = value", CRLF.
+QByteArray IniFromValues(const QString& section, const QList<std::pair<QString, QString>>& values);
+
 // Tsuzuku's settings file (JSON) with a value at a dotted key, e.g.
 // "viewer.open_folder_mode"; an empty or broken file is taken as empty.
 QByteArray WithJsonValue(const QByteArray& file, const QString& dotted_key, const QString& value);
@@ -200,16 +234,18 @@ QString NameOf(Data data);      // "folder", "zip"
 QString NameOf(Test test);      // "open", "turn", ...
 
 struct Options {
-    QString data;               // the test folder of scripts/make-test-folders.ps1
-    QString tsuzuku;            // tsuzuku.exe's folder; empty: the tool's own
-    QString mangameeya;         // MangaMeeyaCE.exe's folder; empty: not measured
-    QString honeyview;          // the Honeyview Portable folder; empty: not measured
-    QString work;               // the copies and the results; empty: the default
-    QList<Test> tests;          // in the order run; all by default
-    int turns = 100;            // pages turned (Turn)
-    int repeat = 5;             // runs of Open, Last and Thumbnails
-    int holds = 3;              // runs of Hold
-    int hold_s = 10;            // seconds each
+    QString data;           // the test folder of scripts/make-test-folders.ps1
+    QString tsuzuku;        // tsuzuku.exe's folder; empty: the tool's own
+    QString mangameeya;     // MangaMeeyaCE.exe's folder; empty: not measured
+    QStringList honeyview;  // Honeyview's folders (Portable or installed); none: not measured
+    QString work;           // the copies and the results; empty: the default
+    QList<Test> tests;      // in the order run; all by default
+    int turns = 100;        // pages turned (Turn)
+    int repeat = 5;         // runs of Open, Last and Thumbnails
+    int holds = 3;          // runs of Hold
+    // Seconds each: the key-downs stay within the pages turned (100 at most
+    // 30 a second), so that the page reached is known.
+    int hold_s = 3;
     int start_s = 10;           // the countdown before starting
     bool prepare_only = false;  // make the copies and stop
     bool help = false;
@@ -229,11 +265,13 @@ int EstimatedMinutes(const Options& options, int viewers);
 
 struct Measurement {
     Viewer viewer = Viewer::Tsuzuku;
+    QString name;  // the viewer as reported, e.g. "Honeyview 5.53"; empty: its kind's
     Data data = Data::Folder;
     Test test = Test::Open;
     QList<double> first_ms;  // each run: the first change on the screen
     QList<double> done_ms;   // each run: drawn (the screen as it stays)
     QList<int> pages;        // Hold, each run: the pages shown while held
+    QList<int> advanced;     // Hold, each run: the pages it went on (-1: not known)
     QList<double> after_ms;  // Hold, each run: still changing after letting go
     int key_downs = 0;       // Hold: the key-downs sent in each run
     int failures = 0;        // runs that did not finish
@@ -246,6 +284,9 @@ struct Measurement {
     double end_commit_mb = -1;
     double end_working_set_mb = -1;
 };
+
+// The viewer's name in the report.
+QString NameOf(const Measurement& measurement);
 
 // The report's lines: a table of the medians and p90s, then the notes (each
 // once, with how many times).

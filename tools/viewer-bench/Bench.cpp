@@ -83,9 +83,9 @@ Bench::Outcome Bench::Run()
     const Signature& screen = capture_.GetLast();
     QJsonObject viewers;
     for (const ViewerSetup& setup : viewers_) {
-        viewers.insert(NameOf(setup.viewer), QJsonObject{{QStringLiteral("version"), setup.version},
-                                                         {QStringLiteral("program"),
-                                                          QFileInfo(setup.program).fileName()}});
+        viewers.insert(setup.name, QJsonObject{{QStringLiteral("version"), setup.version},
+                                               {QStringLiteral("program"),
+                                                QFileInfo(setup.program).fileName()}});
     }
     QJsonArray tests;
     for (const Test test : options_.tests) {
@@ -257,9 +257,9 @@ HWND Bench::Start(ViewerProcess& process, const ViewerSetup& setup, const QStrin
         return nullptr;
     }
     if (result->outcome != WatchResult::Outcome::Done) {
-        measurement->notes << QStringLiteral("not drawn within %1 s (%2)")
+        measurement->notes << QStringLiteral("not drawn within %1 s: %2")
                                   .arg(settings.timeout_ms / 1000)
-                                  .arg(Describe(*result));
+                                  .arg(DescribeFailure(*result));
         return nullptr;
     }
     return window;
@@ -321,6 +321,7 @@ void Bench::RunStarts(const ViewerSetup& setup, Data data, Test test)
 {
     Measurement measurement;
     measurement.viewer = setup.viewer;
+    measurement.name = setup.name;
     measurement.data = data;
     measurement.test = test;
     const bool thumbnails = test == Test::Thumbnails;
@@ -353,7 +354,7 @@ void Bench::RunStarts(const ViewerSetup& setup, Data data, Test test)
         }
         if (!IsHalted()) {
             log_(QStringLiteral("%1 %2 %3 %4/%5: %6")
-                     .arg(NameOf(setup.viewer), NameOf(data), NameOf(test))
+                     .arg(setup.name, NameOf(data), NameOf(test))
                      .arg(run)
                      .arg(options_.repeat)
                      .arg(run == 0 ? QStringLiteral("first run, not counted") : Describe(result)));
@@ -373,6 +374,7 @@ void Bench::RunSession(const ViewerSetup& setup, Data data)
         if (options_.tests.contains(test)) {
             Measurement measurement;
             measurement.viewer = setup.viewer;
+            measurement.name = setup.name;
             measurement.data = data;
             measurement.test = test;
             session << measurement;
@@ -407,9 +409,14 @@ void Bench::RunSession(const ViewerSetup& setup, Data data)
         first_page = GoToFirstPage(process, notes);
     }
 
+    // The pages turned, from the first: which page a screen shows.
+    PageTable pages;
+    if (first_page) {
+        pages.Add(*first_page);
+    }
     if (Measurement* turn = find(Test::Turn); turn != nullptr && first_page && !IsHalted()) {
         log_(QStringLiteral("%1 %2 turn: %3 pages")
-                 .arg(NameOf(setup.viewer), NameOf(data))
+                 .arg(setup.name, NameOf(data))
                  .arg(options_.turns));
         int failures_in_a_row = 0;
         for (int i = 0; i < options_.turns && !IsHalted(); ++i) {
@@ -425,15 +432,26 @@ void Bench::RunSession(const ViewerSetup& setup, Data data)
             if (result.outcome == WatchResult::Outcome::Done) {
                 turn->first_ms << static_cast<double>(result.first_change_ms);
                 turn->done_ms << static_cast<double>(result.done_ms);
+                if (turn->failures == 0) {
+                    pages.Add(result.last);  // the page's place is known while none failed
+                }
                 failures_in_a_row = 0;
             } else if (!IsHalted()) {
                 ++turn->failures;
+                // Why, for the first ones: when and where it changed, and the
+                // window's title (a viewer may show the file's name).
+                if (turn->failures <= kFailuresInARow) {
+                    turn->notes << QStringLiteral("page %1 to %2: %3; title \"%4\"")
+                                       .arg(i + 1)
+                                       .arg(i + 2)
+                                       .arg(DescribeFailure(result),
+                                            WindowTitle(process.FindMainWindow()));
+                }
                 if (++failures_in_a_row == kFailuresInARow) {
                     turn->notes << QStringLiteral(
                                        "stopped turning: %1 pages in a row showed no other "
-                                       "page (%2)")
-                                       .arg(kFailuresInARow)
-                                       .arg(Describe(result));
+                                       "page")
+                                       .arg(kFailuresInARow);
                     break;
                 }
             }
@@ -446,17 +464,21 @@ void Bench::RunSession(const ViewerSetup& setup, Data data)
         if (!IsHalted()) {
             const Stats done = StatsOf(turn->done_ms);
             log_(QStringLiteral("%1 %2 turn: drawn in %3 ms (median), %4 ms (p90); %5 failed")
-                     .arg(NameOf(setup.viewer), NameOf(data))
+                     .arg(setup.name, NameOf(data))
                      .arg(done.median, 0, 'f', 0)
                      .arg(done.p90, 0, 'f', 0)
                      .arg(turn->failures));
             // Home shows the first page again: the keys turned the pages of
             // this data, not of another folder.
             const std::optional<Signature> back = GoToFirstPage(process, turn);
-            if (back && !IsSame(*back, *first_page, thresholds_)) {
-                turn->notes << QStringLiteral(
-                    "Home did not show the first page again: the pages turned may not be "
-                    "this data's");
+            const std::optional<int> page = back ? pages.Find(*back, thresholds_) : std::nullopt;
+            if (back && page != 0) {
+                turn->notes << (page ? QStringLiteral("Home showed page %1 of those turned, not "
+                                                      "the first")
+                                           .arg(*page + 1)
+                                     : QStringLiteral("Home showed none of the pages turned "
+                                                      "(%1 % of the cells differ from the first)")
+                                           .arg(qRound(ChangedShare(*back, *first_page) * 100)));
             }
         }
     }
@@ -466,12 +488,14 @@ void Bench::RunSession(const ViewerSetup& setup, Data data)
             if (!GoToFirstPage(process, hold)) {
                 break;
             }
-            RunHold(process, hold);
+            RunHold(process, pages, hold);
             if (!IsHalted() && !hold->pages.isEmpty()) {
-                log_(QStringLiteral("%1 %2 hold %3/%4: %5 pages shown")
-                         .arg(NameOf(setup.viewer), NameOf(data))
+                log_(QStringLiteral("%1 %2 hold %3/%4: went on %5 pages, showed %6")
+                         .arg(setup.name, NameOf(data))
                          .arg(i + 1)
                          .arg(options_.holds)
+                         .arg(hold->advanced.last() < 0 ? QStringLiteral("?")
+                                                        : QString::number(hold->advanced.last()))
                          .arg(hold->pages.last()));
             }
         }
@@ -493,10 +517,11 @@ void Bench::RunSession(const ViewerSetup& setup, Data data)
                 last->done_ms << static_cast<double>(result.done_ms);
             } else if (!IsHalted()) {
                 ++last->failures;
+                last->notes << DescribeFailure(result);
             }
             if (!IsHalted()) {
                 log_(QStringLiteral("%1 %2 last %3/%4: %5")
-                         .arg(NameOf(setup.viewer), NameOf(data))
+                         .arg(setup.name, NameOf(data))
                          .arg(i + 1)
                          .arg(options_.repeat)
                          .arg(Describe(result)));
@@ -515,7 +540,7 @@ void Bench::RunSession(const ViewerSetup& setup, Data data)
     measurements_ << session;
 }
 
-void Bench::RunHold(ViewerProcess& process, Measurement* measurement)
+void Bench::RunHold(ViewerProcess& process, const PageTable& pages, Measurement* measurement)
 {
     const HWND window = process.FindMainWindow();
     if (!IsInFront(window) && !BringToFront(window)) {
@@ -577,6 +602,13 @@ void Bench::RunHold(ViewerProcess& process, Measurement* measurement)
     measurement->pages << counter.GetCount();
     measurement->after_ms << TicksToMs(last_change - released);
     measurement->key_downs = static_cast<int>(downs.size());
+    // The page reached, among those turned (from the first, where it began).
+    const std::optional<int> page = pages.Find(capture_.GetLast(), thresholds_);
+    measurement->advanced << (page ? *page : -1);
+    if (!page && pages.GetSize() > 1) {
+        measurement->notes
+            << QStringLiteral("the page reached is none of the %1 turned").arg(pages.GetSize());
+    }
 }
 
 void Bench::SampleMemory(qint64 now)

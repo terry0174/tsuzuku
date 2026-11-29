@@ -4,6 +4,7 @@
 #include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
+#include <QRegularExpression>
 
 #include <functional>
 
@@ -141,7 +142,7 @@ bool PrepareHoneyview(const QString& source, const QString& copy, QString* error
     if (!CopyFiles(program_folder, copy, [](const QString&) { return true; }, error)) {
         return false;
     }
-    // Its settings, as the portable launcher puts them beside it.
+    // The Portable one's settings, as its launcher puts them beside it.
     const QString settings = QDir(source).filePath(QStringLiteral("Data/Honeyview/setting.ini"));
     if (QFileInfo::exists(settings)) {
         const QString target = QDir(copy).filePath(QStringLiteral("setting.ini"));
@@ -150,8 +151,25 @@ bool PrepareHoneyview(const QString& source, const QString& copy, QString* error
             *error = QStringLiteral("cannot copy %1").arg(QDir::toNativeSeparators(settings));
             return false;
         }
+        return true;
     }
-    return true;
+    // An installed one keeps them in the registry: the copy keeps them
+    // beside it (portable), so that measuring changes nothing of them.
+    const QString config = QDir(copy).filePath(QStringLiteral("config.ini"));
+    static const QRegularExpression installed(
+        QStringLiteral("^\\s*is_portable\\s*=\\s*0\\s*$"),
+        QRegularExpression::MultilineOption | QRegularExpression::CaseInsensitiveOption);
+    if (!QString::fromUtf8(ReadFile(config)).contains(installed)) {
+        return true;
+    }
+    return WriteFile(config,
+                     WithIniValue(ReadFile(config), QStringLiteral("config"),
+                                  QStringLiteral("is_portable"), QStringLiteral("1")),
+                     error) &&
+           WriteFile(QDir(copy).filePath(QStringLiteral("setting.ini")),
+                     IniFromValues(QStringLiteral("setting"),
+                                   RegistryValues(QStringLiteral("Software\\Honeyview"))),
+                     error);
 }
 
 QString ProgramIn(Viewer viewer, const QString& copy)
@@ -179,15 +197,16 @@ Keys Key(WORD key)
 }  // namespace
 
 std::optional<ViewerSetup> PrepareCopy(Viewer viewer, const QString& source, const QString& work,
-                                       QString* error)
+                                       const QString& name, QString* error)
 {
     ViewerSetup setup;
     setup.viewer = viewer;
+    setup.name = name;
     setup.source = QDir(source).absolutePath();
-    setup.folder = QDir(QDir(work).absolutePath()).filePath(NameOf(viewer));
+    setup.folder = QDir(QDir(work).absolutePath()).filePath(name);
     if (!QDir(setup.source).exists()) {
-        *error = QStringLiteral("%1: no folder %2")
-                     .arg(NameOf(viewer), QDir::toNativeSeparators(setup.source));
+        *error =
+            QStringLiteral("%1: no folder %2").arg(name, QDir::toNativeSeparators(setup.source));
         return std::nullopt;
     }
     QDir copy(setup.folder);
@@ -219,12 +238,33 @@ std::optional<ViewerSetup> PrepareCopy(Viewer viewer, const QString& source, con
             break;
     }
     if (!copied) {
-        *error = NameOf(viewer) + QStringLiteral(": ") + *error;
+        *error = name + QStringLiteral(": ") + *error;
         return std::nullopt;
     }
     setup.program = ProgramIn(viewer, setup.folder);
     setup.version = FileVersion(setup.program);
     return setup;
+}
+
+QString SourceProgram(Viewer viewer, const QString& source)
+{
+    QString program;
+    switch (viewer) {
+        case Viewer::Tsuzuku:
+            program = QDir(source).filePath(QStringLiteral("tsuzuku.exe"));
+            break;
+        case Viewer::MangaMeeya:
+            program = QDir(source).filePath(QStringLiteral("MangaMeeyaCE.exe"));
+            break;
+        case Viewer::Honeyview: {
+            const QString folder = HoneyviewProgramFolder(source);
+            if (!folder.isEmpty()) {
+                program = ProgramIn(viewer, folder);
+            }
+            break;
+        }
+    }
+    return QFileInfo::exists(program) ? program : QString();
 }
 
 QStringList ProgramNames(Viewer viewer)

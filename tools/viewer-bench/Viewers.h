@@ -16,6 +16,7 @@ namespace tsuzuku::viewer_bench {
 // A viewer as measured: its copy in the work folder.
 struct ViewerSetup {
     Viewer viewer = Viewer::Tsuzuku;
+    QString name;     // as reported: its kind's, with the version when two are of a kind
     QString source;   // the folder given
     QString folder;   // the copy
     QString program;  // the copy's executable
@@ -31,12 +32,18 @@ struct ViewerSetup {
 // - MangaMeeyaCE: the folder with its settings (MangaMeeyaCE.ini), but one
 //   page at a time, as the others (its automatic two pages show two of the
 //   test data's upright pages at once);
-// - Honeyview: App\Honeyview with the settings of Data\Honeyview, started
-//   without the portable launcher, which asks to run as an administrator (a
-//   program cannot send keys to such a window).
-// Nothing, with error, when it cannot.
+// - Honeyview Portable: App\Honeyview with the settings of Data\Honeyview,
+//   started without the portable launcher, which asks to run as an
+//   administrator (a program cannot send keys to such a window);
+// - Honeyview installed: its folder, portable, with its settings from the
+//   registry beside it, so that measuring changes nothing of them.
+// The copy is the work folder's folder of that name. Nothing, with error,
+// when it cannot.
 std::optional<ViewerSetup> PrepareCopy(Viewer viewer, const QString& source, const QString& work,
-                                       QString* error);
+                                       const QString& name, QString* error);
+
+// The program in the viewer's folder (before copying); empty when none.
+QString SourceProgram(Viewer viewer, const QString& source);
 
 // The programs that must not be running already while measuring: a viewer
 // that keeps one window would show the files in the one already open.

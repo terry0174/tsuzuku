@@ -10,6 +10,7 @@
 #include <QStringList>
 
 #include <optional>
+#include <utility>
 
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -75,6 +76,10 @@ QString FileVersion(const QString& program);
 // Which of the programs (file names, e.g. "Honeyview32.exe") are running.
 QStringList RunningPrograms(const QStringList& names);
 
+// The values of a key of the current user's registry, as text: the numbers
+// (DWORD, signed) and the strings; the others are left out.
+QList<std::pair<QString, QString>> RegistryValues(const QString& key);
+
 // ---------------------------------------------------------------------------
 // Windows and the screen
 
@@ -82,6 +87,7 @@ HMONITOR PrimaryMonitor();
 HMONITOR MonitorOf(HWND window);
 QRect MonitorRect(HMONITOR monitor);  // in the desktop's pixels
 QRect WindowRect(HWND window);
+QString WindowTitle(HWND window);
 // Whether the window covers its whole screen (full screen).
 bool CoversMonitor(HWND window);
 void Maximize(HWND window);

@@ -285,13 +285,13 @@ sudo systemd-run --quiet --scope -p MemoryMax=300M -p MemorySwapMax=0 \
 
 ```powershell
 build\dev-release\tsuzuku-viewer-bench.exe --data "$env:TEMP\tsuzuku-test" --mangameeya "<MangaMeeyaCE 的資料夾>" --honeyview "<Honeyview Portable 的資料夾>"
-build\dev-release\tsuzuku-viewer-bench.exe --data "$env:TEMP\tsuzuku-test" --quick
+build\dev-release\tsuzuku-viewer-bench.exe --data "$env:TEMP\tsuzuku-test" --honeyview "<Honeyview Portable 的資料夾>" --honeyview "C:\Program Files\Honeyview" --quick
 ```
 
-- **以複本執行**（`build\scratch\viewer-bench`），程式原本的資料夾與設定不會改變。Tsuzuku 是工具旁邊的（同一次建置），可攜版、預設設定，開著的 Tsuzuku 不受影響；MangaMeeyaCE 用它的設定，只改為單頁；Honeyview 用 `Data\Honeyview` 的設定，直接執行 `App\Honeyview` 中的程式（可攜版的啟動程式要求系統管理員的權限，一般權限的程式不能送按鍵給它）。MangaMeeyaCE、Honeyview 要先關閉
+- **以複本執行**（`build\scratch\viewer-bench`），程式原本的資料夾與設定不會改變。Tsuzuku 是工具旁邊的（同一次建置），可攜版、預設設定，開著的 Tsuzuku 不受影響；MangaMeeyaCE 用它的設定，只改為單頁；Honeyview 的可攜版用 `Data\Honeyview` 的設定，直接執行 `App\Honeyview` 中的程式（可攜版的啟動程式要求系統管理員的權限，一般權限的程式不能送按鍵給它）；安裝版複製程式的資料夾，設定從登錄檔（`HKCU\Software\Honeyview`）寫成複本旁邊的 `setting.ini`，以可攜模式執行，不改動登錄檔。`--honeyview` 可以給兩次，比較兩個版本，報告中以版本區分（例如 Honeyview 5.32、Honeyview 5.53）。MangaMeeyaCE、Honeyview 要先關閉
 - **測試資料**：`make-test-folders.ps1` 的 `1000-images`（從 `0001.jpg` 開啟，三個程式都會一起讀入同資料夾的其他圖片）與 `archive-pages.zip`
-- **項目**：開啟（啟動到第一頁畫完，5 次；先跑一次，讓檔案進入系統的快取，不算）、翻頁（→，100 頁；按下後至少 0.5 秒才按下一次）、按住（依 Windows 的鍵盤重複速度按住 → 10 秒，3 次）、最後一頁（從第一頁按 End，5 次）、縮圖（以縮圖模式開啟資料夾；Honeyview 沒有縮圖模式）。翻頁、按住、最後一頁在全螢幕量（F11；Alt+Enter），開啟與縮圖照各自啟動時的狀態（第一次之後是最大化或全螢幕）
-- **畫完**：畫面切成 40 像素的格子，比對每一格。按鍵之後畫面不再改變（容許 2% 的格子變化，例如頁碼、游標）達 0.5 秒時結束（開啟與縮圖是 1.5 秒），畫完的時間是畫面開始保持不變的那一次更新。翻頁要換成另一頁才算：以約畫面高度九分之一的區塊比較亮度，3 個以上的區塊差超過 10（同一頁換一種濾鏡重畫不算）。按住時以同樣的方式數畫面換了幾頁
+- **項目**：開啟（啟動到第一頁畫完，5 次；先跑一次，讓檔案進入系統的快取，不算）、翻頁（→，100 頁；按下後至少 0.5 秒才按下一次）、按住（從第一頁依 Windows 的鍵盤重複速度按住 → 3 秒，3 次：前進了幾頁、畫面換了幾頁、放開後多久停下）、最後一頁（從第一頁按 End，5 次）、縮圖（以縮圖模式開啟資料夾；Honeyview 沒有縮圖模式）。翻頁、按住、最後一頁在全螢幕量（F11；Alt+Enter），開啟與縮圖照各自啟動時的狀態（第一次之後是最大化或全螢幕）
+- **畫完**：畫面切成 40 像素的格子，比對每一格。按鍵之後畫面不再改變（容許 2% 的格子變化，例如頁碼、游標）達 0.5 秒時結束（開啟與縮圖是 1.5 秒），畫完的時間是畫面開始保持不變的那一次更新。翻頁要換成另一頁才算：以約畫面高度九分之一的區塊比較亮度，3 個以上的區塊差超過 10（同一頁換一種濾鏡重畫不算）。按住時以同樣的方式數畫面換了幾頁。翻頁時記下每一頁畫完的畫面，之後以它判斷畫面是第幾頁（容許 2% 的格子不同，例如角落的訊息）：按住前進了幾頁、Home 是否回到第一頁。沒有完成的，附註寫出最後一次變化的時間、最後一秒變化的範圍、結束時與按鍵前的差異與視窗的標題
 - **結果**在 `build\scratch\viewer-bench\results\<日期時間>`：`summary.txt`（環境、各項的中位數與 90 百分位、記憶體、附註）與 `results.json`（每一次的數字）
 
 | 選項 | 作用 |
@@ -299,14 +299,14 @@ build\dev-release\tsuzuku-viewer-bench.exe --data "$env:TEMP\tsuzuku-test" --qui
 | `--data <資料夾>` | 測試資料夾（必要） |
 | `--tsuzuku <資料夾>` | `tsuzuku.exe` 所在的資料夾（預設：工具所在的資料夾） |
 | `--mangameeya <資料夾>` | `MangaMeeyaCE.exe` 所在的資料夾；沒有時不量 |
-| `--honeyview <資料夾>` | Honeyview Portable 的資料夾（有 `App\Honeyview\Honeyview32.exe`）；沒有時不量 |
+| `--honeyview <資料夾>` | Honeyview 的資料夾：可攜版（有 `App\Honeyview`）或安裝版；可以給兩次；沒有時不量 |
 | `--work <資料夾>` | 複本與結果的位置（預設：工具所在資料夾的 `..\scratch\viewer-bench`） |
 | `--tests <項目,...>` | 要量的項目：`open`、`turn`、`hold`、`last`、`thumbs`（預設全部） |
 | `--turns <數值>` | 翻頁的頁數（預設 100） |
 | `--repeat <數值>` | 開啟、最後一頁與縮圖的次數（預設 5） |
-| `--holds <數值>`、`--hold-s <數值>` | 按住的次數（預設 3）與秒數（預設 10） |
+| `--holds <數值>`、`--hold-s <數值>` | 按住的次數（預設 3）與秒數（預設 3：重複最快時約 76 次，在翻過的 100 頁內，才知道前進到第幾頁） |
 | `--start-s <數值>` | 開始前等待的秒數（預設 10） |
-| `--quick` | 試跑用：20 頁、2 次、按住 1 次 5 秒 |
+| `--quick` | 試跑用：20 頁、2 次、按住 1 次 1 秒 |
 | `--prepare-only` | 只建立複本，列出會執行的命令，不啟動程式 |
 
 結束代碼：完成為 0，有項目沒有完成為 1，參數錯誤為 2，無法執行（找不到測試資料或程式、無法擷取畫面）為 3，因為操作了滑鼠或鍵盤而停止為 4。

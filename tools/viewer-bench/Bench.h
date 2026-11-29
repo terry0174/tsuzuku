@@ -66,7 +66,9 @@ private:
 
     void RunStarts(const ViewerSetup& setup, Data data, Test test);  // Open, Thumbnails
     void RunSession(const ViewerSetup& setup, Data data);            // Turn, Hold, Last
-    void RunHold(ViewerProcess& process, Measurement* measurement);
+    // Holds the next page from the first; pages: the pages turned, to tell
+    // the page reached.
+    void RunHold(ViewerProcess& process, const PageTable& pages, Measurement* measurement);
 
     void SampleMemory(qint64 now);
 
