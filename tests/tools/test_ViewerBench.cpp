@@ -615,7 +615,16 @@ private slots:
         QCOMPARE(options->hold_s, 3);
         QCOMPARE(options->start_s, 10);
         QVERIFY(!options->prepare_only);
+        QVERIFY(!options->verbose_log);
         QVERIFY(!options->help);
+    }
+
+    void parseArguments_verboseLog_isRead()
+    {
+        const auto options =
+            Parse({QStringLiteral("--data"), QStringLiteral("t"), QStringLiteral("--verbose-log")});
+        QVERIFY(options.has_value());
+        QVERIFY(options->verbose_log);
     }
 
     void parseArguments_twoHoneyviews_areBoth()

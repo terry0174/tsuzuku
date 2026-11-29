@@ -308,6 +308,7 @@ build\dev-release\tsuzuku-viewer-bench.exe --data "$env:TEMP\tsuzuku-test" --hon
 | `--start-s <數值>` | 開始前等待的秒數（預設 10） |
 | `--quick` | 試跑用：20 頁、2 次、按住 1 次 1 秒 |
 | `--prepare-only` | 只建立複本，列出會執行的命令，不啟動程式 |
+| `--verbose-log` | Tsuzuku 寫除錯的記錄（`--verbose`）：啟動的每一步、每一頁的時間，在複本的 `data\logs`；找出較慢的項目時間花在哪裡 |
 
 結束代碼：完成為 0，有項目沒有完成為 1，參數錯誤為 2，無法執行（找不到測試資料或程式、無法擷取畫面）為 3，因為操作了滑鼠或鍵盤而停止為 4。
 

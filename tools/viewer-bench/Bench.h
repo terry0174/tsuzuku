@@ -37,6 +37,8 @@ private:
     using FrameHandler = std::function<void(const ScreenCapture::Frame&)>;
 
     QString PathOf(Data data) const;
+    // The viewer's arguments, with Tsuzuku's --verbose for --verbose-log.
+    QStringList ArgumentsFor(const ViewerSetup& setup, QStringList arguments) const;
     QString ThumbnailFolder() const;
     bool IsHalted() const { return stopped_ || !error_.isEmpty(); }
 

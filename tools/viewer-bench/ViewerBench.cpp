@@ -609,6 +609,9 @@ QString Usage()
         "  --start-s <n>          seconds to wait before starting (10)\n"
         "  --quick                fewer runs, to try it: 20 pages, 2 runs, 1 hold of 1 s\n"
         "  --prepare-only         make the copies and stop\n"
+        "  --verbose-log          Tsuzuku writes its debug log (--verbose): the steps of\n"
+        "                         its start and each page's time, in its copy's\n"
+        "                         data\\logs\n"
         "  --help                 this text\n"
         "\n"
         "The results are in the work folder's results\\<date-time>: summary.txt and\n"
@@ -638,6 +641,10 @@ std::optional<Options> ParseArguments(const QStringList& arguments, QString* err
         }
         if (argument == QLatin1String("--prepare-only")) {
             options.prepare_only = true;
+            continue;
+        }
+        if (argument == QLatin1String("--verbose-log")) {
+            options.verbose_log = true;
             continue;
         }
         static const QStringList with_value{

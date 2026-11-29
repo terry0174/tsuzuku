@@ -60,6 +60,14 @@ QString Bench::PathOf(Data data) const
                : QDir(options_.data).filePath(QStringLiteral("archive-pages.zip"));
 }
 
+QStringList Bench::ArgumentsFor(const ViewerSetup& setup, QStringList arguments) const
+{
+    if (options_.verbose_log && setup.viewer == Viewer::Tsuzuku) {
+        arguments.prepend(QStringLiteral("--verbose"));
+    }
+    return arguments;
+}
+
 QString Bench::ThumbnailFolder() const
 {
     return QDir(options_.data).filePath(QStringLiteral("1000-images"));
@@ -346,8 +354,9 @@ void Bench::RunStarts(const ViewerSetup& setup, Data data, Test test)
         measurements_ << measurement;
         return;
     }
-    const QStringList arguments = thumbnails ? ThumbnailArguments(setup.viewer, ThumbnailFolder())
-                                             : OpenArguments(setup.viewer, PathOf(data));
+    const QStringList arguments =
+        ArgumentsFor(setup, thumbnails ? ThumbnailArguments(setup.viewer, ThumbnailFolder())
+                                       : OpenArguments(setup.viewer, PathOf(data)));
     // The first run reads the files into the system's cache and is not
     // counted; it leaves the window as the later runs start: maximized,
     // unless full screen.
@@ -411,7 +420,8 @@ void Bench::RunSession(const ViewerSetup& setup, Data data)
     ViewerProcess process;
     WatchResult started;
     HWND window =
-        Start(process, setup, OpenArguments(setup.viewer, PathOf(data)), kStart, notes, &started);
+        Start(process, setup, ArgumentsFor(setup, OpenArguments(setup.viewer, PathOf(data))),
+              kStart, notes, &started);
     if (window != nullptr) {
         window = MakeFullScreen(process, setup, window, notes);
     }

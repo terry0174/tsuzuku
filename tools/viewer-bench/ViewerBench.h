@@ -258,6 +258,9 @@ struct Options {
     int hold_s = 3;
     int start_s = 10;           // the countdown before starting
     bool prepare_only = false;  // make the copies and stop
+    // Tsuzuku writes its debug log (--verbose): the steps of its start and
+    // each page's time, to see where a slow test's time goes.
+    bool verbose_log = false;
     bool help = false;
 };
 
