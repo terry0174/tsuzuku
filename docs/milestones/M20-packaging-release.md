@@ -163,6 +163,7 @@
 - 在負責人的電腦以 winget 安裝 Inno Setup 7.1.1：msstore 來源的憑證檢查失敗（防毒軟體檢查 HTTPS），指定 `--source winget`；`--scope user` 安裝在 `%LOCALAPPDATA%\Programs\Inno Setup 7`，沒有 UAC
 - 工作項目 4 完成：`resources/windows/installer.iss`（登錄的部分以小程式產生一次，之後照一般的檔案維護）、`package-windows.ps1` 加上安裝檔、`scripts/test-windows-installer.ps1`（CI 中的試裝，不在 GitHub Actions 之外執行）。以 dev-release 打包：安裝檔 15.6 MB。測試：`test_WindowsInstaller`（新增 3 個：每一種類型都登記在對的類別與勾選項目、只有程式讀得了的類型、勾選的預設）。試裝在工作項目 7 的 CI 中第一次執行
 - 打包時刪除上一次的輸出失敗：每次都是文字檔、截圖與 ZIP 被其他程式開著（DLL、exe 都刪得掉；沒有檔案總管的視窗開著，也沒有遺留的 tsuzuku.exe；稍後單獨刪除又可以），重試半分鐘仍然如此，應該是索引服務或防毒軟體在讀新的檔案。改為每次寫到自己的資料夾（`package\<時間>`），之前的只嘗試刪除；CI 以 `-OutDir` 指定還不存在的位置（實作時的決定 8）
+- 失誤：`05cd120` 的 commit 前，格式檢查失敗（新的 `test_WindowsInstaller.cpp` 沒有格式化），但指令以 `;` 串接，照樣 commit 並 push；已經 push，不改寫歷史，下一個 commit 補上格式。之後 commit 前的檢查一律以 `&&` 串接
 - 下一步：工作項目 5（Linux 的 AppImage）
 
 ## 驗收紀錄

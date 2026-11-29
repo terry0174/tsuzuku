@@ -27,7 +27,8 @@ QStringList ScriptLines()
 // with the task that installs it; empty when there is none.
 QString OpenWithLine(const QStringList& lines, const QString& extension)
 {
-    const QString key = QStringLiteral("\"Software\\Classes\\.%1\\OpenWithProgids\"").arg(extension);
+    const QString key =
+        QStringLiteral("\"Software\\Classes\\.%1\\OpenWithProgids\"").arg(extension);
     for (const QString& line : lines) {
         if (line.contains(key)) {
             return line;
@@ -68,10 +69,13 @@ void TestWindowsInstaller::script_eachType_isRegisteredInItsGroup()
                  qPrintable(extension + QStringLiteral(": ") + line));
         QVERIFY2(line.contains(QStringLiteral("Tasks: %1").arg(task)), qPrintable(line));
         // Listed for "Open with", and for Default apps.
-        QVERIFY2(lines.filter(QStringLiteral("SupportedTypes\"; ValueType: string; ValueName: \".%1\"").arg(extension))
-                         .size() == 1,
-                 qPrintable(extension));
-        QVERIFY2(lines.filter(QStringLiteral("FileAssociations\"; ValueType: string; ValueName: \".%1\"; ValueData: \"%2\"")
+        QVERIFY2(
+            lines.filter(QStringLiteral("SupportedTypes\"; ValueType: string; ValueName: \".%1\"")
+                             .arg(extension))
+                    .size() == 1,
+            qPrintable(extension));
+        QVERIFY2(lines.filter(QStringLiteral("FileAssociations\"; ValueType: string; ValueName: "
+                                             "\".%1\"; ValueData: \"%2\"")
                                   .arg(extension, progid))
                          .size() == 1,
                  qPrintable(extension));
@@ -92,7 +96,8 @@ void TestWindowsInstaller::script_eachType_isRegisteredInItsGroup()
 void TestWindowsInstaller::script_onlyTheTypesTheProgramReads()
 {
     const QStringList read = ImageExtensions() + ArchiveExtensions();
-    static const QRegularExpression kRegistered(QStringLiteral("Classes\\\\\\.([0-9a-z]+)\\\\OpenWithProgids"));
+    static const QRegularExpression kRegistered(
+        QStringLiteral("Classes\\\\\\.([0-9a-z]+)\\\\OpenWithProgids"));
     int registered = 0;
     for (const QString& line : ScriptLines()) {
         const QRegularExpressionMatch match = kRegistered.match(line);
@@ -115,7 +120,8 @@ void TestWindowsInstaller::script_tasks_tickTheGroupsOfTheProject()
         QVERIFY2(!line.isEmpty() && !line.contains(QStringLiteral("unchecked")), ticked);
     }
     for (const char* unticked : {"archives", "desktopicon"}) {
-        QVERIFY2(TaskLine(lines, QString::fromLatin1(unticked)).contains(QStringLiteral("Flags: unchecked")),
+        QVERIFY2(TaskLine(lines, QString::fromLatin1(unticked))
+                     .contains(QStringLiteral("Flags: unchecked")),
                  unticked);
     }
 }
