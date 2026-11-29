@@ -117,6 +117,7 @@ private slots:
     void open_emptyArchive_hasNoEntries();
     void open_notAZip_isCorrupt();
     void open_truncated_isCorrupt();
+    void open_severalDisks_isCorrupt();
     void open_utf8FlagOnInvalidName_isCorrupt();
     void read_encrypted_isEncrypted();
     void read_aesEncrypted_isEncrypted();
@@ -124,6 +125,7 @@ private slots:
     void read_compressionMethods_giveTheData();
     void read_unsupportedMethod_namesTheMethod();
     void read_wrongCrc_isDataCorrupt();
+    void read_localHeaderDamaged_isDataCorrupt();
     void read_declaredSizeOverTheLimit_isTooLarge();
     void read_longerThanDeclared_isDataCorrupt();
     void read_xzWindowAtTheLimit_isRead();
@@ -319,6 +321,20 @@ void TestZipReader::open_truncated_isCorrupt()
     QCOMPARE(error.kind, VfsError::Kind::Corrupt);
 }
 
+void TestZipReader::open_severalDisks_isCorrupt()
+{
+    // A part of an archive split over several disks: the end of central
+    // directory counts fewer entries on this disk than in all (libzip 1.12's
+    // sign of one, ZIP_ER_MULTIDISK). Not read, as libzip does not.
+    QByteArray bytes = WriteZip({ZipEntry{.name = "001.jpg", .data = "x"}});
+    const qsizetype end = bytes.lastIndexOf(QByteArray("PK\x05\x06", 4));
+    QVERIFY(end > 0);
+    bytes[end + 8] = 0;  // the entries on this disk, of 1
+    VfsError error;
+    QVERIFY(!OpenBytes(bytes, &error));
+    QCOMPARE(error.kind, VfsError::Kind::Corrupt);
+}
+
 void TestZipReader::open_utf8FlagOnInvalidName_isCorrupt()
 {
     // libzip refuses the whole archive (docs/milestones/M9-zip-cbz.md, 實作時的決定).
@@ -426,6 +442,31 @@ void TestZipReader::read_wrongCrc_isDataCorrupt()
         QCOMPARE(data.error->kind, VfsError::Kind::DataCorrupt);
         QVERIFY(data.bytes.isEmpty());
     }
+}
+
+void TestZipReader::read_localHeaderDamaged_isDataCorrupt()
+{
+    // The central directory is whole, the entry's own header is not: found
+    // when the entry is read, for that entry only (the others are read).
+    QByteArray bytes = WriteZip({
+        ZipEntry{.name = "001.jpg", .data = "first"},
+        ZipEntry{.name = "002.jpg", .data = "second"},
+    });
+    QVERIFY(bytes.startsWith(QByteArray("PK\x03\x04", 4)));
+    bytes[2] = 9;  // the first local header's signature
+    VfsError error;
+    const std::unique_ptr<ZipReader> reader = OpenBytes(bytes, &error);
+    QVERIFY(reader);
+    VfsData data = reader->Read(0, 1 << 20);
+    QVERIFY(data.error);
+    QCOMPARE(data.error->kind, VfsError::Kind::DataCorrupt);
+    QCOMPARE(data.error->path, (VfsPath{kPath, QStringLiteral("001.jpg")}));
+    data = reader->ReadHead(0, 100);
+    QVERIFY(data.error);
+    QCOMPARE(data.error->kind, VfsError::Kind::DataCorrupt);
+    data = reader->Read(1, 1 << 20);
+    QVERIFY(!data.error);
+    QCOMPARE(data.bytes, QByteArray("second"));
 }
 
 void TestZipReader::read_declaredSizeOverTheLimit_isTooLarge()
