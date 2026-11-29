@@ -45,6 +45,7 @@ Tsuzuku：以 C++20 與 Qt 6（Widgets）重製 MangaMeeyaCE 的漫畫閱讀器�
 - 第一次 configure 時，vcpkg 會編譯相依套件（約 15 分鐘），之後使用快取
 - **Linux（WSL2 的 `Ubuntu-24.04`，M19）**：原始碼在 Linux 的 `~/tsuzuku`（`origin` 是 Windows 的 repo），環境由 `scripts/wsl-setup.sh` 準備（BUILD.md 的「在 Windows 的 WSL 中」）。在 Windows commit 之後同步：`wsl -d Ubuntu-24.04 --cd "~/tsuzuku" -- git pull --ff-only`；建置與測試：`wsl -d Ubuntu-24.04 --cd "~/tsuzuku" -- cmake --build --preset dev`、同樣的 `-- ctest --preset dev`；交付前也建置並測試 `dev-release`（CI 的 Linux 是 Release，GCC 最佳化時多一些警告，例如 `-Wmaybe-uninitialized`，M19）。Git Bash 中在前面加 `MSYS_NO_PATHCONV=1`，否則 `/mnt/c` 這類路徑會被改成 Windows 的路徑。`--` 之後的指令會再經過 Linux 的 shell（`$` 被展開），含變數的寫成腳本檔再執行
 - **打包 AppImage（M20）**：`wsl -d Ubuntu-24.04 --cd "~/tsuzuku" -- bash scripts/package-linux.sh build/dev-release`（WSL 的 clone 要先同步；在 24.04 做的只能在 glibc 2.38 以上執行，正式的由 CI 在 22.04 做）
+- **README 的截圖（M20）**：介面改變時重新產生並 commit：`wsl -d Ubuntu-24.04 --cd "~/tsuzuku" -- bash scripts/make-screenshots.sh build/dev-release`（先建置 `tsuzuku` 與 `tsuzuku-make-test-images`；示範用的漫畫，寫到 `docs/images`）
 - **不要在 WSL 中直接開啟 `tsuzuku`**：WSLg 會把視窗開在負責人的桌面；要看畫面時以 `env -u WAYLAND_DISPLAY QT_QPA_PLATFORM=xcb xvfb-run -a` 執行（虛擬的 X 伺服器；程式照 Qt 的選擇優先用 Wayland，只加 `xvfb-run` 仍會開在 WSLg 上，M19），測試本來就以 offscreen 執行
 - **連結出損毀的檔案**（LNK1235、LNK1236，或測試執行檔一執行就當掉、沒有輸出）：多在剛寫出 `tsuzuku_core.lib` 之後，不是程式的錯。刪掉那幾個輸出（`.exe`、`.ilk`、`.pdb`），以 `cmd //c "scripts\build.cmd build dev -- -j 2"` 重新建置；同一次建置出現的警告（例如 LNK4075）也不算數，重新建置後再看（第五階段的回顧：M18.3 一次、M18.5 五次）
 
