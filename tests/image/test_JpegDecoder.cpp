@@ -4,6 +4,8 @@
 
 #include <turbojpeg.h>
 
+#include <vector>
+
 #include "DecoderTestSupport.h"
 #include "image/decoders/JpegDecoder.h"
 
@@ -47,6 +49,25 @@ QByteArray LosslessJpeg(const QImage& image)
     return bytes;
 }
 
+// A grey JPEG of 12 bits per sample (medical and scientific images).
+QByteArray TwelveBitJpeg(int width, int height)
+{
+    const std::vector<short> samples(static_cast<size_t>(width) * height * 3, 2048);
+    tjhandle handle = tj3Init(TJINIT_COMPRESS);
+    tj3Set(handle, TJPARAM_SUBSAMP, TJSAMP_444);
+    tj3Set(handle, TJPARAM_PRECISION, 12);
+    tj3Set(handle, TJPARAM_QUALITY, 90);  // lossy: no default
+    unsigned char* jpeg = nullptr;
+    size_t size = 0;
+    QByteArray bytes;
+    if (tj3Compress12(handle, samples.data(), width, 0, height, TJPF_RGB, &jpeg, &size) == 0) {
+        bytes = QByteArray(reinterpret_cast<const char*>(jpeg), static_cast<qsizetype>(size));
+    }
+    tj3Free(jpeg);
+    tj3Destroy(handle);
+    return bytes;
+}
+
 QList<TestImage> JpegTestImages()
 {
     return LoadTestImages(QStringLiteral("jpeg/")) + LoadTestImages(QStringLiteral("broken/jpeg-"));
@@ -77,6 +98,8 @@ private slots:
     void decode_targetSizeLosslessJpeg_decodesFullSize();
     void scanJpegMetadata_malformedSegments_findsNothing_data();
     void scanJpegMetadata_malformedSegments_findsNothing();
+    void scanJpegMetadata_fillBytesBeforeAMarker_areSkipped();
+    void decode_12bitJpeg_isRefusedAsUnsupported();
 };
 
 void TestJpegDecoder::decode_testImages_matchTheManifest_data()
@@ -325,6 +348,30 @@ void TestJpegDecoder::scanJpegMetadata_malformedSegments_findsNothing()
     const JpegMetadata metadata = ScanJpegMetadata(jpeg);
     QVERIFY(metadata.exif.isEmpty());
     QVERIFY(!metadata.adobe);
+}
+
+void TestJpegDecoder::scanJpegMetadata_fillBytesBeforeAMarker_areSkipped()
+{
+    // A marker may come after any number of 0xFF fill bytes (ITU T.81, B.1.1.2):
+    // the EXIF data after them is still found, with the orientation in it.
+    const QByteArray jpeg(
+        "\xFF\xD8\xFF\xFF\xFF\xE1\x00\x0C"
+        "Exif\x00\x00"
+        "II*\x00",
+        18);
+    const JpegMetadata metadata = ScanJpegMetadata(jpeg);
+    QCOMPARE(metadata.exif.toByteArray(), QByteArray("II*\x00", 4));
+}
+
+void TestJpegDecoder::decode_12bitJpeg_isRefusedAsUnsupported()
+{
+    // Said in the error, not shown wrong (8 bits are decoded).
+    const QByteArray jpeg = TwelveBitJpeg(16, 8);
+    QVERIFY(!jpeg.isEmpty());
+    DecodeError error;
+    QVERIFY(!JpegDecoder().Decode(jpeg, Options(), &error).has_value());
+    QCOMPARE(error.reason, LoadError::Reason::UnsupportedFormat);
+    QCOMPARE(error.message, QStringLiteral("12-bit JPEG is not supported"));
 }
 
 }  // namespace tsuzuku

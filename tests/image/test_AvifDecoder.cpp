@@ -26,6 +26,8 @@ private slots:
     void readInfo_turnedImage_reportsStoredSizeAndOrientation();
     void decode_10bitFile_reportsTheBitDepth();
     void decode_cicpDisplayP3_declaresTheColorSpace();
+    void decode_declaredColorSpaces_areConvertedOrWarnedAbout_data();
+    void decode_declaredColorSpaces_areConvertedOrWarnedAbout();
     void readInfo_notAvif_failsAsCorrupt();
     void decode_moreThanThePixelLimit_isRefused();
     void decode_severalThreads_givesTheSameImage_data();
@@ -83,6 +85,60 @@ void TestAvifDecoder::decode_cicpDisplayP3_declaresTheColorSpace()
     QVERIFY2(decoded.has_value(), qPrintable(error.message));
     QVERIFY(decoded->icc_profile.isEmpty());
     QCOMPARE(decoded->declared_color_space, QColorSpace(QColorSpace::DisplayP3));
+}
+
+void TestAvifDecoder::decode_declaredColorSpaces_areConvertedOrWarnedAbout_data()
+{
+    // The colour primaries and the transfer characteristics of the image's
+    // colr box (nclx), as numbered in ITU-T H.273.
+    QTest::addColumn<int>("primaries");
+    QTest::addColumn<int>("transfer");
+    QTest::addColumn<QColorSpace>("declared");
+    QTest::addColumn<QString>("warning");
+    const QString hdr = QStringLiteral("HDR image shown without tone mapping");
+    QTest::newRow("BT.709 primaries, sRGB: nothing to convert")
+        << 1 << 13 << QColorSpace() << QString();
+    QTest::newRow("BT.2020") << 9 << 14
+                             << QColorSpace(QColorSpace::Primaries::Bt2020,
+                                            QColorSpace::TransferFunction::Bt2020)
+                             << QString();
+    QTest::newRow("BT.709 primaries, BT.709 curve")
+        << 1 << 1
+        << QColorSpace(QColorSpace::Primaries::SRgb, QColorSpace::TransferFunction::Bt2020)
+        << QString();
+    QTest::newRow("linear") << 1 << 8
+                            << QColorSpace(QColorSpace::Primaries::SRgb,
+                                           QColorSpace::TransferFunction::Linear)
+                            << QString();
+    QTest::newRow("HDR, PQ") << 9 << 16 << QColorSpace() << hdr;
+    QTest::newRow("HDR, HLG") << 9 << 18 << QColorSpace() << hdr;
+    QTest::newRow("EBU 3213 primaries")
+        << 22 << 13 << QColorSpace() << QStringLiteral("colour primaries 22 are not converted");
+    QTest::newRow("BT.470 BG curve")
+        << 1 << 5 << QColorSpace()
+        << QStringLiteral("transfer characteristics 5 are not converted");
+}
+
+void TestAvifDecoder::decode_declaredColorSpaces_areConvertedOrWarnedAbout()
+{
+    // What the file declares is taken as is: converted from when Qt knows
+    // it, else shown unconverted with a warning (the image information).
+    QFETCH(int, primaries);
+    QFETCH(int, transfer);
+    QFETCH(QColorSpace, declared);
+    QFETCH(QString, warning);
+    QByteArray avif = ReadTestImage(QStringLiteral("avif/cicp-display-p3.avif"));
+    const qsizetype nclx = avif.indexOf("nclx");
+    QVERIFY(nclx > 0);
+    avif[nclx + 4] = static_cast<char>(primaries >> 8);
+    avif[nclx + 5] = static_cast<char>(primaries & 0xFF);
+    avif[nclx + 6] = static_cast<char>(transfer >> 8);
+    avif[nclx + 7] = static_cast<char>(transfer & 0xFF);
+    DecodeError error;
+    const std::optional<DecodedImage> decoded = AvifDecoder().Decode(avif, Options(), &error);
+    QVERIFY2(decoded.has_value(), qPrintable(error.message));
+    QCOMPARE(decoded->declared_color_space, declared);
+    QCOMPARE(decoded->warnings, warning.isEmpty() ? QStringList() : QStringList{warning});
 }
 
 void TestAvifDecoder::readInfo_animation_reportsTheFrameCount()

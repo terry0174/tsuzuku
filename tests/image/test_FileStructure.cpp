@@ -27,6 +27,19 @@ QByteArray TiffWithLinks(const QByteArray& order, const QList<qint64>& next_offs
     return tiff;
 }
 
+// Little-endian 16 and 32-bit values, appended.
+void Put16(QByteArray& bytes, quint32 value)
+{
+    bytes.append(static_cast<char>(value & 0xFF));
+    bytes.append(static_cast<char>((value >> 8) & 0xFF));
+}
+
+void Put32(QByteArray& bytes, quint32 value)
+{
+    Put16(bytes, value & 0xFFFF);
+    Put16(bytes, value >> 16);
+}
+
 }  // namespace
 
 class TestFileStructure : public QObject {
@@ -47,11 +60,15 @@ private slots:
     void bmpPixelsEnd_truncatedFile_isBeyondTheData();
     void bmpPixelsEnd_absurdWidth_isUnknown();
     void bmpPixelsEnd_notBmp_isUnknown();
+    void bmpPixelsEnd_os2Header_isItsSize();
+    void bmpPixelsEnd_compressed_isUnknown_data();
+    void bmpPixelsEnd_compressed_isUnknown();
     void countTiffPages_testImages_countTheirDirectories();
     void countTiffPages_bigEndian_followsTheChain();
     void countTiffPages_linkBackToADirectory_stops();
     void countTiffPages_linkOutsideTheData_stops();
     void countTiffPages_notTiff_isOne();
+    void countTiffPages_bigTiff_isOne();
 };
 
 void TestFileStructure::scanGif_stillImage_hasOneFrameAndIsComplete()
@@ -171,6 +188,44 @@ void TestFileStructure::bmpPixelsEnd_notBmp_isUnknown()
     QCOMPARE(BmpPixelsEnd(ReadTestImage(QStringLiteral("qt/still.gif"))), std::nullopt);
 }
 
+void TestFileStructure::bmpPixelsEnd_os2Header_isItsSize()
+{
+    // OS/2's header (BITMAPCOREHEADER, 12 bytes): the size, the planes and
+    // the bits in 16-bit fields. 3 x 2 pixels of 24 bits: rows of 12 bytes
+    // (9 rounded up to 4 bytes), after the 26 bytes of headers.
+    QByteArray bmp("BM");
+    Put32(bmp, 50);  // the file's size
+    Put32(bmp, 0);
+    Put32(bmp, 26);  // where the pixels start
+    Put32(bmp, 12);  // the header's size
+    Put16(bmp, 3);
+    Put16(bmp, 2);
+    Put16(bmp, 1);  // planes
+    Put16(bmp, 24);
+    QCOMPARE(BmpPixelsEnd(bmp), std::optional<qint64>(26 + 2 * 12));
+}
+
+void TestFileStructure::bmpPixelsEnd_compressed_isUnknown_data()
+{
+    QTest::addColumn<quint32>("compression");
+    QTest::newRow("RLE8") << 1u;
+    QTest::newRow("RLE4") << 2u;
+    QTest::newRow("JPEG") << 4u;
+    QTest::newRow("PNG") << 5u;
+}
+
+void TestFileStructure::bmpPixelsEnd_compressed_isUnknown()
+{
+    // Compressed pixels end where their data says: not to be told from the
+    // header, so not taken as truncated either.
+    QFETCH(quint32, compression);
+    QByteArray bmp = ReadTestImage(QStringLiteral("qt/24bit.bmp"));
+    QByteArray field;
+    Put32(field, compression);
+    bmp.replace(30, 4, field);
+    QCOMPARE(BmpPixelsEnd(bmp), std::nullopt);
+}
+
 void TestFileStructure::countTiffPages_testImages_countTheirDirectories()
 {
     QCOMPARE(CountTiffPages(ReadTestImage(QStringLiteral("qt/rgb.tif"))), 1);
@@ -199,6 +254,16 @@ void TestFileStructure::countTiffPages_notTiff_isOne()
 {
     QCOMPARE(CountTiffPages(QByteArrayView("not a tiff file")), 1);
     QCOMPARE(CountTiffPages(QByteArrayView()), 1);
+}
+
+void TestFileStructure::countTiffPages_bigTiff_isOne()
+{
+    // BigTIFF (version 43) has 8-byte offsets: its directories are not
+    // followed as a classic TIFF's, which would count 3 here.
+    QByteArray tiff = TiffWithLinks("II", {14, 20, 0});
+    QCOMPARE(CountTiffPages(tiff), 3);
+    tiff[2] = 43;
+    QCOMPARE(CountTiffPages(tiff), 1);
 }
 
 }  // namespace tsuzuku

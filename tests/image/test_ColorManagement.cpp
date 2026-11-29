@@ -41,6 +41,7 @@ private slots:
     void convertToSrgb_transparentImage_keepsAlpha();
     void convertToSrgb_profileQtCannotRead_keepsThePixelsWithAWarning();
     void convertToSrgb_cmykWithoutProfile_usesTheSimpleFormula();
+    void convertToSrgb_rgbProfileOnCmykImage_usesTheSimpleFormulaWithAWarning();
     void convertToSrgb_imageGivenAway_isNotCopied();
     void convertToSrgb_greyProfileWithAlpha_keepsTheAlpha();
 };
@@ -159,6 +160,27 @@ void TestColorManagement::convertToSrgb_cmykWithoutProfile_usesTheSimpleFormula(
     QCOMPARE(QColor(result.image.pixel(1, 0)), QColor(255, 0, 255));
     QCOMPARE(QColor(result.image.pixel(2, 0)), QColor(255, 255, 0));
     QCOMPARE(QColor(result.image.pixel(3, 0)), QColor(0, 0, 0));
+}
+
+void TestColorManagement::convertToSrgb_rgbProfileOnCmykImage_usesTheSimpleFormulaWithAWarning()
+{
+    // A CMYK image whose file carries an RGB profile (Display P3): the
+    // profile does not fit its pixels. As without a profile, with the reason.
+    QImage cmyk(1, 1, QImage::Format_CMYK8888);
+    uchar* pixel = cmyk.scanLine(0);
+    pixel[0] = 0xFF;  // cyan
+    pixel[1] = 0;
+    pixel[2] = 0;
+    pixel[3] = 0;
+    const QByteArray p3 = QColorSpace(QColorSpace::DisplayP3).iccProfile();
+    QVERIFY(!p3.isEmpty());
+    const ColorConversion result = ConvertToSrgb(cmyk, p3, QColorSpace());
+    QVERIFY(!result.converted);
+    QCOMPARE(result.image.format(), QImage::Format_RGB32);
+    QCOMPARE(QColor(result.image.pixel(0, 0)), QColor(0, 255, 255));
+    QCOMPARE(result.warning,
+             QStringLiteral("the colour space Display P3 does not fit the image; colours not "
+                            "converted"));
 }
 
 void TestColorManagement::convertToSrgb_imageGivenAway_isNotCopied()

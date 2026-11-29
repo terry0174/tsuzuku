@@ -199,7 +199,7 @@ tsuzuku_add_test(test_ImageLoader
 )
 tsuzuku_add_test(test_JpegXlDecoder
     SOURCES image/test_JpegXlDecoder.cpp image/DecoderTestSupport.h image/ImageCompare.h image/TestImages.h
-    LIBRARIES tsuzuku_core
+    LIBRARIES tsuzuku_core PkgConfig::JXL  # the encoder, for images made in the tests
 )
 tsuzuku_add_test(test_PngDecoder
     SOURCES image/test_PngDecoder.cpp image/DecoderTestSupport.h image/ImageCompare.h image/TestImages.h

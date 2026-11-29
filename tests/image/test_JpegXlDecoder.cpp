@@ -1,6 +1,11 @@
 #include <QColorSpace>
 #include <QTest>
 
+#include <vector>
+
+#include <jxl/encode.h>
+#include <jxl/encode_cxx.h>
+
 #include "DecoderTestSupport.h"
 #include "image/decoders/JpegXlDecoder.h"
 
@@ -16,6 +21,51 @@ DecodeOptions Options()
 std::optional<DecodedImage> Decode(const QString& file, DecodeError* error)
 {
     return JpegXlDecoder().Decode(ReadTestImage(file), Options(), error);
+}
+
+// A lossless image of 4 x 4 grey pixels in 16 bits that declares BT.2100's
+// primaries and transfer: the file, or nothing when the encoder fails.
+QByteArray Bt2100Jxl(JxlTransferFunction transfer)
+{
+    const JxlEncoderPtr encoder = JxlEncoderMake(nullptr);
+    JxlBasicInfo info;
+    JxlEncoderInitBasicInfo(&info);
+    info.xsize = 4;
+    info.ysize = 4;
+    info.bits_per_sample = 16;
+    info.num_color_channels = 3;
+    info.uses_original_profile = JXL_TRUE;
+    if (JxlEncoderSetBasicInfo(encoder.get(), &info) != JXL_ENC_SUCCESS) {
+        return {};
+    }
+    JxlColorEncoding color{};
+    color.color_space = JXL_COLOR_SPACE_RGB;
+    color.white_point = JXL_WHITE_POINT_D65;
+    color.primaries = JXL_PRIMARIES_2100;
+    color.transfer_function = transfer;
+    color.rendering_intent = JXL_RENDERING_INTENT_RELATIVE;
+    if (JxlEncoderSetColorEncoding(encoder.get(), &color) != JXL_ENC_SUCCESS) {
+        return {};
+    }
+    JxlEncoderFrameSettings* settings = JxlEncoderFrameSettingsCreate(encoder.get(), nullptr);
+    if (JxlEncoderSetFrameLossless(settings, JXL_TRUE) != JXL_ENC_SUCCESS) {
+        return {};
+    }
+    const std::vector<uint16_t> samples(4 * 4 * 3, 30000);
+    const JxlPixelFormat format{3, JXL_TYPE_UINT16, JXL_NATIVE_ENDIAN, 0};
+    if (JxlEncoderAddImageFrame(settings, &format, samples.data(),
+                                samples.size() * sizeof(uint16_t)) != JXL_ENC_SUCCESS) {
+        return {};
+    }
+    JxlEncoderCloseInput(encoder.get());
+    std::vector<uint8_t> output(4096);
+    uint8_t* next = output.data();
+    size_t available = output.size();
+    if (JxlEncoderProcessOutput(encoder.get(), &next, &available) != JXL_ENC_SUCCESS) {
+        return {};
+    }
+    return QByteArray(reinterpret_cast<const char*>(output.data()),
+                      static_cast<qsizetype>(next - output.data()));
 }
 
 }  // namespace
@@ -35,6 +85,9 @@ private slots:
     void decode_losslessDisplayP3_givesItsProfile();
     void readInfo_notJpegXl_failsAsCorrupt();
     void decode_emptyData_failsAsCorrupt();
+    void decode_cutAnywhere_isRefusedOrShownAsFarAsDecoded();
+    void decode_hdrTransfer_warnsOfTheMissingToneMapping_data();
+    void decode_hdrTransfer_warnsOfTheMissingToneMapping();
     void decode_moreThanThePixelLimit_isRefused();
     void decode_severalThreads_givesTheSameImage_data();
     void decode_severalThreads_givesTheSameImage();
@@ -141,6 +194,59 @@ void TestJpegXlDecoder::decode_emptyData_failsAsCorrupt()
     DecodeError error;
     QVERIFY(!JpegXlDecoder().Decode(QByteArrayView(), Options(), &error).has_value());
     QCOMPARE(error.reason, LoadError::Reason::Corrupt);
+}
+
+void TestJpegXlDecoder::decode_cutAnywhere_isRefusedOrShownAsFarAsDecoded()
+{
+    // An untrusted file can end anywhere: each length is refused as corrupt,
+    // or shown as far as it was decoded with the warning, or whole when only
+    // what follows the pixels is missing. Cut after the header, before the
+    // pixels, it is said so.
+    const QByteArray jxl = ReadTestImage(QStringLiteral("jxl/icc-display-p3.jxl"));
+    DecodeError error;
+    const std::optional<DecodedImage> whole = JpegXlDecoder().Decode(jxl, Options(), &error);
+    QVERIFY2(whole.has_value(), qPrintable(error.message));
+    const QString truncated = QStringLiteral("truncated: shown as far as it was decoded");
+    const QString before_pixels = QStringLiteral("the file is truncated before any pixels");
+    int refused_before_pixels = 0;
+    for (qsizetype size = 0; size < jxl.size(); ++size) {
+        const std::optional<DecodedImage> decoded =
+            JpegXlDecoder().Decode(jxl.left(size), Options(), &error);
+        const QByteArray at = QByteArray::number(size);
+        if (decoded) {
+            QVERIFY2(decoded->warnings.contains(truncated) || decoded->image == whole->image,
+                     at.constData());
+        } else {
+            QVERIFY2(error.reason == LoadError::Reason::Corrupt, at.constData());
+            refused_before_pixels += error.message == before_pixels ? 1 : 0;
+        }
+    }
+    QVERIFY(refused_before_pixels > 0);
+}
+
+void TestJpegXlDecoder::decode_hdrTransfer_warnsOfTheMissingToneMapping_data()
+{
+    QTest::addColumn<int>("transfer");
+    QTest::addColumn<bool>("hdr");
+    QTest::newRow("PQ") << int(JXL_TRANSFER_FUNCTION_PQ) << true;
+    QTest::newRow("HLG") << int(JXL_TRANSFER_FUNCTION_HLG) << true;
+    QTest::newRow("BT.709 curve: not HDR") << int(JXL_TRANSFER_FUNCTION_709) << false;
+}
+
+void TestJpegXlDecoder::decode_hdrTransfer_warnsOfTheMissingToneMapping()
+{
+    // Shown with the colours of its profile, without tone mapping: said in
+    // the image's information.
+    QFETCH(int, transfer);
+    QFETCH(bool, hdr);
+    const QByteArray jxl = Bt2100Jxl(static_cast<JxlTransferFunction>(transfer));
+    QVERIFY(!jxl.isEmpty());
+    DecodeError error;
+    const std::optional<DecodedImage> decoded = JpegXlDecoder().Decode(jxl, Options(), &error);
+    QVERIFY2(decoded.has_value(), qPrintable(error.message));
+    QCOMPARE(decoded->image.size(), QSize(4, 4));
+    QCOMPARE(decoded->warnings.contains(QStringLiteral("HDR image shown without tone mapping")),
+             hdr);
 }
 
 void TestJpegXlDecoder::decode_moreThanThePixelLimit_isRefused()
