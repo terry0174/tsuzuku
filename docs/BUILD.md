@@ -444,6 +444,26 @@ CI 的 ASan 工作以 `ci-linux-asan` 執行同一個腳本。
   find src tests tools fuzz \( -name '*.cpp' -o -name '*.h' \) -exec clang-format -i {} +
   ```
 
+## 打包
+
+正式發布的檔案由 CI 建置（M20）；在本機做出相同的檔案，可以先檢查。
+
+### Windows
+
+```powershell
+scripts\build.cmd package dev-release
+```
+
+先建置 preset（Release；CI 用 `ci-windows`），再由 [scripts/package-windows.ps1](../scripts/package-windows.ps1) 在 `build\<preset>\package`：
+
+1. `cmake --install` 到 `Tsuzuku` 資料夾（[cmake/Install.cmake](../cmake/Install.cmake)）：程式、vcpkg 的 DLL（不含建置用的 pkgconf）、VC++ 執行階段（放在程式旁，不必另外安裝）、windeployqt 加上 Qt（Qt 的翻譯只有正體中文；不含 TLS 與網路資訊、觸控、軟體算繪的 OpenGL 與著色器編譯器）、`LICENSE.txt`
+2. 產生 `THIRD-PARTY-NOTICES.txt`（見「第三方授權說明」）
+3. 檢查：必要的檔案都在，排除的與除錯檔（`.pdb`）都不在
+4. 在可攜模式下以 `--screenshot` 開啟 `tests\images\jpeg`，PATH 只有 Windows 的系統資料夾：打包的程式能執行，資料寫在程式旁（`smoke-test`）
+5. 可攜版：同一份檔案加上 [resources/windows/portable.ini](../resources/windows/portable.ini)，壓縮成 `Tsuzuku-<版本>-windows-x64-portable.zip`（ZIP 中是 `Tsuzuku` 資料夾）
+
+M20 時資料夾約 50 MB，可攜版約 20 MB。
+
 ## CI
 
 CI 在 Windows、macOS、Linux 上建置並執行全部單元測試，另外檢查程式碼格式，並在 Linux 上執行模糊測試（見[模糊測試](#模糊測試)）、量測試覆蓋率（見[測試覆蓋率](#測試覆蓋率)，低於 80% 時失敗），以及在 AddressSanitizer 等之下執行全部測試（見[記憶體錯誤與洩漏](#記憶體錯誤與洩漏)）。

@@ -2242,7 +2242,7 @@ class TaskScheduler {
 **注意**：
 - Qt 6 只支援 Windows 10（1809 以上）與 Windows 11
 - Qt 6.12 是最後支援 Windows 10 的 Qt 版本
-- 部署時以 `windeployqt` 收集 Qt 的 DLL，以及 Qt 本身需要的 plugins（例如 `platforms/qwindows.dll`）；安裝檔以 Inno Setup 7 製作，可攜版是同一份檔案加上 `portable.ini`（M20）。開發時每次建置後也會自動執行 `windeployqt`，讓建置資料夾中的執行檔可以直接執行；vcpkg 的 DLL 則由 vcpkg 的 toolchain 自動複製
+- 部署時以 `windeployqt` 收集 Qt 的 DLL，以及 Qt 本身需要的 plugins（例如 `platforms/qwindows.dll`）；安裝檔以 Inno Setup 7 製作，可攜版是同一份檔案加上 `portable.ini`（M20）。打包時不放程式用不到的：TLS 與網路資訊的外掛（M6-R3）、觸控、軟體算繪的 OpenGL 與 D3D、DXC 的著色器編譯器（Qt Widgets 不用 GPU 繪製，約 41 MB）；VC++ 執行階段的 DLL 放在程式旁，可攜版在沒有安裝執行階段的電腦也能執行（M20）。開發時每次建置後也會自動執行 `windeployqt`，讓建置資料夾中的執行檔可以直接執行；vcpkg 的 DLL 則由 vcpkg 的 toolchain 自動複製
 - vcpkg 有些 port 以 git 透過 HTTPS 下載原始碼（例如 libavif 需要的 libyuv）。如果 Git 出現憑證錯誤（常見於防毒軟體或代理伺服器攔截 HTTPS 的環境），改用 Windows 的憑證存放區：`git config --global http.sslBackend schannel`
 
 ### macOS
@@ -2805,13 +2805,16 @@ class TaskScheduler {
 
 ---
 
-**文件版本**：3.09
+**文件版本**：3.10
 **最後更新**：2026-11-29
 **狀態**：第六階段開發中，進度見 [roadmap.md](roadmap.md)
 
 **更新說明**：
 
-**v3.09（本次更新）**：
+**v3.10（本次更新）**：
+- M20 工作項目 3：Windows 的部署（不放的外掛與檔案、VC++ 執行階段放在程式旁）
+
+**v3.09**：
 - M20 工作項目 2：授權的決定加上 LICENSE、著作權與「關於」的授權；第三方的授權說明的做法
 
 **v3.08**：

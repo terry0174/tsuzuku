@@ -6,7 +6,9 @@ rem
 rem Usage: scripts\build.cmd [action] [preset] [extra arguments...]
 rem   action  configure | build (default) | test | format | format-check |
 rem           clang-check (builds, then checks the sources with clang-cl,
-rem           syntax only: some of what macOS and Linux CI would refuse)
+rem           syntax only: some of what macOS and Linux CI would refuse) |
+rem           package (builds a release preset, then makes the Windows
+rem           packages in build\<preset>\package: scripts\package-windows.ps1)
 rem   preset  CMake preset (default: dev, defined in CMakeUserPresets.json)
 rem   extra   passed on to "cmake --build" (build) or "ctest" (test),
 rem           for example: scripts\build.cmd test dev -R Settings
@@ -59,7 +61,8 @@ if /i "%ACTION%"=="test" goto test
 if /i "%ACTION%"=="format" goto format
 if /i "%ACTION%"=="format-check" goto format_check
 if /i "%ACTION%"=="clang-check" goto clang_check
-echo error: unknown action "%ACTION%". Use configure, build, test, format, format-check or clang-check.
+if /i "%ACTION%"=="package" goto package
+echo error: unknown action "%ACTION%". Use configure, build, test, format, format-check, clang-check or package.
 exit /b 1
 
 :configure
@@ -106,6 +109,12 @@ cmake --build --preset %PRESET% || exit /b 1
 set "CLANG_CL=%VSINSTALL%\VC\Tools\Llvm\x64\bin\clang-cl.exe"
 if not exist "%CLANG_CL%" goto no_clang_cl
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\clang-check.ps1 -BuildDir "build\%PRESET%" -ClangCl "%CLANG_CL%"
+exit /b %errorlevel%
+
+:package
+call :ensure_configured || exit /b 1
+cmake --build --preset %PRESET% || exit /b 1
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\package-windows.ps1 -BuildDir "build\%PRESET%"
 exit /b %errorlevel%
 
 rem Sets VSINSTALL to the newest Visual Studio or Build Tools with the C++ x64

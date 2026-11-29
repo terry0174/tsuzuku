@@ -30,6 +30,7 @@ Tsuzuku：以 C++20 與 Qt 6（Widgets）重製 MangaMeeyaCE 的漫畫閱讀器�
 | 格式化 | `cmd //c "scripts\build.cmd format"` | `scripts\build.cmd format` |
 | 檢查格式 | `cmd //c "scripts\build.cmd format-check"` | `scripts\build.cmd format-check` |
 | 以 clang-cl 檢查（CI 之前） | `cmd //c "scripts\build.cmd clang-check"` | `scripts\build.cmd clang-check` |
+| 打包（Windows，Release） | `cmd //c "scripts\build.cmd package dev-release"` | `scripts\build.cmd package dev-release` |
 
 - preset 預設為 `dev`（Debug），效能相關的檢查用 `dev-release`；兩者定義在本機的 `CMakeUserPresets.json`（不進版控）
 - 建置輸出很長，導向到暫存資料夾的記錄檔，再看錯誤與結尾

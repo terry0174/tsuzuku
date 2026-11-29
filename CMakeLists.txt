@@ -93,6 +93,10 @@ if(TSUZUKU_BUILD_TOOLS)
     add_subdirectory(tools)
 endif()
 
+# What the packages hold; after the tools, whose notices tool the packaging
+# scripts run.
+include(cmake/Install.cmake)
+
 if(TSUZUKU_BUILD_TESTS)
     enable_testing()
     add_subdirectory(tests)
