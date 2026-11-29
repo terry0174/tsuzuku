@@ -331,8 +331,9 @@ void Bench::RunStarts(const ViewerSetup& setup, Data data, Test test)
         measurements_ << measurement;
         return;
     }
-    const QStringList arguments = thumbnails ? ThumbnailArguments(setup.viewer, ThumbnailFolder())
-                                             : OpenArguments(setup.viewer, PathOf(data));
+    const QStringList arguments =
+        thumbnails ? ThumbnailArguments(setup.viewer, ThumbnailFolder(), PathOf(Data::Folder))
+                   : OpenArguments(setup.viewer, PathOf(data));
     // The first run reads the files into the system's cache and is not
     // counted; it leaves the window as the later runs start: maximized,
     // unless full screen.
@@ -418,6 +419,7 @@ void Bench::RunSession(const ViewerSetup& setup, Data data)
         log_(QStringLiteral("%1 %2 turn: %3 pages")
                  .arg(setup.name, NameOf(data))
                  .arg(options_.turns));
+        turn->titles << WindowTitle(process.FindMainWindow());
         int failures_in_a_row = 0;
         for (int i = 0; i < options_.turns && !IsHalted(); ++i) {
             Signature before;
@@ -434,6 +436,9 @@ void Bench::RunSession(const ViewerSetup& setup, Data data)
                 turn->done_ms << static_cast<double>(result.done_ms);
                 if (turn->failures == 0) {
                     pages.Add(result.last);  // the page's place is known while none failed
+                }
+                if (i < 5) {
+                    turn->titles << WindowTitle(process.FindMainWindow());
                 }
                 failures_in_a_row = 0;
             } else if (!IsHalted()) {
@@ -471,14 +476,20 @@ void Bench::RunSession(const ViewerSetup& setup, Data data)
             // Home shows the first page again: the keys turned the pages of
             // this data, not of another folder.
             const std::optional<Signature> back = GoToFirstPage(process, turn);
+            turn->titles << WindowTitle(process.FindMainWindow());
             const std::optional<int> page = back ? pages.Find(*back, thresholds_) : std::nullopt;
             if (back && page != 0) {
+                const QString differ =
+                    QStringLiteral("%1 % of the cells differ from the first, at %2")
+                        .arg(qRound(ChangedShare(*back, *first_page) * 100))
+                        .arg(DescribeBox(ChangedCells(*back, *first_page), back->width,
+                                         back->height));
                 turn->notes << (page ? QStringLiteral("Home showed page %1 of those turned, not "
-                                                      "the first")
+                                                      "the first (%2)")
                                            .arg(*page + 1)
-                                     : QStringLiteral("Home showed none of the pages turned "
-                                                      "(%1 % of the cells differ from the first)")
-                                           .arg(qRound(ChangedShare(*back, *first_page) * 100)));
+                                           .arg(differ)
+                                     : QStringLiteral("Home showed none of the pages turned (%1)")
+                                           .arg(differ));
             }
         }
     }

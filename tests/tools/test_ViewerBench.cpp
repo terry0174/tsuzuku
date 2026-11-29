@@ -393,6 +393,26 @@ private slots:
         QCOMPARE(PageTable().Find(Page(true).Of(), Thresholds()), std::optional<int>());
     }
 
+    void pageTable_messageOverAPage_isStillThatPage()
+    {
+        PageTable pages;
+        pages.Add(Page(true).Of());
+        pages.Add(Page(false).Of());
+        Pixels message = Page(false);
+        message.Fill(QRect(200, 400, 160, 160), 0);  // 16 cells of 324: 4.9 %
+        QCOMPARE(pages.Find(message.Of(), Thresholds()), std::optional<int>(1));
+        Pixels larger = Page(false);
+        larger.Fill(QRect(200, 400, 240, 240), 0);  // 36 cells: 11 %, more than a message
+        QCOMPARE(pages.Find(larger.Of(), Thresholds()), std::optional<int>());
+    }
+
+    void describeBox_box_isInPercentOfTheScreen()
+    {
+        QCOMPARE(DescribeBox(QRect(480, 270, 960, 540), 1920, 1080),
+                 QStringLiteral("x 25-75 %, y 25-75 %"));
+        QCOMPARE(DescribeBox(QRect(), 1920, 1080), QStringLiteral("nowhere"));
+    }
+
     void pageTable_twoAlike_findsTheCloser()
     {
         PageTable pages;

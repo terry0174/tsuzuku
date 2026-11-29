@@ -36,7 +36,9 @@ struct ViewerSetup {
 //   started without the portable launcher, which asks to run as an
 //   administrator (a program cannot send keys to such a window);
 // - Honeyview installed: its folder, portable, with its settings from the
-//   registry beside it, so that measuring changes nothing of them.
+//   registry beside it, so that measuring changes nothing of them;
+// - both Honeyviews one page at a time, fitted in the window, as the others
+//   (its Smart Double page shows two of the test data's pages at once).
 // The copy is the work folder's folder of that name. Nothing, with error,
 // when it cannot.
 std::optional<ViewerSetup> PrepareCopy(Viewer viewer, const QString& source, const QString& work,
@@ -54,8 +56,9 @@ QStringList ProgramNames(Viewer viewer);
 QStringList OpenArguments(Viewer viewer, const QString& path);
 
 bool HasThumbnailMode(Viewer viewer);
-// The arguments that start in the thumbnail mode on a folder.
-QStringList ThumbnailArguments(Viewer viewer, const QString& folder);
+// The arguments that start in the thumbnail mode on a folder: Tsuzuku takes
+// the folder, MangaMeeyaCE its first image (given the folder, it shows none).
+QStringList ThumbnailArguments(Viewer viewer, const QString& folder, const QString& first_image);
 // Whether folders open in the thumbnail mode, or as usual (Tsuzuku's
 // settings; the others take arguments).
 bool SetThumbnailStart(const ViewerSetup& setup, bool thumbnails, QString* error);

@@ -302,6 +302,18 @@ WatchResult ScreenWatch::Result(qint64 now_ms, bool ready) const
     return result;
 }
 
+QString DescribeBox(const QRect& box, int width, int height)
+{
+    if (box.isEmpty() || width <= 0 || height <= 0) {
+        return QStringLiteral("nowhere");
+    }
+    return QStringLiteral("x %1-%2 %, y %3-%4 %")
+        .arg(box.left() * 100 / width)
+        .arg((box.right() + 1) * 100 / width)
+        .arg(box.top() * 100 / height)
+        .arg((box.bottom() + 1) * 100 / height);
+}
+
 QString DescribeFailure(const WatchResult& result)
 {
     QString text;
@@ -320,15 +332,9 @@ QString DescribeFailure(const WatchResult& result)
     text += QStringLiteral("; the end against before: %1 % of the cells, %2 blocks")
                 .arg(qRound(result.changed_share * 100))
                 .arg(result.changed_blocks);
-    const int width = result.last.width;
-    const int height = result.last.height;
-    if (!result.changing.isEmpty() && width > 0 && height > 0) {
-        const QRect& box = result.changing;
-        text += QStringLiteral("; changing in the last second at x %1-%2 %, y %3-%4 %")
-                    .arg(box.left() * 100 / width)
-                    .arg((box.right() + 1) * 100 / width)
-                    .arg(box.top() * 100 / height)
-                    .arg((box.bottom() + 1) * 100 / height);
+    if (!result.changing.isEmpty() && result.last.width > 0 && result.last.height > 0) {
+        text += QStringLiteral("; changing in the last second at ") +
+                DescribeBox(result.changing, result.last.width, result.last.height);
     }
     return text;
 }
@@ -357,7 +363,7 @@ std::optional<int> PageTable::Find(const Signature& signature, const Thresholds&
     double fewest = 2;
     for (qsizetype i = 0; i < pages_.size(); ++i) {
         const double share = ChangedShare(pages_.at(i), signature);
-        if (share <= thresholds.same_share && share < fewest) {
+        if (share <= thresholds.same_page_share && share < fewest) {
             found = static_cast<int>(i);
             fewest = share;
         }
@@ -873,6 +879,9 @@ QJsonObject ToJson(const QList<Measurement>& measurements, const QJsonObject& en
             object.insert(QStringLiteral("advanced"), advanced);
             object.insert(QStringLiteral("after_ms"), ToArray(measurement.after_ms));
             object.insert(QStringLiteral("key_downs"), measurement.key_downs);
+        }
+        if (!measurement.titles.isEmpty()) {
+            object.insert(QStringLiteral("titles"), QJsonArray::fromStringList(measurement.titles));
         }
         if (measurement.peak_commit_mb >= 0) {
             object.insert(QStringLiteral("memory_mib"),

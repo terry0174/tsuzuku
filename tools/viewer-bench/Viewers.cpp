@@ -142,34 +142,37 @@ bool PrepareHoneyview(const QString& source, const QString& copy, QString* error
     if (!CopyFiles(program_folder, copy, [](const QString&) { return true; }, error)) {
         return false;
     }
-    // The Portable one's settings, as its launcher puts them beside it.
-    const QString settings = QDir(source).filePath(QStringLiteral("Data/Honeyview/setting.ini"));
-    if (QFileInfo::exists(settings)) {
-        const QString target = QDir(copy).filePath(QStringLiteral("setting.ini"));
-        QFile::remove(target);
-        if (!QFile::copy(settings, target)) {
-            *error = QStringLiteral("cannot copy %1").arg(QDir::toNativeSeparators(settings));
-            return false;
-        }
-        return true;
-    }
-    // An installed one keeps them in the registry: the copy keeps them
-    // beside it (portable), so that measuring changes nothing of them.
+    const QString setting = QDir(copy).filePath(QStringLiteral("setting.ini"));
+    const QString portable = QDir(source).filePath(QStringLiteral("Data/Honeyview/setting.ini"));
     const QString config = QDir(copy).filePath(QStringLiteral("config.ini"));
     static const QRegularExpression installed(
         QStringLiteral("^\\s*is_portable\\s*=\\s*0\\s*$"),
         QRegularExpression::MultilineOption | QRegularExpression::CaseInsensitiveOption);
-    if (!QString::fromUtf8(ReadFile(config)).contains(installed)) {
-        return true;
+    QByteArray settings;
+    if (QFileInfo::exists(portable)) {
+        // The Portable one's settings, as its launcher puts them beside it.
+        settings = ReadFile(portable);
+    } else if (QString::fromUtf8(ReadFile(config)).contains(installed)) {
+        // An installed one keeps them in the registry: the copy keeps them
+        // beside it (portable), so that measuring changes nothing of them.
+        if (!WriteFile(config,
+                       WithIniValue(ReadFile(config), QStringLiteral("config"),
+                                    QStringLiteral("is_portable"), QStringLiteral("1")),
+                       error)) {
+            return false;
+        }
+        settings = IniFromValues(QStringLiteral("setting"),
+                                 RegistryValues(QStringLiteral("Software\\Honeyview")));
+    } else {
+        settings = ReadFile(setting);
     }
-    return WriteFile(config,
-                     WithIniValue(ReadFile(config), QStringLiteral("config"),
-                                  QStringLiteral("is_portable"), QStringLiteral("1")),
-                     error) &&
-           WriteFile(QDir(copy).filePath(QStringLiteral("setting.ini")),
-                     IniFromValues(QStringLiteral("setting"),
-                                   RegistryValues(QStringLiteral("Software\\Honeyview"))),
-                     error);
+    // One page at a time, fitted in the window, as the others: the view of
+    // folders (N) and of archives (A): 0 the original size, 1 fitted, 2 to
+    // the width, 3 and 4 Smart Double page (left to right, right to left).
+    for (const QString& key : {QStringLiteral("nStretchModeN"), QStringLiteral("nStretchModeA")}) {
+        settings = WithIniValue(settings, QStringLiteral("setting"), key, QStringLiteral("1"));
+    }
+    return WriteFile(setting, settings, error);
 }
 
 QString ProgramIn(Viewer viewer, const QString& copy)
@@ -291,10 +294,11 @@ bool HasThumbnailMode(Viewer viewer)
     return viewer != Viewer::Honeyview;
 }
 
-QStringList ThumbnailArguments(Viewer viewer, const QString& folder)
+QStringList ThumbnailArguments(Viewer viewer, const QString& folder, const QString& first_image)
 {
     if (viewer == Viewer::MangaMeeya) {
-        return {QStringLiteral("/viewmode"), QStringLiteral("1"), QDir::toNativeSeparators(folder)};
+        return {QStringLiteral("/viewmode"), QStringLiteral("1"),
+                QDir::toNativeSeparators(first_image)};
     }
     return {QDir::toNativeSeparators(folder)};
 }

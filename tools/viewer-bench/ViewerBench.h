@@ -68,6 +68,10 @@ struct Thresholds {
     // changed their brightness by more than page_levels.
     double page_levels = 10;
     int page_blocks = 3;
+    // A screen shows one of the pages turned when at most this share of the
+    // cells differ (a message over it); the test data's pages differ in 14 %
+    // or more of a full screen's cells.
+    double same_page_share = 0.08;
 };
 
 bool IsSame(const Signature& a, const Signature& b, const Thresholds& thresholds);
@@ -76,6 +80,9 @@ bool IsOtherPage(const Signature& a, const Signature& b, const Thresholds& thres
 // Where two frames of the same screen differ: the box around the cells that
 // do, in pixels; empty when none does (or the sizes differ).
 QRect ChangedCells(const Signature& a, const Signature& b);
+
+// A box on a screen in percent of it, for the notes: "x 91-100 %, y 96-100 %".
+QString DescribeBox(const QRect& box, int width, int height);
 
 // ---------------------------------------------------------------------------
 // Waiting for a viewer to finish drawing
@@ -158,9 +165,8 @@ private:
 };
 
 // The screens of the pages turned, in order from the first page, to tell
-// which page a screen shows: the one it is the same as (the fewest cells
-// differ). The pages differ in most of their cells, a page number or a
-// message in a few.
+// which page a screen shows: the one with the fewest cells that differ, at
+// most Thresholds::same_page_share of them (a message over the page).
 class PageTable {
 public:
     void Add(Signature signature);
@@ -272,6 +278,9 @@ struct Measurement {
     QList<double> done_ms;   // each run: drawn (the screen as it stays)
     QList<int> pages;        // Hold, each run: the pages shown while held
     QList<int> advanced;     // Hold, each run: the pages it went on (-1: not known)
+    // Turn: the window's title at the first page, after the first pages
+    // turned and back at the first (a viewer may show the file's name).
+    QStringList titles;
     QList<double> after_ms;  // Hold, each run: still changing after letting go
     int key_downs = 0;       // Hold: the key-downs sent in each run
     int failures = 0;        // runs that did not finish
