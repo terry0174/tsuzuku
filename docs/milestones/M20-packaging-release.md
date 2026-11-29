@@ -67,7 +67,7 @@
 - [x] 5. **Linux 的 AppImage**：`install()` 規則、.desktop 檔、圖示、`setDesktopFileName()`（M19-R2）、linuxdeploy 與 appimagetool（靜態的 runtime，不需要 libfuse2）、打包的腳本（測試：app_id 與 .desktop 檔一致的單元測試；在 WSL 與 CI 以 Xvfb 試開 AppImage）
 - [x] 6. **除錯符號**：Windows 的 PDB、Linux 的 `.debug`；BUILD.md 的當機傾印分析（確認：以 `--crash` 產生的傾印，用保存的 PDB 看得到函式名稱與行號）
 - [ ] 7. **自動打包與發布**：`release.yml`（手動執行時的檔案、tag 時的 Release 草稿、SHA-256）；手動執行一次，給驗收
-- [ ] 8. **使用者文件**：README、使用手冊、貢獻指南、更新說明（1.0.0）、issue 的範本；截圖以測試資料產生
+- [x] 8. **使用者文件**：README、使用手冊、貢獻指南、更新說明（1.0.0）、issue 的範本；截圖以測試資料產生
 - [ ] 9. **發布前的檢查**：相依套件的安全公告（要更新時再問你）；`TSUZUKU_WARNINGS_AS_ERRORS`（預設開啟）；版本改為 1.0.0
 - [ ] 10. **文件與階段驗收的準備**：project_plan（打包、授權、文件計畫）、BUILD.md（打包、發布、當機傾印）、development_process（發布的步驟）、roadmap；第六階段交付項目的對照、回歸檢查清單；驗收清單
 
@@ -144,6 +144,11 @@
 9. **程式的 app ID**（工作項目 5，M19-R2）：`core/AppIdentity`：`kAppId`（`io.github.terry0174.Tsuzuku`）與 `SetAppIdentity()`（程式名稱、版本、`setDesktopFileName()`），取代 `main()` 中原本的兩行。.desktop 檔（`resources/linux`）：名稱、分類（Graphics、Viewer）、正體中文的說明，`Exec=tsuzuku %F`；類型列出程式讀得了的全部（圖片、漫畫與一般的壓縮檔）與資料夾（`inode/directory`：漫畫常是資料夾）。`test_AppIdentity` 以副檔名與 MIME 類型的對照表檢查（Windows 上 Qt 內建的 MIME 資料庫不認得漫畫的壓縮檔，不能用它判斷）
 10. **Linux 的 AppImage**（工作項目 5）：`scripts/package-linux.sh`。工具固定版本並檢查 SHA-256：linuxdeploy `1-alpha-20251107-1`、linuxdeploy-plugin-qt `1-alpha-20250213-1`、appimagetool `1.9.1`、靜態的 runtime `20251108`（系統不必有 libfuse2；工具本身以 `APPIMAGE_EXTRACT_AND_RUN` 執行，CI 的容器、WSL 不必有 FUSE）。Qt 6.10 起 Wayland 只有一個平台外掛（`libqwayland.so`，`EXTRA_PLATFORM_PLUGINS`）；Wayland 的殼層、外框（GNOME 樣式，M19 決定 17）與圖形的外掛 linuxdeploy 不會自己放，複製進去再補上它們需要的函式庫（Qt D-Bus 等）。不保留：TLS、網路資訊、觸控的外掛（同 Windows）；Qt 外掛的啟動設定把 GNOME、Xfce 上的平台主題設為 gtk2（Qt 6 沒有，深淺色就不照桌面），內容清空（AppRun 指名執行它，刪掉會無法啟動）。Qt 的翻譯：只留正體中文，`qtbase_zh_TW.qm` 做成程式載入的 `qt_zh_TW.qm`（windeployqt 在 Windows 上也是合成一個）。授權說明另外加上 Qt 附帶的 ICU 73.2（`resources/licenses/ICU-73.txt`）與 linuxdeploy 加入的系統函式庫（以 `dpkg -S` 找到套件，附上它的 `copyright` 檔與版本）。開啟測試在 Xvfb 上以中文執行，檢查記錄中有中文介面、沒有「找不到 Qt 的翻譯」
 11. **除錯符號**（工作項目 6）：Windows 是程式與 vcpkg 的 DLL 的 PDB（不含建置用的 pkgconf；Qt 的由 Qt 提供，安裝 Qt 時選「Debug Information Files」），打包成 `…-windows-x64-symbols.zip`；程式的 PDB 的位置由 CMake 寫進 `package-info.json`（`TARGET_PDB_FILE`）。Linux 以 `objcopy` 把程式的除錯資訊分到 `tsuzuku.debug`（含靜態連結的 vcpkg 的函式庫），程式去掉除錯資訊並記著它的名稱（`--add-gnu-debuglink`）與 build ID，打包成 `…-x86_64-symbols.tar.xz`；腳本以 `addr2line` 確認 `main()` 對得到 `src/main.cpp` 的行。都隨 GitHub Release 發布（公開；不含私人資訊：正式版由 CI 建置，記著的路徑是 CI 的）
+12. **發布流程**（工作項目 7）：`.github/workflows/release.yml`，三個工作：Windows（`windows-2025`；以 winget 安裝 Inno Setup 7，打包後以 `scripts/test-windows-installer.ps1` 試裝）、Linux（`ubuntu-22.04`、GCC 12；`MAX_GLIBC=2.35`）、在 `ubuntu-24.04` 試開 22.04 做的 AppImage。手動執行時，檔案是這次執行的 artifact（給驗收）；推送 `v*` 的 tag 時另外建立 GitHub Release 的草稿：tag 與 `CMakeLists.txt` 的版本不同時失敗，說明取自 `CHANGELOG.md` 該版本的段落，附上 `SHA256SUMS.txt`，由負責人確認後發布。手動執行需要流程已在預設的分支（main）上，否則 `gh workflow run` 回 404：在節點分支上以 `test-release-<編號>` 的 tag 試跑（只產生 artifact，不建立 Release），跑完刪除 tag
+13. **Linux 的程式不相依 `libOpenGL.so.0`**（第一次的發布流程發現）：22.04 做的 AppImage 在 24.04 無法啟動，缺 `libOpenGL.so.0`。程式本身不用 OpenGL，但 Qt 的 CMake 設定（FindOpenGL 預設的 GLVND）把 `libOpenGL.so` 與 `libGLX.so` 連結進程式；Ubuntu 的 GCC 預設 `--as-needed`，仍留著它們：它們解析了 Qt6Gui 的 GL 符號，而不在 Qt6Gui 自己的相依中。`libOpenGL.so.0`（libopengl0）不是每個系統都有，AppImage 照慣例也不帶 OpenGL 的函式庫（要用系統的驅動程式）。改為 `OpenGL_GL_PREFERENCE=LEGACY`（只在 Linux）：程式不再直接相依 GL 的函式庫，Qt 的函式庫照舊用 `libGL.so.1`（桌面都有 Mesa）。打包的腳本檢查程式不需要 `libOpenGL.so.0`、`libGLX.so.0`；24.04 的試開安裝桌面本來就有的 `libgl1`、`libegl1`，不裝 libopengl0
+14. **只用 Inno Setup 7**（第一次的發布流程發現）：CI 的 Windows 預先裝有 Inno Setup 6，在 PATH 上；打包的腳本原本先找 PATH，用了 6，6 沒有正體中文的語言檔。改為只找 Inno Setup 7 的安裝位置（目前的使用者、所有使用者），不用 PATH 上的 `ISCC.exe`（它的檔案版本是 0.0.0.0，看不出是哪一版）
+15. **使用者文件**（工作項目 8）：英文與正體中文各一份，互相連結：`README.md` 與 `README.zh-TW.md`（介紹、截圖、下載、建置、開發方式、授權）、`docs/USER_GUIDE.md` 與 `.zh-TW.md`（安裝、開啟方式、三種模式、書籤與閱讀歷史、快速鍵、設定、資料的位置、回報問題、常見問題；介面的名稱照翻譯檔）、`CONTRIBUTING.md` 與 `.zh-TW.md`（待確認問題 8 的 A：歡迎 issue，PR 先開 issue 討論；提醒記錄檔、「關於」的資料夾路徑與傾印檔中的私人資訊，不要附上沒有權利分享的漫畫）。`CHANGELOG.md` 一個檔案中兩種語言；版本的標題寫 `## <版本>`，不寫日期（GitHub Release 有日期，發布時不必再改檔案）。issue 的範本是 GitHub 的表單（`.github/ISSUE_TEMPLATE`），英文與中文並列：錯誤回報（版本必填，貼上「關於」的內容；記錄檔、檔案）與建議；不能開空白的 issue，改連到使用手冊；標籤用 GitHub 預設的 `bug`、`enhancement`。BUILD.md 等開發的文件維持中文，英文的文件註明
+16. **README 的截圖由腳本產生**（工作項目 8）：`scripts/make-screenshots.sh`（Linux、WSL）。開發工具 `tsuzuku-make-test-images --demo` 畫 15 卷不存在的漫畫（彩色的封面、灰階的分格、網點、集中線、直排的對話框；只用圖形不用字型，每次相同，沒有第三方的內容）；放在 `~/Manga` 與 `~/漫畫`（位址列顯示路徑；WSL 的使用者是 `tsuzuku`，不含個人的名稱；已經存在時拒絕執行，結束時刪除），5 個資料夾、10 個 `.cbz`；設定與閱讀歷史寫在暫存資料夾（`XDG_*`），第 3 卷讀到第 13 頁；檔案的時間固定，以 UTC 顯示。以 Xvfb 截取縮圖模式與預覽模式的雙頁（由右往左），英文與中文各兩張（`docs/images`），預設的視窗大小（1200×800）與深色。字型是 Linux 的（英文 DejaVu Sans、中文 Noto Sans CJK），與 Windows 的略有不同
 
 ## 驗收說明
 
@@ -170,6 +175,14 @@
 - 工作項目 5 完成：`core/AppIdentity`、`resources/linux` 的 .desktop 檔、`cmake/Install.cmake` 的 Linux 規則、`scripts/package-linux.sh`、`resources/licenses/ICU-73.txt`。在 WSL 以 dev-release 打包：AppImage 63 MB（程式本身還帶著除錯資訊 93 MB，工作項目 6 分出）；Qt 的第三方程式碼 70 個、套件 59 個（含系統函式庫）；在 24.04 做的需要 glibc 2.38（加入的系統函式庫來自 24.04），正式的在 CI 的 22.04 做。過程中發現並修正：`objdump` 對非 ELF 檔回傳錯誤，在 `pipefail` 下腳本靜默結束；AppImage 中沒有程式載入的 `qt_zh_TW.qm`；啟動時的 gtk2 設定。測試：`test_AppIdentity`（新增 3 個：名稱與 app ID、.desktop 檔的名稱與圖示、類型涵蓋讀得了的全部：以 Windows 的 MIME 資料庫判斷時 `.cbz` 失敗，改為對照表）。Linux（WSL）的 Debug 建置沒有警告，108 個測試全部通過
 - 工作項目 6 完成：`package-windows.ps1` 與 `package-linux.sh` 加上除錯符號，`package-info.json` 加上程式的 PDB。Windows 的除錯符號壓縮後 38.2 MB（程式的 PDB 93 MB 與 vcpkg 的 22 個）；Linux 的 `tsuzuku.debug` 壓縮後 21 MB，AppImage 63 → 35 MB。確認：以打包的 Release 在 offscreen 下 `--crash access` 產生傾印（PATH 不含開發環境，資料寫在可攜版的 `data`），以小程式（DbgHelp，`build/scratch`）用保存的 PDB 讀出當機在 `tsuzuku::CrashHandler::Crash`（`CrashHandler.cpp:474`）；Linux 的 `tsuzuku.debug` 由腳本以 `addr2line` 確認。BUILD.md 的「分析當機的傾印檔」、project_plan v3.13
 - 下一步：工作項目 7（GitHub Actions 的發布流程）
+
+### 2026-11-30
+
+- 工作項目 7：`release.yml`（`ba44b68`）。`gh workflow run` 回 404：手動執行需要流程已在 main 上，改為在分支上以 `test-release-*` 的 tag 試跑（`7aa06bf`，實作時的決定 12）
+- 第一次試跑（tag `test-release-1`，執行 46293835850）：Linux 的 AppImage（22.04）通過；Windows 在編譯安裝檔時失敗：用了 PATH 上預先裝的 Inno Setup 6，沒有正體中文的語言檔（實作時的決定 14）；24.04 的試開失敗：缺 `libOpenGL.so.0`（實作時的決定 13）。修正後在 WSL 以 dev-release 確認：建置沒有警告、108 個測試通過、程式不再相依 GL 的函式庫、打包與新的檢查通過
+- 工作項目 8：README（英文與正體中文，改寫為 1.0 的介紹）、使用手冊、貢獻指南、`CHANGELOG.md`（1.0.0）、issue 的範本（實作時的決定 15）。使用手冊中介面的名稱以翻譯檔對照，快速鍵、資料的位置、閱讀模式的寬度與程式核對過
+- README 的截圖：`tsuzuku-make-test-images --demo` 與 `scripts/make-screenshots.sh`（實作時的決定 16）。產生工具的這個模式沒有單元測試，同它的其他模式（M12 的動畫、M13 的雙頁、M18.5 的大圖），以截圖確認畫面
+- 建議（範圍以外，交付時請負責人決定）：GitHub 的「私下回報安全問題」（private vulnerability reporting）目前關閉。看圖程式會讀取來路不明的檔案，日後可以開啟，並加上 `SECURITY.md` 說明怎麼回報
 
 ## 驗收紀錄
 
