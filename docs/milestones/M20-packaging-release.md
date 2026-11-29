@@ -1,6 +1,6 @@
 # M20 打包與發布（1.0）
 
-- 狀態：規劃中（2026-11-29 開始，M19.5 通過後）
+- 狀態：進行中（2026-11-29 開始，M19.5 通過後；同日計畫定案）
 - 分支：`m20-packaging-release`
 - 對應的工作項目：project_plan.md 第六階段的 6.2（打包發布）與交付項目；待處理清單 M6-R3、M19-R2；第六階段的階段驗收（`v1.0.0`）
 
@@ -18,7 +18,7 @@
 - **還沒有的**：授權檔（LICENSE）與第三方的授權說明；程式的圖示（視窗與執行檔都是 Qt 預設的圖示）；Windows 執行檔的版本資訊；安裝規則（CMake 的 `install()`）與打包的腳本。README 還是第一階段的內容（「還不能看圖」）
 - **Windows**：建置後以 windeployqt 把 Qt 的 DLL、外掛與 Qt 自己的正體中文翻譯放到執行檔旁；沒有放 VC++ 執行階段（`--no-compiler-runtime`，開發的電腦都有），放了用不到的 TLS 外掛（M6-R3）。vcpkg 的 DLL 由 `tsuzuku_copy_runtime_dlls()` 複製。可攜模式已有（執行檔旁的 `portable.ini`）
 - **當機傾印**：Windows 當機時在記錄檔的資料夾寫 minidump，分析要有同一次建置的 PDB，目前沒有保存
-- **Linux**：vcpkg 的函式庫靜態連結，Qt 是官方的 6.12（aqtinstall）。Qt 6.12 的函式庫需要 glibc 2.34、libstdc++ 3.4.29（GCC 11 的版本）；我們在 Ubuntu 24.04 以 GCC 13 建置的 Release 需要 glibc 2.36、libstdc++ 3.4.30（以 `objdump` 確認）。Ubuntu 22.04 只有 glibc 2.35，不能執行。Wayland 的 app_id 是執行檔的名稱，沒有 .desktop 檔（M19-R2）
+- **Linux**：vcpkg 的函式庫靜態連結，Qt 是官方的 6.12（aqtinstall）。Qt 6.12 的函式庫需要 glibc 2.34、libstdc++ 3.4.29（GCC 11 的版本）；我們在 Ubuntu 24.04 以 GCC 13 建置的 Release 需要 glibc 2.36 以上、libstdc++ 3.4.30 以上（以 `objdump` 確認）。新的 glibc 能執行在舊的環境建置的程式，反過來不行：Ubuntu 24.04（glibc 2.39）以上可以執行，Ubuntu 22.04（2.35）不能。Wayland 的 app_id 是執行檔的名稱，沒有 .desktop 檔（M19-R2）
 - **CI**（`ci.yml`）：Windows 在 `windows-2025`、Linux 在 `ubuntu-24.04`，只建置與測試，沒有打包
 - **公開**：repo 在 2026-11-29 轉為公開（原定 M20 完成後）。轉公開前要確認的三項（roadmap）：授權條款與第三方的授權說明還沒有；私人資訊這次檢查了：以 git 的全部歷史（1,077 個 commit）搜尋負責人的動畫資料夾、MangaMeeyaCE 設定檔的內容（歷史、書籤）、私人的電子郵件與個人資料夾的路徑，都沒有找到；加入過的檔案除了原始碼、文件與腳本，只有測試圖片、測試壓縮檔與 vcpkg 的 patch
 
@@ -108,8 +108,8 @@
 5. **Linux**：
    - 格式：AppImage（**建議**，project_plan 寫的兩個之一：一個檔案、內含 Qt，下載就能執行，靜態的 runtime 不必另外安裝 libfuse2）。Flatpak 有沙箱，開啟任意的資料夾要開放檔案權限，上 Flathub 要審核，1.0 之後視需要
    - 最舊的發行版：
-     - A. 在 Ubuntu 22.04 建置（CI），照 project_plan 支援 Ubuntu 22.04、Debian 12 以上（**建議**）。要以 GCC 12 編譯（目前是 GCC 13），有錯誤在這個節點修正；AI 在 WSL（24.04）做打包的步驟，不另外安裝 22.04
-     - B. 在 Ubuntu 24.04 建置（與 WSL、CI 相同）：Ubuntu 22.04 不能執行，Debian 12 不保證；project_plan 的支援清單改為 Ubuntu 24.04 以上等
+     - A. 在 Ubuntu 22.04 建置（CI），照 project_plan 支援 Ubuntu 22.04、Debian 12 以上（**建議**）：在最舊的環境建置，之後的版本都能執行。要以 GCC 12 編譯（目前是 GCC 13），有錯誤在這個節點修正；AI 在 WSL（24.04）做打包的步驟，不另外安裝 22.04
+     - B. 在 Ubuntu 24.04 建置（與 WSL、CI 相同）：Ubuntu 24.04 以上可以執行；Ubuntu 22.04 不能；Debian 12（glibc 2.36）目前可以，但程式用到較新的函式時就不行，不保證。project_plan 的支援清單改為 Ubuntu 24.04 以上等
    - app ID：`io.github.terry0174.Tsuzuku`（照 repo 的網址，.desktop 檔與 Wayland 用；定了之後不改）
 6. **程式碼簽章**（沒有簽章時，第一次執行下載的安裝檔，Windows 的 SmartScreen 會顯示「Windows 已保護您的電腦」，要按「其他資訊」→「仍要執行」；防毒軟體也較容易誤判）：
    - A. 1.0 不簽章，使用手冊說明怎麼執行；1.0 之後申請 SignPath Foundation（**建議**：開源專案免費；條件是 OSI 認可的授權、由 CI 從公開的原始碼自動建置、所有成員以兩步驟驗證登入；發行者顯示為 SignPath Foundation）
@@ -129,6 +129,8 @@
    - A. 一個節點（**建議**：工作項目多，但大多是腳本與文件）
    - B. 拆成 M20 打包（工作項目 1–7、9）與 M20.5 文件與發布（8、10 與階段驗收）
 
+負責人（2026-11-29）：1–9 都照建議。問題 5 負責人問到「需要 glibc 2.36」是不是無法在 Ubuntu 24.04 以上執行：相反，24.04 以上可以，不能執行的是較舊的 22.04；現況與問題 5 的寫法改清楚。
+
 ## 實作時的決定
 
 ## 驗收說明
@@ -143,7 +145,8 @@
 - Linux：以 `objdump` 看 Qt 6.12 的函式庫與我們的 Release 需要的 glibc、libstdc++ 的版本（見現況）
 - 公開前的私人資訊檢查：見現況
 - 查工具的授權與 CI 的環境：Inno Setup（zlib 類的授權，6.5 起請商業使用者購買授權）、WiX（v6 起的開源維護費）、SignPath Foundation 的條件、AppImage 的靜態 runtime；CI 的 `windows-2025` 可能沒有預先安裝 Inno Setup（runner-images 的 issue），發布流程中自己安裝
-- 下一步：等負責人回答待確認問題 1–9
+- 負責人：待確認問題 1–9 都照建議，計畫定案；決定寫進 project_plan v3.07（開啟方式的檔案關聯、跨平台編譯設定、6.2、授權、文件計畫、風險評估）
+- 下一步：工作項目 1 先畫候選的圖示請負責人選；等待時做不依賴圖示的工作項目 2、3
 
 ## 驗收紀錄
 

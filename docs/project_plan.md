@@ -289,7 +289,7 @@ v2.2 以前規劃以 libvips 解碼與縮放。建立建置設定時才發現，
 - **開啟資料夾的其他方式**：在縮圖模式中雙擊或按 Enter 開啟資料夾、壓縮檔，「開啟資料夾」（Ctrl+Shift+O）、以「開啟檔案」選擇壓縮檔、在位置欄輸入路徑（M14-10），都依「開啟資料夾」的設定；上一層、上一頁、下一頁、縮圖模式的 Ctrl+→ ←、閱讀歷史、啟動時開啟上次的位置照舊（M14 驗收時負責人決定）
 - **拖放**：把檔案或資料夾拖到視窗上開啟，規則同上
 - **沒有指定路徑**（直接執行程式）：開啟上次關閉時的位置；找不到或無法存取時（例如外接硬碟沒有接上），顯示提示畫面
-- **Windows 檔案關聯**：由安裝程式設定。使用者可以勾選要關聯的副檔名；`.zip` 預設不勾，避免搶走壓縮軟體的關聯
+- **Windows 檔案關聯**：由安裝程式設定。使用者可以勾選要關聯的副檔名：圖片與漫畫壓縮檔（`.cbz`、`.cbr`、`.cb7`、`.cbt`）預設勾，一般的壓縮檔（`.zip`、`.rar`、`.7z`、`.tar`）預設不勾，避免搶走壓縮軟體的關聯（M20；原本只寫 `.zip`）。Windows 10、11 不讓程式自己變成預設的開啟程式：勾選是把 Tsuzuku 登記為可以開啟的程式（「開啟檔案」的清單與「預設應用程式」），由使用者選擇。另有資料夾的右鍵選單「以 Tsuzuku 開啟」（預設勾；Windows 11 在「顯示更多選項」之下）
 - **只開一個視窗**：程式已經在執行時，再次開啟檔案（例如在檔案總管中雙擊）會交給既有的視窗，不另開新視窗；這也避免多個執行個體同時寫入設定與閱讀歷史而互相覆蓋。可攜版與安裝版的資料位置不同，可以同時執行（實作見「只開一個視窗（SingleInstance）」）
 
 ### 6. 滑鼠操作
@@ -2241,7 +2241,7 @@ class TaskScheduler {
 **注意**：
 - Qt 6 只支援 Windows 10（1809 以上）與 Windows 11
 - Qt 6.12 是最後支援 Windows 10 的 Qt 版本
-- 部署時以 `windeployqt` 收集 Qt 的 DLL，以及 Qt 本身需要的 plugins（例如 `platforms/qwindows.dll`）。開發時每次建置後也會自動執行 `windeployqt`，讓建置資料夾中的執行檔可以直接執行；vcpkg 的 DLL 則由 vcpkg 的 toolchain 自動複製
+- 部署時以 `windeployqt` 收集 Qt 的 DLL，以及 Qt 本身需要的 plugins（例如 `platforms/qwindows.dll`）；安裝檔以 Inno Setup 7 製作，可攜版是同一份檔案加上 `portable.ini`（M20）。開發時每次建置後也會自動執行 `windeployqt`，讓建置資料夾中的執行檔可以直接執行；vcpkg 的 DLL 則由 vcpkg 的 toolchain 自動複製
 - vcpkg 有些 port 以 git 透過 HTTPS 下載原始碼（例如 libavif 需要的 libyuv）。如果 Git 出現憑證錯誤（常見於防毒軟體或代理伺服器攔截 HTTPS 的環境），改用 Windows 的憑證存放區：`git config --global http.sslBackend schannel`
 
 ### macOS
@@ -2265,7 +2265,7 @@ class TaskScheduler {
 **相依套件**：
 - 發行版套件庫中的 Qt 可能太舊（例如 Ubuntu 24.04 為 Qt 6.4），開發時使用 Qt 官方安裝程式或 aqtinstall
 - 解碼函式庫、libzip、libarchive 使用 vcpkg，與其他平台相同的版本
-- 以 AppImage（linuxdeploy 與 linuxdeploy-plugin-qt）或 Flatpak（KDE Runtime）發布，內含 Qt，不依賴系統的 Qt 版本
+- 以 AppImage 發布，內含 Qt，不依賴系統的 Qt 版本（M20：linuxdeploy 與 linuxdeploy-plugin-qt 收集 Qt，appimagetool 以靜態的 runtime 包裝，不需要 libfuse2；Flatpak 在 1.0 之後視需要）。在支援的發行版中最舊的 Ubuntu 22.04 建置（CI）：新的 glibc 能執行在舊的環境建置的程式，反過來不行（在 Ubuntu 24.04 建置的需要 glibc 2.36，22.04 只有 2.35）。app ID 為 `io.github.terry0174.Tsuzuku`（.desktop 檔的名稱與 Wayland 的 app_id）
 
 **顯示**：X11 或 Wayland 照 Qt 的選擇：有 Wayland 時（Wayland 的桌面、WSLg）優先用 Wayland，否則 X11（M19）。拖曳圖畫在主視窗內，兩者都能用。Wayland 上由 Qt 畫外框的桌面（GNOME、WSLg）用 GNOME 樣式（有細框線與陰影），淺色、深色照桌面的設定。使用者設定了 `QT_QPA_PLATFORM`、`QT_WAYLAND_DECORATION` 時照它的。Wayland 上已知的差異（M19 的調查，負責人接受）：視窗的位置由桌面決定，不會還原（大小會）；書籤列與選單的書籤不能拖到書籤管理員的視窗（放開滑鼠前事件只交給按下的視窗）；已顯示的提示移到新位置時，桌面不支援時停在原處；別的程式複製之後，「剪下」的標記要回到程式才更新；GNOME 樣式外框的淺色、深色照桌面的設定
 
@@ -2627,9 +2627,9 @@ class TaskScheduler {
 **6.2 打包發布**：
 1. 撰寫使用者文件
 2. 製作安裝檔與可攜版：
-   - Windows：windeployqt + NSIS／WiX 安裝程式（可勾選要關聯的副檔名，`.zip` 預設不勾）；另提供可攜版 ZIP（內含 `portable.ini`）
+   - Windows：windeployqt + Inno Setup 7 的安裝程式（M20 決定，原本是 NSIS／WiX：免費、腳本簡單、「只為我安裝」不需要系統管理員；可勾選要關聯的副檔名，見「開啟方式」）；另提供可攜版 ZIP（內含 `portable.ini`）。1.0 不簽章（SmartScreen 會警告，使用手冊說明），之後申請 SignPath Foundation（開源專案免費）
    - macOS：不打包（不保證支援，2026-11-27 負責人）
-   - Linux：AppImage／Flatpak
+   - Linux：AppImage（在 Ubuntu 22.04 建置，見「跨平台編譯設定」的 Linux；Flatpak 在 1.0 之後視需要）
 3. 準備 GitHub Release
 4. 撰寫 README 與貢獻指南
 5. 設定自動打包與發布（GitHub Actions）
@@ -2682,6 +2682,8 @@ class TaskScheduler {
 
 **建議**：採用 **GPLv3**，維持開源精神，與原版 MangaMeeyaCE 一致
 
+**決定**（2026-11-29 負責人，M20）：GPLv3，第 3 版或之後的版本（GPL-3.0-or-later）
+
 **相依套件授權**：Qt（LGPLv3）以動態連結使用。解碼函式庫（libjpeg-turbo、libpng、libwebp、libavif、dav1d、libjxl）、libzip、libarchive 以及它們的相依套件都是 BSD 類的寬鬆授權，stb_image_resize2 為 public domain 或 MIT，所以 macOS、Linux 上的靜態連結也沒有限制，GPLv3 與 MIT 都可以選擇。
 
 ## 品質保證
@@ -2718,15 +2720,19 @@ class TaskScheduler {
 
 ## 文件計畫
 
-1. **README.md**：專案介紹、功能、截圖
+使用者看的文件（README、使用手冊、貢獻指南、更新說明）正體中文與英文各一份（M20，2026-11-29 負責人）。
+
+1. **README.md**：專案介紹、功能、截圖、下載與安裝、建置
 2. **BUILD.md**：各平台的詳細建置說明（Qt、vcpkg、CMake presets）
-3. **ARCHITECTURE.md**：架構設計文件
-4. **CONTRIBUTING.md**：貢獻指南
-5. **API.md**：核心模組 API 文件
-6. **USER_GUIDE.md**：使用手冊（含可攜模式、如何查看記錄檔、回報錯誤）
-7. **development_process.md**：開發流程（已建立）
-8. **roadmap.md**：驗收節點與進度（已建立）
-9. **CLAUDE.md**：AI 的開發規則，以及建置與測試的指令（M1 建立）
+3. **ARCHITECTURE.md**：不另外寫（M20）：架構在本文件的「專案架構設計」與「核心功能模組設計」
+4. **CONTRIBUTING.md**：貢獻指南：歡迎 issue（錯誤回報、建議）；PR 先開 issue 討論，由負責人決定（M20）
+5. **API.md**：不另外寫（M20）：Tsuzuku 沒有給其他程式用的 API
+6. **USER_GUIDE.md**：使用手冊（含安裝、可攜模式、如何查看記錄檔與當機傾印、回報錯誤）
+7. **CHANGELOG.md**：每個版本的更新說明（M20）
+8. **LICENSE** 與第三方的授權說明（M20）
+9. **development_process.md**：開發流程（已建立）
+10. **roadmap.md**：驗收節點與進度（已建立）
+11. **CLAUDE.md**：AI 的開發規則，以及建置與測試的指令（M1 建立）
 
 ## 風險評估
 
@@ -2752,7 +2758,8 @@ class TaskScheduler {
 | 大型壓縮檔效能 | 低 | 建立索引、延遲解壓縮 |
 | Windows 10 支援期限 | 中 | Qt 6.12 是最後支援 Windows 10 的版本。以 Qt 6.12 LTS 為基準，日後升級 Qt 時再決定是否停止支援 Windows 10（Windows 10 已於 2025 年 10 月結束支援） |
 | Qt 部署體積較大 | 低 | windeployqt 排除不需要的模組與翻譯檔 |
-| Linux 發行版內建的 Qt 版本太舊 | 低 | 以 AppImage／Flatpak 發布，內含 Qt |
+| Linux 發行版內建的 Qt 版本太舊 | 低 | 以 AppImage 發布，內含 Qt；在 Ubuntu 22.04 建置，glibc 2.35 以上的發行版都能執行 |
+| 沒有程式碼簽章：SmartScreen 的警告、防毒軟體誤判 | 中 | 1.0 不簽章，使用手冊說明；1.0 之後申請 SignPath Foundation（開源專案免費，2026-11-29 負責人） |
 | 相依函式庫相容性 | 低 | 以 vcpkg 固定版本 |
 
 ## 成功指標
@@ -2795,13 +2802,16 @@ class TaskScheduler {
 
 ---
 
-**文件版本**：3.06
+**文件版本**：3.07
 **最後更新**：2026-11-29
 **狀態**：第六階段開發中，進度見 [roadmap.md](roadmap.md)
 
 **更新說明**：
 
-**v3.06（本次更新）**：
+**v3.07（本次更新）**：
+- M20 計畫定案（2026-11-29 負責人）：開啟方式的 Windows 檔案關聯（預設勾選哪些、Windows 10、11 的限制、資料夾的右鍵選單）；跨平台編譯設定（Windows 以 Inno Setup 7 製作安裝檔；Linux 以 AppImage 發布、在 Ubuntu 22.04 建置、app ID）；6.2 的打包（Inno Setup 7、1.0 不簽章、Linux 只有 AppImage）；授權決定為 GPLv3（第 3 版或之後的版本）；文件計畫（使用者文件正體中文與英文、ARCHITECTURE.md 與 API.md 不另外寫、加上 CHANGELOG.md 與授權）；風險評估（AppImage、程式碼簽章）
+
+**v3.06**：
 - M19.5 驗收：成功指標加上與 MangaMeeyaCE、Honeyview 的對照結果（最後一次完整的對照）、圖片切換與 1,000 張縮圖的實測；覆蓋率改為節點完成時的數字
 
 **v3.05**：
