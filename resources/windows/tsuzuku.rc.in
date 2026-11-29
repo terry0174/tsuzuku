@@ -1,0 +1,36 @@
+// The Windows executable's icon and version (docs/milestones/
+// M20-packaging-release.md), configured by src/CMakeLists.txt. ASCII only:
+// rc.exe reads the file in the system's code page.
+// Qt takes IDI_ICON1 as the class icon of its windows; Explorer shows the
+// first icon of the file.
+#include <winver.h>
+
+IDI_ICON1 ICON "@TSUZUKU_ICON_FILE@"
+
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION @PROJECT_VERSION_MAJOR@,@PROJECT_VERSION_MINOR@,@PROJECT_VERSION_PATCH@,0
+PRODUCTVERSION @PROJECT_VERSION_MAJOR@,@PROJECT_VERSION_MINOR@,@PROJECT_VERSION_PATCH@,0
+FILEFLAGSMASK VS_FFI_FILEFLAGSMASK
+FILEFLAGS 0x0L
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+FILESUBTYPE VFT2_UNKNOWN
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "FileDescription", "Tsuzuku"
+            VALUE "FileVersion", "@PROJECT_VERSION@"
+            VALUE "InternalName", "tsuzuku"
+            VALUE "LegalCopyright", "Copyright (C) 2026 terry0174"
+            VALUE "OriginalFilename", "tsuzuku.exe"
+            VALUE "ProductName", "Tsuzuku"
+            VALUE "ProductVersion", "@PROJECT_VERSION@"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END

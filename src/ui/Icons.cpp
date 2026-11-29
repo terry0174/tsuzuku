@@ -26,7 +26,8 @@ namespace {
 // colour as currentColor, and the accent of the theme as accentColor (the
 // filled star of a bookmark, M18; the disabled colour when disabled). The
 // palette is read each time, so the icon follows the theme; pixmaps are kept
-// per size and colours.
+// per size and colours. An SVG with neither keeps its own colours (the
+// failure icons, the program's icon).
 class ThemedIconEngine : public QIconEngine {
 public:
     ThemedIconEngine(QString name, QByteArray svg) : name_(std::move(name)), svg_(std::move(svg)) {}
@@ -119,6 +120,11 @@ QIcon ThemedIcon(const QString& name)
         return {};
     }
     return QIcon(new ThemedIconEngine(name, file.readAll()));
+}
+
+QIcon AppIcon()
+{
+    return ThemedIcon(QStringLiteral("tsuzuku"));
 }
 
 int ToolBarIconSide(const QFont& font)

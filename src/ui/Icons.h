@@ -22,4 +22,10 @@ int ToolBarIconSide(const QFont& font);
 // without a file.
 QIcon ThemedIcon(const QString& name);
 
+// The program's icon (resources/icons/tsuzuku.svg, docs/milestones/
+// M20-packaging-release.md, 程式的圖示): a white つ on a red tile, in its own
+// colours whatever the theme, drawn for each size asked; the windows' icon.
+// The Windows executable's .ico is made from the same SVG (tools/make-icons).
+QIcon AppIcon();
+
 }  // namespace tsuzuku

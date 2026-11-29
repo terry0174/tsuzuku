@@ -19,6 +19,7 @@
 #include "diagnostics/LogCategories.h"
 #include "diagnostics/StartupTimeline.h"
 #include "ui/Appearance.h"
+#include "ui/Icons.h"
 #include "ui/MainWindow.h"
 #include "ui/Screenshot.h"
 #include "ui/ShowAnimation.h"
@@ -73,6 +74,8 @@ int main(int argc, char* argv[])
     tsuzuku::ChooseQtPlatform();  // before the application: on Linux GNOME's frame (M19)
     QApplication app(argc, argv);
     tsuzuku::StartupTimeline::Mark(QStringLiteral("Qt"));
+    // Every window's, the message boxes of --help and the like included (M20).
+    QApplication::setWindowIcon(tsuzuku::AppIcon());
 
     tsuzuku::Application application(QCoreApplication::arguments(),
                                      QCoreApplication::applicationDirPath());

@@ -22,3 +22,6 @@ third_party/stb_image_resize2/LICENSE -text
 tests/archives/** binary
 tests/archives/README.md text diff merge
 tests/archives/libarchive/COPYING -text diff
+
+# 程式的圖示（Windows 的 .ico，由 tools/make-icons 產生）照原樣保存
+*.ico binary

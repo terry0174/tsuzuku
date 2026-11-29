@@ -71,6 +71,8 @@ private slots:
     void themedIcon_failureIcons_haveColoursOfTheirOwn();
     void pixmap_accentColour_isTheAccentOfTheTheme();
     void pixmap_accentColourDisabled_isTheDisabledTextColour();
+    void appIcon_eitherTheme_keepsItsOwnColours();
+    void appIcon_eachSize_isDrawnAtThatSize();
 };
 
 void TestIcons::themedIcon_everyToolBarIcon_exists_data()
@@ -179,6 +181,35 @@ void TestIcons::pixmap_accentColourDisabled_isTheDisabledTextColour()
     const QColor disabled = QApplication::palette().color(QPalette::Disabled, QPalette::WindowText);
     const QIcon icon = ThemedIcon(QStringLiteral("star-filled"));
     QVERIFY(AllNear(SolidColors(icon.pixmap(kLargeSize, QIcon::Disabled)), disabled));
+}
+
+void TestIcons::appIcon_eitherTheme_keepsItsOwnColours()
+{
+    // The program's icon (docs/milestones/M20-packaging-release.md, 程式的圖示):
+    // a white つ on a red tile, whatever the theme.
+    const QIcon icon = AppIcon();
+    QVERIFY(!icon.isNull());
+    QList<QImage> images;
+    for (const ThemePreference theme : {ThemePreference::Dark, ThemePreference::Light}) {
+        ApplyTheme(theme);
+        images.append(icon.pixmap(kLargeSize).toImage());
+    }
+    ApplyTheme(ThemePreference::Dark);
+    QCOMPARE(images[0], images[1]);
+    const QColor tile = images[0].pixelColor(6, 32);  // left of the つ, halfway down
+    QVERIFY2(tile.red() > 180 && tile.green() < 110 && tile.blue() < 80, qPrintable(tile.name()));
+    QCOMPARE(images[0].pixelColor(38, 20), QColor(Qt::white));  // the top of its curve
+}
+
+void TestIcons::appIcon_eachSize_isDrawnAtThatSize()
+{
+    // Drawn for the size asked (the window's small and large icons), not
+    // scaled from one picture.
+    for (const int side : {16, 20, 32, 48, 256}) {
+        const QImage image = AppIcon().pixmap(QSize(side, side)).toImage();
+        QCOMPARE(image.size(), QSize(side, side));
+        QCOMPARE(qAlpha(image.pixel(side / 2, side / 4)), 255);  // covered: the tile
+    }
 }
 
 }  // namespace tsuzuku

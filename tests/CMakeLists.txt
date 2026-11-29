@@ -288,6 +288,18 @@ tsuzuku_add_test(test_VfsTypes
 tsuzuku_add_test(test_Translations
     SOURCES resources/test_Translations.cpp
 )
+# The executable's icon and version (docs/milestones/M20-packaging-release.md).
+if(WIN32)
+    tsuzuku_add_test(test_WindowsResources
+        SOURCES resources/test_WindowsResources.cpp
+        LIBRARIES Version
+    )
+    target_compile_definitions(test_WindowsResources PRIVATE
+        TSUZUKU_EXE="$<TARGET_FILE:tsuzuku>"
+        TSUZUKU_VERSION="${PROJECT_VERSION}"
+    )
+    add_dependencies(test_WindowsResources tsuzuku)
+endif()
 tsuzuku_add_test(test_Appearance
     SOURCES ui/test_Appearance.cpp
     LIBRARIES tsuzuku_ui
@@ -439,6 +451,12 @@ if(TARGET tsuzuku_decode_check)
         SOURCES tools/test_DecodeCheck.cpp archive/ZipWriter.h image/ImageCompare.h
                 image/TestImages.h
         LIBRARIES tsuzuku_decode_check
+    )
+endif()
+if(TARGET tsuzuku_make_icons)
+    tsuzuku_add_test(test_MakeIcons
+        SOURCES tools/test_MakeIcons.cpp
+        LIBRARIES tsuzuku_make_icons
     )
 endif()
 if(TARGET tsuzuku_memory_check)

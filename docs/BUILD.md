@@ -351,6 +351,14 @@ build\dev-release\tsuzuku-make-test-images.exe --measure-animations "$env:TEMP\m
 
 `--animations` 寫出驗收用的動畫（`make-test-folders.ps1` 建立 `animation` 時呼叫，內容見 [M12](milestones/M12-animation.md) 的驗收清單）；`--measure-animations` 寫出量測用的 500 × 500、60 格的 GIF 與 1280 × 720、120 格的 WebP。號碼以筆畫畫出，不用字型，每次產生的檔案相同。Debug 建置寫出驗收用的動畫約 2 分鐘，Release 約 7 秒。
 
+### 程式的圖示
+
+視窗的圖示是 [resources/icons/tsuzuku.svg](../resources/icons/tsuzuku.svg)；Windows 執行檔的圖示 [resources/windows/tsuzuku.ico](../resources/windows/tsuzuku.ico) 由它產生（16、20、24、32、40、48、64 像素的點陣圖與 256 像素的 PNG，M20），版本資訊在 [resources/windows/tsuzuku.rc.in](../resources/windows/tsuzuku.rc.in)。改了 SVG 之後重新產生並 commit，`test_MakeIcons` 會檢查兩者一致：
+
+```powershell
+build\dev\tsuzuku-make-icons.exe resources\icons\tsuzuku.svg resources\windows\tsuzuku.ico
+```
+
 ## 模糊測試
 
 以 libFuzzer 與 AddressSanitizer 測試圖片的格式判斷、EXIF 與檔案結構的解析、各格式的解碼器，以及壓縮檔的讀取（[fuzz/](../fuzz)），以測試圖片集與測試用的壓縮檔（`tests/archives`）作為起始的語料。CMake 選項 `TSUZUKU_BUILD_FUZZERS` 會以 AddressSanitizer 與 libFuzzer 的涵蓋率編譯整個程式（第三方函式庫除外），因此另外使用一個建置資料夾：

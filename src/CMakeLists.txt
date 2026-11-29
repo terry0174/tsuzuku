@@ -298,6 +298,7 @@ qt_add_resources(tsuzuku_ui "icons"
         "${PROJECT_SOURCE_DIR}/resources/icons/play.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/refresh.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/star.svg"
+        "${PROJECT_SOURCE_DIR}/resources/icons/tsuzuku.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/star-filled.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/unsupported.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/up.svg"
@@ -323,6 +324,17 @@ set_target_properties(tsuzuku PROPERTIES
 )
 target_link_libraries(tsuzuku PRIVATE tsuzuku_ui)
 tsuzuku_enable_warnings(tsuzuku)
+# The Windows executable's icon, for Explorer and the shortcuts, and its
+# version, for the file's properties (docs/milestones/M20-packaging-release.md).
+# The .ico is made from the window's icon by tools/make-icons.
+if(WIN32)
+    set(TSUZUKU_ICON_FILE "${PROJECT_SOURCE_DIR}/resources/windows/tsuzuku.ico")
+    configure_file("${PROJECT_SOURCE_DIR}/resources/windows/tsuzuku.rc.in"
+                   "${CMAKE_CURRENT_BINARY_DIR}/tsuzuku.rc" @ONLY)
+    target_sources(tsuzuku PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/tsuzuku.rc")
+    set_source_files_properties("${CMAKE_CURRENT_BINARY_DIR}/tsuzuku.rc"
+                                PROPERTIES OBJECT_DEPENDS "${TSUZUKU_ICON_FILE}")
+endif()
 tsuzuku_copy_runtime_dlls(tsuzuku)
 
 # Make the build tree runnable on Windows: copy the Qt DLLs, plugins and Qt's
