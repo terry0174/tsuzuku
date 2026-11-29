@@ -1,0 +1,182 @@
+# Tsuzuku User Guide
+
+[正體中文](USER_GUIDE.zh-TW.md)
+
+Tsuzuku is a viewer for manga and pictures: open a folder or an archive, find the volume you want among its thumbnails, and read it one page, two pages, or one long scroll at a time.
+
+- [Installing](#installing)
+- [Opening manga](#opening-manga)
+- [The three modes](#the-three-modes)
+- [Bookmarks and reading history](#bookmarks-and-reading-history)
+- [Keyboard shortcuts](#keyboard-shortcuts)
+- [Settings](#settings)
+- [Where the data is kept](#where-the-data-is-kept)
+- [Reporting a problem](#reporting-a-problem)
+- [Questions](#questions)
+
+## Installing
+
+Download it from the [Releases on GitHub](https://github.com/terry0174/tsuzuku/releases).
+
+### Windows
+
+Windows 10 (1809 or later) or Windows 11, 64-bit.
+
+**The installer** (`Tsuzuku-<version>-windows-x64-setup.exe`):
+
+- At the start, choose to install for you only (no administrator needed) or for all users
+- Tick the files to open with Tsuzuku: pictures and comic archives (`.cbz`, `.cbr`, `.cb7`, `.cbt`) are ticked; other archives (`.zip`, `.rar`, `.7z`, `.tar`) are not, so as not to take them from your archive program. Also "Open with Tsuzuku" in the context menu of folders
+- Windows lets no program make itself the default for a type: the types you tick show Tsuzuku in "Open with" and in Settings → Apps → Default apps, where you choose
+- In Windows 11's context menu, "Open with Tsuzuku" is under "Show more options"
+- To update, run the newer installer; Tsuzuku is closed first if it runs
+- To uninstall: Settings → Apps. Your settings, bookmarks and reading history stay (see [Where the data is kept](#where-the-data-is-kept))
+
+**The portable version** (`Tsuzuku-<version>-windows-x64-portable.zip`): unzip it anywhere (a USB drive, for example) and run `tsuzuku.exe` in it. Its settings and data stay in the `data` folder beside it, nothing on the computer; delete `portable.ini` to use the system's usual places instead.
+
+The first time you run a downloaded file, Windows may say "Windows protected your PC": Tsuzuku is not code-signed yet. Click "More info", then "Run anyway".
+
+### Linux
+
+Download `Tsuzuku-<version>-x86_64.AppImage`, make it executable and run it:
+
+```bash
+chmod +x Tsuzuku-*-x86_64.AppImage
+./Tsuzuku-*-x86_64.AppImage
+```
+
+- It needs glibc 2.35 or later: Ubuntu 22.04, Debian 12 and later, and recent Fedora, Arch and others. Qt and the other libraries are in the AppImage: nothing else to install, not libfuse2 either
+- It works on X11 and Wayland
+- To have it in the applications menu and open files with it from the file manager, use an AppImage integration tool, such as Gear Lever or AppImageLauncher
+
+## Opening manga
+
+- In Explorer, right-click a folder and choose "Open with Tsuzuku", or open a picture or archive with "Open with" → Tsuzuku
+- Drag files or folders onto the window
+- File → Open File (Ctrl+O), File → Open Folder (Ctrl+Shift+O)
+- Type a path in the location bar of the toolbar and press Enter; a path inside an archive works too
+- From the command line: `tsuzuku <path>`
+- Started without a path, it opens where you were last time
+
+A folder or archive with pictures opens in the preview mode at its first page; one without pictures (a folder of volumes, say) in the thumbnail mode. A picture opens at that picture, among the others of its folder. Which mode they open in can be changed in Settings → General.
+
+When Tsuzuku already runs, what you open goes to its window instead of a new one.
+
+**Formats**:
+
+- Pictures: JPEG, PNG, GIF, WebP, AVIF, JPEG XL, TIFF, BMP. Animated GIF, WebP, AVIF and JPEG XL play
+- Archives: ZIP (`.zip`, `.cbz`), RAR (`.rar`, `.cbr`, RAR5 included), 7z (`.7z`, `.cb7`), TAR (`.tar`, `.cbt`, compressed with gzip, xz and others too). Archives with a password and split RAR archives are not supported
+- Japanese, Chinese and Korean file names in archives are decoded by guessing their encoding; when the guess is wrong, choose it with File Name Encoding in the context menu of the thumbnail
+- Files are recognized by their content: one with the wrong extension (a `.cbz` that is a RAR archive) still opens
+
+## The three modes
+
+Press 1, 2 and 3 to switch: **1** the thumbnail mode, **2** the preview mode, **3** the reading mode (also in the View menu).
+
+### Thumbnail mode
+
+Browse as in a file manager: folders and archives show their covers (their first picture), and the one you read last shows the page you reached.
+
+- Double-click or Enter opens; Backspace goes up a level; Alt+← and Alt+→ go back and forward
+- Thumbnail size: Ctrl+=, Ctrl+- or Ctrl+wheel
+- Sort: View → Sort By: name (in natural order: 1, 2, 10), date modified or size, also reversed
+- Search: Ctrl+F shows only the items whose names match (ignoring case, and full-width against half-width characters)
+- Ctrl+→ and Ctrl+← go to the next and previous folder or archive beside this one
+- Files: copy (Ctrl+C), cut (Ctrl+X), paste (Ctrl+V), move to the Recycle Bin (Delete), rename (F2), new folder (Ctrl+Shift+N), undo (Ctrl+Z). Drag thumbnails onto a folder among them to move them, or onto the bookmarks bar to bookmark them
+
+### Preview mode
+
+One page, or two side by side, at a time.
+
+- **Turning pages**: → next page, ← previous page; Space, the mouse wheel; a click on the right half of the page turns forward, on the left half back; Home and End go to the first and last page. The keys turn the same way whatever the reading direction
+- **The next volume**: turning past the last page goes on to the next folder or archive beside this one (or back to the first page, or nowhere, as set in the settings); Ctrl+→ and Ctrl+← go there at once
+- **Going to a page**: drag the page slider at the bottom, which shows the pages around; or press Ctrl+G, type the page number and press Enter
+- **Display mode** (M, or View → Display Mode): fit to window, fit to width, fit to height, original size, or a size of your own. Ctrl+= and Ctrl+- zoom, Ctrl+0 fits to the window, Ctrl+1 shows the original size
+- **Two pages**: D switches. View → Reading Direction chooses right to left (Japanese manga) or left to right. C shows the cover alone or not, W wide pictures (spreads) alone or not; Shift+D and Ctrl+Shift+D put a blank page before or after the current pair, to set pairs that are one page off right
+- **Rotating**: R to the right, Shift+R to the left, this page only
+- **Full screen**: F11; Tab shows or hides the bars above and below
+- **Quality**: I switches the interpolation (by default area averaging when shrinking, bicubic when enlarging)
+- **Animation**: P plays or pauses, `.` and `,` the next and previous frame, `]` and `[` faster and slower, `\` back to normal speed
+
+### Reading mode
+
+All the pages, one below the other, for webtoons.
+
+- The wheel, ↓ and ↑ scroll; Space and Shift+Space scroll a screen; → and ← go to the next and previous page; Home and End to the start and end; you can also drag
+- **Page width**: Ctrl+=, Ctrl+- or Ctrl+wheel changes it, Ctrl+0 goes back to 100%; M switches between a percentage of the window's width and the original size; click the width in the status bar to type it
+- Scrolling on past the end of the last page goes on to the next folder (as set for the preview mode)
+
+## Bookmarks and reading history
+
+- **Reading history**: the History menu lists the last 10 volumes you read and the page you reached; click one to go back to that page
+- **Bookmarks**: Ctrl+D or the star at the end of the location bar bookmarks the folder, archive or page you are at. The bookmarks are on the bookmarks bar (Ctrl+Shift+B shows it), in the Bookmarks menu and in the Bookmark Manager, in folders you arrange by dragging; they can be exported and imported
+
+## Keyboard shortcuts
+
+The usual ones; all can be changed in Settings → Keyboard Shortcuts.
+
+| Keys | What they do |
+|------|--------------|
+| 1, 2, 3 | Thumbnail, preview, reading mode |
+| → ← | Next, previous page (thumbnail mode: select the next, previous item) |
+| Space, Shift+Space | A screen down, up |
+| Home, End | First, last page |
+| Ctrl+→, Ctrl+← | Next, previous folder or archive |
+| Ctrl+G | Go to a page |
+| Backspace | Up a level |
+| Alt+←, Alt+→ | Back, forward |
+| F11 | Full screen |
+| Tab | Show or hide the bars |
+| D | One page or two |
+| M | Switch the display mode (reading mode: the page width) |
+| Ctrl+=, Ctrl+-, Ctrl+0, Ctrl+1 | Zoom in, zoom out, fit to window, original size |
+| R, Shift+R | Rotate right, left |
+| I | Switch the interpolation |
+| P | Play, pause an animation |
+| Ctrl+F | Search (thumbnail mode) |
+| Ctrl+D | Bookmark |
+| Ctrl+O, Ctrl+Shift+O | Open a file, a folder |
+| Ctrl+I, Ctrl+E | Image information, error list |
+| Ctrl+, | Settings |
+
+## Settings
+
+File → Settings (Ctrl+,):
+
+- **General**: language (English, Traditional Chinese), theme (dark, light, as the system), font size, the mode folders and pictures open in, interpolation
+- **Thumbnail Mode**, **Preview Mode**, **Reading Mode**: each mode's options, such as the thumbnail size, what turning past the last page does, hiding the bars, the gap between pages
+- **Animation**: playback speed, autoplay, looping
+- **File Operations**: whether to ask before deleting, an external program
+- **Keyboard Shortcuts**: the keys of each action
+- **Memory**: the size of the caches of pages and thumbnails
+- **Advanced**: the log files, crash dumps
+
+## Where the data is kept
+
+Help → About Tsuzuku lists the actual places. Usually:
+
+| | Windows | Linux |
+|---|---------|-------|
+| Settings (`settings.json`) | `%LOCALAPPDATA%\Tsuzuku` | `~/.config/Tsuzuku` |
+| Bookmarks, reading history | `%APPDATA%\Tsuzuku` | `~/.local/share/Tsuzuku` |
+| Log files | `%LOCALAPPDATA%\Tsuzuku\logs` | `~/.local/share/Tsuzuku/logs` |
+
+The portable version (Windows) keeps them all in the `data` folder beside `tsuzuku.exe`. After uninstalling, delete these folders if you do not need them any more.
+
+## Reporting a problem
+
+Report it in the [Issues on GitHub](https://github.com/terry0174/tsuzuku/issues), with:
+
+- What Help → About Tsuzuku copies with its Copy button (the version, the system and the libraries)
+- The steps that lead to it
+- The log: Help → Open Log Folder, the newest `tsuzuku-<date>-<time>.log`
+- On Windows, after a crash, the `.dmp` file in the same folder; Tsuzuku tells you about it when it starts next
+
+A picture that cannot be read says why on the page; this session's failures are listed in the Error List (Ctrl+E).
+
+## Questions
+
+- **HEIC pictures do not open**: HEIC and HEIF are not supported in this version
+- **An archive with a password does not open**: not supported; its pages say so
+- **Windows says "Windows protected your PC"**: see [Installing](#windows)
+- **An antivirus blocks deleting or moving files**: Tsuzuku is not code-signed yet, and some antivirus programs (ransomware protection, for example) block unsigned programs from changing protected folders; allow Tsuzuku in the antivirus
+- **The AppImage does not run**: check that it is executable, and that the distribution's glibc is 2.35 or later (`ldd --version`)
