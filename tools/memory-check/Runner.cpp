@@ -158,8 +158,10 @@ private:
         sample.commit = memory->commit;
         sample.working_set = memory->working_set;
         if (preview_ != nullptr) {
-            sample.page =
-                double(preview_->GetCache().GetBytes()) / kBytesPerMib;  // the reading mode's too
+            // The reading mode's too, and the pages being freed on another
+            // thread, cache memory until they are (M19.5).
+            const ImageCache& cache = preview_->GetCache();
+            sample.page = double(cache.GetBytes() + cache.GetFreeingBytes()) / kBytesPerMib;
         }
         sample.thumbnails = double(window_.GetThumbnailService().GetCacheBytes()) / kBytesPerMib;
         sample.archive = double(ArchiveDataCache::Instance().GetBytes()) / kBytesPerMib;

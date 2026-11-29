@@ -1,7 +1,10 @@
 #include "image/ImageCache.h"
 
+#include <QThreadPool>
+
 #include <algorithm>
 #include <iterator>
+#include <memory>
 #include <utility>
 
 namespace tsuzuku {
@@ -95,15 +98,17 @@ void ImageCache::SetKept(const QList<Key>& shown, const QList<Key>& preloaded)
 
 void ImageCache::Retain(const QSet<Key>& keys)
 {
+    Entries gone;
     for (auto entry = entries_.begin(); entry != entries_.end();) {
         const auto next = std::next(entry);
         if (!keys.contains(entry->key)) {
-            Erase(entry);
+            Detach(entry, gone);
         }
         entry = next;
     }
     shown_.intersect(keys);
     preloaded_.removeIf([&keys](const Key& key) { return !keys.contains(key); });
+    FreeElsewhere(std::move(gone));
 }
 
 void ImageCache::Remove(const Key& key)
@@ -116,7 +121,9 @@ void ImageCache::Remove(const Key& key)
 
 void ImageCache::Clear()
 {
-    entries_.clear();
+    Entries gone;
+    gone.swap(entries_);
+    FreeElsewhere(std::move(gone));
     index_.clear();
     shown_.clear();
     preloaded_.clear();
@@ -217,6 +224,32 @@ void ImageCache::Erase(Entries::iterator entry)
     bytes_ -= entry->bytes;
     index_.remove(entry->key);
     entries_.erase(entry);
+}
+
+void ImageCache::Detach(Entries::iterator entry, Entries& gone)
+{
+    bytes_ -= entry->bytes;
+    index_.remove(entry->key);
+    gone.splice(gone.end(), entries_, entry);
+}
+
+void ImageCache::FreeElsewhere(Entries gone)
+{
+    if (gone.empty()) {
+        return;
+    }
+    qint64 bytes = 0;
+    for (const Entry& entry : gone) {
+        bytes += entry.bytes;
+    }
+    *freeing_ += bytes;
+    // Shared, so that the task can be copied; emptied there, where the
+    // pages' last references to their pixels go.
+    auto pages = std::make_shared<Entries>(std::move(gone));
+    QThreadPool::globalInstance()->start([pages, freeing = freeing_, bytes] {
+        pages->clear();
+        *freeing -= bytes;
+    });
 }
 
 void ImageCache::SetLowMemory(bool low)

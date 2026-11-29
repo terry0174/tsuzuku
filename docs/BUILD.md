@@ -237,7 +237,7 @@ build\dev-release\tsuzuku-decode-check.exe "$env:TEMP\tsuzuku-test\animation" --
 
 ### 記憶體的量測工具
 
-以程式本身的視窗跑一段操作（情境），每 20 毫秒記錄記憶體，與記憶體的預算比較（[M18.5-memory.md](milestones/M18.5-memory.md)）。視窗只在記憶體中繪製，不會出現在桌面；設定是預設值，放在暫存資料夾（可攜版），不會讀寫使用者的設定與資料。量的是「程式」：認可大小（程式向系統要的記憶體，Windows 的 private bytes）減去三個可以設定的快取（頁面、縮圖、solid 壓縮檔）。預算是平常（整段操作的中位數）128 MB 以內、峰值 256 MB 以內：剛開啟資料夾的一瞬間這類短暫的高峰算峰值，不算平常。量測時用 Release 建置。
+以程式本身的視窗跑一段操作（情境），每 20 毫秒記錄記憶體，與記憶體的預算比較（[M18.5-memory.md](milestones/M18.5-memory.md)）。視窗只在記憶體中繪製，不會出現在桌面；設定是預設值，放在暫存資料夾（可攜版），不會讀寫使用者的設定與資料。量的是「程式」：認可大小（程式向系統要的記憶體，Windows 的 private bytes）減去三個可以設定的快取（頁面、縮圖、solid 壓縮檔；頁面快取包含切換資料夾時正在背景釋放的頁）。預算是平常（整段操作的中位數）128 MB 以內、峰值 256 MB 以內：剛開啟資料夾的一瞬間這類短暫的高峰算峰值，不算平常。量測時用 Release 建置。
 
 ```powershell
 build\dev-release\tsuzuku-memory-check.exe session "$env:TEMP\tsuzuku-test"

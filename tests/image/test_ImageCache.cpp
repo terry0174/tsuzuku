@@ -1,7 +1,10 @@
 #include <QDateTime>
 #include <QImage>
 #include <QTest>
+#include <QThread>
 #include <QTimeZone>
+
+#include <atomic>
 
 #include "image/ImageCache.h"
 #include "vfs/VfsNode.h"
@@ -27,6 +30,29 @@ LoadedPage PageOf(int number, QSize scaled = QSize(256, 256))
     page.size = QSize(1600, 2400);
     page.scaled = QImage(scaled, QImage::Format_RGB32);
     page.scaled.fill(Qt::white);
+    return page;
+}
+
+// A page whose pixels tell the thread they are freed on (g_freed_on): its
+// scaled image's buffer, which the cache holds alone.
+std::atomic<bool> g_freed{false};
+std::atomic<Qt::HANDLE> g_freed_on{nullptr};
+
+LoadedPage PageFreedOnSomeThread(int number)
+{
+    g_freed = false;
+    g_freed_on = nullptr;
+    constexpr int kSide = 64;
+    auto* bytes = new uchar[kSide * kSide * 4]();
+    LoadedPage page = PageOf(number);
+    page.scaled = QImage(
+        bytes, kSide, kSide, kSide * 4, QImage::Format_RGB32,
+        [](void* info) {
+            delete[] static_cast<uchar*>(info);
+            g_freed_on = QThread::currentThreadId();
+            g_freed = true;
+        },
+        bytes);
     return page;
 }
 
@@ -74,7 +100,9 @@ private slots:
     void setShownBytes_pagesShownHoldMore_otherPagesMakeRoom();
     void setMaxBytes_smaller_dropsAtOnce();
     void retain_otherKeys_areDropped();
+    void retain_pagesLetGo_areFreedOnAnotherThread();
     void clear_dropsEveryPage();
+    void clear_pagesLetGo_areFreedOnAnotherThread();
     void insert_failureOfTheFile_isKept();
     void insert_failureThatMayPass_isNotKept_data();
     void insert_failureThatMayPass_isNotKept();
@@ -324,6 +352,36 @@ void TestImageCache::retain_otherKeys_areDropped()
     QCOMPARE(cache.GetCount(), 1);
     QVERIFY(cache.Contains(KeyOf(2)));
     QCOMPARE(cache.GetBytes(), ImageCache::BytesOf(PageOf(2)));
+}
+
+void TestImageCache::retain_pagesLetGo_areFreedOnAnotherThread()
+{
+    // Another book listed: the pages of the one before go at once from the
+    // cache and its count, but freeing them, about 25 ms for a full cache of
+    // 256 MB, is not done on this thread, which the interface would wait for
+    // (M18.5-R3, measured in M19.5).
+    ImageCache cache;
+    cache.Insert(KeyOf(1), PageFreedOnSomeThread(1));
+    cache.Insert(KeyOf(2), PageOf(2));
+    cache.Retain({KeyOf(2)});
+    QCOMPARE(cache.GetCount(), 1);
+    QCOMPARE(cache.GetBytes(), ImageCache::BytesOf(PageOf(2)));
+    QTRY_VERIFY(g_freed.load());
+    QVERIFY(g_freed_on.load() != QThread::currentThreadId());
+    // Counted as being freed until it is (for the memory check).
+    QTRY_COMPARE(cache.GetFreeingBytes(), qint64(0));
+}
+
+void TestImageCache::clear_pagesLetGo_areFreedOnAnotherThread()
+{
+    // Refreshing: the same.
+    ImageCache cache;
+    cache.Insert(KeyOf(1), PageFreedOnSomeThread(1));
+    cache.Clear();
+    QCOMPARE(cache.GetCount(), 0);
+    QCOMPARE(cache.GetBytes(), qint64(0));
+    QTRY_VERIFY(g_freed.load());
+    QVERIFY(g_freed_on.load() != QThread::currentThreadId());
 }
 
 void TestImageCache::clear_dropsEveryPage()

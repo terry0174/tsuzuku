@@ -6,7 +6,9 @@
 #include <QList>
 #include <QSet>
 
+#include <atomic>
 #include <list>
+#include <memory>
 #include <optional>
 
 #include "image/AnimationFrames.h"
@@ -26,7 +28,8 @@ namespace tsuzuku {
 // and only the pages shown stay even past it (docs/milestones/
 // M18.5-memory.md, 工作項目 5). The frames of animations are kept with their
 // pages, counted with them, and go first (docs/milestones/M12-animation.md,
-// 記憶體與快取). Use it from one thread (the main thread).
+// 記憶體與快取). Use it from one thread (the main thread); the pages let go
+// all at once (Retain(), Clear()) are freed on another (M18.5-R3, M19.5).
 class ImageCache {
 public:
     // cache.memory_limit_mb, as the settings have it unless changed.
@@ -95,6 +98,10 @@ public:
     // What the pages, the frames, the animation playing and the pages shown
     // take: within the limit, but for the pages shown.
     qint64 GetBytes() const { return bytes_ + reserved_ + shown_bytes_; }
+    // What the pages let go take until they are freed on another thread
+    // (FreeElsewhere()): cache memory still, which the memory check counts
+    // with the cache, not with the program; the limit leaves it out.
+    qint64 GetFreeingBytes() const { return freeing_->load(); }
     int GetCount() const { return static_cast<int>(index_.size()); }
 
     // Keeps the frames of the animation of the page at key while it is not
@@ -130,6 +137,12 @@ private:
     using Entries = std::list<Entry>;
 
     void Erase(Entries::iterator entry);
+    // Takes entry out as Erase() does, into gone, to be freed by FreeElsewhere().
+    void Detach(Entries::iterator entry, Entries& gone);
+    // Frees the pages let go on another thread: a full cache of 256 MB took
+    // about 25 ms, which the interface's thread waited for (M18.5-R3,
+    // measured in M19.5). They are out of the cache and its count already.
+    void FreeElsewhere(Entries gone);
     void DropFrames(Entry& entry);
     // While past the limit: drops the frames of animations, the least
     // recently used first, then the pages used least recently, not kept,
@@ -146,6 +159,8 @@ private:
     qint64 bytes_ = 0;
     qint64 reserved_ = 0;
     qint64 shown_bytes_ = 0;
+    // Of the pages being freed on another thread, which lowers it once done.
+    std::shared_ptr<std::atomic<qint64>> freeing_ = std::make_shared<std::atomic<qint64>>(0);
 };
 
 }  // namespace tsuzuku
