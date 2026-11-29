@@ -2220,7 +2220,7 @@ class TaskScheduler {
 | `CMakeLists.txt` | C++20、MSVC 的 `/utf-8`；尋找 Qt（Core、Gui、Widgets、Svg、Network、LinguistTools）與各函式庫；在 `project()` 之前關閉 vcpkg 複製 DLL 的步驟 |
 | `src/CMakeLists.txt` | 靜態函式庫 `tsuzuku_core`（不連結 QtWidgets）與 `tsuzuku_ui`；介面文字的翻譯（`qt_add_translations`，.qm 內嵌在 `tsuzuku_core`）；介面的圖示（`qt_add_resources`，內嵌在 `tsuzuku_ui` 的 `:/icons`）；執行檔 `tsuzuku`，Windows 上建置後執行 windeployqt |
 | `tests/CMakeLists.txt` | `tsuzuku_add_test()`：每個測試一個執行檔，輸出到 `build/<preset>/tests/`，執行時把 Qt 的 bin 加進 PATH |
-| `cmake/CompilerWarnings.cmake` | `tsuzuku_enable_warnings()`：專案自己的程式碼，MSVC 以 `/W4 /WX`、GCC 與 Clang 以 `-Wall -Wextra -Wpedantic -Werror` 編譯，警告一律視為錯誤；Qt 與 vcpkg 的標頭檔不檢查 |
+| `cmake/CompilerWarnings.cmake` | `tsuzuku_enable_warnings()`：專案自己的程式碼，MSVC 以 `/W4 /WX`、GCC 與 Clang 以 `-Wall -Wextra -Wpedantic -Werror` 編譯，警告一律視為錯誤；Qt 與 vcpkg 的標頭檔不檢查。CMake 選項 `TSUZUKU_WARNINGS_AS_ERRORS`（預設開啟）關閉時不視為錯誤：以比 CI 新的編譯器從原始碼建置時用（M20） |
 | `cmake/RuntimeDlls.cmake` | `tsuzuku_copy_runtime_dlls()`：連結後把 vcpkg 的 DLL 複製到執行檔旁；只編 Release 版的 triplet（CI）在 Debug 建置也複製 Release 版 |
 
 - libjxl 只提供 pkg-config 檔，以 vcpkg 建置的 pkgconf 尋找（`PkgConfig::JXL`）；舊版 CMake 的 FindPkgConfig 不會尋找 pkgconf 這個名稱，因此先以 `find_program` 指定。pkgconf 屬於 host triplet 的工具：目標 triplet 與 host 不同時（例如 CI 的 preset），vcpkg 只有在 `VCPKG_HOST_TRIPLET` 有設定時才會把 host 的工具加入搜尋路徑，因此各平台的 preset 都明確設定（值與 vcpkg 的預設相同）
@@ -2805,13 +2805,16 @@ class TaskScheduler {
 
 ---
 
-**文件版本**：3.13
-**最後更新**：2026-11-29
+**文件版本**：3.14
+**最後更新**：2026-11-30
 **狀態**：第六階段開發中，進度見 [roadmap.md](roadmap.md)
 
 **更新說明**：
 
-**v3.13（本次更新）**：
+**v3.14（本次更新）**：
+- M20 工作項目 9：可以關閉「警告視為錯誤」（`TSUZUKU_WARNINGS_AS_ERRORS`）
+
+**v3.13**：
 - M20 工作項目 6：除錯符號隨 GitHub Release 發布的內容
 
 **v3.12**：

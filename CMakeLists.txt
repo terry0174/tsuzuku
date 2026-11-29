@@ -18,6 +18,7 @@ project(Tsuzuku
 option(TSUZUKU_BUILD_TESTS "Build the unit tests" ON)
 option(TSUZUKU_BUILD_TOOLS "Build the developer tools (decode check, test image generator)" ON)
 option(TSUZUKU_BUILD_FUZZERS "Build the fuzz targets (libFuzzer and AddressSanitizer; Clang or MSVC)" OFF)
+option(TSUZUKU_WARNINGS_AS_ERRORS "Fail the build on any warning in the project's code (off: a newer compiler than CI's)" ON)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
