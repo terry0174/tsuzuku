@@ -128,8 +128,9 @@ std::optional<ScreenCapture::Frame> ScreenCapture::Next(int timeout_ms, QString*
     }
     if (result == DXGI_ERROR_ACCESS_LOST) {
         // The screen's mode changed, or a program took it over: watched
-        // again at the next call.
+        // again at the next call, from the screen as it is then.
         duplication_.Reset();
+        last_ = Signature();
         return std::nullopt;
     }
     if (FAILED(result)) {
@@ -202,7 +203,7 @@ bool ScreenCapture::CatchUp(QString* error)
             *error = failure;
             return false;
         }
-        if (!frame) {
+        if (!frame && duplication_) {
             return true;
         }
     }
