@@ -430,9 +430,9 @@ CI 的 ASan 工作以 `ci-linux-asan` 執行同一個腳本。
 
 CI 在 Windows、macOS、Linux 上建置並執行全部單元測試，另外檢查程式碼格式，並在 Linux 上執行模糊測試（見[模糊測試](#模糊測試)）、量測試覆蓋率（見[測試覆蓋率](#測試覆蓋率)，低於 80% 時失敗），以及在 AddressSanitizer 等之下執行全部測試（見[記憶體錯誤與洩漏](#記憶體錯誤與洩漏)）。
 
-- **只能手動執行**：repo 是私有的，GitHub Actions 的免費額度有限（每月 2,000 分鐘，Windows 以 2 倍、macOS 以 10 倍計算），因此只在每個節點交付驗收前與階段驗收時執行（見 [development_process.md](development_process.md)）；額度用完時等下個月重置，不設定付費。repo 在 M20 完成後轉為公開。在 GitHub 的「Actions」頁面選「CI」→「Run workflow」，或執行 `gh workflow run ci.yml`
-- **設定**：使用 `ci-windows`、`ci-macos`、`ci-linux` 三個 preset，以 RelWithDebInfo 建置；相依套件以 [vcpkg-triplets/](../vcpkg-triplets) 中自訂的 triplet 只編譯 Release 版，從頭編譯的時間大約減半。Qt 的位置由環境變數 `QT_ROOT_DIR` 提供
+- **只能手動執行**：一次要跑很久，只在每個節點交付驗收前、階段驗收時與修正 CI 找到的問題之後執行（見 [development_process.md](development_process.md)）。repo 在 2026-11-29 轉為公開，GitHub 的標準執行環境不計費（私有期間免費額度有限，用完時等下個月重置）。在 GitHub 的「Actions」頁面選「CI」→「Run workflow」，或執行 `gh workflow run ci.yml`
+- **設定**：使用 `ci-windows`、`ci-macos`、`ci-linux` 三個 preset，以 RelWithDebInfo 建置；模糊測試、覆蓋率與 ASan 的工作另外用 `ci-linux-fuzz`、`ci-linux-coverage`、`ci-linux-asan`（後兩個是 Debug）；相依套件以 [vcpkg-triplets/](../vcpkg-triplets) 中自訂的 triplet 只編譯 Release 版，從頭編譯的時間大約減半。Qt 的位置由環境變數 `QT_ROOT_DIR` 提供
 - **快取**：Qt 的下載與 vcpkg 編譯好的套件存在 GitHub 的快取中。GitHub 會刪除 7 天沒用到的快取，所以隔一段時間才執行時，要從頭編譯相依套件
-- **失敗時**：在該次執行的頁面查看失敗的步驟；測試的記錄會上傳成 artifact，保留 7 天
+- **失敗時**：在該次執行的頁面查看失敗的步驟；測試的記錄會上傳成 artifact，保留 7 天。覆蓋率的 HTML 報告每次都上傳（`coverage-report`，保留 14 天）
 - **在本機重現 Windows 的 CI**：在 PowerShell 中執行 `$env:QT_ROOT_DIR = 'C:\Qt\6.12.0\msvc2022_64'`，再執行 `scripts\build.cmd test ci-windows`；第一次要另外編譯一份只有 Release 版的相依套件
 - **執行 CI 之前先在本機檢查**：`scripts\build.cmd clang-check` 先建置，再以 Build Tools 的 clang-cl 對 src、tests、tools 的每一個原始檔做語法檢查（[scripts/clang-check.ps1](../scripts/clang-check.ps1)，與 MSVC 相同的定義、include 與警告），找出 MSVC 接受、但 macOS 與 Linux 的編譯器不接受的一部分寫法，例如以值取用的 range-for（`-Wrange-loop-construct`）。它找不到全部：Clang 在 MSVC 模式下接受放在使用之後的 `Q_DECLARE_METATYPE`，GCC 也有自己的警告，所以仍以 CI 為準。需要 Visual Studio Installer 的「C++ Clang Compiler for Windows」元件（與 clang-format 相同）

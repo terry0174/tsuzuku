@@ -2705,14 +2705,15 @@ class TaskScheduler {
 - **測試圖片集**（`tests/images/`）：每種格式都涵蓋常見的特殊情況，例如 EXIF 方向（8 種）、AVIF 的旋轉與鏡像、CMYK JPEG、漸進式 JPEG、ICC 色彩描述檔、透明度、16 位元 PNG、10 位元 AVIF、動畫，以及損毀與被截斷的檔案。每張圖附參考圖，解碼結果與參考圖比對（容許些微誤差）。方向、色彩這類錯誤不會讓程式報錯，只會讓畫面不對，只能靠比對發現。圖片只使用可以自由散布的來源
 - **模糊測試**（`fuzz/`）：以 libFuzzer 測試各解碼器的串接程式、EXIF 解析與壓縮檔讀取，CI 在 Linux 上以 Clang 與 AddressSanitizer 執行
 - 整合測試
-- 效能測試：固定的測試資料集，與 MangaMeeyaCE、Honeyview 對照
+- 效能測試：固定的測試資料集，與 MangaMeeyaCE、Honeyview 對照（M19.5：`tools/viewer-bench` 以 Windows 的桌面複製量真實畫面上的開啟、翻頁、按住、跳頁與記憶體，三個程式的量法相同，由負責人執行；Tsuzuku 自己的時間軸以 `--verbose` 寫在除錯的記錄）
 - 異常檔案測試：損毀、被截斷、副檔名錯誤、尺寸超大的圖片與壓縮檔
-- 記憶體洩漏檢測（Valgrind／ASan）
+- 覆蓋率（M19.5）：Linux 以 GCC 的 gcov 與 gcovr 量 `src/` 的行與函式（`scripts/coverage.sh`），行覆蓋率不低於 80%，CI 低於時失敗；基準是行 92.6%、函式 97.1%。不為了數字補測試，只補處理不受信任的資料的錯誤處理與少見的情況
+- 記憶體錯誤與洩漏（M19.5）：Linux 以 Clang 的 AddressSanitizer、LeakSanitizer 與 UndefinedBehaviorSanitizer 執行全部測試（`scripts/asan.sh`，CI 也執行），記憶體的量測工具的情境也在 ASan 下跑；長時間操作以量測工具的 `soak` 在 Windows 與 Linux 確認每一輪結束時的記憶體不會一直增加
 - Linux 的實際執行測試（M19）：在 WSL2 的 Ubuntu 24.04 建置並執行全部測試（Debug 與 Release；CI 的 Linux 是 Release），以 Xvfb 截圖檢查畫面，負責人以 WSLg 操作驗收；記憶體不足以量測工具實測，Windows 以 Job Object、Linux 以 cgroup 限制記憶體。macOS 不做實機測試，只維持 CI 的建置與測試通過
 
 ### 持續整合
 
-- GitHub Actions：在三個平台上編譯並執行單元測試；repo 私有期間只在階段驗收時手動執行
+- GitHub Actions：在三個平台上編譯並執行單元測試，Linux 上另外執行模糊測試、量覆蓋率（低於 80% 時失敗）與在 ASan 下執行全部測試（M19.5）；手動執行，在節點交付驗收前與階段驗收時（repo 在 2026-11-29 轉為公開，不計費）
 - 第六階段加入自動打包與發布
 
 ## 文件計畫
@@ -2775,7 +2776,7 @@ class TaskScheduler {
    - Windows 上當機時會留下 minidump 與日誌
 
 4. **品質**：
-   - 測試覆蓋率 >80%
+   - 測試覆蓋率 >80%（M19.5：Linux 的行 92.6%、函式 97.1%）
    - 零嚴重錯誤
    - 使用者滿意度 >4.5/5
 
@@ -2793,13 +2794,16 @@ class TaskScheduler {
 
 ---
 
-**文件版本**：3.04
+**文件版本**：3.05
 **最後更新**：2026-11-29
 **狀態**：第六階段開發中，進度見 [roadmap.md](roadmap.md)
 
 **更新說明**：
 
-**v3.04（本次更新）**：
+**v3.05（本次更新）**：
+- M19.5：測試策略的效能測試（量測工具）、覆蓋率、記憶體錯誤與洩漏（取代 Valgrind／ASan 的一列）、長時間操作；持續整合加上覆蓋率與 ASan 的工作；成功指標的覆蓋率
+
+**v3.04**：
 - M19 的 CI：設定對話框的鍵盤（7.3）註明 macOS 上沒有字母鍵
 
 **v3.03**：
