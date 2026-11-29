@@ -1,0 +1,47 @@
+name: Bug report / 回報錯誤
+description: Something does not work as it should. / 程式有地方不對。
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting it. The log and the About report have the paths of your files and folders: look through them before posting, and replace what you would rather not show. See [CONTRIBUTING.md](https://github.com/terry0174/tsuzuku/blob/main/CONTRIBUTING.md).
+
+        謝謝你回報。記錄檔與「關於」的內容有你的檔案與資料夾的路徑，貼上之前請先看過，把不想公開的換掉。見[貢獻指南](https://github.com/terry0174/tsuzuku/blob/main/CONTRIBUTING.zh-TW.md)。
+  - type: textarea
+    id: version
+    attributes:
+      label: Version / 版本
+      description: |
+        Help → About Tsuzuku, then Copy, and paste it here.
+        「說明 → 關於 Tsuzuku」，按「複製」後貼在這裡。
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened / 發生了什麼事
+      description: |
+        What you did, what happened and what you expected; whether it happens every time.
+        做了什麼、發生什麼事、原本預期如何；是不是每次都會發生。
+      placeholder: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log / 記錄檔
+      description: |
+        Help → Open Log Folder, the newest tsuzuku-<date>-<time>.log: attach it (drag it here) or paste the lines around the problem. After a crash on Windows, the .dmp file in the same folder too, if you are fine with sharing it.
+        「說明 → 開啟記錄檔資料夾」，最新的 tsuzuku-<日期>-<時間>.log：附上檔案（拖到這裡）或貼上出問題前後的幾行。Windows 上當機之後，願意公開的話，也附上同一個資料夾中的 .dmp 檔。
+  - type: textarea
+    id: files
+    attributes:
+      label: The file / 檔案
+      description: |
+        If a particular file does not open or shows wrong: its format and size, the program that made it. Do not attach manga or pictures you have no right to share.
+        某個檔案打不開或顯示不對時：格式、大小、由什麼程式產生。不要附上你沒有權利分享的漫畫或圖片。

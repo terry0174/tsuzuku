@@ -1,0 +1,33 @@
+name: Feature request / 提出建議
+description: Something Tsuzuku could do, or do better. / Tsuzuku 可以做的事，或可以做得更好的地方。
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        To change the code yourself, talk about it here first: see [CONTRIBUTING.md](https://github.com/terry0174/tsuzuku/blob/main/CONTRIBUTING.md).
+
+        想自己修改程式的話，請先在這裡討論，見[貢獻指南](https://github.com/terry0174/tsuzuku/blob/main/CONTRIBUTING.zh-TW.md)。
+  - type: textarea
+    id: want
+    attributes:
+      label: What you want to do / 想做什麼
+      description: |
+        What you would like Tsuzuku to do, and when you need it.
+        希望 Tsuzuku 做到什麼、在什麼時候需要。
+    validations:
+      required: true
+  - type: textarea
+    id: now
+    attributes:
+      label: How you do it now / 現在怎麼做
+      description: |
+        In Tsuzuku or in another program, and what is in the way.
+        在 Tsuzuku 或其他程式中怎麼做、有什麼不便。
+  - type: input
+    id: version
+    attributes:
+      label: Version / 版本
+      description: |
+        The version you use (Help → About Tsuzuku), for example 1.0.0.
+        使用的版本（「說明 → 關於 Tsuzuku」），例如 1.0.0。

@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: User Guide
+    url: https://github.com/terry0174/tsuzuku/blob/main/docs/USER_GUIDE.md
+    about: How to install and use Tsuzuku, and answers to common questions.
+  - name: 使用手冊
+    url: https://github.com/terry0174/tsuzuku/blob/main/docs/USER_GUIDE.zh-TW.md
+    about: 安裝與使用的方式、常見的問題。
