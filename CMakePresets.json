@@ -139,6 +139,22 @@
       "inherits": ["linux", "debug", "coverage"]
     },
     {
+      "name": "asan",
+      "hidden": true,
+      "description": "Memory errors, leaks and undefined behaviour (scripts/asan.sh, docs/BUILD.md): AddressSanitizer, LeakSanitizer and UndefinedBehaviorSanitizer, with Clang, as GCC 13's vptr check miscompiles nested lambdas (M19.5)",
+      "cacheVariables": {
+        "CMAKE_CXX_COMPILER": "clang++",
+        "CMAKE_CXX_FLAGS": "-fsanitize=address,undefined -fno-omit-frame-pointer",
+        "CMAKE_EXE_LINKER_FLAGS": "-fsanitize=address,undefined",
+        "CMAKE_SHARED_LINKER_FLAGS": "-fsanitize=address,undefined"
+      }
+    },
+    {
+      "name": "linux-asan",
+      "displayName": "Linux sanitizers (Clang, Debug)",
+      "inherits": ["linux", "debug", "asan"]
+    },
+    {
       "name": "windows-fuzz",
       "displayName": "Windows fuzz targets (MSVC)",
       "inherits": ["windows", "fuzz"]
@@ -182,6 +198,12 @@
       "cacheVariables": { "VCPKG_TARGET_TRIPLET": "x64-linux-release" }
     },
     {
+      "name": "ci-linux-asan",
+      "displayName": "CI Linux sanitizers",
+      "inherits": ["ci", "linux-asan"],
+      "cacheVariables": { "VCPKG_TARGET_TRIPLET": "x64-linux-release" }
+    },
+    {
       "name": "ci-linux-fuzz",
       "displayName": "CI Linux fuzz targets",
       "inherits": ["ci", "linux-fuzz"],
@@ -196,12 +218,14 @@
     { "name": "linux-debug", "configurePreset": "linux-debug" },
     { "name": "linux-release", "configurePreset": "linux-release" },
     { "name": "linux-coverage", "configurePreset": "linux-coverage" },
+    { "name": "linux-asan", "configurePreset": "linux-asan" },
     { "name": "windows-fuzz", "configurePreset": "windows-fuzz" },
     { "name": "linux-fuzz", "configurePreset": "linux-fuzz" },
     { "name": "ci-windows", "configurePreset": "ci-windows" },
     { "name": "ci-macos", "configurePreset": "ci-macos" },
     { "name": "ci-linux", "configurePreset": "ci-linux" },
     { "name": "ci-linux-coverage", "configurePreset": "ci-linux-coverage" },
+    { "name": "ci-linux-asan", "configurePreset": "ci-linux-asan" },
     { "name": "ci-linux-fuzz", "configurePreset": "ci-linux-fuzz", "targets": ["fuzzers"] }
   ],
   "testPresets": [
@@ -217,9 +241,11 @@
     { "name": "linux-debug", "inherits": "test-defaults", "configurePreset": "linux-debug" },
     { "name": "linux-release", "inherits": "test-defaults", "configurePreset": "linux-release" },
     { "name": "linux-coverage", "inherits": "test-defaults", "configurePreset": "linux-coverage" },
+    { "name": "linux-asan", "inherits": "test-defaults", "configurePreset": "linux-asan" },
     { "name": "ci-windows", "inherits": "test-defaults", "configurePreset": "ci-windows" },
     { "name": "ci-macos", "inherits": "test-defaults", "configurePreset": "ci-macos" },
     { "name": "ci-linux", "inherits": "test-defaults", "configurePreset": "ci-linux" },
-    { "name": "ci-linux-coverage", "inherits": "test-defaults", "configurePreset": "ci-linux-coverage" }
+    { "name": "ci-linux-coverage", "inherits": "test-defaults", "configurePreset": "ci-linux-coverage" },
+    { "name": "ci-linux-asan", "inherits": "test-defaults", "configurePreset": "ci-linux-asan" }
   ]
 }

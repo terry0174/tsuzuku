@@ -395,6 +395,26 @@ Start-Process "\\wsl.localhost\Ubuntu-24.04\home\tsuzuku\tsuzuku\build\dev-cover
 
 終端機印出每個檔案的行覆蓋率與整體的摘要；HTML 的報告可以點進每個檔案，看哪些行沒有執行到。其他 Linux 電腦在 `CMakeUserPresets.json` 加上繼承 `linux-coverage` 的 preset（設定同 `dev`），執行 `bash scripts/coverage.sh <preset 的名稱>`。CI 的覆蓋率工作以 `ci-linux-coverage` 執行同一個腳本，報告上傳成 artifact（`coverage-report`，保留 14 天）。
 
+## 記憶體錯誤與洩漏
+
+以 Linux 的 Clang 18 加上 AddressSanitizer、LeakSanitizer 與 UndefinedBehaviorSanitizer 建置（Debug，preset `linux-asan`），執行全部測試（M19.5）：越界、釋放後使用這類記憶體錯誤與未定義行為（例如呼叫解構中的物件）一發生就停下並印出位置，測試失敗；每個測試執行檔結束時沒有釋放的記憶體也算失敗。只有整段都在其他函式庫（Qt、fontconfig 等）中的洩漏列在 [tests/lsan-suppressions.txt](../tests/lsan-suppressions.txt) 排除，我們的程式造成的一律修正。不用 GCC：GCC 13 檢查物件型別（vptr）時，在巢狀的 lambda 中產生錯的程式。
+
+在 WSL 中（[scripts/wsl-setup.sh](../scripts/wsl-setup.sh) 裝好 Clang，寫好 `dev-asan` 的 preset）：
+
+```powershell
+wsl -d Ubuntu-24.04 --cd "~/tsuzuku" -- bash scripts/asan.sh
+```
+
+程式本身也可以在 ASan 下跑記憶體的量測工具的情境（先 `bash scripts/asan.sh` 建置）：
+
+```powershell
+wsl -d Ubuntu-24.04 --cd "$env:TEMP\tsuzuku-test" -- env QT_QPA_PLATFORM=offscreen UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1 /home/tsuzuku/tsuzuku/build/dev-asan/tools/memory-check/tsuzuku-memory-check session .
+```
+
+量到的記憶體包含 ASan 自己的，超過預算（結束代碼 1）不算問題，只看有沒有錯誤與洩漏：有錯誤時立刻停下並印出位置；結束時有洩漏時印出 LeakSanitizer 的報告，結束代碼為 23。
+
+CI 的 ASan 工作以 `ci-linux-asan` 執行同一個腳本。
+
 ## 程式碼格式
 
 格式由 [.clang-format](../.clang-format) 決定，以 clang-format 22.1.3 整理（Visual Studio 2026 Build Tools 內附的版本，CI 也使用同一版；修正版之間的排版也可能不同）：
@@ -408,7 +428,7 @@ Start-Process "\\wsl.localhost\Ubuntu-24.04\home\tsuzuku\tsuzuku\build\dev-cover
 
 ## CI
 
-CI 在 Windows、macOS、Linux 上建置並執行全部單元測試，另外檢查程式碼格式，並在 Linux 上執行模糊測試（見[模糊測試](#模糊測試)）、量測試覆蓋率（見[測試覆蓋率](#測試覆蓋率)，低於 80% 時失敗）。
+CI 在 Windows、macOS、Linux 上建置並執行全部單元測試，另外檢查程式碼格式，並在 Linux 上執行模糊測試（見[模糊測試](#模糊測試)）、量測試覆蓋率（見[測試覆蓋率](#測試覆蓋率)，低於 80% 時失敗），以及在 AddressSanitizer 等之下執行全部測試（見[記憶體錯誤與洩漏](#記憶體錯誤與洩漏)）。
 
 - **只能手動執行**：repo 是私有的，GitHub Actions 的免費額度有限（每月 2,000 分鐘，Windows 以 2 倍、macOS 以 10 倍計算），因此只在每個節點交付驗收前與階段驗收時執行（見 [development_process.md](development_process.md)）；額度用完時等下個月重置，不設定付費。repo 在 M20 完成後轉為公開。在 GitHub 的「Actions」頁面選「CI」→「Run workflow」，或執行 `gh workflow run ci.yml`
 - **設定**：使用 `ci-windows`、`ci-macos`、`ci-linux` 三個 preset，以 RelWithDebInfo 建置；相依套件以 [vcpkg-triplets/](../vcpkg-triplets) 中自訂的 triplet 只編譯 Release 版，從頭編譯的時間大約減半。Qt 的位置由環境變數 `QT_ROOT_DIR` 提供

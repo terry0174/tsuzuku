@@ -10,8 +10,8 @@
 #
 # It makes the user (default: tsuzuku) with sudo, installs the packages of
 # BUILD.md's Linux section plus what Qt's xcb platform plugin needs at run
-# time (WSLg, Xvfb), Xvfb, CJK fonts and gcovr (scripts/coverage.sh); then,
-# as that user, Qt the way CI
+# time (WSLg, Xvfb), Xvfb, CJK fonts, gcovr (scripts/coverage.sh) and Clang
+# with its sanitizers (scripts/asan.sh); then, as that user, Qt the way CI
 # installs it, vcpkg at the repository's baseline, a clone of this repository
 # in the Linux file system (building on /mnt/c is slow) on the branch checked
 # out on Windows, and CMakeUserPresets.json. Running it again only does what
@@ -49,7 +49,7 @@ apt-get install -y -q \
     libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 \
     libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 libxkbcommon-x11-0 libx11-xcb1 \
     libxrender1 libxi6 libsm6 libice6 libdbus-1-3 libglib2.0-0t64 libwayland-cursor0 \
-    libwayland-egl1 xvfb xauth fonts-noto-cjk gcovr
+    libwayland-egl1 xvfb xauth fonts-noto-cjk gcovr clang clang-tools-18 libclang-rt-18-dev
 
 BRANCH="$(git -c safe.directory="$REPO_ON_WINDOWS" -C "$REPO_ON_WINDOWS" rev-parse --abbrev-ref HEAD)"
 sudo -u "$USER_NAME" -H env QT_VERSION="$QT_VERSION" AQT_SOURCE="$AQT_SOURCE" \
@@ -117,17 +117,28 @@ cat > "$HOME/tsuzuku/CMakeUserPresets.json" <<JSON
         "CMAKE_PREFIX_PATH": "\$env{HOME}/Qt/$QT_VERSION/gcc_64",
         "VCPKG_TARGET_TRIPLET": "x64-linux-release"
       }
+    },
+    {
+      "name": "dev-asan",
+      "inherits": "linux-asan",
+      "environment": { "VCPKG_ROOT": "\$env{HOME}/dev/vcpkg" },
+      "cacheVariables": {
+        "CMAKE_PREFIX_PATH": "\$env{HOME}/Qt/$QT_VERSION/gcc_64",
+        "VCPKG_TARGET_TRIPLET": "x64-linux-release"
+      }
     }
   ],
   "buildPresets": [
     { "name": "dev", "configurePreset": "dev" },
     { "name": "dev-release", "configurePreset": "dev-release" },
-    { "name": "dev-coverage", "configurePreset": "dev-coverage" }
+    { "name": "dev-coverage", "configurePreset": "dev-coverage" },
+    { "name": "dev-asan", "configurePreset": "dev-asan" }
   ],
   "testPresets": [
     { "name": "dev", "inherits": "test-defaults", "configurePreset": "dev" },
     { "name": "dev-release", "inherits": "test-defaults", "configurePreset": "dev-release" },
-    { "name": "dev-coverage", "inherits": "test-defaults", "configurePreset": "dev-coverage" }
+    { "name": "dev-coverage", "inherits": "test-defaults", "configurePreset": "dev-coverage" },
+    { "name": "dev-asan", "inherits": "test-defaults", "configurePreset": "dev-asan" }
   ]
 }
 JSON

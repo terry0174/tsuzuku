@@ -1,0 +1,3 @@
+# LeakSanitizer's suppressions for scripts/asan.sh (docs/BUILD.md, "記憶體錯誤與洩漏").
+# Only leaks wholly inside other libraries: those of our code are fixed.
+# A line is leak:<a module, function or source file in the leak's stack>.
