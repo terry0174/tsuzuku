@@ -151,6 +151,8 @@ private slots:
             << QStringList{QStringLiteral("preview"), QStringLiteral("p"), QStringLiteral("-1")};
         QTest::newRow("one too many") << QStringList{QStringLiteral("thumbs"), QStringLiteral("p"),
                                                      QStringLiteral("10"), QStringLiteral("x")};
+        QTest::newRow("soak of 2 rounds")
+            << QStringList{QStringLiteral("soak"), QStringLiteral("p"), QStringLiteral("2")};
         QTest::newRow("idle with a path")
             << QStringList{QStringLiteral("idle"), QStringLiteral("p")};
         QTest::newRow("unknown option")

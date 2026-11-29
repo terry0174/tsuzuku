@@ -253,6 +253,11 @@ std::optional<Options> ParseArguments(const QStringList& arguments, QString* err
         }
         options.count = *count;
         ++next;
+        if (info->scenario == Scenario::Soak && options.count > 0 && options.count < 3) {
+            // No growth to tell from fewer: the first is a warm-up.
+            *error = QStringLiteral("soak takes 3 rounds or more, not %1").arg(options.count);
+            return std::nullopt;
+        }
     }
     if (positional.size() > next) {
         *error = QStringLiteral("too many arguments: %1").arg(positional.at(next));
