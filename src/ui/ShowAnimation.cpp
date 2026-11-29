@@ -1,5 +1,6 @@
 #include "ui/ShowAnimation.h"
 
+#include <QGuiApplication>
 #include <QTimer>
 #include <QWidget>
 
@@ -36,14 +37,18 @@ void SetTransitionsDisabled(HWND window, bool disabled)
 void ShowWithoutAnimation(QWidget* window)
 {
 #ifdef Q_OS_WIN
-    if (!window->testAttribute(Qt::WA_DontShowOnScreen)) {
+    // Not with another platform (offscreen in the tests): its winId() is no
+    // system window.
+    if (!window->testAttribute(Qt::WA_DontShowOnScreen) &&
+        QGuiApplication::platformName() == QLatin1String("windows")) {
         // The system's window, made before it is shown, without transitions
-        // while it appears.
-        const auto handle = reinterpret_cast<HWND>(window->winId());
-        SetTransitionsDisabled(handle, true);
+        // while it appears. Asked for again later: it may have been made anew
+        // meanwhile (code review).
+        SetTransitionsDisabled(reinterpret_cast<HWND>(window->winId()), true);
         window->show();
-        QTimer::singleShot(kTransitionsBackMs, window,
-                           [handle] { SetTransitionsDisabled(handle, false); });
+        QTimer::singleShot(kTransitionsBackMs, window, [window] {
+            SetTransitionsDisabled(reinterpret_cast<HWND>(window->winId()), false);
+        });
         return;
     }
 #endif
