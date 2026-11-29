@@ -736,6 +736,7 @@ private:
     QElapsedTimer turn_timer_;
     bool turn_pending_ = false;
     bool turn_page_shown_ = false;
+    bool view_painted_ = false;  // once: a step of the start (StartupTimeline)
     VfsPath turn_path_;
     std::optional<double> turn_ms_;
     DebugOverlay::Source page_source_ = DebugOverlay::Source::Read;

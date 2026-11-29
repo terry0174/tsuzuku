@@ -1445,7 +1445,11 @@ void PreviewPanel::paintEvent(QPaintEvent* /*event*/)
     painter.fillRect(viewport()->rect(), palette().color(QPalette::Base));
     painter.translate(GetViewRect().topLeft());
     DrawPage(painter);
-    StartupTimeline::MarkOnce(QStringLiteral("page view painted"));
+    if (!view_painted_) {
+        // The first paint of the view, with or without a page yet.
+        view_painted_ = true;
+        StartupTimeline::MarkOnce(QStringLiteral("page view painted"));
+    }
     if (turn_pending_ && turn_page_shown_) {
         FinishTurn();
     }
