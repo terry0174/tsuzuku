@@ -11,10 +11,15 @@ name: Release
 # acceptance. A pushed tag v<version> also makes a draft GitHub Release of
 # them with their SHA-256 sums and the version's notes from CHANGELOG.md; the
 # owner publishes it. The steps that set up Qt and vcpkg follow ci.yml.
+#
+# Running it by hand needs it on main. To try it on a branch before (a
+# milestone that changes it), push a tag test-release-<anything> to the
+# branch's commit, and delete the tag after the run: it makes the artifacts,
+# never a release.
 on:
   workflow_dispatch:
   push:
-    tags: ['v*']
+    tags: ['v*', 'test-release-*']
 
 concurrency:
   group: release-${{ github.ref }}
