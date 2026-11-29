@@ -2266,7 +2266,7 @@ class TaskScheduler {
 **相依套件**：
 - 發行版套件庫中的 Qt 可能太舊（例如 Ubuntu 24.04 為 Qt 6.4），開發時使用 Qt 官方安裝程式或 aqtinstall
 - 解碼函式庫、libzip、libarchive 使用 vcpkg，與其他平台相同的版本
-- 以 AppImage 發布，內含 Qt，不依賴系統的 Qt 版本（M20：linuxdeploy 與 linuxdeploy-plugin-qt 收集 Qt，appimagetool 以靜態的 runtime 包裝，不需要 libfuse2；Flatpak 在 1.0 之後視需要）。在支援的發行版中最舊的 Ubuntu 22.04 建置（CI）：新的 glibc 能執行在舊的環境建置的程式，反過來不行（在 Ubuntu 24.04 建置的需要 glibc 2.36，22.04 只有 2.35）。app ID 為 `io.github.terry0174.Tsuzuku`（.desktop 檔的名稱與 Wayland 的 app_id；程式以 `setDesktopFileName()` 設定，M19-R2）。AppImage 內含 Qt（X11 與 Wayland，Wayland 的殼層、GNOME 樣式外框與圖形的外掛）、Qt 附帶的 ICU 與系統可能沒有的函式庫（xcb、xkbcommon、Wayland、D-Bus、Kerberos 等），授權說明另外加上 ICU 與這些系統函式庫的 Debian 授權檔；不保留 linuxdeploy 的 Qt 外掛把平台主題設為 gtk2 的啟動設定（M20）
+- 以 AppImage 發布，內含 Qt，不依賴系統的 Qt 版本（M20：linuxdeploy 與 linuxdeploy-plugin-qt 收集 Qt，appimagetool 以靜態的 runtime 包裝，不需要 libfuse2；Flatpak 在 1.0 之後視需要）。在支援的發行版中最舊的 Ubuntu 22.04 建置（CI）：新的 glibc 能執行在舊的環境建置的程式，反過來不行（在 Ubuntu 24.04 建置的需要 glibc 2.36，22.04 只有 2.35）。app ID 為 `io.github.terry0174.Tsuzuku`（.desktop 檔的名稱與 Wayland 的 app_id；程式以 `setDesktopFileName()` 設定，M19-R2）。AppImage 內含 Qt（X11 與 Wayland，Wayland 的殼層、GNOME 樣式外框與圖形的外掛）、Qt 附帶的 ICU 與系統可能沒有的函式庫（xcb、xkbcommon、Wayland、D-Bus、Kerberos 等），授權說明另外加上 ICU 與這些系統函式庫的 Debian 授權檔；不保留 linuxdeploy 的 Qt 外掛把平台主題設為 gtk2 的啟動設定（M20）。程式本身不直接相依 OpenGL 的函式庫：Linux 以 `OpenGL_GL_PREFERENCE=LEGACY` 找 OpenGL，否則 Qt 的 CMake 設定把 GLVND 的 `libOpenGL.so.0` 連結進程式，而它不是每個系統都有，AppImage 也照慣例不帶 OpenGL 的函式庫（在 Ubuntu 24.04 無法啟動，M20 的發布流程發現）
 
 **顯示**：X11 或 Wayland 照 Qt 的選擇：有 Wayland 時（Wayland 的桌面、WSLg）優先用 Wayland，否則 X11（M19）。拖曳圖畫在主視窗內，兩者都能用。Wayland 上由 Qt 畫外框的桌面（GNOME、WSLg）用 GNOME 樣式（有細框線與陰影），淺色、深色照桌面的設定。使用者設定了 `QT_QPA_PLATFORM`、`QT_WAYLAND_DECORATION` 時照它的。Wayland 上已知的差異（M19 的調查，負責人接受）：視窗的位置由桌面決定，不會還原（大小會）；書籤列與選單的書籤不能拖到書籤管理員的視窗（放開滑鼠前事件只交給按下的視窗）；已顯示的提示移到新位置時，桌面不支援時停在原處；別的程式複製之後，「剪下」的標記要回到程式才更新；GNOME 樣式外框的淺色、深色照桌面的設定
 
@@ -2631,9 +2631,9 @@ class TaskScheduler {
    - Windows：windeployqt + Inno Setup 7 的安裝程式（M20 決定，原本是 NSIS／WiX：免費、腳本簡單、「只為我安裝」不需要系統管理員；可勾選要關聯的副檔名，見「開啟方式」）。預設只為目前的使用者安裝（`%LOCALAPPDATA%\Programs\Tsuzuku`），開始時可以改為所有使用者（`Program Files`）；開始功能表的捷徑，桌面捷徑預設不勾；升級、解除安裝時先關閉執行中的 Tsuzuku；解除安裝時保留設定、書籤與記錄；另提供可攜版 ZIP（內含 `portable.ini`）。1.0 不簽章（SmartScreen 會警告，使用手冊說明），之後申請 SignPath Foundation（開源專案免費）
    - macOS：不打包（不保證支援，2026-11-27 負責人）
    - Linux：AppImage（在 Ubuntu 22.04 建置，見「跨平台編譯設定」的 Linux；Flatpak 在 1.0 之後視需要）
-3. 準備 GitHub Release
-4. 撰寫 README 與貢獻指南
-5. 設定自動打包與發布（GitHub Actions）
+3. 準備 GitHub Release：發布流程在推送 `v<版本>` 的 tag 時建立草稿，附上各檔案的 SHA-256（`SHA256SUMS.txt`）與 `CHANGELOG.md` 中該版本的說明，由負責人確認後發布（M20，步驟見 development_process 的「發布」）
+4. 撰寫 README 與貢獻指南（正體中文與英文各一份；README 的截圖由 `scripts/make-screenshots.sh` 以示範用的漫畫產生，M20）
+5. 設定自動打包與發布（GitHub Actions 的 `release.yml`，M20）：Windows 在 CI 中打包並試裝安裝檔；Linux 在 Ubuntu 22.04 建置 AppImage，在 22.04 與 24.04 開啟。手動執行時檔案是那次執行的 artifact（驗收用）；流程還不在 main 上時，在節點的分支上以 `test-release-*` 的 tag 試跑
 6. 保存每個發布版本的除錯符號（Windows 的 PDB、Linux 的除錯符號檔）：M20 起隨 GitHub Release 發布（`…-windows-x64-symbols.zip`：程式與 vcpkg 的 DLL 的 PDB；`…-x86_64-symbols.tar.xz`：`tsuzuku.debug`，AppImage 中的程式不含除錯資訊）
 
 **6.3 其他**：
@@ -2719,19 +2719,19 @@ class TaskScheduler {
 ### 持續整合
 
 - GitHub Actions：在三個平台上編譯並執行單元測試，Linux 上另外執行模糊測試、量覆蓋率（低於 80% 時失敗）與在 ASan 下執行全部測試（M19.5）；手動執行，在節點交付驗收前與階段驗收時（repo 在 2026-11-29 轉為公開，不計費）
-- 第六階段加入自動打包與發布
+- 發布流程（`release.yml`，M20）：建置並檢查 Windows 的安裝檔、可攜版與 Linux 的 AppImage，推送 `v<版本>` 的 tag 時建立 GitHub Release 的草稿（見 6.2）
 
 ## 文件計畫
 
 使用者看的文件（README、使用手冊、貢獻指南、更新說明）正體中文與英文各一份（M20，2026-11-29 負責人）。
 
-1. **README.md**：專案介紹、功能、截圖、下載與安裝、建置
+1. **README.md**：專案介紹、功能、截圖、下載與安裝、建置（英文；正體中文是 `README.zh-TW.md`。截圖由 `scripts/make-screenshots.sh` 產生，M20）
 2. **BUILD.md**：各平台的詳細建置說明（Qt、vcpkg、CMake presets）
 3. **ARCHITECTURE.md**：不另外寫（M20）：架構在本文件的「專案架構設計」與「核心功能模組設計」
 4. **CONTRIBUTING.md**：貢獻指南：歡迎 issue（錯誤回報、建議）；PR 先開 issue 討論，由負責人決定（M20）
 5. **API.md**：不另外寫（M20）：Tsuzuku 沒有給其他程式用的 API
-6. **USER_GUIDE.md**：使用手冊（含安裝、可攜模式、如何查看記錄檔與當機傾印、回報錯誤）
-7. **CHANGELOG.md**：每個版本的更新說明（M20）
+6. **USER_GUIDE.md**：使用手冊（含安裝、可攜模式、如何查看記錄檔與當機傾印、回報錯誤）：`docs/USER_GUIDE.md` 與 `docs/USER_GUIDE.zh-TW.md`（M20）
+7. **CHANGELOG.md**：每個版本的更新說明（M20）：一個檔案中英文與正體中文，版本的標題 `## <版本>`，發布流程取它當 GitHub Release 的說明。另有 issue 的範本（`.github/ISSUE_TEMPLATE`：錯誤回報與建議的表單，英文與中文並列）
 8. **LICENSE** 與第三方的授權說明（M20）
 9. **development_process.md**：開發流程（已建立）
 10. **roadmap.md**：驗收節點與進度（已建立）
@@ -2805,13 +2805,16 @@ class TaskScheduler {
 
 ---
 
-**文件版本**：3.14
+**文件版本**：3.15
 **最後更新**：2026-11-30
 **狀態**：第六階段開發中，進度見 [roadmap.md](roadmap.md)
 
 **更新說明**：
 
-**v3.14（本次更新）**：
+**v3.15（本次更新）**：
+- M20 工作項目 7、8、10：發布流程（`release.yml`、`test-release-*` 的試跑、GitHub Release 的草稿）；使用者文件的檔案（英文與正體中文、README 的截圖、CHANGELOG 的格式、issue 的範本）；Linux 的程式不直接相依 OpenGL 的函式庫
+
+**v3.14**：
 - M20 工作項目 9：可以關閉「警告視為錯誤」（`TSUZUKU_WARNINGS_AS_ERRORS`）
 
 **v3.13**：
