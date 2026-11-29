@@ -53,9 +53,14 @@ elseif(UNIX AND NOT APPLE)
 endif()
 
 # For the packaging scripts: the version, the type of the build and where its
-# parts are.
+# parts are; on Windows the program's PDB, kept with each release
+# (docs/BUILD.md, 分析當機的傾印檔).
 if(TARGET tsuzuku-make-notices)
-    file(GENERATE OUTPUT "${PROJECT_BINARY_DIR}/package-info.json" CONTENT "{
+    set(program_pdb "")
+    if(MSVC)
+        set(program_pdb "\n  \"program_pdb\": \"$<TARGET_PDB_FILE:tsuzuku>\",")
+    endif()
+    file(GENERATE OUTPUT "${PROJECT_BINARY_DIR}/package-info.json" CONTENT "{${program_pdb}
   \"version\": \"${PROJECT_VERSION}\",
   \"build_type\": \"${CMAKE_BUILD_TYPE}\",
   \"vcpkg_installed\": \"${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}\",

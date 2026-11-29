@@ -5,6 +5,8 @@
 # and opens pictures with the packaged program in portable mode (drawn in
 # memory, not on the screen), with nothing but Windows' own folders on PATH.
 # The installer itself is tried in CI (scripts/test-windows-installer.ps1).
+# The debug symbols, to read the crash dumps of this build, go in a ZIP of
+# their own.
 #
 # Run it through: scripts\build.cmd package <release preset>
 #   (dev-release here, ci-windows in CI), which builds the preset first.
@@ -162,6 +164,19 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 [System.IO.Compression.ZipFile]::CreateFromDirectory(
     $portable, $zip, [System.IO.Compression.CompressionLevel]::Optimal, $true)
 
+Write-Host '== The debug symbols'
+# The PDBs of the program and of vcpkg's DLLs (not of its build tool), for
+# the crash dumps of this build (docs/BUILD.md, 分析當機的傾印檔). Qt's are
+# Qt's own (its installer's debug information files).
+$symbols = Join-Path $OutDir 'symbols'
+New-Item -ItemType Directory -Force $symbols | Out-Null
+Copy-Item $info.program_pdb $symbols
+Get-ChildItem (Join-Path $info.vcpkg_installed 'bin') -Filter *.pdb |
+    Where-Object { $_.Name -notlike 'pkgconf*' } | Copy-Item -Destination $symbols
+$symbolsZip = Join-Path $OutDir "$name-symbols.zip"
+[System.IO.Compression.ZipFile]::CreateFromDirectory(
+    $symbols, $symbolsZip, [System.IO.Compression.CompressionLevel]::Optimal, $false)
+
 Write-Host '== The installer'
 $iscc = Find-Iscc
 Invoke-Native 'ISCC' {
@@ -178,3 +193,4 @@ Write-Host ''
 Write-Host ('Folder: {0} ({1:N1} MB)' -f $stage, ($folderSize / 1MB))
 Write-Host ('Portable: {0} ({1:N1} MB)' -f $zip, ((Get-Item $zip).Length / 1MB))
 Write-Host ('Installer: {0} ({1:N1} MB)' -f $setup, ((Get-Item $setup).Length / 1MB))
+Write-Host ('Symbols: {0} ({1:N1} MB)' -f $symbolsZip, ((Get-Item $symbolsZip).Length / 1MB))

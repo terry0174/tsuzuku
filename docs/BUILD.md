@@ -326,7 +326,7 @@ powershell -ExecutionPolicy Bypass -File scripts\make-test-folders.ps1 -Remove
 
 ### 分析當機的傾印檔
 
-程式在 Windows 上當機時，在記錄檔的資料夾（「說明 → 開啟記錄檔資料夾」）留下 `tsuzuku-<日期>-<時間>.dmp`，記錄檔的最後一行說明原因與位置（見 [M10](milestones/M10-progress-diagnostics.md) 的「當機傾印」）。分析時要有**同一次建置**的 PDB，例如 `build\dev\tsuzuku.pdb`（發布版的 PDB 在 M20 保存）：
+程式在 Windows 上當機時，在記錄檔的資料夾（「說明 → 開啟記錄檔資料夾」）留下 `tsuzuku-<日期>-<時間>.dmp`，記錄檔的最後一行說明原因與位置（見 [M10](milestones/M10-progress-diagnostics.md) 的「當機傾印」）。分析時要有**同一次建置**的 PDB：自己的建置是 `build\dev\tsuzuku.pdb`；發布的版本是 GitHub Release 中同一個版本的 `Tsuzuku-<版本>-windows-x64-symbols.zip`（程式與 vcpkg 的 DLL 的 PDB，M20），解壓縮到一個資料夾，把它加進符號路徑：
 
 - **WinDbg**（Microsoft Store 的「WinDbg」，免費）：「File → Open dump file」開啟傾印檔，再輸入
 
@@ -339,6 +339,7 @@ powershell -ExecutionPolicy Bypass -File scripts\make-test-folders.ps1 -Remove
   `!analyze -v` 顯示當機的執行緒與呼叫堆疊（有 PDB 時含原始檔與行號）；`~*k` 列出每個執行緒的堆疊
 - **Visual Studio**：「檔案 → 開啟 → 檔案」開啟傾印檔，在摘要頁設定符號路徑（加上 PDB 所在的資料夾），再選「以僅限原生的方式偵錯」
 - 測試用的當機：`build\dev\tsuzuku.exe --crash access`（或 `stack`、`abort`、`exception`），視窗出現約 1 秒後當機
+- **Linux**：程式不寫傾印，當機由系統記錄（例如 systemd-coredump：`coredumpctl gdb`）。AppImage 中的程式不含除錯資訊，發布的版本另有 `Tsuzuku-<版本>-x86_64-symbols.tar.xz`，其中的 `tsuzuku.debug` 以 gdb 的 `symbol-file tsuzuku.debug` 載入（程式記著它的名稱與 build ID）
 
 ### 測試圖片集的產生工具
 

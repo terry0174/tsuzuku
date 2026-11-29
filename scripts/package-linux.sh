@@ -9,6 +9,8 @@
 #  4. appimagetool makes the AppImage with the static runtime: the system
 #     needs no libfuse2;
 #  5. checks what it holds, and opens pictures with it on a virtual X server.
+# The program's debug information goes into tsuzuku.debug, kept with the
+# release in an archive of its own; the AppImage's program is without it.
 # The tools are downloaded once into ~/.cache/tsuzuku-appimage-tools at the
 # versions below, and checked against their SHA-256.
 #
@@ -76,6 +78,20 @@ mkdir -p "$OUT"
 
 echo "== Installing into $APPDIR"
 cmake --install "$BUILD" --prefix "$APPDIR/usr"
+
+echo "== Splitting the debug information"
+# Into tsuzuku.debug, to read the crash reports of this build (docs/BUILD.md,
+# 分析當機的傾印檔); the program keeps a link to it (and its build ID).
+objcopy --only-keep-debug "$APPDIR/usr/bin/tsuzuku" "$OUT/tsuzuku.debug"
+objcopy --strip-debug --strip-unneeded "$APPDIR/usr/bin/tsuzuku"
+objcopy --add-gnu-debuglink="$OUT/tsuzuku.debug" "$APPDIR/usr/bin/tsuzuku"
+# Checked: the symbols find main() in its source.
+main_address="$(nm "$OUT/tsuzuku.debug" | awk '$3 == "main" { print $1 }')"
+[ -n "$main_address" ] || fail "no main() in tsuzuku.debug"
+addr2line -e "$OUT/tsuzuku.debug" "0x$main_address" | grep -q 'src/main\.cpp:[0-9]' ||
+    fail "tsuzuku.debug does not lead to the source"
+SYMBOLS="$OUT/Tsuzuku-$VERSION-x86_64-symbols.tar.xz"
+tar -C "$OUT" -cJf "$SYMBOLS" tsuzuku.debug
 
 echo "== Adding Qt and the libraries (linuxdeploy)"
 # This build's Qt, with Wayland's platform plugin besides X11's (one plugin,
@@ -217,3 +233,4 @@ grep -q "Interface language: zh-TW" "$log" || fail "the AppImage did not start i
 
 echo
 echo "AppImage: $APPIMAGE ($(du -m "$APPIMAGE" | cut -f1) MB)"
+echo "Symbols: $SYMBOLS ($(du -m "$SYMBOLS" | cut -f1) MB)"

@@ -2634,7 +2634,7 @@ class TaskScheduler {
 3. 準備 GitHub Release
 4. 撰寫 README 與貢獻指南
 5. 設定自動打包與發布（GitHub Actions）
-6. 保存每個發布版本的除錯符號（Windows 的 PDB、Linux 的除錯符號檔）
+6. 保存每個發布版本的除錯符號（Windows 的 PDB、Linux 的除錯符號檔）：M20 起隨 GitHub Release 發布（`…-windows-x64-symbols.zip`：程式與 vcpkg 的 DLL 的 PDB；`…-x86_64-symbols.tar.xz`：`tsuzuku.debug`，AppImage 中的程式不含除錯資訊）
 
 **6.3 其他**：
 1. 完善多語系支援
@@ -2805,13 +2805,16 @@ class TaskScheduler {
 
 ---
 
-**文件版本**：3.12
+**文件版本**：3.13
 **最後更新**：2026-11-29
 **狀態**：第六階段開發中，進度見 [roadmap.md](roadmap.md)
 
 **更新說明**：
 
-**v3.12（本次更新）**：
+**v3.13（本次更新）**：
+- M20 工作項目 6：除錯符號隨 GitHub Release 發布的內容
+
+**v3.12**：
 - M20 工作項目 5：Linux 的 AppImage 的內容（app ID 的設定、Qt 與 Wayland 的外掛、ICU 與系統函式庫的授權、不保留的啟動設定）
 
 **v3.11**：
