@@ -2565,7 +2565,9 @@ void TestPreviewPanel::resize_dragged_scalesThePageOnceItStops()
     QVERIFY(panel);
     QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
     QCOMPARE(panel->GetScaledImage().size(), QSize(32, 24));
-    QVERIFY(!panel->IsWaitingToScale());
+    // Steady: the delay the showing started is over (not to depend on how
+    // long showing took, code review).
+    QTRY_VERIFY(!panel->IsWaitingToScale());
     panel->resize(30, 30);
     QVERIFY(panel->IsWaitingToScale());
     const QSize first = panel->GetRequestedScaleSize();
@@ -2592,6 +2594,7 @@ void TestPreviewPanel::resize_afterASteadySize_scalesThePageAtOnce()
     QVERIFY(panel);
     QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
     QCOMPARE(panel->GetScaledImage().size(), QSize(32, 24));
+    QTRY_VERIFY(!panel->IsWaitingToScale());  // steady
     panel->resize(24, 24);
     QCOMPARE(panel->GetRequestedScaleSize(), QSize(24, 18));  // asked for at once
     QTRY_COMPARE(panel->GetScaledImage().size(), QSize(24, 18));
