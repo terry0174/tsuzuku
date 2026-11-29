@@ -373,6 +373,7 @@ void Bench::RunStarts(const ViewerSetup& setup, Data data, Test test)
         } else if (window != nullptr) {
             measurement.first_ms << static_cast<double>(result.first_change_ms);
             measurement.done_ms << static_cast<double>(result.done_ms);
+            measurement.frames << DescribeFrames(result);
         } else if (!IsHalted()) {
             ++measurement.failures;
         }

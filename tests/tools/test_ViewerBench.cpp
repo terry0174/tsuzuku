@@ -338,6 +338,20 @@ private slots:
                                 "blocks; changing in the last second at x 91-100 %, y 96-100 %"));
     }
 
+    void describeFrames_frames_tellHowFarFromTheEndEachWas()
+    {
+        ScreenWatch watch(Page(true).Of(), Thresholds(), WatchSettings{500, 3000, true});
+        watch.Add(40, Redrawn(Page(false)).Of());   // drawn coarsely: every cell to change
+        watch.Add(90, WithMark(Page(false)).Of());  // and a mark that goes
+        watch.Add(120, Page(false).Of());
+        const WatchResult result = watch.Result(700);
+        QCOMPARE(result.frame_changes.size(), 3);
+        QCOMPARE(DescribeFrames(result), QStringLiteral("40:100 90:0 120:0"));
+        QCOMPARE(
+            DescribeFrames(ScreenWatch(Page(true).Of(), Thresholds(), WatchSettings()).Result(100)),
+            QString());
+    }
+
     void describeFailure_drawn_saysWhen()
     {
         ScreenWatch watch(Page(true).Of(), Thresholds(), WatchSettings{500, 3000, true});

@@ -111,6 +111,9 @@ struct WatchResult {
     double changed_share = 0;  // the screen at the end against before: the cells that differ
     int changed_blocks = 0;    // and the blocks of another brightness
     QRect changing;            // where it changed from frame to frame in the last second
+    // Each frame: when, and the share of its cells that differ from the
+    // screen at the end (how far from drawn it was).
+    QList<std::pair<qint64, double>> frame_changes;
 };
 
 // Watches the frames after an action (a key, starting a viewer). Times are
@@ -148,6 +151,11 @@ private:
 // Why a watch did not finish, for the notes: when it last changed and
 // where, and how the screen at the end differs from before.
 QString DescribeFailure(const WatchResult& result);
+
+// The frames of a watch for the results: "ms:%" for each, the percent of the
+// screen still to change, e.g. "341:100 358:62 590:0" (a window opening,
+// then its page drawn).
+QString DescribeFrames(const WatchResult& result);
 
 // Counts the pages a run of frames shows: a frame counts when it shows
 // another page than the last one counted, so that a page drawn again (more
@@ -288,6 +296,8 @@ struct Measurement {
     // Turn: the window's title at the first page, after the first pages
     // turned and back at the first (a viewer may show the file's name).
     QStringList titles;
+    // Open, Thumbnails: each run's frames (DescribeFrames()).
+    QStringList frames;
     QList<double> after_ms;  // Hold, each run: still changing after letting go
     int key_downs = 0;       // Hold: the key-downs sent in each run
     int failures = 0;        // runs that did not finish

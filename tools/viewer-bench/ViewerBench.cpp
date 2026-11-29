@@ -272,6 +272,9 @@ WatchResult ScreenWatch::Result(qint64 now_ms, bool ready) const
         result.changed_ms = frames_.at(anchor_).ms;
     }
     result.changed_share = ChangedShare(result.last, before_);
+    for (const Frame& frame : frames_) {
+        result.frame_changes.append({frame.ms, ChangedShare(frame.signature, result.last)});
+    }
     result.changed_blocks = ChangedBlocks(result.last, before_, thresholds_.page_levels);
     for (qsizetype i = 1; i < frames_.size(); ++i) {
         if (frames_.at(i).ms >= now_ms - 1000) {
@@ -338,6 +341,15 @@ QString DescribeFailure(const WatchResult& result)
                 DescribeBox(result.changing, result.last.width, result.last.height);
     }
     return text;
+}
+
+QString DescribeFrames(const WatchResult& result)
+{
+    QStringList frames;
+    for (const auto& [ms, share] : result.frame_changes) {
+        frames << QStringLiteral("%1:%2").arg(ms).arg(qRound(share * 100));
+    }
+    return frames.join(QLatin1Char(' '));
 }
 
 PageCounter::PageCounter(Signature first, Thresholds thresholds)
@@ -900,6 +912,9 @@ QJsonObject ToJson(const QList<Measurement>& measurements, const QJsonObject& en
         }
         if (!measurement.titles.isEmpty()) {
             object.insert(QStringLiteral("titles"), QJsonArray::fromStringList(measurement.titles));
+        }
+        if (!measurement.frames.isEmpty()) {
+            object.insert(QStringLiteral("frames"), QJsonArray::fromStringList(measurement.frames));
         }
         if (measurement.peak_commit_mb >= 0) {
             object.insert(QStringLiteral("memory_mib"),
