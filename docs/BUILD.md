@@ -31,7 +31,7 @@ Qt 以 [Qt 的線上安裝程式](https://www.qt.io/download-qt-installer)安裝
    - **Visual Studio 2022 以上**：完整的開發環境
 
    安裝時勾選「使用 C++ 的桌面開發」，並確認包含「適用於 Windows 的 C++ CMake 工具」（內含 CMake 與 Ninja）。要以 clang-format 整理程式碼時，另外勾選「適用於 Windows 的 C++ Clang 編譯器」（C++ Clang Compiler for Windows）。
-2. **安裝 Qt**：選擇「MSVC 2022 64-bit」，預設安裝在 `C:\Qt\6.12.0\msvc2022_64`。
+2. **安裝 Qt**：選擇「MSVC 2022 64-bit」，預設安裝在 `C:\Qt\6.12.1\msvc2022_64`。
 3. **取得 vcpkg** 並設定 `VCPKG_ROOT`（設定後要重新開啟 VS Code 或終端機）：
 
    ```powershell
@@ -74,7 +74,7 @@ ctest --preset dev
 
 1. **安裝 Xcode**（App Store），或只安裝命令列工具：`xcode-select --install`
 2. **安裝 CMake 與 Ninja**，例如以 [Homebrew](https://brew.sh)：`brew install cmake ninja`
-3. **安裝 Qt**：選擇「macOS」，預設安裝在 `~/Qt/6.12.0/macos`。
+3. **安裝 Qt**：選擇「macOS」，預設安裝在 `~/Qt/6.12.1/macos`。
 4. **取得 vcpkg** 並設定 `VCPKG_ROOT`：
 
    ```sh
@@ -106,7 +106,7 @@ ctest --preset dev
    ```
 
    第一行是編譯工具：curl、zip、unzip 給 vcpkg 用，nasm 用來編譯 libjpeg-turbo 與 dav1d 的組合語言最佳化，python3 用來執行 dav1d 的建置工具 Meson。第二行是 Qt 需要的系統函式庫，其中 `libxcb-cursor0` 只有在 X11 下執行程式時才需要。
-2. **安裝 Qt**：選擇「Desktop」（gcc_64），預設安裝在 `~/Qt/6.12.0/gcc_64`。
+2. **安裝 Qt**：選擇「Desktop」（gcc_64），預設安裝在 `~/Qt/6.12.1/gcc_64`。
 3. **取得 vcpkg** 並設定 `VCPKG_ROOT`：
 
    ```sh
@@ -157,12 +157,12 @@ wsl -d Ubuntu-24.04 --cd "~/tsuzuku" -- ctest --preset dev
     {
       "name": "dev",
       "inherits": "windows-debug",
-      "cacheVariables": { "CMAKE_PREFIX_PATH": "C:/Qt/6.12.0/msvc2022_64" }
+      "cacheVariables": { "CMAKE_PREFIX_PATH": "C:/Qt/6.12.1/msvc2022_64" }
     },
     {
       "name": "dev-release",
       "inherits": "windows-release",
-      "cacheVariables": { "CMAKE_PREFIX_PATH": "C:/Qt/6.12.0/msvc2022_64" }
+      "cacheVariables": { "CMAKE_PREFIX_PATH": "C:/Qt/6.12.1/msvc2022_64" }
     }
   ],
   "buildPresets": [
@@ -180,9 +180,9 @@ wsl -d Ubuntu-24.04 --cd "~/tsuzuku" -- ctest --preset dev
 
 | 平台 | `inherits` | `CMAKE_PREFIX_PATH`（Qt 的預設安裝路徑） |
 |------|-----------|------------------------------------------|
-| Windows | `windows-debug`、`windows-release` | `C:/Qt/6.12.0/msvc2022_64` |
-| macOS | `macos-debug`、`macos-release` | `$env{HOME}/Qt/6.12.0/macos` |
-| Linux | `linux-debug`、`linux-release` | `$env{HOME}/Qt/6.12.0/gcc_64` |
+| Windows | `windows-debug`、`windows-release` | `C:/Qt/6.12.1/msvc2022_64` |
+| macOS | `macos-debug`、`macos-release` | `$env{HOME}/Qt/6.12.1/macos` |
+| Linux | `linux-debug`、`linux-release` | `$env{HOME}/Qt/6.12.1/gcc_64` |
 
 `test-defaults` 讓失敗的測試印出完整的輸出。測試以 Qt 的 offscreen 模式執行，不會開出視窗（設定在 [tests/CMakeLists.txt](../tests/CMakeLists.txt)）。
 
@@ -378,7 +378,7 @@ build\dev\tsuzuku-make-icons.exe resources\icons\tsuzuku.svg resources\windows\t
 安裝檔與可攜版內含的 `THIRD-PARTY-NOTICES.txt`（M20）由 `tsuzuku-make-notices` 產生，打包的腳本會執行它：Qt 與它內含的第三方程式碼取自 Qt 安裝的 SBOM（`<Qt>/sbom`），vcpkg 的套件取自各套件的 `copyright` 檔，另外加上 [third_party/notices.json](../third_party/notices.json) 列的；Qt 的第三方程式碼用到的授權全文在 [resources/licenses](../resources/licenses)。單獨產生：
 
 ```powershell
-build\dev\tsuzuku-make-notices.exe --output "$env:TEMP\THIRD-PARTY-NOTICES.txt" --vcpkg build\dev\vcpkg_installed\x64-windows --qt-sbom C:\Qt\6.12.0\msvc2022_64\sbom --qt-version 6.12.0 --licenses resources\licenses --components third_party\notices.json
+build\dev\tsuzuku-make-notices.exe --output "$env:TEMP\THIRD-PARTY-NOTICES.txt" --vcpkg build\dev\vcpkg_installed\x64-windows --qt-sbom C:\Qt\6.12.1\msvc2022_64\sbom --qt-version 6.12.1 --licenses resources\licenses --components third_party\notices.json
 ```
 
 更新 Qt 或相依套件之後，`test_MakeNotices` 以這次建置的 Qt 與 vcpkg 產生一次，缺少授權的全文時失敗（補法見 resources/licenses 的 README）。
@@ -398,7 +398,7 @@ Windows 在 `CMakeUserPresets.json` 加上：
 {
   "name": "dev-fuzz",
   "inherits": "windows-fuzz",
-  "cacheVariables": { "CMAKE_PREFIX_PATH": "C:/Qt/6.12.0/msvc2022_64" }
+  "cacheVariables": { "CMAKE_PREFIX_PATH": "C:/Qt/6.12.1/msvc2022_64" }
 }
 ```
 
@@ -508,5 +508,5 @@ CI 在 Windows、macOS、Linux 上建置並執行全部單元測試，另外檢�
 - **快取**：Qt 的下載與 vcpkg 編譯好的套件存在 GitHub 的快取中。GitHub 會刪除 7 天沒用到的快取，所以隔一段時間才執行時，要從頭編譯相依套件
 - **失敗時**：在該次執行的頁面查看失敗的步驟；測試的記錄會上傳成 artifact，保留 7 天。覆蓋率的 HTML 報告每次都上傳（`coverage-report`，保留 14 天）
 - **發布流程**（[.github/workflows/release.yml](../.github/workflows/release.yml)，M20）：做出 Windows 的安裝檔、可攜版、除錯符號與 Linux 的 AppImage、除錯符號，並各自檢查：安裝檔在 CI 中安裝、開啟、解除安裝；AppImage 在 Ubuntu 22.04 以 GCC 12 建置（`MAX_GLIBC=2.35`），在 22.04 與 24.04 開啟。手動執行（`gh workflow run release.yml --ref <分支>`）時，檔案是該次執行的 artifact，給驗收（手動執行要 workflow 已在 main 上；在節點的分支上試它時，對分支的 commit 推送 `test-release-<任意>` 的 tag，跑完刪掉 tag：只做出 artifact，不建立 Release）；推送 `v<版本>` 的 tag 時，另外建立 GitHub Release 的草稿，附上各檔案的 SHA-256（`SHA256SUMS.txt`）與 CHANGELOG.md 中該版本的說明，tag 與 `CMakeLists.txt` 的版本不同時失敗；草稿由負責人確認後發布
-- **在本機重現 Windows 的 CI**：在 PowerShell 中執行 `$env:QT_ROOT_DIR = 'C:\Qt\6.12.0\msvc2022_64'`，再執行 `scripts\build.cmd test ci-windows`；第一次要另外編譯一份只有 Release 版的相依套件
+- **在本機重現 Windows 的 CI**：在 PowerShell 中執行 `$env:QT_ROOT_DIR = 'C:\Qt\6.12.1\msvc2022_64'`，再執行 `scripts\build.cmd test ci-windows`；第一次要另外編譯一份只有 Release 版的相依套件
 - **執行 CI 之前先在本機檢查**：`scripts\build.cmd clang-check` 先建置，再以 Build Tools 的 clang-cl 對 src、tests、tools 的每一個原始檔做語法檢查（[scripts/clang-check.ps1](../scripts/clang-check.ps1)，與 MSVC 相同的定義、include 與警告），找出 MSVC 接受、但 macOS 與 Linux 的編譯器不接受的一部分寫法，例如以值取用的 range-for（`-Wrange-loop-construct`）。它找不到全部：Clang 在 MSVC 模式下接受放在使用之後的 `Q_DECLARE_METATYPE`，GCC 也有自己的警告，所以仍以 CI 為準。需要 Visual Studio Installer 的「C++ Clang Compiler for Windows」元件（與 clang-format 相同）

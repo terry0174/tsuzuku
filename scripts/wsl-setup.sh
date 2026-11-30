@@ -25,7 +25,7 @@ fi
 USER_NAME="${1:-tsuzuku}"
 REPO_ON_WINDOWS="$(cd "$(dirname "$0")/.." && pwd)"
 # As .github/workflows/ci.yml installs Qt.
-QT_VERSION=6.12.0
+QT_VERSION=6.12.1
 AQT_SOURCE="git+https://github.com/miurahr/aqtinstall.git@5a49f2b391ae8ee1d3c0dd87f8b33c1d49a4deb7"
 VCPKG_COMMIT="$(sed -n 's/.*"builtin-baseline": *"\([0-9a-f]*\)".*/\1/p' "$REPO_ON_WINDOWS/vcpkg.json")"
 if [ -z "$VCPKG_COMMIT" ]; then
