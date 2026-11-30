@@ -3,6 +3,7 @@
 
 #include <QApplication>
 #include <QClipboard>
+#include <QDeadlineTimer>
 #include <QDir>
 #include <QMessageBox>
 #include <QPushButton>
@@ -120,7 +121,11 @@ void TestSystemOpen::open_notOpened_saysWhereItIs()
 
     QVERIFY(shown);
     QVERIFY(!opened);
+#ifndef Q_OS_MACOS
+    // A message box on macOS has no title: QMessageBox::setWindowTitle() does
+    // nothing there (the macOS guidelines; CI's macOS, M21).
     QCOMPARE(title, QStringLiteral("Cannot Open"));
+#endif
     QVERIFY2(text.startsWith(QStringLiteral("The log folder could not be opened.\n")),
              qPrintable(text));
     QVERIFY2(text.endsWith(QStringLiteral("\n") + QDir::toNativeSeparators(path)),
@@ -151,21 +156,28 @@ void TestSystemOpen::open_escape_closesTheMessage()
 {
     // Esc closes it, and so does the window's close button (the same escape
     // button): with OK and an action button only, a message box has none of
-    // its own (M21 code review).
+    // its own (M21 code review). On macOS Esc clicks the button with an
+    // animation, after it (QMessageBox::keyPressEvent(); CI's macOS, M21):
+    // the message is waited for, and closed by the test only when Esc has
+    // not closed it long after.
     SystemOpen::SetOpenerForTesting([](const QUrl&) { return false; });
-    bool closed = false;
+    bool escaped = false;
+    bool forced = false;
+    QDeadlineTimer deadline;
     QTimer closer;  // the message waits in a loop of its own
     closer.setInterval(10);
-    QObject::connect(&closer, &QTimer::timeout, [&closed, &closer] {
+    QObject::connect(&closer, &QTimer::timeout, [&escaped, &forced, &deadline] {
         auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
         if (box == nullptr) {
             return;
         }
-        closer.stop();
-        QTest::keyClick(box, Qt::Key_Escape);
-        closed = !box->isVisible();
-        if (!closed) {
-            box->button(QMessageBox::Ok)->click();  // not to wait forever
+        if (!escaped) {
+            escaped = true;
+            deadline.setRemainingTime(5000);
+            QTest::keyClick(box, Qt::Key_Escape);
+        } else if (deadline.hasExpired()) {
+            forced = true;  // not closed by Esc: not to wait forever
+            box->button(QMessageBox::Ok)->click();
         }
     });
     closer.start();
@@ -175,7 +187,8 @@ void TestSystemOpen::open_escape_closesTheMessage()
     SystemOpen::Open(nullptr, QDir::temp().filePath(QStringLiteral("logs")),
                      QStringLiteral("The log folder could not be opened."));
 
-    QVERIFY(closed);
+    QVERIFY(escaped);
+    QVERIFY(!forced);
 }
 
 }  // namespace tsuzuku

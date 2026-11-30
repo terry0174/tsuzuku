@@ -135,6 +135,9 @@
   2. 看 CI 46395421315 其他工作的結果；修好後重跑 `ci.yml`
   3. 刪除 `test-release-4` 的 tag；1.0.1 的 AppImage 下載到 WSL 的 `~/release`（發布流程 46395434271 的 `linux` artifact）
   4. 驗收說明、roadmap 改為驗收中、交付
+- 負責人（重開機後）：繼續。起點：`96c99de`，Windows 建置沒有警告、110 個測試全部通過。CI 46395421315 其他 6 個工作（Windows、Linux、模糊測試、覆蓋率、ASan、格式）都通過，只有 macOS 的 `test_SystemOpen`
+- `test_SystemOpen` 的兩個平台差異（只改測試）：標題只在 macOS 以外比對（6.12.1 的 `QMessageBox::setWindowTitle()` 在 macOS 不設標題）；Esc 改為按下後等訊息框關閉（macOS 上 Qt 以 `animateClick()` 在動畫之後才按下），5 秒後還開著才由測試按「確定」並判定失敗。Windows 全部 110 個測試通過，clang-check 250 個檔案沒有問題
+- `test-release-4` 的 tag 已刪除；1.0.1 的 AppImage（46395434271 的 `linux` artifact）放到 WSL 的 `~/release`，SHA-256 與 artifact 相同；在 Xvfb 以 FUSE 試開：Tsuzuku 1.0.1、Qt 6.12.1，截圖正常
 
 ## 驗收紀錄
 
