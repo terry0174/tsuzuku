@@ -68,8 +68,8 @@
 - [x] 6. **除錯符號**：Windows 的 PDB、Linux 的 `.debug`；BUILD.md 的當機傾印分析（確認：以 `--crash` 產生的傾印，用保存的 PDB 看得到函式名稱與行號）
 - [x] 7. **自動打包與發布**：`release.yml`（手動執行時的檔案、tag 時的 Release 草稿、SHA-256）；手動執行一次，給驗收
 - [x] 8. **使用者文件**：README、使用手冊、貢獻指南、更新說明（1.0.0）、issue 的範本；截圖以測試資料產生
-- [ ] 9. **發布前的檢查**：相依套件的安全公告（要更新時再問你）；`TSUZUKU_WARNINGS_AS_ERRORS`（預設開啟）；版本改為 1.0.0
-- [ ] 10. **文件與階段驗收的準備**：project_plan（打包、授權、文件計畫）、BUILD.md（打包、發布、當機傾印）、development_process（發布的步驟）、roadmap；第六階段交付項目的對照、回歸檢查清單；驗收清單
+- [x] 9. **發布前的檢查**：相依套件的安全公告（要更新時再問你）；`TSUZUKU_WARNINGS_AS_ERRORS`（預設開啟）；版本改為 1.0.0
+- [x] 10. **文件與階段驗收的準備**：project_plan（打包、授權、文件計畫）、BUILD.md（打包、發布、當機傾印）、development_process（發布的步驟）、roadmap；第六階段交付項目的對照、回歸檢查清單；驗收清單
 
 ## 驗收清單
 
@@ -143,7 +143,7 @@
 6. **Windows 的部署**（工作項目 3）：`cmake --install`（`cmake/Install.cmake`）就做出完整的資料夾：程式、vcpkg 的 DLL（不含建置用的 pkgconf）、VC++ 執行階段（CMake 的 `InstallRequiredSystemLibraries`，放在程式旁；Windows 10 起內建 UCRT）、windeployqt 加上 Qt、`LICENSE.txt`。windeployqt 不放：TLS 與網路資訊（M6-R3）、觸控（`generic`）、軟體算繪的 OpenGL 與 D3D、DXC 的著色器編譯器（程式只用 Qt Widgets 的一般繪製；共約 41 MB）；Qt 的翻譯只有正體中文。打包的腳本（`scripts\build.cmd package`，`scripts/package-windows.ps1`）接著產生授權說明，再自我檢查：必要的檔案、排除的與除錯檔，並在可攜模式下以 `--screenshot` 開啟測試圖片，PATH 只有 Windows 的系統資料夾，確認在沒有開發環境的電腦也能執行。只接受 Release 的建置。計畫寫的「打包的資料夾中沒有 TLS 外掛、有授權檔」「從打包的資料夾以 `--screenshot` 開啟」的測試，因此做在腳本中（打包時與 CI 都會執行），不是單元測試
 7. **Windows 的安裝檔**（工作項目 4）：Inno Setup 7（負責人的電腦以 winget 只為目前的使用者安裝 7.1.1，沒有 UAC；官方的正體中文已有 `ChineseTraditional.isl`，確認了待確認問題 3 的說法）。`resources/windows/installer.iss`：AppId 固定（`4DADED65-…`）；預設只為目前的使用者，開始時可以改為所有使用者（登錄寫在 `HKA`：所有使用者時是 HKLM）；只有一個開始功能表的捷徑，不建資料夾；最低 Windows 10 1809（Qt 6）；安裝畫面的語言照 Windows 的顯示語言（英文、正體中文）；最後可以勾選「啟動 Tsuzuku」。檔案關聯：每一種登記在 `OpenWithProgids` 與「預設應用程式」（`Capabilities`、`RegisteredApplications`），分成圖片（`Tsuzuku.Image`）、漫畫的壓縮檔（`Tsuzuku.Comic`）、其他壓縮檔（`Tsuzuku.Archive`）三類，程式讀得了的類型另外全部列在「開啟檔案」的 `Applications\tsuzuku.exe\SupportedTypes`（不論勾選）。資料夾的右鍵選單是 `Directory\shell`（只在資料夾上，不在資料夾的空白處）。升級與解除安裝時以 Restart Manager 關閉執行中的 Tsuzuku（`CloseApplications`），解除安裝時刪除程式與登錄，保留設定、書籤與記錄（在使用者的資料夾，安裝檔不碰）。不顯示授權（GPL 不需要同意）
 8. **打包的輸出每次一個資料夾**（工作項目 4）：`build\<preset>\package\<時間>`。開發的電腦上，上一次輸出的文字檔、截圖與 ZIP 會被其他程式（應該是索引服務或防毒軟體）開著幾分鐘，刪不掉時不能讓打包失敗；之前的輸出只嘗試刪除，刪不掉的留到下次。CI 以 `-OutDir` 指定固定的位置
-9. **程式的 app ID**（工作項目 5，M19-R2）：`core/AppIdentity`：`kAppId`（`io.github.terry0174.Tsuzuku`）與 `SetAppIdentity()`（程式名稱、版本、`setDesktopFileName()`），取代 `main()` 中原本的兩行。.desktop 檔（`resources/linux`）：名稱、分類（Graphics、Viewer）、正體中文的說明，`Exec=tsuzuku %F`；類型列出程式讀得了的全部（圖片、漫畫與一般的壓縮檔）與資料夾（`inode/directory`：漫畫常是資料夾）。`test_AppIdentity` 以副檔名與 MIME 類型的對照表檢查（Windows 上 Qt 內建的 MIME 資料庫不認得漫畫的壓縮檔，不能用它判斷）
+9. **程式的 app ID**（工作項目 5，M19-R2）：`core/AppIdentity`：`kAppId`（`io.github.terry0174.Tsuzuku`）與 `SetAppIdentity()`（程式名稱、版本、`setDesktopFileName()`），取代 `main()` 中原本的兩行。.desktop 檔（`resources/linux`）：名稱、分類（Graphics、Viewer）、正體中文的說明，`Exec=tsuzuku %F`；類型列出程式讀得了的全部（圖片、漫畫與一般的壓縮檔）；不列資料夾（`inode/directory`）：交付前的程式碼審查指出，列了它的程式在沒有設定預設的桌面（Xfce、LXQt 等）可能變成開啟所有資料夾的程式，取代檔案管理員（VS Code 發生過），原本為了「漫畫常是資料夾」而列。`test_AppIdentity` 以副檔名與 MIME 類型的對照表檢查（Windows 上 Qt 內建的 MIME 資料庫不認得漫畫的壓縮檔，不能用它判斷）
 10. **Linux 的 AppImage**（工作項目 5）：`scripts/package-linux.sh`。工具固定版本並檢查 SHA-256：linuxdeploy `1-alpha-20251107-1`、linuxdeploy-plugin-qt `1-alpha-20250213-1`、appimagetool `1.9.1`、靜態的 runtime `20251108`（系統不必有 libfuse2；工具本身以 `APPIMAGE_EXTRACT_AND_RUN` 執行，CI 的容器、WSL 不必有 FUSE）。Qt 6.10 起 Wayland 只有一個平台外掛（`libqwayland.so`，`EXTRA_PLATFORM_PLUGINS`）；Wayland 的殼層、外框（GNOME 樣式，M19 決定 17）與圖形的外掛 linuxdeploy 不會自己放，複製進去再補上它們需要的函式庫（Qt D-Bus 等）。不保留：TLS、網路資訊、觸控的外掛（同 Windows）；Qt 外掛的啟動設定把 GNOME、Xfce 上的平台主題設為 gtk2（Qt 6 沒有，深淺色就不照桌面），內容清空（AppRun 指名執行它，刪掉會無法啟動）。Qt 的翻譯：只留正體中文，`qtbase_zh_TW.qm` 做成程式載入的 `qt_zh_TW.qm`（windeployqt 在 Windows 上也是合成一個）。授權說明另外加上 Qt 附帶的 ICU 73.2（`resources/licenses/ICU-73.txt`）與 linuxdeploy 加入的系統函式庫（以 `dpkg -S` 找到套件，附上它的 `copyright` 檔與版本）。開啟測試在 Xvfb 上以中文執行，檢查記錄中有中文介面、沒有「找不到 Qt 的翻譯」
 11. **除錯符號**（工作項目 6）：Windows 是程式與 vcpkg 的 DLL 的 PDB（不含建置用的 pkgconf；Qt 的由 Qt 提供，安裝 Qt 時選「Debug Information Files」），打包成 `…-windows-x64-symbols.zip`；程式的 PDB 的位置由 CMake 寫進 `package-info.json`（`TARGET_PDB_FILE`）。Linux 以 `objcopy` 把程式的除錯資訊分到 `tsuzuku.debug`（含靜態連結的 vcpkg 的函式庫），程式去掉除錯資訊並記著它的名稱（`--add-gnu-debuglink`）與 build ID，打包成 `…-x86_64-symbols.tar.xz`；腳本以 `addr2line` 確認 `main()` 對得到 `src/main.cpp` 的行。都隨 GitHub Release 發布（公開；不含私人資訊：正式版由 CI 建置，記著的路徑是 CI 的）
 12. **發布流程**（工作項目 7）：`.github/workflows/release.yml`，三個工作：Windows（`windows-2025`；以 winget 安裝 Inno Setup 7，打包後以 `scripts/test-windows-installer.ps1` 試裝）、Linux（`ubuntu-22.04`、GCC 12；`MAX_GLIBC=2.35`）、在 `ubuntu-24.04` 試開 22.04 做的 AppImage。手動執行時，檔案是這次執行的 artifact（給驗收）；推送 `v*` 的 tag 時另外建立 GitHub Release 的草稿：tag 與 `CMakeLists.txt` 的版本不同時失敗，說明取自 `CHANGELOG.md` 該版本的段落，附上 `SHA256SUMS.txt`，由負責人確認後發布。手動執行需要流程已在預設的分支（main）上，否則 `gh workflow run` 回 404：在節點分支上以 `test-release-<編號>` 的 tag 試跑（只產生 artifact，不建立 Release），跑完刪除 tag
@@ -151,6 +151,8 @@
 14. **只用 Inno Setup 7**（第一次的發布流程發現）：CI 的 Windows 預先裝有 Inno Setup 6，在 PATH 上；打包的腳本原本先找 PATH，用了 6，6 沒有正體中文的語言檔。改為只找 Inno Setup 7 的安裝位置（目前的使用者、所有使用者），不用 PATH 上的 `ISCC.exe`（它的檔案版本是 0.0.0.0，看不出是哪一版）
 15. **使用者文件**（工作項目 8）：英文與正體中文各一份，互相連結：`README.md` 與 `README.zh-TW.md`（介紹、截圖、下載、建置、開發方式、授權）、`docs/USER_GUIDE.md` 與 `.zh-TW.md`（安裝、開啟方式、三種模式、書籤與閱讀歷史、快速鍵、設定、資料的位置、回報問題、常見問題；介面的名稱照翻譯檔）、`CONTRIBUTING.md` 與 `.zh-TW.md`（待確認問題 8 的 A：歡迎 issue，PR 先開 issue 討論；提醒記錄檔、「關於」的資料夾路徑與傾印檔中的私人資訊，不要附上沒有權利分享的漫畫）。`CHANGELOG.md` 一個檔案中兩種語言；版本的標題寫 `## <版本>`，不寫日期（GitHub Release 有日期，發布時不必再改檔案）。issue 的範本是 GitHub 的表單（`.github/ISSUE_TEMPLATE`），英文與中文並列：錯誤回報（版本必填，貼上「關於」的內容；記錄檔、檔案）與建議；不能開空白的 issue，改連到使用手冊；標籤用 GitHub 預設的 `bug`、`enhancement`。BUILD.md 等開發的文件維持中文，英文的文件註明
 16. **README 的截圖由腳本產生**（工作項目 8）：`scripts/make-screenshots.sh`（Linux、WSL）。開發工具 `tsuzuku-make-test-images --demo` 畫 15 卷不存在的漫畫（彩色的封面、灰階的分格、網點、集中線、直排的對話框；只用圖形不用字型，每次相同，沒有第三方的內容）；放在 `~/Manga` 與 `~/漫畫`（位址列顯示路徑；WSL 的使用者是 `tsuzuku`，不含個人的名稱；已經存在時拒絕執行，結束時刪除），5 個資料夾、10 個 `.cbz`；設定與閱讀歷史寫在暫存資料夾（`XDG_*`），第 3 卷讀到第 13 頁；檔案的時間固定，以 UTC 顯示。以 Xvfb 截取縮圖模式與預覽模式的雙頁（由右往左），英文與中文各兩張（`docs/images`），預設的視窗大小（1200×800）與深色。字型是 Linux 的（英文 DejaVu Sans、中文 Noto Sans CJK），與 Windows 的略有不同
+17. **Qt 更新到 6.12.1**（工作項目 9，負責人 2026-11-30 決定）：6.12.1（2026-11-23）修正 17 個 CVE，我們附帶的 qtbase 5 個、qtsvg 2 個（4 個還沒公開內容），qtbase 另外修正 BMP、GIF 解碼的記憶體問題，我們以 Qt 讀這兩種格式。同一個 LTS 的修正版，程式不必改。負責人以 Maintenance Tool 安裝，元件與 6.12.0 相同（MSVC 2022 64-bit、Qt Image Formats 等）；比 6.12.0 少的 `d3dcompiler_47.dll` 打包時本來就排除。CI（`ci.yml`、`release.yml`）、WSL（`wsl-setup.sh` 以 aqtinstall 安裝）、BUILD.md、CLAUDE.md 都改為 6.12.1。第三方授權說明照 6.12.1 的 SBOM 產生（Qt 內含的 FreeType 2.15.0、HarfBuzz 15.1.0、libpng 1.6.59、PCRE2 10.49 等，qtsvg 新增 xsvg 0.2.1，授權全文都有），LGPL 的原始碼位置 `download.qt.io/archive/qt/6.12/6.12.1/single/` 確認存在
+18. **相依套件的安全公告**（工作項目 9）：比對 M18.4（11-27）之後的（工作紀錄 2026-11-30）。vcpkg 的 17 個套件沒有影響我們的版本的新公告。libarchive 與 libzip 上游已修正、還沒發布的問題（沒有 CVE），負責人決定等上游發布（待處理清單 M20-R1）。兩者都是上游正式版的原始碼，我們的 overlay 只加上記憶體的上限（libarchive 的 `limit-dictionary.patch`、libzip 上游的建置選項 `LIMIT_LZMA_WINDOW`）與 vcpkg 的建置 patch，RAR5、TAR、ZIP 的目錄的程式是原版。影響：都沒有寫入記憶體；正常工具做出的檔案只可能遇到 RAR5 的（以 RAR 對 solid 壓縮檔以較小的字典追加檔案，少見；後面的頁解錯），其他三個要特製的檔案（列出時背景耗 CPU 數分鐘、內容錯誤、大量配置記憶體）。我們的程式：Qt 的解碼器以指定的格式呼叫並關閉自動偵測（使用者的檔案不會到 QtSvg），QRegularExpression 只有固定的樣式，libjpeg-turbo 沒有開快速升採樣，libarchive 只開 RAR、RAR5、7z、TAR
 
 ## 第六階段的階段驗收
 
@@ -162,7 +164,7 @@ project_plan「第六階段：測試與發布」的 6 項交付項目：
 
 | # | 交付項目 | 節點 | 確認的方式與結果 |
 |---|----------|------|------------------|
-| 1 | 測試覆蓋率 >80% | M19.5 | M19.5 驗收通過（第 1 項）：行 92.8%、函式 97.1%（Linux，gcovr）；CI 的覆蓋率工作低於 80% 時失敗，M20 交付前的 CI 再確認一次 |
+| 1 | 測試覆蓋率 >80% | M19.5 | M19.5 驗收通過（第 1 項）：行 92.8%、函式 97.1%（Linux，gcovr）；CI 的覆蓋率工作低於 80% 時失敗；M20 交付前的 CI：行 92.9%、函式 97.1%（46348984557） |
 | 2 | 效能達標 | M19.5 | M19.5 驗收通過（第 5 項，與 MangaMeeyaCE、Honeyview 對照）：最後一頁、按住比兩者快；開啟、翻頁比 Honeyview 快，比 MangaMeeyaCE 慢（約 50–70、6–10 毫秒），負責人接受，日常試用後評估（待處理 M19.5-R1、R2）；結果寫在 project_plan 的成功指標 |
 | 3 | Windows、Linux 的安裝檔，以及 Windows 可攜版 | M20 | 驗收清單第 1–6 項，用 CI 的發布流程做出的檔案；安裝檔在 CI 中安裝、開啟、解除安裝，AppImage 在 Ubuntu 22.04、24.04 開啟 |
 | 4 | 完整文件 | M20 | 驗收清單第 8 項：README、使用手冊、貢獻指南、更新說明（英文與正體中文）；開發的文件（project_plan、BUILD.md、development_process）隨各節點更新 |
@@ -207,7 +209,7 @@ project_plan「第六階段：測試與發布」的 6 項交付項目：
 | R18 | M6-2；M6.5-1、3、10 | 縮圖模式：在 `images` 的項目上與空白處按右鍵；選兩張圖片按 Ctrl+C，到 `covers` 中的一個資料夾按 Ctrl+V；看「編輯」選單，按 Ctrl+Z | 右鍵選單照舊；複製、貼上正常；「編輯」選單顯示可以復原的操作，Ctrl+Z 復原 | |
 | R19 | M10-8、10 | 在 `sizes` 的 `tall.jpg` 按 Ctrl+I；再按 Ctrl+E | 圖片資訊列出格式、尺寸、解碼器與耗時；錯誤清單列出 `broken.jpg` | |
 | R20 | M15-1、6；M16.5-10；M18.5 | 看設定的 9 個頁簽；「通用」的字體大小改為 24 點，關閉再開啟設定，看每一頁（捲到最後）；按「全部還原」→「取消」；最後字體大小改回「依系統」 | 每組有標題，勾選方塊左邊有標籤；24 點時對話框不超出螢幕，控制項跟著變大，每一頁的列都不重疊；「全部還原」先確認，取消時都不變 | |
-| R21 | M18.4-2；M20 | 「說明」→「關於 Tsuzuku」 | 版本 1.0.0；函式庫的版本同 M18.4：dav1d 1.5.5、libjxl 0.13.0、libarchive 3.8.11 | |
+| R21 | M18.4-2；M20 | 「說明」→「關於 Tsuzuku」 | 版本 1.0.0；Qt 6.12.1；函式庫的版本同 M18.4：dav1d 1.5.5、libjxl 0.13.0、libarchive 3.8.11 | |
 | R22 | M11-10；M12-20；M13-13；M14-5；M18.5 | 記下目前的內插演算法、動畫的設定、閱讀方向與單頁或雙頁、閱讀模式的頁面寬度、「記憶體」的 solid 壓縮檔快取與解碼的記憶體，結束程式再開啟 | 都保留 | |
 | R23 | M19.5 的決定 13–15 | 關閉 Tsuzuku，在檔案總管的 `volumes\第01卷` 上按右鍵「以 Tsuzuku 開啟」；把視窗最大化、還原，再拖曳視窗的邊改變大小 | 視窗直接出現（沒有淡入的動畫），第一頁很快以正確的大小畫出；最大化、還原時頁面立刻以新的大小顯示，拖曳時停下就重新縮放 | |
 | R24 | M19.5 的決定 16（M18.5-R3） | 開啟 `1000-images\0001.jpg` 翻幾頁，按 Ctrl+→ 換到下一個資料夾，再按 Ctrl+← 回來；重複幾次 | 每次換資料夾第一頁很快出現，不卡頓 | |
@@ -218,8 +220,26 @@ project_plan「第六階段：測試與發布」的 6 項交付項目：
 
 | 日期 | 程式 | 結果 |
 |------|------|------|
+| 2026-11-30 | M20 的節點分支 `331e73b`（46346832567） | Windows、macOS、Linux、覆蓋率、ASan、格式通過；模糊測試在設定時失敗：M20 的安裝規則安裝 `tsuzuku`，模糊測試的建置沒有它（`ec96aa2` 修正） |
+| 2026-11-30 | M20 的最終程式 `ec96aa2`（46348984557） | 7 個工作全部通過（覆蓋率：行 92.9%、函式 97.1%） |
+| 2026-11-30 | 發布流程 `331e73b`（46346840127，tag `test-release-3`，已刪除） | 全部通過：Windows 的打包與安裝檔的試裝，AppImage 在 22.04 建置、在 22.04 與 24.04（以 FUSE 掛載）開啟。給驗收的 1.0.0 |
 
 ## 驗收說明
+
+**第一次交付（2026-11-30）**：
+
+- **完成**：工作項目 1–10，含第六階段的階段驗收的準備（交付項目的對照、回歸檢查 R1–R26，見「第六階段的階段驗收」；tag `v1.0.0` 與發布在通過後）。Windows 全部 109 個測試執行檔通過（新增 `test_MakeIcons`、`test_WindowsResources`、`test_MakeNotices`、`test_WindowsInstaller`、`test_AppIdentity`），建置沒有警告，格式與 clang-cl 檢查通過；Linux（WSL）的 Debug、Release 沒有警告、108 個全部通過。CI：最終的程式 `ec96aa2`（46348984557）7 個工作全部通過：Windows、macOS、Linux、模糊測試、覆蓋率（行 92.9%、函式 97.1%）、ASan、格式（第一次的 `331e73b` 模糊測試在設定時失敗，見工作紀錄）
+- **要驗收的檔案**：發布流程做出的 1.0.0（https://github.com/terry0174/tsuzuku/actions/runs/46346840127 ，`331e73b`；之後的 commit 只有模糊測試的建置設定與文件，打包的內容相同）：在那次執行的頁面下載 `windows` 與 `linux` 兩個 artifact。AppImage 也已放在 WSL 的 `~/release`（驗收清單第 7 項）
+- **要驗收的**：驗收清單第 1–12 項；第 9 項是第六階段的回歸檢查 R1–R26，用安裝版
+- **改了的既有測試**：沒有（main 上既有的 `test_AboutDialog`、`test_Icons` 只新增測試函式）。這個節點新增的 `test_AppIdentity` 在程式碼審查後改為檢查 .desktop 檔**沒有**列出資料夾（實作時的決定 9）
+- **程式碼審查**：交付前以 `/code-review` 審查這個節點的全部修改，7 項：修正 5 項，1 項記進待處理清單（M20-R2），1 項不採用（`test_MakeNotices` 不略過），見工作紀錄（2026-11-30）
+- **相依套件**：Qt 6.12.0 → 6.12.1（負責人決定，安全修正）；libarchive、libzip 上游已修正、還沒發布的問題等上游（待處理清單 M20-R1）
+- **已知的限制**：沒有程式碼簽章（第一次執行時 SmartScreen 警告，使用手冊說明）；macOS 不發布；HEIC、有密碼的壓縮檔、分割的 RAR 不支援；Linux 的 AppImage 需要 glibc 2.35 以上
+- **請負責人確認**：
+  - 實作時的決定 1–18，特別是：9（.desktop 不列資料夾）、12（發布流程與 `test-release-*` 的試跑）、13（Linux 的程式不直接相依 OpenGL 的函式庫）、15、16（使用者文件與 README 的截圖）、17（Qt 6.12.1）
+  - 著作權寫「Copyright (C) 2026 terry0174」（決定 3）
+  - 待處理清單的 M20-R1（libarchive、libzip 等上游）、M20-R2（安裝檔重新安裝時取消勾選的關聯，建議下一個版本）
+  - 建議（範圍以外）：開啟 GitHub 的「私下回報安全問題」，並加上 `SECURITY.md`
 
 ## 工作紀錄
 
@@ -267,6 +287,20 @@ project_plan「第六階段：測試與發布」的 6 項交付項目：
   2. `ci.yml`、`release.yml`、`scripts/wsl-setup.sh` 的 `QT_VERSION` 改為 6.12.1；BUILD.md、CLAUDE.md 中 `C:/Qt/6.12.0` 的路徑；WSL 重跑 `wsl-setup.sh`（以 aqtinstall 裝 6.12.1、改 WSL 的 `CMakeUserPresets.json`），Debug、Release 建置與測試，打包 AppImage
   3. 節點文件：實作時的決定（Qt 6.12.1、安全公告的比對）；回歸檢查 R21 加上 Qt 6.12.1；roadmap 的待處理清單加上 libarchive、libzip 的上游修正；工作項目 9 打勾
   4. 交付前：`/code-review`、`ci.yml` 的 7 個工作、以最終的程式跑發布流程（`test-release-3`，給驗收的 1.0.0 檔案，跑完刪除 tag），AppImage 放到 WSL 的 `~/release`；驗收說明、roadmap
+- 負責人（重開機後）：已安裝 Qt 6.12.1，請先確認、不改程式。確認：元件與 6.12.0 相同，Tsuzuku 用到的都有，少的 `d3dcompiler_47.dll` 打包時本來就排除；以 6.12.1 的 SBOM 產生授權說明，全文都有；aqtinstall 的套件庫有 6.12.1。libarchive、libzip：上游的修正都已合併、還沒發布，沒有公布日期（libarchive 的 `patch/3.8` 與 3.8.11 相同；libzip 的在下一版 1.13）；我們用的是上游正式版的原始碼，只加上記憶體的上限；正常的檔案只可能遇到 RAR5 的（少見），其他三個要特製的檔案，都沒有寫入記憶體。負責人：照計畫繼續（libarchive、libzip 等上游）
+- 切換 Qt 6.12.1（實作時的決定 17）：本機的 `CMakeUserPresets.json`，刪除各建置資料夾的 `CMakeCache.txt` 重新設定。Windows 的 Debug 沒有警告、109 個測試全部通過，Release 沒有警告。WSL：第一次重跑 `wsl-setup.sh` 時 WSL 無法啟動（`CreateVm/ERROR_TIMEOUT`，Windows 正在全部重新建置），建置結束後正常；以 aqtinstall 裝好 6.12.1，Debug、Release 都沒有警告、108 個測試全部通過，AppImage 打包成功（Linux 的授權說明有 Qt 的 69 個第三方程式碼）。CI、BUILD.md、CLAUDE.md 一起改（`31d74db`）
+- 交付前的程式碼審查（`/code-review` high，節點的全部修改）7 項：
+  1. （重要）.desktop 檔列了 `inode/directory`：可能變成開啟所有資料夾的程式。拿掉（`eaed13d`，改了既有的測試 `test_AppIdentity` 的 `desktopFile_types_coverWhatTheProgramReads`，實作時的決定 9）
+  2. （重要）打包的 `-OutDir` 是相對路徑時失敗。先轉成絕對路徑（`4be92df`；修正前以相對路徑打包確實失敗，ISCC 在 `resources\windows` 底下找檔案）
+  3. 安裝檔重新安裝時取消勾選的類型，之前的關聯不會移除：只讓 Tsuzuku 留在「開啟檔案」的清單，不改變預設的程式；要加 [Code] 與 CI 的重新安裝測試，記進待處理清單 M20-R2，請負責人決定
+  4. CI 的試裝沒有逾時：安裝、開啟、解除安裝最多等兩分鐘（`61517c5`）。在本機試這個函式時以 Start-Process 執行了 cmd 與 ping，可能在負責人的桌面閃過命令列視窗（失誤，之後加上 `-WindowStyle Hidden`）
+  5. 「關於」的授權連結沒有做 HTML 跳脫：資料夾名稱像實體（`a&amp;b`）時開錯檔案。修正並加上測試（`3854c37`，修正前失敗）
+  6. `test_MakeNotices` 讀這次建置的 Qt 的 SBOM，發行版的 Qt 沒有時失敗：照專案的規則不略過測試，BUILD.md 寫明需要 Qt 的 SBOM（`331e73b`，不採用略過）
+  7. 24.04 的試開以解開的方式執行，測不到 FUSE：改為以 FUSE 掛載（`ed7f2f8`）。在 WSL（只有 fuse3）以 FUSE 掛載 1.0.0 的 AppImage，在 Xvfb 畫出截圖
+- 交付前的檢查：Windows 的 Debug 109 個測試全部通過、沒有警告；clang-check 248 個檔案沒有問題；WSL（`331e73b`）的 Debug、Release 沒有警告、108 個全部通過
+- CI（`331e73b`，46346832567）：6 個工作通過，模糊測試在設定時失敗：`cmake/Install.cmake`（M20）無條件安裝 `tsuzuku`，模糊測試的建置只有 `tsuzuku_core`。M20 之前沒有跑過 ci.yml、發布流程不建模糊測試，所以現在才發現。在本機以 dev-fuzz 重現同樣的錯誤，改為只在有 `tsuzuku` 時加入安裝規則（`ec96aa2`），重跑 CI
+- 發布流程（`331e73b`，46346840127，tag `test-release-3`）全部通過，作為給驗收的 1.0.0。之後的 commit 只有模糊測試的建置設定與文件，打包的內容相同。tag 已刪除，artifact 保留到 2027-02-28。AppImage 下載到 WSL 的 `~/release`（雜湊值與 artifact 相同），以 FUSE 試開正常
+- CI 重跑（`ec96aa2`，46348984557）：7 個工作全部通過（覆蓋率：行 92.9%、函式 97.1%）。交付驗收
 - 建議（範圍以外，交付時請負責人決定）：GitHub 的「私下回報安全問題」（private vulnerability reporting）目前關閉。看圖程式會讀取來路不明的檔案，日後可以開啟，並加上 `SECURITY.md` 說明怎麼回報
 
 ## 驗收紀錄
