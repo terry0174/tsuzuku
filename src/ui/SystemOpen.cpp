@@ -6,6 +6,7 @@
 #include <QGuiApplication>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QStandardPaths>
 #include <QUrl>
 
 #include <utility>
@@ -23,13 +24,24 @@ SystemOpen::Opener& TestOpener()
     return opener;
 }
 
+std::function<bool()>& TestHasOpener()
+{
+    static std::function<bool()> has_opener;
+    return has_opener;
+}
+
 }  // namespace
 
 bool SystemOpen::Open(QWidget* parent, const QString& path, const QString& failure)
 {
     const QUrl url = QUrl::fromLocalFile(path);
     const Opener& opener = TestOpener();
-    if (opener ? opener(url) : QDesktopServices::openUrl(url)) {
+    // Not only what openUrl() answers: on Wayland it is true before Qt has
+    // tried, and without a program to open it, Qt fails later (M21-02). It
+    // is called all the same: Qt may know a way not looked for here (the
+    // portal of a sandbox).
+    const bool has_opener = HasOpener();
+    if ((opener ? opener(url) : QDesktopServices::openUrl(url)) && has_opener) {
         return true;
     }
     const QString place = QDir::toNativeSeparators(path);
@@ -58,9 +70,44 @@ bool SystemOpen::Open(QWidget* parent, const QString& path, const QString& failu
     return false;
 }
 
+bool SystemOpen::HasOpener()
+{
+    if (TestHasOpener()) {
+        return TestHasOpener()();
+    }
+    if (TestOpener()) {
+        return true;  // a test's: the system's programs are not its concern
+    }
+#if defined(Q_OS_UNIX) && !defined(Q_OS_MACOS)
+    // What Qt 6.12 tries (QDesktopUnixServices::openDocument()): the desktop
+    // portal, then the first of these programs it finds (the KDE and GNOME
+    // ones on those desktops only; any of them is taken here).
+    if (!QStandardPaths::locate(
+             QStandardPaths::GenericDataLocation,
+             QStringLiteral("dbus-1/services/org.freedesktop.portal.Desktop.service"))
+             .isEmpty()) {
+        return true;
+    }
+    for (const char* program : {"xdg-open", "kde-open", "kde-open5", "gnome-open", "google-chrome",
+                                "firefox", "mozilla", "opera"}) {
+        if (!QStandardPaths::findExecutable(QString::fromLatin1(program)).isEmpty()) {
+            return true;
+        }
+    }
+    return false;
+#else
+    return true;  // Windows and macOS open files themselves
+#endif
+}
+
 void SystemOpen::SetOpenerForTesting(Opener opener)
 {
     TestOpener() = std::move(opener);
+}
+
+void SystemOpen::SetHasOpenerForTesting(std::function<bool()> has_opener)
+{
+    TestHasOpener() = std::move(has_opener);
 }
 
 }  // namespace tsuzuku

@@ -24,10 +24,24 @@ public:
     // could not be opened."), parented to parent. Returns whether it opened.
     static bool Open(QWidget* parent, const QString& path, const QString& failure);
 
+    // Whether the system has a program to open files and folders with, as Qt
+    // looks for one on Linux and the other Unix systems but macOS (6.12's
+    // QDesktopUnixServices): the desktop portal (its D-Bus service),
+    // xdg-open, the desktop's own, a browser. Without any, opening is known
+    // to fail, though on Wayland Qt reports success: it opens only once the
+    // compositor has given it an activation token, after openUrl() has
+    // returned, and only logs a failure then (WSLg, M21-02). Always true on
+    // Windows and macOS.
+    static bool HasOpener();
+
     // For the tests: what opens a URL instead of QDesktopServices::openUrl();
-    // an empty function puts it back.
+    // an empty function puts it back. While one is set, the system's
+    // programs are not looked for (HasOpener() is true) unless
+    // SetHasOpenerForTesting() says otherwise.
     using Opener = std::function<bool(const QUrl&)>;
     static void SetOpenerForTesting(Opener opener);
+    // For the tests: what HasOpener() answers; an empty function puts it back.
+    static void SetHasOpenerForTesting(std::function<bool()> has_opener);
 };
 
 }  // namespace tsuzuku

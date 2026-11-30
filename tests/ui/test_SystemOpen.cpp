@@ -5,14 +5,18 @@
 #include <QClipboard>
 #include <QDeadlineTimer>
 #include <QDir>
+#include <QFile>
 #include <QMessageBox>
 #include <QPushButton>
 #include <QRegularExpression>
+#include <QScopeGuard>
+#include <QTemporaryDir>
 #include <QTest>
 #include <QTimer>
 #include <QUrl>
 
 #include <functional>
+#include <utility>
 
 #include "ui/SystemOpen.h"
 
@@ -27,6 +31,8 @@ private slots:
     void open_notOpened_saysWhereItIs();
     void open_copyLocation_putsItOnTheClipboard();
     void open_escape_closesTheMessage();
+    void open_reportedButNoProgramToOpenIt_saysWhereItIs();
+    void hasOpener_programsOrPortal_lookedForOnLinux();
 
 private:
     // Runs run, which shows a message box: look is given it while it is
@@ -71,6 +77,7 @@ bool TestSystemOpen::WithMessageBox(const std::function<void()>& run,
 void TestSystemOpen::cleanup()
 {
     SystemOpen::SetOpenerForTesting({});
+    SystemOpen::SetHasOpenerForTesting({});
 }
 
 void TestSystemOpen::open_opened_showsNoMessage()
@@ -189,6 +196,86 @@ void TestSystemOpen::open_escape_closesTheMessage()
 
     QVERIFY(escaped);
     QVERIFY(!forced);
+}
+
+void TestSystemOpen::open_reportedButNoProgramToOpenIt_saysWhereItIs()
+{
+    // On Wayland Qt reports success at once and opens only later, once the
+    // compositor has given it an activation token, failing then in its log
+    // alone (WSLg, M21-02): with no program to open it, the message is shown
+    // all the same.
+    SystemOpen::SetOpenerForTesting([](const QUrl&) { return true; });
+    SystemOpen::SetHasOpenerForTesting([] { return false; });
+    const QString path = QDir::temp().filePath(QStringLiteral("logs"));
+    QString text;
+    bool opened = true;
+    QTest::ignoreMessage(
+        QtWarningMsg, QRegularExpression(QStringLiteral("Cannot open with the system's program")));
+
+    const bool shown = WithMessageBox(
+        [&] {
+            opened = SystemOpen::Open(nullptr, path,
+                                      QStringLiteral("The log folder could not be opened."));
+        },
+        [&text](QMessageBox& box) { text = box.text(); });
+
+    QVERIFY(shown);
+    QVERIFY(!opened);
+    QVERIFY2(text.endsWith(QStringLiteral("\n") + QDir::toNativeSeparators(path)),
+             qPrintable(text));
+}
+
+void TestSystemOpen::hasOpener_programsOrPortal_lookedForOnLinux()
+{
+    // As Qt looks for a program (QDesktopUnixServices): the desktop portal's
+    // D-Bus service, xdg-open (or the desktop's own, or a browser); WSL has
+    // none of them. Looked for in an empty PATH and data folders here.
+    // Windows and macOS open files themselves.
+#if defined(Q_OS_UNIX) && !defined(Q_OS_MACOS)
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    QVERIFY(QDir(dir.path()).mkpath(QStringLiteral("bin")));
+    QVERIFY(QDir(dir.path()).mkpath(QStringLiteral("share/dbus-1/services")));
+    const auto keep = [](const char* name) {
+        return std::pair<bool, QByteArray>(qEnvironmentVariableIsSet(name), qgetenv(name));
+    };
+    const auto path = keep("PATH");
+    const auto data_dirs = keep("XDG_DATA_DIRS");
+    const auto data_home = keep("XDG_DATA_HOME");
+    const auto restore = qScopeGuard([&] {
+        for (const auto& [name, value] :
+             {std::pair{"PATH", path}, std::pair{"XDG_DATA_DIRS", data_dirs},
+              std::pair{"XDG_DATA_HOME", data_home}}) {
+            if (value.first) {
+                qputenv(name, value.second);
+            } else {
+                qunsetenv(name);
+            }
+        }
+    });
+    qputenv("PATH", QFile::encodeName(dir.filePath(QStringLiteral("bin"))));
+    qputenv("XDG_DATA_DIRS", QFile::encodeName(dir.filePath(QStringLiteral("share"))));
+    qputenv("XDG_DATA_HOME", QFile::encodeName(dir.filePath(QStringLiteral("home"))));
+    const auto create = [](const QString& file) {
+        QFile created(file);
+        QVERIFY(created.open(QIODevice::WriteOnly));
+        created.write("#!/bin/sh\n");
+        created.close();
+        QVERIFY(created.setPermissions(created.permissions() | QFileDevice::ExeOwner));
+    };
+
+    QVERIFY(!SystemOpen::HasOpener());  // as in WSL
+    const QString portal = dir.filePath(
+        QStringLiteral("share/dbus-1/services/org.freedesktop.portal.Desktop.service"));
+    create(portal);
+    QVERIFY(SystemOpen::HasOpener());
+    QVERIFY(QFile::remove(portal));
+    QVERIFY(!SystemOpen::HasOpener());
+    create(dir.filePath(QStringLiteral("bin/xdg-open")));
+    QVERIFY(SystemOpen::HasOpener());
+#else
+    QVERIFY(SystemOpen::HasOpener());
+#endif
 }
 
 }  // namespace tsuzuku
