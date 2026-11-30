@@ -1,0 +1,118 @@
+# M21 1.0 之後的修正（1.0.1）
+
+- 狀態：規劃中（2026-11-30 開始，第六階段的重新規劃之後）
+- 分支：`m21-post-1.0-fixes`
+- 對應的工作項目：project_plan.md「1.0 之後的維護」的 1；待處理清單 M20-R2、M20-R3、M20-R4
+
+## 目標
+
+修正 1.0.0 的三個問題，發布修正版 1.0.1：重新安裝時取消勾選的關聯會留著（M20-R2）、讀檔的執行緒被封面佔住（M20-R3）、交給系統開啟失敗時沒有提示（M20-R4）。
+
+## 範圍
+
+- 包含：
+  - M20-R2：安裝檔在升級或重新安裝時，移除這次沒有勾選的類別（圖片、漫畫的壓縮檔、一般的壓縮檔）的關聯，以及資料夾的右鍵選單
+  - M20-R3：找資料夾的封面時只列出名稱與類型，不取每個檔案的大小與日期；列出時可以中途停止（離開資料夾時）
+  - M20-R4：「說明」→「開啟記錄檔資料夾」與「關於」的「授權條款」「第三方軟體」，交給系統開啟失敗時顯示訊息與位置
+  - 版本 1.0.1：版本號、`CHANGELOG.md`；以發布流程做出 1.0.1 驗收，通過後 tag `v1.0.1` 發布，版本號改回 1.1.0（development_process「發布」的「1.0 之後的版本」）
+- 不包含：
+  - M20-R1（libarchive、libzip 上游的修正）：規劃前查過，兩者都還沒發布新版（libarchive 3.8.11、libzip 1.12.1，與我們的相同），上游發布後再做
+  - 保留一個讀檔的執行緒給正在看的頁面（M20-R3 的另一個做法，見待確認問題 1）
+  - 安裝時改變「只為我」與「所有使用者」：兩者的登錄在不同的位置，原本的那一份由它自己的解除安裝清掉，照舊
+
+## 現況
+
+規劃前的檢查（development_process「發布之後」）：GitHub 上沒有 issue，也沒有安全回報；libarchive、libzip 沒有新版。
+
+1. **M20-R2**：`resources/windows/installer.iss` 的 [Registry] 只寫入勾選的項目（`Tasks:`），沒有 [Code]。重新安裝時取消勾選，之前寫入的 `OpenWithProgids`、`Capabilities\FileAssociations` 與 `Directory\shell\Tsuzuku` 都留著，要完整解除安裝才清掉
+2. **M20-R3**：`Vfs::FindCover` 以 `ListUnsorted` → `FileSystemBackend::List` 列出整個資料夾，`List` 取每個檔案的大小與日期（`QDirListing` 的 `size()`、`lastModified()`）。Linux 上這要逐一詢問（stat）；WSL 讀 `/mnt/c` 時每個約 1 毫秒。在 WSL 以 Qt 6.12.1 的 `QDirListing` 實測 `/mnt/c` 的 `10000-images`（10,000 個項目）：
+
+   | 列出時取得 | 時間 |
+   |------------|------|
+   | 名稱與類型（`isDir()`） | 44 毫秒 |
+   | 名稱、類型、大小與日期 | 13,599 毫秒 |
+
+   Linux 的 readdir 直接給出類型（Qt 的 `fillFromDirEnt`，看了 6.12.1 的原始碼），不必詢問；Windows 的列出本來就一起給大小與日期，不受影響。封面只需要名稱與類型。另外 `List` 中途不檢查取消：離開資料夾時 `ThumbnailService` 取消了工作（`token->Cancel()`），但列出要做完才停
+3. **M20-R4**：`MainWindow::OnOpenLogFolder` 以 `QDesktopServices::openUrl` 開啟，失敗時只寫記錄檔；「關於」的連結以 `setOpenExternalLinks(true)` 交給 Qt，失敗時沒有任何提示。「在檔案管理員中顯示」與「以關聯的程式開啟」失敗時有狀態列的訊息。WSL 這類沒有 `xdg-open` 與檔案管理員的環境才會失敗（M20-01）
+
+## 設計重點
+
+1. **M20-R2：依已登記的副檔名清除，不重複列出副檔名**。安裝的最後（`CurStepChanged` 的 `ssPostInstall`），讀 `Software\Tsuzuku\Capabilities\FileAssociations`（`HKA`：只為我時是目前的使用者，所有使用者時是本機）的每個值：名稱是副檔名，內容是類別（`Tsuzuku.Image`、`Tsuzuku.Comic`、`Tsuzuku.Archive`）。類別的勾選項目（images、comics、archives）這次沒有勾時，刪除 `Software\Classes\<副檔名>\OpenWithProgids` 的那個值與 `FileAssociations` 的那個值；資料夾的勾選項目（folders）沒有勾時，刪除 `Software\Classes\Directory\shell\Tsuzuku`。之前登記過的副檔名都在 `FileAssociations` 中，[Code] 不必再列一次。類別本身（`Tsuzuku.Image` 等）與「開啟檔案」的 `SupportedTypes` 照舊不論勾選（M20 的決定 7）。用到的函式（`RegGetValueNames`、`RegQueryStringValue`、`RegDeleteValue`、`RegDeleteKeyIncludingSubkeys`、`WizardIsTaskSelected`）與 `HKA` 在 Inno Setup 7 的編譯器與範例中確認過
+2. **M20-R3：找封面只列名稱與類型，可以中途停止**。檔案系統的後端加上只列名稱與類型的列出（`IVfsBackend` 給預設的實作：呼叫原本的列出，壓縮檔與測試的假後端不必改），列出時每個項目之間檢查停止的條件；`FindCover` 對資料夾用它，`ThumbnailService` 把工作的取消傳進去。預期 M20-03 的重現（縮圖模式顯示 `/mnt/c` 的 `tsuzuku-test` 後開啟 `animation`）第一頁不再等 11 秒，`10000-*` 的封面也在 1 秒內出現。一般的列出（縮圖模式、排序要用大小與日期）照舊
+3. **M20-R4：一個開啟並在失敗時說明的函式**。`ui/` 加上以系統開啟本機的檔案或資料夾的函式：`QDesktopServices::openUrl`，失敗時照舊寫記錄檔，並顯示訊息（見「畫面」，同「無法貼上」等的訊息框）。「開啟記錄檔資料夾」與「關於」的兩個連結（改為 `linkActivated` 交給這個函式）都用它。測試以替換開啟的函式模擬失敗（`QDesktopServices` 不能讓它失敗）
+4. **版本**：工作項目 1 把版本號改為 1.0.1；`CHANGELOG.md` 加上 1.0.1 的段落（英文與正體中文）；交付前以發布流程在節點分支上推送 `test-release-*` 的 tag 做出 1.0.1 驗收（同 M20）
+
+## 畫面
+
+交給系統開啟失敗時（M20-R4；待確認問題 2 的 A）。同「無法貼上」等的警告訊息框；位置可以用滑鼠選取，「複製位置」放到剪貼簿並關閉：
+
+```
+┌ 無法開啟 ──────────────────────────────────── ✕ ┐
+│ ⚠  無法開啟記錄檔資料夾。                         │
+│                                                   │
+│    系統沒有可以開啟它的程式，或是開啟失敗。它在： │
+│    /home/tsuzuku/.local/share/Tsuzuku/logs        │
+│                                                   │
+│                          [ 複製位置 ]  [ 確定 ]   │
+└───────────────────────────────────────────────────┘
+```
+
+「關於」的連結時，第一行是「無法開啟授權條款。」「無法開啟第三方軟體的說明。」。英文：Cannot Open、The log folder could not be opened.、No program was found to open it, or opening it failed. It is here:、Copy Location、OK。
+
+## 工作項目
+
+- [ ] 1. 版本號改為 1.0.1（`CMakeLists.txt`、`vcpkg.json`）
+- [ ] 2. M20-R2：安裝檔的 [Code] 在重新安裝時移除沒有勾選的類別與資料夾的右鍵選單（要加的測試：`test_WindowsInstaller` 新增：關聯的每個勾選項目在 [Code] 中對應它的類別、資料夾的勾選項目刪除右鍵選單；CI 的試裝 `scripts/test-windows-installer.ps1` 加上「全部勾選安裝 → 取消漫畫的壓縮檔與資料夾的右鍵選單重新安裝 → 那兩類的登錄沒有了，圖片的還在」，在工作項目 6 的發布流程中執行）
+- [ ] 3. M20-R3：只列名稱與類型、可以中途停止的列出；`FindCover` 對資料夾用它；`ThumbnailService` 傳入工作的取消（要加的測試：`test_FileSystemBackend`：只列名稱與類型時資料夾、圖片、壓縮檔的種類正確，停止時中途結束；`test_Vfs`：`FindCover` 的結果不變，停止時沒有封面也沒有錯誤；`test_ThumbnailService`：離開資料夾時，找封面的工作中途停下）。WSL 中以 M20-03 的重現確認，記下修改前後的時間
+- [ ] 4. M20-R4：開啟失敗時的訊息（要加的測試：失敗時出現訊息框，內容有位置，「複製位置」把位置放到剪貼簿；成功時沒有訊息框；「開啟記錄檔資料夾」與「關於」的兩個連結都經過它）；翻譯；截圖（系統的字體、32 點、英文）
+- [ ] 5. `CHANGELOG.md` 的 1.0.1（英文與正體中文）
+- [ ] 6. 交付前：`/code-review`；Windows 全部測試、clang-check；WSL 的 Debug 與 Release；`ci.yml`；發布流程（`test-release-*` 的 tag）做出 1.0.1，AppImage 放到 WSL 的 `~/release`；驗收說明
+
+## 驗收清單
+
+命令以 PowerShell 的寫法。檔案用發布流程做出的 1.0.1（連結在驗收說明）。
+
+| # | 操作 | 預期結果 | 結果 |
+|---|------|----------|------|
+| 1 | 先關閉開發的建置與 Tsuzuku。執行 `Tsuzuku-1.0.1-windows-x64-setup.exe`，四個勾選項目（圖片、漫畫的壓縮檔、一般的壓縮檔、資料夾的右鍵選單）都勾，安裝 | 升級 1.0.0；「關於」是 1.0.1；設定、書籤與閱讀歷史還在；資料夾的右鍵選單有「以 Tsuzuku 開啟」 | |
+| 2 | 再執行一次安裝檔，取消「一般的壓縮檔」與「資料夾的右鍵選單」，安裝 | 資料夾的右鍵選單沒有「以 Tsuzuku 開啟」；圖片仍可以用 Tsuzuku 開啟。一般的壓縮檔的登錄由 CI 的試裝確認：檔案總管的「開啟檔案」清單也會列出曾經用來開啟的程式，不一定看得出來 | |
+| 3 | 再執行一次安裝檔，全部勾選，安裝 | 資料夾的右鍵選單又有「以 Tsuzuku 開啟」 | |
+| 4 | 「說明」→「開啟記錄檔資料夾」；「關於」→「授權條款」 | Windows 照舊：檔案總管開啟記錄檔的資料夾，文字編輯器開啟授權條款 | |
+| 5 | Linux：`wsl -d Ubuntu-24.04 --cd "~/tsuzuku-test" -- ~/release/Tsuzuku-1.0.1-x86_64.AppImage volumes`；「說明」→「開啟記錄檔資料夾」；「關於」→「授權條款」「第三方軟體」 | 都出現「無法開啟」，有它的位置；「複製位置」後可以貼上；「關於」是 1.0.1 | |
+| 6 | Linux，刻意用 Windows 的磁碟（重現 M20-03，需要很慢的大資料夾；`~/tsuzuku-test` 沒有）：`wsl -d Ubuntu-24.04 --cd "$env:TEMP\tsuzuku-test" -- ~/release/Tsuzuku-1.0.1-x86_64.AppImage .`，縮圖模式出現後馬上進入 `animation`，按 3 切到閱讀模式 | 第一張很快出現（1.0.0 是 5–10 秒）；`10000-files`、`10000-images` 的封面也很快出現 | |
+| 7 | CI 與發布流程（AI 交付前執行，連結在驗收說明） | 全部通過；CI 的試裝含重新安裝的檢查 | |
+
+## 待確認問題
+
+1. **M20-R3 的做法**：
+   - A. 只改找封面：只列名稱與類型、可以中途停止（**建議**：直接解決原因，修改小；WSL 讀 `/mnt/c` 的 10,000 個項目由 13.6 秒變成 0.04 秒）
+   - B. A 再加上保留一個讀檔的執行緒給正在看的頁面：其他長的讀取（例如很慢的網路磁碟上的大檔案）也不會讓頁面等；但讀檔的執行緒預設 2 個，縮圖與封面只剩 1 個，設為 1 個時沒辦法保留。改的是工作排程的核心，要先量縮圖的速度，修正版不建議
+2. **M20-R4 的訊息**：
+   - A. 訊息框，附位置與「複製位置」（**建議**，見「畫面」：與「無法貼上」等一致，位置可以直接拿去用）
+   - B. 只有狀態列的訊息（同「在檔案管理員中顯示」）；「關於」是對話框，看不到狀態列，連結失敗時在「關於」中加一行文字
+   - C. 訊息框，位置可以選取，沒有「複製位置」
+
+## 實作時的決定
+
+## 驗收說明
+
+## 工作紀錄
+
+### 2026-11-30
+
+- 負責人：開始 M21（第六階段的重新規劃：1.0 之後的修正，發布 1.0.1）
+- 起點：main 的 `d35bdee`（第六階段的重新規劃與回顧），建立分支 `m21-post-1.0-fixes`
+- 規劃前的檢查：GitHub 上沒有 issue 與安全回報；libarchive 3.8.11、libzip 1.12.1 是最新，M20-R1 不放進來
+- 讀現況：安裝檔的 [Registry] 與 CI 的試裝、`test_WindowsInstaller`；`Vfs::FindCover`、`FileSystemBackend::List`、`ThumbnailService` 的取消；`OnOpenLogFolder`、「關於」的連結、`IFileSystemShell` 與測試中的訊息框。Inno Setup 7 的函式與 `HKA` 以安裝的編譯器與範例確認；Qt 6.12.1 的 `QDirListing`（`qdirlisting.cpp`、`qfilesystemiterator_unix.cpp`）以原始碼確認在 Linux 上用 readdir 的類型
+- 量測（WSL，`/mnt/c` 的 `10000-images`）：Python 的 `scandir`：只有名稱 56 毫秒、名稱與類型 58 毫秒、逐一詢問大小與日期 15,519 毫秒；Qt 的 `QDirListing`（WSL 中的小程式，跑完刪除）：名稱與類型 44 毫秒、加上大小與日期 13,599 毫秒
+- 下一步：計畫草稿與待確認問題 1、2，等負責人
+
+## 驗收紀錄
+
+| 編號 | 類型 | 程度 | 說明 | 處理 | 狀態 |
+|------|------|------|------|------|------|
+
+## 結果
+
+- 通過日期：
+- 延後的項目：
