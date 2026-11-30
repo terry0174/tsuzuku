@@ -2,7 +2,7 @@
   "$schema": "https://raw.githubusercontent.com/microsoft/vcpkg-tool/main/docs/vcpkg.schema.json",
   "$comment": "pkgconf is needed because libjxl ships pkg-config files but no CMake config. libjpeg-turbo's turbojpeg feature builds the TurboJPEG API the JPEG decoder uses (no default feature since vcpkg 2026-11). vcpkg-ports/libzip updates libzip to 1.12.1 and limits the LZMA window to 256 MiB (docs/milestones/M9-zip-cbz.md, M17-rar-7z.md); it is built without AES, as entries are never decrypted (docs/milestones/M18.4-dependency-update.md). vcpkg-ports/libarchive updates libarchive to 3.8.11 (docs/milestones/M18.4-dependency-update.md) and limits the dictionaries of 7z and xz to 256 MiB (docs/milestones/M17-rar-7z.md). vcpkg-triplets holds the release-only triplets used by CI. Feature choices: docs/project_plan.md, 相依套件管理.",
   "name": "tsuzuku",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "builtin-baseline": "9fa95bf687fa6ae7f2da0673a8067e5fc1515c27",
   "dependencies": [
     {
