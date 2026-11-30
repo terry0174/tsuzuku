@@ -2805,13 +2805,16 @@ class TaskScheduler {
 
 ---
 
-**文件版本**：3.15
+**文件版本**：3.16
 **最後更新**：2026-11-30
-**狀態**：第六階段開發中，進度見 [roadmap.md](roadmap.md)
+**狀態**：第七階段開發中，進度見 [roadmap.md](roadmap.md)
 
 **更新說明**：
 
-**v3.15（本次更新）**：
+**v3.16（本次更新）**：
+- 第六階段完成（v1.0.0：發布流程建立 1.0.0 的 GitHub Release，負責人確認後發布），狀態改為第七階段開發中
+
+**v3.15**：
 - M20 工作項目 7、8、10：發布流程（`release.yml`、`test-release-*` 的試跑、GitHub Release 的草稿）；使用者文件的檔案（英文與正體中文、README 的截圖、CHANGELOG 的格式、issue 的範本）；Linux 的程式不直接相依 OpenGL 的函式庫
 
 **v3.14**：
