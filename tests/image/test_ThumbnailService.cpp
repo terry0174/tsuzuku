@@ -793,6 +793,13 @@ void TestThumbnailService::request_newRequest_dropsTheJobsNoLongerWanted()
         covers << VfsPath{JoinPath(folder.path.host, QStringLiteral("001.jpg")), QString()};
         backend_->BlockRead(covers.last());  // and not there: reading it fails
     }
+    // Whatever happens: a read still blocked would keep the scheduler from
+    // finishing.
+    const auto unblock = qScopeGuard([this, &covers] {
+        for (const VfsPath& cover : std::as_const(covers)) {
+            backend_->UnblockRead(cover);
+        }
+    });
     const VfsNode scrolled_away = Node(QStringLiteral("001.jpg"), NodeKind::Image);
     const VfsNode visible = Node(QStringLiteral("002.png"), NodeKind::Image);
     service.Request({slow_1, slow_2, scrolled_away}, kBox);
@@ -1026,6 +1033,9 @@ void TestThumbnailService::destructor_jobsRunning_dropsTheirResults()
     const VfsPath cover{JoinPath(slow.path.host, QStringLiteral("001.jpg")), QString()};
     backend_->AddFolder(slow.path.host, {{QStringLiteral("001.jpg"), NodeKind::Image}});
     backend_->BlockRead(cover);
+    // Whatever happens: a read still blocked would keep the scheduler from
+    // finishing.
+    const auto unblock = qScopeGuard([this, &cover] { backend_->UnblockRead(cover); });
     service->Request({slow, Node(QStringLiteral("001.jpg"), NodeKind::Image)}, kBox);
     // Reading the cover, past the listing: one still listing would stop there.
     QTRY_COMPARE_WITH_TIMEOUT(backend_->GetReadCount(cover), 1, kTimeoutMs);
