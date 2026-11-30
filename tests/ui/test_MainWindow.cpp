@@ -26,9 +26,12 @@
 #include <QLocale>
 #include <QMenu>
 #include <QMenuBar>
+#include <QMessageBox>
 #include <QMimeData>
 #include <QPointer>
 #include <QPushButton>
+#include <QRegularExpression>
+#include <QScopeGuard>
 #include <QSet>
 #include <QSignalSpy>
 #include <QSlider>
@@ -73,6 +76,7 @@
 #include "ui/PageSliderPreview.h"
 #include "ui/PreviewPanel.h"
 #include "ui/ReadingPanel.h"
+#include "ui/SystemOpen.h"
 #include "ui/ThumbnailModel.h"
 #include "ui/ThumbnailPanel.h"
 #include "ui/ToastStack.h"
@@ -443,6 +447,8 @@ private slots:
     void openFolder_withoutImages_theThumbnails();
     void openFolder_enteredInTheThumbnails_butNotGoingUp();
     void reportOutOfMemory_pagesAndArchiveContentsCached_theCachesLetGo();
+    void openLogFolder_opened_opensTheLogFolder();
+    void openLogFolder_notOpened_saysWhereItIs();
 #ifdef Q_OS_WIN
     void crashHandler_replacedAsTheWindowGetsTheFocus_isPutBack();
 #endif
@@ -8250,6 +8256,51 @@ void TestMainWindow::reportOutOfMemory_pagesAndArchiveContentsCached_theCachesLe
     window.GetMemoryWatch().ReportOutOfMemory();
     QVERIFY(!cache.Contains(key));
     QVERIFY(!ArchiveDataCache::Instance().Contains(QStringLiteral("solid.7z"), 0));
+}
+
+void TestMainWindow::openLogFolder_opened_opensTheLogFolder()
+{
+    // Help → Open Log Folder, with the system's program (SystemOpen, M20-R4,
+    // docs/milestones/M21-post-1.0-fixes.md).
+    QList<QUrl> opened;
+    SystemOpen::SetOpenerForTesting([&opened](const QUrl& url) {
+        opened << url;
+        return true;
+    });
+    const auto reset = qScopeGuard([] { SystemOpen::SetOpenerForTesting({}); });
+    MainWindow window(*settings_, paths_);
+
+    Action(window, "actionOpenLogFolder")->trigger();
+
+    QCOMPARE(opened, QList<QUrl>{QUrl::fromLocalFile(paths_.GetLogDir())});
+}
+
+void TestMainWindow::openLogFolder_notOpened_saysWhereItIs()
+{
+    // No program to open it (WSL, M20-01): a message with where it is, not
+    // nothing at all.
+    SystemOpen::SetOpenerForTesting([](const QUrl&) { return false; });
+    const auto reset = qScopeGuard([] { SystemOpen::SetOpenerForTesting({}); });
+    MainWindow window(*settings_, paths_);
+    QString text;
+    QTimer closer;  // the message waits in a loop of its own
+    closer.setInterval(10);
+    QObject::connect(&closer, &QTimer::timeout, [&text, &closer] {
+        if (auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget())) {
+            closer.stop();
+            text = box->text();
+            box->accept();
+        }
+    });
+    closer.start();
+    QTest::ignoreMessage(
+        QtWarningMsg, QRegularExpression(QStringLiteral("Cannot open with the system's program")));
+
+    Action(window, "actionOpenLogFolder")->trigger();  // returns when closed
+
+    QVERIFY2(text.startsWith(QStringLiteral("The log folder could not be opened.\n")),
+             qPrintable(text));
+    QVERIFY2(text.endsWith(QDir::toNativeSeparators(paths_.GetLogDir())), qPrintable(text));
 }
 
 }  // namespace tsuzuku

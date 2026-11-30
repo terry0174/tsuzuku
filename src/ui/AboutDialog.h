@@ -36,6 +36,9 @@ private:
     // A build that was not packaged has neither: no links.
     static QString BuildLicenseText(const QString& app_dir);
     void OnCopy();
+    // A link of the license line: its file opened with the system's program,
+    // or a message that says it could not be, and where it is (M20-R4).
+    void OnLinkActivated(const QString& link);
 
     QPlainTextEdit* report_ = nullptr;
 };

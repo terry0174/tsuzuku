@@ -64,7 +64,7 @@
 - [x] 1. 版本號改為 1.0.1（`CMakeLists.txt`、`vcpkg.json`）
 - [x] 2. M20-R2：安裝檔的 [Code] 在重新安裝時移除沒有勾選的類別與資料夾的右鍵選單（要加的測試：`test_WindowsInstaller` 新增：關聯的每個勾選項目在 [Code] 中對應它的類別、資料夾的勾選項目刪除右鍵選單；CI 的試裝 `scripts/test-windows-installer.ps1` 加上「全部勾選安裝 → 取消漫畫的壓縮檔與資料夾的右鍵選單重新安裝 → 那兩類的登錄沒有了，圖片的還在」，在工作項目 6 的發布流程中執行）
 - [x] 3. M20-R3：只列名稱與類型、可以中途停止的列出；`FindCover` 對資料夾用它；`ThumbnailService` 傳入工作的取消（要加的測試：`test_FileSystemBackend`：只列名稱與類型時資料夾、圖片、壓縮檔的種類正確，停止時中途結束；`test_Vfs`：`FindCover` 的結果不變，停止時沒有封面也沒有錯誤；`test_ThumbnailService`：離開資料夾時，找封面的工作中途停下）。WSL 中以 M20-03 的重現確認，記下修改前後的時間
-- [ ] 4. M20-R4：開啟失敗時的訊息（要加的測試：失敗時出現訊息框，內容有位置，「複製位置」把位置放到剪貼簿；成功時沒有訊息框；「開啟記錄檔資料夾」與「關於」的兩個連結都經過它）；翻譯；截圖（系統的字體、32 點、英文）
+- [x] 4. M20-R4：開啟失敗時的訊息（要加的測試：失敗時出現訊息框，內容有位置，「複製位置」把位置放到剪貼簿；成功時沒有訊息框；「開啟記錄檔資料夾」與「關於」的兩個連結都經過它）；翻譯；截圖（系統的字體、32 點、英文）
 - [ ] 5. `CHANGELOG.md` 的 1.0.1（英文與正體中文）
 - [ ] 6. 交付前：`/code-review`；Windows 全部測試、clang-check；WSL 的 Debug 與 Release；`ci.yml`；發布流程（`test-release-*` 的 tag）做出 1.0.1，AppImage 放到 WSL 的 `~/release`；驗收說明
 
@@ -98,6 +98,7 @@
 
 1. **重新安裝時移除的範圍**（工作項目 2）：只刪除那個值（`OpenWithProgids` 中的類別、`FileAssociations` 中的副檔名）與資料夾的右鍵選單的機碼；之後空著的 `OpenWithProgids` 與 `.副檔名` 機碼留著，同解除安裝（`uninsdeletevalue` 也只刪值），其他程式可能也在用。類別（`Tsuzuku.Image` 等）不論勾選都留著（M20 的決定 7）。在安裝完成時（`ssPostInstall`）執行，所以解除安裝不受影響。本機不安裝（只在 CI 中試裝），以 Inno Setup 7 的 `ISCC /O-` 編譯確認 [Code] 沒有錯（故意寫錯一個函式名稱的複本會在那一行失敗，確認 `/O-` 也編譯 [Code]）
 2. **找封面只列名稱與類型**（工作項目 3）：`IVfsBackend::ListNames(container, stop)`，預設呼叫 `List()`，壓縮檔的後端與測試的假後端不必改（壓縮檔的封面照舊）。`FileSystemBackend` 的 `List()` 與 `ListNames()` 共用同一個列出，`ListNames()` 不取大小與日期（`QDirListing` 的 `size()`、`lastModified()`），每個項目之前問一次 stop；停止時回傳已列出的部分，由呼叫的人再問一次 stop，不新增「取消」的錯誤種類。`Vfs::FindCover()` 對資料夾用它，停止時沒有封面、也沒有錯誤。`ThumbnailService` 傳入工作的取消（離開資料夾時 `Request()` 取消不再需要的工作）；取消後不交回結果，本來也會被 `OnJobDone()` 忽略。測試的假後端的 `ListNames()` 同樣計入列出的次數，原本「只列一次」的檢查照樣成立；它在被擋住時每 10 毫秒問一次 stop
+3. **開啟失敗時的訊息**（工作項目 4）：`ui/SystemOpen`（`Open(parent, path, failure)`）。警告的訊息框，標題「無法開啟」；第一行由呼叫的人給（「無法開啟記錄檔資料夾。」「無法開啟授權條款。」「無法開啟第三方軟體的說明。」），空一行，原因與位置。全部放在主要的文字，純文字（資料夾的名稱可能像標籤）、可以用滑鼠選取：Qt 6.12.1 的 `setTextInteractionFlags()` 只套用在主要的文字，補充說明那一行不能選取（看了 `qmessagebox.cpp`）。「複製位置」是 `ActionRole` 的按鈕，按了複製並關閉（訊息框的按鈕都會關閉它，同樣看了原始碼）。記錄檔照舊寫一行警告（`Cannot open with the system's program`）。「關於」的連結改為 `linkActivated` 交給它（原本 `setOpenExternalLinks`）。測試以 `SetOpenerForTesting()` 替換 `QDesktopServices::openUrl` 模擬失敗；主視窗的測試在接上之後才加（接上之前觸發「開啟記錄檔資料夾」會真的在負責人的桌面開啟檔案總管）。截圖：在 Windows 上讓訊息框出現就會在負責人的桌面，所以在 WSL 的 Xvfb 以只連結 Qt 與 `SystemOpen.cpp` 的小程式畫出（Linux 的字型、Fusion）：系統的字體 473×114（英文）、365×124（中文）；32 點時 Qt 把寬度限制在約 500 像素，文字與位置換行，全部看得到、按鈕放得下（同程式中其他訊息框）
 
 ## 驗收說明
 
@@ -115,7 +116,8 @@
 - 工作項目 1：版本號 1.0.1（`3fd4fb9`），建置沒有警告、109 個測試全部通過
 - 工作項目 2：安裝檔的 [Code]（實作時的決定 1）。`test_WindowsInstaller` 新增 `script_untickedTasks_removeWhatTheyRegistered`：[Registry] 中每個有登錄的勾選項目（images、comics、archives、folders）在 [Code] 都有處理，類別對到它的勾選項目（加 [Code] 之前失敗）。CI 的試裝加上「只勾圖片重新安裝」：圖片的登錄還在，漫畫的壓縮檔與資料夾的右鍵選單沒有了；在工作項目 6 的發布流程中第一次執行（腳本以 PowerShell 的剖析器檢查過語法）（`3f576bd`）
 - 工作項目 3：只列名稱與類型的列出（實作時的決定 2）。新增的測試：`test_FileSystemBackend` 的 `listNames_folder_returnsNamesAndKindsOnly`、`listNames_stopRequested_endsEarly`、`listNames_missingFolder_returnsNotFound`；`test_Vfs` 的 `findCover_folder_listsNamesOnly`、`findCover_stopRequested_isNotFoundWithoutError`；`test_ThumbnailService` 的 `request_folderLeftWhileFindingItsCover_stopsTheListing`（列出被擋住時離開資料夾，列出停下、排程器空下來）。前五個行為的測試在實作前失敗（`listNames_missingFolder` 是防止退步）。Windows 建置沒有警告，109 個測試全部通過；WSL 的 Debug、Release 都沒有警告，108 個全部通過
-- 工作項目 3 在 WSL 的確認（M20-03 的重現：Xvfb、負責人設定的複本、開啟資料夾為閱讀模式；縮圖模式顯示 `/mnt/c` 的 `tsuzuku-test`，2 秒後開啟 `animation`，各兩次）：第一頁 1.0.0 的 AppImage 11,879、10,479 毫秒 → M21 的 Release 50、52 毫秒；`tsuzuku-test` 的第一個畫面（15 個縮圖，含 `10000-files`、`10000-images` 的封面）1.0.0 在開啟 `animation` 之前沒有完成 → M21 415、361 毫秒
+- 工作項目 3 在 WSL 的確認（M20-03 的重現：Xvfb、負責人設定的複本、開啟資料夾為閱讀模式；縮圖模式顯示 `/mnt/c` 的 `tsuzuku-test`，2 秒後開啟 `animation`，各兩次）：第一頁 1.0.0 的 AppImage 11,879、10,479 毫秒 → M21 的 Release 50、52 毫秒；`tsuzuku-test` 的第一個畫面（15 個縮圖，含 `10000-files`、`10000-images` 的封面）1.0.0 在開啟 `animation` 之前沒有完成 → M21 415、361 毫秒（`8448292`）
+- 工作項目 4：`ui/SystemOpen`（實作時的決定 3）。新增的測試：`test_SystemOpen`（開啟了沒有訊息、失敗時說明位置且可以選取、「複製位置」放到剪貼簿）；`test_AboutDialog` 的 `license_linkActivated_opensTheFile`、`license_fileNotOpened_saysWhichAndWhere`（接上之前失敗）；`test_MainWindow` 的 `openLogFolder_opened_opensTheLogFolder`、`openLogFolder_notOpened_saysWhereItIs`。改了既有的測試：`test_AboutDialog` 的 `license_filesBesideTheProgram_areLinked` 拿掉 `openExternalLinks()` 的檢查（改由 `SystemOpen` 開啟，由新的測試檢查）。翻譯 6 段
 
 ## 驗收紀錄
 

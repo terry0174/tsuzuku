@@ -398,6 +398,24 @@
     </message>
 </context>
 <context>
+    <name>SystemOpen</name>
+    <message>
+        <location filename="../../src/ui/SystemOpen.cpp" line="41"/>
+        <source>Cannot Open</source>
+        <translation>無法開啟</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/SystemOpen.cpp" line="45"/>
+        <source>No program was found to open it, or opening it failed. It is here:</source>
+        <translation>系統沒有可以開啟它的程式，或是開啟失敗。它在：</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/SystemOpen.cpp" line="49"/>
+        <source>&amp;Copy Location</source>
+        <translation>複製位置(&amp;C)</translation>
+    </message>
+</context>
+<context>
     <name>UndoHistory</name>
     <message>
         <location filename="../../src/core/UndoHistory.cpp" line="32"/>
@@ -423,89 +441,99 @@
 <context>
     <name>tsuzuku::AboutDialog</name>
     <message>
-        <location filename="../../src/ui/AboutDialog.cpp" line="50"/>
+        <location filename="../../src/ui/AboutDialog.cpp" line="51"/>
         <source>About Tsuzuku</source>
         <translation>關於 Tsuzuku</translation>
     </message>
     <message>
-        <location filename="../../src/ui/AboutDialog.cpp" line="72"/>
+        <location filename="../../src/ui/AboutDialog.cpp" line="74"/>
         <source>&amp;Copy</source>
         <translation>複製(&amp;C)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/AboutDialog.cpp" line="74"/>
+        <location filename="../../src/ui/AboutDialog.cpp" line="76"/>
         <source>Close</source>
         <translation>關閉</translation>
     </message>
     <message>
-        <location filename="../../src/ui/AboutDialog.cpp" line="114"/>
+        <location filename="../../src/ui/AboutDialog.cpp" line="116"/>
         <source>AV1 decoder: %1</source>
         <translation>AV1 解碼器：%1</translation>
     </message>
     <message>
-        <location filename="../../src/ui/AboutDialog.cpp" line="115"/>
+        <location filename="../../src/ui/AboutDialog.cpp" line="117"/>
         <source>none</source>
         <translation>無</translation>
     </message>
     <message>
-        <location filename="../../src/ui/AboutDialog.cpp" line="116"/>
+        <location filename="../../src/ui/AboutDialog.cpp" line="118"/>
         <source>Image formats read by Qt: %1</source>
         <translation>Qt 可讀取的圖片格式：%1</translation>
     </message>
     <message>
-        <location filename="../../src/ui/AboutDialog.cpp" line="122"/>
+        <location filename="../../src/ui/AboutDialog.cpp" line="124"/>
         <source>portable</source>
         <translation>可攜</translation>
     </message>
     <message>
-        <location filename="../../src/ui/AboutDialog.cpp" line="124"/>
+        <location filename="../../src/ui/AboutDialog.cpp" line="126"/>
         <source>standard</source>
         <translation>標準</translation>
     </message>
     <message>
-        <location filename="../../src/ui/AboutDialog.cpp" line="126"/>
+        <location filename="../../src/ui/AboutDialog.cpp" line="128"/>
         <source>standard (portable mode is off: %1)</source>
         <translation>標準（無法使用可攜模式：%1）</translation>
     </message>
     <message>
-        <location filename="../../src/ui/AboutDialog.cpp" line="128"/>
+        <location filename="../../src/ui/AboutDialog.cpp" line="130"/>
         <source>Mode: %1</source>
         <translation>模式：%1</translation>
     </message>
     <message>
-        <location filename="../../src/ui/AboutDialog.cpp" line="129"/>
+        <location filename="../../src/ui/AboutDialog.cpp" line="131"/>
         <source>Settings file: %1</source>
         <translation>設定檔：%1</translation>
     </message>
     <message>
-        <location filename="../../src/ui/AboutDialog.cpp" line="130"/>
+        <location filename="../../src/ui/AboutDialog.cpp" line="132"/>
         <source>Data folder: %1</source>
         <translation>資料位置：%1</translation>
     </message>
     <message>
-        <location filename="../../src/ui/AboutDialog.cpp" line="131"/>
+        <location filename="../../src/ui/AboutDialog.cpp" line="133"/>
         <source>Cache folder: %1</source>
         <translation>快取位置：%1</translation>
     </message>
     <message>
-        <location filename="../../src/ui/AboutDialog.cpp" line="132"/>
+        <location filename="../../src/ui/AboutDialog.cpp" line="134"/>
         <source>Log folder: %1</source>
         <translation>記錄檔位置：%1</translation>
     </message>
     <message>
-        <location filename="../../src/ui/AboutDialog.cpp" line="146"/>
+        <location filename="../../src/ui/AboutDialog.cpp" line="148"/>
         <source>Licensed under the GNU GPL, version 3 or later</source>
         <translation>以 GNU GPL 第 3 版或之後的版本授權</translation>
     </message>
     <message>
-        <location filename="../../src/ui/AboutDialog.cpp" line="149"/>
+        <location filename="../../src/ui/AboutDialog.cpp" line="151"/>
         <source>License</source>
         <translation>授權條款</translation>
     </message>
     <message>
-        <location filename="../../src/ui/AboutDialog.cpp" line="153"/>
+        <location filename="../../src/ui/AboutDialog.cpp" line="155"/>
         <source>Third-party software</source>
         <translation>第三方軟體</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/AboutDialog.cpp" line="169"/>
+        <source>The license could not be opened.</source>
+        <translation>無法開啟授權條款。</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/AboutDialog.cpp" line="170"/>
+        <source>The third-party notices could not be opened.</source>
+        <translation>無法開啟第三方軟體的說明。</translation>
     </message>
 </context>
 <context>
@@ -2329,42 +2357,47 @@ Folders: %4</source>
         <translation>開啟資料夾</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="3485"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="3472"/>
+        <source>The log folder could not be opened.</source>
+        <translation>無法開啟記錄檔資料夾。</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/MainWindow.cpp" line="3483"/>
         <source>Restart Tsuzuku</source>
         <translation>重新啟動 Tsuzuku</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="3490"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="3488"/>
         <source>Restart Tsuzuku now?</source>
         <translation>要現在重新啟動 Tsuzuku 嗎？</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="3493"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="3491"/>
         <source>These settings take effect after a restart:</source>
         <translation>這些設定要重新啟動後才會生效：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="3494"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="3492"/>
         <source>, </source>
         <translation>、</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="3495"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="3493"/>
         <source>&amp;Restart Now</source>
         <translation>立即重新啟動(&amp;R)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="3496"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="3494"/>
         <source>&amp;Later</source>
         <translation>稍後(&amp;L)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="3521"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="3519"/>
         <source>Language</source>
         <translation>語言</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="3524"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="3522"/>
         <source>Log files kept</source>
         <translation>保留的記錄檔數量</translation>
     </message>

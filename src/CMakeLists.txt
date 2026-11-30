@@ -260,6 +260,8 @@ qt_add_library(tsuzuku_ui STATIC
     ui/Screenshot.h
     ui/ShowAnimation.cpp
     ui/ShowAnimation.h
+    ui/SystemOpen.cpp
+    ui/SystemOpen.h
     ui/Theme.cpp
     ui/Theme.h
     ui/ThumbnailDelegate.cpp

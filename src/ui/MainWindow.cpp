@@ -8,7 +8,6 @@
 #include <QActionGroup>
 #include <QApplication>
 #include <QCloseEvent>
-#include <QDesktopServices>
 #include <QDir>
 #include <QDragEnterEvent>
 #include <QDropEvent>
@@ -76,6 +75,7 @@
 #include "ui/PreviewPanel.h"
 #include "ui/ReadingPanel.h"
 #include "ui/SettingsDialog.h"
+#include "ui/SystemOpen.h"
 #include "ui/ThumbnailModel.h"
 #include "ui/ThumbnailPanel.h"
 #include "ui/ToastStack.h"
@@ -3468,10 +3468,8 @@ void MainWindow::OnOpenLogFolder()
 {
     const QString folder = paths_.GetLogDir();
     QDir().mkpath(folder);
-    if (!QDesktopServices::openUrl(QUrl::fromLocalFile(folder))) {
-        qCWarning(lcUi).noquote() << "Cannot open the log folder"
-                                  << QDir::toNativeSeparators(folder);
-    }
+    // A message when it cannot be opened (no file manager: WSL, M20-R4).
+    SystemOpen::Open(this, folder, tr("The log folder could not be opened."));
 }
 
 void MainWindow::OnAbout()

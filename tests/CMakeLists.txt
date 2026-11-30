@@ -398,6 +398,10 @@ tsuzuku_add_test(test_SettingsDialog
     SOURCES ui/test_SettingsDialog.cpp
     LIBRARIES tsuzuku_ui
 )
+tsuzuku_add_test(test_SystemOpen
+    SOURCES ui/test_SystemOpen.cpp
+    LIBRARIES tsuzuku_ui
+)
 tsuzuku_add_test(test_ThumbnailPanel
     SOURCES ui/test_ThumbnailPanel.cpp image/TestImages.h vfs/FakeBackend.h
     LIBRARIES tsuzuku_ui

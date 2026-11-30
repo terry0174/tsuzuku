@@ -18,6 +18,7 @@
 
 #include "core/AppPaths.h"
 #include "diagnostics/EnvironmentInfo.h"
+#include "ui/SystemOpen.h"
 
 namespace tsuzuku {
 
@@ -60,7 +61,8 @@ AboutDialog::AboutDialog(const EnvironmentInfo& environment, const AppPaths& pat
     license->setObjectName(QStringLiteral("license"));
     license->setTextFormat(Qt::RichText);
     license->setWordWrap(true);
-    license->setOpenExternalLinks(true);  // in the system's text editor
+    // In the system's text editor, or a message when there is none (WSL).
+    connect(license, &QLabel::linkActivated, this, &AboutDialog::OnLinkActivated);
 
     report_ = new QPlainTextEdit(BuildReport(environment, paths), this);
     report_->setObjectName(QStringLiteral("report"));
@@ -158,6 +160,15 @@ QString AboutDialog::BuildLicenseText(const QString& app_dir)
 void AboutDialog::OnCopy()
 {
     QGuiApplication::clipboard()->setText(GetReport());
+}
+
+void AboutDialog::OnLinkActivated(const QString& link)
+{
+    const QString file = QUrl(link).toLocalFile();
+    const QString failure = QFileInfo(file).fileName() == QStringLiteral("LICENSE.txt")
+                                ? tr("The license could not be opened.")
+                                : tr("The third-party notices could not be opened.");
+    SystemOpen::Open(this, file, failure);
 }
 
 }  // namespace tsuzuku

@@ -1,24 +1,30 @@
 #include <memory>
 
+#include <QApplication>
 #include <QClipboard>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QLabel>
+#include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QRegularExpression>
+#include <QScopeGuard>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTextBlock>
 #include <QTextCharFormat>
 #include <QTextDocument>
+#include <QTimer>
 #include <QUrl>
 
 #include "core/AppPaths.h"
 #include "diagnostics/EnvironmentInfo.h"
 #include "ui/AboutDialog.h"
 #include "ui/Appearance.h"
+#include "ui/SystemOpen.h"
 
 namespace tsuzuku {
 
@@ -35,6 +41,8 @@ private slots:
     void license_noFiles_isTheSentenceOnly();
     void license_largeFont_leavesTheReportItsRoom();
     void license_folderNameLikeAnEntity_linksToTheFile();
+    void license_linkActivated_opensTheFile();
+    void license_fileNotOpened_saysWhichAndWhere();
 
 private:
     static EnvironmentInfo FakeEnvironment();
@@ -146,7 +154,6 @@ void TestAboutDialog::license_filesBesideTheProgram_areLinked()
     QVERIFY(label->text().contains(QStringLiteral("GNU GPL, version 3 or later")));
     QVERIFY2(label->text().contains(Href(license)), qPrintable(label->text()));
     QVERIFY2(label->text().contains(Href(notices)), qPrintable(label->text()));
-    QVERIFY(label->openExternalLinks());  // opened by the system, in its text editor
 }
 
 void TestAboutDialog::license_filesInShareDoc_areLinked()
@@ -208,6 +215,61 @@ void TestAboutDialog::license_folderNameLikeAnEntity_linksToTheFile()
     QCOMPARE(links.size(), 1);
     QCOMPARE(QFileInfo(QUrl(links.first()).toLocalFile()).canonicalFilePath(),
              QFileInfo(license).canonicalFilePath());
+}
+
+void TestAboutDialog::license_linkActivated_opensTheFile()
+{
+    // With the system's program, in its text editor, through SystemOpen
+    // (M20-R4, docs/milestones/M21-post-1.0-fixes.md).
+    const QString license = dir_->filePath(QStringLiteral("LICENSE.txt"));
+    const QString notices = dir_->filePath(QStringLiteral("THIRD-PARTY-NOTICES.txt"));
+    WriteFile(license);
+    WriteFile(notices);
+    QList<QUrl> opened;
+    SystemOpen::SetOpenerForTesting([&opened](const QUrl& url) {
+        opened << url;
+        return true;
+    });
+    const auto reset = qScopeGuard([] { SystemOpen::SetOpenerForTesting({}); });
+    const AboutDialog dialog(FakeEnvironment(), paths_, dir_->path());
+    auto* label = dialog.findChild<QLabel*>(QStringLiteral("license"));
+
+    for (const QString& link : Links(label->text())) {
+        emit label->linkActivated(link);
+    }
+
+    QCOMPARE(opened, (QList<QUrl>{QUrl::fromLocalFile(license), QUrl::fromLocalFile(notices)}));
+}
+
+void TestAboutDialog::license_fileNotOpened_saysWhichAndWhere()
+{
+    // No program to open it (WSL): which file could not be opened, and
+    // where it is.
+    const QString notices = dir_->filePath(QStringLiteral("THIRD-PARTY-NOTICES.txt"));
+    WriteFile(notices);
+    SystemOpen::SetOpenerForTesting([](const QUrl&) { return false; });
+    const auto reset = qScopeGuard([] { SystemOpen::SetOpenerForTesting({}); });
+    const AboutDialog dialog(FakeEnvironment(), paths_, dir_->path());
+    auto* label = dialog.findChild<QLabel*>(QStringLiteral("license"));
+    QString text;
+    QTimer closer;  // the message waits in a loop of its own
+    closer.setInterval(10);
+    QObject::connect(&closer, &QTimer::timeout, [&text, &closer] {
+        if (auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget())) {
+            closer.stop();
+            text = box->text();
+            box->accept();
+        }
+    });
+    closer.start();
+    QTest::ignoreMessage(
+        QtWarningMsg, QRegularExpression(QStringLiteral("Cannot open with the system's program")));
+
+    emit label->linkActivated(Links(label->text()).first());
+
+    QVERIFY2(text.startsWith(QStringLiteral("The third-party notices could not be opened.\n")),
+             qPrintable(text));
+    QVERIFY2(text.endsWith(QDir::toNativeSeparators(notices)), qPrintable(text));
 }
 
 }  // namespace tsuzuku
