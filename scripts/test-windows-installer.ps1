@@ -28,6 +28,18 @@ function Assert([bool] $Condition, [string] $Message) {
     }
 }
 
+# Runs a program and waits for it at most two minutes: one that hangs fails
+# the job at once, not at its time limit (M20 code review).
+function Invoke-Waited([string] $What, [string] $FilePath, [string[]] $Arguments) {
+    $process = Start-Process -FilePath $FilePath -PassThru -ArgumentList $Arguments
+    $null = $process.Handle  # kept, or ExitCode is lost once it ends
+    if (-not $process.WaitForExit(120000)) {
+        $process.Kill()
+        throw "$What did not end within two minutes"
+    }
+    return $process
+}
+
 function Get-OpenWith([string] $Extension) {
     $key = "$classes\$Extension\OpenWithProgids"
     if (-not (Test-Path $key)) {
@@ -37,7 +49,7 @@ function Get-OpenWith([string] $Extension) {
 }
 
 Write-Host "== Installing $Setup for the current user"
-$process = Start-Process -FilePath $Setup -PassThru -Wait -ArgumentList @(
+$process = Invoke-Waited 'the installer' $Setup @(
     '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CURRENTUSER',
     "/DIR=`"$dir`"", '/TASKS="folders,images,comics"', "/LOG=`"$log`"")
 Assert ($process.ExitCode -eq 0) "the installer failed (exit code $($process.ExitCode)); see $log"
@@ -59,12 +71,12 @@ Assert ($registered -eq 'Software\Tsuzuku\Capabilities') 'not in Default apps'
 
 Write-Host '== Opening pictures with the installed program'
 $shot = Join-Path ([System.IO.Path]::GetTempPath()) 'tsuzuku-installed.png'
-$opened = Start-Process -FilePath "$dir\tsuzuku.exe" -PassThru -Wait -ArgumentList @(
+$opened = Invoke-Waited 'the installed program' "$dir\tsuzuku.exe" @(
     '--screenshot', "`"$shot`"", "`"$(Join-Path $Root 'tests\images\jpeg')`"")
 Assert ($opened.ExitCode -eq 0 -and (Test-Path $shot)) "the installed program failed (exit code $($opened.ExitCode))"
 
 Write-Host '== Removing it'
-$removed = Start-Process -FilePath "$dir\unins000.exe" -PassThru -Wait -ArgumentList @(
+$removed = Invoke-Waited 'the uninstaller' "$dir\unins000.exe" @(
     '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART')
 Assert ($removed.ExitCode -eq 0) "the uninstaller failed (exit code $($removed.ExitCode))"
 # The uninstaller runs on from a copy of itself: wait for it to finish.
