@@ -5,6 +5,7 @@
 
 #include <QFile>
 #include <QRegularExpression>
+#include <QSet>
 #include <QStringList>
 #include <QTest>
 
@@ -48,6 +49,13 @@ QString TaskLine(const QStringList& lines, const QString& task)
     return {};
 }
 
+// The [Code] section, to the end of the script; empty when there is none.
+QString CodeSection(const QStringList& lines)
+{
+    const qsizetype start = lines.indexOf(QStringLiteral("[Code]"));
+    return start < 0 ? QString() : lines.mid(start + 1).join(QLatin1Char('\n'));
+}
+
 }  // namespace
 
 class TestWindowsInstaller : public QObject {
@@ -57,6 +65,7 @@ private slots:
     void script_eachType_isRegisteredInItsGroup();
     void script_onlyTheTypesTheProgramReads();
     void script_tasks_tickTheGroupsOfTheProject();
+    void script_untickedTasks_removeWhatTheyRegistered();
 };
 
 void TestWindowsInstaller::script_eachType_isRegisteredInItsGroup()
@@ -124,6 +133,55 @@ void TestWindowsInstaller::script_tasks_tickTheGroupsOfTheProject()
                      .contains(QStringLiteral("Flags: unchecked")),
                  unticked);
     }
+}
+
+void TestWindowsInstaller::script_untickedTasks_removeWhatTheyRegistered()
+{
+    // [Registry] writes only the ticked tasks' entries: installing again or
+    // upgrading with a task not ticked any more, what an earlier install
+    // registered for it is removed in [Code] once installed (M20-R2,
+    // docs/milestones/M21-post-1.0-fixes.md). Every task with registry
+    // entries is handled there: the types by the class they are registered
+    // under, the folders' menu by its key.
+    const QStringList lines = ScriptLines();
+    const QString code = CodeSection(lines);
+    QVERIFY(code.contains(QStringLiteral("procedure CurStepChanged(CurStep: TSetupStep);")));
+    QVERIFY(code.contains(QStringLiteral("if CurStep = ssPostInstall then")));
+
+    static const QRegularExpression kTask(QStringLiteral("; Tasks: (\\w+)$"));
+    static const QRegularExpression kOpenWith(
+        QStringLiteral("\\\\OpenWithProgids\"; ValueType: string; ValueName: \"([\\w.]+)\".*; "
+                       "Tasks: (\\w+)$"));
+    static const QRegularExpression kSubkey(QStringLiteral("Subkey: \"([^\"]+)\""));
+    QSet<QString> tasks;
+    QSet<QString> handled;
+    for (const QString& line : lines) {
+        if (!line.startsWith(QStringLiteral("Root: HKA;"))) {
+            continue;
+        }
+        const QRegularExpressionMatch task = kTask.match(line);
+        if (!task.hasMatch()) {
+            continue;
+        }
+        tasks.insert(task.captured(1));
+        const QRegularExpressionMatch type = kOpenWith.match(line);
+        if (type.hasMatch()) {
+            // The class's task, as [Code] finds it for a registered type.
+            const QString mapping = QStringLiteral("if ProgId = '%1' then Result := '%2';")
+                                        .arg(type.captured(1), type.captured(2));
+            QVERIFY2(code.contains(mapping), qPrintable(mapping));
+            handled.insert(type.captured(2));
+        } else if (task.captured(1) == QStringLiteral("folders")) {
+            // The menu's key, removed with what is under it.
+            const QString key = kSubkey.match(line).captured(1).section(QLatin1Char('\\'), 0, 4);
+            QVERIFY2(code.contains(QStringLiteral("'%1'").arg(key)), qPrintable(key));
+            QVERIFY(code.contains(QStringLiteral("not WizardIsTaskSelected('folders')")));
+            handled.insert(task.captured(1));
+        }
+    }
+    QCOMPARE(tasks, (QSet<QString>{QStringLiteral("images"), QStringLiteral("comics"),
+                                   QStringLiteral("archives"), QStringLiteral("folders")}));
+    QCOMPARE(handled, tasks);
 }
 
 }  // namespace tsuzuku

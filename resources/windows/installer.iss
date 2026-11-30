@@ -189,3 +189,53 @@ Root: HKA; Subkey: "Software\Tsuzuku\Capabilities\FileAssociations"; ValueType: 
 Root: HKA; Subkey: "Software\Classes\Directory\shell\Tsuzuku"; ValueType: string; ValueData: "{cm:OpenWithTsuzuku}"; Flags: uninsdeletekey; Tasks: folders
 Root: HKA; Subkey: "Software\Classes\Directory\shell\Tsuzuku"; ValueType: string; ValueName: "Icon"; ValueData: """{app}\tsuzuku.exe"",0"; Tasks: folders
 Root: HKA; Subkey: "Software\Classes\Directory\shell\Tsuzuku\command"; ValueType: string; ValueData: """{app}\tsuzuku.exe"" ""%1"""; Tasks: folders
+
+[Code]
+// [Registry] writes only the ticked tasks' entries: installing again or
+// upgrading with a task not ticked any more, what an earlier install
+// registered for it would stay (M20-R2, docs/milestones/M21-post-1.0-fixes.md).
+// Once installed, it is removed: every type registered is a value of
+// Capabilities\FileAssociations (the extension, its class as data), so those
+// of the classes whose task is not ticked go, and the folders' menu when its
+// task is not ticked. tests/resources/test_WindowsInstaller.cpp checks that
+// every task of [Registry] is handled here.
+
+const
+  AssociationsKey = 'Software\Tsuzuku\Capabilities\FileAssociations';
+  FolderMenuKey = 'Software\Classes\Directory\shell\Tsuzuku';
+
+// The task that registers the types of a class; empty for another class.
+function TaskOfClass(const ProgId: String): String;
+begin
+  Result := '';
+  if ProgId = 'Tsuzuku.Image' then Result := 'images';
+  if ProgId = 'Tsuzuku.Comic' then Result := 'comics';
+  if ProgId = 'Tsuzuku.Archive' then Result := 'archives';
+end;
+
+procedure RemoveUntickedRegistrations();
+var
+  Extensions: TArrayOfString;
+  ProgId, Task: String;
+  I: Integer;
+begin
+  if RegGetValueNames(HKA, AssociationsKey, Extensions) then
+    for I := 0 to GetArrayLength(Extensions) - 1 do
+      if RegQueryStringValue(HKA, AssociationsKey, Extensions[I], ProgId) then
+      begin
+        Task := TaskOfClass(ProgId);
+        if (Task <> '') and not WizardIsTaskSelected(Task) then
+        begin
+          RegDeleteValue(HKA, 'Software\Classes\' + Extensions[I] + '\OpenWithProgids', ProgId);
+          RegDeleteValue(HKA, AssociationsKey, Extensions[I]);
+        end;
+      end;
+  if not WizardIsTaskSelected('folders') then
+    RegDeleteKeyIncludingSubkeys(HKA, FolderMenuKey);
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep = ssPostInstall then
+    RemoveUntickedRegistrations();
+end;

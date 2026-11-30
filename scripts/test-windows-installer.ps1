@@ -1,6 +1,7 @@
-# Installs the Windows installer without asking, checks what it did, opens
-# pictures with the installed program, removes it and checks that nothing is
-# left (docs/milestones/M20-packaging-release.md). For CI only: it changes the
+# Installs the Windows installer without asking, checks what it did, installs
+# it again with fewer tasks ticked, opens pictures with the installed program,
+# removes it and checks that nothing is left
+# (docs/milestones/M20-packaging-release.md, M21-post-1.0-fixes.md). For CI only: it changes the
 # current user's file types, Start menu and list of installed programs, so it
 # refuses to run outside GitHub Actions.
 #
@@ -68,6 +69,20 @@ $command = (Get-Item "$classes\Tsuzuku.Comic\shell\open\command").GetValue('')
 Assert ($command -eq "`"$dir\tsuzuku.exe`" `"%1`"") "the comic archives open with: $command"
 $registered = (Get-Item 'HKCU:\Software\RegisteredApplications').GetValue('Tsuzuku')
 Assert ($registered -eq 'Software\Tsuzuku\Capabilities') 'not in Default apps'
+
+Write-Host '== Installing again with fewer tasks ticked'
+# What the first install registered for the tasks not ticked now is removed,
+# the rest kept (M20-R2, docs/milestones/M21-post-1.0-fixes.md).
+$process = Invoke-Waited 'the installer, again' $Setup @(
+    '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CURRENTUSER',
+    "/DIR=`"$dir`"", '/TASKS="images"', "/LOG=`"$log`"")
+Assert ($process.ExitCode -eq 0) "installing again failed (exit code $($process.ExitCode)); see $log"
+$associations = Get-Item 'HKCU:\Software\Tsuzuku\Capabilities\FileAssociations'
+Assert ((Get-OpenWith '.jpg') -contains 'Tsuzuku.Image') '.jpg is no longer registered'
+Assert ($associations.GetValue('.jpg') -eq 'Tsuzuku.Image') '.jpg is no longer in Default apps'
+Assert (-not ((Get-OpenWith '.cbz') -contains 'Tsuzuku.Comic')) '.cbz is still registered, but its task was not ticked'
+Assert ($null -eq $associations.GetValue('.cbz')) '.cbz is still in Default apps, but its task was not ticked'
+Assert (-not (Test-Path "$classes\Directory\shell\Tsuzuku")) '"Open with Tsuzuku" is still on folders, but its task was not ticked'
 
 Write-Host '== Opening pictures with the installed program'
 $shot = Join-Path ([System.IO.Path]::GetTempPath()) 'tsuzuku-installed.png'
