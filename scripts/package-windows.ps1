@@ -24,6 +24,10 @@ Set-StrictMode -Version Latest
 $Root = Split-Path -Parent $PSScriptRoot
 $BuildDir = (Resolve-Path $BuildDir).Path
 if ($OutDir) {
+    # Absolute: Inno Setup reads a relative path from the .iss file's folder,
+    # and .NET's ZIP functions from the process's folder, not PowerShell's
+    # (M20 code review).
+    $OutDir = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutDir)
     if (Test-Path $OutDir) {
         throw "$OutDir is there already"
     }
