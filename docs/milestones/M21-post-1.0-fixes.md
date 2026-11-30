@@ -125,6 +125,15 @@
 - **請負責人確認**：實作時的決定 1–3；待處理清單的 M21-R1（建議日常試用後評估）
 - **通過後**：合併到 main（ff）並 push；tag `v1.0.1` 並 push，發布流程建立 Release 的草稿，由負責人發布；版本號改回 1.1.0；待處理清單移除 M20-R2～R4
 
+**第二次交付（2026-11-30）**：
+
+- **修正**：M21-02（`ade9990`）：Linux 上沒有 Qt 能用的開啟方式時（例如 WSL），「開啟記錄檔資料夾」與「關於」的兩個連結也顯示「無法開啟」。Windows 的行為不變（只在 Linux 判斷，Windows 與 macOS 一律交給系統）
+- **要驗收的檔案**：發布流程做出的 1.0.1（https://github.com/terry0174/tsuzuku/actions/runs/46424596676 ，`3844a4f`）。之後的 commit 只有測試與文件，打包的程式相同。AppImage 已換到 WSL 的 `~/release`；Windows 的在那次執行的頁面下載 `windows` artifact
+- **要驗收的**：第 5 項（重新驗收）。其他項目：用第一次的檔案驗收過的不必重做（建議：Windows 的程式只多了一個一律成立的判斷，縮圖與安裝檔沒有改），還沒驗收的用新的檔案
+- **CI**：46424582002 的 Linux 與覆蓋率（GCC）有一個測試失敗：第一次交付時改的 `test_ThumbnailService` 兩個測試的時序，只改測試（`6e3fbc3`、`1061902`，見工作紀錄）。重跑（46437783811）：7 個工作全部通過（覆蓋率：行 92.9%、函式 97.1%）
+- **請負責人確認**：同第一次交付（實作時的決定 1–3；待處理清單的 M21-R1）
+- **通過後**：同第一次交付
+
 ## 工作紀錄
 
 ### 2026-11-30
@@ -165,6 +174,14 @@
 - CI 重跑（`4ce56e6`，46414002394）：7 個工作全部通過（覆蓋率：行 92.9%、函式 97.1%）。交付驗收
 - 負責人驗收：第 5 項沒有出現「無法開啟」，終端機只有 Qt 的三行 `Launch of ' file:///…' failed: Unable to detect a launcher`（驗收紀錄 M21-02）。原因：WSLg 是 Wayland，Qt 的 `openUrl()` 在要到啟動權杖之前就回報成功。我的測試用假的開啟函式，截圖在 X11（Xvfb），兩者都走同步的流程，沒有碰到 Wayland 的這條路；Linux 的介面行為也要考慮 Wayland 的差異（失誤，階段回顧時整理）
 - M21-02 的修正（`ade9990`，實作時的決定 3）：`SystemOpen::HasOpener()`。先寫的 `open_reportedButNoProgramToOpenIt_saysWhereItIs` 在修正前失敗。Windows 建置沒有警告，110 個測試全部通過；WSL 的 Debug、Release 沒有警告，109 個全部通過；WSL 本身（沒有 portal、`xdg-open`）以小程式問 `HasOpener()`：false（跑完刪除）
+- 發布流程（tag `test-release-5`，`3844a4f`，46424596676）全部通過：Windows 的打包與試裝（含重新安裝的檢查）、AppImage 在 22.04 建置、在 22.04 與 24.04 開啟。給第二次驗收的 1.0.1
+- CI（`3844a4f`，46424582002）：Linux 與覆蓋率（都是 GCC）的 `test_ThumbnailService` 的 `destructor_jobsRunning_dropsTheirResults` 失敗（讀封面的次數 0，應為 1），其他 5 個工作通過。原因是程式碼審查第 4 項改的測試的時序：工作一開始就設為「讀取中」，那時可能還在列出資料夾；測試看到「讀取中」就取消，取消落在列出時，列出一取消就停（M20-R3），走不到讀封面。`request_newRequest_dropsTheJobsNoLongerWanted` 是同樣的寫法。整個測試執行檔一起跑時很少碰到（前兩次 CI、Windows 與 WSL 的全部測試都通過）；WSL 中只跑那一個測試函式時，200 次失敗 178 次（Debug 177 次），訊息與 CI 相同；另一個要等兩個工作都開始，200 次都通過。程式沒有問題，只改測試：
+  1. 等到開始讀封面（測試的假後端在擋住之前就計入讀取的次數）才取消，再確認仍是「讀取中」（`6e3fbc3`）。只跑那兩個測試函式各 200 次：Windows、WSL 的 Debug 與 Release 都通過
+  2. 擋住的讀取在測試提早結束時也放開（`qScopeGuard`，同 `request_folderLeftWhileFindingItsCover_stopsTheListing`）：否則等待的檢查失敗時，收尾一直等被擋住的讀取，卡到 ctest 逾時而不是失敗。故意改成等不到時，約 37 秒後失敗並結束（`1061902`）。Windows 上有一次單獨執行時逾時：當時 clang-check 與 WSL 的建置佔滿 CPU，排程器的執行緒是較低的優先順序，推測 10 秒內沒有讀到封面，就是這種卡住；之後 410 次沒有再出現
+- 修改後（`1061902`）：Windows 建置沒有警告，110 個測試全部通過；WSL 的 Debug、Release 沒有警告、109 個全部通過，兩個測試函式各 200 次都通過；clang-check 250 個檔案沒有問題
+- 1.0.1 的 AppImage 換成 46424596676 的 `linux` artifact（WSL 的 `~/release`），SHA-256 與 artifact 相同；在 Xvfb 試開：Tsuzuku 1.0.1、Qt 6.12.1。AppImage 沒有附帶 `xdg-open` 等開啟的程式與 portal 的服務檔，AppRun 與 hook 不改 PATH、`XDG_DATA_DIRS`：打包後 `HasOpener()` 的判斷與 WSL 中的小程式相同。`test-release-5` 的 tag 已刪除
+- CI 重跑（`1061902`，46437783811）：7 個工作全部通過（覆蓋率：行 92.9%、函式 97.1%）
+- 第二次交付
 
 ## 驗收紀錄
 
