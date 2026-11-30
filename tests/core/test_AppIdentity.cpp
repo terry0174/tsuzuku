@@ -100,8 +100,10 @@ void TestAppIdentity::desktopFile_types_coverWhatTheProgramReads()
     };
     const QStringList listed = Value(DesktopFileLines(), QStringLiteral("MimeType"))
                                    .split(QLatin1Char(';'), Qt::SkipEmptyParts);
-    // Folders too: a manga is often a folder.
-    QVERIFY(listed.contains(QStringLiteral("inode/directory")));
+    // Not folders: a program listed for inode/directory can become what opens
+    // every folder, in place of the file manager, on desktops that set no
+    // default for it (M20 code review).
+    QVERIFY(!listed.contains(QStringLiteral("inode/directory")));
     for (const QString& extension : ImageExtensions() + ArchiveExtensions()) {
         QVERIFY2(kTypes.contains(extension), qPrintable(extension));
         for (const QString& type : kTypes.value(extension)) {
