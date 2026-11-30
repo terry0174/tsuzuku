@@ -66,7 +66,7 @@
 - [x] 3. M20-R3：只列名稱與類型、可以中途停止的列出；`FindCover` 對資料夾用它；`ThumbnailService` 傳入工作的取消（要加的測試：`test_FileSystemBackend`：只列名稱與類型時資料夾、圖片、壓縮檔的種類正確，停止時中途結束；`test_Vfs`：`FindCover` 的結果不變，停止時沒有封面也沒有錯誤；`test_ThumbnailService`：離開資料夾時，找封面的工作中途停下）。WSL 中以 M20-03 的重現確認，記下修改前後的時間
 - [x] 4. M20-R4：開啟失敗時的訊息（要加的測試：失敗時出現訊息框，內容有位置，「複製位置」把位置放到剪貼簿；成功時沒有訊息框；「開啟記錄檔資料夾」與「關於」的兩個連結都經過它）；翻譯；截圖（系統的字體、32 點、英文）
 - [x] 5. `CHANGELOG.md` 的 1.0.1（英文與正體中文）
-- [ ] 6. 交付前：`/code-review`；Windows 全部測試、clang-check；WSL 的 Debug 與 Release；`ci.yml`；發布流程（`test-release-*` 的 tag）做出 1.0.1，AppImage 放到 WSL 的 `~/release`；驗收說明
+- [x] 6. 交付前：`/code-review`；Windows 全部測試、clang-check；WSL 的 Debug 與 Release；`ci.yml`；發布流程（`test-release-*` 的 tag）做出 1.0.1，AppImage 放到 WSL 的 `~/release`；驗收說明
 
 ## 驗收清單
 
@@ -101,6 +101,29 @@
 3. **開啟失敗時的訊息**（工作項目 4）：`ui/SystemOpen`（`Open(parent, path, failure)`）。警告的訊息框，標題「無法開啟」；第一行由呼叫的人給（「無法開啟記錄檔資料夾。」「無法開啟授權條款。」「無法開啟第三方軟體的說明。」），空一行，原因與位置。全部放在主要的文字，純文字（資料夾的名稱可能像標籤）、可以用滑鼠選取：Qt 6.12.1 的 `setTextInteractionFlags()` 只套用在主要的文字，補充說明那一行不能選取（看了 `qmessagebox.cpp`）。「複製位置」是 `ActionRole` 的按鈕，按了複製並關閉（訊息框的按鈕都會關閉它，同樣看了原始碼）。記錄檔照舊寫一行警告（`Cannot open with the system's program`）。「關於」的連結改為 `linkActivated` 交給它（原本 `setOpenExternalLinks`）。測試以 `SetOpenerForTesting()` 替換 `QDesktopServices::openUrl` 模擬失敗；主視窗的測試在接上之後才加（接上之前觸發「開啟記錄檔資料夾」會真的在負責人的桌面開啟檔案總管）。截圖：在 Windows 上讓訊息框出現就會在負責人的桌面，所以在 WSL 的 Xvfb 以只連結 Qt 與 `SystemOpen.cpp` 的小程式畫出（Linux 的字型、Fusion）：系統的字體 473×114（英文）、365×124（中文）；32 點時 Qt 把寬度限制在約 500 像素，文字與位置換行，全部看得到、按鈕放得下（同程式中其他訊息框）。Esc 與視窗的關閉鈕由「確定」處理（`setEscapeButton`）：有動作按鈕時，Qt 找不到可以當 Esc 的按鈕，兩者都會被忽略（程式碼審查；看了 `detectEscapeButton()`）。限制：Linux 上 Qt 只回報能不能啟動 `xdg-open`（6.12.1 的 `QDesktopUnixServices::launchProcess` 以 `startDetached`），`xdg-open` 在、但沒有能開啟它的程式時（例如 WSL 另外裝了 xdg-utils 而沒有檔案管理員），Qt 回報成功，不會出現訊息，同 1.0.0。要自己執行 `xdg-open` 並等它結束、判斷結果，修正版不做；更新說明寫成「系統沒有可以開啟的程式時」
 
 ## 驗收說明
+
+**第一次交付（2026-11-30）**：
+
+- **完成**：工作項目 1–6：
+  - M20-R2：重新安裝時移除取消勾選的關聯
+  - M20-R3：找封面只列名稱與類型、離開資料夾時停止
+  - M20-R4：交給系統開啟失敗時的訊息與位置
+  - 版本 1.0.1 與 `CHANGELOG.md`
+  - 測試與檢查：Windows 全部 110 個測試通過（新增 `test_SystemOpen`），建置沒有警告，格式與 clang-check 通過；WSL 的 Debug、Release 沒有警告、109 個全部通過
+- **要驗收的檔案**：發布流程做出的 1.0.1（https://github.com/terry0174/tsuzuku/actions/runs/46395434271 ，`09878d6`）。之後的 commit 只有測試與文件，打包的程式相同。在那次執行的頁面下載 `windows` artifact；AppImage 已放在 WSL 的 `~/release`（第 5、6 項）
+- **要驗收的**：驗收清單第 1–7 項
+- **WSL 中的確認**（M20-03 的重現，`/mnt/c`）：開啟 `animation` 的第一頁，1.0.0 約 10.5–11.9 秒，1.0.1 約 0.05 秒
+- **改了的既有測試**：
+  - `test_AboutDialog` 的 `license_filesBesideTheProgram_areLinked`：拿掉 `openExternalLinks()` 的檢查。連結改由 `SystemOpen` 開啟，開啟與失敗由新的測試檢查
+  - `test_ThumbnailService` 的 `request_newRequest_dropsTheJobsNoLongerWanted`、`destructor_jobsRunning_dropsTheirResults`：改為擋在讀封面。列出現在一取消就停，原本的寫法走不到交回結果；保留它們原本測的（被丟掉的工作交回的結果不被採用、不交給已刪除的服務）
+- **程式碼審查**：5 項。修正 3 項（Esc 與關閉鈕、兩個測試的路徑、CI 試裝的記錄檔）；1 項是 Qt 的限制，改寫更新說明；1 項不在範圍，記為待處理清單 M21-R1
+- **CI**：第一次（`09878d6`，46395421315）macOS 的 `test_SystemOpen` 兩個失敗：測試沒有考慮 macOS 的訊息框沒有標題、Esc 以動畫按下。只改測試（`4ce56e6`）後重跑（46414002394），7 個工作全部通過（覆蓋率：行 92.9%、函式 97.1%）
+- **已知的限制**：
+  - Linux 上 `xdg-open` 在、但沒有能開啟的程式時，不會出現訊息：Qt 只回報能不能啟動 `xdg-open`
+  - 壓縮檔中的封面的列出不會中途停止（M21-R1）
+- **驗收中提出**：M21-01（Linux 上可以輸入的下拉選單的文字偏上），負責人決定排在下一個節點（M21-R2）
+- **請負責人確認**：實作時的決定 1–3；待處理清單的 M21-R1（建議日常試用後評估）
+- **通過後**：合併到 main（ff）並 push；tag `v1.0.1` 並 push，發布流程建立 Release 的草稿，由負責人發布；版本號改回 1.1.0；待處理清單移除 M20-R2～R4
 
 ## 工作紀錄
 
@@ -138,6 +161,8 @@
 - 負責人（重開機後）：繼續。起點：`96c99de`，Windows 建置沒有警告、110 個測試全部通過。CI 46395421315 其他 6 個工作（Windows、Linux、模糊測試、覆蓋率、ASan、格式）都通過，只有 macOS 的 `test_SystemOpen`
 - `test_SystemOpen` 的兩個平台差異（只改測試）：標題只在 macOS 以外比對（6.12.1 的 `QMessageBox::setWindowTitle()` 在 macOS 不設標題）；Esc 改為按下後等訊息框關閉（macOS 上 Qt 以 `animateClick()` 在動畫之後才按下），5 秒後還開著才由測試按「確定」並判定失敗。Windows 全部 110 個測試通過，clang-check 250 個檔案沒有問題
 - `test-release-4` 的 tag 已刪除；1.0.1 的 AppImage（46395434271 的 `linux` artifact）放到 WSL 的 `~/release`，SHA-256 與 artifact 相同；在 Xvfb 以 FUSE 試開：Tsuzuku 1.0.1、Qt 6.12.1，截圖正常
+- WSL（`4ce56e6`）：修改過的 `test_SystemOpen` 在 Linux 通過
+- CI 重跑（`4ce56e6`，46414002394）：7 個工作全部通過（覆蓋率：行 92.9%、函式 97.1%）。交付驗收
 
 ## 驗收紀錄
 
