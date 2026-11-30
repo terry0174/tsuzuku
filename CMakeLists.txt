@@ -103,8 +103,10 @@ if(TSUZUKU_BUILD_TOOLS)
 endif()
 
 # What the packages hold; after the tools, whose notices tool the packaging
-# scripts run.
-include(cmake/Install.cmake)
+# scripts run. Not in the fuzz build, which has no program to install.
+if(TARGET tsuzuku)
+    include(cmake/Install.cmake)
+endif()
 
 if(TSUZUKU_BUILD_TESTS)
     enable_testing()
