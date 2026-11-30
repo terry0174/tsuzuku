@@ -3,6 +3,7 @@
 #include <QByteArray>
 #include <QList>
 
+#include <functional>
 #include <optional>
 
 #include "vfs/VfsError.h"
@@ -33,6 +34,23 @@ public:
     // Lists the items in container. It can take long (network drives), so call
     // it from a background thread; implementations are thread-safe.
     virtual VfsListing List(const VfsPath& container) = 0;
+
+    // Asked between the items of a listing: true when it is no longer wanted
+    // (the job it is for was cancelled).
+    using StopRequested = std::function<bool()>;
+
+    // Lists the names and kinds of the items in container, without their sizes
+    // and dates (size 0, modified not set): what finding a cover needs, and far
+    // quicker where each item's size and date are asked for one at a time
+    // (Linux, on a network drive or WSL's /mnt/c: docs/milestones/
+    // M21-post-1.0-fixes.md). Once stop returns true, it ends early with what
+    // it has: the caller asks stop again before using it. By default the whole
+    // listing, as List().
+    virtual VfsListing ListNames(const VfsPath& container, const StopRequested& stop)
+    {
+        static_cast<void>(stop);
+        return List(container);
+    }
 
     // Reads the whole file at path, unless it has more than max_size bytes
     // (VfsError::Kind::TooLarge, without reading it). Thread-safe; call it

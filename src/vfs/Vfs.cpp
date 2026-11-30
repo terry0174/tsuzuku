@@ -69,22 +69,26 @@ VfsListing Vfs::List(const VfsPath& container, const SortOptions& sort)
     return listing;
 }
 
-VfsListing Vfs::ListUnsorted(const VfsPath& container)
+VfsListing Vfs::ListUnsorted(const VfsPath& container, bool names_only,
+                             const IVfsBackend::StopRequested& stop)
 {
+    const auto list = [&container, names_only, &stop](IVfsBackend& backend) {
+        return names_only ? backend.ListNames(container, stop) : backend.List(container);
+    };
     if (!container.inner.isEmpty()) {
         if (archives_ == nullptr) {
             return VfsListing{{}, VfsError{VfsError::Kind::Unsupported, container, QString()}};
         }
-        return archives_->List(container);
+        return list(*archives_);
     }
     if (archives_ != nullptr && HasArchiveExtension(container)) {
-        VfsListing listing = archives_->List(container);
+        VfsListing listing = list(*archives_);
         if (!listing.error || listing.error->kind != VfsError::Kind::NotAFile) {
             return listing;
         }
         // A folder with an archive's extension: listed as a folder.
     }
-    VfsListing listing = file_system_.List(container);
+    VfsListing listing = list(file_system_);
     // Without the archive backend, an archive is a file that cannot be listed.
     if (listing.error && listing.error->kind == VfsError::Kind::NotAFolder &&
         HasArchiveExtension(container)) {
@@ -165,14 +169,19 @@ SiblingResult Vfs::PreviousSibling(const VfsPath& location, const SortOptions& s
     return Sibling(location, sort, -1);
 }
 
-std::optional<VfsPath> Vfs::FindCover(const VfsPath& folder, std::optional<VfsError>* error)
+std::optional<VfsPath> Vfs::FindCover(const VfsPath& folder, std::optional<VfsError>* error,
+                                      const IVfsBackend::StopRequested& stop)
 {
     // The first image and container by name, found in one pass over the
-    // unsorted listing: a large folder is not sorted just for its cover.
+    // unsorted listing: a large folder is not sorted just for its cover. Names
+    // and kinds are enough (M20-R3, docs/milestones/M21-post-1.0-fixes.md).
     const NaturalCollator collator;
     VfsPath current = folder;
     for (int depth = 0; depth <= kCoverDepth; ++depth) {
-        const VfsListing listing = ListUnsorted(current);
+        const VfsListing listing = ListUnsorted(current, true, stop);
+        if (stop && stop()) {
+            return std::nullopt;  // no longer wanted; the listing may be incomplete
+        }
         if (listing.error) {
             qCDebug(lcVfs).noquote() << "No cover:" << listing.error->ToLogString();
             if (depth == 0 && error != nullptr) {

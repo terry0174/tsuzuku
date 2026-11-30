@@ -262,7 +262,13 @@ void ThumbnailService::Start(const VfsNode& node, const Key& key, TaskScheduler:
                 Result result;
                 if (node.IsContainer()) {
                     std::optional<VfsError> cannot_list;
-                    const std::optional<VfsPath> cover = vfs.FindCover(node.path, &cannot_list);
+                    // Stopped when the folder is left (M20-R3): a long
+                    // listing would keep a reading thread from the pages.
+                    const std::optional<VfsPath> cover = vfs.FindCover(
+                        node.path, &cannot_list, [&token] { return token.IsCancelled(); });
+                    if (token.IsCancelled()) {
+                        return;
+                    }
                     if (!cover) {
                         // No cover; for an archive that cannot be opened
                         // or a folder that cannot be listed, why (the

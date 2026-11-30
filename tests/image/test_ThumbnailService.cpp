@@ -1,4 +1,5 @@
 #include <QRegularExpression>
+#include <QScopeGuard>
 #include <QSemaphore>
 #include <QSignalSpy>
 #include <QTest>
@@ -90,6 +91,7 @@ private slots:
     void request_folder_usesItsCover();
     void request_folderWithoutImages_hasNoCover();
     void request_folderWithBrokenCover_keepsTheCoversError();
+    void request_folderLeftWhileFindingItsCover_stopsTheListing();
     void request_brokenImage_keepsTheError();
     void request_unreadableImage_failsInTheReadStage();
     void request_outOfMemory_madeAgainOnceShownAgain();
@@ -550,6 +552,27 @@ void TestThumbnailService::request_folderWithBrokenCover_keepsTheCoversError()
     QCOMPARE(thumbnail->error->path,
              (VfsPath{JoinPath(kFolder, QStringLiteral("Broken/001.jpg")), {}}));
     QCOMPARE(thumbnail->cover, thumbnail->error->path);
+}
+
+void TestThumbnailService::request_folderLeftWhileFindingItsCover_stopsTheListing()
+{
+    // Its cover looked for in a listing that takes long (M20-R3,
+    // docs/milestones/M21-post-1.0-fixes.md: 10,000 items on WSL's /mnt/c):
+    // leaving the folder stops it, and the reading thread is free again for
+    // the pages.
+    ThumbnailService service(*vfs_, *loader_, *scheduler_);
+    const QString folder = JoinPath(kFolder, QStringLiteral("Vol 1"));
+    backend_->Block(folder);
+    // Before the service goes, whatever happens: a listing still blocked
+    // would keep the scheduler from finishing.
+    const auto unblock = qScopeGuard([this, &folder] { backend_->Unblock(folder); });
+    service.Request({Node(QStringLiteral("Vol 1"), NodeKind::Folder)}, kBox);
+    QTRY_COMPARE(backend_->GetWaitingListings(), 1);
+
+    service.Request({}, kBox);  // the folder left
+
+    QTRY_COMPARE(backend_->GetStoppedListings(), 1);
+    QVERIFY(scheduler_->WaitForIdle(5000));
 }
 
 void TestThumbnailService::request_brokenImage_keepsTheError()

@@ -81,13 +81,19 @@ public:
     // a level. Nothing when there is none, or a folder on the way cannot be
     // listed; *error (when given) says why when folder itself cannot be. Only
     // images by their extension. Call it from a background thread.
+    // Folders are listed by names and kinds only (IVfsBackend::ListNames()):
+    // stop is asked between their items, and once it returns true, the cover
+    // is not looked for further: nothing, and no error.
     static constexpr int kCoverDepth = 2;
     std::optional<VfsPath> FindCover(const VfsPath& folder,
-                                     std::optional<VfsError>* error = nullptr);
+                                     std::optional<VfsError>* error = nullptr,
+                                     const IVfsBackend::StopRequested& stop = {});
 
 private:
-    // The backend's listing of container, unsorted.
-    VfsListing ListUnsorted(const VfsPath& container);
+    // The backend's listing of container, unsorted; with names_only, its
+    // names and kinds only (IVfsBackend::ListNames(), which asks stop).
+    VfsListing ListUnsorted(const VfsPath& container, bool names_only = false,
+                            const IVfsBackend::StopRequested& stop = {});
     SiblingResult Sibling(const VfsPath& location, const SortOptions& sort, int step);
 
     IVfsBackend& file_system_;

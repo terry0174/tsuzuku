@@ -132,15 +132,46 @@ public:
             }
             unblocked_.wait(&mutex_);
         }
-        ++list_count_;
-        if (errors_.contains(container)) {
-            return VfsListing{
-                {}, VfsError{errors_.value(container), container, QStringLiteral("fake")}};
+        return ListedLocked(container);
+    }
+
+    // Names and kinds only (IVfsBackend::ListNames()): as List(), without the
+    // sizes and dates, and counted with it (GetListCount()) too. Blocked
+    // (Block()), it also ends once stop returns true, with nothing listed
+    // (GetStoppedListings()).
+    VfsListing ListNames(const VfsPath& container, const StopRequested& stop) override
+    {
+        QMutexLocker lock(&mutex_);
+        ++names_list_count_;
+        bool waiting = false;
+        while (blocked_.contains(container.host)) {
+            if (passes_.value(container.host) > 0) {
+                --passes_[container.host];
+                break;
+            }
+            if (stop && stop()) {
+                if (waiting) {
+                    --waiting_listings_;
+                }
+                ++stopped_listings_;
+                return {};
+            }
+            if (!waiting) {
+                waiting = true;
+                ++waiting_listings_;
+            }
+            // Woken by Unblock(), or after 10 ms to ask stop again.
+            unblocked_.wait(&mutex_, 10);
         }
-        if (!folders_.contains(container)) {
-            return VfsListing{{}, VfsError{VfsError::Kind::NotFound, container, QString()}};
+        if (waiting) {
+            --waiting_listings_;
         }
-        return VfsListing{folders_.value(container), std::nullopt};
+        VfsListing listing = ListedLocked(container);
+        for (VfsNode& node : listing.nodes) {
+            node.size = 0;
+            node.modified = QDateTime();
+        }
+        return listing;
     }
 
     VfsData Read(const VfsPath& path, qint64 max_size) override
@@ -187,6 +218,27 @@ public:
     {
         const QMutexLocker lock(&mutex_);
         return list_count_;
+    }
+
+    // How many of the listings were of names only (ListNames()).
+    int GetNamesListCount() const
+    {
+        const QMutexLocker lock(&mutex_);
+        return names_list_count_;
+    }
+
+    // The listings of names only that wait in a blocked folder now.
+    int GetWaitingListings() const
+    {
+        const QMutexLocker lock(&mutex_);
+        return waiting_listings_;
+    }
+
+    // The listings of names only that ended in a blocked folder, stopped.
+    int GetStoppedListings() const
+    {
+        const QMutexLocker lock(&mutex_);
+        return stopped_listings_;
     }
 
     // How many times the file at path was read.
@@ -264,6 +316,20 @@ private:
         errors_.remove(folder);
     }
 
+    // With mutex_ held: the listing of container, counted.
+    VfsListing ListedLocked(const VfsPath& container)
+    {
+        ++list_count_;
+        if (errors_.contains(container)) {
+            return VfsListing{
+                {}, VfsError{errors_.value(container), container, QStringLiteral("fake")}};
+        }
+        if (!folders_.contains(container)) {
+            return VfsListing{{}, VfsError{VfsError::Kind::NotFound, container, QString()}};
+        }
+        return VfsListing{folders_.value(container), std::nullopt};
+    }
+
     mutable QMutex mutex_;
     QHash<VfsPath, QList<VfsNode>> folders_;
     QHash<VfsPath, VfsError::Kind> errors_;
@@ -274,6 +340,9 @@ private:
     QHash<QString, int> passes_;  // listings let through before blocking
     QWaitCondition unblocked_;
     int list_count_ = 0;
+    int names_list_count_ = 0;
+    int waiting_listings_ = 0;
+    int stopped_listings_ = 0;
     QHash<VfsPath, int> read_counts_;
     QHash<VfsPath, int> head_read_counts_;
     QList<VfsPath> head_reads_;

@@ -28,6 +28,9 @@ private slots:
     void list_missingFolder_returnsNotFound();
     void list_file_returnsNotAFolder();
     void list_folderWithoutPermission_returnsAccessDenied();
+    void listNames_folder_returnsNamesAndKindsOnly();
+    void listNames_stopRequested_endsEarly();
+    void listNames_missingFolder_returnsNotFound();
     void read_file_returnsTheBytes();
     void read_unicodeName_returnsTheBytes();
     void read_missingFile_returnsNotFound();
@@ -281,6 +284,76 @@ void TestFileSystemBackend::list_folderWithoutPermission_returnsAccessDenied()
     QVERIFY(listing.error.has_value());
     QCOMPARE(listing.error->kind, VfsError::Kind::AccessDenied);
     QVERIFY(!listing.error->detail.isEmpty());
+}
+
+void TestFileSystemBackend::listNames_folder_returnsNamesAndKindsOnly()
+{
+    // What finding a cover needs, without asking for each item's size and
+    // date (M20-R3, docs/milestones/M21-post-1.0-fixes.md).
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    CreateFile(dir.filePath(QStringLiteral("001.jpg")), 100);
+    CreateFile(dir.filePath(QStringLiteral("第01卷.zip")), 50);
+    CreateFile(dir.filePath(QStringLiteral("readme.txt")), 10);
+    QVERIFY(QDir(dir.path()).mkdir(QStringLiteral("第1話")));
+
+    FileSystemBackend backend;
+    const VfsListing listing = backend.ListNames(VfsPath{dir.path(), QString()}, {});
+
+    QVERIFY(!listing.error.has_value());
+    QCOMPARE(SortedNames(listing.nodes),
+             (QStringList{QStringLiteral("001.jpg"), QStringLiteral("readme.txt"),
+                          QStringLiteral("第01卷.zip"), QStringLiteral("第1話")}));
+    const VfsNode* image = Find(listing.nodes, QStringLiteral("001.jpg"));
+    QVERIFY(image != nullptr);
+    QCOMPARE(image->kind, NodeKind::Image);
+    QCOMPARE(image->path, (VfsPath{dir.path() + QStringLiteral("/001.jpg"), QString()}));
+    QCOMPARE(image->size, qint64(0));  // not asked for
+    QVERIFY(!image->modified.isValid());
+    const VfsNode* archive = Find(listing.nodes, QStringLiteral("第01卷.zip"));
+    QVERIFY(archive != nullptr);
+    QCOMPARE(archive->kind, NodeKind::Archive);
+    const VfsNode* other = Find(listing.nodes, QStringLiteral("readme.txt"));
+    QVERIFY(other != nullptr);
+    QCOMPARE(other->kind, NodeKind::Other);
+    const VfsNode* folder = Find(listing.nodes, QStringLiteral("第1話"));
+    QVERIFY(folder != nullptr);
+    QCOMPARE(folder->kind, NodeKind::Folder);
+    QCOMPARE(folder->path, (VfsPath{dir.path() + QStringLiteral("/第1話"), QString()}));
+}
+
+void TestFileSystemBackend::listNames_stopRequested_endsEarly()
+{
+    // Asked before each item: told to stop at the third, the listing ends
+    // with the first two.
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    for (int i = 1; i <= 5; ++i) {
+        CreateFile(dir.filePath(QStringLiteral("%1.jpg").arg(i)), 1);
+    }
+    int asked = 0;
+
+    FileSystemBackend backend;
+    const VfsListing listing =
+        backend.ListNames(VfsPath{dir.path(), QString()}, [&asked] { return ++asked > 2; });
+
+    QCOMPARE(asked, 3);
+    QCOMPARE(listing.nodes.size(), 2);
+    QVERIFY(!listing.error.has_value());
+}
+
+void TestFileSystemBackend::listNames_missingFolder_returnsNotFound()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const VfsPath missing{dir.path() + QStringLiteral("/不存在"), QString()};
+
+    FileSystemBackend backend;
+    const VfsListing listing = backend.ListNames(missing, {});
+
+    QVERIFY(listing.nodes.isEmpty());
+    QVERIFY(listing.error.has_value());
+    QCOMPARE(listing.error->kind, VfsError::Kind::NotFound);
 }
 
 void TestFileSystemBackend::read_file_returnsTheBytes()

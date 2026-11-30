@@ -68,6 +68,8 @@ private slots:
     void findCover_archivesOnly_isNotFound();
     void findCover_listingFails_isNotFound();
     void findCover_insideArchive_isNotFound();
+    void findCover_folder_listsNamesOnly();
+    void findCover_stopRequested_isNotFoundWithoutError();
 
     // With the archive backend (docs/milestones/M9-zip-cbz.md, 工作項目 4).
     void list_archive_goesToTheArchiveBackend();
@@ -544,6 +546,33 @@ void TestVfs::findCover_insideArchive_isNotFound()
     QCOMPARE(vfs.FindCover(VfsPath{QStringLiteral("D:/c/a.zip"), QStringLiteral("chapter 1")}),
              std::optional<VfsPath>());
     QCOMPARE(backend_->GetListCount(), 0);
+}
+
+void TestVfs::findCover_folder_listsNamesOnly()
+{
+    // Without each item's size and date (M20-R3, docs/milestones/
+    // M21-post-1.0-fixes.md): 10,000 items on WSL's /mnt/c took 13.6 s with
+    // them, 0.04 s without.
+    backend_->AddFolder(QStringLiteral("D:/c/images"),
+                        {{QStringLiteral("1.jpg"), NodeKind::Image, 100, 1}});
+    Vfs vfs(*backend_);
+    QCOMPARE(vfs.FindCover(Host(QStringLiteral("D:/c/images"))),
+             std::optional(Host(QStringLiteral("D:/c/images/1.jpg"))));
+    QCOMPARE(backend_->GetListCount(), 1);
+    QCOMPARE(backend_->GetNamesListCount(), 1);
+}
+
+void TestVfs::findCover_stopRequested_isNotFoundWithoutError()
+{
+    // The job it is for was cancelled: no cover, and no reason either (the
+    // folder is fine).
+    backend_->AddFolder(QStringLiteral("D:/c/images"),
+                        {{QStringLiteral("1.jpg"), NodeKind::Image, 100, 1}});
+    Vfs vfs(*backend_);
+    std::optional<VfsError> error;
+    QCOMPARE(vfs.FindCover(Host(QStringLiteral("D:/c/images")), &error, [] { return true; }),
+             std::optional<VfsPath>());
+    QVERIFY(!error.has_value());
 }
 
 void TestVfs::list_archive_goesToTheArchiveBackend()

@@ -92,6 +92,43 @@ VfsError::Kind OpenFailureKind(const QString& path)
 #endif
 }
 
+// The items of container. With details, their sizes and dates too: on Linux
+// that asks the file system about each item (stat), which is slow on network
+// drives and WSL's /mnt/c; their names and kinds come with the listing
+// (docs/milestones/M21-post-1.0-fixes.md). stop is asked before each item.
+VfsListing ListFolder(const VfsPath& container, bool details,
+                      const IVfsBackend::StopRequested& stop)
+{
+    VfsListing listing;
+    // Hidden files and "." and ".." are left out by default; ExcludeOther also
+    // leaves out devices, pipes and sockets.
+    for (const QDirListing::DirEntry& entry :
+         QDirListing(container.host, QDirListing::IteratorFlag::ExcludeOther)) {
+        if (stop && stop()) {
+            return listing;  // incomplete: the caller asks stop as well
+        }
+        VfsNode node;
+        node.name = entry.fileName();
+        node.path = VfsPath{JoinPath(container.host, node.name), QString()};
+        if (entry.isDir()) {
+            node.kind = NodeKind::Folder;
+        } else {
+            node.kind = KindFromFileName(node.name);
+            if (details) {
+                node.size = entry.size();
+            }
+        }
+        if (details) {
+            node.modified = entry.lastModified(QTimeZone::UTC);
+        }
+        listing.nodes.append(std::move(node));
+    }
+    if (listing.nodes.isEmpty()) {
+        listing.error = DiagnoseEmptyListing(container);
+    }
+    return listing;
+}
+
 }  // namespace
 
 VfsData FileSystemBackend::Read(const VfsPath& path, qint64 max_size)
@@ -140,27 +177,12 @@ VfsData FileSystemBackend::ReadHead(const VfsPath& path, qint64 size)
 
 VfsListing FileSystemBackend::List(const VfsPath& container)
 {
-    VfsListing listing;
-    // Hidden files and "." and ".." are left out by default; ExcludeOther also
-    // leaves out devices, pipes and sockets.
-    for (const QDirListing::DirEntry& entry :
-         QDirListing(container.host, QDirListing::IteratorFlag::ExcludeOther)) {
-        VfsNode node;
-        node.name = entry.fileName();
-        node.path = VfsPath{JoinPath(container.host, node.name), QString()};
-        if (entry.isDir()) {
-            node.kind = NodeKind::Folder;
-        } else {
-            node.kind = KindFromFileName(node.name);
-            node.size = entry.size();
-        }
-        node.modified = entry.lastModified(QTimeZone::UTC);
-        listing.nodes.append(std::move(node));
-    }
-    if (listing.nodes.isEmpty()) {
-        listing.error = DiagnoseEmptyListing(container);
-    }
-    return listing;
+    return ListFolder(container, true, {});
+}
+
+VfsListing FileSystemBackend::ListNames(const VfsPath& container, const StopRequested& stop)
+{
+    return ListFolder(container, false, stop);
 }
 
 }  // namespace tsuzuku
