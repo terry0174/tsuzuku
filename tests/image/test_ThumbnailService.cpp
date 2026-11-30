@@ -796,9 +796,13 @@ void TestThumbnailService::request_newRequest_dropsTheJobsNoLongerWanted()
     const VfsNode scrolled_away = Node(QStringLiteral("001.jpg"), NodeKind::Image);
     const VfsNode visible = Node(QStringLiteral("002.png"), NodeKind::Image);
     service.Request({slow_1, slow_2, scrolled_away}, kBox);
-    QTRY_VERIFY_WITH_TIMEOUT(service.GetJobStage(slow_1, kBox) == Stage::Reading &&
-                                 service.GetJobStage(slow_2, kBox) == Stage::Reading,
-                             kTimeoutMs);
+    // Both reading the covers, past the listings: a job dropped while still
+    // listing would stop there, before reading.
+    QTRY_VERIFY_WITH_TIMEOUT(
+        backend_->GetReadCount(covers[0]) == 1 && backend_->GetReadCount(covers[1]) == 1,
+        kTimeoutMs);
+    QCOMPARE(service.GetJobStage(slow_1, kBox), Stage::Reading);
+    QCOMPARE(service.GetJobStage(slow_2, kBox), Stage::Reading);
     QCOMPARE(service.GetJobStage(scrolled_away, kBox), Stage::Queued);
     QCOMPARE(service.GetJobCount(), 3);
 
@@ -1023,7 +1027,9 @@ void TestThumbnailService::destructor_jobsRunning_dropsTheirResults()
     backend_->AddFolder(slow.path.host, {{QStringLiteral("001.jpg"), NodeKind::Image}});
     backend_->BlockRead(cover);
     service->Request({slow, Node(QStringLiteral("001.jpg"), NodeKind::Image)}, kBox);
-    QTRY_COMPARE_WITH_TIMEOUT(service->GetJobStage(slow, kBox), Stage::Reading, kTimeoutMs);
+    // Reading the cover, past the listing: one still listing would stop there.
+    QTRY_COMPARE_WITH_TIMEOUT(backend_->GetReadCount(cover), 1, kTimeoutMs);
+    QCOMPARE(service->GetJobStage(slow, kBox), Stage::Reading);
     service.reset();  // the view closes while a job runs
     backend_->UnblockRead(cover);
     QVERIFY(scheduler_->WaitForIdle(kTimeoutMs));
