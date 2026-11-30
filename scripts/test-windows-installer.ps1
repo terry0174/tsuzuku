@@ -21,6 +21,7 @@ if ($env:GITHUB_ACTIONS -ne 'true') {
 $Root = Split-Path -Parent $PSScriptRoot
 $dir = Join-Path ([System.IO.Path]::GetTempPath()) 'tsuzuku-installed'
 $log = Join-Path ([System.IO.Path]::GetTempPath()) 'tsuzuku-setup.log'
+$log_again = Join-Path ([System.IO.Path]::GetTempPath()) 'tsuzuku-setup-again.log'
 $classes = 'HKCU:\Software\Classes'
 
 function Assert([bool] $Condition, [string] $Message) {
@@ -75,8 +76,8 @@ Write-Host '== Installing again with fewer tasks ticked'
 # the rest kept (M20-R2, docs/milestones/M21-post-1.0-fixes.md).
 $process = Invoke-Waited 'the installer, again' $Setup @(
     '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CURRENTUSER',
-    "/DIR=`"$dir`"", '/TASKS="images"', "/LOG=`"$log`"")
-Assert ($process.ExitCode -eq 0) "installing again failed (exit code $($process.ExitCode)); see $log"
+    "/DIR=`"$dir`"", '/TASKS="images"', "/LOG=`"$log_again`"")
+Assert ($process.ExitCode -eq 0) "installing again failed (exit code $($process.ExitCode)); see $log_again"
 $associations = Get-Item 'HKCU:\Software\Tsuzuku\Capabilities\FileAssociations'
 Assert ((Get-OpenWith '.jpg') -contains 'Tsuzuku.Image') '.jpg is no longer registered'
 Assert ($associations.GetValue('.jpg') -eq 'Tsuzuku.Image') '.jpg is no longer in Default apps'
