@@ -78,7 +78,7 @@
 | 2 | 再執行一次安裝檔，取消「一般的壓縮檔」與「資料夾的右鍵選單」，安裝 | 資料夾的右鍵選單沒有「以 Tsuzuku 開啟」；圖片仍可以用 Tsuzuku 開啟。一般的壓縮檔的登錄由 CI 的試裝確認：檔案總管的「開啟檔案」清單也會列出曾經用來開啟的程式，不一定看得出來 | |
 | 3 | 再執行一次安裝檔，全部勾選，安裝 | 資料夾的右鍵選單又有「以 Tsuzuku 開啟」 | |
 | 4 | 「說明」→「開啟記錄檔資料夾」；「關於」→「授權條款」 | Windows 照舊：檔案總管開啟記錄檔的資料夾，文字編輯器開啟授權條款 | |
-| 5 | Linux：`wsl -d Ubuntu-24.04 --cd "~/tsuzuku-test" -- ~/release/Tsuzuku-1.0.1-x86_64.AppImage volumes`；「說明」→「開啟記錄檔資料夾」；「關於」→「授權條款」「第三方軟體」 | 都出現「無法開啟」，有它的位置；「複製位置」後可以貼上；「關於」是 1.0.1 | |
+| 5 | Linux：`wsl -d Ubuntu-24.04 --cd "~/tsuzuku-test" -- ~/release/Tsuzuku-1.0.1-x86_64.AppImage volumes`；「說明」→「開啟記錄檔資料夾」；「關於」→「授權條款」「第三方軟體」 | 都出現「無法開啟」，有它的位置；「複製位置」後可以貼上（例如貼到記事本）；按 Esc 也可以關閉；「關於」是 1.0.1 | |
 | 6 | Linux，刻意用 Windows 的磁碟（重現 M20-03，需要很慢的大資料夾；`~/tsuzuku-test` 沒有）：`wsl -d Ubuntu-24.04 --cd "$env:TEMP\tsuzuku-test" -- ~/release/Tsuzuku-1.0.1-x86_64.AppImage .`，縮圖模式出現後馬上進入 `animation`，按 3 切到閱讀模式 | 第一張很快出現（1.0.0 是 5–10 秒）；`10000-files`、`10000-images` 的封面也很快出現 | |
 | 7 | CI 與發布流程（AI 交付前執行，連結在驗收說明） | 全部通過；CI 的試裝含重新安裝的檢查 | |
 
@@ -118,18 +118,29 @@
 - 工作項目 3：只列名稱與類型的列出（實作時的決定 2）。新增的測試：`test_FileSystemBackend` 的 `listNames_folder_returnsNamesAndKindsOnly`、`listNames_stopRequested_endsEarly`、`listNames_missingFolder_returnsNotFound`；`test_Vfs` 的 `findCover_folder_listsNamesOnly`、`findCover_stopRequested_isNotFoundWithoutError`；`test_ThumbnailService` 的 `request_folderLeftWhileFindingItsCover_stopsTheListing`（列出被擋住時離開資料夾，列出停下、排程器空下來）。前五個行為的測試在實作前失敗（`listNames_missingFolder` 是防止退步）。Windows 建置沒有警告，109 個測試全部通過；WSL 的 Debug、Release 都沒有警告，108 個全部通過
 - 工作項目 3 在 WSL 的確認（M20-03 的重現：Xvfb、負責人設定的複本、開啟資料夾為閱讀模式；縮圖模式顯示 `/mnt/c` 的 `tsuzuku-test`，2 秒後開啟 `animation`，各兩次）：第一頁 1.0.0 的 AppImage 11,879、10,479 毫秒 → M21 的 Release 50、52 毫秒；`tsuzuku-test` 的第一個畫面（15 個縮圖，含 `10000-files`、`10000-images` 的封面）1.0.0 在開啟 `animation` 之前沒有完成 → M21 415、361 毫秒（`8448292`）
 - 工作項目 4：`ui/SystemOpen`（實作時的決定 3）。新增的測試：`test_SystemOpen`（開啟了沒有訊息、失敗時說明位置且可以選取、「複製位置」放到剪貼簿）；`test_AboutDialog` 的 `license_linkActivated_opensTheFile`、`license_fileNotOpened_saysWhichAndWhere`（接上之前失敗）；`test_MainWindow` 的 `openLogFolder_opened_opensTheLogFolder`、`openLogFolder_notOpened_saysWhereItIs`。改了既有的測試：`test_AboutDialog` 的 `license_filesBesideTheProgram_areLinked` 拿掉 `openExternalLinks()` 的檢查（改由 `SystemOpen` 開啟，由新的測試檢查）。翻譯 6 段。Windows 建置沒有警告，110 個測試全部通過（`1217150`）
+- 工作項目 5：`CHANGELOG.md` 的 1.0.1：三項修正、下載（同 1.0.0 的寫法，加上「安裝在 1.0.0 上會保留設定」）、已知的限制。以發布流程的 awk 擷取，只有 1.0.1 的段落
 - 交付前的程式碼審查（`/code-review` high，節點的全部修改）5 項：
   1. （重要）「無法開啟」的訊息框按 Esc、視窗的關閉鈕都關不掉：加上 `setEscapeButton`（`test_SystemOpen` 新增 `open_escape_closesTheMessage`，修正前失敗；實作時的決定 3）
   2. （重要）Linux 上 `xdg-open` 在、但沒有能開啟的程式時沒有訊息：Qt 只回報能不能啟動 `xdg-open`，修正版不做；更新說明改為「系統沒有可以開啟的程式時」（實作時的決定 3）
   3. （小）壓縮檔中的封面的列出不會中途停止：不在這個節點的範圍（實作時的決定 2）
   4. （小）`test_ThumbnailService` 的 `request_newRequest_dropsTheJobsNoLongerWanted`、`destructor_jobsRunning_dropsTheirResults` 原本以擋住的列出，讓被丟掉的工作跑到交回結果，測「不採用」「不交給已刪除的服務」；列出現在一取消就停，走不到交回。改為擋在讀封面（讀取失敗也會交回），並檢查確實讀了：改了既有的測試，保留它們原本測的
   5. （小）CI 的試裝中，重新安裝的記錄檔蓋掉第一次的：分開（`tsuzuku-setup-again.log`）
-- 工作項目 5：`CHANGELOG.md` 的 1.0.1：三項修正、下載（同 1.0.0 的寫法，加上「安裝在 1.0.0 上會保留設定」）、已知的限制。以發布流程的 awk 擷取，只有 1.0.1 的段落
+- 交付前的檢查（`09878d6`）：Windows 建置沒有警告、110 個測試全部通過；clang-check 250 個檔案沒有問題；WSL 的 Debug、Release 沒有警告、109 個全部通過
+- 發布流程（tag `test-release-4`，`09878d6`，46395434271）全部通過：Windows 的打包與試裝（第一次含「只勾圖片重新安裝」的檢查）、AppImage 在 22.04 建置、在 22.04 與 24.04 開啟。給驗收的 1.0.1
+- CI（`09878d6`，46395421315）：macOS 的 `test_SystemOpen` 兩個失敗（其他工作在暫停時還在跑或已通過）：`open_notOpened_saysWhereItIs` 的標題是空的（macOS 的訊息框不顯示標題，Qt 依 macOS 的規範不設）；`open_escape_closesTheMessage` 按 Esc 之後還沒關（macOS 上 Qt 以 `animateClick()` 按下 Esc 的按鈕，動畫之後才關，看了 `QMessageBox::keyPressEvent`）。程式沒有問題，是測試沒有考慮這兩個平台差異；打包的程式不變，給驗收的 1.0.1 仍可用
+- 負責人：M21-01（輸入框的文字偏上）排在下一個節點（M21-R2）
+- **暫停**（負責人要關機）。停在：CI 46395421315 的 Windows、模糊測試還在跑（GitHub 上，關機不影響）
+- **下一步**：
+  1. 修 `test_SystemOpen` 的兩個平台差異：macOS 不比對標題；Esc 改為按下後等它關（以計時器檢查，逾時才自己按「確定」），Windows 全部測試
+  2. 看 CI 46395421315 其他工作的結果；修好後重跑 `ci.yml`
+  3. 刪除 `test-release-4` 的 tag；1.0.1 的 AppImage 下載到 WSL 的 `~/release`（發布流程 46395434271 的 `linux` artifact）
+  4. 驗收說明、roadmap 改為驗收中、交付
 
 ## 驗收紀錄
 
 | 編號 | 類型 | 程度 | 說明 | 處理 | 狀態 |
 |------|------|------|------|------|------|
+| M21-01 | 調整 | 輕微 | Linux：設定對話框中的輸入框（例如字體大小）文字偏上（負責人 2026-11-30 在 WSLg 中看到，交付前提出；這次或下次處理都可以） | 在 WSL 的 Xvfb 重現（暫時加在 WSL 複本的測試中畫出每一頁，跑完還原）：可以輸入的下拉選單（字體大小、閱讀模式的「最多」）的文字比旁邊的數字欄與標籤高約 1 像素（「No limit」第 99–108 列，框 95–114；數字欄「100%」第 101–109 列，框 96–114，置中）；數字欄、一般的下拉選單沒有偏。樣式表中文字欄的內距不是原因（下拉選單內的文字欄去掉上下內距，位置不變）。原因還要查（可能是 Fusion 擺放可以輸入的下拉選單內的文字欄），要在 Windows 與 Linux 截圖比較；負責人的畫面有縮放，看起來更明顯。AI 建議下一個節點（已在跑 1.0.1 的 CI 與發布流程，外觀的小問題）；負責人：排在下一個節點 | 延後（M21-R2） |
 
 ## 結果
 
