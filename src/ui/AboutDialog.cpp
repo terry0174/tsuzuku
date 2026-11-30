@@ -135,18 +135,22 @@ QString AboutDialog::BuildReport(const EnvironmentInfo& environment, const AppPa
 
 QString AboutDialog::BuildLicenseText(const QString& app_dir)
 {
+    // The URL escaped too: an encoded URL keeps & as it is, and the label's
+    // parser would read a folder named like an entity ("a&amp;b") as one
+    // (M20 code review).
+    const auto link = [](const QString& file, const QString& text) {
+        return QStringLiteral("<a href=\"%1\">%2</a>")
+            .arg(QUrl::fromLocalFile(file).toString(QUrl::FullyEncoded).toHtmlEscaped(),
+                 text.toHtmlEscaped());
+    };
     QStringList parts{tr("Licensed under the GNU GPL, version 3 or later").toHtmlEscaped()};
     const QString license = PackagedFile(app_dir, QStringLiteral("LICENSE.txt"));
     if (!license.isEmpty()) {
-        parts << QStringLiteral("<a href=\"%1\">%2</a>")
-                     .arg(QUrl::fromLocalFile(license).toString(QUrl::FullyEncoded),
-                          tr("License").toHtmlEscaped());
+        parts << link(license, tr("License"));
     }
     const QString notices = PackagedFile(app_dir, QStringLiteral("THIRD-PARTY-NOTICES.txt"));
     if (!notices.isEmpty()) {
-        parts << QStringLiteral("<a href=\"%1\">%2</a>")
-                     .arg(QUrl::fromLocalFile(notices).toString(QUrl::FullyEncoded),
-                          tr("Third-party software").toHtmlEscaped());
+        parts << link(notices, tr("Third-party software"));
     }
     return parts.join(QStringLiteral(" \u00B7 "));
 }

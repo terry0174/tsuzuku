@@ -10,6 +10,9 @@
 #include <QPushButton>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QTextBlock>
+#include <QTextCharFormat>
+#include <QTextDocument>
 #include <QUrl>
 
 #include "core/AppPaths.h"
@@ -31,11 +34,13 @@ private slots:
     void license_filesInShareDoc_areLinked();
     void license_noFiles_isTheSentenceOnly();
     void license_largeFont_leavesTheReportItsRoom();
+    void license_folderNameLikeAnEntity_linksToTheFile();
 
 private:
     static EnvironmentInfo FakeEnvironment();
     static void WriteFile(const QString& path);
     static QString Href(const QString& path);
+    static QStringList Links(const QString& html);
 
     std::unique_ptr<QTemporaryDir> dir_;
     AppPaths paths_;
@@ -74,6 +79,24 @@ QString TestAboutDialog::Href(const QString& path)
 {
     return QStringLiteral("href=\"%1\"")
         .arg(QUrl::fromLocalFile(path).toString(QUrl::FullyEncoded));
+}
+
+QStringList TestAboutDialog::Links(const QString& html)
+{
+    // As the label reads them: Qt's HTML parser decodes the entities in the
+    // attribute.
+    QTextDocument document;
+    document.setHtml(html);
+    QStringList links;
+    for (QTextBlock block = document.begin(); block.isValid(); block = block.next()) {
+        for (auto it = block.begin(); !it.atEnd(); ++it) {
+            const QTextCharFormat format = it.fragment().charFormat();
+            if (format.isAnchor() && !links.contains(format.anchorHref())) {
+                links << format.anchorHref();
+            }
+        }
+    }
+    return links;
 }
 
 void TestAboutDialog::report_listsVersionsModeAndFolders()
@@ -171,6 +194,20 @@ void TestAboutDialog::license_largeFont_leavesTheReportItsRoom()
                  qPrintable(QString::number(report->viewport()->height())));
     }
     ApplyFontSize(0);
+}
+
+void TestAboutDialog::license_folderNameLikeAnEntity_linksToTheFile()
+{
+    // The program unpacked into a folder whose name reads as an HTML entity
+    // (M20 code review): the link still opens the file.
+    const QString folder = dir_->filePath(QStringLiteral("a&amp;b"));
+    const QString license = QDir(folder).filePath(QStringLiteral("LICENSE.txt"));
+    WriteFile(license);
+    const AboutDialog dialog(FakeEnvironment(), paths_, folder);
+    const QStringList links = Links(dialog.findChild<QLabel*>(QStringLiteral("license"))->text());
+    QCOMPARE(links.size(), 1);
+    QCOMPARE(QFileInfo(QUrl(links.first()).toLocalFile()).canonicalFilePath(),
+             QFileInfo(license).canonicalFilePath());
 }
 
 }  // namespace tsuzuku

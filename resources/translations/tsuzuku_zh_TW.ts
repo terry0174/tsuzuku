@@ -493,17 +493,17 @@
         <translation>記錄檔位置：%1</translation>
     </message>
     <message>
-        <location filename="../../src/ui/AboutDialog.cpp" line="138"/>
+        <location filename="../../src/ui/AboutDialog.cpp" line="146"/>
         <source>Licensed under the GNU GPL, version 3 or later</source>
         <translation>以 GNU GPL 第 3 版或之後的版本授權</translation>
     </message>
     <message>
-        <location filename="../../src/ui/AboutDialog.cpp" line="143"/>
+        <location filename="../../src/ui/AboutDialog.cpp" line="149"/>
         <source>License</source>
         <translation>授權條款</translation>
     </message>
     <message>
-        <location filename="../../src/ui/AboutDialog.cpp" line="149"/>
+        <location filename="../../src/ui/AboutDialog.cpp" line="153"/>
         <source>Third-party software</source>
         <translation>第三方軟體</translation>
     </message>
