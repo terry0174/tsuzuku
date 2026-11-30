@@ -163,6 +163,8 @@
 - `test-release-4` 的 tag 已刪除；1.0.1 的 AppImage（46395434271 的 `linux` artifact）放到 WSL 的 `~/release`，SHA-256 與 artifact 相同；在 Xvfb 以 FUSE 試開：Tsuzuku 1.0.1、Qt 6.12.1，截圖正常
 - WSL（`4ce56e6`）：修改過的 `test_SystemOpen` 在 Linux 通過
 - CI 重跑（`4ce56e6`，46414002394）：7 個工作全部通過（覆蓋率：行 92.9%、函式 97.1%）。交付驗收
+- 負責人驗收：第 5 項沒有出現「無法開啟」，終端機只有 Qt 的三行 `Launch of ' file:///…' failed: Unable to detect a launcher`（驗收紀錄 M21-02）。原因：WSLg 是 Wayland，Qt 的 `openUrl()` 在要到啟動權杖之前就回報成功。我的測試用假的開啟函式，截圖在 X11（Xvfb），兩者都走同步的流程，沒有碰到 Wayland 的這條路；Linux 的介面行為也要考慮 Wayland 的差異（失誤，階段回顧時整理）
+- M21-02 的修正（`ade9990`，實作時的決定 3）：`SystemOpen::HasOpener()`。先寫的 `open_reportedButNoProgramToOpenIt_saysWhereItIs` 在修正前失敗。Windows 建置沒有警告，110 個測試全部通過；WSL 的 Debug、Release 沒有警告，109 個全部通過；WSL 本身（沒有 portal、`xdg-open`）以小程式問 `HasOpener()`：false（跑完刪除）
 
 ## 驗收紀錄
 
