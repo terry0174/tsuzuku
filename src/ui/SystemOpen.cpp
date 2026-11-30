@@ -48,6 +48,9 @@ bool SystemOpen::Open(QWidget* parent, const QString& path, const QString& failu
     // Copies and closes, as every button of a message box closes it.
     QPushButton* copy = box.addButton(tr("&Copy Location"), QMessageBox::ActionRole);
     box.setDefaultButton(QMessageBox::Ok);
+    // Esc and the window's close button: with an action button beside OK, a
+    // message box has no escape button of its own, and ignores both.
+    box.setEscapeButton(QMessageBox::Ok);
     box.exec();
     if (box.clickedButton() == copy) {
         QGuiApplication::clipboard()->setText(place);

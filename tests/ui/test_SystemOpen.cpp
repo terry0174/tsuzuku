@@ -25,6 +25,7 @@ private slots:
     void open_opened_showsNoMessage();
     void open_notOpened_saysWhereItIs();
     void open_copyLocation_putsItOnTheClipboard();
+    void open_escape_closesTheMessage();
 
 private:
     // Runs run, which shows a message box: look is given it while it is
@@ -144,6 +145,37 @@ void TestSystemOpen::open_copyLocation_putsItOnTheClipboard()
 
     QVERIFY(shown);
     QCOMPARE(QGuiApplication::clipboard()->text(), QDir::toNativeSeparators(path));
+}
+
+void TestSystemOpen::open_escape_closesTheMessage()
+{
+    // Esc closes it, and so does the window's close button (the same escape
+    // button): with OK and an action button only, a message box has none of
+    // its own (M21 code review).
+    SystemOpen::SetOpenerForTesting([](const QUrl&) { return false; });
+    bool closed = false;
+    QTimer closer;  // the message waits in a loop of its own
+    closer.setInterval(10);
+    QObject::connect(&closer, &QTimer::timeout, [&closed, &closer] {
+        auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+        if (box == nullptr) {
+            return;
+        }
+        closer.stop();
+        QTest::keyClick(box, Qt::Key_Escape);
+        closed = !box->isVisible();
+        if (!closed) {
+            box->button(QMessageBox::Ok)->click();  // not to wait forever
+        }
+    });
+    closer.start();
+    QTest::ignoreMessage(
+        QtWarningMsg, QRegularExpression(QStringLiteral("Cannot open with the system's program")));
+
+    SystemOpen::Open(nullptr, QDir::temp().filePath(QStringLiteral("logs")),
+                     QStringLiteral("The log folder could not be opened."));
+
+    QVERIFY(closed);
 }
 
 }  // namespace tsuzuku
