@@ -65,7 +65,7 @@
 - [x] 2. M20-R2：安裝檔的 [Code] 在重新安裝時移除沒有勾選的類別與資料夾的右鍵選單（要加的測試：`test_WindowsInstaller` 新增：關聯的每個勾選項目在 [Code] 中對應它的類別、資料夾的勾選項目刪除右鍵選單；CI 的試裝 `scripts/test-windows-installer.ps1` 加上「全部勾選安裝 → 取消漫畫的壓縮檔與資料夾的右鍵選單重新安裝 → 那兩類的登錄沒有了，圖片的還在」，在工作項目 6 的發布流程中執行）
 - [x] 3. M20-R3：只列名稱與類型、可以中途停止的列出；`FindCover` 對資料夾用它；`ThumbnailService` 傳入工作的取消（要加的測試：`test_FileSystemBackend`：只列名稱與類型時資料夾、圖片、壓縮檔的種類正確，停止時中途結束；`test_Vfs`：`FindCover` 的結果不變，停止時沒有封面也沒有錯誤；`test_ThumbnailService`：離開資料夾時，找封面的工作中途停下）。WSL 中以 M20-03 的重現確認，記下修改前後的時間
 - [x] 4. M20-R4：開啟失敗時的訊息（要加的測試：失敗時出現訊息框，內容有位置，「複製位置」把位置放到剪貼簿；成功時沒有訊息框；「開啟記錄檔資料夾」與「關於」的兩個連結都經過它）；翻譯；截圖（系統的字體、32 點、英文）
-- [ ] 5. `CHANGELOG.md` 的 1.0.1（英文與正體中文）
+- [x] 5. `CHANGELOG.md` 的 1.0.1（英文與正體中文）
 - [ ] 6. 交付前：`/code-review`；Windows 全部測試、clang-check；WSL 的 Debug 與 Release；`ci.yml`；發布流程（`test-release-*` 的 tag）做出 1.0.1，AppImage 放到 WSL 的 `~/release`；驗收說明
 
 ## 驗收清單
@@ -117,7 +117,8 @@
 - 工作項目 2：安裝檔的 [Code]（實作時的決定 1）。`test_WindowsInstaller` 新增 `script_untickedTasks_removeWhatTheyRegistered`：[Registry] 中每個有登錄的勾選項目（images、comics、archives、folders）在 [Code] 都有處理，類別對到它的勾選項目（加 [Code] 之前失敗）。CI 的試裝加上「只勾圖片重新安裝」：圖片的登錄還在，漫畫的壓縮檔與資料夾的右鍵選單沒有了；在工作項目 6 的發布流程中第一次執行（腳本以 PowerShell 的剖析器檢查過語法）（`3f576bd`）
 - 工作項目 3：只列名稱與類型的列出（實作時的決定 2）。新增的測試：`test_FileSystemBackend` 的 `listNames_folder_returnsNamesAndKindsOnly`、`listNames_stopRequested_endsEarly`、`listNames_missingFolder_returnsNotFound`；`test_Vfs` 的 `findCover_folder_listsNamesOnly`、`findCover_stopRequested_isNotFoundWithoutError`；`test_ThumbnailService` 的 `request_folderLeftWhileFindingItsCover_stopsTheListing`（列出被擋住時離開資料夾，列出停下、排程器空下來）。前五個行為的測試在實作前失敗（`listNames_missingFolder` 是防止退步）。Windows 建置沒有警告，109 個測試全部通過；WSL 的 Debug、Release 都沒有警告，108 個全部通過
 - 工作項目 3 在 WSL 的確認（M20-03 的重現：Xvfb、負責人設定的複本、開啟資料夾為閱讀模式；縮圖模式顯示 `/mnt/c` 的 `tsuzuku-test`，2 秒後開啟 `animation`，各兩次）：第一頁 1.0.0 的 AppImage 11,879、10,479 毫秒 → M21 的 Release 50、52 毫秒；`tsuzuku-test` 的第一個畫面（15 個縮圖，含 `10000-files`、`10000-images` 的封面）1.0.0 在開啟 `animation` 之前沒有完成 → M21 415、361 毫秒（`8448292`）
-- 工作項目 4：`ui/SystemOpen`（實作時的決定 3）。新增的測試：`test_SystemOpen`（開啟了沒有訊息、失敗時說明位置且可以選取、「複製位置」放到剪貼簿）；`test_AboutDialog` 的 `license_linkActivated_opensTheFile`、`license_fileNotOpened_saysWhichAndWhere`（接上之前失敗）；`test_MainWindow` 的 `openLogFolder_opened_opensTheLogFolder`、`openLogFolder_notOpened_saysWhereItIs`。改了既有的測試：`test_AboutDialog` 的 `license_filesBesideTheProgram_areLinked` 拿掉 `openExternalLinks()` 的檢查（改由 `SystemOpen` 開啟，由新的測試檢查）。翻譯 6 段
+- 工作項目 4：`ui/SystemOpen`（實作時的決定 3）。新增的測試：`test_SystemOpen`（開啟了沒有訊息、失敗時說明位置且可以選取、「複製位置」放到剪貼簿）；`test_AboutDialog` 的 `license_linkActivated_opensTheFile`、`license_fileNotOpened_saysWhichAndWhere`（接上之前失敗）；`test_MainWindow` 的 `openLogFolder_opened_opensTheLogFolder`、`openLogFolder_notOpened_saysWhereItIs`。改了既有的測試：`test_AboutDialog` 的 `license_filesBesideTheProgram_areLinked` 拿掉 `openExternalLinks()` 的檢查（改由 `SystemOpen` 開啟，由新的測試檢查）。翻譯 6 段。Windows 建置沒有警告，110 個測試全部通過（`1217150`）
+- 工作項目 5：`CHANGELOG.md` 的 1.0.1：三項修正、下載（同 1.0.0 的寫法，加上「安裝在 1.0.0 上會保留設定」）、已知的限制。以發布流程的 awk 擷取，只有 1.0.1 的段落
 
 ## 驗收紀錄
 
