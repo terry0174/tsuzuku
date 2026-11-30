@@ -12,7 +12,7 @@ Fixes for 1.0.0. / 1.0.0 的修正。
 
 - **Installer**: installing again or upgrading with a kind of file no longer ticked takes away what an earlier install registered for it, so Tsuzuku is no longer offered in "Open with" for that kind. The same goes for "Open with Tsuzuku" in the context menu of folders
 - **Folder covers**: finding a folder's cover lists only the names of its items, without their sizes and dates, and stops when the folder is left. On Linux, folders with many files on a slow drive (a network drive, `/mnt/c` in WSL) no longer make the page you open wait: in WSL it took up to about 11 seconds
-- **Opening with the system's program**: when Help → Open Log Folder or a link in About cannot be opened (no file manager, as in WSL), a message says so and where it is, with a button to copy the location. Before, nothing happened
+- **Opening with the system's program**: when the system has no program to open the log folder (Help → Open Log Folder) or a link in About, as in WSL, a message says so and where it is, with a button to copy the location. Before, nothing happened
 
 **Downloads**:
 
@@ -31,7 +31,7 @@ How to install and use it: the [User Guide](https://github.com/terry0174/tsuzuku
 
 - **安裝檔**：重新安裝或升級時取消勾選的檔案類型，之前登記的關聯會移除，那類檔案的「開啟檔案」清單中不再有 Tsuzuku。資料夾的右鍵選單「以 Tsuzuku 開啟」也一樣
 - **資料夾的封面**：找封面時只列出名稱，不取每個檔案的大小與日期，離開資料夾時就停止。在 Linux 上，慢的磁碟（網路磁碟、WSL 的 `/mnt/c`）中檔案很多的資料夾，不再讓開啟的頁面等待：在 WSL 中原本最多約 11 秒
-- **以系統的程式開啟**：「說明」→「開啟記錄檔資料夾」與「關於」中的連結無法開啟時（沒有檔案管理員，例如 WSL），顯示訊息與它的位置，可以複製位置。原本沒有任何反應
+- **以系統的程式開啟**：「說明」→「開啟記錄檔資料夾」與「關於」中的連結，系統沒有可以開啟的程式時（例如 WSL），顯示訊息與它的位置，可以複製位置。原本沒有任何反應
 
 **下載**：
 
