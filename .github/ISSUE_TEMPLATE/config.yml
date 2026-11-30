@@ -6,3 +6,6 @@ contact_links:
   - name: 使用手冊
     url: https://github.com/terry0174/tsuzuku/blob/main/docs/USER_GUIDE.zh-TW.md
     about: 安裝與使用的方式、常見的問題。
+  - name: Security problem / 安全問題
+    url: https://github.com/terry0174/tsuzuku/security/advisories/new
+    about: Report it privately, not in an issue (SECURITY.md). / 請私下回報，不要開 issue（SECURITY.md）。

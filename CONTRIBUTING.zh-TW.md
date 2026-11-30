@@ -14,6 +14,10 @@
 - **Windows 上當機之後**：同一個資料夾中的 `.dmp` 檔。它是程式的一部分記憶體，可能包含你的檔案名稱，願意公開再附上
 - **打不開或顯示不對的檔案**：說明是什麼檔案（格式、大小、由什麼程式產生）。不要附上你沒有權利分享的漫畫或圖片；可以的話，做一個有同樣問題的小檔案
 
+## 安全問題
+
+例如特製的檔案讓 Tsuzuku 當掉、誤用記憶體：請私下回報，不要開 issue，見 [SECURITY.md](SECURITY.md)。
+
 ## 提出建議
 
 以「Feature request」的表單開 issue：想做什麼、現在怎麼做。Tsuzuku 的目標是以 MangaMeeyaCE 為藍本、快速而簡單的看圖程式（[docs/project_plan.md](docs/project_plan.md)）；要不要做、什麼時候做，由負責人決定。

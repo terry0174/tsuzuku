@@ -14,6 +14,10 @@ Open an issue with the **Bug report** form, and include:
 - **After a crash on Windows**: the `.dmp` file in the same folder. It holds a part of the program's memory, which can include the names of your files: attach it only if you are fine with that
 - **A file that does not open or shows wrong**: what kind of file it is (its format and size, the program that made it). Do not attach manga or pictures you have no right to share; if you can, make a small file that shows the same problem
 
+## Security problems
+
+A file made to crash Tsuzuku or to misuse its memory, for example: report it privately, not in an issue. See [SECURITY.md](SECURITY.md).
+
 ## Suggesting a feature
 
 Open an issue with the **Feature request** form: what you want to do, and how you do it now. Tsuzuku aims to be a fast and simple viewer in the spirit of MangaMeeyaCE ([docs/project_plan.md](docs/project_plan.md), in Traditional Chinese); the owner decides what is done and when.
