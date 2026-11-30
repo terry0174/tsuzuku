@@ -781,13 +781,17 @@ void TestThumbnailService::request_signal_arrivesOnTheMainThread()
 void TestThumbnailService::request_newRequest_dropsTheJobsNoLongerWanted()
 {
     // Scrolling on: the jobs of the items scrolled away are dropped, those
-    // still reading too. Both reading threads wait in folders being listed.
+    // still reading too. Both reading threads wait reading the folders'
+    // covers, which then fail: what the dropped jobs hand over is not taken.
+    // (Not in a listing: once dropped, it stops at once, M21.)
     ThumbnailService service(*vfs_, *loader_, *scheduler_);
     const VfsNode slow_1 = Node(QStringLiteral("Slow 1"), NodeKind::Folder);
     const VfsNode slow_2 = Node(QStringLiteral("Slow 2"), NodeKind::Folder);
+    QList<VfsPath> covers;
     for (const VfsNode& folder : {slow_1, slow_2}) {
-        backend_->AddFolder(folder.path.host, {});
-        backend_->Block(folder.path.host);
+        backend_->AddFolder(folder.path.host, {{QStringLiteral("001.jpg"), NodeKind::Image}});
+        covers << VfsPath{JoinPath(folder.path.host, QStringLiteral("001.jpg")), QString()};
+        backend_->BlockRead(covers.last());  // and not there: reading it fails
     }
     const VfsNode scrolled_away = Node(QStringLiteral("001.jpg"), NodeKind::Image);
     const VfsNode visible = Node(QStringLiteral("002.png"), NodeKind::Image);
@@ -801,11 +805,13 @@ void TestThumbnailService::request_newRequest_dropsTheJobsNoLongerWanted()
     service.Request({visible}, kBox);
     QCOMPARE(service.GetJobCount(), 1);
     QCOMPARE(service.GetJobStage(slow_1, kBox), Stage::None);
-    backend_->Unblock(slow_1.path.host);
-    backend_->Unblock(slow_2.path.host);
+    for (const VfsPath& cover : covers) {
+        backend_->UnblockRead(cover);
+    }
     QVERIFY(WaitForJobs(service));
     QVERIFY(scheduler_->WaitForIdle(kTimeoutMs));
-    QCoreApplication::processEvents();  // a dropped job hands nothing over
+    QCOMPARE(backend_->GetReadCount(covers[0]), 1);  // they ran on, and handed over
+    QCoreApplication::processEvents();               // what a dropped job hands over is not taken
     QVERIFY(service.Find(visible, kBox) != nullptr);
     QVERIFY(service.Find(scrolled_away, kBox) == nullptr);
     QVERIFY(service.Find(slow_1, kBox) == nullptr);
@@ -1011,14 +1017,18 @@ void TestThumbnailService::destructor_jobsRunning_dropsTheirResults()
 {
     auto service = std::make_unique<ThumbnailService>(*vfs_, *loader_, *scheduler_);
     const VfsNode slow = Node(QStringLiteral("Slow"), NodeKind::Folder);
-    backend_->AddFolder(slow.path.host, {});
-    backend_->Block(slow.path.host);
+    // The job waits reading the folder's cover, which then fails, and hands
+    // that over (not in a listing: once dropped, it stops at once, M21).
+    const VfsPath cover{JoinPath(slow.path.host, QStringLiteral("001.jpg")), QString()};
+    backend_->AddFolder(slow.path.host, {{QStringLiteral("001.jpg"), NodeKind::Image}});
+    backend_->BlockRead(cover);
     service->Request({slow, Node(QStringLiteral("001.jpg"), NodeKind::Image)}, kBox);
     QTRY_COMPARE_WITH_TIMEOUT(service->GetJobStage(slow, kBox), Stage::Reading, kTimeoutMs);
     service.reset();  // the view closes while a job runs
-    backend_->Unblock(slow.path.host);
+    backend_->UnblockRead(cover);
     QVERIFY(scheduler_->WaitForIdle(kTimeoutMs));
-    QCoreApplication::processEvents();  // nothing is delivered to the deleted service
+    QCOMPARE(backend_->GetReadCount(cover), 1);  // it ran on, and handed over
+    QCoreApplication::processEvents();           // nothing is delivered to the deleted service
 }
 
 }  // namespace tsuzuku
