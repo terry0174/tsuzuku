@@ -381,7 +381,7 @@ build\dev\tsuzuku-make-icons.exe resources\icons\tsuzuku.svg resources\windows\t
 build\dev\tsuzuku-make-notices.exe --output "$env:TEMP\THIRD-PARTY-NOTICES.txt" --vcpkg build\dev\vcpkg_installed\x64-windows --qt-sbom C:\Qt\6.12.1\msvc2022_64\sbom --qt-version 6.12.1 --licenses resources\licenses --components third_party\notices.json
 ```
 
-更新 Qt 或相依套件之後，`test_MakeNotices` 以這次建置的 Qt 與 vcpkg 產生一次，缺少授權的全文時失敗（補法見 resources/licenses 的 README）。
+更新 Qt 或相依套件之後，`test_MakeNotices` 以這次建置的 Qt 與 vcpkg 產生一次，缺少授權的全文時失敗（補法見 resources/licenses 的 README）。這個測試與打包都需要 Qt 安裝中的 SBOM（`<Qt>/sbom`）：Qt 的線上安裝程式與 aqtinstall 裝的都有，發行版套件庫的 Qt 沒有，以它建置時這個測試失敗（M20 交付前的程式碼審查；照專案的規則不略過測試）。
 
 ## 模糊測試
 
