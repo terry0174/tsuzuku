@@ -394,9 +394,12 @@ QString LibarchiveReader::GetFormat() const
 
 VfsError::Kind LibarchiveReader::KindOfMemoryError(const QString& message)
 {
-    // The overlay's messages, and liblzma's LZMA_MEMLIMIT_ERROR as
-    // libarchive words it ("Cannot allocate memory" is LZMA_MEM_ERROR).
+    // The overlay's messages (vcpkg-ports/libarchive), and liblzma's
+    // LZMA_MEMLIMIT_ERROR as libarchive words it ("Cannot allocate memory"
+    // is LZMA_MEM_ERROR).
     if (message.contains(QLatin1String("larger than 256 MiB")) ||
+        message.contains(QLatin1String("larger than 64 MiB")) ||
+        message.contains(QLatin1String("more than 100000 entries")) ||
         message == QLatin1String("Lzma library error: Out of memory")) {
         return VfsError::Kind::TooLarge;
     }

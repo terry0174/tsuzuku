@@ -1,0 +1,98 @@
+Tsuzuku (docs/milestones/M22-critical-fixes.md, work item 5): 7z's counts
+of entries, folders and streams at most 100,000, as many as the program
+reads (LibarchiveReader's kMaxEntries), checked before the header's tables
+are allocated; and its header at most 64 MiB, as stored or once decoded, as
+its property blocks are read whole. Errors are ENOMEM: "7-Zip archive of
+more than 100000 entries", "7-Zip header larger than 64 MiB".
+
+diff --git a/libarchive/archive_read_support_format_7zip.c b/libarchive/archive_read_support_format_7zip.c
+index ce85027..bb88809 100644
+--- a/libarchive/archive_read_support_format_7zip.c
++++ b/libarchive/archive_read_support_format_7zip.c
+@@ -262,6 +262,8 @@ struct _7zip {
+ 
+ 	int			 header_is_being_read;
+ 	int			 header_is_encoded;
++	/* Tsuzuku: a count of the header beyond UMAX_ENTRY. */
++	int			 too_many_entries;
+ 	int64_t			 header_bytes_remaining;
+ 	unsigned long		 header_crc32;
+ 	/* Header offset to check that reading points of the file contents
+@@ -396,7 +398,12 @@ struct _7zip {
+ /* Maximum entry size. This limitation prevents reading intentional
+  * corrupted 7-zip files on assuming there are not so many entries in
+  * the files. */
+-#define UMAX_ENTRY	ARCHIVE_LITERAL_LL(100000000)
++/* Tsuzuku: as many as the program reads (LibarchiveReader's kMaxEntries),
++ * so that the tables of the header are not larger. */
++#define UMAX_ENTRY	ARCHIVE_LITERAL_LL(100000)
++/* Tsuzuku: the largest header, as stored or once decoded: its property
++ * blocks (the names) are read whole. */
++#define UMAX_HEADER	ARCHIVE_LITERAL_LL(67108864) /* 64 MiB */
+ 
+ /* Don't try to read more than 16 MB at a time */
+ #define MAX_READ	16 * 1024 * 1024
+@@ -2191,8 +2198,12 @@ parse_7zip_size(struct archive_read *a, size_t *val)
+ {
+ 	int64_t v;
+ 
+-	if (parse_7zip_int64(a, &v) < 0 || v > UMAX_ENTRY)
++	if (parse_7zip_int64(a, &v) < 0)
+ 		return (-1);
++	if (v > UMAX_ENTRY) {
++		((struct _7zip *)a->format->data)->too_many_entries = 1;
++		return (-1);
++	}
+ 
+ 	*val = (size_t)v;
+ 	return (0);
+@@ -2708,8 +2719,10 @@ read_SubStreamsInfo(struct archive_read *a, struct _7z_substream_info *ss,
+ 	} else
+ 		unpack_streams = numFolders;
+ 
+-	if (unpack_streams > UMAX_ENTRY)
++	if (unpack_streams > UMAX_ENTRY) {
++		((struct _7zip *)a->format->data)->too_many_entries = 1;
+ 		return (-1);
++	}
+ 
+ 	if (type != kSize) {
+ 		for (i = 0; i < numFolders; i++) {
+@@ -3466,6 +3479,11 @@ slurp_central_directory(struct archive_read *a, struct _7zip *zip,
+ 		return (ARCHIVE_FATAL);
+ 	}
+ 	next_header_crc = archive_le32dec(p + 28);
++	if (next_header_size > UMAX_HEADER) {
++		archive_set_error(&a->archive, ENOMEM,
++		    "7-Zip header larger than 64 MiB");
++		return (ARCHIVE_FATAL);
++	}
+ 
+ 	if (next_header_size == 0)
+ 		/* There is no entry in the archive file. */
+@@ -3530,7 +3548,12 @@ slurp_central_directory(struct archive_read *a, struct _7zip *zip,
+ 			if (r == 0) {
+ 				zip->header_bytes_remaining =
+ 					zip->folder_outbytes_remaining;
+-				r = seek_pack(a);
++				if (zip->header_bytes_remaining > UMAX_HEADER) {
++					archive_set_error(&a->archive, ENOMEM,
++					    "7-Zip header larger than 64 MiB");
++					r = -1;
++				} else
++					r = seek_pack(a);
+ 			}
+ 		}
+ 		/* Clean up StreamsInfo. */
+@@ -3548,7 +3571,10 @@ slurp_central_directory(struct archive_read *a, struct _7zip *zip,
+ 		errno = 0;
+ 		r = read_Header(a, header, zip->header_is_encoded);
+ 		if (r < 0) {
+-			if (errno == ENOMEM)
++			if (zip->too_many_entries)
++				archive_set_error(&a->archive, ENOMEM,
++				    "7-Zip archive of more than 100000 entries");
++			else if (errno == ENOMEM)
+ 				archive_set_error(&a->archive, -1,
+ 				    "Couldn't allocate memory");
+ 			else

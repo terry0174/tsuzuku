@@ -20,7 +20,7 @@ macOS 不保證支援：只確保可以建置、CI 的單元測試通過，不�
 - Qt 6.8 以上（建議 6.12），含 Qt Image Formats 模組（TIFF 要用到）與 Qt SVG 模組（介面的圖示）
 - [vcpkg](https://github.com/microsoft/vcpkg)：以 git clone 取得，並把環境變數 `VCPKG_ROOT` 設為它的路徑
 
-雙三次與 Lanczos 的縮放使用 stb_image_resize2，放在 [third_party/stb_image_resize2](../third_party/stb_image_resize2)，隨專案一起編譯，不需要另外安裝（來源與更新的步驟見其中的 README）。圖片解碼函式庫（libjpeg-turbo、libpng、libwebp、libavif、libjxl）與壓縮檔函式庫（libzip、libarchive）由 vcpkg 依 [vcpkg.json](../vcpkg.json) 自動編譯，版本由其中的 `builtin-baseline` 固定；[vcpkg-ports](../vcpkg-ports) 中的 overlay 例外（libzip 更新到 1.12.1 並限制 LZMA 的視窗，libarchive 更新到 3.8.11 並加上 patch 限制 7z、xz 的字典、檢查 RAR 不壓縮的項目的 CRC）。第一次設定時要從原始碼編譯所有相依套件，視電腦效能需要 5–20 分鐘；之後使用 vcpkg 的快取。
+雙三次與 Lanczos 的縮放使用 stb_image_resize2，放在 [third_party/stb_image_resize2](../third_party/stb_image_resize2)，隨專案一起編譯，不需要另外安裝（來源與更新的步驟見其中的 README）。圖片解碼函式庫（libjpeg-turbo、libpng、libwebp、libavif、libjxl）與壓縮檔函式庫（libzip、libarchive）由 vcpkg 依 [vcpkg.json](../vcpkg.json) 自動編譯，版本由其中的 `builtin-baseline` 固定；[vcpkg-ports](../vcpkg-ports) 中的 overlay 例外（libzip 更新到 1.12.1 並限制 LZMA 的視窗，libarchive 更新到 3.8.11 並加上 patch 限制 7z、xz 的字典與 7z 的檔頭、檢查 RAR 不壓縮的項目的 CRC）。第一次設定時要從原始碼編譯所有相依套件，視電腦效能需要 5–20 分鐘；之後使用 vcpkg 的快取。
 
 Qt 以 [Qt 的線上安裝程式](https://www.qt.io/download-qt-installer)安裝（需要 Qt 帳號），選擇對應平台的 Qt 6.12，並勾選「Qt Image Formats」；Qt SVG 包含在預設的安裝中。CI 改用 [aqtinstall](https://github.com/miurahr/aqtinstall) 安裝，不需要帳號；Windows 版的 Qt 6.11 以後要用 3.3.0 之後的版本，見 ci.yml 中的說明。
 

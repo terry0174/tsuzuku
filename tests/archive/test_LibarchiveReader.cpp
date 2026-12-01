@@ -20,6 +20,56 @@ using test::LibarchiveEntry;
 using test::LibarchiveFormat;
 using test::WriteLibarchive;
 
+namespace {
+
+// CRC-32 as 7z's headers have it (zlib's).
+quint32 Crc32(QByteArrayView bytes)
+{
+    quint32 crc = 0xFFFFFFFF;
+    for (const char byte : bytes) {
+        crc ^= quint8(byte);
+        for (int bit = 0; bit < 8; ++bit) {
+            crc = (crc >> 1) ^ (0xEDB88320 & (0 - (crc & 1)));
+        }
+    }
+    return ~crc;
+}
+
+QByteArray LittleEndian(quint64 value, int size)
+{
+    QByteArray bytes;
+    for (int i = 0; i < size; ++i) {
+        bytes += char(value >> (8 * i));
+    }
+    return bytes;
+}
+
+// A number in 7z's headers: the leading 1 bits of the first byte count the
+// bytes after it, little-endian below the first byte's other bits.
+QByteArray SevenZipNumber(quint64 value)
+{
+    for (int extra = 0; extra < 8; ++extra) {
+        if ((value >> (8 * extra)) < (quint64(1) << (7 - extra))) {
+            return QByteArray(1, char(((0xFF00 >> extra) & 0xFF) | (value >> (8 * extra)))) +
+                   LittleEndian(value, extra);
+        }
+    }
+    return QByteArray(1, '\xFF') + LittleEndian(value, 8);
+}
+
+// A 7z archive of packed (the packed streams) and header after them, the
+// header said to be header_size bytes (its own size by default).
+QByteArray SevenZip(const QByteArray& packed, const QByteArray& header, qint64 header_size = -1)
+{
+    const QByteArray start = LittleEndian(packed.size(), 8) +
+                             LittleEndian(header_size < 0 ? header.size() : header_size, 8) +
+                             LittleEndian(Crc32(header), 4);
+    return QByteArray("7z\xBC\xAF\x27\x1C\x00\x04", 8) + LittleEndian(Crc32(start), 4) + start +
+           packed + header;
+}
+
+}  // namespace
+
 // RAR, 7z and TAR with libarchive (docs/milestones/M17-rar-7z.md). RAR files
 // are libarchive's own test files (tests/archives/README.md); 7z and TAR
 // are written by libarchive here.
@@ -55,6 +105,9 @@ private slots:
     void read_dictionaryOverTheLimit_isTooLarge();
     void kindOfMemoryError_message_limitOrNoMemory_data();
     void kindOfMemoryError_message_limitOrNoMemory();
+    void open_7zOfMoreEntriesThanTheLimit_isTooLarge();
+    void open_7zHeaderLargerThanTheLimit_isTooLarge_data();
+    void open_7zHeaderLargerThanTheLimit_isTooLarge();
     void open_rarWithoutEntries_isCorrupt_data();
     void open_rarWithoutEntries_isCorrupt();
     void read_7zInOrder_onePassAfterTheListing();
@@ -561,6 +614,10 @@ void TestLibarchiveReader::kindOfMemoryError_message_limitOrNoMemory_data()
                           << VfsError::Kind::TooLarge;
     QTest::newRow("xz's memory limit")
         << QStringLiteral("Lzma library error: Out of memory") << VfsError::Kind::TooLarge;
+    QTest::newRow("7z's entries") << QStringLiteral("7-Zip archive of more than 100000 entries")
+                                  << VfsError::Kind::TooLarge;
+    QTest::newRow("7z's header") << QStringLiteral("7-Zip header larger than 64 MiB")
+                                 << VfsError::Kind::TooLarge;
     QTest::newRow("liblzma could not allocate")
         << QStringLiteral("Lzma library error: Cannot allocate memory")
         << VfsError::Kind::OutOfMemory;
@@ -574,6 +631,42 @@ void TestLibarchiveReader::kindOfMemoryError_message_limitOrNoMemory()
     QFETCH(QString, message);
     QFETCH(VfsError::Kind, kind);
     QCOMPARE(LibarchiveReader::KindOfMemoryError(message), kind);
+}
+
+void TestLibarchiveReader::open_7zOfMoreEntriesThanTheLimit_isTooLarge()
+{
+    // Refused as its header is read, before the header's tables are
+    // allocated (vcpkg-ports/libarchive): as many as are read at most.
+    const QByteArray header = QByteArray("\x01\x05", 2) +  // kHeader, kFilesInfo
+                              SevenZipNumber(LibarchiveReader::kMaxEntries + 1) +
+                              QByteArray("\x00\x00", 2);
+    VfsError error;
+    QVERIFY(!OpenBytes(SevenZip({}, header), ArchiveFormat::SevenZip, &error));
+    QCOMPARE(error.kind, VfsError::Kind::TooLarge);
+}
+
+void TestLibarchiveReader::open_7zHeaderLargerThanTheLimit_isTooLarge_data()
+{
+    // Its blocks are read whole (vcpkg-ports/libarchive).
+    QTest::addColumn<QByteArray>("archive");
+    constexpr qint64 kLarger = 64 * 1024 * 1024 + 1;
+    QTest::newRow("as stored") << SevenZip({}, QByteArray("\x01\x00", 2), kLarger);
+    // Copied from a packed stream of 16 bytes.
+    const QByteArray encoded =
+        QByteArray("\x17\x06", 2) + SevenZipNumber(0) + SevenZipNumber(1) +  // kPackInfo
+        QByteArray("\x09", 1) + SevenZipNumber(16) + QByteArray("\x00", 1) +
+        QByteArray("\x07\x0B", 2) + SevenZipNumber(1) + QByteArray("\x00", 1) +  // kUnPackInfo
+        SevenZipNumber(1) + QByteArray("\x01\x00", 2) +                          // one Copy coder
+        QByteArray("\x0C", 1) + SevenZipNumber(kLarger) + QByteArray("\x00\x00", 2);
+    QTest::newRow("once decoded") << SevenZip(QByteArray(16, '\xFF'), encoded);
+}
+
+void TestLibarchiveReader::open_7zHeaderLargerThanTheLimit_isTooLarge()
+{
+    QFETCH(QByteArray, archive);
+    VfsError error;
+    QVERIFY(!OpenBytes(archive, ArchiveFormat::SevenZip, &error));
+    QCOMPARE(error.kind, VfsError::Kind::TooLarge);
 }
 
 void TestLibarchiveReader::open_rarWithoutEntries_isCorrupt_data()

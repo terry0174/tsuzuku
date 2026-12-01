@@ -22,6 +22,11 @@
 #   its data, as that of a compressed one is. Without it, a damaged stored
 #   entry is read without an error (libarchive 3.8.11 and its master branch
 #   on 2026-12-02).
+# - limit-7z-header.patch (docs/milestones/M22-critical-fixes.md): 7z's
+#   counts of entries, folders and streams at most 100,000, as many as the
+#   program reads, and its header at most 64 MiB, as stored or once decoded.
+#   Without it, the header's tables and blocks are allocated as large as it
+#   says, before the program can refuse it.
 # Remove a patch once libarchive does the same itself (limit-dictionary.patch:
 # or another way to limit them is found), and the overlay with the last one.
 
@@ -36,6 +41,7 @@ vcpkg_from_github(
         fix-deps.patch
         limit-dictionary.patch
         check-stored-crc.patch
+        limit-7z-header.patch
 )
 
 if("xar" IN_LIST FEATURES)
