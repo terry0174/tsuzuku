@@ -82,6 +82,7 @@ private slots:
     void read_tarCompressions_giveThePages();
     void open_compressedTarCutShort_listsWhatIsBefore();
     void read_largerThanTheLimit_isTooLarge();
+    void open_namesBeyondTheLimit_isTooLarge();
     void readHead_entry_givesTheStart();
     void read_folder_isNotAFile();
 
@@ -1073,6 +1074,25 @@ void TestLibarchiveReader::read_largerThanTheLimit_isTooLarge()
     QVERIFY(data.error);
     QCOMPARE(data.error->kind, VfsError::Kind::TooLarge);
     QCOMPARE(data.error->path.inner, QStringLiteral("02.jpg"));
+}
+
+void TestLibarchiveReader::open_namesBeyondTheLimit_isTooLarge()
+{
+    // A compressed TAR's names are not limited by its size: more than
+    // kMaxNamesSize bytes of them are refused, as too many entries are
+    // (docs/milestones/M22-critical-fixes.md).
+    constexpr qsizetype kNameLength = 500'000;
+    QList<LibarchiveEntry> entries;
+    for (qsizetype size = 0; size <= LibarchiveReader::kMaxNamesSize; size += kNameLength) {
+        entries << LibarchiveEntry{
+            .name = QString(kNameLength - 8, u'x') +
+                    QStringLiteral("%1.jpg").arg(entries.size(), 4, 10, QLatin1Char('0')),
+            .data = "1"};
+    }
+    const QByteArray bytes = WriteLibarchive(LibarchiveFormat::TarGzip, entries);
+    VfsError error;
+    QVERIFY(!OpenBytes(bytes, ArchiveFormat::Tar, &error));
+    QCOMPARE(error.kind, VfsError::Kind::TooLarge);
 }
 
 void TestLibarchiveReader::readHead_entry_givesTheStart()

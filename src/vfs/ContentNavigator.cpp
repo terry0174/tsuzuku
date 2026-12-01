@@ -1,5 +1,8 @@
 #include "vfs/ContentNavigator.h"
 
+#include <exception>
+#include <new>
+
 #include "diagnostics/LogCategories.h"
 
 namespace tsuzuku {
@@ -14,6 +17,50 @@ bool IsChildOf(const VfsPath& location, const VfsPath& folder)
 {
     const std::optional<VfsPath> parent = location.GetParent();
     return parent && IsSameLocation(*parent, folder);
+}
+
+// The error of a listing of path that threw: memory that ran out (an
+// archive's tree), or anything else. Let out of a task of the pool, it would
+// end the program (docs/milestones/M22-critical-fixes.md).
+VfsError ErrorOf(const VfsPath& path, const std::exception* exception)
+{
+    const bool memory = dynamic_cast<const std::bad_alloc*>(exception) != nullptr;
+    VfsError error{memory ? VfsError::Kind::OutOfMemory : VfsError::Kind::Other, path,
+                   exception != nullptr ? QString::fromLocal8Bit(exception->what())
+                                        : QStringLiteral("unknown exception")};
+    qCWarning(lcVfs).noquote() << QStringLiteral("Listing failed: %1").arg(error.ToLogString());
+    return error;
+}
+
+VfsListing ListCaught(Vfs* vfs, const VfsPath& location, const SortOptions& sort)
+{
+    try {
+        return vfs->List(location, sort);
+    } catch (const std::exception& exception) {
+        return VfsListing{{}, ErrorOf(location, &exception)};
+    } catch (...) {
+        return VfsListing{{}, ErrorOf(location, nullptr)};
+    }
+}
+
+// The folder or archive step away from location; its parent not listed when
+// listing it threw.
+SiblingResult FindSiblingCaught(Vfs* vfs, const VfsPath& location, const SortOptions& sort,
+                                int step)
+{
+    const auto not_listed = [&location](const std::exception* exception) {
+        SiblingResult result;
+        result.failure = SiblingFailure::ParentNotListed;
+        result.error = ErrorOf(location.GetParent().value_or(location), exception);
+        return result;
+    };
+    try {
+        return step > 0 ? vfs->NextSibling(location, sort) : vfs->PreviousSibling(location, sort);
+    } catch (const std::exception& exception) {
+        return not_listed(&exception);
+    } catch (...) {
+        return not_listed(nullptr);
+    }
 }
 
 }  // namespace
@@ -173,8 +220,7 @@ void ContentNavigator::FindSibling(int step)
     const SortOptions sort = sort_;
     Vfs* vfs = &vfs_;
     pool_.start([this, vfs, location, sort, step, lookup] {
-        const SiblingResult result =
-            step > 0 ? vfs->NextSibling(location, sort) : vfs->PreviousSibling(location, sort);
+        const SiblingResult result = FindSiblingCaught(vfs, location, sort, step);
         QMetaObject::invokeMethod(
             this,
             [this, lookup, step, result] {
@@ -273,7 +319,7 @@ void ContentNavigator::StartListing(const std::optional<VfsPath>& select)
     UpdateBusy();
     Vfs* vfs = &vfs_;
     pool_.start([this, vfs, location, sort, request] {
-        VfsListing listing = vfs->List(location, sort);
+        VfsListing listing = ListCaught(vfs, location, sort);
         QMetaObject::invokeMethod(
             this,
             [this, request, sort, listing = std::move(listing)]() mutable {
@@ -325,8 +371,7 @@ bool ContentNavigator::GoToSibling(int step)
     const SortOptions sort = sort_;
     Vfs* vfs = &vfs_;
     pool_.start([this, vfs, location, sort, step, search] {
-        const SiblingResult result =
-            step > 0 ? vfs->NextSibling(location, sort) : vfs->PreviousSibling(location, sort);
+        const SiblingResult result = FindSiblingCaught(vfs, location, sort, step);
         QMetaObject::invokeMethod(
             this, [this, search, step, result] { OnFolderFound(search, step, result); },
             Qt::QueuedConnection);

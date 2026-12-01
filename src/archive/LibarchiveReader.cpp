@@ -549,6 +549,7 @@ bool LibarchiveReader::ReadIndex(const ArchiveOptions& options, VfsError* error,
     bool backslashes = false;    // RAR 4's: their separators are '\' as stored
     archive_entry* entry = nullptr;
     int position = -1;
+    qsizetype names_size = 0;  // up to kMaxNamesSize
     while (true) {
         const int result = NextHeader(pass.handle, &entry);
         if (result == ARCHIVE_EOF) {
@@ -619,6 +620,12 @@ bool LibarchiveReader::ReadIndex(const ArchiveOptions& options, VfsError* error,
             // Composed: libarchive decomposes what it converts on macOS (NFD).
             item.name = unicode.normalized(QString::NormalizationForm_C);
             item.raw_name = item.name.toUtf8();
+        }
+        names_size += item.raw_name.size();
+        if (names_size > kMaxNamesSize) {
+            error->kind = VfsError::Kind::TooLarge;
+            error->detail = QStringLiteral("names of more than %1 bytes").arg(kMaxNamesSize);
+            return fail();
         }
         item.folder = folder;
         // A damaged header can give a negative size: unknown, as none.

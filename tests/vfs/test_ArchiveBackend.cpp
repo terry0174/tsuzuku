@@ -78,6 +78,8 @@ private slots:
     void list_hiddenAndMacFiles_areLeftOut();
     void list_samePathTwice_numbersTheSecond();
     void list_manyEntriesOfOneName_numbersEachOnce();
+    void list_entryBeyondTheLimits_isLeftOut();
+    void list_foldersBeyondTheLimit_leftOutWithTheirEntries();
     void list_fileThenFolderOfOnePath_numbersTheFolder();
     void list_undecodableName_keepsTheBytes();
     void list_undecodableFolder_keepsTheBytesOfItsName();
@@ -277,6 +279,67 @@ void TestArchiveBackend::list_manyEntriesOfOneName_numbersEachOnce()
     QVERIFY(names.contains(QStringLiteral("1 (%1).jpg").arg(kCount + 1)));
     QCOMPARE(backend.Read(VfsPath{zip, QStringLiteral("1 (3).jpg")}, 100).bytes,
              QByteArray("three"));
+}
+
+void TestArchiveBackend::list_entryBeyondTheLimits_isLeftOut()
+{
+    // docs/milestones/M22-critical-fixes.md: a name longer than
+    // kMaxNameLength, or a path of more parts than kMaxPathParts, is left
+    // out; the others stay.
+    const auto deep = [](const QByteArray& first, qsizetype parts) {
+        QByteArray name = first;
+        for (qsizetype i = 2; i < parts; ++i) {
+            name += "/a";
+        }
+        return name + "/1.jpg";
+    };
+    const auto long_name = [](const QByteArray& folder, qsizetype length) {
+        return folder + '/' + QByteArray(length - folder.size() - 1 - 4, 'x') + ".jpg";
+    };
+    const QByteArray deepest = deep("deep", ArchiveBackend::kMaxPathParts);
+    const QByteArray longest = long_name("long", ArchiveBackend::kMaxNameLength);
+    const QString zip = Write(
+        QStringLiteral("a.zip"),
+        {
+            ZipEntry{.name = "ok/1.jpg", .data = "1"},
+            ZipEntry{.name = deepest, .data = "2"},
+            ZipEntry{.name = deep("deeper", ArchiveBackend::kMaxPathParts + 1), .data = "3"},
+            ZipEntry{.name = longest, .data = "4"},
+            ZipEntry{.name = long_name("longer", ArchiveBackend::kMaxNameLength + 1), .data = "5"},
+        });
+    ArchiveBackend backend;
+    const VfsListing root = backend.List(VfsPath{zip, QString()});
+    QVERIFY(!root.error);
+    QCOMPARE(NamesOf(root.nodes),
+             (QStringList{QStringLiteral("deep"), QStringLiteral("long"), QStringLiteral("ok")}));
+    QCOMPARE(backend.Read(VfsPath{zip, QString::fromLatin1(deepest)}, 10).bytes, QByteArray("2"));
+    QCOMPARE(backend.Read(VfsPath{zip, QString::fromLatin1(longest)}, 10).bytes, QByteArray("4"));
+}
+
+void TestArchiveBackend::list_foldersBeyondTheLimit_leftOutWithTheirEntries()
+{
+    // Folders whose paths come to more than kMaxFoldersSize: the entries
+    // needing more are left out, those before stay whole. Each entry here
+    // makes 127 folders, of about 2,000 characters each.
+    constexpr int kCount = 100;
+    const QByteArray part(30, 'x');
+    QList<ZipEntry> entries;
+    for (int i = 0; i < kCount; ++i) {
+        QByteArray name = QByteArray::number(1000 + i);
+        for (qsizetype parts = 2; parts < ArchiveBackend::kMaxPathParts; ++parts) {
+            name += '/' + part;
+        }
+        entries << ZipEntry{.name = name + "/1.jpg", .data = QByteArray::number(i)};
+    }
+    const QString zip = Write(QStringLiteral("a.zip"), entries);
+    ArchiveBackend backend;
+    const VfsListing root = backend.List(VfsPath{zip, QString()});
+    QVERIFY(!root.error);
+    QVERIFY2(root.nodes.size() < kCount, qPrintable(QString::number(root.nodes.size())));
+    QVERIFY(Find(root.nodes, QStringLiteral("1000")));
+    QVERIFY(!Find(root.nodes, QStringLiteral("1099")));
+    QCOMPARE(backend.Read(VfsPath{zip, QString::fromLatin1(entries.first().name)}, 10).bytes,
+             QByteArray("0"));
 }
 
 void TestArchiveBackend::list_fileThenFolderOfOnePath_numbersTheFolder()

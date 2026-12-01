@@ -180,11 +180,21 @@ void ArchiveBackend::Archive::Build()
         }
         return raw_segments.value(index, entry.raw_name);
     };
+    qsizetype folders_size = 0;  // up to kMaxFoldersSize
     // Makes the folders of segments[0, count) that are missing; the path of
-    // the last.
+    // the last, or nothing when they would be beyond kMaxFoldersSize.
     const auto make_folders = [&](const QStringList& segments, qsizetype count,
                                   const ArchiveEntry& entry,
-                                  const QList<QByteArray>& raw_segments) {
+                                  const QList<QByteArray>& raw_segments) -> std::optional<QString> {
+        if (count == 0) {
+            return QString();
+        }
+        // All made already (the other entries of a folder): at once, not
+        // part by part.
+        const auto made_all = folder_paths.constFind(segments.first(count).join(u'/'));
+        if (made_all != folder_paths.cend()) {
+            return *made_all;
+        }
         QString given;   // as the entry gives it
         QString parent;  // as made
         for (qsizetype i = 0; i < count; ++i) {
@@ -195,7 +205,14 @@ void ArchiveBackend::Archive::Build()
                 continue;
             }
             const QString name = UniqueName(parent, segments[i], taken, &next_number);
-            const QString path = JoinPath(parent, name);
+            QString path = JoinPath(parent, name);
+            folders_size += path.size() + kFolderSize;
+            if (folders_size > kMaxFoldersSize) {
+                return std::nullopt;
+            }
+            if (path == given) {
+                path = given;  // one string for both
+            }
             folder_paths.insert(given, path);
             folders.insert(path, {});
             taken.insert(path);
@@ -215,13 +232,22 @@ void ArchiveBackend::Archive::Build()
     };
 
     int undecoded_names = 0;
+    int left_out = 0;  // beyond the limits
     for (qsizetype index = 0; index < entries.size(); ++index) {
         const ArchiveEntry& entry = entries[index];
+        if (entry.name.size() > kMaxNameLength) {
+            ++left_out;
+            continue;
+        }
         const QStringList segments = CleanSegments(entry.name);
         if (segments.isEmpty() || segments.first() == u"__MACOSX" ||
             std::any_of(segments.cbegin(), segments.cend(),
                         [](const QString& segment) { return IsHiddenName(segment); })) {
             continue;  // macOS's resource forks, hidden and system files
+        }
+        if (segments.size() > kMaxPathParts) {
+            ++left_out;
+            continue;
         }
         QList<QByteArray> raw_segments;
         if (!entry.name_complete) {
@@ -229,14 +255,21 @@ void ArchiveBackend::Archive::Build()
             raw_segments = RawSegments(entry);
         }
         if (entry.folder) {
-            make_folders(segments, segments.size(), entry, raw_segments);
+            if (!make_folders(segments, segments.size(), entry, raw_segments)) {
+                ++left_out;
+            }
             continue;
         }
-        const QString parent = make_folders(segments, segments.size() - 1, entry, raw_segments);
+        const std::optional<QString> parent =
+            make_folders(segments, segments.size() - 1, entry, raw_segments);
+        if (!parent) {
+            ++left_out;
+            continue;
+        }
         // Two entries with one path (or a file where a folder is, or a
         // folder where a file is): both stay, the second numbered.
-        const QString name = UniqueName(parent, segments.last(), taken, &next_number);
-        const QString path = JoinPath(parent, name);
+        const QString name = UniqueName(*parent, segments.last(), taken, &next_number);
+        const QString path = JoinPath(*parent, name);
         taken.insert(path);
         files.insert(path, index);
 
@@ -253,7 +286,13 @@ void ArchiveBackend::Archive::Build()
         if (!node.undecoded_name.isEmpty()) {
             node.name_encoding = FilenameDecoder::DisplayNameOf(entry.name_encoding);
         }
-        folders[parent].append(node);
+        folders[*parent].append(node);
+    }
+    if (left_out > 0) {
+        qCWarning(lcArchive).noquote()
+            << QStringLiteral("%1 entries of %2 left out: beyond the limits of the tree")
+                   .arg(left_out)
+                   .arg(QDir::toNativeSeparators(host));
     }
     if (undecoded_names > 0) {
         qCWarning(lcArchive).noquote()

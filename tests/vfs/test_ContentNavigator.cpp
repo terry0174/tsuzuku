@@ -37,6 +37,7 @@ private slots:
     void navigate_sameLocation_refreshesWithoutNewHistory();
     void refresh_sameLocation_listsAgainWithoutLocationChange();
     void listing_fails_reportsErrorWhenReady();
+    void listing_throws_reportsTheErrorWhenReady();
     void navigate_quickly_onlyLastResultIsUsed();
     void setSortOptions_afterListing_resortsWithoutListingAgain();
     void getImages_mixedItems_returnsOnlyImages();
@@ -50,9 +51,11 @@ private slots:
     void goToSibling_locationChangesMeanwhile_dropsTheSearch();
     void findSibling_next_toldWithoutGoingThere();
     void findSibling_atTheEnd_toldWhyNone();
+    void findSibling_parentThrows_toldWhyNone();
     void findSibling_locationChangesMeanwhile_notTold();
     void goToSibling_noneFound_saysWhy_data();
     void goToSibling_noneFound_saysWhy();
+    void goToSibling_parentThrows_saysWhy();
     void navigate_fileInArchive_selectsItInItsFolder();
     void resetPathsInArchives_history_goesToTheArchivesRoots();
     void resetPathsInArchives_oneArchive_othersStay();
@@ -293,6 +296,19 @@ void TestContentNavigator::listing_fails_reportsErrorWhenReady()
     QVERIFY(navigator_->CanGoUp());
 }
 
+void TestContentNavigator::listing_throws_reportsTheErrorWhenReady()
+{
+    // Memory running out while listing (an archive's tree): told as the
+    // error of the listing, the program going on.
+    backend_->ThrowOnList(work_);
+    NavigateAndWait(Host(work_));
+    QVERIFY(navigator_->GetItems().isEmpty());
+    QVERIFY(navigator_->GetError().has_value());
+    QCOMPARE(navigator_->GetError()->kind, VfsError::Kind::OutOfMemory);
+    QCOMPARE(navigator_->GetError()->path, Host(work_));
+    QVERIFY(!navigator_->IsBusy());
+}
+
 void TestContentNavigator::navigate_quickly_onlyLastResultIsUsed()
 {
     backend_->Block(manga_);
@@ -463,6 +479,21 @@ void TestContentNavigator::findSibling_atTheEnd_toldWhyNone()
     const auto result = found.first().at(1).value<SiblingResult>();
     QVERIFY(!result.folder.has_value());
     QCOMPARE(result.failure, SiblingFailure::AtEnd);
+}
+
+void TestContentNavigator::findSibling_parentThrows_toldWhyNone()
+{
+    NavigateAndWait(Host(volume3_));
+    backend_->ThrowOnList(work_);  // the parent
+    QSignalSpy found(navigator_.get(), &ContentNavigator::SiblingFound);
+    navigator_->FindSibling(1);
+    QVERIFY(found.wait());
+    const auto result = found.first().at(1).value<SiblingResult>();
+    QVERIFY(!result.folder.has_value());
+    QCOMPARE(result.failure, SiblingFailure::ParentNotListed);
+    QVERIFY(result.error.has_value());
+    QCOMPARE(result.error->kind, VfsError::Kind::OutOfMemory);
+    QCOMPARE(result.error->path, Host(work_));
 }
 
 void TestContentNavigator::findSibling_locationChangesMeanwhile_notTold()
@@ -695,6 +726,22 @@ void TestContentNavigator::goToSibling_noneFound_saysWhy()
         QCOMPARE(result.error->path, Host(work_));
     }
     QCOMPARE(navigator_->GetLocation(), Host(location));
+}
+
+void TestContentNavigator::goToSibling_parentThrows_saysWhy()
+{
+    NavigateAndWait(Host(volume1_));
+    backend_->ThrowOnList(work_);  // the parent
+    QSignalSpy not_found(navigator_.get(), &ContentNavigator::FolderNotFound);
+    QVERIFY(navigator_->GoToNextSibling());
+    QVERIFY(not_found.wait());
+    const SiblingResult& result = navigator_->GetFolderNotFound();
+    QVERIFY(!result.folder);
+    QCOMPARE(result.failure, SiblingFailure::ParentNotListed);
+    QVERIFY(result.error.has_value());
+    QCOMPARE(result.error->kind, VfsError::Kind::OutOfMemory);
+    QCOMPARE(navigator_->GetLocation(), Host(volume1_));
+    QVERIFY(!navigator_->IsBusy());
 }
 
 void TestContentNavigator::isBusy_navigateAndRefresh_untilListed()

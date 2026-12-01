@@ -141,7 +141,9 @@
 
 - WSL：`b8323e6` 的 Debug 與 Release 建置沒有警告，109 個測試全部通過
 - 工作項目 4：JPEG。讀檔頭時 `tj3DecompressHeader()` 失敗但只是警告（`tj3GetErrorCode()` 是 `TJERR_WARNING`），就照常讀下去，解碼時再回報同樣的警告；解碼前把圖填成灰色（128）。警告之後的致命錯誤分辨不出來（實作時的決定 1）。新增的測試（修正前都失敗）：`test_JpegDecoder` 的 `readInfo_extraneousByteBeforeAMarker_readsIt`、`decode_extraneousByteBeforeAMarker_decodesItWithTheWarning`（測試中在 `baseline.jpg` 插入一個位元組；修正前是「損毀」）、`decode_progressiveCutInItsSecondScanHeader_showsNothingUndecoded`（`progressive.jpg` 的前 303 位元組；修正前是未初始化的內容）。Windows 建置沒有警告，110 個測試全部通過（`687d093`）
-- 工作項目 6：RAR 的 CRC。libarchive 的 overlay 加上 `check-stored-crc.patch`：RAR 4 不壓縮的項目讀到結尾、回報結束之前比對 CRC；RAR 5 在讀出不壓縮的項目的最後一段時比對（與壓縮的項目同一個函式），結束照舊由讀取不壓縮資料的函式回報。上游的 master 也還沒有檢查（2026-12-02）。新增的測試 `test_LibarchiveReader` 的 `read_storedEntryDamaged_isCorrupt`（RAR 4、RAR 5 的測試檔改一個位元組：回報資料損毀，RAR 4 之後的項目照常讀到）；修正前兩者都讀到改壞的內容而沒有錯誤。第一版的 RAR 5 修改把項目標成已結束，下一次呼叫回報的結束位置是 0，libarchive 判為區塊的順序錯誤，完好的檔案也讀不到（既有的 `open_rar5_listsAndReadsEveryEntry` 抓到），改為只比對。解碼檢查工具比對修補前後的測試資料夾（M17 的 RAR、7z、TAR 等；RAR 4 的檔案都是不壓縮的項目）：79 個檔案的結果相同，120 張 PNG 逐位元組相同。本機重新建置 libarchive 約 5 分鐘（兩次）。Windows 建置沒有警告，110 個測試全部通過
+- 工作項目 6：RAR 的 CRC。libarchive 的 overlay 加上 `check-stored-crc.patch`：RAR 4 不壓縮的項目讀到結尾、回報結束之前比對 CRC；RAR 5 在讀出不壓縮的項目的最後一段時比對（與壓縮的項目同一個函式），結束照舊由讀取不壓縮資料的函式回報。上游的 master 也還沒有檢查（2026-12-02）。新增的測試 `test_LibarchiveReader` 的 `read_storedEntryDamaged_isCorrupt`（RAR 4、RAR 5 的測試檔改一個位元組：回報資料損毀，RAR 4 之後的項目照常讀到）；修正前兩者都讀到改壞的內容而沒有錯誤。第一版的 RAR 5 修改把項目標成已結束，下一次呼叫回報的結束位置是 0，libarchive 判為區塊的順序錯誤，完好的檔案也讀不到（既有的 `open_rar5_listsAndReadsEveryEntry` 抓到），改為只比對。解碼檢查工具比對修補前後的測試資料夾（M17 的 RAR、7z、TAR 等；RAR 4 的檔案都是不壓縮的項目）：79 個檔案的結果相同，120 張 PNG 逐位元組相同。本機重新建置 libarchive 約 5 分鐘（兩次）。Windows 建置沒有警告，110 個測試全部通過（`ce3dc89`）
+- WSL：`ce3dc89`（含 `687d093`）的 Debug 與 Release 建置沒有警告，109 個測試全部通過；overlay 改了，先重新設定（vcpkg 重新建置 libarchive）
+- 工作項目 5（安全性）的第 1 項：新增 6 個測試（修正前都失敗）。Windows 建置沒有警告，110 個測試全部通過。內容在 1.0.2 發布後補上
 
 ## 驗收紀錄
 

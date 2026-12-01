@@ -44,6 +44,15 @@ public:
     // (ArchiveReader::IsCostlyToReopen()): a page is read longer than
     // kDefaultMaxIdle.
     static constexpr std::chrono::milliseconds kDefaultReadingMaxIdle{600'000};
+    // Limits of an archive's tree (docs/milestones/M22-critical-fixes.md):
+    // an entry whose name is longer, or whose path has more parts, is left
+    // out, and so is one needing folders beyond kMaxFoldersSize, which
+    // counts the characters of the folders' paths and kFolderSize more for
+    // each folder.
+    static constexpr qsizetype kMaxNameLength = 4096;
+    static constexpr qsizetype kMaxPathParts = 128;
+    static constexpr qsizetype kFolderSize = 64;
+    static constexpr qsizetype kMaxFoldersSize = 16'000'000;
 
     explicit ArchiveBackend(const ArchiveOptions& options = {}, int max_open = kDefaultMaxOpen,
                             std::chrono::milliseconds max_idle = kDefaultMaxIdle,

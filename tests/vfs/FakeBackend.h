@@ -6,6 +6,8 @@
 #include <QTimeZone>
 #include <QWaitCondition>
 
+#include <new>
+
 #include "vfs/IVfsBackend.h"
 
 namespace tsuzuku {
@@ -58,6 +60,14 @@ public:
     {
         const QMutexLocker lock(&mutex_);
         throwing_.insert(VfsPath{path, QString()});
+    }
+
+    // Listing folder throws std::bad_alloc from now on, as running out of
+    // memory does.
+    void ThrowOnList(const QString& folder)
+    {
+        const QMutexLocker lock(&mutex_);
+        throwing_lists_.insert(VfsPath{folder, QString()});
     }
 
     // Reading path fails with kind from now on, until ClearReadError() (for
@@ -320,6 +330,9 @@ private:
     VfsListing ListedLocked(const VfsPath& container)
     {
         ++list_count_;
+        if (throwing_lists_.contains(container)) {
+            throw std::bad_alloc();
+        }
         if (errors_.contains(container)) {
             return VfsListing{
                 {}, VfsError{errors_.value(container), container, QStringLiteral("fake")}};
@@ -336,6 +349,7 @@ private:
     QHash<VfsPath, VfsError::Kind> read_errors_;
     QHash<VfsPath, QByteArray> files_;
     QSet<VfsPath> throwing_;
+    QSet<VfsPath> throwing_lists_;
     QSet<QString> blocked_;
     QHash<QString, int> passes_;  // listings let through before blocking
     QWaitCondition unblocked_;

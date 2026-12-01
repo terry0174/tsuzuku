@@ -64,6 +64,9 @@ class LibarchiveReader : public ArchiveReader {
 public:
     // At most this many entries, as ZipReader.
     static constexpr qsizetype kMaxEntries = 100'000;
+    // And names of at most this many bytes in all: those of a compressed
+    // TAR are not limited by its size (docs/milestones/M22-critical-fixes.md).
+    static constexpr qsizetype kMaxNamesSize = 32 * 1024 * 1024;
 
     // The archive at file, of format (Rar, SevenZip or Tar); nothing, with
     // the reason in *error, when it cannot be opened. turn: taken while it is
