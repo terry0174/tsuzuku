@@ -304,7 +304,10 @@ std::optional<DecodedImage> AvifDecoder::Decode(QByteArrayView data, const Decod
     std::optional<DecodedImage> decoded = Convert(decoder.get(), error);
     if (decoded && decoded->frame_count > 1) {
         decoded->plays = AvifPlays(decoder.get());
-        for (int i = 0; i < decoder->imageCount; ++i) {
+        // Not beyond kMaxFramesTimed: each frame's time adds up those before
+        // it, in a table that can have an entry for each frame.
+        const int timed = decoder->imageCount <= kMaxFramesTimed ? decoder->imageCount : 0;
+        for (int i = 0; i < timed; ++i) {
             avifImageTiming timing{};
             decoded->delays_ms << (avifDecoderNthImageTiming(decoder.get(),
                                                              static_cast<uint32_t>(i),

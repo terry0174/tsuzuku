@@ -165,7 +165,9 @@ std::optional<DecodedImage> DecodeFirstFrame(QByteArrayView data, const DecodeOp
             decoded.frame_count = std::max(static_cast<int>(info.frame_count), 1);
             if (decoded.frame_count > 1) {
                 decoded.plays = static_cast<int>(info.loop_count);
-                decoded.delays_ms = Demuxer(data).Durations();
+                if (decoded.frame_count <= WebpDecoder::kMaxFramesScanned) {
+                    decoded.delays_ms = Demuxer(data).Durations();
+                }
             }
             result = decoded;
         }
@@ -178,11 +180,15 @@ std::optional<DecodedImage> DecodeFirstFrame(QByteArrayView data, const DecodeOp
 // transparent canvas, without the frame before: its key frames (IsKeyFrame()
 // in libwebp's anim_decode.c). The first; one covering the canvas, opaque or
 // replacing what is there; one after a key frame cleared to transparent
-// (docs/milestones/M12-animation.md, 同時解碼).
+// (docs/milestones/M12-animation.md, 同時解碼). Not looked at beyond
+// WebpDecoder::kMaxFramesScanned: taken as not.
 bool AllKeyFrames(WebPDemuxer* demuxer)
 {
     WebPIterator frame;
-    if (demuxer == nullptr || !WebPDemuxGetFrame(demuxer, 1, &frame)) {
+    if (demuxer == nullptr ||
+        WebPDemuxGetI(demuxer, WEBP_FF_FRAME_COUNT) >
+            static_cast<uint32_t>(WebpDecoder::kMaxFramesScanned) ||
+        !WebPDemuxGetFrame(demuxer, 1, &frame)) {
         return false;
     }
     const auto width = static_cast<int>(WebPDemuxGetI(demuxer, WEBP_FF_CANVAS_WIDTH));

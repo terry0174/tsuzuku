@@ -1,6 +1,7 @@
 #include <QColorSpace>
 #include <QImageReader>
 #include <QTest>
+#include <QtEndian>
 
 #include "DecoderTestSupport.h"
 #include "image/decoders/WebpDecoder.h"
@@ -18,6 +19,30 @@ DecodeOptions Options()
 DecodeOptions Sized(QSize box)
 {
     return DecodeOptions{100'000'000, box, 1};
+}
+
+// webp/animated-one-frame.webp's frame (64 x 48, whole and opaque, shown
+// for 500 ms), count times.
+QByteArray RepeatedFrames(int count)
+{
+    const QByteArray webp = ReadTestImage(QStringLiteral("webp/animated-one-frame.webp"));
+    QByteArray body("WEBP");
+    QByteArray frame;
+    for (qsizetype at = 12; at + 8 <= webp.size();) {
+        const auto size = qFromLittleEndian<quint32>(webp.constData() + at + 4);
+        const QByteArray chunk = webp.mid(at, 8 + size + size % 2);
+        if (chunk.startsWith("ANMF")) {
+            frame = chunk;
+        } else {
+            body += chunk;  // VP8X, ANIM
+        }
+        at += chunk.size();
+    }
+    for (int i = 0; i < count; ++i) {
+        body += frame;
+    }
+    const auto size = qToLittleEndian<quint32>(static_cast<quint32>(body.size()));
+    return "RIFF" + QByteArray(reinterpret_cast<const char*>(&size), 4) + body;
 }
 
 // The reference scaled to size, as the thumbnail is.
@@ -44,6 +69,8 @@ private slots:
     void decode_truncatedFileWithProfile_keepsTheProfile();
     void decode_animationOverThePixelLimit_isRefused();
     void decode_animationOfFourGigabytes_isRefused();
+    void decode_framesUpToTheScanLimit_lookedAtAhead_data();
+    void decode_framesUpToTheScanLimit_lookedAtAhead();
     void decode_targetSize_decodesAtTheFittedSize_data();
     void decode_targetSize_decodesAtTheFittedSize();
     void decode_targetSize_keepsTheColours_data();
@@ -191,6 +218,35 @@ void TestWebpDecoder::decode_animationOfFourGigabytes_isRefused()
     DecodeError error;
     QVERIFY(!WebpDecoder().Decode(data, DecodeOptions{4'000'000, std::nullopt, 1}, &error));
     QCOMPARE(error.reason, LoadError::Reason::TooLarge);
+}
+
+void TestWebpDecoder::decode_framesUpToTheScanLimit_lookedAtAhead_data()
+{
+    // docs/milestones/M22-critical-fixes.md: libwebp finds each frame from the
+    // first, so that looking at all of them takes the square of their count.
+    QTest::addColumn<int>("frames");
+    QTest::addColumn<bool>("scanned");
+    QTest::newRow("at the limit") << WebpDecoder::kMaxFramesScanned << true;
+    QTest::newRow("beyond") << WebpDecoder::kMaxFramesScanned + 1 << false;
+}
+
+void TestWebpDecoder::decode_framesUpToTheScanLimit_lookedAtAhead()
+{
+    QFETCH(int, frames);
+    QFETCH(bool, scanned);
+    const QByteArray data = RepeatedFrames(frames);
+    DecodeError error;
+    const std::optional<DecodedImage> decoded = WebpDecoder().Decode(data, Options(), &error);
+    QVERIFY2(decoded, qPrintable(error.message));
+    QCOMPARE(decoded->frame_count, frames);
+    QCOMPARE(decoded->delays_ms.size(), scanned ? frames : 0);  // their times
+    if (scanned) {
+        QCOMPARE(decoded->delays_ms.first(), 500);
+    }
+    // Whether each can be decoded on its own: taken as not beyond.
+    const std::unique_ptr<FrameReader> reader = WebpDecoder().OpenFrames(data, Options(), &error);
+    QVERIFY2(reader, qPrintable(error.message));
+    QCOMPARE(reader->HasIndependentFrames(), scanned);
 }
 
 void TestWebpDecoder::decode_targetSize_decodesAtTheFittedSize_data()

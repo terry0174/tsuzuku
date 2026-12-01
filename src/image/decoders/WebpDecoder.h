@@ -10,6 +10,12 @@ namespace tsuzuku {
 // Animations give their first frame until M12.
 class WebpDecoder : public ImageDecoder {
 public:
+    // The frames of animations of at most this many frames are looked at
+    // ahead: their times (DecodedImage::delays_ms), and whether each can be
+    // decoded on its own (FrameReader::HasIndependentFrames()). libwebp finds
+    // each frame from the first (docs/milestones/M22-critical-fixes.md).
+    static constexpr int kMaxFramesScanned = 5000;
+
     QString GetName() const override;
     std::optional<ImageInfo> ReadInfo(QByteArrayView data, DecodeError* error) const override;
     std::optional<DecodedImage> Decode(QByteArrayView data, const DecodeOptions& options,
