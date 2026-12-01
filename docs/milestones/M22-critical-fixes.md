@@ -78,7 +78,7 @@
 - [x] 3. 檔案操作（設計重點 2～5）。要加的測試：`test_FileTransfer`：跨磁碟的移動中，在複製的途中往來源多放一個檔案，結束後它還在、原本的資料夾保留並說明；列不出的子資料夾讓項目失敗、來源不動；`Plan()` 的來源結尾有分隔符號時目標正確、來源是根目錄時回報問題。`test_FileOperations`：Windows 上被開著（不允許刪除的共用模式）的檔案改名很快失敗、沒有產生新名稱的檔案；指向資料夾的捷徑可以永久刪除（Windows）。`test_UndoHistory`：把「 a.txt」改名為「a.txt」再復原，名稱開頭的空白還在
 - [x] 4. JPEG（設計重點 6）。要加的測試：`test_JpegDecoder`：區段之間多一個位元組的 JPEG（測試中由測試圖片插入），讀資訊與解碼都成功並附警告；漸進式的 JPEG 在第二次掃描的表頭截斷，解碼失敗或得到灰色的圖，不是未初始化的內容
 - [ ] 5. 安全性的修正（設計重點 7）。要加的測試：以特製的輸入確認時間與記憶體有上限、失敗時回報錯誤而不結束程式（細節記在本機）
-- [ ] 6. RAR 不壓縮的項目檢查 CRC（設計重點 8）。要加的測試：`test_LibarchiveReader`：RAR 4、RAR 5 不壓縮的項目改壞一個位元組，讀取回報損毀
+- [x] 6. RAR 不壓縮的項目檢查 CRC（設計重點 8）。要加的測試：`test_LibarchiveReader`：RAR 4、RAR 5 不壓縮的項目改壞一個位元組，讀取回報損毀
 - [ ] 7. M21-R2（設計重點 9）：先重現與查原因；測試依原因決定（例如可以輸入的下拉選單中，文字欄上下的空白相等）；Windows 與 WSL 截圖比較修改前後
 - [ ] 8. M21-R3（設計重點 10）。要加的測試：`test_QtPlatform`：沒有設 `QT_WAYLAND_DECORATION` 時設成程式自帶的外框；決定深淺的函式（淺色、深色、跟隨系統）；Linux 上程式自帶的外框有註冊（靜態外掛）。實際的樣子在 WSLg 確認（見待確認問題 4）
 - [ ] 9. `CHANGELOG.md` 的 1.0.2（英文與正體中文）
@@ -117,6 +117,7 @@
 ## 實作時的決定
 
 1. **JPEG 警告之後的致命錯誤**（設計重點 6）：libjpeg-turbo 3.2.1 發生過警告之後，`tj3GetErrorCode()` 對之後的致命錯誤也回報「警告」（`turbojpeg.c`），分辨不出來。這種情形與截斷的檔案相同：保留解出來的部分並附上警告，沒有解到的地方是灰色
+2. **RAR 的 CRC 不檢查的情形**（設計重點 8）：分割在多個磁碟區的檔案，與 RAR 4 中途跳著讀（seek）過的項目（算出的 CRC 不是依序讀到的資料）照舊不檢查；程式只開單一個檔案、依序讀，兩者都不會遇到
 
 ## 驗收說明
 
@@ -139,7 +140,8 @@
 ### 2026-12-02
 
 - WSL：`b8323e6` 的 Debug 與 Release 建置沒有警告，109 個測試全部通過
-- 工作項目 4：JPEG。讀檔頭時 `tj3DecompressHeader()` 失敗但只是警告（`tj3GetErrorCode()` 是 `TJERR_WARNING`），就照常讀下去，解碼時再回報同樣的警告；解碼前把圖填成灰色（128）。警告之後的致命錯誤分辨不出來（實作時的決定 1）。新增的測試（修正前都失敗）：`test_JpegDecoder` 的 `readInfo_extraneousByteBeforeAMarker_readsIt`、`decode_extraneousByteBeforeAMarker_decodesItWithTheWarning`（測試中在 `baseline.jpg` 插入一個位元組；修正前是「損毀」）、`decode_progressiveCutInItsSecondScanHeader_showsNothingUndecoded`（`progressive.jpg` 的前 303 位元組；修正前是未初始化的內容）。Windows 建置沒有警告，110 個測試全部通過
+- 工作項目 4：JPEG。讀檔頭時 `tj3DecompressHeader()` 失敗但只是警告（`tj3GetErrorCode()` 是 `TJERR_WARNING`），就照常讀下去，解碼時再回報同樣的警告；解碼前把圖填成灰色（128）。警告之後的致命錯誤分辨不出來（實作時的決定 1）。新增的測試（修正前都失敗）：`test_JpegDecoder` 的 `readInfo_extraneousByteBeforeAMarker_readsIt`、`decode_extraneousByteBeforeAMarker_decodesItWithTheWarning`（測試中在 `baseline.jpg` 插入一個位元組；修正前是「損毀」）、`decode_progressiveCutInItsSecondScanHeader_showsNothingUndecoded`（`progressive.jpg` 的前 303 位元組；修正前是未初始化的內容）。Windows 建置沒有警告，110 個測試全部通過（`687d093`）
+- 工作項目 6：RAR 的 CRC。libarchive 的 overlay 加上 `check-stored-crc.patch`：RAR 4 不壓縮的項目讀到結尾、回報結束之前比對 CRC；RAR 5 在讀出不壓縮的項目的最後一段時比對（與壓縮的項目同一個函式），結束照舊由讀取不壓縮資料的函式回報。上游的 master 也還沒有檢查（2026-12-02）。新增的測試 `test_LibarchiveReader` 的 `read_storedEntryDamaged_isCorrupt`（RAR 4、RAR 5 的測試檔改一個位元組：回報資料損毀，RAR 4 之後的項目照常讀到）；修正前兩者都讀到改壞的內容而沒有錯誤。第一版的 RAR 5 修改把項目標成已結束，下一次呼叫回報的結束位置是 0，libarchive 判為區塊的順序錯誤，完好的檔案也讀不到（既有的 `open_rar5_listsAndReadsEveryEntry` 抓到），改為只比對。解碼檢查工具比對修補前後的測試資料夾（M17 的 RAR、7z、TAR 等；RAR 4 的檔案都是不壓縮的項目）：79 個檔案的結果相同，120 張 PNG 逐位元組相同。本機重新建置 libarchive 約 5 分鐘（兩次）。Windows 建置沒有警告，110 個測試全部通過
 
 ## 驗收紀錄
 

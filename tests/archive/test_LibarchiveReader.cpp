@@ -37,6 +37,8 @@ private slots:
     void open_rar4ShiftJisNames_secondBytes5cKept();
     void open_rar5_listsAndReadsEveryEntry();
     void open_rar5UnicodeNames_asStored();
+    void read_storedEntryDamaged_isCorrupt_data();
+    void read_storedEntryDamaged_isCorrupt();
     void open_errnoLeftAtOutOfMemory_listsTheArchive();
     void open_rar5Solid_listingKeepsTheContents();
     void open_rar5SolidForItsCover_keepsThePagesOfTheArchiveRead();
@@ -269,6 +271,50 @@ void TestLibarchiveReader::open_rar5UnicodeNames_asStored()
     QVERIFY(reader);
     QVERIFY2(Names(*reader).contains(QStringLiteral("\U0001F44B\U0001F30E.txt")),
              qPrintable(Names(*reader).join(u'\n')));
+}
+
+void TestLibarchiveReader::read_storedEntryDamaged_isCorrupt_data()
+{
+    QTest::addColumn<QString>("file");
+    QTest::addColumn<QByteArray>("content");
+    QTest::addColumn<QString>("after");
+
+    // test.txt, then testdir/test.txt of the same content.
+    QTest::newRow("RAR 4") << QStringLiteral("libarchive/test_read_format_rar.rar")
+                           << QByteArray("test text document\r\n")
+                           << QStringLiteral("testdir/test.txt");
+    QTest::newRow("RAR 5") << QStringLiteral("libarchive/test_read_format_rar5_stored.rar")
+                           << QByteArray("hello libarchive test suite!\n") << QString();
+}
+
+void TestLibarchiveReader::read_storedEntryDamaged_isCorrupt()
+{
+    // An entry stored without compression, one of its bytes changed: its
+    // CRC tells, as it does for a compressed one (libarchive checked it only
+    // for compressed ones, vcpkg-ports/libarchive).
+    QFETCH(QString, file);
+    QFETCH(QByteArray, content);
+    QFETCH(QString, after);
+    QFile archive(Data(file));
+    QVERIFY(archive.open(QIODevice::ReadOnly));
+    QByteArray bytes = archive.readAll();
+    const qsizetype at = bytes.indexOf(content);
+    QVERIFY(at > 0);
+    bytes[at + 5] = char(bytes[at + 5] ^ 0x01);
+    const auto reader = OpenBytes(bytes, ArchiveFormat::Rar);
+    QVERIFY(reader);
+
+    const VfsData damaged = reader->Read(0, 1000);
+    QVERIFY2(damaged.error, damaged.bytes.constData());
+    QCOMPARE(damaged.error->kind, VfsError::Kind::DataCorrupt);
+    QVERIFY2(damaged.error->detail.contains(QStringLiteral("CRC")),
+             qPrintable(damaged.error->detail));
+    if (!after.isEmpty()) {
+        // The ones after it are read.
+        const VfsData data = reader->Read(IndexOf(*reader, after), 1000);
+        QVERIFY2(!data.error, qPrintable(data.error ? data.error->detail : QString()));
+        QCOMPARE(data.bytes, content);
+    }
 }
 
 void TestLibarchiveReader::open_errnoLeftAtOutOfMemory_listsTheArchive()

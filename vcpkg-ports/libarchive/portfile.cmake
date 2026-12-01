@@ -17,8 +17,13 @@
 #   largest preset (Ultra). Without it, libarchive allocates whatever an
 #   archive's header asks for, up to 4 GiB, and keeps it while the archive is
 #   read (as libzip did, vcpkg-ports/libzip).
-# Remove this overlay once libarchive limits them itself, or another way to
-# limit them is found.
+# - check-stored-crc.patch (docs/milestones/M22-critical-fixes.md): the CRC
+#   of a RAR or RAR 5 entry stored without compression checked at the end of
+#   its data, as that of a compressed one is. Without it, a damaged stored
+#   entry is read without an error (libarchive 3.8.11 and its master branch
+#   on 2026-12-02).
+# Remove a patch once libarchive does the same itself (limit-dictionary.patch:
+# or another way to limit them is found), and the overlay with the last one.
 
 vcpkg_from_github(
     OUT_SOURCE_PATH SOURCE_PATH
@@ -30,6 +35,7 @@ vcpkg_from_github(
         fix-buildsystem.patch
         fix-deps.patch
         limit-dictionary.patch
+        check-stored-crc.patch
 )
 
 if("xar" IN_LIST FEATURES)
