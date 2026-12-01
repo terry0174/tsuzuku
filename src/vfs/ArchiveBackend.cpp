@@ -57,33 +57,24 @@ QString CleanPath(const QString& name)
 
 // The bytes of each part of entry's path, as CleanSegments() splits the
 // decoded name: an item whose name cannot be decoded completely shows the
-// bytes of its own name. A '/' or '\' byte separates parts where the name
-// decodes the same split there: in Shift-JIS, Big5 and GBK, '\' can also be
-// the second byte of a character. RAR 4's '\' separators are '/' in the
-// name decoded (LibarchiveReader). Empty if the parts do not match.
+// bytes of its own name. The parts end at the '/' and '\' bytes that are
+// characters of their own (FilenameDecoder::SeparatorPositions()): in
+// Shift-JIS, Big5 and GBK, '\' can also be the second byte of a character.
+// RAR 4's '\' separators are '/' in the name decoded (LibarchiveReader).
+// Each part is decoded once. Empty if the parts do not match.
 QList<QByteArray> RawSegments(const ArchiveEntry& entry)
 {
     const FilenameDecoder decoder(entry.name_encoding);
     const QByteArrayView raw(entry.raw_name);
+    QList<qsizetype> ends = decoder.SeparatorPositions(raw);
+    ends.append(raw.size());
     QList<QByteArray> parts;
     QStringList names;  // the parts decoded, to be cleaned as CleanSegments() cleans
     qsizetype start = 0;
-    for (qsizetype at = 0; at <= raw.size(); ++at) {
-        if (at < raw.size()) {
-            const char byte = raw[at];
-            if (byte != '/' && byte != '\\') {
-                continue;
-            }
-            const QString before = decoder.Decode(raw.first(at));
-            const QString after = decoder.Decode(raw.sliced(at + 1));
-            if (before + QLatin1Char(byte) + after != entry.name &&
-                before + u'/' + after != entry.name) {
-                continue;
-            }
-        }
-        parts << raw.sliced(start, at - start).toByteArray();
+    for (const qsizetype end : ends) {
+        parts << raw.sliced(start, end - start).toByteArray();
         names << decoder.Decode(parts.last());
-        start = at + 1;
+        start = end + 1;
     }
     QList<QByteArray> cleaned;
     QStringList cleaned_names;

@@ -351,6 +351,32 @@ QString FilenameDecoder::Decode(QByteArrayView raw, bool* complete) const
 
 #endif
 
+QList<qsizetype> FilenameDecoder::SeparatorPositions(QByteArrayView raw) const
+{
+    QList<qsizetype> positions;
+    for (qsizetype i = 0; i < raw.size();) {
+        const auto byte = static_cast<uchar>(raw[i]);
+        if (byte < 0x80 || encoding_ == Encoding::Utf8) {
+            // ASCII is a character of its own; the other bytes of UTF-8
+            // are never '/' or '\'.
+            if (byte == '/' || byte == '\\') {
+                positions.append(i);
+            }
+            ++i;
+            continue;
+        }
+        // As Decode() goes: a character that converts takes its bytes, one
+        // that does not only its first.
+        const qsizetype length = CharacterLength(encoding_, raw, i);
+        bool complete = false;
+        if (length > 1) {
+            Decode(raw.sliced(i, length), &complete);
+        }
+        i += complete ? length : 1;
+    }
+    return positions;
+}
+
 bool FilenameDecoder::IsUtf8(QByteArrayView raw)
 {
     const qsizetype size = raw.size();

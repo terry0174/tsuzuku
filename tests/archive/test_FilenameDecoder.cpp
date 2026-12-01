@@ -56,6 +56,8 @@ private slots:
     void decode_invalidByteAmongOthers_isReplaced();
     void decode_utf8_givesTheName();
     void decode_invalidUtf8_isIncomplete();
+    void separatorPositions_charactersOfTheirOwn_data();
+    void separatorPositions_charactersOfTheirOwn();
     void detect_namesInOneEncoding_findsIt_data();
     void detect_namesInOneEncoding_findsIt();
     void detect_big5OrGbk_followsThePreference_data();
@@ -200,6 +202,35 @@ void TestFilenameDecoder::decode_invalidUtf8_isIncomplete()
     QVERIFY(!complete);
     QVERIFY(text.contains(kReplacement));
     QVERIFY(text.endsWith(QStringLiteral(".jpg")));
+}
+
+void TestFilenameDecoder::separatorPositions_charactersOfTheirOwn_data()
+{
+    // The '/' and '\' bytes that are characters of their own, as Decode()
+    // goes: not the second byte of 表 (Shift-JIS) or 功 (Big5).
+    QTest::addColumn<Encoding>("encoding");
+    QTest::addColumn<QByteArray>("bytes");
+    QTest::addColumn<QList<int>>("expected");
+    QTest::newRow("utf-8") << Encoding::Utf8 << QByteArray("a/b\\c") << QList<int>{1, 3};
+    QTest::newRow("invalid utf-8") << Encoding::Utf8 << QByteArray("\x95/\x5C") << QList<int>{1, 2};
+    QTest::newRow("shift-jis") << Encoding::ShiftJis << QByteArray("\x95\x5C\\\x8E\x86/a")
+                               << QList<int>{2, 5};
+    QTest::newRow("shift-jis, a lead byte alone")
+        << Encoding::ShiftJis << QByteArray("\x81/a\x81") << QList<int>{1};
+    QTest::newRow("shift-jis, none") << Encoding::ShiftJis << kShiftJisCover << QList<int>{};
+    QTest::newRow("big5") << Encoding::Big5 << kBig5KungFu << QList<int>{4};
+}
+
+void TestFilenameDecoder::separatorPositions_charactersOfTheirOwn()
+{
+    QFETCH(Encoding, encoding);
+    QFETCH(QByteArray, bytes);
+    QFETCH(QList<int>, expected);
+    QList<qsizetype> positions;
+    for (const int position : expected) {
+        positions << position;
+    }
+    QCOMPARE(FilenameDecoder(encoding).SeparatorPositions(bytes), positions);
 }
 
 void TestFilenameDecoder::detect_namesInOneEncoding_findsIt_data()

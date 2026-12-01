@@ -39,6 +39,11 @@ public:
     // U+FFFD, and *complete (when given) is set to false; otherwise to true.
     QString Decode(QByteArrayView raw, bool* complete = nullptr) const;
 
+    // The positions in raw of the bytes '/' and '\' that Decode() decodes as
+    // characters of their own, where the parts of a path end: in Shift-JIS,
+    // Big5 and GBK, '\' can also be the second byte of a character.
+    QList<qsizetype> SeparatorPositions(QByteArrayView raw) const;
+
     // Whether raw is valid UTF-8 (plain ASCII is).
     static bool IsUtf8(QByteArrayView raw);
 

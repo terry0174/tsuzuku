@@ -1,3 +1,4 @@
+#include <QElapsedTimer>
 #include <QFile>
 #include <QSet>
 #include <QTemporaryDir>
@@ -82,6 +83,7 @@ private slots:
     void list_foldersBeyondTheLimit_leftOutWithTheirEntries();
     void list_fileThenFolderOfOnePath_numbersTheFolder();
     void list_undecodableName_keepsTheBytes();
+    void list_undecodableNamesOfManySeparators_listedAtOnce();
     void list_undecodableFolder_keepsTheBytesOfItsName();
     void list_undecodableRar4Folder_keepsTheBytesOfItsName();
     void list_missingFolder_isNotFound();
@@ -382,6 +384,47 @@ void TestArchiveBackend::list_undecodableName_keepsTheBytes()
     QCOMPARE(broken->undecoded_name, kBrokenName);
     QCOMPARE(broken->name_encoding, QStringLiteral("Shift-JIS"));
     QCOMPARE(backend.Read(broken->path, 100).bytes, QByteArray("2"));
+}
+
+void TestArchiveBackend::list_undecodableNamesOfManySeparators_listedAtOnce()
+{
+    // The bytes of the parts of names that cannot be decoded completely are
+    // found in a time of a name's length, whatever its separators
+    // (docs/milestones/M22-critical-fixes.md): about that of names as long
+    // without them, which decoding them takes. Many times longer before.
+    constexpr int kCount = 60;
+    const auto list = [this](char filler, qint64* ms) {
+        QList<ZipEntry> entries{ZipEntry{.name = kShiftJisCover, .data = "cover"}};
+        for (int i = 0; i < kCount; ++i) {
+            entries << ZipEntry{
+                .name = QByteArray(4000, filler) + "a/\x81" + QByteArray::number(i) + ".jpg",
+                .data = "1"};
+        }
+        const QString zip = Write(QStringLiteral("%1.zip").arg(int(filler)), entries);
+        ArchiveBackend backend;
+        QElapsedTimer timer;
+        timer.start();
+        const QString folder =
+            (filler == '/' ? QString() : QString(4000, QLatin1Char(filler))) + QStringLiteral("a");
+        VfsListing listing = backend.List(VfsPath{zip, folder});
+        *ms = timer.elapsed();
+        return listing;
+    };
+    qint64 without_ms = 0;
+    const VfsListing without = list('x', &without_ms);
+    qint64 with_ms = 0;
+    const VfsListing with = list('/', &with_ms);
+    QVERIFY2(
+        with_ms < 4 * without_ms + 2000,
+        qPrintable(
+            QStringLiteral("%1 ms; %2 ms without the separators").arg(with_ms).arg(without_ms)));
+    QCOMPARE(without.nodes.size(), kCount);
+    QCOMPARE(with.nodes.size(), kCount);
+    const VfsNode* first =
+        Find(with.nodes, QString(QChar::ReplacementCharacter) + QStringLiteral("0.jpg"));
+    QVERIFY(first);
+    QCOMPARE(first->undecoded_name, QByteArray("\x81"
+                                               "0.jpg"));  // its own bytes
 }
 
 void TestArchiveBackend::list_undecodableRar4Folder_keepsTheBytesOfItsName()
