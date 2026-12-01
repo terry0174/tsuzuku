@@ -94,6 +94,9 @@ private slots:
     void decode_targetSizeTurnedImage_scalesTheStoredImage();
     void decode_targetSizeCmyk_scalesAndConverts();
     void decode_targetSizeTruncatedFile_keepsTheWarning();
+    void readInfo_extraneousByteBeforeAMarker_readsIt();
+    void decode_extraneousByteBeforeAMarker_decodesItWithTheWarning();
+    void decode_progressiveCutInItsSecondScanHeader_showsNothingUndecoded();
     void decode_targetSizeOverThePixelLimit_isRefused();
     void decode_targetSizeLosslessJpeg_decodesFullSize();
     void scanJpegMetadata_malformedSegments_findsNothing_data();
@@ -288,6 +291,69 @@ void TestJpegDecoder::decode_targetSizeTruncatedFile_keepsTheWarning()
     QVERIFY2(decoded.has_value(), qPrintable(error.message));
     QCOMPARE(decoded->image.size(), QSize(32, 24));
     QVERIFY(decoded->warnings.join(u' ').contains(QLatin1String("Premature")));
+}
+
+namespace {
+
+// The baseline test image with a byte too many before the marker after its
+// APP0 segment (at 20: SOI, then FF E0 and its 16 bytes). libjpeg warns of
+// "extraneous bytes before marker"; other viewers show such files.
+QByteArray WithExtraneousByte()
+{
+    QByteArray data = ReadTestImage(QStringLiteral("jpeg/baseline.jpg"));
+    if (data.size() > 20) {
+        data.insert(20, '\0');
+    }
+    return data;
+}
+
+}  // namespace
+
+void TestJpegDecoder::readInfo_extraneousByteBeforeAMarker_readsIt()
+{
+    // M22: any warning while the header was read made it "corrupt".
+    DecodeError error;
+    const std::optional<ImageInfo> info = JpegDecoder().ReadInfo(WithExtraneousByte(), &error);
+    QVERIFY2(info.has_value(), qPrintable(error.message));
+    QCOMPARE(
+        info->size,
+        JpegDecoder().ReadInfo(ReadTestImage(QStringLiteral("jpeg/baseline.jpg")), &error)->size);
+}
+
+void TestJpegDecoder::decode_extraneousByteBeforeAMarker_decodesItWithTheWarning()
+{
+    DecodeError error;
+    const std::optional<DecodedImage> decoded =
+        JpegDecoder().Decode(WithExtraneousByte(), DecodeOptions{}, &error);
+    QVERIFY2(decoded.has_value(), qPrintable(error.message));
+    QVERIFY(!decoded->image.isNull());
+    QVERIFY2(decoded->warnings.join(u' ').contains(QLatin1String("extraneous")),
+             qPrintable(decoded->warnings.join(u' ')));
+}
+
+void TestJpegDecoder::decode_progressiveCutInItsSecondScanHeader_showsNothingUndecoded()
+{
+    // M22: cut in the header of its second scan (at 300; the bytes after the
+    // marker and one of its length), libjpeg warns of the end, then fails on
+    // what follows. libjpeg-turbo still reports a warning, and a progressive
+    // image has written nothing by then: the image was memory never written,
+    // shown and kept. Now gray, as the parts of other formats not decoded.
+    const QByteArray data = ReadTestImage(QStringLiteral("jpeg/progressive.jpg")).left(303);
+    DecodeError error;
+    const std::optional<DecodedImage> decoded = JpegDecoder().Decode(data, DecodeOptions{}, &error);
+    if (!decoded) {
+        return;  // a failure is fine too
+    }
+    const QImage image = decoded->image.convertToFormat(QImage::Format_RGB32);
+    for (int y = 0; y < image.height(); ++y) {
+        for (int x = 0; x < image.width(); ++x) {
+            QVERIFY2(image.pixel(x, y) == qRgb(128, 128, 128),
+                     qPrintable(QStringLiteral("%1, %2: %3")
+                                    .arg(x)
+                                    .arg(y)
+                                    .arg(image.pixel(x, y), 8, 16, QLatin1Char('0'))));
+        }
+    }
 }
 
 void TestJpegDecoder::decode_targetSizeOverThePixelLimit_isRefused()

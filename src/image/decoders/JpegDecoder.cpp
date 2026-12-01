@@ -1,5 +1,6 @@
 #include "image/decoders/JpegDecoder.h"
 
+#include <QColor>
 #include <QSysInfo>
 
 #include <climits>
@@ -44,7 +45,12 @@ struct Header {
 
 std::optional<Header> ReadHeader(tjhandle handle, QByteArrayView data, DecodeError* error)
 {
-    if (tj3DecompressHeader(handle, Bytes(data), static_cast<size_t>(data.size())) != 0) {
+    // libjpeg-turbo fails also when reading the header met only a warning
+    // (for example bytes too many before a marker), the header read all the
+    // same. Such a file is read on, as other viewers do (M22: it was
+    // "corrupt"); decoding it reports the warning again.
+    if (tj3DecompressHeader(handle, Bytes(data), static_cast<size_t>(data.size())) != 0 &&
+        tj3GetErrorCode(handle) != TJERR_WARNING) {
         SetDecodeError(error, LoadError::Reason::Corrupt, ErrorText(handle));
         return std::nullopt;
     }
@@ -218,6 +224,11 @@ std::optional<DecodedImage> JpegDecoder::Decode(QByteArrayView data, const Decod
                        QStringLiteral("cannot allocate %1 x %2 pixels").arg(width).arg(height));
         return std::nullopt;
     }
+    // Gray where nothing is written, as the other decoders do (M22: the
+    // memory as it was showed). A truncated file stops writing with a
+    // warning; so does an error after a warning, which libjpeg-turbo 3.2
+    // reports as the warning: a progressive image has written nothing then.
+    image.fill(QColor(128, 128, 128));
     // Format_RGB32 is 0xffRRGGBB in native byte order: BGRA bytes on little-endian
     // machines. TurboJPEG fills the alpha byte with 255.
     const int pixel_format =
