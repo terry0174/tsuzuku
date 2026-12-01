@@ -148,6 +148,7 @@ private slots:
     void dependents_largerFont_indentedAsFarAsTheCheckBoxText();
     void notes_eachTab_rightUnderTheirSettingWithoutRoomLeft();
     void labels_ofEachRow_levelWithTheirControl();
+    void numberBoxes_besideASpinBox_theirTextsLevel();
     void spacing_largerFont_growsWithIt();
     void shortcuts_list_hasTheActionsThatWorkNow();
     void shortcuts_global_inTheOrderOfTheMenus();
@@ -891,6 +892,34 @@ void TestSettingsDialog::labels_ofEachRow_levelWithTheirControl()
         SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
         ShowOnTab(dialog, QStringLiteral("&General"));
         CheckLabelsLevelWithTheirControls(dialog);
+        if (QTest::currentTestFailed()) {
+            qWarning("font size %d", font_size);
+            return;
+        }
+    }
+}
+
+void TestSettingsDialog::numberBoxes_besideASpinBox_theirTextsLevel()
+{
+    // M21-R2: a number typed or chosen as tall as a spin box, its text where
+    // a spin box's is. In the reading width's row the list's text was a pixel
+    // higher than that of the spin box beside it: its frame was a pixel
+    // shorter (Windows) or taller (Linux), and its text 2 pixels from it,
+    // not 3.
+    ApplyTheme(ThemePreference::Dark);  // the program's style
+    const auto restore = qScopeGuard([] { ApplyFontSize(0); });
+    for (const int font_size : {0, 16, 32}) {
+        ApplyFontSize(font_size);
+        SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+        ShowOnTab(dialog, QStringLiteral("&Reading Mode"));
+        auto* percent = Find<QSpinBox>(dialog, "readingWidthPercentSpin");
+        auto* most = Find<QComboBox>(dialog, "readingMaxWidthCombo");
+        const auto* percent_text = percent->findChild<QLineEdit*>();
+        QVERIFY(percent_text);
+        QCOMPARE(most->height(), percent->height());
+        QCOMPARE(most->mapTo(&dialog, QPoint()).y(), percent->mapTo(&dialog, QPoint()).y());
+        QCOMPARE(most->lineEdit()->geometry().top(), percent_text->geometry().top());
+        QCOMPARE(most->lineEdit()->height(), percent_text->height());
         if (QTest::currentTestFailed()) {
             qWarning("font size %d", font_size);
             return;

@@ -274,7 +274,16 @@ int InterfaceStyle::pixelMetric(PixelMetric metric, const QStyleOption* option,
 QRect InterfaceStyle::subControlRect(ComplexControl control, const QStyleOptionComplex* option,
                                      SubControl sub, const QWidget* widget) const
 {
-    const QRect fusion = QProxyStyle::subControlRect(control, option, sub, widget);
+    QRect fusion = QProxyStyle::subControlRect(control, option, sub, widget);
+    if (control == CC_ComboBox && sub == SC_ComboBoxEditField) {
+        if (const auto* combo = qstyleoption_cast<const QStyleOptionComboBox*>(option);
+            combo != nullptr && combo->editable && fusion.height() > 2) {
+            // The text of an editable list where a spin box's is, so that
+            // they line up in a row (M21-R2): Fusion's frame is 3 pixels
+            // there, 2 here.
+            fusion.adjust(0, 1, 0, -1);
+        }
+    }
     const qreal scale = Scale(widget);
     if (scale <= 1.0) {
         return fusion;

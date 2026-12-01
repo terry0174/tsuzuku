@@ -238,6 +238,15 @@ public:
         QComboBox::showPopup();
     }
 
+    // As tall as a spin box of its font, which with its text placed as a
+    // spin box's (InterfaceStyle) lines them up in a row (M21-R2): a list
+    // is a pixel shorter or taller, its text a pixel higher.
+    QSize sizeHint() const override { return WithSpinBoxHeight(QComboBox::sizeHint()); }
+    QSize minimumSizeHint() const override
+    {
+        return WithSpinBoxHeight(QComboBox::minimumSizeHint());
+    }
+
 protected:
     void keyPressEvent(QKeyEvent* event) override
     {
@@ -294,8 +303,28 @@ protected:
         }
         return QComboBox::eventFilter(watched, event);
     }
+    void changeEvent(QEvent* event) override
+    {
+        if (event->type() == QEvent::FontChange || event->type() == QEvent::StyleChange) {
+            spin_box_height_ = -1;
+        }
+        QComboBox::changeEvent(event);
+    }
 
 private:
+    QSize WithSpinBoxHeight(QSize size) const
+    {
+        if (spin_box_height_ < 0) {
+            // As a layout makes it: its minimum can be the taller, from the
+            // font's leading.
+            QSpinBox spin;
+            spin.setFont(font());
+            spin_box_height_ = std::max(spin.sizeHint().height(), spin.minimumSizeHint().height());
+        }
+        size.setHeight(spin_box_height_);
+        return size;
+    }
+
     // The value of text: the special one, or a whole number in the range, as
     // a value is shown (with its unit) or without the unit, with the
     // locale's group separators ("1,600"); else none. Not the digits it
@@ -384,7 +413,8 @@ private:
     int maximum_;
     std::function<QString(int)> text_;
     int value_ = 0;
-    bool select_on_release_ = false;  // the press into the text gave the focus
+    bool select_on_release_ = false;    // the press into the text gave the focus
+    mutable int spin_box_height_ = -1;  // WithSpinBoxHeight(); -1: not known yet
 };
 
 // A note under a setting: smaller, dimmed text that wraps.
