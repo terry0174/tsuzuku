@@ -11,9 +11,12 @@
 #include <QStorageInfo>
 
 #include <algorithm>
+#include <filesystem>
+#include <system_error>
 #include <utility>
 
 #include "core/FileJob.h"
+#include "core/FileOperations.h"
 #include "diagnostics/LogCategories.h"
 #include "utils/Paths.h"
 
@@ -128,7 +131,19 @@ struct Entry {
     qint64 size = 0;
     bool is_folder = false;
     bool is_folder_link = false;
+    QString list_error;  // a folder whose items could not be listed: why
 };
+
+// Why the folder cannot be listed; empty when it can. QDir does not report
+// errors: such a folder looks empty (M22: copied as an empty folder, its
+// original was then deleted with all it held).
+QString ListingError(const QFileInfo& folder)
+{
+    std::error_code code;
+    const std::filesystem::directory_iterator items(folder.filesystemFilePath(), code);
+    // The message is in the system's language and code page.
+    return code ? QString::fromLocal8Bit(code.message()) : QString();
+}
 
 // Lists the item at root (relative empty) and all it holds, each folder
 // before what it holds.
@@ -148,14 +163,44 @@ void Scan(const QString& root, const QString& relative, QList<Entry>& entries)
         return;
     }
     entry.is_folder = true;
-    entries << entry;
     const QStringList names =
         QDir(info.filePath())
             .entryList(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System,
                        QDir::Name);
+    if (names.isEmpty()) {
+        entry.list_error = ListingError(info);
+    }
+    entries << entry;
     for (const QString& name : names) {
         Scan(root, relative.isEmpty() ? name : relative + u'/' + name, entries);
     }
+}
+
+// Deletes what was copied of the item at source, moved to another volume:
+// its entries as listed before copying, what a folder holds before the
+// folder, a folder only once it is empty (M22: listed again and deleted for
+// good, what was put in it meanwhile went too, never copied). False when
+// anything is left: with the first reason in error, or with none when only
+// folders holding items put in them since stay.
+bool DeleteCopied(const QString& source, const QList<Entry>& entries, QString* error)
+{
+    bool deleted = true;
+    for (auto entry = entries.crbegin(); entry != entries.crend(); ++entry) {
+        const QString path = entry->path.isEmpty() ? source : source + u'/' + entry->path;
+        QString reason;
+        bool not_empty = false;
+        const bool gone = entry->is_folder ? RemoveEmptyFolder(path, &reason, &not_empty)
+                                           : DeleteForGood(path, &reason);
+        if (gone) {
+            continue;
+        }
+        deleted = false;
+        if (!not_empty && error->isEmpty()) {
+            *error =
+                entry->path.isEmpty() ? reason : QStringLiteral("%1: %2").arg(Native(path), reason);
+        }
+    }
+    return deleted;
 }
 
 // What an item takes: a change of its path, or copying it entry by entry.
@@ -300,9 +345,11 @@ Runner::Outcome Runner::RunItem(const ItemWork& work)
         qCInfo(lcVfs).noquote() << "Replaced, moved to the trash:" << Native(item.target);
     }
     if (work.rename) {
-        QFile file(item.source);
-        if (!file.rename(item.target)) {
-            return Fail(item, file.errorString());
+        // A change of its path, never a copy (M22: QFile::rename() copies a
+        // file the system cannot rename, without progress or cancel).
+        QString reason;
+        if (!RenameItem(item.source, item.target, &reason)) {
+            return Fail(item, reason);
         }
         Done(item);
         return Outcome::Done;
@@ -337,11 +384,19 @@ Runner::Outcome Runner::RunItem(const ItemWork& work)
         return Fail(item, error);
     }
     if (move_) {
-        // All of it is at the target: the source goes, not to the trash.
+        // All of it is at the target: the source goes, not to the trash; what
+        // was copied of it only.
         QString delete_error;
-        if (!DeleteForGood(item.source, &delete_error)) {
+        if (!DeleteCopied(item.source, work.entries, &delete_error)) {
             // At both places now, the original perhaps in part: not moved,
             // and left as it is (the copy may hold what the original lost).
+            if (delete_error.isEmpty()) {
+                return Fail(item,
+                            QCoreApplication::translate(
+                                "FileTransfer",
+                                "Copied; items were put in the original meanwhile, so it stays "
+                                "with them."));
+            }
             return Fail(item, QCoreApplication::translate(
                                   "FileTransfer", "Copied, but the original cannot be deleted: %1")
                                   .arg(delete_error));
@@ -375,6 +430,12 @@ bool Runner::CopyEntries(const TransferItem& item, const QList<Entry>& entries, 
         } else if (entry.is_folder) {
             if (QDir().mkdir(to)) {
                 *made = *made || entry.path.isEmpty();
+                if (!entry.list_error.isEmpty()) {
+                    // Copied as it looked, empty: not all of it (M22).
+                    reason = QCoreApplication::translate("FileTransfer",
+                                                         "What it holds cannot be listed: %1")
+                                 .arg(entry.list_error);
+                }
             } else {
                 reason = qt_error_string();
                 if (entry.path.isEmpty()) {
@@ -495,7 +556,21 @@ TransferPlan FileTransfer::Plan(const QStringList& sources, const QString& folde
     TransferPlan plan;
     plan.mode = mode;
     plan.folder = folder;
+    // Named by the last part of the path, also with separators at its end
+    // ("a/第1卷/" from another program). None is left of a whole drive or
+    // share: it has no name to paste it as (M22: its name was empty, and its
+    // target the folder pasted into).
+    QStringList paths;
     for (const QString& source : sources) {
+        const QString path = QDir::cleanPath(QDir::fromNativeSeparators(source));
+        if (QFileInfo(path).fileName().isEmpty()) {
+            plan.problem = TransferProblem::RootOfAVolume;
+            plan.problem_path = source;
+            return plan;
+        }
+        paths << path;
+    }
+    for (const QString& source : std::as_const(paths)) {
         if (QFileInfo(source).isDir() && IsInside(folder, source)) {
             plan.problem = TransferProblem::IntoItself;
             plan.problem_path = source;
@@ -503,7 +578,7 @@ TransferPlan FileTransfer::Plan(const QStringList& sources, const QString& folde
         }
     }
     QSet<QString> taken;  // the names given to the items, folded
-    for (const QString& source : sources) {
+    for (const QString& source : std::as_const(paths)) {
         const QFileInfo info(source);
         const bool next_to_itself = IsSameFolder(info.absolutePath(), folder);
         if (next_to_itself && mode == TransferMode::Move) {

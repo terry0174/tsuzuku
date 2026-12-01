@@ -178,8 +178,10 @@ UndoResult UndoHistory::Undo(const UndoEntry& entry, IJobControl& control) const
         case UndoEntry::Kind::Rename:
             for (const TransferredItem& item : entry.items) {
                 next(item.target);  // one name: not stopped halfway
+                // The name it had, as it was (M22: trimmed, a space at its end
+                // was lost, and nothing changed).
                 const RenameResult renamed =
-                    operations.Rename(item.target, QFileInfo(item.source).fileName());
+                    operations.Rename(item.target, QFileInfo(item.source).fileName(), true);
                 if (renamed.problem == RenameProblem::None) {
                     result.restored << renamed.new_path;
                 } else {

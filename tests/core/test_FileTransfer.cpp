@@ -20,6 +20,11 @@
 #include "FakeShell.h"
 #include "core/FileJob.h"
 #include "core/FileTransfer.h"
+#ifdef Q_OS_WIN
+#include <windows.h>
+// After windows.h.
+#include <aclapi.h>
+#endif
 
 namespace tsuzuku {
 
@@ -101,6 +106,69 @@ FileTransfer::SameVolumeCheck SameVolume(bool same)
     };
 }
 
+// Keeps a folder from being listed while it lasts (what it holds is there,
+// but cannot be read): on Windows an entry that denies the user listing it,
+// elsewhere no permissions at all.
+class ListingDenied {
+public:
+    explicit ListingDenied(const QString& folder) : folder_(folder)
+    {
+#ifdef Q_OS_WIN
+        const std::wstring path = QDir::toNativeSeparators(folder).toStdWString();
+        if (GetNamedSecurityInfoW(path.c_str(), SE_FILE_OBJECT, DACL_SECURITY_INFORMATION, nullptr,
+                                  nullptr, &original_acl_, nullptr, &original_) != ERROR_SUCCESS) {
+            return;
+        }
+        EXPLICIT_ACCESSW deny{};
+        BuildExplicitAccessWithNameW(&deny, const_cast<LPWSTR>(L"CURRENT_USER"),
+                                     FILE_LIST_DIRECTORY, DENY_ACCESS, NO_INHERITANCE);
+        PACL denying = nullptr;
+        if (SetEntriesInAclW(1, &deny, original_acl_, &denying) != ERROR_SUCCESS) {
+            return;
+        }
+        denied_ = SetNamedSecurityInfoW(const_cast<LPWSTR>(path.c_str()), SE_FILE_OBJECT,
+                                        DACL_SECURITY_INFORMATION, nullptr, nullptr, denying,
+                                        nullptr) == ERROR_SUCCESS;
+        LocalFree(denying);
+#else
+        permissions_ = QFile::permissions(folder);
+        denied_ = QFile::setPermissions(folder, {});
+#endif
+    }
+
+    ~ListingDenied()
+    {
+#ifdef Q_OS_WIN
+        if (denied_) {
+            const std::wstring path = QDir::toNativeSeparators(folder_).toStdWString();
+            SetNamedSecurityInfoW(const_cast<LPWSTR>(path.c_str()), SE_FILE_OBJECT,
+                                  DACL_SECURITY_INFORMATION | UNPROTECTED_DACL_SECURITY_INFORMATION,
+                                  nullptr, nullptr, original_acl_, nullptr);
+        }
+        LocalFree(original_);
+#else
+        if (denied_) {
+            QFile::setPermissions(folder_, permissions_);
+        }
+#endif
+    }
+
+    ListingDenied(const ListingDenied&) = delete;
+    ListingDenied& operator=(const ListingDenied&) = delete;
+
+    bool IsDenied() const { return denied_; }
+
+private:
+    QString folder_;
+    bool denied_ = false;
+#ifdef Q_OS_WIN
+    PACL original_acl_ = nullptr;  // inside original_
+    PSECURITY_DESCRIPTOR original_ = nullptr;
+#else
+    QFile::Permissions permissions_;
+#endif
+};
+
 }  // namespace
 
 class TestFileTransfer : public QObject {
@@ -115,6 +183,8 @@ private slots:
     void plan_sameNameTwice_givesTheSecondAFreeName();
     void plan_folderIntoItself_isRefused_data();
     void plan_folderIntoItself_isRefused();
+    void plan_sourceEndingWithASeparator_isNamedAsItsFolder();
+    void plan_rootOfAVolume_isRefused();
     void resolveConflicts_eachChoice_isApplied();
     void resolveConflicts_keepBoth_takesAFreeName();
     void resolveConflicts_cancel_leavesThePlan();
@@ -137,6 +207,8 @@ private slots:
     void run_nameTakenWhileMoving_leavesTheOtherItem();
     void run_folderTakenWhileCopying_isNotCountedAsCopied();
     void run_moveWhoseOriginalStays_isNotCountedAsMoved();
+    void run_moveToAnotherVolume_itemAddedMeanwhile_staysInItsFolder();
+    void run_moveFolderHoldingOneThatCannotBeListed_failsAndLeavesTheSource();
     void run_moveManyFromOneFolder_asksForTheVolumeOnce();
     void onSameVolume_twoFoldersOfOneVolume_isTrue();
 
@@ -259,6 +331,38 @@ void TestFileTransfer::plan_folderIntoItself_isRefused()
     QCOMPARE(plan.problem, TransferProblem::IntoItself);
     QCOMPARE(plan.problem_path, Path(QStringLiteral("a/第1卷")));
     QVERIFY(plan.items.isEmpty());
+}
+
+void TestFileTransfer::plan_sourceEndingWithASeparator_isNamedAsItsFolder()
+{
+    // M22: the name of "a/第1卷/" was empty, its target the folder itself.
+    QVERIFY(QDir().mkpath(Path(QStringLiteral("a/第1卷"))));
+    for (const QString& separator : {QStringLiteral("/"), QStringLiteral("\\")}) {
+#ifndef Q_OS_WIN
+        if (separator == u"\\") {
+            continue;  // a character of the name there
+        }
+#endif
+        const TransferPlan plan = FileTransfer::Plan({Path(QStringLiteral("a/第1卷")) + separator},
+                                                     Path(QStringLiteral("b")), TransferMode::Copy);
+        QCOMPARE(plan.problem, TransferProblem::None);
+        QCOMPARE(plan.items.size(), 1);
+        QCOMPARE(plan.items[0].target, Path(QStringLiteral("b/第1卷")));
+        QVERIFY(!plan.items[0].conflict);
+    }
+}
+
+void TestFileTransfer::plan_rootOfAVolume_isRefused()
+{
+    // M22: a drive (Explorer's copy of D:) has no name to paste it as: its
+    // target was the folder pasted into, and "replace" sent that to the trash.
+    const QString root = QDir::rootPath();
+    for (const TransferMode mode : {TransferMode::Copy, TransferMode::Move}) {
+        const TransferPlan plan = FileTransfer::Plan({root}, Path(QStringLiteral("b")), mode);
+        QCOMPARE(plan.problem, TransferProblem::RootOfAVolume);
+        QCOMPARE(plan.problem_path, root);
+        QVERIFY(plan.items.isEmpty());
+    }
 }
 
 void TestFileTransfer::resolveConflicts_eachChoice_isApplied()
@@ -804,6 +908,69 @@ void TestFileTransfer::run_moveWhoseOriginalStays_isNotCountedAsMoved()
     QCOMPARE(result.failed.size(), 1);
     QCOMPARE(result.failed[0].path, Path(QStringLiteral("a/第1卷")));
     QVERIFY(Exists(Path(QStringLiteral("b/第1卷/001.jpg"))));  // the copy is kept
+}
+
+void TestFileTransfer::run_moveToAnotherVolume_itemAddedMeanwhile_staysInItsFolder()
+{
+    // M22: moved to another volume, the folder's original was deleted as
+    // listed at the end, with a file put in it while the rest was copied (a
+    // download, a sync): that file was never copied.
+    QVERIFY(QDir().mkpath(Path(QStringLiteral("a/第1卷"))));
+    CreateFile(Path(QStringLiteral("a/第1卷/001.jpg")), 5);
+    CreateFile(Path(QStringLiteral("a/第1卷/002.jpg")), 6);
+    const QString late = Path(QStringLiteral("a/第1卷/003.jpg"));
+    const TransferPlan plan = FileTransfer::Plan({Path(QStringLiteral("a/第1卷"))},
+                                                 Path(QStringLiteral("b")), TransferMode::Move);
+    FakeShell shell;
+    FileTransfer transfer(shell, SameVolume(false));
+    FakeJobControl control;
+    bool added = false;
+    control.cancel_when = [&](const FileProgress& progress) {
+        if (!added && progress.done_items > 0) {  // copying, after the folder was counted
+            CreateFile(late, 7);
+            added = true;
+        }
+        return false;
+    };
+    const TransferResult result = transfer.Run(plan, control);
+    QVERIFY(added);
+    QCOMPARE(Content(late), QByteArray(7, 'x'));  // neither copied nor deleted
+    QVERIFY(!Exists(Path(QStringLiteral("a/第1卷/001.jpg"))));
+    QVERIFY(!Exists(Path(QStringLiteral("a/第1卷/002.jpg"))));
+    QCOMPARE(Tree(Path(QStringLiteral("b/第1卷"))),
+             QStringList({QStringLiteral("001.jpg 5"), QStringLiteral("002.jpg 6")}));
+    // Not counted as moved (the folder stays), and why.
+    QVERIFY(result.done.isEmpty());
+    QCOMPARE(result.failed.size(), 1);
+    QCOMPARE(result.failed[0].path, Path(QStringLiteral("a/第1卷")));
+}
+
+void TestFileTransfer::run_moveFolderHoldingOneThatCannotBeListed_failsAndLeavesTheSource()
+{
+    // M22: a folder that could not be listed looked empty, and was "copied"
+    // as one; then the original was deleted with what it holds, as far as it
+    // could be.
+    QVERIFY(QDir().mkpath(Path(QStringLiteral("a/第1卷/sub"))));
+    CreateFile(Path(QStringLiteral("a/第1卷/001.jpg")), 5);
+    CreateFile(Path(QStringLiteral("a/第1卷/sub/002.jpg")), 6);
+    const QString hidden = Path(QStringLiteral("a/第1卷/sub"));
+    TransferResult result;
+    {
+        const ListingDenied denied(hidden);
+        QVERIFY(denied.IsDenied());
+        const TransferPlan plan = FileTransfer::Plan({Path(QStringLiteral("a/第1卷"))},
+                                                     Path(QStringLiteral("b")), TransferMode::Move);
+        FakeShell shell;
+        FileTransfer transfer(shell, SameVolume(false));
+        FakeJobControl control;
+        result = transfer.Run(plan, control);
+    }
+    QVERIFY(result.done.isEmpty());
+    QCOMPARE(result.failed.size(), 1);
+    QCOMPARE(Tree(Path(QStringLiteral("a/第1卷"))),
+             QStringList({QStringLiteral("001.jpg 5"), QStringLiteral("sub/"),
+                          QStringLiteral("sub/002.jpg 6")}));
+    QVERIFY(!Exists(Path(QStringLiteral("b/第1卷"))));  // the part copied is gone
 }
 
 void TestFileTransfer::run_moveManyFromOneFolder_asksForTheVolumeOnce()

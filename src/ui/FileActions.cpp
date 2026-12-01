@@ -617,6 +617,11 @@ void FileActions::Paste()
                                 .arg(QFileInfo(plan.problem_path).fileName()));
         return;
     }
+    if (plan.problem == TransferProblem::RootOfAVolume) {
+        ui_.ShowCannotPaste(tr("%1 is a whole drive or share, and cannot be pasted.")
+                                .arg(QDir::toNativeSeparators(plan.problem_path)));
+        return;
+    }
     if (!ResolveConflicts(plan, false) || plan.items.isEmpty()) {
         return;  // canceled; or skipped all, or cut and pasted where they are
     }
@@ -725,6 +730,11 @@ void FileActions::MoveInto(const QList<VfsPath>& items, const VfsPath& folder)
     if (plan.problem == TransferProblem::IntoItself) {
         ui_.ShowCannotMove(tr("\"%1\" cannot be moved into itself, or into a folder inside it.")
                                .arg(QFileInfo(plan.problem_path).fileName()));
+        return;
+    }
+    if (plan.problem == TransferProblem::RootOfAVolume) {
+        ui_.ShowCannotMove(tr("%1 is a whole drive or share, and cannot be moved.")
+                               .arg(QDir::toNativeSeparators(plan.problem_path)));
         return;
     }
     if (!ResolveConflicts(plan, true) || plan.items.isEmpty()) {

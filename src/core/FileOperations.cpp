@@ -20,6 +20,11 @@
 #include <windows.h>
 
 #include <vector>
+#else
+#include <fcntl.h>  // AT_FDCWD
+
+#include <cerrno>
+#include <cstdio>  // renameat2(), renamex_np()
 #endif
 
 namespace tsuzuku {
@@ -130,7 +135,9 @@ bool DeleteTree(const QString& path, const QString& top, QString* error)
     };
     const QFileInfo info(path);
     const bool link = info.isSymbolicLink() || info.isJunction();
-    if (info.isDir() && !link) {
+    // A shortcut (.lnk) is a file, though QFileInfo follows it to the folder
+    // it leads to (M22).
+    if (info.isDir() && !link && !info.isShortcut()) {
         bool deleted = true;
         const QFileInfoList entries = QDir(path).entryInfoList(
             QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System);
@@ -210,6 +217,92 @@ bool DeleteForGood(const QString& path, QString* error)
     return DeleteTree(path, path, error);
 }
 
+bool RemoveEmptyFolder(const QString& path, QString* error, bool* not_empty)
+{
+    *not_empty = false;
+    if (QDir().rmdir(path)) {
+        return true;
+    }
+    const QString reason = qt_error_string();
+    if (!QDir(path).isEmpty(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden |
+                            QDir::System)) {
+        *not_empty = true;
+        return false;
+    }
+#ifdef Q_OS_WIN
+    if (MakeWritable(path) && QDir().rmdir(path)) {
+        return true;
+    }
+#endif
+    *error = reason;
+    return false;
+}
+
+#ifndef Q_OS_WIN
+namespace {
+
+// rename() that refuses an item at target; errno set when false.
+bool RenameNoReplace(const QString& path, const QString& target)
+{
+    const QByteArray from = QFile::encodeName(path);
+    const QByteArray to = QFile::encodeName(target);
+#ifdef Q_OS_MACOS
+    return renamex_np(from.constData(), to.constData(), RENAME_EXCL) == 0;
+#else
+    if (renameat2(AT_FDCWD, from.constData(), AT_FDCWD, to.constData(), RENAME_NOREPLACE) == 0) {
+        return true;
+    }
+    if (errno != EINVAL && errno != ENOSYS) {
+        return false;
+    }
+    // A file system that cannot refuse to replace: checked first.
+    if (ItemExists(target)) {
+        errno = EEXIST;
+        return false;
+    }
+    return ::rename(from.constData(), to.constData()) == 0;
+#endif
+}
+
+}  // namespace
+#endif
+
+bool RenameItem(const QString& path, const QString& target, QString* error)
+{
+#ifdef Q_OS_WIN
+    // Without MOVEFILE_COPY_ALLOWED (no copy) or MOVEFILE_REPLACE_EXISTING.
+    // Changing only the case is a rename of the same item.
+    if (MoveFileExW(WindowsPath(path).c_str(), WindowsPath(target).c_str(), 0)) {
+        return true;
+    }
+    *error = qt_error_string(static_cast<int>(GetLastError()));
+    return false;
+#else
+    // Changing only the case where the case does not count (macOS, FAT): the
+    // target is this item. Through another name, as Qt does: straight to it
+    // is refused as taken, or does nothing.
+    if (ItemExists(target) && QFileInfo(target) == QFileInfo(path)) {
+        for (int attempt = 0; attempt < 16; ++attempt) {
+            const QString between = QStringLiteral("%1.%2.rename").arg(path).arg(attempt);
+            if (!RenameNoReplace(path, between)) {
+                continue;
+            }
+            if (RenameNoReplace(between, target)) {
+                return true;
+            }
+            *error = qt_error_string(errno);
+            RenameNoReplace(between, path);  // back
+            return false;
+        }
+    }
+    if (RenameNoReplace(path, target)) {
+        return true;
+    }
+    *error = qt_error_string(errno);
+    return false;
+#endif
+}
+
 bool SystemShell::MoveToTrash(const QString& path, QString* trash_path, QString* error)
 {
     // Qt does not delete for good what the system cannot put in the trash
@@ -248,10 +341,8 @@ bool SystemShell::RestoreFromTrash(const QString& trash_path, const QString& pat
         *error = qt_error_string();
         return false;
     }
-    // In the trash of its own volume: a change of path.
-    QFile item(trash_path);
-    if (!item.rename(path)) {
-        *error = item.errorString();
+    // In the trash of its own volume: a change of path, never a copy (M22).
+    if (!RenameItem(trash_path, path, error)) {
         return false;
     }
     const QString record = TrashRecordOf(trash_path);
@@ -418,15 +509,15 @@ CreateFolderResult FileOperations::CreateFolder(const QString& folder, const QSt
     return result;
 }
 
-RenameResult FileOperations::Rename(const QString& path, const QString& new_name)
+RenameResult FileOperations::Rename(const QString& path, const QString& new_name, bool as_given)
 {
     RenameResult result;
-    const QString name = new_name.trimmed();
+    const QString name = as_given ? new_name : new_name.trimmed();
     if (name.isEmpty()) {
         result.problem = RenameProblem::EmptyName;
         return result;
     }
-    if (!IsValidName(name)) {
+    if (!as_given && !IsValidName(name)) {
         result.problem = RenameProblem::InvalidName;
         return result;
     }
@@ -442,10 +533,8 @@ RenameResult FileOperations::Rename(const QString& path, const QString& new_name
         result.problem = RenameProblem::NameTaken;
         return result;
     }
-    QFile file(path);
-    if (!file.rename(target)) {
+    if (!RenameItem(path, target, &result.reason)) {
         result.problem = RenameProblem::Failed;
-        result.reason = file.errorString();
         qCWarning(lcVfs).noquote() << "Cannot rename" << QDir::toNativeSeparators(path) << "to"
                                    << name << ":" << result.reason;
         return result;

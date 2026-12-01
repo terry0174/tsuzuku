@@ -197,6 +197,7 @@ private slots:
     void paste_cut_movesThemHereAndEmptiesTheClipboard();
     void paste_copiedIntoTheirOwnFolder_namesTheCopies();
     void paste_folderIntoItself_saysWhyAndPastesNothing();
+    void paste_rootOfADrive_saysWhyAndPastesNothing();
     void paste_nameTaken_asksAndFollowsTheAnswers();
     void paste_nameTakenAnsweredForAll_asksOnce();
     void paste_questionCanceled_pastesNothing();
@@ -562,6 +563,20 @@ void TestFileActions::paste_folderIntoItself_saysWhyAndPastesNothing()
     QVERIFY(ui_.cannot_paste[0].contains(QLatin1String("Vol 1")));
     QVERIFY(ui_.progress_titles.isEmpty());
     QVERIFY(!QFileInfo::exists(Data(QStringLiteral("Vol 1/Vol 1"))));
+}
+
+void TestFileActions::paste_rootOfADrive_saysWhyAndPastesNothing()
+{
+    // M22: Explorer's copy of a drive (D:\): no name to paste it as. Of a
+    // drive holding the folder too: that it is a drive, not "into itself".
+    const QString root = QDir::rootPath();
+    PutOnClipboard({root}, false);
+    NavigateAndWait();
+    actions_->Paste();
+    QCOMPARE(ui_.cannot_paste.size(), 1);
+    QVERIFY2(ui_.cannot_paste[0].contains(QDir::toNativeSeparators(root)),
+             qPrintable(ui_.cannot_paste[0]));
+    QVERIFY(ui_.progress_titles.isEmpty());
 }
 
 void TestFileActions::paste_nameTaken_asksAndFollowsTheAnswers()

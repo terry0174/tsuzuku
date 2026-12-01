@@ -27,7 +27,8 @@ enum class ConflictChoice {
 // Why nothing can be pasted.
 enum class TransferProblem {
     None,
-    IntoItself,  // a folder into itself, or into a folder it holds
+    IntoItself,     // a folder into itself, or into a folder it holds
+    RootOfAVolume,  // a drive or a share as a whole: it has no name to paste it as
 };
 
 // An item to paste: a file, or a folder with all it holds.

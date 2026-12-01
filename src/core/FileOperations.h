@@ -69,6 +69,17 @@ public:
 // failed).
 bool DeleteForGood(const QString& path, QString* error);
 
+// Removes the folder at path when it is empty, a read-only one too. One that
+// holds items stays: false with not_empty set and no error.
+bool RemoveEmptyFolder(const QString& path, QString* error, bool* not_empty);
+
+// Renames, or moves within its volume, the file or folder at path to
+// target: never over an item there, and never by copying. (QFile::rename()
+// copies a file the system cannot rename, then deletes the original: the
+// whole file, on the thread that asked, M22.) False with the system's
+// reason in error.
+bool RenameItem(const QString& path, const QString& target, QString* error);
+
 // An item a file operation could not handle, and why (the system's message).
 struct FileOperationFailure {
     QString path;
@@ -129,8 +140,9 @@ public:
     // nothing. Refused: no name, a name the file system does not take (on
     // Windows also \ : * ? " < > |, device names such as CON or NUL, and a
     // dot at the end), or the name of another item there. Changing only the
-    // case is a new name.
-    RenameResult Rename(const QString& path, const QString& new_name);
+    // case is a new name. as_given: new_name as it is, neither trimmed nor
+    // checked (undoing a rename: the name the item had, M22).
+    RenameResult Rename(const QString& path, const QString& new_name, bool as_given = false);
     // Puts item back from the trash, where it was (undoing Delete()).
     bool RestoreFromTrash(const TrashedItem& item, QString* error);
 

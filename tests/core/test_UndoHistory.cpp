@@ -79,6 +79,7 @@ private slots:
     void add_nothingChanged_keepsNothing();
     void getLast_isTheLatestOperation();
     void undo_rename_givesTheOldNameBack();
+    void undo_renameFromANameWithASpaceAround_givesItBackAsItWas();
     void undo_trash_restoresEachItem();
     void undo_copy_movesTheCopiesToTheTrash();
     void undo_newFolder_movesItToTheTrash();
@@ -185,6 +186,24 @@ void TestUndoHistory::undo_rename_givesTheOldNameBack()
     QCOMPARE(result.restored, QStringList{Path(QStringLiteral("a/001.jpg"))});
     QVERIFY(Exists(Path(QStringLiteral("a/001.jpg"))));
     QVERIFY(!Exists(Path(QStringLiteral("a/封面.jpg"))));
+}
+
+void TestUndoHistory::undo_renameFromANameWithASpaceAround_givesItBackAsItWas()
+{
+    // M22: undone with the checks of a new name, the old name lost its space
+    // and was the name now: "undone", but nothing changed.
+    CreateFile(Path(QStringLiteral("a/001.jpg")));  // renamed from " 001.jpg"
+    FakeShell shell;
+    UndoHistory history(shell);
+    history.AddRename(Path(QStringLiteral("a/ 001.jpg")), Path(QStringLiteral("a/001.jpg")));
+    const UndoEntry entry = history.TakeLast();
+    FakeJobControl control;
+    QTest::ignoreMessage(QtInfoMsg, QRegularExpression(QStringLiteral("Renamed")));
+    const UndoResult result = history.Undo(entry, control);
+    QVERIFY(result.failed.isEmpty());
+    QCOMPARE(result.restored, QStringList{Path(QStringLiteral("a/ 001.jpg"))});
+    QVERIFY(Exists(Path(QStringLiteral("a/ 001.jpg"))));
+    QVERIFY(!Exists(Path(QStringLiteral("a/001.jpg"))));
 }
 
 void TestUndoHistory::undo_trash_restoresEachItem()

@@ -105,6 +105,9 @@ private slots:
     void rename_invalidName_isRefused_data();
     void rename_invalidName_isRefused();
     void rename_missingItem_failsWithAReason();
+#ifdef Q_OS_WIN
+    void rename_fileHeldOpen_failsWithoutCopyingIt();
+#endif
     void createFolder_inFolder_makesItAndLogsIt();
     void createFolder_nameTaken_takesTheNextNumber();
     void createFolder_folderMissing_failsWithAReason();
@@ -120,6 +123,9 @@ private slots:
     void systemShell_deleteFolder_removesItWithItsContent();
     void systemShell_deleteFolderWithLink_keepsWhatTheLinkPointsTo();
     void systemShell_deleteLink_keepsWhatItPointsTo();
+#ifdef Q_OS_WIN
+    void systemShell_deleteFolderWithShortcut_deletesTheShortcutOnly();
+#endif
     void systemShell_deleteMissing_failsWithAReason();
 
 private:
@@ -436,6 +442,30 @@ void TestFileOperations::rename_missingItem_failsWithAReason()
     QVERIFY(!result.reason.isEmpty());
 }
 
+#ifdef Q_OS_WIN
+void TestFileOperations::rename_fileHeldOpen_failsWithoutCopyingIt()
+{
+    // M22: when the system cannot rename a file, QFile::rename() copies it to
+    // the new name and deletes the original. Held open by another program, the
+    // whole file was copied (on the thread that asked: seconds for a large
+    // archive), then the copy deleted again, as the original could not be.
+    const QString path = Path(QStringLiteral("第1卷.zip"));
+    CreateFile(path);
+    QFile held(path);
+    QVERIFY(held.open(QIODevice::ReadOnly));  // others may read it, not delete it
+    FakeShell shell;
+    FileOperations operations(shell);
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("Cannot rename")));
+    const RenameResult result = operations.Rename(path, QStringLiteral("第2卷.zip"));
+    QCOMPARE(result.problem, RenameProblem::Failed);
+    // The reason is the system's, not that of a copy whose original stayed.
+    QVERIFY2(!result.reason.contains(QLatin1String("Cannot remove source file")),
+             qPrintable(result.reason));
+    QVERIFY(!QFileInfo::exists(Path(QStringLiteral("第2卷.zip"))));
+    QVERIFY(QFileInfo::exists(path));
+}
+#endif
+
 void TestFileOperations::createFolder_inFolder_makesItAndLogsIt()
 {
     // M10-03.
@@ -636,6 +666,25 @@ void TestFileOperations::systemShell_deleteFolderWithLink_keepsWhatTheLinkPoints
     QVERIFY(!QFileInfo::exists(folder));
     QVERIFY(QFileInfo::exists(target + QStringLiteral("/keep.jpg")));
 }
+
+#ifdef Q_OS_WIN
+void TestFileOperations::systemShell_deleteFolderWithShortcut_deletesTheShortcutOnly()
+{
+    // M22: a shortcut (.lnk) to a folder was taken for that folder, as
+    // QFileInfo follows it: not listed, not removed, the folder not deleted.
+    const QString target = Path(QStringLiteral("elsewhere"));
+    QVERIFY(QDir().mkpath(target));
+    CreateFile(target + QStringLiteral("/keep.jpg"));
+    const QString folder = Path(QStringLiteral("to delete"));
+    QVERIFY(QDir().mkpath(folder));
+    QVERIFY(QFile::link(target, folder + QStringLiteral("/下一卷.lnk")));
+    SystemShell shell;
+    QString error;
+    QVERIFY2(shell.DeletePermanently(folder, &error), qPrintable(error));
+    QVERIFY(!QFileInfo::exists(folder));
+    QVERIFY(QFileInfo::exists(target + QStringLiteral("/keep.jpg")));
+}
+#endif
 
 void TestFileOperations::systemShell_deleteLink_keepsWhatItPointsTo()
 {

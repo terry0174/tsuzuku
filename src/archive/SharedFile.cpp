@@ -2,6 +2,7 @@
 
 #include <QDir>
 #include <QFile>
+#include "utils/Paths.h"
 
 #ifdef Q_OS_WIN
 #ifndef NOMINMAX
@@ -16,26 +17,9 @@ namespace tsuzuku {
 
 #ifdef Q_OS_WIN
 
-namespace {
-
-// The path for CreateFileW(): native separators, and the prefix for long
-// paths, which Windows otherwise refuses past MAX_PATH characters.
-std::wstring NativePath(const QString& path)
-{
-    QString native = QDir::toNativeSeparators(path);
-    if (native.size() >= MAX_PATH - 12) {
-        native = native.startsWith(QStringLiteral("\\\\"))
-                     ? QStringLiteral("\\\\?\\UNC\\") + native.mid(2)
-                     : QStringLiteral("\\\\?\\") + native;
-    }
-    return native.toStdWString();
-}
-
-}  // namespace
-
 std::optional<void*> OpenSharedFile(const QString& path, VfsError* error)
 {
-    const HANDLE handle = CreateFileW(NativePath(path).c_str(), GENERIC_READ,
+    const HANDLE handle = CreateFileW(WindowsPath(path).c_str(), GENERIC_READ,
                                       FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
                                       nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (handle == INVALID_HANDLE_VALUE) {
