@@ -847,10 +847,12 @@ int PreviewPanel::GetSpreadIndex() const
 
 QList<int> PreviewPanel::GetSpreadPages() const
 {
+    // Only pages of the list (M22): the main window reads them from it.
     QList<int> pages;
-    if (index_ >= 0) {
+    if (index_ >= 0 && index_ < GetPageCount()) {
         const Spread spread = GetSpreadOf(index_);
-        for (int page = spread.first_page; page <= spread.GetLastPage(); ++page) {
+        for (int page = spread.first_page; page <= spread.GetLastPage() && page < GetPageCount();
+             ++page) {
             pages.append(page);
         }
     }
@@ -1482,6 +1484,10 @@ void PreviewPanel::OnItemsReady()
 {
     const int before = index_;
     pages_ = navigator_.GetImages();
+    // The page shown, in the new list at once: the pairing below tells of it
+    // and its signals are answered at once (M22: the index of a page gone was
+    // past the end of a shorter list). A folder gone to has not got it.
+    index_ = path_.host.isEmpty() ? -1 : IndexOf(path_);
     // Their sizes, while a page is shown, not in the thumbnail mode (code
     // review): around the page where it is listed now, or the first page of
     // a folder gone to.

@@ -272,6 +272,10 @@ void ReadingPanel::Clear()
     active_ = false;
     wanted_ = VfsPath();
     jumped_ = -1;
+    // No current page until it is shown again (M22): the pages may change
+    // meanwhile, and the main window reads them by it when the reading mode
+    // is entered again, before a page is shown. Not told: it is being left.
+    current_ = -1;
     const bool was_loading = loading_;
     loading_ = false;
     StopScrolling();

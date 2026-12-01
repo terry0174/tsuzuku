@@ -236,6 +236,9 @@ private slots:
     void previewMode_key2WithoutImages_saysSo();
     void previewMode_key2WhileListing_saysNothingYet();
     void previewMode_fileActions_workOnThePageShown();
+    void previewMode_lastPageGone_showsTheNewLastPage();
+    void previewMode_doublePageLastSpreadGone_showsTheNewLastSpread();
+    void readingMode_enteredAgainAfterPagesWentInThePreviewMode_showsAPageOfTheList();
     void previewMode_navigationActions_backAndUpLeaveAndForwardIsOff();
     void previewMode_failedPage_isReportedToTheErrorCenter();
     void previewMode_statusBar_showsThePageItsNameAndTheZoom();
@@ -2868,6 +2871,82 @@ void TestMainWindow::previewMode_fileActions_workOnThePageShown()
     }
     QTest::keyClick(Preview(window), Qt::Key_Escape);
     QVERIFY(Action(window, "action_global_rename")->isEnabled());  // 002.jpg selected
+}
+
+void TestMainWindow::previewMode_lastPageGone_showsTheNewLastPage()
+{
+    // M22: the last page deleted (here by another program, then refreshed),
+    // the list one shorter: the status bar read the pages by the index of the
+    // page gone, past the end of the list.
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album,
+                 {QStringLiteral("001.png"), QStringLiteral("002.png"), QStringLiteral("003.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    NavigateAndWait(window, album);
+    ShowWithFocusInList(window);
+    List(window)->setCurrentIndex(List(window)->model()->index(2, 0));  // 003.png
+    QTest::keyClick(List(window), Qt::Key_Return);
+    QVERIFY(window.IsPreviewMode());
+    QCOMPARE(Preview(window)->GetPagePath().GetName(), QStringLiteral("003.png"));
+    QVERIFY(QFile::remove(album + QStringLiteral("/003.png")));
+    QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
+    window.GetNavigator().Refresh();
+    QVERIFY(ready.wait());
+    QTRY_COMPARE(Preview(window)->GetPagePath().GetName(), QStringLiteral("002.png"));
+    QCOMPARE(Preview(window)->GetPageIndex(), 1);
+}
+
+void TestMainWindow::previewMode_doublePageLastSpreadGone_showsTheNewLastSpread()
+{
+    // M22: in the double page, the first page single: 001 | 002 003 | 004.
+    // The last one deleted, the index of the page gone was past the end of
+    // the list, for the status bar and the double page's actions.
+    settings_->SetDoublePage(true);
+    settings_->SetDoublePageFirstPageSingle(true);
+    settings_->SetDoublePageWidePageSingle(false);  // the 64 x 48 test images side by side
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png"),
+                         QStringLiteral("003.png"), QStringLiteral("004.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    NavigateAndWait(window, album);
+    ShowWithFocusInList(window);
+    List(window)->setCurrentIndex(List(window)->model()->index(3, 0));  // 004.png
+    QTest::keyClick(List(window), Qt::Key_Return);
+    QVERIFY(window.IsPreviewMode());
+    QTRY_COMPARE(Preview(window)->GetSpreadPages(), QList<int>({3}));
+    QVERIFY(QFile::remove(album + QStringLiteral("/004.png")));
+    QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
+    window.GetNavigator().Refresh();
+    QVERIFY(ready.wait());
+    QTRY_COMPARE(Preview(window)->GetSpreadPages(), QList<int>({1, 2}));
+}
+
+void TestMainWindow::readingMode_enteredAgainAfterPagesWentInThePreviewMode_showsAPageOfTheList()
+{
+    // M22: the reading mode left at its last page, pages deleted in the
+    // preview mode: entering the reading mode again read its pages by the
+    // page it was left at, past the end of the shorter list.
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album,
+                 {QStringLiteral("001.png"), QStringLiteral("002.png"), QStringLiteral("003.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterReadingIn(window, album, 2);
+    QTRY_VERIFY(Reading(window)->GetCurrentPage() >= 1);  // at the end of the column
+    QTest::keyClick(Reading(window), Qt::Key_2);          // the preview mode
+    QVERIFY(window.IsPreviewMode());
+    QVERIFY(QFile::remove(album + QStringLiteral("/002.png")));
+    QVERIFY(QFile::remove(album + QStringLiteral("/003.png")));
+    QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
+    window.GetNavigator().Refresh();
+    QVERIFY(ready.wait());
+    QTRY_COMPARE(Preview(window)->GetPagePath().GetName(), QStringLiteral("001.png"));
+    QTest::keyClick(Preview(window), Qt::Key_3);  // the reading mode again
+    QVERIFY(window.IsReadingMode());
+    QTRY_COMPARE(Reading(window)->GetCurrentPage(), 0);
+    QCOMPARE(Reading(window)->GetPageCount(), 1);
 }
 
 void TestMainWindow::previewMode_navigationActions_backAndUpLeaveAndForwardIsOff()

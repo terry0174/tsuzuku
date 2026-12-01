@@ -89,8 +89,10 @@ public:
     const QList<VfsNode>& GetPages() const { return pages_; }
     int GetPageCount() const { return static_cast<int>(pages_.size()); }
     // The page at the middle of the view (目前的頁), or the page a jump went
-    // to while the view is there; -1 without pages.
-    int GetCurrentPage() const { return current_; }
+    // to while the view is there; -1 without pages, and while the panel is
+    // not shown (Clear()). Always one of the pages (M22: the main window
+    // reads them by it).
+    int GetCurrentPage() const { return current_ < GetPageCount() ? current_ : -1; }
     // Its image; empty without pages.
     VfsPath GetCurrentPath() const;
 

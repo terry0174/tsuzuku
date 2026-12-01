@@ -234,7 +234,8 @@ public:
     const QList<VfsNode>& GetPages() const { return pages_; }
     int GetPageCount() const { return static_cast<int>(pages_.size()); }
     // The page shown or being loaded: -1 when it is not among the pages (yet).
-    int GetPageIndex() const { return index_; }
+    // Always one of the pages (M22: the main window reads them by it).
+    int GetPageIndex() const { return index_ < GetPageCount() ? index_ : -1; }
     // Its image; empty when there is none.
     VfsPath GetPagePath() const { return path_; }
     // A page asked for is not shown yet.

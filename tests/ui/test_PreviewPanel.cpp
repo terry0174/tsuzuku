@@ -222,6 +222,7 @@ private slots:
     void resize_smaller_scalesThePageAgain();
     void refresh_imageGone_showsThePageInItsPlace();
     void refresh_lastPageGone_showsTheNewLastPage();
+    void refresh_fewerPages_thePagesGivenAreInTheList();
     void refresh_noImagesLeft_saysSo();
     void escape_asksToLeave();
     void contextMenu_mouseOrKey_isAskedForWhereItIs();
@@ -930,6 +931,44 @@ void TestPreviewPanel::refresh_lastPageGone_showsTheNewLastPage()
     QVERIFY(ready.wait(kTimeoutMs));
     QCOMPARE(panel->GetPagePath(), PathOf(QStringLiteral("003.png")));
     QCOMPARE(panel->GetPageIndex(), 2);
+}
+
+void TestPreviewPanel::refresh_fewerPages_thePagesGivenAreInTheList()
+{
+    // Listed again with fewer pages, the last one shown gone (M22): as the
+    // panel tells of the new list (the pairing, the page), the pages it gives
+    // are in that list. The main window reads them at once.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(320, 240));
+    QVERIFY(panel);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("004.jpg")));
+    QStringList outside;
+    const auto check = [&panel, &outside](const QString& when) {
+        const int count = panel->GetPageCount();
+        if (panel->GetPageIndex() >= count) {
+            outside << QStringLiteral("%1: page %2 of %3")
+                           .arg(when)
+                           .arg(panel->GetPageIndex())
+                           .arg(count);
+        }
+        for (const int page : panel->GetSpreadPages()) {
+            if (page < 0 || page >= count) {
+                outside
+                    << QStringLiteral("%1: spread page %2 of %3").arg(when).arg(page).arg(count);
+            }
+        }
+    };
+    connect(panel.get(), &PreviewPanel::SpreadsChanged, panel.get(),
+            [&check] { check(QStringLiteral("spreads changed")); });
+    connect(panel.get(), &PreviewPanel::PageChanged, panel.get(),
+            [&check] { check(QStringLiteral("page changed")); });
+    backend_->AddFolder(
+        kFolder,
+        {{QStringLiteral("001.jpg")}, {QStringLiteral("002.png")}, {QStringLiteral("003.png")}});
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    navigator_->Refresh();
+    QVERIFY(ready.wait(kTimeoutMs));
+    QVERIFY2(outside.isEmpty(), qPrintable(outside.join(QStringLiteral("; "))));
 }
 
 void TestPreviewPanel::refresh_noImagesLeft_saysSo()

@@ -152,6 +152,7 @@ private slots:
     void pageFailedForNow_notReadAgainWhileNear_butWhenNearAgain();
     void locationChanged_thePagesGo();
     void clear_stopsLoadingAndLetsThePagesGo();
+    void clear_thenFewerPages_noCurrentPageOutsideTheList();
     void bands_pageEnlarged_scaledNearTheViewAndLetGoFurther();
     void bands_bilinear_noneEnlargedAsItIsDrawn();
     void bands_widthChanged_scaledAgainAtIt();
@@ -720,6 +721,26 @@ void TestReadingPanel::clear_stopsLoadingAndLetsThePagesGo()
     QCoreApplication::sendPostedEvents();
     QVERIFY(panel->GetLoadedPage(4) == nullptr);
     QVERIFY(panel->GetLoadedPage(5) == nullptr);
+}
+
+void TestReadingPanel::clear_thenFewerPages_noCurrentPageOutsideTheList()
+{
+    // Left at the last page (cleared), the list shorter meanwhile (M22): no
+    // current page is given outside the list. The main window reads it when
+    // the reading mode is entered again, before the page is shown.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 120));
+    QVERIFY(panel);
+    QVERIFY(ShowAndSettle(*panel, 5));
+    QCOMPARE(panel->GetCurrentPage(), 5);
+    panel->Clear();
+    QCOMPARE(panel->GetCurrentPage(), -1);  // none while it is not shown
+    backend_->AddFolder(kBook, {{PageName(0)}, {PageName(1)}, {PageName(2)}});
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    navigator_->Refresh();
+    QVERIFY(ready.wait(kTimeoutMs));
+    QCOMPARE(panel->GetPageCount(), 3);
+    QCOMPARE(panel->GetCurrentPage(), -1);
 }
 
 void TestReadingPanel::bands_pageEnlarged_scaledNearTheViewAndLetGoFurther()
