@@ -73,7 +73,7 @@
 
 每一項：先寫能重現問題的測試（修正前失敗）→ 修正 → 建置沒有警告 → 全部測試通過 → 格式化 → commit。標「先重現」的，重現不了就記下並劃掉。
 
-- [ ] 1. 版本號改為 1.0.2（`CMakeLists.txt`、`vcpkg.json`）
+- [x] 1. 版本號改為 1.0.2（`CMakeLists.txt`、`vcpkg.json`）
 - [ ] 2. 頁的清單變短之後的索引（設計重點 1）。要加的測試：`test_MainWindow`：預覽模式在最後一頁時刪除那個檔案並重新列出（單頁、雙頁各一）；閱讀模式到最後一頁 → 切到預覽 → 刪除一頁 → 回閱讀模式。兩個面板：清單變短後，對外給的索引在範圍內
 - [ ] 3. 檔案操作（設計重點 2～5）。要加的測試：`test_FileTransfer`：跨磁碟的移動中，在複製的途中往來源多放一個檔案，結束後它還在、原本的資料夾保留並說明；列不出的子資料夾讓項目失敗、來源不動；`Plan()` 的來源結尾有分隔符號時目標正確、來源是根目錄時回報問題。`test_FileOperations`：Windows 上被開著（不允許刪除的共用模式）的檔案改名很快失敗、沒有產生新名稱的檔案；指向資料夾的捷徑可以永久刪除（Windows）。`test_UndoHistory`：把「 a.txt」改名為「a.txt」再復原，名稱開頭的空白還在
 - [ ] 4. JPEG（設計重點 6）。要加的測試：`test_JpegDecoder`：區段之間多一個位元組的 JPEG（測試中由測試圖片插入），讀資訊與解碼都成功並附警告；漸進式的 JPEG 在第二次掃描的表頭截斷，解碼失敗或得到灰色的圖，不是未初始化的內容
@@ -132,6 +132,7 @@
 - 讀現況：各項問題的程式（`PreviewPanel`、`ReadingPanel`、`MainWindow`、`FileTransfer`、`FileOperations`、`UndoHistory`、`JpegDecoder`、`ArchiveBackend`、`ContentNavigator`、`InterfaceStyle`），libarchive 3.8.11 的 RAR 讀取、libjpeg-turbo 3.2.1 的 `tj3DecompressHeader()` 與 `tj3GetErrorCode()`（vcpkg 的原始碼），Qt 6.12.1 的 `QFile::rename()`、`QDir::rename()`（後者也會複製，設計重點 4 因此改用系統呼叫），`third_party/` 與第三方授權說明的做法
 - 計畫草稿與待確認問題 1～4（`ea5a6eb`）
 - 負責人：1～4 照建議，計畫定案；問到「桌面是深色、程式是淺色」：外框照程式的外觀（淺色），寫進設計重點 10 與驗收清單第 7 項
+- 工作項目 1：版本號 1.0.2，建置沒有警告、110 個測試全部通過
 
 ## 驗收紀錄
 
