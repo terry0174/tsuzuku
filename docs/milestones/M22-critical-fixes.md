@@ -16,7 +16,7 @@
   - 頁的清單變短之後，以過期的索引讀取頁：預覽模式刪除最後一頁、閱讀 → 預覽 → 刪除一頁 → 回閱讀模式。Debug 版會中止，Release 版是未定義行為
   - 檔案操作：跨磁碟的移動會刪掉沒有複製到的檔案；貼上磁碟的根目錄時，目標變成目的資料夾本身；改名失敗時在介面執行緒複製整個檔案；永久刪除指向資料夾的捷徑失敗；復原改名時舊名稱前後的空白被去掉
   - JPEG：檔頭有警告就被當成損毀；警告之後的致命錯誤顯示沒有寫入過的內容
-  - 安全性的修正：特製的壓縮檔與動畫讓程式耗用大量的記憶體或時間（4 項）。細節記在本機，1.0.2 發布後補進這份文件
+  - 安全性的修正：特製的壓縮檔與動畫讓程式耗用大量的記憶體或時間（4 項，見現況 4；1.0.2 發布後補上細節）
   - RAR 不壓縮（stored）的項目沒有檢查 CRC
   - M21-R2：Linux 上可以輸入的下拉選單文字偏上
   - M21-R3：Linux（Wayland）的視窗外框跟著程式的深淺
@@ -43,7 +43,11 @@
 3. **JPEG**：
    - `JpegDecoder` 的 `ReadHeader()` 把 `tj3DecompressHeader()` 的非 0 一律當成損毀；libjpeg-turbo 3.2.1 在讀檔頭時只要有「警告」也回傳 -1。檔頭有小瑕疵（區段之間多了幾個位元組等）、其他看圖軟體打得開的 JPEG，在這裡顯示損毀。解碼的階段本來就接受警告（保留解得出來的部分）
    - `Decode()` 的圖在解碼前沒有初始化（`QImage` 的這個建構式不填像素），而 libjpeg-turbo 的 `tj3GetErrorCode()` 在發生過警告之後一律回傳「警告」，之後的致命錯誤也一樣：漸進式的 JPEG 在後面的掃描損毀時，被當成「有警告但解出來了」，顯示那塊記憶體原本的內容並放進快取
-4. **安全性**：4 項，都要特製的檔案才會發生，一般的漫畫檔不會遇到；`SECURITY.md` 把「特製的檔案讓程式無止境地耗用記憶體或時間」列為安全問題。細節記在本機，1.0.2 發布後補進這份文件。其中一項要修改 libarchive 的修補（`vcpkg-ports/libarchive`）
+4. **安全性**：4 項，都要特製的檔案才會發生，一般的漫畫檔不會遇到；`SECURITY.md` 把「特製的檔案讓程式無止境地耗用記憶體或時間」列為安全問題。其中一項要修改 libarchive 的修補（`vcpkg-ports/libarchive`）。細節在 1.0.2 發布後補上：
+   - **極深、極長的路徑**：`ArchiveBackend` 建立壓縮檔中的資料夾時，每一層都產生到那一層為止的完整路徑，深度 d 時約 d² 個字元；名稱的長度與深度沒有上限，而且每個項目都從第一層開始逐層查詢，同一條很深的資料夾下有大量項目時，時間是項目數 × 深度 × 長度。`LibarchiveReader` 保存的名稱總量也沒有上限：壓縮過的 TAR（pax 的名稱最長 1 MiB）可以用很小的檔案宣稱大量的長名稱。`ContentNavigator` 在執行緒池中的三個工作（找前後的資料夾、列出、找資料夾）沒有接住例外，記憶體不足時程式結束
+   - **無法解碼的名稱中有大量分隔符號**：`RawSegments()` 每遇到一個 `/` 或 `\`，就把前後兩段各解碼一次再比較：時間是分隔符號數 × 名稱長度
+   - **7z 宣稱大量的項目**：libarchive 3.8.11 的項目上限是 1 億，在回傳第一個項目之前就依檔頭宣稱的數量配置項目表（每個約 88 位元組，1 億個約 8.8 GB）與串流的陣列；檔頭可以是壓縮過的，檔頭宣稱的大小也決定配置的大小
+   - **動畫的影格時間**：AVIF 解出第一格之後逐格查詢時間（libavif 每次從頭累加：平方，各格各有時間紀錄時是立方）；WebP 逐格走影格的串列（每次從開頭找：平方）。每次解第一格都做（縮圖、封面、頁面、預載），不能取消
 5. **RAR 不壓縮的項目**：libarchive 3.8.11 讀 RAR 4 不壓縮的項目時，資料讀完的那一次呼叫在比對 CRC 之前就回報結束（`archive_read_format_rar_read_data()` 的 `offset_seek >= unp_size`），CRC 的檢查走不到；RAR 5 不壓縮的項目同樣沒有比對（實作時以原始碼確認）。損毀的資料會當成正常的頁交給解碼器。M17 工作項目 7 發現，負責人當時決定不回報上游
 6. **M21-R2**：WSL 的 Xvfb 量到可以輸入的下拉選單（設定的字體大小、閱讀模式的「最多」）的文字比旁邊的數字欄與標籤高約 1 像素；數字欄、一般的下拉選單沒有偏。程式自己的樣式（`InterfaceStyle`）只在字體放大時調整左右的寬度，上下的位置是 Fusion 決定的；樣式表中文字欄的內距不是原因（M21-01）
 7. **M21-R3**：Wayland 上的外框由 Qt 畫，程式選了 Qt 的 GNOME 樣式外框（`ChooseQtPlatform()` 設 `QT_WAYLAND_DECORATION=adwaita`，M19 決定 17）。Qt 6.12.1 的這個外掛（`qwaylandadwaitadecoration.cpp`）只依桌面的設定服務（xdg-desktop-portal 的 `color-scheme`）決定深淺，不看程式的外觀；WSL 沒有這個服務，一律淺色。程式預設是深色，淺色的桌面上一打開就不一致。Qt 的開發版（2026-11）仍是同樣的做法
@@ -59,7 +63,11 @@
 4. **改名不再複製**：Qt 6.12.1 的 `QFile::rename()` 在系統的改名失敗時（任何原因），檔案一律改用整個複製再刪除；`QDir::rename()` 內部也是呼叫它（看了 6.12.1 的 `qfile.cpp`、`qdir.cpp`）。三處改用不會複製的系統呼叫：Windows 是 `MoveFileExW`（不帶 `MOVEFILE_COPY_ALLOWED`，目的已存在時失敗），Linux 是 `renameat2`（`RENAME_NOREPLACE`），macOS 是 `renamex_np`（`RENAME_EXCL`）；失敗就回報。只改大小寫的改名（Windows）照舊可以
 5. **捷徑與復原**：刪除的判斷加上 `isShortcut()`（同 `FileTransfer.cpp`）；復原改名時照原本的名稱改回，不修剪、不檢查合法性
 6. **JPEG**：讀檔頭時，錯誤只是警告而且寬高有效，就照常讀，警告附在結果上（圖片資訊、錯誤清單看得到）；解碼前先把圖填成灰色（PNG、WebP、JPEG XL 的解碼器都這樣做），致命錯誤的判斷再以 libjpeg-turbo 的原始碼確認，能分辨時當成錯誤
-7. **安全性**：限制處理量並接住失敗（細節記在本機）；libarchive 的部分加在 overlay 的修補中
+7. **安全性**：限制處理量並接住失敗；libarchive 的部分加在 overlay 的修補中（細節在 1.0.2 發布後補上）：
+   - **路徑**：清理後超過 4,096 個字元或 128 層的項目略過（記錄一次警告與數量）；建立資料夾時先以整個上層路徑查詢，已經建好就直接用；資料夾路徑的字元總數上限 1,600 萬（約 32 MB），超過時需要新資料夾的項目略過。`LibarchiveReader` 的名稱總量（原始的位元組）上限 32 MiB，超過時與項目太多相同（顯示「太大」）。`ContentNavigator` 的三個工作接住例外：記憶體不足回報 `OutOfMemory`，其他回報 `Other`
+   - **分隔符號**：改為線性的做法：`FilenameDecoder::SeparatorPositions()` 照解碼時逐字元的切法走一次，記下自成一個字元的 `/`、`\`，`RawSegments()` 在這些位置切開、各段解碼一次。結果與原本逐一試切相同，不設額度（解碼量的額度在 Windows 上仍要十幾秒，所以不用）
+   - **7z**：libarchive 的 overlay 加上 `limit-7z-header.patch`：項目上限 10 萬（與程式自己的上限相同），檔頭在檔案中與解碼後的大小上限 64 MiB；超過時顯示「太大」，不是「損毀」
+   - **動畫**：影格超過上限時不預先收集全部的時間：AVIF 512 格（時間表每格一筆時約 2,200 萬步）、WebP 5,000 格（約 1,250 萬步）。WebP 超過時也不檢查是否都能各自解碼（逐格解碼，結果相同、只是不平行）；這時圖片資訊顯示不出動畫的長度
 8. **RAR 的 CRC**：在 libarchive 的 overlay 加修補：不壓縮的項目讀完時比對 CRC，不符就回報錯誤（頁顯示「損毀」）
 9. **M21-R2**：先以 Qt 6.12.1 的原始碼查出原因（Fusion 擺放下拉選單內的文字欄、`QLineEdit` 的上下置中），在 WSL 的 Xvfb 與 Windows 截圖比較，再決定修法（例如在 `InterfaceStyle` 調整文字欄的上下位置）。Windows 也有同樣 1 像素的差，兩個平台一起修（待確認問題 5）
 10. **M21-R3：程式自帶 GNOME 樣式的外框**：
@@ -77,7 +85,7 @@
 - [x] 2. 頁的清單變短之後的索引（設計重點 1）。要加的測試：`test_MainWindow`：預覽模式在最後一頁時刪除那個檔案並重新列出（單頁、雙頁各一）；閱讀模式到最後一頁 → 切到預覽 → 刪除一頁 → 回閱讀模式。兩個面板：清單變短後，對外給的索引在範圍內
 - [x] 3. 檔案操作（設計重點 2～5）。要加的測試：`test_FileTransfer`：跨磁碟的移動中，在複製的途中往來源多放一個檔案，結束後它還在、原本的資料夾保留並說明；列不出的子資料夾讓項目失敗、來源不動；`Plan()` 的來源結尾有分隔符號時目標正確、來源是根目錄時回報問題。`test_FileOperations`：Windows 上被開著（不允許刪除的共用模式）的檔案改名很快失敗、沒有產生新名稱的檔案；指向資料夾的捷徑可以永久刪除（Windows）。`test_UndoHistory`：把「 a.txt」改名為「a.txt」再復原，名稱開頭的空白還在
 - [x] 4. JPEG（設計重點 6）。要加的測試：`test_JpegDecoder`：區段之間多一個位元組的 JPEG（測試中由測試圖片插入），讀資訊與解碼都成功並附警告；漸進式的 JPEG 在第二次掃描的表頭截斷，解碼失敗或得到灰色的圖，不是未初始化的內容
-- [x] 5. 安全性的修正（設計重點 7）。要加的測試：以特製的輸入確認時間與記憶體有上限、失敗時回報錯誤而不結束程式（細節記在本機）
+- [x] 5. 安全性的修正（設計重點 7）。要加的測試：以特製的輸入確認時間與記憶體有上限、失敗時回報錯誤而不結束程式（細節見現況 4、設計重點 7）
 - [x] 6. RAR 不壓縮的項目檢查 CRC（設計重點 8）。要加的測試：`test_LibarchiveReader`：RAR 4、RAR 5 不壓縮的項目改壞一個位元組，讀取回報損毀
 - [x] 7. M21-R2（設計重點 9）：先重現與查原因；測試依原因決定（例如可以輸入的下拉選單中，文字欄上下的空白相等）；Windows 與 WSL 截圖比較修改前後
 - [x] 8. M21-R3（設計重點 10）。要加的測試：`test_QtPlatform`：沒有設 `QT_WAYLAND_DECORATION` 時設成程式自帶的外框；決定深淺的函式（淺色、深色、跟隨系統）；Linux 上程式自帶的外框有註冊（靜態外掛）。實際的樣子在 WSLg 確認（見待確認問題 4）
@@ -146,7 +154,7 @@
   - 頁的清單變短之後的索引：預覽模式刪除最後一頁、閱讀 → 預覽 → 刪除一頁 → 閱讀，不再當掉
   - 檔案操作：在不同的磁碟之間移動只刪除複製了、之後沒有改變的項目；整個磁碟與網路分享不能貼上；改名不再複製整個檔案；指向資料夾的捷徑可以永久刪除；復原改名照原本的名稱
   - JPEG：檔頭只有警告時照常顯示；沒有解出來的地方是灰色（CMYK 也是）
-  - 安全性的修正 4 項（細節在 1.0.2 發布後補上）；RAR 不壓縮的項目檢查 CRC
+  - 安全性的修正 4 項（細節在 1.0.2 發布後補上：現況 4、設計重點 7）；RAR 不壓縮的項目檢查 CRC
   - M21-R2（Windows 與 Linux）、M21-R3（Linux 的外框，程式自帶的外掛）
   - 版本 1.0.2 與 `CHANGELOG.md`
   - 測試與檢查（`d7ef8aa`）：Windows 全部 110 個測試通過，建置沒有警告，格式與 clang-check（250 個檔案）通過；WSL 的 Debug、Release 沒有警告、109 個全部通過
@@ -201,10 +209,10 @@
 - 工作項目 4：JPEG。讀檔頭時 `tj3DecompressHeader()` 失敗但只是警告（`tj3GetErrorCode()` 是 `TJERR_WARNING`），就照常讀下去，解碼時再回報同樣的警告；解碼前把圖填成灰色（128）。警告之後的致命錯誤分辨不出來（實作時的決定 1）。新增的測試（修正前都失敗）：`test_JpegDecoder` 的 `readInfo_extraneousByteBeforeAMarker_readsIt`、`decode_extraneousByteBeforeAMarker_decodesItWithTheWarning`（測試中在 `baseline.jpg` 插入一個位元組；修正前是「損毀」）、`decode_progressiveCutInItsSecondScanHeader_showsNothingUndecoded`（`progressive.jpg` 的前 303 位元組；修正前是未初始化的內容）。Windows 建置沒有警告，110 個測試全部通過（`687d093`）
 - 工作項目 6：RAR 的 CRC。libarchive 的 overlay 加上 `check-stored-crc.patch`：RAR 4 不壓縮的項目讀到結尾、回報結束之前比對 CRC；RAR 5 在讀出不壓縮的項目的最後一段時比對（與壓縮的項目同一個函式），結束照舊由讀取不壓縮資料的函式回報。上游的 master 也還沒有檢查（2026-12-02）。新增的測試 `test_LibarchiveReader` 的 `read_storedEntryDamaged_isCorrupt`（RAR 4、RAR 5 的測試檔改一個位元組：回報資料損毀，RAR 4 之後的項目照常讀到）；修正前兩者都讀到改壞的內容而沒有錯誤。第一版的 RAR 5 修改把項目標成已結束，下一次呼叫回報的結束位置是 0，libarchive 判為區塊的順序錯誤，完好的檔案也讀不到（既有的 `open_rar5_listsAndReadsEveryEntry` 抓到），改為只比對。解碼檢查工具比對修補前後的測試資料夾（M17 的 RAR、7z、TAR 等；RAR 4 的檔案都是不壓縮的項目）：79 個檔案的結果相同，120 張 PNG 逐位元組相同。本機重新建置 libarchive 約 5 分鐘（兩次）。Windows 建置沒有警告，110 個測試全部通過（`ce3dc89`）
 - WSL：`ce3dc89`（含 `687d093`）的 Debug 與 Release 建置沒有警告，109 個測試全部通過；overlay 改了，先重新設定（vcpkg 重新建置 libarchive）
-- 工作項目 5（安全性）的第 1 項：新增 6 個測試（修正前都失敗）。Windows 建置沒有警告，110 個測試全部通過。內容在 1.0.2 發布後補上（`d41b899`）
+- 工作項目 5（安全性）的第 1 項：新增 6 個測試（修正前都失敗）。Windows 建置沒有警告，110 個測試全部通過。內容在 1.0.2 發布後補上，見 M22 結案後的紀錄（`d41b899`）
 - 工作項目 5 的第 2 項：新增 2 個測試（其中 1 個在修正前失敗，另一個測新加的函式）。Windows 建置沒有警告，110 個測試全部通過；建置時連續遇到 LNK1235，原因是增量連結讓測試執行檔的 PDB 長到每個 700 MB 以上（`build/dev/tests` 共 24 GB），刪掉超過 200 MB 的 `.pdb`、`.ilk` 後正常（`6dd3803`）
 - 工作項目 5 的第 3 項：libarchive 的 overlay 加上 `limit-7z-header.patch`；新增 3 個測試、既有的 1 個加 2 列（修正前都失敗）。解碼檢查工具比對修補前後的測試資料夾：結果與 PNG 都相同。本機重新建置 libarchive 約 5 分鐘。Windows 建置沒有警告，110 個測試全部通過（`4c6c5e1`）
-- 工作項目 5 的第 4 項：新增 2 個測試（各 2 列，「超過」的列在修正前失敗）。Windows 建置沒有警告，110 個測試全部通過。工作項目 5 完成，內容在 1.0.2 發布後補上（`22ce49d`）
+- 工作項目 5 的第 4 項：新增 2 個測試（各 2 列，「超過」的列在修正前失敗）。Windows 建置沒有警告，110 個測試全部通過。工作項目 5 完成，內容在 1.0.2 發布後補上，見 M22 結案後的紀錄（`22ce49d`）
 - WSL：`4c6c5e1`（含第 1～3 項）的 Debug 與 Release 建置沒有警告，109 個測試全部通過
 - 工作項目 7：M21-R2。以截圖工具（設定對話框的每一頁，可以輸入的下拉選單與數字欄顯示同樣的「100%」，量框、文字欄與文字的列）在 Windows 與 WSL 的 Xvfb 量：兩個平台都是下拉選單的文字高 1 像素（實作時的決定 3）。負責人選兩個平台一起修（待確認問題 5）。修正後兩個平台在系統字體與 32 點時，閱讀模式那列的下拉選單與數字欄的框、文字欄、文字的列都相同；Windows 與 Linux 的對話框大小不變（系統字體、32 點）。新增的測試 `test_SettingsDialog` 的 `numberBoxes_besideASpinBox_theirTextsLevel`（系統字體、16 點、32 點，同高、文字欄的位置相同；修正前高度 22 對 23）。第一版只取數字欄的建議高度，16 點時差 1（數字欄的最小建議高度較高），改為兩者中較大的。Windows 建置沒有警告，110 個測試全部通過（`6b52fa5`）
 - 暫停（負責人要關機）：工作項目 1～7 完成，都已 push。WSL 驗過到 `4c6c5e1`；`22ce49d`（工作項目 5 的第 4 項）與 `6b52fa5` 只在 Windows 跑過全部測試，下次先在 WSL 建置並測試。下一步：工作項目 8（M21-R3：程式自帶 GNOME 樣式的外框；上游的原始碼已下載到本機，要在 WSL 安裝 weston 確認），再來是 9（`CHANGELOG.md`）、10（交付前的檢查）。遇到的問題：建置時連續的 LNK1235 是測試執行檔的 PDB 過大（見第 2 項的紀錄）
@@ -250,6 +258,11 @@
 - CI（`2312fe3`，46888990857）：7 個工作全部通過（覆蓋率：行 92.9%、函式 97.2%）
 - 第三次交付
 - 負責人：驗收通過
+- 負責人發布 1.0.2（2026-12-02，發布流程 46903773719 建立的草稿）。補上安全性的修正（工作項目 5）的細節：現況 4、設計重點 7；各項的測試（修正前都失敗）：
+  - 第 1 項，路徑（`d41b899`）：`test_ArchiveBackend` 的 `list_entryBeyondTheLimits_isLeftOut`（名稱 4,096／4,097 個字元、路徑 128／129 層的項目，超過的略過；修正前 5 個都列出）、`list_foldersBeyondTheLimit_leftOutWithTheirEntries`（100 個項目各 128 層、路徑約 3,900 個字元；修正後列出 62 個完整的與 1 個建到一半的，38 個略過；修正前 100 個都列出，約 100 MB）；`test_LibarchiveReader` 的 `open_namesBeyondTheLimit_isTooLarge`（gzip 的 TAR，68 個 50 萬位元組的名稱，檔案約 35 KB；修正前照常開啟）；`test_ContentNavigator` 的 `listing_throws_reportsTheErrorWhenReady`、`findSibling_parentThrows_toldWhyNone`、`goToSibling_parentThrows_saysWhy`（列出時丟出 `std::bad_alloc`；修正前在 WSL 確認程式中止）
+  - 第 2 項，分隔符號（`6dd3803`）：`test_FilenameDecoder` 的 `separatorPositions_charactersOfTheirOwn`（新的函式）；`test_ArchiveBackend` 的 `list_undecodableNamesOfManySeparators_listedAtOnce`（60 個名稱各有 4,000 個 `/` 與無法解碼的位元組，與同樣長度、沒有分隔符號的名稱比較時間；修正前在 WSL 的 Debug 是 27,971 對 101 毫秒）
+  - 第 3 項，7z（`4c6c5e1`）：`test_LibarchiveReader` 的 `open_7zOfMoreEntriesThanTheLimit_isTooLarge`（手工的檔頭宣稱 100,001 個項目）、`open_7zHeaderLargerThanTheLimit_isTooLarge`（檔頭宣稱 64 MiB 多 1 位元組）、`kindOfMemoryError_message_limitOrNoMemory` 加 2 列；修正前都是「損毀」
+  - 第 4 項，動畫（`22ce49d`）：`test_WebpDecoder` 的 `decode_framesUpToTheScanLimit_lookedAtAhead`（5,000／5,001 格）、`test_AvifDecoder` 的 `decode_framesUpToTheTimeLimit_giveTheirTimes`（512／513 格，每格一筆時間紀錄）；修正前「超過」的列失敗
 
 ## 驗收紀錄
 
@@ -267,4 +280,4 @@
 - 請負責人確認的：實作時的決定 1–6 照現在的做法
 - 新的待處理：M22-R1、M22-R2（交付前的程式碼審查找到、1.0.1 就有的問題，排在 M24），見 roadmap 的待處理清單
 - CI：交付前的 `2312fe3`（46888990857）7 個工作全部通過；之後只有文件的修改。給驗收的 1.0.2 是發布流程 `2312fe3`（46889007597）做的；發布的檔案在 tag `v1.0.2` 時由發布流程重新建置
-- 安全性的修正（工作項目 5）的細節在 1.0.2 發布後補上
+- 1.0.2 已發布（2026-12-02，[GitHub Release](https://github.com/terry0174/tsuzuku/releases/tag/v1.0.2)）；安全性的修正（工作項目 5）的細節在發布後補上：現況 4、設計重點 7、工作紀錄
