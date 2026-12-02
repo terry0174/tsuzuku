@@ -26,13 +26,17 @@ inline bool ItemExists(const QString& path)
 }
 
 #ifdef Q_OS_WIN
-// An absolute path for the system's calls (CreateFileW(), MoveFileExW()):
-// native separators, and the prefix for long paths, which Windows otherwise
-// refuses past MAX_PATH (260) characters (12 less for a folder).
+// path for the system's calls (CreateFileW(), MoveFileExW(),
+// std::filesystem) as Qt gives its own: absolute, native separators and the
+// prefix \\?\ (or \\?\UNC\ for a share). Without it Windows changes the
+// path, drops a space or a dot at the end of a name (M22's review: the item
+// of the name without it was renamed), and refuses it past MAX_PATH (260)
+// characters unless long paths are turned on.
 inline std::wstring WindowsPath(const QString& path)
 {
-    QString native = QDir::toNativeSeparators(path);
-    if (native.size() >= 260 - 12) {
+    QString native = QDir::toNativeSeparators(QDir::cleanPath(QFileInfo(path).absoluteFilePath()));
+    if (!native.startsWith(QStringLiteral("\\\\?\\")) &&
+        !native.startsWith(QStringLiteral("\\\\.\\"))) {
         native = native.startsWith(QStringLiteral("\\\\"))
                      ? QStringLiteral("\\\\?\\UNC\\") + native.mid(2)
                      : QStringLiteral("\\\\?\\") + native;

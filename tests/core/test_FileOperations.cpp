@@ -107,6 +107,7 @@ private slots:
     void rename_missingItem_failsWithAReason();
 #ifdef Q_OS_WIN
     void rename_fileHeldOpen_failsWithoutCopyingIt();
+    void rename_nameEndingWithASpace_renamesThatItem();
 #endif
     void createFolder_inFolder_makesItAndLogsIt();
     void createFolder_nameTaken_takesTheNextNumber();
@@ -125,6 +126,7 @@ private slots:
     void systemShell_deleteLink_keepsWhatItPointsTo();
 #ifdef Q_OS_WIN
     void systemShell_deleteFolderWithShortcut_deletesTheShortcutOnly();
+    void systemShell_deleteReadOnlyFolderOfALongPath_removesIt();
 #endif
     void systemShell_deleteMissing_failsWithAReason();
 
@@ -464,6 +466,24 @@ void TestFileOperations::rename_fileHeldOpen_failsWithoutCopyingIt()
     QVERIFY(!QFileInfo::exists(Path(QStringLiteral("第2卷.zip"))));
     QVERIFY(QFileInfo::exists(path));
 }
+
+void TestFileOperations::rename_nameEndingWithASpace_renamesThatItem()
+{
+    // M22's review: the system drops a space at the end of a name in a path
+    // without the \\?\ prefix (Qt always gives it): the item of the name
+    // without the space was renamed instead (a name from a NAS or WSL).
+    const QString spaced = Path(QStringLiteral("第1卷 "));
+    QVERIFY(QDir().mkpath(spaced));
+    CreateFile(spaced + QStringLiteral("/001.jpg"));
+    QVERIFY(QDir().mkpath(Path(QStringLiteral("第1卷"))));
+    FakeShell shell;
+    FileOperations operations(shell);
+    const RenameResult result = operations.Rename(spaced, QStringLiteral("第2卷"));
+    QCOMPARE(result.problem, RenameProblem::None);
+    QVERIFY(QFileInfo::exists(Path(QStringLiteral("第2卷/001.jpg"))));
+    QVERIFY(!QFileInfo::exists(spaced));
+    QVERIFY(QFileInfo::exists(Path(QStringLiteral("第1卷"))));
+}
 #endif
 
 void TestFileOperations::createFolder_inFolder_makesItAndLogsIt()
@@ -699,6 +719,26 @@ void TestFileOperations::systemShell_deleteLink_keepsWhatItPointsTo()
     QVERIFY(!QFileInfo::exists(link) && !QFileInfo(link).isSymLink());
     QVERIFY(QFileInfo::exists(target + QStringLiteral("/keep.jpg")));
 }
+
+#ifdef Q_OS_WIN
+void TestFileOperations::systemShell_deleteReadOnlyFolderOfALongPath_removesIt()
+{
+    // M22's review: making a read-only folder writable, the system's calls
+    // were given the path without the \\?\ prefix, which they refuse past
+    // 260 characters: the folder stayed.
+    QString folder = Path(QStringLiteral("長的路徑"));
+    while (folder.size() < 300) {
+        folder += QStringLiteral("/0123456789abcdef");
+    }
+    QVERIFY(QDir().mkpath(folder));
+    QVERIFY(QFile::setPermissions(folder, QFileDevice::ReadOwner | QFileDevice::ExeOwner |
+                                              QFileDevice::ReadUser | QFileDevice::ExeUser));
+    SystemShell shell;
+    QString error;
+    QVERIFY2(shell.DeletePermanently(Path(QStringLiteral("長的路徑")), &error), qPrintable(error));
+    QVERIFY(!QFileInfo::exists(Path(QStringLiteral("長的路徑"))));
+}
+#endif
 
 void TestFileOperations::systemShell_deleteMissing_failsWithAReason()
 {

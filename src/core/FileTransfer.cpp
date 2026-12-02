@@ -140,7 +140,14 @@ struct Entry {
 QString ListingError(const QFileInfo& folder)
 {
     std::error_code code;
-    const std::filesystem::directory_iterator items(folder.filesystemFilePath(), code);
+#ifdef Q_OS_WIN
+    // As Qt lists it (M22's review: past 260 characters, an empty folder was
+    // taken as one that cannot be listed).
+    const std::filesystem::path path(WindowsPath(folder.absoluteFilePath()));
+#else
+    const std::filesystem::path path = folder.filesystemFilePath();
+#endif
+    const std::filesystem::directory_iterator items(path, code);
     // The message is in the system's language and code page.
     return code ? QString::fromLocal8Bit(code.message()) : QString();
 }

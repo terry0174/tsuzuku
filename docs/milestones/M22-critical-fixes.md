@@ -167,6 +167,8 @@
 - WSL：`7ae4fb0`（含 `22ce49d`、`6b52fa5`）的 Debug 與 Release 建置沒有警告，109 個測試全部通過
 - 工作項目 8：M21-R3。Qt 6.12.1 的 adwaita 外框外掛（qtwayland 的 `v6.12.1`，commit `966a42a1`）複製到 `third_party/qtwayland-adwaita`，深淺改照程式的調色盤（實作時的決定 4；修改的地方有 `Tsuzuku:` 註解，README 記著更新的步驟）。`ChooseQtPlatform()` 設 `QT_WAYLAND_DECORATION=tsuzuku`。WSL 安裝 `libwayland-dev` 與 weston（待確認問題 4）。以無畫面的 weston（`--backend=headless --debug`）與 `weston-screenshooter` 截圖：修改前三種外觀的外框都是淺色；修改後深色、淺色、跟隨系統分別是深色、淺色、深色，與程式的內容相同；另以小程式在執行中切換深 → 淺 → 深，外框每次跟著變。新增的測試：`test_QtPlatform` 的 `choose_decorationNotSet_theProgramsOnLinux`（原本的 `..._gnomeStyleOnLinux`，期望改為 `tsuzuku`）、`decoration_onLinux_builtIntoTheProgram`（Linux 上靜態外掛登記一次、鍵是 `tsuzuku`，其他平台沒有）；`test_Appearance` 的 `isDarkPalette_eachTheme_asTheProgram`（深色、淺色、跟隨系統時系統是淺色與深色，不論系統的配色）；`test_MakeNotices` 也讀 `notices-linux.json`。第一次在 WSL 截圖時建置中途失敗（截圖小程式的錯誤），跑到的是修改前的程式，改為建置失敗就停止。WSL 的 Debug 以修改後的檔案建置沒有警告，109 個測試全部通過；Windows 建置沒有警告，110 個測試全部通過（`06cfebd`）
 - 工作項目 9：`CHANGELOG.md` 的 1.0.2（英文與正體中文）：當機、在不同磁碟之間移動、貼上整個磁碟、改名與捷徑、JPEG、RAR、安全性（只寫概要）、設定的數字欄、Linux 的外框；下載與已知的限制同 1.0.1，版本號改為 1.0.2
+- 工作項目 10：交付前的程式碼審查（`/code-review`）找到 15 項（這個分支造成的 8 項、原本就有的 5 項、小問題 2 項）：13 項修正，原本就有的 2 項不在這個節點的範圍（記在本機，交付時請負責人決定放到哪個節點）
+- 審查的第 1 批，Windows 的路徑：`WindowsPath()` 一律轉成絕對路徑並加上 `\\?\`（原本超過 260 字元才加），與 Qt 交給系統的路徑相同。沒有它時，Windows 會去掉名稱結尾的空白與句點：名稱結尾有空白的資料夾改名時，改到的是沒有空白的同名資料夾。永久刪除時去掉唯讀的 `MakeWritable()`、掃描時判斷資料夾列不列得出的 `ListingError()` 也改用它（原本超過 260 字元就失敗）。新增的測試：`test_FileOperations` 的 `rename_nameEndingWithASpace_renamesThatItem`（修正前改到沒有空白的資料夾）、`systemShell_deleteReadOnlyFolderOfALongPath_removesIt`（兩者只在 Windows）；`test_FileTransfer` 的 `run_copyFolderHoldingAnEmptyFolderOfALongPath_copiesIt`。後兩者在這台電腦修正前也通過（系統開了長路徑），留作回歸測試。Windows 建置沒有警告，110 個測試全部通過
 
 ## 驗收紀錄
 

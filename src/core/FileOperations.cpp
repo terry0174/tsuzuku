@@ -112,8 +112,8 @@ bool IsValidName(const QString& name)
 // Qt does not report it for folders.
 bool MakeWritable(const QString& path)
 {
-    const QString native = QDir::toNativeSeparators(path);
-    const auto* name = reinterpret_cast<const wchar_t*>(native.utf16());
+    const std::wstring native = WindowsPath(path);  // also past 260 characters (M22's review)
+    const wchar_t* name = native.c_str();
     const DWORD attributes = GetFileAttributesW(name);
     return attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_READONLY) != 0 &&
            SetFileAttributesW(name, attributes & ~DWORD(FILE_ATTRIBUTE_READONLY)) != 0;

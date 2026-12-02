@@ -190,6 +190,7 @@ private slots:
     void resolveConflicts_cancel_leavesThePlan();
     void run_copyFile_copiesItWithItsTime();
     void run_copyFolder_copiesAllItHolds();
+    void run_copyFolderHoldingAnEmptyFolderOfALongPath_copiesIt();
     void run_copyNextToItself_makesACopy();
     void run_move_movesTheItems();
     void run_moveToAnotherVolume_copiesThenDeletesTheSources();
@@ -490,6 +491,28 @@ void TestFileTransfer::run_copyFolder_copiesAllItHolds()
     QCOMPARE(result.done[0].target, Path(QStringLiteral("b/作品")));
     QCOMPARE(Tree(Path(QStringLiteral("b/作品"))), Tree(Path(QStringLiteral("a/作品"))));
     QCOMPARE(Tree(Path(QStringLiteral("b/作品"))).size(), 4);
+}
+
+void TestFileTransfer::run_copyFolderHoldingAnEmptyFolderOfALongPath_copiesIt()
+{
+    // M22's review: an empty folder is asked again whether it can be listed,
+    // by the system, which on Windows needs the \\?\ prefix past 260
+    // characters: else it was taken as unlistable and the copy failed.
+    QString deep = QStringLiteral("a/作品");
+    while (Path(deep).size() < 300) {
+        deep += QStringLiteral("/0123456789abcdef");
+    }
+    QVERIFY(QDir().mkpath(Path(deep)));
+    const TransferPlan plan = FileTransfer::Plan({Path(QStringLiteral("a/作品"))},
+                                                 Path(QStringLiteral("b")), TransferMode::Copy);
+    FakeShell shell;
+    FileTransfer transfer(shell);
+    FakeJobControl control;
+    const TransferResult result = transfer.Run(plan, control);
+    QVERIFY2(result.failed.isEmpty(),
+             qPrintable(result.failed.isEmpty() ? QString() : result.failed[0].reason));
+    QCOMPARE(result.done.size(), 1);
+    QVERIFY(QFileInfo(Path(QStringLiteral("b") + deep.mid(1))).isDir());
 }
 
 void TestFileTransfer::run_copyNextToItself_makesACopy()
