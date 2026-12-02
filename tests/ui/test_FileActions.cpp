@@ -189,6 +189,7 @@ private slots:
     void newFolder_nameTaken_takesTheNextNumber();
     void newFolder_enabled_onlyInAFolderOfTheFileSystem();
     void newFolder_cannotBeMade_saysWhy();
+    void newFolder_leftBeforeListed_editsNoName();
     void undo_newFolder_movesItToTheTrash();
     void cutCopyPaste_enabled_followTheSelectionAndTheClipboard();
     void copy_putsTheSelectedFilesOnTheClipboard();
@@ -429,6 +430,25 @@ void TestFileActions::newFolder_cannotBeMade_saysWhy()
         messages.first().first().toString().startsWith(QLatin1String("Cannot create a folder: ")),
         qPrintable(messages.first().first().toString()));
     QVERIFY(!Action("action_global_undo")->isEnabled());
+}
+
+void TestFileActions::newFolder_leftBeforeListed_editsNoName()
+{
+    // M23 (the full review): up a level before the new folder was listed (a
+    // slow location): the name of the item selected there, the folder just
+    // left, was edited.
+    QVERIFY(QDir().mkpath(Data(QStringLiteral("sub"))));
+    NavigateAndWait(VfsPath{Data(QStringLiteral("sub")), QString()});
+    window_->show();
+    QVERIFY(QTest::qWaitForWindowActive(window_.get()));
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    actions_->NewFolder();
+    QVERIFY(navigator_->GoUp());
+    QVERIFY(ready.wait());
+    QCOMPARE(navigator_->GetLocation().host, data_->path());
+    QVERIFY(QFileInfo(Data(QStringLiteral("sub/New folder"))).isDir());
+    QCOMPARE(SelectedNames(), QStringList{QStringLiteral("sub")});
+    QVERIFY(panel_->findChild<QLineEdit*>(QStringLiteral("nameEdit")) == nullptr);
 }
 
 void TestFileActions::rename_whileAnotherRuns_isRefused()

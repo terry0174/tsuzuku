@@ -997,11 +997,19 @@ void FileActions::NewFolder()
     UpdateActions();
     // As the file managers do: selected, its name being edited.
     navigator_.Refresh(VfsPath{made.path, QString()});
+    // Once listed, unless left before (M23: another folder's items were
+    // listed, and the name of the item selected there was edited).
     connect(
         &navigator_, &ContentNavigator::ItemsReady, this,
-        [this, path = made.path] {
+        [this, path = made.path, location = navigator_.GetLocation()] {
+            if (navigator_.GetLocation() != location) {
+                return;
+            }
             panel_.SelectItems({path});
-            panel_.EditSelectedName();
+            const VfsNode* current = panel_.GetCurrentNode();
+            if (current != nullptr && current->path == VfsPath{path, QString()}) {
+                panel_.EditSelectedName();
+            }
         },
         Qt::SingleShotConnection);
 }

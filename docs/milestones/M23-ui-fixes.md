@@ -117,7 +117,7 @@
 - [x] 9. 閱讀模式：結尾的停頓（2.7）、找下一個資料夾時開啟（2.8）。要加的測試：`test_ReadingPanel`：上面的頁讀到尺寸時仍算停著；找下一個資料夾時顯示指定的頁，是那一頁、沒有資料夾的提示
 - [x] 10. 主視窗：縮放比例的輸入與跳頁（3.2）、排序的存檔（3.7）、事件篩選器（3.8）。要加的測試：`test_MainWindow`：輸入縮放比例時點頁碼，開始跳頁，Esc 之後縮圖列消失；改變排序後不必關閉就存檔
 - [x] 11. 快速鍵：數字鍵盤的「+」（3.1）、快速鍵欄（3.4）、連鎖衝突（3.5）。要加的測試：`test_PreviewPanel`、`test_ReadingPanel`、`test_ThumbnailPanel`：Ctrl＋數字鍵盤的「+」放大（縮圖變大）；`test_SettingsDialog`：只按 Shift 放開、按修飾鍵後離開欄位，快速鍵不變；`test_KeyboardShortcutManager`：改變先佔了預設又改回自己的預設，被佔的預設還在
-- [ ] 12. 縮圖模式：改名的編輯框（3.3）、新增資料夾後離開（3.6）。要加的測試：`test_ThumbnailPanel`：編輯中那一列的資料改變，打的字還在；`test_FileActions`：新增資料夾後在列出之前離開，不開編輯框
+- [x] 12. 縮圖模式：改名的編輯框（3.3）、新增資料夾後離開（3.6）。要加的測試：`test_ThumbnailPanel`：編輯中那一列的資料改變，打的字還在；`test_FileActions`：新增資料夾後在列出之前離開，不開編輯框
 - [ ] 13. 拖曳中的對話框（4.1）。要加的測試：`test_BookmarkBar`：拖曳中視窗被強制回應的對話框擋住，拖曳結束，對話框關閉後的點擊不移動書籤、不交給目標
 - [ ] 14. 設定對話框：說明中的按鍵（4.2）、滑桿（4.3）、關閉時輸入中的欄位（4.4）。要加的測試：`test_SettingsDialog`：在快速鍵頁改了除錯覆蓋層的按鍵，進階頁的說明跟著變；改了放大、縮小、切換顯示方式的按鍵，閱讀模式頁寬度的說明跟著變；不在級距上的值拉走再拉回，標籤是設定的值；數字欄打了數字按 Esc，與按「關閉」相同
 - [ ] 15. 書籤：拖進自己（4.5）、放回原處（4.6）。要加的測試：`test_BookmarkTreeModel`、`test_BookmarkManagerDialog`：資料夾不能放進自己或自己裡面的資料夾，拖曳經過時不接受；`test_BookmarkStore`：移到原本的位置，不改變、不發出改變
@@ -192,6 +192,7 @@
 - 工作項目 9：重新排版移動捲動的位置時，「上次的位置」跟著移動，不算捲動；`ShowPage()` 在找下一個資料夾的途中取消找資料夾（與預覽模式相同）。新增的測試：`test_ReadingPanel` 的 `isResting_sizesOfPagesAboveRead_stillResting`（上面的頁的尺寸讀到之後仍算停著）、`showPage_whileGoingToTheNextFolder_showsThatPage`（修正前顯示第一頁），修正前都失敗
 - 工作項目 10：開始跳頁之前先結束縮放比例的輸入（不套用）；`PageSlider::StartKeyboard()` 在焦點立刻離開而取消時回報沒有開始；改變排序方式後排定存檔；主視窗解構時先移除應用程式的事件篩選器（沒有單獨的測試）。新增的測試：`test_MainWindow` 的 `previewMode_goToPage_pageNumberClickedWhileTypingTheScale_startsIt`、`sortMenu_changed_isSavedWithoutClosing`，修正前都失敗
 - 工作項目 11：`KeyboardShortcutManager::TriggerKeypadPlus()`：沒有快速鍵用掉的 Ctrl＋數字鍵盤的「+」，觸發同一個面板中快速鍵是同樣修飾鍵＋「=」的動作，預覽、閱讀面板的按鍵處理與縮圖面板的清單的事件篩選器呼叫它（實作時的決定 2）。快速鍵欄：在欄位中按下修飾鍵以外的按鍵才算記錄，編輯結束時沒有按過、或結果是空的，快速鍵不變，欄位還原（有待「取代」的衝突時是那個按鍵）；以 Qt 6.12.1 的 `qkeysequenceedit.cpp` 確認第一下按鍵（修飾鍵也是）就清空、放開 1 秒後或離開時結束（實作時的決定 3）。讀設定時的衝突先解決改變之間的，再為保留了按鍵的改變清掉重疊的預設。新增的測試：`test_PreviewPanel`、`test_ReadingPanel`、`test_ThumbnailPanel` 的 Ctrl＋數字鍵盤的「+」與「-」；`test_SettingsDialog` 的 `shortcuts_onlyAModifierPressed_keepsTheShortcut`、`shortcuts_focusLeftAfterAModifier_keepsTheShortcut`、`shortcuts_chordImported_keptWhenItsFieldIsLeft`；`test_KeyboardShortcutManager` 的 `load_changeGoneBackAfterTakingADefault_theDefaultStays`（修正前預覽、閱讀模式的「下一張」沒有按鍵）。以上修正前都失敗；另有新函式本身的 `triggerKeypadPlus_withModifiers_triggersTheActionOfEqualsAsThem`。`test_SettingsDialog` 的 `Record()` 先在欄位中按一個按鍵，同實際的記錄（原本只設定按鍵，修正後不算記錄）
+- 工作項目 12：`ThumbnailDelegate::setEditorData()` 只在編輯框還沒填過時填入名稱（Qt 的 `QAbstractItemView::dataChanged()` 對編輯中的那一列每次都再呼叫它）；新增資料夾之後等下一次列出的連線，只在位置仍是原本的、新的資料夾是目前的項目時編輯名稱。新增的測試：`test_ThumbnailPanel` 的 `editSelectedName_rowChangedWhileEditing_keepsTheTextTyped`（修正前編輯框變回「001.jpg」）、`test_FileActions` 的 `newFolder_leftBeforeListed_editsNoName`，修正前都失敗
 
 ## 驗收紀錄
 

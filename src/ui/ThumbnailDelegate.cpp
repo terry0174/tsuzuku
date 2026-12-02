@@ -29,6 +29,9 @@ public:
 
     // How much of the name is selected when it gets the focus first.
     void SetSelectedLength(int length) { selected_length_ = length; }
+    // Whether the name was put in (ThumbnailDelegate::setEditorData()).
+    bool IsFilled() const { return filled_; }
+    void SetFilled() { filled_ = true; }
 
 protected:
     bool event(QEvent* event) override
@@ -53,6 +56,7 @@ protected:
 private:
     int selected_length_ = 0;
     bool selected_ = false;
+    bool filled_ = false;
 };
 
 constexpr int kPadding = 6;
@@ -468,8 +472,15 @@ QWidget* ThumbnailDelegate::createEditor(QWidget* parent, const QStyleOptionView
 
 void ThumbnailDelegate::setEditorData(QWidget* editor, const QModelIndex& index) const
 {
-    QStyledItemDelegate::setEditorData(editor, index);  // the name
+    // Once, as the editing starts: Qt sets it again when the row changes
+    // (its thumbnail made, the cut mark), which put the name back in place of
+    // what was typed (M23).
     auto* name_edit = static_cast<NameEdit*>(editor);
+    if (name_edit->IsFilled()) {
+        return;
+    }
+    name_edit->SetFilled();
+    QStyledItemDelegate::setEditorData(editor, index);  // the name
     const QString name = name_edit->text();
     const int dot = name.lastIndexOf(u'.');
     const bool folder = NodeKind(index.data(ThumbnailModel::KindRole).toInt()) == NodeKind::Folder;

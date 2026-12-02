@@ -67,6 +67,7 @@ private slots:
     void editSelectedName_file_hasTheNameWithoutTheExtensionSelected();
     void editSelectedName_folder_hasTheWholeNameSelected();
     void editSelectedName_enter_asksForTheRename();
+    void editSelectedName_rowChangedWhileEditing_keepsTheTextTyped();
     void editSelectedName_escape_asksForNothing();
     void editSelectedName_hiddenWhileEditing_asksForTheRename();
     void editSelectedName_destroyedWhileEditing_asksForNothing();
@@ -743,6 +744,25 @@ void TestThumbnailPanel::editSelectedName_enter_asksForTheRename()
     QCOMPARE(requested[0][1].toString(), QStringLiteral("cover.jpg"));
     QCOMPARE(activated.count(), 0);  // Enter confirmed the name, it did not open the item
     QTRY_VERIFY(NameEditor() == nullptr);
+}
+
+void TestThumbnailPanel::editSelectedName_rowChangedWhileEditing_keepsTheTextTyped()
+{
+    // M23 (the full review): the row changing while its name is edited (its
+    // thumbnail made, the cut mark as the clipboard changes) put the name
+    // back in the editor: what was typed was gone, and could not be undone.
+    NavigateAndWait(work_);
+    QVERIFY(QTest::qWaitForWindowActive(panel_.get()));
+    const QModelIndex index = Model()->index(2);
+    List()->selectionModel()->setCurrentIndex(index, QItemSelectionModel::ClearAndSelect);
+    QVERIFY(panel_->EditSelectedName());
+    QLineEdit* editor = NameEditor();
+    QVERIFY(editor != nullptr);
+    QTRY_VERIFY(editor->hasFocus());
+    QTest::keyClicks(editor, QStringLiteral("cover"));
+    emit const_cast<ThumbnailModel*>(Model())->dataChanged(index, index,
+                                                           {ThumbnailModel::ThumbnailRole});
+    QCOMPARE(editor->text(), QStringLiteral("cover.jpg"));
 }
 
 void TestThumbnailPanel::editSelectedName_escape_asksForNothing()
