@@ -253,6 +253,12 @@ QList<QAction*> ReadingPanel::GetWidthActions() const
 void ReadingPanel::ShowPage(const VfsPath& path)
 {
     active_ = true;
+    // This page, not the first of a folder gone to past the end, once it is
+    // listed (M23, as the preview mode does).
+    if (opening_folder_) {
+        navigator_.CancelFolderSearch();
+        opening_folder_ = false;
+    }
     const int index = IndexOf(path);
     if (index < 0) {
         wanted_ = path;  // once listed
@@ -1781,10 +1787,14 @@ void ReadingPanel::UpdateLayout()
     const ReadingLayout::Anchor target = layout_.GetAnchor(target_);
     const double across = GetMiddleAcross();
     const bool at_jump = IsAtJump();
+    const qint64 scroll_before = scroll_;
     layout_.SetPages(sizes);
     layout_.SetBlocks(GetErrorBlocks());
     scroll_ = GetScrollOf(anchor, scroll_);
     target_ = GetScrollOf(target, target_);
+    // The view kept on what it shows, the pages above it read: not a move
+    // (M23: at the end, it said to pause again while a book's sizes came).
+    last_scroll_ += scroll_ - scroll_before;
     SetMiddleAcross(across);  // the widest may be another in the original size
     KeepJump(at_jump);
 }

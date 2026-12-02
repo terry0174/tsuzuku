@@ -139,6 +139,8 @@ private slots:
     void showPage_listed_thatPageAtTheTopOfTheView();
     void showPage_beforeTheLocationIsListed_goesThereOnceListed();
     void showPage_notInTheListing_fromTheTopAndNoLongerLoading();
+    void showPage_whileGoingToTheNextFolder_showsThatPage();
+    void isResting_sizesOfPagesAboveRead_stillResting();
     void loading_pagesInView_scaledToTheColumnWidth();
     void loading_preloadPages_thoseAroundTooNearestFirst();
     void loading_pagesLoaded_keptInTheSharedCache();
@@ -440,6 +442,58 @@ void TestReadingPanel::showPage_notInTheListing_fromTheTopAndNoLongerLoading()
     QCOMPARE(panel->GetCurrentPage(), 0);
     QTRY_VERIFY_WITH_TIMEOUT(!panel->IsLoading(), kTimeoutMs);
     QCOMPARE(shown.count(), 1);
+}
+
+void TestReadingPanel::showPage_whileGoingToTheNextFolder_showsThatPage()
+{
+    // M23 (the full review), as in the preview mode: past the end the next
+    // folder is listed, to open at its first page. A page asked for
+    // meanwhile (an image opened from elsewhere, in the reading mode) is the
+    // one shown, without the name of a folder gone to.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 120));
+    QVERIFY(panel);
+    QVERIFY(ShowAndSettle(*panel, 0));
+    backend_->Block(kOther);  // listing it waits
+    const auto unblock = qScopeGuard([this] { backend_->Unblock(kOther); });
+    QSignalSpy notices(panel.get(), &ReadingPanel::NoticeShown);
+    panel->NextFolder();
+    QTRY_COMPARE_WITH_TIMEOUT(navigator_->GetLocation().host, kOther, kTimeoutMs);
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    navigator_->Navigate(VfsPath{kBook, QString()});
+    panel->ShowPage(PagePath(3));
+    backend_->Unblock(kOther);
+    QVERIFY(ready.wait(kTimeoutMs));
+    QCOMPARE(navigator_->GetLocation().host, kBook);
+    QCOMPARE(panel->GetCurrentPage(), 3);
+    QCOMPARE(notices.count(), 0);
+}
+
+void TestReadingPanel::isResting_sizesOfPagesAboveRead_stillResting()
+{
+    // M23 (the full review): the sizes of the pages above the view arriving
+    // move the view with them, to stay on what it shows; that was taken for
+    // scrolling, and going on past the end said to pause again and again
+    // while a book's sizes were read. 001.png twice as high as the others;
+    // 002.png's size read last.
+    backend_->AddFile(PagePath(0).host, Png(QSize(200, 600), PageColour(0)));
+    backend_->AddFile(PagePath(4).host, Png(QSize(200, 300), PageColour(4)));
+    backend_->BlockHeadRead(PagePath(1));
+    const auto unblock = qScopeGuard([this] { backend_->UnblockHeadRead(PagePath(1)); });
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 400));
+    QVERIFY(panel);
+    panel->SetSmoothScrolling(false);
+    panel->ShowPage(PagePath(5));
+    QVERIFY(ScrollToTheEnd(*panel));
+    QVERIFY(WaitUntilResting(*panel));
+    QVERIFY(panel->GetLayout().IsEstimated(1));
+    const qint64 scroll = panel->GetScroll();
+    backend_->UnblockHeadRead(PagePath(1));
+    QTRY_VERIFY_WITH_TIMEOUT(
+        !panel->GetLayout().IsEstimated(0) && !panel->GetLayout().IsEstimated(1), kTimeoutMs);
+    QVERIFY(panel->GetScroll() != scroll);  // with the pages above
+    QVERIFY(panel->IsResting());
 }
 
 void TestReadingPanel::loading_pagesInView_scaledToTheColumnWidth()
