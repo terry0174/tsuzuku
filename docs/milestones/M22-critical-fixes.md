@@ -1,6 +1,6 @@
 # M22 嚴重問題的修正（1.0.2）
 
-- 狀態：進行中（2026-12-01 開始，同日計畫定案）
+- 狀態：驗收中（2026-12-02 第一次交付）。2026-12-01 開始，同日計畫定案
 - 分支：`m22-critical-fixes`
 - 對應的工作項目：project_plan.md「1.0 之後的維護」；待處理清單 M21-R2、M21-R3；2026-12-01 全面審查找到的問題中，會當掉、可能遺失資料、安全性、一般的 JPEG 被當成損毀的幾項
 
@@ -82,11 +82,11 @@
 - [x] 7. M21-R2（設計重點 9）：先重現與查原因；測試依原因決定（例如可以輸入的下拉選單中，文字欄上下的空白相等）；Windows 與 WSL 截圖比較修改前後
 - [x] 8. M21-R3（設計重點 10）。要加的測試：`test_QtPlatform`：沒有設 `QT_WAYLAND_DECORATION` 時設成程式自帶的外框；決定深淺的函式（淺色、深色、跟隨系統）；Linux 上程式自帶的外框有註冊（靜態外掛）。實際的樣子在 WSLg 確認（見待確認問題 4）
 - [x] 9. `CHANGELOG.md` 的 1.0.2（英文與正體中文）
-- [ ] 10. 交付前：`/code-review`；Windows 全部測試、clang-check；WSL 的 Debug 與 Release；`ci.yml`；發布流程（`test-release-*` 的 tag）做出 1.0.2，AppImage 放到 WSL 的 `~/release`；驗收說明
+- [x] 10. 交付前：`/code-review`；Windows 全部測試、clang-check；WSL 的 Debug 與 Release；`ci.yml`；發布流程（`test-release-*` 的 tag）做出 1.0.2，AppImage 放到 WSL 的 `~/release`；驗收說明
 
 ## 驗收清單
 
-（草稿，交付時定稿。安全性與 RAR 的 CRC 由自動測試確認。）
+（安全性、RAR 的 CRC、在不同的磁碟之間移動與網路分享的細節由自動測試確認。）
 
 | # | 操作 | 預期結果 | 結果 |
 |---|------|----------|------|
@@ -97,7 +97,7 @@
 | 5 | 開啟有檔頭警告的 JPEG（測試資料中加一張） | 正常顯示；圖片資訊（Ctrl+I）有警告 | |
 | 6 | Windows 與 Linux：設定 →「通用」的字體大小、「縮圖模式」的檔名字體大小、閱讀模式的「最多」 | 文字與旁邊的數字欄、標籤對齊（與數字欄同高） | |
 | 7 | Linux（WSLg）：外觀選深色、淺色、跟隨系統 | 外框分別是深色、淺色、深色（與程式的內容相同：WSL 沒有桌面的設定，跟隨系統時程式用深色）；切換時立刻跟著變。桌面是深色而程式選淺色的情形 WSL 沒有，由自動測試確認（外框只看程式的外觀） | |
-| 8 | CI 與發布流程（AI 交付前執行） | 全部通過 | |
+| 8 | CI 與發布流程（AI 交付前執行，連結在驗收說明） | 全部通過 | 通過（2026-12-02）：發布流程 46826588465；CI 46826576316 |
 
 ## 待確認問題
 
@@ -135,7 +135,24 @@
 
 ## 驗收說明
 
-（交付時記錄）
+**第一次交付（2026-12-02）**：
+
+- **完成**：工作項目 1–10：
+  - 頁的清單變短之後的索引：預覽模式刪除最後一頁、閱讀 → 預覽 → 刪除一頁 → 閱讀，不再當掉
+  - 檔案操作：在不同的磁碟之間移動只刪除複製了、之後沒有改變的項目；整個磁碟與網路分享不能貼上；改名不再複製整個檔案；指向資料夾的捷徑可以永久刪除；復原改名照原本的名稱
+  - JPEG：檔頭只有警告時照常顯示；沒有解出來的地方是灰色（CMYK 也是）
+  - 安全性的修正 4 項（細節在 1.0.2 發布後補上）；RAR 不壓縮的項目檢查 CRC
+  - M21-R2（Windows 與 Linux）、M21-R3（Linux 的外框，程式自帶的外掛）
+  - 版本 1.0.2 與 `CHANGELOG.md`
+  - 測試與檢查（`d7ef8aa`）：Windows 全部 110 個測試通過，建置沒有警告，格式與 clang-check（250 個檔案）通過；WSL 的 Debug、Release 沒有警告、109 個全部通過
+- **要驗收的檔案**：發布流程做出的 1.0.2（https://github.com/terry0174/tsuzuku/actions/runs/46826588465 ，`d7ef8aa`）。在那次執行的頁面下載 `windows` artifact；AppImage 已放在 WSL 的 `~/release`（第 6、7 項）
+- **要驗收的**：驗收清單第 1–7 項
+- **改了的既有測試**：
+  - `test_QtPlatform` 的 `choose_decorationNotSet_gnomeStyleOnLinux` 改名為 `choose_decorationNotSet_theProgramsOnLinux`，期望由 `adwaita` 改為程式自帶的 `tsuzuku`（Qt 6.12 以前照舊是 `adwaita`）：外框改用程式自帶的（M21-R3）
+  - `test_FileSystemBackend` 的測試小工具 `ReadDenied`：給系統的路徑加上 `\\?\`（原本對名稱結尾有空白的檔案拿掉的是另一個檔案的權限）；Linux、macOS 上也確認真的讀不到。用它的兩個既有測試改為失敗時說明可能是以 root 執行（`QVERIFY2`），檢查的內容不變
+- **程式碼審查**：15 項（這個分支造成的 8 項、原本就有的 5 項、小問題 2 項）。13 項修正（8 個 commit），另外修正審查提到的同類缺口（vfs 的路徑，1 個 commit），見工作紀錄的「審查的第 1～9 批」；原本就有的 2 項不在這個節點的範圍，記在本機，請負責人決定放到哪個節點
+- **請負責人確認**：實作時的決定 1–4（決定 4 在程式碼審查之後改為動態外掛）；不在範圍的 2 項放到哪個節點
+- **通過後**：合併到 main（ff）並 push；tag `v1.0.2` 並 push，發布流程建立 Release 的草稿，由負責人發布；版本號改回 1.1.0；待處理清單移除 M21-R2、M21-R3；1.0.2 發布後在本文件補上安全性的細節
 
 ## 工作紀錄
 
@@ -179,6 +196,11 @@
 - 審查的第 8 批，vfs 的路徑（審查的第 2 項提到同樣的缺口）：資料夾列出來是空的時再問系統原因的 `DiagnoseEmptyListing()`，與檔案開不了時再開一次取得錯誤碼的 `OpenFailureKind()`，給系統的路徑沒有 `\\?\`：名稱結尾有空白的空資料夾被當成不存在，開不了的檔案問到的是沒有空白的另一個檔案（原因變成「其他」）。改用 `WindowsPath()`。新增的測試：`test_FileSystemBackend` 的 `list_emptyFolderEndingWithASpace_returnsNoItemsAndNoError`、`read_fileEndingWithASpaceWithoutPermission_returnsAccessDenied`（Windows；修正前都失敗）；測試小工具 `ReadDenied` 也改用它（原本拿掉的是沒有空白的那個檔案的權限）。Windows 建置沒有警告，110 個測試全部通過
 - 審查的第 9 批，以 root 執行的測試：拿掉權限的測試小工具（`test_FileTransfer` 的 `ListingDenied`、`test_FileSystemBackend` 的 `ReadDenied`）在 Linux、macOS 上只看 `chmod` 成功；root 仍然讀得到，測試以不相干的方式失敗（搬移成功了、列得出內容、讀得到資料）。改為也以 `access()` 確認讀不到，失敗時說明可能是以 root 執行（仍然失敗，不略過）。WSL 以 root 執行三個測試：修改前失敗在結果，修改後失敗在這個說明；以一般使用者執行都通過。Windows 建置沒有警告，110 個測試全部通過
 - `CHANGELOG.md` 的 1.0.2 補上審查中修正、1.0.1 就有的兩項：在不同的磁碟之間移動時，途中有改變或被換成資料夾的檔案也保留；整個網路分享也不能貼上。其餘的審查項目是這個分支造成又修好的（1.0.1 沒有），或極少見的情形（名稱結尾有空白、超過 260 字元的路徑），不寫進更新說明
+- 交付前的檢查（`d7ef8aa`）：Windows 建置沒有警告、110 個測試全部通過；clang-check 250 個檔案沒有問題；改了安裝規則，本機也建置了模糊測試（`dev-fuzz`），沒有警告；WSL 的 Debug、Release 沒有警告、109 個全部通過
+- 發布流程（tag `test-release-6`，`d7ef8aa`，46826588465）全部通過：Windows 的打包與試裝、AppImage 在 22.04 建置（打包腳本新的檢查：外框外掛在 `usr/plugins/wayland-decoration-client`、程式不需要 Wayland 的函式庫）、在 22.04 與 24.04 開啟。給驗收的 1.0.2。`test-release-6` 的 tag 已刪除
+- 1.0.2 的 AppImage（46826588465 的 `linux` artifact）放到 WSL 的 `~/release`（1.0.0、1.0.1 保留），SHA-256 與 artifact 相同。AppImage 中有 Qt 的兩個外框外掛與程式自帶的 `libtsuzuku.so`；在 Xvfb（X11）試開：Tsuzuku 1.0.2、Qt 6.12.1，截圖正常；在無畫面的 weston（Wayland）試開：深色、淺色的外框照程式的外觀
+- CI（`d7ef8aa`，46826576316）：7 個工作全部通過（覆蓋率：行 92.9%、函式 97.2%）
+- 交付驗收
 
 ## 驗收紀錄
 
