@@ -14,6 +14,8 @@
 #include <windows.h>
 
 #include <aclapi.h>
+#else
+#include <unistd.h>  // access()
 #endif
 
 namespace tsuzuku {
@@ -111,7 +113,9 @@ public:
         }
         old_acl_ = old_acl;
 #else
-        applied_ = QFile::setPermissions(folder, QFileDevice::Permissions());
+        // Root reads it all the same (M22's review: as in a container).
+        applied_ = QFile::setPermissions(folder, QFileDevice::Permissions()) &&
+                   access(QFile::encodeName(folder).constData(), R_OK) != 0;
 #endif
     }
 
@@ -302,7 +306,7 @@ void TestFileSystemBackend::list_folderWithoutPermission_returnsAccessDenied()
     CreateFile(folder + QStringLiteral("/001.jpg"), 1);
 
     const ReadDenied denied(folder);
-    QVERIFY(denied.IsApplied());
+    QVERIFY2(denied.IsApplied(), "cannot take the permission away (run as root?)");
 
     FileSystemBackend backend;
     const VfsListing listing = backend.List(VfsPath{folder, QString()});
@@ -463,7 +467,7 @@ void TestFileSystemBackend::read_fileWithoutPermission_returnsAccessDenied()
     CreateFile(path, 10);
 
     const ReadDenied denied(path);
-    QVERIFY(denied.IsApplied());
+    QVERIFY2(denied.IsApplied(), "cannot take the permission away (run as root?)");
 
     FileSystemBackend backend;
     const VfsData data = backend.Read(VfsPath{path, QString()}, 100);
@@ -506,7 +510,7 @@ void TestFileSystemBackend::read_fileEndingWithASpaceWithoutPermission_returnsAc
     CreateFile(dir.filePath(QStringLiteral("private.jpg")), 10);
 
     const ReadDenied denied(path);
-    QVERIFY(denied.IsApplied());
+    QVERIFY2(denied.IsApplied(), "cannot take the permission away (run as root?)");
 
     FileSystemBackend backend;
     const VfsData data = backend.Read(VfsPath{path, QString()}, 100);

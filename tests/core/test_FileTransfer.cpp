@@ -24,6 +24,8 @@
 #include <windows.h>
 // After windows.h.
 #include <aclapi.h>
+#else
+#include <unistd.h>  // access()
 #endif
 
 namespace tsuzuku {
@@ -133,6 +135,8 @@ public:
 #else
         permissions_ = QFile::permissions(folder);
         denied_ = QFile::setPermissions(folder, {});
+        // Root lists it all the same (M22's review: as in a container).
+        listable_ = access(QFile::encodeName(folder).constData(), R_OK) == 0;
 #endif
     }
 
@@ -156,11 +160,13 @@ public:
     ListingDenied(const ListingDenied&) = delete;
     ListingDenied& operator=(const ListingDenied&) = delete;
 
-    bool IsDenied() const { return denied_; }
+    // Whether the folder cannot be listed now.
+    bool IsDenied() const { return denied_ && !listable_; }
 
 private:
     QString folder_;
     bool denied_ = false;
+    bool listable_ = false;  // all the same, as root (not on Windows)
 #ifdef Q_OS_WIN
     PACL original_acl_ = nullptr;  // inside original_
     PSECURITY_DESCRIPTOR original_ = nullptr;
@@ -1128,7 +1134,7 @@ void TestFileTransfer::run_moveFolderHoldingOneThatCannotBeListed_failsAndLeaves
     TransferResult result;
     {
         const ListingDenied denied(hidden);
-        QVERIFY(denied.IsDenied());
+        QVERIFY2(denied.IsDenied(), "cannot keep the folder from being listed (run as root?)");
         const TransferPlan plan = FileTransfer::Plan({Path(QStringLiteral("a/第1卷"))},
                                                      Path(QStringLiteral("b")), TransferMode::Move);
         FakeShell shell;
