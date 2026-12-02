@@ -22,7 +22,7 @@ Qt 的這個外掛只依桌面的設定服務（xdg-desktop-portal 的 `org.free
   - 深淺：不讀設定服務的 `color-scheme`，改照程式的調色盤（`tsuzuku::IsDarkPalette()`：視窗文字比視窗亮就是深色，與 Qt 在 Windows 上決定標題列的方式相同）。調色盤改變時（`QEvent::ApplicationPaletteChange`，Qt 送給每個視窗）跟著改。深淺兩組顏色照舊是 GNOME 的
   - 按鈕的配置與標題的字型照舊向設定服務讀
 - `tsuzuku.json`：外掛的鍵
-- `CMakeLists.txt`：靜態外掛 `TsuzukuWaylandDecoration`。只在 Linux 建置（`src/CMakeLists.txt`），需要 Qt 的 DBus、Svg、WaylandClient 的私有標頭與 libwayland-client 的開發檔（`libwayland-dev`）。連結它的程式自動匯入（`qt_add_plugin()` 的初始化物件）
+- `CMakeLists.txt`：外掛 `TsuzukuWaylandDecoration`（`libtsuzuku.so`）。只在 Linux、以 Qt 6.12 以上建置（`src/CMakeLists.txt`；較舊的 Qt 改用 Qt 的 adwaita，設定時警告），需要 Qt 的 DBus、Svg、WaylandClient 的私有標頭與 libwayland-client 的開發檔（`libwayland-dev`）。建置在程式旁邊的 `wayland-decoration-client`，AppImage 中在 `usr/plugins/wayland-decoration-client`（`cmake/Install.cmake`）：Qt 只在 Wayland 上載入它。不連結進程式：否則程式在 X11 上也需要 libwayland-client，AppImage 不帶它（M22 的程式碼審查）
 - `LGPL-3.0-only.txt`：授權的全文，上游的檔案
 
 用到 Qt 的私有 API（`QtWaylandClient/private`、`QtGui/private`）：Qt 的版本改變時要跟著更新。

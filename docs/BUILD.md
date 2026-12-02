@@ -105,7 +105,7 @@ ctest --preset dev
      libgl1-mesa-dev libegl1-mesa-dev libxkbcommon-dev libfontconfig1-dev libwayland-dev libxcb-cursor0
    ```
 
-   第一行是編譯工具：curl、zip、unzip 給 vcpkg 用，nasm 用來編譯 libjpeg-turbo 與 dav1d 的組合語言最佳化，python3 用來執行 dav1d 的建置工具 Meson。第二行是 Qt 需要的系統函式庫，其中 `libwayland-dev` 給程式自帶的 Wayland 視窗外框（[third_party/qtwayland-adwaita](../third_party/qtwayland-adwaita)，以 Qt 的私有標頭建置）用，`libxcb-cursor0` 只有在 X11 下執行程式時才需要。
+   第一行是編譯工具：curl、zip、unzip 給 vcpkg 用，nasm 用來編譯 libjpeg-turbo 與 dav1d 的組合語言最佳化，python3 用來執行 dav1d 的建置工具 Meson。第二行是 Qt 需要的系統函式庫，其中 `libwayland-dev` 給程式自帶的 Wayland 視窗外框（[third_party/qtwayland-adwaita](../third_party/qtwayland-adwaita)，以 Qt 的私有標頭建置，需要 Qt 6.12 以上：較舊的 Qt 設定時警告，改用 Qt 的外框）用，`libxcb-cursor0` 只有在 X11 下執行程式時才需要。
 2. **安裝 Qt**：選擇「Desktop」（gcc_64），預設安裝在 `~/Qt/6.12.1/gcc_64`。
 3. **取得 vcpkg** 並設定 `VCPKG_ROOT`：
 

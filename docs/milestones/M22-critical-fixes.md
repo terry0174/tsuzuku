@@ -65,7 +65,7 @@
 10. **M21-R3：程式自帶 GNOME 樣式的外框**：
     - Qt 6.12.1 的 adwaita 外框外掛（約 900 行，授權 LGPL-3.0-only 或 GPL-3.0-only 等，與 Tsuzuku 的 GPLv3 相容）放進 `third_party/`，保留原本的著作權聲明，列進 `third_party/notices.json`（第三方授權說明）
     - 只改深淺的來源：照程式的外觀（程式的調色盤），不看桌面。程式是深色時外框是 GNOME 的深色（標題列 #2E2E32，待確認問題 3 的 A），淺色時是 GNOME 的淺色（照舊），「跟隨系統」時就是桌面的深淺。所以桌面是淺色而程式是深色（預設）時外框是深色，桌面是深色而程式選淺色時外框是淺色（修正前兩者都跟著桌面）。按鈕的配置與標題的字型照舊向桌面的設定服務讀
-    - 以靜態外掛編進程式（只在 Linux、找得到 Qt 的 `WaylandClientPrivate` 時），`ChooseQtPlatform()` 改設它；使用者自己設了 `QT_WAYLAND_DECORATION` 時照舊不動。打包不必改
+    - 以靜態外掛編進程式（只在 Linux、找得到 Qt 的 `WaylandClientPrivate` 時），`ChooseQtPlatform()` 改設它；使用者自己設了 `QT_WAYLAND_DECORATION` 時照舊不動。打包不必改（程式碼審查之後改為動態外掛、Qt 6.12 以上才建置，打包時加入外掛：實作時的決定 4）
     - 用到 Qt 的私有 API：升級 Qt 時要跟著更新這份程式碼（記在 BUILD.md 的更新相依套件）
 11. **版本**：工作項目 1 把版本號改為 1.0.2；`CHANGELOG.md` 加上 1.0.2 的段落（英文與正體中文；安全性的修正只寫概要）；交付前以發布流程在節點分支上推送 `test-release-*` 的 tag 做出 1.0.2 驗收（同 M21）
 
@@ -127,9 +127,10 @@
 3. **M21-R2 的原因與修法**（設計重點 9）：Fusion 讓可以輸入的下拉選單（`NumberCombo`）比數字欄矮 1 像素，文字欄的上下內縮是 2 像素（數字欄 3 像素）；`QLineEdit` 把文字放在文字欄的中間，於是文字比旁邊的數字欄高 1 像素。內嵌在下拉選單與數字欄中的文字欄不受樣式表影響（Qt 改用外層元件的規則，外層沒有規則），所以樣式表的內距不是原因（M21-01 的觀察）。修法：`InterfaceStyle` 讓可以輸入的下拉選單的文字欄上下內縮 3 像素；`NumberCombo` 的高度取同字型的數字欄的高度（建議高度與最小建議高度中較大的：字型大時，以行距算的最小建議高度較高，版面用它）。兩個平台都套用（待確認問題 5）
 4. **M21-R3 的實作**（設計重點 10）：
    - 深淺的判斷是視窗文字比視窗亮（`IsDarkPalette()`，在 `core/QtPlatform`），與 Qt 在 Windows 上決定深色標題列的方式相同；外框在程式的調色盤改變時（Qt 送給每個視窗的 `ApplicationPaletteChange`）跟著改
-   - Linux 上一定建置（找不到 Qt 的 `WaylandClientPrivate` 或 `libwayland-dev` 時，設定就失敗並說明），不是找得到才建：否則 CI 少了套件時，AppImage 會悄悄少了這個修正。CI、發布流程、`scripts/wsl-setup.sh` 與 BUILD.md 加上 `libwayland-dev`
+   - Linux 上以 Qt 6.12 以上一定建置（找不到 Qt 的 `WaylandClientPrivate` 或 `libwayland-dev` 時，設定就失敗並說明），不是找得到才建：否則 CI 少了套件時，AppImage 會悄悄少了這個修正。CI、發布流程、`scripts/wsl-setup.sh` 與 BUILD.md 加上 `libwayland-dev`。複本用到 Qt 6.12.1 的私有 API，較舊的 Qt（專案的最低版本是 6.8）設定時警告，改用 Qt 的 adwaita（程式碼審查：原本 Qt 6.8 設定就失敗）
    - 授權說明另列在 `third_party/notices-linux.json`，只在 Linux 打包時加入（`scripts/package-linux.sh`）：Windows 版沒有這段程式碼。`test_MakeNotices` 也讀它
-   - 類別改名、外掛的鍵是 `tsuzuku`：使用者仍可用 `QT_WAYLAND_DECORATION=adwaita` 選 Qt 自己的。靜態外掛由連結它的程式自動匯入（`qt_add_plugin()`）
+   - 類別改名、外掛的鍵是 `tsuzuku`：使用者仍可用 `QT_WAYLAND_DECORATION=adwaita` 選 Qt 自己的
+   - 外掛是動態的（`libtsuzuku.so`），Qt 只在 Wayland 上載入：建置在程式旁邊的 `wayland-decoration-client`（Qt 也在程式的資料夾找外掛），AppImage 中在 `usr/plugins/wayland-decoration-client`（`cmake/Install.cmake`）。原本是連結進程式的靜態外掛，程式因此在 X11 上也需要 libwayland-client，而 AppImage 不帶它（linuxdeploy 的排除清單；程式碼審查）。`scripts/package-linux.sh` 檢查程式不需要 Wayland 的函式庫。`IsDarkPalette()` 改為標頭中的 inline 函式，外掛不必連結 `tsuzuku_core`
    - WSL 中「跟隨系統」是深色：WSL 沒有桌面的設定，程式在系統的配色未知時用深色（`IsDarkTheme()`），外框照程式也是深色。驗收清單第 7 項原本寫淺色，已更正
 
 ## 驗收說明
@@ -172,6 +173,7 @@
 - 審查的第 2 批，改名與同一個磁碟的搬移：系統說是同一個磁碟區、卻因為是另一個裝置而不能改路徑時（btrfs 的子卷、overlayfs；Windows 的 `ERROR_NOT_SAME_DEVICE`），`RenameItem()` 回報跨裝置，搬移改為複製再刪除（與跨磁碟相同，有進度、可以取消），原本直接失敗。檔案系統不能拒絕覆蓋時（Linux 的 NFS、9p、FUSE 回傳 EINVAL；macOS 的 FAT、exFAT、SMB 回傳 ENOTSUP），檔案先建立第二個連結（名稱已有項目時被拒絕）再移除原本的，同 Qt 的做法；原本先檢查再改名，中間出現的項目會被覆蓋，macOS 則是完全不能改名。新增的測試：`test_FileTransfer` 的 `run_moveRefusedAsAcrossDevices_copiesThenDeletesTheSources`（修正前項目以系統的訊息失敗）、`run_moveRefusedForAnotherReason_failsWithoutCopying`；`test_FileOperations` 的 `renameWithoutReplacing_fileAndFolder_getTheirNewNames`、`renameWithoutReplacing_nameTaken_refusesAndKeepsBoth`、`renameWithoutReplacing_linkToAFile_movesTheLinkItself`（Linux、macOS；競態無法以測試重現）。WSL：`/mnt/c`（9p）上 `renameat2` 的「不覆蓋」確實回傳 EINVAL，改名與搬移的測試以 9p 的暫存資料夾執行，走到新的做法並通過；只改大小寫的改名在 9p 上修改前後都失敗（原本就有的問題，記在本機）。Windows 建置沒有警告，110 個測試全部通過；WSL 的 Debug 建置這三個測試沒有警告、全部通過。建置時又連續遇到 LNK1235（PDB 在 190～210 MB 也會），刪掉所有 `.ilk` 與超過 100 MB 的 `.pdb` 後正常
 - 審查的第 3 批，JPEG 的檔頭：警告之後的失敗也回報為警告（實作時的決定 1），沒有色彩空間的檔案（例如兩個色版，libjpeg-turbo 不能解碼）原本照常讀下去、解成整張灰色的圖；改為損毀，與沒有警告時相同。新增的測試 `test_JpegDecoder` 的 `readInfo_noColorSpaceAfterAWarning_failsAsCorrupt`（測試中把 `baseline.jpg` 改成兩個色版、插入一個位元組；修正前讀得到資訊）。Windows 建置沒有警告，110 個測試全部通過
 - 審查的第 4 批，CMYK 的 JPEG 沒有解到的地方：`QImage::fill()` 給顏色時以 QPainter 畫，QPainter 不能畫在 CMYK 的圖上，工作項目 4 的灰色預填對 CMYK 沒有作用（是原本的記憶體，每次解 CMYK 的 JPEG 還記錄 QPainter 的 3 個警告）；改為直接填入灰色的位元組，Photoshop 的反轉 CMYK 先填反轉後的值（審查指出的是這種圖會是黑色）。新增的測試 `decode_progressiveCmykCutInItsSecondScanHeader_showsNothingUndecoded`（測試中以 TurboJPEG 產生漸進式的 CMYK，在第二次掃描的表頭截斷；修正前是 Debug 版堆積的填充值）。Windows 建置沒有警告，110 個測試全部通過
+- 審查的第 5 批，Linux 的外框（實作時的決定 4 已更新）：外掛改為動態的 `libtsuzuku.so`，建置在程式旁邊的 `wayland-decoration-client`（Linux 的程式在 `build/<preset>/src`），AppImage 中在 `usr/plugins/wayland-decoration-client`；原本連結進程式，程式在 X11 上也需要 libwayland-client，而 AppImage 不帶它。只在 Qt 6.12 以上建置，較舊的 Qt 設定時警告、改用 Qt 的 adwaita（原本 Qt 6.8 設定就失敗）。`IsDarkPalette()` 改為標頭中的 inline 函式，外掛不連結 `tsuzuku_core`。`scripts/package-linux.sh`：Qt 的外框外掛照舊複製到同一個資料夾，並檢查程式不需要 Wayland 的函式庫。測試：`test_QtPlatform` 的 `decoration_onLinux_builtIntoTheProgram` 改為 `decoration_onLinux_aPluginNextToTheProgram`（讀外掛檔案的中繼資料：IID 與鍵 `tsuzuku`；程式中沒有靜態的外框外掛），`choose_decorationNotSet_theProgramsOnLinux` 依有沒有建置外掛期望 `tsuzuku` 或 `adwaita`；新的測試放在原本的靜態外掛上，兩個都失敗。WSL：程式需要的函式庫中沒有 Wayland 的（`readelf -d`），外掛需要 Qt 的 Svg、WaylandClient、Gui、DBus、Core；以無畫面的 weston 截圖，深色、淺色、跟隨系統的外框分別是深色、淺色、深色，與工作項目 8 相同；Debug 建置沒有警告，109 個測試全部通過。Windows 建置沒有警告，110 個測試全部通過。AppImage 在交付前的發布流程確認
 
 ## 驗收紀錄
 

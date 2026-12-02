@@ -183,6 +183,21 @@ else()
     target_link_libraries(tsuzuku_core PRIVATE Iconv::Iconv)
 endif()
 tsuzuku_enable_warnings(tsuzuku_core)
+# Linux: the window's frame Qt draws on Wayland (GNOME, WSLg), which
+# ChooseQtPlatform() picks (core/QtPlatform): the program's own (below), a
+# copy of Qt 6.12's that needs its private API, or with an older Qt, Qt's
+# GNOME style (M22's review: Qt 6.8 could not configure).
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    if(Qt6_VERSION VERSION_GREATER_EQUAL 6.12)
+        set(TSUZUKU_OWN_WAYLAND_DECORATION ON)
+        target_compile_definitions(tsuzuku_core PRIVATE TSUZUKU_WAYLAND_DECORATION="tsuzuku")
+    else()
+        message(WARNING "Qt ${Qt6_VERSION}: the program's own window frame for Wayland "
+                        "(third_party/qtwayland-adwaita) needs Qt 6.12 or later; it takes "
+                        "Qt's adwaita frame instead, light or dark as the desktop.")
+        target_compile_definitions(tsuzuku_core PRIVATE TSUZUKU_WAYLAND_DECORATION="adwaita")
+    endif()
+endif()
 
 # The fuzz build has only tsuzuku_core: its code is then instrumented for
 # libFuzzer, and only the fuzz targets link libFuzzer's runtime.
@@ -194,7 +209,7 @@ endif()
 # copy of Qt's GNOME style, light or dark as the program (third_party/
 # qtwayland-adwaita, docs/milestones/M22-critical-fixes.md). It needs Qt's
 # private Wayland client headers, and libwayland-client's (libwayland-dev).
-if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+if(TSUZUKU_OWN_WAYLAND_DECORATION)
     find_package(Qt6 REQUIRED COMPONENTS DBus GuiPrivate WaylandClient WaylandClientPrivate)
     add_subdirectory("${PROJECT_SOURCE_DIR}/third_party/qtwayland-adwaita"
                      "${PROJECT_BINARY_DIR}/third_party/qtwayland-adwaita")
@@ -338,7 +353,11 @@ set_target_properties(tsuzuku PROPERTIES
 )
 target_link_libraries(tsuzuku PRIVATE tsuzuku_ui)
 if(TARGET TsuzukuWaylandDecoration)
-    target_link_libraries(tsuzuku PRIVATE TsuzukuWaylandDecoration)  # imported by linking it
+    # A plugin next to the program, where Qt looks for plugins too
+    # (QCoreApplication::libraryPaths()), built with it.
+    set_target_properties(TsuzukuWaylandDecoration PROPERTIES
+        LIBRARY_OUTPUT_DIRECTORY "$<TARGET_FILE_DIR:tsuzuku>/wayland-decoration-client")
+    add_dependencies(tsuzuku TsuzukuWaylandDecoration)
 endif()
 tsuzuku_enable_warnings(tsuzuku)
 # The Windows executable's icon, for Explorer and the shortcuts, and its

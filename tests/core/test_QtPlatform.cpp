@@ -1,3 +1,5 @@
+#include <QDir>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QPluginLoader>
@@ -40,7 +42,7 @@ private slots:
     void choose_platformSetByTheUser_kept();
     void choose_decorationNotSet_theProgramsOnLinux();
     void choose_decorationSetByTheUser_kept();
-    void decoration_onLinux_builtIntoTheProgram();
+    void decoration_onLinux_aPluginNextToTheProgram();
     void passActivationToken_onWayland_setForQt();
     void passActivationToken_elsewhereOrWithoutOne_nothing();
 };
@@ -74,8 +76,10 @@ void TestQtPlatform::choose_decorationNotSet_theProgramsOnLinux()
     const auto restore = Restored(kDecoration);
     qunsetenv(kDecoration);
     ChooseQtPlatform();
-#ifdef Q_OS_LINUX
+#if defined(TSUZUKU_DECORATION_PLUGIN)
     QCOMPARE(qgetenv(kDecoration), QByteArray("tsuzuku"));
+#elif defined(Q_OS_LINUX)
+    QCOMPARE(qgetenv(kDecoration), QByteArray("adwaita"));  // Qt before 6.12: Qt's
 #else
     QVERIFY(!qEnvironmentVariableIsSet(kDecoration));
 #endif
@@ -89,26 +93,25 @@ void TestQtPlatform::choose_decorationSetByTheUser_kept()
     QCOMPARE(qgetenv(kDecoration), QByteArray("bradient"));
 }
 
-void TestQtPlatform::decoration_onLinux_builtIntoTheProgram()
+void TestQtPlatform::decoration_onLinux_aPluginNextToTheProgram()
 {
-    // The frame of third_party/qtwayland-adwaita: a static plugin of Qt's
-    // Wayland client, under the name ChooseQtPlatform() gives it, once.
-    int found = 0;
-    for (const QStaticPlugin& plugin : QPluginLoader::staticPlugins()) {
-        const QJsonObject data = plugin.metaData();
-        if (data.value(QLatin1String("IID")).toString() ==
-            QLatin1String(
-                "org.qt-project.Qt.WaylandClient.QWaylandDecorationFactoryInterface.5.4")) {
-            ++found;
-            QCOMPARE(data.value(QLatin1String("MetaData")).toObject().value(QLatin1String("Keys")),
-                     QJsonValue(QJsonArray{QStringLiteral("tsuzuku")}));
-        }
-    }
-#ifdef Q_OS_LINUX
-    QCOMPARE(found, 1);
-#else
-    QCOMPARE(found, 0);
+    // The frame of third_party/qtwayland-adwaita: a plugin of Qt's Wayland
+    // client under the name ChooseQtPlatform() gives it, in a folder Qt
+    // looks in next to the program. Never built in: the program needed
+    // libwayland-client then, also on X11 (M22's review).
+    const QLatin1String decoration_iid(
+        "org.qt-project.Qt.WaylandClient.QWaylandDecorationFactoryInterface.5.4");
+#ifdef TSUZUKU_DECORATION_PLUGIN
+    const QFileInfo file(QStringLiteral(TSUZUKU_DECORATION_PLUGIN));
+    QCOMPARE(file.dir().dirName(), QStringLiteral("wayland-decoration-client"));
+    const QJsonObject data = QPluginLoader(file.filePath()).metaData();
+    QCOMPARE(data.value(QLatin1String("IID")).toString(), decoration_iid);
+    QCOMPARE(data.value(QLatin1String("MetaData")).toObject().value(QLatin1String("Keys")),
+             QJsonValue(QJsonArray{QStringLiteral("tsuzuku")}));
 #endif
+    for (const QStaticPlugin& plugin : QPluginLoader::staticPlugins()) {
+        QVERIFY(plugin.metaData().value(QLatin1String("IID")).toString() != decoration_iid);
+    }
 }
 
 void TestQtPlatform::passActivationToken_onWayland_setForQt()

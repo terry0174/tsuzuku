@@ -1,6 +1,7 @@
 #pragma once
 
-class QPalette;
+#include <QPalette>
+
 class QString;
 
 namespace tsuzuku {
@@ -10,14 +11,20 @@ namespace tsuzuku {
 // Wayland desktop, WSLg), else X11; the drags work on both (docs/milestones/
 // M19-linux-cross-platform.md, 決定 16, 17). On Linux the window's frame Qt
 // draws on Wayland is GNOME's style, the program's own copy of Qt's, dark or
-// light as the program (third_party/qtwayland-adwaita, M22), unless the user
-// set QT_WAYLAND_DECORATION (M19-01). Elsewhere nothing.
+// light as the program (third_party/qtwayland-adwaita, M22; Qt's own with a
+// Qt before 6.12), unless the user set QT_WAYLAND_DECORATION (M19-01).
+// Elsewhere nothing.
 void ChooseQtPlatform();
 
 // Whether palette, the program's, is dark: its window text lighter than its
 // window, as Qt decides the dark title bar on Windows. The frame of
-// third_party/qtwayland-adwaita takes it (M22, M21-R3).
-bool IsDarkPalette(const QPalette& palette);
+// third_party/qtwayland-adwaita takes it (M22, M21-R3): inline, as that is a
+// plugin apart from the program.
+inline bool IsDarkPalette(const QPalette& palette)
+{
+    return palette.color(QPalette::WindowText).lightness() >
+           palette.color(QPalette::Window).lightness();
+}
 
 // Before the window comes to the front at another start's request (only one
 // program): on Wayland (platform_name, QGuiApplication::platformName()) the

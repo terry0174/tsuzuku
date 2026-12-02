@@ -50,6 +50,12 @@ elseif(UNIX AND NOT APPLE)
             RENAME "${app_id}.svg")
     install(FILES "${PROJECT_SOURCE_DIR}/LICENSE"
             DESTINATION "${CMAKE_INSTALL_DATADIR}/doc/tsuzuku" RENAME LICENSE.txt)
+    # The program's window frame for Wayland (third_party/qtwayland-adwaita),
+    # a plugin: where the AppImage's Qt looks for plugins (usr/plugins).
+    if(TARGET TsuzukuWaylandDecoration)
+        install(TARGETS TsuzukuWaylandDecoration
+                LIBRARY DESTINATION plugins/wayland-decoration-client)
+    endif()
 endif()
 
 # For the packaging scripts: the version, the type of the build and where its

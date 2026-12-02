@@ -1,7 +1,6 @@
 #include "core/QtPlatform.h"
 
 #include <QByteArray>
-#include <QPalette>
 #include <QString>
 #include <QtGlobal>
 
@@ -12,18 +11,13 @@ void ChooseQtPlatform()
 #ifdef Q_OS_LINUX
     // Where Qt draws the frame (GNOME, WSLg; KDE draws its own): GNOME's
     // style, a line around the window and a shadow. The program's copy of
-    // Qt's (built in on Linux), light or dark as the program; Qt's takes the
-    // desktop's, and Qt chooses it on GNOME only, elsewhere a plain one.
+    // Qt's (a plugin next to it), light or dark as the program; with a Qt
+    // before 6.12 Qt's (src/CMakeLists.txt), which takes the desktop's, and
+    // which Qt chooses on GNOME only, elsewhere a plain one.
     if (qEnvironmentVariableIsEmpty("QT_WAYLAND_DECORATION")) {
-        qputenv("QT_WAYLAND_DECORATION", "tsuzuku");
+        qputenv("QT_WAYLAND_DECORATION", TSUZUKU_WAYLAND_DECORATION);
     }
 #endif
-}
-
-bool IsDarkPalette(const QPalette& palette)
-{
-    return palette.color(QPalette::WindowText).lightness() >
-           palette.color(QPalette::Window).lightness();
 }
 
 bool PassActivationToken(const QString& token, const QString& platform_name)

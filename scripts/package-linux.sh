@@ -104,17 +104,19 @@ linuxdeploy-x86_64.AppImage --appdir "$APPDIR" --plugin qt \
     --desktop-file "$APPDIR/usr/share/applications/$APP_ID.desktop" \
     --icon-file "$APPDIR/usr/share/icons/hicolor/scalable/apps/$APP_ID.svg"
 # Wayland's shells, its window frames (GNOME's, docs/milestones/
-# M19-linux-cross-platform.md, 決定 17) and its graphics, with what they need.
+# M19-linux-cross-platform.md, 決定 17; the program's own is there already,
+# cmake/Install.cmake) and its graphics, with what they need.
 wayland_added=()
 for dir in wayland-shell-integration wayland-decoration-client wayland-graphics-integration-client; do
-    if [ ! -d "$APPDIR/usr/plugins/$dir" ]; then
-        cp -r "$QT_PREFIX/plugins/$dir" "$APPDIR/usr/plugins/"
-        wayland_added+=(--deploy-deps-only "$APPDIR/usr/plugins/$dir")
-    fi
+    mkdir -p "$APPDIR/usr/plugins/$dir"
+    for plugin in "$QT_PREFIX/plugins/$dir"/*.so; do
+        if [ ! -e "$APPDIR/usr/plugins/$dir/$(basename "$plugin")" ]; then
+            cp "$plugin" "$APPDIR/usr/plugins/$dir/"
+        fi
+    done
+    wayland_added+=(--deploy-deps-only "$APPDIR/usr/plugins/$dir")
 done
-if [ ${#wayland_added[@]} -gt 0 ]; then
-    linuxdeploy-x86_64.AppImage --appdir "$APPDIR" "${wayland_added[@]}"
-fi
+linuxdeploy-x86_64.AppImage --appdir "$APPDIR" "${wayland_added[@]}"
 # Not what the program has no use for (as on Windows): TLS and network
 # information (M6-R3), touch input; Qt's translations other than zh-TW.
 rm -rf "$APPDIR/usr/plugins/tls" "$APPDIR/usr/plugins/networkinformation" "$APPDIR/usr/plugins/generic"
@@ -194,6 +196,7 @@ for file in usr/bin/tsuzuku usr/lib/libQt6Core.so.6 usr/lib/libQt6WaylandClient.
     usr/plugins/platforms/libqxcb.so usr/plugins/platforms/libqwayland.so \
     usr/plugins/wayland-shell-integration/libxdg-shell.so \
     usr/plugins/wayland-decoration-client/libadwaita.so \
+    usr/plugins/wayland-decoration-client/libtsuzuku.so \
     usr/plugins/imageformats/libqgif.so usr/plugins/imageformats/libqtiff.so \
     usr/translations/qt_zh_TW.qm \
     usr/share/doc/tsuzuku/LICENSE.txt usr/share/doc/tsuzuku/THIRD-PARTY-NOTICES.txt \
@@ -209,6 +212,12 @@ done
 # OpenGL_GL_PREFERENCE).
 if readelf -d "$APPDIR/usr/bin/tsuzuku" | grep -qE 'NEEDED.*\[lib(OpenGL|GLX)\.so'; then
     fail "the program needs libOpenGL.so.0 or libGLX.so.0"
+fi
+# Wayland's client library only for Wayland's plugins, which Qt loads on
+# Wayland: the AppImage leaves it out (linuxdeploy's excludelist), so the
+# program would not start on X11 without it (M22's review).
+if readelf -d "$APPDIR/usr/bin/tsuzuku" | grep -qE 'NEEDED.*\[lib(wayland-client|Qt6WaylandClient)\.so'; then
+    fail "the program needs Wayland's client libraries"
 fi
 # The newest glibc anything in it needs: the oldest systems it runs on.
 # objdump fails on the files that are not ELF: not an error here.
