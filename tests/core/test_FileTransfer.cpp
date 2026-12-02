@@ -359,12 +359,19 @@ void TestFileTransfer::plan_rootOfAVolume_isRefused()
 {
     // M22: a drive (Explorer's copy of D:) has no name to paste it as: its
     // target was the folder pasted into, and "replace" sent that to the trash.
-    const QString root = QDir::rootPath();
-    for (const TransferMode mode : {TransferMode::Copy, TransferMode::Move}) {
-        const TransferPlan plan = FileTransfer::Plan({root}, Path(QStringLiteral("b")), mode);
-        QCOMPARE(plan.problem, TransferProblem::RootOfAVolume);
-        QCOMPARE(plan.problem_path, root);
-        QVERIFY(plan.items.isEmpty());
+    QStringList roots{QDir::rootPath()};
+#ifdef Q_OS_WIN
+    // A share as a whole is named, yet the root of one too (M22's review: all
+    // it held was copied, then deleted). Never looked up.
+    roots << QStringLiteral("//localhost/manga") << QStringLiteral("\\\\localhost\\manga\\");
+#endif
+    for (const QString& root : std::as_const(roots)) {
+        for (const TransferMode mode : {TransferMode::Copy, TransferMode::Move}) {
+            const TransferPlan plan = FileTransfer::Plan({root}, Path(QStringLiteral("b")), mode);
+            QCOMPARE(plan.problem, TransferProblem::RootOfAVolume);
+            QCOMPARE(plan.problem_path, root);
+            QVERIFY(plan.items.isEmpty());
+        }
     }
 }
 

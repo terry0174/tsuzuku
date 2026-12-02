@@ -19,6 +19,7 @@
 #include "core/FileOperations.h"
 #include "diagnostics/LogCategories.h"
 #include "utils/Paths.h"
+#include "vfs/VfsPath.h"
 
 namespace tsuzuku {
 
@@ -597,7 +598,8 @@ TransferPlan FileTransfer::Plan(const QStringList& sources, const QString& folde
     QStringList paths;
     for (const QString& source : sources) {
         const QString path = QDir::cleanPath(QDir::fromNativeSeparators(source));
-        if (QFileInfo(path).fileName().isEmpty()) {
+        // A share keeps its name, "//server/share" (M22's review).
+        if (QFileInfo(path).fileName().isEmpty() || IsRootPath(path)) {
             plan.problem = TransferProblem::RootOfAVolume;
             plan.problem_path = source;
             return plan;
