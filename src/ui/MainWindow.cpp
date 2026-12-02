@@ -2692,10 +2692,7 @@ void MainWindow::ShowImageInfo()
     }
     // From the context menu over a page beside another: that page, also
     // once the menu is closed (M13-04).
-    info_page_.reset();
-    if (context_page_ && *context_page_ < GetViewerPages().size()) {
-        info_page_ = GetViewerPages().at(*context_page_).path;
-    }
+    info_page_ = context_page_;
     image_info_->SetImage(GetInfoImage());
     image_info_->show();
     image_info_->raise();
@@ -3244,7 +3241,7 @@ QMenu* MainWindow::CreatePreviewContextMenu(std::optional<QPoint> global_pos)
     if (global_pos && preview_->GetGeometry().GetSlotCount() == 2) {
         const int page = preview_->GetPageAt(preview_->viewport()->mapFromGlobal(*global_pos));
         if (page >= 0) {
-            context_page_ = page;
+            context_page_ = preview_->GetPages().at(page).path;
             file_actions_->SetPreviewPage(preview_->GetPages().at(page));
             UpdatePreviewFrame();
             // Not once the window is being destroyed (the views first).
@@ -3286,7 +3283,7 @@ QMenu* MainWindow::CreateReadingContextMenu(std::optional<QPoint> global_pos)
     if (global_pos) {
         const int page = reading_->GetPageAt(reading_->viewport()->mapFromGlobal(*global_pos));
         if (page >= 0) {
-            context_page_ = page;
+            context_page_ = reading_->GetPages().at(page).path;
             file_actions_->SetPreviewPage(reading_->GetPages().at(page));
             UpdatePreviewFrame();
             // Not once the window is being destroyed (the views first).

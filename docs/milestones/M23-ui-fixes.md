@@ -107,7 +107,7 @@
 每一項：先寫能重現問題的測試（修正前失敗）→ 修正 → 建置沒有警告 → 全部測試通過 → 格式化 → commit。要實測的，重現不了就記下並劃掉。
 
 - [x] 1. 版本號改為 1.0.3（`CMakeLists.txt`、`vcpkg.json`）
-- [ ] 2. 預覽模式：這一組的頁（設計重點 1.1）、右鍵選單的頁（1.6）。要加的測試：`test_PreviewPanel`：雙頁時同一組的另一頁被刪除，重新列出後顯示補上來的頁、按它找得到它；`test_MainWindow`：右鍵選單開著時重新列出，「圖片資訊」是按右鍵的那一頁（預覽、閱讀模式各一）
+- [x] 2. 預覽模式：這一組的頁（設計重點 1.1）、右鍵選單的頁（1.6）。要加的測試：`test_PreviewPanel`：雙頁時同一組的另一頁被刪除，重新列出後顯示補上來的頁、按它找得到它；`test_MainWindow`：右鍵選單開著時重新列出，「圖片資訊」是按右鍵的那一頁（預覽、閱讀模式各一）
 - [ ] 3. 預覽模式：差兩個像素（1.2）。要加的測試：`test_PreviewPanel`：寬的 WebP（測試中產生）以縮小的尺寸解碼時只讀一次（修正前一直重新解碼）
 - [ ] 4. 預覽模式：單頁的重新載入（1.4）、閱讀方向與錯誤說明（1.5）。要加的測試：`test_PreviewPanel`：單頁時重新排序後改變配對的選項，不重新載入、旋轉不變；雙頁時切換閱讀方向，錯誤說明移到那一頁的那一側
 - [ ] 5. 預覽模式：滾輪（1.3）。要加的測試：`test_PreviewPanel`：觸控板的一次滑動（很多個小的捲動）只翻一頁，停頓之後的下一次滑動再翻一頁；滑鼠滾輪一格一頁；轉了一部分又反向一格就翻回去；停頓之後重新累積；縮放與翻頁各自累積（測試中指定事件的時間，不必等待）
@@ -178,6 +178,7 @@
 - 計畫草稿與待確認問題 1～5（`cdf734d`）
 - 負責人：1～5 照建議，計畫定案；實機確認 Ctrl＋數字鍵盤的「+」不能放大、快速鍵欄只按 Shift 會清掉快速鍵。網路位置的停頓移出範圍（待處理清單 M23-R1），工作項目改為 1～17
 - 工作項目 1：版本號 1.0.3，建置沒有警告、110 個測試全部通過
+- 工作項目 2：預覽模式判斷顯示的這一組有沒有改變時，也比較每一格的頁（`ShowsSpread()`，列出之後與一組的頁顯示之後兩處）；主視窗記下按右鍵的那一頁的路徑（原本是索引）。新增的測試：`test_PreviewPanel` 的 `refresh_otherPageOfTheSpreadGone_showsThePageNowBesideIt`、`reload_otherPageOfTheSpreadGoneListedMeanwhile_showsThePageNowBesideIt`（F5 先重新載入、清單後到）；`test_MainWindow` 的 `doublePage_contextMenuWhilePagesListedAgain_imageInfoOfThePageClicked`、`readingMode_contextMenuWhilePagesListedAgain_imageInfoOfThePageClicked`。四個修正前都失敗
 
 ## 驗收紀錄
 

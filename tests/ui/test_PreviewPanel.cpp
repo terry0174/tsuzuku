@@ -223,6 +223,8 @@ private slots:
     void refresh_imageGone_showsThePageInItsPlace();
     void refresh_lastPageGone_showsTheNewLastPage();
     void refresh_fewerPages_thePagesGivenAreInTheList();
+    void refresh_otherPageOfTheSpreadGone_showsThePageNowBesideIt();
+    void reload_otherPageOfTheSpreadGoneListedMeanwhile_showsThePageNowBesideIt();
     void refresh_noImagesLeft_saysSo();
     void escape_asksToLeave();
     void contextMenu_mouseOrKey_isAskedForWhereItIs();
@@ -969,6 +971,62 @@ void TestPreviewPanel::refresh_fewerPages_thePagesGivenAreInTheList()
     navigator_->Refresh();
     QVERIFY(ready.wait(kTimeoutMs));
     QVERIFY2(outside.isEmpty(), qPrintable(outside.join(QStringLiteral("; "))));
+}
+
+void TestPreviewPanel::refresh_otherPageOfTheSpreadGone_showsThePageNowBesideIt()
+{
+    // M23 (the full review): 03.png, beside the page shown, deleted; listed
+    // again, 04.png is beside 02.png. The spread starts where it did, with as
+    // many pages: it was not loaded again, the image deleted stayed in view,
+    // and over it no page was found (the context menu's file operations then
+    // were on 02.png).
+    QVERIFY(NavigateToDoubleFolder(QList<QSize>(5, QSize(30, 40))));
+    const auto panel = MakePanel(QSize(400, 300));
+    QVERIFY(panel);
+    panel->SetDoublePage(true);
+    QVERIFY(ShowAndWait(*panel, DoublePagePath(1)));  // 02.png on the right, 03.png on the left
+    QCOMPARE(panel->GetPage(1).path, DoublePagePath(2));
+    backend_->AddFolder(
+        kDouble,
+        {{DoublePageName(0)}, {DoublePageName(1)}, {DoublePageName(3)}, {DoublePageName(4)}});
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    navigator_->Refresh();
+    QVERIFY(ready.wait(kTimeoutMs));
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetPage(1).path, DoublePagePath(3), kTimeoutMs);
+    QCOMPARE(panel->GetPage(0).path, DoublePagePath(1));
+    QCOMPARE(panel->GetPageAt(QPoint(100, 150)), 2);
+    QVERIFY(IsAbout(Pixels(*panel->viewport()).pixelColor(100, 150), DoublePageColour(3)));
+}
+
+void TestPreviewPanel::reload_otherPageOfTheSpreadGoneListedMeanwhile_showsThePageNowBesideIt()
+{
+    // F5 in the window loads the spread again before the folder is listed
+    // again: 03.png, deleted, is not found. The listing arrives while the
+    // spread loads; once it is shown, 04.png takes 03.png's place (M23: the
+    // error stayed beside 02.png).
+    QVERIFY(NavigateToDoubleFolder(QList<QSize>(5, QSize(30, 40))));
+    const auto panel = MakePanel(QSize(400, 300));
+    QVERIFY(panel);
+    panel->SetDoublePage(true);
+    QVERIFY(ShowAndWait(*panel, DoublePagePath(1)));
+    backend_->SetReadError(DoublePagePath(2).host, VfsError::Kind::NotFound);
+    backend_->AddFolder(
+        kDouble,
+        {{DoublePageName(0)}, {DoublePageName(1)}, {DoublePageName(3)}, {DoublePageName(4)}});
+    backend_->BlockRead(DoublePagePath(1));
+    const auto unblock = qScopeGuard([this] { backend_->UnblockRead(DoublePagePath(1)); });
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("Read failed")));
+    panel->Reload();
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    navigator_->Refresh();
+    QVERIFY(ready.wait(kTimeoutMs));
+    QVERIFY(panel->IsLoading());  // 02.png, still being read
+    QSignalSpy shown(panel.get(), &PreviewPanel::PageShown);
+    backend_->UnblockRead(DoublePagePath(1));
+    QVERIFY(shown.wait(kTimeoutMs));
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetPage(1).path, DoublePagePath(3), kTimeoutMs);
+    QVERIFY(!panel->GetPage(1).error);
+    QCOMPARE(panel->GetPageAt(QPoint(100, 150)), 2);
 }
 
 void TestPreviewPanel::refresh_noImagesLeft_saysSo()

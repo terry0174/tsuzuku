@@ -510,6 +510,10 @@ private:
     // The spread holding the page at index; a page alone without the double
     // page, and when it is not paired (yet).
     Spread GetSpreadOf(int index) const;
+    // Whether spread is the one shown, its pages as listed now in its slots:
+    // listed again, a page beside the one gone to may be gone and another in
+    // its place, the spread starting where it did (M23).
+    bool ShowsSpread(const Spread& spread) const;
     // What is known of the page at index, for the pairing: its size and
     // whether it is an animation, loaded (from the cache) or read from its
     // header; an empty size when neither.

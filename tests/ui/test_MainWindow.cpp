@@ -126,6 +126,14 @@ bool Deleted(const QString& path)
     return QFile::remove(path) || !QFileInfo::exists(path);
 }
 
+// Whether the image information of window shows the image of name, read.
+bool IsImageInfoOf(MainWindow& window, const QString& name)
+{
+    auto* dialog = window.findChild<ImageInfoDialog*>();
+    return dialog != nullptr && !dialog->IsLoading() &&
+           dialog->GetText().startsWith(QStringLiteral("Name: %1\n").arg(name));
+}
+
 // Chooses the other language in the settings dialog.
 void SwitchLanguage(QWidget& dialog)
 {
@@ -293,6 +301,7 @@ private slots:
     void doublePage_history_recordsTheFirstPageOfTheSpread();
     void doublePage_contextMenu_onThePageClicked();
     void doublePage_contextMenuImageInfo_showsThePageClicked();
+    void doublePage_contextMenuWhilePagesListedAgain_imageInfoOfThePageClicked();
     void doublePage_pageSlider_aPositionForEachSpread();
     void doublePage_goToPage_keysMoveBySpreadsDigitsAreAPageNumber();
     void doublePage_goToPage_pairedAgainMeanwhile_goesToThePageTyped();
@@ -443,6 +452,7 @@ private slots:
     void readingMode_menus_showItsItemsOnly();
     void readingMode_toolBar_hasThePageWidth();
     void readingMode_contextMenu_onThePageClicked();
+    void readingMode_contextMenuWhilePagesListedAgain_imageInfoOfThePageClicked();
     void readingMode_controlBars_autoHiddenByItsOwnSettings();
     void readingMode_controlBars_floatOverThePagesWithoutMovingThem();
     void zoomInput_previewMode_theScaleTypedIsTheCustomScale();
@@ -7158,6 +7168,35 @@ void TestMainWindow::doublePage_contextMenuImageInfo_showsThePageClicked()
     QTRY_VERIFY(name_shown(QStringLiteral("002.png")));
 }
 
+void TestMainWindow::doublePage_contextMenuWhilePagesListedAgain_imageInfoOfThePageClicked()
+{
+    // M23 (the full review): the pages listed again while the menu is open
+    // (F5, a file operation done meanwhile), two pages before the others now:
+    // the page clicked was kept by its place in the list, and the image
+    // information showed the page now there.
+    const QString album = Data(QStringLiteral("雙頁"));
+    CreateUprightImages(
+        album, {QStringLiteral("001.png"), QStringLiteral("002.png"), QStringLiteral("003.png"),
+                QStringLiteral("004.png"), QStringLiteral("005.png")});  // 1 | 2 3 | 4 5
+    settings_->SetDoublePage(true);
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterPreviewIn(window, album, 1);  // 002.png on the right, 003.png on the left
+    QAction* image_info = Action(window, "action_global_show_image_info");
+    QWidget* view = Preview(window)->viewport();
+    const QPoint left = view->mapToGlobal(QPoint(view->width() / 4, view->height() / 2));
+    {
+        const std::unique_ptr<QMenu> menu(window.CreatePreviewContextMenu(left));
+        CreateUprightImages(album, {QStringLiteral("000a.png"), QStringLiteral("000b.png")});
+        QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
+        Action(window, "action_global_refresh")->trigger();
+        QVERIFY(ready.wait());
+        QCOMPARE(Preview(window)->GetPagePath().GetName(), QStringLiteral("002.png"));
+        image_info->trigger();
+    }
+    QTRY_VERIFY(IsImageInfoOf(window, QStringLiteral("003.png")));
+}
+
 void TestMainWindow::doublePage_pageSlider_aPositionForEachSpread()
 {
     // The double page (M13, 頁面滑桿與跳頁時的縮圖): a position for each
@@ -7908,6 +7947,34 @@ void TestMainWindow::readingMode_contextMenu_onThePageClicked()
     }
     QVERIFY(window.IsPreviewMode());
     QCOMPARE(Preview(window)->GetPagePath().GetName(), QStringLiteral("003.png"));
+}
+
+void TestMainWindow::readingMode_contextMenuWhilePagesListedAgain_imageInfoOfThePageClicked()
+{
+    // As in the preview mode (M23): a page listed before the others while
+    // the menu over 002.png is open.
+    const QString album = Data(QStringLiteral("條漫"));
+    CreateImages(album,
+                 {QStringLiteral("001.png"), QStringLiteral("002.png"), QStringLiteral("003.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterReadingIn(window, album, 0);
+    ReadingPanel* reading = Reading(window);
+    reading->SetScroll(300);  // the bottom of 001.png, the top of 002.png below it
+    QWidget* view = reading->viewport();
+    const QPoint below = view->mapToGlobal(QPoint(view->width() / 2, view->height() - 20));
+    QAction* image_info = Action(window, "action_global_show_image_info");
+    {
+        const std::unique_ptr<QMenu> menu(window.CreateReadingContextMenu(below));
+        QCOMPARE(window.GetFileActions().GetPreviewPage()->name, QStringLiteral("002.png"));
+        CreateImages(album, {QStringLiteral("000.png")});
+        QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
+        Action(window, "action_global_refresh")->trigger();
+        QVERIFY(ready.wait());
+        QCOMPARE(reading->GetPageCount(), 4);
+        image_info->trigger();
+    }
+    QTRY_VERIFY(IsImageInfoOf(window, QStringLiteral("002.png")));
 }
 
 void TestMainWindow::readingMode_controlBars_autoHiddenByItsOwnSettings()

@@ -519,8 +519,9 @@ private:
     std::unique_ptr<IFileActionsUi> file_actions_ui_;
     std::unique_ptr<FileActions> file_actions_;
     // The page a context menu of the preview mode was opened over, beside
-    // another (M13): its file operations, while open.
-    std::optional<int> context_page_;
+    // another (M13), or of the reading mode: its file operations, while
+    // open. Its path: the pages may be listed again meanwhile (M23).
+    std::optional<VfsPath> context_page_;
     // The page the image information was opened for from that menu
     // (M13-04): shown there until another spread is, or Ctrl+I.
     std::optional<VfsPath> info_page_;

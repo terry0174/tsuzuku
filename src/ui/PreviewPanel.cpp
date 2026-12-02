@@ -894,6 +894,21 @@ Spread PreviewPanel::GetSpreadOf(int index) const
     return spread >= 0 ? spreads_.at(spread) : Spread{.first_page = index, .page_count = 1};
 }
 
+bool PreviewPanel::ShowsSpread(const Spread& spread) const
+{
+    if (spread != shown_spread_) {
+        return false;
+    }
+    for (int slot = 0; slot < spread.GetSlotCount(); ++slot) {
+        const int page = spread.GetPageAt(slot);
+        const VfsPath& shown = shown_[slot].page.path;
+        if (page < 0 ? !shown.host.isEmpty() : IndexOf(shown) != page) {
+            return false;  // another page there (the blank page: none)
+        }
+    }
+    return true;
+}
+
 PageShape PreviewPanel::GetKnownShape(int index) const
 {
     // Loaded: its size as decoded; else as its header says, once read.
@@ -1533,8 +1548,8 @@ void PreviewPanel::OnItemsReady()
     }
     path_ = pages_.at(index_).path;  // named as listed
     // Listed again, the pages may pair otherwise: the spread now holding the
-    // page shown (M13).
-    if (double_page_ && !pending_.active && GetSpreadOf(index_) != shown_spread_) {
+    // page shown (M13), also when its other page is another (M23).
+    if (double_page_ && !pending_.active && !ShowsSpread(GetSpreadOf(index_))) {
         Load();
     } else {
         Preload();
@@ -1653,10 +1668,10 @@ void PreviewPanel::ShowPending()
     }
     // Their sizes are known now: in the double page, paired again, and the
     // spread now holding the page gone to loaded when it is another (paired
-    // otherwise, or listed while the page loaded).
+    // otherwise, or listed while the page loaded: a page of it gone, M23).
     if (double_page_ && index_ >= 0) {
         UpdatePairing();
-        if (GetSpreadOf(index_) != shown_spread_) {
+        if (!ShowsSpread(GetSpreadOf(index_))) {
             emit PageShown();
             Load();
             return;
