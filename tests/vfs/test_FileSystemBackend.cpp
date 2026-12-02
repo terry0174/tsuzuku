@@ -6,6 +6,7 @@
 
 #include <algorithm>
 
+#include "utils/Paths.h"
 #include "vfs/FileSystemBackend.h"
 
 #ifdef Q_OS_WIN
@@ -28,6 +29,9 @@ private slots:
     void list_missingFolder_returnsNotFound();
     void list_file_returnsNotAFolder();
     void list_folderWithoutPermission_returnsAccessDenied();
+#ifdef Q_OS_WIN
+    void list_emptyFolderEndingWithASpace_returnsNoItemsAndNoError();
+#endif
     void listNames_folder_returnsNamesAndKindsOnly();
     void listNames_stopRequested_endsEarly();
     void listNames_missingFolder_returnsNotFound();
@@ -37,6 +41,9 @@ private slots:
     void read_folder_returnsNotAFile();
     void read_largerThanTheLimit_returnsTooLarge();
     void read_fileWithoutPermission_returnsAccessDenied();
+#ifdef Q_OS_WIN
+    void read_fileEndingWithASpaceWithoutPermission_returnsAccessDenied();
+#endif
     void readHead_longFile_returnsTheStart();
     void readHead_shortFile_returnsItAll();
     void readHead_missingFile_returnsNotFound();
@@ -84,7 +91,7 @@ public:
     explicit ReadDenied(const QString& folder) : folder_(folder)
     {
 #ifdef Q_OS_WIN
-        const std::wstring path = QDir::toNativeSeparators(folder).toStdWString();
+        const std::wstring path = WindowsPath(folder);
         PACL old_acl = nullptr;
         if (GetNamedSecurityInfoW(path.c_str(), SE_FILE_OBJECT, DACL_SECURITY_INFORMATION, nullptr,
                                   nullptr, &old_acl, nullptr, &descriptor_) != ERROR_SUCCESS) {
@@ -112,7 +119,7 @@ public:
     {
 #ifdef Q_OS_WIN
         if (applied_) {
-            const std::wstring path = QDir::toNativeSeparators(folder_).toStdWString();
+            const std::wstring path = WindowsPath(folder_);
             SetNamedSecurityInfoW(const_cast<LPWSTR>(path.c_str()), SE_FILE_OBJECT,
                                   DACL_SECURITY_INFORMATION, nullptr, nullptr, old_acl_, nullptr);
         }
@@ -235,6 +242,26 @@ void TestFileSystemBackend::list_emptyFolder_returnsNoItemsAndNoError()
     QVERIFY(listing.nodes.isEmpty());
     QVERIFY(!listing.error.has_value());
 }
+
+#ifdef Q_OS_WIN
+void TestFileSystemBackend::list_emptyFolderEndingWithASpace_returnsNoItemsAndNoError()
+{
+    // M22's review: an empty listing is asked again of the system, which
+    // drops a space at the end of a name in a path without the \\?\ prefix
+    // (Qt always gives it): the folder was "not found".
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString folder = dir.filePath(QStringLiteral("第1卷 "));
+    QVERIFY(QDir().mkpath(folder));
+
+    FileSystemBackend backend;
+    const VfsListing listing = backend.List(VfsPath{folder, QString()});
+
+    QVERIFY(listing.nodes.isEmpty());
+    QVERIFY2(!listing.error.has_value(),
+             qPrintable(listing.error ? listing.error->detail : QString()));
+}
+#endif
 
 void TestFileSystemBackend::list_missingFolder_returnsNotFound()
 {
@@ -464,6 +491,31 @@ QByteArray WriteNumbered(const QString& path)
 }
 
 }  // namespace
+
+#ifdef Q_OS_WIN
+void TestFileSystemBackend::read_fileEndingWithASpaceWithoutPermission_returnsAccessDenied()
+{
+    // M22's review: why a file could not be opened is asked again of the
+    // system, which drops a space at the end of a name in a path without
+    // the \\?\ prefix: the file of the name without it was opened instead,
+    // and the reason lost.
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath(QStringLiteral("private.jpg "));
+    CreateFile(path, 10);
+    CreateFile(dir.filePath(QStringLiteral("private.jpg")), 10);
+
+    const ReadDenied denied(path);
+    QVERIFY(denied.IsApplied());
+
+    FileSystemBackend backend;
+    const VfsData data = backend.Read(VfsPath{path, QString()}, 100);
+
+    QVERIFY(data.bytes.isEmpty());
+    QVERIFY(data.error.has_value());
+    QCOMPARE(data.error->kind, VfsError::Kind::AccessDenied);
+}
+#endif
 
 void TestFileSystemBackend::readHead_longFile_returnsTheStart()
 {

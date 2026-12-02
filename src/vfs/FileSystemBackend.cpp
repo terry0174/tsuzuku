@@ -11,6 +11,8 @@
 #include <system_error>
 #include <utility>
 
+#include "utils/Paths.h"
+
 #ifdef Q_OS_WIN
 #define NOMINMAX
 #include <windows.h>
@@ -48,7 +50,13 @@ VfsError MakeError(const VfsPath& path, const std::error_code& code)
 std::optional<VfsError> DiagnoseEmptyListing(const VfsPath& container)
 {
     namespace fs = std::filesystem;
+#ifdef Q_OS_WIN
+    // As Qt lists it (M22's review: a folder whose name ends with a space,
+    // or past 260 characters, was taken as another or as missing).
+    const fs::path path(WindowsPath(container.host));
+#else
     const fs::path path = QFileInfo(container.host).filesystemFilePath();
+#endif
     std::error_code code;
     const fs::file_status status = fs::status(path, code);
     if (code) {
@@ -72,7 +80,7 @@ std::optional<VfsError> DiagnoseEmptyListing(const VfsPath& container)
 VfsError::Kind OpenFailureKind(const QString& path)
 {
 #ifdef Q_OS_WIN
-    const std::wstring native = QDir::toNativeSeparators(path).toStdWString();
+    const std::wstring native = WindowsPath(path);  // as Qt opened it (M22's review)
     const HANDLE handle = CreateFileW(native.c_str(), GENERIC_READ,
                                       FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
                                       nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
