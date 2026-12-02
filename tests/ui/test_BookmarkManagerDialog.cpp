@@ -70,6 +70,7 @@ private slots:
     void storeChanged_chosenRemoved_theBarChosen();
     void drop_fromTheBookmarksBar_movesIntoTheFolder();
     void drop_anotherProgram_isRefused();
+    void dragMove_aFolderOverAFolderInIt_isRefused();
     void contextMenu_onBookmark_openAndTheActions();
     void contextMenu_outsideTheRows_theBarChosen();
     void export_clicked_writesTheFileChosen();
@@ -522,6 +523,25 @@ void TestBookmarkManagerDialog::drop_anotherProgram_isRefused()
         QString::fromLatin1(BookmarkTreeModel::kMimeType),
         QByteArray::number(QCoreApplication::applicationPid() + 1) + ':' + QByteArray::number(a_));
     QVERIFY(!DropOnTree(&other, Tree()->visualRect(IndexOf(d_)).center()));
+    QCOMPARE(StoreNames(d_), QStringList{QStringLiteral("E")});
+}
+
+void TestBookmarkManagerDialog::dragMove_aFolderOverAFolderInIt_isRefused()
+{
+    // M23 (the full review): from the bookmarks bar, whose drags come
+    // without their source: B over D, a folder in it, was taken as it went
+    // over (the cursor said so), and refused only on the drop.
+    dialog_->SetCurrent(e_);  // D shown
+    const std::unique_ptr<QMimeData> data(BookmarkTreeModel::MimeOf({b_}));
+    QWidget* viewport = Tree()->viewport();
+    const QPoint pos = Tree()->visualRect(IndexOf(d_)).center();
+    QDragEnterEvent enter(QPointF(pos), Qt::MoveAction, data.get(), Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(viewport, &enter);
+    QDragMoveEvent move(QPointF(pos), Qt::MoveAction, data.get(), Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(viewport, &move);
+    QVERIFY(!move.isAccepted());
+    QDragLeaveEvent leave;
+    QApplication::sendEvent(viewport, &leave);
     QCOMPARE(StoreNames(d_), QStringList{QStringLiteral("E")});
 }
 

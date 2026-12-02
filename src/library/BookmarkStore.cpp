@@ -468,6 +468,15 @@ bool BookmarkStore::Move(Id id, Id folder, int position)
         IsWithin(parent->children.at(from), folder)) {
         return false;
     }
+    // Where it is already (dropped back on itself): nothing changes, nothing
+    // is saved or told (M23: the bar was made again, the manager scrolled).
+    if (parent->id == folder) {
+        const qsizetype others = parent->children.size() - 1;
+        const qsizetype at = position < 0 ? others : std::min<qsizetype>(position, others);
+        if (at == from) {
+            return true;
+        }
+    }
     Item item = parent->children.takeAt(from);
     // Found again: taking the item out may have moved the folder in the list.
     Item* target = FindItem(folder);

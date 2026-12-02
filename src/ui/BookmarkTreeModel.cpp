@@ -224,8 +224,19 @@ bool BookmarkTreeModel::canDropMimeData(const QMimeData* data, Qt::DropAction ac
                                         int /*column*/, const QModelIndex& parent) const
 {
     const Node* target = NodeOf(IdOf(parent));
-    return action == Qt::MoveAction && target != nullptr && target->folder &&
-           !IdsOf(data).isEmpty();
+    const QList<BookmarkStore::Id> ids = IdsOf(data);
+    if (action != Qt::MoveAction || target == nullptr || !target->folder || ids.isEmpty()) {
+        return false;
+    }
+    // Not into itself, nor into a folder in it: the bar's drags come without
+    // their source, which the view's own check needs (M23: the cursor said
+    // it could be dropped there, the drop was refused).
+    for (std::optional<BookmarkStore::Id> at = IdOf(parent); at; at = store_.GetParent(*at)) {
+        if (ids.contains(*at)) {
+            return false;
+        }
+    }
+    return true;
 }
 
 bool BookmarkTreeModel::dropMimeData(const QMimeData* data, Qt::DropAction action, int row,

@@ -120,7 +120,7 @@
 - [x] 12. 縮圖模式：改名的編輯框（3.3）、新增資料夾後離開（3.6）。要加的測試：`test_ThumbnailPanel`：編輯中那一列的資料改變，打的字還在；`test_FileActions`：新增資料夾後在列出之前離開，不開編輯框
 - [x] 13. 拖曳中的對話框（4.1）。要加的測試：`test_BookmarkBar`：拖曳中視窗被強制回應的對話框擋住，拖曳結束，對話框關閉後的點擊不移動書籤、不交給目標
 - [x] 14. 設定對話框：說明中的按鍵（4.2）、滑桿（4.3）、關閉時輸入中的欄位（4.4）。要加的測試：`test_SettingsDialog`：在快速鍵頁改了除錯覆蓋層的按鍵，進階頁的說明跟著變；改了放大、縮小、切換顯示方式的按鍵，閱讀模式頁寬度的說明跟著變；不在級距上的值拉走再拉回，標籤是設定的值；數字欄打了數字按 Esc，與按「關閉」相同
-- [ ] 15. 書籤：拖進自己（4.5）、放回原處（4.6）。要加的測試：`test_BookmarkTreeModel`、`test_BookmarkManagerDialog`：資料夾不能放進自己或自己裡面的資料夾，拖曳經過時不接受；`test_BookmarkStore`：移到原本的位置，不改變、不發出改變
+- [x] 15. 書籤：拖進自己（4.5）、放回原處（4.6）。要加的測試：`test_BookmarkTreeModel`、`test_BookmarkManagerDialog`：資料夾不能放進自己或自己裡面的資料夾，拖曳經過時不接受；`test_BookmarkStore`：移到原本的位置，不改變、不發出改變
 - [ ] 16. `CHANGELOG.md` 的 1.0.3（英文與正體中文）
 - [ ] 17. 交付前：`/code-review`；Windows 全部測試、clang-check；WSL 的 Debug 與 Release；`ci.yml`；發布流程（`test-release-*` 的 tag）做出 1.0.3，AppImage 放到 WSL 的 `~/release`；驗收說明
 
@@ -197,6 +197,7 @@
 - 工作項目 12：`ThumbnailDelegate::setEditorData()` 只在編輯框還沒填過時填入名稱（Qt 的 `QAbstractItemView::dataChanged()` 對編輯中的那一列每次都再呼叫它）；新增資料夾之後等下一次列出的連線，只在位置仍是原本的、新的資料夾是目前的項目時編輯名稱。新增的測試：`test_ThumbnailPanel` 的 `editSelectedName_rowChangedWhileEditing_keepsTheTextTyped`（修正前編輯框變回「001.jpg」）、`test_FileActions` 的 `newFolder_leftBeforeListed_editsNoName`，修正前都失敗
 - 工作項目 13：書籤列的拖曳（書籤與縮圖共用）在主視窗收到 `QEvent::WindowBlocked`（強制回應的對話框出現時 Qt 送給被擋住的視窗，`QWidgetWindow` 轉給視窗）時，像 Esc 一樣結束並關閉拖曳中開的選單。新增的測試：`test_BookmarkBar` 的 `drag_windowBlockedByADialog_endsAndMovesNothing`（對話框關閉後點 B 的右半邊，修正前 A 會移到 B 之後）、`addDrag_windowBlockedByADialog_nothingGivenToTheTarget`，修正前都失敗。真正的桌面上，書籤列顯示時拖曳會抓住滑鼠（`grabMouse`），結束拖曳時放開，對話框才收得到點擊：在驗收時確認（驗收清單第 14 項）
 - 工作項目 14：`SettingsDialog::done()` 先讓輸入中的欄位失去焦點再關閉（Esc、×、「關閉」都經過它）；除錯覆蓋層與閱讀模式頁寬度的說明由目前的快速鍵產生，快速鍵管理員的 `ShortcutChanged` 時更新（寬度的說明列出有按鍵的切換顯示方式、放大、縮小，都沒有時只說工具列；翻譯新增兩句與按鍵之間的「、」，中文的長度與原本相同）；滑桿放開時標籤先還原為設定的值（值有改變時 `valueChanged` 隨後更新）。新增的測試：`test_SettingsDialog` 的 `notes_overlayKeyChangedOnItsTab_sayTheNewKey`、`notes_readingKeysChanged_sayTheNewKeys`、`slider_valueBetweenStepsDraggedAwayAndBack_showsTheSetting`、`numberBoxes_numberTypedThenEscapeOrClosed_appliedAsWithClose`，修正前都失敗。最後一個在 offscreen 原本也通過：offscreen 隱藏視窗時立刻送出「視窗不再啟用」的失去焦點，打的值因此套用；Windows 上這個事件在對話框刪除之後才到（主視窗的 `OnSettings()`）。測試因此擋掉這個原因的失去焦點，模擬 Windows 的順序（實作時的決定 4）
+- 工作項目 15：`BookmarkTreeModel::canDropMimeData()` 從目標往上找到書籤列，經過拖曳中的資料夾就不接受（與書籤列的 `CanDropInto()` 相同）；`BookmarkStore::Move()` 在同一個資料夾中、位置就是原本的位置時回報成功而不改變、不存檔、不發出 `Changed()`（`MoveBefore()` 因此照常往下一個位置）。新增的測試：`test_BookmarkStore` 的 `moveBefore_whereItIs_changesNothing`（修正前發出 5 次改變）、`test_BookmarkTreeModel` 的 `canDropMimeData_aFolderIntoItselfOrOneInIt_refused`、`test_BookmarkManagerDialog` 的 `dragMove_aFolderOverAFolderInIt_isRefused`，修正前都失敗
 
 ## 驗收紀錄
 

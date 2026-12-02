@@ -47,6 +47,7 @@ private slots:
     void dropMimeData_ontoAFolder_movesItToItsEnd();
     void dropMimeData_betweenRows_movesItThere();
     void dropMimeData_aFolderIntoItself_refused();
+    void canDropMimeData_aFolderIntoItselfOrOneInIt_refused();
     void dropMimeData_otherDataOrCopy_refused();
     void mimeData_anotherProgram_carriesNoIds();
 
@@ -314,6 +315,19 @@ void TestBookmarkTreeModel::dropMimeData_aFolderIntoItself_refused()
     QCOMPARE(StoreNames(kBar),
              (QStringList{QStringLiteral("A"), QStringLiteral("B"), QStringLiteral("F")}));
     QCOMPARE(StoreNames(b_), (QStringList{QStringLiteral("C"), QStringLiteral("D")}));
+}
+
+void TestBookmarkTreeModel::canDropMimeData_aFolderIntoItselfOrOneInIt_refused()
+{
+    // M23 (the full review): the bar's drags come to the manager without
+    // their source, which the view's own check needs: the cursor said B
+    // could go into itself, or into D in it, and the drop was refused.
+    const std::unique_ptr<QMimeData> b(BookmarkTreeModel::MimeOf({b_}));
+    QVERIFY(!model_->canDropMimeData(b.get(), Qt::MoveAction, -1, -1, model_->IndexOf(b_)));
+    QVERIFY(!model_->canDropMimeData(b.get(), Qt::MoveAction, -1, -1, model_->IndexOf(d_)));
+    QVERIFY(model_->canDropMimeData(b.get(), Qt::MoveAction, -1, -1, model_->IndexOf(kBar)));
+    const std::unique_ptr<QMimeData> e(BookmarkTreeModel::MimeOf({e_}));
+    QVERIFY(model_->canDropMimeData(e.get(), Qt::MoveAction, -1, -1, model_->IndexOf(b_)));
 }
 
 void TestBookmarkTreeModel::dropMimeData_otherDataOrCopy_refused()

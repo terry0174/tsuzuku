@@ -123,6 +123,7 @@ private slots:
     void move_folderIntoItself_isRefused();
     void moveBefore_row_landsWhereDropped();
     void moveBefore_several_keepTheirOrderAndSkipTheRefused();
+    void moveBefore_whereItIs_changesNothing();
     void remove_folder_removesWhatIsInIt();
     void removeBookmarks_ofALocation_removesItsBookmarksWhereverTheyAre();
     void removeBookmarks_noneThere_changesNothing();
@@ -460,6 +461,27 @@ void TestBookmarkStore::moveBefore_several_keepTheirOrderAndSkipTheRefused()
     QCOMPARE(NamesIn(*store->Find(folder)), QStringList{QStringLiteral("C")});
     QVERIFY(!store->MoveBefore({folder}, folder, 0));
     QVERIFY(!store->MoveBefore({}, BookmarkStore::kBar, 0));
+}
+
+void TestBookmarkStore::moveBefore_whereItIs_changesNothing()
+{
+    // M23 (the full review): dropped back where it was (before itself, or
+    // after it), it was taken out and put back, saved and told: the bar made
+    // its buttons again, the manager scrolled.
+    const auto store = MakeStore();
+    store->Load();
+    QList<Id> ids;
+    for (const QString& name : {QStringLiteral("A"), QStringLiteral("B"), QStringLiteral("C")}) {
+        ids << store->AddBookmark(name, Book(name), std::nullopt, BookmarkStore::kBar);
+    }
+    QSignalSpy changed(store.get(), &BookmarkStore::Changed);
+    QVERIFY(store->MoveBefore({ids.at(1)}, BookmarkStore::kBar, 1));  // before itself
+    QVERIFY(store->MoveBefore({ids.at(1)}, BookmarkStore::kBar, 2));  // after itself
+    QVERIFY(store->MoveBefore({ids.at(0), ids.at(1)}, BookmarkStore::kBar, 0));
+    QVERIFY(store->Move(ids.at(2), BookmarkStore::kBar, -1));  // at the end already
+    QCOMPARE(NamesIn(store->GetBar()),
+             (QStringList{QStringLiteral("A"), QStringLiteral("B"), QStringLiteral("C")}));
+    QCOMPARE(changed.count(), 0);
 }
 
 void TestBookmarkStore::remove_folder_removesWhatIsInIt()
