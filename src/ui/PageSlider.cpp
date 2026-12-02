@@ -92,7 +92,8 @@ bool PageSlider::StartKeyboard()
     focus_before_ = window()->focusWidget();
     setFocus(Qt::OtherFocusReason);
     update();
-    return true;
+    // Started unless the focus left it at once, which cancels (M23).
+    return keyboard_;
 }
 
 void PageSlider::CancelKeyboard()

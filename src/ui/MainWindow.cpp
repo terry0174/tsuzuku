@@ -578,6 +578,8 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
 
 MainWindow::~MainWindow()
 {
+    // No event of the application comes to it while it is taken apart (M23).
+    qApp->removeEventFilter(this);
     if (cursor_hidden_) {
         QGuiApplication::restoreOverrideCursor();  // not left blank for the application
     }
@@ -1974,6 +1976,10 @@ void MainWindow::StartGoingToPage()
         page_slider_->IsKeyboardActive()) {
         return;
     }
+    // The scale being typed ends first, nothing applied: ending it as the
+    // slider takes the focus gave the focus to the page, and the keys ended
+    // before they started (M23).
+    EndZoomInput(false);
     // An auto-hidden bottom bar (full screen too) floats meanwhile, laid out
     // now: the thumbnails go against the slider.
     SetFloating(bottom_bar_, true);
@@ -3152,6 +3158,7 @@ void MainWindow::OnSortChanged()
     sort.descending = sort_descending_->isChecked();
     settings_.SetSortOptions(sort);
     navigator_.SetSortOptions(sort, GetCurrentPath());
+    ScheduleSave();  // not only when the window closes (M23)
 }
 
 QMenu* MainWindow::CreateContextMenu(bool on_item)

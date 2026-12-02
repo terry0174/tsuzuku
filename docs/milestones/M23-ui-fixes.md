@@ -115,7 +115,7 @@
 - [x] 7. 閱讀模式：目前的頁（2.1～2.3）。要加的測試：`test_ReadingPanel`：刪除目前的頁，補上來的頁有通知；End 之後版面變寬，目前的頁在畫面中；跳頁的滑行中按下，目前的頁是停下來的地方
 - [x] 8. 閱讀模式：送達的頁（2.4～2.6）。要加的測試：`test_ReadingPanel`：暫時失敗的頁之後讀成功，高度是頁的高度；放大一級再很快縮回，頁仍是這個寬度的；`test_ReadingLoader`：同一個位置換了另一張圖，分段縮放用的是新的圖
 - [x] 9. 閱讀模式：結尾的停頓（2.7）、找下一個資料夾時開啟（2.8）。要加的測試：`test_ReadingPanel`：上面的頁讀到尺寸時仍算停著；找下一個資料夾時顯示指定的頁，是那一頁、沒有資料夾的提示
-- [ ] 10. 主視窗：縮放比例的輸入與跳頁（3.2）、排序的存檔（3.7）、事件篩選器（3.8）。要加的測試：`test_MainWindow`：輸入縮放比例時點頁碼，開始跳頁，Esc 之後縮圖列消失；改變排序後不必關閉就存檔
+- [x] 10. 主視窗：縮放比例的輸入與跳頁（3.2）、排序的存檔（3.7）、事件篩選器（3.8）。要加的測試：`test_MainWindow`：輸入縮放比例時點頁碼，開始跳頁，Esc 之後縮圖列消失；改變排序後不必關閉就存檔
 - [ ] 11. 快速鍵：數字鍵盤的「+」（3.1）、快速鍵欄（3.4）、連鎖衝突（3.5）。要加的測試：`test_PreviewPanel`、`test_ReadingPanel`、`test_ThumbnailPanel`：Ctrl＋數字鍵盤的「+」放大（縮圖變大）；`test_SettingsDialog`：只按 Shift 放開、按修飾鍵後離開欄位，快速鍵不變；`test_KeyboardShortcutManager`：改變先佔了預設又改回自己的預設，被佔的預設還在
 - [ ] 12. 縮圖模式：改名的編輯框（3.3）、新增資料夾後離開（3.6）。要加的測試：`test_ThumbnailPanel`：編輯中那一列的資料改變，打的字還在；`test_FileActions`：新增資料夾後在列出之前離開，不開編輯框
 - [ ] 13. 拖曳中的對話框（4.1）。要加的測試：`test_BookmarkBar`：拖曳中視窗被強制回應的對話框擋住，拖曳結束，對話框關閉後的點擊不移動書籤、不交給目標
@@ -188,6 +188,7 @@
 - 工作項目 7：閱讀面板記下目前的頁的路徑，索引相同而頁換了也通知；版面改變（寬度、頁的尺寸）之後，跳到的頁仍在畫面中才保持跳頁的狀態，否則目前的頁是畫面中間的頁（`KeepJump()`）；滑行中按下滑鼠，停下之後更新目前的頁。新增的測試：`test_ReadingPanel` 的 `pageDeleted_theNextPageTakesItsPlace_toldTheCurrentPageChanged`、`scrollToBottom_thenPagesWider_currentPageInView`（End 之後寬度 50% → 100%）、`mousePress_whileGlidingToAJump_currentPageWhereItStops`，修正前都失敗
 - 工作項目 8：讀到的頁原本排成錯誤的小塊時也重新排版（`ReadingLayout::IsBlock()`）；已經有這個寬度可以用的頁時，送達的不能用的（另一個寬度的）丟掉；分段縮放的工作記下頁的圖（`QImage::cacheKey()`），同一個位置換了另一張圖時重新排定。新增的測試：`test_ReadingPanel` 的 `pageFailedForNow_readLater_laidOutAtItsSize`（記憶體不足的讀取失敗，修正前高 216 而不是 450）、`chooseWidthPercent_backBeforeTheOtherWidthArrived_keepsThePageForTheWidth`（修正前畫的是 50×75）；`test_ReadingLoader` 的 `scaleBands_anotherPageAtTheSamePlace_scaledFromItsImage`，修正前都失敗
 - 工作項目 9：重新排版移動捲動的位置時，「上次的位置」跟著移動，不算捲動；`ShowPage()` 在找下一個資料夾的途中取消找資料夾（與預覽模式相同）。新增的測試：`test_ReadingPanel` 的 `isResting_sizesOfPagesAboveRead_stillResting`（上面的頁的尺寸讀到之後仍算停著）、`showPage_whileGoingToTheNextFolder_showsThatPage`（修正前顯示第一頁），修正前都失敗
+- 工作項目 10：開始跳頁之前先結束縮放比例的輸入（不套用）；`PageSlider::StartKeyboard()` 在焦點立刻離開而取消時回報沒有開始；改變排序方式後排定存檔；主視窗解構時先移除應用程式的事件篩選器（沒有單獨的測試）。新增的測試：`test_MainWindow` 的 `previewMode_goToPage_pageNumberClickedWhileTypingTheScale_startsIt`、`sortMenu_changed_isSavedWithoutClosing`，修正前都失敗
 
 ## 驗收紀錄
 

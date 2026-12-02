@@ -268,6 +268,7 @@ private slots:
     void previewMode_pageSliderClicked_goesThereWithTheFirstPageOnTheLeft();
     void previewMode_goToPage_keysMoveTheSliderUntilEnter();
     void previewMode_goToPage_escOrTheFocusElsewhere_cancels();
+    void previewMode_goToPage_pageNumberClickedWhileTypingTheScale_startsIt();
     void previewMode_goToPage_clickOnThePage_onlyCancels();
     void previewMode_goToPage_autoHiddenBottomBar_isShownMeanwhile();
     void previewMode_goToPage_sliderThumbnailsOff_movesOnlyTheHandle();
@@ -344,6 +345,7 @@ private slots:
     void previewSettings_animationFramesAtOnce_followTheSettingWithinTheThreads();
     void previewSettings_animationTooSlow_isAppliedAtStartAndOnceChanged();
     void sortMenu_savedOrder_isCheckedAndChangesOrder();
+    void sortMenu_changed_isSavedWithoutClosing();
     void shortcuts_changedInSettings_areApplied();
     void mouseSideButtons_overStatusBar_moveBackAndForward();
     void mouseSideButtons_overListAndLocation_moveBackAndForward();
@@ -3349,6 +3351,35 @@ void TestMainWindow::previewMode_goToPage_escOrTheFocusElsewhere_cancels()
     QCOMPARE(PageNumber(window)->text(), QStringLiteral("Page 2 of 4"));
 }
 
+void TestMainWindow::previewMode_goToPage_pageNumberClickedWhileTypingTheScale_startsIt()
+{
+    // M23 (the full review): typing the scale, a click on the page number.
+    // The typing ended as the slider took the focus, giving it to the page:
+    // the keys ended before they started, and the thumbnails and the keys'
+    // hints stayed, also after Esc.
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png"),
+                         QStringLiteral("003.png"), QStringLiteral("004.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterPreviewIn(window, album, 1);
+    auto* input = window.findChild<QLineEdit*>(QStringLiteral("zoomInput"));
+    QTest::mouseClick(window.findChild<QLabel*>(QStringLiteral("zoomLabel")), Qt::LeftButton);
+    QVERIFY(input->hasFocus());
+    QTest::mouseClick(PageNumber(window), Qt::LeftButton);
+    QVERIFY(!input->isVisible());
+    QSlider* slider = Slider(window);
+    QVERIFY(slider->hasFocus());
+    QVERIFY(SliderThumbnails(window)->isVisible());
+    QTest::keyClick(slider, Qt::Key_End);
+    QCOMPARE(slider->sliderPosition(), 4);
+    QTest::keyClick(slider, Qt::Key_Escape);
+    QVERIFY(!SliderThumbnails(window)->isVisible());
+    QCOMPARE(window.findChild<QLabel*>(QStringLiteral("pageNameLabel"))->text(),
+             QStringLiteral("002.png"));
+    QCOMPARE(Preview(window)->GetPageIndex(), 1);
+}
+
 void TestMainWindow::previewMode_goToPage_clickOnThePage_onlyCancels()
 {
     // A click on the page while the keys operate the slider cancels, as Esc:
@@ -5047,6 +5078,17 @@ void TestMainWindow::sortMenu_savedOrder_isCheckedAndChangesOrder()
     QCOMPARE(settings_->GetSortOptions(), (SortOptions{SortKey::Name, true}));
     QCOMPARE(list->model()->index(2, 0).data().toString(), QStringLiteral("notes.txt"));
     QCOMPARE(list->model()->index(4, 0).data().toString(), QStringLiteral("001.jpg"));
+}
+
+void TestMainWindow::sortMenu_changed_isSavedWithoutClosing()
+{
+    // M23 (the full review): a sort order chosen was saved only with other
+    // settings, or as the window closed: lost when the program did not end
+    // as it should.
+    MainWindow window(*settings_, paths_);
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    Action(window, "actionSortByModified")->trigger();
+    QTRY_COMPARE(SavedSettings()->GetSortOptions(), (SortOptions{SortKey::Modified, false}));
 }
 
 void TestMainWindow::shortcuts_changedInSettings_areApplied()
