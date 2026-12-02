@@ -74,6 +74,18 @@ private:
 
 }  // namespace
 
+// Drops the focus-out of a window no longer active, for the widgets it is
+// installed on: on Windows, the system tells it only once the settings closed
+// and were deleted (the main window's OnSettings()); offscreen, at once.
+class WindowFocusOutDropper : public QObject {
+protected:
+    bool eventFilter(QObject* /*watched*/, QEvent* event) override
+    {
+        return event->type() == QEvent::FocusOut &&
+               static_cast<QFocusEvent*>(event)->reason() == Qt::ActiveWindowFocusReason;
+    }
+};
+
 class TestSettingsDialog : public QObject {
     Q_OBJECT
 
@@ -104,9 +116,12 @@ private slots:
     void memory_pixelLimit_isInTheMemorySection();
     void page_rowGrows_everyRowAsTallAsItNeeds();
     void notes_cachesAndOverlay_sayWhatTheyAreFor();
+    void notes_overlayKeyChangedOnItsTab_sayTheNewKey();
+    void notes_readingKeysChanged_sayTheNewKeys();
     void slider_dragging_appliesOnlyOnRelease();
     void slider_keyboard_appliesAtOnce();
     void slider_valueBetweenSteps_isShownUntilMoved();
+    void slider_valueBetweenStepsDraggedAwayAndBack_showsTheSetting();
     void sliders_eachPage_lineUpAlsoAfterTheFontChanges();
     void memoryAndAdvancedSliders_lineUpWithTheFontSizeOfTheTheme();
     void slider_aloneOnItsPage_keepsItsWidthWhileDragged();
@@ -123,6 +138,7 @@ private slots:
     void language_other_showsTheRestartNote();
     void fontSize_firstItem_isTheSystemSize();
     void numberBoxes_numberTyped_appliedOnEnter();
+    void numberBoxes_numberTypedThenEscapeOrClosed_appliedAsWithClose();
     void numberBoxes_firstItem_isTheSpecialValue();
     void numberBoxes_outOfRangeOrNotANumber_keepTheValue();
     void numberBoxes_clicked_selectTheTextToTypeOver();
@@ -2541,6 +2557,59 @@ void TestSettingsDialog::notes_cachesAndOverlay_sayWhatTheyAreFor()
     QVERIFY(!Find<QCheckBox>(dialog, "debugOverlayCheck")->isChecked());
 }
 
+void TestSettingsDialog::notes_overlayKeyChangedOnItsTab_sayTheNewKey()
+{
+    // M23 (the full review): the overlay's note said its key as the dialog
+    // opened; changed on the shortcuts' tab, it said the old one.
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+    const QLabel* note = Find<QLabel>(dialog, "debugOverlayNote");
+    QVERIFY(note != nullptr);
+    SelectShortcut(dialog, QStringLiteral("Debug Overlay"));
+    const QKeySequence key(Qt::CTRL | Qt::ALT | Qt::Key_F9);
+    Record(dialog, key);
+    QCOMPARE(shortcuts_->GetShortcut(KeyContext::Global, KeyAction::ToggleDebugOverlay), key);
+    QCOMPARE(note->text(),
+             QStringLiteral("%1: what each page takes, in the preview mode.").arg(Native(key)));
+    Find<QPushButton>(dialog, "shortcutClear")->click();
+    QCOMPARE(note->text(), QStringLiteral("What each page takes, in the preview mode."));
+}
+
+void TestSettingsDialog::notes_readingKeysChanged_sayTheNewKeys()
+{
+    // M23 (the full review): the reading mode's width note said M, Ctrl+=
+    // and Ctrl+- whatever the keys were. It says those of the switch of the
+    // display mode, zooming in and out, as they are; without them, the
+    // toolbar only.
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+    const QLabel* note = Find<QLabel>(dialog, "readingWidthNote");
+    QVERIFY(note != nullptr);
+    const auto keys = [this](const QKeySequence& switch_mode) {
+        return QStringList{
+            Native(switch_mode),
+            Native(shortcuts_->GetShortcut(KeyContext::ReadingMode, KeyAction::ZoomIn)),
+            Native(shortcuts_->GetShortcut(KeyContext::ReadingMode, KeyAction::ZoomOut))}
+            .join(QStringLiteral(", "));
+    };
+    const QString limits = QStringLiteral(
+        "100% is the window width, or the limit when the window is wider (100 "
+        "to 20000 pixels). ");
+    QCOMPARE(
+        note->text(),
+        limits +
+            QStringLiteral("The toolbar and %1 change these.").arg(keys(QKeySequence(Qt::Key_M))));
+    QVERIFY(shortcuts_->BindShortcut(KeyContext::ReadingMode, KeyAction::SwitchDisplayMode,
+                                     QKeySequence(Qt::Key_F9)));
+    QCOMPARE(
+        note->text(),
+        limits +
+            QStringLiteral("The toolbar and %1 change these.").arg(keys(QKeySequence(Qt::Key_F9))));
+    for (const KeyAction action :
+         {KeyAction::SwitchDisplayMode, KeyAction::ZoomIn, KeyAction::ZoomOut}) {
+        shortcuts_->UnbindShortcut(KeyContext::ReadingMode, action);
+    }
+    QCOMPARE(note->text(), limits + QStringLiteral("The toolbar changes these."));
+}
+
 void TestSettingsDialog::slider_dragging_appliesOnlyOnRelease()
 {
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
@@ -2554,6 +2623,26 @@ void TestSettingsDialog::slider_dragging_appliesOnlyOnRelease()
     slider->setSliderDown(false);
     QCOMPARE(settings_->GetThumbnailSize(), 320);
     QCOMPARE(changed.count(), 1);
+}
+
+void TestSettingsDialog::slider_valueBetweenStepsDraggedAwayAndBack_showsTheSetting()
+{
+    // M23 (the full review): 150 (settings.json edited) is between the
+    // steps, the slider at 160. Dragged away and back to 160, let go: the
+    // setting stays 150, and so does its text (it said 160).
+    settings_->SetThumbnailSize(150);
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+    QSlider* slider = Find<QSlider>(dialog, "thumbnailSizeSlider");
+    const QLabel* value = Find<QLabel>(dialog, "thumbnailSizeValue");
+    QCOMPARE(value->text(), QStringLiteral("150 pixels"));
+    QCOMPARE(slider->value(), 4);  // 160
+    slider->setSliderDown(true);
+    slider->setSliderPosition(5);
+    QCOMPARE(value->text(), QStringLiteral("200 pixels"));
+    slider->setSliderPosition(4);
+    slider->setSliderDown(false);
+    QCOMPARE(settings_->GetThumbnailSize(), 150);
+    QCOMPARE(value->text(), QStringLiteral("150 pixels"));
 }
 
 void TestSettingsDialog::slider_keyboard_appliesAtOnce()
@@ -3142,6 +3231,37 @@ void TestSettingsDialog::numberBoxes_numberTyped_appliedOnEnter()
         TypeInto(combo, QString::number(box.typed));
         QCOMPARE((settings_.get()->*box.get)(), box.typed);
         QCOMPARE(combo->currentText(), box.typed_text);
+    }
+}
+
+void TestSettingsDialog::numberBoxes_numberTypedThenEscapeOrClosed_appliedAsWithClose()
+{
+    // M23 (待確認問題 3: A): a number typed, then Esc or the title bar's x:
+    // it was dropped, applied only with Close, whose press takes the focus
+    // first. There is no Cancel, every setting applies at once: they close
+    // as Close does. Not by the field losing the focus as its window does,
+    // which on Windows comes once the dialog is gone.
+    for (const bool escape : {true, false}) {
+        settings_->SetFontSize(0);
+        SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+        dialog.show();
+        QVERIFY(QTest::qWaitForWindowActive(&dialog));
+        auto* combo = Find<QComboBox>(dialog, "fontSizeCombo");
+        QLineEdit* edit = combo->lineEdit();
+        WindowFocusOutDropper dropper;
+        combo->installEventFilter(&dropper);
+        edit->installEventFilter(&dropper);
+        combo->setFocus();
+        edit->selectAll();
+        QTest::keyClicks(edit, QStringLiteral("13"));
+        QCOMPARE(settings_->GetFontSize(), 0);  // not yet
+        if (escape) {
+            QTest::keyClick(QApplication::focusWidget(), Qt::Key_Escape);
+        } else {
+            dialog.close();
+        }
+        QVERIFY(!dialog.isVisible());
+        QCOMPARE(settings_->GetFontSize(), 13);
     }
 }
 

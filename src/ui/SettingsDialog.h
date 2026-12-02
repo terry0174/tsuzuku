@@ -6,6 +6,8 @@
 
 #include <functional>
 
+#include "core/KeyAction.h"
+
 class QCheckBox;
 class QLabel;
 class QLineEdit;
@@ -40,6 +42,12 @@ public:
     {
         restore_all_question_ = std::move(ask);
     }
+
+    // Esc and the title bar's × close as Close does: what is being typed
+    // (the font size, the reading mode's numbers, the program) applies, as
+    // leaving its field does (M23; there is no Cancel, every change applies
+    // at once, M6).
+    void done(int result) override;
 
 signals:
     // A setting changed; it is in the settings already.
@@ -77,12 +85,20 @@ private:
     // shortcuts' Reset All, as if each were pressed.
     void OnRestoreAll();
     bool AskRestoreAll();
+    // The shortcut of action in context: the manager's, the default without
+    // it. The notes that say keys, as the shortcuts are now (M23: they said
+    // those when the dialog opened, or the defaults).
+    QKeySequence GetShortcut(KeyContext context, KeyAction action) const;
+    QString GetReadingWidthNote() const;
+    QString GetDebugOverlayNote() const;
 
     Settings& settings_;
     KeyboardShortcutManager* shortcuts_;  // null without the shortcuts tab
     QString running_language_;
     QTabWidget* tabs_ = nullptr;
     QLabel* language_note_ = nullptr;
+    QLabel* reading_width_note_ = nullptr;
+    QLabel* debug_overlay_note_ = nullptr;
     QCheckBox* confirm_trash_ = nullptr;
     QLineEdit* external_program_ = nullptr;
     // Give the values of the sliders of each page the same width, again

@@ -119,6 +119,11 @@ public:
         setFocusPolicy(slider_->focusPolicy());
         connect(slider_, &QSlider::sliderMoved, this,
                 [this](int index) { label_->setText(text_(steps_[index])); });
+        // Let go where it was, the value stays: so does its text (M23: a
+        // value between the steps showed the step it was at). Moved, the
+        // value follows (valueChanged(), after this).
+        connect(slider_, &QSlider::sliderReleased, this,
+                [this] { label_->setText(text_(value_)); });
         connect(slider_, &QSlider::valueChanged, this, [this](int index) {
             value_ = steps_[index];
             label_->setText(text_(value_));
@@ -904,6 +909,14 @@ SettingsDialog::SettingsDialog(Settings& settings, const QString& running_langua
     }
     tabs_->addTab(CreateMemoryPage(), tr("&Memory"));  // M18.5-03: on Advanced before
     tabs_->addTab(CreateAdvancedPage(), tr("A&dvanced"));
+    // The notes that say keys follow them: changed on the shortcuts' tab,
+    // reset, imported (M23).
+    if (shortcuts_ != nullptr) {
+        connect(shortcuts_, &KeyboardShortcutManager::ShortcutChanged, this, [this] {
+            reading_width_note_->setText(GetReadingWidthNote());
+            debug_overlay_note_->setText(GetDebugOverlayNote());
+        });
+    }
 
     // Changes apply at once: Close only. Restore All on the left, away from
     // it (M16.5, 圖 3); without a letter: Alt and the letters are the tabs'
@@ -1527,13 +1540,9 @@ QWidget* SettingsDialog::CreateReadingPage()
     width_layout->addStretch(1);
     // The range of the limit (M16-01, the owner): far more than its list,
     // and below the least it is the least.
-    AddRow(form, tr("&Width:"), percent,
-           Stack({width_row,
-                  Note(tr("100% is the window width, or the limit when the window is wider (%1 "
-                          "to %2 pixels). The toolbar, M, Ctrl+= and Ctrl+- change these.")
-                           .arg(kSmallestReadingMaxWidth)
-                           .arg(kLargestReadingMaxWidth),
-                       page)}));
+    reading_width_note_ = Note(GetReadingWidthNote(), page);
+    reading_width_note_->setObjectName(QStringLiteral("readingWidthNote"));
+    AddRow(form, tr("&Width:"), percent, Stack({width_row, reading_width_note_}));
     width_row->setEnabled(!settings_.GetReadingOriginalSize());
     connect(mode, &QComboBox::currentIndexChanged, this, [this, mode, width_row] {
         const bool original = mode->currentData().toBool();
@@ -1897,16 +1906,9 @@ QWidget* SettingsDialog::CreateAdvancedPage()
         settings_.SetShowDebugOverlay(show);
         Changed("diagnostics.show_debug_overlay");
     });
-    const QKeySequence key =
-        shortcuts_ != nullptr
-            ? shortcuts_->GetShortcut(KeyContext::Global, KeyAction::ToggleDebugOverlay)
-            : KeyboardShortcutManager::GetDefaultShortcut(KeyContext::Global,
-                                                          KeyAction::ToggleDebugOverlay);
-    AddRow(form, tr("Debugging:"), overlay,
-           Stack({overlay, Note(key.isEmpty() ? tr("What each page takes, in the preview mode.")
-                                              : tr("%1: what each page takes, in the preview mode.")
-                                                    .arg(key.toString(QKeySequence::NativeText)),
-                                page)}));
+    debug_overlay_note_ = Note(GetDebugOverlayNote(), page);
+    debug_overlay_note_->setObjectName(QStringLiteral("debugOverlayNote"));
+    AddRow(form, tr("Debugging:"), overlay, Stack({overlay, debug_overlay_note_}));
 
     align_values_ << LineUp({read, decode, logs});
 
@@ -2052,6 +2054,55 @@ bool SettingsDialog::AskRestoreAll()
     box.setDefaultButton(box.addButton(QMessageBox::Cancel));  // not by Enter
     box.exec();
     return box.clickedButton() == restore;
+}
+
+void SettingsDialog::done(int result)
+{
+    // As a press on Close does, which takes the focus first: the field being
+    // typed in is left, and applies what was typed (an invalid value goes
+    // back to the one shown).
+    if (QWidget* field = focusWidget()) {
+        field->clearFocus();
+    }
+    QDialog::done(result);
+}
+
+QKeySequence SettingsDialog::GetShortcut(KeyContext context, KeyAction action) const
+{
+    return shortcuts_ != nullptr ? shortcuts_->GetShortcut(context, action)
+                                 : KeyboardShortcutManager::GetDefaultShortcut(context, action);
+}
+
+QString SettingsDialog::GetReadingWidthNote() const
+{
+    // The reading mode's keys that change them: those that have one.
+    QStringList keys;
+    for (const KeyAction action :
+         {KeyAction::SwitchDisplayMode, KeyAction::ZoomIn, KeyAction::ZoomOut}) {
+        const QKeySequence key = GetShortcut(KeyContext::ReadingMode, action);
+        if (!key.isEmpty()) {
+            keys << key.toString(QKeySequence::NativeText);
+        }
+    }
+    if (keys.isEmpty()) {
+        return tr("100% is the window width, or the limit when the window is wider (%1 to %2 "
+                  "pixels). The toolbar changes these.")
+            .arg(kSmallestReadingMaxWidth)
+            .arg(kLargestReadingMaxWidth);
+    }
+    return tr("100% is the window width, or the limit when the window is wider (%1 to %2 "
+              "pixels). The toolbar and %3 change these.")
+        .arg(kSmallestReadingMaxWidth)
+        .arg(kLargestReadingMaxWidth)
+        .arg(keys.join(tr(", ", "between the keys in a note")));
+}
+
+QString SettingsDialog::GetDebugOverlayNote() const
+{
+    const QKeySequence key = GetShortcut(KeyContext::Global, KeyAction::ToggleDebugOverlay);
+    return key.isEmpty() ? tr("What each page takes, in the preview mode.")
+                         : tr("%1: what each page takes, in the preview mode.")
+                               .arg(key.toString(QKeySequence::NativeText));
 }
 
 void SettingsDialog::OnBrowseProgram()
