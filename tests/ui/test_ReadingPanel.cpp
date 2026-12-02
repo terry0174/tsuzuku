@@ -5,6 +5,7 @@
 #include <QCoreApplication>
 #include <QImage>
 #include <QLabel>
+#include <QMouseEvent>
 #include <QPainter>
 #include <QSignalSpy>
 #include <QTest>
@@ -234,6 +235,9 @@ private slots:
     void getPageAt_theColumnsPages_noneBeside();
     void contextMenu_asked_whereItWasAsked();
     void pageDeleted_theNextPageTakesItsPlace_putBackShownAgain();
+    void pageDeleted_theNextPageTakesItsPlace_toldTheCurrentPageChanged();
+    void scrollToBottom_thenPagesWider_currentPageInView();
+    void mousePress_whileGlidingToAJump_currentPageWhereItStops();
     void debugOverlay_shown_thePagesInViewAndWhereTheyCameFrom();
     void debugOverlay_hidden_framesNotCounted();
 
@@ -2418,6 +2422,82 @@ void TestReadingPanel::pageDeleted_theNextPageTakesItsPlace_putBackShownAgain()
     QCOMPARE(panel->GetPageCount(), 6);
     QCOMPARE(panel->GetCurrentPath(), PagePath(2));
     QCOMPARE(panel->GetScroll(), 300);
+}
+
+void TestReadingPanel::pageDeleted_theNextPageTakesItsPlace_toldTheCurrentPageChanged()
+{
+    // M23 (the full review): the current page is another, at the same
+    // index: told, as the window follows it (the location field, the
+    // history, the image information), which followed only the index.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 120));
+    QVERIFY(panel);
+    QVERIFY(ShowAndSettle(*panel, 2));
+    QList<FakeBackend::Entry> without;
+    for (int i = 0; i < 6; ++i) {
+        if (i != 2) {
+            without.append({PageName(i)});
+        }
+    }
+    QSignalSpy changed(panel.get(), &ReadingPanel::CurrentPageChanged);
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    backend_->AddFolder(kBook, without);  // 003.png deleted
+    navigator_->Refresh();
+    QVERIFY(ready.wait(kTimeoutMs));
+    QCOMPARE(panel->GetCurrentPage(), 2);
+    QCOMPARE(panel->GetCurrentPath(), PagePath(3));
+    QCOMPARE(changed.count(), 1);
+}
+
+void TestReadingPanel::scrollToBottom_thenPagesWider_currentPageInView()
+{
+    // M23 (the full review): End, then wider pages (Ctrl+=): the view stays
+    // on the page at its top, the last page goes below it, and it stayed the
+    // current page (the status bar, the page Delete deletes). Six pages of
+    // 200×300: 100×150 at 50%, as wide as the view at 100%.
+    backend_->AddFile(PagePath(4).host, Png(QSize(200, 300), PageColour(4)));
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(200, 400));
+    QVERIFY(panel);
+    panel->SetSmoothScrolling(false);
+    panel->SetWidthPercent(50);
+    QVERIFY(ShowAndSettle(*panel, 0));
+    panel->ScrollToBottom();
+    QCOMPARE(panel->GetCurrentPage(), 5);
+    panel->SetWidthPercent(100);
+    const qint64 scroll = panel->GetScroll();
+    const qint64 view = panel->viewport()->height();
+    QVERIFY(panel->GetLayout().GetPageTop(5) >= scroll + view);  // below the view
+    const auto [first, last] = panel->GetLayout().GetPagesBetween(scroll, scroll + view);
+    const int current = panel->GetCurrentPage();
+    QVERIFY2(
+        current >= first && current <= last,
+        qPrintable(QStringLiteral("page %1, in view %2 to %3").arg(current).arg(first).arg(last)));
+}
+
+void TestReadingPanel::mousePress_whileGlidingToAJump_currentPageWhereItStops()
+{
+    // M23 (the full review): a press stops the glide where it is; the
+    // current page stayed the page it glided to (the status bar, the page
+    // Delete deletes).
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 120));
+    QVERIFY(panel);
+    QVERIFY(ShowAndSettle(*panel, 0));
+    panel->ScrollToBottom();  // smooth: gliding there
+    QVERIFY(panel->GetScrollTarget() != panel->GetScroll());
+    QCOMPARE(panel->GetCurrentPage(), 5);
+    const QPointF at(50, 60);
+    QMouseEvent press(QEvent::MouseButtonPress, at, panel->viewport()->mapToGlobal(at),
+                      Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(panel->viewport(), &press);
+    const qint64 scroll = panel->GetScroll();
+    QCOMPARE(panel->GetScrollTarget(), scroll);  // stopped
+    QCOMPARE(panel->GetCurrentPage(), panel->GetLayout().GetCurrentPage(scroll));
+    QVERIFY(panel->GetCurrentPage() != 5);
+    QMouseEvent release(QEvent::MouseButtonRelease, at, panel->viewport()->mapToGlobal(at),
+                        Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+    QApplication::sendEvent(panel->viewport(), &release);
 }
 
 void TestReadingPanel::debugOverlay_shown_thePagesInViewAndWhereTheyCameFrom()

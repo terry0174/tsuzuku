@@ -276,6 +276,7 @@ void ReadingPanel::Clear()
     // meanwhile, and the main window reads them by it when the reading mode
     // is entered again, before a page is shown. Not told: it is being left.
     current_ = -1;
+    current_path_ = VfsPath();
     const bool was_loading = loading_;
     loading_ = false;
     StopScrolling();
@@ -756,7 +757,13 @@ void ReadingPanel::mousePressEvent(QMouseEvent* event)
         QAbstractScrollArea::mousePressEvent(event);
         return;
     }
-    StopScrolling();  // held where it is
+    // Held where it is: the current page is there (M23: still the page a
+    // jump glided to).
+    const bool gliding = IsGliding();
+    StopScrolling();
+    if (gliding) {
+        UpdateView();
+    }
     pressed_ = true;
     dragging_ = false;
     press_position_ = event->globalPosition();
@@ -974,6 +981,7 @@ void ReadingPanel::OnLocationChanged()
     layout_.SetPages({});
     scroll_ = 0;
     SetMiddleAcross(0.5);
+    current_path_ = VfsPath();
     if (current_ != -1) {
         current_ = -1;
         emit CurrentPageChanged();
@@ -1749,9 +1757,7 @@ void ReadingPanel::UpdateLayoutOptions()
     scroll_ = GetScrollOf(anchor, scroll_);
     target_ = GetScrollOf(target, target_);
     SetMiddleAcross(across);
-    if (at_jump) {
-        jumped_scroll_ = GetScrollTarget();  // the view kept on the same place
-    }
+    KeepJump(at_jump);
 }
 
 void ReadingPanel::UpdateLayout()
@@ -1770,8 +1776,22 @@ void ReadingPanel::UpdateLayout()
     scroll_ = GetScrollOf(anchor, scroll_);
     target_ = GetScrollOf(target, target_);
     SetMiddleAcross(across);  // the widest may be another in the original size
-    if (at_jump) {
-        jumped_scroll_ = GetScrollTarget();
+    KeepJump(at_jump);
+}
+
+void ReadingPanel::KeepJump(bool at_jump)
+{
+    // End, then the pages wider: the last page went below the view, and was
+    // still the current page (M23).
+    if (!at_jump) {
+        return;
+    }
+    const qint64 target = GetScrollTarget();
+    const auto [first, last] = layout_.GetPagesBetween(target, target + GetViewHeight());
+    if (first >= 0 && jumped_ >= first && jumped_ <= last) {
+        jumped_scroll_ = target;
+    } else {
+        jumped_ = -1;
     }
 }
 
@@ -1793,8 +1813,12 @@ void ReadingPanel::UpdateView()
     } else {
         jumped_ = -1;  // moved since
     }
-    if (current != current_) {
+    // Also another page listed in its place (M23: one deleted).
+    const VfsPath current_path =
+        current >= 0 && current < GetPageCount() ? pages_.at(current).path : VfsPath();
+    if (current != current_ || current_path != current_path_) {
         current_ = current;
+        current_path_ = current_path;
         emit CurrentPageChanged();
     }
     emit ViewChanged();

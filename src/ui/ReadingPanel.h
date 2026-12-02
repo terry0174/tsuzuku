@@ -373,6 +373,10 @@ private:
     void JumpTo(int page, qint64 scroll);
     // The view is where the last jump went, or on its way there.
     bool IsAtJump() const;
+    // After the column was laid out again, the view kept on the same place:
+    // at_jump, it stays at the jump while the page jumped to is in view
+    // there; else the page at the middle is the current page (M23).
+    void KeepJump(bool at_jump);
     // The glide under way ends where the view is.
     void StopScrolling();
     // In physical pixels: a tenth of the view, at least 20 logical pixels; a
@@ -536,6 +540,9 @@ private:
     mutable QList<qint64> frame_times_;
     qint64 last_painted_scroll_ = -1;
     int current_ = -1;
+    // Its path: another page listed in its place (the page deleted) is
+    // another current page (M23).
+    VfsPath current_path_;
     // The page the last jump went to (GoToPage(), → ←, Home, End) and where
     // the view went for it: the current page while the view is there or on
     // its way, also when the line at the middle of the view is on another
