@@ -664,6 +664,8 @@ void PreviewPanel::SetReadingDirection(ReadingDirection direction)
     geometry_.SetReadingDirection(direction);
     UpdateDirectionActions();
     if (changed) {
+        // The pages swap sides: drawn so, the error of one over it (M23).
+        OnGeometryChanged();
         emit ReadingDirectionChanged();
     }
 }
@@ -771,8 +773,10 @@ void PreviewPanel::SetPairingOptions(const PairingOptions& options)
     UpdateDoublePageActions();  // checked as they are now
     // The spread now holding the page gone to, unless it is the one shown, or
     // being loaded (code review: paired already above, it was not loaded).
+    // In the single page they change nothing shown (M23: the spread kept as
+    // shown is the page's place then, which sorting again changes).
     const Spread wanted = pending_.active ? pending_.spread : shown_spread_;
-    if (index_ >= 0 && GetSpreadOf(index_) != wanted) {
+    if (double_page_ && index_ >= 0 && GetSpreadOf(index_) != wanted) {
         Load();
     }
 }

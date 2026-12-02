@@ -385,6 +385,7 @@ private slots:
     void doublePage_goToPage_showsTheSpreadHoldingIt();
     void doublePage_widePage_shownAlone();
     void doublePage_brokenPageBesideANarrowOne_errorOnItsHalfOfTheView();
+    void doublePage_readingDirectionChanged_errorMovesWithItsPage();
     void doublePage_brokenPageZoomedSoThatOnlyItIsInView_errorOverTheView();
     void doublePage_brokenPageTurnedAQuarter_errorOnItsHalfAboveOrBelow();
     void doublePage_pageTurnsOutWide_pairedAgainThePageShownStays();
@@ -417,6 +418,7 @@ private slots:
     void doublePage_shiftBeforeWithTheBlankAfterThePageBefore_notAvailable();
     void doublePage_shiftAfterWithTheBlankBeforeTheNextPage_notAvailable();
     void doublePage_coverAndWidePageActions_toggleTheRules();
+    void setPairingOptions_singlePageSortedAgain_pageNotLoadedAgain();
     void animationAutoplayAndLoopActions_keysCanBeSet();
     void animationAutoplayAndLoopActions_triggered_sayWhetherOn();
 
@@ -3978,6 +3980,27 @@ void TestPreviewPanel::doublePage_brokenPageBesideANarrowOne_errorOnItsHalfOfThe
     QCOMPARE(view->geometry(), QRect(0, 0, 200, 300));
 }
 
+void TestPreviewPanel::doublePage_readingDirectionChanged_errorMovesWithItsPage()
+{
+    // M23 (the full review): the pages swap sides at once; the error of the
+    // page that cannot be read stayed on its side until the view changed
+    // otherwise (zoomed, resized, turned). 03.png, not an image, on the left,
+    // then on the right.
+    QVERIFY(NavigateToDoubleFolder({QSize(30, 40), QSize(20, 400), QSize(20, 400)}));
+    backend_->AddFile(DoublePagePath(2).host, QByteArray("not an image"));
+    const auto panel = MakePanel(QSize(400, 300));
+    QVERIFY(panel);
+    panel->SetDoublePage(true);
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("Decode failed")));
+    QVERIFY(ShowAndWait(*panel, DoublePagePath(1)));
+    const QWidget* view = panel->findChild<QWidget*>(QStringLiteral("errorView"));
+    QCOMPARE(view->geometry(), QRect(0, 0, 200, 300));
+    panel->SetReadingDirection(ReadingDirection::LeftToRight);
+    QCOMPARE(view->geometry(), QRect(200, 0, 200, 300));
+    panel->SetReadingDirection(ReadingDirection::RightToLeft);
+    QCOMPARE(view->geometry(), QRect(0, 0, 200, 300));
+}
+
 void TestPreviewPanel::doublePage_brokenPageZoomedSoThatOnlyItIsInView_errorOverTheView()
 {
     // M16 code review: zoomed in, the spine out of view, its side reached
@@ -4873,6 +4896,25 @@ void TestPreviewPanel::doublePage_coverAndWidePageActions_toggleTheRules()
     panel->SetDoublePage(false);
     QVERIFY(cover->isEnabled());
     QVERIFY(wide->isEnabled());
+}
+
+void TestPreviewPanel::setPairingOptions_singlePageSortedAgain_pageNotLoadedAgain()
+{
+    // M23 (the full review): in the single page, the spread kept as shown
+    // was the page's place when it was shown. Sorted again, the page
+    // elsewhere, the options of the double page (the settings closed, C, W)
+    // loaded it again: its zoom and turn reset, an animation from its start.
+    // They change nothing shown in the single page.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(320, 240));
+    QVERIFY(panel);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
+    panel->Rotate(1);
+    navigator_->SetSortOptions(SortOptions{.key = SortKey::Name, .descending = true});
+    QCOMPARE(panel->GetPageIndex(), 2);  // 004.jpg, 003.png, 002.png, 001.jpg
+    panel->SetPairingOptions(PairingOptions{.first_page_single = false});
+    QVERIFY(!panel->IsLoading());
+    QCOMPARE(panel->GetGeometry().GetRotation(), 1);
 }
 
 void TestPreviewPanel::animationAutoplayAndLoopActions_keysCanBeSet()

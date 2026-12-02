@@ -109,7 +109,7 @@
 - [x] 1. 版本號改為 1.0.3（`CMakeLists.txt`、`vcpkg.json`）
 - [x] 2. 預覽模式：這一組的頁（設計重點 1.1）、右鍵選單的頁（1.6）。要加的測試：`test_PreviewPanel`：雙頁時同一組的另一頁被刪除，重新列出後顯示補上來的頁、按它找得到它；`test_MainWindow`：右鍵選單開著時重新列出，「圖片資訊」是按右鍵的那一頁（預覽、閱讀模式各一）
 - [x] 3. 預覽模式：差兩個像素（1.2）。要加的測試：`test_PreviewPanel`：寬的 WebP（測試中產生）以縮小的尺寸解碼時只讀一次（修正前一直重新解碼）
-- [ ] 4. 預覽模式：單頁的重新載入（1.4）、閱讀方向與錯誤說明（1.5）。要加的測試：`test_PreviewPanel`：單頁時重新排序後改變配對的選項，不重新載入、旋轉不變；雙頁時切換閱讀方向，錯誤說明移到那一頁的那一側
+- [x] 4. 預覽模式：單頁的重新載入（1.4）、閱讀方向與錯誤說明（1.5）。要加的測試：`test_PreviewPanel`：單頁時重新排序後改變配對的選項，不重新載入、旋轉不變；雙頁時切換閱讀方向，錯誤說明移到那一頁的那一側
 - [ ] 5. 預覽模式：滾輪（1.3）。要加的測試：`test_PreviewPanel`：觸控板的一次滑動（很多個小的捲動）只翻一頁，停頓之後的下一次滑動再翻一頁；滑鼠滾輪一格一頁；轉了一部分又反向一格就翻回去；停頓之後重新累積；縮放與翻頁各自累積（測試中指定事件的時間，不必等待）
 - [ ] 6. 關閉右鍵選單的點擊（1.7）。要加的測試：`test_MainWindow`：在頁面上按下以關閉預覽模式的右鍵選單時，選單設了不再送出的屬性（offscreen 不會重送，只能這樣檢查）
 - [ ] 7. 閱讀模式：目前的頁（2.1～2.3）。要加的測試：`test_ReadingPanel`：刪除目前的頁，補上來的頁有通知；End 之後版面變寬，目前的頁在畫面中；跳頁的滑行中按下，目前的頁是停下來的地方
@@ -180,6 +180,7 @@
 - 工作項目 1：版本號 1.0.3，建置沒有警告、110 個測試全部通過
 - 工作項目 2：預覽模式判斷顯示的這一組有沒有改變時，也比較每一格的頁（`ShowsSpread()`，列出之後與一組的頁顯示之後兩處）；主視窗記下按右鍵的那一頁的路徑（原本是索引）。新增的測試：`test_PreviewPanel` 的 `refresh_otherPageOfTheSpreadGone_showsThePageNowBesideIt`、`reload_otherPageOfTheSpreadGoneListedMeanwhile_showsThePageNowBesideIt`（F5 先重新載入、清單後到）；`test_MainWindow` 的 `doublePage_contextMenuWhilePagesListedAgain_imageInfoOfThePageClicked`、`readingMode_contextMenuWhilePagesListedAgain_imageInfoOfThePageClicked`。四個修正前都失敗
 - 工作項目 3：「像素夠不夠」改為與縮小解碼會給的尺寸比（頁的尺寸 `FitWithin()` 顯示的大小，保留 1 像素的容許）。新增的測試 `test_PreviewPanel` 的 `setInterpolation_pageDecodedTwoPixelsShort_isReadOnce`：100×30 的 WebP 在 48×48 中顯示為 48×14，縮小解碼得到 46×14；從快取顯示後換內插演算法，修正前一直重新讀取，修正後讀一次、由 46×14 縮放為 48×14。WebP 在測試中以 libwebp 產生（`test_PreviewPanel` 連結 `WebP::webp`，同其他測試以編碼器產生圖片的做法）
+- 工作項目 4：配對的選項改變時，判斷這一組有沒有改變只在雙頁時做；切換閱讀方向時當作畫面的幾何改變（重新擺放錯誤說明、重畫）。新增的測試：`test_PreviewPanel` 的 `setPairingOptions_singlePageSortedAgain_pageNotLoadedAgain`（單頁、旋轉之後重新排序再改變配對的選項，不重新載入、旋轉不變）、`doublePage_readingDirectionChanged_errorMovesWithItsPage`，修正前都失敗
 
 ## 驗收紀錄
 
