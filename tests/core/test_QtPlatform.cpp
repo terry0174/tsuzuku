@@ -1,10 +1,13 @@
+#include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QPluginLoader>
 #include <QScopeGuard>
+#include <QTemporaryDir>
 #include <QTest>
+#include <QWindow>
 
 #include "core/QtPlatform.h"
 
@@ -45,6 +48,10 @@ private slots:
     void decoration_onLinux_aPluginNextToTheProgram();
     void passActivationToken_onWayland_setForQt();
     void passActivationToken_elsewhereOrWithoutOne_nothing();
+    void isWslg_itsFolder_onLinuxOnly();
+    void hiddenPopupDestroyer_popupHidden_itsWindowOfThePlatformGoes();
+    void hiddenPopupDestroyer_popupShownAgainAtOnce_keepsIt();
+    void hiddenPopupDestroyer_otherWindowsOrWithoutIt_keepTheirs();
 };
 
 void TestQtPlatform::choose_platformNotSet_leftToQt()
@@ -135,7 +142,79 @@ void TestQtPlatform::passActivationToken_elsewhereOrWithoutOne_nothing()
     QVERIFY(!qEnvironmentVariableIsSet(kToken));
 }
 
+void TestQtPlatform::isWslg_itsFolder_onLinuxOnly()
+{
+    // M22-03: WSLg puts its folder into every Linux of WSL 2.
+    QTemporaryDir root;
+    QVERIFY(root.isValid());
+    QVERIFY(!IsWslg(root.path()));
+    QVERIFY(QDir(root.path()).mkpath(QStringLiteral("mnt/wslg")));
+#ifdef Q_OS_LINUX
+    QVERIFY(IsWslg(root.path()));
+#else
+    QVERIFY(!IsWslg(root.path()));
+#endif
+}
+
+void TestQtPlatform::hiddenPopupDestroyer_popupHidden_itsWindowOfThePlatformGoes()
+{
+    // M22-03: on WSLg a list closed after an item was chosen stayed on the
+    // desktop for as long as its window of the platform existed, which Qt
+    // keeps. Destroyed once the popup is hidden; shown again, it gets a new
+    // one.
+    const HiddenPopupDestroyer destroyer;
+    QWindow popup;
+    popup.setFlags(Qt::Popup);
+    popup.resize(100, 50);
+    popup.show();
+    QVERIFY(popup.handle() != nullptr);
+
+    popup.hide();
+    QTRY_VERIFY(popup.handle() == nullptr);
+    popup.show();
+    QVERIFY(popup.handle() != nullptr);
+    QVERIFY(popup.isVisible());
+    popup.hide();
+    QTRY_VERIFY(popup.handle() == nullptr);
+}
+
+void TestQtPlatform::hiddenPopupDestroyer_popupShownAgainAtOnce_keepsIt()
+{
+    // Hidden and shown again before the destruction comes (it waits until
+    // the hiding is done): left as it is.
+    const HiddenPopupDestroyer destroyer;
+    QWindow popup;
+    popup.setFlags(Qt::Popup);
+    popup.resize(100, 50);
+    popup.show();
+    popup.hide();
+    popup.show();
+    QCoreApplication::processEvents();  // the destruction that was waiting
+    QVERIFY(popup.handle() != nullptr);
+    QVERIFY(popup.isVisible());
+}
+
+void TestQtPlatform::hiddenPopupDestroyer_otherWindowsOrWithoutIt_keepTheirs()
+{
+    // Only popups, and only while one exists (only on WSLg, main.cpp).
+    QWindow popup;
+    popup.setFlags(Qt::Popup);
+    popup.resize(100, 50);
+    popup.show();
+    popup.hide();
+    QCoreApplication::processEvents();
+    QVERIFY(popup.handle() != nullptr);
+
+    const HiddenPopupDestroyer destroyer;
+    QWindow window;
+    window.resize(100, 50);
+    window.show();
+    window.hide();
+    QCoreApplication::processEvents();
+    QVERIFY(window.handle() != nullptr);
+}
+
 }  // namespace tsuzuku
 
-QTEST_GUILESS_MAIN(tsuzuku::TestQtPlatform)
+QTEST_MAIN(tsuzuku::TestQtPlatform)
 #include "test_QtPlatform.moc"

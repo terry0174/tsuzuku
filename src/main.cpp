@@ -75,6 +75,11 @@ int main(int argc, char* argv[])
     tsuzuku::ChooseQtPlatform();  // before the application: on Linux GNOME's frame (M19)
     QApplication app(argc, argv);
     tsuzuku::StartupTimeline::Mark(QStringLiteral("Qt"));
+    // On WSLg a list that closed stayed on the desktop (M22-03).
+    std::unique_ptr<tsuzuku::HiddenPopupDestroyer> hidden_popups;
+    if (tsuzuku::IsWslg()) {
+        hidden_popups = std::make_unique<tsuzuku::HiddenPopupDestroyer>();
+    }
     // Every window's, the message boxes of --help and the like included (M20).
     QApplication::setWindowIcon(tsuzuku::AppIcon());
 
@@ -112,6 +117,9 @@ int main(int argc, char* argv[])
     tsuzuku::StartupTimeline::LogStarted();
     if (!instance_warning.isEmpty()) {
         qCWarning(tsuzuku::lcApp).noquote() << instance_warning;
+    }
+    if (hidden_popups) {
+        qCInfo(tsuzuku::lcApp) << "WSLg: the windows of closed popups are destroyed";
     }
     // Crash dumps (docs/milestones/M10-progress-diagnostics.md, 當機傾印): in the
     // log folder, with the log; the dump of the last crash is told below.

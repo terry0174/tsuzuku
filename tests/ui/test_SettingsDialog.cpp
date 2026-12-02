@@ -33,6 +33,7 @@
 #include <QToolButton>
 #include <QTreeWidget>
 #include <QWheelEvent>
+#include <QWindow>
 #include <QtMath>
 
 #include <algorithm>
@@ -41,6 +42,7 @@
 #include <utility>
 
 #include "core/KeyboardShortcutManager.h"
+#include "core/QtPlatform.h"
 #include "core/Settings.h"
 #include "core/ShortcutFile.h"
 #include "image/AnimationPlayer.h"
@@ -154,6 +156,7 @@ private slots:
     void numberBoxes_besideASpinBox_theirFramesLineUp();
     void numberBoxes_textOfAnyFont_whereALabelPutsIt();
     void spacing_largerFont_growsWithIt();
+    void lists_windowDestroyedOnceClosed_openChooseAndCloseAgain();
     void shortcuts_list_hasTheActionsThatWorkNow();
     void shortcuts_global_inTheOrderOfTheMenus();
     void shortcuts_list_everyActionThatCanHaveAKey();
@@ -1195,6 +1198,31 @@ void TestSettingsDialog::shortcuts_readingMode_listedWithItsKeys()
     QCOMPARE(keys.at(18), Native(QKeySequence(Qt::Key_Tab)));
     QCOMPARE(keys.at(19), Native(QKeySequence(Qt::Key_P)));
     QVERIFY(keys.at(26).isEmpty());  // looping: none unless set
+}
+
+void TestSettingsDialog::lists_windowDestroyedOnceClosed_openChooseAndCloseAgain()
+{
+    // M22-03: on WSLg a list closed after an item was chosen with the mouse
+    // stayed on the desktop; there its window of the platform is destroyed
+    // once it closes (HiddenPopupDestroyer, main.cpp). The list opens again
+    // with a new one, and an item chosen with the mouse closes it again.
+    const HiddenPopupDestroyer destroyer;
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+    ShowOnTab(dialog, QStringLiteral("&Preview Mode"));
+    auto* direction = Find<QComboBox>(dialog, "readingDirectionCombo");
+    QAbstractItemView* view = direction->view();
+    QWidget* popup = view->window();
+    for (int round = 0; round < 2; ++round) {
+        direction->showPopup();
+        QTRY_VERIFY(popup->isVisible());
+        QVERIFY(popup->windowHandle()->handle() != nullptr);
+        const int other = (direction->currentIndex() + 1) % direction->count();
+        const QRect item = view->visualRect(view->model()->index(other, 0));
+        QTest::mouseClick(view->viewport(), Qt::LeftButton, {}, item.center());
+        QTRY_VERIFY(!popup->isVisible());
+        QCOMPARE(direction->currentIndex(), other);
+        QTRY_VERIFY(popup->windowHandle()->handle() == nullptr);
+    }
 }
 
 void TestSettingsDialog::shortcuts_list_hasTheActionsThatWorkNow()

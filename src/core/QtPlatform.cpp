@@ -1,7 +1,12 @@
 #include "core/QtPlatform.h"
 
 #include <QByteArray>
+#include <QCoreApplication>
+#include <QDir>
+#include <QEvent>
+#include <QFileInfo>
 #include <QString>
+#include <QWindow>
 #include <QtGlobal>
 
 namespace tsuzuku {
@@ -27,6 +32,42 @@ bool PassActivationToken(const QString& token, const QString& platform_name)
     }
     qputenv("XDG_ACTIVATION_TOKEN", token.toUtf8());
     return true;
+}
+
+bool IsWslg(const QString& root)
+{
+#ifdef Q_OS_LINUX
+    return QFileInfo(QDir(root).filePath(QStringLiteral("mnt/wslg"))).isDir();
+#else
+    Q_UNUSED(root);
+    return false;
+#endif
+}
+
+HiddenPopupDestroyer::HiddenPopupDestroyer()
+{
+    // Every window's events; removed with this object.
+    QCoreApplication::instance()->installEventFilter(this);
+}
+
+bool HiddenPopupDestroyer::eventFilter(QObject* watched, QEvent* event)
+{
+    if (event->type() == QEvent::Hide && watched->isWindowType()) {
+        auto* window = static_cast<QWindow*>(watched);
+        if (window->type() == Qt::Popup) {
+            // Once the hiding is done, and only if it was not shown again
+            // meanwhile. A widget's window makes its widget let go of it.
+            QMetaObject::invokeMethod(
+                window,
+                [window] {
+                    if (!window->isVisible() && window->handle() != nullptr) {
+                        window->destroy();
+                    }
+                },
+                Qt::QueuedConnection);
+        }
+    }
+    return QObject::eventFilter(watched, event);
 }
 
 }  // namespace tsuzuku

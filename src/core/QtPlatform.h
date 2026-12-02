@@ -1,8 +1,8 @@
 #pragma once
 
+#include <QObject>
 #include <QPalette>
-
-class QString;
+#include <QString>
 
 namespace tsuzuku {
 
@@ -35,5 +35,24 @@ inline bool IsDarkPalette(const QPalette& palette)
 // nothing. Whether it was passed: then unset it once the window was brought
 // to the front, so that programs started later do not inherit it.
 bool PassActivationToken(const QString& token, const QString& platform_name);
+
+// Whether the program shows its windows through WSLg (the Linux programs
+// with windows of WSL 2 on Windows): its folder mnt/wslg under root. Never
+// elsewhere than on Linux.
+bool IsWslg(const QString& root = QStringLiteral("/"));
+
+// On WSLg, Windows goes on showing a popup that closed (a list's, a
+// completion's) for as long as its window of the platform exists: WSLg
+// removes a window with its surface only, and Qt keeps it for the next time
+// (M22-03). While one of these exists, a popup's window of the platform is
+// destroyed once the popup is hidden; Qt makes a new one to show it again.
+// The application must exist.
+class HiddenPopupDestroyer : public QObject {
+public:
+    HiddenPopupDestroyer();
+
+protected:
+    bool eventFilter(QObject* watched, QEvent* event) override;
+};
 
 }  // namespace tsuzuku

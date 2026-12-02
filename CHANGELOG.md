@@ -19,7 +19,7 @@ Fixes for 1.0.1. / 1.0.1 的修正。
 - **Security**: limits for crafted archives and animations (the length and depth of names, the folders of an archive, the header of a 7z, the frames looked at ahead), so that they cannot take the memory or the time without end; running out of memory while listing a folder is reported instead of closing Tsuzuku
 - **Settings**: a number that can be typed or chosen (the font size, the reading mode's largest width) lines up with the number box beside it and its label; on Linux it was a pixel higher (on Windows too, less visibly)
 - **Appearance**: switching between dark and light in the settings changes the windows' title bars together with their contents; on Windows 10 they changed a while later
-- **Linux**: on Wayland (GNOME, WSLg), the window's frame is dark or light as Tsuzuku's appearance, not as the desktop's. Before, it was light on desktops that do not tell, as WSLg
+- **Linux**: on Wayland (GNOME, WSLg), the window's frame is dark or light as Tsuzuku's appearance, not as the desktop's. Before, it was light on desktops that do not tell, as WSLg. On WSLg, a list (such as those of the settings) no longer stays on the screen after an item was chosen in it
 
 **Downloads**:
 
@@ -45,7 +45,7 @@ How to install and use it: the [User Guide](https://github.com/terry0174/tsuzuku
 - **安全性**：特製的壓縮檔與動畫加上上限（名稱的長度與層數、壓縮檔中的資料夾、7z 的檔頭、預先查看的影格），不會無止境地耗用記憶體與時間；列出資料夾時記憶體不足會回報錯誤，不再讓 Tsuzuku 結束
 - **設定**：可以輸入或選擇的數字（字體大小、閱讀模式的「最多」）與旁邊的數字欄、標籤對齊；Linux 上原本高 1 像素（Windows 也是，比較不明顯）
 - **外觀**：在設定中切換深色、淺色時，視窗的標題列與內容一起改變；Windows 10 上原本過一會兒才變
-- **Linux**：在 Wayland 上（GNOME、WSLg），視窗外框的深淺照 Tsuzuku 的外觀，不是桌面的。原本在不提供這項設定的桌面（例如 WSLg）上是淺色
+- **Linux**：在 Wayland 上（GNOME、WSLg），視窗外框的深淺照 Tsuzuku 的外觀，不是桌面的。原本在不提供這項設定的桌面（例如 WSLg）上是淺色。在 WSLg 上，下拉選單（例如設定中的）選了項目之後不再留在畫面上
 
 **下載**：
 
