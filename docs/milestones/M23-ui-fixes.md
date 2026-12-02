@@ -118,7 +118,7 @@
 - [x] 10. 主視窗：縮放比例的輸入與跳頁（3.2）、排序的存檔（3.7）、事件篩選器（3.8）。要加的測試：`test_MainWindow`：輸入縮放比例時點頁碼，開始跳頁，Esc 之後縮圖列消失；改變排序後不必關閉就存檔
 - [x] 11. 快速鍵：數字鍵盤的「+」（3.1）、快速鍵欄（3.4）、連鎖衝突（3.5）。要加的測試：`test_PreviewPanel`、`test_ReadingPanel`、`test_ThumbnailPanel`：Ctrl＋數字鍵盤的「+」放大（縮圖變大）；`test_SettingsDialog`：只按 Shift 放開、按修飾鍵後離開欄位，快速鍵不變；`test_KeyboardShortcutManager`：改變先佔了預設又改回自己的預設，被佔的預設還在
 - [x] 12. 縮圖模式：改名的編輯框（3.3）、新增資料夾後離開（3.6）。要加的測試：`test_ThumbnailPanel`：編輯中那一列的資料改變，打的字還在；`test_FileActions`：新增資料夾後在列出之前離開，不開編輯框
-- [ ] 13. 拖曳中的對話框（4.1）。要加的測試：`test_BookmarkBar`：拖曳中視窗被強制回應的對話框擋住，拖曳結束，對話框關閉後的點擊不移動書籤、不交給目標
+- [x] 13. 拖曳中的對話框（4.1）。要加的測試：`test_BookmarkBar`：拖曳中視窗被強制回應的對話框擋住，拖曳結束，對話框關閉後的點擊不移動書籤、不交給目標
 - [ ] 14. 設定對話框：說明中的按鍵（4.2）、滑桿（4.3）、關閉時輸入中的欄位（4.4）。要加的測試：`test_SettingsDialog`：在快速鍵頁改了除錯覆蓋層的按鍵，進階頁的說明跟著變；改了放大、縮小、切換顯示方式的按鍵，閱讀模式頁寬度的說明跟著變；不在級距上的值拉走再拉回，標籤是設定的值；數字欄打了數字按 Esc，與按「關閉」相同
 - [ ] 15. 書籤：拖進自己（4.5）、放回原處（4.6）。要加的測試：`test_BookmarkTreeModel`、`test_BookmarkManagerDialog`：資料夾不能放進自己或自己裡面的資料夾，拖曳經過時不接受；`test_BookmarkStore`：移到原本的位置，不改變、不發出改變
 - [ ] 16. `CHANGELOG.md` 的 1.0.3（英文與正體中文）
@@ -143,7 +143,8 @@
 | 11 | 預覽模式單頁與雙頁：在頁面上按右鍵，再左鍵點頁面右半邊、選單外面的地方 | 選單關閉，頁不翻 | |
 | 12 | 觸控板：預覽模式、適合畫面，20 頁以上的資料夾，一般的滑動、長的滑動、快速一撥；再以滑鼠滾輪轉幾格 | 一次滑動翻一頁；停一下再滑動才翻下一頁。滑鼠滾輪一格一頁 | |
 | 13 | Linux（WSLg）：開啟 1.0.3 的 AppImage，試第 5、8 項 | 「關於」是 1.0.3；與 Windows 相同 | |
-| 14 | CI 與發布流程（AI 交付前執行，連結在驗收說明） | 全部通過 | |
+| 14 | 拖曳中跳出對話框：在測試資料的複本中貼上一個大的檔案（1～2 GB，例如貼到隨身碟），0.5 秒內按住書籤列的一個書籤拖一點，按住直到進度的對話框出現，在對話框上放開、按「取消」；對話框關閉後，在書籤列兩個按鈕之間點一下。再以縮圖拖曳試一次（對話框關閉後點一個子資料夾） | 對話框出現時拖曳就結束，對話框的按鈕點得到；之後的點擊不移動書籤、不把檔案移進資料夾 | |
+| 15 | CI 與發布流程（AI 交付前執行，連結在驗收說明） | 全部通過 | |
 
 ## 待確認問題
 
@@ -193,6 +194,7 @@
 - 工作項目 10：開始跳頁之前先結束縮放比例的輸入（不套用）；`PageSlider::StartKeyboard()` 在焦點立刻離開而取消時回報沒有開始；改變排序方式後排定存檔；主視窗解構時先移除應用程式的事件篩選器（沒有單獨的測試）。新增的測試：`test_MainWindow` 的 `previewMode_goToPage_pageNumberClickedWhileTypingTheScale_startsIt`、`sortMenu_changed_isSavedWithoutClosing`，修正前都失敗
 - 工作項目 11：`KeyboardShortcutManager::TriggerKeypadPlus()`：沒有快速鍵用掉的 Ctrl＋數字鍵盤的「+」，觸發同一個面板中快速鍵是同樣修飾鍵＋「=」的動作，預覽、閱讀面板的按鍵處理與縮圖面板的清單的事件篩選器呼叫它（實作時的決定 2）。快速鍵欄：在欄位中按下修飾鍵以外的按鍵才算記錄，編輯結束時沒有按過、或結果是空的，快速鍵不變，欄位還原（有待「取代」的衝突時是那個按鍵）；以 Qt 6.12.1 的 `qkeysequenceedit.cpp` 確認第一下按鍵（修飾鍵也是）就清空、放開 1 秒後或離開時結束（實作時的決定 3）。讀設定時的衝突先解決改變之間的，再為保留了按鍵的改變清掉重疊的預設。新增的測試：`test_PreviewPanel`、`test_ReadingPanel`、`test_ThumbnailPanel` 的 Ctrl＋數字鍵盤的「+」與「-」；`test_SettingsDialog` 的 `shortcuts_onlyAModifierPressed_keepsTheShortcut`、`shortcuts_focusLeftAfterAModifier_keepsTheShortcut`、`shortcuts_chordImported_keptWhenItsFieldIsLeft`；`test_KeyboardShortcutManager` 的 `load_changeGoneBackAfterTakingADefault_theDefaultStays`（修正前預覽、閱讀模式的「下一張」沒有按鍵）。以上修正前都失敗；另有新函式本身的 `triggerKeypadPlus_withModifiers_triggersTheActionOfEqualsAsThem`。`test_SettingsDialog` 的 `Record()` 先在欄位中按一個按鍵，同實際的記錄（原本只設定按鍵，修正後不算記錄）
 - 工作項目 12：`ThumbnailDelegate::setEditorData()` 只在編輯框還沒填過時填入名稱（Qt 的 `QAbstractItemView::dataChanged()` 對編輯中的那一列每次都再呼叫它）；新增資料夾之後等下一次列出的連線，只在位置仍是原本的、新的資料夾是目前的項目時編輯名稱。新增的測試：`test_ThumbnailPanel` 的 `editSelectedName_rowChangedWhileEditing_keepsTheTextTyped`（修正前編輯框變回「001.jpg」）、`test_FileActions` 的 `newFolder_leftBeforeListed_editsNoName`，修正前都失敗
+- 工作項目 13：書籤列的拖曳（書籤與縮圖共用）在主視窗收到 `QEvent::WindowBlocked`（強制回應的對話框出現時 Qt 送給被擋住的視窗，`QWidgetWindow` 轉給視窗）時，像 Esc 一樣結束並關閉拖曳中開的選單。新增的測試：`test_BookmarkBar` 的 `drag_windowBlockedByADialog_endsAndMovesNothing`（對話框關閉後點 B 的右半邊，修正前 A 會移到 B 之後）、`addDrag_windowBlockedByADialog_nothingGivenToTheTarget`，修正前都失敗。真正的桌面上，書籤列顯示時拖曳會抓住滑鼠（`grabMouse`），結束拖曳時放開，對話框才收得到點擊：在驗收時確認（驗收清單第 14 項）
 
 ## 驗收紀錄
 

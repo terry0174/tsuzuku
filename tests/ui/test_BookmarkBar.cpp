@@ -3,6 +3,7 @@
 #include <QContextMenuEvent>
 #include <QCoreApplication>
 #include <QCursor>
+#include <QDialog>
 #include <QDir>
 #include <QDrag>
 #include <QDropEvent>
@@ -230,6 +231,7 @@ private slots:
     void drag_escape_cancelsIt();
     void drag_overAnotherWidgetTakingBookmarks_isSentThere();
     void drag_letGoInTheWindow_theMouseGoesOnToWhatIsUnderIt();
+    void drag_windowBlockedByADialog_endsAndMovesNothing();
     void drag_fromAThirdLevelMenuAsTheSystemSendsIt_goesOntoTheBar();
     void drag_mouseComesAndGoesOverAMenu_itIsNotTold();
     void addDrag_betweenButtons_addsThemThereInOrder();
@@ -240,6 +242,7 @@ private slots:
     void addDrag_overAnotherWidget_itsDataIsSentThere();
     void addDrag_escape_addsNothing();
     void addDrag_overADropTarget_itTakesItThere();
+    void addDrag_windowBlockedByADialog_nothingGivenToTheTarget();
     void addDrag_leavingADropTarget_itIsTold();
     void drag_image_theMouseInItsMiddleALittleLow();
     void addDrag_image_theMouseInItsMiddleALittleLow();
@@ -1996,6 +1999,47 @@ void TestBookmarkBar::drag_letGoInTheWindow_theMouseGoesOnToWhatIsUnderIt()
     QVERIFY(!moves.receivers.contains(a));
 }
 
+void TestBookmarkBar::drag_windowBlockedByADialog_endsAndMovesNothing()
+{
+    // M23 (the full review): a dialog over the window during a drag (the
+    // progress of a file operation started before, its failure). Let go
+    // there, unseen: the drag went on, and a click after the dialog closed
+    // dropped (A after B). The drag ends as the dialog comes; nothing moves.
+    store_->AddBookmark(QStringLiteral("A"), Book(QStringLiteral("A")), std::nullopt,
+                        BookmarkStore::kBar);
+    store_->AddBookmark(QStringLiteral("B"), Book(QStringLiteral("B")), std::nullopt,
+                        BookmarkStore::kBar);
+    QWidget window;
+    auto* bar = new BookmarkBar(*store_, *prompts_, &window);
+    bar->setGeometry(0, 0, 800, bar->sizeHint().height());
+    window.resize(800, bar->height() + 100);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    QList<QToolButton*> buttons = bar->findChildren<QToolButton*>(QStringLiteral("bookmarkButton"));
+    std::sort(buttons.begin(), buttons.end(),
+              [](const QToolButton* x, const QToolButton* y) { return x->x() < y->x(); });
+    QCOMPARE(buttons.size(), 2);
+    QToolButton* a = buttons.at(0);
+    QToolButton* b = buttons.at(1);
+    QWindow* handle = window.windowHandle();
+    const QPoint from = a->mapTo(&window, a->rect().center());
+    QTest::mousePress(handle, Qt::LeftButton, {}, from);
+    QTest::mouseMove(handle, from + QPoint(QApplication::startDragDistance() + 2, 0));
+    QVERIFY(Dragging());
+    {
+        QDialog dialog(&window);
+        dialog.open();  // window-modal
+        QVERIFY(!Dragging());
+        QTest::mouseRelease(handle, Qt::LeftButton, {}, from);  // blocked: unseen
+        dialog.reject();
+    }
+    const QPoint after_b = b->mapTo(&window, QPoint(b->width() - 2, b->height() / 2));
+    QTest::mouseMove(handle, after_b);
+    QTest::mouseClick(handle, Qt::LeftButton, {}, after_b);
+    QCOMPARE(StoreNames(BookmarkStore::kBar),
+             (QStringList{QStringLiteral("A"), QStringLiteral("B")}));
+}
+
 void TestBookmarkBar::drag_fromAThirdLevelMenuAsTheSystemSendsIt_goesOntoTheBar()
 {
     // M18-10 with the mouse as the system sends it: to the window under it
@@ -2231,6 +2275,35 @@ void TestBookmarkBar::addDrag_overADropTarget_itTakesItThere()
     QCOMPARE(target.dropped, QByteArrayLiteral("items"));
     QCOMPARE(target.left, 0);  // given it, not left
     QVERIFY(store_->GetBar().children.isEmpty());
+}
+
+void TestBookmarkBar::addDrag_windowBlockedByADialog_nothingGivenToTheTarget()
+{
+    // M23 (the full review): thumbnails dragged, a dialog over the window
+    // meanwhile: the click after it closed gave them to the folder clicked
+    // (moved them there). The drag ends as the dialog comes.
+    ShowBar(800);
+    FakeTarget target;
+    target.setGeometry(QRect(bar_->mapToGlobal(QPoint(0, bar_->height() + 80)), QSize(200, 120)));
+    target.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&target));
+    bar_->AddDropTarget(&target);
+    const auto source = MakeSource();
+    StartAddDrag(source.get(), {{QStringLiteral("X"), Book(QStringLiteral("X")), std::nullopt}});
+    QVERIFY(Dragging());
+    {
+        QDialog dialog(bar_->window());
+        dialog.setWindowModality(Qt::ApplicationModal);
+        dialog.show();
+        QVERIFY(!Dragging());
+        dialog.reject();
+    }
+    const QPoint on = target.rect().center();
+    QCursor::setPos(target.mapToGlobal(on));
+    QTest::mouseMove(&target, on);
+    QTest::mouseClick(&target, Qt::LeftButton, {}, on);
+    QVERIFY(target.dropped.isEmpty());
+    QCOMPARE(target.over, 0);
 }
 
 void TestBookmarkBar::addDrag_leavingADropTarget_itIsTold()

@@ -1231,6 +1231,16 @@ bool BookmarkBar::OnDragEvent(QObject* watched, QEvent* event)
         case QEvent::ApplicationDeactivate:
             EndDrag();  // the mouse is another program's
             return false;
+        case QEvent::WindowBlocked:
+            // A dialog over the window (the progress of a file operation
+            // started before, its failure): the mouse is the dialog's, let go
+            // there unseen. Ended as Esc does: nothing moves (M23: a click
+            // after the dialog closed dropped there).
+            if (watched == window()) {
+                EndDrag();
+                ClosePopups();
+            }
+            return false;
         case QEvent::ShortcutOverride:
             event->accept();  // no shortcut meanwhile
             return true;
