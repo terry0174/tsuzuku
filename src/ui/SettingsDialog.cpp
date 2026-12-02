@@ -16,6 +16,7 @@
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMargins>
 #include <QMessageBox>
 #include <QPushButton>
 #include <QRect>
@@ -27,13 +28,17 @@
 #include <QSlider>
 #include <QSpinBox>
 #include <QStyle>
+#include <QStyleOption>
+#include <QStylePainter>
 #include <QTabBar>
 #include <QTabWidget>
+#include <QTextLayout>
 #include <QThread>
 #include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
 #include <QWheelEvent>
+#include <QtMath>
 
 #include <algorithm>
 #include <functional>
@@ -190,6 +195,82 @@ private:
     int value_;  // shown, and in the settings
 };
 
+// Puts the text of a spin box or an editable list where a label beside it
+// puts the same text, whatever its font (M22-01). QLineEdit centres the
+// height of the text's bounding rectangle, then sets it on its font's
+// baseline: text from a fallback font (Chinese on Linux, where the font has
+// none) is taller, and so it sat 3 pixels higher than the labels; digits did
+// not. A label (QPainter) centres the text's line, a fallback font's height
+// included. At the top, with a margin above that puts the baseline where a
+// label's is (taken back below, so that the box keeps its size), worked out
+// again when the text changes.
+class TextAsInALabel : public QObject {
+public:
+    explicit TextAsInALabel(QLineEdit* edit) : QObject(edit), edit_(edit)
+    {
+        edit->installEventFilter(this);
+        connect(edit, &QLineEdit::textChanged, this, &TextAsInALabel::Update);
+        Update();
+    }
+
+protected:
+    bool eventFilter(QObject* watched, QEvent* event) override
+    {
+        switch (event->type()) {
+            case QEvent::Resize:
+            case QEvent::FontChange:
+            case QEvent::StyleChange:
+            case QEvent::Polish:
+                Update();
+                break;
+            default:
+                break;
+        }
+        return QObject::eventFilter(watched, event);
+    }
+
+private:
+    void Update()
+    {
+        // The rectangle QLineEdit puts its text in, without margins.
+        QStyleOptionFrame panel;
+        panel.initFrom(edit_);
+        panel.rect = edit_->contentsRect();
+        panel.lineWidth = edit_->hasFrame() ? edit_->style()->pixelMetric(
+                                                  QStyle::PM_DefaultFrameWidth, &panel, edit_)
+                                            : 0;
+        panel.midLineWidth = 0;
+        panel.state |= QStyle::State_Sunken;
+        const QRect text =
+            edit_->style()->subElementRect(QStyle::SE_LineEditContents, &panel, edit_);
+        // The line of the text shown, as QPainter lays it out and centres it
+        // in a label (qt_format_text()): the font's leading above it, rounded
+        // up; drawn on the nearest whole pixel.
+        const QString shown = edit_->displayText();
+        QTextLayout layout(shown.isEmpty() ? QStringLiteral(" ") : shown, edit_->font(), edit_);
+        layout.beginLayout();
+        const QTextLine line = layout.createLine();
+        layout.endLayout();
+        const int leading = qCeil(QFontMetricsF(edit_->font(), edit_).leading());
+        const qreal height = leading + line.ascent() + line.descent();
+        const int baseline = qRound((text.height() - height) / 2 + leading + line.ascent());
+        // At the top, QLineEdit puts the font's baseline a pixel and the
+        // font's ascent below the top of the text's rectangle.
+        const int top = baseline - 1 - edit_->fontMetrics().ascent();
+        const QMargins margins(0, top, 0, -top);
+        if (edit_->textMargins() != margins) {
+            edit_->setTextMargins(margins);
+        }
+        const Qt::Alignment alignment =
+            (edit_->alignment() & ~Qt::AlignVertical_Mask) | Qt::AlignTop;
+        if (edit_->alignment() != alignment) {
+            edit_->setAlignment(alignment);
+        }
+    }
+
+    QLineEdit* edit_;
+};
+
 // A number typed or chosen (M16, the owner): an editable list, its first
 // item the special value 0 (the system's size, no limit), then the usual
 // values. A number typed in the range applies with Enter or on leaving the
@@ -245,6 +326,19 @@ public:
     QSize minimumSizeHint() const override
     {
         return WithSpinBoxHeight(QComboBox::minimumSizeHint());
+    }
+
+    // Its frame drawn as a spin box's is (Fusion): a pixel inside the box,
+    // above and below. Filling the box, it was 2 pixels taller than the
+    // spin box's beside it (M22-01).
+    void paintEvent(QPaintEvent* /*event*/) override
+    {
+        QStylePainter painter(this);
+        painter.setPen(palette().color(QPalette::Text));
+        QStyleOptionComboBox option;
+        initStyleOption(&option);
+        option.rect.adjust(0, 1, 0, -1);
+        painter.drawComplexControl(QStyle::CC_ComboBox, option);  // no label: editable
     }
 
 protected:
@@ -822,6 +916,18 @@ SettingsDialog::SettingsDialog(Settings& settings, const QString& running_langua
     auto* layout = new QVBoxLayout(this);
     layout->addWidget(tabs_, 1);
     layout->addWidget(buttons);
+    // The texts of the spin boxes and the editable lists where the labels'
+    // are (M22-01).
+    for (QAbstractSpinBox* box : findChildren<QAbstractSpinBox*>()) {
+        if (auto* edit = box->findChild<QLineEdit*>()) {
+            new TextAsInALabel(edit);
+        }
+    }
+    for (QComboBox* box : findChildren<QComboBox*>()) {
+        if (box->isEditable()) {
+            new TextAsInALabel(box->lineEdit());
+        }
+    }
     resize(sizeHint().expandedTo(QSize(fontMetrics().averageCharWidth() * 70, 0)));
 
     // Enter applies what was typed (the font size, the program). In a dialog

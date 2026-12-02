@@ -28,10 +28,12 @@
 #include <QTabWidget>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QTextLayout>
 #include <QThread>
 #include <QToolButton>
 #include <QTreeWidget>
 #include <QWheelEvent>
+#include <QtMath>
 
 #include <algorithm>
 #include <memory>
@@ -149,6 +151,8 @@ private slots:
     void notes_eachTab_rightUnderTheirSettingWithoutRoomLeft();
     void labels_ofEachRow_levelWithTheirControl();
     void numberBoxes_besideASpinBox_theirTextsLevel();
+    void numberBoxes_besideASpinBox_theirFramesLineUp();
+    void numberBoxes_textOfAnyFont_whereALabelPutsIt();
     void spacing_largerFont_growsWithIt();
     void shortcuts_list_hasTheActionsThatWorkNow();
     void shortcuts_global_inTheOrderOfTheMenus();
@@ -920,6 +924,96 @@ void TestSettingsDialog::numberBoxes_besideASpinBox_theirTextsLevel()
         QCOMPARE(most->mapTo(&dialog, QPoint()).y(), percent->mapTo(&dialog, QPoint()).y());
         QCOMPARE(most->lineEdit()->geometry().top(), percent_text->geometry().top());
         QCOMPARE(most->lineEdit()->height(), percent_text->height());
+        if (QTest::currentTestFailed()) {
+            qWarning("font size %d", font_size);
+            return;
+        }
+    }
+}
+
+void TestSettingsDialog::numberBoxes_besideASpinBox_theirFramesLineUp()
+{
+    // M22-01 (acceptance): Fusion draws a spin box's frame a pixel inside the
+    // box, above and below; an editable list's filled the box, 2 pixels
+    // taller than the spin box's beside it once the two were as tall (M21-R2).
+    // The rows of each frame, in the dialog drawn: the first and the last
+    // that differ from the background above the box.
+    ApplyTheme(ThemePreference::Dark);  // the program's style
+    const auto restore = qScopeGuard([] { ApplyFontSize(0); });
+    for (const int font_size : {0, 16, 32}) {
+        ApplyFontSize(font_size);
+        SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+        ShowOnTab(dialog, QStringLiteral("&Reading Mode"));
+        auto* percent = Find<QSpinBox>(dialog, "readingWidthPercentSpin");
+        auto* most = Find<QComboBox>(dialog, "readingMaxWidthCombo");
+        const QImage image = dialog.grab().toImage();
+        const auto frame = [&dialog, &image](const QWidget* box) {
+            const QPoint corner = box->mapTo(&dialog, QPoint());
+            const int x = corner.x() + box->width() / 3;  // where the text is
+            const QRgb background = image.pixel(x, corner.y() - 2);
+            int first = -1;
+            int last = -1;
+            for (int y = corner.y() - 1; y <= corner.y() + box->height(); ++y) {
+                if (image.pixel(x, y) != background) {
+                    first = first < 0 ? y : first;
+                    last = y;
+                }
+            }
+            return std::pair(first, last);
+        };
+        QCOMPARE(frame(most), frame(percent));
+        if (QTest::currentTestFailed()) {
+            qWarning("font size %d", font_size);
+            return;
+        }
+    }
+}
+
+void TestSettingsDialog::numberBoxes_textOfAnyFont_whereALabelPutsIt()
+{
+    // M22-01 (acceptance): QLineEdit centres the height of its text's
+    // bounding rectangle, which a fallback font makes taller, then sets it on
+    // its font's baseline: on Linux the Chinese of an editable list
+    // ("不限制", "系統") or of a spin box's suffix ("像素") was 3 pixels
+    // higher than the labels beside it, digits were not. Its baseline now
+    // where a label (QPainter) puts it, centring the text's line: at the top,
+    // with a margin above. Checked by the margins, for the text shown
+    // (offscreen has one font for every text).
+    ApplyTheme(ThemePreference::Dark);
+    const auto restore = qScopeGuard([] { ApplyFontSize(0); });
+    for (const int font_size : {0, 16, 32}) {
+        ApplyFontSize(font_size);
+        SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+        ShowOnTab(dialog, QStringLiteral("&Reading Mode"));
+        QList<QLineEdit*> edits;
+        for (QAbstractSpinBox* box : dialog.findChildren<QAbstractSpinBox*>()) {
+            edits << box->findChild<QLineEdit*>();
+        }
+        for (QComboBox* box : dialog.findChildren<QComboBox*>()) {
+            if (box->isEditable()) {
+                edits << box->lineEdit();
+            }
+        }
+        QVERIFY(edits.size() >= 5);
+        for (const QLineEdit* edit : std::as_const(edits)) {
+            QVERIFY(edit);
+            const QString where = edit->parentWidget()->objectName();
+            QVERIFY2((edit->alignment() & Qt::AlignVertical_Mask) == Qt::AlignTop,
+                     qPrintable(where));
+            QTextLayout layout(edit->displayText(), edit->font(), edit);
+            layout.beginLayout();
+            const QTextLine line = layout.createLine();
+            layout.endLayout();
+            const int leading = qCeil(QFontMetricsF(edit->font(), edit).leading());
+            const int baseline =
+                qRound((edit->height() - leading - line.ascent() - line.descent()) / 2 + leading +
+                       line.ascent());
+            // At the top, QLineEdit puts the baseline a pixel and the font's
+            // ascent below the top.
+            QVERIFY2(edit->textMargins().top() + 1 + edit->fontMetrics().ascent() == baseline,
+                     qPrintable(QStringLiteral("%1 \"%2\"").arg(where, edit->displayText())));
+            QVERIFY2(edit->textMargins().bottom() == -edit->textMargins().top(), qPrintable(where));
+        }
         if (QTest::currentTestFailed()) {
             qWarning("font size %d", font_size);
             return;
