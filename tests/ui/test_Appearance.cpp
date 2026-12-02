@@ -18,6 +18,7 @@
 #include <QToolBar>
 #include <QToolButton>
 #include <QWidget>
+#include <QWindow>
 
 #include "core/QtPlatform.h"
 #include "ui/Appearance.h"
@@ -78,6 +79,33 @@ private:
     QEvent::Type type_;
 };
 
+// What the frame of a window learns when the palette changes: Qt posts the
+// change to every window, and on Windows the title bar then takes the dark or
+// light frame from the palette of the window's widget at that moment
+// (qwindowswindow.cpp, shouldApplyDarkFrame).
+class FrameWatcher : public QObject {
+public:
+    explicit FrameWatcher(QWidget& window) : window_(window)
+    {
+        window.windowHandle()->installEventFilter(this);
+    }
+    int changes = 0;
+    bool dark = false;
+
+protected:
+    bool eventFilter(QObject* watched, QEvent* event) override
+    {
+        if (event->type() == QEvent::ApplicationPaletteChange) {
+            ++changes;
+            dark = IsDarkPalette(window_.palette());
+        }
+        return QObject::eventFilter(watched, event);
+    }
+
+private:
+    QWidget& window_;
+};
+
 const ThemeColors& ThemeByName(const QByteArray& name)
 {
     return name == "dark" ? DarkTheme() : LightTheme();
@@ -106,6 +134,7 @@ private slots:
     void applyTheme_system_followsTheSystemWhileRunning();
     void applyTheme_darkOrLight_ignoresTheSystem();
     void applyTheme_palette_letsWindowsDrawMatchingTitleBars();
+    void applyTheme_switching_windowFramesTakeTheNewPaletteAtOnce();
     void isDarkPalette_eachTheme_asTheProgram();
     void requestedColorScheme_preference_asksThePlatform_data();
     void requestedColorScheme_preference_asksThePlatform();
@@ -275,6 +304,45 @@ void TestAppearance::applyTheme_palette_letsWindowsDrawMatchingTitleBars()
     palette = QApplication::palette();
     QVERIFY(palette.color(QPalette::WindowText).lightness() <
             palette.color(QPalette::Window).lightness());
+}
+
+void TestAppearance::applyTheme_switching_windowFramesTakeTheNewPaletteAtOnce()
+{
+    // M22-04: on Windows the title bars kept the previous theme for a while
+    // after the windows' contents had changed: the frames heard of the new
+    // palette only from the event loop. The change reaches every window while
+    // switching, the main window's and a dialog's over it, with the window's
+    // palette (which the frame reads) already the new one; also when the
+    // system switches.
+    const auto restore = qScopeGuard([] { ApplyTheme(ThemePreference::Dark); });
+    ApplyTheme(ThemePreference::Dark);
+    QWidget main_window;
+    main_window.show();
+    QWidget dialog(&main_window, Qt::Dialog);
+    dialog.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&main_window));
+    QVERIFY(QTest::qWaitForWindowExposed(&dialog));
+    QCoreApplication::processEvents();  // what earlier switches left posted
+    FrameWatcher main_frame(main_window);
+    FrameWatcher dialog_frame(dialog);
+
+    const auto switched_to = [&](bool dark) {
+        const bool both = main_frame.changes > 0 && dialog_frame.changes > 0 &&
+                          main_frame.dark == dark && dialog_frame.dark == dark;
+        main_frame.changes = 0;
+        dialog_frame.changes = 0;
+        return both;
+    };
+    ApplyTheme(ThemePreference::Light);
+    QVERIFY(switched_to(false));
+    ApplyTheme(ThemePreference::Dark);
+    QVERIFY(switched_to(true));
+
+    ApplyTheme(ThemePreference::System);
+    SimulateSystemColorScheme(Qt::ColorScheme::Light);
+    QVERIFY(switched_to(false));
+    SimulateSystemColorScheme(Qt::ColorScheme::Dark);
+    QVERIFY(switched_to(true));
 }
 
 void TestAppearance::isDarkPalette_eachTheme_asTheProgram()

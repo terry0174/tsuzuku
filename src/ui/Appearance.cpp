@@ -6,8 +6,18 @@
 #include <QPointer>
 #include <QStyle>
 #include <QStyleHints>
+#include <QWidget>
+#include <QWindow>
 
 #include <algorithm>
+
+#ifdef Q_OS_WIN
+#include <QOperatingSystemVersion>
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
 
 #include "ui/InterfaceStyle.h"
 #include "ui/Theme.h"
@@ -74,6 +84,54 @@ QString FontRules(int point_size)
     return rules;
 }
 
+#ifdef Q_OS_WIN
+// Windows 10 shows the frame Qt has just set for a title bar (dark or light,
+// DWMWA_USE_IMMERSIVE_DARK_MODE) only the next time it draws the title bar,
+// for example as the window becomes active or inactive (M22-04). Drawing it
+// in the other state and back shows it at once, as Electron does on Windows 10
+// (Windows 11 changes the title bar by itself).
+void RedrawTitleBar(const QWindow& window)
+{
+    if (QGuiApplication::platformName() != QLatin1String("windows") ||
+        QOperatingSystemVersion::current() >= QOperatingSystemVersion::Windows11) {
+        return;
+    }
+    const auto hwnd = reinterpret_cast<HWND>(window.winId());
+    if (IsWindowVisible(hwnd) == FALSE ||
+        (GetWindowLongPtrW(hwnd, GWL_STYLE) & WS_CAPTION) != WS_CAPTION) {
+        return;
+    }
+    WINDOWINFO info{};
+    info.cbSize = sizeof(info);
+    const bool active =
+        GetWindowInfo(hwnd, &info) != FALSE && info.dwWindowStatus == WS_ACTIVECAPTION;
+    SendMessageW(hwnd, WM_NCACTIVATE, active ? FALSE : TRUE, 0);
+    SendMessageW(hwnd, WM_NCACTIVATE, active ? TRUE : FALSE, 0);
+}
+#endif
+
+// On Windows Qt sets the dark or light frame of a title bar when the colour
+// scheme changes, from the palette of then (the previous one: ApplyTheme()
+// asks for the scheme first), and again when the palette change that it posts
+// to every window (QGuiApplication) arrives, after the contents have changed
+// (M22-04). Delivered now; to the widget first, whose palette the frame reads
+// (the window hands the change on to its widget only after the frame).
+void UpdateWindowFrames()
+{
+    QEvent change(QEvent::ApplicationPaletteChange);
+    for (QWidget* widget : QApplication::topLevelWidgets()) {
+        QWindow* window = widget->windowHandle();
+        if (window == nullptr || window->handle() == nullptr) {
+            continue;  // created later, with the palette of then
+        }
+        QCoreApplication::sendEvent(widget, &change);
+        QCoreApplication::sendEvent(window, &change);
+#ifdef Q_OS_WIN
+        RedrawTitleBar(*window);
+#endif
+    }
+}
+
 // The colours of the theme (once ApplyTheme() chose them) and the font size.
 void SetStyleSheet()
 {
@@ -93,9 +151,10 @@ void UseColors(const ThemeColors& colors)
         return;
     }
     state.applied = &colors;
-    // Also tells the Windows window frames to check their colours again.
     QApplication::setPalette(MakePalette(colors));
     SetStyleSheet();
+    // The windows' frames with their contents, not after them.
+    UpdateWindowFrames();
 }
 
 // The operating system switched between dark and light (or the colour scheme
