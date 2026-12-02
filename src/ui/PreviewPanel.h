@@ -706,7 +706,14 @@ private:
     bool dragging_ = false;
     QPointF press_position_;
     QPointF press_scroll_;
-    int wheel_delta_ = 0;  // a touchpad's small steps, until they make a step of the wheel
+    // The wheel (M7, M23): a touchpad's small steps, until they make a step
+    // of the wheel, for turning and for zooming apart; when the last came
+    // (QInputEvent::timestamp()); and, once a swipe turned the page, its
+    // direction (the sign of its steps) until it pauses.
+    int wheel_delta_ = 0;
+    int zoom_wheel_delta_ = 0;
+    std::optional<quint64> wheel_time_;
+    int wheel_turned_ = 0;
     bool wheel_zooms_ = false;
     bool click_to_turn_ = true;
     PageErrorView* error_view_ = nullptr;  // over the viewport, shown for a page that failed

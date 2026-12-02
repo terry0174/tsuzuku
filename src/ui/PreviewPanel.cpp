@@ -49,6 +49,8 @@ constexpr int kMaxPreloadPages = 10;
 // The page shown is scaled again once the window's size has not changed for
 // this long (M7-R1).
 constexpr int kRescaleDelayMs = 100;
+// The wheel quiet for this long: a swipe of a touchpad ended (M23).
+constexpr quint64 kWheelPauseMs = 250;
 
 // The size of a page not known yet beside another (M13): upright, as A4.
 constexpr QSize kAssumedPageSize(1000, 1414);
@@ -1426,16 +1428,40 @@ void PreviewPanel::mouseReleaseEvent(QMouseEvent* event)
 
 void PreviewPanel::wheelEvent(QWheelEvent* event)
 {
-    // A step for each step of the wheel; a touchpad's small steps add up to
-    // one. Towards the user (a negative delta) is down, to the next page.
-    wheel_delta_ += event->angleDelta().y();
-    const int steps = wheel_delta_ / QWheelEvent::DefaultDeltasPerStep;
-    wheel_delta_ -= steps * QWheelEvent::DefaultDeltasPerStep;
     event->accept();
+    const int delta = event->angleDelta().y();
+    if (delta == 0) {
+        return;  // across only
+    }
+    // A pause ends a swipe of a touchpad (M23): what was left of a step goes,
+    // and the next swipe may turn the page. So does turning the other way.
+    const quint64 time = event->timestamp();
+    if (!wheel_time_ || time < *wheel_time_ || time - *wheel_time_ >= kWheelPauseMs) {
+        wheel_delta_ = 0;
+        zoom_wheel_delta_ = 0;
+        wheel_turned_ = 0;
+    }
+    wheel_time_ = time;
+    const int sign = delta < 0 ? -1 : 1;
+    if (wheel_turned_ != sign) {
+        wheel_turned_ = 0;
+    }
+    // A step for each step of the wheel; a touchpad's small steps add up to
+    // one, for zooming and for turning apart: what was left of the other
+    // goes when one is used (M23). Towards the user (a negative delta) is
+    // down, to the next page.
+    const bool zoom = event->modifiers().testFlag(Qt::ControlModifier) != wheel_zooms_;
+    int& sum = zoom ? zoom_wheel_delta_ : wheel_delta_;
+    (zoom ? wheel_delta_ : zoom_wheel_delta_) = 0;
+    if (sum != 0 && (sum < 0) != (delta < 0)) {
+        sum = 0;  // the other way: from the start of a step
+    }
+    sum += delta;
+    const int steps = sum / QWheelEvent::DefaultDeltasPerStep;
+    sum -= steps * QWheelEvent::DefaultDeltasPerStep;
     if (steps == 0) {
         return;
     }
-    const bool zoom = event->modifiers().testFlag(Qt::ControlModifier) != wheel_zooms_;
     if (zoom) {
         // Around the mouse.
         const QPointF at = event->position() - QPointF(GetViewRect().topLeft());
@@ -1445,11 +1471,21 @@ void PreviewPanel::wheelEvent(QWheelEvent* event)
         return;
     }
     // A page larger than the view scrolls first; at its end, the page turns.
-    // Once it turned, the rest of the steps wait for the next page.
+    // Once it turned, the rest of the steps go: never several pages at once
+    // (M7). A swipe of a touchpad, many small steps, turns one page (M23,
+    // changing M7's 決定 6): once it did, its steps still scroll, but turn
+    // again only after a pause. A step of the wheel, whole at once, turns a
+    // page each.
+    const bool whole = delta % QWheelEvent::DefaultDeltasPerStep == 0;
     const bool forward = steps < 0;
     const double horizontal_step = std::max(kMinScrollStep, GetViewRect().width() / 10.0);
     for (int i = 0; i < std::abs(steps); ++i) {
         if (!ScrollAlong(forward, GetScrollStep(), horizontal_step)) {
+            sum = 0;
+            if (wheel_turned_ != 0 && !whole) {
+                break;  // the same swipe
+            }
+            wheel_turned_ = sign;
             if (forward) {
                 NextPage();
             } else {
