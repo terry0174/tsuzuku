@@ -130,6 +130,7 @@ QString FreeNumberedName(const QString& folder, const QString& name, bool is_fol
 struct Entry {
     QString path;  // inside the item, with '/'; empty for the item itself
     qint64 size = 0;
+    QDateTime modified;  // a file's
     bool is_folder = false;
     bool is_folder_link = false;
     QString list_error;  // a folder whose items could not be listed: why
@@ -167,6 +168,7 @@ void Scan(const QString& root, const QString& relative, QList<Entry>& entries)
     }
     if (!IsFolder(info)) {
         entry.size = info.size();
+        entry.modified = info.lastModified();
         entries << entry;
         return;
     }
@@ -184,26 +186,44 @@ void Scan(const QString& root, const QString& relative, QList<Entry>& entries)
     }
 }
 
+// Whether the file of entry is not as it was listed, and copied: another
+// size or time, or a folder now. A link to a folder is never copied.
+bool ChangedSince(const Entry& entry, const QFileInfo& info)
+{
+    return entry.is_folder_link || IsFolder(info) || info.size() != entry.size ||
+           info.lastModified() != entry.modified;
+}
+
 // Deletes what was copied of the item at source, moved to another volume:
 // its entries as listed before copying, what a folder holds before the
 // folder, a folder only once it is empty (M22: listed again and deleted for
-// good, what was put in it meanwhile went too, never copied). False when
+// good, what was put in it meanwhile went too, never copied), a file by
+// itself and only as it was copied (M22's review: one still being written
+// went, and one made a folder since went with all it held). False when
 // anything is left: with the first reason in error, or with none when only
-// folders holding items put in them since stay.
+// what was put in or changed since stays.
 bool DeleteCopied(const QString& source, const QList<Entry>& entries, QString* error)
 {
     bool deleted = true;
     for (auto entry = entries.crbegin(); entry != entries.crend(); ++entry) {
         const QString path = entry->path.isEmpty() ? source : source + u'/' + entry->path;
         QString reason;
-        bool not_empty = false;
-        const bool gone = entry->is_folder ? RemoveEmptyFolder(path, &reason, &not_empty)
-                                           : DeleteForGood(path, &reason);
+        bool kept = false;  // put in or changed since: stays, without a reason
+        bool gone = false;
+        if (entry->is_folder) {
+            gone = RemoveEmptyFolder(path, &reason, &kept);
+        } else if (!ItemExists(path)) {
+            gone = true;  // deleted meanwhile
+        } else if (ChangedSince(*entry, QFileInfo(path))) {
+            kept = true;
+        } else {
+            gone = DeleteFileForGood(path, &reason);
+        }
         if (gone) {
             continue;
         }
         deleted = false;
-        if (!not_empty && error->isEmpty()) {
+        if (!kept && error->isEmpty()) {
             *error =
                 entry->path.isEmpty() ? reason : QStringLiteral("%1: %2").arg(Native(path), reason);
         }
@@ -425,11 +445,15 @@ Runner::Outcome Runner::RunItem(ItemWork& work)
             // At both places now, the original perhaps in part: not moved,
             // and left as it is (the copy may hold what the original lost).
             if (delete_error.isEmpty()) {
-                return Fail(item,
-                            QCoreApplication::translate(
-                                "FileTransfer",
-                                "Copied; items were put in the original meanwhile, so it stays "
-                                "with them."));
+                const bool folder = !work.entries.isEmpty() && work.entries.first().is_folder;
+                return Fail(item, folder ? QCoreApplication::translate(
+                                               "FileTransfer",
+                                               "Copied; items were put in the original or "
+                                               "changed meanwhile, so it stays with them.")
+                                         : QCoreApplication::translate(
+                                               "FileTransfer",
+                                               "Copied; the original changed meanwhile, so it "
+                                               "stays."));
             }
             return Fail(item, QCoreApplication::translate(
                                   "FileTransfer", "Copied, but the original cannot be deleted: %1")

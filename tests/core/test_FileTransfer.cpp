@@ -211,6 +211,8 @@ private slots:
     void run_folderTakenWhileCopying_isNotCountedAsCopied();
     void run_moveWhoseOriginalStays_isNotCountedAsMoved();
     void run_moveToAnotherVolume_itemAddedMeanwhile_staysInItsFolder();
+    void run_moveToAnotherVolume_filesChangedMeanwhile_stayAsTheyAre();
+    void run_moveToAnotherVolume_fileBecameAFolderMeanwhile_keepsWhatItHolds();
     void run_moveFolderHoldingOneThatCannotBeListed_failsAndLeavesTheSource();
     void run_moveManyFromOneFolder_asksForTheVolumeOnce();
     void onSameVolume_twoFoldersOfOneVolume_isTrue();
@@ -1039,6 +1041,79 @@ void TestFileTransfer::run_moveToAnotherVolume_itemAddedMeanwhile_staysInItsFold
     QVERIFY(result.done.isEmpty());
     QCOMPARE(result.failed.size(), 1);
     QCOMPARE(result.failed[0].path, Path(QStringLiteral("a/第1卷")));
+}
+
+void TestFileTransfer::run_moveToAnotherVolume_filesChangedMeanwhile_stayAsTheyAre()
+{
+    // M22's review: moved to another volume, a file was deleted at the end
+    // also when it had changed since it was copied (a download still writing
+    // it): the copy has it as it was. Another size, or only another time.
+    QVERIFY(QDir().mkpath(Path(QStringLiteral("a/第1卷"))));
+    const QString grown = Path(QStringLiteral("a/第1卷/001.jpg"));
+    const QString touched = Path(QStringLiteral("a/第1卷/002.jpg"));
+    CreateFile(grown, 5);
+    CreateFile(touched, 6);
+    CreateFile(Path(QStringLiteral("a/第1卷/003.jpg")), 7);
+    const TransferPlan plan = FileTransfer::Plan({Path(QStringLiteral("a/第1卷"))},
+                                                 Path(QStringLiteral("b")), TransferMode::Move);
+    FakeShell shell;
+    FileTransfer transfer(shell, SameVolume(false));
+    FakeJobControl control;
+    bool changed = false;
+    control.cancel_when = [&](const FileProgress& progress) {
+        if (!changed && progress.done_items >= 3) {  // the folder, 001.jpg and 002.jpg copied
+            QFile file(touched);
+            changed = file.open(QIODevice::ReadWrite) &&
+                      file.setFileTime(QDateTime(QDate(2001, 2, 3), QTime(4, 5, 6), QTimeZone::UTC),
+                                       QFileDevice::FileModificationTime);
+            file.close();
+            QFile appended(grown);
+            changed = changed && appended.open(QIODevice::Append) && appended.write("yy") == 2;
+        }
+        return false;
+    };
+    const TransferResult result = transfer.Run(plan, control);
+    QVERIFY(changed);
+    QCOMPARE(Content(grown), QByteArray(5, 'x') + "yy");
+    QCOMPARE(Content(touched), QByteArray(6, 'x'));
+    QVERIFY(!Exists(Path(QStringLiteral("a/第1卷/003.jpg"))));
+    QCOMPARE(Tree(Path(QStringLiteral("b/第1卷"))),
+             QStringList({QStringLiteral("001.jpg 5"), QStringLiteral("002.jpg 6"),
+                          QStringLiteral("003.jpg 7")}));
+    QVERIFY(result.done.isEmpty());
+    QCOMPARE(result.failed.size(), 1);
+    QCOMPARE(result.failed[0].path, Path(QStringLiteral("a/第1卷")));
+}
+
+void TestFileTransfer::run_moveToAnotherVolume_fileBecameAFolderMeanwhile_keepsWhatItHolds()
+{
+    // M22's review: a file copied, then replaced by a folder (a sync): that
+    // folder was deleted at the end, with all it held, never copied.
+    QVERIFY(QDir().mkpath(Path(QStringLiteral("a/第1卷"))));
+    const QString replaced = Path(QStringLiteral("a/第1卷/001.jpg"));
+    CreateFile(replaced, 5);
+    CreateFile(Path(QStringLiteral("a/第1卷/002.jpg")), 6);
+    const TransferPlan plan = FileTransfer::Plan({Path(QStringLiteral("a/第1卷"))},
+                                                 Path(QStringLiteral("b")), TransferMode::Move);
+    FakeShell shell;
+    FileTransfer transfer(shell, SameVolume(false));
+    FakeJobControl control;
+    bool done = false;
+    control.cancel_when = [&](const FileProgress& progress) {
+        if (!done && progress.done_items >= 2) {  // the folder and 001.jpg copied
+            done = QFile::remove(replaced) && QDir().mkpath(replaced);
+            CreateFile(replaced + QStringLiteral("/inside.jpg"), 4);
+        }
+        return false;
+    };
+    const TransferResult result = transfer.Run(plan, control);
+    QVERIFY(done);
+    QCOMPARE(Content(replaced + QStringLiteral("/inside.jpg")), QByteArray(4, 'x'));
+    QVERIFY(!Exists(Path(QStringLiteral("a/第1卷/002.jpg"))));
+    QCOMPARE(Tree(Path(QStringLiteral("b/第1卷"))),
+             QStringList({QStringLiteral("001.jpg 5"), QStringLiteral("002.jpg 6")}));
+    QVERIFY(result.done.isEmpty());
+    QCOMPARE(result.failed.size(), 1);
 }
 
 void TestFileTransfer::run_moveFolderHoldingOneThatCannotBeListed_failsAndLeavesTheSource()

@@ -218,6 +218,23 @@ bool DeleteForGood(const QString& path, QString* error)
     return DeleteTree(path, path, error);
 }
 
+bool DeleteFileForGood(const QString& path, QString* error)
+{
+    // QFile::remove() removes no folder.
+    QFile file(path);
+    if (file.remove()) {
+        return true;
+    }
+    *error = file.errorString();
+#ifdef Q_OS_WIN
+    if (MakeWritable(path) && file.remove()) {
+        error->clear();
+        return true;
+    }
+#endif
+    return false;
+}
+
 bool RemoveEmptyFolder(const QString& path, QString* error, bool* not_empty)
 {
     *not_empty = false;

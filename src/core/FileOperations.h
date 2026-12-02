@@ -69,6 +69,10 @@ public:
 // failed).
 bool DeleteForGood(const QString& path, QString* error);
 
+// Deletes the file (or link) at path for good, a read-only one too; never a
+// folder: false then, with the system's reason in error.
+bool DeleteFileForGood(const QString& path, QString* error);
+
 // Removes the folder at path when it is empty, a read-only one too. One that
 // holds items stays: false with not_empty set and no error.
 bool RemoveEmptyFolder(const QString& path, QString* error, bool* not_empty);
