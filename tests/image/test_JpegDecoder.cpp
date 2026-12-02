@@ -97,6 +97,7 @@ private slots:
     void readInfo_extraneousByteBeforeAMarker_readsIt();
     void decode_extraneousByteBeforeAMarker_decodesItWithTheWarning();
     void decode_progressiveCutInItsSecondScanHeader_showsNothingUndecoded();
+    void readInfo_noColorSpaceAfterAWarning_failsAsCorrupt();
     void decode_targetSizeOverThePixelLimit_isRefused();
     void decode_targetSizeLosslessJpeg_decodesFullSize();
     void scanJpegMetadata_malformedSegments_findsNothing_data();
@@ -354,6 +355,60 @@ void TestJpegDecoder::decode_progressiveCutInItsSecondScanHeader_showsNothingUnd
                                     .arg(image.pixel(x, y), 8, 16, QLatin1Char('0'))));
         }
     }
+}
+
+namespace {
+
+// The baseline test image with two components in its frame and its scan
+// instead of three (the last one left out): a JPEG of no color space that
+// libjpeg-turbo knows. Empty when the segments are not as expected.
+QByteArray TwoComponents(QByteArray data)
+{
+    qsizetype at = 2;  // the segments after SOI, up to the scan
+    bool frame = false;
+    while (at + 10 <= data.size() && uchar(data[at]) == 0xFF) {
+        const uchar marker = uchar(data[at + 1]);
+        const int length = uchar(data[at + 2]) << 8 | uchar(data[at + 3]);
+        if (marker == 0xC0 && uchar(data[at + 9]) == 3) {
+            // Length, precision, height, width, 3, then 3 bytes for each.
+            data[at + 3] = char(length - 3);
+            data[at + 9] = 2;
+            data.remove(at + 10 + 6, 3);
+            frame = true;
+            at += 2 + length - 3;
+        } else if (marker == 0xDA) {
+            // Length, 3, then 2 bytes for each, then 3 bytes.
+            if (!frame || uchar(data[at + 4]) != 3) {
+                return {};
+            }
+            data[at + 3] = char(length - 2);
+            data[at + 4] = 2;
+            data.remove(at + 5 + 4, 2);
+            return data;
+        } else {
+            at += 2 + length;
+        }
+    }
+    return {};
+}
+
+}  // namespace
+
+void TestJpegDecoder::readInfo_noColorSpaceAfterAWarning_failsAsCorrupt()
+{
+    // M22's review: after a warning, libjpeg-turbo reports a failure of the
+    // header as the warning too. Two components (no color space it knows)
+    // were read on, and decoded as an image all gray; corrupt, as without
+    // the warning.
+    QByteArray data = TwoComponents(ReadTestImage(QStringLiteral("jpeg/baseline.jpg")));
+    QVERIFY(!data.isEmpty());
+    data.insert(20, '\0');  // a byte too many after APP0, as WithExtraneousByte()
+    DecodeError error{LoadError::Reason::Other, QString()};
+    QVERIFY(!JpegDecoder().ReadInfo(data, &error).has_value());
+    QCOMPARE(error.reason, LoadError::Reason::Corrupt);
+    error = DecodeError{LoadError::Reason::Other, QString()};
+    QVERIFY(!JpegDecoder().Decode(data, DecodeOptions{}, &error).has_value());
+    QCOMPARE(error.reason, LoadError::Reason::Corrupt);
 }
 
 void TestJpegDecoder::decode_targetSizeOverThePixelLimit_isRefused()

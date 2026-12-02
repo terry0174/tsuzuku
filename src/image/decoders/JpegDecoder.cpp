@@ -62,6 +62,14 @@ std::optional<Header> ReadHeader(tjhandle handle, QByteArrayView data, DecodeErr
         SetDecodeError(error, LoadError::Reason::Corrupt, QStringLiteral("invalid image size"));
         return std::nullopt;
     }
+    // After a warning, a failure is reported as the warning too. One that
+    // left no color space (two components, which libjpeg-turbo cannot
+    // decode) is corrupt, as without the warning (M22's review: decoded as an
+    // image all gray).
+    if (header.colorspace == TJCS_DEFAULT) {
+        SetDecodeError(error, LoadError::Reason::Corrupt, ErrorText(handle));
+        return std::nullopt;
+    }
     return header;
 }
 
