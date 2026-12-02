@@ -194,8 +194,8 @@ ShortcutsPage::ShortcutsPage(KeyboardShortcutManager& shortcuts, QWidget* parent
     layout->addLayout(bottom_row);
 
     connect(tree_, &QTreeWidget::currentItemChanged, this, &ShortcutsPage::OnCurrentItemChanged);
-    connect(edit_, &QKeySequenceEdit::editingFinished, this,
-            [this] { TryBind(edit_->keySequence()); });
+    edit_->installEventFilter(this);
+    connect(edit_, &QKeySequenceEdit::editingFinished, this, &ShortcutsPage::OnEditingFinished);
     connect(replace_, &QPushButton::clicked, this, &ShortcutsPage::OnReplace);
     connect(clear_, &QPushButton::clicked, this, &ShortcutsPage::OnClear);
     connect(reset_, &QPushButton::clicked, this, &ShortcutsPage::OnReset);
@@ -229,7 +229,43 @@ bool ShortcutsPage::eventFilter(QObject* watched, QEvent* event)
         search_->clear();
         return true;
     }
+    if (watched == edit_ && event->type() == QEvent::KeyPress) {
+        switch (static_cast<QKeyEvent*>(event)->key()) {
+            case Qt::Key_Control:
+            case Qt::Key_Shift:
+            case Qt::Key_Meta:
+            case Qt::Key_Alt:
+            case Qt::Key_AltGr:
+            case Qt::Key_unknown:
+                break;  // a modifier alone (Shift: the input method's switch)
+            default:
+                key_pressed_ = true;
+                break;
+        }
+    }
     return QWidget::eventFilter(watched, event);
+}
+
+void ShortcutsPage::OnEditingFinished()
+{
+    // Only a key pressed is a new shortcut: a modifier alone (the field
+    // clears at the first key), the focus leaving (Alt+Tab), or a key that
+    // leaves it empty, keeps the shortcut, which the field shows again; Clear
+    // removes it (M23). So the keys of a chord imported, which the field
+    // cannot show, stay when it is only left.
+    const bool pressed = key_pressed_;
+    key_pressed_ = false;
+    const QKeySequence sequence = edit_->keySequence();
+    if (!pressed || sequence.isEmpty()) {
+        // As it was: the key waiting for Replace, or the action's.
+        if (!replace_->isHidden()) {
+            edit_->setKeySequence(pending_);
+        } else if (HasSelection()) {
+            edit_->setKeySequence(shortcuts_.GetShortcut(SelectedContext(), SelectedAction()));
+        }
+        return;
+    }
+    TryBind(sequence);
 }
 
 void ShortcutsPage::Filter(const QTreeWidgetItem* keep)

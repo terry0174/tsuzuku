@@ -734,6 +734,11 @@ void ReadingPanel::contextMenuEvent(QContextMenuEvent* event)
 
 void ReadingPanel::keyPressEvent(QKeyEvent* event)
 {
+    // Ctrl and the keypad's "+" widen the pages, as Ctrl+= does (M23).
+    if (KeyboardShortcutManager::TriggerKeypadPlus(actions_, *event)) {
+        event->accept();
+        return;
+    }
     // The fixed keys, not in the shortcuts (as in the preview mode); also on
     // the keypad, with Num Lock off.
     if ((event->modifiers() & ~Qt::KeypadModifier) == Qt::NoModifier) {

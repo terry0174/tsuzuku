@@ -187,6 +187,7 @@ private slots:
     void zoomIn_tenPercentTo100ThenTheZoomStepsTo400();
     void zoomOut_tenPercentNarrowerDownToTwenty();
     void zoomIn_betweenSteps_toTheStepsAround();
+    void zoomKeys_ctrlAndKeypadPlus_widerAsCtrlEquals();
     void zoomFit_asWideAsTheView();
     void chooseWidthPercent_asChosenWithinTheLimits();
     void wider_thanTheView_scrolledAcrossFromItsMiddle();
@@ -1343,6 +1344,24 @@ void TestReadingPanel::zoomIn_betweenSteps_toTheStepsAround()
     panel->ChooseWidthPercent(110);
     panel->ZoomOut();
     QCOMPARE(panel->GetWidthPercent(), 100);
+}
+
+void TestReadingPanel::zoomKeys_ctrlAndKeypadPlus_widerAsCtrlEquals()
+{
+    // M23, as in the preview mode: Ctrl and the keypad's "+" did nothing
+    // (Ctrl++, not Ctrl+=), its "-" did what Ctrl+- does.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 120));
+    QVERIFY(panel);
+    KeyboardShortcutManager shortcuts;
+    panel->SetShortcuts(shortcuts);
+    panel->SetWidthPercent(70);
+    QVERIFY(ShowAndSettle(*panel, 0));
+    QVERIFY(Focus(*panel));
+    QTest::keyClick(panel.get(), Qt::Key_Plus, Qt::ControlModifier | Qt::KeypadModifier);
+    QCOMPARE(panel->GetWidthPercent(), 80);
+    QTest::keyClick(panel.get(), Qt::Key_Minus, Qt::ControlModifier | Qt::KeypadModifier);
+    QCOMPARE(panel->GetWidthPercent(), 70);
 }
 
 void TestReadingPanel::zoomFit_asWideAsTheView()

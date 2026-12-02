@@ -52,7 +52,8 @@ signals:
 
 protected:
     void showEvent(QShowEvent* event) override;
-    // Esc in the search: clears it first, then closes the settings.
+    // Esc in the search: clears it first, then closes the settings. In the
+    // shortcut's field, whether a key was pressed.
     bool eventFilter(QObject* watched, QEvent* event) override;
 
 private:
@@ -67,6 +68,8 @@ private:
     void OnImport();
     // Binds sequence to the selected action, or shows the conflict.
     void TryBind(const QKeySequence& sequence);
+    // The field's editing ended: a key pressed in it is the new shortcut.
+    void OnEditingFinished();
     void OnReplace();
     void OnClear();
     void OnReset();
@@ -84,6 +87,9 @@ private:
     QTreeWidget* tree_ = nullptr;
     QLabel* selected_ = nullptr;
     QKeySequenceEdit* edit_ = nullptr;
+    // A key other than a modifier pressed in edit_ since its editing ended
+    // last (M23).
+    bool key_pressed_ = false;
     QPushButton* clear_ = nullptr;
     QPushButton* reset_ = nullptr;
     QLabel* conflict_ = nullptr;

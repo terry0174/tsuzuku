@@ -293,6 +293,7 @@ private slots:
     void zoomKeys_customScale_changeTheScaleAndAreSaid();
     void setCustomScale_fromTheSettings_shownAtOnceAndNotSaid();
     void zoomKeys_stepAndBackToTheDisplayMode();
+    void zoomKeys_ctrlAndKeypadPlus_zoomInAsCtrlEquals();
     void ctrlWheel_zoomsAroundTheMouse();
     void drag_largePage_pansItWithAHand();
     void drag_panelMovesMeanwhile_pageFollowsOnlyTheMouse();
@@ -1738,6 +1739,24 @@ void TestPreviewPanel::zoomKeys_stepAndBackToTheDisplayMode()
     QVERIFY(!panel->GetGeometry().IsZoomedManually());
     QTest::keyClick(panel.get(), Qt::Key_0, Qt::ControlModifier);
     QCOMPARE(panel->GetDisplayMode(), DisplayMode::FitWindow);
+    QCOMPARE(panel->GetGeometry().GetScale(), 0.5);
+}
+
+void TestPreviewPanel::zoomKeys_ctrlAndKeypadPlus_zoomInAsCtrlEquals()
+{
+    // M23 (the owner): Ctrl and the keypad's "-" zoomed out (Qt looks again
+    // without the keypad: Ctrl+-), its "+" did nothing (Ctrl++, not Ctrl+=
+    // of zooming in).
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(32, 24));  // fits at 50%
+    QVERIFY(panel);
+    KeyboardShortcutManager shortcuts;
+    panel->SetShortcuts(shortcuts);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
+    QVERIFY(Focus(*panel));
+    QTest::keyClick(panel.get(), Qt::Key_Plus, Qt::ControlModifier | Qt::KeypadModifier);
+    QCOMPARE(panel->GetGeometry().GetScale(), 0.67);
+    QTest::keyClick(panel.get(), Qt::Key_Minus, Qt::ControlModifier | Qt::KeypadModifier);
     QCOMPARE(panel->GetGeometry().GetScale(), 0.5);
 }
 

@@ -9,6 +9,7 @@
 #include <QFormLayout>
 #include <QHeaderView>
 #include <QJsonObject>
+#include <QKeyEvent>
 #include <QKeySequence>
 #include <QKeySequenceEdit>
 #include <QLabel>
@@ -176,6 +177,9 @@ private slots:
     void shortcuts_conflict_isNotAppliedUntilReplaced();
     void shortcuts_conflictWithALaterMode_namesIt();
     void shortcuts_clearAndReset_removeAndRestore();
+    void shortcuts_onlyAModifierPressed_keepsTheShortcut();
+    void shortcuts_focusLeftAfterAModifier_keepsTheShortcut();
+    void shortcuts_chordImported_keptWhenItsFieldIsLeft();
     void shortcuts_resetAll_restoresTheDefaults();
 
 private:
@@ -192,10 +196,13 @@ private:
         Find<QTreeWidget>(dialog, "shortcutTree")->setCurrentItem(ShortcutItem(dialog, name));
     }
     // Records sequence for the selected action, as pressing the keys in the
-    // box does.
+    // box does: a key pressed there (not a modifier alone, M23), which ends
+    // with sequence.
     static void Record(const SettingsDialog& dialog, const QKeySequence& sequence)
     {
         QKeySequenceEdit* edit = Find<QKeySequenceEdit>(dialog, "shortcutEdit");
+        QKeyEvent press(QEvent::KeyPress, sequence[0].key(), sequence[0].keyboardModifiers());
+        QApplication::sendEvent(edit, &press);
         edit->setKeySequence(sequence);
         emit edit->editingFinished();
     }
@@ -1722,6 +1729,56 @@ void TestSettingsDialog::shortcuts_clearAndReset_removeAndRestore()
     QCOMPARE(shortcuts_->GetShortcut(KeyContext::Global, KeyAction::Refresh),
              QKeySequence(Qt::Key_F5));
     QVERIFY(settings_->GetKeyboardShortcuts().isEmpty());
+}
+
+void TestSettingsDialog::shortcuts_onlyAModifierPressed_keepsTheShortcut()
+{
+    // M23 (the owner): Shift alone in the field (Zhuyin's switch between
+    // Chinese and English) cleared it, and a second later the action's
+    // shortcut was removed and saved. A modifier alone records nothing.
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+    SelectShortcut(dialog, QStringLiteral("Refresh"));
+    QKeySequenceEdit* edit = Find<QKeySequenceEdit>(dialog, "shortcutEdit");
+    QSignalSpy finished(edit, &QKeySequenceEdit::editingFinished);
+    QTest::keyPress(edit, Qt::Key_Shift);
+    QTest::keyRelease(edit, Qt::Key_Shift);
+    QVERIFY(finished.wait());  // a second after it is let go
+    QCOMPARE(shortcuts_->GetShortcut(KeyContext::Global, KeyAction::Refresh),
+             QKeySequence(Qt::Key_F5));
+    QCOMPARE(edit->keySequence(), QKeySequence(Qt::Key_F5));
+    QVERIFY(settings_->GetKeyboardShortcuts().isEmpty());
+}
+
+void TestSettingsDialog::shortcuts_focusLeftAfterAModifier_keepsTheShortcut()
+{
+    // M23: Alt, and the field left (Alt+Tab to another window): as above.
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+    SelectShortcut(dialog, QStringLiteral("Refresh"));
+    QKeySequenceEdit* edit = Find<QKeySequenceEdit>(dialog, "shortcutEdit");
+    QSignalSpy finished(edit, &QKeySequenceEdit::editingFinished);
+    QTest::keyPress(edit, Qt::Key_Alt);
+    QFocusEvent out(QEvent::FocusOut, Qt::ActiveWindowFocusReason);
+    QApplication::sendEvent(edit, &out);
+    QTest::keyRelease(edit, Qt::Key_Alt);
+    QCOMPARE(finished.count(), 1);
+    QCOMPARE(shortcuts_->GetShortcut(KeyContext::Global, KeyAction::Refresh),
+             QKeySequence(Qt::Key_F5));
+    QCOMPARE(edit->keySequence(), QKeySequence(Qt::Key_F5));
+}
+
+void TestSettingsDialog::shortcuts_chordImported_keptWhenItsFieldIsLeft()
+{
+    // M23: two keys one after the other (imported, the file edited), which
+    // the field cannot show whole: only its first key was there, and leaving
+    // the field bound that.
+    const QKeySequence chord(Qt::CTRL | Qt::Key_K, Qt::CTRL | Qt::Key_B);
+    QVERIFY(shortcuts_->BindShortcut(KeyContext::Global, KeyAction::Refresh, chord));
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+    SelectShortcut(dialog, QStringLiteral("Refresh"));
+    QKeySequenceEdit* edit = Find<QKeySequenceEdit>(dialog, "shortcutEdit");
+    QFocusEvent out(QEvent::FocusOut, Qt::MouseFocusReason);
+    QApplication::sendEvent(edit, &out);
+    QCOMPARE(shortcuts_->GetShortcut(KeyContext::Global, KeyAction::Refresh), chord);
 }
 
 void TestSettingsDialog::shortcuts_resetAll_restoresTheDefaults()

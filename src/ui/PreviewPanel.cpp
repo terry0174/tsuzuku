@@ -1323,6 +1323,11 @@ bool PreviewPanel::event(QEvent* event)
 
 void PreviewPanel::keyPressEvent(QKeyEvent* event)
 {
+    // Ctrl and the keypad's "+" zoom in, as Ctrl+= does (M23).
+    if (KeyboardShortcutManager::TriggerKeypadPlus(actions_, *event)) {
+        event->accept();
+        return;
+    }
     // The fixed keys, not in the shortcuts (docs/milestones/M7-preview-mode.md,
     // 快速鍵); also on the keypad, with Num Lock off.
     if ((event->modifiers() & ~Qt::KeypadModifier) == Qt::NoModifier) {

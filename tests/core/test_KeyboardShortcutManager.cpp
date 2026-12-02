@@ -1,6 +1,7 @@
 #include <QAction>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QKeyEvent>
 #include <QSignalSpy>
 #include <QTest>
 
@@ -39,6 +40,7 @@ private slots:
     void load_changeBackToItsDefaultThenWanted_bothChangesSoOneKeepsItsDefault();
     void load_conflictWithAChangeAndADefault_namesTheChange();
     void load_issues_sayWhatWasLeftOutAndWhy();
+    void load_changeGoneBackAfterTakingADefault_theDefaultStays();
     void loadFromSettings_swap_isApplied();
     void resetContext_andResetToDefaults_restoreDefaults();
     void saveToSettings_defaults_isEmpty();
@@ -46,6 +48,7 @@ private slots:
     void saveToSettings_loadedAgain_givesTheSameShortcuts();
     void saveToSettings_previous_keepsWhatThisVersionDoesNotKnow();
     void getDefaultShortcut_afterAChange_isStillTheDefault();
+    void triggerKeypadPlus_withModifiers_triggersTheActionOfEqualsAsThem();
 };
 
 namespace {
@@ -545,6 +548,31 @@ void TestKeyboardShortcutManager::load_issues_sayWhatWasLeftOutAndWhy()
     QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::Refresh), Keys("C"));
 }
 
+void TestKeyboardShortcutManager::load_changeGoneBackAfterTakingADefault_theDefaultStays()
+{
+    // M23 (the full review): the refresh's Right took the default of the
+    // next image in both modes at once; then it went back to its own
+    // default, as the next item's change went back to its default, Right,
+    // the next item and the previous item both F9 (a file edited by hand).
+    // The next image was left without a key, and so saved.
+    KeyboardShortcutManager manager;
+    const QList<ShortcutLoadIssue> issues =
+        manager.Load(Json(R"({"global": {"refresh": "Right"},)"
+                          R"( "thumbnail_mode": {"select_next": "F9", "select_previous": "F9"}})"));
+    QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::Refresh), Keys("F5"));
+    QCOMPARE(manager.GetShortcut(KeyContext::ThumbnailMode, KeyAction::SelectNext), Keys("Right"));
+    QCOMPARE(manager.GetShortcut(KeyContext::ThumbnailMode, KeyAction::SelectPrevious), Keys("F9"));
+    QCOMPARE(manager.GetShortcut(KeyContext::PreviewMode, KeyAction::NextImage), Keys("Right"));
+    QCOMPARE(manager.GetShortcut(KeyContext::ReadingMode, KeyAction::NextImage), Keys("Right"));
+    for (const ShortcutLoadIssue& issue : issues) {
+        QVERIFY2(issue.kind == ShortcutLoadIssue::Kind::Conflict, qPrintable(issue.name));
+    }
+    QCOMPARE(issues.size(), 2);  // the next item's, then the refresh's
+    const QJsonObject saved = manager.SaveToSettings();
+    QVERIFY(!saved.contains(QStringLiteral("preview_mode")));
+    QVERIFY(!saved.contains(QStringLiteral("reading_mode")));
+}
+
 void TestKeyboardShortcutManager::resetContext_andResetToDefaults_restoreDefaults()
 {
     KeyboardShortcutManager manager;
@@ -625,6 +653,31 @@ void TestKeyboardShortcutManager::getDefaultShortcut_afterAChange_isStillTheDefa
     QVERIFY(
         KeyboardShortcutManager::GetDefaultShortcut(KeyContext::Global, KeyAction::OpenExternally)
             .isEmpty());
+}
+
+void TestKeyboardShortcutManager::triggerKeypadPlus_withModifiers_triggersTheActionOfEqualsAsThem()
+{
+    // M23: Ctrl and the keypad's "+" do what Ctrl+= does (zoom in), as its
+    // "-" does Ctrl+-; Qt looks it up as Ctrl++. Not another key, nor
+    // without an action of "=" with the same modifiers, nor a disabled one.
+    KeyboardShortcutManager manager;
+    QAction* zoom_in = manager.CreateAction(KeyContext::PreviewMode, KeyAction::ZoomIn, &manager);
+    QAction* zoom_out = manager.CreateAction(KeyContext::PreviewMode, KeyAction::ZoomOut, &manager);
+    const std::map<KeyAction, QAction*> actions{{KeyAction::ZoomIn, zoom_in},
+                                                {KeyAction::ZoomOut, zoom_out}};
+    QSignalSpy in(zoom_in, &QAction::triggered);
+    const auto key = [&actions](int key, Qt::KeyboardModifiers modifiers) {
+        const QKeyEvent event(QEvent::KeyPress, key, modifiers);
+        return KeyboardShortcutManager::TriggerKeypadPlus(actions, event);
+    };
+    QVERIFY(key(Qt::Key_Plus, Qt::ControlModifier | Qt::KeypadModifier));
+    QCOMPARE(in.count(), 1);
+    QVERIFY(!key(Qt::Key_Plus, Qt::ControlModifier));  // not on the keypad
+    QVERIFY(!key(Qt::Key_Minus, Qt::ControlModifier | Qt::KeypadModifier));
+    QVERIFY(!key(Qt::Key_Plus, Qt::KeypadModifier));  // "=" alone has no action
+    zoom_in->setEnabled(false);
+    QVERIFY(!key(Qt::Key_Plus, Qt::ControlModifier | Qt::KeypadModifier));
+    QCOMPARE(in.count(), 1);
 }
 
 }  // namespace tsuzuku

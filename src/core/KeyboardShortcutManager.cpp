@@ -2,6 +2,7 @@
 
 #include <QAction>
 #include <QJsonValue>
+#include <QKeyEvent>
 
 #include <algorithm>
 #include <utility>
@@ -249,13 +250,10 @@ QList<ShortcutLoadIssue> KeyboardShortcutManager::Load(const QJsonObject& shortc
         }
     }
 
-    // Changes that conflict with the defaults of actions not changed (a key a
-    // newer version gave to an action, or the file edited): the user's stay,
-    // those actions have none (M15, 待處理清單 M9.5-R3). Changes that
-    // conflict with each other go back to their defaults, until none
-    // conflict: checked together, so that swapping two shortcuts works. One
-    // gone back is still a change: another that wants its default conflicts
-    // with a change, and does not take it.
+    // Changes that conflict with each other go back to their defaults, until
+    // none conflict: checked together, so that swapping two shortcuts works.
+    // One gone back is still a change: another that wants its default
+    // conflicts with a change, and does not take it.
     const auto is_change = [&changes](const ShortcutConflict& conflict) {
         return changes.contains(std::pair{conflict.context, conflict.action});
     };
@@ -267,21 +265,8 @@ QList<ShortcutLoadIssue> KeyboardShortcutManager::Load(const QJsonObject& shortc
             const QKeySequence sequence = result[context][action];
             const QList<ShortcutConflict> conflicts =
                 FindConflicts(result, context, sequence, action);
-            if (conflicts.isEmpty()) {
-                continue;
-            }
             const auto change = std::find_if(conflicts.cbegin(), conflicts.cend(), is_change);
             if (change == conflicts.cend()) {
-                for (const ShortcutConflict& conflict : conflicts) {
-                    ShortcutLoadIssue* taken =
-                        issue(ShortcutLoadIssue::Kind::DefaultTaken,
-                              SettingName(conflict.context, conflict.action), ToText(sequence));
-                    taken->context = conflict.context;
-                    taken->action = conflict.action;
-                    taken->other_context = context;
-                    taken->other_action = action;
-                    result[conflict.context][conflict.action] = QKeySequence();
-                }
                 continue;
             }
             ShortcutLoadIssue* conflict = issue(ShortcutLoadIssue::Kind::Conflict,
@@ -294,6 +279,24 @@ QList<ShortcutLoadIssue> KeyboardShortcutManager::Load(const QJsonObject& shortc
             with_their_keys.removeAt(i);
             reverted = true;
             break;
+        }
+    }
+    // Then the changes that kept their keys and conflict with the defaults of
+    // actions not changed (a key a newer version gave to an action, or the
+    // file edited): the user's stay, those actions have none (M15, 待處理清單
+    // M9.5-R3). Only once those going back are known (M23: one that took a
+    // default and then went back left that action without a key).
+    for (const auto& [context, action] : std::as_const(with_their_keys)) {
+        const QKeySequence sequence = result[context][action];
+        for (const ShortcutConflict& conflict : FindConflicts(result, context, sequence, action)) {
+            ShortcutLoadIssue* taken =
+                issue(ShortcutLoadIssue::Kind::DefaultTaken,
+                      SettingName(conflict.context, conflict.action), ToText(sequence));
+            taken->context = conflict.context;
+            taken->action = conflict.action;
+            taken->other_context = context;
+            taken->other_action = action;
+            result[conflict.context][conflict.action] = QKeySequence();
         }
     }
     Apply(result);
@@ -450,6 +453,23 @@ std::map<KeyAction, QKeySequence> KeyboardShortcutManager::GetAllShortcuts(KeyCo
 {
     const auto context_it = bindings_.find(context);
     return context_it == bindings_.end() ? std::map<KeyAction, QKeySequence>() : context_it->second;
+}
+
+bool KeyboardShortcutManager::TriggerKeypadPlus(const std::map<KeyAction, QAction*>& actions,
+                                                const QKeyEvent& event)
+{
+    if (event.key() != Qt::Key_Plus || !event.modifiers().testFlag(Qt::KeypadModifier)) {
+        return false;
+    }
+    const QKeySequence equal(
+        QKeyCombination(event.modifiers() & ~Qt::KeypadModifier, Qt::Key_Equal));
+    for (const auto& [action, qaction] : actions) {
+        if (qaction != nullptr && qaction->isEnabled() && qaction->shortcut() == equal) {
+            qaction->trigger();
+            return true;
+        }
+    }
+    return false;
 }
 
 QList<ShortcutConflict> KeyboardShortcutManager::FindConflicts(const Bindings& bindings,

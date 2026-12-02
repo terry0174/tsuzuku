@@ -14,6 +14,7 @@
 #include "core/KeyAction.h"
 
 class QAction;
+class QKeyEvent;
 
 namespace tsuzuku {
 
@@ -110,6 +111,16 @@ public:
 
     // Every action of a context, including those without a shortcut.
     std::map<KeyAction, QKeySequence> GetAllShortcuts(KeyContext context) const;
+
+    // For a view's own key handling, where only keys no shortcut took come:
+    // the "+" of the keypad as the "=" beside Backspace, with the same
+    // modifiers (M23). Qt, finding no shortcut for a key of the keypad, looks
+    // again without the keypad: its "-" is then Ctrl+-, the default of zooming
+    // out, but its "+" is Ctrl++, not Ctrl+= of zooming in. Triggers the
+    // action of actions (a view's, enabled) whose shortcut that is; false,
+    // doing nothing, for any other key or when none has it.
+    static bool TriggerKeypadPlus(const std::map<KeyAction, QAction*>& actions,
+                                  const QKeyEvent& event);
 
 signals:
     void ShortcutChanged(tsuzuku::KeyContext context, tsuzuku::KeyAction action);

@@ -80,6 +80,7 @@ private slots:
     void computeLayout_withoutNames_isTheSquareAndPaddingOnly();
     void setShowFilenames_false_makesCellsSquare();
     void sizeShortcuts_ctrlPlusAndMinus_stepThroughTheSizes();
+    void sizeShortcuts_ctrlAndKeypadPlus_largerAsCtrlEquals();
     void ctrlWheel_steps_changeTheSizeAndStopAtTheEnds();
     void ctrlWheel_smallDeltas_addUpToOneStep();
     void wheel_withoutCtrl_keepsTheSize();
@@ -901,6 +902,18 @@ void TestThumbnailPanel::sizeShortcuts_ctrlPlusAndMinus_stepThroughTheSizes()
     QCOMPARE(panel_->GetThumbnailSize(), 160);
     QCOMPARE(changed.count(), 3);
     QCOMPARE(changed.last().first().toInt(), 160);
+}
+
+void TestThumbnailPanel::sizeShortcuts_ctrlAndKeypadPlus_largerAsCtrlEquals()
+{
+    // M23, as in the preview mode: Ctrl and the keypad's "+" did nothing
+    // (Ctrl++, not Ctrl+=), its "-" did what Ctrl+- does.
+    NavigateAndWait(work_);
+    List()->setFocus();
+    QTest::keyClick(List(), Qt::Key_Plus, Qt::ControlModifier | Qt::KeypadModifier);
+    QCOMPARE(panel_->GetThumbnailSize(), 256);
+    QTest::keyClick(List(), Qt::Key_Minus, Qt::ControlModifier | Qt::KeypadModifier);
+    QCOMPARE(panel_->GetThumbnailSize(), 200);
 }
 
 void TestThumbnailPanel::ctrlWheel_steps_changeTheSizeAndStopAtTheEnds()
