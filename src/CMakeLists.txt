@@ -190,6 +190,16 @@ if(TSUZUKU_BUILD_FUZZERS)
     return()
 endif()
 
+# Linux: the window's frame Qt draws on Wayland (GNOME, WSLg), the program's
+# copy of Qt's GNOME style, light or dark as the program (third_party/
+# qtwayland-adwaita, docs/milestones/M22-critical-fixes.md). It needs Qt's
+# private Wayland client headers, and libwayland-client's (libwayland-dev).
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    find_package(Qt6 REQUIRED COMPONENTS DBus GuiPrivate WaylandClient WaylandClientPrivate)
+    add_subdirectory("${PROJECT_SOURCE_DIR}/third_party/qtwayland-adwaita"
+                     "${PROJECT_BINARY_DIR}/third_party/qtwayland-adwaita")
+endif()
+
 # tsuzuku_ui: the widgets.
 qt_add_library(tsuzuku_ui STATIC
     ui/AboutDialog.cpp
@@ -327,6 +337,9 @@ set_target_properties(tsuzuku PROPERTIES
     MACOSX_BUNDLE ON
 )
 target_link_libraries(tsuzuku PRIVATE tsuzuku_ui)
+if(TARGET TsuzukuWaylandDecoration)
+    target_link_libraries(tsuzuku PRIVATE TsuzukuWaylandDecoration)  # imported by linking it
+endif()
 tsuzuku_enable_warnings(tsuzuku)
 # The Windows executable's icon, for Explorer and the shortcuts, and its
 # version, for the file's properties (docs/milestones/M20-packaging-release.md).

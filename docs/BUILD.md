@@ -102,10 +102,10 @@ ctest --preset dev
 
    ```sh
    sudo apt install build-essential cmake ninja-build git curl zip unzip pkg-config nasm python3 \
-     libgl1-mesa-dev libegl1-mesa-dev libxkbcommon-dev libfontconfig1-dev libxcb-cursor0
+     libgl1-mesa-dev libegl1-mesa-dev libxkbcommon-dev libfontconfig1-dev libwayland-dev libxcb-cursor0
    ```
 
-   第一行是編譯工具：curl、zip、unzip 給 vcpkg 用，nasm 用來編譯 libjpeg-turbo 與 dav1d 的組合語言最佳化，python3 用來執行 dav1d 的建置工具 Meson。第二行是 Qt 需要的系統函式庫，其中 `libxcb-cursor0` 只有在 X11 下執行程式時才需要。
+   第一行是編譯工具：curl、zip、unzip 給 vcpkg 用，nasm 用來編譯 libjpeg-turbo 與 dav1d 的組合語言最佳化，python3 用來執行 dav1d 的建置工具 Meson。第二行是 Qt 需要的系統函式庫，其中 `libwayland-dev` 給程式自帶的 Wayland 視窗外框（[third_party/qtwayland-adwaita](../third_party/qtwayland-adwaita)，以 Qt 的私有標頭建置）用，`libxcb-cursor0` 只有在 X11 下執行程式時才需要。
 2. **安裝 Qt**：選擇「Desktop」（gcc_64），預設安裝在 `~/Qt/6.12.1/gcc_64`。
 3. **取得 vcpkg** 並設定 `VCPKG_ROOT`：
 
@@ -205,6 +205,8 @@ wsl -d Ubuntu-24.04 --cd "~/tsuzuku" -- ctest --preset dev
 
 3. 只改了 overlay 時，先執行 `scripts\build.cmd configure`：建置時只有 `vcpkg.json` 改變才會重新設定、執行 vcpkg
 4. 以解碼檢查工具比對更新前後的解碼結果：測試的參考圖有容許誤差，通過不代表結果相同。更新前、後各對測試圖片集（`tests\images`）與測試資料夾（壓縮檔、動畫）執行一次 `tsuzuku-decode-check -r --frames --png <資料夾> --csv <檔案>`，比較兩次的 PNG（以 Qt 寫出，不受相依套件影響，結果相同時逐位元組相同）與 CSV（排除耗時的欄位與解碼器名稱中的版本）。比對的範圍與方式見 [M18.4-dependency-update.md](milestones/M18.4-dependency-update.md)
+
+更新 Qt 之後（CI 的 `QT_VERSION`、本機與 WSL 的 Qt）：Linux 版自帶的 Wayland 視窗外框 [third_party/qtwayland-adwaita](../third_party/qtwayland-adwaita) 是 Qt 的外掛的複本，用到 Qt 的私有 API，照它的 README 換成新版 Qt 的原始碼並重新套用修改（M22）
 
 ## 工具
 

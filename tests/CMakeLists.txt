@@ -138,6 +138,10 @@ tsuzuku_add_test(test_QtPlatform
     SOURCES core/test_QtPlatform.cpp
     LIBRARIES tsuzuku_core
 )
+if(TARGET TsuzukuWaylandDecoration)
+    # Linux: the program's window frame, a static plugin imported by linking it.
+    target_link_libraries(test_QtPlatform PRIVATE TsuzukuWaylandDecoration)
+endif()
 tsuzuku_add_test(test_SettingSteps
     SOURCES core/test_SettingSteps.cpp
     LIBRARIES tsuzuku_core

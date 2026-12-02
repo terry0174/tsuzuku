@@ -293,10 +293,16 @@ void TestMakeNotices::makeNotices_thisBuild_coversEveryPortAndLicense()
         ReadComponents(QStringLiteral(TSUZUKU_SOURCE_DIR "/third_party/notices.json"), &error);
     QVERIFY2(components.has_value(), qPrintable(error));
     packages += *components;
+    // The Linux package's own (scripts/package-linux.sh), read everywhere.
+    const auto linux_components = ReadComponents(
+        QStringLiteral(TSUZUKU_SOURCE_DIR "/third_party/notices-linux.json"), &error);
+    QVERIFY2(linux_components.has_value(), qPrintable(error));
+    packages += *linux_components;
     const auto text = MakeNotices(*qt, packages,
                                   QStringLiteral(TSUZUKU_SOURCE_DIR "/resources/licenses"), &error);
     QVERIFY2(text.has_value(), qPrintable(error));
     QVERIFY(text->contains(QStringLiteral("stb_image_resize2")));
+    QVERIFY(text->contains(QStringLiteral("adwaita window decoration")));
 }
 #endif
 

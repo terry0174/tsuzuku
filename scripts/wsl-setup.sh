@@ -45,7 +45,7 @@ apt-get install -y -q \
     build-essential cmake ninja-build git curl zip unzip tar pkg-config nasm \
     python3 python3-venv python3-pip \
     autoconf autoconf-archive automake libtool bison flex \
-    libgl1-mesa-dev libegl1-mesa-dev libxkbcommon-dev libfontconfig1-dev libxcb-cursor0 \
+    libgl1-mesa-dev libegl1-mesa-dev libxkbcommon-dev libfontconfig1-dev libwayland-dev libxcb-cursor0 \
     libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 \
     libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 libxkbcommon-x11-0 libx11-xcb1 \
     libxrender1 libxi6 libsm6 libice6 libdbus-1-3 libglib2.0-0t64 libwayland-cursor0 \

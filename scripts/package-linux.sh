@@ -186,7 +186,8 @@ mkdir -p "$APPDIR/usr/share/doc/tsuzuku"
     --vcpkg "$VCPKG_INSTALLED" \
     --qt-sbom "$QT_PREFIX/sbom" --qt-version "$QT_VERSION" \
     --licenses "$ROOT/resources/licenses" \
-    --components "$ROOT/third_party/notices.json" --components "$OUT/libraries.json"
+    --components "$ROOT/third_party/notices.json" \
+    --components "$ROOT/third_party/notices-linux.json" --components "$OUT/libraries.json"
 
 echo "== Checking the AppDir"
 for file in usr/bin/tsuzuku usr/lib/libQt6Core.so.6 usr/lib/libQt6WaylandClient.so.6 \

@@ -19,6 +19,7 @@
 #include <QToolButton>
 #include <QWidget>
 
+#include "core/QtPlatform.h"
 #include "ui/Appearance.h"
 #include "ui/Theme.h"
 
@@ -105,6 +106,7 @@ private slots:
     void applyTheme_system_followsTheSystemWhileRunning();
     void applyTheme_darkOrLight_ignoresTheSystem();
     void applyTheme_palette_letsWindowsDrawMatchingTitleBars();
+    void isDarkPalette_eachTheme_asTheProgram();
     void requestedColorScheme_preference_asksThePlatform_data();
     void requestedColorScheme_preference_asksThePlatform();
     void applyTheme_styleSheet_paintsTheBarsAndFields_data();
@@ -273,6 +275,25 @@ void TestAppearance::applyTheme_palette_letsWindowsDrawMatchingTitleBars()
     palette = QApplication::palette();
     QVERIFY(palette.color(QPalette::WindowText).lightness() <
             palette.color(QPalette::Window).lightness());
+}
+
+void TestAppearance::isDarkPalette_eachTheme_asTheProgram()
+{
+    // M22 (M21-R3): the window's frame on Wayland (third_party/
+    // qtwayland-adwaita) dark or light as the program, whatever the
+    // desktop's: dark, light, or the system's.
+    const auto restore = qScopeGuard([] { ApplyTheme(ThemePreference::Dark); });
+    ApplyTheme(ThemePreference::Dark);
+    SimulateSystemColorScheme(Qt::ColorScheme::Light);
+    QVERIFY(IsDarkPalette(QGuiApplication::palette()));
+    ApplyTheme(ThemePreference::Light);
+    SimulateSystemColorScheme(Qt::ColorScheme::Dark);
+    QVERIFY(!IsDarkPalette(QGuiApplication::palette()));
+    ApplyTheme(ThemePreference::System);
+    SimulateSystemColorScheme(Qt::ColorScheme::Light);
+    QVERIFY(!IsDarkPalette(QGuiApplication::palette()));
+    SimulateSystemColorScheme(Qt::ColorScheme::Dark);
+    QVERIFY(IsDarkPalette(QGuiApplication::palette()));
 }
 
 void TestAppearance::requestedColorScheme_preference_asksThePlatform_data()

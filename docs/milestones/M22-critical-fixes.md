@@ -80,7 +80,7 @@
 - [x] 5. 安全性的修正（設計重點 7）。要加的測試：以特製的輸入確認時間與記憶體有上限、失敗時回報錯誤而不結束程式（細節記在本機）
 - [x] 6. RAR 不壓縮的項目檢查 CRC（設計重點 8）。要加的測試：`test_LibarchiveReader`：RAR 4、RAR 5 不壓縮的項目改壞一個位元組，讀取回報損毀
 - [x] 7. M21-R2（設計重點 9）：先重現與查原因；測試依原因決定（例如可以輸入的下拉選單中，文字欄上下的空白相等）；Windows 與 WSL 截圖比較修改前後
-- [ ] 8. M21-R3（設計重點 10）。要加的測試：`test_QtPlatform`：沒有設 `QT_WAYLAND_DECORATION` 時設成程式自帶的外框；決定深淺的函式（淺色、深色、跟隨系統）；Linux 上程式自帶的外框有註冊（靜態外掛）。實際的樣子在 WSLg 確認（見待確認問題 4）
+- [x] 8. M21-R3（設計重點 10）。要加的測試：`test_QtPlatform`：沒有設 `QT_WAYLAND_DECORATION` 時設成程式自帶的外框；決定深淺的函式（淺色、深色、跟隨系統）；Linux 上程式自帶的外框有註冊（靜態外掛）。實際的樣子在 WSLg 確認（見待確認問題 4）
 - [ ] 9. `CHANGELOG.md` 的 1.0.2（英文與正體中文）
 - [ ] 10. 交付前：`/code-review`；Windows 全部測試、clang-check；WSL 的 Debug 與 Release；`ci.yml`；發布流程（`test-release-*` 的 tag）做出 1.0.2，AppImage 放到 WSL 的 `~/release`；驗收說明
 
@@ -96,7 +96,7 @@
 | 4 | 在檔案總管對一個磁碟（例如隨身碟）按複製，回到 Tsuzuku 的某個資料夾按貼上 | 說明不能貼上磁碟的根目錄，資料夾沒有被動到 | |
 | 5 | 開啟有檔頭警告的 JPEG（測試資料中加一張） | 正常顯示；圖片資訊（Ctrl+I）有警告 | |
 | 6 | Windows 與 Linux：設定 →「通用」的字體大小、「縮圖模式」的檔名字體大小、閱讀模式的「最多」 | 文字與旁邊的數字欄、標籤對齊（與數字欄同高） | |
-| 7 | Linux（WSLg）：外觀選深色、淺色、跟隨系統 | 外框分別是深色、淺色、淺色（WSL 沒有桌面的設定）；切換時立刻跟著變。桌面是深色而程式選淺色的情形 WSL 沒有，由自動測試確認（外框只看程式的外觀） | |
+| 7 | Linux（WSLg）：外觀選深色、淺色、跟隨系統 | 外框分別是深色、淺色、深色（與程式的內容相同：WSL 沒有桌面的設定，跟隨系統時程式用深色）；切換時立刻跟著變。桌面是深色而程式選淺色的情形 WSL 沒有，由自動測試確認（外框只看程式的外觀） | |
 | 8 | CI 與發布流程（AI 交付前執行） | 全部通過 | |
 
 ## 待確認問題
@@ -125,6 +125,12 @@
 1. **JPEG 警告之後的致命錯誤**（設計重點 6）：libjpeg-turbo 3.2.1 發生過警告之後，`tj3GetErrorCode()` 對之後的致命錯誤也回報「警告」（`turbojpeg.c`），分辨不出來。這種情形與截斷的檔案相同：保留解出來的部分並附上警告，沒有解到的地方是灰色
 2. **RAR 的 CRC 不檢查的情形**（設計重點 8）：分割在多個磁碟區的檔案，與 RAR 4 中途跳著讀（seek）過的項目（算出的 CRC 不是依序讀到的資料）照舊不檢查；程式只開單一個檔案、依序讀，兩者都不會遇到
 3. **M21-R2 的原因與修法**（設計重點 9）：Fusion 讓可以輸入的下拉選單（`NumberCombo`）比數字欄矮 1 像素，文字欄的上下內縮是 2 像素（數字欄 3 像素）；`QLineEdit` 把文字放在文字欄的中間，於是文字比旁邊的數字欄高 1 像素。內嵌在下拉選單與數字欄中的文字欄不受樣式表影響（Qt 改用外層元件的規則，外層沒有規則），所以樣式表的內距不是原因（M21-01 的觀察）。修法：`InterfaceStyle` 讓可以輸入的下拉選單的文字欄上下內縮 3 像素；`NumberCombo` 的高度取同字型的數字欄的高度（建議高度與最小建議高度中較大的：字型大時，以行距算的最小建議高度較高，版面用它）。兩個平台都套用（待確認問題 5）
+4. **M21-R3 的實作**（設計重點 10）：
+   - 深淺的判斷是視窗文字比視窗亮（`IsDarkPalette()`，在 `core/QtPlatform`），與 Qt 在 Windows 上決定深色標題列的方式相同；外框在程式的調色盤改變時（Qt 送給每個視窗的 `ApplicationPaletteChange`）跟著改
+   - Linux 上一定建置（找不到 Qt 的 `WaylandClientPrivate` 或 `libwayland-dev` 時，設定就失敗並說明），不是找得到才建：否則 CI 少了套件時，AppImage 會悄悄少了這個修正。CI、發布流程、`scripts/wsl-setup.sh` 與 BUILD.md 加上 `libwayland-dev`
+   - 授權說明另列在 `third_party/notices-linux.json`，只在 Linux 打包時加入（`scripts/package-linux.sh`）：Windows 版沒有這段程式碼。`test_MakeNotices` 也讀它
+   - 類別改名、外掛的鍵是 `tsuzuku`：使用者仍可用 `QT_WAYLAND_DECORATION=adwaita` 選 Qt 自己的。靜態外掛由連結它的程式自動匯入（`qt_add_plugin()`）
+   - WSL 中「跟隨系統」是深色：WSL 沒有桌面的設定，程式在系統的配色未知時用深色（`IsDarkTheme()`），外框照程式也是深色。驗收清單第 7 項原本寫淺色，已更正
 
 ## 驗收說明
 
@@ -157,7 +163,9 @@
 - WSL：`4c6c5e1`（含第 1～3 項）的 Debug 與 Release 建置沒有警告，109 個測試全部通過
 - 工作項目 7：M21-R2。以截圖工具（設定對話框的每一頁，可以輸入的下拉選單與數字欄顯示同樣的「100%」，量框、文字欄與文字的列）在 Windows 與 WSL 的 Xvfb 量：兩個平台都是下拉選單的文字高 1 像素（實作時的決定 3）。負責人選兩個平台一起修（待確認問題 5）。修正後兩個平台在系統字體與 32 點時，閱讀模式那列的下拉選單與數字欄的框、文字欄、文字的列都相同；Windows 與 Linux 的對話框大小不變（系統字體、32 點）。新增的測試 `test_SettingsDialog` 的 `numberBoxes_besideASpinBox_theirTextsLevel`（系統字體、16 點、32 點，同高、文字欄的位置相同；修正前高度 22 對 23）。第一版只取數字欄的建議高度，16 點時差 1（數字欄的最小建議高度較高），改為兩者中較大的。Windows 建置沒有警告，110 個測試全部通過（`6b52fa5`）
 - 暫停（負責人要關機）：工作項目 1～7 完成，都已 push。WSL 驗過到 `4c6c5e1`；`22ce49d`（工作項目 5 的第 4 項）與 `6b52fa5` 只在 Windows 跑過全部測試，下次先在 WSL 建置並測試。下一步：工作項目 8（M21-R3：程式自帶 GNOME 樣式的外框；上游的原始碼已下載到本機，要在 WSL 安裝 weston 確認），再來是 9（`CHANGELOG.md`）、10（交付前的檢查）。遇到的問題：建置時連續的 LNK1235 是測試執行檔的 PDB 過大（見第 2 項的紀錄）
-- 接續：起點檢查時 `test_MainWindow` 的 `previewMode_doublePageLastSpreadGone_showsTheNewLastSpread`（工作項目 2 新增）失敗：刪除頁的檔案時它還開著（縮圖、頁面在背景讀取；Windows 上開著的檔案刪不掉），重開機後讀得較慢才出現。工作項目 2 的三個測試改為等到檔案可以刪除（`QTRY_VERIFY`）。第一次改成 `QTRY_VERIFY(QFile::remove(...))` 每次都失敗：`QTRY_VERIFY` 等到成立之後會再算一次運算式，檔案已經刪掉，第二次回傳 false；改為「刪掉了或已經不存在」。三個測試連續 10 次通過；Windows 建置沒有警告，110 個測試全部通過
+- 接續：起點檢查時 `test_MainWindow` 的 `previewMode_doublePageLastSpreadGone_showsTheNewLastSpread`（工作項目 2 新增）失敗：刪除頁的檔案時它還開著（縮圖、頁面在背景讀取；Windows 上開著的檔案刪不掉），重開機後讀得較慢才出現。工作項目 2 的三個測試改為等到檔案可以刪除（`QTRY_VERIFY`）。第一次改成 `QTRY_VERIFY(QFile::remove(...))` 每次都失敗：`QTRY_VERIFY` 等到成立之後會再算一次運算式，檔案已經刪掉，第二次回傳 false；改為「刪掉了或已經不存在」。三個測試連續 10 次通過；Windows 建置沒有警告，110 個測試全部通過（`7ae4fb0`）
+- WSL：`7ae4fb0`（含 `22ce49d`、`6b52fa5`）的 Debug 與 Release 建置沒有警告，109 個測試全部通過
+- 工作項目 8：M21-R3。Qt 6.12.1 的 adwaita 外框外掛（qtwayland 的 `v6.12.1`，commit `966a42a1`）複製到 `third_party/qtwayland-adwaita`，深淺改照程式的調色盤（實作時的決定 4；修改的地方有 `Tsuzuku:` 註解，README 記著更新的步驟）。`ChooseQtPlatform()` 設 `QT_WAYLAND_DECORATION=tsuzuku`。WSL 安裝 `libwayland-dev` 與 weston（待確認問題 4）。以無畫面的 weston（`--backend=headless --debug`）與 `weston-screenshooter` 截圖：修改前三種外觀的外框都是淺色；修改後深色、淺色、跟隨系統分別是深色、淺色、深色，與程式的內容相同；另以小程式在執行中切換深 → 淺 → 深，外框每次跟著變。新增的測試：`test_QtPlatform` 的 `choose_decorationNotSet_theProgramsOnLinux`（原本的 `..._gnomeStyleOnLinux`，期望改為 `tsuzuku`）、`decoration_onLinux_builtIntoTheProgram`（Linux 上靜態外掛登記一次、鍵是 `tsuzuku`，其他平台沒有）；`test_Appearance` 的 `isDarkPalette_eachTheme_asTheProgram`（深色、淺色、跟隨系統時系統是淺色與深色，不論系統的配色）；`test_MakeNotices` 也讀 `notices-linux.json`。第一次在 WSL 截圖時建置中途失敗（截圖小程式的錯誤），跑到的是修改前的程式，改為建置失敗就停止。WSL 的 Debug 以修改後的檔案建置沒有警告，109 個測試全部通過；Windows 建置沒有警告，110 個測試全部通過
 
 ## 驗收紀錄
 

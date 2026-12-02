@@ -1,0 +1,8 @@
+[
+  {
+    "name": "Qt Wayland's adwaita window decoration (modified, third_party/qtwayland-adwaita)",
+    "version": "6.12.1",
+    "license": "LGPL-3.0-only",
+    "file": "qtwayland-adwaita/LGPL-3.0-only.txt"
+  }
+]

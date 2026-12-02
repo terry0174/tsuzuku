@@ -1,3 +1,6 @@
+#include <QJsonArray>
+#include <QJsonObject>
+#include <QPluginLoader>
 #include <QScopeGuard>
 #include <QTest>
 
@@ -35,8 +38,9 @@ class TestQtPlatform : public QObject {
 private slots:
     void choose_platformNotSet_leftToQt();
     void choose_platformSetByTheUser_kept();
-    void choose_decorationNotSet_gnomeStyleOnLinux();
+    void choose_decorationNotSet_theProgramsOnLinux();
     void choose_decorationSetByTheUser_kept();
+    void decoration_onLinux_builtIntoTheProgram();
     void passActivationToken_onWayland_setForQt();
     void passActivationToken_elsewhereOrWithoutOne_nothing();
 };
@@ -60,17 +64,18 @@ void TestQtPlatform::choose_platformSetByTheUser_kept()
     QCOMPARE(qgetenv(kPlatform), QByteArray("xcb"));
 }
 
-void TestQtPlatform::choose_decorationNotSet_gnomeStyleOnLinux()
+void TestQtPlatform::choose_decorationNotSet_theProgramsOnLinux()
 {
     // Where Qt draws the window's frame on Wayland (as on GNOME and WSLg; a
     // desktop drawing it, as KDE, takes none), GNOME's style, with a line
-    // around the window and a shadow; elsewhere Qt chooses a plain one. Not
-    // on other systems.
+    // around the window and a shadow: the program's copy of Qt's, light or
+    // dark as the program (M22, M21-R3; Qt's takes the desktop's). Not on
+    // other systems.
     const auto restore = Restored(kDecoration);
     qunsetenv(kDecoration);
     ChooseQtPlatform();
 #ifdef Q_OS_LINUX
-    QCOMPARE(qgetenv(kDecoration), QByteArray("adwaita"));
+    QCOMPARE(qgetenv(kDecoration), QByteArray("tsuzuku"));
 #else
     QVERIFY(!qEnvironmentVariableIsSet(kDecoration));
 #endif
@@ -82,6 +87,28 @@ void TestQtPlatform::choose_decorationSetByTheUser_kept()
     qputenv(kDecoration, "bradient");
     ChooseQtPlatform();
     QCOMPARE(qgetenv(kDecoration), QByteArray("bradient"));
+}
+
+void TestQtPlatform::decoration_onLinux_builtIntoTheProgram()
+{
+    // The frame of third_party/qtwayland-adwaita: a static plugin of Qt's
+    // Wayland client, under the name ChooseQtPlatform() gives it, once.
+    int found = 0;
+    for (const QStaticPlugin& plugin : QPluginLoader::staticPlugins()) {
+        const QJsonObject data = plugin.metaData();
+        if (data.value(QLatin1String("IID")).toString() ==
+            QLatin1String(
+                "org.qt-project.Qt.WaylandClient.QWaylandDecorationFactoryInterface.5.4")) {
+            ++found;
+            QCOMPARE(data.value(QLatin1String("MetaData")).toObject().value(QLatin1String("Keys")),
+                     QJsonValue(QJsonArray{QStringLiteral("tsuzuku")}));
+        }
+    }
+#ifdef Q_OS_LINUX
+    QCOMPARE(found, 1);
+#else
+    QCOMPARE(found, 0);
+#endif
 }
 
 void TestQtPlatform::passActivationToken_onWayland_setForQt()
