@@ -20,6 +20,8 @@
 #include <memory>
 #include <new>
 
+#include <webp/encode.h>
+
 #include "../image/TestImages.h"
 #include "../vfs/FakeBackend.h"
 #include "core/KeyAction.h"
@@ -161,6 +163,20 @@ QByteArray Png(QSize size, const QColor& colour = QColor(30, 200, 60))
     QBuffer buffer(&data);
     buffer.open(QIODevice::WriteOnly);
     image.save(&buffer, "PNG");
+    return data;
+}
+
+// A lossless WebP file of size in colour. Decoded smaller, WebP is exactly
+// as large as fits in the size asked for (FitWithin()).
+QByteArray Webp(QSize size, const QColor& colour)
+{
+    QImage image(size, QImage::Format_ARGB32);  // B, G, R, A in memory
+    image.fill(colour);
+    uint8_t* out = nullptr;
+    const size_t bytes = WebPEncodeLosslessBGRA(image.constBits(), image.width(), image.height(),
+                                                static_cast<int>(image.bytesPerLine()), &out);
+    QByteArray data(reinterpret_cast<const char*>(out), static_cast<qsizetype>(bytes));
+    WebPFree(out);
     return data;
 }
 
@@ -313,6 +329,7 @@ private slots:
     void turn_whileTheWholeImageIsRead_dropsIt();
     void zoom_wholeImageCannotBeRead_isNotReadAgain();
     void rotate_decodedAPixelShort_isScaledWithoutReadingAgain();
+    void setInterpolation_pageDecodedTwoPixelsShort_isReadOnce();
     void turn_backToAPageThatCouldNotBeRead_readsItAgain();
 
     void interpolation_unlessSet_isBilinear();
@@ -2803,6 +2820,36 @@ void TestPreviewPanel::rotate_decodedAPixelShort_isScaledWithoutReadingAgain()
     QTRY_COMPARE(panel->GetScaledImage().size(), QSize(16, 21));
     QVERIFY(!panel->IsLoadingOriginal());
     QCOMPARE(backend_->GetReadCount(PathOf(QStringLiteral("001.webp")).host), 1);
+}
+
+void TestPreviewPanel::setInterpolation_pageDecodedTwoPixelsShort_isReadOnce()
+{
+    // M23 (the full review): in 48 x 48, the 100 x 30 page is shown at
+    // 48 x 14; fitted in that, WebP decodes it 46 x 14, as wide as its height
+    // allows: two pixels short. From the cache, scaled only, another
+    // interpolation read its image again and again, each one as short.
+    backend_->AddFolder(kFolder, {{QStringLiteral("001.png")}, {QStringLiteral("002.webp")}});
+    backend_->AddFile(PathOf(QStringLiteral("001.png")).host,
+                      ReadTestImage(QStringLiteral("png/rgb.png")));
+    const QString wide = PathOf(QStringLiteral("002.webp")).host;
+    backend_->AddFile(wide, Webp(QSize(100, 30), Qt::darkCyan));
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(48, 48));
+    QVERIFY(panel);
+    panel->SetPreloadPages(1);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("001.png")));
+    QTRY_VERIFY(panel->GetCache().Contains(KeyOf(QStringLiteral("002.webp"))));
+    QSignalSpy shown(panel.get(), &PreviewPanel::PageShown);
+    panel->NextPage();
+    QVERIFY(shown.wait(kTimeoutMs));
+    QCOMPARE(panel->GetGeometry().GetScaledSize(), QSize(48, 14));
+    QVERIFY(panel->GetPage().image->image.isNull());  // scaled only
+    panel->SetInterpolation(Interpolation::Lanczos);
+    QTRY_VERIFY_WITH_TIMEOUT(!panel->GetPage().image->image.isNull() && !panel->IsLoadingOriginal(),
+                             kTimeoutMs);
+    QCOMPARE(panel->GetPage().image->image.size(), QSize(46, 14));
+    QTRY_COMPARE(panel->GetScaledImage().size(), QSize(48, 14));
+    QCOMPARE(backend_->GetReadCount(wide), 2);  // preloaded, then its image once
 }
 
 void TestPreviewPanel::turn_backToAPageThatCouldNotBeRead_readsItAgain()

@@ -2519,13 +2519,14 @@ void PreviewPanel::ScaleSlotIfNeeded(int slot)
     }
     const QRect part =
         shrinking ? whole : geometry_.GetSlotPartInView(slot, PageLoader::kPartMargin);
-    // Shrunk from the image kept when it is about as large (upright): a pixel
-    // short, from rounding the size it was decoded smaller at, is as large.
-    // Enlarged from the whole image.
+    // Shrunk from the image kept when it is about as large (upright) as
+    // decoding it smaller gives: fitted in the size shown, its sides
+    // floored, a pixel short of it from rounding, or two of a page much wider
+    // than high (M23: read again and again). Enlarged from the whole image.
     const QImage& image = shown.page.image->image;
-    const QSize upright = PageGeometry::Rotated(size, turns);
-    const bool large_enough = shrinking ? !image.isNull() && image.width() + 1 >= upright.width() &&
-                                              image.height() + 1 >= upright.height()
+    const QSize decoded = FitWithin(shown.page.size, PageGeometry::Rotated(size, turns));
+    const bool large_enough = shrinking ? !image.isNull() && image.width() + 1 >= decoded.width() &&
+                                              image.height() + 1 >= decoded.height()
                                         : HasWholeImage(slot);
     if (!large_enough) {
         RequestOriginal(slot);  // scaled once it is there

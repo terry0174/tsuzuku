@@ -418,7 +418,7 @@ tsuzuku_add_test(test_PageSliderPreview
 )
 tsuzuku_add_test(test_PreviewPanel
     SOURCES ui/test_PreviewPanel.cpp image/TestImages.h vfs/FakeBackend.h
-    LIBRARIES tsuzuku_ui
+    LIBRARIES tsuzuku_ui WebP::webp  # the encoder, for a page made in the tests
 )
 tsuzuku_add_test(test_ReadingPanel
     SOURCES ui/test_ReadingPanel.cpp vfs/FakeBackend.h
