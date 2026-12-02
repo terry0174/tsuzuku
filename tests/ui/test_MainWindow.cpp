@@ -118,6 +118,14 @@ protected:
     }
 };
 
+// Deletes path: for QTRY_VERIFY(), which waits until nothing reads it (its
+// thumbnail, the page), as an open file cannot be deleted on Windows, and
+// then asks again: deleted already, it is true then too.
+bool Deleted(const QString& path)
+{
+    return QFile::remove(path) || !QFileInfo::exists(path);
+}
+
 // Chooses the other language in the settings dialog.
 void SwitchLanguage(QWidget& dialog)
 {
@@ -2889,7 +2897,7 @@ void TestMainWindow::previewMode_lastPageGone_showsTheNewLastPage()
     QTest::keyClick(List(window), Qt::Key_Return);
     QVERIFY(window.IsPreviewMode());
     QCOMPARE(Preview(window)->GetPagePath().GetName(), QStringLiteral("003.png"));
-    QVERIFY(QFile::remove(album + QStringLiteral("/003.png")));
+    QTRY_VERIFY(Deleted(album + QStringLiteral("/003.png")));
     QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
     window.GetNavigator().Refresh();
     QVERIFY(ready.wait());
@@ -2916,7 +2924,7 @@ void TestMainWindow::previewMode_doublePageLastSpreadGone_showsTheNewLastSpread(
     QTest::keyClick(List(window), Qt::Key_Return);
     QVERIFY(window.IsPreviewMode());
     QTRY_COMPARE(Preview(window)->GetSpreadPages(), QList<int>({3}));
-    QVERIFY(QFile::remove(album + QStringLiteral("/004.png")));
+    QTRY_VERIFY(Deleted(album + QStringLiteral("/004.png")));
     QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
     window.GetNavigator().Refresh();
     QVERIFY(ready.wait());
@@ -2937,8 +2945,8 @@ void TestMainWindow::readingMode_enteredAgainAfterPagesWentInThePreviewMode_show
     QTRY_VERIFY(Reading(window)->GetCurrentPage() >= 1);  // at the end of the column
     QTest::keyClick(Reading(window), Qt::Key_2);          // the preview mode
     QVERIFY(window.IsPreviewMode());
-    QVERIFY(QFile::remove(album + QStringLiteral("/002.png")));
-    QVERIFY(QFile::remove(album + QStringLiteral("/003.png")));
+    QTRY_VERIFY(Deleted(album + QStringLiteral("/002.png")));
+    QTRY_VERIFY(Deleted(album + QStringLiteral("/003.png")));
     QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
     window.GetNavigator().Refresh();
     QVERIFY(ready.wait());
