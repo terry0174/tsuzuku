@@ -98,6 +98,7 @@ private slots:
     void decode_extraneousByteBeforeAMarker_decodesItWithTheWarning();
     void decode_progressiveCutInItsSecondScanHeader_showsNothingUndecoded();
     void readInfo_noColorSpaceAfterAWarning_failsAsCorrupt();
+    void decode_progressiveCmykCutInItsSecondScanHeader_showsNothingUndecoded();
     void decode_targetSizeOverThePixelLimit_isRefused();
     void decode_targetSizeLosslessJpeg_decodesFullSize();
     void scanJpegMetadata_malformedSegments_findsNothing_data();
@@ -392,6 +393,46 @@ QByteArray TwoComponents(QByteArray data)
     return {};
 }
 
+// A progressive CMYK JPEG of size, white; libjpeg-turbo marks CMYK with the
+// Adobe segment, as Photoshop does.
+QByteArray ProgressiveCmykJpeg(QSize size)
+{
+    QImage cmyk(size, QImage::Format_CMYK8888);
+    cmyk.fill(0u);  // no ink; fill() with a color cannot do CMYK
+    tjhandle handle = tj3Init(TJINIT_COMPRESS);
+    tj3Set(handle, TJPARAM_PROGRESSIVE, 1);
+    tj3Set(handle, TJPARAM_SUBSAMP, TJSAMP_444);
+    tj3Set(handle, TJPARAM_QUALITY, 90);  // lossy: no default
+    unsigned char* jpeg = nullptr;
+    size_t jpeg_size = 0;
+    QByteArray bytes;
+    if (tj3Compress8(handle, cmyk.constBits(), cmyk.width(), static_cast<int>(cmyk.bytesPerLine()),
+                     cmyk.height(), TJPF_CMYK, &jpeg, &jpeg_size) == 0) {
+        bytes = QByteArray(reinterpret_cast<const char*>(jpeg), static_cast<qsizetype>(jpeg_size));
+    }
+    tj3Free(jpeg);
+    tj3Destroy(handle);
+    return bytes;
+}
+
+// The first pixel of image that is not gray (128) as "x, y: color", or
+// nothing.
+QString FirstNotGray(const QImage& decoded)
+{
+    const QImage image = decoded.convertToFormat(QImage::Format_RGB32);
+    for (int y = 0; y < image.height(); ++y) {
+        for (int x = 0; x < image.width(); ++x) {
+            if (image.pixel(x, y) != qRgb(128, 128, 128)) {
+                return QStringLiteral("%1, %2: %3")
+                    .arg(x)
+                    .arg(y)
+                    .arg(image.pixel(x, y), 8, 16, QLatin1Char('0'));
+            }
+        }
+    }
+    return {};
+}
+
 }  // namespace
 
 void TestJpegDecoder::readInfo_noColorSpaceAfterAWarning_failsAsCorrupt()
@@ -409,6 +450,27 @@ void TestJpegDecoder::readInfo_noColorSpaceAfterAWarning_failsAsCorrupt()
     error = DecodeError{LoadError::Reason::Other, QString()};
     QVERIFY(!JpegDecoder().Decode(data, DecodeOptions{}, &error).has_value());
     QCOMPARE(error.reason, LoadError::Reason::Corrupt);
+}
+
+void TestJpegDecoder::decode_progressiveCmykCutInItsSecondScanHeader_showsNothingUndecoded()
+{
+    // M22's review: gray where nothing was written in CMYK too. QImage::fill()
+    // with a color left it as the memory was; and CMYK marked as Photoshop's
+    // is inverted once decoded, the gray with it.
+    const QByteArray full = ProgressiveCmykJpeg(QSize(64, 48));
+    QVERIFY(ScanJpegMetadata(full).adobe);
+    const qsizetype first = full.indexOf("\xFF\xDA");
+    const qsizetype second = first < 0 ? -1 : full.indexOf("\xFF\xDA", first + 2);
+    QVERIFY(second > 0);
+    DecodeError error;
+    const std::optional<DecodedImage> decoded =
+        JpegDecoder().Decode(full.left(second + 3), DecodeOptions{}, &error);
+    if (!decoded) {
+        return;  // a failure is fine too
+    }
+    QCOMPARE(decoded->image.format(), QImage::Format_CMYK8888);
+    const QString not_gray = FirstNotGray(decoded->image);
+    QVERIFY2(not_gray.isEmpty(), qPrintable(not_gray));
 }
 
 void TestJpegDecoder::decode_targetSizeOverThePixelLimit_isRefused()

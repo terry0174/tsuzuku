@@ -4,6 +4,7 @@
 #include <QSysInfo>
 
 #include <climits>
+#include <cstring>
 #include <memory>
 
 #include <turbojpeg.h>
@@ -226,6 +227,10 @@ std::optional<DecodedImage> JpegDecoder::Decode(QByteArrayView data, const Decod
     const int height = TJSCALED(header->height, scaling);
 
     const bool cmyk = header->colorspace == TJCS_CMYK || header->colorspace == TJCS_YCCK;
+    const JpegMetadata metadata = ScanJpegMetadata(data);
+    // Photoshop stores CMYK inverted (0 is full ink) and marks it with this
+    // segment: inverted back once decoded.
+    const bool inverted = cmyk && metadata.adobe;
     QImage image(width, height, cmyk ? QImage::Format_CMYK8888 : QImage::Format_RGB32);
     if (image.isNull()) {
         SetDecodeError(error, LoadError::Reason::OutOfMemory,
@@ -236,7 +241,19 @@ std::optional<DecodedImage> JpegDecoder::Decode(QByteArrayView data, const Decod
     // memory as it was showed). A truncated file stops writing with a
     // warning; so does an error after a warning, which libjpeg-turbo 3.2
     // reports as the warning: a progressive image has written nothing then.
-    image.fill(QColor(128, 128, 128));
+    if (cmyk) {
+        // The bytes C, M, Y, K of that gray (as Qt converts it), inverted
+        // with the rest when the image is. QImage::fill() with a color
+        // paints, which QPainter cannot on CMYK (M22's review: the memory as
+        // it was showed, with QPainter's warnings).
+        const uchar gray[4] = {uchar(inverted ? 255 : 0), uchar(inverted ? 255 : 0),
+                               uchar(inverted ? 255 : 0), uchar(inverted ? 128 : 127)};
+        quint32 pixel = 0;
+        std::memcpy(&pixel, gray, sizeof(pixel));
+        image.fill(pixel);
+    } else {
+        image.fill(QColor(128, 128, 128));
+    }
     // Format_RGB32 is 0xffRRGGBB in native byte order: BGRA bytes on little-endian
     // machines. TurboJPEG fills the alpha byte with 255.
     const int pixel_format =
@@ -252,9 +269,7 @@ std::optional<DecodedImage> JpegDecoder::Decode(QByteArrayView data, const Decod
         decoded.warnings << ErrorText(handle.get());
     }
 
-    const JpegMetadata metadata = ScanJpegMetadata(data);
-    if (cmyk && metadata.adobe) {
-        // Photoshop stores CMYK inverted (0 is full ink) and marks it with this segment.
+    if (inverted) {
         for (int y = 0; y < image.height(); ++y) {
             uchar* row = image.scanLine(y);
             for (qsizetype i = 0; i < 4 * qsizetype(image.width()); ++i) {
