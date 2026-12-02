@@ -178,6 +178,7 @@
 - 審查的第 7 批，跨磁碟搬移最後的刪除：檔案原本以 `DeleteForGood()` 刪，複製之後還在寫入的檔案（下載）被刪掉，複製到的是較舊的內容；複製之後被換成資料夾的，連同裡面的一切被刪掉。改為掃描時記下檔案的修改時間，刪除前比較：大小或時間不同、或已經是資料夾的保留；檔案以新的 `DeleteFileForGood()` 刪（不刪資料夾，唯讀的也刪得掉）；已經不在的算刪掉了。保留時的說明分資料夾（放進了其他項目或有項目改變）與檔案（有改變）。新增的測試：`test_FileTransfer` 的 `run_moveToAnotherVolume_filesChangedMeanwhile_stayAsTheyAre`（複製途中一個檔案變大、一個只改了時間）、`run_moveToAnotherVolume_fileBecameAFolderMeanwhile_keepsWhatItHolds`；修正前兩者的檔案或資料夾都被刪掉。翻譯 2 段（原本的 1 段改寫）。Windows 建置沒有警告，110 個測試全部通過
 - 審查的第 8 批，vfs 的路徑（審查的第 2 項提到同樣的缺口）：資料夾列出來是空的時再問系統原因的 `DiagnoseEmptyListing()`，與檔案開不了時再開一次取得錯誤碼的 `OpenFailureKind()`，給系統的路徑沒有 `\\?\`：名稱結尾有空白的空資料夾被當成不存在，開不了的檔案問到的是沒有空白的另一個檔案（原因變成「其他」）。改用 `WindowsPath()`。新增的測試：`test_FileSystemBackend` 的 `list_emptyFolderEndingWithASpace_returnsNoItemsAndNoError`、`read_fileEndingWithASpaceWithoutPermission_returnsAccessDenied`（Windows；修正前都失敗）；測試小工具 `ReadDenied` 也改用它（原本拿掉的是沒有空白的那個檔案的權限）。Windows 建置沒有警告，110 個測試全部通過
 - 審查的第 9 批，以 root 執行的測試：拿掉權限的測試小工具（`test_FileTransfer` 的 `ListingDenied`、`test_FileSystemBackend` 的 `ReadDenied`）在 Linux、macOS 上只看 `chmod` 成功；root 仍然讀得到，測試以不相干的方式失敗（搬移成功了、列得出內容、讀得到資料）。改為也以 `access()` 確認讀不到，失敗時說明可能是以 root 執行（仍然失敗，不略過）。WSL 以 root 執行三個測試：修改前失敗在結果，修改後失敗在這個說明；以一般使用者執行都通過。Windows 建置沒有警告，110 個測試全部通過
+- `CHANGELOG.md` 的 1.0.2 補上審查中修正、1.0.1 就有的兩項：在不同的磁碟之間移動時，途中有改變或被換成資料夾的檔案也保留；整個網路分享也不能貼上。其餘的審查項目是這個分支造成又修好的（1.0.1 沒有），或極少見的情形（名稱結尾有空白、超過 260 字元的路徑），不寫進更新說明
 
 ## 驗收紀錄
 

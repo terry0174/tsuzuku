@@ -11,8 +11,8 @@ Fixes for 1.0.1. / 1.0.1 的修正。
 ### English
 
 - **Crashes**: deleting the last page shown in the preview mode (one page or two side by side), or refreshing a folder after another program deleted pages, could close Tsuzuku; so could going back to the reading mode after deleting pages in the preview mode
-- **Moving between drives**: files put into a folder while it is being moved to another drive stay in the original folder, which is kept, instead of being deleted without having been copied. A folder whose contents cannot be listed (for example a network drive's error) makes the move fail and leaves the original as it is
-- **Pasting a whole drive** (copied in File Explorer) is refused with a message. Before, it could replace the folder pasted into
+- **Moving between drives**: files put into a folder while it is being moved to another drive stay in the original folder, which is kept, instead of being deleted without having been copied; so do files that change meanwhile (a download still being written) or are replaced by a folder. A folder whose contents cannot be listed (for example a network drive's error) makes the move fail and leaves the original as it is
+- **Pasting a whole drive** (copied in File Explorer) is refused with a message. Before, it could replace the folder pasted into. A whole network share is refused too: moved to another drive, all it held was deleted once copied
 - **Renaming** a file another program has open fails at once, instead of the window not responding while Windows copied the whole file. Shortcuts to folders can be deleted for good; undoing a rename gives back a name with spaces at its start or end as it was
 - **JPEG**: pictures whose header has a small flaw (bytes too many between its parts), which other viewers open, are shown instead of "corrupt", with a warning in Image Information. What a damaged progressive JPEG does not hold is gray, not leftover memory
 - **RAR**: a damaged entry stored without compression is reported as damaged, as a compressed one is; before, its damaged data was shown as a page
@@ -36,8 +36,8 @@ How to install and use it: the [User Guide](https://github.com/terry0174/tsuzuku
 ### 正體中文
 
 - **當機**：預覽模式（單頁或雙頁）刪除顯示中的最後一頁，或別的程式刪了頁之後重新整理資料夾，可能讓 Tsuzuku 結束；在預覽模式刪除頁之後回到閱讀模式也是
-- **在不同的磁碟之間移動**：移動的途中放進資料夾的檔案留在原本的資料夾（保留它），不再沒有複製就被刪除。列不出內容的資料夾（例如網路磁碟的錯誤）讓這次移動失敗，原本的資料夾不動
-- **貼上整個磁碟**（在檔案總管中複製的）會說明不能貼上。原本可能取代貼上的資料夾
+- **在不同的磁碟之間移動**：移動的途中放進資料夾的檔案留在原本的資料夾（保留它），不再沒有複製就被刪除；途中有改變（例如還在下載）或被換成資料夾的檔案也是。列不出內容的資料夾（例如網路磁碟的錯誤）讓這次移動失敗，原本的資料夾不動
+- **貼上整個磁碟**（在檔案總管中複製的）會說明不能貼上。原本可能取代貼上的資料夾。整個網路分享也一樣：原本移動到另一個磁碟時，複製之後會刪掉分享中的一切
 - **改名**別的程式開著的檔案時立刻失敗，不再在 Windows 複製整個檔案的期間視窗沒有回應。指向資料夾的捷徑可以永久刪除；復原改名時，開頭或結尾有空白的名稱照原樣改回
 - **JPEG**：檔頭有小瑕疵（區段之間多了位元組）、其他看圖軟體打得開的圖片，照常顯示而不是「損毀」，「圖片資訊」中有警告。損毀的漸進式 JPEG 沒有解出來的地方是灰色，不是記憶體中殘留的內容
 - **RAR**：不壓縮的項目損毀時，與壓縮的項目一樣回報損毀；原本損毀的內容會當成頁顯示
