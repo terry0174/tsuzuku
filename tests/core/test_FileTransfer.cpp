@@ -194,6 +194,8 @@ private slots:
     void run_copyNextToItself_makesACopy();
     void run_move_movesTheItems();
     void run_moveToAnotherVolume_copiesThenDeletesTheSources();
+    void run_moveRefusedAsAcrossDevices_copiesThenDeletesTheSources();
+    void run_moveRefusedForAnotherReason_failsWithoutCopying();
     void run_replace_movesTheItemThereToTheTrashFirst();
     void run_replaceFails_leavesBothItems();
     void run_replaceItemHoldingTheSource_isRefused();
@@ -585,6 +587,70 @@ void TestFileTransfer::run_moveToAnotherVolume_copiesThenDeletesTheSources()
     QCOMPARE(control.reports.last().done_bytes, 16);
     QVERIFY(shell.deleted.isEmpty());  // not the user's deleting: nothing to the trash either
     QVERIFY(shell.trashed.isEmpty());
+}
+
+void TestFileTransfer::run_moveRefusedAsAcrossDevices_copiesThenDeletesTheSources()
+{
+    // M22's review: one volume by what is asked of the system, yet it can
+    // change the path only within a device (a subvolume of btrfs, a folder of
+    // overlayfs): such an item is copied, as to another volume, and does not
+    // fail with the system's message.
+    CreateFile(Path(QStringLiteral("a/001.jpg")), 7);
+    QVERIFY(QDir().mkpath(Path(QStringLiteral("a/第1卷"))));
+    CreateFile(Path(QStringLiteral("a/第1卷/001.jpg")), 9);
+    const QStringList folder_tree = Tree(Path(QStringLiteral("a/第1卷")));
+    const TransferPlan plan =
+        FileTransfer::Plan({Path(QStringLiteral("a/001.jpg")), Path(QStringLiteral("a/第1卷"))},
+                           Path(QStringLiteral("b")), TransferMode::Move);
+    FakeShell shell;
+    int renames = 0;
+    FileTransfer transfer(
+        shell, SameVolume(true),
+        [&renames](const QString&, const QString&, QString* error, bool* cross_device) {
+            ++renames;
+            *error = QStringLiteral("Not the same device.");
+            *cross_device = true;
+            return false;
+        });
+    FakeJobControl control;
+    const TransferResult result = transfer.Run(plan, control);
+    QVERIFY2(result.failed.isEmpty(), qPrintable(result.failed.value(0).reason));
+    QCOMPARE(renames, 2);
+    QCOMPARE(result.done.size(), 2);
+    QVERIFY(!Exists(Path(QStringLiteral("a/001.jpg"))));
+    QVERIFY(!Exists(Path(QStringLiteral("a/第1卷"))));
+    QCOMPARE(Content(Path(QStringLiteral("b/001.jpg"))), QByteArray(7, 'x'));
+    QCOMPARE(Tree(Path(QStringLiteral("b/第1卷"))), folder_tree);
+    // The progress counts what was copied, and ends with all of it done.
+    const FileProgress last = control.reports.last();
+    QCOMPARE(last.total_bytes, 16);
+    QCOMPARE(last.done_bytes, 16);
+    QCOMPARE(last.total_items, 3);
+    QCOMPARE(last.done_items, 3);
+}
+
+void TestFileTransfer::run_moveRefusedForAnotherReason_failsWithoutCopying()
+{
+    // Refused for any other reason (held open by another program on
+    // Windows): never copied instead (M22), the item stays.
+    CreateFile(Path(QStringLiteral("a/001.jpg")), 7);
+    const TransferPlan plan = FileTransfer::Plan({Path(QStringLiteral("a/001.jpg"))},
+                                                 Path(QStringLiteral("b")), TransferMode::Move);
+    FakeShell shell;
+    FileTransfer transfer(shell, SameVolume(true),
+                          [](const QString&, const QString&, QString* error, bool* cross_device) {
+                              *error = QStringLiteral("In use.");
+                              *cross_device = false;
+                              return false;
+                          });
+    FakeJobControl control;
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("Cannot move.*In use")));
+    const TransferResult result = transfer.Run(plan, control);
+    QCOMPARE(result.failed.size(), 1);
+    QCOMPARE(result.failed[0].reason, QStringLiteral("In use."));
+    QVERIFY(result.done.isEmpty());
+    QCOMPARE(Content(Path(QStringLiteral("a/001.jpg"))), QByteArray(7, 'x'));
+    QVERIFY(!Exists(Path(QStringLiteral("b/001.jpg"))));
 }
 
 void TestFileTransfer::run_replace_movesTheItemThereToTheTrashFirst()

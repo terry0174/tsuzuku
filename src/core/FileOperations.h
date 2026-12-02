@@ -77,8 +77,21 @@ bool RemoveEmptyFolder(const QString& path, QString* error, bool* not_empty);
 // target: never over an item there, and never by copying. (QFile::rename()
 // copies a file the system cannot rename, then deletes the original: the
 // whole file, on the thread that asked, M22.) False with the system's
-// reason in error.
-bool RenameItem(const QString& path, const QString& target, QString* error);
+// reason in error, and cross_device (when given) set if the system can only
+// copy it there: another device, though on the same volume by what
+// FileTransfer::OnSameVolume() asks (M22's review: a subvolume of btrfs, a
+// folder of overlayfs).
+bool RenameItem(const QString& path, const QString& target, QString* error,
+                bool* cross_device = nullptr);
+
+#ifndef Q_OS_WIN
+// What RenameItem() does where the file system cannot refuse to replace an
+// item in a rename (NFS, 9p as WSL's drives; FAT, exFAT and SMB on macOS):
+// a file gets target as a second link, which is refused when the name is
+// taken, then loses path; a folder (no such links) is renamed when nothing
+// is at target. False with errno set. Public for tests.
+bool RenameWithoutReplacing(const QString& path, const QString& target);
+#endif
 
 // An item a file operation could not handle, and why (the system's message).
 struct FileOperationFailure {

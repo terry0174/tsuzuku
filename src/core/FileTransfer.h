@@ -79,14 +79,19 @@ public:
     // its path (the same volume), rather than copied and deleted.
     using SameVolumeCheck = std::function<bool(const QString& source, const QString& folder)>;
 
+    // Changes the path of an item, as RenameItem() does.
+    using RenameFunction = std::function<bool(const QString& path, const QString& target,
+                                              QString* error, bool* cross_device)>;
+
     // Answers for a conflict, or nothing to cancel the paste. others: how
     // many conflicts come after this one.
     using ConflictDecider =
         std::function<std::optional<ConflictChoice>(const TransferItem& item, int others)>;
 
-    // shell: the trash, for the items replaced. same_volume: tests pretend
-    // that the items are on another volume.
-    explicit FileTransfer(IFileSystemShell& shell, SameVolumeCheck same_volume = OnSameVolume);
+    // shell: the trash, for the items replaced. same_volume and rename: tests
+    // pretend that the items are on another volume, or another device.
+    explicit FileTransfer(IFileSystemShell& shell, SameVolumeCheck same_volume = OnSameVolume,
+                          RenameFunction rename = RenameItem);
 
     // Where sources (absolute paths) go in folder. A copy into the folder it
     // is in gets the name "001 - Copy.jpg" (then "001 - Copy (2).jpg");
@@ -102,9 +107,10 @@ public:
     // Copies or moves the items of plan, in order, reporting to control.
     // Never writes over an item: one that took the name since the plan makes
     // the item fail. A failure inside a copied folder leaves the rest copied;
-    // an item moved to another volume is deleted only once all of it is
-    // copied. Canceled: what is done stays (a file half copied is deleted),
-    // and an item being moved to another volume stays where it was.
+    // an item moved to another volume (or another device, where the system
+    // cannot change its path) is deleted only once all of it is copied.
+    // Canceled: what is done stays (a file half copied is deleted), and an
+    // item being moved to another volume stays where it was.
     TransferResult Run(const TransferPlan& plan, IJobControl& control);
 
     static bool OnSameVolume(const QString& source, const QString& folder);
@@ -112,6 +118,7 @@ public:
 private:
     IFileSystemShell& shell_;
     SameVolumeCheck same_volume_;
+    RenameFunction rename_;
 };
 
 }  // namespace tsuzuku

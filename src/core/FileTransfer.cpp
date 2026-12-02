@@ -219,11 +219,25 @@ struct ItemWork {
     qint64 bytes = 0;
 };
 
+// Lists the entries of the item of work, to copy them, and counts them.
+void ListEntries(ItemWork& work)
+{
+    work.entries.clear();
+    Scan(work.item->source, QString(), work.entries);
+    work.items = work.entries.size();
+    work.bytes = 0;
+    for (const Entry& entry : std::as_const(work.entries)) {
+        work.bytes += entry.size;
+    }
+}
+
 // Pastes the items of one plan.
 class Runner {
 public:
-    Runner(IFileSystemShell& shell, IJobControl& control, TransferResult& result)
+    Runner(IFileSystemShell& shell, const FileTransfer::RenameFunction& rename,
+           IJobControl& control, TransferResult& result)
         : shell_(shell),
+          rename_(rename),
           control_(control),
           result_(result),
           move_(result.mode == TransferMode::Move)
@@ -237,7 +251,9 @@ public:
 private:
     enum class Outcome { Done, Failed, Canceled };
 
-    Outcome RunItem(const ItemWork& work);
+    // work changes when an item to move by a change of its path is copied
+    // after all: its entries, counted.
+    Outcome RunItem(ItemWork& work);
     // Copies the entries of item. Failures are logged and the first is kept
     // in error; false when canceled. made: whether the copy of the item
     // itself was made by this run (and not by another program meanwhile).
@@ -249,6 +265,7 @@ private:
     Outcome Fail(const TransferItem& item, const QString& reason);
 
     IFileSystemShell& shell_;
+    const FileTransfer::RenameFunction& rename_;
     IJobControl& control_;
     TransferResult& result_;
     const bool move_;
@@ -289,11 +306,7 @@ void Runner::Run(const QList<TransferItem>& items, const FileTransfer::SameVolum
         if (work.rename) {
             work.items = 1;
         } else {
-            Scan(item.source, QString(), work.entries);
-            work.items = work.entries.size();
-            for (const Entry& entry : std::as_const(work.entries)) {
-                work.bytes += entry.size;
-            }
+            ListEntries(work);
         }
         total_items += work.items;
         total_bytes += work.bytes;
@@ -306,7 +319,7 @@ void Runner::Run(const QList<TransferItem>& items, const FileTransfer::SameVolum
     }
     progress_.total_items = total_items;
     progress_.total_bytes = total_bytes;
-    for (const ItemWork& work : std::as_const(works)) {
+    for (ItemWork& work : works) {
         const qint64 items_before = progress_.done_items;
         const qint64 bytes_before = progress_.done_bytes;
         if (control_.IsCanceled() || RunItem(work) == Outcome::Canceled) {
@@ -325,7 +338,7 @@ void Runner::Run(const QList<TransferItem>& items, const FileTransfer::SameVolum
     }
 }
 
-Runner::Outcome Runner::RunItem(const ItemWork& work)
+Runner::Outcome Runner::RunItem(ItemWork& work)
 {
     const TransferItem& item = *work.item;
     progress_.current = item.source;
@@ -355,11 +368,24 @@ Runner::Outcome Runner::RunItem(const ItemWork& work)
         // A change of its path, never a copy (M22: QFile::rename() copies a
         // file the system cannot rename, without progress or cancel).
         QString reason;
-        if (!RenameItem(item.source, item.target, &reason)) {
+        bool cross_device = false;
+        if (rename_(item.source, item.target, &reason, &cross_device)) {
+            Done(item);
+            return Outcome::Done;
+        }
+        if (!cross_device) {
             return Fail(item, reason);
         }
-        Done(item);
-        return Outcome::Done;
+        // On another device all the same (M22's review: a subvolume of btrfs,
+        // a folder of overlayfs): copied, as to another volume.
+        qCInfo(lcVfs).noquote() << "Cannot move by a change of path, copying it:"
+                                << Native(item.source) << "-" << reason;
+        const qint64 counted = work.items;
+        ListEntries(work);
+        work.rename = false;
+        progress_.total_items += work.items - counted;
+        progress_.total_bytes += work.bytes;
+        control_.Report(progress_);
     }
 
     QString error;
@@ -552,8 +578,9 @@ Runner::Outcome Runner::Fail(const TransferItem& item, const QString& reason)
 
 }  // namespace
 
-FileTransfer::FileTransfer(IFileSystemShell& shell, SameVolumeCheck same_volume)
-    : shell_(shell), same_volume_(std::move(same_volume))
+FileTransfer::FileTransfer(IFileSystemShell& shell, SameVolumeCheck same_volume,
+                           RenameFunction rename)
+    : shell_(shell), same_volume_(std::move(same_volume)), rename_(std::move(rename))
 {
 }
 
@@ -655,7 +682,7 @@ TransferResult FileTransfer::Run(const TransferPlan& plan, IJobControl& control)
     if (plan.problem != TransferProblem::None || plan.items.isEmpty()) {
         return result;
     }
-    Runner(shell_, control, result).Run(plan.items, same_volume_, plan.folder);
+    Runner(shell_, rename_, control, result).Run(plan.items, same_volume_, plan.folder);
     return result;
 }
 

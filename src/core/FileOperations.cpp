@@ -21,7 +21,8 @@
 
 #include <vector>
 #else
-#include <fcntl.h>  // AT_FDCWD
+#include <fcntl.h>   // AT_FDCWD
+#include <unistd.h>  // linkat(), unlink()
 
 #include <cerrno>
 #include <cstdio>  // renameat2(), renamex_np()
@@ -247,35 +248,80 @@ bool RenameNoReplace(const QString& path, const QString& target)
     const QByteArray from = QFile::encodeName(path);
     const QByteArray to = QFile::encodeName(target);
 #ifdef Q_OS_MACOS
-    return renamex_np(from.constData(), to.constData(), RENAME_EXCL) == 0;
+    if (renamex_np(from.constData(), to.constData(), RENAME_EXCL) == 0) {
+        return true;
+    }
+    // FAT, exFAT, SMB (M22's review: nothing there could be renamed).
+    if (errno != ENOTSUP && errno != EINVAL) {
+        return false;
+    }
 #else
     if (renameat2(AT_FDCWD, from.constData(), AT_FDCWD, to.constData(), RENAME_NOREPLACE) == 0) {
         return true;
     }
+    // NFS, 9p (WSL's drives), file systems of FUSE.
     if (errno != EINVAL && errno != ENOSYS) {
         return false;
     }
-    // A file system that cannot refuse to replace: checked first.
+#endif
+    return RenameWithoutReplacing(path, target);
+}
+
+}  // namespace
+
+bool RenameWithoutReplacing(const QString& path, const QString& target)
+{
+    const QByteArray from = QFile::encodeName(path);
+    const QByteArray to = QFile::encodeName(target);
+    // As Qt does (M22's review: checked first and then renamed, an item that
+    // took the name in between was replaced). A link to a link, not to what
+    // it points to.
+    if (linkat(AT_FDCWD, from.constData(), AT_FDCWD, to.constData(), 0) == 0) {
+        if (unlink(from.constData()) == 0) {
+            return true;
+        }
+        const int error = errno;
+        unlink(to.constData());
+        errno = error;
+        return false;
+    }
+    switch (errno) {
+        case EACCES:
+        case EEXIST:
+        case ENAMETOOLONG:
+        case ENOENT:
+        case ENOTDIR:
+        case EROFS:
+        case EXDEV:
+            return false;  // renaming fails the same way
+        default:
+            break;
+    }
+    // A folder, or a file system without such links: checked first.
     if (ItemExists(target)) {
         errno = EEXIST;
         return false;
     }
     return ::rename(from.constData(), to.constData()) == 0;
-#endif
 }
-
-}  // namespace
 #endif
 
-bool RenameItem(const QString& path, const QString& target, QString* error)
+bool RenameItem(const QString& path, const QString& target, QString* error, bool* cross_device)
 {
+    if (cross_device) {
+        *cross_device = false;
+    }
 #ifdef Q_OS_WIN
     // Without MOVEFILE_COPY_ALLOWED (no copy) or MOVEFILE_REPLACE_EXISTING.
     // Changing only the case is a rename of the same item.
     if (MoveFileExW(WindowsPath(path).c_str(), WindowsPath(target).c_str(), 0)) {
         return true;
     }
-    *error = qt_error_string(static_cast<int>(GetLastError()));
+    const DWORD code = GetLastError();
+    if (cross_device) {
+        *cross_device = code == ERROR_NOT_SAME_DEVICE;
+    }
+    *error = qt_error_string(static_cast<int>(code));
     return false;
 #else
     // Changing only the case where the case does not count (macOS, FAT): the
@@ -298,7 +344,11 @@ bool RenameItem(const QString& path, const QString& target, QString* error)
     if (RenameNoReplace(path, target)) {
         return true;
     }
-    *error = qt_error_string(errno);
+    const int code = errno;
+    if (cross_device) {
+        *cross_device = code == EXDEV;
+    }
+    *error = qt_error_string(code);
     return false;
 #endif
 }

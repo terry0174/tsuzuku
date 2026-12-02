@@ -6,6 +6,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 
+#include <cerrno>
 #include <memory>
 #include <utility>
 
@@ -108,6 +109,11 @@ private slots:
 #ifdef Q_OS_WIN
     void rename_fileHeldOpen_failsWithoutCopyingIt();
     void rename_nameEndingWithASpace_renamesThatItem();
+#endif
+#ifndef Q_OS_WIN
+    void renameWithoutReplacing_fileAndFolder_getTheirNewNames();
+    void renameWithoutReplacing_nameTaken_refusesAndKeepsBoth();
+    void renameWithoutReplacing_linkToAFile_movesTheLinkItself();
 #endif
     void createFolder_inFolder_makesItAndLogsIt();
     void createFolder_nameTaken_takesTheNextNumber();
@@ -483,6 +489,58 @@ void TestFileOperations::rename_nameEndingWithASpace_renamesThatItem()
     QVERIFY(QFileInfo::exists(Path(QStringLiteral("第2卷/001.jpg"))));
     QVERIFY(!QFileInfo::exists(spaced));
     QVERIFY(QFileInfo::exists(Path(QStringLiteral("第1卷"))));
+}
+#endif
+
+#ifndef Q_OS_WIN
+void TestFileOperations::renameWithoutReplacing_fileAndFolder_getTheirNewNames()
+{
+    // Where the file system cannot refuse to replace in a rename (NFS, 9p):
+    // a file through a second link, a folder by itself (M22's review).
+    CreateFile(Path(QStringLiteral("001.jpg")));
+    QVERIFY(QDir().mkpath(Path(QStringLiteral("第1卷"))));
+    CreateFile(Path(QStringLiteral("第1卷/001.jpg")));
+    QVERIFY(
+        RenameWithoutReplacing(Path(QStringLiteral("001.jpg")), Path(QStringLiteral("002.jpg"))));
+    QVERIFY(RenameWithoutReplacing(Path(QStringLiteral("第1卷")), Path(QStringLiteral("第2卷"))));
+    QVERIFY(!QFileInfo::exists(Path(QStringLiteral("001.jpg"))));
+    QVERIFY(QFileInfo(Path(QStringLiteral("002.jpg"))).isFile());
+    QVERIFY(!QFileInfo::exists(Path(QStringLiteral("第1卷"))));
+    QVERIFY(QFileInfo::exists(Path(QStringLiteral("第2卷/001.jpg"))));
+}
+
+void TestFileOperations::renameWithoutReplacing_nameTaken_refusesAndKeepsBoth()
+{
+    // rename() replaces a file there, or an empty folder.
+    CreateFile(Path(QStringLiteral("001.jpg")));
+    CreateFile(Path(QStringLiteral("002.jpg")));
+    QVERIFY(QDir().mkpath(Path(QStringLiteral("第1卷"))));
+    QVERIFY(QDir().mkpath(Path(QStringLiteral("第2卷"))));
+    const bool file_renamed =
+        RenameWithoutReplacing(Path(QStringLiteral("001.jpg")), Path(QStringLiteral("002.jpg")));
+    const int file_error = errno;
+    const bool folder_renamed =
+        RenameWithoutReplacing(Path(QStringLiteral("第1卷")), Path(QStringLiteral("第2卷")));
+    const int folder_error = errno;
+    QVERIFY(!file_renamed);
+    QCOMPARE(file_error, EEXIST);
+    QVERIFY(!folder_renamed);
+    QCOMPARE(folder_error, EEXIST);
+    for (const char* name : {"001.jpg", "002.jpg", "第1卷", "第2卷"}) {
+        QVERIFY2(QFileInfo::exists(Path(QString::fromUtf8(name))), name);
+    }
+}
+
+void TestFileOperations::renameWithoutReplacing_linkToAFile_movesTheLinkItself()
+{
+    // Not a second link to the file it points to.
+    CreateFile(Path(QStringLiteral("001.jpg")));
+    QVERIFY(QFile::link(Path(QStringLiteral("001.jpg")), Path(QStringLiteral("link.jpg"))));
+    QVERIFY(RenameWithoutReplacing(Path(QStringLiteral("link.jpg")),
+                                   Path(QStringLiteral("moved.jpg"))));
+    QVERIFY(QFileInfo(Path(QStringLiteral("moved.jpg"))).isSymLink());
+    QVERIFY(!QFileInfo(Path(QStringLiteral("link.jpg"))).isSymLink());
+    QVERIFY(QFileInfo(Path(QStringLiteral("001.jpg"))).isFile());
 }
 #endif
 
