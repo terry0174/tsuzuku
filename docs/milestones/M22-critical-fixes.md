@@ -81,7 +81,7 @@
 - [x] 6. RAR 不壓縮的項目檢查 CRC（設計重點 8）。要加的測試：`test_LibarchiveReader`：RAR 4、RAR 5 不壓縮的項目改壞一個位元組，讀取回報損毀
 - [x] 7. M21-R2（設計重點 9）：先重現與查原因；測試依原因決定（例如可以輸入的下拉選單中，文字欄上下的空白相等）；Windows 與 WSL 截圖比較修改前後
 - [x] 8. M21-R3（設計重點 10）。要加的測試：`test_QtPlatform`：沒有設 `QT_WAYLAND_DECORATION` 時設成程式自帶的外框；決定深淺的函式（淺色、深色、跟隨系統）；Linux 上程式自帶的外框有註冊（靜態外掛）。實際的樣子在 WSLg 確認（見待確認問題 4）
-- [ ] 9. `CHANGELOG.md` 的 1.0.2（英文與正體中文）
+- [x] 9. `CHANGELOG.md` 的 1.0.2（英文與正體中文）
 - [ ] 10. 交付前：`/code-review`；Windows 全部測試、clang-check；WSL 的 Debug 與 Release；`ci.yml`；發布流程（`test-release-*` 的 tag）做出 1.0.2，AppImage 放到 WSL 的 `~/release`；驗收說明
 
 ## 驗收清單
@@ -165,7 +165,8 @@
 - 暫停（負責人要關機）：工作項目 1～7 完成，都已 push。WSL 驗過到 `4c6c5e1`；`22ce49d`（工作項目 5 的第 4 項）與 `6b52fa5` 只在 Windows 跑過全部測試，下次先在 WSL 建置並測試。下一步：工作項目 8（M21-R3：程式自帶 GNOME 樣式的外框；上游的原始碼已下載到本機，要在 WSL 安裝 weston 確認），再來是 9（`CHANGELOG.md`）、10（交付前的檢查）。遇到的問題：建置時連續的 LNK1235 是測試執行檔的 PDB 過大（見第 2 項的紀錄）
 - 接續：起點檢查時 `test_MainWindow` 的 `previewMode_doublePageLastSpreadGone_showsTheNewLastSpread`（工作項目 2 新增）失敗：刪除頁的檔案時它還開著（縮圖、頁面在背景讀取；Windows 上開著的檔案刪不掉），重開機後讀得較慢才出現。工作項目 2 的三個測試改為等到檔案可以刪除（`QTRY_VERIFY`）。第一次改成 `QTRY_VERIFY(QFile::remove(...))` 每次都失敗：`QTRY_VERIFY` 等到成立之後會再算一次運算式，檔案已經刪掉，第二次回傳 false；改為「刪掉了或已經不存在」。三個測試連續 10 次通過；Windows 建置沒有警告，110 個測試全部通過（`7ae4fb0`）
 - WSL：`7ae4fb0`（含 `22ce49d`、`6b52fa5`）的 Debug 與 Release 建置沒有警告，109 個測試全部通過
-- 工作項目 8：M21-R3。Qt 6.12.1 的 adwaita 外框外掛（qtwayland 的 `v6.12.1`，commit `966a42a1`）複製到 `third_party/qtwayland-adwaita`，深淺改照程式的調色盤（實作時的決定 4；修改的地方有 `Tsuzuku:` 註解，README 記著更新的步驟）。`ChooseQtPlatform()` 設 `QT_WAYLAND_DECORATION=tsuzuku`。WSL 安裝 `libwayland-dev` 與 weston（待確認問題 4）。以無畫面的 weston（`--backend=headless --debug`）與 `weston-screenshooter` 截圖：修改前三種外觀的外框都是淺色；修改後深色、淺色、跟隨系統分別是深色、淺色、深色，與程式的內容相同；另以小程式在執行中切換深 → 淺 → 深，外框每次跟著變。新增的測試：`test_QtPlatform` 的 `choose_decorationNotSet_theProgramsOnLinux`（原本的 `..._gnomeStyleOnLinux`，期望改為 `tsuzuku`）、`decoration_onLinux_builtIntoTheProgram`（Linux 上靜態外掛登記一次、鍵是 `tsuzuku`，其他平台沒有）；`test_Appearance` 的 `isDarkPalette_eachTheme_asTheProgram`（深色、淺色、跟隨系統時系統是淺色與深色，不論系統的配色）；`test_MakeNotices` 也讀 `notices-linux.json`。第一次在 WSL 截圖時建置中途失敗（截圖小程式的錯誤），跑到的是修改前的程式，改為建置失敗就停止。WSL 的 Debug 以修改後的檔案建置沒有警告，109 個測試全部通過；Windows 建置沒有警告，110 個測試全部通過
+- 工作項目 8：M21-R3。Qt 6.12.1 的 adwaita 外框外掛（qtwayland 的 `v6.12.1`，commit `966a42a1`）複製到 `third_party/qtwayland-adwaita`，深淺改照程式的調色盤（實作時的決定 4；修改的地方有 `Tsuzuku:` 註解，README 記著更新的步驟）。`ChooseQtPlatform()` 設 `QT_WAYLAND_DECORATION=tsuzuku`。WSL 安裝 `libwayland-dev` 與 weston（待確認問題 4）。以無畫面的 weston（`--backend=headless --debug`）與 `weston-screenshooter` 截圖：修改前三種外觀的外框都是淺色；修改後深色、淺色、跟隨系統分別是深色、淺色、深色，與程式的內容相同；另以小程式在執行中切換深 → 淺 → 深，外框每次跟著變。新增的測試：`test_QtPlatform` 的 `choose_decorationNotSet_theProgramsOnLinux`（原本的 `..._gnomeStyleOnLinux`，期望改為 `tsuzuku`）、`decoration_onLinux_builtIntoTheProgram`（Linux 上靜態外掛登記一次、鍵是 `tsuzuku`，其他平台沒有）；`test_Appearance` 的 `isDarkPalette_eachTheme_asTheProgram`（深色、淺色、跟隨系統時系統是淺色與深色，不論系統的配色）；`test_MakeNotices` 也讀 `notices-linux.json`。第一次在 WSL 截圖時建置中途失敗（截圖小程式的錯誤），跑到的是修改前的程式，改為建置失敗就停止。WSL 的 Debug 以修改後的檔案建置沒有警告，109 個測試全部通過；Windows 建置沒有警告，110 個測試全部通過（`06cfebd`）
+- 工作項目 9：`CHANGELOG.md` 的 1.0.2（英文與正體中文）：當機、在不同磁碟之間移動、貼上整個磁碟、改名與捷徑、JPEG、RAR、安全性（只寫概要）、設定的數字欄、Linux 的外框；下載與已知的限制同 1.0.1，版本號改為 1.0.2
 
 ## 驗收紀錄
 

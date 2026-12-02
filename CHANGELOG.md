@@ -4,6 +4,60 @@ What changed in each version of Tsuzuku. The `v0.x` tags before 1.0.0 mark the s
 
 Tsuzuku 每個版本的變更。1.0.0 之前的 `v0.x` 是開發階段的標記，沒有發布。
 
+## 1.0.2
+
+Fixes for 1.0.1. / 1.0.1 的修正。
+
+### English
+
+- **Crashes**: deleting the last page shown in the preview mode (one page or two side by side), or refreshing a folder after another program deleted pages, could close Tsuzuku; so could going back to the reading mode after deleting pages in the preview mode
+- **Moving between drives**: files put into a folder while it is being moved to another drive stay in the original folder, which is kept, instead of being deleted without having been copied. A folder whose contents cannot be listed (for example a network drive's error) makes the move fail and leaves the original as it is
+- **Pasting a whole drive** (copied in File Explorer) is refused with a message. Before, it could replace the folder pasted into
+- **Renaming** a file another program has open fails at once, instead of the window not responding while Windows copied the whole file. Shortcuts to folders can be deleted for good; undoing a rename gives back a name with spaces at its start or end as it was
+- **JPEG**: pictures whose header has a small flaw (bytes too many between its parts), which other viewers open, are shown instead of "corrupt", with a warning in Image Information. What a damaged progressive JPEG does not hold is gray, not leftover memory
+- **RAR**: a damaged entry stored without compression is reported as damaged, as a compressed one is; before, its damaged data was shown as a page
+- **Security**: limits for crafted archives and animations (the length and depth of names, the folders of an archive, the header of a 7z, the frames looked at ahead), so that they cannot take the memory or the time without end; running out of memory while listing a folder is reported instead of closing Tsuzuku
+- **Settings**: a number that can be typed or chosen (the font size, the reading mode's largest width) lines up with the number box beside it and its label; on Linux it was a pixel higher (on Windows too, less visibly)
+- **Linux**: on Wayland (GNOME, WSLg), the window's frame is dark or light as Tsuzuku's appearance, not as the desktop's. Before, it was light on desktops that do not tell, as WSLg
+
+**Downloads**:
+
+- Windows 10 (1809 or later) and 11, 64-bit: `Tsuzuku-1.0.2-windows-x64-setup.exe` (the installer), `Tsuzuku-1.0.2-windows-x64-portable.zip` (the portable version). Installed over 1.0.1 or 1.0.0, it keeps your settings, bookmarks and reading history
+- Linux with glibc 2.35 or later (Ubuntu 22.04, Debian 12 and later): `Tsuzuku-1.0.2-x86_64.AppImage`
+- `SHA256SUMS.txt` has the SHA-256 of each file. The `-symbols` files are for analyzing crashes; they are not needed to run Tsuzuku
+
+How to install and use it: the [User Guide](https://github.com/terry0174/tsuzuku/blob/main/docs/USER_GUIDE.md).
+
+**Known limitations**:
+
+- The packages are not code-signed: Windows may say "Windows protected your PC" (More info, then Run anyway)
+- Not supported: HEIC and HEIF pictures, archives with a password, split RAR archives; macOS
+
+### 正體中文
+
+- **當機**：預覽模式（單頁或雙頁）刪除顯示中的最後一頁，或別的程式刪了頁之後重新整理資料夾，可能讓 Tsuzuku 結束；在預覽模式刪除頁之後回到閱讀模式也是
+- **在不同的磁碟之間移動**：移動的途中放進資料夾的檔案留在原本的資料夾（保留它），不再沒有複製就被刪除。列不出內容的資料夾（例如網路磁碟的錯誤）讓這次移動失敗，原本的資料夾不動
+- **貼上整個磁碟**（在檔案總管中複製的）會說明不能貼上。原本可能取代貼上的資料夾
+- **改名**別的程式開著的檔案時立刻失敗，不再在 Windows 複製整個檔案的期間視窗沒有回應。指向資料夾的捷徑可以永久刪除；復原改名時，開頭或結尾有空白的名稱照原樣改回
+- **JPEG**：檔頭有小瑕疵（區段之間多了位元組）、其他看圖軟體打得開的圖片，照常顯示而不是「損毀」，「圖片資訊」中有警告。損毀的漸進式 JPEG 沒有解出來的地方是灰色，不是記憶體中殘留的內容
+- **RAR**：不壓縮的項目損毀時，與壓縮的項目一樣回報損毀；原本損毀的內容會當成頁顯示
+- **安全性**：特製的壓縮檔與動畫加上上限（名稱的長度與層數、壓縮檔中的資料夾、7z 的檔頭、預先查看的影格），不會無止境地耗用記憶體與時間；列出資料夾時記憶體不足會回報錯誤，不再讓 Tsuzuku 結束
+- **設定**：可以輸入或選擇的數字（字體大小、閱讀模式的「最多」）與旁邊的數字欄、標籤對齊；Linux 上原本高 1 像素（Windows 也是，比較不明顯）
+- **Linux**：在 Wayland 上（GNOME、WSLg），視窗外框的深淺照 Tsuzuku 的外觀，不是桌面的。原本在不提供這項設定的桌面（例如 WSLg）上是淺色
+
+**下載**：
+
+- Windows 10（1809 以上）與 11，64 位元：`Tsuzuku-1.0.2-windows-x64-setup.exe`（安裝檔）、`Tsuzuku-1.0.2-windows-x64-portable.zip`（可攜版）。安裝在 1.0.1 或 1.0.0 上，設定、書籤與閱讀歷史都會保留
+- glibc 2.35 以上的 Linux（Ubuntu 22.04、Debian 12 以上）：`Tsuzuku-1.0.2-x86_64.AppImage`
+- `SHA256SUMS.txt` 是每個檔案的 SHA-256。`-symbols` 的檔案用於分析當機，執行 Tsuzuku 不需要
+
+安裝與使用的方式見[使用手冊](https://github.com/terry0174/tsuzuku/blob/main/docs/USER_GUIDE.zh-TW.md)。
+
+**已知的限制**：
+
+- 沒有程式碼簽章：Windows 可能顯示「Windows 已保護您的電腦」（按「其他資訊」，再按「仍要執行」）
+- 不支援：HEIC 與 HEIF 圖片、有密碼的壓縮檔、分割的 RAR 壓縮檔；macOS
+
 ## 1.0.1
 
 Fixes for 1.0.0. / 1.0.0 的修正。
