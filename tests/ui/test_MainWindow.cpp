@@ -293,6 +293,7 @@ private slots:
     void displayModeMenu_followsAndSetsTheDisplayMode();
     void previewContextMenu_hasTheViewingItems();
     void previewContextMenu_animation_hasPlayOrPause();
+    void previewContextMenu_closedByALeftPressOnThePage_pressNotGivenAgain();
 
     // The double page (M13).
     void doublePage_statusBar_showsTheSpreadsPagesAndNames();
@@ -4034,6 +4035,52 @@ void TestMainWindow::previewContextMenu_animation_hasPlayOrPause()
                           "actionBackToThumbnails", "action_preview_mode_toggle_animation",
                           "action_global_show_in_explorer", "action_global_copy_image",
                           "action_global_show_image_info", "action_global_move_to_trash"}));
+}
+
+void TestMainWindow::previewContextMenu_closedByALeftPressOnThePage_pressNotGivenAgain()
+{
+    // M23 (the full review): on Windows, Qt gives the press that closes a
+    // popup again to what is under it; on the page, the click turned it.
+    // The left button's there is not given again, also from the submenu;
+    // elsewhere (the toolbar) it is, and the right button's (a menu where it
+    // is). Offscreen nothing is given again: the menu's attribute says.
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterPreviewAt(window, 2);
+    const int page = Preview(window)->GetPageIndex();
+    QWidget* view = Preview(window)->viewport();
+    const QPoint middle = view->mapToGlobal(view->rect().center());
+    const QPoint on_page = view->mapToGlobal(QPoint(view->width() * 3 / 4, 10));  // above it
+    QToolBar* toolbar = ToolBar(window);
+    const QPoint on_toolbar =
+        toolbar->mapToGlobal(QPoint(toolbar->width() - 5, toolbar->height() / 2));
+    // 1 given again, 0 not; -1 when the menu could not be pressed there.
+    const auto given_again = [&window, middle](QPoint global, Qt::MouseButton button,
+                                               bool from_submenu) {
+        const std::unique_ptr<QMenu> menu(window.CreatePreviewContextMenu(middle));
+        menu->popup(middle);
+        QMenu* pressed = menu.get();
+        if (from_submenu) {
+            pressed = window.findChild<QMenu*>(QStringLiteral("menuDisplayMode"));
+            menu->setActiveAction(pressed->menuAction());  // opens it
+            if (!pressed->isVisible()) {
+                return -1;
+            }
+        }
+        const QPoint at = pressed->mapFromGlobal(global);
+        if (pressed->rect().contains(at) || menu->rect().contains(menu->mapFromGlobal(global))) {
+            return -1;  // not outside the menus
+        }
+        QTest::mousePress(pressed, button, {}, at);
+        const bool again = !menu->testAttribute(Qt::WA_NoMouseReplay);
+        QTest::mouseRelease(pressed, button, {}, at);
+        return again ? 1 : 0;
+    };
+    QCOMPARE(given_again(on_page, Qt::LeftButton, false), 0);
+    QCOMPARE(given_again(on_toolbar, Qt::LeftButton, false), 1);
+    QCOMPARE(given_again(on_page, Qt::RightButton, false), 1);
+    QCOMPARE(given_again(on_page, Qt::LeftButton, true), 0);
+    QCOMPARE(Preview(window)->GetPageIndex(), page);
 }
 
 void TestMainWindow::animation_controls_autoplayLoopPlayAndSpeedInTheToolBar()

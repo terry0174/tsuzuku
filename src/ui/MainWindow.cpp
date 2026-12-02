@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <functional>
 #include <utility>
 
 #include <QAction>
@@ -137,6 +138,39 @@ QStringList LocalPaths(const QMimeData* data)
     }
     return paths;
 }
+
+// Keeps the press of the left button that closes a menu from being given
+// again to where it is, there (M23): on Windows, Qt gives the press that
+// closes the last popup again to the widget under it (as QApplication::
+// widgetAt() finds it), unless that popup says not to (Qt::WA_NoMouseReplay,
+// set while the press is delivered; QMenu sets it only over the button that
+// opened it). Installed on the menu and its submenus, for the menu.
+class NoReplayOver : public QObject {
+public:
+    NoReplayOver(QMenu* menu, std::function<bool(const QWidget*)> there)
+        : QObject(menu), menu_(menu), there_(std::move(there))
+    {
+    }
+
+protected:
+    bool eventFilter(QObject* watched, QEvent* event) override
+    {
+        if (event->type() == QEvent::MouseButtonPress && watched->isWidgetType()) {
+            const auto* mouse = static_cast<QMouseEvent*>(event);
+            const auto* popup = static_cast<QWidget*>(watched);
+            if (mouse->button() == Qt::LeftButton &&
+                !popup->rect().contains(mouse->position().toPoint()) &&
+                there_(QApplication::widgetAt(mouse->globalPosition().toPoint()))) {
+                menu_->setAttribute(Qt::WA_NoMouseReplay);
+            }
+        }
+        return false;
+    }
+
+private:
+    QMenu* menu_;
+    std::function<bool(const QWidget*)> there_;
+};
 
 }  // namespace
 
@@ -3270,6 +3304,17 @@ QMenu* MainWindow::CreatePreviewContextMenu(std::optional<QPoint> global_pos)
     menu->addAction(image_info_action_);
     menu->addSeparator();
     menu->addAction(file_actions_->GetAction(KeyAction::MoveToTrash));
+    // A click on the page that closes it does not turn the page (M23); one
+    // elsewhere (the toolbar, the slider) does what it does there.
+    auto* no_replay = new NoReplayOver(menu, [this](const QWidget* widget) {
+        return widget != nullptr && (widget == preview_ || preview_->isAncestorOf(widget));
+    });
+    menu->installEventFilter(no_replay);
+    for (const QAction* action : menu->actions()) {
+        if (QMenu* submenu = action->menu()) {
+            submenu->installEventFilter(no_replay);
+        }
+    }
     return menu;
 }
 

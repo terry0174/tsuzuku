@@ -111,7 +111,7 @@
 - [x] 3. 預覽模式：差兩個像素（1.2）。要加的測試：`test_PreviewPanel`：寬的 WebP（測試中產生）以縮小的尺寸解碼時只讀一次（修正前一直重新解碼）
 - [x] 4. 預覽模式：單頁的重新載入（1.4）、閱讀方向與錯誤說明（1.5）。要加的測試：`test_PreviewPanel`：單頁時重新排序後改變配對的選項，不重新載入、旋轉不變；雙頁時切換閱讀方向，錯誤說明移到那一頁的那一側
 - [x] 5. 預覽模式：滾輪（1.3）。要加的測試：`test_PreviewPanel`：觸控板的一次滑動（很多個小的捲動）只翻一頁，停頓之後的下一次滑動再翻一頁；滑鼠滾輪一格一頁；轉了一部分又反向一格就翻回去；停頓之後重新累積；縮放與翻頁各自累積（測試中指定事件的時間，不必等待）
-- [ ] 6. 關閉右鍵選單的點擊（1.7）。要加的測試：`test_MainWindow`：在頁面上按下以關閉預覽模式的右鍵選單時，選單設了不再送出的屬性（offscreen 不會重送，只能這樣檢查）
+- [x] 6. 關閉右鍵選單的點擊（1.7）。要加的測試：`test_MainWindow`：在頁面上按下以關閉預覽模式的右鍵選單時，選單設了不再送出的屬性（offscreen 不會重送，只能這樣檢查）
 - [ ] 7. 閱讀模式：目前的頁（2.1～2.3）。要加的測試：`test_ReadingPanel`：刪除目前的頁，補上來的頁有通知；End 之後版面變寬，目前的頁在畫面中；跳頁的滑行中按下，目前的頁是停下來的地方
 - [ ] 8. 閱讀模式：送達的頁（2.4～2.6）。要加的測試：`test_ReadingPanel`：暫時失敗的頁之後讀成功，高度是頁的高度；放大一級再很快縮回，頁仍是這個寬度的；`test_ReadingLoader`：同一個位置換了另一張圖，分段縮放用的是新的圖
 - [ ] 9. 閱讀模式：結尾的停頓（2.7）、找下一個資料夾時開啟（2.8）。要加的測試：`test_ReadingPanel`：上面的頁讀到尺寸時仍算停著；找下一個資料夾時顯示指定的頁，是那一頁、沒有資料夾的提示
@@ -184,6 +184,7 @@
 - 工作項目 3：「像素夠不夠」改為與縮小解碼會給的尺寸比（頁的尺寸 `FitWithin()` 顯示的大小，保留 1 像素的容許）。新增的測試 `test_PreviewPanel` 的 `setInterpolation_pageDecodedTwoPixelsShort_isReadOnce`：100×30 的 WebP 在 48×48 中顯示為 48×14，縮小解碼得到 46×14；從快取顯示後換內插演算法，修正前一直重新讀取，修正後讀一次、由 46×14 縮放為 48×14。WebP 在測試中以 libwebp 產生（`test_PreviewPanel` 連結 `WebP::webp`，同其他測試以編碼器產生圖片的做法）
 - 工作項目 4：配對的選項改變時，判斷這一組有沒有改變只在雙頁時做；切換閱讀方向時當作畫面的幾何改變（重新擺放錯誤說明、重畫）。新增的測試：`test_PreviewPanel` 的 `setPairingOptions_singlePageSortedAgain_pageNotLoadedAgain`（單頁、旋轉之後重新排序再改變配對的選項，不重新載入、旋轉不變）、`doublePage_readingDirectionChanged_errorMovesWithItsPage`，修正前都失敗
 - 工作項目 5：滾輪以事件的時間判斷停頓（0.25 秒）：停頓、反向時累積的餘數歸零；縮放與翻頁各自累積，用了一個另一個的餘數歸零；翻頁之後餘數歸零。一次滑動只翻一頁：觸控板的一次滑動（很多個不到一格的捲動）翻頁之後，同一個方向在停頓之前只捲動、不再翻頁；滑鼠滾輪的一格（一次就是整格）照舊一格一頁（實作時的決定 1）。新增的測試：`test_PreviewPanel` 的 `wheel_touchpadSwipe_turnsOnePage`（20 個 −30 修正前翻 5 頁）、`wheel_touchpadSwipeOverATallPage_scrollsOnButTurnsOnce`、`wheel_reversedAfterPartOfAStep_turnsBackAtOnce`、`wheel_pauseAfterPartOfAStep_startsAgain`、`wheel_zoomAfterPartOfATurn_eachAddsUpItsOwn`（修正前都失敗），以及 `wheel_stepsOfTheWheelInARow_turnAPageEach`（滑鼠滾輪連續轉，修正前後都通過）。測試的滾輪事件加上時間；`wheel_fittingPage_turnsAPagePerStep` 的觸控板半格改在停頓之後（同一次滑動不再翻第二頁，這是要的改變）
+- 工作項目 6：預覽模式的右鍵選單（與其中的子選單）裝上事件篩選器：左鍵在選單外面按下、位置在預覽面板上時，設定選單的 `Qt::WA_NoMouseReplay`（Qt 6.12 在最後一個彈出視窗關閉時看它決定要不要把按下再送給下面的元件；Qt 在送出滑鼠事件前會清掉這個屬性，所以在按下的處理中設定，同 `QMenu` 對開啟它的按鈕的做法）。工具列、滑桿等其他地方與右鍵照舊再送出（右鍵在別處按下，Windows 上照舊在那裡開新的選單）。以 Qt 6.12.1 的 `qapplication.cpp`（`closePopup()`）、`qwidgetwindow.cpp`、`qmenu.cpp` 確認。新增的測試 `test_MainWindow` 的 `previewContextMenu_closedByALeftPressOnThePage_pressNotGivenAgain`（offscreen 不會再送出，檢查屬性：左鍵在頁面上、從子選單也是不再送出；工具列、右鍵照舊），修正前失敗
 
 ## 驗收紀錄
 
