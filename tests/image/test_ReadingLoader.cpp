@@ -124,6 +124,7 @@ private slots:
     void scaleBands_band_isThatPartOfThePageScaledWhole();
     void scaleBands_anotherInterpolation_scaledAgainWithIt();
     void scaleBands_startedBeforeAnotherInterpolation_neverArrives();
+    void scaleBands_anotherPageAtTheSamePlace_scaledFromItsImage();
     void scaleBand_notEnlargedBeforehand_null();
     void cancel_workAskedFor_nothingArrives();
     void destructor_workRunning_dropsTheResults();
@@ -453,6 +454,31 @@ void TestReadingLoader::scaleBands_startedBeforeAnotherInterpolation_neverArrive
     QVERIFY(Settle());
     QCOMPARE(scaled.count(), 0);
     QVERIFY(!pages.IsScaling(0, 0));
+}
+
+void TestReadingLoader::scaleBands_anotherPageAtTheSamePlace_scaledFromItsImage()
+{
+    // M23 (the full review): the pages listed again (one deleted, sorted
+    // again), another page at the same place shown at the same size: the
+    // band asked for of the page before was kept, and arrived for this one.
+    const QSize size(60, 1400);
+    QImage other(30, 700, QImage::Format_RGB32);
+    other.fill(Qt::red);
+    ReadingLoader pages(*loader_, *scheduler_);
+    pages.SetInterpolation(Interpolation::Bicubic);
+    QSignalSpy scaled(&pages, &ReadingLoader::BandScaled);
+    {
+        LaneGate decoding(*scheduler_, TaskScheduler::Lane::Decode);
+        pages.ScaleBands({ReadingLoader::BandRequest{
+            .page = 0, .band = 0, .image = Pattern(30, 700), .size = size, .in_view = true}});
+        pages.ScaleBands({ReadingLoader::BandRequest{
+            .page = 0, .band = 0, .image = other, .size = size, .in_view = true}});
+    }
+    QVERIFY(Settle());
+    QCOMPARE(scaled.count(), 1);
+    const auto band = scaled.first().at(3).value<QImage>();
+    const QImage whole = Resampler::Scale(other, size, Interpolation::Bicubic);
+    QVERIFY(LargestDifference(band, whole.copy(0, 0, 60, 1024)) <= 1);
 }
 
 void TestReadingLoader::scaleBand_notEnlargedBeforehand_null()

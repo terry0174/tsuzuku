@@ -137,7 +137,8 @@ private:
         std::shared_ptr<std::atomic<bool>> started;
         VfsPath path;  // pages
         int width = 0;
-        QSize size;  // bands
+        QSize size;            // bands
+        qint64 image_key = 0;  // bands: the page's image (QImage::cacheKey())
         Interpolation interpolation = Interpolation::Bilinear;
         bool in_view = false;
     };

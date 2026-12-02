@@ -7,6 +7,7 @@
 #include <QLabel>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QTest>
 #include <QWheelEvent>
@@ -238,6 +239,8 @@ private slots:
     void pageDeleted_theNextPageTakesItsPlace_toldTheCurrentPageChanged();
     void scrollToBottom_thenPagesWider_currentPageInView();
     void mousePress_whileGlidingToAJump_currentPageWhereItStops();
+    void pageFailedForNow_readLater_laidOutAtItsSize();
+    void chooseWidthPercent_backBeforeTheOtherWidthArrived_keepsThePageForTheWidth();
     void debugOverlay_shown_thePagesInViewAndWhereTheyCameFrom();
     void debugOverlay_hidden_framesNotCounted();
 
@@ -2498,6 +2501,58 @@ void TestReadingPanel::mousePress_whileGlidingToAJump_currentPageWhereItStops()
     QMouseEvent release(QEvent::MouseButtonRelease, at, panel->viewport()->mapToGlobal(at),
                         Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
     QApplication::sendEvent(panel->viewport(), &release);
+}
+
+void TestReadingPanel::pageFailedForNow_readLater_laidOutAtItsSize()
+{
+    // M23 (the full review): a page that could not be read for now (memory
+    // ran out) is a block as high as its error. Read again once it came near
+    // again, it stayed squeezed into that block: its size, as read from its
+    // header, was known already. 300×450 in a column 300 wide.
+    backend_->SetReadError(PagePath(1).host, VfsError::Kind::OutOfMemory);
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(300, 400));
+    QVERIFY(panel);
+    QVERIFY(ShowAndSettle(*panel, 0));
+    panel->SetScroll(panel->GetLayout().GetPageTop(1) + 10);
+    QTRY_VERIFY_WITH_TIMEOUT(
+        panel->GetLoadedPage(1) != nullptr && panel->GetLoadedPage(1)->error.has_value(),
+        kTimeoutMs);
+    QVERIFY(panel->GetLayout().GetPageHeight(1) < 450);  // its error's block
+    backend_->ClearReadError(PagePath(1).host);
+    panel->SetScroll(0);  // away from it: let go of
+    QVERIFY(panel->GetLoadedPage(1) == nullptr);
+    panel->SetScroll(panel->GetLayout().GetPageTop(1) + 10);
+    QTRY_VERIFY_WITH_TIMEOUT(
+        panel->GetLoadedPage(1) != nullptr && !panel->GetLoadedPage(1)->error.has_value(),
+        kTimeoutMs);
+    QCOMPARE(panel->GetLayout().GetPageHeight(1), 450);
+}
+
+void TestReadingPanel::chooseWidthPercent_backBeforeTheOtherWidthArrived_keepsThePageForTheWidth()
+{
+    // M23 (the full review): a step narrower and back before the page for
+    // the narrower column arrived: it arrived anyway and took the place of
+    // the page as wide as the column, drawn enlarged until scrolled.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 120));
+    QVERIFY(panel);
+    QVERIFY(ShowAndSettle(*panel, 0));
+    QCOMPARE(DrawnSize(*panel->GetLoadedPage(0)), QSize(100, 150));
+    const int reads = backend_->GetReadCount(PagePath(0));
+    backend_->BlockRead(PagePath(0));
+    const auto unblock = qScopeGuard([this] { backend_->UnblockRead(PagePath(0)); });
+    panel->SetWidthPercent(50);
+    QTRY_COMPARE_WITH_TIMEOUT(backend_->GetReadCount(PagePath(0)), reads + 1, kTimeoutMs);
+    panel->SetWidthPercent(100);
+    backend_->UnblockRead(PagePath(0));
+    // Arrived: read, decoded, and handed over through the event loop.
+    QVERIFY(scheduler_->WaitForIdle(kTimeoutMs));
+    QCoreApplication::sendPostedEvents();
+    QVERIFY(scheduler_->WaitForIdle(kTimeoutMs));
+    QCoreApplication::sendPostedEvents();
+    QVERIFY(panel->GetLoadedPage(0) != nullptr);
+    QCOMPARE(DrawnSize(*panel->GetLoadedPage(0)), QSize(100, 150));
 }
 
 void TestReadingPanel::debugOverlay_shown_thePagesInViewAndWhereTheyCameFrom()

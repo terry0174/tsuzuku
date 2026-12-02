@@ -1069,6 +1069,14 @@ void ReadingPanel::OnPageLoaded(int page, const LoadedPage& loaded)
     if (page < 0 || page >= GetPageCount() || pages_.at(page).path != loaded.path) {
         return;  // of another listing
     }
+    // Asked for at another width (a step narrower and back at once), it may
+    // arrive once the page as wide as the column is there: that one stays
+    // (M23: drawn enlarged from this one until scrolled).
+    if (const auto have = loaded_.constFind(page); have != loaded_.cend() &&
+                                                   have->path == loaded.path && IsUsable(*have) &&
+                                                   !IsUsable(loaded)) {
+        return;
+    }
     const QSize before = GetKnownSize(page);
     cache_->Insert(ImageCache::KeyFor(pages_.at(page)), loaded);
     UpdateAnimationRoom();  // a page kept arrived: the frames' room is less
@@ -1077,9 +1085,11 @@ void ReadingPanel::OnPageLoaded(int page, const LoadedPage& loaded)
         asked->arrived = true;  // as asked for last: the loader drops the others
     }
     from_cache_.remove(page);  // read for the view
-    if ((!loaded.size.isEmpty() && loaded.size != before) || loaded.error) {
-        // Its size as decoded, or its error's block: the view stays where it
-        // is.
+    if ((!loaded.size.isEmpty() && loaded.size != before) || loaded.error ||
+        layout_.IsBlock(page)) {
+        // Its size as decoded, or its error's block, or its size in place of
+        // the block of an error that passed (M23: its size, as read from its
+        // header, was known): the view stays where it is.
         UpdateLayout();
         UpdateView();
         return;

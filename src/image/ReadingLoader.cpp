@@ -191,7 +191,10 @@ void ReadingLoader::ScaleBands(const QList<BandRequest>& requests)
         asked.insert(key);
         const auto it = bands_.find(key);
         if (it != bands_.end()) {
-            const bool same = it->size == request.size && it->interpolation == interpolation_;
+            // Of the same image: another page may be at the same place, the
+            // pages listed again (M23).
+            const bool same = it->size == request.size && it->interpolation == interpolation_ &&
+                              it->image_key == request.image.cacheKey();
             if (same && (it->started->load() || it->in_view || !request.in_view)) {
                 continue;
             }
@@ -314,6 +317,7 @@ void ReadingLoader::SubmitBand(const BandRequest& request)
     work.token = std::make_shared<TaskToken>();
     work.started = std::make_shared<std::atomic<bool>>(false);
     work.size = request.size;
+    work.image_key = request.image.cacheKey();
     work.interpolation = interpolation_;
     work.in_view = request.in_view;
     const auto priority =

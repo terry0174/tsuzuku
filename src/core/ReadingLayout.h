@@ -59,6 +59,8 @@ public:
     // the column's width, in place of their sizes: those that failed, as
     // high as their error (M14-02). Not estimated.
     void SetBlocks(const QHash<int, qint64>& heights);
+    // Whether page is laid out as a block (SetBlocks()).
+    bool IsBlock(int page) const { return blocks_.contains(page); }
     void SetViewSize(QSize size);
     void SetOptions(const Options& options);
     const Options& GetOptions() const { return options_; }
