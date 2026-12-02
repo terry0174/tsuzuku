@@ -1,6 +1,6 @@
 # M23 介面這一側的修正（1.0.3）
 
-- 狀態：進行中（2026-12-03 開始，同日計畫定案）
+- 狀態：驗收中（2026-12-03 第一次交付）。2026-12-03 開始，同日計畫定案
 - 分支：`m23-ui-fixes`
 - 對應的工作項目：project_plan.md「1.0 之後的維護」；2026-12-01 全面審查找到的介面這一側的 bug（預覽模式、閱讀模式、主視窗、縮圖模式、快速鍵、設定、書籤）
 
@@ -122,7 +122,7 @@
 - [x] 14. 設定對話框：說明中的按鍵（4.2）、滑桿（4.3）、關閉時輸入中的欄位（4.4）。要加的測試：`test_SettingsDialog`：在快速鍵頁改了除錯覆蓋層的按鍵，進階頁的說明跟著變；改了放大、縮小、切換顯示方式的按鍵，閱讀模式頁寬度的說明跟著變；不在級距上的值拉走再拉回，標籤是設定的值；數字欄打了數字按 Esc，與按「關閉」相同
 - [x] 15. 書籤：拖進自己（4.5）、放回原處（4.6）。要加的測試：`test_BookmarkTreeModel`、`test_BookmarkManagerDialog`：資料夾不能放進自己或自己裡面的資料夾，拖曳經過時不接受；`test_BookmarkStore`：移到原本的位置，不改變、不發出改變
 - [x] 16. `CHANGELOG.md` 的 1.0.3（英文與正體中文）
-- [ ] 17. 交付前：`/code-review`；Windows 全部測試、clang-check；WSL 的 Debug 與 Release；`ci.yml`；發布流程（`test-release-*` 的 tag）做出 1.0.3，AppImage 放到 WSL 的 `~/release`；驗收說明
+- [x] 17. 交付前：`/code-review`；Windows 全部測試、clang-check；WSL 的 Debug 與 Release；`ci.yml`；發布流程（`test-release-*` 的 tag）做出 1.0.3，AppImage 放到 WSL 的 `~/release`；驗收說明
 
 ## 驗收清單
 
@@ -173,6 +173,24 @@
 
 ## 驗收說明
 
+**第一次交付（2026-12-03）**：
+
+- **完成**：工作項目 1–17（範圍的 29 項；網路位置的停頓移到待處理清單 M23-R1）：
+  - 預覽模式：雙頁時被刪除的另一頁換成補上來的頁，右鍵選單的操作是按的那一頁；觸控板一次滑動翻一頁、滾輪的餘數歸零；關閉右鍵選單的點擊不翻頁；單頁時關閉設定不重新載入；寬的頁不再一直重新讀取；切換閱讀方向時錯誤說明跟著頁
+  - 閱讀模式：刪除一頁之後位置欄、閱讀歷史、圖片資訊跟著補上來的頁；目前的頁是畫面中的頁（End 之後放大、滑行中按下）；送達的頁的高度、寬度、分段縮放；結尾的停頓；找下一個資料夾時開啟的圖片
+  - 主視窗、縮圖、快速鍵：Ctrl＋數字鍵盤的「+」；輸入縮放比例時點頁碼；排序立即存檔；改名時打的字；新增資料夾後離開；快速鍵欄只按修飾鍵；匯入時的連鎖衝突
+  - 設定、書籤、拖曳：拖曳中跳出對話框；Esc 與 × 套用打的數字；說明中的按鍵；滑桿的值；書籤拖進自己、放回原處
+  - 版本 1.0.3 與 `CHANGELOG.md`
+  - 測試與檢查（`25b4146`）：Windows 全部 110 個測試通過（每個工作項目各跑一次），建置沒有警告，格式與 clang-check（250 個檔案）通過；WSL 的 Debug、Release 沒有警告、109 個全部通過；CI（46964548560）格式、Linux、Windows、覆蓋率（行 93.0%、函式 97.2%）、模糊測試、Sanitizers 通過；macOS 的工作兩次都沒有分到 GitHub 的執行環境（macOS 的容量不足，排隊 15 分鐘後取消），以 clang-check 代替，恢復後補跑（macOS 不發布，這個節點沒有改 macOS 才編譯的程式）
+- **要驗收的檔案**：發布流程做出的 1.0.3（https://github.com/terry0174/tsuzuku/actions/runs/46964645314 ，`25b4146`）。在那次執行的頁面下載 `windows` artifact（安裝檔與可攜版）；AppImage 已放在 WSL 的 `~/release/Tsuzuku-1.0.3-x86_64.AppImage`（第 13 項）
+- **要驗收的**：驗收清單第 1–14 項。觸控板（第 12 項）、關閉右鍵選單的點擊（第 11 項）、Esc 與 ×（第 10 項）、拖曳中的對話框（第 14 項）在 offscreen 的測試中只能模擬，要在真正的桌面確認
+- **改了的既有測試**：
+  - `test_PreviewPanel` 的測試小工具 `Wheel()` 加上事件的時間；`wheel_fittingPage_turnsAPagePerStep` 的觸控板半格改在停頓之後（同一次滑動不再翻第二頁，是待確認問題 1 的 A 要的改變），其他檢查不變
+  - `test_SettingsDialog` 的測試小工具 `Record()` 先在欄位中按一個按鍵再設定按鍵，同實際的記錄（修正後只設定按鍵不算記錄）；用它的測試檢查的內容不變
+- **程式碼審查**：6 項，都不修改，理由見工作紀錄
+- **請負責人確認**：實作時的決定 1–4，特別是 1：高解析度或自由轉動的滾輪（一格分成幾個小的事件，例如部分 Logitech 滑鼠的平滑捲動）連續轉動時也只翻一頁，停一下再轉才翻下一頁（Windows 上分不出它與觸控板）
+- **通過後**：合併到 main（ff）並 push；tag `v1.0.3` 並 push，發布流程建立 Release 的草稿，由負責人發布；版本號改回 1.1.0
+
 ## 工作紀錄
 
 ### 2026-12-03
@@ -199,6 +217,18 @@
 - 工作項目 14：`SettingsDialog::done()` 先讓輸入中的欄位失去焦點再關閉（Esc、×、「關閉」都經過它）；除錯覆蓋層與閱讀模式頁寬度的說明由目前的快速鍵產生，快速鍵管理員的 `ShortcutChanged` 時更新（寬度的說明列出有按鍵的切換顯示方式、放大、縮小，都沒有時只說工具列；翻譯新增兩句與按鍵之間的「、」，中文的長度與原本相同）；滑桿放開時標籤先還原為設定的值（值有改變時 `valueChanged` 隨後更新）。新增的測試：`test_SettingsDialog` 的 `notes_overlayKeyChangedOnItsTab_sayTheNewKey`、`notes_readingKeysChanged_sayTheNewKeys`、`slider_valueBetweenStepsDraggedAwayAndBack_showsTheSetting`、`numberBoxes_numberTypedThenEscapeOrClosed_appliedAsWithClose`，修正前都失敗。最後一個在 offscreen 原本也通過：offscreen 隱藏視窗時立刻送出「視窗不再啟用」的失去焦點，打的值因此套用；Windows 上這個事件在對話框刪除之後才到（主視窗的 `OnSettings()`）。測試因此擋掉這個原因的失去焦點，模擬 Windows 的順序（實作時的決定 4）
 - 工作項目 15：`BookmarkTreeModel::canDropMimeData()` 從目標往上找到書籤列，經過拖曳中的資料夾就不接受（與書籤列的 `CanDropInto()` 相同）；`BookmarkStore::Move()` 在同一個資料夾中、位置就是原本的位置時回報成功而不改變、不存檔、不發出 `Changed()`（`MoveBefore()` 因此照常往下一個位置）。新增的測試：`test_BookmarkStore` 的 `moveBefore_whereItIs_changesNothing`（修正前發出 5 次改變）、`test_BookmarkTreeModel` 的 `canDropMimeData_aFolderIntoItselfOrOneInIt_refused`、`test_BookmarkManagerDialog` 的 `dragMove_aFolderOverAFolderInIt_isRefused`，修正前都失敗
 - 工作項目 16：`CHANGELOG.md` 的 1.0.3（英文與正體中文，依 1.0.2 的格式：九類修正、下載、已知的限制）
+- 工作項目 17：交付前的程式碼審查（`/code-review`，這個分支對 main）6 項，都不修改：
+  1. 高解析度或自由轉動的滾輪（一格分成幾個小的事件）連續轉動時只翻一頁：Windows 上 Qt 分不出觸控板與這種滾輪（兩者都是不到一格的滾輪事件，沒有滑動的開始與結束），是「一次滑動只翻一頁」的取捨，已記在實作時的決定 1，交付時請負責人確認
+  2. `KeepJump()` 在畫面沒有高度或畫面中沒有頁時放掉跳頁：這兩種情形畫面中間的頁就是跳到的那一頁（`GoToPage()` 把捲動放在那一頁的頂端；最後一頁之後的結尾也算最後一頁），目前的頁不變
+  3. `ShowPage()` 在找到下一個資料夾、正在列出它時也取消：與預覽模式的 `LoadPage()` 相同；這時從別處要求的頁（例如復原刪除的那一頁）不在新的資料夾中，新的資料夾照常從頂端顯示，只是沒有資料夾名稱的提示
+  4. 新增資料夾後離開又回來（兩次列出都還沒完成）時仍會編輯新資料夾的名稱：回到的就是新增它的資料夾，照常
+  5. 寬度的說明以「, 」連接按鍵，與兩段按鍵（匯入的）的「, 」相同：只在英文介面、有兩段按鍵時；中文是「、」
+  6. 點頁碼開始跳頁時不套用打到一半的縮放比例：與點別處（位置欄、頁面）結束輸入相同，只有 Enter 套用
+- clang-check：250 個檔案沒有問題
+- WSL（`25b4146`）：Debug、Release 建置沒有警告，109 個測試全部通過
+- 發布流程（tag `test-release-9`，執行 46964645314，之後刪除 tag）：Windows 的安裝檔與可攜版（安裝、開啟、移除的檢查）、Linux 的 AppImage（Ubuntu 24.04 上開啟）都成功；AppImage 放到 WSL 的 `~/release`
+- CI（46964548560，`25b4146`）：格式、Linux、Windows、覆蓋率（行 93.0%、函式 97.2%）、模糊測試、Sanitizers 通過；macOS 的工作沒有分到 GitHub 的 macOS 執行環境（「容量不足」，排隊 15 分鐘後取消），重新執行一次也一樣；以 clang-check 代替，恢復後補跑
+- 第一次交付（驗收說明）；roadmap v2.48，M23 改為驗收中
 
 ## 驗收紀錄
 
