@@ -173,11 +173,16 @@ QString ImageInfoDialog::GetText() const
 
 void ImageInfoDialog::hideEvent(QHideEvent* event)
 {
-    loader_.CancelOriginal();
-    image_.reset();
-    loaded_ = false;
-    facts_.clear();
-    warnings_.clear();
+    // Closed: what it shows goes. Hidden by the system (X11's window manager
+    // minimizes it with the main window, docs/milestones/M24-core-fixes.md),
+    // it stays, and an image loading still shows once loaded.
+    if (!event->spontaneous()) {
+        loader_.CancelOriginal();
+        image_.reset();
+        loaded_ = false;
+        facts_.clear();
+        warnings_.clear();
+    }
     QDialog::hideEvent(event);
 }
 

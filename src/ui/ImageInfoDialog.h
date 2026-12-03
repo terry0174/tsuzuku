@@ -50,6 +50,7 @@ signals:
 
 protected:
     // Closed: the loading stops, and the image is loaded again when shown.
+    // Hidden by the system (minimized), nothing changes.
     void hideEvent(QHideEvent* event) override;
 
 private:

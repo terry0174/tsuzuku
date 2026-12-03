@@ -123,7 +123,7 @@
 - [x] 14. 頁的形狀：讀取失敗的重試、一格的動畫（3.5、3.6）。要加的測試：`test_PageSizeScanner`：讀取失敗的檔案下次掃描再讀（既有的測試拆成損毀與讀取失敗）；`test_PreviewPanel`：一格的動畫 WebP（64 KB 以上）讀過再離開快取，配對不變
 - [x] 15. Linux：只改大小寫的改名、在檔案管理員中顯示（4.1、4.2）。要加的測試：`test_FileOperations`：名稱只差大小寫時照檔案系統（分大小寫時，兩個檔案、指向它的符號連結不是同一個項目），硬連結不是（Linux、macOS；計畫原為「是」，見實作時的決定 6）；`rename_onlyTheCase_renamesIt` 與 `test_UndoHistory` 的 `check_renameOfTheCaseOnly_canBeUndone` 在 WSL 的 `/mnt/c` 上執行確認；檔案管理員很慢時立刻回來，失敗時開啟資料夾，成功時不開別的（代換 D-Bus 的呼叫，各平台都執行，不會開出視窗）
 - [ ] 16. Linux：缺少轉換表（4.3）。要加的測試：`test_FilenameDecoder`（Linux、macOS）：開不了轉換器時 ASCII 照舊、只警告一次；`test_EnvironmentInfo`：列出缺少的編碼
-- [ ] 17. 圖片資訊的隱藏（4.4）。要加的測試：`test_ImageInfoDialog`：最小化再還原，內容還在；讀取中最小化，讀取照常完成；關閉時清掉
+- [x] 17. 圖片資訊的隱藏（4.4）。要加的測試：`test_ImageInfoDialog`：最小化再還原，內容還在；讀取中最小化，讀取照常完成；關閉時清掉
 - [ ] 18. 當機處理（5.1、5.2）。要加的測試：`test_CrashHandler`：路徑太長時安裝失敗並說明（不結束程式）；背景執行緒的堆疊溢位留下傾印（先寫，結果決定要不要修改）
 - [ ] 19. 第二個執行個體（1.4）：先改 project_plan 的「只開一個視窗」。要加的測試：`test_SingleInstance`：已在執行的程式連得上但不回答時，等到時限後回報「沒有回應」，路徑之後也不會被開啟（取代原本「自己開」的測試，交付時說明）；拿著名稱卻一直沒有等待連線時相同；對方關掉連線時照舊接手
 - [ ] 20. `CHANGELOG.md` 的 1.0.4（英文與正體中文）
@@ -208,6 +208,7 @@
 - 工作項目 13：給 Qt 的讀取上限以每像素 16 位元組計算；`QtDecoder::DecodeMemory()` 照 Qt 解出的格式估計（16 位元的 TIFF 每像素 12、浮點數 20，8 位元照舊 8）；`ThumbnailService::ForgetFailures()`，主視窗在調高像素上限時忘掉「太大」的縮圖。新增 4 個測試（`test_ImageLoader`、`test_QtDecoder`（2 列）、`test_ThumbnailService`、`test_MainWindow`，修正前都失敗）；`test_ImageLoader` 既有的 Qt 上限的測試改為檢查每像素 16 位元組（更嚴格）。Windows 建置沒有警告，110 個測試全部通過
 - 工作項目 14：`PageSizeScanner` 只記住讀到的與損毀的檔頭，讀不到、記憶體不足、例外的下次掃描再讀（實作時的決定 4）；`PageSizeScanner::Learn()`，預覽面板在頁放進快取時告訴它讀到的形狀，一格的動畫離開快取之後照讀到的配對（實作時的決定 5）。新增 5 個測試（`test_PageSizeScanner` 4 個、`test_PreviewPanel` 1 個，修正前都失敗；`Learn()` 之後讀到的檔頭不取代它的測試，也以沒有這個保護的實作確認會失敗）；既有的 `scan_unreadableFile_countsAsReadWithoutASize` 改為找不到的檔案下次掃描再讀（損毀的照舊不再讀），是需求的改變（設計重點 3.5）。一格的動畫 WebP（64 KB 以上）由測試在檔案中加上不認得的區塊做出，放在 `tests/image/WholeFrames.h`
 - 工作項目 15：`IsSameItem()`（實作時的決定 6），改名之前的檢查、`RenameItem()`、復原時的檢查三處都用它；Linux 的「在檔案管理員中顯示」改以 Qt 的 D-Bus 模組非同步呼叫（`ShowItemsInFileManager()`，實作時的決定 7），`tsuzuku_core` 在 Linux 連結 Qt6::DBus，不再執行 `dbus-send`。新增 7 個測試（`test_FileOperations`：D-Bus 的流程 5 個、各平台執行；是不是同一個項目 2 個，硬連結的只在 Linux、macOS）；WSL 的 `/mnt/c` 上 `rename_onlyTheCase_renamesIt`、`check_renameOfTheCaseOnly_canBeUndone` 修正前失敗（「這裡已經有名為…的項目」、「…的位置已經有其他項目」）、修正後通過，WSL 的 ext4 上 `test_FileOperations` 全部通過。待處理清單的 M22-R2 完成
+- 工作項目 17：`ImageInfoDialog::hideEvent()` 只在不是系統造成的隱藏（關閉）時清掉內容、停止讀取；最小化時內容與讀取照舊。新增 2 個測試（`test_ImageInfoDialog`：最小化再還原、讀取中最小化，修正前都失敗；offscreen 的 `setWindowState(Qt::WindowMinimized)` 送出系統的隱藏），讀取中的測試以讀取可以暫停的檔案系統後端（測試中的子類別）進行
 
 ## 驗收紀錄
 

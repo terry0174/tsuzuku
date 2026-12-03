@@ -5,11 +5,14 @@
 #include <QGuiApplication>
 #include <QImageReader>
 #include <QLocale>
+#include <QMutex>
 #include <QPushButton>
 #include <QRegularExpression>
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QWaitCondition>
 
 #include <memory>
 #include <optional>
@@ -43,6 +46,40 @@ VfsNode NodeOf(const QString& name)
     return node;
 }
 
+// The file system, where reading a file can be made to wait (as on a slow
+// disk) until it is let go.
+class BlockingBackend : public FileSystemBackend {
+public:
+    VfsData Read(const VfsPath& path, qint64 max_size) override
+    {
+        {
+            QMutexLocker lock(&mutex_);
+            while (path == blocked_) {
+                let_go_.wait(&mutex_);
+            }
+        }
+        return FileSystemBackend::Read(path, max_size);
+    }
+
+    void Block(const VfsPath& path)
+    {
+        const QMutexLocker lock(&mutex_);
+        blocked_ = path;
+    }
+
+    void Unblock()
+    {
+        const QMutexLocker lock(&mutex_);
+        blocked_ = VfsPath();
+        let_go_.wakeAll();
+    }
+
+private:
+    QMutex mutex_;
+    QWaitCondition let_go_;
+    VfsPath blocked_;
+};
+
 }  // namespace
 
 class TestImageInfoDialog : public QObject {
@@ -64,12 +101,14 @@ private slots:
     void setImage_fileReplaced_isLoadedAgain();
     void setImage_none_saysTheItemIsNotAnImage();
     void copy_putsTheTextOnTheClipboard();
+    void minimized_keepsWhatItShowsAndClosedDropsIt();
+    void minimizedWhileLoading_showsTheImageOnceLoaded();
 
 private:
     // Gives the dialog the test image name and waits until it is shown.
     QString Describe(const QString& name);
 
-    FileSystemBackend backend_;
+    BlockingBackend backend_;
     std::unique_ptr<Vfs> vfs_;
     std::unique_ptr<ImageLoader> loader_;
     std::unique_ptr<TaskScheduler> scheduler_;
@@ -310,6 +349,45 @@ void TestImageInfoDialog::copy_putsTheTextOnTheClipboard()
     dialog_->findChild<QPushButton*>(QStringLiteral("copyButton"))->click();
 
     QCOMPARE(QGuiApplication::clipboard()->text(), dialog_->GetText());
+}
+
+void TestImageInfoDialog::minimized_keepsWhatItShowsAndClosedDropsIt()
+{
+    // Hidden by the system (X11's window manager minimizes it with the main
+    // window, M24): what it shows stays, and its copy too. Closed, it is
+    // dropped as before.
+    dialog_->show();
+    QVERIFY(QTest::qWaitForWindowExposed(dialog_.get()));
+    const QString text = Describe(QStringLiteral("png/rgb.png"));
+    dialog_->setWindowState(Qt::WindowMinimized);
+    QTRY_VERIFY(dialog_->isMinimized());
+    dialog_->setWindowState(Qt::WindowNoState);
+    QTRY_VERIFY(!dialog_->isMinimized());
+    QCOMPARE(dialog_->GetText(), text);
+    QVERIFY(!dialog_->IsLoading());
+
+    dialog_->close();
+    QCOMPARE(dialog_->GetText(), QStringLiteral("The current item is not an image"));
+}
+
+void TestImageInfoDialog::minimizedWhileLoading_showsTheImageOnceLoaded()
+{
+    // Minimized while loading (M24: "Loading…" until another page).
+    dialog_->show();
+    QVERIFY(QTest::qWaitForWindowExposed(dialog_.get()));
+    backend_.Block(NodeOf(QStringLiteral("png/rgb.png")).path);
+    auto unblock = qScopeGuard([this] { backend_.Unblock(); });
+    QSignalSpy shown(dialog_.get(), &ImageInfoDialog::ImageShown);
+    dialog_->SetImage(NodeOf(QStringLiteral("png/rgb.png")));
+    dialog_->setWindowState(Qt::WindowMinimized);
+    QTRY_VERIFY(dialog_->isMinimized());
+    QVERIFY(dialog_->IsLoading());
+    unblock.dismiss();
+    backend_.Unblock();
+    QVERIFY(shown.wait());
+    dialog_->setWindowState(Qt::WindowNoState);
+    QVERIFY(!dialog_->IsLoading());
+    QVERIFY(dialog_->GetText().startsWith(QStringLiteral("Name: rgb.png\n")));
 }
 
 }  // namespace tsuzuku
