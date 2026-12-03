@@ -9,7 +9,7 @@
 ## 目前進度
 
 - **之後**：M24 核心這一側的修正（1.0.4）；其他項目在這三個節點之後再決定。2.0.0：書架（第七階段，短時間不處理）、Qt 的升級與 Windows 10 的去留
-- **最近完成**：M23 介面這一側的修正（2026-12-03，見 [M23-ui-fixes.md](milestones/M23-ui-fixes.md)）：tag `v1.0.3`，發布流程建立 1.0.3 的 GitHub Release 的草稿，負責人確認後發布。之前是 M22 嚴重問題的修正，1.0.2 已發布（2026-12-02，[GitHub Release](https://github.com/terry0174/tsuzuku/releases/tag/v1.0.2)）；M21 1.0 之後的修正，1.0.1 已發布（2026-12-01，[GitHub Release](https://github.com/terry0174/tsuzuku/releases/tag/v1.0.1)）；M20 打包與發布（1.0），1.0.0 已發布（[GitHub Release](https://github.com/terry0174/tsuzuku/releases/tag/v1.0.0)）
+- **最近完成**：M23 介面這一側的修正（2026-12-03，見 [M23-ui-fixes.md](milestones/M23-ui-fixes.md)）：tag `v1.0.3`，**1.0.3 已發布**（2026-12-03，[GitHub Release](https://github.com/terry0174/tsuzuku/releases/tag/v1.0.3)）。之前是 M22 嚴重問題的修正，1.0.2 已發布（2026-12-02，[GitHub Release](https://github.com/terry0174/tsuzuku/releases/tag/v1.0.2)）；M21 1.0 之後的修正，1.0.1 已發布（2026-12-01，[GitHub Release](https://github.com/terry0174/tsuzuku/releases/tag/v1.0.1)）；M20 打包與發布（1.0），1.0.0 已發布（[GitHub Release](https://github.com/terry0174/tsuzuku/releases/tag/v1.0.0)）
 
 ## 節點總覽
 
@@ -558,12 +558,15 @@
 
 ---
 
-**文件版本**：2.49
+**文件版本**：2.50
 **最後更新**：2026-12-03
 
 **更新說明**：
 
-**v2.49（本次更新）**：
+**v2.50（本次更新）**：
+- 1.0.3 已發布（2026-12-03，負責人確認發布流程建立的草稿後發布）
+
+**v2.49**：
 - M23 驗收通過（2026-12-03）：第一次交付之後通過；驗收時第 10 項改了兩次（M23-01、M23-02，需求變更：設定中打了還沒套用的值，Esc 只丟掉並離開欄位，× 丟掉並關閉）；實作時的決定 1–4 照現在的做法。M23 由「之後的節點」移到「1.0 之後」；M23-R1 留在待處理清單（日常試用後評估）。tag `v1.0.3`，發布流程建立 Release 的草稿，負責人發布
 
 **v2.48**：
