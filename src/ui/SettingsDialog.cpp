@@ -315,6 +315,14 @@ public:
     int GetValue() const { return value_; }
     // Shows value; applies it (on_changed) when it is another, as the user's.
     void SetValue(int value) { Commit(value); }
+    // Shows the value again, dropping what was typed; false when it was
+    // shown already (M23-02).
+    bool Revert()
+    {
+        const QString typed = currentText();
+        Show(value_);
+        return currentText() != typed;
+    }
 
     std::function<void(int)> on_changed;
 
@@ -2064,15 +2072,42 @@ void SettingsDialog::done(int result)
     // platform), and what was typed would apply. A press on Close took the
     // focus already, and applied it.
     if (QWidget* field = focusWidget()) {
-        if (auto* number = dynamic_cast<NumberCombo*>(field)) {
-            number->SetValue(number->GetValue());
-        } else if (auto* spin = qobject_cast<QSpinBox*>(field)) {
-            spin->setValue(spin->value());  // its text again, nothing pending
-        } else if (field == external_program_) {
-            external_program_->setText(settings_.GetExternalProgram());
-        }
+        DropTyped(field);
     }
     QDialog::done(result);
+}
+
+void SettingsDialog::keyPressEvent(QKeyEvent* event)
+{
+    // The field let Esc through (QDialog's: closes). With something typed in
+    // it, the field is left as well, with its setting shown again; as Esc in
+    // the shortcuts' search clears it before it closes.
+    if (event->matches(QKeySequence::Cancel)) {
+        if (QWidget* field = focusWidget(); field != nullptr && DropTyped(field)) {
+            field->clearFocus();
+            event->accept();
+            return;
+        }
+    }
+    QDialog::keyPressEvent(event);
+}
+
+bool SettingsDialog::DropTyped(QWidget* field)
+{
+    if (auto* number = dynamic_cast<NumberCombo*>(field)) {
+        return number->Revert();
+    }
+    if (auto* spin = qobject_cast<QSpinBox*>(field)) {
+        const QString typed = spin->text();
+        spin->setValue(spin->value());  // its text again, nothing pending
+        return spin->text() != typed;
+    }
+    if (field == external_program_) {
+        const QString typed = external_program_->text();
+        external_program_->setText(settings_.GetExternalProgram());
+        return external_program_->text() != typed;
+    }
+    return false;
 }
 
 QKeySequence SettingsDialog::GetShortcut(KeyContext context, KeyAction action) const

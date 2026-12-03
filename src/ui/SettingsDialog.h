@@ -43,9 +43,9 @@ public:
         restore_all_question_ = std::move(ask);
     }
 
-    // Esc and the title bar's × drop what is being typed and not yet applied
-    // (the font size, the numbers, the program): its setting stays (M23-01,
-    // the owner; it applied before). Close applies it, as leaving the field
+    // The title bar's × drops what is being typed and not yet applied (the
+    // font size, the numbers, the program): its setting stays (M23-01, the
+    // owner; it applied before). Close applies it, as leaving the field
     // does: its press takes the focus first.
     void done(int result) override;
 
@@ -56,8 +56,15 @@ signals:
 protected:
     void changeEvent(QEvent* event) override;
     void showEvent(QShowEvent* event) override;
+    // Esc in a field being typed in drops what was typed and leaves the
+    // field; the dialog stays open, Esc again closes it (M23-02, the owner).
+    void keyPressEvent(QKeyEvent* event) override;
 
 private:
+    // Shows field's setting again when it is one typed in (a number box, a
+    // spin box, the program): what was typed and not yet applied is
+    // dropped. False when nothing was.
+    bool DropTyped(QWidget* field);
     // First shown, before FitTheTallestPage(): within the width of the
     // screen; the tabs behind the tab bar's arrows when they are wider
     // (M18.5-07).

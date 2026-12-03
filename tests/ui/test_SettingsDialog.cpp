@@ -127,7 +127,8 @@ private slots:
     void language_other_showsTheRestartNote();
     void fontSize_firstItem_isTheSystemSize();
     void numberBoxes_numberTyped_appliedOnEnter();
-    void typedFields_thenEscapeOrClosed_keepTheirSettings();
+    void typedFields_thenEscape_droppedAndLeftWithTheDialogOpen();
+    void typedFields_thenTitleBarClose_dropped();
     void typedFields_thenCloseClicked_applied();
     void numberBoxes_firstItem_isTheSpecialValue();
     void numberBoxes_outOfRangeOrNotANumber_keepTheValue();
@@ -3295,37 +3296,65 @@ void TestSettingsDialog::numberBoxes_numberTyped_appliedOnEnter()
     }
 }
 
-void TestSettingsDialog::typedFields_thenEscapeOrClosed_keepTheirSettings()
+void TestSettingsDialog::typedFields_thenEscape_droppedAndLeftWithTheDialogOpen()
 {
-    // M23-01 (the owner, in the acceptance): typed in a field, neither
-    // entered nor left, then Esc or the title bar's x: what was typed is
-    // dropped, the setting and the field as they were. Hiding the dialog
-    // takes the focus from the field (Qt, as the active window hides, on
-    // every platform), which applied it: in 1.0.2, and in M23 on purpose.
+    // M23-02 (the owner, in the acceptance): typed in a field, neither
+    // entered nor left, then Esc: what was typed is dropped and the field
+    // left, the dialog stays open (M23-01 closed it); Esc again closes it.
+    // In a field with nothing typed, Esc closes it at once, as before.
     settings_->SetPreviewDisplayMode(DisplayMode::CustomScale);  // its scale enabled
     for (const TypedField& field : TypedFields()) {
-        for (const bool escape : {true, false}) {
-            const QString context = QStringLiteral("%1, %2").arg(
-                QLatin1String(field.name), escape ? QStringLiteral("Esc") : QStringLiteral("x"));
-            SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
-            auto* box = Find<QWidget>(dialog, field.name);
-            QVERIFY2(box != nullptr, qPrintable(context));
-            const QVariant setting = field.get(*settings_);
-            const QString shown = TextOf(box);
-            TypeOver(dialog, box, field.typed);
-            QVERIFY2(TextOf(box) != shown, qPrintable(context));              // typed
-            QVERIFY2(field.get(*settings_) == setting, qPrintable(context));  // not yet
-            if (escape) {
-                QTest::keyClick(QApplication::focusWidget(), Qt::Key_Escape);
-            } else {
-                dialog.close();
-            }
-            QVERIFY2(!dialog.isVisible(), qPrintable(context));
-            QVERIFY2(field.get(*settings_) == setting,
-                     qPrintable(context + QStringLiteral(": ") + field.get(*settings_).toString()));
-            QVERIFY2(TextOf(box) == shown,
-                     qPrintable(context + QStringLiteral(": ") + TextOf(box)));
-        }
+        SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+        auto* box = Find<QWidget>(dialog, field.name);
+        QVERIFY2(box != nullptr, field.name);
+        const QVariant setting = field.get(*settings_);
+        const QString shown = TextOf(box);
+        TypeOver(dialog, box, field.typed);
+        QVERIFY2(TextOf(box) != shown, field.name);  // typed
+        QTest::keyClick(box, Qt::Key_Escape);
+        QVERIFY2(dialog.isVisible(), field.name);
+        QVERIFY2(!box->hasFocus() && dialog.focusWidget() == nullptr, field.name);
+        QVERIFY2(TextOf(box) == shown,
+                 qPrintable(QStringLiteral("%1: %2").arg(QLatin1String(field.name), TextOf(box))));
+        QVERIFY2(field.get(*settings_) == setting, field.name);
+        QTest::keyClick(&dialog, Qt::Key_Escape);  // no field being typed in
+        QVERIFY2(!dialog.isVisible(), field.name);
+        QVERIFY2(field.get(*settings_) == setting, field.name);
+
+        dialog.show();
+        QVERIFY(QTest::qWaitForWindowActive(&dialog));
+        box->setFocus();
+        QVERIFY2(box->hasFocus(), field.name);
+        QTest::keyClick(box, Qt::Key_Escape);  // nothing typed
+        QVERIFY2(!dialog.isVisible(), field.name);
+        QVERIFY2(field.get(*settings_) == setting, field.name);
+    }
+}
+
+void TestSettingsDialog::typedFields_thenTitleBarClose_dropped()
+{
+    // M23-01 (the owner, in the acceptance): typed in a field, neither
+    // entered nor left, then the title bar's x: what was typed is dropped,
+    // the setting and the field as they were. Hiding the dialog takes the
+    // focus from the field (Qt, as the active window hides, on every
+    // platform), which applied it: in 1.0.2, and in M23 on purpose.
+    settings_->SetPreviewDisplayMode(DisplayMode::CustomScale);  // its scale enabled
+    for (const TypedField& field : TypedFields()) {
+        SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+        auto* box = Find<QWidget>(dialog, field.name);
+        QVERIFY2(box != nullptr, field.name);
+        const QVariant setting = field.get(*settings_);
+        const QString shown = TextOf(box);
+        TypeOver(dialog, box, field.typed);
+        QVERIFY2(TextOf(box) != shown, field.name);              // typed
+        QVERIFY2(field.get(*settings_) == setting, field.name);  // not yet
+        dialog.close();
+        QVERIFY2(!dialog.isVisible(), field.name);
+        QVERIFY2(field.get(*settings_) == setting,
+                 qPrintable(QStringLiteral("%1: %2").arg(QLatin1String(field.name),
+                                                         field.get(*settings_).toString())));
+        QVERIFY2(TextOf(box) == shown,
+                 qPrintable(QStringLiteral("%1: %2").arg(QLatin1String(field.name), TextOf(box))));
     }
 }
 
