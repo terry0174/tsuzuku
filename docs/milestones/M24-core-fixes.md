@@ -118,7 +118,7 @@
 - [x] 9. 正在閱讀的壓縮檔（2.2）。要加的測試：`test_ContentNavigator`：開始列出之前就通知；`test_MainWindow`：開啟壓縮過的 TAR，列出時就是正在閱讀的（沒有等別的讀取、解壓縮的資料留著）
 - [x] 10. 封面的列出中途停止（2.3）。要加的測試：`test_ArchiveBackend`：列出途中要求停止，提早結束、不留下開著的壓縮檔與快取，之後再列出是完整的；`test_LibarchiveReader`：列出時要求停止，不算開啟
 - [x] 11. 換檔名的編碼與找下一個資料夾（2.4）。要加的測試：`test_ContentNavigator`：找資料夾時重設壓縮檔中的路徑，通知尋找結束；`test_PreviewPanel`、`test_ReadingPanel`：之後在最後一頁按下一頁會再找資料夾，重新列出時留在原本的頁，閱讀模式不在讀取中
-- [ ] 12. 例外與依序播放（3.1、3.2）。要加的測試：`test_AnimationPlayer`：開啟時讀取丟出例外，說明不能播放並停在暫停；`test_FileActions`：複製圖片時讀取丟出例外，狀態列說明不能複製；`test_PreviewPanel`：「依序播放」時一個動畫只有一格（或損毀），另一個照常播放
+- [x] 12. 例外與依序播放（3.1、3.2）。要加的測試：`test_AnimationPlayer`：開啟時讀取丟出例外，說明不能播放並停在暫停；`test_FileActions`：複製圖片時讀取丟出例外，狀態列說明不能複製；`test_PreviewPanel`：「依序播放」時一個動畫只有一格（或損毀），另一個照常播放
 - [ ] 13. 像素上限：浮點數的 TIFF、太大的縮圖（3.3、3.4）。要加的測試：`test_ImageLoader`：超過像素上限一半的浮點數 TIFF 解得出來；`test_ThumbnailService`：「太大」的縮圖在調高上限、忘掉失敗之後做得出來；`test_MainWindow`：設定中調高像素上限，「太大」的縮圖不必按 F5 就出現
 - [ ] 14. 頁的形狀：讀取失敗的重試、一格的動畫（3.5、3.6）。要加的測試：`test_PageSizeScanner`：讀取失敗的檔案下次掃描再讀（既有的測試拆成損毀與讀取失敗）；`test_PreviewPanel`：一格的動畫 WebP（64 KB 以上）讀過再離開快取，配對不變
 - [ ] 15. Linux：只改大小寫的改名、在檔案管理員中顯示（4.1、4.2）。要加的測試：`test_FileOperations`（Linux、macOS）：硬連結是同一個項目，符號連結與它指向的不是，兩個檔案不是；`rename_onlyTheCase_renamesIt` 在 WSL 的 `/mnt/c` 上執行一次確認；（Linux）檔案管理員很慢時立刻回來，失敗時開啟資料夾，成功時不開別的（測試中代換 D-Bus 的呼叫，不會開出視窗）
@@ -200,6 +200,7 @@
 - WSL 的 Linux 建置（工作項目 8 之後）：建置沒有警告（libavif 的修補以 GCC 編譯也通過），`test_NaturalSort` 中工作項目 5 加的「一般的名稱的位置不變」失敗：它假設「[」排在數字之前，Linux 的測試環境以字碼比較，「[」在數字之後，修正前也是。測試寫錯了（依賴平台的排序規則），改為與修正前以同樣的規則比第一個字的結果相同
 - 工作項目 10：`ListingTurn` 加上 `stop`，`LibarchiveReader::ReadIndex()` 在等輪到之前與每一項之間問一次，要求停止時不算開啟、清掉列出時放進快取的資料；`ArchiveBackend` 自己的 `ListNames()` 把是否停止傳進去，M21 為封面做的停止（`Vfs::FindCover()`）因此用到它。等待輪到、7z 的檔頭、之後讀封面仍不能中途停止（設計重點 2.3）。新增 2 個測試（`test_LibarchiveReader`、`test_ArchiveBackend`，修正前都失敗）。待處理清單的 M21-R1 完成。Windows 建置沒有警告，110 個測試全部通過
 - 工作項目 11：`ContentNavigator::CancelFolderSearch()` 真的取消了進行中的尋找時送出 `FolderSearchCanceled`；預覽與閱讀模式只處理自己發起的尋找（同 `OnFolderNotFound()`），清除「正在找資料夾」的狀態（預覽模式也清除翻頁中，閱讀模式更新讀取中）。面板自己取消時先清除狀態再取消，處理函式不做事，翻到的頁的翻頁狀態不受影響。新增 3 個測試（`test_ContentNavigator`、`test_PreviewPanel`、`test_ReadingPanel`，修正前都失敗；預覽模式的也確認重新列出時留在原本的頁）。Windows 建置沒有警告，110 個測試全部通過
+- 工作項目 12：動畫的開啟與解碼、複製圖片的讀取與解碼，4 個工作照頁面的讀取接住例外（`ImageLoader::Unexpected()`）：開啟當成開啟失敗，解碼照記憶體不足停止（之後被要求就再播放），複製以失敗回報。`AnimationPlayer::CanPlay()`（兩格以上、開啟沒有失敗）；「依序播放」時輪到的那一個不能播放，就不再輪流，另一個照一般的方式播放。新增 4 個測試（`test_AnimationPlayer`、`test_FileActions`，以及 `test_PreviewPanel` 的 2 列，修正前都失敗；`test_FileActions` 的檔案系統後端換成讀取時可以丟出例外的子類別）；`WholeFrames()` 移到共用的 `tests/image/WholeFrames.h`。待處理清單的 M22-R1 完成。Windows 建置沒有警告，110 個測試全部通過
 
 ## 驗收紀錄
 

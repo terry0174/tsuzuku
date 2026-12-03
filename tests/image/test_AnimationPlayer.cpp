@@ -15,6 +15,7 @@
 
 #include "../vfs/FakeBackend.h"
 #include "TestImages.h"
+#include "WholeFrames.h"
 #include "image/AnimationPlayer.h"
 #include "image/ImageLoader.h"
 #include "image/PageLoader.h"
@@ -56,45 +57,7 @@ FrameTarget ScaledTo(QSize size, int quarter_turns = 0)
     return target;
 }
 
-QByteArray Le32(qsizetype value)
-{
-    const auto le = qToLittleEndian<quint32>(static_cast<quint32>(value));
-    return QByteArray(reinterpret_cast<const char*>(&le), 4);
-}
-
-// The two whole opaque frames of webp/animated.webp (a pattern, then the
-// pattern turned round), 500 ms each, over again until there are count:
-// frames that can each be decoded on their own (docs/milestones/
-// M12-animation.md, 同時解碼). Frame broken, if any, cannot be decoded: its
-// image is cut after the header.
-QByteArray WholeFrames(int count, int broken = -1)
-{
-    const QByteArray webp = ReadTestImage(QStringLiteral("webp/animated.webp"));
-    QByteArray body("WEBP");
-    QList<QByteArray> frames;
-    for (qsizetype at = 12; at + 8 <= webp.size();) {
-        const auto size = qFromLittleEndian<quint32>(webp.constData() + at + 4);
-        const QByteArray chunk = webp.mid(at, 8 + size + size % 2);
-        if (chunk.startsWith("ANMF")) {
-            frames.append(chunk);
-        } else {
-            body += chunk;  // VP8X, ANIM
-        }
-        at += chunk.size();
-    }
-    for (int i = 0; i < count; ++i) {
-        QByteArray frame = frames.at(i % frames.size());
-        if (i == broken) {
-            // Its 16 bytes (where, how long), then a VP8L chunk of the
-            // signature, the header (size, alpha) and 2 bytes of the image.
-            const QByteArray image = frame.mid(8 + 16 + 8, 7);
-            const QByteArray payload = frame.mid(8, 16) + "VP8L" + Le32(7) + image + '\0';
-            frame = "ANMF" + Le32(payload.size()) + payload;
-        }
-        body += frame;
-    }
-    return "RIFF" + Le32(body.size()) + body;
-}
+using test::WholeFrames;
 
 // Holds every decoding thread of scheduler until released: the frames wait.
 class DecodeGate {
@@ -177,6 +140,7 @@ private slots:
     void open_turnedTarget_framesAreTurned();
     void open_truncatedGif_playsTheWholeFrames();
     void open_unreadableFile_staysOnThePage();
+    void open_readThrows_staysOnThePage();
     void framesAtOnceFor_setting_isAutomaticOrAsSetWithinTheThreads();
     void open_independentFrames_decodesSeveralAtOnce();
     void open_framesDecodedInOrderOnly_decodesOneAtATime();
@@ -880,6 +844,23 @@ void TestAnimationPlayer::open_unreadableFile_staysOnThePage()
     QTest::ignoreMessage(QtWarningMsg,
                          QRegularExpression(QStringLiteral("Animation cannot be played")));
     player->Open(PathOf(QStringLiteral("corrupt.gif")), 2, kCanvas, AsDecoded());
+    QTRY_VERIFY_WITH_TIMEOUT(player->GetState() == AnimationPlayer::State::Paused, kTimeoutMs);
+    QVERIFY(WaitIdle());
+    QVERIFY(player->GetShownFrame() == nullptr);
+    QVERIFY(!player->IsIndicatorShown());
+}
+
+void TestAnimationPlayer::open_readThrows_staysOnThePage()
+{
+    // Reading it throws (M22-R1: an archive opened again, running out of
+    // memory): logged, and the page's image stays, as for a damaged file,
+    // nothing waited for (docs/milestones/M24-core-fixes.md).
+    backend_->ThrowOnRead(JoinPath(kFolder, QStringLiteral("animation.gif")));
+    const auto player = MakePlayer();
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("unknown exception")));
+    QTest::ignoreMessage(QtWarningMsg,
+                         QRegularExpression(QStringLiteral("Animation cannot be played")));
+    player->Open(PathOf(QStringLiteral("animation.gif")), 5, kCanvas, AsDecoded());
     QTRY_VERIFY_WITH_TIMEOUT(player->GetState() == AnimationPlayer::State::Paused, kTimeoutMs);
     QVERIFY(WaitIdle());
     QVERIFY(player->GetShownFrame() == nullptr);

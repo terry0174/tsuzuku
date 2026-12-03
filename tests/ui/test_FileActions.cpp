@@ -6,13 +6,16 @@
 #include <QGuiApplication>
 #include <QLineEdit>
 #include <QListView>
+#include <QScopeGuard>
 #include <QSemaphore>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
 
+#include <atomic>
 #include <functional>
 #include <memory>
+#include <new>
 #include <optional>
 #include <utility>
 
@@ -143,6 +146,21 @@ QByteArray Content(const QString& path)
     return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
 }
 
+// The file system, whose reads throw std::bad_alloc while throw_on_read, as
+// running out of memory does (M22-R1).
+class ThrowingFileSystemBackend : public FileSystemBackend {
+public:
+    VfsData Read(const VfsPath& path, qint64 max_size) override
+    {
+        if (throw_on_read) {
+            throw std::bad_alloc();
+        }
+        return FileSystemBackend::Read(path, max_size);
+    }
+
+    std::atomic<bool> throw_on_read = false;
+};
+
 }  // namespace
 
 class TestFileActions : public QObject {
@@ -171,6 +189,7 @@ private slots:
     void deleteText_followsTheTrashSetting();
     void copyImage_currentImage_putsTheDecodedImageOnTheClipboard();
     void copyImage_brokenImage_saysWhyInTheStatusBar();
+    void copyImage_readThrows_saysWhyInTheStatusBar();
     void copyImage_currentNotSelected_isDisabled();
     void copyImage_copying_isToldAsGoingOn();
     void copyImage_text_isCopyToClipboard();
@@ -289,7 +308,7 @@ private:
     std::unique_ptr<QTemporaryDir> trash_;
     std::unique_ptr<QTemporaryDir> config_;
     std::unique_ptr<Settings> settings_;
-    FileSystemBackend backend_;
+    ThrowingFileSystemBackend backend_;
     ArchiveBackend archives_;
     std::unique_ptr<Vfs> vfs_;
     std::unique_ptr<ContentNavigator> navigator_;
@@ -1502,6 +1521,21 @@ void TestFileActions::copyImage_brokenImage_saysWhyInTheStatusBar()
 {
     NavigateAndWait();
     Select({13});  // broken.jpg
+    QSignalSpy status(actions_.get(), &FileActions::StatusMessage);
+    actions_->CopyImage();
+    QTRY_VERIFY(!status.isEmpty() &&
+                status.last().first().toString().startsWith(QLatin1String("Cannot copy")));
+    QVERIFY(ui_.clipboard.isNull());
+}
+
+void TestFileActions::copyImage_readThrows_saysWhyInTheStatusBar()
+{
+    // Reading it throws (M22-R1: running out of memory): told as a failure,
+    // not "Copying…" with no outcome (docs/milestones/M24-core-fixes.md).
+    NavigateAndWait();
+    Select({1});  // 01.png
+    backend_.throw_on_read = true;
+    const auto reset = qScopeGuard([this] { backend_.throw_on_read = false; });
     QSignalSpy status(actions_.get(), &FileActions::StatusMessage);
     actions_->CopyImage();
     QTRY_VERIFY(!status.isEmpty() &&

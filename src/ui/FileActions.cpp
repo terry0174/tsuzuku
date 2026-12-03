@@ -954,7 +954,15 @@ void FileActions::CopyImage()
         TaskScheduler::Lane::Read, TaskScheduler::Priority::Current,
         [this, &loader, &scheduler, path, name, frame, generation](const TaskToken& /*token*/) {
             LoadError error;
-            std::optional<QByteArray> data = loader.Read(path, &error);
+            std::optional<QByteArray> data;
+            try {
+                data = loader.Read(path, &error);
+            } catch (const std::exception& exception) {
+                // Told as a failure (M22-R1), as the pages' reads.
+                error = ImageLoader::Unexpected(path, LoadError::Stage::Read, &exception);
+            } catch (...) {
+                error = ImageLoader::Unexpected(path, LoadError::Stage::Read, nullptr);
+            }
             if (!data) {
                 PostCopy(generation, name, std::nullopt, error);
                 return;
@@ -967,18 +975,25 @@ void FileActions::CopyImage()
                 TaskScheduler::Lane::Decode, TaskScheduler::Priority::Current,
                 [this, &loader, path, name, frame, generation,
                  bytes = std::move(*data)](const TaskToken& /*token*/) {
-                    if (frame > 0) {
-                        LoadError frame_error;
-                        std::optional<QImage> image =
-                            DecodeFrame(loader, path, bytes, frame, &frame_error);
-                        PostCopy(generation, name, std::move(image), frame_error);
-                        return;
-                    }
                     LoadError decode_error;
-                    std::optional<LoadedImage> loaded = loader.Decode(path, bytes, &decode_error);
-                    PostCopy(generation, name,
-                             loaded ? std::optional(std::move(loaded->image)) : std::nullopt,
-                             decode_error);
+                    std::optional<QImage> image;
+                    try {
+                        if (frame > 0) {
+                            image = DecodeFrame(loader, path, bytes, frame, &decode_error);
+                        } else if (std::optional<LoadedImage> loaded =
+                                       loader.Decode(path, bytes, &decode_error)) {
+                            image = std::move(loaded->image);
+                        }
+                    } catch (const std::exception& exception) {
+                        image.reset();
+                        decode_error =
+                            ImageLoader::Unexpected(path, LoadError::Stage::Decode, &exception);
+                    } catch (...) {
+                        image.reset();
+                        decode_error =
+                            ImageLoader::Unexpected(path, LoadError::Stage::Decode, nullptr);
+                    }
+                    PostCopy(generation, name, std::move(image), decode_error);
                 },
                 nullptr, memory);
         });

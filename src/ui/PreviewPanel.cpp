@@ -440,13 +440,30 @@ void PreviewPanel::OnAnimationStateChanged(int slot)
     UpdateAnimationActions();
     UpdateDebugOverlay();
     emit AnimationChanged();
-    if (slot != turn_slot_ || players_[slot]->GetState() != AnimationPlayer::State::Ended) {
+    if (slot != turn_slot_) {
+        return;
+    }
+    const int other = 1 - slot;
+    if (!players_[slot]->CanPlay()) {
+        // Its turn and nothing to play (fewer than two frames, or its file
+        // could not be opened): no more turns, the other plays as one alone
+        // does (docs/milestones/M24-core-fixes.md).
+        turn_slot_ = -1;
+        AnimationPlayer& alone = *players_[other];
+        alone.SetLoop(animation_loop_);
+        if (turns_by_itself_) {
+            alone.PlayJudged();
+        } else {
+            alone.Play();
+        }
+        return;
+    }
+    if (players_[slot]->GetState() != AnimationPlayer::State::Ended) {
         return;
     }
     // Its round ended, its last frame stays: the other's turn. Both played
     // once without looping: they stop, the lower page's turn when played
     // again.
-    const int other = 1 - slot;
     turn_slot_ = other;
     if (other == 0 && !animation_loop_) {
         return;

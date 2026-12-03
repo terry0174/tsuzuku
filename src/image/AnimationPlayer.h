@@ -144,6 +144,10 @@ public:
     // The frames as far as known: fewer when the decoder finds fewer, or
     // fails on one.
     int GetFrameCount() const { return frame_count_; }
+    // Whether it has something to play: two frames or more as far as known,
+    // and its file opened (docs/milestones/M24-core-fixes.md: taking turns,
+    // one that cannot play hands over).
+    bool CanPlay() const { return !open_failed_ && frame_count_ >= 2; }
     int GetPlays() const { return plays_; }
     // The frame shown and its target: none before the first is ready (the
     // page's image is drawn).
@@ -303,6 +307,7 @@ private:
     int generation_ = 0;
     TaskTokenPtr token_;
     int frame_count_ = 0;
+    bool open_failed_ = false;  // its file could not be read or opened
     int plays_ = 0;
     QSize size_;
     FrameTarget target_;

@@ -23,6 +23,7 @@
 #include <webp/encode.h>
 
 #include "../image/TestImages.h"
+#include "../image/WholeFrames.h"
 #include "../vfs/FakeBackend.h"
 #include "core/KeyAction.h"
 #include "core/KeyboardShortcutManager.h"
@@ -430,6 +431,8 @@ private slots:
     void doublePageAnimations_turnedAway_bothKeepTheirFrames();
     void doublePageAnimations_shownAlone_eachPlaysAsAPageAlone();
     void doublePageAnimations_inOrder_aRoundEachInTurn();
+    void doublePageAnimations_inOrderOneCannotPlay_theOtherPlays_data();
+    void doublePageAnimations_inOrderOneCannotPlay_theOtherPlays();
     void doublePageAnimations_inOrderWithoutLooping_eachPlaysOnce();
     void doublePageAnimations_inOrder_playedAndSteppedInTurn();
     void doublePageAnimations_inOrder_secondJudgedAtItsFirstTurn();
@@ -4606,6 +4609,35 @@ void TestPreviewPanel::doublePageAnimations_inOrder_aRoundEachInTurn()
     QVERIFY(second.IsPlaying());
     // The setting as it was: the turns are the panel's.
     QVERIFY(panel->GetAnimationLoop());
+}
+
+void TestPreviewPanel::doublePageAnimations_inOrderOneCannotPlay_theOtherPlays_data()
+{
+    // "In reading order" with an animation that cannot play (its frames
+    // after the first cannot be decoded: fewer than two): no more turns, the
+    // other plays as one alone does (docs/milestones/M24-core-fixes.md).
+    QTest::addColumn<QString>("cannot_play");
+    QTest::newRow("the lower page's, whose turn is first") << QStringLiteral("002.gif");
+    QTest::newRow("the other, after the lower page's round") << QStringLiteral("003.gif");
+}
+
+void TestPreviewPanel::doublePageAnimations_inOrderOneCannotPlay_theOtherPlays()
+{
+    QFETCH(QString, cannot_play);
+    QVERIFY(NavigateToDoubleAnimations());
+    backend_->AddFile(JoinPath(kDoubleAnimations, cannot_play), test::WholeFrames(6, 1));
+    const auto panel = MakeDoubleAnimationPanel(QSize(128, 48));
+    QVERIFY(panel);
+    panel->SetAnimationDoublePage(DoublePageAnimation::InOrder);
+    QVERIFY(ShowAndWait(*panel, PathIn(kDoubleAnimations, QStringLiteral("002.gif"))));
+    AnimationPlayer& first = panel->GetAnimation(0);
+    AnimationPlayer& second = panel->GetAnimation(1);
+    if (cannot_play == QLatin1String("002.gif")) {
+        QTRY_VERIFY_WITH_TIMEOUT(second.IsPlaying(), kTimeoutMs);
+        return;
+    }
+    QVERIFY(PlayRound(first));
+    QTRY_VERIFY_WITH_TIMEOUT(first.IsPlaying(), kTimeoutMs);  // on its own, looping
 }
 
 void TestPreviewPanel::doublePageAnimations_inOrderWithoutLooping_eachPlaysOnce()

@@ -110,6 +110,7 @@ void AnimationPlayer::Open(const VfsPath& path, int frame_count, QSize size,
     path_ = path;
     file_ = std::move(file);
     frame_count_ = std::max(frame_count, 1);
+    open_failed_ = false;
     size_ = size;
     target_ = target;
     delays_ = QList<int>(frame_count_, -1);
@@ -378,19 +379,31 @@ void AnimationPlayer::Start()
             }
             std::shared_ptr<AnimationDecoder> decoder;
             QString error;
-            LoadError load_error;
-            // The file as read for its page; read again only without it.
-            std::optional<QByteArray> data =
-                !file.isEmpty() ? std::optional(file) : loader.Read(path, &load_error);
-            if (!data) {
-                error = load_error.message;
-            } else {
-                DecodeError decode_error;
-                decoder = AnimationDecoder::Open(std::move(*data), loader.GetMaxPixels(),
-                                                 PageLoader::GetDecoderThreads(), &decode_error);
-                if (!decoder) {
-                    error = decode_error.message;
+            LoadError::Stage stage = LoadError::Stage::Read;
+            try {
+                LoadError load_error;
+                // The file as read for its page; read again only without it.
+                std::optional<QByteArray> data =
+                    !file.isEmpty() ? std::optional(file) : loader.Read(path, &load_error);
+                if (!data) {
+                    error = load_error.message;
+                } else {
+                    stage = LoadError::Stage::Decode;
+                    DecodeError decode_error;
+                    decoder =
+                        AnimationDecoder::Open(std::move(*data), loader.GetMaxPixels(),
+                                               PageLoader::GetDecoderThreads(), &decode_error);
+                    if (!decoder) {
+                        error = decode_error.message;
+                    }
                 }
+            } catch (const std::exception& exception) {
+                // As the pages' (M22-R1): told as not opened, not waited for.
+                decoder.reset();
+                error = ImageLoader::Unexpected(path, stage, &exception).message;
+            } catch (...) {
+                decoder.reset();
+                error = ImageLoader::Unexpected(path, stage, nullptr).message;
             }
             Post(receiver, [session, decoder = std::move(decoder), error](AnimationPlayer* player) {
                 player->OnOpened(session, decoder, error);
@@ -409,6 +422,7 @@ void AnimationPlayer::OnOpened(int session, std::shared_ptr<AnimationDecoder> de
     if (!decoder) {
         qCWarning(lcImage).noquote() << QStringLiteral("Animation cannot be played (%1): %2")
                                             .arg(error, path_.ToDisplayString());
+        open_failed_ = true;  // first: told with the state below (CanPlay())
         active_ = false;
         step_to_ = -1;
         judging_ = false;
@@ -523,7 +537,7 @@ void AnimationPlayer::SubmitDecode(int index, bool rewind, bool prepare, bool al
     scheduler_.Submit(
         TaskScheduler::Lane::Decode, TaskScheduler::Priority::Current,
         [receiver = receiver_, decoder = decoder_, target = target_, index, rewind, prepare, alone,
-         session = session_, generation = generation_](const TaskToken& token) {
+         session = session_, generation = generation_, path = path_](const TaskToken& token) {
             if (token.IsCancelled()) {
                 return;
             }
@@ -533,42 +547,57 @@ void AnimationPlayer::SubmitDecode(int index, bool rewind, bool prepare, bool al
             DecodeError error;
             QElapsedTimer timer;
             timer.start();
-            std::optional<AnimationFrame> frame;
-            if (alone) {
-                frame = decoder->DecodeAt(index, &error);
-                // Not the end: it may do once memory is free again.
-                decoded.stop = !frame && error.reason == LoadError::Reason::OutOfMemory;
-            } else if (!rewind || decoder->Rewind(&error)) {
-                frame = decoder->Next(&error);
-            } else {
+            try {
+                std::optional<AnimationFrame> frame;
+                if (alone) {
+                    frame = decoder->DecodeAt(index, &error);
+                    // Not the end: it may do once memory is free again.
+                    decoded.stop = !frame && error.reason == LoadError::Reason::OutOfMemory;
+                } else if (!rewind || decoder->Rewind(&error)) {
+                    frame = decoder->Next(&error);
+                } else {
+                    decoded.stop = true;
+                }
+                decoded.decode_ms = static_cast<double>(timer.nsecsElapsed()) / 1e6;
+                if (!frame) {
+                    decoded.error = error.message;  // empty: the end
+                } else {
+                    PreparedFrame prepared;
+                    prepared.delay_ms = frame->delay_ms;
+                    if (prepare) {
+                        timer.restart();
+                        if (target.size.isEmpty()) {
+                            prepared.image = frame->image;
+                        } else {
+                            prepared.image = PageLoader::ScaleSafely(
+                                frame->image, target.quarter_turns, target.size, QRect(),
+                                target.interpolation, PageLoader::GetDecoderThreads());
+                            prepared.image.setDevicePixelRatio(target.device_pixel_ratio);
+                        }
+                        decoded.scale_ms = static_cast<double>(timer.nsecsElapsed()) / 1e6;
+                        if (prepared.image.isNull()) {
+                            decoded.error =
+                                QStringLiteral("cannot scale the frame (out of memory)");
+                            decoded.stop = true;
+                            frame.reset();
+                        }
+                    }
+                    if (frame) {
+                        decoded.frame = std::move(prepared);
+                    }
+                }
+            } catch (const std::exception& exception) {
+                // Stopped as when memory runs out (M22-R1): played again once
+                // asked, not waited for.
+                decoded.frame.reset();
+                decoded.error =
+                    ImageLoader::Unexpected(path, LoadError::Stage::Decode, &exception).message;
                 decoded.stop = true;
-            }
-            decoded.decode_ms = static_cast<double>(timer.nsecsElapsed()) / 1e6;
-            if (!frame) {
-                decoded.error = error.message;  // empty: the end
-            } else {
-                PreparedFrame prepared;
-                prepared.delay_ms = frame->delay_ms;
-                if (prepare) {
-                    timer.restart();
-                    if (target.size.isEmpty()) {
-                        prepared.image = frame->image;
-                    } else {
-                        prepared.image = PageLoader::ScaleSafely(
-                            frame->image, target.quarter_turns, target.size, QRect(),
-                            target.interpolation, PageLoader::GetDecoderThreads());
-                        prepared.image.setDevicePixelRatio(target.device_pixel_ratio);
-                    }
-                    decoded.scale_ms = static_cast<double>(timer.nsecsElapsed()) / 1e6;
-                    if (prepared.image.isNull()) {
-                        decoded.error = QStringLiteral("cannot scale the frame (out of memory)");
-                        decoded.stop = true;
-                        frame.reset();
-                    }
-                }
-                if (frame) {
-                    decoded.frame = std::move(prepared);
-                }
+            } catch (...) {
+                decoded.frame.reset();
+                decoded.error =
+                    ImageLoader::Unexpected(path, LoadError::Stage::Decode, nullptr).message;
+                decoded.stop = true;
             }
             Post(receiver,
                  [session, generation, decoded = std::move(decoded)](AnimationPlayer* player) {
