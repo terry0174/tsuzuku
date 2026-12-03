@@ -128,6 +128,7 @@ private slots:
     void read_indexSharedWithTheCache_entriesNotCopied();
     void open_tarNamesInShiftJis_detected();
     void open_unicodeNamesInLatin1_asStored();
+    void open_namesAfterAPaxEntry_detected();
     void open_decomposedNames_composed();
     void hasLegacyNames_tarAnd7z_whetherAnyIsNotUtf8();
     void open_compressedTar_isSolidAndReads();
@@ -1042,6 +1043,34 @@ void TestLibarchiveReader::open_unicodeNamesInLatin1_asStored()
     QCOMPARE(Names(*rar4), (QStringList{QStringLiteral("表紙.txt"), QStringLiteral("Café.txt")}));
     QCOMPARE(rar4->GetNameEncoding(), FilenameDecoder::Encoding::ShiftJis);
     QCOMPARE(rar4->Read(1, 100).bytes, QByteArray("cafe\n"));
+}
+
+void TestLibarchiveReader::open_namesAfterAPaxEntry_detected()
+{
+    // After a pax header libarchive reports pax as the format of every later
+    // entry, the ustar ones too, whose names are bytes: as git archive writes
+    // them, after its pax global header (docs/milestones/M24-core-fixes.md).
+    // Each entry's name as it is: Unicode, or bytes to decode.
+    QByteArray pax =
+        WriteLibarchive(LibarchiveFormat::TarPax,
+                        {LibarchiveEntry{.name = QStringLiteral("Café.jpg"), .data = "1"}});
+    // Without the zero blocks that end it, after the entry's data.
+    while (pax.endsWith('\0')) {
+        pax.chop(1);
+    }
+    pax.resize((pax.size() + 511) / 512 * 512, '\0');
+    const QByteArray page("\x83\x79\x81\x5B\x83\x57.jpg");  // ページ.jpg in Shift-JIS
+    const QByteArray ustar = WriteLibarchive(
+        LibarchiveFormat::Ustar,
+        {LibarchiveEntry{.raw_name = page, .data = "2"},
+         LibarchiveEntry{.raw_name = QStringLiteral("表紙.jpg").toUtf8(), .data = "3"}});
+    const auto reader = OpenBytes(pax + ustar, ArchiveFormat::Tar);
+    QVERIFY(reader);
+    QCOMPARE(Names(*reader), (QStringList{QStringLiteral("Café.jpg"), QStringLiteral("ページ.jpg"),
+                                          QStringLiteral("表紙.jpg")}));
+    QVERIFY(reader->HasLegacyNames());
+    QCOMPARE(reader->GetNameEncoding(), FilenameDecoder::Encoding::ShiftJis);
+    QCOMPARE(reader->Read(1, 10).bytes, QByteArray("2"));
 }
 
 void TestLibarchiveReader::open_decomposedNames_composed()

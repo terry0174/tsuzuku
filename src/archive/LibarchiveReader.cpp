@@ -59,55 +59,89 @@ int NextHeader(archive* a, archive_entry** entry)
     return archive_read_next_header(a, entry);
 }
 
-// The bytes of a name of a format that stores bytes (RAR 4, TAR other than
-// pax's): as stored, or for the Unicode names among them (RAR 4's) UTF-8;
-// nothing when they cannot be had. libarchive narrows Unicode names in the
-// thread's locale: in Windows' C locale é came as the byte E9, like a stored
-// byte (M17's review). In UTF-8 (utf8, for RAR 4) a Unicode name comes whole,
-// and stored bytes stay as they are. Only around this call: libarchive
-// converts what it reads in the locale it started in, the C locale; TAR
-// narrows its names while reading them, so that it needs HasUnicodeNames().
+// While it lasts (on), libarchive converts names on this thread in UTF-8:
+// on Windows it converts in the thread's locale, and it started in the C
+// locale, which narrows é to the byte E9 and widens stored bytes one by one
+// (M17's review). Elsewhere the locale is the environment's
+// (QCoreApplication sets it), UTF-8 on today's systems: nothing changes.
+// Only around a call: libarchive converts what it reads in the locale it
+// started in.
+class Utf8Names {
+public:
+    explicit Utf8Names(bool on = true)
+    {
+#ifdef Q_OS_WIN
+        if (on) {
+            previous_ = _configthreadlocale(_ENABLE_PER_THREAD_LOCALE);
+            const char* current = setlocale(LC_CTYPE, nullptr);
+            saved_ = current != nullptr ? QByteArray(current) : QByteArrayLiteral("C");
+            set_ = setlocale(LC_CTYPE, ".UTF-8") != nullptr;
+        }
+#else
+        Q_UNUSED(on);
+#endif
+    }
+    ~Utf8Names()
+    {
+#ifdef Q_OS_WIN
+        if (set_) {
+            setlocale(LC_CTYPE, saved_.constData());
+        }
+        if (previous_ != -1) {
+            _configthreadlocale(previous_);
+        }
+#endif
+    }
+    Utf8Names(const Utf8Names&) = delete;
+    Utf8Names& operator=(const Utf8Names&) = delete;
+
+private:
+#ifdef Q_OS_WIN
+    int previous_ = -1;
+    QByteArray saved_;
+    bool set_ = false;
+#endif
+};
+
+// The bytes of a name of a format that stores bytes (RAR 4, TAR): as stored,
+// or for the Unicode names among them (RAR 4's) UTF-8; nothing when they
+// cannot be had. In UTF-8 (utf8, for RAR 4) a Unicode name comes whole, and
+// stored bytes stay as they are (Utf8Names).
 std::optional<QByteArray> NameBytes(archive_entry* entry, bool utf8)
 {
-#ifdef Q_OS_WIN
-    int previous = -1;
-    QByteArray saved;
-    if (utf8) {
-        previous = _configthreadlocale(_ENABLE_PER_THREAD_LOCALE);
-        const char* current = setlocale(LC_CTYPE, nullptr);
-        saved = current != nullptr ? QByteArray(current) : QByteArrayLiteral("C");
-        utf8 = setlocale(LC_CTYPE, ".UTF-8") != nullptr;
-    }
-#else
-    // Elsewhere the locale is the environment's (QCoreApplication sets it),
-    // UTF-8 on today's systems.
-    Q_UNUSED(utf8);
-#endif
+    const Utf8Names names(utf8);
     errno = 0;  // as NextHeader()
     const char* bytes = archive_entry_pathname(entry);
-    std::optional<QByteArray> name;
-    if (bytes != nullptr) {
-        name = QByteArray(bytes);
+    if (bytes == nullptr) {
+        return std::nullopt;
     }
-#ifdef Q_OS_WIN
-    if (utf8) {
-        setlocale(LC_CTYPE, saved.constData());
-    }
-    if (previous != -1) {
-        _configthreadlocale(previous);
-    }
-#endif
-    return name;
+    return QByteArray(bytes);
 }
 
-// Formats whose names are Unicode: 7z, RAR 5, and pax's TAR entries (UTF-8;
-// its hdrcharset can say bytes as stored instead, which few write). RAR 4
-// stores Unicode names beside others (NameBytes()); other TAR stores bytes.
+// A TAR entry's name in Unicode, as libarchive holds it: pax's names (UTF-8
+// in their header), and bytes that are UTF-8; nothing for other bytes, which
+// are decoded as in other formats that store bytes. Entry by entry: after a
+// pax header libarchive reports pax as the format of every later entry, the
+// ustar ones too, whose names are bytes (git archive writes a pax global
+// header first: docs/milestones/M24-core-fixes.md). Not the bytes of pax's
+// names: libarchive narrows them while reading the header, in the C locale.
+std::optional<QString> TarUnicodeName(archive_entry* entry)
+{
+    const Utf8Names names;
+    errno = 0;  // as NextHeader()
+    const wchar_t* wide = archive_entry_pathname_w(entry);
+    if (wide == nullptr) {
+        return std::nullopt;
+    }
+    return QString::fromWCharArray(wide);
+}
+
+// Formats whose names are Unicode: 7z and RAR 5. RAR 4 stores Unicode names
+// beside others (NameBytes()); TAR each its own way (TarUnicodeName()).
 bool HasUnicodeNames(int format)
 {
     const int base = format & ARCHIVE_FORMAT_BASE_MASK;
-    return base == ARCHIVE_FORMAT_7ZIP || base == ARCHIVE_FORMAT_RAR_V5 ||
-           format == ARCHIVE_FORMAT_TAR_PAX_INTERCHANGE;
+    return base == ARCHIVE_FORMAT_7ZIP || base == ARCHIVE_FORMAT_RAR_V5;
 }
 
 QString OptionsKey(const ArchiveOptions& options)
@@ -590,16 +624,27 @@ bool LibarchiveReader::ReadIndex(const ArchiveOptions& options, VfsError* error,
             return fail();
         }
         ArchiveEntry item;
-        const wchar_t* wide = archive_entry_pathname_w(entry);
-        const QString unicode = wide != nullptr ? QString::fromWCharArray(wide) : QString();
-        const int entry_format = archive_format(pass.handle);  // pax or not, per entry
-        const bool rar4 = (entry_format & ARCHIVE_FORMAT_BASE_MASK) == ARCHIVE_FORMAT_RAR;
-        // Bytes only where the format stores bytes: converting a Unicode name
-        // to them can fail, which with errno at ENOMEM ends the process
-        // (NextHeader()).
+        const int entry_format = archive_format(pass.handle);
+        const int base_format = entry_format & ARCHIVE_FORMAT_BASE_MASK;
+        const bool rar4 = base_format == ARCHIVE_FORMAT_RAR;
+        QString unicode;
         std::optional<QByteArray> bytes;
-        if (!HasUnicodeNames(entry_format)) {
-            bytes = NameBytes(entry, rar4);
+        if (base_format == ARCHIVE_FORMAT_TAR) {
+            // Unicode as libarchive holds it, or bytes to decode.
+            if (std::optional<QString> name = TarUnicodeName(entry)) {
+                unicode = *name;
+            } else {
+                bytes = NameBytes(entry, false);
+            }
+        } else {
+            const wchar_t* wide = archive_entry_pathname_w(entry);
+            unicode = wide != nullptr ? QString::fromWCharArray(wide) : QString();
+            // Bytes only where the format stores bytes: converting a Unicode
+            // name to them can fail, which with errno at ENOMEM ends the
+            // process (NextHeader()).
+            if (!HasUnicodeNames(entry_format)) {
+                bytes = NameBytes(entry, rar4);
+            }
         }
         // Bytes as stored (or UTF-8), unless the name itself is Unicode
         // beyond what the bytes could be had in.

@@ -114,7 +114,7 @@
 - [x] 5. 自然排序（1.3）。要加的測試：`test_NaturalSort`：很多組三個名稱的比較都能遞移（修正前 Linux、Windows 各有不能的）；「②.jpg」在 9、10、12 的同一側；一般的名稱的順序不變
 - [x] 6. 外部程式：捷徑與安全性的修正 2（1.6）。要加的測試：`test_FileOperations`（Windows）：外部程式是捷徑時執行它指向的程式；安全性的修正 2 的測試細節記在本機
 - [x] 7. 可攜版 ZIP 的路徑（1.7）：打包的腳本自己檢查；本機打包一次確認
-- [ ] 8. TAR 的名稱（2.1）。要加的測試：`test_LibarchiveReader`：pax 的項目之後接 ustar 的 Shift-JIS 與 UTF-8 名稱，名稱都正確、可以選編碼（修正前 Windows、Linux 都錯）；既有的 pax、Shift-JIS、Latin-1 的測試照舊通過
+- [x] 8. TAR 的名稱（2.1）。要加的測試：`test_LibarchiveReader`：pax 的項目之後接 ustar 的 Shift-JIS 與 UTF-8 名稱，名稱都正確、可以選編碼（修正前 Windows、Linux 都錯）；既有的 pax、Shift-JIS、Latin-1 的測試照舊通過
 - [ ] 9. 正在閱讀的壓縮檔（2.2）。要加的測試：`test_ContentNavigator`：開始列出之前就通知；`test_MainWindow`：開啟壓縮過的 TAR，列出時就是正在閱讀的（沒有等別的讀取、解壓縮的資料留著）
 - [ ] 10. 封面的列出中途停止（2.3）。要加的測試：`test_ArchiveBackend`：列出途中要求停止，提早結束、不留下開著的壓縮檔與快取，之後再列出是完整的；`test_LibarchiveReader`：列出時要求停止，不算開啟
 - [ ] 11. 換檔名的編碼與找下一個資料夾（2.4）。要加的測試：`test_ContentNavigator`：找資料夾時重設壓縮檔中的路徑，通知尋找結束；`test_PreviewPanel`、`test_ReadingPanel`：之後在最後一頁按下一頁會再找資料夾，重新列出時留在原本的頁，閱讀模式不在讀取中
@@ -195,6 +195,7 @@
 - 工作項目 5：數字與文字比較時，看整段文字排在「0」之前還是之後（待確認問題 6 照建議）；不再用到的 `CharacterAt()` 移除。新增 3 個測試（`test_NaturalSort`：遞移、純文字在所有數字的同一側，修正前在 Windows 上都失敗；一般的名稱的位置不變）。project_plan v3.27（自然排序）。Windows 建置沒有警告，110 個測試全部通過
 - 工作項目 6：外部程式是捷徑時執行它指向的程式，選擇的對話框也列出捷徑；安全性的修正 2（`FileOperations::CanBeExternalProgram()`，實作時的決定 3）。新增 4 個測試（`test_FileOperations` 3 個、`test_FileActions` 1 個，都只在 Windows，修正前都失敗）；翻譯 2 個新字串。Windows 建置沒有警告，110 個測試全部通過
 - 工作項目 7：打包的腳本（`scripts/package-windows.ps1`）的可攜版與除錯符號的 ZIP，改為逐一加入檔案，路徑一律寫成 `/`（空的資料夾照樣保留），寫完後檢查，有 `\` 就失敗。本機以 `scripts\build.cmd package dev-release` 打包一次：1.0.4 的可攜版 56 個項目、沒有 `\`，與發布流程做的 1.0.2 的項目相同；發布流程（PowerShell 7）在交付前確認
+- 工作項目 8：TAR 的每一項都先在 UTF-8 中向 libarchive 要寬字元的名稱（`TarUnicodeName()`）：pax 的名稱照樣取得，ustar 的位元組只有是 UTF-8 時才取得，否則取原始的位元組判斷編碼；TAR 不再依格式當成 Unicode 的名稱。切換到 UTF-8 地區設定的部分抽成 `Utf8Names`，與 `NameBytes()` 共用。新增 1 個測試（`test_LibarchiveReader`：pax 的項目之後接 ustar 的 Shift-JIS 與 UTF-8 名稱，修正前在 Windows 上是亂碼；測試用的寫入工具加上 ustar 的格式）。BUILD.md 的更新相依套件。Windows 建置沒有警告，110 個測試全部通過；Linux 在交付前於 WSL 確認
 
 ## 驗收紀錄
 

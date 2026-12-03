@@ -30,6 +30,7 @@ enum class LibarchiveFormat {
     TarXz,     // the same, compressed with xz
     TarZstd,   // the same, compressed with zstd
     TarPax,    // pax: names that are not ASCII in UTF-8 (as tar.exe of Windows)
+    Ustar,     // POSIX ustar: the names as they are, no pax headers
 };
 
 // An archive in memory, written by libarchive (docs/milestones/M17-rar-7z.md):
@@ -72,6 +73,9 @@ inline QByteArray WriteLibarchive(LibarchiveFormat format, const QList<Libarchiv
             break;
         case LibarchiveFormat::TarPax:
             archive_write_set_format_pax_restricted(a);
+            break;
+        case LibarchiveFormat::Ustar:
+            archive_write_set_format_ustar(a);
             break;
     }
     archive_write_open_memory(a, buffer.data(), std::size_t(buffer.size()), &used);

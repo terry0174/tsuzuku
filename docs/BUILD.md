@@ -203,7 +203,7 @@ wsl -d Ubuntu-24.04 --cd "~/tsuzuku" -- ctest --preset dev
    scripts\build.cmd build
    ```
 
-3. 只改了 overlay 時，先執行 `scripts\build.cmd configure`：建置時只有 `vcpkg.json` 改變才會重新設定、執行 vcpkg。更新有 overlay 的函式庫時，overlay 中的 patch 要在新版上重新套用並確認；libavif 的 `image-timing-cursor.patch` 改的是時間表在記憶體中的查詢（M24），上游改了那一段時要重新檢查
+3. 只改了 overlay 時，先執行 `scripts\build.cmd configure`：建置時只有 `vcpkg.json` 改變才會重新設定、執行 vcpkg。更新有 overlay 的函式庫時，overlay 中的 patch 要在新版上重新套用並確認；libavif 的 `image-timing-cursor.patch` 改的是時間表在記憶體中的查詢（M24），上游改了那一段時要重新檢查。另外，程式取 TAR 的名稱依賴 libarchive 保存名稱的方式（pax 的名稱以寬字元保存、ustar 的以位元組保存，M24 的 `TarUnicodeName()`），更新 libarchive 後確認 `test_LibarchiveReader` 的名稱測試仍通過
 4. 以解碼檢查工具比對更新前後的解碼結果：測試的參考圖有容許誤差，通過不代表結果相同。更新前、後各對測試圖片集（`tests\images`）與測試資料夾（壓縮檔、動畫）執行一次 `tsuzuku-decode-check -r --frames --png <資料夾> --csv <檔案>`，比較兩次的 PNG（以 Qt 寫出，不受相依套件影響，結果相同時逐位元組相同）與 CSV（排除耗時的欄位與解碼器名稱中的版本）。比對的範圍與方式見 [M18.4-dependency-update.md](milestones/M18.4-dependency-update.md)
 
 更新 Qt 之後（CI 的 `QT_VERSION`、本機與 WSL 的 Qt）：Linux 版自帶的 Wayland 視窗外框 [third_party/qtwayland-adwaita](../third_party/qtwayland-adwaita) 是 Qt 的外掛的複本，用到 Qt 的私有 API，照它的 README 換成新版 Qt 的原始碼並重新套用修改（M22）
