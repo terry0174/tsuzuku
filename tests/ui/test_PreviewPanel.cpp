@@ -444,6 +444,7 @@ private slots:
     void doublePage_listedAgain_readsTheSizesAroundThePageShownFirst();
     void doublePage_optionsChangedWhileLoading_theSpreadLoadingStays();
     void doublePageAnimations_shownAloneChosen_theSpreadShownChanges();
+    void doublePageAnimations_oneFrameOutOfTheCache_pairedAsLoaded();
     void doublePage_shiftAfter_blankPageAfterTheFirstPageOfTheSpread();
     void doublePage_shiftAfter_aPageAloneHasItWithTheNextPage();
     void doublePage_shiftBeforeWithTheBlankAfterThePageBefore_notAvailable();
@@ -4939,6 +4940,48 @@ void TestPreviewPanel::doublePageAnimations_shownAloneChosen_theSpreadShownChang
     panel->SetPairingOptions(options);
     QTRY_COMPARE_WITH_TIMEOUT(panel->GetGeometry().GetSlotCount(), 1, kTimeoutMs);
     QCOMPARE(panel->GetSpreadPages(), QList<int>{1});
+}
+
+void TestPreviewPanel::doublePageAnimations_oneFrameOutOfTheCache_pairedAsLoaded()
+{
+    // "Shown alone": an animation of one frame (past what the header's read
+    // reads) is one by its header until it is loaded, then a page as any
+    // other; out of the cache, still (M24: paired by its header again).
+    const QString folder = QStringLiteral("D:/one frame");
+    const QByteArray png = Png(QSize(64, 48));
+    QList<FakeBackend::Entry> entries;
+    for (const QString& name :
+         {QStringLiteral("001.png"), QStringLiteral("002.webp"), QStringLiteral("003.png"),
+          QStringLiteral("004.png"), QStringLiteral("005.png")}) {
+        entries.append({name});
+        backend_->AddFile(JoinPath(folder, name), name.endsWith(QLatin1String(".webp"))
+                                                      ? test::LargeOneFrameAnimation()
+                                                      : png);
+    }
+    backend_->AddFolder(folder, entries);
+    QVERIFY(NavigateAndWait(folder));
+    const auto panel = MakeDoubleAnimationPanel(QSize(128, 48));
+    QVERIFY(panel);
+    PairingOptions options;
+    options.wide_page_single = false;
+    options.animation_single = true;
+    panel->SetPairingOptions(options);
+    QVERIFY(ShowAndWait(*panel, PathIn(folder, QStringLiteral("001.png"))));
+    // The headers read: the cover, the animation, 3 and 4, 5.
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetSpreads().size(), 4, kTimeoutMs);
+    QVERIFY(ShowAndWait(*panel, PathIn(folder, QStringLiteral("002.webp"))));
+    // Loaded, of one frame: with 3, shown.
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetSpreadPages(), (QList<int>{1, 2}), kTimeoutMs);
+    QTRY_VERIFY_WITH_TIMEOUT(!panel->IsLoading() && panel->GetGeometry().GetSlotCount() == 2,
+                             kTimeoutMs);
+    const QList<Spread> loaded = panel->GetSpreads();
+    QCOMPARE(loaded.size(), 3);
+
+    panel->ClearCache();
+    QVERIFY(ShowAndWait(*panel, PathIn(folder, QStringLiteral("005.png"))));  // paired again
+    QCOMPARE(panel->GetSpreads().size(), 3);
+    QVERIFY(panel->GetSpreads() == loaded);
+    QCOMPARE(panel->GetSpreadPages(), (QList<int>{3, 4}));
 }
 
 void TestPreviewPanel::doublePage_shiftAfter_blankPageAfterTheFirstPageOfTheSpread()

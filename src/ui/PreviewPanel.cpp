@@ -55,6 +55,14 @@ constexpr quint64 kWheelPauseMs = 250;
 // The size of a page not known yet beside another (M13): upright, as A4.
 constexpr QSize kAssumedPageSize(1000, 1414);
 
+// What the pairing knows of a page loaded (with its image): its size as
+// decoded, and whether it is an animation by its frames (one of one frame is
+// not, whatever its header says).
+PageShape ShapeOf(const LoadedPage& page)
+{
+    return PageShape{page.size, page.image->frame_count > 1};
+}
+
 // Whether page, kept in the cache, is as geometry shows it in slot with
 // interpolation: scaled whole to the size it is shown at with it (shrunk, or
 // enlarged beforehand), or whole (drawn from it, or scaled from it). A
@@ -939,7 +947,7 @@ PageShape PreviewPanel::GetKnownShape(int index) const
     // Loaded: its size as decoded; else as its header says, once read.
     if (const LoadedPage* page = cache_->Peek(ImageCache::KeyFor(pages_.at(index)));
         page != nullptr && page->image) {
-        return PageShape{page->size, page->image->frame_count > 1};
+        return ShapeOf(*page);
     }
     const QList<PageShape>& shapes = scanner_.GetShapes();
     return shapes.size() == pages_.size() ? shapes.at(index) : PageShape();
@@ -1759,6 +1767,9 @@ void PreviewPanel::OnPagePreloaded(const LoadedPage& page)
         return;
     }
     cache_->Insert(ImageCache::KeyFor(pages_.at(index)), page);
+    if (page.image) {
+        scanner_.Learn(pages_.at(index), ShapeOf(page));  // as CachePage()
+    }
     UpdateAnimationRoom();  // what it takes, in place of the estimate (M12-02)
     UpdateDebugOverlay();
 }
@@ -2285,6 +2296,11 @@ void PreviewPanel::CachePage(const LoadedPage& page)
     }
     KeepOnlyWhatIsDrawn(kept);
     cache_->Insert(ImageCache::KeyFor(pages_.at(index)), std::move(kept));
+    if (page.image) {
+        // Paired as it was loaded, also once it leaves the cache (docs/
+        // milestones/M24-core-fixes.md, 3.6).
+        scanner_.Learn(pages_.at(index), ShapeOf(page));
+    }
 }
 
 void PreviewPanel::RetainCached()

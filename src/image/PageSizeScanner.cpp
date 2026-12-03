@@ -102,6 +102,21 @@ bool PageSizeScanner::IsScanning() const
     return token_ != nullptr;
 }
 
+void PageSizeScanner::Learn(const VfsNode& page, const PageShape& shape)
+{
+    const Key key = KeyOf(page);
+    if (!known_.contains(key) && known_.size() >= kMaxKnown) {
+        known_.clear();
+    }
+    known_.insert(key, Known{shape, true, true});
+    // Also while its header is being read (OnBatchRead() keeps this).
+    for (qsizetype i = 0; i < pages_.size(); ++i) {
+        if (pages_.at(i).path == page.path && KeyOf(pages_.at(i)) == key) {
+            shapes_[i] = shape;
+        }
+    }
+}
+
 PageSizeScanner::Key PageSizeScanner::KeyOf(const VfsNode& page)
 {
     return Key{page.path, page.size, page.modified};
@@ -154,19 +169,25 @@ void PageSizeScanner::ReadNext()
                     return;
                 }
                 PageShape shape;  // upright when it cannot be read
+                bool keep = false;
                 try {
                     LoadError error;
                     const std::optional<ImageHeader> header =
                         loader->ReadHeader(path, animated_too, &error);
                     if (header) {
                         shape = PageShape{header->size, header->animated};
+                        keep = true;
+                    } else {
+                        // Damaged stays so; not read, it may be read next time.
+                        keep = error.reason != LoadError::Reason::ReadFailed &&
+                               error.reason != LoadError::Reason::OutOfMemory;
                     }
                 } catch (const std::exception& exception) {
                     ImageLoader::Unexpected(path, LoadError::Stage::Read, &exception);
                 } catch (...) {
                     ImageLoader::Unexpected(path, LoadError::Stage::Read, nullptr);
                 }
-                results.append(Result{index, shape});
+                results.append(Result{index, shape, keep});
                 if (timer.elapsed() >= kBatchMs) {
                     break;  // the rest in the next batch
                 }
@@ -196,8 +217,16 @@ void PageSizeScanner::OnBatchRead(quint64 generation, const QList<Result>& resul
         known_.clear();
     }
     for (const Result& result : results) {
-        shapes_[result.index] = result.shape;
-        known_.insert(KeyOf(pages_[result.index]), Known{result.shape, animated_too_});
+        const Key key = KeyOf(pages_[result.index]);
+        if (const auto found = known_.constFind(key); found != known_.cend() && found->loaded) {
+            continue;  // loaded meanwhile (Learn()): as it was
+        }
+        if (result.keep) {
+            shapes_[result.index] = result.shape;
+            known_.insert(key, Known{result.shape, animated_too_});
+        }
+        // Not read: as it was known before, if it was, and read again at the
+        // next Scan().
     }
     read_count_ += static_cast<int>(results.size());
     next_ += results.size();

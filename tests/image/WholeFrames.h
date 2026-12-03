@@ -5,6 +5,7 @@
 #include <QtEndian>
 
 #include "TestImages.h"
+#include "image/ImageLoader.h"
 
 namespace tsuzuku::test {
 
@@ -45,6 +46,18 @@ inline QByteArray WholeFrames(int count, int broken = -1)
         }
         body += frame;
     }
+    return "RIFF" + Le32(body.size()) + body;
+}
+
+// webp/animated-one-frame.webp with an unknown chunk after its frame, past
+// the start that the header's read reads (ImageLoader::kHeaderReadSize): from
+// its start an animation, by its header's flag; loaded, of one frame (docs/
+// milestones/M24-core-fixes.md, 3.6).
+inline QByteArray LargeOneFrameAnimation()
+{
+    const QByteArray webp = ReadTestImage(QStringLiteral("webp/animated-one-frame.webp"));
+    const QByteArray padding(ImageLoader::kHeaderReadSize, '\0');
+    const QByteArray body = webp.mid(8) + "PADD" + Le32(padding.size()) + padding;
     return "RIFF" + Le32(body.size()) + body;
 }
 

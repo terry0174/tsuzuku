@@ -24,7 +24,8 @@ class ImageLoader;
 // shown and those around it first, then the others from the first page; the
 // results come in batches of a task each, of up to kBatchPages pages or about
 // kBatchMs. What was read stays known for the run of the program, by path,
-// size and modification time: a book opened again needs no reading.
+// size and modification time: a book opened again needs no reading. A file
+// that could not be read is read again at the next Scan() (M24).
 class PageSizeScanner : public QObject {
     Q_OBJECT
 
@@ -56,6 +57,10 @@ public:
     // known for the next Scan().
     void Forget();
     bool IsScanning() const;
+    // What page is, as it was loaded: known so from now on, in place of what
+    // its header says or will say (an animation by its header's flag, of one
+    // frame; docs/milestones/M24-core-fixes.md, 3.6).
+    void Learn(const VfsNode& page, const PageShape& shape);
 
     // The pages of the last Scan(), in their order: an empty size for those
     // not read yet or that cannot be read (taken as upright).
@@ -75,6 +80,11 @@ private:
     struct Result {
         int index = 0;
         PageShape shape;
+        // Read, or damaged: known from now on. Not when it could not be read
+        // (not there, a network drive gone for a moment, memory running
+        // out), read again at the next Scan() (docs/milestones/
+        // M24-core-fixes.md, 3.5).
+        bool keep = true;
     };
     // What was read of a file.
     struct Key {
@@ -89,7 +99,8 @@ private:
     };
     struct Known {
         PageShape shape;
-        bool animated_known = false;  // read with animated_too
+        bool animated_known = false;  // read with animated_too, or loaded
+        bool loaded = false;          // Learn(): what its header says does not replace it
     };
 
     static Key KeyOf(const VfsNode& page);

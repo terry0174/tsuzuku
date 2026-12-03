@@ -10,6 +10,7 @@
 
 #include "../vfs/FakeBackend.h"
 #include "TestImages.h"
+#include "WholeFrames.h"
 #include "image/ImageLoader.h"
 #include "image/PageSizeScanner.h"
 #include "utils/TaskScheduler.h"
@@ -74,6 +75,10 @@ private slots:
     void scan_samePagesAgain_knowsThemAtOnce();
     void scan_changedFile_readsItAgain();
     void scan_unreadableFile_countsAsReadWithoutASize();
+    void scan_readFailedBefore_isReadAgainNextScan();
+    void scan_threwBefore_isReadAgainNextScan();
+    void learn_pageLoaded_knownAsLoadedFromThen();
+    void learn_beforeItsHeaderIsRead_theHeaderDoesNotReplaceIt();
     void scan_animations_onlyWhenAskedFor();
     void scan_animationsAskedForLater_keepsTheSizesMeanwhile();
     void forget_noPagesButWhatWasReadStaysKnown();
@@ -238,7 +243,9 @@ void TestPageSizeScanner::scan_changedFile_readsItAgain()
 
 void TestPageSizeScanner::scan_unreadableFile_countsAsReadWithoutASize()
 {
-    // Damaged, missing: upright for the pairing, and not read again.
+    // Damaged, missing: upright for the pairing. Damaged, it is not read
+    // again; one that could not be read is, at the next Scan()
+    // (scan_readFailedBefore_isReadAgainNextScan, M24).
     QList<VfsNode> pages = AddPages(*backend_, 3);
     pages[1] = AddPage(*backend_, QStringLiteral("002.png"), QByteArray("not an image"));
     VfsNode missing = pages[2];
@@ -255,8 +262,92 @@ void TestPageSizeScanner::scan_unreadableFile_countsAsReadWithoutASize()
     QVERIFY(scanner.GetShapes()[1].size.isEmpty());
     QVERIFY(scanner.GetShapes()[2].size.isEmpty());
     scanner.Scan(pages, 0, false);
-    QVERIFY(!scanner.IsScanning());
+    QVERIFY(finished.wait());  // the missing one, again
     QCOMPARE(backend_->GetHeadReadCount(pages[1].path), 1);
+}
+
+void TestPageSizeScanner::scan_readFailedBefore_isReadAgainNextScan()
+{
+    // A file that could not be read (not there, or a network drive gone for
+    // a moment) is read again at the next Scan() of the same file: F5, back
+    // in the folder, the double page turned on (docs/milestones/
+    // M24-core-fixes.md).
+    QList<VfsNode> pages = AddPages(*backend_, 1);
+    const QByteArray wide = Png(QSize(800, 600));
+    VfsNode later;
+    later.name = QStringLiteral("later.png");
+    later.path = VfsPath{kBook + QStringLiteral("/later.png"), QString()};
+    later.kind = NodeKind::Image;
+    later.size = wide.size();
+    later.modified = QDateTime(QDate(2026, 1, 1), QTime(12, 0), QTimeZone::UTC);
+    pages.append(later);
+    PageSizeScanner scanner(*loader_, *scheduler_);
+    QSignalSpy finished(&scanner, &PageSizeScanner::Finished);
+    scanner.Scan(pages, 0, false);
+    QVERIFY(finished.wait());
+    QVERIFY(scanner.GetShapes()[1].size.isEmpty());  // upright meanwhile
+    backend_->AddFile(later.path, wide);
+    scanner.Scan(pages, 0, false);
+    QVERIFY(finished.wait());
+    QCOMPARE(scanner.GetShapes()[1].size, QSize(800, 600));
+}
+
+void TestPageSizeScanner::scan_threwBefore_isReadAgainNextScan()
+{
+    // An exception (memory running out while reading, for example): as a
+    // file that could not be read.
+    const QList<VfsNode> pages = AddPages(*backend_, 2);
+    backend_->ThrowOnRead(pages[1].path.host);
+    PageSizeScanner scanner(*loader_, *scheduler_);
+    QSignalSpy finished(&scanner, &PageSizeScanner::Finished);
+    scanner.Scan(pages, 0, false);
+    QVERIFY(finished.wait());
+    QVERIFY(scanner.GetShapes()[1].size.isEmpty());
+    scanner.Scan(pages, 0, false);
+    QVERIFY(finished.wait());
+    QCOMPARE(backend_->GetHeadReadCount(pages[0].path), 1);
+    QCOMPARE(backend_->GetHeadReadCount(pages[1].path), 2);
+}
+
+void TestPageSizeScanner::learn_pageLoaded_knownAsLoadedFromThen()
+{
+    // An animation of one frame, by its header's flag one, is loaded: a page
+    // as any other from then on, also at the next Scan() (M24: the pairing
+    // changed back when it left the cache).
+    QList<VfsNode> pages = AddPages(*backend_, 1);
+    pages.append(AddPage(*backend_, QStringLiteral("002.webp"), test::LargeOneFrameAnimation()));
+    PageSizeScanner scanner(*loader_, *scheduler_);
+    QSignalSpy finished(&scanner, &PageSizeScanner::Finished);
+    scanner.Scan(pages, 0, true);
+    QVERIFY(finished.wait());
+    QVERIFY(scanner.GetShapes()[1].animated);  // by its header
+
+    scanner.Learn(pages[1], PageShape{QSize(64, 48), false});
+    QVERIFY(!scanner.GetShapes()[1].animated);
+    QCOMPARE(scanner.GetShapes()[1].size, QSize(64, 48));
+    scanner.Scan(pages, 0, true);
+    QVERIFY(!scanner.IsScanning());  // known
+    QVERIFY(!scanner.GetShapes()[1].animated);
+    QCOMPARE(backend_->GetHeadReadCount(pages[1].path), 1);
+}
+
+void TestPageSizeScanner::learn_beforeItsHeaderIsRead_theHeaderDoesNotReplaceIt()
+{
+    // Loaded while its header was being read: as it was loaded.
+    QList<VfsNode> pages = AddPages(*backend_, 1);
+    pages.append(AddPage(*backend_, QStringLiteral("002.webp"), test::LargeOneFrameAnimation()));
+    backend_->BlockHeadRead(pages[1].path);
+    PageSizeScanner scanner(*loader_, *scheduler_);
+    QSignalSpy finished(&scanner, &PageSizeScanner::Finished);
+    scanner.Scan(pages, 0, true);
+    QTRY_COMPARE(backend_->GetHeadReadCount(pages[1].path), 1);  // waiting in it
+    scanner.Learn(pages[1], PageShape{QSize(64, 48), false});
+    backend_->UnblockHeadRead(pages[1].path);
+    QVERIFY(finished.wait());
+    QVERIFY(!scanner.GetShapes()[1].animated);
+    scanner.Scan(pages, 0, true);
+    QVERIFY(!scanner.IsScanning());
+    QVERIFY(!scanner.GetShapes()[1].animated);
 }
 
 void TestPageSizeScanner::scan_animations_onlyWhenAskedFor()
