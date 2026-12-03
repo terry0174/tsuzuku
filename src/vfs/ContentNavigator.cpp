@@ -317,6 +317,7 @@ void ContentNavigator::StartListing(const std::optional<VfsPath>& select)
     listing_ = true;
     selection_ = select;
     UpdateBusy();
+    emit ListingStarts(location);  // before the backend is asked
     Vfs* vfs = &vfs_;
     pool_.start([this, vfs, location, sort, request] {
         VfsListing listing = ListCaught(vfs, location, sort);

@@ -223,6 +223,7 @@ private slots:
     void activate_folder_entersIt();
     void activate_archive_entersIt();
     void navigate_archive_isTheOneBeingRead();
+    void navigate_compressedTar_listedAsTheOneBeingRead();
     void activate_image_showsItInThePreviewMode();
     void previewMode_leaving_returnsToTheThumbnailsWithTheImageSelected_data();
     void previewMode_leaving_returnsToTheThumbnailsWithTheImageSelected();
@@ -2281,6 +2282,23 @@ void TestMainWindow::navigate_archive_isTheOneBeingRead()
     QCOMPARE(window.GetArchiveBackend().GetReading(), archive);
     NavigateAndWait(window, Data(QStringLiteral("作品A")));
     QCOMPARE(window.GetArchiveBackend().GetReading(), Data(QStringLiteral("作品A")));
+}
+
+void TestMainWindow::navigate_compressedTar_listedAsTheOneBeingRead()
+{
+    // Marked as being read when its listing starts, before the backend is
+    // asked (docs/milestones/M24-core-fixes.md): the listing, which
+    // decompresses it, takes no turn among the other archives and keeps what
+    // it decompressed. This connection comes after the window's.
+    const QString tar = Data(QStringLiteral("pages.tar.gz"));
+    QVERIFY(QFile::copy(QStringLiteral(TSUZUKU_SOURCE_DIR "/tests/archives/pages.tar.gz"), tar));
+    MainWindow window(*settings_, paths_);
+    QStringList reading;  // when each listing started
+    connect(&window.GetNavigator(), &ContentNavigator::ListingStarts, this,
+            [&window, &reading] { reading << window.GetArchiveBackend().GetReading(); });
+    NavigateAndWait(window, tar);
+    QCOMPARE(reading, QStringList{tar});
+    QCOMPARE(window.GetArchiveBackend().GetPeakOtherReads(), 0);
 }
 
 void TestMainWindow::EnterPreviewAt(MainWindow& window, int row)

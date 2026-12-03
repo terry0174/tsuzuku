@@ -39,6 +39,7 @@ private slots:
     void listing_fails_reportsErrorWhenReady();
     void listing_throws_reportsTheErrorWhenReady();
     void navigate_quickly_onlyLastResultIsUsed();
+    void navigate_toldBeforeTheBackendIsAsked();
     void setSortOptions_afterListing_resortsWithoutListingAgain();
     void getImages_mixedItems_returnsOnlyImages();
     void clear_whileListing_forgetsLocationAndHistory();
@@ -307,6 +308,27 @@ void TestContentNavigator::listing_throws_reportsTheErrorWhenReady()
     QCOMPARE(navigator_->GetError()->kind, VfsError::Kind::OutOfMemory);
     QCOMPARE(navigator_->GetError()->path, Host(work_));
     QVERIFY(!navigator_->IsBusy());
+}
+
+void TestContentNavigator::navigate_toldBeforeTheBackendIsAsked()
+{
+    // So that the window can mark the archive being read before its listing
+    // asks for it (docs/milestones/M24-core-fixes.md).
+    const int listed_before = backend_->GetListCount();
+    QList<std::pair<VfsPath, int>> told;  // the location, listings asked by then
+    connect(navigator_.get(), &ContentNavigator::ListingStarts, this,
+            [this, &told, listed_before](const VfsPath& location) {
+                told.append({location, backend_->GetListCount() - listed_before});
+            });
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    navigator_->Navigate(Host(manga_));
+    QCOMPARE(told, (QList<std::pair<VfsPath, int>>{{Host(manga_), 0}}));
+    QVERIFY(ready.wait());
+    // Listed again: told again.
+    navigator_->Refresh();
+    QCOMPARE(told.size(), 2);
+    QCOMPARE(told[1].second, 1);
+    QVERIFY(ready.wait());
 }
 
 void TestContentNavigator::navigate_quickly_onlyLastResultIsUsed()

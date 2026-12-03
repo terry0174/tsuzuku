@@ -413,6 +413,11 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     connect(thumbnail_service_.get(), &ThumbnailService::CheckProgress, error_list_,
             &ErrorListDialog::SetProgress);
 
+    // The archive a listing is in is the one being read from the start of
+    // the listing, which decompresses a solid one (docs/milestones/
+    // M24-core-fixes.md); OnLocationChanged() comes after it started.
+    connect(&navigator_, &ContentNavigator::ListingStarts, this,
+            [this](const VfsPath& location) { archives_.SetReading(location.host); });
     connect(&navigator_, &ContentNavigator::LocationChanged, this, &MainWindow::OnLocationChanged);
     connect(&navigator_, &ContentNavigator::ItemsReady, this, &MainWindow::OnItemsReady);
     connect(thumbnails_, &ThumbnailPanel::SelectionChanged, this, &MainWindow::OnSelectionChanged);

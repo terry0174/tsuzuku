@@ -114,6 +114,10 @@ public:
     void WaitForBackgroundListing();
 
 signals:
+    // A listing of location is about to start: the backend is not asked yet.
+    // The window marks the archive being read then (docs/milestones/
+    // M24-core-fixes.md); LocationChanged() comes after.
+    void ListingStarts(const tsuzuku::VfsPath& location);
     // The location changed and its listing started; the items are empty until
     // ItemsReady(). Also the moment the back, forward and up states may change.
     void LocationChanged(const tsuzuku::VfsPath& location);
