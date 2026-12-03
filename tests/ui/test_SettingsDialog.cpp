@@ -38,6 +38,7 @@
 #include <QtMath>
 
 #include <algorithm>
+#include <functional>
 #include <memory>
 #include <tuple>
 #include <utility>
@@ -73,18 +74,6 @@ private:
 };
 
 }  // namespace
-
-// Drops the focus-out of a window no longer active, for the widgets it is
-// installed on: on Windows, the system tells it only once the settings closed
-// and were deleted (the main window's OnSettings()); offscreen, at once.
-class WindowFocusOutDropper : public QObject {
-protected:
-    bool eventFilter(QObject* /*watched*/, QEvent* event) override
-    {
-        return event->type() == QEvent::FocusOut &&
-               static_cast<QFocusEvent*>(event)->reason() == Qt::ActiveWindowFocusReason;
-    }
-};
 
 class TestSettingsDialog : public QObject {
     Q_OBJECT
@@ -138,7 +127,8 @@ private slots:
     void language_other_showsTheRestartNote();
     void fontSize_firstItem_isTheSystemSize();
     void numberBoxes_numberTyped_appliedOnEnter();
-    void numberBoxes_numberTypedThenEscapeOrClosed_appliedAsWithClose();
+    void typedFields_thenEscapeOrClosed_keepTheirSettings();
+    void typedFields_thenCloseClicked_applied();
     void numberBoxes_firstItem_isTheSpecialValue();
     void numberBoxes_outOfRangeOrNotANumber_keepTheValue();
     void numberBoxes_clicked_selectTheTextToTypeOver();
@@ -338,6 +328,77 @@ private:
         edit->selectAll();
         QTest::keyClicks(edit, text);
         QTest::keyClick(edit, Qt::Key_Return);
+    }
+
+    // The fields typed in (M23-01): the number boxes, the spin boxes, the
+    // program. What is typed, the setting it is for, and that typed.
+    struct TypedField {
+        const char* name;
+        QString typed;
+        std::function<QVariant(const Settings&)> get;
+        QVariant applied;
+    };
+    static QList<TypedField> TypedFields()
+    {
+        return {
+            {"fontSizeCombo", QStringLiteral("13"),
+             [](const Settings& settings) { return QVariant(settings.GetFontSize()); }, 13},
+            {"filenameFontSizeCombo", QStringLiteral("13"),
+             [](const Settings& settings) { return QVariant(settings.GetFilenameFontSize()); }, 13},
+            {"readingMaxWidthCombo", QStringLiteral("1650"),
+             [](const Settings& settings) { return QVariant(settings.GetReadingMaxWidth()); },
+             1650},
+            {"customScaleSpin", QStringLiteral("150"),
+             [](const Settings& settings) { return QVariant(settings.GetPreviewCustomScale()); },
+             150},
+            {"readingWidthPercentSpin", QStringLiteral("70"),
+             [](const Settings& settings) { return QVariant(settings.GetReadingWidthPercent()); },
+             70},
+            {"readingPageGapSpin", QStringLiteral("37"),
+             [](const Settings& settings) { return QVariant(settings.GetReadingPageGap()); }, 37},
+            {"externalProgramEdit", QStringLiteral("viewer.exe"),
+             [](const Settings& settings) { return QVariant(settings.GetExternalProgram()); },
+             QStringLiteral("viewer.exe")},
+        };
+    }
+    // Shows dialog on the tab of field, which gets the focus, and types text
+    // over its whole text, without Enter.
+    static void TypeOver(SettingsDialog& dialog, QWidget* field, const QString& text)
+    {
+        auto* tabs = Find<QTabWidget>(dialog, "settingsTabs");
+        for (int i = 0; i < tabs->count(); ++i) {
+            if (tabs->widget(i)->isAncestorOf(field)) {
+                tabs->setCurrentIndex(i);
+            }
+        }
+        dialog.show();
+        QVERIFY(QTest::qWaitForWindowActive(&dialog));
+        field->setFocus();
+        QVERIFY(field->hasFocus());
+        QWidget* target = field;
+        if (auto* combo = qobject_cast<QComboBox*>(field)) {
+            target = combo->lineEdit();
+            combo->lineEdit()->selectAll();
+        } else if (auto* spin = qobject_cast<QAbstractSpinBox*>(field)) {
+            spin->selectAll();
+        } else if (auto* edit = qobject_cast<QLineEdit*>(field)) {
+            edit->selectAll();
+        }
+        QTest::keyClicks(target, text);
+    }
+    // The text a field shows.
+    static QString TextOf(const QWidget* field)
+    {
+        if (const auto* combo = qobject_cast<const QComboBox*>(field)) {
+            return combo->currentText();
+        }
+        if (const auto* spin = qobject_cast<const QAbstractSpinBox*>(field)) {
+            return spin->text();
+        }
+        if (const auto* edit = qobject_cast<const QLineEdit*>(field)) {
+            return edit->text();
+        }
+        return {};
     }
 
     // The letter after the "&" of a text, in upper case; none without one.
@@ -3234,34 +3295,57 @@ void TestSettingsDialog::numberBoxes_numberTyped_appliedOnEnter()
     }
 }
 
-void TestSettingsDialog::numberBoxes_numberTypedThenEscapeOrClosed_appliedAsWithClose()
+void TestSettingsDialog::typedFields_thenEscapeOrClosed_keepTheirSettings()
 {
-    // M23 (待確認問題 3: A): a number typed, then Esc or the title bar's x:
-    // it was dropped, applied only with Close, whose press takes the focus
-    // first. There is no Cancel, every setting applies at once: they close
-    // as Close does. Not by the field losing the focus as its window does,
-    // which on Windows comes once the dialog is gone.
-    for (const bool escape : {true, false}) {
-        settings_->SetFontSize(0);
-        SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
-        dialog.show();
-        QVERIFY(QTest::qWaitForWindowActive(&dialog));
-        auto* combo = Find<QComboBox>(dialog, "fontSizeCombo");
-        QLineEdit* edit = combo->lineEdit();
-        WindowFocusOutDropper dropper;
-        combo->installEventFilter(&dropper);
-        edit->installEventFilter(&dropper);
-        combo->setFocus();
-        edit->selectAll();
-        QTest::keyClicks(edit, QStringLiteral("13"));
-        QCOMPARE(settings_->GetFontSize(), 0);  // not yet
-        if (escape) {
-            QTest::keyClick(QApplication::focusWidget(), Qt::Key_Escape);
-        } else {
-            dialog.close();
+    // M23-01 (the owner, in the acceptance): typed in a field, neither
+    // entered nor left, then Esc or the title bar's x: what was typed is
+    // dropped, the setting and the field as they were. Hiding the dialog
+    // takes the focus from the field (Qt, as the active window hides, on
+    // every platform), which applied it: in 1.0.2, and in M23 on purpose.
+    settings_->SetPreviewDisplayMode(DisplayMode::CustomScale);  // its scale enabled
+    for (const TypedField& field : TypedFields()) {
+        for (const bool escape : {true, false}) {
+            const QString context = QStringLiteral("%1, %2").arg(
+                QLatin1String(field.name), escape ? QStringLiteral("Esc") : QStringLiteral("x"));
+            SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+            auto* box = Find<QWidget>(dialog, field.name);
+            QVERIFY2(box != nullptr, qPrintable(context));
+            const QVariant setting = field.get(*settings_);
+            const QString shown = TextOf(box);
+            TypeOver(dialog, box, field.typed);
+            QVERIFY2(TextOf(box) != shown, qPrintable(context));              // typed
+            QVERIFY2(field.get(*settings_) == setting, qPrintable(context));  // not yet
+            if (escape) {
+                QTest::keyClick(QApplication::focusWidget(), Qt::Key_Escape);
+            } else {
+                dialog.close();
+            }
+            QVERIFY2(!dialog.isVisible(), qPrintable(context));
+            QVERIFY2(field.get(*settings_) == setting,
+                     qPrintable(context + QStringLiteral(": ") + field.get(*settings_).toString()));
+            QVERIFY2(TextOf(box) == shown,
+                     qPrintable(context + QStringLiteral(": ") + TextOf(box)));
         }
-        QVERIFY(!dialog.isVisible());
-        QCOMPARE(settings_->GetFontSize(), 13);
+    }
+}
+
+void TestSettingsDialog::typedFields_thenCloseClicked_applied()
+{
+    // M23-01: Close takes the focus first, and what was typed applies, as
+    // leaving the field does; Esc and the title bar's x drop it (above).
+    settings_->SetPreviewDisplayMode(DisplayMode::CustomScale);  // its scale enabled
+    for (const TypedField& field : TypedFields()) {
+        SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+        auto* box = Find<QWidget>(dialog, field.name);
+        QVERIFY2(box != nullptr, field.name);
+        TypeOver(dialog, box, field.typed);
+        auto* buttons = dialog.findChild<QDialogButtonBox*>();
+        QVERIFY(buttons != nullptr);
+        QTest::mouseClick(buttons->button(QDialogButtonBox::Close), Qt::LeftButton);
+        QVERIFY2(!dialog.isVisible(), field.name);
+        QVERIFY2(field.get(*settings_) == field.applied,
+                 qPrintable(QStringLiteral("%1: %2").arg(QLatin1String(field.name),
+                                                         field.get(*settings_).toString())));
     }
 }
 

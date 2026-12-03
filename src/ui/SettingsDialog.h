@@ -43,10 +43,10 @@ public:
         restore_all_question_ = std::move(ask);
     }
 
-    // Esc and the title bar's × close as Close does: what is being typed
-    // (the font size, the reading mode's numbers, the program) applies, as
-    // leaving its field does (M23; there is no Cancel, every change applies
-    // at once, M6).
+    // Esc and the title bar's × drop what is being typed and not yet applied
+    // (the font size, the numbers, the program): its setting stays (M23-01,
+    // the owner; it applied before). Close applies it, as leaving the field
+    // does: its press takes the focus first.
     void done(int result) override;
 
 signals:

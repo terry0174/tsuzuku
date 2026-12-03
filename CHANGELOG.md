@@ -18,7 +18,7 @@ Fixes for 1.0.2. / 1.0.2 的修正。
 - **Main window and thumbnails**: a click on the page number while the zoom is being typed starts going to a page as it should. A sort order chosen is saved at once. A name being typed when renaming is no longer replaced as the item's thumbnail appears or the clipboard changes. A new folder made just before leaving its folder no longer starts renaming an item of the folder gone to
 - **Dragging**: a dialog that appears during a drag (a file operation's progress or error) ends the drag. Before, a click after the dialog closed could drop there, moving the dragged files into the folder clicked
 - **Bookmarks**: in the bookmark manager, a folder dragged from the bookmarks bar over itself or a folder in it shows that it cannot go there. A bookmark dropped back where it was no longer saves and redraws the bar
-- **Settings**: Esc and the window's × keep a number just typed, as Close does. The notes that name keys (the reading mode's width, the debug overlay) say the keys as they are now. A slider dragged and let go where it was shows the value set
+- **Settings**: a number or program typed and not yet entered (neither Enter nor leaving its field) is no longer applied when the settings close with Esc or the window's ×; the setting stays as it was. Close applies it. The notes that name keys (the reading mode's width, the debug overlay) say the keys as they are now. A slider dragged and let go where it was shows the value set
 
 **Downloads**:
 
@@ -43,7 +43,7 @@ How to install and use it: the [User Guide](https://github.com/terry0174/tsuzuku
 - **主視窗與縮圖**：輸入縮放比例時點頁碼，照常開始跳頁。選了排序方式立即存檔。改名時打的字不再因為縮圖出現或剪貼簿改變而被換回。新增資料夾之後立刻離開那個資料夾，不再對去到的資料夾中的項目開始改名
 - **拖曳**：拖曳中跳出對話框（檔案操作的進度或錯誤）時結束拖曳。原本對話框關閉後的一下點擊可能被當成放下，把拖曳的檔案移進點到的資料夾
 - **書籤**：書籤管理員中，從書籤列拖來的資料夾經過它自己或它裡面的資料夾時就顯示不能放。書籤放回原處時不再存檔、重畫書籤列
-- **設定**：按 Esc 或視窗的 × 關閉時，剛打的數字與按「關閉」一樣套用。說明中提到的按鍵（閱讀模式的寬度、除錯覆蓋層）照目前的快速鍵。滑桿拉走再拉回原處放開時，顯示設定的值
+- **設定**：打了還沒套用的數字或外部程式（沒按 Enter、沒離開欄位），按 Esc 或視窗的 × 關閉時不再套用，維持原本的設定；按「關閉」套用。說明中提到的按鍵（閱讀模式的寬度、除錯覆蓋層）照目前的快速鍵。滑桿拉走再拉回原處放開時，顯示設定的值
 
 **下載**：
 

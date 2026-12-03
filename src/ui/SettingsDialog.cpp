@@ -2058,11 +2058,19 @@ bool SettingsDialog::AskRestoreAll()
 
 void SettingsDialog::done(int result)
 {
-    // As a press on Close does, which takes the focus first: the field being
-    // typed in is left, and applies what was typed (an invalid value goes
-    // back to the one shown).
+    // The field being typed in shows its setting again: hiding the dialog
+    // takes the focus from it (Qt 6.12: QWidgetPrivate::
+    // deactivateWidgetCleanup() as the active window hides, on every
+    // platform), and what was typed would apply. A press on Close took the
+    // focus already, and applied it.
     if (QWidget* field = focusWidget()) {
-        field->clearFocus();
+        if (auto* number = dynamic_cast<NumberCombo*>(field)) {
+            number->SetValue(number->GetValue());
+        } else if (auto* spin = qobject_cast<QSpinBox*>(field)) {
+            spin->setValue(spin->value());  // its text again, nothing pending
+        } else if (field == external_program_) {
+            external_program_->setText(settings_.GetExternalProgram());
+        }
     }
     QDialog::done(result);
 }
