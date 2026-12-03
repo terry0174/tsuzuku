@@ -127,7 +127,7 @@
 - [x] 18. 當機處理（5.1、5.2）。要加的測試：`test_CrashHandler`：路徑太長時安裝失敗並說明（不結束程式）；背景執行緒的堆疊溢位留下傾印（先寫，結果決定要不要修改）
 - [x] 19. 第二個執行個體（1.4）：先改 project_plan 的「只開一個視窗」。要加的測試：`test_SingleInstance`：已在執行的程式連得上但不回答時，等到時限後回報「沒有回應」，路徑之後也不會被開啟（取代原本「自己開」的測試，交付時說明）；拿著名稱卻一直沒有等待連線時相同；對方關掉連線時照舊接手
 - [x] 20. `CHANGELOG.md` 的 1.0.4（英文與正體中文）
-- [ ] 21. 交付前：`/code-review`；Windows 全部測試、clang-check；WSL 的 Debug 與 Release；模糊測試的建置（改了 CMake）；`ci.yml`；發布流程（`test-release-*` 的 tag）做出 1.0.4，AppImage 放到 WSL 的 `~/release`；驗收說明
+- [x] 21. 交付前：`/code-review`；Windows 全部測試、clang-check；WSL 的 Debug 與 Release；模糊測試的建置（改了 CMake）；`ci.yml`；發布流程（`test-release-*` 的 tag）做出 1.0.4，AppImage 放到 WSL 的 `~/release`；驗收說明
 
 ## 驗收清單
 
@@ -186,6 +186,29 @@
 
 ## 驗收說明
 
+**第一次交付（2026-12-03）**：
+
+- **完成**：工作項目 1–21：
+  - 檔案系統與執行個體：剛讀過的壓縮檔不再讓它的資料夾不能改名、移動、刪除（Windows）；名稱中的 `%1`、`%2`；自然排序的順序一致（project_plan v3.27）；已在執行的程式沒有回應時，新啟動的說明並結束（修改 M6 的決定，project_plan v3.28）；外部程式可以選捷徑、不接受批次檔（安全性的修正 2）；本機打包的 ZIP 以 `/` 寫入路徑
+  - 壓縮檔：TAR 中 pax 檔頭之後的名稱；剛開啟的壓縮檔在列出時就算正在閱讀；封面的列出可以中途停止（M21-R1）；換檔名的編碼時取消的「找下一個資料夾」會通知面板
+  - 圖片與動畫：複製圖片、動畫播放時接住例外（M22-R1），依序播放遇到不能播放的動畫時換另一個；浮點數的 TIFF、調高像素上限後的縮圖；讀檔頭暫時失敗的頁下次再讀、一格的動畫離開快取後的配對；安全性的修正 1（程式自己的部分與 libavif 的 overlay 修補，project_plan v3.26）
+  - Linux：只改大小寫的改名與復原（M22-R2）、「在檔案管理程式中顯示」不再等檔案管理程式、缺少檔名的轉換表時說明、圖片資訊最小化之後保留內容
+  - 當機處理（Windows）：記錄檔的路徑太長時不再讓程式結束、MAX_PATH 以上的資料夾寫得出傾印
+  - 版本 1.0.4 與 `CHANGELOG.md`
+  - 測試與檢查（`8fc4dfb`）：Windows 全部 110 個測試通過（每個工作項目各跑一次，程式碼審查的修正之後再一次），建置沒有警告，格式與 clang-check（250 個檔案）通過；WSL 的 Debug、Release 建置沒有警告、109 個測試全部通過；模糊測試的建置（Windows 的 dev-fuzz）沒有警告；CI（https://github.com/terry0174/tsuzuku/actions/runs/47121799281 ）七個工作全部通過：格式、Linux、Windows、macOS、覆蓋率（行 92.9%、函式 97.1%）、模糊測試、Sanitizers
+- **要驗收的檔案**：發布流程做出的 1.0.4（https://github.com/terry0174/tsuzuku/actions/runs/47121820454 ，`8fc4dfb`）。在那次執行的頁面下載 `windows` artifact（安裝檔與可攜版）；AppImage 已放在 WSL 的 `~/release/Tsuzuku-1.0.4-x86_64.AppImage`（第 8、9 項）。測試資料在 `build\scratch\m24-acceptance`
+- **要驗收的**：驗收清單第 1–10 項（第 11 項 AI 已執行）。第二個執行個體（第 10 項）、在檔案管理程式中顯示（第 9 項）在測試中以代換的方式模擬，要在真正的桌面確認
+- **改了的既有測試**：
+  - `test_AvifDecoder`：M22 的 `decode_framesUpToTheTimeLimit_giveTheirTimes` 換成 `decode_sequence_givesTheLoopLengthNotTheFrameTimes`（解第一格時不再取得每一格的時間；安全性的修正 1 的一部分，細節在 1.0.4 發布後補上）；`test_ImageLoader` 的 AVIF 動畫同樣改為檢查動畫的長度
+  - `test_ImageLoader`：Qt 的讀取上限改為檢查每像素 16 位元組（工作項目 13，比原本嚴格）
+  - `test_PageSizeScanner::scan_unreadableFile_countsAsReadWithoutASize`：找不到的檔案在下次掃描再讀（設計重點 3.5 的需求改變）；損毀的照舊不再讀
+  - `test_SingleInstance`：「自己開視窗」的 2 個測試改為 Busy（`start_noAnswer_isBusyAndThePathsAreNotOpenedLater`、`start_nameHeldThroughout_isBusyAfterTheAttempts`；待確認問題 1 的 A）
+  - 測試的小工具：`test_FileActions` 的檔案系統後端換成讀取時可以丟出例外的子類別、`init()` 照主視窗連接 `ReleasingItems`；`test_ImageInfoDialog` 的後端換成讀取可以暫停的子類別；`WholeFrames()` 移到 `tests/image/WholeFrames.h`
+- **程式碼審查**：9 項，修正 6 項（5 個 commit），不修改 3 項，理由見工作紀錄
+- **請負責人決定**：審查中不修改的「封面的工作在檔案操作途中再開啟其中的壓縮檔，操作仍可能失敗」要不要記為待處理（建議記為 M24-R5，修正要在檔案操作期間擋住那些路徑的開啟，或停下那些封面）
+- **請負責人確認**：實作時的決定 1–10，特別是 6（硬連結不是同一個項目，計畫原為「是」）、9（MAX_PATH 以上的資料夾的測試在這台電腦修正前也通過：系統開啟了長路徑）、10（取不到名稱而且沒有別的程式拿著時，照 1.0.3 開啟自己的視窗）
+- **通過後**：合併到 main（ff）並 push；tag `v1.0.4` 並 push，發布流程建立 Release 的草稿，由負責人發布；版本號改回 1.1.0；roadmap 的待處理清單移除 M21-R1、M22-R1、M22-R2；1.0.4 發布後，這份文件補上安全性的修正 1、2 的細節（記在本機）
+
 ## 工作紀錄
 
 ### 2026-12-03
@@ -224,6 +247,7 @@
   - `IsSameItem()` 的註解寫明只差大小寫的硬連結（`574e6a3`）
   - 不修改 3 項：封面的工作在檔案操作途中再開啟其中的壓縮檔，操作仍可能失敗（實作時的決定 2 已說明「那一刻正在讀的」；審查指出的是放開之後、操作開始之前又開啟的情形。修正要在操作期間擋住那些路徑的開啟，或停下那些封面，範圍較大：建議記為待處理，由負責人決定）；AVIF 的「循環長度」照整條軌的長度（實作時的決定 1：為了安全性的修正 1，不再查每一格的時間）；讀檔頭時丟出的例外一律不記住（例外幾乎都是記憶體不足；其他的很少見，每次再讀的成本只有讀檔頭）
 - 交付前的檢查（工作項目 21，`2515938`）：Windows 全部 110 個測試通過（審查的修正之後），建置沒有警告；clang-check 找到 1 個（工作項目 10 的測試以指定初始化建立 `ListingTurn`，clang 把沒寫的欄位當成錯誤），改正後 250 個檔案通過（`2515938`）；WSL 的 Debug、Release 建置沒有警告、109 個測試全部通過；模糊測試的建置（Windows 的 dev-fuzz）沒有警告。驗收的測試資料以 `build\scratch\m24-acceptance` 提供（`git archive` 做的 TAR、排序的名稱、依序播放的動畫、1200 萬像素的 PNG；不進版控）
+- 工作項目 21 完成：CI（47121799281）七個工作全部通過；發布流程（47121820454，`test-release-10`，跑完已刪除 tag）做出 Windows 的安裝檔、可攜版與 AppImage，AppImage 放到 WSL 的 `~/release`；驗收說明。M24 第一次交付
 
 ## 驗收紀錄
 
