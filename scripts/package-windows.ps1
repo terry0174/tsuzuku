@@ -74,6 +74,41 @@ function Invoke-Native([string] $What, [scriptblock] $Command) {
     }
 }
 
+# A ZIP of what is in $Folder (and the folder itself, with -WithFolder), its
+# names with '/' as the ZIP format has them: ZipFile.CreateFromDirectory()
+# writes '\' under Windows PowerShell 5.1 (.NET Framework), which unzip on
+# Linux keeps in the names; PowerShell 7 (CI) writes '/' (M24). Empty folders
+# are kept, as CreateFromDirectory() keeps them. Checked once written.
+function New-Zip([string] $Folder, [string] $Zip, [switch] $WithFolder) {
+    Add-Type -AssemblyName System.IO.Compression
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $base = if ($WithFolder) { Split-Path -Parent $Folder } else { $Folder }
+    $nameOf = { param($path) $path.Substring($base.Length).TrimStart('\', '/').Replace('\', '/') }
+    $archive = [System.IO.Compression.ZipFile]::Open($Zip, [System.IO.Compression.ZipArchiveMode]::Create)
+    try {
+        foreach ($item in Get-ChildItem -LiteralPath $Folder -Recurse -Force) {
+            if (-not $item.PSIsContainer) {
+                [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
+                    $archive, $item.FullName, (& $nameOf $item.FullName),
+                    [System.IO.Compression.CompressionLevel]::Optimal) | Out-Null
+            } elseif (-not (Get-ChildItem -LiteralPath $item.FullName -Force)) {
+                $archive.CreateEntry((& $nameOf $item.FullName) + '/') | Out-Null
+            }
+        }
+    } finally {
+        $archive.Dispose()
+    }
+    $written = [System.IO.Compression.ZipFile]::OpenRead($Zip)
+    try {
+        $backslash = @($written.Entries | Where-Object { $_.FullName.Contains('\') })
+    } finally {
+        $written.Dispose()
+    }
+    if ($backslash.Count -gt 0) {
+        throw "$Zip has names with '\', such as $($backslash[0].FullName)"
+    }
+}
+
 $infoPath = Join-Path $BuildDir 'package-info.json'
 if (-not (Test-Path $infoPath)) {
     throw "$infoPath is missing: configure the build with the tools (TSUZUKU_BUILD_TOOLS)"
@@ -162,9 +197,7 @@ New-Item -ItemType Directory -Force (Split-Path -Parent $portable) | Out-Null
 Copy-Item -Recurse $stage $portable
 Copy-Item (Join-Path $Root 'resources\windows\portable.ini') $portable
 $zip = Join-Path $OutDir "$name-portable.zip"
-Add-Type -AssemblyName System.IO.Compression.FileSystem
-[System.IO.Compression.ZipFile]::CreateFromDirectory(
-    $portable, $zip, [System.IO.Compression.CompressionLevel]::Optimal, $true)
+New-Zip $portable $zip -WithFolder
 
 Write-Host '== The debug symbols'
 # The PDBs of the program and of vcpkg's DLLs (not of its build tool), for
@@ -176,8 +209,7 @@ Copy-Item $info.program_pdb $symbols
 Get-ChildItem (Join-Path $info.vcpkg_installed 'bin') -Filter *.pdb |
     Where-Object { $_.Name -notlike 'pkgconf*' } | Copy-Item -Destination $symbols
 $symbolsZip = Join-Path $OutDir "$name-symbols.zip"
-[System.IO.Compression.ZipFile]::CreateFromDirectory(
-    $symbols, $symbolsZip, [System.IO.Compression.CompressionLevel]::Optimal, $false)
+New-Zip $symbols $symbolsZip
 
 Write-Host '== The installer'
 $iscc = Find-Iscc

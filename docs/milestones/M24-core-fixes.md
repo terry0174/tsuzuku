@@ -113,7 +113,7 @@
 - [x] 4. 剛讀過的壓縮檔與資料夾的操作（1.1）。要加的測試：`test_ArchiveBackend`：關閉某個資料夾之下的壓縮檔，只關那些，之後資料夾可以改名；`test_FileActions`：讀過子資料夾中的壓縮檔之後馬上改名、刪除那個子資料夾，成功（修正前 Windows 上「存取被拒」）
 - [x] 5. 自然排序（1.3）。要加的測試：`test_NaturalSort`：很多組三個名稱的比較都能遞移（修正前 Linux、Windows 各有不能的）；「②.jpg」在 9、10、12 的同一側；一般的名稱的順序不變
 - [x] 6. 外部程式：捷徑與安全性的修正 2（1.6）。要加的測試：`test_FileOperations`（Windows）：外部程式是捷徑時執行它指向的程式；安全性的修正 2 的測試細節記在本機
-- [ ] 7. 可攜版 ZIP 的路徑（1.7）：打包的腳本自己檢查；本機打包一次確認
+- [x] 7. 可攜版 ZIP 的路徑（1.7）：打包的腳本自己檢查；本機打包一次確認
 - [ ] 8. TAR 的名稱（2.1）。要加的測試：`test_LibarchiveReader`：pax 的項目之後接 ustar 的 Shift-JIS 與 UTF-8 名稱，名稱都正確、可以選編碼（修正前 Windows、Linux 都錯）；既有的 pax、Shift-JIS、Latin-1 的測試照舊通過
 - [ ] 9. 正在閱讀的壓縮檔（2.2）。要加的測試：`test_ContentNavigator`：開始列出之前就通知；`test_MainWindow`：開啟壓縮過的 TAR，列出時就是正在閱讀的（沒有等別的讀取、解壓縮的資料留著）
 - [ ] 10. 封面的列出中途停止（2.3）。要加的測試：`test_ArchiveBackend`：列出途中要求停止，提早結束、不留下開著的壓縮檔與快取，之後再列出是完整的；`test_LibarchiveReader`：列出時要求停止，不算開啟
@@ -194,6 +194,7 @@
 - 工作項目 4：先以測試在 Windows 上重現：資料夾中的壓縮檔開著時，改名與送到資源回收筒都是「存取被拒」（刪除不受影響：Windows 10 起，刪除開著而允許刪除的檔案立即生效）。`ArchiveBackend::CloseUnder()`、`FileActions::ReleasingItems`，主視窗連接兩者（實作時的決定 2）。新增 3 個測試（`test_ArchiveBackend` 1 個、`test_FileActions` 2 個，修正前在 Windows 上都失敗；`test_FileActions` 的 2 個在 Linux 上修正前也通過）。Windows 建置沒有警告，110 個測試全部通過
 - 工作項目 5：數字與文字比較時，看整段文字排在「0」之前還是之後（待確認問題 6 照建議）；不再用到的 `CharacterAt()` 移除。新增 3 個測試（`test_NaturalSort`：遞移、純文字在所有數字的同一側，修正前在 Windows 上都失敗；一般的名稱的位置不變）。project_plan v3.27（自然排序）。Windows 建置沒有警告，110 個測試全部通過
 - 工作項目 6：外部程式是捷徑時執行它指向的程式，選擇的對話框也列出捷徑；安全性的修正 2（`FileOperations::CanBeExternalProgram()`，實作時的決定 3）。新增 4 個測試（`test_FileOperations` 3 個、`test_FileActions` 1 個，都只在 Windows，修正前都失敗）；翻譯 2 個新字串。Windows 建置沒有警告，110 個測試全部通過
+- 工作項目 7：打包的腳本（`scripts/package-windows.ps1`）的可攜版與除錯符號的 ZIP，改為逐一加入檔案，路徑一律寫成 `/`（空的資料夾照樣保留），寫完後檢查，有 `\` 就失敗。本機以 `scripts\build.cmd package dev-release` 打包一次：1.0.4 的可攜版 56 個項目、沒有 `\`，與發布流程做的 1.0.2 的項目相同；發布流程（PowerShell 7）在交付前確認
 
 ## 驗收紀錄
 
