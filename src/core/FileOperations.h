@@ -4,6 +4,8 @@
 #include <QString>
 #include <QStringList>
 
+#include <functional>
+
 namespace tsuzuku {
 
 class IJobControl;
@@ -87,6 +89,30 @@ bool RemoveEmptyFolder(const QString& path, QString* error, bool* not_empty);
 // folder of overlayfs).
 bool RenameItem(const QString& path, const QString& target, QString* error,
                 bool* cross_device = nullptr);
+
+// Whether a and b, the same path but for the case of letters, are the same
+// item: a change of case only, where the case does not count. Windows: as
+// QFileInfo compares them. Elsewhere by the file system's ids (lstat(): a
+// symbolic link is not what it points to), as QFile::rename() decides: where
+// the case counts (on Linux but for FAT, exFAT and WSL's /mnt/c, M22-R2),
+// another item or none. Two names of a file (hard links) are two items.
+bool IsSameItem(const QString& a, const QString& b);
+
+// Asks the file manager to show uris (freedesktop.org's
+// FileManager1.ShowItems, over D-Bus) without waiting: false when it cannot
+// be asked (no session bus); else done is called later, with whether it
+// showed them.
+using ShowItemsCall =
+    std::function<bool(const QStringList& uris, std::function<void(bool shown)> done)>;
+
+// What SystemShell::ShowInFileManager() does on Linux (docs/milestones/
+// M24-core-fixes.md, 4.2): files shown by call, the folder opened by
+// open_folder instead when there are none or they are not shown. Returns at
+// once: false only when the folder could not be opened then (a failure later
+// is logged). Public for tests.
+bool ShowItemsInFileManager(const QString& folder, const QStringList& files,
+                            const ShowItemsCall& call,
+                            const std::function<bool(const QString&)>& open_folder);
 
 #ifndef Q_OS_WIN
 // What RenameItem() does where the file system cannot refuse to replace an

@@ -7,8 +7,13 @@
 #include <QTest>
 
 #include <cerrno>
+#include <functional>
 #include <memory>
 #include <utility>
+
+#ifndef Q_OS_WIN
+#include <unistd.h>  // link()
+#endif
 
 #include "FakeJobControl.h"
 #include "FakeShell.h"
@@ -102,6 +107,15 @@ private slots:
     void openExternally_batchFile_startsNothing();
 #endif
     void showInFileManager_givesTheFolderAndTheFiles();
+    void showItemsInFileManager_slowFileManager_returnsAtOnce();
+    void showItemsInFileManager_notShown_opensTheFolder();
+    void showItemsInFileManager_shown_opensNothingElse();
+    void showItemsInFileManager_cannotAsk_opensTheFolderAtOnce();
+    void showItemsInFileManager_noFiles_opensTheFolder();
+    void isSameItem_otherCaseOfTheName_asTheFileSystemSays();
+#ifndef Q_OS_WIN
+    void isSameItem_hardLink_isAnotherItem();
+#endif
     void rename_file_renamesItAndLogsIt();
     void rename_folder_renamesIt();
     void rename_onlyTheCase_renamesIt();
@@ -389,6 +403,132 @@ void TestFileOperations::showInFileManager_givesTheFolderAndTheFiles()
     QCOMPARE(shell.shown[0].first, QStringLiteral("D:/作品A"));
     QCOMPARE(shell.shown[0].second, files);
 }
+
+namespace {
+
+// The file manager as ShowItemsInFileManager() asks it, in the tests: what
+// it was asked, its answer to come, and the folders opened instead (no
+// D-Bus, no window).
+struct FakeFileManager {
+    bool can_ask = true;
+    QStringList uris;
+    std::function<void(bool)> done;
+    QStringList opened;
+
+    ShowItemsCall Call()
+    {
+        return [this](const QStringList& asked, std::function<void(bool)> answer) {
+            if (!can_ask) {
+                return false;
+            }
+            uris = asked;
+            done = std::move(answer);
+            return true;
+        };
+    }
+    std::function<bool(const QString&)> Open()
+    {
+        return [this](const QString& folder) {
+            opened << folder;
+            return true;
+        };
+    }
+};
+
+const QString kShownFolder = QStringLiteral("/manga/作品A");
+const QStringList kShownFiles{QStringLiteral("/manga/作品A/001.jpg"),
+                              QStringLiteral("/manga/作品A/a,b #1.jpg")};
+
+}  // namespace
+
+void TestFileOperations::showItemsInFileManager_slowFileManager_returnsAtOnce()
+{
+    // Linux: not waiting for the file manager, which D-Bus may start first
+    // (M24: the window stopped for 3 seconds, then opened the folder too).
+    FakeFileManager manager;
+    QVERIFY(ShowItemsInFileManager(kShownFolder, kShownFiles, manager.Call(), manager.Open()));
+    QVERIFY(manager.done);  // to answer later
+    QCOMPARE(manager.uris,
+             (QStringList{QStringLiteral("file:///manga/%E4%BD%9C%E5%93%81A/001.jpg"),
+                          QStringLiteral("file:///manga/%E4%BD%9C%E5%93%81A/a,b%20%231.jpg")}));
+    QVERIFY(manager.opened.isEmpty());
+}
+
+void TestFileOperations::showItemsInFileManager_notShown_opensTheFolder()
+{
+    FakeFileManager manager;
+    QVERIFY(ShowItemsInFileManager(kShownFolder, kShownFiles, manager.Call(), manager.Open()));
+    manager.done(false);
+    QCOMPARE(manager.opened, QStringList{kShownFolder});
+}
+
+void TestFileOperations::showItemsInFileManager_shown_opensNothingElse()
+{
+    FakeFileManager manager;
+    QVERIFY(ShowItemsInFileManager(kShownFolder, kShownFiles, manager.Call(), manager.Open()));
+    manager.done(true);
+    QVERIFY(manager.opened.isEmpty());
+}
+
+void TestFileOperations::showItemsInFileManager_cannotAsk_opensTheFolderAtOnce()
+{
+    // No session bus.
+    FakeFileManager manager;
+    manager.can_ask = false;
+    QVERIFY(ShowItemsInFileManager(kShownFolder, kShownFiles, manager.Call(), manager.Open()));
+    QCOMPARE(manager.opened, QStringList{kShownFolder});
+}
+
+void TestFileOperations::showItemsInFileManager_noFiles_opensTheFolder()
+{
+    FakeFileManager manager;
+    QVERIFY(ShowItemsInFileManager(kShownFolder, {}, manager.Call(), manager.Open()));
+    QVERIFY(!manager.done);
+    QCOMPARE(manager.opened, QStringList{kShownFolder});
+}
+
+void TestFileOperations::isSameItem_otherCaseOfTheName_asTheFileSystemSays()
+{
+    // Where the case does not count (Windows, macOS; on Linux FAT, exFAT and
+    // WSL's /mnt/c, M22-R2), the name in another case is the item itself;
+    // where it counts, another item: a file, or a link to it.
+    const QString cover = Path(QStringLiteral("cover.jpg"));
+    const QString upper = Path(QStringLiteral("COVER.JPG"));
+    CreateFile(cover);
+    QVERIFY(IsSameItem(cover, cover));
+    if (QFileInfo::exists(upper)) {
+        QVERIFY(IsSameItem(cover, upper));
+        QVERIFY(IsSameItem(upper, cover));
+        return;
+    }
+    QVERIFY(!IsSameItem(cover, upper));  // none
+    CreateFile(upper);
+    QVERIFY(!IsSameItem(cover, upper));
+#ifndef Q_OS_WIN
+    const QString link = Path(QStringLiteral("Cover.jpg"));
+    QVERIFY(QFile::link(cover, link));
+    QVERIFY(!IsSameItem(cover, link));
+    QVERIFY(IsSameItem(link, link));
+#endif
+}
+
+#ifndef Q_OS_WIN
+void TestFileOperations::isSameItem_hardLink_isAnotherItem()
+{
+    // Two names of a file: renamed to the other, the name is taken (as
+    // QFile::rename() decides), whatever the case.
+    CreateFile(Path(QStringLiteral("001.jpg")));
+    QCOMPARE(::link(QFile::encodeName(Path(QStringLiteral("001.jpg"))).constData(),
+                    QFile::encodeName(Path(QStringLiteral("002.jpg"))).constData()),
+             0);
+    QVERIFY(!IsSameItem(Path(QStringLiteral("001.jpg")), Path(QStringLiteral("002.jpg"))));
+    FakeShell shell;
+    FileOperations operations(shell);
+    QCOMPARE(operations.Rename(Path(QStringLiteral("001.jpg")), QStringLiteral("002.jpg")).problem,
+             RenameProblem::NameTaken);
+    QVERIFY(QFileInfo::exists(Path(QStringLiteral("001.jpg"))));
+}
+#endif
 
 void TestFileOperations::rename_file_renamesItAndLogsIt()
 {

@@ -182,6 +182,12 @@ else()
     # the C library on Linux, a system library on macOS.
     target_link_libraries(tsuzuku_core PRIVATE Iconv::Iconv)
 endif()
+if(UNIX AND NOT APPLE)
+    # Showing items in the file manager over D-Bus (core/FileOperations, M24):
+    # Qt's module, which its platform plugins use too.
+    find_package(Qt6 REQUIRED COMPONENTS DBus)
+    target_link_libraries(tsuzuku_core PRIVATE Qt6::DBus)
+endif()
 tsuzuku_enable_warnings(tsuzuku_core)
 # Linux: the window's frame Qt draws on Wayland (GNOME, WSLg), which
 # ChooseQtPlatform() picks (core/QtPlatform): the program's own (below), a

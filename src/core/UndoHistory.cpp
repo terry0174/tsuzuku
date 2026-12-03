@@ -24,7 +24,7 @@ QString Native(const QString& path)
 // a name does not count, the old name of a change of case is the item itself.
 bool IsTakenByAnother(const QString& path, const QString& self)
 {
-    return ItemExists(path) && QFileInfo(path) != QFileInfo(self);
+    return ItemExists(path) && !IsSameItem(path, self);
 }
 
 QString NotThere(const QString& path)

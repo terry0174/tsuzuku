@@ -21,11 +21,19 @@
 
 #include <vector>
 #else
-#include <fcntl.h>   // AT_FDCWD
-#include <unistd.h>  // linkat(), unlink()
+#include <fcntl.h>     // AT_FDCWD
+#include <sys/stat.h>  // lstat()
+#include <unistd.h>    // linkat(), unlink()
 
 #include <cerrno>
 #include <cstdio>  // renameat2(), renamex_np()
+#endif
+
+#if !defined(Q_OS_WIN) && !defined(Q_OS_MACOS)
+#include <QDBusConnection>
+#include <QDBusError>
+#include <QDBusMessage>
+#include <QDBusPendingCallWatcher>
 #endif
 
 namespace tsuzuku {
@@ -33,8 +41,32 @@ namespace tsuzuku {
 namespace {
 
 #if !defined(Q_OS_WIN) && !defined(Q_OS_MACOS)
-// How long to wait for the file manager to answer over D-Bus.
-constexpr int kDbusTimeoutMs = 3000;
+// ShowItemsCall over the session bus: the file manager may be started for it
+// first, which D-Bus waits for (its default time).
+bool CallShowItems(const QStringList& uris, std::function<void(bool)> done)
+{
+    QDBusConnection bus = QDBusConnection::sessionBus();
+    if (!bus.isConnected()) {
+        return false;
+    }
+    QDBusMessage message = QDBusMessage::createMethodCall(
+        QStringLiteral("org.freedesktop.FileManager1"),
+        QStringLiteral("/org/freedesktop/FileManager1"),
+        QStringLiteral("org.freedesktop.FileManager1"), QStringLiteral("ShowItems"));
+    message << uris << QString();  // no startup notification
+    auto* watcher =
+        new QDBusPendingCallWatcher(bus.asyncCall(message), QCoreApplication::instance());
+    QObject::connect(watcher, &QDBusPendingCallWatcher::finished, watcher,
+                     [done = std::move(done)](QDBusPendingCallWatcher* call) {
+                         if (call->isError()) {
+                             qCInfo(lcVfs).noquote() << "The file manager did not show the items:"
+                                                     << call->error().message();
+                         }
+                         done(!call->isError());
+                         call->deleteLater();
+                     });
+    return true;
+}
 #endif
 
 QStringList NativePaths(const QStringList& paths)
@@ -344,7 +376,7 @@ bool RenameItem(const QString& path, const QString& target, QString* error, bool
     // Changing only the case where the case does not count (macOS, FAT): the
     // target is this item. Through another name, as Qt does: straight to it
     // is refused as taken, or does nothing.
-    if (ItemExists(target) && QFileInfo(target) == QFileInfo(path)) {
+    if (IsSameItem(target, path)) {
         for (int attempt = 0; attempt < 16; ++attempt) {
             const QString between =
                 QStringLiteral("%1.%2.rename").arg(path, QString::number(attempt));
@@ -369,6 +401,44 @@ bool RenameItem(const QString& path, const QString& target, QString* error, bool
     *error = qt_error_string(code);
     return false;
 #endif
+}
+
+bool IsSameItem(const QString& a, const QString& b)
+{
+#ifdef Q_OS_WIN
+    return QFileInfo(a) == QFileInfo(b);
+#else
+    if (a.compare(b, Qt::CaseInsensitive) != 0) {
+        return false;  // other names, even of the same file
+    }
+    struct stat first{};
+    struct stat second{};
+    return ::lstat(QFile::encodeName(a).constData(), &first) == 0 &&
+           ::lstat(QFile::encodeName(b).constData(), &second) == 0 &&
+           first.st_dev == second.st_dev && first.st_ino == second.st_ino;
+#endif
+}
+
+bool ShowItemsInFileManager(const QString& folder, const QStringList& files,
+                            const ShowItemsCall& call,
+                            const std::function<bool(const QString&)>& open_folder)
+{
+    if (!files.isEmpty()) {
+        QStringList uris;
+        for (const QString& file : files) {
+            uris << QString::fromLatin1(QUrl::fromLocalFile(file).toEncoded());
+        }
+        const auto shown = [folder, open_folder](bool done) {
+            if (!done && !open_folder(folder)) {
+                qCWarning(lcVfs).noquote()
+                    << "Cannot open the folder" << QDir::toNativeSeparators(folder);
+            }
+        };
+        if (call(uris, shown)) {
+            return true;
+        }
+    }
+    return open_folder(folder);
 }
 
 bool SystemShell::MoveToTrash(const QString& path, QString* trash_path, QString* error)
@@ -438,27 +508,9 @@ bool SystemShell::ShowInFileManager(const QString& folder, const QStringList& fi
 #else
     // The freedesktop.org interface that file managers offer; the folder
     // alone when none answers.
-    if (!files.isEmpty()) {
-        QStringList uris;
-        for (const QString& file : files) {
-            uris << QString::fromLatin1(QUrl::fromLocalFile(file).toEncoded())
-                        .replace(QLatin1Char(','), QStringLiteral("%2C"));
-        }
-        QProcess dbus;
-        dbus.start(
-            QStringLiteral("dbus-send"),
-            {QStringLiteral("--session"), QStringLiteral("--print-reply"),
-             QStringLiteral("--dest=org.freedesktop.FileManager1"),
-             QStringLiteral("--type=method_call"), QStringLiteral("/org/freedesktop/FileManager1"),
-             QStringLiteral("org.freedesktop.FileManager1.ShowItems"),
-             QStringLiteral("array:string:") + uris.join(QLatin1Char(',')),
-             QStringLiteral("string:")});
-        if (dbus.waitForFinished(kDbusTimeoutMs) && dbus.exitStatus() == QProcess::NormalExit &&
-            dbus.exitCode() == 0) {
-            return true;
-        }
-    }
-    return QDesktopServices::openUrl(QUrl::fromLocalFile(folder));
+    return ShowItemsInFileManager(folder, files, CallShowItems, [](const QString& path) {
+        return QDesktopServices::openUrl(QUrl::fromLocalFile(path));
+    });
 #endif
 }
 
@@ -637,7 +689,7 @@ RenameResult FileOperations::Rename(const QString& path, const QString& new_name
     const QString target = info.dir().filePath(name);
     const QFileInfo target_info(target);
     // The same item when only the case changes where the case does not count.
-    if ((target_info.exists() || target_info.isSymLink()) && target_info != info) {
+    if ((target_info.exists() || target_info.isSymLink()) && !IsSameItem(target, path)) {
         result.problem = RenameProblem::NameTaken;
         return result;
     }
