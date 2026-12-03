@@ -126,7 +126,7 @@
 - [x] 17. 圖片資訊的隱藏（4.4）。要加的測試：`test_ImageInfoDialog`：最小化再還原，內容還在；讀取中最小化，讀取照常完成；關閉時清掉
 - [x] 18. 當機處理（5.1、5.2）。要加的測試：`test_CrashHandler`：路徑太長時安裝失敗並說明（不結束程式）；背景執行緒的堆疊溢位留下傾印（先寫，結果決定要不要修改）
 - [x] 19. 第二個執行個體（1.4）：先改 project_plan 的「只開一個視窗」。要加的測試：`test_SingleInstance`：已在執行的程式連得上但不回答時，等到時限後回報「沒有回應」，路徑之後也不會被開啟（取代原本「自己開」的測試，交付時說明）；拿著名稱卻一直沒有等待連線時相同；對方關掉連線時照舊接手
-- [ ] 20. `CHANGELOG.md` 的 1.0.4（英文與正體中文）
+- [x] 20. `CHANGELOG.md` 的 1.0.4（英文與正體中文）
 - [ ] 21. 交付前：`/code-review`；Windows 全部測試、clang-check；WSL 的 Debug 與 Release；模糊測試的建置（改了 CMake）；`ci.yml`；發布流程（`test-release-*` 的 tag）做出 1.0.4，AppImage 放到 WSL 的 `~/release`；驗收說明
 
 ## 驗收清單
@@ -215,6 +215,7 @@
 - 工作項目 16：`FilenameDecoder::IsAvailable()`；開不了轉換器時每個編碼警告一次（實作時的決定 8）；`EnvironmentInfo` 的 `missing_filename_encodings`，啟動時的記錄與「關於」列出缺少的編碼（新的介面文字已翻譯）。測試用的 `PretendMissingForTesting()`（只在 macOS、Linux）。新增 5 個測試（`test_FilenameDecoder` 2 個、`test_EnvironmentInfo` 2 個，各有 1 個只在 macOS、Linux；`test_AboutDialog` 1 個），WSL 上只在 Linux 的 2 個也通過
 - 工作項目 18：`CopyPath()` 先檢查長度，放不下時安裝失敗並說明，不再由 C 執行階段的檢查結束程式；傾印、記錄、標記檔以 `WindowsPath()`（`\\?\`）的路徑寫入（實作時的決定 9）。新增 3 個測試（`test_CrashHandler`）：路徑太長時安裝失敗並說明（在子程序中，修正前被 C 執行階段結束）；MAX_PATH 以上的資料夾留下傾印、記錄的最後一行（這台電腦修正前也通過，見實作時的決定 9）；背景執行緒的堆疊溢位留下傾印（修正前就通過，不修改程式）
 - 工作項目 19：先改 project_plan 的 7.4（v3.28，`08b7c38`）；`SingleInstance::Role::Busy` 取代 `Alone`，`Start()` 整個等待以時限計（實作時的決定 10）；`main.cpp` 在 Busy 時以對話框說明並結束，不再開第二個視窗（新的介面文字已翻譯）。既有的 2 個測試改為 Busy（`start_noAnswer_isBusyAndThePathsAreNotOpenedLater`、`start_nameHeldThroughout_isBusyAfterTheAttempts`，需求的改變）；新增 4 個測試（`test_SingleInstance` 3 個：時限到了就 Busy（暫時拿掉時限的檢查時失敗）、正在關閉的程式放開名稱後接手、說明的文字；`test_Application` 1 個：只安裝翻譯，不建立記錄檔、不寫設定）。WSL 上通過，程式本身也建置沒有警告
+- 工作項目 20：`CHANGELOG.md` 的 1.0.4（英文與正體中文），安全性的 2 項只寫概要（特製的動畫；外部程式不接受批次檔），細節在 1.0.4 發布後補進這份文件。介面的名稱照程式中的文字（「在檔案管理程式中顯示」、「關於 Tsuzuku」、「下一頁」）
 
 ## 驗收紀錄
 
