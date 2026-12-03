@@ -411,6 +411,7 @@ private slots:
     void debugOverlay_onInSettings_isShownInThePreviewMode();
     void cacheSettings_areAppliedAtStartAndWhileRunning();
     void pixelLimit_changed_letsThePagesKeptGo();
+    void pixelLimit_raised_thumbnailsTooLargeMadeWithoutRefreshing();
     void readingHistory_pageShown_isRecordedWithItsFolder();
     void readingHistory_openedImage_isRecordedOnceItsFolderIsListed();
     void readingHistory_pagesTheSliderPassesOver_areNotRecorded();
@@ -6407,6 +6408,31 @@ void TestMainWindow::pixelLimit_changed_letsThePagesKeptGo()
     settings_->SetMaxImageMegapixels(500);
     window.ApplySettings();
     QCOMPARE(Preview(window)->GetCache().GetCount(), 0);
+}
+
+void TestMainWindow::pixelLimit_raised_thumbnailsTooLargeMadeWithoutRefreshing()
+{
+    // A thumbnail too large for the limit is made once the limit is raised,
+    // without F5 (docs/milestones/M24-core-fixes.md): its size shows then.
+    const QString album = Data(QStringLiteral("大圖"));
+    QVERIFY(QDir().mkpath(album));
+    QImage large(4000, 2600, QImage::Format_RGB32);  // 10.4 million pixels
+    large.fill(Qt::gray);
+    QVERIFY(large.save(album + QStringLiteral("/001.png")));
+    settings_->SetMaxImageMegapixels(10);
+    MainWindow window(*settings_, paths_);
+    QSignalSpy changed(&window.GetThumbnailService(), &ThumbnailService::ThumbnailChanged);
+    NavigateAndWait(window, album);
+    ShowWithFocusInList(window);      // the thumbnails in view are made
+    QTRY_VERIFY(!changed.isEmpty());  // too large
+    QListView* list = List(window);
+    list->setCurrentIndex(list->model()->index(0, 0));
+    const QLabel* selection = window.findChild<QLabel*>(QStringLiteral("selectionLabel"));
+    QVERIFY(!selection->text().contains(QStringLiteral("4000 × 2600")));
+    settings_->SetMaxImageMegapixels(20);
+    window.ApplySettings();
+    QTRY_VERIFY2(selection->text().contains(QStringLiteral("4000 × 2600")),
+                 qPrintable(selection->text()));
 }
 
 void TestMainWindow::readingHistory_pageShown_isRecordedWithItsFolder()

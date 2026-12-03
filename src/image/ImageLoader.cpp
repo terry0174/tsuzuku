@@ -104,9 +104,10 @@ void ImageLoader::SetMaxPixels(qint64 max_pixels)
 {
     const qint64 pixels = std::clamp<qint64>(max_pixels, 1, kLargestMaxPixels);
     max_pixels_ = pixels;
-    // Qt compares the bytes of the image it allocates: up to 8 per pixel
-    // (16-bit TIFF), in megabytes. 0 means no limit, which is kept.
-    const qint64 megabytes = (pixels * 8 + (1 << 20) - 1) >> 20;
+    // Qt compares the bytes of the image it allocates: up to 16 per pixel
+    // (a TIFF of 32-bit float samples, docs/milestones/M24-core-fixes.md),
+    // in megabytes. 0 means no limit, which is kept.
+    const qint64 megabytes = (pixels * 16 + (1 << 20) - 1) >> 20;
     const int needed = static_cast<int>(std::min<qint64>(megabytes, INT_MAX));
     const int current = QImageReader::allocationLimit();
     if (current != 0 && needed > current) {

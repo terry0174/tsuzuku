@@ -1,3 +1,4 @@
+#include <QBuffer>
 #include <QColorSpace>
 #include <QFileInfo>
 #include <QTest>
@@ -43,6 +44,8 @@ private slots:
     void decode_tiffWithProfile_declaresItsColorSpace();
     void readInfo_otherFormat_failsAsCorrupt();
     void decode_moreThanThePixelLimit_isRefused();
+    void decodeMemory_deepTiff_countsItsFormat_data();
+    void decodeMemory_deepTiff_countsItsFormat();
 };
 
 void TestQtDecoder::decode_testImages_matchTheManifest_data()
@@ -146,6 +149,34 @@ void TestQtDecoder::decode_moreThanThePixelLimit_isRefused()
                  .Decode(ReadTestImage(QStringLiteral("qt/24bit.bmp")), options, &error)
                  .has_value());
     QCOMPARE(error.reason, LoadError::Reason::TooLarge);
+}
+
+void TestQtDecoder::decodeMemory_deepTiff_countsItsFormat_data()
+{
+    // Qt decodes these TIFFs to 8 and 16 bytes a pixel, then they become 4
+    // (docs/milestones/M24-core-fixes.md): both count, at once.
+    QTest::addColumn<int>("format");
+    QTest::addColumn<int>("bytes_per_pixel");
+    QTest::newRow("16-bit samples") << int(QImage::Format_RGBA64) << 12;
+    QTest::newRow("32-bit float samples") << int(QImage::Format_RGBX32FPx4) << 20;
+}
+
+void TestQtDecoder::decodeMemory_deepTiff_countsItsFormat()
+{
+    QFETCH(int, format);
+    QFETCH(int, bytes_per_pixel);
+    QImage image(100, 50, static_cast<QImage::Format>(format));
+    image.fill(QColor(Qt::gray));
+    QByteArray tiff;
+    QBuffer buffer(&tiff);
+    QVERIFY(buffer.open(QIODevice::WriteOnly));
+    QVERIFY(image.save(&buffer, "tiff"));
+    const QtDecoder decoder("tiff");
+    DecodeError error;
+    const std::optional<ImageInfo> info = decoder.ReadInfo(tiff, &error);
+    QVERIFY2(info, qPrintable(error.message));
+    QVERIFY(decoder.DecodeMemory(tiff, *info, DecodeOptions{}) >=
+            qint64(100) * 50 * bytes_per_pixel);
 }
 
 }  // namespace tsuzuku

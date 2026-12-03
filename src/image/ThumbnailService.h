@@ -145,6 +145,11 @@ public:
     int GetJobCount() const { return static_cast<int>(jobs_.size()); }
     JobStage GetJobStage(const VfsNode& node, QSize box) const;
 
+    // Drops the thumbnails that failed for reason, the view told
+    // (ThumbnailChanged()), to be made again when asked for: those too large
+    // once the pixel limit is raised (docs/milestones/M24-core-fixes.md).
+    void ForgetFailures(LoadError::Reason reason);
+
 signals:
     // The thumbnail of the item at path was made, or failed.
     void ThumbnailChanged(const tsuzuku::VfsPath& path);

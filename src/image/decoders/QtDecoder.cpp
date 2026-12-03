@@ -191,8 +191,15 @@ std::optional<ImageInfo> QtDecoder::ReadInfo(QByteArrayView data, DecodeError* e
 qint64 QtDecoder::DecodeMemory(QByteArrayView data, const ImageInfo& info,
                                const DecodeOptions& options) const
 {
-    const qint64 image = ImageBytes(DecodedSize(data, info, options));
-    return 2 * image;
+    const QSize size = DecodedSize(data, info, options);
+    // The image as Qt decodes it, then converted to 4 bytes a pixel: 8 for a
+    // TIFF of 16-bit samples, 16 of 32-bit float ones (docs/milestones/
+    // M24-core-fixes.md); at least 4 (8-bit formats, indexed ones).
+    MemoryReader memory(data, format_);
+    const QImage::Format format = memory.Get().imageFormat();
+    const int decoded =
+        format != QImage::Format_Invalid ? QImage::toPixelFormat(format).bitsPerPixel() / 8 : 4;
+    return ImageBytes(size) / 4 * (std::max(decoded, 4) + 4);
 }
 
 std::optional<DecodedImage> QtDecoder::Decode(QByteArrayView data, const DecodeOptions& options,

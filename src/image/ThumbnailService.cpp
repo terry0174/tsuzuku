@@ -194,6 +194,26 @@ const Thumbnail* ThumbnailService::Find(const VfsNode& node, QSize box)
     return cache_.object(KeyFor(node, box));
 }
 
+void ThumbnailService::ForgetFailures(LoadError::Reason reason)
+{
+    QList<VfsPath> paths;
+    for (const Key& key : cache_.keys()) {
+        const Thumbnail* thumbnail = cache_.object(key);
+        if (thumbnail == nullptr || !thumbnail->error || thumbnail->error->reason != reason) {
+            continue;
+        }
+        cache_.remove(key);
+        failed_.remove(key);
+        out_of_memory_.remove(key);
+        if (!paths.contains(key.path)) {
+            paths.append(key.path);
+        }
+    }
+    for (const VfsPath& path : std::as_const(paths)) {
+        emit ThumbnailChanged(path);
+    }
+}
+
 void ThumbnailService::Forget(const QList<VfsNode>& nodes)
 {
     QSet<VfsPath> paths;

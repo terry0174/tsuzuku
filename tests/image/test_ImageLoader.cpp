@@ -4,6 +4,7 @@
 #include <QHash>
 #include <QImageReader>
 #include <QRegularExpression>
+#include <QScopeGuard>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QThread>
@@ -169,6 +170,7 @@ private slots:
     void setMaxPixels_largeLimit_raisesQtsAllocationLimit();
     void setMaxPixels_anotherLoader_doesNotLowerQtsLimit();
     void setMaxPixels_huge_isLimitedWithoutOverflow();
+    void decode_floatTiffOverHalfThePixelLimit_isDecoded();
     void load_severalThreadsAtOnce_giveTheSameImages();
     void load_thumbnailOfEachTestImage_fitsTheBoxAndMatches_data();
     void load_thumbnailOfEachTestImage_fitsTheBoxAndMatches();
@@ -466,8 +468,9 @@ void TestImageLoader::setMaxPixels_largeLimit_raisesQtsAllocationLimit()
 {
     ImageLoader loader(*vfs_);
     loader.SetMaxPixels(1'000'000'000);
-    // 8 bytes per pixel (16-bit TIFF), in MiB, rounded up.
-    QVERIFY2(QImageReader::allocationLimit() >= 7630,
+    // 16 bytes per pixel (a TIFF of 32-bit float samples, M24), in MiB,
+    // rounded up.
+    QVERIFY2(QImageReader::allocationLimit() >= 15259,
              qPrintable(QString::number(QImageReader::allocationLimit())));
 }
 
@@ -492,6 +495,30 @@ void TestImageLoader::setMaxPixels_huge_isLimitedWithoutOverflow()
     QVERIFY(QImageReader::allocationLimit() > 0);
     loader.SetMaxPixels(-5);
     QCOMPARE(loader.GetMaxPixels(), qint64(1));
+}
+
+void TestImageLoader::decode_floatTiffOverHalfThePixelLimit_isDecoded()
+{
+    // Qt decodes a TIFF of 32-bit float samples to 16 bytes a pixel: the
+    // limit given to Qt counts them (docs/milestones/M24-core-fixes.md),
+    // or one over half the pixel limit failed as damaged. Qt's limit is
+    // global and only raised: this test lowers it first, and puts it back.
+    QImage image(300, 300, QImage::Format_RGBX32FPx4);
+    image.fill(QColor(Qt::gray));
+    QByteArray tiff;
+    QBuffer buffer(&tiff);
+    QVERIFY(buffer.open(QIODevice::WriteOnly));
+    QVERIFY(image.save(&buffer, "tiff"));
+    const int before = QImageReader::allocationLimit();
+    const auto restore = qScopeGuard([before] { QImageReader::setAllocationLimit(before); });
+    ImageLoader loader(*vfs_);  // raises Qt's limit to its default's
+    QImageReader::setAllocationLimit(1);
+    loader.SetMaxPixels(100'000);  // 90,000 pixels, 1.44 MB as decoded
+    LoadError error;
+    const std::optional<LoadedImage> loaded =
+        loader.Decode(VfsPath{QStringLiteral("D:/float.tif"), QString()}, tiff, &error);
+    QVERIFY2(loaded, qPrintable(error.message));
+    QCOMPARE(loaded->image.size(), QSize(300, 300));
 }
 
 void TestImageLoader::load_severalThreadsAtOnce_giveTheSameImages()

@@ -95,6 +95,7 @@ private slots:
     void request_brokenImage_keepsTheError();
     void request_unreadableImage_failsInTheReadStage();
     void request_outOfMemory_madeAgainOnceShownAgain();
+    void forgetFailures_tooLarge_madeAgainWhenAsked();
     void request_containerOutOfMemory_madeAgainOnceShownAgain();
     void request_truncatedImage_keepsTheWarnings();
     void request_otherKinds_areIgnored();
@@ -602,6 +603,34 @@ void TestThumbnailService::request_unreadableImage_failsInTheReadStage()
     QVERIFY(thumbnail != nullptr && thumbnail->error.has_value());
     QCOMPARE(thumbnail->error->stage, LoadError::Stage::Read);
     QCOMPARE(thumbnail->error->reason, LoadError::Reason::ReadFailed);
+}
+
+void TestThumbnailService::forgetFailures_tooLarge_madeAgainWhenAsked()
+{
+    // The pixel limit raised (docs/milestones/M24-core-fixes.md): the
+    // thumbnails too large for it are forgotten, the view told, and made
+    // when asked for again; other failures stay.
+    ThumbnailService service(*vfs_, *loader_, *scheduler_);
+    const VfsNode node = Node(QStringLiteral("002.png"), NodeKind::Image);  // 64 × 48
+    const VfsNode broken = Node(QStringLiteral("003.jpg"), NodeKind::Image);
+    loader_->SetMaxPixels(64 * 48 - 1);
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("Decode failed")));
+    service.Request({node, broken}, kBox);
+    QVERIFY(WaitForJobs(service));
+    const Thumbnail* failed = service.Find(node, kBox);
+    QVERIFY(failed != nullptr && failed->error.has_value());
+    QCOMPARE(failed->error->reason, LoadError::Reason::TooLarge);
+    loader_->SetMaxPixels(ImageLoader::kDefaultMaxPixels);
+    QSignalSpy changed(&service, &ThumbnailService::ThumbnailChanged);
+    service.ForgetFailures(LoadError::Reason::TooLarge);
+    QCOMPARE(changed.count(), 1);
+    QCOMPARE(changed.at(0).at(0).value<VfsPath>(), node.path);
+    QVERIFY(service.Find(node, kBox) == nullptr);
+    QVERIFY(service.Find(broken, kBox) != nullptr);  // damaged: kept
+    service.Request({node}, kBox);
+    QVERIFY(WaitForJobs(service));
+    const Thumbnail* made = service.Find(node, kBox);
+    QVERIFY(made != nullptr && !made->image.isNull());
 }
 
 void TestThumbnailService::request_outOfMemory_madeAgainOnceShownAgain()

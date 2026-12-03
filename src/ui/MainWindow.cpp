@@ -3612,8 +3612,13 @@ void MainWindow::ApplySettings()
     preview_->SetPreloadPages(settings_.GetPreloadPages());
     const qint64 max_pixels = qint64(settings_.GetMaxImageMegapixels()) * 1'000'000;
     if (max_pixels != image_loader_.GetMaxPixels()) {
+        const bool raised = max_pixels > image_loader_.GetMaxPixels();
         image_loader_.SetMaxPixels(max_pixels);
         preview_->ClearCache();  // the pages that were too large may not be now
+        if (raised) {
+            // Nor the thumbnails: made again as they are asked for (M24).
+            thumbnail_service_->ForgetFailures(LoadError::Reason::TooLarge);
+        }
     }
     const ArchiveOptions archive_options{settings_.GetDetectFilenameEncoding(),
                                          settings_.GetFallbackFilenameEncoding()};
