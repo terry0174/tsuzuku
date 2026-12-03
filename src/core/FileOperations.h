@@ -95,7 +95,10 @@ bool RenameItem(const QString& path, const QString& target, QString* error,
 // QFileInfo compares them. Elsewhere by the file system's ids (lstat(): a
 // symbolic link is not what it points to), as QFile::rename() decides: where
 // the case counts (on Linux but for FAT, exFAT and WSL's /mnt/c, M22-R2),
-// another item or none. Two names of a file (hard links) are two items.
+// another item or none. Two names of a file (hard links) are two items,
+// unless they differ only in case: they pass for the same item then, as for
+// QFile::rename(), and renaming one to the other fails with the system's
+// reason (code review).
 bool IsSameItem(const QString& a, const QString& b);
 
 // Asks the file manager to show uris (freedesktop.org's
