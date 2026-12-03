@@ -8,6 +8,7 @@
 #include <QTest>
 #include <QThread>
 
+#include <cstdlib>
 #include <limits>
 #include <memory>
 #include <new>
@@ -342,7 +343,22 @@ void TestImageLoader::load_animation_saysHowItPlays()
     // The frames it plays: of a GIF cut short, the whole ones.
     QCOMPARE(loaded->frame_count, std::max(static_cast<int>(delays.size()), 1));
     QCOMPARE(loaded->plays, animation.plays);
-    QCOMPARE(loaded->delays_ms, delays);
+    if (animation.image.file.startsWith(QLatin1String("avif/"))) {
+        // AVIF: how long it plays once, from the track, instead of each
+        // frame's time (docs/milestones/M24-core-fixes.md). Rounded to the
+        // millisecond once, not frame by frame: within half a millisecond a
+        // frame of the frames' times added up.
+        QVERIFY(loaded->delays_ms.isEmpty());
+        int total = 0;
+        for (const int delay : delays) {
+            total += delay;
+        }
+        QVERIFY2(std::abs(loaded->loop_ms - total) * 2 <= delays.size(),
+                 qPrintable(QStringLiteral("%1 ms, the frames %2")
+                                .arg(QString::number(loaded->loop_ms), QString::number(total))));
+    } else {
+        QCOMPARE(loaded->delays_ms, delays);
+    }
 }
 
 void TestImageLoader::load_colourSpace_saysWhereItComesFrom_data()

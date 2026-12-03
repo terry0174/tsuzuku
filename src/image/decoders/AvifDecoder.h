@@ -12,11 +12,9 @@ namespace tsuzuku {
 // of a truncated file.
 class AvifDecoder : public ImageDecoder {
 public:
-    // Decode() gives the frames' times (DecodedImage::delays_ms) of
-    // sequences of at most this many frames: libavif adds up those before
-    // each (docs/milestones/M22-critical-fixes.md).
-    static constexpr int kMaxFramesTimed = 512;
-
+    // Decode() gives a sequence's length (DecodedImage::loop_ms), not its
+    // frames' times: libavif works a frame's time out from the table of
+    // times, adding up those before it (docs/milestones/M24-core-fixes.md).
     QString GetName() const override;
     std::optional<ImageInfo> ReadInfo(QByteArrayView data, DecodeError* error) const override;
     std::optional<DecodedImage> Decode(QByteArrayView data, const DecodeOptions& options,

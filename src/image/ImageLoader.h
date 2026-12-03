@@ -35,6 +35,7 @@ struct LoadedImage {
     // forever) and how long each frame is shown (DecodedImage).
     int plays = 0;
     QList<int> delays_ms;
+    int loop_ms = 0;  // when the frames' times are not listed (DecodedImage)
     // An animation's file as read for its page (PageLoader, ReadingLoader),
     // to play it without reading it again: from an archive, that would
     // decompress it again (docs/milestones/M17-rar-7z.md, M12-R5). Empty

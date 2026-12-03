@@ -79,9 +79,10 @@ QString PlaysText(int plays)
 
 // How long an animation plays once at 1x, as the preview mode shows its
 // frames: those of 10 ms or less for 0.1 s (AnimationPlayer::DisplayMs()).
-QString LoopLengthText(const QList<int>& delays_ms)
+// Without the frames' times, as the file says (loop_ms, LoadedImage).
+QString LoopLengthText(const QList<int>& delays_ms, int loop_ms)
 {
-    qint64 ms = 0;
+    qint64 ms = delays_ms.isEmpty() ? loop_ms : 0;
     bool short_frames = false;
     for (const int delay : delays_ms) {
         ms += AnimationPlayer::DisplayMs(delay, 1.0);
@@ -200,8 +201,8 @@ void ImageInfoDialog::OnLoaded(const LoadedPage& page)
         if (image.frame_count > 1) {
             facts_ << Row{tr("Frames"), QString::number(image.frame_count)};
             facts_ << Row{tr("Plays"), PlaysText(image.plays)};
-            if (!image.delays_ms.isEmpty()) {
-                facts_ << Row{tr("Loop length"), LoopLengthText(image.delays_ms)};
+            if (!image.delays_ms.isEmpty() || image.loop_ms > 0) {
+                facts_ << Row{tr("Loop length"), LoopLengthText(image.delays_ms, image.loop_ms)};
             }
         }
         facts_ << Row{tr("Bit depth"), tr("%1 bits per channel").arg(image.bit_depth)};

@@ -189,6 +189,11 @@ void TestImageInfoDialog::setImage_animation_saysHowItPlays()
         qPrintable(loops));
     const QString once = Describe(QStringLiteral("qt/animation-once.gif"));
     QVERIFY2(once.contains(QStringLiteral("\nPlays: Once\n")), qPrintable(once));
+    // AVIF: the track's length (docs/milestones/M24-core-fixes.md), two
+    // thirtieths of a second.
+    const QString sequence = Describe(QStringLiteral("avif/sequence.avif"));
+    QVERIFY2(sequence.contains(QStringLiteral("\nLoop length: 0.07 seconds\n")),
+             qPrintable(sequence));
     const QString still = Describe(QStringLiteral("png/rgb.png"));
     QVERIFY2(!still.contains(QLatin1String("Plays:")), qPrintable(still));
     QVERIFY2(!still.contains(QLatin1String("Loop length:")), qPrintable(still));

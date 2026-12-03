@@ -104,6 +104,9 @@ struct DecodedImage {
     // shown, in milliseconds (of a GIF cut short, its whole frames).
     int plays = 0;
     QList<int> delays_ms;
+    // When the frames' times are not listed (AVIF): how long the animation
+    // plays once, as the file says, in milliseconds; 0 if not known.
+    int loop_ms = 0;
     QStringList warnings;  // for example a truncated file decoded in part
 };
 

@@ -39,10 +39,26 @@ QMap<QByteArray, QByteArray> BoxesIn(const QByteArray& box)
     return boxes;
 }
 
+// mdhd with the track's length set to units (of its timescale).
+QByteArray WithLength(QByteArray mdhd, quint64 units)
+{
+    // After the size, the type, the version and the flags: version 1 has
+    // 64-bit creation and modification times, a timescale and a 64-bit
+    // length; version 0 has them in 32 bits.
+    if (mdhd.at(8) == 1) {
+        const quint64 big = qToBigEndian(units);
+        mdhd.replace(32, 8, QByteArray(reinterpret_cast<const char*>(&big), 8));
+    } else {
+        mdhd.replace(24, 4, BigEndian(quint32(units)));
+    }
+    return mdhd;
+}
+
 // avif/sequence.avif with count frames, each its first (a key frame), shown
-// for 1, 2 or 3 units of time, each with an entry of its own in the table of
-// times. The track goes to the end of the file, a free box in its place, so
-// that the offsets of the data stay.
+// for 1, 2 or 3 units of time (thirtieths of a second), each with an entry of
+// its own in the table of times; the track as long as they are together.
+// The track goes to the end of the file, a free box in its place, so that
+// the offsets of the data stay.
 QByteArray Sequence(int count)
 {
     const QByteArray file = ReadTestImage(QStringLiteral("avif/sequence.avif"));
@@ -60,10 +76,12 @@ QByteArray Sequence(int count)
     QByteArray times = BigEndian(0) + BigEndian(quint32(count));
     QByteArray sizes = BigEndian(0) + BigEndian(0) + BigEndian(quint32(count));
     QByteArray offsets = BigEndian(0) + BigEndian(quint32(count));
+    quint64 length = 0;
     for (int i = 0; i < count; ++i) {
         times += BigEndian(1) + BigEndian(quint32(1 + i % 3));
         sizes += BigEndian(size);
         offsets += BigEndian(offset);
+        length += 1 + i % 3;
     }
     // Each frame a chunk of its own: one entry, first chunk 1, 1 sample, description 1.
     const QByteArray chunks =
@@ -72,7 +90,8 @@ QByteArray Sequence(int count)
         Box("stbl", stbl_boxes.value("stsd") + Box("stts", times) + Box("stsc", chunks) +
                         Box("stsz", sizes) + Box("stco", offsets));
     const QByteArray minf = Box("minf", minf_boxes.value("vmhd") + minf_boxes.value("dinf") + stbl);
-    const QByteArray mdia = Box("mdia", mdia_boxes.value("mdhd") + mdia_boxes.value("hdlr") + minf);
+    const QByteArray mdia =
+        Box("mdia", WithLength(mdia_boxes.value("mdhd"), length) + mdia_boxes.value("hdlr") + minf);
     const QByteArray track =
         Box("moov", moov_boxes.value("mvhd") + Box("trak", trak_boxes.value("tkhd") + mdia));
     const qsizetype at = file.indexOf(moov);
@@ -95,8 +114,8 @@ private slots:
     void decode_declaredColorSpaces_areConvertedOrWarnedAbout_data();
     void decode_declaredColorSpaces_areConvertedOrWarnedAbout();
     void readInfo_notAvif_failsAsCorrupt();
-    void decode_framesUpToTheTimeLimit_giveTheirTimes_data();
-    void decode_framesUpToTheTimeLimit_giveTheirTimes();
+    void decode_sequence_givesTheLoopLengthNotTheFrameTimes_data();
+    void decode_sequence_givesTheLoopLengthNotTheFrameTimes();
     void decode_moreThanThePixelLimit_isRefused();
     void decode_severalThreads_givesTheSameImage_data();
     void decode_severalThreads_givesTheSameImage();
@@ -226,26 +245,28 @@ void TestAvifDecoder::readInfo_notAvif_failsAsCorrupt()
     QCOMPARE(error.reason, LoadError::Reason::Corrupt);
 }
 
-void TestAvifDecoder::decode_framesUpToTheTimeLimit_giveTheirTimes_data()
+void TestAvifDecoder::decode_sequence_givesTheLoopLengthNotTheFrameTimes_data()
 {
-    // docs/milestones/M22-critical-fixes.md: libavif adds up the times of the
-    // frames before each, in a table that can have an entry for each frame.
+    // libavif works a frame's time out from the table of times, adding up
+    // those before it: Decode() leaves the times to the frames (OpenFrames())
+    // and gives the track's length (docs/milestones/M24-core-fixes.md).
     QTest::addColumn<int>("frames");
-    QTest::addColumn<bool>("timed");
-    QTest::newRow("at the limit") << AvifDecoder::kMaxFramesTimed << true;
-    QTest::newRow("beyond") << AvifDecoder::kMaxFramesTimed + 1 << false;
+    QTest::addColumn<int>("loop_ms");
+    QTest::newRow("3 frames") << 3 << 200;         // 6 thirtieths of a second
+    QTest::newRow("513 frames") << 513 << 34'200;  // 1,026
 }
 
-void TestAvifDecoder::decode_framesUpToTheTimeLimit_giveTheirTimes()
+void TestAvifDecoder::decode_sequence_givesTheLoopLengthNotTheFrameTimes()
 {
     QFETCH(int, frames);
-    QFETCH(bool, timed);
+    QFETCH(int, loop_ms);
     DecodeError error;
     const std::optional<DecodedImage> decoded =
         AvifDecoder().Decode(Sequence(frames), Options(), &error);
     QVERIFY2(decoded, qPrintable(error.message));
     QCOMPARE(decoded->frame_count, frames);
-    QCOMPARE(decoded->delays_ms.size(), timed ? frames : 0);
+    QVERIFY(decoded->delays_ms.isEmpty());
+    QCOMPARE(decoded->loop_ms, loop_ms);
 }
 
 void TestAvifDecoder::decode_moreThanThePixelLimit_isRefused()

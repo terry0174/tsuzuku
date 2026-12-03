@@ -304,17 +304,9 @@ std::optional<DecodedImage> AvifDecoder::Decode(QByteArrayView data, const Decod
     std::optional<DecodedImage> decoded = Convert(decoder.get(), error);
     if (decoded && decoded->frame_count > 1) {
         decoded->plays = AvifPlays(decoder.get());
-        // Not beyond kMaxFramesTimed: each frame's time adds up those before
-        // it, in a table that can have an entry for each frame.
-        const int timed = decoder->imageCount <= kMaxFramesTimed ? decoder->imageCount : 0;
-        for (int i = 0; i < timed; ++i) {
-            avifImageTiming timing{};
-            decoded->delays_ms << (avifDecoderNthImageTiming(decoder.get(),
-                                                             static_cast<uint32_t>(i),
-                                                             &timing) == AVIF_RESULT_OK
-                                       ? Milliseconds(timing.duration)
-                                       : 0);
-        }
+        // The track's length, not the frames' times: libavif works each out
+        // from the table of times, adding up those before it.
+        decoded->loop_ms = Milliseconds(decoder->duration);
     }
     return decoded;
 }
