@@ -433,6 +433,7 @@ void AnimationPlayer::OnOpened(int session, std::shared_ptr<AnimationDecoder> de
         return;
     }
     decoder_ = std::move(decoder);
+    open_failed_ = false;  // opened when played again (code review)
     if (judging_) {
         judged_from_ms_ = Now();  // its file read: from here the frames decode
     }

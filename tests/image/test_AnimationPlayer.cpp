@@ -141,6 +141,7 @@ private slots:
     void open_truncatedGif_playsTheWholeFrames();
     void open_unreadableFile_staysOnThePage();
     void open_readThrows_staysOnThePage();
+    void open_failedThenOpenedOnPlay_canPlay();
     void framesAtOnceFor_setting_isAutomaticOrAsSetWithinTheThreads();
     void open_independentFrames_decodesSeveralAtOnce();
     void open_framesDecodedInOrderOnly_decodesOneAtATime();
@@ -865,6 +866,27 @@ void TestAnimationPlayer::open_readThrows_staysOnThePage()
     QVERIFY(WaitIdle());
     QVERIFY(player->GetShownFrame() == nullptr);
     QVERIFY(!player->IsIndicatorShown());
+}
+
+void TestAnimationPlayer::open_failedThenOpenedOnPlay_canPlay()
+{
+    // Its file could not be read for a moment (a network drive), then could
+    // when played: it can play (code review: CanPlay() stayed false, and in
+    // reading order the turns passed it by).
+    const QString name = QStringLiteral("later.gif");
+    const auto player = MakePlayer();
+    QTest::ignoreMessage(QtWarningMsg,
+                         QRegularExpression(QStringLiteral("Animation cannot be played")));
+    player->Open(PathOf(name), 5, kCanvas, AsDecoded());
+    QTRY_VERIFY_WITH_TIMEOUT(player->GetState() == AnimationPlayer::State::Paused, kTimeoutMs);
+    QVERIFY(WaitIdle());
+    QVERIFY(!player->CanPlay());
+
+    backend_->AddFile(JoinPath(kFolder, name), ReadTestImage(QStringLiteral("qt/animation.gif")));
+    player->Play();
+    QVERIFY(WaitIdle());
+    QTRY_VERIFY_WITH_TIMEOUT(player->CanPlay(), kTimeoutMs);
+    QVERIFY(player->GetState() != AnimationPlayer::State::Paused);
 }
 
 void TestAnimationPlayer::framesAtOnceFor_setting_isAutomaticOrAsSetWithinTheThreads()
