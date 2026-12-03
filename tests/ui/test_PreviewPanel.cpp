@@ -276,6 +276,7 @@ private slots:
     void nextPage_nextFolderSlowToLoad_itsNameStaysItsTime();
     void showPage_whileGoingToTheNextFolder_showsThatPage();
     void previousPage_whileFindingTheNextFolder_staysInThisOne();
+    void nextPage_pathsResetWhileFinding_findsAgain();
     void nextPage_folderListedAgainWhileFinding_staysUntilFound();
     void nextPage_findingTheNextFolderTakesLong_pageStaysThenItsName();
     void clear_whileFindingTheNextFolder_staysThere();
@@ -1381,6 +1382,33 @@ void TestPreviewPanel::previousPage_whileFindingTheNextFolder_staysInThisOne()
     QCOMPARE(location_changed.count(), 0);
     QCOMPARE(navigator_->GetLocation().host, kVolume2);
     QCOMPARE(panel->GetPagePath(), PathIn(kVolume2, QStringLiteral("001.png")));
+}
+
+void TestPreviewPanel::nextPage_pathsResetWhileFinding_findsAgain()
+{
+    // Changing the encoding of names (ResetPathsInArchives()) drops the
+    // search for the next folder; in a folder, nothing is listed again: told,
+    // the panel waits for none, and the next page finds the next folder
+    // again (docs/milestones/M24-core-fixes.md).
+    QVERIFY(NavigateAndWait(kVolume2));
+    const auto panel = MakePanel(QSize(320, 240));
+    QVERIFY(panel);
+    QVERIFY(ShowAndWait(*panel, PathIn(kVolume2, QStringLiteral("002.png"))));
+    backend_->Block(kSeries);  // the search waits for the parent
+    const auto unblock = qScopeGuard([this] { backend_->Unblock(kSeries); });
+    panel->NextPage();
+    QVERIFY(navigator_->IsFindingFolder());
+    navigator_->ResetPathsInArchives();
+    QVERIFY(!navigator_->IsFindingFolder());
+    // Listed again (as an archive whose paths were reset is): its page
+    // stays, not the first page of a folder gone to, nor its name.
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    navigator_->Refresh();
+    QVERIFY(ready.wait(kTimeoutMs));
+    QCOMPARE(panel->GetPagePath(), PathIn(kVolume2, QStringLiteral("002.png")));
+    QVERIFY(panel->GetNotice().isEmpty());
+    panel->NextPage();
+    QVERIFY(navigator_->IsFindingFolder());
 }
 
 void TestPreviewPanel::nextPage_folderListedAgainWhileFinding_staysUntilFound()

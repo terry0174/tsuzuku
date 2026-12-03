@@ -128,6 +128,10 @@ signals:
     // GoToNextSibling() (step 1) or GoToPreviousSibling() (step -1) found
     // none: the location is unchanged. GetFolderNotFound() says why.
     void FolderNotFound(int step);
+    // CancelFolderSearch() dropped a search for a folder before it ended
+    // (also through ResetPathsInArchives()): who waits for it waits no more
+    // (docs/milestones/M24-core-fixes.md).
+    void FolderSearchCanceled();
 
     // What FindSibling(step) found beside the location.
     void SiblingFound(int step, const tsuzuku::SiblingResult& result);

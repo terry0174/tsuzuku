@@ -1,3 +1,4 @@
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QTest>
 
@@ -49,6 +50,7 @@ private slots:
     void goToPreviousSibling_atFirst_saysFolderNotFound();
     void goToSibling_series_stopsAtEveryFolderAndArchive();
     void goToSibling_whileFinding_doesNotSearchAgain();
+    void resetPathsInArchives_whileFindingAFolder_toldTheSearchEnded();
     void goToSibling_locationChangesMeanwhile_dropsTheSearch();
     void findSibling_next_toldWithoutGoingThere();
     void findSibling_atTheEnd_toldWhyNone();
@@ -455,6 +457,23 @@ void TestContentNavigator::goToSibling_whileFinding_doesNotSearchAgain()
     QVERIFY(ready.wait());
     QCOMPARE(navigator_->GetLocation(), Host(volume2_));
     QCOMPARE(location_changed.count(), 1);
+}
+
+void TestContentNavigator::resetPathsInArchives_whileFindingAFolder_toldTheSearchEnded()
+{
+    // A search dropped without a listing to follow (a folder, not an
+    // archive, shown): who waits for it is told (docs/milestones/
+    // M24-core-fixes.md).
+    NavigateAndWait(Host(volume3_));
+    QSignalSpy canceled(navigator_.get(), &ContentNavigator::FolderSearchCanceled);
+    navigator_->CancelFolderSearch();  // none running: nothing to tell
+    QCOMPARE(canceled.count(), 0);
+    backend_->Block(work_);  // the parent: the search waits there
+    const auto unblock = qScopeGuard([this] { backend_->Unblock(work_); });
+    QVERIFY(navigator_->GoToPreviousSibling());
+    navigator_->ResetPathsInArchives();
+    QVERIFY(!navigator_->IsFindingFolder());
+    QCOMPARE(canceled.count(), 1);
 }
 
 void TestContentNavigator::goToSibling_locationChangesMeanwhile_dropsTheSearch()

@@ -452,6 +452,9 @@ private:
     void GoToFolder(int step);
     // The navigator found none: says so.
     void OnFolderNotFound(int step);
+    // The navigator dropped the search (the encoding of names changed): no
+    // folder comes, and the next search can start (M24).
+    void OnFolderSearchCanceled();
     // The page at path, shown once ready: ShowPage() without a turn of its
     // own (a folder gone to is timed from when it was asked for).
     void LoadPage(const VfsPath& path);

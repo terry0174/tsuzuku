@@ -118,6 +118,8 @@ PreviewPanel::PreviewPanel(ContentNavigator& navigator, const ImageLoader& loade
             &PreviewPanel::OnLocationChanged);
     connect(&navigator_, &ContentNavigator::ItemsReady, this, &PreviewPanel::OnItemsReady);
     connect(&navigator_, &ContentNavigator::FolderNotFound, this, &PreviewPanel::OnFolderNotFound);
+    connect(&navigator_, &ContentNavigator::FolderSearchCanceled, this,
+            &PreviewPanel::OnFolderSearchCanceled);
     pages_ = navigator_.GetImages();
     UpdatePairing();
     error_view_ = new PageErrorView(viewport());
@@ -1189,9 +1191,10 @@ void PreviewPanel::ShowPage(const VfsPath& path)
 void PreviewPanel::LoadPage(const VfsPath& path)
 {
     // This page, not the first of a folder gone to by turning pages, once it
-    // is found and listed.
-    navigator_.CancelFolderSearch();
+    // is found and listed. Not waited for first: the turn to this page stays
+    // (OnFolderSearchCanceled()).
     opening_folder_ = false;
+    navigator_.CancelFolderSearch();
     index_ = IndexOf(path);
     path_ = index_ >= 0 ? pages_.at(index_).path : path;  // named as listed
     Load();
@@ -1220,8 +1223,8 @@ void PreviewPanel::Clear()
     preload_delay_.stop();
     rescale_delay_.stop();
     ClearNotice();
-    navigator_.CancelFolderSearch();  // not to go there back in the thumbnails
     opening_folder_ = false;
+    navigator_.CancelFolderSearch();  // not to go there back in the thumbnails
     path_ = VfsPath();
     index_ = -1;
     shown_.fill(Shown());  // the whole images go
@@ -1824,6 +1827,15 @@ void PreviewPanel::OnFolderNotFound(int step)
     opening_folder_ = false;
     turn_pending_ = false;  // no page comes
     ShowNotice(SiblingNotFoundText(step, navigator_.GetFolderNotFound()));
+}
+
+void PreviewPanel::OnFolderSearchCanceled()
+{
+    if (!opening_folder_) {
+        return;  // not this panel's search, or ended already
+    }
+    opening_folder_ = false;
+    turn_pending_ = false;  // no page comes
 }
 
 void PreviewPanel::StartTurn()

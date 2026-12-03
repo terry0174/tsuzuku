@@ -220,6 +220,7 @@ private slots:
     void endBlock_belowTheLastPage_saysWhatComesNext();
     void endBlock_lastFolder_saysSo();
     void goingOnPastTheEnd_atRest_nextFolderAtItsFirstPage();
+    void goingOnPastTheEnd_pathsResetWhileFinding_findsAgain();
     void goingOnPastTheEnd_wheelWithPixels_nextFolder();
     void goingOnPastTheEnd_touchpad_nextFolder();
     void goingOnPastTheEnd_firstPage_backToIt();
@@ -2012,6 +2013,32 @@ void TestReadingPanel::endBlock_lastFolder_saysSo()
     QTRY_COMPARE_WITH_TIMEOUT(panel->GetEndText(),
                               QStringLiteral("This is the last page\nThis is the last folder"),
                               kTimeoutMs);
+}
+
+void TestReadingPanel::goingOnPastTheEnd_pathsResetWhileFinding_findsAgain()
+{
+    // Changing the encoding of names (ResetPathsInArchives()) drops the
+    // search for the next folder; in a folder, nothing is listed again: told,
+    // the panel waits for none (not loading), and going on past the end finds
+    // the next folder again (docs/milestones/M24-core-fixes.md).
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 400));
+    QVERIFY(panel);
+    panel->SetSmoothScrolling(false);
+    QVERIFY(ShowAndSettle(*panel, 0));
+    QVERIFY(ScrollToTheEnd(*panel));
+    QVERIFY(WaitUntilResting(*panel));
+    backend_->Block(QStringLiteral("D:/"));  // the search waits for the parent
+    const auto unblock = qScopeGuard([this] { backend_->Unblock(QStringLiteral("D:/")); });
+    panel->ScrollDown();
+    QVERIFY(navigator_->IsFindingFolder());
+    QVERIFY(panel->IsLoading());
+    navigator_->ResetPathsInArchives();
+    QVERIFY(!navigator_->IsFindingFolder());
+    QVERIFY(!panel->IsLoading());
+    QVERIFY(WaitUntilResting(*panel));
+    panel->ScrollDown();
+    QVERIFY(navigator_->IsFindingFolder());
 }
 
 void TestReadingPanel::goingOnPastTheEnd_atRest_nextFolderAtItsFirstPage()

@@ -92,6 +92,8 @@ ReadingPanel::ReadingPanel(ContentNavigator& navigator, const ImageLoader& loade
     connect(&navigator_, &ContentNavigator::ItemsReady, this, &ReadingPanel::OnItemsReady);
     connect(&navigator_, &ContentNavigator::SiblingFound, this, &ReadingPanel::OnSiblingFound);
     connect(&navigator_, &ContentNavigator::FolderNotFound, this, &ReadingPanel::OnFolderNotFound);
+    connect(&navigator_, &ContentNavigator::FolderSearchCanceled, this,
+            &ReadingPanel::OnFolderSearchCanceled);
     // Its listing counts as loading (IsLoading()): told when it starts and
     // ends, as the window asks (code review).
     connect(&navigator_, &ContentNavigator::BusyChanged, this, &ReadingPanel::CheckLoading);
@@ -256,8 +258,8 @@ void ReadingPanel::ShowPage(const VfsPath& path)
     // This page, not the first of a folder gone to past the end, once it is
     // listed (M23, as the preview mode does).
     if (opening_folder_) {
+        opening_folder_ = false;  // first: not waited for (OnFolderSearchCanceled())
         navigator_.CancelFolderSearch();
-        opening_folder_ = false;
     }
     const int index = IndexOf(path);
     if (index < 0) {
@@ -287,8 +289,8 @@ void ReadingPanel::Clear()
     loading_ = false;
     StopScrolling();
     if (opening_folder_) {
-        navigator_.CancelFolderSearch();  // not to go there in another mode
         opening_folder_ = false;
+        navigator_.CancelFolderSearch();  // not to go there in another mode
     }
     next_folder_.reset();
     previous_folder_.reset();
@@ -1144,6 +1146,15 @@ void ReadingPanel::OnFolderNotFound(int step)
     opening_folder_ = false;
     CheckLoading();
     emit NoticeShown(SiblingNotFoundText(step, navigator_.GetFolderNotFound()));
+}
+
+void ReadingPanel::OnFolderSearchCanceled()
+{
+    if (!opening_folder_) {
+        return;  // the preview mode's search, or ended already
+    }
+    opening_folder_ = false;
+    CheckLoading();
 }
 
 bool ReadingPanel::GoOnPastEnd(int direction)

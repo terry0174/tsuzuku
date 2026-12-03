@@ -190,8 +190,12 @@ bool ContentNavigator::GoForward()
 
 void ContentNavigator::CancelFolderSearch()
 {
+    const bool finding = finding_;
     DropFolderSearch();
     UpdateBusy();
+    if (finding) {
+        emit FolderSearchCanceled();
+    }
 }
 
 void ContentNavigator::DropFolderSearch()

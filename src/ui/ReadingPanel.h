@@ -341,6 +341,9 @@ private:
     void OnScrollTick();
     void OnSiblingFound(int step, const SiblingResult& result);
     void OnFolderNotFound(int step);
+    // The navigator dropped the search (the encoding of names changed): no
+    // folder comes, and the next search can start (M24).
+    void OnFolderSearchCanceled();
     // Scrolling on towards an end (direction 1 down, -1 up) with the view
     // there: past it once it rested (at_last_page). Whether the view is at
     // that end: then there is nothing to scroll.
