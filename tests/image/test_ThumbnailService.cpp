@@ -96,6 +96,7 @@ private slots:
     void request_unreadableImage_failsInTheReadStage();
     void request_outOfMemory_madeAgainOnceShownAgain();
     void forgetFailures_tooLarge_madeAgainWhenAsked();
+    void forgetFailures_others_keepTheirOrderInTheCache();
     void request_containerOutOfMemory_madeAgainOnceShownAgain();
     void request_truncatedImage_keepsTheWarnings();
     void request_otherKinds_areIgnored();
@@ -631,6 +632,29 @@ void TestThumbnailService::forgetFailures_tooLarge_madeAgainWhenAsked()
     QVERIFY(WaitForJobs(service));
     const Thumbnail* made = service.Find(node, kBox);
     QVERIFY(made != nullptr && !made->image.isNull());
+}
+
+void TestThumbnailService::forgetFailures_others_keepTheirOrderInTheCache()
+{
+    // The thumbnails that are not those failures stay in the order they were
+    // used in: the least recently used go first (code review: all were
+    // looked at, which put them in another order).
+    ThumbnailService service(*vfs_, *loader_, *scheduler_);
+    QList<VfsNode> nodes;
+    for (int i = 0; i < 5; ++i) {
+        const QString name = QStringLiteral("same %1.jpg").arg(i);
+        backend_->AddFile(JoinPath(kFolder, name),
+                          ReadTestImage(QStringLiteral("jpeg/baseline.jpg")));
+        nodes.append(Node(name, NodeKind::Image));
+        service.Request({nodes.last()}, kBox);  // one after the other: in this order
+        QVERIFY(WaitForJobs(service));
+    }
+    const qint64 each = service.GetCacheBytes() / 5;
+    service.ForgetFailures(LoadError::Reason::TooLarge);
+    for (int i = 0; i < 5; ++i) {
+        service.SetMaxCacheBytes(service.GetCacheBytes() - each);  // room for one fewer
+        QVERIFY2(service.Find(nodes.at(i), kBox) == nullptr, qPrintable(nodes.at(i).name));
+    }
 }
 
 void TestThumbnailService::request_outOfMemory_madeAgainOnceShownAgain()

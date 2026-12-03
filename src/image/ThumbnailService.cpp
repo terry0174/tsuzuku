@@ -197,7 +197,13 @@ const Thumbnail* ThumbnailService::Find(const VfsNode& node, QSize box)
 void ThumbnailService::ForgetFailures(LoadError::Reason reason)
 {
     QList<VfsPath> paths;
-    for (const Key& key : cache_.keys()) {
+    // Through the failures kept: looking an item up in the cache makes it the
+    // most recently used, and the thumbnails keep their order (code review).
+    const QList<Key> failures(failed_.cbegin(), failed_.cend());
+    for (const Key& key : failures) {
+        if (!cache_.contains(key)) {
+            continue;
+        }
         const Thumbnail* thumbnail = cache_.object(key);
         if (thumbnail == nullptr || !thumbnail->error || thumbnail->error->reason != reason) {
             continue;
