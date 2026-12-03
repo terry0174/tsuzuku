@@ -84,7 +84,9 @@ void Application::Start()
 
 void Application::InstallTranslationsOnly()
 {
-    settings_.Load();  // its problems are the running program's to tell
+    // Its problems are the running program's to tell, and an invalid file
+    // its to move aside (code review).
+    settings_.Load(Settings::Invalid::Keep);
     InstallTranslators();
 }
 

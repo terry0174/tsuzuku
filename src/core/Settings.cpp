@@ -501,7 +501,7 @@ QString Describe(const QJsonValue& value)
 
 Settings::Settings(QString file_path) : file_path_(std::move(file_path)) {}
 
-Settings::LoadResult Settings::Load()
+Settings::LoadResult Settings::Load(Invalid invalid)
 {
     LoadResult result;
     root_ = {};
@@ -535,6 +535,14 @@ Settings::LoadResult Settings::Load()
                                          .arg(parse_error.errorString())
                                          .arg(parse_error.offset)
                                    : QStringLiteral("the top level is not a JSON object");
+        if (invalid == Invalid::Keep) {
+            result.warnings << QStringLiteral(
+                                   "the settings file %1 is not valid (%2); using the defaults "
+                                   "and not saving, so that the file is not replaced")
+                                   .arg(native_path, reason);
+            save_refused_ = true;
+            return result;
+        }
         const QString stamp =
             QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss"));
         QString backup = file_path_ + QStringLiteral(".bad-") + stamp;

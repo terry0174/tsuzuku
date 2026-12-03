@@ -58,6 +58,7 @@ private slots:
     void load_logLevel_readsEveryLevel_data();
     void load_logLevel_readsEveryLevel();
     void load_corruptFile_backsUpAndUsesDefaults();
+    void load_corruptFileKept_staysAndIsNotReplaced();
     void load_topLevelNotObject_isTreatedAsCorrupt();
     void load_unreadableFile_refusesToSave();
     void save_withoutLoad_isRefused();
@@ -947,6 +948,24 @@ void TestSettings::load_corruptFile_backsUpAndUsesDefaults()
     // The defaults can be saved again.
     QVERIFY(settings.Save());
     QVERIFY(QFile::exists(SettingsPath()));
+}
+
+void TestSettings::load_corruptFileKept_staysAndIsNotReplaced()
+{
+    // For a start that only says that the running program does not respond
+    // (M24): the file is that program's.
+    WriteSettingsFile("{");
+    Settings settings(SettingsPath());
+    const Settings::LoadResult result = settings.Load(Settings::Invalid::Keep);
+
+    QVERIFY(result.file_existed);
+    QVERIFY(result.backup_file.isEmpty());
+    QVERIFY(!result.warnings.isEmpty());
+    QCOMPARE(settings.GetLanguage(), QStringLiteral("zh-TW"));
+    QVERIFY(!settings.Save());
+    QFile file(SettingsPath());
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    QCOMPARE(file.readAll(), QByteArray("{"));
 }
 
 void TestSettings::load_topLevelNotObject_isTreatedAsCorrupt()

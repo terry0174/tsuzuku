@@ -36,11 +36,20 @@ public:
         QStringList warnings;  // problems found, in English (for the log)
     };
 
+    // What Load() does with a file that cannot be parsed.
+    enum class Invalid {
+        MoveAside,  // renamed to settings.json.bad-<date>-<time>
+        // Left as it is, and saving refused: for a start that only says that
+        // the running program does not respond (M24), whose file it is.
+        Keep,
+    };
+
     explicit Settings(QString file_path);
 
     // Reads the file. A missing file means all defaults. A file that cannot be
-    // parsed is renamed to settings.json.bad-<date>-<time> and the defaults are used.
-    LoadResult Load();
+    // parsed is renamed to settings.json.bad-<date>-<time> (or kept, as
+    // invalid says) and the defaults are used.
+    LoadResult Load(Invalid invalid = Invalid::MoveAside);
 
     // Writes every known key and the unknown ones atomically (QSaveFile), creating
     // the folder if needed. Refused before Load(), and after a file could not be

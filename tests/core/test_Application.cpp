@@ -28,6 +28,7 @@ private slots:
     void start_defaultLanguage_installsChineseTranslation();
     void start_englishLanguage_keepsEnglishTexts();
     void installTranslationsOnly_translatesWithoutWritingAnything();
+    void installTranslationsOnly_invalidSettings_leavesThem();
     void destructor_stopsLogging();
 
 private:
@@ -171,6 +172,23 @@ void TestApplication::installTranslationsOnly_translatesWithoutWritingAnything()
     QVERIFY(app.GetLogFile().isEmpty());
     QVERIFY(!QFileInfo::exists(DataFile(QStringLiteral("settings.json"))));
     QVERIFY(QDir(DataFile(QStringLiteral("logs"))).entryList(QDir::Files).isEmpty());
+}
+
+void TestApplication::installTranslationsOnly_invalidSettings_leavesThem()
+{
+    // The running program's file, which it may be writing: not moved aside
+    // by a start that only says that it does not respond (code review).
+    QVERIFY(QDir().mkpath(dir_->filePath(QStringLiteral("data"))));
+    {
+        QFile settings(DataFile(QStringLiteral("settings.json")));
+        QVERIFY(settings.open(QIODevice::WriteOnly));
+        settings.write("{");
+    }
+    Application app({QStringLiteral("tsuzuku")}, AppDir());
+    app.InstallTranslationsOnly();
+    QCOMPARE(ReadFile(DataFile(QStringLiteral("settings.json"))), QStringLiteral("{"));
+    QCOMPARE(QDir(dir_->filePath(QStringLiteral("data"))).entryList(QDir::Files),
+             QStringList{QStringLiteral("settings.json")});
 }
 
 void TestApplication::destructor_stopsLogging()
