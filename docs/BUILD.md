@@ -20,7 +20,7 @@ macOS 不保證支援：只確保可以建置、CI 的單元測試通過，不�
 - Qt 6.8 以上（建議 6.12），含 Qt Image Formats 模組（TIFF 要用到）與 Qt SVG 模組（介面的圖示）
 - [vcpkg](https://github.com/microsoft/vcpkg)：以 git clone 取得，並把環境變數 `VCPKG_ROOT` 設為它的路徑
 
-雙三次與 Lanczos 的縮放使用 stb_image_resize2，放在 [third_party/stb_image_resize2](../third_party/stb_image_resize2)，隨專案一起編譯，不需要另外安裝（來源與更新的步驟見其中的 README）。圖片解碼函式庫（libjpeg-turbo、libpng、libwebp、libavif、libjxl）與壓縮檔函式庫（libzip、libarchive）由 vcpkg 依 [vcpkg.json](../vcpkg.json) 自動編譯，版本由其中的 `builtin-baseline` 固定；[vcpkg-ports](../vcpkg-ports) 中的 overlay 例外（libzip 更新到 1.12.1 並限制 LZMA 的視窗，libarchive 更新到 3.8.11 並加上 patch 限制 7z、xz 的字典與 7z 的檔頭、檢查 RAR 不壓縮的項目的 CRC）。第一次設定時要從原始碼編譯所有相依套件，視電腦效能需要 5–20 分鐘；之後使用 vcpkg 的快取。
+雙三次與 Lanczos 的縮放使用 stb_image_resize2，放在 [third_party/stb_image_resize2](../third_party/stb_image_resize2)，隨專案一起編譯，不需要另外安裝（來源與更新的步驟見其中的 README）。圖片解碼函式庫（libjpeg-turbo、libpng、libwebp、libavif、libjxl）與壓縮檔函式庫（libzip、libarchive）由 vcpkg 依 [vcpkg.json](../vcpkg.json) 自動編譯，版本由其中的 `builtin-baseline` 固定；[vcpkg-ports](../vcpkg-ports) 中的 overlay 例外（libzip 更新到 1.12.1 並限制 LZMA 的視窗，libarchive 更新到 3.8.11 並加上 patch 限制 7z、xz 的字典與 7z 的檔頭、檢查 RAR 不壓縮的項目的 CRC，libavif 加上 patch：影格的時間從上一次查到的位置接著找）。第一次設定時要從原始碼編譯所有相依套件，視電腦效能需要 5–20 分鐘；之後使用 vcpkg 的快取。
 
 Qt 以 [Qt 的線上安裝程式](https://www.qt.io/download-qt-installer)安裝（需要 Qt 帳號），選擇對應平台的 Qt 6.12，並勾選「Qt Image Formats」；Qt SVG 包含在預設的安裝中。CI 改用 [aqtinstall](https://github.com/miurahr/aqtinstall) 安裝，不需要帳號；Windows 版的 Qt 6.11 以後要用 3.3.0 之後的版本，見 ci.yml 中的說明。
 
@@ -203,7 +203,7 @@ wsl -d Ubuntu-24.04 --cd "~/tsuzuku" -- ctest --preset dev
    scripts\build.cmd build
    ```
 
-3. 只改了 overlay 時，先執行 `scripts\build.cmd configure`：建置時只有 `vcpkg.json` 改變才會重新設定、執行 vcpkg
+3. 只改了 overlay 時，先執行 `scripts\build.cmd configure`：建置時只有 `vcpkg.json` 改變才會重新設定、執行 vcpkg。更新有 overlay 的函式庫時，overlay 中的 patch 要在新版上重新套用並確認；libavif 的 `image-timing-cursor.patch` 改的是時間表在記憶體中的查詢（M24），上游改了那一段時要重新檢查
 4. 以解碼檢查工具比對更新前後的解碼結果：測試的參考圖有容許誤差，通過不代表結果相同。更新前、後各對測試圖片集（`tests\images`）與測試資料夾（壓縮檔、動畫）執行一次 `tsuzuku-decode-check -r --frames --png <資料夾> --csv <檔案>`，比較兩次的 PNG（以 Qt 寫出，不受相依套件影響，結果相同時逐位元組相同）與 CSV（排除耗時的欄位與解碼器名稱中的版本）。比對的範圍與方式見 [M18.4-dependency-update.md](milestones/M18.4-dependency-update.md)
 
 更新 Qt 之後（CI 的 `QT_VERSION`、本機與 WSL 的 Qt）：Linux 版自帶的 Wayland 視窗外框 [third_party/qtwayland-adwaita](../third_party/qtwayland-adwaita) 是 Qt 的外掛的複本，用到 Qt 的私有 API，照它的 README 換成新版 Qt 的原始碼並重新套用修改（M22）

@@ -2204,13 +2204,13 @@ class TaskScheduler {
 
 | port | features | 說明 |
 |------|----------|------|
-| libavif | dav1d | libavif 本身不含 AV1 解碼器，以 dav1d 解碼 |
+| libavif | dav1d | libavif 本身不含 AV1 解碼器，以 dav1d 解碼。以 overlay（`vcpkg-ports/libavif`）加上 patch：查詢影格的時間時，從上一次查到的位置接著找，依序播放時每格一步（M24） |
 | libjpeg-turbo | turbojpeg | JPEG 解碼器用的 TurboJPEG API；vcpkg 的 port 從 2026-11 起沒有預設的 feature，要明確指定（M18.4） |
 | libpng、libwebp、libjxl | 預設 | libwebp 的動畫解碼（demux）包含在基本功能中 |
 | libzip | bzip2、liblzma、zstd（關閉預設 features） | 支援 ZIP 的 bzip2、xz、zstd 壓縮方式。不編入 AES（M18.4）：M17 決定不支援有密碼的 ZIP，有密碼的項目在讀取目錄時就說明有密碼、從不解密；Linux 上預設的 AES 還要編譯 OpenSSL。以 overlay（`vcpkg-ports/libzip`）更新到 1.12.1，建置時以 `LIMIT_LZMA_WINDOW` 把 LZMA、XZ 的視窗限制在 256 MiB（這個上限比較的是整個解壓縮器，設為 257 MiB 才容得下 7-Zip 最大壓縮的 256 MiB 視窗，M17 調整）：沒有上限時，惡意的壓縮檔可以讓 liblzma 配置到 4 GiB（M9 的模糊測試發現；vcpkg 的 port 停在 1.11.4，1.12 才有這個選項，並修正了安全公告 GHSA-m3wq-j48p-jxwh） |
 | libarchive | bzip2、lzma、zstd（關閉預設 features） | 7z、TAR 常見的壓縮方式；RAR 的解壓縮是 libarchive 內建的。用不到的 crypto（OpenSSL）、xar、lz4 不編譯。以 overlay（`vcpkg-ports/libarchive`）更新到 3.8.11（M18.4：3.8.10、3.8.11 修正許多 RAR、RAR5、7z、ISO 讀取的問題，vcpkg 的 port 停在 3.8.9），並加上 patch：7z 的 LZMA、LZMA2 的字典與 PPMd 的記憶體、xz 與 lzma 的字典限制在 256 MiB：沒有上限時，惡意的壓縮檔可以讓 libarchive 配置到約 4 GiB，壓縮檔開著時一直留著（M17 發現，負責人同意；記憶體的優化在 M17 之後討論，有不必修改套件的方案時優先改掉） |
 
-除了 libzip、libarchive（見上表），所有 port 都是 vcpkg 官方的版本。dav1d 原本也以 overlay 套用 MSVC 19.52（Build Tools 2026）需要的修正，M18.4 更新到含修正的 1.5.5 後拿掉。更新 `builtin-baseline` 後，以解碼檢查工具比對更新前後的解碼結果：測試的參考圖有容許誤差，通過不代表結果相同（步驟見 BUILD.md 的「更新相依套件」；M18.4 的比對：613 個檔案、1135 張 PNG 完全相同）。
+除了 libzip、libarchive、libavif（見上表），所有 port 都是 vcpkg 官方的版本。dav1d 原本也以 overlay 套用 MSVC 19.52（Build Tools 2026）需要的修正，M18.4 更新到含修正的 1.5.5 後拿掉。更新 `builtin-baseline` 後，以解碼檢查工具比對更新前後的解碼結果：測試的參考圖有容許誤差，通過不代表結果相同（步驟見 BUILD.md 的「更新相依套件」；M18.4 的比對：613 個檔案、1135 張 PNG 完全相同）。
 
 ### 共通 CMake 設定
 
@@ -2819,13 +2819,16 @@ class TaskScheduler {
 
 ---
 
-**文件版本**：3.25
+**文件版本**：3.26
 **最後更新**：2026-12-03
 **狀態**：1.0.3 已發布（2026-12-03，介面這一側的修正，M23）；接著是 M24 的修正（1.0.4），進度見 [roadmap.md](roadmap.md)；書架預定 2.0.0
 
 **更新說明**：
 
-**v3.25（本次更新）**：
+**v3.26（本次更新）**：
+- 相依套件管理：libavif 以 overlay 加上 patch，查詢影格的時間時從上一次查到的位置接著找（M24，負責人同意）
+
+**v3.25**：
 - 1.0.3 已發布（2026-12-03），狀態更新
 
 **v3.24**：

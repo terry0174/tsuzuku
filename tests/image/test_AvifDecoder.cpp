@@ -54,12 +54,37 @@ QByteArray WithLength(QByteArray mdhd, quint64 units)
     return mdhd;
 }
 
+// The table of times of Sequence(): how many of the first frames have an
+// entry of their own (more than 0; -1: all), and entries of no frames, of 7
+// units each, before and after those.
+struct TimeTable {
+    int timed = -1;
+    int empty_before = 0;
+    int empty_after = 0;
+};
+
+// How long each frame of Sequence(count, table) is shown, in units: 1, 2 or
+// 3 by its entry; past the entries, the last entry's.
+QList<int> FrameUnits(int count, const TimeTable& table)
+{
+    const int timed = table.timed < 0 ? count : table.timed;
+    QList<int> units;
+    for (int i = 0; i < count; ++i) {
+        if (i < timed) {
+            units << 1 + i % 3;
+        } else {
+            units << (table.empty_after > 0 ? 7 : 1 + (timed - 1) % 3);
+        }
+    }
+    return units;
+}
+
 // avif/sequence.avif with count frames, each its first (a key frame), shown
 // for 1, 2 or 3 units of time (thirtieths of a second), each with an entry of
-// its own in the table of times; the track as long as they are together.
-// The track goes to the end of the file, a free box in its place, so that
-// the offsets of the data stay.
-QByteArray Sequence(int count)
+// its own in the table of times (or as table says); the track as long as
+// they are together. The track goes to the end of the file, a free box in its
+// place, so that the offsets of the data stay.
+QByteArray Sequence(int count, const TimeTable& table = {})
 {
     const QByteArray file = ReadTestImage(QStringLiteral("avif/sequence.avif"));
     const QByteArray moov = BoxesIn("________" + file).value("moov");
@@ -73,15 +98,30 @@ QByteArray Sequence(int count)
     // flags, the count, the offsets).
     const quint32 size = qFromBigEndian<quint32>(stbl_boxes.value("stsz").constData() + 20);
     const quint32 offset = qFromBigEndian<quint32>(stbl_boxes.value("stco").constData() + 16);
-    QByteArray times = BigEndian(0) + BigEndian(quint32(count));
+    const int timed = table.timed < 0 ? count : table.timed;
+    QByteArray entries;
+    const auto add_entry = [&entries](quint32 frames, quint32 units) {
+        entries += BigEndian(frames) + BigEndian(units);
+    };
+    for (int i = 0; i < table.empty_before; ++i) {
+        add_entry(0, 7);
+    }
+    for (int i = 0; i < timed; ++i) {
+        add_entry(1, quint32(1 + i % 3));
+    }
+    for (int i = 0; i < table.empty_after; ++i) {
+        add_entry(0, 7);
+    }
+    const QByteArray times = BigEndian(0) + BigEndian(quint32(entries.size() / 8)) + entries;
     QByteArray sizes = BigEndian(0) + BigEndian(0) + BigEndian(quint32(count));
     QByteArray offsets = BigEndian(0) + BigEndian(quint32(count));
-    quint64 length = 0;
     for (int i = 0; i < count; ++i) {
-        times += BigEndian(1) + BigEndian(quint32(1 + i % 3));
         sizes += BigEndian(size);
         offsets += BigEndian(offset);
-        length += 1 + i % 3;
+    }
+    quint64 length = 0;
+    for (const int units : FrameUnits(count, table)) {
+        length += units;
     }
     // Each frame a chunk of its own: one entry, first chunk 1, 1 sample, description 1.
     const QByteArray chunks =
@@ -116,6 +156,8 @@ private slots:
     void readInfo_notAvif_failsAsCorrupt();
     void decode_sequence_givesTheLoopLengthNotTheFrameTimes_data();
     void decode_sequence_givesTheLoopLengthNotTheFrameTimes();
+    void openFrames_tableOfTimes_givesEachFramesTime_data();
+    void openFrames_tableOfTimes_givesEachFramesTime();
     void decode_moreThanThePixelLimit_isRefused();
     void decode_severalThreads_givesTheSameImage_data();
     void decode_severalThreads_givesTheSameImage();
@@ -267,6 +309,51 @@ void TestAvifDecoder::decode_sequence_givesTheLoopLengthNotTheFrameTimes()
     QCOMPARE(decoded->frame_count, frames);
     QVERIFY(decoded->delays_ms.isEmpty());
     QCOMPARE(decoded->loop_ms, loop_ms);
+}
+
+void TestAvifDecoder::openFrames_tableOfTimes_givesEachFramesTime_data()
+{
+    // Each frame's time as the table of times says, frame after frame and
+    // again after going back to the first, also with entries of no frames and
+    // frames past the entries: libavif finds them from where the last one was
+    // (vcpkg-ports/libavif, docs/milestones/M24-core-fixes.md).
+    QTest::addColumn<int>("timed");
+    QTest::addColumn<int>("empty_before");
+    QTest::addColumn<int>("empty_after");
+    QTest::newRow("an entry a frame") << -1 << 0 << 0;
+    QTest::newRow("entries of no frames before and after") << -1 << 1000 << 3;
+    QTest::newRow("frames past the entries") << 4 << 0 << 0;
+    QTest::newRow("past them, an entry of no frames last") << 4 << 2 << 2;
+}
+
+void TestAvifDecoder::openFrames_tableOfTimes_givesEachFramesTime()
+{
+    QFETCH(int, timed);
+    QFETCH(int, empty_before);
+    QFETCH(int, empty_after);
+    const TimeTable table{timed, empty_before, empty_after};
+    constexpr int kFrames = 6;
+    QList<int> expected;
+    for (const int units : FrameUnits(kFrames, table)) {
+        expected << qRound(units * 1000.0 / 30.0);
+    }
+    // The frames read from the file as they go: it stays.
+    const QByteArray file = Sequence(kFrames, table);
+    DecodeError error;
+    const std::unique_ptr<FrameReader> frames = AvifDecoder().OpenFrames(file, Options(), &error);
+    QVERIFY2(frames, qPrintable(error.message));
+    for (int pass = 0; pass < 2; ++pass) {
+        QList<int> delays;
+        while (const std::optional<DecodedFrame> frame = frames->Next(&error)) {
+            delays << frame->delay_ms;
+        }
+        QVERIFY2(error.message.isEmpty(),
+                 qPrintable(QStringLiteral("pass %1, frame %2: %3")
+                                .arg(QString::number(pass), QString::number(delays.size()),
+                                     error.message)));
+        QCOMPARE(delays, expected);
+        QVERIFY2(frames->Rewind(&error), qPrintable(error.message));
+    }
 }
 
 void TestAvifDecoder::decode_moreThanThePixelLimit_isRefused()

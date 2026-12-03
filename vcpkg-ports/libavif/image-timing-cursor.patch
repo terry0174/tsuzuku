@@ -1,0 +1,117 @@
+Tsuzuku (docs/milestones/M24-core-fixes.md, work item 2): the timing of an
+image of a track is found from where the previous lookup ended in the
+time-to-sample entries, instead of going through the entries from the first
+one for each image before it. avifDecoderNextImage() looks up each image's
+timing, so the images in order take a step each, and a table of any length
+is gone through once per pass. The results are the same, except for tables
+whose sample counts add up past 32 bits, which the old loop wrapped around.
+
+diff --git a/src/read.c b/src/read.c
+index a6a33d8..f67adf6 100644
+--- a/src/read.c
++++ b/src/read.c
+@@ -307,6 +307,18 @@ typedef struct avifSampleTable
+     uint32_t allSamplesSize; // If this is non-zero, sampleSizes will be empty and all samples will be this size
+ } avifSampleTable;
+ 
++// Tsuzuku: where the last timing lookup ended in the time-to-sample entries,
++// so that the images' timings in order (avifDecoderNextImage()) take a step
++// each instead of a pass over the entries before them. An earlier image, or
++// another table, starts over from the first entry.
++typedef struct avifSampleTableTimingCursor
++{
++    const avifSampleTable * sampleTable; // The table of the cursor
++    uint32_t entryIndex;                 // The entry where the last lookup ended
++    uint64_t samplesBefore;              // The samples of the entries before entryIndex
++    uint64_t timeBefore;                 // Their duration, in timescales
++} avifSampleTableTimingCursor;
++
+ static void avifSampleTableDestroy(avifSampleTable * sampleTable);
+ 
+ static avifSampleTable * avifSampleTableCreate(void)
+@@ -353,19 +365,43 @@ static void avifSampleTableDestroy(avifSampleTable * sampleTable)
+     avifFree(sampleTable);
+ }
+ 
+-static uint32_t avifSampleTableGetImageDelta(const avifSampleTable * sampleTable, uint32_t imageIndex)
+-{
+-    uint32_t maxSampleIndex = 0;
+-    for (uint32_t i = 0; i < sampleTable->timeToSamples.count; ++i) {
+-        const avifSampleTableTimeToSample * timeToSample = &sampleTable->timeToSamples.timeToSample[i];
+-        maxSampleIndex += timeToSample->sampleCount;
+-        if ((imageIndex < maxSampleIndex) || (i == (sampleTable->timeToSamples.count - 1))) {
+-            return timeToSample->sampleDelta;
+-        }
+-    }
+-
+-    // TODO: fail here?
+-    return 1;
++// Tsuzuku: the presentation time of image imageIndex (the deltas of the
++// images before it added up) and its delta, in timescales, from the cursor:
++// the same results as adding up avifSampleTableGetImageDelta() of each image
++// before it, which went through the entries from the first one for each. An
++// image past the entries has the last entry's delta; without entries, 1.
++static void avifSampleTableGetImageTiming(const avifSampleTable * sampleTable,
++                                          avifSampleTableTimingCursor * cursor,
++                                          uint32_t imageIndex,
++                                          uint64_t * outPts,
++                                          uint32_t * outDelta)
++{
++    const uint32_t count = sampleTable->timeToSamples.count;
++    if (count == 0) {
++        // TODO: fail here?
++        *outPts = imageIndex;
++        *outDelta = 1;
++        return;
++    }
++    if ((cursor->sampleTable != sampleTable) || (imageIndex < cursor->samplesBefore)) {
++        cursor->sampleTable = sampleTable;
++        cursor->entryIndex = 0;
++        cursor->samplesBefore = 0;
++        cursor->timeBefore = 0;
++    }
++    for (; cursor->entryIndex < count; ++cursor->entryIndex) {
++        const avifSampleTableTimeToSample * timeToSample = &sampleTable->timeToSamples.timeToSample[cursor->entryIndex];
++        if (imageIndex < cursor->samplesBefore + timeToSample->sampleCount) {
++            *outPts = cursor->timeBefore + (imageIndex - cursor->samplesBefore) * timeToSample->sampleDelta;
++            *outDelta = timeToSample->sampleDelta;
++            return;
++        }
++        cursor->samplesBefore += timeToSample->sampleCount;
++        cursor->timeBefore += (uint64_t)timeToSample->sampleCount * timeToSample->sampleDelta;
++    }
++    const uint32_t lastDelta = sampleTable->timeToSamples.timeToSample[count - 1].sampleDelta;
++    *outPts = cursor->timeBefore + (imageIndex - cursor->samplesBefore) * lastDelta;
++    *outDelta = lastDelta;
+ }
+ 
+ static avifCodecType avifSampleTableGetCodecType(const avifSampleTable * sampleTable)
+@@ -977,7 +1013,8 @@ typedef struct avifDecoderData
+     avifBrandArray compatibleBrands;           // From the file's ftyp
+     avifDiagnostics * diag;                    // Shallow copy; owned by avifDecoder
+     const avifSampleTable * sourceSampleTable; // NULL unless (source == AVIF_DECODER_SOURCE_TRACKS), owned by an avifTrack
+-    avifBool cicpSet;                          // True if avifDecoder's image has had its CICP set correctly yet.
++    avifSampleTableTimingCursor timingCursor;  // Tsuzuku: of avifDecoderNthImageTiming() in sourceSampleTable
++    avifBool cicpSet;                         // True if avifDecoder's image has had its CICP set correctly yet.
+                                                // This allows nclx colr boxes to override AV1 CICP, as specified in the MIAF
+                                                // standard (ISO/IEC 23000-22:2019), section 7.3.6.4:
+                                                //   The colour information property takes precedence over any colour information
+@@ -7081,11 +7118,13 @@ avifResult avifDecoderNthImageTiming(const avifDecoder * decoder, uint32_t frame
+     }
+ 
+     outTiming->timescale = decoder->timescale;
+-    outTiming->ptsInTimescales = 0;
+-    for (uint32_t imageIndex = 0; imageIndex < frameIndex; ++imageIndex) {
+-        outTiming->ptsInTimescales += avifSampleTableGetImageDelta(decoder->data->sourceSampleTable, imageIndex);
+-    }
+-    outTiming->durationInTimescales = avifSampleTableGetImageDelta(decoder->data->sourceSampleTable, frameIndex);
++    uint32_t durationInTimescales;
++    avifSampleTableGetImageTiming(decoder->data->sourceSampleTable,
++                                  &decoder->data->timingCursor,
++                                  frameIndex,
++                                  &outTiming->ptsInTimescales,
++                                  &durationInTimescales);
++    outTiming->durationInTimescales = durationInTimescales;
+ 
+     if (outTiming->timescale > 0) {
+         outTiming->pts = (double)outTiming->ptsInTimescales / (double)outTiming->timescale;
