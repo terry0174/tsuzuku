@@ -15,6 +15,7 @@
 // After windows.h, which it needs.
 #include <dbghelp.h>
 
+#include <algorithm>
 #include <atomic>
 #include <csignal>
 #include <cstdio>
@@ -23,6 +24,8 @@
 #include <exception>
 #include <iterator>
 #include <string>
+
+#include "utils/Paths.h"
 #endif
 
 namespace tsuzuku {
@@ -296,11 +299,19 @@ void __cdecl OnInvalidParameter(const wchar_t* /*expression*/, const wchar_t* /*
     ReportHere("invalid parameter to the C runtime", kInvalidParameterCode);
 }
 
-// Copies text into buffer; false when it does not fit.
-bool CopyPath(const QString& text, wchar_t* buffer, size_t size)
+// Copies path into buffer as the system's calls take it at the crash
+// (WindowsPath(): \\?\, also past MAX_PATH where Windows' long paths are off;
+// M24); an empty path stays empty. False when it does not fit: wcscpy_s()
+// would end the program then, a check of the C runtime.
+bool CopyPath(const QString& path, wchar_t* buffer, size_t size)
 {
-    const std::wstring wide = QDir::toNativeSeparators(text).toStdWString();
-    return wcscpy_s(buffer, size, wide.c_str()) == 0;
+    const std::wstring wide = path.isEmpty() ? std::wstring() : WindowsPath(path);
+    if (wide.size() >= size) {
+        return false;
+    }
+    std::copy(wide.cbegin(), wide.cend(), buffer);
+    buffer[wide.size()] = L'\0';
+    return true;
 }
 
 // Deletes the oldest dumps in dump_dir, all but keep.
@@ -335,8 +346,7 @@ bool CrashHandler::Install(const QString& dump_dir, const QString& log_file, int
         return fail(
             QStringLiteral("cannot create the folder %1").arg(QDir::toNativeSeparators(dump_dir)));
     }
-    if (!CopyPath(QFileInfo(dump_dir).absoluteFilePath(), g_state.dump_dir,
-                  std::size(g_state.dump_dir)) ||
+    if (!CopyPath(dump_dir, g_state.dump_dir, std::size(g_state.dump_dir)) ||
         !CopyPath(log_file, g_state.log_file, std::size(g_state.log_file))) {
         return fail(QStringLiteral("the path is too long"));
     }

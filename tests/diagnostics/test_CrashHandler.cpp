@@ -9,6 +9,7 @@
 
 #include <atomic>
 #include <cstring>
+#include <thread>
 
 #ifdef Q_OS_WIN
 #ifndef NOMINMAX
@@ -17,6 +18,8 @@
 #include <windows.h>
 // After windows.h.
 #include <psapi.h>
+
+#include <crtdbg.h>
 // After windows.h, which it needs.
 #include <dbghelp.h>
 #endif
@@ -39,6 +42,15 @@ LONG WINAPI EndQuietly(EXCEPTION_POINTERS* /*exception*/)
 {
     TerminateProcess(GetCurrentProcess(), 77);
     return EXCEPTION_EXECUTE_HANDLER;
+}
+
+// In place of the C runtime's way with an invalid parameter (a path too long
+// for the handler, before M24): the child ends with 9, without its window.
+void __cdecl EndForInvalidParameter(const wchar_t* /*expression*/, const wchar_t* /*function*/,
+                                    const wchar_t* /*file*/, unsigned int /*line*/,
+                                    uintptr_t /*reserved*/)
+{
+    TerminateProcess(GetCurrentProcess(), 9);
 }
 
 // A TLS callback of the program: ExitProcess() calls it once Windows has
@@ -71,7 +83,10 @@ namespace {
 // The child process of the tests: crashes as asked, with the handler
 // installed, its dumps and log in dir; "at-exit" while the process ends,
 // "replaced" by an access violation once another module has set its filter,
-// "out-of-memory" by one once memory ran out (Windows).
+// "out-of-memory" by one once memory ran out, "stack-thread" by a stack
+// overflow on another thread (Windows). "long-path": only installs the
+// handler in dir, which is too long for it, and ends with 0 when that fails
+// as it should.
 int CrashChild(const QString& kind, const QString& dir)
 {
 #ifdef Q_OS_WIN
@@ -82,14 +97,32 @@ int CrashChild(const QString& kind, const QString& dir)
     const bool at_exit = kind == QLatin1String("at-exit");
     const bool replaced = kind == QLatin1String("replaced");
     const bool out_of_memory = kind == QLatin1String("out-of-memory");
+    const bool on_thread = kind == QLatin1String("stack-thread");
+    if (kind == QLatin1String("long-path")) {
+        // The debug runtime's report of its check to the debugger only, not
+        // in a window.
+        _CrtSetReportMode(_CRT_ASSERT, _CRTDBG_MODE_DEBUG);
+        _CrtSetReportMode(_CRT_ERROR, _CRTDBG_MODE_DEBUG);
+        _set_invalid_parameter_handler(EndForInvalidParameter);
+        QString error;
+        if (CrashHandler::Install(dir, dir + QStringLiteral("/test.log"), CrashHandler::kDumpsKept,
+                                  &error)) {
+            return 8;
+        }
+        return error == QLatin1String("the path is too long") ? 0 : 7;
+    }
 #else
     const bool at_exit = false;
     const bool replaced = false;
     const bool out_of_memory = false;
+    const bool on_thread = false;
 #endif
-    const std::optional<CrashHandler::CrashKind> crash =
-        replaced || out_of_memory ? std::optional(CrashHandler::CrashKind::AccessViolation)
-                                  : CrashHandler::ParseKind(kind);
+    std::optional<CrashHandler::CrashKind> crash = CrashHandler::ParseKind(kind);
+    if (replaced || out_of_memory) {
+        crash = CrashHandler::CrashKind::AccessViolation;
+    } else if (on_thread) {
+        crash = CrashHandler::CrashKind::StackOverflow;
+    }
     if (!crash && !at_exit) {
         return 2;
     }
@@ -144,6 +177,9 @@ int CrashChild(const QString& kind, const QString& dir)
             }
         }
     }
+    if (on_thread) {
+        std::thread([overflow = *crash] { CrashHandler::Crash(overflow); }).join();
+    }
 #endif
     CrashHandler::Crash(*crash);
 }
@@ -162,6 +198,9 @@ private slots:
     void crash_whileTheProcessEnds_endsAtOnce();
     void crash_afterAnotherModuleSetItsFilter_stillWritesTheDump();
     void crash_memoryRanOut_stillWritesTheDump();
+    void crash_folderPastMaxPath_stillWritesTheDump();
+    void crash_stackOverflowOnAnotherThread_stillWritesTheDump();
+    void install_pathTooLong_failsAndSaysWhy();
     void reinstall_replacedByAnotherModule_putsItBackAndNamesIt();
     void install_moreDumpsThanKept_deletesTheOldest();
     void install_again_isFineAndUninstallUndoesIt();
@@ -313,6 +352,77 @@ void TestCrashHandler::crash_memoryRanOut_stillWritesTheDump()
     const QString last = QString::fromUtf8(log.readAll()).trimmed().section(u'\n', -1);
     QVERIFY2(last.endsWith(QStringLiteral("minidump written to ") + dumps.first()),
              qPrintable(last));
+}
+
+void TestCrashHandler::crash_folderPastMaxPath_stillWritesTheDump()
+{
+    // A portable copy in a deep folder: its log folder past MAX_PATH (260),
+    // which Windows refuses without \\?\ unless the program says it takes
+    // long paths (M24: nothing was written).
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString deep = dir.path() + QLatin1Char('/') + QString(120, QLatin1Char('a')) +
+                         QLatin1Char('/') + QString(120, QLatin1Char('b'));
+    QVERIFY(QDir().mkpath(deep));
+    QVERIFY(QDir::toNativeSeparators(deep).size() > MAX_PATH);
+    QProcess child;
+    child.start(QCoreApplication::applicationFilePath(),
+                {QStringLiteral("--crash-child"), QStringLiteral("access"), deep});
+    QVERIFY(child.waitForFinished(60'000));
+
+    QCOMPARE(quint32(child.exitCode()), quint32(0xC0000005));
+    const QStringList dumps = QDir(deep).entryList({QStringLiteral("tsuzuku-*.dmp")}, QDir::Files);
+    QCOMPARE(dumps.size(), 1);
+    QFile log(deep + QStringLiteral("/test.log"));
+    QVERIFY(log.open(QIODevice::ReadOnly));
+    const QString last = QString::fromUtf8(log.readAll()).trimmed().section(u'\n', -1);
+    QVERIFY2(last.endsWith(QStringLiteral("minidump written to ") + dumps.first()),
+             qPrintable(last));
+    QCOMPARE(CrashHandler::TakeLastCrash(deep), dumps.first());
+}
+
+void TestCrashHandler::crash_stackOverflowOnAnotherThread_stillWritesTheDump()
+{
+    // Not the main thread (the scheduler's, a decoding library's): the room
+    // kept on the stack for the handler (M24, 5.2).
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    QProcess child;
+    child.start(QCoreApplication::applicationFilePath(),
+                {QStringLiteral("--crash-child"), QStringLiteral("stack-thread"), dir.path()});
+    QVERIFY(child.waitForFinished(60'000));
+
+    QCOMPARE(quint32(child.exitCode()), quint32(0xC00000FD));
+    const QStringList dumps =
+        QDir(dir.path()).entryList({QStringLiteral("tsuzuku-*.dmp")}, QDir::Files);
+    QCOMPARE(dumps.size(), 1);
+    QFile log(dir.filePath(QStringLiteral("test.log")));
+    QVERIFY(log.open(QIODevice::ReadOnly));
+    const QString last = QString::fromUtf8(log.readAll()).trimmed().section(u'\n', -1);
+    QVERIFY2(last.contains(QStringLiteral("stack overflow")), qPrintable(last));
+    QVERIFY2(last.endsWith(QStringLiteral("minidump written to ") + dumps.first()),
+             qPrintable(last));
+}
+
+void TestCrashHandler::install_pathTooLong_failsAndSaysWhy()
+{
+    // Past what the handler keeps for the crash (M24: the C runtime's check
+    // ended the program at once, without a word). In a child process, so
+    // that such an end is the child's.
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    QString deep = dir.path();
+    while (deep.size() <= 1100) {
+        deep += QLatin1Char('/') + QString(200, QLatin1Char('c'));
+    }
+    QVERIFY(QDir().mkpath(deep));
+    QProcess child;
+    child.start(QCoreApplication::applicationFilePath(),
+                {QStringLiteral("--crash-child"), QStringLiteral("long-path"), deep});
+    QVERIFY(child.waitForFinished(60'000));
+
+    // 0: Install() failed and said why; 9: the C runtime ended it.
+    QCOMPARE(child.exitCode(), 0);
 }
 
 void TestCrashHandler::reinstall_replacedByAnotherModule_putsItBackAndNamesIt()
