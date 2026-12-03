@@ -67,6 +67,19 @@ public:
     // The name for the user: "Shift-JIS", "Big5", "GBK", "EUC-KR" or "UTF-8".
     static QString DisplayNameOf(Encoding encoding);
 
+    // Whether names in encoding can be decoded on this system: Windows has
+    // its code page, iconv a converter for it (a minimal Fedora has none
+    // without glibc-gconv-extra: docs/milestones/M24-core-fixes.md). Always
+    // for UTF-8. Without it, a decoder reads only ASCII, and says so in the
+    // log once (macOS, Linux).
+    static bool IsAvailable(Encoding encoding);
+
+#ifndef Q_OS_WIN
+    // Tests: encoding has no converter, as on such a system (none: as the
+    // system has them); each one missing is told of once again.
+    static void PretendMissingForTesting(std::optional<Encoding> encoding);
+#endif
+
 private:
     struct Converter;  // the platform's converter, if it needs one
 

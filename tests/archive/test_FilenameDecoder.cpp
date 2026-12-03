@@ -1,5 +1,7 @@
 #include <QByteArray>
 #include <QList>
+#include <QRegularExpression>
+#include <QScopeGuard>
 #include <QTest>
 
 #include "archive/FilenameDecoder.h"
@@ -68,6 +70,10 @@ private slots:
     void fromName_settingNames_mapToEncodings();
     void nameOf_encodings_roundTrip();
     void displayNameOf_encodings_areTheirCommonNames();
+    void isAvailable_thisSystem_hasEveryEncoding();
+#ifndef Q_OS_WIN
+    void constructor_noConverter_toldOnceAndAsciiStays();
+#endif
 };
 
 void TestFilenameDecoder::isUtf8_bytes_data()
@@ -345,6 +351,42 @@ void TestFilenameDecoder::displayNameOf_encodings_areTheirCommonNames()
     QCOMPARE(FilenameDecoder::DisplayNameOf(Encoding::EucKr), QStringLiteral("EUC-KR"));
     QCOMPARE(FilenameDecoder::DisplayNameOf(Encoding::Utf8), QStringLiteral("UTF-8"));
 }
+
+void TestFilenameDecoder::isAvailable_thisSystem_hasEveryEncoding()
+{
+    // As the tests above need them (a minimal Fedora without
+    // glibc-gconv-extra has none of them: M24).
+    for (const Encoding encoding :
+         {Encoding::Utf8, Encoding::ShiftJis, Encoding::Big5, Encoding::Gbk, Encoding::EucKr}) {
+        QVERIFY2(FilenameDecoder::IsAvailable(encoding),
+                 qPrintable(FilenameDecoder::DisplayNameOf(encoding)));
+    }
+}
+
+#ifndef Q_OS_WIN
+void TestFilenameDecoder::constructor_noConverter_toldOnceAndAsciiStays()
+{
+    // A system without the converter (M24: the names were wrong without a
+    // word): ASCII as it is, each other byte U+FFFD, and the log tells what
+    // is missing, once.
+    FilenameDecoder::PretendMissingForTesting(Encoding::ShiftJis);
+    const auto restore =
+        qScopeGuard([] { FilenameDecoder::PretendMissingForTesting(std::nullopt); });
+    QVERIFY(!FilenameDecoder::IsAvailable(Encoding::ShiftJis));
+    QVERIFY(FilenameDecoder::IsAvailable(Encoding::Big5));
+    QTest::ignoreMessage(QtWarningMsg,
+                         QRegularExpression(QStringLiteral("Shift-JIS.*CP932.*SHIFT_JIS")));
+    const FilenameDecoder first(Encoding::ShiftJis);
+    QTest::failOnWarning(QRegularExpression(QStringLiteral("Shift-JIS")));
+    const FilenameDecoder second(Encoding::ShiftJis);
+    bool complete = true;
+    // 表紙: 表 is 0x95 0x5C (the trail byte is the backslash), 紙 0x8E 0x86.
+    const QChar none = QChar::ReplacementCharacter;
+    QCOMPARE(second.Decode(QByteArray("cover ") + kShiftJisCover, &complete),
+             QStringLiteral("cover ") + none + u'\\' + none + none + QStringLiteral(".jpg"));
+    QVERIFY(!complete);
+}
+#endif
 
 }  // namespace tsuzuku
 

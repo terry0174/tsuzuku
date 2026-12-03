@@ -8,6 +8,7 @@
 #include <avif/avif.h>
 #include <turbojpeg.h>
 
+#include "archive/FilenameDecoder.h"
 #include "diagnostics/LibraryVersions.h"
 
 namespace tsuzuku {
@@ -54,6 +55,13 @@ EnvironmentInfo EnvironmentInfo::Collect()
     for (const QByteArray& format : QImageReader::supportedImageFormats()) {
         info.qt_image_formats << QString::fromLatin1(format);
     }
+    for (const FilenameDecoder::Encoding encoding :
+         {FilenameDecoder::Encoding::ShiftJis, FilenameDecoder::Encoding::Big5,
+          FilenameDecoder::Encoding::Gbk, FilenameDecoder::Encoding::EucKr}) {
+        if (!FilenameDecoder::IsAvailable(encoding)) {
+            info.missing_filename_encodings << FilenameDecoder::DisplayNameOf(encoding);
+        }
+    }
     return info;
 }
 
@@ -75,6 +83,10 @@ QString EnvironmentInfo::ToText() const
                                       : QStringLiteral("initialization failed"));
     lines
         << QStringLiteral("Qt image formats: %1").arg(qt_image_formats.join(QStringLiteral(", ")));
+    if (!missing_filename_encodings.isEmpty()) {
+        lines << QStringLiteral("File name encodings missing: %1")
+                     .arg(missing_filename_encodings.join(QStringLiteral(", ")));
+    }
     return lines.join(QLatin1Char('\n'));
 }
 

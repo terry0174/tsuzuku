@@ -117,6 +117,10 @@ QString AboutDialog::BuildReport(const EnvironmentInfo& environment, const AppPa
                  .arg(environment.av1_decoder.isEmpty() ? tr("none") : environment.av1_decoder);
     lines << tr("Image formats read by Qt: %1")
                  .arg(environment.qt_image_formats.join(QStringLiteral(", ")));
+    if (!environment.missing_filename_encodings.isEmpty()) {
+        lines << tr("File name encodings not available: %1")
+                     .arg(environment.missing_filename_encodings.join(QStringLiteral(", ")));
+    }
     lines << QString();
 
     QString mode;

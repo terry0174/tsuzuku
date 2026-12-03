@@ -24,6 +24,10 @@ struct EnvironmentInfo {
     QString av1_decoder;           // AV1 decoder libavif uses; empty when there is none
     bool turbojpeg_ready = false;  // a TurboJPEG decompressor can be created
     QStringList qt_image_formats;  // formats QImageReader reads (GIF, BMP, TIFF go through Qt)
+    // The encodings of names in archives that cannot be decoded here, by
+    // their names for the user (FilenameDecoder::IsAvailable(), M24); none
+    // usually.
+    QStringList missing_filename_encodings;
 
     // Collects the information. Call after the Qt application object exists,
     // so that Qt can find its image format plugins.

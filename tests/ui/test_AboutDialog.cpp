@@ -34,6 +34,7 @@ class TestAboutDialog : public QObject {
 private slots:
     void init();
     void report_listsVersionsModeAndFolders();
+    void report_missingFilenameEncodings_listsThem();
     void title_showsVersion();
     void copy_putsReportOnClipboard();
     void license_filesBesideTheProgram_areLinked();
@@ -123,6 +124,19 @@ void TestAboutDialog::report_listsVersionsModeAndFolders()
          }) {
         QVERIFY2(report.contains(expected), qPrintable(expected + QStringLiteral("\n") + report));
     }
+}
+
+void TestAboutDialog::report_missingFilenameEncodings_listsThem()
+{
+    // Names in archives in them cannot be read (M24); none: not a word.
+    EnvironmentInfo environment = FakeEnvironment();
+    QVERIFY(!AboutDialog(environment, paths_)
+                 .GetReport()
+                 .contains(QStringLiteral("File name encodings")));
+    environment.missing_filename_encodings = {QStringLiteral("Shift-JIS"), QStringLiteral("Big5")};
+    const QString report = AboutDialog(environment, paths_).GetReport();
+    QVERIFY2(report.contains(QStringLiteral("File name encodings not available: Shift-JIS, Big5")),
+             qPrintable(report));
 }
 
 void TestAboutDialog::title_showsVersion()

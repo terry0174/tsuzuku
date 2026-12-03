@@ -4,9 +4,11 @@
 
 #include <QGuiApplication>
 #include <QRegularExpression>
+#include <QScopeGuard>
 #include <QStringList>
 #include <QTest>
 
+#include "archive/FilenameDecoder.h"
 #include "diagnostics/EnvironmentInfo.h"
 
 namespace tsuzuku {
@@ -22,6 +24,10 @@ private slots:
     void collect_turboJpegIsReady();
     void collect_qtReadsGifBmpTiff();
     void toText_listsEveryLibrary();
+    void collect_everyFilenameEncoding_noneMissing();
+#ifndef Q_OS_WIN
+    void collect_noConverter_listsTheEncoding();
+#endif
 };
 
 void TestEnvironmentInfo::collect_reportsAppAndQtVersions()
@@ -97,6 +103,28 @@ void TestEnvironmentInfo::toText_listsEveryLibrary()
     }
     QVERIFY(text.contains(QStringLiteral("AV1 decoder: dav1d")));
 }
+
+void TestEnvironmentInfo::collect_everyFilenameEncoding_noneMissing()
+{
+    const EnvironmentInfo info = EnvironmentInfo::Collect();
+    QVERIFY2(info.missing_filename_encodings.isEmpty(),
+             qPrintable(info.missing_filename_encodings.join(QStringLiteral(", "))));
+    QVERIFY(!info.ToText().contains(QStringLiteral("File name encodings")));
+}
+
+#ifndef Q_OS_WIN
+void TestEnvironmentInfo::collect_noConverter_listsTheEncoding()
+{
+    // A system without the converter (a minimal Fedora without
+    // glibc-gconv-extra, M24): the log at startup and About tell.
+    FilenameDecoder::PretendMissingForTesting(FilenameDecoder::Encoding::Big5);
+    const auto restore =
+        qScopeGuard([] { FilenameDecoder::PretendMissingForTesting(std::nullopt); });
+    const EnvironmentInfo info = EnvironmentInfo::Collect();
+    QCOMPARE(info.missing_filename_encodings, QStringList{QStringLiteral("Big5")});
+    QVERIFY(info.ToText().contains(QStringLiteral("File name encodings missing: Big5")));
+}
+#endif
 
 }  // namespace tsuzuku
 

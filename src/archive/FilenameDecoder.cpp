@@ -6,6 +6,8 @@
 #include <cstddef>
 #include <limits>
 
+#include "diagnostics/LogCategories.h"
+
 #ifdef Q_OS_WIN
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -13,6 +15,8 @@
 #include <windows.h>
 #else
 #include <iconv.h>
+
+#include <atomic>
 #include <cstdint>
 #endif
 
@@ -199,6 +203,11 @@ FilenameDecoder::FilenameDecoder(Encoding encoding) : encoding_(encoding) {}
 
 FilenameDecoder::~FilenameDecoder() = default;
 
+bool FilenameDecoder::IsAvailable(Encoding encoding)
+{
+    return encoding == Encoding::Utf8 || IsValidCodePage(CodePageOf(encoding)) != FALSE;
+}
+
 QString FilenameDecoder::Decode(QByteArrayView raw, bool* complete) const
 {
     if (encoding_ == Encoding::Utf8) {
@@ -289,6 +298,27 @@ std::array<const char*, 2> IconvNamesOf(FilenameDecoder::Encoding encoding)
     return {"UTF-8", "UTF-8"};
 }
 
+// The encoding the tests take as having no converter; -1 for none.
+std::atomic<int> g_pretend_missing{-1};
+// Whether each encoding (by its value) was told of as missing: once.
+std::array<std::atomic<bool>, 5> g_told_missing{};
+
+// A converter from encoding to UTF-8, by the first of its names that iconv
+// knows; NoHandle() when it knows none.
+iconv_t OpenConverter(FilenameDecoder::Encoding encoding)
+{
+    if (static_cast<int>(encoding) == g_pretend_missing.load()) {
+        return NoHandle();
+    }
+    for (const char* name : IconvNamesOf(encoding)) {
+        const iconv_t handle = iconv_open("UTF-8", name);
+        if (handle != NoHandle()) {
+            return handle;
+        }
+    }
+    return NoHandle();
+}
+
 }  // namespace
 
 FilenameDecoder::FilenameDecoder(Encoding encoding)
@@ -297,11 +327,41 @@ FilenameDecoder::FilenameDecoder(Encoding encoding)
     if (encoding_ == Encoding::Utf8) {
         return;
     }
-    for (const char* name : IconvNamesOf(encoding_)) {
-        converter_->handle = iconv_open("UTF-8", name);
-        if (converter_->handle != NoHandle()) {
-            break;
-        }
+    converter_->handle = OpenConverter(encoding_);
+    if (converter_->handle == NoHandle() &&
+        !g_told_missing[static_cast<std::size_t>(encoding_)].exchange(true)) {
+        // The names would be wrong without a word (M24): what is missing.
+        const std::array<const char*, 2> names = IconvNamesOf(encoding_);
+        QString message = QStringLiteral(
+                              "No converter for file names in %1 (iconv knows neither %2 nor %3): "
+                              "only the ASCII characters of such names in archives can be read")
+                              .arg(DisplayNameOf(encoding_), QString::fromLatin1(names[0]),
+                                   QString::fromLatin1(names[1]));
+#ifdef Q_OS_LINUX
+        message += QStringLiteral("; Fedora has the converters in the package glibc-gconv-extra");
+#endif
+        qCWarning(lcArchive).noquote() << message;
+    }
+}
+
+bool FilenameDecoder::IsAvailable(Encoding encoding)
+{
+    if (encoding == Encoding::Utf8) {
+        return true;
+    }
+    const iconv_t handle = OpenConverter(encoding);
+    if (handle == NoHandle()) {
+        return false;
+    }
+    iconv_close(handle);
+    return true;
+}
+
+void FilenameDecoder::PretendMissingForTesting(std::optional<Encoding> encoding)
+{
+    g_pretend_missing = encoding ? static_cast<int>(*encoding) : -1;
+    for (std::atomic<bool>& told : g_told_missing) {
+        told = false;
     }
 }
 
