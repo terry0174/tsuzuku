@@ -21,13 +21,16 @@ class SingleInstance : public QObject {
     Q_OBJECT
 
 public:
-    // How long a new start waits for the running program to answer; past
-    // it (the program is stuck), it opens its own window.
-    static constexpr int kAnswerTimeoutMs = 3000;
+    // How long a new start waits in all for the running program: for its
+    // answer, and for the name to be listened on or free. Past it (the
+    // program is stuck), the start says so and ends (docs/milestones/
+    // M24-core-fixes.md; it opened its own window before, after 3 s).
+    static constexpr int kAnswerTimeoutMs = 10000;
     // Another start of the same moment, or a program that is closing, can
-    // hold the name for a moment without listening: Start() tries this many
-    // times, kRetryDelayMs apart.
-    static constexpr int kStartAttempts = 6;
+    // hold the name for a moment without listening: Start() tries again
+    // kRetryDelayMs apart, at most this many times in all, within the time
+    // above.
+    static constexpr int kStartAttempts = 50;
     static constexpr int kRetryDelayMs = 200;
 
     enum class ForwardResult {
@@ -40,8 +43,9 @@ public:
     enum class Role {
         Forwarded,  // the running program took the paths: this start ends
         Primary,    // none runs: this one opens its window and takes later starts
-        Alone,      // one runs but does not answer: this one opens its own
-                    // window, and takes no requests
+        Busy,       // one runs but does not answer: this start says so
+                    // (BusyText()) and ends, without a second window that
+                    // would save over what the running one saves
     };
 
     // name: NameFor() of the data location (any name in tests).
@@ -52,11 +56,17 @@ public:
     // any way, gives the same name.
     static QString NameFor(const QString& config_dir);
 
-    // Hands paths to the running program, or else takes the name. Paths
-    // that got no answer are not sent again, and the running program leaves
-    // them alone once this start gave up: they are not opened twice. Blocks;
-    // it uses no event loop.
+    // Hands paths to the running program, or else takes the name, within
+    // timeout_ms in all. Paths that got no answer are not sent again, and
+    // the running program leaves them alone once this start gave up: they
+    // are not opened twice. Blocks; it uses no event loop.
     Role Start(const QStringList& paths, int timeout_ms = kAnswerTimeoutMs);
+
+    // What a start that is Busy says, in the interface's language: Tsuzuku
+    // runs but does not respond; and what to do when it stays so (end it in
+    // the system's task manager).
+    static QString BusyText();
+    static QString BusyAdvice();
 
     // Hands paths (made absolute here) to the program that listens and waits
     // for its answer, at most timeout_ms. Without paths it only comes to the

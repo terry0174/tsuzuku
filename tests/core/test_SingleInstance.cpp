@@ -5,10 +5,12 @@
 #include <QScopeGuard>
 #include <QSignalSpy>
 #include <QTest>
+#include <QThread>
 #include <QUuid>
 
 #include <functional>
 #include <future>
+#include <memory>
 
 #ifndef Q_OS_WIN
 #include <QLockFile>
@@ -161,9 +163,12 @@ private slots:
     void forward_closedWithoutAnswer_isNotListening();
     void start_noneRunning_isPrimaryAndTakesLaterStarts();
     void start_oneRunning_forwardsThePaths();
-    void start_noAnswer_isAloneAndThePathsAreNotOpenedLater();
+    void start_noAnswer_isBusyAndThePathsAreNotOpenedLater();
     void start_nameHeldForAMoment_triesAgainAndIsPrimary();
-    void start_nameHeldThroughout_isAloneAfterTheAttempts();
+    void start_closingProgram_triesAgainAndIsPrimary();
+    void start_nameHeldThroughout_isBusyAfterTheAttempts();
+    void start_nameHeldThroughout_isBusyOnceTheTimeIsUp();
+    void busyText_saysWhatToDo();
     void listen_whileAnotherListens_fails();
     void nameFor_dataFolders_sameFolderSameName();
 };
@@ -295,19 +300,20 @@ void TestSingleInstance::start_oneRunning_forwardsThePaths()
     QCOMPARE(requested[0][0].toStringList(), Absolute(paths));
 }
 
-void TestSingleInstance::start_noAnswer_isAloneAndThePathsAreNotOpenedLater()
+void TestSingleInstance::start_noAnswer_isBusyAndThePathsAreNotOpenedLater()
 {
     // The running program is busy (its event loop does not run here) while
-    // a start waits: the start gives up, opens its own window, and does not
-    // send its paths again. When the running program gets to the request,
-    // it leaves it alone: the paths are not opened twice.
+    // a start waits: the start gives up and does not send its paths again;
+    // it says so and ends (M24: it opened its own window before). When the
+    // running program gets to the request, it leaves it alone: the paths
+    // are not opened later.
     const QString name = TestName();
     SingleInstance running(name);
     QVERIFY(running.Listen());
     QSignalSpy requested(&running, &SingleInstance::OpenRequested);
     {
         TestInstance late(name);
-        QCOMPARE(late.Start({QStringLiteral("D:/a.jpg")}, 200), Role::Alone);
+        QCOMPARE(late.Start({QStringLiteral("D:/a.jpg")}, 200), Role::Busy);
         QCOMPARE(late.retries, 0);
     }
     // The requests are taken in order: by the answer to a start that
@@ -336,14 +342,67 @@ void TestSingleInstance::start_nameHeldForAMoment_triesAgainAndIsPrimary()
     QCOMPARE(start.retries, 1);
 }
 
-void TestSingleInstance::start_nameHeldThroughout_isAloneAfterTheAttempts()
+void TestSingleInstance::start_closingProgram_triesAgainAndIsPrimary()
+{
+    // A program that is closing drops the connection without answering,
+    // then lets the name go: not busy, this start takes the name (as
+    // before M24).
+    const QString name = TestName();
+    auto held = std::make_unique<HeldName>(name);
+    QVERIFY(held->IsHeld());
+    QLocalServer closing;
+    QVERIFY(closing.listen(name));
+    connect(&closing, &QLocalServer::newConnection, &closing, [&closing, &held] {
+        while (QLocalSocket* socket = closing.nextPendingConnection()) {
+            socket->abort();
+            socket->deleteLater();
+        }
+        closing.close();
+        held.reset();
+    });
+    std::future<Role> started = std::async(std::launch::async, [name] {
+        SingleInstance start(name);
+        return start.Start({QStringLiteral("D:/a.jpg")});
+    });
+    QVERIFY(WaitFor(started));
+    QCOMPARE(started.get(), Role::Primary);
+}
+
+void TestSingleInstance::start_nameHeldThroughout_isBusyAfterTheAttempts()
 {
     const QString name = TestName();
     HeldName held(name);
     QVERIFY(held.IsHeld());
     TestInstance start(name);
-    QCOMPARE(start.Start({QStringLiteral("D:/a.jpg")}), Role::Alone);
+    QCOMPARE(start.Start({QStringLiteral("D:/a.jpg")}), Role::Busy);
     QCOMPARE(start.retries, SingleInstance::kStartAttempts - 1);
+}
+
+void TestSingleInstance::start_nameHeldThroughout_isBusyOnceTheTimeIsUp()
+{
+    // Held without listening for longer than a start waits in all (M24:
+    // about 10 s, the attempts included): busy then, whatever attempts are
+    // left.
+    const QString name = TestName();
+    HeldName held(name);
+    QVERIFY(held.IsHeld());
+    TestInstance start(name);
+    start.on_retry = [] {
+        QThread::msleep(100);
+    };
+    QCOMPARE(start.Start({QStringLiteral("D:/a.jpg")}, 250), Role::Busy);
+    QVERIFY2(start.retries >= 1 && start.retries < SingleInstance::kStartAttempts - 1,
+             qPrintable(QString::number(start.retries)));
+}
+
+void TestSingleInstance::busyText_saysWhatToDo()
+{
+    QVERIFY(SingleInstance::BusyText().contains(QStringLiteral("not responding")));
+#ifdef Q_OS_WIN
+    QVERIFY(SingleInstance::BusyAdvice().contains(QStringLiteral("Task Manager")));
+#else
+    QVERIFY(!SingleInstance::BusyAdvice().isEmpty());
+#endif
 }
 
 void TestSingleInstance::listen_whileAnotherListens_fails()

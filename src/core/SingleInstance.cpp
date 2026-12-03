@@ -1,5 +1,6 @@
 #include "core/SingleInstance.h"
 
+#include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QDeadlineTimer>
 #include <QDir>
@@ -12,6 +13,7 @@
 #include <QLockFile>
 #include <QThread>
 
+#include <algorithm>
 #include <utility>
 
 #include "diagnostics/LogCategories.h"
@@ -101,15 +103,22 @@ QString SingleInstance::NameFor(const QString& config_dir)
 
 SingleInstance::Role SingleInstance::Start(const QStringList& paths, int timeout_ms)
 {
+    const QDeadlineTimer deadline(timeout_ms);
     for (int attempt = 0; attempt < kStartAttempts; ++attempt) {
         if (attempt > 0) {
+            if (deadline.hasExpired()) {
+                break;
+            }
             WaitBeforeRetry();
         }
-        switch (Forward(paths, timeout_ms)) {
+        // What is left of the time: a program that takes the connection and
+        // never answers takes it all, once.
+        const int left = static_cast<int>(std::max<qint64>(deadline.remainingTime(), 1));
+        switch (Forward(paths, left)) {
             case ForwardResult::Answered:
                 return Role::Forwarded;
             case ForwardResult::NoAnswer:
-                return Role::Alone;  // sent already: not again
+                return Role::Busy;  // sent already: not again
             case ForwardResult::NotListening:
                 break;
         }
@@ -117,7 +126,32 @@ SingleInstance::Role SingleInstance::Start(const QStringList& paths, int timeout
             return Role::Primary;
         }
     }
-    return Role::Alone;
+    return Role::Busy;
+}
+
+QString SingleInstance::BusyText()
+{
+    return QCoreApplication::translate("SingleInstance", "Tsuzuku is running but not responding.");
+}
+
+QString SingleInstance::BusyAdvice()
+{
+#if defined(Q_OS_WIN)
+    return QCoreApplication::translate(
+        "SingleInstance",
+        "Try again in a moment. If it keeps not responding, end Tsuzuku in the Task Manager, "
+        "then start it again.");
+#elif defined(Q_OS_MACOS)
+    return QCoreApplication::translate(
+        "SingleInstance",
+        "Try again in a moment. If it keeps not responding, quit Tsuzuku in Activity Monitor, "
+        "then start it again.");
+#else
+    return QCoreApplication::translate(
+        "SingleInstance",
+        "Try again in a moment. If it keeps not responding, end Tsuzuku in the system monitor, "
+        "then start it again.");
+#endif
 }
 
 void SingleInstance::WaitBeforeRetry()

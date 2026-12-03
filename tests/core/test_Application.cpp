@@ -27,6 +27,7 @@ private slots:
     void start_unknownOption_isLoggedAndKept();
     void start_defaultLanguage_installsChineseTranslation();
     void start_englishLanguage_keepsEnglishTexts();
+    void installTranslationsOnly_translatesWithoutWritingAnything();
     void destructor_stopsLogging();
 
 private:
@@ -155,6 +156,21 @@ void TestApplication::start_englishLanguage_keepsEnglishTexts()
     app.Start();
     QCOMPARE(QCoreApplication::translate("CommandLine", "Image, folder or archive to open."),
              QStringLiteral("Image, folder or archive to open."));
+}
+
+void TestApplication::installTranslationsOnly_translatesWithoutWritingAnything()
+{
+    // A start that only says that the running program does not answer
+    // (M24): in the interface's language, with no log file and the settings
+    // as they are (none here).
+    Application app({QStringLiteral("tsuzuku")}, AppDir());
+    app.InstallTranslationsOnly();
+    QCOMPARE(
+        QCoreApplication::translate("SingleInstance", "Tsuzuku is running but not responding."),
+        QStringLiteral("Tsuzuku 正在執行，但沒有回應。"));
+    QVERIFY(app.GetLogFile().isEmpty());
+    QVERIFY(!QFileInfo::exists(DataFile(QStringLiteral("settings.json"))));
+    QVERIFY(QDir(DataFile(QStringLiteral("logs"))).entryList(QDir::Files).isEmpty());
 }
 
 void TestApplication::destructor_stopsLogging()

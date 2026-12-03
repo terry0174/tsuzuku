@@ -82,6 +82,12 @@ void Application::Start()
     InstallTranslators();
 }
 
+void Application::InstallTranslationsOnly()
+{
+    settings_.Load();  // its problems are the running program's to tell
+    InstallTranslators();
+}
+
 void Application::InstallTranslators()
 {
     const QString language = settings_.GetLanguage();

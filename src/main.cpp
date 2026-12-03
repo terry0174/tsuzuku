@@ -61,6 +61,15 @@ void ShowHelp(const QString& prefix)
     box.exec();
 }
 
+// The running program does not answer (SingleInstance::Role::Busy).
+void ShowBusy()
+{
+    QMessageBox box(QMessageBox::Warning, QStringLiteral("Tsuzuku"),
+                    tsuzuku::SingleInstance::BusyText());
+    box.setInformativeText(tsuzuku::SingleInstance::BusyAdvice());
+    box.exec();
+}
+
 }  // namespace
 
 int main(int argc, char* argv[])
@@ -92,7 +101,6 @@ int main(int argc, char* argv[])
     // ends, before it has a log file of its own. Not for the help, the
     // version, a wrong command line or a screenshot.
     std::unique_ptr<tsuzuku::SingleInstance> instance;
-    QString instance_warning;  // logged once the log file is open
     if (command_line.error.isEmpty() && !command_line.options.show_help &&
         !command_line.options.show_version && command_line.options.screenshot_path.isEmpty() &&
         command_line.options.crash.isEmpty()) {
@@ -103,21 +111,18 @@ int main(int argc, char* argv[])
                 return 0;
             case tsuzuku::SingleInstance::Role::Primary:
                 break;
-            case tsuzuku::SingleInstance::Role::Alone:
-                instance_warning = QStringLiteral(
-                    "Another Tsuzuku with the same data folder runs but does not answer; this one "
-                    "opens its own window and does not take the requests of later starts");
-                instance.reset();
-                break;
+            case tsuzuku::SingleInstance::Role::Busy:
+                // A second window would save over what the running one saves
+                // (M24): said, and this start ends, with no log file either.
+                application.InstallTranslationsOnly();
+                ShowBusy();
+                return 1;
         }
     }
 
     application.Start();
     tsuzuku::StartupTimeline::Mark(QStringLiteral("settings and log"));
     tsuzuku::StartupTimeline::LogStarted();
-    if (!instance_warning.isEmpty()) {
-        qCWarning(tsuzuku::lcApp).noquote() << instance_warning;
-    }
     if (hidden_popups) {
         qCInfo(tsuzuku::lcApp) << "WSLg: the windows of closed popups are destroyed";
     }

@@ -29,6 +29,11 @@ public:
     // Runs the startup steps. Problems are logged and kept for the UI; the
     // program always goes on with what works (for example without a log file).
     void Start();
+    // In place of Start(), for a start that only says something and ends
+    // (the running program does not answer, SingleInstance::Role::Busy,
+    // M24): the interface's language from the settings, without a log file
+    // and without writing the settings.
+    void InstallTranslationsOnly();
 
     const CommandLineResult& GetCommandLine() const { return command_line_; }
     const AppPaths& GetPaths() const { return paths_; }

@@ -125,7 +125,7 @@
 - [x] 16. Linux：缺少轉換表（4.3）。要加的測試：`test_FilenameDecoder`（Linux、macOS）：開不了轉換器時 ASCII 照舊、只警告一次；`test_EnvironmentInfo`：列出缺少的編碼
 - [x] 17. 圖片資訊的隱藏（4.4）。要加的測試：`test_ImageInfoDialog`：最小化再還原，內容還在；讀取中最小化，讀取照常完成；關閉時清掉
 - [x] 18. 當機處理（5.1、5.2）。要加的測試：`test_CrashHandler`：路徑太長時安裝失敗並說明（不結束程式）；背景執行緒的堆疊溢位留下傾印（先寫，結果決定要不要修改）
-- [ ] 19. 第二個執行個體（1.4）：先改 project_plan 的「只開一個視窗」。要加的測試：`test_SingleInstance`：已在執行的程式連得上但不回答時，等到時限後回報「沒有回應」，路徑之後也不會被開啟（取代原本「自己開」的測試，交付時說明）；拿著名稱卻一直沒有等待連線時相同；對方關掉連線時照舊接手
+- [x] 19. 第二個執行個體（1.4）：先改 project_plan 的「只開一個視窗」。要加的測試：`test_SingleInstance`：已在執行的程式連得上但不回答時，等到時限後回報「沒有回應」，路徑之後也不會被開啟（取代原本「自己開」的測試，交付時說明）；拿著名稱卻一直沒有等待連線時相同；對方關掉連線時照舊接手
 - [ ] 20. `CHANGELOG.md` 的 1.0.4（英文與正體中文）
 - [ ] 21. 交付前：`/code-review`；Windows 全部測試、clang-check；WSL 的 Debug 與 Release；模糊測試的建置（改了 CMake）；`ci.yml`；發布流程（`test-release-*` 的 tag）做出 1.0.4，AppImage 放到 WSL 的 `~/release`；驗收說明
 
@@ -182,6 +182,7 @@
 7. **在檔案管理員中顯示**（工作項目 15，Linux）：以 Qt 的 D-Bus 模組送出 `ShowItems` 就回來，等待的時間是 D-Bus 預設的（約 25 秒，檔案管理員要先啟動時也夠）；回答是錯誤或逾時才開啟資料夾。沒有 session bus 時立刻開啟資料夾。之後開啟資料夾也失敗時只記錄（那時已經回來了，狀態列不說明）；網址不再把逗號改成 `%2C`（那是 `dbus-send` 的參數的寫法）
 8. **缺少轉換表**（工作項目 16）：開不了轉換器時，每個編碼在記錄中警告一次（tsuzuku.archive），說出 iconv 試過的名稱，Linux 再說明 Fedora 的轉換表在 glibc-gconv-extra；啟動時的記錄與「關於」只在有缺少時多一行（「關於」是「無法使用的檔名的編碼」）。名稱照舊只讀得到 ASCII（第二個位元組是 0x5C 的字仍會切成資料夾）：要讀對只能安裝轉換表。Windows 以 `IsValidCodePage()` 判斷，不警告（系統都有這些字碼頁）
 9. **當機處理**（工作項目 18）：路徑放不下時（含 `\\?\` 共 1024 個字元）安裝失敗，記錄「Crash dumps are not written: the path is too long」，程式照常執行；傾印、記錄的最後一行與標記檔以 `\\?\` 的路徑寫入。背景執行緒的堆疊溢位：測試確認修正前就留下傾印（溢位的執行緒仍有足夠的堆疊執行處理常式，寫傾印的是另一個執行緒），不修改程式，測試留著防止退步。MAX_PATH 以上的資料夾的測試在這台電腦修正前也通過：系統開啟了長路徑（`LongPathsEnabled`），Qt 的程式也宣告 `longPathAware`；Windows 預設沒有開啟長路徑，那時修正前寫不出來
+10. **第二個執行個體**（工作項目 19）：等待回答與重試合計 10 秒（`kAnswerTimeoutMs`），每一次交出只等剩下的時間（對方連上了卻一直不回答時，一次就用完）；重試最多 50 次、間隔 0.2 秒。沒有回應時讀設定的介面語言（`Application::InstallTranslationsOnly()`：不建立記錄檔，設定檔照一般的啟動讀取），以對話框說明並結束（結束碼 1）。對話框說明在哪裡結束它：Windows 是工作管理員，macOS 是「活動監視器」，Linux 是系統監視器
 
 ## 驗收說明
 
@@ -213,6 +214,7 @@
 - 工作項目 17：`ImageInfoDialog::hideEvent()` 只在不是系統造成的隱藏（關閉）時清掉內容、停止讀取；最小化時內容與讀取照舊。新增 2 個測試（`test_ImageInfoDialog`：最小化再還原、讀取中最小化，修正前都失敗；offscreen 的 `setWindowState(Qt::WindowMinimized)` 送出系統的隱藏），讀取中的測試以讀取可以暫停的檔案系統後端（測試中的子類別）進行
 - 工作項目 16：`FilenameDecoder::IsAvailable()`；開不了轉換器時每個編碼警告一次（實作時的決定 8）；`EnvironmentInfo` 的 `missing_filename_encodings`，啟動時的記錄與「關於」列出缺少的編碼（新的介面文字已翻譯）。測試用的 `PretendMissingForTesting()`（只在 macOS、Linux）。新增 5 個測試（`test_FilenameDecoder` 2 個、`test_EnvironmentInfo` 2 個，各有 1 個只在 macOS、Linux；`test_AboutDialog` 1 個），WSL 上只在 Linux 的 2 個也通過
 - 工作項目 18：`CopyPath()` 先檢查長度，放不下時安裝失敗並說明，不再由 C 執行階段的檢查結束程式；傾印、記錄、標記檔以 `WindowsPath()`（`\\?\`）的路徑寫入（實作時的決定 9）。新增 3 個測試（`test_CrashHandler`）：路徑太長時安裝失敗並說明（在子程序中，修正前被 C 執行階段結束）；MAX_PATH 以上的資料夾留下傾印、記錄的最後一行（這台電腦修正前也通過，見實作時的決定 9）；背景執行緒的堆疊溢位留下傾印（修正前就通過，不修改程式）
+- 工作項目 19：先改 project_plan 的 7.4（v3.28，`08b7c38`）；`SingleInstance::Role::Busy` 取代 `Alone`，`Start()` 整個等待以時限計（實作時的決定 10）；`main.cpp` 在 Busy 時以對話框說明並結束，不再開第二個視窗（新的介面文字已翻譯）。既有的 2 個測試改為 Busy（`start_noAnswer_isBusyAndThePathsAreNotOpenedLater`、`start_nameHeldThroughout_isBusyAfterTheAttempts`，需求的改變）；新增 4 個測試（`test_SingleInstance` 3 個：時限到了就 Busy（暫時拿掉時限的檢查時失敗）、正在關閉的程式放開名稱後接手、說明的文字；`test_Application` 1 個：只安裝翻譯，不建立記錄檔、不寫設定）。WSL 上通過，程式本身也建置沒有警告
 
 ## 驗收紀錄
 

@@ -413,6 +413,29 @@
     </message>
 </context>
 <context>
+    <name>SingleInstance</name>
+    <message>
+        <location filename="../../src/core/SingleInstance.cpp" line="134"/>
+        <source>Tsuzuku is running but not responding.</source>
+        <translation>Tsuzuku 正在執行，但沒有回應。</translation>
+    </message>
+    <message>
+        <location filename="../../src/core/SingleInstance.cpp" line="140"/>
+        <source>Try again in a moment. If it keeps not responding, end Tsuzuku in the Task Manager, then start it again.</source>
+        <translation>請稍候再試一次。一直沒有回應時，請在工作管理員中結束 Tsuzuku，再重新開啟。</translation>
+    </message>
+    <message>
+        <location filename="../../src/core/SingleInstance.cpp" line="145"/>
+        <source>Try again in a moment. If it keeps not responding, quit Tsuzuku in Activity Monitor, then start it again.</source>
+        <translation>請稍候再試一次。一直沒有回應時，請在「活動監視器」中結束 Tsuzuku，再重新開啟。</translation>
+    </message>
+    <message>
+        <location filename="../../src/core/SingleInstance.cpp" line="150"/>
+        <source>Try again in a moment. If it keeps not responding, end Tsuzuku in the system monitor, then start it again.</source>
+        <translation>請稍候再試一次。一直沒有回應時，請在系統監視器中結束 Tsuzuku，再重新開啟。</translation>
+    </message>
+</context>
+<context>
     <name>SystemOpen</name>
     <message>
         <location filename="../../src/ui/SystemOpen.cpp" line="53"/>
