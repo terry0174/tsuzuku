@@ -101,6 +101,7 @@ int main(int argc, char* argv[])
     // ends, before it has a log file of its own. Not for the help, the
     // version, a wrong command line or a screenshot.
     std::unique_ptr<tsuzuku::SingleInstance> instance;
+    QString instance_warning;  // logged once the log file is open
     if (command_line.error.isEmpty() && !command_line.options.show_help &&
         !command_line.options.show_version && command_line.options.screenshot_path.isEmpty() &&
         command_line.options.crash.isEmpty()) {
@@ -117,12 +118,22 @@ int main(int argc, char* argv[])
                 application.InstallTranslationsOnly();
                 ShowBusy();
                 return 1;
+            case tsuzuku::SingleInstance::Role::Alone:
+                instance_warning = QStringLiteral(
+                    "The name that keeps to one Tsuzuku per data folder cannot be taken, and no "
+                    "other Tsuzuku holds it; this one opens its own window and does not take the "
+                    "requests of later starts");
+                instance.reset();
+                break;
         }
     }
 
     application.Start();
     tsuzuku::StartupTimeline::Mark(QStringLiteral("settings and log"));
     tsuzuku::StartupTimeline::LogStarted();
+    if (!instance_warning.isEmpty()) {
+        qCWarning(tsuzuku::lcApp).noquote() << instance_warning;
+    }
     if (hidden_popups) {
         qCInfo(tsuzuku::lcApp) << "WSLg: the windows of closed popups are destroyed";
     }

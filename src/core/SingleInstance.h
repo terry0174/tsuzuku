@@ -46,6 +46,10 @@ public:
         Busy,       // one runs but does not answer: this start says so
                     // (BusyText()) and ends, without a second window that
                     // would save over what the running one saves
+        Alone,      // the name cannot be taken here, and no program holds it
+                    // (a lock file another account left, the system refusing
+                    // the name): this one opens its own window, and takes
+                    // no requests
     };
 
     // name: NameFor() of the data location (any name in tests).
@@ -87,6 +91,8 @@ signals:
 protected:
     // Between two attempts of Start().
     virtual void WaitBeforeRetry();
+    // The time Start() goes by, in ms (a steady clock; tests their own).
+    virtual qint64 NowMs() const;
 
 private:
     void OnNewConnection();
@@ -100,6 +106,8 @@ private:
     // a lock file, free once the process that made it is gone.
     void* mutex_ = nullptr;
     std::unique_ptr<QLockFile> lock_;
+    // Listen() failed last, and not because another program holds the name.
+    bool name_unavailable_ = false;
 };
 
 }  // namespace tsuzuku

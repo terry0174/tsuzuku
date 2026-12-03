@@ -1,11 +1,11 @@
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QLocalServer>
 #include <QLocalSocket>
 #include <QScopeGuard>
 #include <QSignalSpy>
 #include <QTest>
-#include <QThread>
 #include <QUuid>
 
 #include <functional>
@@ -88,15 +88,23 @@ public:
 
     std::function<void()> on_retry;
     int retries = 0;
+    // The time Start() goes by, in ms, which each retry moves on by
+    // kRetryDelayMs, as the wait would; -1: the real time.
+    qint64 clock_ms = -1;
 
 protected:
     void WaitBeforeRetry() override
     {
         ++retries;
+        if (clock_ms >= 0) {
+            clock_ms += kRetryDelayMs;
+        }
         if (on_retry) {
             on_retry();
         }
     }
+
+    qint64 NowMs() const override { return clock_ms >= 0 ? clock_ms : SingleInstance::NowMs(); }
 };
 
 // Holds the name as another program does while it starts or closes,
@@ -168,6 +176,7 @@ private slots:
     void start_closingProgram_triesAgainAndIsPrimary();
     void start_nameHeldThroughout_isBusyAfterTheAttempts();
     void start_nameHeldThroughout_isBusyOnceTheTimeIsUp();
+    void start_nameUnavailable_isAloneAtOnce();
     void busyText_saysWhatToDo();
     void listen_whileAnotherListens_fails();
     void nameFor_dataFolders_sameFolderSameName();
@@ -382,17 +391,49 @@ void TestSingleInstance::start_nameHeldThroughout_isBusyOnceTheTimeIsUp()
 {
     // Held without listening for longer than a start waits in all (M24:
     // about 10 s, the attempts included): busy then, whatever attempts are
-    // left.
+    // left. Tried at 0, 200 and 400 ms, by the test's clock.
     const QString name = TestName();
     HeldName held(name);
     QVERIFY(held.IsHeld());
     TestInstance start(name);
-    start.on_retry = [] {
-        QThread::msleep(100);
-    };
-    QCOMPARE(start.Start({QStringLiteral("D:/a.jpg")}, 250), Role::Busy);
-    QVERIFY2(start.retries >= 1 && start.retries < SingleInstance::kStartAttempts - 1,
-             qPrintable(QString::number(start.retries)));
+    start.clock_ms = 0;
+    QCOMPARE(start.Start({QStringLiteral("D:/a.jpg")}, 500), Role::Busy);
+    QCOMPARE(start.retries, 3);
+}
+
+void TestSingleInstance::start_nameUnavailable_isAloneAtOnce()
+{
+    // The name cannot be taken, and no program holds it (a lock file another
+    // account left, the system refusing the name): no Tsuzuku to wait for,
+    // so this start opens its own window as before M24, at once (code
+    // review: it said that Tsuzuku did not respond, at every start).
+    const QString name = TestName();
+#ifdef Q_OS_WIN
+    // An object of another kind with the name: Windows refuses the mutex.
+    const QString object_name = QStringLiteral("Local\\") + name;
+    const HANDLE other =
+        CreateEventW(nullptr, FALSE, FALSE, reinterpret_cast<const wchar_t*>(object_name.utf16()));
+    QVERIFY(other != nullptr);
+    const auto close = qScopeGuard([other] { CloseHandle(other); });
+#else
+    // The lock file of a program that has ended, which cannot be removed (as
+    // another account's): here the test holds its removal up.
+    const QString lock_path = QDir::temp().filePath(name + QStringLiteral(".lock"));
+    {
+        QFile stale(lock_path);
+        QVERIFY(stale.open(QIODevice::WriteOnly));
+        stale.write("2147483646\ntsuzuku\n\n");  // a process number none has
+    }
+    QLockFile removing(lock_path + QStringLiteral(".rmlock"));
+    QVERIFY(removing.tryLock(0));
+    const auto remove = qScopeGuard([&removing, lock_path] {
+        removing.unlock();
+        QFile::remove(lock_path);
+    });
+#endif
+    TestInstance start(name);
+    QCOMPARE(start.Start({QStringLiteral("D:/a.jpg")}), Role::Alone);
+    QCOMPARE(start.retries, 0);
 }
 
 void TestSingleInstance::busyText_saysWhatToDo()

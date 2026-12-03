@@ -23,6 +23,10 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#else
+#include <signal.h>  // kill()
+
+#include <cerrno>
 #endif
 
 namespace tsuzuku {
@@ -46,6 +50,23 @@ constexpr int kAnswerWriteMs = 1000;
 QString LockFilePath(const QString& name)
 {
     return QDir::temp().filePath(name + QStringLiteral(".lock"));
+}
+
+// Whether the lock file that tryLock() did not take is held by a program
+// that runs, to be waited for (code review). Not when the file cannot be
+// made, nor when its program has ended but the file cannot be removed (as
+// another account's, left behind: Qt takes a stale lock over only when it
+// can remove it).
+bool IsHeldByARunningProgram(const QLockFile& lock)
+{
+    if (lock.error() != QLockFile::LockFailedError) {
+        return false;
+    }
+    qint64 pid = 0;
+    if (!lock.getLockInfo(&pid, nullptr, nullptr)) {
+        return true;  // made but not written yet: another start of the moment
+    }
+    return ::kill(static_cast<pid_t>(pid), 0) == 0 || errno != ESRCH;
 }
 #endif
 
@@ -103,17 +124,17 @@ QString SingleInstance::NameFor(const QString& config_dir)
 
 SingleInstance::Role SingleInstance::Start(const QStringList& paths, int timeout_ms)
 {
-    const QDeadlineTimer deadline(timeout_ms);
+    const qint64 end = NowMs() + timeout_ms;
     for (int attempt = 0; attempt < kStartAttempts; ++attempt) {
         if (attempt > 0) {
-            if (deadline.hasExpired()) {
+            if (NowMs() >= end) {
                 break;
             }
             WaitBeforeRetry();
         }
         // What is left of the time: a program that takes the connection and
         // never answers takes it all, once.
-        const int left = static_cast<int>(std::max<qint64>(deadline.remainingTime(), 1));
+        const int left = static_cast<int>(std::clamp<qint64>(end - NowMs(), 1, timeout_ms));
         switch (Forward(paths, left)) {
             case ForwardResult::Answered:
                 return Role::Forwarded;
@@ -124,6 +145,9 @@ SingleInstance::Role SingleInstance::Start(const QStringList& paths, int timeout
         }
         if (Listen()) {
             return Role::Primary;
+        }
+        if (name_unavailable_) {
+            return Role::Alone;  // no program to wait for (code review)
         }
     }
     return Role::Busy;
@@ -157,6 +181,11 @@ QString SingleInstance::BusyAdvice()
 void SingleInstance::WaitBeforeRetry()
 {
     QThread::msleep(kRetryDelayMs);
+}
+
+qint64 SingleInstance::NowMs() const
+{
+    return QDeadlineTimer::current().deadline();
 }
 
 SingleInstance::ForwardResult SingleInstance::Forward(const QStringList& paths, int timeout_ms)
@@ -205,6 +234,7 @@ SingleInstance::ForwardResult SingleInstance::Forward(const QStringList& paths, 
 
 bool SingleInstance::Listen()
 {
+    name_unavailable_ = false;
 #ifdef Q_OS_WIN
     // Only one program of this user's session gets the mutex (a second
     // QLocalServer of the same name would just add a pipe instance).
@@ -213,6 +243,9 @@ bool SingleInstance::Listen()
         HANDLE mutex =
             CreateMutexW(nullptr, FALSE, reinterpret_cast<const wchar_t*>(mutex_name.utf16()));
         if (mutex == nullptr) {
+            // Access denied: the mutex of a program this one may not open
+            // (run as administrator), which holds the name.
+            name_unavailable_ = GetLastError() != ERROR_ACCESS_DENIED;
             return false;
         }
         if (GetLastError() == ERROR_ALREADY_EXISTS) {
@@ -231,6 +264,7 @@ bool SingleInstance::Listen()
         auto lock = std::make_unique<QLockFile>(LockFilePath(name_));
         lock->setStaleLockTime(0);
         if (!lock->tryLock(0)) {
+            name_unavailable_ = !IsHeldByARunningProgram(*lock);
             return false;
         }
         lock_ = std::move(lock);
@@ -246,7 +280,11 @@ bool SingleInstance::Listen()
     // that crashed.
     QLocalServer::removeServer(name_);
 #endif
-    return server_->listen(name_);
+    if (!server_->listen(name_)) {
+        name_unavailable_ = true;  // with the name held: the system refused
+        return false;
+    }
+    return true;
 }
 
 void SingleInstance::OnNewConnection()
