@@ -22,6 +22,10 @@ namespace tsuzuku {
 struct ListingTurn {
     std::function<void()> take;
     std::function<void()> give_back;
+    // Asked before the turn is taken and between the entries listed
+    // (IVfsBackend::ListNames()): true ends the listing early, the archive
+    // not opened (docs/milestones/M24-core-fixes.md). Without it, never.
+    std::function<bool()> stop;
 };
 
 // How names that are not UTF-8 are decoded (docs/project_plan.md, 檔名編碼):

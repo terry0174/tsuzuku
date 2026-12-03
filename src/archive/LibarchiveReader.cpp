@@ -541,6 +541,18 @@ bool LibarchiveReader::ReadIndex(const ArchiveOptions& options, VfsError* error,
     // start already).
     const bool in_turn =
         (format_ == ArchiveFormat::Tar || solid_rar5) && turn.take && turn.give_back;
+    // Asked to stop (a cover's listing, the folder left): not opened.
+    const auto stopped = [&turn, error] {
+        if (!turn.stop || !turn.stop()) {
+            return false;
+        }
+        error->kind = VfsError::Kind::Other;
+        error->detail = QStringLiteral("listing stopped");
+        return true;
+    };
+    if (stopped()) {
+        return false;
+    }
     if (in_turn) {
         turn.take();
     }
@@ -588,6 +600,9 @@ bool LibarchiveReader::ReadIndex(const ArchiveOptions& options, VfsError* error,
     int position = -1;
     qsizetype names_size = 0;  // up to kMaxNamesSize
     while (true) {
+        if (stopped()) {
+            return fail();
+        }
         const int result = NextHeader(pass.handle, &entry);
         if (result == ARCHIVE_EOF) {
             break;

@@ -62,6 +62,11 @@ public:
     ArchiveBackend& operator=(const ArchiveBackend&) = delete;
 
     VfsListing List(const VfsPath& container) override;
+    // As List(), opening the archive asks stop between its entries when it is
+    // decompressed to be listed (a compressed TAR, a solid RAR 5): a cover's
+    // listing ends when its folder is left (docs/milestones/
+    // M24-core-fixes.md, M21-R1). Stopped, the archive is not opened.
+    VfsListing ListNames(const VfsPath& container, const StopRequested& stop) override;
     VfsData Read(const VfsPath& path, qint64 max_size) override;
     VfsData ReadHead(const VfsPath& path, qint64 size) override;
 
@@ -125,8 +130,11 @@ private:
     struct Archive;
 
     // The archive at host, opened or from the open ones; nothing, with the
-    // reason in *error, when it cannot be read.
-    std::shared_ptr<Archive> Get(const QString& host, VfsError* error);
+    // reason in *error, when it cannot be read, or opening it was stopped.
+    std::shared_ptr<Archive> Get(const QString& host, VfsError* error,
+                                 const StopRequested& stop = {});
+    // List() and ListNames().
+    VfsListing ListIn(const VfsPath& container, const StopRequested& stop);
 
     // Read() (size: the most it may have), or ReadHead() (size: how much of
     // its start) when head.

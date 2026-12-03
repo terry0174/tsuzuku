@@ -318,8 +318,18 @@ ArchiveBackend::~ArchiveBackend() = default;
 
 VfsListing ArchiveBackend::List(const VfsPath& container)
 {
+    return ListIn(container, {});
+}
+
+VfsListing ArchiveBackend::ListNames(const VfsPath& container, const StopRequested& stop)
+{
+    return ListIn(container, stop);
+}
+
+VfsListing ArchiveBackend::ListIn(const VfsPath& container, const StopRequested& stop)
+{
     VfsError error;
-    const std::shared_ptr<Archive> archive = Get(container.host, &error);
+    const std::shared_ptr<Archive> archive = Get(container.host, &error, stop);
     if (!archive) {
         error.path = container;
         return VfsListing{{}, error};
@@ -602,7 +612,8 @@ int ArchiveBackend::GetPeakOtherReads() const
     return peak_other_reads_;
 }
 
-std::shared_ptr<ArchiveBackend::Archive> ArchiveBackend::Get(const QString& host, VfsError* error)
+std::shared_ptr<ArchiveBackend::Archive> ArchiveBackend::Get(const QString& host, VfsError* error,
+                                                             const StopRequested& stop)
 {
     *error = VfsError{VfsError::Kind::Other, VfsPath{host, QString()}, QString()};
     const QFileInfo info(host);
@@ -651,6 +662,7 @@ std::shared_ptr<ArchiveBackend::Archive> ArchiveBackend::Get(const QString& host
     // One decompressed to be listed (a solid RAR 5, a compressed TAR) takes
     // the others' turn, unless it is the one being read (M18.5's review).
     ListingTurn turn;
+    turn.stop = stop;
     if (!IsReading(host)) {
         turn.take = [this] {
             TakeTurn();

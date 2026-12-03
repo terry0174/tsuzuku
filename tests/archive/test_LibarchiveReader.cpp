@@ -131,6 +131,7 @@ private slots:
     void open_namesAfterAPaxEntry_detected();
     void open_decomposedNames_composed();
     void hasLegacyNames_tarAnd7z_whetherAnyIsNotUtf8();
+    void open_stopRequestedWhileListing_notOpened();
     void open_compressedTar_isSolidAndReads();
     void read_tarCompressions_giveThePages_data();
     void read_tarCompressions_giveThePages();
@@ -1097,6 +1098,32 @@ void TestLibarchiveReader::open_decomposedNames_composed()
                   ArchiveFormat::Tar);
     QVERIFY(bytes);
     QCOMPARE(Names(*bytes), composed);
+}
+
+void TestLibarchiveReader::open_stopRequestedWhileListing_notOpened()
+{
+    // A compressed TAR is decompressed to be listed: asked to stop between
+    // its entries, it ends, not opened, keeping nothing it decompressed
+    // (docs/milestones/M24-core-fixes.md, M21-R1).
+    QList<LibarchiveEntry> entries;
+    for (int i = 0; i < 20; ++i) {
+        entries.append(LibarchiveEntry{.raw_name = QByteArray::number(i) + ".jpg",
+                                       .data = QByteArray(100, char('a' + i))});
+    }
+    const QString tar = WriteFile(QStringLiteral("pages.tar.gz"),
+                                  WriteLibarchive(LibarchiveFormat::TarGzip, entries));
+    ArchiveDataCache::Instance().Clear();
+    int asked = 0;
+    const ListingTurn turn{.stop = [&asked] { return ++asked >= 4; }};
+    VfsError error;
+    QVERIFY(!LibarchiveReader::Open(QFileInfo(tar), ArchiveFormat::Tar, {}, &error, turn));
+    // Before taking the turn, then before each entry: stopped before the third.
+    QCOMPARE(asked, 4);
+    QCOMPARE(ArchiveDataCache::Instance().GetBytes(), qint64(0));
+    // Not asked to stop: opened.
+    const auto reader = LibarchiveReader::Open(QFileInfo(tar), ArchiveFormat::Tar, {}, &error);
+    QVERIFY(reader);
+    QCOMPARE(reader->GetEntries().size(), 20);
 }
 
 void TestLibarchiveReader::hasLegacyNames_tarAnd7z_whetherAnyIsNotUtf8()

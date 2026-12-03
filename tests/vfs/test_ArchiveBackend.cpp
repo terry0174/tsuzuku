@@ -102,6 +102,7 @@ private slots:
     void open_changedArchive_isOpenedAgain();
     void closeIdle_closesTheArchives();
     void closeUnder_folderOfAnOpenArchive_closesOnlyThose();
+    void listNames_stopRequested_endsEarlyAndKeepsNothing();
     void closeIdle_solidArchiveReadPartOfTheWay_staysOpenLonger();
     void setReading_anotherArchive_theOneBeforeLetsGoOfItsDecompressor();
     void read_archiveNotBeingRead_letsGoOfItsDecompressorWhenDone();
@@ -678,6 +679,31 @@ void TestArchiveBackend::closeUnder_folderOfAnOpenArchive_closesOnlyThose()
     // The archive itself too.
     backend.CloseUnder({elsewhere});
     QCOMPARE(backend.GetOpenCount(), 0);
+}
+
+void TestArchiveBackend::listNames_stopRequested_endsEarlyAndKeepsNothing()
+{
+    // A cover's listing of a compressed TAR, which decompresses it, stops
+    // between its entries when asked: leaving the folder lets go of the read
+    // thread (docs/milestones/M24-core-fixes.md, M21-R1).
+    QList<LibarchiveEntry> entries;
+    for (int i = 0; i < 20; ++i) {
+        entries.append(LibarchiveEntry{.raw_name = QByteArray::number(i) + ".jpg",
+                                       .data = QByteArray(100, char('a' + i))});
+    }
+    const QString tar = folder_->filePath(QStringLiteral("pages.tar.gz"));
+    QVERIFY(WriteFile(tar, WriteLibarchive(LibarchiveFormat::TarGzip, entries)));
+    ArchiveDataCache::Instance().Clear();
+    ArchiveBackend backend;
+    int asked = 0;
+    const VfsListing stopped =
+        backend.ListNames(VfsPath{tar, QString()}, [&asked] { return ++asked >= 4; });
+    QCOMPARE(asked, 4);  // before taking the turn, then before each entry
+    QVERIFY(stopped.error);
+    QCOMPARE(backend.GetOpenCount(), 0);
+    QCOMPARE(ArchiveDataCache::Instance().GetBytes(), qint64(0));
+    // Listed whole when not asked to stop.
+    QCOMPARE(backend.List(VfsPath{tar, QString()}).nodes.size(), 20);
 }
 
 void TestArchiveBackend::closeIdle_solidArchiveReadPartOfTheWay_staysOpenLonger()
