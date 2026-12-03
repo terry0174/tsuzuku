@@ -270,9 +270,9 @@ std::unique_ptr<ZipReader> ZipReader::Open(const QFileInfo& file, const ArchiveO
         return nullptr;
     }
     qCDebug(lcArchive).noquote() << QStringLiteral("Opened %1: %2 entries in %3 ms")
-                                        .arg(QDir::toNativeSeparators(path))
-                                        .arg(reader->entries_.size())
-                                        .arg(timer.elapsed());
+                                        .arg(QDir::toNativeSeparators(path),
+                                             QString::number(reader->entries_.size()),
+                                             QString::number(timer.elapsed()));
     return reader;
 }
 
@@ -374,10 +374,10 @@ bool ZipReader::ReadIndex(const ArchiveOptions& options, VfsError* error)
         entry.folder = entry.name.endsWith(u'/') || entry.name.endsWith(u'\\');
     }
     if (!legacy_names.isEmpty()) {
-        qCDebug(lcArchive).noquote() << QStringLiteral("%1 names of %2 are not UTF-8: read as %3")
-                                            .arg(legacy_names.size())
-                                            .arg(QDir::toNativeSeparators(path_))
-                                            .arg(FilenameDecoder::DisplayNameOf(name_encoding_));
+        qCDebug(lcArchive).noquote()
+            << QStringLiteral("%1 names of %2 are not UTF-8: read as %3")
+                   .arg(QString::number(legacy_names.size()), QDir::toNativeSeparators(path_),
+                        FilenameDecoder::DisplayNameOf(name_encoding_));
     }
     return true;
 }

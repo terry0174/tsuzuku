@@ -62,10 +62,10 @@ VfsListing Vfs::List(const VfsPath& container, const SortOptions& sort)
     const qint64 list_ms = timer.elapsed();
     SortNodes(listing.nodes, sort);
     qCDebug(lcVfs).noquote() << QStringLiteral("Listed %1: %2 items in %3 ms, sorted in %4 ms")
-                                    .arg(container.ToDisplayString())
-                                    .arg(listing.nodes.size())
-                                    .arg(list_ms)
-                                    .arg(timer.elapsed() - list_ms);
+                                    .arg(container.ToDisplayString(),
+                                         QString::number(listing.nodes.size()),
+                                         QString::number(list_ms),
+                                         QString::number(timer.elapsed() - list_ms));
     return listing;
 }
 

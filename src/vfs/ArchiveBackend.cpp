@@ -110,7 +110,9 @@ QString UniqueName(const QString& folder, const QString& name, const QSet<QStrin
     const QString extension = has_extension ? name.mid(dot) : QString();
     int& number = (*next)[path];
     for (number = std::max(number, 2);; ++number) {
-        const QString candidate = QStringLiteral("%1 (%2)%3").arg(stem).arg(number).arg(extension);
+        // In one go: %1 in the name is not a place for the number.
+        const QString candidate =
+            QStringLiteral("%1 (%2)%3").arg(stem, QString::number(number), extension);
         if (!taken.contains(JoinPath(folder, candidate))) {
             ++number;
             return candidate;
@@ -288,12 +290,13 @@ void ArchiveBackend::Archive::Build()
     if (undecoded_names > 0) {
         qCWarning(lcArchive).noquote()
             << QStringLiteral("%1 names in %2 cannot be decoded completely as %3")
-                   .arg(undecoded_names)
-                   .arg(QDir::toNativeSeparators(host))
-                   .arg(FilenameDecoder::DisplayNameOf(
-                       std::find_if(entries.cbegin(), entries.cend(),
-                                    [](const ArchiveEntry& entry) { return !entry.name_complete; })
-                           ->name_encoding));
+                   .arg(
+                       QString::number(undecoded_names), QDir::toNativeSeparators(host),
+                       FilenameDecoder::DisplayNameOf(std::find_if(entries.cbegin(), entries.cend(),
+                                                                   [](const ArchiveEntry& entry) {
+                                                                       return !entry.name_complete;
+                                                                   })
+                                                          ->name_encoding));
     }
 }
 

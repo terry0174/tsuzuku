@@ -78,6 +78,7 @@ private slots:
     void list_messyPaths_areCleaned();
     void list_hiddenAndMacFiles_areLeftOut();
     void list_samePathTwice_numbersTheSecond();
+    void list_samePathTwiceWithPercentInTheName_numbersTheSecond();
     void list_manyEntriesOfOneName_numbersEachOnce();
     void list_entryBeyondTheLimits_isLeftOut();
     void list_foldersBeyondTheLimit_leftOutWithTheirEntries();
@@ -253,6 +254,22 @@ void TestArchiveBackend::list_samePathTwice_numbersTheSecond()
              QStringList({"1 (2).jpg", "1.jpg"}));
     QCOMPARE(backend.Read(VfsPath{zip, QStringLiteral("1.jpg")}, 100).bytes, QByteArray("first"));
     QCOMPARE(backend.Read(VfsPath{zip, QStringLiteral("1 (2).jpg")}, 100).bytes,
+             QByteArray("second"));
+}
+
+void TestArchiveBackend::list_samePathTwiceWithPercentInTheName_numbersTheSecond()
+{
+    // The name as it is, %1 and all, and then the number
+    // (docs/milestones/M24-core-fixes.md).
+    const QString zip =
+        Write(QStringLiteral("a.zip"), {
+                                           ZipEntry{.name = "a%1b.jpg", .data = "first"},
+                                           ZipEntry{.name = "a%1b.jpg", .data = "second"},
+                                       });
+    ArchiveBackend backend;
+    QCOMPARE(NamesOf(backend.List(VfsPath{zip, QString()}).nodes),
+             QStringList({"a%1b (2).jpg", "a%1b.jpg"}));
+    QCOMPARE(backend.Read(VfsPath{zip, QStringLiteral("a%1b (2).jpg")}, 100).bytes,
              QByteArray("second"));
 }
 

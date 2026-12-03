@@ -109,7 +109,7 @@
 
 - [x] 1. 版本號改為 1.0.4（`CMakeLists.txt`、`vcpkg.json`）
 - [x] 2. 安全性的修正 1（設計重點 3.7）：程式自己的部分，與 libavif 的修補（新增 `vcpkg-ports/libavif`，本機重新建置 libavif、修補前後比對解碼結果）。要加的測試：細節記在本機（不靠時間的檢查；時間以手動量測記錄）
-- [ ] 3. 名稱中的 `%1`（1.2）。要加的測試：`test_ArchiveBackend`：名稱中有「%1」的重複項目，第二個加上編號、仍是圖片；`test_ArchiveDataCache`：路徑中有百分比符號，關閉時清掉它的資料
+- [x] 3. 名稱中的 `%1`（1.2）。要加的測試：`test_ArchiveBackend`：名稱中有「%1」的重複項目，第二個加上編號、仍是圖片；`test_ArchiveDataCache`：路徑中有百分比符號，關閉時清掉它的資料
 - [ ] 4. 剛讀過的壓縮檔與資料夾的操作（1.1）。要加的測試：`test_ArchiveBackend`：關閉某個資料夾之下的壓縮檔，只關那些，之後資料夾可以改名；`test_FileActions`：讀過子資料夾中的壓縮檔之後馬上改名、刪除那個子資料夾，成功（修正前 Windows 上「存取被拒」）
 - [ ] 5. 自然排序（1.3）。要加的測試：`test_NaturalSort`：很多組三個名稱的比較都能遞移（修正前 Linux、Windows 各有不能的）；「②.jpg」在 9、10、12 的同一側；一般的名稱的順序不變
 - [ ] 6. 外部程式：捷徑與安全性的修正 2（1.6）。要加的測試：`test_FileOperations`（Windows）：外部程式是捷徑時執行它指向的程式；安全性的修正 2 的測試細節記在本機
@@ -188,6 +188,7 @@
 - 工作項目 1：版本號 1.0.4，建置沒有警告、110 個測試全部通過
 - 工作項目 2 的第 1 部分（程式自己的部分）：`test_AvifDecoder` 的 M22 的測試換成新的（2 列，修正前都失敗）；`test_ImageLoader` 的 AVIF 改為檢查動畫的長度（既有的測試，交付時說明）；`test_ImageInfoDialog` 加上 AVIF 的動畫長度。Windows 建置沒有警告，110 個測試全部通過。內容在 1.0.4 發布後補上
 - 工作項目 2 的第 2 部分（libavif 的修補，負責人同意）：新增 `vcpkg-ports/libavif`（vcpkg 的 port 與版本基準相同，加上 `image-timing-cursor.patch`）；`test_AvifDecoder` 新增 1 個（4 列：時間表的幾種形狀，逐格讀出與倒回之後；修補前後都通過，確認結果不變）。解碼檢查工具比對修補前後（`tests/images` 與測試資料夾的動畫，含每一格）：574 張 PNG 與 CSV（耗時的欄位以外）都相同；libavif 編譯沒有警告。BUILD.md、project_plan（v3.26）、`vcpkg.json` 的說明。Windows 建置沒有警告，110 個測試全部通過。手動量測在 1.0.4 發布後補上。工作項目 2 完成
+- 工作項目 3：重複的名稱的編號、解壓縮資料的快取的鍵、Linux 與 macOS 只改大小寫的改名的暫時名稱，以及 9 處記錄訊息（使用者的文字不在最後一個參數），改為一次 `.arg()`。新增 2 個測試（`test_ArchiveBackend`、`test_ArchiveDataCache`，修正前都失敗）；改名的暫時名稱要不分大小寫的檔案系統，在工作項目 15 於 WSL 的 `/mnt/c` 確認。Windows 建置沒有警告，110 個測試全部通過
 
 ## 驗收紀錄
 

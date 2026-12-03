@@ -14,7 +14,9 @@ ArchiveDataCache& ArchiveDataCache::Instance()
 
 QString ArchiveDataCache::KeyOf(const QString& path, qint64 size, qint64 modified_ms)
 {
-    return QStringLiteral("%1|%2|%3").arg(path).arg(size).arg(modified_ms);
+    // In one go: a path with %1 or %2 in it stays as it is (RemoveFile()).
+    return QStringLiteral("%1|%2|%3")
+        .arg(path, QString::number(size), QString::number(modified_ms));
 }
 
 std::optional<QByteArray> ArchiveDataCache::Find(const QString& archive, int position,

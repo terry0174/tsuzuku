@@ -49,6 +49,7 @@ private slots:
     void insert_overTheLimit_dropsOtherArchivesFirst();
     void insert_notRead_goesBeforeTheArchiveRead();
     void remove_archive_dropsItsContents();
+    void removeFile_pathWithPercentSigns_dropsItsContents();
     void find_otherArchive_isTheArchiveReadLast();
     void keyOf_otherSizeOrTime_isAnotherArchive();
     void findIndex_sameOptions_givesTheIndex();
@@ -234,6 +235,20 @@ void TestArchiveDataCache::remove_archive_dropsItsContents()
     QCOMPARE(Kept(QStringLiteral("a")), (QList<int>{0}));
     cache.Remove(QStringLiteral("c"));  // nothing of it: nothing happens
     QCOMPARE(cache.GetBytes(), kPage);
+}
+
+void TestArchiveDataCache::removeFile_pathWithPercentSigns_dropsItsContents()
+{
+    // KeyOf() starts with the path as it is, % signs and all, which
+    // RemoveFile() looks for (docs/milestones/M24-core-fixes.md).
+    const QString path = QStringLiteral("C:/漫畫/a%2Cb%1.7z");
+    const QString key = ArchiveDataCache::KeyOf(path, 10, 20);
+    QVERIFY2(key.startsWith(path + u'|'), qPrintable(key));
+    ArchiveDataCache& cache = ArchiveDataCache::Instance();
+    cache.Insert(key, 0, Page(0), 0);
+    cache.RemoveFile(path);
+    QCOMPARE(Kept(key), QList<int>());
+    QCOMPARE(cache.GetBytes(), qint64(0));
 }
 
 void TestArchiveDataCache::find_otherArchive_isTheArchiveReadLast()

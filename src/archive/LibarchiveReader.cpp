@@ -346,9 +346,9 @@ std::unique_ptr<LibarchiveReader> LibarchiveReader::Open(const QFileInfo& file,
                                 reader->legacy_names_, reader->solid_, reader->solid_known_});
     qCDebug(lcArchive).noquote() << QStringLiteral("Opened %1 (%2%3): %4 entries in %5 ms")
                                         .arg(QDir::toNativeSeparators(path), reader->GetFormat(),
-                                             reader->solid_ ? QStringLiteral(", solid") : QString())
-                                        .arg(reader->entries_.size())
-                                        .arg(timer.elapsed());
+                                             reader->solid_ ? QStringLiteral(", solid") : QString(),
+                                             QString::number(reader->entries_.size()),
+                                             QString::number(timer.elapsed()));
     return reader;
 }
 
@@ -570,10 +570,10 @@ bool LibarchiveReader::ReadIndex(const ArchiveOptions& options, VfsError* error,
             if (listing_reads && error->kind == VfsError::Kind::Corrupt && !entries_.isEmpty()) {
                 // A stream decompressed to be listed ends here, cut short or
                 // damaged: what is before is listed (as below).
-                qCInfo(lcArchive).noquote() << QStringLiteral("%1 ends after entry %2: %3")
-                                                   .arg(QDir::toNativeSeparators(path_))
-                                                   .arg(entries_.size())
-                                                   .arg(error->detail);
+                qCInfo(lcArchive).noquote()
+                    << QStringLiteral("%1 ends after entry %2: %3")
+                           .arg(QDir::toNativeSeparators(path_), QString::number(entries_.size()),
+                                error->detail);
                 break;
             }
             return fail();
@@ -667,9 +667,8 @@ bool LibarchiveReader::ReadIndex(const ArchiveOptions& options, VfsError* error,
                 }
                 qCInfo(lcArchive).noquote()
                     << QStringLiteral("%1 ends at entry %2: %3")
-                           .arg(QDir::toNativeSeparators(path_))
-                           .arg(entries_.size())
-                           .arg(data.error ? data.error->detail : QString());
+                           .arg(QDir::toNativeSeparators(path_), QString::number(entries_.size()),
+                                data.error ? data.error->detail : QString());
                 break;
             }
             if (!data.error) {
@@ -714,10 +713,10 @@ bool LibarchiveReader::ReadIndex(const ArchiveOptions& options, VfsError* error,
         }
     }
     if (!legacy_names.isEmpty()) {
-        qCDebug(lcArchive).noquote() << QStringLiteral("%1 names of %2 are not UTF-8: read as %3")
-                                            .arg(legacy_names.size())
-                                            .arg(QDir::toNativeSeparators(path_))
-                                            .arg(FilenameDecoder::DisplayNameOf(name_encoding_));
+        qCDebug(lcArchive).noquote()
+            << QStringLiteral("%1 names of %2 are not UTF-8: read as %3")
+                   .arg(QString::number(legacy_names.size()), QDir::toNativeSeparators(path_),
+                        FilenameDecoder::DisplayNameOf(name_encoding_));
     }
     return true;
 }

@@ -346,7 +346,8 @@ bool RenameItem(const QString& path, const QString& target, QString* error, bool
     // is refused as taken, or does nothing.
     if (ItemExists(target) && QFileInfo(target) == QFileInfo(path)) {
         for (int attempt = 0; attempt < 16; ++attempt) {
-            const QString between = QStringLiteral("%1.%2.rename").arg(path).arg(attempt);
+            const QString between =
+                QStringLiteral("%1.%2.rename").arg(path, QString::number(attempt));
             if (!RenameNoReplace(path, between)) {
                 continue;
             }

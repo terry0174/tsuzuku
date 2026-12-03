@@ -1307,11 +1307,11 @@ void ThumbnailPanel::FinishFirstScreen()
 {
     first_screen_pending_ = false;
     qCDebug(lcUi).noquote() << QStringLiteral("First screen of %1: %2 thumbnails in %3 ms")
-                                   .arg(navigator_.GetLocation().ToDisplayString())
-                                   .arg(first_screen_.size())
-                                   .arg(first_screen_timer_.isValid()
-                                            ? first_screen_timer_.elapsed()
-                                            : qint64(0));
+                                   .arg(navigator_.GetLocation().ToDisplayString(),
+                                        QString::number(first_screen_.size()),
+                                        QString::number(first_screen_timer_.isValid()
+                                                            ? first_screen_timer_.elapsed()
+                                                            : qint64(0)));
     first_screen_.clear();
     emit FirstScreenShown();
 }
