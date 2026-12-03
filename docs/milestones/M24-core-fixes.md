@@ -197,6 +197,7 @@
 - 工作項目 7：打包的腳本（`scripts/package-windows.ps1`）的可攜版與除錯符號的 ZIP，改為逐一加入檔案，路徑一律寫成 `/`（空的資料夾照樣保留），寫完後檢查，有 `\` 就失敗。本機以 `scripts\build.cmd package dev-release` 打包一次：1.0.4 的可攜版 56 個項目、沒有 `\`，與發布流程做的 1.0.2 的項目相同；發布流程（PowerShell 7）在交付前確認
 - 工作項目 8：TAR 的每一項都先在 UTF-8 中向 libarchive 要寬字元的名稱（`TarUnicodeName()`）：pax 的名稱照樣取得，ustar 的位元組只有是 UTF-8 時才取得，否則取原始的位元組判斷編碼；TAR 不再依格式當成 Unicode 的名稱。切換到 UTF-8 地區設定的部分抽成 `Utf8Names`，與 `NameBytes()` 共用。新增 1 個測試（`test_LibarchiveReader`：pax 的項目之後接 ustar 的 Shift-JIS 與 UTF-8 名稱，修正前在 Windows 上是亂碼；測試用的寫入工具加上 ustar 的格式）。BUILD.md 的更新相依套件。Windows 建置沒有警告，110 個測試全部通過；Linux 在交付前於 WSL 確認
 - 工作項目 9：`ContentNavigator::ListingStarts` 在開始列出之前送出，主視窗在這時呼叫 `SetReading()`（`LocationChanged` 中的照舊，清除位置時用到）。新增 2 個測試（`test_ContentNavigator`：訊號送出時後端還沒被要求列出；`test_MainWindow`：列出開始時正在閱讀的已經是這個壓縮過的 TAR，修正前是空的）。計畫中「解壓縮的資料留著」的檢查不可靠（縮圖讀過的頁從快取中取走，修正前後都是 0），改為上面的檢查。Windows 建置沒有警告，110 個測試全部通過
+- WSL 的 Linux 建置（工作項目 8 之後）：建置沒有警告（libavif 的修補以 GCC 編譯也通過），`test_NaturalSort` 中工作項目 5 加的「一般的名稱的位置不變」失敗：它假設「[」排在數字之前，Linux 的測試環境以字碼比較，「[」在數字之後，修正前也是。測試寫錯了（依賴平台的排序規則），改為與修正前以同樣的規則比第一個字的結果相同
 
 ## 驗收紀錄
 

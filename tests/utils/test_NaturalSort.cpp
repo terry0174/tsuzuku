@@ -1,3 +1,4 @@
+#include <QCollator>
 #include <QTest>
 
 #include <algorithm>
@@ -228,13 +229,19 @@ void TestNaturalSort::compare_textAgainstNumbers_sameSideOfEveryNumber()
 
 void TestNaturalSort::compare_usualNames_onTheSameSideOfTheNumbersAsBefore()
 {
-    // What M24 keeps: brackets before the numbers, letters and kana after.
+    // What M24 keeps: a name of usual text goes on the side of the numbers
+    // that its first character went to before, against the first digit by
+    // the same rules. Which side that is, is the locale's (in the C locale,
+    // [ comes after the digits).
     const NaturalCollator collator;
-    for (const QString& name : {QStringLiteral("(1).jpg"), QStringLiteral("[作者] 作品")}) {
-        QVERIFY2(collator.Compare(name, QStringLiteral("001.jpg")) < 0, qPrintable(name));
-    }
-    for (const QString& name : {QStringLiteral("a.jpg"), QStringLiteral("あ.jpg")}) {
-        QVERIFY2(collator.Compare(QStringLiteral("001.jpg"), name) < 0, qPrintable(name));
+    QCollator rules;  // NaturalCollator's
+    rules.setCaseSensitivity(Qt::CaseInsensitive);
+    for (const QString& name :
+         {QStringLiteral("(1).jpg"), QStringLiteral("[作者] 作品"), QStringLiteral("_x.jpg"),
+          QStringLiteral("a.jpg"), QStringLiteral("cover.jpg"), QStringLiteral("あ.jpg")}) {
+        const bool before = rules.compare(name.left(1), QStringLiteral("0")) < 0;
+        QVERIFY2((collator.Compare(name, QStringLiteral("001.jpg")) < 0) == before,
+                 qPrintable(name));
     }
 }
 
