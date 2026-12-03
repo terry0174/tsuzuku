@@ -1114,7 +1114,10 @@ void TestLibarchiveReader::open_stopRequestedWhileListing_notOpened()
                                   WriteLibarchive(LibarchiveFormat::TarGzip, entries));
     ArchiveDataCache::Instance().Clear();
     int asked = 0;
-    const ListingTurn turn{.stop = [&asked] { return ++asked >= 4; }};
+    ListingTurn turn;
+    turn.stop = [&asked] {
+        return ++asked >= 4;
+    };
     VfsError error;
     QVERIFY(!LibarchiveReader::Open(QFileInfo(tar), ArchiveFormat::Tar, {}, &error, turn));
     // Before taking the turn, then before each entry: stopped before the third.
