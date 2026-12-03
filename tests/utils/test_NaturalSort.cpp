@@ -20,6 +20,9 @@ private slots:
     void compare_prefix_shorterFirst();
     void compare_numbersLongerThan64Bits_compareByValue();
     void compare_manyPairs_isAntisymmetric();
+    void compare_manyTriples_isTransitive();
+    void compare_textAgainstNumbers_sameSideOfEveryNumber();
+    void compare_usualNames_onTheSameSideOfTheNumbersAsBefore();
     void sort_mangaNames_naturalOrder();
 };
 
@@ -56,6 +59,19 @@ QStringList SampleNames()
         QStringLiteral("Vol 10"),
         QStringLiteral("vol.2"),
         QStringLiteral(""),
+    };
+}
+
+// Names whose first character told text from numbers wrongly before M24:
+// ranked as a digit (②, ², ½ by ICU), ignored in words (a hyphen or an
+// apostrophe by Windows) or ignorable (a zero-width space).
+QStringList OddNames()
+{
+    return {
+        QStringLiteral("9.jpg"),      QStringLiteral("12.jpg"),    QStringLiteral("②.jpg"),
+        QStringLiteral("²x.jpg"),     QStringLiteral("½.jpg"),     QStringLiteral("-omake.jpg"),
+        QStringLiteral("'cover.jpg"), QStringLiteral("cover.jpg"), QStringLiteral("abc.jpg"),
+        QStringLiteral("​zz.jpg"),
     };
 }
 
@@ -165,6 +181,60 @@ void TestNaturalSort::compare_manyPairs_isAntisymmetric()
                 (forward < 0) == (backward > 0) && (forward == 0) == (a == b),
                 qPrintable(QStringLiteral("%1 | %2: %3 %4").arg(a, b).arg(forward).arg(backward)));
         }
+    }
+}
+
+void TestNaturalSort::compare_manyTriples_isTransitive()
+{
+    // A sort needs a strict weak order: a < b and b < c give a < c
+    // (docs/milestones/M24-core-fixes.md: text against a number was decided
+    // by the text's first character, against the number's first digit).
+    const NaturalCollator collator;
+    const QStringList names = SampleNames() + OddNames();
+    for (const QString& a : names) {
+        for (const QString& b : names) {
+            if (collator.Compare(a, b) >= 0) {
+                continue;
+            }
+            for (const QString& c : names) {
+                if (collator.Compare(b, c) < 0 && collator.Compare(a, c) >= 0) {
+                    QFAIL(qPrintable(QStringLiteral("%1 < %2 < %3, but not %1 < %3").arg(a, b, c)));
+                }
+            }
+        }
+    }
+}
+
+void TestNaturalSort::compare_textAgainstNumbers_sameSideOfEveryNumber()
+{
+    // A name starting with text goes before every number or after every
+    // number; which side is the locale's (docs/milestones/M24-core-fixes.md).
+    const NaturalCollator collator;
+    const QStringList numbers{QStringLiteral("0.jpg"),  QStringLiteral("1.jpg"),
+                              QStringLiteral("2.jpg"),  QStringLiteral("9.jpg"),
+                              QStringLiteral("10.jpg"), QStringLiteral("12.jpg"),
+                              QStringLiteral("20.jpg")};
+    for (const QString& text : OddNames()) {
+        if (text.front().isDigit()) {
+            continue;
+        }
+        const bool before = collator.Compare(text, numbers.first()) < 0;
+        for (const QString& number : numbers) {
+            QVERIFY2((collator.Compare(text, number) < 0) == before,
+                     qPrintable(QStringLiteral("%1 against %2").arg(text, number)));
+        }
+    }
+}
+
+void TestNaturalSort::compare_usualNames_onTheSameSideOfTheNumbersAsBefore()
+{
+    // What M24 keeps: brackets before the numbers, letters and kana after.
+    const NaturalCollator collator;
+    for (const QString& name : {QStringLiteral("(1).jpg"), QStringLiteral("[作者] 作品")}) {
+        QVERIFY2(collator.Compare(name, QStringLiteral("001.jpg")) < 0, qPrintable(name));
+    }
+    for (const QString& name : {QStringLiteral("a.jpg"), QStringLiteral("あ.jpg")}) {
+        QVERIFY2(collator.Compare(QStringLiteral("001.jpg"), name) < 0, qPrintable(name));
     }
 }
 

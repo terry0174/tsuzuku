@@ -44,14 +44,6 @@ int CompareNumbers(QStringView a, QStringView b)
     return 0;
 }
 
-// The character at index, with both halves of a surrogate pair.
-QStringView CharacterAt(QStringView text, qsizetype index)
-{
-    const bool pair = text[index].isHighSurrogate() && index + 1 < text.size() &&
-                      text[index + 1].isLowSurrogate();
-    return text.sliced(index, pair ? 2 : 1);
-}
-
 }  // namespace
 
 NaturalCollator::NaturalCollator(const QLocale& locale) : collator_(locale)
@@ -76,12 +68,16 @@ int NaturalCollator::Compare(QStringView a, QStringView b) const
             result = Sign(collator_.compare(a.sliced(index_a, end_a - index_a),
                                             b.sliced(index_b, end_b - index_b)));
         } else {
-            // A number against text: their first characters decide, by the
-            // locale's rules; digits first if the locale ranks them equal.
-            result = Sign(collator_.compare(CharacterAt(a, index_a), CharacterAt(b, index_b)));
-            if (result == 0) {
-                result = digits_a ? -1 : 1;
-            }
+            // A number against text: the text goes before every number when
+            // the locale ranks it before "0", after them otherwise. The whole
+            // text, so that the order stays one (docs/milestones/
+            // M24-core-fixes.md): by its first character against the first
+            // digit, ②, ² and ½ ranked as 2 between the numbers, and ignored
+            // or ignorable first characters went to either side.
+            const QStringView text =
+                digits_a ? b.sliced(index_b, end_b - index_b) : a.sliced(index_a, end_a - index_a);
+            const bool text_first = collator_.compare(text, u"0") < 0;
+            result = text_first == digits_a ? 1 : -1;
         }
         if (result != 0) {
             return result;

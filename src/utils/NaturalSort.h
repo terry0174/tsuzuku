@@ -11,6 +11,8 @@ namespace tsuzuku {
 //   decimal digit counts, so full-width numbers (第１巻) compare the same way,
 //   and leading zeros do not change the value.
 // - Other text compares by the rules of the locale, ignoring case.
+// - Text goes before every number when the locale ranks it before "0", and
+//   after them otherwise (docs/milestones/M24-core-fixes.md).
 // - Names that are still equal (001 and 1, A and a) are ordered by their code
 //   units, so the order is total and the same every time.
 // Numbers are compared here instead of with QCollator's numeric mode, which

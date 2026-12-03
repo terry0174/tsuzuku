@@ -111,7 +111,7 @@
 - [x] 2. 安全性的修正 1（設計重點 3.7）：程式自己的部分，與 libavif 的修補（新增 `vcpkg-ports/libavif`，本機重新建置 libavif、修補前後比對解碼結果）。要加的測試：細節記在本機（不靠時間的檢查；時間以手動量測記錄）
 - [x] 3. 名稱中的 `%1`（1.2）。要加的測試：`test_ArchiveBackend`：名稱中有「%1」的重複項目，第二個加上編號、仍是圖片；`test_ArchiveDataCache`：路徑中有百分比符號，關閉時清掉它的資料
 - [x] 4. 剛讀過的壓縮檔與資料夾的操作（1.1）。要加的測試：`test_ArchiveBackend`：關閉某個資料夾之下的壓縮檔，只關那些，之後資料夾可以改名；`test_FileActions`：讀過子資料夾中的壓縮檔之後馬上改名、刪除那個子資料夾，成功（修正前 Windows 上「存取被拒」）
-- [ ] 5. 自然排序（1.3）。要加的測試：`test_NaturalSort`：很多組三個名稱的比較都能遞移（修正前 Linux、Windows 各有不能的）；「②.jpg」在 9、10、12 的同一側；一般的名稱的順序不變
+- [x] 5. 自然排序（1.3）。要加的測試：`test_NaturalSort`：很多組三個名稱的比較都能遞移（修正前 Linux、Windows 各有不能的）；「②.jpg」在 9、10、12 的同一側；一般的名稱的順序不變
 - [ ] 6. 外部程式：捷徑與安全性的修正 2（1.6）。要加的測試：`test_FileOperations`（Windows）：外部程式是捷徑時執行它指向的程式；安全性的修正 2 的測試細節記在本機
 - [ ] 7. 可攜版 ZIP 的路徑（1.7）：打包的腳本自己檢查；本機打包一次確認
 - [ ] 8. TAR 的名稱（2.1）。要加的測試：`test_LibarchiveReader`：pax 的項目之後接 ustar 的 Shift-JIS 與 UTF-8 名稱，名稱都正確、可以選編碼（修正前 Windows、Linux 都錯）；既有的 pax、Shift-JIS、Latin-1 的測試照舊通過
@@ -191,6 +191,7 @@
 - 工作項目 2 的第 2 部分（libavif 的修補，負責人同意）：新增 `vcpkg-ports/libavif`（vcpkg 的 port 與版本基準相同，加上 `image-timing-cursor.patch`）；`test_AvifDecoder` 新增 1 個（4 列：時間表的幾種形狀，逐格讀出與倒回之後；修補前後都通過，確認結果不變）。解碼檢查工具比對修補前後（`tests/images` 與測試資料夾的動畫，含每一格）：574 張 PNG 與 CSV（耗時的欄位以外）都相同；libavif 編譯沒有警告。BUILD.md、project_plan（v3.26）、`vcpkg.json` 的說明。Windows 建置沒有警告，110 個測試全部通過。手動量測在 1.0.4 發布後補上。工作項目 2 完成
 - 工作項目 3：重複的名稱的編號、解壓縮資料的快取的鍵、Linux 與 macOS 只改大小寫的改名的暫時名稱，以及 9 處記錄訊息（使用者的文字不在最後一個參數），改為一次 `.arg()`。新增 2 個測試（`test_ArchiveBackend`、`test_ArchiveDataCache`，修正前都失敗）；改名的暫時名稱要不分大小寫的檔案系統，在工作項目 15 於 WSL 的 `/mnt/c` 確認。Windows 建置沒有警告，110 個測試全部通過
 - 工作項目 4：先以測試在 Windows 上重現：資料夾中的壓縮檔開著時，改名與送到資源回收筒都是「存取被拒」（刪除不受影響：Windows 10 起，刪除開著而允許刪除的檔案立即生效）。`ArchiveBackend::CloseUnder()`、`FileActions::ReleasingItems`，主視窗連接兩者（實作時的決定 2）。新增 3 個測試（`test_ArchiveBackend` 1 個、`test_FileActions` 2 個，修正前在 Windows 上都失敗；`test_FileActions` 的 2 個在 Linux 上修正前也通過）。Windows 建置沒有警告，110 個測試全部通過
+- 工作項目 5：數字與文字比較時，看整段文字排在「0」之前還是之後（待確認問題 6 照建議）；不再用到的 `CharacterAt()` 移除。新增 3 個測試（`test_NaturalSort`：遞移、純文字在所有數字的同一側，修正前在 Windows 上都失敗；一般的名稱的位置不變）。project_plan v3.27（自然排序）。Windows 建置沒有警告，110 個測試全部通過
 
 ## 驗收紀錄
 
