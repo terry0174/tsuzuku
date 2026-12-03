@@ -160,6 +160,7 @@ private slots:
     void previewMode_undo_onlyADeletionAndShowsItsImage();
     void previewMode_undoFolderDeletion_showsNoPage();
     void delete_confirmed_movesToTrashAndSelectsTheNextItem();
+    void delete_folderOfAnArchiveJustRead_deletesIt();
     void delete_runsInTheBackground_andTheFileActionsWait();
     void delete_cancelled_deletesNothing();
     void delete_dontAskAgain_turnsTheConfirmationOff();
@@ -184,6 +185,7 @@ private slots:
     void rename_enabled_onlyForOneSelectedItem();
     void rename_confirmed_renamesTheFileAndSelectsIt();
     void rename_nameTaken_saysWhyAndKeepsTheName();
+    void rename_folderOfAnArchiveJustRead_renamesIt();
     void rename_whileAnotherRuns_isRefused();
     void newFolder_inAFolder_makesItSelectsItAndEditsItsName();
     void newFolder_nameTaken_takesTheNextNumber();
@@ -332,6 +334,31 @@ void TestFileActions::rename_confirmed_renamesTheFileAndSelectsIt()
     QVERIFY(!QFileInfo::exists(Data(QStringLiteral("02.png"))));
     QCOMPARE(panel_->GetCurrentNode()->name, QStringLiteral("cover.png"));
     QVERIFY(ui_.rename_failures.isEmpty());
+}
+
+void TestFileActions::rename_folderOfAnArchiveJustRead_renamesIt()
+{
+    // A cover read from an archive in a folder keeps it open a while, and
+    // Windows does not rename a folder with a file in it open: it lets go
+    // first (docs/milestones/M24-core-fixes.md).
+    WriteFile(Data(QStringLiteral("Vol 1/a.zip")),
+              test::WriteZip({test::ZipEntry{.name = "1.png", .data = "1"}}));
+    NavigateAndWait();
+    QVERIFY(!archives_.List(VfsPath{Data(QStringLiteral("Vol 1/a.zip")), QString()}).error);
+    window_->show();
+    QVERIFY(QTest::qWaitForWindowActive(window_.get()));
+    Select({0});  // Vol 1
+    Action("action_global_rename")->trigger();
+    QLineEdit* editor = panel_->findChild<QLineEdit*>(QStringLiteral("nameEdit"));
+    QVERIFY(editor != nullptr);
+    QTRY_VERIFY(editor->hasFocus());
+    editor->selectAll();
+    QTest::keyClicks(editor, QStringLiteral("Vol 2"));
+    QTest::keyClick(editor, Qt::Key_Return);
+    QTRY_VERIFY(QFileInfo::exists(Data(QStringLiteral("Vol 2/a.zip"))) ||
+                !ui_.rename_failures.isEmpty());
+    QVERIFY2(ui_.rename_failures.isEmpty(), qPrintable(ui_.rename_failures.value(0).second));
+    QVERIFY(!QFileInfo::exists(Data(QStringLiteral("Vol 1"))));
 }
 
 void TestFileActions::rename_nameTaken_saysWhyAndKeepsTheName()
@@ -902,6 +929,9 @@ void TestFileActions::init()
     actions_ =
         std::make_unique<FileActions>(*panel_, *navigator_, *settings_, shell_, clipboard_, ui_,
                                       *loader_, *scheduler_, *shortcuts_, window_.get());
+    // As the window does (MainWindow): the archives read let go of the items.
+    QObject::connect(actions_.get(), &FileActions::ReleasingItems, actions_.get(),
+                     [this](const QStringList& paths) { archives_.CloseUnder(paths); });
 }
 
 void TestFileActions::cleanup()
@@ -1206,6 +1236,22 @@ void TestFileActions::delete_confirmed_movesToTrashAndSelectsTheNextItem()
     QCOMPARE(shell_.trashed, QStringList{Data(QStringLiteral("02.png"))});
     QVERIFY(!QFileInfo::exists(Data(QStringLiteral("02.png"))));
     QCOMPARE(panel_->GetCurrentNode()->name, QStringLiteral("03.png"));
+}
+
+void TestFileActions::delete_folderOfAnArchiveJustRead_deletesIt()
+{
+    // As rename_folderOfAnArchiveJustRead_renamesIt(): moving it to the
+    // trash as well, which moves it (deleting a file open to be deleted
+    // goes through on Windows).
+    shell_.trash_folder = Trash();
+    WriteFile(Data(QStringLiteral("Vol 1/a.zip")),
+              test::WriteZip({test::ZipEntry{.name = "1.png", .data = "1"}}));
+    NavigateAndWait();
+    QVERIFY(!archives_.List(VfsPath{Data(QStringLiteral("Vol 1/a.zip")), QString()}).error);
+    Select({0});  // Vol 1
+    DeleteAndWait();
+    QVERIFY(!QFileInfo::exists(Data(QStringLiteral("Vol 1"))));
+    QCOMPARE(shell_.trashed, QStringList{Data(QStringLiteral("Vol 1"))});
 }
 
 void TestFileActions::delete_runsInTheBackground_andTheFileActionsWait()

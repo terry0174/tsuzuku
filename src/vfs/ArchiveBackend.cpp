@@ -13,6 +13,7 @@
 #include "archive/ArchiveDataCache.h"
 #include "archive/ArchiveFactory.h"
 #include "diagnostics/LogCategories.h"
+#include "utils/Paths.h"
 
 namespace tsuzuku {
 
@@ -536,6 +537,41 @@ void ArchiveBackend::CloseIdle()
     }
     if (!closing.isEmpty()) {
         qCDebug(lcArchive) << "Closing" << closing.size() << "archives not used for a while";
+    }
+}
+
+void ArchiveBackend::CloseUnder(const QStringList& paths)
+{
+    QStringList items;  // as the hosts are written (VfsPath)
+    for (const QString& path : paths) {
+        if (!path.isEmpty()) {
+            items << QDir::cleanPath(QDir::fromNativeSeparators(path));
+        }
+    }
+    const auto at_or_in = [&items](const QString& host) {
+        for (const QString& item : items) {
+            const QString folder = item.endsWith(u'/') ? item : item + u'/';  // "D:/" as it is
+            if (host.compare(item, kPathCase) == 0 || host.startsWith(folder, kPathCase)) {
+                return true;
+            }
+        }
+        return false;
+    };
+    QList<std::shared_ptr<Archive>> closing;  // closed outside the lock
+    {
+        const QMutexLocker lock(&mutex_);
+        for (qsizetype i = open_.size() - 1; i >= 0; --i) {
+            // Held by another thread too: being read, it stays.
+            if (open_[i].use_count() == 1 && at_or_in(open_[i]->host)) {
+                closing.append(open_.takeAt(i));
+            }
+        }
+    }
+    for (const std::shared_ptr<Archive>& archive : closing) {
+        ForgetDecompressed(archive->host);
+    }
+    if (!closing.isEmpty()) {
+        qCDebug(lcArchive) << "Closing" << closing.size() << "archives for a file operation";
     }
 }
 

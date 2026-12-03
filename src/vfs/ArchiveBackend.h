@@ -103,6 +103,13 @@ public:
     // It lets go of the decompressor it did not use for max_idle, but the
     // one of the page read last (the double page's sizes read: 用完就放).
     void CloseIdle();
+    // Closes the open archives at paths, or in folders at paths, that no
+    // thread is reading, and drops what they decompressed: before a file
+    // operation renames, moves or deletes them or their folders, which
+    // Windows refuses while a file in a folder is open (docs/milestones/
+    // M24-core-fixes.md). One being read meanwhile stays open. paths:
+    // absolute, with either separator.
+    void CloseUnder(const QStringList& paths);
 
     // How many archives are open, for tests.
     int GetOpenCount() const;

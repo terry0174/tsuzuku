@@ -211,6 +211,11 @@ signals:
     // its deletion: to be shown. The first, when several were; none when only
     // folders or other files were.
     void ImageRestored(const tsuzuku::VfsPath& path);
+    // Just before an operation renames, moves or deletes items: their paths
+    // on disk, for what holds them open to let go of them (the archives read
+    // for covers, ArchiveBackend::CloseUnder(); docs/milestones/
+    // M24-core-fixes.md).
+    void ReleasingItems(const QStringList& paths);
 
 private:
     void UpdateActions();

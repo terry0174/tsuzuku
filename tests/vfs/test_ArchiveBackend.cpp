@@ -1,3 +1,4 @@
+#include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
 #include <QSet>
@@ -100,6 +101,7 @@ private slots:
     void open_moreThanTheMaximum_closesTheOldest();
     void open_changedArchive_isOpenedAgain();
     void closeIdle_closesTheArchives();
+    void closeUnder_folderOfAnOpenArchive_closesOnlyThose();
     void closeIdle_solidArchiveReadPartOfTheWay_staysOpenLonger();
     void setReading_anotherArchive_theOneBeforeLetsGoOfItsDecompressor();
     void read_archiveNotBeingRead_letsGoOfItsDecompressorWhenDone();
@@ -653,6 +655,29 @@ void TestArchiveBackend::closeIdle_closesTheArchives()
     QCOMPARE(backend.GetOpenCount(), 0);
     // Opened again when needed.
     QCOMPARE(backend.Read(VfsPath{zip, QStringLiteral("1.jpg")}, 100).bytes, QByteArray("1"));
+}
+
+void TestArchiveBackend::closeUnder_folderOfAnOpenArchive_closesOnlyThose()
+{
+    // An open archive keeps its folder from being renamed, moved or deleted
+    // on Windows: let go of before a file operation on the folder
+    // (docs/milestones/M24-core-fixes.md). One elsewhere stays open.
+    QVERIFY(QDir(folder_->path()).mkpath(QStringLiteral("work/sub")));
+    QVERIFY(QDir(folder_->path()).mkpath(QStringLiteral("other")));
+    const QString inside =
+        Write(QStringLiteral("work/sub/a.zip"), {ZipEntry{.name = "1.jpg", .data = "1"}});
+    const QString elsewhere =
+        Write(QStringLiteral("other/b.zip"), {ZipEntry{.name = "1.jpg", .data = "1"}});
+    ArchiveBackend backend;
+    backend.List(VfsPath{inside, QString()});
+    backend.List(VfsPath{elsewhere, QString()});
+    QCOMPARE(backend.GetOpenCount(), 2);
+    backend.CloseUnder({QDir::toNativeSeparators(folder_->filePath(QStringLiteral("work")))});
+    QCOMPARE(backend.GetOpenCount(), 1);
+    QVERIFY(QDir(folder_->path()).rename(QStringLiteral("work"), QStringLiteral("renamed")));
+    // The archive itself too.
+    backend.CloseUnder({elsewhere});
+    QCOMPARE(backend.GetOpenCount(), 0);
 }
 
 void TestArchiveBackend::closeIdle_solidArchiveReadPartOfTheWay_staysOpenLonger()

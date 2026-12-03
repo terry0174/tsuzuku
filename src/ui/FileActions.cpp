@@ -176,6 +176,21 @@ std::optional<QImage> DecodeFrame(const ImageLoader& loader, const VfsPath& path
     return std::move(decoded->image);
 }
 
+// What running plan moves away or replaces (FileActions::ReleasingItems()).
+QStringList ChangedBy(const TransferPlan& plan)
+{
+    QStringList paths;
+    for (const TransferItem& item : plan.items) {
+        if (plan.mode == TransferMode::Move) {
+            paths << item.source;
+        }
+        if (item.replace) {
+            paths << item.target;  // to the trash first
+        }
+    }
+    return paths;
+}
+
 }  // namespace
 
 bool DialogFileActionsUi::ConfirmDelete(const QList<VfsNode>& items, bool for_good,
@@ -627,6 +642,9 @@ void FileActions::Paste()
     }
     auto result = std::make_shared<TransferResult>();
     IFileSystemShell& shell = shell_;
+    if (const QStringList changed = ChangedBy(plan); !changed.isEmpty()) {
+        emit ReleasingItems(changed);
+    }
     StartJob([plan, result,
               &shell](IJobControl& control) { *result = FileTransfer(shell).Run(plan, control); },
              files.cut ? tr("Moving") : tr("Copying"),
@@ -651,6 +669,15 @@ void FileActions::Undo()
     const QString folder = navigator_.GetLocation().host;
     auto result = std::make_shared<UndoResult>();
     const UndoHistory& history = undo_;
+    // Renamed back, moved back or to the trash: the items where they are
+    // now. Those restored from the trash are not on disk yet.
+    if (entry.kind != UndoEntry::Kind::Trash) {
+        QStringList now;
+        for (const TransferredItem& item : entry.items) {
+            now << item.target;
+        }
+        emit ReleasingItems(now);
+    }
     StartJob(
         [entry, result, &history](IJobControl& control) { *result = history.Undo(entry, control); },
         tr("Undo"), tr("Undoing %1"), [this, result, folder] { OnUndoFinished(*result, folder); });
@@ -743,6 +770,7 @@ void FileActions::MoveInto(const QList<VfsPath>& items, const VfsPath& folder)
     auto result = std::make_shared<TransferResult>();
     IFileSystemShell& shell = shell_;
     const VfsPath shown = navigator_.GetLocation();
+    emit ReleasingItems(ChangedBy(plan));
     StartJob([plan, result,
               &shell](IJobControl& control) { *result = FileTransfer(shell).Run(plan, control); },
              tr("Moving"), tr("Moving %1"),
@@ -1025,6 +1053,7 @@ void FileActions::Rename(const VfsPath& path, const QString& old_name, const QSt
     if (!path.inner.isEmpty()) {
         return;  // in an archive: cannot be renamed (M6-R2)
     }
+    emit ReleasingItems({path.host});
     const RenameResult result = operations_.Rename(path.host, name);
     switch (result.problem) {
         case RenameProblem::None:
@@ -1080,6 +1109,7 @@ void FileActions::DeleteSelected()
     const QString folder = navigator_.GetLocation().host;
     auto result = std::make_shared<DeleteResult>();
     IFileSystemShell& shell = shell_;
+    emit ReleasingItems(paths);
     StartJob(
         [paths, use_trash, result, &shell](IJobControl& control) {
             *result = FileOperations(shell).Delete(paths, use_trash, &control);
