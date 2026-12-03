@@ -152,6 +152,11 @@ public:
     // argument, or with the associated program when program is empty.
     // Returns the paths that could not be opened.
     QStringList OpenExternally(const QStringList& paths, const QString& program);
+    // Whether program can be the external program (OpenExternally()): none
+    // can, for the associated program; on Windows a batch file (.bat, .cmd),
+    // or a shortcut to one, cannot (docs/milestones/M24-core-fixes.md,
+    // 安全性的修正 2).
+    static bool CanBeExternalProgram(const QString& program);
     // Renames the file or folder at path to new_name, a name in the same
     // folder; spaces at both ends are dropped, and the same name does
     // nothing. Refused: no name, a name the file system does not take (on

@@ -95,6 +95,12 @@ private slots:
     void openExternally_withProgram_startsItWithTheNativePath();
     void openExternally_folder_opensItWithTheFileManager();
     void openExternally_failure_isReported();
+#ifdef Q_OS_WIN
+    void openExternally_programIsAShortcut_startsItsTarget();
+    void canBeExternalProgram_batchFiles_areNot_data();
+    void canBeExternalProgram_batchFiles_areNot();
+    void openExternally_batchFile_startsNothing();
+#endif
     void showInFileManager_givesTheFolderAndTheFiles();
     void rename_file_renamesItAndLogsIt();
     void rename_folder_renamesIt();
@@ -314,6 +320,64 @@ void TestFileOperations::openExternally_failure_isReported()
     QCOMPARE(operations.OpenExternally({Path(QStringLiteral("a.jpg"))}, QString()),
              QStringList{Path(QStringLiteral("a.jpg"))});
 }
+
+#ifdef Q_OS_WIN
+void TestFileOperations::openExternally_programIsAShortcut_startsItsTarget()
+{
+    // Windows starts programs, not shortcuts to them: the program a shortcut
+    // points to (docs/milestones/M24-core-fixes.md).
+    CreateFile(Path(QStringLiteral("a.jpg")));
+    CreateFile(Path(QStringLiteral("viewer.exe")));
+    QVERIFY(QFile::link(Path(QStringLiteral("viewer.exe")), Path(QStringLiteral("viewer.lnk"))));
+    FakeShell shell;
+    FileOperations operations(shell);
+    QVERIFY(operations
+                .OpenExternally({Path(QStringLiteral("a.jpg"))}, Path(QStringLiteral("viewer.lnk")))
+                .isEmpty());
+    QCOMPARE(shell.started.size(), 1);
+    // By name: QFileInfo compares where a shortcut points to.
+    QCOMPARE(QFileInfo(shell.started[0].first).fileName(), QStringLiteral("viewer.exe"));
+}
+
+void TestFileOperations::canBeExternalProgram_batchFiles_areNot_data()
+{
+    // docs/milestones/M24-core-fixes.md, 安全性的修正 2.
+    QTest::addColumn<QString>("program");
+    QTest::addColumn<bool>("can");
+    QTest::newRow("none") << QString() << true;
+    QTest::newRow("program") << QStringLiteral("viewer.exe") << true;
+    QTest::newRow("shortcut to a program") << QStringLiteral("viewer.lnk") << true;
+    QTest::newRow(".bat") << QStringLiteral("run.bat") << false;
+    QTest::newRow(".CMD") << QStringLiteral("RUN.CMD") << false;
+    QTest::newRow("dots and spaces after") << QStringLiteral("run.bat. .") << false;
+    QTest::newRow("shortcut to a batch file") << QStringLiteral("run.lnk") << false;
+}
+
+void TestFileOperations::canBeExternalProgram_batchFiles_areNot()
+{
+    QFETCH(QString, program);
+    QFETCH(bool, can);
+    CreateFile(Path(QStringLiteral("viewer.exe")));
+    CreateFile(Path(QStringLiteral("run.bat")));
+    QVERIFY(QFile::link(Path(QStringLiteral("viewer.exe")), Path(QStringLiteral("viewer.lnk"))));
+    QVERIFY(QFile::link(Path(QStringLiteral("run.bat")), Path(QStringLiteral("run.lnk"))));
+    QCOMPARE(FileOperations::CanBeExternalProgram(program.isEmpty() ? program : Path(program)),
+             can);
+}
+
+void TestFileOperations::openExternally_batchFile_startsNothing()
+{
+    CreateFile(Path(QStringLiteral("a.jpg")));
+    CreateFile(Path(QStringLiteral("run.bat")));
+    FakeShell shell;
+    FileOperations operations(shell);
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("run\\.bat")));
+    QCOMPARE(
+        operations.OpenExternally({Path(QStringLiteral("a.jpg"))}, Path(QStringLiteral("run.bat"))),
+        QStringList{Path(QStringLiteral("a.jpg"))});
+    QVERIFY(shell.started.isEmpty());
+}
+#endif
 
 void TestFileOperations::showInFileManager_givesTheFolderAndTheFiles()
 {

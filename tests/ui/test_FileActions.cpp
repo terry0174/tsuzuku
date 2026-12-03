@@ -181,6 +181,9 @@ private slots:
     void previewMode_pageInArchive_cannotBeDeleted();
     void archive_inItsFolder_isAFileLikeAnother();
     void openExternally_moreThanTen_asksFirst();
+#ifdef Q_OS_WIN
+    void openExternally_batchFile_saysWhyAndStartsNothing();
+#endif
     void showInFileManager_givesTheFolderAndTheSelectedItems();
     void rename_enabled_onlyForOneSelectedItem();
     void rename_confirmed_renamesTheFileAndSelectsIt();
@@ -1549,6 +1552,23 @@ void TestFileActions::openExternally_moreThanTen_asksFirst()
     QCOMPARE(ui_.open_many_asked, 0);
     QCOMPARE(shell_.opened.size(), 13);
 }
+
+#ifdef Q_OS_WIN
+void TestFileActions::openExternally_batchFile_saysWhyAndStartsNothing()
+{
+    // docs/milestones/M24-core-fixes.md, 安全性的修正 2.
+    WriteFile(Other(QStringLiteral("run.cmd")), "@echo off");
+    settings_->SetExternalProgram(Other(QStringLiteral("run.cmd")));
+    NavigateAndWait();
+    Select({1});
+    QSignalSpy status(actions_.get(), &FileActions::StatusMessage);
+    actions_->OpenExternally();
+    QVERIFY(shell_.started.isEmpty());
+    QCOMPARE(status.size(), 1);
+    QVERIFY2(status[0][0].toString().contains(QLatin1String(".bat, .cmd")),
+             qPrintable(status[0][0].toString()));
+}
+#endif
 
 void TestFileActions::showInFileManager_givesTheFolderAndTheSelectedItems()
 {

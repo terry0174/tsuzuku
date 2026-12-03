@@ -2152,7 +2152,8 @@ void SettingsDialog::OnBrowseProgram()
 {
     const QString current = external_program_->text();
 #ifdef Q_OS_WIN
-    const QString filter = tr("Programs (*.exe)");
+    // Shortcuts too: the program they point to is started (FileOperations).
+    const QString filter = tr("Programs (*.exe *.lnk)");
 #else
     const QString filter;
 #endif

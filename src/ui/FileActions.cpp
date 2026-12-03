@@ -892,11 +892,17 @@ void FileActions::OpenExternally()
     if (preview_ || items.isEmpty() || AnyInArchive(items)) {
         return;
     }
+    const QString program = settings_.GetExternalProgram();
+    if (!FileOperations::CanBeExternalProgram(program)) {
+        emit StatusMessage(
+            tr("A batch file (.bat, .cmd) cannot be the external program: choose "
+               "the program itself in the settings."));
+        return;
+    }
     if (items.size() > kOpenWithoutAsking && !ui_.ConfirmOpenMany(static_cast<int>(items.size()))) {
         return;
     }
-    const QStringList failed =
-        operations_.OpenExternally(HostsOf(items), settings_.GetExternalProgram());
+    const QStringList failed = operations_.OpenExternally(HostsOf(items), program);
     if (failed.size() == 1) {
         emit StatusMessage(tr("Cannot open \"%1\"").arg(QFileInfo(failed.first()).fileName()));
     } else if (failed.size() > 1) {

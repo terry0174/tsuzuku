@@ -523,14 +523,54 @@ bool FileOperations::ShowInFileManager(const QString& folder, const QStringList&
     return false;
 }
 
+namespace {
+
+// The program a shortcut to it points to: Windows starts programs, not
+// shortcuts (docs/milestones/M24-core-fixes.md). program otherwise.
+QString ProgramOf(const QString& program)
+{
+#ifdef Q_OS_WIN
+    const QFileInfo info(program);
+    if (info.isShortcut()) {
+        return info.symLinkTarget();
+    }
+#endif
+    return program;
+}
+
+}  // namespace
+
+bool FileOperations::CanBeExternalProgram(const QString& program)
+{
+#ifdef Q_OS_WIN
+    if (program.isEmpty()) {
+        return true;
+    }
+    QString name = QFileInfo(ProgramOf(program)).fileName();
+    // Windows drops the dots and spaces at the end of a name.
+    while (name.endsWith(u'.') || name.endsWith(u' ')) {
+        name.chop(1);
+    }
+    const QString suffix = QFileInfo(name).suffix();
+    return suffix.compare(QLatin1String("bat"), Qt::CaseInsensitive) != 0 &&
+           suffix.compare(QLatin1String("cmd"), Qt::CaseInsensitive) != 0;
+#else
+    Q_UNUSED(program);
+    return true;
+#endif
+}
+
 QStringList FileOperations::OpenExternally(const QStringList& paths, const QString& program)
 {
+    const bool can_start = CanBeExternalProgram(program);
+    const QString to_start = ProgramOf(program);
     QStringList failed;
     for (const QString& path : paths) {
         const bool with_system = program.isEmpty() || QFileInfo(path).isDir();
-        const bool opened = with_system
-                                ? shell_.OpenWithAssociatedProgram(path)
-                                : shell_.StartProgram(program, {QDir::toNativeSeparators(path)});
+        const bool opened =
+            with_system
+                ? shell_.OpenWithAssociatedProgram(path)
+                : can_start && shell_.StartProgram(to_start, {QDir::toNativeSeparators(path)});
         if (!opened) {
             failed << path;
             qCWarning(lcVfs).noquote()
