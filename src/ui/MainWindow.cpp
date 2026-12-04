@@ -367,10 +367,13 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
             preview_->ShowPage(path);
         }
     });
-    // Before a file operation renames, moves or deletes items: the archives
-    // read for covers let go of them (docs/milestones/M24-core-fixes.md).
-    connect(file_actions_.get(), &FileActions::ReleasingItems, this,
-            [this](const QStringList& paths) { archives_.CloseUnder(paths); });
+    // The archives read for covers are held off while a file operation
+    // renames, moves or deletes items, and the covers not made meanwhile are
+    // asked for once it is done (docs/milestones/M24-core-fixes.md,
+    // M25-fixes-and-release.md).
+    file_actions_->SetArchives(&archives_);
+    connect(file_actions_.get(), &FileActions::HoldEnded, thumbnails_,
+            &ThumbnailPanel::RequestThumbnailsAgain);
 
     CreateActions();
     CreateMenus();

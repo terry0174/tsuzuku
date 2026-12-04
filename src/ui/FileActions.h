@@ -7,8 +7,10 @@
 #include <QString>
 #include <QStringList>
 
+#include <chrono>
 #include <functional>
 #include <map>
+#include <memory>
 #include <optional>
 #include <utility>
 
@@ -19,6 +21,7 @@
 #include "core/UndoHistory.h"
 #include "diagnostics/LoadError.h"
 #include "ui/FileClipboard.h"
+#include "vfs/ArchiveBackend.h"
 #include "vfs/VfsNode.h"
 #include "vfs/VfsPath.h"
 
@@ -164,6 +167,12 @@ public:
     void SetPreviewFrame(int frame) { preview_frame_ = frame; }
     int GetPreviewFrame() const { return preview_frame_; }
 
+    // The archives read for covers: held off while an operation renames,
+    // moves or deletes items (ArchiveBackend::HoldOff(); docs/milestones/
+    // M25-fixes-and-release.md, M24-R5), HoldEnded() once it is done. None:
+    // nothing is held. It must outlive this object.
+    void SetArchives(ArchiveBackend* archives) { archives_ = archives; }
+
     // What the actions do; public for the tests.
     void OpenExternally();
     void ShowInFileManager();
@@ -211,13 +220,20 @@ signals:
     // its deletion: to be shown. The first, when several were; none when only
     // folders or other files were.
     void ImageRestored(const tsuzuku::VfsPath& path);
-    // Just before an operation renames, moves or deletes items: their paths
-    // on disk, for what holds them open to let go of them (the archives read
-    // for covers, ArchiveBackend::CloseUnder(); docs/milestones/
-    // M24-core-fixes.md).
-    void ReleasingItems(const QStringList& paths);
+    // The archives held off for a file operation (SetArchives()) can be
+    // opened again: the covers not made meanwhile can be now.
+    void HoldEnded();
 
 private:
+    // How long an operation waits for the archives held off to be closed: a
+    // cover being read in them (docs/milestones/M25-fixes-and-release.md).
+    static constexpr std::chrono::seconds kWaitForReads{5};
+
+    // Holds off the archives at or in paths (SetArchives()); none without
+    // archives or paths.
+    std::shared_ptr<ArchiveBackend::Hold> HoldOff(const QStringList& paths) const;
+    // The job's hold (hold_) ends: HoldEnded().
+    void EndHold();
     void UpdateActions();
     // What the actions work on: the page in the preview mode, otherwise the
     // selection.
@@ -284,6 +300,8 @@ private:
     std::optional<VfsNode> preview_page_;
     int preview_frame_ = 0;
     mutable std::optional<std::pair<VfsPath, bool>> location_in_archive_;  // IsLocationInArchive()
+    ArchiveBackend* archives_ = nullptr;                                   // SetArchives()
+    std::shared_ptr<ArchiveBackend::Hold> hold_;                           // for the job that runs
 };
 
 }  // namespace tsuzuku

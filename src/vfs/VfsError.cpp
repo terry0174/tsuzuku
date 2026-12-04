@@ -27,6 +27,8 @@ QString VfsError::KindName(Kind kind)
             return QStringLiteral("Encrypted");
         case VfsError::Kind::UnsupportedMethod:
             return QStringLiteral("Compression method not supported");
+        case VfsError::Kind::Busy:
+            return QStringLiteral("In use by a file operation");
         case VfsError::Kind::Other:
             break;
     }

@@ -85,6 +85,19 @@ public:
         read_errors_.remove(VfsPath{path, QString()});
     }
 
+    // As SetReadError(), of path inside an archive too.
+    void SetReadError(const VfsPath& path, VfsError::Kind kind)
+    {
+        const QMutexLocker lock(&mutex_);
+        read_errors_.insert(path, kind);
+    }
+
+    void ClearReadError(const VfsPath& path)
+    {
+        const QMutexLocker lock(&mutex_);
+        read_errors_.remove(path);
+    }
+
     // Listing folder fails with kind from now on.
     void SetError(const QString& folder, VfsError::Kind kind)
     {

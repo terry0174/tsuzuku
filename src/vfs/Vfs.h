@@ -85,7 +85,9 @@ public:
     // when it has no images, the cover of its first subfolder or archive
     // (both in one order), at most kCoverDepth levels down, an archive being
     // a level. Nothing when there is none, or a folder on the way cannot be
-    // listed; *error (when given) says why when folder itself cannot be. Only
+    // listed; *error (when given) says why when folder itself cannot be, or
+    // that an archive on the way is held off for a file operation (Busy;
+    // docs/milestones/M25-fixes-and-release.md), to be looked into again. Only
     // images by their extension. Call it from a background thread.
     // Folders are listed by names and kinds only (IVfsBackend::ListNames()):
     // stop is asked between their items, and once it returns true, the cover

@@ -116,6 +116,34 @@ public:
     // absolute, with either separator.
     void CloseUnder(const QStringList& paths);
 
+    // While a file operation renames, moves or deletes archives or their
+    // folders (docs/milestones/M25-fixes-and-release.md, M24-R5): the
+    // archives at paths, or in folders at paths, cannot be opened (Busy) until
+    // the hold is destroyed. Those open that no thread reads are closed at
+    // once (CloseUnder()); one being opened, decompressed to be listed, is
+    // asked to stop; one being read is closed when its read ends, which
+    // WaitUntilClosed() waits for. The backend must outlive its holds.
+    class Hold {
+    public:
+        ~Hold();
+        Hold(const Hold&) = delete;
+        Hold& operator=(const Hold&) = delete;
+        // Waits until none of the archives held is open or being opened, at
+        // most timeout (0: only asks): false when one still is. Any thread.
+        bool WaitUntilClosed(std::chrono::milliseconds timeout) const;
+
+    private:
+        friend class ArchiveBackend;
+        Hold(ArchiveBackend& backend, quint64 id, QStringList items);
+        ArchiveBackend& backend_;
+        const quint64 id_;
+        const QStringList items_;  // clean, '/' separators
+    };
+    // paths: absolute, with either separator.
+    std::shared_ptr<Hold> HoldOff(const QStringList& paths);
+    // Whether the archive at host is held off now (HoldOff()).
+    bool IsHeldOff(const QString& host) const;
+
     // How many archives are open, for tests.
     int GetOpenCount() const;
     // How many decompressors the open archives keep, for tests (with no
@@ -144,6 +172,13 @@ private:
     ArchiveOptions OptionsFor(const QString& host) const;
     // Whether host is the archive being read.
     bool IsReading(const QString& host) const;
+    // Whether host is held off (HoldOff()). The mutex is held.
+    bool IsHeldOffLocked(const QString& host) const;
+    // Whether an archive at items, or in folders at items, is open or being
+    // opened.
+    bool IsAnyOpenAt(const QStringList& items) const;
+    // A hold destroyed.
+    void EndHold(quint64 id);
     // The turn of the archives other than the one being read (others_), to
     // read one or to list one decompressed to be listed, counted.
     void TakeTurn();
@@ -155,11 +190,14 @@ private:
     const std::chrono::milliseconds max_idle_;
     const std::chrono::milliseconds reading_max_idle_;
     // Guards options_, options_generation_, names_, open_, reading_, the
-    // counts of other reads and the archives' last use.
+    // counts of other reads, the archives' last use, holds_ and opening_.
     mutable QMutex mutex_;
     QHash<QString, NameEncoding> names_;    // by host
     QList<std::shared_ptr<Archive>> open_;  // the most recently used first
     QString reading_;                       // SetReading()'s
+    QHash<quint64, QStringList> holds_;     // HoldOff()'s items, by the hold's id
+    quint64 last_hold_ = 0;
+    QHash<QString, int> opening_;  // the hosts being opened (Get()), by how many threads
     // Taken by the reads of archives other than the one being read that keep
     // decompressors, and by their listings that decompress: one at a time.
     // Before an archive's reading mutex.

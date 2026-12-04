@@ -93,6 +93,7 @@ private slots:
     void isOnlyInTheCloud_insideAnArchiveInTheCloud_isTrue();
     void isOnlyInTheCloud_localFile_isFalse();
     void findCover_firstArchiveOnlyInTheCloud_isNotOpened();
+    void findCover_archiveHeldOff_saysSo();
 
 private:
     // The example in docs/project_plan.md (虛擬檔案系統, 導覽範例).
@@ -841,6 +842,21 @@ void TestVfs::findCover_firstArchiveOnlyInTheCloud_isNotOpened()
     QVERIFY(in_the_cloud);
     QVERIFY(!error);
     QCOMPARE(archives_->GetListCount(), 0);
+}
+
+void TestVfs::findCover_archiveHeldOff_saysSo()
+{
+    // A file operation holds the archive the cover is in (docs/milestones/
+    // M25-fixes-and-release.md, M24-R5): Busy, a level down too, for the cover
+    // to be looked for again once it is done, not "no cover".
+    const QString series = QStringLiteral("D:/c/作品I");
+    backend_->AddFolder(series, {{QStringLiteral("第01卷.zip"), NodeKind::Archive}});
+    archives_->SetError(Host(series + QStringLiteral("/第01卷.zip")), VfsError::Kind::Busy);
+    Vfs vfs(*backend_, *archives_);
+    std::optional<VfsError> error;
+    QCOMPARE(vfs.FindCover(Host(series), &error), std::nullopt);
+    QVERIFY(error);
+    QCOMPARE(error->kind, VfsError::Kind::Busy);
 }
 
 }  // namespace tsuzuku

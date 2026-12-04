@@ -1,6 +1,8 @@
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QScopeGuard>
+#include <QSemaphore>
 #include <QSet>
 #include <QTemporaryDir>
 #include <QTest>
@@ -102,6 +104,8 @@ private slots:
     void open_changedArchive_isOpenedAgain();
     void closeIdle_closesTheArchives();
     void closeUnder_folderOfAnOpenArchive_closesOnlyThose();
+    void holdOff_folderOfAnArchive_cannotOpenItUntilTheHoldEnds();
+    void holdOff_archiveBeingOpened_isStoppedAndClosed();
     void listNames_stopRequested_endsEarlyAndKeepsNothing();
     void closeIdle_solidArchiveReadPartOfTheWay_staysOpenLonger();
     void setReading_anotherArchive_theOneBeforeLetsGoOfItsDecompressor();
@@ -1059,6 +1063,82 @@ void TestArchiveBackend::read_fromTwoThreads_givesTheContent()
     read_all();
     other.join();
     QCOMPARE(wrong.load(), 0);
+}
+
+void TestArchiveBackend::holdOff_folderOfAnArchive_cannotOpenItUntilTheHoldEnds()
+{
+    // A file operation on the folder (docs/milestones/M25-fixes-and-release.md,
+    // M24-R5): the archive open and not being read is closed at once, and a
+    // cover cannot open it meanwhile; one elsewhere is as before.
+    QVERIFY(QDir(folder_->path()).mkpath(QStringLiteral("work/sub")));
+    QVERIFY(QDir(folder_->path()).mkpath(QStringLiteral("other")));
+    const QString inside =
+        Write(QStringLiteral("work/sub/a.zip"), {ZipEntry{.name = "1.jpg", .data = "1"}});
+    const QString elsewhere =
+        Write(QStringLiteral("other/b.zip"), {ZipEntry{.name = "1.jpg", .data = "1"}});
+    ArchiveBackend backend;
+    QVERIFY(!backend.List(VfsPath{inside, QString()}).error);
+    std::shared_ptr<ArchiveBackend::Hold> hold =
+        backend.HoldOff({QDir::toNativeSeparators(folder_->filePath(QStringLiteral("work")))});
+    QCOMPARE(backend.GetOpenCount(), 0);
+    QVERIFY(backend.IsHeldOff(inside));
+    QVERIFY(!backend.IsHeldOff(elsewhere));
+    const VfsListing listing = backend.List(VfsPath{inside, QString()});
+    QVERIFY(listing.error);
+    QCOMPARE(listing.error->kind, VfsError::Kind::Busy);
+    const VfsData data = backend.Read(VfsPath{inside, QStringLiteral("1.jpg")}, 100);
+    QVERIFY(data.error);
+    QCOMPARE(data.error->kind, VfsError::Kind::Busy);
+    QVERIFY(!backend.List(VfsPath{elsewhere, QString()}).error);
+    QVERIFY(hold->WaitUntilClosed(std::chrono::milliseconds(0)));
+    QVERIFY(QDir(folder_->path()).rename(QStringLiteral("work"), QStringLiteral("renamed")));
+    hold.reset();
+    const QString moved = folder_->filePath(QStringLiteral("renamed/sub/a.zip"));
+    QVERIFY(!backend.IsHeldOff(moved));
+    QVERIFY(!backend.List(VfsPath{moved, QString()}).error);
+}
+
+void TestArchiveBackend::holdOff_archiveBeingOpened_isStoppedAndClosed()
+{
+    // A cover's listing that decompresses the archive (a compressed TAR) has
+    // it open when the hold starts: asked to stop, it closes it, which the
+    // operation waits for (M24-R5).
+    QVERIFY(QDir(folder_->path()).mkpath(QStringLiteral("work")));
+    QList<LibarchiveEntry> entries;
+    for (int i = 0; i < 20; ++i) {
+        entries.append(LibarchiveEntry{.raw_name = QByteArray::number(i) + ".jpg",
+                                       .data = QByteArray(100, char('a' + i))});
+    }
+    const QString tar = folder_->filePath(QStringLiteral("work/pages.tar.gz"));
+    QVERIFY(WriteFile(tar, WriteLibarchive(LibarchiveFormat::TarGzip, entries)));
+    ArchiveBackend backend;
+    QSemaphore asked;
+    QSemaphore go_on;
+    VfsListing listing;
+    std::thread cover([&] {
+        listing = backend.ListNames(VfsPath{tar, QString()}, [&] {
+            asked.release();
+            go_on.acquire();
+            return false;
+        });
+    });
+    const auto join = qScopeGuard([&] {
+        go_on.release(1000);
+        if (cover.joinable()) {
+            cover.join();
+        }
+    });
+    QVERIFY(asked.tryAcquire(1, 10'000));  // being opened
+    std::shared_ptr<ArchiveBackend::Hold> hold =
+        backend.HoldOff({folder_->filePath(QStringLiteral("work"))});
+    QVERIFY(!hold->WaitUntilClosed(std::chrono::milliseconds(0)));
+    go_on.release(1000);  // the listing goes on, and stops: held off
+    QVERIFY(hold->WaitUntilClosed(std::chrono::seconds(10)));
+    cover.join();
+    QVERIFY(listing.error);
+    QCOMPARE(listing.error->kind, VfsError::Kind::Busy);
+    QCOMPARE(backend.GetOpenCount(), 0);
+    QVERIFY(QDir(folder_->path()).rename(QStringLiteral("work"), QStringLiteral("renamed")));
 }
 
 }  // namespace tsuzuku

@@ -102,6 +102,10 @@ public:
     // The same for nodes only, by their paths: made again once shown (an
     // archive's cover, after another encoding of its names).
     void RefreshThumbnails(const QList<VfsNode>& nodes);
+    // Asks again for the thumbnails in view not made yet: those a file
+    // operation held off (FileActions::HoldEnded(); docs/milestones/
+    // M25-fixes-and-release.md).
+    void RequestThumbnailsAgain();
 
     // The prompt to open something: there is no location yet.
     void ShowWelcome();

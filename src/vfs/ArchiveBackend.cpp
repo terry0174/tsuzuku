@@ -1,10 +1,12 @@
 #include "vfs/ArchiveBackend.h"
 
+#include <QDeadlineTimer>
 #include <QDir>
 #include <QFileInfo>
 #include <QHash>
 #include <QScopeGuard>
 #include <QSet>
+#include <QThread>
 #include <QTimeZone>
 
 #include <algorithm>
@@ -550,29 +552,43 @@ void ArchiveBackend::CloseIdle()
     }
 }
 
-void ArchiveBackend::CloseUnder(const QStringList& paths)
+namespace {
+
+// The paths of a file operation as the hosts are written (VfsPath).
+QStringList ItemsOf(const QStringList& paths)
 {
-    QStringList items;  // as the hosts are written (VfsPath)
+    QStringList items;
     for (const QString& path : paths) {
         if (!path.isEmpty()) {
             items << QDir::cleanPath(QDir::fromNativeSeparators(path));
         }
     }
-    const auto at_or_in = [&items](const QString& host) {
-        for (const QString& item : items) {
-            const QString folder = item.endsWith(u'/') ? item : item + u'/';  // "D:/" as it is
-            if (host.compare(item, kPathCase) == 0 || host.startsWith(folder, kPathCase)) {
-                return true;
-            }
+    return items;
+}
+
+// Whether host is one of items, or in a folder that is.
+bool IsAtOrIn(const QString& host, const QStringList& items)
+{
+    for (const QString& item : items) {
+        const QString folder = item.endsWith(u'/') ? item : item + u'/';  // "D:/" as it is
+        if (host.compare(item, kPathCase) == 0 || host.startsWith(folder, kPathCase)) {
+            return true;
         }
-        return false;
-    };
+    }
+    return false;
+}
+
+}  // namespace
+
+void ArchiveBackend::CloseUnder(const QStringList& paths)
+{
+    const QStringList items = ItemsOf(paths);
     QList<std::shared_ptr<Archive>> closing;  // closed outside the lock
     {
         const QMutexLocker lock(&mutex_);
         for (qsizetype i = open_.size() - 1; i >= 0; --i) {
             // Held by another thread too: being read, it stays.
-            if (open_[i].use_count() == 1 && at_or_in(open_[i]->host)) {
+            if (open_[i].use_count() == 1 && IsAtOrIn(open_[i]->host, items)) {
                 closing.append(open_.takeAt(i));
             }
         }
@@ -583,6 +599,74 @@ void ArchiveBackend::CloseUnder(const QStringList& paths)
     if (!closing.isEmpty()) {
         qCDebug(lcArchive) << "Closing" << closing.size() << "archives for a file operation";
     }
+}
+
+ArchiveBackend::Hold::Hold(ArchiveBackend& backend, quint64 id, QStringList items)
+    : backend_(backend), id_(id), items_(std::move(items))
+{
+}
+
+ArchiveBackend::Hold::~Hold()
+{
+    backend_.EndHold(id_);
+}
+
+bool ArchiveBackend::Hold::WaitUntilClosed(std::chrono::milliseconds timeout) const
+{
+    const QDeadlineTimer deadline(timeout);
+    while (true) {
+        backend_.CloseUnder(items_);  // those whose reads ended meanwhile
+        if (!backend_.IsAnyOpenAt(items_)) {
+            return true;
+        }
+        if (deadline.hasExpired()) {
+            return false;
+        }
+        // A read, or a listing asked to stop, ends within a moment.
+        QThread::msleep(10);
+    }
+}
+
+std::shared_ptr<ArchiveBackend::Hold> ArchiveBackend::HoldOff(const QStringList& paths)
+{
+    QStringList items = ItemsOf(paths);
+    quint64 id = 0;
+    {
+        const QMutexLocker lock(&mutex_);
+        id = ++last_hold_;
+        holds_.insert(id, items);
+    }
+    CloseUnder(items);  // those no thread reads, at once
+    return std::shared_ptr<Hold>(new Hold(*this, id, std::move(items)));
+}
+
+void ArchiveBackend::EndHold(quint64 id)
+{
+    const QMutexLocker lock(&mutex_);
+    holds_.remove(id);
+}
+
+bool ArchiveBackend::IsHeldOff(const QString& host) const
+{
+    const QMutexLocker lock(&mutex_);
+    return IsHeldOffLocked(host);
+}
+
+bool ArchiveBackend::IsHeldOffLocked(const QString& host) const
+{
+    return std::any_of(holds_.cbegin(), holds_.cend(),
+                       [&host](const QStringList& items) { return IsAtOrIn(host, items); });
+}
+
+bool ArchiveBackend::IsAnyOpenAt(const QStringList& items) const
+{
+    const QMutexLocker lock(&mutex_);
+    const bool open = std::any_of(open_.cbegin(), open_.cend(), [&items](const auto& archive) {
+        return IsAtOrIn(archive->host, items);
+    });
+    const QList<QString> opening = opening_.keys();
+    return open || std::any_of(opening.cbegin(), opening.cend(),
+                               [&items](const QString& host) { return IsAtOrIn(host, items); });
 }
 
 int ArchiveBackend::GetOpenCount() const
@@ -637,6 +721,11 @@ std::shared_ptr<ArchiveBackend::Archive> ArchiveBackend::Get(const QString& host
     QList<std::shared_ptr<Archive>> closing;  // closed outside the lock
     {
         const QMutexLocker lock(&mutex_);
+        // A file operation changes it (HoldOff()): not opened, for a moment.
+        if (IsHeldOffLocked(host)) {
+            error->kind = VfsError::Kind::Busy;
+            return nullptr;
+        }
         for (qsizetype i = 0; i < open_.size(); ++i) {
             if (open_[i]->host != host) {
                 continue;
@@ -651,7 +740,14 @@ std::shared_ptr<ArchiveBackend::Archive> ArchiveBackend::Get(const QString& host
         }
         options = OptionsFor(host);
         generation = options_generation_;
+        ++opening_[host];  // for a hold to wait for (IsAnyOpenAt())
     }
+    const auto opened = qScopeGuard([this, &host] {
+        const QMutexLocker lock(&mutex_);
+        if (--opening_[host] <= 0) {
+            opening_.remove(host);
+        }
+    });
 
     // Opening may take long (a network drive): outside the lock, so that
     // the other archives can be used meanwhile.
@@ -662,7 +758,11 @@ std::shared_ptr<ArchiveBackend::Archive> ArchiveBackend::Get(const QString& host
     // One decompressed to be listed (a solid RAR 5, a compressed TAR) takes
     // the others' turn, unless it is the one being read (M18.5's review).
     ListingTurn turn;
-    turn.stop = stop;
+    // Held off meanwhile: decompressed to be listed, it stops between its
+    // entries (docs/milestones/M25-fixes-and-release.md, M24-R5).
+    turn.stop = [this, &host, &stop] {
+        return (stop && stop()) || IsHeldOff(host);
+    };
     if (!IsReading(host)) {
         turn.take = [this] {
             TakeTurn();
@@ -673,6 +773,9 @@ std::shared_ptr<ArchiveBackend::Archive> ArchiveBackend::Get(const QString& host
     }
     archive->reader = ArchiveFactory::Open(info, options, error, turn);  // looked at already
     if (!archive->reader) {
+        if (IsHeldOff(host)) {
+            error->kind = VfsError::Kind::Busy;  // stopped for it, or it began meanwhile
+        }
         return nullptr;
     }
     if (!IsReading(host)) {
@@ -681,6 +784,11 @@ std::shared_ptr<ArchiveBackend::Archive> ArchiveBackend::Get(const QString& host
     archive->Build();
 
     const QMutexLocker lock(&mutex_);
+    // Held off while it was opened: closed, which the operation waits for.
+    if (IsHeldOffLocked(host)) {
+        error->kind = VfsError::Kind::Busy;
+        return nullptr;
+    }
     archive->last_used = Clock::now();
     if (generation != options_generation_) {
         return archive;  // made with options changed meanwhile: not kept

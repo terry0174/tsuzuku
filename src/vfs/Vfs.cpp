@@ -191,7 +191,8 @@ std::optional<VfsPath> Vfs::FindCover(const VfsPath& folder, std::optional<VfsEr
         }
         if (listing.error) {
             qCDebug(lcVfs).noquote() << "No cover:" << listing.error->ToLogString();
-            if (depth == 0 && error != nullptr) {
+            // Held off, a level down too: not "no cover" (M24-R5).
+            if ((depth == 0 || listing.error->kind == VfsError::Kind::Busy) && error != nullptr) {
                 *error = *listing.error;
             }
             return std::nullopt;

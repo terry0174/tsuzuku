@@ -1,5 +1,6 @@
 #include <QAction>
 #include <QCursor>
+#include <QDeadlineTimer>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -11,14 +12,17 @@
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QThread>
 
 #include <atomic>
 #include <functional>
 #include <memory>
 #include <new>
 #include <optional>
+#include <thread>
 #include <utility>
 
+#include "../archive/LibarchiveWriter.h"
 #include "../archive/ZipWriter.h"
 #include "../core/FakeShell.h"
 #include "../image/TestImages.h"
@@ -208,6 +212,10 @@ private slots:
     void rename_confirmed_renamesTheFileAndSelectsIt();
     void rename_nameTaken_saysWhyAndKeepsTheName();
     void rename_folderOfAnArchiveJustRead_renamesIt();
+#ifdef Q_OS_WIN
+    void rename_folderWhileAnArchiveInItIsOpened_renamesIt();
+#endif
+    void delete_folderWithAnArchive_holdsItOffUntilDone();
     void rename_whileAnotherRuns_isRefused();
     void newFolder_inAFolder_makesItSelectsItAndEditsItsName();
     void newFolder_nameTaken_takesTheNextNumber();
@@ -951,9 +959,8 @@ void TestFileActions::init()
     actions_ =
         std::make_unique<FileActions>(*panel_, *navigator_, *settings_, shell_, clipboard_, ui_,
                                       *loader_, *scheduler_, *shortcuts_, window_.get());
-    // As the window does (MainWindow): the archives read let go of the items.
-    QObject::connect(actions_.get(), &FileActions::ReleasingItems, actions_.get(),
-                     [this](const QStringList& paths) { archives_.CloseUnder(paths); });
+    // As the window does (MainWindow): the archives read are held off.
+    actions_->SetArchives(&archives_);
 }
 
 void TestFileActions::cleanup()
@@ -1705,6 +1712,81 @@ void TestFileActions::moveInto_itemsCutBefore_theClipboardIsEmptied()
     PutOnClipboard({Data(QStringLiteral("07.png"))}, true);
     MoveIntoAndWait({QStringLiteral("08.png")}, QStringLiteral("Vol 1"));
     QCOMPARE(clipboard_.files.paths, QStringList{Data(QStringLiteral("07.png"))});
+}
+
+#ifdef Q_OS_WIN
+void TestFileActions::rename_folderWhileAnArchiveInItIsOpened_renamesIt()
+{
+    // A cover's listing of an archive in the folder (a compressed TAR, which
+    // is decompressed to be listed) has it open when the rename starts:
+    // asked to stop, it closes the archive, and the rename is tried again
+    // (docs/milestones/M25-fixes-and-release.md, M24-R5).
+    QList<test::LibarchiveEntry> entries;
+    for (int i = 0; i < 20; ++i) {
+        entries.append(test::LibarchiveEntry{.raw_name = QByteArray::number(i) + ".png",
+                                             .data = QByteArray(100, char('a' + i))});
+    }
+    const QString tar = Data(QStringLiteral("Vol 1/pages.tar.gz"));
+    WriteFile(tar, test::WriteLibarchive(test::LibarchiveFormat::TarGzip, entries));
+    NavigateAndWait();
+    QSemaphore listing;
+    std::thread cover([this, tar, &listing] {
+        bool first = true;
+        archives_.ListNames(VfsPath{tar, QString()}, [&] {
+            if (first) {
+                first = false;
+                listing.release();
+                // Open until the rename holds it off (at most 10 s without
+                // that: it would not end otherwise).
+                const QDeadlineTimer deadline(10'000);
+                while (!archives_.IsHeldOff(tar) && !deadline.hasExpired()) {
+                    QThread::yieldCurrentThread();
+                }
+            }
+            return false;
+        });
+    });
+    const auto join = qScopeGuard([&cover] { cover.join(); });
+    QVERIFY(listing.tryAcquire(1, 10'000));
+    window_->show();
+    QVERIFY(QTest::qWaitForWindowActive(window_.get()));
+    Select({0});  // Vol 1
+    Action("action_global_rename")->trigger();
+    QLineEdit* editor = panel_->findChild<QLineEdit*>(QStringLiteral("nameEdit"));
+    QVERIFY(editor != nullptr);
+    QTRY_VERIFY(editor->hasFocus());
+    editor->selectAll();
+    QTest::keyClicks(editor, QStringLiteral("Vol 2"));
+    QTest::keyClick(editor, Qt::Key_Return);
+    QTRY_VERIFY(QFileInfo::exists(Data(QStringLiteral("Vol 2/pages.tar.gz"))) ||
+                !ui_.rename_failures.isEmpty());
+    QVERIFY2(ui_.rename_failures.isEmpty(), qPrintable(ui_.rename_failures.value(0).second));
+    QVERIFY(!QFileInfo::exists(Data(QStringLiteral("Vol 1"))));
+}
+#endif
+
+void TestFileActions::delete_folderWithAnArchive_holdsItOffUntilDone()
+{
+    // While an operation moves a folder to the trash, the covers cannot open
+    // the archives in it (docs/milestones/M25-fixes-and-release.md, M24-R5);
+    // once it is done they can, and the window is told.
+    shell_.trash_folder = Trash();
+    const QString zip = Data(QStringLiteral("Vol 1/a.zip"));
+    WriteFile(zip, test::WriteZip({test::ZipEntry{.name = "1.png", .data = "1"}}));
+    NavigateAndWait();
+    std::optional<VfsError> while_deleting;
+    shell_.on_trash = [this, &while_deleting, zip] {
+        while_deleting = archives_.List(VfsPath{zip, QString()}).error;
+    };
+    QSignalSpy ended(actions_.get(), &FileActions::HoldEnded);
+    Select({0});  // Vol 1
+    DeleteAndWait();
+    shell_.on_trash = {};
+    QVERIFY(while_deleting.has_value());
+    QCOMPARE(while_deleting->kind, VfsError::Kind::Busy);
+    QCOMPARE(ended.count(), 1);
+    QVERIFY(!archives_.IsHeldOff(zip));
+    QCOMPARE(shell_.trashed, QStringList{Data(QStringLiteral("Vol 1"))});
 }
 
 }  // namespace tsuzuku

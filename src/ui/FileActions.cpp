@@ -176,7 +176,7 @@ std::optional<QImage> DecodeFrame(const ImageLoader& loader, const VfsPath& path
     return std::move(decoded->image);
 }
 
-// What running plan moves away or replaces (FileActions::ReleasingItems()).
+// What running plan moves away or replaces: held off (FileActions::HoldOff()).
 QStringList ChangedBy(const TransferPlan& plan)
 {
     QStringList paths;
@@ -642,9 +642,7 @@ void FileActions::Paste()
     }
     auto result = std::make_shared<TransferResult>();
     IFileSystemShell& shell = shell_;
-    if (const QStringList changed = ChangedBy(plan); !changed.isEmpty()) {
-        emit ReleasingItems(changed);
-    }
+    hold_ = HoldOff(ChangedBy(plan));
     StartJob([plan, result,
               &shell](IJobControl& control) { *result = FileTransfer(shell).Run(plan, control); },
              files.cut ? tr("Moving") : tr("Copying"),
@@ -676,7 +674,7 @@ void FileActions::Undo()
         for (const TransferredItem& item : entry.items) {
             now << item.target;
         }
-        emit ReleasingItems(now);
+        hold_ = HoldOff(now);
     }
     StartJob(
         [entry, result, &history](IJobControl& control) { *result = history.Undo(entry, control); },
@@ -719,9 +717,33 @@ void FileActions::OnUndoFinished(const UndoResult& result, const QString& folder
     }
 }
 
+std::shared_ptr<ArchiveBackend::Hold> FileActions::HoldOff(const QStringList& paths) const
+{
+    return archives_ != nullptr && !paths.isEmpty() ? archives_->HoldOff(paths) : nullptr;
+}
+
+void FileActions::EndHold()
+{
+    if (hold_) {
+        hold_.reset();
+        emit HoldEnded();
+    }
+}
+
 void FileActions::StartJob(FileJob::Work work, const QString& title, const QString& doing,
                            std::function<void()> finished)
 {
+    // First, until the archives held off are closed: a cover may be read in
+    // them (docs/milestones/M25-fixes-and-release.md, M24-R5). Not kept by
+    // the work: the hold ends with the job (EndHold()).
+    if (hold_) {
+        work = [hold = std::weak_ptr(hold_), work = std::move(work)](IJobControl& control) {
+            if (const std::shared_ptr<ArchiveBackend::Hold> held = hold.lock()) {
+                held->WaitUntilClosed(kWaitForReads);
+            }
+            work(control);
+        };
+    }
     job_ = new FileJob(std::move(work), this);
     job_->Start();
     UpdateActions();  // the other file operations wait
@@ -733,6 +755,7 @@ void FileActions::StartJob(FileJob::Work work, const QString& title, const QStri
     connect(job_, &FileJob::Finished, this, [this, finished = std::move(finished)] {
         job_->deleteLater();  // once its signal has returned
         job_ = nullptr;
+        EndHold();  // the covers held off can be made: the folder is listed again
         // Over before what came of it shows: a box of failures waits for its
         // OK (code review: the loading indicator turned behind it).
         emit BusyChanged(false);
@@ -770,7 +793,7 @@ void FileActions::MoveInto(const QList<VfsPath>& items, const VfsPath& folder)
     auto result = std::make_shared<TransferResult>();
     IFileSystemShell& shell = shell_;
     const VfsPath shown = navigator_.GetLocation();
-    emit ReleasingItems(ChangedBy(plan));
+    hold_ = HoldOff(ChangedBy(plan));
     StartJob([plan, result,
               &shell](IJobControl& control) { *result = FileTransfer(shell).Run(plan, control); },
              tr("Moving"), tr("Moving %1"),
@@ -1074,8 +1097,18 @@ void FileActions::Rename(const VfsPath& path, const QString& old_name, const QSt
     if (!path.inner.isEmpty()) {
         return;  // in an archive: cannot be renamed (M6-R2)
     }
-    emit ReleasingItems({path.host});
-    const RenameResult result = operations_.Rename(path.host, name);
+    // While the archives in it are held off: a cover being read in it when
+    // the rename starts makes it fail on Windows, and it is tried again once
+    // they are closed (docs/milestones/M25-fixes-and-release.md, M24-R5).
+    std::shared_ptr<ArchiveBackend::Hold> hold = HoldOff({path.host});
+    RenameResult result = operations_.Rename(path.host, name);
+    if (result.problem == RenameProblem::Failed && hold && hold->WaitUntilClosed(kWaitForReads)) {
+        result = operations_.Rename(path.host, name);
+    }
+    if (hold) {
+        hold.reset();
+        emit HoldEnded();
+    }
     switch (result.problem) {
         case RenameProblem::None:
             if (result.new_path != path.host) {
@@ -1130,7 +1163,7 @@ void FileActions::DeleteSelected()
     const QString folder = navigator_.GetLocation().host;
     auto result = std::make_shared<DeleteResult>();
     IFileSystemShell& shell = shell_;
-    emit ReleasingItems(paths);
+    hold_ = HoldOff(paths);
     StartJob(
         [paths, use_trash, result, &shell](IJobControl& control) {
             *result = FileOperations(shell).Delete(paths, use_trash, &control);

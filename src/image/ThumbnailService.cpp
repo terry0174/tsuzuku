@@ -37,6 +37,10 @@ struct ThumbnailService::Job {
 
 struct ThumbnailService::Result {
     Thumbnail thumbnail;
+    // Not made: held off for a file operation (VfsError::Kind::Busy; docs/
+    // milestones/M25-fixes-and-release.md, M24-R5). Nothing is kept: asked
+    // for again once it is done.
+    bool held_off = false;
     double read_ms = 0.0;  // listing a folder for its cover, and reading the file
     double decode_ms = 0.0;
     double scale_ms = 0.0;
@@ -311,6 +315,10 @@ void ThumbnailService::Start(const VfsNode& node, const Key& key, TaskScheduler:
                     result.read_ms = Milliseconds(timer);
                     Post(receiver, key, job, std::move(result));
                 };
+                const auto held_off = [&] {
+                    result.held_off = true;
+                    Post(receiver, key, job, std::move(result));
+                };
                 if (node.IsContainer()) {
                     if (node.kind == NodeKind::Archive && vfs.IsOnlyInTheCloud(node.path)) {
                         in_the_cloud();
@@ -328,6 +336,10 @@ void ThumbnailService::Start(const VfsNode& node, const Key& key, TaskScheduler:
                     }
                     if (cover_in_the_cloud) {
                         in_the_cloud();
+                        return;
+                    }
+                    if (!cover && cannot_list && cannot_list->kind == VfsError::Kind::Busy) {
+                        held_off();
                         return;
                     }
                     if (!cover) {
@@ -362,6 +374,10 @@ void ThumbnailService::Start(const VfsNode& node, const Key& key, TaskScheduler:
                 LoadError error;
                 std::optional<QByteArray> data = loader.Read(image, &error);
                 result.read_ms = Milliseconds(timer);
+                if (!data && error.read_error && error.read_error->kind == VfsError::Kind::Busy) {
+                    held_off();
+                    return;
+                }
                 if (!data) {
                     result.thumbnail.error = error;
                     Post(receiver, key, job, std::move(result));
@@ -447,6 +463,16 @@ void ThumbnailService::OnJobDone(const Key& key, const std::shared_ptr<Job>& job
         return;
     }
     jobs_.erase(it);
+
+    if (result.held_off) {
+        if (checking_.remove(key)) {
+            ++check_done_;
+            emit CheckProgress(check_done_, check_total_);
+        }
+        StartChecks();
+        FinishBatchIfIdle();
+        return;
+    }
 
     const Thumbnail& thumbnail = result.thumbnail;
     if (!thumbnail.image.isNull()) {

@@ -136,6 +136,10 @@ private slots:
     void request_archiveOnlyInTheCloud_isNotOpened();
     void request_folderWhoseCoverIsOnlyInTheCloud_doesNotReadIt();
     void forgetOnlyInTheCloud_downloadedMeanwhile_madeWhenAskedAgain();
+    // Held off for a file operation (docs/milestones/M25-fixes-and-release.md,
+    // M24-R5).
+    void request_archiveHeldOff_keepsNothingAndIsMadeWhenAskedAgain();
+    void request_coverReadHeldOff_keepsNothing();
 
 private:
     // Waits until the jobs finish and their results are handed over.
@@ -1181,6 +1185,36 @@ void TestThumbnailService::forgetOnlyInTheCloud_downloadedMeanwhile_madeWhenAske
     changed.clear();
     service.ForgetOnlyInTheCloud();  // none left
     QCOMPARE(changed.count(), 0);
+}
+
+void TestThumbnailService::request_archiveHeldOff_keepsNothingAndIsMadeWhenAskedAgain()
+{
+    // Not an error, nor kept: asked for again once the operation is done.
+    const VfsNode archive = Node(QStringLiteral("Vol 2.zip"), NodeKind::Archive);
+    archives_->SetError(VfsPath{archive.path.host, QString()}, VfsError::Kind::Busy);
+    ThumbnailService service(*vfs_, *loader_, *scheduler_);
+    QSignalSpy changed(&service, &ThumbnailService::ThumbnailChanged);
+    service.Request({archive}, kBox);
+    QVERIFY(WaitForJobs(service));
+    QVERIFY(service.Find(archive, kBox) == nullptr);
+    QCOMPARE(changed.count(), 0);
+    archives_->ClearError(archive.path.host);
+    service.Request({archive}, kBox);
+    QVERIFY(WaitForJobs(service));
+    const Thumbnail* made = service.Find(archive, kBox);
+    QVERIFY(made != nullptr && !made->image.isNull());
+}
+
+void TestThumbnailService::request_coverReadHeldOff_keepsNothing()
+{
+    // Listed before the hold, read after it began.
+    const VfsNode archive = Node(QStringLiteral("Vol 2.zip"), NodeKind::Archive);
+    archives_->SetReadError(VfsPath{archive.path.host, QStringLiteral("001.webp")},
+                            VfsError::Kind::Busy);
+    ThumbnailService service(*vfs_, *loader_, *scheduler_);
+    service.Request({archive}, kBox);
+    QVERIFY(WaitForJobs(service));
+    QVERIFY(service.Find(archive, kBox) == nullptr);
 }
 
 }  // namespace tsuzuku

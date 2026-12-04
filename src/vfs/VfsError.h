@@ -24,6 +24,8 @@ struct VfsError {
         Encrypted,          // encrypted: no passwords (M17). detail starts with the
                             // format: "ZIP (AES-256)", "RAR", "7z"
         UnsupportedMethod,  // an entry compressed with a method this version cannot read
+        Busy,               // an archive held off for a file operation that changes it
+                            // (ArchiveBackend::HoldOff()): for a moment, not an error
         Other,              // any other system error: see detail
     };
 

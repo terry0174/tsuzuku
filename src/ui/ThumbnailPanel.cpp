@@ -356,6 +356,11 @@ void ThumbnailPanel::RefreshThumbnails()
     list_->viewport()->update();
 }
 
+void ThumbnailPanel::RequestThumbnailsAgain()
+{
+    ScheduleRequests();
+}
+
 void ThumbnailPanel::RefreshThumbnails(const QList<VfsNode>& nodes)
 {
     if (service_) {
@@ -909,6 +914,7 @@ void ThumbnailPanel::OnItemsReady()
             case VfsError::Kind::NotAFolder:
             case VfsError::Kind::Unsupported:
             case VfsError::Kind::Encrypted:
+            case VfsError::Kind::Busy:
                 with_detail = false;
                 break;
             case VfsError::Kind::Corrupt:

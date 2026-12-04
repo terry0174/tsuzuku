@@ -49,6 +49,7 @@ bool DetailInReason(const VfsError& error)
         case VfsError::Kind::Corrupt:
         case VfsError::Kind::DataCorrupt:
         case VfsError::Kind::UnsupportedMethod:
+        case VfsError::Kind::Busy:
         case VfsError::Kind::Other:
             break;
     }
@@ -98,6 +99,8 @@ QString ReasonText(const LoadError& error)
             case VfsError::Kind::UnsupportedMethod:
                 // The detail names the method, e.g. "Deflate64 (method 9)".
                 return QCoreApplication::translate("ErrorText", "Compression method not supported");
+            case VfsError::Kind::Busy:
+                return QCoreApplication::translate("ErrorText", "In use by a file operation");
             case VfsError::Kind::NotAFolder:
             case VfsError::Kind::Other:
                 break;
@@ -184,6 +187,7 @@ bool IsUnsupported(const VfsError& error)
         case VfsError::Kind::OutOfMemory:
         case VfsError::Kind::Corrupt:
         case VfsError::Kind::DataCorrupt:
+        case VfsError::Kind::Busy:
         case VfsError::Kind::Other:
             break;
     }
@@ -242,6 +246,8 @@ QString ListingErrorText(const VfsError& error)
             }
             return QCoreApplication::translate("ErrorText", "Encrypted archives are not supported");
         }
+        case VfsError::Kind::Busy:
+            return QCoreApplication::translate("ErrorText", "In use by a file operation");
         case VfsError::Kind::NotAFile:  // not from listing
         case VfsError::Kind::DataCorrupt:
         case VfsError::Kind::UnsupportedMethod:
