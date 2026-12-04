@@ -4,6 +4,52 @@ What changed in each version of Tsuzuku. The `v0.x` tags before 1.0.0 mark the s
 
 Tsuzuku 每個版本的變更。1.0.0 之前的 `v0.x` 是開發階段的標記，沒有發布。
 
+## 1.0.5
+
+Fixes for 1.0.4. / 1.0.4 的修正。
+
+### English
+
+- **Files only in the cloud** (OneDrive's Files On-Demand and the like, Windows): the thumbnail mode no longer downloads them to make thumbnails and covers, and the reading mode and the two pages side by side no longer download every page of a book to learn their sizes. A picture, an archive, or a folder whose cover is in such a file shows its icon with a cloud mark ("Only in the cloud: downloaded when opened"); what you open is downloaded as before, and once back in the thumbnail mode, its thumbnail is made. Before, browsing a folder in the cloud downloaded the archives and pictures in view
+- **Folders with archives**: a folder can be renamed, moved or deleted while a cover is being read from an archive in it. Before, Windows could refuse it ("Access is denied") at that moment
+- **"Access is denied"** (Windows): when a file operation fails so, the message says why it may be: a file in it open in a program, or ransomware protection (of Windows Security, or of an antivirus) blocking Tsuzuku, to be allowed there
+- **Checking the downloads**: each file of the release can be checked to come from Tsuzuku's release workflow on GitHub: `gh attestation verify <file> -R terry0174/tsuzuku` (see the User Guide)
+- **Linux**: the AppImage is built in a container of Ubuntu 22.04: it still needs glibc 2.35 or later
+
+**Downloads**:
+
+- Windows 10 (1809 or later) and 11, 64-bit: `Tsuzuku-1.0.5-windows-x64-setup.exe` (the installer), `Tsuzuku-1.0.5-windows-x64-portable.zip` (the portable version). Installed over an earlier 1.0, it keeps your settings, bookmarks and reading history
+- Linux with glibc 2.35 or later (Ubuntu 22.04, Debian 12 and later): `Tsuzuku-1.0.5-x86_64.AppImage`
+- `SHA256SUMS.txt` has the SHA-256 of each file. The `-symbols` files are for analyzing crashes; they are not needed to run Tsuzuku
+
+How to install and use it: the [User Guide](https://github.com/terry0174/tsuzuku/blob/main/docs/USER_GUIDE.md).
+
+**Known limitations**:
+
+- The packages are not code-signed: Windows may say "Windows protected your PC" (More info, then Run anyway); with Smart App Control on, Windows 11 blocks them
+- Not supported: HEIC and HEIF pictures, archives with a password, split RAR archives; macOS
+
+### 正體中文
+
+- **只在雲端的檔案**（OneDrive 的「檔案隨選」等，Windows）：縮圖模式不再為了縮圖與封面把它們下載回來，閱讀模式與雙頁也不再為了知道頁的尺寸下載整本。圖片、壓縮檔，以及封面在這類檔案中的資料夾，顯示圖示加上雲朵標示（「只在雲端，開啟時才下載」）；開啟的照常下載，回到縮圖模式時就做出它的縮圖。原本瀏覽雲端的資料夾時，畫面上的壓縮檔與圖片都會被下載
+- **有壓縮檔的資料夾**：正在從其中的壓縮檔讀取封面時，資料夾也可以改名、移動或刪除。原本那一刻 Windows 可能拒絕（「存取被拒」）
+- **「存取被拒」**（Windows）：檔案操作因此失敗時，訊息說明可能的原因：有程式開著其中的檔案，或勒索軟體防護（Windows 安全性或防毒軟體的）擋下了 Tsuzuku，可以在那裡允許
+- **確認下載的檔案**：每個檔案都可以確認來自 GitHub 上 Tsuzuku 的發布流程：`gh attestation verify <檔案> -R terry0174/tsuzuku`（見使用手冊）
+- **Linux**：AppImage 改在 Ubuntu 22.04 的容器中建置，仍是 glibc 2.35 以上
+
+**下載**：
+
+- Windows 10（1809 以上）與 11，64 位元：`Tsuzuku-1.0.5-windows-x64-setup.exe`（安裝檔）、`Tsuzuku-1.0.5-windows-x64-portable.zip`（可攜版）。安裝在之前的 1.0 上，設定、書籤與閱讀歷史都會保留
+- glibc 2.35 以上的 Linux（Ubuntu 22.04、Debian 12 以上）：`Tsuzuku-1.0.5-x86_64.AppImage`
+- `SHA256SUMS.txt` 是每個檔案的 SHA-256。`-symbols` 的檔案用於分析當機，執行 Tsuzuku 不需要
+
+安裝與使用的方式見[使用手冊](https://github.com/terry0174/tsuzuku/blob/main/docs/USER_GUIDE.zh-TW.md)。
+
+**已知的限制**：
+
+- 沒有程式碼簽章：Windows 可能顯示「Windows 已保護您的電腦」（按「其他資訊」，再按「仍要執行」）；開著「智慧型應用程式控制」的 Windows 11 會擋下
+- 不支援：HEIC 與 HEIF 圖片、有密碼的壓縮檔、分割的 RAR 壓縮檔；macOS
+
 ## 1.0.4
 
 Fixes for 1.0.3. / 1.0.3 的修正。
