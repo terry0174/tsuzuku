@@ -177,6 +177,9 @@ jobs:
             libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xkb1 libxcb-xinerama0 \
             libxcb-util1 libxrender1 libxi6 libsm6 libice6 \
             libwayland-cursor0 libwayland-egl1 xvfb xauth fonts-dejavu-core
+          # 22.04's pip builds aqtinstall's wheel with the system's old
+          # setuptools mixed in, which fails: a recent pip first.
+          python3 -m pip install --no-cache-dir --upgrade pip setuptools wheel
           python3 -m pip install --no-cache-dir 'cmake~=3.31.0'
           cmake --version
 
