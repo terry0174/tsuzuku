@@ -172,12 +172,19 @@ void PageSizeScanner::ReadNext()
                 bool keep = false;
                 try {
                     LoadError error;
-                    const std::optional<ImageHeader> header =
-                        loader->ReadHeader(path, animated_too, &error);
+                    std::optional<ImageHeader> header;
+                    // Only in the cloud: reading the header would download
+                    // all of it (docs/milestones/M25-fixes-and-release.md).
+                    // Not read, as a file that could not be: tried again at
+                    // the next Scan(), once it may be on the computer.
+                    const bool in_the_cloud = loader->IsOnlyInTheCloud(path);
+                    if (!in_the_cloud) {
+                        header = loader->ReadHeader(path, animated_too, &error);
+                    }
                     if (header) {
                         shape = PageShape{header->size, header->animated};
                         keep = true;
-                    } else {
+                    } else if (!in_the_cloud) {
                         // Damaged stays so; not read, it may be read next time.
                         keep = error.reason != LoadError::Reason::ReadFailed &&
                                error.reason != LoadError::Reason::OutOfMemory;

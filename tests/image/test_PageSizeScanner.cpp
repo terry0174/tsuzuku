@@ -77,6 +77,7 @@ private slots:
     void scan_unreadableFile_countsAsReadWithoutASize();
     void scan_readFailedBefore_isReadAgainNextScan();
     void scan_threwBefore_isReadAgainNextScan();
+    void scan_pageOnlyInTheCloud_isNotReadUntilItIsLocal();
     void learn_pageLoaded_knownAsLoadedFromThen();
     void learn_beforeItsHeaderIsRead_theHeaderDoesNotReplaceIt();
     void scan_animations_onlyWhenAskedFor();
@@ -307,6 +308,30 @@ void TestPageSizeScanner::scan_threwBefore_isReadAgainNextScan()
     QVERIFY(finished.wait());
     QCOMPARE(backend_->GetHeadReadCount(pages[0].path), 1);
     QCOMPARE(backend_->GetHeadReadCount(pages[1].path), 2);
+}
+
+void TestPageSizeScanner::scan_pageOnlyInTheCloud_isNotReadUntilItIsLocal()
+{
+    // Reading its header would download all of it (docs/milestones/
+    // M25-fixes-and-release.md): upright meanwhile, as a page not read yet;
+    // read at a Scan() once it is on the computer (opened, so downloaded).
+    const QList<VfsNode> pages = AddPages(*backend_, 2);
+    backend_->SetOnlyInTheCloud(pages[1].path.host);
+    PageSizeScanner scanner(*loader_, *scheduler_);
+    QSignalSpy finished(&scanner, &PageSizeScanner::Finished);
+
+    scanner.Scan(pages, 0, false);
+    QVERIFY(finished.wait());
+    QCOMPARE(backend_->GetHeadReadCount(pages[1].path), 0);
+    QCOMPARE(backend_->GetReadCount(pages[1].path), 0);
+    QCOMPARE(scanner.GetShapes()[0].size, QSize(600, 800));
+    QVERIFY(scanner.GetShapes()[1].size.isEmpty());
+
+    backend_->SetLocal(pages[1].path.host);
+    scanner.Scan(pages, 0, false);
+    QVERIFY(finished.wait());
+    QCOMPARE(backend_->GetHeadReadCount(pages[1].path), 1);
+    QCOMPARE(scanner.GetShapes()[1].size, QSize(600, 800));
 }
 
 void TestPageSizeScanner::learn_pageLoaded_knownAsLoadedFromThen()

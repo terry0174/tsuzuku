@@ -25,7 +25,9 @@ class ImageLoader;
 // results come in batches of a task each, of up to kBatchPages pages or about
 // kBatchMs. What was read stays known for the run of the program, by path,
 // size and modification time: a book opened again needs no reading. A file
-// that could not be read is read again at the next Scan() (M24).
+// that could not be read is read again at the next Scan() (M24). A page only
+// in the cloud is not read, which would download it, but taken as one that
+// could not be (docs/milestones/M25-fixes-and-release.md).
 class PageSizeScanner : public QObject {
     Q_OBJECT
 

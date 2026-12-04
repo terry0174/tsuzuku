@@ -152,6 +152,11 @@ std::optional<LoadedImage> ImageLoader::Decode(const VfsPath& path, QByteArrayVi
     return Decode(path, data, LoadOptions{}, error);
 }
 
+bool ImageLoader::IsOnlyInTheCloud(const VfsPath& path) const
+{
+    return vfs_.IsOnlyInTheCloud(path);
+}
+
 std::optional<ImageHeader> ImageLoader::ReadHeader(const VfsPath& path, bool animated_too,
                                                    LoadError* error, qint64 read_size) const
 {

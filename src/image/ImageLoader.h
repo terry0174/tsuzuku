@@ -153,6 +153,12 @@ public:
     std::optional<ImageHeader> ReadHeader(const VfsPath& path, bool animated_too, LoadError* error,
                                           qint64 read_size = kHeaderReadSize) const;
 
+    // Whether reading path would download a file only in the cloud first
+    // (Vfs::IsOnlyInTheCloud()): what reads in the background leaves such a
+    // file alone (docs/milestones/M25-fixes-and-release.md). Asks for
+    // attributes only. Call it from a background thread.
+    bool IsOnlyInTheCloud(const VfsPath& path) const;
+
     // A failure that loading did not report itself: an exception thrown in a
     // background task, for example when memory runs out while reading a large
     // file. exception: null when it was not a std::exception. Logged like the
