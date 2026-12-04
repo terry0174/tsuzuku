@@ -193,4 +193,19 @@ VfsListing FileSystemBackend::ListNames(const VfsPath& container, const StopRequ
     return ListFolder(container, false, stop);
 }
 
+bool FileSystemBackend::IsOnlyInTheCloud(const VfsPath& path)
+{
+#ifdef Q_OS_WIN
+    // OneDrive's placeholders are RECALL_ON_DATA_ACCESS (docs/milestones/
+    // M25-fixes-and-release.md, measured). Not RECALL_ON_OPEN: it has the
+    // value of FILE_ATTRIBUTE_EA, which files with extended attributes have.
+    constexpr DWORD kInTheCloud = FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS | FILE_ATTRIBUTE_OFFLINE;
+    const DWORD attributes = GetFileAttributesW(WindowsPath(path.host).c_str());
+    return attributes != INVALID_FILE_ATTRIBUTES && (attributes & kInTheCloud) != 0;
+#else
+    static_cast<void>(path);
+    return false;
+#endif
+}
+
 }  // namespace tsuzuku

@@ -50,6 +50,12 @@ VfsData Vfs::ReadHead(const VfsPath& path, qint64 size)
     return file_system_.ReadHead(path, size);
 }
 
+bool Vfs::IsOnlyInTheCloud(const VfsPath& path)
+{
+    // Inside an archive: the archive's file is what is read.
+    return file_system_.IsOnlyInTheCloud(VfsPath{path.host, QString()});
+}
+
 VfsListing Vfs::List(const VfsPath& container, const SortOptions& sort)
 {
     QElapsedTimer timer;

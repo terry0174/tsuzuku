@@ -109,6 +109,21 @@ public:
         folders_.remove(VfsPath{folder, QString()});
     }
 
+    // IsOnlyInTheCloud() is true for path from now on (a file on the file
+    // system that only a cloud service has: docs/milestones/
+    // M25-fixes-and-release.md), until SetLocal(path).
+    void SetOnlyInTheCloud(const QString& path)
+    {
+        const QMutexLocker lock(&mutex_);
+        in_the_cloud_.insert(VfsPath{path, QString()});
+    }
+
+    void SetLocal(const QString& path)
+    {
+        const QMutexLocker lock(&mutex_);
+        in_the_cloud_.remove(VfsPath{path, QString()});
+    }
+
     // Listing folder waits until Unblock(folder), to test listings that take long.
     void Block(const QString& folder)
     {
@@ -222,6 +237,12 @@ public:
             return VfsData{{}, VfsError{VfsError::Kind::NotFound, path, QString()}};
         }
         return VfsData{files_.value(path).left(size), std::nullopt};
+    }
+
+    bool IsOnlyInTheCloud(const VfsPath& path) override
+    {
+        const QMutexLocker lock(&mutex_);
+        return in_the_cloud_.contains(path);
     }
 
     int GetListCount() const
@@ -350,6 +371,7 @@ private:
     QHash<VfsPath, QByteArray> files_;
     QSet<VfsPath> throwing_;
     QSet<VfsPath> throwing_lists_;
+    QSet<VfsPath> in_the_cloud_;
     QSet<QString> blocked_;
     QHash<QString, int> passes_;  // listings let through before blocking
     QWaitCondition unblocked_;

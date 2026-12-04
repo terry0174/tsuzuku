@@ -88,6 +88,10 @@ private slots:
     void findCover_foldersAndArchives_takesTheFirstByName();
     void findCover_archiveCountsAsALevel();
     void findCover_containerCannotBeListed_givesTheReason();
+    // Only in the cloud (docs/milestones/M25-fixes-and-release.md).
+    void isOnlyInTheCloud_fileInTheCloud_isTrue();
+    void isOnlyInTheCloud_insideAnArchiveInTheCloud_isTrue();
+    void isOnlyInTheCloud_localFile_isFalse();
 
 private:
     // The example in docs/project_plan.md (虛擬檔案系統, 導覽範例).
@@ -789,6 +793,34 @@ void TestVfs::findCover_archiveCountsAsALevel()
                                 {{QStringLiteral("b"), NodeKind::Folder}});
     archives_->AddArchiveFolder(VfsPath{zip, QStringLiteral("a/b")}, {{QStringLiteral("001.jpg")}});
     QCOMPARE(vfs.FindCover(Host(series)), std::optional<VfsPath>());
+}
+
+void TestVfs::isOnlyInTheCloud_fileInTheCloud_isTrue()
+{
+    const QString image = work_ + QStringLiteral("/cover.jpg");
+    backend_->SetOnlyInTheCloud(image);
+    Vfs vfs(*backend_, *archives_);
+    QVERIFY(vfs.IsOnlyInTheCloud(Host(image)));
+}
+
+void TestVfs::isOnlyInTheCloud_insideAnArchiveInTheCloud_isTrue()
+{
+    // Reading an image inside it opens the archive: the file on the file
+    // system that the cloud service has.
+    const QString archive = work_ + QStringLiteral("/第01卷.zip");
+    backend_->SetOnlyInTheCloud(archive);
+    Vfs vfs(*backend_, *archives_);
+    QVERIFY(vfs.IsOnlyInTheCloud(VfsPath{archive, QStringLiteral("001.jpg")}));
+    QVERIFY(vfs.IsOnlyInTheCloud(Host(archive)));
+}
+
+void TestVfs::isOnlyInTheCloud_localFile_isFalse()
+{
+    backend_->SetOnlyInTheCloud(work_ + QStringLiteral("/第01卷.zip"));
+    Vfs vfs(*backend_, *archives_);
+    QVERIFY(!vfs.IsOnlyInTheCloud(Host(work_ + QStringLiteral("/cover.jpg"))));
+    QVERIFY(!vfs.IsOnlyInTheCloud(
+        VfsPath{work_ + QStringLiteral("/第02卷.zip"), QStringLiteral("001.jpg")}));
 }
 
 }  // namespace tsuzuku

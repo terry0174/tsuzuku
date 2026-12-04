@@ -13,6 +13,10 @@ public:
     VfsListing ListNames(const VfsPath& container, const StopRequested& stop) override;
     VfsData Read(const VfsPath& path, qint64 max_size) override;
     VfsData ReadHead(const VfsPath& path, qint64 size) override;
+    // Windows: the file's attributes say that only the cloud has its data
+    // (FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS, or the older OFFLINE). Elsewhere
+    // there is no common mark: false.
+    bool IsOnlyInTheCloud(const VfsPath& path) override;
 };
 
 }  // namespace tsuzuku

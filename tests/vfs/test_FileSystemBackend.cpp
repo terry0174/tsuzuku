@@ -50,6 +50,12 @@ private slots:
     void readHead_shortFile_returnsItAll();
     void readHead_missingFile_returnsNotFound();
     void readHead_folder_returnsNotAFile();
+    // Only in the cloud (docs/milestones/M25-fixes-and-release.md).
+    void isOnlyInTheCloud_file_isFalse();
+    void isOnlyInTheCloud_missingFile_isFalse();
+#ifdef Q_OS_WIN
+    void isOnlyInTheCloud_offlineFile_isTrue();
+#endif
 };
 
 namespace {
@@ -578,6 +584,48 @@ void TestFileSystemBackend::readHead_folder_returnsNotAFile()
     QVERIFY(data.error.has_value());
     QCOMPARE(data.error->kind, VfsError::Kind::NotAFile);
 }
+
+void TestFileSystemBackend::isOnlyInTheCloud_file_isFalse()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath(QStringLiteral("001.jpg"));
+    CreateFile(path, 10);
+
+    FileSystemBackend backend;
+    QVERIFY(!backend.IsOnlyInTheCloud(VfsPath{path, QString()}));
+    QVERIFY(!backend.IsOnlyInTheCloud(VfsPath{dir.path(), QString()}));
+}
+
+void TestFileSystemBackend::isOnlyInTheCloud_missingFile_isFalse()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+
+    FileSystemBackend backend;
+    QVERIFY(
+        !backend.IsOnlyInTheCloud(VfsPath{dir.filePath(QStringLiteral("none.jpg")), QString()}));
+}
+
+#ifdef Q_OS_WIN
+void TestFileSystemBackend::isOnlyInTheCloud_offlineFile_isTrue()
+{
+    // OneDrive marks its placeholders FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS,
+    // which only a file system filter can set (M25, measured); a program can
+    // set the older FILE_ATTRIBUTE_OFFLINE, which counts too.
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath(QStringLiteral("001.jpg"));
+    CreateFile(path, 10);
+    const std::wstring native = WindowsPath(path);
+    QVERIFY(SetFileAttributesW(native.c_str(), FILE_ATTRIBUTE_OFFLINE));
+
+    FileSystemBackend backend;
+    const bool in_the_cloud = backend.IsOnlyInTheCloud(VfsPath{path, QString()});
+    QVERIFY(SetFileAttributesW(native.c_str(), FILE_ATTRIBUTE_NORMAL));
+    QVERIFY(in_the_cloud);
+}
+#endif
 
 }  // namespace tsuzuku
 

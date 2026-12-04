@@ -63,6 +63,18 @@ public:
     // For the headers of images (docs/milestones/M13-double-page.md, 讀取頁面
     // 的尺寸). Thread-safe; call it from a background thread.
     virtual VfsData ReadHead(const VfsPath& path, qint64 size) = 0;
+
+    // Whether the file at path is only in the cloud, a placeholder of a cloud
+    // service (OneDrive's Files On-Demand and the like, docs/milestones/
+    // M25-fixes-and-release.md): reading any of it downloads all of it first.
+    // Asks for the file's attributes only, which downloads nothing. False for
+    // what cannot be told, and by default. Thread-safe; a network drive may
+    // take a while to answer, so call it from a background thread.
+    virtual bool IsOnlyInTheCloud(const VfsPath& path)
+    {
+        static_cast<void>(path);
+        return false;
+    }
 };
 
 }  // namespace tsuzuku

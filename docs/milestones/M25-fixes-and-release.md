@@ -77,7 +77,7 @@
 
 - [x] 1. 版本號改為 1.0.5（`CMakeLists.txt`、`vcpkg.json`）
 - [x] 2. OneDrive 的實測（現況 1.4，待確認問題 1）：只在雲端的檔案的屬性；讀屬性、列出不會下載；讀一部分會下載多少；1.0.4 在只在雲端的資料夾中的行為。結果記在工作紀錄，決定判斷用的屬性
-- [ ] 3. 只在雲端的判斷（設計重點 1.1）。要加的測試：`test_FileSystemBackend`（Windows）：以 `SetFileAttributesW` 設了 `FILE_ATTRIBUTE_OFFLINE` 的檔案算只在雲端，一般的檔案不算（`RECALL_ON_DATA_ACCESS` 程式不能自己設定，以實測確認）
+- [x] 3. 只在雲端的判斷（設計重點 1.1）。要加的測試：`test_FileSystemBackend`（Windows）：以 `SetFileAttributesW` 設了 `FILE_ATTRIBUTE_OFFLINE` 的檔案算只在雲端，一般的檔案不算（`RECALL_ON_DATA_ACCESS` 程式不能自己設定，以實測確認）
 - [ ] 4. 縮圖與封面（1.2）。要加的測試：`test_ThumbnailService`（假的 backend 標示只在雲端、記錄讀取的次數）：只在雲端的圖片沒有縮圖、沒有錯誤、沒有讀取（修正前讀 1 次）；只在雲端的壓縮檔不開啟；資料夾的第一張圖只在雲端時沒有封面、沒有讀取；`test_Vfs`：找封面時往下遇到只在雲端的壓縮檔就停止
 - [ ] 5. 背景讀取頁的尺寸（1.3）。要加的測試：`test_PageSizeScanner`：只在雲端的頁不讀、尺寸仍是未知；顯示之後知道
 - [ ] 6. 檔案操作途中的封面（2）。要加的測試：`test_ArchiveBackend`：暫停開啟期間，那些位置之下的壓縮檔開不了（暫時的）、其他位置照常、結束後可以開啟；正在讀的讀完就關閉；`test_FileActions`（Windows）：子資料夾中的壓縮檔正在被讀時改名、刪除那個子資料夾，成功（修正前「存取被拒」）；`test_ThumbnailService`：暫停開啟時的封面沒有錯誤
@@ -143,6 +143,7 @@
   - 讀一部分就下載整個檔案：CBZ（6.9 MB）結尾的 64 KB（開啟 ZIP 時讀目錄的位置）、一張圖開頭的 64 KB（讀檔頭），讀完佔用都等於檔案的大小；「釋放空間」的標示也被清掉，檔案之後留在電腦上
   - 1.0.4（可攜版，截圖模式）以縮圖模式開這個資料夾（CBZ、放圖片的資料夾、只放一個 CBZ 的資料夾）：下載了 CBZ（它的封面）、資料夾的第一張圖、子資料夾中的 CBZ（資料夾的封面要打開它），共約 15 MB。以閱讀模式開 19 頁的資料夾：截圖前的幾秒已下載 3 頁，背景讀每一頁的檔頭會繼續到整本
   - 測試資料夾留在 OneDrive，給驗收清單第 2～4 項用，驗收後刪除
+- 工作項目 3：`IVfsBackend::IsOnlyInTheCloud()`（預設否）；Windows 的檔案系統看 `RECALL_ON_DATA_ACCESS` 與 `OFFLINE`；`Vfs::IsOnlyInTheCloud()` 對壓縮檔中的路徑看壓縮檔本身。新的測試修正前失敗（`OFFLINE` 的檔案、只在雲端的壓縮檔中的路徑），修正後通過；建置沒有警告，110 個測試全部通過
 
 ## 驗收紀錄
 

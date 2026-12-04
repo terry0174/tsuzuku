@@ -50,6 +50,12 @@ public:
     // shorter (IVfsBackend::ReadHead()). Call it from a background thread.
     VfsData ReadHead(const VfsPath& path, qint64 size);
 
+    // Whether reading path would download a file from the cloud first: path
+    // is only in the cloud (IVfsBackend::IsOnlyInTheCloud()), or is inside an
+    // archive that is. Asks for attributes only. Call it from a background
+    // thread.
+    bool IsOnlyInTheCloud(const VfsPath& path);
+
     // A location from a path given by the user (command line, drag and drop,
     // a file:// URL), made absolute and clean; nothing for a blank text. A
     // path that does not exist on the file system may be inside an archive,
