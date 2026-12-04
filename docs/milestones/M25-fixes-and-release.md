@@ -82,8 +82,8 @@
 - [x] 5. 背景讀取頁的尺寸（1.3）。要加的測試：`test_PageSizeScanner`：只在雲端的頁不讀、尺寸仍是未知；顯示之後知道
 - [x] 6. 檔案操作途中的封面（2）。要加的測試：`test_ArchiveBackend`：暫停開啟期間，那些位置之下的壓縮檔開不了（暫時的）、其他位置照常、結束後可以開啟；正在讀的讀完就關閉；`test_FileActions`（Windows）：子資料夾中的壓縮檔正在被讀時改名、刪除那個子資料夾，成功（修正前「存取被拒」）；`test_ThumbnailService`：暫停開啟時的封面沒有錯誤
 - [x] 7. 存取被拒的說明（3）。要加的測試：`test_FileOperations`：存取被拒的失敗有標示，其他原因的沒有；`test_FileActions`：Windows 上存取被拒的失敗訊息有說明
-- [ ] 8. Linux 的建置改到容器（4.1）：`release.yml`；以 `test-release-*` 的 tag 執行發布流程確認（AppImage 在 22.04、24.04 開啟）
-- [ ] 9. 來源證明、action 釘到 commit、Dependabot、Inno Setup 的版本（4.2～4.4）
+- [x] 8. Linux 的建置改到容器（4.1）：`release.yml`；以 `test-release-*` 的 tag 執行發布流程確認（AppImage 在 22.04、24.04 開啟）
+- [x] 9. 來源證明、action 釘到 commit、Dependabot、Inno Setup 的版本（4.2～4.4）
 - [ ] 10. repo 的設定（5，待確認問題 3）
 - [x] 11. 文件（6）
 - [ ] 12. `CHANGELOG.md` 的 1.0.5；交付前的檢查：程式碼審查、clang-check、WSL 的 Debug 與 Release、CI、以發布流程做出 1.0.5
@@ -128,6 +128,8 @@
 2. **只在雲端的項目的圖示**（工作項目 4）：圖片畫系統的檔案圖示（與「讀取中」的小圖示不同），資料夾、壓縮檔畫系統的圖示，左下角加雲朵的標示（`cloud.svg`，深淺主題同色）。結果記在縮圖的快取中，離開預覽、閱讀模式回到縮圖模式時丟掉重新判斷（`ThumbnailService::ForgetOnlyInTheCloud()`）：開啟過、已經下載的就做出縮圖；F5 照舊全部重做
 3. **檔案操作途中的封面**（工作項目 6）：`ArchiveBackend::HoldOff()` 取代 M24 的 `ReleasingItems()` 訊號。暫停開啟時，開那些位置之下的壓縮檔得到新的錯誤種類 `Busy`（介面上是「正在進行檔案操作」），不是錯誤：封面的工作遇到它就結束、不留結果（不快取、不列入錯誤清單）；操作結束時 `FileActions::HoldEnded()`，縮圖區重新要求還沒有縮圖的項目。正在開啟（`Get()` 讀目錄的期間）的壓縮檔另外記著，也算開著；解壓縮才能列出的（壓縮過的 TAR、solid RAR 5）在項目之間被要求停止。背景的操作開始前最多等 5 秒；改名失敗時等它們關閉（最多 5 秒）再試一次，不論失敗的原因：重試很便宜，判斷是不是壓縮檔造成的反而有時間差
 4. **存取被拒的判斷**（工作項目 7）：Qt 的檔案函式只給系統的訊息、不給錯誤碼，所以依 Windows 對 `ERROR_ACCESS_DENIED` 的訊息判斷（`IsAccessDenied()`；錯誤碼 5 與 HRESULT `0x80070005` 的訊息相同，實測）。說明只在 Windows：刪除、移動、複製、復原的失敗清單之後一次，改名失敗的原因之後，新增資料夾失敗時狀態列的訊息之後
+5. **程式碼審查之後的暫停開啟**（實作時的決定 3 的調整）：背景的操作在 `finished()` 之後（資料夾已經在重新列出）才結束暫停，改名在重新列出之後；縮圖區正在重新列出時不另外要求，暫停中的縮圖由 ThumbnailService 發出 `ThumbnailHeldOff()`，縮圖區 250 毫秒後再要求，直到操作結束。改名在介面執行緒等壓縮檔關閉最多 1 秒（原本 5 秒）：更大的 solid 壓縮檔正在讀封面時，改名照舊失敗並說明原因。新增資料夾失敗時只說明勒索軟體防護（`ProtectionHint()`）
+6. **來源證明**（工作項目 9）：每次執行都產生，以發布流程試跑做出的檔案也有，發布前可以確認這一步；它們的 tag 是 `test-release-*`，所以使用手冊與 CHANGELOG 的確認指令限定 `--source-ref refs/tags/v<版本>`，只有為那個版本的發布建置的檔案通過
 
 ## 驗收說明
 
@@ -159,6 +161,12 @@
 - 工作項目 6：`ArchiveBackend::HoldOff()`（`Hold::WaitUntilClosed()`）、`VfsError::Kind::Busy`、`Vfs::FindCover()` 往下遇到 Busy 也回報、ThumbnailService 不留 Busy 的結果、FileActions 以 hold 包住改名、移動、刪除、貼上、復原（實作時的決定 3）。7 個新測試修正前失敗（以 stub 編譯；改名的是「存取被拒」），修正後通過；牽涉時序的 4 個各跑 20 次都通過；建置沒有警告，110 個測試全部通過；翻譯已更新
 - 工作項目 7：`IsAccessDenied()`；`FileActions::FailuresText()`、`WithAccessHint()`、`AccessHint()`（實作時的決定 4）。新的測試修正前失敗（以 stub 編譯；改名的測試先確認原因是「存取被拒」），修正後通過；建置沒有警告，110 個測試全部通過；翻譯已更新
 - 工作項目 11：README（英文、正體中文）加上不連網路、確認下載的檔案；使用手冊（英文、正體中文）加上每一版的 SmartScreen、智慧型應用程式控制、ARM、Linux 的 RHEL 9 與 FUSE 3、確認下載的檔案（`gh attestation verify`），常見問題的勒索軟體防護與 AppImage
+- 工作項目 8：發布流程的 Linux 工作改在容器中。第一次試跑（47333372228）在安裝 Qt 時失敗：Ubuntu 22.04 的 pip 22.0 建置 aqtinstall 時混用系統的舊 setuptools，改為先更新 pip（`b56ef7c`）；第二次（47333834458，`test-release-m25-2`）全部通過：容器中建置、glibc 2.35 的檢查、在容器中（解開後執行）與 24.04 上（以 FUSE）開啟
+- 工作項目 9：來源證明在 Windows 與 Linux 的工作中產生；以第二次試跑的 AppImage 確認：`gh attestation verify … --source-ref refs/tags/test-release-m25-2` 通過，限定 `refs/tags/v1.0.5` 時失敗（「expected … v1.0.5, got … test-release-m25-2」）。第三方的 action 釘到 commit（ci.yml、release.yml 各處）、Dependabot、Inno Setup 7.1.1
+- 程式碼審查（`/code-review`）8 項：
+  - 修正 4 項（3 個 commit）：(1) 操作結束時立刻重新要求縮圖，被刪除、移走的項目還在畫面上，可能出現「找不到」的錯誤；(2) 暫停中的結果晚到時那一格可能一直是讀取中；(3) 改名在介面執行緒最多等 5 秒（以上 `448b085`，實作時的決定 5）；(7) 新增資料夾失敗時的說明提到開著的檔案（`95575d8`）
+  - 改文件 1 項：(8) 試跑做出的檔案也有來源證明：保留（發布前要確認這一步），確認的指令加上 `--source-ref refs/tags/v<版本>`（`9a9b45d`，實作時的決定 6）
+  - 不修改 3 項：(4) 開啟途中剛好改了檔名編碼的設定，那個不保留的壓縮檔不會被等：要三件事同時發生，寫不出穩定的測試，結果是操作失敗並說明原因；(5) 背景的錯誤檢查略過暫停中的項目：重新列出後會重新檢查；(6) `OFFLINE` 可能誤判：實作時的決定 1，它是「資料不在本機」的屬性，HSM 也用，而且只有它能在測試中設定
 
 ## 驗收紀錄
 
