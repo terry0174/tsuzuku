@@ -102,6 +102,7 @@ private slots:
     void wantedNodes_scrolled_areTheVisibleThenTheNextAndPreviousPages();
     void thumbnails_firstScreen_areDrawnAndSignalled();
     void thumbnails_shownAfterBeingHidden_areMadeForTheItemsInView();
+    void thumbnails_heldOff_areAskedForAgainUntilMade();
     void firstScreen_withoutThumbnails_isSignalledAtOnce();
     void failedThumbnail_isReportedOncePerVisit();
     void failedThumbnail_archiveThatCannotBeOpened_isReported();
@@ -2024,6 +2025,23 @@ void TestThumbnailPanel::dragOver_theDraggedItemsThemselves_nothingThere()
              DropAnswer::Refuse);
     QCOMPARE(panel_->DragOver(*data, GlobalOf(RowOf(QStringLiteral("第1卷")))), DropAnswer::Take);
     panel_->DragLeft();
+}
+
+void TestThumbnailPanel::thumbnails_heldOff_areAskedForAgainUntilMade()
+{
+    // A file operation holds what a cover is in (docs/milestones/
+    // M25-fixes-and-release.md, code review): nothing is kept, and it is
+    // asked for again a moment later, until the operation is done.
+    const QString volume = work_ + QStringLiteral("/第1卷");
+    backend_->SetError(volume, VfsError::Kind::Busy);
+    UseThumbnails();
+    QSignalSpy held(service_.get(), &ThumbnailService::ThumbnailHeldOff);
+    NavigateAndWait(work_);
+    QVERIFY(held.wait());
+    QCOMPARE(StateOf(0), int(ThumbnailModel::ThumbnailState::Loading));  // 第1卷
+    QVERIFY(held.wait());                                                // again, while it is held
+    backend_->ClearError(volume);
+    QTRY_VERIFY(StateOf(0) != int(ThumbnailModel::ThumbnailState::Loading));
 }
 
 }  // namespace tsuzuku

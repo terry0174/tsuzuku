@@ -160,6 +160,10 @@ public:
     void ForgetOnlyInTheCloud();
 
 signals:
+    // A thumbnail not made: a file operation held off what it is in
+    // (VfsError::Kind::Busy; docs/milestones/M25-fixes-and-release.md).
+    // Nothing is kept: to be asked for again a moment later.
+    void ThumbnailHeldOff(const tsuzuku::VfsPath& path);
     // The thumbnail of the item at path was made, or failed.
     void ThumbnailChanged(const tsuzuku::VfsPath& path);
     // done of the total nodes of the check (Check()) are made or failed.

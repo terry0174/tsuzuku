@@ -781,11 +781,13 @@ void FileActions::StartJob(FileJob::Work work, const QString& title, const QStri
     connect(job_, &FileJob::Finished, this, [this, finished = std::move(finished)] {
         job_->deleteLater();  // once its signal has returned
         job_ = nullptr;
-        EndHold();  // the covers held off can be made: the folder is listed again
         // Over before what came of it shows: a box of failures waits for its
         // OK (code review: the loading indicator turned behind it).
         emit BusyChanged(false);
         finished();
+        // After finished(), which lists the folder again: the covers held off
+        // are asked for with its items, not the items gone (code review).
+        EndHold();
         UpdateActions();
     });
 }
@@ -1127,13 +1129,17 @@ void FileActions::Rename(const VfsPath& path, const QString& old_name, const QSt
     // the rename starts makes it fail on Windows, and it is tried again once
     // they are closed (docs/milestones/M25-fixes-and-release.md, M24-R5).
     std::shared_ptr<ArchiveBackend::Hold> hold = HoldOff({path.host});
+    // Once done below: the folder is being listed again (code review).
+    const auto end_hold = qScopeGuard([this, &hold] {
+        if (hold) {
+            hold.reset();
+            emit HoldEnded();
+        }
+    });
     RenameResult result = operations_.Rename(path.host, name);
-    if (result.problem == RenameProblem::Failed && hold && hold->WaitUntilClosed(kWaitForReads)) {
+    if (result.problem == RenameProblem::Failed && hold &&
+        hold->WaitUntilClosed(kWaitForReadsWhileRenaming)) {
         result = operations_.Rename(path.host, name);
-    }
-    if (hold) {
-        hold.reset();
-        emit HoldEnded();
     }
     switch (result.problem) {
         case RenameProblem::None:

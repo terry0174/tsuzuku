@@ -1788,9 +1788,15 @@ void TestFileActions::delete_folderWithAnArchive_holdsItOffUntilDone()
         while_deleting = archives_.List(VfsPath{zip, QString()}).error;
     };
     QSignalSpy ended(actions_.get(), &FileActions::HoldEnded);
+    // Once the folder is being listed again: the covers held off are asked
+    // for with its items, not the items gone (code review).
+    bool listing_when_ended = false;
+    QObject::connect(actions_.get(), &FileActions::HoldEnded, actions_.get(),
+                     [this, &listing_when_ended] { listing_when_ended = navigator_->IsListing(); });
     Select({0});  // Vol 1
     DeleteAndWait();
     shell_.on_trash = {};
+    QVERIFY(listing_when_ended);
     QVERIFY(while_deleting.has_value());
     QCOMPARE(while_deleting->kind, VfsError::Kind::Busy);
     QCOMPARE(ended.count(), 1);

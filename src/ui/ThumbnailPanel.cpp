@@ -159,6 +159,9 @@ ThumbnailPanel::ThumbnailPanel(ContentNavigator& navigator, int thumbnail_size, 
     request_timer_.setSingleShot(true);
     request_timer_.setInterval(0);
     connect(&request_timer_, &QTimer::timeout, this, &ThumbnailPanel::RequestThumbnails);
+    held_off_timer_.setSingleShot(true);
+    held_off_timer_.setInterval(kHeldOffRetryMs);
+    connect(&held_off_timer_, &QTimer::timeout, this, &ThumbnailPanel::RequestThumbnailsAgain);
     connect(&navigator_, &ContentNavigator::LocationChanged, this,
             &ThumbnailPanel::OnLocationChanged);
     connect(&navigator_, &ContentNavigator::ItemsReady, this, &ThumbnailPanel::OnItemsReady);
@@ -193,6 +196,8 @@ void ThumbnailPanel::SetThumbnailService(ThumbnailService* service)
     if (service_) {
         connect(service_, &ThumbnailService::ThumbnailChanged, this,
                 &ThumbnailPanel::OnThumbnailChanged);
+        connect(service_, &ThumbnailService::ThumbnailHeldOff, this,
+                &ThumbnailPanel::OnThumbnailHeldOff);
     }
     model_->SetThumbnailBox(GetThumbnailBox());
     model_->SetThumbnailService(service);
@@ -358,7 +363,19 @@ void ThumbnailPanel::RefreshThumbnails()
 
 void ThumbnailPanel::RequestThumbnailsAgain()
 {
+    if (navigator_.IsListing()) {
+        return;  // asked for once listed (OnItemsReady())
+    }
     ScheduleRequests();
+}
+
+void ThumbnailPanel::OnThumbnailHeldOff(const VfsPath& path)
+{
+    // Of this location's items: again while the operation goes on, until
+    // it is done (a moment apart, not at once: it is still held).
+    if (model_->FindRow(path) >= 0 && !held_off_timer_.isActive()) {
+        held_off_timer_.start();
+    }
 }
 
 void ThumbnailPanel::RefreshThumbnails(const QList<VfsNode>& nodes)

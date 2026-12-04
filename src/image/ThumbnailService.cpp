@@ -465,6 +465,7 @@ void ThumbnailService::OnJobDone(const Key& key, const std::shared_ptr<Job>& job
     jobs_.erase(it);
 
     if (result.held_off) {
+        emit ThumbnailHeldOff(key.path);
         if (checking_.remove(key)) {
             ++check_done_;
             emit CheckProgress(check_done_, check_total_);

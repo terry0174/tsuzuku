@@ -240,6 +240,10 @@ private:
     // How long an operation waits for the archives held off to be closed: a
     // cover being read in them (docs/milestones/M25-fixes-and-release.md).
     static constexpr std::chrono::seconds kWaitForReads{5};
+    // As long when renaming, which runs on the interface's thread: shorter
+    // (code review). A cover still read in a large solid archive then makes
+    // the rename fail, as it would without the wait.
+    static constexpr std::chrono::seconds kWaitForReadsWhileRenaming{1};
 
     // Holds off the archives at or in paths (SetArchives()); none without
     // archives or paths.

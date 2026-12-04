@@ -1194,10 +1194,13 @@ void TestThumbnailService::request_archiveHeldOff_keepsNothingAndIsMadeWhenAsked
     archives_->SetError(VfsPath{archive.path.host, QString()}, VfsError::Kind::Busy);
     ThumbnailService service(*vfs_, *loader_, *scheduler_);
     QSignalSpy changed(&service, &ThumbnailService::ThumbnailChanged);
+    QSignalSpy held(&service, &ThumbnailService::ThumbnailHeldOff);
     service.Request({archive}, kBox);
     QVERIFY(WaitForJobs(service));
     QVERIFY(service.Find(archive, kBox) == nullptr);
     QCOMPARE(changed.count(), 0);
+    QCOMPARE(held.count(), 1);  // to be asked for again (code review)
+    QCOMPARE(held.at(0).at(0).value<VfsPath>(), archive.path);
     archives_->ClearError(archive.path.host);
     service.Request({archive}, kBox);
     QVERIFY(WaitForJobs(service));

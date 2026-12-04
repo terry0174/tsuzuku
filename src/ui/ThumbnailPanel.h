@@ -104,7 +104,8 @@ public:
     void RefreshThumbnails(const QList<VfsNode>& nodes);
     // Asks again for the thumbnails in view not made yet: those a file
     // operation held off (FileActions::HoldEnded(); docs/milestones/
-    // M25-fixes-and-release.md).
+    // M25-fixes-and-release.md). Not while the folder is being listed again:
+    // its items are asked for once listed, not those gone.
     void RequestThumbnailsAgain();
 
     // The prompt to open something: there is no location yet.
@@ -264,6 +265,9 @@ private:
     std::pair<int, int> VisibleRows() const;
     void ScheduleRequests();
     void OnThumbnailChanged(const VfsPath& path);
+    // A thumbnail held off by a file operation (ThumbnailService::
+    // ThumbnailHeldOff()): asked for again in a moment (held_off_timer_).
+    void OnThumbnailHeldOff(const VfsPath& path);
     void ReportIfFailed(const VfsNode& node);
     // Ends the first screen once its thumbnails are all made.
     void CheckFirstScreen();
@@ -319,7 +323,11 @@ private:
     QStackedLayout* pages_ = nullptr;
 
     QPointer<ThumbnailService> service_;
-    QTimer request_timer_;    // gathers the changes of one pass of the event loop
+    QTimer request_timer_;  // gathers the changes of one pass of the event loop
+    // The thumbnails held off by a file operation are asked for again after
+    // it (docs/milestones/M25-fixes-and-release.md, code review).
+    static constexpr int kHeldOffRetryMs = 250;
+    QTimer held_off_timer_;
     QSet<VfsPath> reported_;  // the failed images reported in this visit
     bool first_screen_pending_ = false;
     bool first_screen_known_ = false;  // the items in view have been taken
