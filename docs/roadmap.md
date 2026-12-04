@@ -8,7 +8,7 @@
 
 ## 目前進度
 
-- **進行中**：M25 修正與發布流程（見 [M25-fixes-and-release.md](milestones/M25-fixes-and-release.md)；通過後發布 1.0.5）
+- **驗收中**：M25 修正與發布流程（見 [M25-fixes-and-release.md](milestones/M25-fixes-and-release.md)；通過後發布 1.0.5）
 - **之後**：v1 的後續依序 M26～M32（見「之後的節點」，負責人 2026-12-04）；v2 另行規劃
 - **最近完成**：M24 核心這一側的修正（2026-12-04，見 [M24-core-fixes.md](milestones/M24-core-fixes.md)）：tag `v1.0.4`，**1.0.4 已發布**（2026-12-04，[GitHub Release](https://github.com/terry0174/tsuzuku/releases/tag/v1.0.4)）。之前是 M23 介面這一側的修正，1.0.3 已發布（2026-12-03，[GitHub Release](https://github.com/terry0174/tsuzuku/releases/tag/v1.0.3)）；M22 嚴重問題的修正，1.0.2 已發布（2026-12-02，[GitHub Release](https://github.com/terry0174/tsuzuku/releases/tag/v1.0.2)）；M21 1.0 之後的修正，1.0.1 已發布（2026-12-01，[GitHub Release](https://github.com/terry0174/tsuzuku/releases/tag/v1.0.1)）；M20 打包與發布（1.0），1.0.0 已發布（[GitHub Release](https://github.com/terry0174/tsuzuku/releases/tag/v1.0.0)）
 
@@ -49,7 +49,7 @@
 | M22 | 1.0 之後 | 嚴重問題的修正（1.0.2） | 完成 | 2026-12-02 |
 | M23 | 1.0 之後 | 介面這一側的修正（1.0.3） | 完成 | 2026-12-03 |
 | M24 | 1.0 之後 | 核心這一側的修正（1.0.4） | 完成 | 2026-12-04 |
-| M25 | 1.0 之後 | 修正與發布流程（1.0.5） | 進行中 | |
+| M25 | 1.0 之後 | 修正與發布流程（1.0.5） | 驗收中 | |
 | v2 | — | 另行規劃 | | |
 
 ## 第一階段：完成縮圖模式
@@ -588,12 +588,15 @@ v1 的後續（2026-12-04 負責人）：先做 v1 必做的修正與功能（M2
 
 ---
 
-**文件版本**：2.57
+**文件版本**：2.58
 **最後更新**：2026-12-04
 
 **更新說明**：
 
-**v2.57（本次更新）**：
+**v2.58（本次更新）**：
+- M25 第一次交付（2026-12-04）：工作項目 1～9、11、12 完成（工作項目 10 的 repo 設定等負責人同意），發布流程做出的 1.0.5 交給負責人驗收。M25 狀態改為驗收中
+
+**v2.57**：
 - M25 計畫定案（負責人，2026-12-04）：待確認問題 1～4 照建議（在 OneDrive 實測；只在雲端的項目加上雲朵的角落標示；repo 的設定由 AI 以 gh 設定，設定前列出；Dependabot 每月檢查 action 的更新）。M25 狀態改為進行中
 
 **v2.56**：
