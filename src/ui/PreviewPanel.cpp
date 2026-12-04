@@ -2810,6 +2810,24 @@ void PreviewPanel::OpenAnimation(std::array<std::optional<KeptFrames>, PageLoade
     turn_slot_ = in_turn ? animated.first() : -1;
     turns_by_itself_ = in_turn && animation_autoplay_;
     second_turned_ = false;
+    if (in_turn) {
+        // One known to have nothing to play (its frames from the cache, after
+        // it was played): no state of its own will tell it, so no turns, the
+        // other plays as one alone does (M24-02).
+        for (const int slot : std::as_const(animated)) {
+            if (players_[slot]->CanPlay()) {
+                continue;
+            }
+            turn_slot_ = -1;
+            AnimationPlayer& alone =
+                *players_[slot == animated.first() ? animated.last() : animated.first()];
+            alone.SetLoop(animation_loop_);
+            if (animation_autoplay_ && !alone.IsPlaying()) {
+                alone.PlayJudged();
+            }
+            break;
+        }
+    }
     UpdateAnimationActions();
     UpdateDebugOverlay();
     emit AnimationChanged();

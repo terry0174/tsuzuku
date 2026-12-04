@@ -433,6 +433,7 @@ private slots:
     void doublePageAnimations_inOrder_aRoundEachInTurn();
     void doublePageAnimations_inOrderOneCannotPlay_theOtherPlays_data();
     void doublePageAnimations_inOrderOneCannotPlay_theOtherPlays();
+    void doublePageAnimations_inOrderChosenOnceOneCannotPlay_theOtherPlays();
     void doublePageAnimations_inOrderWithoutLooping_eachPlaysOnce();
     void doublePageAnimations_inOrder_playedAndSteppedInTurn();
     void doublePageAnimations_inOrder_secondJudgedAtItsFirstTurn();
@@ -4639,6 +4640,28 @@ void TestPreviewPanel::doublePageAnimations_inOrderOneCannotPlay_theOtherPlays()
     }
     QVERIFY(PlayRound(first));
     QTRY_VERIFY_WITH_TIMEOUT(first.IsPlaying(), kTimeoutMs);  // on its own, looping
+}
+
+void TestPreviewPanel::doublePageAnimations_inOrderChosenOnceOneCannotPlay_theOtherPlays()
+{
+    // "In reading order" chosen while the two are shown, one of them found
+    // by then to have nothing to play (played together first): its frames
+    // from the cache tell it at once, and the other plays as one alone does
+    // (M24-02: it waited for a turn that never came, on its first frame).
+    QVERIFY(NavigateToDoubleAnimations());
+    backend_->AddFile(JoinPath(kDoubleAnimations, QStringLiteral("002.gif")),
+                      test::WholeFrames(6, 1));
+    const auto panel = MakeDoubleAnimationPanel(QSize(128, 48));
+    QVERIFY(panel);
+    QVERIFY(ShowAndWait(*panel, PathIn(kDoubleAnimations, QStringLiteral("002.gif"))));
+    AnimationPlayer& first = panel->GetAnimation(0);
+    AnimationPlayer& second = panel->GetAnimation(1);
+    QTRY_VERIFY_WITH_TIMEOUT(!first.CanPlay(), kTimeoutMs);
+    QTRY_VERIFY_WITH_TIMEOUT(second.IsPlaying(), kTimeoutMs);
+
+    panel->SetAnimationDoublePage(DoublePageAnimation::InOrder);
+    QVERIFY(!first.CanPlay());
+    QTRY_VERIFY_WITH_TIMEOUT(second.IsPlaying(), kTimeoutMs);
 }
 
 void TestPreviewPanel::doublePageAnimations_inOrderWithoutLooping_eachPlaysOnce()
