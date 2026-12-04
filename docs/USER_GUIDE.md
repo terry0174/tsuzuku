@@ -57,10 +57,10 @@ chmod +x Tsuzuku-*-x86_64.AppImage
 
 ### Checking the files
 
-The release workflow on GitHub attests each file it builds. With the [GitHub CLI](https://cli.github.com/), this checks that a file you downloaded is one of them, and says from which commit it was built:
+The release workflow on GitHub attests each file it builds. With the [GitHub CLI](https://cli.github.com/), this checks that a file you downloaded was built for that version's release, from the commit of its tag:
 
 ```bash
-gh attestation verify Tsuzuku-<version>-x86_64.AppImage -R terry0174/tsuzuku
+gh attestation verify Tsuzuku-<version>-x86_64.AppImage -R terry0174/tsuzuku --source-ref refs/tags/v<version>
 ```
 
 The release's `SHA256SUMS.txt` lists the SHA-256 sums of its files too.

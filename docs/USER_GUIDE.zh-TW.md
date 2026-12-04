@@ -57,10 +57,10 @@ chmod +x Tsuzuku-*-x86_64.AppImage
 
 ### 確認下載的檔案
 
-GitHub 上的發布流程為它做出的每個檔案留下來源證明（attestation）。以 [GitHub CLI](https://cli.github.com/) 可以確認下載的檔案是其中之一，並顯示它是從哪個 commit 建置的：
+GitHub 上的發布流程為它做出的每個檔案留下來源證明（attestation）。以 [GitHub CLI](https://cli.github.com/) 可以確認下載的檔案是為那個版本的發布、從它的 tag 的 commit 建置的：
 
 ```bash
-gh attestation verify Tsuzuku-<版本>-x86_64.AppImage -R terry0174/tsuzuku
+gh attestation verify Tsuzuku-<版本>-x86_64.AppImage -R terry0174/tsuzuku --source-ref refs/tags/v<版本>
 ```
 
 Release 中的 `SHA256SUMS.txt` 也列出各個檔案的 SHA-256。

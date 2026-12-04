@@ -39,8 +39,10 @@ jobs:
     name: Windows packages
     runs-on: windows-2025
     # Attestations of where the files come from (docs/milestones/
-    # M25-fixes-and-release.md): `gh attestation verify <file> -R
-    # terry0174/tsuzuku` (docs/USER_GUIDE.md).
+    # M25-fixes-and-release.md), on every run: those of a test run are of
+    # its tag, a release's of v<version>, which `gh attestation verify
+    # <file> -R terry0174/tsuzuku --source-ref refs/tags/v<version>` checks
+    # (docs/USER_GUIDE.md).
     permissions:
       contents: read
       id-token: write
@@ -148,8 +150,10 @@ jobs:
     container: ubuntu:22.04
     timeout-minutes: 150
     # Attestations of where the files come from (docs/milestones/
-    # M25-fixes-and-release.md): `gh attestation verify <file> -R
-    # terry0174/tsuzuku` (docs/USER_GUIDE.md).
+    # M25-fixes-and-release.md), on every run: those of a test run are of
+    # its tag, a release's of v<version>, which `gh attestation verify
+    # <file> -R terry0174/tsuzuku --source-ref refs/tags/v<version>` checks
+    # (docs/USER_GUIDE.md).
     permissions:
       contents: read
       id-token: write
