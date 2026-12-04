@@ -250,6 +250,18 @@ bool DeleteForGood(const QString& path, QString* error)
     return DeleteTree(path, path, error);
 }
 
+bool IsAccessDenied(const QString& reason)
+{
+#ifdef Q_OS_WIN
+    // Qt's file functions give the message only, not the code.
+    static const QString denied = qt_error_string(ERROR_ACCESS_DENIED).trimmed();
+    return !denied.isEmpty() && reason.contains(denied);
+#else
+    static_cast<void>(reason);
+    return false;
+#endif
+}
+
 bool DeleteFileForGood(const QString& path, QString* error)
 {
     // QFile::remove() removes no folder.

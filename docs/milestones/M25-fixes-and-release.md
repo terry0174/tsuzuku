@@ -81,7 +81,7 @@
 - [x] 4. 縮圖與封面（1.2）。要加的測試：`test_ThumbnailService`（假的 backend 標示只在雲端、記錄讀取的次數）：只在雲端的圖片沒有縮圖、沒有錯誤、沒有讀取（修正前讀 1 次）；只在雲端的壓縮檔不開啟；資料夾的第一張圖只在雲端時沒有封面、沒有讀取；`test_Vfs`：找封面時往下遇到只在雲端的壓縮檔就停止
 - [x] 5. 背景讀取頁的尺寸（1.3）。要加的測試：`test_PageSizeScanner`：只在雲端的頁不讀、尺寸仍是未知；顯示之後知道
 - [x] 6. 檔案操作途中的封面（2）。要加的測試：`test_ArchiveBackend`：暫停開啟期間，那些位置之下的壓縮檔開不了（暫時的）、其他位置照常、結束後可以開啟；正在讀的讀完就關閉；`test_FileActions`（Windows）：子資料夾中的壓縮檔正在被讀時改名、刪除那個子資料夾，成功（修正前「存取被拒」）；`test_ThumbnailService`：暫停開啟時的封面沒有錯誤
-- [ ] 7. 存取被拒的說明（3）。要加的測試：`test_FileOperations`：存取被拒的失敗有標示，其他原因的沒有；`test_FileActions`：Windows 上存取被拒的失敗訊息有說明
+- [x] 7. 存取被拒的說明（3）。要加的測試：`test_FileOperations`：存取被拒的失敗有標示，其他原因的沒有；`test_FileActions`：Windows 上存取被拒的失敗訊息有說明
 - [ ] 8. Linux 的建置改到容器（4.1）：`release.yml`；以 `test-release-*` 的 tag 執行發布流程確認（AppImage 在 22.04、24.04 開啟）
 - [ ] 9. 來源證明、action 釘到 commit、Dependabot、Inno Setup 的版本（4.2～4.4）
 - [ ] 10. repo 的設定（5，待確認問題 3）
@@ -127,6 +127,7 @@
 1. **只在雲端的判斷**（工作項目 2 的實測）：OneDrive 只在雲端的檔案是 `FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS`，沒有 `OFFLINE`。判斷以 `RECALL_ON_DATA_ACCESS` 為主，`OFFLINE` 也算（舊的方式、其他服務）
 2. **只在雲端的項目的圖示**（工作項目 4）：圖片畫系統的檔案圖示（與「讀取中」的小圖示不同），資料夾、壓縮檔畫系統的圖示，左下角加雲朵的標示（`cloud.svg`，深淺主題同色）。結果記在縮圖的快取中，離開預覽、閱讀模式回到縮圖模式時丟掉重新判斷（`ThumbnailService::ForgetOnlyInTheCloud()`）：開啟過、已經下載的就做出縮圖；F5 照舊全部重做
 3. **檔案操作途中的封面**（工作項目 6）：`ArchiveBackend::HoldOff()` 取代 M24 的 `ReleasingItems()` 訊號。暫停開啟時，開那些位置之下的壓縮檔得到新的錯誤種類 `Busy`（介面上是「正在進行檔案操作」），不是錯誤：封面的工作遇到它就結束、不留結果（不快取、不列入錯誤清單）；操作結束時 `FileActions::HoldEnded()`，縮圖區重新要求還沒有縮圖的項目。正在開啟（`Get()` 讀目錄的期間）的壓縮檔另外記著，也算開著；解壓縮才能列出的（壓縮過的 TAR、solid RAR 5）在項目之間被要求停止。背景的操作開始前最多等 5 秒；改名失敗時等它們關閉（最多 5 秒）再試一次，不論失敗的原因：重試很便宜，判斷是不是壓縮檔造成的反而有時間差
+4. **存取被拒的判斷**（工作項目 7）：Qt 的檔案函式只給系統的訊息、不給錯誤碼，所以依 Windows 對 `ERROR_ACCESS_DENIED` 的訊息判斷（`IsAccessDenied()`；錯誤碼 5 與 HRESULT `0x80070005` 的訊息相同，實測）。說明只在 Windows：刪除、移動、複製、復原的失敗清單之後一次，改名失敗的原因之後，新增資料夾失敗時狀態列的訊息之後
 
 ## 驗收說明
 
@@ -156,6 +157,7 @@
 - 繼續（同日，負責人：繼續 M25）：工作目錄中的工作項目 5 與暫停時另存的 patch 相同
 - 工作項目 5：`ImageLoader::IsOnlyInTheCloud()`；`PageSizeScanner` 不讀只在雲端的頁，當成讀不到（尺寸未知，下次掃描再判斷）。新的測試修正前失敗、修正後通過；建置沒有警告，110 個測試全部通過
 - 工作項目 6：`ArchiveBackend::HoldOff()`（`Hold::WaitUntilClosed()`）、`VfsError::Kind::Busy`、`Vfs::FindCover()` 往下遇到 Busy 也回報、ThumbnailService 不留 Busy 的結果、FileActions 以 hold 包住改名、移動、刪除、貼上、復原（實作時的決定 3）。7 個新測試修正前失敗（以 stub 編譯；改名的是「存取被拒」），修正後通過；牽涉時序的 4 個各跑 20 次都通過；建置沒有警告，110 個測試全部通過；翻譯已更新
+- 工作項目 7：`IsAccessDenied()`；`FileActions::FailuresText()`、`WithAccessHint()`、`AccessHint()`（實作時的決定 4）。新的測試修正前失敗（以 stub 編譯；改名的測試先確認原因是「存取被拒」），修正後通過；建置沒有警告，110 個測試全部通過；翻譯已更新
 
 ## 驗收紀錄
 

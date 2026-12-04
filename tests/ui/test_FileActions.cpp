@@ -22,6 +22,11 @@
 #include <thread>
 #include <utility>
 
+#ifdef Q_OS_WIN
+#define NOMINMAX
+#include <windows.h>  // ERROR_ACCESS_DENIED
+#endif
+
 #include "../archive/LibarchiveWriter.h"
 #include "../archive/ZipWriter.h"
 #include "../core/FakeShell.h"
@@ -216,6 +221,10 @@ private slots:
     void rename_folderWhileAnArchiveInItIsOpened_renamesIt();
 #endif
     void delete_folderWithAnArchive_holdsItOffUntilDone();
+    void failuresText_accessDenied_saysWhyOnWindows();
+#ifdef Q_OS_WIN
+    void rename_folderWithAFileOpen_saysWhyAccessIsDenied();
+#endif
     void rename_whileAnotherRuns_isRefused();
     void newFolder_inAFolder_makesItSelectsItAndEditsItsName();
     void newFolder_nameTaken_takesTheNextNumber();
@@ -1788,6 +1797,56 @@ void TestFileActions::delete_folderWithAnArchive_holdsItOffUntilDone()
     QVERIFY(!archives_.IsHeldOff(zip));
     QCOMPARE(shell_.trashed, QStringList{Data(QStringLiteral("Vol 1"))});
 }
+
+void TestFileActions::failuresText_accessDenied_saysWhyOnWindows()
+{
+    // docs/milestones/M25-fixes-and-release.md: once, after the items.
+    const QList<FileOperationFailure> others{
+        {Data(QStringLiteral("01.png")), QStringLiteral("cannot move")}};
+    QVERIFY(!FileActions::FailuresText(others).contains(FileActions::AccessHint()) ||
+            FileActions::AccessHint().isEmpty());
+#ifdef Q_OS_WIN
+    QVERIFY(!FileActions::AccessHint().isEmpty());
+    const QString denied = qt_error_string(ERROR_ACCESS_DENIED);
+    const QList<FileOperationFailure> failures{{Data(QStringLiteral("01.png")), denied},
+                                               {Data(QStringLiteral("02.png")), denied}};
+    const QString text = FileActions::FailuresText(failures);
+    QVERIFY(text.endsWith(FileActions::AccessHint()));
+    QCOMPARE(text.count(FileActions::AccessHint()), 1);
+    QVERIFY(FileActions::WithAccessHint(denied).endsWith(FileActions::AccessHint()));
+    QCOMPARE(FileActions::WithAccessHint(QStringLiteral("cannot move")),
+             QStringLiteral("cannot move"));
+#else
+    QVERIFY(FileActions::AccessHint().isEmpty());
+#endif
+}
+
+#ifdef Q_OS_WIN
+void TestFileActions::rename_folderWithAFileOpen_saysWhyAccessIsDenied()
+{
+    // Windows does not rename a folder with a file in it open: "access
+    // denied", and why it may be.
+    QFile file(Data(QStringLiteral("Vol 1/open.png")));
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    NavigateAndWait();
+    window_->show();
+    QVERIFY(QTest::qWaitForWindowActive(window_.get()));
+    Select({0});  // Vol 1
+    Action("action_global_rename")->trigger();
+    QLineEdit* editor = panel_->findChild<QLineEdit*>(QStringLiteral("nameEdit"));
+    QVERIFY(editor != nullptr);
+    QTRY_VERIFY(editor->hasFocus());
+    editor->selectAll();
+    QTest::keyClicks(editor, QStringLiteral("Vol 2"));
+    QTest::keyClick(editor, Qt::Key_Return);
+    QTRY_COMPARE(ui_.rename_failures.size(), 1);
+    const QString reason = ui_.rename_failures[0].second;
+    QVERIFY2(reason.contains(qt_error_string(ERROR_ACCESS_DENIED).trimmed()), qPrintable(reason));
+    QVERIFY(!FileActions::AccessHint().isEmpty());
+    QVERIFY2(reason.endsWith(FileActions::AccessHint()), qPrintable(reason));
+    QVERIFY(QFileInfo::exists(Data(QStringLiteral("Vol 1"))));
+}
+#endif
 
 }  // namespace tsuzuku
 

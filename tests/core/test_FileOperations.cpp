@@ -14,6 +14,10 @@
 #ifndef Q_OS_WIN
 #include <unistd.h>  // link()
 #endif
+#ifdef Q_OS_WIN
+#define NOMINMAX
+#include <windows.h>  // ERROR_ACCESS_DENIED
+#endif
 
 #include "FakeJobControl.h"
 #include "FakeShell.h"
@@ -155,6 +159,7 @@ private slots:
     void systemShell_deleteReadOnlyFolderOfALongPath_removesIt();
 #endif
     void systemShell_deleteMissing_failsWithAReason();
+    void isAccessDenied_systemsMessage_onWindowsOnly();
 
 private:
     QString Path(const QString& name) const { return dir_->filePath(name); }
@@ -1008,6 +1013,21 @@ void TestFileOperations::systemShell_deleteMissing_failsWithAReason()
     QString error;
     QVERIFY(!shell.DeletePermanently(Path(QStringLiteral("missing.jpg")), &error));
     QVERIFY(!error.isEmpty());
+}
+
+void TestFileOperations::isAccessDenied_systemsMessage_onWindowsOnly()
+{
+    // Why access may be denied is said on Windows (docs/milestones/
+    // M25-fixes-and-release.md): its message, after a path too.
+#ifdef Q_OS_WIN
+    const QString denied = qt_error_string(ERROR_ACCESS_DENIED);
+    QVERIFY(IsAccessDenied(denied));
+    QVERIFY(IsAccessDenied(QStringLiteral("C:\\漫畫\\001.jpg: ") + denied));
+    QVERIFY(!IsAccessDenied(qt_error_string(ERROR_FILE_NOT_FOUND)));
+#else
+    QVERIFY(!IsAccessDenied(qt_error_string(EACCES)));
+#endif
+    QVERIFY(!IsAccessDenied(QString()));
 }
 
 }  // namespace tsuzuku

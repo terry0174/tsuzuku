@@ -106,8 +106,9 @@ bool IsIn(const QString& path, const QString& folder)
                .compare(QDir::cleanPath(folder), kPathCase) == 0;
 }
 
-// The failed items for a message: the first kListedFailures, a line each.
-QString FailureLines(const QList<FileOperationFailure>& failures)
+}  // namespace
+
+QString FileActions::FailuresText(const QList<FileOperationFailure>& failures)
 {
     QStringList lines;
     for (qsizetype i = 0; i < failures.size() && i < kListedFailures; ++i) {
@@ -117,8 +118,33 @@ QString FailureLines(const QList<FileOperationFailure>& failures)
     if (failures.size() > kListedFailures) {
         lines << FileActions::tr("… and %1 more").arg(failures.size() - kListedFailures);
     }
+    const bool denied = std::any_of(
+        failures.cbegin(), failures.cend(),
+        [](const FileOperationFailure& failure) { return IsAccessDenied(failure.reason); });
+    if (denied && !AccessHint().isEmpty()) {
+        lines << QString() << AccessHint();
+    }
     return lines.join(u'\n');
 }
+
+QString FileActions::WithAccessHint(const QString& reason)
+{
+    return IsAccessDenied(reason) && !AccessHint().isEmpty() ? reason + u'\n' + AccessHint()
+                                                             : reason;
+}
+
+QString FileActions::AccessHint()
+{
+#ifdef Q_OS_WIN
+    return tr(
+        "Perhaps it, or a file in it, is open in a program; or ransomware protection (of "
+        "Windows Security, or of an antivirus) blocked Tsuzuku: allow Tsuzuku there.");
+#else
+    return QString();
+#endif
+}
+
+namespace {
 
 // The files of the items. Never items inside archives (path.inner), whose
 // file is the whole archive: the actions are off for them (M6-R2).
@@ -263,7 +289,7 @@ void DialogFileActionsUi::ShowDeleteFailures(const QList<FileOperationFailure>& 
                     for_good ? FileActions::tr("Cannot Delete")
                              : FileActions::tr("Cannot Move to %1").arg(TrashName()),
                     text, QMessageBox::Ok, parent_);
-    box.setInformativeText(FailureLines(failures));
+    box.setInformativeText(FileActions::FailuresText(failures));
     box.exec();
 }
 
@@ -373,7 +399,7 @@ void DialogFileActionsUi::ShowUndoFailures(const QList<FileOperationFailure>& fa
             : FileActions::tr("These %1 items could not be put back:").arg(failures.size());
     QMessageBox box(QMessageBox::Warning, FileActions::tr("Cannot Undo"), text, QMessageBox::Ok,
                     parent_);
-    box.setInformativeText(FailureLines(failures));
+    box.setInformativeText(FileActions::FailuresText(failures));
     box.exec();
 }
 
@@ -406,7 +432,7 @@ void DialogFileActionsUi::ShowPasteFailures(const QList<FileOperationFailure>& f
     QMessageBox box(QMessageBox::Warning,
                     move ? FileActions::tr("Cannot Move") : FileActions::tr("Cannot Copy"), text,
                     QMessageBox::Ok, parent_);
-    box.setInformativeText(FailureLines(failures));
+    box.setInformativeText(FileActions::FailuresText(failures));
     box.exec();
 }
 
@@ -1062,7 +1088,7 @@ void FileActions::NewFolder()
     const CreateFolderResult made =
         operations_.CreateFolder(navigator_.GetLocation().host, tr("New folder"));
     if (made.path.isEmpty()) {
-        emit StatusMessage(tr("Cannot create a folder: %1").arg(made.reason));
+        emit StatusMessage(tr("Cannot create a folder: %1").arg(WithAccessHint(made.reason)));
         return;
     }
     undo_.AddNewFolder(made.path);
@@ -1133,7 +1159,7 @@ void FileActions::Rename(const VfsPath& path, const QString& old_name, const QSt
                 old_name, tr("There is already an item named \"%1\" here.").arg(name.trimmed()));
             return;
         case RenameProblem::Failed:
-            ui_.ShowRenameFailure(old_name, result.reason);
+            ui_.ShowRenameFailure(old_name, WithAccessHint(result.reason));
             return;
     }
 }

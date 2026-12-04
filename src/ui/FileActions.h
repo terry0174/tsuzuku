@@ -173,6 +173,18 @@ public:
     // nothing is held. It must outlive this object.
     void SetArchives(ArchiveBackend* archives) { archives_ = archives; }
 
+    // The failed items for a message: the first ones, a line each, and how
+    // many more; then AccessHint() if access was denied to any.
+    static QString FailuresText(const QList<FileOperationFailure>& failures);
+    // reason, and AccessHint() after it if it says access was denied.
+    static QString WithAccessHint(const QString& reason);
+    // Why access to an item may be denied, on Windows (docs/milestones/
+    // M25-fixes-and-release.md): a file in it open in a program, or the
+    // ransomware protection of Windows Security or of an antivirus, which
+    // blocks the programs not signed from changing some folders. Empty
+    // elsewhere.
+    static QString AccessHint();
+
     // What the actions do; public for the tests.
     void OpenExternally();
     void ShowInFileManager();

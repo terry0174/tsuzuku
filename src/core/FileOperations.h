@@ -132,6 +132,12 @@ struct FileOperationFailure {
     QString reason;
 };
 
+// Whether reason, the system's message of a failure (after a path, maybe),
+// says that access was denied: Windows' message for ERROR_ACCESS_DENIED,
+// which E_ACCESSDENIED has too (docs/milestones/M25-fixes-and-release.md).
+// Elsewhere false.
+bool IsAccessDenied(const QString& reason);
+
 struct DeleteResult {
     QStringList deleted;         // in the order given
     QList<TrashedItem> trashed;  // the items of deleted moved to the trash, to restore them
