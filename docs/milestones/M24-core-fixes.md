@@ -137,12 +137,12 @@
 |---|------|----------|------|
 | 1 | 執行 1.0.4 的安裝檔（升級 1.0.3） | 「關於 Tsuzuku」是 1.0.4；設定、書籤、閱讀歷史還在 | |
 | 2 | 測試資料的複本：縮圖模式開一個資料夾，它的子資料夾中有 CBZ；封面出現後馬上對那個子資料夾按 F2 改名，再按 Delete | 改名、刪除都成功（1.0.3 是「存取被拒」） | |
-| 3 | 開啟 `m24-acceptance\git-archive.tar`（以 `git archive` 做的） | 名稱正確（表紙.jpg、第1話.png、中文資料夾、ソーダ.png）；「檔名的編碼」可以選 | |
+| 3 | 開啟 `m24-acceptance\git-archive.tar`（以 `git archive` 做的，名稱是 UTF-8）；再開啟 `m24-acceptance\shift-jis-after-pax.tar`（同樣先有 pax 的全域檔頭，名稱是 Shift-JIS） | git-archive.tar：名稱正確（表紙.jpg、第1話.png、中文資料夾\ソーダ.png）；「檔名的編碼」不能選（名稱都是 UTF-8，沒有要選的編碼，M17 的規則）。shift-jis-after-pax.tar：名稱正確（表紙.jpg、ソーダ.png、第2巻\能力.jpg）；「檔名的編碼」可以選（M24-03） | |
 | 4 | 以縮圖模式開啟 `m24-acceptance\sort` | 1、2、9、10 依大小；②.jpg、½.jpg 不夾在數字之間；-omake.jpg、cover.jpg 在數字之後 | |
 | 5 | 設定 →「外部程式」→ 瀏覽：選一個程式的捷徑；在縮圖模式選一張圖，以外部程式開啟。再把外部程式設成一個批次檔（.bat） | 捷徑：開啟那個程式。批次檔：狀態列說明不接受，什麼都不開啟 | |
 | 6 | 開啟 `m24-acceptance\in-reading-order` 的 002.webp：預覽模式雙頁，「橫向圖片單獨顯示」關閉（這三張是橫的），設定「動畫」→「雙頁」選「按閱讀順序播」 | 003.gif 一直播放（002.webp 第二格損毀、不能播放）；1.0.3 是兩個都停住 | |
 | 7 | 設定「記憶體」的「像素上限」改成 10 百萬像素，以縮圖模式開啟 `m24-acceptance\pixel-limit`（12-megapixels.png 的縮圖說明太大）；再把上限改成 20 百萬像素 | 不必按 F5，縮圖出現 | |
-| 8 | Linux（WSLg）：開啟 1.0.4 的 AppImage；在 `/mnt/c` 的測試資料複本中，把一個檔案只改大小寫（例如 a.jpg → A.jpg），再按 Ctrl+Z | 「關於 Tsuzuku」是 1.0.4；改名成功，也可以復原 | |
+| 8 | Linux（WSLg）：在 PowerShell 以 `wsl -d Ubuntu-24.04 --cd ~ -- ./release/Tsuzuku-1.0.4-x86_64.AppImage` 開啟 1.0.4 的 AppImage（M24-04）；在 `/mnt/c` 的測試資料複本中，把一個檔案只改大小寫（例如 a.jpg → A.jpg），再按 Ctrl+Z | 「關於 Tsuzuku」是 1.0.4；改名成功，也可以復原 | |
 | 9 | Linux：在縮圖模式選一個檔案，「在檔案管理程式中顯示」 | 介面不會停住；有檔案管理程式時選取那個檔案，沒有時開啟資料夾，不會兩個都開 | |
 | 10 | 第二個執行個體（Windows）：開著 Tsuzuku，在「資源監視器」（resmon）的「CPU」分頁中，對 tsuzuku.exe 按右鍵「暫停處理程序」；再從檔案總管開啟一張圖。之後對 tsuzuku.exe「繼續處理程序」 | 約 10 秒後說明「Tsuzuku 正在執行，但沒有回應」，按「確定」後結束，不開第二個視窗；繼續之後原本的視窗照常 | |
 | 11 | CI 與發布流程（AI 交付前執行，連結在驗收說明） | 全部通過 | |
@@ -196,7 +196,7 @@
   - 當機處理（Windows）：記錄檔的路徑太長時不再讓程式結束、MAX_PATH 以上的資料夾寫得出傾印
   - 版本 1.0.4 與 `CHANGELOG.md`
   - 測試與檢查（`8fc4dfb`）：Windows 全部 110 個測試通過（每個工作項目各跑一次，程式碼審查的修正之後再一次），建置沒有警告，格式與 clang-check（250 個檔案）通過；WSL 的 Debug、Release 建置沒有警告、109 個測試全部通過；模糊測試的建置（Windows 的 dev-fuzz）沒有警告；CI（https://github.com/terry0174/tsuzuku/actions/runs/47121799281 ）七個工作全部通過：格式、Linux、Windows、macOS、覆蓋率（行 92.9%、函式 97.1%）、模糊測試、Sanitizers
-- **要驗收的檔案**：發布流程做出的 1.0.4（https://github.com/terry0174/tsuzuku/actions/runs/47121820454 ，`8fc4dfb`）。在那次執行的頁面下載 `windows` artifact（安裝檔與可攜版）；AppImage 已放在 WSL 的 `~/release/Tsuzuku-1.0.4-x86_64.AppImage`（第 8、9 項）。測試資料在 `build\scratch\m24-acceptance`
+- **要驗收的檔案**：發布流程做出的 1.0.4（https://github.com/terry0174/tsuzuku/actions/runs/47121820454 ，`8fc4dfb`）。在那次執行的頁面下載 `windows` artifact（安裝檔與可攜版）；AppImage 已放在 WSL 的 `~/release/Tsuzuku-1.0.4-x86_64.AppImage`（第 8、9 項；在 PowerShell 以 `wsl -d Ubuntu-24.04 --cd ~ -- ./release/Tsuzuku-1.0.4-x86_64.AppImage` 開啟）。測試資料在 repo 的資料夾中的 `build\scratch\m24-acceptance`
 - **要驗收的**：驗收清單第 1–10 項（第 11 項 AI 已執行）。第二個執行個體（第 10 項）、在檔案管理程式中顯示（第 9 項）在測試中以代換的方式模擬，要在真正的桌面確認
 - **改了的既有測試**：
   - `test_AvifDecoder`：M22 的 `decode_framesUpToTheTimeLimit_giveTheirTimes` 換成 `decode_sequence_givesTheLoopLengthNotTheFrameTimes`（解第一格時不再取得每一格的時間；安全性的修正 1 的一部分，細節在 1.0.4 發布後補上）；`test_ImageLoader` 的 AVIF 動畫同樣改為檢查動畫的長度
@@ -254,5 +254,7 @@
 | 編號 | 類型 | 程度 | 說明 | 處理 | 狀態 |
 |------|------|------|------|------|------|
 | M24-02 | 錯誤 | 一般 | 驗收清單第 6 項：先以「兩個都播」顯示 002.webp 與 003.gif，再把雙頁的動畫改為「按閱讀順序播」，003.gif 停在第一格。原因：002.webp 播過之後，它的影格從快取取回時已經知道只有一格，開啟時不能播放，卻沒有狀態的改變，輪到它的那一輪一直不結束（工作項目 12 只在播放中發現時換另一個） | 開啟兩個輪流的動畫時，其中一個已經知道不能播放（從快取取回的影格），就不輪流，另一個照一般的方式播放（重複播放照設定）。測試：`test_PreviewPanel` 的 `doublePageAnimations_inOrderChosenOnceOneCannotPlay_theOtherPlays`（修正前失敗） | 已修正 |
+| M24-03 | 調整 | 輕微 | 驗收清單第 3 項：開啟 git-archive.tar 時「檔名的編碼」不能選。名稱都是 UTF-8 時沒有要選的編碼，本來就不能選（M17 的規則，ZIP、RAR 也是），驗收清單的預期寫錯 | 驗收清單第 3 項修改：git-archive.tar 確認名稱正確、不能選編碼；新增 `shift-jis-after-pax.tar`（同樣先有 pax 的全域檔頭，名稱是 Shift-JIS，第二個位元組有 0x5C 的字），確認名稱正確、可以選編碼。以 1.0.4 的可攜版截圖確認名稱（ソーダ.png） | 已處理 |
+| M24-04 | 環境 | 輕微 | 驗收清單第 8 項：之前開啟 AppImage 的指令不能執行 | AppImage 已在 WSL 的 `~/release`（在 WSL 中以虛擬的畫面試開：Tsuzuku 1.0.4 正常啟動、結束）。驗收清單第 8 項與驗收說明加上 PowerShell 的指令 `wsl -d Ubuntu-24.04 --cd ~ -- ./release/Tsuzuku-1.0.4-x86_64.AppImage`（在 PowerShell 中同樣以虛擬的畫面試過） | 已處理 |
 
 ## 結果
