@@ -127,10 +127,21 @@ QString FileActions::FailuresText(const QList<FileOperationFailure>& failures)
     return lines.join(u'\n');
 }
 
-QString FileActions::WithAccessHint(const QString& reason)
+QString FileActions::WithAccessHint(const QString& reason, bool new_item)
 {
-    return IsAccessDenied(reason) && !AccessHint().isEmpty() ? reason + u'\n' + AccessHint()
-                                                             : reason;
+    const QString hint = new_item ? ProtectionHint() : AccessHint();
+    return IsAccessDenied(reason) && !hint.isEmpty() ? reason + u'\n' + hint : reason;
+}
+
+QString FileActions::ProtectionHint()
+{
+#ifdef Q_OS_WIN
+    return tr(
+        "Perhaps ransomware protection (of Windows Security, or of an antivirus) blocked "
+        "Tsuzuku: allow Tsuzuku there.");
+#else
+    return QString();
+#endif
 }
 
 QString FileActions::AccessHint()
@@ -1090,7 +1101,8 @@ void FileActions::NewFolder()
     const CreateFolderResult made =
         operations_.CreateFolder(navigator_.GetLocation().host, tr("New folder"));
     if (made.path.isEmpty()) {
-        emit StatusMessage(tr("Cannot create a folder: %1").arg(WithAccessHint(made.reason)));
+        emit StatusMessage(
+            tr("Cannot create a folder: %1").arg(WithAccessHint(made.reason, /*new_item=*/true)));
         return;
     }
     undo_.AddNewFolder(made.path);

@@ -1822,8 +1822,13 @@ void TestFileActions::failuresText_accessDenied_saysWhyOnWindows()
     QVERIFY(FileActions::WithAccessHint(denied).endsWith(FileActions::AccessHint()));
     QCOMPARE(FileActions::WithAccessHint(QStringLiteral("cannot move")),
              QStringLiteral("cannot move"));
+    // A new folder: nothing can be open in it (code review).
+    QVERIFY(!FileActions::ProtectionHint().isEmpty());
+    QVERIFY(!FileActions::ProtectionHint().contains(QLatin1String("open in a program")));
+    QVERIFY(FileActions::WithAccessHint(denied, true).endsWith(FileActions::ProtectionHint()));
 #else
     QVERIFY(FileActions::AccessHint().isEmpty());
+    QVERIFY(FileActions::ProtectionHint().isEmpty());
 #endif
 }
 
