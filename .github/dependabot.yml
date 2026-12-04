@@ -1,0 +1,13 @@
+# Tells of updates of the actions the workflows use (docs/milestones/
+# M25-fixes-and-release.md): once a month, all in one pull request, which the
+# planning of the next node takes in. The third-party ones are pinned to a
+# commit, with their version in a comment, which the updates keep.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]

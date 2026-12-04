@@ -38,6 +38,13 @@ jobs:
   windows:
     name: Windows packages
     runs-on: windows-2025
+    # Attestations of where the files come from (docs/milestones/
+    # M25-fixes-and-release.md): `gh attestation verify <file> -R
+    # terry0174/tsuzuku` (docs/USER_GUIDE.md).
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7
@@ -55,7 +62,7 @@ jobs:
           } >> "$GITHUB_ENV"
 
       - name: Install Qt
-        uses: jurplel/install-qt-action@v4
+        uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06  # v4.5.0
         with:
           version: ${{ env.QT_VERSION }}
           arch: win64_msvc2022_64
@@ -66,7 +73,7 @@ jobs:
       - name: Install Inno Setup 7
         shell: pwsh
         run: |
-          winget install --id JRSoftware.InnoSetup.7 --exact --source winget --scope user --silent `
+          winget install --id JRSoftware.InnoSetup.7 --exact --version 7.1.1 --source winget --scope user --silent `
             --accept-package-agreements --accept-source-agreements --disable-interactivity
           if ($LASTEXITCODE -ne 0) { throw "winget failed ($LASTEXITCODE)" }
 
@@ -112,6 +119,14 @@ jobs:
           $setup = Get-ChildItem "$env:PACKAGES" -Filter 'Tsuzuku-*-setup.exe' | Select-Object -First 1
           scripts/test-windows-installer.ps1 -Setup $setup.FullName
 
+      - name: Attest the packages
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: |
+            ${{ env.PACKAGES }}/Tsuzuku-*-setup.exe
+            ${{ env.PACKAGES }}/Tsuzuku-*-portable.zip
+            ${{ env.PACKAGES }}/Tsuzuku-*-symbols.zip
+
       - name: Upload the packages
         uses: actions/upload-artifact@v7
         with:
@@ -132,6 +147,13 @@ jobs:
     runs-on: ubuntu-24.04
     container: ubuntu:22.04
     timeout-minutes: 150
+    # Attestations of where the files come from (docs/milestones/
+    # M25-fixes-and-release.md): `gh attestation verify <file> -R
+    # terry0174/tsuzuku` (docs/USER_GUIDE.md).
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
     env:
       CC: gcc-12
       CXX: g++-12
@@ -173,7 +195,7 @@ jobs:
           } >> "$GITHUB_ENV"
 
       - name: Install Qt
-        uses: jurplel/install-qt-action@v4
+        uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06  # v4.5.0
         with:
           version: ${{ env.QT_VERSION }}
           arch: linux_gcc_64
@@ -216,6 +238,13 @@ jobs:
 
       - name: Make the AppImage
         run: MAX_GLIBC=2.35 bash scripts/package-linux.sh build/ci-linux "$PACKAGES"
+
+      - name: Attest the packages
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: |
+            ${{ env.PACKAGES }}/Tsuzuku-*-x86_64.AppImage
+            ${{ env.PACKAGES }}/Tsuzuku-*-x86_64-symbols.tar.xz
 
       - name: Upload the packages
         uses: actions/upload-artifact@v7
