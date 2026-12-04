@@ -17,6 +17,7 @@ Windows 與 Linux 上看漫畫與圖片的程式，以 MangaMeeyaCE 為藍本重
 - **壓縮檔**：ZIP（CBZ）、RAR（CBR，含 RAR5）、7z（CB7）、TAR（CBT），其中的日文、中文、韓文檔名
 - **快又省**：在背景解碼、預先載入，記憶體的用量在可以設定的上限內
 - **說明出了什麼錯**：哪個檔案、什麼原因，顯示在畫面上並寫入記錄檔；Windows 上當機時留下傾印檔
+- **不連網路**：不連線到網際網路、不蒐集任何資料；設定、歷史與記錄檔都只在你的電腦上
 - 書籤、閱讀歷史、可以自訂的快速鍵、深色與淺色、英文與正體中文的介面
 - Windows 的可攜版
 
@@ -28,6 +29,8 @@ Windows 與 Linux 上看漫畫與圖片的程式，以 MangaMeeyaCE 為藍本重
 - **Linux**：AppImage（`…-x86_64.AppImage`），glibc 2.35 以上的發行版（Ubuntu 22.04、Debian 12 以上）
 
 不支援 macOS：只在 CI 中建置與測試，不發布。
+
+每個檔案都可以確認來自這個 repo 的發布流程，見[確認下載的檔案](docs/USER_GUIDE.zh-TW.md#確認下載的檔案)。
 
 安裝與使用的方式見[使用手冊](docs/USER_GUIDE.zh-TW.md)。
 

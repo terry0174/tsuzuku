@@ -33,7 +33,11 @@ Windows 10 (1809 or later) or Windows 11, 64-bit.
 
 **The portable version** (`Tsuzuku-<version>-windows-x64-portable.zip`): unzip it anywhere (a USB drive, for example) and run `tsuzuku.exe` in it. Its settings and data stay in the `data` folder beside it, nothing on the computer; delete `portable.ini` to use the system's usual places instead.
 
-The first time you run a downloaded file, Windows may say "Windows protected your PC": Tsuzuku is not code-signed yet. Click "More info", then "Run anyway".
+The first time you run a downloaded file, Windows may say "Windows protected your PC": Tsuzuku is not code-signed yet. Click "More info", then "Run anyway". It asks again for each new version, which is a new program to it.
+
+On Windows 11 with Smart App Control on, Windows blocks the programs that are not signed, without "Run anyway": Tsuzuku runs only with it off (Windows Security → App & browser control → Smart App Control settings). Read what Microsoft says of it before you turn it off.
+
+On a Windows 11 PC with an ARM processor, the x64 version runs by emulation.
 
 ### Linux
 
@@ -45,8 +49,21 @@ chmod +x Tsuzuku-*-x86_64.AppImage
 ```
 
 - It needs glibc 2.35 or later: Ubuntu 22.04, Debian 12 and later, and recent Fedora, Arch and others. Qt and the other libraries are in the AppImage: nothing else to install, not libfuse2 either
+- RHEL 9 and the distributions built from it have glibc 2.34: it does not run there
+- It runs with FUSE 3, as AppImages do, which desktops have (the `fuse3` package). Without FUSE (in a container, for example), run it with `--appimage-extract-and-run`
+- There is no version for ARM processors
 - It works on X11 and Wayland
 - To have it in the applications menu and open files with it from the file manager, use an AppImage integration tool, such as Gear Lever or AppImageLauncher
+
+### Checking the files
+
+The release workflow on GitHub attests each file it builds. With the [GitHub CLI](https://cli.github.com/), this checks that a file you downloaded is one of them, and says from which commit it was built:
+
+```bash
+gh attestation verify Tsuzuku-<version>-x86_64.AppImage -R terry0174/tsuzuku
+```
+
+The release's `SHA256SUMS.txt` lists the SHA-256 sums of its files too.
 
 ## Opening manga
 
@@ -178,5 +195,5 @@ A picture that cannot be read says why on the page; this session's failures are 
 - **HEIC pictures do not open**: HEIC and HEIF are not supported in this version
 - **An archive with a password does not open**: not supported; its pages say so
 - **Windows says "Windows protected your PC"**: see [Installing](#windows)
-- **An antivirus blocks deleting or moving files**: Tsuzuku is not code-signed yet, and some antivirus programs (ransomware protection, for example) block unsigned programs from changing protected folders; allow Tsuzuku in the antivirus
-- **The AppImage does not run**: check that it is executable, and that the distribution's glibc is 2.35 or later (`ldd --version`)
+- **An antivirus blocks deleting or moving files**: Tsuzuku is not code-signed yet, and ransomware protection (of Windows Security, or of an antivirus) blocks the programs that are not signed from changing some folders: allow Tsuzuku there. Tsuzuku says so when Windows denies it access
+- **The AppImage does not run**: check that it is executable, that the distribution's glibc is 2.35 or later (`ldd --version`), and that FUSE 3 is there (or run it with `--appimage-extract-and-run`)

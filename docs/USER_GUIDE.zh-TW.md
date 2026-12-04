@@ -33,7 +33,11 @@ Tsuzuku 是看漫畫與圖片的程式：開啟資料夾或壓縮檔，以縮圖
 
 **可攜版**（`Tsuzuku-<版本>-windows-x64-portable.zip`）：解壓縮到任意資料夾（例如隨身碟），執行其中的 `tsuzuku.exe`。設定與資料都放在旁邊的 `data` 資料夾，不寫入電腦；刪除 `portable.ini` 時改用系統的標準位置。
 
-第一次執行下載的檔案時，Windows 可能顯示「Windows 已保護您的電腦」：Tsuzuku 還沒有程式碼簽章。按「其他資訊」，再按「仍要執行」。
+第一次執行下載的檔案時，Windows 可能顯示「Windows 已保護您的電腦」：Tsuzuku 還沒有程式碼簽章。按「其他資訊」，再按「仍要執行」。每個新版本都會再問一次：對 Windows 來說是新的程式。
+
+Windows 11 開著「智慧型應用程式控制」時，會直接擋下沒有簽章的程式，沒有「仍要執行」：要關閉它才能使用 Tsuzuku（Windows 安全性 → 應用程式與瀏覽器控制 → 智慧型應用程式控制設定）。關閉之前，先看 Microsoft 對它的說明。
+
+ARM 處理器的 Windows 11 電腦，以模擬的方式執行 x64 版。
 
 ### Linux
 
@@ -45,8 +49,21 @@ chmod +x Tsuzuku-*-x86_64.AppImage
 ```
 
 - 需要 glibc 2.35 以上的發行版：Ubuntu 22.04、Debian 12 以上，以及較新的 Fedora、Arch 等。Qt 等程式庫都在 AppImage 中，不必另外安裝，也不需要 libfuse2
+- RHEL 9 與以它為基礎的發行版是 glibc 2.34，不能執行
+- 和其他 AppImage 一樣以 FUSE 3 執行，桌面環境都有（`fuse3` 套件）。沒有 FUSE 的環境（例如容器）以 `--appimage-extract-and-run` 執行
+- 沒有 ARM 處理器的版本
 - X11 與 Wayland 都可以
 - 要讓 Tsuzuku 出現在應用程式選單、從檔案管理程式開啟，使用 AppImage 的整合工具，例如 Gear Lever 或 AppImageLauncher
+
+### 確認下載的檔案
+
+GitHub 上的發布流程為它做出的每個檔案留下來源證明（attestation）。以 [GitHub CLI](https://cli.github.com/) 可以確認下載的檔案是其中之一，並顯示它是從哪個 commit 建置的：
+
+```bash
+gh attestation verify Tsuzuku-<版本>-x86_64.AppImage -R terry0174/tsuzuku
+```
+
+Release 中的 `SHA256SUMS.txt` 也列出各個檔案的 SHA-256。
 
 ## 開啟漫畫
 
@@ -178,5 +195,5 @@ Tsuzuku 已經開著時，再開啟的檔案會交給原本的視窗，不另開
 - **HEIC 的圖片打不開**：這個版本不支援 HEIC、HEIF
 - **有密碼的壓縮檔打不開**：不支援；有密碼的頁會說明
 - **Windows 顯示「Windows 已保護您的電腦」**：見[安裝](#windows)
-- **防毒軟體擋下刪除、移動檔案**：Tsuzuku 還沒有程式碼簽章，有些防毒軟體（例如勒索軟體防護）會擋下沒有簽章的程式修改受保護的資料夾；在防毒軟體中允許 Tsuzuku
-- **AppImage 無法執行**：確認已經加上執行權限，以及發行版的 glibc 是 2.35 以上（`ldd --version`）
+- **防毒軟體擋下刪除、移動檔案**：Tsuzuku 還沒有程式碼簽章，勒索軟體防護（Windows 安全性或防毒軟體的）會擋下沒有簽章的程式修改某些資料夾：在那裡允許 Tsuzuku。Windows 拒絕存取時，Tsuzuku 的訊息會說明
+- **AppImage 無法執行**：確認已經加上執行權限、發行版的 glibc 是 2.35 以上（`ldd --version`），以及有 FUSE 3（或以 `--appimage-extract-and-run` 執行）

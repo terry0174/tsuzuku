@@ -85,7 +85,7 @@
 - [ ] 8. Linux 的建置改到容器（4.1）：`release.yml`；以 `test-release-*` 的 tag 執行發布流程確認（AppImage 在 22.04、24.04 開啟）
 - [ ] 9. 來源證明、action 釘到 commit、Dependabot、Inno Setup 的版本（4.2～4.4）
 - [ ] 10. repo 的設定（5，待確認問題 3）
-- [ ] 11. 文件（6）
+- [x] 11. 文件（6）
 - [ ] 12. `CHANGELOG.md` 的 1.0.5；交付前的檢查：程式碼審查、clang-check、WSL 的 Debug 與 Release、CI、以發布流程做出 1.0.5
 
 ## 驗收清單
@@ -158,6 +158,7 @@
 - 工作項目 5：`ImageLoader::IsOnlyInTheCloud()`；`PageSizeScanner` 不讀只在雲端的頁，當成讀不到（尺寸未知，下次掃描再判斷）。新的測試修正前失敗、修正後通過；建置沒有警告，110 個測試全部通過
 - 工作項目 6：`ArchiveBackend::HoldOff()`（`Hold::WaitUntilClosed()`）、`VfsError::Kind::Busy`、`Vfs::FindCover()` 往下遇到 Busy 也回報、ThumbnailService 不留 Busy 的結果、FileActions 以 hold 包住改名、移動、刪除、貼上、復原（實作時的決定 3）。7 個新測試修正前失敗（以 stub 編譯；改名的是「存取被拒」），修正後通過；牽涉時序的 4 個各跑 20 次都通過；建置沒有警告，110 個測試全部通過；翻譯已更新
 - 工作項目 7：`IsAccessDenied()`；`FileActions::FailuresText()`、`WithAccessHint()`、`AccessHint()`（實作時的決定 4）。新的測試修正前失敗（以 stub 編譯；改名的測試先確認原因是「存取被拒」），修正後通過；建置沒有警告，110 個測試全部通過；翻譯已更新
+- 工作項目 11：README（英文、正體中文）加上不連網路、確認下載的檔案；使用手冊（英文、正體中文）加上每一版的 SmartScreen、智慧型應用程式控制、ARM、Linux 的 RHEL 9 與 FUSE 3、確認下載的檔案（`gh attestation verify`），常見問題的勒索軟體防護與 AppImage
 
 ## 驗收紀錄
 

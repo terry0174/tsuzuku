@@ -17,6 +17,7 @@ A manga and picture viewer for Windows and Linux, in the spirit of MangaMeeyaCE.
 - **Archives**: ZIP (CBZ), RAR (CBR, RAR5 too), 7z (CB7), TAR (CBT); Japanese, Chinese and Korean file names inside them
 - **Fast and light**: pages decoded in the background and preloaded, the memory used kept within limits you can set
 - **Says what went wrong**: which file and why, on the page and in a log; crash dumps on Windows
+- **Offline**: it does not connect to the internet and collects no data; its settings, history and logs stay on your computer
 - Bookmarks, reading history, keyboard shortcuts you can change, dark and light themes, English and Traditional Chinese
 - A portable version for Windows
 
@@ -28,6 +29,8 @@ From the [Releases](https://github.com/terry0174/tsuzuku/releases):
 - **Linux**: the AppImage (`…-x86_64.AppImage`), for distributions with glibc 2.35 or later (Ubuntu 22.04, Debian 12 and later)
 
 macOS is not supported: it is built and tested in CI only, never released.
+
+Each file can be checked to come from this repository's release workflow: see [Checking the files](docs/USER_GUIDE.md#checking-the-files).
 
 How to install and use it: the [User Guide](docs/USER_GUIDE.md).
 
