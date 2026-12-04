@@ -4,7 +4,7 @@ name: Release
 # docs/BUILD.md): Windows' installer, portable ZIP and debug symbols, and
 # Linux's AppImage and debug symbols, each checked as it is made; the
 # installer is installed, opened and removed, the AppImage opened on Ubuntu
-# 22.04 and 24.04.
+# 22.04 (in the container it is built in) and 24.04.
 #
 # Run by hand (Actions -> Release -> Run workflow, or `gh workflow run
 # release.yml --ref <branch>`): the files are the run's artifacts, for
@@ -124,38 +124,53 @@ jobs:
 
   linux:
     name: Linux AppImage
-    # The oldest Linux the AppImage supports (docs/project_plan.md, Linux):
-    # newer systems can run what is built on an older one, not the other
-    # way round.
-    runs-on: ubuntu-22.04
+    # Built on the oldest Linux the AppImage supports (docs/project_plan.md,
+    # Linux): newer systems can run what is built on an older one, not the
+    # other way round. In a container of Ubuntu 22.04, not on GitHub's
+    # machines of 22.04, which go on 2027-04-17 (docs/milestones/
+    # M25-fixes-and-release.md).
+    runs-on: ubuntu-24.04
+    container: ubuntu:22.04
     timeout-minutes: 150
     env:
       CC: gcc-12
       CXX: g++-12
+      DEBIAN_FRONTEND: noninteractive
     steps:
+      # What GitHub's machines have and the container lacks: git, before the
+      # checkout, which is then a repository; the build's tools; the
+      # libraries Qt needs and linuxdeploy adds to the AppImage, X11's (xcb)
+      # and Wayland's; Xvfb and a font to open it. CMake as recent as on
+      # GitHub's machines: 22.04's is 3.22. As root, without sudo.
+      - name: Install Linux packages
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            git ca-certificates curl zip unzip tar xz-utils zstd file pkg-config \
+            python3 python3-pip build-essential gcc-12 g++-12 ninja-build nasm \
+            autoconf autoconf-archive automake libtool \
+            libgl1-mesa-dev libegl1-mesa-dev libxkbcommon-dev libxkbcommon-x11-0 \
+            libfontconfig1-dev libfreetype6 libglib2.0-0 libdbus-1-3 libwayland-dev \
+            libx11-xcb1 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 \
+            libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xkb1 libxcb-xinerama0 \
+            libxcb-util1 libxrender1 libxi6 libsm6 libice6 \
+            libwayland-cursor0 libwayland-egl1 xvfb xauth fonts-dejavu-core
+          python3 -m pip install --no-cache-dir 'cmake~=3.31.0'
+          cmake --version
+
       - uses: actions/checkout@v7
 
+      # The cache keys say where the packages were built: here, not by the
+      # host's image.
       - name: Set paths
         run: |
           mkdir -p "$RUNNER_TEMP/vcpkg-cache"
           {
             echo "VCPKG_ROOT=$RUNNER_TEMP/vcpkg"
             echo "VCPKG_DEFAULT_BINARY_CACHE=$RUNNER_TEMP/vcpkg-cache"
-            echo "RUNNER_IMAGE=${ImageOS}-${ImageVersion}"
+            echo "RUNNER_IMAGE=container-ubuntu-22.04"
             echo "PACKAGES=$RUNNER_TEMP/packages"
           } >> "$GITHUB_ENV"
-
-      # The build's, and the libraries linuxdeploy adds to the AppImage:
-      # X11's (xcb), Wayland's, and Xvfb to open it.
-      - name: Install Linux packages
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y ninja-build nasm gcc-12 g++-12 \
-            libgl1-mesa-dev libegl1-mesa-dev libxkbcommon-dev libxkbcommon-x11-0 libfontconfig1-dev \
-            libwayland-dev \
-            libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 \
-            libxcb-render-util0 libxcb-shape0 libxcb-xkb1 libwayland-cursor0 libwayland-egl1 \
-            xvfb
 
       - name: Install Qt
         uses: jurplel/install-qt-action@v4
@@ -165,6 +180,9 @@ jobs:
           modules: qtimageformats
           cache: true
           aqtsource: ${{ env.AQT_SOURCE }}
+          # The container's Python and the packages above: no sudo there.
+          setup-python: false
+          install-deps: false
 
       - name: Set up vcpkg
         run: |
@@ -208,7 +226,8 @@ jobs:
             ${{ env.PACKAGES }}/Tsuzuku-*-x86_64-symbols.tar.xz
           if-no-files-found: error
 
-  # The AppImage built on 22.04, opened on the newer Ubuntu too.
+  # The AppImage built on 22.04 (and opened there, extracted: the container
+  # has no FUSE), opened on the newer Ubuntu too, as a user starts it.
   linux-newer:
     name: AppImage on Ubuntu 24.04
     needs: linux
