@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <!-- Tsuzuku thumbnail icon, drawn for this project: the mark of an item
+       only in the cloud (Files On-Demand of OneDrive and the like), a cloud.
+       Fixed colours, the same in both themes, so that it shows on any icon,
+       as the mark of an archive does. -->
+  <path d="M4.5 12.5h7.25a2.5 2.5 0 0 0 0.45-4.96a3.6 3.6 0 0 0-6.9-0.84a3 3 0 0 0-0.8 5.8Z"
+        fill="#7CC4F4" stroke="#0B4A7A" stroke-width="1" stroke-linejoin="round"/>
+</svg>

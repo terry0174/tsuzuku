@@ -2550,6 +2550,9 @@ void MainWindow::LeaveViewer()
     const VfsPath page = ClearViewer();
     const bool opening = opening_viewer_;
     opening_viewer_ = false;
+    // What was opened may have been downloaded from the cloud meanwhile:
+    // asked again (docs/milestones/M25-fixes-and-release.md).
+    thumbnail_service_->ForgetOnlyInTheCloud();
     frozen_view_->Thaw();  // switched just before: the thumbnails at once
     views_->setCurrentWidget(thumbnails_);
     file_actions_->SetPreviewMode(false);

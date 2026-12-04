@@ -176,7 +176,8 @@ SiblingResult Vfs::PreviousSibling(const VfsPath& location, const SortOptions& s
 }
 
 std::optional<VfsPath> Vfs::FindCover(const VfsPath& folder, std::optional<VfsError>* error,
-                                      const IVfsBackend::StopRequested& stop)
+                                      const IVfsBackend::StopRequested& stop,
+                                      bool* only_in_the_cloud)
 {
     // The first image and container by name, found in one pass over the
     // unsorted listing: a large folder is not sorted just for its cover. Names
@@ -212,6 +213,15 @@ std::optional<VfsPath> Vfs::FindCover(const VfsPath& folder, std::optional<VfsEr
             return image->path;
         }
         if (container == nullptr) {
+            return std::nullopt;
+        }
+        if (container->kind == NodeKind::Archive && container->path.inner.isEmpty() &&
+            IsOnlyInTheCloud(container->path)) {
+            qCDebug(lcVfs).noquote()
+                << "No cover: only in the cloud:" << QDir::toNativeSeparators(container->path.host);
+            if (only_in_the_cloud != nullptr) {
+                *only_in_the_cloud = true;
+            }
             return std::nullopt;
         }
         current = container->path;

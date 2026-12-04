@@ -64,6 +64,9 @@ public:
                      // tooltip
         NoCover,     // a folder or archive without images
         CannotOpen,  // an archive that cannot be opened: see the tooltip
+        // Not read: the item, or what its cover is in, is only in the cloud
+        // (docs/milestones/M25-fixes-and-release.md); see the tooltip
+        OnlyInTheCloud,
     };
 
     explicit ThumbnailModel(QObject* parent = nullptr);

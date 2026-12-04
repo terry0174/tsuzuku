@@ -319,6 +319,9 @@ ThumbnailModel::ThumbnailState ThumbnailModel::StateOf(const VfsNode& node,
     if (!thumbnail->image.isNull()) {
         return ThumbnailState::Ready;
     }
+    if (thumbnail->only_in_the_cloud) {
+        return ThumbnailState::OnlyInTheCloud;
+    }
     if (!thumbnail->error) {
         return ThumbnailState::NoCover;
     }
@@ -361,6 +364,8 @@ QString ThumbnailModel::ToolTipOf(const VfsNode& node, const Thumbnail* thumbnai
         }
     } else if (thumbnail != nullptr && !thumbnail->warnings.isEmpty()) {
         lines << tr("Warnings:") << thumbnail->warnings;
+    } else if (thumbnail != nullptr && thumbnail->only_in_the_cloud) {
+        lines << tr("Only in the cloud: downloaded when opened");
     }
     return lines.join(u'\n');
 }

@@ -92,6 +92,7 @@ private slots:
     void isOnlyInTheCloud_fileInTheCloud_isTrue();
     void isOnlyInTheCloud_insideAnArchiveInTheCloud_isTrue();
     void isOnlyInTheCloud_localFile_isFalse();
+    void findCover_firstArchiveOnlyInTheCloud_isNotOpened();
 
 private:
     // The example in docs/project_plan.md (虛擬檔案系統, 導覽範例).
@@ -821,6 +822,25 @@ void TestVfs::isOnlyInTheCloud_localFile_isFalse()
     QVERIFY(!vfs.IsOnlyInTheCloud(Host(work_ + QStringLiteral("/cover.jpg"))));
     QVERIFY(!vfs.IsOnlyInTheCloud(
         VfsPath{work_ + QStringLiteral("/第02卷.zip"), QStringLiteral("001.jpg")}));
+}
+
+void TestVfs::findCover_firstArchiveOnlyInTheCloud_isNotOpened()
+{
+    // Opening it would download it all (docs/milestones/
+    // M25-fixes-and-release.md): no cover, no error, and the caller told why.
+    const QString series = QStringLiteral("D:/c/作品H");
+    backend_->AddFolder(series, {{QStringLiteral("第02卷.zip"), NodeKind::Archive},
+                                 {QStringLiteral("第01卷.zip"), NodeKind::Archive}});
+    archives_->AddArchiveFolder(Host(series + QStringLiteral("/第01卷.zip")),
+                                {{QStringLiteral("001.jpg")}});
+    backend_->SetOnlyInTheCloud(series + QStringLiteral("/第01卷.zip"));
+    Vfs vfs(*backend_, *archives_);
+    std::optional<VfsError> error;
+    bool in_the_cloud = false;
+    QCOMPARE(vfs.FindCover(Host(series), &error, {}, &in_the_cloud), std::nullopt);
+    QVERIFY(in_the_cloud);
+    QVERIFY(!error);
+    QCOMPARE(archives_->GetListCount(), 0);
 }
 
 }  // namespace tsuzuku

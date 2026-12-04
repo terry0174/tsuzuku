@@ -89,11 +89,16 @@ public:
     // images by their extension. Call it from a background thread.
     // Folders are listed by names and kinds only (IVfsBackend::ListNames()):
     // stop is asked between their items, and once it returns true, the cover
-    // is not looked for further: nothing, and no error.
+    // is not looked for further: nothing, and no error. An archive on the way
+    // down that is only in the cloud is not opened, which would download it
+    // (docs/milestones/M25-fixes-and-release.md): nothing, no error, and
+    // *only_in_the_cloud (when given) set. folder itself is the caller's to
+    // check.
     static constexpr int kCoverDepth = 2;
     std::optional<VfsPath> FindCover(const VfsPath& folder,
                                      std::optional<VfsError>* error = nullptr,
-                                     const IVfsBackend::StopRequested& stop = {});
+                                     const IVfsBackend::StopRequested& stop = {},
+                                     bool* only_in_the_cloud = nullptr);
 
 private:
     // The backend's listing of container, unsorted; with names_only, its

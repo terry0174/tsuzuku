@@ -303,7 +303,8 @@ ThumbnailDelegate::ThumbnailDelegate(QObject* parent)
       loading_icon_(ThemedIcon(QStringLiteral("image"))),
       error_icon_(ThemedIcon(QStringLiteral("image-error"))),
       unsupported_icon_(ThemedIcon(QStringLiteral("unsupported"))),
-      archive_icon_(ThemedIcon(QStringLiteral("archive")))
+      archive_icon_(ThemedIcon(QStringLiteral("archive"))),
+      cloud_icon_(ThemedIcon(QStringLiteral("cloud")))
 {
     icon_images_.setMaxCost(kIconImagesBytes / 1024);
 }
@@ -375,9 +376,16 @@ void ThumbnailDelegate::paint(QPainter* painter, const QStyleOptionViewItem& opt
         DrawSmallIcon(painter, square, layout.small_icon,
                       unsupported ? unsupported_icon_ : error_icon_, QIcon::Normal);
     } else {
+        const QRect icon =
+            QStyle::alignedRect(Qt::LeftToRight, Qt::AlignCenter, layout.icon, square);
         painter->drawPixmap(
-            QStyle::alignedRect(Qt::LeftToRight, Qt::AlignCenter, layout.icon, square).topLeft(),
+            icon.topLeft(),
             SystemIconImage(item.icon, layout.icon, painter->device()->devicePixelRatioF()));
+        if (state == State::OnlyInTheCloud) {
+            // Not read: the item's icon, with the cloud's mark where a cover
+            // has the folder's (docs/milestones/M25-fixes-and-release.md).
+            DrawMarkOnCover(painter, square, QRectF(icon), layout.small_icon, cloud_icon_);
+        }
     }
     if (const QString reading = index.data(ThumbnailModel::ReadingRole).toString();
         !reading.isEmpty()) {

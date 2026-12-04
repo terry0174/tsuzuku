@@ -38,6 +38,10 @@ struct Thumbnail {
     // The size of the image shown (the item, or a folder's cover) in the
     // file, upright: not the thumbnail's. Empty when it failed.
     QSize image_size;
+    // Not read, because reading it would download a file only in the cloud
+    // (docs/milestones/M25-fixes-and-release.md): the image, an archive, or
+    // what a folder's cover is in. No image, and no error.
+    bool only_in_the_cloud = false;
 };
 
 // A thumbnail asked for: of node, for a box of box pixels.
@@ -149,6 +153,11 @@ public:
     // (ThumbnailChanged()), to be made again when asked for: those too large
     // once the pixel limit is raised (docs/milestones/M24-core-fixes.md).
     void ForgetFailures(LoadError::Reason reason);
+    // Drops the thumbnails not made because their files were only in the
+    // cloud (Thumbnail::only_in_the_cloud), the view told, to be made when
+    // asked for again: those opened meanwhile, and so downloaded, are
+    // (docs/milestones/M25-fixes-and-release.md).
+    void ForgetOnlyInTheCloud();
 
 signals:
     // The thumbnail of the item at path was made, or failed.
@@ -182,6 +191,7 @@ private:
         int made = 0;
         int failed = 0;
         int without_cover = 0;
+        int only_in_the_cloud = 0;
         double read_ms = 0.0;
         double decode_ms = 0.0;
         double scale_ms = 0.0;
@@ -219,6 +229,9 @@ private:
     // Of those, the failures for memory running out: kept while in view only
     // (docs/milestones/M18.5-memory.md, 工作項目 6).
     QSet<Key> out_of_memory_;
+    // The thumbnails kept that are only in the cloud (ForgetOnlyInTheCloud()),
+    // maybe dropped from the cache since.
+    QSet<Key> in_the_cloud_;
     QSet<Key> wanted_;  // by the last Request(): in view
     bool low_memory_ = false;
     int check_done_ = 0;

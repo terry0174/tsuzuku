@@ -131,6 +131,11 @@ private slots:
     void setLowMemory_low_keepsOnlyTheThumbnailsInView();
     void check_lowMemory_keepsNoThumbnailMade();
     void request_lowMemory_thumbnailsScrolledAwayGo();
+    // Only in the cloud (docs/milestones/M25-fixes-and-release.md).
+    void request_imageOnlyInTheCloud_isNotRead();
+    void request_archiveOnlyInTheCloud_isNotOpened();
+    void request_folderWhoseCoverIsOnlyInTheCloud_doesNotReadIt();
+    void forgetOnlyInTheCloud_downloadedMeanwhile_madeWhenAskedAgain();
 
 private:
     // Waits until the jobs finish and their results are handed over.
@@ -1098,6 +1103,84 @@ void TestThumbnailService::destructor_jobsRunning_dropsTheirResults()
     QVERIFY(scheduler_->WaitForIdle(kTimeoutMs));
     QCOMPARE(backend_->GetReadCount(cover), 1);  // it ran on, and handed over
     QCoreApplication::processEvents();           // nothing is delivered to the deleted service
+}
+
+void TestThumbnailService::request_imageOnlyInTheCloud_isNotRead()
+{
+    // Reading it would download it: no thumbnail, no error, nothing read.
+    const VfsNode node = Node(QStringLiteral("001.jpg"), NodeKind::Image);
+    backend_->SetOnlyInTheCloud(node.path.host);
+    ThumbnailService service(*vfs_, *loader_, *scheduler_);
+    service.Request({node}, kBox);
+    QVERIFY(WaitForJobs(service));
+    const Thumbnail* thumbnail = service.Find(node, kBox);
+    QVERIFY(thumbnail != nullptr);
+    QVERIFY(thumbnail->only_in_the_cloud);
+    QVERIFY(thumbnail->image.isNull());
+    QVERIFY(!thumbnail->error);
+    QCOMPARE(backend_->GetReadCount(node.path), 0);
+}
+
+void TestThumbnailService::request_archiveOnlyInTheCloud_isNotOpened()
+{
+    const VfsNode archive = Node(QStringLiteral("Vol 2.zip"), NodeKind::Archive);
+    backend_->SetOnlyInTheCloud(archive.path.host);
+    ThumbnailService service(*vfs_, *loader_, *scheduler_);
+    service.Request({archive}, kBox);
+    QVERIFY(WaitForJobs(service));
+    const Thumbnail* thumbnail = service.Find(archive, kBox);
+    QVERIFY(thumbnail != nullptr);
+    QVERIFY(thumbnail->only_in_the_cloud);
+    QVERIFY(thumbnail->image.isNull());
+    QVERIFY(!thumbnail->error);
+    QCOMPARE(archives_->GetListCount(), 0);
+    QCOMPARE(archives_->GetReadCount(VfsPath{archive.path.host, QStringLiteral("001.webp")}), 0);
+}
+
+void TestThumbnailService::request_folderWhoseCoverIsOnlyInTheCloud_doesNotReadIt()
+{
+    // Listing the folder downloads nothing; its first image would be.
+    const VfsNode folder = Node(QStringLiteral("Vol 1"), NodeKind::Folder);
+    const QString cover = JoinPath(kFolder, QStringLiteral("Vol 1/001.webp"));
+    backend_->SetOnlyInTheCloud(cover);
+    ThumbnailService service(*vfs_, *loader_, *scheduler_);
+    service.Request({folder}, kBox);
+    QVERIFY(WaitForJobs(service));
+    const Thumbnail* thumbnail = service.Find(folder, kBox);
+    QVERIFY(thumbnail != nullptr);
+    QVERIFY(thumbnail->only_in_the_cloud);
+    QVERIFY(thumbnail->image.isNull());
+    QVERIFY(!thumbnail->error);
+    QCOMPARE(backend_->GetReadCount(cover), 0);
+}
+
+void TestThumbnailService::forgetOnlyInTheCloud_downloadedMeanwhile_madeWhenAskedAgain()
+{
+    // Opened in the viewer, it was downloaded: once forgotten (back in the
+    // thumbnail mode), the view is told and the thumbnail made; the others
+    // stay.
+    const VfsNode node = Node(QStringLiteral("001.jpg"), NodeKind::Image);
+    const VfsNode other = Node(QStringLiteral("002.png"), NodeKind::Image);
+    backend_->SetOnlyInTheCloud(node.path.host);
+    ThumbnailService service(*vfs_, *loader_, *scheduler_);
+    service.Request({node, other}, kBox);
+    QVERIFY(WaitForJobs(service));
+    QVERIFY(service.Find(node, kBox) != nullptr && service.Find(node, kBox)->only_in_the_cloud);
+    backend_->SetLocal(node.path.host);
+    QSignalSpy changed(&service, &ThumbnailService::ThumbnailChanged);
+    service.ForgetOnlyInTheCloud();
+    QCOMPARE(changed.count(), 1);
+    QCOMPARE(changed.at(0).at(0).value<VfsPath>(), node.path);
+    QVERIFY(service.Find(node, kBox) == nullptr);
+    QVERIFY(service.Find(other, kBox) != nullptr);
+    service.Request({node}, kBox);
+    QVERIFY(WaitForJobs(service));
+    const Thumbnail* made = service.Find(node, kBox);
+    QVERIFY(made != nullptr && !made->image.isNull() && !made->only_in_the_cloud);
+    QCOMPARE(backend_->GetReadCount(node.path), 1);
+    changed.clear();
+    service.ForgetOnlyInTheCloud();  // none left
+    QCOMPARE(changed.count(), 0);
 }
 
 }  // namespace tsuzuku

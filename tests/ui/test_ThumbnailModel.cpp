@@ -39,6 +39,7 @@ private slots:
     void thumbnailState_otherKinds_isNone();
     void thumbnail_archive_isItsCover();
     void thumbnailState_archiveThatCannotBeOpened_isCannotOpen();
+    void thumbnailState_onlyInTheCloud_isOnlyInTheCloudAndSaysSo();
     void unsupported_failedOnWhatIsNotSupported_isTrue();
     void toolTip_brokenImage_saysWhyAndWhatFormat();
     void toolTip_folderWithBrokenCover_namesTheCover();
@@ -123,6 +124,7 @@ public:
     }
 
     ThumbnailService& GetService() { return *service_; }
+    void SetOnlyInTheCloud(const QString& path) { backend_.SetOnlyInTheCloud(path); }
 
     // Makes the thumbnails of the model's nodes and waits until they are done.
     bool Make(ThumbnailModel& model, QSize box)
@@ -639,6 +641,23 @@ void TestThumbnailModel::setLastRead_insideAnItem_isNotShownOnIt()
     for (int row = 0; row < model.rowCount(); ++row) {
         QVERIFY(model.data(model.index(row), ThumbnailModel::ReadingRole).toString().isEmpty());
     }
+}
+
+void TestThumbnailModel::thumbnailState_onlyInTheCloud_isOnlyInTheCloudAndSaysSo()
+{
+    // Not read, which would download it (docs/milestones/
+    // M25-fixes-and-release.md): not loading, nor failed.
+    Thumbnails thumbnails;
+    thumbnails.SetOnlyInTheCloud(QStringLiteral("D:/漫畫/001.jpg"));
+    ThumbnailModel model;
+    model.SetThumbnailService(&thumbnails.GetService());
+    model.SetThumbnailBox(kBox);
+    model.SetNodes({Node(QStringLiteral("001.jpg"), NodeKind::Image)});
+    QVERIFY(thumbnails.Make(model, kBox));
+    QCOMPARE(StateOf(model, 0), int(ThumbnailModel::ThumbnailState::OnlyInTheCloud));
+    QCOMPARE(ToolTipLines(model, 0),
+             (QStringList{QStringLiteral("001.jpg"),
+                          QStringLiteral("Only in the cloud: downloaded when opened")}));
 }
 
 }  // namespace tsuzuku

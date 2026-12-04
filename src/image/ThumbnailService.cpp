@@ -194,6 +194,24 @@ const Thumbnail* ThumbnailService::Find(const VfsNode& node, QSize box)
     return cache_.object(KeyFor(node, box));
 }
 
+void ThumbnailService::ForgetOnlyInTheCloud()
+{
+    // Through the keys kept, as ForgetFailures(): looking items up in the
+    // cache would change their order. A key kept here has a thumbnail only in
+    // the cloud while it is in the cache (OnJobDone()).
+    const QList<Key> keys(in_the_cloud_.cbegin(), in_the_cloud_.cend());
+    in_the_cloud_.clear();
+    QList<VfsPath> paths;
+    for (const Key& key : keys) {
+        if (cache_.remove(key) && !paths.contains(key.path)) {
+            paths.append(key.path);
+        }
+    }
+    for (const VfsPath& path : std::as_const(paths)) {
+        emit ThumbnailChanged(path);
+    }
+}
+
 void ThumbnailService::ForgetFailures(LoadError::Reason reason)
 {
     QList<VfsPath> paths;
@@ -286,13 +304,30 @@ void ThumbnailService::Start(const VfsNode& node, const Key& key, TaskScheduler:
                 QElapsedTimer timer;
                 timer.start();
                 Result result;
+                // Only in the cloud: not read, which would download it
+                // (docs/milestones/M25-fixes-and-release.md).
+                const auto in_the_cloud = [&] {
+                    result.thumbnail.only_in_the_cloud = true;
+                    result.read_ms = Milliseconds(timer);
+                    Post(receiver, key, job, std::move(result));
+                };
                 if (node.IsContainer()) {
+                    if (node.kind == NodeKind::Archive && vfs.IsOnlyInTheCloud(node.path)) {
+                        in_the_cloud();
+                        return;
+                    }
                     std::optional<VfsError> cannot_list;
+                    bool cover_in_the_cloud = false;
                     // Stopped when the folder is left (M20-R3): a long
                     // listing would keep a reading thread from the pages.
                     const std::optional<VfsPath> cover = vfs.FindCover(
-                        node.path, &cannot_list, [&token] { return token.IsCancelled(); });
+                        node.path, &cannot_list, [&token] { return token.IsCancelled(); },
+                        &cover_in_the_cloud);
                     if (token.IsCancelled()) {
+                        return;
+                    }
+                    if (cover_in_the_cloud) {
+                        in_the_cloud();
                         return;
                     }
                     if (!cover) {
@@ -319,6 +354,10 @@ void ThumbnailService::Start(const VfsNode& node, const Key& key, TaskScheduler:
                     }
                     image = *cover;
                     result.thumbnail.cover = image;
+                }
+                if (vfs.IsOnlyInTheCloud(image)) {
+                    in_the_cloud();
+                    return;
                 }
                 LoadError error;
                 std::optional<QByteArray> data = loader.Read(image, &error);
@@ -414,6 +453,8 @@ void ThumbnailService::OnJobDone(const Key& key, const std::shared_ptr<Job>& job
         ++statistics_.made;
     } else if (thumbnail.error) {
         ++statistics_.failed;
+    } else if (thumbnail.only_in_the_cloud) {
+        ++statistics_.only_in_the_cloud;
     } else {
         ++statistics_.without_cover;
     }
@@ -436,6 +477,12 @@ void ThumbnailService::OnJobDone(const Key& key, const std::shared_ptr<Job>& job
             if (thumbnail.error->reason == LoadError::Reason::OutOfMemory) {
                 out_of_memory_.insert(key);
             }
+        }
+        // Each thumbnail kept for key replaces the one before.
+        if (thumbnail.only_in_the_cloud) {
+            in_the_cloud_.insert(key);
+        } else {
+            in_the_cloud_.remove(key);
         }
         cache_.insert(key, new Thumbnail(std::move(result.thumbnail)), cost);
         emit ThumbnailChanged(key.path);
@@ -507,15 +554,17 @@ void ThumbnailService::FinishBatchIfIdle()
     if (!jobs_.isEmpty() || !statistics_.timer.isValid()) {
         return;
     }
-    const int count = statistics_.made + statistics_.failed + statistics_.without_cover;
+    const int count = statistics_.made + statistics_.failed + statistics_.without_cover +
+                      statistics_.only_in_the_cloud;
     if (count > 0) {
         qCDebug(lcImage).noquote()
             << QStringLiteral(
-                   "Thumbnails: %1 made, %2 failed, %3 without a cover in %4 ms; on "
-                   "average read %5 ms, decode %6 ms, scale %7 ms")
+                   "Thumbnails: %1 made, %2 failed, %3 without a cover, %4 only in the cloud in "
+                   "%5 ms; on average read %6 ms, decode %7 ms, scale %8 ms")
                    .arg(statistics_.made)
                    .arg(statistics_.failed)
                    .arg(statistics_.without_cover)
+                   .arg(statistics_.only_in_the_cloud)
                    .arg(statistics_.timer.elapsed())
                    .arg(statistics_.read_ms / count, 0, 'f', 1)
                    .arg(statistics_.decode_ms / count, 0, 'f', 1)
@@ -527,6 +576,7 @@ void ThumbnailService::FinishBatchIfIdle()
     // batch, so that they do not pile up while nothing is checked.
     failed_.removeIf([this](const Key& key) { return !cache_.contains(key); });
     out_of_memory_.removeIf([this](const Key& key) { return !cache_.contains(key); });
+    in_the_cloud_.removeIf([this](const Key& key) { return !cache_.contains(key); });
 }
 
 }  // namespace tsuzuku
