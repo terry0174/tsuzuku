@@ -4,7 +4,10 @@
 #include <QList>
 #include <QSize>
 
+#include <optional>
+
 #include "core/Interpolation.h"
+#include "diagnostics/LoadError.h"
 
 namespace tsuzuku {
 
@@ -39,6 +42,10 @@ struct KeptFrames {
     int frame_count = 0;  // of the animation
     int plays = 0;        // as the file says
     bool complete = false;
+    // A frame found damaged (AnimationPlayer::Damaged()): the frames end
+    // before it, and it is told again when the animation is shown again
+    // (docs/milestones/M24-core-fixes.md, M24-01).
+    std::optional<LoadError> damage;
 
     qint64 GetBytes() const
     {

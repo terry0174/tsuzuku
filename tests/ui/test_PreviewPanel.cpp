@@ -382,6 +382,8 @@ private slots:
     void scroll_afterScalingRanOutOfMemory_doesNotScaleAgain();
     void setInterpolation_pageFromTheCacheShownSmall_isDecodedSmaller();
     void animation_pageShown_playsItsFramesInPlaceOfThePage();
+    void animation_damaged_toldAndListed_data();
+    void animation_damaged_toldAndListed();
     void animation_stillPage_isNotAnimated();
     void animation_turnedAwayAndBack_playsItsFramesFromTheCache();
     void animation_played_fileReadOnceForItsPage();
@@ -3522,6 +3524,43 @@ void TestPreviewPanel::setInterpolation_pageFromTheCacheShownSmall_isDecodedSmal
     panel->SetInterpolation(Interpolation::Lanczos);
     QTRY_VERIFY_WITH_TIMEOUT(!panel->GetPage().image->image.isNull(), kTimeoutMs);
     QCOMPARE(panel->GetPage().image->image.size(), QSize(16, 12));
+}
+
+void TestPreviewPanel::animation_damaged_toldAndListed_data()
+{
+    QTest::addColumn<int>("broken");
+    QTest::addColumn<QString>("notice");
+    QTest::newRow("cannot play") << 1
+                                 << QStringLiteral(
+                                        "Frame 2 of the animation is damaged: it cannot be played");
+    QTest::newRow("plays the frames before")
+        << 3
+        << QStringLiteral("Frame 4 of the animation is damaged: only the 3 frames before it play");
+}
+
+void TestPreviewPanel::animation_damaged_toldAndListed()
+{
+    // A frame that cannot be decoded (M24-01): a toast says which frame and
+    // what plays, and it goes to the error list (PageFailed()).
+    QFETCH(int, broken);
+    QFETCH(QString, notice);
+    const QString name = QStringLiteral("damaged.webp");
+    backend_->AddFolder(kAnimations, {{QStringLiteral("001.gif")},
+                                      {QStringLiteral("002.jpg")},
+                                      {QStringLiteral("003.webp")},
+                                      {name}});
+    backend_->AddFile(JoinPath(kAnimations, name), test::WholeFrames(6, broken));
+    QVERIFY(NavigateAndWait(kAnimations));
+    const auto panel = MakePanel(QSize(64, 48));
+    QVERIFY(panel);
+    QSignalSpy notices(panel.get(), &PreviewPanel::NoticeShown);
+    QSignalSpy failed(panel.get(), &PreviewPanel::PageFailed);
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("cannot be decoded")));
+    QVERIFY(ShowAndWait(*panel, PathIn(kAnimations, name)));
+    QTRY_COMPARE_WITH_TIMEOUT(failed.count(), 1, kTimeoutMs);
+    QCOMPARE(failed.at(0).at(0).value<LoadError>().path, PathIn(kAnimations, name));
+    QCOMPARE(notices.count(), 1);
+    QCOMPARE(notices.at(0).at(0).toString(), notice);
 }
 
 void TestPreviewPanel::animation_pageShown_playsItsFramesInPlaceOfThePage()

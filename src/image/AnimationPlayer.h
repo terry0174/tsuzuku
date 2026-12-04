@@ -14,6 +14,7 @@
 #include <memory>
 #include <optional>
 
+#include "diagnostics/LoadError.h"
 #include "image/AnimationFrames.h"
 #include "utils/TaskScheduler.h"
 #include "vfs/VfsPath.h"
@@ -206,6 +207,13 @@ signals:
     // Not played by itself (SetStopWhenTooSlow()): the frames a second it
     // needs at its speed, and those decoded while it buffered.
     void TooSlowToPlay(double needed_per_second, double decoded_per_second);
+    // Its file cannot be played whole (docs/milestones/M24-core-fixes.md,
+    // M24-01): it could not be opened (frames_played -1, error says why), or
+    // a frame cannot be decoded, and only the frames_played before it play
+    // (none under two). Each time it is found: opened, or played to that
+    // frame; and when it is opened again with its frames from the cache.
+    // Not for memory running out while playing, nor for being too slow.
+    void Damaged(const tsuzuku::LoadError& error, int frames_played);
 
 private:
     struct Receiver;
@@ -227,7 +235,10 @@ private:
     qint64 Now() const;
     // Reads the file and opens its decoder, unless done or under way.
     void Start();
-    void OnOpened(int session, std::shared_ptr<AnimationDecoder> decoder, const QString& error);
+    // error: why it was not opened, without a decoder; format: its file's
+    // (FormatName()), for its errors.
+    void OnOpened(int session, std::shared_ptr<AnimationDecoder> decoder, const LoadError& error,
+                  const QString& format);
     // Asks for the frames wanted to be decoded: with the decoder in order,
     // the next, if none is under way; each on its own, as many at once as it
     // may.
@@ -308,6 +319,9 @@ private:
     TaskTokenPtr token_;
     int frame_count_ = 0;
     bool open_failed_ = false;  // its file could not be read or opened
+    // The frame found damaged (Damaged()), kept with its frames.
+    std::optional<LoadError> frame_damage_;
+    QString format_;  // its file's, once opened (FormatName())
     int plays_ = 0;
     QSize size_;
     FrameTarget target_;

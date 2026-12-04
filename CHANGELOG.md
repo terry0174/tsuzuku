@@ -19,6 +19,7 @@ Fixes for 1.0.3. / 1.0.3 的修正。
 - **Pictures**: 32-bit floating-point TIFF pictures of more than half the pixel limit open; they were reported as corrupt. Thumbnails that were too large are made once the pixel limit is raised, without F5
 - **Two pages side by side**: with animations shown alone, an animated WebP or JPEG XL of one frame is paired as it was read, also once it leaves the cache. A page whose size could not be read for a moment (a network drive) is read again the next time, not taken as upright for the rest of the run
 - **Animations and copying**: a read error while copying a picture or playing an animation no longer leaves "Copying" or the buffering on for good. Playing in reading order, an animation that cannot play (of one frame, or broken) no longer stops the other one too
+- **Damaged animations**: an animation that cannot be opened, or that has a frame that cannot be decoded, is told in a toast each time it is found (which frame, and how many frames play), and it is listed in the error list (Ctrl+E). Before, only the log had it
 - **Changing the file name encoding** while the next folder is being found (a slow network folder) no longer jumps to the first page of the archive; Next Page at the last page finds the folder again, and the reading mode no longer stays loading
 - **Linux**: renaming that changes only the case works on FAT and exFAT drives and WSL's `/mnt/c`, and can be undone; it said that the name was taken. Show in File Manager no longer stops the window while the file manager starts, nor opens the folder as well, and no longer needs the dbus-send program. Without the converters for file names in archives (Fedora without glibc-gconv-extra), the log and About Tsuzuku say which encodings are missing. Image Information keeps what it shows when X11 minimizes it with the main window
 - **Crash reports** (Windows): a portable copy in a very deep folder no longer ends at once when it starts. Crash dumps are written in folders past 260 characters even when Windows' long paths are turned off
@@ -47,6 +48,7 @@ How to install and use it: the [User Guide](https://github.com/terry0174/tsuzuku
 - **圖片**：超過像素上限一半的 32 位元浮點數 TIFF 可以開啟，原本回報損毀。調高像素上限之後，原本「太大」的縮圖不必按 F5 就會做出來
 - **雙頁**：「動畫單獨顯示」時，標示為動畫但只有一格的 WebP、JPEG XL 照讀到的配對，離開快取之後也是。暫時讀不到尺寸的頁（網路磁碟斷一下）下次再讀，不再整個執行期間都當成直的頁
 - **動畫與複製**：複製圖片或播放動畫時讀取出錯，不再一直顯示「正在複製」或緩衝中。「依序播放」時，不能播放的動畫（只有一格或損毀）不再讓另一個也停住
+- **損毀的動畫**：開不了，或有一格解不出來的動畫，每次發現時以 toast 說明（第幾格、播放幾格），也列入錯誤清單（Ctrl+E）。原本只寫進記錄檔
 - **換檔名的編碼**：在找下一個資料夾的途中（很慢的網路資料夾）換編碼，不再跳到壓縮檔的第一頁；之後在最後一頁按下一頁會再找資料夾，閱讀模式也不再一直是讀取中
 - **Linux**：在 FAT、exFAT 的隨身碟與 WSL 的 `/mnt/c` 上只改大小寫的改名可以完成，也可以復原；原本說名稱已被使用。「在檔案管理程式中顯示」不再在檔案管理程式啟動時讓視窗停住，也不再另外開啟資料夾，也不再需要 dbus-send 這個程式。缺少壓縮檔中檔名的轉換表時（沒有 glibc-gconv-extra 的 Fedora），記錄檔與「關於 Tsuzuku」說明缺少哪些編碼。X11 上圖片資訊跟著主視窗最小化之後，顯示的內容保留
 - **當機報告**（Windows）：可攜版放在很深的資料夾時，不再一啟動就結束。Windows 沒有開啟長路徑時，260 個字元以上的資料夾也寫得出當機傾印

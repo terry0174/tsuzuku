@@ -142,6 +142,11 @@ private slots:
     void open_unreadableFile_staysOnThePage();
     void open_readThrows_staysOnThePage();
     void open_failedThenOpenedOnPlay_canPlay();
+    void play_damagedFrame_toldWithTheFramesThatPlay_data();
+    void play_damagedFrame_toldWithTheFramesThatPlay();
+    void open_cannotBeOpened_toldWhy_data();
+    void open_cannotBeOpened_toldWhy();
+    void open_framesFromTheCacheOfADamagedOne_toldAgain();
     void framesAtOnceFor_setting_isAutomaticOrAsSetWithinTheThreads();
     void open_independentFrames_decodesSeveralAtOnce();
     void open_framesDecodedInOrderOnly_decodesOneAtATime();
@@ -887,6 +892,88 @@ void TestAnimationPlayer::open_failedThenOpenedOnPlay_canPlay()
     QVERIFY(WaitIdle());
     QTRY_VERIFY_WITH_TIMEOUT(player->CanPlay(), kTimeoutMs);
     QVERIFY(player->GetState() != AnimationPlayer::State::Paused);
+}
+
+void TestAnimationPlayer::play_damagedFrame_toldWithTheFramesThatPlay_data()
+{
+    QTest::addColumn<int>("broken");
+    QTest::newRow("the second: none plays") << 1;
+    QTest::newRow("the fourth: the three before it play") << 3;
+}
+
+void TestAnimationPlayer::play_damagedFrame_toldWithTheFramesThatPlay()
+{
+    // A frame that cannot be decoded (M24-01): told once found, with the
+    // frames before it, which are all that play, for the toast and the error
+    // list.
+    QFETCH(int, broken);
+    const QString name = QStringLiteral("damaged.webp");
+    backend_->AddFile(JoinPath(kFolder, name), WholeFrames(6, broken));
+    const auto player = MakePlayer();
+    QSignalSpy damaged(player.get(), &AnimationPlayer::Damaged);
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("cannot be decoded")));
+    player->Open(PathOf(name), 6, kCanvas, AsDecoded());
+    QTRY_COMPARE_WITH_TIMEOUT(damaged.count(), 1, kTimeoutMs);
+    QVERIFY(WaitIdle());
+    QCOMPARE(damaged.count(), 1);
+    QCOMPARE(damaged.at(0).at(1).toInt(), broken);
+    const auto error = damaged.at(0).at(0).value<LoadError>();
+    QCOMPARE(error.path, PathOf(name));
+    QCOMPARE(error.stage, LoadError::Stage::Decode);
+    QCOMPARE(error.reason, LoadError::Reason::Corrupt);
+    QCOMPARE(error.detected_format, QStringLiteral("WebP"));
+    QVERIFY2(error.message.startsWith(QStringLiteral("frame %1 ").arg(broken + 1)),
+             qPrintable(error.message));
+    QCOMPARE(player->CanPlay(), broken >= 2);
+}
+
+void TestAnimationPlayer::open_cannotBeOpened_toldWhy_data()
+{
+    QTest::addColumn<QString>("name");
+    QTest::addColumn<int>("stage");
+    QTest::newRow("damaged") << QStringLiteral("corrupt.gif") << int(LoadError::Stage::Decode);
+    QTest::newRow("not there") << QStringLiteral("missing.gif") << int(LoadError::Stage::Read);
+}
+
+void TestAnimationPlayer::open_cannotBeOpened_toldWhy()
+{
+    // Not opened (M24-01): told with why, none of it playing (-1).
+    QFETCH(QString, name);
+    QFETCH(int, stage);
+    const auto player = MakePlayer();
+    QSignalSpy damaged(player.get(), &AnimationPlayer::Damaged);
+    QTest::ignoreMessage(QtWarningMsg,
+                         QRegularExpression(QStringLiteral("Animation cannot be played")));
+    player->Open(PathOf(name), 2, kCanvas, AsDecoded());
+    QTRY_COMPARE_WITH_TIMEOUT(damaged.count(), 1, kTimeoutMs);
+    QCOMPARE(damaged.at(0).at(1).toInt(), -1);
+    const auto error = damaged.at(0).at(0).value<LoadError>();
+    QCOMPARE(error.path, PathOf(name));
+    QCOMPARE(int(error.stage), stage);
+    QVERIFY(!player->CanPlay());
+}
+
+void TestAnimationPlayer::open_framesFromTheCacheOfADamagedOne_toldAgain()
+{
+    // Shown again with its frames from the cache (M24-01: each time it is
+    // found): told again at once, without decoding them again.
+    const QString name = QStringLiteral("damaged.webp");
+    backend_->AddFile(JoinPath(kFolder, name), WholeFrames(6, 3));
+    const auto player = MakePlayer();
+    QSignalSpy damaged(player.get(), &AnimationPlayer::Damaged);
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("cannot be decoded")));
+    player->Open(PathOf(name), 6, kCanvas, AsDecoded());
+    QTRY_COMPARE_WITH_TIMEOUT(damaged.count(), 1, kTimeoutMs);
+    QVERIFY(WaitIdle());
+    std::optional<KeptFrames> kept = player->Close();
+    QVERIFY(kept.has_value());
+
+    player->Open(PathOf(name), 6, kCanvas, AsDecoded(), std::move(kept));
+    QCOMPARE(damaged.count(), 2);
+    QCOMPARE(damaged.at(1).at(1).toInt(), 3);
+    QCOMPARE(damaged.at(1).at(0).value<LoadError>().path, PathOf(name));
+    QVERIFY(WaitIdle());
+    QCOMPARE(damaged.count(), 2);
 }
 
 void TestAnimationPlayer::framesAtOnceFor_setting_isAutomaticOrAsSetWithinTheThreads()

@@ -148,6 +148,13 @@ PreviewPanel::PreviewPanel(ContentNavigator& navigator, const ImageLoader& loade
                 [this, slot](double needed_per_second, double decoded_per_second) {
                     OnAnimationTooSlow(slot, needed_per_second, decoded_per_second);
                 });
+        // Damaged (docs/milestones/M24-core-fixes.md, M24-01): told each time
+        // it is found, and listed with the errors once.
+        connect(player.get(), &AnimationPlayer::Damaged, this,
+                [this](const LoadError& error, int frames_played) {
+                    ShowNotice(AnimationDamageText(error, frames_played));
+                    emit PageFailed(error);
+                });
         // The frames playing count with the pages (docs/milestones/
         // M12-animation.md, 記憶體與快取).
         connect(player.get(), &AnimationPlayer::BytesChanged, this, [this] {

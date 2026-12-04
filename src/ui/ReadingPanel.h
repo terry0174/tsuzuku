@@ -301,7 +301,8 @@ signals:
     // The window's context menu, at global_pos.
     void ContextMenuRequested(const QPoint& global_pos);
     // A page that failed came in view: once for each visit of its location
-    // (the error list is cleared when it is left).
+    // (the error list is cleared when it is left). Also an animation found
+    // damaged (M24-01).
     void PageFailed(const tsuzuku::LoadError& error);
     // A notice for the window to show, as the preview mode's: the folder
     // gone to, why there is none, back to the first page.

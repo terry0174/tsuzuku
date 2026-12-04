@@ -120,6 +120,13 @@ ReadingPanel::ReadingPanel(ContentNavigator& navigator, const ImageLoader& loade
             &ReadingPanel::AnimationWaitingChanged);
     connect(player_.get(), &AnimationPlayer::TooSlowToPlay, this,
             &ReadingPanel::OnAnimationTooSlow);
+    // Damaged (docs/milestones/M24-core-fixes.md, M24-01): told each time it
+    // is found, and listed with the errors once.
+    connect(player_.get(), &AnimationPlayer::Damaged, this,
+            [this](const LoadError& error, int frames_played) {
+                emit NoticeShown(AnimationDamageText(error, frames_played));
+                emit PageFailed(error);
+            });
     // The frames playing count with the pages (M12, 記憶體與快取).
     connect(player_.get(), &AnimationPlayer::BytesChanged, this,
             [this] { cache_->SetReserved(player_->GetBytes()); });

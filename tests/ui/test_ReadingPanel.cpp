@@ -212,6 +212,7 @@ private slots:
     void animation_cleared_closedWithItsFramesKept();
     void animation_frameShown_drawnInItsPage();
     void animationTooSlow_noticeSaysSoWithTheKey();
+    void animationDamaged_toldAndListed();
     void animation_pagesArriveOrTheLimitChanges_roomFollows();
     void animation_framesKeptForAnotherSize_leftInTheCache();
     void animationActions_keysOfTheReadingMode_workOnTheOnePlaying();
@@ -1901,6 +1902,31 @@ void TestReadingPanel::animationTooSlow_noticeSaysSoWithTheKey()
              QStringLiteral("Decoding cannot keep up with this animation (60 frames a second "
                             "needed, about 27 decoded), so it does not play by itself. Press P "
                             "to play it."));
+}
+
+void TestReadingPanel::animationDamaged_toldAndListed()
+{
+    // As in the preview mode (M24-01): a toast says why, and the error list
+    // has it (PageFailed()).
+    QVERIFY(NavigateToAnimations());
+    const auto panel = MakePanel(QSize(64, 150));
+    QVERIFY(panel);
+    QVERIFY(ShowAndCenter(*panel, 3));
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetAnimationPage(), 3, kTimeoutMs);
+    QSignalSpy notices(panel.get(), &ReadingPanel::NoticeShown);
+    QSignalSpy failed(panel.get(), &ReadingPanel::PageFailed);
+    LoadError error;
+    error.path = panel->GetAnimation().GetPath();
+    error.stage = LoadError::Stage::Decode;
+    error.reason = LoadError::Reason::Corrupt;
+    error.message = QStringLiteral("frame 3 cannot be decoded: damaged");
+    emit panel->GetAnimation().Damaged(error, 2);
+    QCOMPARE(notices.count(), 1);
+    QCOMPARE(
+        notices.last().at(0).toString(),
+        QStringLiteral("Frame 3 of the animation is damaged: only the 2 frames before it play"));
+    QCOMPARE(failed.count(), 1);
+    QCOMPARE(failed.last().at(0).value<LoadError>().path, error.path);
 }
 
 void TestReadingPanel::animationActions_keysOfTheReadingMode_workOnTheOnePlaying()

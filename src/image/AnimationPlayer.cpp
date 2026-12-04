@@ -1,5 +1,6 @@
 #include "image/AnimationPlayer.h"
 
+#include <QDateTime>
 #include <QElapsedTimer>
 #include <QMutex>
 #include <QMutexLocker>
@@ -12,6 +13,7 @@
 
 #include "diagnostics/LogCategories.h"
 #include "image/AnimationDecoder.h"
+#include "image/FormatSniffer.h"
 #include "image/ImageLoader.h"
 #include "image/PageLoader.h"
 
@@ -122,6 +124,12 @@ void AnimationPlayer::Open(const VfsPath& path, int frame_count, QSize size,
             frame_count_ = std::max(kept->frame_count, 1);
             delays_ = QList<int>(frame_count_, -1);
         }
+        if (kept->damage) {
+            // Its frames end before the damaged one (M24-01).
+            frame_damage_ = kept->damage;
+            frame_count_ = std::min(frame_count_, std::max(kept->frame_count, 1));
+            delays_.resize(frame_count_);
+        }
         for (qsizetype i = 0; i < kept->frames.size() && i < frame_count_; ++i) {
             frames_.insert(static_cast<int>(i), kept->frames.at(i));
             delays_[i] = kept->frames.at(i).delay_ms;
@@ -143,6 +151,9 @@ void AnimationPlayer::Open(const VfsPath& path, int frame_count, QSize size,
                                            from_cache_ ? QStringLiteral(", from the cache")
                                                        : QString(),
                                            path.ToDisplayString());
+    if (frame_damage_) {
+        emit Damaged(*frame_damage_, frame_count_);  // found before, told again (M24-01)
+    }
     if (autoplay_) {
         PlayJudged();
     }
@@ -198,6 +209,7 @@ std::optional<KeptFrames> AnimationPlayer::Close()
             frames.frames.append(frames_.value(i));
         }
         frames.complete = frames.frames.size() == frame_count_;
+        frames.damage = frame_damage_;
         kept = std::move(frames);
     }
     Reset();
@@ -378,42 +390,51 @@ void AnimationPlayer::Start()
                 return;
             }
             std::shared_ptr<AnimationDecoder> decoder;
-            QString error;
-            LoadError::Stage stage = LoadError::Stage::Read;
+            // Why it was not opened (M24-01: told, and listed with the
+            // errors).
+            LoadError error;
+            error.path = path;
+            error.stage = LoadError::Stage::Read;
+            QString format;
             try {
                 LoadError load_error;
                 // The file as read for its page; read again only without it.
                 std::optional<QByteArray> data =
                     !file.isEmpty() ? std::optional(file) : loader.Read(path, &load_error);
                 if (!data) {
-                    error = load_error.message;
+                    error = load_error;
                 } else {
-                    stage = LoadError::Stage::Decode;
+                    format = FormatName(SniffFormat(*data));
+                    error.stage = LoadError::Stage::Decode;
+                    error.detected_format = format;
                     DecodeError decode_error;
                     decoder =
                         AnimationDecoder::Open(std::move(*data), loader.GetMaxPixels(),
                                                PageLoader::GetDecoderThreads(), &decode_error);
                     if (!decoder) {
-                        error = decode_error.message;
+                        error.reason = decode_error.reason;
+                        error.message = decode_error.message;
                     }
                 }
             } catch (const std::exception& exception) {
                 // As the pages' (M22-R1): told as not opened, not waited for.
                 decoder.reset();
-                error = ImageLoader::Unexpected(path, stage, &exception).message;
+                error = ImageLoader::Unexpected(path, error.stage, &exception);
             } catch (...) {
                 decoder.reset();
-                error = ImageLoader::Unexpected(path, stage, nullptr).message;
+                error = ImageLoader::Unexpected(path, error.stage, nullptr);
             }
-            Post(receiver, [session, decoder = std::move(decoder), error](AnimationPlayer* player) {
-                player->OnOpened(session, decoder, error);
-            });
+            error.time = QDateTime::currentDateTime();
+            Post(receiver,
+                 [session, decoder = std::move(decoder), error, format](AnimationPlayer* player) {
+                     player->OnOpened(session, decoder, error, format);
+                 });
         },
         token_);
 }
 
 void AnimationPlayer::OnOpened(int session, std::shared_ptr<AnimationDecoder> decoder,
-                               const QString& error)
+                               const LoadError& error, const QString& format)
 {
     if (session != session_) {
         return;  // another animation since
@@ -421,7 +442,7 @@ void AnimationPlayer::OnOpened(int session, std::shared_ptr<AnimationDecoder> de
     opening_ = false;
     if (!decoder) {
         qCWarning(lcImage).noquote() << QStringLiteral("Animation cannot be played (%1): %2")
-                                            .arg(error, path_.ToDisplayString());
+                                            .arg(error.message, path_.ToDisplayString());
         open_failed_ = true;  // first: told with the state below (CanPlay())
         active_ = false;
         step_to_ = -1;
@@ -430,9 +451,11 @@ void AnimationPlayer::OnOpened(int session, std::shared_ptr<AnimationDecoder> de
         if (IsPlaying()) {
             SetState(State::Paused);
         }
+        emit Damaged(error, -1);
         return;
     }
     decoder_ = std::move(decoder);
+    format_ = format;
     open_failed_ = false;  // opened when played again (code review)
     if (judging_) {
         judged_from_ms_ = Now();  // its file read: from here the frames decode
@@ -651,6 +674,7 @@ void AnimationPlayer::OnDecoded(int session, int generation, const Decoded& deco
         }
         // Frames decoded at once can fail after later ones, or after one
         // before them: the first that failed counts.
+        const int frames_before = frame_count_;
         frame_count_ = std::min(frame_count_, decoded.index);
         next_decode_ = decoded.index;  // the decoder is past them: back first
         delays_.resize(std::max(frame_count_, 0));
@@ -658,6 +682,23 @@ void AnimationPlayer::OnDecoded(int session, int generation, const Decoded& deco
             it = it.key() < frame_count_ ? std::next(it) : frames_.erase(it);
         }
         UpdateBytes();
+        if (frame_count_ < frames_before) {
+            // Fewer than its file has (M24-01): told, and listed with the
+            // errors; kept with its frames, to be told again.
+            LoadError damage;
+            damage.path = path_;
+            damage.stage = LoadError::Stage::Decode;
+            damage.reason = LoadError::Reason::Corrupt;
+            damage.detected_format = format_;
+            damage.message = decoded.error.isEmpty()
+                                 ? QStringLiteral("frame %1 is missing: the file ends before it")
+                                       .arg(decoded.index + 1)
+                                 : QStringLiteral("frame %1 cannot be decoded: %2")
+                                       .arg(QString::number(decoded.index + 1), decoded.error);
+            damage.time = QDateTime::currentDateTime();
+            frame_damage_ = damage;
+            emit Damaged(damage, frame_count_);
+        }
         if (frame_count_ < 2) {
             // Nothing to play: the page's image stays.
             active_ = false;
@@ -1015,6 +1056,8 @@ void AnimationPlayer::Reset()
     frame_timer_.stop();
     StopWaiting();
     decoder_.reset();
+    frame_damage_.reset();
+    format_.clear();
     independent_ = false;
     opening_ = false;
     decoding_ = false;

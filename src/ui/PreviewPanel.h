@@ -381,7 +381,8 @@ signals:
     // A double-click on the page, while clicking does not turn the pages.
     void FullScreenRequested();
     // A page could not be shown (for the error list, M10): once for each
-    // page while its location stays.
+    // page while its location stays. Also an animation found damaged, each
+    // time (M24-01); the main window lists it once.
     void PageFailed(const tsuzuku::LoadError& error);
     // The page is shown at another size or turn (the zoom in the status bar).
     void ViewChanged();
