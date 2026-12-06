@@ -83,11 +83,11 @@ tsuzuku_add_test(test_UndoHistory
     LIBRARIES tsuzuku_core
 )
 tsuzuku_add_test(test_KeyboardShortcutManager
-    SOURCES core/test_KeyboardShortcutManager.cpp
+    SOURCES core/test_KeyboardShortcutManager.cpp core/ShortcutKeys.h
     LIBRARIES tsuzuku_core
 )
 tsuzuku_add_test(test_ShortcutFile
-    SOURCES core/test_ShortcutFile.cpp
+    SOURCES core/test_ShortcutFile.cpp core/ShortcutKeys.h
     LIBRARIES tsuzuku_core
 )
 tsuzuku_add_test(test_PageGeometry

@@ -9,9 +9,10 @@
 namespace tsuzuku {
 
 // The file of keyboard shortcuts exported and imported (docs/project_plan.md,
-// 快速鍵設定介面特性; M15): JSON with its format and version, and the
-// shortcuts as settings.json has them (keyboard_shortcuts: those changed, so
-// that a later version's new defaults apply to the others).
+// 快速鍵設定介面特性; M15): JSON with its format and version (2 since M26,
+// for the arrays of keys), and the shortcuts as settings.json has them
+// (keyboard_shortcuts: those changed, so that a later version's new defaults
+// apply to the others).
 QByteArray WriteShortcutFile(const QJsonObject& shortcuts);
 
 // What is wrong with a file that has no shortcuts to import.

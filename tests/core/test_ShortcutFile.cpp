@@ -6,6 +6,8 @@
 
 #include <optional>
 
+#include "ShortcutKeys.h"
+#include "core/KeyboardShortcutManager.h"
 #include "core/ShortcutFile.h"
 
 namespace tsuzuku {
@@ -18,6 +20,9 @@ class TestShortcutFile : public QObject {
 private slots:
     void writeShortcutFile_shortcuts_withTheFormatAndVersion();
     void readShortcutFile_written_theSameShortcuts();
+    void readShortcutFile_everyActionAndKindOfKey_readBackTheSame();
+    void readShortcutFile_readAndWrittenAgain_theSameFile();
+    void readShortcutFile_version1_readAsBefore();
     void readShortcutFile_settingsFile_itsShortcuts();
     void readShortcutFile_byteOrderMark_isSkipped();
     void readShortcutFile_notJson_isAnError();
@@ -44,7 +49,8 @@ void TestShortcutFile::writeShortcutFile_shortcuts_withTheFormatAndVersion()
     const QJsonObject file = QJsonDocument::fromJson(WriteShortcutFile(shortcuts_)).object();
     QCOMPARE(file.value(QStringLiteral("format")).toString(),
              QStringLiteral("tsuzuku-keyboard-shortcuts"));
-    QCOMPARE(file.value(QStringLiteral("version")).toInt(), 1);
+    // 2 since M26: a value can be an array of keys.
+    QCOMPARE(file.value(QStringLiteral("version")).toInt(), 2);
     QCOMPARE(file.value(QStringLiteral("keyboard_shortcuts")).toObject(), shortcuts_);
 }
 
@@ -53,6 +59,80 @@ void TestShortcutFile::readShortcutFile_written_theSameShortcuts()
     const std::optional<QJsonObject> read = ReadShortcutFile(WriteShortcutFile(shortcuts_));
     QVERIFY(read.has_value());
     QCOMPARE(*read, shortcuts_);
+}
+
+void TestShortcutFile::readShortcutFile_everyActionAndKindOfKey_readBackTheSame()
+{
+    // M26 (設計重點 1.6): exported, then imported, every action with keys of
+    // every kind, none, one or more: the same keys.
+    const ShortcutsOfEveryAction shortcuts = KeysForEveryAction();
+    KeyboardShortcutManager exported;
+    for (const auto& [where, sequences] : shortcuts) {
+        QVERIFY(exported.SetShortcuts(where.first, where.second, {}));
+    }
+    for (const auto& [where, sequences] : shortcuts) {
+        QVERIFY(exported.SetShortcuts(where.first, where.second, sequences));
+    }
+
+    const std::optional<QJsonObject> read =
+        ReadShortcutFile(WriteShortcutFile(exported.SaveToSettings()));
+    QVERIFY(read.has_value());
+    KeyboardShortcutManager imported;
+    QVERIFY(imported.Load(*read).isEmpty());
+    for (const auto& [where, sequences] : shortcuts) {
+        QVERIFY2(imported.GetShortcuts(where.first, where.second) == sequences,
+                 qPrintable(KeyActionName(where.second)));
+    }
+}
+
+void TestShortcutFile::readShortcutFile_readAndWrittenAgain_theSameFile()
+{
+    // M26 (設計重點 1.6): a file of version 2, imported and exported again:
+    // the same, its format and version too.
+    const QJsonObject file{
+        {QStringLiteral("format"), QStringLiteral("tsuzuku-keyboard-shortcuts")},
+        {QStringLiteral("version"), 2},
+        {QStringLiteral("keyboard_shortcuts"), SettingsOf(KeysForEveryAction())},
+    };
+    const std::optional<QJsonObject> read = ReadShortcutFile(QJsonDocument(file).toJson());
+    QVERIFY(read.has_value());
+    KeyboardShortcutManager manager;
+    QVERIFY(manager.Load(*read).isEmpty());
+    QCOMPARE(QJsonDocument::fromJson(WriteShortcutFile(manager.SaveToSettings())).object(), file);
+}
+
+void TestShortcutFile::readShortcutFile_version1_readAsBefore()
+{
+    // As 1.0 exported it: a string for a key, an empty one for none. Read as
+    // before; exported again, version 2 with the same shortcuts.
+    const QByteArray version1 = R"({
+    "format": "tsuzuku-keyboard-shortcuts",
+    "keyboard_shortcuts": {
+        "global": {
+            "go_up": "",
+            "refresh": "Ctrl+R"
+        },
+        "preview_mode": {
+            "next_image": "N"
+        }
+    },
+    "version": 1
+}
+)";
+    const std::optional<QJsonObject> read = ReadShortcutFile(version1);
+    QVERIFY(read.has_value());
+    KeyboardShortcutManager manager;
+    QVERIFY(manager.Load(*read).isEmpty());
+    QCOMPARE(manager.GetShortcuts(KeyContext::Global, KeyAction::Refresh),
+             QList{QKeySequence(Qt::CTRL | Qt::Key_R)});
+    QVERIFY(manager.GetShortcuts(KeyContext::Global, KeyAction::GoUp).isEmpty());
+    QCOMPARE(manager.GetShortcuts(KeyContext::PreviewMode, KeyAction::NextImage),
+             QList{QKeySequence(Qt::Key_N)});
+
+    QJsonObject expected = QJsonDocument::fromJson(version1).object();
+    expected.insert(QStringLiteral("version"), 2);
+    QCOMPARE(QJsonDocument::fromJson(WriteShortcutFile(manager.SaveToSettings())).object(),
+             expected);
 }
 
 void TestShortcutFile::readShortcutFile_settingsFile_itsShortcuts()

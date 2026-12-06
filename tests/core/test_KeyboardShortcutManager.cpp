@@ -2,9 +2,11 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QKeyEvent>
+#include <QSet>
 #include <QSignalSpy>
 #include <QTest>
 
+#include "ShortcutKeys.h"
 #include "core/KeyboardShortcutManager.h"
 
 namespace tsuzuku {
@@ -60,6 +62,9 @@ private slots:
     void saveToSettings_severalKeys_writesAnArray();
     void saveToSettings_loadedAgain_givesTheSameShortcuts();
     void saveToSettings_previous_keepsWhatThisVersionDoesNotKnow();
+    void saveToSettings_everyActionAndKindOfKey_readBackTheSame();
+    void load_everyActionAndKindOfKey_writtenBackTheSame();
+    void load_settingsOf1_0_readAsBeforeAndWrittenBackTheSame();
     void getDefaultShortcuts_afterAChange_areStillTheDefaults();
     void triggerKeypadPlus_withModifiers_triggersTheActionOfEqualsAsThem();
 };
@@ -931,6 +936,74 @@ void TestKeyboardShortcutManager::saveToSettings_previous_keepsWhatThisVersionDo
         "future_mode": {"anything": "X"}
     })");
     QCOMPARE(manager.SaveToSettings(previous), expected);
+}
+
+void TestKeyboardShortcutManager::saveToSettings_everyActionAndKindOfKey_readBackTheSame()
+{
+    // M26 (設計重點 1.6): written, then read, every action with keys of
+    // every kind, none, one or more: the same keys.
+    const ShortcutsOfEveryAction shortcuts = KeysForEveryAction();
+    // None, one, two, three in turn: there were keys enough.
+    qsizetype i = 0;
+    for (const auto& [where, sequences] : shortcuts) {
+        QCOMPARE(sequences.size(), i++ % (KeyboardShortcutManager::kMaxShortcuts + 1));
+    }
+    KeyboardShortcutManager written;
+    for (const auto& [where, sequences] : shortcuts) {
+        QVERIFY(written.SetShortcuts(where.first, where.second, {}));
+    }
+    for (const auto& [where, sequences] : shortcuts) {
+        QVERIFY2(written.SetShortcuts(where.first, where.second, sequences),
+                 qPrintable(Text(sequences)));
+    }
+
+    KeyboardShortcutManager read;
+    QVERIFY(read.Load(written.SaveToSettings()).isEmpty());
+    for (const auto& [where, sequences] : shortcuts) {
+        const QList<QKeySequence> keys = read.GetShortcuts(where.first, where.second);
+        QVERIFY2(keys == sequences,
+                 qPrintable(QStringLiteral("%1: %2, not %3")
+                                .arg(KeyActionName(where.second), Text(keys), Text(sequences))));
+    }
+}
+
+void TestKeyboardShortcutManager::load_everyActionAndKindOfKey_writtenBackTheSame()
+{
+    // M26 (設計重點 1.6): read, then written, the same settings: the reading
+    // and the writing agree both ways. An empty string, strings, arrays.
+    const QJsonObject settings = SettingsOf(KeysForEveryAction());
+    QSet<QJsonValue::Type> kinds;
+    for (const QJsonValue& actions : settings) {
+        for (const QJsonValue& value : actions.toObject()) {
+            kinds.insert(value.isString() && value.toString().isEmpty() ? QJsonValue::Null
+                                                                        : value.type());
+        }
+    }
+    QCOMPARE(kinds, (QSet{QJsonValue::Null, QJsonValue::String, QJsonValue::Array}));
+
+    KeyboardShortcutManager manager;
+    QVERIFY(manager.Load(settings).isEmpty());
+    QCOMPARE(manager.SaveToSettings(), settings);
+}
+
+void TestKeyboardShortcutManager::load_settingsOf1_0_readAsBeforeAndWrittenBackTheSame()
+{
+    // 1.0 wrote a string for a key, an empty one for none (M26, 設計重點
+    // 1.4): read as before, and written back as they were, strings still.
+    const QJsonObject settings = Json(R"({
+        "global": {"refresh": "Ctrl+R", "go_up": ""},
+        "preview_mode": {"next_image": "N", "first_image": "Ctrl+K, Ctrl+Home"}
+    })");
+    KeyboardShortcutManager manager;
+    QVERIFY(manager.Load(settings).isEmpty());
+    QCOMPARE(Text(manager.GetShortcuts(KeyContext::Global, KeyAction::Refresh)),
+             QStringLiteral("Ctrl+R"));
+    QVERIFY(manager.GetShortcuts(KeyContext::Global, KeyAction::GoUp).isEmpty());
+    QCOMPARE(Text(manager.GetShortcuts(KeyContext::PreviewMode, KeyAction::NextImage)),
+             QStringLiteral("N"));
+    QCOMPARE(Text(manager.GetShortcuts(KeyContext::PreviewMode, KeyAction::FirstImage)),
+             QStringLiteral("Ctrl+K, Ctrl+Home"));
+    QCOMPARE(manager.SaveToSettings(), settings);
 }
 
 void TestKeyboardShortcutManager::getDefaultShortcuts_afterAChange_areStillTheDefaults()

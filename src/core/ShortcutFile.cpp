@@ -19,7 +19,9 @@ QByteArray WriteShortcutFile(const QJsonObject& shortcuts)
 {
     const QJsonObject file{
         {QStringLiteral("format"), QStringLiteral("tsuzuku-keyboard-shortcuts")},
-        {QStringLiteral("version"), 1},
+        // 2 since M26: a value can be an array of keys. Not checked when
+        // read: 1 is 2 with strings only.
+        {QStringLiteral("version"), 2},
         {kShortcuts, shortcuts},
     };
     return QJsonDocument(file).toJson(QJsonDocument::Indented);
