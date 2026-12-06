@@ -376,3 +376,9 @@ Ctrl+-、- 也包含數字鍵盤的 -，Ctrl++、+ 也包含數字鍵盤的 +（
 - 下一步：工作項目 12（發布流程）
 - 工作項目 12 完成：發布流程的 `actions/download-artifact` 更新到 8（兩處，同 PR #1）；「Draft release」在 `test-release-*` 的 tag 也執行，版本照 `CMakeLists.txt`，說明與 `SHA256SUMS.txt` 存成 artifact。實作時的決定 35。YAML 以 WSL 的 Python 讀過（工作與步驟的條件）；試跑在工作項目 13 做出 1.1.0 時（`CHANGELOG.md` 要先有 1.1.0 的段落），同時確認 8 的 `merge-multiple`
 - 下一步：工作項目 13（`CHANGELOG.md` 的 1.1.0 與交付前的檢查）
+- `CHANGELOG.md` 的 1.1.0（英文、正體中文）：包括 1.0 改過按鍵的動作不加上新的預設（設計重點 2.7）、回到 1.0.x 時多組按鍵的動作用預設（1.4、1.5）、側鍵連按（實作時的決定 23）、Windows 的 Alt+滾輪（28）、頁簽的字母（29）。發布流程取出說明的 awk 在本機試過（53 行）
+- 程式碼審查（`/code-review`）2 項：
+  - (1) 預覽、閱讀模式中拖曳書籤時按 Esc，會離開全螢幕或模式而不是取消拖曳（Esc 改為快速鍵之後）：不成立。書籤列拖曳時接受全部的 ShortcutOverride（`BookmarkBar::OnDragEvent()`），Esc 照舊只取消拖曳。加上測試 `bookmarksBar_escWhileDraggingInThePreviewMode_cancelsTheDragOnly`：暫時拿掉那段處理時失敗，確認測得到
+  - (2) 等「取代」時按「清除」，清掉的是那一框原本的按鍵，不是畫面上等待的按鍵：不修改，同實作時的決定 18（同 1.0：放棄等待的那組，清除那一框原本的按鍵）
+- clang-check：250 個檔案沒有問題
+- 驗收的測試資料：`build\scratch\m26-acceptance\pairs`（第 12 項：6 頁，002 與 003、004 與 005 寬度不同，頁上有大的頁碼）

@@ -381,6 +381,7 @@ private slots:
     void showBookmarksBar_toggled_hidesItAndRemembers();
     void bookmarksBar_bookmarkOfAFolder_opensIt();
     void bookmarksBar_bookmarkOfAPage_opensThePageInItsMode();
+    void bookmarksBar_escWhileDraggingInThePreviewMode_cancelsTheDragOnly();
     void bookmarksBar_topBarsAutoHidden_hiddenAndShownWithThem();
     void destroy_withBookmarks_theBarGoesBeforeTheBookmarks();
     void bookmarksMenu_opened_hasItsActionsThenTheBookmarks();
@@ -5824,6 +5825,33 @@ void TestMainWindow::bookmarksBar_bookmarkOfAPage_opensThePageInItsMode()
     QVERIFY(window.IsReadingMode());
     QCOMPARE(window.GetNavigator().GetLocation(), (VfsPath{album, QString()}));
     QTRY_COMPARE(Reading(window)->GetCurrentPath().GetName(), QStringLiteral("002.png"));
+}
+
+void TestMainWindow::bookmarksBar_escWhileDraggingInThePreviewMode_cancelsTheDragOnly()
+{
+    // Esc is the preview mode's key of leaving, a shortcut since M26: while a
+    // bookmark is dragged, it cancels the drag, as before, and the mode stays
+    // (M26 code review).
+    settings_->SetShowBookmarksBar(true);  // hidden at first (M18-08)
+    MainWindow window(*settings_, paths_);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    window.GetBookmarks().AddBookmark(QStringLiteral("作品A"),
+                                      VfsPath{Data(QStringLiteral("作品A")), QString()},
+                                      std::nullopt, BookmarkStore::kBar);
+    EnterPreviewAt(window, 2);
+    QToolButton* button = FirstBookmarkButton(window);
+    QTRY_VERIFY(button != nullptr && button->isVisible());
+    const QPoint center = button->rect().center();
+    QTest::mousePress(button, Qt::LeftButton, {}, center);
+    QTest::mouseMove(button, center + QPoint(QApplication::startDragDistance() + 2, 0));
+    QVERIFY(QGuiApplication::overrideCursor() != nullptr);  // dragged
+    QTest::keyClick(Preview(window), Qt::Key_Escape);
+    QVERIFY(QGuiApplication::overrideCursor() == nullptr);  // cancelled
+    QVERIFY(window.IsPreviewMode());
+    QVERIFY(!window.isFullScreen());
+    QTest::mouseRelease(button, Qt::LeftButton, {}, center);
+    QCOMPARE(window.GetBookmarks().GetBar().children.size(), qsizetype(1));
 }
 
 void TestMainWindow::bookmarksBar_topBarsAutoHidden_hiddenAndShownWithThem()
