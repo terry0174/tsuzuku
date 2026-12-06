@@ -92,9 +92,9 @@ private:
     // shortcuts' Reset All, as if each were pressed.
     void OnRestoreAll();
     bool AskRestoreAll();
-    // The shortcut of action in context: the manager's, the default without
-    // it. The notes that say keys, as the shortcuts are now (M23: they said
-    // those when the dialog opened, or the defaults).
+    // The first key of action in context, the one menus show: the manager's,
+    // the default without it. The notes that say keys, as the shortcuts are
+    // now (M23: they said those when the dialog opened, or the defaults).
     QKeySequence GetShortcut(KeyContext context, KeyAction action) const;
     QString GetReadingWidthNote() const;
     QString GetDebugOverlayNote() const;

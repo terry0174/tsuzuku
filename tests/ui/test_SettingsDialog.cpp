@@ -8,6 +8,7 @@
 #include <QFont>
 #include <QFormLayout>
 #include <QHeaderView>
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QKeyEvent>
 #include <QKeySequence>
@@ -171,10 +172,12 @@ private slots:
     void shortcuts_search_byTheNameOrTheKey();
     void shortcuts_searchHidesTheSelected_noneSelected();
     void shortcuts_searchThenKeysChange_listedByTheKeysNow();
+    void shortcuts_severalKeys_listedAndFoundByEach();
     void shortcuts_tab_fromTheTopDown();
     void shortcuts_escapeInTheSearch_clearsItBeforeClosing();
     void shortcuts_exportThenImport_theSameShortcuts();
     void shortcuts_import_replacesAndSaysWhatWasLeftOut();
+    void shortcuts_importArrays_saysWhatWasLeftOut();
     void shortcuts_readingMode_listedWithItsKeys();
     void reading_tab_hasTheReadingSettingsAndAppliesThem();
     void shortcuts_columns_canBeResizedByHand();
@@ -1579,6 +1582,21 @@ void TestSettingsDialog::shortcuts_searchThenKeysChange_listedByTheKeysNow()
     QCOMPARE(Find<QTreeWidget>(dialog, "shortcutTree")->currentItem(), refresh);
 }
 
+void TestSettingsDialog::shortcuts_severalKeys_listedAndFoundByEach()
+{
+    // M26 (設計重點 6.3): every key of an action in the list, the search
+    // finding it by any of them; bold as the keys are not the defaults.
+    QVERIFY(shortcuts_->SetShortcuts(KeyContext::Global, KeyAction::Refresh,
+                                     {QKeySequence(Qt::Key_F5), QKeySequence(Qt::Key_F6)}));
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+    QTreeWidgetItem* refresh = ShortcutItem(dialog, QStringLiteral("Refresh"));
+    QCOMPARE(refresh->text(1), QStringLiteral("F5, F6"));
+    QVERIFY(refresh->font(1).bold());
+    Find<QLineEdit>(dialog, "shortcutSearch")->setText(QStringLiteral("F6"));
+    QVERIFY(!refresh->isHidden());
+    QVERIFY(ShortcutItem(dialog, QStringLiteral("Up"))->isHidden());
+}
+
 void TestSettingsDialog::shortcuts_tab_fromTheTopDown()
 {
     // Tab goes as the controls are laid out: the search at the top first (it
@@ -1625,9 +1643,10 @@ void TestSettingsDialog::shortcuts_exportThenImport_theSameShortcuts()
     // M15 (待確認問題 5、6): the shortcuts changed, written to a file; read
     // back after resetting them all, the same, saved and listed.
     const QKeySequence select_all(Qt::CTRL | Qt::SHIFT | Qt::Key_A);
-    QVERIFY(shortcuts_->BindShortcut(KeyContext::ThumbnailMode, KeyAction::SelectAll, select_all));
     QVERIFY(
-        shortcuts_->BindShortcut(KeyContext::Global, KeyAction::Refresh, QKeySequence(Qt::Key_F6)));
+        shortcuts_->SetShortcuts(KeyContext::ThumbnailMode, KeyAction::SelectAll, {select_all}));
+    QVERIFY(shortcuts_->SetShortcuts(KeyContext::Global, KeyAction::Refresh,
+                                     {QKeySequence(Qt::Key_F6)}));
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
     auto* page = dialog.findChild<ShortcutsPage*>();
     QVERIFY(page != nullptr);
@@ -1660,8 +1679,8 @@ void TestSettingsDialog::shortcuts_import_replacesAndSaysWhatWasLeftOut()
     // In place of the current ones: an action the file does not have goes
     // back to its default. What it left out or changed is said; the key of
     // an action not changed goes to the file's (M9.5-R3).
-    QVERIFY(shortcuts_->BindShortcut(KeyContext::ThumbnailMode, KeyAction::SelectAll,
-                                     QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_A)));
+    QVERIFY(shortcuts_->SetShortcuts(KeyContext::ThumbnailMode, KeyAction::SelectAll,
+                                     {QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_A)}));
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
     auto* page = dialog.findChild<ShortcutsPage*>();
     const QList<ShortcutLoadIssue> issues = page->Import(
@@ -1682,6 +1701,27 @@ void TestSettingsDialog::shortcuts_import_replacesAndSaysWhatWasLeftOut()
                  taken.contains(QStringLiteral("Global: Refresh")),
              qPrintable(taken));
     QVERIFY(ShortcutItem(dialog, QStringLiteral("Cover Alone"))->text(1).isEmpty());
+}
+
+void TestSettingsDialog::shortcuts_importArrays_saysWhatWasLeftOut()
+{
+    // M26: a key twice, more keys than three: said as what else is left out.
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+    auto* page = dialog.findChild<ShortcutsPage*>();
+    const QList<ShortcutLoadIssue> issues = page->Import(QJsonObject{
+        {QStringLiteral("global"),
+         QJsonObject{{QStringLiteral("refresh"),
+                      QJsonArray{QStringLiteral("F6"), QStringLiteral("F6"), QStringLiteral("F7"),
+                                 QStringLiteral("F8"), QStringLiteral("F9")}}}}});
+    QCOMPARE(issues.size(), 2);
+    const QString repeated = ShortcutsPage::IssueText(issues[0]);
+    QVERIFY2(repeated.contains(QStringLiteral("global.refresh")) &&
+                 repeated.contains(QStringLiteral("F6")),
+             qPrintable(repeated));
+    const QString too_many = ShortcutsPage::IssueText(issues[1]);
+    QVERIFY2(too_many.contains(QStringLiteral("global.refresh")) &&
+                 too_many.contains(QStringLiteral("F9")) && too_many.contains(u'3'),
+             qPrintable(too_many));
 }
 
 void TestSettingsDialog::shortcuts_thumbnailMode_listsTheFolderKeys()
@@ -1850,7 +1890,7 @@ void TestSettingsDialog::shortcuts_chordImported_keptWhenItsFieldIsLeft()
     // the field cannot show whole: only its first key was there, and leaving
     // the field bound that.
     const QKeySequence chord(Qt::CTRL | Qt::Key_K, Qt::CTRL | Qt::Key_B);
-    QVERIFY(shortcuts_->BindShortcut(KeyContext::Global, KeyAction::Refresh, chord));
+    QVERIFY(shortcuts_->SetShortcuts(KeyContext::Global, KeyAction::Refresh, {chord}));
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
     SelectShortcut(dialog, QStringLiteral("Refresh"));
     QKeySequenceEdit* edit = Find<QKeySequenceEdit>(dialog, "shortcutEdit");
@@ -1861,8 +1901,8 @@ void TestSettingsDialog::shortcuts_chordImported_keptWhenItsFieldIsLeft()
 
 void TestSettingsDialog::shortcuts_resetAll_restoresTheDefaults()
 {
-    QVERIFY(shortcuts_->BindShortcut(KeyContext::ThumbnailMode, KeyAction::SelectAll,
-                                     QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_A)));
+    QVERIFY(shortcuts_->SetShortcuts(KeyContext::ThumbnailMode, KeyAction::SelectAll,
+                                     {QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_A)}));
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
     Find<QPushButton>(dialog, "shortcutResetAll")->click();
     QCOMPARE(shortcuts_->GetShortcut(KeyContext::ThumbnailMode, KeyAction::SelectAll),
@@ -2610,8 +2650,9 @@ void TestSettingsDialog::notes_cachesAndOverlay_sayWhatTheyAreFor()
     QVERIFY(notes.contains(
         QStringLiteral("Pages and animation frames kept in the preview and the reading modes.")));
     QVERIFY(notes.contains(QStringLiteral("On each side of the page shown; 0 for none.")));
-    const QString key = KeyboardShortcutManager::GetDefaultShortcut(KeyContext::Global,
-                                                                    KeyAction::ToggleDebugOverlay)
+    const QString key = KeyboardShortcutManager::GetDefaultShortcuts(KeyContext::Global,
+                                                                     KeyAction::ToggleDebugOverlay)
+                            .value(0)
                             .toString(QKeySequence::NativeText);
     QVERIFY2(
         notes.contains(QStringLiteral("%1: what each page takes, in the preview mode.").arg(key)),
@@ -2659,15 +2700,15 @@ void TestSettingsDialog::notes_readingKeysChanged_sayTheNewKeys()
         note->text(),
         limits +
             QStringLiteral("The toolbar and %1 change these.").arg(keys(QKeySequence(Qt::Key_M))));
-    QVERIFY(shortcuts_->BindShortcut(KeyContext::ReadingMode, KeyAction::SwitchDisplayMode,
-                                     QKeySequence(Qt::Key_F9)));
+    QVERIFY(shortcuts_->SetShortcuts(KeyContext::ReadingMode, KeyAction::SwitchDisplayMode,
+                                     {QKeySequence(Qt::Key_F9)}));
     QCOMPARE(
         note->text(),
         limits +
             QStringLiteral("The toolbar and %1 change these.").arg(keys(QKeySequence(Qt::Key_F9))));
     for (const KeyAction action :
          {KeyAction::SwitchDisplayMode, KeyAction::ZoomIn, KeyAction::ZoomOut}) {
-        shortcuts_->UnbindShortcut(KeyContext::ReadingMode, action);
+        QVERIFY(shortcuts_->SetShortcuts(KeyContext::ReadingMode, action, {}));
     }
     QCOMPARE(note->text(), limits + QStringLiteral("The toolbar changes these."));
 }
@@ -2904,8 +2945,8 @@ void TestSettingsDialog::restoreAll_confirmed_everyTabAndTheShortcutsAtTheirDefa
     settings_->SetConfirmMoveToTrash(false);                      // File Operations
     settings_->SetPreloadPages(7);                                // Memory
     settings_->SetLogLevel(LogLevel::Debug);                      // Advanced
-    QVERIFY(shortcuts_->BindShortcut(KeyContext::ThumbnailMode, KeyAction::SelectAll,
-                                     QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_A)));
+    QVERIFY(shortcuts_->SetShortcuts(KeyContext::ThumbnailMode, KeyAction::SelectAll,
+                                     {QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_A)}));
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
     int asked = 0;
     dialog.SetRestoreAllQuestion([&asked] {
@@ -2934,8 +2975,8 @@ void TestSettingsDialog::restoreAll_cancelled_nothingChanges()
 {
     settings_->SetTheme(ThemePreference::Light);
     settings_->SetPreloadPages(7);
-    QVERIFY(shortcuts_->BindShortcut(KeyContext::ThumbnailMode, KeyAction::SelectAll,
-                                     QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_A)));
+    QVERIFY(shortcuts_->SetShortcuts(KeyContext::ThumbnailMode, KeyAction::SelectAll,
+                                     {QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_A)}));
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
     dialog.SetRestoreAllQuestion([] { return false; });
     QSignalSpy changed(&dialog, &SettingsDialog::SettingsChanged);
@@ -3083,8 +3124,8 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     settings_->SetReadingAutoHideBottomBar(true);
     settings_->SetDetectFilenameEncoding(false);
     settings_->SetFallbackFilenameEncoding(FilenameDecoder::Encoding::Big5);
-    QVERIFY(shortcuts_->BindShortcut(KeyContext::ThumbnailMode, KeyAction::SelectAll,
-                                     QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_A)));
+    QVERIFY(shortcuts_->SetShortcuts(KeyContext::ThumbnailMode, KeyAction::SelectAll,
+                                     {QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_A)}));
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
     QSignalSpy changed(&dialog, &SettingsDialog::SettingsChanged);
     const Settings defaults{QString()};  // never loaded: every value is the default

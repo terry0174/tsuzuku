@@ -865,8 +865,8 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event)
         const QKeySequence pressed(key->keyCombination());
         bool file_operation = false;
         for (const KeyAction action : file_actions_->GetActionKinds()) {
-            file_operation =
-                file_operation || pressed == shortcuts_.GetShortcut(KeyContext::Global, action);
+            file_operation = file_operation ||
+                             shortcuts_.GetShortcuts(KeyContext::Global, action).contains(pressed);
         }
         if (delete_key || ending_key || file_operation) {
             event->accept();

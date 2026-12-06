@@ -207,7 +207,7 @@ Ctrl+-、- 也包含數字鍵盤的 -，Ctrl++、+ 也包含數字鍵盤的 +（
 
 每一項：先寫測試 → 實作 → 建置沒有警告 → 全部測試通過 → 格式化 → commit。
 
-- [ ] 1. 多組按鍵的資料（設計重點 1.1～1.3）：`KeyboardShortcutManager` 每個動作一個清單、`setShortcuts()`，衝突與讀設定的兩個階段以每一組判斷；用到單一按鍵的地方（說明文字中的按鍵等）改用第一組。要加的測試：`test_KeyboardShortcutManager`：兩組、三組都觸發；第四組被拒；衝突以每一組；改過的按鍵拿走沒改的動作的預設時只少那一組；全域與模式的規則以每一組
+- [x] 1. 多組按鍵的資料（設計重點 1.1～1.3）：`KeyboardShortcutManager` 每個動作一個清單、`setShortcuts()`，衝突與讀設定的兩個階段以每一組判斷；用到單一按鍵的地方（說明文字中的按鍵等）改用第一組。要加的測試：`test_KeyboardShortcutManager`：兩組、三組都觸發；第四組被拒；衝突以每一組；改過的按鍵拿走沒改的動作的預設時只少那一組；全域與模式的規則以每一組
 - [ ] 2. settings.json 與快速鍵檔的格式（1.4～1.6）。要加的測試：`test_KeyboardShortcutManager`、`test_ShortcutFile`：存讀的來回（全部的動作、各種按鍵，沒有、一組、多組）；1.0 的設定與快速鍵檔照常讀；陣列中不是按鍵的值略過、其他組保留；超過三組
 - [ ] 3. 寫死的按鍵收進表中、新的預設（設計重點 2，表 1）：先以小程式在 Windows 實機確認 2.8 的比對。要加的測試：`test_PreviewPanel`、`test_ReadingPanel`、`test_ThumbnailPanel`、`test_MainWindow`：表 1 的每一組有效（數字鍵盤的按鍵加上 `KeypadModifier` 送）；取消之後沒有作用（原本取消不了）；Esc 先離開全螢幕；預設之間沒有衝突
 - [ ] 4. 快速鍵頁簽（設計重點 6.3，圖 1）。要加的測試：`test_SettingsDialog`：清單顯示全部的組、搜尋比對每一組、三個錄製框、清除一組、重設、衝突與取代只拿走那一組、匯入匯出多組
@@ -271,6 +271,15 @@ Ctrl+-、- 也包含數字鍵盤的 -，Ctrl++、+ 也包含數字鍵盤的 +（
 
 負責人（2026-12-06）：1～6 照建議（1 選 A：固定的位置各選一個動作；2 選 A：新增「滑鼠」頁簽；3 選 A：四種版型；4 選 A：最多三組；5 選 A：Shift+右鍵；6 選 A：在這個節點更新，「Draft release」在 `test-release-*` 的 tag 也試跑）。畫面照圖 1、圖 2。另外加入工具列的提示加上快速鍵（設計重點 8，工作項目 10）。
 
+## 實作時的決定
+
+1. **工作項目 1、2 的分界**：settings.json 的陣列（1.4）在工作項目 1 就讀寫：讀設定的兩個階段以每一組判斷，要有多組的設定才測得到。工作項目 2 是快速鍵檔的版本 2、存讀的來回與 1.0 的相容
+2. **「改過的按鍵拿走沒改的動作的預設時只少那一組」的測試移到工作項目 3**：現在的預設每個動作只有一組，表 1 的預設有多組之後才測得到。工作項目 1 測的是改過的動作有多組時，拿走每一組被占用的預設（`load_changeWithSeveralKeys_takesEachDefaultItHas`）
+3. **兩個改過的動作共用一組按鍵**（讀設定的第一階段）：其中一個整個回到預設（預設的全部按鍵），不是只少那一組：改過的是使用者寫的整個清單，只留下一部分會是使用者沒寫過的組合。與 1.0 相同，匯入的說明照舊是「%3維持預設」
+4. **陣列中的值**：不是按鍵的（不是字串、空字串、無法解析）略過，其他組照用；與前面某一組相同或開頭相同的略過（Qt 兩組都不會觸發）；有效的超過三組時用前三組，其餘略過。匯入時分別說明「不是按鍵」「重複」「超過 3 組按鍵」。陣列中沒有一個有效時維持預設，空的陣列是沒有按鍵（同空字串）
+5. **讀設定時被拿走預設的說明**：「%1 用於%2，%3改為沒有快速鍵」改為「%1 用於%2，從%3移除」：那個動作可能還有其他組
+6. **快速鍵頁簽的清單在工作項目 1 就顯示全部的組**（設計重點 6.3 的一部分）：以「、」連接，與預設不同時粗體，搜尋比對每一組；否則設定中的多組只看得到第一組。錄製框到工作項目 4 之前仍是一個：錄的按鍵成為唯一的一組，「清除」移除全部，「重設」用預設的第一組（現在的預設都只有一組）
+
 ## 工作紀錄
 
 ### 2026-12-06
@@ -280,3 +289,7 @@ Ctrl+-、- 也包含數字鍵盤的 -，Ctrl++、+ 也包含數字鍵盤的 +（
 - 計畫草稿：設計重點、圖 1、圖 2、表 1、表 2、待確認問題 1～6
 - 停在：等負責人決定待確認問題、討論畫面；定案之前不寫程式
 - 計畫定案（負責人：照建議，見待確認問題的最後）；工具列的提示加上快速鍵加入範圍（設計重點 8，工作項目 10，驗收清單 15）。接著是工作項目 1
+- project_plan 的鍵盤部分（v3.37）：多組按鍵、settings.json 的陣列、快速鍵檔的版本 2、表 1 的預設與新的動作、快速鍵頁簽的錄製框、工具列的提示。滑鼠的部分在工作項目 5 之前更新
+- 工作項目 1 完成：`KeyboardShortcutManager` 每個動作一個清單，最多三組（`SetShortcuts()`、`RemoveShortcut()`、`GetShortcuts()`；`BindShortcut()`、`UnbindShortcut()` 移除），衝突與讀設定的兩個階段以每一組判斷，settings.json 兩組以上寫陣列；說明文字中的按鍵用第一組。實作時的決定 1～6
+- 改了的既有測試（交付時列出）：`test_KeyboardShortcutManager` 的 `bindShortcut_*`、`unbindShortcut_*`、`getAction_boundSequence_findsAction`、`getDefaultShortcut_afterAChange_isStillTheDefault` 改為多組的版本（`setShortcuts_*`、`getAction_anyOfTheKeys_findsTheAction`、`getDefaultShortcuts_afterAChange_areStillTheDefaults`）；`defaults_everyContext_haveNoConflicts` 改以每一組檢查；`loadFromSettings_wrongTypes_areReported` 的種類改名（`NotAStringOrArray`）；`createAction_*`、`saveToSettings_loadedAgain_*` 加上多組。`test_MainWindow`、`test_PreviewPanel`、`test_ReadingPanel`、`test_SettingsDialog`、`test_ThumbnailPanel` 改用 `SetShortcuts()`（一組或沒有），檢查的內容不變
+- 下一步：工作項目 2（快速鍵檔的版本 2、存讀的來回）

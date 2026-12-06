@@ -116,6 +116,18 @@ QString Native(const QKeySequence& sequence)
     return sequence.toString(QKeySequence::NativeText);
 }
 
+// The keys of a list as QKeySequence::listToString() writes it (PortableText),
+// as they are shown, separator between them.
+QString NativeList(const QString& portable, const QString& separator)
+{
+    QStringList keys;
+    for (const QKeySequence& sequence :
+         QKeySequence::listFromString(portable, QKeySequence::PortableText)) {
+        keys << Native(sequence);
+    }
+    return keys.join(separator);
+}
+
 }  // namespace
 
 ShortcutsPage::ShortcutsPage(KeyboardShortcutManager& shortcuts, QWidget* parent)
@@ -515,16 +527,22 @@ QString ShortcutsPage::IssueText(const ShortcutLoadIssue& issue)
         case ShortcutLoadIssue::Kind::UnknownAction:
             return tr("Not known, left out: %1").arg(issue.name);
         case ShortcutLoadIssue::Kind::NotAnObject:
-        case ShortcutLoadIssue::Kind::NotAString:
+        case ShortcutLoadIssue::Kind::NotAStringOrArray:
             return tr("Not a shortcut, left out: %1").arg(issue.name);
         case ShortcutLoadIssue::Kind::NotAKeySequence:
             return tr("Not a key, left out: %1 (%2)").arg(issue.name, issue.value);
+        case ShortcutLoadIssue::Kind::Repeated:
+            return tr("Listed twice, left out: %1 (%2)").arg(issue.name, key);
+        case ShortcutLoadIssue::Kind::TooManyKeys:
+            return tr("More than %1 keys, left out: %2 (%3)")
+                .arg(QString::number(KeyboardShortcutManager::kMaxShortcuts), issue.name,
+                     NativeList(issue.value, tr(", ")));
         case ShortcutLoadIssue::Kind::Conflict:
             return tr("%1 is already used for %2: %3 keeps its default")
                 .arg(key, named(issue.other_context, issue.other_action),
                      named(issue.context, issue.action));
         case ShortcutLoadIssue::Kind::DefaultTaken:
-            return tr("%1 is used for %2: %3 has no shortcut now")
+            return tr("%1 is used for %2: taken from %3")
                 .arg(key, named(issue.other_context, issue.other_action),
                      named(issue.context, issue.action));
     }
@@ -661,7 +679,9 @@ void ShortcutsPage::TryBind(const QKeySequence& sequence)
         return;
     }
     HideConflict();
-    shortcuts_.BindShortcut(context, action, sequence);
+    // The action's only key, or none (Reset, without a default).
+    shortcuts_.SetShortcuts(context, action,
+                            sequence.isEmpty() ? QList<QKeySequence>() : QList{sequence});
     UpdateRows();
     emit ShortcutsChanged();
 }
@@ -673,10 +693,11 @@ void ShortcutsPage::OnReplace()
     }
     const KeyContext context = SelectedContext();
     const KeyAction action = SelectedAction();
+    // Only that key: the actions keep their others (M26).
     for (const ShortcutConflict& conflict : shortcuts_.GetConflicts(context, pending_, action)) {
-        shortcuts_.UnbindShortcut(conflict.context, conflict.action);
+        shortcuts_.RemoveShortcut(conflict.context, conflict.action, pending_);
     }
-    shortcuts_.BindShortcut(context, action, pending_);
+    shortcuts_.SetShortcuts(context, action, {pending_});
     HideConflict();
     edit_->setKeySequence(shortcuts_.GetShortcut(context, action));
     UpdateRows();
@@ -689,7 +710,7 @@ void ShortcutsPage::OnClear()
         return;
     }
     HideConflict();
-    shortcuts_.UnbindShortcut(SelectedContext(), SelectedAction());
+    shortcuts_.SetShortcuts(SelectedContext(), SelectedAction(), {});
     edit_->clear();
     UpdateRows();
     emit ShortcutsChanged();
@@ -701,7 +722,7 @@ void ShortcutsPage::OnReset()
         return;
     }
     const QKeySequence default_shortcut =
-        KeyboardShortcutManager::GetDefaultShortcut(SelectedContext(), SelectedAction());
+        KeyboardShortcutManager::GetDefaultShortcuts(SelectedContext(), SelectedAction()).value(0);
     edit_->setKeySequence(default_shortcut);
     TryBind(default_shortcut);
 }
@@ -748,10 +769,16 @@ void ShortcutsPage::UpdateRows()
             QTreeWidgetItem* row = group->child(j);
             const auto context = static_cast<KeyContext>(row->data(0, kContextRole).toInt());
             const auto action = static_cast<KeyAction>(row->data(0, kActionRole).toInt());
-            const QKeySequence sequence = shortcuts_.GetShortcut(context, action);
-            row->setText(1, Native(sequence));
+            // Every key, as searched for (M26, 設計重點 6.3).
+            const QList<QKeySequence> sequences = shortcuts_.GetShortcuts(context, action);
+            QStringList keys;
+            for (const QKeySequence& sequence : sequences) {
+                keys << Native(sequence);
+            }
+            row->setText(1, keys.join(tr(", ")));
             QFont font = row->font(1);
-            font.setBold(sequence != KeyboardShortcutManager::GetDefaultShortcut(context, action));
+            font.setBold(sequences !=
+                         KeyboardShortcutManager::GetDefaultShortcuts(context, action));
             row->setFont(1, font);
         }
     }

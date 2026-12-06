@@ -2112,8 +2112,9 @@ bool SettingsDialog::DropTyped(QWidget* field)
 
 QKeySequence SettingsDialog::GetShortcut(KeyContext context, KeyAction action) const
 {
-    return shortcuts_ != nullptr ? shortcuts_->GetShortcut(context, action)
-                                 : KeyboardShortcutManager::GetDefaultShortcut(context, action);
+    return shortcuts_ != nullptr
+               ? shortcuts_->GetShortcut(context, action)
+               : KeyboardShortcutManager::GetDefaultShortcuts(context, action).value(0);
 }
 
 QString SettingsDialog::GetReadingWidthNote() const

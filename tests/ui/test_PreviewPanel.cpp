@@ -3848,10 +3848,10 @@ void TestPreviewPanel::keyP_playsAndPausesAndTheItemSaysWhich()
     QCOMPARE(toggle->text(), QStringLiteral("&Pause"));
 
     // Another key, or none: the tooltip follows.
-    QVERIFY(shortcuts.BindShortcut(KeyContext::PreviewMode, KeyAction::ToggleAnimation,
-                                   QKeySequence(Qt::Key_K)));
+    QVERIFY(shortcuts.SetShortcuts(KeyContext::PreviewMode, KeyAction::ToggleAnimation,
+                                   {QKeySequence(Qt::Key_K)}));
     QCOMPARE(toggle->toolTip(), QStringLiteral("Pause (K)"));
-    shortcuts.UnbindShortcut(KeyContext::PreviewMode, KeyAction::ToggleAnimation);
+    QVERIFY(shortcuts.SetShortcuts(KeyContext::PreviewMode, KeyAction::ToggleAnimation, {}));
     QCOMPARE(toggle->toolTip(), QStringLiteral("Pause"));
 }
 
@@ -5246,8 +5246,8 @@ void TestPreviewPanel::animationAutoplayAndLoopActions_keysCanBeSet()
     QCOMPARE(panel->GetAction(KeyAction::ToggleAnimationLoop), loop);
     QVERIFY(autoplay->shortcut().isEmpty());
     QCOMPARE(autoplay->toolTip(), QStringLiteral("Autoplay"));
-    QVERIFY(shortcuts.BindShortcut(KeyContext::PreviewMode, KeyAction::ToggleAnimationAutoplay,
-                                   QKeySequence(Qt::SHIFT | Qt::Key_A)));
+    QVERIFY(shortcuts.SetShortcuts(KeyContext::PreviewMode, KeyAction::ToggleAnimationAutoplay,
+                                   {QKeySequence(Qt::SHIFT | Qt::Key_A)}));
     QCOMPARE(autoplay->shortcut(), QKeySequence(Qt::SHIFT | Qt::Key_A));
     QCOMPARE(autoplay->toolTip(),
              QStringLiteral("Autoplay (%1)")

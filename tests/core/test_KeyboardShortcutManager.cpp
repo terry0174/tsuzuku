@@ -24,12 +24,16 @@ private slots:
     void getConflicts_betweenModes_isAllowed();
     void getConflicts_emptySequence_hasNone();
     void getConflicts_chordStartingWithAnother_isReported();
-    void bindShortcut_conflict_isRefused();
-    void bindShortcut_actionNotInContext_isRefused();
-    void bindShortcut_freeSequence_updatesActionsAndSignals();
-    void unbindShortcut_boundAction_removesShortcut();
+    void getConflicts_everyKeyOfAnAction_isChecked();
+    void setShortcuts_conflict_isRefused();
+    void setShortcuts_actionNotInContext_isRefused();
+    void setShortcuts_freeKeys_updateActionsAndSignal();
+    void setShortcuts_moreThanThree_isRefused();
+    void setShortcuts_keysConflictingWithEachOther_isRefused();
+    void setShortcuts_none_removesTheKeys();
+    void removeShortcut_oneOfTheKeys_keepsTheOthers();
     void createAction_globalAndMode_setsShortcutContextAndName();
-    void getAction_boundSequence_findsAction();
+    void getAction_anyOfTheKeys_findsTheAction();
     void loadFromSettings_override_isApplied();
     void loadFromSettings_emptyString_removesShortcut();
     void loadFromSettings_invalidSequence_keepsDefault();
@@ -42,12 +46,21 @@ private slots:
     void load_issues_sayWhatWasLeftOutAndWhy();
     void load_changeGoneBackAfterTakingADefault_theDefaultStays();
     void loadFromSettings_swap_isApplied();
+    void load_array_givesTheKeysInOrder();
+    void load_emptyArray_removesTheKeys();
+    void load_arrayEntriesNotKeys_areLeftOut();
+    void load_arrayOfNoKeys_keepsTheDefault();
+    void load_arrayRepeatingAKey_leavesTheRepeatOut();
+    void load_arrayOfMoreThanThree_keepsTheFirstThree();
+    void load_changeWithSeveralKeys_takesEachDefaultItHas();
+    void load_changesSharingOneKey_oneKeepsAllItsDefaults();
     void resetContext_andResetToDefaults_restoreDefaults();
     void saveToSettings_defaults_isEmpty();
     void saveToSettings_changedAndRemoved_keepsOnlyThoseRemovedAsEmpty();
+    void saveToSettings_severalKeys_writesAnArray();
     void saveToSettings_loadedAgain_givesTheSameShortcuts();
     void saveToSettings_previous_keepsWhatThisVersionDoesNotKnow();
-    void getDefaultShortcut_afterAChange_isStillTheDefault();
+    void getDefaultShortcuts_afterAChange_areStillTheDefaults();
     void triggerKeypadPlus_withModifiers_triggersTheActionOfEqualsAsThem();
 };
 
@@ -61,6 +74,21 @@ QKeySequence Keys(const char* text)
 QJsonObject Json(const char* text)
 {
     return QJsonDocument::fromJson(QByteArray(text)).object();
+}
+
+// The keys of an action as text, "; " between them, as
+// QKeySequence::listToString() writes them.
+QString Text(const QList<QKeySequence>& sequences)
+{
+    return QKeySequence::listToString(sequences, QKeySequence::PortableText);
+}
+
+// The keys of text written as Text() writes them; none for "".
+QList<QKeySequence> KeyList(const char* text)
+{
+    const QString list = QString::fromLatin1(text);
+    return list.isEmpty() ? QList<QKeySequence>()
+                          : QKeySequence::listFromString(list, QKeySequence::PortableText);
 }
 
 }  // namespace
@@ -191,11 +219,18 @@ void TestKeyboardShortcutManager::defaults_newFolder_followsExplorer()
 
 void TestKeyboardShortcutManager::defaults_everyContext_haveNoConflicts()
 {
-    const KeyboardShortcutManager manager;
+    // Each key of each action (M26): with no other action's; set again, as
+    // the user would set them, none conflicting with another of the same
+    // action and at most three.
+    KeyboardShortcutManager manager;
     for (const KeyContext context : {KeyContext::Global, KeyContext::PreviewMode,
                                      KeyContext::ThumbnailMode, KeyContext::ReadingMode}) {
-        for (const auto& [action, sequence] : manager.GetAllShortcuts(context)) {
-            QVERIFY2(manager.GetConflicts(context, sequence, action).isEmpty(),
+        for (const auto& [action, sequences] : manager.GetAllShortcuts(context)) {
+            for (const QKeySequence& sequence : sequences) {
+                QVERIFY2(manager.GetConflicts(context, sequence, action).isEmpty(),
+                         qPrintable(KeyActionName(action)));
+            }
+            QVERIFY2(manager.SetShortcuts(context, action, sequences),
                      qPrintable(KeyActionName(action)));
         }
     }
@@ -287,8 +322,8 @@ void TestKeyboardShortcutManager::getConflicts_chordStartingWithAnother_isReport
     QCOMPARE(longer[0].action, KeyAction::OpenFile);
 
     KeyboardShortcutManager changed;
-    QVERIFY(changed.BindShortcut(KeyContext::Global, KeyAction::OpenExternally,
-                                 Keys("Ctrl+K, Ctrl+E")));
+    QVERIFY(changed.SetShortcuts(KeyContext::Global, KeyAction::OpenExternally,
+                                 {Keys("Ctrl+K, Ctrl+E")}));
     const QList<ShortcutConflict> shorter =
         changed.GetConflicts(KeyContext::Global, Keys("Ctrl+K"), KeyAction::ShowImageInfo);
     QCOMPARE(shorter.size(), 1);
@@ -296,45 +331,146 @@ void TestKeyboardShortcutManager::getConflicts_chordStartingWithAnother_isReport
     QVERIFY(changed.GetConflicts(KeyContext::Global, Keys("Ctrl+K, Ctrl+F")).isEmpty());
 }
 
-void TestKeyboardShortcutManager::bindShortcut_conflict_isRefused()
+void TestKeyboardShortcutManager::getConflicts_everyKeyOfAnAction_isChecked()
 {
+    // M26 (設計重點 1.2): every key of an action, not only its first; a
+    // mode's against the global ones both ways, the modes still sharing.
     KeyboardShortcutManager manager;
-    QVERIFY(!manager.BindShortcut(KeyContext::Global, KeyAction::Refresh, Keys("Backspace")));
-    QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::Refresh), Keys("F5"));
+    QVERIFY(manager.SetShortcuts(KeyContext::Global, KeyAction::Refresh, KeyList("F5; F6")));
+    QVERIFY(
+        manager.SetShortcuts(KeyContext::PreviewMode, KeyAction::NextImage, KeyList("Right; F7")));
+
+    const QList<ShortcutConflict> same =
+        manager.GetConflicts(KeyContext::Global, Keys("F6"), KeyAction::GoUp);
+    QCOMPARE(same.size(), 1);
+    QCOMPARE(same[0].context, KeyContext::Global);
+    QCOMPARE(same[0].action, KeyAction::Refresh);
+
+    const QList<ShortcutConflict> global =
+        manager.GetConflicts(KeyContext::PreviewMode, Keys("F6"), KeyAction::PreviousImage);
+    QCOMPARE(global.size(), 1);
+    QCOMPARE(global[0].context, KeyContext::Global);
+    QCOMPARE(global[0].action, KeyAction::Refresh);
+
+    const QList<ShortcutConflict> mode =
+        manager.GetConflicts(KeyContext::Global, Keys("F7"), KeyAction::Refresh);
+    QCOMPARE(mode.size(), 1);
+    QCOMPARE(mode[0].context, KeyContext::PreviewMode);
+    QCOMPARE(mode[0].action, KeyAction::NextImage);
+
+    QVERIFY(
+        manager.GetConflicts(KeyContext::ReadingMode, Keys("F7"), KeyAction::NextImage).isEmpty());
+    // The action being changed is left out, with all its keys.
+    QVERIFY(manager.GetConflicts(KeyContext::Global, Keys("F6"), KeyAction::Refresh).isEmpty());
 }
 
-void TestKeyboardShortcutManager::bindShortcut_actionNotInContext_isRefused()
+void TestKeyboardShortcutManager::setShortcuts_conflict_isRefused()
 {
     KeyboardShortcutManager manager;
-    QVERIFY(!manager.BindShortcut(KeyContext::ThumbnailMode, KeyAction::ZoomIn, Keys("Ctrl+P")));
-    QVERIFY(manager.GetShortcut(KeyContext::ThumbnailMode, KeyAction::ZoomIn).isEmpty());
+    QVERIFY(!manager.SetShortcuts(KeyContext::Global, KeyAction::Refresh, {Keys("Backspace")}));
+    // Any of the keys (M26).
+    QVERIFY(
+        !manager.SetShortcuts(KeyContext::Global, KeyAction::Refresh, KeyList("F6; Backspace")));
+    QCOMPARE(Text(manager.GetShortcuts(KeyContext::Global, KeyAction::Refresh)),
+             QStringLiteral("F5"));
 }
 
-void TestKeyboardShortcutManager::bindShortcut_freeSequence_updatesActionsAndSignals()
+void TestKeyboardShortcutManager::setShortcuts_actionNotInContext_isRefused()
+{
+    KeyboardShortcutManager manager;
+    QVERIFY(!manager.SetShortcuts(KeyContext::ThumbnailMode, KeyAction::ZoomIn, {Keys("Ctrl+P")}));
+    QVERIFY(manager.GetShortcuts(KeyContext::ThumbnailMode, KeyAction::ZoomIn).isEmpty());
+}
+
+void TestKeyboardShortcutManager::setShortcuts_freeKeys_updateActionsAndSignal()
 {
     KeyboardShortcutManager manager;
     QObject owner;
     QAction* action = manager.CreateAction(KeyContext::Global, KeyAction::GoUp, &owner);
     QSignalSpy changed(&manager, &KeyboardShortcutManager::ShortcutChanged);
 
-    QVERIFY(manager.BindShortcut(KeyContext::Global, KeyAction::GoUp, Keys("Alt+Up")));
+    QVERIFY(manager.SetShortcuts(KeyContext::Global, KeyAction::GoUp, {Keys("Alt+Up")}));
 
     QCOMPARE(action->shortcut(), Keys("Alt+Up"));
     QCOMPARE(changed.count(), 1);
     QCOMPARE(changed[0][0].value<KeyContext>(), KeyContext::Global);
     QCOMPARE(changed[0][1].value<KeyAction>(), KeyAction::GoUp);
+
+    // Two keys, three (M26, 設計重點 1.1): the action has them all, Qt
+    // triggering it by each; the first is the one menus show.
+    QVERIFY(manager.SetShortcuts(KeyContext::Global, KeyAction::GoUp, KeyList("Alt+Up; Ctrl+Up")));
+    QCOMPARE(Text(action->shortcuts()), QStringLiteral("Alt+Up; Ctrl+Up"));
+    QVERIFY(
+        manager.SetShortcuts(KeyContext::Global, KeyAction::GoUp, KeyList("Ctrl+Up; Alt+Up; F9")));
+    QCOMPARE(Text(action->shortcuts()), QStringLiteral("Ctrl+Up; Alt+Up; F9"));
+    QCOMPARE(action->shortcut(), Keys("Ctrl+Up"));
+    QCOMPARE(Text(manager.GetShortcuts(KeyContext::Global, KeyAction::GoUp)),
+             QStringLiteral("Ctrl+Up; Alt+Up; F9"));
+    QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::GoUp), Keys("Ctrl+Up"));
+    QCOMPARE(changed.count(), 3);
+    // The same keys again change nothing.
+    QVERIFY(
+        manager.SetShortcuts(KeyContext::Global, KeyAction::GoUp, KeyList("Ctrl+Up; Alt+Up; F9")));
+    QCOMPARE(changed.count(), 3);
 }
 
-void TestKeyboardShortcutManager::unbindShortcut_boundAction_removesShortcut()
+void TestKeyboardShortcutManager::setShortcuts_moreThanThree_isRefused()
+{
+    // M26, 待確認問題 4: three keys at most.
+    KeyboardShortcutManager manager;
+    QCOMPARE(KeyboardShortcutManager::kMaxShortcuts, 3);
+    QVERIFY(
+        !manager.SetShortcuts(KeyContext::Global, KeyAction::Refresh, KeyList("F5; F6; F7; F8")));
+    QCOMPARE(Text(manager.GetShortcuts(KeyContext::Global, KeyAction::Refresh)),
+             QStringLiteral("F5"));
+}
+
+void TestKeyboardShortcutManager::setShortcuts_keysConflictingWithEachOther_isRefused()
+{
+    // One key twice (Qt would trigger the action by neither), one starting as
+    // another does, or an empty one.
+    KeyboardShortcutManager manager;
+    QVERIFY(!manager.SetShortcuts(KeyContext::Global, KeyAction::Refresh, KeyList("F6; F6")));
+    QVERIFY(!manager.SetShortcuts(KeyContext::Global, KeyAction::Refresh,
+                                  KeyList("Ctrl+K; Ctrl+K, Ctrl+E")));
+    QVERIFY(!manager.SetShortcuts(KeyContext::Global, KeyAction::Refresh,
+                                  {Keys("F6"), QKeySequence()}));
+    QCOMPARE(Text(manager.GetShortcuts(KeyContext::Global, KeyAction::Refresh)),
+             QStringLiteral("F5"));
+}
+
+void TestKeyboardShortcutManager::setShortcuts_none_removesTheKeys()
 {
     KeyboardShortcutManager manager;
     QObject owner;
     QAction* action = manager.CreateAction(KeyContext::Global, KeyAction::Refresh, &owner);
-    manager.UnbindShortcut(KeyContext::Global, KeyAction::Refresh);
+    QVERIFY(manager.SetShortcuts(KeyContext::Global, KeyAction::Refresh, {}));
+    QVERIFY(manager.GetShortcuts(KeyContext::Global, KeyAction::Refresh).isEmpty());
     QVERIFY(manager.GetShortcut(KeyContext::Global, KeyAction::Refresh).isEmpty());
-    QVERIFY(action->shortcut().isEmpty());
+    QVERIFY(action->shortcuts().isEmpty());
     // F5 is free again.
     QVERIFY(manager.GetConflicts(KeyContext::PreviewMode, Keys("F5")).isEmpty());
+}
+
+void TestKeyboardShortcutManager::removeShortcut_oneOfTheKeys_keepsTheOthers()
+{
+    // What Replace takes from another action (M26, 設計重點 6.3): the key, or
+    // those starting as it does; that action keeps its other keys.
+    KeyboardShortcutManager manager;
+    QObject owner;
+    QAction* action = manager.CreateAction(KeyContext::Global, KeyAction::Refresh, &owner);
+    QVERIFY(manager.SetShortcuts(KeyContext::Global, KeyAction::Refresh,
+                                 KeyList("Ctrl+K, Ctrl+E; F5; Ctrl+K, Ctrl+F")));
+    manager.RemoveShortcut(KeyContext::Global, KeyAction::Refresh, Keys("F9"));
+    QCOMPARE(Text(manager.GetShortcuts(KeyContext::Global, KeyAction::Refresh)),
+             QStringLiteral("Ctrl+K, Ctrl+E; F5; Ctrl+K, Ctrl+F"));
+    manager.RemoveShortcut(KeyContext::Global, KeyAction::Refresh, Keys("Ctrl+K"));
+    QCOMPARE(Text(manager.GetShortcuts(KeyContext::Global, KeyAction::Refresh)),
+             QStringLiteral("F5"));
+    QCOMPARE(Text(action->shortcuts()), QStringLiteral("F5"));
+    manager.RemoveShortcut(KeyContext::Global, KeyAction::Refresh, Keys("F5"));
+    QVERIFY(manager.GetShortcuts(KeyContext::Global, KeyAction::Refresh).isEmpty());
+    QVERIFY(action->shortcuts().isEmpty());
 }
 
 void TestKeyboardShortcutManager::createAction_globalAndMode_setsShortcutContextAndName()
@@ -351,16 +487,24 @@ void TestKeyboardShortcutManager::createAction_globalAndMode_setsShortcutContext
     QCOMPARE(mode->shortcutContext(), Qt::WidgetWithChildrenShortcut);
     QCOMPARE(mode->objectName(), QStringLiteral("action_thumbnail_mode_select_all"));
 
+    // Made with every key the action has (M26).
+    QVERIFY(manager.SetShortcuts(KeyContext::Global, KeyAction::Refresh, KeyList("F5; F6")));
+    QAction* refresh = manager.CreateAction(KeyContext::Global, KeyAction::Refresh, &owner);
+    QCOMPARE(Text(refresh->shortcuts()), QStringLiteral("F5; F6"));
+
     // An action deleted with its owner is no longer updated.
     delete global;
-    QVERIFY(manager.BindShortcut(KeyContext::Global, KeyAction::Quit, Keys("Ctrl+W")));
+    QVERIFY(manager.SetShortcuts(KeyContext::Global, KeyAction::Quit, {Keys("Ctrl+W")}));
 }
 
-void TestKeyboardShortcutManager::getAction_boundSequence_findsAction()
+void TestKeyboardShortcutManager::getAction_anyOfTheKeys_findsTheAction()
 {
-    const KeyboardShortcutManager manager;
+    KeyboardShortcutManager manager;
     QCOMPARE(manager.GetAction(KeyContext::Global, Keys("F5")), std::optional(KeyAction::Refresh));
     QCOMPARE(manager.GetAction(KeyContext::Global, Keys("Ctrl+F12")), std::nullopt);
+    QVERIFY(manager.SetShortcuts(KeyContext::Global, KeyAction::Refresh, KeyList("F5; Ctrl+F12")));
+    QCOMPARE(manager.GetAction(KeyContext::Global, Keys("Ctrl+F12")),
+             std::optional(KeyAction::Refresh));
 }
 
 void TestKeyboardShortcutManager::loadFromSettings_override_isApplied()
@@ -516,6 +660,136 @@ void TestKeyboardShortcutManager::loadFromSettings_swap_isApplied()
     QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::Refresh), Keys("Backspace"));
 }
 
+void TestKeyboardShortcutManager::load_array_givesTheKeysInOrder()
+{
+    // Two keys or more (M26, 設計重點 1.4): an array, in order.
+    KeyboardShortcutManager manager;
+    const QList<ShortcutLoadIssue> issues =
+        manager.Load(Json(R"({"global": {"refresh": ["F6", "F5", "Ctrl+R"]}})"));
+    QVERIFY(issues.isEmpty());
+    QCOMPARE(Text(manager.GetShortcuts(KeyContext::Global, KeyAction::Refresh)),
+             QStringLiteral("F6; F5; Ctrl+R"));
+}
+
+void TestKeyboardShortcutManager::load_emptyArray_removesTheKeys()
+{
+    // As an empty string.
+    KeyboardShortcutManager manager;
+    QVERIFY(manager.Load(Json(R"({"global": {"refresh": []}})")).isEmpty());
+    QVERIFY(manager.GetShortcuts(KeyContext::Global, KeyAction::Refresh).isEmpty());
+}
+
+void TestKeyboardShortcutManager::load_arrayEntriesNotKeys_areLeftOut()
+{
+    // The other keys stay (設計重點 1.4): an entry that is not a key
+    // sequence, not a string (as JSON), or empty, is left out.
+    KeyboardShortcutManager manager;
+    const QList<ShortcutLoadIssue> issues =
+        manager.Load(Json(R"({"global": {"refresh": ["F6", "Ctrl+Nope", 5, "", "F7"]}})"));
+    QCOMPARE(Text(manager.GetShortcuts(KeyContext::Global, KeyAction::Refresh)),
+             QStringLiteral("F6; F7"));
+    QCOMPARE(issues.size(), 3);
+    for (const ShortcutLoadIssue& issue : issues) {
+        QCOMPARE(issue.kind, ShortcutLoadIssue::Kind::NotAKeySequence);
+        QCOMPARE(issue.name, QStringLiteral("global.refresh"));
+    }
+    QCOMPARE(issues[0].value, QStringLiteral("Ctrl+Nope"));
+    QCOMPARE(issues[1].value, QStringLiteral("5"));
+    QCOMPARE(issues[2].value, QString());
+}
+
+void TestKeyboardShortcutManager::load_arrayOfNoKeys_keepsTheDefault()
+{
+    // Nothing written there can be used: as a string that is not a key.
+    KeyboardShortcutManager manager;
+    const QStringList warnings =
+        manager.LoadFromSettings(Json(R"({"global": {"refresh": ["Ctrl+Nope"]}})"));
+    QCOMPARE(warnings.size(), 1);
+    QVERIFY2(warnings[0].contains(QStringLiteral("keyboard_shortcuts.global.refresh")),
+             qPrintable(warnings[0]));
+    QCOMPARE(Text(manager.GetShortcuts(KeyContext::Global, KeyAction::Refresh)),
+             QStringLiteral("F5"));
+    QVERIFY(manager.SaveToSettings().isEmpty());
+}
+
+void TestKeyboardShortcutManager::load_arrayRepeatingAKey_leavesTheRepeatOut()
+{
+    // A key twice, or one starting as an earlier one does (the file edited
+    // by hand): Qt would not trigger the action by it (設計重點 1.2).
+    KeyboardShortcutManager manager;
+    const QList<ShortcutLoadIssue> issues =
+        manager.Load(Json(R"({"global": {"refresh": ["F6", "Ctrl+K", "F6", "Ctrl+K, Ctrl+E"]}})"));
+    QCOMPARE(Text(manager.GetShortcuts(KeyContext::Global, KeyAction::Refresh)),
+             QStringLiteral("F6; Ctrl+K"));
+    QCOMPARE(issues.size(), 2);
+    QCOMPARE(issues[0].kind, ShortcutLoadIssue::Kind::Repeated);
+    QCOMPARE(issues[0].name, QStringLiteral("global.refresh"));
+    QCOMPARE(issues[0].value, QStringLiteral("F6"));
+    QCOMPARE(issues[1].kind, ShortcutLoadIssue::Kind::Repeated);
+    QCOMPARE(issues[1].value, QStringLiteral("Ctrl+K, Ctrl+E"));
+    const QString text = KeyboardShortcutManager::Describe(issues[1]);
+    QVERIFY2(text.contains(QStringLiteral("keyboard_shortcuts.global.refresh")) &&
+                 text.contains(QStringLiteral("Ctrl+K, Ctrl+E")),
+             qPrintable(text));
+}
+
+void TestKeyboardShortcutManager::load_arrayOfMoreThanThree_keepsTheFirstThree()
+{
+    // 待確認問題 4: the first three keys; what is not a key does not count.
+    KeyboardShortcutManager manager;
+    const QList<ShortcutLoadIssue> issues = manager.Load(
+        Json(R"({"global": {"refresh": ["F6", "F7", "Ctrl+Nope", "F8", "F9", "F10"]}})"));
+    QCOMPARE(Text(manager.GetShortcuts(KeyContext::Global, KeyAction::Refresh)),
+             QStringLiteral("F6; F7; F8"));
+    QCOMPARE(issues.size(), 2);
+    QCOMPARE(issues[0].kind, ShortcutLoadIssue::Kind::NotAKeySequence);
+    QCOMPARE(issues[1].kind, ShortcutLoadIssue::Kind::TooManyKeys);
+    QCOMPARE(issues[1].name, QStringLiteral("global.refresh"));
+    QCOMPARE(issues[1].value, QStringLiteral("F9; F10"));
+    const QString text = KeyboardShortcutManager::Describe(issues[1]);
+    QVERIFY2(text.contains(QStringLiteral("keyboard_shortcuts.global.refresh")) &&
+                 text.contains(QStringLiteral("F9; F10")),
+             qPrintable(text));
+}
+
+void TestKeyboardShortcutManager::load_changeWithSeveralKeys_takesEachDefaultItHas()
+{
+    // Each key of a change (設計重點 1.3): an action not changed whose default
+    // it has loses it, the change keeping all its keys.
+    KeyboardShortcutManager manager;
+    const QList<ShortcutLoadIssue> issues =
+        manager.Load(Json(R"({"global": {"refresh": ["Backspace", "F5", "F2"]}})"));
+    QCOMPARE(Text(manager.GetShortcuts(KeyContext::Global, KeyAction::Refresh)),
+             QStringLiteral("Backspace; F5; F2"));
+    QVERIFY(manager.GetShortcuts(KeyContext::Global, KeyAction::GoUp).isEmpty());
+    QVERIFY(manager.GetShortcuts(KeyContext::Global, KeyAction::Rename).isEmpty());
+    QCOMPARE(issues.size(), 2);
+    QCOMPARE(issues[0].kind, ShortcutLoadIssue::Kind::DefaultTaken);
+    QCOMPARE(issues[0].action, KeyAction::GoUp);
+    QCOMPARE(issues[0].value, QStringLiteral("Backspace"));
+    QCOMPARE(issues[0].other_action, KeyAction::Refresh);
+    QCOMPARE(issues[1].kind, ShortcutLoadIssue::Kind::DefaultTaken);
+    QCOMPARE(issues[1].action, KeyAction::Rename);
+    QCOMPARE(issues[1].value, QStringLiteral("F2"));
+}
+
+void TestKeyboardShortcutManager::load_changesSharingOneKey_oneKeepsAllItsDefaults()
+{
+    // Two changes sharing one of their keys (the file edited by hand): one
+    // goes back to its defaults, all of them, as one key did (M26).
+    KeyboardShortcutManager manager;
+    const QList<ShortcutLoadIssue> issues =
+        manager.Load(Json(R"({"global": {"go_up": ["F9", "F10"], "refresh": "F10"}})"));
+    QCOMPARE(issues.size(), 1);
+    QCOMPARE(issues[0].kind, ShortcutLoadIssue::Kind::Conflict);
+    QCOMPARE(issues[0].value, QStringLiteral("F10"));
+    const QString up = Text(manager.GetShortcuts(KeyContext::Global, KeyAction::GoUp));
+    const QString refresh = Text(manager.GetShortcuts(KeyContext::Global, KeyAction::Refresh));
+    QVERIFY2((up == QStringLiteral("F9; F10") && refresh == QStringLiteral("F5")) ||
+                 (up == QStringLiteral("Backspace") && refresh == QStringLiteral("F10")),
+             qPrintable(up + QStringLiteral(" | ") + refresh));
+}
+
 void TestKeyboardShortcutManager::load_issues_sayWhatWasLeftOutAndWhy()
 {
     // M15: what an import tells the user, from what was left out or changed
@@ -528,7 +802,7 @@ void TestKeyboardShortcutManager::load_issues_sayWhatWasLeftOutAndWhy()
     QCOMPARE(issues.size(), 6);
     QCOMPARE(issues[0].kind, ShortcutLoadIssue::Kind::UnknownAction);
     QCOMPARE(issues[0].name, QStringLiteral("global.fly"));
-    QCOMPARE(issues[1].kind, ShortcutLoadIssue::Kind::NotAString);
+    QCOMPARE(issues[1].kind, ShortcutLoadIssue::Kind::NotAStringOrArray);
     QCOMPARE(issues[1].name, QStringLiteral("global.go_up"));
     QCOMPARE(issues[2].kind, ShortcutLoadIssue::Kind::NotAKeySequence);
     QCOMPARE(issues[2].name, QStringLiteral("global.quit"));
@@ -594,9 +868,9 @@ void TestKeyboardShortcutManager::saveToSettings_defaults_isEmpty()
 void TestKeyboardShortcutManager::saveToSettings_changedAndRemoved_keepsOnlyThoseRemovedAsEmpty()
 {
     KeyboardShortcutManager manager;
-    QVERIFY(manager.BindShortcut(KeyContext::ThumbnailMode, KeyAction::SelectAll,
-                                 QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_A)));
-    manager.UnbindShortcut(KeyContext::Global, KeyAction::Refresh);
+    QVERIFY(manager.SetShortcuts(KeyContext::ThumbnailMode, KeyAction::SelectAll,
+                                 {QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_A)}));
+    QVERIFY(manager.SetShortcuts(KeyContext::Global, KeyAction::Refresh, {}));
     const QJsonObject expected{
         {QStringLiteral("thumbnail_mode"),
          QJsonObject{{QStringLiteral("select_all"), QStringLiteral("Ctrl+Shift+A")}}},
@@ -605,13 +879,29 @@ void TestKeyboardShortcutManager::saveToSettings_changedAndRemoved_keepsOnlyThos
     QCOMPARE(manager.SaveToSettings(), expected);
 }
 
+void TestKeyboardShortcutManager::saveToSettings_severalKeys_writesAnArray()
+{
+    // 設計重點 1.4: none an empty string and one key a string, as 1.0 wrote
+    // them; more an array, in order.
+    KeyboardShortcutManager manager;
+    QVERIFY(manager.SetShortcuts(KeyContext::Global, KeyAction::Refresh, KeyList("F6; F5")));
+    QVERIFY(manager.SetShortcuts(KeyContext::Global, KeyAction::GoUp, KeyList("Alt+Up")));
+    QVERIFY(manager.SetShortcuts(KeyContext::Global, KeyAction::MoveToTrash, {}));
+    QCOMPARE(
+        manager.SaveToSettings(),
+        Json(R"({"global": {"refresh": ["F6", "F5"], "go_up": "Alt+Up", "move_to_trash": ""}})"));
+}
+
 void TestKeyboardShortcutManager::saveToSettings_loadedAgain_givesTheSameShortcuts()
 {
     KeyboardShortcutManager manager;
     // A key no action has (Ctrl+D bookmarks since M18).
-    QVERIFY(manager.BindShortcut(KeyContext::Global, KeyAction::MoveToTrash,
-                                 QKeySequence(Qt::CTRL | Qt::Key_J)));
-    manager.UnbindShortcut(KeyContext::ThumbnailMode, KeyAction::IncreaseSize);
+    QVERIFY(manager.SetShortcuts(KeyContext::Global, KeyAction::MoveToTrash,
+                                 {QKeySequence(Qt::CTRL | Qt::Key_J)}));
+    QVERIFY(manager.SetShortcuts(KeyContext::ThumbnailMode, KeyAction::IncreaseSize, {}));
+    // Three keys (M26).
+    QVERIFY(manager.SetShortcuts(KeyContext::PreviewMode, KeyAction::NextImage,
+                                 KeyList("N; Right; Ctrl+Shift+Right")));
     KeyboardShortcutManager loaded;
     QVERIFY(loaded.LoadFromSettings(manager.SaveToSettings()).isEmpty());
     for (const KeyContext context : {KeyContext::Global, KeyContext::PreviewMode,
@@ -632,10 +922,10 @@ void TestKeyboardShortcutManager::saveToSettings_previous_keepsWhatThisVersionDo
     KeyboardShortcutManager manager;
     manager.LoadFromSettings(previous);  // warns about the unknown names
     manager.ResetContext(KeyContext::ThumbnailMode);
-    QVERIFY(manager.BindShortcut(
+    QVERIFY(manager.SetShortcuts(
         KeyContext::Global, KeyAction::GoUp,
-        KeyboardShortcutManager::GetDefaultShortcut(KeyContext::Global, KeyAction::GoUp)));
-    QVERIFY(manager.BindShortcut(KeyContext::Global, KeyAction::Refresh, Keys("F6")));
+        KeyboardShortcutManager::GetDefaultShortcuts(KeyContext::Global, KeyAction::GoUp)));
+    QVERIFY(manager.SetShortcuts(KeyContext::Global, KeyAction::Refresh, {Keys("F6")}));
     const QJsonObject expected = Json(R"({
         "global": {"future_action": "Ctrl+F9", "refresh": "F6"},
         "future_mode": {"anything": "X"}
@@ -643,15 +933,16 @@ void TestKeyboardShortcutManager::saveToSettings_previous_keepsWhatThisVersionDo
     QCOMPARE(manager.SaveToSettings(previous), expected);
 }
 
-void TestKeyboardShortcutManager::getDefaultShortcut_afterAChange_isStillTheDefault()
+void TestKeyboardShortcutManager::getDefaultShortcuts_afterAChange_areStillTheDefaults()
 {
     KeyboardShortcutManager manager;
-    QVERIFY(manager.BindShortcut(KeyContext::Global, KeyAction::Refresh,
-                                 QKeySequence(Qt::CTRL | Qt::Key_R)));
-    QCOMPARE(KeyboardShortcutManager::GetDefaultShortcut(KeyContext::Global, KeyAction::Refresh),
-             QKeySequence(Qt::Key_F5));
+    QVERIFY(manager.SetShortcuts(KeyContext::Global, KeyAction::Refresh,
+                                 KeyList("Ctrl+R; Ctrl+Shift+R")));
+    QCOMPARE(
+        Text(KeyboardShortcutManager::GetDefaultShortcuts(KeyContext::Global, KeyAction::Refresh)),
+        QStringLiteral("F5"));
     QVERIFY(
-        KeyboardShortcutManager::GetDefaultShortcut(KeyContext::Global, KeyAction::OpenExternally)
+        KeyboardShortcutManager::GetDefaultShortcuts(KeyContext::Global, KeyAction::OpenExternally)
             .isEmpty());
 }
 

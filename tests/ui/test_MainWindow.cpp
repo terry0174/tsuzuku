@@ -5784,10 +5784,10 @@ void TestMainWindow::bookmarkStar_shortcutChanged_tooltipSaysTheNewKey()
             .arg(QKeySequence(QLatin1String(keys)).toString(QKeySequence::NativeText));
     };
     QCOMPARE(star->toolTip(), tip("Ctrl+D"));
-    QVERIFY(window.GetShortcuts().BindShortcut(KeyContext::Global, KeyAction::AddBookmark,
-                                               QKeySequence(QStringLiteral("Ctrl+J"))));
+    QVERIFY(window.GetShortcuts().SetShortcuts(KeyContext::Global, KeyAction::AddBookmark,
+                                               {QKeySequence(QStringLiteral("Ctrl+J"))}));
     QCOMPARE(star->toolTip(), tip("Ctrl+J"));
-    window.GetShortcuts().UnbindShortcut(KeyContext::Global, KeyAction::AddBookmark);
+    QVERIFY(window.GetShortcuts().SetShortcuts(KeyContext::Global, KeyAction::AddBookmark, {}));
     QCOMPARE(star->toolTip(), QStringLiteral("Bookmark This Location"));
 }
 

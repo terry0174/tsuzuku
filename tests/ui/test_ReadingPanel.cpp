@@ -231,6 +231,7 @@ private slots:
     void goingOnBeforeTheStart_previousFolderAtItsFirstPage();
     void nextFolder_noneBeside_toldWhy();
     void shortcuts_keysOfTheReadingMode_scrollAndTurn();
+    void shortcuts_severalKeysOfAnAction_eachWorks();
     void shortcuts_keysForTheWindow_askIt();
     void shortcuts_nextFolderKey_shownInTheEndBlock();
     void widthActions_checkedAsTheWidth_chooseIt();
@@ -2297,11 +2298,34 @@ void TestReadingPanel::shortcuts_keysOfTheReadingMode_scrollAndTurn()
     QCOMPARE(panel->GetWidthPercent(), 90);
     QTest::keyClick(panel.get(), Qt::Key_0, Qt::ControlModifier);
     QCOMPARE(panel->GetWidthPercent(), 100);
-    QVERIFY(shortcuts.BindShortcut(KeyContext::ReadingMode, KeyAction::ScrollDown,
-                                   QKeySequence(Qt::Key_J)));
+    QVERIFY(shortcuts.SetShortcuts(KeyContext::ReadingMode, KeyAction::ScrollDown,
+                                   {QKeySequence(Qt::Key_J)}));
     QTest::keyClick(panel.get(), Qt::Key_Home);
     QTest::keyClick(panel.get(), Qt::Key_J);
     QCOMPARE(panel->GetScroll(), 40);
+}
+
+void TestReadingPanel::shortcuts_severalKeysOfAnAction_eachWorks()
+{
+    // M26 (設計重點 1.1): the second and the third key of an action work as
+    // its first does.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 400));
+    QVERIFY(panel);
+    KeyboardShortcutManager shortcuts;
+    panel->SetShortcuts(shortcuts);
+    panel->SetSmoothScrolling(false);
+    QVERIFY(ShowAndSettle(*panel, 0));
+    QVERIFY(Focus(*panel));
+    QVERIFY(shortcuts.SetShortcuts(
+        KeyContext::ReadingMode, KeyAction::ScrollDown,
+        {QKeySequence(Qt::Key_Down), QKeySequence(Qt::Key_J), QKeySequence(Qt::Key_K)}));
+    QTest::keyClick(panel.get(), Qt::Key_Down);
+    QCOMPARE(panel->GetScroll(), 40);
+    QTest::keyClick(panel.get(), Qt::Key_J);
+    QCOMPARE(panel->GetScroll(), 80);
+    QTest::keyClick(panel.get(), Qt::Key_K);
+    QCOMPARE(panel->GetScroll(), 120);
 }
 
 void TestReadingPanel::shortcuts_keysForTheWindow_askIt()
@@ -2313,8 +2337,8 @@ void TestReadingPanel::shortcuts_keysForTheWindow_askIt()
     const auto panel = MakePanel(QSize(100, 400));
     QVERIFY(panel);
     KeyboardShortcutManager shortcuts;
-    QVERIFY(shortcuts.BindShortcut(KeyContext::ReadingMode, KeyAction::InputZoom,
-                                   QKeySequence(Qt::Key_Z)));
+    QVERIFY(shortcuts.SetShortcuts(KeyContext::ReadingMode, KeyAction::InputZoom,
+                                   {QKeySequence(Qt::Key_Z)}));
     panel->SetShortcuts(shortcuts);
     QVERIFY(ShowAndSettle(*panel, 0));
     QVERIFY(Focus(*panel));
@@ -2349,7 +2373,7 @@ void TestReadingPanel::shortcuts_nextFolderKey_shownInTheEndBlock()
         panel->GetEndText(),
         QStringLiteral("This is the last page\nNext: other (%1, or keep scrolling down)").arg(key),
         kTimeoutMs);
-    shortcuts.UnbindShortcut(KeyContext::ReadingMode, KeyAction::NextFolder);
+    QVERIFY(shortcuts.SetShortcuts(KeyContext::ReadingMode, KeyAction::NextFolder, {}));
     QCOMPARE(panel->GetEndText(),
              QStringLiteral("This is the last page\nNext: other (keep scrolling down)"));
 }

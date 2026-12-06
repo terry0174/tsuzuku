@@ -860,8 +860,8 @@ void TestThumbnailPanel::selectAll_shortcut_selectsEveryItem()
 
 void TestThumbnailPanel::selectAll_remapped_newKeySelectsAllAndCtrlADoesNot()
 {
-    QVERIFY(shortcuts_->BindShortcut(KeyContext::ThumbnailMode, KeyAction::SelectAll,
-                                     QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_A)));
+    QVERIFY(shortcuts_->SetShortcuts(KeyContext::ThumbnailMode, KeyAction::SelectAll,
+                                     {QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_A)}));
     NavigateAndWait(work_);
     List()->setFocus();
     QTest::keyClick(List(), Qt::Key_A, Qt::ControlModifier);
@@ -872,8 +872,8 @@ void TestThumbnailPanel::selectAll_remapped_newKeySelectsAllAndCtrlADoesNot()
 
 void TestThumbnailPanel::selectNext_remapped_movesWithTheNewKey()
 {
-    QVERIFY(shortcuts_->BindShortcut(KeyContext::ThumbnailMode, KeyAction::SelectNext,
-                                     QKeySequence(Qt::Key_L)));
+    QVERIFY(shortcuts_->SetShortcuts(KeyContext::ThumbnailMode, KeyAction::SelectNext,
+                                     {QKeySequence(Qt::Key_L)}));
     NavigateAndWait(work_);
     List()->setFocus();
     QTest::keyClick(List(), Qt::Key_L);

@@ -1,6 +1,8 @@
 #include "core/KeyboardShortcutManager.h"
 
 #include <QAction>
+#include <QJsonArray>
+#include <QJsonDocument>
 #include <QJsonValue>
 #include <QKeyEvent>
 
@@ -14,7 +16,9 @@ namespace {
 struct DefaultShortcut {
     KeyContext context;
     KeyAction action;
-    const char* sequence;  // QKeySequence::PortableText; empty for none
+    // QKeySequence::PortableText, "; " between the keys as
+    // QKeySequence::listToString() writes them; empty for none.
+    const char* sequences;
 };
 
 // docs/project_plan.md, 設定項目 (keyboard_shortcuts). Every action listed in a
@@ -148,6 +152,21 @@ QString ToText(const QKeySequence& sequence)
     return sequence.toString(QKeySequence::PortableText);
 }
 
+// The keys of a list as QKeySequence::listToString() writes it; none for "".
+QList<QKeySequence> ListFromText(const QString& text)
+{
+    return text.isEmpty() ? QList<QKeySequence>()
+                          : QKeySequence::listFromString(text, QKeySequence::PortableText);
+}
+
+// A value of JSON that is not a string, as written.
+QString JsonText(const QJsonValue& value)
+{
+    // Only arrays and objects are documents: in an array, without its brackets.
+    const QByteArray json = QJsonDocument(QJsonArray{value}).toJson(QJsonDocument::Compact);
+    return QString::fromUtf8(json.mid(1, json.size() - 2));
+}
+
 // Whether every key of a parsed sequence is known: unknown key names become
 // Qt::Key_unknown.
 bool IsValid(const QKeySequence& sequence)
@@ -173,6 +192,14 @@ bool Overlaps(const QKeySequence& a, const QKeySequence& b)
     return a.matches(b) != QKeySequence::NoMatch || b.matches(a) != QKeySequence::NoMatch;
 }
 
+// Whether one of sequences overlaps sequence.
+bool AnyOverlaps(const QList<QKeySequence>& sequences, const QKeySequence& sequence)
+{
+    return std::any_of(
+        sequences.cbegin(), sequences.cend(),
+        [&sequence](const QKeySequence& other) { return Overlaps(other, sequence); });
+}
+
 // In keyboard_shortcuts: "global.refresh".
 QString SettingName(KeyContext context, KeyAction action)
 {
@@ -184,12 +211,12 @@ QString SettingPath(KeyContext context, KeyAction action)
     return QStringLiteral("keyboard_shortcuts.") + SettingName(context, action);
 }
 
-std::map<KeyContext, std::map<KeyAction, QKeySequence>> DefaultBindings()
+std::map<KeyContext, std::map<KeyAction, QList<QKeySequence>>> DefaultBindings()
 {
-    std::map<KeyContext, std::map<KeyAction, QKeySequence>> bindings;
+    std::map<KeyContext, std::map<KeyAction, QList<QKeySequence>>> bindings;
     for (const DefaultShortcut& shortcut : kDefaults) {
         bindings[shortcut.context][shortcut.action] =
-            FromText(QString::fromLatin1(shortcut.sequence));
+            ListFromText(QString::fromLatin1(shortcut.sequences));
     }
     return bindings;
 }
@@ -235,46 +262,90 @@ QList<ShortcutLoadIssue> KeyboardShortcutManager::Load(const QJsonObject& shortc
                 issue(ShortcutLoadIssue::Kind::UnknownAction, name);
                 continue;
             }
-            if (!action_it.value().isString()) {
-                issue(ShortcutLoadIssue::Kind::NotAString, name);
+            QList<QKeySequence> sequences;
+            if (action_it.value().isString()) {
+                const QString text = action_it.value().toString();
+                const QKeySequence sequence = FromText(text);
+                if (!text.isEmpty() && !IsValid(sequence)) {
+                    issue(ShortcutLoadIssue::Kind::NotAKeySequence, name, text);
+                    continue;
+                }
+                if (!text.isEmpty()) {
+                    sequences.append(sequence);
+                }
+            } else if (action_it.value().isArray()) {
+                // Two keys or more (M26, 設計重點 1.4): those that can be used.
+                const QJsonArray array = action_it.value().toArray();
+                QList<QKeySequence> left_out;  // after the first kMaxShortcuts
+                for (const QJsonValue& entry : array) {
+                    const QString text = entry.isString() ? entry.toString() : JsonText(entry);
+                    const QKeySequence sequence =
+                        entry.isString() ? FromText(text) : QKeySequence();
+                    if (!IsValid(sequence)) {
+                        issue(ShortcutLoadIssue::Kind::NotAKeySequence, name, text);
+                    } else if (AnyOverlaps(sequences, sequence) ||
+                               AnyOverlaps(left_out, sequence)) {
+                        // Qt would trigger the action by neither.
+                        issue(ShortcutLoadIssue::Kind::Repeated, name, text);
+                    } else if (sequences.size() == kMaxShortcuts) {
+                        left_out.append(sequence);
+                    } else {
+                        sequences.append(sequence);
+                    }
+                }
+                if (!left_out.isEmpty()) {
+                    issue(ShortcutLoadIssue::Kind::TooManyKeys, name,
+                          QKeySequence::listToString(left_out, QKeySequence::PortableText));
+                }
+                // Nothing written there can be used: as a key that is not one.
+                if (sequences.isEmpty() && !array.isEmpty()) {
+                    continue;
+                }
+            } else {
+                issue(ShortcutLoadIssue::Kind::NotAStringOrArray, name);
                 continue;
             }
-            const QString text = action_it.value().toString();
-            const QKeySequence sequence = FromText(text);
-            if (!text.isEmpty() && !IsValid(sequence)) {
-                issue(ShortcutLoadIssue::Kind::NotAKeySequence, name, text);
-                continue;
-            }
-            result[*context][*action] = sequence;
+            result[*context][*action] = sequences;
             changes.append({*context, *action});
         }
     }
 
     // Changes that conflict with each other go back to their defaults, until
     // none conflict: checked together, so that swapping two shortcuts works.
-    // One gone back is still a change: another that wants its default
-    // conflicts with a change, and does not take it.
+    // One gone back is still a change: another that wants one of its
+    // defaults conflicts with a change, and does not take it. By each key
+    // (M26); a change sharing one of its keys goes back to all its defaults.
     const auto is_change = [&changes](const ShortcutConflict& conflict) {
         return changes.contains(std::pair{conflict.context, conflict.action});
+    };
+    // The first key of a change that another change has, with that change.
+    const auto conflicting_change = [&result, &is_change](KeyContext context, KeyAction action)
+        -> std::optional<std::pair<QKeySequence, ShortcutConflict>> {
+        for (const QKeySequence& sequence : std::as_const(result[context][action])) {
+            const QList<ShortcutConflict> conflicts =
+                FindConflicts(result, context, sequence, action);
+            const auto change = std::find_if(conflicts.cbegin(), conflicts.cend(), is_change);
+            if (change != conflicts.cend()) {
+                return std::pair{sequence, *change};
+            }
+        }
+        return std::nullopt;
     };
     QList<std::pair<KeyContext, KeyAction>> with_their_keys = changes;
     for (bool reverted = true; reverted;) {
         reverted = false;
         for (qsizetype i = 0; i < with_their_keys.size(); ++i) {
             const auto [context, action] = with_their_keys[i];
-            const QKeySequence sequence = result[context][action];
-            const QList<ShortcutConflict> conflicts =
-                FindConflicts(result, context, sequence, action);
-            const auto change = std::find_if(conflicts.cbegin(), conflicts.cend(), is_change);
-            if (change == conflicts.cend()) {
+            const auto found = conflicting_change(context, action);
+            if (!found) {
                 continue;
             }
             ShortcutLoadIssue* conflict = issue(ShortcutLoadIssue::Kind::Conflict,
-                                                SettingName(context, action), ToText(sequence));
+                                                SettingName(context, action), ToText(found->first));
             conflict->context = context;
             conflict->action = action;
-            conflict->other_context = change->context;
-            conflict->other_action = change->action;
+            conflict->other_context = found->second.context;
+            conflict->other_action = found->second.action;
             result[context][action] = defaults.at(context).at(action);
             with_their_keys.removeAt(i);
             reverted = true;
@@ -283,20 +354,25 @@ QList<ShortcutLoadIssue> KeyboardShortcutManager::Load(const QJsonObject& shortc
     }
     // Then the changes that kept their keys and conflict with the defaults of
     // actions not changed (a key a newer version gave to an action, or the
-    // file edited): the user's stay, those actions have none (M15, 待處理清單
-    // M9.5-R3). Only once those going back are known (M23: one that took a
-    // default and then went back left that action without a key).
+    // file edited): the user's stay, those actions lose those keys and keep
+    // their others (M15, 待處理清單 M9.5-R3; M26). Only once those going back
+    // are known (M23: one that took a default and then went back left that
+    // action without a key).
     for (const auto& [context, action] : std::as_const(with_their_keys)) {
-        const QKeySequence sequence = result[context][action];
-        for (const ShortcutConflict& conflict : FindConflicts(result, context, sequence, action)) {
-            ShortcutLoadIssue* taken =
-                issue(ShortcutLoadIssue::Kind::DefaultTaken,
-                      SettingName(conflict.context, conflict.action), ToText(sequence));
-            taken->context = conflict.context;
-            taken->action = conflict.action;
-            taken->other_context = context;
-            taken->other_action = action;
-            result[conflict.context][conflict.action] = QKeySequence();
+        const QList<QKeySequence> sequences = result[context][action];
+        for (const QKeySequence& sequence : sequences) {
+            for (const ShortcutConflict& conflict :
+                 FindConflicts(result, context, sequence, action)) {
+                ShortcutLoadIssue* taken =
+                    issue(ShortcutLoadIssue::Kind::DefaultTaken,
+                          SettingName(conflict.context, conflict.action), ToText(sequence));
+                taken->context = conflict.context;
+                taken->action = conflict.action;
+                taken->other_context = context;
+                taken->other_action = action;
+                result[conflict.context][conflict.action].removeIf(
+                    [&sequence](const QKeySequence& key) { return Overlaps(key, sequence); });
+            }
         }
     }
     Apply(result);
@@ -322,16 +398,24 @@ QString KeyboardShortcutManager::Describe(const ShortcutLoadIssue& issue)
             return QStringLiteral("%1 is not an object; ignored").arg(path);
         case ShortcutLoadIssue::Kind::UnknownAction:
             return QStringLiteral("%1: no such action in this context; ignored").arg(path);
-        case ShortcutLoadIssue::Kind::NotAString:
-            return QStringLiteral("%1 is not a string; using the default").arg(path);
+        case ShortcutLoadIssue::Kind::NotAStringOrArray:
+            return QStringLiteral("%1 is not a string or an array; using the defaults").arg(path);
         case ShortcutLoadIssue::Kind::NotAKeySequence:
-            return QStringLiteral("%1: \"%2\" is not a key sequence; using the default")
+            return QStringLiteral("%1: \"%2\" is not a key sequence; left out")
                 .arg(path, issue.value);
+        case ShortcutLoadIssue::Kind::Repeated:
+            return QStringLiteral(
+                       "%1: \"%2\" repeats an earlier key, or starts as one does; "
+                       "left out")
+                .arg(path, issue.value);
+        case ShortcutLoadIssue::Kind::TooManyKeys:
+            return QStringLiteral("%1: more than %2 keys; \"%3\" left out")
+                .arg(path, QString::number(kMaxShortcuts), issue.value);
         case ShortcutLoadIssue::Kind::Conflict:
-            return QStringLiteral("%1: \"%2\" is already used by %3; using the default")
+            return QStringLiteral("%1: \"%2\" is already used by %3; using the defaults")
                 .arg(path, issue.value, SettingPath(issue.other_context, issue.other_action));
         case ShortcutLoadIssue::Kind::DefaultTaken:
-            return QStringLiteral("%1: its default \"%2\" is taken by %3; no shortcut")
+            return QStringLiteral("%1: its default \"%2\" is taken by %3; left out")
                 .arg(path, issue.value, SettingPath(issue.other_context, issue.other_action));
     }
     return path;
@@ -345,12 +429,18 @@ QJsonObject KeyboardShortcutManager::SaveToSettings(const QJsonObject& previous)
         const QString context_name = KeyContextName(context);
         // Not an object: nothing in it could be read.
         QJsonObject changed = shortcuts.value(context_name).toObject();
-        for (const auto& [action, sequence] : actions) {
-            if (sequence != defaults.at(context).at(action)) {
-                changed.insert(KeyActionName(action),
-                               sequence.toString(QKeySequence::PortableText));
-            } else {
+        for (const auto& [action, sequences] : actions) {
+            if (sequences == defaults.at(context).at(action)) {
                 changed.remove(KeyActionName(action));
+            } else if (sequences.size() > 1) {
+                // An array only for more keys than one: 1.0 reads the others.
+                QJsonArray texts;
+                for (const QKeySequence& sequence : sequences) {
+                    texts.append(ToText(sequence));
+                }
+                changed.insert(KeyActionName(action), texts);
+            } else {
+                changed.insert(KeyActionName(action), ToText(sequences.value(0)));
             }
         }
         if (changed.isEmpty()) {
@@ -362,11 +452,12 @@ QJsonObject KeyboardShortcutManager::SaveToSettings(const QJsonObject& previous)
     return shortcuts;
 }
 
-QKeySequence KeyboardShortcutManager::GetDefaultShortcut(KeyContext context, KeyAction action)
+QList<QKeySequence> KeyboardShortcutManager::GetDefaultShortcuts(KeyContext context,
+                                                                 KeyAction action)
 {
     for (const DefaultShortcut& shortcut : kDefaults) {
         if (shortcut.context == context && shortcut.action == action) {
-            return FromText(QString::fromLatin1(shortcut.sequence));
+            return ListFromText(QString::fromLatin1(shortcut.sequences));
         }
     }
     return {};
@@ -378,42 +469,61 @@ QAction* KeyboardShortcutManager::CreateAction(KeyContext context, KeyAction act
     auto* qaction = new QAction(parent);
     qaction->setObjectName(
         QStringLiteral("action_%1_%2").arg(KeyContextName(context), KeyActionName(action)));
-    qaction->setShortcut(GetShortcut(context, action));
+    qaction->setShortcuts(GetShortcuts(context, action));
     qaction->setShortcutContext(context == KeyContext::Global ? Qt::WindowShortcut
                                                               : Qt::WidgetWithChildrenShortcut);
     actions_[{context, action}].append(qaction);
     return qaction;
 }
 
-bool KeyboardShortcutManager::BindShortcut(KeyContext context, KeyAction action,
-                                           const QKeySequence& sequence)
+bool KeyboardShortcutManager::SetShortcuts(KeyContext context, KeyAction action,
+                                           const QList<QKeySequence>& sequences)
 {
     const auto context_it = bindings_.find(context);
-    if (context_it == bindings_.end() || !context_it->second.contains(action)) {
+    if (context_it == bindings_.end() || !context_it->second.contains(action) ||
+        sequences.size() > kMaxShortcuts) {
         return false;
     }
-    if (!FindConflicts(bindings_, context, sequence, action).isEmpty()) {
-        return false;
+    for (qsizetype i = 0; i < sequences.size(); ++i) {
+        // Empty, or with an earlier one Qt could not tell apart.
+        if (sequences[i].isEmpty() || AnyOverlaps(sequences.first(i), sequences[i]) ||
+            !FindConflicts(bindings_, context, sequences[i], action).isEmpty()) {
+            return false;
+        }
     }
     Bindings bindings = bindings_;
-    bindings[context][action] = sequence;
+    bindings[context][action] = sequences;
     Apply(bindings);
     return true;
 }
 
-void KeyboardShortcutManager::UnbindShortcut(KeyContext context, KeyAction action)
+void KeyboardShortcutManager::RemoveShortcut(KeyContext context, KeyAction action,
+                                             const QKeySequence& sequence)
 {
-    BindShortcut(context, action, QKeySequence());
+    QList<QKeySequence> sequences = GetShortcuts(context, action);
+    if (sequences.removeIf(
+            [&sequence](const QKeySequence& key) { return Overlaps(key, sequence); }) == 0) {
+        return;
+    }
+    Bindings bindings = bindings_;
+    bindings[context][action] = sequences;
+    Apply(bindings);
 }
 
-QKeySequence KeyboardShortcutManager::GetShortcut(KeyContext context, KeyAction action) const
+QList<QKeySequence> KeyboardShortcutManager::GetShortcuts(KeyContext context,
+                                                          KeyAction action) const
 {
     const auto context_it = bindings_.find(context);
     if (context_it == bindings_.end()) {
         return {};
     }
     const auto action_it = context_it->second.find(action);
-    return action_it == context_it->second.end() ? QKeySequence() : action_it->second;
+    return action_it == context_it->second.end() ? QList<QKeySequence>() : action_it->second;
+}
+
+QKeySequence KeyboardShortcutManager::GetShortcut(KeyContext context, KeyAction action) const
+{
+    return GetShortcuts(context, action).value(0);
 }
 
 std::optional<KeyAction> KeyboardShortcutManager::GetAction(KeyContext context,
@@ -423,8 +533,8 @@ std::optional<KeyAction> KeyboardShortcutManager::GetAction(KeyContext context,
     if (context_it == bindings_.end() || sequence.isEmpty()) {
         return std::nullopt;
     }
-    for (const auto& [action, bound] : context_it->second) {
-        if (bound == sequence) {
+    for (const auto& [action, sequences] : context_it->second) {
+        if (sequences.contains(sequence)) {
             return action;
         }
     }
@@ -449,10 +559,12 @@ void KeyboardShortcutManager::ResetContext(KeyContext context)
     Apply(bindings);
 }
 
-std::map<KeyAction, QKeySequence> KeyboardShortcutManager::GetAllShortcuts(KeyContext context) const
+std::map<KeyAction, QList<QKeySequence>> KeyboardShortcutManager::GetAllShortcuts(
+    KeyContext context) const
 {
     const auto context_it = bindings_.find(context);
-    return context_it == bindings_.end() ? std::map<KeyAction, QKeySequence>() : context_it->second;
+    return context_it == bindings_.end() ? std::map<KeyAction, QList<QKeySequence>>()
+                                         : context_it->second;
 }
 
 bool KeyboardShortcutManager::TriggerKeypadPlus(const std::map<KeyAction, QAction*>& actions,
@@ -464,7 +576,7 @@ bool KeyboardShortcutManager::TriggerKeypadPlus(const std::map<KeyAction, QActio
     const QKeySequence equal(
         QKeyCombination(event.modifiers() & ~Qt::KeypadModifier, Qt::Key_Equal));
     for (const auto& [action, qaction] : actions) {
-        if (qaction != nullptr && qaction->isEnabled() && qaction->shortcut() == equal) {
+        if (qaction != nullptr && qaction->isEnabled() && qaction->shortcuts().contains(equal)) {
             qaction->trigger();
             return true;
         }
@@ -488,11 +600,11 @@ QList<ShortcutConflict> KeyboardShortcutManager::FindConflicts(const Bindings& b
         if (!together) {
             continue;
         }
-        for (const auto& [action, other_sequence] : actions) {
+        for (const auto& [action, other_sequences] : actions) {
             if (other_context == context && exclude && action == *exclude) {
                 continue;
             }
-            if (Overlaps(other_sequence, sequence)) {
+            if (AnyOverlaps(other_sequences, sequence)) {
                 conflicts.append(ShortcutConflict{other_context, action});
             }
         }
@@ -504,18 +616,18 @@ void KeyboardShortcutManager::Apply(const Bindings& bindings)
 {
     const Bindings old = std::exchange(bindings_, bindings);
     for (const auto& [context, actions] : bindings_) {
-        for (const auto& [action, sequence] : actions) {
+        for (const auto& [action, sequences] : actions) {
             const auto old_context = old.find(context);
             if (old_context != old.end()) {
                 const auto old_action = old_context->second.find(action);
-                if (old_action != old_context->second.end() && old_action->second == sequence) {
+                if (old_action != old_context->second.end() && old_action->second == sequences) {
                     continue;
                 }
             }
             auto& live = actions_[{context, action}];
             live.removeAll(nullptr);
             for (const QPointer<QAction>& qaction : live) {
-                qaction->setShortcut(sequence);
+                qaction->setShortcuts(sequences);
             }
             emit ShortcutChanged(context, action);
         }
