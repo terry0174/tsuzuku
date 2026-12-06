@@ -212,7 +212,7 @@ Ctrl+-、- 也包含數字鍵盤的 -，Ctrl++、+ 也包含數字鍵盤的 +（
 - [x] 3. 寫死的按鍵收進表中、新的預設（設計重點 2，表 1）：先以小程式在 Windows 實機確認 2.8 的比對。要加的測試：`test_PreviewPanel`、`test_ReadingPanel`、`test_ThumbnailPanel`、`test_MainWindow`：表 1 的每一組有效（數字鍵盤的按鍵加上 `KeypadModifier` 送）；取消之後沒有作用（原本取消不了）；Esc 先離開全螢幕；預設之間沒有衝突
 - [x] 4. 快速鍵頁簽（設計重點 6.3，圖 1）。要加的測試：`test_SettingsDialog`：清單顯示全部的組、搜尋比對每一組、三個錄製框、清除一組、重設、衝突與取代只拿走那一組、匯入匯出多組
 - [x] 5. 滑鼠的設定（3.6）：`Settings` 的新項目。要加的測試：`test_Settings`：預設、存讀、1.0 的 `preview_click_to_turn`、不認得的動作名稱用預設
-- [ ] 6. 滑鼠的動作（3.1～3.5）：雙擊、中鍵、右鍵、側鍵照設定；右鍵指定動作時，Shift+右鍵開啟右鍵選單。要加的測試：`test_PreviewPanel`、`test_ReadingPanel`、`test_MainWindow`：每一項照設定觸發動作；中鍵預設切換全螢幕；右鍵指定動作時不出現右鍵選單、Shift+右鍵出現；點擊翻頁時雙擊照舊翻兩頁；縮圖模式的側鍵照舊
+- [x] 6. 滑鼠的動作（3.1～3.5）：雙擊、中鍵、右鍵、側鍵照設定；右鍵指定動作時，Shift+右鍵開啟右鍵選單。要加的測試：`test_PreviewPanel`、`test_ReadingPanel`、`test_MainWindow`：每一項照設定觸發動作；中鍵預設切換全螢幕；右鍵指定動作時不出現右鍵選單、Shift+右鍵出現；點擊翻頁時雙擊照舊翻兩頁；縮圖模式的側鍵照舊
 - [ ] 7. 點擊翻頁的版型與接縫（4）。要加的測試：`test_PreviewPanel`：四種版型；雙頁兩頁寬度不同時，點右頁靠接縫的地方是下一頁（修改前是上一頁）；單頁、旋轉 90 度、接縫在畫面外時以正中間為界
 - [ ] 8. 左右滾動（5）。要加的測試：`test_PreviewPanel`：往右下一頁、往左上一頁；頁面比視窗寬時先捲動；觸控板一次滑動只翻一頁；斜著滑、上下的量較大時不翻頁；設成「無」時不翻頁
 - [ ] 9. 設定對話框的「滑鼠」頁簽（6.1、6.2，圖 2）。要加的測試：`test_SettingsDialog`：頁簽的順序與內容；每一項存到設定；點擊翻頁時雙擊停用；還原預設值的範圍；預覽模式頁簽沒有滑鼠組；字母不重複。截圖與量測（6.4）
@@ -294,6 +294,9 @@ Ctrl+-、- 也包含數字鍵盤的 -，Ctrl++、+ 也包含數字鍵盤的 +（
 19. **滑鼠的設定在 settings.json 的名稱**（設計重點 3.6）：`mouse.<模式>_<位置>`，模式是 `preview`、`reading`，位置是 `double_click`、`middle_click`、`right_click`、`back_button`、`forward_button`；值是動作的名稱，「無」是 `"none"`，右鍵的「右鍵選單」是 `"context_menu"`（右鍵沒有「無」）。左右滾動 `preview_horizontal_wheel`（`"turn_page"`、`"none"`）。寫進 project_plan 的 settings.json（v3.40）
 20. **點擊翻頁的版型與 1.0 的開關**：版型存在 `preview_click_layout`，只有翻頁的三種；「不翻頁」是 `preview_click_to_turn` 為 false，版型不變。1.0.x 讀到的開關不變，關掉再打開時本版回到原本的版型；不必判斷兩個值矛盾的情況
 21. **滑鼠可以選的動作**：那個模式與全域的，以快速鍵的表判斷（`KeyboardShortcutManager::HasAction()`，同快速鍵頁簽列出的）。其他模式的動作、不認得的名稱用預設並寫入記錄檔（同其他設定）；程式設定其他模式的動作時也存成預設
+22. **滑鼠的動作怎麼執行**：預覽、閱讀模式的面板只說是哪個位置（`MouseActionRequested`），主視窗照設定找那個動作的 `QAction`（模式的或全域的），能用時 `trigger()`，同按快速鍵；不能用（停用）時不做事。原本面板的 `FullScreenRequested` 拿掉，雙擊的預設是「切換全螢幕」，結果同 1.0
+23. **快速連按兩下**：第二下在 Qt 是雙擊的事件。中鍵、側鍵每按一下都執行（例如中鍵快速按兩下是進入又離開全螢幕）；右鍵每放開一次。側鍵原本只認按下的事件，快速的第二下沒有作用；改為兩下都執行，縮圖模式也是（快速按兩下返回是返回兩次，同瀏覽器），交付時說明
+24. **右鍵指定動作時的右鍵選單**：放開時執行動作；系統的右鍵選單事件（Windows 在放開之後、Linux 在按下時）不開選單，按住 Shift 時才開；鍵盤的選單鍵、Shift+F10 照常開
 
 ## 工作紀錄
 
@@ -329,3 +332,7 @@ Ctrl+-、- 也包含數字鍵盤的 -，Ctrl++、+ 也包含數字鍵盤的 +（
 - 工作項目 5 完成：`Settings` 的滑鼠項目（`core/MouseInput.h` 的 `MouseInput`、`ClickLayout`）：點擊翻頁的版型、左右滾動、預覽與閱讀模式各五個位置的動作。實作時的決定 19～21。`KnownKey` 的檢查改為 `std::function`，滑鼠的十項以同一張表產生
 - 新的測試：`test_Settings`：預設（寫出的名稱同 project_plan）；存讀；四種版型與 1.0 的開關；1.0 的檔案與 1.0.x 改過開關的檔案；其他模式的動作、不認得的名稱、右鍵的 `"none"`、其他位置的 `"context_menu"` 用預設並說明；設定其他模式的動作時存成預設。`test_KeyboardShortcutManager` 的 `hasAction_theActionsOfTheContext_withOrWithoutAKey`
 - 下一步：工作項目 6（滑鼠的動作）。project_plan 的目錄結構加上 `core/MouseInput.h`（工作項目 11）
+- 工作項目 6 完成：雙擊、中鍵、右鍵、側鍵照設定執行動作（實作時的決定 22～24）；右鍵指定動作時 Shift+右鍵開啟右鍵選單
+- 新的測試：`test_PreviewPanel`、`test_ReadingPanel`：中鍵按下時要求它的動作（快速的第二下也是）；右鍵指定動作時放開時要求、不開選單，Shift+右鍵與選單鍵開選單；沒有指定時只開選單。`test_MainWindow`：中鍵預設切換全螢幕（只在頁面上）；預覽、閱讀模式各位置照設定執行，「無」與不能用的動作不做事；側鍵快速按兩下執行兩次（縮圖模式的返回也是）
+- 改了的既有測試：`test_PreviewPanel` 的 `click_turningOff_doesNotTurnAndDoubleClickAsksForFullScreen` 改名為 `click_turningOff_doesNotTurnAndDoubleClickAsksForItsAction`、`doubleClick_clickToTurn_turnsTwoPages`，`test_ReadingPanel` 的 `doubleClick_left_asksForFullScreen` 改名為 `doubleClick_left_asksForItsAction`：面板不再要求全螢幕，改為檢查要求雙擊的動作（`MouseActionRequested`），檢查的情況不變；主視窗中雙擊切換全螢幕的測試（`readingMode_doubleClick_togglesFullScreen`、`fullScreen_doubleClickWithoutClickToTurn_togglesIt`）不變
+- 下一步：工作項目 7（點擊翻頁的版型與接縫）

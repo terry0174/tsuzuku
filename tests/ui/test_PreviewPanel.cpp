@@ -27,6 +27,7 @@
 #include "../vfs/FakeBackend.h"
 #include "core/KeyAction.h"
 #include "core/KeyboardShortcutManager.h"
+#include "core/MouseInput.h"
 #include "image/ImageCache.h"
 #include "image/ImageDecoder.h"
 #include "image/ImageLoader.h"
@@ -265,6 +266,10 @@ private slots:
     void refresh_noImagesLeft_saysSo();
     void escape_asksToLeave();
     void contextMenu_mouseOrKey_isAskedForWhereItIs();
+    void middleButton_asksForItsActionWhenPressed();
+    void rightButton_withAnAction_asksForItWhenLetGoAndNoMenu();
+    void rightButton_withAnActionAndShift_opensTheMenu();
+    void rightButton_withoutAnAction_opensTheMenuOnly();
     void readingDirection_actions_followAndSetItButNotTheKeys();
     void keepPagePlace_viewportShrinks_pageStaysWhereItIs();
     void clear_pageLoading_nothingIsShown();
@@ -320,7 +325,7 @@ private slots:
     void wheel_zoomAfterPartOfATurn_eachAddsUpItsOwn();
     void click_halves_rightIsTheNextPage_data();
     void click_halves_rightIsTheNextPage();
-    void click_turningOff_doesNotTurnAndDoubleClickAsksForFullScreen();
+    void click_turningOff_doesNotTurnAndDoubleClickAsksForItsAction();
     void doubleClick_clickToTurn_turnsTwoPages();
     void brokenPage_showsWhyItFailedInTextThatCanBeSelected();
     void brokenPage_wideView_detailsUnderTheTitleInTheMiddle();
@@ -1129,6 +1134,108 @@ void TestPreviewPanel::contextMenu_mouseOrKey_isAskedForWhereItIs()
     QCOMPARE(asked.count(), 2);
     QCOMPARE(asked.at(1).at(0).toPoint(),
              panel->viewport()->mapToGlobal(panel->viewport()->rect().center()));
+}
+
+// The inputs a panel asked the window to do the actions of (M26).
+static QList<MouseInput> Inputs(const QSignalSpy& spy)
+{
+    QList<MouseInput> inputs;
+    for (const QList<QVariant>& arguments : spy) {
+        inputs << arguments.at(0).value<MouseInput>();
+    }
+    return inputs;
+}
+
+void TestPreviewPanel::middleButton_asksForItsActionWhenPressed()
+{
+    // docs/project_plan.md, 滑鼠操作 (M26): pressed, as the side buttons; the
+    // window does the action set for it.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(320, 240));
+    QVERIFY(panel);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
+    QSignalSpy asked(panel.get(), &PreviewPanel::MouseActionRequested);
+    QWidget* viewport = panel->viewport();
+    QTest::mousePress(viewport, Qt::MiddleButton, {}, QPoint(220, 120));
+    QCOMPARE(Inputs(asked), QList<MouseInput>{MouseInput::MiddleClick});
+    QTest::mouseRelease(viewport, Qt::MiddleButton, {}, QPoint(220, 120));
+    // Pressed again quickly: a double click, still a press.
+    QTest::mouseDClick(viewport, Qt::MiddleButton, {}, QPoint(220, 120));
+    QTest::mouseRelease(viewport, Qt::MiddleButton, {}, QPoint(220, 120));
+    QCOMPARE(Inputs(asked), (QList<MouseInput>{MouseInput::MiddleClick, MouseInput::MiddleClick}));
+    QCOMPARE(panel->GetPageIndex(), 1);  // no page turned
+}
+
+void TestPreviewPanel::rightButton_withAnAction_asksForItWhenLetGoAndNoMenu()
+{
+    // M26: let go, when the menu would come on Windows; no menu.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(320, 240));
+    QVERIFY(panel);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
+    panel->SetRightButtonOpensMenu(false);
+    QSignalSpy asked(panel.get(), &PreviewPanel::MouseActionRequested);
+    QSignalSpy menu(panel.get(), &PreviewPanel::ContextMenuRequested);
+    QWidget* viewport = panel->viewport();
+    const QPoint at(220, 120);
+    QTest::mousePress(viewport, Qt::RightButton, {}, at);
+    QVERIFY(asked.isEmpty());
+    QTest::mouseRelease(viewport, Qt::RightButton, {}, at);
+    QCOMPARE(Inputs(asked), QList<MouseInput>{MouseInput::RightClick});
+    // The system's context menu event, after the release on Windows, at the
+    // press on Linux.
+    QContextMenuEvent mouse(QContextMenuEvent::Mouse, at, viewport->mapToGlobal(at));
+    QApplication::sendEvent(viewport, &mouse);
+    QCOMPARE(menu.count(), 0);
+    QCOMPARE(panel->GetPageIndex(), 1);
+    // The menu key and Shift+F10 still open it.
+    QContextMenuEvent key(QContextMenuEvent::Keyboard, QPoint(), panel->mapToGlobal(QPoint()));
+    QApplication::sendEvent(panel.get(), &key);
+    QCOMPARE(menu.count(), 1);
+    QCOMPARE(asked.count(), 1);
+}
+
+void TestPreviewPanel::rightButton_withAnActionAndShift_opensTheMenu()
+{
+    // M26 (待確認問題 5): Shift and the right button for the menu, without
+    // the action.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(320, 240));
+    QVERIFY(panel);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
+    panel->SetRightButtonOpensMenu(false);
+    QSignalSpy asked(panel.get(), &PreviewPanel::MouseActionRequested);
+    QSignalSpy menu(panel.get(), &PreviewPanel::ContextMenuRequested);
+    QWidget* viewport = panel->viewport();
+    const QPoint at(220, 120);
+    QTest::mousePress(viewport, Qt::RightButton, Qt::ShiftModifier, at);
+    QTest::mouseRelease(viewport, Qt::RightButton, Qt::ShiftModifier, at);
+    QContextMenuEvent mouse(QContextMenuEvent::Mouse, at, viewport->mapToGlobal(at),
+                            Qt::ShiftModifier);
+    QApplication::sendEvent(viewport, &mouse);
+    QCOMPARE(asked.count(), 0);
+    QCOMPARE(menu.count(), 1);
+    QCOMPARE(menu.at(0).at(0).toPoint(), viewport->mapToGlobal(at));
+}
+
+void TestPreviewPanel::rightButton_withoutAnAction_opensTheMenuOnly()
+{
+    // The default, as before M26.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(320, 240));
+    QVERIFY(panel);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
+    QVERIFY(panel->GetRightButtonOpensMenu());
+    QSignalSpy asked(panel.get(), &PreviewPanel::MouseActionRequested);
+    QSignalSpy menu(panel.get(), &PreviewPanel::ContextMenuRequested);
+    QWidget* viewport = panel->viewport();
+    const QPoint at(220, 120);
+    QTest::mousePress(viewport, Qt::RightButton, {}, at);
+    QTest::mouseRelease(viewport, Qt::RightButton, {}, at);
+    QContextMenuEvent mouse(QContextMenuEvent::Mouse, at, viewport->mapToGlobal(at));
+    QApplication::sendEvent(viewport, &mouse);
+    QCOMPARE(asked.count(), 0);
+    QCOMPARE(menu.count(), 1);
 }
 
 void TestPreviewPanel::readingDirection_actions_followAndSetItButNotTheKeys()
@@ -2251,23 +2358,24 @@ void TestPreviewPanel::click_halves_rightIsTheNextPage()
     QCOMPARE(panel->GetPageIndex(), 1);
 }
 
-void TestPreviewPanel::click_turningOff_doesNotTurnAndDoubleClickAsksForFullScreen()
+void TestPreviewPanel::click_turningOff_doesNotTurnAndDoubleClickAsksForItsAction()
 {
+    // The double click's action, set for it (M26; full screen before).
     QVERIFY(NavigateAndWait());
     const auto panel = MakePanel(QSize(320, 240));
     QVERIFY(panel);
     panel->SetClickToTurn(false);
     QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
-    QSignalSpy full_screen(panel.get(), &PreviewPanel::FullScreenRequested);
+    QSignalSpy asked(panel.get(), &PreviewPanel::MouseActionRequested);
     QTest::mouseClick(panel->viewport(), Qt::LeftButton, {}, QPoint(100, 120));
     QCOMPARE(panel->GetPageIndex(), 1);
-    QCOMPARE(full_screen.count(), 0);
+    QCOMPARE(asked.count(), 0);
     // A double-click is a click, the double-click and a release; QTest sends
     // the double-click only.
     QTest::mouseDClick(panel->viewport(), Qt::LeftButton, {}, QPoint(100, 120));
     QTest::mouseRelease(panel->viewport(), Qt::LeftButton, {}, QPoint(100, 120));
     QCOMPARE(panel->GetPageIndex(), 1);
-    QCOMPARE(full_screen.count(), 1);
+    QCOMPARE(Inputs(asked), QList<MouseInput>{MouseInput::DoubleClick});
 }
 
 void TestPreviewPanel::doubleClick_clickToTurn_turnsTwoPages()
@@ -2278,12 +2386,12 @@ void TestPreviewPanel::doubleClick_clickToTurn_turnsTwoPages()
     const auto panel = MakePanel(QSize(320, 240));
     QVERIFY(panel);
     QVERIFY(ShowAndWait(*panel, QStringLiteral("001.jpg")));
-    QSignalSpy full_screen(panel.get(), &PreviewPanel::FullScreenRequested);
+    QSignalSpy asked(panel.get(), &PreviewPanel::MouseActionRequested);
     QTest::mouseClick(panel->viewport(), Qt::LeftButton, {}, QPoint(220, 120));  // the right half
     QTest::mouseDClick(panel->viewport(), Qt::LeftButton, {}, QPoint(220, 120));
     QTest::mouseRelease(panel->viewport(), Qt::LeftButton, {}, QPoint(220, 120));
     QCOMPARE(panel->GetPageIndex(), 2);
-    QCOMPARE(full_screen.count(), 0);
+    QCOMPARE(asked.count(), 0);
 }
 
 void TestPreviewPanel::brokenPage_showsWhyItFailedInTextThatCanBeSelected()

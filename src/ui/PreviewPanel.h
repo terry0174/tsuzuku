@@ -20,6 +20,7 @@
 #include "core/DoublePageAnimation.h"
 #include "core/Interpolation.h"
 #include "core/KeyAction.h"
+#include "core/MouseInput.h"
 #include "core/PageGeometry.h"
 #include "core/PagePairing.h"
 #include "core/ReadingDirection.h"
@@ -246,11 +247,16 @@ public:
     // (mouse.preview_wheel); Ctrl+wheel does the other. Clicking the right
     // half turns to the next page and the left half to the previous one,
     // unless that is off (mouse.preview_click_to_turn); then a double-click
-    // asks for the full screen.
+    // asks for its action (MouseActionRequested()).
     void SetWheelZooms(bool zooms) { wheel_zooms_ = zooms; }
     bool GetWheelZooms() const { return wheel_zooms_; }
     void SetClickToTurn(bool turn) { click_to_turn_ = turn; }
     bool GetClickToTurn() const { return click_to_turn_; }
+    // Whether the right button opens the context menu (the default), or asks
+    // for its action when let go (M26): then the menu comes with Shift held,
+    // and from the keyboard (the menu key, Shift+F10).
+    void SetRightButtonOpensMenu(bool opens) { right_button_opens_menu_ = opens; }
+    bool GetRightButtonOpensMenu() const { return right_button_opens_menu_; }
 
     // The pages kept in memory and preloaded (docs/milestones/
     // M8-cache-and-timing.md, 快取的內容、預載、快取的釋放): a page turned to
@@ -378,8 +384,11 @@ signals:
     void NoPages();
     // Esc: back to the thumbnails.
     void LeaveRequested();
-    // A double-click on the page, while clicking does not turn the pages.
-    void FullScreenRequested();
+    // A mouse input on the page whose action is set for the mode (docs/
+    // project_plan.md, 滑鼠操作; M26): a double click while clicking does not
+    // turn the pages, the middle button pressed, the right button let go
+    // unless it opens the menu.
+    void MouseActionRequested(tsuzuku::MouseInput input);
     // A page could not be shown (for the error list, M10): once for each
     // page while its location stays. Also an animation found damaged, each
     // time (M24-01); the main window lists it once.
@@ -719,6 +728,7 @@ private:
     int wheel_turned_ = 0;
     bool wheel_zooms_ = false;
     bool click_to_turn_ = true;
+    bool right_button_opens_menu_ = true;
     PageErrorView* error_view_ = nullptr;  // over the viewport, shown for a page that failed
     QSet<VfsPath> reported_;               // the pages that failed at this location, reported once
     std::optional<QRect> kept_place_;      // KeepPagePlace(), in the window's coordinates

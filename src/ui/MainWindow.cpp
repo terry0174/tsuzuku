@@ -455,7 +455,8 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
             LeaveViewer();
         }
     });
-    connect(preview_, &PreviewPanel::FullScreenRequested, this, &MainWindow::ToggleFullScreen);
+    connect(preview_, &PreviewPanel::MouseActionRequested, this,
+            [this](MouseInput input) { DoMouseAction(KeyContext::PreviewMode, input); });
     connect(preview_, &PreviewPanel::ControlBarsToggleRequested, this,
             &MainWindow::ToggleControlBars);
     // The mouse over the page, for the auto-hidden bars (eventFilter()).
@@ -538,7 +539,8 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
             LeaveViewer();
         }
     });
-    connect(reading_, &ReadingPanel::FullScreenRequested, this, &MainWindow::ToggleFullScreen);
+    connect(reading_, &ReadingPanel::MouseActionRequested, this,
+            [this](MouseInput input) { DoMouseAction(KeyContext::ReadingMode, input); });
     connect(reading_, &ReadingPanel::ControlBarsToggleRequested, this,
             &MainWindow::ToggleControlBars);
     connect(reading_, &ReadingPanel::GoToPageRequested, this, &MainWindow::StartGoingToPage);
@@ -1007,16 +1009,18 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event)
     }
     // The side buttons of the mouse move back and forward, as in a browser,
     // anywhere in the window: filtered for the whole application, because
-    // widgets such as the location field and scroll bars take the press.
-    if (event->type() == QEvent::MouseButtonPress) {
+    // widgets such as the location field and scroll bars take the press. In
+    // the modes of pages, the actions set for them (M26). Each press: the
+    // second of two quick ones comes as a double click.
+    if (event->type() == QEvent::MouseButtonPress || event->type() == QEvent::MouseButtonDblClick) {
         const auto* mouse = static_cast<QMouseEvent*>(event);
         const auto* widget = qobject_cast<QWidget*>(watched);
         const bool side_button = mouse->button() == Qt::XButton1 || mouse->button() == Qt::XButton2;
         if (side_button && widget != nullptr && widget->window() == this) {
             if (IsViewerMode()) {
-                if (mouse->button() == Qt::XButton1) {
-                    LeaveViewer();  // back to the thumbnails, as Alt+Left
-                }
+                DoMouseAction(IsReadingMode() ? KeyContext::ReadingMode : KeyContext::PreviewMode,
+                              mouse->button() == Qt::XButton1 ? MouseInput::BackButton
+                                                              : MouseInput::ForwardButton);
             } else if (mouse->button() == Qt::XButton1) {
                 navigator_.GoBack();
             } else {
@@ -1041,6 +1045,7 @@ void MainWindow::CreateActions()
         QAction* qaction = shortcuts_.CreateAction(KeyContext::Global, action, this);
         qaction->setText(text);
         addAction(qaction);  // works even while the menu bar is hidden
+        global_actions_[action] = qaction;
         return qaction;
     };
     open_file_ = make(KeyAction::OpenFile, tr("Open &File…"));
@@ -2143,10 +2148,14 @@ void MainWindow::ApplyPreviewSettings()
     preview_->SetAtLastPage(settings_.GetAtLastPage());
     preview_->SetWheelZooms(settings_.GetPreviewWheelZooms());
     preview_->SetClickToTurn(settings_.GetPreviewClickToTurn());
+    preview_->SetRightButtonOpensMenu(
+        !settings_.GetMouseAction(KeyContext::PreviewMode, MouseInput::RightClick).has_value());
 }
 
 void MainWindow::ApplyReadingSettings()
 {
+    reading_->SetRightButtonOpensMenu(
+        !settings_.GetMouseAction(KeyContext::ReadingMode, MouseInput::RightClick).has_value());
     reading_->SetWidthPercent(settings_.GetReadingWidthPercent());
     reading_->SetOriginalSize(settings_.GetReadingOriginalSize());
     reading_->SetMaxWidth(settings_.GetReadingMaxWidth());
@@ -3485,6 +3494,30 @@ void MainWindow::UpdateItemCounts()
         text = tr("Search results: %1 (%2)").arg(text.isEmpty() ? tr("no items") : text, all);
     }
     item_counts_->setText(text);
+}
+
+void MainWindow::DoMouseAction(KeyContext mode, MouseInput input)
+{
+    const std::optional<KeyAction> action = settings_.GetMouseAction(mode, input);
+    if (!action.has_value()) {
+        return;  // none
+    }
+    QAction* qaction = FindAction(mode, *action);
+    if (qaction != nullptr && qaction->isEnabled()) {
+        qaction->trigger();
+    }
+}
+
+QAction* MainWindow::FindAction(KeyContext mode, KeyAction action) const
+{
+    if (KeyboardShortcutManager::HasAction(mode, action)) {
+        return mode == KeyContext::ReadingMode ? reading_->GetAction(action)
+                                               : preview_->GetAction(action);
+    }
+    if (const auto found = global_actions_.find(action); found != global_actions_.end()) {
+        return found->second;
+    }
+    return file_actions_->GetAction(action);
 }
 
 void MainWindow::UpdateNavigationActions()

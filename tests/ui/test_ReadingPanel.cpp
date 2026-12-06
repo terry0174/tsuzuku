@@ -22,6 +22,7 @@
 #include "core/Interpolation.h"
 #include "core/KeyAction.h"
 #include "core/KeyboardShortcutManager.h"
+#include "core/MouseInput.h"
 #include "image/ImageCache.h"
 #include "image/ImageLoader.h"
 #include "ui/DebugOverlay.h"
@@ -178,7 +179,9 @@ private slots:
     void drag_scrollsWithTheMouseAndStopsWhenLetGo();
     void cursor_columnFits_noHand();
     void pageFailed_errorPlaceholderOverItsBlock();
-    void doubleClick_left_asksForFullScreen();
+    void doubleClick_left_asksForItsAction();
+    void middleButton_asksForItsActionWhenPressed();
+    void rightButton_withAnAction_asksForItAndOnlyShiftOpensTheMenu();
     void pageFailed_wideColumn_detailsUnderTheTitleInTheMiddle();
     void pageErrorView_anotherErrorNotShown_measuredWithItsOwnLines();
     void pageFailed_aBlockFittingItsErrorThatMovesWithIt();
@@ -1163,20 +1166,84 @@ void TestReadingPanel::pageErrorView_anotherErrorNotShown_measuredWithItsOwnLine
     QCOMPARE(measure.heightForWidth(300), fresh.heightForWidth(300));
 }
 
-void TestReadingPanel::doubleClick_left_asksForFullScreen()
+// The inputs a panel asked the window to do the actions of (M26).
+static QList<MouseInput> Inputs(const QSignalSpy& spy)
 {
-    // M16 (4.2-6): as the preview mode does with clicks not turning pages.
+    QList<MouseInput> inputs;
+    for (const QList<QVariant>& arguments : spy) {
+        inputs << arguments.at(0).value<MouseInput>();
+    }
+    return inputs;
+}
+
+void TestReadingPanel::doubleClick_left_asksForItsAction()
+{
+    // M16 (4.2-6): as the preview mode does with clicks not turning pages;
+    // the action set for it since M26 (full screen before).
     QVERIFY(NavigateAndWait());
     const auto panel = MakePanel(QSize(100, 400));
     QVERIFY(panel);
     QVERIFY(ShowAndSettle(*panel, 0));
-    QSignalSpy full_screen(panel.get(), &ReadingPanel::FullScreenRequested);
+    QSignalSpy asked(panel.get(), &ReadingPanel::MouseActionRequested);
     QTest::mouseDClick(panel->viewport(), Qt::LeftButton, {}, QPoint(50, 200));
     QTest::mouseRelease(panel->viewport(), Qt::LeftButton, {}, QPoint(50, 200));
-    QCOMPARE(full_screen.count(), 1);
+    QCOMPARE(Inputs(asked), QList<MouseInput>{MouseInput::DoubleClick});
     QTest::mouseDClick(panel->viewport(), Qt::RightButton, {}, QPoint(50, 200));
     QTest::mouseRelease(panel->viewport(), Qt::RightButton, {}, QPoint(50, 200));
-    QCOMPARE(full_screen.count(), 1);
+    QCOMPARE(Inputs(asked), QList<MouseInput>{MouseInput::DoubleClick});
+}
+
+void TestReadingPanel::middleButton_asksForItsActionWhenPressed()
+{
+    // docs/project_plan.md, 滑鼠操作 (M26): pressed, as the side buttons,
+    // also the second of two quick presses (a double click).
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 400));
+    QVERIFY(panel);
+    QVERIFY(ShowAndSettle(*panel, 0));
+    QSignalSpy asked(panel.get(), &ReadingPanel::MouseActionRequested);
+    QWidget* viewport = panel->viewport();
+    QTest::mousePress(viewport, Qt::MiddleButton, {}, QPoint(50, 200));
+    QCOMPARE(Inputs(asked), QList<MouseInput>{MouseInput::MiddleClick});
+    QTest::mouseRelease(viewport, Qt::MiddleButton, {}, QPoint(50, 200));
+    QTest::mouseDClick(viewport, Qt::MiddleButton, {}, QPoint(50, 200));
+    QTest::mouseRelease(viewport, Qt::MiddleButton, {}, QPoint(50, 200));
+    QCOMPARE(Inputs(asked), (QList<MouseInput>{MouseInput::MiddleClick, MouseInput::MiddleClick}));
+}
+
+void TestReadingPanel::rightButton_withAnAction_asksForItAndOnlyShiftOpensTheMenu()
+{
+    // M26: let go, when the menu would come on Windows; Shift and the right
+    // button, or the menu key, for the menu.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 400));
+    QVERIFY(panel);
+    QVERIFY(ShowAndSettle(*panel, 0));
+    QVERIFY(panel->GetRightButtonOpensMenu());
+    panel->SetRightButtonOpensMenu(false);
+    QSignalSpy asked(panel.get(), &ReadingPanel::MouseActionRequested);
+    QSignalSpy menu(panel.get(), &ReadingPanel::ContextMenuRequested);
+    QWidget* viewport = panel->viewport();
+    const QPoint at(50, 200);
+    QTest::mousePress(viewport, Qt::RightButton, {}, at);
+    QVERIFY(asked.isEmpty());
+    QTest::mouseRelease(viewport, Qt::RightButton, {}, at);
+    QCOMPARE(Inputs(asked), QList<MouseInput>{MouseInput::RightClick});
+    QContextMenuEvent mouse(QContextMenuEvent::Mouse, at, viewport->mapToGlobal(at));
+    QApplication::sendEvent(viewport, &mouse);
+    QCOMPARE(menu.count(), 0);
+
+    QTest::mousePress(viewport, Qt::RightButton, Qt::ShiftModifier, at);
+    QTest::mouseRelease(viewport, Qt::RightButton, Qt::ShiftModifier, at);
+    QContextMenuEvent shift(QContextMenuEvent::Mouse, at, viewport->mapToGlobal(at),
+                            Qt::ShiftModifier);
+    QApplication::sendEvent(viewport, &shift);
+    QCOMPARE(asked.count(), 1);
+    QCOMPARE(menu.count(), 1);
+    QContextMenuEvent key(QContextMenuEvent::Keyboard, QPoint(), QPoint());
+    QApplication::sendEvent(viewport, &key);
+    QCOMPARE(menu.count(), 2);
+    QCOMPARE(asked.count(), 1);
 }
 
 void TestReadingPanel::pageFailed_errorPlaceholderOverItsBlock()

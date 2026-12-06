@@ -18,6 +18,7 @@
 #include "core/AtLastPage.h"
 #include "core/Interpolation.h"
 #include "core/KeyAction.h"
+#include "core/MouseInput.h"
 #include "core/ReadingLayout.h"
 #include "diagnostics/LoadError.h"
 #include "image/AnimationFrames.h"
@@ -208,6 +209,11 @@ public:
     // unless set. Turned off, a glide under way ends where it goes.
     void SetSmoothScrolling(bool smooth);
     bool GetSmoothScrolling() const { return smooth_scrolling_; }
+    // Whether the right button opens the context menu (the default), or asks
+    // for its action when let go (M26): then the menu comes with Shift held,
+    // and from the keyboard (the menu key, Shift+F10).
+    void SetRightButtonOpensMenu(bool opens) { right_button_opens_menu_ = opens; }
+    bool GetRightButtonOpensMenu() const { return right_button_opens_menu_; }
 
     // The end of a book (docs/milestones/M14-reading-mode.md, 一本的結尾): a
     // block after the last page says what comes next. Scrolling on past the
@@ -272,9 +278,11 @@ signals:
     void InterpolationCycleRequested();
     void ZoomInputRequested();
     void ControlBarsToggleRequested();
-    // A double-click: in or out of full screen, as in the preview mode (M16;
-    // the reading mode turns no pages with clicks).
-    void FullScreenRequested();
+    // A mouse input on the view whose action is set for the mode (docs/
+    // project_plan.md, 滑鼠操作; M26): a double click (no clicks turn pages
+    // here), the middle button pressed, the right button let go unless it
+    // opens the menu.
+    void MouseActionRequested(tsuzuku::MouseInput input);
     // The page at the middle of the view changed, or the pages did.
     void CurrentPageChanged();
     // The view moved, or the column changed.
@@ -509,6 +517,7 @@ private:
     QElapsedTimer scroll_clock_;  // since the last tick
     bool smooth_scrolling_ = true;
     bool scrolling_down_ = true;  // the way it scrolled last: more preloaded there
+    bool right_button_opens_menu_ = true;
     // The left button held on the view: a drag once it moved far enough.
     bool pressed_ = false;
     bool dragging_ = false;

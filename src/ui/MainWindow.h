@@ -6,10 +6,12 @@
 #include <QSet>
 #include <QTimer>
 
+#include <map>
 #include <memory>
 #include <optional>
 
 #include "core/KeyboardShortcutManager.h"
+#include "core/MouseInput.h"
 #include "core/PagePairing.h"
 #include "core/ThemePreference.h"
 #include "diagnostics/ErrorCenter.h"
@@ -366,6 +368,13 @@ private:
     // Full screen (docs/milestones/M7-preview-mode.md, 全螢幕), or back to
     // the window as it was, maximized or not.
     void ToggleFullScreen();
+    // A mouse input in the preview or the reading mode (mode): the action set
+    // for it (docs/project_plan.md, 滑鼠操作; M26), when it can be used now,
+    // as its keys.
+    void DoMouseAction(KeyContext mode, MouseInput input);
+    // The QAction of action as a mouse input in mode does it: the mode's, or
+    // the global one.
+    QAction* FindAction(KeyContext mode, KeyAction action) const;
     // The pointer moved, pressed or turned the wheel: shown, and hidden
     // again after a while in full screen over the page (HideCursorIfIdle()).
     void WakeCursor();
@@ -636,6 +645,9 @@ private:
     // them to close (M6-02): the dialog does not grow while it is chosen.
     bool settings_open_ = false;
 
+    // The global actions made here (CreateActions()); the file operations'
+    // are file_actions_'s.
+    std::map<KeyAction, QAction*> global_actions_;
     QAction* open_file_ = nullptr;
     QAction* settings_action_ = nullptr;
     QAction* open_folder_ = nullptr;

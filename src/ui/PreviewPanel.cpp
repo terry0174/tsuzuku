@@ -1331,6 +1331,12 @@ void PreviewPanel::SetThumbnailService(ThumbnailService* service)
 
 void PreviewPanel::contextMenuEvent(QContextMenuEvent* event)
 {
+    // The right button doing an action (M26): the menu with Shift only.
+    if (event->reason() == QContextMenuEvent::Mouse && !right_button_opens_menu_ &&
+        !event->modifiers().testFlag(Qt::ShiftModifier)) {
+        event->accept();
+        return;
+    }
     // From the keyboard (the menu key, Shift+F10): in the middle of the page.
     emit ContextMenuRequested(event->reason() == QContextMenuEvent::Keyboard
                                   ? viewport()->mapToGlobal(viewport()->rect().center())
@@ -1361,6 +1367,12 @@ bool PreviewPanel::event(QEvent* event)
 
 void PreviewPanel::mousePressEvent(QMouseEvent* event)
 {
+    if (event->button() == Qt::MiddleButton) {
+        // Pressed, as the side buttons (M26).
+        emit MouseActionRequested(MouseInput::MiddleClick);
+        event->accept();
+        return;
+    }
     if (event->button() != Qt::LeftButton) {
         QAbstractScrollArea::mousePressEvent(event);
         return;
@@ -1376,11 +1388,12 @@ void PreviewPanel::mousePressEvent(QMouseEvent* event)
 void PreviewPanel::mouseDoubleClickEvent(QMouseEvent* event)
 {
     if (event->button() == Qt::LeftButton && !click_to_turn_) {
-        emit FullScreenRequested();
+        emit MouseActionRequested(MouseInput::DoubleClick);
         event->accept();
         return;
     }
-    // Clicking turns the pages: the second click turns again.
+    // Clicking turns the pages: the second click turns again. The second
+    // press of another button is a press too.
     mousePressEvent(event);
 }
 
@@ -1417,6 +1430,13 @@ void PreviewPanel::mouseMoveEvent(QMouseEvent* event)
 
 void PreviewPanel::mouseReleaseEvent(QMouseEvent* event)
 {
+    if (event->button() == Qt::RightButton && !right_button_opens_menu_ &&
+        !event->modifiers().testFlag(Qt::ShiftModifier)) {
+        // When the menu would come on Windows (M26).
+        emit MouseActionRequested(MouseInput::RightClick);
+        event->accept();
+        return;
+    }
     if (event->button() != Qt::LeftButton || !pressed_) {
         QAbstractScrollArea::mouseReleaseEvent(event);
         return;

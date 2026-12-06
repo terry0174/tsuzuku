@@ -737,6 +737,12 @@ void ReadingPanel::Reload()
 
 void ReadingPanel::contextMenuEvent(QContextMenuEvent* event)
 {
+    // The right button doing an action (M26): the menu with Shift only.
+    if (event->reason() == QContextMenuEvent::Mouse && !right_button_opens_menu_ &&
+        !event->modifiers().testFlag(Qt::ShiftModifier)) {
+        event->accept();
+        return;
+    }
     // From the keyboard (the menu key, Shift+F10): in the middle of the view.
     emit ContextMenuRequested(event->reason() == QContextMenuEvent::Keyboard
                                   ? viewport()->mapToGlobal(viewport()->rect().center())
@@ -746,6 +752,12 @@ void ReadingPanel::contextMenuEvent(QContextMenuEvent* event)
 
 void ReadingPanel::mousePressEvent(QMouseEvent* event)
 {
+    if (event->button() == Qt::MiddleButton) {
+        // Pressed, as the side buttons (M26).
+        emit MouseActionRequested(MouseInput::MiddleClick);
+        event->accept();
+        return;
+    }
     if (event->button() != Qt::LeftButton) {
         QAbstractScrollArea::mousePressEvent(event);
         return;
@@ -815,6 +827,13 @@ void ReadingPanel::mouseMoveEvent(QMouseEvent* event)
 
 void ReadingPanel::mouseReleaseEvent(QMouseEvent* event)
 {
+    if (event->button() == Qt::RightButton && !right_button_opens_menu_ &&
+        !event->modifiers().testFlag(Qt::ShiftModifier)) {
+        // When the menu would come on Windows (M26).
+        emit MouseActionRequested(MouseInput::RightClick);
+        event->accept();
+        return;
+    }
     if (event->button() != Qt::LeftButton || !pressed_) {
         QAbstractScrollArea::mouseReleaseEvent(event);
         return;
@@ -828,12 +847,16 @@ void ReadingPanel::mouseReleaseEvent(QMouseEvent* event)
 
 void ReadingPanel::mouseDoubleClickEvent(QMouseEvent* event)
 {
+    if (event->button() == Qt::MiddleButton) {
+        mousePressEvent(event);  // the second of two quick presses
+        return;
+    }
     if (event->button() != Qt::LeftButton) {
         QAbstractScrollArea::mouseDoubleClickEvent(event);
         return;
     }
     event->accept();
-    emit FullScreenRequested();
+    emit MouseActionRequested(MouseInput::DoubleClick);
 }
 
 void ReadingPanel::wheelEvent(QWheelEvent* event)

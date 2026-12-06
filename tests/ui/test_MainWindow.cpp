@@ -54,7 +54,9 @@
 #include "../image/TestImages.h"
 #include "archive/ArchiveDataCache.h"
 #include "core/AppPaths.h"
+#include "core/KeyAction.h"
 #include "core/MemoryWatch.h"
+#include "core/MouseInput.h"
 #include "core/Settings.h"
 #include "diagnostics/CrashHandler.h"
 #include "diagnostics/ErrorCenter.h"
@@ -353,6 +355,9 @@ private slots:
     void shortcuts_changedInSettings_areApplied();
     void mouseSideButtons_overStatusBar_moveBackAndForward();
     void mouseSideButtons_overListAndLocation_moveBackAndForward();
+    void mouse_middleButton_togglesFullScreenOnThePages();
+    void mouse_actionsSet_doneWhenTheyCanBe();
+    void mouse_sideButtonPressedTwiceQuickly_doesItTwice();
     void openPaths_folder_showsIt();
     void openPaths_image_showsItInThePreviewMode();
     void openPaths_folderInThePreviewMode_showsItInTheThumbnails();
@@ -5240,6 +5245,118 @@ void TestMainWindow::mouseSideButtons_overListAndLocation_moveBackAndForward()
     QTest::mouseClick(window.findChild<QLineEdit*>(QStringLiteral("locationEdit")), Qt::XButton2);
     QVERIFY(ready.wait());
     QCOMPARE(window.GetNavigator().GetLocation().host, Data(QStringLiteral("作品A/第1話")));
+}
+
+void TestMainWindow::mouse_middleButton_togglesFullScreenOnThePages()
+{
+    // docs/project_plan.md, 滑鼠操作 (M26): the new default, in the preview
+    // and the reading mode; on the pages only.
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    MainWindow window(*settings_, paths_);
+    EnterPreviewIn(window, album, 0);
+    QSignalSpy toggled(Action(window, "action_global_toggle_fullscreen"), &QAction::triggered);
+    QTest::mouseClick(window.statusBar(), Qt::MiddleButton);
+    QCOMPARE(toggled.count(), 0);
+    QWidget* page = Preview(window)->viewport();
+    QTest::mouseClick(page, Qt::MiddleButton, {}, page->rect().center());
+    QTRY_VERIFY(window.isFullScreen());
+    QTest::mouseClick(page, Qt::MiddleButton, {}, page->rect().center());
+    QTRY_VERIFY(!window.isFullScreen());
+
+    Action(window, "action_global_toggle_reading_mode")->trigger();
+    QTRY_VERIFY(window.IsReadingMode());
+    QWidget* view = Reading(window)->viewport();
+    QTest::mouseClick(view, Qt::MiddleButton, {}, view->rect().center());
+    QTRY_VERIFY(window.isFullScreen());
+    QTest::mouseClick(view, Qt::MiddleButton, {}, view->rect().center());
+    QTRY_VERIFY(!window.isFullScreen());
+    QCOMPARE(toggled.count(), 4);
+}
+
+void TestMainWindow::mouse_actionsSet_doneWhenTheyCanBe()
+{
+    // docs/project_plan.md, 滑鼠操作 (M26): an action of the mode or a global
+    // one; one that cannot be used now does nothing, as its keys (going
+    // forward, in the page modes).
+    settings_->SetPreviewClickToTurn(false);
+    settings_->SetMouseAction(KeyContext::PreviewMode, MouseInput::DoubleClick,
+                              KeyAction::NextImage);
+    settings_->SetMouseAction(KeyContext::PreviewMode, MouseInput::MiddleClick, std::nullopt);
+    settings_->SetMouseAction(KeyContext::PreviewMode, MouseInput::RightClick,
+                              KeyAction::PreviousImage);
+    settings_->SetMouseAction(KeyContext::PreviewMode, MouseInput::ForwardButton,
+                              KeyAction::GoForward);
+    settings_->SetMouseAction(KeyContext::ReadingMode, MouseInput::RightClick,
+                              KeyAction::ToggleFullscreen);
+    settings_->SetMouseAction(KeyContext::ReadingMode, MouseInput::ForwardButton,
+                              KeyAction::NextImage);
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png"),
+                         QStringLiteral("003.png"), QStringLiteral("004.png")});
+    MainWindow window(*settings_, paths_);
+    EnterPreviewIn(window, album, 1);
+    PreviewPanel* preview = Preview(window);
+    QVERIFY(!preview->GetRightButtonOpensMenu());
+    QWidget* page = preview->viewport();
+    const QPoint middle = page->rect().center();
+    QTest::mouseDClick(page, Qt::LeftButton, {}, middle);
+    QTest::mouseRelease(page, Qt::LeftButton, {}, middle);
+    QTRY_COMPARE(preview->GetPageIndex(), 2);
+    QTest::mouseClick(page, Qt::RightButton, {}, middle);
+    QTRY_COMPARE(preview->GetPageIndex(), 1);
+    QSignalSpy full_screen(Action(window, "action_global_toggle_fullscreen"), &QAction::triggered);
+    QSignalSpy forward(Action(window, "action_global_go_forward"), &QAction::triggered);
+    QTest::mouseClick(page, Qt::MiddleButton, {}, middle);  // nothing
+    QTest::mouseClick(page, Qt::XButton2, {}, middle);      // going forward: not here
+    QCOMPARE(full_screen.count(), 0);
+    QCOMPARE(forward.count(), 0);
+    QVERIFY(window.IsPreviewMode());
+    QCOMPARE(preview->GetPageIndex(), 1);
+
+    Action(window, "action_global_toggle_reading_mode")->trigger();
+    QTRY_VERIFY(window.IsReadingMode());
+    ReadingPanel* reading = Reading(window);
+    QVERIFY(!reading->GetRightButtonOpensMenu());
+    QSignalSpy next(Action(window, "action_reading_mode_next_image"), &QAction::triggered);
+    QWidget* view = reading->viewport();
+    QTest::mouseClick(view, Qt::XButton2, {}, view->rect().center());
+    QCOMPARE(next.count(), 1);
+    QTest::mouseClick(view, Qt::RightButton, {}, view->rect().center());
+    QTRY_VERIFY(window.isFullScreen());
+    QTest::mouseClick(view, Qt::XButton1, {}, view->rect().center());  // back, the default
+    QTRY_VERIFY(!window.IsReadingMode());
+}
+
+void TestMainWindow::mouse_sideButtonPressedTwiceQuickly_doesItTwice()
+{
+    // M26: each press does its action, as the middle button; the second of
+    // two quick presses comes as a double click. In the thumbnail mode too.
+    settings_->SetMouseAction(KeyContext::PreviewMode, MouseInput::ForwardButton,
+                              KeyAction::NextImage);
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album,
+                 {QStringLiteral("001.png"), QStringLiteral("002.png"), QStringLiteral("003.png")});
+    MainWindow window(*settings_, paths_);
+    EnterPreviewIn(window, album, 0);
+    QWidget* page = Preview(window)->viewport();
+    QTest::mouseClick(page, Qt::XButton2);
+    QTest::mouseDClick(page, Qt::XButton2);
+    QTest::mouseRelease(page, Qt::XButton2);
+    QTRY_COMPARE(Preview(window)->GetPageIndex(), 2);
+
+    QTest::keyClick(Preview(window), Qt::Key_Escape);  // back to the thumbnails
+    QVERIFY(!window.IsPreviewMode());
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    NavigateAndWait(window, Data(QStringLiteral("作品A/第1話")));
+    QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
+    QTest::mouseClick(window.statusBar(), Qt::XButton1);
+    QVERIFY(ready.wait());
+    QCOMPARE(window.GetNavigator().GetLocation().host, Data(QStringLiteral("作品A")));
+    QTest::mouseDClick(window.statusBar(), Qt::XButton1);
+    QTest::mouseRelease(window.statusBar(), Qt::XButton1);
+    QVERIFY(ready.wait());
+    QCOMPARE(window.GetNavigator().GetLocation().host, album);
 }
 
 void TestMainWindow::openPaths_folder_showsIt()
