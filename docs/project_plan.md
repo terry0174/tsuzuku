@@ -2689,7 +2689,7 @@ class TaskScheduler {
    - Linux：AppImage（在 Ubuntu 22.04 建置，見「跨平台編譯設定」的 Linux；Flatpak 在 1.0 之後視需要）
 3. 準備 GitHub Release：發布流程在推送 `v<版本>` 的 tag 時建立草稿，附上各檔案的 SHA-256（`SHA256SUMS.txt`）與 `CHANGELOG.md` 中該版本的說明，由負責人確認後發布（M20，步驟見 development_process 的「發布」）
 4. 撰寫 README 與貢獻指南（正體中文與英文各一份；README 的截圖由 `scripts/make-screenshots.sh` 以示範用的漫畫產生，M20）
-5. 設定自動打包與發布（GitHub Actions 的 `release.yml`，M20）：Windows 在 CI 中打包並試裝安裝檔；Linux 在 Ubuntu 22.04 建置 AppImage，在 22.04 與 24.04 開啟。手動執行時檔案是那次執行的 artifact（驗收用）；流程還不在 main 上時，在節點的分支上以 `test-release-*` 的 tag 試跑
+5. 設定自動打包與發布（GitHub Actions 的 `release.yml`，M20）：Windows 在 CI 中打包並試裝安裝檔；Linux 在 Ubuntu 22.04 建置 AppImage，在 22.04 與 24.04 開啟。手動執行時檔案是那次執行的 artifact（驗收用）；流程還不在 main 上時，在節點的分支上以 `test-release-*` 的 tag 試跑，也做出草稿的說明與 `SHA256SUMS.txt`，不建立 Release（M26）
 6. 保存每個發布版本的除錯符號（Windows 的 PDB、Linux 的除錯符號檔）：M20 起隨 GitHub Release 發布（`…-windows-x64-symbols.zip`：程式與 vcpkg 的 DLL 的 PDB；`…-x86_64-symbols.tar.xz`：`tsuzuku.debug`，AppImage 中的程式不含除錯資訊）
 
 **6.3 其他**：
@@ -2865,13 +2865,16 @@ class TaskScheduler {
 
 ---
 
-**文件版本**：3.41
+**文件版本**：3.42
 **最後更新**：2026-12-06
 **狀態**：1.0.5 已發布（2026-12-06，修正與發布流程，M25）；v1 的後續接著是 M26～M32，進度見 [roadmap.md](roadmap.md)；v2 另行規劃
 
 **更新說明**：
 
-**v3.41（本次更新）**：
+**v3.42（本次更新）**：
+- 發布流程（M26）：`test-release-*` 的 tag 也做出草稿的說明與 `SHA256SUMS.txt`，存成那次執行的 artifact，不建立 Release（第六階段的 5）
+
+**v3.41**：
 - 依 M26 的實作更新：工具列的提示的例子照實際的寫法（「返回（Alt+左鍵）」，功能需求 1 的工具列）；設定對話框的「滑鼠」頁簽的字母（7.3）；目錄樹加上 `core/MouseInput.h`、`tests/core/ShortcutKeys.h`，設定對話框的頁簽加上「滑鼠」
 
 **v3.40**：
