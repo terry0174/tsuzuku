@@ -46,6 +46,7 @@
 #include <limits>
 #include <optional>
 #include <span>
+#include <tuple>
 #include <utility>
 
 #include "archive/FilenameDecoder.h"
@@ -53,6 +54,7 @@
 #include "core/DoublePageAnimation.h"
 #include "core/KeyboardShortcutManager.h"
 #include "core/MemoryEstimate.h"
+#include "core/MouseInput.h"
 #include "core/ReadingLayout.h"
 #include "core/SettingSteps.h"
 #include "core/Settings.h"
@@ -841,6 +843,80 @@ QWidget* Indented(QWidget* widget)
     return new IndentHolder(widget);
 }
 
+// The characters a list of the mouse's tab is as wide as at least (M26): as
+// wide as its longest item where there is the room; where the screen bounds
+// the dialog (the largest fonts), no wider than the other pages need, the
+// actions' names being long in English, their ends cut off then.
+constexpr int kMouseListCharacters = 10;
+
+// Two settings side by side, each in half of the row (M26: the mouse's, the
+// preview mode's and the reading mode's), so that the halves of the rows line
+// up as columns: the rows of a form are as wide. As wide as twice the wider
+// of them needs, the space between them two average characters of the
+// interface's font (which the style sheet gives after the dialog is made). A
+// setting a mode does not have leaves its half empty. The key of the row's
+// label goes to the first.
+class Columns : public QWidget {
+public:
+    Columns(QWidget* first, QWidget* second)
+    {
+        auto* layout = new QHBoxLayout(this);
+        layout->setContentsMargins(0, 0, 0, 0);
+        for (QWidget* cell : {first, second}) {
+            if (cell == nullptr) {
+                cell = new QWidget(this);
+            }
+            // Its half whatever it needs: the size is this one's.
+            QSizePolicy policy = cell->sizePolicy();
+            policy.setHorizontalPolicy(QSizePolicy::Ignored);
+            cell->setSizePolicy(policy);
+            layout->addWidget(cell, 1);
+            cells_.append(cell);
+        }
+        setFocusProxy(cells_.first());  // after it is in the row (M14)
+        SetSpacing();
+    }
+
+    QSize sizeHint() const override
+    {
+        QSize size = QWidget::sizeHint();  // the layout's: its height
+        size.setWidth(Width(&QWidget::sizeHint));
+        return size;
+    }
+    QSize minimumSizeHint() const override
+    {
+        QSize size = QWidget::minimumSizeHint();
+        size.setWidth(Width(&QWidget::minimumSizeHint));
+        return size;
+    }
+
+protected:
+    void changeEvent(QEvent* event) override
+    {
+        QWidget::changeEvent(event);
+        if (event->type() == QEvent::FontChange) {
+            SetSpacing();
+        }
+    }
+
+private:
+    int Width(QSize (QWidget::*hint)() const) const
+    {
+        int widest = 0;
+        for (const QWidget* cell : cells_) {
+            widest = std::max(widest, (cell->*hint)().width());
+        }
+        return 2 * widest + layout()->spacing();
+    }
+    void SetSpacing()
+    {
+        layout()->setSpacing(2 * fontMetrics().averageCharWidth());
+        updateGeometry();
+    }
+
+    QList<QWidget*> cells_;
+};
+
 // The control bars' check boxes, on the preview's and the reading's tabs:
 // what each bar is, in the option's words (M15: a note under it before).
 QString TopBarText()
@@ -915,7 +991,10 @@ SettingsDialog::SettingsDialog(Settings& settings, const QString& running_langua
         });
         tabs_->addTab(page, tr("&Keyboard Shortcuts"));
     }
-    tabs_->addTab(CreateMemoryPage(), tr("&Memory"));  // M18.5-03: on Advanced before
+    // M26 (待確認問題 2): after the shortcuts'; its own lists of the actions.
+    // M is its letter, Y the memory's since (實作時的決定 29).
+    tabs_->addTab(CreateMousePage(), tr("&Mouse"));
+    tabs_->addTab(CreateMemoryPage(), tr("Memor&y"));  // M18.5-03: on Advanced before
     tabs_->addTab(CreateAdvancedPage(), tr("A&dvanced"));
     // The notes that say keys follow them: changed on the shortcuts' tab,
     // reset, imported (M23).
@@ -1282,23 +1361,7 @@ QWidget* SettingsDialog::CreatePreviewPage()
            Stack({double_page, Indented(first_page_single), Indented(wide_page_single),
                   Indented(Note(tr("These two are for the double page."), page))}));
 
-    AddSection(form, tr("Mouse"));
-    auto* wheel = new QComboBox(page);
-    wheel->setObjectName(QStringLiteral("wheelCombo"));
-    wheel->addItem(tr("Turn the Page"), false);
-    wheel->addItem(tr("Zoom"), true);
-    wheel->setCurrentIndex(wheel->findData(settings_.GetPreviewWheelZooms()));
-    connect(wheel, &QComboBox::currentIndexChanged, this, [this, wheel] {
-        settings_.SetPreviewWheelZooms(wheel->currentData().toBool());
-        Changed("mouse.preview_wheel");
-    });
-    AddRow(form, tr("Mouse &wheel:"), wheel,
-           Stack({wheel, Note(tr("With Ctrl held, the wheel does the other."), page)}));
-    QCheckBox* click =
-        check("clickToTurnCheck", tr("&Click the left or right half of the page to turn it"),
-              settings_.GetPreviewClickToTurn(), &Settings::SetPreviewClickToTurn,
-              "mouse.preview_click_to_turn");
-    AddRow(form, tr("Click:"), click, click);
+    // The wheel and the click on the mouse's tab since M26.
 
     // What each bar is in the option's words (M15: in a note under it before).
     AddSection(form, tr("Control Bars"));
@@ -1311,7 +1374,7 @@ QWidget* SettingsDialog::CreatePreviewPage()
 
     connect(AddRestoreButton(page, QStringLiteral("previewDefaults")), &QPushButton::clicked, this,
             [display, custom_scale, direction, double_page, first_page_single, wide_page_single,
-             wheel, click, top, bottom] {
+             top, bottom] {
                 const Settings defaults{QString()};  // never loaded: every value is the default
                 display->setCurrentIndex(
                     display->findData(static_cast<int>(defaults.GetPreviewDisplayMode())));
@@ -1321,8 +1384,6 @@ QWidget* SettingsDialog::CreatePreviewPage()
                 double_page->setChecked(defaults.GetDoublePage());
                 first_page_single->setChecked(defaults.GetDoublePageFirstPageSingle());
                 wide_page_single->setChecked(defaults.GetDoublePageWidePageSingle());
-                wheel->setCurrentIndex(wheel->findData(defaults.GetPreviewWheelZooms()));
-                click->setChecked(defaults.GetPreviewClickToTurn());
                 top->setChecked(defaults.GetAutoHideTopBar());
                 bottom->setChecked(defaults.GetAutoHideBottomBar());
             });
@@ -1487,7 +1548,7 @@ QWidget* SettingsDialog::CreateReadingPage()
     mode->addItem(tr("Percent of the window width"), false);
     mode->addItem(tr("Original size"), true);
     mode->setCurrentIndex(settings_.GetReadingOriginalSize() ? 1 : 0);
-    AddRow(form, tr("T&ype:"), mode, mode);
+    AddRow(form, tr("Typ&e:"), mode, mode);  // Y the memory's tab's (M26)
     QSpinBox* percent = spin("readingWidthPercentSpin", ReadingLayout::kMinWidthPercent,
                              ReadingLayout::kMaxWidthPercent, settings_.GetReadingWidthPercent());
     percent->setSuffix(QStringLiteral("%"));
@@ -1684,6 +1745,184 @@ QWidget* SettingsDialog::CreateFileOperationsPage()
     return page;
 }
 
+QWidget* SettingsDialog::CreateMousePage()
+{
+    // docs/milestones/M26-shortcuts-and-mouse.md, 圖 2, 表 2: the preview
+    // mode's settings and the reading mode's side by side, under their
+    // titles; the reading mode's half empty in the rows it does not have.
+    QFormLayout* form = nullptr;
+    QWidget* page = Page(&form, this);
+    const auto title = [page](const char* name, KeyContext mode) {
+        auto* label = new QLabel(ShortcutsPage::ContextText(mode), page);
+        label->setObjectName(QLatin1String(name));
+        QFont bold = label->font();
+        bold.setBold(true);
+        label->setFont(bold);
+        return label;
+    };
+    form->setWidget(form->rowCount(), QFormLayout::FieldRole,
+                    new Columns(title("mousePreviewTitle", KeyContext::PreviewMode),
+                                title("mouseReadingTitle", KeyContext::ReadingMode)));
+    const auto new_list = [page](const char* name) {
+        auto* list = new QComboBox(page);
+        list->setObjectName(QLatin1String(name));
+        list->setMinimumContentsLength(kMouseListCharacters);
+        return list;
+    };
+
+    // How a click turns pages (設計重點 4.1), whatever the reading direction.
+    QComboBox* click = new_list("clickLayoutCombo");
+    click->addItem(tr("Right Half Next, Left Half Previous"),
+                   static_cast<int>(ClickLayout::RightHalfNext));
+    click->addItem(tr("Left Half Next, Right Half Previous"),
+                   static_cast<int>(ClickLayout::LeftHalfNext));
+    click->addItem(tr("Anywhere Next"), static_cast<int>(ClickLayout::AnywhereNext));
+    click->addItem(tr("Don't Turn Pages"), static_cast<int>(ClickLayout::None));
+    click->setCurrentIndex(click->findData(static_cast<int>(settings_.GetPreviewClickLayout())));
+    AddRow(form, tr("&Click:"), click, new Columns(click, nullptr));
+
+    // What an input of a mode does (設計重點 3.1): none, or the right
+    // button's context menu; an action of the mode; a global one. Apart, in
+    // the order of the shortcuts' tab.
+    const auto actions = [this, &new_list](const char* name, KeyContext mode, MouseInput input,
+                                           const char* key) {
+        QComboBox* list = new_list(name);
+        list->addItem(input == MouseInput::RightClick ? tr("Context Menu") : tr("None"), -1);
+        for (const KeyContext context : {mode, KeyContext::Global}) {
+            list->insertSeparator(list->count());
+            for (const KeyAction action : ShortcutsPage::ListedActions(context)) {
+                list->addItem(ShortcutsPage::ActionText(context, action), static_cast<int>(action));
+            }
+        }
+        const std::optional<KeyAction> action = settings_.GetMouseAction(mode, input);
+        list->setCurrentIndex(list->findData(action.has_value() ? static_cast<int>(*action) : -1));
+        connect(list, &QComboBox::currentIndexChanged, this, [this, list, mode, input, key] {
+            const int data = list->currentData().toInt();
+            settings_.SetMouseAction(
+                mode, input, data < 0 ? std::nullopt : std::optional(static_cast<KeyAction>(data)));
+            Changed(key);
+        });
+        return list;
+    };
+    // While a click turns pages, a quick second click turns another: no
+    // double click in the preview mode then (設計重點 3.2), its note always
+    // shown. The row's key to the reading mode's list, which takes the focus.
+    QComboBox* preview_double = actions("previewDoubleClickCombo", KeyContext::PreviewMode,
+                                        MouseInput::DoubleClick, "mouse.preview_double_click");
+    QComboBox* reading_double = actions("readingDoubleClickCombo", KeyContext::ReadingMode,
+                                        MouseInput::DoubleClick, "mouse.reading_double_click");
+    QLabel* double_note = Note(tr("When clicks turn pages, clicking twice turns two pages."), page);
+    double_note->setObjectName(QStringLiteral("doubleClickNote"));
+    QWidget* double_row = Stack({new Columns(preview_double, reading_double), double_note});
+    AddRow(form, tr("Doub&le-click:"), preview_double, double_row);
+    auto* double_label = qobject_cast<QLabel*>(form->labelForField(double_row));
+    const auto enable_double_click = [click, preview_double, reading_double, double_label] {
+        const bool turns = click->currentData().toInt() != static_cast<int>(ClickLayout::None);
+        preview_double->setEnabled(!turns);
+        double_label->setBuddy(turns ? reading_double : preview_double);
+    };
+    enable_double_click();
+    connect(click, &QComboBox::currentIndexChanged, this, [this, click, enable_double_click] {
+        const auto layout = static_cast<ClickLayout>(click->currentData().toInt());
+        settings_.SetPreviewClickLayout(layout);
+        // None switches 1.0's off and keeps the layout (實作時的決定 20).
+        if (layout == ClickLayout::None) {
+            Changed("mouse.preview_click_to_turn");
+        } else {
+            Changed({"mouse.preview_click_to_turn", "mouse.preview_click_layout"});
+        }
+        enable_double_click();
+    });
+
+    QComboBox* preview_middle = actions("previewMiddleClickCombo", KeyContext::PreviewMode,
+                                        MouseInput::MiddleClick, "mouse.preview_middle_click");
+    QComboBox* reading_middle = actions("readingMiddleClickCombo", KeyContext::ReadingMode,
+                                        MouseInput::MiddleClick, "mouse.reading_middle_click");
+    AddRow(form, tr("M&iddle button:"), preview_middle,
+           new Columns(preview_middle, reading_middle));
+    QComboBox* preview_right = actions("previewRightClickCombo", KeyContext::PreviewMode,
+                                       MouseInput::RightClick, "mouse.preview_right_click");
+    QComboBox* reading_right = actions("readingRightClickCombo", KeyContext::ReadingMode,
+                                       MouseInput::RightClick, "mouse.reading_right_click");
+    AddRow(form, tr("Rig&ht button:"), preview_right,
+           Stack({new Columns(preview_right, reading_right),
+                  Note(tr("With an action chosen, Shift+right-click opens the context menu."),
+                       page)}));
+    QComboBox* preview_back = actions("previewBackButtonCombo", KeyContext::PreviewMode,
+                                      MouseInput::BackButton, "mouse.preview_back_button");
+    QComboBox* reading_back = actions("readingBackButtonCombo", KeyContext::ReadingMode,
+                                      MouseInput::BackButton, "mouse.reading_back_button");
+    AddRow(form, tr("&Back button:"), preview_back, new Columns(preview_back, reading_back));
+    QComboBox* preview_forward = actions("previewForwardButtonCombo", KeyContext::PreviewMode,
+                                         MouseInput::ForwardButton, "mouse.preview_forward_button");
+    QComboBox* reading_forward = actions("readingForwardButtonCombo", KeyContext::ReadingMode,
+                                         MouseInput::ForwardButton, "mouse.reading_forward_button");
+    // The thumbnail mode's side buttons go back and forward, as before: said
+    // right under the side buttons, as the notes are (圖 2 had it at the
+    // bottom of the page).
+    QLabel* thumbnail_note =
+        Note(tr("In the thumbnail mode, the side buttons go back and forward."), page);
+    thumbnail_note->setObjectName(QStringLiteral("thumbnailSideButtonsNote"));
+    AddRow(form, tr("F&orward button:"), preview_forward,
+           Stack({new Columns(preview_forward, reading_forward), thumbnail_note}));
+
+    // The preview mode's wheel (M7; on its tab until M26), the reading mode's
+    // scrolls.
+    QComboBox* wheel = new_list("wheelCombo");
+    wheel->addItem(tr("Turn the Page"), false);
+    wheel->addItem(tr("Zoom"), true);
+    wheel->setCurrentIndex(wheel->findData(settings_.GetPreviewWheelZooms()));
+    connect(wheel, &QComboBox::currentIndexChanged, this, [this, wheel] {
+        settings_.SetPreviewWheelZooms(wheel->currentData().toBool());
+        Changed("mouse.preview_wheel");
+    });
+    AddRow(form, tr("&Wheel:"), wheel,
+           Stack({new Columns(wheel, nullptr),
+                  Note(tr("With Ctrl held, the wheel does the other."), page)}));
+    // Tilting the wheel, swiping a touchpad (設計重點 5).
+    QComboBox* across = new_list("horizontalWheelCombo");
+    across->addItem(tr("Turn the Page"), true);
+    across->addItem(tr("None"), false);
+    across->setCurrentIndex(across->findData(settings_.GetPreviewHorizontalWheelTurns()));
+    connect(across, &QComboBox::currentIndexChanged, this, [this, across] {
+        settings_.SetPreviewHorizontalWheelTurns(across->currentData().toBool());
+        Changed("mouse.preview_horizontal_wheel");
+    });
+    AddRow(form, tr("Horizontal &scrolling:"), across,
+           Stack({new Columns(across, nullptr),
+                  Note(tr("Tilting the wheel or swiping a touchpad sideways: to the right is "
+                          "the next page."),
+                       page)}));
+
+    const QList<std::tuple<QComboBox*, KeyContext, MouseInput>> lists{
+        {preview_double, KeyContext::PreviewMode, MouseInput::DoubleClick},
+        {reading_double, KeyContext::ReadingMode, MouseInput::DoubleClick},
+        {preview_middle, KeyContext::PreviewMode, MouseInput::MiddleClick},
+        {reading_middle, KeyContext::ReadingMode, MouseInput::MiddleClick},
+        {preview_right, KeyContext::PreviewMode, MouseInput::RightClick},
+        {reading_right, KeyContext::ReadingMode, MouseInput::RightClick},
+        {preview_back, KeyContext::PreviewMode, MouseInput::BackButton},
+        {reading_back, KeyContext::ReadingMode, MouseInput::BackButton},
+        {preview_forward, KeyContext::PreviewMode, MouseInput::ForwardButton},
+        {reading_forward, KeyContext::ReadingMode, MouseInput::ForwardButton},
+    };
+    connect(
+        AddRestoreButton(page, QStringLiteral("mouseDefaults")), &QPushButton::clicked, this,
+        [click, lists, wheel, across] {
+            const Settings defaults{QString()};  // never loaded: every value is the default
+            click->setCurrentIndex(
+                click->findData(static_cast<int>(defaults.GetPreviewClickLayout())));
+            for (const auto& [list, mode, input] : lists) {
+                const std::optional<KeyAction> action = defaults.GetMouseAction(mode, input);
+                list->setCurrentIndex(
+                    list->findData(action.has_value() ? static_cast<int>(*action) : -1));
+            }
+            wheel->setCurrentIndex(wheel->findData(defaults.GetPreviewWheelZooms()));
+            across->setCurrentIndex(across->findData(defaults.GetPreviewHorizontalWheelTurns()));
+        });
+    return page;
+}
+
 QWidget* SettingsDialog::CreateMemoryPage()
 {
     QFormLayout* form = nullptr;
@@ -1741,7 +1980,7 @@ QWidget* SettingsDialog::CreateMemoryPage()
             update_usage();
         },
         page);
-    AddRow(form, tr("Solid archive memor&y:"), archive_memory,
+    AddRow(form, tr("&Solid archive memory:"), archive_memory,  // Y the tab's (M26)
            Stack({archive_memory, Note(tr("Pages solid 7z and RAR archives decompressed on the "
                                           "way: turning back needs no decompressing again."),
                                        page)}));
@@ -2031,8 +2270,15 @@ void SettingsDialog::changeEvent(QEvent* event)
 
 void SettingsDialog::Changed(const char* key)
 {
-    qCInfo(lcUi).noquote() << "Setting changed:" << key << "="
-                           << settings_.GetText(QLatin1String(key));
+    Changed(std::initializer_list<const char*>{key});
+}
+
+void SettingsDialog::Changed(std::initializer_list<const char*> keys)
+{
+    for (const char* key : keys) {
+        qCInfo(lcUi).noquote() << "Setting changed:" << key << "="
+                               << settings_.GetText(QLatin1String(key));
+    }
     emit SettingsChanged();
 }
 

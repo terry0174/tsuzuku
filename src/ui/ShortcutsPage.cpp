@@ -37,7 +37,7 @@ constexpr int kActionRole = Qt::UserRole + 1;
 // their modes and views (the reading mode, double pages...). Each action of
 // a context is here, with a default key or without (M15: Image Information
 // and Error List were left out since M10).
-const QList<std::pair<KeyContext, QList<KeyAction>>>& ListedActions()
+const QList<std::pair<KeyContext, QList<KeyAction>>>& ActionsByContext()
 {
     static const QList<std::pair<KeyContext, QList<KeyAction>>> listed{
         // As the menus have them, File, Edit, View, Go and Bookmarks (M18); the
@@ -156,7 +156,7 @@ ShortcutsPage::ShortcutsPage(KeyboardShortcutManager& shortcuts, QWidget* parent
     // shown first (showEvent()).
     tree_->header()->setSectionResizeMode(0, QHeaderView::Interactive);
     tree_->header()->setStretchLastSection(true);
-    for (const auto& [context, actions] : ListedActions()) {
+    for (const auto& [context, actions] : ActionsByContext()) {
         auto* group = new QTreeWidgetItem(tree_, {ContextText(context)});
         group->setFlags(Qt::ItemIsEnabled);  // a heading, not chosen
         for (const KeyAction action : actions) {
@@ -359,6 +359,16 @@ QString ShortcutsPage::ContextText(KeyContext context)
             return tr("Thumbnail Mode");
         case KeyContext::ReadingMode:
             return tr("Reading Mode");
+    }
+    return {};
+}
+
+QList<KeyAction> ShortcutsPage::ListedActions(KeyContext context)
+{
+    for (const auto& [each, actions] : ActionsByContext()) {
+        if (each == context) {
+            return actions;
+        }
     }
     return {};
 }

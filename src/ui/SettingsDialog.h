@@ -5,6 +5,7 @@
 #include <QString>
 
 #include <functional>
+#include <initializer_list>
 
 #include "core/KeyAction.h"
 
@@ -81,12 +82,15 @@ private:
     QWidget* CreateAnimationPage();
     QWidget* CreateReadingPage();
     QWidget* CreateFileOperationsPage();
+    QWidget* CreateMousePage();
     QWidget* CreateMemoryPage();
     QWidget* CreateAdvancedPage();
     // Logs the change of key, with its value as settings.json has it (M15,
     // 待處理清單 M11-R1: not the words of the interface), and emits
     // SettingsChanged().
     void Changed(const char* key);
+    // The same for settings changed together, SettingsChanged() once.
+    void Changed(std::initializer_list<const char*> keys);
     void OnBrowseProgram();
     // Restore All: once asked, every tab's Restore Defaults and the
     // shortcuts' Reset All, as if each were pressed.

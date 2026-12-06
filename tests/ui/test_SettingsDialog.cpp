@@ -41,6 +41,7 @@
 #include <algorithm>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <tuple>
 #include <utility>
 
@@ -202,6 +203,10 @@ private slots:
     void shortcuts_exportThenImport_severalKeys_theSame();
     void shortcuts_keypadKey_recordedWithoutTheKeypad();
     void shortcuts_onlyAModifierInAnEmptyBox_addsNothing();
+    void mouse_tab_afterTheShortcutsWithTheModesSideBySide();
+    void mouse_actionLists_noneThenTheModesThenTheGlobalActions();
+    void mouse_changes_areWrittenAndSignalled();
+    void mouse_clicksTurnPages_doubleClickGreyedOutWithItsNote();
 
 private:
     // The row of an action on the shortcuts tab, by its name.
@@ -492,6 +497,34 @@ private:
     {
         combo->setCurrentIndex(combo->findData(data));
     }
+    // A mouse input's action in settings as its list keeps it (M26): -1 for
+    // none, or the right button's context menu.
+    static int MouseActionData(const Settings& settings, KeyContext mode, MouseInput input)
+    {
+        const std::optional<KeyAction> action = settings.GetMouseAction(mode, input);
+        return action.has_value() ? static_cast<int>(*action) : -1;
+    }
+    // The action lists of the mouse's tab (M26, 圖 2), with what each is for.
+    struct MouseList {
+        const char* name;
+        KeyContext mode;
+        MouseInput input;
+    };
+    static QList<MouseList> MouseLists()
+    {
+        return {
+            {"previewDoubleClickCombo", KeyContext::PreviewMode, MouseInput::DoubleClick},
+            {"readingDoubleClickCombo", KeyContext::ReadingMode, MouseInput::DoubleClick},
+            {"previewMiddleClickCombo", KeyContext::PreviewMode, MouseInput::MiddleClick},
+            {"readingMiddleClickCombo", KeyContext::ReadingMode, MouseInput::MiddleClick},
+            {"previewRightClickCombo", KeyContext::PreviewMode, MouseInput::RightClick},
+            {"readingRightClickCombo", KeyContext::ReadingMode, MouseInput::RightClick},
+            {"previewBackButtonCombo", KeyContext::PreviewMode, MouseInput::BackButton},
+            {"readingBackButtonCombo", KeyContext::ReadingMode, MouseInput::BackButton},
+            {"previewForwardButtonCombo", KeyContext::PreviewMode, MouseInput::ForwardButton},
+            {"readingForwardButtonCombo", KeyContext::ReadingMode, MouseInput::ForwardButton},
+        };
+    }
 
     std::unique_ptr<QTemporaryDir> dir_;
     std::unique_ptr<Settings> settings_;
@@ -509,6 +542,8 @@ void TestSettingsDialog::init()
 
 void TestSettingsDialog::construct_withShortcuts_hasTheShortcutsTabBeforeAdvanced()
 {
+    // The mouse's after the shortcuts' (M26, 待確認問題 2); the memory's
+    // letter Y since then, M the mouse's (實作時的決定 29).
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
     const QTabWidget* tabs = Find<QTabWidget>(dialog, "settingsTabs");
     QStringList names;
@@ -518,8 +553,8 @@ void TestSettingsDialog::construct_withShortcuts_hasTheShortcutsTabBeforeAdvance
     QCOMPARE(names, (QStringList{QStringLiteral("&General"), QStringLiteral("&Thumbnail Mode"),
                                  QStringLiteral("&Preview Mode"), QStringLiteral("&Reading Mode"),
                                  QStringLiteral("A&nimation"), QStringLiteral("&File Operations"),
-                                 QStringLiteral("&Keyboard Shortcuts"), QStringLiteral("&Memory"),
-                                 QStringLiteral("A&dvanced")}));
+                                 QStringLiteral("&Keyboard Shortcuts"), QStringLiteral("&Mouse"),
+                                 QStringLiteral("Memor&y"), QStringLiteral("A&dvanced")}));
 }
 
 void TestSettingsDialog::construct_tabs_areAllInView()
@@ -869,7 +904,7 @@ void TestSettingsDialog::groups_eachTab_theSettingsOfTable1InOrder()
              {{QStringLiteral("Display"),
                {"displayModeCombo", "customScaleSpin", "readingDirectionCombo", "doublePageCheck",
                 "firstPageSingleCheck", "widePageSingleCheck"}},
-              {QStringLiteral("Mouse"), {"wheelCombo", "clickToTurnCheck"}},
+              // The mouse's group on the mouse's own tab since M26.
               {QStringLiteral("Control Bars"), {"autoHideTopBarCheck", "autoHideBottomBarCheck"}}}},
             {QStringLiteral("&Reading Mode"),
              {{QStringLiteral("Page Width"),
@@ -889,7 +924,7 @@ void TestSettingsDialog::groups_eachTab_theSettingsOfTable1InOrder()
               {QStringLiteral("Opening"), {"externalProgramEdit"}}}},
             // The pixel limit with the memory since M18.5 (待確認問題 14); the
             // memory on its own tab since M18.5-03.
-            {QStringLiteral("&Memory"),
+            {QStringLiteral("Memor&y"),
              {{QStringLiteral("Memory"),
                {"thumbnailMemorySlider", "pageMemorySlider", "archiveMemorySlider",
                 "decodeMemorySlider", "maxMegapixelsSlider", "preloadPagesSlider"}}}},
@@ -939,7 +974,9 @@ void TestSettingsDialog::checkBoxes_eachTab_inARowWithALabel()
     // label says what it is for.
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
     const QList<QCheckBox*> boxes = dialog.findChildren<QCheckBox*>();
-    QVERIFY(boxes.size() >= 16);  // 17 on Windows, with the crash dump's
+    // 16 on Windows, with the crash dump's; the preview mode's click a list
+    // on the mouse's tab since M26.
+    QVERIFY(boxes.size() >= 15);
     for (QCheckBox* box : boxes) {
         QVERIFY2(!LabelOf(box).isEmpty(), qPrintable(box->objectName()));
     }
@@ -957,7 +994,6 @@ void TestSettingsDialog::dependents_eachTab_indentedUnderWhatTheyBelongTo()
     QTRY_VERIFY(left("firstPageSingleCheck") > left("doublePageCheck"));
     QCOMPARE(left("widePageSingleCheck"), left("firstPageSingleCheck"));
     QCOMPARE(left("doublePageCheck"), left("displayModeCombo"));  // with the lists
-    QCOMPARE(left("clickToTurnCheck"), left("wheelCombo"));
     ShowOnTab(dialog, QStringLiteral("&File Operations"));
     QTRY_VERIFY(left("confirmTrashCheck") > left("deleteMethodCombo"));
     ShowOnTab(dialog, QStringLiteral("&Thumbnail Mode"));
@@ -2220,11 +2256,14 @@ void TestSettingsDialog::construct_tabs_areGeneralThumbnailsFileOperationsAndAdv
     }
     // M14: the reading mode's after the animations'; the first, Appearance
     // before, named General (M14-06). The modes' named as the modes, the
-    // animations' after the reading mode's (M18.5-05, -06, the owner).
+    // animations' after the reading mode's (M18.5-05, -06, the owner). The
+    // mouse's without the shortcuts' too: it lists the actions by itself
+    // (M26).
     QCOMPARE(names, (QStringList{QStringLiteral("&General"), QStringLiteral("&Thumbnail Mode"),
                                  QStringLiteral("&Preview Mode"), QStringLiteral("&Reading Mode"),
                                  QStringLiteral("A&nimation"), QStringLiteral("&File Operations"),
-                                 QStringLiteral("&Memory"), QStringLiteral("A&dvanced")}));
+                                 QStringLiteral("&Mouse"), QStringLiteral("Memor&y"),
+                                 QStringLiteral("A&dvanced")}));
 }
 
 void TestSettingsDialog::tabs_eachSettingIsOnTheTabOfWhatItIsFor()
@@ -2245,7 +2284,7 @@ void TestSettingsDialog::tabs_eachSettingIsOnTheTabOfWhatItIsFor()
     for (const char* name :
          {"memoryBar", "thumbnailMemorySlider", "pageMemorySlider", "archiveMemorySlider",
           "decodeMemorySlider", "maxMegapixelsSlider", "preloadPagesSlider"}) {
-        QVERIFY2(on(name, QStringLiteral("&Memory")), name);
+        QVERIFY2(on(name, QStringLiteral("Memor&y")), name);
     }
     for (const char* name : {"interpolationCombo", "atLastPageCombo", "sliderThumbnailsCheck"}) {
         QVERIFY2(on(name, QStringLiteral("&General")), name);
@@ -2272,6 +2311,14 @@ void TestSettingsDialog::tabs_eachSettingIsOnTheTabOfWhatItIsFor()
     }
     QVERIFY(on("openImageModeCombo", QStringLiteral("&General")));   // M14-08
     QVERIFY(on("openFolderModeCombo", QStringLiteral("&General")));  // M14-07
+    // The mouse's own tab (M26, 圖 2), with the preview mode's wheel and click
+    // that were on its tab.
+    for (const char* name : {"clickLayoutCombo", "wheelCombo", "horizontalWheelCombo"}) {
+        QVERIFY2(on(name, QStringLiteral("&Mouse")), name);
+    }
+    for (const MouseList& list : MouseLists()) {
+        QVERIFY2(on(list.name, QStringLiteral("&Mouse")), list.name);
+    }
     for (const char* name :
          {"readThreadsSlider", "decodeThreadsSlider", "filenameEncodingCombo",
           "detectEncodingCheck", "logLevelCombo", "maxLogFilesSlider", "debugOverlayCheck"}) {
@@ -2329,6 +2376,10 @@ void TestSettingsDialog::controls_showTheSettings()
     settings_->SetReadingDirection(ReadingDirection::LeftToRight);
     settings_->SetPreviewWheelZooms(true);
     settings_->SetPreviewClickToTurn(false);
+    settings_->SetPreviewHorizontalWheelTurns(false);
+    settings_->SetMouseAction(KeyContext::PreviewMode, MouseInput::MiddleClick, std::nullopt);
+    settings_->SetMouseAction(KeyContext::ReadingMode, MouseInput::RightClick,
+                              KeyAction::NextImage);
     settings_->SetSliderThumbnails(false);
     settings_->SetAutoHideTopBar(true);
     settings_->SetConfirmMoveToTrash(false);
@@ -2356,7 +2407,16 @@ void TestSettingsDialog::controls_showTheSettings()
     QCOMPARE(Find<QComboBox>(dialog, "readingDirectionCombo")->currentData().toInt(),
              static_cast<int>(ReadingDirection::LeftToRight));
     QCOMPARE(Find<QComboBox>(dialog, "wheelCombo")->currentData(), QVariant(true));
-    QVERIFY(!Find<QCheckBox>(dialog, "clickToTurnCheck")->isChecked());
+    // 1.0's switch off: no page turned (M26, 實作時的決定 20).
+    QCOMPARE(Find<QComboBox>(dialog, "clickLayoutCombo")->currentData(),
+             QVariant(static_cast<int>(ClickLayout::None)));
+    QCOMPARE(Find<QComboBox>(dialog, "horizontalWheelCombo")->currentData(), QVariant(false));
+    QCOMPARE(Find<QComboBox>(dialog, "previewMiddleClickCombo")->currentText(),
+             QStringLiteral("None"));
+    QCOMPARE(Find<QComboBox>(dialog, "readingRightClickCombo")->currentText(),
+             QStringLiteral("Next Page"));
+    QCOMPARE(Find<QComboBox>(dialog, "previewRightClickCombo")->currentText(),
+             QStringLiteral("Context Menu"));
     QVERIFY(!Find<QCheckBox>(dialog, "sliderThumbnailsCheck")->isChecked());
     QVERIFY(Find<QCheckBox>(dialog, "autoHideTopBarCheck")->isChecked());
     QVERIFY(!Find<QCheckBox>(dialog, "autoHideBottomBarCheck")->isChecked());
@@ -2442,11 +2502,8 @@ void TestSettingsDialog::preview_changes_areWrittenAndSignalled()
                                    QStringLiteral("Stay on the Last Page")}));
     at_last_page->setCurrentIndex(at_last_page->findData(static_cast<int>(AtLastPage::FirstPage)));
     QCOMPARE(settings_->GetAtLastPage(), AtLastPage::FirstPage);
-    QComboBox* wheel = Find<QComboBox>(dialog, "wheelCombo");
-    wheel->setCurrentIndex(wheel->findData(true));
-    QVERIFY(settings_->GetPreviewWheelZooms());
-    Find<QCheckBox>(dialog, "clickToTurnCheck")->setChecked(false);
-    QVERIFY(!settings_->GetPreviewClickToTurn());
+    // The wheel and the click on the mouse's tab since M26
+    // (mouse_changes_areWrittenAndSignalled()).
     Find<QCheckBox>(dialog, "sliderThumbnailsCheck")->setChecked(false);
     QVERIFY(!settings_->GetSliderThumbnails());
     Find<QCheckBox>(dialog, "autoHideTopBarCheck")->setChecked(true);
@@ -2461,7 +2518,7 @@ void TestSettingsDialog::preview_changes_areWrittenAndSignalled()
     QCOMPARE(settings_->GetPreloadPages(), 0);
     Find<QSlider>(dialog, "preloadPagesSlider")->setValue(10);
     QCOMPARE(settings_->GetPreloadPages(), 10);
-    QCOMPARE(changed.count(), 13);  // with the custom scale's two (M14)
+    QCOMPARE(changed.count(), 11);  // with the custom scale's two (M14)
 }
 
 void TestSettingsDialog::general_sliderThumbnails_areNamedForGoingToAPage()
@@ -2754,6 +2811,27 @@ void TestSettingsDialog::changes_eachSetting_loggedInTheWordsOfTheSettingsFile()
         {"animationDoublePageCombo", "viewer.preview_mode.animation_double_page",
          static_cast<int>(DoublePageAnimation::InOrder), "in_order"},
         {"logLevelCombo", "diagnostics.log_level", static_cast<int>(LogLevel::Warning), "warning"},
+        // The mouse's (M26, 實作時的決定 19).
+        {"horizontalWheelCombo", "mouse.preview_horizontal_wheel", false, "none"},
+        {"previewDoubleClickCombo", "mouse.preview_double_click",
+         static_cast<int>(KeyAction::ToggleControlBars), "toggle_control_bars"},
+        {"readingDoubleClickCombo", "mouse.reading_double_click", -1, "none"},
+        {"previewMiddleClickCombo", "mouse.preview_middle_click",
+         static_cast<int>(KeyAction::FirstImage), "first_image"},
+        {"readingMiddleClickCombo", "mouse.reading_middle_click",
+         static_cast<int>(KeyAction::ScrollToTop), "scroll_to_top"},
+        {"previewRightClickCombo", "mouse.preview_right_click",
+         static_cast<int>(KeyAction::PreviousImage), "previous_image"},
+        {"readingRightClickCombo", "mouse.reading_right_click",
+         static_cast<int>(KeyAction::PageDown), "page_down"},
+        {"readingRightClickCombo", "mouse.reading_right_click", -1, "context_menu"},
+        {"previewBackButtonCombo", "mouse.preview_back_button", -1, "none"},
+        {"readingBackButtonCombo", "mouse.reading_back_button", static_cast<int>(KeyAction::GoUp),
+         "go_up"},
+        {"previewForwardButtonCombo", "mouse.preview_forward_button",
+         static_cast<int>(KeyAction::NextImage), "next_image"},
+        {"readingForwardButtonCombo", "mouse.reading_forward_button",
+         static_cast<int>(KeyAction::GoForward), "go_forward"},
     };
     for (const auto& [name, key, data, text] : changes) {
         QTest::ignoreMessage(QtInfoMsg,
@@ -2761,6 +2839,14 @@ void TestSettingsDialog::changes_eachSetting_loggedInTheWordsOfTheSettingsFile()
                                             .arg(QLatin1String(key), QLatin1String(text))));
         Choose(Find<QComboBox>(dialog, name), data);
     }
+    // The click's layout with 1.0's switch, which 1.0.x reads: none switches
+    // it off, the layout kept for when it is on again (M26, 實作時的決定 20).
+    QComboBox* click = Find<QComboBox>(dialog, "clickLayoutCombo");
+    QTest::ignoreMessage(QtInfoMsg, "Setting changed: mouse.preview_click_to_turn = true");
+    QTest::ignoreMessage(QtInfoMsg, "Setting changed: mouse.preview_click_layout = anywhere_next");
+    Choose(click, static_cast<int>(ClickLayout::AnywhereNext));
+    QTest::ignoreMessage(QtInfoMsg, "Setting changed: mouse.preview_click_to_turn = false");
+    Choose(click, static_cast<int>(ClickLayout::None));
 }
 
 void TestSettingsDialog::advanced_crashDump_isWrittenAndRestored()
@@ -2790,7 +2876,7 @@ void TestSettingsDialog::memory_estimate_followsTheSliders()
     // docs/milestones/M18.5-memory.md, 設定畫面: the expected use, usually and
     // at most, at once as the sliders move.
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
-    ShowOnTab(dialog, QStringLiteral("&Memory"));
+    ShowOnTab(dialog, QStringLiteral("Memor&y"));
     const auto shown = [&dialog](const char* name) {
         const QByteArray prefix = QByteArray("memory") + name;
         return Find<QLabel>(dialog, (prefix + "Number").constData())->text() + u' ' +
@@ -2810,7 +2896,7 @@ void TestSettingsDialog::memory_mostOverTheComputersMemory_warns()
 {
     // Only when at most is more than the computer has (待確認問題 15).
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
-    ShowOnTab(dialog, QStringLiteral("&Memory"));
+    ShowOnTab(dialog, QStringLiteral("Memor&y"));
     auto* view = dialog.findChild<MemoryUsageView*>();
     QVERIFY(view != nullptr);
     view->SetComputerMemory(qint64(2) << 30);
@@ -2853,7 +2939,7 @@ void TestSettingsDialog::memory_pixelLimit_isInTheMemorySection()
     // memory's own tab since M18.5-03 (the performance, above it before, on
     // Advanced: tabs_eachSettingIsOnTheTabOfWhatItIsFor()).
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
-    ShowOnTab(dialog, QStringLiteral("&Memory"));
+    ShowOnTab(dialog, QStringLiteral("Memor&y"));
     const auto top = [&dialog](const char* name) {
         return Find<QWidget>(dialog, name)->mapTo(&dialog, QPoint()).y();
     };
@@ -2872,9 +2958,9 @@ void TestSettingsDialog::page_rowGrows_everyRowAsTallAsItNeeds()
     // below it too tall (M18.5, Qt 6.12). The page is not as wide as its
     // form would be (the dialog is wider or narrower): the two widths differ.
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
-    ShowOnTab(dialog, QStringLiteral("&Memory"));  // on Advanced until M18.5-03
+    ShowOnTab(dialog, QStringLiteral("Memor&y"));  // on Advanced until M18.5-03
     QWidget* content =
-        TabPage(dialog, QStringLiteral("&Memory"))->findChild<QScrollArea*>()->widget();
+        TabPage(dialog, QStringLiteral("Memor&y"))->findChild<QScrollArea*>()->widget();
     const auto* form = qobject_cast<const QFormLayout*>(content->layout()->itemAt(0)->layout());
     QVERIFY(form != nullptr);
     QVERIFY(content->width() != form->sizeHint().width());
@@ -3076,7 +3162,7 @@ void TestSettingsDialog::sliders_eachPage_lineUpAlsoAfterTheFontChanges()
         {QStringLiteral("A&nimation"), {"framesAtOnce"}},
         // The memory's on Advanced since M15, two more in M18.5, on their own
         // tab since M18.5-03.
-        {QStringLiteral("&Memory"),
+        {QStringLiteral("Memor&y"),
          {"thumbnailMemory", "pageMemory", "archiveMemory", "decodeMemory", "maxMegapixels",
           "preloadPages"}},
         {QStringLiteral("A&dvanced"), {"readThreads", "decodeThreads", "maxLogFiles"}},
@@ -3119,7 +3205,7 @@ void TestSettingsDialog::memoryAndAdvancedSliders_lineUpWithTheFontSizeOfTheThem
     ApplyFontSize(24);
     const auto restore = qScopeGuard([] { ApplyFontSize(0); });
     const QList<std::pair<QString, QList<const char*>>> pages{
-        {QStringLiteral("&Memory"),
+        {QStringLiteral("Memor&y"),
          {"thumbnailMemorySlider", "pageMemorySlider", "archiveMemorySlider", "decodeMemorySlider",
           "maxMegapixelsSlider", "preloadPagesSlider"}},
         {QStringLiteral("A&dvanced"),
@@ -3240,6 +3326,7 @@ void TestSettingsDialog::restoreAll_confirmed_everyTabAndTheShortcutsAtTheirDefa
     settings_->SetPreviewAnimationSpeed(2.0);                     // Animation
     settings_->SetReadingWidthPercent(70);                        // Reading
     settings_->SetConfirmMoveToTrash(false);                      // File Operations
+    settings_->SetPreviewWheelZooms(true);                        // Mouse
     settings_->SetPreloadPages(7);                                // Memory
     settings_->SetLogLevel(LogLevel::Debug);                      // Advanced
     QVERIFY(shortcuts_->SetShortcuts(KeyContext::ThumbnailMode, KeyAction::SelectAll,
@@ -3261,6 +3348,7 @@ void TestSettingsDialog::restoreAll_confirmed_everyTabAndTheShortcutsAtTheirDefa
     QCOMPARE(settings_->GetPreviewAnimationSpeed(), defaults.GetPreviewAnimationSpeed());
     QCOMPARE(settings_->GetReadingWidthPercent(), defaults.GetReadingWidthPercent());
     QCOMPARE(settings_->GetConfirmMoveToTrash(), defaults.GetConfirmMoveToTrash());
+    QCOMPARE(settings_->GetPreviewWheelZooms(), defaults.GetPreviewWheelZooms());
     QCOMPARE(settings_->GetPreloadPages(), defaults.GetPreloadPages());
     QCOMPARE(settings_->GetLogLevel(), defaults.GetLogLevel());
     QCOMPARE(shortcuts_->GetShortcut(KeyContext::ThumbnailMode, KeyAction::SelectAll),
@@ -3393,6 +3481,10 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     settings_->SetReadingDirection(ReadingDirection::LeftToRight);
     settings_->SetPreviewWheelZooms(true);
     settings_->SetPreviewClickToTurn(false);
+    settings_->SetPreviewHorizontalWheelTurns(false);
+    for (const MouseList& list : MouseLists()) {
+        settings_->SetMouseAction(list.mode, list.input, KeyAction::GoUp);  // no input's default
+    }
     settings_->SetSliderThumbnails(false);
     settings_->SetAutoHideTopBar(true);
     settings_->SetAutoHideBottomBar(true);
@@ -3453,8 +3545,9 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     QCOMPARE(settings_->GetPreviewDisplayMode(), defaults.GetPreviewDisplayMode());
     QCOMPARE(settings_->GetPreviewCustomScale(), defaults.GetPreviewCustomScale());
     QCOMPARE(settings_->GetReadingDirection(), defaults.GetReadingDirection());
-    QCOMPARE(settings_->GetPreviewWheelZooms(), defaults.GetPreviewWheelZooms());
-    QCOMPARE(settings_->GetPreviewClickToTurn(), defaults.GetPreviewClickToTurn());
+    // The wheel and the click on the mouse's tab since M26.
+    QVERIFY(settings_->GetPreviewWheelZooms());
+    QCOMPARE(settings_->GetPreviewClickLayout(), ClickLayout::None);
     QCOMPARE(settings_->GetAutoHideTopBar(), defaults.GetAutoHideTopBar());
     QCOMPARE(settings_->GetAutoHideBottomBar(), defaults.GetAutoHideBottomBar());
     QCOMPARE(settings_->GetPageMemoryLimitMb(), 1024);  // on Memory since M18.5-03
@@ -3499,6 +3592,20 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     QCOMPARE(settings_->GetReadThreadCount(), 4);
     QCOMPARE(settings_->GetPreloadPages(), 7);
 
+    // The mouse's own tab (M26), the preview mode's wheel and click with it.
+    Find<QPushButton>(dialog, "mouseDefaults")->click();
+    QCOMPARE(settings_->GetPreviewClickLayout(), defaults.GetPreviewClickLayout());
+    QCOMPARE(settings_->GetPreviewClickToTurn(), defaults.GetPreviewClickToTurn());
+    QCOMPARE(settings_->GetPreviewWheelZooms(), defaults.GetPreviewWheelZooms());
+    QCOMPARE(settings_->GetPreviewHorizontalWheelTurns(),
+             defaults.GetPreviewHorizontalWheelTurns());
+    for (const MouseList& list : MouseLists()) {
+        QCOMPARE(MouseActionData(*settings_, list.mode, list.input),
+                 MouseActionData(defaults, list.mode, list.input));
+    }
+    QVERIFY(!Find<QComboBox>(dialog, "previewDoubleClickCombo")->isEnabled());  // clicks turn
+    QCOMPARE(settings_->GetPreloadPages(), 7);
+
     // The memory's own tab since M18.5-03 (Advanced's before), the pixel
     // limit with it (M18.5).
     Find<QPushButton>(dialog, "memoryDefaults")->click();
@@ -3527,9 +3634,9 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     QVERIFY(changed.count() >= 28);
     // At the defaults already: nothing changes.
     changed.clear();
-    for (const char* name :
-         {"appearanceDefaults", "thumbnailsDefaults", "previewDefaults", "animationDefaults",
-          "readingDefaults", "fileOperationsDefaults", "memoryDefaults", "advancedDefaults"}) {
+    for (const char* name : {"appearanceDefaults", "thumbnailsDefaults", "previewDefaults",
+                             "animationDefaults", "readingDefaults", "fileOperationsDefaults",
+                             "mouseDefaults", "memoryDefaults", "advancedDefaults"}) {
         Find<QPushButton>(dialog, name)->click();
     }
     QCOMPARE(changed.count(), 0);
@@ -3930,6 +4037,217 @@ void TestSettingsDialog::numberBoxes_draggedAcrossTheText_selectsWhatItWentOver(
     edit->setFocus(Qt::MouseFocusReason);
     QTest::mouseClick(edit, Qt::LeftButton, {}, from);
     QTRY_COMPARE(edit->selectedText(), text);
+}
+
+void TestSettingsDialog::mouse_tab_afterTheShortcutsWithTheModesSideBySide()
+{
+    // docs/milestones/M26-shortcuts-and-mouse.md, 圖 2: the preview mode's
+    // lists and the reading mode's side by side under their titles, in the
+    // rows of the figure. The reading mode has no click, wheel or horizontal
+    // scrolling of its own: its half of those rows is empty. The wheel and
+    // the click were on the preview mode's tab before.
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+    ShowOnTab(dialog, QStringLiteral("&Mouse"));
+    const QWidget* page = TabPage(dialog, QStringLiteral("&Mouse"));
+    QVERIFY(page != nullptr);
+    const QWidget* content = page->findChild<QWidget*>(QStringLiteral("settingsPageContent"));
+    QVERIFY(content != nullptr);
+    const auto left = [content](const QWidget* widget) {
+        return widget->mapTo(content, QPoint()).x();
+    };
+    const auto top = [content](const QWidget* widget) {
+        return widget->mapTo(content, QPoint()).y();
+    };
+    const QLabel* preview_title = Find<QLabel>(dialog, "mousePreviewTitle");
+    const QLabel* reading_title = Find<QLabel>(dialog, "mouseReadingTitle");
+    QCOMPARE(preview_title->text(), QStringLiteral("Preview Mode"));
+    QCOMPARE(reading_title->text(), QStringLiteral("Reading Mode"));
+    QVERIFY(preview_title->font().bold());
+    const QList<std::tuple<QString, const char*, const char*>> rows{
+        {QStringLiteral("&Click:"), "clickLayoutCombo", nullptr},
+        {QStringLiteral("Doub&le-click:"), "previewDoubleClickCombo", "readingDoubleClickCombo"},
+        {QStringLiteral("M&iddle button:"), "previewMiddleClickCombo", "readingMiddleClickCombo"},
+        {QStringLiteral("Rig&ht button:"), "previewRightClickCombo", "readingRightClickCombo"},
+        {QStringLiteral("&Back button:"), "previewBackButtonCombo", "readingBackButtonCombo"},
+        {QStringLiteral("F&orward button:"), "previewForwardButtonCombo",
+         "readingForwardButtonCombo"},
+        {QStringLiteral("&Wheel:"), "wheelCombo", nullptr},
+        {QStringLiteral("Horizontal &scrolling:"), "horizontalWheelCombo", nullptr},
+    };
+    QComboBox* click = Find<QComboBox>(dialog, "clickLayoutCombo");
+    QTRY_COMPARE(left(click), left(preview_title));
+    // The reading mode's column right of the preview mode's; each list as
+    // wide as the others.
+    QVERIFY(left(reading_title) >= left(click) + click->width());
+    int above = top(preview_title) + preview_title->height();
+    for (const auto& [label, preview_name, reading_name] : rows) {
+        QComboBox* preview = Find<QComboBox>(dialog, preview_name);
+        QVERIFY2(page->isAncestorOf(preview), preview_name);
+        QCOMPARE(LabelOf(preview), label);
+        QCOMPARE(left(preview), left(preview_title));
+        QCOMPARE(preview->width(), click->width());
+        QVERIFY2(top(preview) >= above, preview_name);  // below the row before
+        above = top(preview) + preview->height();
+        if (reading_name == nullptr) {
+            continue;
+        }
+        QComboBox* reading = Find<QComboBox>(dialog, reading_name);
+        QCOMPARE(LabelOf(reading), label);  // in the same row
+        QCOMPARE(top(reading), top(preview));
+        QCOMPARE(left(reading), left(reading_title));
+        QCOMPARE(reading->width(), click->width());
+    }
+    QCOMPARE(page->findChildren<QComboBox*>().size(), 13);  // nothing else in the rows
+    // The thumbnail mode's side buttons go back and forward, as before: said
+    // under the side buttons.
+    QLabel* thumbnail_note = Find<QLabel>(dialog, "thumbnailSideButtonsNote");
+    QCOMPARE(thumbnail_note->text(),
+             QStringLiteral("In the thumbnail mode, the side buttons go back and forward."));
+    QCOMPARE(LabelOf(thumbnail_note), QStringLiteral("F&orward button:"));
+    // Not on the preview mode's tab.
+    QCOMPARE(Groups(dialog, QStringLiteral("&Preview Mode")),
+             (QStringList{QStringLiteral("Display"), QStringLiteral("Control Bars")}));
+    QVERIFY(dialog.findChild<QCheckBox*>(QStringLiteral("clickToTurnCheck")) == nullptr);
+}
+
+void TestSettingsDialog::mouse_actionLists_noneThenTheModesThenTheGlobalActions()
+{
+    // 圖 2 (3): none first, or for the right button the context menu, which
+    // has no none; then the mode's actions and the global ones, a line before
+    // each, as the shortcuts' tab lists them (設計重點 3.1).
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+    const QTreeWidget* tree = Find<QTreeWidget>(dialog, "shortcutTree");
+    // The actions of a context on the shortcuts' tab: their names, with what
+    // the rows keep for them.
+    const auto listed = [tree](const QString& context) {
+        QStringList rows;
+        for (int i = 0; i < tree->topLevelItemCount(); ++i) {
+            const QTreeWidgetItem* group = tree->topLevelItem(i);
+            for (int j = 0; group->text(0) == context && j < group->childCount(); ++j) {
+                rows << QStringLiteral("%1 %2")
+                            .arg(group->child(j)->text(0))
+                            .arg(group->child(j)->data(0, Qt::UserRole + 1).toInt());
+            }
+        }
+        return rows;
+    };
+    const QStringList global = listed(QStringLiteral("Global"));
+    QVERIFY(global.size() > 20);
+    for (const MouseList& each : MouseLists()) {
+        const QComboBox* list = Find<QComboBox>(dialog, each.name);
+        QStringList items;
+        for (int i = 0; i < list->count(); ++i) {
+            if (list->itemData(i, Qt::AccessibleDescriptionRole).toString() ==
+                QLatin1String("separator")) {
+                items << QStringLiteral("-");
+            } else {
+                items << QStringLiteral("%1 %2")
+                             .arg(list->itemText(i))
+                             .arg(list->itemData(i).toInt());
+            }
+        }
+        const QStringList mode =
+            listed(each.mode == KeyContext::PreviewMode ? QStringLiteral("Preview Mode")
+                                                        : QStringLiteral("Reading Mode"));
+        QVERIFY(mode.size() > 20);
+        const QString first = each.input == MouseInput::RightClick ? QStringLiteral("Context Menu")
+                                                                   : QStringLiteral("None");
+        QCOMPARE(items, (QStringList{first + QStringLiteral(" -1"), QStringLiteral("-")} + mode +
+                         QStringList{QStringLiteral("-")} + global));
+    }
+}
+
+void TestSettingsDialog::mouse_changes_areWrittenAndSignalled()
+{
+    // 表 2: each written at once, as on the other tabs.
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+    QSignalSpy changed(&dialog, &SettingsDialog::SettingsChanged);
+    const auto texts = [](const QComboBox* combo) {
+        QStringList items;
+        for (int i = 0; i < combo->count(); ++i) {
+            items << combo->itemText(i);
+        }
+        return items;
+    };
+
+    // The click (設計重點 4.1), whatever the reading direction.
+    QComboBox* click = Find<QComboBox>(dialog, "clickLayoutCombo");
+    QCOMPARE(texts(click),
+             (QStringList{QStringLiteral("Right Half Next, Left Half Previous"),
+                          QStringLiteral("Left Half Next, Right Half Previous"),
+                          QStringLiteral("Anywhere Next"), QStringLiteral("Don't Turn Pages")}));
+    QCOMPARE(click->currentData(), QVariant(static_cast<int>(ClickLayout::RightHalfNext)));
+    for (const ClickLayout layout : {ClickLayout::LeftHalfNext, ClickLayout::AnywhereNext,
+                                     ClickLayout::None, ClickLayout::RightHalfNext}) {
+        Choose(click, static_cast<int>(layout));
+        QCOMPARE(settings_->GetPreviewClickLayout(), layout);
+    }
+    QCOMPARE(changed.count(), 4);
+
+    // Each list of each mode: an action of the mode, a global one, none.
+    for (const MouseList& each : MouseLists()) {
+        QComboBox* list = Find<QComboBox>(dialog, each.name);
+        const KeyAction own =
+            each.mode == KeyContext::PreviewMode ? KeyAction::LastImage : KeyAction::ScrollToBottom;
+        for (const int data : {static_cast<int>(own), static_cast<int>(KeyAction::Refresh), -1}) {
+            Choose(list, data);
+            QCOMPARE(MouseActionData(*settings_, each.mode, each.input), data);
+        }
+    }
+    QCOMPARE(changed.count(), 4 + 30);
+
+    // The wheel, as before; the horizontal scrolling (設計重點 5.4).
+    QComboBox* wheel = Find<QComboBox>(dialog, "wheelCombo");
+    QCOMPARE(texts(wheel), (QStringList{QStringLiteral("Turn the Page"), QStringLiteral("Zoom")}));
+    Choose(wheel, true);
+    QVERIFY(settings_->GetPreviewWheelZooms());
+    QComboBox* across = Find<QComboBox>(dialog, "horizontalWheelCombo");
+    QCOMPARE(texts(across), (QStringList{QStringLiteral("Turn the Page"), QStringLiteral("None")}));
+    QCOMPARE(across->currentData(), QVariant(true));
+    Choose(across, false);
+    QVERIFY(!settings_->GetPreviewHorizontalWheelTurns());
+    QCOMPARE(changed.count(), 4 + 30 + 2);
+}
+
+void TestSettingsDialog::mouse_clicksTurnPages_doubleClickGreyedOutWithItsNote()
+{
+    // 設計重點 3.2, 圖 2 (4): while a click turns pages, a quick second click
+    // turns another page; the preview mode's double click is greyed out, its
+    // note always shown. The row's letter goes to a list that takes the
+    // focus: the reading mode's then.
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+    ShowOnTab(dialog, QStringLiteral("&Mouse"));
+    QComboBox* click = Find<QComboBox>(dialog, "clickLayoutCombo");
+    QComboBox* preview = Find<QComboBox>(dialog, "previewDoubleClickCombo");
+    QComboBox* reading = Find<QComboBox>(dialog, "readingDoubleClickCombo");
+    QLabel* note = Find<QLabel>(dialog, "doubleClickNote");
+    QCOMPARE(note->text(),
+             QStringLiteral("When clicks turn pages, clicking twice turns two pages."));
+    QCOMPARE(LabelOf(note), QStringLiteral("Doub&le-click:"));  // under its row
+    const QFormLayout* form = FormOf(preview);
+    QVERIFY(form != nullptr);
+    const auto* label = qobject_cast<const QLabel*>(
+        form->itemAt(FormRow(form, preview), QFormLayout::LabelRole)->widget());
+    QVERIFY(label != nullptr);
+    const QList<std::pair<ClickLayout, bool>> layouts{{ClickLayout::RightHalfNext, false},
+                                                      {ClickLayout::None, true},
+                                                      {ClickLayout::LeftHalfNext, false},
+                                                      {ClickLayout::AnywhereNext, false},
+                                                      {ClickLayout::None, true}};
+    for (const auto& [layout, enabled] : layouts) {
+        Choose(click, static_cast<int>(layout));
+        QCOMPARE(preview->isEnabled(), enabled);
+        QVERIFY(reading->isEnabled());
+        QVERIFY(note->isVisible());
+        QCOMPARE(label->buddy(), static_cast<QWidget*>(enabled ? preview : reading));
+    }
+    // So from the start.
+    settings_->SetPreviewClickLayout(ClickLayout::LeftHalfNext);
+    SettingsDialog turning(*settings_, QStringLiteral("zh-TW"));
+    QVERIFY(!Find<QComboBox>(turning, "previewDoubleClickCombo")->isEnabled());
+    settings_->SetPreviewClickLayout(ClickLayout::None);
+    SettingsDialog not_turning(*settings_, QStringLiteral("zh-TW"));
+    QVERIFY(Find<QComboBox>(not_turning, "previewDoubleClickCombo")->isEnabled());
 }
 
 }  // namespace tsuzuku

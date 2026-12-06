@@ -37,6 +37,10 @@ public:
     // The name of action in context: the reading mode's page width is named
     // for it.
     static QString ActionText(KeyContext context, KeyAction action);
+    // The actions of context that can have keys, in the order of the list
+    // (the global ones as the menus have them): those the mouse can do too
+    // (M26).
+    static QList<KeyAction> ListedActions(KeyContext context);
 
     // Writes the shortcuts changed to a file, to import later or elsewhere
     // (M15: ShortcutFile); false, with the reason in error, when it cannot.

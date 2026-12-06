@@ -215,7 +215,7 @@ Ctrl+-、- 也包含數字鍵盤的 -，Ctrl++、+ 也包含數字鍵盤的 +（
 - [x] 6. 滑鼠的動作（3.1～3.5）：雙擊、中鍵、右鍵、側鍵照設定；右鍵指定動作時，Shift+右鍵開啟右鍵選單。要加的測試：`test_PreviewPanel`、`test_ReadingPanel`、`test_MainWindow`：每一項照設定觸發動作；中鍵預設切換全螢幕；右鍵指定動作時不出現右鍵選單、Shift+右鍵出現；點擊翻頁時雙擊照舊翻兩頁；縮圖模式的側鍵照舊
 - [x] 7. 點擊翻頁的版型與接縫（4）。要加的測試：`test_PreviewPanel`：四種版型；雙頁兩頁寬度不同時，點右頁靠接縫的地方是下一頁（修改前是上一頁）；單頁、旋轉 90 度、接縫在畫面外時以正中間為界
 - [x] 8. 左右滾動（5）。要加的測試：`test_PreviewPanel`：往右下一頁、往左上一頁；頁面比視窗寬時先捲動；觸控板一次滑動只翻一頁；斜著滑、上下的量較大時不翻頁；設成「無」時不翻頁
-- [ ] 9. 設定對話框的「滑鼠」頁簽（6.1、6.2，圖 2）。要加的測試：`test_SettingsDialog`：頁簽的順序與內容；每一項存到設定；點擊翻頁時雙擊停用；還原預設值的範圍；預覽模式頁簽沒有滑鼠組；字母不重複。截圖與量測（6.4）
+- [x] 9. 設定對話框的「滑鼠」頁簽（6.1、6.2，圖 2）。要加的測試：`test_SettingsDialog`：頁簽的順序與內容；每一項存到設定；點擊翻頁時雙擊停用；還原預設值的範圍；預覽模式頁簽沒有滑鼠組；字母不重複。截圖與量測（6.4）
 - [ ] 10. 工具列的提示加上快速鍵（8）。要加的測試：`test_MainWindow`：工具列按鈕的提示有第一組按鍵；改了快速鍵、切換模式時跟著更新；沒有按鍵時只有名稱
 - [ ] 11. 文件：project_plan（快速鍵管理系統、滑鼠操作、設定對話框、settings.json）、使用手冊（英文、正體中文）、翻譯
 - [ ] 12. 發布流程（7，待確認問題 6）
@@ -301,6 +301,11 @@ Ctrl+-、- 也包含數字鍵盤的 -，Ctrl++、+ 也包含數字鍵盤的 +（
 26. **預覽面板只認版型**：`PreviewPanel` 的 `SetClickToTurn()` 改為 `SetClickLayout()`，「不翻頁」是 `ClickLayout::None`；主視窗照 `Settings::GetPreviewClickLayout()` 設定（1.0 的開關關閉時是「不翻頁」）
 27. **左右滾動的細節**（設計重點 5）：左右的量大於上下的量時才算左右，相等時算上下；設成「無」時同 1.0，只看上下的量（斜著滑時上下的部分照常）。左右不縮放，不看 Ctrl 與滾輪的設定。上下、縮放、左右各自累積觸控板的小量，用了一種時其他的餘量清掉（同 M23 的上下與縮放）；同一次滑動翻過頁之後，上下與左右都不再翻頁，停一下再滑才翻
 28. **Windows 的 Alt+滾輪**：Qt 在 Windows 把 Alt+滾輪轉成左右滾動（往下是往右；Qt 6.12.1 的 `qwindowspointerhandler.cpp`），所以 Alt+滾輪往下是下一頁、往上是上一頁；1.0 沒有作用。交付時說明
+29. **「滑鼠」頁簽的字母**（設計重點 6.2）：Mouse 的五個字母都已用在其他頁簽或各頁（M 記憶體頁簽，O、S、E 多頁的設定，U 每一頁的「還原預設值」）。M 給「滑鼠」，「記憶體」頁簽改為 Y（`Memor&y`）；Y 原本在閱讀模式頁的「方式」與記憶體頁的「solid 壓縮檔快取的記憶體」，分別改為 E、S。原本 Alt+M 是記憶體頁簽，現在是滑鼠頁簽，交付時說明
+30. **兩欄的寬度**：每一列的左右兩半各占一半（不看內容），各列的欄因此對齊；列的寬度是較寬的一邊的兩倍，兩欄之間空兩個字元的寬度。下拉選單有空間時照最長的一項，受螢幕限制時（最大的字體）最少約 10 個字元：照最長的一項時，英文 32 點的滑鼠頁最少要 2195 像素，對話框比螢幕寬；最少 10 個字元時與其他頁需要的寬度相當（量測見工作紀錄）。英文 32 點時「Right Half Next, Left Half Previous」的結尾被切掉（展開的清單有全部的文字）
+31. **縮圖模式的側鍵的說明**放在「側鍵（前進）」之下（圖 2 在頁的最下面）：說明在它說明的項目正下方（圖 2 的 5）；放在頁的最下面要另外空一行，與左右滾動的說明分開
+32. **點擊翻頁時「雙擊」的字母**（Alt+L）到閱讀模式的雙擊：預覽模式的停用時不能取得焦點。欄的標題（預覽模式、閱讀模式）是粗體，同組的標題
+33. **記錄檔中的點擊**：照 settings.json 寫 `preview_click_to_turn` 與 `preview_click_layout` 兩行；「不翻頁」只寫 `preview_click_to_turn`（版型不變，實作時的決定 20）。一次改變只發一次 `SettingsChanged()`
 
 ## 工作紀錄
 
@@ -348,3 +353,12 @@ Ctrl+-、- 也包含數字鍵盤的 -，Ctrl++、+ 也包含數字鍵盤的 +（
 - 新的測試：`test_PreviewPanel`：往右下一頁、往左上一頁（兩種閱讀方向、滾輪設成縮放、按住 Ctrl）；頁面比視窗寬時先捲動到邊再翻頁；觸控板一次滑動只翻一頁；往下斜著滑不翻頁、往右斜著滑照左右；設成「無」時只看上下的量
 - 改了的既有測試：`test_MainWindow` 的 `previewSettings_areAppliedToThePageAndAtOnce` 加上左右滾動的設定套用到預覽面板
 - 下一步：工作項目 9（設定對話框的「滑鼠」頁簽）
+- 工作項目 9 完成：設定對話框的「滑鼠」頁簽（圖 2），預覽模式頁簽的「滑鼠」組移過去；動作的清單照快速鍵頁簽（`ShortcutsPage::ListedActions()` 改為公開）。實作時的決定 29～33
+- 截圖與量測（設計重點 6.4；`build/scratch/m26-item9`，與 `m26-before` 比較）：系統的字體時對話框 725 × 587 → 788 × 587（多「滑鼠」頁簽，寬 63 像素，高不變），英文 909 × 587 → 972 × 587；32 點時中英文都是螢幕的寬（1920 × 1016），與修改前相同。每一頁最少的寬度：滑鼠頁 368、378（系統的字體，中文、英文），1142、1181（32 點）；其他頁最多 389、510，1185、1623。滑鼠頁的高度在系統的字體時不比其他頁高；32 點時照舊捲動
+- 新的測試（`test_SettingsDialog`）：`mouse_tab_afterTheShortcutsWithTheModesSideBySide`（兩欄、各列的順序與字、閱讀模式沒有的半邊空著、預覽模式頁簽沒有滑鼠組）、`mouse_actionLists_noneThenTheModesThenTheGlobalActions`（與快速鍵頁簽的清單比對文字與動作）、`mouse_changes_areWrittenAndSignalled`、`mouse_clicksTurnPages_doubleClickGreyedOutWithItsNote`
+- 改了的既有測試（`test_SettingsDialog`）：
+  - `construct_withShortcuts_hasTheShortcutsTabBeforeAdvanced`、`construct_tabs_areGeneralThumbnailsFileOperationsAndAdvanced`：多了「滑鼠」頁簽，「記憶體」頁簽的字母改為 Y（實作時的決定 29）；其他用到記憶體頁簽的測試改用新的名稱
+  - `groups_eachTab_theSettingsOfTable1InOrder`：預覽模式頁簽沒有「滑鼠」組；`dependents_eachTab_indentedUnderWhatTheyBelongTo` 拿掉點擊翻頁的勾選框那一行（勾選框與清單對齊的檢查照舊由雙頁的勾選框）；`checkBoxes_eachTab_inARowWithALabel` 的勾選框少一個（至少 15，Windows 16）
+  - `preview_changes_areWrittenAndSignalled`：滾輪與點擊移到滑鼠的測試，訊號 13 次改為 11 次
+  - `tabs_eachSettingIsOnTheTabOfWhatItIsFor`、`controls_showTheSettings`、`changes_eachSetting_loggedInTheWordsOfTheSettingsFile`、`restoreAll_confirmed_everyTabAndTheShortcutsAtTheirDefaults`、`restoreDefaults_eachTab_resetsOnlyItsSettings`：加上滑鼠的設定；預覽模式的「還原預設值」不再還原滾輪與點擊
+- 下一步：工作項目 10（工具列的提示加上快速鍵）
