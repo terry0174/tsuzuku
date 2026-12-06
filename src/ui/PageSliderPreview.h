@@ -26,7 +26,10 @@ struct Thumbnail;
 // direction, each with its number under it; the places beyond the first and
 // the last page stay empty. On a translucent background, over the bottom of
 // the page. The thumbnails come from the ThumbnailService, the target's first;
-// once hidden, the jobs not started are dropped.
+// once hidden, the jobs not started are dropped. A page only in the cloud is
+// not read: a cloud in its place, checked again at each drag (shown), as the
+// pages shown meanwhile were downloaded (docs/milestones/
+// M25-fixes-and-release.md, M25-01).
 class PageSliderPreview : public QWidget {
     Q_OBJECT
 
@@ -90,6 +93,7 @@ protected:
     void hideEvent(QHideEvent* event) override;
     void paintEvent(QPaintEvent* event) override;
     void resizeEvent(QResizeEvent* event) override;
+    void showEvent(QShowEvent* event) override;
 
 private:
     int GetSideSize() const { return target_size_ * 2 / 3; }
@@ -115,7 +119,8 @@ private:
     void OnThumbnailChanged(const VfsPath& path);
     void DrawPlace(QPainter& painter, const QRect& cell, int page) const;
     // The icon of a page without its thumbnail (null: not made yet): the
-    // loading icon, the error icon, or what is not supported's (M17-02).
+    // loading icon, the cloud for a page only in the cloud (M25-01), the
+    // error icon, or what is not supported's (M17-02).
     const QIcon& IconOf(const Thumbnail* thumbnail) const;
     int GetNumberTop() const;
 
@@ -128,6 +133,7 @@ private:
     QIcon loading_icon_;
     QIcon error_icon_;
     QIcon unsupported_icon_;  // failed on what is not supported (M17-02)
+    QIcon cloud_icon_;        // only in the cloud, not read (M25-01)
 };
 
 }  // namespace tsuzuku

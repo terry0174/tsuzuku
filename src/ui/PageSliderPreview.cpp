@@ -99,7 +99,8 @@ PageSliderPreview::PageSliderPreview(QWidget* parent)
     : QWidget(parent),
       loading_icon_(ThemedIcon(QStringLiteral("image"))),
       error_icon_(ThemedIcon(QStringLiteral("image-error"))),
-      unsupported_icon_(ThemedIcon(QStringLiteral("unsupported")))
+      unsupported_icon_(ThemedIcon(QStringLiteral("unsupported"))),
+      cloud_icon_(ThemedIcon(QStringLiteral("cloud")))
 {
     setObjectName(QStringLiteral("pageSliderPreview"));
     // Only shown: the mouse stays with the page slider being dragged.
@@ -347,6 +348,18 @@ void PageSliderPreview::hideEvent(QHideEvent* event)
     }
 }
 
+void PageSliderPreview::showEvent(QShowEvent* event)
+{
+    QWidget::showEvent(event);
+    // A drag begins. The pages shown since the last one were read, so
+    // downloaded if they were only in the cloud: what is only in the cloud
+    // is checked again (docs/milestones/M25-fixes-and-release.md, M25-01).
+    if (service_ != nullptr) {
+        service_->ForgetOnlyInTheCloud();
+    }
+    Request();
+}
+
 void PageSliderPreview::paintEvent(QPaintEvent* /*event*/)
 {
     QPainter painter(this);
@@ -441,14 +454,15 @@ void PageSliderPreview::DrawSpread(QPainter& painter, int place, int index) cons
             painter.drawImage(logical, thumbnail->image);
             painter.restore();
         } else {
-            // Being made, or failed: an icon in the middle of its place.
-            const bool failed = thumbnail != nullptr;
+            // Being made (faint), failed or only in the cloud: an icon in the
+            // middle of its place.
+            const bool being_made = thumbnail == nullptr;
             const QRect cell = logical.toAlignedRect();
             const int side = std::clamp(cell.height() / 4, kSmallestIcon, kLargestIcon);
             IconOf(thumbnail).paint(
                 &painter,
                 QStyle::alignedRect(Qt::LeftToRight, Qt::AlignCenter, QSize(side, side), cell),
-                Qt::AlignCenter, failed ? QIcon::Normal : QIcon::Disabled);
+                Qt::AlignCenter, being_made ? QIcon::Disabled : QIcon::Normal);
         }
     }
     if (!all.isNull()) {
@@ -487,14 +501,14 @@ void PageSliderPreview::DrawPlace(QPainter& painter, const QRect& cell, int page
             DrawFrame(painter, image, 1.0, colors.thumbnail_border);
         }
     } else {
-        // Being made, or failed: an icon in the middle. The target's place
-        // is framed all the same.
-        const bool failed = thumbnail != nullptr;
+        // Being made (faint), failed or only in the cloud: an icon in the
+        // middle. The target's place is framed all the same.
+        const bool being_made = thumbnail == nullptr;
         const int side = std::clamp(cell.height() / 4, kSmallestIcon, kLargestIcon);
         IconOf(thumbnail).paint(
             &painter,
             QStyle::alignedRect(Qt::LeftToRight, Qt::AlignCenter, QSize(side, side), cell),
-            Qt::AlignCenter, failed ? QIcon::Normal : QIcon::Disabled);
+            Qt::AlignCenter, being_made ? QIcon::Disabled : QIcon::Normal);
         if (is_target) {
             DrawFrame(painter, cell, std::round(kTargetFrame * scale), colors.accent);
         }
@@ -506,6 +520,9 @@ const QIcon& PageSliderPreview::IconOf(const Thumbnail* thumbnail) const
 {
     if (thumbnail == nullptr) {
         return loading_icon_;
+    }
+    if (thumbnail->only_in_the_cloud) {
+        return cloud_icon_;  // not read, and not failed (M25-01)
     }
     return thumbnail->error && IsUnsupported(*thumbnail->error) ? unsupported_icon_ : error_icon_;
 }

@@ -35,6 +35,8 @@ private slots:
     void setTarget_asksTheServiceForThePlacesOnly();
     void thumbnailMade_isDrawn();
     void thumbnailFailed_drawsTheIconOfWhy();
+    void thumbnailOnlyInTheCloud_drawsTheCloud();
+    void shownAgain_whatIsOnlyInTheCloudIsCheckedAgain();
     void setSpreads_eachPlaceIsASpreadAsWideAsTwoPages();
     void pageRects_eachSlotAsHighAsTheOtherInTheReadingDirection();
     void pageRects_pageAlone_asHighAsThePagesWider();
@@ -60,6 +62,23 @@ private:
     }
     // The colour of page index of spreads_folder_: each its own.
     static QColor ColourOfPage(int index) { return QColor::fromHsv(index * 40, 255, 200); }
+    // Whether the place (in the order of GetPlaces()) has a pixel of colour
+    // in grab, the strip's.
+    bool PlaceHas(const QImage& grab, int place, const QColor& colour) const
+    {
+        // The place in the grab's physical pixels.
+        const QRectF logical = strip_->GetPlaceRect(place);
+        const qreal scale = grab.devicePixelRatio();
+        const QRect rect(QRectF(logical.topLeft() * scale, logical.size() * scale).toRect());
+        for (int y = rect.top(); y <= rect.bottom(); ++y) {
+            for (int x = rect.left(); x <= rect.right(); ++x) {
+                if (grab.pixelColor(x, y) == colour) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
 
     // 300 pages whose files are missing (their thumbnails fail at once), and
     // 9 real images; and 8 pages of 30 x 40 but the sixth, of 56 x 40, each
@@ -333,6 +352,46 @@ void TestPageSliderPreview::thumbnailFailed_drawsTheIconOfWhy()
     QVERIFY(!has(middle, error));
     QVERIFY(has(middle + 1, error));
     QVERIFY(!has(middle + 1, unsupported));
+}
+
+void TestPageSliderPreview::thumbnailOnlyInTheCloud_drawsTheCloud()
+{
+    // A page only in the cloud is not read, and has not failed
+    // (docs/milestones/M25-fixes-and-release.md, M25-01): the cloud, as the
+    // thumbnail mode marks it (cloud.svg's fill), not the error icon.
+    const QColor cloud(0x7C, 0xC4, 0xF4);
+    const QColor error(0xF8, 0x51, 0x49);
+    backend_->SetOnlyInTheCloud(pictures_ + QStringLiteral("/02.png"));
+    ShowWith(1000, pictures_, 0);
+    const QList<VfsNode> pages = Pages(pictures_);
+    const QList<int> places = strip_->GetPlaces();
+    const QSize box = strip_->GetThumbnailBox();
+    QTRY_VERIFY(std::all_of(places.cbegin(), places.cend(), [this, &pages, box](int page) {
+        return page < 0 || service_->Find(pages.at(page), box) != nullptr;
+    }));
+    QVERIFY(service_->Find(pages.at(1), box)->only_in_the_cloud);
+    const QImage grab = strip_->grab().toImage();
+    const int middle = int(places.size() / 2);  // page 1, then page 2
+    QVERIFY(PlaceHas(grab, middle + 1, cloud));
+    QVERIFY(!PlaceHas(grab, middle + 1, error));
+    QVERIFY(!PlaceHas(grab, middle, cloud));  // page 1 is not in the cloud
+}
+
+void TestPageSliderPreview::shownAgain_whatIsOnlyInTheCloudIsCheckedAgain()
+{
+    // Each drag (M25-01): a page shown since the last one was downloaded, and
+    // has its thumbnail now, not the cloud it had.
+    backend_->SetOnlyInTheCloud(pictures_ + QStringLiteral("/02.png"));
+    ShowWith(1000, pictures_, 0);
+    const VfsNode page = Pages(pictures_).at(1);
+    const QSize box = strip_->GetThumbnailBox();
+    QTRY_VERIFY(service_->Find(page, box) != nullptr);
+    QVERIFY(service_->Find(page, box)->only_in_the_cloud);
+
+    strip_->hide();  // the drag ends; the page is shown, and so downloaded
+    backend_->SetLocal(pictures_ + QStringLiteral("/02.png"));
+    strip_->show();  // the next drag
+    QTRY_VERIFY(service_->Find(page, box) != nullptr && !service_->Find(page, box)->image.isNull());
 }
 
 void TestPageSliderPreview::setSpreads_eachPlaceIsASpreadAsWideAsTwoPages()
