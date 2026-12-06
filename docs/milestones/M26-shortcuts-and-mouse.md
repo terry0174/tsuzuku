@@ -382,3 +382,9 @@ Ctrl+-、- 也包含數字鍵盤的 -，Ctrl++、+ 也包含數字鍵盤的 +（
   - (2) 等「取代」時按「清除」，清掉的是那一框原本的按鍵，不是畫面上等待的按鍵：不修改，同實作時的決定 18（同 1.0：放棄等待的那組，清除那一框原本的按鍵）
 - clang-check：250 個檔案沒有問題
 - 驗收的測試資料：`build\scratch\m26-acceptance\pairs`（第 12 項：6 頁，002 與 003、004 與 005 寬度不同，頁上有大的頁碼）
+
+### 2026-12-07
+
+- 交付前的檢查（3857666）：Windows 110 個測試通過；WSL 的 Linux（Debug、Release）0 個警告、109 個測試通過；發布流程的試跑（tag `test-release-m26-1`，https://github.com/terry0174/tsuzuku/actions/runs/47667861569 ）做出 windows、linux 與 draft-release（說明 53 行、`SHA256SUMS.txt` 有 5 個檔案），沒有建立草稿，tag 已刪除
+- CI（https://github.com/terry0174/tsuzuku/actions/runs/47667837216 ）：macOS 的 `test_SettingsDialog` 失敗，其他通過。`mouse_tab_afterTheShortcutsWithTheModesSideBySide` 中閱讀模式的清單比預覽模式的窄 1 像素（309、310）。原因：滑鼠頁簽一列的兩半各占一半，扣掉間距是奇數時，`QHBoxLayout` 把多的 1 像素給第一個；Windows、Linux 的寬度剛好是偶數
+- 修正：兩半一樣寬，多的 1 像素留在列尾（`SettingsDialog.cpp` 的 `HalvesLayout`）。新的測試 `mouse_tab_oddOrEvenWidth_listsAsWide`：對話框加寬 1 像素再比一次，在 Windows 也重現（修正前失敗）

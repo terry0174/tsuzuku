@@ -849,6 +849,24 @@ QWidget* Indented(QWidget* widget)
 // actions' names being long in English, their ends cut off then.
 constexpr int kMouseListCharacters = 10;
 
+// The layout of Columns: its halves as wide. An odd pixel left over goes to
+// neither (to the end of the row), where QBoxLayout would give it to the
+// first (M26: on macOS the preview mode's lists were a pixel wider).
+class HalvesLayout : public QHBoxLayout {
+public:
+    using QHBoxLayout::QHBoxLayout;
+
+    void setGeometry(const QRect& rect) override
+    {
+        QRect even = rect;
+        const int halves = rect.width() - spacing();  // the two together
+        if (halves > 0 && halves % 2 != 0) {
+            even.setWidth(rect.width() - 1);
+        }
+        QHBoxLayout::setGeometry(even);
+    }
+};
+
 // Two settings side by side, each in half of the row (M26: the mouse's, the
 // preview mode's and the reading mode's), so that the halves of the rows line
 // up as columns: the rows of a form are as wide. As wide as twice the wider
@@ -860,7 +878,7 @@ class Columns : public QWidget {
 public:
     Columns(QWidget* first, QWidget* second)
     {
-        auto* layout = new QHBoxLayout(this);
+        auto* layout = new HalvesLayout(this);
         layout->setContentsMargins(0, 0, 0, 0);
         for (QWidget* cell : {first, second}) {
             if (cell == nullptr) {

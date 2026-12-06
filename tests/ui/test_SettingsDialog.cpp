@@ -204,6 +204,7 @@ private slots:
     void shortcuts_keypadKey_recordedWithoutTheKeypad();
     void shortcuts_onlyAModifierInAnEmptyBox_addsNothing();
     void mouse_tab_afterTheShortcutsWithTheModesSideBySide();
+    void mouse_tab_oddOrEvenWidth_listsAsWide();
     void mouse_actionLists_noneThenTheModesThenTheGlobalActions();
     void mouse_changes_areWrittenAndSignalled();
     void mouse_clicksTurnPages_doubleClickGreyedOutWithItsNote();
@@ -4108,6 +4109,27 @@ void TestSettingsDialog::mouse_tab_afterTheShortcutsWithTheModesSideBySide()
     QCOMPARE(Groups(dialog, QStringLiteral("&Preview Mode")),
              (QStringList{QStringLiteral("Display"), QStringLiteral("Control Bars")}));
     QVERIFY(dialog.findChild<QCheckBox*>(QStringLiteral("clickToTurnCheck")) == nullptr);
+}
+
+void TestSettingsDialog::mouse_tab_oddOrEvenWidth_listsAsWide()
+{
+    // The two halves of a row as wide at any width: an odd pixel goes to
+    // neither (M26; on macOS the preview mode's lists had one more).
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+    ShowOnTab(dialog, QStringLiteral("&Mouse"));
+    const QWidget* page = TabPage(dialog, QStringLiteral("&Mouse"));
+    QVERIFY(page != nullptr);
+    const QComboBox* click = Find<QComboBox>(dialog, "clickLayoutCombo");
+    const QList<QComboBox*> lists = page->findChildren<QComboBox*>();
+    QCOMPARE(lists.size(), 13);
+    for (const int wider : {0, 1}) {  // one of them odd
+        const int width = page->width();
+        dialog.resize(dialog.width() + wider, dialog.height());
+        QTRY_COMPARE(page->width(), width + wider);
+        for (const QComboBox* list : lists) {
+            QCOMPARE(list->width(), click->width());
+        }
+    }
 }
 
 void TestSettingsDialog::mouse_actionLists_noneThenTheModesThenTheGlobalActions()
