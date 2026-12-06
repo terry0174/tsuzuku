@@ -474,6 +474,10 @@ private:
     void EndZoomInput(bool apply);
     // Shows the bars and labels of the mode shown, hides the other mode's.
     void UpdateModeWidgets();
+    // The toolbar buttons' tooltips: their names with their first keys
+    // (M26); the zoom buttons' of the mode shown, the thumbnails' size in
+    // the thumbnail mode. The drop-down buttons' are their names only.
+    void UpdateToolBarTips();
     // The preview mode's settings (docs/milestones/M7-preview-mode.md, 圖 8)
     // to the page; the display mode only when it is another, as setting it
     // ends a zoom.

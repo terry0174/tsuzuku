@@ -161,6 +161,9 @@ private slots:
     void toolBar_zoomInThePreviewMode_zoomsThePage();
     void toolBar_displayModeButton_showsAndSetsTheMode();
     void toolBar_contextMenu_offersNoWayToHideIt();
+    void toolBar_tooltips_theNamesWithTheirFirstKeys();
+    void toolBar_tooltips_shortcutChanged_sayTheNewFirstKey();
+    void toolBar_zoomTooltips_followTheMode();
     void close_savesWindowGeometry();
     void construct_restoresSavedGeometry();
     void settingsResetNotice_showsBackupFileName();
@@ -675,6 +678,14 @@ private:
     {
         return window.findChild<QAction*>(QLatin1String(name));
     }
+    // A toolbar button's tooltip (M26): name and the key, as the menus show
+    // it.
+    static QString NameAndKey(const QString& name, const char* key)
+    {
+        return QStringLiteral("%1 (%2)").arg(
+            name, QKeySequence::fromString(QLatin1String(key), QKeySequence::PortableText)
+                      .toString(QKeySequence::NativeText));
+    }
     // The items the toolbar shows: actions by their object names, widgets by
     // theirs.
     static QStringList ShownToolBarItems(MainWindow& window)
@@ -917,6 +928,93 @@ void TestMainWindow::toolBar_viewingButtons_followTheMode()
              Qt::NoFocus);
 }
 
+void TestMainWindow::toolBar_tooltips_theNamesWithTheirFirstKeys()
+{
+    // docs/milestones/M26-shortcuts-and-mouse.md, 設計重點 8: full screen's
+    // F11, the first of F11 and Alt+Enter; the zoom buttons the thumbnail
+    // mode's, the mode shown.
+    MainWindow window(*settings_, paths_);
+    QCOMPARE(Action(window, "action_global_go_back")->toolTip(),
+             NameAndKey(QStringLiteral("Back"), "Alt+Left"));
+    QCOMPARE(Action(window, "action_global_go_forward")->toolTip(),
+             NameAndKey(QStringLiteral("Forward"), "Alt+Right"));
+    QCOMPARE(Action(window, "action_global_go_up")->toolTip(),
+             NameAndKey(QStringLiteral("Up"), "Backspace"));
+    QCOMPARE(Action(window, "action_global_refresh")->toolTip(),
+             NameAndKey(QStringLiteral("Refresh"), "F5"));
+    QCOMPARE(Action(window, "actionZoomOut")->toolTip(),
+             NameAndKey(QStringLiteral("Smaller Thumbnails"), "Ctrl+-"));
+    QCOMPARE(Action(window, "actionZoomIn")->toolTip(),
+             NameAndKey(QStringLiteral("Larger Thumbnails"), "Ctrl+="));
+    QCOMPARE(Action(window, "action_global_toggle_fullscreen")->toolTip(),
+             NameAndKey(QStringLiteral("Full Screen"), "F11"));
+    // The drop-down buttons: their names only.
+    QCOMPARE(window.findChild<QToolButton*>(QStringLiteral("displayModeButton"))->toolTip(),
+             QStringLiteral("Display Mode"));
+    QCOMPARE(window.findChild<QToolButton*>(QStringLiteral("pageWidthButton"))->toolTip(),
+             QStringLiteral("Page Width"));
+    QCOMPARE(window.findChild<QToolButton*>(QStringLiteral("animationSpeedButton"))->toolTip(),
+             QStringLiteral("Playback Speed"));
+}
+
+void TestMainWindow::toolBar_tooltips_shortcutChanged_sayTheNewFirstKey()
+{
+    MainWindow window(*settings_, paths_);
+    KeyboardShortcutManager& shortcuts = window.GetShortcuts();
+    const QAction* back = Action(window, "action_global_go_back");
+    QVERIFY(shortcuts.SetShortcuts(
+        KeyContext::Global, KeyAction::GoBack,
+        {QKeySequence(QStringLiteral("Ctrl+J")), QKeySequence(QStringLiteral("Ctrl+K"))}));
+    QCOMPARE(back->toolTip(), NameAndKey(QStringLiteral("Back"), "Ctrl+J"));
+    QVERIFY(shortcuts.SetShortcuts(KeyContext::Global, KeyAction::GoBack, {}));
+    QCOMPARE(back->toolTip(), QStringLiteral("Back"));  // without keys, the name
+    // The zoom buttons, in the thumbnail mode: its keys, not the preview
+    // mode's.
+    const QAction* zoom_in = Action(window, "actionZoomIn");
+    QVERIFY(shortcuts.SetShortcuts(KeyContext::ThumbnailMode, KeyAction::IncreaseSize,
+                                   {QKeySequence(QStringLiteral("Ctrl+Shift+F9"))}));
+    QCOMPARE(zoom_in->toolTip(), NameAndKey(QStringLiteral("Larger Thumbnails"), "Ctrl+Shift+F9"));
+    QVERIFY(shortcuts.SetShortcuts(KeyContext::PreviewMode, KeyAction::ZoomIn,
+                                   {QKeySequence(QStringLiteral("Ctrl+Shift+F7"))}));
+    QCOMPARE(zoom_in->toolTip(), NameAndKey(QStringLiteral("Larger Thumbnails"), "Ctrl+Shift+F9"));
+    // All restored at once.
+    shortcuts.ResetToDefaults();
+    QCOMPARE(back->toolTip(), NameAndKey(QStringLiteral("Back"), "Alt+Left"));
+    QCOMPARE(zoom_in->toolTip(), NameAndKey(QStringLiteral("Larger Thumbnails"), "Ctrl+="));
+}
+
+void TestMainWindow::toolBar_zoomTooltips_followTheMode()
+{
+    // The keys of the mode shown: the buttons do what they do there.
+    MainWindow window(*settings_, paths_);
+    KeyboardShortcutManager& shortcuts = window.GetShortcuts();
+    QVERIFY(shortcuts.SetShortcuts(KeyContext::PreviewMode, KeyAction::ZoomOut,
+                                   {QKeySequence(QStringLiteral("Ctrl+Shift+F7"))}));
+    QVERIFY(shortcuts.SetShortcuts(KeyContext::ReadingMode, KeyAction::ZoomOut,
+                                   {QKeySequence(QStringLiteral("Ctrl+Shift+F8"))}));
+    QVERIFY(shortcuts.SetShortcuts(KeyContext::ThumbnailMode, KeyAction::DecreaseSize,
+                                   {QKeySequence(QStringLiteral("Ctrl+Shift+F9"))}));
+    const QAction* zoom_out = Action(window, "actionZoomOut");
+    const QAction* zoom_in = Action(window, "actionZoomIn");
+    const QString thumbnails = NameAndKey(QStringLiteral("Smaller Thumbnails"), "Ctrl+Shift+F9");
+    QCOMPARE(zoom_out->toolTip(), thumbnails);
+    EnterPreviewAt(window, 2);
+    QCOMPARE(zoom_out->toolTip(), NameAndKey(QStringLiteral("Zoom Out"), "Ctrl+Shift+F7"));
+    QCOMPARE(zoom_in->toolTip(), NameAndKey(QStringLiteral("Zoom In"), "Ctrl+="));
+    Action(window, "action_global_toggle_reading_mode")->trigger();
+    QTRY_VERIFY(window.IsReadingMode());
+    QCOMPARE(zoom_out->toolTip(), NameAndKey(QStringLiteral("Zoom Out"), "Ctrl+Shift+F8"));
+    QCOMPARE(zoom_in->toolTip(), NameAndKey(QStringLiteral("Zoom In"), "Ctrl+="));
+    // A key changed in the mode shown.
+    QVERIFY(shortcuts.SetShortcuts(KeyContext::ReadingMode, KeyAction::ZoomIn,
+                                   {QKeySequence(QStringLiteral("Ctrl+Shift+F10"))}));
+    QCOMPARE(zoom_in->toolTip(), NameAndKey(QStringLiteral("Zoom In"), "Ctrl+Shift+F10"));
+    Action(window, "action_global_toggle_thumbnail_mode")->trigger();
+    QTRY_VERIFY(!window.IsPreviewMode() && !window.IsReadingMode());
+    QCOMPARE(zoom_out->toolTip(), thumbnails);
+    QCOMPARE(zoom_in->toolTip(), NameAndKey(QStringLiteral("Larger Thumbnails"), "Ctrl+="));
+}
+
 void TestMainWindow::toolBar_zoomInTheThumbnailMode_changesTheThumbnailSize()
 {
     // As Ctrl+= and Ctrl+- there.
@@ -1079,15 +1177,29 @@ void TestMainWindow::translation_showsChineseMenus()
     QCOMPARE(window.findChild<QMenu*>(QStringLiteral("menuHelp"))->title(),
              QStringLiteral("說明(&H)"));
     // The display mode's name on its button, without the menu's "(&N)"; so
-    // the tooltips. Back and forward are 返回 and 前進 (M7, 圖 7): the next
-    // and previous page are the pages'.
+    // the tooltips, with the keys in the full-width brackets (M26). Back and
+    // forward are 返回 and 前進 (M7, 圖 7): the next and previous page are
+    // the pages'. Qt's own translation not loaded, the keys' names are
+    // English.
     QCOMPARE(window.findChild<QToolButton*>(QStringLiteral("displayModeButton"))->text(),
              QStringLiteral("符合視窗"));
-    QCOMPARE(Action(window, "action_global_go_back")->toolTip(), QStringLiteral("返回"));
-    QCOMPARE(Action(window, "action_global_go_forward")->toolTip(), QStringLiteral("前進"));
-    QCOMPARE(Action(window, "actionZoomIn")->toolTip(), QStringLiteral("放大"));
+    const auto key = [](const char* keys) {
+        return QKeySequence::fromString(QLatin1String(keys), QKeySequence::PortableText)
+            .toString(QKeySequence::NativeText);
+    };
+    QCOMPARE(Action(window, "action_global_go_back")->toolTip(),
+             QStringLiteral("返回（%1）").arg(key("Alt+Left")));
+    QCOMPARE(Action(window, "action_global_go_forward")->toolTip(),
+             QStringLiteral("前進（%1）").arg(key("Alt+Right")));
+    QCOMPARE(Action(window, "actionZoomIn")->toolTip(),
+             QStringLiteral("放大縮圖（%1）").arg(key("Ctrl+=")));
     QCOMPARE(Action(window, "action_global_toggle_fullscreen")->toolTip(),
-             QStringLiteral("全螢幕"));
+             QStringLiteral("全螢幕（%1）").arg(key("F11")));
+    QCOMPARE(window.findChild<QToolButton*>(QStringLiteral("displayModeButton"))->toolTip(),
+             QStringLiteral("顯示方式"));
+    // So the star's.
+    QCOMPARE(window.findChild<QAction*>(QStringLiteral("bookmarkStarAction"))->toolTip(),
+             QStringLiteral("將這個位置加入書籤（%1）").arg(key("Ctrl+D")));
 }
 
 void TestMainWindow::navigate_folder_showsLocationInTitleAndToolBar()

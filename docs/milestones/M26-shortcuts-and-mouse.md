@@ -216,7 +216,7 @@ Ctrl+-、- 也包含數字鍵盤的 -，Ctrl++、+ 也包含數字鍵盤的 +（
 - [x] 7. 點擊翻頁的版型與接縫（4）。要加的測試：`test_PreviewPanel`：四種版型；雙頁兩頁寬度不同時，點右頁靠接縫的地方是下一頁（修改前是上一頁）；單頁、旋轉 90 度、接縫在畫面外時以正中間為界
 - [x] 8. 左右滾動（5）。要加的測試：`test_PreviewPanel`：往右下一頁、往左上一頁；頁面比視窗寬時先捲動；觸控板一次滑動只翻一頁；斜著滑、上下的量較大時不翻頁；設成「無」時不翻頁
 - [x] 9. 設定對話框的「滑鼠」頁簽（6.1、6.2，圖 2）。要加的測試：`test_SettingsDialog`：頁簽的順序與內容；每一項存到設定；點擊翻頁時雙擊停用；還原預設值的範圍；預覽模式頁簽沒有滑鼠組；字母不重複。截圖與量測（6.4）
-- [ ] 10. 工具列的提示加上快速鍵（8）。要加的測試：`test_MainWindow`：工具列按鈕的提示有第一組按鍵；改了快速鍵、切換模式時跟著更新；沒有按鍵時只有名稱
+- [x] 10. 工具列的提示加上快速鍵（8）。要加的測試：`test_MainWindow`：工具列按鈕的提示有第一組按鍵；改了快速鍵、切換模式時跟著更新；沒有按鍵時只有名稱
 - [ ] 11. 文件：project_plan（快速鍵管理系統、滑鼠操作、設定對話框、settings.json）、使用手冊（英文、正體中文）、翻譯
 - [ ] 12. 發布流程（7，待確認問題 6）
 - [ ] 13. `CHANGELOG.md` 的 1.1.0；交付前的檢查：程式碼審查、clang-check、WSL 的 Debug 與 Release、CI、以發布流程試跑做出 1.1.0
@@ -306,6 +306,7 @@ Ctrl+-、- 也包含數字鍵盤的 -，Ctrl++、+ 也包含數字鍵盤的 +（
 31. **縮圖模式的側鍵的說明**放在「側鍵（前進）」之下（圖 2 在頁的最下面）：說明在它說明的項目正下方（圖 2 的 5）；放在頁的最下面要另外空一行，與左右滾動的說明分開
 32. **點擊翻頁時「雙擊」的字母**（Alt+L）到閱讀模式的雙擊：預覽模式的停用時不能取得焦點。欄的標題（預覽模式、閱讀模式）是粗體，同組的標題
 33. **記錄檔中的點擊**：照 settings.json 寫 `preview_click_to_turn` 與 `preview_click_layout` 兩行；「不翻頁」只寫 `preview_click_to_turn`（版型不變，實作時的決定 20）。一次改變只發一次 `SettingsChanged()`
+34. **工具列的提示的寫法**（設計重點 8）：返回、前進、上一層、重新整理、全螢幕是選單的名稱（去掉字母，同 1.0）；縮放的按鈕在預覽、閱讀模式是那個模式的「放大」「縮小」，縮圖模式是快速鍵頁簽的「放大縮圖」「縮小縮圖」（選單中是「縮圖大小」之下的「放大」「縮小」）。中文的括號是全形，同動畫的按鈕（M12）；網址列的星號原本是半形的「 (Ctrl+D)」，改為同一個寫法。按鍵的寫法同選單，由 Qt 翻譯：中文介面是「Alt+左鍵」（設計重點 8 的「Alt+←」是示意；project_plan 在工作項目 11 改為實際的寫法）。星號的括號交付時說明
 
 ## 工作紀錄
 
@@ -362,3 +363,7 @@ Ctrl+-、- 也包含數字鍵盤的 -，Ctrl++、+ 也包含數字鍵盤的 +（
   - `preview_changes_areWrittenAndSignalled`：滾輪與點擊移到滑鼠的測試，訊號 13 次改為 11 次
   - `tabs_eachSettingIsOnTheTabOfWhatItIsFor`、`controls_showTheSettings`、`changes_eachSetting_loggedInTheWordsOfTheSettingsFile`、`restoreAll_confirmed_everyTabAndTheShortcutsAtTheirDefaults`、`restoreDefaults_eachTab_resetsOnlyItsSettings`：加上滑鼠的設定；預覽模式的「還原預設值」不再還原滾輪與點擊
 - 下一步：工作項目 10（工具列的提示加上快速鍵）
+- 工作項目 10 完成：工具列按鈕的提示有第一組按鍵（`MainWindow::UpdateToolBarTips()`），改了快速鍵、切換模式時更新；網址列的星號用同一個寫法。實作時的決定 34
+- 新的測試（`test_MainWindow`）：`toolBar_tooltips_theNamesWithTheirFirstKeys`（各按鈕；下拉的按鈕只有名稱）、`toolBar_tooltips_shortcutChanged_sayTheNewFirstKey`（兩組時是第一組、沒有按鍵時只有名稱、全部還原時跟著變）、`toolBar_zoomTooltips_followTheMode`（縮圖、預覽、閱讀模式各自的按鍵與名稱）
+- 改了的既有測試（`test_MainWindow`）：`translation_showsChineseMenus`：返回、前進、放大、全螢幕的提示加上按鍵（全形括號），放大在縮圖模式是「放大縮圖」；另外檢查顯示方式的按鈕只有名稱、星號的提示是全形括號
+- 下一步：工作項目 11（文件）

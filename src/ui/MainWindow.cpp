@@ -19,6 +19,7 @@
 #include <QHBoxLayout>
 #include <QHash>
 #include <QKeyEvent>
+#include <QKeySequence>
 #include <QLabel>
 #include <QLineEdit>
 #include <QLocale>
@@ -76,6 +77,7 @@
 #include "ui/PreviewPanel.h"
 #include "ui/ReadingPanel.h"
 #include "ui/SettingsDialog.h"
+#include "ui/ShortcutsPage.h"
 #include "ui/SystemOpen.h"
 #include "ui/ThumbnailModel.h"
 #include "ui/ThumbnailPanel.h"
@@ -122,6 +124,15 @@ QString WithoutMnemonic(const QString& text)
         plain.append(without_brackets.at(i));
     }
     return plain.trimmed();
+}
+
+// A toolbar button's tooltip (M26): its name and its first key, as its menu
+// item shows it, as in "Back (Alt+Left)"; without keys, the name.
+QString WithKey(const QString& name, const QKeySequence& key)
+{
+    const QString text = key.toString(QKeySequence::NativeText);
+    return text.isEmpty() ? name
+                          : MainWindow::tr("%1 (%2)", "a button and its key").arg(name, text);
 }
 
 // The local files in dropped data; web addresses and the like are left out.
@@ -494,12 +505,14 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     // follows the pairing too, the page staying (D, the sizes read).
     connect(preview_, &PreviewPanel::SpreadsChanged, this, &MainWindow::UpdateBookmarkStar);
     connect(preview_, &PreviewPanel::DoublePageChanged, this, &MainWindow::UpdateBookmarkStar);
-    // Its tooltip names the key of bookmarking, as set.
+    // Its tooltip names the key of bookmarking, as set; the toolbar buttons'
+    // tooltips theirs (M26), all of them again, as few as they are.
     connect(&shortcuts_, &KeyboardShortcutManager::ShortcutChanged, this,
             [this](KeyContext context, KeyAction action) {
                 if (context == KeyContext::Global && action == KeyAction::AddBookmark) {
                     UpdateBookmarkStar();
                 }
+                UpdateToolBarTips();
             });
     connect(preview_, &PreviewPanel::AnimationChanged, this, &MainWindow::UpdateAnimationStatus);
     connect(reading_, &ReadingPanel::AnimationChanged, this, &MainWindow::UpdateAnimationStatus);
@@ -1431,10 +1444,8 @@ void MainWindow::CreateToolBar()
     toolbar_ = addToolBar(tr("Navigation"));
     toolbar_->setObjectName(QStringLiteral("navigationToolBar"));
     toolbar_->setMovable(false);
-    // The buttons' tooltips are the menu items' names: without the mnemonic,
-    // which Qt leaves as "(B)" in a translation's "返回(&B)".
+    // Their tooltips with their keys (UpdateToolBarTips()).
     for (QAction* action : {go_back_, go_forward_, go_up_, refresh_}) {
-        action->setToolTip(WithoutMnemonic(action->text()));
         toolbar_->addAction(action);
     }
     toolbar_->addSeparator();
@@ -1538,9 +1549,34 @@ void MainWindow::CreateToolBar()
     zoom_out_ = zoom("actionZoomOut", "zoom-out", KeyAction::ZoomOut, KeyAction::DecreaseSize);
     zoom_in_ = zoom("actionZoomIn", "zoom-in", KeyAction::ZoomIn, KeyAction::IncreaseSize);
     full_screen_->setIcon(ThemedIcon(QStringLiteral("full-screen")));
-    full_screen_->setToolTip(WithoutMnemonic(full_screen_->text()));
     toolbar_->addAction(full_screen_);
     UpdateIconSizes();
+    UpdateToolBarTips();
+}
+
+void MainWindow::UpdateToolBarTips()
+{
+    if (zoom_in_ == nullptr) {
+        return;  // the toolbar not made yet
+    }
+    // The menu items' names: without the mnemonic, which Qt leaves as "(B)"
+    // in a translation's "返回(&B)".
+    for (QAction* action : {go_back_, go_forward_, go_up_, refresh_, full_screen_}) {
+        action->setToolTip(WithKey(WithoutMnemonic(action->text()), action->shortcut()));
+    }
+    const auto zoom_tip = [this](KeyAction page_action, KeyAction thumbnail_action) {
+        if (IsViewerMode()) {
+            const QAction* action = IsPreviewMode() ? preview_->GetAction(page_action)
+                                                    : reading_->GetAction(page_action);
+            return WithKey(WithoutMnemonic(action->text()), action->shortcut());
+        }
+        // Its menu item is only "Larger" (in "Thumbnail Size"): the name the
+        // shortcuts' tab has.
+        return WithKey(ShortcutsPage::ActionText(KeyContext::ThumbnailMode, thumbnail_action),
+                       thumbnails_->GetAction(thumbnail_action)->shortcut());
+    };
+    zoom_out_->setToolTip(zoom_tip(KeyAction::ZoomOut, KeyAction::DecreaseSize));
+    zoom_in_->setToolTip(zoom_tip(KeyAction::ZoomIn, KeyAction::IncreaseSize));
 }
 
 void MainWindow::UpdateIconSizes()
@@ -2113,6 +2149,7 @@ void MainWindow::UpdateModeWidgets()
     selection_->setVisible(!pages);
     page_name_->setVisible(pages);
     zoom_->setVisible(pages);
+    UpdateToolBarTips();  // the zoom buttons' keys are the mode's
     UpdateAnimationStatus();
     if (!pages) {
         SetFloating(top_bar_, false);
@@ -3043,9 +3080,9 @@ void MainWindow::UpdateBookmarkStar()
     bookmark_star_->setEnabled(target.has_value());
     add_bookmark_->setEnabled(target.has_value());
     bookmark_star_->setIcon(bookmarked ? filled_star_icon_ : star_icon_);
-    const QString tip = bookmarked ? tr("Edit Bookmark") : tr("Bookmark This Location");
-    const QString keys = add_bookmark_->shortcut().toString(QKeySequence::NativeText);
-    bookmark_star_->setToolTip(keys.isEmpty() ? tip : QStringLiteral("%1 (%2)").arg(tip, keys));
+    bookmark_star_->setToolTip(
+        WithKey(bookmarked ? tr("Edit Bookmark") : tr("Bookmark This Location"),
+                add_bookmark_->shortcut()));
 }
 
 void MainWindow::BookmarkCurrentLocation()
