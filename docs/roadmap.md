@@ -9,7 +9,7 @@
 ## 目前進度
 
 - **之後**：v1 的後續依序 M26～M32（見「之後的節點」，負責人 2026-12-04）；v2 另行規劃
-- **最近完成**：M25 修正與發布流程（2026-12-06，見 [M25-fixes-and-release.md](milestones/M25-fixes-and-release.md)）：tag `v1.0.5`，發布流程建立 Release 的草稿，負責人發布。之前是 M24 核心這一側的修正，1.0.4 已發布（2026-12-04，[GitHub Release](https://github.com/terry0174/tsuzuku/releases/tag/v1.0.4)）；M23 介面這一側的修正，1.0.3 已發布（2026-12-03，[GitHub Release](https://github.com/terry0174/tsuzuku/releases/tag/v1.0.3)）；M22 嚴重問題的修正，1.0.2 已發布（2026-12-02，[GitHub Release](https://github.com/terry0174/tsuzuku/releases/tag/v1.0.2)）；M21 1.0 之後的修正，1.0.1 已發布（2026-12-01，[GitHub Release](https://github.com/terry0174/tsuzuku/releases/tag/v1.0.1)）；M20 打包與發布（1.0），1.0.0 已發布（[GitHub Release](https://github.com/terry0174/tsuzuku/releases/tag/v1.0.0)）
+- **最近完成**：M25 修正與發布流程（2026-12-06，見 [M25-fixes-and-release.md](milestones/M25-fixes-and-release.md)）：tag `v1.0.5`，**1.0.5 已發布**（2026-12-06，[GitHub Release](https://github.com/terry0174/tsuzuku/releases/tag/v1.0.5)）。之前是 M24 核心這一側的修正，1.0.4 已發布（2026-12-04，[GitHub Release](https://github.com/terry0174/tsuzuku/releases/tag/v1.0.4)）；M23 介面這一側的修正，1.0.3 已發布（2026-12-03，[GitHub Release](https://github.com/terry0174/tsuzuku/releases/tag/v1.0.3)）；M22 嚴重問題的修正，1.0.2 已發布（2026-12-02，[GitHub Release](https://github.com/terry0174/tsuzuku/releases/tag/v1.0.2)）；M21 1.0 之後的修正，1.0.1 已發布（2026-12-01，[GitHub Release](https://github.com/terry0174/tsuzuku/releases/tag/v1.0.1)）；M20 打包與發布（1.0），1.0.0 已發布（[GitHub Release](https://github.com/terry0174/tsuzuku/releases/tag/v1.0.0)）
 
 ## 節點總覽
 
@@ -600,12 +600,15 @@ v1 的後續（2026-12-04 負責人）：先做 v1 必做的修正與功能（M2
 
 ---
 
-**文件版本**：2.59
+**文件版本**：2.60
 **最後更新**：2026-12-06
 
 **更新說明**：
 
-**v2.59（本次更新）**：
+**v2.60（本次更新）**：
+- 1.0.5 已發布（2026-12-06，負責人確認發布流程建立的草稿後發布；第一個不可變的發行）
+
+**v2.59**：
 - M25 驗收通過（2026-12-06，第二次交付之後；驗收時的 M25-01、M25-02）：目前進度的最近完成改為 M25（tag v1.0.5，發布流程建立 Release 的草稿，負責人發布）；M25 由「之後的節點」移到「1.0 之後」，狀態完成
 - 待處理清單：M24-R1、M24-R5 在 M25 完成，移除
 
