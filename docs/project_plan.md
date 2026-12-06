@@ -1674,8 +1674,8 @@ v2 另行規劃（2026-12-04 負責人）；以下是第一版規劃時的設計
       "rename": "F2"
     },
     "preview_mode": {
-      "next_image": ["Right", "PageDown"], // 下一頁（不受閱讀方向影響）；PageDown、PageUp 在 M26 之前是固定的按鍵
-      "previous_image": ["Left", "PageUp"], // 上一頁
+      "next_image": ["Right", "PgDown"], // 下一頁（不受閱讀方向影響）；PageDown、PageUp（寫成 PgDown、PgUp）在 M26 之前是固定的按鍵
+      "previous_image": ["Left", "PgUp"], // 上一頁
       "page_down": "Space",            // 往下一個畫面：頁面比視窗大時先捲動，到底時翻到下一頁
       "page_up": "Shift+Space",
       "scroll_down": "Down",
@@ -1724,8 +1724,8 @@ v2 另行規劃（2026-12-04 負責人）；以下是第一版規劃時的設計
     "reading_mode": {
       "scroll_down": "Down",
       "scroll_up": "Up",
-      "page_down": ["Space", "PageDown"], // 往下一個畫面（PageDown、PageUp 在 M26 之前是固定的按鍵）
-      "page_up": ["Shift+Space", "PageUp"],
+      "page_down": ["Space", "PgDown"], // 往下一個畫面（PageDown、PageUp 在 M26 之前是固定的按鍵）
+      "page_up": ["Shift+Space", "PgUp"],
       "next_image": "Right",           // 下一頁、上一頁：捲到那一頁的頂端（M14）
       "previous_image": "Left",
       "scroll_to_top": "Home",
@@ -2829,13 +2829,16 @@ class TaskScheduler {
 
 ---
 
-**文件版本**：3.37
+**文件版本**：3.38
 **最後更新**：2026-12-06
 **狀態**：1.0.5 已發布（2026-12-06，修正與發布流程，M25）；v1 的後續接著是 M26～M32，進度見 [roadmap.md](roadmap.md)；v2 另行規劃
 
 **更新說明**：
 
-**v3.37（本次更新）**：
+**v3.38（本次更新）**：
+- settings.json 的範例：PageDown、PageUp 的文字是 `PgDown`、`PgUp`（v3.37 寫成 `PageDown`、`PageUp`，Qt 讀不出來）
+
+**v3.37**：
 - 快速鍵（M26）：一個動作最多三組按鍵，settings.json 的 `keyboard_shortcuts` 兩組以上寫陣列，快速鍵檔的版本改為 2；衝突以每一組判斷，讀設定時沒改過的動作只少被拿走的那一組；固定的按鍵（Esc、PageDown、PageUp、數字鍵盤的 Enter）收進表中，新的預設 Alt+Enter、Ctrl++ 與單獨的 +、-，新的動作「離開全螢幕或預覽模式」「離開全螢幕或閱讀模式」；快速鍵頁簽每一組一個錄製框；工具列的提示加上快速鍵（功能需求 1 的工具列、5.2、7.2、8）
 
 **v3.36**：
