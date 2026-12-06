@@ -15,7 +15,8 @@ name: Release
 # Running it by hand needs it on main. To try it on a branch before (a
 # milestone that changes it), push a tag test-release-<anything> to the
 # branch's commit, and delete the tag after the run: it makes the artifacts,
-# never a release.
+# and the draft release's notes and sums for the version in CMakeLists.txt
+# (the artifact draft-release), never a release.
 on:
   workflow_dispatch:
   push:
@@ -272,7 +273,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@v8
         with:
           name: linux
           path: packages
@@ -294,9 +295,14 @@ jobs:
             xvfb-run -a "$appimage" --screenshot "$RUNNER_TEMP/screenshot.png" tests/images/jpeg
           test -f "$RUNNER_TEMP/screenshot.png"
 
+  # A tag v<version> makes the draft release. A tag test-release-* tries it
+  # (M26): the notes and the sums made as for the version in CMakeLists.txt,
+  # whatever the tag, and kept as the run's artifact; no release.
   release:
     name: Draft release
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: >-
+      startsWith(github.ref, 'refs/tags/v') ||
+      startsWith(github.ref, 'refs/tags/test-release-')
     needs: [windows, linux, linux-newer]
     runs-on: ubuntu-24.04
     permissions:
@@ -304,21 +310,23 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@v8
         with:
           path: packages
           merge-multiple: true
 
-      - name: Make the draft release
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Make the notes and the sums
         run: |
-          version="${GITHUB_REF_NAME#v}"
           project="$(sed -n 's/^ *VERSION \([0-9.]*\)$/\1/p' CMakeLists.txt | head -1)"
-          if [ "$version" != "$project" ]; then
-            echo "the tag $GITHUB_REF_NAME is not the version in CMakeLists.txt ($project)" >&2
-            exit 1
+          version="$project"
+          if [[ "$GITHUB_REF_NAME" == v* ]]; then
+            version="${GITHUB_REF_NAME#v}"
+            if [ "$version" != "$project" ]; then
+              echo "the tag $GITHUB_REF_NAME is not the version in CMakeLists.txt ($project)" >&2
+              exit 1
+            fi
           fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
           # The version's part of the changes (its heading to the next one).
           awk -v heading="## $version" '
             index($0, heading) == 1 { found = 1; next }
@@ -326,5 +334,21 @@ jobs:
             found { print }' CHANGELOG.md > notes.md
           test -s notes.md
           (cd packages && sha256sum Tsuzuku-* > SHA256SUMS.txt)
-          gh release create "$GITHUB_REF_NAME" --draft --title "Tsuzuku $version" \
+
+      - name: Make the draft release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --draft --title "Tsuzuku $VERSION" \
             --notes-file notes.md packages/*
+
+      - name: Keep the notes and the sums
+        if: startsWith(github.ref, 'refs/tags/test-release-')
+        uses: actions/upload-artifact@v7
+        with:
+          name: draft-release
+          path: |
+            notes.md
+            packages/SHA256SUMS.txt
+          if-no-files-found: error
