@@ -5,6 +5,8 @@
 #include <QString>
 #include <QWidget>
 
+#include <utility>
+
 #include "core/KeyAction.h"
 #include "core/KeyboardShortcutManager.h"
 
@@ -19,10 +21,11 @@ namespace tsuzuku {
 
 // The shortcuts tab of the settings (docs/milestones/M6-thumbnail-mode.md,
 // 快速鍵頁簽, 圖 6): the actions that work now, by context, with their
-// shortcuts. A new shortcut is recorded by pressing it; one that another
-// action uses is not applied until the user chooses to replace (that action
-// then has none). Changes apply to the manager at once, and with it to the
-// actions and menus.
+// shortcuts. A key is recorded by pressing it in a box, one for each key an
+// action may have (docs/milestones/M26-shortcuts-and-mouse.md, 圖 1); one
+// that another action uses is not applied until the user chooses to replace
+// (that action then loses that key, keeping its others). Changes apply to the
+// manager at once, and with it to the actions and menus.
 class ShortcutsPage : public QWidget {
     Q_OBJECT
 
@@ -52,11 +55,22 @@ signals:
 
 protected:
     void showEvent(QShowEvent* event) override;
-    // Esc in the search: clears it first, then closes the settings. In the
-    // shortcut's field, whether a key was pressed.
+    // Esc in the search: clears it first, then closes the settings. In a key
+    // box, whether a key was pressed.
     bool eventFilter(QObject* watched, QEvent* event) override;
 
 private:
+    // A box for a key of the selected action, with its Clear (M26).
+    struct KeyBox {
+        QKeySequenceEdit* edit = nullptr;
+        QPushButton* clear = nullptr;
+        // A key other than a modifier pressed in edit since its editing
+        // ended last (M23).
+        bool key_pressed = false;
+    };
+    // Keys of an action that other actions have, each with those actions.
+    using TakenKeys = QList<std::pair<QKeySequence, QList<ShortcutConflict>>>;
+
     // Shows the actions whose name or key has what is searched for (M15),
     // with their contexts; all of a context whose name has it; and keep
     // (the action just changed). The selected action hidden, none is.
@@ -66,15 +80,24 @@ private:
     // what it left out or changed said.
     void OnExport();
     void OnImport();
-    // Binds sequence to the selected action, or shows the conflict.
-    void TryBind(const QKeySequence& sequence);
-    // The field's editing ended: a key pressed in it is the new shortcut.
-    void OnEditingFinished();
+    // A box's editing ended: a key pressed in it is a key of the action, in
+    // the box's place or after the others.
+    void OnEditingFinished(qsizetype box);
+    // Gives the selected action keys; with ones other actions have, says
+    // which and waits for Replace.
+    void TryApply(const QList<QKeySequence>& keys);
     void OnReplace();
-    void OnClear();
+    // Removes the key of a box: the ones after it move up.
+    void OnClear(qsizetype box);
+    // All the action's keys back to its defaults (M26).
     void OnReset();
     void OnResetAll();
-    void ShowConflict(const QList<ShortcutConflict>& conflicts, const QKeySequence& sequence);
+    // The boxes show keys, in order; a box with one can be cleared.
+    void ShowKeys(const QList<QKeySequence>& keys);
+    void ShowConflict(const TakenKeys& taken, const QList<QKeySequence>& keys);
+    // A key recorded that the action has in another box, or one starting the
+    // same way: nothing to replace.
+    void ShowOwnKey(const QKeySequence& sequence);
     void HideConflict();
     // The shortcuts of every row, in bold where they are not the default.
     void UpdateRows();
@@ -86,15 +109,11 @@ private:
     QLineEdit* search_ = nullptr;
     QTreeWidget* tree_ = nullptr;
     QLabel* selected_ = nullptr;
-    QKeySequenceEdit* edit_ = nullptr;
-    // A key other than a modifier pressed in edit_ since its editing ended
-    // last (M23).
-    bool key_pressed_ = false;
-    QPushButton* clear_ = nullptr;
+    QList<KeyBox> boxes_;  // KeyboardShortcutManager::kMaxShortcuts of them
     QPushButton* reset_ = nullptr;
     QLabel* conflict_ = nullptr;
     QPushButton* replace_ = nullptr;
-    QKeySequence pending_;  // waiting for Replace
+    QList<QKeySequence> pending_;  // the action's keys, waiting for Replace
     bool columns_sized_ = false;
 };
 

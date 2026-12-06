@@ -190,22 +190,13 @@ bool IsValid(const QKeySequence& sequence)
     return true;
 }
 
-// Whether Qt could not tell the two sequences apart: equal, or one is the
-// beginning of the other ("Ctrl+O" and "Ctrl+O, Ctrl+E").
-bool Overlaps(const QKeySequence& a, const QKeySequence& b)
-{
-    if (a.isEmpty() || b.isEmpty()) {
-        return false;
-    }
-    return a.matches(b) != QKeySequence::NoMatch || b.matches(a) != QKeySequence::NoMatch;
-}
-
 // Whether one of sequences overlaps sequence.
 bool AnyOverlaps(const QList<QKeySequence>& sequences, const QKeySequence& sequence)
 {
-    return std::any_of(
-        sequences.cbegin(), sequences.cend(),
-        [&sequence](const QKeySequence& other) { return Overlaps(other, sequence); });
+    return std::any_of(sequences.cbegin(), sequences.cend(),
+                       [&sequence](const QKeySequence& other) {
+                           return KeyboardShortcutManager::Overlaps(other, sequence);
+                       });
 }
 
 // In keyboard_shortcuts: "global.refresh".
@@ -547,6 +538,14 @@ std::optional<KeyAction> KeyboardShortcutManager::GetAction(KeyContext context,
         }
     }
     return std::nullopt;
+}
+
+bool KeyboardShortcutManager::Overlaps(const QKeySequence& a, const QKeySequence& b)
+{
+    if (a.isEmpty() || b.isEmpty()) {
+        return false;
+    }
+    return a.matches(b) != QKeySequence::NoMatch || b.matches(a) != QKeySequence::NoMatch;
 }
 
 QList<ShortcutConflict> KeyboardShortcutManager::GetConflicts(

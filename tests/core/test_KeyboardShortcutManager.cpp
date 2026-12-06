@@ -27,6 +27,7 @@ private slots:
     void getConflicts_emptySequence_hasNone();
     void getConflicts_chordStartingWithAnother_isReported();
     void getConflicts_everyKeyOfAnAction_isChecked();
+    void overlaps_equalOrTheBeginning_only();
     void setShortcuts_conflict_isRefused();
     void setShortcuts_actionNotInContext_isRefused();
     void setShortcuts_freeKeys_updateActionsAndSignal();
@@ -368,6 +369,21 @@ void TestKeyboardShortcutManager::getConflicts_chordStartingWithAnother_isReport
     QCOMPARE(shorter.size(), 1);
     QCOMPARE(shorter[0].action, KeyAction::OpenExternally);
     QVERIFY(changed.GetConflicts(KeyContext::Global, Keys("Ctrl+K, Ctrl+F")).isEmpty());
+}
+
+void TestKeyboardShortcutManager::overlaps_equalOrTheBeginning_only()
+{
+    // The rule of conflicts, also for the keys of one action (M26: the
+    // shortcuts tab checks a key recorded against the action's others).
+    const QKeySequence o = Keys("Ctrl+O");
+    QVERIFY(KeyboardShortcutManager::Overlaps(o, o));
+    QVERIFY(KeyboardShortcutManager::Overlaps(o, Keys("Ctrl+O, Ctrl+E")));
+    QVERIFY(KeyboardShortcutManager::Overlaps(Keys("Ctrl+O, Ctrl+E"), o));
+    QVERIFY(!KeyboardShortcutManager::Overlaps(o, Keys("Ctrl+E")));
+    QVERIFY(!KeyboardShortcutManager::Overlaps(Keys("Ctrl+E, Ctrl+O"), o));  // not its beginning
+    QVERIFY(!KeyboardShortcutManager::Overlaps(Keys("Ctrl+O, Ctrl+E"), Keys("Ctrl+O, Ctrl+F")));
+    QVERIFY(!KeyboardShortcutManager::Overlaps(QKeySequence(), o));
+    QVERIFY(!KeyboardShortcutManager::Overlaps(QKeySequence(), QKeySequence()));
 }
 
 void TestKeyboardShortcutManager::getConflicts_everyKeyOfAnAction_isChecked()

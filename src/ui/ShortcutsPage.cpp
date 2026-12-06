@@ -3,6 +3,7 @@
 #include <QDir>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QGridLayout>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QKeyEvent>
@@ -17,6 +18,7 @@
 #include <QTreeWidget>
 #include <QVBoxLayout>
 
+#include <algorithm>
 #include <optional>
 #include <utility>
 
@@ -166,11 +168,18 @@ ShortcutsPage::ShortcutsPage(KeyboardShortcutManager& shortcuts, QWidget* parent
     tree_->expandAll();
 
     selected_ = new QLabel(this);
-    edit_ = new QKeySequenceEdit(this);
-    edit_->setObjectName(QStringLiteral("shortcutEdit"));
-    edit_->setMaximumSequenceLength(1);  // one key combination, no chords
-    clear_ = new QPushButton(tr("&Clear"), this);
-    clear_->setObjectName(QStringLiteral("shortcutClear"));
+    // A box for each key an action may have, the first the one menus show,
+    // each with its Clear (M26, 圖 1). Clear without a letter: the three would
+    // share it, and a letter is used once on a page (M15).
+    for (qsizetype i = 0; i < KeyboardShortcutManager::kMaxShortcuts; ++i) {
+        KeyBox box;
+        box.edit = new QKeySequenceEdit(this);
+        box.edit->setObjectName(QStringLiteral("shortcutEdit%1").arg(i + 1));
+        box.edit->setMaximumSequenceLength(1);  // one key combination, no chords
+        box.clear = new QPushButton(tr("Clear"), this);
+        box.clear->setObjectName(QStringLiteral("shortcutClear%1").arg(i + 1));
+        boxes_.append(box);
+    }
     reset_ = new QPushButton(tr("Re&set"), this);
     reset_->setObjectName(QStringLiteral("shortcutReset"));
     conflict_ = new QLabel(this);
@@ -186,10 +195,16 @@ ShortcutsPage::ShortcutsPage(KeyboardShortcutManager& shortcuts, QWidget* parent
     auto* reset_all = new QPushButton(tr("Reset &All"), this);
     reset_all->setObjectName(QStringLiteral("shortcutResetAll"));
 
-    auto* edit_row = new QHBoxLayout;
-    edit_row->addWidget(edit_, 1);
-    edit_row->addWidget(clear_);
-    edit_row->addWidget(reset_);
+    // Reset beside the last box, on the right as Replace and Reset All.
+    auto* keys_grid = new QGridLayout;
+    int row = 0;
+    for (const KeyBox& box : std::as_const(boxes_)) {
+        keys_grid->addWidget(box.edit, row, 0);
+        keys_grid->addWidget(box.clear, row, 1);
+        ++row;
+    }
+    keys_grid->addWidget(reset_, row - 1, 2);
+    keys_grid->setColumnStretch(0, 1);
     auto* conflict_row = new QHBoxLayout;
     conflict_row->addWidget(conflict_, 1);
     conflict_row->addWidget(replace_);
@@ -203,15 +218,18 @@ ShortcutsPage::ShortcutsPage(KeyboardShortcutManager& shortcuts, QWidget* parent
     layout->addWidget(search_);
     layout->addWidget(tree_, 1);
     layout->addWidget(selected_);
-    layout->addLayout(edit_row);
+    layout->addLayout(keys_grid);
     layout->addLayout(conflict_row);
     layout->addLayout(bottom_row);
 
     connect(tree_, &QTreeWidget::currentItemChanged, this, &ShortcutsPage::OnCurrentItemChanged);
-    edit_->installEventFilter(this);
-    connect(edit_, &QKeySequenceEdit::editingFinished, this, &ShortcutsPage::OnEditingFinished);
+    for (qsizetype i = 0; i < boxes_.size(); ++i) {
+        boxes_[i].edit->installEventFilter(this);
+        connect(boxes_[i].edit, &QKeySequenceEdit::editingFinished, this,
+                [this, i] { OnEditingFinished(i); });
+        connect(boxes_[i].clear, &QPushButton::clicked, this, [this, i] { OnClear(i); });
+    }
     connect(replace_, &QPushButton::clicked, this, &ShortcutsPage::OnReplace);
-    connect(clear_, &QPushButton::clicked, this, &ShortcutsPage::OnClear);
     connect(reset_, &QPushButton::clicked, this, &ShortcutsPage::OnReset);
     connect(reset_all, &QPushButton::clicked, this, &ShortcutsPage::OnResetAll);
     connect(import_button, &QPushButton::clicked, this, &ShortcutsPage::OnImport);
@@ -243,43 +261,66 @@ bool ShortcutsPage::eventFilter(QObject* watched, QEvent* event)
         search_->clear();
         return true;
     }
-    if (watched == edit_ && event->type() == QEvent::KeyPress) {
-        switch (static_cast<QKeyEvent*>(event)->key()) {
-            case Qt::Key_Control:
-            case Qt::Key_Shift:
-            case Qt::Key_Meta:
-            case Qt::Key_Alt:
-            case Qt::Key_AltGr:
-            case Qt::Key_unknown:
-                break;  // a modifier alone (Shift: the input method's switch)
-            default:
-                key_pressed_ = true;
-                break;
+    if (event->type() == QEvent::KeyPress) {
+        for (KeyBox& box : boxes_) {
+            if (watched != box.edit) {
+                continue;
+            }
+            switch (static_cast<QKeyEvent*>(event)->key()) {
+                case Qt::Key_Control:
+                case Qt::Key_Shift:
+                case Qt::Key_Meta:
+                case Qt::Key_Alt:
+                case Qt::Key_AltGr:
+                case Qt::Key_unknown:
+                    break;  // a modifier alone (Shift: the input method's switch)
+                default:
+                    box.key_pressed = true;
+                    break;
+            }
         }
     }
     return QWidget::eventFilter(watched, event);
 }
 
-void ShortcutsPage::OnEditingFinished()
+void ShortcutsPage::OnEditingFinished(qsizetype box)
 {
-    // Only a key pressed is a new shortcut: a modifier alone (the field
-    // clears at the first key), the focus leaving (Alt+Tab), or a key that
-    // leaves it empty, keeps the shortcut, which the field shows again; Clear
-    // removes it (M23). So the keys of a chord imported, which the field
-    // cannot show, stay when it is only left.
-    const bool pressed = key_pressed_;
-    key_pressed_ = false;
-    const QKeySequence sequence = edit_->keySequence();
-    if (!pressed || sequence.isEmpty()) {
-        // As it was: the key waiting for Replace, or the action's.
-        if (!replace_->isHidden()) {
-            edit_->setKeySequence(pending_);
-        } else if (HasSelection()) {
-            edit_->setKeySequence(shortcuts_.GetShortcut(SelectedContext(), SelectedAction()));
-        }
+    // Only a key pressed is a new key: a modifier alone (the box clears at the
+    // first key), the focus leaving (Alt+Tab), or a key that leaves it empty,
+    // keeps the keys, which the boxes show again; Clear removes one (M23). So
+    // the keys of a chord imported, which a box cannot show whole, stay when
+    // it is only left.
+    const bool pressed = boxes_[box].key_pressed;
+    boxes_[box].key_pressed = false;
+    if (!HasSelection()) {
         return;
     }
-    TryBind(sequence);
+    const QKeySequence sequence = boxes_[box].edit->keySequence();
+    const QList<QKeySequence> keys = shortcuts_.GetShortcuts(SelectedContext(), SelectedAction());
+    if (!pressed || sequence.isEmpty()) {
+        // As they were: the keys waiting for Replace, or the action's.
+        ShowKeys(replace_->isHidden() ? keys : pending_);
+        return;
+    }
+    // In the box's place, or after the others: no gap between them (M26).
+    QList<QKeySequence> others = keys;
+    if (box < others.size()) {
+        if (others[box] == sequence) {  // the same key again
+            HideConflict();
+            ShowKeys(keys);
+            return;
+        }
+        others.removeAt(box);
+    }
+    for (const QKeySequence& other : std::as_const(others)) {
+        if (KeyboardShortcutManager::Overlaps(other, sequence)) {
+            ShowOwnKey(sequence);
+            ShowKeys(keys);
+            return;
+        }
+    }
+    others.insert(std::min(box, others.size()), sequence);
+    TryApply(others);
 }
 
 void ShortcutsPage::Filter(const QTreeWidgetItem* keep)
@@ -515,7 +556,7 @@ QList<ShortcutLoadIssue> ShortcutsPage::Import(const QJsonObject& shortcuts)
     HideConflict();
     const QList<ShortcutLoadIssue> issues = shortcuts_.Load(shortcuts);
     if (HasSelection()) {
-        edit_->setKeySequence(shortcuts_.GetShortcut(SelectedContext(), SelectedAction()));
+        ShowKeys(shortcuts_.GetShortcuts(SelectedContext(), SelectedAction()));
     }
     UpdateRows();
     emit ShortcutsChanged();
@@ -655,39 +696,43 @@ void ShortcutsPage::OnCurrentItemChanged()
 {
     HideConflict();
     const bool selected = HasSelection();
-    edit_->setEnabled(selected);
-    clear_->setEnabled(selected);
+    for (const KeyBox& box : std::as_const(boxes_)) {
+        box.edit->setEnabled(selected);
+    }
     reset_->setEnabled(selected);
     if (!selected) {
         selected_->setText(tr("Choose an action, then press the new shortcut."));
-        edit_->clear();
+        ShowKeys({});
         return;
     }
     selected_->setText(tr("%1: %2").arg(ContextText(SelectedContext()),
                                         ActionText(SelectedContext(), SelectedAction())));
-    edit_->setKeySequence(shortcuts_.GetShortcut(SelectedContext(), SelectedAction()));
+    ShowKeys(shortcuts_.GetShortcuts(SelectedContext(), SelectedAction()));
 }
 
-void ShortcutsPage::TryBind(const QKeySequence& sequence)
+void ShortcutsPage::TryApply(const QList<QKeySequence>& keys)
 {
-    if (!HasSelection()) {
-        return;
-    }
     const KeyContext context = SelectedContext();
     const KeyAction action = SelectedAction();
-    if (sequence == shortcuts_.GetShortcut(context, action)) {
+    if (keys == shortcuts_.GetShortcuts(context, action)) {
         HideConflict();
+        ShowKeys(keys);
         return;
     }
-    const QList<ShortcutConflict> conflicts = shortcuts_.GetConflicts(context, sequence, action);
-    if (!conflicts.isEmpty()) {
-        ShowConflict(conflicts, sequence);
+    TakenKeys taken;
+    for (const QKeySequence& key : keys) {
+        const QList<ShortcutConflict> conflicts = shortcuts_.GetConflicts(context, key, action);
+        if (!conflicts.isEmpty()) {
+            taken.append({key, conflicts});
+        }
+    }
+    if (!taken.isEmpty()) {
+        ShowConflict(taken, keys);
         return;
     }
     HideConflict();
-    // The action's only key, or none (Reset, without a default).
-    shortcuts_.SetShortcuts(context, action,
-                            sequence.isEmpty() ? QList<QKeySequence>() : QList{sequence});
+    shortcuts_.SetShortcuts(context, action, keys);
+    ShowKeys(shortcuts_.GetShortcuts(context, action));
     UpdateRows();
     emit ShortcutsChanged();
 }
@@ -699,27 +744,36 @@ void ShortcutsPage::OnReplace()
     }
     const KeyContext context = SelectedContext();
     const KeyAction action = SelectedAction();
-    // Only that key: the actions keep their others (M26).
-    for (const ShortcutConflict& conflict : shortcuts_.GetConflicts(context, pending_, action)) {
-        shortcuts_.RemoveShortcut(conflict.context, conflict.action, pending_);
+    // Only those keys: the actions keep their others (M26).
+    for (const QKeySequence& key : std::as_const(pending_)) {
+        for (const ShortcutConflict& conflict : shortcuts_.GetConflicts(context, key, action)) {
+            shortcuts_.RemoveShortcut(conflict.context, conflict.action, key);
+        }
     }
-    shortcuts_.SetShortcuts(context, action, {pending_});
+    shortcuts_.SetShortcuts(context, action, pending_);
     HideConflict();
-    edit_->setKeySequence(shortcuts_.GetShortcut(context, action));
+    ShowKeys(shortcuts_.GetShortcuts(context, action));
     UpdateRows();
     emit ShortcutsChanged();
 }
 
-void ShortcutsPage::OnClear()
+void ShortcutsPage::OnClear(qsizetype box)
 {
     if (!HasSelection()) {
         return;
     }
+    // A key waiting for Replace is given up as well (as before M26).
     HideConflict();
-    shortcuts_.SetShortcuts(SelectedContext(), SelectedAction(), {});
-    edit_->clear();
-    UpdateRows();
-    emit ShortcutsChanged();
+    const KeyContext context = SelectedContext();
+    const KeyAction action = SelectedAction();
+    QList<QKeySequence> keys = shortcuts_.GetShortcuts(context, action);
+    if (box < keys.size()) {
+        keys.removeAt(box);
+        shortcuts_.SetShortcuts(context, action, keys);
+        UpdateRows();
+        emit ShortcutsChanged();
+    }
+    ShowKeys(shortcuts_.GetShortcuts(context, action));
 }
 
 void ShortcutsPage::OnReset()
@@ -727,10 +781,7 @@ void ShortcutsPage::OnReset()
     if (!HasSelection()) {
         return;
     }
-    const QKeySequence default_shortcut =
-        KeyboardShortcutManager::GetDefaultShortcuts(SelectedContext(), SelectedAction()).value(0);
-    edit_->setKeySequence(default_shortcut);
-    TryBind(default_shortcut);
+    TryApply(KeyboardShortcutManager::GetDefaultShortcuts(SelectedContext(), SelectedAction()));
 }
 
 void ShortcutsPage::OnResetAll()
@@ -738,31 +789,54 @@ void ShortcutsPage::OnResetAll()
     HideConflict();
     shortcuts_.ResetToDefaults();
     if (HasSelection()) {
-        edit_->setKeySequence(shortcuts_.GetShortcut(SelectedContext(), SelectedAction()));
+        ShowKeys(shortcuts_.GetShortcuts(SelectedContext(), SelectedAction()));
     }
     UpdateRows();
     emit ShortcutsChanged();
 }
 
-void ShortcutsPage::ShowConflict(const QList<ShortcutConflict>& conflicts,
-                                 const QKeySequence& sequence)
+void ShortcutsPage::ShowKeys(const QList<QKeySequence>& keys)
 {
-    QStringList users;
-    for (const ShortcutConflict& conflict : conflicts) {
-        users << tr("“%1: %2”")
-                     .arg(ContextText(conflict.context),
-                          ActionText(conflict.context, conflict.action));
+    const bool selected = HasSelection();
+    for (qsizetype i = 0; i < boxes_.size(); ++i) {
+        boxes_[i].edit->setKeySequence(keys.value(i));
+        boxes_[i].clear->setEnabled(selected && i < keys.size());
     }
-    pending_ = sequence;
-    conflict_->setText(tr("%1 is already used for %2. Replace takes it from there.")
-                           .arg(Native(sequence), users.join(tr(", "))));
+}
+
+void ShortcutsPage::ShowConflict(const TakenKeys& taken, const QList<QKeySequence>& keys)
+{
+    // Each key another action has, with that action (M26: Reset may bring
+    // back more than one).
+    QStringList lines;
+    for (const auto& [key, conflicts] : taken) {
+        QStringList users;
+        for (const ShortcutConflict& conflict : conflicts) {
+            users << tr("“%1: %2”")
+                         .arg(ContextText(conflict.context),
+                              ActionText(conflict.context, conflict.action));
+        }
+        lines << tr("%1 is already used for %2. Replace takes it from there.")
+                     .arg(Native(key), users.join(tr(", ")));
+    }
+    pending_ = keys;
+    conflict_->setText(lines.join(u'\n'));
     conflict_->show();
     replace_->show();
+    ShowKeys(keys);
+}
+
+void ShortcutsPage::ShowOwnKey(const QKeySequence& sequence)
+{
+    pending_.clear();
+    conflict_->setText(tr("%1 is already used for this action.").arg(Native(sequence)));
+    conflict_->show();
+    replace_->hide();
 }
 
 void ShortcutsPage::HideConflict()
 {
-    pending_ = QKeySequence();
+    pending_.clear();
     conflict_->hide();
     replace_->hide();
 }

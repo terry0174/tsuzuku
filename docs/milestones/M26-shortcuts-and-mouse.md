@@ -210,7 +210,7 @@ Ctrl+-、- 也包含數字鍵盤的 -，Ctrl++、+ 也包含數字鍵盤的 +（
 - [x] 1. 多組按鍵的資料（設計重點 1.1～1.3）：`KeyboardShortcutManager` 每個動作一個清單、`setShortcuts()`，衝突與讀設定的兩個階段以每一組判斷；用到單一按鍵的地方（說明文字中的按鍵等）改用第一組。要加的測試：`test_KeyboardShortcutManager`：兩組、三組都觸發；第四組被拒；衝突以每一組；改過的按鍵拿走沒改的動作的預設時只少那一組；全域與模式的規則以每一組
 - [x] 2. settings.json 與快速鍵檔的格式（1.4～1.6）。要加的測試：`test_KeyboardShortcutManager`、`test_ShortcutFile`：存讀的來回（全部的動作、各種按鍵，沒有、一組、多組）；1.0 的設定與快速鍵檔照常讀；陣列中不是按鍵的值略過、其他組保留；超過三組
 - [x] 3. 寫死的按鍵收進表中、新的預設（設計重點 2，表 1）：先以小程式在 Windows 實機確認 2.8 的比對。要加的測試：`test_PreviewPanel`、`test_ReadingPanel`、`test_ThumbnailPanel`、`test_MainWindow`：表 1 的每一組有效（數字鍵盤的按鍵加上 `KeypadModifier` 送）；取消之後沒有作用（原本取消不了）；Esc 先離開全螢幕；預設之間沒有衝突
-- [ ] 4. 快速鍵頁簽（設計重點 6.3，圖 1）。要加的測試：`test_SettingsDialog`：清單顯示全部的組、搜尋比對每一組、三個錄製框、清除一組、重設、衝突與取代只拿走那一組、匯入匯出多組
+- [x] 4. 快速鍵頁簽（設計重點 6.3，圖 1）。要加的測試：`test_SettingsDialog`：清單顯示全部的組、搜尋比對每一組、三個錄製框、清除一組、重設、衝突與取代只拿走那一組、匯入匯出多組
 - [ ] 5. 滑鼠的設定（3.6）：`Settings` 的新項目。要加的測試：`test_Settings`：預設、存讀、1.0 的 `preview_click_to_turn`、不認得的動作名稱用預設
 - [ ] 6. 滑鼠的動作（3.1～3.5）：雙擊、中鍵、右鍵、側鍵照設定；右鍵指定動作時，Shift+右鍵開啟右鍵選單。要加的測試：`test_PreviewPanel`、`test_ReadingPanel`、`test_MainWindow`：每一項照設定觸發動作；中鍵預設切換全螢幕；右鍵指定動作時不出現右鍵選單、Shift+右鍵出現；點擊翻頁時雙擊照舊翻兩頁；縮圖模式的側鍵照舊
 - [ ] 7. 點擊翻頁的版型與接縫（4）。要加的測試：`test_PreviewPanel`：四種版型；雙頁兩頁寬度不同時，點右頁靠接縫的地方是下一頁（修改前是上一頁）；單頁、旋轉 90 度、接縫在畫面外時以正中間為界
@@ -285,6 +285,12 @@ Ctrl+-、- 也包含數字鍵盤的 -，Ctrl++、+ 也包含數字鍵盤的 +（
 10. **「離開」的 Esc 取消之後**：全螢幕時 Esc 照舊離開全螢幕（視窗中固定的 Esc，同縮圖模式，設計重點 2.6），但不再回到縮圖模式；不在全螢幕時沒有作用。全螢幕時總有離開的按鍵
 11. **右鍵選單的「回到縮圖模式」**顯示那個模式「離開」的第一組按鍵（原本固定顯示 Esc）；沒有按鍵時只有名稱
 12. **「離開」在快速鍵清單中的位置**：預覽、閱讀模式都在「顯示或隱藏控制列」之後
+13. **錄製框錄到的按鍵**（Windows 10 實機，美式鍵盤配置，以小程式確認）：Shift+= 錄成「+」；數字鍵盤的按鍵不帶「數字鍵盤」：+、-、Enter、3 錄成「+」「-」「Enter」「3」，Num Lock 關閉時的 PageDown 錄成「PgDown」，Ctrl＋數字鍵盤的 + 是「Ctrl++」，Alt＋數字鍵盤的 Enter 是「Alt+Enter」（可以這樣加成「切換全螢幕」的第三組，實作時的決定 9）。與表 1 的預設一致，錄的按鍵兩個鍵盤都有效。例外是 Ctrl+Shift+=：錄成「Ctrl+Shift+=」，在美式鍵盤上與預設的「Ctrl++」是同一個鍵，衝突的檢查比對寫出的按鍵看不出來，兩個都有效時按了都不觸發（Qt 視為不明確）。只發生在自己錄 Ctrl+Shift+= 給縮圖、預覽、閱讀模式或全域的動作時；不處理，交付時說明
+14. **錄在空的錄製框**：接在已有的按鍵之後（例如只有一組時錄在第三個，成為第二組），按鍵之間沒有空位，第一組一直是選單中顯示的那組。清除一組時，後面的往前移
+15. **錄的按鍵是這個動作另一組已有的**（或開頭相同，Qt 分不出來）：不改，說明「%1 已用於這個動作。」，沒有「取代」。錄在同一個框、與原本相同時不說明
+16. **三個「清除」沒有字母**：同一頁一個字母只用一次（M15），三個按鈕不能共用 C。原本的 Alt+C 沒有了，以 Tab 移到「清除」
+17. **重設時預設的某一組已給了其他動作**：同錄製時的衝突，每一組說明一行（哪個動作），「取代」只從那些動作拿走那幾組；錄製框先顯示預設，取代之後才套用
+18. **等「取代」時按「清除」或錄另一組**：放棄等待的那組（同 1.0）；「清除」照常清除那一框原本的按鍵
 
 ## 工作紀錄
 
@@ -311,3 +317,8 @@ Ctrl+-、- 也包含數字鍵盤的 -，Ctrl++、+ 也包含數字鍵盤的 +（
 - 遇到的問題：`QApplication::sendEvent()` 會把事件改為非自發的，`QSpontaneKeyEvent::setSpontaneous()` 之後要以 `notify()` 送（同 `test_SettingsDialog` 的滾輪）。`test_MainWindow` 的 `hideCursorIfIdle_pointerOverAnotherWindowOfTheProgram_staysAndComesBack` 也是先設自發再 `sendEvent()`，實際送的不是自發的；測試通過，是否影響它的檢查未確認，不在這個節點的範圍，記下來
 - 工作項目 4 之前的暫時狀態：快速鍵頁簽的錄製框仍是一個，「重設」只回到預設的第一組（實作時的決定 6）；表 1 的預設有多組之後，在頁簽上重設這些動作只剩第一組。工作項目 4 改為全部
 - 下一步：工作項目 4（快速鍵頁簽的三個錄製框；先確認錄製框錄到的數字鍵盤按鍵）
+- 工作項目 4 完成：快速鍵頁簽三個錄製框，各有「清除」；錄在有按鍵的框取代那一組，錄在空的框接在後面；「重設」回到全部的預設；衝突時說明每一組與哪個動作，「取代」只拿走那幾組。`KeyboardShortcutManager::Overlaps()` 改為公開，頁簽以同一條規則檢查同一個動作的其他組。錄製框錄到的按鍵先以小程式在 Windows 實機確認（`build/scratch/keymatch/keyrecord`）。實作時的決定 13～18
+- 截圖（`build/scratch/m26-item4`：系統的字體、32 點、英文的介面）：對話框的大小與修改前相同（系統的字體 725 × 587、32 點 1920 × 1016；英文 909 × 587），清單變矮（系統的字體約少 60 像素）讓出兩列錄製框；「重設」在第三列的右邊，與「取代」「全部重設」靠右對齊（圖 1）
+- 新的測試（`test_SettingsDialog`）：三個錄製框依序顯示、沒有按鍵的框不能清除；錄在空的框接在後面；錄在有按鍵的框只取代那一組；錄這個動作已有的按鍵不改；清除一組；重設回到全部的預設；衝突與重設時「取代」只拿走那一組；等「取代」時錄另一組；匯出匯入多組；數字鍵盤的按鍵錄成不帶「數字鍵盤」的；只按修飾鍵時空的框不加按鍵。`test_KeyboardShortcutManager` 的 `overlaps_equalOrTheBeginning_only`
+- 改了的既有測試（`test_SettingsDialog`）：`shortcuts_tab_fromTheTopDown` 的 Tab 順序多了錄製框（沒有按鍵的框的「清除」停用，Tab 跳過）；`shortcuts_searchHidesTheSelected_noneSelected` 檢查三個錄製框；錄製框與「清除」的物件名稱改為 `shortcutEdit1`～`3`、`shortcutClear1`～`3`，`shortcuts_clearAndReset_removeAndRestore`、`shortcuts_onlyAModifierPressed_keepsTheShortcut`、`shortcuts_focusLeftAfterAModifier_keepsTheShortcut`、`shortcuts_chordImported_keptWhenItsFieldIsLeft`、`notes_overlayKeyChangedOnItsTab_sayTheNewKey` 用第一個，檢查的內容不變
+- 下一步：project_plan 的 `ShortcutsPage` 草圖跟著實作更新；滑鼠的部分（工作項目 5 之前）；工作項目 5

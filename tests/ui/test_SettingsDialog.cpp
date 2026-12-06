@@ -191,6 +191,17 @@ private slots:
     void shortcuts_focusLeftAfterAModifier_keepsTheShortcut();
     void shortcuts_chordImported_keptWhenItsFieldIsLeft();
     void shortcuts_resetAll_restoresTheDefaults();
+    void shortcuts_keyBoxes_showTheKeysInOrder();
+    void shortcuts_recordedInAnEmptyBox_addedAfterTheOthers();
+    void shortcuts_recordedOverAKey_replacesOnlyIt();
+    void shortcuts_recordedKeyTheActionHas_changesNothing();
+    void shortcuts_clearOneBox_removesOnlyItsKey();
+    void shortcuts_reset_restoresEveryDefaultKey();
+    void shortcuts_conflictAndReset_replaceTakesOnlyThatKey();
+    void shortcuts_conflictWaiting_anotherKeyRecorded_dropsIt();
+    void shortcuts_exportThenImport_severalKeys_theSame();
+    void shortcuts_keypadKey_recordedWithoutTheKeypad();
+    void shortcuts_onlyAModifierInAnEmptyBox_addsNothing();
 
 private:
     // The row of an action on the shortcuts tab, by its name.
@@ -205,12 +216,31 @@ private:
     {
         Find<QTreeWidget>(dialog, "shortcutTree")->setCurrentItem(ShortcutItem(dialog, name));
     }
-    // Records sequence for the selected action, as pressing the keys in the
-    // box does: a key pressed there (not a modifier alone, M23), which ends
-    // with sequence.
-    static void Record(const SettingsDialog& dialog, const QKeySequence& sequence)
+    // The key boxes of the shortcuts tab, 1 to 3, and their Clear (M26).
+    static QKeySequenceEdit* KeyBox(const SettingsDialog& dialog, int box)
     {
-        QKeySequenceEdit* edit = Find<QKeySequenceEdit>(dialog, "shortcutEdit");
+        return Find<QKeySequenceEdit>(dialog,
+                                      ("shortcutEdit" + QByteArray::number(box)).constData());
+    }
+    static QPushButton* ClearButton(const SettingsDialog& dialog, int box)
+    {
+        return Find<QPushButton>(dialog, ("shortcutClear" + QByteArray::number(box)).constData());
+    }
+    // What the three boxes show, as settings.json writes keys.
+    static QStringList BoxKeys(const SettingsDialog& dialog)
+    {
+        QStringList keys;
+        for (int box = 1; box <= 3; ++box) {
+            keys << KeyBox(dialog, box)->keySequence().toString(QKeySequence::PortableText);
+        }
+        return keys;
+    }
+    // Records sequence in a box for the selected action, as pressing the keys
+    // there does: a key pressed (not a modifier alone, M23), which ends with
+    // sequence.
+    static void Record(const SettingsDialog& dialog, const QKeySequence& sequence, int box = 1)
+    {
+        QKeySequenceEdit* edit = KeyBox(dialog, box);
         QKeyEvent press(QEvent::KeyPress, sequence[0].key(), sequence[0].keyboardModifiers());
         QApplication::sendEvent(edit, &press);
         edit->setKeySequence(sequence);
@@ -1558,11 +1588,14 @@ void TestSettingsDialog::shortcuts_searchHidesTheSelected_noneSelected()
     // search.
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
     SelectShortcut(dialog, QStringLiteral("Refresh"));
-    auto* edit = Find<QKeySequenceEdit>(dialog, "shortcutEdit");
-    QVERIFY(edit->isEnabled());
+    for (int box = 1; box <= 3; ++box) {
+        QVERIFY(KeyBox(dialog, box)->isEnabled());
+    }
     Find<QLineEdit>(dialog, "shortcutSearch")->setText(QStringLiteral("folder"));
     QVERIFY(Find<QTreeWidget>(dialog, "shortcutTree")->currentItem() == nullptr);
-    QVERIFY(!edit->isEnabled());
+    for (int box = 1; box <= 3; ++box) {
+        QVERIFY(!KeyBox(dialog, box)->isEnabled());  // M26: each of the three
+    }
 }
 
 void TestSettingsDialog::shortcuts_searchThenKeysChange_listedByTheKeysNow()
@@ -1609,14 +1642,16 @@ void TestSettingsDialog::shortcuts_severalKeys_listedAndFoundByEach()
 void TestSettingsDialog::shortcuts_tab_fromTheTopDown()
 {
     // Tab goes as the controls are laid out: the search at the top first (it
-    // came last, M15), the buttons at the bottom from the left.
+    // came last, M15), the buttons at the bottom from the left. The key boxes
+    // one after the other, each with its Clear (M26): Refresh has one key, the
+    // other two boxes nothing to clear.
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
     ShowOnTab(dialog, QStringLiteral("&Keyboard Shortcuts"));
     SelectShortcut(dialog, QStringLiteral("Refresh"));  // its buttons usable
     QTabBar* bar = Find<QTabWidget>(dialog, "settingsTabs")->tabBar();
     bar->setFocus();
     QStringList order;
-    for (int step = 0; step < 8; ++step) {
+    for (int step = 0; step < 10; ++step) {
         QTest::keyClick(dialog.focusWidget(), Qt::Key_Tab);
         const QWidget* focus = dialog.focusWidget();
         while (focus != nullptr && !focus->objectName().startsWith(QLatin1String("shortcut"))) {
@@ -1626,7 +1661,8 @@ void TestSettingsDialog::shortcuts_tab_fromTheTopDown()
     }
     QCOMPARE(order,
              (QStringList{QStringLiteral("shortcutSearch"), QStringLiteral("shortcutTree"),
-                          QStringLiteral("shortcutEdit"), QStringLiteral("shortcutClear"),
+                          QStringLiteral("shortcutEdit1"), QStringLiteral("shortcutClear1"),
+                          QStringLiteral("shortcutEdit2"), QStringLiteral("shortcutEdit3"),
                           QStringLiteral("shortcutReset"), QStringLiteral("shortcutImport"),
                           QStringLiteral("shortcutExport"), QStringLiteral("shortcutResetAll")}));
 }
@@ -1848,7 +1884,7 @@ void TestSettingsDialog::shortcuts_clearAndReset_removeAndRestore()
 {
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
     SelectShortcut(dialog, QStringLiteral("Refresh"));
-    Find<QPushButton>(dialog, "shortcutClear")->click();
+    ClearButton(dialog, 1)->click();
     QVERIFY(shortcuts_->GetShortcut(KeyContext::Global, KeyAction::Refresh).isEmpty());
     QVERIFY(ShortcutItem(dialog, QStringLiteral("Refresh"))->text(1).isEmpty());
     QCOMPARE(settings_->GetKeyboardShortcuts(), shortcuts_->SaveToSettings());
@@ -1865,7 +1901,7 @@ void TestSettingsDialog::shortcuts_onlyAModifierPressed_keepsTheShortcut()
     // shortcut was removed and saved. A modifier alone records nothing.
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
     SelectShortcut(dialog, QStringLiteral("Refresh"));
-    QKeySequenceEdit* edit = Find<QKeySequenceEdit>(dialog, "shortcutEdit");
+    QKeySequenceEdit* edit = KeyBox(dialog, 1);
     QSignalSpy finished(edit, &QKeySequenceEdit::editingFinished);
     QTest::keyPress(edit, Qt::Key_Shift);
     QTest::keyRelease(edit, Qt::Key_Shift);
@@ -1881,7 +1917,7 @@ void TestSettingsDialog::shortcuts_focusLeftAfterAModifier_keepsTheShortcut()
     // M23: Alt, and the field left (Alt+Tab to another window): as above.
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
     SelectShortcut(dialog, QStringLiteral("Refresh"));
-    QKeySequenceEdit* edit = Find<QKeySequenceEdit>(dialog, "shortcutEdit");
+    QKeySequenceEdit* edit = KeyBox(dialog, 1);
     QSignalSpy finished(edit, &QKeySequenceEdit::editingFinished);
     QTest::keyPress(edit, Qt::Key_Alt);
     QFocusEvent out(QEvent::FocusOut, Qt::ActiveWindowFocusReason);
@@ -1902,7 +1938,7 @@ void TestSettingsDialog::shortcuts_chordImported_keptWhenItsFieldIsLeft()
     QVERIFY(shortcuts_->SetShortcuts(KeyContext::Global, KeyAction::Refresh, {chord}));
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
     SelectShortcut(dialog, QStringLiteral("Refresh"));
-    QKeySequenceEdit* edit = Find<QKeySequenceEdit>(dialog, "shortcutEdit");
+    QKeySequenceEdit* edit = KeyBox(dialog, 1);
     QFocusEvent out(QEvent::FocusOut, Qt::MouseFocusReason);
     QApplication::sendEvent(edit, &out);
     QCOMPARE(shortcuts_->GetShortcut(KeyContext::Global, KeyAction::Refresh), chord);
@@ -1919,6 +1955,258 @@ void TestSettingsDialog::shortcuts_resetAll_restoresTheDefaults()
     QVERIFY(settings_->GetKeyboardShortcuts().isEmpty());
     QCOMPARE(ShortcutItem(dialog, QStringLiteral("Select All"))->text(1),
              Native(QKeySequence(Qt::CTRL | Qt::Key_A)));
+}
+
+void TestSettingsDialog::shortcuts_keyBoxes_showTheKeysInOrder()
+{
+    // M26 (設計重點 6.3, 圖 1): a box for each key of the selected action, the
+    // first the one menus show; a box without a key has nothing to clear.
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+    for (int box = 1; box <= 3; ++box) {
+        QVERIFY(!KeyBox(dialog, box)->isEnabled());  // no action chosen
+        QVERIFY(!ClearButton(dialog, box)->isEnabled());
+    }
+    SelectShortcut(dialog, QStringLiteral("Zoom In"));  // the preview mode's
+    QCOMPARE(BoxKeys(dialog), (QStringList{QStringLiteral("Ctrl+="), QStringLiteral("Ctrl++"),
+                                           QStringLiteral("+")}));
+    for (int box = 1; box <= 3; ++box) {
+        QVERIFY(KeyBox(dialog, box)->isEnabled());
+        QVERIFY(ClearButton(dialog, box)->isEnabled());
+    }
+    SelectShortcut(dialog, QStringLiteral("Next Page"));
+    QCOMPARE(BoxKeys(dialog),
+             (QStringList{QStringLiteral("Right"), QStringLiteral("PgDown"), QString()}));
+    QVERIFY(ClearButton(dialog, 2)->isEnabled());
+    QVERIFY(!ClearButton(dialog, 3)->isEnabled());
+    QVERIFY(KeyBox(dialog, 3)->isEnabled());                      // to add a key
+    SelectShortcut(dialog, QStringLiteral("Type In the Scale"));  // none
+    QCOMPARE(BoxKeys(dialog), (QStringList{QString(), QString(), QString()}));
+    QVERIFY(KeyBox(dialog, 1)->isEnabled());
+    QVERIFY(!ClearButton(dialog, 1)->isEnabled());
+}
+
+void TestSettingsDialog::shortcuts_recordedInAnEmptyBox_addedAfterTheOthers()
+{
+    // M26: the action's keys stay in order, without a gap.
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+    QSignalSpy changed(&dialog, &SettingsDialog::SettingsChanged);
+    SelectShortcut(dialog, QStringLiteral("Refresh"));
+    Record(dialog, QKeySequence(Qt::Key_F6), 3);
+    QCOMPARE(shortcuts_->GetShortcuts(KeyContext::Global, KeyAction::Refresh),
+             (QList<QKeySequence>{QKeySequence(Qt::Key_F5), QKeySequence(Qt::Key_F6)}));
+    QCOMPARE(BoxKeys(dialog), (QStringList{QStringLiteral("F5"), QStringLiteral("F6"), QString()}));
+    QVERIFY(ClearButton(dialog, 2)->isEnabled());
+    QTreeWidgetItem* item = ShortcutItem(dialog, QStringLiteral("Refresh"));
+    QCOMPARE(item->text(1), QStringLiteral("%1, %2").arg(Native(QKeySequence(Qt::Key_F5)),
+                                                         Native(QKeySequence(Qt::Key_F6))));
+    QVERIFY(item->font(1).bold());  // not the default
+    QCOMPARE(settings_->GetKeyboardShortcuts(), shortcuts_->SaveToSettings());
+    QCOMPARE(changed.count(), 1);
+}
+
+void TestSettingsDialog::shortcuts_recordedOverAKey_replacesOnlyIt()
+{
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+    SelectShortcut(dialog, QStringLiteral("Next Page"));
+    Record(dialog, QKeySequence(Qt::Key_N), 1);
+    QCOMPARE(shortcuts_->GetShortcuts(KeyContext::PreviewMode, KeyAction::NextImage),
+             (QList<QKeySequence>{QKeySequence(Qt::Key_N), QKeySequence(Qt::Key_PageDown)}));
+    QCOMPARE(BoxKeys(dialog),
+             (QStringList{QStringLiteral("N"), QStringLiteral("PgDown"), QString()}));
+    Record(dialog, QKeySequence(Qt::Key_J), 2);
+    QCOMPARE(shortcuts_->GetShortcuts(KeyContext::PreviewMode, KeyAction::NextImage),
+             (QList<QKeySequence>{QKeySequence(Qt::Key_N), QKeySequence(Qt::Key_J)}));
+    QCOMPARE(settings_->GetKeyboardShortcuts(), shortcuts_->SaveToSettings());
+}
+
+void TestSettingsDialog::shortcuts_recordedKeyTheActionHas_changesNothing()
+{
+    // A key the action has in another box: two of them would be one key
+    // twice (M26, 實作時的決定). Said, without Replace.
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+    QSignalSpy changed(&dialog, &SettingsDialog::SettingsChanged);
+    SelectShortcut(dialog, QStringLiteral("Next Page"));
+    Record(dialog, QKeySequence(Qt::Key_PageDown), 1);
+    QCOMPARE(shortcuts_->GetShortcuts(KeyContext::PreviewMode, KeyAction::NextImage),
+             (QList<QKeySequence>{QKeySequence(Qt::Key_Right), QKeySequence(Qt::Key_PageDown)}));
+    QCOMPARE(BoxKeys(dialog),
+             (QStringList{QStringLiteral("Right"), QStringLiteral("PgDown"), QString()}));
+    const QLabel* conflict = Find<QLabel>(dialog, "shortcutConflict");
+    QVERIFY(!conflict->isHidden());
+    QCOMPARE(conflict->text(), QStringLiteral("%1 is already used for this action.")
+                                   .arg(Native(QKeySequence(Qt::Key_PageDown))));
+    QVERIFY(Find<QPushButton>(dialog, "shortcutReplace")->isHidden());
+    QCOMPARE(changed.count(), 0);
+    Record(dialog, QKeySequence(Qt::Key_Right), 1);  // its own key again
+    QVERIFY(conflict->isHidden());
+    QCOMPARE(changed.count(), 0);
+}
+
+void TestSettingsDialog::shortcuts_clearOneBox_removesOnlyItsKey()
+{
+    // M26: the keys after it move up.
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+    QSignalSpy changed(&dialog, &SettingsDialog::SettingsChanged);
+    SelectShortcut(dialog, QStringLiteral("Zoom In"));
+    ClearButton(dialog, 2)->click();
+    QCOMPARE(
+        shortcuts_->GetShortcuts(KeyContext::PreviewMode, KeyAction::ZoomIn),
+        (QList<QKeySequence>{QKeySequence(Qt::CTRL | Qt::Key_Equal), QKeySequence(Qt::Key_Plus)}));
+    QCOMPARE(BoxKeys(dialog),
+             (QStringList{QStringLiteral("Ctrl+="), QStringLiteral("+"), QString()}));
+    QVERIFY(!ClearButton(dialog, 3)->isEnabled());
+    ClearButton(dialog, 1)->click();
+    QCOMPARE(shortcuts_->GetShortcuts(KeyContext::PreviewMode, KeyAction::ZoomIn),
+             (QList<QKeySequence>{QKeySequence(Qt::Key_Plus)}));
+    QCOMPARE(settings_->GetKeyboardShortcuts(), shortcuts_->SaveToSettings());
+    QCOMPARE(changed.count(), 2);
+}
+
+void TestSettingsDialog::shortcuts_reset_restoresEveryDefaultKey()
+{
+    // M26 (設計重點 6.3): all the action's keys, not only its first.
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+    SelectShortcut(dialog, QStringLiteral("Next Page"));
+    Record(dialog, QKeySequence(Qt::Key_N), 3);
+    ClearButton(dialog, 1)->click();
+    QCOMPARE(shortcuts_->GetShortcuts(KeyContext::PreviewMode, KeyAction::NextImage),
+             (QList<QKeySequence>{QKeySequence(Qt::Key_PageDown), QKeySequence(Qt::Key_N)}));
+    Find<QPushButton>(dialog, "shortcutReset")->click();
+    QCOMPARE(shortcuts_->GetShortcuts(KeyContext::PreviewMode, KeyAction::NextImage),
+             (QList<QKeySequence>{QKeySequence(Qt::Key_Right), QKeySequence(Qt::Key_PageDown)}));
+    QCOMPARE(BoxKeys(dialog),
+             (QStringList{QStringLiteral("Right"), QStringLiteral("PgDown"), QString()}));
+    QVERIFY(settings_->GetKeyboardShortcuts().isEmpty());
+    QVERIFY(!ShortcutItem(dialog, QStringLiteral("Next Page"))->font(1).bold());
+}
+
+void TestSettingsDialog::shortcuts_conflictAndReset_replaceTakesOnlyThatKey()
+{
+    // M26 (設計重點 6.3): Replace takes the key from the other action, which
+    // keeps its others; so does Reset, a default key taken elsewhere since.
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+    const QLabel* conflict = Find<QLabel>(dialog, "shortcutConflict");
+    QPushButton* replace = Find<QPushButton>(dialog, "shortcutReplace");
+    SelectShortcut(dialog, QStringLiteral("Page Down"));  // the preview mode's, Space
+    Record(dialog, QKeySequence(Qt::Key_PageDown), 2);
+    QVERIFY(!conflict->isHidden() && !replace->isHidden());
+    QCOMPARE(conflict->text(),
+             QStringLiteral("%1 is already used for “Preview Mode: Next Page”. Replace takes it "
+                            "from there.")
+                 .arg(Native(QKeySequence(Qt::Key_PageDown))));
+    QCOMPARE(BoxKeys(dialog),  // waiting for Replace
+             (QStringList{QStringLiteral("Space"), QStringLiteral("PgDown"), QString()}));
+    QCOMPARE(shortcuts_->GetShortcuts(KeyContext::PreviewMode, KeyAction::PageDown),
+             (QList<QKeySequence>{QKeySequence(Qt::Key_Space)}));
+    replace->click();
+    QCOMPARE(shortcuts_->GetShortcuts(KeyContext::PreviewMode, KeyAction::PageDown),
+             (QList<QKeySequence>{QKeySequence(Qt::Key_Space), QKeySequence(Qt::Key_PageDown)}));
+    QCOMPARE(shortcuts_->GetShortcuts(KeyContext::PreviewMode, KeyAction::NextImage),
+             (QList<QKeySequence>{QKeySequence(Qt::Key_Right)}));
+    QCOMPARE(ShortcutItem(dialog, QStringLiteral("Next Page"))->text(1),
+             Native(QKeySequence(Qt::Key_Right)));
+    QVERIFY(conflict->isHidden() && replace->isHidden());
+
+    SelectShortcut(dialog, QStringLiteral("Next Page"));
+    Find<QPushButton>(dialog, "shortcutReset")->click();
+    QVERIFY(!conflict->isHidden() && !replace->isHidden());
+    QCOMPARE(conflict->text(),
+             QStringLiteral("%1 is already used for “Preview Mode: Page Down”. Replace takes it "
+                            "from there.")
+                 .arg(Native(QKeySequence(Qt::Key_PageDown))));
+    QCOMPARE(BoxKeys(dialog),
+             (QStringList{QStringLiteral("Right"), QStringLiteral("PgDown"), QString()}));
+    QCOMPARE(shortcuts_->GetShortcuts(KeyContext::PreviewMode, KeyAction::NextImage),
+             (QList<QKeySequence>{QKeySequence(Qt::Key_Right)}));
+    replace->click();
+    QCOMPARE(shortcuts_->GetShortcuts(KeyContext::PreviewMode, KeyAction::NextImage),
+             (QList<QKeySequence>{QKeySequence(Qt::Key_Right), QKeySequence(Qt::Key_PageDown)}));
+    QCOMPARE(shortcuts_->GetShortcuts(KeyContext::PreviewMode, KeyAction::PageDown),
+             (QList<QKeySequence>{QKeySequence(Qt::Key_Space)}));
+    QVERIFY(settings_->GetKeyboardShortcuts().isEmpty());  // the defaults again
+}
+
+void TestSettingsDialog::shortcuts_conflictWaiting_anotherKeyRecorded_dropsIt()
+{
+    // A key recorded while another waits for Replace: the one waiting is
+    // given up, its box shows the action's key again.
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+    SelectShortcut(dialog, QStringLiteral("Refresh"));
+    Record(dialog, QKeySequence(Qt::Key_Delete), 2);
+    QVERIFY(!Find<QPushButton>(dialog, "shortcutReplace")->isHidden());
+    Record(dialog, QKeySequence(Qt::Key_F6), 3);
+    QVERIFY(Find<QPushButton>(dialog, "shortcutReplace")->isHidden());
+    QVERIFY(Find<QLabel>(dialog, "shortcutConflict")->isHidden());
+    QCOMPARE(shortcuts_->GetShortcuts(KeyContext::Global, KeyAction::Refresh),
+             (QList<QKeySequence>{QKeySequence(Qt::Key_F5), QKeySequence(Qt::Key_F6)}));
+    QCOMPARE(BoxKeys(dialog), (QStringList{QStringLiteral("F5"), QStringLiteral("F6"), QString()}));
+    QCOMPARE(shortcuts_->GetShortcuts(KeyContext::Global, KeyAction::MoveToTrash),
+             (QList<QKeySequence>{QKeySequence(Qt::Key_Delete)}));
+}
+
+void TestSettingsDialog::shortcuts_exportThenImport_severalKeys_theSame()
+{
+    // M26: an action's keys, all of them, in their order.
+    const QList<QKeySequence> next{QKeySequence(Qt::Key_Right), QKeySequence(Qt::Key_PageDown),
+                                   QKeySequence(Qt::Key_N)};
+    const QList<QKeySequence> refresh{QKeySequence(Qt::Key_F6), QKeySequence(Qt::Key_F5)};
+    QVERIFY(shortcuts_->SetShortcuts(KeyContext::PreviewMode, KeyAction::NextImage, next));
+    QVERIFY(shortcuts_->SetShortcuts(KeyContext::Global, KeyAction::Refresh, refresh));
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+    auto* page = dialog.findChild<ShortcutsPage*>();
+    QVERIFY(page != nullptr);
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath(QStringLiteral("shortcuts.json"));
+    QString error;
+    QVERIFY2(page->ExportTo(path, &error), qPrintable(error));
+
+    SelectShortcut(dialog, QStringLiteral("Refresh"));
+    Find<QPushButton>(dialog, "shortcutResetAll")->click();
+    QCOMPARE(BoxKeys(dialog), (QStringList{QStringLiteral("F5"), QString(), QString()}));
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    const std::optional<QJsonObject> read = ReadShortcutFile(file.readAll());
+    QVERIFY(read.has_value());
+    QVERIFY(page->Import(*read).isEmpty());
+    QCOMPARE(shortcuts_->GetShortcuts(KeyContext::PreviewMode, KeyAction::NextImage), next);
+    QCOMPARE(shortcuts_->GetShortcuts(KeyContext::Global, KeyAction::Refresh), refresh);
+    QCOMPARE(BoxKeys(dialog), (QStringList{QStringLiteral("F6"), QStringLiteral("F5"), QString()}));
+    QCOMPARE(settings_->GetKeyboardShortcuts(), shortcuts_->SaveToSettings());
+    SelectShortcut(dialog, QStringLiteral("Next Page"));
+    QCOMPARE(BoxKeys(dialog),
+             (QStringList{QStringLiteral("Right"), QStringLiteral("PgDown"), QStringLiteral("N")}));
+}
+
+void TestSettingsDialog::shortcuts_keypadKey_recordedWithoutTheKeypad()
+{
+    // As Windows gives the key box the keypad's keys (M26, 實作時的決定):
+    // without "keypad", so that they are those of both keyboards, as the
+    // defaults are. The thumbnail mode's action, no + there.
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+    SelectShortcut(dialog, QStringLiteral("Select All"));
+    QKeySequenceEdit* box = KeyBox(dialog, 2);
+    QSignalSpy finished(box, &QKeySequenceEdit::editingFinished);
+    QTest::keyClick(box, Qt::Key_Plus, Qt::KeypadModifier);
+    QTRY_COMPARE(finished.count(), 1);  // at once: one key is all a box takes
+    QCOMPARE(shortcuts_->GetShortcuts(KeyContext::ThumbnailMode, KeyAction::SelectAll),
+             (QList<QKeySequence>{QKeySequence(Qt::CTRL | Qt::Key_A), QKeySequence(Qt::Key_Plus)}));
+}
+
+void TestSettingsDialog::shortcuts_onlyAModifierInAnEmptyBox_addsNothing()
+{
+    // M23's Shift alone, in a box without a key (M26).
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+    SelectShortcut(dialog, QStringLiteral("Refresh"));
+    QKeySequenceEdit* box = KeyBox(dialog, 3);
+    QSignalSpy finished(box, &QKeySequenceEdit::editingFinished);
+    QTest::keyPress(box, Qt::Key_Shift);
+    QTest::keyRelease(box, Qt::Key_Shift);
+    QVERIFY(finished.wait());  // a second after it is let go
+    QCOMPARE(shortcuts_->GetShortcuts(KeyContext::Global, KeyAction::Refresh),
+             (QList<QKeySequence>{QKeySequence(Qt::Key_F5)}));
+    QCOMPARE(BoxKeys(dialog), (QStringList{QStringLiteral("F5"), QString(), QString()}));
+    QVERIFY(settings_->GetKeyboardShortcuts().isEmpty());
 }
 
 void TestSettingsDialog::construct_tabs_areGeneralThumbnailsFileOperationsAndAdvanced()
@@ -2682,7 +2970,7 @@ void TestSettingsDialog::notes_overlayKeyChangedOnItsTab_sayTheNewKey()
     QCOMPARE(shortcuts_->GetShortcut(KeyContext::Global, KeyAction::ToggleDebugOverlay), key);
     QCOMPARE(note->text(),
              QStringLiteral("%1: what each page takes, in the preview mode.").arg(Native(key)));
-    Find<QPushButton>(dialog, "shortcutClear")->click();
+    ClearButton(dialog, 1)->click();
     QCOMPARE(note->text(), QStringLiteral("What each page takes, in the preview mode."));
 }
 

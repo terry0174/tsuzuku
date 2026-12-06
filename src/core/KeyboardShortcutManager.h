@@ -127,6 +127,10 @@ public:
     // The action in context with sequence as one of its keys.
     std::optional<KeyAction> GetAction(KeyContext context, const QKeySequence& sequence) const;
 
+    // Whether Qt could not tell a and b apart, as keys of one action or of
+    // two: equal, or one the beginning of the other ("Ctrl+O" and "Ctrl+O,
+    // Ctrl+E"). Never with an empty one.
+    static bool Overlaps(const QKeySequence& a, const QKeySequence& b);
     // The actions with a key that is sequence where it would also work in
     // context, or that starts the same way; exclude is the action being
     // changed, all its keys.
