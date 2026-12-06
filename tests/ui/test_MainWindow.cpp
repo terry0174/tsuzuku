@@ -4996,6 +4996,7 @@ void TestMainWindow::previewSettings_areAppliedToThePageAndAtOnce()
     settings_->SetPreviewDisplayMode(DisplayMode::OriginalSize);
     settings_->SetReadingDirection(ReadingDirection::LeftToRight);
     settings_->SetPreviewWheelZooms(true);
+    settings_->SetPreviewHorizontalWheelTurns(false);
     settings_->SetPreviewClickToTurn(false);
     settings_->SetAtLastPage(AtLastPage::Stay);
     const QString album = Data(QStringLiteral("畫冊"));
@@ -5006,6 +5007,7 @@ void TestMainWindow::previewSettings_areAppliedToThePageAndAtOnce()
     QCOMPARE(preview->GetDisplayMode(), DisplayMode::OriginalSize);
     QCOMPARE(preview->GetReadingDirection(), ReadingDirection::LeftToRight);
     QVERIFY(preview->GetWheelZooms());
+    QVERIFY(!preview->GetHorizontalWheelTurns());
     QCOMPARE(preview->GetClickLayout(), ClickLayout::None);  // the switch of 1.0
     QCOMPARE(preview->GetAtLastPage(), AtLastPage::Stay);
 
@@ -5018,6 +5020,7 @@ void TestMainWindow::previewSettings_areAppliedToThePageAndAtOnce()
     settings_->SetPreviewDisplayMode(DisplayMode::FitWidth);
     settings_->SetReadingDirection(ReadingDirection::RightToLeft);
     settings_->SetPreviewWheelZooms(false);
+    settings_->SetPreviewHorizontalWheelTurns(true);
     settings_->SetPreviewClickLayout(ClickLayout::LeftHalfNext);
     settings_->SetAtLastPage(AtLastPage::FirstPage);
     window.ApplySettings();
@@ -5025,6 +5028,7 @@ void TestMainWindow::previewSettings_areAppliedToThePageAndAtOnce()
     QVERIFY(!preview->GetGeometry().IsZoomedManually());
     QCOMPARE(preview->GetReadingDirection(), ReadingDirection::RightToLeft);
     QVERIFY(!preview->GetWheelZooms());
+    QVERIFY(preview->GetHorizontalWheelTurns());
     QCOMPARE(preview->GetClickLayout(), ClickLayout::LeftHalfNext);
     QCOMPARE(preview->GetAtLastPage(), AtLastPage::FirstPage);
 }

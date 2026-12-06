@@ -2147,6 +2147,7 @@ void MainWindow::ApplyPreviewSettings()
     preview_->SetDoublePage(settings_.GetDoublePage());
     preview_->SetAtLastPage(settings_.GetAtLastPage());
     preview_->SetWheelZooms(settings_.GetPreviewWheelZooms());
+    preview_->SetHorizontalWheelTurns(settings_.GetPreviewHorizontalWheelTurns());
     preview_->SetClickLayout(settings_.GetPreviewClickLayout());
     preview_->SetRightButtonOpensMenu(
         !settings_.GetMouseAction(KeyContext::PreviewMode, MouseInput::RightClick).has_value());

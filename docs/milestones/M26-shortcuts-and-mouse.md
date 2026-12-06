@@ -214,7 +214,7 @@ Ctrl+-、- 也包含數字鍵盤的 -，Ctrl++、+ 也包含數字鍵盤的 +（
 - [x] 5. 滑鼠的設定（3.6）：`Settings` 的新項目。要加的測試：`test_Settings`：預設、存讀、1.0 的 `preview_click_to_turn`、不認得的動作名稱用預設
 - [x] 6. 滑鼠的動作（3.1～3.5）：雙擊、中鍵、右鍵、側鍵照設定；右鍵指定動作時，Shift+右鍵開啟右鍵選單。要加的測試：`test_PreviewPanel`、`test_ReadingPanel`、`test_MainWindow`：每一項照設定觸發動作；中鍵預設切換全螢幕；右鍵指定動作時不出現右鍵選單、Shift+右鍵出現；點擊翻頁時雙擊照舊翻兩頁；縮圖模式的側鍵照舊
 - [x] 7. 點擊翻頁的版型與接縫（4）。要加的測試：`test_PreviewPanel`：四種版型；雙頁兩頁寬度不同時，點右頁靠接縫的地方是下一頁（修改前是上一頁）；單頁、旋轉 90 度、接縫在畫面外時以正中間為界
-- [ ] 8. 左右滾動（5）。要加的測試：`test_PreviewPanel`：往右下一頁、往左上一頁；頁面比視窗寬時先捲動；觸控板一次滑動只翻一頁；斜著滑、上下的量較大時不翻頁；設成「無」時不翻頁
+- [x] 8. 左右滾動（5）。要加的測試：`test_PreviewPanel`：往右下一頁、往左上一頁；頁面比視窗寬時先捲動；觸控板一次滑動只翻一頁；斜著滑、上下的量較大時不翻頁；設成「無」時不翻頁
 - [ ] 9. 設定對話框的「滑鼠」頁簽（6.1、6.2，圖 2）。要加的測試：`test_SettingsDialog`：頁簽的順序與內容；每一項存到設定；點擊翻頁時雙擊停用；還原預設值的範圍；預覽模式頁簽沒有滑鼠組；字母不重複。截圖與量測（6.4）
 - [ ] 10. 工具列的提示加上快速鍵（8）。要加的測試：`test_MainWindow`：工具列按鈕的提示有第一組按鍵；改了快速鍵、切換模式時跟著更新；沒有按鍵時只有名稱
 - [ ] 11. 文件：project_plan（快速鍵管理系統、滑鼠操作、設定對話框、settings.json）、使用手冊（英文、正體中文）、翻譯
@@ -299,6 +299,8 @@ Ctrl+-、- 也包含數字鍵盤的 -，Ctrl++、+ 也包含數字鍵盤的 +（
 24. **右鍵指定動作時的右鍵選單**：放開時執行動作；系統的右鍵選單事件（Windows 在放開之後、Linux 在按下時）不開選單，按住 Shift 時才開；鍵盤的選單鍵、Shift+F10 照常開
 25. **點擊的界線**（設計重點 4.2）：兩頁左右並排、接縫在檢視區之內（不含兩邊的邊緣）時以接縫為界。空白頁照一頁算：它的位置照一頁留著，畫面上一邊是頁、一邊是空白，未放大時接縫就在正中間；讀不出來的頁也照一頁算（它的位置同另一頁）。點在界線上算右半（同 1.0 的正中間）
 26. **預覽面板只認版型**：`PreviewPanel` 的 `SetClickToTurn()` 改為 `SetClickLayout()`，「不翻頁」是 `ClickLayout::None`；主視窗照 `Settings::GetPreviewClickLayout()` 設定（1.0 的開關關閉時是「不翻頁」）
+27. **左右滾動的細節**（設計重點 5）：左右的量大於上下的量時才算左右，相等時算上下；設成「無」時同 1.0，只看上下的量（斜著滑時上下的部分照常）。左右不縮放，不看 Ctrl 與滾輪的設定。上下、縮放、左右各自累積觸控板的小量，用了一種時其他的餘量清掉（同 M23 的上下與縮放）；同一次滑動翻過頁之後，上下與左右都不再翻頁，停一下再滑才翻
+28. **Windows 的 Alt+滾輪**：Qt 在 Windows 把 Alt+滾輪轉成左右滾動（往下是往右；Qt 6.12.1 的 `qwindowspointerhandler.cpp`），所以 Alt+滾輪往下是下一頁、往上是上一頁；1.0 沒有作用。交付時說明
 
 ## 工作紀錄
 
@@ -342,3 +344,7 @@ Ctrl+-、- 也包含數字鍵盤的 -，Ctrl++、+ 也包含數字鍵盤的 +（
 - 新的測試：`test_PreviewPanel`：四種版型各點左半、右半；兩頁寬度不同時，點接縫兩邊照它在哪一邊翻頁（兩種閱讀方向，接縫在正中間的左邊與右邊；「左半下一頁」）；旋轉 90 度、放大到接縫在畫面外時以正中間為界
 - 改了的既有測試：`test_PreviewPanel` 的 `click_turningOff_doesNotTurnAndDoubleClickAsksForItsAction`、`test_MainWindow` 的 `fullScreen_doubleClickWithoutClickToTurn_togglesIt` 以 `SetClickLayout(ClickLayout::None)` 關閉點擊翻頁（原本是 `SetClickToTurn(false)`）；`test_PreviewPanel` 的 `doubleClick_clickToTurn_turnsTwoPages` 加上資料，三種翻頁的版型都檢查（原本的情況是第一列）；`test_MainWindow` 的 `previewSettings_areAppliedToThePageAndAtOnce` 改為檢查版型：1.0 的開關關閉時是「不翻頁」，設定的「左半下一頁」套用到預覽面板（原本檢查開關）
 - 下一步：工作項目 8（左右滾動）
+- 工作項目 8 完成：預覽模式的左右滾動，往右下一頁、往左上一頁，頁面比視窗寬時先左右捲動；可以設成「無」（實作時的決定 27、28）。左右的正負號以本機的 Qt 文件確認（`QWheelEvent::inverted()` 的說明：往左是正值），Alt+滾輪以 Qt 6.12.1 的原始碼確認
+- 新的測試：`test_PreviewPanel`：往右下一頁、往左上一頁（兩種閱讀方向、滾輪設成縮放、按住 Ctrl）；頁面比視窗寬時先捲動到邊再翻頁；觸控板一次滑動只翻一頁；往下斜著滑不翻頁、往右斜著滑照左右；設成「無」時只看上下的量
+- 改了的既有測試：`test_MainWindow` 的 `previewSettings_areAppliedToThePageAndAtOnce` 加上左右滾動的設定套用到預覽面板
+- 下一步：工作項目 9（設定對話框的「滑鼠」頁簽）
