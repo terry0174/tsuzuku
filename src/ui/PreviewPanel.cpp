@@ -1387,7 +1387,7 @@ void PreviewPanel::mousePressEvent(QMouseEvent* event)
 
 void PreviewPanel::mouseDoubleClickEvent(QMouseEvent* event)
 {
-    if (event->button() == Qt::LeftButton && !click_to_turn_) {
+    if (event->button() == Qt::LeftButton && click_layout_ == ClickLayout::None) {
         emit MouseActionRequested(MouseInput::DoubleClick);
         event->accept();
         return;
@@ -1447,15 +1447,19 @@ void PreviewPanel::mouseReleaseEvent(QMouseEvent* event)
     dragging_ = false;
     UpdateCursor();
     event->accept();
-    if (click && click_to_turn_) {
-        // The right half turns to the next page, the left half to the one
-        // before, whatever the reading direction.
-        const QRect view = GetViewRect();
-        if (event->position().x() - view.left() < view.width() / 2.0) {
-            PreviousPage();
-        } else {
-            NextPage();
-        }
+    if (!click || click_layout_ == ClickLayout::None) {
+        return;
+    }
+    // Whatever the reading direction (M7-02).
+    bool next = true;
+    if (click_layout_ != ClickLayout::AnywhereNext) {
+        const bool right_half = event->position().x() - GetViewRect().left() >= GetClickBorder();
+        next = right_half == (click_layout_ == ClickLayout::RightHalfNext);
+    }
+    if (next) {
+        NextPage();
+    } else {
+        PreviousPage();
     }
 }
 
@@ -2130,6 +2134,26 @@ QPointF PreviewPanel::GetViewportCentre() const
 {
     const QSize view = GetViewRect().size();
     return QPointF(view.width() / 2.0, view.height() / 2.0);
+}
+
+double PreviewPanel::GetClickBorder() const
+{
+    const double middle = GetViewportCentre().x();
+    if (geometry_.GetSlotCount() != 2) {
+        return middle;  // a page alone
+    }
+    // Side by side; turned a quarter, one above the other. The blank page
+    // has its place as a page.
+    const QRectF first = geometry_.GetSlotRect(0);
+    const QRectF second = geometry_.GetSlotRect(1);
+    const bool first_on_the_left = first.right() <= second.left();
+    if (!first_on_the_left && second.right() > first.left()) {
+        return middle;
+    }
+    const double spine = first_on_the_left ? (first.right() + second.left()) / 2
+                                           : (second.right() + first.left()) / 2;
+    // Zoomed in, it may be out of view.
+    return spine > 0 && spine < GetViewRect().width() ? spine : middle;
 }
 
 bool PreviewPanel::CanPan() const

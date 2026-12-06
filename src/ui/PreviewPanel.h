@@ -244,14 +244,16 @@ public:
 
     // The mouse (docs/milestones/M7-preview-mode.md, 滑鼠). The wheel turns
     // the pages, scrolling a page larger than the view first, unless it zooms
-    // (mouse.preview_wheel); Ctrl+wheel does the other. Clicking the right
-    // half turns to the next page and the left half to the previous one,
-    // unless that is off (mouse.preview_click_to_turn); then a double-click
-    // asks for its action (MouseActionRequested()).
+    // (mouse.preview_wheel); Ctrl+wheel does the other. A click turns the
+    // pages as the layout says (mouse.preview_click_layout; M26), whatever
+    // the reading direction: the halves meet at the spine of two pages side
+    // by side while it is in view, otherwise in the middle of the view. A
+    // double-click is a second click then; without turning, it asks for its
+    // action (MouseActionRequested()).
     void SetWheelZooms(bool zooms) { wheel_zooms_ = zooms; }
     bool GetWheelZooms() const { return wheel_zooms_; }
-    void SetClickToTurn(bool turn) { click_to_turn_ = turn; }
-    bool GetClickToTurn() const { return click_to_turn_; }
+    void SetClickLayout(ClickLayout layout) { click_layout_ = layout; }
+    ClickLayout GetClickLayout() const { return click_layout_; }
     // Whether the right button opens the context menu (the default), or asks
     // for its action when let go (M26): then the menu comes with Shift held,
     // and from the keyboard (the menu key, Shift+F10).
@@ -493,6 +495,11 @@ private:
     QRect GetViewRect() const;
     // The middle of the view rect, in its coordinates (the page's).
     QPointF GetViewportCentre() const;
+    // Where the halves of the view that clicks turn the pages by meet, across
+    // the view rect from its left (docs/milestones/M26-shortcuts-and-mouse.md,
+    // 設計重點 4.2): the spine of two pages side by side while it is in view,
+    // otherwise the middle.
+    double GetClickBorder() const;
     // Whether the page is larger than the view: it can be dragged.
     bool CanPan() const;
     // A hand over a page that can be dragged; closed while dragging.
@@ -727,7 +734,7 @@ private:
     std::optional<quint64> wheel_time_;
     int wheel_turned_ = 0;
     bool wheel_zooms_ = false;
-    bool click_to_turn_ = true;
+    ClickLayout click_layout_ = ClickLayout::RightHalfNext;
     bool right_button_opens_menu_ = true;
     PageErrorView* error_view_ = nullptr;  // over the viewport, shown for a page that failed
     QSet<VfsPath> reported_;               // the pages that failed at this location, reported once

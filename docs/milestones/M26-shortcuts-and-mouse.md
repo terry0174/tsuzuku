@@ -213,7 +213,7 @@ Ctrl+-、- 也包含數字鍵盤的 -，Ctrl++、+ 也包含數字鍵盤的 +（
 - [x] 4. 快速鍵頁簽（設計重點 6.3，圖 1）。要加的測試：`test_SettingsDialog`：清單顯示全部的組、搜尋比對每一組、三個錄製框、清除一組、重設、衝突與取代只拿走那一組、匯入匯出多組
 - [x] 5. 滑鼠的設定（3.6）：`Settings` 的新項目。要加的測試：`test_Settings`：預設、存讀、1.0 的 `preview_click_to_turn`、不認得的動作名稱用預設
 - [x] 6. 滑鼠的動作（3.1～3.5）：雙擊、中鍵、右鍵、側鍵照設定；右鍵指定動作時，Shift+右鍵開啟右鍵選單。要加的測試：`test_PreviewPanel`、`test_ReadingPanel`、`test_MainWindow`：每一項照設定觸發動作；中鍵預設切換全螢幕；右鍵指定動作時不出現右鍵選單、Shift+右鍵出現；點擊翻頁時雙擊照舊翻兩頁；縮圖模式的側鍵照舊
-- [ ] 7. 點擊翻頁的版型與接縫（4）。要加的測試：`test_PreviewPanel`：四種版型；雙頁兩頁寬度不同時，點右頁靠接縫的地方是下一頁（修改前是上一頁）；單頁、旋轉 90 度、接縫在畫面外時以正中間為界
+- [x] 7. 點擊翻頁的版型與接縫（4）。要加的測試：`test_PreviewPanel`：四種版型；雙頁兩頁寬度不同時，點右頁靠接縫的地方是下一頁（修改前是上一頁）；單頁、旋轉 90 度、接縫在畫面外時以正中間為界
 - [ ] 8. 左右滾動（5）。要加的測試：`test_PreviewPanel`：往右下一頁、往左上一頁；頁面比視窗寬時先捲動；觸控板一次滑動只翻一頁；斜著滑、上下的量較大時不翻頁；設成「無」時不翻頁
 - [ ] 9. 設定對話框的「滑鼠」頁簽（6.1、6.2，圖 2）。要加的測試：`test_SettingsDialog`：頁簽的順序與內容；每一項存到設定；點擊翻頁時雙擊停用；還原預設值的範圍；預覽模式頁簽沒有滑鼠組；字母不重複。截圖與量測（6.4）
 - [ ] 10. 工具列的提示加上快速鍵（8）。要加的測試：`test_MainWindow`：工具列按鈕的提示有第一組按鍵；改了快速鍵、切換模式時跟著更新；沒有按鍵時只有名稱
@@ -297,6 +297,8 @@ Ctrl+-、- 也包含數字鍵盤的 -，Ctrl++、+ 也包含數字鍵盤的 +（
 22. **滑鼠的動作怎麼執行**：預覽、閱讀模式的面板只說是哪個位置（`MouseActionRequested`），主視窗照設定找那個動作的 `QAction`（模式的或全域的），能用時 `trigger()`，同按快速鍵；不能用（停用）時不做事。原本面板的 `FullScreenRequested` 拿掉，雙擊的預設是「切換全螢幕」，結果同 1.0
 23. **快速連按兩下**：第二下在 Qt 是雙擊的事件。中鍵、側鍵每按一下都執行（例如中鍵快速按兩下是進入又離開全螢幕）；右鍵每放開一次。側鍵原本只認按下的事件，快速的第二下沒有作用；改為兩下都執行，縮圖模式也是（快速按兩下返回是返回兩次，同瀏覽器），交付時說明
 24. **右鍵指定動作時的右鍵選單**：放開時執行動作；系統的右鍵選單事件（Windows 在放開之後、Linux 在按下時）不開選單，按住 Shift 時才開；鍵盤的選單鍵、Shift+F10 照常開
+25. **點擊的界線**（設計重點 4.2）：兩頁左右並排、接縫在檢視區之內（不含兩邊的邊緣）時以接縫為界。空白頁照一頁算：它的位置照一頁留著，畫面上一邊是頁、一邊是空白，未放大時接縫就在正中間；讀不出來的頁也照一頁算（它的位置同另一頁）。點在界線上算右半（同 1.0 的正中間）
+26. **預覽面板只認版型**：`PreviewPanel` 的 `SetClickToTurn()` 改為 `SetClickLayout()`，「不翻頁」是 `ClickLayout::None`；主視窗照 `Settings::GetPreviewClickLayout()` 設定（1.0 的開關關閉時是「不翻頁」）
 
 ## 工作紀錄
 
@@ -336,3 +338,7 @@ Ctrl+-、- 也包含數字鍵盤的 -，Ctrl++、+ 也包含數字鍵盤的 +（
 - 新的測試：`test_PreviewPanel`、`test_ReadingPanel`：中鍵按下時要求它的動作（快速的第二下也是）；右鍵指定動作時放開時要求、不開選單，Shift+右鍵與選單鍵開選單；沒有指定時只開選單。`test_MainWindow`：中鍵預設切換全螢幕（只在頁面上）；預覽、閱讀模式各位置照設定執行，「無」與不能用的動作不做事；側鍵快速按兩下執行兩次（縮圖模式的返回也是）
 - 改了的既有測試：`test_PreviewPanel` 的 `click_turningOff_doesNotTurnAndDoubleClickAsksForFullScreen` 改名為 `click_turningOff_doesNotTurnAndDoubleClickAsksForItsAction`、`doubleClick_clickToTurn_turnsTwoPages`，`test_ReadingPanel` 的 `doubleClick_left_asksForFullScreen` 改名為 `doubleClick_left_asksForItsAction`：面板不再要求全螢幕，改為檢查要求雙擊的動作（`MouseActionRequested`），檢查的情況不變；主視窗中雙擊切換全螢幕的測試（`readingMode_doubleClick_togglesFullScreen`、`fullScreen_doubleClickWithoutClickToTurn_togglesIt`）不變
 - 下一步：工作項目 7（點擊翻頁的版型與接縫）
+- 工作項目 7 完成：點擊翻頁的四種版型；雙頁兩頁左右並排時以接縫為界（實作時的決定 25、26）
+- 新的測試：`test_PreviewPanel`：四種版型各點左半、右半；兩頁寬度不同時，點接縫兩邊照它在哪一邊翻頁（兩種閱讀方向，接縫在正中間的左邊與右邊；「左半下一頁」）；旋轉 90 度、放大到接縫在畫面外時以正中間為界
+- 改了的既有測試：`test_PreviewPanel` 的 `click_turningOff_doesNotTurnAndDoubleClickAsksForItsAction`、`test_MainWindow` 的 `fullScreen_doubleClickWithoutClickToTurn_togglesIt` 以 `SetClickLayout(ClickLayout::None)` 關閉點擊翻頁（原本是 `SetClickToTurn(false)`）；`test_PreviewPanel` 的 `doubleClick_clickToTurn_turnsTwoPages` 加上資料，三種翻頁的版型都檢查（原本的情況是第一列）；`test_MainWindow` 的 `previewSettings_areAppliedToThePageAndAtOnce` 改為檢查版型：1.0 的開關關閉時是「不翻頁」，設定的「左半下一頁」套用到預覽面板（原本檢查開關）
+- 下一步：工作項目 8（左右滾動）

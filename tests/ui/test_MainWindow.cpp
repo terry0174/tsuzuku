@@ -4765,7 +4765,7 @@ void TestMainWindow::fullScreen_doubleClickWithoutClickToTurn_togglesIt()
     // the page.
     MainWindow window(*settings_, paths_);
     EnterPreviewAt(window, 2);
-    Preview(window)->SetClickToTurn(false);
+    Preview(window)->SetClickLayout(ClickLayout::None);
     QWidget* page = Preview(window)->viewport();
     const QPoint middle = page->rect().center();
     QTest::mouseDClick(page, Qt::LeftButton, Qt::NoModifier, middle);
@@ -5006,7 +5006,7 @@ void TestMainWindow::previewSettings_areAppliedToThePageAndAtOnce()
     QCOMPARE(preview->GetDisplayMode(), DisplayMode::OriginalSize);
     QCOMPARE(preview->GetReadingDirection(), ReadingDirection::LeftToRight);
     QVERIFY(preview->GetWheelZooms());
-    QVERIFY(!preview->GetClickToTurn());
+    QCOMPARE(preview->GetClickLayout(), ClickLayout::None);  // the switch of 1.0
     QCOMPARE(preview->GetAtLastPage(), AtLastPage::Stay);
 
     // Other settings changed: a zoom stays as it is.
@@ -5018,14 +5018,14 @@ void TestMainWindow::previewSettings_areAppliedToThePageAndAtOnce()
     settings_->SetPreviewDisplayMode(DisplayMode::FitWidth);
     settings_->SetReadingDirection(ReadingDirection::RightToLeft);
     settings_->SetPreviewWheelZooms(false);
-    settings_->SetPreviewClickToTurn(true);
+    settings_->SetPreviewClickLayout(ClickLayout::LeftHalfNext);
     settings_->SetAtLastPage(AtLastPage::FirstPage);
     window.ApplySettings();
     QCOMPARE(preview->GetDisplayMode(), DisplayMode::FitWidth);
     QVERIFY(!preview->GetGeometry().IsZoomedManually());
     QCOMPARE(preview->GetReadingDirection(), ReadingDirection::RightToLeft);
     QVERIFY(!preview->GetWheelZooms());
-    QVERIFY(preview->GetClickToTurn());
+    QCOMPARE(preview->GetClickLayout(), ClickLayout::LeftHalfNext);
     QCOMPARE(preview->GetAtLastPage(), AtLastPage::FirstPage);
 }
 
