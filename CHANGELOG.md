@@ -4,6 +4,60 @@ What changed in each version of Tsuzuku. The `v0.x` tags before 1.0.0 mark the s
 
 Tsuzuku 每個版本的變更。1.0.0 之前的 `v0.x` 是開發階段的標記，沒有發布。
 
+## 1.1.0
+
+Keyboard shortcuts and the mouse. / 快速鍵與滑鼠。
+
+### English
+
+- **Several keys for an action**: each action can have up to three keys; Settings → Keyboard Shortcuts has a box to record each. The keys that could not be changed before are in the list now, to change or remove: Esc (leave full screen, or else go back to the thumbnails), PageDown and PageUp, the keypad's Enter, and Ctrl with the keypad's +
+- **New keys**: Alt+Enter switches full screen, as F11 does; + and - without Ctrl zoom in the preview mode and change the page width in the reading mode. An action whose keys you changed in 1.0 keeps your keys and gets none of the new ones; add them in Settings → Keyboard Shortcuts if you want them (Next Page changed to N has only N, not PageDown)
+- **The mouse** (a new tab, Settings → Mouse): in the preview and the reading mode, the double-click, the middle and the right button and the side buttons can each do an action of the keyboard shortcuts, or nothing. By default the middle button switches full screen. With an action on the right button, Shift+right-click opens the context menu. The wheel and the click of the preview mode moved here from the Preview Mode tab
+- **Clicking to turn pages** (preview mode): the right half to the next page (as before), the left half to the next page, anywhere to the next page, or not at all. With two pages side by side, the halves meet at the seam between the pages: when they differ in width, a click on the right page is on the right half. Before, the middle of the window divided them
+- **Horizontal scrolling** (preview mode): tilting the wheel or swiping a touchpad sideways turns pages, to the right the next page; Settings → Mouse can turn it off. On Windows, Alt+wheel scrolls sideways, so it turns pages too
+- **The side buttons**, pressed twice quickly, act twice (go back twice), in the thumbnail mode too. Before, the second press did nothing
+- **Toolbar**: the buttons' tooltips show their keys, as "Back (Alt+Left)"; the zoom buttons' are those of the mode shown
+- **Settings**: Alt+M goes to the new Mouse tab; the Memory tab is Alt+Y
+- **Shortcut files**: exported files are of version 2, for several keys; 1.1.0 imports those of 1.0. Back in 1.0.x, an action with several keys has its default keys there, and importing a file of 1.1.0 leaves such actions out
+
+**Downloads**:
+
+- Windows 10 (1809 or later) and 11, 64-bit: `Tsuzuku-1.1.0-windows-x64-setup.exe` (the installer), `Tsuzuku-1.1.0-windows-x64-portable.zip` (the portable version). Installed over 1.0, it keeps your settings, bookmarks and reading history
+- Linux with glibc 2.35 or later (Ubuntu 22.04, Debian 12 and later): `Tsuzuku-1.1.0-x86_64.AppImage`
+- `SHA256SUMS.txt` has the SHA-256 of each file. The `-symbols` files are for analyzing crashes; they are not needed to run Tsuzuku
+
+How to install and use it: the [User Guide](https://github.com/terry0174/tsuzuku/blob/main/docs/USER_GUIDE.md).
+
+**Known limitations**:
+
+- The packages are not code-signed: Windows may say "Windows protected your PC" (More info, then Run anyway); with Smart App Control on, Windows 11 blocks them
+- Not supported: HEIC and HEIF pictures, archives with a password, split RAR archives; macOS
+
+### 正體中文
+
+- **一個動作多組按鍵**：每個動作最多三組按鍵，「設定 → 快速鍵」每一組一個錄製框。原本不能改的按鍵收進清單，可以改、可以取消：Esc（離開全螢幕，不是全螢幕時回到縮圖模式）、PageDown、PageUp、數字鍵盤的 Enter、Ctrl＋數字鍵盤的 +
+- **新的按鍵**：Alt+Enter 切換全螢幕，同 F11；不按 Ctrl 的 +、- 在預覽模式放大、縮小，在閱讀模式改變頁面寬度。1.0 改過按鍵的動作照舊用改過的，不加上新的按鍵，要的話在「設定 → 快速鍵」加上（例如「下一頁」改成 N 的，只有 N，沒有 PageDown）
+- **滑鼠**（新的頁簽「設定 → 滑鼠」）：預覽模式與閱讀模式的雙擊、中鍵、右鍵與側鍵，可以各指定一個快速鍵中的動作，或不做事；預設中鍵切換全螢幕。右鍵指定動作時，按住 Shift 按右鍵開啟右鍵選單。預覽模式的滾輪與點擊從「預覽模式」頁簽移到這裡
+- **點擊翻頁**（預覽模式）：右半下一頁（同之前）、左半下一頁、整個畫面下一頁或不翻頁。雙頁時以兩頁的接縫為界：兩頁寬度不同時，點在右頁就是右半。原本以視窗的正中間為界
+- **左右滾動**（預覽模式）：滾輪左右傾斜、觸控板左右滑動翻頁，往右是下一頁；可以在「設定 → 滑鼠」關閉。Windows 的 Alt+滾輪是左右滾動，所以也會翻頁
+- **側鍵**快速按兩下時執行兩次（返回兩次），縮圖模式也是。原本第二下沒有作用
+- **工具列**：按鈕的提示有它的按鍵，例如「返回（Alt+左鍵）」；縮放的按鈕是目前的模式的
+- **設定**：Alt+M 是新的「滑鼠」頁簽，「記憶體」頁簽改為 Alt+Y
+- **快速鍵檔**：匯出的檔是版本 2，可以有多組按鍵；1.1.0 照常匯入 1.0 的。回到 1.0.x 時，有多組按鍵的動作在那裡用預設的按鍵，匯入 1.1.0 的檔時略過這些動作
+
+**下載**：
+
+- Windows 10（1809 以上）與 11，64 位元：`Tsuzuku-1.1.0-windows-x64-setup.exe`（安裝檔）、`Tsuzuku-1.1.0-windows-x64-portable.zip`（可攜版）。安裝在 1.0 上，設定、書籤與閱讀歷史都會保留
+- glibc 2.35 以上的 Linux（Ubuntu 22.04、Debian 12 以上）：`Tsuzuku-1.1.0-x86_64.AppImage`
+- `SHA256SUMS.txt` 是每個檔案的 SHA-256。`-symbols` 的檔案用於分析當機，執行 Tsuzuku 不需要
+
+安裝與使用的方式見[使用手冊](https://github.com/terry0174/tsuzuku/blob/main/docs/USER_GUIDE.zh-TW.md)。
+
+**已知的限制**：
+
+- 沒有程式碼簽章：Windows 可能顯示「Windows 已保護您的電腦」（按「其他資訊」，再按「仍要執行」）；開著「智慧型應用程式控制」的 Windows 11 會擋下
+- 不支援：HEIC 與 HEIF 圖片、有密碼的壓縮檔、分割的 RAR 壓縮檔；macOS
+
 ## 1.0.5
 
 Fixes for 1.0.4. / 1.0.4 的修正。
