@@ -137,7 +137,7 @@ v2.2 以前規劃以 libvips 解碼與縮放。建立建置設定時才發現，
 
 **旋轉**：向右、向左旋轉 90 度，只轉目前這一頁，翻頁後恢復，不改變檔案。
 
-**工具列**：加上顯示方式、縮小、放大與全螢幕的按鈕；縮圖模式也有縮小、放大（改變縮圖大小）與全螢幕。
+**工具列**：加上顯示方式、縮小、放大與全螢幕的按鈕；縮圖模式也有縮小、放大（改變縮圖大小）與全螢幕。按鈕的提示是名稱加上第一組按鍵，例如「返回（Alt+←）」，沒有按鍵時只有名稱；縮放的按鈕依目前的模式（縮圖模式是放大、縮小縮圖），改了快速鍵、切換模式時跟著更新；下拉的按鈕（顯示方式、頁面寬度、播放速度）只有名稱（M26）。
 
 **控制列的隱藏**：上方的控制列（選單列與工具列）與下方的控制列（頁面滑桿與狀態列）各自可以設定為自動隱藏，預設一律顯示。隱藏時多出看圖的空間；滑鼠移到畫面的上方（下方）邊緣停留片刻，或按 Tab，才以浮動的方式覆蓋在圖片上顯示，不改變中間的版面。全螢幕時一律自動隱藏。閱讀模式有自己的一組設定。細節見 [M7-preview-mode.md](milestones/M7-preview-mode.md)。
 
@@ -1304,7 +1304,7 @@ iconv 的編碼名稱先試 CP932、CP950、CP936，沒有時改用 SHIFT_JIS、
 - 不支援的格式以 `QFileIconProvider` 取得系統圖示。Windows 的圖示沒有大尺寸時，256 像素的版本只在左上角畫上小圖示：這時切出那個小圖示，以原本的大小置中（不放大）
 - 資料夾掃描在背景執行緒進行
 - 選取：`ExtendedSelection`，在空白處拖曳框選。「目前的項目」（有焦點框的那一個）與「選取的項目」分開：開啟與複製圖片對目前的項目，其他檔案操作對選取的項目。右鍵在沒有選取的項目上時先改為只選取它，在空白處時取消選取（與檔案總管相同）
-- 縮圖模式的動作（選取上下左右、開啟、全選、放大與縮小縮圖）由 `KeyboardShortcutManager` 建立，加到面板（`Qt::WidgetWithChildrenShortcut`）。選取上下左右把方向鍵交給清單本身處理，Shift+方向鍵與 Shift+點選延伸的起點因此正確；數字鍵盤的 Enter 固定也能開啟
+- 縮圖模式的動作（選取上下左右、開啟、全選、放大與縮小縮圖）由 `KeyboardShortcutManager` 建立，加到面板（`Qt::WidgetWithChildrenShortcut`）。選取上下左右把方向鍵交給清單本身處理，Shift+方向鍵與 Shift+點選延伸的起點因此正確；開啟的預設按鍵是 Enter 與數字鍵盤的 Enter（M26 起都在快速鍵的表中，之前數字鍵盤的 Enter 是固定的）
 - 搜尋（M16.6）：`ThumbnailPanel` 依 `core/NameFilter`（Unicode 的相容分解加上大小寫摺疊）只把符合的項目交給 `ThumbnailModel`，導覽（`ContentNavigator`）仍有全部的項目，所以預覽、閱讀模式的頁面照舊是整個資料夾；名稱在開始搜尋時正規化，每次列出算一次。搜尋列（`ui/SearchBar`）是面板的子元件，不在版面中，浮在清單或訊息上：清單與訊息切換時被切換到的會移到最上面，所以每次放置都把搜尋列移回最上面。搜尋列取走 Enter、↓、↑、Esc；其他按鍵同位置欄，由主視窗處理（打字時檔案操作等快速鍵不作用）。關閉按鈕的圖示與工具列的同大（`ToolBarIconSide()`）
 - 縮圖大小的級距在 `core/SettingSteps`，與設定的滑桿共用。Ctrl+滾輪每一格一級，觸控板的小幅捲動累積到一格才算；改變大小後，滑鼠下的項目（以鍵盤或選單調整時是目前的項目）留在同樣的高度
 - 不顯示名稱（`viewer.thumbnail_mode.show_filenames`）時，格子只有縮圖，名稱在滑鼠停留的提示中
@@ -1646,7 +1646,7 @@ v2 另行規劃（2026-12-04 負責人）；以下是第一版規劃時的設計
   "keyboard_shortcuts": {
     "global": {
       "quit": "Ctrl+Q",
-      "toggle_fullscreen": "F11",
+      "toggle_fullscreen": ["F11", "Alt+Return"], // 兩組以上是陣列，第一組顯示在選單中（M26）；Return 是主鍵盤的 Enter
       "open_file": "Ctrl+O",
       "open_folder": "Ctrl+Shift+O",
       "settings": "Ctrl+,",
@@ -1674,8 +1674,8 @@ v2 另行規劃（2026-12-04 負責人）；以下是第一版規劃時的設計
       "rename": "F2"
     },
     "preview_mode": {
-      "next_image": "Right",           // 下一頁（不受閱讀方向影響）
-      "previous_image": "Left",        // 上一頁
+      "next_image": ["Right", "PageDown"], // 下一頁（不受閱讀方向影響）；PageDown、PageUp 在 M26 之前是固定的按鍵
+      "previous_image": ["Left", "PageUp"], // 上一頁
       "page_down": "Space",            // 往下一個畫面：頁面比視窗大時先捲動，到底時翻到下一頁
       "page_up": "Shift+Space",
       "scroll_down": "Down",
@@ -1686,10 +1686,11 @@ v2 另行規劃（2026-12-04 負責人）；以下是第一版規劃時的設計
       "next_folder": "Ctrl+Right",     // 下一個資料夾（不受閱讀方向影響）
       "previous_folder": "Ctrl+Left",
       "toggle_control_bars": "Tab",    // 顯示或隱藏控制列
+      "leave_mode": "Esc",             // 離開全螢幕或預覽模式：全螢幕時先離開全螢幕，否則回到縮圖模式（M26 之前是固定的按鍵）
       "rotate_clockwise": "R",
       "rotate_counterclockwise": "Shift+R",
-      "zoom_in": "Ctrl+=",
-      "zoom_out": "Ctrl+-",
+      "zoom_in": ["Ctrl+=", "Ctrl++", "+"], // Ctrl++、+ 也包含數字鍵盤的 +，Ctrl+-、- 也包含數字鍵盤的 -（M26）
+      "zoom_out": ["Ctrl+-", "-"],
       "zoom_fit": "Ctrl+0",
       "zoom_original": "Ctrl+1",
       "input_zoom": "",                // 直接輸入比例（指定比例）：預設不指定（M14）
@@ -1714,17 +1715,17 @@ v2 另行規劃（2026-12-04 負責人）；以下是第一版規劃時的設計
       "select_previous": "Left",
       "select_up": "Up",
       "select_down": "Down",
-      "open_selected": "Return",       // Qt 中主鍵盤的 Enter 鍵是 Return，"Enter" 指數字鍵盤的 Enter
+      "open_selected": ["Return", "Enter"], // Qt 中主鍵盤的 Enter 鍵是 Return，"Enter" 指數字鍵盤的 Enter（M26 之前是固定的按鍵）
       "select_all": "Ctrl+A",
-      "increase_size": "Ctrl+=",
+      "increase_size": ["Ctrl+=", "Ctrl++"], // 沒有單獨的 +、-：在縮圖的清單打字會跳到那個字開頭的名稱（M26）
       "decrease_size": "Ctrl+-",
       "search": "Ctrl+F"               // 搜尋列（M16.6）
     },
     "reading_mode": {
       "scroll_down": "Down",
       "scroll_up": "Up",
-      "page_down": "Space",            // 往下一個畫面（PageDown 固定也是）
-      "page_up": "Shift+Space",
+      "page_down": ["Space", "PageDown"], // 往下一個畫面（PageDown、PageUp 在 M26 之前是固定的按鍵）
+      "page_up": ["Shift+Space", "PageUp"],
       "next_image": "Right",           // 下一頁、上一頁：捲到那一頁的頂端（M14）
       "previous_image": "Left",
       "scroll_to_top": "Home",
@@ -1733,13 +1734,14 @@ v2 另行規劃（2026-12-04 負責人）；以下是第一版規劃時的設計
       "next_folder": "Ctrl+Right",
       "previous_folder": "Ctrl+Left",
       "switch_interpolation": "I",
-      "zoom_in": "Ctrl+=",             // 頁面寬度加寬、減窄一級，回到 100%（M14）
-      "zoom_out": "Ctrl+-",
+      "zoom_in": ["Ctrl+=", "Ctrl++", "+"], // 頁面寬度加寬、減窄一級，回到 100%（M14；Ctrl++、+、- 是 M26）
+      "zoom_out": ["Ctrl+-", "-"],
       "zoom_fit": "Ctrl+0",
       "zoom_original": "Ctrl+1",       // 原始大小，同預覽模式（M14 驗收時）
       "switch_display_mode": "M",      // 頁面寬度：符合視窗寬度的百分比與原始大小切換（M14 驗收時負責人提出）
       "input_zoom": "",                // 直接輸入頁面寬度：預設不指定（M14）
       "toggle_control_bars": "Tab",    // 顯示或隱藏控制列（M14）
+      "leave_mode": "Esc",             // 離開全螢幕或閱讀模式（同預覽模式，M26）
       "toggle_animation": "P",         // 動畫：同預覽模式，作用在正在播放的那一個（M16.5）
       "next_frame": ".",
       "previous_frame": ",",
@@ -1758,8 +1760,10 @@ v2 另行規劃（2026-12-04 負責人）；以下是第一版規劃時的設計
 - **preview_mode**：預覽模式專用
 - **thumbnail_mode**：縮圖模式專用
 - **reading_mode**：閱讀模式專用
-- 每個快速鍵都可以由使用者自訂；固定的按鍵除外：縮圖模式中數字鍵盤的 Enter（開啟），預覽模式的 Esc（回到縮圖模式，全螢幕時先離開全螢幕）、PageDown、PageUp（下一頁、上一頁），閱讀模式的 Esc（同預覽模式）、PageDown、PageUp（往下、往上一個畫面，M14）
-- 模式快速鍵不可與全域快速鍵重複；不同模式之間可以重複（見「快速鍵管理系統」）
+- 一個動作最多三組按鍵（M26）：沒有按鍵寫空字串，一組寫字串（與 1.0 相同），兩組以上寫陣列，第一組是選單與提示中顯示的那一組；只記與預設不同的動作。讀的時候字串與陣列都認；陣列中不是按鍵的、與前面重複的（或是前面一組的開頭）、超過三組的略過，其他照用，全部不能用時用預設。1.0.x 讀到陣列時那個動作用預設（記錄檔有警告），不會出錯
+- 每個快速鍵都可以由使用者自訂、取消。M26 之前固定的按鍵收進表中（預覽、閱讀模式的 Esc、PageDown、PageUp，縮圖模式中數字鍵盤的 Enter），也加上新的預設（全螢幕的 Alt+Enter、放大的 Ctrl++ 與單獨的 +、-）；1.0 改過按鍵的動作照舊用改過的，不加上新的預設。固定的只剩縮圖模式全螢幕時的 Esc（只離開全螢幕：縮圖模式的搜尋列、改名的編輯框也用 Esc）
+- Ctrl+-、- 也包含數字鍵盤的 -，Ctrl++、+ 也包含數字鍵盤的 +：Qt 找不到數字鍵盤的按鍵時，去掉「數字鍵盤」再找一次（M23 的 Ctrl＋數字鍵盤的 + 原本另外處理，M26 起是放大的一組按鍵）。主鍵盤的 + 要按 Shift 的鍵盤配置由 Qt 依配置比對
+- 模式快速鍵不可與全域快速鍵重複；不同模式之間可以重複；以每一組判斷（見「快速鍵管理系統」）
 - 支援組合鍵：Ctrl、Shift、Alt、Meta；macOS 上 Qt 會把 Ctrl 對應到 Command 鍵、Meta 對應到 Control 鍵
 - 支援特殊鍵：F1–F12、Home、End、PageUp、PageDown、Space 等
 - 設定檔以 `QKeySequence::PortableText` 格式儲存
@@ -1811,20 +1815,21 @@ v2 另行規劃（2026-12-04 負責人）；以下是第一版規劃時的設計
 ### 8. 快速鍵管理系統（KeyboardShortcutManager）
 
 **設計目標**：
-- 全域與各模式分別設定快速鍵
+- 全域與各模式分別設定快速鍵；一個動作最多三組按鍵（M26）
 - 快速鍵衝突偵測
 - 動態綁定與解除綁定
 - 視覺化的快速鍵設定介面
 
 **以 Qt 實作**：
 - 按鍵組合以 `QKeySequence` 表示：設定檔用 `toString(QKeySequence::PortableText)`／`fromString()` 轉換，介面上顯示用 `NativeText`；macOS 上 Qt 會自動把 Ctrl 對應到 Command 鍵，不需要自行處理
-- 每個（情境, 動作）對應一個 `QAction`：全域動作加到主視窗（`Qt::WindowShortcut`）；模式動作加到該模式的面板（`Qt::WidgetWithChildrenShortcut`），只在該面板取得焦點時有效
+- 每個（情境, 動作）對應一個 `QAction`，按鍵以 `setShortcuts()` 設定，第一組是 Qt 的主要快速鍵，選單中顯示它（M26）：全域動作加到主視窗（`Qt::WindowShortcut`）；模式動作加到該模式的面板（`Qt::WidgetWithChildrenShortcut`），只在該面板取得焦點時有效
 - 原設計的 `HandleKeyEvent()` 與 `RegisterActionHandler()` 由 `QAction::triggered` signal 取代
-- 衝突規則：
-  - 同一情境內不可重複
+- 衝突規則，以每一組按鍵判斷（M26）：
+  - 同一情境內不可重複；同一個動作的各組之間也不可：同一個 `QAction` 有兩組相同的按鍵時，Qt 判定為 ambiguous，不會觸發
   - 模式情境不可與全域情境重複：兩者同時有效時，Qt 會判定為 ambiguous，兩個都不會觸發
   - 不同模式之間可以重複（例如預覽與閱讀模式都以 Ctrl+G 跳到指定頁）
-- 快速鍵錄製使用 `QKeySequenceEdit`
+  - 一組是另一組的開頭（Ctrl+K 與 Ctrl+K, Ctrl+E）也算重複：Qt 分不出來
+- 快速鍵錄製使用 `QKeySequenceEdit`，每一組一個（M26）
 
 **核心介面設計**：
 ```cpp
@@ -1852,6 +1857,7 @@ enum class KeyAction {
     MoveToTrash,            // 移到資源回收筒
 
     // 預覽模式（部分動作也用於閱讀模式）
+    LeaveMode,              // 離開全螢幕或預覽模式（閱讀模式：或閱讀模式），預設 Esc（M26）
     NextImage,              // 下一頁（不受閱讀方向影響；閱讀模式：捲到下一頁的頂端）
     PreviousImage,
     FirstImage,
@@ -1918,34 +1924,45 @@ struct ShortcutConflict {
 class KeyboardShortcutManager : public QObject {
     Q_OBJECT
 public:
+    // 一個動作最多幾組按鍵（M26）
+    static constexpr int kMaxShortcuts = 3;
+
     // 不用 singleton：由主視窗建立並持有，測試各自建立
     explicit KeyboardShortcutManager(QObject* parent = nullptr);
 
     // 套用 settings.json 中改寫的快速鍵（keyboard_shortcuts），或匯入的檔案的（M15）：
-    // 從預設開始，不合法的略過；先全部套用再檢查衝突，兩個快速鍵互換也能成立；
-    // 與沒改過的動作的預設衝突時保留改過的，那個動作改為沒有快速鍵（M9.5-R3）。
+    // 值是一組按鍵（字串）、多組（陣列，M26）或沒有（空字串）；從預設開始，不合法的略過
+    // （陣列中不是按鍵的、重複的、超過三組的略過，其他照用）；先全部套用再檢查衝突，
+    // 兩個快速鍵互換也能成立；與沒改過的動作的預設衝突時保留改過的，那個動作只少那一組
+    // （M9.5-R3、M26）；兩個改過的動作有同一組時，其中一個回到預設（全部的組）。
     // 回傳略過或改變的項目（ShortcutLoadIssue：原因、相關的動作），匯入時翻譯後告訴使用者
     QList<ShortcutLoadIssue> Load(const QJsonObject& shortcuts);
     // Load()，略過或改變的項目以英文寫成警告，寫入記錄檔（Describe()）
     QStringList LoadFromSettings(const QJsonObject& shortcuts);
-    // 存回 settings.json：只含與預設不同的快速鍵（清除的存為空字串）；設定的快速鍵頁簽使用（M6）
-    QJsonObject SaveToSettings() const;
+    // 存回 settings.json：只含與預設不同的動作（沒有按鍵存為空字串、一組存為字串、兩組以上
+    // 存為陣列）；這個版本不認得的項目（較新的版本寫入的）原樣保留；設定的快速鍵頁簽使用（M6）
+    QJsonObject SaveToSettings(const QJsonObject& previous = {}) const;
 
-    // 建立帶有快速鍵的 QAction（快速鍵改變時跟著更新）；全域動作加到主視窗、
+    // 建立帶有按鍵的 QAction（按鍵改變時跟著更新）；全域動作加到主視窗、
     // 模式動作加到該模式的面板（QWidget::addAction()）
     QAction* CreateAction(KeyContext context, KeyAction action, QObject* parent);
 
-    // 綁定與解除綁定
-    bool BindShortcut(KeyContext context, KeyAction action, const QKeySequence& sequence);
-    void UnbindShortcut(KeyContext context, KeyAction action);
+    // 設定一個動作的按鍵（依序；空的清單是沒有按鍵）。情境沒有這個動作、超過三組、
+    // 有空的、彼此衝突或與其他動作衝突時不改，回傳 false（M26）
+    bool SetShortcuts(KeyContext context, KeyAction action, const QList<QKeySequence>& sequences);
+    // 拿掉一個動作中與 sequence 衝突的那一組，其他組保留（「取代」，M26）
+    void RemoveShortcut(KeyContext context, KeyAction action, const QKeySequence& sequence);
 
     // 查詢
+    QList<QKeySequence> GetShortcuts(KeyContext context, KeyAction action) const;
+    // 第一組：選單、說明文字與工具列的提示中顯示的（M26）
     QKeySequence GetShortcut(KeyContext context, KeyAction action) const;
+    // 有這組按鍵的動作
     std::optional<KeyAction> GetAction(KeyContext context, const QKeySequence& sequence) const;
-    // 預設值：快速鍵頁簽以粗體標出改過的快速鍵、重設單一快速鍵時使用
-    static QKeySequence GetDefaultShortcut(KeyContext context, KeyAction action);
+    // 預設值：快速鍵頁簽以粗體標出改過的快速鍵、重設一個動作時使用
+    static QList<QKeySequence> GetDefaultShortcuts(KeyContext context, KeyAction action);
 
-    // 衝突偵測：模式情境會一併檢查全域情境；全域情境會檢查所有模式
+    // 衝突偵測（一組按鍵）：模式情境會一併檢查全域情境；全域情境會檢查所有模式
     QList<ShortcutConflict> GetConflicts(KeyContext context, const QKeySequence& sequence,
                                          std::optional<KeyAction> exclude = std::nullopt) const;
 
@@ -1953,18 +1970,16 @@ public:
     void ResetToDefaults();
     void ResetContext(KeyContext context);
 
-    // 取得某個情境的所有快速鍵
-    std::map<KeyAction, QKeySequence> GetAllShortcuts(KeyContext context) const;
+    // 取得某個情境的所有動作與按鍵
+    std::map<KeyAction, QList<QKeySequence>> GetAllShortcuts(KeyContext context) const;
 
 signals:
     void ShortcutChanged(KeyContext context, KeyAction action);
 
 private:
-    struct Binding {
-        QKeySequence sequence;
-        QAction* action = nullptr;  // 由 owner 擁有
-    };
-    std::map<KeyContext, std::map<KeyAction, Binding>> bindings_;
+    std::map<KeyContext, std::map<KeyAction, QList<QKeySequence>>> bindings_;
+    // 建立過的 QAction（由 owner 擁有），按鍵改變時更新
+    std::map<std::pair<KeyContext, KeyAction>, QList<QPointer<QAction>>> actions_;
 };
 ```
 
@@ -1986,10 +2001,11 @@ QObject::connect(fullscreen, &QAction::triggered, main_window, &MainWindow::Togg
 QAction* first = shortcuts.CreateAction(KeyContext::PreviewMode, KeyAction::FirstImage, preview_panel);
 QObject::connect(first, &QAction::triggered, preview_panel, &PreviewPanel::FirstImage);
 
-// 自訂快速鍵
+// 自訂快速鍵：Home 之外再加一組
 const QKeySequence sequence = QKeySequence::fromString(QStringLiteral("Ctrl+Home"));
 if (shortcuts.GetConflicts(KeyContext::PreviewMode, sequence).isEmpty()) {
-    shortcuts.BindShortcut(KeyContext::PreviewMode, KeyAction::FirstImage, sequence);
+    shortcuts.SetShortcuts(KeyContext::PreviewMode, KeyAction::FirstImage,
+                           {QKeySequence(Qt::Key_Home), sequence});
 }
 ```
 
@@ -2013,10 +2029,10 @@ signals:
 
 private:
     QLineEdit* search_;         // 搜尋動作的名稱或按鍵（M15）
-    QTreeWidget* tree_;         // 依情境分組的動作與目前的快速鍵（每一個可以設定快速鍵的動作）
-    QKeySequenceEdit* edit_;    // 錄製快速鍵（只接受一組按鍵）
+    QTreeWidget* tree_;         // 依情境分組的動作與目前的全部按鍵（每一個可以設定快速鍵的動作）
+    QList<QKeySequenceEdit*> edits_;  // 錄製快速鍵：每一組一個，三個（每個只接受一組按鍵，M26）
     QLabel* conflict_;          // 衝突的說明，旁邊是「取代」按鈕
-    QKeySequence pending_;      // 等待「取代」的快速鍵
+    QKeySequence pending_;      // 等待「取代」的那一組按鍵
 
     void TryBind(const QKeySequence& sequence);  // 沒有衝突時套用，有衝突時說明
     void OnReplace();
@@ -2028,15 +2044,16 @@ private:
 
 **快速鍵設定介面特性**：
 - 分類顯示：依情境分組（全域、縮圖模式；預覽、閱讀模式在實作那些模式時加入）
-- 即時衝突偵測：輸入快速鍵時立即檢查，說明與哪個動作衝突，可以選擇「取代」（另一個動作改為沒有快速鍵）；檢查也包括還沒列出的情境的預設快速鍵
-- 快速鍵錄製：點選輸入框後按下組合鍵，即自動填入（`QKeySequenceEdit`）
-- 清除、重設單一快速鍵，或全部重設
+- 即時衝突偵測：輸入快速鍵時立即檢查，說明是哪一組、與哪個動作衝突，可以選擇「取代」（另一個動作只拿掉那一組，其他組保留，M26；之前那個動作改為沒有快速鍵）；檢查也包括還沒列出的情境的預設快速鍵
+- 快速鍵錄製：點選輸入框後按下組合鍵，即自動填入（`QKeySequenceEdit`）。三個輸入框，各錄一組，第一個是選單中顯示的那一組（M26）
+- 每一組各有「清除」；「重設」把這個動作的全部回到預設；或全部重設
+- 清單的「快速鍵」欄列出全部的組，以「、」分隔（英文介面以逗號，M26）；與預設不同的以粗體標出
 - 改了立即生效，存回 settings.json（只存與預設不同的；這個版本不認得的項目，例如較新的版本寫入的，原樣保留）
 - 清單的順序：全域的動作依選單的順序（檔案、編輯、檢視、前往），模式依 1、2、3；其他情境依各模式的快速鍵表。每一個有預設快速鍵的動作都列出（M15：補上 M10 起漏列的圖片資訊、錯誤清單）
-- 搜尋（M15）：清單上方的搜尋框，同時比對動作的名稱與快速鍵（打「頁」或「Ctrl+G」都找得到），只顯示符合的動作與它的情境；Esc 先清除搜尋，搜尋框是空的時候才關閉設定
-- 匯出（M15）：JSON 檔（`core/ShortcutFile`），內容是 settings.json 的 `keyboard_shortcuts`（只有改過的快速鍵：之後的版本改了預設時，沒改過的動作跟著新的預設），另外註明格式（`"format": "tsuzuku-keyboard-shortcuts"`）與版本（`"version": 1`）；預設存到「文件」資料夾的 `tsuzuku-shortcuts.json`
-- 匯入（M15）：先確認，再取代目前的快速鍵：檔案中沒有的動作回到預設；讀得了開頭有 BOM 的檔案（記事本、PowerShell 寫的），也讀得了 settings.json 本身；檔案最大 16 MB，更大的不讀（誤選的大檔不讀進記憶體，M18.5，同書籤的匯入）。不認得的動作、不是按鍵的值略過，匯入後說明略過了哪些；衝突時依下面讀設定的規則
-- 讀設定時的衝突（M15，待處理清單 M9.5-R3）：使用者改過的快速鍵與另一個沒有改過的動作的預設快速鍵相同時，保留使用者的，那個動作改為沒有快速鍵（新版加入的預設快速鍵不會蓋掉使用者的），寫入記錄檔；兩個都是使用者改的（手動編輯造成）時照舊，其中一個回到預設
+- 搜尋（M15）：清單上方的搜尋框，同時比對動作的名稱與快速鍵（打「頁」或「Ctrl+G」都找得到；M26 起比對每一組），只顯示符合的動作與它的情境；Esc 先清除搜尋，搜尋框是空的時候才關閉設定
+- 匯出（M15）：JSON 檔（`core/ShortcutFile`），內容是 settings.json 的 `keyboard_shortcuts`（只有改過的快速鍵：之後的版本改了預設時，沒改過的動作跟著新的預設），另外註明格式（`"format": "tsuzuku-keyboard-shortcuts"`）與版本（`"version": 2`；M26 起值可以是陣列，之前是 1）；預設存到「文件」資料夾的 `tsuzuku-shortcuts.json`
+- 匯入（M15）：先確認，再取代目前的快速鍵：檔案中沒有的動作回到預設；讀得了開頭有 BOM 的檔案（記事本、PowerShell 寫的），也讀得了 settings.json 本身；檔案最大 16 MB，更大的不讀（誤選的大檔不讀進記憶體，M18.5，同書籤的匯入）。讀版本 1 與 2（1 就是只有字串的 2），不檢查格式與版本。不認得的動作、不是按鍵的值、陣列中重複的與超過三組的略過，匯入後說明略過了哪些；衝突時依下面讀設定的規則。1.0.x 匯入版本 2 的檔時，陣列的動作略過，匯入後的訊息會列出
+- 讀設定時的衝突（M15，待處理清單 M9.5-R3），以每一組判斷（M26）：使用者改過的按鍵是另一個沒有改過的動作的預設時，保留使用者的，那個動作只少那一組（例如把 PageDown 給「向下捲動一頁」，「下一頁」還有 →；新版加入的預設不會蓋掉使用者的），寫入記錄檔；兩個都是使用者改的（手動編輯造成）時照舊，其中一個回到預設（全部的組）
 
 **跨平台**：
 - Windows／Linux：以 Ctrl 為主要修飾鍵
@@ -2812,13 +2829,16 @@ class TaskScheduler {
 
 ---
 
-**文件版本**：3.36
+**文件版本**：3.37
 **最後更新**：2026-12-06
 **狀態**：1.0.5 已發布（2026-12-06，修正與發布流程，M25）；v1 的後續接著是 M26～M32，進度見 [roadmap.md](roadmap.md)；v2 另行規劃
 
 **更新說明**：
 
-**v3.36（本次更新）**：
+**v3.37（本次更新）**：
+- 快速鍵（M26）：一個動作最多三組按鍵，settings.json 的 `keyboard_shortcuts` 兩組以上寫陣列，快速鍵檔的版本改為 2；衝突以每一組判斷，讀設定時沒改過的動作只少被拿走的那一組；固定的按鍵（Esc、PageDown、PageUp、數字鍵盤的 Enter）收進表中，新的預設 Alt+Enter、Ctrl++ 與單獨的 +、-，新的動作「離開全螢幕或預覽模式」「離開全螢幕或閱讀模式」；快速鍵頁簽每一組一個錄製框；工具列的提示加上快速鍵（功能需求 1 的工具列、5.2、7.2、8）
+
+**v3.36**：
 - 1.0.5 已發布（2026-12-06），狀態更新
 
 **v3.35**：
